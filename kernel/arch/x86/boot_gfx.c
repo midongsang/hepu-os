@@ -12,6 +12,10 @@
 
 boot_gfx_t boot_gfx = {0};
 
+/* 持屏标志 (定义见 boot_gfx.h): 引导器留着加载屏时, 帧缓冲上的清屏/标题/
+ * 日志全部跳过, 日志仍照常进串口。 */
+int g_hold_bootscreen32 = 0;
+
 /* 日志滚动状态 */
 static int log_x = 0;
 static int log_y = 0;
@@ -44,8 +48,9 @@ void boot_gfx_init(uint32_t phys_addr, uint32_t width, uint32_t height,
     /* 记录启动时间 */
     boot_start_ms = sched_ticks_total * 10;  /* 100Hz → 10ms/tick */
 
-    /* 清屏为深色背景 */
-    boot_clear(BOOT_COLOR_BG);
+    /* 清屏为深色背景。持屏模式下引导器画好的加载屏还在帧缓冲上,
+     * 不能清 —— 一清就露出纯色底, 观感是"加载屏闪一下再变桌面"。 */
+    if (!g_hold_bootscreen32) boot_clear(BOOT_COLOR_BG);
 }
 
 /* ============================================================================
@@ -55,6 +60,7 @@ void boot_gfx_init(uint32_t phys_addr, uint32_t width, uint32_t height,
 void boot_clear(uint32_t color)
 {
     if (!boot_gfx.initialized) return;
+    if (g_hold_bootscreen32) return;   /* 持屏: 保留引导器加载屏 */
     boot_fill_rect(0, 0, boot_gfx.width, boot_gfx.height, color);
 }
 
@@ -78,6 +84,7 @@ void boot_fill_rect(int x, int y, int w, int h, uint32_t color)
 void boot_draw_pixel(int x, int y, uint32_t color)
 {
     if (!boot_gfx.initialized) return;
+    if (g_hold_bootscreen32) return;   /* 持屏: 不向帧缓冲叠写 */
     if (x < 0 || x >= (int)boot_gfx.width || y < 0 || y >= (int)boot_gfx.height) return;
     boot_gfx.fb[y * (boot_gfx.pitch / 4) + x] = color;
 }
@@ -104,6 +111,7 @@ void boot_draw_char(int x, int y, char c, uint32_t color)
 
 void boot_draw_string(int x, int y, const char *s, uint32_t color)
 {
+    if (g_hold_bootscreen32) return;   /* 持屏: 不自绘启动标题/文字 */
     if (!s) return;
     int cx = x;
     while (*s) {
@@ -227,6 +235,8 @@ void boot_log_init(int x, int y, int max_lines)
 void boot_log(const char *fmt, ...)
 {
     if (!boot_gfx.initialized) return;
+    /* 持屏: 内核日志不叠到帧缓冲(仍照常进串口), 避免糊在加载屏上。 */
+    if (g_hold_bootscreen32) return;
 
     va_list ap;
     va_start(ap, fmt);

@@ -9,6 +9,7 @@
 extern void syscall_dbg_check(const char *);
 extern void serial_puts(unsigned short, const char *);
 #include "vga.h"
+#include "boot_gfx.h"
 #include "types.h"
 #include "gdt.h"
 #include "idt.h"
@@ -345,6 +346,17 @@ int x86_64_detect(void)
 void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
 {
     (void)magic;
+
+    /* 持屏判定(与 64 位 gfx64.c 同一约定): 引导器在 0x6010(0x6000+16) 放
+     * "HLDY" magic, 表示屏幕上还留着引导器画好的加载屏。内核接管后不清屏、
+     * 不自绘启动标题、不把内核日志叠到帧缓冲, 让加载屏一路留到桌面首帧覆盖;
+     * 日志照常进串口, 诊断能力不丢。没有这个 magic(传统 BIOS/GRUB 路径)
+     * 保持原行为完全不变。判定放在最早期入口: 后面所有清屏/标题/日志路径都
+     * 要以这个标志为准, 必须在任何 vga/boot_gfx 调用之前定下来。 */
+    if (*(volatile uint32_t *)(0x6000 + 16) == HEPU_HOLD_SCREEN_MAGIC) {
+        g_hold_bootscreen32 = 1;
+    }
+
 #ifdef HEPU_BOOT_DEBUG
     /* 诊断K4: 进入内核主函数(BSS清零+call都成功).
        屏幕日志主通道: 显示"K4 MAIN CALL"到行4(与boot.S的KLOG一致).
@@ -371,8 +383,12 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
 #endif
 
     /* ---- 基础初始化 ---- */
-    vga_init();
-    vga_clear();
+    if (g_hold_bootscreen32) {
+        /* 持屏: 不清 VGA 文本缓冲(0xB8000); 行/列/颜色走静态默认值。 */
+    } else {
+        vga_init();
+        vga_clear();
+    }
 
     /* V3.81 调试: 提前初始化 COM1 串口(原在TSS后), 让 QEMU -serial file 记录全部日志 */
     {
@@ -392,13 +408,18 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
         serial_puts(0x3F8, "\n");
     }
     }
+    /* 持屏标记走串口: 早期 fb 文本镜像/启动标题已按约定关掉, 这些诊断日志
+     * 仍然完整地进 COM1, 诊断能力不丢。 */
+    if (g_hold_bootscreen32) {
+        serial_puts(0x3F8, "[GFX32] bootloader holds the boot screen, kernel text goes to serial only\n");
+    }
     /* V3.82: dump SeaBIOS 文本模式 VGA 寄存器 (对照 text_mode 恢复序列) */
     extern void vga_dump_regs(void);
     vga_dump_regs();
     gdt_init();
     idt_init();
     extern void early_console_init(void);
-    early_console_init();
+    if (!g_hold_bootscreen32) early_console_init();
     extern void multiboot_init(uint32_t, void *);
     multiboot_init(magic, mb_info);
     extern int multiboot_is_nographics(void);
@@ -432,30 +453,37 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
         serial_puts(0x3F8, "[BOOT] compat level low, disabling boot splash\n");
     }
     if (!protect_gfx && mb_info && (mb_info->flags & (1 << 12)) && mb_info->framebuffer_bpp == 32 && compat_level >= 2) {
-        extern void boot_gfx_init(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
-        extern void boot_log_init(int, int, int);
-        extern void boot_log(const char *, ...);
-        extern void boot_log_time(const char *);
+        if (g_hold_bootscreen32) {
+            /* 持屏模式: 不初始化帧缓冲启动画面、不清屏、不画启动标题、不把内核
+             * 日志叠到 FB 上; boot_splash_active 保持 0, 后续 boot_log 调用一并
+             * 跳过。加载屏原样留到桌面第一帧覆盖。 */
+            serial_puts(0x3F8, "[GFX32] boot splash suppressed: holding bootloader screen\n");
+        } else {
+            extern void boot_gfx_init(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+            extern void boot_log_init(int, int, int);
+            extern void boot_log(const char *, ...);
+            extern void boot_log_time(const char *);
 
-        boot_gfx_init((uint32_t)mb_info->framebuffer_addr,
-                      mb_info->framebuffer_width,
-                      mb_info->framebuffer_height,
-                      mb_info->framebuffer_pitch,
-                      mb_info->framebuffer_bpp);
+            boot_gfx_init((uint32_t)mb_info->framebuffer_addr,
+                          mb_info->framebuffer_width,
+                          mb_info->framebuffer_height,
+                          mb_info->framebuffer_pitch,
+                          mb_info->framebuffer_bpp);
 
-        /* 绘制标题 */
-        extern void boot_draw_string(int, int, const char *, uint32_t);
-        extern void boot_fill_rect(int, int, int, int, uint32_t);
-        boot_draw_string(50, 30, "HepuOS Kernel v" HEPU_OS_VERSION, 0x00FFFFFF);
-        boot_draw_string(50, 50, "Hepu Hyper Evolve OS", 0x00808080);
-        boot_fill_rect(50, 72, 600, 1, 0x00404040);
+            /* 绘制标题 */
+            extern void boot_draw_string(int, int, const char *, uint32_t);
+            extern void boot_fill_rect(int, int, int, int, uint32_t);
+            boot_draw_string(50, 30, "HepuOS Kernel v" HEPU_OS_VERSION, 0x00FFFFFF);
+            boot_draw_string(50, 50, "Hepu Hyper Evolve OS", 0x00808080);
+            boot_fill_rect(50, 72, 600, 1, 0x00404040);
 
-        /* 初始化日志区域 */
-        boot_log_init(50, 90, 30);  /* x=50, y=90, 最多30行 */
-        boot_log("[INIT] Boot splash active (GOP %dx%d 32bpp)",
-                 mb_info->framebuffer_width, mb_info->framebuffer_height);
-        boot_log_time("kernel entry");
-        boot_splash_active = 1;
+            /* 初始化日志区域 */
+            boot_log_init(50, 90, 30);  /* x=50, y=90, 最多30行 */
+            boot_log("[INIT] Boot splash active (GOP %dx%d 32bpp)",
+                     mb_info->framebuffer_width, mb_info->framebuffer_height);
+            boot_log_time("kernel entry");
+            boot_splash_active = 1;
+        }
     }
 
     /* V6.52: HepuBoot安全/恢复模式检测 */
