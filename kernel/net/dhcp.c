@@ -12,12 +12,21 @@ extern void serial_puts(uint16_t port, const char *s);
 
 #define DHCP_MAX_INTERFACES 2
 
+/* 请求重传: 最大次数 + 初始退避(退化 spin 口径, 与 dhcp_wait_expired 一致)。
+ * 每次重传退避间隔翻倍, 封顶 DHCP_REQ_MAX_SPINS。 */
+#define DHCP_REQ_MAX_RETRIES   3
+#define DHCP_REQ_BASE_SPINS    200000
+#define DHCP_REQ_MAX_SPINS     1600000
+
 typedef struct {
     char interface[16];
     hepu_dhcp_state_t state;
     hepu_dhcp_config_t config;
     uint32_t xid;
     int enabled;
+    uint32_t bound_tick;      /* 进入 BOUND 时的 tick */
+    uint32_t t2_tick;         /* T2 REBINDING 触发点 (tick) */
+    int      req_retries;     /* Discover/Request 已重传次数 */
 } dhcp_interface_t;
 
 static dhcp_interface_t dhcp_ifaces[DHCP_MAX_INTERFACES];
@@ -182,6 +191,35 @@ static int dhcp_build_request(hepu_dhcp_msg_t *msg, uint8_t *mac,
     return 0;
 }
 
+/* 构造 T2 REBINDING Request: 广播, 填 ciaddr=当前已租 IP, 不带 Server-ID 选项
+ * (REBINDING 阶段联系任意服务器, 不再限定 DHCP_SERVER_ID)。 */
+static int dhcp_build_rebind(hepu_dhcp_msg_t *msg, uint8_t *mac,
+                             uint32_t current_ip, uint32_t xid)
+{
+    memset(msg, 0, sizeof(hepu_dhcp_msg_t));
+    msg->op = 1;
+    msg->htype = 1;
+    msg->hlen = 6;
+    msg->xid = xid;
+    msg->flags = 0x8000;
+    msg->ciaddr = current_ip;
+    memcpy(msg->chaddr, mac, 6);
+    msg->magic_cookie = DHCP_MAGIC_COOKIE;
+
+    int opt_idx = 0;
+    msg->options[opt_idx++] = DHCP_OPT_MESSAGE_TYPE;
+    msg->options[opt_idx++] = 1;
+    msg->options[opt_idx++] = 3;  /* DHCP Request */
+    msg->options[opt_idx++] = DHCP_OPT_REQUESTED_IP;
+    msg->options[opt_idx++] = 4;
+    msg->options[opt_idx++] = (current_ip >> 24) & 0xFF;
+    msg->options[opt_idx++] = (current_ip >> 16) & 0xFF;
+    msg->options[opt_idx++] = (current_ip >> 8) & 0xFF;
+    msg->options[opt_idx++] = current_ip & 0xFF;
+    msg->options[opt_idx++] = DHCP_OPT_END;
+    return 0;
+}
+
 /* 启动DHCP */
 /* ----------------------------------------------------------------------------
  * DHCP 等待判据（D-2 相关，但根因是中断状态）
@@ -197,13 +235,26 @@ static int dhcp_build_request(hepu_dhcp_msg_t *msg, uint8_t *mac,
 #define DHCP_WAIT_TICKS 3000
 #define DHCP_WAIT_SPINS 400000
 
-static int dhcp_wait_expired(uint32_t start_tick, uint32_t spins)
+/* 退避窗口可定制的等待判据 (超时重传用, spin 口径随退避翻倍) */
+static int dhcp_wait_expired_limit(uint32_t start_tick, uint32_t spins,
+                                   uint32_t spin_cap)
 {
     extern uint32_t pit_get_ticks(void);
     uint32_t now = pit_get_ticks();
     if (now != start_tick)
         return (now - start_tick) >= DHCP_WAIT_TICKS;
-    return spins >= DHCP_WAIT_SPINS;
+    return spins >= spin_cap;
+}
+
+/* 指数退避: 初始 DHCP_REQ_BASE_SPINS, 每次翻倍, 封顶 DHCP_REQ_MAX_SPINS */
+static uint32_t dhcp_backoff_spins(int retries)
+{
+    uint32_t s = DHCP_REQ_BASE_SPINS;
+    for (int r = 0; r < retries; r++) {
+        s *= 2;
+        if (s >= DHCP_REQ_MAX_SPINS) { s = DHCP_REQ_MAX_SPINS; break; }
+    }
+    return s;
 }
 
 int dhcp_start(const char *interface)
@@ -250,50 +301,76 @@ int dhcp_start(const char *interface)
     uint32_t server_id = 0;
     int got_offer = 0;
     int got_ack = 0;
+    int nak_restart = 0;
 
-    /* === 阶段1: 发送Discover，等待Offer === */
-    hepu_dhcp_msg_t discover;
-    dhcp_build_discover(&discover, mac);
-    iface->state = DHCP_STATE_SELECTING;
-    vga_printf("[DHCP] send Discover(xid=0x%x)\n", iface->xid);
-    udp_sendto(sock, 0xFFFFFFFF, 67, (uint8_t *)&discover, sizeof(discover));
+    /* 外层: 收到 NAK 回到 INIT 重新 Discover; 重传耗尽后走既有回退处理。 */
+restart_discover:
+    {
+        /* === 阶段1: Discover, 超时按指数退避重传 === */
+        iface->req_retries = 0;
+        while (1) {
+            hepu_dhcp_msg_t discover;
+            dhcp_build_discover(&discover, mac);
+            iface->state = DHCP_STATE_SELECTING;
+            vga_printf("[DHCP] send Discover(xid=0x%x) retry=%d\n",
+                       iface->xid, iface->req_retries);
+            udp_sendto(sock, 0xFFFFFFFF, 67, (uint8_t *)&discover, sizeof(discover));
 
-    uint32_t start_time = pit_get_ticks();
-    uint32_t spins = 0;
-    while (!dhcp_wait_expired(start_time, spins)) {
-        spins++;
-        net_poll();
-        int len = udp_recvfrom(sock, reply, sizeof(reply), NULL, NULL);
-        if (len > 0) {
-            hepu_dhcp_msg_t *offer = (hepu_dhcp_msg_t *)reply;
-            if (offer->xid == iface->xid && offer->op == 2) {
-                uint8_t msg_type = 0;
-                dhcp_parse_options(offer, &iface->config, &msg_type, &server_id);
-                if (msg_type == 2) {  /* DHCP Offer */
-                    offered_ip = offer->yiaddr;
-                    got_offer = 1;
-                    vga_printf("[DHCP] got Offer: IP=%d.%d.%d.%d, server=%d.%d.%d.%d\n",
-                               (offered_ip >> 24) & 0xFF, (offered_ip >> 16) & 0xFF,
-                               (offered_ip >> 8) & 0xFF, offered_ip & 0xFF,
-                               (server_id >> 24) & 0xFF, (server_id >> 16) & 0xFF,
-                               (server_id >> 8) & 0xFF, server_id & 0xFF);
-                    break;
+            uint32_t start_time = pit_get_ticks();
+            uint32_t spins = 0;
+            uint32_t spin_cap = dhcp_backoff_spins(iface->req_retries);
+            while (!dhcp_wait_expired_limit(start_time, spins, spin_cap)) {
+                spins++;
+                net_poll();
+                int len = udp_recvfrom(sock, reply, sizeof(reply), NULL, NULL);
+                if (len > 0) {
+                    hepu_dhcp_msg_t *offer = (hepu_dhcp_msg_t *)reply;
+                    if (offer->xid == iface->xid && offer->op == 2) {
+                        uint8_t msg_type = 0;
+                        dhcp_parse_options(offer, &iface->config, &msg_type, &server_id);
+                        if (msg_type == 2) {  /* DHCP Offer */
+                            offered_ip = offer->yiaddr;
+                            got_offer = 1;
+                            vga_printf("[DHCP] got Offer: IP=%d.%d.%d.%d, server=%d.%d.%d.%d\n",
+                                       (offered_ip >> 24) & 0xFF, (offered_ip >> 16) & 0xFF,
+                                       (offered_ip >> 8) & 0xFF, offered_ip & 0xFF,
+                                       (server_id >> 24) & 0xFF, (server_id >> 16) & 0xFF,
+                                       (server_id >> 8) & 0xFF, server_id & 0xFF);
+                            break;
+                        } else if (msg_type == 6) {  /* DHCP NAK */
+                            vga_puts("[DHCP] NAK in SELECTING, back to INIT\n");
+                            nak_restart = 1;
+                            break;
+                        }
+                    }
                 }
             }
+            if (got_offer || nak_restart) break;
+            iface->req_retries++;
+            vga_printf("[DHCP] Discover timeout, retry=%d backoff_spins=%u\n",
+                       iface->req_retries, spin_cap);
+            if (iface->req_retries >= DHCP_REQ_MAX_RETRIES) break;
         }
     }
 
-    /* === 阶段2: 发送Request，等待ACK === */
-    if (got_offer) {
+    /* === 阶段2: Request, 超时指数退避重传; 收到 NAK 回 INIT 重新 Discover === */
+    while (got_offer && !got_ack) {
+        if (nak_restart) {
+            nak_restart = 0;
+            goto restart_discover;
+        }
+
         hepu_dhcp_msg_t request;
         dhcp_build_request(&request, mac, offered_ip, server_id, iface->xid);
         iface->state = DHCP_STATE_REQUESTING;
-        vga_puts("[DHCP] send Request\n");
+        vga_printf("[DHCP] send Request retry=%d\n", iface->req_retries);
         udp_sendto(sock, 0xFFFFFFFF, 67, (uint8_t *)&request, sizeof(request));
 
-        start_time = pit_get_ticks();
-        spins = 0;
-        while (!dhcp_wait_expired(start_time, spins)) {
+        uint32_t start_time = pit_get_ticks();
+        uint32_t spins = 0;
+        uint32_t spin_cap = dhcp_backoff_spins(iface->req_retries);
+        int nak = 0;
+        while (!dhcp_wait_expired_limit(start_time, spins, spin_cap)) {
             spins++;
             net_poll();
             int len = udp_recvfrom(sock, reply, sizeof(reply), NULL, NULL);
@@ -312,11 +389,34 @@ int dhcp_start(const char *interface)
                                    (ack->yiaddr >> 16) & 0xFF,
                                    (ack->yiaddr >> 8) & 0xFF,
                                    ack->yiaddr & 0xFF);
+                        /* 记录租约起点, 供 T2 REBINDING 判定。PIT 100Hz,
+                         * T2 = 0.8 * lease(秒) 换算成 tick。 */
+                        iface->bound_tick = pit_get_ticks();
+                        if (iface->config.lease_time > 0) {
+                            uint32_t t2_ticks = iface->config.lease_time * 100u * 8u / 10u;
+                            iface->t2_tick = iface->bound_tick + t2_ticks;
+                        } else {
+                            iface->t2_tick = 0;
+                        }
+                        break;
+                    } else if (msg_type == 6) {  /* DHCP NAK */
+                        vga_puts("[DHCP] NAK received, back to INIT\n");
+                        nak = 1;
                         break;
                     }
                 }
             }
         }
+        if (got_ack) break;
+        if (nak) {
+            nak_restart = 1;
+            iface->req_retries = 0;
+            goto restart_discover;
+        }
+        iface->req_retries++;
+        vga_printf("[DHCP] Request timeout, retry=%d backoff_spins=%u\n",
+                   iface->req_retries, spin_cap);
+        if (iface->req_retries >= DHCP_REQ_MAX_RETRIES) break;
     }
 
     udp_close(sock);
@@ -413,6 +513,47 @@ int dhcp_get_state(const char *interface, hepu_dhcp_state_t *state)
     if (!iface || !state) return -1;
     *state = iface->state;
     return 0;
+}
+
+/* T2 REBINDING 轮询 (由 net_poll 周期调用; 不重做 T1)。
+ * BOUND 且 T2 到点: 进入 REBINDING, 广播 Request 续租 (不带 Server-ID,
+ * 联系任意 DHCP 服务器)。REBINDING 的 ACK/NAK 回包需要常驻 DHCP UDP 套接字
+ * 才能在后台接收; 32 位当前 dhcp_start 返回后即关闭套接字, 该接收路径待补。 */
+void dhcp_tick(void)
+{
+    if (!dhcp_initialized) return;
+
+    extern uint32_t pit_get_ticks(void);
+    extern int udp_socket(uint16_t local_port);
+    extern int udp_sendto(int sockfd, uint32_t dest_ip, uint16_t dest_port,
+                          const uint8_t *data, uint32_t data_len);
+    extern void udp_close(int sockfd);
+
+    for (int i = 0; i < DHCP_MAX_INTERFACES; i++) {
+        dhcp_interface_t *iface = &dhcp_ifaces[i];
+        if (!iface->enabled || !iface->config.acquired) continue;
+
+        if (iface->state == DHCP_STATE_BOUND && iface->t2_tick != 0 &&
+            pit_get_ticks() >= iface->t2_tick) {
+            uint8_t mac[6];
+            eth_get_mac(iface->interface, mac);
+
+            hepu_dhcp_msg_t rebind;
+            dhcp_build_rebind(&rebind, mac, iface->config.ip_addr, iface->xid);
+
+            int s = udp_socket(68);
+            if (s >= 0) {
+                udp_sendto(s, 0xFFFFFFFF, 67, (uint8_t *)&rebind, sizeof(rebind));
+                udp_close(s);
+            }
+            iface->state = DHCP_STATE_REBINDING;
+            vga_printf("[DHCP] T2 reached, REBINDING broadcast ip=%d.%d.%d.%d\n",
+                       (iface->config.ip_addr >> 24) & 0xFF,
+                       (iface->config.ip_addr >> 16) & 0xFF,
+                       (iface->config.ip_addr >> 8) & 0xFF,
+                       iface->config.ip_addr & 0xFF);
+        }
+    }
 }
 
 /* 处理DHCP包 */

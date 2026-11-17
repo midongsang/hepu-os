@@ -240,4 +240,8 @@ void net_poll(void)
             }
         }
     }
+
+    /* DHCP T2 REBINDING 生命周期推进 */
+    extern void dhcp_tick(void);
+    dhcp_tick();
 }

@@ -81,6 +81,7 @@ int dhcp_get_config(const char *interface, hepu_dhcp_config_t *config);
 int dhcp_renew(const char *interface);
 int dhcp_release(const char *interface);
 int dhcp_get_state(const char *interface, hepu_dhcp_state_t *state);
+void dhcp_tick(void);
 int dhcp_process_packet(const uint8_t *data, uint32_t length);
 
 #endif /* DHCP_H */

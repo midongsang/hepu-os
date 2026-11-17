@@ -22,6 +22,10 @@ extern void serial_puts(uint16_t port, const char *s);
 #define TCP_SIM_ACK_TICKS     1   /* 模拟对端 ACK 延迟 */
 #define TCP_BUFFER_DEFAULT    2048
 
+/* 真重传: 初始 RTO / 指数退避上限 (tick)。重传次数上限复用 TCP_MAX_RETRIES。 */
+#define TCP_RTO_BASE_TICKS    2
+#define TCP_RTO_MAX_TICKS     32
+
 static hepu_hepu_tcp_connection_t tcp_connections[TCP_MAX_CONNECTIONS];
 static uint32_t tcp_tick_count = 0;
 static int tcp_initialized = 0;
@@ -41,6 +45,37 @@ static int tcp_find_fd(hepu_hepu_tcp_connection_t *conn)
 {
     if (!conn) return -1;
     return (int)(conn - tcp_connections);
+}
+
+/* 串口十进制/十六进制输出 (不依赖 vga_printf, 保证重传日志进串口) */
+static void tcp_put_dec(uint32_t v)
+{
+    char b[12]; int i = 0;
+    if (v == 0) { serial_puts(0x3F8, "0"); return; }
+    while (v) { b[i++] = '0' + (v % 10); v /= 10; }
+    while (i) serial_puts(0x3F8, (char[2]){ b[--i], 0 });
+}
+
+static void tcp_put_hex(uint32_t v)
+{
+    char b[9]; int i;
+    for (i = 0; i < 8; i++) {
+        uint32_t d = (v >> ((7 - i) * 4)) & 0xF;
+        b[i] = (char)(d < 10 ? ('0' + d) : ('a' + (d - 10)));
+    }
+    b[8] = 0;
+    serial_puts(0x3F8, b);
+}
+
+/* 指数退避: rto = base * 2^retries, 封顶 TCP_RTO_MAX_TICKS */
+static uint32_t tcp_rto(uint32_t retries)
+{
+    uint32_t rto = TCP_RTO_BASE_TICKS;
+    for (uint32_t r = 0; r < retries; r++) {
+        rto *= 2;
+        if (rto >= TCP_RTO_MAX_TICKS) { rto = TCP_RTO_MAX_TICKS; break; }
+    }
+    return rto;
 }
 
 /* 查找空闲连接 */
@@ -131,9 +166,10 @@ static uint16_t tcp_checksum(uint32_t src_ip, uint32_t dest_ip,
     return (uint16_t)(~sum);
 }
 
-/* V8.01: 发送TCP包 */
+/* V8.01: 发送TCP包。retransmit=1 表示重传: 不推进序列号, SYN 重传沿用原 SYN 序号。 */
 static int tcp_send_packet(hepu_hepu_tcp_connection_t *conn,
-                            uint8_t flags, const uint8_t *data, uint32_t data_len)
+                            uint8_t flags, const uint8_t *data, uint32_t data_len,
+                            int retransmit)
 {
     extern uint32_t ip_get_local(void);
     uint32_t src_ip = ip_get_local();
@@ -148,7 +184,9 @@ static int tcp_send_packet(hepu_hepu_tcp_connection_t *conn,
     tcp_header_t *tcp = (tcp_header_t *)tcp_packet;
     tcp->src_port = conn->local_port;
     tcp->dest_port = conn->remote_port;
-    tcp->seq_num = conn->seq_num;
+    /* SYN 重传: 首包发送后 seq_num 已 +1, 重传要用回原 SYN 序号 */
+    tcp->seq_num = (retransmit && (flags & TCP_FLAG_SYN))
+                   ? conn->seq_num - 1 : conn->seq_num;
     tcp->ack_num = conn->ack_num;
     tcp->data_offset = (5 << 4);  /* 数据偏移=20字节 */
     tcp->flags = flags;
@@ -169,14 +207,16 @@ static int tcp_send_packet(hepu_hepu_tcp_connection_t *conn,
                        const uint8_t *data, uint32_t data_len);
     int ret = ip_send(dest_ip, 6, tcp_packet, tcp_len);
 
-    /* 更新序列号 */
-    if (flags & TCP_FLAG_SYN) {
-        conn->seq_num++;
+    /* 更新序列号 (重传不推进) */
+    if (!retransmit) {
+        if (flags & TCP_FLAG_SYN) {
+            conn->seq_num++;
+        }
+        if (flags & TCP_FLAG_FIN) {
+            conn->seq_num++;
+        }
+        conn->seq_num += data_len;
     }
-    if (flags & TCP_FLAG_FIN) {
-        conn->seq_num++;
-    }
-    conn->seq_num += data_len;
 
     return ret;
 }
@@ -201,9 +241,10 @@ int tcp_process_packet(uint32_t src_ip, const uint8_t *data, uint32_t length)
             conn->remote_port == src_port &&
             conn->local_port == dest_port) {
 
-            /* 更新确认号 */
+            /* 更新确认号; 收到对端 ACK 即清零重传计数与退避 */
             if (flags & TCP_FLAG_ACK) {
                 conn->ack_num = seq_num + 1;
+                conn->retries = 0;
             }
 
             /* 处理SYN-ACK（连接建立） */
@@ -212,7 +253,7 @@ int tcp_process_packet(uint32_t src_ip, const uint8_t *data, uint32_t length)
                 conn->state = TCP_STATE_ESTABLISHED;
                 conn->ack_num = seq_num + 1;
                 /* 发送ACK */
-                tcp_send_packet(conn, TCP_FLAG_ACK, NULL, 0);
+                tcp_send_packet(conn, TCP_FLAG_ACK, NULL, 0, 0);
                 serial_puts(0x3F8, "[TCP] connection established\n");
             }
 
@@ -233,9 +274,9 @@ int tcp_process_packet(uint32_t src_ip, const uint8_t *data, uint32_t length)
             if (flags & TCP_FLAG_FIN) {
                 conn->state = TCP_STATE_CLOSE_WAIT;
                 /* 发送ACK */
-                tcp_send_packet(conn, TCP_FLAG_ACK, NULL, 0);
+                tcp_send_packet(conn, TCP_FLAG_ACK, NULL, 0, 0);
                 /* 发送FIN */
-                tcp_send_packet(conn, TCP_FLAG_FIN | TCP_FLAG_ACK, NULL, 0);
+                tcp_send_packet(conn, TCP_FLAG_FIN | TCP_FLAG_ACK, NULL, 0, 0);
                 conn->state = TCP_STATE_LAST_ACK;
             }
 
@@ -281,7 +322,7 @@ int tcp_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port)
     serial_puts(0x3F8, "[TCP] connect SYN_SENT\n");
 
     /* V8.01: 真实发送SYN包 */
-    tcp_send_packet(conn, TCP_FLAG_SYN, NULL, 0);
+    tcp_send_packet(conn, TCP_FLAG_SYN, NULL, 0, 0);
 
     return fd;
 }
@@ -365,7 +406,7 @@ int tcp_send(int fd, const uint8_t *data, uint32_t length)
     conn->last_activity = tcp_tick_count;
 
     /* V8.01: 真实发送PSH+ACK数据包 */
-    tcp_send_packet(conn, TCP_FLAG_PSH | TCP_FLAG_ACK, data, length);
+    tcp_send_packet(conn, TCP_FLAG_PSH | TCP_FLAG_ACK, data, length, 0);
 
     return (int)length;
 }
@@ -476,6 +517,7 @@ static void tcp_simulate_peer(hepu_hepu_tcp_connection_t *conn)
             tcp_tick_count - conn->last_activity >= TCP_SIM_ACK_TICKS) {
             conn->ack_num = conn->seq_num;   /* 全部确认 */
             conn->send_buffer_len = 0;
+            conn->retries = 0;
             conn->last_activity = tcp_tick_count;
         }
         break;
@@ -507,23 +549,52 @@ void tcp_tick(void)
         hepu_hepu_tcp_connection_t *conn = &tcp_connections[i];
         if (!conn->in_use) continue;
 
-        /* 检查超时——指数退避重传 */
-        if (conn->state == TCP_STATE_SYN_SENT) {
-            uint32_t rto = TCP_RETRANSMIT_TIMEOUT;
-            for (int r = 0; r < conn->retries; r++) rto *= 2;  /* 指数退避 */
-            if (tcp_tick_count - conn->last_activity > (rto / 10)) {
+        /* 模拟远端行为 (状态推进) */
+        tcp_simulate_peer(conn);
+
+        /* 超时真重传: SYN 未收到 SYN-ACK, 或已发数据未收到 ACK。
+         * rto = base * 2^retries 指数退避(封顶 TCP_RTO_MAX_TICKS),
+         * 重传次数达 TCP_MAX_RETRIES 放弃连接。重传不推进序列号。 */
+        if (conn->state == TCP_STATE_SYN_SENT ||
+            (conn->state == TCP_STATE_ESTABLISHED && conn->send_buffer_len > 0)) {
+            uint32_t rto = tcp_rto((uint32_t)conn->retries);
+            if (tcp_tick_count - conn->last_activity > rto) {
                 conn->retries++;
                 if (conn->retries >= TCP_MAX_RETRIES) {
+                    serial_puts(0x3F8, "[TCP] retransmit give up fd=");
+                    tcp_put_dec(tcp_find_fd(conn));
+                    serial_puts(0x3F8, " retries=");
+                    tcp_put_dec(conn->retries);
+                    serial_puts(0x3F8, "\n");
                     tcp_free_buffers(conn);
                     conn->state = TCP_STATE_CLOSED;
                     conn->in_use = 0;
-                } else {
-                    conn->last_activity = tcp_tick_count;
+                    continue;
                 }
+                if (conn->state == TCP_STATE_SYN_SENT) {
+                    serial_puts(0x3F8, "[TCP] retransmit SYN seq=0x");
+                    tcp_put_hex(conn->seq_num - 1);
+                    serial_puts(0x3F8, " retry=");
+                    tcp_put_dec(conn->retries);
+                    serial_puts(0x3F8, " rto=");
+                    tcp_put_dec(rto);
+                    serial_puts(0x3F8, " ticks\n");
+                    tcp_send_packet(conn, TCP_FLAG_SYN, NULL, 0, 1);
+                } else {
+                    serial_puts(0x3F8, "[TCP] retransmit data seq=0x");
+                    tcp_put_hex(conn->ack_num);
+                    serial_puts(0x3F8, " len=");
+                    tcp_put_dec(conn->send_buffer_len);
+                    serial_puts(0x3F8, " retry=");
+                    tcp_put_dec(conn->retries);
+                    serial_puts(0x3F8, " rto=");
+                    tcp_put_dec(rto);
+                    serial_puts(0x3F8, " ticks\n");
+                    tcp_send_packet(conn, TCP_FLAG_PSH | TCP_FLAG_ACK,
+                                    conn->send_buffer, conn->send_buffer_len, 1);
+                }
+                conn->last_activity = tcp_tick_count;
             }
         }
-
-        /* 模拟远端行为 (状态推进) */
-        tcp_simulate_peer(conn);
     }
 }
