@@ -110,13 +110,17 @@ klog4: .asciz "K4 MAIN CALL"
  * 真机黑屏回BIOS的本质是"三重故障"(异常→IDT未加载→#GP→双故障→复位).
  * 此宏在K0后安装256项最小IDT(全部指向early_isr), 期间任何异常
  * 显示 "EARLY EXC eip=xxxxxxxx" 并停机, 而非静默复位.
- * IDT放0x6000(引导器GDT 0x8E00之下、BSS 0x16C000+之上, 无冲突).
  * 内核后续idt_init()会重新安装正式IDT, 早期IDT仅作兜底诊断. V2.10新增.
+ *
+ * 持屏约定: 引导器把 GOP 信息块和 "HLDY" magic 放在 0x6000(0x6010),
+ * 早期入口要原样读出。IDT 不能再压在 0x6000(256项×8B=0x800 会整块
+ * 覆盖 magic 与 fb 信息), 故挪到 0x6800, IDTR 描述符放 0x7000;
+ * 临时栈 0x7B00 与本区间不重叠。
  * -------------------------------------------------------------------------- */
 #ifdef HEPU_BOOT_DEBUG
 .macro SETUP_EARLY_IDT
     pushal
-    movl $0x6000, %edi          /* IDT基址 */
+    movl $0x6800, %edi          /* IDT基址 (避开 0x6000 引导器信息块) */
     movl $early_isr, %esi
     movl $256, %ecx
 1:
@@ -129,9 +133,9 @@ klog4: .asciz "K4 MAIN CALL"
     movw %ax, 6(%edi)           /* offset_high */
     addl $8, %edi
     loop 1b
-    movw $0x7FF, 0x6100         /* limit = 2047 (256*8-1) */
-    movl $0x6000, 0x6102        /* base */
-    lidtl 0x6100
+    movw $0x7FF, 0x7000         /* limit = 2047 (256*8-1) */
+    movl $0x6800, 0x7002        /* base */
+    lidtl 0x7000
     popal
 .endm
 #endif

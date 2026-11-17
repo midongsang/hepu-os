@@ -8,6 +8,16 @@
  * 独立于vga_gfx，不依赖VGA寄存器，纯帧缓冲操作
  */
 
+/* 持屏 magic: 与 64 位 gfx64.c 同一约定。引导器在 0x6010(0x6000+16) 放
+ * "HLDY" 表示屏幕上还留着引导器画好的加载屏; 内核据此不清屏、不画启动
+ * 标题、不把日志叠到帧缓冲, 让加载屏一路留到桌面首帧覆盖。没有这个 magic
+ * (传统 BIOS/GRUB 路径) 保持原行为。 */
+#define HEPU_HOLD_SCREEN_MAGIC 0x484C4459u   /* "HLDY" */
+
+/* 持屏标志: kernel.c 早期入口读 0x6010 后置 1, boot_gfx.c 各绘制函数据此
+ * 跳过帧缓冲写入。非持屏路径恒为 0, 行为与改动前完全一致。 */
+extern int g_hold_bootscreen32;
+
 /* 颜色定义 (32bpp BGRA格式，小端存储) */
 #define BOOT_COLOR_BG       0x00120A0A  /* #0A0A12 深蓝黑 */
 #define BOOT_COLOR_WHITE    0x00FFFFFF
