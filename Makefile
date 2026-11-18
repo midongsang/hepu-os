@@ -95,7 +95,7 @@ KERNEL_BIN = $(BUILD_DIR)/hepu-kernel.bin
 KERNEL_ELF = $(BUILD_DIR)/kernel.elf
 ISO        = $(BUILD_DIR)/hepu-os.iso
 
-.PHONY: all clean run iso dirs hug-demo debug
+.PHONY: all clean run iso dirs hug-demo debug check check-vfs
 
 all: dirs $(KERNEL_BIN)
 
@@ -587,6 +587,14 @@ hug-demo:
 	@python3 hug-sdk/tools/hugtool.py info $(BUILD_DIR)/hello-hepu.hug
 	@echo ""
 	@python3 hug-sdk/tools/hugtool.py verify $(BUILD_DIR)/hello-hepu.hug
+
+# VFS ops 契约静态门禁 (docs/design/UNIX_LESSONS.md 第一节):
+# ops 表必须编译期 const; 注册函数体不得直接解引用 ubuf。
+check-vfs:
+	@bash tools/check_vfs_ops.sh
+
+# 已有检查入口: make check 汇总各静态门禁
+check: check-vfs
 
 clean:
 	@rm -rf $(BUILD_DIR)

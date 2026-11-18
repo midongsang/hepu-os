@@ -137,7 +137,7 @@ static int tar_extract(const uint8_t *tar_data, uint32_t tar_size,
 
             int fd = vfs_open(full_path, 1);
             if (fd >= 0) {
-                vfs_write(fd, tar_data + pos, file_size);
+                vfs_write_kernel(fd, tar_data + pos, file_size);
                 vfs_close(fd);
                 extracted++;
             }
@@ -244,7 +244,7 @@ int hpkg_install_file(const char *pkg_path)
         return -1;
     }
 
-    if (vfs_read(fd, pkg_data, pkg_size) != (int)pkg_size) {
+    if (vfs_read_kernel(fd, pkg_data, pkg_size) != (int)pkg_size) {
         kfree(pkg_data);
         vfs_close(fd);
         return -1;

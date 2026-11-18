@@ -495,7 +495,7 @@ int process_execve(const char *path)
 
     /* 通过VFS打开文件 */
     extern int vfs_open(const char *path, int flags);
-    extern int vfs_read(int fd, void *buf, uint32_t size);
+    extern int vfs_read_kernel(int fd, void *kbuf, uint32_t size);
     extern int vfs_close(int fd);
 
     int fd = vfs_open(path, 0);
@@ -506,7 +506,7 @@ int process_execve(const char *path)
 
     /* 读取.hug头部（简化：直接重置进程入口） */
     uint8_t header[64];
-    int read = vfs_read(fd, header, 64);
+    int read = vfs_read_kernel(fd, header, 64);
     vfs_close(fd);
 
     if (read < 64 || header[0] != 'H' || header[1] != 'U' ||
