@@ -856,7 +856,7 @@ void cmd_hinting(char *args)
 void cmd_fontload(char *args)
 {
     extern int vfs_open(const char*, int);
-    extern int vfs_read(int, void*, uint32_t);
+    extern int vfs_read_kernel(int, void*, uint32_t);
     extern int vfs_close(int);
     extern int vfs_lseek(int, int, int);
     extern int font_load_truetype(uint8_t*, uint32_t);
@@ -898,7 +898,7 @@ void cmd_fontload(char *args)
     }
 
     /* 读取文件 */
-    int read_size = vfs_read(fd, font_data, file_size);
+    int read_size = vfs_read_kernel(fd, font_data, file_size);
     vfs_close(fd);
 
     if (read_size != file_size) {

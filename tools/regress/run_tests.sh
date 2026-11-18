@@ -26,6 +26,12 @@ bash tools/check_gfx_boundary.sh > "$T/boundary.log" 2>&1
 BOUND_RC=$?
 tail -8 "$T/boundary.log"
 
+# ---- B2) VFS ops 契约静态门禁 (UNIX_LESSONS.md 第一节) ----
+echo "==== B2) vfs ops contract ===="
+bash tools/check_vfs_ops.sh > "$T/vfs_ops.log" 2>&1
+VFS_RC=$?
+tail -5 "$T/vfs_ops.log"
+
 # ---- C) 32 位冒烟 + KUnit（QEMU 锁内，独立脚本）----
 echo "==== C) 32-bit smoke ===="
 bash "$REGRESS_DIR/smoke32.sh" 70

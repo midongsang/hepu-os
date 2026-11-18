@@ -283,7 +283,7 @@ int binfmt_elf_load(const char *path, const uint8_t *data, uint32_t size)
             if (dev) {
                 console = vfs_create_node("console", VFS_CHAR_DEVICE);
                 if (console) {
-                    extern vfs_file_ops_t console_ops;
+                    extern const vfs_file_ops_t console_ops;
                     console->ops = &console_ops;
                     vfs_add_child(dev, console);
                 }

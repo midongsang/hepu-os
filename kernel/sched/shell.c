@@ -54,9 +54,6 @@ void cmd_ls(void)
 
 void cmd_fwrite(char *args)
 {
-    extern int vfs_open(const char *, int);
-    extern int vfs_write(int, const void *, uint32_t);
-    extern int vfs_close(int);
     extern int ext2_path_create_v2(const char *, uint16_t);
     if (!args || args[0] == '\0') { vga_puts("usage: fwrite <path> <text>\n"); return; }
     char *sp = args;
@@ -74,9 +71,9 @@ void cmd_fwrite(char *args)
     while (*ep == ' ') ep++;
     char *text = ep;
     if (text[0] == '\0') text = "hello";   /* 单参数: 写固定内容 */
-    /* V4.18-E63: 直调 ext2 VFS 写(构造节点)以触发 MAC 挂钩 */
-    extern int ext2_vfs_write(vfs_node_t *, uint32_t, const void *, uint32_t);
-    extern int ext2_vfs_read(vfs_node_t *, uint32_t, void *, uint32_t);
+    /* V4.18-E63: 直调 ext2 VFS 写核心(构造节点)以触发 MAC 挂钩;
+     * 内核内部调用走 *_core 通道, text 为内核缓冲, 不经用户指针拷贝。 */
+    extern int ext2_vfs_write_core(vfs_node_t *, uint32_t, const void *, uint32_t);
     int cr = ext2_path_create_v2(path, 0x1A4);
     if (cr <= 0) {
         /* 已存在: resolve + lookup 取现有 inode */
@@ -99,7 +96,7 @@ void cmd_fwrite(char *args)
     memset(&tmp_node, 0, sizeof(tmp_node));
     strncpy(tmp_node.name, path + 1, VFS_MAX_NAME - 1);   /* 去掉 / 前缀 */
     tmp_node.inode_num = (uint32_t)cr;
-    int w = ext2_vfs_write(&tmp_node, 0, text, strlen(text));
+    int w = ext2_vfs_write_core(&tmp_node, 0, text, strlen(text));
     vga_printf("fwrite: wrote %d bytes (mac hook active)\n", w);
 }
 

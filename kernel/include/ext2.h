@@ -151,8 +151,9 @@ uint32_t ext2_alloc_inode(void);
 void ext2_free_inode(uint32_t inode_num);
 int ext2_write_inode(uint32_t inode_num, ext2_inode_t *inode);
 
-/* ext2 VFS写操作 */
-int ext2_vfs_write(vfs_node_t *node, uint32_t offset, const void *buf, uint32_t size);
+/* ext2 VFS写: *_core 为内核缓冲内部通道; ext2_vfs_write 为用户通道包装 */
+int ext2_vfs_write_core(vfs_node_t *node, uint32_t offset, const void *kbuf, uint32_t size);
+int ext2_vfs_write(vfs_node_t *node, uint32_t offset, const void *ubuf, uint32_t size);
 
 #endif /* EXT2_H */
 
