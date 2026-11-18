@@ -111,8 +111,8 @@ int ext2_path_unlink(const char *path)
     return ext2_path_unlink_v2(path);
 }
 
-/* ext2 VFS写操作 */
-int ext2_vfs_write(vfs_node_t *node, uint32_t offset, const void *buf, uint32_t size)
+/* ext2 VFS写核心: kbuf 为内核缓冲 (内部通道 / 用户包装暂存共用) */
+int ext2_vfs_write_core(vfs_node_t *node, uint32_t offset, const void *kbuf, uint32_t size)
 {
     /* V4.18-E63: MAC 写检查——subject=当前进程名, object=文件名 */
     {
@@ -124,10 +124,16 @@ int ext2_vfs_write(vfs_node_t *node, uint32_t offset, const void *buf, uint32_t 
     }
     ext2_inode_t inode;
     if (ext2_read_inode(node->inode_num, &inode) != 0) return -1;
-    int written = ext2_write_data(&inode, offset, buf, size);
+    int written = ext2_write_data(&inode, offset, kbuf, size);
     ext2_write_inode(node->inode_num, &inode);
     node->size = inode.i_size;
     return written;
+}
+
+/* 用户通道包装: ubuf 为用户指针, 先 copy_from_user 到暂存缓冲再落盘 */
+int ext2_vfs_write(vfs_node_t *node, uint32_t offset, const void *ubuf, uint32_t size)
+{
+    return vfs_op_write_user(node, offset, ubuf, size, ext2_vfs_write_core);
 }
 
 /* === V0.46 新增：多级路径解析 + rename === */

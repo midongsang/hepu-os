@@ -299,7 +299,7 @@ shared_lib_t *dyn_load_library(const char *name, const char *search_path)
         return NULL;
     }
 
-    if (vfs_read(fd, lib_data, fsize) != (int)fsize) {
+    if (vfs_read_kernel(fd, lib_data, fsize) != (int)fsize) {
         kfree(lib_data);
         vfs_close(fd);
         return NULL;
@@ -411,7 +411,7 @@ int binfmt_elf_dynamic_load(const char *path,
         vfs_close(interp_fd);
         return BINFMT_ERR_MEM;
     }
-    vfs_read(interp_fd, interp_data, interp_size);
+    vfs_read_kernel(interp_fd, interp_data, interp_size);
     vfs_close(interp_fd);
 
     const elf32_ehdr_t *interp_eh = (const elf32_ehdr_t *)interp_data;

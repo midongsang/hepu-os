@@ -234,9 +234,11 @@ int ext2_lookup(ext2_inode_t *dir, const char *name, uint32_t *inode_num)
     return -1;
 }
 
-/* ext2 VFS读操作 */
-int ext2_vfs_write(vfs_node_t *node, uint32_t offset, const void *buf, uint32_t size);
-static int ext2_vfs_read(vfs_node_t *node, uint32_t offset, void *buf, uint32_t size)
+/* ext2 VFS写核心 (定义在 ext2_dir.c): kbuf 为内核缓冲 */
+int ext2_vfs_write_core(vfs_node_t *node, uint32_t offset, const void *kbuf, uint32_t size);
+
+/* ext2 VFS读核心: kbuf 为内核缓冲 (内部通道 / 用户包装暂存共用) */
+static int ext2_vfs_read_core(vfs_node_t *node, uint32_t offset, void *kbuf, uint32_t size)
 {
     /* V4.18-E63: MAC 读检查——subject=当前进程名, object=文件名 */
     {
@@ -249,15 +251,23 @@ static int ext2_vfs_read(vfs_node_t *node, uint32_t offset, void *buf, uint32_t 
     ext2_inode_t inode;
     uint32_t inode_num = node->inode_num;
     if (ext2_read_inode(inode_num, &inode) != 0) return -1;
-    return ext2_read_data(&inode, offset, buf, size);
+    return ext2_read_data(&inode, offset, kbuf, size);
 }
 
-static vfs_file_ops_t ext2_file_ops = {
+/* 用户通道包装: ubuf 为用户指针, 经暂存缓冲 + copy_to_user 搬运 */
+static int ext2_vfs_read(vfs_node_t *node, uint32_t offset, void *ubuf, uint32_t size)
+{
+    return vfs_op_read_user(node, offset, ubuf, size, ext2_vfs_read_core);
+}
+
+static const vfs_file_ops_t ext2_file_ops = {
     .open = NULL,
     .close = NULL,
     .read = ext2_vfs_read,
     .write = ext2_vfs_write,
     .ioctl = NULL,
+    .read_core = ext2_vfs_read_core,
+    .write_core = ext2_vfs_write_core,
 };
 
 int ext2_mount(const char *mountpoint)
