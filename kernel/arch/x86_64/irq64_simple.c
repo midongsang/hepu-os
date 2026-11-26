@@ -235,6 +235,7 @@ void irq64_init(void)
     __asm__ volatile("" ::: "memory");  /* 强制标志写入对AP核可见 */
 
     __asm__ volatile("sti");
+    vga_puts("[DBG] post-sti ok\n");
 }
 
 /* 为AP核加载IDT（IDTR是per-CPU的，trampoline只加载了GDT/CR3，

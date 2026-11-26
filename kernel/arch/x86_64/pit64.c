@@ -108,6 +108,8 @@ uint64_t g_last_user_rip = 0;
 /* PIT中断处理函数（从IRQ0调用） */
 void pit64_interrupt(void)
 {
+    static int dbg_first = 0;
+    if (!dbg_first) { dbg_first = 1; vga_puts("[DBG] first pit tick\n"); }
     pit_ticks++;
     if (pit_ticks % 1000 == 0) {
         pit_seconds++;
