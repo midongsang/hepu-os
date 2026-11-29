@@ -27,3 +27,7 @@
 - 推荐把“并集 780 字替换”作为 M5 独立小项，先出 A/B 截图再入库。
 
 `font-outline-host-sample.png` 是主机侧用 273 字 Noto 子集渲染的参考样张，不是内核截图，不能当作系统证据。
+
+## 后续（M5）
+
+M4 的 Noto 780 字方案受内核仅支持 `glyf` 简单字形、Noto 源为 CFF 限制，未直接落地。M5 已改用 Droid Sans Fallback 并展开 composite，落地记录见 [font-m5-2026-11-29](../font-m5-2026-11-29/README.md)。

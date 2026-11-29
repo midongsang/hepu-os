@@ -599,9 +599,6 @@ void gfx64_blit_to(uint8_t *dstfb, uint8_t *bg, int x, int y, int w, int h)
     if ((uint32_t)y1 > gfx_height) y1 = (int)gfx_height;
     if (x0 >= x1 || y0 >= y1) return;
     if (gfx_bpp == 32) {
-        uint64_t *dst = (uint64_t *)dstfb;
-        uint64_t *src = (uint64_t *)bg;
-        int pitch64 = gfx_pitch / 8;
         /* x0 为偶数像素时整行按 64 位复制；奇数像素回退 32 位 */
         if ((x0 & 1) == 0) {
             /* P0 PERF: 整行副本交给编译器做 memcpy —— gcc 在这里会展开成
@@ -1564,12 +1561,12 @@ int gfx64_init(void)
         vga_puts("[GFX64] TrueType font load failed, using bitmap\n");
     }
 
-    /* V0.13.4: 加载中文字形（NotoSansCJK 子集, 已编入内核） */
-    extern const uint8_t notosanscjk_font_data[];
-    extern const uint32_t notosanscjk_font_data_len;
+    /* M5: 加载中文字形（Droid Sans Fallback 子集, 已编入内核） */
+    extern const uint8_t hepu_cjk_font_data[];
+    extern const uint32_t hepu_cjk_font_data_len;
     extern int ttf64_init_cjk(const uint8_t *data, uint32_t size);
-    if (ttf64_init_cjk(notosanscjk_font_data, notosanscjk_font_data_len) == 0) {
-        vga_puts("[GFX64] CJK font loaded (NotoSansCJK subset)\n");
+    if (ttf64_init_cjk(hepu_cjk_font_data, hepu_cjk_font_data_len) == 0) {
+        vga_puts("[GFX64] CJK font loaded (DroidSansFallback subset)\n");
     } else {
         vga_puts("[GFX64] CJK font load failed\n");
     }
