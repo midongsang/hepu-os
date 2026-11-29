@@ -379,8 +379,11 @@ static void t_exec(const char *line)
     if (strcmp(cmd, "lang") == 0) {
         extern int l10n64_get_lang(void);
         extern int l10n64_set_lang(int lang);
-        if (strcmp(arg, "zh") == 0) l10n64_set_lang(0);
-        else if (strcmp(arg, "en") == 0) l10n64_set_lang(1);
+        extern void hpdesk_mark_dirty(void);
+        if (strcmp(arg, "zh") == 0 || strcmp(arg, "set zh") == 0) l10n64_set_lang(0);
+        else if (strcmp(arg, "en") == 0 || strcmp(arg, "set en") == 0) l10n64_set_lang(1);
+        /* M4: 终端命令切换语言后立即重绘桌面/已开窗口，无需重启或重开应用。 */
+        hpdesk_mark_dirty();
         t_put(l10n64_get_lang() ? "language: en" : "language: zh");
         return;
     }

@@ -1,0 +1,12 @@
+=== serial excerpts ===
+[L10N] language: en_US
+[SETTINGS] System settings initialized (30 items)
+[SETTINGS] nav page=0x2
+[SETTINGS] language switched (independent row hit)
+[SETTINGS] nav page=0x0
+[SETTINGS] nav page=0x1
+[SETTINGS] nav page=0x4
+[SETTINGS] nav page=0x5
+[SETTINGS] nav page=0x6
+[SETTINGS] nav page=0x7
+[SETTINGS] nav page=0x3

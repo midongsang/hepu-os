@@ -2,7 +2,7 @@
 """QMP 绝对坐标点击（usb-tablet 在 UHCI 上时用）。
 
 用法:
-  qmp_click.py <qmp_sock> <x> <y> <screen_w> <screen_h> [move|click]
+  qmp_click.py <qmp_sock> <x> <y> <screen_w> <screen_h> [move|click|right]
 
 只做一件事: 把 (x,y) 换算成 0..32767 的绝对轴值发给 QEMU，
 必要时再补一对左键按下/抬起。桌面侧由 hsinput 的 tablet 路径
@@ -73,10 +73,11 @@ def main():
     q = Qmp(sock)
     q.events([abs_ev("x", x, sw), abs_ev("y", y, sh)])
     time.sleep(0.6)
-    if mode == "click":
-        q.events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+    if mode in ("click", "right"):
+        button = "right" if mode == "right" else "left"
+        q.events([{"type": "btn", "data": {"down": True, "button": button}}])
         time.sleep(0.25)
-        q.events([{"type": "btn", "data": {"down": False, "button": "left"}}])
+        q.events([{"type": "btn", "data": {"down": False, "button": button}}])
         time.sleep(0.25)
     q.close()
     print("qmp %s (%d,%d) on %dx%d" % (mode, x, y, sw, sh))

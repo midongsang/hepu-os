@@ -28,6 +28,10 @@ extern void vga_printf(const char *fmt, ...);
 #endif
 #include "../../shared/desktop/desk_api.h"
 
+/* 启动器/标题栏早于实现位置使用，统一在文件顶部声明。 */
+static int hs_text_width(const char *s, int size);
+static const char *hs_app_display_name(const char *name);
+
 /* 内核堆释放: 文件内壁纸回滚路径先于局部 extern 声明调用, 顶部前置原型消除隐式声明 */
 extern void kfree(void *ptr);
 
@@ -264,11 +268,10 @@ static void hs_date_label(char *out, int max)
         "1月", "2月", "3月", "4月", "5月", "6月",
         "7月", "8月", "9月", "10月", "11月", "12月"
     };
-    /* 用"周X"而不是"星期X"：内置 CJK 子集只有 724 字，"星"不在其中，
-     * 渲染会留一个空白（2026-11-18 实拍确认）。"周"与"一二三四五六日"都在，
-     * 而改文案比重建字体子集体积风险小得多（64 位内核离 1MB 上限只剩 79KB）。 */
+    /* M4: 改用"星期X"。早期注释称"星"缺字已过时：cjk16 3,755 字与
+     * font_cjk_big.h 均含 U+661F 星、U+671F 期；TTF 缺字时点阵兜底。 */
     static const char *WD_ZH[] = {
-        "周日", "周一", "周二", "周三", "周四", "周五", "周六"
+        "星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"
     };
     extern int l10n64_get_lang(void);
     int zh = (l10n64_get_lang() == 0);
@@ -282,7 +285,9 @@ static void hs_date_label(char *out, int max)
         for (const char *q = MON_ZH[mo - 1]; *q && n < max - 1; q++) out[n++] = *q;
         if (d >= 10 && n < max - 2) out[n++] = (char)('0' + (d / 10));
         if (n < max - 1) out[n++] = (char)('0' + (d % 10));
-        if (n < max - 1) out[n++] = '日';
+        if (n < max - 3) {
+            out[n++] = (char)0xE6; out[n++] = (char)0x97; out[n++] = (char)0xA5; /* 日 */
+        }
         if (n < max - 1) out[n++] = ' ';
         for (const char *q = WD_ZH[w - 1]; *q && n < max - 1; q++) out[n++] = *q;
     } else {
@@ -1460,16 +1465,6 @@ static int hs_wallpaper_png(void)
     return hs_wp_load(g_wp_sel);
 }
 
-static const char *hs_wp_sel_name(void)
-{
-    if (g_wp_sel == 0) return "Wallpaper 1";
-    if (g_wp_sel == 1) return "Wallpaper 2";
-    if (g_wp_sel == 2) return "Wallpaper 3";
-    if (g_wp_sel == 3) return "Dusk";
-    if (g_wp_sel == 4) return "Ocean";
-    return "Solid";
-}
-
 /* 壁纸预缩放缓存: 512x288 放大到 2048x1536 需要 300 万次「除法+alpha 混合」,
  * 在 QEMU 上一帧画不完, 截屏就抓到只刷了部分行的水平条纹。
  * 改为启动时算一次整屏 XRGB 缓存, 之后每帧只做整行 memcpy。 */
@@ -2097,14 +2092,22 @@ void hs_launcher_render(void)
                                app->icon, hs_on_accent(), hs_s(18));
 
             /* 名称标签 (居中, 截断) */
-            char label[16];
+            const char *disp = hs_app_display_name(app->name);
+            char label[32];
             int maxc = (cell_w - 8) / hs_sx(7);
             if (maxc > 15) maxc = 15;
-            int ln = 0;
-            while (app->name[ln] && ln < maxc) { label[ln] = app->name[ln]; ln++; }
-            if (app->name[ln] && ln > 2) { label[ln - 2] = '.'; label[ln - 1] = '.'; }
+            int ln = 0, wide = 0;
+            for (int j = 0; disp[j]; j++) {
+                if ((unsigned char)disp[j] >= 0x80) { wide = 1; break; }
+            }
+            if (wide) {
+                while (disp[ln] && ln < 31) { label[ln] = disp[ln]; ln++; }
+            } else {
+                while (disp[ln] && ln < maxc) { label[ln] = disp[ln]; ln++; }
+                if (disp[ln] && ln > 2) { label[ln - 2] = '.'; label[ln - 1] = '.'; }
+            }
             label[ln] = 0;
-            int lw = ln * hs_sx(7);
+            int lw = hs_text_width(label, hs_s(12));
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                                cx + (cell_w - lw) / 2, cy + cell_h - hs_sy(24),
                                label, g_shell.colors.window_fg, hs_s(12));
@@ -3575,11 +3578,12 @@ void hs_window_render_all(void)
             }
             /* 标题过长时截断, 避免压住右侧窗口按钮 */
             char tbuf[40];
+            const char *tdisp = hs_app_display_name(w->title);
             int maxc = (w->width - hs_sx(150)) / hs_s(7);   /* 7 = 半角字符宽 */
             if (maxc < 4) maxc = 4;                          /* 4 = 字符列下限 */
             int n = 0;
-            while (w->title[n] && n < maxc && n < 39) { tbuf[n] = w->title[n]; n++; }
-            if (w->title[n] && n > 1) { tbuf[n - 1] = '.'; tbuf[n] = '.'; n++; }
+            while (tdisp[n] && n < maxc && n < 39) { tbuf[n] = tdisp[n]; n++; }
+            if (tdisp[n] && n > 1) { tbuf[n - 1] = '.'; tbuf[n] = '.'; n++; }
             tbuf[n] = 0;
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                                tx, w->y + hs_sy(6), tbuf,
@@ -3643,6 +3647,32 @@ static const char *hs_txt(const char *zh, const char *en)
     return (l10n64_get_lang() == 0) ? zh : en;
 }
 
+/* 壁纸/布局的显示名。g_wp_layout_names 仍保留英文给串口日志和配置键，
+ * 界面走这套本地化映射，避免日志与 UI 互相绑架。 */
+static const char *hs_wp_layout_text(int i)
+{
+    switch (i) {
+        case HS_WP_FILL:    return hs_txt("填充", "Fill");
+        case HS_WP_FIT:     return hs_txt("适应", "Fit");
+        case HS_WP_STRETCH: return hs_txt("拉伸", "Stretch");
+        case HS_WP_TILE:    return hs_txt("平铺", "Tile");
+        case HS_WP_CENTER:  return hs_txt("居中", "Center");
+        default:            return hs_txt("填充", "Fill");
+    }
+}
+
+static const char *hs_wp_sel_text(void)
+{
+    switch (g_wp_sel) {
+        case 0:  return hs_txt("壁纸 1", "Wallpaper 1");
+        case 1:  return hs_txt("壁纸 2", "Wallpaper 2");
+        case 2:  return hs_txt("壁纸 3", "Wallpaper 3");
+        case 3:  return hs_txt("暮色", "Dusk");
+        case 4:  return hs_txt("海洋", "Ocean");
+        default: return hs_txt("纯色", "Solid");
+    }
+}
+
 static void hs_settings_nav_paint(hs_ui_box_t *b);
 static void hs_settings_nav_ensure(int count);
 static void hs_settings_nav_layout(int cx, int cy, int w_px, int item_h, int gap);
@@ -3656,9 +3686,17 @@ static void hs_settings_nav_paint(hs_ui_box_t *b)
     hs_window_t *w = g_nav_win;    /* SETK 宏需要名为 w 的局部变量 */
     void *fb = hs_get_framebuffer();
 #ifdef __x86_64__
-    static const char *menu[8] = {"Appearance", "Panels", "System", "About", "Display", "Accounts", "Battery", "Input"};
+    static const int menu[8] = {
+        L10N_UI_NAV_APPEARANCE, L10N_UI_NAV_PANELS, L10N_UI_NAV_SYSTEM,
+        L10N_UI_NAV_ABOUT, L10N_UI_NAV_DISPLAY, L10N_UI_NAV_ACCOUNTS,
+        L10N_UI_NAV_BATTERY, L10N_UI_NAV_INPUT
+    };
 #else
-    static const char *menu[7] = {"Appearance", "Panels", "System", "About", "Display", "Accounts", "Battery"};
+    static const int menu[7] = {
+        L10N_UI_NAV_APPEARANCE, L10N_UI_NAV_PANELS, L10N_UI_NAV_SYSTEM,
+        L10N_UI_NAV_ABOUT, L10N_UI_NAV_DISPLAY, L10N_UI_NAV_ACCOUNTS,
+        L10N_UI_NAV_BATTERY
+    };
 #endif
     int page = b->tag;
     if (page < 0 || page >= HS_SETTINGS_NAV_COUNT) return;
@@ -3666,7 +3704,7 @@ static void hs_settings_nav_paint(hs_ui_box_t *b)
     uint32_t fg = (page == g_settings_page) ? hs_on_accent() : g_shell.colors.panel_fg;
     hs_fill_rounded_rect(b->x, b->y, b->w, b->h, SETK(6), bg);
     font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                       b->x + SETK(10), b->y + SETK(7), menu[page], fg, SETK(13));
+                       b->x + SETK(10), b->y + SETK(7), l10n64_ui(menu[page]), fg, SETK(13));
 }
 
 static void hs_settings_nav_ensure(int count)
@@ -3779,14 +3817,15 @@ static void hs_settings_window_render(hs_window_t *w)
         hs_settings_card(card_x, cy + SETK(160), card_w, SETK(190));
 
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Appearance", g_shell.colors.panel_fg, SETK(16));
+                           rx, ry, l10n64_ui(L10N_UI_SET_APPEARANCE), g_shell.colors.panel_fg, SETK(16));
         ry += SETK(30);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, (g_shell.theme == HS_THEME_DARK) ? "Theme: Dark" : "Theme: Light",
+                           rx, ry, l10n64_ui(g_shell.theme == HS_THEME_DARK ?
+                                             L10N_UI_THEME_DARK : L10N_UI_THEME_LIGHT),
                            g_shell.colors.panel_fg, SETK(12));
         ry += SETK(24);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Accent Color (click to apply):", g_shell.colors.panel_fg, SETK(12));
+                           rx, ry, l10n64_ui(L10N_UI_ACCENT_COLOR), g_shell.colors.panel_fg, SETK(12));
         ry += SETK(22);
         /* 8 个预设色板圆点，点击即应用 */
         {
@@ -3821,15 +3860,15 @@ static void hs_settings_window_render(hs_window_t *w)
         }
         ry += SETK(40);   /* 给 Accent 卡与 Typography 卡留 4px 间隔 */
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Font: DejaVu Sans", g_shell.colors.panel_fg, SETK(12));
+                           rx, ry, l10n64_ui(L10N_UI_FONT_LABEL), g_shell.colors.panel_fg, SETK(12));
         ry += SETK(24);
         {
             /* 原来写死 "40px", 不跟 clock_font_size 走; 用户核对缩放时这是最直接的
              * 误导源。改成拼实际配置值。 */
-            char cs[32];
+            char cs[48];
             int v = g_shell.ui.clock_font_size, n = 0;
-            const char *pre = "Clock Size: ";
-            for (const char *q = pre; *q && n < 24; q++) cs[n++] = *q;
+            const char *pre = l10n64_ui(L10N_UI_CLOCK_SIZE);
+            for (const char *q = pre; *q && n < 40; q++) cs[n++] = *q;
             if (v >= 100) cs[n++] = (char)('0' + v / 100);
             if (v >= 10) cs[n++] = (char)('0' + (v / 10) % 10);
             cs[n++] = (char)('0' + v % 10);
@@ -3840,17 +3879,17 @@ static void hs_settings_window_render(hs_window_t *w)
         ry += SETK(36);   /* 给 Typography 卡与 Wallpaper 卡留 4px 间隔 */
         /* V0.56: 壁纸切换行 (点击循环 Classic/Dusk/Ocean) */
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Wallpaper:", g_shell.colors.panel_fg, SETK(12));
+                           rx, ry, l10n64_ui(L10N_UI_WALLPAPER), g_shell.colors.panel_fg, SETK(12));
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx + SETK(84), ry, hs_wp_sel_name(),
+                           rx + SETK(84), ry, hs_wp_sel_text(),
                            g_shell.colors.accent, SETK(12));
 
         /* 五种布局：选中项用强调色，未选项保持可点但低调。 */
         ry += SETK(26);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Layout:", g_shell.colors.panel_fg, SETK(11));
+                           rx, ry, l10n64_ui(L10N_UI_LAYOUT), g_shell.colors.panel_fg, SETK(11));
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx + SETK(58), ry, g_wp_layout_names[g_wp_layout],
+                           rx + SETK(58), ry, hs_wp_layout_text(g_wp_layout),
                            g_shell.colors.accent, SETK(11));
         ry += SETK(22);
         for (int i = 0; i < HS_WP_LAYOUT_COUNT; i++) {
@@ -3862,14 +3901,14 @@ static void hs_settings_window_render(hs_window_t *w)
             hs_draw_rounded_rect(bx, by, SETK(50), SETK(20), SETK(5),
                                  on ? g_shell.colors.accent : g_shell.colors.border);
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                               bx + SETK(7), by + SETK(5), g_wp_layout_names[i],
+                               bx + SETK(7), by + SETK(5), hs_wp_layout_text(i),
                                on ? hs_on_accent() : g_shell.colors.panel_fg, SETK(9));
         }
 
         /* V0.55.0: 桌面背景色 3x3 色板 (点击应用并写回 config.hsqml) */
         ry += SETK(34);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Desktop:", g_shell.colors.panel_fg, SETK(12));
+                           rx, ry, l10n64_ui(L10N_UI_DESKTOP), g_shell.colors.panel_fg, SETK(12));
         for (int i = 0; i < 9; i++) {
             int bx = rx + SETK(76) + (i % 3) * SETK(22);
             /* 原来 by = ry - 4: ry 是文字基线, 色块从基线往上 4px 起, 与
@@ -3885,7 +3924,7 @@ static void hs_settings_window_render(hs_window_t *w)
         {
             char foot[64], scbuf[8], wbuf[8], hbuf[8];
             int n = 0;
-            const char *pre = "UI scale ";
+            const char *pre = l10n64_ui(L10N_UI_UI_SCALE);
             for (const char *q = pre; *q; q++) foot[n++] = *q;
             hs_itoa(g_ui_scale_pct, scbuf);
             for (int i = 0; scbuf[i]; i++) foot[n++] = scbuf[i];
@@ -3898,15 +3937,18 @@ static void hs_settings_window_render(hs_window_t *w)
             foot[n] = 0;
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                                rx, cy + SETK(368), foot,
-                               g_shell.colors.text_secondary, SETK(11));
+                               g_shell.colors.panel_fg, SETK(11));
         }
     } else if (g_settings_page == 1) {
         /* Panels */
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Panels", g_shell.colors.panel_fg, SETK(16));
+                           rx, ry, l10n64_ui(L10N_UI_SET_PANELS), g_shell.colors.panel_fg, SETK(16));
         ry += SETK(30);
-        const char *panels[] = {"Top Bar", "Dynamic Island", "Dock", "Clock",
-                                "Weather", "Sidebar", "Control Center"};
+        static const int panel_ids[7] = {
+            L10N_UI_PANEL_TOP_BAR, L10N_UI_PANEL_ISLAND, L10N_UI_PANEL_DOCK,
+            L10N_UI_PANEL_CLOCK, L10N_UI_PANEL_WEATHER, L10N_UI_PANEL_SIDEBAR,
+            L10N_UI_PANEL_CONTROL_CENTER
+        };
         for (int i = 0; i < 7; i++) {
             int enabled = hs_panel_is_enabled(
                 (const char*[]){"top_bar","dynamic_island","dock","desktop_clock",
@@ -3915,14 +3957,17 @@ static void hs_settings_window_render(hs_window_t *w)
                                rx, ry + i * SETK(22), enabled ? "[x] " : "[ ] ",
                                enabled ? g_shell.colors.accent : g_shell.colors.panel_fg, SETK(12));
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                               rx + SETK(30), ry + i * SETK(22), panels[i], g_shell.colors.panel_fg, SETK(12));
+                               rx + SETK(30), ry + i * SETK(22), l10n64_ui(panel_ids[i]), g_shell.colors.panel_fg, SETK(12));
         }
     } else if (g_settings_page == 2) {
         /* System */
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "System Information", g_shell.colors.panel_fg, SETK(16));
+                           rx, ry, l10n64_ui(L10N_UI_SET_SYSTEM_INFO), g_shell.colors.panel_fg, SETK(16));
         ry += SETK(30);
-        const char *labels[] = {"OS:", "Kernel:", "CPU:", "Memory:", "Graphics:", "Filesystem:"};
+        static const int sys_ids[6] = {
+            L10N_UI_SYS_OS, L10N_UI_SYS_KERNEL, L10N_UI_SYS_CPU,
+            L10N_UI_SYS_MEMORY, L10N_UI_SYS_GRAPHICS, L10N_UI_SYS_FILESYSTEM
+        };
         /* V0.56.1: "4 cores" / "2GB" 原是写死文案, 与实际机器无关。
          * 改为读 SMP CPU 数与 PMM 物理内存总量。 */
         extern uint32_t smp_get_cpu_count(void);
@@ -3935,16 +3980,17 @@ static void hs_settings_window_render(hs_window_t *w)
             pmm64_get_stats(&mt, &mu, &mf);
             hs_itoa((int)(nc ? nc : 1), cpu_str);
             int k = strlen(cpu_str);
-            strcpy(cpu_str + k, (nc == 1) ? " core" : " cores");
+            strcpy(cpu_str + k, (nc == 1) ? hs_txt(" 核", " core") : hs_txt(" 核", " cores"));
             hs_itoa((int)(mt / (1024ULL * 1024ULL)), mem_str);
             k = strlen(mem_str);
             strcpy(mem_str + k, " MB");
         }
-        const char *values[] = {"Hepu OS v" HEPU_OS_VERSION, "64-bit SMP", cpu_str, mem_str,
+        const char *values[] = {"Hepu OS v" HEPU_OS_VERSION,
+                                hs_txt("64 位 SMP", "64-bit SMP"), cpu_str, mem_str,
                                 "VBE 1024x768", "ext2"};
         for (int i = 0; i < 6; i++) {
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                               rx, ry + i * SETK(24), labels[i], g_shell.colors.panel_fg, SETK(12));
+                               rx, ry + i * SETK(24), l10n64_ui(sys_ids[i]), g_shell.colors.panel_fg, SETK(12));
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                                rx + SETK(80), ry + i * SETK(24), values[i], g_shell.colors.accent, SETK(12));
         }
@@ -3954,28 +4000,30 @@ static void hs_settings_window_render(hs_window_t *w)
         ry += SETK(8);
         extern int l10n64_get_lang(void);
         extern int drv_get_count(void);
-        char lb[64];
-        strcpy(lb, "Language: ");
-        strcpy(lb + strlen(lb), l10n64_get_lang() ? "English  [switch]" : "中文  [切换]");
+        char lb[80];
+        strcpy(lb, l10n64_ui(L10N_UI_LANG_LABEL));
+        strcpy(lb + strlen(lb), l10n64_get_lang() ? "English " : hs_txt("中文 ", "English "));
+        strcpy(lb + strlen(lb), l10n64_ui(L10N_UI_LANG_SWITCH_TAG));
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            rx, ry, lb, g_shell.colors.panel_fg, SETK(12));
         ry += SETK(24);
         char db[64];
-        strcpy(db, "Drivers: ");
+        strcpy(db, l10n64_ui(L10N_UI_DRIVERS));
         hs_itoa(drv_get_count(), db + strlen(db));
-        strcpy(db + strlen(db), "  [Refresh]");
+        strcpy(db + strlen(db), hs_txt("  [刷新]", "  [Refresh]"));
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            rx, ry, db, g_shell.colors.panel_fg, SETK(12));
         ry += SETK(24);
         /* V0.13.39: 通知位置行 */
         extern int hs_notification_get_pos(void);
         char npb[64];
-        strcpy(npb, "Notify Pos: ");
+        strcpy(npb, hs_txt("通知位置：", "Notify Pos: "));
         {
             int p = hs_notification_get_pos();
-            strcpy(npb + strlen(npb), p == 0 ? "Top-Right" : p == 1 ? "Top-Left" :
-                   p == 2 ? "Bottom-Right" : "Bottom-Left");
-            strcpy(npb + strlen(npb), "  [Click to switch]");
+            strcpy(npb + strlen(npb), p == 0 ? hs_txt("右上角", "Top-Right") :
+                   p == 1 ? hs_txt("左上角", "Top-Left") :
+                   p == 2 ? hs_txt("右下角", "Bottom-Right") : hs_txt("左下角", "Bottom-Left"));
+            strcpy(npb + strlen(npb), hs_txt("  [点击切换]", "  [Click to switch]"));
         }
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            rx, ry, npb, g_shell.colors.panel_fg, SETK(12));
@@ -3988,16 +4036,18 @@ static void hs_settings_window_render(hs_window_t *w)
         extern int usb64_mount_usb(void);
         extern int usb64_umount_usb(void);
         char sb[80];
-        strcpy(sb, "Storage: ");
-        strcpy(sb + strlen(sb), storage_hal_get_device() ? "USB" : "System Disk");
+        strcpy(sb, hs_txt("存储：", "Storage: "));
+        strcpy(sb + strlen(sb), storage_hal_get_device() ? "USB" : hs_txt("系统磁盘", "System Disk"));
         strcpy(sb + strlen(sb), "  [");
-        strcpy(sb + strlen(sb), usb64_dev_count() > 0 ? "USB online" : "No USB");
+        strcpy(sb + strlen(sb), usb64_dev_count() > 0 ? hs_txt("USB 在线", "USB online") : hs_txt("无 USB", "No USB"));
         strcpy(sb + strlen(sb), "]");
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            rx, ry, sb, g_shell.colors.panel_fg, SETK(12));
         ry += SETK(24);
         char sb2[80];
-        strcpy(sb2, storage_hal_get_device() ? "Mounted on USB ext2  [Unmount]" : "System disk ext2  [Mount USB]");
+        strcpy(sb2, storage_hal_get_device()
+               ? hs_txt("已挂载 USB ext2  [卸载]", "Mounted on USB ext2  [Unmount]")
+               : hs_txt("系统盘 ext2  [挂载 U 盘]", "System disk ext2  [Mount USB]"));
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            rx, ry, sb2, g_shell.colors.accent, SETK(12));
         g_settings_storage_ry = ry;
@@ -4008,17 +4058,17 @@ static void hs_settings_window_render(hs_window_t *w)
         extern int reg64_count(void);
         extern int file_assoc_count(void);
         char rb[80];
-        strcpy(rb, "Registry: ");
+        strcpy(rb, hs_txt("注册表：", "Registry: "));
         hs_itoa(reg64_count(), rb + strlen(rb));
-        strcpy(rb + strlen(rb), "  [View]");
+        strcpy(rb + strlen(rb), hs_txt("  [查看]", "  [View]"));
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            rx, ry, rb, g_shell.colors.panel_fg, SETK(12));
         g_settings_reg_ry = ry;
         ry += SETK(24);
         char ab[80];
-        strcpy(ab, "Associations: ");
+        strcpy(ab, hs_txt("文件关联：", "Associations: "));
         hs_itoa(file_assoc_count(), ab + strlen(ab));
-        strcpy(ab + strlen(ab), "  [View]");
+        strcpy(ab + strlen(ab), hs_txt("  [查看]", "  [View]"));
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            rx, ry, ab, g_shell.colors.panel_fg, SETK(12));
         g_settings_assoc_ry = ry;
@@ -4027,44 +4077,46 @@ static void hs_settings_window_render(hs_window_t *w)
     else if (g_settings_page == HS_SETTINGS_PAGE_INPUT) {
         /* M3: 真正的输入法设置页。所有行都读写现有注册表/IME 状态。 */
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Input Method", g_shell.colors.panel_fg, SETK(16));
+                           rx, ry, l10n64_ui(L10N_UI_SET_INPUT_METHOD), g_shell.colors.panel_fg, SETK(16));
         ry += SETK(32);
         {
-            char line[64];
-            strcpy(line, "Mode: ");
-            strcpy(line + strlen(line), hs_ime_mode() == HS_IME_MODE_ZH ? "Chinese (ZH)" : "English (EN)");
-            strcpy(line + strlen(line), "  [Click]");
+            char line[80];
+            strcpy(line, l10n64_ui(L10N_UI_INPUT_MODE));
+            strcpy(line + strlen(line), l10n64_ui(hs_ime_mode() == HS_IME_MODE_ZH ?
+                                                 L10N_UI_INPUT_MODE_ZH : L10N_UI_INPUT_MODE_EN));
+            strcpy(line + strlen(line), hs_txt("  [点击]", "  [Click]"));
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                                rx, ry, line, g_shell.colors.panel_fg, SETK(12));
             g_settings_ime_mode_ry = ry;
             ry += SETK(28);
         }
         {
-            char line[64];
-            strcpy(line, "Candidates/page: ");
+            char line[80];
+            strcpy(line, l10n64_ui(L10N_UI_INPUT_CAND));
             hs_itoa(hs_ime_page_size(), line + strlen(line));
-            strcpy(line + strlen(line), "  [Click 5/7/9]");
+            strcpy(line + strlen(line), l10n64_ui(L10N_UI_INPUT_CAND_HINT));
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                                rx, ry, line, g_shell.colors.panel_fg, SETK(12));
             g_settings_ime_cand_ry = ry;
             ry += SETK(28);
         }
         {
-            char line[64];
-            strcpy(line, "Remember frequency: ");
-            strcpy(line + strlen(line), hs_ime_freq_enabled() ? "On" : "Off");
-            strcpy(line + strlen(line), "  [Click]");
+            char line[80];
+            strcpy(line, l10n64_ui(L10N_UI_INPUT_FREQ));
+            strcpy(line + strlen(line), l10n64_ui(hs_ime_freq_enabled() ?
+                                                 L10N_UI_ON : L10N_UI_OFF));
+            strcpy(line + strlen(line), hs_txt("  [点击]", "  [Click]"));
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                                rx, ry, line, g_shell.colors.panel_fg, SETK(12));
             g_settings_ime_freq_ry = ry;
             ry += SETK(28);
         }
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Switch key: Ctrl+Space", g_shell.colors.text_secondary, SETK(11));
+                           rx, ry, l10n64_ui(L10N_UI_INPUT_SWITCH_KEY), g_shell.colors.panel_fg, SETK(11));
         ry += SETK(24);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Words rank before single chars.",
-                           g_shell.colors.text_secondary, SETK(10));
+                           rx, ry, l10n64_ui(L10N_UI_INPUT_NOTE),
+                           g_shell.colors.panel_fg, SETK(10));
     }
 #endif
     else if (g_settings_page == 5) {
@@ -4072,13 +4124,13 @@ static void hs_settings_window_render(hs_window_t *w)
         extern const char *auth64_user_name(void);
         extern int auth64_current_role(void);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Accounts", g_shell.colors.panel_fg, SETK(16));
+                           rx, ry, l10n64_ui(L10N_UI_SET_ACCOUNTS), g_shell.colors.panel_fg, SETK(16));
         ry += SETK(30);
         {
             char line[64]; int q = 0;
             const char *u = auth64_user_name();
             if (!u || !*u) u = "hepu";
-            const char *pre = "User: ";
+            const char *pre = hs_txt("用户：", "User: ");
             while (*pre && q < 60) line[q++] = *pre++;
             while (*u && q < 60) line[q++] = *u++;
             line[q] = 0;
@@ -4088,16 +4140,18 @@ static void hs_settings_window_render(hs_window_t *w)
         }
         {
             int role = auth64_current_role();
-            const char *rs = (role == 2) ? "Role: Developer" : ((role == 1) ? "Role: Normal" : "Role: (none)");
+            const char *rs = (role == 2) ? hs_txt("角色：开发者", "Role: Developer")
+                            : ((role == 1) ? hs_txt("角色：普通", "Role: Normal")
+                                           : hs_txt("角色：（无）", "Role: (none)"));
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                               rx, ry, rs, g_shell.colors.text_secondary, SETK(11));
+                               rx, ry, rs, g_shell.colors.panel_fg, SETK(11));
             ry += SETK(26);
         }
         /* Change password 按钮 */
         {
             hs_fill_rounded_rect(rx, ry, SETK(150), SETK(28), SETK(6), g_shell.colors.accent);
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                               rx + SETK(12), ry + SETK(7), "Change password", 0x2B2930, SETK(11));
+                               rx + SETK(12), ry + SETK(7), hs_txt("修改密码", "Change password"), 0x2B2930, SETK(11));
             g_acct_pw_btn_x = rx; g_acct_pw_btn_y = ry;
             ry += SETK(40);
         }
@@ -4108,7 +4162,7 @@ static void hs_settings_window_render(hs_window_t *w)
             hs_draw_rounded_rect(rx, ry, SETK(150), fh, SETK(6), g_shell.colors.border);
             if (g_acct_pw_len == 0) {
                 font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                                   rx + SETK(12), ry + SETK(7), "Enter new password",
+                                   rx + SETK(12), ry + SETK(7), hs_txt("输入新密码", "Enter new password"),
                                    g_shell.colors.text_secondary, SETK(11));
             } else {
                 for (int i = 0; i < g_acct_pw_len; i++) {
@@ -4127,13 +4181,13 @@ static void hs_settings_window_render(hs_window_t *w)
         /* Display */
         char b1[16], b2[16];
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Display", g_shell.colors.panel_fg, SETK(16));
+                           rx, ry, l10n64_ui(L10N_UI_SET_DISPLAY), g_shell.colors.panel_fg, SETK(16));
         ry += SETK(30);
         itoa_hs(g_shell.screen_width, b1);
         itoa_hs(g_shell.screen_height, b2);
         char res[64];
         int p = 0;
-        const char *pre = "Resolution: ";
+        const char *pre = hs_txt("分辨率：", "Resolution: ");
         while (pre[p]) { res[p] = pre[p]; p++; }
         int k = 0; while (b1[k]) { res[p++] = b1[k++]; }
         res[p++] = ' '; res[p++] = 'x'; res[p++] = ' ';
@@ -4151,7 +4205,7 @@ static void hs_settings_window_render(hs_window_t *w)
             int shown = 0;
             char mb[128];
             int q = 0;
-            const char *pre2 = "Available: ";
+            const char *pre2 = hs_txt("可选：", "Available: ");
             while (pre2[q]) { mb[q] = pre2[q]; q++; }
             for (uint32_t mi = 0; mi < cnt && shown < 3 && q < 100; mi++) {
                 uint32_t mw = ml[1 + mi * 2], mh = ml[2 + mi * 2];
@@ -4178,7 +4232,7 @@ static void hs_settings_window_render(hs_window_t *w)
          * 内核已 ExitBootServices, 运行时没有 SetMode 能力, 所以这里的交互
          * 只能是"落配置 + 提示重启", 不做假的立即切换。 */
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Resolution (reboot to apply)",
+                           rx, ry, hs_txt("分辨率（重启后生效）", "Resolution (reboot to apply)"),
                            g_shell.colors.panel_fg, SETK(11));
         ry += SETK(20);
         g_disp_res_btn_x = rx;
@@ -4209,12 +4263,12 @@ static void hs_settings_window_render(hs_window_t *w)
         /* V0.62: 屏保超时 —— 点一下在 Off/1/5/10 分钟之间循环 */
         {
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                               rx, ry, "Screensaver:", g_shell.colors.panel_fg, SETK(11));
+                               rx, ry, hs_txt("屏保：", "Screensaver:"), g_shell.colors.panel_fg, SETK(11));
             ry += SETK(18);
-            const char *sv = "Off";
-            if (g_screensaver_min == 1) sv = "1 min";
-            else if (g_screensaver_min == 5) sv = "5 min";
-            else if (g_screensaver_min == 10) sv = "10 min";
+            const char *sv = hs_txt("关闭", "Off");
+            if (g_screensaver_min == 1) sv = hs_txt("1 分钟", "1 min");
+            else if (g_screensaver_min == 5) sv = hs_txt("5 分钟", "5 min");
+            else if (g_screensaver_min == 10) sv = hs_txt("10 分钟", "10 min");
             hs_fill_rounded_rect(rx, ry, SETK(HS_DISP_RES_W), SETK(24), SETK(6),
                                  g_screensaver_min ? g_shell.colors.accent : g_shell.colors.panel_bg);
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
@@ -4232,8 +4286,9 @@ static void hs_settings_window_render(hs_window_t *w)
         }
 
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, g_disp_scale_auto ? "UI Scale: Auto (from resolution)"
-                                                     : "UI Scale: Manual (click to change)",
+                           rx, ry, g_disp_scale_auto
+                               ? hs_txt("界面缩放：自动（跟随分辨率）", "UI Scale: Auto (from resolution)")
+                               : hs_txt("界面缩放：手动（点击切换）", "UI Scale: Manual (click to change)"),
                            g_shell.colors.panel_fg, SETK(12));
         ry += SETK(24);
         g_disp_scale_btn_x = rx;
@@ -4257,17 +4312,17 @@ static void hs_settings_window_render(hs_window_t *w)
         {
             char sb[40];
             int q = 0;
-            const char *sp = "Window Shadows: ";
+            const char *sp = hs_txt("窗口阴影：", "Window Shadows: ");
             while (sp[q]) { sb[q] = sp[q]; q++; }
-            const char *sv = g_shell.ui.window_shadow ? "On" : "Off";
+            const char *sv = g_shell.ui.window_shadow ? hs_txt("开", "On") : hs_txt("关", "Off");
             int q2 = 0; while (sv[q2]) sb[q++] = sv[q2++];
-            const char *sh = "  [click to toggle]";
+            const char *sh = hs_txt("  [点击切换]", "  [click to toggle]");
             q2 = 0; while (sh[q2]) sb[q++] = sh[q2++];
             sb[q] = 0;
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                                rx, ry, sb,
                                g_shell.ui.window_shadow ? g_shell.colors.accent
-                                                        : g_shell.colors.text_secondary,
+                                                        : g_shell.colors.panel_fg,
                                SETK(12));
             g_disp_shadow_y = ry;
             ry += SETK(24);
@@ -4277,27 +4332,27 @@ static void hs_settings_window_render(hs_window_t *w)
         {
             char cb[48];
             int q = 0;
-            const char *cp = "Cursor Theme: ";
+            const char *cp = hs_txt("光标主题：", "Cursor Theme: ");
             while (cp[q]) { cb[q] = cp[q]; q++; }
-            const char *cv = g_shell.ui.cursor_theme ? "Modern" : "Classic";
+            const char *cv = g_shell.ui.cursor_theme ? hs_txt("现代", "Modern") : hs_txt("经典", "Classic");
             int q2 = 0; while (cv[q2]) cb[q++] = cv[q2++];
-            const char *ch = "  [click to toggle]";
+            const char *ch = hs_txt("  [点击切换]", "  [click to toggle]");
             q2 = 0; while (ch[q2]) cb[q++] = ch[q2++];
             cb[q] = 0;
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                                rx, ry, cb,
                                g_shell.ui.cursor_theme ? g_shell.colors.accent
-                                                       : g_shell.colors.text_secondary,
+                                                       : g_shell.colors.panel_fg,
                                SETK(12));
             g_disp_cursor_y = ry;
             ry += SETK(24);
         }
 
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Refresh rate: firmware-controlled", g_shell.colors.panel_fg, SETK(11));
+                           rx, ry, hs_txt("刷新率：由固件控制", "Refresh rate: firmware-controlled"), g_shell.colors.panel_fg, SETK(11));
         ry += SETK(20);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "(no EDID/CRTC driver yet)", g_shell.colors.panel_fg, SETK(11));
+                           rx, ry, hs_txt("（尚无 EDID/CRTC 驱动）", "(no EDID/CRTC driver yet)"), g_shell.colors.panel_fg, SETK(11));
     } else if (g_settings_page == HS_SETTINGS_PAGE_BATTERY) {
         /* 电池和电源计划 —— 数字全部来自 hs_status / firmware_info。
          * 读不到可信电量就画 "—" 并写明原因: 不填占位百分比, 也不把
@@ -4316,7 +4371,7 @@ static void hs_settings_window_render(hs_window_t *w)
 #define HS_BAT_ROW(lab, val)                                                     \
         do {                                                                     \
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,  \
-                               rx, ry, (lab), g_shell.colors.text_secondary,     \
+                               rx, ry, (lab), g_shell.colors.panel_fg,           \
                                SETK(11));                                        \
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,  \
                                rx + SETK(120), ry, (val),                        \
@@ -4416,9 +4471,17 @@ static void hs_settings_window_render(hs_window_t *w)
         }
         /* 外形: 只作提示, 明确写上不参与电池判定 */
         {
-            const char *fv = "unknown";
+            const char *fv = hs_txt("未知", "Unknown");
 #ifdef __x86_64__
-            if (fi) fv = fi_form_name(fi->form_factor);
+            if (fi) {
+                switch (fi->form_factor) {
+                    case FI_FORM_DESKTOP: fv = hs_txt("台式机", "Desktop"); break;
+                    case FI_FORM_LAPTOP:  fv = hs_txt("笔记本", "Laptop"); break;
+                    case FI_FORM_TABLET:  fv = hs_txt("平板", "Tablet"); break;
+                    case FI_FORM_OTHER:   fv = hs_txt("其他", "Other"); break;
+                    default:              fv = hs_txt("未知", "Unknown"); break;
+                }
+            }
 #endif
             HS_BAT_ROW(hs_txt("外形（仅提示）", "Chassis hint"), fv);
         }
@@ -4431,28 +4494,50 @@ static void hs_settings_window_render(hs_window_t *w)
                            rx, ry,
                            hs_txt("电量来自 ACPI _BST/_BIF（M2 最小 AML）",
                                   "Capacity from ACPI _BST/_BIF (M2 mini AML)"),
-                           g_shell.colors.text_secondary, SETK(10));
+                           g_shell.colors.panel_fg, SETK(10));
         ry += SETK(16);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            rx, ry,
                            hs_txt("电池是否存在由 ACPI PNP0C0A 决定", "Presence comes from ACPI PNP0C0A"),
-                           g_shell.colors.text_secondary, SETK(10));
+                           g_shell.colors.panel_fg, SETK(10));
     } else {
         /* About */
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "About Hepu OS", g_shell.colors.panel_fg, SETK(16));
+                           rx, ry, l10n64_ui(L10N_UI_SET_ABOUT), g_shell.colors.panel_fg, SETK(16));
         ry += SETK(30);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "A self-developed 64-bit OS", g_shell.colors.panel_fg, SETK(12));
+                           rx, ry, hs_txt("自主开发的 64 位操作系统", "A self-developed 64-bit OS"),
+                           g_shell.colors.panel_fg, SETK(12));
         ry += SETK(24);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Inspired by Quickshell", g_shell.colors.panel_fg, SETK(12));
+                           rx, ry, hs_txt("灵感来自 Quickshell", "Inspired by Quickshell"),
+                           g_shell.colors.panel_fg, SETK(12));
         ry += SETK(24);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, ry, "Hepu Desktop Environment", g_shell.colors.panel_fg, SETK(12));
+                           rx, ry, hs_txt("赫普桌面环境", "Hepu Desktop Environment"),
+                           g_shell.colors.panel_fg, SETK(12));
         ry += SETK(24);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            rx, ry, "(c) 2026 Hepu OS Project", g_shell.colors.accent, SETK(12));
+
+        /* M4: 12/16/24/36 四档中文字体样张。新 UI 引入的汉字必须在
+         * TTF 子集或 cjk16 点阵中至少命中一个，避免出现空白字。 */
+        ry += SETK(12);
+        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                           rx, ry, l10n64_ui(L10N_UI_FONT_SPECIMEN),
+                           g_shell.colors.panel_fg, SETK(11));
+        ry += SETK(18);
+        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                           rx, ry, "赫普操作系统", g_shell.colors.panel_fg, SETK(12));
+        ry += SETK(18);
+        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                           rx, ry, "赫普操作系统", g_shell.colors.panel_fg, SETK(16));
+        ry += SETK(24);
+        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                           rx, ry, "赫普操作系统", g_shell.colors.accent, SETK(24));
+        ry += SETK(32);
+        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                           rx, ry, "赫普操作系统", g_shell.colors.panel_fg, SETK(36));
     }
 }
 #undef SETK
@@ -4520,6 +4605,7 @@ static int g_power_menu_open = 0;  /* V0.62: 顶栏电源按钮弹出的菜单�
 static int g_battery_panel_open = 0; /* 顶栏电池图标展开的电量面板 */
 static void hs_top_bar_render(void);
 static int hs_text_width(const char *s, int size);
+static const char *hs_app_display_name(const char *name);
 static void hs_dock_render(void);
 static void hs_sidebar_render(void);
 static void hs_control_center_render(void);
@@ -5547,7 +5633,8 @@ static void hs_top_bar_render(void)
             int iy = my + i * mh;
             uint32_t c = g_shell.colors.panel_fg;
             hs_fill_rounded_rect(mx, iy, mw, mh - hs_sy(4), hs_s(6), g_shell.colors.panel_bg);
-            const char *label = (i == 0) ? "Log out" : ((i == 1) ? "Reboot" : "Shut down");
+            const char *label = (i == 0) ? l10n64_ui(L10N_UI_POWER_LOGOUT) :
+                                ((i == 1) ? l10n64_ui(L10N_UI_POWER_REBOOT) : l10n64_tr(L10N_STR_POWER_SHUTDOWN));
             font64_draw_string(gfx64_get_framebuffer(), g_shell.screen_width, g_shell.screen_height,
                                mx + hs_sx(12), iy + (mh - hs_sy(4) - hs_sy(16)) / 2, label, c, 14);
         }
@@ -5610,34 +5697,32 @@ static void hs_desktop_clock_render(void)
     }
 }
 
-/* 天气现象转英文标签。
- * 桌面 TTF 的 NotoSansCJK 子集只有 675 字，缺 "晴" / "云" 等常用天气字，
- * 直接画中文会出现"温度有、天气描述整行空白"的假截断。UI 其余文案是英文，
- * 这里按真实 API 字段做有限映射，未知现象退回 Current conditions。 */
+/* M4: 天气现象转当前语言标签。中文只使用 cjk16/TTF 已覆盖字：
+ * "霾"不在 3,755 字表，映射为"轻雾"；"暴雨"复用"大雨"。 */
 static const char *hs_weather_condition_text(void)
 {
-    if (!g_weather_desc[0]) return "Current conditions";
-    if (strstr(g_weather_desc, "晴间多云") || strstr(g_weather_desc, "多云转晴")) return "Partly cloudy";
-    if (strstr(g_weather_desc, "晴")) return "Clear";
-    if (strstr(g_weather_desc, "多云")) return "Cloudy";
-    if (strstr(g_weather_desc, "阴")) return "Overcast";
-    if (strstr(g_weather_desc, "雷")) return "Thunderstorm";
-    if (strstr(g_weather_desc, "雨夹雪")) return "Sleet";
-    if (strstr(g_weather_desc, "暴雨") || strstr(g_weather_desc, "大雨")) return "Heavy rain";
-    if (strstr(g_weather_desc, "中雨")) return "Rain";
-    if (strstr(g_weather_desc, "小雨")) return "Light rain";
-    if (strstr(g_weather_desc, "阵雨")) return "Showers";
-    if (strstr(g_weather_desc, "雨")) return "Rain";
-    if (strstr(g_weather_desc, "冰雹")) return "Hail";
-    if (strstr(g_weather_desc, "大雪")) return "Heavy snow";
-    if (strstr(g_weather_desc, "中雪")) return "Snow";
-    if (strstr(g_weather_desc, "小雪")) return "Light snow";
-    if (strstr(g_weather_desc, "雪")) return "Snow";
-    if (strstr(g_weather_desc, "雾")) return "Fog";
-    if (strstr(g_weather_desc, "霾")) return "Haze";
-    if (strstr(g_weather_desc, "沙")) return "Dust";
-    if (strstr(g_weather_desc, "风")) return "Windy";
-    return "Current conditions";
+    if (!g_weather_desc[0]) return l10n64_ui(L10N_UI_WX_CURRENT);
+    if (strstr(g_weather_desc, "晴间多云") || strstr(g_weather_desc, "多云转晴")) return l10n64_ui(L10N_UI_WX_PARTLY);
+    if (strstr(g_weather_desc, "晴")) return l10n64_ui(L10N_UI_WX_CLEAR);
+    if (strstr(g_weather_desc, "多云")) return l10n64_ui(L10N_UI_WX_CLOUDY);
+    if (strstr(g_weather_desc, "阴")) return l10n64_ui(L10N_UI_WX_OVERCAST);
+    if (strstr(g_weather_desc, "雷")) return l10n64_ui(L10N_UI_WX_THUNDER);
+    if (strstr(g_weather_desc, "雨夹雪")) return l10n64_ui(L10N_UI_WX_SLEET);
+    if (strstr(g_weather_desc, "暴雨") || strstr(g_weather_desc, "大雨")) return l10n64_ui(L10N_UI_WX_HEAVY_RAIN);
+    if (strstr(g_weather_desc, "中雨")) return l10n64_ui(L10N_UI_WX_RAIN);
+    if (strstr(g_weather_desc, "小雨")) return l10n64_ui(L10N_UI_WX_LIGHT_RAIN);
+    if (strstr(g_weather_desc, "阵雨")) return l10n64_ui(L10N_UI_WX_SHOWERS);
+    if (strstr(g_weather_desc, "雨")) return l10n64_ui(L10N_UI_WX_RAIN);
+    if (strstr(g_weather_desc, "冰雹")) return l10n64_ui(L10N_UI_WX_HAIL);
+    if (strstr(g_weather_desc, "大雪")) return l10n64_ui(L10N_UI_WX_HEAVY_SNOW);
+    if (strstr(g_weather_desc, "中雪")) return l10n64_ui(L10N_UI_WX_SNOW);
+    if (strstr(g_weather_desc, "小雪")) return l10n64_ui(L10N_UI_WX_LIGHT_SNOW);
+    if (strstr(g_weather_desc, "雪")) return l10n64_ui(L10N_UI_WX_SNOW);
+    if (strstr(g_weather_desc, "雾")) return l10n64_ui(L10N_UI_WX_FOG);
+    if (strstr(g_weather_desc, "霾")) return l10n64_ui(L10N_UI_WX_HAZE);
+    if (strstr(g_weather_desc, "沙")) return l10n64_ui(L10N_UI_WX_DUST);
+    if (strstr(g_weather_desc, "风")) return l10n64_ui(L10N_UI_WX_WINDY);
+    return l10n64_ui(L10N_UI_WX_CURRENT);
 }
 
 /* 天气小部件 */
@@ -5659,13 +5744,13 @@ static void hs_weather_widget_render(void)
      * 卡片就退化成一块纯色方块 —— 看起来像"没接数据"或"渲染坏了"。按字段回退占位。 */
     if (!g_weather_ok || !g_weather_temp[0]) {
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           wx + hs_sx(18), wy + hs_sy(16), "Weather",
+                           wx + hs_sx(18), wy + hs_sy(16), l10n64_ui(L10N_UI_WX_TITLE),
                            fg, hs_s(16));
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           wx + hs_sx(18), wy + hs_sy(46), "No network",
+                           wx + hs_sx(18), wy + hs_sy(46), l10n64_ui(L10N_UI_WX_NO_NETWORK),
                            fg, hs_s(14));
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           wx + hs_sx(18), wy + hs_sy(96), "Changde",
+                           wx + hs_sx(18), wy + hs_sy(96), l10n64_ui(L10N_UI_WX_CITY_CHANGDE),
                            fg, hs_s(11));
         return;
     }
@@ -5688,7 +5773,7 @@ static void hs_weather_widget_render(void)
                        hs_s(g_shell.ui.weather_desc_font));
 
     font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                       wx + hs_sx(18), wy + hs_sy(94), "Changde", fg, hs_s(11));
+                       wx + hs_sx(18), wy + hs_sy(94), l10n64_ui(L10N_UI_WX_CITY_CHANGDE), fg, hs_s(11));
 }
 
 /* 左侧三标签侧边栏 */
@@ -6291,19 +6376,36 @@ static int hs_sidebar_handle_wheel(int wheel)
 /* V0.56.2: Apps 页图标网格的单元位置。
  * 渲染与点击必须用同一套公式 —— 否则会出现"看得见却点不到"的错位。
  * 返回 1 表示该单元完全落在可视区域内(可点击/可绘制)。 */
+/* M4: 内部应用名固定为英文（窗口匹配/命令依赖），显示名按语言映射。
+ * 中文短名已控制在 4–5 字内，避免侧栏 48px 图标 tile 下压字。 */
+static const char *hs_app_display_name(const char *name)
+{
+    static const char *names[] = {
+        "Terminal", "Files", "Browser", "Settings", "Editor",
+        "Calculator", "Notes", "Task Manager", "App Store", "About",
+        "Device Manager", "Disk Manager", "Log Viewer"
+    };
+    if (!name) return "";
+    for (int i = 0; i < 13; i++) {
+        if (strcmp(name, names[i]) == 0) return l10n64_ui(L10N_UI_APP_TERMINAL + i);
+    }
+    return name;
+}
+
 /* 应用名: 短名一行; 带空格且总长 >10 时拆两行(如 Task Manager / Device Manager),
  * 每行按图标 tile 中心对齐, 不再截成 "Task Manag" 或在 120px 单元格里互相压字。 */
 static void hs_app_label_draw(int ax, int ay, const char *name)
 {
-    char l1[16], l2[16];
+    const char *disp = hs_app_display_name(name);
+    char l1[32], l2[32];
     int n1 = 0, n2 = 0, len = 0, sp = -1;
-    while (name[len]) { if (name[len] == ' ') { sp = len; break; } len++; }
-    if (sp >= 0) { while (len < 32 && name[len]) len++; }
+    while (disp[len]) { if (disp[len] == ' ') { sp = len; break; } len++; }
+    if (sp >= 0) { while (len < 48 && disp[len]) len++; }
     if (sp > 0 && len > 10) {
-        for (int i = 0; i < sp && n1 < 14; i++) l1[n1++] = name[i];
-        for (int i = sp + 1; name[i] && n2 < 14; i++) l2[n2++] = name[i];
+        for (int i = 0; i < sp && n1 < 31; i++) l1[n1++] = disp[i];
+        for (int i = sp + 1; disp[i] && n2 < 31; i++) l2[n2++] = disp[i];
     } else {
-        for (int i = 0; name[i] && n1 < 14; i++) l1[n1++] = name[i];
+        for (int i = 0; disp[i] && n1 < 31; i++) l1[n1++] = disp[i];
     }
     l1[n1] = 0; l2[n2] = 0;
 
@@ -6395,7 +6497,7 @@ static void hs_sidebar_render(void)
     /* 标签栏 */
     int tab_y = sy + hs_sy(12);
     int tab_w = (sw - hs_sx(24) - hs_sx(28)) / 2;
-    const char *tabs[] = {"Apps", "Weather"};
+    static const int tabs[2] = {L10N_UI_WX_APPS, L10N_UI_WX_TAB_WEATHER};
     for (int i = 0; i < 2; i++) {
         int tx = sx + hs_sx(12) + i * tab_w;
         /* V0.57.0: 悬停反馈 —— 未选中的标签在指针下轻微染上强调色 */
@@ -6426,7 +6528,7 @@ static void hs_sidebar_render(void)
                                 bg | 0xFF000000u);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            tx + (tab_w - hs_sx(4) - hs_sx(32)) / 2, tab_y + hs_sy(7),
-                           tabs[i], fg, hs_s(14));
+                           l10n64_ui(tabs[i]), fg, hs_s(14));
     }
 
     /* 收起按钮：tab 行最右端一枚小方块「<」 */
@@ -6455,7 +6557,7 @@ static void hs_sidebar_render(void)
     if (g_sidebar_tab == 0) {
             /* 应用抽屉 (V0.55: 真实注册应用列表 + Clavis 式垂直滚动) */
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           sx + hs_sx(20), content_y, "Applications", g_shell.colors.panel_fg, hs_s(18));
+                           sx + hs_sx(20), content_y, l10n64_ui(L10N_UI_WX_APPLICATIONS), g_shell.colors.panel_fg, hs_s(18));
         content_y += hs_sy(35);
 
         int clip_top = content_y;                 /* 网格视口顶 (标题固定) */
@@ -6520,7 +6622,7 @@ static void hs_sidebar_render(void)
          * 旧实现硬编码 26C / Cloudy / Humidity 65% / Wind 12km/h / 五天预报，
          * 在无网络时也照常显示，等于假数据；现改为无数据即明确空状态。 */
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           sx + hs_sx(20), content_y, "Weather", g_shell.colors.panel_fg, hs_s(18));
+                           sx + hs_sx(20), content_y, l10n64_ui(L10N_UI_WX_TITLE), g_shell.colors.panel_fg, hs_s(18));
         content_y += hs_sy(42);
 
         if (g_weather_ok && g_weather_temp[0]) {
@@ -6539,19 +6641,19 @@ static void hs_sidebar_render(void)
                                g_shell.colors.panel_fg, hs_s(16));
             content_y += hs_sy(30);
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                               sx + hs_sx(20), content_y, "Source: t.weather.itboy.net",
+                               sx + hs_sx(20), content_y, l10n64_ui(L10N_UI_WX_SOURCE),
                                g_shell.colors.text_secondary, hs_s(10));
         } else {
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                               sx + hs_sx(20), content_y, "No current reading",
+                               sx + hs_sx(20), content_y, l10n64_ui(L10N_UI_WX_NO_READING),
                                g_shell.colors.panel_fg, hs_s(20));
             content_y += hs_sy(32);
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                               sx + hs_sx(20), content_y, "Weather service unavailable.",
+                               sx + hs_sx(20), content_y, l10n64_ui(L10N_UI_WX_UNAVAILABLE),
                                g_shell.colors.text_secondary, hs_s(12));
             content_y += hs_sy(20);
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                               sx + hs_sx(20), content_y, "Check network and retry.",
+                               sx + hs_sx(20), content_y, l10n64_ui(L10N_UI_WX_CHECK_NETWORK),
                                g_shell.colors.text_secondary, hs_s(12));
         }
     }
@@ -7052,7 +7154,7 @@ static void hs_control_center_render(void)
     void *fb = hs_get_framebuffer();
 
     /* 导航栏（Clavis NavigationRail） */
-    const char *nav[] = {"Quick", "Devices", "Audio"};
+    static const int nav[3] = {L10N_UI_CC_QUICK, L10N_UI_CC_DEVICES, L10N_UI_CC_AUDIO};
     for (int i = 0; i < 3; i++) {
         int nx = L.nav_x;
         int ny = L.nav_y0 + i * L.nav_step;
@@ -7063,78 +7165,86 @@ static void hs_control_center_render(void)
         else
             hs_fill_rounded_rect(nx, ny, L.nav_w, L.nav_h, hs_s(8), bg);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           nx + hs_sx(12), ny + hs_sy(12), nav[i], fg, hs_s(13));
+                           nx + hs_sx(12), ny + hs_sy(12), l10n64_ui(nav[i]), fg, hs_s(13));
     }
 
-    const char *toggles[] = {"WiFi", "BT", "Air", "DND", "Loc", "Torch"};
+    static const int toggles[6] = {
+        L10N_UI_CC_WIFI, L10N_UI_CC_BT, L10N_UI_CC_AIR,
+        L10N_UI_CC_DND, L10N_UI_CC_LOC, L10N_UI_CC_TORCH
+    };
 
     if (g_cc_page == 0) {
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           L.rx, L.cy + hs_sy(12), "Quick Controls",
+                           L.rx, L.cy + hs_sy(12), l10n64_ui(L10N_UI_CC_QUICK_CONTROLS),
                            g_shell.colors.panel_fg, hs_s(15));
         for (int i = 0; i < 6; i++) {
             int tx = L.cards_x + (i % 3) * (L.card_w + L.gap);
             int ty = L.cards_y + (i / 3) * (L.card_h + L.gap);
             cc_toggle_card(fb, tx, ty, L.card_w, L.card_h,
-                           g_shell.cc.toggles[i], toggles[i], i,
+                           g_shell.cc.toggles[i], l10n64_ui(toggles[i]), i,
                            cc_toggle_available(i));
         }
         cc_slider_card(fb, L.rx, L.volume_y, L.rw, L.slider_h,
-                       "Volume", g_shell.cc.volume, cc_audio_available(),
-                       "No AC'97 device");
+                       l10n64_ui(L10N_UI_CC_VOLUME), g_shell.cc.volume, cc_audio_available(),
+                       l10n64_ui(L10N_UI_CC_NO_AC97));
         cc_slider_card(fb, L.rx, L.brightness_y, L.rw, L.slider_h,
-                       "Brightness", g_shell.cc.brightness, cc_brightness_available(),
-                       "No backlight driver");
+                       l10n64_ui(L10N_UI_CC_BRIGHTNESS), g_shell.cc.brightness, cc_brightness_available(),
+                       l10n64_ui(L10N_UI_CC_NO_BACKLIGHT));
     } else if (g_cc_page == 1) {
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           L.rx, L.cy + hs_sy(12), "Devices",
+                           L.rx, L.cy + hs_sy(12), l10n64_ui(L10N_UI_CC_DEVICES),
                            g_shell.colors.panel_fg, hs_s(15));
-        const char *labels[] = {"Ethernet", "Audio", "DND", "WiFi", "Bluetooth", "Backlight"};
+        static const int label_ids[6] = {
+            L10N_UI_CC_ETHERNET, L10N_UI_CC_AUDIO_LABEL, L10N_UI_CC_DND,
+            L10N_UI_CC_WIFI, L10N_UI_CC_BT, L10N_UI_CC_BACKLIGHT
+        };
         const char *stats[6];
         int act[6];
-        stats[0] = cc_eth_status();
-        act[0] = (stats[0][0] == 'U');
-        stats[1] = cc_audio_available() ? "Ready" : "No AC'97";
+        const char *eth = cc_eth_status();
+        stats[0] = (eth[0] == 'U') ? hs_txt("已连接", "Up") :
+                   ((eth[0] == 'D') ? hs_txt("未连接", "Down") : l10n64_ui(L10N_UI_CC_NO_DRIVER));
+        act[0] = (eth[0] == 'U');
+        stats[1] = cc_audio_available() ? l10n64_ui(L10N_UI_CC_READY) : l10n64_ui(L10N_UI_CC_NO_AC97);
         act[1] = cc_audio_available();
-        stats[2] = g_shell.cc.toggles[3] ? "On" : "Off";
+        stats[2] = l10n64_ui(g_shell.cc.toggles[3] ? L10N_UI_ON : L10N_UI_OFF);
         act[2] = g_shell.cc.toggles[3];
-        stats[3] = "No adapter";
+        stats[3] = l10n64_ui(L10N_UI_CC_NO_ADAPTER);
         act[3] = 0;
-        stats[4] = "No adapter";
+        stats[4] = l10n64_ui(L10N_UI_CC_NO_ADAPTER);
         act[4] = 0;
-        stats[5] = "No driver";
+        stats[5] = l10n64_ui(L10N_UI_CC_NO_DRIVER);
         act[5] = 0;
         for (int i = 0; i < 6; i++) {
             int ry = L.devices_y0 + i * L.device_step;
             cc_device_row(fb, L.rx, ry, L.rw, L.device_h,
-                          labels[i], stats[i], act[i]);
+                          l10n64_ui(label_ids[i]), stats[i], act[i]);
         }
     } else {
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           L.rx, L.cy + hs_sy(12), "Audio & Display",
+                           L.rx, L.cy + hs_sy(12), l10n64_ui(L10N_UI_CC_AUDIO_DISPLAY),
                            g_shell.colors.panel_fg, hs_s(15));
         cc_slider_card(fb, L.rx, L.audio_vol_y, L.rw, hs_sy(96),
-                       "Volume", g_shell.cc.volume, cc_audio_available(),
-                       "No AC'97 device");
+                       l10n64_ui(L10N_UI_CC_VOLUME), g_shell.cc.volume, cc_audio_available(),
+                       l10n64_ui(L10N_UI_CC_NO_AC97));
         cc_slider_card(fb, L.rx, L.audio_bright_y, L.rw, hs_sy(96),
-                       "Brightness", g_shell.cc.brightness, cc_brightness_available(),
-                       "No backlight driver");
+                       l10n64_ui(L10N_UI_CC_BRIGHTNESS), g_shell.cc.brightness, cc_brightness_available(),
+                       l10n64_ui(L10N_UI_CC_NO_BACKLIGHT));
         const char *note;
         if (!cc_audio_available() && !cc_brightness_available())
-            note = "No audio or backlight hardware.";
+            note = hs_txt("无音频或背光硬件。", "No audio or backlight hardware.");
         else if (!cc_audio_available())
-            note = "No AC'97 audio device.";
+            note = hs_txt("无 AC'97 音频设备。", "No AC'97 audio device.");
         else if (!cc_brightness_available())
-            note = "No backlight controller.";
+            note = hs_txt("无背光控制器。", "No backlight controller.");
         else
-            note = "Volume writes AC'97 master attenuation.";
+            note = hs_txt("音量写入 AC'97 主衰减。", "Volume writes AC'97 master attenuation.");
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            L.rx, L.note_y, note,
-                           g_shell.colors.text_secondary, hs_s(10));
+                           g_shell.colors.panel_fg, hs_s(10));
         cc_toggle_card(fb, L.rx, L.audio_toggle_y, L.audio_toggle_size,
-                       L.audio_toggle_size, g_shell.cc.toggles[3], "DND", 3, 1);
+                       L.audio_toggle_size, g_shell.cc.toggles[3], l10n64_ui(L10N_UI_CC_DND), 3, 1);
         cc_toggle_card(fb, L.rx + hs_sy(90), L.audio_toggle_y, L.audio_toggle_size,
-                       L.audio_toggle_size, g_shell.cc.toggles[5], "Torch", 5,
+                       L.audio_toggle_size, g_shell.cc.toggles[5], hs_txt("手电", "Torch"), 5,
                        cc_toggle_available(5));
     }
 }
@@ -7512,6 +7622,30 @@ void hpdesk_handle_click(int x, int y)
         }
         /* 设置窗口左侧菜单点击 */
         if (w == top_win && w->render == hs_settings_window_render && w->visible) {
+            /* M4: System 页语言行必须独立于左侧导航命中。
+             * 旧实现把语言/驱动/通知/存储/注册表行判定嵌在 "点击 System 导航项"
+             * 分支里，而导航项与内容行的 y 不可能同时命中，实际点不到。
+             * 语言行 baseline = cy + 30(标题) + 6*24(六行) + 10(分隔) + 8
+             * = w->y + 228（100% 缩放）。 */
+            if (g_settings_page == 2) {
+                int lang_y = w->y + hs_set_k(w, 36) + hs_set_k(w, 30) +
+                             6 * hs_set_k(w, 24) + hs_set_k(w, 10) +
+                             hs_set_k(w, 8);
+                int content_x = w->x + hs_set_k(w, 140);
+                if (x >= content_x && y >= lang_y && y <= lang_y + hs_set_k(w, 24)) {
+                    extern int l10n64_get_lang(void);
+                    extern int l10n64_set_lang(int lang);
+                    extern int reg64_set(const char *k, const char *v);
+                    extern int reg64_save(void);
+                    int nl = l10n64_get_lang() ? 0 : 1;
+                    l10n64_set_lang(nl);
+                    reg64_set("sys.lang", nl ? "en" : "zh");
+                    reg64_save();
+                    g_content_dirty = 1;
+                    vga_puts("[SETTINGS] language switched (independent row hit)\n");
+                    return;
+                }
+            }
             /* 第三层试点: 点击走控件命中, 不再手算子项下标。
              * 原来这里是 (y - menu_y)/SETK(32) + 宽度判断 —— 命中区与绘制区来自
              * 两套算法, 改间距就得两处同步。现在命中与绘制共用同一棵 hs_ui 树。 */
@@ -7941,8 +8075,6 @@ static void hs_dock_render(void)
         hs_fill_rounded_rect(indicator_x, dock_y + 1, indicator_w, handle_h - 2, hs_s(2), g_shell.colors.accent);
         return;
     }
-
-    void *fb = hs_get_framebuffer();
 
     /* 应用图标 (对齐 Clavis DockSurface: 悬停放大, 线性衰减, 底边对齐)。
      * 图标与应用抽屉同一套语义映射，禁止再用字母占位。 */
@@ -8435,15 +8567,15 @@ void hpdesk_right_click(int x, int y)
         hs_window_t *w = &g_wm.windows[id];
         if (!w->visible || w->type != HS_WINDOW_FLOATING) continue;
         if (x < w->x || x > w->x + w->width || y < w->y || y > w->y + w->height) continue;
-        static const char *labs[2] = {"Close window", "Cancel"};
+        const char *labs[2] = {l10n64_ui(L10N_UI_CTX_CLOSE), l10n64_ui(L10N_UI_CTX_CANCEL)};
         static const int ids[2] = {0, 1};
         hs_ctx_open(x, y, labs, ids, 2, 2);   /* owner 2 = 通用窗口 */
         return;
     }
     /* 桌面 */
     {
-        static const char *labs[4] = {"Refresh desktop", "Open Files",
-                                      "Display settings", "Task manager"};
+        const char *labs[4] = {l10n64_ui(L10N_UI_CTX_REFRESH), l10n64_ui(L10N_UI_CTX_OPEN_FILES),
+                               l10n64_ui(L10N_UI_CTX_DISPLAY), l10n64_ui(L10N_UI_CTX_TASK)};
         static const int ids[4] = {HS_CTX_D_REFRESH, HS_CTX_D_FILES,
                                    HS_CTX_D_SETTING, HS_CTX_D_TASK};
         hs_ctx_open(x, y, labs, ids, 4, 0);
@@ -10352,7 +10484,7 @@ void hs_tasklist_render(int x, int y, int width)
         hs_fill_rect(cur_x, y + 2, btn_w, btn_h, bg);
 
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           cur_x + 4, y + 6, w->title,
+                           cur_x + 4, y + 6, hs_app_display_name(w->title),
                            g_shell.colors.panel_fg, 10);
 
         cur_x += btn_w + 2;
@@ -11126,7 +11258,7 @@ static void hs_switcher_render(void)
         uint32_t fg = (i == g_sw_sel) ? 0xFFFFFF : g_shell.colors.panel_fg;
         hs_fill_rounded_rect(cx, y0, card_w, card_h, HS_RD_INPUT, bg);
         hs_draw_rounded_rect(cx, y0, card_w, card_h, HS_RD_INPUT, g_shell.colors.border_strong);
-        font64_draw_string(fb, W, H, cx + 12, y0 + 18, w->title, fg, 12);
+        font64_draw_string(fb, W, H, cx + 12, y0 + 18, hs_app_display_name(w->title), fg, 12);
     }
     font64_draw_string(fb, W, H, W / 2 - 90, y0 + card_h + 14,
                        "Alt+Tab: next   Esc: close window", 0xCCCCCC, 10);
@@ -11211,7 +11343,7 @@ static void hs_app_placeholder_render(hs_window_t *w)
     if (!w) return;
     void *fb = hs_get_framebuffer();
     int W = g_shell.screen_width, H = g_shell.screen_height;
-    font64_draw_string(fb, W, H, w->x + 24, w->y + 40, w->title,
+    font64_draw_string(fb, W, H, w->x + 24, w->y + 40, hs_app_display_name(w->title),
                        g_shell.colors.window_fg, 16);
     font64_draw_string(fb, W, H, w->x + 24, w->y + 70,
                        "App content rebuilding (V0.55.0)", g_shell.colors.text_secondary, 12);
