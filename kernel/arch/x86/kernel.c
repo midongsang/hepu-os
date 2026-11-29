@@ -732,8 +732,14 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
     /* ---- V2.23: PS/2 鼠标
      * V6.52: 恢复模式禁用PS/2鼠标, 只保留键盘 */
     if (!recovery_mode) {
-        extern int ps2mouse_init(void);
-        ps2mouse_init();
+        /* drivers/ps2mouse.c 只配 8042，不建 arch/x86/mouse.c 的
+         * mouse_state，也不注册 IRQ12；32 位桌面此前读 mouse_get_x/y
+         * 永远得 0,0。先配端口，再走完整 mouse_init 建状态+中断。 */
+        extern void mouse_init(void);
+        /* ps2mouse_init 的 READ_CONFIG 会先读到 0xA8 的 ACK，把错误
+         * command byte 写回；这里只走完整 mouse_init（它自己做 0xA8
+         * + 正确的 config 读改写），避免 aux IRQ 被关掉。 */
+        mouse_init();
     } else {
         vga_puts("[BOOT] recovery mode: PS/2 mouse disabled\n");
     }

@@ -239,6 +239,11 @@ void shell_main(void)
     vga_set_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK);
 
 #ifdef HEPU_BOOT_DEBUG
+    /* sys_exit 在无其他活进程时会重新进入 shell_main；若不设一次性闸门，
+     * 每次用户进程退出都会把整批 auto-test 再跑一遍，桌面输入永远轮不到。 */
+    static int autotest_ran = 0;
+    if (!autotest_ran) {
+    autotest_ran = 1;
     /* V2.23: Shell 自检——等待3秒让真机键盘/控制器就绪(诊断版调试用途).
      * 只做自检等待, 不自动注入任何命令, 输入完全交给用户. */
     extern void pit_sleep(uint32_t);
@@ -356,6 +361,7 @@ void shell_main(void)
             serial_puts(0x3F8, "[AUTO] protect mode: autostart demos skipped, text shell only\n");
         }
     }
+    } /* autotest_ran */
     firstboot_welcome();  /* V3.87-E15: 首次启动引导页(auto-test 之后, 避免被挤出屏外) */
 #endif
 

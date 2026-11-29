@@ -19,6 +19,7 @@ extern void  font64_draw_string(void *fb, int sw, int sh, int x, int y,
                                 const char *s, uint32_t color, int size);
 extern void  hpdesk_mark_dirty(void);
 extern void  gfx64_clip_set(int x, int y, int w, int h);
+extern int   gfx64_measure_text(const char *str, int size);
 
 #define S1_LINES 18
 #define S1_LINE_MAX 72
@@ -356,6 +357,70 @@ int s1_terminal_is_open(void)
     return s1_win && s1_win->visible;
 }
 
+/* ============================================================================
+ * 32 位文本目标桥接（给 hs_ime.c 用）
+ *
+ * 64 位 hs_apps.c 的 t_win/e_win 契约在 32 位不存在；32 位唯一文本目标是
+ * 这个图形终端的输入行。焦点、光标、UTF-8 插入都只认 s1_win，避免 IME
+ * 把字符提交到 Settings 或桌面。
+ * ========================================================================== */
+int s1_terminal_text_focus(void)
+{
+    if (!s1_win || !s1_win->visible) return 0;
+    return hs_window_get_focused() == s1_win;
+}
+
+int s1_terminal_text_ime_allowed(void)
+{
+    return s1_terminal_text_focus();
+}
+
+int s1_terminal_text_caret(int *x, int *y, int *h)
+{
+    if (!s1_terminal_text_focus()) return 0;
+    char prompt[S1_INPUT_MAX + 4];
+    prompt[0] = '>'; prompt[1] = ' '; prompt[2] = 0;
+    int n = 0;
+    while (s1_input[n] && n < S1_INPUT_MAX) { prompt[n + 2] = s1_input[n]; n++; }
+    prompt[n + 2] = 0;
+    int fs = 12;
+    int cx = s1_win->x + 8;
+    int iy = s1_win->y + s1_win->height - 24;
+    if (x) *x = cx + gfx64_measure_text(prompt, fs);
+    if (y) *y = iy;
+    if (h) *h = 13;
+    return 1;
+}
+
+int s1_terminal_insert_utf8(const char *s)
+{
+    if (!s || !*s || !s1_terminal_text_focus()) return 0;
+    int add = (int)strlen(s);
+    if (s1_in_len + add >= S1_INPUT_MAX) return 0;
+    for (int i = 0; i < add; i++) s1_input[s1_in_len++] = s[i];
+    s1_input[s1_in_len] = 0;
+    hpdesk_mark_dirty();
+    return 1;
+}
+
+static int s1_drop_last_utf8(void)
+{
+    if (s1_in_len <= 0) return 0;
+    int i = s1_in_len - 1;
+    while (i > 0 && ((unsigned char)s1_input[i] & 0xC0) == 0x80) i--;
+    s1_in_len = i;
+    s1_input[i] = 0;
+    return 1;
+}
+
+int s1_terminal_backspace_utf8(void)
+{
+    if (!s1_terminal_text_focus()) return 0;
+    int ok = s1_drop_last_utf8();
+    if (ok) hpdesk_mark_dirty();
+    return ok;
+}
+
 void s1_terminal_poll(void)
 {
     if (s1_pending_open && hpdesk_owner_guard("s1-poll")) s1_terminal_create();
@@ -364,12 +429,41 @@ void s1_terminal_poll(void)
      * 底半部，否则 VNC/真键盘的按键永远停在 raw_buf 里，界面像“没收到键”。 */
     extern void softirq_run(void);
     softirq_run();
-    if (!s1_terminal_is_open()) return;
+    /* 32 位桌面输入泵：同步 PS/2 鼠标坐标并处理 Settings / 候选条点击。
+     * 即使终端没开也要跑——Settings 是开机默认窗口。 */
+    { extern void hpdesk32_poll_input(void); hpdesk32_poll_input(); }
     char c;
     while (keyboard_try_getchar(&c)) {
-
-        if (c == (char)0x94) { s1_terminal_create(); continue; }  /* F12 */
+        extern int hpdesk32_is_locked(void);
+        extern int hpdesk32_lock_key(int key);
+        /* 锁屏/登录优先：32 位此前没人调 hpdesk_handle_key，锁屏看得见、
+         * 却按任何键都没反应。只走 32 位最小锁屏状态机，避免拉进 64 位
+         * 桌面依赖。 */
+        if (hpdesk32_is_locked() && hpdesk32_lock_key((int)c)) {
+            hpdesk_mark_dirty();
+            continue;
+        }
+        if ((unsigned char)c == 0x94) { s1_terminal_create(); continue; }  /* F12 */
+        if (!s1_terminal_is_open()) continue;
         if (!s1_win) continue;
+        if ((unsigned char)c == 0x95) {
+            extern int hs_ime_handle_key(int,int);
+            hs_ime_handle_key(' ', 1);
+            hpdesk_mark_dirty();
+            continue;
+        }
+        /* IME 在普通按键之前消费：Ctrl+Space 切模式、拼音组合、数字选词、
+         * 组合中的左右/上下翻页。候选条由 hpdesk_render 每帧绘制。 */
+        {
+            extern int hs_ime_handle_key(int key, int mod);
+            extern int hs_ime_composing(void);
+            extern int keyboard_ctrl_down(void);
+            int mod = (c == ' ' && keyboard_ctrl_down()) ? 1 : 0;
+            int key = c;
+            if (hs_ime_composing() && (unsigned char)c == 0x91) key = 0x92;      /* Up: 上一页 */
+            else if (hs_ime_composing() && (unsigned char)c == 0x92) key = 0x93; /* Down: 下一页 */
+            if (hs_ime_handle_key(key, mod)) { hpdesk_mark_dirty(); continue; }
+        }
         if (c == '\n' || c == '\r') {
             s1_input[s1_in_len] = 0;
             char echo[S1_INPUT_MAX + 4];
@@ -379,7 +473,7 @@ void s1_terminal_poll(void)
             s1_run_line(s1_input);
             s1_in_len = 0; s1_input[0] = 0;
         } else if (c == 0x08) {
-            if (s1_in_len > 0) s1_in_len--;
+            s1_drop_last_utf8();
         } else if (c >= 0x20 && c < 0x7F && s1_in_len < S1_INPUT_MAX - 1) {
             s1_input[s1_in_len++] = c;
         }

@@ -326,7 +326,10 @@ static int event_log_format_entry(char *dst, uint32_t cap,
 
 uint32_t event_log_format(char *out, uint32_t cap, int min_level)
 {
-    event_log_entry_t entries[EVENT_LOG_CAP];
+    /* 32 位内核栈只有 16KB；EVENT_LOG_CAP(256) 条 entry 约 47KB，
+     * 放栈上会把 BSS 尾部整体冲掉（实测冲掉 IME 模式等变量）。
+     * 改静态：该函数只在日志格式化/落盘路径调用，非热路径。 */
+    static event_log_entry_t entries[EVENT_LOG_CAP];
     uint32_t n, i, used = 0, start;
     char line[EVENT_LOG_MSG_MAX + 96];
 

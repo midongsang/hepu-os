@@ -449,6 +449,7 @@ int ide_ext2_cat(const char *name)
 }
 
 /* 创建/覆盖文件并写入内容（支持 /path 多级） */
+
 int ide_ext2_writefile(const char *name, const char *data)
 {
     if (!fs_mounted) {
@@ -488,7 +489,8 @@ int ide_ext2_writefile(const char *name, const char *data)
     if (ext2_read_inode(ino, &inode) != 0) return -1;
     uint32_t dl = 0;
     while (data[dl] && dl < 4095) dl++;
-    if (ext2_write_data(&inode, 0, data, dl) > 0) {
+    int wr = ext2_write_data(&inode, 0, data, dl);
+    if (wr > 0) {
         inode.i_size = dl;
         ext2_write_inode(ino, &inode);
         extern int ide_ext2_sync(void);

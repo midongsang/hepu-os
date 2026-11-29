@@ -23,9 +23,7 @@ extern void vga_printf(const char *fmt, ...);
 #include "hs_apps.h"
 #include "hs_systools.h"
 #include "hsinput.h"
-#ifdef __x86_64__
 #include "hs_ime.h"
-#endif
 #include "../../shared/desktop/desk_api.h"
 
 /* 启动器/标题栏早于实现位置使用，统一在文件顶部声明。 */
@@ -694,11 +692,7 @@ static int g_screensaver_active = 0;  /* V0.62: 屏保是否已进入 */
 static int g_settings_page = 0;  /* 0=Appearance, 1=Panels, 2=System, 3=About, 4=Display, 5=Accounts, 6=Battery */
 #define HS_SETTINGS_PAGE_BATTERY 6
 #define HS_SETTINGS_PAGE_INPUT 7
-#ifdef __x86_64__
 #define HS_SETTINGS_NAV_COUNT 8
-#else
-#define HS_SETTINGS_NAV_COUNT 7
-#endif
 /* Display 页缩放按钮的渲染位置: 命中测试直接复用, 不另算一套坐标 */
 static int g_disp_scale_btn_x = 0, g_disp_scale_btn_y = 0;
 /* 分辨率档位(点选后写 ESP 的 HEPBOOT.CFG, 重启生效) */
@@ -3685,19 +3679,11 @@ static void hs_settings_nav_paint(hs_ui_box_t *b)
 {
     hs_window_t *w = g_nav_win;    /* SETK 宏需要名为 w 的局部变量 */
     void *fb = hs_get_framebuffer();
-#ifdef __x86_64__
     static const int menu[8] = {
         L10N_UI_NAV_APPEARANCE, L10N_UI_NAV_PANELS, L10N_UI_NAV_SYSTEM,
         L10N_UI_NAV_ABOUT, L10N_UI_NAV_DISPLAY, L10N_UI_NAV_ACCOUNTS,
         L10N_UI_NAV_BATTERY, L10N_UI_NAV_INPUT
     };
-#else
-    static const int menu[7] = {
-        L10N_UI_NAV_APPEARANCE, L10N_UI_NAV_PANELS, L10N_UI_NAV_SYSTEM,
-        L10N_UI_NAV_ABOUT, L10N_UI_NAV_DISPLAY, L10N_UI_NAV_ACCOUNTS,
-        L10N_UI_NAV_BATTERY
-    };
-#endif
     int page = b->tag;
     if (page < 0 || page >= HS_SETTINGS_NAV_COUNT) return;
     uint32_t bg = (page == g_settings_page) ? g_shell.colors.accent : g_shell.colors.panel_bg;
@@ -3986,7 +3972,11 @@ static void hs_settings_window_render(hs_window_t *w)
             strcpy(mem_str + k, " MB");
         }
         const char *values[] = {"Hepu OS v" HEPU_OS_VERSION,
+#ifdef __i386__
+                                hs_txt("32 位 SMP", "32-bit SMP"), cpu_str, mem_str,
+#else
                                 hs_txt("64 位 SMP", "64-bit SMP"), cpu_str, mem_str,
+#endif
                                 "VBE 1024x768", "ext2"};
         for (int i = 0; i < 6; i++) {
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
@@ -4073,7 +4063,6 @@ static void hs_settings_window_render(hs_window_t *w)
                            rx, ry, ab, g_shell.colors.panel_fg, SETK(12));
         g_settings_assoc_ry = ry;
     }
-#ifdef __x86_64__
     else if (g_settings_page == HS_SETTINGS_PAGE_INPUT) {
         /* M3: 真正的输入法设置页。所有行都读写现有注册表/IME 状态。 */
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
@@ -4118,7 +4107,6 @@ static void hs_settings_window_render(hs_window_t *w)
                            rx, ry, l10n64_ui(L10N_UI_INPUT_NOTE),
                            g_shell.colors.panel_fg, SETK(10));
     }
-#endif
     else if (g_settings_page == 5) {
         /* V0.62: Accounts —— 用户账号与密码管理 */
         extern const char *auth64_user_name(void);
@@ -4506,7 +4494,11 @@ static void hs_settings_window_render(hs_window_t *w)
                            rx, ry, l10n64_ui(L10N_UI_SET_ABOUT), g_shell.colors.panel_fg, SETK(16));
         ry += SETK(30);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+#ifdef __i386__
+                           rx, ry, hs_txt("自主开发的 32 位操作系统", "A self-developed 32-bit OS"),
+#else
                            rx, ry, hs_txt("自主开发的 64 位操作系统", "A self-developed 64-bit OS"),
+#endif
                            g_shell.colors.panel_fg, SETK(12));
         ry += SETK(24);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
@@ -7756,7 +7748,6 @@ void hpdesk_handle_click(int x, int y)
                 }
             }
             /* M3: Input 页行点击 */
-#ifdef __x86_64__
             if (g_settings_page == HS_SETTINGS_PAGE_INPUT) {
                 if (y >= g_settings_ime_mode_ry && y <= g_settings_ime_mode_ry + hs_set_k(w, 20)) {
                     hs_ime_set_mode(hs_ime_mode() == HS_IME_MODE_ZH ? HS_IME_MODE_EN : HS_IME_MODE_ZH);
@@ -7776,7 +7767,6 @@ void hpdesk_handle_click(int x, int y)
                     return;
                 }
             }
-#endif
             /* V0.62: Accounts 页 Change password 点击 → 进入输入模式 */
             if (g_settings_page == 5 && g_acct_pw_btn_x > 0 &&
                 x >= g_acct_pw_btn_x && x <= g_acct_pw_btn_x + hs_set_k(w, 150) &&
@@ -8156,6 +8146,177 @@ void hpdesk_update_mouse(int x, int y)
         hpdesk_mark_dirty();
     }
 }
+
+
+#ifndef __x86_64__
+/* 32 位 Settings 最小点击路由。
+ *
+ * 32 位没有 hsinput.c / desktop64.c 的事件泵，hpdesk_handle_click 从未被
+ * 调用（Settings 能画出来但点不动）。这里只接管 Settings 的导航、语言行
+ * 和 Input 三行，不碰窗口拖拽/文件管理器等其他 64 位路径；命中前先用
+ * hs_window_at 确认 Settings 是顶层窗口，避免穿透到下面的终端。
+ * 返回 1 = 本次点击已被 Settings 消费。 */
+int hpdesk32_settings_click(int x, int y)
+{
+    hs_window_t *w = g_nav_win;
+    extern void serial_puts(uint16_t, const char *);
+    if (!w || !w->visible || w->render != hs_settings_window_render) return 0;
+    if (hs_window_at(x, y) != w) return 0;
+    if (x < w->x || x > w->x + w->width || y < w->y || y > w->y + w->height) return 0;
+
+    /* System 页语言行：与 M4 64 位命中公式一致。 */
+    if (g_settings_page == 2) {
+        int lang_y = w->y + hs_set_k(w, 36) + hs_set_k(w, 30) +
+                     6 * hs_set_k(w, 24) + hs_set_k(w, 10) + hs_set_k(w, 8);
+        int content_x = w->x + hs_set_k(w, 140);
+        if (x >= content_x && y >= lang_y && y <= lang_y + hs_set_k(w, 24)) {
+            int nl = l10n64_get_lang() ? 0 : 1;
+            l10n64_set_lang(nl);
+            g_content_dirty = 1;
+            hpdesk_mark_dirty();
+            vga_puts("[SETTINGS32] language toggled\n");
+            return 1;
+        }
+    }
+
+    /* 左侧 8 项导航：命中与绘制共用 hs_ui 树。 */
+    if (g_nav_root) {
+        hs_settings_nav_layout(w->x + hs_set_k(w, 16), w->y + hs_set_k(w, 36),
+                               hs_set_k(w, 120), hs_set_k(w, 28), hs_set_k(w, 4));
+        hs_ui_box_t *hit = hs_ui_hit(g_nav_root, x, y);
+        int item = (hit && hit != g_nav_root) ? hit->tag : -1;
+        if (item >= 0 && item < g_nav_count) {
+            g_settings_page = item;
+            g_content_dirty = 1;
+            hpdesk_mark_dirty();
+            vga_puts("[SETTINGS32] nav page=");
+            { extern void vga_put_hex(uint64_t); vga_put_hex((uint64_t)item); }
+            vga_puts("\n");
+            return 1;
+        }
+    }
+
+    /* Input 页三行：与 64 位同样读写 hs_ime 的真实状态。 */
+    if (g_settings_page == HS_SETTINGS_PAGE_INPUT) {
+        if (y >= g_settings_ime_mode_ry && y <= g_settings_ime_mode_ry + hs_set_k(w, 20)) {
+            hs_ime_set_mode(hs_ime_mode() == HS_IME_MODE_ZH ? HS_IME_MODE_EN : HS_IME_MODE_ZH);
+            g_content_dirty = 1;
+            hpdesk_mark_dirty();
+            vga_puts("[SETTINGS32] ime mode toggled\n");
+            return 1;
+        }
+        if (y >= g_settings_ime_cand_ry && y <= g_settings_ime_cand_ry + hs_set_k(w, 20)) {
+            int n = hs_ime_page_size();
+            n = (n == 9) ? 7 : ((n == 7) ? 5 : 9);
+            hs_ime_set_page_size(n);
+            g_content_dirty = 1;
+            hpdesk_mark_dirty();
+            vga_puts("[SETTINGS32] ime candidates changed\n");
+            return 1;
+        }
+        if (y >= g_settings_ime_freq_ry && y <= g_settings_ime_freq_ry + hs_set_k(w, 20)) {
+            hs_ime_set_freq_enabled(!hs_ime_freq_enabled());
+            g_content_dirty = 1;
+            hpdesk_mark_dirty();
+            vga_puts("[SETTINGS32] ime frequency toggled\n");
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* 32 位锁屏/登录态查询 + 最小按键状态机。
+ *
+ * 不能直接调 hpdesk_handle_key：桌面分支会拉进 hs_systools/hs_apps/
+ * hs_oobe/hs_files 等 64 位专属符号，32 位链接必断。这里只复刻锁屏
+ * 需要的 1→2 揭示、2→3 解锁、Esc 回锁屏、退格与可打印字符，解锁后
+ * 由终端自己接管键盘。 */
+int hpdesk32_is_locked(void) { return g_locked; }
+
+int hpdesk32_lock_key(int key)
+{
+    if (g_locked == 0) return 0;
+    if (g_locked == 3) {
+        /* 解锁淡出依赖每帧 hs_lock_tick，但 hpdesk 的按需渲染在无脏区时
+         * 会跳过整帧，g_locked 可能永远停在 3，后续 F12/IME 全被吞。
+         * 32 位没有 64 位主循环的 animating 判定，这里直接收尾。 */
+        g_locked = 0;
+        g_lock_reveal_t = 0;
+        g_lock_reveal_target = 0;
+        hs_lock_snapshot_free();
+        g_content_dirty = 1;
+        vga_puts("[LOCK32] fade forced done\n");
+        return 0;   /* 本键继续交给桌面（例如 F12） */
+    }
+    if (g_locked == 1) {
+        g_locked = 2;
+        g_lock_reveal_t = 0;
+        g_lock_reveal_target = 100;
+        g_password_len = 0;
+        g_password[0] = 0;
+        g_login_err = 0;
+        g_content_dirty = 1;
+        vga_puts("[LOCK32] state: lock -> login (key)\n");
+        return 1;
+    }
+    /* g_locked == 2: 登录页 */
+    if (key == 27) {
+        g_locked = 1;
+        g_lock_reveal_target = 0;
+        g_content_dirty = 1;
+        vga_puts("[LOCK32] state: login -> lock (ESC)\n");
+        return 1;
+    }
+    if (key == '\n' || key == '\r' || key == 0x1C) {
+        if (hs_login_submit()) hs_login_unlock();
+        else hs_login_reject();
+        g_content_dirty = 1;
+        return 1;
+    }
+    if (key == '\b' || key == 0x0E) {
+        if (g_password_len > 0) g_password[--g_password_len] = 0;
+        g_content_dirty = 1;
+        return 1;
+    }
+    if (g_password_len < 31 && key >= 32 && key < 127) {
+        g_login_err = 0;
+        g_password[g_password_len++] = (char)key;
+        g_password[g_password_len] = 0;
+        g_content_dirty = 1;
+        return 1;
+    }
+    return 1;
+}
+
+/* 32 位 PS/2 鼠标泵。QEMU/真机只更新 mouse.c 的坐标，hpdesk 的
+ * g_shell.mouse_x/y 从来没人同步，所以光标永远在 (0,0)、点击也无人接。
+ * 这里把坐标同步进桌面，并在左键按下时交给 IME 候选条 / Settings。 */
+void hpdesk32_poll_input(void)
+{
+    extern int mouse_get_x(void);
+    extern int mouse_get_y(void);
+    extern uint8_t mouse_get_buttons(void);
+    extern void mouse_poll_aux(void);
+    mouse_poll_aux();
+    int x = mouse_get_x();
+    int y = mouse_get_y();
+    uint8_t b = mouse_get_buttons();
+    static uint8_t last_b;
+    int moved = (x != g_shell.mouse_x || y != g_shell.mouse_y);
+    if (moved) {
+        g_shell.mouse_x = x;
+        g_shell.mouse_y = y;
+        hpdesk_mark_dirty();
+    }
+    if ((b & 1) && !(last_b & 1)) {
+        (void)hs_ime_mouse_release();   /* 清上一轮被候选条吞掉的抬起态 */
+        if (!hs_ime_click(x, y)) {
+            (void)hpdesk32_settings_click(x, y);
+        }
+    }
+    last_b = b;
+}
+#endif
 
 /* 鼠标按下：检测窗口标题栏启动拖拽 */
 void hpdesk_mouse_down(int x, int y)
@@ -9199,9 +9360,7 @@ static void hpdesk_render_inner(void)
 
     /* 提交: 后台内容→前台, 光标单独叠加在前台, 不污染后台缓冲 */
     g_seg_mid += hs_rdtsc() - __rs0;
-#ifdef __x86_64__
     hs_ime_render();
-#endif
     hs_present_with_cursor(mx, my);
     g_content_dirty = 0;
     g_last_mx = mx;
@@ -9568,6 +9727,24 @@ int hpdesk_init(int width, int height)
     g_shell.initialized = 0;
     g_shell.screen_width = width;
     g_shell.screen_height = height;
+#ifndef __x86_64__
+    /* 32 位此前从未调用 l10n64_init：g_lang 恒为 EN，registry 也没有
+     * 真实 sys.lang。这里在桌面首帧前加载语言与 IME 状态，32/64 同源。 */
+    {
+        extern int l10n64_init(void);
+        extern void hs_ime_init(void);
+        extern void mouse_init(void);
+        /* 32 位启动序列此前只调 drivers/ps2mouse.c 的 ps2mouse_init，
+         * 不建 arch/x86/mouse.c 的 mouse_state。这里在桌面首帧前补一次，
+         * 保证光标从 (160,100) 起步、IRQ12 底半部有状态可更新。 */
+        mouse_init();
+        /* 桌面初始化早于首次 VFS/ext2 访问时，l10n64_init/hs_ime_init 会
+         * 读不到 /ime.conf 而回落到英文；先显式挂根分区再读设置。 */
+        { extern int ide_ext2_mount(void); (void)ide_ext2_mount(); }
+        l10n64_init();
+        hs_ime_init();
+    }
+#endif
     /* 自适应缩放因子（横向基准 1024 / 纵向预算 720，与 hs_display_auto_scale 同源） */
     g_shell.scale_x = (float)width / 1024.0f;
     g_shell.scale_y = (float)height / 768.0f;
