@@ -132,6 +132,12 @@ int desk_tick_if_due(void)
      * 8 次一帧: shell 主循环本身不算空(要跑 softirq/net_poll), 8 是个保守值。 */
     static uint32_t n;
     if (!g_running) return -1;
+#ifndef __x86_64__
+    /* 32 位 shell 主循环只调 desk_tick_if_due，不经过 keyboard_getchar；
+     * 鼠标泵若只挂在 s1_terminal_poll，shell 一旦停在 readline 之外的
+     * 长命令里就再也轮询不到。这里每圈都泵一次，保证光标/Settings 可点。 */
+    { extern void hpdesk32_poll_input(void); hpdesk32_poll_input(); }
+#endif
     if ((++n & 7u) != 0) return 0;
     return desk_tick();
 }

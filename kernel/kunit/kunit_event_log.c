@@ -12,7 +12,7 @@
 
 static kunit_result_t test_event_stream_integrity(void)
 {
-    event_log_entry_t entries[EVENT_LOG_CAP];
+    static event_log_entry_t entries[EVENT_LOG_CAP];
     uint32_t n = event_log_count();
     KUNIT_ASSERT(n <= EVENT_LOG_CAP, "event count <= capacity");
     uint32_t got = event_log_snapshot(entries, EVENT_LOG_CAP);
@@ -50,7 +50,7 @@ static kunit_result_t test_event_format_filters(void)
 /* 满环：写入超过容量的条目后，条数稳定在容量，最旧条目被覆盖，序号仍递增。 */
 static kunit_result_t test_ring_wraps_oldest(void)
 {
-    event_log_entry_t before[EVENT_LOG_CAP];
+    static event_log_entry_t before[EVENT_LOG_CAP];
     uint32_t base_last_seq = 0;
     uint32_t base = event_log_snapshot(before, EVENT_LOG_CAP);
     if (base > 0) base_last_seq = before[base - 1].seq;
@@ -59,7 +59,7 @@ static kunit_result_t test_ring_wraps_oldest(void)
         event_log_emit(EVENT_INFO, "kunit", 77, "wrap flood %u", i);
     }
 
-    event_log_entry_t after[EVENT_LOG_CAP];
+    static event_log_entry_t after[EVENT_LOG_CAP];
     uint32_t got = event_log_snapshot(after, EVENT_LOG_CAP);
     KUNIT_ASSERT_EQ(got, EVENT_LOG_CAP, "ring stays at capacity after flood");
     KUNIT_ASSERT(after[0].seq > base_last_seq,

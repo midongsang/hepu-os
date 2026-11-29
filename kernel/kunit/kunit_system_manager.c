@@ -72,7 +72,7 @@ static int reg_scratch(const char *name, const char *dep,
 
 static uint32_t event_seq_for(uint32_t code, const char *name)
 {
-    event_log_entry_t entries[EVENT_LOG_CAP];
+    static event_log_entry_t entries[EVENT_LOG_CAP];
     uint32_t n = event_log_snapshot(entries, EVENT_LOG_CAP);
     for (uint32_t i = 0; i < n; i++) {
         if (entries[i].code == code && strstr(entries[i].msg, name)) {
@@ -84,7 +84,7 @@ static uint32_t event_seq_for(uint32_t code, const char *name)
 
 static int event_has_msg(uint32_t code, const char *needle)
 {
-    event_log_entry_t entries[EVENT_LOG_CAP];
+    static event_log_entry_t entries[EVENT_LOG_CAP];
     uint32_t n = event_log_snapshot(entries, EVENT_LOG_CAP);
     for (uint32_t i = 0; i < n; i++) {
         if (entries[i].code == code && strstr(entries[i].msg, needle)) return 1;

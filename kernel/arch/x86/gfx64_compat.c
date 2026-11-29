@@ -631,6 +631,15 @@ void font64_draw_string(void *fb, int fw, int fh,
     f32_draw_string(x, y, str, color, size);
 }
 
+/* IME 候选条按绘制同一套 advance 测宽；f32_string_width 与 f32_draw_string
+ * 的推进量严格一致，避免候选项文字与命中框错位。 */
+int gfx64_measure_text(const char *str, int size)
+{
+    extern int f32_string_width(const char *str, uint16_t size);
+    if (!str || size <= 0) return 0;
+    return f32_string_width(str, (uint16_t)size);
+}
+
 /* 32 位锁屏默认关闭(lock_cfg_disabled 恒真), 只保留 hpdesk 的符号兼容。
  * 真要做 32 位锁屏溶解时再在 font32.c 实现 alpha。 */
 void font64_set_alpha(int alpha) { (void)alpha; }

@@ -155,8 +155,10 @@ static void softirq_kbd_poll(void)
             case 0x38: alt_pressed = 1; continue;
             case 0x3A: caps_lock = !caps_lock; continue;
             case 0x3C: buffer_put(0x93); continue;   /* F2: 打开终端(旧WM) */
+            case 0x43: buffer_put(0x95); continue;   /* F9: 32位输入法开关 */
             case 0x58: buffer_put(0x94); continue;   /* F12: 打开图形终端 */
             case 0x0E: buffer_put(0x08); continue;
+            case 0x01: buffer_put(27); continue;     /* Esc: IME 取消组合 */
             case 0x53:
                 if (ctrl_pressed && alt_pressed) {
                     vga_puts("[KEYBOARD] Ctrl+Alt+Del -> reboot\n");
@@ -264,6 +266,10 @@ int keyboard_has_data(void)
 {
     return buffer_count > 0;
 }
+
+/* IME 需要区分 Ctrl+Space 与普通空格；ctrl_pressed 原本是文件内 static，
+ * 32 位又没有 hsinput 读修饰键，这里只读暴露一个查询接口。 */
+int keyboard_ctrl_down(void) { return ctrl_pressed; }
 
 /* 命令历史 (最多 16 条, 每条 128B) */
 #define HISTORY_SIZE 16

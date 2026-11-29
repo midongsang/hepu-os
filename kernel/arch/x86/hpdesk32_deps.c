@@ -126,9 +126,8 @@ int dhcp64_is_bound(void)     { return 0; }
 /* SMP 核数: 32 位用自己那套 */
 uint32_t smp_get_cpu_count(void) { if (!g_d_smp) { g_d_smp = 1; note("smp_get_cpu_count=1"); } return 1; }
 
-/* 注册表 / 本地化: 给空值, 桌面走默认文案 */
-int reg64_count(void)                        { return 0; }
-int reg64_get_int(const char *key, int def)  { (void)key; return def; }
+/* 注册表由 arch/x86/registry32.c 提供真实键值表 + ime.conf 持久化。
+ * 这里不再保留空值桩，否则 l10n64/hs_ime 永远读到默认值。 */
 /* 多语言文案原先在这里返回空串 —— 32 位编进 hpdesk.c 后，锁屏/登录/顶栏
  * 所有 L10N_STR_* 文案都渲染成空白，但当时 32 位没开锁屏，没人看到，
  * 于是这个"空串兜底"一直留着。现在 l10n64.c 已加入 32 位构建（Makefile 的
@@ -156,6 +155,18 @@ void hs_oobe_render(void *fb, int w, int h) { (void)fb; (void)w; (void)h; }
 /* 32 位终端实现在 s1_terminal32.c：这里只转发 autostart 命令。 */
 extern void s1_terminal_run_line_public(const char *line);
 void hs_terminal_run_line(const char *line) { s1_terminal_run_line_public(line); }
+
+/* IME 文本目标桥：32 位唯一文本控件是 s1 图形终端输入行。 */
+extern int s1_terminal_text_focus(void);
+extern int s1_terminal_text_caret(int *x, int *y, int *h);
+extern int s1_terminal_text_ime_allowed(void);
+extern int s1_terminal_insert_utf8(const char *s);
+extern int s1_terminal_backspace_utf8(void);
+int hs_apps_text_focus(void)        { return s1_terminal_text_focus(); }
+int hs_apps_text_caret(int *x, int *y, int *h) { return s1_terminal_text_caret(x, y, h); }
+int hs_apps_text_ime_allowed(void)  { return s1_terminal_text_ime_allowed(); }
+int hs_apps_text_insert_utf8(const char *s) { return s1_terminal_insert_utf8(s); }
+int hs_apps_text_backspace_utf8(void) { return s1_terminal_backspace_utf8(); }
 
 /* 光标缩放/种类 */
 void cursor64_set_scale(int pct) { (void)pct; }

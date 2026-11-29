@@ -98,15 +98,36 @@ static uint8_t mouse_read(void) {
 /* ----------------------------------------------------------------------------
  * 初始化鼠标
  * -------------------------------------------------------------------------- */
+extern void serial_puts(uint16_t port, const char *s);
+extern void serial_puthex(uint16_t port, uint32_t v);
+
 void mouse_init(void)
 {
     /* 1. 启用第二个PS/2端口 (鼠标) */
     ps2_wait_input();
     outb(PS2_COMMAND, 0xA8);  /* 启用辅助PS/2设备 */
+    io_wait();
 
-    /* 2. 清空输出缓冲区 */
+    /* 2. 清空输出缓冲区：0xA8 的 ACK 如果留着，下一步读配置字节会
+     * 读到 0xFA 而不是真正的 command byte，set bit1 就会写回一个
+     * 错误配置，IRQ12/aux 数据被关掉——这是 32 位鼠标"坐标不动"的
+     * 根因之一。 */
     while (inb(PS2_STATUS) & PS2_OUTPUT_FULL) {
         inb(PS2_DATA);
+    }
+
+    /* 2b. 读 8042 command byte，置位 aux IRQ(bit1)、清 aux clock disable(bit5) */
+    ps2_wait_input();
+    outb(PS2_COMMAND, 0x20);
+    {
+        uint8_t cfg = ps2_wait_output();
+        cfg |= 0x02;
+        cfg &= (uint8_t)~0x20;
+        ps2_wait_input();
+        outb(PS2_COMMAND, 0x60);
+        ps2_wait_input();
+        outb(PS2_DATA, cfg);
+        io_wait();
     }
 
     /* 3. 设置默认参数 */
@@ -126,6 +147,7 @@ void mouse_init(void)
     mouse.y = 100;
 
     vga_puts("[MOUSE] PS/2 mouse init done(IRQ12)\n");
+    serial_puts(0x3F8, "[MOUSE32] init done x=160 y=100\n");
 }
 
 /* ----------------------------------------------------------------------------
@@ -210,6 +232,19 @@ static void softirq_mouse_poll(void)
 mouse_state_t *mouse_get_state(void)
 {
     return &mouse;
+}
+
+/* 32 位桌面主循环补轮询：IRQ12 在某些 QEMU/真机配置下不投递（或 PIC
+ * 掩码后无人补），鼠标包会卡在 8042 FIFO，坐标永远不动。只在状态字节
+ * 明确标记"数据来自 aux"时读 0x60，绝不吞键盘字节；读到后直接跑一次
+ * 底半部状态机。 */
+void mouse_poll_aux(void)
+{
+    uint8_t guard = 0;
+    while ((inb(PS2_STATUS) & 0x21) == 0x21 && guard++ < 32) {
+        mouse_raw_put(inb(PS2_DATA));
+    }
+    if (mouse_raw_head != mouse_raw_tail) softirq_mouse_poll();
 }
 
 int mouse_get_x(void) { return mouse.x; }

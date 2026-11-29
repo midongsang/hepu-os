@@ -50,12 +50,17 @@ static void ime_num(char *out, int v)
 void hs_ime_init(void)
 {
     extern const char *reg64_get(const char *key, const char *def);
-    const char *v = reg64_get("sys.ime_mode", "en");
+    /* 兼容 M3 旧键名：旧 ime.conf 写的是 ime_mode/ime_candidates/ime_freq，
+     * 新键统一加 sys. 前缀；先读新键，缺失时回退旧键。 */
+    const char *v = reg64_get("sys.ime_mode", 0);
+    if (!v) v = reg64_get("ime_mode", "en");
     g_ime_mode = (v && v[0] == 'z') ? HS_IME_MODE_ZH : HS_IME_MODE_EN;
-    const char *c = reg64_get("sys.ime_candidates", "9");
+    const char *c = reg64_get("sys.ime_candidates", 0);
+    if (!c) c = reg64_get("ime_candidates", "9");
     int n = (c && c[0] >= '5' && c[0] <= '9') ? (c[0] - '0') : 9;
     ime_page_size_set(n);
-    const char *f = reg64_get("sys.ime_freq", "on");
+    const char *f = reg64_get("sys.ime_freq", 0);
+    if (!f) f = reg64_get("ime_freq", "on");
     ime_freq_set_enabled(f && f[0] == 'o' && f[1] == 'n');
     ime_reset();
 }
