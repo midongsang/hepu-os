@@ -62,6 +62,153 @@ static const char *g_str[2][L10N_STR_COUNT] = {
     }
 };
 
+/* M4: 桌面 UI 文案表。顺序必须与 l10n64.h 的 L10N_UI_* 枚举完全一致。 */
+static const struct {
+    const char *zh;
+    const char *en;
+} g_ui[] = {
+    {"终端", "Terminal"},
+    {"文件", "Files"},
+    {"浏览器", "Browser"},
+    {"设置", "Settings"},
+    {"编辑器", "Editor"},
+    {"计算器", "Calculator"},
+    {"备忘录", "Notes"},
+    {"任务管理", "Task Manager"},
+    {"应用商店", "App Store"},
+    {"关于", "About"},
+    {"设备管理", "Device Manager"},
+    {"磁盘管理", "Disk Manager"},
+    {"日志查看", "Log Viewer"},
+
+    {"外观", "Appearance"},
+    {"面板", "Panels"},
+    {"系统", "System"},
+    {"关于", "About"},
+    {"显示", "Display"},
+    {"账户", "Accounts"},
+    {"电池", "Battery"},
+    {"输入", "Input"},
+
+    {"外观", "Appearance"},
+    {"面板", "Panels"},
+    {"系统信息", "System Information"},
+    {"输入法", "Input Method"},
+    {"账户", "Accounts"},
+    {"显示", "Display"},
+    {"关于赫普 OS", "About Hepu OS"},
+
+    {"主题：深色", "Theme: Dark"},
+    {"主题：浅色", "Theme: Light"},
+    {"强调色（点击应用）：", "Accent Color (click to apply):"},
+    {"字体：DejaVu Sans", "Font: DejaVu Sans"},
+    {"时钟字号：", "Clock Size: "},
+    {"壁纸：", "Wallpaper:"},
+    {"布局：", "Layout:"},
+    {"桌面：", "Desktop:"},
+    {"界面缩放 ", "UI scale "},
+    {"字体样张", "Font specimen"},
+
+    {"顶栏", "Top Bar"},
+    {"灵动岛", "Dynamic Island"},
+    {"程序坞", "Dock"},
+    {"时钟", "Clock"},
+    {"天气", "Weather"},
+    {"侧栏", "Sidebar"},
+    {"控制中心", "Control Center"},
+
+    {"系统：", "OS:"},
+    {"内核：", "Kernel:"},
+    {"处理器：", "CPU:"},
+    {"内存：", "Memory:"},
+    {"图形：", "Graphics:"},
+    {"文件系统：", "Filesystem:"},
+    {"语言：", "Language: "},
+    {"[切换]", "[switch]"},
+    {"驱动：", "Drivers: "},
+
+    {"模式：", "Mode: "},
+    {"中文（ZH）", "Chinese (ZH)"},
+    {"英文（EN）", "English (EN)"},
+    {"每页候选：", "Candidates/page: "},
+    {"  [点击 5/7/9]", "  [Click 5/7/9]"},
+    {"记住词频：", "Remember frequency: "},
+    {"切换键：Ctrl+Space", "Switch key: Ctrl+Space"},
+    {"词组优先于单字。", "Words rank before single chars."},
+    {"开", "On"},
+    {"关", "Off"},
+
+    {"快速", "Quick"},
+    {"设备", "Devices"},
+    {"音频", "Audio"},
+    {"快速控制", "Quick Controls"},
+    {"音频与显示", "Audio & Display"},
+    {"音量", "Volume"},
+    {"亮度", "Brightness"},
+    {"无线", "WiFi"},
+    {"蓝牙", "BT"},
+    {"飞行", "Air"},
+    {"勿扰", "DND"},
+    {"定位", "Loc"},
+    {"手电", "Torch"},
+    {"以太网", "Ethernet"},
+    {"音频", "Audio"},
+    {"背光", "Backlight"},
+    {"就绪", "Ready"},
+    {"无适配器", "No adapter"},
+    {"无驱动", "No driver"},
+    {"无无线适配器", "No WiFi adapter"},
+    {"无蓝牙适配器", "No Bluetooth adapter"},
+    {"无 AC'97 设备", "No AC'97 device"},
+    {"无背光驱动", "No backlight driver"},
+    {"无射频后端", "No radio backend"},
+    {"无定位服务", "No location provider"},
+    {"无手电设备", "No torch device"},
+
+    {"注销", "Log out"},
+    {"重启", "Reboot"},
+
+    {"关闭窗口", "Close window"},
+    {"取消", "Cancel"},
+    {"刷新桌面", "Refresh desktop"},
+    {"打开文件", "Open Files"},
+    {"显示设置", "Display settings"},
+    {"任务管理器", "Task manager"},
+
+    {"天气", "Weather"},
+    {"无网络", "No network"},
+    {"常德", "Changde"},
+    {"当前天气", "Current conditions"},
+    {"暂无实况", "No current reading"},
+    {"天气服务不可用。", "Weather service unavailable."},
+    {"请检查网络后重试。", "Check network and retry."},
+    {"来源：t.weather.itboy.net", "Source: t.weather.itboy.net"},
+    {"晴", "Clear"},
+    {"晴间多云", "Partly cloudy"},
+    {"多云", "Cloudy"},
+    {"阴", "Overcast"},
+    {"雷阵雨", "Thunderstorm"},
+    {"雨夹雪", "Sleet"},
+    {"大雨", "Heavy rain"},
+    {"中雨", "Rain"},
+    {"小雨", "Light rain"},
+    {"阵雨", "Showers"},
+    {"冰雹", "Hail"},
+    {"大雪", "Heavy snow"},
+    {"中雪", "Snow"},
+    {"小雪", "Light snow"},
+    {"雾", "Fog"},
+    {"轻雾", "Haze"},
+    {"沙尘", "Dust"},
+    {"大风", "Windy"},
+    {"应用", "Apps"},
+    {"天气", "Weather"},
+    {"应用", "Applications"},
+};
+
+typedef char l10n_ui_table_count_check[
+    (sizeof(g_ui) / sizeof(g_ui[0]) == L10N_UI_COUNT) ? 1 : -1];
+
 /* 初始化: 从注册表读语言 */
 int l10n64_init(void)
 {
@@ -104,4 +251,11 @@ const char *l10n64_tr(int id)
 {
     if (id < 0 || id >= L10N_STR_COUNT) return "";
     return g_str[g_lang][id];
+}
+
+/* M4: 查询桌面 UI 文案 */
+const char *l10n64_ui(int id)
+{
+    if (id < 0 || id >= L10N_UI_COUNT) return "";
+    return g_lang == HEPU_LANG_EN ? g_ui[id].en : g_ui[id].zh;
 }
