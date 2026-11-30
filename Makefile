@@ -88,6 +88,7 @@ HP_DESK_DEPS = $(HP_DESK_SHARED) \
                $(KERNEL_DIR)/arch/x86_64/hsqml.c \
                $(KERNEL_DIR)/arch/x86_64/l10n64.c \
                $(KERNEL_DIR)/arch/x86_64/hs_ime.c \
+               $(KERNEL_DIR)/arch/x86_64/ttf64.c \
                $(KERNEL_DIR)/arch/x86_64/png64.c
 # arch/aarch64 与 arch/x86_64 都是另一架构的源码，32 位构建必须排除，
 # 否则 `find kernel -name *.c` 会把它们也编进来（曾导致 build_v250 失败）。
@@ -142,6 +143,7 @@ dirs:
 	@mkdir -p $(BUILD_DIR)/boot
 	@ln -sf kernel.elf $(BUILD_DIR)/hepu-kernel.elf 2>/dev/null || true
 	@mkdir -p $(BUILD_DIR)/arch/x86
+	@mkdir -p $(BUILD_DIR)/arch/x86_64
 	@mkdir -p $(BUILD_DIR)/mm
 	@mkdir -p $(BUILD_DIR)/sched
 	@mkdir -p $(BUILD_DIR)/ipc
