@@ -114,6 +114,10 @@ void hs_ime_set_mode(int mode)
     extern int reg64_save(void);
     reg64_set("sys.ime_mode", next == HS_IME_MODE_ZH ? "zh" : "en");
     reg64_save();
+    { extern void serial_puts(uint16_t, const char *);
+      serial_puts(0x3F8, "[IME] mode=");
+      serial_puts(0x3F8, next == HS_IME_MODE_ZH ? "zh" : "en");
+      serial_puts(0x3F8, "\n"); }
     hs_notification_send("Input", next == HS_IME_MODE_ZH ? "Chinese input (ZH)" : "English (EN)",
                          0, 2000);
     hpdesk_mark_dirty();
@@ -127,6 +131,10 @@ void hs_ime_toggle(void)
 static void ime_commit_text(const char *s)
 {
     if (!s || !*s) return;
+    { extern void serial_puts(uint16_t, const char *);
+      serial_puts(0x3F8, "[IME] commit: ");
+      serial_puts(0x3F8, s);
+      serial_puts(0x3F8, "\n"); }
     hs_apps_text_insert_utf8(s);
     hpdesk_mark_dirty();
 }

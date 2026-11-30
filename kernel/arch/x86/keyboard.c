@@ -157,6 +157,12 @@ static void softirq_kbd_poll(void)
             case 0x3C: buffer_put(0x93); continue;   /* F2: 打开终端(旧WM) */
             case 0x43: buffer_put(0x95); continue;   /* F9: 32位输入法开关 */
             case 0x58: buffer_put(0x94); continue;   /* F12: 打开图形终端 */
+            case 0x39:
+                /* Ctrl+Space：修饰键状态在扫描码转换时刻固化。
+                 * 释放码会在软irq排空阶段把 ctrl_pressed 清掉，终端稍后取字符时
+                 * 再查 keyboard_ctrl_down() 已经是 0，组合键会退化成普通空格。 */
+                if (ctrl_pressed) { buffer_put(0x96); continue; }
+                break;
             case 0x0E: buffer_put(0x08); continue;
             case 0x01: buffer_put(27); continue;     /* Esc: IME 取消组合 */
             case 0x53:
@@ -188,7 +194,8 @@ void keyboard_flush_raw(void)
     buffer_head = 0; buffer_tail = 0; buffer_count = 0;
 }
 
-void keyboard_init(void) { buffer_head = 0; buffer_tail = 0; buffer_count = 0; shift_pressed = 0; caps_lock = 0; ctrl_pressed = 0; alt_pressed = 0; extended_key = 0; /* V2.22: 完整8042初始化——真机BIOS引导后键盘可能被禁用/缓冲残留, 必须: 等待空闲→禁用→清缓冲→启用→发0xF4启用扫描 */ kb_wait_input_empty(); outb(KEYBOARD_CMD_PORT, 0xAD); /* 禁用键盘 */ kb_wait_input_empty(); kb_flush_output(); /* 清残留 */ outb(KEYBOARD_CMD_PORT, 0xAE); /* 启用键盘 */ kb_wait_input_empty(); outb(KEYBOARD_DATA_PORT, 0xF4); /* 键盘命令: 启用扫描 */ kb_wait_input_empty(); for (int i = 0; i < 100000; i++) { /* 等ACK(0xFA), 超时保护 */ if (inb(KEYBOARD_STATUS_PORT) & 0x01) { (void)inb(KEYBOARD_DATA_PORT); break; } } /* registered IRQ1 */ extern void irq_register_handler(uint8_t, void(*)(void)); irq_register_handler(IRQ_KEYBOARD, keyboard_handler); /* V3.87-E8: 注册键盘底半部 */ extern void softirq_register(int, void (*)(void)); extern void softirq_kbd_poll(void); softirq_register(0, softirq_kbd_poll); vga_puts("[KEYBOARD] PS/2 keyboard driver init done(IRQ1, 8042 reset)\n");
+void keyboard_init(void) { buffer_head = 0; buffer_tail = 0; buffer_count = 0; shift_pressed = 0; caps_lock = 0; ctrl_pressed = 0; alt_pressed = 0; extended_key = 0;
+    { extern void serial_puts(uint16_t, const char *); serial_puts(0x3F8, "[KEYBD32] PS/2 keyboard init done (IRQ1, 8042)\n"); } /* V2.22: 完整8042初始化——真机BIOS引导后键盘可能被禁用/缓冲残留, 必须: 等待空闲→禁用→清缓冲→启用→发0xF4启用扫描 */ kb_wait_input_empty(); outb(KEYBOARD_CMD_PORT, 0xAD); /* 禁用键盘 */ kb_wait_input_empty(); kb_flush_output(); /* 清残留 */ outb(KEYBOARD_CMD_PORT, 0xAE); /* 启用键盘 */ kb_wait_input_empty(); outb(KEYBOARD_DATA_PORT, 0xF4); /* 键盘命令: 启用扫描 */ kb_wait_input_empty(); for (int i = 0; i < 100000; i++) { /* 等ACK(0xFA), 超时保护 */ if (inb(KEYBOARD_STATUS_PORT) & 0x01) { (void)inb(KEYBOARD_DATA_PORT); break; } } /* registered IRQ1 */ extern void irq_register_handler(uint8_t, void(*)(void)); irq_register_handler(IRQ_KEYBOARD, keyboard_handler); /* V3.87-E8: 注册键盘底半部 */ extern void softirq_register(int, void (*)(void)); extern void softirq_kbd_poll(void); softirq_register(0, softirq_kbd_poll); vga_puts("[KEYBOARD] PS/2 keyboard driver init done(IRQ1, 8042 reset)\n");
 }
 
 /* V2.60: 键盘活动 → 重置电源空闲计时 + 唤醒休眠系统 */

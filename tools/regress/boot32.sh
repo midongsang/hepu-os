@@ -15,8 +15,11 @@ mkdir -p "$OUT"
 exec {qfd}>"$QEMU_LOCK"
 flock -w 2400 "$qfd" || { log "等不到 QEMU 锁"; exit 1; }
 
-q_start "$SER"
-log "QEMU started, inst=$INST vnc=:$VNCPORT"
+# 32 位内核只接 i8042 PS/2 键盘/鼠标（IRQ1/IRQ12），USB HID 在 32 位没有
+# 消费方；本回归入口走纯 PS/2 设备集（q_start 第二参 ps2），不再挂 qemu-xhci/
+# usb-kbd/usb-mouse。其余脚本仍保留默认 USB 设备集，语义不变。
+q_start "$SER" ps2
+log "QEMU started (PS/2 only), inst=$INST vnc=:$VNCPORT"
 
 # ---- 1) 菜单 4 帧 ----
 sleep 7
