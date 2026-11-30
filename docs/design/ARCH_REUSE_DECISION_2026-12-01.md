@@ -59,26 +59,39 @@ supersedes: null
 - 不再向 `HP_DESK_DEPS` 增加 `arch/x86_64` 文件。
 - 新增 32 位复用必须走 `kernel/shared`，且两侧构建清单同时收录（R5）。
 
-### P1：纯 UI 基础件下沉（下一提交）
+### P1：纯 UI 基础件下沉（已完成 2026-12-01）
 
-- 把 `hs_ui.c/.h`、`hsqml.c/.h` 移到 `kernel/shared/desktop`；
+- 已把 `hs_ui.c/.h`、`hsqml.c/.h` 移到 `kernel/shared/desktop`；
   这两个文件只依赖 `<stdint.h>/<stddef.h>` 和自身头，无硬件、无 64 后端。
-- 两份 Makefile 改路径，`-I kernel/shared/desktop` 两侧补齐。
-- 验收：32/64 构建 0 error，`tools/gate.sh` PASS，`tools/audit_layout.py` 0 error。
+- 两份 Makefile 改路径，`-I kernel/shared/desktop` 两侧补齐；32 位
+  `HP_DESK_DEPS` 从 7 项降到 5 项。
+- 验收实测：32/64 构建 0 error，32 位冒烟
+  `serial=1 initrd=1 net=1 desk=1 fault=0 bound=1`，`tools/audit_layout.py`
+  `errors=0`，`tools/gate.sh` 六项全过 `GATE: PASS`。
 
 ### P2：桌面运行时共享（中等工程）
 
+- 先澄清：`hpdesk.c` 已经不是“64 位私有的桌面”，它现在就是同一份文件经
+  `HP_DESK_DEPS` 同时编进 32/64；P2 要解决的是它仍留在 `arch/x86_64`、
+  且 include 了 `png64.h`/`jpeg64.h`/`hsinput.h`/`hsservices.h` 等 arch 头。
 - 以 `desk_surface_t` 为唯一绘制契约，把 `hpdesk.c` / `hs_apps.c` 中的
   `gfx64_*` / `font64_*` / `process64_*` 调用收口到一层平台适配。
 - 32 位和 64 位编译同一份 `shared/desktop` 源码；`HP_DESK_DEPS` 只保留真正
   平台相关的后端。
+- 现实边界：`hs_apps.c` 4,851 行，32 位语法可过但 `nm -u` 仍有 90 个
+  未定义符号；32 位应用层当前走 `s1_terminal32.c`，不是 `hs_apps.c`。
+  因此 P2 不能按“搬一个文件”估，必须先定义平台 ops，再逐组迁调用。
 - 验收：32 位桌面首帧、窗口打开/关闭、终端输入三条冒烟；64 位锁屏→登录→桌面
   链路不回退。
 
 ### P3：用户态桌面（D-8）
 
-- 32 位：`SYS_MMAP` 支持 `MAP_PHYS`，把 `SYS_FB_DESC` 拿到的 LFB 映射进 ring3。
-- 64 位：补 `SYS_FB_ACQUIRE/RELEASE` 与前台所有权，再谈用户态合成器。
+- 地基已比原计划多：32 位 `sys_fb.c` 已有 `SYS_FB_ACQUIRE/RELEASE` 并经
+  `MAP_PHYS` 把 LFB 映射进 ring3；64 位 `syscall64_full.c` 也有同名 syscall。
+- 32 位：`SYS_MMAP` 的 `MAP_PHYS` 已存在，剩余工作是把 `SYS_FB_DESC` 的
+  LFB 映射、输入事件分发、用户态桌面主循环接成一条链。
+- 64 位：保留 `SYS_FB_ACQUIRE/RELEASE` 的前台所有权，补用户态合成器与
+  内核退让路径。
 - 共享 UI 代码以 `desk_backend_t` 注册；内核只留 `desk_registry` 与帧缓冲后端。
 - 验收：同一份桌面二进制在 32/64 都能启动；内核内桌面可关闭。
 
