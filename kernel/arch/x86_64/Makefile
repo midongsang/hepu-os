@@ -172,7 +172,7 @@ C_SOURCES = \
     $(ARCH_DIR)/acpi_battery.c \
     $(ARCH_DIR)/uart64.c \
     $(ARCH_DIR)/ac9764.c \
-    $(ARCH_DIR)/hs_apps.c \
+    $(KERNEL_DIR)/shared/desktop/hs_apps.c \
     $(ARCH_DIR)/hs_systools64.c \
     $(KERNEL_DIR)/shared/log/event_log.c \
     $(KERNEL_DIR)/sched/services.c \

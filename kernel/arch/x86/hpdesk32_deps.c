@@ -11,7 +11,7 @@
 #include <stdint.h>
 
 extern void serial_puts(uint16_t port, const char *s);
-#include "../x86_64/png64.h"
+#include "png64.h"
 
 static int g_d_cpu = 0;
 static int g_d_hs_cpu = 0;

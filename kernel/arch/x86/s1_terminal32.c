@@ -9,7 +9,7 @@
  * ========================================================================== */
 #include <stdint.h>
 #include <string.h>
-#include "../x86_64/hpdesk.h"
+#include "hpdesk.h"
 #include "keyboard.h"
 #include "vfs.h"
 
