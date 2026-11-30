@@ -173,6 +173,7 @@ C_SOURCES = \
     $(ARCH_DIR)/uart64.c \
     $(ARCH_DIR)/ac9764.c \
     $(KERNEL_DIR)/shared/desktop/hs_apps.c \
+    $(KERNEL_DIR)/shared/desktop/hpdesk.c \
     $(ARCH_DIR)/hs_systools64.c \
     $(KERNEL_DIR)/shared/log/event_log.c \
     $(KERNEL_DIR)/sched/services.c \
@@ -180,7 +181,6 @@ C_SOURCES = \
     $(ARCH_DIR)/hs_oobe64.c \
     $(ARCH_DIR)/arch_port_x86_64.c \
     $(ARCH_DIR)/epoll64.c \
-    $(ARCH_DIR)/hpdesk.c \
     $(ARCH_DIR)/icons_win_data.c \
     $(KERNEL_DIR)/shared/desktop/hsqml.c \
     $(KERNEL_DIR)/shared/desktop/hs_ui.c \

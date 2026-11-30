@@ -25,7 +25,7 @@ supersedes: null
 | 目录 | 该放什么（职责定义） | 现在实际放了什么 | 判定 |
 |---|---|---|---|
 | `kernel/arch/x86` | 32 位 i386 平台适配：32 位启动后期初始化、GDT/IDT/PIT/中断适配、32 位 syscall 分发、32 位驱动与图形适配；**不放**架构无关算法 | 131 个 `.c`。除平台适配外，混入 32 位应用/服务平行实现（`microg_service.c`、`distributed_os.c`、`login.c`、`multi_user.c` 及一批 `*_app.c`）；`klog.c` 为 32 位文本环适配器 | 职责基本成立；历史平行实现与占位服务混杂在内，属归集候选，本轮不搬 |
-| `kernel/arch/x86_64` | 64 位 x86_64 平台适配：UEFI 启动后期、64 位内存/中断/syscall、64 位驱动与桌面栈 | 125 个 `.c`、51 个 `.h`；含 `hsservices.c`（64 桌面服务集成）、`shell64.c`、`ext2_64.c` 等平行集合；其中 `hpdesk.c`/`l10n64.c`/`hs_ime.c`/`ttf64.c`/`png64.c` 是 32 位根 Makefile 的 `HP_DESK_DEPS` 白名单显式回追编译；`hs_apps.c` 及桌面头已下沉 `shared/desktop` | 职责基本成立；5 个白名单文件是跨架构复用的历史例外，需在 Makefile 注释中持续标注 |
+| `kernel/arch/x86_64` | 64 位 x86_64 平台适配：UEFI 启动后期、64 位内存/中断/syscall、64 位驱动与桌面栈 | 129 个 `.c`、41 个 `.h`；含 `hsservices.c`（64 桌面服务集成）、`shell64.c`、`ext2_64.c` 等平行集合；其中 `l10n64.c`/`hs_ime.c`/`ttf64.c`/`png64.c` 是 32 位根 Makefile 的 `HP_DESK_DEPS` 白名单显式回追编译；`hpdesk.c`、`hs_apps.c` 及桌面头已下沉 `shared/desktop` | 职责基本成立；4 个白名单文件是跨架构复用的历史例外，需在 Makefile 注释中持续标注 |
 | `kernel/sched` | 架构无关的调度、进程、Shell 命令注册共用层 | 69 个 `.c`：调度器、`process.c`、Shell 命令族、`services.c`（第一阶段起 32/64 共用）；另含 `smp.c`（32 位 SMP 平行件，历史上错置于此） | 共用层主体成立；`smp.c` 归属错位，登记归集候选 |
 | `kernel/shared/fs` | 架构无关的文件系统算法与路径工具（回调上下文 + 纯算法） | 3 个 `.c`（`ext2_algo.c`、`ext2_dir_algo.c`、`fs_path.c`）+ 6 个头 | 符合职责 |
 | `kernel/shared/gfx` | 架构无关图形算法：颜色、矩形、后端操作表；不碰帧缓冲直写 | 1 个 `.c`（`gfx_algo.c`）+ 2 个头 | 符合职责 |
@@ -33,7 +33,7 @@ supersedes: null
 | `kernel/shared/lib` | 架构无关的字符串/内存/标准库替代实现 | 1 个 `.c`（`lib_shared.c`）+ 1 个头 | 符合职责 |
 | `kernel/shared/log` | 统一事件日志事实层（结构化记录、单一环形缓冲；平台只提供时钟/pid/sink 适配） | 1 个 `.c`（`event_log.c`）；契约头在 `kernel/include/event_log.h` | 符合职责 |
 | `kernel/shared/debug` | 架构无关调试辅助 | 1 个 `.c`（`debug_shared.c`）+ 1 个头 | 符合职责 |
-| `kernel/shared/desktop` | 桌面运行时注册表/表面/注册器等纯软件层，不直接写像素 | 9 个 `.c`（`desk_demo/desk_hpdesk/desk_registry/desk_runtime/desk_surface.c`、`hs_apps.c`、`hs_ui.c`、`hsqml.c`、`hs_text_utf8.c`）+ `desk_api.h`/`hpdesk.h`/`hs_apps.h` 等共享头 | 符合职责 |
+| `kernel/shared/desktop` | 桌面运行时注册表/表面/注册器等纯软件层，不直接写像素 | 10 个 `.c`（`desk_demo/desk_hpdesk/desk_registry/desk_runtime/desk_surface.c`、`hpdesk.c`、`hs_apps.c`、`hs_ui.c`、`hsqml.c`、`hs_text_utf8.c`）+ `desk_api.h`/`hpdesk.h`/`hs_apps.h` 等共享头 | 符合职责 |
 | `kernel/shared/{ai,capability,domain,mm,net,process,qos,security}` | 仅放跨架构契约头，不放实现 | 均为 0 个 `.c`，1~3 个头 | 符合职责；后续若下沉实现，必须两侧清单同步收录（见红线 R5） |
 | `kernel/include` | 跨架构契约头：两侧共同消费的数据模型、ABI、共享结构 | 311 个头。实测分三类：① 两侧共同消费（如 `event_log.h`、`services.h`、`types.h` 部分）；② 仅 32 侧消费的历史契约头（如 `vfs.h`、`ext2.h`、`process.h`、`shell.h`、`kstdio.h`）；③ 64 位私有头已在 2026-11-26 阶段 1 把 `seccomp64.h` 归位到 `arch/x86_64/include/` | 32 位历史私有头仍混杂，继续按 OPEN-07 阶段 2 逐头复核 |
 | `kernel/kunit` | 架构无关的 KUnit 测试套件 | 58 个 `.c` | 符合职责 |
@@ -75,7 +75,7 @@ arch/x86_64 ┘        ↑                          │
 
 - **R1（shared 不反向依赖 arch）**：`kernel/shared/**.c` 的 `#include` 解析结果不得落在 `kernel/arch/**`。由 `audit_layout.py` 第 5 类检查执行；当前基线 0 命中。
 - **R2（契约头归属）**：跨架构契约头只能放 `kernel/include/` 或 `kernel/shared/<子域>/*.h`；`shared/` 源码不得包含 `*64.h`、`klog64.h`、`process64.h`、`gfx64.h` 等架构私有头。
-- **R3（架构侧互不引用）**：`arch/x86` 与 `arch/x86_64` 互不直接 include 对方目录；唯一例外是根 Makefile `HP_DESK_DEPS` 白名单内的 5 个文件，且必须在 Makefile 注释中说明「不碰硬件、只调同签名图元」。
+- **R3（架构侧互不引用）**：`arch/x86` 与 `arch/x86_64` 互不直接 include 对方目录；唯一例外是根 Makefile `HP_DESK_DEPS` 白名单内的 4 个文件，且必须在 Makefile 注释中说明「不碰硬件、只调同签名图元」。
 - **R4（私有头归位）**：单架构私有头应放 `arch/<arch>/include/`；现状例外 `kernel/include/seccomp64.h` 仅 64 侧消费，登记 OPEN-07，本轮不移动。
 - **R5（共用模块双侧收录）**：新增 `shared/` 实现必须同时进两份构建清单。32 位由根 Makefile 的 `find kernel -name "*.c"` 自动收录；64 位必须显式加入 `arch/x86_64/Makefile` 的 `C_SOURCES`，且含 `.c` 的 shared 子目录必须出现在 `vpath %.c` 列表。`audit_layout.py` 对单边收录、vpath 缺口报 ERROR，退出码 1。
 - **R6（shared 不碰硬件）**：`shared/` 内不得出现端口/寄存器读写、页表操作、帧缓冲直写；这类操作只能在 `arch/` 或 `drivers/`。
@@ -108,7 +108,7 @@ arch/x86_64 ┘        ↑                          │
 | vpath 未覆盖的含 `.c` shared 子目录 | 无（ERROR 0） |
 | `shared/` → `arch/` 反向依赖 | 无（ERROR 0） |
 | 64 位清单磁盘缺失文件 | 无 |
-| 32 位 glob 意外泄漏 `arch/x86_64` 文件 | 无（仅 `HP_DESK_DEPS` 白名单 5 个） |
+| 32 位 glob 意外泄漏 `arch/x86_64` 文件 | 无（仅 `HP_DESK_DEPS` 白名单 4 个） |
 | INFO：历史平行实现（不阻断） | 2 条：`kernel/boot/acpi.c` ↔ `arch/x86_64/acpi.c`；`kernel/sched/smp.c` ↔ `arch/x86_64/smp.c` |
 
 **结论：本轮审计未发现缺陷级布局分歧，按「先设计后最小迁移」原则，本轮不做目录迁移、不补漏编源文件、不改 vpath。** 完整机器报告见 `docs/status/evidence-layout-2026-11-26/layout-audit-report.md`。

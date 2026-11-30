@@ -13,14 +13,15 @@ supersedes: null
 ## 1. 结论
 
 **不把 `arch/x86_64` 下的桌面应用/主循环继续加进 32 位白名单。** 白名单已从 7 项降到
-5 项（`hpdesk.c`、`l10n64.c`、`hs_ime.c`、`ttf64.c`、`png64.c`）。`hs_ui.c`、
-`hsqml.c`、`hs_text_utf8.c`、`hs_apps.c` 已经移到 `kernel/shared/desktop`，不再走
+4 项（`l10n64.c`、`hs_ime.c`、`ttf64.c`、`png64.c`）。`hs_ui.c`、`hsqml.c`、
+`hs_text_utf8.c`、`hs_apps.c`、`hpdesk.c` 已经移到 `kernel/shared/desktop`，不再走
 白名单；`hs_apps.c` 的 32 位平台符号由 `arch/x86/hs_apps32_compat.c` 补齐。白名单
 仍是历史例外，不是可复制的接入方式。
 
-**下一块真正该接的是共享桌面层，而不是某个 64 位 arch 文件。** 先把无硬件依赖的
-`hs_ui.c` / `hsqml.c` 搬进 `kernel/shared/desktop`，再按 `desk_surface` 契约把
-`hpdesk.c` / `hs_apps.c` 变成两侧共同源码；最后才是用户态桌面。
+**共享桌面层已经打通，下一步是用户态桌面。** `hs_ui` / `hsqml` / `hs_apps` /
+`hpdesk` 现在由 32/64 两侧编译同一份 `kernel/shared/desktop` 源码；`hpdesk.c`
+里只保留 `#ifdef __x86_64__` 的固件/ACPI 平台分支。按 `desk_surface` 契约继续把
+`gfx64_*` / `font64_*` / `process64_*` 收口到平台适配层，然后进入 P3。
 
 **JPEG 是能力缺口，不是架构主线。** `jpeg64.c` 确实是 32 位缺失项（
 `docs/audit/03-arch-asymmetry.md` #14），但它依赖 stb 的 `<stdlib.h>`，当前 32 位
@@ -33,6 +34,7 @@ supersedes: null
 |---|---|---|---|
 | `ttf64.c` | 已接 | `ttf32.c` 是手工拷贝，diff 只有 `ttf64_cjk_has`；32 位调用方本来就调 `ttf64_*` | 已提交 `22c28c7`：32 位直接编译 `ttf64.c`，删除副本 |
 | `hs_apps.c` | **已下沉，32 位已接** | 4,851 行纯 UI；已移到 `kernel/shared/desktop`，`hs_apps32_compat.c` 把 20 个链接符号全部定义/转调；32 位链接 0 未定义 | 仍是临时平台适配，后续把符号收口到 `desk_platform` 契约 |
+| `hpdesk.c` | **已下沉，32/64 共用** | 11,723 行桌面主循环；已移到 `kernel/shared/desktop`，两侧编译同一份源码；32 位通过 `hpdesk32_deps.c` 的同签名图元接口运行 | 64 专属的固件/ACPI 分支仍用 `#ifdef __x86_64__` 隔离，后续收口到平台 ops |
 | `desktop64.c` | **不接** | 64 位桌面主循环，绑 `keyboard64` / `mouse64` / `shell64`；32 位没有同签名输入后端 | 留在 64 位；未来由用户态桌面事件循环取代 |
 | `hsservices.c` | **不接** | `docs/design/SYSTEM_LAYOUT_AND_NAMESPACES_2026-11-26.md` 已把它归类为“64 桌面服务集成/平台适配”，不是架构无关实现 | 服务注册单一事实源继续是 `kernel/sched/services.c` |
 | `font64.c` | **暂不接** | 32 位已有同构的 `font32.c`（点阵 + 缩放 + 2x2 抗锯齿），不是能力缺口；`font64.c` 依赖 `gfx64.c` 的 `font8x16[128][16]`，32 位是 `hepu_font8x16` 一维表 | 等共享字体层确定后再统一，避免为“少一个文件”制造符号桥 |
@@ -52,9 +54,11 @@ supersedes: null
    arch 白名单，会让“内核内桌面”这条即将退役的路径更粗，未来搬迁时要拆两次。
 3. **布局债**：`audit_layout.py` 会把新的跨 arch 引用记为例外；例外越多，红线越难守。
 
-本轮实际处置：`hs_apps.c` 连同 `hpdesk.h`、`hs_apps.h`、`png64.h`、`jpeg64.h`、
-`hsservices.h`、`hsinput.h` 下沉到 `kernel/shared/desktop`，32 位不再从白名单回追；
-`hpdesk.c` 仍留在 `arch/x86_64`，是 P2 剩余项。
+本轮实际处置：`hs_apps.c`、`hpdesk.c` 连同 `hpdesk.h`、`hs_apps.h`、`png64.h`、
+`jpeg64.h`、`hsservices.h`、`hsinput.h`、`l10n64.h`、`hs_ime.h`、`hs_icons_data.h`、
+`hs_battery_glyph.h`、`hs_systools.h` 下沉到 `kernel/shared/desktop`；`spinlock.h`
+移到 `kernel/include`，32 位不再从白名单回追桌面主循环。白名单只剩 4 个真正
+平台相关的后端文件（`l10n64.c`、`hs_ime.c`、`ttf64.c`、`png64.c`）。
 
 ## 4. 执行顺序
 
@@ -68,23 +72,27 @@ supersedes: null
 - 已把 `hs_ui.c/.h`、`hsqml.c/.h` 移到 `kernel/shared/desktop`；
   这两个文件只依赖 `<stdint.h>/<stddef.h>` 和自身头，无硬件、无 64 后端。
 - 两份 Makefile 改路径，`-I kernel/shared/desktop` 两侧补齐；32 位
-  `HP_DESK_DEPS` 从 7 项降到 5 项。
+  `HP_DESK_DEPS` 从 7 项降到 4 项。
 - 验收实测：32/64 构建 0 error，32 位冒烟
   `serial=1 initrd=1 net=1 desk=1 fault=0 bound=1`，`tools/audit_layout.py`
   `errors=0`，`tools/gate.sh` 六项全过 `GATE: PASS`。
 
-### P2：桌面运行时共享（进行中）
+### P2：桌面运行时共享（已完成 2026-12-01）
 
-- 已完成：`hs_apps.c/.h`、`hpdesk.h`、`png64.h`、`jpeg64.h`、`hsservices.h`、
-  `hsinput.h` 下沉到 `kernel/shared/desktop`；`hs_apps32_compat.c` 定义/转调 20 个
-  32 位平台符号，32 位链接 0 未定义。
-- 剩余：`hpdesk.c` 仍留在 `arch/x86_64`，仍 include `firmware_info.h`、`acpi_battery.h`、
-  `l10n64.h`、`hs_ime.h`、`hs_systools.h` 等 arch 头；以 `desk_surface_t` 为唯一绘制
-  契约，把 `gfx64_*` / `font64_*` / `process64_*` 调用收口到平台适配层。
-- 32 位和 64 位编译同一份 `shared/desktop` 源码；`HP_DESK_DEPS` 只保留真正
-  平台相关的后端（当前 5 项）。
-- 验收：32 位桌面首帧、窗口打开/关闭、终端输入三条冒烟；64 位锁屏→登录→桌面
-  链路不回退。当前已过构建、链接、启动与全量门禁；窗口功能未逐项取证。
+- 已完成：`hs_apps.c/.h`、`hpdesk.c` 与桌面头（`hpdesk.h`、`png64.h`、
+  `jpeg64.h`、`hsservices.h`、`hsinput.h`、`l10n64.h`、`hs_ime.h`、
+  `hs_icons_data.h`、`hs_battery_glyph.h`、`hs_systools.h`）下沉到
+  `kernel/shared/desktop`；`hs_apps32_compat.c` 定义/转调 20 个 32 位平台符号，
+  32 位链接 0 未定义。
+- 32 位和 64 位编译同一份 `shared/desktop` 源码；`HP_DESK_DEPS` 只剩真正
+  平台相关的 4 个后端（`l10n64.c`、`hs_ime.c`、`ttf64.c`、`png64.c`）。
+- 边界：`hpdesk.c` 的固件/ACPI 分支仍在 `#ifdef __x86_64__` 内；32 位不伪造
+  电池/ACPI 数据。`shell_set_output`、USB、文件关联仍是明确的过渡实现。
+- 验收：32/64 构建 0 error；32 位非带盘冒烟
+  `serial=1 initrd=1 net=1 desk=1 fault=0 bound=1 lines=816`；32 位带盘冒烟
+  `ext2_mounted=1`、`p3-security` 2/2/0；`tools/audit_layout.py` errors=0；
+  `tools/gate.sh` GATE: PASS。64 位镜像启动另修了 stage2 的 1MB 加载上限
+  （扩到 1.25MB，32 位内核后移到 LBA4700），S4 自检通过。窗口功能仍未逐项取证。
 
 ### P3：用户态桌面（D-8）
 
@@ -99,13 +107,12 @@ supersedes: null
 
 ## 5. 不做什么
 
-- `hs_apps.c` 本轮按“先把符号接上”的要求临时编进 32 位，配套
-  `arch/x86/hs_apps32_compat.c`；这不是 P2 终态，最终仍要移到
-  `shared/desktop` 并解耦 arch 头。
+- `hs_apps.c` / `hpdesk.c` 已在 `shared/desktop`，但 `arch/x86/hs_apps32_compat.c`
+  仍是过渡平台层；下一步把符号收口到 `desk_platform` 契约，不把过渡层当成终态。
 - 不把 `desktop64.c` / `hsservices.c` 直接加进 32 位构建。
 - 不为了“让 32 位多几个窗口”复制 64 位后端桩。
 - 不用 `shared_memcpy` / `shared_memset` 替换内核热路径。
-- 不把 `jpeg64.c` 留在 `arch/x86_64` 再以第 8 个白名单文件接进 32 位。
+- 不把 `jpeg64.c` 留在 `arch/x86_64` 再以第 5 个白名单文件接进 32 位。
 
 ## 6. 与既有文档的关系
 
