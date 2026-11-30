@@ -11,7 +11,7 @@ TMPDIR=/tmp/hepu64_hybrid_build
 # 布局常量（与BIOS引导兼容，内核放在固定LBA）
 STAGE2_LBA=34        # Stage2起始LBA（GPT分区表占LBA1-33）
 KERNEL64_LBA=2000    # 64位内核起始LBA
-KERNEL32_LBA=3000    # 32位内核起始LBA
+KERNEL32_LBA=4700    # 32位内核起始LBA（避开 64 位 1.25MB 加载区）
 ESP_START_MB=2       # ESP分区起始（MB）
 ESP_SIZE_MB=50       # ESP分区大小（MB）
 EXT2_START_MB=60     # ext2分区起始（MB）

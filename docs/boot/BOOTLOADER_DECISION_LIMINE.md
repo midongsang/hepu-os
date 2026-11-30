@@ -39,7 +39,7 @@ supersedes: null
 
 **引导链是双线的，不是单线**：
 
-- **BIOS 线**：`hepboot_mbr.S`（MBR stage1 @0x7C00）→ `hepboot.S`/`x86_64/stage2_64.S`（stage2 @0x8000）→ 32 位内核（`KERNEL32_LBA=4400`，multiboot 入口）→ 切长模式 → 64 位内核（`KERNEL64_LBA=2000`，32 块 = 1MB 加载区）。
+- **BIOS 线**：`hepboot_mbr.S`（MBR stage1 @0x7C00）→ `hepboot.S`/`x86_64/stage2_64.S`（stage2 @0x8000）→ 32 位内核（`KERNEL32_LBA=4700`，multiboot 入口）→ 切长模式 → 64 位内核（`KERNEL64_LBA=2000`，40 块 = 1.25MB 加载区）。
 - **UEFI 线**：`tools/hepboot/uefi/hepboot_uefi.c`（gnu-efi，PE32+）→ ESP 读 `\hepu-kernel.bin` → `AllocateAddress` 到 0x100000 → `ExitBootServices` → x64→32 位切换 → Multiboot info → 跳内核。
 
 ### 2.2 BIOS 线有两个结构性硬伤，且都不是"再调调"能过的
@@ -83,7 +83,7 @@ make -C tools/hepboot/uefi       # 出 hepboot_uefi.efi
 
 | 事实 | 证据 |
 |------|------|
-| 64 位内核产物是 flat binary（`file` → `data`），由 stage2 按固定物理地址直接铺入 1MB 区 | `build_x86_64/hepu-kernel64.bin`（780,672 B） |
+| 64 位内核产物是 flat binary（`file` → `data`），由 stage2 按固定物理地址直接铺入 1.25MB 区 | `build_x86_64/hepu-kernel64.bin`（1,260,816 B） |
 | `entry_64.S` 头部有 multiboot1 头（`0x1BADB002`），但产物非 ELF、头位置不由链接保证 | `kernel/arch/x86_64/entry_64.S` L10-22 |
 | MB2 魔数只有定义、没有使用：入口只把 EAX 存进 ESI、EBX 存进 EDI，不区分协议 | `multiboot_entry.S` L10-11 定义、L25-26 取参 |
 
