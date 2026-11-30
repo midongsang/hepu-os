@@ -171,6 +171,13 @@ void ext2_64_set_partition_offset(uint32_t lba)
     ext2_partition_offset = lba;
 }
 
+/* P0-3: USB 卸载时恢复根盘必须用启动时登记的真实根分区偏移，
+ * 不能沿用旧布局硬编码 13000（当前 GPT 根分区在 264192）。 */
+uint32_t ext2_64_root_partition_offset(void)
+{
+    return ext2_mount_offsets[0];
+}
+
 /* 读取一个块到缓冲区 */
 static int ext2_read_block_inner(uint32_t block, uint8_t *buffer)
 {
@@ -480,7 +487,7 @@ int ext2_64_mount(int (*block_read)(uint32_t, uint8_t, uint8_t *), uint32_t part
     /* 安全修复：超级块来自磁盘（可能是恶意镜像/U盘），先校验再用其字段做移位/除法/缓冲区尺寸 */
     int vrc = ext2_algo_validate_sb(&ext2_sb);
     if (vrc != 0) {
-        extern int vga_printf(const char *fmt, ...);
+        extern void vga_printf(const char *fmt, ...);
         vga_printf("[EXT2_64] sb rc=%d bs=%u bpg=%u ipg=%u isz=%u blk=%u ino=%u rev=%u\n",
                    vrc, ext2_sb.s_log_block_size, ext2_sb.s_blocks_per_group,
                    ext2_sb.s_inodes_per_group, ext2_sb.s_inode_size,

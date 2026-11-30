@@ -51,7 +51,14 @@ int storage_hal_init(void)
 
 /* V0.13.36: 存储设备选择 (0=IDE 1=USB) */
 static int g_storage_dev_sel = 0;
-void storage_hal_set_device(int sel) { g_storage_dev_sel = sel; }
+void storage_hal_set_device(int sel)
+{
+    /* P0-3: 下层块缓存只按 LBA 索引，不含设备代号。
+     * IDE→USB（或反向）切换后，同一 LBA 会命中上一块盘的缓存，
+     * 导致跨盘读到旧块/空块。切换设备必须清空全部缓存槽。 */
+    g_storage_dev_sel = sel;
+    blk_cache_flush();
+}
 int storage_hal_get_device(void) { return g_storage_dev_sel; }
 
 /* AHCI 是否持有根分区：只有探测到根分区魔数的 AHCI 盘才允许抢占原始读/写路径；

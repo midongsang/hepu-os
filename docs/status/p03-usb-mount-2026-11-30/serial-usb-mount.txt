@@ -1,0 +1,37 @@
+[USB64] Port 0x0: device connected (0x85)
+[USB64] Controller running
+[USB64] sts=0x0 cmd=0x81 frbase=0x4C9000 fr0=0x4CA002 pool=0x4C9000
+[USB64] Device port=0x0 VID=0x46F4 PID=0x1 cfgs=0x1
+[USB64] cfg total_len=0x20 if0_class=0x1 if0_prot=0xC0
+[USB64] Mass storage probe
+[USB64] INQUIRY: QEMU / QEMU
+[USB64] Capacity: 64 MB (131072 blocks)
+[INIT] USB HID subsystem ready (protect mode)
+
+HepuOS 64-bit Shell v1.0
+Type 'help' for commands.
+[DBG] kbd_irq=0x3
+hepu@os:~$ [USB64] Hotplug: port 0x0 connected
+usb mount
+[EXT2_64] Mounted (blksz=0x1000 groups=0x1)
+usb mount: OK (ext2 on usb)
+hepu@os:~$ ls
+lost+found/
+hello.txt
+hepu@os:~$ cat /hello.txt
+hepu usb production mount fixture
+
+hepu@os:~$ mkdir /p03dir
+Created directory: /p03dir
+hepu@os:~$ write /p03dir/note.txt p03-usb-write-readback
+Wrote 22 bytes to /p03dir/note.txt
+hepu@os:~$ cat /p03dir/note.txt
+p03-usb-write-readback
+hepu@os:~$ usb umount
+[EXT2_64] Mounted (blksz=0x1000 groups=0x1)
+usb umount: OK (back to system disk)
+hepu@os:~$ cat /ime.conf
+sys.lang=zh
+sys.ime_mode=zh
+sys.ime_candidates=9
+sys.ime_freq=on

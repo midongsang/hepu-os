@@ -561,27 +561,16 @@ static int usb_bulk_transfer(uint8_t dev_addr, uint8_t ep, uint8_t *data,
 int usb_storage_read_sectors(uint32_t lba, uint8_t count, uint8_t *buf);
 int usb_storage_write_sectors(uint32_t lba, uint8_t count, const uint8_t *buf);
 
-/* V0.13.37: 挂载USB海量存储到ext2 (干净挂载: 重建shared ctx, 无写测试副作用) */
+/* V0.13.37: 挂载USB海量存储到ext2 (干净挂载: 重建shared ctx, 无写测试副作用)
+ * P0-3: mount 操作本身不写盘，绝不能在用户U盘上创建测试目录/文件；
+ * 写路径由显式命令（mkdir/write/cat）和测试用例单独验证。 */
 int usb64_mount_usb(void)
 {
     extern void storage_hal_set_device(int sel);
     extern int ext2_64_mount(int (*rd)(uint32_t, uint8_t, uint8_t *), uint32_t off);
-    extern int ext2_64_mkdir(const char *path);
-    extern int ext2_64_rename(const char *oldp, const char *newp);
     if (!g_usb_storage.found) return -1;
     storage_hal_set_device(1);
-    int rc = ext2_64_mount(usb_storage_read_sectors, 0);
-    if (rc == 0) {
-        /* V0.13.41: 挂载后写路径自检: mkdir + rename 全链路 (USB写可靠性验证) */
-        int m = ext2_64_mkdir("/ndir");
-        int r = ext2_64_rename("/ndir", "/ndir2");
-        vga_puts("[USB64] write self-test mkdir=");
-        vga_put_hex((uint64_t)m);
-        vga_puts(" rename=");
-        vga_put_hex((uint64_t)r);
-        vga_puts("\n");
-    }
-    return rc;
+    return ext2_64_mount(usb_storage_read_sectors, 0);
 }
 
 /* V0.13.40: 检测USB存储是否在位 (供桌面自动挂载判断) */
@@ -590,14 +579,16 @@ int usb64_storage_present(void)
     return g_usb_storage.found;
 }
 
-/* V0.13.37: 卸载USB并恢复IDE系统盘 (系统盘分区偏移13000，V0.54.6 布局) */
+/* V0.13.37: 卸载USB并恢复IDE系统盘
+ * P0-3: 根分区偏移由启动时 GPT 扫描结果提供，不再硬编码旧布局 13000。 */
 int usb64_umount_usb(void)
 {
     extern void storage_hal_set_device(int sel);
     extern int ext2_64_mount(int (*rd)(uint32_t, uint8_t, uint8_t *), uint32_t off);
+    extern uint32_t ext2_64_root_partition_offset(void);
     extern int ide64_read_sectors(uint32_t lba, uint8_t count, uint8_t *buf);
     storage_hal_set_device(0);
-    return ext2_64_mount(ide64_read_sectors, 13000);
+    return ext2_64_mount(ide64_read_sectors, ext2_64_root_partition_offset());
 }
 
 /* V0.13.36: 扇区读写 (SCSI READ10/WRITE10, 512B/扇区) */
