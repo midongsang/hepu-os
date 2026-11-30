@@ -1,0 +1,24 @@
+INPUT_SET=ps2
+USB_HID_IN_CMDLINE=0
+PS2_KBD=1
+PS2_MOUSE=1
+BOOT32=1
+DESKTOP=1
+UNLOCK=1
+WRONG_REJECT=1
+SETTINGS_NAV=1
+LANG_TOGGLE=1
+NAV_PANEL=1
+NAV_INPUT=1
+NAV_SYSTEM_R3=1
+TERMINAL=1
+IME_TOGGLE=1
+IME_ZH=1
+COMMITTED=1
+POOL_FULL=0
+CRASH_COUNT=2
+VNC=:5903
+INST=/home/user/Doubao/chats/38452875115179010/.toolchain/run/inst/ps2-regress32
+NOTE: 候选条存在与否见 09-ime-candidates.png 目视判读；串口无候选渲染日志。
+NOTE: IME_TOGGLE=1 表示 Ctrl+Space 组合键被内核接收并产生 [IME] mode= 标记；
+      IME_ZH=1 表示第二次切回 ZH。未通过项如实保留 0，未用 USB 设备兜底。

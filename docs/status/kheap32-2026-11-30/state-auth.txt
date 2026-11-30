@@ -1,0 +1,10 @@
+BOOT32=1
+WRONG_REJECT=1
+UNLOCK=1
+ACCT_MODE=1
+ACCT_SAVE=1
+BOOT2=1
+OLD_REJECT=1
+NEW_ACCEPT=1
+NOTE: 口令 hepu123/hepu456 为本回归夹具，不是发行版默认口令。
+NOTE: 仅 QEMU 合成环境，不代表真机已验证。

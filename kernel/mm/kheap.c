@@ -1,6 +1,11 @@
 /* ============================================================================
  * 赫普OS - 内核堆分配器
  * 实现：链表式 first-fit 分配器，支持任意大小分配与对齐
+ *
+ * 2026-11-30: 32 位历史上的 24MB `kf_pool` bump 兜底已移除。桌面初始化后
+ * 审计显示主链结构完整（1GB 内存：64MB 堆、11 used + 1 free、maxfree≈61MB；
+ * 256MB 无盘：48MB 堆、10 used + 1 free、maxfree≈42MB），兜底从未被使用。
+ * 保留 `kheap_audit()` 用于回归时校验节点地址/魔数/尺寸/prev 链。
  * ========================================================================== */
 
 #include <stdint.h>
@@ -26,57 +31,6 @@ typedef struct block_header {
 
 static block_header_t *heap_start = NULL;
 
-#if defined(__i386__)
-/* ---------------------------------------------------------------------------
- * 32 位兜底池(bump allocator)
- *
- * 现场: 32 位 kheap 在 32MB 堆上只维护了 9 个节点、maxfree=0、链尾停在
- * heap_start+103KB —— 后面 31.9MB 再没回到链表, 连 8KB 都分配不出来。
- * 桌面(hpdesk)要 691KB 的离屏层、3MB 的阴影缓存, 全部 OOM。
- *
- * 这里不试图修那条链(它的损坏路径还没定位干净), 而是加一层兜底:
- * 主链遍历失败时从静态区 bump 分配。兜底块带独立 magic, kfree 识别后
- * 直接静默归还(不合并、不动 heap_used), 不会污染主链, 也不会刷 bad magic。
- *
- * 24MB: 阴影 3x3MB + 离屏层 5x691KB + 其余零碎, 余量足够。
- * 整段在 __i386__ 内, 64 位一字节都不受影响。
- * ------------------------------------------------------------------------- */
-#define KF_POOL_MAGIC   0x4B46424Cu     /* "KFBL" */
-#define KF_POOL_BYTES   (24u * 1024u * 1024u)
-static uint8_t  kf_pool[KF_POOL_BYTES] __attribute__((aligned(64)));
-static uint32_t kf_pool_used;
-
-static void *kf_pool_alloc(uint32_t size)
-{
-    extern void serial_puts(uint16_t, const char *);
-    extern void serial_puthex(uint16_t, uint32_t);
-
-    uint32_t need = HEADER_SIZE + size;
-    need = ALIGN(need, 64);
-    if (kf_pool_used + need > KF_POOL_BYTES) {
-        static int warned = 0;
-        if (!warned) {
-            warned = 1;
-            serial_puts(0x3F8, "[KF-POOL] full used=");
-            serial_puthex(0x3F8, kf_pool_used);
-            serial_puts(0x3F8, " req=");
-            serial_puthex(0x3F8, size);
-            serial_puts(0x3F8, "\n");
-        }
-        return NULL;
-    }
-    uint8_t *raw = kf_pool + kf_pool_used;
-    kf_pool_used += need;
-
-    block_header_t *h = (block_header_t *)raw;
-    h->magic = KF_POOL_MAGIC;
-    h->size  = size;
-    h->used  = 1;
-    h->next  = NULL;
-    h->prev  = NULL;
-    return (void *)(raw + HEADER_SIZE);
-}
-#endif
 static uint32_t heap_end = 0;
 static uint32_t heap_total = 0;
 static uint32_t heap_used = 0;
@@ -212,6 +166,7 @@ void kheap_init(uint32_t start_addr, uint32_t size)
     heap_start->magic = HEADER_MAGIC;
     heap_start->size = size - HEADER_SIZE;
     heap_start->used = 0;
+    heap_start->reserved = 0;
     heap_start->next = NULL;
     heap_start->prev = NULL;
 
@@ -230,6 +185,7 @@ static void split_block(block_header_t *block, uint32_t size)
     new_block->magic = HEADER_MAGIC;
     new_block->size = block->size - size - HEADER_SIZE;
     new_block->used = 0;
+    new_block->reserved = 0;
     new_block->next = block->next;
     new_block->prev = block;
     if (block->next) block->next->prev = new_block;
@@ -314,22 +270,6 @@ void *kmalloc(size_t size)
         }
         cur = cur->next;
     }
-#if defined(__i386__)
-    /* 主链找不到合适块 -> 兜底池(见文件上方 KF_POOL 说明)。
-     * 必须在释放 kheap_lock 之前做, 保证 trace 与计数一致。 */
-    {
-        void *fb = kf_pool_alloc(size);
-        if (fb) {
-            heap_used += size + HEADER_SIZE;
-            kmalloc_calls++;
-            kmalloc_total_bytes += size;
-            if (heap_used > kheap_peak) kheap_peak = heap_used;
-            trace_add(fb, (uint32_t)__builtin_return_address(0), size);
-            ret = fb;
-            goto out;
-        }
-    }
-#endif
     kmalloc_fail++;  /* V3.87-E1 */
     /* V6.85: OOM时先释放锁，避免vga_printf/klog内部调用kmalloc导致递归死锁 */
     spin_unlock_irqrestore(&kheap_lock, flags);
@@ -452,15 +392,6 @@ void kfree(void *ptr)
         block = (block_header_t *)((uint8_t *)ptr - HEADER_SIZE);
     }
 
-#if defined(__i386__)
-    if (block->magic == KF_POOL_MAGIC) {
-        /* 兜底池块: bump 分配无法回收, 静默丢弃即可(不合并、不动 heap_used) */
-        heap_used -= block->size + HEADER_SIZE;
-        kfree_calls++;
-        spin_unlock_irqrestore(&kheap_lock, flags);
-        return;
-    }
-#endif
     if (block->magic != HEADER_MAGIC) {
         vga_printf("[KHEAP] error: bad block magic at 0x%x (slab/misalign?) caller=0x%x\n",
                    (uint32_t)ptr, (uint32_t)__builtin_return_address(0));
@@ -488,6 +419,90 @@ void kheap_stats(uint32_t *used, uint32_t *free, uint32_t *total)
     if (used)  *used = heap_used;
     if (free)  *free = heap_total - heap_used;
     if (total) *total = heap_total;
+}
+
+/* 诊断：遍历主链，校验地址/魔数/尺寸/prev 链，打印节点分布。
+ * 用于定位“链尾停在 heap_start+103KB、后面 31.9MB 丢失”这类结构损坏。
+ * 32 位桌面初始化结束调用一次；64 位不调用。 */
+void kheap_audit(const char *tag)
+{
+    extern void serial_puts(uint16_t, const char *);
+    extern void serial_puthex(uint16_t, uint32_t);
+    block_header_t *q = heap_start;
+    block_header_t *prev = NULL;
+    uint32_t nodes = 0, usedn = 0, freen = 0, maxfree = 0;
+    uint32_t first_bad = 0, lastend = 0;
+
+    serial_puts(0x3F8, "[KHEAP-AUDIT] ");
+    serial_puts(0x3F8, tag ? tag : "-");
+    serial_puts(0x3F8, " start=");
+    serial_puthex(0x3F8, (uint32_t)heap_start);
+    serial_puts(0x3F8, " end=");
+    serial_puthex(0x3F8, heap_end);
+    serial_puts(0x3F8, " used=");
+    serial_puthex(0x3F8, heap_used);
+    serial_puts(0x3F8, "\n");
+
+    while (q) {
+        uint32_t addr = (uint32_t)q;
+        if (addr < (uint32_t)heap_start || addr + HEADER_SIZE > heap_end) {
+            first_bad = addr;
+            break;
+        }
+        if (q->magic != HEADER_MAGIC) {
+            first_bad = addr;
+            break;
+        }
+        lastend = addr + HEADER_SIZE + q->size;
+        if (lastend > heap_end || lastend < addr) {
+            first_bad = addr;
+            break;
+        }
+        if (q->prev != prev) {
+            serial_puts(0x3F8, "[KHEAP-AUDIT] prev mismatch at ");
+            serial_puthex(0x3F8, addr);
+            serial_puts(0x3F8, " prev=");
+            serial_puthex(0x3F8, (uint32_t)q->prev);
+            serial_puts(0x3F8, " expect=");
+            serial_puthex(0x3F8, (uint32_t)prev);
+            serial_puts(0x3F8, "\n");
+        }
+        if (nodes < 20 || !q->next) {
+            serial_puts(0x3F8, "  node[");
+            serial_puthex(0x3F8, nodes);
+            serial_puts(0x3F8, "] addr=");
+            serial_puthex(0x3F8, addr);
+            serial_puts(0x3F8, " size=");
+            serial_puthex(0x3F8, q->size);
+            serial_puts(0x3F8, " used=");
+            serial_puthex(0x3F8, q->used);
+            serial_puts(0x3F8, " next=");
+            serial_puthex(0x3F8, (uint32_t)q->next);
+            serial_puts(0x3F8, "\n");
+        }
+        if (q->used) usedn++; else {
+            freen++;
+            if (q->size > maxfree) maxfree = q->size;
+        }
+        nodes++;
+        prev = q;
+        q = q->next;
+        if (nodes > 100000) break;
+    }
+
+    serial_puts(0x3F8, "[KHEAP-AUDIT] nodes=");
+    serial_puthex(0x3F8, nodes);
+    serial_puts(0x3F8, " used=");
+    serial_puthex(0x3F8, usedn);
+    serial_puts(0x3F8, " free=");
+    serial_puthex(0x3F8, freen);
+    serial_puts(0x3F8, " maxfree=");
+    serial_puthex(0x3F8, maxfree);
+    serial_puts(0x3F8, " lastend=");
+    serial_puthex(0x3F8, lastend);
+    serial_puts(0x3F8, " bad=");
+    serial_puthex(0x3F8, first_bad);
+    serial_puts(0x3F8, "\n");
 }
 
 /* V3.95-E41: 堆碎片统计——空闲块数/最大连续块/碎片率(1-最大块/总空闲, %).

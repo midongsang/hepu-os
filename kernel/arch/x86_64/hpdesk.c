@@ -10050,6 +10050,9 @@ int hpdesk_init(int width, int height)
     vga_puts(buf);
     vga_puts(")\n");
 
+#ifndef __x86_64__
+    { extern void kheap_audit(const char *); kheap_audit("after-hpdesk-init"); }
+#endif
     return 0;
 }
 

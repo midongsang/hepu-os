@@ -16,6 +16,7 @@ void  kfree(void *ptr);
 void kheap_stats(uint32_t *used, uint32_t *free, uint32_t *total);
 void kheap_frag_stats(uint32_t *free_blocks, uint32_t *largest_free,
                       uint32_t *frag_rate_pct);
+void kheap_audit(const char *tag);
 
 #endif /* KHEAP_H */
 void kmem_trace_dump(void);
