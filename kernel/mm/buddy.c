@@ -217,6 +217,57 @@ void buddy_selftest(void)
         pass++;
     }
 
+    /* OBS-08 回归断言：mm_alloc_pages 与 buddy_alloc_pages 必须共用 pmm
+     * 同一套账。旧双账实现里，前者走 pmm 线性位图、后者走 buddy 私有位图，
+     * 两边可以把同一组物理页同时发出去（e1000 RX 缓冲就是这样被 DMA 写坏）。
+     * 这里先占 64KB，再向 buddy 要 4 页，二者地址区间不得重叠；释放前一块
+     * 后再要 4 页，也不得落进仍被占用的后一块。 */
+    {
+        uint32_t pmm16 = mm_alloc_pages(16);
+        uint32_t b4 = pmm16 ? buddy_alloc_pages(4) : 0;
+        if (pmm16 && b4) {
+            int overlap = !(pmm16 + 16 * PAGE_SIZE <= b4 ||
+                            b4 + 4 * PAGE_SIZE <= pmm16);
+            if (!overlap) {
+                SLOG("[BUDDY] test6 pmm/buddy disjoint: PASS (pmm16=");
+                serial_puthex(0x3F8, pmm16); SLOG(" b4=");
+                serial_puthex(0x3F8, b4); SLOG(")\n");
+                pass++;
+            } else {
+                SLOG("[BUDDY] test6 pmm/buddy disjoint: FAIL (pmm16=");
+                serial_puthex(0x3F8, pmm16); SLOG(" b4=");
+                serial_puthex(0x3F8, b4); SLOG(" overlap)\n");
+                fail++;
+            }
+
+            /* 释放 pmm 侧块后重新分配：已经被 buddy 发出的 b4 不能被再次发出。 */
+            buddy_free_pages(pmm16, 16);
+            uint32_t b4b = buddy_alloc_pages(4);
+            if (!b4b) {
+                SLOG("[BUDDY] test7 realloc after pmm free: SKIP\n");
+                pass++;
+            } else {
+                int overlap2 = !(b4b + 4 * PAGE_SIZE <= b4 ||
+                                 b4 + 4 * PAGE_SIZE <= b4b);
+                if (!overlap2) {
+                    SLOG("[BUDDY] test7 realloc after pmm free: PASS (b4b=");
+                    serial_puthex(0x3F8, b4b); SLOG(")\n");
+                    pass++;
+                } else {
+                    SLOG("[BUDDY] test7 realloc after pmm free: FAIL (b4b=");
+                    serial_puthex(0x3F8, b4b); SLOG(" b4=");
+                    serial_puthex(0x3F8, b4); SLOG(" overlap)\n");
+                    fail++;
+                }
+                buddy_free_pages(b4b, 4);
+            }
+            buddy_free_pages(b4, 4);
+        } else {
+            SLOG("[BUDDY] test6/test7 pmm/buddy disjoint: SKIP (no block)\n");
+            pass += 2;
+        }
+    }
+
     SLOG("[BUDDY] selftest: done (pass=");
     serial_puthex(0x3F8, pass); SLOG(", fail=");
     serial_puthex(0x3F8, fail); SLOG(")\n");
