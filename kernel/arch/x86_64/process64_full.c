@@ -1020,6 +1020,54 @@ void process64_enqueue_pid(int pid)
     if (idx >= 0) add_to_ready_queue(idx);
 }
 
+/* SEC-02: fork 的父子进程各自记录用户 PML4，供 context_switch 在跨核
+ * 切回父/子时恢复正确 CR3。普通进程切换仍走 user_process_switch 的显式加载。 */
+int process64_set_context_cr3(int pid, uint64_t cr3)
+{
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (processes[i].state == PROC_STATE_UNUSED) continue;
+        if (processes[i].pid == pid) {
+            processes[i].context.cr3 = cr3;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int process64_set_page_table(int pid, uint64_t pml4)
+{
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (processes[i].state == PROC_STATE_UNUSED) continue;
+        if (processes[i].pid == pid) {
+            processes[i].page_table = (uint8_t *)pml4;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* SEC-02: fork 子进程退出不能走 user_exit_to_kernel() —— 那个路径会释放
+ * 全局 current_user_proc（实际是父进程的用户槽）并把父上下文当自己的。
+ * 这里改为：切到内核 CR3 → 销毁子进程自己的用户地址空间 → 调用调度器
+ * 让出 CPU。父进程若在阻塞 waitpid，会由调度器重新选中并回收 ZOMBIE。 */
+void process64_fork_exit_to_scheduler(uint64_t child_pml4)
+{
+    extern uint64_t vmm64_get_kernel_pml4(void);
+    uint64_t kernel_cr3 = vmm64_get_kernel_pml4();
+    if (kernel_cr3) {
+        __asm__ volatile("mov %0, %%cr3" : : "r"(kernel_cr3) : "memory");
+    }
+    if (child_pml4) {
+        extern int uaspace_fork_destroy(uint64_t pml4_phys, uint64_t cur_cr3);
+        uaspace_fork_destroy(child_pml4, kernel_cr3);
+    }
+    int idx = process64_current_index();
+    if (idx >= 0 && idx < MAX_PROCESSES) processes[idx].page_table = 0;
+    extern int process64_schedule(void);
+    process64_schedule();
+    while (1) { __asm__ volatile("hlt"); }
+}
+
 /* 进程让出CPU */
 void process64_yield(void)
 {
@@ -1166,12 +1214,16 @@ void process64_exit(int exit_code)
     }
 }
 
-/* V0.34.1: 记录子进程为zombie (子进程exit时调用) */
+/* SEC-02: 只把**当前 CPU 上正在退出的进程**标成 ZOMBIE。
+ * 旧实现按名字前缀 "fo" 找第一个匹配，多个 fork 子进程并发时会把
+ * 别的子进程/父进程标成 zombie；这里按 per-CPU current pid 精确匹配。
+ * 注意：running_on 仍保留当前核，等调度器真正切走后才允许 waitpid 回收，
+ * 否则父核可能在子进程还在退出路径上时把进程槽清成 UNUSED。 */
 int process64_set_zombie(int code)
 {
+    int cur_pid = process64_get_current_pid();
     for (int i = 0; i < MAX_PROCESSES; i++) {
-        if (processes[i].pid > 0 && processes[i].state != PROC_STATE_UNUSED
-            && processes[i].name[0] == 'f' && processes[i].name[1] == 'o') {
+        if (processes[i].pid == cur_pid && processes[i].state != PROC_STATE_UNUSED) {
             processes[i].state = PROC_STATE_ZOMBIE;
             processes[i].exit_code = code;
             return processes[i].pid;
@@ -1196,9 +1248,13 @@ int process64_waitpid(int pid, int *status)
         if (processes[i].state == PROC_STATE_UNUSED) continue;
         if (processes[i].pid == pid) {
             if (processes[i].state == PROC_STATE_ZOMBIE) {
+                /* 子进程已经置 ZOMBIE，但可能还在退出路径上；必须等它
+                 * 真正被调度器切走（running_on=-1）后再回收槽位。 */
+                if (processes[i].running_on >= 0) return -11; /* still exiting */
                 if (status) *status = processes[i].exit_code;
                 int found_pid = processes[i].pid;
-                /* V0.34.4: 释放子进程页表 */
+                /* V0.34.4: 释放子进程页表。fork 子进程已经在自己的退出
+                 * 路径里销毁用户地址空间，这里只兜底处理残留 root。 */
                 if (processes[i].page_table) {
                     pmm64_free_page((uint64_t)processes[i].page_table);
                     processes[i].page_table = 0;
@@ -1222,7 +1278,8 @@ int process64_pid_is_zombie(int pid)
 {
     for (int i = 0; i < MAX_PROCESSES; i++) {
         if (processes[i].state == PROC_STATE_UNUSED) continue;
-        if (processes[i].pid == pid) return processes[i].state == PROC_STATE_ZOMBIE;
+        if (processes[i].pid == pid)
+            return processes[i].state == PROC_STATE_ZOMBIE && processes[i].running_on < 0;
     }
     return 0;
 }
