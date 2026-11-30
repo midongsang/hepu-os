@@ -10,16 +10,34 @@
 
 q_start() {
   # $1 = 串口日志路径（默认 $INST/ser.log）
+  # $2 = 输入设备集: "usb"（默认，保持历史语义：qemu-xhci + usb-kbd + usb-mouse）
+  #      | "ps2"（纯 PS/2：不挂任何 USB HID，只保留 QEMU 默认 i8042 PS/2 键鼠）
+  # 两种模式其余参数（OVMF、-m 1024、-smp 2、-vga std、e1000 nic、snapshot=on
+  # 只读共享镜像）完全一致。输入设备集也可用环境变量 HEPU_INPUT 覆盖。
   local SER=${1:-$INST/ser.log}
+  local INPUT_SET=${2:-${HEPU_INPUT:-usb}}
   MON="$INST/mon.sock"
   PID="$INST/qemu.pid"
   FD="$INST/V.fd"
-  rm -f "$SER" "$MON" "$PID"
+  local QMP="$INST/qmp.sock"
+  rm -f "$SER" "$MON" "$QMP" "$PID"
   cp -f "$V/OVMF_VARS_4M.fd" "$FD"
 
   if [ -f "$PID" ]; then
     local OLD; OLD=$(cat "$PID" 2>/dev/null)
     [ -n "${OLD:-}" ] && kill -9 "$OLD" 2>/dev/null
+  fi
+
+  local USB_DEV=()
+  local QMP_ARG=()
+  if [ "$INPUT_SET" = "ps2" ]; then
+    # 纯 PS/2：命令行刻意不出现 qemu-xhci / usb-kbd / usb-mouse；
+    # i8042 PS/2 键盘 + 鼠标由 QEMU 默认实例提供。QMP 仅供 PS/2 相对位移点击。
+    USB_DEV=(-vga std)
+    QMP_ARG=(-qmp unix:$QMP,server,nowait)
+  else
+    INPUT_SET=usb
+    USB_DEV=(-device qemu-xhci -device usb-kbd -device usb-mouse -vga std)
   fi
 
   qemu-system-x86_64 -L "$CHAT/.toolchain/pkg/datadir" \
@@ -29,10 +47,12 @@ q_start() {
     -drive format=raw,file="$IMG",file.locking=off,snapshot=on \
     -m 1024 -smp 2 -vnc 127.0.0.1:$VNCPORT \
     -monitor unix:$MON,server,nowait \
+    "${QMP_ARG[@]}" \
     -serial file:$SER \
-    -device qemu-xhci -device usb-kbd -device usb-mouse -vga std \
+    "${USB_DEV[@]}" \
     -nic user,model=e1000 -daemonize -pidfile "$PID" 2>&1 | head -2
   sleep 1
+  log "input set: $INPUT_SET"
 }
 
 q_wait_for() {
