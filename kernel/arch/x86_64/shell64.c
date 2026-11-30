@@ -3463,11 +3463,11 @@ static void shell_cmd_tls12(int argc, char **argv)
     }
 }
 
-static void shell_cmd_sysprof(const char *args)
+static void shell_cmd_sysprof(int argc, char **argv)
 {
     /* A-3: 按 syscall 号输出「调用次数 + 单次平均周期数」，用于建立延迟基线。 */
     extern void a3_sc_prof_dump(int limit);
-    (void)args;
+    (void)argc; (void)argv;
     vga_puts("sysprof: per-syscall latency (TSC cycles)\n");
     a3_sc_prof_dump(24);
 }
