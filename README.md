@@ -5,9 +5,9 @@
 <p><strong>从零编写的 32/64 位 x86 操作系统</strong><br>
 不基于 Linux · UEFI 双内核 · 同一套桌面 · ext2 · TCP/IP</p>
 
-<p><img src="docs/assets/desktop-64-0.63.0.jpg" width="860" alt="赫普OS 64 位桌面"></p>
+<p><a href="docs/assets/desktop-64-0.63.0.jpg" title="点击查看原图"><img src="docs/assets/desktop-64-0.63.0.jpg" width="860" alt="赫普OS 64 位桌面"></a></p>
 
-<p><sub>64 位桌面 · 1920×1080 · QEMU 实拍</sub></p>
+<p><sub>64 位桌面 · 1920×1080 · QEMU 实拍 · 点击图片查看原图</sub></p>
 
 <p>
 <a href="docs/status/VERSIONING.md"><img src="https://img.shields.io/badge/version-v0.63.0-2ea44f" alt="Version"></a>
@@ -16,10 +16,10 @@
 </p>
 
 <p>
-<a href="#快速开始">快速开始</a> ·
-<a href="#界面">界面</a> ·
-<a href="#当前状态">当前状态</a> ·
-<a href="#文档">文档</a>
+<a href="#快速开始"><kbd>快速开始</kbd></a>&nbsp;
+<a href="#界面"><kbd>界面</kbd></a>&nbsp;
+<a href="#当前状态"><kbd>当前状态</kbd></a>&nbsp;
+<a href="#文档"><kbd>文档</kbd></a>
 </p>
 
 </div>
@@ -82,9 +82,9 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 ## 界面
 
 <p align="center">
-  <img src="docs/assets/desktop-32-0.63.0.jpg" width="860" alt="赫普OS 32 位桌面">
+  <a href="docs/assets/desktop-32-0.63.0.jpg" title="点击查看原图"><img src="docs/assets/desktop-32-0.63.0.jpg" width="860" alt="赫普OS 32 位桌面"></a>
   <br>
-  <sub>32 位桌面 · 与 64 位共用同一套桌面代码</sub>
+  <sub>32 位桌面 · 与 64 位共用同一套桌面代码 · 点击图片查看原图</sub>
 </p>
 
 <details>
@@ -92,19 +92,19 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 <br>
 
 <p align="center">
-  <img src="docs/assets/boot-menu-0.63.0.jpg" width="720" alt="引导菜单">
+  <a href="docs/assets/boot-menu-0.63.0.jpg" title="点击查看原图"><img src="docs/assets/boot-menu-0.63.0.jpg" width="720" alt="引导菜单"></a>
   <br>
   <sub>引导菜单：64 位、32 位、保护模式，连续失败 3 次自动落到保护模式</sub>
 </p>
 
 <p align="center">
-  <img src="docs/assets/lock-screen-0.63.0.jpg" width="720" alt="锁屏">
+  <a href="docs/assets/lock-screen-0.63.0.jpg" title="点击查看原图"><img src="docs/assets/lock-screen-0.63.0.jpg" width="720" alt="锁屏"></a>
   <br>
   <sub>锁屏：大时钟、日期与解锁提示</sub>
 </p>
 
 <p align="center">
-  <img src="docs/assets/taskmgr-processes-0.63.0.jpg" width="720" alt="任务管理器">
+  <a href="docs/assets/taskmgr-processes-0.63.0.jpg" title="点击查看原图"><img src="docs/assets/taskmgr-processes-0.63.0.jpg" width="720" alt="任务管理器"></a>
   <br>
   <sub>任务管理器：进程、设备与实时负载</sub>
 </p>
