@@ -16,8 +16,8 @@ typedef struct {
     uint32_t offset;  /* 文件数据在initrd中的偏移 */
 } initrd_private_t;
 
-/* initrd 文件读操作 */
-static int initrd_vfs_read(vfs_node_t *node, uint32_t offset, void *buf, uint32_t size)
+/* initrd 文件读核心: kbuf 为内核缓冲 (内部通道 / 用户包装暂存共用) */
+static int initrd_vfs_read_core(vfs_node_t *node, uint32_t offset, void *kbuf, uint32_t size)
 {
     if (!node || !node->private_data) return -1;
 
@@ -27,16 +27,23 @@ static int initrd_vfs_read(vfs_node_t *node, uint32_t offset, void *buf, uint32_
     if (offset >= node->size) return 0;
     if (offset + size > node->size) size = node->size - offset;
 
-    memcpy(buf, data + offset, size);
-    return size;
+    memcpy(kbuf, data + offset, size);
+    return (int)size;
 }
 
-static vfs_file_ops_t initrd_file_ops = {
+/* 用户通道包装: ubuf 为用户指针, 经暂存缓冲 + copy_to_user 搬运 */
+static int initrd_vfs_read(vfs_node_t *node, uint32_t offset, void *ubuf, uint32_t size)
+{
+    return vfs_op_read_user(node, offset, ubuf, size, initrd_vfs_read_core);
+}
+
+static const vfs_file_ops_t initrd_file_ops = {
     .open = NULL,
     .close = NULL,
     .read = initrd_vfs_read,
     .write = NULL,  /* initrd只读 */
     .ioctl = NULL,
+    .read_core = initrd_vfs_read_core,
 };
 
 /* 将initrd中的文件注册到VFS */

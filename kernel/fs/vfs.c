@@ -12,6 +12,11 @@
 #include "ext2.h"   /* 懒加载要用 ext2_inode_t / ext2_lookup */
 #include "../shared/fs/fs_path.h"
 
+/* 用户空间拷贝原语（32 位实现在 arch/x86/sys_mem.c）: 内部做用户指针范围
+ * 校验, 越界返回 -1。ops 包装函数与本文件的用户通道一律经它搬运。 */
+extern int copy_from_user(void *dst, const void *src, size_t size);
+extern int copy_to_user(void *dst, const void *src, size_t size);
+
 static vfs_node_t *vfs_root = NULL;
 /* 2026-11-21: 根节点不再从堆上分配。
  * 抓到过 vfs_root == NULL（整个 VFS 不可用，写阶段 13 项全红）和
@@ -271,7 +276,7 @@ static vfs_node_t *vfs_lazy_lookup(vfs_node_t *parent, const char *name)
     extern int ext2_mounted;
     extern int ext2_read_inode(uint32_t, ext2_inode_t *);
     extern int ext2_lookup(ext2_inode_t *, const char *, uint32_t *);
-    extern vfs_file_ops_t ext2_file_ops;
+    extern const vfs_file_ops_t ext2_file_ops;
 
     vfs_lazy_rc = 1;
     if (!ext2_mounted || !parent || !name || !*name) return NULL;
@@ -497,7 +502,7 @@ int vfs_open(const char *path, int flags)
             node->uid = (uint32_t)vfs_current_uid();
             node->gid = node->uid;
             {
-                extern vfs_file_ops_t ext2_file_ops;
+                extern const vfs_file_ops_t ext2_file_ops;
                 node->ops = &ext2_file_ops;
             }
             vfs_add_child(parent, node);
@@ -562,7 +567,10 @@ int vfs_path_busy(const char *path)
     return 0;
 }
 
-int vfs_read(int fd, void *buf, uint32_t size)
+/* 用户通道: ubuf 为用户态指针。本函数只做 fd 分发, 用户<->内核拷贝由
+ * ops 注册的 read/write 包装函数经 copy_from_user/copy_to_user 完成;
+ * 内核内部访问必须走 vfs_read_kernel/vfs_write_kernel, 两条通道不混用。 */
+int vfs_read(int fd, void *ubuf, uint32_t size)
 {
     if (fd < 0 || fd >= VFS_MAX_FDS || !fd_table[fd].used) return -1;
 
@@ -577,12 +585,12 @@ int vfs_read(int fd, void *buf, uint32_t size)
         if (!vfs_mode_check(node, VFS_REQ_READ)) return VFS_EACCES;
     }
 
-    int ret = node->ops->read(node, f->position, buf, size);
+    int ret = node->ops->read(node, f->position, ubuf, size);
     if (ret > 0) f->position += ret;
     return ret;
 }
 
-int vfs_write(int fd, const void *buf, uint32_t size)
+int vfs_write(int fd, const void *ubuf, uint32_t size)
 {
     if (fd < 0 || fd >= VFS_MAX_FDS || !fd_table[fd].used) return -1;
 
@@ -595,7 +603,7 @@ int vfs_write(int fd, const void *buf, uint32_t size)
         if (!vfs_mode_check(node, VFS_REQ_WRITE)) return VFS_EACCES;
     }
 
-    int ret = node->ops->write(node, f->position, buf, size);
+    int ret = node->ops->write(node, f->position, ubuf, size);
     if (ret > 0) {
         f->position += ret;
         if (f->position > node->size) node->size = f->position;
@@ -610,6 +618,83 @@ int vfs_sync(void)
 {
     extern int ide_ext2_sync(void);
     return ide_ext2_sync();
+}
+
+/* 内核内部通道: kbuf 为内核缓冲, 直调 ops 的 *_core, 不做用户指针校验。
+ * 没有提供 core 的设备不允许内部通道访问 (返回 -1), 避免把内核缓冲
+ * 混进用户指针语义的 read/write 包装。 */
+int vfs_read_kernel(int fd, void *kbuf, uint32_t size)
+{
+    if (fd < 0 || fd >= VFS_MAX_FDS || !fd_table[fd].used) return -1;
+
+    vfs_fd_t *f = &fd_table[fd];
+    vfs_node_t *node = f->node;
+
+    if (!node || !node->ops || !node->ops->read_core) return -1;
+
+    int ret = node->ops->read_core(node, f->position, kbuf, size);
+    if (ret > 0) f->position += ret;
+    return ret;
+}
+
+int vfs_write_kernel(int fd, const void *kbuf, uint32_t size)
+{
+    if (fd < 0 || fd >= VFS_MAX_FDS || !fd_table[fd].used) return -1;
+
+    vfs_fd_t *f = &fd_table[fd];
+    vfs_node_t *node = f->node;
+
+    if (!node || !node->ops || !node->ops->write_core) return -1;
+
+    int ret = node->ops->write_core(node, f->position, kbuf, size);
+    if (ret > 0) {
+        f->position += ret;
+        if (f->position > node->size) node->size = f->position;
+    }
+    return ret;
+}
+
+/* ops 包装共用辅助: 用户通道 read。core 把数据读入内核暂存缓冲,
+ * 包装再 copy_to_user 到 ubuf; core 只接触 kbuf, 不接触用户指针。 */
+int vfs_op_read_user(vfs_node_t *node, uint32_t offset, void *ubuf, uint32_t size,
+                     int (*core)(vfs_node_t *, uint32_t, void *, uint32_t))
+{
+    if (!node || !core || !ubuf) return -1;
+    if (size == 0) return 0;
+
+    uint8_t *kbuf = (uint8_t *)kmalloc(size);
+    if (!kbuf) return -1;
+
+    int n = core(node, offset, kbuf, size);
+    if (n > 0) {
+        if (copy_to_user(ubuf, kbuf, (uint32_t)n) != 0) {
+            kfree(kbuf);
+            return -1;
+        }
+    }
+    kfree(kbuf);
+    return n;
+}
+
+/* ops 包装共用辅助: 用户通道 write。先 copy_from_user 到内核暂存缓冲,
+ * 再交 core 落盘; core 只接触 kbuf, 不接触用户指针。 */
+int vfs_op_write_user(vfs_node_t *node, uint32_t offset, const void *ubuf, uint32_t size,
+                      int (*core)(vfs_node_t *, uint32_t, const void *, uint32_t))
+{
+    if (!node || !core || !ubuf) return -1;
+    if (size == 0) return 0;
+
+    uint8_t *kbuf = (uint8_t *)kmalloc(size);
+    if (!kbuf) return -1;
+
+    if (copy_from_user(kbuf, ubuf, size) != 0) {
+        kfree(kbuf);
+        return -1;
+    }
+
+    int n = core(node, offset, kbuf, size);
+    kfree(kbuf);
+    return n;
 }
 
 int vfs_lseek(int fd, int32_t offset, int whence)
