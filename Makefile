@@ -22,7 +22,7 @@ CFLAGS  = -m32 \
           -nostdlib -nodefaultlibs -Wall -Wextra -O2 -fomit-frame-pointer \
           -fno-strict-aliasing -fno-tree-vectorize \
           -fno-strict-aliasing -ffunction-sections -fdata-sections -MMD -MP \
-          -I kernel/include -I kernel -I kernel/shared -I services -DHEPU_BOOT_DEBUG -DHEPU_AUTO_FSCK
+          -I kernel/include -I kernel -I kernel/shared -I kernel/shared/desktop -I services -DHEPU_BOOT_DEBUG -DHEPU_AUTO_FSCK
 # §3 崩溃现场验收通道：默认关闭。开启后自检序列末尾会拉起一个静态用户服务
 # 故意触发 #DE，用于验证 crash_ctx/查询接口；故意崩溃会回收全部进程并 longjmp
 # 回主线，所以不能作为默认启动行为。
@@ -82,10 +82,8 @@ INITRD_OBJ = $(BUILD_DIR)/initrd.o
 #   64 位其余文件仍排除 —— 只放行这一个。
 HP_DESK_SHARED = $(KERNEL_DIR)/arch/x86_64/hpdesk.c
 # 先排除全部 x86_64, 再把 hpdesk.c 单独追加回来
-# hs_ui.c(UI 树/命中) + hsqml.c(QML 解析) 也是纯软件, 跟 hpdesk 一起放行
+# hs_ui.c(UI 树/命中) + hsqml.c(QML 解析) 已下沉 shared/desktop, 由 find 统一收编
 HP_DESK_DEPS = $(HP_DESK_SHARED) \
-               $(KERNEL_DIR)/arch/x86_64/hs_ui.c \
-               $(KERNEL_DIR)/arch/x86_64/hsqml.c \
                $(KERNEL_DIR)/arch/x86_64/l10n64.c \
                $(KERNEL_DIR)/arch/x86_64/hs_ime.c \
                $(KERNEL_DIR)/arch/x86_64/ttf64.c \

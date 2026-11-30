@@ -182,8 +182,8 @@ C_SOURCES = \
     $(ARCH_DIR)/epoll64.c \
     $(ARCH_DIR)/hpdesk.c \
     $(ARCH_DIR)/icons_win_data.c \
-    $(ARCH_DIR)/hsqml.c \
-    $(ARCH_DIR)/hs_ui.c \
+    $(KERNEL_DIR)/shared/desktop/hsqml.c \
+    $(KERNEL_DIR)/shared/desktop/hs_ui.c \
     $(ARCH_DIR)/hsipc.c \
     $(ARCH_DIR)/hsservices.c \
     $(ARCH_DIR)/hsextras.c \
@@ -247,6 +247,7 @@ CFLAGS = \
     -I$(ARCH_DIR) \
     -I$(ARCH_DIR)/include \
     -I$(KERNEL_DIR)/shared \
+    -I$(KERNEL_DIR)/shared/desktop \
     -I$(KERNEL_DIR)/shared/fs \
     -I$(KERNEL_DIR)/shared/lib \
     -I$(KERNEL_DIR)/shared/debug \
