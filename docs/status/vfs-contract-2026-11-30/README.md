@@ -17,7 +17,8 @@
 证据：
 
 - `gate-2026-11-30.txt`：门禁完整输出；
-- `smoke32-disk.txt`：带盘冒烟汇总（`ktest_result=PASS`、p3 2/2/0）。
+- `smoke32-disk.txt`：带盘冒烟汇总（`ktest_result=PASS`、p3 2/2/0）；
+- `verify-p1p3.txt`：VFS 写/读两阶段完整串口，含 `disk.rmdir_gone 6/9 PASS`。
 
 ## 合并时的三处冲突与取舍
 

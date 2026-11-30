@@ -70,6 +70,29 @@ RX 页清成空闲。
   `[PF] 0x11400000` 与 `[PF] 0x82630000`；
 - `fixed-main32-serial.txt`：main 单后端修复后的完整启动串口。
 
+## 回归断言（2026-11-30 追加）
+
+`kernel/mm/buddy.c` 的 `buddy_selftest()` 增加 test6/test7，专门覆盖 OBS-08
+的双账重叠形态：
+
+- test6：先 `mm_alloc_pages(16)` 占 64KB，再 `buddy_alloc_pages(4)` 要 4 页，
+  断言两段物理区间不重叠；
+- test7：释放前一块后重新 `buddy_alloc_pages(4)`，断言新块不落进仍被占用
+  的后一块。
+
+QEMU i386 256 MB 实跑：
+
+```
+[BUDDY] test6 pmm/buddy disjoint: PASS (pmm16=0x07A00000 b4=0x07A10000)
+[BUDDY] test7 realloc after pmm free: PASS (b4b=0x07A00000)
+[BUDDY] selftest: done (pass=0x00000007, fail=0x00000000)
+```
+
+证据 `regression-buddy-selftest.txt`。该断言只证明“两套分配入口共用同一套
+pmm 账”，不证明任意第三方对非本分配器页调用 `buddy_free_pages()` 会被拒绝；
+这条边界仍按下文保留。完整门禁输出见 `gate-2026-11-30.txt`（32/64 构建、
+VFS 写读、带盘 p3 2/2/0、KUNIT 连续 3 次 ALL PASS）。
+
 ## 边界
 
 - 以上均为 **QEMU** 结论，不等于真机验证。

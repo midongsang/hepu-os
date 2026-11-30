@@ -1,0 +1,15 @@
+# OBS-08 回归断言：buddy 单后端下 pmm/buddy 分配不重叠
+# 2026-11-30, QEMU i386 256MB, build_v250/kernel.elf
+[BUDDY] single-backend total_pages=0x0000FF7F free_pages=0x00008585
+[BUDDY] selftest: start
+[BUDDY] test1 alloc 1 page: PASS (addr=0x079FA000)
+[BUDDY] test2 alloc 4 pages: PASS (addr=0x079FC000)
+[BUDDY] test3 alloc 16 pages: PASS (addr=0x07A00000)
+[BUDDY] test4 alloc after free: PASS (addr=0x079FA000)
+[BUDDY] test5 alloc 64 pages: PASS (addr=0x07A00000)
+[BUDDY] test6 pmm/buddy disjoint: PASS (pmm16=0x07A00000 b4=0x07A10000)
+[BUDDY] test7 realloc after pmm free: PASS (b4b=0x07A00000)
+[BUDDY] selftest: done (pass=0x00000007, fail=0x00000000)
+[EDESKTOP] first frame via registry, cycles=0x000000000x2EE2966E
+[AUTO] linuxhello start
+[AUTO] linuxhello done

@@ -16,4 +16,3 @@
       [KUNIT] result: 0x00000002 passed, 0x00000000 failed, 0x00000000 skipped
 [6/6] 结论
 GATE: PASS
-RC:0
