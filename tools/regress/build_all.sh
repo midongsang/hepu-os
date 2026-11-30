@@ -14,17 +14,20 @@ flock -w 900 "$blfd" || { log "等不到构建锁"; exit 1; }
 
 cd "$WT"
 
+# 并行度：默认 -j2（历史口径不变）；2 核机器串行构建时可 HEPU_MAKE_JOB=1。
+J="${HEPU_MAKE_JOB:-2}"
+
 echo "==== [1/5] gnu-efi ===="
-make -C tools/gnu-efi -j2 > "$EV/build/gnu-efi.log" 2>&1 || { echo "GNUEFI FAIL"; tail -20 "$EV/build/gnu-efi.log"; exit 2; }
+make -C tools/gnu-efi -j"$J" > "$EV/build/gnu-efi.log" 2>&1 || { echo "GNUEFI FAIL"; tail -20 "$EV/build/gnu-efi.log"; exit 2; }
 
 echo "==== [2/5] UEFI 引导器 ===="
-make -C tools/hepboot/uefi -B -j2 > "$EV/build/uefi.log" 2>&1 || { echo "UEFI FAIL"; tail -20 "$EV/build/uefi.log"; exit 2; }
+make -C tools/hepboot/uefi -B -j"$J" > "$EV/build/uefi.log" 2>&1 || { echo "UEFI FAIL"; tail -20 "$EV/build/uefi.log"; exit 2; }
 
 echo "==== [3/5] 64 位内核 ===="
-make -C kernel/arch/x86_64 -j2 > "$EV/build/build64.log" 2>&1 || { echo "BUILD64 FAIL"; tail -30 "$EV/build/build64.log"; exit 2; }
+make -C kernel/arch/x86_64 -j"$J" > "$EV/build/build64.log" 2>&1 || { echo "BUILD64 FAIL"; tail -30 "$EV/build/build64.log"; exit 2; }
 
 echo "==== [4/5] 32 位内核 ===="
-make -j2 > "$EV/build/build32.log" 2>&1 || { echo "BUILD32 FAIL"; tail -30 "$EV/build/build32.log"; exit 2; }
+make -j"$J" > "$EV/build/build32.log" 2>&1 || { echo "BUILD32 FAIL"; tail -30 "$EV/build/build32.log"; exit 2; }
 
 echo "==== [5/5] 双内核镜像 + 注入配置 ===="
 HEPU_IMG="$IMG" python3 tools/build_uefi_dual.py > "$EV/build/build-image.log" 2>&1 || { echo "IMAGE FAIL"; tail -30 "$EV/build/build-image.log"; exit 2; }
