@@ -15,6 +15,10 @@ extern void vga_put_hex(uint64_t val);
 
 static capability_t caps[CAP64_MAX_CAPS];
 static handle_table_t handle_tables[DOMAIN64_MAX_SLOTS];  /* 每域句柄表 */
+/* SEC-04: 进程主体句柄表。subject 是进程槽位，不按域共享；
+ * uid 与句柄一起记账，setuid 后旧句柄自动判失效。 */
+static handle_table_t proc_handle_tables[CAP64_PROC_SUBJECTS];
+static int32_t proc_handle_uid[CAP64_PROC_SUBJECTS][CAP64_HANDLES_PER_DOMAIN];
 static int caps_initialized = 0;
 
 /* ---------- 内部工具 ---------- */
@@ -32,6 +36,15 @@ static int handle_find_free(int domain_id)
     if (domain_id < 0 || domain_id >= DOMAIN64_MAX_SLOTS) return -1;
     for (int i = 0; i < CAP64_HANDLES_PER_DOMAIN; i++) {
         if (!handle_tables[domain_id].handles[i].active) return i;
+    }
+    return -1;
+}
+
+static int proc_handle_find_free(int subject)
+{
+    if (subject < 0 || subject >= CAP64_PROC_SUBJECTS) return -1;
+    for (int i = 0; i < CAP64_HANDLES_PER_DOMAIN; i++) {
+        if (!proc_handle_tables[subject].handles[i].active) return i;
     }
     return -1;
 }
@@ -54,6 +67,12 @@ void cap64_init(void)
     for (int d = 0; d < DOMAIN64_MAX_SLOTS; d++) {
         for (int h = 0; h < CAP64_HANDLES_PER_DOMAIN; h++) {
             handle_tables[d].handles[h].active = 0;
+        }
+    }
+    for (int s = 0; s < CAP64_PROC_SUBJECTS; s++) {
+        for (int h = 0; h < CAP64_HANDLES_PER_DOMAIN; h++) {
+            proc_handle_tables[s].handles[h].active = 0;
+            proc_handle_uid[s][h] = -1;
         }
     }
     caps_initialized = 1;
@@ -153,6 +172,55 @@ int cap64_check(int domain_id, int handle_idx, uint32_t required_rights)
         return 0;
     }
     return 1;
+}
+
+/* ---- SEC-04: 进程主体句柄（uid 绑定） ---- */
+
+int cap64_proc_derive(int capability_id, int subject, uint32_t rights, int uid)
+{
+    if (!caps_initialized) return -1;
+    if (capability_id < 0 || capability_id >= CAP64_MAX_CAPS) return -1;
+    if (!caps[capability_id].active || caps[capability_id].revoked) return -1;
+    if (subject < 0 || subject >= CAP64_PROC_SUBJECTS) return -1;
+    if (uid < 0) return -1;
+    if (!rights_is_subset(rights, caps[capability_id].base_rights)) return -1;
+
+    int h = proc_handle_find_free(subject);
+    if (h < 0) return -1;
+
+    proc_handle_tables[subject].handles[h].capability_id = capability_id;
+    proc_handle_tables[subject].handles[h].rights_mask = rights;
+    proc_handle_tables[subject].handles[h].generation = caps[capability_id].generation;
+    proc_handle_tables[subject].handles[h].active = 1;
+    proc_handle_uid[subject][h] = uid;
+    return h;
+}
+
+int cap64_proc_check(int subject, int handle_idx, uint32_t required_rights, int uid)
+{
+    if (subject < 0 || subject >= CAP64_PROC_SUBJECTS) return 0;
+    if (handle_idx < 0 || handle_idx >= CAP64_HANDLES_PER_DOMAIN) return 0;
+
+    handle_t *h = &proc_handle_tables[subject].handles[handle_idx];
+    if (!h->active) return 0;
+    if (proc_handle_uid[subject][handle_idx] != uid) return 0;
+    if (h->capability_id < 0 || h->capability_id >= CAP64_MAX_CAPS) return 0;
+
+    capability_t *cap = &caps[h->capability_id];
+    if (!cap->active || cap->revoked) return 0;
+    if (cap->generation != h->generation) return 0;
+    if ((h->rights_mask & required_rights) != required_rights) return 0;
+    return 1;
+}
+
+int cap64_proc_release(int subject, int handle_idx)
+{
+    if (subject < 0 || subject >= CAP64_PROC_SUBJECTS) return -1;
+    if (handle_idx < 0 || handle_idx >= CAP64_HANDLES_PER_DOMAIN) return -1;
+    if (!proc_handle_tables[subject].handles[handle_idx].active) return -1;
+    proc_handle_tables[subject].handles[handle_idx].active = 0;
+    proc_handle_uid[subject][handle_idx] = -1;
+    return 0;
 }
 
 /* ---- 审计环（64 位独立一份，与 32 位同语义） ---- */

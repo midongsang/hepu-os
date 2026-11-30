@@ -9,6 +9,7 @@
 #include "hepu_smap.h"
 #include "elf64.h"
 #include "domain64.h"
+#include "capability64.h"
 #include "spinlock.h"
 #include "uproc.h"
 #include "uproc_loader64.h"
@@ -89,6 +90,8 @@ typedef struct {
     int umask;
     uint32_t caps;      /* HEPU_PROC_CAP_* 位图 */
     int cap_uid;        /* 授权时绑定的 uid；uid 变更后能力位自动失效 */
+    int cap_subject;    /* SEC-04: capability 进程主体槽位，-1=无 */
+    int cap_handles[3]; /* 每项能力对应的进程句柄，-1=未派生 */
 } proc_cred_t;
 
 /* 用户进程结构 */
@@ -125,7 +128,8 @@ static uint8_t g_proc_isolated[MAX_USER_PROCS];   /* 该槽位的页表是否为
 /* SEC-04: 内核上下文/无用户进程时的根凭据。默认 umask 022。 */
 static proc_cred_t g_kernel_cred = {
     .active = 1, .uid = 0, .gid = 0, .euid = 0, .egid = 0, .umask = 022,
-    .caps = 0, .cap_uid = 0
+    .caps = 0, .cap_uid = 0, .cap_subject = -1,
+    .cap_handles = { -1, -1, -1 }
 };
 /* fork 子进程凭据快照：sys_fork 创建子进程时按 fork 快照槽复制一份；
  * 调度器切到该 process64 槽时由 user_process_cred_bind_proc64() 激活。
@@ -152,11 +156,79 @@ static proc_cred_t *cred_active(void)
     return &g_kernel_cred;
 }
 
+/* SEC-04: 进程能力位 ↔ capability 进程句柄的桥。
+ * 能力位是策略，句柄是内核对象；两者在授权/撤销时必须一起走。 */
+static int g_cap_ids[3] = { -1, -1, -1 };
+
+static uint32_t cred_cap_rights(int slot)
+{
+    switch (slot) {
+    case 0: return CAP_RIGHT_READ | CAP_RIGHT_WRITE;          /* raw disk */
+    case 1: return CAP_RIGHT_WRITE | CAP_RIGHT_EXECUTE;       /* mkfs */
+    case 2: return CAP_RIGHT_EXECUTE;                         /* reboot */
+    default: return 0;
+    }
+}
+
+static uint64_t cred_cap_resource(int slot)
+{
+    return 0x100ULL + (uint64_t)slot;
+}
+
+static void cred_cap_handles_release(proc_cred_t *c)
+{
+    if (!c || c->cap_subject < 0) return;
+    for (int i = 0; i < 3; i++) {
+        if (c->cap_handles[i] >= 0) {
+            cap64_proc_release(c->cap_subject, c->cap_handles[i]);
+            c->cap_handles[i] = -1;
+        }
+    }
+}
+
+/* 把当前 caps 位图重新派生到 subject 的进程句柄表。
+ * 句柄与 euid 绑定；派生失败的能力位会被清掉，不留下“有位无权”的状态。 */
+static int cred_cap_bind(proc_cred_t *c, int subject)
+{
+    if (!c) return -1;
+    c->cap_subject = subject;
+    for (int i = 0; i < 3; i++) c->cap_handles[i] = -1;
+    if (subject < 0) return -1;
+
+    int ok = 1;
+    for (int i = 0; i < 3; i++) {
+        uint32_t bit = 1u << i;
+        if (!(c->caps & bit)) continue;
+        if (g_cap_ids[i] < 0) {
+            g_cap_ids[i] = cap64_mint(DOMAIN_ID_KERNEL, CAP_TYPE_DEVICE,
+                                      CAP_RIGHT_ALL, cred_cap_resource(i));
+        }
+        if (g_cap_ids[i] < 0) { c->caps &= ~bit; ok = 0; continue; }
+        int h = cap64_proc_derive(g_cap_ids[i], subject, cred_cap_rights(i), c->euid);
+        if (h < 0) { c->caps &= ~bit; ok = 0; continue; }
+        c->cap_handles[i] = h;
+    }
+    return ok;
+}
+
 static int cred_has_cap(const proc_cred_t *c, uint32_t cap)
 {
-    if (!c || !(c->caps & cap)) return 0;
+    if (!c || cap == 0 || (c->caps & cap) != cap) return 0;
     /* 能力位绑定授权时的 uid；setuid 后 uid 不再匹配则自动失效 */
-    return c->cap_uid == c->uid && c->cap_uid == c->euid;
+    if (c->cap_uid != c->uid || c->cap_uid != c->euid) return 0;
+
+    /* 新路径：位图必须对应仍有效的进程 capability 句柄。
+     * cap_subject<0 仅用于内核根凭据/自测里的纯位图副本。 */
+    if (c->cap_subject >= 0) {
+        for (int i = 0; i < 3; i++) {
+            if (!(cap & (1u << i))) continue;
+            if (c->cap_handles[i] < 0) return 0;
+            if (!cap64_proc_check(c->cap_subject, c->cap_handles[i],
+                                  cred_cap_rights(i), c->euid))
+                return 0;
+        }
+    }
+    return 1;
 }
 
 /* 新进程槽默认继承调用者凭据；首次启动（current_user_proc=-1）回落 root。 */
@@ -166,6 +238,13 @@ static void user_process_cred_init_slot(int idx)
     proc_cred_t *src = cred_active();
     user_procs[idx].cred = src ? *src : g_kernel_cred;
     user_procs[idx].cred.active = 1;
+    /* 句柄主体必须换成本槽位：不能沿用父进程/上一个槽的句柄索引。 */
+    if (user_procs[idx].cred.caps)
+        (void)cred_cap_bind(&user_procs[idx].cred, idx);
+    else {
+        user_procs[idx].cred.cap_subject = idx;
+        for (int i = 0; i < 3; i++) user_procs[idx].cred.cap_handles[i] = -1;
+    }
 }
 /* V0.57.3: clone 线程的页表共享引用计数。
  * clone 出的子线程与父线程共用同一张 PML4，父线程退出时不能直接释放它——
@@ -425,7 +504,8 @@ int user_process_cred_setuid(int uid)
     if (uid < 0) return HEPU_EINVAL;
     if (c->euid != 0 && uid != c->uid && uid != c->euid) return HEPU_EPERM;
     if (uid != c->uid) {
-        /* 凭据主体变更：能力位不能跨 uid 保留 */
+        /* 凭据主体变更：能力位和进程 capability 句柄都不能跨 uid 保留 */
+        cred_cap_handles_release(c);
         c->caps = 0;
         c->cap_uid = uid;
     }
@@ -461,9 +541,13 @@ int user_process_grant_cap(int pid, uint32_t cap)
 {
     for (int i = 0; i < MAX_USER_PROCS; i++) {
         if (user_procs[i].active && user_procs[i].pid == pid) {
-            user_procs[i].cred.caps |= cap;
-            user_procs[i].cred.cap_uid = user_procs[i].cred.uid;
-            return 0;
+            proc_cred_t *c = &user_procs[i].cred;
+            c->caps |= cap;
+            c->cap_uid = c->euid;
+            /* 重新派生整张位图：旧句柄先释放，避免槽位复用/重复授权泄漏。 */
+            cred_cap_handles_release(c);
+            (void)cred_cap_bind(c, i);
+            return (c->caps & cap) == cap ? 0 : -1;
         }
     }
     return -1;
@@ -477,6 +561,18 @@ int user_process_cred_fork_prepare(int child_idx)
     if (!src) return -1;
     g_fork_creds[child_idx] = *src;
     g_fork_creds[child_idx].active = 1;
+    g_fork_creds[child_idx].cap_subject = -1;
+    for (int i = 0; i < 3; i++) g_fork_creds[child_idx].cap_handles[i] = -1;
+    /* 子进程句柄主体用保留槽 8..15；超过 8 个带能力 fork 时直接收掉能力，
+     * 不共享父句柄表。 */
+    if (g_fork_creds[child_idx].caps) {
+        if (child_idx < 8) {
+            (void)cred_cap_bind(&g_fork_creds[child_idx], 8 + child_idx);
+        } else {
+            g_fork_creds[child_idx].caps = 0;
+            g_fork_creds[child_idx].cap_uid = -1;
+        }
+    }
     return 0;
 }
 
@@ -490,8 +586,10 @@ void user_process_cred_bind_proc64(int proc_idx)
 
 void user_process_cred_fork_leave(int child_idx)
 {
-    if (child_idx >= 0 && child_idx < FORK_CRED_SLOTS)
+    if (child_idx >= 0 && child_idx < FORK_CRED_SLOTS) {
+        cred_cap_handles_release(&g_fork_creds[child_idx]);
         g_fork_creds[child_idx].active = 0;
+    }
 }
 
 int user_process_cred_selftest(void)
@@ -515,6 +613,71 @@ int user_process_cred_selftest(void)
         vga_puts("[CRED] selftest FAIL: unprivileged cap\n");
         return -1;
     }
+
+    /* SEC-04: 走真实授权同一条 cred_cap_bind() 路径：
+     * 位图 → 进程句柄 → cred_has_cap 放行；换 uid 后同一句柄必须拒绝。 */
+    {
+        proc_cred_t bc = g_kernel_cred;
+        bc.uid = bc.euid = 0;
+        bc.caps = HEPU_PROC_CAP_RAW_DISK;
+        bc.cap_uid = 0;
+        if (cred_cap_bind(&bc, CAP64_PROC_SUBJECTS - 2) <= 0 ||
+            bc.cap_handles[0] < 0 ||
+            !cred_has_cap(&bc, HEPU_PROC_CAP_RAW_DISK)) {
+            vga_puts("[CRED] selftest FAIL: grant-path cap bind\n");
+            cred_cap_handles_release(&bc);
+            return -1;
+        }
+        bc.uid = bc.euid = 1000;
+        bc.cap_uid = 1000;
+        if (cred_has_cap(&bc, HEPU_PROC_CAP_RAW_DISK)) {
+            vga_puts("[CRED] selftest FAIL: grant-path cap survived uid\n");
+            cred_cap_handles_release(&bc);
+            return -1;
+        }
+        cred_cap_handles_release(&bc);
+        vga_puts("[CRED] selftest: grant-path cap bind PASS\n");
+    }
+
+    /* SEC-04: 位图必须能落到真实进程句柄，且句柄按 uid 判失效。
+     * 用保留 subject 15 做一次 mint→derive→check→uid mismatch→release。 */
+    {
+        int cap_id = cap64_mint(DOMAIN_ID_KERNEL, CAP_TYPE_DEVICE,
+                                CAP_RIGHT_ALL, 0x1FF);
+        int h = (cap_id >= 0)
+              ? cap64_proc_derive(cap_id, CAP64_PROC_SUBJECTS - 1,
+                                  cred_cap_rights(0), 0)
+              : -1;
+        if (cap_id < 0 || h < 0) {
+            vga_puts("[CRED] selftest FAIL: cap handle derive\n");
+            return -1;
+        }
+        proc_cred_t hc = g_kernel_cred;
+        hc.uid = hc.euid = 0;
+        hc.caps = HEPU_PROC_CAP_RAW_DISK;
+        hc.cap_uid = 0;
+        hc.cap_subject = CAP64_PROC_SUBJECTS - 1;
+        hc.cap_handles[0] = h;
+        if (!cred_has_cap(&hc, HEPU_PROC_CAP_RAW_DISK)) {
+            vga_puts("[CRED] selftest FAIL: valid proc cap handle denied\n");
+            cap64_proc_release(hc.cap_subject, h);
+            cap64_revoke(cap_id);
+            return -1;
+        }
+        /* 同一句柄，切到另一个 uid 必须失效（句柄主体仍是 uid 0）。 */
+        hc.uid = hc.euid = 1000;
+        hc.cap_uid = 1000;
+        if (cred_has_cap(&hc, HEPU_PROC_CAP_RAW_DISK)) {
+            vga_puts("[CRED] selftest FAIL: cap handle survived uid change\n");
+            cap64_proc_release(hc.cap_subject, h);
+            cap64_revoke(cap_id);
+            return -1;
+        }
+        cap64_proc_release(hc.cap_subject, h);
+        cap64_revoke(cap_id);
+        vga_puts("[CRED] selftest: proc cap handle uid binding PASS\n");
+    }
+
     vga_puts("[CRED] selftest PASS (per-process cred + cap uid binding)\n");
     return 0;
 }
@@ -2329,6 +2492,9 @@ static void user_process_release(int idx)
     user_process_t *proc = &user_procs[idx];
     syscall_fd_table_reset(idx);   /* 安全修复：槽位复用前清掉上一个进程遗留的 fd */
     seccomp64_reset(idx);          /* P0-4：槽位复用前清除 sandbox 模式，避免继承 */
+    cred_cap_handles_release(&proc->cred);
+    proc->cred = g_kernel_cred;    /* SEC-04: 槽位复用不得继承上一个进程的能力 */
+    proc->cred.active = 1;
     user_va_release_slot(idx);     /* P1: 清该进程的 VA 区间账本与模块表/kbuf */
     { extern void uthread_clear_owner(int); uthread_clear_owner(idx); }
     if (g_pt_ref[idx] > 0) {

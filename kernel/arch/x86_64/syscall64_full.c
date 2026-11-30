@@ -43,8 +43,11 @@ static inline int syscall_priv_allowed(uint32_t cap)
     extern int user_process_is_installer(void);
     int p = user_process_get_current_pid();
     if (p == 0) return 1;
+    /* SEC-04: 先走进程 capability 句柄（位图 + uid 绑定），
+     * 安装器白名单只作为旧路径兼容兜底。 */
+    if (user_process_cred_has_cap(cap)) return 1;
     if (user_process_is_installer()) return 1;
-    return user_process_cred_has_cap(cap);
+    return 0;
 }
 
 /* 安全修复：从用户空间复制路径字符串
