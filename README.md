@@ -16,10 +16,10 @@
 </p>
 
 <p>
-<a href="#快速开始"><kbd>快速开始</kbd></a>&nbsp;
-<a href="#界面"><kbd>界面</kbd></a>&nbsp;
-<a href="#当前状态"><kbd>当前状态</kbd></a>&nbsp;
-<a href="#文档"><kbd>文档</kbd></a>
+<a href="#快速开始">快速开始</a>&nbsp;·&nbsp;
+<a href="#界面">界面</a>&nbsp;·&nbsp;
+<a href="#当前状态">当前状态</a>&nbsp;·&nbsp;
+<a href="#文档">文档</a>
 </p>
 
 </div>
