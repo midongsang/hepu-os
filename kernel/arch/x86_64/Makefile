@@ -139,7 +139,7 @@ C_SOURCES = \
     $(ARCH_DIR)/xhci64.c \
     $(ARCH_DIR)/hsinput.c \
     $(ARCH_DIR)/hstouch.c \
-    $(ARCH_DIR)/hs_text_utf8.c \
+    $(KERNEL_DIR)/shared/desktop/hs_text_utf8.c \
     $(ARCH_DIR)/hs_ime_storage.c \
     $(ARCH_DIR)/hs_ime.c \
     $(ARCH_DIR)/ahci64.c \

@@ -149,30 +149,11 @@ uint64_t pmm64_alloc_pages(uint64_t n) { return mm_alloc_pages((uint32_t)n); }
  * 这里只留 jpeg 的空壳 */
 void jpeg64_free(void *img)          { (void)img; }
 
-/* 文件关联 / 文件管理器光标 */
-int file_assoc_count(void)                { return 0; }
-int hs_files_cursor_kind(int x, int y)    { (void)x; (void)y; return 0; }
 
 /* OOBE(首次开机引导): 32 位已初始化过, 不再弹 */
 int  hs_oobe_active(void) { return 0; }
 void hs_oobe_render(void *fb, int w, int h) { (void)fb; (void)w; (void)h; }
 
-/* 终端: 桌面的终端窗口在 32 位先不跑真实命令 */
-/* 32 位终端实现在 s1_terminal32.c：这里只转发 autostart 命令。 */
-extern void s1_terminal_run_line_public(const char *line);
-void hs_terminal_run_line(const char *line) { s1_terminal_run_line_public(line); }
-
-/* IME 文本目标桥：32 位唯一文本控件是 s1 图形终端输入行。 */
-extern int s1_terminal_text_focus(void);
-extern int s1_terminal_text_caret(int *x, int *y, int *h);
-extern int s1_terminal_text_ime_allowed(void);
-extern int s1_terminal_insert_utf8(const char *s);
-extern int s1_terminal_backspace_utf8(void);
-int hs_apps_text_focus(void)        { return s1_terminal_text_focus(); }
-int hs_apps_text_caret(int *x, int *y, int *h) { return s1_terminal_text_caret(x, y, h); }
-int hs_apps_text_ime_allowed(void)  { return s1_terminal_text_ime_allowed(); }
-int hs_apps_text_insert_utf8(const char *s) { return s1_terminal_insert_utf8(s); }
-int hs_apps_text_backspace_utf8(void) { return s1_terminal_backspace_utf8(); }
 
 /* 光标缩放/种类 */
 void cursor64_set_scale(int pct) { (void)pct; }

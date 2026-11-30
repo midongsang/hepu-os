@@ -79,11 +79,13 @@ INITRD_OBJ = $(BUILD_DIR)/initrd.o
 # D-8 / P1-4: hpdesk.c(64 位桌面) 也编进 32 位 —— 这是"32 位共用 64 位桌面"。
 #   它不碰硬件, 只调 gfx64_* 图元(ARCHITECTURE_LAYERS.md 判据), 所以 32 位只要
 #   提供同签名的 gfx64_* 实现(见 arch/x86/gfx64_compat*.c)就能链接。
-#   64 位其余文件仍排除 —— 只放行这一个。
+#   64 位其余文件仍排除；当前白名单是过渡态，终态应下沉到 kernel/shared。
 HP_DESK_SHARED = $(KERNEL_DIR)/arch/x86_64/hpdesk.c
 # 先排除全部 x86_64, 再把 hpdesk.c 单独追加回来
 # hs_ui.c(UI 树/命中) + hsqml.c(QML 解析) 已下沉 shared/desktop, 由 find 统一收编
+# hs_apps.c 本轮接入 32 位应用层；其平台符号由 arch/x86/hs_apps32_compat.c 补齐
 HP_DESK_DEPS = $(HP_DESK_SHARED) \
+               $(KERNEL_DIR)/arch/x86_64/hs_apps.c \
                $(KERNEL_DIR)/arch/x86_64/l10n64.c \
                $(KERNEL_DIR)/arch/x86_64/hs_ime.c \
                $(KERNEL_DIR)/arch/x86_64/ttf64.c \
