@@ -93,13 +93,18 @@ uint64_t pit64_get_ms(void)
     return (uint64_t)pit_get_ticks() * 10ULL;
 }
 
-/* ---- 内存统计: 32 位无对应, 给 0 免得 UI 显示垃圾 ---- */
+/* ---- 内存统计: 接 32 位 PMM(kernel/mm/pmm.c) 的唯一账本 ----
+ * 口径与 64 位 pmm64_get_stats 对齐: total=总页数*4KB, used=(total-free)*4KB,
+ * free=空闲页数*4KB。32 位 mm_stats 记的是位图占用位(含内核保留/页表/运行期
+ * 分配), 不是只算运行期 alloc。 */
 void pmm64_get_stats(uint64_t *total, uint64_t *used, uint64_t *free)
 {
-    note_once("pmm64_get_stats=0");
-    if (total) *total = 0;
-    if (used)  *used  = 0;
-    if (free)  *free  = 0;
+    extern void mm_stats(uint32_t *total, uint32_t *used, uint32_t *free);
+    uint32_t t = 0, u = 0, f = 0;
+    mm_stats(&t, &u, &f);
+    if (total) *total = (uint64_t)t * 4096ULL;
+    if (used)  *used  = (uint64_t)u * 4096ULL;
+    if (free)  *free  = (uint64_t)f * 4096ULL;
 }
 
 /* ---- 光标: 32 位走 ps2mouse, 但 hpdesk 要的是"位图光标" ----
