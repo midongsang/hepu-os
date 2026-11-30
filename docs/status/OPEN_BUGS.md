@@ -955,6 +955,21 @@ serial=1 initrd=1 net=1 desk=1 fault=0 bound=1 lines=870  PASS
 **仍未做到的**：报的是"某个节点被覆盖"，还报不出"谁写的" —— 要指名写入者仍需
 写监视点或堆审计（TCG 下数据断点已确认不可用）。
 
+### 32 位 kheap 主链审计与 `kf_pool` 移除（2026-11-30）
+
+- 新增 `kheap_audit()`，在 32 位 `hpdesk_init()` 结束后校验节点地址、`magic`、
+  `size` 边界和 `prev` 链。1GB 内存：64MB 堆、12 节点（11 used + 1 free）、
+  `maxfree≈61.4MB`、`lastend=heap_end`、`bad=0`；256MB 无盘：48MB 堆、
+  11 节点（10 used + 1 free）、`maxfree≈42.8MB`、同样 `bad=0`。
+- 历史“只维护 9 个节点、`maxfree=0`、链尾停在 `heap_start+103KB`”在两种内存档、
+  带盘/无盘、锁屏 + Settings + 终端 + IME 全链路中均未复现。当前不再记作主链损坏。
+- 移除 24MB `kf_pool` 静态 bump 兜底与 `kmalloc` 回退；`kheap_init`/`split_block`
+  显式清零 `reserved`，避免 `kfree` 对齐启发式误读旧内存。移除后全量 PS/2、32 位
+  认证、256MB 无盘冒烟均 PASS，串口无 `KHEAP-OOM`。
+- 与 OBS-08 的关系：`kf_pool` 紧邻 kheap 全局变量的布局风险已消除，但 OBS-08
+  的野指针写入源仍未定位，`vfs_node` magic/地址闸仍是止损。证据
+  `docs/status/kheap32-2026-11-30/`。
+
 ### 64 位空 Enter 拒登（预期行为，非回归）
 
 - `/account.conf` 已配置账户时，空口令两次被拒：串口 `[LOCK] login: auth failed`（两次），
