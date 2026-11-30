@@ -1,0 +1,21 @@
+P0-3 USB 大容量存储生产挂载写读门禁
+环境：QEMU 64 位保护模式，piix3-usb-uhci + usb-storage，64MB ext2 夹具
+日期：2026-11-30
+
+[PASS] USB 枚举：INQUIRY QEMU / QEMU，Capacity 64 MB (131072 blocks)
+[PASS] usb mount：ext2 mounted (blksz=0x1000 groups=0x1)，OK (ext2 on usb)
+[PASS] mount 不写用户盘：宿主 after 无 /ndir、/ndir2
+[PASS] ls：列出 hello.txt
+[PASS] cat /hello.txt：读回 "hepu usb production mount fixture"
+[PASS] mkdir /p03dir：Created directory
+[PASS] write /p03dir/note.txt：Wrote 22 bytes
+[PASS] cat /p03dir/note.txt：读回 "p03-usb-write-readback"
+[PASS] 宿主核对：p03dir/note.txt 存在，内容与客串口一致
+[PASS] usb umount：OK (back to system disk)
+[PASS] 回切根盘：cat /ime.conf 读回 sys.lang/sys.ime_mode/...
+[PASS] 构建：64 位 0 error；UEFI 双内核镜像重建成功
+
+[PASS] 仓库门禁 tools/gate.sh：GATE PASS（32/64 构建、VFS、p3-security 2/2/0、kunit 3/3）
+
+RESULT: PASS
+边界：QEMU 夹具；真机 USB 写盘、高 LBA 读回、写中途掉电/原子性、STALL/NAK 恢复未验证。

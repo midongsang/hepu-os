@@ -792,18 +792,20 @@ static void shell_cmd_cat(int argc, char **argv)
     while (1) {
         int len = ext2_64_read_file_offset(argv[1], buf, sizeof(buf), offset);
         if (len <= 0) break;
+        first = 0;
         buf[len] = 0;
         vga_puts((char*)buf);
         offset += len;
         if (len < (int)sizeof(buf)) break;
-        first = 0;
     }
     if (first) {
         vga_puts("cat: ");
         vga_puts(argv[1]);
         vga_puts(": No such file or empty\n");
     } else {
-        vga_putchar('\n');
+        /* 走 vga_puts 才能同时镜像到 COM1；vga_putchar 只写 VGA，
+         * 会让无尾换行的文件在串口证据里和下一行提示符粘连。 */
+        vga_puts("\n");
     }
 }
 

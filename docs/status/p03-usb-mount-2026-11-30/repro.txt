@@ -1,0 +1,40 @@
+P0-3 复现步骤（QEMU）
+
+1) 构建 64 位内核与 UEFI 双内核镜像
+   cd <repo>
+   make -C kernel/arch/x86_64 -j8
+   HEPU_EV=/tmp/p03-ev bash -c 'source tools/regress/env.sh; HEPU_IMG="$EV/build/hepu.img" python3 tools/build_uefi_dual.py'
+
+2) 制作 64MB ext2 U 盘夹具
+   truncate -s 64M /tmp/p03-usb.img
+   mkfs.ext2 -F -b 4096 -L HEPU_USB /tmp/p03-usb.img
+   printf 'hepu usb production mount fixture\n' > /tmp/p03-hello.txt
+   debugfs -w -R "write /tmp/p03-hello.txt /hello.txt" /tmp/p03-usb.img
+   debugfs -R "ls -l /" /tmp/p03-usb.img > /tmp/p03-host-before.txt
+
+3) 启动 QEMU（关键参数）
+   qemu-system-x86_64 \
+     -drive if=pflash,format=raw,readonly=on,file=<OVMF_CODE_4M.fd> \
+     -drive if=pflash,format=raw,file=<OVMF_VARS_4M.fd> \
+     -drive format=raw,file=/tmp/p03-ev/build/hepu.img,file.locking=off,snapshot=on \
+     -drive if=none,id=usbdrv,file=/tmp/p03-usb.img,format=raw,cache=none \
+     -device piix3-usb-uhci,id=uhci0 \
+     -device usb-storage,drive=usbdrv,id=msc0 \
+     -m 1024 -smp 2 -vga std -nic user,model=e1000 \
+     -monitor unix:<mon.sock>,server,nowait -serial file:<ser.log> -daemonize
+
+4) 菜单选 3；等 shell 提示符后执行
+   usb mount
+   ls
+   cat /hello.txt
+   mkdir /p03dir
+   write /p03dir/note.txt p03-usb-write-readback
+   cat /p03dir/note.txt
+   usb umount
+   cat /ime.conf
+
+5) 宿主核对
+   debugfs -R "ls -l /" /tmp/p03-usb.img
+   debugfs -R "cat /p03dir/note.txt" /tmp/p03-usb.img
+
+一键脚本：repro.sh（路径按本机 /tmp 固定，使用前检查）。
