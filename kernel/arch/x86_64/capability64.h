@@ -28,4 +28,12 @@
 #define cap64_list          cap_list
 #define cap64_list_domain   cap_list_domain
 
+/* SEC-04: 进程级句柄表。句柄主体 = 进程槽位 + 授权时 uid，
+ * 与域句柄表分开，避免同一域内不同进程共享高危授权。 */
+#define CAP64_PROC_SUBJECTS 16
+
+int cap64_proc_derive(int capability_id, int subject, uint32_t rights, int uid);
+int cap64_proc_check(int subject, int handle_idx, uint32_t required_rights, int uid);
+int cap64_proc_release(int subject, int handle_idx);
+
 #endif /* HEPU_CAPABILITY64_H */
