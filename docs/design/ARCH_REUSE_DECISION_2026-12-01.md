@@ -78,9 +78,10 @@ supersedes: null
   `gfx64_*` / `font64_*` / `process64_*` 调用收口到一层平台适配。
 - 32 位和 64 位编译同一份 `shared/desktop` 源码；`HP_DESK_DEPS` 只保留真正
   平台相关的后端。
-- 现实边界：`hs_apps.c` 4,851 行，32 位语法可过但 `nm -u` 仍有 90 个
-  未定义符号；32 位应用层当前走 `s1_terminal32.c`，不是 `hs_apps.c`。
-  因此 P2 不能按“搬一个文件”估，必须先定义平台 ops，再逐组迁调用。
+- 现实边界（2026-12-01 已推进）：`hs_apps.c` 已编入 32 位，新增
+  `arch/x86/hs_apps32_compat.c` 定义 20 个平台符号，32 位链接 0 未定义；
+  但 `hs_apps.c` 仍在 `arch/x86_64`，仍依赖 `hpdesk.h`/`hsservices.h`/`hsinput.h`
+  等 arch 头。P2 的“搬到 shared 并解耦头”仍未完成，不能按“搬一个文件”估。
 - 验收：32 位桌面首帧、窗口打开/关闭、终端输入三条冒烟；64 位锁屏→登录→桌面
   链路不回退。
 
@@ -97,7 +98,10 @@ supersedes: null
 
 ## 5. 不做什么
 
-- 不把 `hs_apps.c` / `desktop64.c` / `hsservices.c` 直接加进 32 位构建。
+- `hs_apps.c` 本轮按“先把符号接上”的要求临时编进 32 位，配套
+  `arch/x86/hs_apps32_compat.c`；这不是 P2 终态，最终仍要移到
+  `shared/desktop` 并解耦 arch 头。
+- 不把 `desktop64.c` / `hsservices.c` 直接加进 32 位构建。
 - 不为了“让 32 位多几个窗口”复制 64 位后端桩。
 - 不用 `shared_memcpy` / `shared_memset` 替换内核热路径。
 - 不把 `jpeg64.c` 留在 `arch/x86_64` 再以第 8 个白名单文件接进 32 位。
