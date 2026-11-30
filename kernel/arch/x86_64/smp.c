@@ -329,8 +329,11 @@ void smp_timer_tick(void)
      *   ② 每核专属 idle —— 否则 AP 会拿 BSP 的 idle processes[0] 当 old,
      *      把 AP 的栈写进 BSP 的上下文(见 process64 的 proc_bind_cpu_idles)
      * 仍然只在 process64 初始化完成后才允许(process64_ap_sched_ready)。 */
-    extern int process64_get_running_count(void);
-    if (cpu_id != bsp_cpu_id && HS_AP_SCHED_ENABLED && process64_get_running_count() > 1) {
+    /* SB-25/SEC-02: 这里不能再要求 running_count > 1。
+     * 新 fork 子进程入队时自己还是 READY，running_count 仍为 1；
+     * 旧门槛会让 AP 永远不进 schedule，子进程被分到 AP 后无人执行，
+     * 父进程 waitpid 只能拿到 EAGAIN。AP 空闲时 schedule 自己会回 idle。 */
+    if (cpu_id != bsp_cpu_id && HS_AP_SCHED_ENABLED) {
         extern int process64_ap_sched_ready(void);
         extern int process64_schedule(void);
         if (HS_AP_SCHED_ENABLED && process64_ap_sched_ready()) {

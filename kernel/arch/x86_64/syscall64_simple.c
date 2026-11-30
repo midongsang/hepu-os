@@ -71,6 +71,27 @@ void syscall64_set_fork_snap(uint64_t addr)
     syscall64_pcpu()->fork_snap = addr;
 }
 
+/* SB-25: fork trampoline / 父进程恢复的 GS 规范化。
+ *
+ * 必须同时做两件事：
+ *   1) 返回本核的快照槽指针（调用方不再读 %gs:0x10，AP idle 的 GS_BASE 是 0）；
+ *   2) 把 GS_BASE 写回 0、KERNEL_GS_BASE 写回本核 per-CPU，保证随后的
+ *      sysretq 进入用户态时 GS 是用户态值，下一次 syscall 的 swapgs 又能
+ *      正确落回本核槽。
+ *
+ * 不能只靠 swapgs：BSP 在 fork 路径里已经是内核 GS，AP idle 还是用户 GS，
+ * 两者状态相反；按核写 MSR 才是幂等的。 */
+extern void x86_64_write_msr(uint32_t msr, uint64_t value);
+uint64_t syscall64_fork_user_prepare(void)
+{
+    int cpu = syscall_current_cpu();
+    if (cpu < 0 || cpu >= SYSCALL_MAX_CPUS) return 0;
+    uint64_t snap = percpu_data[cpu].fork_snap;
+    x86_64_write_msr(0xC0000101ULL, 0);   /* IA32_GS_BASE */
+    x86_64_write_msr(MSR_KERNEL_GS_BASE, (uint64_t)&percpu_data[cpu]);
+    return snap;
+}
+
 /* 当前核的栈槽地址。entry_64.S 走 %gs:0x00 / %gs:0x08, C 侧统一经这里取,
  * 保证"同一个数据只有一个来源"(旧代码里 g_syscall_*_slot 这个全局单值就是第二个来源)。 */
 uint64_t *syscall64_kstack_slot_ptr(void) { return &syscall64_pcpu()->kernel_stack; }
@@ -224,6 +245,22 @@ void syscall64_init_for_cpu(int cpu, uint64_t kstack_top)
                        sizeof(percpu_data[cpu].reserved[0]));
     for (int i = 0; i < resv_n; i++) percpu_data[cpu].reserved[i] = 0;
 
+    /* SB-25/SEC-02: sysret 的 STAR/LSTAR/SFMASK 是**每核** MSR，不是全局。
+     * 旧实现只在 BSP 的 syscall64_init() 里写，AP 保持 STAR=0；
+     * AP 上 fork trampoline 执行 sysretq 时 CS=0/SS=8，直接 #GP -> double fault。
+     * 这里按核写一遍，保证任何核第一次 sysret 前都有一致的返回选择子。 */
+    /* SB-25/SEC-02: EFER.SCE 也是 sysret 的开关。AP trampoline 只置了 LME，
+     * 没有置 SCE；BSP 的 enable_syscall_extensions() 又只在核 0 跑。
+     * EFER.SCE=0 时 sysretq 按非法指令处理，AP 上第一次 fork 返回就 #UD/#DF。 */
+    {
+        uint64_t efer = x86_64_read_msr(0xC0000080ULL);
+        if (!(efer & 1ULL)) x86_64_write_msr(0xC0000080ULL, efer | 1ULL);
+    }
+    uint64_t star = (0x08ULL << 32) | (0x10ULL << 48);
+    x86_64_write_msr(MSR_STAR, star);
+    x86_64_write_msr(MSR_LSTAR, (uint64_t)syscall_entry_64);
+    x86_64_write_msr(MSR_CSTAR, 0);
+    x86_64_write_msr(MSR_SFMASK, (1 << 8) | (1 << 9) | (1 << 10) | (1 << 14) | (1 << 18));
     x86_64_write_msr(MSR_KERNEL_GS_BASE, (uint64_t)&percpu_data[cpu]);
 }
 

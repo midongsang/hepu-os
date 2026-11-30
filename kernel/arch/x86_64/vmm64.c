@@ -568,6 +568,13 @@ static int vmm64_try_cow(uint64_t cr2)
     return 0;
 }
 
+/* SEC-02: 供内核 copy_to_user 在写 COW 用户页前主动破 COW。
+ * 只处理带 PAGE_COW 标记的 present+user 页；普通只读代码页返回 -1，不误改。 */
+int vmm64_cow_break(uint64_t addr)
+{
+    return vmm64_try_cow(addr);
+}
+
 /* 页错误处理 */
 void vmm64_page_fault_handler(uint64_t error_code, uint64_t cr2)
 {

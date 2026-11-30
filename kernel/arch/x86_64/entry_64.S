@@ -198,10 +198,17 @@ syscall_entry_64:
  * ============================================================================ */
 .global fork_trampoline_64
 fork_trampoline_64:
-    /* R3-7: 从本核 per-CPU 的 %gs:0x10 取"当前进程自己的" fork 快照槽。
-     * 全局单份已经废弃 —— 两个父进程并发 fork 时那份会被互相覆盖，
-     * 子进程会恢复到别人的 rip/rsp。 */
-    movq %gs:0x10, %rax
+    /* SEC-02: 这段在 AP 上从 idle 上下文进入，IF 可能为 1。
+     * 一旦先把 %rsp 换成用户栈，定时器中断会落在“内核态 + 用户栈”的组合上，
+     * 切栈/调度后 sysret 现场被破坏。先 cli，开中断由 sysret 的 R11 恢复。 */
+    cli
+    /* R3-7/SB-25: 不能再用 %gs:0x10 直接取槽。
+     * AP 在 idle 上下文里的 GS_BASE 是 0（只有 KERNEL_GS_BASE 指向 per-CPU），
+     * 直接读会落到用户 GS 的空地址，子进程永远起不来；而且这条路径不是
+     * syscall 入口，不能假定已经 swapgs。改由 C 助手读 per-CPU 数组，并把
+     * GS 状态规范成「用户 GS=0 / KERNEL_GS_BASE=本核 per-CPU」后再 sysret。
+     * 返回值 rax 仍是快照槽指针，后面恢复 GPR 时会被覆盖。 */
+    call syscall64_fork_user_prepare
     testq %rax, %rax
     jz 9f
     /* 0x00 = child_pml4（0 表示沿用当前 CR3） */
@@ -226,9 +233,8 @@ fork_trampoline_64:
     movq 0xa0(%rax), %rsi
     movq 0xa8(%rax), %rdx
     movq 0xb8(%rax), %rbx
-    /* 0x10 = child_rsp */
+    /* 0x10 = child_rsp（GS 已由 helper 规范成用户态） */
     movq 0x10(%rax), %rsp
-    swapgs
     /* 0x08 = child_rip,  0x18 = child_rflags */
     movq 0x08(%rax), %rcx
     movq 0x18(%rax), %r11
@@ -245,7 +251,9 @@ fork_trampoline_64:
  * 我们切到父内核栈, pop GPR, 设 rax=child_pid, sysret回父用户态。 */
 .global fork_return_to_parent
 fork_return_to_parent:
-    movq %gs:0x10, %rax
+    cli
+    andq $-16, %rsp
+    call syscall64_fork_user_prepare
     testq %rax, %rax
     jz 9f
     /* 0x20 = parent_cr3 */
@@ -267,9 +275,8 @@ fork_return_to_parent:
     movq 0xa0(%rax), %rsi
     movq 0xa8(%rax), %rdx
     movq 0xb8(%rax), %rbx
-    /* 0x38 = parent_ustack */
+    /* 0x38 = parent_ustack（GS 已由 helper 规范成用户态） */
     movq 0x38(%rax), %rsp
-    swapgs
     /* 0x28 = parent_rip, 0x30 = parent_rflags, 0x40 = parent_retval */
     movq 0x28(%rax), %rcx
     movq 0x30(%rax), %r11

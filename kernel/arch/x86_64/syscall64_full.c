@@ -1651,7 +1651,7 @@ typedef struct {
     uint64_t parent_retval;     /* 0x40 */
     uint64_t parent_kstack;     /* 0x48 */
     uint64_t parent_gprs[15];   /* 0x50 .. 0xc0 */
-    uint64_t busy;              /* 0xc8 */
+    uint64_t parent_waiting;    /* 0xc8: 父进程停在 sys_fork 等待循环 */
 } fork_snap_t;
 typedef char fork_snap_layout_check[(sizeof(fork_snap_t) == 208) ? 1 : -1];
 
@@ -1712,14 +1712,22 @@ static void sys_exit(int code)
     int _ci = process64_current_index();
     fork_snap_t *_sn = (_ci >= 0 && _ci < FORK_SNAP_SLOTS) ? &g_fork_snaps[_ci] : (fork_snap_t *)0;
     if (_sn && _sn->child_pml4 && _sn->parent_kstack) {
-        vga_puts("[FORK] child exit, return to parent\n");
         /* V0.34.1: 记录子进程退出码到进程表 (zombie) */
         extern int process64_set_zombie(int code);
         process64_set_zombie(code);
         _sn->child_pml4 = 0;
         user_process_cred_fork_leave(_ci);   /* SEC-04: 子进程凭据快照随退出失效 */
-        extern void fork_return_to_parent(void);
-        fork_return_to_parent();
+
+        /* SEC-02: 父进程停在 sys_fork 的等待循环里时，父上下文仍在原核
+         * 使用中；只置 ZOMBIE，让原父核自己从等待循环返回。
+         * 绝不能在这里跨核恢复父上下文，否则同一父进程会被两个核各跑一遍。 */
+        if (_sn->parent_waiting) {
+            vga_puts("[FORK] child exit, parent waiting (zombie only)\n");
+        } else {
+            vga_puts("[FORK] child exit, return to parent\n");
+            extern void fork_return_to_parent(void);
+            fork_return_to_parent();
+        }
     }
 
     /* 如果在用户态，返回到Shell */
@@ -1956,7 +1964,10 @@ static int64_t sys_fork(void)
 
     /* 创建子进程（使用fork_trampoline_64，子进程从syscall返回点继续执行） */
     extern void fork_trampoline_64(void);
-    int child_pid = process64_create("fork_child", fork_trampoline_64, 2);
+    extern int process64_create_suspended(const char *name, void (*entry)(void), int priority);
+    /* SEC-02/SB-25: 必须挂起创建。普通 create 会立刻入队并给 AP 发 IPI，
+     * AP 可能在下面几行填 child_pml4/rip/rsp 之前就 sysretq，拿到全 0 快照。 */
+    int child_pid = process64_create_suspended("fork_child", fork_trampoline_64, 2);
 
     if (child_pid < 0) {
         vga_puts("[SYSCALL] fork() failed: cannot create child\n");
@@ -1989,6 +2000,9 @@ static int64_t sys_fork(void)
     /* 拷贝父进程GPR快照到独立缓冲 (子进程syscall会覆盖内核栈) */
     for (int i = 0; i < 15; i++)
         sn->parent_gprs[i] = ((uint64_t *)g_syscall_kernel_rsp)[i];
+    /* SEC-02: 标记父进程会停在 sys_fork 的等待循环里。子进程退出时看到
+     * 这个标记就只置 ZOMBIE，不再把父上下文搬到子进程所在核恢复。 */
+    sn->parent_waiting = 1;
 
     vga_puts("[SYSCALL] fork() created child pid: ");
     char buf[8];
@@ -2001,11 +2015,33 @@ static int64_t sys_fork(void)
     vga_puts(buf);
     vga_puts("\n");
 
-    /* V0.20.16: 主动让出CPU, 让子进程立刻跑 */
-    extern void process64_yield(void);
-    process64_yield();
+    /* 快照完整后，才允许子进程上目标核。 */
+    {
+        extern void process64_enqueue_pid(int pid);
+        process64_enqueue_pid(child_pid);
+    }
 
-    /* 父进程返回子PID */
+    /* SEC-02/SB-25: 跨核时父进程已经在 BSP 上继续执行，而子进程在 AP 上
+     * 可能还没跑完。此时直接 return child_pid，父进程的 waitpid 只能看到
+     * READY 状态并返回 EAGAIN；更糟的是父进程继续跑用户态，子进程退出时
+     * fork_return_to_parent 又把父进程拉回 fork 返回点，造成两次返回。
+     *
+     * 这里保持与单核一致的契约：父进程在 sys_fork 返回前等待子进程进入
+     * ZOMBIE。等待期间 sti+hlt，让 AP 正常跑子进程；子进程退出只置
+     * ZOMBIE（parent_waiting=1 时不跨核恢复父上下文），本核循环看到
+     * ZOMBIE 后正常返回 child_pid。
+     * 这不是完整 POSIX 并发 fork，但先把跨核双故障和父进程覆盖收口。 */
+    {
+        extern int process64_pid_is_zombie(int pid);
+        while (!process64_pid_is_zombie(child_pid)) {
+            __asm__ volatile("sti; hlt; cli" ::: "memory");
+        }
+        /* 不要在这里清 sn->parent_waiting：子进程可能刚置 ZOMBIE，仍在退出
+         * 路径里；父进程一清 0，子进程随后又会走 fork_return_to_parent，
+         * 重复恢复父上下文。保留 1 到下一次 fork 复用该槽位时自然覆盖。 */
+    }
+
+    /* 父进程返回子PID。 */
     return child_pid;
 }
 

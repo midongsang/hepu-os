@@ -360,11 +360,28 @@ static void add_to_ready_queue_locked(int idx)
     }
 }
 
+/* SB-25: 入队后叫醒目标核。
+ * 没有这一步时，新进程被 create 分到 AP，而 AP 正在 hlt 等下一个定时器；
+ * 父进程紧接着 waitpid/yield，很容易在子进程第一次被调度前就看到 READY。
+ * 只对待运行核发 RESCHEDULE，BSP 自身由调用方继续执行，不发自环 IPI。 */
+static void kick_target_cpu(int idx)
+{
+    extern uint32_t smp_get_current_cpu(void);
+    extern int smp_cpu_is_online(uint32_t cpu_id);
+    extern int smp_ipi_send(int target, int type, uint64_t arg);
+    int target = processes[idx].cpu_id;
+    uint32_t self = smp_get_current_cpu();
+    if (target < 0 || target >= 16 || target == (int)self) return;
+    if (!smp_cpu_is_online((uint32_t)target)) return;
+    smp_ipi_send(target, 1 /* IPI_MSG_RESCHEDULE */, 0);
+}
+
 static void add_to_ready_queue(int idx)
 {
     uint64_t f = sched_lock_acquire();
     add_to_ready_queue_locked(idx);
     sched_lock_release(f);
+    kick_target_cpu(idx);
 }
 
 /* 假定调用方已持 sched_lock */
@@ -495,7 +512,6 @@ int process64_create(const char *name, void (*entry)(void), int priority)
 
     /* 添加到就绪队列 —— 挂起创建的线程从源头就不入队(见 g_create_no_enqueue) */
     if (!g_create_no_enqueue) add_to_ready_queue(idx);
-
     vga_puts("[PROC64] Created process: ");
     vga_puts(processes[idx].name);
     vga_puts(" (pid=");
@@ -797,6 +813,13 @@ static void sched_lock_release(uint64_t f)
 }
 
 /* 优先级调度器（支持per-CPU） */
+static void sec02_ap_sched_evidence(uint32_t cpu, const process_t *p)
+{
+    if (cpu == 0 || proc_is_cpu_idle(p)) return;
+    extern void vga_printf(const char *fmt, ...);
+    vga_printf("[APSCHED] cpu=%x pid=%x\n", (unsigned)cpu, (unsigned)p->pid);
+}
+
 int process64_schedule(void)
 {
     if (!process_initialized) return -1;
@@ -884,6 +907,7 @@ int process64_schedule(void)
         {
             extern void context_switch_64(uint64_t *old_ctx, uint64_t *new_ctx);
             int ret_pid = processes[idx].pid;
+            sec02_ap_sched_evidence(cur_cpu, &processes[idx]);
             sched_lock_release(sched_iflags);
             if (old) {
                 context_switch_64((uint64_t *)&old->context, (uint64_t *)&processes[idx].context);
@@ -900,7 +924,12 @@ int process64_schedule(void)
             for (int i = 0; i < ready_queue_count[prio]; i++) {
                 int cand = ready_queue[prio][i];
                 int ro = processes[cand].running_on;
-                if (ro < 0 || ro == (int)cur_cpu) { pick_pos = i; break; }
+                /* SB-25/SEC-02: 兜底窃取同样必须尊重 cpu_id 归属。
+                 * 旧代码只看 running_on，BSP 会把分配给 AP 的 fork 子进程偷走，
+                 * 于是子进程在父核上跑、AP 永远不执行，跨核路径等于没验证。 */
+                int affinity_ok = (processes[cand].cpu_id == (int)cur_cpu ||
+                                   processes[cand].cpu_id == 0);
+                if ((ro < 0 || ro == (int)cur_cpu) && affinity_ok) { pick_pos = i; break; }
             }
             if (pick_pos < 0) continue;
             int idx = ready_queue[prio][pick_pos];
@@ -928,12 +957,26 @@ int process64_schedule(void)
             {
                 extern void context_switch_64(uint64_t *old_ctx, uint64_t *new_ctx);
                 int ret_pid = processes[idx].pid;
+                sec02_ap_sched_evidence(cur_cpu, &processes[idx]);
                 sched_lock_release(sched_iflags);
                 if (old) {
                     context_switch_64((uint64_t *)&old->context, (uint64_t *)&processes[idx].context);
                 }
                 return ret_pid;
             }
+        }
+    }
+
+    /* SEC-02: AP 定时器每个 tick 都会进来；如果当前进程还在 RUNNING
+     * （尤其是刚 sysret 进用户态、还没执行第一条输出指令的 fork 子进程），
+     * 而队列里没有别的候选，不能把它切回 idle —— 否则子进程只拿到
+     * 不到一个 tick，表现为“APSCHED 有 pid=4，但 CHILD 一行都没有”。
+     * 保持当前上下文继续跑，等它自己 exit/yield 或时间片用完。 */
+    {
+        process_t *cur = process64_get_current();
+        if (cur && cur->state == PROC_STATE_RUNNING && !proc_is_cpu_idle(cur)) {
+            sched_lock_release(sched_iflags);
+            return -1;
         }
     }
 
@@ -963,6 +1006,18 @@ int process64_schedule(void)
 
     sched_lock_release(sched_iflags);
     return -1;  /* 没有可运行的进程 */
+}
+
+/* SB-25/SEC-02: 先挂起创建、填完 fork 快照，再显式入队。
+ * 不允许在 child_pml4/rip/rsp/rflags 还是 0 的时候就把子进程挂上 AP 就绪队列：
+ * AP 会被 RESCHEDULE 立刻叫醒并在 sysretq 时读到全 0 快照，触发 double fault。 */
+void process64_enqueue_pid(int pid)
+{
+    int idx = -1;
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (processes[i].pid == pid && processes[i].state != PROC_STATE_UNUSED) { idx = i; break; }
+    }
+    if (idx >= 0) add_to_ready_queue(idx);
 }
 
 /* 进程让出CPU */
@@ -1158,6 +1213,18 @@ int process64_waitpid(int pid, int *status)
     }
     /* 没找到: 非阻塞返回 -ECHILD */
     return -10;
+}
+
+/* SEC-02: 只查询状态，不回收。fork 父进程在返回用户态前用它等子进程退出；
+ * 不能用 process64_waitpid()，那会把 ZOMBIE 立刻回收成 UNUSED，
+ * 随后子进程的 fork_return_to_parent 还在用同一份快照，父进程再 waitpid 就 ECHILD。 */
+int process64_pid_is_zombie(int pid)
+{
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (processes[i].state == PROC_STATE_UNUSED) continue;
+        if (processes[i].pid == pid) return processes[i].state == PROC_STATE_ZOMBIE;
+    }
+    return 0;
 }
 
 /* 列出所有进程 */
