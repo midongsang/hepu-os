@@ -224,7 +224,7 @@ void mac_audit_dump(void)
 static int mac_file_write(const char *path, const char *buf, int len)
 {
     extern int ext2_path_create_v2(const char *, uint16_t);
-    extern int ext2_vfs_write(vfs_node_t *, uint32_t, const void *, uint32_t);
+    extern int ext2_vfs_write_core(vfs_node_t *, uint32_t, const void *, uint32_t);
     /* V4.43-E88: 先删旧文件再重建——ext2_write_data 不截断 i_size,
      * 短写覆盖长文件会残留旧尾部数据 (del 后 save 重启规则又回来的根因) */
     extern int ext2_path_unlink_v2(const char *);
@@ -249,7 +249,7 @@ static int mac_file_write(const char *path, const char *buf, int len)
     memset(&tmp_node, 0, sizeof(tmp_node));
     strncpy(tmp_node.name, path + 1, VFS_MAX_NAME - 1);
     tmp_node.inode_num = (uint32_t)cr;
-    return ext2_vfs_write(&tmp_node, 0, buf, (uint32_t)len);
+    return ext2_vfs_write_core(&tmp_node, 0, buf, (uint32_t)len);
 }
 
 /* 内部 helper: 从 ext2 数据盘读规则文件 (不存在返回 -1) */

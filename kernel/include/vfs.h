@@ -54,13 +54,32 @@ typedef enum {
 struct vfs_node;
 typedef struct vfs_node vfs_node_t;
 
-/* 文件操作接口 */
-typedef struct {
+/* 文件操作接口（v1 冻结契约, 见 docs/design/UNIX_LESSONS.md 第一节）
+ *
+ * 四条铁律:
+ * 1. read/write 的 ubuf 永远是用户态指针: 注册到本表的 read/write 实现
+ *    必须经由 copy_from_user/copy_to_user 与内核暂存缓冲搬运, 不得直接
+ *    解引用 ubuf (不得出现 *(uint32_t*)ubuf / ubuf[i] / memcpy(...,ubuf,...))。
+ * 2. 短读写通过返回值回报已搬运字节数 (>=0); 负值为错误码。v1 沿用 int
+ *    字节数 ABI, *done 出参留待 v2 结构化。
+ * 3. 字段只增不改: v1 之后新增能力走 ioctl, 或追加在结构体尾部。
+ * 4. 本表为编译期常量 (const), 不允许运行时替换函数指针。
+ *
+ * 通道划分:
+ *   - 用户通道: vfs_read/vfs_write (syscall 入口), ubuf 为用户指针;
+ *   - 内核内部通道: vfs_read_kernel/vfs_write_kernel, kbuf 为内核缓冲,
+ *     直调 read_core/write_core, 不做用户指针校验与拷贝。
+ */
+typedef struct vfs_file_ops {
     int (*open)(vfs_node_t *node, int flags);
     int (*close)(vfs_node_t *node);
-    int (*read)(vfs_node_t *node, uint32_t offset, void *buf, uint32_t size);
-    int (*write)(vfs_node_t *node, uint32_t offset, const void *buf, uint32_t size);
+    int (*read)(vfs_node_t *node, uint32_t offset, void *ubuf, uint32_t size);
+    int (*write)(vfs_node_t *node, uint32_t offset, const void *ubuf, uint32_t size);
     int (*ioctl)(vfs_node_t *node, uint32_t cmd, uint32_t arg);
+    /* v1 尾部追加（铁律3: 只增不改）——内核内部通道核心实现。
+     * kbuf 为内核缓冲, 由调用方保证安全; NULL 表示该设备未提供内部通道。 */
+    int (*read_core)(vfs_node_t *node, uint32_t offset, void *kbuf, uint32_t size);
+    int (*write_core)(vfs_node_t *node, uint32_t offset, const void *kbuf, uint32_t size);
 } vfs_file_ops_t;
 
 /* VFS 节点 (inode) */
@@ -82,8 +101,8 @@ struct vfs_node {
     vfs_node_t *next;       /* 同级链表 */
     vfs_node_t *parent;
 
-    /* 文件操作 */
-    vfs_file_ops_t *ops;
+    /* 文件操作（铁律4: ops 表编译期常量, vnode 只持有 const 指针） */
+    const vfs_file_ops_t *ops;
 
     /* 私有数据 (文件系统特定) */
     void *private_data;
@@ -121,8 +140,22 @@ int vfs_bind_stdio(vfs_node_t *node);
 int vfs_open(const char *path, int flags);
 int vfs_close(int fd);
 int vfs_path_busy(const char *path);
-int vfs_read(int fd, void *buf, uint32_t size);
-int vfs_write(int fd, const void *buf, uint32_t size);
+int vfs_read(int fd, void *ubuf, uint32_t size);
+int vfs_write(int fd, const void *ubuf, uint32_t size);
+
+/* 内核内部通道: 调用方传入内核缓冲, 直调 ops 的 *_core, 不做用户指针校验。
+ * 仅供 ELF/initrd 加载、字体加载、安装器等内核内部访问使用; syscall 入口
+ * 一律走 vfs_read/vfs_write 用户通道。 */
+int vfs_read_kernel(int fd, void *kbuf, uint32_t size);
+int vfs_write_kernel(int fd, const void *kbuf, uint32_t size);
+
+/* ops 注册函数共用的用户通道包装: core 读/写入内核暂存缓冲后, 由包装
+ * 经 copy_to_user/copy_from_user 与 ubuf 交换。仅供各 ops 表的 read/write
+ * 包装函数调用, 不作为普通文件 API。 */
+int vfs_op_read_user(vfs_node_t *node, uint32_t offset, void *ubuf, uint32_t size,
+                     int (*core)(vfs_node_t *, uint32_t, void *, uint32_t));
+int vfs_op_write_user(vfs_node_t *node, uint32_t offset, const void *ubuf, uint32_t size,
+                      int (*core)(vfs_node_t *, uint32_t, const void *, uint32_t));
 int vfs_lseek(int fd, int32_t offset, int whence);
 int vfs_fsize(int fd);
 

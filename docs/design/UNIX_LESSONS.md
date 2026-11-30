@@ -39,6 +39,8 @@ struct vfs_file_ops {
 - 新增一个"只读设备"驱动，只需要实现 `open/read/close` 三个函数，不改任何调用方代码；
 - CI 静态检查通过（0 处直接解引用 `ubuf`）。
 
+落地记录与证据：[VFS_CONTRACT_LANDING.md](./VFS_CONTRACT_LANDING.md)。
+
 ---
 
 ## 二、权限校验收口到一个点 + 每次拒绝留痕
