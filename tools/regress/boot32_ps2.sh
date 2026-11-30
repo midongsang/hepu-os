@@ -9,13 +9,15 @@
 #
 # 链路：
 #   1. 启动菜单用 PS/2 键盘选中 32 位
-#   2. 桌面取帧
-#   3. PS/2 鼠标相对位移分段移动，真实点击 Settings 导航项进入 System 页
+#   2. 桌面取帧（顶栏/dock/时钟/侧栏目视判读）
+#   3. PS/2 鼠标相对位移分段移动，真实点击 Settings 导航进入 System 页
 #      （命中由桌面侧 hs_ui_hit 判定，状态变化落到 g_settings_page）
-#   4. F12 打开终端输入行；Ctrl+Space 切换 IME；键入拼音 nihao；数字 1 选词上屏
+#   4. System 页语言往返（中文 → 英文 → 中文），各取一张截图
+#   5. Settings 标签页往返：系统 → 面板 → 输入 → 系统，各取一张截图
+#   6. F12 打开终端；Ctrl+Space 切换 IME；键入拼音 nihao；数字 1 选词上屏
 #
 # 纪律：只 kill 自己 pidfile 的进程；QEMU 全程 flock /tmp/hepu-qemu.lock；
-# 不在纯 PS/2 实例上挂任何 USB 设备兜底；不生效的步骤如实记 FAIL/UNKNOWN。
+# 不在纯 PS/2 实例上挂任何 USB 设备兜底；不生效的步骤如实记 0/FAIL。
 #
 # 用法:
 #   HEPU_EV=<证据目录> HEPU_VNC=5903 bash tools/regress/boot32_ps2.sh
@@ -67,7 +69,21 @@ fi
 
 # 判据状态（0=未通过/未验证，1=通过）
 PS2_KBD=0; PS2_MOUSE=0; BOOT32=0; DESKTOP=0
-SETTINGS_NAV=0; TERMINAL=0; IME_TOGGLE=0; IME_ZH=0; COMMITTED=0
+SETTINGS_NAV=0; LANG_TOGGLE=0; NAV_PANEL=0; NAV_INPUT=0; NAV_SYSTEM_R3=0
+TERMINAL=0; IME_TOGGLE=0; IME_ZH=0; COMMITTED=0
+
+# 假定光标位置（内核鼠标初始 160,100）；每次点击后由脚本推进。
+LX=160; LY=100
+ps2click() {
+  local x=$1 y=$2
+  if [ -S "$QMP" ]; then
+    python3 "$REGRESS_DIR/ps2_rel.py" "$QMP" "$x" "$y" "$LX" "$LY" click || true
+    LX=$x; LY=$y
+  else
+    log "FAIL: QMP socket 不存在，无法发送 PS/2 相对位移"
+  fi
+  sleep 2
+}
 
 # ---- 1) 引导菜单：PS/2 键盘取帧 ----
 sleep 7
@@ -102,27 +118,46 @@ grep -aq "KEYBD32.*PS/2\|PS/2 keyboard" "$SER" && PS2_KBD=1
 grep -aq "MOUSE32\|PS/2 mouse" "$SER" && PS2_MOUSE=1
 log "PS/2 init: kbd=$PS2_KBD mouse=$PS2_MOUSE"
 
-# ---- 4) PS/2 鼠标：真实点击 Settings 的 System 导航项 ----
-# 命中坐标沿用 M6 32 位实测口径（System 行 800,300；视觉与命中区有约 50px 水平偏移）。
-if [ -S "$QMP" ]; then
-  python3 "$REGRESS_DIR/ps2_rel.py" "$QMP" 800 300 1920 1080 click || true
-  sleep 2
-  if grep -aqE "SETTINGS32\] nav page=0?x?2|SETTINGS32\] nav page=2" "$SER"; then
-    SETTINGS_NAV=1; log "Settings System 导航命中（nav page=2）"
-  else
-    log "WARN: 未捕获 nav page=2 标记，见截图目视判定"
-  fi
-  q_dump "$OUT/02-settings-system.ppm" "$OUT/02-settings-system.png" || true
+# ---- 4) 点击 Settings「系统」导航（idx=2），System 页中文截图 ----
+# 命中坐标沿用既有 32 位实测口径：System 行 800,300。
+ps2click 800 300
+if grep -aqE "SETTINGS32\] nav page=0?x?2|SETTINGS32\] nav page=2" "$SER"; then
+  SETTINGS_NAV=1; log "Settings System 导航命中（nav page=2）"
 else
-  log "FAIL: QMP socket 不存在，无法发送 PS/2 相对位移"
+  log "WARN: 未捕获 nav page=2 标记，见截图目视判定"
 fi
+q_dump "$OUT/02-settings-system-zh.ppm" "$OUT/02-settings-system-zh.png" || true
 
-# ---- 5) F12 打开终端输入行 ----
+# ---- 5) System 页语言往返：中文 → 英文 → 中文（语言行命中 900,414）----
+ps2click 900 414
+if grep -aq "SETTINGS32\] language toggled" "$SER"; then
+  LANG_TOGGLE=1; log "语言行切换命中"
+else
+  log "WARN: 未捕获 language toggled 标记"
+fi
+q_dump "$OUT/03-settings-system-en.ppm" "$OUT/03-settings-system-en.png" || true
+ps2click 900 414
+q_dump "$OUT/04-settings-system-zh-back.ppm" "$OUT/04-settings-system-zh-back.png" || true
+
+# ---- 6) 标签页往返：系统(2) → 面板(1) → 输入(7) → 系统(2) ----
+ps2click 800 260
+grep -aqE "SETTINGS32\] nav page=0?x?1|SETTINGS32\] nav page=1" "$SER" && NAV_PANEL=1
+q_dump "$OUT/05-settings-panel.ppm" "$OUT/05-settings-panel.png" || true
+
+ps2click 800 452
+grep -aqE "SETTINGS32\] nav page=0?x?7|SETTINGS32\] nav page=7" "$SER" && NAV_INPUT=1
+q_dump "$OUT/06-settings-input.ppm" "$OUT/06-settings-input.png" || true
+
+ps2click 800 300
+grep -aqE "SETTINGS32\] nav page=0?x?2|SETTINGS32\] nav page=2" "$SER" && NAV_SYSTEM_R3=1
+q_dump "$OUT/07-settings-system-r3.ppm" "$OUT/07-settings-system-r3.png" || true
+
+# ---- 7) F12 打开终端输入行 ----
 q_sendkey f12; sleep 3
 if grep -aq "Terminal 32-bit\|S1T" "$SER" || q_alive; then TERMINAL=1; fi
-q_dump "$OUT/03-terminal.ppm" "$OUT/03-terminal.png" || true
+q_dump "$OUT/08-terminal.ppm" "$OUT/08-terminal.png" || true
 
-# ---- 6) Ctrl+Space 切换 IME（组合键是否被内核接收，以 [IME] mode= 串口标记为准）----
+# ---- 8) Ctrl+Space 切换 IME（组合键是否被内核接收，以 [IME] mode= 串口标记为准）----
 # 起始模式由 ime.conf 默认 ZH；按两次回到 ZH（ZH→EN→ZH），保证随后拼音可上屏。
 q_sendkey ctrl-spc; sleep 2
 grep -aq "IME\] mode=" "$SER" && IME_TOGGLE=1
@@ -130,18 +165,23 @@ q_sendkey ctrl-spc; sleep 2
 grep -aq "IME\] mode=" "$SER" && IME_TOGGLE=1
 grep -aq "IME\] mode=zh" "$SER" && IME_ZH=1
 
-# ---- 7) 键入拼音 nihao，候选上屏（候选条以 04 截图目视判读）----
+# ---- 9) 键入拼音 nihao，候选上屏（候选条以 09 截图目视判读）----
 q_send_text "nihao"; sleep 2
-q_dump "$OUT/04-ime-candidates.ppm" "$OUT/04-ime-candidates.png" || true
+q_dump "$OUT/09-ime-candidates.ppm" "$OUT/09-ime-candidates.png" || true
 
-# ---- 8) 数字 1 选词上屏；串口 [IME] commit: 为提交旁证 ----
+# ---- 10) 数字 1 选词上屏；串口 [IME] commit: 为提交旁证 ----
 q_sendkey 1; sleep 1
-q_dump "$OUT/05-ime-committed.ppm" "$OUT/05-ime-committed.png" || true
+q_dump "$OUT/10-ime-committed.ppm" "$OUT/10-ime-committed.png" || true
 grep -aq "IME\] commit:" "$SER" && COMMITTED=1
 
 # 回车执行一行（终端回显可作旁证）
 q_sendkey ret; sleep 2
-q_dump "$OUT/06-terminal-after.ppm" "$OUT/06-terminal-after.png" || true
+q_dump "$OUT/11-terminal-after.ppm" "$OUT/11-terminal-after.png" || true
+
+# ---- 池回归 / 崩溃标记统计（整段 ser.log）----
+POOL_FULL=$(grep -ac "HPD32-POOL" "$SER" || true)
+CRASH_COUNT=$(grep -acE "UEXC|CRASH-FRAME" "$SER" || true)
+log "HPD32-POOL full=$POOL_FULL  crash=$CRASH_COUNT"
 
 # ---- 状态落盘 ----
 {
@@ -152,13 +192,19 @@ q_dump "$OUT/06-terminal-after.ppm" "$OUT/06-terminal-after.png" || true
   echo "BOOT32=$BOOT32"
   echo "DESKTOP=$DESKTOP"
   echo "SETTINGS_NAV=$SETTINGS_NAV"
+  echo "LANG_TOGGLE=$LANG_TOGGLE"
+  echo "NAV_PANEL=$NAV_PANEL"
+  echo "NAV_INPUT=$NAV_INPUT"
+  echo "NAV_SYSTEM_R3=$NAV_SYSTEM_R3"
   echo "TERMINAL=$TERMINAL"
   echo "IME_TOGGLE=$IME_TOGGLE"
   echo "IME_ZH=$IME_ZH"
   echo "COMMITTED=$COMMITTED"
+  echo "POOL_FULL=$POOL_FULL"
+  echo "CRASH_COUNT=$CRASH_COUNT"
   echo "VNC=:$VNCPORT"
   echo "INST=$INST"
-  echo "NOTE: 候选条存在与否见 04-ime-candidates.png 目视判读；串口无候选渲染日志。"
+  echo "NOTE: 候选条存在与否见 09-ime-candidates.png 目视判读；串口无候选渲染日志。"
   echo "NOTE: IME_TOGGLE=1 表示 Ctrl+Space 组合键被内核接收并产生 [IME] mode= 标记；"
   echo "      IME_ZH=1 表示第二次切回 ZH。未通过项如实保留 0，未用 USB 设备兜底。"
 } > "$STATE"
