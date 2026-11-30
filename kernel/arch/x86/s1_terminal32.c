@@ -443,6 +443,13 @@ void s1_terminal_poll(void)
             hpdesk_mark_dirty();
             continue;
         }
+        {
+            extern int hpdesk32_account_key(int);
+            if (hpdesk32_account_key((int)c)) {
+                hpdesk_mark_dirty();
+                continue;
+            }
+        }
         if ((unsigned char)c == 0x94) { s1_terminal_create(); continue; }  /* F12 */
         if (!s1_terminal_is_open()) continue;
         if (!s1_win) continue;

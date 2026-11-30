@@ -70,6 +70,22 @@ int auth32_verify_password_for_uid(int uid, const char *password)
     return memcmp(hash, password_hashes[uid], 32) == 0 ? 1 : 0;
 }
 
+/* 32 位 account.conf 加载：直接写入已算好的 SHA-256，避免把 hex 再当明文
+ * 走一次 hash_password。只给当前 uid 用，32 位多用户模型仍是 OPEN-08 边界。 */
+int auth32_set_password_hash_for_uid(int uid, const uint8_t hash[32])
+{
+    if (uid < 0 || uid >= 16 || !hash) return -1;
+    memcpy(password_hashes[uid], hash, 32);
+    password_set[uid] = 1;
+    return 0;
+}
+
+int auth32_has_password_for_uid(int uid)
+{
+    if (uid < 0 || uid >= 16) return 0;
+    return password_set[uid] != 0;
+}
+
 u32 sys_getuid(u32 arg1, u32 arg2, u32 arg3, u32 arg4)
 {
     (void)arg1; (void)arg2; (void)arg3; (void)arg4;

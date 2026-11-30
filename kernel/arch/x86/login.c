@@ -74,19 +74,18 @@ int login_is_active(void)
 
 /* 认证用户
  *
- * 已知缺口（审计 P0）：32 位的 mu_user_t 结构里没有密码/hash 字段，
- * multi_user 也没有任何密码存储与校验实现，所以这里无法真校验。
- * 原来的写法是 (void)password 之后直接 return 0 —— 调用方看到"成功"，
- * 看起来像校验通过，实际什么都没验，这是最危险的一种假实现。
- *
- * 现在保留"未设密码即放行"的既有行为(避免破坏 32 位 OOBE/多用户流程)，
- * 但每次都打一行明确的未实现警告，并区分返回值语义，不再静默假装成功。
- * 真要接校验，得先给 mu_user_t 加 hash 字段 + 持久化，属独立工程。 */
+ * 32 位账户密码已由 auth64_compat32.c 接到 /account.conf + SHA-256。
+ * 没有 account.conf 时保持旧的无密码行为；一旦配置了密码，这里必须真实校验。
+ */
 int login_authenticate(int user_id, const char *password)
 {
-    (void)password;
-    vga_printf("[LOGIN] WARNING: password verification NOT implemented (32-bit), user %d admitted without checking\n", user_id);
-    /* 调用系统调用验证密码（通过multi_user） */
+    extern void auth64_init(void);
+    extern int auth64_is_configured(void);
+    extern int auth64_verify_password(const char *pass);
+    extern int auth32_verify_password_for_uid(int uid, const char *password);
+    extern int auth32_has_password_for_uid(int uid);
+    extern int hepu_current_uid(void);
+
     mu_user_t user;
     if (mu_user_get(user_id, &user) != 0) {
         strncpy(error_msg, "用户不存在", 127);
@@ -94,8 +93,27 @@ int login_authenticate(int user_id, const char *password)
         return -1;
     }
 
-    /* 如果用户没有设置密码，直接通过 */
-    /* 简化：无密码用户直接登录 */
+    auth64_init();
+    if (!auth64_is_configured()) {
+        vga_printf("[LOGIN] no account password configured, user %d admitted\n", user_id);
+        return 0;
+    }
+
+    if (user_id == hepu_current_uid()) {
+        if (!auth64_verify_password(password)) {
+            strncpy(error_msg, "密码错误", 127);
+            error_timer = 100;
+            vga_printf("[LOGIN] password rejected for user %d\n", user_id);
+            return -1;
+        }
+    } else if (!auth32_has_password_for_uid(user_id) ||
+               !auth32_verify_password_for_uid(user_id, password)) {
+        strncpy(error_msg, "密码错误", 127);
+        error_timer = 100;
+        vga_printf("[LOGIN] password rejected for user %d\n", user_id);
+        return -1;
+    }
+
     vga_printf("[LOGIN] User %d authenticated: %s\n", user_id, user.name);
     return 0;
 }
@@ -159,26 +177,35 @@ int login_lock_screen(void)
 
 /* 解锁屏幕
  *
- * 同上：没有可比的密码，这里"解锁"等于无条件解锁。
- * 保留行为、打警告，避免被当成已验证。 */
+ * 与 login_authenticate 同口径：无 account.conf 时保持旧行为；已配置密码
+ * 时用 auth64_verify_password 校验当前账户。
+ */
 int login_unlock_screen(const char *password)
 {
-    (void)password;
-    vga_puts("[LOGIN] WARNING: screen unlock NOT verifying password (32-bit)\n");
-    /* 验证当前用户密码 */
+    extern void auth64_init(void);
+    extern int auth64_is_configured(void);
+    extern int auth64_verify_password(const char *pass);
+
     mu_user_t current;
-    if (mu_user_get_current(&current) == 0) {
-        /* 简化：无密码直接解锁 */
-        locked = 0;
-        login_active = 0;
-        login_state = LOGIN_STATE_USER_SELECT;
-        vga_puts("[LOGIN] Screen unlocked\n");
-        return 0;
+    auth64_init();
+    if (mu_user_get_current(&current) != 0) {
+        strncpy(error_msg, "解锁失败", 127);
+        error_timer = 100;
+        return -1;
     }
 
-    strncpy(error_msg, "解锁失败", 127);
-    error_timer = 100;
-    return -1;
+    if (auth64_is_configured() && !auth64_verify_password(password)) {
+        strncpy(error_msg, "密码错误", 127);
+        error_timer = 100;
+        vga_puts("[LOGIN] screen unlock password rejected (32-bit)\n");
+        return -1;
+    }
+
+    locked = 0;
+    login_active = 0;
+    login_state = LOGIN_STATE_USER_SELECT;
+    vga_puts("[LOGIN] Screen unlocked\n");
+    return 0;
 }
 
 /* 是否锁定 */
