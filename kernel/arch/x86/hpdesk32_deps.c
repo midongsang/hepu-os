@@ -14,12 +14,10 @@ extern void serial_puts(uint16_t port, const char *s);
 #include "../x86_64/png64.h"
 
 static int g_d_cpu = 0;
-static int g_d_mem = 0;
 static int g_d_hs_cpu = 0;
 static int g_d_hs_mem = 0;
 static int g_d_ub = 0;
 static int g_d_drv = 0;
-static int g_d_smp = 0;
 
 static void note(const char *what)
 {
@@ -123,8 +121,16 @@ int drv_mgr_update(void)      { if (!g_d_drv) { g_d_drv = 1; note("drv_mgr_updat
 int e1000_link_status(void)   { return 0; }
 int dhcp64_is_bound(void)     { return 0; }
 
-/* SMP 核数: 32 位用自己那套 */
-uint32_t smp_get_cpu_count(void) { if (!g_d_smp) { g_d_smp = 1; note("smp_get_cpu_count=1"); } return 1; }
+/* SMP 核数: 接 32 位自己的 SMP 框架 (kernel/sched/smp.c)。
+ * 32 位启动路径只跑 smp_init() 把 BSP(CPU0) 置 online, 没有 AP INIT-SIPI
+ * 启动流程, smp_cpu_count() 恒返回 1 —— 这是 32 位内核真实的在线核数,
+ * 不再是桌面侧写死的常量桩。 */
+uint32_t smp_get_cpu_count(void)
+{
+    extern int smp_cpu_count(void);
+    int n = smp_cpu_count();
+    return (uint32_t)(n > 0 ? n : 1);
+}
 
 /* 注册表由 arch/x86/registry32.c 提供真实键值表 + ime.conf 持久化。
  * 这里不再保留空值桩，否则 l10n64/hs_ime 永远读到默认值。 */
@@ -210,7 +216,7 @@ int ext2_64_read_file(const char *path, uint8_t *buffer, uint32_t max_size)
 }
 
 /* ---------------------------------------------------------------------------
- * 桌面离屏层专用池
+ * 桌面离屏层专用池（可回收：空闲链 + 相邻块合并）
  *
  * 为什么不用 kmalloc: 32 位 kheap 实测有结构性问题 —— 早期分配之后链表只剩
  * 前 ~101KB 的 9 个 used 块, 后面 31.9MB 永远回不到链表(maxfree=0),
@@ -219,10 +225,57 @@ int ext2_64_read_file(const char *path, uint8_t *buffer, uint32_t max_size)
  *
  * 4MB: 顶栏 691KB + 灵动岛 + dock + 时钟 + 侧栏(750x900x4=2.7MB)。
  * 64 位不走这条路径。
+ *
+ * 历史问题（2026-11-30 修复）: 早期实现是纯 bump 分配器, 只增不减、没有
+ * 释放接口；层几何一变就旧块泄漏、新块再 bump, 几帧内池顶到 0x3FC780,
+ * 之后每帧都打 [HPD32-POOL] full 并回退直绘。现在改为带空闲链的可回收
+ * 分配器: 释放的块回链并与相邻空闲块合并; 分配先 first-fit 复用空闲块,
+ * 不够再从池顶 bump。配合 hs_layer_t 的容量复用(见 hpdesk.c hs_layer_ensure),
+ * 时钟/顶栏等层的位置或宽度抖动不再产生新分配。
  * ------------------------------------------------------------------------- */
 #define HPD32_POOL_BYTES (4u * 1024u * 1024u)
-static uint8_t  s_hpd32_pool[HPD32_POOL_BYTES];
-static uint32_t s_hpd32_pool_used;
+static uint8_t  s_hpd32_pool[HPD32_POOL_BYTES] __attribute__((aligned(64)));
+
+typedef struct h32_hdr_t {
+    uint32_t        total;    /* 整块字节数（含头），64 对齐 */
+    uint32_t        free;      /* 1 = 在空闲链上 */
+    struct h32_hdr_t *next;
+    struct h32_hdr_t *prev;
+} h32_hdr_t;
+
+#define HPD32_HDR_PAD  (((uint32_t)sizeof(h32_hdr_t) + 63u) & ~63u)
+#define HPD32_MIN_BLOCK (HPD32_HDR_PAD + 64u)
+
+static h32_hdr_t *s_free_head;
+static uint32_t s_hpd32_pool_used;   /* 池顶高水位（bump 出去的字节，不回收） */
+static uint32_t s_hpd32_now_used;    /* 当前在用字节（含块头） */
+
+static void hpd32_list_remove(h32_hdr_t *b)
+{
+    if (b->prev) b->prev->next = b->next; else s_free_head = b->next;
+    if (b->next) b->next->prev = b->prev;
+    b->next = b->prev = 0;
+}
+
+static void hpd32_list_push(h32_hdr_t *b)
+{
+    b->prev = 0;
+    b->next = s_free_head;
+    if (s_free_head) s_free_head->prev = b;
+    s_free_head = b;
+}
+
+/* 按地址在已布局块里线性查找（块数量很少，线性扫描足够） */
+static h32_hdr_t *hpd32_block_at(uint8_t *addr)
+{
+    uint8_t *cur = s_hpd32_pool;
+    while (cur < s_hpd32_pool + s_hpd32_pool_used) {
+        h32_hdr_t *h = (h32_hdr_t *)cur;
+        if ((uint8_t *)h == addr) return h;
+        cur += h->total;
+    }
+    return 0;
+}
 
 uint8_t *hpdesk32_layer_pool_alloc(uint32_t bytes)
 {
@@ -231,15 +284,77 @@ uint8_t *hpdesk32_layer_pool_alloc(uint32_t bytes)
 
     if (bytes == 0) return 0;
     bytes = (bytes + 63u) & ~63u;          /* 64 字节对齐 */
-    if (s_hpd32_pool_used + bytes > HPD32_POOL_BYTES) {
+    uint32_t need = HPD32_HDR_PAD + bytes;
+
+    /* first-fit：先复用空闲链上的块 */
+    for (h32_hdr_t *b = s_free_head; b; b = b->next) {
+        if (b->total < need) continue;
+        hpd32_list_remove(b);
+        uint32_t rem = b->total - need;
+        if (rem >= HPD32_MIN_BLOCK) {
+            h32_hdr_t *nb = (h32_hdr_t *)((uint8_t *)b + need);
+            nb->total = rem; nb->free = 1; nb->next = nb->prev = 0;
+            b->total = need;
+            hpd32_list_push(nb);
+        }
+        b->free = 0;
+        s_hpd32_now_used += b->total;
+        return (uint8_t *)b + HPD32_HDR_PAD;
+    }
+
+    /* 空闲链放不下，从池顶 bump */
+    if (s_hpd32_pool_used + need > HPD32_POOL_BYTES) {
         serial_puts(0x3F8, "[HPD32-POOL] full, req=");
         serial_puthex(0x3F8, bytes);
         serial_puts(0x3F8, " used=");
+        serial_puthex(0x3F8, s_hpd32_now_used);
+        serial_puts(0x3F8, " highwater=");
         serial_puthex(0x3F8, s_hpd32_pool_used);
         serial_puts(0x3F8, "\n");
         return 0;
     }
-    uint8_t *p = s_hpd32_pool + s_hpd32_pool_used;
-    s_hpd32_pool_used += bytes;
-    return p;
+    h32_hdr_t *b = (h32_hdr_t *)(s_hpd32_pool + s_hpd32_pool_used);
+    b->total = need; b->free = 0; b->next = b->prev = 0;
+    s_hpd32_pool_used += need;
+    s_hpd32_now_used += need;
+    return (uint8_t *)b + HPD32_HDR_PAD;
+}
+
+/* 回收一块（指针来自 hpdesk32_layer_pool_alloc）。回空闲链并与物理相邻的
+ * 空闲块合并；对静态池指针调用，不走 kheap。 */
+void hpdesk32_layer_pool_free(uint8_t *p)
+{
+    h32_hdr_t *b;
+    h32_hdr_t *nxt;
+    h32_hdr_t *prev = 0;
+    h32_hdr_t *h;
+    uint8_t *cur;
+
+    if (!p) return;
+    b = (h32_hdr_t *)(p - HPD32_HDR_PAD);
+    if ((uint8_t *)b < s_hpd32_pool ||
+        (uint8_t *)b >= s_hpd32_pool + HPD32_POOL_BYTES) return;
+
+    s_hpd32_now_used -= b->total;
+    b->free = 1;
+
+    /* 向后合并 */
+    nxt = hpd32_block_at((uint8_t *)b + b->total);
+    if (nxt && nxt->free) {
+        hpd32_list_remove(nxt);
+        b->total += nxt->total;
+    }
+    /* 向前合并：找尾部紧贴 b 的前一块 */
+    cur = s_hpd32_pool;
+    while (cur < s_hpd32_pool + s_hpd32_pool_used) {
+        h = (h32_hdr_t *)cur;
+        if ((uint8_t *)h + h->total == (uint8_t *)b) { prev = h; break; }
+        cur += h->total;
+    }
+    if (prev && prev->free) {
+        hpd32_list_remove(prev);
+        prev->total += b->total;
+        b = prev;
+    }
+    hpd32_list_push(b);
 }

@@ -483,6 +483,11 @@ int hepu_init_phase(init_phase_t phase)
             { extern void serial_puts(uint16_t, const char *); serial_puts(0x3F8, "[APPS] 4/7: kernel/drivers/userland...\n"); }
             kernel_opt_init(); drivers2_init(); appeco_init();
             kernel_core_init(); drivers_real_init();
+#ifdef __i386__
+            /* 32 位：把真实探测/初始化的子系统回填共享驱动注册表，
+             * Settings System 页的驱动数由此读取（64 位不进此分支）。 */
+            { extern void drv_register_all32(void); drv_register_all32(); }
+#endif
             userland_init(); bootchain_init(); kdebug_init();
             kperf_init(); distributed_init(); hdpk_init();
             device_support_init();

@@ -4771,29 +4771,48 @@ static int hs_panel_bounds(int idx, int *ox, int *oy, int *ow, int *oh)
 }
 
 /* V0.59.18 面板层表面(单层试验: 先只做控制中心, 验证隔离机制本身是否成立) */
-typedef struct { void *surf; int w, h, x, y; int valid; } hs_layer_t;
+typedef struct { void *surf; int w, h, x, y, cap_w, cap_h; int valid; } hs_layer_t;
 static hs_layer_t g_ly_cc, g_ly_notify;
 static hs_layer_t g_ly_tb, g_ly_island, g_ly_dock, g_ly_clock, g_ly_sidebar;
 
 static void *hs_layer_ensure(hs_layer_t *L, int x, int y, int w, int h)
 {
     if (w <= 0 || h <= 0) return 0;
-    if (L->surf && L->w == w && L->h == h && L->x == x && L->y == y) return L->surf;
-    if (L->surf) { kfree(L->surf); L->surf = 0; }
 #if defined(__i386__)
     /* P1-4: 32 位的 kheap 有一个结构性 bug —— 早期某次分配之后, 链表只剩
      * 前 ~101KB 的 9 个 used 块, 后面 31.9MB 再也没回到链表(maxfree=0)。
      * 直接在 kmalloc 上要 691KB 的离屏层必然失败([LY] no surface)。
      * 这里给桌面开一块专用静态池(BSS, 不占 bin 体积), 绕开 kheap。
-     * 64 位不受影响 —— 整段在 __i386__ 内。 */
+     * 64 位不受影响 —— 整段在 __i386__ 内。
+     *
+     * 2026-11-30: 池是静态 BSS, 不能对池指针调 kfree（kheap 会按
+     * ptr-HEADER_SIZE 读 magic, 属于误释放）。层记录容量 cap_w/cap_h:
+     * 新尺寸不超过容量就复用原 surface, 只更新位置/尺寸; 超过容量才把旧块
+     * 交回池分配器回收、再重新分配。时钟宽度/位置抖动、顶栏侧栏定位变化
+     * 都不再持续消耗池。 */
     extern uint8_t *hpdesk32_layer_pool_alloc(uint32_t bytes);
+    extern void hpdesk32_layer_pool_free(uint8_t *p);
+    if (L->surf) {
+        if (w <= L->cap_w && h <= L->cap_h) {
+            L->w = w; L->h = h; L->x = x; L->y = y; L->valid = 0;
+            return L->surf;
+        }
+        hpdesk32_layer_pool_free(L->surf);
+        L->surf = 0;
+    }
     void *p = hpdesk32_layer_pool_alloc((uint32_t)((uint32_t)w * (uint32_t)h * 4u));
+    if (!p) { L->w = L->h = L->cap_w = L->cap_h = 0; L->valid = 0; return 0; }
+    L->surf = p; L->w = w; L->h = h; L->x = x; L->y = y;
+    L->cap_w = w; L->cap_h = h; L->valid = 0;
+    return p;
 #else
+    if (L->surf && L->w == w && L->h == h && L->x == x && L->y == y) return L->surf;
+    if (L->surf) { kfree(L->surf); L->surf = 0; }
     void *p = kmalloc((uint64_t)w * h * 4);
-#endif
     if (!p) { L->w = L->h = 0; L->valid = 0; return 0; }
     L->surf = p; L->w = w; L->h = h; L->x = x; L->y = y; L->valid = 0;
     return p;
+#endif
 }
 
 static void hs_layer_draw_a(hs_layer_t *L, int x, int y, int w, int h,
