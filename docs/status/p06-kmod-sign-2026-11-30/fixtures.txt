@@ -1,0 +1,15 @@
+# P0-6 kmod 签名夹具摘要
+
+public key (PKCS#1 RSAPublicKey DER, 2048-bit):
+cfaecc93d5b5f5da682ead1a8fa6e4bc675ccc0952a8452de2ab2a6fd7682762  /tmp/p06-kmod/module_pubkey.der
+
+signed module (body 1408 B + 300 B trailer):
+673c0c6deccf8f3e5ecaa228e865fff4c94634ef611835f83424b9f519363f3f  /tmp/p06-kmod/kmodtest.ko
+
+tampered module (same trailer, body bit flipped):
+0e5c5a04ced60ec7ecd31a286fdbfec8f8327f511b443d4a6586c84732b5e372  /tmp/p06-kmod/kmodtest_bad.ko
+
+unsigned module (pure ET_REL):
+692f88ae963f3e1e8cd97384c489ac26c74284a892e65394e181d026047ce81f  /tmp/p06-kmod/kmodtest.o
+
+trailer: magic=KMSG version=1 sig_len=256 digest=SHA-256(body) sig=RSA-2048 PKCS#1 v1.5 SHA-256
