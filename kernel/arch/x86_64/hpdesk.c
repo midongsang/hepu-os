@@ -8194,6 +8194,8 @@ int hpdesk32_settings_click(int x, int y)
             g_content_dirty = 1;
             hpdesk_mark_dirty();
             vga_puts("[SETTINGS32] language toggled\n");
+            { extern void serial_puts(uint16_t, const char *);
+              serial_puts(0x3F8, "[SETTINGS32] language toggled\n"); }
             return 1;
         }
     }
@@ -8211,6 +8213,10 @@ int hpdesk32_settings_click(int x, int y)
             vga_puts("[SETTINGS32] nav page=");
             { extern void vga_put_hex(uint64_t); vga_put_hex((uint64_t)item); }
             vga_puts("\n");
+            { extern void serial_puts(uint16_t, const char *);
+              extern void vga_put_hex(uint64_t);
+              serial_puts(0x3F8, "[SETTINGS32] nav page=");
+              vga_put_hex((uint64_t)item); serial_puts(0x3F8, "\n"); }
             return 1;
         }
     }

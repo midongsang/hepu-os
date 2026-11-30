@@ -452,6 +452,13 @@ void s1_terminal_poll(void)
             hpdesk_mark_dirty();
             continue;
         }
+        if ((unsigned char)c == 0x96) {
+            /* Ctrl+Space：键盘驱动在扫描码阶段固化的组合键码 */
+            extern int hs_ime_handle_key(int,int);
+            hs_ime_handle_key(' ', 1);
+            hpdesk_mark_dirty();
+            continue;
+        }
         /* IME 在普通按键之前消费：Ctrl+Space 切模式、拼音组合、数字选词、
          * 组合中的左右/上下翻页。候选条由 hpdesk_render 每帧绘制。 */
         {
