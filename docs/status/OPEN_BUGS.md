@@ -652,7 +652,8 @@ diag1/diag2/move/sb_up/hand），但系统目前只有 4 个形态场景，映�
 |---|---|---|---|---|
 | 接通 `hepu.lock` 关机开关，补齐鼠标解锁路径；开机置锁收敛为唯一一处 | `ebf438c` | `kernel/arch/x86_64/hpdesk.c`：开关判定 `lock_cfg_disabled()`（`:4563`，32 位兜底 `:4580`）；锁屏点击→登录（`:5664-5668`）；登录按钮→桌面（`:5778-5782`）；键盘迁移（`:7240-7260`）；置锁点（`:7526-7530`） | 键盘路径同日实测（实例 `docsrec2`，2026-11-17 23:11）：锁屏→空格登录页 `f0107`→回车桌面 `f0143`/`f0199`；证据 `evidence-docs-sync/rec-sendkey/`。鼠标点击路径源码核实已接入同一状态机；本轮未单独录鼠标点击帧。提交记录：64/32 双架构编译通过，32 位兜底锁屏关闭保持旧桌面行为 | 已闭环（64 位图形路径；鼠标点击帧未单独复测） |
 | 关掉两处常驻验收探针：desktop64 每 5 帧 SB-08 浮点负载、shell64 四程序 autostart | `0202461` | `kernel/arch/x86_64/desktop64.c`（SB-08 探针改 `if (0)`，复核改 1）；`kernel/arch/x86_64/shell64.c`（`autostart_selftest = 0`，程序本体与命令保留、可手动执行） | 提交记录（2026-11-17 构建）：64 位内核 968,496 → 967,536 B，折叠掉的正是被关探针代码；重启实拍仍停锁屏，`[AUTOSTART]` 出现 0 次。`kernel_main_64.c` 启动期一次的 BSP 浮点自检保留，作为 SMP/FXSAVE 可用证据，不算持续负载 | 已闭环（测试逻辑移出启动路径） |
-| 32 位三处"看起来验了密码其实没验"的假实现改为显式未实现 | `0de2133` | `kernel/arch/x86/login.c`：`login_authenticate()`、`login_unlock_screen()`；`kernel/arch/x86/multi_user.c`：`mu_private_unlock()` | 三处保留"未设密码即放行"既有行为（32 位冒烟 `desk=1` 口径依赖），但每次调用打未实现警告并区分返回口径，不再静默假装成功。**真校验未实现**：`mu_user_t` 无密码/hash 字段，multi_user 无密码存储与持久化；硬接只会变成另一种伪装，需先加 hash 字段 + 持久化（独立工程）。验证：32 位编译 0 error；`tools/regress32.sh` 冒烟 `serial=1 initrd=1 net=1 desk=1 fault=0 bound=1` PASS，桌面口径未变 | **降级 / 明确化（非已实现真实校验）** |
+| 32 位三处"看起来验了密码其实没验"的假实现改为显式未实现 | `0de2133` | `kernel/arch/x86/login.c`：`login_authenticate()`、`login_unlock_screen()`；`kernel/arch/x86/multi_user.c`：`mu_private_unlock()` | 三处保留"未设密码即放行"既有行为（32 位冒烟 `desk=1` 口径依赖），但每次调用打未实现警告并区分返回口径，不再静默假装成功。**真校验未实现**：`mu_user_t` 无密码/hash 字段，multi_user 无密码存储与持久化；硬接只会变成另一种伪装，需先加 hash 字段 + 持久化（独立工程）。验证：32 位编译 0 error；`tools/regress32.sh` 冒烟 `serial=1 initrd=1 net=1 desk=1 fault=0 bound=1` PASS，桌面口径未变 | **降级 / 明确化（历史记录；已由 `c57be4f` 补齐真实校验）** |
+| 32 位锁屏/解锁/私有空间接真实 SHA-256 校验（补齐 `0de2133` 的降级缺口） | `c57be4f` | `kernel/arch/x86/auth64_compat32.c`：`/account.conf` 读取/写回、`parse_line` 换行截断修复；`kernel/arch/x86/sys_user.c`：`auth32_set_password_hash_for_uid()`、`auth32_has_password_for_uid()`；`kernel/arch/x86/login.c`、`multi_user.c`：真实校验；`kernel/arch/x86_64/hpdesk.c`：32 位锁屏策略、登录提交、Settings Accounts 改密路由与按键；`kernel/arch/x86/s1_terminal32.c`：改密输入拦截 | 同日 QEMU 实测（`docs/status/auth32-2026-11-30/`）：`boot32_auth.sh` 状态 `BOOT32=1 WRONG_REJECT=1 UNLOCK=1 ACCT_MODE=1 ACCT_SAVE=1 BOOT2=1 OLD_REJECT=1 NEW_ACCEPT=1`；串口命中 `[AUTH32] account loaded: dev`、`[LOCK] login: auth failed (32-bit)`、`[LOCK] auth ok (32-bit)`、`[AUTH32] account.conf saved`；`system_reset` 后旧口令拒、新口令过。同时重跑 `boot32_ps2.sh`：`PS2_KBD=1 PS2_MOUSE=1 WRONG_REJECT=1 UNLOCK=1 LANG_TOGGLE=1 IME_ZH=1 COMMITTED=1 POOL_FULL=0`。证据含 `01-lock.png`…`08-reboot-new-accepted.png`、`serial-auth.txt`、`state.txt`、`ps2-state.txt` | 已闭环（QEMU；仅 32 位当前 uid，普通用户/组模型仍属 OPEN-08） |
 | 安全启动三处"验证恒通过"空桩改为明确返回未实现 | `3d0bd23` | `kernel/arch/x86/secure_boot.c`：`sb_verify_stage()`、`sb_verify_signature()`、`sb_verify_hash()`；新增 `SB_ERR_NOT_IMPLEMENTED (-2)` | 度量（sb_measure）是真做的，验证一半原先是常量跟自己比 / 只查 key 存在未吊销 / 一字节未比就 `return 0`；现三接口一律返回 `SB_ERR_NOT_IMPLEMENTED` 并打 `[SECBOOT] WARNING`；`sb_verify_stage` 非严格模式警告后继续启动，严格模式判失败。仓库当前无调用方（仅 `secure_boot.h` 声明），改动不影响运行链路。**签名/哈希算法仍未实现**。验证：32 位编译 0 error；`regress32.sh` 冒烟 PASS | **降级 / 明确化（非已实现真实校验）** |
 
 > 不计入本批闭环：`ed68299`（展示页补启动链路四阶段实拍）属文档/展示素材更新，
@@ -763,6 +764,8 @@ LFB 范围（`<0x10000000`）时才回退 `0xFD000000`。同时校正 `vbe_prese
    取帧时机，非分区回退。
 
 ### 32 位锁屏 / 登录路径现状限制（2026-11-18 复核）
+
+> **2026-11-30 M8 更新**：本节是 11-18 的历史状态，已被 `c57be4f` 取代。32 位现已按 `/account.conf` 决定是否锁屏并做真实 SHA-256 校验，证据见 `docs/status/auth32-2026-11-30/`。以下保留原文用于追溯。
 
 **锁屏（N/A，设计现状，非证据缺失）**：
 
@@ -1014,6 +1017,8 @@ serial=1 initrd=1 net=1 desk=1 fault=0 bound=1 lines=870  PASS
 > 每条：原文摘要 → 本次结论 → 证据绝对路径 → 代码位置。未改产品源码；未 push。
 
 ### L1. 32-锁屏 —— N/A（现状限制，非未取证）
+
+> **2026-11-30 M8 更新**：以下为 2026-11-18 历史结论，已被 `c57be4f` 取代；32 位当前已有可验证的锁屏/登录闭环，证据 `docs/status/auth32-2026-11-30/`。
 
 - **原文摘要**：REPORT 三态表原记 UNVERIFIED；旧档记「32 位兜底关闭锁屏，串口无 `booting to lock` 标记」。
 - **本次结论**：设计上 32 位兜底关闭锁屏。`lock_cfg_disabled()` 32 位分支恒返回 1；调用点禁用时
