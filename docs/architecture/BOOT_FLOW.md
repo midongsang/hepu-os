@@ -146,7 +146,7 @@ supersedes: null
 再判 OOBE：`!auth64_is_configured() && !hpdesk_skip_oobe()` 时先弹图形首设向导
 `hs_oobe_begin()`（`desktop64.c:241-247`）。
 
-桌面壳初始化末尾置锁（`kernel/arch/x86_64/hpdesk.c:7526-7530`）：
+桌面壳初始化末尾置锁（`kernel/shared/desktop/hpdesk.c:7526-7530`）：
 
 - 默认开机 `g_locked = 1`，打印 `[Hepu Desktop] booting to lock screen`；
 - 关闭开关 `lock_cfg_disabled()`（`hpdesk.c:4563`，32 位兜底 `:4580`）：cmdline

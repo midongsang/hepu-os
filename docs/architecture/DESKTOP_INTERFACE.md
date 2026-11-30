@@ -1,7 +1,7 @@
 # 桌面接口契约（DESKTOP_INTERFACE）
 
 > 起因：32 位桌面原本是内核内一套 4522 行的 `desktop_render.c`，64 位是
-> `hpdesk.c` 8206 行 + `hs_apps.c` 4498 行。两套各写各的，永远无法共用，
+> `hpdesk.c` 11723 行 + `hs_apps.c` 4851 行。两套各写各的，永远无法共用，
 > 也和 32 位"微内核、应用在用户态"的定位相悖。
 >
 > 这份文档定一件事：**桌面是一份逻辑，后端是可替换的，用户能自己加桌面。**
@@ -96,7 +96,7 @@ desk_select("mine");          /* 切过去 */
 | 32 位内核内旧桌面（`elastic_desktop_main_loop`） | ⛔ **已下线**，不再被调用 |
 | 32 位经注册表起桌面 | ✅ **已接通**：`init_sequence.c` 在 32 位上调 `desk_start(100)` → 打 `[EDESKTOP] desk_start on 32-bit`，再 `desk_tick()` 量首帧周期 |
 | 64 位经注册表起桌面 | ✅ **已接通**：`desktop64_init` 走同一条 `desk_start` 路径，最终进 `hpdesk_init` |
-| 32 位与 64 位共用同一份桌面源码 | ✅ `hpdesk.c` 同一份文件同时编进两个架构，视觉以 64 位为准 |
+| 32 位与 64 位共用同一份桌面源码 | ✅ `kernel/shared/desktop/hpdesk.c` 同一份文件同时编进两个架构，视觉以 64 位为准 |
 | 32 位用户态桌面（搬出 ring0） | 🚧 未做：依赖 `SYS_FB_DESC` + `SYS_MMAP` 真映射，另见 `KERNEL_SCOPE.md` §5-4 |
 | 默认桌面 `desk_shell` | ⏳ 未做（当前注册表里是 `hpdesk`） |
 

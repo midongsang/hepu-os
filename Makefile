@@ -76,16 +76,14 @@ INITRD_OBJ = $(BUILD_DIR)/initrd.o
 
 # V2.01: scheduler.c为历史死代码(被process.c/kernel_core.c取代), 显式排除不编译
 # V0.10.133: 排除x86_64目录(64位特定代码), 避免32位编译错误
-# D-8 / P1-4: hpdesk.c(64 位桌面) 也编进 32 位 —— 这是"32 位共用 64 位桌面"。
+# D-8 / P2: hpdesk.c 已下沉 kernel/shared/desktop，由 find 统一收编进 32 位。
 #   它不碰硬件, 只调 gfx64_* 图元(ARCHITECTURE_LAYERS.md 判据), 所以 32 位只要
 #   提供同签名的 gfx64_* 实现(见 arch/x86/gfx64_compat*.c)就能链接。
-#   64 位其余文件仍排除；当前白名单是过渡态，终态应下沉到 kernel/shared。
-HP_DESK_SHARED = $(KERNEL_DIR)/arch/x86_64/hpdesk.c
-# 先排除全部 x86_64, 再把 hpdesk.c 单独追加回来
+#   64 位其余文件仍排除；白名单只剩真正平台相关的 4 个文件。
+# 先排除全部 x86_64, 再把白名单单独追加回来
 # hs_ui.c(UI 树/命中) + hsqml.c(QML 解析) 已下沉 shared/desktop, 由 find 统一收编
 # hs_apps.c 已下沉 shared/desktop；其 32 位平台符号由 arch/x86/hs_apps32_compat.c 补齐
-HP_DESK_DEPS = $(HP_DESK_SHARED) \
-               $(KERNEL_DIR)/arch/x86_64/l10n64.c \
+HP_DESK_DEPS = $(KERNEL_DIR)/arch/x86_64/l10n64.c \
                $(KERNEL_DIR)/arch/x86_64/hs_ime.c \
                $(KERNEL_DIR)/arch/x86_64/ttf64.c \
                $(KERNEL_DIR)/arch/x86_64/png64.c
