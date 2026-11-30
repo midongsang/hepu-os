@@ -83,9 +83,8 @@ INITRD_OBJ = $(BUILD_DIR)/initrd.o
 HP_DESK_SHARED = $(KERNEL_DIR)/arch/x86_64/hpdesk.c
 # 先排除全部 x86_64, 再把 hpdesk.c 单独追加回来
 # hs_ui.c(UI 树/命中) + hsqml.c(QML 解析) 已下沉 shared/desktop, 由 find 统一收编
-# hs_apps.c 本轮接入 32 位应用层；其平台符号由 arch/x86/hs_apps32_compat.c 补齐
+# hs_apps.c 已下沉 shared/desktop；其 32 位平台符号由 arch/x86/hs_apps32_compat.c 补齐
 HP_DESK_DEPS = $(HP_DESK_SHARED) \
-               $(KERNEL_DIR)/arch/x86_64/hs_apps.c \
                $(KERNEL_DIR)/arch/x86_64/l10n64.c \
                $(KERNEL_DIR)/arch/x86_64/hs_ime.c \
                $(KERNEL_DIR)/arch/x86_64/ttf64.c \
