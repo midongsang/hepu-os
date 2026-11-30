@@ -246,9 +246,13 @@ int auth64_current_role(void)
 {
     mu_user_t user;
     account_load();
+    /* 角色必须跟随当前用户：32 位多用户切换后，普通用户不能继续沿用
+     * account.conf 里机主的 role=2。root/机主保留持久化角色，其它用户
+     * 一律按 MU_USER_OWNER 判定为 developer，否则为 normal。 */
+    if (mu_user_get_current(&user) != 0) return g_role;
+    if (user.type != MU_USER_OWNER) return ROLE_NORMAL;
     if (g_role != ROLE_NONE) return g_role;
-    if (mu_user_get_current(&user) != 0) return ROLE_NONE;
-    return user.type == MU_USER_OWNER ? ROLE_DEVELOPER : ROLE_NORMAL;
+    return ROLE_DEVELOPER;
 }
 
 int auth64_is_configured(void)
