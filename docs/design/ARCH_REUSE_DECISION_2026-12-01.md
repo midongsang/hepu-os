@@ -1,0 +1,98 @@
+---
+title: 64 位代码接入 32 位的取舍（2026-12-01）
+status: active
+sys_version: 0.63.0
+updated: 2026-12-01
+owner: architecture
+source_of_truth: Makefile；kernel/arch/x86_64/Makefile；tools/audit_layout.py
+supersedes: null
+---
+
+# 64 位代码接入 32 位的取舍
+
+## 1. 结论
+
+**不把 `arch/x86_64` 下的桌面应用/主循环继续加进 32 位白名单。** 32 位当前已经通过
+`HP_DESK_DEPS` 编入 7 个纯软件文件（`hpdesk.c`、`hs_ui.c`、`hsqml.c`、`l10n64.c`、
+`hs_ime.c`、`ttf64.c`、`png64.c`）。这是一条历史例外，不是可复制的接入方式；继续加
+`hs_apps.c` 会把 32 位更深地焊死在内核桌面上，和 D-8「桌面搬用户态、32/64 共用桌面」
+的方向相反。
+
+**下一块真正该接的是共享桌面层，而不是某个 64 位 arch 文件。** 先把无硬件依赖的
+`hs_ui.c` / `hsqml.c` 搬进 `kernel/shared/desktop`，再按 `desk_surface` 契约把
+`hpdesk.c` / `hs_apps.c` 变成两侧共同源码；最后才是用户态桌面。
+
+**JPEG 是能力缺口，不是架构主线。** `jpeg64.c` 确实是 32 位缺失项（
+`docs/audit/03-arch-asymmetry.md` #14），但它依赖 stb 的 `<stdlib.h>`，当前 32 位
+交叉环境没有 32 位 libc 头；先把解码器挪到 `shared/media` 并补平台分配器，再谈接线。
+这项排在共享桌面之后，不抢主线。
+
+## 2. 逐项判定
+
+| 模块 | 判定 | 依据 | 处置 |
+|---|---|---|---|
+| `ttf64.c` | 已接 | `ttf32.c` 是手工拷贝，diff 只有 `ttf64_cjk_has`；32 位调用方本来就调 `ttf64_*` | 已提交 `22c28c7`：32 位直接编译 `ttf64.c`，删除副本 |
+| `hs_apps.c` | **不直接接** | 4,851 行纯 UI，但依赖 `hsservices` / `process64` / `usb64` / `ext2_64` / `auth64` 等 64 位桌面后端；32 位语法可过，未定义符号仍有 90 个 | 先作为共享桌面的一部分下沉，不能在 arch/x86_64 白名单里再开一条口子 |
+| `desktop64.c` | **不接** | 64 位桌面主循环，绑 `keyboard64` / `mouse64` / `shell64`；32 位没有同签名输入后端 | 留在 64 位；未来由用户态桌面事件循环取代 |
+| `hsservices.c` | **不接** | `docs/design/SYSTEM_LAYOUT_AND_NAMESPACES_2026-11-26.md` 已把它归类为“64 桌面服务集成/平台适配”，不是架构无关实现 | 服务注册单一事实源继续是 `kernel/sched/services.c` |
+| `font64.c` | **暂不接** | 32 位已有同构的 `font32.c`（点阵 + 缩放 + 2x2 抗锯齿），不是能力缺口；`font64.c` 依赖 `gfx64.c` 的 `font8x16[128][16]`，32 位是 `hepu_font8x16` 一维表 | 等共享字体层确定后再统一，避免为“少一个文件”制造符号桥 |
+| `jpeg64.c` | **接，但先下沉** | 32 位无对应解码器；但 stb 需要 `<stdlib.h>`，32 位环境当前无 i386 libc 头，直接编译失败 | 移到 `kernel/shared/media`，补 `jpeg_set_allocator()` 一类的平台分配接口，再接壁纸/图片查看 |
+| `kernel/shared/*` | **接契约，不接影子实现** | `gfx_algo.c` / `lib_shared.c` / `debug_shared.c` 编了但调用方为 0；`lib_shared` 是逐字节循环，不能替换热路径 `memcpy` | 只接有真实调用方、契约稳定的实现；不为了“看起来共享”硬接 |
+
+## 3. 为什么不能“把 64 位桌面文件都编进 32 位”
+
+`docs/design/SYSTEM_LAYOUT_AND_NAMESPACES_2026-11-26.md` 的 R3 红线写得很清楚：
+`arch/x86` 与 `arch/x86_64` 互不直接 include，唯一例外是 `HP_DESK_DEPS` 白名单的
+纯软件文件。现在白名单已经 7 个，继续加 `hs_apps.c` 会带来三个问题：
+
+1. **符号债**：`hs_apps.c` 在 32 位语法编译通过，但 `nm -u` 仍有 90 个未定义符号，
+   集中在 `auth64_*`、`ext2_64_*`、`hs_process_*`、`usb64_*`。补齐它们等于在 32 位
+   再养一套 64 桌面后端桩，后续每改一个 64 接口都要同步。
+2. **方向债**：D-8 的目标是桌面搬用户态、32/64 共用桌面。把 `hs_apps.c` 编进 32 位
+   内核，会让“内核内桌面”这条即将退役的路径更粗，未来搬迁时要拆两次。
+3. **布局债**：`audit_layout.py` 会把新的跨 arch 引用记为例外；例外越多，红线越难守。
+
+## 4. 执行顺序
+
+### P0：冻结白名单（本轮）
+
+- 不再向 `HP_DESK_DEPS` 增加 `arch/x86_64` 文件。
+- 新增 32 位复用必须走 `kernel/shared`，且两侧构建清单同时收录（R5）。
+
+### P1：纯 UI 基础件下沉（下一提交）
+
+- 把 `hs_ui.c/.h`、`hsqml.c/.h` 移到 `kernel/shared/desktop`；
+  这两个文件只依赖 `<stdint.h>/<stddef.h>` 和自身头，无硬件、无 64 后端。
+- 两份 Makefile 改路径，`-I kernel/shared/desktop` 两侧补齐。
+- 验收：32/64 构建 0 error，`tools/gate.sh` PASS，`tools/audit_layout.py` 0 error。
+
+### P2：桌面运行时共享（中等工程）
+
+- 以 `desk_surface_t` 为唯一绘制契约，把 `hpdesk.c` / `hs_apps.c` 中的
+  `gfx64_*` / `font64_*` / `process64_*` 调用收口到一层平台适配。
+- 32 位和 64 位编译同一份 `shared/desktop` 源码；`HP_DESK_DEPS` 只保留真正
+  平台相关的后端。
+- 验收：32 位桌面首帧、窗口打开/关闭、终端输入三条冒烟；64 位锁屏→登录→桌面
+  链路不回退。
+
+### P3：用户态桌面（D-8）
+
+- 32 位：`SYS_MMAP` 支持 `MAP_PHYS`，把 `SYS_FB_DESC` 拿到的 LFB 映射进 ring3。
+- 64 位：补 `SYS_FB_ACQUIRE/RELEASE` 与前台所有权，再谈用户态合成器。
+- 共享 UI 代码以 `desk_backend_t` 注册；内核只留 `desk_registry` 与帧缓冲后端。
+- 验收：同一份桌面二进制在 32/64 都能启动；内核内桌面可关闭。
+
+## 5. 不做什么
+
+- 不把 `hs_apps.c` / `desktop64.c` / `hsservices.c` 直接加进 32 位构建。
+- 不为了“让 32 位多几个窗口”复制 64 位后端桩。
+- 不用 `shared_memcpy` / `shared_memset` 替换内核热路径。
+- 不把 `jpeg64.c` 留在 `arch/x86_64` 再以第 8 个白名单文件接进 32 位。
+
+## 6. 与既有文档的关系
+
+- 分层判据：`docs/architecture/ARCHITECTURE_LAYERS.md`
+- 统一源码树与 shared 现状：`docs/architecture/UNIFIED_SOURCE_TREE.md`
+- 目录职责与 R1–R6 红线：`docs/design/SYSTEM_LAYOUT_AND_NAMESPACES_2026-11-26.md`
+- 双架构能力缺口：`docs/audit/03-arch-asymmetry.md`
+- D-8 用户态桌面：`docs/planning/TECH_DEBT_ROUTE.md` D-8

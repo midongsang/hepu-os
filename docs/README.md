@@ -2,7 +2,7 @@
 title: 赫普OS 文档索引
 status: active
 sys_version: 0.63.0
-updated: 2026-11-27
+updated: 2026-12-01
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
 ---
@@ -39,6 +39,7 @@ source_of_truth: frontmatter of docs/*
 
 ## design
 
+- [64 位代码接入 32 位的取舍（2026-12-01）](design/ARCH_REUSE_DECISION_2026-12-01.md)
 - [B4_NET32_ARP](design/B4_NET32_ARP.md)
 - [CRASH_CTX_LANDING](design/CRASH_CTX_LANDING.md)
 - [DIAGNOSTICS](design/DIAGNOSTICS.md)
@@ -61,6 +62,7 @@ source_of_truth: frontmatter of docs/*
 - [UNIX_LESSONS](design/UNIX_LESSONS.md)
 - [VFS32_VERIFY](design/VFS32_VERIFY.md)
 - [VFS64](design/VFS64.md)
+- [VFS_CONTRACT_LANDING](design/VFS_CONTRACT_LANDING.md)
 
 ## specs
 
@@ -85,6 +87,7 @@ source_of_truth: frontmatter of docs/*
 - [兼容层落地路线（COMPAT_ROADMAP）](planning/COMPAT_ROADMAP.md)
 - [EPOLL_REGRESSION_2026-11-18](planning/EPOLL_REGRESSION_2026-11-18.md)
 - [Hepu 完整开发路线图](planning/FULL_ROADMAP.md)
+- [赫普OS 中文输入法落地计划](planning/IME_PLAN_2026-11-28.md) `(active (M0-M3 done, M4 next))`
 - [内核优化与兼容预埋路线（KERNEL_OPT_PLAN）](planning/KERNEL_OPT_PLAN.md)
 - [模块化设计准则（MODULARITY）](planning/MODULARITY.md)
 - [MULTIARCH_PORT_EVALUATION](planning/MULTIARCH_PORT_EVALUATION.md)
