@@ -2,6 +2,8 @@
 
 - 日期：2026-11-30
 - 基线：`38b65b9 fix(p03): USB 生产挂载写读与卸载根盘回切`
+- 提交：`80c94aa fix(sec02): 跨核 fork 子进程上 AP 并修复 waitpid 状态回写`
+- CI：`https://github.com/midongsang/hepu-os/actions/runs/46444209626`（Build success）
 - 范围：64 位内核，QEMU `-smp 2`，`/bin/forktest.elf`
 - 结论：**QEMU 双核最小闭环 PASS；不是真机结论，也不是完整 POSIX 并发 fork**
 
