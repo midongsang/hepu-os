@@ -300,7 +300,7 @@ void hepu_sched_init(void)
     tt_font_init();
 
     /* FPU 初始化。
-     * TrueType 光栅化(ttf32.c)用 float 做贝塞尔细分与扫描线求交, 需要硬件
+     * TrueType 光栅化(32 位直接编译 64 位 ttf64.c)用 float 做贝塞尔细分与扫描线求交, 需要硬件
      * x87。32 位此前从来没有 fninit 过(只有 64 位 arch/x86_64/x86_64.c 有),
      * 而且 context_switch 不保存 FPU 状态 —— 所以这里必须显式清 CR0.EM/TS。
      * 当前用户态程序(user/*.c)都不含 float/double, 所以不存在与用户态争用
@@ -317,7 +317,7 @@ void hepu_sched_init(void)
 
     /* 加载 32 位 UI 字体：DejaVu ASCII + M5 中文轮廓合并字体。
      * 旧 42KB DejaVuSans-Subset 不含汉字，32 位切到中文后所有 UI 汉字
-     * 都会空白；合并字体由 tools/gen_ui_font32.py 生成，仍走同一 ttf32
+     * 都会空白；合并字体由 tools/gen_ui_font32.py 生成，仍走同一 ttf64
      * 解析器。失败不致命: font32.c 会退回点阵兜底。 */
     {
         extern const unsigned char hepu_ui_font32_data[];

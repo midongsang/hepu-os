@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """生成赫普OS 32 位 UI 字体：DejaVu ASCII + M5 中文轮廓.
 
-32 位 kernel_init 只加载一份 TTF（ttf32.c），而 M5 的 Droid 字体不含拉丁。
+32 位 kernel_init 只加载一份 TTF（直接编译 64 位 ttf64.c），而 M5 的 Droid 字体不含拉丁。
 这里把 DejaVuSans 的 ASCII 子集与 M5 已生成的 779 个中文码点合并成一份
 TrueType glyf 字体；两边 unitsPerEm 不同（2048 / 256），先把中文缩放到 2048。
-内核 ttf32 只处理简单字形，所以最后统一展开 composite。
+内核 ttf64 只处理简单字形，所以最后统一展开 composite。
 
 用法:
     python3 tools/gen_ui_font32.py
@@ -84,7 +84,7 @@ def merge(ascii_ttf: Path, cjk_ttf: Path, out: Path) -> tuple[int, int]:
         base_cmap[cp] = new_name
         added.append(new_name)
     base.setGlyphOrder(order + added)
-    # 只让 Unicode BMP format 4 子表带上中文；32 位 ttf32 优先取这张。
+    # 只让 Unicode BMP format 4 子表带上中文；32 位 ttf64 优先取这张。
     for table in base["cmap"].tables:
         if table.format == 4 and table.platformID == 3:
             for cp in cjk_cmap:

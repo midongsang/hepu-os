@@ -90,7 +90,7 @@ static void f32_draw_cp(int x, int y, uint32_t cp, uint32_t color, int scale)
  * 不是目录里那份 757 KB 的完整版 —— 后者塞不进内核。32 位沿用同一份数据
  * (font_data32.c 就是它的拷贝), 这样两边字形来源完全一致。
  *
- * 光栅化在 ttf32.c(ttf64.c 的拷贝): 输出平台无关的 alpha 位图, 只有两处
+ * 光栅化直接编译 64 位 ttf64.c: 输出平台无关的 alpha 位图, 只有两处
  * extern(vga_puts/vga_put_hex)用于溢出告警。它内部用 float 做贝塞尔细分,
  * 所以 kernel_init 里补了 fninit + 清 CR0.EM/TS。
  * ==========================================================================*/
