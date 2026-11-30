@@ -242,12 +242,16 @@ int mu_private_set_config(const mu_private_config_t *config)
     return 0;
 }
 
-/* 同 login.c 的已知缺口：没有密码存储，无法校验。保留未设密码即解锁的行为，
- * 但显式打警告，不再静默当作"验证通过"。 */
+/* 与 login.c 同口径：没有 account.conf 时保留旧行为；配置密码后校验当前账户。 */
 int mu_private_unlock(const char *password)
 {
-    (void)password;
-    vga_puts("[MULTI_USER] WARNING: private space unlock without password check (32-bit)\n");
+    extern int auth64_is_configured(void);
+    extern int auth64_verify_password(const char *pass);
+
+    if (auth64_is_configured() && !auth64_verify_password(password)) {
+        vga_puts("[MULTI_USER] private space password rejected (32-bit)\n");
+        return -1;
+    }
     return 0;
 }
 

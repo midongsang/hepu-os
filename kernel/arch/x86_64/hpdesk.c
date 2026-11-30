@@ -5818,8 +5818,36 @@ static int lock_cfg_disabled(void)
     return 0;
 }
 #else
-/* 32 位不编 bootopts64.c / ext2_64: 兜底"锁屏关闭", 保持 32 位旧桌面行为 */
-static int lock_cfg_disabled(void) { return 1; }
+/* 32 位：有 account.conf 密码才默认锁屏；没有密码的旧镜像保持直进桌面。
+ * /system.conf 里显式 lock=0 仍可关闭（与 64 位语义一致）。 */
+static int lock_cfg_disabled(void)
+{
+    extern int auth64_is_configured(void);
+    extern int ide_ext2_read_file(const char *dir, const char *name, char *buf, int max);
+    extern void serial_puts(uint16_t port, const char *s);
+
+    if (!auth64_is_configured()) {
+        serial_puts(0x3F8, "[LOCK] boot lock disabled (32-bit no password)\n");
+        return 1;
+    }
+
+    {
+        char lbuf[512];
+        int ln = ide_ext2_read_file("/", "system.conf", lbuf, (int)sizeof(lbuf) - 1);
+        if (ln > 0) {
+            lbuf[ln] = 0;
+            for (int i = 0; i + 6 <= ln; i++) {
+                if (lbuf[i]=='l' && lbuf[i+1]=='o' && lbuf[i+2]=='c' && lbuf[i+3]=='k' &&
+                    lbuf[i+4]=='=' && lbuf[i+5]=='0') {
+                    serial_puts(0x3F8, "[LOCK] boot lock disabled (32-bit system.conf lock=0)\n");
+                    return 1;
+                }
+            }
+        }
+    }
+    serial_puts(0x3F8, "[LOCK] booting to lock screen (32-bit)\n");
+    return 0;
+}
 #endif
 
 static char g_password[32] = {0};
@@ -5854,8 +5882,23 @@ static int hs_login_submit(void)
     vga_puts("[LOCK] login: auth failed\n");
     return 0;
 #else
-    vga_puts("[LOCK] auth ok (32-bit direct), starting unlock fade\n");
-    return 1;
+    extern int auth64_is_configured(void);
+    extern int auth64_verify_password(const char *pass);
+    extern void serial_puts(uint16_t port, const char *s);
+
+    if (!auth64_is_configured()) {
+        vga_puts("[LOCK] auth ok (32-bit no account password), starting unlock fade\n");
+        serial_puts(0x3F8, "[LOCK] auth ok (32-bit no account password)\n");
+        return 1;
+    }
+    if (auth64_verify_password(g_password)) {
+        vga_puts("[LOCK] auth ok (32-bit), starting unlock fade\n");
+        serial_puts(0x3F8, "[LOCK] auth ok (32-bit), starting unlock fade\n");
+        return 1;
+    }
+    vga_puts("[LOCK] login: auth failed (32-bit)\n");
+    serial_puts(0x3F8, "[LOCK] login: auth failed (32-bit)\n");
+    return 0;
 #endif
 }
 
@@ -7795,6 +7838,10 @@ void hpdesk_handle_click(int x, int y)
                 g_acct_pw_buf[0] = 0;
                 g_acct_pw_msg[0] = 0;
                 vga_puts("[ACCT] password input mode on\n");
+                {
+                    extern void serial_puts(uint16_t port, const char *s);
+                    serial_puts(0x3F8, "[ACCT] password input mode on\n");
+                }
                 g_content_dirty = 1;
                 return;
             }
@@ -8247,6 +8294,22 @@ int hpdesk32_settings_click(int x, int y)
             return 1;
         }
     }
+
+    /* Accounts 页改密码入口：与 64 位同一套 g_acct_pw_* 状态，按键由
+     * hpdesk32_account_key 消费。 */
+    if (g_settings_page == 5 && g_acct_pw_btn_x > 0 &&
+        x >= g_acct_pw_btn_x && x <= g_acct_pw_btn_x + hs_set_k(w, 150) &&
+        y >= g_acct_pw_btn_y && y <= g_acct_pw_btn_y + hs_set_k(w, 28)) {
+        g_acct_pw_mode = 1;
+        g_acct_pw_len = 0;
+        g_acct_pw_buf[0] = 0;
+        g_acct_pw_msg[0] = 0;
+        g_content_dirty = 1;
+        hpdesk_mark_dirty();
+        vga_puts("[ACCT32] password input mode on\n");
+        serial_puts(0x3F8, "[ACCT32] password input mode on\n");
+        return 1;
+    }
     return 0;
 }
 
@@ -8309,6 +8372,57 @@ int hpdesk32_lock_key(int key)
         g_password[g_password_len] = 0;
         g_content_dirty = 1;
         return 1;
+    }
+    return 1;
+}
+
+/* 32 位 Accounts 改密码键盘态：在终端消费前拦截，避免密码字符落进
+ * 终端输入行。返回 1 = 本次按键已由账户页消费。 */
+int hpdesk32_account_key(int key)
+{
+    extern int auth64_create_account(const char *, const char *, int, const char *);
+    extern int auth64_current_role(void);
+    extern const char *auth64_user_name(void);
+    extern void serial_puts(uint16_t port, const char *s);
+
+    if (!g_acct_pw_mode) return 0;
+    if (key == '\n' || key == '\r' || key == 0x1C) {
+        if (g_acct_pw_len >= 6) {
+            int rc = auth64_create_account(auth64_user_name(), g_acct_pw_buf,
+                                           auth64_current_role(), 0);
+            if (rc == 0) {
+                const char *ok = "Password updated.";
+                int i = 0;
+                while (ok[i] && i < 63) { g_acct_pw_msg[i] = ok[i]; i++; }
+                g_acct_pw_msg[i] = 0;
+                serial_puts(0x3F8, "[ACCT32] password updated\n");
+            } else {
+                const char *bad = "Update failed (check account state).";
+                int i = 0;
+                while (bad[i] && i < 63) { g_acct_pw_msg[i] = bad[i]; i++; }
+                g_acct_pw_msg[i] = 0;
+                serial_puts(0x3F8, "[ACCT32] password update FAILED\n");
+            }
+        } else {
+            const char *shortp = "Too short (>= 6 chars).";
+            int i = 0;
+            while (shortp[i] && i < 63) { g_acct_pw_msg[i] = shortp[i]; i++; }
+            g_acct_pw_msg[i] = 0;
+        }
+        g_acct_pw_mode = 0;
+        g_content_dirty = 1;
+        hpdesk_mark_dirty();
+        return 1;
+    }
+    if (key == '\b' || key == 0x0E) {
+        if (g_acct_pw_len > 0) g_acct_pw_buf[--g_acct_pw_len] = 0;
+        g_content_dirty = 1;
+        return 1;
+    }
+    if (g_acct_pw_len < 55 && key >= 32 && key < 127) {
+        g_acct_pw_buf[g_acct_pw_len++] = (char)key;
+        g_acct_pw_buf[g_acct_pw_len] = 0;
+        g_content_dirty = 1;
     }
     return 1;
 }
@@ -9537,14 +9651,17 @@ void hpdesk_handle_key(int key)
             extern int auth64_create_account(const char *, const char *, int, const char *);
             extern int auth64_current_role(void);
             extern const char *auth64_user_name(void);
+            extern void serial_puts(uint16_t port, const char *s);
             if (g_acct_pw_len >= 6) {
                 int rc = auth64_create_account(auth64_user_name(), g_acct_pw_buf, auth64_current_role(), 0);
                 if (rc == 0) {
                     const char *ok = "Password updated.";
                     int i = 0; while (ok[i] && i < 63) { g_acct_pw_msg[i] = ok[i]; i++; } g_acct_pw_msg[i] = 0;
+                    serial_puts(0x3F8, "[ACCT] password updated\n");
                 } else {
                     const char *bad = "Update failed (check account state).";
                     int i = 0; while (bad[i] && i < 63) { g_acct_pw_msg[i] = bad[i]; i++; } g_acct_pw_msg[i] = 0;
+                    serial_puts(0x3F8, "[ACCT] password update FAILED\n");
                 }
             } else {
                 const char *shortp = "Too short (>= 6 chars).";

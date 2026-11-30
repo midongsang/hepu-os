@@ -105,6 +105,36 @@ fi
 if q_wait_for "elastic free desktop init done|Desktop running" 60 "$SER"; then
   DESKTOP=1; log "桌面标记命中"
 fi
+
+# ---- 3b) 32 位账户锁屏：按任意键进登录页，输入夹具口令解锁 ----
+# build_all.sh 已注入 /account.conf（hash=sha256(FIXTURE_PASSWORD)）；没有
+# account.conf 的旧镜像不会出现 "booting to lock screen"，本段自动跳过。
+UNLOCK=0
+WRONG_REJECT=0
+if grep -aqE "booting to lock screen|[AUTH32] account loaded" "$SER"; then
+  q_dump "$OUT/00b-lock.ppm" "$OUT/00b-lock.png" || true
+  q_sendkey spc; sleep 2
+  # 先证明错误口令确实被拒（不能只看正确口令能进）。
+  q_send_text "wrongpass"; sleep 0.5
+  q_sendkey ret
+  if q_wait_for "LOCK.*login: auth failed .*32-bit" 8 "$SER"; then
+    WRONG_REJECT=1; log "32 位锁屏错误口令已拒绝"
+  else
+    log "FAIL: 32 位锁屏错误口令未被拒绝"
+  fi
+  q_dump "$OUT/00c-login-error.ppm" "$OUT/00c-login-error.png" || true
+  sleep 1
+  q_send_text "$FIXTURE_PASSWORD"; sleep 0.5
+  q_sendkey ret
+  if q_wait_for "LOCK.*auth ok .*32-bit.*unlock fade|LOCK.*login -> unlocking" 12 "$SER"; then
+    UNLOCK=1; log "32 位锁屏口令解锁通过"
+  else
+    log "FAIL: 32 位锁屏口令未解锁"
+  fi
+  sleep 4
+  q_dump "$OUT/00d-desktop-after-unlock.ppm" "$OUT/00d-desktop-after-unlock.png" || true
+fi
+
 sleep 8
 
 for i in 1 2 3; do
@@ -179,6 +209,7 @@ q_sendkey ret; sleep 2
 q_dump "$OUT/11-terminal-after.ppm" "$OUT/11-terminal-after.png" || true
 
 # ---- 池回归 / 崩溃标记统计（整段 ser.log）----
+grep -aq "SETTINGS32] language toggled" "$SER" && LANG_TOGGLE=1
 POOL_FULL=$(grep -ac "HPD32-POOL" "$SER" || true)
 CRASH_COUNT=$(grep -acE "UEXC|CRASH-FRAME" "$SER" || true)
 log "HPD32-POOL full=$POOL_FULL  crash=$CRASH_COUNT"
@@ -191,6 +222,8 @@ log "HPD32-POOL full=$POOL_FULL  crash=$CRASH_COUNT"
   echo "PS2_MOUSE=$PS2_MOUSE"
   echo "BOOT32=$BOOT32"
   echo "DESKTOP=$DESKTOP"
+  echo "UNLOCK=$UNLOCK"
+  echo "WRONG_REJECT=$WRONG_REJECT"
   echo "SETTINGS_NAV=$SETTINGS_NAV"
   echo "LANG_TOGGLE=$LANG_TOGGLE"
   echo "NAV_PANEL=$NAV_PANEL"

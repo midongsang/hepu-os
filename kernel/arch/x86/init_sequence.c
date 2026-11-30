@@ -417,6 +417,12 @@ int hepu_init_phase(init_phase_t phase)
             }
             share_init(); account_init(); systemui_init();
             {
+                /* 32 位账户：加载 /account.conf 的密码 hash；没有文件时保持
+                 * 无密码旧行为，有文件时桌面锁屏走真实校验。 */
+                extern void auth64_init(void);
+                auth64_init();
+            }
+            {
                 extern void serial_puts(uint16_t, const char *);
                 serial_puts(0x3F8, "[APPS] systemui_init done\n");
             }
