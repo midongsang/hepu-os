@@ -6,21 +6,19 @@ i8042 PS/2 鼠标只吃 rel 相对位移。32 位内核鼠标从 (160,100) 起�
 （见 kernel/arch/x86/mouse.c mouse_init），单次大位移会丢包，必须分段发。
 
 用法:
-  ps2_rel.py <qmp_sock> <x> <y> <screen_w> <screen_h> [move|click]
+  ps2_rel.py <qmp_sock> <x> <y> <last_x> <last_y> [move|click]
 
-坐标为屏幕像素；本脚本在内部维护一个假定光标位置（160,100），把目标
-坐标换算成分段相对位移。命中判定由桌面侧按真实鼠标坐标完成，本脚本不
-改任何状态变量、不直接调渲染函数。
+调用方维护上一次假定光标位置 (last_x, last_y)，本次按差值走相对位移；
+命中判定由桌面侧按真实鼠标坐标完成，本脚本不改任何状态变量、不直接调
+渲染函数。
 """
 import json
 import socket
 import sys
 import time
 
-# 与 kernel/arch/x86/mouse.c mouse_init 的初始坐标保持一致
-START_X, START_Y = 160, 100
-CHUNK = 14          # 每段最大位移（PS/2 单包 dx/dy 为 int8，留足余量）
-STEP_DELAY = 0.08
+CHUNK = 16          # 每段最大位移（PS/2 单包 dx/dy 为 int8，留足余量）
+STEP_DELAY = 0.04
 
 
 class Qmp:
@@ -57,14 +55,14 @@ class Qmp:
                 return r
         return None
 
-    def rel(self, dx, dy):
-        evs = []
-        if dx:
-            evs.append({"type": "rel", "data": {"axis": "x", "value": int(dx)}})
-        if dy:
-            evs.append({"type": "rel", "data": {"axis": "y", "value": int(dy)}})
-        if evs:
-            self._cmd({"execute": "input-send-event", "arguments": {"events": evs}})
+    def rel(self, axis, delta):
+        step = CHUNK
+        while delta != 0:
+            d = max(-step, min(step, delta))
+            self._cmd({"execute": "input-send-event", "arguments": {"events": [
+                {"type": "rel", "data": {"axis": axis, "value": d}}]}})
+            delta -= d
+            time.sleep(STEP_DELAY)
 
     def button(self, down, button="left"):
         self._cmd({"execute": "input-send-event", "arguments": {"events": [
@@ -78,31 +76,14 @@ class Qmp:
 
 
 def main():
-    sock, x, y, sw, sh = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), \
+    sock, x, y, lx, ly = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), \
         int(sys.argv[4]), int(sys.argv[5])
     mode = sys.argv[6] if len(sys.argv) > 6 else "click"
 
-    x = max(0, min(sw - 1, x))
-    y = max(0, min(sh - 1, y))
-
     q = Qmp(sock)
-    cx, cy = START_X, START_Y
-
-    # 分段逼近目标，每段不超过 CHUNK；逐段发送后更新假定坐标。
-    while True:
-        dx, dy = x - cx, y - cy
-        if dx == 0 and dy == 0:
-            break
-        sx = 0 if dx == 0 else (CHUNK if dx > 0 else -CHUNK)
-        sy = 0 if dy == 0 else (CHUNK if dy > 0 else -CHUNK)
-        if abs(dx) < abs(sx):
-            sx = dx
-        if abs(dy) < abs(sy):
-            sy = dy
-        q.rel(sx, sy)
-        cx += sx
-        cy += sy
-        time.sleep(STEP_DELAY)
+    q.rel("x", x - lx)
+    q.rel("y", y - ly)
+    time.sleep(0.3)
 
     if mode in ("click", "right"):
         button = "right" if mode == "right" else "left"
@@ -112,7 +93,7 @@ def main():
         time.sleep(0.25)
 
     q.close()
-    print("ps2 %s (%d,%d) from (%d,%d)" % (mode, x, y, START_X, START_Y))
+    print("ps2 click (%d,%d) assumed now at (%d,%d)" % (x, y, x, y))
 
 
 if __name__ == "__main__":
