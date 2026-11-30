@@ -155,6 +155,46 @@ int uaspace_free_isolated(uint64_t pml4_phys, uint64_t cur_cr3)
     return 1;
 }
 
+/* SEC-02: fork 子进程退出时销毁自己的用户地址空间。
+ *
+ * 与 uaspace_free_isolated 的区别：fork 子进程里带 UA_COW 的 PTE 与父进程
+ * 共享物理页，绝不能直接 pmm64_free_page()；这些页留给父进程退出时释放。
+ * 子进程已经写过的 COW 页在缺页时已复制成私有页（COW 位清除），这里正常释放。
+ * 只释放子进程自己的 PML4/PDPT/PD/PT 与私有 4KB 帧，不碰内核共享表项。
+ * 调用前必须已切到内核 CR3，且 pml4_phys 不能是当前 CR3。 */
+int uaspace_fork_destroy(uint64_t pml4_phys, uint64_t cur_cr3)
+{
+    if (!pml4_phys) return 0;
+    if ((cur_cr3 & UA_ADDR) == (pml4_phys & UA_ADDR)) return 0;
+
+    uint64_t *pml4 = (uint64_t *)vmm64_phys_to_virt(pml4_phys);
+    if (pml4[0] & UA_P) {
+        uint64_t pdpt_phys = pml4[0] & UA_ADDR;
+        uint64_t *pdpt = (uint64_t *)vmm64_phys_to_virt(pdpt_phys);
+        for (int j = 0; j < 512; j++) {
+            uint64_t e = pdpt[j];
+            if (!(e & UA_P) || !(e & UA_U) || (e & UA_PS)) continue;
+            uint64_t *pd = (uint64_t *)vmm64_phys_to_virt(e & UA_ADDR);
+            for (int k = 0; k < 512; k++) {
+                uint64_t de = pd[k];
+                if (!(de & UA_P) || !(de & UA_U) || (de & UA_PS)) continue;
+                uint64_t *pt = (uint64_t *)vmm64_phys_to_virt(de & UA_ADDR);
+                for (int m = 0; m < 512; m++) {
+                    uint64_t pte = pt[m];
+                    if (!(pte & UA_P)) continue;
+                    if (pte & UA_COW) continue;   /* 与父进程共享，不能释放 */
+                    pmm64_free_page(pte & UA_ADDR);
+                }
+                pmm64_free_page((uint64_t)pt);
+            }
+            pmm64_free_page((uint64_t)pd);
+        }
+        pmm64_free_page(pdpt_phys);
+    }
+    pmm64_free_page(pml4_phys);
+    return 1;
+}
+
 /*
  * fork：深度复制父进程的用户地址空间（隔离模式）。
  * 父进程页表必须是隔离模式（私有 PML4+PDPT）。复制 PML4/PDPT 的内核项（同 uaspace_create），

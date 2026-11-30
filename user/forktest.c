@@ -21,13 +21,17 @@ void _start(void)
     if (pid == 0) {
         /* 子进程 */
         printf("CHILD: my pid=%d, g_shared before=%d\n", getpid(), g_shared);
+        puts("CHILD: delaying 500ms before exit (parent should resume first)");
+        sleep(500);
         g_shared = 2222;                 /* 改自己副本 */
         printf("CHILD: wrote g_shared=%d, exiting\n", g_shared);
         exit(7);
     } else {
         /* 父进程 */
         int status = -1;
+        printf("PARENT: fork returned pid=%d while child is still running\n", pid);
         int wpid = waitpid(pid, &status, 0);
+        printf("PARENT: waitpid unblocked\n");
         printf("PARENT: waitpid returned pid=%d, status=%d\n", wpid, status);
         printf("PARENT: child pid=%d, g_shared=%d (expect 1111, isolated)\n",
                pid, g_shared);
