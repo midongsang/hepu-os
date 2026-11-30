@@ -1,6 +1,7 @@
 # VFS ops 契约落地记录（UNIX_LESSONS.md 第一节）
 
 - 分支：`fix/vfs-contract`，基线 commit `391e1db`
+- **2026-11-30 状态：已合并到 `main`（合并提交 `9ce1d6b`，后续 `28c4f09` / `8eeeccb`）。`tools/gate.sh` → `GATE: PASS`：32/64 构建 0 error、VFS 写读 PASS、带盘 p3-security 2/2/0、KUNIT 连续 3 次 ALL PASS。合并记录与证据见 `docs/status/vfs-contract-2026-11-30/`。§9.1 的 `heap_total == 0` 两项失败是分支基线布局下的历史现象，在 main 布局下未复现。**
 - 范围：32 位（i386）VFS ops 契约落地；64 位侧独立子系统，结论见第 8 节
 - 契约语义以 `docs/design/UNIX_LESSONS.md` 第一节为准，本文不改契约语义
 

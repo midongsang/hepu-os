@@ -2,7 +2,7 @@
 title: 赫普OS 未关闭问题清单
 status: active
 sys_version: 0.63.0
-updated: 2026-11-30（OBS-08 根因定位并升级为 BUG-62：32 位 e1000 RX DMA 与 slab 页重叠，main 单后端已修复；原记录见下）2026-11-27（BUG-61/OBS-06 修复；OPEN-02 全盘逐扇区读闭环 + 写完成后掉电取证；原记录见下）OBS-08 追加取证进展：二分窗口、垃圾指针定性、TCG 数据断点不可用；**2026-11-18 前**（登记 OBS-08 32 位镜像布局位移敏感、OBS-09 x86 桌面局部刷新未生效；OBS-05 撤销为取帧时机问题；登记 OBS-07 linuxhello 崩溃、64 空口令拒登、ASan/UBSan 链接清单失败、32 KUnit 既有基线失败；文末「台账遗留项清理（2026-11-18）」为 32 位 / 64 位与主机侧遗留项复核记录；2026-11-18 桌面 GUI QEMU 实测：电源菜单、屏保、Accounts、tls12 探针四项均 PASS，结论与证据见文末「实测结论（2026-11-18）」表及 `evidence-desktop-gui-2026-11-18/`。历史：驱动层整固 BUG-52~56；BUG-49 更正为不成立；OPEN-02 复现未成功并写明下一步夹具）
+updated: 2026-11-30（OBS-08 根因定位并升级为 BUG-62：32 位 e1000 RX DMA 与 slab 页重叠，main 单后端已修复；fix/vfs-contract 已合并且 tools/gate.sh PASS；原记录见下）2026-11-27（BUG-61/OBS-06 修复；OPEN-02 全盘逐扇区读闭环 + 写完成后掉电取证；原记录见下）OBS-08 追加取证进展：二分窗口、垃圾指针定性、TCG 数据断点不可用；**2026-11-18 前**（登记 OBS-08 32 位镜像布局位移敏感、OBS-09 x86 桌面局部刷新未生效；OBS-05 撤销为取帧时机问题；登记 OBS-07 linuxhello 崩溃、64 空口令拒登、ASan/UBSan 链接清单失败、32 KUnit 既有基线失败；文末「台账遗留项清理（2026-11-18）」为 32 位 / 64 位与主机侧遗留项复核记录；2026-11-18 桌面 GUI QEMU 实测：电源菜单、屏保、Accounts、tls12 探针四项均 PASS，结论与证据见文末「实测结论（2026-11-18）」表及 `evidence-desktop-gui-2026-11-18/`。历史：驱动层整固 BUG-52~56；BUG-49 更正为不成立；OPEN-02 复现未成功并写明下一步夹具）
 owner: status
 source_of_truth: kernel/arch/x86_64/
 ---
@@ -883,8 +883,7 @@ syscall、异常向量、`formats[]` 影子完整性、VFS 链表遍历转储）
 路径的脆弱性，被布局位移暴露。与 OBS-07 属同族（OBS-07 已定性为 64 KB 栈帧踩穿 16 KB
 内核栈、覆盖邻接 bss 的 `formats[]`），但本条不是栈越界，写入者仍未知。
 
-**处置**：`fix/vfs-contract` **暂不合并**（分支保留，契约/门禁/只读设备本身已在其基线上
-验收通过）；集成交付只带 diag / OBS-07 修复 / crash_ctx 三条。
+**处置（2026-11-30 更新）**：`fix/vfs-contract` 已合并到 `main`（合并提交 `9ce1d6b`，后续 `28c4f09` / `8eeeccb`）。当时“暂不合并”的依据是“写入者未知 / 布局敏感”，该依据已被 BUG-62 的 e1000 DMA 根因取代；合并后 `tools/gate.sh` → `GATE: PASS`，证据 `docs/status/vfs-contract-2026-11-30/`。原处置保留为历史：分支保留、契约/门禁/只读设备已在其基线验收通过，集成交付只带 diag / OBS-07 修复 / crash_ctx 三条。
 
 **证据**：`evidence-integration/run-default-full.log`（去 VFS 后正常）、
 `evidence-integration/run-diag-hoisted.log`；`fix/vfs-contract` 分支的
