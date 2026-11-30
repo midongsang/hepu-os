@@ -67,9 +67,32 @@ with open(part, "rb") as src, open(disk, "r+b") as dst:
 print(f"  MBR + ext2 分区 @ LBA {start} 就绪（{sectors} 扇区）")
 PY
 
+# 夹具账户：p3-security/s3_normal_user_denied 要求 auth64_is_configured()==1。
+# 干净 mke2fs 盘没有 /account.conf，若不注入，用例会在第一条断言即失败。
+# 口令仅本回归使用（默认 hepu123），不是发行版默认口令；hash 与 build_all.sh 同口径。
+# 写 role=2 模拟持久化机主角色；auth64_current_role() 已修为按当前用户
+# 推导，切到 user1 后返回 normal。
+HASH=$(printf '%s' "$FIXTURE_PASSWORD" | sha256sum | awk '{print $1}')
+ACC_TMP="${PART}.account"
+printf 'user=dev\nrole=2\nhash=%s\nadminhash=%s\n' "$HASH" "$HASH" > "$ACC_TMP"
+if ! debugfs -w -R "write $ACC_TMP /account.conf" "$PART" >/dev/null 2>&1; then
+    rm -f "$ACC_TMP"
+    log "✗ 无法向测试盘写入 /account.conf"
+    exit 1
+fi
+rm -f "$ACC_TMP"
+
+# 分区文件已在 Python 阶段拷入整盘；注入 /account.conf 后必须把分区重新
+# 写回整盘，否则 QEMU 读到的仍是注入前的旧分区。
+dd if="$PART" of="$DISK" bs=512 seek="$START_LBA" conv=notrunc status=none
+
 # 落盘后校验：超级块可读，避免把坏镜像交给冒烟用例。
 if ! debugfs -R "stats" "$PART" >/dev/null 2>&1; then
     log "✗ ext2 分区校验失败（debugfs 无法读取超级块）"
+    exit 1
+fi
+if ! debugfs -R "cat /account.conf" "$PART" 2>/dev/null | grep -q '^hash='; then
+    log "✗ 测试盘 /account.conf 校验失败"
     exit 1
 fi
 
