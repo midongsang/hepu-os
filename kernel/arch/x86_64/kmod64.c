@@ -13,11 +13,31 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "sha.h"
+#include "rsa.h"
 
 extern void *kmalloc(uint64_t size);
 extern void kfree(void *ptr);
 extern void vga_puts(const char *s);
 extern int ext2_64_read_file(const char *path, uint8_t *buffer, uint32_t max_size);
+
+/* ---------- P0-6: 模块签名 ----------
+ * .ko 文件尾部追加签名 trailer；签名覆盖 trailer 之前的完整 ELF 字节。
+ * 信任锚从 /etc/hepu/module_pubkey.der 读取（PKCS#1 RSAPublicKey DER）。
+ * 未签名 / 摘要不符 / 签名不符一律拒绝，不做“无 key 放行”。 */
+#define KMOD_SIG_MAGIC   0x47534D4BU   /* 'K' 'M' 'S' 'G' */
+#define KMOD_SIG_VERSION 1
+#define KMOD_SIG_RSA_BYTES 256         /* RSA-2048 */
+#define KMOD_PUBKEY_PATH "/etc/hepu/module_pubkey.der"
+#define KMOD_ERR_SIGNATURE (-4)
+
+typedef struct {
+    uint32_t magic;
+    uint32_t version;
+    uint32_t sig_len;
+    uint8_t  digest[32];               /* SHA-256(body) */
+    uint8_t  sig[KMOD_SIG_RSA_BYTES];  /* PKCS#1 v1.5 SHA-256 */
+} __attribute__((packed)) kmod_sig_trailer_t;
 
 /* ---------- ELF64 结构 ---------- */
 typedef struct {
@@ -115,6 +135,66 @@ static void kmod_memset(void *dst, uint8_t val, uint64_t n)
     for (uint64_t i = 0; i < n; i++) d[i] = val;
 }
 
+/* ---------- P0-6: 信任锚与签名校验 ---------- */
+
+static rsa_public_key_t g_kmod_pub;
+static int g_kmod_pub_state;   /* 0=未加载, 1=可用, -1=失败 */
+
+static int kmod_load_trust_anchor(void)
+{
+    if (g_kmod_pub_state != 0) return g_kmod_pub_state > 0 ? 0 : -1;
+
+    uint8_t der[1024];
+    int n = ext2_64_read_file(KMOD_PUBKEY_PATH, der, sizeof(der));
+    if (n <= 0) {
+        g_kmod_pub_state = -1;
+        vga_puts("[KMOD] trust anchor missing: ");
+        vga_puts(KMOD_PUBKEY_PATH);
+        vga_puts("\n");
+        return -1;
+    }
+    sha_init();
+    rsa_init();
+    if (rsa_parse_public_key(&g_kmod_pub, der, (uint32_t)n) != 0) {
+        g_kmod_pub_state = -1;
+        vga_puts("[KMOD] trust anchor parse failed\n");
+        return -1;
+    }
+    g_kmod_pub_state = 1;
+    return 0;
+}
+
+/* 成功时 *body_size = 去掉签名 trailer 后的 ELF 长度。 */
+static int kmod_verify_signature(const void *data, uint64_t size,
+                                 uint64_t *body_size)
+{
+    if (!data || !body_size || size <= sizeof(kmod_sig_trailer_t)) return -1;
+
+    const uint8_t *bytes = (const uint8_t *)data;
+    const kmod_sig_trailer_t *tr =
+        (const kmod_sig_trailer_t *)(bytes + size - sizeof(kmod_sig_trailer_t));
+    if (tr->magic != KMOD_SIG_MAGIC || tr->version != KMOD_SIG_VERSION ||
+        tr->sig_len != KMOD_SIG_RSA_BYTES) {
+        return -1;
+    }
+
+    uint64_t body = size - sizeof(kmod_sig_trailer_t);
+    uint8_t digest[32];
+    if (sha256(bytes, (uint32_t)body, digest) != 0) return -1;
+
+    uint32_t diff = 0;
+    for (int i = 0; i < 32; i++) diff |= (uint32_t)(digest[i] ^ tr->digest[i]);
+    if (diff != 0) return -1;
+
+    if (kmod_load_trust_anchor() != 0) return -1;
+    if (rsa_verify_signature(&g_kmod_pub, tr->sig, KMOD_SIG_RSA_BYTES,
+                             tr->digest, 32, RSA_PKCS1_SHA256) != 0)
+        return -1;
+
+    *body_size = body;
+    return 0;
+}
+
 #define KMOD_DEBUG_TRACE 0
 static void kmod_hex(uint64_t v)
 {
@@ -151,6 +231,17 @@ static uint64_t kmod_resolve_symbol(kmod_module_t *mod, const char *name)
 int kmod64_load(const char *name, void *elf_data, uint64_t size)
 {
     if (!elf_data || size < 64) return -1;
+
+    /* P0-6: 先验签，再解析 ELF。未签名/篡改模块在分配内存前拒绝。 */
+    uint64_t body_size = 0;
+    if (kmod_verify_signature(elf_data, size, &body_size) != 0) {
+        vga_puts("[KMOD] signature rejected: ");
+        vga_puts(name ? name : "(unnamed)");
+        vga_puts("\n");
+        return KMOD_ERR_SIGNATURE;
+    }
+    size = body_size;
+    if (size < 64) return -1;
 
     /* 找空槽 */
     int slot = -1;

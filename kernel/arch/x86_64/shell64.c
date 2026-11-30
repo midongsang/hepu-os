@@ -3275,6 +3275,7 @@ static void shell_cmd_kmod(int argc, char **argv)
         int n = ext2_64_read_file(argv[2], buf, sizeof(buf));
         if (n <= 0) { vga_puts("kmod: cannot read "); vga_puts(argv[2]); vga_puts("\n"); return; }
         int slot = kmod64_load(argv[2], buf, (uint64_t)n);
+        if (slot == -4) { vga_puts("kmod: signature rejected\n"); return; }
         if (slot < 0) { vga_puts("kmod: load failed\n"); return; }
         int rc = kmod64_init_module(slot);
         vga_puts("kmod: loaded, init rc=");

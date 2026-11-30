@@ -139,6 +139,7 @@ source_of_truth: kernel/arch/x86_64/
 | 优先级 | 内容 | 状态 |
 |--------|------|------|
 | P0 安全 | SEC-02 COW（部分：缺页框架已有，fork 已接入，clone 已启用单核内线程调度）/ SEC-04 裸盘（已关闭：per-process 凭据 + RAW_DISK/MKFS/REBOOT 位图已统一到 capability 进程句柄，句柄带 uid 绑定；对象 owner 仍域名）/ SEC-05 动态缓冲（已闭环：readdir 去全局锁与 2048B 上限）/ SEC-06 panic栈（部分：SMEP/SMAP 启用与门控已闭环，内核态缺页仍 hlt）/ SEC-07 fd隔离（已关闭：异常隔离+每进程 fd 表+读写限制已验证；路径超长已拒绝；ext2 删除目录项跳过已复核）/ SEC-14 撞号（已关闭）/ SEC-18 ext2挂死（部分：遍历 guard 已加，根因未复现） | 🟡 未全部完成（SEC-04/SEC-07/SEC-14 已关闭；其余为部分/待解决，详见主表） |
+| P0 驱动 | P0-6 驱动加载签名：`kmod64.c` 增加 300B trailer（SHA-256 body + RSA-2048 PKCS#1 v1.5），信任锚 `/etc/hepu/module_pubkey.der`；未签名/篡改/缺信任锚均拒绝，签名模块 `module_init` 实测加载；工具 `tools/sign_kmod.py`；证据 `status/p06-kmod-sign-2026-11-30/` | ✅ QEMU 64 位已闭环（信任锚在可写 ext2、无安全启动/只读根；P3-3 在线下载未开始；真机待验） |
 | P1 进程 | fork/waitpid/kill/tgkill/ps/sigaction/抢占调度/信号投递已落地；COW 写时复制见 SEC-02（部分） | 🟡 基本完成（COW 未闭环） |
 | P2 文件 | 基础工具/install/pkg list | ✅ 基本完成 |
 | P3 隔离域 | 优先级调度/nice/domains | ✅ 基本完成 |

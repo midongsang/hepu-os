@@ -1,0 +1,83 @@
+P0-6 复现步骤（QEMU 64 位保护模式）
+
+说明：以下命令在仓库根目录执行；测试私钥只放在 /tmp，不进入仓库。
+镜像根分区固定从 LBA 264192 开始（120MB = 204800 扇区），与 tools/build_uefi_dual.py 一致。
+
+1) 构建 64 位内核与双内核镜像
+
+  make -C kernel/arch/x86_64 -j8
+
+  # 若还没有 32 位内核/镜像，先跑完整回归构建：
+  HEPU_EV=/tmp/p06-ev bash tools/regress/build_all.sh
+
+  # 或复用已有 build_v250 时，只重造镜像：
+  HEPU_EV=/tmp/p06-ev bash -c \
+    'source tools/regress/env.sh; HEPU_IMG="$EV/build/hepu.img" python3 tools/build_uefi_dual.py'
+
+2) 生成 RSA-2048 测试信任锚
+
+  mkdir -p /tmp/p06-kmod && cd /tmp/p06-kmod
+  openssl genrsa -out kmod_dev_priv.pem 2048
+  openssl rsa -in kmod_dev_priv.pem -RSAPublicKey_out \
+      -outform DER -out module_pubkey.der
+
+3) 编译测试模块（ET_REL / x86-64，无 libc）
+
+  cat > kmodtest.c <<'EOF'
+  extern void vga_puts(const char *s);
+  int module_init(void)
+  {
+      vga_puts("[KMODTEST] signed module init\n");
+      return 0;
+  }
+  void module_exit(void)
+  {
+      vga_puts("[KMODTEST] signed module exit\n");
+  }
+  EOF
+
+  gcc -m64 -std=gnu11 -ffreestanding -fno-pic -fno-pie -mcmodel=small \
+      -fno-stack-protector -fno-asynchronous-unwind-tables -Os \
+      -c kmodtest.c -o kmodtest.o
+
+4) 签名，并制造两个负向样本
+
+  python3 <repo>/tools/sign_kmod.py kmodtest.o kmodtest.ko \
+      --key kmod_dev_priv.pem --pubkey module_pubkey.der
+
+  # 篡改样本：翻转 body 中间 1 字节，保留同一 trailer
+  python3 - <<'PY'
+  import pathlib
+  d = pathlib.Path('/tmp/p06-kmod')
+  signed = (d/'kmodtest.ko').read_bytes()
+  body, trailer = signed[:-300], signed[-300:]
+  bad = bytearray(body); bad[len(bad)//2] ^= 0x5A
+  (d/'kmodtest_bad.ko').write_bytes(bytes(bad) + trailer)
+  PY
+
+  # 未签名样本：直接使用 kmodtest.o
+
+5) 注入镜像根分区
+
+  IMG=/tmp/p06-ev/build/hepu.img
+  EXT=/tmp/p06-ev/build/_r.ext2
+  dd if="$IMG" of="$EXT" bs=512 skip=264192 count=204800 status=none
+  debugfs -w -R "mkdir /etc" "$EXT" >/dev/null 2>&1 || true
+  debugfs -w -R "mkdir /etc/hepu" "$EXT" >/dev/null 2>&1 || true
+  debugfs -w -R "write /tmp/p06-kmod/module_pubkey.der /etc/hepu/module_pubkey.der" "$EXT"
+  debugfs -w -R "write /tmp/p06-kmod/kmodtest.ko /bin/kmodtest.ko" "$EXT"
+  debugfs -w -R "write /tmp/p06-kmod/kmodtest_bad.ko /bin/kmodtestbad.ko" "$EXT"
+  debugfs -w -R "write /tmp/p06-kmod/kmodtest.o /bin/kmodtestunsigned.ko" "$EXT"
+  dd if="$EXT" of="$IMG" bs=512 seek=264192 conv=notrunc status=none
+
+6) UEFI 启动 -> 菜单选 3. Protection Mode，在 hepu@os:~ 下依次执行
+
+  kmod load /bin/kmodtest.ko
+  kmod load /bin/kmodtestbad.ko
+  kmod load /bin/kmodtestunsigned.ko
+
+期望：第一条输出 [KMODTEST] signed module init 与 kmod: loaded, init rc=0；
+后两条输出 [KMOD] signature rejected 与 kmod: signature rejected。
+
+7) 无信任锚负向：复制镜像后删除 /etc/hepu/module_pubkey.der，再加载合法模块，
+期望 [KMOD] trust anchor missing 与 signature rejected。
