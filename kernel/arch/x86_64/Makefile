@@ -220,8 +220,11 @@ vpath %.S $(ARCH_DIR)
 # 编译选项
 # -Os: stage2 低端内存只留 640KB 内核区(0x10000-0x9FFFF), 必须控制内核体积;
 #      -Os 相比 -O2 约省 78KB (V0.55 P3-GUI 新增向导后仍留有安全余量)
+# C23 把 bool/true/false 变成关键字，与 types.h 的 typedef bool 冲突；
+# 固定 gnu11，避免 GCC 14+ 默认 gnu23 改变内核语义。
 CFLAGS = \
     -m64 \
+    -std=gnu11 \
     -mcmodel=small \
     -mno-red-zone \
     -mno-mmx \
