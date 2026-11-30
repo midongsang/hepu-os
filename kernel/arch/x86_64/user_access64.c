@@ -155,8 +155,21 @@ int copy_to_user(void *user_dst, const void *kernel_src, size_t size)
 
     uint64_t dst_addr = (uint64_t)user_dst;
     if (!user_range_ok(dst_addr, size, 1)) {
-        vga_puts("[SECURITY] copy_to_user: invalid user address\n");
-        return -1;
+        /* SEC-02: fork 后父进程栈页处于 COW 只读，PTE.W=0。
+         * waitpid 把 status 写回用户栈时会被这里的预检直接拒绝，
+         * 表现为返回 pid 正确但 status 仍是 -1。对带 PAGE_COW 的页先主动
+         * 破 COW，再按正常可写页复制；普通只读代码页不会被误改。 */
+        extern int vmm64_cow_break(uint64_t addr);
+        if (hepu_is_user_address(dst_addr, size)) {
+            for (uint64_t p = dst_addr & ~0xFFFULL;
+                 p <= ((dst_addr + size - 1) & ~0xFFFULL); p += 4096) {
+                if (vmm64_cow_break(p) != 0) break;
+            }
+        }
+        if (!user_range_ok(dst_addr, size, 1)) {
+            vga_puts("[SECURITY] copy_to_user: invalid user address\n");
+            return -1;
+        }
     }
 
     /* 安全复制。SMAP 开启时 ring0 写用户页需 STAC（同样只在 CR4.SMAP 置位时才合法）。 */
