@@ -225,6 +225,7 @@ typedef struct {
     int abs_x, abs_y, left, right;
     int wheel;              /* V0.55: 滚轮累积 (QEMU 3.1+ tablet 报告第 6 字节) */
     int click_latch;        /* 快速点击: 按下沿在两次轮询间完成时保留, 防止点击丢失 */
+    int is_xhci;            /* 合成槽: XHCI 非 boot HID 绝对指针 */
 } usb_tablet_t;
 static usb_tablet_t g_usb_tablets[USB_MAX_TABLETS];
 static int g_usb_tablets_count = 0;
@@ -2053,16 +2054,19 @@ void usb64_tablet_inject_abs(int raw_x, int raw_y, int left, int right)
 {
     extern int gfx64_get_width(void);
     extern int gfx64_get_height(void);
-    if (g_usb_tablets_count == 0) {
-        if (USB_MAX_TABLETS <= 0) return;
-        usb_tablet_t *t0 = &g_usb_tablets[0];
-        memset(t0, 0, sizeof(*t0));
-        t0->found = 1;
-        t0->ehci_slot = -1;
-        g_usb_tablets_count = 1;
+    usb_tablet_t *t = 0;
+    for (int i = 0; i < g_usb_tablets_count; i++) {
+        if (g_usb_tablets[i].is_xhci) { t = &g_usb_tablets[i]; break; }
+    }
+    if (!t) {
+        if (g_usb_tablets_count >= USB_MAX_TABLETS) return;
+        t = &g_usb_tablets[g_usb_tablets_count++];
+        memset(t, 0, sizeof(*t));
+        t->found = 1;
+        t->ehci_slot = -1;
+        t->is_xhci = 1;
         vga_puts("[USB64] XHCI absolute pointer registered\n");
     }
-    usb_tablet_t *t = &g_usb_tablets[g_usb_tablets_count - 1];
     int scr_w = gfx64_get_width();
     int scr_h = gfx64_get_height();
     if (scr_w <= 0) scr_w = 1024;
@@ -2078,4 +2082,19 @@ void usb64_tablet_inject_abs(int raw_x, int raw_y, int left, int right)
     if ((left && !t->left)) t->click_latch = 1;
     t->left = left;
     t->right = right;
+}
+
+/* XHCI 绝对指针断开: 移除合成槽, 让输入优先级回落到 USB 鼠标/PS2。 */
+void usb64_tablet_unregister(void)
+{
+    for (int i = 0; i < g_usb_tablets_count; i++) {
+        if (!g_usb_tablets[i].is_xhci) continue;
+        vga_puts("[USB64] XHCI absolute pointer unregistered\n");
+        for (int j = i; j + 1 < g_usb_tablets_count; j++)
+            g_usb_tablets[j] = g_usb_tablets[j + 1];
+        g_usb_tablets_count--;
+        memset(&g_usb_tablets[g_usb_tablets_count], 0,
+               sizeof(g_usb_tablets[0]));
+        return;
+    }
 }
