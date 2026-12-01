@@ -107,6 +107,7 @@ typedef struct {
     char name[32];
     int kill_requested;   /* V0.13.46: 进程终止请求（未响应强制结束） */
     uint64_t start_tick;  /* V0.13.46: 切换运行时的tick（未响应看门狗） */
+    int stdin_waiting;    /* 阻塞在 SYS_READ(0) 等键盘：合法空闲，不算未响应 */
     int blocked;          /* V0.20.85: futex阻塞标志 */
     uint64_t futex_wait_addr; /* 等待的futex地址 */
     uint64_t fsbase;     /* V0.21.2: 用户FS_BASE */
@@ -711,6 +712,7 @@ int user_process_create(const char *name, void (*entry)(void))
     user_process_cred_init_slot(idx);   /* SEC-04: 继承调用者凭据，首次启动回落 root */
     proc->env_type = ENV_NATIVE;   /* P1: 内置测试进程属于原生交互域 */
     proc->domain_id = domain64_env_to_id(ENV_NATIVE);
+    proc->stdin_waiting = 0;       /* 新进程不得继承上一个槽位的 stdin 等待态 */
     user_process_mem_init(idx);    /* P1: 初始化域内存配额 */
     proc->rip = (uint64_t)entry;
     proc->rsp = USER_INIT_RSP;
@@ -2518,6 +2520,7 @@ static void user_process_release(int idx)
         uint64_t pt_flags = spinlock_lock_irqsave(&g_proc_table_lock);
         proc->active = 0;          /* SB-10: 放槽与 current 复位同在锁内 */
         proc->kill_requested = 0;
+        proc->stdin_waiting = 0;
         if (current_user_proc == idx) {
             current_user_proc = -1;
         }
@@ -2660,6 +2663,28 @@ void user_process_heartbeat(void)
     if (current_user_proc < 0 || current_user_proc >= MAX_USER_PROCS) return;
     user_process_t *proc = &user_procs[current_user_proc];
     if (proc->active) proc->start_tick = g_kernel_tick64;
+}
+
+/* 阻塞式 stdin 等待：交互 shell 等键盘是合法空闲，不是死循环。
+ * 进入时打标记并刷新计时，看门狗在等待期间直接放行；取到键后清除。 */
+void user_process_stdin_wait_begin(void)
+{
+    extern uint64_t g_kernel_tick64;
+    if (current_user_proc < 0 || current_user_proc >= MAX_USER_PROCS) return;
+    user_process_t *proc = &user_procs[current_user_proc];
+    if (!proc->active) return;
+    proc->stdin_waiting = 1;
+    proc->start_tick = g_kernel_tick64;
+}
+
+void user_process_stdin_wait_end(void)
+{
+    extern uint64_t g_kernel_tick64;
+    if (current_user_proc < 0 || current_user_proc >= MAX_USER_PROCS) return;
+    user_process_t *proc = &user_procs[current_user_proc];
+    if (!proc->active) return;
+    proc->stdin_waiting = 0;
+    proc->start_tick = g_kernel_tick64;
 }
 
 /* 用户进程数（active槽位数，供任务管理器） */
@@ -2858,6 +2883,12 @@ int user_process_timeout_triggered(void)
     if (current_user_proc < 0 || current_user_proc >= MAX_USER_PROCS) return 0;
     user_process_t *proc = &user_procs[current_user_proc];
     if (!proc->active) return 0;
+    /* 交互 shell 正在阻塞等键盘：持续刷新计时并跳过未响应判定。
+     * 不这样做的话，任何超过 10 秒的输入等待都会被看门狗强杀。 */
+    if (proc->stdin_waiting) {
+        proc->start_tick = g_kernel_tick64;
+        return 0;
+    }
     uint64_t run = g_kernel_tick64 - proc->start_tick;
     if (run > 10000) {  /* 10秒 */
         if (!proc->kill_requested) {
