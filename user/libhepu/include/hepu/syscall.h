@@ -26,6 +26,13 @@
 #define SYS_KILL         19
 #define SYS_SIGNAL       20
 #define SYS_READDIR      30
+/* P3: framebuffer / 输入事件（与 kernel/include/syscall.h 对齐） */
+#define SYS_MMAP         37
+#define SYS_FB_DESC      229
+#define SYS_FB_ACQUIRE   230
+#define SYS_FB_RELEASE   231
+#define SYS_FB_FLIP      232
+#define SYS_INPUT_POLL   236
 
 /* 文件操作标志 */
 #define O_RDONLY  0x00
@@ -80,6 +87,24 @@ static inline void hepu_exit(uint32_t code) {
 
 static inline uint32_t hepu_getpid(void) {
     return hepu_syscall0(SYS_GETPID);
+}
+
+/* framebuffer 契约封装。返回 0 表示成功；acquire 返回用户可写虚拟地址，
+ * 冲突时返回 0xFFFFFFF0 (-EBUSY)。 */
+static inline uint32_t hepu_fb_desc(void *desc) {
+    return hepu_syscall1(SYS_FB_DESC, (uint32_t)desc);
+}
+static inline uint32_t hepu_fb_acquire(uint32_t hint_len) {
+    return hepu_syscall1(SYS_FB_ACQUIRE, hint_len);
+}
+static inline uint32_t hepu_fb_release(void) {
+    return hepu_syscall0(SYS_FB_RELEASE);
+}
+static inline uint32_t hepu_fb_flip(void) {
+    return hepu_syscall0(SYS_FB_FLIP);
+}
+static inline uint32_t hepu_input_poll(void *event, uint32_t force) {
+    return hepu_syscall2(SYS_INPUT_POLL, (uint32_t)event, force);
 }
 
 static inline void hepu_yield(void) {

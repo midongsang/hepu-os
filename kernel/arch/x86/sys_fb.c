@@ -10,6 +10,7 @@
 
 #include <stdint.h>
 #include <process.h>
+#include <paging.h>
 /* 统一源码树: framebuffer 可映射描述 32/64 共用同一份契约（KERNEL_SCOPE §5-4）。
  * 32 位曾在此文件内自带一份 fb_desc32_t, 字段与共享版逐字一致, 属纯重复。 */
 #include "gfx/display_backend.h"
@@ -42,6 +43,20 @@ extern void     desk_fb_owner_release(int);
 extern int      desk_fb_owner_pid(void);
 extern process_t *current;
 
+/* 当前 owner 的 LFB 用户映射。release/退出清理时按页撤销，避免同一进程
+ * 反复 acquire/release 把 MMAP_BASE 以上的虚拟地址空间耗光。 */
+static uint32_t g_fb_map_virt = 0;
+static uint32_t g_fb_map_len  = 0;
+
+static void fb_unmap_owner(void)
+{
+    if (!g_fb_map_virt || !g_fb_map_len || !current || !current->page_dir) return;
+    for (uint32_t off = 0; off < g_fb_map_len; off += PAGE_SIZE)
+        paging_unmap(current->page_dir, g_fb_map_virt + off);
+    g_fb_map_virt = 0;
+    g_fb_map_len = 0;
+}
+
 uint32_t sys_fb_acquire(uint32_t hint_len, uint32_t unused1,
                         uint32_t unused2, uint32_t unused3)
 {
@@ -60,8 +75,14 @@ uint32_t sys_fb_acquire(uint32_t hint_len, uint32_t unused1,
     if (!virt) return 0;                         /* 映射失败就不给所有权 */
 
     if (desk_fb_owner_acquire((int)current->pid) != 0) {
+        /* 竞态下别人先拿到 owner：撤掉刚建的映射，仍然返回 -EBUSY。 */
+        for (uint32_t off = 0; off < total; off += PAGE_SIZE)
+            paging_unmap(current->page_dir, virt + off);
         return (uint32_t)-16;
     }
+
+    g_fb_map_virt = virt;
+    g_fb_map_len  = (total + PAGE_SIZE - 1u) & ~(PAGE_SIZE - 1u);
 
     {
         extern void serial_puts(uint16_t, const char *);
@@ -75,6 +96,7 @@ uint32_t sys_fb_release(uint32_t unused1, uint32_t unused2,
 {
     (void)unused1; (void)unused2; (void)unused3; (void)unused4;
     if (!current) return 0;
+    if (desk_fb_owner_pid() == (int)current->pid) fb_unmap_owner();
     desk_fb_owner_release((int)current->pid);
     {
         extern void serial_puts(uint16_t, const char *);

@@ -94,6 +94,7 @@ extern uint32_t sys_fcntl(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_malloc(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_free(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_mmap(uint32_t, uint32_t, uint32_t, uint32_t);
+extern uint32_t sys_input_poll(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_munmap(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_mprotect(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_shmget(uint32_t, uint32_t, uint32_t, uint32_t);
@@ -236,6 +237,7 @@ static syscall_fn_t syscall_table[SYS_MAX] = {
     [SYS_FB_DESC]        = sys_fb_desc,       /* DESKTOP_INTERFACE: 显存描述 */
     [SYS_FB_ACQUIRE]     = sys_fb_acquire,    /* §5-4 附: 取前台所有权 (冲突 -EBUSY) */
     [SYS_FB_RELEASE]     = sys_fb_release,    /* §5-4 附: 交还前台所有权 */
+    [SYS_INPUT_POLL]     = sys_input_poll,    /* P3: 键盘/鼠标事件归一入口 */
     [SYS_GFX_INIT]       = sys_gfx_init,
     [SYS_GFX_TEXT]       = sys_gfx_text,
     [SYS_GFX_FLIP]       = sys_gfx_flip,

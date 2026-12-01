@@ -18,6 +18,8 @@ char keyboard_getchar(void);
 
 /* 非阻塞读取一个字符 */
 int keyboard_try_getchar(char *c);
+/* P3: ring3 前台 owner 专用，绕过内核侧让路开关 */
+int keyboard_user_try_getchar(char *c);
 
 /* 读取一行输入 */
 int keyboard_readline(char *buf, int max_len);

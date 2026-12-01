@@ -26,7 +26,10 @@ u32 sys_sleep(u32 ms, u32 arg2,
     extern process_t *current;
     extern uint32_t sched_get_ticks(void);
     extern volatile int need_resched;
-    if (current && current->state == PROC_RUNNING) {
+    /* P3: 用户态主循环的 sleep 必须真的让出；此前只在 state==RUNNING
+     * 时进入调度睡眠，若进程刚被标 READY/其他状态就退化为忙等，
+     * 用户桌面会烧满 CPU 并被 is_app CPU 限额回收。进程上下文一律睡。 */
+    if (current) {
         current->sleep_until = sched_get_ticks() + (ms / 10) + 1;
         current->state = PROC_SLEEPING;
         need_resched = 1;

@@ -202,8 +202,17 @@ void keyboard_init(void) { buffer_head = 0; buffer_tail = 0; buffer_count = 0; s
 extern void pm_reset_idle_timer(void);
 extern void pm_wakeup(void);
 
+static int user_fb_owned(void);
+
 char keyboard_getchar(void)
 {
+    while (user_fb_owned()) {
+        extern void wd_feed(void);
+        extern void softirq_run(void);
+        wd_feed();
+        softirq_run();
+        __asm__ volatile ("pause");
+    }
     /* 图形终端打开时，先把已经排队的字符交给它；否则一旦按键已进
      * keyboard_buffer，while 条件为假，poll 根本进不去，字符会被 shell
      * 的 readline 吃掉——终端看起来“收不到键”。 */
@@ -258,8 +267,30 @@ char keyboard_getchar(void)
     return c;
 }
 
+/* P3: 前台所有权交给 ring3 后，内核侧读键盘必须让路。
+ * 否则 F12 终端里的 shell 会在 keyboard_readline 里先把 ESC/按键吃掉，
+ * 用户桌面永远收不到输入。用户态轮询走 keyboard_user_try_getchar，
+ * 它不受这个让路开关影响。 */
+static int user_fb_owned(void)
+{
+    extern int desk_fb_owner_pid(void);
+    return desk_fb_owner_pid() >= 0;
+}
+
+int keyboard_user_try_getchar(char *c)
+{
+    if (buffer_count == 0) return 0;
+    *c = keyboard_buffer[buffer_tail];
+    buffer_tail = (buffer_tail + 1) % KEYBOARD_BUFFER_SIZE;
+    buffer_count--;
+    pm_reset_idle_timer();
+    pm_wakeup();
+    return 1;
+}
+
 int keyboard_try_getchar(char *c)
 {
+    if (user_fb_owned()) return 0;
     if (buffer_count == 0) return 0;
     *c = keyboard_buffer[buffer_tail];
     buffer_tail = (buffer_tail + 1) % KEYBOARD_BUFFER_SIZE;

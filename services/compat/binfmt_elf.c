@@ -250,7 +250,14 @@ int binfmt_elf_load(const char *path, const uint8_t *data, uint32_t size)
     process_t *proc = process_create(pname, eh.e_entry, PRIV_USER, 100);
     if (!proc) return BINFMT_ERR_MEM;
     binfmt_record_pid(proc->pid);
-    proc->compat_abi = 1;   /* Linux i386 ABI: syscall 号翻译 */
+    /* P3: 原生 HEPU ELF32（user/libhepu，链接在 0x20000000 用户文本区）
+     * 必须走 HEPU syscall 号，不能套 Linux i386 翻译；否则 SYS_PRINT(2)
+     * 被译成 Linux fork 号，SYS_FB_DESC(229) 直接无表项，用户桌面在
+     * main 开头就失败。Linux i386 兼容 ELF 仍按 0x08048000 链接，
+     * 继续 compat_abi=1。 */
+    proc->compat_abi = (eh.e_entry >= 0x20000000u && eh.e_entry < 0x40000000u) ? 0 : 1;
+    vga_printf("[ELF] ABI=%s entry=0x%x\n",
+               proc->compat_abi ? "linux32" : "hepu-native", eh.e_entry);
     proc->is_app = 1;       /* 可超时回收 */
 
     /* V3.87-E7/E10: 用户程序默认 16MB 内存限额 + 可配置 CPU 限额
