@@ -1049,6 +1049,10 @@ static void xhci_port_remove(uint32_t port_id)
         vga_puts(" disconnected (slot ");
         vga_put_hex(d->slot_id);
         vga_puts(")\n");
+        if (d->is_tablet) {
+            extern void usb64_tablet_unregister(void);
+            usb64_tablet_unregister();
+        }
         xhci_disable_slot(d->slot_id);
         d->state = 0;
         d->port = 0;
