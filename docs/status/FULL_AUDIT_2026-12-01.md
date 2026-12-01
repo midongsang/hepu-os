@@ -111,7 +111,7 @@ source_of_truth: null
 - 尾句 `execve() ELF loaded successfully (jump pending)`，然后 `return entry`；
 - **不切换地址空间、不创建/替换进程、不建用户栈、不跳用户态**；
 - `argv`/`envp` 被 `(void)` 掉，根本没有参数传递；
-- 失败路径和成功路径都有 `elf_buffer`/`loaded` 泄漏，最多每次 2MB 级。
+- 失败路径中 `elf64_verify` 失败会漏 `elf_buffer`；成功路径漏 `loaded`；`PT_INTERP` 分支的 `interp_buf` 也没有释放。单次 2MB 级，反复 exec 会累积。
 
 已有能力不在这个函数里：`user_process.c:2360` 的 `hepu_exec` → `uproc_exec_impl`（`:2266`）会 `uproc64_load_image`、`user_process_create_elf`、映射解释器、切用户态；内核 shell `exec` 和桌面启动器都在用。它也不是原地替换，而是“创建新进程 + 切换 + 等返回”的 spawn 语义。
 
