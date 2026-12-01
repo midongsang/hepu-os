@@ -490,6 +490,33 @@ static int64_t sys_write(int fd, const char *buf, int count)
  * §5-5 第 5 批: 同样只剩分流。真文件的读语义在 fs_rw_sys.c 的 fs_do_read。
  * stdin(键盘)与管道(IPC)留在这一层。
  */
+/* stdin 统一泵：SYS_READ(0) 阻塞期间桌面主循环不在跑，不能指望它替我们
+ * 轮询输入设备。这里每次取字符前主动泵一次 8042 与 XHCI：
+ *  - 8042：QEMU/部分固件下 IRQ1 在 ring3 不触发，键值只堆在输出缓冲；
+ *  - XHCI：QEMU 默认 usb-kbd 的 HID 报告只在 xhci64_poll 里搬运。
+ * 先取 USB 队列（usb-kbd 优先，与桌面 SYS_INPUT_POLL 口径一致），再回落 PS/2。
+ * 只泵 XHCI 不调完整 usb64_poll：后者从 syscall 重入会卡 UHCI/EHCI 等传输事件。 */
+static int stdin_poll_getchar(void)
+{
+    extern int keyboard64_haschar(void);
+    extern int keyboard64_getchar(void);
+    extern void keyboard64_poll(void);
+    extern int usb64_kbd_haschar(void);
+    extern int usb64_kbd_getchar(void);
+    extern int xhci64_present(void);
+    extern void xhci64_poll(void);
+    extern void xhci64_kbd_flush(void);
+
+    keyboard64_poll();
+    if (xhci64_present()) {
+        xhci64_poll();
+        xhci64_kbd_flush();
+    }
+    if (usb64_kbd_haschar()) return usb64_kbd_getchar();
+    if (keyboard64_haschar()) return keyboard64_getchar();
+    return -1;
+}
+
 static int64_t sys_read(int fd, char *buf, int count)
 {
     if (count <= 0) return 0;
@@ -501,17 +528,22 @@ static int64_t sys_read(int fd, char *buf, int count)
     if (kind == EPOLL_FD_KIND_EVENTFD) return eventfd64_read(fd, buf, count);
 
     if (fd == 0) {  /* stdin - 从键盘缓冲区读取 */
-        extern int keyboard64_haschar(void);
-        extern int keyboard64_getchar(void);
+        extern void user_process_stdin_wait_begin(void);
+        extern void user_process_stdin_wait_end(void);
         int read_count = 0;
-        /* 阻塞等待至少一个字符 */
-        while (!keyboard64_haschar()) {
-            asm volatile("hlt");  /* 等待中断 */
+        /* 阻塞等待至少一个字符。
+         * syscall 入口是 cli 状态，直接 hlt 会永久睡死（实测 RFL=0x86，IF=0）：
+         * 键盘 IRQ 与定时器都进不来，缓冲区永远不会有新字符。
+         * 只在 hlt 期间开中断，醒来立刻 cli 恢复 syscall 上下文，再轮询取键。
+         * 等待期间给看门狗打 stdin_waiting 标记，交互空闲不能被当成死循环强杀。 */
+        int c;
+        user_process_stdin_wait_begin();
+        while ((c = stdin_poll_getchar()) < 0) {
+            asm volatile("sti; hlt; cli" ::: "memory");
         }
+        user_process_stdin_wait_end();
         /* 读取可用字符（最多count个） */
-        while (read_count < count && keyboard64_haschar()) {
-            int c = keyboard64_getchar();
-            if (c < 0) break;
+        while (read_count < count && c >= 0) {
             /* 安全：复制到用户空间 */
             if (copy_to_user(buf + read_count, &c, 1) != 0) {
                 return -1;
@@ -519,6 +551,7 @@ static int64_t sys_read(int fd, char *buf, int count)
             read_count++;
             /* 遇到换行停止（行缓冲） */
             if (c == '\n') break;
+            c = stdin_poll_getchar();
         }
         return read_count;
     }
@@ -1755,16 +1788,24 @@ static void sys_exit(int code)
 /* sys_getpid */
 static int64_t sys_getpid(void)
 {
-    return 1;  /* 简化：始终返回1 */
+    /* 旧实现固定返回 1，shell `pid` 与任何依赖 PID 的用户程序都拿到假值。
+     * 隔离用户进程优先取 UPROC 槽的真实 PID；内核/原生上下文再回落调度器。 */
+    extern int user_process_current_pid(void);
+    extern int process64_get_current_pid(void);
+    int pid = user_process_current_pid();
+    if (pid > 0) return pid;
+    pid = process64_get_current_pid();
+    return pid > 0 ? pid : 1;
 }
 
 /* sys_time */
 static int64_t sys_time(void)
 {
-    int year, month, day, hour, minute, second;
-    rtc64_get_time(&year, &month, &day, &hour, &minute, &second);
-    /* 简化：返回秒数（从午夜开始） */
-    return hour * 3600 + minute * 60 + second;
+    /* rtc64_get_time 的唯一签名是 void rtc64_get_time(rtc_time_t *)，旧实现
+     * 按 6 个 int* 传参会把结构体写穿整个栈帧，返回值是垃圾（实测负数/
+     * 4.8 亿秒）。改走驱动提供的秒数接口。 */
+    extern uint32_t rtc64_seconds_since_midnight(void);
+    return (int64_t)rtc64_seconds_since_midnight();
 }
 
 /* sys_brk：真正按需映射/释放堆页。增长时分配物理页映射到用户堆区（可写、用户、NX）；

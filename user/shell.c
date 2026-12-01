@@ -118,21 +118,32 @@ static void cmd_help(void)
 
 static void cmd_ls(void)
 {
-    char buf[1024];
-    long n = syscall3(SYS_READDIR, (uint64_t)&buf, (uint64_t)buf, 1024);
+    static char buf[1024];
+    long n = syscall3(SYS_READDIR, (uint64_t)"/", (uint64_t)buf, sizeof(buf));
     if (n <= 0) { ush_puts("(empty)\n"); return; }
-    buf[n < 1024 ? n : 1023] = 0;
-    ush_puts(buf);
+    int off = 0;
+    while (off < (int)n) {
+        const char *name = buf + off;
+        int len = 0;
+        while (off + len < (int)n && name[len]) len++;
+        if (name[0]) {
+            ush_puts(name);
+            char type = (off + len + 1 < (int)n) ? name[len + 1] : 'f';
+            if (type == 'd') ush_puts("/");
+            ush_puts("\n");
+        }
+        off += len + 3;
+    }
 }
 
 static void cmd_cat(char *args)
 {
-    if (!args) { ush_puts("Usage: cat <file>\n"); return; }
+    if (!args || !args[0]) { ush_puts("Usage: cat <file>\n"); return; }
     long fd = syscall3(SYS_OPEN, (uint64_t)args, 0, 0);
     if (fd < 0) { ush_puts("Cannot open\n"); return; }
     char buf[512];
     long n;
-    while ((n = syscall3(2, fd, (uint64_t)buf, 511)) > 0) {
+    while ((n = syscall3(SYS_READ, fd, (uint64_t)buf, 511)) > 0) {
         buf[n] = 0;
         ush_puts(buf);
     }
@@ -163,10 +174,20 @@ static void cmd_pid(void)
     ush_puts("\n");
 }
 
+static void ush_put2(int v)
+{
+    if (v < 10) ush_putchar('0');
+    ush_putint(v);
+}
+
 static void cmd_time(void)
 {
-    ush_puts("Time (seconds since midnight): ");
-    ush_putint((int64_t)syscall0(SYS_TIME));
+    int64_t t = (int64_t)syscall0(SYS_TIME);
+    if (t < 0) t = 0;
+    ush_puts("Time: ");
+    ush_put2((int)(t / 3600) % 24); ush_putchar(':');
+    ush_put2((int)(t / 60) % 60); ush_putchar(':');
+    ush_put2((int)t % 60);
     ush_puts("\n");
 }
 
@@ -225,11 +246,12 @@ static void execute(char *line)
     } else if (ush_strcmp(cmd, "uname") == 0) {
         ush_puts("HepuOS 0.20.50 x86_64\n");
     } else if (ush_strcmp(cmd, "date") == 0) {
-        uint64_t t = syscall0(SYS_TIME);
-        ush_puts("Uptime: ");
-        char buf[16]; int i=0;
-        if (t==0){ush_puts("0s\n");}
-        else { while(t>0){buf[i++]='0'+t%10;t/=10;} for(int j=0;j<i/2;j++){char c=buf[j];buf[j]=buf[i-1-j];buf[i-1-j]=c;} buf[i]=0; ush_puts(buf); ush_puts("s\n"); }
+        int64_t t = (int64_t)syscall0(SYS_TIME);
+        if (t < 0) t = 0;
+        ush_put2((int)(t / 3600) % 24); ush_putchar(':');
+        ush_put2((int)(t / 60) % 60); ush_putchar(':');
+        ush_put2((int)t % 60);
+        ush_puts("\n");
     } else if (ush_strcmp(cmd, "exit") == 0 || ush_strcmp(cmd, "quit") == 0) {
         ush_puts("Goodbye!\n");
         syscall1(SYS_EXIT, 0);

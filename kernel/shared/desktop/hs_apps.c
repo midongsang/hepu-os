@@ -4273,6 +4273,18 @@ hs_window_t *hs_terminal_create(void)
 void hs_terminal_run_line(const char *line)
 {
     if (!line || !line[0]) return;
+    /* 自动化 autostart 在桌面输入就绪前执行：8042/USB 初始化残留的噪声字节
+     * （实测启动后第一条命令被前置一个 'A'）必须先清掉，否则交互 shell
+     * 第一条命令会被污染。本函数只服务 autostart，不经过普通终端输入路径。
+     * flush 接口只在 64 位键盘/USB 栈提供；32 位共享代码保持原路径。 */
+#ifdef __x86_64__
+    {
+        extern void keyboard64_flush(void);
+        extern void usb64_kbd_flush(void);
+        keyboard64_flush();
+        usb64_kbd_flush();
+    }
+#endif
     hs_terminal_create();
     t_exec(line);
 }

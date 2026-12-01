@@ -93,6 +93,14 @@ void rtc64_get_time(rtc_time_t *time)
     }
 }
 
+/* 秒数（自午夜起）：SYS_TIME 的稳定入口，避免调用方各自解析 RTC 结构体。 */
+uint32_t rtc64_seconds_since_midnight(void)
+{
+    rtc_time_t t;
+    rtc64_get_time(&t);
+    return (uint32_t)t.hour * 3600u + (uint32_t)t.minute * 60u + t.second;
+}
+
 /* 便捷函数：获取小时 */
 uint8_t rtc64_get_hours(void)
 {
