@@ -3,8 +3,9 @@
 # 布局：MBR + Stage2 + 64位内核 + 32位内核 + ext2根分区
 
 PROJECT=$(cd "$(dirname "$0")/.." && pwd)
-IMG=/tmp/hepu64_single.img
-TMPDIR=/tmp/hepu64_build
+# 允许门禁/并行构建覆盖输出路径，避免固定 /tmp 路径互相踩踏。
+IMG=${HEPU_IMG:-/tmp/hepu64_single.img}
+TMPDIR=${HEPU_BUILD_DIR:-/tmp/hepu64_build}
 SIZE_MB=${HEPU_IMG_SIZE_MB:-256}   # V0.13.53: 出厂镜像=试用+安装介质, 256MB(体积减半)
 SYS_MB=${HEPU_SYS_MB:-224}          # V0.13.53: 系统分区(ext2), 适配256MB镜像(从LBA13000起, 上限~248MB)
 # V0.13.52: 配置/自由分区不在出厂镜像预分配(镜像=整盘拷贝, 预分配会让镜像膨胀)

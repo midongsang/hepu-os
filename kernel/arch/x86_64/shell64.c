@@ -139,13 +139,16 @@ static int shell_read_line(char *buf, int max)
          * 保护模式下桌面初始化被跳过, USB HID 在主流程独立枚举, 这里负责轮询取键。 */
         usb64_poll();
         int c;
-        if (usb64_kbd_available() && usb64_kbd_haschar()) {
-            c = usb64_kbd_getchar();
-        } else if (uart64_haschar(0)) {
+        /* 串口优先：自动化从 COM1 注入命令时，PS/2/USB 缓冲里可能残留
+         * 启动期字节（实测首个命令被前缀 'A' 污染成 "Als"）。串口有数据
+         * 就说明这是串口会话，先取 UART；串口空闲时再走键盘双源。 */
+        if (uart64_haschar(0)) {
             /* 串口 shell: 从 COM1 RX ring 取字符。
              * 这条分支让"在 guest 里敲命令"不再依赖桌面终端/坐标点击，
              * 而是直接走 QEMU -serial 通道，便于自动化验证。 */
             c = (char)uart64_getchar(0);
+        } else if (usb64_kbd_available() && usb64_kbd_haschar()) {
+            c = usb64_kbd_getchar();
         } else if (keyboard64_haschar()) {
             c = keyboard64_getchar();
         } else {
@@ -3693,6 +3696,16 @@ void shell64_run(void)
 {
     static char line[SHELL_BUF_SIZE];
     extern int g_kbd_irq_count;
+
+    /* 启动期 BIOS/键盘控制器可能留下一个字节（实测为 'A'），
+     * 串口会话的第一条命令会被它前缀污染。进 shell 前清空键盘
+     * 双源缓冲；之后串口有字符时 shell_read_line 也优先取 UART。 */
+    {
+        extern void keyboard64_flush(void);
+        extern void usb64_kbd_flush(void);
+        keyboard64_flush();
+        usb64_kbd_flush();
+    }
 
     vga_puts("\nHepuOS 64-bit Shell v1.0\n");
     vga_puts("Type 'help' for commands.\n");

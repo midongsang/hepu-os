@@ -1,0 +1,376 @@
+#!/usr/bin/env python3
+"""64 位运行时门禁控制器。
+
+这是 P0-2 的“真运行”段：不再只 make 完就算通过，而是启动 QEMU，进入
+64 位内核 shell / 用户 shell / 桌面，按真实输出判定。
+
+两个模式：
+  shell   经 COM1 进入 pre-desktop serial shell，跑 ls、fork/waitpid、
+          用户 shell、外部 hello；覆盖 UP(-smp 1) 与 SMP2(-smp 2)。
+  desktop 正常图形启动，确认桌面主循环和锁屏初始化真的跑起来。
+
+只依赖标准库；由 tools/gate64.sh 调用。
+"""
+import argparse
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+QEMU = os.environ.get("QEMU64", "qemu-system-x86_64")
+DATADIR = os.environ.get("QEMU_DATADIR", "")
+MODDIR = os.environ.get("QEMU_MODULE_DIR", "")
+
+PROMPT = "hepu@os:~$"
+USH_PROMPT = "ush$ "
+
+
+class Serial:
+    def __init__(self, path, server=True):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        deadline = time.time() + 10
+        while True:
+            try:
+                self.sock.connect(path)
+                break
+            except (FileNotFoundError, ConnectionRefusedError):
+                if time.time() > deadline:
+                    raise RuntimeError("serial socket not ready: %s" % path)
+                time.sleep(0.05)
+        self.sock.settimeout(0.1)
+        self.text = ""
+        self.lock = threading.Lock()
+        self.stop = False
+        self.thread = threading.Thread(target=self._read, daemon=True)
+        self.thread.start()
+
+    def _read(self):
+        while not self.stop:
+            try:
+                data = self.sock.recv(8192)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            if not data:
+                break
+            with self.lock:
+                self.text += data.decode("utf-8", "replace")
+                if len(self.text) > 4 * 1024 * 1024:
+                    self.text = self.text[-2 * 1024 * 1024:]
+
+    def send(self, data):
+        if isinstance(data, str):
+            data = data.encode()
+        self.sock.sendall(data)
+
+    def mark(self):
+        with self.lock:
+            return len(self.text)
+
+    def since(self, mark):
+        with self.lock:
+            return self.text[mark:]
+
+    def drain(self, quiet=0.4, limit=3.0):
+        """等串口安静下来，丢掉启动期由连续回车刷出来的一串旧 prompt。"""
+        start = time.time()
+        last_len = -1
+        last_change = time.time()
+        while time.time() - start < limit:
+            with self.lock:
+                n = len(self.text)
+            if n != last_len:
+                last_len = n
+                last_change = time.time()
+            elif time.time() - last_change >= quiet:
+                return
+            time.sleep(0.05)
+
+    def wait_for(self, needle, timeout=5.0, mark=None):
+        end = time.time() + timeout
+        while time.time() < end:
+            body = self.since(mark) if mark is not None else self.text
+            if needle in body:
+                return body
+            time.sleep(0.05)
+        return None
+
+    def close(self):
+        self.stop = True
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+
+class Hmp:
+    """QEMU monitor sendkey：只用于用户 shell（stdin 走 PS/2 键盘）。"""
+
+    def __init__(self, path):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        deadline = time.time() + 10
+        while True:
+            try:
+                self.sock.connect(path)
+                break
+            except (FileNotFoundError, ConnectionRefusedError):
+                if time.time() > deadline:
+                    raise RuntimeError("monitor socket not ready: %s" % path)
+                time.sleep(0.05)
+        self.sock.settimeout(0.1)
+        try:
+            self.sock.recv(4096)  # banner
+        except socket.timeout:
+            pass
+
+    def key(self, name, delay=0.04):
+        self.sock.sendall(("sendkey %s\n" % name).encode())
+        time.sleep(delay)
+
+    def type(self, text):
+        for ch in text:
+            if ch == " ":
+                self.key("spc")
+            elif ch == "/":
+                self.key("slash")
+            elif ch == ".":
+                self.key("dot")
+            elif ch == "-":
+                self.key("minus")
+            elif ch.isalnum():
+                self.key(ch)
+            else:
+                raise RuntimeError("unsupported HMP key: %r" % ch)
+        self.key("ret")
+
+    def close(self):
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+
+def qemu_cmd(img, smp, serial_arg, monitor, log):
+    cmd = [QEMU]
+    if DATADIR:
+        cmd += ["-L", DATADIR]
+    cmd += [
+        "-rtc", "base=localtime",
+        "-drive", "format=raw,file=%s,file.locking=off,snapshot=on" % img,
+        "-m", "1024",
+        "-smp", str(smp),
+        "-display", "none",
+        "-vga", "std",
+        "-monitor", "unix:%s,server=on,wait=off" % monitor,
+        "-serial", serial_arg,
+        "-nic", "none",
+    ]
+    return cmd
+
+
+def boot_common(img, smp, workdir, serial_arg):
+    mon = os.path.join(workdir, "monitor.sock")
+    log = open(os.path.join(workdir, "qemu.log"), "wb")
+    cmd = qemu_cmd(img, smp, serial_arg, mon, log)
+    proc = subprocess.Popen(cmd, stdout=log, stderr=log, env=os.environ.copy())
+    return proc, mon, log
+
+
+def fail(msg, serial=None, log_path=None):
+    print("GATE64: FAIL: " + msg)
+    if serial is not None:
+        print("---- serial tail ----")
+        print(serial.text[-4000:])
+    if log_path and os.path.exists(log_path):
+        print("---- qemu tail ----")
+        try:
+            with open(log_path, "r", errors="replace") as f:
+                print(f.read()[-2000:])
+        except OSError:
+            pass
+    return 1
+
+
+def run_shell(img, smp, workdir):
+    sockpath = os.path.join(workdir, "serial.sock")
+    proc, mon, qlog = boot_common(img, smp, workdir,
+                                  "unix:%s,server=on,wait=off" % sockpath)
+    serial = None
+    hmp = None
+    try:
+        serial = Serial(sockpath)
+        # 在 UART 初始化之后、进桌面之前持续送 CR，制造 RX 字符让
+        # kernel_main_64.c 的 pre-desktop serial shell 旁路命中。
+        deadline = time.time() + 30
+        entered = False
+        while time.time() < deadline:
+            serial.send("\r")
+            time.sleep(0.08)
+            if "[INIT] serial shell (pre-desktop) entered" in serial.text:
+                entered = True
+                break
+        if not entered:
+            return fail("serial shell bypass not entered", serial, qlog.name)
+        if not serial.wait_for(PROMPT, 5):
+            return fail("kernel shell prompt not found", serial, qlog.name)
+        # 启动期为了命中 RX 发了一串 CR，shell 会留下多个旧 prompt；
+        # 先等串口安静，后续命令只按 mark 之后的新 prompt 判定。
+        serial.drain(quiet=0.5)
+
+        def kcmd(cmd, timeout=8):
+            m = serial.mark()
+            # 启动期可能残留一个单字符命令/旧 prompt；先发前置空格（shell
+            # 会跳过），并且等到“本命令回显 + 其后的 prompt”同时出现，
+            # 不能只匹配更早的旧 prompt。
+            serial.send(" " + cmd + "\r")
+            end = time.time() + timeout
+            while time.time() < end:
+                body = serial.since(m)
+                echo = body.rfind(cmd)
+                if echo >= 0 and body.find(PROMPT, echo + len(cmd)) >= 0:
+                    return body
+                time.sleep(0.05)
+            return None
+
+        out = kcmd("ls /bin", 8)
+        if out is None:
+            return fail("kernel ls /bin timeout", serial, qlog.name)
+        for name in ("shell.elf", "hello.elf", "forktest.elf"):
+            if name not in out:
+                return fail("kernel ls /bin missing %s" % name, serial, qlog.name)
+
+        # 直接跑 forktest：父/子、阻塞 waitpid、退出码 7。UP 下这是
+        # 之前会关中断自旋卡死的路径，必须真跑过。
+        out = kcmd("exec /bin/forktest.elf", 20)
+        if out is None:
+            return fail("forktest timeout (waitpid likely stuck)", serial, qlog.name)
+        for needle in (
+            "=== fork test start ===",
+            # SMP2 下父子两个核同时写 COM1，内核调试行会插进用户输出
+            # （实测 "PARENT: fo[SYSCALL] ... rk returned"），不能按整行匹配。
+            "PARENT: child pid=",
+            # 同样会被 SMP 调试行截断（"PARENT: waitpid[APSCHED]..."），
+            # 只要求父进程确实走到 waitpid 返回输出；返回码由 WAITPID: OK 断言。
+            "PARENT: waitpid",
+            "WAITPID: OK - child exit code 7 received",
+            "=== fork test done ===",
+        ):
+            if needle not in out:
+                return fail("forktest missing %r" % needle, serial, qlog.name)
+
+        # 用户 shell：内核 shell 里 exec 后，stdin 走 PS/2，输出仍镜像 COM1。
+        m = serial.mark()
+        serial.send(" exec /bin/shell.elf\r")
+        if not serial.wait_for(USH_PROMPT, 10, m):
+            return fail("user shell prompt not found", serial, qlog.name)
+        hmp = Hmp(mon)
+
+        def ucmd(cmd, timeout=20, expect=USH_PROMPT):
+            mm = serial.mark()
+            hmp.type(cmd)
+            body = serial.wait_for(expect, timeout, mm)
+            return body
+
+        out = ucmd("pid")
+        if out is None or "PID:" not in out:
+            return fail("user shell pid failed", serial, qlog.name)
+        out = ucmd("time")
+        if out is None or "Time:" not in out:
+            return fail("user shell time failed", serial, qlog.name)
+        out = ucmd("ls")
+        if out is None or "bin/" not in out:
+            return fail("user shell ls failed", serial, qlog.name)
+
+        # 外部命令：fork + SYS_EXECVE + waitpid。P0-3 前这里会打印
+        # Command not found: hello；修好后必须真跑起 hello.elf。
+        out = ucmd("hello", 25)
+        if out is None:
+            return fail("external hello timeout (execve/waitpid stuck)",
+                        serial, qlog.name)
+        if "Command not found" in out:
+            return fail("SYS_EXECVE still a stub: Command not found", serial, qlog.name)
+        if "Hello World from ELF64 user space!" not in out:
+            return fail("external hello produced no expected output", serial, qlog.name)
+
+        # exit 必须从用户 shell 回到内核 shell，而不是把整机留在 ring3。
+        # exit 之后不会再有用户 shell 提示符，等内核 shell 的 prompt。
+        out = ucmd("exit", 10, expect=PROMPT)
+        if out is None or "Goodbye!" not in out:
+            return fail("user shell exit failed", serial, qlog.name)
+        if not serial.wait_for(PROMPT, 10):
+            return fail("kernel shell did not resume after user shell exit",
+                        serial, qlog.name)
+        print("GATE64-SHELL smp=%d: PASS" % smp)
+        return 0
+    finally:
+        if hmp:
+            hmp.close()
+        if serial:
+            serial.close()
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        qlog.close()
+
+
+def run_desktop(img, smp, workdir):
+    ser = os.path.join(workdir, "desktop.ser")
+    proc, mon, qlog = boot_common(img, smp, workdir, "file:%s" % ser)
+    try:
+        deadline = time.time() + 40
+        text = ""
+        while time.time() < deadline:
+            try:
+                with open(ser, "r", errors="replace") as f:
+                    text = f.read()
+            except FileNotFoundError:
+                text = ""
+            if "[DESKTOP64] Desktop running with mouse support" in text:
+                break
+            time.sleep(0.2)
+        for needle in (
+            "[DESKTOP64] Desktop running with mouse support",
+            "[Hepu Desktop] booting to lock screen",
+            "[Hepu Desktop] Initialized",
+        ):
+            if needle not in text:
+                print("GATE64: FAIL: desktop marker missing %r" % needle)
+                print(text[-4000:])
+                return 1
+        if "PANIC" in text or "EXCEPTION" in text:
+            print("GATE64: FAIL: desktop boot panic")
+            print(text[-4000:])
+            return 1
+        print("GATE64-DESKTOP smp=%d: PASS" % smp)
+        return 0
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        qlog.close()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", choices=("shell", "desktop"), required=True)
+    ap.add_argument("--smp", type=int, default=1)
+    ap.add_argument("--img", required=True)
+    ap.add_argument("--workdir", required=True)
+    args = ap.parse_args()
+    os.makedirs(args.workdir, exist_ok=True)
+    if args.mode == "shell":
+        return run_shell(os.path.abspath(args.img), args.smp, args.workdir)
+    return run_desktop(os.path.abspath(args.img), args.smp, args.workdir)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

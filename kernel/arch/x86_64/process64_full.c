@@ -227,6 +227,14 @@ static int next_cpu_assign = 0;  /* 轮询分配CPU */
 /* 优先级队列（每个优先级一个链表头索引） */
 static int ready_queue[PRIORITY_COUNT][MAX_PROCESSES];
 static int ready_queue_count[PRIORITY_COUNT];
+/* UP waitpid 的专用等待上下文：父进程在 sys_waitpid 里把 rsp/rbp/callee
+ * 保存到这里，子进程退出时直接切回它，不经过 idle 就绪队列。 */
+static process_context_t g_up_wait_ctx;
+static volatile int g_up_wait_active = 0;
+/* UP waitpid 父进程的内核栈副本。syscall 入口在每核同一块 kernel_stack 上
+ * 运行，父进程切去子进程后，子进程的 syscall 会把父进程在那块栈上的返回
+ * 帧踩掉；所以父进程要在私有副本上等待，子进程照常用共享内核栈。 */
+static uint8_t g_up_wait_stack[16384] __attribute__((aligned(16)));
 
 static void proc_memset(void *dst, uint8_t val, int n) {
     uint8_t *d = (uint8_t*)dst;
@@ -1063,6 +1071,14 @@ void process64_fork_exit_to_scheduler(uint64_t child_pml4)
     }
     int idx = process64_current_index();
     if (idx >= 0 && idx < MAX_PROCESSES) processes[idx].page_table = 0;
+    if (g_up_wait_active) {
+        process_t *old = (idx >= 0 && idx < MAX_PROCESSES) ? &processes[idx] : (process_t *)0;
+        g_up_wait_active = 0;
+        if (old) {
+            extern void context_switch_64(uint64_t *old_ctx, uint64_t *new_ctx);
+            context_switch_64((uint64_t *)&old->context, (uint64_t *)&g_up_wait_ctx);
+        }
+    }
     extern int process64_schedule(void);
     process64_schedule();
     while (1) { __asm__ volatile("hlt"); }
@@ -1179,6 +1195,53 @@ int process64_wakeup(int pid)
     return 0;
 }
 
+/* UP waitpid：父进程直接切到 fork 子进程，子进程退出时切回保存的
+ * g_up_wait_ctx。父进程不是 process64 调度槽（跑在 idle 上下文），
+ * 不能用 ready queue/wakeup 的常规路径。 */
+int process64_up_wait_switch(int child_pid)
+{
+    extern uint32_t smp_get_cpu_count(void);
+    if (smp_get_cpu_count() > 1) return -1;
+    int cidx = process64_index_of_pid(child_pid);
+    if (cidx < 0) return -1;
+    process_t *child = &processes[cidx];
+    if (!child->context.rsp) return -1;
+
+    extern uint32_t smp_get_current_cpu(void);
+    uint32_t cpu = smp_get_current_cpu();
+    uint64_t cr3;
+    __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
+    g_up_wait_ctx.cr3 = cr3;   /* 子进程退出切回时恢复父页表 */
+
+    child->state = PROC_STATE_RUNNING;
+    child->running_on = (int)cpu;
+    per_cpu_current_idx[cpu] = cidx;
+    per_cpu_current_pid[cpu] = child->pid;
+    { extern void syscall64_bind_fork_snap(int); syscall64_bind_fork_snap(cidx); }
+
+    /* 复制当前内核栈到私有副本，并把 rsp/rbp 平移到副本上。父进程
+     * 之后就从副本继续执行，子进程无论怎么用共享内核栈都踩不到它。 */
+    uint64_t kstack_top;
+    __asm__ volatile("movq %%gs:0x00, %0" : "=r"(kstack_top));
+    uint64_t kstack_base = kstack_top - 16384;
+    uint64_t cur_rsp, cur_rbp;
+    __asm__ volatile("movq %%rsp, %0" : "=r"(cur_rsp));
+    __asm__ volatile("movq %%rbp, %0" : "=r"(cur_rbp));
+    if (cur_rsp < kstack_base || cur_rsp >= kstack_top) return -1;
+    for (uint64_t i = 0; i < 16384; i++) g_up_wait_stack[i] = ((uint8_t *)kstack_base)[i];
+    uint64_t new_rsp = (uint64_t)g_up_wait_stack + (cur_rsp - kstack_base);
+    uint64_t new_rbp = cur_rbp;
+    if (cur_rbp >= kstack_base && cur_rbp < kstack_top)
+        new_rbp = (uint64_t)g_up_wait_stack + (cur_rbp - kstack_base);
+
+    g_up_wait_active = 1;
+    { extern void context_switch_64(uint64_t *old_ctx, uint64_t *new_ctx);
+      __asm__ volatile("movq %0, %%rsp\n\tmovq %1, %%rbp" :: "r"(new_rsp), "r"(new_rbp) : "memory");
+      context_switch_64((uint64_t *)&g_up_wait_ctx, (uint64_t *)&child->context); }
+    g_up_wait_active = 0;
+    return 0;
+}
+
 /* 进程退出 */
 void process64_exit(int exit_code)
 {
@@ -1214,22 +1277,38 @@ void process64_exit(int exit_code)
     }
 }
 
-/* SEC-02: 只把**当前 CPU 上正在退出的进程**标成 ZOMBIE。
- * 旧实现按名字前缀 "fo" 找第一个匹配，多个 fork 子进程并发时会把
- * 别的子进程/父进程标成 zombie；这里按 per-CPU current pid 精确匹配。
- * 注意：running_on 仍保留当前核，等调度器真正切走后才允许 waitpid 回收，
- * 否则父核可能在子进程还在退出路径上时把进程槽清成 UNUSED。 */
-int process64_set_zombie(int code)
+/* 按当前调度槽置 ZOMBIE。
+ * fork 子进程没有独立 user_process 槽，getpid() 仍返回父 PID；用 PID 反查
+ * 会命中 idle/父进程而不是子进程槽。sys_exit 在子进程上下文里能拿到准确的
+ * current index，用它落 ZOMBIE，并按 parent_pid 唤醒父进程。 */
+int process64_set_zombie_current(int code)
 {
-    int cur_pid = process64_get_current_pid();
-    for (int i = 0; i < MAX_PROCESSES; i++) {
-        if (processes[i].pid == cur_pid && processes[i].state != PROC_STATE_UNUSED) {
-            processes[i].state = PROC_STATE_ZOMBIE;
-            processes[i].exit_code = code;
-            return processes[i].pid;
+    int idx = process64_current_index();
+    if (idx >= 0 && idx < MAX_PROCESSES && processes[idx].state != PROC_STATE_UNUSED) {
+        processes[idx].state = PROC_STATE_ZOMBIE;
+        processes[idx].exit_code = code;
+        processes[idx].running_on = -1;   /* waitpid 以 ZOMBIE+running_on<0 判定可回收 */
+        remove_from_ready_queue(idx);  /* 僵尸不能留在就绪队列里被再次选中 */
+        if (processes[idx].parent_pid > 0) {
+            extern int process64_wakeup(int pid);
+            (void)process64_wakeup(processes[idx].parent_pid);
         }
+        return processes[idx].pid;
     }
     return -1;
+}
+
+/* fork 子进程槽的 parent_pid 在 create 时取的是调度器当前 PID；用户态
+ * 进程(如 PID100)在 process64 里不是一个正在运行的调度槽，会记成 0。
+ * sys_fork 建完子槽后用用户态父 PID 校正，waitpid 才能被唤醒。 */
+void process64_set_parent_pid(int pid, int parent_pid)
+{
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (processes[i].pid == pid && processes[i].state != PROC_STATE_UNUSED) {
+            processes[i].parent_pid = parent_pid;
+            return;
+        }
+    }
 }
 
 /* V0.20.19: 判断 pid 是否是 parent 的子进程 */
