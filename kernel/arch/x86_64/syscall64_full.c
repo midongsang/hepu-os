@@ -788,13 +788,30 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
     int kstatus = 0;
     int ret;
     if (pid > 0 && (options & HEPU_WNOHANG) == 0) {
+        extern uint32_t smp_get_cpu_count(void);
         while ((ret = process64_waitpid(pid, &kstatus)) == -11) {
             /* SEC-02 跨核：子进程在 AP 上独立推进，父核不需要让出。
              * 早期版本先调 process64_schedule()，BSP 会把父进程切走，
              * 之后再没被选回来（父进程永远等不到 WAITPID 返回）。
              * 这里保持父进程在 BSP 上自旋轮询，AP 子进程退出后下一轮
-             * 就能看到 ZOMBIE + running_on=-1。IF 保持 syscall 入口的关中断。 */
-            __asm__ volatile("pause" ::: "memory");
+             * 就能看到 ZOMBIE + running_on=-1。IF 保持 syscall 入口的关中断。
+             *
+             * UP 则相反：只有一个核，关中断自旋时子进程永远得不到调度，
+             * 父子必然互锁。这里把父进程内核栈复制到私有副本，直接切到
+             * fork 子进程；子进程退出时切回副本，回到本循环再查一次
+             * waitpid。 */
+            if (smp_get_cpu_count() <= 1) {
+                extern int process64_up_wait_switch(int child_pid);
+                if (process64_up_wait_switch(pid) < 0) {
+                    /* 子进程槽还没准备好：让出一次再查，避免死等。 */
+                    extern int process64_schedule(void);
+                    __asm__ volatile("sti" ::: "memory");
+                    process64_schedule();
+                    __asm__ volatile("cli" ::: "memory");
+                }
+            } else {
+                __asm__ volatile("pause" ::: "memory");
+            }
         }
     } else {
         ret = process64_waitpid(pid, &kstatus);
@@ -1738,13 +1755,16 @@ static void sys_exit(int code)
         int _fci = process64_current_index();
         fork_snap_t *_fsn = (_fci >= 0 && _fci < FORK_SNAP_SLOTS)
                             ? &g_fork_snaps[_fci] : (fork_snap_t *)0;
-        if (_fsn && _fsn->child_pml4 && _fsn->parent_kstack) {
+        /* 只有真正的 fork 子进程才走这条路径：它占用一个 >0 的调度槽。
+         * 用户 shell 等 owner 进程可能落在 idle 槽（idx=0），不能因为
+         * g_fork_snaps[0] 有旧快照就被误判成 fork 子进程。 */
+        if (_fci > 0 && _fsn && _fsn->child_pml4 && _fsn->parent_kstack) {
             vga_puts("\n[SYSCALL64] Process exited with code ");
             print_syscall_number((int64_t)code);
             vga_puts("\n");
-            extern int process64_set_zombie(int code);
+            extern int process64_set_zombie_current(int code);
             extern void process64_fork_exit_to_scheduler(uint64_t child_pml4);
-            process64_set_zombie(code);
+            process64_set_zombie_current(code);
             uint64_t child_pml4 = _fsn->child_pml4;
             _fsn->child_pml4 = 0;
             user_process_cred_fork_leave(_fci);
@@ -2040,6 +2060,11 @@ static int64_t sys_fork(void)
         vga_puts("[SYSCALL] fork() failed: bad child slot\n");
         return -1;
     }
+    {
+        extern void process64_set_parent_pid(int pid, int ppid);
+        extern int user_process_get_current_pid(void);
+        process64_set_parent_pid(child_pid, user_process_get_current_pid());
+    }
     fork_snap_t *sn = &g_fork_snaps[cslot];
     /* SEC-04: 子进程继承父进程凭据副本；子进程 setuid 不会改到父进程。 */
     user_process_cred_fork_prepare(cslot);
@@ -2114,117 +2139,57 @@ extern int elf64_verify(void *elf_data);
 extern uint64_t elf64_get_entry(void *elf_data);
 extern void *elf64_load(void *elf_data, uint64_t size);
 
-/* sys_execve - 执行程序（V0.10.75: 集成ELF64加载器） */
+/* sys_execve - 执行程序。
+ *
+ * 这里走的是已有的 hepu_exec 用户进程装载/切换能力，而不是旧桩里的
+ * "读 ELF、验证、返回入口点"。旧桩既不切地址空间也不建用户栈，返回的
+ * entry 被用户态当成 execve 成功，随后继续执行原进程的下一条指令。
+ *
+ * 语义边界：hepu_exec 会创建并切换到新用户进程，等它退出后返回。这里按
+ * "同步执行外部命令"返回 0，调用方（用户 shell）继续接受下一条命令。
+ * 这不是 POSIX 原地 exec（PID/fd 不保持），但足够让 shell 的外部命令真正
+ * 跑起来；原地 exec 留给后续 ABI 收口。
+ */
+static char g_exec_path[256];
+static const char *g_exec_argv[2];
 static int64_t sys_execve(const char *path, char *const argv[], char *const envp[])
 {
     (void)argv;
     (void)envp;
-
-    /* 安全：从用户空间复制路径到内核缓冲区 */
-    char kernel_path[256];
-    if (copy_user_path(kernel_path, sizeof(kernel_path), path) < 0) {
+    if (copy_user_path(g_exec_path, sizeof(g_exec_path), path) < 0) {
         vga_puts("[SYSCALL] execve() ERROR: invalid user path\n");
         return -1;
     }
-
-    vga_puts("[SYSCALL] execve() called: ");
-    vga_puts(kernel_path);
+    vga_puts("[SYSCALL] execve() -> hepu_exec: ");
+    vga_puts(g_exec_path);
     vga_puts("\n");
 
-    /* 1. 从ext2文件系统读取ELF文件 - V0.20.16: 动态分配 */
-    extern void *kmalloc(uint32_t size);
-    extern void kfree(void *ptr);
-    uint8_t *elf_buffer = (uint8_t *)kmalloc(2 * 1024 * 1024);
-    if (!elf_buffer) {
-        vga_puts("[SYSCALL] execve() ERROR: kmalloc failed\n");
+    g_exec_argv[0] = g_exec_path;
+    g_exec_argv[1] = 0;
+    extern int hepu_exec(const char *path, int argc, const char *const argv[]);
+
+    uint64_t shell_ustack;
+    __asm__ volatile("movq %%gs:0x08, %0" : "=r"(shell_ustack));
+    /* user_process_switch 的返回现场是全局单值，嵌套 exec（shell 调 hello）
+     * 会把它覆盖成 hello 的。先保存 shell 的返回现场，hello 退出后再恢复，
+     * 否则 shell 自己 exit 时 user_exit_to_kernel 看到的是已清空的现场。 */
+    extern uint64_t g_user_saved_rsp, g_user_saved_cr3;
+    extern int g_user_in_user_mode;
+    uint64_t saved_rsp = g_user_saved_rsp;
+    uint64_t saved_cr3 = g_user_saved_cr3;
+    int saved_mode = g_user_in_user_mode;
+    int rc = hepu_exec(g_exec_path, 1, g_exec_argv);
+    g_user_saved_rsp = saved_rsp;
+    g_user_saved_cr3 = saved_cr3;
+    g_user_in_user_mode = saved_mode;
+    /* 新用户进程的 syscall 会把本核的“用户栈”槽改写成它自己的栈；
+     * 回到 shell 前必须换回 shell 的栈，否则 sysret 落在 hello 的栈上。 */
+    __asm__ volatile("movq %0, %%gs:0x08" :: "r"(shell_ustack) : "memory");
+    if (rc <= 0) {
+        vga_puts("[SYSCALL] execve() ERROR: hepu_exec failed\n");
         return -1;
     }
-    int file_size = ext2_64_read_file(kernel_path, elf_buffer, 2*1024*1024);
-    if (file_size < 64) {
-        vga_puts("[SYSCALL] execve() ERROR: Cannot read file\n");
-        kfree(elf_buffer);
-        return -1;
-    }
-
-    vga_puts("[SYSCALL] execve() read ");
-    char buf[16];
-    int n = file_size, i = 0;
-    char tmp[16];
-    do { tmp[i++] = n % 10 + '0'; } while ((n /= 10) > 0);
-    int j = 0;
-    while (i > 0) buf[j++] = tmp[--i];
-    buf[j] = 0;
-    vga_puts(buf);
-    vga_puts(" bytes\n");
-
-    /* 2. 验证ELF64 */
-    if (elf64_verify(elf_buffer) != 0) {
-        vga_puts("[SYSCALL] execve() ERROR: Invalid ELF64 file\n");
-        return -1;
-    }
-
-    /* 3. 获取入口点 */
-    uint64_t entry = elf64_get_entry(elf_buffer);
-    vga_puts("[SYSCALL] execve() entry point: ");
-    vga_put_hex(entry);
-    vga_puts("\n");
-
-    /* 4. 加载ELF到内存 */
-    void *loaded = elf64_load(elf_buffer, file_size);
-    if (!loaded) {
-        vga_puts("[SYSCALL] execve() ERROR: ELF load failed\n");
-        kfree(elf_buffer);
-        return -1;
-    }
-
-    /* V0.20.34: 检查 PT_INTERP, 加载动态链接器 */
-    {
-        const char *interp_path = elf64_find_interp(elf_buffer, file_size);
-        if (interp_path) {
-            vga_puts("[SYSCALL] PT_INTERP: ");
-            vga_puts(interp_path);
-            vga_puts("\n");
-            extern uint8_t *kmalloc_buf(uint64_t size);
-            uint8_t *interp_buf = kmalloc(2*1024*1024);
-            if (interp_buf) {
-                int isz = ext2_64_read_file(interp_path, interp_buf, 2*1024*1024);
-                if (isz > 0) {
-                    vga_puts("[SYSCALL] Loading interpreter ");
-                    vga_put_hex(isz);
-                    vga_puts(" bytes\n");
-                    elf64_load_library("ld.so", interp_buf, isz);
-                    /* V0.62.1: 这里是旧 native execve 桩，不负责动态装载；
-                     * 真正的 PT_INTERP 装载/映射在 user_process_exec（P1-7）。
-                     * 原实现把 entry 改成 interpreter 的 e_entry，但
-                     * elf64_load_library 只把模块登记进 loaded_modules，既没有
-                     * 映射到用户地址空间，也没有重定位；跳过去就是未映射地址。
-                     * 旧桩保持静态入口，不返回 interpreter 入口，避免误导调用方。 */
-                    if (elf64_verify(interp_buf) == 0) {
-                        uint64_t interp_entry = *(uint64_t*)((uint8_t*)interp_buf + 24);
-                        vga_puts("[SYSCALL] interp e_entry=");
-                        vga_put_hex(interp_entry);
-                        vga_puts(" (old execve stub: keep static entry)\n");
-                    }
-                } else {
-                    vga_puts("[SYSCALL] Interpreter not found, continuing static\n");
-                }
-            }
-        }
-    }
-
-    kfree(elf_buffer);  /* V0.20.16: 释放内核缓冲 */
-
-    /* 5. 完整实现需要：
-     * - 创建新的用户地址空间
-     * - 映射ELF段到用户空间
-     * - 设置用户栈（argv, envp）
-     * - 切换到用户态并跳转到入口点
-     *
-     * 当前阶段：加载验证成功，返回入口点
-     * 实际跳转待用户地址空间完善后实现
-     */
-    vga_puts("[SYSCALL] execve() ELF loaded successfully (jump pending)\n");
-    return entry;
+    return 0;
 }
 
 /* sys_sleep - 可唤醒睡眠（PIT/APIC tick 到期返回） */

@@ -263,22 +263,14 @@ static void execute(char *line)
         for (int j = 0; cmd[j] && cmd[j] != ' ' && i < 240; j++) path[i++] = cmd[j];
         path[i++] = '.'; path[i++] = 'e'; path[i++] = 'l'; path[i++] = 'f'; path[i] = 0;
 
-        /* fork 子进程 */
-        uint64_t pid = syscall0(SYS_FORK);
-        if (pid == 0) {
-            /* 子进程: execve(path, 0, 0) */
-            syscall3(SYS_EXECVE, (uint64_t)path, 0, 0);
-            /* execve 失败 */
+        /* 外部命令：64 位 execve 当前是"同步 spawn + 切回"的桥接语义，
+         * 不 fork 子进程，避免父子 COW 栈页在子进程退出时被回收。
+         * 真正的 POSIX 原地 exec 由 P0-3 收口，这里先保证命令可用。 */
+        int64_t rc = syscall3(SYS_EXECVE, (uint64_t)path, 0, 0);
+        if (rc < 0) {
             ush_puts("Command not found: ");
             ush_puts(cmd);
             ush_puts("\n");
-            syscall1(SYS_EXIT, 1);
-        } else if (pid > 0) {
-            /* 父进程: waitpid */
-            int status;
-            syscall3(SYS_WAITPID, pid, (uint64_t)&status, 0);
-        } else {
-            ush_puts("fork failed\n");
         }
     }
 }

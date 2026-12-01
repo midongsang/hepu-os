@@ -2343,6 +2343,26 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[])
     /* 真实 pid 落到静态槽（早于进入用户态），返回时按槽回传。 */
     s_uproc_last_pid = pid;
 
+    /* syscall 入口和内核 shell 都跑在每核共享的 kernel_stack 上。切到用户
+     * 进程后，用户进程的 syscall 会复用同一块栈并踩掉这里的返回帧。
+     * 把当前内核栈复制到私有副本，在副本上调用 user_process_switch；
+     * 用户退出后 trampoline 恢复到副本，原栈被踩也不影响。 */
+    {
+        static uint8_t uproc_exec_stack[16384] __attribute__((aligned(16)));
+        uint64_t kstack_top, cur_rsp, cur_rbp;
+        __asm__ volatile("movq %%gs:0x00, %0" : "=r"(kstack_top));
+        __asm__ volatile("movq %%rsp, %0" : "=r"(cur_rsp));
+        __asm__ volatile("movq %%rbp, %0" : "=r"(cur_rbp));
+        uint64_t kstack_base = kstack_top - 16384;
+        if (cur_rsp >= kstack_base && cur_rsp < kstack_top) {
+            for (uint64_t i = 0; i < 16384; i++) uproc_exec_stack[i] = ((uint8_t *)kstack_base)[i];
+            uint64_t new_rsp = (uint64_t)uproc_exec_stack + (cur_rsp - kstack_base);
+            uint64_t new_rbp = cur_rbp;
+            if (cur_rbp >= kstack_base && cur_rbp < kstack_top)
+                new_rbp = (uint64_t)uproc_exec_stack + (cur_rbp - kstack_base);
+            __asm__ volatile("movq %0, %%rsp\n\tmovq %1, %%rbp" :: "r"(new_rsp), "r"(new_rbp) : "memory");
+        }
+    }
     /* 切换到用户态 */
     user_process_switch(pid);
 
