@@ -253,6 +253,11 @@ def run_shell(img, smp, workdir):
             if name not in out:
                 return fail("kernel ls /bin missing %s" % name, serial, qlog.name)
 
+        # P0-5: 内核 shell date 必须按真实 RTC 结构输出完整日期。
+        out = kcmd("date", 8)
+        if out is None or "20" not in out:
+            return fail("kernel shell date failed", serial, qlog.name)
+
         # 直接跑 forktest：父/子、阻塞 waitpid、退出码 7。UP 下这是
         # 之前会关中断自旋卡死的路径，必须真跑过。
         out = kcmd("exec /bin/forktest.elf", 20)
@@ -286,6 +291,13 @@ def run_shell(img, smp, workdir):
         if "[SELECT] RESULT: PASS" not in out:
             return fail("select_test failed", serial, qlog.name)
 
+        # P0-5: Unix epoch / monotonic / clock_nanosleep（UP/SMP2 都跑）。
+        out = kcmd("exec /bin/time_test.elf", 25)
+        if out is None:
+            return fail("time_test timeout", serial, qlog.name)
+        if "[TIME] RESULT: PASS" not in out:
+            return fail("time_test failed", serial, qlog.name)
+
         # P0-4: wait4 单独在 UP 路径验；SMP2 下 fork 子进程若与父同核，
         # 阻塞 wait4 的自旋会占住该核，是调度器问题，另案处理（OPEN-BUGS）。
         if smp == 1:
@@ -312,8 +324,11 @@ def run_shell(img, smp, workdir):
         if out is None or "PID:" not in out:
             return fail("user shell pid failed", serial, qlog.name)
         out = ucmd("time")
-        if out is None or "Time:" not in out:
+        if out is None or "Time:" not in out or "UTC" not in out:
             return fail("user shell time failed", serial, qlog.name)
+        out = ucmd("date")
+        if out is None or " UTC" not in out:
+            return fail("user shell date failed", serial, qlog.name)
         out = ucmd("ls")
         if out is None or "bin/" not in out:
             return fail("user shell ls failed", serial, qlog.name)
