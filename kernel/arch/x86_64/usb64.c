@@ -2045,3 +2045,37 @@ void usb64_tablet_get(int *x, int *y, int *left, int *right)
     if (left) *left = t->left;
     if (right) *right = t->right;
 }
+
+/* XHCI 非 boot HID 绝对指针（如 QEMU usb-tablet）的报告注入。
+ * 设备层只解析 HID report descriptor 得到绝对 X/Y（0..32767），
+ * 这里复用现有 tablet 槽位并映射到真实屏幕，内核桌面与 ring3 共用同一路。 */
+void usb64_tablet_inject_abs(int raw_x, int raw_y, int left, int right)
+{
+    extern int gfx64_get_width(void);
+    extern int gfx64_get_height(void);
+    if (g_usb_tablets_count == 0) {
+        if (USB_MAX_TABLETS <= 0) return;
+        usb_tablet_t *t0 = &g_usb_tablets[0];
+        memset(t0, 0, sizeof(*t0));
+        t0->found = 1;
+        t0->ehci_slot = -1;
+        g_usb_tablets_count = 1;
+        vga_puts("[USB64] XHCI absolute pointer registered\n");
+    }
+    usb_tablet_t *t = &g_usb_tablets[g_usb_tablets_count - 1];
+    int scr_w = gfx64_get_width();
+    int scr_h = gfx64_get_height();
+    if (scr_w <= 0) scr_w = 1024;
+    if (scr_h <= 0) scr_h = 768;
+    if (raw_x < 0) raw_x = 0;
+    if (raw_y < 0) raw_y = 0;
+    if (raw_x > 32767) raw_x = 32767;
+    if (raw_y > 32767) raw_y = 32767;
+    int ax = raw_x * (scr_w - 1) / 32767;
+    int ay = raw_y * (scr_h - 1) / 32767;
+    t->abs_x = ax;
+    t->abs_y = ay;
+    if ((left && !t->left)) t->click_latch = 1;
+    t->left = left;
+    t->right = right;
+}

@@ -157,6 +157,7 @@ typedef struct {
     uint32_t ring_index;
     uint32_t ring_cycle;
     uint8_t  *buf;
+    uint32_t err_logged;
 } xhci_int_ep_t;
 
 typedef struct {
@@ -175,6 +176,14 @@ typedef struct {
     uint32_t iface_proto;
     uint32_t is_kbd;
     uint32_t is_mouse;
+    uint32_t is_tablet;           /* 非 boot HID 绝对指针 (proto=0) */
+    uint32_t hid_report_len;
+    uint8_t  hid_iface;
+    uint32_t abs_valid;
+    uint8_t  abs_report_id;       /* 0=报告无 Report ID */
+    uint32_t abs_x_bit, abs_y_bit, abs_btn_bit;
+    uint32_t abs_x_size, abs_y_size, abs_btn_size;
+    int32_t  abs_x_min, abs_x_max, abs_y_min, abs_y_max;
     uint32_t vid, pid;
     uint8_t kbd_report[8];
     int32_t mouse_dx, mouse_dy;   /* V0.57.0: 允许负增量并跨报告累加 */
@@ -472,6 +481,187 @@ static int xhci_set_config(uint32_t slot, uint8_t cfg)
     return xhci_control_transfer(slot, setup, NULL, 0, 0);
 }
 
+
+/* ---- 取 HID report descriptor (GET_DESCRIPTOR 0x22) ---- */
+static int xhci_get_hid_report_desc(uint32_t slot, uint8_t iface,
+                                    uint8_t *buf, uint16_t len)
+{
+    uint8_t setup[8];
+    setup[0] = 0x81;                 /* device-to-host, standard, interface */
+    setup[1] = 6;                    /* GET_DESCRIPTOR */
+    setup[2] = 0; setup[3] = 0x22;   /* wValue = 0x2200 */
+    setup[4] = iface; setup[5] = 0;  /* wIndex = interface */
+    setup[6] = len & 0xFF; setup[7] = len >> 8;
+    return xhci_control_transfer(slot, setup, buf, len, 1);
+}
+
+/* ---- 解析 HID report descriptor 中的绝对 X/Y/按键位域 ----
+ * 只支持短项目 (HID 1.11 的常规设备都够用); 目标是识别
+ * Usage Page Generic Desktop 的 X(0x30)/Y(0x31)，且 Input 项不是
+ * Relative (bit2)。QEMU usb-tablet 的描述符是 0..32767、16 位、
+ * 无 Report ID，解析后 x_bit=8 / y_bit=24 / btn_bit=0。 */
+#define XHCI_HID_MAX_USAGES 8
+static int32_t xhci_hid_sval(uint32_t raw, uint32_t size)
+{
+    if (size == 1) return (int8_t)raw;
+    if (size == 2) return (int16_t)raw;
+    return (int32_t)raw;
+}
+
+static void xhci_parse_report_desc(xhci_dev_t *d, const uint8_t *rd, uint32_t len)
+{
+    uint32_t usage_page = 0;
+    uint32_t report_size = 0, report_count = 0;
+    int32_t logical_min = 0, logical_max = 0;
+    uint32_t report_id = 0;
+    uint32_t bitpos = 0;
+    uint32_t usages[XHCI_HID_MAX_USAGES];
+    uint32_t nusage = 0, usage_min = 0, usage_max = 0;
+    int have_range = 0;
+    int x_found = 0, y_found = 0, x_rel = 0, y_rel = 0;
+
+    uint32_t i = 0;
+    while (i < len) {
+        uint8_t b = rd[i++];
+        uint32_t isize = b & 0x03;
+        if (isize == 3) isize = 4;
+        if (i + isize > len) break;
+        uint32_t raw = 0;
+        for (uint32_t k = 0; k < isize; k++)
+            raw |= (uint32_t)rd[i + k] << (8 * k);
+        i += isize;
+        int32_t val = xhci_hid_sval(raw, isize);
+        uint32_t type = (b >> 2) & 0x03;
+        uint32_t tag = (b >> 4) & 0x0F;
+
+        if (type == 0) {                     /* Main */
+            if (tag == 0x8) {                /* Input */
+                uint32_t flags = raw;
+                if (!(flags & 0x01)) {       /* 非 Constant */
+                    for (uint32_t c = 0; c < report_count; c++) {
+                        uint32_t usage = 0;
+                        if (c < nusage) usage = usages[c];
+                        else if (have_range) usage = usage_min + c;
+                        if (usage_page == 0x01 && usage == 0x30) {
+                            d->abs_x_bit = bitpos;
+                            d->abs_x_size = report_size;
+                            d->abs_x_min = logical_min;
+                            d->abs_x_max = logical_max;
+                            x_found = 1;
+                            x_rel = (flags & 0x04) != 0;
+                        } else if (usage_page == 0x01 && usage == 0x31) {
+                            d->abs_y_bit = bitpos;
+                            d->abs_y_size = report_size;
+                            d->abs_y_min = logical_min;
+                            d->abs_y_max = logical_max;
+                            y_found = 1;
+                            y_rel = (flags & 0x04) != 0;
+                        } else if (usage_page == 0x09 && usage >= 1 && usage <= 3 &&
+                                   d->abs_btn_size == 0) {
+                            d->abs_btn_bit = bitpos;
+                            d->abs_btn_size = report_size;
+                        }
+                        bitpos += report_size;
+                    }
+                } else {
+                    bitpos += report_size * report_count;
+                }
+                nusage = 0; have_range = 0;
+            } else if (tag == 0xA || tag == 0xC || tag == 0x9 || tag == 0xB) {
+                /* Collection / End Collection / Output / Feature:
+                 * 不推进 Input 报告的 bitpos。 */
+                nusage = 0; have_range = 0;
+            }
+        } else if (type == 1) {             /* Global */
+            switch (tag) {
+                case 0x0: usage_page = raw; break;
+                case 0x1: logical_min = val; break;
+                case 0x2: logical_max = val; break;
+                case 0x7: report_size = raw; break;
+                case 0x8: report_id = raw & 0xFF; d->abs_report_id = (uint8_t)report_id;
+                          bitpos = 0; break;
+                case 0x9: report_count = raw; break;
+                default: break;
+            }
+        } else if (type == 2) {             /* Local */
+            if (tag == 0x0) {
+                if (nusage < XHCI_HID_MAX_USAGES) usages[nusage++] = raw;
+            } else if (tag == 0x1) {
+                usage_min = raw; have_range = 1;
+            } else if (tag == 0x2) {
+                usage_max = raw; have_range = 1;
+            }
+        }
+    }
+    (void)usage_max;
+    (void)report_id;
+
+    d->abs_valid = (x_found && y_found && !x_rel && !y_rel &&
+                    d->abs_x_size > 0 && d->abs_x_size <= 32 &&
+                    d->abs_y_size > 0 && d->abs_y_size <= 32);
+    if (d->abs_valid) {
+        d->is_tablet = 1;
+        vga_puts("[XHCI] tablet report: id=");
+        vga_put_hex(d->abs_report_id);
+        vga_puts(" xbit=");
+        vga_put_hex(d->abs_x_bit);
+        vga_puts(" ybit=");
+        vga_put_hex(d->abs_y_bit);
+        vga_puts(" size=");
+        vga_put_hex(d->abs_x_size);
+        vga_puts("\n");
+    }
+}
+
+/* 从 HID 报告位流中取一个无符号字段 (小端位序) */
+static uint32_t xhci_hid_bits(const uint8_t *buf, uint32_t bit, uint32_t size)
+{
+    uint32_t v = 0;
+    for (uint32_t i = 0; i < size && i < 32; i++) {
+        if (buf[(bit + i) >> 3] & (1u << ((bit + i) & 7)))
+            v |= (1u << i);
+    }
+    return v;
+}
+
+/* proto=0 绝对指针报告 -> 0..32767 -> 现有 tablet 抽象 */
+static void xhci_decode_tablet(xhci_dev_t *d, const uint8_t *r, uint32_t len)
+{
+    uint32_t off = 0;
+    if (d->abs_report_id) {
+        if (len < 1 || r[0] != d->abs_report_id) return;
+        off = 1;
+        len--;
+    }
+    uint32_t need = d->abs_x_bit + d->abs_x_size;
+    if (d->abs_y_bit + d->abs_y_size > need) need = d->abs_y_bit + d->abs_y_size;
+    if (need > len * 8) return;
+
+    int32_t sx = xhci_hid_sval(xhci_hid_bits(r + off, d->abs_x_bit, d->abs_x_size),
+                               d->abs_x_size);
+    int32_t sy = xhci_hid_sval(xhci_hid_bits(r + off, d->abs_y_bit, d->abs_y_size),
+                               d->abs_y_size);
+    int32_t xspan = d->abs_x_max - d->abs_x_min;
+    int32_t yspan = d->abs_y_max - d->abs_y_min;
+    if (xspan <= 0) xspan = 32767;
+    if (yspan <= 0) yspan = 32767;
+    int nx = (int)(((long)(sx - d->abs_x_min) * 32767L) / xspan);
+    int ny = (int)(((long)(sy - d->abs_y_min) * 32767L) / yspan);
+    if (nx < 0) nx = 0;
+    if (nx > 32767) nx = 32767;
+    if (ny < 0) ny = 0;
+    if (ny > 32767) ny = 32767;
+
+    uint32_t buttons = 0;
+    if (d->abs_btn_size) {
+        uint32_t bneed = d->abs_btn_bit + d->abs_btn_size;
+        if (bneed <= len * 8)
+            buttons = xhci_hid_bits(r + off, d->abs_btn_bit, d->abs_btn_size);
+    }
+    extern void usb64_tablet_inject_abs(int, int, int, int);
+    usb64_tablet_inject_abs(nx, ny, (buttons & 1) ? 1 : 0, (buttons & 2) ? 1 : 0);
+}
+
 /* ---- 解析配置描述符: 枚举所有 HID 接口及其中断 IN 端点 (复合设备) ----
  * 描述符顺序: 接口(bType=4) 后紧跟其端点(bType=5)。每遇到一个 HID 接口,
  * 记录其 protocol; 随后的中断 IN 端点归属该接口, 建一个 int_eps 条目。
@@ -479,6 +669,7 @@ static int xhci_set_config(uint32_t slot, uint8_t cfg)
 static void xhci_parse_config_desc(xhci_dev_t *d, uint8_t *cfg, uint32_t len)
 {
     uint8_t cur_proto = 0;
+    uint8_t cur_iface = 0;
     int cur_hid = 0;
     d->int_ep_count = 0;
     d->is_kbd = 0;
@@ -495,6 +686,7 @@ static void xhci_parse_config_desc(xhci_dev_t *d, uint8_t *cfg, uint32_t len)
         if (bType == 4 && i + 9 <= len) {       /* INTERFACE */
             uint8_t cls = cfg[i + 5];
             uint8_t proto = cfg[i + 7];
+            cur_iface = cfg[i + 2];
             cur_hid = (cls == 3);               /* HID */
             cur_proto = proto;
             /* 记录首个 HID 接口类型 (用于设备级日志/兼容) */
@@ -504,6 +696,14 @@ static void xhci_parse_config_desc(xhci_dev_t *d, uint8_t *cfg, uint32_t len)
             }
             if (cur_hid && proto == 1) d->is_kbd = 1;
             if (cur_hid && proto == 2) d->is_mouse = 1;
+        } else if (bType == 0x21 && cur_hid && i + 9 <= len) { /* HID */
+            /* HID descriptor: [7..8] = report descriptor length. proto=0
+             * 设备没有 boot 报告布局，必须读 report descriptor 才知道
+             * X/Y 位域；这里只记录长度/接口号，取回放到 SetConfig 之后。 */
+            if (d->hid_report_len == 0) {
+                d->hid_iface = cur_iface;
+                d->hid_report_len = cfg[i + 7] | (cfg[i + 8] << 8);
+            }
         } else if (bType == 5 && cur_hid && i + 7 <= len) {  /* ENDPOINT */
             uint8_t a = cfg[i + 2];
             uint8_t attr = cfg[i + 3];
@@ -550,8 +750,14 @@ static xhci_int_ep_t *xhci_find_int_ep(xhci_dev_t *d, uint32_t dci)
 /* ---- 提交某个中断 IN 端点 (生产者索引, 环尾 LINK 自动回绕) ---- */
 static void xhci_submit_int_ep(xhci_dev_t *d, xhci_int_ep_t *e)
 {
+    /* usb-tablet 的端点 wMaxPacketSize=8，但绝对指针 HID 报告实际只有
+     * 5 字节（3 位按键 + 5 位填充 + X16 + Y16）。若按 maxp=8 提交，
+     * QEMU xHCI 会把短包当 USB Transaction Error (cc=0xD)。按报告
+     * 实际长度提交，设备返回短包即可正常完成。 */
+    uint32_t xlen = e->int_len;
+    if (e->proto == 0 && d->is_tablet && xlen > 5) xlen = 5;
     xhci_ring_queue(e->ring, XHCI_INT_RING_SZ, &e->ring_index, &e->ring_cycle,
-                    (uint64_t)(uintptr_t)e->buf, e->int_len,
+                    (uint64_t)(uintptr_t)e->buf, xlen,
                     XHCI_TRB_TYPE(XHCI_TRB_NORMAL) | XHCI_TRB_IOC);
     xhci_ring_doorbell(d->slot_id, e->dci);
 }
@@ -576,6 +782,14 @@ static void xhci_handle_transfer_evt(xhci_trb_t *evt)
     if (ep_id & 1) {
         xhci_int_ep_t *e = xhci_find_int_ep(d, ep_id);
         if (e && e->active) {
+            if (cc != XHCI_CC_SUCCESS && !e->err_logged) {
+                e->err_logged = 1;
+                vga_puts("[XHCI] int ep dci=");
+                vga_put_hex(e->dci);
+                vga_puts(" cc=");
+                vga_put_hex(cc);
+                vga_puts("\n");
+            }
             if (cc == XHCI_CC_SUCCESS) {
                 uint8_t *r = e->buf;
                 if (e->proto == 2 && e->int_len >= 3) {   /* 鼠标 */
@@ -594,6 +808,8 @@ static void xhci_handle_transfer_evt(xhci_trb_t *evt)
                 } else if (e->proto == 1 && e->int_len >= 8) { /* 键盘 */
                     for (int i = 0; i < 8; i++) d->kbd_report[i] = r[i];
                     d->kbd_new = 1;
+                } else if (e->proto == 0 && d->is_tablet && d->abs_valid) {
+                    xhci_decode_tablet(d, r, e->int_len);
                 }
             }
             xhci_submit_int_ep(d, e);   /* 成功/错误都重提交, 保持持续轮询 */
@@ -759,6 +975,18 @@ static void xhci_device_init(uint32_t slot, uint32_t port, uint32_t speed)
 
     xhci_parse_config_desc(d, cfg, total);
 
+    /* proto=0 的非 boot HID：接口没有 boot 报告布局，取 report descriptor
+     * 判断是否是绝对 X/Y 指针（usb-tablet/触控屏）。必须在 Configure Endpoint
+     * 之前完成，因为只有解析出 is_tablet 才会把该端点纳入配置。 */
+    if (d->iface_class == 3 && d->iface_proto == 0 &&
+        d->hid_report_len > 0 && d->hid_report_len <= 512) {
+        uint8_t *rd = (uint8_t *)usb64_dma_alloc(d->hid_report_len);
+        if (rd && xhci_get_hid_report_desc(slot, d->hid_iface, rd,
+                                           (uint16_t)d->hid_report_len) >= 0) {
+            xhci_parse_report_desc(d, rd, d->hid_report_len);
+        }
+    }
+
     /* VID/PID */
     uint8_t dd18[18];
     if (xhci_get_desc(slot, 1, 0, 0, dd18, 18) >= 0) {
@@ -778,13 +1006,14 @@ static void xhci_device_init(uint32_t slot, uint32_t port, uint32_t speed)
     vga_put_hex(d->iface_proto);
     vga_puts("\n");
 
-    if (d->is_kbd || d->is_mouse) {
+    if (d->is_kbd || d->is_mouse || d->is_tablet) {
         if (xhci_configure_ep(slot, maxp0, speed, port) == 0) {
             vga_puts("[XHCI] HID ready (slot ");
             vga_put_hex(slot);
             vga_puts(") ");
             if (d->is_mouse) vga_puts("mouse");
-            if (d->is_mouse && d->is_kbd) vga_puts("+");
+            if (d->is_tablet) vga_puts("tablet");
+            if ((d->is_mouse || d->is_tablet) && d->is_kbd) vga_puts("+");
             if (d->is_kbd) vga_puts("keyboard");
             vga_puts(" ep=");
             vga_put_hex((uint8_t)d->int_ep_count);
