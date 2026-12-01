@@ -158,6 +158,17 @@ void desktop64_run(void)
         }
     }
 
+    /* P3.6: USB 必须在 desk_start 之前初始化。
+     * hpdesk_init 末尾会执行 /etc/hepushell/autostart.cmd，而 64 位取证镜像
+     * 的 autostart 正是 `run /bin/udesk64.elf`；hepu_exec 是同步切入用户态，
+     * 在用户桌面退出前不会返回。旧顺序把 usb64_init 放在 desk_start 之后，
+     * 结果用户桌面整个生命周期里 XHCI/USB 键盘都没枚举，只有 8042 残留路径，
+     * 真实 USB 键鼠事件到不了 ring3。把 USB 枚举前移，autostart 启动的用户
+     * 桌面才能从第一帧起就有 USB 键盘队列。 */
+    if (usb64_init() == 0) {
+        vga_puts("[DESKTOP64] USB HID subsystem ready (pre-desktop)\n");
+    }
+
     /* Hepu Desktop：启动即初始化 —— 但走注册表, 不再直接调 hpdesk_init。
      * desk_start 会把内置 hpdesk 注册进 desk_registry 并调它的 init,
      * 主循环随后只用 desk_tick() 取帧, 于是"可切换桌面"这条接口
@@ -216,11 +227,6 @@ void desktop64_run(void)
 
 
 
-
-    /* USB 主机控制器初始化（UHCI + HID 鼠标/键盘） */
-    if (usb64_init() == 0) {
-        vga_puts("[DESKTOP64] USB HID subsystem ready\n");
-    }
 
     vga_puts("[DESKTOP64] Desktop running with mouse support\n");
 
