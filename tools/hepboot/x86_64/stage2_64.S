@@ -1524,10 +1524,13 @@ protected_mode_32:
     movl vbe_fb, %eax
     movl %eax, multiboot_info + 88      /* framebuffer_addr低32位 */
     movl $0, multiboot_info + 92        /* framebuffer_addr高32位 */
+    xorl %eax, %eax
     movw vbe_pitch, %ax
     movl %eax, multiboot_info + 96      /* framebuffer_pitch */
+    xorl %eax, %eax
     movw vbe_width, %ax
     movl %eax, multiboot_info + 100     /* framebuffer_width */
+    xorl %eax, %eax
     movw vbe_height, %ax
     movl %eax, multiboot_info + 104     /* framebuffer_height */
     movb vbe_bpp, %al
