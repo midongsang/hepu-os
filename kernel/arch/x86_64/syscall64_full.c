@@ -643,6 +643,9 @@ int fs_fd_alloc(const char *kpath, int mode)
 
 int fs_fd_release(int fd)
 {
+    /* fs_do_close() 在 fs_open_sys.c 里按旧的 FS_MAX_FILES=64 做前置检查，
+     * 但真实表宽是 MAX_FILES=16；这里必须再挡一次，避免 close(63) 越界。 */
+    if (fd < 0 || fd >= MAX_FILES) return -1;
     uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
     int ti = fd_table_index();
     g_fd_lock_holder = ti;
@@ -651,6 +654,43 @@ int fs_fd_release(int fd)
     g_fd_lock_holder = -1;
     spinlock_unlock_irqrestore(&g_fd_lock, f);
     return ok ? 0 : -1;
+}
+
+/* dup/dup2/dup3/fcntl(F_DUPFD) 共用：在锁内复制一条 fd 表项。
+ * 只复制本层已有的 path/offset/mode/is_pipe/pipe_buf；不复制管道
+ * readers/writers 计数（当前内核没有按 fd 引用计数关闭管道，见 P0-4 边界）。
+ * newfd < 0 表示找最小空闲号（从 FS_FD_STDIO_RESERVED 开始）；否则覆盖 newfd。
+ */
+static int fd_dup_to(int oldfd, int newfd)
+{
+    if (oldfd < 0 || oldfd >= MAX_FILES) return HEPU_EBADF;
+    if (newfd >= MAX_FILES) return HEPU_EBADF;
+
+    uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
+    int ti = fd_table_index();
+    g_fd_lock_holder = ti;
+    int out = HEPU_EBADF;
+
+    if (sys_files_tbl[ti][oldfd].used) {
+        if (newfd < 0) {
+            for (int i = FS_FD_STDIO_RESERVED; i < MAX_FILES; i++) {
+                if (!sys_files_tbl[ti][i].used) { newfd = i; break; }
+            }
+        }
+        if (newfd >= 0) {
+            if (newfd != oldfd) {
+                sys_files_tbl[ti][newfd] = sys_files_tbl[ti][oldfd];
+                sys_files_tbl[ti][newfd].used = 1;
+            }
+            out = newfd;
+        } else {
+            out = HEPU_EMFILE;
+        }
+    }
+
+    g_fd_lock_holder = -1;
+    spinlock_unlock_irqrestore(&g_fd_lock, f);
+    return out;
 }
 
 /* epoll64/pselect6 就绪判定用：管道缓冲当前可读字节数（锁内取 head/tail，
@@ -751,13 +791,15 @@ static int64_t do_chown_path(const char *kpath, int owner, int group)
     return 0;
 }
 
-/* sys_chdir: 简化 no-op */
+/* sys_chdir: 还没有进程级 cwd，也没有相对路径解析；不要伪装成功。
+ * 真正的 chdir 需要先把 cwd 放进 user_process 槽位，并让 fs_do_open /
+ * 目录类 syscall 统一做相对路径拼接；在那之前明确返回 ENOSYS。 */
 static int64_t sys_chdir(const char *path) {
-    (void)path; return 0;
+    (void)path; return HEPU_ENOSYS;
 }
 
-/* sys_dup: 简化返回原fd */
-static int64_t sys_dup(int fd) { return fd; }
+/* sys_dup: 复制 fd 表项，返回最小空闲 fd（从 stdio 保留槽位 3 起）。 */
+static int64_t sys_dup(int fd) { return fd_dup_to(fd, -1); }
 
 /* sys_umask: 保存并返回旧的 umask */
 static int64_t sys_umask(int mask) {
@@ -912,8 +954,12 @@ static int64_t sys_getrusage(int who, uint64_t usage) {
     return 0;
 }
 static int64_t sys_wait4(int pid, uint64_t status, int options, uint64_t rusage) {
-    (void)pid;(void)status;(void)options;(void)rusage;
-    return 0;
+    int64_t ret = sys_waitpid(pid, (int*)status, options);
+    if (ret > 0 && rusage) {
+        /* wait4 的 rusage 是可选输出；当前只给零值，不伪造 CPU/缺页统计。 */
+        if (sys_getrusage(0, rusage) != 0) return HEPU_EFAULT;
+    }
+    return ret;
 }
 
 /* V0.20.64: chmod/fchmod - 落到 ext2 inode 的 i_mode */
@@ -1139,7 +1185,13 @@ static int64_t sys_seccomp(unsigned int op, unsigned int flags, uint64_t args)
         return HEPU_EINVAL;
     }
 }
-static int64_t sys_dup3(int oldfd, int newfd, int flags) { (void)oldfd; (void)flags; return newfd; }
+static int64_t sys_dup3(int oldfd, int newfd, int flags) {
+    /* Linux dup3 只允许 flags=0 或 O_CLOEXEC；本内核没有 fd 级 close-on-exec，
+     * 传 O_CLOEXEC 时明确拒绝，而不是静默丢掉标志。 */
+    if (flags != 0) return HEPU_EINVAL;
+    if (oldfd == newfd) return HEPU_EINVAL;
+    return fd_dup_to(oldfd, newfd);
+}
 static int64_t sys_select(int nfds, uint64_t readfds, uint64_t writefds, uint64_t exceptfds, uint64_t timeout) {
     (void)nfds;(void)readfds;(void)writefds;(void)exceptfds;(void)timeout;
     return 0;
@@ -1390,8 +1442,12 @@ static int64_t sys_getrandom(uint64_t buf, int64_t len, uint64_t flags) {
     return len;
 }
 
-/* V0.20.41: dup2 桩 (mkdir/rmdir 已有) */
-static int64_t sys_dup2(int oldfd, int newfd) { (void)oldfd;(void)newfd; return newfd; }
+/* V0.20.41: dup2 —— 复制到指定 fd；newfd 已占用时覆盖。 */
+static int64_t sys_dup2(int oldfd, int newfd) {
+    if (oldfd < 0 || oldfd >= MAX_FILES || newfd < 0 || newfd >= MAX_FILES)
+        return HEPU_EBADF;
+    return fd_dup_to(oldfd, newfd);
+}
 
 /* V0.54.12(R4 SC-05): 正确解析用户 struct sigaction。
  * 布局与 glibc x86_64 一致：sa_handler@0、sa_mask@8(128B)、sa_flags@136、
@@ -1497,8 +1553,32 @@ static int64_t sys_readlink(const char *path, uint64_t buf, int64_t bufsiz) {
     return 0;
 }
 
-/* V0.20.49: fcntl 桩 */
-static int64_t sys_fcntl(void) { return 0; }
+/* V0.20.49 / P0-4: fcntl 只接真实支持的子集。
+ * F_DUPFD 复制 fd；F_GETFL 返回访问模式；F_GETFD 当前没有 FD_CLOEXEC 状态，
+ * 恒为 0；F_SETFD/F_SETFL 带非零标志时明确 ENOSYS，不静默假装成功。
+ * 记录锁、信号 owner、pipe size 等未实现的命令返回 EINVAL。 */
+static int64_t sys_fcntl(int fd, int cmd, int64_t arg) {
+    if (fd < 0 || fd >= MAX_FILES) return HEPU_EBADF;
+    fs_fd_info_t fi;
+
+    switch (cmd) {
+    case 0: /* F_DUPFD */
+        return fd_dup_to(fd, arg < FS_FD_STDIO_RESERVED ? -1 : (int)arg);
+    case 1: /* F_GETFD */
+        return fs_fd_snapshot(fd, &fi) == 0 ? 0 : HEPU_EBADF;
+    case 2: /* F_SETFD */
+        if (fs_fd_snapshot(fd, &fi) != 0) return HEPU_EBADF;
+        return arg == 0 ? 0 : HEPU_ENOSYS; /* FD_CLOEXEC 尚无 exec 接管 */
+    case 3: /* F_GETFL */
+        if (fs_fd_snapshot(fd, &fi) != 0) return HEPU_EBADF;
+        return fi.mode;
+    case 4: /* F_SETFL */
+        if (fs_fd_snapshot(fd, &fi) != 0) return HEPU_EBADF;
+        return arg == 0 ? 0 : HEPU_ENOSYS; /* O_NONBLOCK/O_APPEND 尚无运行时开关 */
+    default:
+        return HEPU_EINVAL;
+    }
+}
 
 /* V0.20.50: clock_getres / clock_nanosleep */
 static int64_t sys_clock_getres(int clockid, uint64_t res) {
@@ -2740,7 +2820,7 @@ static int64_t wrap_readlink(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int
     (void)a4;(void)a5;(void)a6; return sys_readlink((const char*)a1, (uint64_t)a2, a3);
 }
 static int64_t wrap_fcntl(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
-    (void)a1;(void)a2;(void)a3;(void)a4;(void)a5;(void)a6; return sys_fcntl();
+    (void)a4;(void)a5;(void)a6; return sys_fcntl((int)a1, (int)a2, (int64_t)a3);
 }
 static int64_t wrap_clock_getres(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a3;(void)a4;(void)a5;(void)a6; return sys_clock_getres((int)a1, (uint64_t)a2);

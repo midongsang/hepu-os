@@ -119,7 +119,7 @@ def resolve(defs, sysnums):
 FUNC_RE = re.compile(
     r'^[ \t]*(?:static[ \t]+)?(?:inline[ \t]+)?'
     r'(?P<ret>[A-Za-z_][A-Za-z0-9_ \t\*]*?)'
-    r'[ \t]+(?P<name>(?:sys_|wrap_)[A-Za-z0-9_]*)[ \t]*'
+    r'[ \t]+(?P<name>[A-Za-z_][A-Za-z0-9_]*)[ \t]*'
     r'\([^;{}]*\)\s*\{',
     re.M)
 
@@ -198,11 +198,9 @@ def classify_function(name, funcs, stack=None):
         calls = [c for c in CALL_RE.findall(returns[0]) if c not in ('if', 'for', 'while', 'switch')]
         if len(calls) == 1:
             target = calls[0]
-            if target.startswith(('sys_', 'wrap_')):
-                if target in funcs:
-                    sub, ev, schain, sret = classify_function(target, funcs, stack + [name])
-                    return sub, ev, f'{name} → {schain}', sret
-                return 'external', f'委托到外部符号 {target}()', f'{name} → {target}', ''
+            if target in funcs:
+                sub, ev, schain, sret = classify_function(target, funcs, stack + [name])
+                return sub, ev, f'{name} → {schain}', sret
             return 'external', f'委托到外部符号 {target}()', f'{name} → {target}', ''
 
     values = ' / '.join(returns) if returns else ''
