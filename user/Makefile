@@ -38,6 +38,7 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/statprobe.elf \
            $(BUILD_DIR)/dup_test.elf \
            $(BUILD_DIR)/wait4_test.elf \
+           $(BUILD_DIR)/select_test.elf \
            $(BUILD_DIR)/fdstress.elf \
            $(BUILD_DIR)/mmprobe.elf \
            $(BUILD_DIR)/rwprobe.elf \
@@ -393,5 +394,12 @@ $(BUILD_DIR)/wait4_test.o: $(USER_DIR)apps/wait4_test.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(BUILD_DIR)/wait4_test.elf: $(BUILD_DIR)/wait4_test.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+
+$(BUILD_DIR)/select_test.o: $(USER_DIR)apps/select_test.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/select_test.elf: $(BUILD_DIR)/select_test.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"

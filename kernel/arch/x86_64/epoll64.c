@@ -344,8 +344,9 @@ void epoll64_on_close(int fd)
 /* -------------------------------------------------------------------------- */
 /* pselect6 最小实现                                                            */
 /* -------------------------------------------------------------------------- */
-int64_t pselect64_impl(int nfds, uint64_t readfds, uint64_t writefds,
-                       uint64_t exceptfds, uint64_t timeout, uint64_t sigmask)
+static int64_t pselect_core(int nfds, uint64_t readfds, uint64_t writefds,
+                            uint64_t exceptfds, uint64_t timeout, uint64_t sigmask,
+                            int timeval_mode)
 {
     (void)writefds; (void)exceptfds; (void)sigmask;  /* v1 忽略 */
 
@@ -360,11 +361,20 @@ int64_t pselect64_impl(int nfds, uint64_t readfds, uint64_t writefds,
     uint64_t deadline = 0;
     if (!infinite) {
         int64_t tv_sec = 0;
-        int64_t tv_nsec = 0;
+        int64_t tv_sub = 0;
         if (copy_from_user(&tv_sec, (const void *)timeout, 8) != 0) return HEPU_EFAULT;
-        if (copy_from_user(&tv_nsec, (const void *)((const char *)timeout + 8), 8) != 0)
+        if (copy_from_user(&tv_sub, (const void *)((const char *)timeout + 8), 8) != 0)
             return HEPU_EFAULT;
-        int64_t ms = tv_sec * 1000 + tv_nsec / 1000000;
+        int64_t ms;
+        if (timeval_mode) {
+            /* select 的 timeval：tv_usec，单位微秒 */
+            if (tv_sub < 0) tv_sub = 0;
+            ms = tv_sec * 1000 + tv_sub / 1000;
+        } else {
+            /* pselect 的 timespec：tv_nsec，单位纳秒 */
+            if (tv_sub < 0) tv_sub = 0;
+            ms = tv_sec * 1000 + tv_sub / 1000000;
+        }
         if (ms < 0) ms = 0;
         deadline = pit64_get_ticks() + (uint64_t)ms;
     }
@@ -392,4 +402,18 @@ int64_t pselect64_impl(int nfds, uint64_t readfds, uint64_t writefds,
         }
         process64_yield();
     }
+}
+
+
+int64_t pselect64_impl(int nfds, uint64_t readfds, uint64_t writefds,
+                       uint64_t exceptfds, uint64_t timeout, uint64_t sigmask)
+{
+    return pselect_core(nfds, readfds, writefds, exceptfds, timeout, sigmask, 0);
+}
+
+/* select(2)：timeout 是 timeval，不是 pselect 的 timespec。 */
+int64_t select64_impl(int nfds, uint64_t readfds, uint64_t writefds,
+                      uint64_t exceptfds, uint64_t timeout)
+{
+    return pselect_core(nfds, readfds, writefds, exceptfds, timeout, 0, 1);
 }

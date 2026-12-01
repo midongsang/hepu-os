@@ -85,4 +85,8 @@ void epoll64_on_close(int fd);
 int64_t pselect64_impl(int nfds, uint64_t readfds, uint64_t writefds,
                        uint64_t exceptfds, uint64_t timeout, uint64_t sigmask);
 
+/* select(2) 薄壳：timeout 为 timeval*，其余同 pselect6。 */
+int64_t select64_impl(int nfds, uint64_t readfds, uint64_t writefds,
+                      uint64_t exceptfds, uint64_t timeout);
+
 #endif /* HEPU_EPOLL64_H */
