@@ -1087,7 +1087,12 @@ static int64_t sys_clone(int flags, uint64_t stack, uint64_t parent_tid,
     vga_puts(")\n");
     return tid;
 }
-static int64_t sys_creat(const char *path, int mode) { (void)path;(void)mode; return 3; }
+static int64_t sys_creat(const char *path, int mode) {
+    /* creat(2) = open(path, O_CREAT|O_WRONLY|O_TRUNC, mode)。
+     * 当前 VFS 只有 O_CREAT（0x40），没有 truncate；这里不假装支持截断，
+     * 先完成“新建并返回真实 fd”，已有文件按 open 成功处理。 */
+    return fs_do_open(path, 0x40 /* FS_O_CREAT */, mode);
+}
 static int64_t sys_link(const char *oldp, const char *newp) { (void)oldp;(void)newp; return 0; }
 static int64_t sys_chown(const char *path, int owner, int group) {
     char kpath[256];
@@ -1216,10 +1221,31 @@ static int64_t sys_sysinfo(uint64_t out) {
     return 0;
 }
 
-/* V0.20.26: ioctl - 永远返回 0 (很多程序需要这个桩) */
+/* V0.20.26: ioctl - 只实现有真实语义的两个请求，其余明确 ENOSYS。 */
+#define HEPU_TIOCGWINSZ 0x5413
+#define HEPU_FIONREAD   0x541B
 static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
-    (void)fd; (void)req; (void)arg;
-    return 0;
+    if (req == HEPU_TIOCGWINSZ) {
+        /* 终端固定 80x24；像素宽高为 0（当前没有窗口系统反馈）。 */
+        unsigned short ws[4] = { 24, 80, 0, 0 };
+        if (copy_to_user((void*)arg, ws, sizeof(ws)) != 0) return HEPU_EFAULT;
+        return 0;
+    }
+    if (req == HEPU_FIONREAD) {
+        int n = 0;
+        if (fd == 0) {
+            extern int keyboard64_haschar(void);
+            n = keyboard64_haschar() ? 1 : 0;
+        } else {
+            fs_fd_info_t fi;
+            if (fs_fd_snapshot(fd, &fi) != 0) return HEPU_EBADF;
+            if (!fi.is_pipe) return HEPU_EINVAL;  /* 普通文件字节数暂未暴露 */
+            n = syscall_pipe_bytes(fi.pipe_buf);
+        }
+        if (copy_to_user((void*)arg, &n, sizeof(n)) != 0) return HEPU_EFAULT;
+        return 0;
+    }
+    return HEPU_ENOSYS;
 }
 
 /* V0.20.75: arch_prctl — 真实现 ARCH_SET_FS (TLS) */
