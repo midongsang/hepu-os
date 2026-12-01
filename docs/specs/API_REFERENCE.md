@@ -2,13 +2,13 @@
 title: API_REFERENCE
 status: active
 sys_version: 0.63.0
-updated: 2026-11-12
+updated: 2026-12-02
 owner: specs
 source_of_truth: null
 supersedes: null
 ---
 
-> ⚠️ **版本说明**：sys_version 已对齐 0.62.1，但正文口径仍为 v0.13.x ~ v0.33.x 设计稿。源码事实请以 `kernel/arch/x86_64/Makefile` 实际编入为准。
+> ⚠️ **版本说明**：sys_version 已对齐 0.63.0，但正文口径仍为 v0.13.x ~ v0.33.x 设计稿。源码事实请以 `kernel/arch/x86_64/Makefile` 实际编入为准；系统调用状态以源码生成的 `SYSCALL_ABI.md` 为准。
 
 
 # 赫普OS API参考文档
@@ -17,7 +17,7 @@ supersedes: null
 > 唯一权威号表是 `docs/specs/SYSCALL_ABI.md`（由 `tools/gen_syscall_doc.py` 从源码生成）。
 > 本文号表抄自 32 位时期的 `kernel/include/syscall.h` 早期快照，与 64 位现役号表存在偏差
 > （例如：本文 `SYS_FSTAT` 与源码 `SYS_FSTAT=25` 一致，但 64 位另有 `SYS_LNX64_*` 扩展号段，
-> 且 `epoll/eventfd2` 为桩）。**写程序请只引用 SYSCALL_ABI.md。**
+> 且 `epoll/eventfd2/pselect6` 已有 v1 实现，但仍存在纯桩，必须逐项看状态）。**写程序请只引用 SYSCALL_ABI.md。**
 > 另注：本文把 `SYS_MALLOC`/`SYS_FREE` 列为"系统调用"，64 位实现中它们只是内核态内存接口，
 > 不对用户态暴露（用户态内存走 `brk`/`mmap`）。
 
@@ -25,8 +25,8 @@ supersedes: null
 
 本文档记录赫普OS的系统调用和标准库函数，供应用开发者参考。
 
-- 内核版本：0.62.1
-- 系统调用数量：104个（详见 [SYSCALL_ABI.md](SYSCALL_ABI.md)）
+- 内核版本：0.63.0
+- 系统调用注册表项：109 项（不等于 109 个可用；语义状态详见 [SYSCALL_ABI.md](SYSCALL_ABI.md)）
 - 标准库：libhepu（stdio/string/stdlib/unistd）
 
 ---
