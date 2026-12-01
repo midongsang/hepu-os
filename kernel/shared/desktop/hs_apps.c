@@ -697,12 +697,13 @@ static void t_render(hs_window_t *w)
     int visible = (ch - TY(20)) / row_h;
     if (visible < 1) visible = 1;
 
-    /* V0.13.39: 经典终端配色 — 黑底绿字(固定, 不随主题) */
-    uint32_t TERM_BG = 0x000000;
-    uint32_t TERM_FG = 0x33FF33;
-    uint32_t TERM_HI = 0x66FF66;
+    /* 纸墨路线的终端: 深墨绿底 + 薄荷绿正文, 提示符用琥珀。
+     * 纯黑底/荧光绿是旧版遗留，和桌面其他纸面面板不在一个色温里。 */
+    uint32_t TERM_BG = 0x00121814;
+    uint32_t TERM_FG = 0x008FD6B0;
+    uint32_t TERM_HI = 0x00C9A96E;
     gfx64_fill_rect(w->x + TX(3), w->y + TY(24), w->width - TX(6), w->height - TY(28), TERM_BG);
-    gfx64_fill_rect(w->x + TX(3), w->y + TY(22) + ch, w->width - TX(6), TY(26), 0x0A0F0A);
+    gfx64_fill_rect(w->x + TX(3), w->y + TY(22) + ch, w->width - TX(6), TY(26), 0x001A211C);
 
     /* 输出区: 从 t_scroll 偏移显示 */
     int start = t_line_count - visible - t_scroll;
