@@ -7,14 +7,9 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* 系统调用号 (Hepu 原生) */
-#define SYS_WRITE   1
-#define SYS_SOCKET  40
-#define SYS_CONNECT  41
-#define SYS_SEND    45
-#define SYS_RECV    46
-#define SYS_CLOSE   4
-#define SYS_SLEEP   14
+/* 系统调用号唯一真源：kernel/include/syscall.h。
+ * 旧版本硬编码 V0.10 旧 ABI（write=1/socket=40/sleep=14），会整体错位。 */
+#include "../../../kernel/include/syscall.h"
 
 struct sockaddr_in {
     uint16_t sin_family;
