@@ -140,6 +140,12 @@ if [ -n "$LOOPDEV" ]; then
             cp ${PROJECT}/user/build/credtest.elf /tmp/hepu_root_mnt/bin/credtest.elf 2>/dev/null
             echo "  SEC-04 用户态凭据探针已复制到 ext2 (/bin/credtest.elf)"
         fi
+        # P3: 32 位用户桌面（build_v250 产物，供 32 位回归/双内核镜像）
+        if [ -f ${PROJECT}/build_v250/user/udesk.elf ]; then
+            mkdir -p /tmp/hepu_root_mnt/bin
+            cp ${PROJECT}/build_v250/user/udesk.elf /tmp/hepu_root_mnt/bin/udesk.elf 2>/dev/null
+            echo "  P3 32位用户桌面已复制到 ext2 (/bin/udesk.elf)"
+        fi
         # P3: 64 位用户桌面（与 32 位 udesk32.c 同源）
         if [ -f ${PROJECT}/user/build/udesk64.elf ]; then
             mkdir -p /tmp/hepu_root_mnt/bin
@@ -234,6 +240,11 @@ else
             fi
             if [ -f "$PROJECT/user/build/credtest.elf" ]; then
                 echo "write $PROJECT/user/build/credtest.elf /bin/credtest.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
+            # P3: 32 位用户桌面（build_v250 产物，供 32 位回归/双内核镜像）
+            if [ -f "$PROJECT/build_v250/user/udesk.elf" ]; then
+                echo "mkdir /bin" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+                echo "write $PROJECT/build_v250/user/udesk.elf /bin/udesk.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
             # P3: 64 位用户桌面（与 32 位 udesk32.c 同源）
             if [ -f "$PROJECT/user/build/udesk64.elf" ]; then

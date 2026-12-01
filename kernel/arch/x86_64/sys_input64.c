@@ -22,6 +22,9 @@ extern int  usb64_mouse_available(void);
 extern void usb64_mouse_get(int *x, int *y, int *left, int *right);
 extern int  usb64_tablet_available(void);
 extern void usb64_tablet_get(int *x, int *y, int *left, int *right);
+extern int  xhci64_present(void);
+extern int  xhci64_mouse_available(void);
+extern void xhci64_mouse_get(int *x, int *y, int *left, int *right);
 
 extern int  keyboard64_haschar(void);
 extern int  keyboard64_getchar(void);
@@ -49,6 +52,11 @@ static uint32_t mouse_buttons(void)
         usb64_mouse_get(0, 0, &l, &r);
         if (l) b |= 1u;
         if (r) b |= 2u;
+    } else if (xhci64_present() && xhci64_mouse_available()) {
+        int l = 0, r = 0;
+        xhci64_mouse_get(0, 0, &l, &r);
+        if (l) b |= 1u;
+        if (r) b |= 2u;
     }
     if (mouse64_get_left())  b |= 1u;
     if (mouse64_get_right()) b |= 2u;
@@ -69,6 +77,21 @@ static void mouse_snapshot(int *x, int *y, uint32_t *buttons)
     } else if (usb64_mouse_available()) {
         int l = 0, r = 0;
         usb64_mouse_get(x, y, &l, &r);
+    } else if (xhci64_present() && xhci64_mouse_available()) {
+        /* XHCI 鼠标报告是增量，不是绝对坐标；在 syscall 侧累计并钳制，
+         * 让 ring3 用户桌面拿到和内核桌面一致的光标位置。 */
+        static int xhci_cx = -1, xhci_cy = -1;
+        if (xhci_cx < 0) { xhci_cx = w / 2; xhci_cy = h / 2; }
+        int dx = 0, dy = 0;
+        xhci64_mouse_get(&dx, &dy, 0, 0);
+        xhci_cx += dx;
+        xhci_cy += dy;
+        if (xhci_cx < 0) xhci_cx = 0;
+        if (xhci_cy < 0) xhci_cy = 0;
+        if (xhci_cx > w - 1) xhci_cx = w - 1;
+        if (xhci_cy > h - 1) xhci_cy = h - 1;
+        *x = xhci_cx;
+        *y = xhci_cy;
     } else {
         mouse64_update(w, h);
         mouse64_get_pos(x, y);
