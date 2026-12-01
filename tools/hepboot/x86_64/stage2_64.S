@@ -194,8 +194,9 @@ search_multiboot:
     SERIAL_PUTS msg_no_multiboot
     jmp load_64bit_kernel
 multiboot_found:
-    SERIAL_PUTS msg_multiboot_found
+    /* 必须先保存 %esi：SERIAL_PUTS 会改写 %si，导致入口地址被污染 */
     movl %esi, multiboot_header_ptr
+    SERIAL_PUTS msg_multiboot_found
     /* 进入32位保护模式 */
     cli
     lgdt gdt32_ptr
