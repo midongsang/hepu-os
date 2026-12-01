@@ -18,10 +18,10 @@ source_of_truth: kernel/include/syscall.h + kernel/arch/x86_64/syscall64_full.c
 ## 已注册（运行时可达）
 
 共 109 项已注册：
-- ✅ 语义实现 57 项
+- ✅ 语义实现 61 项
 - ⚠️ 已接线（外部实现，本文件无法验证） 23 项
-- ❌ 纯桩（stub） 28 项（其中假成功 26 项）
-- ⛔ 明确 ENOSYS 1 项
+- ❌ 纯桩（stub） 0 项（其中假成功 0 项）
+- ⛔ 明确 ENOSYS 25 项
 - ❌ 未找到处理器 0 项
 
 | 号 | 名称 | 处理器 / 实现链 | 实现状态 | 号来源 | 宏 |
@@ -56,11 +56,11 @@ source_of_truth: kernel/include/syscall.h + kernel/arch/x86_64/syscall64_full.c
 | 41 | WAITPID | `wrap_waitpid` → `sys_waitpid` | ✅ 语义实现 | 原生 SYS_WAITPID | `SYSCALL_WAITPID` |
 | 42 | EXECVE | `wrap_execve` → `sys_execve` | ✅ 语义实现 | 原生 SYS_EXECVE | `SYSCALL_EXECVE` |
 | 43 | FORK | `wrap_fork` → `sys_fork` | ✅ 语义实现 | 原生 SYS_FORK | `SYSCALL_FORK` |
-| 47 | SOCKET | `wrap_socket` → `sys_socket` | ❌ stub（假成功） | 原生 SYS_SOCKET | `SYSCALL_SOCKET` |
-| 48 | BIND | `wrap_bind` → `sys_bind` | ❌ stub（假成功） | 原生 SYS_BIND | `SYSCALL_BIND` |
-| 49 | LISTEN | `wrap_listen` → `sys_listen` | ❌ stub（假成功） | 原生 SYS_LISTEN | `SYSCALL_LISTEN` |
-| 50 | ACCEPT | `wrap_accept` → `sys_accept` | ❌ stub（固定失败） | 原生 SYS_ACCEPT | `SYSCALL_ACCEPT` |
-| 51 | CONNECT | `wrap_connect` → `sys_connect` | ❌ stub（假成功） | 原生 SYS_CONNECT | `SYSCALL_CONNECT` |
+| 47 | SOCKET | `wrap_socket` → `sys_socket` | ⛔ 明确 ENOSYS | 原生 SYS_SOCKET | `SYSCALL_SOCKET` |
+| 48 | BIND | `wrap_bind` → `sys_bind` | ⛔ 明确 ENOSYS | 原生 SYS_BIND | `SYSCALL_BIND` |
+| 49 | LISTEN | `wrap_listen` → `sys_listen` | ⛔ 明确 ENOSYS | 原生 SYS_LISTEN | `SYSCALL_LISTEN` |
+| 50 | ACCEPT | `wrap_accept` → `sys_accept` | ⛔ 明确 ENOSYS | 原生 SYS_ACCEPT | `SYSCALL_ACCEPT` |
+| 51 | CONNECT | `wrap_connect` → `sys_connect` | ⛔ 明确 ENOSYS | 原生 SYS_CONNECT | `SYSCALL_CONNECT` |
 | 54 | GETCWD | `wrap_getcwd` → `sys_getcwd` | ✅ 语义实现 | 原生 SYS_GETCWD | `SYSCALL_GETCWD` |
 | 55 | CHDIR | `wrap_chdir` → `sys_chdir` | ⛔ 明确 ENOSYS | 原生 SYS_CHDIR | `SYSCALL_CHDIR` |
 | 56 | DUP | `wrap_dup` → `sys_dup` → `fd_dup_to` | ✅ 语义实现 | 原生 SYS_DUP | `SYSCALL_DUP` |
@@ -76,26 +76,26 @@ source_of_truth: kernel/include/syscall.h + kernel/arch/x86_64/syscall64_full.c
 | 67 | FCHMOD | `wrap_fchmod` → `sys_fchmod` | ✅ 语义实现 | 原生 SYS_FCHMOD | `SYSCALL_FCHMOD` |
 | 68 | FCHOWN | `wrap_fchown` → `sys_fchown` | ✅ 语义实现 | 原生 SYS_FCHOWN | `SYSCALL_FCHOWN` |
 | 69 | LCHOWN | `wrap_lchown` → `sys_lchown` | ✅ 语义实现 | 原生 SYS_LCHOWN | `SYSCALL_LCHOWN` |
-| 70 | GETPGRP | `wrap_getpgrp` → `sys_getpgrp` | ❌ stub（假成功） | 原生 SYS_GETPGRP | `SYSCALL_GETPGRP` |
-| 71 | VFORK | `wrap_vfork` → `sys_vfork` | ❌ stub（假成功） | 原生 SYS_VFORK | `SYSCALL_VFORK` |
+| 70 | GETPGRP | `wrap_getpgrp` → `sys_getpgrp` | ✅ 语义实现 | 原生 SYS_GETPGRP | `SYSCALL_GETPGRP` |
+| 71 | VFORK | `wrap_vfork` → `sys_vfork` | ⛔ 明确 ENOSYS | 原生 SYS_VFORK | `SYSCALL_VFORK` |
 | 72 | SETUID | `wrap_setuid` → `sys_setuid` → `user_process_cred_setuid` | ⚠️ 已接线（外部实现，未验证） | 原生 SYS_SETUID | `SYSCALL_SETUID` |
 | 73 | SETGID | `wrap_setgid` → `sys_setgid` → `user_process_cred_setgid` | ⚠️ 已接线（外部实现，未验证） | 原生 SYS_SETGID | `SYSCALL_SETGID` |
 | 74 | GETRUSAGE | `wrap_getrusage` → `sys_getrusage` | ✅ 语义实现 | 原生 SYS_GETRUSAGE | `SYSCALL_GETRUSAGE` |
-| 75 | RT_SIGRETURN | `wrap_rt_sigreturn` → `sys_rt_sigreturn` | ❌ stub（假成功） | 原生 SYS_RT_SIGRETURN | `SYSCALL_RT_SIGRETURN` |
+| 75 | RT_SIGRETURN | `wrap_rt_sigreturn` → `sys_rt_sigreturn` | ⛔ 明确 ENOSYS | 原生 SYS_RT_SIGRETURN | `SYSCALL_RT_SIGRETURN` |
 | 76 | CREAT | `wrap_creat` → `sys_creat` → `fs_do_open` | ⚠️ 已接线（外部实现，未验证） | 原生 SYS_CREAT | `SYSCALL_CREAT` |
-| 77 | LINK | `wrap_link` → `sys_link` | ❌ stub（假成功） | 原生 SYS_LINK | `SYSCALL_LINK` |
+| 77 | LINK | `wrap_link` → `sys_link` | ⛔ 明确 ENOSYS | 原生 SYS_LINK | `SYSCALL_LINK` |
 | 100 | SECCOMP | `wrap_seccomp` → `sys_seccomp` | ✅ 语义实现 | 原生 SYS_LNX64_SECCOMP | `SYSCALL_SECCOMP` |
 | 101 | DUP3 | `wrap_dup3` → `sys_dup3` | ✅ 语义实现 | 原生 SYS_LNX64_DUP3 | `SYSCALL_DUP3` |
 | 102 | SELECT | `wrap_select` → `sys_select` → `select64_impl` | ⚠️ 已接线（外部实现，未验证） | 原生 SYS_LNX64_SELECT | `SYSCALL_SELECT` |
-| 103 | MLOCK | `wrap_mlock` → `sys_mlock` | ❌ stub（假成功） | 原生 SYS_LNX64_MLOCK | `SYSCALL_MLOCK` |
-| 104 | MADVISE | `wrap_madvise` → `sys_madvise` | ❌ stub（假成功） | 原生 SYS_LNX64_MADVISE | `SYSCALL_MADVISE` |
+| 103 | MLOCK | `wrap_mlock` → `sys_mlock` | ⛔ 明确 ENOSYS | 原生 SYS_LNX64_MLOCK | `SYSCALL_MLOCK` |
+| 104 | MADVISE | `wrap_madvise` → `sys_madvise` | ⛔ 明确 ENOSYS | 原生 SYS_LNX64_MADVISE | `SYSCALL_MADVISE` |
 | 105 | SYSINFO | `wrap_sysinfo` → `sys_sysinfo` | ✅ 语义实现 | 原生 SYS_LNX64_SYSINFO | `SYSCALL_SYSINFO` |
 | 106 | ARCH_PRCTL | `wrap_arch_prctl` → `sys_arch_prctl` | ✅ 语义实现 | 原生 SYS_LNX64_ARCH_PRCTL | `SYSCALL_ARCH_PRCTL` |
 | 107 | GETDENTS | `wrap_getdents` → `sys_getdents` | ✅ 语义实现 | 原生 SYS_LNX64_GETDENTS | `SYSCALL_GETDENTS` |
-| 108 | SET_TID | `wrap_set_tid` → `sys_set_tid_address` | ❌ stub（假成功） | 原生 SYS_LNX64_SET_TID | `SYSCALL_SET_TID` |
-| 109 | SET_ROBUST | `wrap_set_robust` → `sys_set_robust_list` | ❌ stub（假成功） | 原生 SYS_LNX64_SET_ROBUST | `SYSCALL_SET_ROBUST` |
-| 110 | RSEQ | `wrap_rseq` → `sys_rseq` | ❌ stub（假成功） | 原生 SYS_LNX64_RSEQ | `SYSCALL_RSEQ` |
-| 111 | READV | `wrap_readv` → `sys_readv` | ❌ stub（假成功） | 原生 SYS_LNX64_READV | `SYSCALL_READV` |
+| 108 | SET_TID | `wrap_set_tid` → `sys_set_tid_address` | ✅ 语义实现 | 原生 SYS_LNX64_SET_TID | `SYSCALL_SET_TID` |
+| 109 | SET_ROBUST | `wrap_set_robust` → `sys_set_robust_list` | ⛔ 明确 ENOSYS | 原生 SYS_LNX64_SET_ROBUST | `SYSCALL_SET_ROBUST` |
+| 110 | RSEQ | `wrap_rseq` → `sys_rseq` | ⛔ 明确 ENOSYS | 原生 SYS_LNX64_RSEQ | `SYSCALL_RSEQ` |
+| 111 | READV | `wrap_readv` → `sys_readv` | ✅ 语义实现 | 原生 SYS_LNX64_READV | `SYSCALL_READV` |
 | 112 | WRITEV | `wrap_writev` → `sys_writev` | ✅ 语义实现 | 原生 SYS_LNX64_WRITEV | `SYSCALL_WRITEV` |
 | 113 | PSELECT6 | `wrap_pselect6` → `sys_pselect6` → `pselect64_impl` | ⚠️ 已接线（外部实现，未验证） | 原生 SYS_LNX64_PSELECT6 | `SYSCALL_PSELECT6` |
 | 114 | EPOLL_CREATE | `wrap_epoll_create` → `sys_epoll_create` → `epoll64_create` | ⚠️ 已接线（外部实现，未验证） | 原生 SYS_LNX64_EPOLL_CREATE | `SYSCALL_EPOLL_CREATE` |
@@ -107,25 +107,25 @@ source_of_truth: kernel/include/syscall.h + kernel/arch/x86_64/syscall64_full.c
 | 120 | FUTEX | `wrap_futex` → `sys_futex` | ✅ 语义实现 | 原生 SYS_LNX64_FUTEX | `SYSCALL_FUTEX` |
 | 121 | GETRANDOM | `wrap_getrandom` → `sys_getrandom` | ✅ 语义实现 | 原生 SYS_LNX64_GETRANDOM | `SYSCALL_GETRANDOM` |
 | 122 | SIGACTION | `wrap_sigaction` → `sys_sigaction` | ✅ 语义实现 | 原生 SYS_LNX64_SIGACTION | `SYSCALL_SIGACTION` |
-| 123 | SIGPROCMASK | `wrap_sigprocmask` → `sys_sigprocmask` | ❌ stub（假成功） | 原生 SYS_LNX64_SIGPROCMASK | `SYSCALL_SIGPROCMASK` |
+| 123 | SIGPROCMASK | `wrap_sigprocmask` → `sys_sigprocmask` | ⛔ 明确 ENOSYS | 原生 SYS_LNX64_SIGPROCMASK | `SYSCALL_SIGPROCMASK` |
 | 124 | TGKILL | `wrap_tgkill` → `sys_tgkill` | ✅ 语义实现 | 原生 SYS_LNX64_TGKILL | `SYSCALL_TGKILL` |
-| 125 | MREMAP | `wrap_mremap` → `sys_mremap` | ❌ stub（假成功） | 原生 SYS_LNX64_MREMAP | `SYSCALL_MREMAP` |
-| 126 | PRLIMIT | `wrap_prlimit` → `sys_prlimit64` | ❌ stub（假成功） | 原生 SYS_LNX64_PRLIMIT | `SYSCALL_PRLIMIT` |
+| 125 | MREMAP | `wrap_mremap` → `sys_mremap` | ⛔ 明确 ENOSYS | 原生 SYS_LNX64_MREMAP | `SYSCALL_MREMAP` |
+| 126 | PRLIMIT | `wrap_prlimit` → `sys_prlimit64` | ⛔ 明确 ENOSYS | 原生 SYS_LNX64_PRLIMIT | `SYSCALL_PRLIMIT` |
 | 127 | OPENAT | `wrap_openat` → `sys_openat` | ✅ 语义实现 | 原生 SYS_LNX64_OPENAT | `SYSCALL_OPENAT` |
-| 128 | READLINK | `wrap_readlink` → `sys_readlink` | ❌ stub（假成功） | 原生 SYS_LNX64_READLINK | `SYSCALL_READLINK` |
+| 128 | READLINK | `wrap_readlink` → `sys_readlink` | ⛔ 明确 ENOSYS | 原生 SYS_LNX64_READLINK | `SYSCALL_READLINK` |
 | 129 | CLOCK_GETRES | `wrap_clock_getres` → `sys_clock_getres` | ✅ 语义实现 | 原生 SYS_LNX64_CLOCK_GETRES | `SYSCALL_CLOCK_GETRES` |
-| 130 | CLOCK_NANOSLEEP | `wrap_clock_nanosleep` → `sys_clock_nanosleep` | ❌ stub（假成功） | 原生 SYS_LNX64_CLOCK_NANOSLEEP | `SYSCALL_CLOCK_NANOSLEEP` |
+| 130 | CLOCK_NANOSLEEP | `wrap_clock_nanosleep` → `sys_clock_nanosleep` | ✅ 语义实现 | 原生 SYS_LNX64_CLOCK_NANOSLEEP | `SYSCALL_CLOCK_NANOSLEEP` |
 | 131 | NEWFSTATAT | `wrap_newfstatat` → `sys_newfstatat` | ✅ 语义实现 | 原生 SYS_LNX64_NEWFSTATAT | `SYSCALL_NEWFSTATAT` |
 | 132 | SCHED_YIELD | `wrap_sched_yield` → `sys_sched_yield` | ✅ 语义实现 | 原生 SYS_LNX64_SCHED_YIELD | `SYSCALL_SCHED_YIELD` |
-| 133 | SETSOCKOPT | `wrap_setsockopt` → `sys_setsockopt` | ❌ stub（假成功） | 原生 SYS_LNX64_SETSOCKOPT | `SYSCALL_SETSOCKOPT` |
-| 134 | GETSOCKOPT | `wrap_getsockopt` → `sys_getsockopt` | ❌ stub（假成功） | 原生 SYS_LNX64_GETSOCKOPT | `SYSCALL_GETSOCKOPT` |
-| 135 | SOCKETPAIR | `wrap_socketpair` → `sys_socketpair` | ❌ stub（固定失败） | 原生 SYS_LNX64_SOCKETPAIR | `SYSCALL_SOCKETPAIR` |
+| 133 | SETSOCKOPT | `wrap_setsockopt` → `sys_setsockopt` | ⛔ 明确 ENOSYS | 原生 SYS_LNX64_SETSOCKOPT | `SYSCALL_SETSOCKOPT` |
+| 134 | GETSOCKOPT | `wrap_getsockopt` → `sys_getsockopt` | ⛔ 明确 ENOSYS | 原生 SYS_LNX64_GETSOCKOPT | `SYSCALL_GETSOCKOPT` |
+| 135 | SOCKETPAIR | `wrap_socketpair` → `sys_socketpair` | ⛔ 明确 ENOSYS | 原生 SYS_LNX64_SOCKETPAIR | `SYSCALL_SOCKETPAIR` |
 | 136 | PREAD | `wrap_pread` → `sys_pread` | ✅ 语义实现 | 原生 SYS_LNX64_PREAD | `SYSCALL_PREAD` |
-| 140 | GETSOCKNAME | `wrap_getsockname` → `sys_getsockname` | ❌ stub（假成功） | Linux 号直取 | `SYSCALL_GETSOCKNAME` |
-| 141 | GETPEERNAME | `wrap_getpeername` → `sys_getpeername` | ❌ stub（假成功） | 源码数字 | `SYSCALL_GETPEERNAME` |
-| 143 | SENDTO | `wrap_sendto` → `sys_sendto` | ❌ stub（假成功） | 源码数字 | `SYSCALL_SENDTO` |
-| 144 | RECVFROM | `wrap_recvfrom` → `sys_recvfrom` | ❌ stub（假成功） | 源码数字 | `SYSCALL_RECVFROM` |
-| 145 | SHUTDOWN | `wrap_shutdown` → `sys_shutdown` | ❌ stub（假成功） | 源码数字 | `SYSCALL_SHUTDOWN` |
+| 140 | GETSOCKNAME | `wrap_getsockname` → `sys_getsockname` | ⛔ 明确 ENOSYS | Linux 号直取 | `SYSCALL_GETSOCKNAME` |
+| 141 | GETPEERNAME | `wrap_getpeername` → `sys_getpeername` | ⛔ 明确 ENOSYS | 源码数字 | `SYSCALL_GETPEERNAME` |
+| 143 | SENDTO | `wrap_sendto` → `sys_sendto` | ⛔ 明确 ENOSYS | 源码数字 | `SYSCALL_SENDTO` |
+| 144 | RECVFROM | `wrap_recvfrom` → `sys_recvfrom` | ⛔ 明确 ENOSYS | 源码数字 | `SYSCALL_RECVFROM` |
+| 145 | SHUTDOWN | `wrap_shutdown` → `sys_shutdown` | ⛔ 明确 ENOSYS | 源码数字 | `SYSCALL_SHUTDOWN` |
 | 209 | UMASK | `wrap_umask` → `sys_umask` → `user_process_cred_setumask` | ⚠️ 已接线（外部实现，未验证） | 源码数字 | `SYSCALL_UMASK` |
 | 222 | DISK_READ | `wrap_disk_read` → `sys_disk_read` | ✅ 语义实现 | 原生 SYS_DISK_READ | `SYSCALL_DISK_READ` |
 | 223 | DISK_WRITE | `wrap_disk_write` → `sys_disk_write` | ✅ 语义实现 | 原生 SYS_DISK_WRITE | `SYSCALL_DISK_WRITE` |
@@ -136,74 +136,65 @@ source_of_truth: kernel/include/syscall.h + kernel/arch/x86_64/syscall64_full.c
 | 233 | EVENT_LOG_PULL | `wrap_event_log` → `sys_event_log_pull` | ✅ 语义实现 | 原生 SYS_EVENT_LOG_PULL | `SYSCALL_EVENT_LOG_PULL` |
 | 235 | HEPU_THREAD_EXIT | `wrap_thread_exit` | ✅ 语义实现 | 原生 SYS_HEPU_THREAD_EXIT | `SYSCALL_HEPU_THREAD_EXIT` |
 
-## 纯桩明细（已注册但没有语义实现）
-
-| 号 | 名称 | 处理器链 | 返回 | 判定 | 行 |
-|----|------|----------|------|------|----|
-| 47 | SOCKET | `wrap_socket` → `sys_socket` | `10` | stub / 假成功 | 921 |
-| 48 | BIND | `wrap_bind` → `sys_bind` | `0` | stub / 假成功 | 980 |
-| 49 | LISTEN | `wrap_listen` → `sys_listen` | `0` | stub / 假成功 | 981 |
-| 50 | ACCEPT | `wrap_accept` → `sys_accept` | `-1` | stub / 固定失败 | 979 |
-| 51 | CONNECT | `wrap_connect` → `sys_connect` | `0` | stub / 假成功 | 925 |
-| 70 | GETPGRP | `wrap_getpgrp` → `sys_getpgrp` | `1` | stub / 假成功 | 1113 |
-| 71 | VFORK | `wrap_vfork` → `sys_vfork` | `0` | stub / 假成功 | 1114 |
-| 75 | RT_SIGRETURN | `wrap_rt_sigreturn` → `sys_rt_sigreturn` | `0` | stub / 假成功 | 978 |
-| 77 | LINK | `wrap_link` → `sys_link` | `0` | stub / 假成功 | 1096 |
-| 103 | MLOCK | `wrap_mlock` → `sys_mlock` | `0` | stub / 假成功 | 1211 |
-| 104 | MADVISE | `wrap_madvise` → `sys_madvise` | `0` | stub / 假成功 | 1212 |
-| 108 | SET_TID | `wrap_set_tid` → `sys_set_tid_address` | `100` | stub / 假成功 | 1318 |
-| 109 | SET_ROBUST | `wrap_set_robust` → `sys_set_robust_list` | `0` | stub / 假成功 | 1319 |
-| 110 | RSEQ | `wrap_rseq` → `sys_rseq` | `0` | stub / 假成功 | 1320 |
-| 111 | READV | `wrap_readv` → `sys_readv` | `0` | stub / 假成功 | 1323 |
-| 123 | SIGPROCMASK | `wrap_sigprocmask` → `sys_sigprocmask` | `0` | stub / 假成功 | 1512 |
-| 125 | MREMAP | `wrap_mremap` → `sys_mremap` | `0` | stub / 假成功 | 1548 |
-| 126 | PRLIMIT | `wrap_prlimit` → `sys_prlimit64` | `0` | stub / 假成功 | 1549 |
-| 128 | READLINK | `wrap_readlink` → `sys_readlink` | `0` | stub / 假成功 | 1576 |
-| 130 | CLOCK_NANOSLEEP | `wrap_clock_nanosleep` → `sys_clock_nanosleep` | `0` | stub / 假成功 | 1617 |
-| 133 | SETSOCKOPT | `wrap_setsockopt` → `sys_setsockopt` | `0` | stub / 假成功 | 940 |
-| 134 | GETSOCKOPT | `wrap_getsockopt` → `sys_getsockopt` | `0` | stub / 假成功 | 943 |
-| 135 | SOCKETPAIR | `wrap_socketpair` → `sys_socketpair` | `-1` | stub / 固定失败 | 984 |
-| 140 | GETSOCKNAME | `wrap_getsockname` → `sys_getsockname` | `0` | stub / 假成功 | 982 |
-| 141 | GETPEERNAME | `wrap_getpeername` → `sys_getpeername` | `0` | stub / 假成功 | 983 |
-| 143 | SENDTO | `wrap_sendto` → `sys_sendto` | `len` | stub / 假成功 | 929 |
-| 144 | RECVFROM | `wrap_recvfrom` → `sys_recvfrom` | `0` | stub / 假成功 | 933 |
-| 145 | SHUTDOWN | `wrap_shutdown` → `sys_shutdown` | `0` | stub / 假成功 | 939 |
-
 ## 明确 ENOSYS
 
 这些表项是诚实的“未实现”失败，不是假成功；调用方应能收到 `-ENOSYS`。
 
 | 号 | 名称 | 处理器 | 行 |
 |----|------|--------|----|
-| 55 | CHDIR | `wrap_chdir` | 2519 |
+| 47 | SOCKET | `wrap_socket` | 2659 |
+| 48 | BIND | `wrap_bind` | 2701 |
+| 49 | LISTEN | `wrap_listen` | 2704 |
+| 50 | ACCEPT | `wrap_accept` | 2698 |
+| 51 | CONNECT | `wrap_connect` | 2662 |
+| 55 | CHDIR | `wrap_chdir` | 2616 |
+| 71 | VFORK | `wrap_vfork` | 2737 |
+| 75 | RT_SIGRETURN | `wrap_rt_sigreturn` | 2695 |
+| 77 | LINK | `wrap_link` | 2722 |
+| 103 | MLOCK | `wrap_mlock` | 2756 |
+| 104 | MADVISE | `wrap_madvise` | 2759 |
+| 109 | SET_ROBUST | `wrap_set_robust` | 2777 |
+| 110 | RSEQ | `wrap_rseq` | 2780 |
+| 123 | SIGPROCMASK | `wrap_sigprocmask` | 2921 |
+| 125 | MREMAP | `wrap_mremap` | 2932 |
+| 126 | PRLIMIT | `wrap_prlimit` | 2935 |
+| 128 | READLINK | `wrap_readlink` | 2941 |
+| 133 | SETSOCKOPT | `wrap_setsockopt` | 2674 |
+| 134 | GETSOCKOPT | `wrap_getsockopt` | 2678 |
+| 135 | SOCKETPAIR | `wrap_socketpair` | 2713 |
+| 140 | GETSOCKNAME | `wrap_getsockname` | 2707 |
+| 141 | GETPEERNAME | `wrap_getpeername` | 2710 |
+| 143 | SENDTO | `wrap_sendto` | 2665 |
+| 144 | RECVFROM | `wrap_recvfrom` | 2668 |
+| 145 | SHUTDOWN | `wrap_shutdown` | 2671 |
 
 ## 外部实现接线（本文件无法验证语义）
 
 | 号 | 名称 | 处理器 / 外部符号 | 行 |
 |----|------|-------------------|----|
-| 8 | OPEN | wrap_open → fs_do_open | 2425 |
-| 24 | STAT | wrap_stat → sys_stat | 2504 |
-| 25 | FSTAT | wrap_fstat → sys_fstat | 2870 |
-| 27 | UNLINK | wrap_unlink → sys_unlink | 2484 |
-| 29 | MKDIR | wrap_mkdir → sys_mkdir | 2488 |
-| 30 | RMDIR | wrap_rmdir → sys_rmdir | 2492 |
-| 37 | MMAP | wrap_mmap → sys_mmap | 2508 |
-| 38 | MUNMAP | wrap_munmap → sys_munmap | 2511 |
-| 39 | MPROTECT | wrap_mprotect → sys_mprotect | 2515 |
-| 59 | GETUID | wrap_getuid → sys_getuid → user_process_cred_get_uid | 2547 |
-| 60 | GETEUID | wrap_geteuid → sys_geteuid → user_process_cred_get_euid | 2553 |
-| 61 | GETGID | wrap_getgid → sys_getgid → user_process_cred_get_gid | 2550 |
-| 62 | GETEGID | wrap_getegid → sys_getegid → user_process_cred_get_egid | 2556 |
-| 72 | SETUID | wrap_setuid → sys_setuid → user_process_cred_setuid | 2643 |
-| 73 | SETGID | wrap_setgid → sys_setgid → user_process_cred_setgid | 2646 |
-| 76 | CREAT | wrap_creat → sys_creat → fs_do_open | 2622 |
-| 102 | SELECT | wrap_select → sys_select → select64_impl | 2656 |
-| 113 | PSELECT6 | wrap_pselect6 → sys_pselect6 → pselect64_impl | 2692 |
-| 114 | EPOLL_CREATE | wrap_epoll_create → sys_epoll_create → epoll64_create | 2696 |
-| 115 | EPOLL_CTL | wrap_epoll_ctl → sys_epoll_ctl → epoll64_ctl | 2699 |
-| 116 | EPOLL_WAIT | wrap_epoll_wait → sys_epoll_wait → epoll64_wait | 2702 |
-| 117 | EVENTFD2 | wrap_eventfd2 → sys_eventfd2 → eventfd64_create | 2705 |
-| 209 | UMASK | wrap_umask → sys_umask → user_process_cred_setumask | 2527 |
+| 8 | OPEN | wrap_open → fs_do_open | 2522 |
+| 24 | STAT | wrap_stat → sys_stat | 2601 |
+| 25 | FSTAT | wrap_fstat → sys_fstat | 2967 |
+| 27 | UNLINK | wrap_unlink → sys_unlink | 2581 |
+| 29 | MKDIR | wrap_mkdir → sys_mkdir | 2585 |
+| 30 | RMDIR | wrap_rmdir → sys_rmdir | 2589 |
+| 37 | MMAP | wrap_mmap → sys_mmap | 2605 |
+| 38 | MUNMAP | wrap_munmap → sys_munmap | 2608 |
+| 39 | MPROTECT | wrap_mprotect → sys_mprotect | 2612 |
+| 59 | GETUID | wrap_getuid → sys_getuid → user_process_cred_get_uid | 2644 |
+| 60 | GETEUID | wrap_geteuid → sys_geteuid → user_process_cred_get_euid | 2650 |
+| 61 | GETGID | wrap_getgid → sys_getgid → user_process_cred_get_gid | 2647 |
+| 62 | GETEGID | wrap_getegid → sys_getegid → user_process_cred_get_egid | 2653 |
+| 72 | SETUID | wrap_setuid → sys_setuid → user_process_cred_setuid | 2740 |
+| 73 | SETGID | wrap_setgid → sys_setgid → user_process_cred_setgid | 2743 |
+| 76 | CREAT | wrap_creat → sys_creat → fs_do_open | 2719 |
+| 102 | SELECT | wrap_select → sys_select → select64_impl | 2753 |
+| 113 | PSELECT6 | wrap_pselect6 → sys_pselect6 → pselect64_impl | 2789 |
+| 114 | EPOLL_CREATE | wrap_epoll_create → sys_epoll_create → epoll64_create | 2793 |
+| 115 | EPOLL_CTL | wrap_epoll_ctl → sys_epoll_ctl → epoll64_ctl | 2796 |
+| 116 | EPOLL_WAIT | wrap_epoll_wait → sys_epoll_wait → epoll64_wait | 2799 |
+| 117 | EVENTFD2 | wrap_eventfd2 → sys_eventfd2 → eventfd64_create | 2802 |
+| 209 | UMASK | wrap_umask → sys_umask → user_process_cred_setumask | 2624 |
 
 ## 已定义但未注册（未实现/未接线）
 

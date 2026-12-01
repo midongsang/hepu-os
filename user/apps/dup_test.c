@@ -67,6 +67,37 @@ int main(void)
         ok &= check("pipe", 0, 1);
     }
     ok &= check("ioctl unknown ENOSYS", (long)syscall3(SYS_IOCTL, 1, 0xdead, 0), -38);
+    ok &= check("link ENOSYS", (long)syscall2(SYS_LINK, (uint64_t)"/p0_creat.txt", (uint64_t)"/p0_link.txt"), -38);
+    ok &= check("readlink ENOSYS", (long)syscall3(SYS_LNX64_READLINK, (uint64_t)"/p0_creat.txt", (uint64_t)ws, 8), -38);
+    ok &= check("vfork ENOSYS", (long)syscall0(SYS_VFORK), -38);
+    ok &= check("mlock ENOSYS", (long)syscall2(SYS_LNX64_MLOCK, (uint64_t)ws, 8), -38);
+    ok &= check("madvise ENOSYS", (long)syscall3(SYS_LNX64_MADVISE, (uint64_t)ws, 8, 0), -38);
+
+    uint64_t t0[2] = {0, 0}, t1[2] = {0, 0};
+    uint64_t req[2] = {0, 100000000ULL};  /* 100ms */
+    if ((long)syscall2(SYS_LNX64_CLOCK_GETTIME, 1, (uint64_t)t0) != 0) {
+        ok &= check("clock_gettime t0", 1, 0);
+    } else if ((long)syscall4(SYS_LNX64_CLOCK_NANOSLEEP, 1, 0, (uint64_t)req, 0) != 0) {
+        ok &= check("clock_nanosleep", 1, 0);
+    } else if ((long)syscall2(SYS_LNX64_CLOCK_GETTIME, 1, (uint64_t)t1) != 0) {
+        ok &= check("clock_gettime t1", 1, 0);
+    } else {
+        long elapsed_ms = (long)((t1[0] - t0[0]) * 1000 + (t1[1] - t0[1]) / 1000000);
+        ok &= check("nanosleep elapsed >= 80ms", elapsed_ms >= 80 ? 1 : 0, 1);
+    }
+
+    int rf = open("/bin/hello.elf", 0);
+    char rb1[4] = {0}, rb2[4] = {0};
+    uint64_t iov[4] = { (uint64_t)rb1, 4, (uint64_t)rb2, 4 };
+    if (rf >= 3) {
+        char direct[4] = {0};
+        ok &= check("read direct > 0", read(rf, direct, 4) > 0 ? 1 : 0, 1);
+        ok &= check("readv > 0", (long)syscall3(SYS_LNX64_READV, rf, (uint64_t)iov, 2) > 0 ? 1 : 0, 1);
+        close(rf);
+    } else {
+        ok &= check("readv open", 0, 1);
+    }
+    ok &= check("socket ENOSYS", (long)syscall3(SYS_SOCKET, 2, 1, 0), -38);
 
     close(fd);
     out(ok ? "[DUP] RESULT: PASS\n" : "[DUP] RESULT: FAIL\n");
