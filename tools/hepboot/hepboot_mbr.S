@@ -43,11 +43,11 @@ _start:
     movw $0x0748, %ax
     stosw
 
-    /* ---- 读stage2: LBA 34起, 32块(16384B), 读到 0x8000 ---- */
+    /* ---- 读stage2: LBA 34起, 64块(32768B), 读到 0x8000 ---- */
     movw $0x7B00, %si
     movb $0x10, %ds:(%si)
     movb $0x00, %ds:1(%si)
-    movw $32, %ds:2(%si)       /* 块数=32(16384B=完整stage2) */
+    movw $64, %ds:2(%si)       /* 块数=64(32768B=完整stage2) */
     movw $0x8000, %ds:4(%si)    /* 偏移 */
     movw $0x0000, %ds:6(%si)    /* 段 */
     movl $34, %ds:8(%si)        /* LBA=34 */
