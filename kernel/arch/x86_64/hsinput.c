@@ -32,6 +32,7 @@ extern void mouse64_get_pos(int *x, int *y);
 extern int mouse64_get_left(void);
 extern int mouse64_get_right(void);
 extern void shell64_run(void);
+extern int  desk_fb_owner_pid(void);
 /* P3: 窗口/工作区交互钩子 */
 extern void hpdesk_switch_workspace(int ws);
 extern void hpdesk_cycle_window_focus(void);
@@ -219,8 +220,16 @@ void hs_input_poll(void)
     static int ime_inited = 0;
     if (!ime_inited) { hs_ime_init(); ime_inited = 1; }
 
+    /* P3.6：QEMU/部分固件下 IRQ1 可能不触发，键值只停在 8042 输出缓冲。
+     * 桌面每帧主动轮询一次，与 sys_input64 的轮询共用同一解码状态机。 */
+    { extern void keyboard64_poll(void); keyboard64_poll(); }
     usb64_poll();
     mouse64_update(g_sw, g_sh);
+
+    /* P3: 用户桌面持有前台时，内核桌面不再消费键盘/鼠标点击。
+     * 设备轮询仍在上方执行，保证 ring3 的 SYS_INPUT_POLL 能读到最新鼠标位置。
+     * 否则用户桌面收不到按键，ESC 会先被 shell64_run() 吃掉。 */
+    if (desk_fb_owner_pid() >= 0) return;
 
     /* V0.13.8 P5: 统一扩展键前缀处理 (USB/PS2 双路径, 0xE0 归一化) */
     if (usb64_kbd_available() && usb64_kbd_haschar()) {

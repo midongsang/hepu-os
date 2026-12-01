@@ -34,6 +34,7 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/sec_test.elf $(BUILD_DIR)/comptest.elf \
            $(BUILD_DIR)/ps.elf \
            $(BUILD_DIR)/clone_test.elf $(BUILD_DIR)/fbdesc.elf \
+           $(BUILD_DIR)/udesk64.elf \
            $(BUILD_DIR)/statprobe.elf \
            $(BUILD_DIR)/fdstress.elf \
            $(BUILD_DIR)/mmprobe.elf \
@@ -201,6 +202,14 @@ $(BUILD_DIR)/rwprobe.elf: $(BUILD_DIR)/rwprobe.o $(LDSCRIPT)
 	@echo "Built user ELF: $@"
 
 $(BUILD_DIR)/fbdesc.elf: $(BUILD_DIR)/fbdesc.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+
+# P3: 64 位用户桌面。与 32 位 udesk32.c 是同一份源码，只切 syscall 适配层。
+$(BUILD_DIR)/udesk64.o: $(USER_DIR)apps/udesk32/udesk32.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DHEPU_UDESK_64 -c $< -o $@
+
+$(BUILD_DIR)/udesk64.elf: $(BUILD_DIR)/udesk64.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 
