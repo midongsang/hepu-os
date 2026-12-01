@@ -7,21 +7,9 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* 系统调用号 */
-#define SYS_READ    2
-#define SYS_WRITE   1
-#define SYS_EXIT    6
-#define SYS_GETPID  20
-#define SYS_TIME    13
-#define SYS_SLEEP   14
-#define SYS_OPEN    3
-#define SYS_CLOSE   4
-#define SYS_EXECVE  11
-#define SYS_FORK    7
-#define SYS_WAITPID 56
-#define SYS_READDIR 30
-#define SYS_STAT    32
-#define SYS_GETCWD  79
+/* 系统调用号唯一真源：kernel/include/syscall.h（构建已带 -I kernel/include）。
+ * 旧版本硬编码的是 V0.10 旧 ABI，sleep 会落到 lseek(14)。 */
+#include "syscall.h"
 
 #define STDIN_FILENO  0
 #define STDOUT_FILENO 1

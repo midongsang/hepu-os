@@ -8,18 +8,10 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* 系统调用号（与syscall64_full.c一致） */
-#define SYS_WRITE   1
-#define SYS_READ    2
-#define SYS_OPEN    3
-#define SYS_CLOSE   4
-#define SYS_EXIT    6
-#define SYS_FORK    7
-#define SYS_EXECVE  11
-#define SYS_BRK     12
-#define SYS_TIME    13
-#define SYS_SLEEP   14
-#define SYS_GETPID  20
+/* 系统调用号唯一真源：kernel/include/syscall.h。
+ * 旧版本这里抄了一份 V0.10 的旧 ABI 编号（write=1/open=3/exit=6…），
+ * 与 syscall64_full.c 的实际分发表整体错位；sleep 也因此落到 lseek(14)。 */
+#include "syscall.h"
 
 /* 标准文件描述符 */
 #define STDIN_FILENO  0
