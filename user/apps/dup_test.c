@@ -45,6 +45,29 @@ int main(void)
     ok &= check("dup bad fd", (long)syscall1(SYS_DUP, 99), -9);
     ok &= check("chdir ENOSYS", (long)syscall1(SYS_CHDIR, (uint64_t)"/"), -38);
 
+    int cf = (int)syscall2(SYS_CREAT, (uint64_t)"/p0_creat.txt", 0644);
+    ok &= check("creat >= 3", cf >= 3 ? 1 : 0, 1);
+    if (cf >= 0) close(cf);
+
+    unsigned short ws[4] = {0, 0, 0, 0};
+    ok &= check("TIOCGWINSZ", (long)syscall3(SYS_IOCTL, 1, 0x5413, (uint64_t)ws), 0);
+    ok &= check("winsize rows", ws[0], 24);
+    ok &= check("winsize cols", ws[1], 80);
+
+    int pfds[2] = { -1, -1 };
+    if ((int)syscall1(SYS_PIPE, (uint64_t)pfds) == 0) {
+        char pc = 'q';
+        int n = 0;
+        write(pfds[1], &pc, 1);
+        int iorc = (int)syscall3(SYS_IOCTL, pfds[0], 0x541B, (uint64_t)&n);
+        ok &= check("FIONREAD rc", iorc, 0);
+        ok &= check("FIONREAD bytes", n, 1);
+        close(pfds[0]); close(pfds[1]);
+    } else {
+        ok &= check("pipe", 0, 1);
+    }
+    ok &= check("ioctl unknown ENOSYS", (long)syscall3(SYS_IOCTL, 1, 0xdead, 0), -38);
+
     close(fd);
     out(ok ? "[DUP] RESULT: PASS\n" : "[DUP] RESULT: FAIL\n");
     return ok ? 0 : 1;
