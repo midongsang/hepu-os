@@ -60,6 +60,7 @@
 #define XHCI_TRB_DATA     3
 #define XHCI_TRB_STATUS   4
 #define XHCI_TRB_ENABLE_SLOT   9
+#define XHCI_TRB_DISABLE_SLOT  10
 #define XHCI_TRB_ADDRESS_DEV   11
 #define XHCI_TRB_CONFIGURE_EP  12
 #define XHCI_TRB_EVT_TRANSFER  32
@@ -1022,11 +1023,48 @@ static void xhci_device_init(uint32_t slot, uint32_t port, uint32_t speed)
     }
 }
 
+/* ---- 端口移除: 断开时 Disable Slot 并释放设备槽 ---- */
+static void xhci_disable_slot(uint32_t slot)
+{
+    xhci_trb_t cmd;
+    xhci_memzero(&cmd, sizeof(cmd));
+    cmd.field2 = XHCI_TRB_TYPE(XHCI_TRB_DISABLE_SLOT) | XHCI_TRB_SLOT_ID(slot);
+    uint32_t cc = 0;
+    if (xhci_submit_cmd(&cmd, &cc) != 0 || cc != XHCI_CC_SUCCESS) {
+        vga_puts("[XHCI] DisableSlot slot=");
+        vga_put_hex(slot);
+        vga_puts(" cc=");
+        vga_put_hex(cc);
+        vga_puts("\n");
+    }
+}
+
+static void xhci_port_remove(uint32_t port_id)
+{
+    for (int i = 1; i < XHCI_MAX_SLOTS; i++) {
+        xhci_dev_t *d = &xhci_devs[i];
+        if (!d->state || d->port != port_id) continue;
+        vga_puts("[XHCI] Port ");
+        vga_put_hex(port_id);
+        vga_puts(" disconnected (slot ");
+        vga_put_hex(d->slot_id);
+        vga_puts(")\n");
+        xhci_disable_slot(d->slot_id);
+        d->state = 0;
+        d->port = 0;
+        return;
+    }
+}
+
 /* ---- 端口探测: 复位 + Enable Slot + 设备初始化 ---- */
 static void xhci_port_probe(uint32_t port_id)
 {
     uint32_t ps = xhci_read32(XHCI_PORTSC(port_id));
-    if (!(ps & XHCI_PS_CCS)) return;   /* 无设备 */
+    if (!(ps & XHCI_PS_CCS)) {          /* 无设备：清事件位并释放旧槽 */
+        xhci_write32(XHCI_PORTSC(port_id), ps | 0x1E00u);
+        xhci_port_remove(port_id);
+        return;
+    }
     /* 幂等: 端口已有已枚举设备则不重复复位/寻址 */
     for (int i = 1; i < XHCI_MAX_SLOTS; i++) {
         if (xhci_devs[i].state && xhci_devs[i].port == port_id) return;
@@ -1085,10 +1123,8 @@ static void xhci_handle_port_chg(xhci_trb_t *evt)
 {
     uint32_t port_id = (evt->field0 >> 24) & 0xFF;
     if (port_id == 0 || port_id > xhci_max_ports) return;
-    /* 已枚举设备: 忽略重复端口事件, 防止复位风暴打断枚举 */
-    for (int i = 1; i < XHCI_MAX_SLOTS; i++) {
-        if (xhci_devs[i].state && xhci_devs[i].port == port_id) return;
-    }
+    /* 插入和拔出都交给顶层 poll 统一处理；xhci_port_probe 对已枚举
+     * 且仍连接的端口保持幂等，不会因重复事件反复复位。 */
     xhci_pending_port = port_id;
 }
 
