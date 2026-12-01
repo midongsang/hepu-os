@@ -632,6 +632,10 @@ int fs_fd_alloc(const char *kpath, int mode)
             sys_files_tbl[ti][i].path[len] = 0;
             sys_files_tbl[ti][i].offset = 0;
             sys_files_tbl[ti][i].mode = mode;
+            /* 复用槽位必须清掉上一位使用者的管道标记，否则 close 掉的
+             * 管道 fd 会被下一次 open 当成管道读，普通文件读到空管道。 */
+            sys_files_tbl[ti][i].is_pipe = 0;
+            sys_files_tbl[ti][i].pipe_buf = -1;
             fd_out = i;
             break;
         }
@@ -650,7 +654,12 @@ int fs_fd_release(int fd)
     int ti = fd_table_index();
     g_fd_lock_holder = ti;
     int ok = 0;
-    if (sys_files_tbl[ti][fd].used) { sys_files_tbl[ti][fd].used = 0; ok = 1; }
+    if (sys_files_tbl[ti][fd].used) {
+        sys_files_tbl[ti][fd].used = 0;
+        sys_files_tbl[ti][fd].is_pipe = 0;
+        sys_files_tbl[ti][fd].pipe_buf = -1;
+        ok = 1;
+    }
     g_fd_lock_holder = -1;
     spinlock_unlock_irqrestore(&g_fd_lock, f);
     return ok ? 0 : -1;
@@ -917,31 +926,30 @@ static int64_t sys_sched_yield(void) {
     return 0;
 }
 
-/* V0.20.56: socket syscall 桩 (返回假 fd) */
+/* P0-4: socket 组暂不接（P1-1 接 socket64）。在此之前一律 ENOSYS，
+ * 不允许再返回假 fd / 假成功。 */
 static int64_t sys_socket(int domain, int type, int protocol) {
     (void)domain;(void)type;(void)protocol;
-    return 10; /* 假 socket fd */
+    return HEPU_ENOSYS;
 }
 static int64_t sys_connect(int fd, uint64_t addr, int addrlen) {
     (void)fd;(void)addr;(void)addrlen;
-    return 0;
+    return HEPU_ENOSYS;
 }
 static int64_t sys_sendto(int fd, uint64_t buf, int len, int flags, uint64_t dest, int destlen) {
-    (void)fd;(void)buf;(void)flags;(void)dest;(void)destlen;
-    return len;
+    (void)fd;(void)buf;(void)len;(void)flags;(void)dest;(void)destlen;
+    return HEPU_ENOSYS;
 }
 static int64_t sys_recvfrom(int fd, uint64_t buf, int len, int flags, uint64_t src, int *srclen) {
     (void)fd;(void)buf;(void)len;(void)flags;(void)src;(void)srclen;
-    return 0;
+    return HEPU_ENOSYS;
 }
-
-/* V0.20.57: socket 选项桩 */
-static int64_t sys_shutdown(int fd, int how) { (void)fd;(void)how; return 0; }
+static int64_t sys_shutdown(int fd, int how) { (void)fd;(void)how; return HEPU_ENOSYS; }
 static int64_t sys_setsockopt(int fd, int level, int optname, uint64_t optval, int optlen) {
-    (void)fd;(void)level;(void)optname;(void)optval;(void)optlen; return 0;
+    (void)fd;(void)level;(void)optname;(void)optval;(void)optlen; return HEPU_ENOSYS;
 }
 static int64_t sys_getsockopt(int fd, int level, int optname, uint64_t optval, uint64_t optlen) {
-    (void)fd;(void)level;(void)optname;(void)optval;(void)optlen; return 0;
+    (void)fd;(void)level;(void)optname;(void)optval;(void)optlen; return HEPU_ENOSYS;
 }
 
 /* V0.20.61: getrusage / wait4 桩 */
@@ -975,13 +983,17 @@ static int64_t sys_fchmod(int fd, int mode) {
 }
 
 /* V0.20.72: 批量补充桩函数 */
-static int64_t sys_rt_sigreturn(void) { return 0; }
-static int64_t sys_accept(int s, uint64_t addr, uint64_t addrlen) { (void)s;(void)addr;(void)addrlen; return -1; }
-static int64_t sys_bind(int s, uint64_t addr, int addrlen) { (void)s;(void)addr;(void)addrlen; return 0; }
-static int64_t sys_listen(int s, int backlog) { (void)s;(void)backlog; return 0; }
-static int64_t sys_getsockname(int s, uint64_t addr, uint64_t addrlen) { (void)s;(void)addr;(void)addrlen; return 0; }
-static int64_t sys_getpeername(int s, uint64_t addr, uint64_t addrlen) { (void)s;(void)addr;(void)addrlen; return 0; }
-static int64_t sys_socketpair(int domain, int type, int proto, int fds) { (void)domain;(void)type;(void)proto;(void)fds; return -1; }
+static int64_t sys_rt_sigreturn(void) {
+    /* 信号投递当前只改返回 RIP，没有在用户栈构造 sigcontext；
+     * 没有可恢复的现场，这里不能假装成功。等信号 trampoline 落地后再实现。 */
+    return HEPU_ENOSYS;
+}
+static int64_t sys_accept(int s, uint64_t addr, uint64_t addrlen) { (void)s;(void)addr;(void)addrlen; return HEPU_ENOSYS; }
+static int64_t sys_bind(int s, uint64_t addr, int addrlen) { (void)s;(void)addr;(void)addrlen; return HEPU_ENOSYS; }
+static int64_t sys_listen(int s, int backlog) { (void)s;(void)backlog; return HEPU_ENOSYS; }
+static int64_t sys_getsockname(int s, uint64_t addr, uint64_t addrlen) { (void)s;(void)addr;(void)addrlen; return HEPU_ENOSYS; }
+static int64_t sys_getpeername(int s, uint64_t addr, uint64_t addrlen) { (void)s;(void)addr;(void)addrlen; return HEPU_ENOSYS; }
+static int64_t sys_socketpair(int domain, int type, int proto, int fds) { (void)domain;(void)type;(void)proto;(void)fds; return HEPU_ENOSYS; }
 /* V0.57.1: clone 诚实化（原实现从未生效，且偏移全错）
  *
  * 原实现用一组魔数偏移写 user_process_t：
@@ -1093,7 +1105,11 @@ static int64_t sys_creat(const char *path, int mode) {
      * 先完成“新建并返回真实 fd”，已有文件按 open 成功处理。 */
     return fs_do_open(path, 0x40 /* FS_O_CREAT */, mode);
 }
-static int64_t sys_link(const char *oldp, const char *newp) { (void)oldp;(void)newp; return 0; }
+static int64_t sys_link(const char *oldp, const char *newp) {
+    /* ext2/VFS 没有硬链接创建路径；不能返回 0 让调用方以为链接已建立。 */
+    (void)oldp; (void)newp;
+    return HEPU_ENOSYS;
+}
 static int64_t sys_chown(const char *path, int owner, int group) {
     char kpath[256];
     if (copy_user_path(kpath, sizeof(kpath), path) < 0) return HEPU_EFAULT;
@@ -1110,8 +1126,16 @@ static int64_t sys_lchown(const char *path, int owner, int group) {
     if (copy_user_path(kpath, sizeof(kpath), path) < 0) return HEPU_EFAULT;
     return do_chown_path(kpath, owner, group);
 }
-static int64_t sys_getpgrp(void) { return 1; }
-static int64_t sys_vfork(void) { return 0; }
+static int64_t sys_getpgrp(void) {
+    extern int user_process_get_current_pid(void);
+    /* 当前没有进程组表；单进程自成一组，返回自身 pid 是唯一诚实的值。 */
+    return user_process_get_current_pid();
+}
+static int64_t sys_vfork(void) {
+    /* vfork 要求父进程阻塞且子进程共享地址空间；当前没有这套语义，
+     * 返回 0 会让调用方把父进程当成子进程继续跑。 */
+    return HEPU_ENOSYS;
+}
 /* setuid/setgid：root 可切换任意用户；非 root 只能切换到当前 uid/gid */
 static int64_t sys_setuid(int uid) {
     return user_process_cred_setuid(uid);
@@ -1208,8 +1232,16 @@ static __attribute__((unused)) int64_t sys_ppoll(uint64_t fds, int nfds, uint64_
 }
 
 /* V0.20.76: mlock/madvise 桩 */
-static int64_t sys_mlock(uint64_t addr, uint64_t len) { (void)addr;(void)len; return 0; }
-static int64_t sys_madvise(uint64_t addr, uint64_t len, int advice) { (void)addr;(void)len;(void)advice; return 0; }
+static int64_t sys_mlock(uint64_t addr, uint64_t len) {
+    (void)addr; (void)len;
+    /* 没有页锁定/驻留保证；返回 0 等于承诺了不存在的语义。 */
+    return HEPU_ENOSYS;
+}
+static int64_t sys_madvise(uint64_t addr, uint64_t len, int advice) {
+    (void)addr; (void)len; (void)advice;
+    /* 没有可执行的建议后端；不把未知建议当成成功。 */
+    return HEPU_ENOSYS;
+}
 
 /* V0.20.25: sysinfo - 写内存信息到用户指针 */
 static int64_t sys_sysinfo(uint64_t out) {
@@ -1315,13 +1347,60 @@ static int64_t sys_getdents(int fd, uint64_t dirp, int count) {
 }
 
 /* V0.20.31: set_tid_address - glibc 启动桩 */
-static int64_t sys_set_tid_address(uint64_t tidptr) { (void)tidptr; return 100; }
-static int64_t sys_set_robust_list(void) { return 0; }
-static int64_t sys_rseq(void) { return 0; }
+static int64_t sys_set_tid_address(uint64_t tidptr) {
+    extern int user_process_get_current_pid(void);
+    (void)tidptr;  /* clear_child_tid 尚未在退出路径实现 */
+    return user_process_get_current_pid();
+}
+static int64_t sys_set_robust_list(void) {
+    /* 退出路径没有清 robust futex；返回 0 会让 pthread 以为已登记。 */
+    return HEPU_ENOSYS;
+}
+static int64_t sys_rseq(void) {
+    /* 没有 restartable sequences 的 per-cpu 区；不能假装注册成功。 */
+    return HEPU_ENOSYS;
+}
 
-/* V0.20.89: readv/writev 真实实现 */
+/* V0.20.89: readv 与 writev 同构，所有用户 iovec/缓冲区走 copy_from_user/copy_to_user。 */
+#define READV_MAX_IOV      1024
+#define READV_MAX_TOTAL    (1024*1024)
+#define READV_IOV_CHUNK    64
+#define READV_BUF_CHUNK    512
 static int64_t sys_readv(int fd, uint64_t iov, int iovcnt) {
-    (void)fd;(void)iov;(void)iovcnt; return 0;
+    if (iovcnt <= 0 || iovcnt > READV_MAX_IOV) return HEPU_EINVAL;
+    if (!hepu_is_user_address(iov, (size_t)iovcnt * 16)) return HEPU_EFAULT;
+
+    uint64_t k_iov[READV_IOV_CHUNK * 2];
+    int total = 0;
+
+    for (int base_i = 0; base_i < iovcnt; base_i += READV_IOV_CHUNK) {
+        int chunk = iovcnt - base_i;
+        if (chunk > READV_IOV_CHUNK) chunk = READV_IOV_CHUNK;
+        if (copy_from_user(k_iov, (const void *)(iov + (uint64_t)base_i*16),
+                           (size_t)chunk*16) != 0) return HEPU_EFAULT;
+        for (int i = 0; i < chunk; i++) {
+            uint64_t ubase = k_iov[i*2];
+            uint64_t ulen  = k_iov[i*2 + 1];
+            if (ulen == 0) continue;
+            if (total >= READV_MAX_TOTAL) return total;
+            if (!hepu_is_user_address(ubase, 0)) return HEPU_EFAULT;
+            uint64_t remain = ulen;
+            while (remain > 0) {
+                uint64_t n = remain > READV_BUF_CHUNK ? READV_BUF_CHUNK : remain;
+                /* sys_read 的第二个参数是用户缓冲区；直接把本段 iovec 的
+                 * 用户地址传进去，不能再拿内核 kbuf 中转（copy_to_user
+                 * 会把内核指针判成非法用户地址，整次 readv 返回 -1）。 */
+                int64_t got = sys_read(fd, (char *)ubase, (int)n);
+                if (got < 0) return total > 0 ? total : got;
+                if (got == 0) return total;
+                ubase += (uint64_t)got;
+                total += (int)got;
+                if ((uint64_t)got < n) return total;
+                remain -= (uint64_t)got;
+            }
+        }
+    }
+    return total;
 }
 /* V0.54.12(R4 SC-01): writev 安全加固。
  * 旧实现 ring0 直解用户 iov/iov_base（无 copy_from_user），iovcnt 无上限、
@@ -1509,7 +1588,10 @@ static int64_t sys_sigaction(int signum, const void *act, void *oldact) {
     }
     return 0;
 }
-static int64_t sys_sigprocmask(void) { return 0; }
+static int64_t sys_sigprocmask(void) {
+    /* 没有进程级信号屏蔽字；返回 0 会让调用方误以为 mask 已生效。 */
+    return HEPU_ENOSYS;
+}
 static int64_t sys_tgkill(int tgid, int tid, int sig) {
     extern int user_process_kill(int pid);
     extern int user_process_get_current_pid(void);
@@ -1544,9 +1626,9 @@ static int64_t sys_kill(int pid, int sig) {
     return -1;  /* EPERM */
 }
 
-/* V0.20.43: mremap/prlimit 桩 */
-static int64_t sys_mremap(void) { return 0; }
-static int64_t sys_prlimit64(void) { return 0; }
+/* V0.20.43: mremap/prlimit 桩（P0-4 诚实化为 ENOSYS） */
+static int64_t sys_mremap(void) { return HEPU_ENOSYS; }
+static int64_t sys_prlimit64(void) { return HEPU_ENOSYS; }
 
 /* V0.20.44: openat/readlink
  * V0.54.6: openat 从「固定返回 fd 3」的桩改为真正打开。
@@ -1575,7 +1657,8 @@ static int64_t sys_openat(int dirfd, const char *path, int flags, int mode) {
 }
 static int64_t sys_readlink(const char *path, uint64_t buf, int64_t bufsiz) {
     (void)path; (void)buf; (void)bufsiz;
-    return 0;
+    /* ext2 读取端没有符号链接解析，返回 0 会被解释成“空链接”。 */
+    return HEPU_ENOSYS;
 }
 
 /* V0.20.49 / P0-4: fcntl 只接真实支持的子集。
@@ -1605,6 +1688,8 @@ static int64_t sys_fcntl(int fd, int cmd, int64_t arg) {
     }
 }
 
+static int64_t sys_sleep(uint64_t milliseconds);
+
 /* V0.20.50: clock_getres / clock_nanosleep */
 static int64_t sys_clock_getres(int clockid, uint64_t res) {
     (void)clockid;
@@ -1614,7 +1699,19 @@ static int64_t sys_clock_getres(int clockid, uint64_t res) {
     copy_to_user((void*)(res + 8), &nsec, 8);
     return 0;
 }
-static int64_t sys_clock_nanosleep(void) { return 0; }
+static int64_t sys_clock_nanosleep(int clockid, int flags, uint64_t rqtp, uint64_t rmtp) {
+    (void)rmtp;
+    /* Linux: clock_nanosleep(clockid, flags, request, remain)。
+     * 只支持相对睡眠；TIMER_ABSTIME 需要稳定的 monotonic 墙钟，留给 P0-5。 */
+    if (rqtp < 0x40000000ULL || rqtp >= 0x80000000ULL) return HEPU_EFAULT;
+    if (flags & 1 /* TIMER_ABSTIME */) return HEPU_ENOSYS;
+    if (clockid != 0 && clockid != 1) return HEPU_EINVAL;  /* REALTIME / MONOTONIC */
+    uint64_t ts[2] = {0, 0};
+    if (copy_from_user(ts, (const void*)rqtp, sizeof(ts)) != 0) return HEPU_EFAULT;
+    if (ts[1] >= 1000000000ULL) return HEPU_EINVAL;
+    uint64_t ms = ts[0] * 1000ULL + (ts[1] + 999999ULL) / 1000000ULL;
+    return sys_sleep(ms);
+}
 
 /* V0.20.52: newfstatat - 返回 Linux 144 字节 stat
  *
@@ -2851,7 +2948,7 @@ static int64_t wrap_clock_getres(int64_t a1, int64_t a2, int64_t a3, int64_t a4,
     (void)a3;(void)a4;(void)a5;(void)a6; return sys_clock_getres((int)a1, (uint64_t)a2);
 }
 static int64_t wrap_clock_nanosleep(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
-    (void)a1;(void)a2;(void)a3;(void)a4;(void)a5;(void)a6; return sys_clock_nanosleep();
+    (void)a5;(void)a6; return sys_clock_nanosleep((int)a1, (int)a2, (uint64_t)a3, (uint64_t)a4);
 }
 static int64_t wrap_newfstatat(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a5;(void)a6; return sys_newfstatat((int)a1, (const char*)a2, (uint64_t)a3, (int)a4);

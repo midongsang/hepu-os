@@ -66,7 +66,16 @@ class Serial:
     def send(self, data):
         if isinstance(data, str):
             data = data.encode()
-        self.sock.sendall(data)
+        # serial.sock 的读线程在跑，但 QEMU 启动早期串口缓冲可能暂时不消费；
+        # 单次 sendall 在 0.1s 超时下会误报“串口挂了”。重试到 1s。
+        deadline = time.time() + 1.0
+        while True:
+            try:
+                self.sock.sendall(data)
+                return
+            except socket.timeout:
+                if time.time() >= deadline:
+                    raise
 
     def mark(self):
         with self.lock:

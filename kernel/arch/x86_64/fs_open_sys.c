@@ -29,7 +29,7 @@
 #include "vfs64.h"
 
 /* 与 syscall64_full.c 同一定义（不另起一套） */
-#define FS_MAX_FILES   64
+#define FS_MAX_FILES   16   /* 与 syscall64_full.c 的 MAX_FILES 一致 */
 
 /* O_CREAT: 老代码用的是 0x40 这个字面量，这里沿用同一个数值，不改语义。 */
 #define FS_O_CREAT     0x40
