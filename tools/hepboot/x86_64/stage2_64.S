@@ -97,7 +97,7 @@ load_32bit_kernel:
     movl $11, %ebp           /* 扇区->字节移位：2^11=2048 */
     jmp 2f
 1:
-    /* 硬盘模式：LBA=4700，每次128扇区，总8231扇区(4.1MB)
+    /* 硬盘模式：LBA=4700，每次64扇区，总8231扇区(4.1MB)
      * V0.54.6: 64位内核已增长到 ~586KB，32位内核后移到 4400。
      * 2026-12-01: 64位内核加载区扩到 1.25MB（上界 LBA4560），
      * 32位内核相应从 4400 后移到 4700。 */
@@ -109,8 +109,8 @@ load_32bit_kernel:
 load_32bit_loop:
     cmpl $0, %ecx
     jle load_32bit_done
-    /* 本次读取扇区数：CD-ROM用32，硬盘用128 */
-    movl $128, %eax
+    /* 本次读取扇区数：CD-ROM用32，硬盘用64（BIOS EDD 单次 127 扇区上限内，且不跨 64KB 边界） */
+    movl $64, %eax
     cmpl $0xE0, boot_drive
     jl 3f
     movl $32, %eax           /* CD-ROM每次32扇区(64KB) */

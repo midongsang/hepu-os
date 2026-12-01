@@ -54,7 +54,7 @@ static inline uint32_t hepu_input_poll(hepu_input_event_t *ev, uint32_t force)
 }
 static inline void hepu_sleep(uint32_t ms)
 {
-    /* 64 位 sys_sleep 目前是开中断的短忙等；真正的进程睡眠队列后续 P4 再补。 */
+    /* 64 位 sys_sleep 目前是关中断的短忙等（避免 sti;hlt 在 syscall 上下文无法被唤醒）；真正的可唤醒睡眠后续再补。 */
     syscall1(SYS_SLEEP, (uint64_t)ms);
 }
 
