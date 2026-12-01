@@ -2935,6 +2935,12 @@ static int64_t wrap_cap_audit(int64_t a1, int64_t a2, int64_t a3, int64_t a4, in
     return n;
 }
 
+static int64_t wrap_input_poll(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    (void)a3; (void)a4; (void)a5; (void)a6;
+    extern int64_t sys_input64_poll(int64_t user_buf, int64_t force, int64_t unused2, int64_t unused3);
+    return sys_input64_poll(a1, a2, 0, 0);
+}
+
 static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_WRITE]  = wrap_write,
     [SYSCALL_READ]   = wrap_read,
@@ -2947,6 +2953,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_BRK]    = wrap_brk,
     [SYSCALL_TIME]   = wrap_time,
     [SYSCALL_SLEEP]  = wrap_sleep,
+    [SYS_INPUT_POLL] = wrap_input_poll,
     [SYSCALL_GETPID] = wrap_getpid,
     /* 新增系统调用 */
     [SYSCALL_GETPPID] = wrap_getppid,

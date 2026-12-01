@@ -10,9 +10,65 @@
  * ========================================================================== */
 
 #include <stdint.h>
+
+/* 同一份桌面源码同时服务 32 位 int 0x80 ABI 与 64 位 syscall ABI。
+ * 32 位构建走 libhepu 的 hepu_* 封装；64 位构建只替换最薄的一层
+ * syscall/头文件适配，桌面绘制和输入主循环完全共用。 */
+#ifdef HEPU_UDESK_64
+#include "../../ulib.h"
+#include "input_uapi.h"
+
+typedef struct {
+    uint64_t phys;
+    uint32_t width, height, pitch, bpp, format, flags;
+} hepu_fb_desc_t;
+#define hepu_input_event_t input_uapi_event_t
+#define HEPU_INPUT_KEY     INPUT_UAPI_KEY
+#define HEPU_INPUT_MOUSE   INPUT_UAPI_MOUSE
+
+static inline int hepu_print(const char *s)
+{
+    puts(s);
+    return 0;
+}
+static inline int hepu_fb_desc(hepu_fb_desc_t *d)
+{
+    return (int64_t)syscall1(SYS_FB_DESC, (uint64_t)(uintptr_t)d) < 0 ? -1 : 0;
+}
+static inline uint64_t hepu_fb_acquire(uint32_t len)
+{
+    return syscall1(SYS_FB_ACQUIRE, (uint64_t)len);
+}
+static inline int hepu_fb_release(void)
+{
+    return (int)syscall0(SYS_FB_RELEASE);
+}
+static inline int hepu_fb_flip(void)
+{
+    return (int)syscall0(SYS_FB_FLIP);
+}
+static inline uint32_t hepu_input_poll(hepu_input_event_t *ev, uint32_t force)
+{
+    return (uint32_t)syscall2(SYS_INPUT_POLL, (uint64_t)(uintptr_t)ev,
+                              (uint64_t)force);
+}
+static inline void hepu_sleep(uint32_t ms)
+{
+    /* 64 位 sys_sleep 目前是开中断的短忙等；真正的进程睡眠队列后续 P4 再补。 */
+    syscall1(SYS_SLEEP, (uint64_t)ms);
+}
+
+#define UDESK_ARCH_LABEL  "64"
+#define UDESK_START_MSG   "[UDESK] start: 64-bit user desktop\n"
+#define UDESK_DOCK_LABEL  "HEPU 64"
+#else
 #include <hepu/fb.h>
 #include <hepu/input.h>
 #include <hepu/syscall.h>
+#define UDESK_ARCH_LABEL  "32"
+#define UDESK_START_MSG   "[UDESK] start: 32-bit user desktop\n"
+#define UDESK_DOCK_LABEL  "HEPU 32"
+#endif
 
 #define COLOR_BG       0x00101828u   /* BGRX8888 */
 #define COLOR_TOPBAR   0x00283858u
@@ -157,7 +213,7 @@ static void draw_scene(void)
     fill_rect(0, 0, (int)g_w, 36, COLOR_TOPBAR);
     fill_rect(0, 36, (int)g_w, 2, COLOR_ACCENT);
     draw_text(18, 11, "HEPU USER DESKTOP", 2, COLOR_TEXT);
-    draw_text((int)g_w - 76, 12, "32", 2, COLOR_ACCENT);
+    draw_text((int)g_w - 76, 12, UDESK_ARCH_LABEL, 2, COLOR_ACCENT);
 
     /* 中央窗口 */
     int wx = (int)g_w / 2 - 260;
@@ -182,7 +238,7 @@ static void draw_scene(void)
     int dx = (int)g_w / 2 - dock_w / 2;
     fill_rect(dx, (int)g_h - 64, dock_w, 38, 0x00202834u);
     fill_rect(dx, (int)g_h - 64, dock_w, 2, COLOR_BORDER);
-    draw_text(dx + 18, (int)g_h - 51, "HEPU 32", 2, COLOR_TEXT);
+    draw_text(dx + 18, (int)g_h - 51, UDESK_DOCK_LABEL, 2, COLOR_TEXT);
 }
 
 static void draw_key_flash(void)
@@ -195,7 +251,7 @@ int main(int argc, char **argv)
 {
     (void)argc; (void)argv;
 
-    hepu_print("[UDESK] start: 32-bit user desktop\n");
+    hepu_print(UDESK_START_MSG);
 
     hepu_fb_desc_t desc;
     if (hepu_fb_desc(&desc) != 0) {
@@ -225,6 +281,9 @@ int main(int argc, char **argv)
     hepu_print("[UDESK] fb_acquire ok, owner=this pid\n");
 
     draw_scene();
+    /* 64 位 framebuffer 可能是双缓冲：ACQUIRE 交出的是后台缓冲，
+     * 必须 FLIP 才会上屏；32 位单缓冲下这里是空操作。 */
+    hepu_fb_flip();
     hepu_print("[UDESK] scene submitted to LFB\n");
 
     hepu_input_event_t ev;
@@ -248,8 +307,10 @@ int main(int argc, char **argv)
                 draw_key_flash();
                 cursor_paint(g_cursor_x < 0 ? ev.x : g_cursor_x,
                             g_cursor_y < 0 ? ev.y : g_cursor_y);
+                hepu_fb_flip();
             } else {
                 cursor_paint(ev.x, ev.y);
+                hepu_fb_flip();
             }
         }
         frames++;
@@ -263,3 +324,12 @@ int main(int argc, char **argv)
     hepu_print("[UDESK] release done, kernel present resumed\n");
     return 0;
 }
+
+
+#ifdef HEPU_UDESK_64
+/* user.ld 的 ENTRY(_start)；64 位不需要 32 位的 crt0。 */
+void _start(void)
+{
+    exit(main(0, 0));
+}
+#endif

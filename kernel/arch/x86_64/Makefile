@@ -29,6 +29,7 @@ C_SOURCES = \
     $(ARCH_DIR)/irq64_simple.c \
     $(ARCH_DIR)/syscall64_simple.c \
     $(ARCH_DIR)/syscall64_full.c \
+    $(ARCH_DIR)/sys_input64.c \
     $(ARCH_DIR)/compat_gate.c \
     $(ARCH_DIR)/fs_dir_sys.c \
     $(ARCH_DIR)/fs_s4_selftest.c \

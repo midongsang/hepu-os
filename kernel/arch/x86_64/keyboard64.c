@@ -96,6 +96,7 @@ static const char scancode_to_ascii_shift[] = {
 /* 初始化键盘 */
 /* 键盘中断处理前向声明 */
 void keyboard64_interrupt(void);
+static void keyboard64_handle_scancode(uint8_t scancode);
 
 void keyboard64_init(void)
 {
@@ -147,7 +148,23 @@ void keyboard64_interrupt(void)
 {
     g_kbd_irq_count++;
     uint8_t scancode = inb(KEYBOARD_DATA_PORT);
+    keyboard64_handle_scancode(scancode);
+}
 
+/* P3.6：IRQ1 可能被 8042 配置/PIC 路由吞掉（实测 owner 用户桌面期间
+ * 完全收不到 [K64]）。syscall 里直接轮询 8042 输出缓冲，复用同一套
+ * 解码状态机；IRQ 正常时两者互不冲突（谁先读走 0x60 谁处理）。 */
+void keyboard64_poll(void)
+{
+    uint8_t st = inb(KEYBOARD_STATUS_PORT);
+    if ((st & KEYBOARD_STATUS_OUTPUT_FULL) && !(st & 0x20)) {
+        uint8_t scancode = inb(KEYBOARD_DATA_PORT);
+        keyboard64_handle_scancode(scancode);
+    }
+}
+
+static void keyboard64_handle_scancode(uint8_t scancode)
+{
     /* V0.13.7 P4: 扩展键前缀 (0xE0 = 方向键/Home/End等) */
     if (scancode == 0xE0) {
         pending_e0 = 1;
