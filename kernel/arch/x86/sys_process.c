@@ -159,14 +159,15 @@ u32 sys_exit(u32 code, u32 arg2,
          * 误判"无活进程"→ 回收分支误杀仍在运行的 B(栈被 kfree 而 current
          * 仍是 B) → B 用已释放栈继续跑, esi 损坏 → 永不退出. */
         int has_live = 0;
+        int has_ready_other = 0;
         for (int i = 0; i < MAX_PROCESSES; i++) {
             if (proc_table[i].pid == cur_pid) continue;
-            if (proc_table[i].state == PROC_READY) { has_live = 1; break; }
+            if (proc_table[i].state == PROC_READY) { has_live = 1; has_ready_other = 1; break; }
             if (proc_table[i].state == PROC_RUNNING) { has_live = 1; break; }
             if (proc_table[i].state == PROC_SLEEPING &&
                 proc_table[i].sleep_until != 0) { has_live = 1; break; }
         }
-        if (has_live) {
+        if (has_live && has_ready_other) {
             /* V3.89-E30 修复: 立即唤醒全部正常睡眠进程(SLEEPING 且
              * sleep_until!=0)——若仅置 need_resched 依赖 sched_tick 唤醒
              * 扫描, 在"本进程待回收(SLEEPING)+另一进程恰在睡眠"的时序下

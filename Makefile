@@ -218,7 +218,7 @@ $(INITRD_IMG): $(BUILD_DIR)/user/hello.hug $(BUILD_DIR)/user/hello_c.hug \
     $(BUILD_DIR)/loop.elf \
     $(BUILD_DIR)/crashdemo.elf $(BUILD_DIR)/crashud.elf \
     $(RUST_USER_ELFS) \
-    $(BUILD_DIR)/gfxtest.elf
+    $(BUILD_DIR)/gfxtest.elf $(BUILD_DIR)/user/udesk.elf $(BUILD_DIR)/user/udesk.hug
 # 注意：旧列表末尾还有一个 $(BUILD_DIR)/test_hepu.txt，但它**既没有生成规则、
 # 源文件也不存在** —— 写死成一个永远不会出现的依赖，导致 initrd 永远做不出来。
 # 已移除。若将来真的需要这个文本文件，必须先给它一条规则。
@@ -421,6 +421,22 @@ $(BUILD_DIR)/user/hello_c.hug: user/apps/hello_c/hello.c \
 	  $(BUILD_DIR)/user/string.o $(BUILD_DIR)/user/stdio.o
 	@$(OBJCOPY) -O binary $(BUILD_DIR)/user/hello_c.elf $(BUILD_DIR)/user/hello_c.bin
 	@python3 tools/mkhug.py $(BUILD_DIR)/user/hello_c.bin $@ > /dev/null
+
+# P3: 32 位用户态桌面（FB desc/acquire + 输入轮询 + 直接写 LFB）
+$(BUILD_DIR)/user/udesk.hug: user/apps/udesk32/udesk32.c \
+    $(BUILD_DIR)/user/crt0.o
+	@echo "  CC  $<"
+	@$(CC) -m32 -ffreestanding -nostdlib -fno-builtin -fno-stack-protector \
+	  -I user/libhepu/include -c $< -o $(BUILD_DIR)/user/udesk.o
+	@$(LD) -m elf_i386 -Ttext=0x20000000 -o $(BUILD_DIR)/user/udesk.elf \
+	  $(BUILD_DIR)/user/crt0.o $(BUILD_DIR)/user/udesk.o
+	@$(OBJCOPY) -O binary $(BUILD_DIR)/user/udesk.elf $(BUILD_DIR)/user/udesk.bin
+	@python3 tools/mkhug.py $(BUILD_DIR)/user/udesk.bin $@ > /dev/null
+
+# .elf 与 .hug 同一 recipe 产出；显式给 .elf 一条依赖边，避免 initrd
+# 在干净构建时因为 .elf 没有规则而直接报 "No rule to make target"。
+$(BUILD_DIR)/user/udesk.elf: $(BUILD_DIR)/user/udesk.hug
+	@test -f $@
 
 # 编译VFS测试应用
 $(BUILD_DIR)/user/vfs_test.hug: user/apps/vfs_test/vfs_test.c \
