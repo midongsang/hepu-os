@@ -92,6 +92,7 @@ source_of_truth: frontmatter of docs/*
 - [模块化设计准则（MODULARITY）](planning/MODULARITY.md)
 - [MULTIARCH_PORT_EVALUATION](planning/MULTIARCH_PORT_EVALUATION.md)
 - [赫普OS 下一阶段路线（度量 / 可靠性 / 架构收敛）](planning/NEXT_PHASE_PLAN.md) `(proposed)`
+- [HepuOS 下一阶段规划（2026-12-01）](planning/NEXT_PLAN_2026-12-01.md)
 - [P3_BLOCKERS](planning/P3_BLOCKERS.md)
 - [组合B：SMP 硬化包实施计划（PLAN_SMP_HARDENING_R5）](planning/PLAN_SMP_HARDENING_R5.md)
 - [REGRESS32_FIX_2026-11-18](planning/REGRESS32_FIX_2026-11-18.md)
@@ -127,6 +128,7 @@ source_of_truth: frontmatter of docs/*
 
 ## status
 
+- [HepuOS 全仓现状审计（2026-12-01）](status/FULL_AUDIT_2026-12-01.md)
 - [2026-11-18 四条并行任务的集成交付记录](status/INTEGRATION_2026-11-18.md)
 - [赫普OS 未关闭问题清单](status/OPEN_BUGS.md)
 - [PERF_BASELINE_2026-11-18](status/PERF_BASELINE_2026-11-18.md)
