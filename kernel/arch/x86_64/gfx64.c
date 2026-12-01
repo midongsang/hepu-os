@@ -1502,16 +1502,98 @@ const fb_desc_t *gfx64_fb_desc(void)
     return &g_fb_desc;
 }
 
+
+/* ---- 64 位专用 bochs dispi 探测（只用于 QEMU 把 64 位桌面切到 1920x1080）----
+ * 32 位有 kernel/gfx/bochs_dispi.c，但 64 位 Makefile 的图形边界守卫禁止引入
+ * kernel/gfx 目录下的文件；这里按 64 位自己的硬件访问形态实现同样的一小段 dispi 逻辑。
+ * 真机没有 bochs dispi（ID 不在 0xB0C0..0xB0C5）时返回非 0，调用方回退 VBE。 */
+#define GFX64_DISPI_INDEX 0x01CE
+#define GFX64_DISPI_DATA  0x01CF
+#define GFX64_DISPI_ID      0x00
+#define GFX64_DISPI_XRES    0x01
+#define GFX64_DISPI_YRES    0x02
+#define GFX64_DISPI_BPP     0x03
+#define GFX64_DISPI_ENABLE  0x04
+#define GFX64_DISPI_VIRT_W  0x06
+#define GFX64_DISPI_VIRT_H  0x07
+#define GFX64_DISPI_LFB     0x40
+
+static inline void gfx64_dispi_outw(uint16_t port, uint16_t val)
+{ __asm__ volatile ("outw %0, %1" : : "a"(val), "Nd"(port)); }
+static inline uint16_t gfx64_dispi_inw(uint16_t port)
+{ uint16_t v; __asm__ volatile ("inw %1, %0" : "=a"(v) : "Nd"(port)); return v; }
+static inline void gfx64_dispi_outl(uint16_t port, uint32_t val)
+{ __asm__ volatile ("outl %0, %1" : : "a"(val), "Nd"(port)); }
+static inline uint32_t gfx64_dispi_inl(uint16_t port)
+{ uint32_t v; __asm__ volatile ("inl %1, %0" : "=a"(v) : "Nd"(port)); return v; }
+
+static void gfx64_dispi_write(uint16_t idx, uint16_t val)
+{
+    gfx64_dispi_outw(GFX64_DISPI_INDEX, idx);
+    gfx64_dispi_outw(GFX64_DISPI_DATA, val);
+}
+static uint16_t gfx64_dispi_read(uint16_t idx)
+{
+    gfx64_dispi_outw(GFX64_DISPI_INDEX, idx);
+    return gfx64_dispi_inw(GFX64_DISPI_DATA);
+}
+static uint32_t gfx64_dispi_pci_bar0(void)
+{
+    uint32_t addr = 0x80000000u | (2u << 11) | 0x10u;   /* bus0 dev2 fn0, offset 0x10 */
+    gfx64_dispi_outl(0xCF8, addr);
+    return gfx64_dispi_inl(0xCFC) & 0xFFFFFFF0u;
+}
+
+static int gfx64_dispi_try_1920(uint16_t *out_w, uint16_t *out_h,
+                                uint8_t *out_bpp, uint64_t *out_fb)
+{
+    uint16_t id = gfx64_dispi_read(GFX64_DISPI_ID);
+    if (id < 0xB0C0 || id > 0xB0C5) return -1;   /* 非 bochs dispi，真机回退 */
+
+    gfx64_dispi_write(GFX64_DISPI_ENABLE, 0);
+    gfx64_dispi_write(GFX64_DISPI_XRES, 1920);
+    gfx64_dispi_write(GFX64_DISPI_YRES, 1080);
+    gfx64_dispi_write(GFX64_DISPI_BPP, 32);
+    gfx64_dispi_write(GFX64_DISPI_VIRT_W, 1920);
+    gfx64_dispi_write(GFX64_DISPI_VIRT_H, 1080);
+    gfx64_dispi_write(GFX64_DISPI_ENABLE, 1 | GFX64_DISPI_LFB);
+
+    if (gfx64_dispi_read(GFX64_DISPI_XRES) != 1920 ||
+        gfx64_dispi_read(GFX64_DISPI_YRES) != 1080 ||
+        gfx64_dispi_read(GFX64_DISPI_BPP)  != 32 ||
+        !(gfx64_dispi_read(GFX64_DISPI_ENABLE) & 1))
+        return -2;
+
+    uint32_t bar0 = gfx64_dispi_pci_bar0();
+    if (!bar0 || bar0 == 0xFFFFFFF0u) return -3;
+
+    *out_w = 1920; *out_h = 1080; *out_bpp = 32; *out_fb = (uint64_t)bar0;
+    return 0;
+}
+
 int gfx64_init_from_bootloader(void)
 {
-    /* VBE/GOP信息存储在0x6000: w(2)h(2)pitch(2)bpp(1) + fb(4) + fb_hi(4) */
-    volatile uint16_t *vbe_info = (volatile uint16_t *)0x6000;
-    uint16_t width = vbe_info[0];
-    uint16_t height = vbe_info[1];
-    uint16_t pitch = vbe_info[2];
-    uint8_t bpp = *(volatile uint8_t *)(0x6000 + 6);
-    uint64_t fb = (uint64_t)*(volatile uint32_t *)(0x6000 + 8)
-                | ((uint64_t)*(volatile uint32_t *)(0x6000 + 12) << 32);
+    uint16_t width = 0, height = 0, pitch = 0;
+    uint8_t bpp = 0;
+    uint64_t fb = 0;
+
+    /* VISUAL_SPEC 目标 1920x1080。QEMU -vga std 的 VBE mode list 只到 1024x768，
+     * 所以先试 64 位自己的 bochs dispi；真机无此接口则回退 0x6000 的 VBE 信息。 */
+    if (gfx64_dispi_try_1920(&width, &height, &bpp, &fb) == 0) {
+        pitch = (uint16_t)(width * 4u);
+        vga_puts("[GFX64] bochs dispi 1920x1080x32\n");
+    }
+
+    if (width == 0 || height == 0 || fb == 0) {
+        /* VBE/GOP信息存储在0x6000: w(2)h(2)pitch(2)bpp(1) + fb(4) + fb_hi(4) */
+        volatile uint16_t *vbe_info = (volatile uint16_t *)0x6000;
+        width  = vbe_info[0];
+        height = vbe_info[1];
+        pitch  = vbe_info[2];
+        bpp    = *(volatile uint8_t *)(0x6000 + 6);
+        fb     = (uint64_t)*(volatile uint32_t *)(0x6000 + 8)
+               | ((uint64_t)*(volatile uint32_t *)(0x6000 + 12) << 32);
+    }
 
     g_fb_phys = fb;   /* §5-4: 记物理基址（映射前），供 fb_desc 交给用户态 */
 
