@@ -270,6 +270,13 @@ def run_shell(img, smp, workdir):
         if "[DUP] RESULT: PASS" not in out:
             return fail("dup_test failed", serial, qlog.name)
 
+        # P0-4: select 零超时与管道就绪探针（UP/SMP2 都跑）。
+        out = kcmd("exec /bin/select_test.elf", 20)
+        if out is None:
+            return fail("select_test timeout", serial, qlog.name)
+        if "[SELECT] RESULT: PASS" not in out:
+            return fail("select_test failed", serial, qlog.name)
+
         # P0-4: wait4 单独在 UP 路径验；SMP2 下 fork 子进程若与父同核，
         # 阻塞 wait4 的自旋会占住该核，是调度器问题，另案处理（OPEN-BUGS）。
         if smp == 1:

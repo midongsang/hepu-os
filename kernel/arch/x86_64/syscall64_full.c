@@ -1193,8 +1193,7 @@ static int64_t sys_dup3(int oldfd, int newfd, int flags) {
     return fd_dup_to(oldfd, newfd);
 }
 static int64_t sys_select(int nfds, uint64_t readfds, uint64_t writefds, uint64_t exceptfds, uint64_t timeout) {
-    (void)nfds;(void)readfds;(void)writefds;(void)exceptfds;(void)timeout;
-    return 0;
+    return select64_impl(nfds, readfds, writefds, exceptfds, timeout);
 }
 
 /* V0.20.73: ppoll 真实桩 — glibc 启动会调 */
