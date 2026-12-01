@@ -36,6 +36,8 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/clone_test.elf $(BUILD_DIR)/fbdesc.elf \
            $(BUILD_DIR)/udesk64.elf \
            $(BUILD_DIR)/statprobe.elf \
+           $(BUILD_DIR)/dup_test.elf \
+           $(BUILD_DIR)/wait4_test.elf \
            $(BUILD_DIR)/fdstress.elf \
            $(BUILD_DIR)/mmprobe.elf \
            $(BUILD_DIR)/rwprobe.elf \
@@ -174,6 +176,15 @@ $(BUILD_DIR)/statprobe.o: $(USER_DIR)apps/statprobe.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(BUILD_DIR)/statprobe.elf: $(BUILD_DIR)/statprobe.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+
+
+# P0-4: dup/dup2/dup3/fcntl 最小语义探针
+$(BUILD_DIR)/dup_test.o: $(USER_DIR)apps/dup_test.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/dup_test.elf: $(BUILD_DIR)/dup_test.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 
@@ -377,3 +388,10 @@ all: $(TARGETS) $(PIE_DEMO) $(PIE_PROBE) $(LEGACY_TARGETS)
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+$(BUILD_DIR)/wait4_test.o: $(USER_DIR)apps/wait4_test.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/wait4_test.elf: $(BUILD_DIR)/wait4_test.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"

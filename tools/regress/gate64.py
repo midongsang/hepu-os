@@ -263,6 +263,22 @@ def run_shell(img, smp, workdir):
             if needle not in out:
                 return fail("forktest missing %r" % needle, serial, qlog.name)
 
+        # P0-4: dup/dup2/dup3/fcntl 语义探针（没有 fork/wait，先于用户 shell）。
+        out = kcmd("exec /bin/dup_test.elf", 20)
+        if out is None:
+            return fail("dup_test timeout", serial, qlog.name)
+        if "[DUP] RESULT: PASS" not in out:
+            return fail("dup_test failed", serial, qlog.name)
+
+        # P0-4: wait4 单独在 UP 路径验；SMP2 下 fork 子进程若与父同核，
+        # 阻塞 wait4 的自旋会占住该核，是调度器问题，另案处理（OPEN-BUGS）。
+        if smp == 1:
+            out = kcmd("exec /bin/wait4_test.elf", 20)
+            if out is None:
+                return fail("wait4_test timeout (wait4 likely stuck)", serial, qlog.name)
+            if "[WAIT4] RESULT: PASS" not in out:
+                return fail("wait4_test failed", serial, qlog.name)
+
         # 用户 shell：内核 shell 里 exec 后，stdin 走 PS/2，输出仍镜像 COM1。
         m = serial.mark()
         serial.send(" exec /bin/shell.elf\r")
