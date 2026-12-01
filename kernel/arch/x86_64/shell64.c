@@ -34,8 +34,14 @@ extern void serial_puts_raw(const char *s);
 extern int uart64_haschar(int com);
 extern int uart64_getchar(int com);
 extern int  bootopts_nographics(void);
-extern void rtc64_get_time(int *year, int *month, int *day,
-                            int *hour, int *minute, int *second);
+/* 与 arch/x86_64/rtc64.c 的实际结构逐字段一致；旧声明按 6 个 int* 传参
+ * 会把结构体前 4 个字段写进同一个 int，date/cal/timedatectl 全部读错。 */
+typedef struct {
+    uint8_t second, minute, hour, day, month;
+    uint16_t year;
+    uint8_t weekday;
+} shell_rtc_time_t;
+extern void rtc64_get_time(shell_rtc_time_t *time);
 extern int ext2_64_list_dir(const char *path);
 extern int ext2_64_read_file(const char *path, uint8_t *buf, uint32_t max_size);
 extern int process64_count(void);
@@ -824,8 +830,10 @@ static void shell_cmd_echo(int argc, char **argv)
 static void shell_cmd_date(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    int year, month, day, hour, minute, second;
-    rtc64_get_time(&year, &month, &day, &hour, &minute, &second);
+    shell_rtc_time_t t;
+    rtc64_get_time(&t);
+    int year = t.year, month = t.month, day = t.day;
+    int hour = t.hour, minute = t.minute, second = t.second;
 
     char buf[64];
     int pos = 0;
@@ -1284,10 +1292,9 @@ static void shell_cmd_stat(int argc, char **argv)
 static void shell_cmd_cal(int argc, char **argv)
 {
     int year, month;
-    extern void rtc64_get_time(int*, int*, int*, int*, int*, int*);
-    int y, m, d, hh, mm, ss;
-    rtc64_get_time(&y, &m, &d, &hh, &mm, &ss);
-    year = y; month = m;
+    shell_rtc_time_t t;
+    rtc64_get_time(&t);
+    year = t.year; month = t.month;
     if (argc >= 3) {
         year = 0; month = 0;
         for (char *p = argv[1]; *p; p++) if (*p >= '0' && *p <= '9') month = month * 10 + (*p - '0');
@@ -2751,17 +2758,22 @@ static void shell_cmd_blkid(int argc, char **argv)
 static void shell_cmd_timedatectl(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    extern void rtc64_get_time(int *y, int *mo, int *d, int *h, int *mi, int *s);
-    int y = 0, mo = 0, d = 0, h = 0, mi = 0, se = 0;
-    rtc64_get_time(&y, &mo, &d, &h, &mi, &se);
+    shell_rtc_time_t t;
+    rtc64_get_time(&t);
+    int y = t.year, mo = t.month, d = t.day, h = t.hour, mi = t.minute, se = t.second;
     char num[16];
     vga_puts("      Local time: ");
     shell_itoa(y, num); vga_puts(num); vga_puts("-");
-    if (mo < 10) vga_puts("0"); shell_itoa(mo, num); vga_puts(num); vga_puts("-");
-    if (d < 10) vga_puts("0"); shell_itoa(d, num); vga_puts(num); vga_puts(" ");
-    if (h < 10) vga_puts("0"); shell_itoa(h, num); vga_puts(num); vga_puts(":");
-    if (mi < 10) vga_puts("0"); shell_itoa(mi, num); vga_puts(num); vga_puts(":");
-    if (se < 10) vga_puts("0"); shell_itoa(se, num); vga_puts(num);
+    if (mo < 10) { vga_puts("0"); }
+    shell_itoa(mo, num); vga_puts(num); vga_puts("-");
+    if (d < 10) { vga_puts("0"); }
+    shell_itoa(d, num); vga_puts(num); vga_puts(" ");
+    if (h < 10) { vga_puts("0"); }
+    shell_itoa(h, num); vga_puts(num); vga_puts(":");
+    if (mi < 10) { vga_puts("0"); }
+    shell_itoa(mi, num); vga_puts(num); vga_puts(":");
+    if (se < 10) { vga_puts("0"); }
+    shell_itoa(se, num); vga_puts(num);
     vga_puts("\n     Time zone: from OOBE (no global tz var yet)\n");
     vga_puts("  NTP synced: no (no NTP client; RTC direct read)\n");
 }

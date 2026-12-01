@@ -180,15 +180,47 @@ static void ush_put2(int v)
     ush_putint(v);
 }
 
+static int is_leap(int y)
+{
+    return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+}
+
+static int month_days(int y, int m)
+{
+    static const int md[12] = {31,28,31,30,31,30,31,31,30,31,30,31};
+    return m == 2 && is_leap(y) ? 29 : md[m - 1];
+}
+
+/* Unix epoch -> UTC civil date/time；只用于展示，范围 1970..2100。 */
+static void epoch_to_utc(int64_t t, int *year, int *month, int *day,
+                         int *hour, int *minute, int *second)
+{
+    int64_t days = t / 86400;
+    int64_t sod = t % 86400;
+    int y = 1970, m = 1;
+    while (days >= (is_leap(y) ? 366 : 365)) {
+        days -= is_leap(y) ? 366 : 365;
+        y++;
+    }
+    while (days >= month_days(y, m)) {
+        days -= month_days(y, m);
+        m++;
+    }
+    *year = y; *month = m; *day = (int)days + 1;
+    *hour = (int)(sod / 3600);
+    *minute = (int)((sod / 60) % 60);
+    *second = (int)(sod % 60);
+}
+
 static void cmd_time(void)
 {
     int64_t t = (int64_t)syscall0(SYS_TIME);
     if (t < 0) t = 0;
-    ush_puts("Time: ");
-    ush_put2((int)(t / 3600) % 24); ush_putchar(':');
-    ush_put2((int)(t / 60) % 60); ush_putchar(':');
-    ush_put2((int)t % 60);
-    ush_puts("\n");
+    int y, mo, d, h, mi, se;
+    epoch_to_utc(t, &y, &mo, &d, &h, &mi, &se);
+    ush_puts("Time: "); ush_putint(t); ush_puts("s (");
+    ush_put2(h); ush_putchar(':'); ush_put2(mi); ush_putchar(':'); ush_put2(se);
+    ush_puts(" UTC)\n");
 }
 
 static void cmd_sleep(char *args)
@@ -248,10 +280,11 @@ static void execute(char *line)
     } else if (ush_strcmp(cmd, "date") == 0) {
         int64_t t = (int64_t)syscall0(SYS_TIME);
         if (t < 0) t = 0;
-        ush_put2((int)(t / 3600) % 24); ush_putchar(':');
-        ush_put2((int)(t / 60) % 60); ush_putchar(':');
-        ush_put2((int)t % 60);
-        ush_puts("\n");
+        int y, mo, d, h, mi, se;
+        epoch_to_utc(t, &y, &mo, &d, &h, &mi, &se);
+        ush_putint(y); ush_putchar('-'); ush_put2(mo); ush_putchar('-'); ush_put2(d);
+        ush_putchar(' '); ush_put2(h); ush_putchar(':'); ush_put2(mi); ush_putchar(':'); ush_put2(se);
+        ush_puts(" UTC\n");
     } else if (ush_strcmp(cmd, "exit") == 0 || ush_strcmp(cmd, "quit") == 0) {
         ush_puts("Goodbye!\n");
         syscall1(SYS_EXIT, 0);

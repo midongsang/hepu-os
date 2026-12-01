@@ -235,8 +235,6 @@ extern void vga_put_hex(uint64_t val);
 extern int ext2_64_read_file(const char *path, uint8_t *buf, int max_size);
 extern int ext2_64_write_file(const char *path, const uint8_t *data, int size);
 extern int ext2_64_create_file(const char *path);
-extern void rtc64_get_time(int *year, int *month, int *day,
-                            int *hour, int *minute, int *second);
 
 /* 文件描述符表 */
 typedef struct {
@@ -815,16 +813,14 @@ static int64_t sys_umask(int mask) {
     return user_process_cred_setumask(mask);
 }
 
-/* sys_gettimeofday: 返回真实时间 (timeval: sec, usec) */
+/* sys_gettimeofday: 墙钟来自 RTC（Unix epoch），微秒为 0（RTC 只有秒精度）。 */
 static int64_t sys_gettimeofday(uint64_t tv) {
-    extern uint64_t pit64_get_ticks(void);
+    extern uint64_t rtc64_get_timestamp(void);
     if (tv < 0x40000000ULL || tv >= 0x80000000ULL) return HEPU_EFAULT;
-    /* Linux timeval: tv_sec (8 bytes), tv_usec (8 bytes) */
-    uint64_t ticks = pit64_get_ticks();
-    uint64_t sec = ticks / 1000;
-    uint64_t usec = (ticks % 1000) * 1000;
-    copy_to_user((void*)tv, &sec, 8);
-    copy_to_user((void*)(tv + 8), &usec, 8);
+    uint64_t sec = rtc64_get_timestamp();
+    uint64_t usec = 0;
+    if (copy_to_user((void*)tv, &sec, 8) != 0) return HEPU_EFAULT;
+    if (copy_to_user((void*)(tv + 8), &usec, 8) != 0) return HEPU_EFAULT;
     return 0;
 }
 
@@ -1482,14 +1478,21 @@ static int64_t sys_epoll_wait(int epfd, uint64_t events, int maxevents, int time
 static int64_t sys_eventfd2(int initval, int flags) { return eventfd64_create(initval, flags); }
 static int64_t sys_clock_gettime(int clockid, uint64_t ts) {
     extern uint64_t pit64_get_ticks(void);
+    extern uint64_t rtc64_get_timestamp(void);
     if (ts < 0x40000000ULL || ts >= 0x80000000ULL) return HEPU_EFAULT;
-    (void)clockid;
-    /* Linux timespec: tv_sec (8), tv_nsec (8) */
-    uint64_t ticks = pit64_get_ticks();
-    uint64_t sec = ticks / 1000;
-    uint64_t nsec = (ticks % 1000) * 1000000;
-    copy_to_user((void*)ts, &sec, 8);
-    copy_to_user((void*)(ts + 8), &nsec, 8);
+    uint64_t sec, nsec;
+    if (clockid == 0) {            /* CLOCK_REALTIME: RTC Unix epoch */
+        sec = rtc64_get_timestamp();
+        nsec = 0;
+    } else if (clockid == 1) {     /* CLOCK_MONOTONIC: PIT uptime */
+        uint64_t ticks = pit64_get_ticks();
+        sec = ticks / 1000;
+        nsec = (ticks % 1000) * 1000000;
+    } else {
+        return HEPU_EINVAL;
+    }
+    if (copy_to_user((void*)ts, &sec, 8) != 0) return HEPU_EFAULT;
+    if (copy_to_user((void*)(ts + 8), &nsec, 8) != 0) return HEPU_EFAULT;
     return 0;
 }
 static int64_t sys_newuname(uint64_t buf) {
@@ -1702,14 +1705,24 @@ static int64_t sys_clock_getres(int clockid, uint64_t res) {
 static int64_t sys_clock_nanosleep(int clockid, int flags, uint64_t rqtp, uint64_t rmtp) {
     (void)rmtp;
     /* Linux: clock_nanosleep(clockid, flags, request, remain)。
-     * 只支持相对睡眠；TIMER_ABSTIME 需要稳定的 monotonic 墙钟，留给 P0-5。 */
+     * 相对睡眠按 duration；TIMER_ABSTIME 按对应时钟的当前值算差值。 */
     if (rqtp < 0x40000000ULL || rqtp >= 0x80000000ULL) return HEPU_EFAULT;
-    if (flags & 1 /* TIMER_ABSTIME */) return HEPU_ENOSYS;
     if (clockid != 0 && clockid != 1) return HEPU_EINVAL;  /* REALTIME / MONOTONIC */
     uint64_t ts[2] = {0, 0};
     if (copy_from_user(ts, (const void*)rqtp, sizeof(ts)) != 0) return HEPU_EFAULT;
     if (ts[1] >= 1000000000ULL) return HEPU_EINVAL;
-    uint64_t ms = ts[0] * 1000ULL + (ts[1] + 999999ULL) / 1000000ULL;
+
+    uint64_t ms;
+    if (flags & 1 /* TIMER_ABSTIME */) {
+        extern uint64_t pit64_get_ticks(void);
+        extern uint64_t rtc64_get_timestamp(void);
+        uint64_t now_sec = (clockid == 0) ? rtc64_get_timestamp()
+                                         : pit64_get_ticks() / 1000;
+        if (ts[0] < now_sec) return 0;
+        ms = (ts[0] - now_sec) * 1000ULL + (ts[1] + 999999ULL) / 1000000ULL;
+    } else {
+        ms = ts[0] * 1000ULL + (ts[1] + 999999ULL) / 1000000ULL;
+    }
     return sys_sleep(ms);
 }
 
@@ -2023,11 +2036,8 @@ static int64_t sys_getpid(void)
 /* sys_time */
 static int64_t sys_time(void)
 {
-    /* rtc64_get_time 的唯一签名是 void rtc64_get_time(rtc_time_t *)，旧实现
-     * 按 6 个 int* 传参会把结构体写穿整个栈帧，返回值是垃圾（实测负数/
-     * 4.8 亿秒）。改走驱动提供的秒数接口。 */
-    extern uint32_t rtc64_seconds_since_midnight(void);
-    return (int64_t)rtc64_seconds_since_midnight();
+    extern uint64_t rtc64_get_timestamp(void);
+    return (int64_t)rtc64_get_timestamp();  /* Unix epoch 秒 */
 }
 
 /* sys_brk：真正按需映射/释放堆页。增长时分配物理页映射到用户堆区（可写、用户、NX）；
