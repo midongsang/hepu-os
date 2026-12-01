@@ -1223,9 +1223,12 @@ void hs_theme_init(hs_theme_colors_t *colors, hs_theme_t theme)
         colors->panel_bg = 0xE8DFD0;    /* 奶油色面板 */
         colors->panel_fg = 0x5C4A32;    /* 深棕文字 */
         colors->border = 0xD4C8B0;      /* 浅棕边框 */
+        colors->border_strong = 0xB8A88A;
         colors->accent = 0xC9A96E;      /* 金色强调 */
+        colors->accent_pressed = 0xB08A4C;
         colors->window_bg = 0xFAF6EE;   /* 窗口背景 */
         colors->window_fg = 0x3D3226;   /* 窗口文字 */
+        colors->text_secondary = 0x8A7A66; /* 次级棕: 纸面上的说明文字 */
         colors->titlebar_bg = 0xE8DFD0; /* 标题栏 */
         colors->workspace_active = 0xC9A96E;   /* 活动工作区-金色 */
         colors->workspace_inactive = 0xB8A88A; /* 非活动-浅棕 */
@@ -5744,10 +5747,22 @@ static void hs_weather_widget_render(void)
     int ww = hs_sx(g_shell.ui.weather_width);
     int wh = hs_sy(g_shell.ui.weather_height);
 
-    hs_fill_rounded_rect(wx, wy, ww, wh, hs_s(g_shell.ui.corner_radius), g_shell.colors.accent);
+    /* 天气卡从整块琥珀改成纸面便签。琥珀只留左上角一条 2px 短线做强调，
+     * 否则右下角会出现一块比顶栏还亮的色块，抢掉纸墨路线的主次。 */
+    hs_fill_rounded_rect(wx, wy, ww, wh, hs_s(g_shell.ui.corner_radius),
+                            g_shell.colors.window_bg);
+    hs_draw_rounded_rect(wx, wy, ww, wh, hs_s(g_shell.ui.corner_radius),
+                            g_shell.colors.border);
+    hs_fill_rounded_rect(wx + hs_sx(14), wy + hs_sy(9), hs_sx(18), hs_sy(2),
+                            hs_s(1), g_shell.colors.accent);
 
     void *fb = hs_get_framebuffer();
-    uint32_t fg = hs_on_accent();
+    uint32_t fg = g_shell.colors.window_fg;
+    uint32_t sec = g_shell.colors.text_secondary;
+
+    font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                       wx + hs_sx(14), wy + hs_sy(16), l10n64_ui(L10N_UI_WX_TITLE),
+                       sec, hs_s(11));
 
     /* V0.56.1: 取数失败/尚未返回时给明确占位。旧实现直接画空字符串,
      * 卡片只剩一块纯色方块, 看不出是"没数据"还是"渲染坏了"。 */
@@ -5755,36 +5770,34 @@ static void hs_weather_widget_render(void)
      * 卡片就退化成一块纯色方块 —— 看起来像"没接数据"或"渲染坏了"。按字段回退占位。 */
     if (!g_weather_ok || !g_weather_temp[0]) {
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           wx + hs_sx(18), wy + hs_sy(16), l10n64_ui(L10N_UI_WX_TITLE),
-                           fg, hs_s(16));
+                           wx + hs_sx(14), wy + hs_sy(38), l10n64_ui(L10N_UI_WX_NO_NETWORK),
+                           fg, hs_s(12));
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           wx + hs_sx(18), wy + hs_sy(46), l10n64_ui(L10N_UI_WX_NO_NETWORK),
-                           fg, hs_s(14));
-        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           wx + hs_sx(18), wy + hs_sy(96), l10n64_ui(L10N_UI_WX_CITY_CHANGDE),
-                           fg, hs_s(11));
+                           wx + hs_sx(14), wy + hs_sy(88), l10n64_ui(L10N_UI_WX_CITY_CHANGDE),
+                           sec, hs_s(10));
         return;
     }
 
     const char *tstr = g_weather_temp;
     int tf = hs_s(g_shell.ui.weather_temp_font);
-    int tx = wx + hs_sx(18);
-    int ty = wy + hs_sy(14);
+    int tx = wx + hs_sx(14);
+    int ty = wy + hs_sy(28);
     font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                       tx, ty, (char *)tstr, fg, tf);
+                       tx, ty, (char *)tstr, g_shell.colors.accent, tf);
 
     /* TTF 子集缺 "°"：和顶栏一样用同色小圆点补出度数。
      * 旧版只画裸 "18"，右下角看起来像没渲染完。 */
     int tw = hs_text_width(tstr, tf);
-    hs_fill_circle(tx + tw + hs_sx(3), ty + hs_sy(9), hs_s(2), fg);
+    hs_fill_circle(tx + tw + hs_sx(2), ty + hs_sy(8), hs_s(2), g_shell.colors.accent);
 
     font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                       wx + hs_sx(18), wy + hs_sy(66),
+                       wx + hs_sx(14), wy + hs_sy(64),
                        (char *)hs_weather_condition_text(), fg,
                        hs_s(g_shell.ui.weather_desc_font));
 
     font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                       wx + hs_sx(18), wy + hs_sy(94), l10n64_ui(L10N_UI_WX_CITY_CHANGDE), fg, hs_s(11));
+                       wx + hs_sx(14), wy + hs_sy(88), l10n64_ui(L10N_UI_WX_CITY_CHANGDE),
+                       sec, hs_s(10));
 }
 
 /* 左侧三标签侧边栏 */
@@ -5794,6 +5807,26 @@ static void hs_weather_widget_render(void)
 static int g_locked = 0;       /* 0=桌面, 1=锁屏, 2=登录, 3=解锁淡出 */
 static int g_lock_reveal_t = 0;       /* 0=锁屏时钟, 100=登录 UI */
 static int g_lock_reveal_target = 0;
+
+/* 锁屏动画统一按墙钟时间推进，而不是按渲染帧数。
+ * QEMU TCG 下 1080p 全屏混合一帧可能 100~250ms，旧的 step=4 会变成
+ * 25 帧 × 每帧 100ms+，肉眼就是 3~5 秒。这里固定 320ms 完成，
+ * 帧率低时允许跳帧，但不允许把动画时长拖长。 */
+#define LOCK_ANIM_MS 320
+static uint64_t g_lock_anim_t0 = 0;
+static int g_lock_anim_from = 0;
+static int g_lock_fade_mid_logged = 0;
+
+static void hs_lock_anim_begin(int from, int target)
+{
+    extern uint64_t pit64_get_ms(void);
+    g_lock_anim_from = from;
+    g_lock_reveal_t = from;
+    g_lock_reveal_target = target;
+    g_lock_anim_t0 = pit64_get_ms();
+    g_lock_fade_mid_logged = 0;
+    g_content_dirty = 1;
+}
 
 #ifdef __x86_64__
 /* cmdline hepu.lock=0 关闭开机锁屏(与保护模式共用 bootopts 解析管道) */
@@ -5906,8 +5939,7 @@ static int hs_login_submit(void)
 static void hs_login_unlock(void)
 {
     g_locked = 3;
-    g_lock_reveal_t = 100;
-    g_lock_reveal_target = 0;
+    hs_lock_anim_begin(100, 0);
     g_password_len = 0;
     g_password[0] = 0;
     g_vkb_visible = 0;
@@ -6047,6 +6079,9 @@ static void hs_lock_enter(void)
     g_locked = 1;
     g_lock_reveal_t = 0;
     g_lock_reveal_target = 0;
+    g_lock_anim_t0 = 0;
+    g_lock_anim_from = 0;
+    g_lock_fade_mid_logged = 0;
     g_password_len = 0;
     g_password[0] = 0;
     g_vkb_visible = 0;
@@ -6055,23 +6090,36 @@ static void hs_lock_enter(void)
     vga_puts("[LOCK] state: desktop -> lock (snapshot frozen)\n");
 }
 
-/* 每帧推进揭示进度; 解锁淡出到 0 后正式回到桌面。 */
+/* 每帧按时间推进揭示/解锁进度；解锁淡出到 0 后正式回到桌面。 */
 static void hs_lock_tick(void)
 {
     if (g_lock_reveal_t == g_lock_reveal_target) return;
-    int step = 4;
-    if (g_lock_reveal_t < g_lock_reveal_target) {
-        g_lock_reveal_t += step;
-        if (g_lock_reveal_t > g_lock_reveal_target) g_lock_reveal_t = g_lock_reveal_target;
-    } else {
-        g_lock_reveal_t -= step;
-        if (g_lock_reveal_t < g_lock_reveal_target) g_lock_reveal_t = g_lock_reveal_target;
+    extern uint64_t pit64_get_ms(void);
+    uint64_t now = pit64_get_ms();
+    if (g_lock_anim_t0 == 0) {
+        g_lock_anim_t0 = now;
+        g_lock_anim_from = g_lock_reveal_t;
     }
-    g_content_dirty = 1;
+    uint64_t elapsed = now - g_lock_anim_t0;
+    int target = g_lock_reveal_target;
+    int t;
+    if (elapsed >= LOCK_ANIM_MS) {
+        t = target;
+    } else {
+        /* elapsed<320, span<=100，乘积只有 3.2 万；保持 32 位运算，
+         * 避免 32 位内核链接 __divdi3。 */
+        int span = target - g_lock_anim_from;
+        t = g_lock_anim_from + (int)((int32_t)span * (int32_t)elapsed / (int32_t)LOCK_ANIM_MS);
+    }
+    if (t < 0) t = 0;
+    if (t > 100) t = 100;
+    if (t != g_lock_reveal_t) g_content_dirty = 1;
+    g_lock_reveal_t = t;
     if (g_locked == 2 && g_lock_reveal_t == 100 && g_lock_reveal_target == 100) {
         vga_puts("[LOCK] reveal done (login ui)\n");
     }
-    if (g_locked == 3 && g_lock_reveal_t == 52) {
+    if (g_locked == 3 && !g_lock_fade_mid_logged && g_lock_reveal_t <= 52) {
+        g_lock_fade_mid_logged = 1;
         vga_puts("[LOCK] fade mid (desktop 52% visible)\n");
     }
     if (g_locked == 3 && g_lock_reveal_t == 0) {
@@ -6080,6 +6128,7 @@ static void hs_lock_tick(void)
         g_content_dirty = 1;
         vga_puts("[LOCK] state: login -> desktop (unlock fade done)\n");
     }
+    if (g_lock_reveal_t == g_lock_reveal_target) g_lock_anim_t0 = 0;
 }
 
 /* 1/4 快照按最近邻放大 + 固定暗色玻璃。alpha<255 时与当前桌面帧混合,
@@ -6111,10 +6160,11 @@ static void hs_lock_backdrop_render_alpha(int alpha)
         return;
     }
 
-    /* 无快照(开机直接进锁屏): 保留旧壁纸+玻璃回退。 */
-    uint32_t base = 0xFF0A1820u;
+    /* 无快照(开机直接进锁屏): 纸面回退。壁纸只留 10% 作为极浅的纸纹,
+     * 不再压成深色玻璃 —— 黑墨开机之后第一屏应当是纸, 不是第二块黑屏。 */
+    uint32_t base = 0xFFF0EBE0u;
     if (!hs_wallpaper_png()) {
-        hs_fill_rect(0, 0, w, h, g_shell.colors.bg);
+        hs_fill_rect(0, 0, w, h, 0xF0EBE0);
         return;
     }
     uint8_t *src = g_wp_is_jpeg ? g_wp_jpg.rgba : g_wp_png.rgba;
@@ -6138,9 +6188,11 @@ static void hs_lock_backdrop_render_alpha(int alpha)
             uint32_t out = base;
             if (sx >= 0 && sx < sw && sy >= 0 && sy < sh) {
                 const uint8_t *q = src + (uint64_t)sy * sw * 4 + sx * 4;
-                int r = ((int)q[0] * 97 + 10 * 158) / 255;
-                int g = ((int)q[1] * 97 + 24 * 158) / 255;
-                int b = ((int)q[2] * 97 + 32 * 158) / 255;
+                /* 24/255 的壁纸 + 231/255 的纸白: 只保留一点原来的明暗纹理,
+                 * 避免锁屏变成一张完全平的死白纸。 */
+                int r = ((int)q[0] * 24 + 240 * 231) / 255;
+                int g = ((int)q[1] * 24 + 235 * 231) / 255;
+                int b = ((int)q[2] * 24 + 224 * 231) / 255;
                 out = 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
             }
             uint32_t *row = (uint32_t *)hs_get_framebuffer() + (uint64_t)y * w + x;
@@ -6202,23 +6254,35 @@ static void hs_lock_clock_render(int alpha)
     int clock_size = hs_s(64);
     if (clock_size > 72) clock_size = 72;
     int clock_y = hs_sy(200);
+
+    /* 纸面锁屏的品牌锚点: HEPU 字标放在大时钟上方, 版本号退到左下角。
+     * 不抢时钟的主视觉, 但第一眼能看出这是 HepuOS 而不是任何一张壁纸。 */
+    const char *mark = "HEPU";
+    int mark_size = hs_s(15);
+    int mark_w = hs_text_width(mark, mark_size);
+    hs_lock_text_alpha(fb, (g_shell.screen_width - mark_w) / 2,
+                       clock_y - hs_sy(56), mark, 0x3D3226, mark_size, alpha);
+
     int time_w = hs_text_width(time, clock_size);
     int clock_x = (g_shell.screen_width - time_w) / 2;
-    hs_lock_text_alpha(fb, clock_x, clock_y, time, 0xFFF6EA, clock_size, alpha);
+    hs_lock_text_alpha(fb, clock_x, clock_y, time, 0x3D3226, clock_size, alpha);
 
     char date[40];
     hs_date_label(date, (int)sizeof(date));
     int date_size = hs_s(20);
     int date_w = hs_text_width(date, date_size);
     hs_lock_text_alpha(fb, (g_shell.screen_width - date_w) / 2,
-                       clock_y + clock_size + hs_sy(22), date, 0xFFD8A0, date_size, alpha);
+                       clock_y + clock_size + hs_sy(22), date, 0xC9A96E, date_size, alpha);
 
     extern const char *l10n64_tr(int id);
     const char *hint = l10n64_tr(L10N_STR_LOCK_HINT);
     int hint_size = hs_s(14);
     int hint_w = hs_text_width(hint, hint_size);
     hs_lock_text_alpha(fb, (g_shell.screen_width - hint_w) / 2,
-                       g_shell.screen_height - hs_sy(80), hint, 0xA8B4BC, hint_size, alpha);
+                       g_shell.screen_height - hs_sy(80), hint, 0x8A7A66, hint_size, alpha);
+
+    hs_lock_text_alpha(fb, hs_sx(40), g_shell.screen_height - hs_sy(40),
+                       "HEPU OS 0.63.0", 0x8A7A66, hs_s(11), alpha);
 }
 
 static void hs_lock_screen_render(void)
@@ -6242,9 +6306,16 @@ static void hs_login_ui_render(int alpha)
     int avatar_size = hs_s(96);
     int avatar_x = center_x - avatar_size / 2;
     int avatar_y = hs_sy(180) + slide;
+
+    /* 登录页也留一个纸面品牌锚点，避免头像一出现就像通用登录模板。 */
+    const char *mark = "HEPU";
+    int mark_w = hs_text_width(mark, hs_s(12));
+    hs_lock_text_alpha(fb, center_x - mark_w / 2, avatar_y - hs_sy(28),
+                       mark, 0x8A7A66, hs_s(12), alpha);
+
     hs_fill_circle_alpha(avatar_x + avatar_size / 2, avatar_y + avatar_size / 2,
                          avatar_size / 2, g_shell.colors.accent, alpha);
-    hs_lock_text_alpha(fb, avatar_x + hs_sx(30), avatar_y + hs_sy(25), "U",
+    hs_lock_text_alpha(fb, avatar_x + hs_sx(33), avatar_y + hs_sy(25), "H",
                        hs_on_accent(), hs_s(48), alpha);
 
     char username[32] = "hepu";
@@ -6295,12 +6366,16 @@ static void hs_login_ui_render(int alpha)
         hs_lock_text_alpha(fb, kb_x + hs_sx(14), kb_y + hs_sy(8),
                            l10n64_tr(L10N_STR_VKB_BTN), g_shell.colors.panel_fg, hs_s(16), alpha);
         int po_x = kb_x + hs_sx(104);
-        hs_fill_round_alpha(po_x, kb_y, hs_sx(88), hs_sy(34), hs_s(8), 0x6E3A3A, alpha);
+        hs_fill_round_alpha(po_x, kb_y, hs_sx(88), hs_sy(34), hs_s(8), 0x7E443C, alpha);
         hs_stroke_round_blend(po_x, kb_y, hs_sx(88), hs_sy(34), hs_s(8),
                               g_shell.colors.accent, alpha);
         hs_lock_text_alpha(fb, po_x + hs_sx(20), kb_y + hs_sy(8), "PWR",
-                           g_shell.colors.panel_fg, hs_s(16), alpha);
+                           0xF0EBE0, hs_s(16), alpha);
     }
+
+    /* 登录页保留和锁屏一致的版本脚注, 不是只出现在锁屏上。 */
+    hs_lock_text_alpha(fb, hs_sx(40), g_shell.screen_height - hs_sy(40),
+                       "HEPU OS 0.63.0", 0x8A7A66, hs_s(11), alpha);
 
     if (g_vkb_visible) {
         static const char *vkb_rows[] = {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"};
@@ -7505,8 +7580,7 @@ void hpdesk_handle_click(int x, int y)
      * 优先级: 锁屏/登录态优先于 OOBE —— 向导在这两层既不渲染也不抢点击。 */
     if (g_locked == 1) {
         g_locked = 2;
-        g_lock_reveal_t = 0;
-        g_lock_reveal_target = 100;
+        hs_lock_anim_begin(0, 100);
         g_password_len = 0;
         g_password[0] = 0;
         g_login_err = 0;
@@ -8331,6 +8405,8 @@ int hpdesk32_lock_key(int key)
         g_locked = 0;
         g_lock_reveal_t = 0;
         g_lock_reveal_target = 0;
+        g_lock_anim_t0 = 0;
+        g_lock_anim_from = 0;
         hs_lock_snapshot_free();
         g_content_dirty = 1;
         vga_puts("[LOCK32] fade forced done\n");
@@ -8338,8 +8414,7 @@ int hpdesk32_lock_key(int key)
     }
     if (g_locked == 1) {
         g_locked = 2;
-        g_lock_reveal_t = 0;
-        g_lock_reveal_target = 100;
+        hs_lock_anim_begin(0, 100);
         g_password_len = 0;
         g_password[0] = 0;
         g_login_err = 0;
@@ -8350,7 +8425,7 @@ int hpdesk32_lock_key(int key)
     /* g_locked == 2: 登录页 */
     if (key == 27) {
         g_locked = 1;
-        g_lock_reveal_target = 0;
+        hs_lock_anim_begin(g_lock_reveal_t, 0);
         g_content_dirty = 1;
         vga_puts("[LOCK32] state: login -> lock (ESC)\n");
         return 1;
@@ -9697,8 +9772,7 @@ void hpdesk_handle_key(int key)
      * 向导吞掉, 锁屏进不去登录页, 向导自己也画不出来, 两层互相抵消。 */
     if (g_locked == 1) {
         g_locked = 2;
-        g_lock_reveal_t = 0;
-        g_lock_reveal_target = 100;
+        hs_lock_anim_begin(0, 100);
         g_password_len = 0;
         g_password[0] = 0;
         g_login_err = 0;
@@ -9711,7 +9785,7 @@ void hpdesk_handle_key(int key)
     if (g_locked == 2) {
         if (key == 27) {  /* ESC返回锁屏 */
             g_locked = 1;
-            g_lock_reveal_target = 0;
+            hs_lock_anim_begin(g_lock_reveal_t, 0);
             g_content_dirty = 1;
             vga_puts("[LOCK] state: login -> lock (ESC)\n");
             return;

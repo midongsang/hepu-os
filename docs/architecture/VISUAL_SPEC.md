@@ -2,7 +2,7 @@
 title: VISUAL_SPEC
 status: active
 sys_version: 0.63.0
-updated: 2026-11-28
+updated: 2026-12-01
 owner: architecture
 source_of_truth: rootfs/etc/hepushell/config.hsqml
 supersedes: null
@@ -96,6 +96,9 @@ hs_s(v)  = v * g_ui_scale_pct / 100     // 圆形/图标/圆角
 | `window_bg` | `#FAF6EE` | 窗口内容底 |
 | `window_fg` | `#3D3226` | 窗口内文字 |
 | `titlebar_bg` | `#E8DFD0` | 窗口标题栏 / 胶囊填充 |
+| `text_secondary` | `#8A7A66` | 说明文字、天气卡次级文本（light 主题必须显式赋值，不能继承 dark） |
+| `border_strong` | `#B8A88A` | 强描边（天气卡便签边、分界线） |
+| `accent_pressed` | `#B08A4C` | 按下态琥珀 |
 
 半透明：`hs_panel_render_all` 中 `HS_PANEL_TOP_BAR` 与 `HS_PANEL_DYNAMIC_ISLAND` 的合成不透明度固定 **224/255**（约 88%），其余面板 255。
 
@@ -119,6 +122,27 @@ hs_s(v)  = v * g_ui_scale_pct / 100     // 圆形/图标/圆角
 窗口阴影仍走 `hs_window_shadow`，半径 = 短边 / 18（钳在 10~40），`off=3`，`pad = 3r + 6`。
 
 成本：每槽一份 ARGB 缓存，四槽合计约 10 MB，全 CPU 逐像素 blend；`KHEAP_SIZE = 32 MB`。**再加浮层前先看剩余堆。**
+
+---
+
+## 3.1 启动链路的画面连续性（2026-12-01）
+
+UEFI 引导器在交接前把加载屏留在 GOP 帧缓冲，并写 `0x6010 = "HLDY"`。64 位内核据此：
+
+1. 直接采用 `0x6000` 的引导器分辨率/帧缓冲信息；
+2. 跳过 bochs dispi 的 `set_mode`（该操作会清空屏幕）；
+3. 不清屏，保留 100% 的 `Starting HepuOS` 加载屏，直到桌面第一帧覆盖。
+
+这样内核初始化阶段不会再出现“加载屏 → 深色空屏 → 锁屏”的断点；只有真正交接的极短一帧黑屏。
+
+### 终端配色
+
+| 键 | 值 | 用途 |
+|---|---|---|
+| `TERM_BG` | `#121814` | 深墨绿终端底 |
+| `TERM_FG` | `#8FD6B0` | 薄荷绿正文 |
+| `TERM_HI` | `#C9A96E` | 琥珀提示符/强调 |
+| 输入条 | `#1A211C` | 底部输入区 |
 
 ---
 

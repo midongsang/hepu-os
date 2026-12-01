@@ -918,16 +918,16 @@ static void boot_menu_render(int avail[MODE_COUNT], int selected, int countdown,
          * 下面空出一大片。 */
         int ly = (H - 500) / 2;
         if (ly < 40) ly = 40;
-        gop_draw_alpha_bitmap(lx, ly, hepu_logo_alpha, hepu_logo_w, hepu_logo_h, 0x00FFFFFF);
+        gop_draw_alpha_bitmap(lx, ly, hepu_logo_alpha, hepu_logo_w, hepu_logo_h, 0x00F0EBE0);
 
         const char *title = "Hepu OS Boot Menu";
         int tw = gop_string_width_scaled(title, 2);
         int ty = ly + hepu_logo_h + 26;
-        gop_draw_string_scaled((W - tw) / 2, ty, title, 0x0090A0A8, 2);
+        gop_draw_string_scaled((W - tw) / 2, ty, title, 0x00B8A78E, 2);
 
         int line_w = W * 46 / 100;
         int line_y = ty + 32 + 14;
-        gop_fill_rect((W - line_w) / 2, line_y, line_w, 2, 0x00404040);
+        gop_fill_rect((W - line_w) / 2, line_y, line_w, 2, 0x004A3E32);
 
         int item_w = 660; if (item_w > W - 96) item_w = W - 96;
         int item_h = 56;
@@ -940,11 +940,13 @@ static void boot_menu_render(int avail[MODE_COUNT], int selected, int countdown,
             int sel = (i == selected) && on;
 
             if (sel) {
-                gop_fill_rect(ix, y, item_w, item_h, 0x00E8EAEC);
-                gop_fill_rect(ix, y, 6, item_h, 0x0000C8B4);
+                /* 纸墨路线的选中态: 暖黑底 + 琥珀竖条, 不再用整行白底。
+                 * 白底在 1080p 黑场里像一块曝光过度的纸, 反而压过 logo。 */
+                gop_fill_rect(ix, y, item_w, item_h, 0x00261C13);
+                gop_fill_rect(ix, y, 6, item_h, 0x00C9A96E);
             } else {
                 gop_fill_rect(ix, y, item_w, item_h, 0x001C2024);
-                gop_fill_rect(ix, y, 6, item_h, on ? 0x00505860 : 0x00C04040);
+                gop_fill_rect(ix, y, 6, item_h, on ? 0x006A5A48 : 0x00C04040);
             }
 
             char label[64];
@@ -955,8 +957,8 @@ static void boot_menu_render(int avail[MODE_COUNT], int selected, int countdown,
             while (*p && li < 60) label[li++] = *p++;
             label[li] = 0;
 
-            UINT32 fg  = sel ? 0x00101418 : (on ? 0x00D8DEE2 : 0x00565C62);
-            UINT32 nfg = sel ? 0x00404A50 : (on ? 0x007A8890 : 0x00464C52);
+            UINT32 fg  = sel ? 0x00F0E8D8 : (on ? 0x00D8D2C8 : 0x00565C62);
+            UINT32 nfg = sel ? 0x00C9A96E : (on ? 0x009A8C7A : 0x00464C52);
             gop_draw_string_scaled(ix + 22, y + (item_h - 32) / 2, label, fg, 2);
             gop_draw_string_scaled(ix + 330, y + (item_h - 16) / 2, notes[i], nfg, 1);
 
@@ -997,11 +999,11 @@ static void boot_menu_render(int avail[MODE_COUNT], int selected, int countdown,
             cbuf[ci] = 0;
         }
         int cw = gop_string_width_scaled(cbuf, 2);
-        gop_draw_string_scaled((W - cw) / 2, foot + 6, cbuf, 0x00E0C040, 2);
+        gop_draw_string_scaled((W - cw) / 2, foot + 6, cbuf, 0x00D8B87A, 2);
 
         const char *hint = "arrows move   Enter boot   1/2/3 pick   C clear";
         int hw = gop_string_width_scaled(hint, 1);
-        gop_draw_string_scaled((W - hw) / 2, foot + 44, hint, 0x006A7278, 1);
+        gop_draw_string_scaled((W - hw) / 2, foot + 44, hint, 0x006E6256, 1);
 
         /* 脚注: 版本 + 仓库。放在屏幕底部, 和菜单主体分开 */
         char ver[64];
@@ -1100,39 +1102,13 @@ static void boot_menu_render(int avail[MODE_COUNT], int selected, int countdown,
 static int g_ld_mute = 0;            /* 1 = 加载屏在屏幕上, 屏蔽 ConOut 输出 */
 static int g_ld_on = 0;              /* 加载屏是否真的画在 GOP 上 */
 static UINT32 g_ld_w = 0, g_ld_h = 0;
-static int g_ld_phase = 0;           /* spinner 相位 0..11 */
-static char g_ld_last[72];           /* 上一帧状态行, 用于按需重画 */
-
-/* 12 个点围成的环, 从 12 点方向顺时针。半径 20。整数坐标表 —— 裸 UEFI 应用不开 FPU */
-static const int ld_sx[12] = {  0,  10,  17,  20,  17,  10,   0, -10, -17, -20, -17, -10 };
-static const int ld_sy[12] = {-20, -17, -10,   0,  10,  17,  20,  17,  10,   0, -10, -17 };
 
 #define LD_BG 0x00120A0A
-#define LD_ACCENT 0x00FF9E4A
-#define LD_TEXT 0x00A8A8A8
+#define LD_ACCENT 0x00C9A96E
+#define LD_TEXT 0x00B8A78E
 
-/* 只重画环, 不整屏重绘 —— 1920x1080 整屏重绘在 TCG 下每帧上百毫秒, 转起来就卡了 */
-static void ld_paint_ring(void)
-{
-    if (!g_ld_on) return;
-    int cx = (int)g_ld_w / 2, cy = (int)g_ld_h - 148;
-    int span = 30;
-    gop_fill_rect(cx - span, cy - span, span * 2, span * 2, LD_BG);
-    for (int i = 0; i < 12; i++) {
-        int age = (g_ld_phase - i + 12) % 12;
-        UINT8 a;
-        if (age == 0)      a = 255;   /* 刚扫过的位置最亮, 后面依次变暗, 形成拖尾 */
-        else if (age == 1) a = 200;
-        else if (age == 2) a = 140;
-        else if (age == 3) a = 90;
-        else               a = 45;
-        int px = cx + ld_sx[i] - 3, py = cy + ld_sy[i] - 3;
-        gop_fill_rect(px, py, 7, 7, LD_BG);
-        gop_fill_rect_blend(px, py, 7, 7, LD_ACCENT, a);
-    }
-}
-
-/* 更新状态行(居中)。只在文字真的变了才重画, 避免每帧擦写闪烁 */
+/* 加载屏只保留一条琥珀进度条。原来的 12 点转圈加一根条是两套进度语义:
+ * 圈在转但条不动，用户不知道信哪个。现在状态文字 + 一条线就够了。 */
 static void ld_set_status(const char *s, int pct)
 {
     if (!g_ld_on) return;
@@ -1140,23 +1116,22 @@ static void ld_set_status(const char *s, int pct)
     if (pct > 100) pct = 100;
     int y = (int)g_ld_h - 196;
     int x0 = (int)g_ld_w / 2 - 300;
-    gop_fill_rect(x0, y - 4, 600, 44, LD_BG);
+    gop_fill_rect(x0, y - 4, 600, 72, LD_BG);
     int sw = gop_string_width_scaled(s, 1);
     int tx = (int)g_ld_w / 2 - (sw + 54) / 2;
     gop_printf(tx, y, LD_TEXT, "%s", s);
     gop_printf(tx + sw + 16, y, 0x00605850, "%d%%", pct);
-    /* 进度条贴底, 和 spinner 拉开距离(之前两者挤在同一块, 环压在条上) */
-    gop_fill_rect((int)g_ld_w / 2 - 240, y + 96, 480, 3, LD_BG);
-    gop_progress_bar((int)g_ld_w / 2 - 240, y + 96, 480, 3, pct, LD_ACCENT);
+    /* 唯一一条进度线。压在状态文字下方 16px，不再留出被转圈占住的空洞。 */
+    int bx = (int)g_ld_w / 2 - 240;
+    int by = y + 18;
+    gop_fill_rect(bx, by, 480, 3, 0x00282018);
+    gop_progress_bar(bx, by, 480, 3, pct, LD_ACCENT);
 }
 
-/* 推进一帧: 相位 +1 -> 重画环 -> 停 50ms。主流程每做完一小段就调一次。 */
+/* 推进一帧: 只停 50ms，让主流程的每一小段工作都能被看见。
+ * 进度条本身由 ld_set_status 更新，不在这里重画。 */
 static void ld_tick(void)
 {
-    if (g_ld_on) {
-        g_ld_phase = (g_ld_phase + 1) % 12;
-        ld_paint_ring();
-    }
     uefi_call_wrapper(BS->Stall, 1, 50000);
 }
 
@@ -1187,19 +1162,16 @@ static int ld_begin(int use32, int protect)
     const char *title = protect ? "Protection Mode"
                        : (use32 ? "Hepu OS  32-bit" : "Hepu OS  64-bit");
     int tw = gop_string_width_scaled(title, 2);
-    gop_draw_string_scaled(((int)g_ld_w - tw) / 2, ly + hepu_logo_h + 26, title, 0x00D8D8D8, 2);
+    gop_draw_string_scaled(((int)g_ld_w - tw) / 2, ly + hepu_logo_h + 26, title, 0x00D8CDBC, 2);
 
-    gop_fill_rect(((int)g_ld_w - 300) / 2, ly + hepu_logo_h + 66, 300, 1, 0x00302828);
+    gop_fill_rect(((int)g_ld_w - 300) / 2, ly + hepu_logo_h + 66, 300, 1, 0x004A3E32);
 
     static const char foot[] = "Hepu OS " HEPU_OS_VERSION "    HepuBoot UEFI v" HEPBOOT_UEFI_VERSION;
     gop_draw_string(((int)g_ld_w - gop_string_width_scaled(foot, 1)) / 2,
-                    (int)g_ld_h - 36, foot, 0x00706058);
+                    (int)g_ld_h - 36, foot, 0x00564A3E);
 
     g_ld_on = 1;
     g_ld_mute = 1;
-    g_ld_phase = 0;
-    g_ld_last[0] = 0;
-    ld_paint_ring();
     ld_set_status("Starting up", 0);
     return 1;
 }
@@ -1208,6 +1180,8 @@ static int ld_begin(int use32, int protect)
 static void ld_end(void)
 {
     if (!g_ld_on) return;
+    /* 交接前把唯一一条进度线走满，避免从 92% 直接切黑。 */
+    ld_set_status("Starting HepuOS", 100);
     for (int i = 0; i < 6; i++) ld_tick();
 }
 
@@ -1763,7 +1737,7 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable)
             int done = 0;
             for (UINT64 o = 0; o < ksize; o += step, done++) {
                 sink ^= *(volatile UINT8 *)(UINTN)(kaddr + o);
-                if (ld) ld_set_status("Preheating kernel pages", 45 + done * 3);
+                if (ld) ld_set_status("Preheating kernel pages", 45 + done * 43 / 24);
                 ld_tick();
             }
             (void)sink;

@@ -1579,14 +1579,29 @@ int gfx64_init_from_bootloader(void)
 
     /* VISUAL_SPEC 目标 1920x1080。QEMU -vga std 的 VBE mode list 只到 1024x768，
      * 所以先试 64 位自己的 bochs dispi；真机无此接口则回退 0x6000 的 VBE 信息。 */
-    if (gfx64_dispi_try_1920(&width, &height, &bpp, &fb) == 0) {
-        pitch = (uint16_t)(width * 4u);
-        vga_puts("[GFX64] bochs dispi 1920x1080x32\n");
+    volatile uint16_t *vbe_info = (volatile uint16_t *)0x6000;
+    int hold = (*(volatile uint32_t *)(0x6000 + 16) == 0x484C4459u);
+    if (hold) {
+        width  = vbe_info[0];
+        height = vbe_info[1];
+        pitch  = vbe_info[2];
+        bpp    = *(volatile uint8_t *)(0x6000 + 6);
+        fb     = (uint64_t)*(volatile uint32_t *)(0x6000 + 8)
+               | ((uint64_t)*(volatile uint32_t *)(0x6000 + 12) << 32);
+        if (width && height && fb) {
+            vga_puts("[GFX64] preserving bootloader mode ");
+            vga_put_hex(width); vga_puts("x"); vga_put_hex(height);
+            vga_puts(" (no mode set, loading screen stays)\n");
+        }
     }
-
+    if (!hold || width == 0 || height == 0 || fb == 0) {
+        if (gfx64_dispi_try_1920(&width, &height, &bpp, &fb) == 0) {
+            pitch = (uint16_t)(width * 4u);
+            vga_puts("[GFX64] bochs dispi 1920x1080x32\n");
+        }
+    }
     if (width == 0 || height == 0 || fb == 0) {
         /* VBE/GOP信息存储在0x6000: w(2)h(2)pitch(2)bpp(1) + fb(4) + fb_hi(4) */
-        volatile uint16_t *vbe_info = (volatile uint16_t *)0x6000;
         width  = vbe_info[0];
         height = vbe_info[1];
         pitch  = vbe_info[2];
@@ -1654,18 +1669,11 @@ int gfx64_init(void)
     }
 
     if (g_hold_bootscreen) {
-        /* 引导器画着的加载屏还在屏幕上, 这里不能清 —— 一清就露出深蓝底,
-         * 用户看到的是"加载屏闪一下变成纯色屏再变桌面"。什么都不做, 让桌面
-         * 第一帧直接盖上去, 视觉上就是 加载屏 -> 桌面。
-         * 注意: 早期 fb 文本镜像已经被 early_fb_text_init_from_bootloader 关掉,
-         * 所以这里也不会冒日志。 */
-        /* 用加载屏的底色(LD_BG 0x00120A0A)整屏清一次: 和引导器那块背景同色,
-         * 用户视觉上看不出变化, 但能把"接管瞬间"可能留在屏上的脏字节盖掉
-         * (实拍是整屏左绿右红各 960x1080, 分界正好在屏幕中线 —— 直接读显存
-         *  0x80000000 得到的就是 0x0000FF00 重复, 确实是被人写进去的)。
-         * 不清屏 = 原样保留那帧花屏, 那才是"跳到内核就花一下"的来源。 */
-        gfx64_clear(0x00120A0A);
-        vga_puts("[GFX64] holding bootloader screen (repainted with LD_BG)\n");
+        /* 引导器画着的加载屏还在屏幕上, 保留它而不是清成纯色。
+         * 这里清屏会让用户在整个内核初始化期间只看到 LD_BG 深色块，
+         * 把 100% 的加载屏变成"黑屏等待"。早期 fb 文本镜像已关闭，
+         * 内核日志只进串口，不会盖到这块画面上。 */
+        vga_puts("[GFX64] holding bootloader screen (preserved)\n");
     } else {
         /* 清屏为深蓝色 */
         gfx64_clear(0x000080);
