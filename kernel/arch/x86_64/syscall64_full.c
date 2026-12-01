@@ -2186,13 +2186,16 @@ static int64_t sys_execve(const char *path, char *const argv[], char *const envp
     return entry;
 }
 
-/* sys_sleep - 忙等待（syscall 内关中断，不能 hlt，否则永不返回） */
+/* sys_sleep - 可唤醒睡眠（PIT/APIC tick 到期返回） */
 static int64_t sys_sleep(uint64_t milliseconds)
 {
-    volatile uint64_t count = milliseconds * 100000;
-    while (count > 0) {
-        count--;
-        asm volatile("nop");
+    extern uint64_t pit64_get_ms(void);
+    if (!milliseconds) return 0;
+    uint64_t start = pit64_get_ms();
+    while ((pit64_get_ms() - start) < milliseconds) {
+        /* syscall 入口已 cli；这里显式开中断后 hlt，让 tick 把 CPU 唤醒，
+         * 返回时恢复关中断，保持 syscall 上下文不变量。 */
+        asm volatile("sti; hlt; cli" ::: "memory");
     }
     return 0;
 }
@@ -3106,6 +3109,11 @@ int64_t syscall64_dispatch(int number, int64_t arg1, int64_t arg2,
     /* 未初始化 = 内核自己还没准备好 = 这次调用没人处理 */
     g_syscall64_handled = 0;
     if (!syscall_initialized) return -1;
+
+    /* 看门狗按“连续多久没有系统调用/主动让出”判定未响应；每个 syscall
+     * 都是一次明确的用户态进展，刷新心跳，避免长驻桌面被按总运行时长误杀。 */
+    extern void user_process_heartbeat(void);
+    user_process_heartbeat();
 
     /* seccomp 过滤器看到的是用户实际发出的系统调用号（翻译前），
      * 与 Linux seccomp_data.nr 语义一致；翻译只用于后续分发查表。 */

@@ -83,9 +83,9 @@ with open(IMG, 'r+b') as f:
 PYEOF
 echo "[3/6] MBR分区表创建完成（ext2 @ LBA$EXT2_LBA）"
 
-# 4. 写入Stage2（LBA34-65，16KB）
-dd if=$PROJECT/tools/hepboot/x86_64/stage2_64.bin of=$IMG bs=512 seek=34 count=32 conv=notrunc 2>/dev/null
-echo "[4/6] Stage2写入完成（16KB）"
+# 4. 写入Stage2（LBA34-97，32KB）
+dd if=$PROJECT/tools/hepboot/x86_64/stage2_64.bin of=$IMG bs=512 seek=34 count=64 conv=notrunc 2>/dev/null
+echo "[4/6] Stage2写入完成（32KB）"
 
 # 5. 写入64位内核（LBA100+）
 KERNEL64_SIZE=$(stat -c%s $PROJECT/build_x86_64/hepu-kernel64.bin)
@@ -344,7 +344,7 @@ echo "镜像: $IMG"
 echo "大小: $(ls -lh $IMG | awk '{print $5}')"
 echo "布局:"
 echo "  MBR:        LBA0 (512字节)"
-echo "  Stage2:     LBA34-49 (8KB)"
+echo "  Stage2:     LBA34-97 (32KB)"
 echo "  64位内核:   LBA$KERNEL64_LBA+ (最多1.25MB)"
 echo "  32位内核:   LBA$KERNEL32_LBA+ (4.1MB)"
 echo "  ext2根分区: LBA$EXT2_LBA+ (剩余空间)"
