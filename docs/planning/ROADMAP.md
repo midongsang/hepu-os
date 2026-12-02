@@ -38,6 +38,8 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 ## P1 应用生态门槛
 
+> 2026-12-02 重排：P0 已出口，剩余项执行顺序见 [`P1_ROUTE_2026-12-02.md`](P1_ROUTE_2026-12-02.md)；本表保留状态与原始边界。
+
 | # | 事项 | 源码落点 | 状态 |
 |---|------|---------|------|
 | P1-1 | syscall 集完善（fork/execve/waitpid/pv/sigaction/kill/mmap/munmap/mprotect/pipe/ioctl/stat/readdir/lseek/chdir/dup/umask/gettimeofday/socket 全套/epoll/futex/clock_gettime/...） | `syscall64_full.c`（dispatch 表 100+ 项，号表见 `specs/SYSCALL_ABI.md` 源码生成） | ⚠️ **主体完成，非全部**（2026-12-02 复核，109 注册 = 62 语义 + 23 外部 + 24 ENOSYS）：pipe/waitpid/ioctl/sigaction/kill/futex/clock_gettime 已有实现；**`epoll_create`/`epoll_ctl`/`epoll_wait`/`eventfd2`/`pselect6` 已由静默桩改为 v1 最小 LT 真实现**（`kernel/arch/x86_64/epoll64.c`/`epoll64.h`；探针 `user/apps/epolltest.c`，真实 QEMU 串口 23 项断言 `[EPOLL] RESULT: PASS`）；P0-4 已补 `dup/dup2/dup3/fcntl/select/creat/ioctl/wait4/readv/clock_nanosleep`；**socket 组、sigprocmask、link/readlink、chdir、vfork 等仍明确 ENOSYS**，socket 留 P1-1 接 `socket64`。`rt_sigreturn` 已于 P0-4b 接通用户 sigframe；SMP2 同核 `wait4` 已于 P0-4b 收口（BSP 直切 + AP 迁移/轮询，`SYS-03` 关闭），v24 单次全量 `GATE64: PASS`。限制见 `specs/SYSCALL_ABI.md`；`sys_sleep` 为忙等（`syscall64_full.c`，计数空转非 hlt 让出） |
