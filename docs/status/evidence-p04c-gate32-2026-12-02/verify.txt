@@ -1,0 +1,48 @@
+[1/5] 造盘 /tmp/vp32disk.img
+Creating regular file /tmp/vp32part.img
+  MBR + ext2 分区 @ LBA 2048 就绪
+[2/5] 注入标记 /vfs_selftest='w'
+[3/5] 第一次启动（写阶段）
+  [VFS-TEST] /vfs_selftest found
+  [VFS-TEST] phase=w
+  [VFS-TEST] diag: ext2_mounted=1 fs_mounted=1 blk=1024
+  [VFS-TEST] P1.root 1/18 PASS
+  [VFS-TEST] P1.readdir 2/18 PASS  dev
+  [VFS-TEST] P2.open 3/18 PASS  O_CREAT 建出并打开
+  [VFS-TEST] P2.write 4/18 PASS  (9 bytes, synced)
+  [VFS-TEST] P2.readback 5/18 PASS  内容一致
+  [VFS-TEST] P3.mkdir 6/18 PASS  created on disk
+  [VFS-TEST] shell.write 7/18 PASS  盘上内容正确
+  [VFS-TEST] shell.mkdir 8/18 PASS  盘上建出目录
+  [VFS-TEST] shell.rm 9/18 PASS  已消失
+  [VFS-TEST] shell.ls 10/18 PASS  跑完 VFS 树仍完整
+  [VFS-TEST] shell.cp 11/18 PASS  副本内容正确
+  [VFS-TEST] shell.mv 12/18 PASS  旧名消失、新名存在
+  [VFS-TEST] shell.cp_big 13/18 PASS  8KB(多块)内容逐字节一致
+  [VFS-TEST] slab.reuse 14/18 PASS  4 个 128B 块全数复用（cache 归属正确）
+  [VFS-TEST] shell.cpall 15/18 PASS  根目录递归复制，且未把盘写满
+  [VFS-TEST] term.ls 16/18 PASS  终端 ls 列出真实目录项
+  [VFS-TEST] shell.cpall_nested 17/18 PASS  三层目录与文件内容均保留
+  [VFS-TEST] term.edit 18/18 PASS  终端编辑两行并保存落盘
+  [VFS-TEST] write phase done, fails=0
+  [VFS-TEST] === NOW RESET AND RUN READ PHASE ON SAME DISK ===
+  [VFS-TEST] RESULT: PASS
+[4/5] 标记改成 /vfs_selftest='r'
+[4/5] 第二次启动（读阶段，同一张盘）
+  [VFS-TEST] /vfs_selftest found
+  [VFS-TEST] phase=r
+  [VFS-TEST] disk.p2_file 1/9 PASS  盘上存在（跨启动存活）
+  [VFS-TEST] disk.p2_content 2/9 PASS  HEPU_P2_OK
+  [VFS-TEST] disk.p3_dir 3/9 PASS  盘上存在（跨启动存活）
+  [VFS-TEST] tree.p2 4/9 PASS  懒加载找到（重启后可按路径访问）  lazy_rc=0 root=1 rino=0 em=1 magic=0x0x564E4F44 sz=0
+  [VFS-TEST] disk.rmdir 5/9 PASS  removed
+  [VFS-TEST] disk.rmdir_gone 6/9 PASS  已消失
+  [VFS-TEST] term.cat 7/9 PASS  终端 cat 读出 HEPU_P2_OK
+  [VFS-TEST] disk.cpall_nested 8/9 PASS  三层目录与文件跨启动保留
+  [VFS-TEST] disk.s1_edit 9/9 PASS  终端编辑内容跨启动保留
+  [VFS-TEST] read phase done, fails=0
+  [VFS-TEST] RESULT: PASS
+
+[5/5] 结论
+  ✓ P1/P2/P3 全过：写阶段 PASS + 读阶段 PASS（跨启动存活）
+    日志：/tmp/vp_write.log  /tmp/vp_read.log
