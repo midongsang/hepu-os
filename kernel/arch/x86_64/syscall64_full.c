@@ -2322,7 +2322,15 @@ static int64_t sys_fork(void)
     {
         extern void process64_set_parent_pid(int pid, int ppid);
         extern int user_process_get_current_pid(void);
+        extern int user_process_current_slot(void);
+        extern int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4);
         process64_set_parent_pid(child_pid, user_process_get_current_pid());
+        /* SYS-06: 给子进程独立用户槽，复制 handler/restorer/凭据。
+         * 必须在 enqueue 之前完成，否则子进程可能先跑起来却找不到自己的槽。 */
+        int parent_uslot = user_process_current_slot();
+        if (user_process_fork_clone(parent_uslot, child_pid, child_pml4_v) < 0) {
+            vga_puts("[SYSCALL] fork: child runs without independent user identity\n");
+        }
     }
     fork_snap_t *sn = &g_fork_snaps[cslot];
     /* SEC-04: 子进程继承父进程凭据副本；子进程 setuid 不会改到父进程。 */

@@ -249,7 +249,7 @@ static int g_up_wait_parent_pid = -1;
 /* UP waitpid 父进程的内核栈副本。syscall 入口在每核同一块 kernel_stack 上
  * 运行，父进程切去子进程后，子进程的 syscall 会把父进程在那块栈上的返回
  * 帧踩掉；所以父进程要在私有副本上等待，子进程照常用共享内核栈。 */
-static uint8_t g_up_wait_stack[16384] __attribute__((aligned(16)));
+static uint8_t g_up_wait_stack[65536] __attribute__((aligned(16)));
 
 static void proc_memset(void *dst, uint8_t val, int n) {
     uint8_t *d = (uint8_t*)dst;
@@ -496,8 +496,11 @@ int process64_create(const char *name, void (*entry)(void), int priority)
     processes[idx].context.rflags = 0x202; /* IF=1 */
 
     /* 分配内核线程栈（16KB） */
-    processes[idx].stack_size = 16384;
-    uint64_t stack_phys = pmm64_alloc_pages(4);  /* 4页 = 16KB */
+    /* SYS-06: fork 子进程在 SMP2 下会走 direct-wait，用自己独立的内核栈；
+     * 16KB 在 syscall + 异常 + 串口打印的嵌套下会踩 canary（实测 forktest）。
+     * 统一给 64KB，和 UP 的核内核栈同量级，避免 fork 路径出现两套栈深度。 */
+    processes[idx].stack_size = 65536;
+    uint64_t stack_phys = pmm64_alloc_pages(16);  /* 16页 = 64KB */
     if (!stack_phys) {
         vga_puts("[PROC64] Failed to allocate stack\n");
         /* V0.57.0: 失败即回收槽位。原实现直接 return -1, 把已经 memset 过、pid 已分配的
@@ -870,7 +873,10 @@ int process64_schedule(void)
                对同一个进程各做一次 context_switch, 把它的栈指针写串。 */
             int ro = processes[idx].running_on;
             if (ro >= 0 && ro != (int)cur_cpu) continue;
-            if (processes[idx].cpu_id == (int)cur_cpu || processes[idx].cpu_id == 0) {
+            /* SYS-06: 与兜底窃取一致，cpu_id 必须精确等于本核。
+             * 旧的 cpu_id==0 通配会让 AP 直接把 BSP 上正在跑的 fork 父子
+             * 抢过去，两核同时执行同一上下文，用户栈/内核栈一起被踩。 */
+            if (processes[idx].cpu_id == (int)cur_cpu) {
                 cands[cn] = idx;
                 int did = processes[idx].domain_id;
                 weights[cn] = (did >= 0) ? qos_get_weight(did) : 1u;
@@ -950,8 +956,11 @@ int process64_schedule(void)
                 /* SB-25/SEC-02: 兜底窃取同样必须尊重 cpu_id 归属。
                  * 旧代码只看 running_on，BSP 会把分配给 AP 的 fork 子进程偷走，
                  * 于是子进程在父核上跑、AP 永远不执行，跨核路径等于没验证。 */
-                int affinity_ok = (processes[cand].cpu_id == (int)cur_cpu ||
-                                   processes[cand].cpu_id == 0);
+                /* SYS-06: 不再把 cpu_id==0 当成「任意核可偷」。fork 子进程
+                 * 固定挂在父核(0)，若 AP 仍可窃取，就会和 BSP 的 direct-wait
+                 * 同时跑同一份上下文，表现为子进程栈 canary 随机被踩。
+                 * 现在按 cpu_id 精确归属：核 0 的进程只由核 0 执行。 */
+                int affinity_ok = (processes[cand].cpu_id == (int)cur_cpu);
                 if ((ro < 0 || ro == (int)cur_cpu) && affinity_ok) { pick_pos = i; break; }
             }
             if (pick_pos < 0) continue;
@@ -1044,6 +1053,14 @@ void process64_enqueue_pid(int pid)
         if (processes[i].pid == pid && processes[i].state != PROC_STATE_UNUSED) { idx = i; break; }
     }
     if (idx >= 0) {
+        /* SYS-06: 只把 fork 子进程固定交给发起 fork 的核。AP 的就绪队列
+         * 唤醒在当前实现里并非每次可靠，子进程被分到 AP 时父进程 wait4
+         * 会空转；固定在父核后走 direct-wait 的 64KB 栈切换路径，语义不变。
+         * 普通进程仍保留原有 cpu_id 分配，不能被这里一并改掉。 */
+        if (processes[idx].parent_pid > 0) {
+            extern uint32_t smp_get_current_cpu(void);
+            processes[idx].cpu_id = (int)smp_get_current_cpu();
+        }
         add_to_ready_queue(idx);
         /* 子进程若被分配到另一颗核，必须主动叫醒那颗核；否则 AP 可能
          * 停在 idle，父进程 wait4 会一直等不到子进程运行。 */
@@ -1100,7 +1117,17 @@ void process64_fork_exit_to_scheduler(uint64_t child_pml4)
         uaspace_fork_destroy(child_pml4, kernel_cr3);
     }
     int idx = process64_current_index();
-    if (idx >= 0 && idx < MAX_PROCESSES) processes[idx].page_table = 0;
+    int exiting_pid = -1;
+    if (idx >= 0 && idx < MAX_PROCESSES) {
+        exiting_pid = processes[idx].pid;
+        processes[idx].page_table = 0;
+        /* 用户地址空间已销毁且已切到内核 CR3，父进程此时才允许回收。 */
+        processes[idx].running_on = -1;
+    }
+    if (exiting_pid > 0) {
+        extern void user_process_fork_release(int pid);
+        user_process_fork_release(exiting_pid);
+    }
     extern uint32_t smp_get_current_cpu(void);
     if (g_up_wait_active &&
         (g_up_wait_owner_cpu < 0 || g_up_wait_owner_cpu == (int)smp_get_current_cpu()) &&
@@ -1268,6 +1295,23 @@ int process64_up_wait_switch(int child_pid)
     __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
     g_up_wait_ctx.cr3 = cr3;   /* 子进程退出切回时恢复父页表 */
 
+    /* SYS-06: 先完成栈快照和合法性校验，再改任何调度状态。
+     * 旧顺序是先置 child RUNNING/per_cpu_current_idx，再检查 rsp；
+     * 一旦 rsp 不在 16KB 窗口内就直接 return -1，留下一个「RUNNING 但
+     * 从没被切过去」的幽灵子进程，父进程 waitpid 永远等不到，看门狗又把
+     * 它按 unresponsive 杀掉。 */
+    uint64_t kstack_top;
+    __asm__ volatile("movq %%gs:0x00, %0" : "=r"(kstack_top));
+    uint64_t kstack_base = kstack_top - 65536;
+    uint64_t cur_rsp, cur_rbp;
+    __asm__ volatile("movq %%rsp, %0" : "=r"(cur_rsp));
+    __asm__ volatile("movq %%rbp, %0" : "=r"(cur_rbp));
+    if (cur_rsp < kstack_base || cur_rsp >= kstack_top) return -1;
+    for (uint64_t i = 0; i < 65536; i++) g_up_wait_stack[i] = ((uint8_t *)kstack_base)[i];
+
+    /* 栈快照成功后才动就绪队列，避免校验失败留下「READY 但不在队列」的孤儿。 */
+    remove_from_ready_queue(cidx);
+    child->cpu_id = (int)cpu;
     g_up_wait_parent_idx = per_cpu_current_idx[cpu];
     g_up_wait_parent_pid = per_cpu_current_pid[cpu];
     child->state = PROC_STATE_RUNNING;
@@ -1275,17 +1319,6 @@ int process64_up_wait_switch(int child_pid)
     per_cpu_current_idx[cpu] = cidx;
     per_cpu_current_pid[cpu] = child->pid;
     { extern void syscall64_bind_fork_snap(int); syscall64_bind_fork_snap(cidx); }
-
-    /* 复制当前内核栈到私有副本，并把 rsp/rbp 平移到副本上。父进程
-     * 之后就从副本继续执行，子进程无论怎么用共享内核栈都踩不到它。 */
-    uint64_t kstack_top;
-    __asm__ volatile("movq %%gs:0x00, %0" : "=r"(kstack_top));
-    uint64_t kstack_base = kstack_top - 16384;
-    uint64_t cur_rsp, cur_rbp;
-    __asm__ volatile("movq %%rsp, %0" : "=r"(cur_rsp));
-    __asm__ volatile("movq %%rbp, %0" : "=r"(cur_rbp));
-    if (cur_rsp < kstack_base || cur_rsp >= kstack_top) return -1;
-    for (uint64_t i = 0; i < 16384; i++) g_up_wait_stack[i] = ((uint8_t *)kstack_base)[i];
     uint64_t new_rsp = (uint64_t)g_up_wait_stack + (cur_rsp - kstack_base);
     uint64_t new_rbp = cur_rbp;
     if (cur_rbp >= kstack_base && cur_rbp < kstack_top)
@@ -1295,8 +1328,8 @@ int process64_up_wait_switch(int child_pid)
     g_up_wait_owner_cpu = (smp_get_cpu_count() > 1) ? (int)cpu : -1;
     g_up_wait_child_pid = child_pid;
     if (smp_get_cpu_count() > 1) {
-        /* 子进程 syscall 入口固定用 gs:0x00 作为本核内核栈顶。把本核
-         * 内核栈切到子进程自己的栈，父进程复制出来的栈就不会被踩。 */
+        /* 子进程 syscall 入口固定用 gs:0x00 作为本核内核栈顶。切到子进程
+         * 自己的 64KB 内核栈；父进程复制出来的栈就不会被踩。 */
         uint64_t child_top = (uint64_t)child->stack + child->stack_size;
         __asm__ volatile("movq %%gs:0x00, %0" : "=r"(g_up_wait_parent_kstack));
         __asm__ volatile("movq %%gs:0x08, %0" : "=r"(g_up_wait_parent_ursp));
@@ -1335,39 +1368,23 @@ int process64_migrate_same_core_child(int pid, uint32_t cur_cpu)
     uint64_t f = sched_lock_acquire();
     process_t *child = &processes[cidx];
 
-    /* 已经在别的核上（READY 或 RUNNING），父核只需等。 */
-    if (child->cpu_id != (int)cur_cpu) {
-        sched_lock_release(f);
-        return 0;
-    }
-    /* 同核但已不是 READY：正在本核运行或已 ZOMBIE，不能迁移。 */
+    /* SYS-06: 子进程已被分到 AP 且仍是 READY（AP 尚未真正把它切上核）时，
+     * 父进程不能干等一个可能永远等不到的 IPI。等待路径允许把「还没跑过」
+     * 的子进程抢回父核，随后由 process64_up_wait_switch 直接切过去。
+     * 这不会和 AP 并发执行同一个上下文：running_on<0 且队列项已摘除。 */
     if (child->state != PROC_STATE_READY || child->running_on >= 0) {
         sched_lock_release(f);
         return -1;
     }
-
-    extern int smp_cpu_is_online(uint32_t cpu_id);
-    int target = -1;
-    for (uint32_t cpu = 0; cpu < 16; cpu++) {
-        if (cpu == cur_cpu) continue;
-        if (smp_cpu_is_online(cpu)) { target = (int)cpu; break; }
-    }
-    if (target < 0) {
+    if (child->cpu_id == (int)cur_cpu) {
         sched_lock_release(f);
-        return -1;
+        return 0;
     }
 
     remove_from_ready_queue_locked(cidx);
-    child->cpu_id = target;
+    child->cpu_id = (int)cur_cpu;
     add_to_ready_queue_locked(cidx);
     sched_lock_release(f);
-
-    /* 强制投递，避免一个卡住的 IPI 槽把子进程永远挡在就绪队列里。 */
-    extern int smp_ipi_post(int target, int type, uint64_t arg);
-    int kick = smp_ipi_post(target, 1 /* IPI_MSG_RESCHEDULE */, 0);
-    extern void vga_printf(const char *fmt, ...);
-    vga_printf("[SCHED] wait4 migrate pid=%d cpu=%u->%d kick=%d\n",
-               pid, (unsigned)cur_cpu, target, kick);
     return 0;
 }
 
@@ -1414,9 +1431,20 @@ int process64_set_zombie_current(int code)
 {
     int idx = process64_current_index();
     if (idx >= 0 && idx < MAX_PROCESSES && processes[idx].state != PROC_STATE_UNUSED) {
+        /* SYS-06: fork 子进程的页表仍被它自己的 CR3 使用；如果这里先把
+         * running_on 置 -1，另一核上的父进程会立刻 waitpid 回收并
+         * pmm64_free_page(page_table)，子进程下一条内核指令就在已释放的
+         * 页表下取指 -> #PF -> 双重故障 -> triple fault。
+         * 因此 fork 子进程的 running_on 延迟到 process64_fork_exit_to_scheduler
+         * 切到内核 CR3、销毁用户地址空间之后再置 -1。 */
+        int is_fork_child = processes[idx].parent_pid > 0;
         processes[idx].state = PROC_STATE_ZOMBIE;
         processes[idx].exit_code = code;
-        processes[idx].running_on = -1;   /* waitpid 以 ZOMBIE+running_on<0 判定可回收 */
+        if (!is_fork_child) {
+            processes[idx].running_on = -1;   /* waitpid 以 ZOMBIE+running_on<0 判定可回收 */
+            { extern void user_process_fork_release(int pid);
+              user_process_fork_release(processes[idx].pid); }
+        }
         remove_from_ready_queue(idx);  /* 僵尸不能留在就绪队列里被再次选中 */
         if (processes[idx].parent_pid > 0) {
             extern int process64_wakeup(int pid);
@@ -1426,6 +1454,7 @@ int process64_set_zombie_current(int code)
     }
     return -1;
 }
+
 
 /* fork 子进程槽的 parent_pid 在 create 时取的是调度器当前 PID；用户态
  * 进程(如 PID100)在 process64 里不是一个正在运行的调度槽，会记成 0。
