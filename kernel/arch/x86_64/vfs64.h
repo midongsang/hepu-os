@@ -119,8 +119,10 @@ struct vfs_backend {
 };
 
 struct vfs_mount {
-    const char         *prefix;
+    char               prefix[256];
     struct vfs_backend *be;
+    int                translate;  /* 1 = 传到后端前剥掉挂载前缀 */
+    int                fixed;      /* 1 = 内置挂载，不允许 umount */
 };
 
 /* ---- kernel-side 入口（用户指针校验与拷贝的落实点） ---- */
@@ -128,8 +130,19 @@ struct vfs_mount {
 /* 注册内置后端（ext2 挂 "/"，伪设备挂 "/dev"）。幂等。 */
 int  vfs64_init(void);
 
-/* 显式挂载：prefix 为路径前缀（"/" 或 "/dev"）。返回 0 成功，-1 表满/参数错。 */
+/* 显式挂载：prefix 为路径前缀（"/" 或 "/dev"）。返回 0 成功，-1 表满/参数错。
+ * 内置挂载固定不可卸载；运行时别名挂载用 vfs64_mount_alias。 */
 int  vfs64_mount(const char *prefix, struct vfs_backend *be);
+
+/* 运行时别名挂载：同一后端挂到新前缀，后端收到的是剥掉 prefix 后的路径。
+ * 0 = 成功；-1 = 参数/表满/重复前缀。 */
+int  vfs64_mount_alias(const char *prefix, struct vfs_backend *be);
+
+/* 把 boot ext2 后端挂到 prefix（SYS_MOUNT 的受支持子集）。 */
+int  vfs64_mount_ext2(const char *prefix);
+
+/* 卸载运行时别名挂载。0 = 成功；-1 = 未找到；-16 = 内置挂载 busy。 */
+int  vfs64_umount(const char *prefix);
 
 /* 路径解析：最长前缀匹配后端并调其 lookup。node 由调用方提供。
  * 0 = 命中；-1 = 未挂载或后端未命中。 */

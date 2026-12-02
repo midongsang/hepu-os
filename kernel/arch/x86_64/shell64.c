@@ -15,6 +15,7 @@ extern void vga_put_hex(uint64_t val);   /* V0.55.1: 提前原型, 消除隐式�
 #include "tls12_client.h"
 #include "event_log.h"
 #include "services.h"
+#include "vfs64.h"
 
 #define SHELL_BUF_SIZE 256
 #define SHELL_MAX_ARGS 8
@@ -785,6 +786,19 @@ static void shell_cmd_ls(int argc, char **argv)
 {
     const char *path = "/";
     if (argc > 1) path = argv[1];
+
+    /* 先走 VFS：运行时 mount 的别名前缀在这里才可见；未命中再回退
+     * ext2 直调，保留原有错误文本（不存在/不是目录）。 */
+    static struct vfs_dirent de[32];
+    int n = vfs64_iterate(path, de, 32);
+    if (n >= 0) {
+        for (int i = 0; i < n; i++) {
+            vga_puts(de[i].d_name);
+            vga_puts(de[i].d_type == VFS_DT_DIR ? "/" : "");
+            vga_puts("\n");
+        }
+        return;
+    }
     ext2_64_list_dir(path);
 }
 

@@ -29,9 +29,9 @@ supersedes: null
 | 10 | `KERNEL.md:42-48` 子系统只暴露 `xxx_ops` 契约 | `kernel_contracts` 零调用；模块直接函数调用 | 在 `KERNEL` 表头/说明标注 **设计目标，不是现状**；当前调用关系按直接函数调用描述 | `FULL_AUDIT_2026-12-01.md` 第 4 节；`kernel/arch/x86_64/include/kernel_contracts.h` 引用扫描 |
 | 11 | `SYSCALL_ABI.md:18` 已注册（已实现） | 生成器旧规则「注册=实现」，把 37 个纯桩写成已实现 | 生成器改为函数体语义检测 + `--check`；`SYSCALL_ABI.md` 重生成，统计 109 注册 = 61 语义 + 23 外部 + 25 ENOSYS + 0 纯桩 | `tools/gen_syscall_doc.py`、`docs/specs/SYSCALL_ABI.md`；`python3 tools/gen_syscall_doc.py --check` 退出码 0 |
 | 12 | `VFS64.md:145` open 不存在文件仍分配 fd | `fs_do_open` 先 `vfs64_lookup`；不存在且无 O_CREAT 返回 `-ENOENT(-2)`，不再先占 fd | 直接改写 VFS64 的 open 行；O_CREAT + 已存在按成功打开，不模拟 O_TRUNC | `kernel/arch/x86_64/fs_open_sys.c` |
-| 13 | README `mount/umount`、64 位文件系统 | 64 位 dispatch 无 `SYS_MOUNT/SYS_UMOUNT`；`mount/umount` 是 shell 内置管理命令，不是 POSIX 系统调用 | README 改为「shell 内 `mount/umount`」；明确 64 位 dispatch 当前无 SYS_MOUNT/SYS_UMOUNT | `kernel/arch/x86_64/shell_cmd_admin64.c`；`SYSCALL_ABI.md` 注册表无 mount/umount |
+| 13 | README `mount/umount`、64 位文件系统 | 64 位 dispatch 原无 `SYS_MOUNT/SYS_UMOUNT`；shell `mount/umount` 只记管理表，不改 VFS | VFS open/mount 已补：`SYS_MOUNT/SYS_UMOUNT` 接 boot ext2 别名挂载，shell 管理表与 VFS 别名同步；README 改为「64 位 dispatch 已接，单 ext2 别名边界」 | `kernel/arch/x86_64/vfs64.c`、`syscall64_full.c`、`shell_cmd_admin64.c`；`docs/status/evidence-vfs-open-mount-2026-12-02/` |
 | 14 | `KERNEL.md:146` epoll/eventfd2 是桩 | `epoll64.c` 已真实实现，`epolltest.c` 23 项断言 PASS | 改为 ✅ **真实最小 LT 实现**；不再写「桩返回 0」 | `kernel/arch/x86_64/epoll64.c`、`user/apps/epolltest.c`、`docs/planning/EPOLL_REGRESSION_2026-11-18.md` |
-| 15 | README 109 个系统调用表项 | 109 是注册数量事实，不等于 109 个可用 | 改为「109 个注册表项；63 语义 + 36 外部 + 10 明确 ENOSYS；注册≠可用」（SYS-01/SYS-04a 后口径） | `docs/specs/SYSCALL_ABI.md`、`gen_syscall_doc.py --check` |
+| 15 | README 109 个系统调用表项 | 109 是注册数量事实，不等于 109 个可用 | 改为「111 个注册表项；65 语义 + 36 外部 + 10 明确 ENOSYS；注册≠可用」（VFS open/mount 后口径） | `docs/specs/SYSCALL_ABI.md`、`gen_syscall_doc.py --check` |
 | 16 | README glibc 动态链接可跑部分 PIE | 当前 `/bin/glibchello.elf` double fault，动态 PIE 端到端不成立 | 改为 ⚠️ **静态 PIE/Linux ELF 可运行；动态 glibc 回归未通过** | `docs/planning/EPOLL_REGRESSION_2026-11-18.md`；`docs/status/FULL_AUDIT_2026-12-01.md:279` |
 
 ## 未在本次文档校正中冒充完成的事项

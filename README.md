@@ -39,13 +39,14 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 
 - **桌面**：1920×1080、四档 UI 缩放、窗口阴影与圆角、Settings、Terminal、Files、
   Task Manager，以及可上屏的简体中文输入法。
-- **文件与进程**：ext2 读写、VFS、shell 内 `mount/umount`、`fsck` 基础检查；ELF 加载、
-  `clone` 单核共享地址空间线程、**109 个系统调用注册表项**（其中 63 项语义实现、36 项外部
+- **文件与进程**：ext2 读写、VFS、shell 内 `mount/umount`、`fsck` 基础检查与坏块指针报错；ELF 加载、
+  `clone` 单核共享地址空间线程、**111 个系统调用注册表项**（其中 65 项语义实现、36 项外部
   接线、10 项明确 ENOSYS；注册≠可用，见 `docs/specs/SYSCALL_ABI.md`）。64 位 socket 组已接
   本机 loopback（socketpair、bind/listen/getsockname、connect/accept、sendto/recvfrom），
   UP/SMP2 均 `SYS-01: PASS`；`chdir/getcwd`、相对路径、`fcntl` 的 `FD_CLOEXEC/O_NONBLOCK`
   与 `dup` 共享 offset 已在 SYS-04a 接通（`docs/status/evidence-sys04a-posix-2026-12-02/`）；
-  64 位 dispatch 当前无 `SYS_MOUNT/SYS_UMOUNT`，`mount/umount` 不是 POSIX 系统调用。
+  64 位 dispatch 已接 `SYS_MOUNT/SYS_UMOUNT`，当前只支持把 boot ext2 以别名挂到空目录
+  （单实例边界，证据 `docs/status/evidence-vfs-open-mount-2026-12-02/`）。
 - **网络**：e1000 上的 DHCP / ARP / ICMP / TCP / DNS / HTTP 端到端链路；TLS 1.2 客户端
   已编入，2026-12-02 QEMU e1000 + slirp 对 `openssl s_server` 完成完整握手并解出
   1692 字节 `HTTP/1.0 200`（`docs/status/evidence-p1-tls12-e2e-2026-12-02/`）；HTTPS 路由未接。

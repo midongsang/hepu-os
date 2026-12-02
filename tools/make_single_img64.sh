@@ -133,6 +133,11 @@ if [ -n "$LOOPDEV" ]; then
         cp ${PROJECT}/kernel/fonts/DejaVuSans.ttf /tmp/hepu_root_mnt/fonts/ 2>/dev/null
         # P4: S4 用户态 getdents 探针（loop 分支与 debugfs 分支保持一致）
         mkdir -p /tmp/hepu_root_mnt/bin
+        mkdir -p /tmp/hepu_root_mnt/mnt
+        if [ -f ${PROJECT}/user/build/vfs_test64.elf ]; then
+            cp ${PROJECT}/user/build/vfs_test64.elf /tmp/hepu_root_mnt/bin/vfs_test64.elf 2>/dev/null
+            echo "  VFS open/mount 探针已复制到 ext2 (/bin/vfs_test64.elf)"
+        fi
         if [ -f ${PROJECT}/user/build/s4getdents.elf ]; then
             cp ${PROJECT}/user/build/s4getdents.elf /tmp/hepu_root_mnt/bin/s4getdents.elf 2>/dev/null
             echo "  S4 用户态探针已复制到 ext2 (/bin/s4getdents.elf)"
@@ -231,6 +236,7 @@ else
         fi
         # 写入用户态Hello World程序和Shell
         if [ -f "$PROJECT/user/build/hello.elf" ]; then
+            echo "mkdir /mnt" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             echo "mkdir /bin" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             echo "write $PROJECT/user/build/hello.elf /bin/hello.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             if [ -f "$PROJECT/user/build/shell.elf" ]; then
@@ -293,6 +299,9 @@ else
             fi
             if [ -f "$PROJECT/user/build/socket_test64.elf" ]; then
                 echo "write $PROJECT/user/build/socket_test64.elf /bin/socket_test64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
+            if [ -f "$PROJECT/user/build/vfs_test64.elf" ]; then
+                echo "write $PROJECT/user/build/vfs_test64.elf /bin/vfs_test64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
             # V0.33: Linux 兼容层 PIE 测试程序（宿主 gcc -static-pie 产物）
             if [ -f "$PROJECT/user/apps/linux_pie_demo/linux_pie_demo.elf" ]; then

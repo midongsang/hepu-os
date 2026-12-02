@@ -18,6 +18,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "vfs64.h"
+#include "spinlock.h"
 #include "../../shared/fs/fs_path.h"
 
 extern int  copy_from_user(void *kernel_dst, const void *user_src, size_t size);
@@ -30,6 +31,7 @@ extern void  kfree(void *ptr);
 static struct vfs_mount g_mounts[VFS64_MAX_MOUNTS];
 static int  g_mount_count = 0;
 static int  g_vfs64_ready  = 0;
+static spinlock_t g_mount_lock;
 
 /* 后端实现分别在 vfs64_ext2.c / vfs64_dev.c。 */
 extern struct vfs_backend vfs64_be_ext2;
@@ -41,81 +43,187 @@ static int prefix_match(const char *prefix, const char *path)
     return fs_path_prefix_match(prefix, path);
 }
 
-int vfs64_mount(const char *prefix, struct vfs_backend *be)
+/* 锁内找空槽并写入；0 成功，-1 表满/重复。 */
+static int mount_add_locked(const char *prefix, struct vfs_backend *be,
+                            int translate, int fixed)
 {
-    if (!prefix || !be || g_mount_count >= VFS64_MAX_MOUNTS) return -1;
-    g_mounts[g_mount_count].prefix = prefix;
-    g_mounts[g_mount_count].be      = be;
+    if (!prefix || !prefix[0] || !be) return -1;
+    if (prefix[0] != '/') return -1;
+    for (int i = 0; i < g_mount_count; i++) {
+        if (strcmp(g_mounts[i].prefix, prefix) == 0) return -1;
+    }
+    if (g_mount_count >= VFS64_MAX_MOUNTS) return -1;
+
+    struct vfs_mount *m = &g_mounts[g_mount_count];
+    memset(m, 0, sizeof(*m));
+    strncpy(m->prefix, prefix, sizeof(m->prefix) - 1);
+    m->be        = be;
+    m->translate = translate;
+    m->fixed     = fixed;
     g_mount_count++;
     return 0;
 }
 
-/* 最长前缀匹配挂载点；未挂载返回 0。 */
-static const struct vfs_mount *find_mount(const char *kpath)
+int vfs64_mount(const char *prefix, struct vfs_backend *be)
 {
-    const struct vfs_mount *best = 0;
+    uint64_t f = spinlock_lock_irqsave(&g_mount_lock);
+    int r = mount_add_locked(prefix, be, 0, 1);
+    spinlock_unlock_irqrestore(&g_mount_lock, f);
+    return r;
+}
+
+int vfs64_mount_alias(const char *prefix, struct vfs_backend *be)
+{
+    uint64_t f = spinlock_lock_irqsave(&g_mount_lock);
+    int r = mount_add_locked(prefix, be, 1, 0);
+    spinlock_unlock_irqrestore(&g_mount_lock, f);
+    return r;
+}
+
+int vfs64_mount_ext2(const char *prefix)
+{
+    return vfs64_mount_alias(prefix, &vfs64_be_ext2);
+}
+
+int vfs64_umount(const char *prefix)
+{
+    if (!prefix || !prefix[0]) return -1;
+
+    uint64_t f = spinlock_lock_irqsave(&g_mount_lock);
+    int idx = -1;
+    for (int i = 0; i < g_mount_count; i++) {
+        if (strcmp(g_mounts[i].prefix, prefix) == 0) { idx = i; break; }
+    }
+    if (idx < 0) {
+        spinlock_unlock_irqrestore(&g_mount_lock, f);
+        return -1;
+    }
+    if (g_mounts[idx].fixed) {
+        spinlock_unlock_irqrestore(&g_mount_lock, f);
+        return -16;
+    }
+    for (int i = idx; i + 1 < g_mount_count; i++)
+        g_mounts[i] = g_mounts[i + 1];
+    g_mount_count--;
+    memset(&g_mounts[g_mount_count], 0, sizeof(g_mounts[g_mount_count]));
+    spinlock_unlock_irqrestore(&g_mount_lock, f);
+    return 0;
+}
+
+/* 最长前缀匹配挂载点；锁内拷出一份，避免 umount 与 lookup 并发时用到已移除项。
+ * 1 = 命中，0 = 未挂载。 */
+static int find_mount_copy(const char *kpath, struct vfs_mount *out)
+{
+    struct vfs_mount best;
     size_t best_len = 0;
+    int found = 0;
+
+    memset(&best, 0, sizeof(best));
+    uint64_t f = spinlock_lock_irqsave(&g_mount_lock);
     for (int i = 0; i < g_mount_count; i++) {
         if (prefix_match(g_mounts[i].prefix, kpath)) {
             size_t pl = strlen(g_mounts[i].prefix);
-            if (!best || pl > best_len) {
-                best     = &g_mounts[i];
+            if (!found || pl > best_len) {
+                best = g_mounts[i];
                 best_len = pl;
+                found = 1;
             }
         }
     }
-    return best;
+    spinlock_unlock_irqrestore(&g_mount_lock, f);
+    if (found && out) *out = best;
+    return found;
+}
+
+/* 把全局路径翻译成后端本地路径：别名挂载剥掉 prefix，内置挂载保持原路径。
+ * 0 成功，-1 参数/缓冲不足。 */
+static int mount_local_path(const struct vfs_mount *m, const char *kpath,
+                            char *out, size_t outsz)
+{
+    if (!m || !kpath || !out || outsz < 2) return -1;
+
+    if (!m->translate) {
+        if (strlen(kpath) >= outsz) return -1;
+        strcpy(out, kpath);
+        return 0;
+    }
+
+    size_t pl = strlen(m->prefix);
+    if (strncmp(kpath, m->prefix, pl) != 0) return -1;
+    const char *suffix = kpath + pl;
+    if (!suffix[0]) suffix = "/";
+    if (strlen(suffix) >= outsz) return -1;
+    strcpy(out, suffix);
+    return 0;
 }
 
 int vfs64_lookup(const char *kpath, struct vfs_node *node)
 {
     if (!kpath || !node) return -1;
 
-    const struct vfs_mount *best = find_mount(kpath);
-    if (!best) return -1;
+    struct vfs_mount m;
+    if (!find_mount_copy(kpath, &m)) return -1;
+
+    char local[256];
+    if (mount_local_path(&m, kpath, local, sizeof(local)) < 0) return -1;
 
     memset(node, 0, sizeof(*node));
-    return best->be->lookup(kpath, node);
+    return m.be->lookup(local, node);
 }
 
 int vfs64_create(const char *kpath, uint32_t flags)
 {
     if (!kpath) return -1;
-    const struct vfs_mount *best = find_mount(kpath);
-    if (!best || !best->be->create) return -1;
-    return best->be->create(kpath, flags);
+    struct vfs_mount m;
+    if (!find_mount_copy(kpath, &m) || !m.be->create) return -1;
+
+    char local[256];
+    if (mount_local_path(&m, kpath, local, sizeof(local)) < 0) return -1;
+    return m.be->create(local, flags);
 }
 
 int vfs64_iterate(const char *kpath, struct vfs_dirent *out, int max)
 {
     if (!kpath || !out || max <= 0) return -1;
-    const struct vfs_mount *best = find_mount(kpath);
-    if (!best || !best->be->iterate) return -1;
-    return best->be->iterate(kpath, out, max);
+    struct vfs_mount m;
+    if (!find_mount_copy(kpath, &m) || !m.be->iterate) return -1;
+
+    char local[256];
+    if (mount_local_path(&m, kpath, local, sizeof(local)) < 0) return -1;
+    return m.be->iterate(local, out, max);
 }
 
 int vfs64_unlink(const char *kpath)
 {
     if (!kpath) return -1;
-    const struct vfs_mount *best = find_mount(kpath);
-    if (!best || !best->be->unlink) return -1;
-    return best->be->unlink(kpath);
+    struct vfs_mount m;
+    if (!find_mount_copy(kpath, &m) || !m.be->unlink) return -1;
+
+    char local[256];
+    if (mount_local_path(&m, kpath, local, sizeof(local)) < 0) return -1;
+    return m.be->unlink(local);
 }
 
 int vfs64_mkdir(const char *kpath, int mode)
 {
     if (!kpath) return -1;
-    const struct vfs_mount *best = find_mount(kpath);
-    if (!best || !best->be->mkdir) return -1;
-    return best->be->mkdir(kpath, mode);
+    struct vfs_mount m;
+    if (!find_mount_copy(kpath, &m) || !m.be->mkdir) return -1;
+
+    char local[256];
+    if (mount_local_path(&m, kpath, local, sizeof(local)) < 0) return -1;
+    return m.be->mkdir(local, mode);
 }
 
 int vfs64_rmdir(const char *kpath)
 {
     if (!kpath) return -1;
-    const struct vfs_mount *best = find_mount(kpath);
-    if (!best || !best->be->rmdir) return -1;
-    return best->be->rmdir(kpath);
+    struct vfs_mount m;
+    if (!find_mount_copy(kpath, &m) || !m.be->rmdir) return -1;
+
+    char local[256];
+    if (mount_local_path(&m, kpath, local, sizeof(local)) < 0) return -1;
+    return m.be->rmdir(local);
 }
 
 int vfs64_open(const char *kpath, uint32_t flags, struct vfs_file *f)
@@ -194,7 +302,6 @@ int vfs64_stat(const char *kpath, struct vfs_stat *out)
     memset(out, 0, sizeof(*out));
     return node.ops->stat(&node, out);
 }
-
 long vfs64_read_path(const char *kpath, uint64_t offset,
                      void *ubuf, uint64_t len, uint64_t *done)
 {
@@ -229,11 +336,13 @@ int vfs64_init(void)
 {
     if (g_vfs64_ready) return 0;
 
+    spinlock_init(&g_mount_lock);
+
     /* 根挂载：ext2 是 v1 唯一的块文件系统后端。 */
-    vfs64_mount("/", &vfs64_be_ext2);
+    if (vfs64_mount("/", &vfs64_be_ext2) != 0) return -1;
 
     /* 伪设备后端：/dev 前缀。只实现 open/read/close，作为抽象层解耦验收点。 */
-    vfs64_mount("/dev", &vfs64_be_dev);
+    if (vfs64_mount("/dev", &vfs64_be_dev) != 0) return -1;
 
     g_vfs64_ready = 1;
     return 0;
