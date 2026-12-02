@@ -58,6 +58,11 @@ static inline int syscall_priv_allowed(uint32_t cap)
  * 这里按字符串长度复制、强制 NUL 结尾，超长路径直接拒绝（不静默截断）。 */
 static void print_syscall_number(int64_t v);
 
+/* SYS-04a: 相对路径在 syscall 边界统一解析成绝对路径。
+ * copy_user_path 是所有 64 位路径类 syscall 的唯一入口，cwd 只在这里拼一次，
+ * 后面的 open/stat/unlink/mkdir/exec 不需要各自再认一遍相对路径。 */
+static int fs_resolve_user_path(char *dst, size_t dstsz, const char *src);
+
 /* KERNEL_SCOPE §5-5 第 1 步: 去 static —— 搬出去的 fs 业务函数也要用同一份
  * "从用户态拷路径"实现。路径拷贝是 syscall 的边界动作, 归 syscall 层所有，
  * 但实现得跨文件可见。 */
@@ -66,6 +71,10 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
     if (!dst || dstsz < 2 || !user_path) return -1;
     int n = copy_str_from_user(dst, user_path, dstsz);
     if (n < 0 || (size_t)n >= dstsz - 1) {
+        dst[0] = 0;
+        return -1;
+    }
+    if (fs_resolve_user_path(dst, dstsz, dst) < 0) {
         dst[0] = 0;
         return -1;
     }
@@ -227,6 +236,7 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
 #define HEPU_EMFILE   (-24)
 #define HEPU_ENOSPC   (-28)
 #define HEPU_EPIPE    (-32)
+#define HEPU_ERANGE   (-34)
 #define HEPU_ENOSYS   (-38)
 
 #define MAX_FILES 16
@@ -242,11 +252,23 @@ extern int ext2_64_create_file(const char *path);
 typedef struct {
     int used;
     char path[256];
-    int offset;
+    int offset;        /* 旧镜像字段，offset 真源在 open_desc_t，见 SYS-04a */
     int mode;  /* 0=read, 1=write, 2=read/write */
     int is_pipe;       /* V0.20.18: 是否管道 */
     int pipe_buf;      /* pipe buffer id */
+    int desc;          /* SYS-04a: open file description 下标，-1=无 */
+    int fd_flags;      /* SYS-04a: FD_CLOEXEC 等 fd 级标志 */
+    int status_flags;  /* SYS-04a: O_NONBLOCK 等 status flag */
 } sys_file_t;
+
+/* SYS-04a: dup() 必须共享同一个 open file description 的 offset，而不是复制
+ * 一份 offset。fd 表项只保存 desc 下标；desc 带引用计数，最后一个 close 释放。
+ * 表大小与 fd 表总槽位一致，静态分配，避免 syscall 路径再引入分配失败分支。 */
+typedef struct {
+    int used;
+    int refs;
+    int offset;
+} open_desc_t;
 
 /* V0.20.18: 简单管道缓冲 */
 #define MAX_PIPES 4
@@ -264,8 +286,15 @@ static pipe_t g_pipes[MAX_PIPES];
  * 下标 = 当前用户进程槽位（user_process.c 的 MAX_USER_PROCS=8），最后一张表给
  * "无当前用户进程"（内核上下文）。fork 子线程共享父进程的槽位，行为与之前一致。 */
 #define MAX_FD_TABLES 9
+#define MAX_OPEN_DESCS (MAX_FD_TABLES * MAX_FILES)
 extern int user_process_get_current_slot(void);
 static sys_file_t sys_files_tbl[MAX_FD_TABLES][MAX_FILES];
+static open_desc_t g_open_descs[MAX_OPEN_DESCS];
+
+/* SYS-04a: 每进程槽位一个 cwd。进程槽位释放时由 syscall_fd_table_reset
+ * 一并复位，避免槽位复用把上一个进程的 cwd 带给下一个进程。 */
+static char g_cwd[MAX_FD_TABLES][256];
+static spinlock_t g_cwd_lock;
 
 static inline int fd_table_index(void)
 {
@@ -289,14 +318,82 @@ static spinlock_t g_pipe_lock;
 static spinlock_t g_disk_lock;
 static volatile int g_fd_lock_holder = -1;   /* 诊断：持锁时的 fd 表下标 */
 
+/* SYS-04a: open file description 的分配 / 释放。调用方必须已持有 g_fd_lock。 */
+static int open_desc_alloc_locked(void)
+{
+    for (int i = 0; i < MAX_OPEN_DESCS; i++) {
+        if (!g_open_descs[i].used) {
+            g_open_descs[i].used = 1;
+            g_open_descs[i].refs = 1;
+            g_open_descs[i].offset = 0;
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void open_desc_get_locked(int desc)
+{
+    if (desc >= 0 && desc < MAX_OPEN_DESCS && g_open_descs[desc].used)
+        g_open_descs[desc].refs++;
+}
+
+static void open_desc_put_locked(int desc)
+{
+    if (desc < 0 || desc >= MAX_OPEN_DESCS || !g_open_descs[desc].used) return;
+    if (--g_open_descs[desc].refs <= 0) {
+        g_open_descs[desc].used = 0;
+        g_open_descs[desc].refs = 0;
+        g_open_descs[desc].offset = 0;
+    }
+}
+
+static int fd_offset_get_locked(int ti, int fd)
+{
+    if (fd < 0 || fd >= MAX_FILES) return 0;
+    int desc = sys_files_tbl[ti][fd].desc;
+    if (desc >= 0 && desc < MAX_OPEN_DESCS && g_open_descs[desc].used)
+        return g_open_descs[desc].offset;
+    return sys_files_tbl[ti][fd].offset;
+}
+
+static int fd_offset_set_locked(int ti, int fd, int off)
+{
+    if (fd < 0 || fd >= MAX_FILES) return -1;
+    int desc = sys_files_tbl[ti][fd].desc;
+    if (desc >= 0 && desc < MAX_OPEN_DESCS && g_open_descs[desc].used) {
+        g_open_descs[desc].offset = off;
+        return 0;
+    }
+    sys_files_tbl[ti][fd].offset = off;
+    return 0;
+}
+
+static void fd_release_desc_locked(int ti, int fd)
+{
+    if (fd < 0 || fd >= MAX_FILES) return;
+    open_desc_put_locked(sys_files_tbl[ti][fd].desc);
+    sys_files_tbl[ti][fd].desc = -1;
+}
+
 /* 进程退出/被终止时清空该槽位的 fd 表（由 user_process_release 调用） */
 void syscall_fd_table_reset(int slot)
 {
     if (slot < 0 || slot >= MAX_FD_TABLES - 1) return;
     /* SB-11: 复位与并发使用互斥（该槽已被判死，但另一核可能还在 close 路上） */
     uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
-    for (int i = 0; i < MAX_FILES; i++) sys_files_tbl[slot][i].used = 0;
+    for (int i = 0; i < MAX_FILES; i++) {
+        fd_release_desc_locked(slot, i);
+        sys_files_tbl[slot][i].used = 0;
+        sys_files_tbl[slot][i].fd_flags = 0;
+        sys_files_tbl[slot][i].status_flags = 0;
+    }
     spinlock_unlock_irqrestore(&g_fd_lock, f);
+
+    uint64_t cf = spinlock_lock_irqsave(&g_cwd_lock);
+    g_cwd[slot][0] = '/';
+    g_cwd[slot][1] = 0;
+    spinlock_unlock_irqrestore(&g_cwd_lock, cf);
 }
 
 static int syscall_initialized = 0;
@@ -351,7 +448,7 @@ int fs_fd_snapshot(int fd, fs_fd_info_t *out)
         out->mode    = sys_files_tbl[ti][fd].mode;
         out->is_pipe = sys_files_tbl[ti][fd].is_pipe;
         out->pipe_buf = sys_files_tbl[ti][fd].pipe_buf;
-        out->offset  = (int64_t)sys_files_tbl[ti][fd].offset;
+        out->offset  = (int64_t)fd_offset_get_locked(ti, fd);
     }
     g_fd_lock_holder = -1;
     spinlock_unlock_irqrestore(&g_fd_lock, f);
@@ -370,7 +467,7 @@ int fs_fd_set_offset(int fd, int64_t off)
     g_fd_lock_holder = ti;
     int ok = 0;
     if (sys_files_tbl[ti][fd].used && !sys_files_tbl[ti][fd].is_pipe) {
-        sys_files_tbl[ti][fd].offset = (int)off;
+        fd_offset_set_locked(ti, fd, (int)off);
         ok = 1;
     }
     g_fd_lock_holder = -1;
@@ -396,14 +493,97 @@ static int sys_strlen(const char *s) {
     return i;
 }
 
+/* SYS-04a: 把 cwd + 用户路径拼成绝对路径，并消掉 "." / ".." / 重复斜杠。
+ * 入口路径已经在 copy_user_path 里按 256 字节上限校验，这里 full 用 512
+ * 足够容纳 cwd(255) + 相对路径(255) + 分隔符。返回 -1 表示路径为空或结果
+ * 超过目标缓冲；调用方统一映射为 EFAULT/ENOENT。 */
+static int fs_resolve_user_path(char *dst, size_t dstsz, const char *src)
+{
+    char full[512];
+    size_t fi = 0;
+    char cwd[256];
+    int ti;
+    int have_cwd = 0;
+
+    if (!dst || dstsz < 2 || !src || !src[0]) return -1;
+
+    /* 先拷贝 cwd，再释放锁；后续归一化不持锁，避免路径解析拖住 chdir。 */
+    if (syscall_initialized) {
+        ti = fd_table_index();
+        uint64_t cf = spinlock_lock_irqsave(&g_cwd_lock);
+        int n = 0;
+        while (g_cwd[ti][n] && n < 255) { cwd[n] = g_cwd[ti][n]; n++; }
+        cwd[n] = 0;
+        have_cwd = 1;
+        spinlock_unlock_irqrestore(&g_cwd_lock, cf);
+    }
+    if (!have_cwd || cwd[0] != '/') {
+        cwd[0] = '/';
+        cwd[1] = 0;
+    }
+
+    if (src[0] == '/') {
+        while (src[fi] && fi + 1 < sizeof(full)) { full[fi] = src[fi]; fi++; }
+    } else {
+        size_t ci = 0;
+        while (cwd[ci] && fi + 1 < sizeof(full)) { full[fi++] = cwd[ci++]; }
+        if (fi + 1 < sizeof(full)) full[fi++] = '/';
+        size_t si = 0;
+        while (src[si] && fi + 1 < sizeof(full)) { full[fi++] = src[si++]; }
+        if (src[si]) return -1;
+    }
+    if (fi + 1 >= sizeof(full)) return -1;
+    full[fi] = 0;
+
+    /* 归一化：输出永远以 '/' 开头；".." 回退到上一级，根目录的 ".." 保持根。 */
+    size_t o = 0;
+    if (dstsz < 2) return -1;
+    dst[o++] = '/';
+    const char *p = full;
+    while (*p) {
+        while (*p == '/') p++;
+        if (!*p) break;
+        const char *start = p;
+        while (*p && *p != '/') p++;
+        size_t n = (size_t)(p - start);
+        if (n == 1 && start[0] == '.') continue;
+        if (n == 2 && start[0] == '.' && start[1] == '.') {
+            while (o > 1 && dst[o - 1] != '/') o--;
+            if (o > 1) o--;
+            continue;
+        }
+        if (o > 1) {
+            if (o + 1 >= dstsz) return -1;
+            dst[o++] = '/';
+        }
+        if (o + n >= dstsz) return -1;
+        for (size_t i = 0; i < n; i++) dst[o++] = start[i];
+    }
+    dst[o] = 0;
+    return 0;
+}
+
 /* 初始化系统调用 */
 void syscall64_full_init(void)
 {
     spinlock_init(&g_fd_lock);
     spinlock_init(&g_pipe_lock);
-    for (int t = 0; t < MAX_FD_TABLES; t++)
-        for (int i = 0; i < MAX_FILES; i++)
+    spinlock_init(&g_cwd_lock);
+    for (int t = 0; t < MAX_FD_TABLES; t++) {
+        for (int i = 0; i < MAX_FILES; i++) {
             sys_files_tbl[t][i].used = 0;
+            sys_files_tbl[t][i].desc = -1;
+            sys_files_tbl[t][i].fd_flags = 0;
+            sys_files_tbl[t][i].status_flags = 0;
+        }
+        g_cwd[t][0] = '/';
+        g_cwd[t][1] = 0;
+    }
+    for (int i = 0; i < MAX_OPEN_DESCS; i++) {
+        g_open_descs[i].used = 0;
+        g_open_descs[i].refs = 0;
+        g_open_descs[i].offset = 0;
+    }
     /* P3-6: VFS 抽象层挂载表初始化（后端 lookup 在调用时才检查 ext2 是否挂载，
      * 顺序不依赖此处先于 ext2 mount）。 */
     { vfs64_init(); }
@@ -625,6 +805,8 @@ int fs_fd_alloc(const char *kpath, int mode)
     g_fd_lock_holder = ti;
     for (int i = FS_FD_ALLOC_START; i < MAX_FILES; i++) {
         if (!sys_files_tbl[ti][i].used) {
+            int desc = open_desc_alloc_locked();
+            if (desc < 0) break;   /* desc 池满：明确失败，不伪造独立 offset */
             sys_files_tbl[ti][i].used = 1;
             int len = sys_strlen(kpath);
             if (len > 255) len = 255;
@@ -632,6 +814,9 @@ int fs_fd_alloc(const char *kpath, int mode)
             sys_files_tbl[ti][i].path[len] = 0;
             sys_files_tbl[ti][i].offset = 0;
             sys_files_tbl[ti][i].mode = mode;
+            sys_files_tbl[ti][i].desc = desc;
+            sys_files_tbl[ti][i].fd_flags = 0;
+            sys_files_tbl[ti][i].status_flags = 0;
             /* 复用槽位必须清掉上一位使用者的管道标记，否则 close 掉的
              * 管道 fd 会被下一次 open 当成管道读，普通文件读到空管道。 */
             sys_files_tbl[ti][i].is_pipe = 0;
@@ -655,9 +840,12 @@ int fs_fd_release(int fd)
     g_fd_lock_holder = ti;
     int ok = 0;
     if (sys_files_tbl[ti][fd].used) {
+        fd_release_desc_locked(ti, fd);
         sys_files_tbl[ti][fd].used = 0;
         sys_files_tbl[ti][fd].is_pipe = 0;
         sys_files_tbl[ti][fd].pipe_buf = -1;
+        sys_files_tbl[ti][fd].fd_flags = 0;
+        sys_files_tbl[ti][fd].status_flags = 0;
         ok = 1;
     }
     g_fd_lock_holder = -1;
@@ -666,8 +854,9 @@ int fs_fd_release(int fd)
 }
 
 /* dup/dup2/dup3/fcntl(F_DUPFD) 共用：在锁内复制一条 fd 表项。
- * 只复制本层已有的 path/offset/mode/is_pipe/pipe_buf；不复制管道
- * readers/writers 计数（当前内核没有按 fd 引用计数关闭管道，见 P0-4 边界）。
+ * SYS-04a: 复制的是 fd 表项 + 对同一个 open file description 加引用；
+ * offset 留在 desc 里，因此 dup 出来的两个 fd 共享读位置，close 一个不会
+ * 把另一个的 offset 清零。newfd 被覆盖时先释放它原来的 desc。
  * newfd < 0 表示找最小空闲号（从 FS_FD_STDIO_RESERVED 开始）；否则覆盖 newfd。
  */
 static int fd_dup_to(int oldfd, int newfd)
@@ -688,8 +877,12 @@ static int fd_dup_to(int oldfd, int newfd)
         }
         if (newfd >= 0) {
             if (newfd != oldfd) {
+                fd_release_desc_locked(ti, newfd);
                 sys_files_tbl[ti][newfd] = sys_files_tbl[ti][oldfd];
                 sys_files_tbl[ti][newfd].used = 1;
+                open_desc_get_locked(sys_files_tbl[ti][newfd].desc);
+                /* POSIX: dup/dup2/F_DUPFD 生成的新 fd 清 FD_CLOEXEC。 */
+                sys_files_tbl[ti][newfd].fd_flags = 0;
             }
             out = newfd;
         } else {
@@ -800,11 +993,38 @@ static int64_t do_chown_path(const char *kpath, int owner, int group)
     return 0;
 }
 
-/* sys_chdir: 还没有进程级 cwd，也没有相对路径解析；不要伪装成功。
- * 真正的 chdir 需要先把 cwd 放进 user_process 槽位，并让 fs_do_open /
- * 目录类 syscall 统一做相对路径拼接；在那之前明确返回 ENOSYS。 */
+/* sys_chdir: SYS-04a 起有每进程槽位 cwd。路径先过 copy_user_path（相对路径
+ * 会按旧 cwd 拼成绝对路径并归一化），再用 VFS/ext2 校验确实是目录。
+ * 目录不存在回 ENOENT，存在但不是目录回 ENOTDIR；不把失败伪装成成功。 */
 static int64_t sys_chdir(const char *path) {
-    (void)path; return HEPU_ENOSYS;
+    char kpath[256];
+    if (copy_user_path(kpath, sizeof(kpath), path) < 0) return HEPU_EFAULT;
+    if (!kpath[0]) return HEPU_ENOENT;
+
+    struct vfs_node node;
+    int is_dir = 0;
+    if (vfs64_lookup(kpath, &node) == 0) {
+        if (node.type != VFS_DIR) return HEPU_ENOTDIR;
+        is_dir = 1;
+    } else {
+        uint32_t sz = 0;
+        uint8_t e2isdir = 0;
+        extern int ext2_64_stat(const char *path, uint32_t *size, uint8_t *isdir);
+        if (ext2_64_stat(kpath, &sz, &e2isdir) == 0) {
+            if (!e2isdir) return HEPU_ENOTDIR;
+            is_dir = 1;
+        }
+    }
+    if (!is_dir) return HEPU_ENOENT;
+
+    int ti = fd_table_index();
+    uint64_t cf = spinlock_lock_irqsave(&g_cwd_lock);
+    int n = sys_strlen(kpath);
+    if (n > 255) n = 255;
+    sys_memcpy(g_cwd[ti], kpath, n);
+    g_cwd[ti][n] = 0;
+    spinlock_unlock_irqrestore(&g_cwd_lock, cf);
+    return 0;
 }
 
 /* sys_dup: 复制 fd 表项，返回最小空闲 fd（从 stdio 保留槽位 3 起）。 */
@@ -1265,11 +1485,19 @@ static int64_t sys_seccomp(unsigned int op, unsigned int flags, uint64_t args)
     }
 }
 static int64_t sys_dup3(int oldfd, int newfd, int flags) {
-    /* Linux dup3 只允许 flags=0 或 O_CLOEXEC；本内核没有 fd 级 close-on-exec，
-     * 传 O_CLOEXEC 时明确拒绝，而不是静默丢掉标志。 */
-    if (flags != 0) return HEPU_EINVAL;
+    /* SYS-04a: dup3 只允许 flags=0 或 O_CLOEXEC；O_CLOEXEC 会落到新 fd 的
+     * fd_flags（dup 本身清位，所以复制后再显式置位）。 */
+    if (flags != 0 && flags != 02000000) return HEPU_EINVAL;
     if (oldfd == newfd) return HEPU_EINVAL;
-    return fd_dup_to(oldfd, newfd);
+    int64_t rc = fd_dup_to(oldfd, newfd);
+    if (rc >= 0 && flags == 02000000) {
+        uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
+        int ti = fd_table_index();
+        if (sys_files_tbl[ti][(int)rc].used)
+            sys_files_tbl[ti][(int)rc].fd_flags |= 1;
+        spinlock_unlock_irqrestore(&g_fd_lock, f);
+    }
+    return rc;
 }
 static int64_t sys_select(int nfds, uint64_t readfds, uint64_t writefds, uint64_t exceptfds, uint64_t timeout) {
     return select64_impl(nfds, readfds, writefds, exceptfds, timeout);
@@ -1728,9 +1956,13 @@ static int64_t sys_readlink(const char *path, uint64_t buf, int64_t bufsiz) {
 }
 
 /* V0.20.49 / P0-4: fcntl 只接真实支持的子集。
- * F_DUPFD 复制 fd；F_GETFL 返回访问模式；F_GETFD 当前没有 FD_CLOEXEC 状态，
- * 恒为 0；F_SETFD/F_SETFL 带非零标志时明确 ENOSYS，不静默假装成功。
- * 记录锁、信号 owner、pipe size 等未实现的命令返回 EINVAL。 */
+ * SYS-04a: F_GETFD/F_SETFD 现在保存 FD_CLOEXEC；F_GETFL/F_SETFL 保存
+ * O_NONBLOCK。F_DUPFD 走 fd_dup_to，dup 出来的 fd 与源 fd 共享 open file
+ * description 的 offset（见 open_desc_t）。
+ * 记录锁、信号 owner、pipe size 等未实现的命令返回 EINVAL。
+ * 边界：execve 当前是“创建新进程”的 spawn 语义，新进程不继承父 fd 表，
+ * 因此 FD_CLOEXEC 的“执行时关闭”动作没有实际可关闭对象；这里只保证
+ * set/get 语义和 dup 清位，不伪造 exec 关闭日志。 */
 static int64_t sys_fcntl(int fd, int cmd, int64_t arg) {
     if (fd < 0 || fd >= MAX_FILES) return HEPU_EBADF;
     fs_fd_info_t fi;
@@ -1739,16 +1971,57 @@ static int64_t sys_fcntl(int fd, int cmd, int64_t arg) {
     case 0: /* F_DUPFD */
         return fd_dup_to(fd, arg < FS_FD_STDIO_RESERVED ? -1 : (int)arg);
     case 1: /* F_GETFD */
-        return fs_fd_snapshot(fd, &fi) == 0 ? 0 : HEPU_EBADF;
+        {
+            uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
+            int ti = fd_table_index();
+            int64_t out = HEPU_EBADF;
+            if (sys_files_tbl[ti][fd].used)
+                out = sys_files_tbl[ti][fd].fd_flags & 1; /* FD_CLOEXEC */
+            spinlock_unlock_irqrestore(&g_fd_lock, f);
+            return out;
+        }
     case 2: /* F_SETFD */
-        if (fs_fd_snapshot(fd, &fi) != 0) return HEPU_EBADF;
-        return arg == 0 ? 0 : HEPU_ENOSYS; /* FD_CLOEXEC 尚无 exec 接管 */
+        {
+            if (arg & ~1LL) return HEPU_EINVAL;
+            uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
+            int ti = fd_table_index();
+            int64_t out = HEPU_EBADF;
+            if (sys_files_tbl[ti][fd].used) {
+                if (arg & 1) sys_files_tbl[ti][fd].fd_flags |= 1;
+                else sys_files_tbl[ti][fd].fd_flags &= ~1;
+                out = 0;
+            }
+            spinlock_unlock_irqrestore(&g_fd_lock, f);
+            return out;
+        }
     case 3: /* F_GETFL */
         if (fs_fd_snapshot(fd, &fi) != 0) return HEPU_EBADF;
-        return fi.mode;
+        {
+            uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
+            int ti = fd_table_index();
+            int64_t out = HEPU_EBADF;
+            if (sys_files_tbl[ti][fd].used)
+                out = (int64_t)(sys_files_tbl[ti][fd].mode |
+                                sys_files_tbl[ti][fd].status_flags);
+            spinlock_unlock_irqrestore(&g_fd_lock, f);
+            return out;
+        }
     case 4: /* F_SETFL */
-        if (fs_fd_snapshot(fd, &fi) != 0) return HEPU_EBADF;
-        return arg == 0 ? 0 : HEPU_ENOSYS; /* O_NONBLOCK/O_APPEND 尚无运行时开关 */
+        {
+            /* 只接 O_NONBLOCK（00004000）；其余 status 位没有运行时语义，
+             * 明确 EINVAL，避免“设置成功但行为不变”的假象。 */
+            if (arg & ~00004000LL) return HEPU_EINVAL;
+            uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
+            int ti = fd_table_index();
+            int64_t out = HEPU_EBADF;
+            if (sys_files_tbl[ti][fd].used) {
+                sys_files_tbl[ti][fd].status_flags =
+                    (int)(arg & 00004000LL);
+                out = 0;
+            }
+            spinlock_unlock_irqrestore(&g_fd_lock, f);
+            return out;
+        }
     default:
         return HEPU_EINVAL;
     }
@@ -1864,10 +2137,18 @@ static int64_t sys_pipe(int *fds) {
     sys_files[rfd].is_pipe = 1;
     sys_files[rfd].pipe_buf = pid;
     sys_files[rfd].mode = 0;
+    sys_files[rfd].desc = -1;
+    sys_files[rfd].offset = 0;
+    sys_files[rfd].fd_flags = 0;
+    sys_files[rfd].status_flags = 0;
     sys_files[wfd].used = 1;
     sys_files[wfd].is_pipe = 1;
     sys_files[wfd].pipe_buf = pid;
     sys_files[wfd].mode = 1;
+    sys_files[wfd].desc = -1;
+    sys_files[wfd].offset = 0;
+    sys_files[wfd].fd_flags = 0;
+    sys_files[wfd].status_flags = 0;
 
     /* 写回用户空间；失败则回滚已分配的管道与 fd，避免泄漏 */
     if (copy_to_user(&fds[0], &rfd, sizeof(int)) != 0 ||
@@ -2515,7 +2796,7 @@ static int64_t sys_lseek(int fd, int64_t offset, int whence)
         spinlock_unlock_irqrestore(&g_fd_lock, f);
         return -1;
     }
-    int64_t cur = sys_files_tbl[ti][fd].offset;
+    int64_t cur = (int64_t)fd_offset_get_locked(ti, fd);
     switch (whence) {
         case 0: /* SEEK_SET */
             newpos = offset;
@@ -2541,7 +2822,7 @@ static int64_t sys_lseek(int fd, int64_t offset, int whence)
         spinlock_unlock_irqrestore(&g_fd_lock, f);
         return -1;
     }
-    sys_files_tbl[ti][fd].offset = (int)newpos;
+    fd_offset_set_locked(ti, fd, (int)newpos);
     g_fd_lock_holder = -1;
     spinlock_unlock_irqrestore(&g_fd_lock, f);
     return newpos;
@@ -2570,16 +2851,25 @@ static int64_t sys_rename(const char *oldpath, const char *newpath)
     return -1;
 }
 
-/* sys_getcwd - 获取当前工作目录 */
+/* sys_getcwd - 获取当前工作目录（SYS-04a：来自每进程槽位 cwd） */
 static int64_t sys_getcwd(char *buf, size_t size)
 {
-    if (!buf || size == 0) return -1;
-    /* 简化：返回根目录 */
-    const char *cwd = "/";
-    size_t len = 1;
-    if (size < len + 1) return -1;
-    if (copy_to_user(buf, cwd, len + 1) != 0) return -1;
-    return (int64_t)buf;
+    if (!buf || size == 0) return HEPU_EFAULT;
+    char cwd[256];
+    int ti = fd_table_index();
+    uint64_t cf = spinlock_lock_irqsave(&g_cwd_lock);
+    int n = 0;
+    while (g_cwd[ti][n] && n < 255) { cwd[n] = g_cwd[ti][n]; n++; }
+    cwd[n] = 0;
+    spinlock_unlock_irqrestore(&g_cwd_lock, cf);
+    if (cwd[0] != '/') {
+        cwd[0] = '/';
+        cwd[1] = 0;
+        n = 1;
+    }
+    if (size < (size_t)n + 1) return HEPU_ERANGE;
+    if (copy_to_user(buf, cwd, (size_t)n + 1) != 0) return HEPU_EFAULT;
+    return (int64_t)(uintptr_t)buf;
 }
 
 /* 系统调用函数指针类型（统一6参数） */

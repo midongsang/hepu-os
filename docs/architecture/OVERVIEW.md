@@ -58,9 +58,10 @@ supersedes: null
 │  原生号表 syscall_table[SYSCALL_MAX]                       │
 │  Linux x86_64 兼容翻译 linux_map[350]（按进程 env_type 判定）│
 │  已接入：fork/execve( spawn 语义 )/waitpid/select/creat/dup/    │
-│          ioctl/readv/clock_gettime/clock_nanosleep/socket 组/...│
-│  明确 ENOSYS：sigprocmask、link/readlink、chdir、vfork、       │
-│                mlock/madvise/...                              │
+│          chdir/getcwd/ioctl/readv/clock_gettime/               │
+│          clock_nanosleep/socket 组/...                          │
+│  明确 ENOSYS：sigprocmask、link/readlink、vfork、               │
+│                mlock/madvise/...                                │
 ├──────────────────────────────────────────────────────────┤
 │                    单体内核层（全部直链 hepu-kernel64.bin）  │
 │  ┌────────────┐ ┌─────────────┐ ┌─────────────────┐      │
