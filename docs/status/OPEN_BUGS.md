@@ -13,17 +13,21 @@ source_of_truth: kernel/arch/x86_64/
 > [`docs/history/OPEN_BUGS_HISTORY_2026-12-01.md`](../history/OPEN_BUGS_HISTORY_2026-12-01.md)。
 > 状态口径同 `docs/status/DOC_FACT_CORRECTION_2026-12-02.md`：源码存在、编入构建、调用链可达、运行证据四层全过才算可用。
 
+## 2026-12-02 关闭
+
+- `SYS-02` `rt_sigreturn` 用户现场恢复：已实现 `sa_restorer` 保存、用户栈 `hepu_sigframe64_t` 构造、`rt_sigreturn` 读回并恢复完整 GPR/RIP/RSP/RFLAGS；`sig_test` 在 UP 与 SMP2 均通过 64 位门禁。证据 `docs/status/evidence-p04b-signal-2026-12-02/`。
+
 ## P0 当前阻塞
 
 | 编号 | 问题 | 现状 / 边界 | 下一步与证据 |
 |---|---|---|---|
-| SYS-02 | **`rt_sigreturn` 无法恢复用户现场** | `sys_rt_sigreturn` 明确返回 `ENOSYS`；`process64_deliver_signals` 只改返回 RIP/RDI，没有在用户栈构造 `sigcontext`，handler 返回会失控 | 实现用户栈 trampoline/sa_restorer 与 sigcontext 保存/恢复；参考 `kernel/arch/x86_64/process64_full.c`、`syscall64_full.c` |
-| SYS-03 | **SMP2 同核阻塞 `wait4` 占住 CPU** | fork 子进程与父进程同核时，父进程阻塞 `wait4` 在本核自旋，子进程得不到调度；`wait4_test` 只在 UP 路径跑 | 改成可调度阻塞（让出/睡眠等待 ZOMBIE 唤醒），再补 SMP2 同核探针；参考 `sys_waitpid` UP 路径 |
+| SYS-03 | **SMP2 同核阻塞 `wait4` 占住 CPU** | fork 子进程与父进程同核时，父进程阻塞 `wait4` 在本核自旋，子进程得不到调度；`wait4_test` 只在 UP 路径跑。尝试把 UP 的私有栈直接切换推广到 SMP2 同核，在 `forktest` 上复现挂起，已回退，未把半成品留在门禁 | 需改成真正的可调度阻塞：父进程入阻塞队列/等待 ZOMBIE 唤醒，而不是在 syscall 栈上复制上下文；补 SMP2 同核 `wait4` 探针；参考 `sys_waitpid`、`process64_up_wait_switch` |
 
 ## P1 功能 / 验证缺口
 
 | 编号 | 问题 | 现状 / 边界 | 下一步与证据 |
 |---|---|---|---|
+| SYS-06 | **fork 子进程没有独立用户信号身份** | fork 子进程借用父进程的 `user_process` 槽运行，`getpid()` 仍返回父 PID；`user_process_find(child_pid)` 找不到槽，父进程向子进程发 `SIGUSR1` 不会形成 pending。P0-4b 只验证了 self-kill | 给 fork 子进程分配独立 `user_process` 槽与 PID，再补 parent→child 信号探针；在此之前不宣称 fork 子进程支持完整信号 |
 | SYS-01 | **socket 组全部 ENOSYS** | `socket64.c` 有实现，但 `socket/bind/listen/accept/connect/sendto/recvfrom/shutdown/setsockopt/getsockopt/getsockname/getpeername/socketpair` 均未接 syscall | P1-1 按计划接 `socket64`，补真实 socketpair/connect 探针；`docs/specs/SYSCALL_ABI.md` 已如实标记 |
 | DYN-04 | **动态 glibc 回归未通过** | `/bin/glibchello.elf` 在真实 QEMU 启动中 `vector=0x8` double fault（`rip=0x1001C5`），`gui_test.py --scenario dyn` 无输出；PT_INTERP 路径存在不等于可用 | 重新打开 P1-7；先复现并定位 double fault，再谈动态链接完成；证据 `docs/planning/EPOLL_REGRESSION_2026-11-18.md:36-58` |
 | SYS-04 | **POSIX 语义仍有一批明确 ENOSYS / 降级** | `chdir` 无进程级 cwd/相对路径；`link/readlink` 无硬链接创建路径；`vfork/mlock/madvise/mremap/prlimit64/sigprocmask/set_robust_list/rseq` 明确 ENOSYS；`fcntl` 的 `FD_CLOEXEC/O_NONBLOCK` 未生效；`dup` 不共享 open file description offset | 按真实使用场景逐项补；不要用 `return 0` 冒充成功。清单见 `SYSCALL_ABI.md` 的 ENOSYS 段 |

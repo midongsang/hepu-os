@@ -143,7 +143,7 @@ struct scheduler_ops scheduler_v2_ops = { ... };
 | 文件 | unlink / rmdir / mkdir / rename / stat / fstat / statat / readdir / getdents / chmod / fchmod / chown / symlink / link / readlink / access | | link/readlink 明确 ENOSYS（VFS 无硬链接创建路径） |
 | 工作目录 | chdir / getcwd | | chdir 明确 ENOSYS（无进程级 cwd/相对路径解析） |
 | fd 管理 | dup / dup2 / dup3 / fcntl | | 真实复制 fd 表项；fcntl 的 FD_CLOEXEC/O_NONBLOCK 未生效 |
-| 信号 | kill / tgkill / sigaction / sigprocmask / rt_sigreturn | | sigprocmask、rt_sigreturn 明确 ENOSYS；信号投递未构造用户 sigcontext |
+| 信号 | kill / tgkill / sigaction / rt_sigreturn / sigprocmask | `sigaction` 保存 handler 与 `sa_restorer`；投递在用户栈构造 `hepu_sigframe64_t`，restorer 发 `rt_sigreturn` 后恢复完整现场；`sigprocmask` 仍明确 ENOSYS |
 | 内存 | mmap / munmap / mprotect / brk / mremap / mlock / madvise | | mremap/mlock/madvise 明确 ENOSYS；mmap 起始 0x50000000，writable+NX |
 | 时间 | time / sleep / gettimeofday / clock_gettime / clock_getres / clock_nanosleep | | REALTIME=RTC Unix epoch，MONOTONIC=PIT uptime；nanosleep 支持相对与 TIMER_ABSTIME |
 | 网络 | socket / connect / bind / listen / accept / sendto / recvfrom / shutdown / setsockopt / getsockopt / getsockname / getpeername / socketpair / select / pselect6 | | **socket 组全部明确 ENOSYS，P1-1 接 `socket64`**；select 已接 pselect 核心 |

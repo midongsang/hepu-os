@@ -96,6 +96,9 @@ _Static_assert((__builtin_offsetof(process_t, context) % 16) == 0,
 
 extern void vga_puts(const char *s);
 extern void vga_put_hex(uint64_t val);
+extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
+extern int hepu_is_user_address(uintptr_t addr, size_t size);
+extern uint64_t *syscall64_ustack_slot_ptr(void);
 extern uint64_t pmm64_alloc_page(void);
 extern uint64_t pmm64_alloc_pages(size_t count);
 extern void pmm64_free_page(uint64_t addr);
@@ -1402,87 +1405,61 @@ int process64_get_stats(int pid, uint64_t *runtime, uint64_t *switches, int *pri
     return 0;
 }
 
-/* 设置信号handler */
-void process64_set_signal_handler(int pid, int signum, uint64_t handler) {    for (int i = 0; i < MAX_PROCESSES; i++) {
-        if (processes[i].pid == pid && processes[i].state != PROC_STATE_UNUSED) {
-            if (signum >= 1 && signum < 32) {
-                processes[i].signal_handlers[signum] = handler;
-            }
-            return;
-        }
-    }
+/* 设置信号handler：用户进程状态在 user_process.c，委托过去。 */
+void process64_set_signal_handler(int pid, int signum, uint64_t handler) {
+    extern void user_process_set_signal_handler(int pid, int signum, uint64_t handler);
+    user_process_set_signal_handler(pid, signum, handler);
+}
+
+/* P0-4b: 保存 sa_restorer。handler 返回后必须落到用户态 restorer，
+ * 由 restorer 发 rt_sigreturn；没有 restorer 的 handler 不能安全投递。 */
+void process64_set_signal_restorer(int pid, int signum, uint64_t restorer) {
+    extern void user_process_set_signal_restorer(int pid, int signum, uint64_t restorer);
+    user_process_set_signal_restorer(pid, signum, restorer);
+}
+
+uint64_t process64_get_signal_restorer(int pid, int signum) {
+    extern uint64_t user_process_get_signal_restorer(int pid, int signum);
+    return user_process_get_signal_restorer(pid, signum);
+}
+
+/* P0-4b: rt_sigreturn 把用户栈上的帧交给投递出口应用。
+ * 状态挂在 user_process_t，避免 SMP 下两核互相覆盖全局变量。 */
+int process64_schedule_sigreturn(int pid, const hepu_sigframe64_t *frame) {
+    extern int user_process_schedule_sigreturn(int pid, const hepu_sigframe64_t *frame);
+    return user_process_schedule_sigreturn(pid, frame);
 }
 
 /* 发送信号到进程：设置pending bitmap */
 void process64_send_signal(int pid, int signum) {
-    if (signum < 1 || signum >= 32) return;
-    for (int i = 0; i < MAX_PROCESSES; i++) {
-        if (processes[i].pid == pid && processes[i].state != PROC_STATE_UNUSED) {
-            processes[i].pending_signals |= (1 << signum);
-            return;
-        }
-    }
+    extern void user_process_send_signal(int pid, int signum);
+    user_process_send_signal(pid, signum);
 }
 
 /* 获取当前进程待处理信号位图 */
 int process64_get_pending(int pid) {
-    for (int i = 0; i < MAX_PROCESSES; i++) {
-        if (processes[i].pid == pid && processes[i].state != PROC_STATE_UNUSED) {
-            return processes[i].pending_signals;
-        }
-    }
-    return 0;
+    extern int user_process_get_pending(int pid);
+    return user_process_get_pending(pid);
 }
 
 /* 清除已处理的信号 */
 void process64_clear_pending(int pid, int signum) {
-    if (signum < 1 || signum >= 32) return;
-    for (int i = 0; i < MAX_PROCESSES; i++) {
-        if (processes[i].pid == pid && processes[i].state != PROC_STATE_UNUSED) {
-            processes[i].pending_signals &= ~(1 << signum);
-            return;
-        }
-    }
+    (void)pid; (void)signum;
+    /* P0-4b: 投递路径在 user_process_deliver_signals 内直接清位图，
+     * 该接口保留给旧调用方，不再操作 process_t 的无关表。 */
 }
 
 /* 获取信号handler */
 uint64_t process64_get_handler(int pid, int signum) {
-    if (signum < 1 || signum >= 32) return 0;
-    for (int i = 0; i < MAX_PROCESSES; i++) {
-        if (processes[i].pid == pid && processes[i].state != PROC_STATE_UNUSED) {
-            return processes[i].signal_handlers[signum];
-        }
-    }
-    return 0;
+    extern uint64_t user_process_get_signal_handler(int pid, int signum);
+    return user_process_get_signal_handler(pid, signum);
 }
 
-/* 信号投递：修改内核栈上的返回RIP到signal handler
- * 内核栈布局（rsp=0）：
- *   [rsp+0x48] = rdi (arg1)
- *   [rsp+0x60] = rcx (用户返回RIP)
- * 我们把rcx改成handler地址，rdi改成signum
- */
+/* 信号投递入口：真正的用户进程信号状态在 user_process_t，
+ * 这里只做一层委托，保持 entry_64.S 的调用点不变。 */
 void process64_deliver_signals(uint64_t *kstack) {
-    extern int user_process_get_current_pid(void);
-    int pid = user_process_get_current_pid();
-    int pending = process64_get_pending(pid);
-    if (!pending) return;
-
-    /* 找第一个pending的信号 */
-    for (int sig = 1; sig < 32; sig++) {
-        if (pending & (1 << sig)) {
-            uint64_t handler = process64_get_handler(pid, sig);
-            if (handler && handler != 1) {  /* 1=SIG_IGN, 0=SIG_DFL */
-                /* 修改返回RIP到handler */
-                kstack[0x60/8] = handler;   /* rcx = handler */
-                kstack[0x48/8] = (uint64_t)sig;  /* rdi = signum */
-                /* 清除pending */
-                process64_clear_pending(pid, sig);
-                vga_puts("[SIG] delivered to handler\n");
-            }
-            return;  /* 一次只投一个信号 */
-        }
-    }
+    extern int user_process_deliver_signals(uint64_t *kstack);
+    (void)user_process_deliver_signals(kstack);
 }
 
 /* 修改进程优先级

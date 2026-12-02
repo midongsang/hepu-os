@@ -285,6 +285,9 @@ else
             if [ -f "$PROJECT/user/build/time_test.elf" ]; then
                 echo "write $PROJECT/user/build/time_test.elf /bin/time_test.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
+            if [ -f "$PROJECT/user/build/sig_test.elf" ]; then
+                echo "write $PROJECT/user/build/sig_test.elf /bin/sig_test.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
             # V0.33: Linux 兼容层 PIE 测试程序（宿主 gcc -static-pie 产物）
             if [ -f "$PROJECT/user/apps/linux_pie_demo/linux_pie_demo.elf" ]; then
                 echo "write $PROJECT/user/apps/linux_pie_demo/linux_pie_demo.elf /bin/linux_pie_demo.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null

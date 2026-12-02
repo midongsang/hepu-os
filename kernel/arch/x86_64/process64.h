@@ -7,6 +7,7 @@
 #define HEPU_PROCESS64_H
 
 #include <stdint.h>
+#include "hepu_sig64.h"
 
 #define PROCESS64_MAX_SLOTS 64
 

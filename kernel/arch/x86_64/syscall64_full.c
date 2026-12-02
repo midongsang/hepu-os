@@ -13,6 +13,7 @@
 #include "ext2_shared.h"
 #include "seccomp64.h"
 #include "syscall.h"   /* V0.54.6: 统一 syscall 号（唯一真源） */
+#include "process64.h" /* P0-4b: hepu_sigframe64_t 与信号帧 ABI */
 #include "spinlock.h"
 #include "fs_sys.h"    /* §5-5 第 5 批: fs_fd_info_t 与 fs_do_read/fs_do_write */
 #include "vfs64.h"     /* P3-6: VFS 抽象层分派（readdir 枚举走后端 ops） */
@@ -980,9 +981,33 @@ static int64_t sys_fchmod(int fd, int mode) {
 
 /* V0.20.72: 批量补充桩函数 */
 static int64_t sys_rt_sigreturn(void) {
-    /* 信号投递当前只改返回 RIP，没有在用户栈构造 sigcontext；
-     * 没有可恢复的现场，这里不能假装成功。等信号 trampoline 落地后再实现。 */
-    return HEPU_ENOSYS;
+    /* P0-4b: handler 的 restorer 已发 rt_sigreturn。
+     * handler 返回时 ret 已弹出 pretcode，用户 RSP 指向帧头之后 8 字节；
+     * 帧本身从 user_rsp - 8 开始。读回完整现场后交给投递出口，
+     * 由 process64_deliver_signals 在 sysret 前写回内核栈槽。 */
+    extern uint64_t *syscall64_ustack_slot_ptr(void);
+    extern int user_process_get_current_pid(void);
+    extern int process64_schedule_sigreturn(int pid, const hepu_sigframe64_t *frame);
+
+    uint64_t user_rsp = *syscall64_ustack_slot_ptr();
+    if (user_rsp < 8) return HEPU_EFAULT;
+    uint64_t frame_base = user_rsp - 8;
+
+    hepu_sigframe64_t f;
+    if (!hepu_is_user_address(frame_base, sizeof(f))) return HEPU_EFAULT;
+    if (copy_from_user(&f, (const void *)(uintptr_t)frame_base, sizeof(f)) != 0)
+        return HEPU_EFAULT;
+
+    /* 恢复目标必须是用户地址；RFLAGS 的保留位 bit1 必须为 1。 */
+    if (!hepu_is_user_address(f.rip, 1)) return HEPU_EFAULT;
+    if (!hepu_is_user_address(f.rsp, 1)) return HEPU_EFAULT;
+    if ((f.rflags & 0x2) == 0) return HEPU_EFAULT;
+
+    int pid = user_process_get_current_pid();
+    if (pid <= 0 || process64_schedule_sigreturn(pid, &f) != 0)
+        return HEPU_EFAULT;
+
+    return 0;
 }
 static int64_t sys_accept(int s, uint64_t addr, uint64_t addrlen) { (void)s;(void)addr;(void)addrlen; return HEPU_ENOSYS; }
 static int64_t sys_bind(int s, uint64_t addr, int addrlen) { (void)s;(void)addr;(void)addrlen; return HEPU_ENOSYS; }
@@ -1568,8 +1593,10 @@ struct k_sigaction {
 };
 static int64_t sys_sigaction(int signum, const void *act, void *oldact) {
     extern int user_process_get_current_pid(void);
-    extern void process64_set_signal_handler(int pid, int signum, uint64_t handler);
-    extern uint64_t process64_get_handler(int pid, int signum);
+    extern void user_process_set_signal_handler(int pid, int signum, uint64_t handler);
+    extern uint64_t user_process_get_signal_handler(int pid, int signum);
+    extern void user_process_set_signal_restorer(int pid, int signum, uint64_t restorer);
+    extern uint64_t user_process_get_signal_restorer(int pid, int signum);
     int pid = user_process_get_current_pid();
     if (signum < 1 || signum >= 32) return -1;
 
@@ -1579,14 +1606,17 @@ static int64_t sys_sigaction(int signum, const void *act, void *oldact) {
         uint64_t handler = (uint64_t)kact.sa_handler;
         /* 0=SIG_DFL、1=SIG_IGN 为合法特殊值；其余必须落在用户窗口 */
         if (handler > 1 && !hepu_is_user_address(handler, 1)) return -1;
-        process64_set_signal_handler(pid, signum, handler);
+        if (kact.sa_restorer && !hepu_is_user_address((uint64_t)kact.sa_restorer, 1))
+            return -1;
+        user_process_set_signal_handler(pid, signum, handler);
+        user_process_set_signal_restorer(pid, signum, (uint64_t)kact.sa_restorer);
     }
     if (oldact) {
         struct k_sigaction kold;
         for (int i = 0; i < 16; i++) kold.sa_mask[i] = 0;
-        kold.sa_flags = 0;
-        kold.sa_restorer = 0;
-        kold.sa_handler = (void (*)(int))process64_get_handler(pid, signum);
+        kold.sa_handler = (void (*)(int))user_process_get_signal_handler(pid, signum);
+        kold.sa_restorer = (void (*)(void))user_process_get_signal_restorer(pid, signum);
+        kold.sa_flags = kold.sa_restorer ? 0x04000000 /* SA_RESTORER */ : 0;
         if (copy_to_user(oldact, &kold, sizeof(kold)) != 0) return -1;
     }
     return 0;

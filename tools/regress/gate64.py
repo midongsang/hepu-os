@@ -298,6 +298,16 @@ def run_shell(img, smp, workdir):
         if "[TIME] RESULT: PASS" not in out:
             return fail("time_test failed", serial, qlog.name)
 
+        # P0-4b: sigaction + kill(self) + sa_restorer + rt_sigreturn（UP/SMP2 都跑）。
+        out = kcmd("exec /bin/sig_test.elf", 20)
+        if out is None:
+            return fail("sig_test timeout", serial, qlog.name)
+        if "[SIG] RESULT: PASS" not in out:
+            return fail("sig_test failed", serial, qlog.name)
+        with open(os.path.join(workdir, "sig-smp%d.txt" % smp), "w",
+                  encoding="utf-8") as siglog:
+            siglog.write(out)
+
         # P0-4: wait4 单独在 UP 路径验；SMP2 下 fork 子进程若与父同核，
         # 阻塞 wait4 的自旋会占住该核，是调度器问题，另案处理（OPEN-BUGS）。
         if smp == 1:

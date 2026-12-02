@@ -14,6 +14,7 @@
 #include "uproc.h"
 #include "uproc_loader64.h"
 #include "user_cred.h"
+#include "hepu_sig64.h"
 
 /* V0.13.43: 与 GDT Linux 标准布局一致 (0x18=用户数据, 0x20=用户代码) */
 #define USER_CS 0x20  /* 用户代码段选择子 */
@@ -66,7 +67,11 @@ static int upc_map_page_checked(uint64_t pml4, uint64_t virt, uint64_t phys, uin
 extern int vmm64_page_present(uint64_t pml4, uint64_t virt);
 extern void pmm64_free_page(uint64_t addr);
 extern void kfree(void *ptr);
+extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
+extern int hepu_is_user_address(uintptr_t addr, size_t size);
+extern uint64_t *syscall64_ustack_slot_ptr(void);
 extern uint64_t uaspace_create(uint64_t kernel_pml4, int want_isolation, int *isolated_out);
+int user_process_get_current_pid(void);
 extern int uaspace_free_isolated(uint64_t pml4_phys, uint64_t cur_cr3);
 
 /* 用户地址空间隔离（阶段1，见 docs/security/AUDIT_64BIT.md 漏洞 A、user_aspace64.c）。
@@ -120,6 +125,13 @@ typedef struct {
     uint64_t mem_pages;       /* P1: 本域已计入的物理页（mmap/brk/模块） */
     uint64_t mem_limit_pages; /* P1: 本域内存配额（页），0=不限制 */
     proc_cred_t cred;         /* SEC-04: 本进程凭据（fork 子进程另见快照表） */
+    /* P0-4b: 64 位信号状态。信号只对 ELF 用户进程有意义；内核调度器的
+     * process_t 是另一张表，不能拿它存用户进程的 handler。 */
+    uint64_t signal_handlers[32];
+    uint64_t signal_restorers[32];
+    int pending_signals;
+    int sigreturn_valid;
+    hepu_sigframe64_t sigreturn_frame;
 } user_process_t;
 
 #define MAX_USER_PROCS 8
@@ -230,6 +242,173 @@ static int cred_has_cap(const proc_cred_t *c, uint32_t cap)
         }
     }
     return 1;
+}
+
+/* P0-4b: 槽位复用/exec 时必须清空上一进程的信号状态。 */
+static void user_process_signal_reset(int idx)
+{
+    if (idx < 0 || idx >= MAX_USER_PROCS) return;
+    for (int s = 0; s < 32; s++) {
+        user_procs[idx].signal_handlers[s] = 0;
+        user_procs[idx].signal_restorers[s] = 0;
+    }
+    user_procs[idx].pending_signals = 0;
+    user_procs[idx].sigreturn_valid = 0;
+}
+
+static user_process_t *user_process_find(int pid)
+{
+    if (pid <= 0) return NULL;
+    for (int i = 0; i < MAX_USER_PROCS; i++)
+        if (user_procs[i].active && user_procs[i].pid == pid) return &user_procs[i];
+    return NULL;
+}
+
+void user_process_set_signal_handler(int pid, int signum, uint64_t handler)
+{
+    if (signum < 1 || signum >= 32) return;
+    user_process_t *p = user_process_find(pid);
+    if (p) p->signal_handlers[signum] = handler;
+}
+
+uint64_t user_process_get_signal_handler(int pid, int signum)
+{
+    if (signum < 1 || signum >= 32) return 0;
+    user_process_t *p = user_process_find(pid);
+    return p ? p->signal_handlers[signum] : 0;
+}
+
+void user_process_set_signal_restorer(int pid, int signum, uint64_t restorer)
+{
+    if (signum < 1 || signum >= 32) return;
+    user_process_t *p = user_process_find(pid);
+    if (p) p->signal_restorers[signum] = restorer;
+}
+
+uint64_t user_process_get_signal_restorer(int pid, int signum)
+{
+    if (signum < 1 || signum >= 32) return 0;
+    user_process_t *p = user_process_find(pid);
+    return p ? p->signal_restorers[signum] : 0;
+}
+
+void user_process_send_signal(int pid, int signum)
+{
+    if (signum < 1 || signum >= 32) return;
+    user_process_t *p = user_process_find(pid);
+    if (p) p->pending_signals |= (1 << signum);
+}
+
+int user_process_get_pending(int pid)
+{
+    user_process_t *p = user_process_find(pid);
+    return p ? p->pending_signals : 0;
+}
+
+int user_process_schedule_sigreturn(int pid, const hepu_sigframe64_t *frame)
+{
+    if (!frame) return -1;
+    user_process_t *p = user_process_find(pid);
+    if (!p) return -1;
+    p->sigreturn_frame = *frame;
+    p->sigreturn_valid = 1;
+    return 0;
+}
+
+/* P0-4b: 在 sysret 之前构造/恢复用户信号现场。
+ * 由 process64_deliver_signals 委托调用；本函数直接持有 user_process_t，
+ * 因为真正的用户进程表在 user_process.c，而不是内核调度器的 process_t 表。 */
+int user_process_deliver_signals(uint64_t *kstack)
+{
+    int pid = user_process_get_current_pid();
+    user_process_t *p = user_process_find(pid);
+    if (!p || !kstack) return 0;
+
+    if (p->sigreturn_valid) {
+        hepu_sigframe64_t *f = &p->sigreturn_frame;
+        kstack[0x00/8] = f->r15;
+        kstack[0x08/8] = f->r14;
+        kstack[0x10/8] = f->r13;
+        kstack[0x18/8] = f->r12;
+        kstack[0x20/8] = f->r11;
+        kstack[0x28/8] = f->r10;
+        kstack[0x30/8] = f->r9;
+        kstack[0x38/8] = f->r8;
+        kstack[0x40/8] = f->rbp;
+        kstack[0x48/8] = f->rdi;
+        kstack[0x50/8] = f->rsi;
+        kstack[0x58/8] = f->rdx;
+        kstack[0x60/8] = f->rip;      /* rcx = 用户 RIP */
+        kstack[0x68/8] = f->rbx;
+        kstack[0x70/8] = f->rax;      /* 被中断 syscall 的返回值 */
+        *syscall64_ustack_slot_ptr() = f->rsp;
+        p->sigreturn_valid = 0;
+        vga_puts("[SIG] restored user context\n");
+        return 0;
+    }
+
+    int pending = p->pending_signals;
+    if (!pending) return 0;
+
+    for (int sig = 1; sig < 32; sig++) {
+        if (!(pending & (1 << sig))) continue;
+        uint64_t handler = p->signal_handlers[sig];
+        if (!handler || handler == 1) return 0;  /* SIG_DFL/SIG_IGN 暂不处理 */
+
+        uint64_t restorer = p->signal_restorers[sig];
+        if (!restorer) {
+            vga_puts("[SIG] no restorer, drop signal\n");
+            p->pending_signals &= ~(1 << sig);
+            return 0;
+        }
+
+        uint64_t user_rsp = *syscall64_ustack_slot_ptr();
+        if (user_rsp < sizeof(hepu_sigframe64_t)) {
+            vga_puts("[SIG] user stack too low\n");
+            return 0;
+        }
+
+        uint64_t frame_base = (user_rsp - sizeof(hepu_sigframe64_t)) & ~0xFULL;
+        if (!hepu_is_user_address(frame_base, sizeof(hepu_sigframe64_t))) {
+            vga_puts("[SIG] frame outside user range\n");
+            return 0;
+        }
+
+        hepu_sigframe64_t f;
+        for (uint64_t i = 0; i < sizeof(f); i++) ((uint8_t *)&f)[i] = 0;
+        f.pretcode = restorer;
+        f.r15 = kstack[0x00/8];
+        f.r14 = kstack[0x08/8];
+        f.r13 = kstack[0x10/8];
+        f.r12 = kstack[0x18/8];
+        f.r11 = kstack[0x20/8];
+        f.r10 = kstack[0x28/8];
+        f.r9  = kstack[0x30/8];
+        f.r8  = kstack[0x38/8];
+        f.rbp = kstack[0x40/8];
+        f.rdi = kstack[0x48/8];
+        f.rsi = kstack[0x50/8];
+        f.rdx = kstack[0x58/8];
+        f.rcx = kstack[0x60/8];
+        f.rbx = kstack[0x68/8];
+        f.rax = kstack[0x70/8];
+        f.rip = f.rcx;
+        f.rsp = user_rsp;
+        f.rflags = f.r11;
+
+        if (copy_to_user((void *)(uintptr_t)frame_base, &f, sizeof(f)) != 0) {
+            vga_puts("[SIG] frame copy failed\n");
+            return 0;
+        }
+
+        *syscall64_ustack_slot_ptr() = frame_base;
+        kstack[0x60/8] = handler;       /* rcx = handler */
+        kstack[0x48/8] = (uint64_t)sig; /* rdi = signum */
+        p->pending_signals &= ~(1 << sig);
+        vga_puts("[SIG] delivered to handler\n");
+        return 0;
+    }
+    return 0;
 }
 
 /* 新进程槽默认继承调用者凭据；首次启动（current_user_proc=-1）回落 root。 */
@@ -709,6 +888,7 @@ int user_process_create(const char *name, void (*entry)(void))
     proc->active = 1;       /* 占槽与 pid 同在锁内，避免两核拿到同槽 */
     g_pt_lock_holder = -1;
     spinlock_unlock_irqrestore(&g_proc_table_lock, pt_flags);
+    user_process_signal_reset(idx);   /* P0-4b: 槽位可能复用 */
     user_process_cred_init_slot(idx);   /* SEC-04: 继承调用者凭据，首次启动回落 root */
     proc->env_type = ENV_NATIVE;   /* P1: 内置测试进程属于原生交互域 */
     proc->domain_id = domain64_env_to_id(ENV_NATIVE);
@@ -1037,6 +1217,7 @@ int user_process_create_elf(const char *name, void *code_data, uint64_t code_siz
     proc->active = 1;      /* SB-10: 占槽与 pid 在锁内完成 */
     g_pt_lock_holder = -1;
     spinlock_unlock_irqrestore(&g_proc_table_lock, pt_flags);
+    user_process_signal_reset(idx);   /* P0-4b: exec 不继承旧 handler */
     user_process_cred_init_slot(idx);   /* SEC-04: exec 继承调用者凭据，不重置为 root */
     proc->kill_requested = 0;
     proc->env_type = env_type;   /* V0.33: 进程级 ABI 标记 */
