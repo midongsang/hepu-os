@@ -33,7 +33,7 @@ source_of_truth: null
 | 壁纸布局 | 五种壁纸布局、1920/2560 几何适配 | [`wallpaper-layouts-2026-11-28/`](wallpaper-layouts-2026-11-28/)；2560×1600 内存极限压测未留存，`OPEN_BUGS.md` N-1 保持开放 |
 | 电池 / ACPI / AML | SMBIOS 电池、ACPI AML、EC 字段、`_PSR/_GLK` | [`evidence-battery-2026-11-27/README.md`](evidence-battery-2026-11-27/README.md)、[`evidence-aml-compat-2026-11-27/`](evidence-aml-compat-2026-11-27/) |
 | TLS 1.2 客户端（探针级） | `tls12` ClientHello / ServerHello 解析、TCP 建连 | [`evidence-desktop-gui-2026-11-18/REPORT.md`](evidence-desktop-gui-2026-11-18/REPORT.md) 第 4 节：`tls12: ServerHello parsed OK`，`serial/tls12-probe.txt` |
-| TLS 1.2 完整握手 / 加密 GET | 证书链、RSA 密钥交换、AES-GCM、双向 Finished | ⚠️ 仅有提交 `cab351d` 的提交信息与 `tls12_e2e_selftest.c` 代码，`main_tls_e2e.log` 未随仓库保留；**不作为 ✅ 运行证据** |
+| TLS 1.2 完整握手 / 加密 GET | 证书链、SAN/信任锚校验、RSA 密钥交换、AES-GCM、双向 Finished、`HTTP/1.0 200` | [`evidence-p1-tls12-e2e-2026-12-02/README.md`](evidence-p1-tls12-e2e-2026-12-02/README.md)：`serial.log` 含 `[TLS-E2E] TLS1.2 端到端通过`、`cipher=0x9c`、`解密响应正文 1692 字节`；复跑入口 `tools/tls12_e2e.sh` |
 | 事件日志 | 事件环、`journal`、logd 日期落盘 | [`evidence-open05-2026-11-26/`](evidence-open05-2026-11-26/) |
 | 服务监督 | 失败→退避→重试→healthy、`service list/status` | [`evidence-open06-2026-11-26/`](evidence-open06-2026-11-26/) |
 | 安全能力句柄 | 进程凭据、capability 句柄、ring3 `disk_read` 拒绝 | [`sec04-capability-2026-11-30/`](sec04-capability-2026-11-30/) |
