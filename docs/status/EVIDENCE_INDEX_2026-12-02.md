@@ -18,6 +18,7 @@ source_of_truth: null
 |---|---|---|
 | DOC-03 / OVERVIEW 逐条证据 | OVERVIEW 全部 ✅/⚠️ 的逐条结论、降级原因、64 位串口基线 | [`DOC03_OVERVIEW_EVIDENCE_2026-12-02.md`](DOC03_OVERVIEW_EVIDENCE_2026-12-02.md)；原始串口 [`evidence-doc03-overview-audit-2026-12-02/overview64-serial.txt`](evidence-doc03-overview-audit-2026-12-02/overview64-serial.txt) |
 | 64 位启动 / shell / 桌面 / P0-4 探针 / 时间 ABI | fork/waitpid/wait4、select、creat、dup/fcntl、ioctl、readv、clock_nanosleep、UP/SMP2 文本 shell、SMP2 桌面 | [`evidence-p01-docs-2026-12-02/gate64.txt`](evidence-p01-docs-2026-12-02/gate64.txt)：`GATE64-SHELL smp=1/2 PASS`、`GATE64-DESKTOP smp=2 PASS`、整体 `GATE64: PASS` |
+| 64 位 socket loopback（SYS-01） | socketpair 双向收发、`bind/listen/getsockname`、`connect/accept`、本地 TCP echo；UP/SMP2 均 PASS | [`evidence-sys01-socket64-2026-12-02/README.md`](evidence-sys01-socket64-2026-12-02/README.md)：`serial-smp1.txt`/`serial-smp2.txt` 均含 `SYS-01: PASS`；`gate64.log` 为整体 `GATE64: PASS` |
 | 信号 / `rt_sigreturn` | `sigaction` 保存 `sa_restorer`、用户栈 `hepu_sigframe64_t`、handler 返回恢复完整现场 | [`evidence-p04b-signal-2026-12-02/README.md`](evidence-p04b-signal-2026-12-02/README.md)、[`gate64.txt`](evidence-p04b-signal-2026-12-02/gate64.txt)：`GATE64-SHELL smp=1/2 PASS` 且 `[SIG] RESULT: PASS` |
 | fork 子进程独立信号身份（SYS-06） | 子进程独立 `user_process` 槽/PID、父→子 `SIGUSR1` pending 与 handler、`waitpid` 回收 | [`evidence-p1-sys06-fork-sig-2026-12-02/README.md`](evidence-p1-sys06-fork-sig-2026-12-02/README.md)、[`gate64-full.txt`](evidence-p1-sys06-fork-sig-2026-12-02/gate64-full.txt)：单次整体 `GATE64: PASS`；`fork-sig-smp1/smp2.txt` 均含 `[FSIG] RESULT: PASS` |
 | 动态 glibc 加载（DYN-04） | `/bin/glibchello.elf` 经 `ld.so` + `libc.so.6` 输出 `Hello, World!`；`gui_test.py --scenario dyn`；64 位全量门禁 | [`evidence-p1-dyn04-glibc-2026-12-02/README.md`](evidence-p1-dyn04-glibc-2026-12-02/README.md)：`dyn-hello-run1/2/3.txt` 均含 `Hello, World!` 与退出码 0；`gui-dyn.log` 为 `[PASS]`；`gate64-full.txt` 整体 `GATE64: PASS` |
@@ -44,5 +45,5 @@ source_of_truth: null
 ## 未登记为运行证据的条目
 
 - `gfx_algo`、`window64`、`security64`、`kernel_contracts` 等影子/壳实现没有运行证据，已在 `OVERVIEW/KERNEL` 标 ⚠️ 或“不作为当前实现”。
-- socket 组、`sigprocmask`、`link/readlink`、`chdir` 等明确 ENOSYS，不在 ✅ 范围。
+- `sigprocmask`、`link/readlink`、`chdir` 等明确 ENOSYS，不在 ✅ 范围；socket 组已由 SYS-01 接本机 loopback，见上表。
 - `DOC-03` 降为 ⚠️ 且暂无 64 位运行证据的：自动扩展、三区制挂载、fsck、RTL8139、AHCI、AC97、EHCI、XHCI、USB HID、2.4G 无线 HID、SMEP、SMAP、brk NX、CSPRNG（仅初始化）、PS/2 鼠标（仅初始化）、系统设置（部分）、mbrtool、hello_linux。32 位 KUnit/32 位回归不能替这些条目恢复 64 位 ✅。

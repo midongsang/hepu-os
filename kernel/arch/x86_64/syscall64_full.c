@@ -24,6 +24,7 @@
 #include "display_backend.h"  /* §5-4: fb_desc_t（前台所有权按真实 pitch 算映射长度） */
 #include "event_log.h"        /* OPEN-05: 事件环用户态游标拉取接口 */
 #include "user_cred.h"
+#include "socket64.h"   /* SYS-01: socket 组接内核 loopback 实现 */
 
 int g_running_linux_elf = 0;  /* V0.20.70: 当前是否在运行Linux ABI ELF */
 
@@ -940,30 +941,31 @@ static int64_t sys_sched_yield(void) {
     return 0;
 }
 
-/* P0-4: socket 组暂不接（P1-1 接 socket64）。在此之前一律 ENOSYS，
- * 不允许再返回假 fd / 假成功。 */
+/* SYS-01: socket 组已接 socket64.c 的内核 loopback 实现，不再返回 ENOSYS。
+ * 这是本机 loopback（socketpair + 127.0.0.1 listener），不是网卡 TCP 栈；
+ * 真实网卡收发仍由 e1000/TCP 路径承担，二者边界在 DOC-03 矩阵中分开记录。 */
 static int64_t sys_socket(int domain, int type, int protocol) {
-    (void)domain;(void)type;(void)protocol;
-    return HEPU_ENOSYS;
+    return socket64_socket(domain, type, protocol);
 }
 static int64_t sys_connect(int fd, uint64_t addr, int addrlen) {
-    (void)fd;(void)addr;(void)addrlen;
-    return HEPU_ENOSYS;
+    return socket64_connect((int)fd, (const void *)(uintptr_t)addr, (int)addrlen);
 }
 static int64_t sys_sendto(int fd, uint64_t buf, int len, int flags, uint64_t dest, int destlen) {
-    (void)fd;(void)buf;(void)len;(void)flags;(void)dest;(void)destlen;
-    return HEPU_ENOSYS;
+    return socket64_sendto((int)fd, (const void *)(uintptr_t)buf, (int)len, (int)flags,
+                           (const void *)(uintptr_t)dest, (int)destlen);
 }
 static int64_t sys_recvfrom(int fd, uint64_t buf, int len, int flags, uint64_t src, int *srclen) {
-    (void)fd;(void)buf;(void)len;(void)flags;(void)src;(void)srclen;
-    return HEPU_ENOSYS;
+    return socket64_recvfrom((int)fd, (void *)(uintptr_t)buf, (int)len, (int)flags,
+                             (void *)(uintptr_t)src, srclen);
 }
-static int64_t sys_shutdown(int fd, int how) { (void)fd;(void)how; return HEPU_ENOSYS; }
+static int64_t sys_shutdown(int fd, int how) { return socket64_shutdown((int)fd, (int)how); }
 static int64_t sys_setsockopt(int fd, int level, int optname, uint64_t optval, int optlen) {
-    (void)fd;(void)level;(void)optname;(void)optval;(void)optlen; return HEPU_ENOSYS;
+    return socket64_setsockopt((int)fd, (int)level, (int)optname,
+                               (const void *)(uintptr_t)optval, (int)optlen);
 }
 static int64_t sys_getsockopt(int fd, int level, int optname, uint64_t optval, uint64_t optlen) {
-    (void)fd;(void)level;(void)optname;(void)optval;(void)optlen; return HEPU_ENOSYS;
+    return socket64_getsockopt((int)fd, (int)level, (int)optname,
+                               (void *)(uintptr_t)optval, (int *)(uintptr_t)optlen);
 }
 
 /* V0.20.61: getrusage / wait4 桩 */
@@ -1026,12 +1028,22 @@ static int64_t sys_rt_sigreturn(void) {
 
     return 0;
 }
-static int64_t sys_accept(int s, uint64_t addr, uint64_t addrlen) { (void)s;(void)addr;(void)addrlen; return HEPU_ENOSYS; }
-static int64_t sys_bind(int s, uint64_t addr, int addrlen) { (void)s;(void)addr;(void)addrlen; return HEPU_ENOSYS; }
-static int64_t sys_listen(int s, int backlog) { (void)s;(void)backlog; return HEPU_ENOSYS; }
-static int64_t sys_getsockname(int s, uint64_t addr, uint64_t addrlen) { (void)s;(void)addr;(void)addrlen; return HEPU_ENOSYS; }
-static int64_t sys_getpeername(int s, uint64_t addr, uint64_t addrlen) { (void)s;(void)addr;(void)addrlen; return HEPU_ENOSYS; }
-static int64_t sys_socketpair(int domain, int type, int proto, int fds) { (void)domain;(void)type;(void)proto;(void)fds; return HEPU_ENOSYS; }
+static int64_t sys_accept(int s, uint64_t addr, uint64_t addrlen) {
+    return socket64_accept((int)s, (void *)(uintptr_t)addr, (int *)(uintptr_t)addrlen);
+}
+static int64_t sys_bind(int s, uint64_t addr, int addrlen) {
+    return socket64_bind((int)s, (const void *)(uintptr_t)addr, (int)addrlen);
+}
+static int64_t sys_listen(int s, int backlog) { return socket64_listen((int)s, (int)backlog); }
+static int64_t sys_getsockname(int s, uint64_t addr, uint64_t addrlen) {
+    return socket64_getsockname((int)s, (void *)(uintptr_t)addr, (int *)(uintptr_t)addrlen);
+}
+static int64_t sys_getpeername(int s, uint64_t addr, uint64_t addrlen) {
+    return socket64_getpeername((int)s, (void *)(uintptr_t)addr, (int *)(uintptr_t)addrlen);
+}
+static int64_t sys_socketpair(int domain, int type, int proto, uint64_t fds) {
+    return socket64_socketpair((int)domain, (int)type, (int)proto, (int *)(uintptr_t)fds);
+}
 /* V0.57.1: clone 诚实化（原实现从未生效，且偏移全错）
  *
  * 原实现用一组魔数偏移写 user_process_t：
@@ -2780,7 +2792,7 @@ static int64_t wrap_getpeername(int64_t a1, int64_t a2, int64_t a3, int64_t a4, 
     (void)a4;(void)a5;(void)a6; return sys_getpeername((int)a1,(uint64_t)a2,(uint64_t)a3);
 }
 static int64_t wrap_socketpair(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
-    (void)a5;(void)a6; return sys_socketpair((int)a1,(int)a2,(int)a3,(int)a4);
+    (void)a5;(void)a6; return sys_socketpair((int)a1,(int)a2,(int)a3,(uint64_t)a4);
 }
 static int64_t wrap_clone(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a6; return sys_clone((int)a1,(uint64_t)a2,(uint64_t)a3,(uint64_t)a4,(uint64_t)a5);

@@ -40,12 +40,16 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 - **桌面**：1920×1080、四档 UI 缩放、窗口阴影与圆角、Settings、Terminal、Files、
   Task Manager，以及可上屏的简体中文输入法。
 - **文件与进程**：ext2 读写、VFS、shell 内 `mount/umount`、`fsck` 基础检查；ELF 加载、
-  `clone` 单核共享地址空间线程、**109 个系统调用注册表项**（其中 62 项语义实现、24 项明确
-  ENOSYS；注册≠可用，见 `docs/specs/SYSCALL_ABI.md`）。64 位 dispatch 当前无
-  `SYS_MOUNT/SYS_UMOUNT`，`mount/umount` 不是 POSIX 系统调用。
+  `clone` 单核共享地址空间线程、**109 个系统调用注册表项**（其中 62 项语义实现、36 项外部
+  接线、11 项明确 ENOSYS；注册≠可用，见 `docs/specs/SYSCALL_ABI.md`）。64 位 socket 组已接
+  本机 loopback（socketpair、bind/listen/getsockname、connect/accept、sendto/recvfrom），
+  UP/SMP2 均 `SYS-01: PASS`；64 位 dispatch 当前无 `SYS_MOUNT/SYS_UMOUNT`，
+  `mount/umount` 不是 POSIX 系统调用。
 - **网络**：e1000 上的 DHCP / ARP / ICMP / TCP / DNS / HTTP 端到端链路；TLS 1.2 客户端
   已编入，2026-12-02 QEMU e1000 + slirp 对 `openssl s_server` 完成完整握手并解出
   1692 字节 `HTTP/1.0 200`（`docs/status/evidence-p1-tls12-e2e-2026-12-02/`）；HTTPS 路由未接。
+  64 位 socket syscall 已接本机 loopback（`docs/status/evidence-sys01-socket64-2026-12-02/`），
+  但不等同于 e1000/TCP 网卡栈已打通。
 - **兼容性**：用户态 `ulib` C 库；通过 `PT_INTERP` 启动 glibc `ld-linux` 的路径已打通，
   `/bin/glibchello.elf` 在 64 位 QEMU 连续 3 次输出 `Hello, World!` 且退出码 0
   （DYN-04，证据 `docs/status/evidence-p1-dyn04-glibc-2026-12-02/`）；静态 PIE/Linux ELF 也可运行。

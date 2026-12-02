@@ -58,9 +58,9 @@ supersedes: null
 │  原生号表 syscall_table[SYSCALL_MAX]                       │
 │  Linux x86_64 兼容翻译 linux_map[350]（按进程 env_type 判定）│
 │  已接入：fork/execve( spawn 语义 )/waitpid/select/creat/dup/    │
-│          ioctl/readv/clock_gettime/clock_nanosleep/...        │
-│  明确 ENOSYS：socket 组、sigprocmask、link/readlink、chdir、     │
-│                readlink、chdir、vfork、mlock/madvise/...      │
+│          ioctl/readv/clock_gettime/clock_nanosleep/socket 组/...│
+│  明确 ENOSYS：sigprocmask、link/readlink、chdir、vfork、       │
+│                mlock/madvise/...                              │
 ├──────────────────────────────────────────────────────────┤
 │                    单体内核层（全部直链 hepu-kernel64.bin）  │
 │  ┌────────────┐ ┌─────────────┐ ┌─────────────────┐      │
@@ -164,7 +164,7 @@ supersedes: null
 | 应用 | HTTP/1.0（明文） | ✅ | `net64_http.c` |
 | 应用 | TLS/HTTPS | ⚠️ TLS1.2 完整握手有证据；HTTPS 路由未接线 | `kernel/net/tls12_client.c` 实现真实 ClientHello/证书链/SAN/信任锚/RSA-GCM 记录层；2026-12-02 在 QEMU e1000 + slirp 中对 `openssl s_server` 完成完整握手并解出 1692 字节 `HTTP/1.0 200`，串口 `[TLS-E2E] TLS1.2 端到端通过`（[`evidence-p1-tls12-e2e-2026-12-02`](../status/evidence-p1-tls12-e2e-2026-12-02/README.md)）。`net64_http.c` 仍无 https/443 路由，旧 `tls.c:197` 顶层仍是模拟桩；TLS1.3/ECDSA/ALPN 未做 |
 | 应用 | WebSocket/FTP/SMTP/POP3 | ❌ 不在 64 位构建 | WebSocket 源码仅存于 32 位遗留树 `kernel/net/websocket.c`；FTP/SMTP/POP3 仅用户态样例 `user/apps/{ftp,smtp,pop3}_client/`，均未编入 64 位内核或用户态构建 |
-| Socket API | BSD 兼容 | ⚠️ 注册但未接通 | `socket64.c` 实现存在；64 位 syscall 组 `socket/bind/listen/accept/connect/sendto/recvfrom/...` 当前明确返回 `ENOSYS`，P1-1 再接 `socket64`。注册不等于可用，见 `docs/specs/SYSCALL_ABI.md` |
+| Socket API | BSD 兼容 | ⚠️ 本机 loopback 已接；网卡 TCP 未接 | 64 位 syscall 组已接 `socket64.c`：socketpair、`bind/listen/getsockname`、`connect/accept`、`sendto/recvfrom` 在 `-smp 1/2` 均 `SYS-01: PASS`（[`evidence-sys01-socket64-2026-12-02`](../status/evidence-sys01-socket64-2026-12-02/README.md)）。仍是 32 槽本机 loopback，不是 e1000/TCP 栈；`shutdown/setsockopt/getsockopt` 仅接线未独立验收。见 `docs/specs/SYSCALL_ABI.md` |
 | 可观测 | 链路检测 + 真实速率 | ✅ | 任务管理器 DHCP 绑定状态 + `net_hal_get_stats` DL/UL KB/s |
 
 ### 3.5 图形子系统 ⚠️（主体可用，影子路径已标注）

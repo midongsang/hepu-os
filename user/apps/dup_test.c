@@ -97,7 +97,11 @@ int main(void)
     } else {
         ok &= check("readv open", 0, 1);
     }
-    ok &= check("socket ENOSYS", (long)syscall3(SYS_SOCKET, 2, 1, 0), -38);
+    /* SYS-01: socket 组已接 socket64 loopback，不再断言 ENOSYS；只验证
+     * 调用成功返回可关闭的 fd，避免把“已接线”本身当回归。 */
+    int sk = (int)syscall3(SYS_SOCKET, 2, 1, 0);
+    ok &= check("socket wired", sk >= 0 ? 1 : 0, 1);
+    if (sk >= 0) close(sk);
 
     close(fd);
     out(ok ? "[DUP] RESULT: PASS\n" : "[DUP] RESULT: FAIL\n");
