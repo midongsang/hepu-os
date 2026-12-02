@@ -38,7 +38,7 @@ void tls12_e2e_selftest(void)
     uint32_t lip = dhcp64_get_ip();
     uint32_t gw  = eth64_get_gateway();
     {
-        char ipbuf[40];
+        char ipbuf[96];
         snprintf(ipbuf, sizeof(ipbuf),
                  "[TLS-E2E] 本机 IP=%d.%d.%d.%d 网关=%d.%d.%d.%d\n",
                  (int)((lip >> 24) & 0xff), (int)((lip >> 16) & 0xff),

@@ -26,7 +26,13 @@
 #include "aes.h"
 #include "rsa.h"
 #include "x509.h"
+#if defined(HEPU_TLS_E2E_SELFTEST) && HEPU_TLS_E2E_SELFTEST
+/* 联调构建：信任锚由 tools/tls12_e2e.sh 生成的临时头提供；
+ * 仓库默认头保持空锚，生产构建不会信任测试 CA。 */
+#include "tls12_trusted_ca_test.h"
+#else
 #include "tls12_trusted_ca.h"
+#endif
 #include "kstdio.h"
 #include "vga.h"
 

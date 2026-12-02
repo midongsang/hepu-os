@@ -162,7 +162,7 @@ supersedes: null
 | 应用 | DHCP | ✅ | `net64_dhcp.c`（自动 client，桌面主循环 poll） |
 | 应用 | DNS | ✅ | `net64_dns.c` |
 | 应用 | HTTP/1.0（明文） | ✅ | `net64_http.c` |
-| 应用 | TLS/HTTPS | ⚠️ 真实客户端已编入，完整 E2E 证据未保留 | `kernel/net/tls12_client.c` 实现真实 ClientHello/证书链/RSA-GCM 记录层；`tls12` shell 对 `openssl s_server` 的 **ServerHello 解析探针 PASS**（[`evidence-desktop-gui`](../status/evidence-desktop-gui-2026-11-18/REPORT.md)）。完整握手 + 加密 GET 仅有提交 `cab351d` 的记录，`main_tls_e2e.log` 未随仓库保留；`net64_http.c` 无 https/443 路由，旧 `tls.c:197` 顶层仍是模拟桩 |
+| 应用 | TLS/HTTPS | ⚠️ TLS1.2 完整握手有证据；HTTPS 路由未接线 | `kernel/net/tls12_client.c` 实现真实 ClientHello/证书链/SAN/信任锚/RSA-GCM 记录层；2026-12-02 在 QEMU e1000 + slirp 中对 `openssl s_server` 完成完整握手并解出 1692 字节 `HTTP/1.0 200`，串口 `[TLS-E2E] TLS1.2 端到端通过`（[`evidence-p1-tls12-e2e-2026-12-02`](../status/evidence-p1-tls12-e2e-2026-12-02/README.md)）。`net64_http.c` 仍无 https/443 路由，旧 `tls.c:197` 顶层仍是模拟桩；TLS1.3/ECDSA/ALPN 未做 |
 | 应用 | WebSocket/FTP/SMTP/POP3 | ❌ 不在 64 位构建 | WebSocket 源码仅存于 32 位遗留树 `kernel/net/websocket.c`；FTP/SMTP/POP3 仅用户态样例 `user/apps/{ftp,smtp,pop3}_client/`，均未编入 64 位内核或用户态构建 |
 | Socket API | BSD 兼容 | ⚠️ 注册但未接通 | `socket64.c` 实现存在；64 位 syscall 组 `socket/bind/listen/accept/connect/sendto/recvfrom/...` 当前明确返回 `ENOSYS`，P1-1 再接 `socket64`。注册不等于可用，见 `docs/specs/SYSCALL_ABI.md` |
 | 可观测 | 链路检测 + 真实速率 | ✅ | 任务管理器 DHCP 绑定状态 + `net_hal_get_stats` DL/UL KB/s |
