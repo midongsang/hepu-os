@@ -42,7 +42,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 | # | 事项 | 源码落点 | 状态 |
 |---|------|---------|------|
-| P1-1 | syscall 集完善（fork/execve/waitpid/pv/sigaction/kill/mmap/munmap/mprotect/pipe/ioctl/stat/readdir/lseek/chdir/dup/umask/gettimeofday/socket 全套/epoll/futex/clock_gettime/...） | `syscall64_full.c`（dispatch 表 100+ 项，号表见 `specs/SYSCALL_ABI.md` 源码生成） | ⚠️ **主体完成，非全部**（2026-12-02 复核，109 注册 = 62 语义 + 23 外部 + 24 ENOSYS）：pipe/waitpid/ioctl/sigaction/kill/futex/clock_gettime 已有实现；**`epoll_create`/`epoll_ctl`/`epoll_wait`/`eventfd2`/`pselect6` 已由静默桩改为 v1 最小 LT 真实现**（`kernel/arch/x86_64/epoll64.c`/`epoll64.h`；探针 `user/apps/epolltest.c`，真实 QEMU 串口 23 项断言 `[EPOLL] RESULT: PASS`）；P0-4 已补 `dup/dup2/dup3/fcntl/select/creat/ioctl/wait4/readv/clock_nanosleep`；**socket 组、sigprocmask、link/readlink、chdir、vfork 等仍明确 ENOSYS**，socket 留 P1-1 接 `socket64`。`rt_sigreturn` 已于 P0-4b 接通用户 sigframe；SMP2 同核 `wait4` 已于 P0-4b 收口（BSP 直切 + AP 迁移/轮询，`SYS-03` 关闭），v24 单次全量 `GATE64: PASS`。限制见 `specs/SYSCALL_ABI.md`；`sys_sleep` 为忙等（`syscall64_full.c`，计数空转非 hlt 让出） |
+| P1-1 | syscall 集完善（fork/execve/waitpid/pv/sigaction/kill/mmap/munmap/mprotect/pipe/ioctl/stat/readdir/lseek/chdir/dup/umask/gettimeofday/socket 全套/epoll/futex/clock_gettime/...） | `syscall64_full.c`（dispatch 表 100+ 项，号表见 `specs/SYSCALL_ABI.md` 源码生成） | ⚠️ **主体完成，非全部**（2026-12-02 复核，109 注册 = 62 语义 + 36 外部 + 11 ENOSYS）：pipe/waitpid/ioctl/sigaction/kill/futex/clock_gettime 已有实现；**`epoll_create`/`epoll_ctl`/`epoll_wait`/`eventfd2`/`pselect6` 已由静默桩改为 v1 最小 LT 真实现**（`kernel/arch/x86_64/epoll64.c`/`epoll64.h`；探针 `user/apps/epolltest.c`，真实 QEMU 串口 23 项断言 `[EPOLL] RESULT: PASS`）；P0-4 已补 `dup/dup2/dup3/fcntl/select/creat/ioctl/wait4/readv/clock_nanosleep`；**SYS-01 已把 socket 组接到 `socket64.c` 本机 loopback，`socket_test64` UP/SMP2 `SYS-01: PASS`**；`sigprocmask、link/readlink、chdir、vfork 等仍明确 ENOSYS`。`rt_sigreturn` 已于 P0-4b 接通用户 sigframe；SMP2 同核 `wait4` 已于 P0-4b 收口（BSP 直切 + AP 迁移/轮询，`SYS-03` 关闭），v24 单次全量 `GATE64: PASS`。限制见 `specs/SYSCALL_ABI.md`；`sys_sleep` 为忙等（`syscall64_full.c`，计数空转非 hlt 让出） |
 | P1-2 | ELF64 装载 + Linux 兼容层 | `elf64.c` + `syscall64_full.c linux_map[350]` | ✅ **基本完成**：PIE/ET_DYN 装载已跑通（装载偏置 + RELATIVE + SysV 初始栈 + auxv AT_PHDR/AT_ENTRY/AT_PHENT）；**PT_INTERP 交由 P1-7 处理**（内核加载解释器、ET_DYN 的 RELATIVE 交给用户态 ld.so）；IRELATIVE 由内核调用 resolver 写回 GOT；**glibc static-PIE 已端到端跑通并正常 exit_group 退出**（入口 GPR 按 Linux ABI 清零，SEC-10/SEC-13）；ABI 判定按进程 `env_type`（ENV_NATIVE / ENV_LINUX_COMPAT），`.note.ABI-tag` 通道已修复 |
 | P1-3 | TLS/HTTPS 网络加密 | `kernel/net/tls12_client.c` + `kernel/crypto/` | ✅ **TLS1.2 客户端端到端证据已入库；HTTPS 路由未接线**：`tls12_client.c` 支持真实 ClientHello/ServerHello、证书链/SAN/信任锚校验、RSA PKCS#1 v1.5 密钥交换、双向 Finished、AES-128-GCM 记录层，仅支持 `TLS_RSA_WITH_AES_128_GCM_SHA256 (0x009C)`；2026-12-02 在 QEMU e1000 + slirp 中对 `openssl s_server` 完成完整握手并解出 1692 字节 `HTTP/1.0 200`，串口 `[TLS-E2E] TLS1.2 端到端通过`，复跑入口 `tools/tls12_e2e.sh`，证据 `docs/status/evidence-p1-tls12-e2e-2026-12-02/`；`net64_http.c` 仍无 https/443 路由，TLS1.3/ECDSA/ChaCha20/会话恢复/ALPN 未做 |
 | P1-4 | swap / 内存压力闭环（进程级换出） | `swap64.c` + `memory_pressure.c` | ⚠️ **框架已有但未闭环**：`vmm64_swap_out`/`swap_in` 原语 + 槽位图管理 + swap.hepu 懒扩展（ext2 文件后端）+ 缺页自动换入路径均已实现；但 `memory_pressure.c` 只回收 ext2 块缓存，未在压力等级 1/2 触发进程页换出（无调用者） |
@@ -126,7 +126,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 | DNS 解析 | v0.13.65 | `net64_dns.c` |
 | HTTP/1.0 明文客户端 | v0.13+ | `net64_http.c` |
 | TCP 重传定时器接线 | v0.54.6 | `net64_tcp.c` |
-| Socket API（BSD 兼容）代码 + TCP 重传恢复 | v0.54.6 | `socket64.c`；**syscall 组当前 ENOSYS，未接线（P1-1）** |
+| Socket API（BSD 兼容）代码 + TCP 重传恢复 | v0.54.6 | `socket64.c`；64 位 syscall 组已接（SYS-01）；本机 loopback 已验收，e1000/TCP 网卡路径未接 |
 
 ### 输入 / USB
 | 里程碑 | 版本 | 源码落点 |
@@ -156,7 +156,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 | fork / execve / exit / waitpid / wait4 | ⚠️ | `syscall64_full.c`：fork/waitpid/wait4 已接；execve 为 **spawn 语义**（新进程，不保持 PID/fd）；SMP2 同核 wait4 已收口（BSP 直切 + AP 迁移/轮询） |
 | mmap / munmap / mprotect / stat / readdir / select / creat / dup / fcntl / readv | ✅ | `syscall64_full.c` + `epoll64.c`；select 复用 pselect 核心，creat/ioctl 接 VFS/终端，探针 `user/apps/{dup,select}_test.c` |
 | pipe / ioctl / kill / sigaction | ✅ | `syscall64_full.c`：ioctl 支持 TIOCGWINSZ/FIONREAD，其余 ENOSYS |
-| socket / connect / accept / bind / listen / sendto / recvfrom | ⚠️ 注册但 ENOSYS | `socket64.c` 实现存在但 syscall 组未接，P1-1 处理；见 `docs/specs/SYSCALL_ABI.md` |
+| socketpair / socket / connect / accept / bind / listen / sendto / recvfrom | ✅ 本机 loopback 已验收 | `socket64.c` 已接 64 位 syscall；`socket_test64` UP/SMP2 `SYS-01: PASS`（`docs/status/evidence-sys01-socket64-2026-12-02/`）；仅 32 槽 loopback，不是 e1000/TCP 栈；`shutdown/setsockopt/getsockopt` 仅接线未独立验收 |
 | futex / clock_gettime / clock_nanosleep / epoll/eventfd2/pselect6 v1 LT 真实现 | ✅ | `epoll64.c`、`syscall64_full.c`；探针 `epolltest.c`、`time_test.c`；time 为 Unix epoch，nanosleep 真睡 |
 | Linux 兼容翻译表（350 项，按进程 env_type 判定） | v0.33.0 | `syscall64_full.c linux_map[350]` |
 | PIE/ET_DYN 装载 + glibc static-PIE 端到端 | v0.33.0 | `elf64.c` + `syscall64_full.c` |

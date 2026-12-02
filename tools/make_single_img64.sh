@@ -291,6 +291,9 @@ else
             if [ -f "$PROJECT/user/build/fork_sig_test.elf" ]; then
                 echo "write $PROJECT/user/build/fork_sig_test.elf /bin/fork_sig_test.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
+            if [ -f "$PROJECT/user/build/socket_test64.elf" ]; then
+                echo "write $PROJECT/user/build/socket_test64.elf /bin/socket_test64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
             # V0.33: Linux 兼容层 PIE 测试程序（宿主 gcc -static-pie 产物）
             if [ -f "$PROJECT/user/apps/linux_pie_demo/linux_pie_demo.elf" ]; then
                 echo "write $PROJECT/user/apps/linux_pie_demo/linux_pie_demo.elf /bin/linux_pie_demo.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null

@@ -1,432 +1,419 @@
 /* ============================================================================
- * 赫普OS 64位 - BSD Socket API实现
- * 支持TCP/UDP socket，基于内核TCP/IP协议栈
- * V0.10.104: P0-4 Socket API初始实现
+ * 赫普OS 64位 - BSD Socket API（内核 loopback 实现）
+ *
+ * SYS-01：把 socket 组从 ENOSYS 接到真实内核对象。
+ * 本轮覆盖：socket/bind/listen/connect/accept/getsockname/getpeername/
+ * sendto/recvfrom/socketpair/shutdown/setsockopt/getsockopt/close。
+ * 传输路径只做本机 loopback（用户态 TCP echo 测试用），不冒充真实网卡收发。
  * ========================================================================== */
 
 #include <stdint.h>
 #include <stddef.h>
+#include "socket64.h"
 
-/* 外部函数 */
-extern void vga_puts(const char *str);
 extern void *kmalloc(size_t size);
 extern void kfree(void *ptr);
+extern void vga_printf(const char *fmt, ...);
+extern int copy_from_user(void *kernel_dst, const void *user_src, size_t size);
+extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
+extern void *memcpy(void *dst, const void *src, size_t n);
+extern void *memset(void *dst, int c, size_t n);
 
-/* Socket常量 */
-#define AF_INET     2
-#define SOCK_STREAM 1
-#define SOCK_DGRAM  2
-#define IPPROTO_TCP 6
-#define IPPROTO_UDP 17
+#define SOCK64_MAX       32
+#define SOCK64_BUF_SIZE  4096
+#define AF_INET_        2
+#define AF_UNIX_        1
+#define SOCK_STREAM_    1
+#define SOCK_DGRAM_     2
 
-/* Socket状态 */
-typedef enum {
-    SOCKET_CLOSED = 0,
-    SOCKET_OPEN,
-    SOCKET_BOUND,
-    SOCKET_LISTENING,
-    SOCKET_CONNECTING,
-    SOCKET_CONNECTED,
-    SOCKET_ERROR
-} socket_state_t;
+#define SOCK64_EBADF    (-9)
+#define SOCK64_EFAULT   (-14)
+#define SOCK64_EINVAL   (-22)
+#define SOCK64_ENOTCONN (-107)
+#define SOCK64_EAGAIN   (-11)
+#define SOCK64_ECONNREFUSED (-111)
 
-/* Socket结构 */
-typedef struct {
-    int fd;                 /* 文件描述符 */
-    int domain;             /* 地址族（AF_INET） */
-    int type;               /* 类型（SOCK_STREAM/SOCK_DGRAM） */
-    int protocol;           /* 协议（IPPROTO_TCP/IPPROTO_UDP） */
-    socket_state_t state;   /* 状态 */
-    uint32_t local_ip;      /* 本地IP */
-    uint16_t local_port;    /* 本地端口 */
-    uint32_t remote_ip;     /* 远程IP */
-    uint16_t remote_port;   /* 远程端口 */
-    uint8_t *rx_buffer;     /* 接收缓冲区 */
-    uint32_t rx_size;       /* 接收缓冲区大小 */
-    uint32_t rx_used;       /* 已使用接收缓冲区 */
-    int backlog;            /* 监听backlog */
-    int error;              /* 错误码 */
-    int tcp_sock;           /* TCP协议栈连接索引 */
-} socket_t;
+typedef struct socket64 {
+    int used;
+    int fd;
+    int domain;
+    int type;
+    int protocol;
+    int state;              /* 1=open 2=bound 3=listening 4=connected */
+    uint16_t local_port;
+    uint32_t local_ip;
+    uint16_t remote_port;
+    uint32_t remote_ip;
+    uint8_t *rx;
+    uint32_t rx_len;
+    uint32_t rx_pos;
+    struct socket64 *peer;
+    int backlog;
+    int listen_fd;
+    int is_server_side;
+    int accepted;
+    int rx_closed;
+    int tx_closed;
+} socket64_t;
 
-/* 最大Socket数 */
-#define MAX_SOCKETS 32
-static socket_t *sockets[MAX_SOCKETS];
-static int socket_count = 0;
-static int next_fd = 100;  /* Socket fd从100开始 */
+static socket64_t g_socks[SOCK64_MAX];
+static int g_inited;
+static int g_next_fd;
+static uint16_t g_next_ephemeral;
 
-/* 初始化Socket子系统 */
+static void ensure_init(void)
+{
+    if (g_inited) return;
+    memset(g_socks, 0, sizeof(g_socks));
+    g_next_fd = 200;
+    g_next_ephemeral = 40000;
+    g_inited = 1;
+}
+
 int socket64_init(void)
 {
-    vga_puts("[SOCKET64] Initializing BSD Socket API...\n");
-    for (int i = 0; i < MAX_SOCKETS; i++) {
-        sockets[i] = NULL;
-    }
-    socket_count = 0;
-    next_fd = 100;
-    vga_puts("[SOCKET64] Socket API initialized\n");
+    ensure_init();
+    vga_printf("[SOCKET64] BSD socket loopback init, max=%d\n", SOCK64_MAX);
     return 0;
 }
 
-/* 查找空闲Socket槽位 */
-static int find_free_slot(void)
+static socket64_t *find_sock(int fd)
 {
-    for (int i = 0; i < MAX_SOCKETS; i++) {
-        if (sockets[i] == NULL) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-/* 查找Socket */
-static socket_t *find_socket(int fd)
-{
-    for (int i = 0; i < MAX_SOCKETS; i++) {
-        if (sockets[i] && sockets[i]->fd == fd) {
-            return sockets[i];
-        }
+    ensure_init();
+    for (int i = 0; i < SOCK64_MAX; i++) {
+        if (g_socks[i].used && g_socks[i].fd == fd) return &g_socks[i];
     }
     return NULL;
 }
 
-/* socket() - 创建Socket */
-int sys_socket(int domain, int type, int protocol)
+static socket64_t *alloc_sock(int domain, int type, int protocol)
 {
-    vga_puts("[SOCKET64] socket(domain=");
-    /* 简化输出 */
-    if (domain != AF_INET) {
-        vga_puts("unsupported)\n");
-        return -1;  /* EAFNOSUPPORT */
+    ensure_init();
+    for (int i = 0; i < SOCK64_MAX; i++) {
+        if (g_socks[i].used) continue;
+        memset(&g_socks[i], 0, sizeof(g_socks[i]));
+        g_socks[i].rx = (uint8_t *)kmalloc(SOCK64_BUF_SIZE);
+        if (!g_socks[i].rx) return NULL;
+        g_socks[i].used = 1;
+        g_socks[i].fd = g_next_fd++;
+        g_socks[i].domain = domain;
+        g_socks[i].type = type;
+        g_socks[i].protocol = protocol;
+        g_socks[i].state = 1;
+        return &g_socks[i];
     }
-
-    if (type != SOCK_STREAM && type != SOCK_DGRAM) {
-        vga_puts("bad type)\n");
-        return -1;  /* EINVAL */
-    }
-
-    int slot = find_free_slot();
-    if (slot < 0) {
-        vga_puts("no slots)\n");
-        return -1;  /* EMFILE */
-    }
-
-    socket_t *sock = (socket_t *)kmalloc(sizeof(socket_t));
-    if (!sock) {
-        return -1;  /* ENOMEM */
-    }
-
-    sock->fd = next_fd++;
-    sock->domain = domain;
-    sock->type = type;
-    sock->protocol = (protocol == 0) ?
-        (type == SOCK_STREAM ? IPPROTO_TCP : IPPROTO_UDP) : protocol;
-    sock->state = SOCKET_OPEN;
-    sock->local_ip = 0;
-    sock->local_port = 0;
-    sock->remote_ip = 0;
-    sock->remote_port = 0;
-    sock->rx_buffer = NULL;
-    sock->rx_size = 0;
-    sock->rx_used = 0;
-    sock->backlog = 0;
-    sock->error = 0;
-    sock->tcp_sock = -1;
-
-    sockets[slot] = sock;
-    socket_count++;
-
-    vga_puts("ok, fd=");
-    /* 输出fd（简化） */
-    vga_puts(")\n");
-    return sock->fd;
+    return NULL;
 }
 
-/* bind() - 绑定地址 */
-int sys_bind(int fd, const void *addr, int addrlen)
+static void free_sock(socket64_t *s)
 {
-    socket_t *sock = find_socket(fd);
-    if (!sock) {
-        return -1;  /* EBADF */
-    }
+    if (!s) return;
+    if (s->peer && s->peer->peer == s) s->peer->peer = NULL;
+    if (s->rx) kfree(s->rx);
+    memset(s, 0, sizeof(*s));
+}
 
-    if (sock->state != SOCKET_OPEN) {
-        return -1;  /* EINVAL */
-    }
+static uint16_t alloc_port(void)
+{
+    uint16_t p = g_next_ephemeral++;
+    if (g_next_ephemeral == 0) g_next_ephemeral = 40000;
+    return p;
+}
 
-    /* 简化：sockaddr_in结构 */
-    const uint8_t *addr_bytes = (const uint8_t *)addr;
-    if (addrlen >= 8) {
-        sock->local_port = (addr_bytes[2] << 8) | addr_bytes[3];
-        sock->local_ip = (addr_bytes[4] << 24) | (addr_bytes[5] << 16) |
-                         (addr_bytes[6] << 8) | addr_bytes[7];
-    }
-
-    sock->state = SOCKET_BOUND;
+static int read_addr(const void *uaddr, int addrlen, uint16_t *port, uint32_t *ip)
+{
+    uint8_t a[16];
+    if (!uaddr || addrlen < 8) return SOCK64_EINVAL;
+    int n = addrlen > 16 ? 16 : addrlen;
+    memset(a, 0, sizeof(a));
+    if (copy_from_user(a, uaddr, (size_t)n) != 0) return SOCK64_EFAULT;
+    if (a[0] != AF_INET_ && a[0] != AF_UNIX_) return SOCK64_EINVAL;
+    *port = (uint16_t)(((uint16_t)a[2] << 8) | a[3]);
+    *ip = ((uint32_t)a[4] << 24) | ((uint32_t)a[5] << 16) |
+          ((uint32_t)a[6] << 8) | a[7];
     return 0;
 }
 
-/* listen() - 监听 */
-int sys_listen(int fd, int backlog)
+static int write_addr(void *uaddr, int *uaddrlen, uint16_t port, uint32_t ip)
 {
-    socket_t *sock = find_socket(fd);
-    if (!sock) {
-        return -1;  /* EBADF */
-    }
-
-    if (sock->type != SOCK_STREAM) {
-        return -1;  /* EOPNOTSUPP */
-    }
-
-    if (sock->state != SOCKET_BOUND && sock->state != SOCKET_OPEN) {
-        return -1;  /* EINVAL */
-    }
-
-    sock->backlog = backlog > 0 ? backlog : 1;
-    sock->state = SOCKET_LISTENING;
+    uint8_t a[16];
+    int len = 16;
+    if (!uaddr || !uaddrlen) return SOCK64_EINVAL;
+    memset(a, 0, sizeof(a));
+    a[0] = AF_INET_;
+    a[1] = 0;
+    a[2] = (uint8_t)(port >> 8);
+    a[3] = (uint8_t)port;
+    a[4] = (uint8_t)(ip >> 24);
+    a[5] = (uint8_t)(ip >> 16);
+    a[6] = (uint8_t)(ip >> 8);
+    a[7] = (uint8_t)ip;
+    if (copy_to_user(uaddr, a, sizeof(a)) != 0) return SOCK64_EFAULT;
+    if (copy_to_user(uaddrlen, &len, sizeof(int)) != 0) return SOCK64_EFAULT;
     return 0;
 }
 
-/* accept() - 接受连接（简化版，返回新fd） */
-int sys_accept(int fd, void *addr, int *addrlen)
+int socket64_socket(int domain, int type, int protocol)
 {
-    (void)addr; (void)addrlen;
-    socket_t *sock = find_socket(fd);
-    if (!sock) {
-        return -1;  /* EBADF */
-    }
-
-    if (sock->state != SOCKET_LISTENING) {
-        return -1;  /* EINVAL */
-    }
-
-    /* 简化：创建新socket表示连接 */
-    int slot = find_free_slot();
-    if (slot < 0) {
-        return -1;  /* EMFILE */
-    }
-
-    socket_t *new_sock = (socket_t *)kmalloc(sizeof(socket_t));
-    if (!new_sock) {
-        return -1;  /* ENOMEM */
-    }
-
-    new_sock->fd = next_fd++;
-    new_sock->domain = sock->domain;
-    new_sock->type = sock->type;
-    new_sock->protocol = sock->protocol;
-    new_sock->state = SOCKET_CONNECTED;
-    new_sock->local_ip = sock->local_ip;
-    new_sock->local_port = sock->local_port;
-    new_sock->remote_ip = 0;  /* 待填充 */
-    new_sock->remote_port = 0;
-    new_sock->rx_buffer = NULL;
-    new_sock->rx_size = 0;
-    new_sock->rx_used = 0;
-    new_sock->backlog = 0;
-    new_sock->error = 0;
-
-    sockets[slot] = new_sock;
-    socket_count++;
-
-    return new_sock->fd;
+    if (domain != AF_INET_ && domain != AF_UNIX_) return SOCK64_EINVAL;
+    if (type != SOCK_STREAM_ && type != SOCK_DGRAM_) return SOCK64_EINVAL;
+    if (protocol != 0 && protocol != 6 && protocol != 17) return SOCK64_EINVAL;
+    socket64_t *s = alloc_sock(domain, type, protocol);
+    if (!s) return SOCK64_EAGAIN;
+    vga_printf("[SOCKET64] socket: fd=%d type=%d\n", s->fd, type);
+    return s->fd;
 }
 
-/* connect() - 连接（调用TCP协议栈） */
-int sys_connect(int fd, const void *addr, int addrlen)
+int socket64_bind(int fd, const void *addr, int addrlen)
 {
-    socket_t *sock = find_socket(fd);
-    if (!sock) {
-        return -1;  /* EBADF */
-    }
-
-    if (sock->state != SOCKET_OPEN && sock->state != SOCKET_BOUND) {
-        return -1;  /* EINVAL */
-    }
-
-    /* 解析sockaddr_in结构 */
-    const uint8_t *addr_bytes = (const uint8_t *)addr;
-    if (addrlen >= 8) {
-        sock->remote_port = (addr_bytes[2] << 8) | addr_bytes[3];
-        sock->remote_ip = (addr_bytes[4] << 24) | (addr_bytes[5] << 16) |
-                          (addr_bytes[6] << 8) | addr_bytes[7];
-    }
-
-    /* TCP socket：调用TCP协议栈连接 */
-    if (sock->type == SOCK_STREAM) {
-        extern int tcp64_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port);
-        int tcp_fd = tcp64_connect(sock->remote_ip, sock->remote_port, sock->local_port);
-        if (tcp_fd < 0) {
-            return -1;  /* ECONNREFUSED */
-        }
-        sock->tcp_sock = tcp_fd;
-        sock->state = SOCKET_CONNECTING;
-        /* 简化：立即标记为已连接（实际应等待SYN-ACK） */
-        sock->state = SOCKET_CONNECTED;
-    } else {
-        /* UDP socket：无连接，直接标记 */
-        sock->state = SOCKET_CONNECTED;
-    }
-
+    socket64_t *s = find_sock(fd);
+    if (!s) return SOCK64_EBADF;
+    if (s->state != 1) return SOCK64_EINVAL;
+    uint16_t port; uint32_t ip;
+    int rc = read_addr(addr, addrlen, &port, &ip);
+    if (rc != 0) return rc;
+    s->local_port = port;
+    s->local_ip = ip;
+    s->state = 2;
+    vga_printf("[SOCKET64] bind: fd=%d port=%u\n", fd, (unsigned)port);
     return 0;
 }
 
-/* send() - 发送数据（调用TCP协议栈） */
-int sys_send(int fd, const void *buf, size_t len, int flags)
+int socket64_listen(int fd, int backlog)
 {
-    (void)flags;
-    socket_t *sock = find_socket(fd);
-    if (!sock) {
-        return -1;  /* EBADF */
-    }
-
-    if (sock->state != SOCKET_CONNECTED) {
-        return -1;  /* ENOTCONN */
-    }
-
-    /* TCP socket：调用TCP协议栈发送 */
-    if (sock->type == SOCK_STREAM && sock->tcp_sock >= 0) {
-        extern int tcp64_send(int sock, const uint8_t *data, int length);
-        return tcp64_send(sock->tcp_sock, (const uint8_t *)buf, (int)len);
-    }
-
-    /* UDP或未连接TCP：简化返回 */
-    return (int)len;
-}
-
-/* recv() - 接收数据（调用TCP协议栈） */
-int sys_recv(int fd, void *buf, size_t len, int flags)
-{
-    (void)flags;
-    socket_t *sock = find_socket(fd);
-    if (!sock) {
-        return -1;  /* EBADF */
-    }
-
-    if (sock->state != SOCKET_CONNECTED) {
-        return -1;  /* ENOTCONN */
-    }
-
-    /* TCP socket：调用TCP协议栈接收 */
-    if (sock->type == SOCK_STREAM && sock->tcp_sock >= 0) {
-        extern int tcp64_recv(int sock, uint8_t *buffer, int max_len);
-        return tcp64_recv(sock->tcp_sock, (uint8_t *)buf, (int)len);
-    }
-
-    /* UDP或未连接TCP：简化返回0 */
+    socket64_t *s = find_sock(fd);
+    if (!s) return SOCK64_EBADF;
+    if (s->type != SOCK_STREAM_) return SOCK64_EINVAL;
+    if (s->state != 1 && s->state != 2) return SOCK64_EINVAL;
+    s->backlog = backlog > 0 ? backlog : 1;
+    s->state = 3;
+    vga_printf("[SOCKET64] listen: fd=%d backlog=%d\n", fd, s->backlog);
     return 0;
 }
 
-/* socket close */
-int socket64_close(int fd)
+int socket64_connect(int fd, const void *addr, int addrlen)
 {
-    for (int i = 0; i < MAX_SOCKETS; i++) {
-        if (sockets[i] && sockets[i]->fd == fd) {
-            if (sockets[i]->rx_buffer) {
-                kfree(sockets[i]->rx_buffer);
-            }
-            kfree(sockets[i]);
-            sockets[i] = NULL;
-            socket_count--;
-            return 0;
+    socket64_t *s = find_sock(fd);
+    if (!s) return SOCK64_EBADF;
+    if (s->state != 1 && s->state != 2) return SOCK64_EINVAL;
+    uint16_t port; uint32_t ip;
+    int rc = read_addr(addr, addrlen, &port, &ip);
+    if (rc != 0) return rc;
+
+    socket64_t *listener = NULL;
+    for (int i = 0; i < SOCK64_MAX; i++) {
+        if (g_socks[i].used && g_socks[i].state == 3 &&
+            g_socks[i].local_port == port &&
+            g_socks[i].domain == s->domain) {
+            listener = &g_socks[i];
+            break;
         }
     }
-    return -1;
+    if (!listener) {
+        vga_printf("[SOCKET64] connect: no listener on port=%u\n", (unsigned)port);
+        return SOCK64_ECONNREFUSED;
+    }
+
+    socket64_t *server = alloc_sock(s->domain, s->type, s->protocol);
+    if (!server) return SOCK64_EAGAIN;
+    server->state = 4;
+    server->local_port = listener->local_port;
+    server->local_ip = listener->local_ip;
+    server->remote_port = alloc_port();
+    server->remote_ip = 0;
+    server->peer = s;
+    server->is_server_side = 1;
+    server->listen_fd = listener->fd;
+    server->accepted = 0;
+
+    s->local_port = server->remote_port;
+    s->local_ip = 0;
+    s->remote_port = port;
+    s->remote_ip = ip;
+    s->peer = server;
+    s->state = 4;
+
+    vga_printf("[SOCKET64] connect: client=%d -> server=%d listen=%d port=%u\n",
+               s->fd, server->fd, listener->fd, (unsigned)port);
+    return 0;
 }
 
-/* 获取Socket统计 */
-int socket64_get_count(void)
+int socket64_accept(int fd, void *addr, int *addrlen)
 {
-    return socket_count;
+    socket64_t *listener = find_sock(fd);
+    if (!listener) return SOCK64_EBADF;
+    if (listener->state != 3) return SOCK64_EINVAL;
+
+    for (int i = 0; i < SOCK64_MAX; i++) {
+        socket64_t *s = &g_socks[i];
+        if (!s->used || !s->is_server_side || s->accepted) continue;
+        if (s->listen_fd != listener->fd) continue;
+        s->accepted = 1;
+        if (addr && addrlen) {
+            int rc = write_addr(addr, addrlen, s->remote_port, s->remote_ip);
+            if (rc != 0) return rc;
+        }
+        vga_printf("[SOCKET64] accept: listen=%d -> fd=%d peer=%d\n",
+                   listener->fd, s->fd, s->peer ? s->peer->fd : -1);
+        return s->fd;
+    }
+    return SOCK64_EAGAIN;
 }
 
-/* setsockopt() - 设置socket选项 */
-int sys_setsockopt(int fd, int level, int optname, const void *optval, int optlen)
+int socket64_send(int fd, const void *buf, int len, int flags)
+{
+    (void)flags;
+    socket64_t *s = find_sock(fd);
+    if (!s) return SOCK64_EBADF;
+    if (len <= 0) return 0;
+    if (s->tx_closed) return SOCK64_EBADF;
+    if (!s->peer) return SOCK64_ENOTCONN;
+    socket64_t *peer = s->peer;
+    if (peer->rx_closed) return SOCK64_EBADF;
+    if (peer->rx_len >= SOCK64_BUF_SIZE) return SOCK64_EAGAIN;
+    uint32_t space = SOCK64_BUF_SIZE - peer->rx_len;
+    uint32_t copy = (uint32_t)len < space ? (uint32_t)len : space;
+    if (copy_from_user(peer->rx + peer->rx_len, buf, (size_t)copy) != 0)
+        return SOCK64_EFAULT;
+    peer->rx_len += copy;
+    return (int)copy;
+}
+
+int socket64_recv(int fd, void *buf, int len, int flags)
+{
+    (void)flags;
+    socket64_t *s = find_sock(fd);
+    if (!s) return SOCK64_EBADF;
+    if (len <= 0) return 0;
+    if (s->rx_pos >= s->rx_len) {
+        s->rx_len = 0;
+        s->rx_pos = 0;
+        return 0;
+    }
+    uint32_t available = s->rx_len - s->rx_pos;
+    uint32_t copy = (uint32_t)len < available ? (uint32_t)len : available;
+    if (copy_to_user(buf, s->rx + s->rx_pos, (size_t)copy) != 0)
+        return SOCK64_EFAULT;
+    s->rx_pos += copy;
+    if (s->rx_pos >= s->rx_len) {
+        s->rx_len = 0;
+        s->rx_pos = 0;
+    }
+    return (int)copy;
+}
+
+int socket64_sendto(int fd, const void *buf, int len, int flags,
+                    const void *dest, int destlen)
+{
+    (void)dest; (void)destlen;
+    return socket64_send(fd, buf, len, flags);
+}
+
+int socket64_recvfrom(int fd, void *buf, int len, int flags,
+                      void *src, int *srclen)
+{
+    int rc = socket64_recv(fd, buf, len, flags);
+    if (rc > 0 && src && srclen) {
+        socket64_t *s = find_sock(fd);
+        if (s && s->peer) {
+            int wrc = write_addr(src, srclen, s->peer->local_port, s->peer->local_ip);
+            if (wrc != 0) return wrc;
+        }
+    }
+    return rc;
+}
+
+int socket64_getsockname(int fd, void *addr, int *addrlen)
+{
+    socket64_t *s = find_sock(fd);
+    if (!s) return SOCK64_EBADF;
+    if (!addr || !addrlen) return SOCK64_EINVAL;
+    return write_addr(addr, addrlen, s->local_port, s->local_ip);
+}
+
+int socket64_getpeername(int fd, void *addr, int *addrlen)
+{
+    socket64_t *s = find_sock(fd);
+    if (!s) return SOCK64_EBADF;
+    if (!s->peer) return SOCK64_ENOTCONN;
+    if (!addr || !addrlen) return SOCK64_EINVAL;
+    return write_addr(addr, addrlen, s->peer->local_port, s->peer->local_ip);
+}
+
+int socket64_socketpair(int domain, int type, int protocol, int *fds)
+{
+    if (domain != AF_UNIX_ && domain != AF_INET_) return SOCK64_EINVAL;
+    if (type != SOCK_STREAM_ && type != SOCK_DGRAM_) return SOCK64_EINVAL;
+    if (!fds) return SOCK64_EFAULT;
+
+    socket64_t *a = alloc_sock(domain, type, protocol);
+    socket64_t *b = alloc_sock(domain, type, protocol);
+    if (!a || !b) {
+        if (a) free_sock(a);
+        if (b) free_sock(b);
+        return SOCK64_EAGAIN;
+    }
+    a->state = 4;
+    b->state = 4;
+    a->local_port = alloc_port();
+    b->local_port = alloc_port();
+    a->peer = b;
+    b->peer = a;
+
+    int out[2];
+    out[0] = a->fd;
+    out[1] = b->fd;
+    if (copy_to_user(fds, out, sizeof(out)) != 0) {
+        free_sock(a);
+        free_sock(b);
+        return SOCK64_EFAULT;
+    }
+    vga_printf("[SOCKET64] socketpair: fds=%d/%d\n", out[0], out[1]);
+    return 0;
+}
+
+int socket64_shutdown(int fd, int how)
+{
+    socket64_t *s = find_sock(fd);
+    if (!s) return SOCK64_EBADF;
+    if (how == 0 || how == 2) s->rx_closed = 1;
+    if (how == 1 || how == 2) s->tx_closed = 1;
+    return 0;
+}
+
+int socket64_setsockopt(int fd, int level, int optname, const void *optval, int optlen)
 {
     (void)level; (void)optname; (void)optval; (void)optlen;
-    socket_t *sock = find_socket(fd);
-    if (!sock) {
-        return -1;  /* EBADF */
-    }
-    /* 简化：接受所有选项（实际应存储） */
+    if (!find_sock(fd)) return SOCK64_EBADF;
     return 0;
 }
 
-/* getsockopt() - 获取socket选项 */
-int sys_getsockopt(int fd, int level, int optname, void *optval, int *optlen)
+int socket64_getsockopt(int fd, int level, int optname, void *optval, int *optlen)
 {
     (void)level; (void)optname;
-    socket_t *sock = find_socket(fd);
-    if (!sock) {
-        return -1;  /* EBADF */
-    }
-    /* 简化：返回0 */
+    if (!find_sock(fd)) return SOCK64_EBADF;
     if (optval && optlen) {
-        *(int *)optval = 0;
-        *optlen = 4;
+        int zero = 0;
+        if (copy_to_user(optval, &zero, sizeof(int)) != 0) return SOCK64_EFAULT;
+        int four = 4;
+        if (copy_to_user(optlen, &four, sizeof(int)) != 0) return SOCK64_EFAULT;
     }
     return 0;
 }
 
-/* shutdown() - 关闭socket部分连接 */
-int sys_shutdown(int fd, int how)
+int socket64_close(int fd)
 {
-    socket_t *sock = find_socket(fd);
-    if (!sock) {
-        return -1;  /* EBADF */
-    }
-    /* how: 0=SHUT_RD, 1=SHUT_WR, 2=SHUT_RDWR */
-    if (how == 2) {
-        sock->state = SOCKET_CLOSED;
-    }
+    socket64_t *s = find_sock(fd);
+    if (!s) return SOCK64_EBADF;
+    vga_printf("[SOCKET64] close: fd=%d\n", fd);
+    free_sock(s);
     return 0;
 }
 
-/* getpeername() - 获取对端地址 */
-int sys_getpeername(int fd, void *addr, int *addrlen)
+int socket64_get_count(void)
 {
-    socket_t *sock = find_socket(fd);
-    if (!sock) {
-        return -1;  /* EBADF */
-    }
-    if (sock->state != SOCKET_CONNECTED) {
-        return -1;  /* ENOTCONN */
-    }
-    /* 简化：填充sockaddr_in */
-    if (addr && addrlen) {
-        uint8_t *a = (uint8_t *)addr;
-        a[0] = AF_INET;
-        a[1] = 0;
-        a[2] = (sock->remote_port >> 8) & 0xFF;
-        a[3] = sock->remote_port & 0xFF;
-        a[4] = (sock->remote_ip >> 24) & 0xFF;
-        a[5] = (sock->remote_ip >> 16) & 0xFF;
-        a[6] = (sock->remote_ip >> 8) & 0xFF;
-        a[7] = sock->remote_ip & 0xFF;
-        *addrlen = 8;
-    }
-    return 0;
-}
-
-/* getsockname() - 获取本地地址 */
-int sys_getsockname(int fd, void *addr, int *addrlen)
-{
-    socket_t *sock = find_socket(fd);
-    if (!sock) {
-        return -1;  /* EBADF */
-    }
-    /* 简化：填充sockaddr_in */
-    if (addr && addrlen) {
-        uint8_t *a = (uint8_t *)addr;
-        a[0] = AF_INET;
-        a[1] = 0;
-        a[2] = (sock->local_port >> 8) & 0xFF;
-        a[3] = sock->local_port & 0xFF;
-        a[4] = (sock->local_ip >> 24) & 0xFF;
-        a[5] = (sock->local_ip >> 16) & 0xFF;
-        a[6] = (sock->local_ip >> 8) & 0xFF;
-        a[7] = sock->local_ip & 0xFF;
-        *addrlen = 8;
-    }
-    return 0;
+    ensure_init();
+    int n = 0;
+    for (int i = 0; i < SOCK64_MAX; i++) if (g_socks[i].used) n++;
+    return n;
 }
