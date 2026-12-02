@@ -20,6 +20,7 @@ source_of_truth: kernel/arch/x86_64/
 - `SYS-06` fork 子进程独立用户信号身份：子进程分配独立 `user_process` 槽与真实 PID，`getpid()` 子≠父；父→子 `SIGUSR1` 形成 pending 并投递到子 handler；`forktest`/`wait4_test`/`fork_sig` 在 UP 与 SMP2 shell 均 PASS，SMP2 桌面 PASS。单次全量 `GATE64: PASS`，镜像 `/tmp/hepu64_sys06_v14.img`。证据 `docs/status/evidence-p1-sys06-fork-sig-2026-12-02/`。
 - `DYN-04` 动态 glibc 回归：根因是 `sys_openat()` 在 ring0 内误调用户侧 `sys_open()` wrapper，嵌套 `syscall` 二次 `swapgs` 后 `GS_BASE=0`，入口从 BIOS IVT 取到 `0xF000FF53F000FF53` 作栈，`push` 触发 `vector=0x8`。改为内核受理端 `fs_do_open()` 后，真实 QEMU 连续 3 次输出 `Hello, World!` 且退出码 0；`gui_test.py --scenario dyn` 返回 0；单次全量 `GATE64: PASS`。证据 `docs/status/evidence-p1-dyn04-glibc-2026-12-02/`。
 - `TLS-E2E` TLS 1.2 完整握手证据：`TLS_E2E_SELFTEST=1` 测试构建在 QEMU e1000 + slirp 中对宿主 `openssl s_server` 完成证书链/SAN/信任锚校验、RSA 密钥交换、双向 Finished、AES-128-GCM 记录层，解出 `HTTP/1.0 200` 正文 1692 字节，串口 `[TLS-E2E] TLS1.2 端到端通过`。复跑入口 `tools/tls12_e2e.sh`，测试 CA 只走临时头，生产默认仍为空锚。证据 `docs/status/evidence-p1-tls12-e2e-2026-12-02/`。
+- `OPEN-04` 安装器 HEAD 双盘复跑：当前 HEAD + 本轮修复在 OVMF 双盘上完成五步安装（`INSTALL_DONE=True elapsed=29.0`），目标盘 P1 在首次独立启动前与源盘 P1 `cmp` 0 差异、SHA-256 相同；ESP 四文件逐一相同；P2/P3 为 ext2；拔掉源盘后目标盘独立启动进入 1920×1080 桌面并截图。改动后 `GATE64: PASS`。复跑入口 `tools/regress/open04_uefi_install.py`、`tools/regress/open04_standalone.py`。证据 `docs/status/evidence-p1-open04-install-2026-12-02/`。
 - `SYS-05` 32 位运行时/桌面回归：`tools/gate.sh` 整体 `GATE: PASS`（32/64 构建 0 error、VFS 跨启动、p3-security 2/2/0、KUnit 连续 3 次 ALL PASS）；`desktop32_direct.sh` 直启 1920×1080 全屏非黑 `2073600/2073600`，截图含正确日期与 UTC 时钟。证据 `docs/status/evidence-p04c-gate32-2026-12-02/`。锁屏未单独截图。
 
 ## P0 当前阻塞
@@ -38,7 +39,6 @@ source_of_truth: kernel/arch/x86_64/
 | SYS-04 | **POSIX 语义仍有一批明确 ENOSYS / 降级** | `chdir` 无进程级 cwd/相对路径；`link/readlink` 无硬链接创建路径；`vfork/mlock/madvise/mremap/prlimit64/sigprocmask/set_robust_list/rseq` 明确 ENOSYS；`fcntl` 的 `FD_CLOEXEC/O_NONBLOCK` 未生效；`dup` 不共享 open file description offset | 按真实使用场景逐项补；不要用 `return 0` 冒充成功。清单见 `SYSCALL_ABI.md` 的 ENOSYS 段 |
 
 | OPEN-02 | **USB 写路径残余边界** | 32 位主路径、64 位步长抽样、全盘逐扇区读已闭环；**写中途掉电/部分写原子性、e2fsck 文件级一致性、STALL/NAK 注入恢复、真机 U 盘未测** | 保持“已读未写死”口径；需要掉电夹具与真机才能关闭；证据 `docs/status/evidence-open02-*-2026-11-27/` |
-| OPEN-04 | **安装器 HEAD 未独立复跑** | 安装器在旧基线 `61c53fa` 上双盘端到端通过；HEAD 只做过产物复核，未重新走双盘安装 | 在当前 HEAD 重跑双盘安装 + 目标盘独立启动，更新证据 |
 | OPEN-05 | **事件日志外围未闭环** | 用户态游标拉取/日期落盘/周期 worker/journal 已验证；远程 syslog、32 位 logd、常驻 daemon/崩溃恢复、掉电原子性、容量淘汰、跨午夜轮转未做 | 按残余项逐条排期；证据 `docs/status/evidence-open05-2026-11-26/` |
 | OPEN-06 | **服务监督只有 STUB 后端** | 退避重试/状态展示已接入真实主循环；network/audio/wifi/bluetooth/gui 仍是空壳，无真实 daemon、存活探测、崩溃恢复 | 先接一个真实 daemon 做闭环，再推广；证据 `docs/status/evidence-open06-2026-11-26/` |
 | OPEN-07 | **布局卫生阶段 1 已完成** | `seccomp64.h` 已归位，布局审计 0 error；32 位历史契约头消费方、架构平行件等价性未复核 | 逐头复核消费方；等价性未证明前不合并；证据 `docs/status/evidence-layout-2026-11-26/` |

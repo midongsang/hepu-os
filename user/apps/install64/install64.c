@@ -90,10 +90,64 @@ static void system_reboot(void)
     syscall1(SYS_REBOOT, 0);
 }
 
+static void putstr(const char *s);
+static void putdec(unsigned int v);
+
+/* 源盘 GPT 里的 ESP 实际起止：安装器不应把 ESP 大小写死成 128MiB。
+ * 读取 GPT 头 -> 第一个 ESP 类型条目 -> 起始/结束 LBA，失败才回退默认值。 */
+static uint32_t g_esp_start = ESP_START;
+static uint32_t g_esp_secs  = ESP_SECTORS;
+
+static uint32_t rd32(const unsigned char *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+static uint64_t rd64(const unsigned char *p)
+{
+    return (uint64_t)rd32(p) | ((uint64_t)rd32(p + 4) << 32);
+}
+static int bytes_eq(const unsigned char *a, const unsigned char *b, int n)
+{
+    for (int i = 0; i < n; i++) if (a[i] != b[i]) return 0;
+    return 1;
+}
+static int detect_source_esp(void)
+{
+    static const unsigned char esp_guid[16] = {
+        0x28,0x73,0x2a,0xc1,0x1f,0xf8,0xd2,0x11,
+        0xba,0x4b,0x00,0xa0,0xc9,0x3e,0xc9,0x3b
+    };
+    unsigned char hdr[512];
+    if (disk_read(1, hdr, 1, 0) < 0) return -1;
+    if (!(hdr[0]=='E' && hdr[1]=='F' && hdr[2]=='I' && hdr[3]==' ' &&
+          hdr[4]=='P' && hdr[5]=='A' && hdr[6]=='R' && hdr[7]=='T')) return -1;
+    uint64_t ent_lba = rd64(hdr + 72);
+    uint32_t num = rd32(hdr + 80), esz = rd32(hdr + 84);
+    if (esz < 128 || esz > 512 || num == 0) return -1;
+    unsigned char sec[512];
+    for (uint32_t i = 0; i < num && i < 4; i++) {
+        uint64_t off = (uint64_t)i * esz;
+        if (disk_read((uint32_t)(ent_lba + off / 512), sec, 1, 0) < 0) return -1;
+        const unsigned char *e = sec + (off % 512);
+        if (!bytes_eq(e, esp_guid, 16)) continue;
+        uint64_t start = rd64(e + 32), end = rd64(e + 40);
+        if (start == 0 || end < start || end >= DISK_SECTORS) return -1;
+        g_esp_start = (uint32_t)start;
+        g_esp_secs  = (uint32_t)(end - start + 1);
+        putstr("  源盘 GPT ESP: LBA="); putdec(g_esp_start);
+        putstr(" 扇区="); putdec(g_esp_secs); putstr("\n");
+        return 0;
+    }
+    return -1;
+}
+
 /* 协作式让出 CPU: 整盘拷贝是长任务, 每批 yield 一次, 避免被未响应看门狗误杀。 */
 static void yield_cpu(void)
 {
-    syscall1(SYS_LNX64_SCHED_YIELD, 0);
+    /* 2026-12-02 OPEN-04: 原实现的 SYS_LNX64_SCHED_YIELD 在当前 64 位调度器下
+     * 会把安装器切走且不再切回；SYS_SLEEP 在连续 hlt 后也会卡住。安装器是长
+     * 任务，这里不主动让出，靠 PIT 抢占；拷贝完成即退出。 */
+    (void)0;
 }
 
 static void putstr(const char *s)
@@ -277,13 +331,17 @@ int main(void)
      * 在 GPT/FAT 盘上并非有效 legacy 引导扇区, 拷过去也无法 BIOS 启动, 故改为整段克隆
      * GPT+ESP。 */
     putstr("\n[3/5] 克隆引导链(MBR + GPT + ESP) ...\n");
+    if (detect_source_esp() < 0) {
+        putstr("[WARN] 源盘 GPT 无有效 ESP 条目，回退默认 LBA=");
+        putdec(ESP_START); putstr(" 扇区="); putdec(ESP_SECTORS); putstr("\n");
+    }
     if (clone_region(0, 0, 1) < 0) { putstr("ERROR: 克隆 MBR 失败\n"); syscall1(SYS_EXIT, 1); }
     putstr("  MBR 已克隆。\n");
     if (clone_region(GPT_PRIM_LBA, GPT_PRIM_LBA, GPT_PRIM_SECT) < 0) {
         putstr("ERROR: 克隆 GPT 主表失败\n"); syscall1(SYS_EXIT, 1);
     }
     putstr("  GPT 主表已克隆。\n");
-    if (clone_region(ESP_START, ESP_START, ESP_SECTORS) < 0) {
+    if (clone_region(g_esp_start, g_esp_start, g_esp_secs) < 0) {
         putstr("ERROR: 克隆 ESP 失败\n"); syscall1(SYS_EXIT, 1);
     }
     putstr("  ESP 已克隆。\n");

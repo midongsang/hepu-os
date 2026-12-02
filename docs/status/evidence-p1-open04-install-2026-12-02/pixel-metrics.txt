@@ -1,0 +1,7 @@
+current standalone: (1920, 1080) px=2073600
+  cream(lock 0xf0ebe0) px=276 frac=0.0001
+  black px=0 frac=0.0000
+  distinct colors=4753, top-bar distinct colors=261
+reference desktop: cream_frac=0.0003, distinct=4369, mean_abs_diff(current)=4.74
+reference lock: cream_frac=0.9978, distinct=162, mean_abs_diff(current)=146.56
+VERDICT: DESKTOP (cream_frac=0.0001)
