@@ -41,6 +41,7 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/select_test.elf \
            $(BUILD_DIR)/time_test.elf \
            $(BUILD_DIR)/sig_test.elf \
+           $(BUILD_DIR)/fork_sig_test.elf \
            $(BUILD_DIR)/fdstress.elf \
            $(BUILD_DIR)/mmprobe.elf \
            $(BUILD_DIR)/rwprobe.elf \
@@ -204,6 +205,14 @@ $(BUILD_DIR)/sig_test.o: $(USER_DIR)apps/sig_test.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(BUILD_DIR)/sig_test.elf: $(BUILD_DIR)/sig_test.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+
+# SYS-06: fork 子进程独立 getpid + 父→子 SIGUSR1
+$(BUILD_DIR)/fork_sig_test.o: $(USER_DIR)apps/fork_sig_test.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/fork_sig_test.elf: $(BUILD_DIR)/fork_sig_test.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 

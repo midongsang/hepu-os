@@ -132,6 +132,12 @@ typedef struct {
     int pending_signals;
     int sigreturn_valid;
     hepu_sigframe64_t sigreturn_frame;
+    /* SYS-06: fork 子进程在 user_procs 里有自己的槽，但调度器仍按
+     * process64 槽运行它。fork_child 标记该槽不能按普通 exec 进程回收
+     * （页表归 process64 的 fork 快照所有）。 */
+    int fork_child;
+    int parent_user_slot;
+    int proc64_slot;
 } user_process_t;
 
 #define MAX_USER_PROCS 8
@@ -151,7 +157,28 @@ static proc_cred_t g_kernel_cred = {
 static proc_cred_t g_fork_creds[FORK_CRED_SLOTS];
 static int g_active_proc64[16];   /* 每 CPU 当前 process64 槽；-1 = 非 fork 子进程 */
 
-int current_user_proc = -1;
+/* SYS-06: process64 槽 → user_process 槽。fork 子进程在 user_procs 里有
+ * 独立槽，但 current_user_proc 仍是父进程的槽；调度器切到子进程时，
+ * 按 process64 槽查这张表，getpid/信号/brk 才能落到子进程自己的状态。 */
+#define MAX_PROC64_SLOTS 64
+static int g_proc64_user_slot[MAX_PROC64_SLOTS];
+
+static int g_current_user_proc = -1;
+
+int user_process_current_slot(void)
+{
+    extern int process64_current_index(void);
+    int pidx = process64_current_index();
+    if (pidx >= 0 && pidx < MAX_PROC64_SLOTS) {
+        int sidx = g_proc64_user_slot[pidx];
+        if (sidx >= 0 && sidx < MAX_USER_PROCS && user_procs[sidx].active)
+            return sidx;
+    }
+    return g_current_user_proc;
+}
+/* 兼容原有大量直接读 current_user_proc 的函数；写路径已改为
+ * g_current_user_proc，避免把函数调用当成左值。 */
+#define current_user_proc (user_process_current_slot())
 
 extern uint32_t smp_get_current_cpu(void);
 
@@ -254,6 +281,9 @@ static void user_process_signal_reset(int idx)
     }
     user_procs[idx].pending_signals = 0;
     user_procs[idx].sigreturn_valid = 0;
+    user_procs[idx].fork_child = 0;
+    user_procs[idx].parent_user_slot = -1;
+    user_procs[idx].proc64_slot = -1;
 }
 
 static user_process_t *user_process_find(int pid)
@@ -666,6 +696,8 @@ void user_process_init(void)
         user_procs[i].pid = -1;
     }
     for (int i = 0; i < 16; i++) g_active_proc64[i] = -1;
+    for (int i = 0; i < MAX_PROC64_SLOTS; i++) g_proc64_user_slot[i] = -1;
+    g_current_user_proc = -1;
     for (int i = 0; i < FORK_CRED_SLOTS; i++) g_fork_creds[i].active = 0;
     user_proc_initialized = 1;
     vga_puts("[USER64] User process manager initialized\n");
@@ -948,6 +980,112 @@ int user_process_create(const char *name, void (*entry)(void))
     vga_puts(")\n");
 
     return proc->pid;
+}
+
+/* SYS-06: 给 fork 子进程分配独立的 user_process 槽。
+ *
+ * 旧行为：子进程继续借用父进程的槽，于是 getpid() 返回父 PID，
+ * user_process_find(child_pid) 找不到槽，父→子信号没有 pending 落点。
+ * 新行为：从 user_procs 里占一个槽，pid 用调度器子进程的真实 PID，
+ * 复制父进程的 handler/restorer/凭据/brk/fsbase；process64 槽 → user 槽
+ * 的映射让子进程在 syscall 入口按自己的槽取状态。
+ *
+ * 注意：子进程的页表归 process64 的 fork 快照所有，user_process_release
+ * 不能按普通进程调用 uaspace_free_isolated；fork_child 标记用于区分。 */
+int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
+{
+    if (!user_proc_initialized) return -1;
+    if (parent_slot < 0 || parent_slot >= MAX_USER_PROCS) return -1;
+    if (child_pid <= 0) return -1;
+
+    extern int process64_index_of_pid(int pid);
+    int cslot = process64_index_of_pid(child_pid);
+    if (cslot < 0 || cslot >= MAX_PROC64_SLOTS) {
+        vga_puts("[USER64] fork: no process64 slot for user identity\n");
+        return -1;
+    }
+
+    uint64_t flags = spinlock_lock_irqsave(&g_proc_table_lock);
+    int idx = -1;
+    for (int i = 0; i < MAX_USER_PROCS; i++) {
+        if (!user_procs[i].active) { idx = i; break; }
+    }
+    if (idx < 0) {
+        spinlock_unlock_irqrestore(&g_proc_table_lock, flags);
+        vga_puts("[USER64] fork: no free user_process slot\n");
+        return -1;
+    }
+
+    user_process_t *parent = &user_procs[parent_slot];
+    user_process_t *proc = &user_procs[idx];
+    for (unsigned i = 0; i < sizeof(*proc); i++) ((uint8_t *)proc)[i] = 0;
+    proc->pid = child_pid;
+    proc->active = 1;
+    proc->fork_child = 1;
+    proc->parent_user_slot = parent_slot;
+    proc->proc64_slot = cslot;
+    proc->page_table = child_pml4 ? child_pml4 : parent->page_table;
+    g_proc_isolated[idx] = child_pml4 ? 1 : g_proc_isolated[parent_slot];
+    proc->rip = parent->rip;
+    proc->rsp = parent->rsp;
+    proc->rflags = parent->rflags;
+    proc->fsbase = parent->fsbase;
+    proc->brk_cur = parent->brk_cur;
+    proc->tls_reserved = parent->tls_reserved;
+    proc->env_type = parent->env_type;
+    proc->domain_id = parent->domain_id;
+    proc->mem_pages = parent->mem_pages;
+    proc->mem_limit_pages = parent->mem_limit_pages;
+    proc->cred = parent->cred;
+    proc->cred.active = 1;
+    for (int s = 0; s < 32; s++) {
+        proc->signal_handlers[s] = parent->signal_handlers[s];
+        proc->signal_restorers[s] = parent->signal_restorers[s];
+    }
+    proc->pending_signals = 0;
+    proc->sigreturn_valid = 0;
+    /* 名字只用于 logs/ps；不复制父名，避免 ps 里两个同名项。 */
+    {
+        const char *n = "fork_child";
+        int i = 0;
+        while (n[i] && i < 31) { proc->name[i] = n[i]; i++; }
+        proc->name[i] = 0;
+    }
+    g_proc64_user_slot[cslot] = idx;
+    spinlock_unlock_irqrestore(&g_proc_table_lock, flags);
+
+    vga_puts("[USER64] fork child user slot pid=");
+    vga_put_hex((uint64_t)child_pid);
+    vga_puts(" slot=");
+    vga_put_hex((uint64_t)idx);
+    vga_puts(" proc64=");
+    vga_put_hex((uint64_t)cslot);
+    vga_puts("\n");
+    return idx;
+}
+
+/* SYS-06: 子进程退出时只摘掉用户槽映射，不释放它的页表（由 fork 退出路径负责）。 */
+void user_process_fork_release(int pid)
+{
+    if (!user_proc_initialized) return;
+    uint64_t flags = spinlock_lock_irqsave(&g_proc_table_lock);
+    for (int i = 0; i < MAX_USER_PROCS; i++) {
+        if (user_procs[i].active && user_procs[i].pid == pid &&
+            user_procs[i].fork_child) {
+            int cslot = user_procs[i].proc64_slot;
+            if (cslot >= 0 && cslot < MAX_PROC64_SLOTS &&
+                g_proc64_user_slot[cslot] == i) {
+                g_proc64_user_slot[cslot] = -1;
+            }
+            user_procs[i].active = 0;
+            user_procs[i].fork_child = 0;
+            user_procs[i].proc64_slot = -1;
+            user_procs[i].parent_user_slot = -1;
+            g_proc_isolated[i] = 0;
+            break;
+        }
+    }
+    spinlock_unlock_irqrestore(&g_proc_table_lock, flags);
 }
 
 /* 创建带ELF代码段的用户进程（真正的用户空间映射） */
@@ -2244,7 +2382,7 @@ int user_process_switch(int pid)
     if (idx < 0) return -1;
     if (!user_procs[idx].page_table) return -1;   /* 地址空间已回收（进程已退出） */
 
-    current_user_proc = idx;
+    g_current_user_proc = idx;
     user_process_t *proc = &user_procs[idx];
     extern uint64_t g_kernel_tick64;
     proc->start_tick = g_kernel_tick64;
@@ -2693,6 +2831,12 @@ static void user_process_release(int idx)
     extern void syscall_fd_table_reset(int slot);
     extern void seccomp64_reset(int slot);
     user_process_t *proc = &user_procs[idx];
+    /* SYS-06: fork 子进程的页表由 process64 的 fork 退出路径释放；
+     * 这里只摘用户身份槽，避免把父/子共用的地址空间提前 free。 */
+    if (proc->fork_child) {
+        user_process_fork_release(proc->pid);
+        return;
+    }
     syscall_fd_table_reset(idx);   /* 安全修复：槽位复用前清掉上一个进程遗留的 fd */
     seccomp64_reset(idx);          /* P0-4：槽位复用前清除 sandbox 模式，避免继承 */
     cred_cap_handles_release(&proc->cred);
@@ -2723,7 +2867,7 @@ static void user_process_release(int idx)
         proc->kill_requested = 0;
         proc->stdin_waiting = 0;
         if (current_user_proc == idx) {
-            current_user_proc = -1;
+            g_current_user_proc = -1;
         }
         spinlock_unlock_irqrestore(&g_proc_table_lock, pt_flags);
     }
@@ -2928,6 +3072,15 @@ int user_process_kill(int pid)
                 vga_puts(" (will terminate at next IRQ)\n");
                 return 0;
             }
+            /* SYS-06: fork 子进程的页表归 process64 fork 退出路径，
+             * 不能在这里 user_process_release(i) 直接 free。 */
+            if (user_procs[i].fork_child) {
+                user_procs[i].kill_requested = 1;
+                vga_puts("[USER64] Kill requested for fork PID ");
+                vga_put_hex(pid);
+                vga_puts(" (will terminate at next IRQ)\n");
+                return 0;
+            }
             user_process_release(i);
             vga_puts("[USER64] Process PID ");
             vga_put_hex(pid);
@@ -3105,12 +3258,6 @@ int user_process_timeout_triggered(void)
         return 1;
     }
     return 0;
-}
-
-/* V0.57.4: 当前用户进程槽位（线程调度器需要按 owner 轮转） */
-int user_process_current_slot(void)
-{
-    return current_user_proc;
 }
 
 /* 当前用户进程PID */
