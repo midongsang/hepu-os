@@ -34,3 +34,20 @@ VFS 跨启动：[`verify.txt`](verify.txt)
   现有 KUnit 集的事实，不冒充扩大覆盖。
 - 32 位门禁与 64 位门禁分别 PASS；本轮没有跑同一进程内 32/64 双启动
   的联系表，不能替代双架构人工视觉对照。
+
+## 32 位桌面 / 时间补充取证
+
+同一 `ca86210` 基线的 `build_v250/kernel.elf` 用
+`tools/regress/desktop32_direct.sh` 直启取证（绕过 UEFI 菜单，避免菜单画面
+污染桌面帧）：
+
+- `DESKTOP=1`、`BOOT_COUNT=1`、`CRASHED=0`
+- 1920×1080，连续 8 帧 `NONBLACK = 2073600 / 2073600`（全屏非黑）
+- 截图 [`desktop32-1920x1080.png`](desktop32-1920x1080.png)：32 位桌面、
+  Settings/Appearance 面板、顶栏时钟 `02:04`、日期 `December 2, Wednesday`
+- 原始串口 [`serial-desktop32.txt`](serial-desktop32.txt) 含
+  `[EDESKTOP] desk_start on 32-bit`、`[LOCK] boot lock disabled`
+- 状态 [`state-desktop32.txt`](state-desktop32.txt)
+
+说明：截图里的 `02:04` 是 UTC，与取证时宿主机 UTC 一致；日期/星期正确。
+本次补的是桌面视觉与时间显示，锁屏画面没有单独截图。

@@ -58,12 +58,11 @@ PY
   sleep 1.5
 done
 
-alive || true
+CRASH=0; alive || CRASH=1
 [ -f "$PID" ] && { P=$(cat "$PID" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; }
 cp -f "$SER" "$OUT/ser.log" 2>/dev/null || true
 
-BOOT=$(grep -ac "32-bit" "$SER" 2>/dev/null || echo 0)
-CRASH=0; alive || CRASH=1
+BOOT=$(grep -ac "desk_start on 32-bit" "$SER" 2>/dev/null || echo 0)
 {
   echo "DESKTOP=$DESKTOP"
   echo "BOOT_COUNT=$BOOT"
