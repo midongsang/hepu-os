@@ -3495,6 +3495,39 @@ static void shell_cmd_tls12(int argc, char **argv)
     }
 }
 
+/* HTTPS GET —— 用法: https <url>
+ * 走 net64_http 的 https:// 路由（内部接 tls12_client_run），打印状态码/正文。 */
+static void shell_cmd_https(int argc, char **argv)
+{
+    extern int http64_get_timeout(const char *url, uint8_t *response,
+                                  int max_response, int timeout_s);
+    extern int http64_get_status(const uint8_t *response);
+    extern int http64_get_body(const uint8_t *response, int response_len,
+                               uint8_t *body, int max_body);
+    if (argc < 2) {
+        vga_puts("usage: https <https://host[:port]/path>\n");
+        return;
+    }
+
+    uint8_t resp[2048];
+    int len = http64_get_timeout(argv[1], resp, sizeof(resp) - 1, 15);
+    if (len <= 0) {
+        vga_puts("https: GET failed (no response)\n");
+        return;
+    }
+    int status = http64_get_status(resp);
+    vga_printf("https: HTTP %d, %d bytes\n", status, len);
+    if (status != 200) return;
+
+    uint8_t body[1024];
+    int blen = http64_get_body(resp, len, body, sizeof(body) - 1);
+    if (blen > 0) {
+        body[blen] = 0;
+        vga_puts((const char *)body);
+        if (body[blen - 1] != '\n') vga_puts("\n");
+    }
+}
+
 static void shell_cmd_sysprof(int argc, char **argv)
 {
     /* A-3: 按 syscall 号输出「调用次数 + 单次平均周期数」，用于建立延迟基线。 */
@@ -3533,6 +3566,7 @@ static shell_command_t shell_commands[] = {
 
 
     {"tls12", shell_cmd_tls12},
+    {"https", shell_cmd_https},
     {"sysprof", shell_cmd_sysprof},
     {"help", shell_cmd_help},
     {"hepu", shell_cmd_hepu},

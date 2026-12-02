@@ -283,7 +283,7 @@ close(sockfd);
 
 | 层级 | 协议 | 状态 |
 |------|------|------|
-| 应用层 | HTTP（明文） | 已实现（`net64_http.c`）；WebSocket 仅 32 位遗留树、未编入 64 位；TLS 代码已编入但未接入 HTTP 调用链（见 OVERVIEW 3.4） |
+| 应用层 | HTTP / HTTPS | `net64_http.c` 支持明文 HTTP 与 `https://`（默认 443）；HTTPS GET 走 `tls12_client.c`，2026-12-02 真实加密 GET `status=200 bytes=1690`（`docs/status/evidence-p1-https-2026-12-02/`）。WebSocket 仅 32 位遗留树、未编入 64 位；生产空信任锚、仅 TLS1.2 RSA-GCM、HTTPS POST 未支持（见 OVERVIEW 3.4） |
 | 传输层 | TCP、UDP、ICMP | 完整实现 |
 | 网络层 | IPv4、ARP | 完整实现 |
 | 链路层 | 以太网 | 完整实现 |

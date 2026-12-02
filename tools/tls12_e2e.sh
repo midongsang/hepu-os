@@ -30,6 +30,9 @@ rm -f "$TESTHDR"
 
 cleanup() {
     rm -f "$TESTHDR"
+    # 测试构建把 TLS_E2E_SELFTEST 编进这个对象；删掉它，下一次默认 make
+    # 会按无宏配置重编，避免默认门禁/内核误带开机自检。
+    rm -f "$ROOT/build_x86_64/tls12_e2e_selftest.o"
     if [ -n "${SERVER_PID:-}" ]; then kill "$SERVER_PID" 2>/dev/null || true; fi
     if [ -n "${QEMU_PID:-}" ]; then kill "$QEMU_PID" 2>/dev/null || true; fi
 }
@@ -94,19 +97,18 @@ LD_LIBRARY_PATH="$TC/usr/lib/x86_64-linux-gnu:$TC/lib/x86_64-linux-gnu" \
     -nic user,model=e1000 > "$WORK/qemu.log" 2>&1 &
 QEMU_PID=$!
 
-echo "[5/5] 等待 TLS 握手结果"
-deadline=$((SECONDS + 90))
+echo "[5/5] 等待 TLS 握手与 HTTPS 路由结果"
+deadline=$((SECONDS + 120))
 result=""
+tls_pass=0
+http_pass=0
 while [ "$SECONDS" -lt "$deadline" ]; do
     if [ -f "$SERIAL" ]; then
-        if grep -aq 'TLS1.2 端到端通过' "$SERIAL"; then
-            result=pass
-            break
-        fi
-        if grep -aq 'TLS1.2 端到端未通过' "$SERIAL"; then
-            result=fail
-            break
-        fi
+        if grep -aq 'TLS1.2 端到端通过' "$SERIAL"; then tls_pass=1; fi
+        if grep -aq '\[HTTP-E2E\] HTTPS GET 通过' "$SERIAL"; then http_pass=1; fi
+        if grep -aq 'TLS1.2 端到端未通过' "$SERIAL"; then result=fail; break; fi
+        if grep -aq '\[HTTP-E2E\] HTTPS GET 未通过' "$SERIAL"; then result=fail; break; fi
+        if [ "$tls_pass" = 1 ] && [ "$http_pass" = 1 ]; then result=pass; break; fi
     fi
     sleep 0.5
 done
@@ -117,7 +119,7 @@ if [ "$result" != "pass" ]; then
     exit 1
 fi
 
-grep -aE '\[TLS-E2E\]|\[TLS12\] (Certificate|主机名|证书链|加密 HTTP|收到解密)' "$SERIAL" \
+grep -aE '\[TLS-E2E\]|\[HTTP-E2E\]|\[HTTP64\] HTTPS|\[TLS12\] (Certificate|主机名|证书链|加密 HTTP|收到解密)' "$SERIAL" \
     > "$WORK/tls-e2e-summary.txt" || true
 echo "TLS-E2E: PASS"
 cat "$WORK/tls-e2e-summary.txt"

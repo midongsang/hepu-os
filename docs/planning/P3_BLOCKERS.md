@@ -18,7 +18,7 @@
 
 **现状**：`kmod64.c` 已编入 Makefile，但无 HTTP 下载路径（`grep 'http' kmod64.c` 为空）。
 
-**为什么做不了**：它依赖两件都未就绪的事 —— ① HTTPS 端到端（见 P3-5，底层握手是模拟桩）；② 驱动签名校验（P0-6，未开始，只有 XTEA 对称加密在 crypto 里）。**没有签名校验的在线驱动下载是安全债，不能先做。**
+**为什么做不了**：它依赖两件未就绪的事 —— ① 驱动签名校验仍未开始（P0-6，只有 XTEA 对称加密在 crypto 里）；② HTTPS 下载链路已打通（`net64_http` + `tls12_client.c`，2026-12-02 证据 `docs/status/evidence-p1-https-2026-12-02/`），但生产信任锚仍为空。**没有签名校验的在线驱动下载是安全债，不能先做。**
 
 ---
 
@@ -32,28 +32,19 @@
 
 ---
 
-## P3-5 安全审计闭环（TLS 接 HTTP）
+## P3-5 安全审计闭环（TLS/HTTPS 已接）
 
-**现状（关键）**：`kernel/net/tls.c:183` 的 `hepu_tls_handshake()` **是模拟握手**——
+**现状（关键）**：旧 `kernel/net/tls.c:183` 的 `hepu_tls_handshake()` 仍是模拟握手；但 64 位 HTTPS 路径不经过它，走的是 `kernel/net/tls12_client.c` 的真实实现——发 ClientHello、收 ServerHello/Certificate、验 X.509 链/SAN、RSA 密钥交换、双向 Finished、AES-128-GCM 记录层。
 
-```c
-/* 简化：模拟握手完成 */
-hepu_tls_generate_random(session->server_random, 32);
-session->cipher_suite = TLS_CIPHER_ECDHE_RSA_WITH_AES_128_GCM_SHA256;
-session->encrypted = 1;
-session->state = TLS_STATE_HANDSHAKE_DONE;
-```
+**已解锁**：`net64_http.c` 已解析 `https://`（默认 443）并调用 `tls12_client_run`；2026-12-02 对宿主 `openssl s_server` 完成真实加密 GET，`[HTTP-E2E] status=200 bytes=1690`，shell `https` 返回 `HTTP 200, 1644 bytes`，全量 `GATE64: PASS`。证据 `docs/status/evidence-p1-https-2026-12-02/`。
 
-它构造了 ClientHello（`hepu_tls_build_client_hello`），但**没有把 ClientHello 发到网络**、**没有收 ServerHello/Certificate**、**没有做密钥交换**、**没有验证证书链**，直接生成随机密钥并标记"握手完成"。
+**仍开放**：
+1. 生产默认 `tls12_trusted_ca.h` 为空锚，公共站点证书链不通过；需要引入公共 CA/证书包并明确更新策略。
+2. 只支持 `TLS_RSA_WITH_AES_128_GCM_SHA256`；TLS1.3、ECDHE/ECDSA、ChaCha20、ALPN、会话恢复未做。
+3. 安全审计仍需覆盖新的 TLS/HTTP 路径（证书输入、密钥生命周期、响应边界、重定向/chunked 处理）。
+4. HTTPS POST 未支持，`http64_post` 明确拒绝。
 
-**为什么"接 HTTP"没意义**：即使给 `net64_http.c` 加 `https://` 路由并调 `hepu_tls_connect`，加密出来的数据对端无法解密、对端证书也从未校验 —— 得到的是"看起来像 HTTPS 的垃圾流"，比明文更危险（给人已加密的错觉）。
-
-**解锁顺序（必须先做底层，不能反过来）**：
-1. `hepu_tls_handshake` 改成真实现：发 ClientHello → 收 ServerHello/ServerKeyExchange/Certificate → 验 X.509 链（crypto 里 RSA/ECDHE/AES-GCM 原语已有，`tls_handshake.c` 571 行是骨架）；
-2. 记录层加解密接入 `tls_record.c`（`encrypted=1` 只是标志位，实际 `hepu_tls_send/receive` 目前不发网络包）；
-3. 之后才在 `net64_http.c` 加 https 路由。
-
-**验收**：能对一个真实服务器完成握手（`openssl s_server` 做对端即可），拿到可解密的应用数据。
+**验收**：能对一个真实服务器完成握手并拿到可解密应用数据（已完成，测试 CA）；下一阶段验收是公共 CA 站点 + 明确审计结论。
 
 ---
 

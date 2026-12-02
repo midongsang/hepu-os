@@ -735,8 +735,13 @@ static int handshake_run(tls12_sess_t *s)
         vga_puts("[TLS12] 使用字面量 IP\n");
     }
 
-    /* 2. TCP 连接 */
-    s->sock = tcp64_connect(ip, s->port, 12345);
+    /* 2. TCP 连接。每次握手换一个本地端口：64 位 TCP 表的四元组匹配
+     * 会优先命中旧条目，同一远程地址连续两次连接若复用端口，第二次
+     * SYN-ACK 会被旧连接的 FIN_WAIT 状态吞掉。 */
+    static uint16_t tls_local_port = 12345;
+    uint16_t lp = tls_local_port++;
+    if (tls_local_port >= 20000) tls_local_port = 12345;
+    s->sock = tcp64_connect(ip, s->port, lp);
     if (s->sock < 0) {
         tls12_fail(s, "TCP", "connect 失败");
         return -1;
@@ -845,7 +850,10 @@ int tls12_client_run(const char *hostname, uint16_t port,
         char req[320];
         int rl = 0;
         rl += snprintf(req + rl, sizeof(req) - rl, "GET %s HTTP/1.1\r\n", http_path);
-        rl += snprintf(req + rl, sizeof(req) - rl, "Host: %s\r\n", sess.host);
+        if (sess.port == 443)
+            rl += snprintf(req + rl, sizeof(req) - rl, "Host: %s\r\n", sess.host);
+        else
+            rl += snprintf(req + rl, sizeof(req) - rl, "Host: %s:%d\r\n", sess.host, (int)sess.port);
         rl += snprintf(req + rl, sizeof(req) - rl, "Connection: close\r\n\r\n");
 
         if (tls12_write_record(&sess, RT_APPLICATION_DATA, (uint8_t *)req, (uint32_t)rl) != 0) {
