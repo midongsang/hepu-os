@@ -34,7 +34,7 @@ supersedes: null
 
 ## 未在本次文档校正中冒充完成的事项
 
-- `rt_sigreturn` 仍明确 `ENOSYS`，用户 sigcontext 未构造；见 `docs/status/OPEN_BUGS.md` 的 `SYS-02`。
+- ~~`rt_sigreturn` 仍明确 `ENOSYS`，用户 sigcontext 未构造~~ → 2026-12-02 P0-4b 已关闭 `SYS-02`：实现 `sa_restorer`、用户栈 `hepu_sigframe64_t` 与完整现场恢复；证据 `docs/status/evidence-p04b-signal-2026-12-02/`。本文件其余内容仍是当时（提交 `a005233`）的事实快照。
 - SMP2 下 fork 子进程与父进程同核时，父进程阻塞 `wait4` 会占住该核；`wait4_test` 只在 UP 路径跑；见 `SYS-03`。
 - socket 组仍全部 `ENOSYS`，只有 `socket64.c` 实现存在；见 `SYS-01`。
 - 32 位最新 P0-4/P0-5 改动尚未复测；见 `SYS-05`。

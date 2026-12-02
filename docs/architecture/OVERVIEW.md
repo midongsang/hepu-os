@@ -59,7 +59,7 @@ supersedes: null
 │  Linux x86_64 兼容翻译 linux_map[350]（按进程 env_type 判定）│
 │  已接入：fork/execve( spawn 语义 )/waitpid/select/creat/dup/    │
 │          ioctl/readv/clock_gettime/clock_nanosleep/...        │
-│  明确 ENOSYS：socket 组、sigprocmask、rt_sigreturn、link/    │
+│  明确 ENOSYS：socket 组、sigprocmask、link/readlink、chdir、     │
 │                readlink、chdir、vfork、mlock/madvise/...      │
 ├──────────────────────────────────────────────────────────┤
 │                    单体内核层（全部直链 hepu-kernel64.bin）  │
@@ -116,7 +116,7 @@ supersedes: null
 - **fork**：`sys_fork` → `uaspace_fork_copy`（深拷贝页表）+ `fork_trampoline_64`（子进程从父进程 syscall 返回点继续，`rax=0`）
   - 安全地基：fork 走 COW 框架（`swap64` 目录有页换出原语），真实写时复制在缺页处理中落地
 - **execve**：ELF64 加载器 `elf64_load`（边界检查 + 规范入口 + 栈 16 字节对齐），支持 PIE/ET_DYN；当前 syscall 采用 **spawn 语义**（加载后新进程执行，PID/fd 不保持），不是 POSIX in-place execve
-- **信号**：`sigaction/kill/tgkill` 有真实投递；`sigprocmask`、`rt_sigreturn` 明确返回 `ENOSYS`（未构造用户 sigcontext，handler 无法正常返回）
+- **信号**：`sigaction/kill/tgkill` 有真实投递；`sigaction` 保存 `sa_restorer`，投递时在用户栈构造 `hepu_sigframe64_t`（35×8=280 字节），handler 返回经 restorer 发 `rt_sigreturn` 恢复完整现场。`sigprocmask` 仍明确返回 `ENOSYS`。SMP2 同核阻塞 `wait4` 的调度问题另见 `SYS-03`。
 - **系统调用编号**：原生号表 `syscall_table[SYSCALL_MAX]` + Linux 兼容翻译 `linux_map[350]`（按进程 `user_process_t.env_type` 判定）
 - **PT_INTERP 解释器加载**：已接入 exec 路径（`user_process.c:1938-2128`）：检测 PT_INTERP → 从 ext2 读取解释器（ld.so）→ 按偏置装入库区 `[0x60000000,0x70000000)` → 映射进进程并把入口切到解释器，`AT_BASE/AT_ENTRY/AT_PHDR` 填好。DT_NEEDED 符号查找/重定位/TLS 初始化交由用户态 ld.so 完成；内核遗留的 `hepu_dynlink_relocate()`（`user_process.c:1523`，含 DT_NEEDED 遍历与 JMPREL 重定位）已不再被 exec 调用（`user_process.c:2140-2150`）。**但当前 `/bin/glibchello.elf` 在 QEMU 中 double fault，PT_INTERP 路径存在不等于动态链接可用；P1-7 已重新打开。**
 

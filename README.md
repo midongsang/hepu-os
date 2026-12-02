@@ -40,7 +40,7 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 - **桌面**：1920×1080、四档 UI 缩放、窗口阴影与圆角、Settings、Terminal、Files、
   Task Manager，以及可上屏的简体中文输入法。
 - **文件与进程**：ext2 读写、VFS、shell 内 `mount/umount`、`fsck` 基础检查；ELF 加载、
-  `clone` 单核共享地址空间线程、**109 个系统调用注册表项**（其中 61 项语义实现、25 项明确
+  `clone` 单核共享地址空间线程、**109 个系统调用注册表项**（其中 62 项语义实现、24 项明确
   ENOSYS；注册≠可用，见 `docs/specs/SYSCALL_ABI.md`）。64 位 dispatch 当前无
   `SYS_MOUNT/SYS_UMOUNT`，`mount/umount` 不是 POSIX 系统调用。
 - **网络**：e1000 上的 DHCP / ARP / ICMP / TCP / DNS / HTTP 端到端链路；TLS 1.2 客户端
