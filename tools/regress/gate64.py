@@ -67,15 +67,16 @@ class Serial:
         if isinstance(data, str):
             data = data.encode()
         # serial.sock 的读线程在跑，但 QEMU 启动早期串口缓冲可能暂时不消费；
-        # 单次 sendall 在 0.1s 超时下会误报“串口挂了”。重试到 1s。
-        deadline = time.time() + 1.0
-        while True:
+        # 单次 sendall 在 0.1s 超时下会误报“串口挂了”。按已发送偏移续传，最多重试 10s。
+        deadline = time.time() + 10.0
+        off = 0
+        while off < len(data):
             try:
-                self.sock.sendall(data)
-                return
+                off += self.sock.send(data[off:])
             except socket.timeout:
                 if time.time() >= deadline:
                     raise
+                time.sleep(0.05)
 
     def mark(self):
         with self.lock:
@@ -137,7 +138,7 @@ class Hmp:
         except socket.timeout:
             pass
 
-    def key(self, name, delay=0.04):
+    def key(self, name, delay=0.12):
         self.sock.sendall(("sendkey %s\n" % name).encode())
         time.sleep(delay)
 
@@ -208,7 +209,7 @@ def fail(msg, serial=None, log_path=None):
 def run_shell(img, smp, workdir):
     sockpath = os.path.join(workdir, "serial.sock")
     proc, mon, qlog = boot_common(img, smp, workdir,
-                                  "unix:%s,server=on,wait=off" % sockpath)
+                                  "unix:%s,server=on,wait=on" % sockpath)
     serial = None
     hmp = None
     try:
@@ -308,14 +309,13 @@ def run_shell(img, smp, workdir):
                   encoding="utf-8") as siglog:
             siglog.write(out)
 
-        # P0-4: wait4 单独在 UP 路径验；SMP2 下 fork 子进程若与父同核，
-        # 阻塞 wait4 的自旋会占住该核，是调度器问题，另案处理（OPEN-BUGS）。
-        if smp == 1:
-            out = kcmd("exec /bin/wait4_test.elf", 20)
-            if out is None:
-                return fail("wait4_test timeout (wait4 likely stuck)", serial, qlog.name)
-            if "[WAIT4] RESULT: PASS" not in out:
-                return fail("wait4_test failed", serial, qlog.name)
+        # P0-4: wait4 在 UP 与 SMP2 都验。SMP2 同核阻塞时父进程会把
+        # READY 子进程迁到另一颗在线 CPU；迁不动才保持自旋。
+        out = kcmd("exec /bin/wait4_test.elf", 25)
+        if out is None:
+            return fail("wait4_test timeout (wait4 likely stuck)", serial, qlog.name)
+        if "[WAIT4] RESULT: PASS" not in out:
+            return fail("wait4_test failed", serial, qlog.name)
 
         # 用户 shell：内核 shell 里 exec 后，stdin 走 PS/2，输出仍镜像 COM1。
         m = serial.mark()
@@ -365,6 +365,13 @@ def run_shell(img, smp, workdir):
         print("GATE64-SHELL smp=%d: PASS" % smp)
         return 0
     finally:
+        try:
+            if serial is not None:
+                with open(os.path.join(workdir, "serial-full.txt"), "w",
+                          encoding="utf-8", errors="replace") as sf:
+                    sf.write(serial.text)
+        except OSError:
+            pass
         if hmp:
             hmp.close()
         if serial:

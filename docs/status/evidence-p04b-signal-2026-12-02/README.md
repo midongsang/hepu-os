@@ -3,7 +3,7 @@
 ## 范围
 
 - `rt_sigreturn` 用户 `sigcontext` / `sa_restorer` 闭环。
-- SMP2 同核阻塞 `wait4` 调度：**本轮未修**，详见 `docs/status/OPEN_BUGS.md` 的 `SYS-03`。
+- SMP2 同核阻塞 `wait4` 调度：本证据只覆盖信号；`SYS-03` 随后在同一 P0-4b 收口，证据见 `docs/status/evidence-p04b-wait4-smp2-2026-12-02/`。
 
 ## 实现
 
@@ -40,4 +40,4 @@
 - `sigprocmask` 仍明确 `ENOSYS`；没有进程级信号屏蔽字。
 - 信号只支持 1–31，SIGKILL/SIGTERM 仍走直接终止；`SIG_DFL/SIG_IGN` 只记录不执行默认动作。
 - fork 子进程借用父 `user_process` 槽，`getpid()` 返回父 PID；本探针只验证 self-kill，**未验证 parent→child 信号**，见 `SYS-06`。
-- `wait4` SMP2 同核仍为 `SYS-03`：父进程在 syscall 栈上自旋会占核；把 UP 私有栈切换推广到 SMP2 的尝试在 `forktest` 挂起，已回退，未留在代码里。
+- `wait4` SMP2 同核：本目录的 `gate64.txt` 是信号提交时的快照，当时 `SYS-03` 仍开放；后续收口见 `docs/status/evidence-p04b-wait4-smp2-2026-12-02/`，不要把旧快照当成当前状态。
