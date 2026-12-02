@@ -17,6 +17,11 @@ static int check(const char *name, long got, long want)
     out(" (want "); out_dec(want); out(")\n");
     return got == want;
 }
+static int streq(const char *a, const char *b)
+{
+    while (*a && *b && *a == *b) { a++; b++; }
+    return *a == 0 && *b == 0;
+}
 
 int main(void)
 {
@@ -29,7 +34,14 @@ int main(void)
     ok &= check("dup != old", d1 != fd ? 1 : 0, 1);
     ok &= check("dup >= 3", d1 >= 3 ? 1 : 0, 1);
     out("[DUP] dup fd = "); out_dec(d1); out("\n");
-    if (d1 >= 0) close(d1);
+    if (d1 >= 0) {
+        /* SYS-04a: dup 共享 open file description 的 offset。读老 fd 1 字节，
+         * 通过新 fd 看 SEEK_CUR 必须是 1，而不是各自独立的 0。 */
+        char one = 0;
+        ok &= check("dup read old", read(fd, &one, 1) > 0 ? 1 : 0, 1);
+        ok &= check("dup shared offset", (long)syscall3(SYS_LSEEK, d1, 0, 1), 1);
+        close(d1);
+    }
 
     int d2 = (int)syscall2(SYS_DUP2, (uint64_t)fd, 10);
     ok &= check("dup2->10", d2, 10);
@@ -39,11 +51,34 @@ int main(void)
     int d3 = (int)syscall3(SYS_LNX64_DUP3, (uint64_t)fd, 11, 0);
     ok &= check("dup3->11", d3, 11);
     if (d3 >= 0) close(11);
+    d3 = (int)syscall3(SYS_LNX64_DUP3, (uint64_t)fd, 12, 02000000);
+    ok &= check("dup3 O_CLOEXEC", d3, 12);
+    ok &= check("dup3 cloexec flag", (long)syscall3(SYS_FCNTL, 12, 1, 0), 1);
+    if (d3 >= 0) close(12);
 
     ok &= check("fcntl F_GETFD", (long)syscall3(SYS_FCNTL, fd, 1, 0), 0);
+    ok &= check("fcntl F_SETFD(1)", (long)syscall3(SYS_FCNTL, fd, 2, 1), 0);
+    ok &= check("fcntl F_GETFD cloexec", (long)syscall3(SYS_FCNTL, fd, 1, 0), 1);
     ok &= check("fcntl F_SETFD(0)", (long)syscall3(SYS_FCNTL, fd, 2, 0), 0);
+    ok &= check("fcntl F_SETFL O_NONBLOCK", (long)syscall3(SYS_FCNTL, fd, 4, 00004000), 0);
+    ok &= check("fcntl F_GETFL nonblock", (long)syscall3(SYS_FCNTL, fd, 3, 0), 00004000);
+    ok &= check("fcntl F_SETFL(0)", (long)syscall3(SYS_FCNTL, fd, 4, 0), 0);
     ok &= check("dup bad fd", (long)syscall1(SYS_DUP, 99), -9);
-    ok &= check("chdir ENOSYS", (long)syscall1(SYS_CHDIR, (uint64_t)"/"), -38);
+
+    /* SYS-04a: chdir + 进程级 cwd + 相对路径。 */
+    char cwd[32] = {0};
+    ok &= check("chdir /bin", (long)syscall1(SYS_CHDIR, (uint64_t)"/bin"), 0);
+    ok &= check("getcwd rc", (long)syscall2(SYS_GETCWD, (uint64_t)cwd, sizeof(cwd)), (long)cwd);
+    ok &= check("getcwd /bin", streq(cwd, "/bin") ? 1 : 0, 1);
+    int rel = open("hello.elf", 0);
+    ok &= check("open relative from /bin", rel >= 3 ? 1 : 0, 1);
+    if (rel >= 0) close(rel);
+    ok &= check("chdir ..", (long)syscall1(SYS_CHDIR, (uint64_t)".."), 0);
+    cwd[0] = 0;
+    ok &= check("getcwd / after ..", (long)syscall2(SYS_GETCWD, (uint64_t)cwd, sizeof(cwd)), (long)cwd);
+    ok &= check("getcwd /", streq(cwd, "/") ? 1 : 0, 1);
+    ok &= check("chdir file ENOTDIR", (long)syscall1(SYS_CHDIR, (uint64_t)"/bin/hello.elf"), -20);
+    ok &= check("chdir missing ENOENT", (long)syscall1(SYS_CHDIR, (uint64_t)"/no_such_dir"), -2);
 
     int cf = (int)syscall2(SYS_CREAT, (uint64_t)"/p0_creat.txt", 0644);
     ok &= check("creat >= 3", cf >= 3 ? 1 : 0, 1);

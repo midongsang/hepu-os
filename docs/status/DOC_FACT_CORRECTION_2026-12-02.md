@@ -31,7 +31,7 @@ supersedes: null
 | 12 | `VFS64.md:145` open 不存在文件仍分配 fd | `fs_do_open` 先 `vfs64_lookup`；不存在且无 O_CREAT 返回 `-ENOENT(-2)`，不再先占 fd | 直接改写 VFS64 的 open 行；O_CREAT + 已存在按成功打开，不模拟 O_TRUNC | `kernel/arch/x86_64/fs_open_sys.c` |
 | 13 | README `mount/umount`、64 位文件系统 | 64 位 dispatch 无 `SYS_MOUNT/SYS_UMOUNT`；`mount/umount` 是 shell 内置管理命令，不是 POSIX 系统调用 | README 改为「shell 内 `mount/umount`」；明确 64 位 dispatch 当前无 SYS_MOUNT/SYS_UMOUNT | `kernel/arch/x86_64/shell_cmd_admin64.c`；`SYSCALL_ABI.md` 注册表无 mount/umount |
 | 14 | `KERNEL.md:146` epoll/eventfd2 是桩 | `epoll64.c` 已真实实现，`epolltest.c` 23 项断言 PASS | 改为 ✅ **真实最小 LT 实现**；不再写「桩返回 0」 | `kernel/arch/x86_64/epoll64.c`、`user/apps/epolltest.c`、`docs/planning/EPOLL_REGRESSION_2026-11-18.md` |
-| 15 | README 109 个系统调用表项 | 109 是注册数量事实，不等于 109 个可用 | 改为「109 个注册表项；61 语义 + 23 外部 + 25 明确 ENOSYS；注册≠可用」 | `docs/specs/SYSCALL_ABI.md`、`gen_syscall_doc.py --check` |
+| 15 | README 109 个系统调用表项 | 109 是注册数量事实，不等于 109 个可用 | 改为「109 个注册表项；63 语义 + 36 外部 + 10 明确 ENOSYS；注册≠可用」（SYS-01/SYS-04a 后口径） | `docs/specs/SYSCALL_ABI.md`、`gen_syscall_doc.py --check` |
 | 16 | README glibc 动态链接可跑部分 PIE | 当前 `/bin/glibchello.elf` double fault，动态 PIE 端到端不成立 | 改为 ⚠️ **静态 PIE/Linux ELF 可运行；动态 glibc 回归未通过** | `docs/planning/EPOLL_REGRESSION_2026-11-18.md`；`docs/status/FULL_AUDIT_2026-12-01.md:279` |
 
 ## 未在本次文档校正中冒充完成的事项
@@ -39,4 +39,5 @@ supersedes: null
 - ~~`rt_sigreturn` 仍明确 `ENOSYS`，用户 sigcontext 未构造~~ → 2026-12-02 P0-4b 已关闭 `SYS-02`：实现 `sa_restorer`、用户栈 `hepu_sigframe64_t` 与完整现场恢复；证据 `docs/status/evidence-p04b-signal-2026-12-02/`。本文件其余内容仍是当时（提交 `a005233`）的事实快照。
 - ~~SMP2 下 fork 子进程与父进程同核时，父进程阻塞 `wait4` 会占住该核；`wait4_test` 只在 UP 路径跑；见 `SYS-03`。~~ **P0-4b 已补**：SMP2 同核 `wait4` 改为 BSP 直切/AP 迁移，`forktest`/`wait4_test` UP/SMP2 均 PASS；`SYS-03` 已关闭。
 - ~~socket 组仍全部 `ENOSYS`，只有 `socket64.c` 实现存在；见 `SYS-01`。~~ → 2026-12-02 `SYS-01` 已关闭：64 位 socket 组接 `socket64_*`，`socket_test64` UP/SMP2 `SYS-01: PASS`，全量 `GATE64: PASS`；证据 `docs/status/evidence-sys01-socket64-2026-12-02/`。
+- ~~`chdir` 无进程级 cwd/相对路径；`fcntl` 的 `FD_CLOEXEC/O_NONBLOCK` 未生效；`dup` 不共享 open file description offset。~~ → 2026-12-02 `SYS-04a` 已关闭：`copy_user_path` 统一按每进程槽位 cwd 解析相对路径并归一化 `.`/`..`；`chdir/getcwd` 落地；`fcntl` 保存 `FD_CLOEXEC/O_NONBLOCK`；`dup/dup2/dup3/F_DUPFD` 共享 `open_desc_t.offset`。`dup_test` UP/SMP2 均 `[DUP] RESULT: PASS`，全量 `GATE64: PASS`；证据 `docs/status/evidence-sys04a-posix-2026-12-02/`。
 - 32 位最新 P0-4/P0-5 改动尚未复测；见 `SYS-05`。
