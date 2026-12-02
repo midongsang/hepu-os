@@ -234,6 +234,18 @@ static int ready_queue_count[PRIORITY_COUNT];
  * 保存到这里，子进程退出时直接切回它，不经过 idle 就绪队列。 */
 static process_context_t g_up_wait_ctx;
 static volatile int g_up_wait_active = 0;
+/* SMP2 直接等待只允许 BSP 使用：父进程在 idle 上下文，不能交给 AP。
+ * 进入子进程前把 gs:0x00 换成子进程自己的内核栈，父进程原栈不再被
+ * 子进程 syscall 覆盖；退出时恢复。 */
+static uint64_t g_up_wait_parent_kstack = 0;
+static uint64_t g_up_wait_parent_ursp = 0;
+static int g_up_wait_owner_cpu = -1;
+static int g_up_wait_child_pid = -1;
+/* 父进程不是调度槽, 它借用本核 idle 上下文执行。直接切到子进程前必须
+ * 记下本核原来的 current 槽, 父进程恢复后还原; 否则 tick 会把已经
+ * ZOMBIE/回收的子进程槽当成 current, 把父上下文存进错误槽。 */
+static int g_up_wait_parent_idx = -1;
+static int g_up_wait_parent_pid = -1;
 /* UP waitpid 父进程的内核栈副本。syscall 入口在每核同一块 kernel_stack 上
  * 运行，父进程切去子进程后，子进程的 syscall 会把父进程在那块栈上的返回
  * 帧踩掉；所以父进程要在私有副本上等待，子进程照常用共享内核栈。 */
@@ -767,6 +779,14 @@ static void proc_bind_cpu_idles(void)
 /* AP 调度是否可用(process64_init 完成且每核 idle 已绑定) */
 int process64_ap_sched_ready(void) { return g_ap_sched_ready; }
 
+/* 当前 CPU 是否正处于 wait4 的直接切换等待中。定时器/线程轮转必须让路，
+ * 否则 tick 会在子进程的栈上跑调度或 uthread，破坏直接切换。 */
+int process64_direct_wait_active(uint32_t cpu_id)
+{
+    return g_up_wait_active &&
+           (g_up_wait_owner_cpu < 0 || g_up_wait_owner_cpu == (int)cpu_id);
+}
+
 /* Dev-1: 导出当前进程的 domain_id，供 hepu_dev 等模块使用 */
 int process64_get_current_domain_id(void)
 {
@@ -823,13 +843,6 @@ static void sched_lock_release(uint64_t f)
     if (f & 0x200ULL) __asm__ volatile("sti" ::: "memory");  /* 只恢复调用方原本的 IF */
 }
 
-/* 优先级调度器（支持per-CPU） */
-static void sec02_ap_sched_evidence(uint32_t cpu, const process_t *p)
-{
-    if (cpu == 0 || proc_is_cpu_idle(p)) return;
-    extern void vga_printf(const char *fmt, ...);
-    vga_printf("[APSCHED] cpu=%x pid=%x\n", (unsigned)cpu, (unsigned)p->pid);
-}
 
 int process64_schedule(void)
 {
@@ -918,7 +931,6 @@ int process64_schedule(void)
         {
             extern void context_switch_64(uint64_t *old_ctx, uint64_t *new_ctx);
             int ret_pid = processes[idx].pid;
-            sec02_ap_sched_evidence(cur_cpu, &processes[idx]);
             sched_lock_release(sched_iflags);
             if (old) {
                 context_switch_64((uint64_t *)&old->context, (uint64_t *)&processes[idx].context);
@@ -968,7 +980,6 @@ int process64_schedule(void)
             {
                 extern void context_switch_64(uint64_t *old_ctx, uint64_t *new_ctx);
                 int ret_pid = processes[idx].pid;
-                sec02_ap_sched_evidence(cur_cpu, &processes[idx]);
                 sched_lock_release(sched_iflags);
                 if (old) {
                     context_switch_64((uint64_t *)&old->context, (uint64_t *)&processes[idx].context);
@@ -1010,6 +1021,10 @@ int process64_schedule(void)
             old->running_on = -1;
             ip->running_on = (int)cur_cpu;
             sched_lock_release(sched_iflags);
+            /* AP 的 idle 是 sti; hlt 循环。从定时器/系统调用切回 idle 时
+             * 当前 IF=0，若直接 ret 进 hlt 会永久停机，之后 IPI 和定时器
+             * 都进不来。切 idle 前显式开中断，让 idle 继续可被唤醒。 */
+            __asm__ volatile("sti" ::: "memory");
             context_switch_64((uint64_t *)&old->context, (uint64_t *)&ip->context);
             return ret_pid;
         }
@@ -1028,7 +1043,19 @@ void process64_enqueue_pid(int pid)
     for (int i = 0; i < MAX_PROCESSES; i++) {
         if (processes[i].pid == pid && processes[i].state != PROC_STATE_UNUSED) { idx = i; break; }
     }
-    if (idx >= 0) add_to_ready_queue(idx);
+    if (idx >= 0) {
+        add_to_ready_queue(idx);
+        /* 子进程若被分配到另一颗核，必须主动叫醒那颗核；否则 AP 可能
+         * 停在 idle，父进程 wait4 会一直等不到子进程运行。 */
+        extern uint32_t smp_get_cpu_count(void);
+        extern uint32_t smp_get_current_cpu(void);
+        extern int smp_ipi_post(int target, int type, uint64_t arg);
+        if (smp_get_cpu_count() > 1) {
+            int target = processes[idx].cpu_id;
+            if (target >= 0 && target != (int)smp_get_current_cpu())
+                (void)smp_ipi_post(target, 1 /* IPI_MSG_RESCHEDULE */, 0);
+        }
+    }
 }
 
 /* SEC-02: fork 的父子进程各自记录用户 PML4，供 context_switch 在跨核
@@ -1074,13 +1101,31 @@ void process64_fork_exit_to_scheduler(uint64_t child_pml4)
     }
     int idx = process64_current_index();
     if (idx >= 0 && idx < MAX_PROCESSES) processes[idx].page_table = 0;
-    if (g_up_wait_active) {
-        process_t *old = (idx >= 0 && idx < MAX_PROCESSES) ? &processes[idx] : (process_t *)0;
-        g_up_wait_active = 0;
-        if (old) {
-            extern void context_switch_64(uint64_t *old_ctx, uint64_t *new_ctx);
-            context_switch_64((uint64_t *)&old->context, (uint64_t *)&g_up_wait_ctx);
+    extern uint32_t smp_get_current_cpu(void);
+    if (g_up_wait_active &&
+        (g_up_wait_owner_cpu < 0 || g_up_wait_owner_cpu == (int)smp_get_current_cpu()) &&
+        idx >= 0 && idx < MAX_PROCESSES && processes[idx].pid == g_up_wait_child_pid) {
+        process_t *old = &processes[idx];
+        if (g_up_wait_parent_kstack) {
+            __asm__ volatile("movq %0, %%gs:0x00" :: "r"(g_up_wait_parent_kstack) : "memory");
+            __asm__ volatile("movq %0, %%gs:0x08" :: "r"(g_up_wait_parent_ursp) : "memory");
+            g_up_wait_parent_kstack = 0;
+            g_up_wait_parent_ursp = 0;
         }
+        g_up_wait_active = 0;
+        g_up_wait_owner_cpu = -1;
+        g_up_wait_child_pid = -1;
+        if (g_up_wait_parent_idx >= 0) {
+            uint32_t cpu = smp_get_current_cpu();
+            if (cpu < 16) {
+                per_cpu_current_idx[cpu] = g_up_wait_parent_idx;
+                per_cpu_current_pid[cpu] = g_up_wait_parent_pid;
+            }
+            g_up_wait_parent_idx = -1;
+            g_up_wait_parent_pid = -1;
+        }
+        extern void context_switch_64(uint64_t *old_ctx, uint64_t *new_ctx);
+        context_switch_64((uint64_t *)&old->context, (uint64_t *)&g_up_wait_ctx);
     }
     extern int process64_schedule(void);
     process64_schedule();
@@ -1204,18 +1249,27 @@ int process64_wakeup(int pid)
 int process64_up_wait_switch(int child_pid)
 {
     extern uint32_t smp_get_cpu_count(void);
-    if (smp_get_cpu_count() > 1) return -1;
+    extern uint32_t smp_get_current_cpu(void);
+    uint32_t wait_cpu = smp_get_current_cpu();
+    /* SMP2 只有 BSP 的 idle 上下文能这样等；AP 上的父进程必须走迁移。 */
+    if (smp_get_cpu_count() > 1 && wait_cpu != 0) return -1;
     int cidx = process64_index_of_pid(child_pid);
     if (cidx < 0) return -1;
     process_t *child = &processes[cidx];
     if (!child->context.rsp) return -1;
+    /* SMP2 直接切换只处理“同核且没被别的核选中”的子进程。
+     * 子进程已被分到 AP（cpu_id=1）时，BSP 直接切过去会和 AP 同跑
+     * 同一个上下文，必须交给 AP 调度、父核轮询。 */
+    if (smp_get_cpu_count() > 1 &&
+        (child->cpu_id != (int)wait_cpu || child->running_on >= 0)) return -1;
 
-    extern uint32_t smp_get_current_cpu(void);
-    uint32_t cpu = smp_get_current_cpu();
+    uint32_t cpu = wait_cpu;
     uint64_t cr3;
     __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
     g_up_wait_ctx.cr3 = cr3;   /* 子进程退出切回时恢复父页表 */
 
+    g_up_wait_parent_idx = per_cpu_current_idx[cpu];
+    g_up_wait_parent_pid = per_cpu_current_pid[cpu];
     child->state = PROC_STATE_RUNNING;
     child->running_on = (int)cpu;
     per_cpu_current_idx[cpu] = cidx;
@@ -1238,10 +1292,82 @@ int process64_up_wait_switch(int child_pid)
         new_rbp = (uint64_t)g_up_wait_stack + (cur_rbp - kstack_base);
 
     g_up_wait_active = 1;
+    g_up_wait_owner_cpu = (smp_get_cpu_count() > 1) ? (int)cpu : -1;
+    g_up_wait_child_pid = child_pid;
+    if (smp_get_cpu_count() > 1) {
+        /* 子进程 syscall 入口固定用 gs:0x00 作为本核内核栈顶。把本核
+         * 内核栈切到子进程自己的栈，父进程复制出来的栈就不会被踩。 */
+        uint64_t child_top = (uint64_t)child->stack + child->stack_size;
+        __asm__ volatile("movq %%gs:0x00, %0" : "=r"(g_up_wait_parent_kstack));
+        __asm__ volatile("movq %%gs:0x08, %0" : "=r"(g_up_wait_parent_ursp));
+        __asm__ volatile("movq %0, %%gs:0x00" :: "r"(child_top) : "memory");
+    }
     { extern void context_switch_64(uint64_t *old_ctx, uint64_t *new_ctx);
       __asm__ volatile("movq %0, %%rsp\n\tmovq %1, %%rbp" :: "r"(new_rsp), "r"(new_rbp) : "memory");
       context_switch_64((uint64_t *)&g_up_wait_ctx, (uint64_t *)&child->context); }
+    if (g_up_wait_parent_kstack) {
+        __asm__ volatile("movq %0, %%gs:0x00" :: "r"(g_up_wait_parent_kstack) : "memory");
+        __asm__ volatile("movq %0, %%gs:0x08" :: "r"(g_up_wait_parent_ursp) : "memory");
+        g_up_wait_parent_kstack = 0;
+        g_up_wait_parent_ursp = 0;
+    }
     g_up_wait_active = 0;
+    g_up_wait_owner_cpu = -1;
+    g_up_wait_child_pid = -1;
+    if (g_up_wait_parent_idx >= 0) {
+        per_cpu_current_idx[cpu] = g_up_wait_parent_idx;
+        per_cpu_current_pid[cpu] = g_up_wait_parent_pid;
+        g_up_wait_parent_idx = -1;
+        g_up_wait_parent_pid = -1;
+    }
+    return 0;
+}
+
+/* SMP2 waitpid：父进程阻塞时，如果 fork 子进程与父同核且还没跑，
+ * 把它迁到另一颗在线 CPU。父核只轮询 ZOMBIE；直接切换路径只用于
+ * BSP 上的同核 READY 子进程。
+ * 返回 0 表示无需迁移或迁移成功；-1 表示当前无法迁移（调用方继续轮询）。 */
+int process64_migrate_same_core_child(int pid, uint32_t cur_cpu)
+{
+    int cidx = process64_index_of_pid(pid);
+    if (cidx < 0) return -1;
+
+    uint64_t f = sched_lock_acquire();
+    process_t *child = &processes[cidx];
+
+    /* 已经在别的核上（READY 或 RUNNING），父核只需等。 */
+    if (child->cpu_id != (int)cur_cpu) {
+        sched_lock_release(f);
+        return 0;
+    }
+    /* 同核但已不是 READY：正在本核运行或已 ZOMBIE，不能迁移。 */
+    if (child->state != PROC_STATE_READY || child->running_on >= 0) {
+        sched_lock_release(f);
+        return -1;
+    }
+
+    extern int smp_cpu_is_online(uint32_t cpu_id);
+    int target = -1;
+    for (uint32_t cpu = 0; cpu < 16; cpu++) {
+        if (cpu == cur_cpu) continue;
+        if (smp_cpu_is_online(cpu)) { target = (int)cpu; break; }
+    }
+    if (target < 0) {
+        sched_lock_release(f);
+        return -1;
+    }
+
+    remove_from_ready_queue_locked(cidx);
+    child->cpu_id = target;
+    add_to_ready_queue_locked(cidx);
+    sched_lock_release(f);
+
+    /* 强制投递，避免一个卡住的 IPI 槽把子进程永远挡在就绪队列里。 */
+    extern int smp_ipi_post(int target, int type, uint64_t arg);
+    int kick = smp_ipi_post(target, 1 /* IPI_MSG_RESCHEDULE */, 0);
+    extern void vga_printf(const char *fmt, ...);
+    vga_printf("[SCHED] wait4 migrate pid=%d cpu=%u->%d kick=%d\n",
+               pid, (unsigned)cur_cpu, target, kick);
     return 0;
 }
 

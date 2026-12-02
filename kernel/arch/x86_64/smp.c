@@ -281,38 +281,6 @@ void ap_c_entry(void)
  * 1 = 打开(仅在上述三处清完之后)。 */
 #define HS_AP_SCHED_ENABLED 1
 
-/* 把 [APSCHED] 诊断行一次性拼成整串再输出。
- * 原来分多次 vga_puts/vga_put_hex, 每次各拿一次打印锁 —— 中间会被别的核
- * 插进半行, 日志变成 "sw=[PROC64] Created process: 0x0kstat"。 */
-static void ap_sched_diag_line(uint32_t cpu, int pid, uint64_t sw)
-{
-    char b[80];
-    int p = 0;
-    const char *tag = "[APSCHED] cpu=";
-    while (*tag) b[p++] = *tag++;
-    char t[16];
-    int n = 0;
-    uint32_t v = cpu;
-    if (v == 0) t[n++] = '0';
-    while (v) { t[n++] = "0123456789abcdef"[v & 0xF]; v >>= 4; }
-    while (n) b[p++] = t[--n];
-    b[p++] = ' '; const char *t2 = "pid=";
-    while (*t2) b[p++] = *t2++;
-    n = 0; int pv = pid;
-    if (pv == 0) t[n++] = '0';
-    while (pv) { t[n++] = "0123456789abcdef"[pv & 0xF]; pv >>= 4; }
-    while (n) b[p++] = t[--n];
-    b[p++] = ' '; const char *t3 = "sw=";
-    while (*t3) b[p++] = *t3++;
-    n = 0; uint64_t sv = sw;
-    if (sv == 0) t[n++] = '0';
-    while (sv) { t[n++] = "0123456789abcdef"[sv & 0xF]; sv >>= 4; }
-    while (n) b[p++] = t[--n];
-    b[p++] = '\n'; b[p] = 0;
-    extern void vga_puts(const char *);
-    vga_puts(b);
-}
-
 /* SMP定时器tick（每个CPU的Local APIC定时器中断调用） */
 void smp_timer_tick(void)
 {
@@ -320,6 +288,12 @@ void smp_timer_tick(void)
     if (cpu_id < MAX_CPUS) {
         per_cpu_timer_ticks[cpu_id]++;
     }
+
+    /* wait4 直接切换期间，本核定时器只计数并回 EOI，不跑调度：
+     * 父进程栈已经换成私有副本/子进程栈，tick 里再 context_switch
+     * 会把两个上下文搅在一起。 */
+    { extern int process64_direct_wait_active(uint32_t cpu_id);
+      if (process64_direct_wait_active(cpu_id)) return; }
 
     /* AP也参与调度：如果有就绪进程，触发调度。
      *
@@ -337,15 +311,7 @@ void smp_timer_tick(void)
         extern int process64_ap_sched_ready(void);
         extern int process64_schedule(void);
         if (HS_AP_SCHED_ENABLED && process64_ap_sched_ready()) {
-            int ap_pid = process64_schedule();
-            if (ap_pid >= 0) {
-                /* 诊断: 证明 AP 真的切到了进程(限流, 约每 500 次打印一行) */
-                static uint64_t ap_sw = 0;
-                /* 前 3 次 + 之后每 500 次: 短回归(几秒)也能看到证据 */
-                if (ap_sw < 3 || (ap_sw % 500) == 0) {
-                    ap_sched_diag_line(cpu_id, ap_pid, ap_sw);
-                }
-            }
+            (void)process64_schedule();
         }
     }
 }
@@ -382,6 +348,13 @@ void smp_ipi_handler(void)
     int type = g_ipi_slot[cpu_id].type;
     uint64_t arg = g_ipi_slot[cpu_id].arg;
 
+    /* 先把槽清空并应答，再做实际处理。RESCHEDULE 处理会直接
+     * context_switch 到被唤醒进程，永远走不到函数末尾；应答必须提前，
+     * 否则发送方等 ack 会超时，pending 也会卡住后续 IPI。 */
+    g_ipi_slot[cpu_id].pending = 0;
+    __asm__ volatile("" ::: "memory");
+    __sync_fetch_and_add(&g_ipi_ack[cpu_id], 1);
+
     switch (type) {
     case IPI_MSG_TLB_FLUSH:
         if (arg) sb21_invlpg(arg);
@@ -396,20 +369,13 @@ void smp_ipi_handler(void)
         break;
     }
     case IPI_MSG_STOP:
-        /* 先清 pending 再停机，避免汇聚方等一个永远不会到的应答；
-         * 停住的核只能靠 INIT/复位唤醒。 */
-        g_ipi_slot[cpu_id].pending = 0;
-        __sync_fetch_and_add(&g_ipi_ack[cpu_id], 1);
+        /* pending/ack 已在分发前处理；停住的核只能靠 INIT/复位唤醒。 */
         __asm__ volatile("sti");
         while (1) { __asm__ volatile("hlt"); }
         break;
     default:
         break;
     }
-
-    g_ipi_slot[cpu_id].pending = 0;
-    __asm__ volatile("" ::: "memory");
-    __sync_fetch_and_add(&g_ipi_ack[cpu_id], 1);
 }
 
 /* 点对点发送。槽忙则拒收（返回 -1），由调用方决定重试或放弃。 */
@@ -429,6 +395,21 @@ int smp_ipi_send(int target, int type, uint64_t arg)
     g_ipi_slot[target].pending = 1;
     __asm__ volatile("mfence" ::: "memory");
 
+    apic64_send_ipi((uint32_t)target, 0x50);
+    return 0;
+}
+
+/* 强制投递：用于调度唤醒。调用方明确接受覆盖同类型的旧 pending，
+ * 不让一个卡住的 IPI 槽把新进程永远挡在就绪队列里。 */
+int smp_ipi_post(int target, int type, uint64_t arg)
+{
+    if (target < 0 || target >= MAX_CPUS) return -1;
+    if (target == (int)bsp_cpu_id) return -1;
+    g_ipi_slot[target].type = type;
+    g_ipi_slot[target].arg = arg;
+    __asm__ volatile("" ::: "memory");
+    g_ipi_slot[target].pending = 1;
+    __asm__ volatile("mfence" ::: "memory");
     apic64_send_ipi((uint32_t)target, 0x50);
     return 0;
 }

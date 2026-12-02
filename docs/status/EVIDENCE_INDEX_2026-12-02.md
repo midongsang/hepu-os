@@ -18,6 +18,7 @@ source_of_truth: null
 |---|---|---|
 | 64 位启动 / shell / 桌面 / P0-4 探针 / 时间 ABI | fork/waitpid/wait4、select、creat、dup/fcntl、ioctl、readv、clock_nanosleep、UP/SMP2 文本 shell、SMP2 桌面 | [`evidence-p01-docs-2026-12-02/gate64.txt`](evidence-p01-docs-2026-12-02/gate64.txt)：`GATE64-SHELL smp=1/2 PASS`、`GATE64-DESKTOP smp=2 PASS`、整体 `GATE64: PASS` |
 | 信号 / `rt_sigreturn` | `sigaction` 保存 `sa_restorer`、用户栈 `hepu_sigframe64_t`、handler 返回恢复完整现场 | [`evidence-p04b-signal-2026-12-02/README.md`](evidence-p04b-signal-2026-12-02/README.md)、[`gate64.txt`](evidence-p04b-signal-2026-12-02/gate64.txt)：`GATE64-SHELL smp=1/2 PASS` 且 `[SIG] RESULT: PASS` |
+| SMP2 同核阻塞 `wait4` | `forktest` 阻塞 waitpid、`wait4_test` 退出码/rusage、UP/SMP2 shell、SMP2 桌面 | [`evidence-p04b-wait4-smp2-2026-12-02/README.md`](evidence-p04b-wait4-smp2-2026-12-02/README.md)、[`gate64-full.txt`](evidence-p04b-wait4-smp2-2026-12-02/gate64-full.txt)：单次整体 `GATE64: PASS`，串口含 `PARENT: waitpid returned pid=4, status=7` 与 `[WAIT4] RESULT: PASS` |
 | e1000 / DHCP / ARP / ICMP / DNS / TCP / HTTP | 链路 up、DHCP 租约（guest `10.0.2.15`）、ARP 解析、ping 4/4、DNS 解析、TCP established、HTTP 收包 | [`evidence-showcase-0.63.0/taskmgr-serial-tail.txt`](evidence-showcase-0.63.0/taskmgr-serial-tail.txt)：`ARP64 resolved`、`TCP64 Connection established`、`HTTP64 Received 4450 bytes`；DHCP/guest IP 见 [`evidence-desktop-gui-2026-11-18/REPORT.md`](evidence-desktop-gui-2026-11-18/REPORT.md)；e1000/ICMP 见 [`VERSIONING.md`](VERSIONING.md) 0.62.1 B-4 与 [`evidence-open02-2026-11-26/uhci-final-serial.log`](evidence-open02-2026-11-26/uhci-final-serial.log) |
 | 32 位启动 / 桌面 / KUnit | 32 位 shell、VFS 契约、p3 安全、KUnit | [`evidence-p3-gate-2026-11-26/`](evidence-p3-gate-2026-11-26/)、[`evidence-p3-kunit-2026-11-26/`](evidence-p3-kunit-2026-11-26/) |
 | fork COW / 双核调度 / 跨核 waitpid | fork COW、独立地址空间、SMP2 子进程调度、阻塞 waitpid | [`sec02-crosscore-fork-2026-11-30/README.md`](sec02-crosscore-fork-2026-11-30/README.md)、[`sec02-async-fork-2026-11-30/README.md`](sec02-async-fork-2026-11-30/README.md) |
@@ -40,4 +41,4 @@ source_of_truth: null
 
 - 安装器 `install64` 的双盘端到端证据在仓库外的旧工作目录 `evidence-installer/`，当前 HEAD 未复跑；`OPEN_BUGS.md` 的 `OPEN-04` 保持开放，README/OVERVIEW 不把它写成“HEAD 已验证”。
 - `gfx_algo`、`window64`、`security64`、`kernel_contracts` 等影子/壳实现没有运行证据，已在 `OVERVIEW/KERNEL` 标 ⚠️ 或“不作为当前实现”。
-- socket 组、`rt_sigreturn`、`sigprocmask`、`link/readlink`、`chdir` 等明确 ENOSYS，不在 ✅ 范围。
+- socket 组、`sigprocmask`、`link/readlink`、`chdir` 等明确 ENOSYS，不在 ✅ 范围。

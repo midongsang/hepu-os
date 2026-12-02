@@ -835,6 +835,7 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
     extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
     int kstatus = 0;
     int ret;
+    int migrated = 0;
     if (pid > 0 && (options & HEPU_WNOHANG) == 0) {
         extern uint32_t smp_get_cpu_count(void);
         while ((ret = process64_waitpid(pid, &kstatus)) == -11) {
@@ -844,10 +845,14 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
              * 这里保持父进程在 BSP 上自旋轮询，AP 子进程退出后下一轮
              * 就能看到 ZOMBIE + running_on=-1。IF 保持 syscall 入口的关中断。
              *
-             * UP 则相反：只有一个核，关中断自旋时子进程永远得不到调度，
-             * 父子必然互锁。这里把父进程内核栈复制到私有副本，直接切到
-             * fork 子进程；子进程退出时切回副本，回到本循环再查一次
-             * waitpid。 */
+             * UP：只有一个核，关中断自旋时子进程永远得不到调度。把父进程
+             * 内核栈复制到私有副本，直接切到 fork 子进程；子进程退出时
+             * 切回副本，回到本循环再查一次 waitpid。
+             *
+             * SMP2 同核：父进程在 idle 上下文，process64_schedule() 不会把
+             * 它重新入队，不能靠让出。父进程在 BSP 且子进程同核 READY 时，
+             * 复制父内核栈并把 gs:0x00 切到子进程栈后直接切过去；子进程
+             * 已在 AP 时把同核 READY 子进程迁到另一颗在线 CPU，父核轮询。 */
             if (smp_get_cpu_count() <= 1) {
                 extern int process64_up_wait_switch(int child_pid);
                 if (process64_up_wait_switch(pid) < 0) {
@@ -858,6 +863,18 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
                     __asm__ volatile("cli" ::: "memory");
                 }
             } else {
+                /* 父进程在 BSP 时，复制内核栈 + 切 gs:0x00 到子进程栈，
+                 * 直接切过去；父进程恢复后继续本循环。AP 上的父进程不能
+                 * 用这个路径，退回迁移/轮询。 */
+                extern int process64_up_wait_switch(int child_pid);
+                if (process64_up_wait_switch(pid) == 0) continue;
+
+                if (!migrated) {
+                    extern uint32_t smp_get_current_cpu(void);
+                    extern int process64_migrate_same_core_child(int pid, uint32_t cur_cpu);
+                    if (process64_migrate_same_core_child(pid, smp_get_current_cpu()) == 0)
+                        migrated = 1;
+                }
                 __asm__ volatile("pause" ::: "memory");
             }
         }

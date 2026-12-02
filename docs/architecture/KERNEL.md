@@ -139,7 +139,7 @@ struct scheduler_ops scheduler_v2_ops = { ... };
 | 类别 | 覆盖的 syscall | 源码落点 | 备注 |
 |------|---------------|---------|------|
 | 基础 IO | read / write / open / close / lseek / readv / writev / creat | `syscall64_full.c` / `fs_open_sys.c` | creat 走 `fs_do_open(O_CREAT)`，不模拟 truncate |
-| 进程 | fork / execve / exit / waitpid / wait4 / getpid / getppid / clone / vfork | | fork 走 COW；execve 为 **spawn 语义**；wait4 接 waitpid；SMP2 同核 wait4 调度有边界；vfork ENOSYS |
+| 进程 | fork / execve / exit / waitpid / wait4 / getpid / getppid / clone / vfork | | fork 走 COW；execve 为 **spawn 语义**；wait4 接 waitpid；SMP2 同核 wait4 已收口（BSP 直切 + AP 迁移/轮询）；vfork ENOSYS |
 | 文件 | unlink / rmdir / mkdir / rename / stat / fstat / statat / readdir / getdents / chmod / fchmod / chown / symlink / link / readlink / access | | link/readlink 明确 ENOSYS（VFS 无硬链接创建路径） |
 | 工作目录 | chdir / getcwd | | chdir 明确 ENOSYS（无进程级 cwd/相对路径解析） |
 | fd 管理 | dup / dup2 / dup3 / fcntl | | 真实复制 fd 表项；fcntl 的 FD_CLOEXEC/O_NONBLOCK 未生效 |

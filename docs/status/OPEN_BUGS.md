@@ -16,12 +16,13 @@ source_of_truth: kernel/arch/x86_64/
 ## 2026-12-02 关闭
 
 - `SYS-02` `rt_sigreturn` 用户现场恢复：已实现 `sa_restorer` 保存、用户栈 `hepu_sigframe64_t` 构造、`rt_sigreturn` 读回并恢复完整 GPR/RIP/RSP/RFLAGS；`sig_test` 在 UP 与 SMP2 均通过 64 位门禁。证据 `docs/status/evidence-p04b-signal-2026-12-02/`。
+- `SYS-03` SMP2 同核阻塞 `wait4`：`sys_waitpid` 改为 BSP 直接切换（父内核栈复制到私有副本、`gs:0x00` 切到子进程内核栈，父进程阻塞挂起）+ 子进程已在 AP 时迁移/轮询；直切窗口内定时器与 `uthread` 让路，EOI 提前到调度前，AP idle 切回恢复 IF。`forktest` 与 `wait4_test` 在 UP/SMP2 文本 shell 均 PASS，SMP2 桌面 PASS。最终以 `tools/gate64.sh` 单次全量取证：`GATE64: PASS`（UP/SMP2 shell + SMP2 desktop），镜像 `/tmp/hepu64_p04b_v24.img`。证据 `docs/status/evidence-p04b-wait4-smp2-2026-12-02/`。
 
 ## P0 当前阻塞
 
 | 编号 | 问题 | 现状 / 边界 | 下一步与证据 |
 |---|---|---|---|
-| SYS-03 | **SMP2 同核阻塞 `wait4` 占住 CPU** | fork 子进程与父进程同核时，父进程阻塞 `wait4` 在本核自旋，子进程得不到调度；`wait4_test` 只在 UP 路径跑。尝试把 UP 的私有栈直接切换推广到 SMP2 同核，在 `forktest` 上复现挂起，已回退，未把半成品留在门禁 | 需改成真正的可调度阻塞：父进程入阻塞队列/等待 ZOMBIE 唤醒，而不是在 syscall 栈上复制上下文；补 SMP2 同核 `wait4` 探针；参考 `sys_waitpid`、`process64_up_wait_switch` |
+| — | 当前无 P0 阻塞 | — | — |
 
 ## P1 功能 / 验证缺口
 

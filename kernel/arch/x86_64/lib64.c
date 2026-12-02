@@ -508,7 +508,10 @@ static void irq_handler_64_body(uint64_t *stack_frame)
             extern int user_process_kill_pending(void);
             extern int user_process_timeout_triggered(void);
             if (!user_process_kill_pending() && !user_process_timeout_triggered()) {
-                uthread_timer_tick(stack_frame);
+                extern int process64_direct_wait_active(uint32_t cpu_id);
+                extern uint32_t smp_get_current_cpu(void);
+                if (!process64_direct_wait_active(smp_get_current_cpu()))
+                    uthread_timer_tick(stack_frame);
             }
         }
         /* V0.13.46: 键盘IRQ直通检查 Ctrl+Alt+K（未响应进程强制结束，不依赖GUI主循环） */
@@ -563,22 +566,27 @@ static void irq_handler_64_body(uint64_t *stack_frame)
         if ((stack_frame[20] & 3) == 3) {
             extern int user_process_kill_pending(void);
             extern int user_process_timeout_triggered(void);
-            if (!user_process_kill_pending() && !user_process_timeout_triggered()) {
+            extern int process64_direct_wait_active(uint32_t cpu_id);
+            extern uint32_t smp_get_current_cpu(void);
+            if (!user_process_kill_pending() && !user_process_timeout_triggered() &&
+                !process64_direct_wait_active(smp_get_current_cpu())) {
                 uthread_timer_tick(stack_frame);
             }
         }
-        extern void smp_timer_tick(void);
-        smp_timer_tick();  /* SMP调度tick */
+        /* EOI 必须先发：smp_timer_tick 可能在本核直接 context_switch 到
+         * 另一个进程，旧中断栈不会再返回，放在后面的 EOI 永远不会执行，
+         * LAPIC 收不到 EOI 就不再投递下一个 tick。 */
         if (vector == 0x40) {
             extern void apic64_timer_eoi(void);
             apic64_timer_eoi();  /* LAPIC: EOI 到 Local APIC */
         } else {
-            /* HPET 主 tick：计数留证后走 IOAPIC EOI */
             extern void hpet64_tick_handler(void);
             extern void apic64_send_eoi(void);
             hpet64_tick_handler();
             apic64_send_eoi();
         }
+        extern void smp_timer_tick(void);
+        smp_timer_tick();  /* SMP调度tick */
     } else if (vector == 0x41) {
         /* AHCI/SATA 控制器 PCI 中断（IOAPIC 路由，级别触发） */
         extern void ahci64_irq_handler(void);
@@ -586,11 +594,12 @@ static void irq_handler_64_body(uint64_t *stack_frame)
         extern void apic64_send_eoi(void);
         apic64_send_eoi();
     } else if (vector == 0x50) {
-        /* IPI核间中断 */
+        /* IPI核间中断。EOI 先发：handler 内可能直接切到被唤醒的进程，
+         * 切走后再执行 EOI 就晚了。 */
         extern void apic64_timer_eoi(void);
         extern void smp_ipi_handler(void);
-        smp_ipi_handler();
         apic64_timer_eoi();  /* 发送EOI到Local APIC */
+        smp_ipi_handler();
     } else {
         /* 异常处理 */
         vga_puts("\n[EXCEPTION] vector=");
