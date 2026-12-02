@@ -21,6 +21,7 @@ source_of_truth: kernel/arch/x86_64/
 - `DYN-04` 动态 glibc 回归：根因是 `sys_openat()` 在 ring0 内误调用户侧 `sys_open()` wrapper，嵌套 `syscall` 二次 `swapgs` 后 `GS_BASE=0`，入口从 BIOS IVT 取到 `0xF000FF53F000FF53` 作栈，`push` 触发 `vector=0x8`。改为内核受理端 `fs_do_open()` 后，真实 QEMU 连续 3 次输出 `Hello, World!` 且退出码 0；`gui_test.py --scenario dyn` 返回 0；单次全量 `GATE64: PASS`。证据 `docs/status/evidence-p1-dyn04-glibc-2026-12-02/`。
 - `TLS-E2E` TLS 1.2 完整握手证据：`TLS_E2E_SELFTEST=1` 测试构建在 QEMU e1000 + slirp 中对宿主 `openssl s_server` 完成证书链/SAN/信任锚校验、RSA 密钥交换、双向 Finished、AES-128-GCM 记录层，解出 `HTTP/1.0 200` 正文 1692 字节，串口 `[TLS-E2E] TLS1.2 端到端通过`。复跑入口 `tools/tls12_e2e.sh`，测试 CA 只走临时头，生产默认仍为空锚。证据 `docs/status/evidence-p1-tls12-e2e-2026-12-02/`。
 - `OPEN-04` 安装器 HEAD 双盘复跑：当前 HEAD + 本轮修复在 OVMF 双盘上完成五步安装（`INSTALL_DONE=True elapsed=29.0`），目标盘 P1 在首次独立启动前与源盘 P1 `cmp` 0 差异、SHA-256 相同；ESP 四文件逐一相同；P2/P3 为 ext2；拔掉源盘后目标盘独立启动进入 1920×1080 桌面并截图。改动后 `GATE64: PASS`。复跑入口 `tools/regress/open04_uefi_install.py`、`tools/regress/open04_standalone.py`。证据 `docs/status/evidence-p1-open04-install-2026-12-02/`。
+- `DOC-03` OVERVIEW 逐条证据挂接：`docs/status/DOC03_OVERVIEW_EVIDENCE_2026-12-02.md` 已把每个 ✅ 对到 64 位串口/截图/门禁/安装日志；无 64 位运行证据的自动扩展、三区制挂载、fsck、RTL8139、AHCI、AC97、EHCI、XHCI、USB HID、2.4G、SMEP、SMAP、brk NX、CSPRNG、PS/2 鼠标、系统设置（部分）、mbrtool、hello_linux 已降 ⚠️；同时修正 `3.1` DYN-04 过期 double fault 叙述与 `5.4` TLS “E2E 未保留” 过期叙述。64 位串口基线 `docs/status/evidence-doc03-overview-audit-2026-12-02/`。
 - `SYS-05` 32 位运行时/桌面回归：`tools/gate.sh` 整体 `GATE: PASS`（32/64 构建 0 error、VFS 跨启动、p3-security 2/2/0、KUnit 连续 3 次 ALL PASS）；`desktop32_direct.sh` 直启 1920×1080 全屏非黑 `2073600/2073600`，截图含正确日期与 UTC 时钟。证据 `docs/status/evidence-p04c-gate32-2026-12-02/`。锁屏未单独截图。
 
 ## P0 当前阻塞
@@ -53,7 +54,6 @@ source_of_truth: kernel/arch/x86_64/
 |---|---|---|---|
 | DOC-01 | **8 个文件编入 64 位但无调用方或仅 init** | `security64`、`kernel_contracts`、`window64`、`gfx_algo`、`lib_shared`、`debug_shared`、`socket64` 真实 API、`appstore64`，至少 2,132 行；部分已证实为影子实现 | 逐个决定：接线、标注、或移出构建；不要在文档里当当前实现；见 `FULL_AUDIT_2026-12-01.md` 第 4 节 |
 | DOC-02 | **其余现行文档仍有旧路径引用** | `OVERVIEW/ROADMAP/KERNEL/DESKTOP_SHELL/GRAPHICS_BOUNDARY/VISUAL_SPEC/DESIGN` 已校正；`ARCHITECTURE_LAYERS` 的迁移表和 `PLAN_SMP_HARDENING_R5` 的 window64 处置段仍按旧实现叙述 | 按 `DOC_FACT_CORRECTION_2026-12-02.md` 同口径清理；历史计划保留但标注“基于旧 window64”，不再当当前实现 |
-| DOC-03 | **证据索引尚未逐条挂接** | `EVIDENCE_INDEX_2026-12-02.md` 已按能力域覆盖 64 位门禁、32 位、fork、VFS、USB、网络、电池、输入法、TLS 探针等；`OVERVIEW` 仍有部分 ✅ 只有源码落点 | 逐条补日志/截图/测试入口，或把条目降为 ⚠️；完成前不得把未挂证据的 ✅ 当作新验收依据 |
 
 ## 发布状态
 

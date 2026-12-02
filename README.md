@@ -44,11 +44,11 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
   ENOSYS；注册≠可用，见 `docs/specs/SYSCALL_ABI.md`）。64 位 dispatch 当前无
   `SYS_MOUNT/SYS_UMOUNT`，`mount/umount` 不是 POSIX 系统调用。
 - **网络**：e1000 上的 DHCP / ARP / ICMP / TCP / DNS / HTTP 端到端链路；TLS 1.2 客户端
-  代码已编入，`tls12` 的 ServerHello 探针 PASS；完整握手/加密 GET 有提交记录，但 E2E
-  日志未随仓库保留，HTTPS 路由未接。
-- **兼容性**：用户态 `ulib` C 库；通过 `PT_INTERP` 启动 glibc `ld-linux` 的路径存在，
-  但当前 `/bin/glibchello.elf` 在 QEMU 中 `vector=0x8` double fault，动态 PIE 端到端
-  回归未通过；静态 PIE/Linux ELF 可运行。
+  已编入，2026-12-02 QEMU e1000 + slirp 对 `openssl s_server` 完成完整握手并解出
+  1692 字节 `HTTP/1.0 200`（`docs/status/evidence-p1-tls12-e2e-2026-12-02/`）；HTTPS 路由未接。
+- **兼容性**：用户态 `ulib` C 库；通过 `PT_INTERP` 启动 glibc `ld-linux` 的路径已打通，
+  `/bin/glibchello.elf` 在 64 位 QEMU 连续 3 次输出 `Hello, World!` 且退出码 0
+  （DYN-04，证据 `docs/status/evidence-p1-dyn04-glibc-2026-12-02/`）；静态 PIE/Linux ELF 也可运行。
 - **构建**：本机 `gcc -m32/-m64` 直接编译，不需要交叉工具链；最终由
   `tools/build_uefi_dual.py` 产出 256 MB UEFI 双内核镜像。
 
