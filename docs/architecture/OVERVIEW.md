@@ -31,15 +31,15 @@ supersedes: null
 | 内存上限 | 2GB 以上支持（stage2 E801 探测，内核 pmm64_init 读 0x90100） |
 | 默认图形 | VBE framebuffer（gfx64.c）；回退文本终端（shell64 + term64） |
 
-> **证据口径（2026-12-02）**：本文 ✅ 按能力域登记在
-> [`docs/status/EVIDENCE_INDEX_2026-12-02.md`](../status/EVIDENCE_INDEX_2026-12-02.md)。
-> 2026-12-02 首批只覆盖主要能力域；尚未逐条挂证据的 ✅ 由 `OPEN_BUGS.md` 的 `DOC-02`
-> 跟踪，不能作为新增验收依据。只有源码路径、没有证据入口的条目不得新标 ✅；已标 ⚠️/❌ 的按当前边界执行。
+> **证据口径（2026-12-02，DOC-03）**：本文每个 ✅ 已逐条对照到可点开的运行证据，矩阵见
+> [`docs/status/DOC03_OVERVIEW_EVIDENCE_2026-12-02.md`](../status/DOC03_OVERVIEW_EVIDENCE_2026-12-02.md)。
+> 只有源码落点、32 位证据或初始化日志、没有 64 位运行证据的条目已降为 ⚠️；⚠️/❌ 按当前边界执行。
+> 64 位原始串口基线：[`evidence-doc03-overview-audit-2026-12-02/overview64-serial.txt`](../status/evidence-doc03-overview-audit-2026-12-02/overview64-serial.txt)。
 
 ### 设计理念
 - **系统归人，数据归己，自由可控，极致纯净**
 - 单体直链，不走微内核 IPC（V0.54 阶段不搞信号量/共享内存/消息队列/互斥锁）
-- 安全优先：用户指针逐页校验（`user_access64.c`）、SMEP/SMAP/NX/W^X、fork 独立页表 + COW
+- 安全优先：用户指针逐页校验（`user_access64.c`）、NXE/W^X；SMEP/SMAP 代码已接入但当前 QEMU 未启用，见 DOC-03 矩阵；fork 独立页表 + COW
 - 渐进式完善：先最小可用，再逐步完善；**源码存在、编入构建、调用链可达、有运行证据**四层同时成立才算「可用」，Makefile 收录只满足第二层
 
 ---
@@ -118,16 +118,16 @@ supersedes: null
 - **execve**：ELF64 加载器 `elf64_load`（边界检查 + 规范入口 + 栈 16 字节对齐），支持 PIE/ET_DYN；当前 syscall 采用 **spawn 语义**（加载后新进程执行，PID/fd 不保持），不是 POSIX in-place execve
 - **信号**：`sigaction/kill/tgkill` 有真实投递；`sigaction` 保存 `sa_restorer`，投递时在用户栈构造 `hepu_sigframe64_t`（35×8=280 字节），handler 返回经 restorer 发 `rt_sigreturn` 恢复完整现场。`sigprocmask` 仍明确返回 `ENOSYS`。SMP2 同核阻塞 `wait4` 已在 P0-4b 收口：BSP 直切前复制父内核栈并切 `gs:0x00` 到子进程栈，子进程在 AP 时迁移/轮询；直切窗口内定时器与 `uthread` 让路。
 - **系统调用编号**：原生号表 `syscall_table[SYSCALL_MAX]` + Linux 兼容翻译 `linux_map[350]`（按进程 `user_process_t.env_type` 判定）
-- **PT_INTERP 解释器加载**：已接入 exec 路径（`user_process.c:1938-2128`）：检测 PT_INTERP → 从 ext2 读取解释器（ld.so）→ 按偏置装入库区 `[0x60000000,0x70000000)` → 映射进进程并把入口切到解释器，`AT_BASE/AT_ENTRY/AT_PHDR` 填好。DT_NEEDED 符号查找/重定位/TLS 初始化交由用户态 ld.so 完成；内核遗留的 `hepu_dynlink_relocate()`（`user_process.c:1523`，含 DT_NEEDED 遍历与 JMPREL 重定位）已不再被 exec 调用（`user_process.c:2140-2150`）。**但当前 `/bin/glibchello.elf` 在 QEMU 中 double fault，PT_INTERP 路径存在不等于动态链接可用；P1-7 已重新打开。**
+- **PT_INTERP 解释器加载**：已接入 exec 路径（`user_process.c:1938-2128`）：检测 PT_INTERP → 从 ext2 读取解释器（ld.so）→ 按偏置装入库区 `[0x60000000,0x70000000)` → 映射进进程并把入口切到解释器，`AT_BASE/AT_ENTRY/AT_PHDR` 填好。DT_NEEDED 符号查找/重定位/TLS 初始化交由用户态 ld.so 完成；内核遗留的 `hepu_dynlink_relocate()`（`user_process.c:1523`，含 DT_NEEDED 遍历与 JMPREL 重定位）已不再被 exec 调用（`user_process.c:2140-2150`）。**DYN-04 已关闭：`/bin/glibchello.elf` 在 64 位 QEMU 中连续 3 次打印 `Hello, World!` 并正常退出，证据见 [`evidence-p1-dyn04-glibc-2026-12-02`](../status/evidence-p1-dyn04-glibc-2026-12-02/README.md)。边界：只覆盖 glibc 基础路径，TLS/复杂 DT_NEEDED/多库依赖未逐项验收；P1-7 不再重新打开。**
 
-### 3.2 内存管理 ✅（已编入）
+### 3.2 内存管理 ⚠️（主体可用，SMEP/SMAP/brk NX 见下）
 - **物理内存**：`pmm64` 位图分配器，stage2 E801 探测 → 内核写 0x90100
 - **虚拟内存**：四级页表，低身份映射 1GB + 高半区直接映射 0xFFFF800000000000
 - **用户态隔离**：`user_aspace64` 私有 PML4/PDPT，内核映射清 U/S 位（ring3 不可访问）
-- **安全地基**（已落地）：
-  - **SMEP**：`cr4.smep=1`（CPUID.7.0.EBX[7] 检测后开启），ring0 不得执行用户页
-  - **SMAP**：`cr4.smap=1`（CPUID.7.0.EBX[20] 检测后开启），`copy_from/to_user` 用 `stac/clac` 包裹
-  - **NX/W^X**：`EFER.NXE=1`，sys_brk 分页映射带 `PT_NX`
+- **安全地基**（已落地，但有运行边界，见 DOC-03 矩阵）：
+  - **SMEP**：`cr4.smep=1`（CPUID.7.0.EBX[7] 检测后开启）代码存在；当前 QEMU TCG 串口明确 `SMEP not supported by CPU (not enabled)`，实际 `SMEP=off`，真机未验，OVERVIEW 状态已降为 ⚠️
+  - **SMAP**：`cr4.smap=1`（CPUID.7.0.EBX[20] 检测后开启）代码存在；当前 QEMU 串口明确 `SMAP not supported by CPU (not enabled)`，实际 `SMAP=off`，真机未验，OVERVIEW 状态已降为 ⚠️
+  - **NX/W^X**：`EFER.NXE=1` 启动串口已确认；sys_brk 分页映射带 `PT_NX`，但用户 brk 的 NX 无独立运行断言，OVERVIEW 状态已降为 ⚠️
   - **fork COW**：页级复制 + 换出框架
 - **内核堆**：`kheap64` 8MB，动态分配（防 BSS 越界）
 - **块缓存**：`blk_cache64` 256 槽 × 512B = 128KB，LRU + 写穿
@@ -141,9 +141,9 @@ supersedes: null
 | 页换出（框架） | ⚠️ 有原语无调用者 | `swap64.c`（`vmm64_swap_out`/`swap_in`，但内存压力路径未接入进程级换出） |
 | MBR 分区解析 | ✅ | `partition64.c` |
 | mkfs（内核版） | ✅ | `ext2_64_mkfs`（4096B 块大小） |
-| 自动扩展 | ✅ | `ext2_64_expand_to_partition` |
-| 三区制挂载 | ✅ | P1 系统 + P2 配置(/cfg) + P3 自由(/data) |
-| fsck | ✅ | `ext2_fsck64.c` |
+| 自动扩展 | ⚠️ 仅源码/历史记录 | `ext2_64_expand_to_partition`；无 64 位独立运行断言，降级 |
+| 三区制挂载 | ⚠️ 仅格式化已验证 | P1 系统 + P2 配置(/cfg) + P3 自由(/data)；当前只证 P2/P3 格式化，未证 GPT 条目与 `/cfg` `/data` 实际挂载 |
+| fsck | ⚠️ 无 64 位执行证据 | `ext2_fsck64.c` 编入，但 64 位门禁未做故障注入；32 位 fsck 不能替 64 位 |
 | VFS 抽象层 | ✅ 常规路径已接入 | `vfs64*.c`：node/ops/mount/路径解析 + ext2 后端；read/write/pread/stat/open/readdir/mkdir/unlink 等已路由，未命中回退 ext2。ioctl/mmap、多后端仍属 P3-6 后续，见 `docs/design/VFS64.md` |
 | fscrypt 加密 | ❌ 不在 64 位构建 | 源码仅存于 32 位遗留树 `kernel/fs/fscrypt.c`（`kernel/include/fscrypt.h`），未编入 64 位 Makefile |
 | ext4/exFAT/NTFS/FAT | ❌ 不在 64 位构建 | 源码仅存于 32 位遗留树 `kernel/fs/ext4.c`/`exfat.c`/`ntfs.c`/`vfat.c`，未编入 64 位 Makefile |
@@ -151,7 +151,7 @@ supersedes: null
 ### 3.4 网络协议栈 ⚠️（部分）
 | 层 | 协议 | 状态 | 源码落点 |
 |----|------|------|---------|
-| 物理 | RTL8139 PCI 网卡 | ✅ | `rtl8139_64.c` |
+| 物理 | RTL8139 PCI 网卡 | ⚠️ | `rtl8139_64.c`；64 位启动 `[RTL8139] Device not found`，32 位 KUnit 不能替 64 位，降级 |
 | 物理 | e1000 PCI 千兆 | ✅ | `e1000_64.c` |
 | 链路 | ARP | ✅ | `net64_arp.c` |
 | 网络 | IPv4 | ✅ | `net64_ip.c` |
@@ -176,7 +176,7 @@ supersedes: null
 | 抗锯齿渲染 | AALine/AAFill | ⚠️ 实际在 `gfx64.c`/`vg64.c` | `shared/gfx/gfx_algo.c` 编入但 0 调用方，是影子实现；圆角/圆/光标 AA 在 `gfx64.c`（SDF 圆角、覆盖率混合），扫描线覆盖率 AA 在 `vg64.c`。证据：`grep -R gfx_algo_ kernel/arch/x86_64` 仅返回定义文件 |
 | 窗口管理 | 创建/移动/缩放/Z轴 | ⚠️ `window64.c` 仅初始化 | `window64_init` 在启动路径被调用；`window64_create/draw_all` 无调用方。64 位窗口实际走 `hs_ui.c` + `shared/desktop/hpdesk.c` |
 | 桌面环境 | Hepu Desktop（hpdesk） | ✅ | `desktop64.c` + `kernel/shared/desktop/hpdesk.c` + `hs_apps.c`；`hepushell.c` 不存在，历史文档中的该路径作废 |
-| 桌面应用 | 终端/文件管理器/任务管理器/设置/计算器等 | ✅ `term64.c`/`filemgr64.c`/`taskmgr64.c`/`syssettings64.c`/`hs_apps.c` |
+| 桌面应用 | 终端/文件管理器/任务管理器/设置/编辑器 | ✅ 部分 | `term64.c`/`filemgr64.c`/`taskmgr64.c`/`syssettings64.c`/`hs_apps.c`；证据见 DOC-03 矩阵。计算器/浏览器/笔记仍占位，不计入本行 |
 | virtio-gpu 虚拟化 | ❌ 不在构建 | 源码不存在 |
 | GOP UEFI 协议 | ❌ 不在构建 | 内核不依赖 UEFI GOP，Stage2 用 VBE 设置 framebuffer |
 
@@ -185,15 +185,15 @@ supersedes: null
 |------|------|---------|
 | 用户指针逐页校验 | ✅ | `user_access64.c`（CR3 四级页表 P/U/S/R/W 校验） |
 | 地址空间隔离（私有页表） | ✅ | `user_aspace64.c`（默认开启） |
-| SMEP（内核不可执行用户页） | ✅ | `irq64_simple.c`（CR4.SMEP） |
-| SMAP（ring0 不可访问用户页） | ✅ | `irq64_simple.c`（CR4.SMAP，copy_*_user 用 STAC/CLAC） |
-| brk 分页 + NX/W^X | ✅ | `vmm64.c`（用户堆带 PT_NX） |
+| SMEP（内核不可执行用户页） | ⚠️ 代码接入，当前未启用 | `irq64_simple.c`（CR4.SMEP）；64 位串口 `SMEP not supported by CPU (not enabled)`、`SMEP=off`，降级 |
+| SMAP（ring0 不可访问用户页） | ⚠️ 代码接入，当前未启用 | `irq64_simple.c`（CR4.SMAP，copy_*_user 用 STAC/CLAC）；64 位串口 `SMAP not supported by CPU (not enabled)`、`SMAP=off`，降级 |
+| brk 分页 + NX/W^X | ⚠️ NXE 已开，brk NX 未单测 | `vmm64.c`（用户堆带 PT_NX）；启动串口 `EFER NXE enabled`，无用户 brk NX 独立断言 |
 | fork COW + 独立地址空间 | ⚠️ 可用，边界未闭环 | fork 走 `uaspace_fork_copy`（深拷贝页表 + 共享物理页 + 清 W + `UA_COW`，`user_aspace64.c:165`，`sys_fork` 调用）；**clone 已启用**（`g_clone_threads_enabled=1`，trampoline + 独立内核栈 + 共享页表引用计数，单核内用户线程闭环）；跨核 clone 与长期并发仍属 SEC-02/SB-25。证据：`docs/status/sec02-crosscore-fork-2026-11-30/`、`docs/status/sec02-async-fork-2026-11-30/` |
 | 用户程序异常只终止自身 | ✅ | vec40 用户异常 trampoline，不再整机 hlt |
 | 加密原语 | ⚠️ 编入但页加密未接线 | `kernel/crypto/` 全部编入；**XTEA/XTS 页级加密 API 与 `crypto_init` 当前 0 调用方，不能称“在用”**；AES/SHA/HMAC/HKDF/ECDHE/RSA/X.509 由 TLS1.2 路径使用（`tls_crypto.c`、`tls12_client.c`），RSA/X.509 证书校验有 E2E 证据 |
 | Secure Boot 签名验证 | ❌ | 仓库内无对应源码，引导器不传签名校验 |
 | fscrypt 文件加密 | ❌ 不在 64 位构建 | 源码仅存于 32 位遗留树 `kernel/fs/fscrypt.c`，未编入 64 位 Makefile |
-| CSPRNG ChaCha20 | ✅ 已接线 | `kernel/crypto/csprng.c:162/214/296`（ChaCha20 块函数 + init + get_bytes），Makefile:94；启动期 `csprng_init()`（`kernel_main_64.c:754`），`getrandom` 系统调用 `sys_getrandom` → `csprng_get_bytes`（`syscall64_full.c:1315/1328`，表项 `:2740`） |
+| CSPRNG ChaCha20 | ⚠️ 初始化已接线，缺返回值验收 | `kernel/crypto/csprng.c:162/214/296`（ChaCha20 块函数 + init + get_bytes），Makefile:94；启动串口 `[CSPRNG] algo: ChaCha20`；`getrandom` syscall 已注册，但无返回值/熵质量运行断言，降级 |
 
 ---
 
@@ -203,7 +203,7 @@ supersedes: null
 | 驱动 | 状态 | 源码落点 | 备注 |
 |------|------|---------|------|
 | IDE (PATA) | ✅ | `ide64.c` | 标准 PATA 控制器 |
-| AHCI (SATA) | ✅ | `ahci64.c` | BAR5 高区 MMIO 映射 + storage_hal 接入 |
+| AHCI (SATA) | ⚠️ 64 位未发现控制器 | `ahci64.c` | BAR5 高区 MMIO 映射 + storage_hal 接入；64 位启动 `[AHCI64] No AHCI controller found`，32 位 KUnit 不能替 64 位 |
 | USB Mass Storage | ✅ | `usb64.c`（BOT 协议） | Bulk-Only Transport + SCSI INQUIRY/READ10/WRITE10 |
 | NVMe (PCIe SSD) | ❌ 不在 64 位 Makefile | 源码仅存于 32 位遗留树 `kernel/drivers/nvme.c`（32 位 Makefile:131 编入），64 位树无 `nvme64.c` |
 | virtio-blk | ❌ | 仓库内无对应源码，不在 Makefile |
@@ -211,7 +211,7 @@ supersedes: null
 ### 4.2 网络驱动
 | 驱动 | 状态 | 源码落点 |
 |------|------|---------|------|
-| RTL8139 | ✅ | `rtl8139_64.c` | 10/100 PCI |
+| RTL8139 | ⚠️ 64 位未发现设备 | `rtl8139_64.c` | 10/100 PCI；32 位 KUnit 只作驱动逻辑参考 |
 | e1000 | ✅ | `e1000_64.c` | 千兆 PCI |
 | PCIe NIC | ❌ | **不在 Makefile** | 无其他有线/无线 |
 
@@ -219,15 +219,15 @@ supersedes: null
 | 驱动 | 状态 | 源码落点 | 备注 |
 |------|------|---------|------|
 | PS/2 键盘 (8042) | ✅ | `keyboard64.c` | 中断 IRQ1，读-改-写 配置字节 + 0xF4 开扫描 |
-| PS/2 鼠标 | ✅ | `ps2mouse64.c` | IRQ12 |
-| USB HID（键盘/鼠标/复合） | ✅ | `usb64.c` | 单设备多端点支持（无线接收器形态） |
+| PS/2 鼠标 | ⚠️ 仅初始化 | `ps2mouse64.c` | IRQ12；64 位串口 `MOUSE64 PS/2 mouse ready`，无移动/点击事件断言 |
+| USB HID（键盘/鼠标/复合） | ⚠️ 无 64 位 HID 输入证据 | `usb64.c` | 单设备多端点支持；64 位 USB 存储不能替 HID 输入 |
 | 蓝牙 HCI/L2CAP/HID-over-GATT | ❌ | **不在 Makefile** | 无 `usb64_bt.c` |
-| 2.4G 无线 HID 接收器 | ✅ | `usb64.c` | 通过复合 HID 接口兼容 |
+| 2.4G 无线 HID 接收器 | ⚠️ 无真实硬件证据 | `usb64.c` | 通过复合 HID 接口兼容；无 2.4G 接收器输入取证 |
 
 ### 4.4 音频驱动
 | 驱动 | 状态 | 源码落点 |
 |------|------|---------|------|
-| AC'97 声卡 | ✅ | `ac9764.c` | AC97 标准音频控制器 |
+| AC'97 声卡 | ⚠️ 64 位未发现设备 | `ac9764.c` | AC97 标准音频控制器；64 位启动 `[AC97] No AC'97 audio device found`，32 位 KUnit 不能替 64 位 |
 
 ### 4.5 显示驱动
 | 驱动 | 状态 | 源码落点 | 备注 |
@@ -239,8 +239,8 @@ supersedes: null
 ### 4.6 USB 驱动
 | 驱动 | 状态 | 源码落点 | 备注 |
 |------|------|---------|------|
-| EHCI（USB 2.0） | ✅ | `ehci64.c` | QH/qTD/异步列表（模拟器异步列表不执行，真机行为待验证） |
-| XHCI（USB 3.0） | ✅ | `xhci64.c` | TRB/EP context/DCI 多端点，复合 HID 支持 |
+| EHCI（USB 2.0） | ⚠️ 无 64 位传输证据 | `ehci64.c` | QH/qTD/异步列表（模拟器异步列表不执行，真机行为待验证） |
+| XHCI（USB 3.0） | ⚠️ 无 64 位传输原始日志 | `xhci64.c` | TRB/EP context/DCI 多端点，复合 HID 支持；历史任务有，但仓库内未保留 64 位 XHCI 传输日志 |
 | UHCI（USB 1.1） | ❌ 不在 64 位 Makefile | 源码仅存于 32 位遗留树 `kernel/drivers/usb/uhci.c`（`uhci.h`）；64 位由 EHCI/XHCI 接管 |
 | USB 核心（设备管理） | ✅ | `usb64.c` | 枚举/配置/驱动匹配 |
 
@@ -258,20 +258,21 @@ supersedes: null
 ### 5.1 C 语言应用（ELF64）
 | 应用 | 位置 | 状态 |
 |------|------|------|
-| hello / hello_linux | `/bin/` | ✅ 可执行（原生 ELF + Linux 静态 ELF 兼容） |
+| hello（原生 ELF64） | `/bin/` | ✅ 可执行（64 位串口 `Hello World from ELF64 user space!`） |
+| hello_linux（Linux 静态 ELF） | `/bin/` | ⚠️ 镜像内有 `hello_linux.elf`，但本轮未执行，仅 `ls` 可见 |
 | forktest | `/bin/` | ✅ fork 隔离验证 |
 | sec_test | 可选 `/bin/` | ✅ 安全回归（`make BOOT_SELFTEST=1` 编译开关） |
 | shell64（文本终端） | 内核内置 | ✅ F12 打开 |
 | Hepu Desktop（hpdesk/desktop64） | 内核内置 | ✅ 默认图形 |
 | install64（安装向导） | 镜像 `/bin/` | ✅ MBR+mkfs+引导区+内核拷贝闭环 |
-| mbrtool | `/bin/` | ✅ 读 MBR 分区表 |
+| mbrtool | `/bin/` | ⚠️ 有历史产物，本轮无 64 位执行日志 |
 
 ### 5.2 桌面内置应用（desktop64/hpdesk 内嵌）
 | 应用 | 状态 | 备注 |
 |------|------|------|
 | 文件管理器 | ✅ 可用 | 列表/网格两视图、右键菜单、USB 挂载 |
 | 任务管理器 | ✅ 可用 | 真实进程列表/CPU/MEM/KHEAP/块缓存/网络速率曲线 |
-| 系统设置 | ✅ 可用 | 语言/驱动/通知位置/注册表/文件关联 接线 |
+| 系统设置 | ⚠️ 部分可用 | Settings 窗口/Appearance/Panels 有截图（`desktop-batch4-2026-11-28/07-three-windows.png`）；语言/驱动/文件关联未逐项取证 |
 | 终端 | ✅ 可用 | 命令补全、历史、内核命令集（drv/usb/reg/ps/ifconfig） |
 | 计算器 | ⚠️ 占位 | Dock 渲染但未实现 |
 | 编辑器 | ✅ 可用 | 轻量代码编辑器：16KB 平铺缓冲区/行号/光标/方向键/Ctrl+S 保存（`hs_apps.c` 的 `hs_editor_create()` / `hs_editor_open_file()`；旧文档曾写 `hs_apps.c:2050/2242/2280` 与 `hepushell.c` 第 4792 行，该文件已不存在、行号亦全部漂移，故改记符号名） |
@@ -289,7 +290,7 @@ supersedes: null
 | DHCP 自动联网 | ✅ | 桌面主循环 `dhcp64_poll` |
 | HTTP 客户端（明文） | ✅ | `net64_http.c` |
 | DNS 解析 | ✅ | `net64_dns.c`，IP 字面量直返 |
-| TLS/HTTPS | ⚠️ 客户端已编入，完整 E2E 证据未保留 | 同 3.4：`tls12_client.c` 真实实现已编入，`tls12` ServerHello 探针 PASS；完整握手日志未随仓库保留，HTTP 未走 https/443 |
+| TLS/HTTPS | ⚠️ TLS E2E 已有证据，HTTPS 未接线 | 同 3.4：`tls12_client.c` 真实实现，2026-12-02 QEMU e1000 + slirp 对 `openssl s_server` 完成 TLS1.2 握手并解出 1692 字节 `HTTP/1.0 200`；证据 [`evidence-p1-tls12-e2e-2026-12-02`](../status/evidence-p1-tls12-e2e-2026-12-02/README.md)。`net64_http.c` 仍未走 https/443 |
 | FTP/SMTP/POP3/WebSocket | ❌ 不在 64 位构建 | WebSocket 仅 32 位遗留树 `kernel/net/websocket.c`；FTP/SMTP/POP3 仅用户态样例 `user/apps/{ftp,smtp,pop3}_client/`，未编入构建 |
 
 ### 5.5 第三方库 ❌ 未接入
@@ -383,7 +384,7 @@ bash tools/make_single_img64.sh
 9. **Secure Boot 签名验证** — 仓库内无源码，引导器不传签名校验
 10. **Rust 用户态打包** — `user/rust/` 有 crate，但 `user/Makefile` 未接 cargo、镜像脚本不打包 Rust 产物
 11. **第三方库（zlib/libpng/libjpeg）** — 源码在 `user/third_party/`，未编入用户态构建
-12. **动态链接** — PT_INTERP 解释器加载路径存在（`user_process.c:1938-2128`），但当前 `/bin/glibchello.elf` 在真实 QEMU 启动中 `vector=0x8` double fault，端到端输出不成立；P1-7 重新打开，见 `docs/status/DOC_FACT_CORRECTION_2026-12-02.md` 第 1 条
+12. **动态链接（仅剩边界）** — DYN-04 已关闭：`/bin/glibchello.elf` 在 64 位 QEMU 连续 3 次输出 `Hello, World!`，证据 `docs/status/evidence-p1-dyn04-glibc-2026-12-02/`；TLS/复杂 DT_NEEDED/多库依赖仍未逐项验收，但不再作为 P1-7 阻塞项
 13. **进程级 swap 换出** — `vmm64_swap_out` 有原语但无调用者（`memory_pressure` 只回收 ext2 缓存）
 14. **桌面 P1/P2 增强** — 图标字体、壁纸 Crossfade、主题取色、设计令牌（ROADMAP P1-7 未开始）
 

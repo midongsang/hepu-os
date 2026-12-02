@@ -10,12 +10,13 @@ source_of_truth: null
 # 运行证据索引（2026-12-02）
 
 > `OVERVIEW.md` / `ROADMAP.md` / `KERNEL.md` 中的 ✅ 按能力域引用这里。
-> 原则：**能点开运行证据的才算 ✅**。2026-12-02 首批覆盖主要能力域；尚未逐条挂证据的
-> ✅ 由 `OPEN_BUGS.md` 的 `DOC-02` 跟踪，不作为新增验收依据。
-> 本索引不替代各证据目录里的原始串口日志、截图和报告。
+> 原则：**能点开运行证据的才算 ✅**。2026-12-02 的 `DOC-03` 已完成逐条对照：
+> [`DOC03_OVERVIEW_EVIDENCE_2026-12-02.md`](DOC03_OVERVIEW_EVIDENCE_2026-12-02.md) 是 OVERVIEW 每个 ✅/⚠️ 的逐条台账；
+> 本索引按能力域汇总，不替代各证据目录里的原始串口日志、截图和报告。
 
 | 能力域 | 覆盖的 ✅ 条目 | 运行证据 |
 |---|---|---|
+| DOC-03 / OVERVIEW 逐条证据 | OVERVIEW 全部 ✅/⚠️ 的逐条结论、降级原因、64 位串口基线 | [`DOC03_OVERVIEW_EVIDENCE_2026-12-02.md`](DOC03_OVERVIEW_EVIDENCE_2026-12-02.md)；原始串口 [`evidence-doc03-overview-audit-2026-12-02/overview64-serial.txt`](evidence-doc03-overview-audit-2026-12-02/overview64-serial.txt) |
 | 64 位启动 / shell / 桌面 / P0-4 探针 / 时间 ABI | fork/waitpid/wait4、select、creat、dup/fcntl、ioctl、readv、clock_nanosleep、UP/SMP2 文本 shell、SMP2 桌面 | [`evidence-p01-docs-2026-12-02/gate64.txt`](evidence-p01-docs-2026-12-02/gate64.txt)：`GATE64-SHELL smp=1/2 PASS`、`GATE64-DESKTOP smp=2 PASS`、整体 `GATE64: PASS` |
 | 信号 / `rt_sigreturn` | `sigaction` 保存 `sa_restorer`、用户栈 `hepu_sigframe64_t`、handler 返回恢复完整现场 | [`evidence-p04b-signal-2026-12-02/README.md`](evidence-p04b-signal-2026-12-02/README.md)、[`gate64.txt`](evidence-p04b-signal-2026-12-02/gate64.txt)：`GATE64-SHELL smp=1/2 PASS` 且 `[SIG] RESULT: PASS` |
 | fork 子进程独立信号身份（SYS-06） | 子进程独立 `user_process` 槽/PID、父→子 `SIGUSR1` pending 与 handler、`waitpid` 回收 | [`evidence-p1-sys06-fork-sig-2026-12-02/README.md`](evidence-p1-sys06-fork-sig-2026-12-02/README.md)、[`gate64-full.txt`](evidence-p1-sys06-fork-sig-2026-12-02/gate64-full.txt)：单次整体 `GATE64: PASS`；`fork-sig-smp1/smp2.txt` 均含 `[FSIG] RESULT: PASS` |
@@ -25,7 +26,7 @@ source_of_truth: null
 | e1000 / DHCP / ARP / ICMP / DNS / TCP / HTTP | 链路 up、DHCP 租约（guest `10.0.2.15`）、ARP 解析、ping 4/4、DNS 解析、TCP established、HTTP 收包 | [`evidence-showcase-0.63.0/taskmgr-serial-tail.txt`](evidence-showcase-0.63.0/taskmgr-serial-tail.txt)：`ARP64 resolved`、`TCP64 Connection established`、`HTTP64 Received 4450 bytes`；DHCP/guest IP 见 [`evidence-desktop-gui-2026-11-18/REPORT.md`](evidence-desktop-gui-2026-11-18/REPORT.md)；e1000/ICMP 见 [`VERSIONING.md`](VERSIONING.md) 0.62.1 B-4 与 [`evidence-open02-2026-11-26/uhci-final-serial.log`](evidence-open02-2026-11-26/uhci-final-serial.log) |
 | 32 位运行时 / 桌面 / 时间 | 32 位构建、启动、VFS 跨启动、p3-security 2/2/0、KUnit 连续 3 次、1920×1080 桌面与日期/时钟 | [`evidence-p04c-gate32-2026-12-02/README.md`](evidence-p04c-gate32-2026-12-02/README.md)：整体 `GATE: PASS`；[`gate32.txt`](evidence-p04c-gate32-2026-12-02/gate32.txt)、[`desktop32-1920x1080.png`](evidence-p04c-gate32-2026-12-02/desktop32-1920x1080.png)（`NONBLACK=2073600/2073600`） |
 | fork COW / 双核调度 / 跨核 waitpid | fork COW、独立地址空间、SMP2 子进程调度、阻塞 waitpid | [`sec02-crosscore-fork-2026-11-30/README.md`](sec02-crosscore-fork-2026-11-30/README.md)、[`sec02-async-fork-2026-11-30/README.md`](sec02-async-fork-2026-11-30/README.md) |
-| VFS / ext2 / fsck / 三区挂载 | VFS 常规路径、ext2 读写、readdir/getdents、unlink/mkdir/rmdir、fsck | [`vfs-contract-2026-11-30/README.md`](vfs-contract-2026-11-30/README.md)、[`vfs-contract-2026-11-30/verify-p1p3.txt`](vfs-contract-2026-11-30/verify-p1p3.txt) |
+| VFS / ext2 / getdents | VFS 常规路径、ext2 64 位读写、readdir/getdents、unlink/mkdir/rmdir；fsck/三区挂载/自动扩展已按 DOC-03 降 ⚠️ | [`evidence-doc03-overview-audit-2026-12-02/overview64-serial.txt`](evidence-doc03-overview-audit-2026-12-02/overview64-serial.txt)：`[EXT2_64] Verify read`、`[S4] mkdir/write-read/getdents-nonroot PASS`；32 位契约见 [`vfs-contract-2026-11-30/README.md`](vfs-contract-2026-11-30/README.md) |
 | USB 存储 / 挂载读写 | USB Mass Storage、BOT、READ10/WRITE10、`usb mount/umount` | [`p03-usb-mount-2026-11-30/README.md`](p03-usb-mount-2026-11-30/README.md)；残余边界见 `evidence-open02-*` |
 | 驱动签名 | kmod 签名校验、未签名模块拒绝 | [`p06-kmod-sign-2026-11-30/README.md`](p06-kmod-sign-2026-11-30/README.md)、`boot64-protect-serial.txt` |
 | 桌面视觉 / 窗口 / 锁屏 / 终端 | 纸墨桌面、锁屏、登录、终端、天气卡、1920×1080 | [`evidence-showcase-0.63.0/README.md`](evidence-showcase-0.63.0/README.md)、[`desktop-visual-baseline-2026-11-28-100pct/`](desktop-visual-baseline-2026-11-28-100pct/) |
@@ -44,3 +45,4 @@ source_of_truth: null
 
 - `gfx_algo`、`window64`、`security64`、`kernel_contracts` 等影子/壳实现没有运行证据，已在 `OVERVIEW/KERNEL` 标 ⚠️ 或“不作为当前实现”。
 - socket 组、`sigprocmask`、`link/readlink`、`chdir` 等明确 ENOSYS，不在 ✅ 范围。
+- `DOC-03` 降为 ⚠️ 且暂无 64 位运行证据的：自动扩展、三区制挂载、fsck、RTL8139、AHCI、AC97、EHCI、XHCI、USB HID、2.4G 无线 HID、SMEP、SMAP、brk NX、CSPRNG（仅初始化）、PS/2 鼠标（仅初始化）、系统设置（部分）、mbrtool、hello_linux。32 位 KUnit/32 位回归不能替这些条目恢复 64 位 ✅。

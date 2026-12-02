@@ -1,0 +1,84 @@
+[CSPRNG] CSPRNG init (V7.75 multi-source entropy)
+[CSPRNG] algo: ChaCha20, reseed interval: 1000000
+[CSPRNG] entropy sources: RDRAND=0 RDTSC=1 MEM=1 STACK=1
+[x86_64] SMEP not supported by CPU (not enabled)
+[x86_64] SMAP not supported by CPU (not enabled)
+[x86_64] hardware state: SMEP=off SMAP=off SSE=on
+[GFX64] early fb text mirror active: 0x400x0x300
+[APIC64] Local APIC ID=0 Ver=0x14
+[APIC64] Local APIC initialized (PIC compatible mode)
+[APIC] Switching to pure APIC mode...
+[APIC] Switched to pure APIC mode
+[ACPI] Initializing ACPI...
+[ACPI] RSDP found at 0xF59E0
+[ACPI] RSDT physical address: 0x3FFE18FE
+[ACPI] RSDT found, length=0x34
+[ACPI] MADT found, length=0x78
+[ACPI] Local APIC address: 0xFEE00000
+[ACPI] CPU: apic_id=0x0, proc_id=0x0
+[ACPI] I/O APIC: id=0x0, addr=0xFEC00000
+[ACPI] IRQ override: ISA IRQ0x0 -> GSI0x2
+[ACPI] IRQ override: ISA IRQ0x5 -> GSI0x5
+[ACPI] IRQ override: ISA IRQ0x9 -> GSI0x9
+[ACPI] IRQ override: ISA IRQ0xA -> GSI0xA
+[ACPI] IRQ override: ISA IRQ0xB -> GSI0xB
+[ACPI] Total CPUs found: 0x1
+[ACPI] HPET table present at 0x3FFE189E len=0x38 base=0xFED00000
+[APIC] timer calibrated: tick_hz=0x3BA3C64 ICR=0xF448 src=HPET
+[AHCI64] Initializing SATA host adapter...
+[AHCI64] No AHCI controller found
+[EXT2_64] Initializing ext2 filesystem...
+[EXT2_64] Trying IDE master drive
+[EXT2_64] ext2 found on master drive
+[EXT2_64] Magic OK, block_size=0x1000 groups=0x2 first_data_block=0x0
+[EXT2_64] GDT block=0x1
+[EXT2_64] GDT loaded, inodes_per_group=0x7000
+[EXT2_64] Root inode OK, size=0x1000
+[EXT2_64] Root directory contents:
+[EXT2_64] Failed to read /hello.txt
+[EXT2_64] Write /test_write.txt (0x21 bytes)
+[EXT2_64] Verify read: HepuOS 64-bit ext2 write test OK!
+[EXT2_64] Shared ext2 algorithm initialized
+[S4] fs selftest begin
+[S4] mkdir PASS
+[S4] write-read PASS
+[S4] getdents-nonroot PASS
+[S4] fs selftest PASS
+[S4] result=0x1
+[RTL8139] Initializing...
+[PCI64] enumerate count=0x5
+[PCI64] bus=0x0 dev=0x0 func=0x0 vend=0x8086 devid=0x1237 class=0x6/0x0/0x0 hdr=0x0 bar0=0x0
+[PCI64] bus=0x0 dev=0x1 func=0x0 vend=0x8086 devid=0x7000 class=0x6/0x1/0x0 hdr=0x80 bar0=0x0
+[PCI64] bus=0x0 dev=0x1 func=0x1 vend=0x8086 devid=0x7010 class=0x1/0x1/0x80 hdr=0x0 bar0=0x0
+[PCI64] bus=0x0 dev=0x1 func=0x3 vend=0x8086 devid=0x7113 class=0x6/0x80/0x0 hdr=0x0 bar0=0x0
+[PCI64] bus=0x0 dev=0x2 func=0x0 vend=0x1234 devid=0x1111 class=0x3/0x0/0x0 hdr=0x0 bar0=0xFD000000
+[RTL8139] Device not found
+[GFX64] bochs dispi 1920x1080x32
+[GFX64] Mode set: 0x780x0x438x0x20 pitch=0x1E00 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[GFX64] TrueType font loaded (DejaVuSans subset)
+[GFX64] CJK font loaded (DroidSansFallback subset)
+[CSPRNG] CSPRNG init (V7.75 multi-source entropy)
+[CSPRNG] algo: ChaCha20, reseed interval: 1000000
+[CSPRNG] entropy sources: RDRAND=0 RDTSC=1 MEM=1 STACK=1
+[KEYBOARD64] Initializing PS/2 keyboard...
+[KEYBOARD64] Keyboard initialized
+[MOUSE64] read_config timeout, using raw polling mode
+[MOUSE64] IntelliMouse 4-byte wheel mode enabled
+[MOUSE64] PS/2 mouse ready (aux device, IRQ12)
+[MOUSE64] PS/2 mouse ready
+[AC97] Initializing AC'97 audio controller...
+[AC97] No AC'97 audio device found
+[AC97] Initializing AC'97 audio controller...
+[AC97] No AC'97 audio device found
+[RTL8139] Initializing...
+[RTL8139] Device not found
+[E1000] Initializing...
+[E1000] Device not found
+[GFX64] bochs dispi 1920x1080x32
+[GFX64] Mode set: 0x780x0x438x0x20 pitch=0x1E00 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[GFX64] TrueType font loaded (DejaVuSans subset)
+[GFX64] CJK font loaded (DroidSansFallback subset)
+SEC-OK valid user write
+SEC-TEST DONE

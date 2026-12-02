@@ -13,6 +13,8 @@ supersedes: null
 本文件把 `FULL_AUDIT_2026-12-01.md` 第 5 节 16 条对照逐条落成可复核的处置记录。  
 状态口径：**源码存在 / 编入构建 / 调用链可达 / 运行证据** 四层全过才算「可用」；只有源码或只编入构建的，标 ⚠️ 或 ❌，不再用单个 ✅ 包打天下。
 
+> 后续更新（2026-12-02）：本文件第 1 条的 P1-7 临时重新打开已由 `DYN-04` 关闭——`/bin/glibchello.elf` 连续 3 次 `Hello, World!`，证据 `docs/status/evidence-p1-dyn04-glibc-2026-12-02/`。本文件其余条目保留当时校正口径。
+
 | # | 原文档说法 | 现在的事实 | 处置 | 证据 |
 |---|---|---|---|---|
 | 1 | `ROADMAP.md` P1-7 动态链接 ✅，端到端 `Hello, World!` | `/bin/glibchello.elf` 在真实 QEMU 启动中复现 `vector=0x8` double fault（`rip=0x1001C5`、`cs=0x8`、`rsp=0xF000FF53`），`gui_test.py --scenario dyn` 无输出 | `ROADMAP` P1-7 改为 ⚠️ **回归，重新打开**；README 不再宣称动态 glibc 已通过；等重新取得端到端 PASS 再改回 ✅ | `docs/planning/EPOLL_REGRESSION_2026-11-18.md:36-58`、`docs/status/FULL_AUDIT_2026-12-01.md:196` |
