@@ -1,0 +1,4 @@
+P1_cmp_rc=0
+P1_cmp_l_bytes=0
+f1c5944040be01a82fda1967070f0e29070f195ad66cc206b23ea49ad9886659  /tmp/open04_evidence_final/rootfs/source-p1.ext2
+f1c5944040be01a82fda1967070f0e29070f195ad66cc206b23ea49ad9886659  /tmp/open04_evidence_final/rootfs/target-p1.ext2

@@ -42,10 +42,12 @@ IMG_SIZE = 256 * 1024 * 1024  # 256MB
 
 # 分区布局
 ESP_START = 2048          # 1MiB
-ESP_SIZE = 128 * 1024 * 1024  # 128MB
+# 默认仍是 128MB ESP / 120MB rootfs；OPEN-04 的 TCG 安装复跑可用环境变量
+# 缩到 32MB/32MB，安装逻辑不变，只是减少 ATA PIO 空扇区扫描时间。
+ESP_SIZE = int(os.environ.get("HEPU_ESP_MB", "128")) * 1024 * 1024
 ESP_SECTORS = ESP_SIZE // 512
 DATA_START = ESP_START + ESP_SECTORS
-DATA_SIZE = 120 * 1024 * 1024  # 120MB
+DATA_SIZE = int(os.environ.get("HEPU_DATA_MB", "120")) * 1024 * 1024
 DATA_SECTORS = DATA_SIZE // 512
 
 def create_gpt_partition_table(img):

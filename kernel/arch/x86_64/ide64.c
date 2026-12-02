@@ -227,6 +227,18 @@ int ide64_write_sector(uint32_t lba, const uint8_t *buffer)
     return 0;
 }
 
+/* PIO 批量搬运：逐字 outw/inw 在 TCG 下每次端口访问都要退出到 QEMU，
+ * 128MiB 安装克隆会退化到十几分钟。rep insw/outsw 用一条指令搬完一个
+ * 扇区的 256 个 word，端口语义不变，安装器长拷贝不再被 PIO 拖死。 */
+static inline void ide_pio_insw(uint16_t port, void *buf, uint32_t words)
+{
+    __asm__ volatile("rep insw" : "+D"(buf), "+c"(words) : "d"(port) : "memory");
+}
+static inline void ide_pio_outsw(uint16_t port, const void *buf, uint32_t words)
+{
+    __asm__ volatile("rep outsw" : "+S"(buf), "+c"(words) : "d"(port) : "memory");
+}
+
 /* 读取多个扇区
  * BUG-13 附带优化：PIO 支持一条命令读多个扇区（SECTOR COUNT = 0x1F2）。
  * 原来逐扇区发 READ 命令，ext2 读一个文件要发几十上百条命令，每次还要
@@ -252,8 +264,7 @@ int ide64_read_sectors(uint32_t lba, uint8_t count, uint8_t *buffer)
 
     for (int s = 0; s < count; s++) {
         if (ide_wait_drq() != 0) return -1;
-        uint16_t *dst = (uint16_t *)(buffer + (uint64_t)s * 512);
-        for (int i = 0; i < 256; i++) dst[i] = inw(IDE_PRIMARY_DATA);
+        ide_pio_insw(IDE_PRIMARY_DATA, buffer + (uint64_t)s * 512, 256);
     }
     return 0;
 }
@@ -279,8 +290,7 @@ int ide64_write_sectors(uint32_t lba, uint8_t count, const uint8_t *buffer)
 
     for (int s = 0; s < count; s++) {
         if (ide_wait_drq() != 0) return -1;
-        const uint16_t *src = (const uint16_t *)(buffer + (uint64_t)s * 512);
-        for (int i = 0; i < 256; i++) outw(IDE_PRIMARY_DATA, src[i]);
+        ide_pio_outsw(IDE_PRIMARY_DATA, buffer + (uint64_t)s * 512, 256);
     }
     outb(IDE_PRIMARY_COMMAND, 0xE7);   /* FLUSH CACHE */
     if (ide_wait_not_busy() != 0) return -1;

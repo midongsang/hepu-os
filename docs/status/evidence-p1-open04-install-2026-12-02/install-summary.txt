@@ -1,0 +1,1 @@
+INSTALL_DONE= True elapsed=29.0 qemu_rc= None

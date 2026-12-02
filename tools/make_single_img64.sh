@@ -345,8 +345,12 @@ else
             if [ -f "$PROJECT/build_x86_64/mbrtool.elf" ]; then
                 echo "write $PROJECT/build_x86_64/mbrtool.elf /bin/mbrtool.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
-            if [ -f "$PROJECT/build_x86_64/install64.elf" ]; then
-                echo "write $PROJECT/build_x86_64/install64.elf /bin/install64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            # OPEN-04: install64 是用户态程序，产物在 user/build；旧路径
+            # build_x86_64 只在历史 hybrid 构建里出现过，双盘门禁镜像优先取 user/build。
+            INSTALL64="$PROJECT/user/build/install64.elf"
+            [ -f "$INSTALL64" ] || INSTALL64="$PROJECT/build_x86_64/install64.elf"
+            if [ -f "$INSTALL64" ]; then
+                echo "write $INSTALL64 /bin/install64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
             echo "[6/6] Font + user apps written via debugfs"
         else
