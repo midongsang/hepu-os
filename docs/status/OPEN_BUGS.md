@@ -27,6 +27,8 @@ source_of_truth: kernel/arch/x86_64/
 
 ## P1 功能 / 验证缺口
 
+> 2026-12-02 执行顺序已重排，见 [`docs/planning/P1_ROUTE_2026-12-02.md`](../planning/P1_ROUTE_2026-12-02.md)；本表保留逐项边界，不改变编号。
+
 | 编号 | 问题 | 现状 / 边界 | 下一步与证据 |
 |---|---|---|---|
 | SYS-06 | **fork 子进程没有独立用户信号身份** | fork 子进程借用父进程的 `user_process` 槽运行，`getpid()` 仍返回父 PID；`user_process_find(child_pid)` 找不到槽，父进程向子进程发 `SIGUSR1` 不会形成 pending。P0-4b 只验证了 self-kill | 给 fork 子进程分配独立 `user_process` 槽与 PID，再补 parent→child 信号探针；在此之前不宣称 fork 子进程支持完整信号 |
