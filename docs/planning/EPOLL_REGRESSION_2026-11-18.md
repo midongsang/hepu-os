@@ -54,10 +54,12 @@
 
 ## 5. 待办与交叉引用
 
-- **独立待办（dyn 双重错误）**：排查 `/bin/glibchello.elf`（及开机自跑的 `/bin/dynhello.elf`）
-  在 `uname` 之后触发 vector=0x8 的根因；修复后重跑 `tools/gui_test.py --scenario dyn`，
-  断言串口出现 `Hello, World!`。该项归属动态链接 / ELF 装载兼容线（ROADMAP P1-2 / P1-7），
-  **不是** epoll 回归项。
+- **独立待办（dyn 双重错误，2026-12-02 已关闭）**：原待办为排查 `/bin/glibchello.elf`
+  在 `uname` 之后触发 vector=0x8 的根因。实际根因是 `sys_openat` 在 ring0 内误调用户侧
+  `sys_open`，嵌套 `syscall` 二次 `swapgs` 后取 BIOS IVT 值作栈；改走 `fs_do_open` 后已通过
+  连续 3 次 `Hello, World!`、GUI dyn 场景与 64 位全量门禁。证据
+  `docs/status/evidence-p1-dyn04-glibc-2026-12-02/`。该项归属动态链接 / ELF 装载兼容线
+  （ROADMAP P1-2 / P1-7），**不是** epoll 回归项。
 - 与 `docs/specs/SYSCALL_ABI.md`「已知不支持 / 后续接入点」小节交叉引用：本 v1 实现的限制
   （EPOLLET 边沿触发、`EPOLLOUT` 分类、`EFD_SEMAPHORE`、eventfd 阻塞读空、注册表未按进程隔离、
   无 pipe 写唤醒钩子）属功能完整度问题；**dyn 双重错误不在该限制清单内**，勿与 v1 功能限制混淆，

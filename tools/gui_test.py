@@ -313,12 +313,39 @@ def scenario_theme(g):
     print("[PASS] 点击色板圆点已应用源色: accent %s -> %s" % (before, after))
 
 
+def _wait_serial(g, needle, timeout):
+    """等待串口出现指定标记；用于把桌面解锁和按键时序解耦。"""
+    log = os.path.join(g.workdir, "serial.log")
+    deadline = time.time() + timeout
+    text = ""
+    while time.time() < deadline:
+        if os.path.exists(log):
+            with open(log, "r", errors="ignore") as f:
+                text = f.read()
+            if needle in text:
+                return text
+        time.sleep(0.2)
+    raise RuntimeError("等待串口标记超时: %s；尾部:\n%s" % (needle, text[-1200:]))
+
+
 def scenario_dyn(g):
     """P1-7: 动态链接 —— 终端里 exec 宿主 gcc 默认产物的动态 ELF。
 
     程序走 /lib64/ld-linux-x86-64.so.2 + /lib/x86_64-linux-gnu/libc.so.6；
     stdout 由内核同时镜像到串口，因此直接断言 serial.log 里的输出。
     """
+    # 启动后先解锁桌面：锁屏第一枚按键进登录页，第二枚 Enter 提交（无账户直接放行）。
+    # 若串口已记录解锁完成，则不再发送，避免按键落到桌面。
+    log = os.path.join(g.workdir, "serial.log")
+    text = ""
+    if os.path.exists(log):
+        with open(log, "r", errors="ignore") as f:
+            text = f.read()
+    if "unlock fade done" not in text:
+        g.key("space")
+        time.sleep(0.6)
+        g.key("enter")
+    _wait_serial(g, "unlock fade done", 12.0)
     g.key("f12")
     time.sleep(1.2)
     g.type_text("exec /bin/glibchello.elf")

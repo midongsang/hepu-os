@@ -1,0 +1,46 @@
+ exec /bin/glibchello.elf[EXEC] Loading /bin/glibchello.elf
+[USER64] exec: /bin/glibchello.elf
+[USER64] exec: read 15960 bytes
+[USER64] exec: entry=0x0000000000001080
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x5000
+[ELF64] Loading ELF64: entry=0x1080, phdr=0xD
+[ELF64] Total memory needed: 0x5000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x628, memsz=0x628
+[ELF64] Segment 0x3: vaddr=0x1000, filesz=0x179, memsz=0x179
+[ELF64] Segment 0x4: vaddr=0x2000, filesz=0xEC, memsz=0xEC
+[ELF64] Segment 0x5: vaddr=0x3DB8, filesz=0x258, memsz=0x260
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 5 pages @ 0x0000000050000000
+[UPROC] stack readback q=0x3960CA0
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/glibchello.elf
+[USER64] initial stack: rsp=0x6FFFFCA0 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/glibchello.elf (PID=100, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/glibchello.elf (CR3=0x000000000298B000)
+[UNAME buf=0x1879045824]
+
+[EXCEPTION] vector=0x8 error=0x0 rip=0x1001D1
+
+=== HEPU OS - DIAGNOSTIC REPORT (64-bit kernel) ===
+STOP: 0x00000008
+Exception: Double Fault
+Hint: double fault: exception handler itself faulted; check stack and IST
+
+  vector=0x0000000000000008 error=0x0000000000000000
+  rip=0x00000000001001D1 cs=0x0000000000000008 rflags=0x0000000000000002 rsp=0xF000FF53F000FF53
+Stack trace (rbp chain, approximate):
+  (rbp chain unavailable; kernel built without frame pointers)
+  raw rbp=0x0000000000080000
+  raw stack at fault rsp:
+System halted (kernel fault, cannot isolate).

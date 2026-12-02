@@ -1687,6 +1687,10 @@ static int64_t sys_prlimit64(void) { return HEPU_ENOSYS; }
  * 动态链接在第一步就失败。 */
 static int64_t sys_openat(int dirfd, const char *path, int flags, int mode) {
     (void)dirfd;
+    /* DYN-04 根因：这里曾调用 user_lib.c 的用户侧 sys_open()，
+     * 它在 ring0 内执行 syscall 指令再次进入 syscall_entry_64，
+     * swapgs 两次后 GS_BASE 变成 0，入口 push 到 BIOS IVT 的
+     * 0xF000FF53... 上 => vector=0x8。内核受理端必须走 fs_do_open。 */
     /* 本内核没有 cwd 之外的目录上下文；相对路径按根目录解析。 */
     if (path) {
         char probe[2];
@@ -1700,10 +1704,10 @@ static int64_t sys_openat(int dirfd, const char *path, int flags, int mode) {
             int i = 0;
             while (kpath[i] && i < 254) { full[i + 1] = kpath[i]; i++; }
             full[i + 1] = 0;
-            return sys_open(full, flags, mode);
+            return fs_do_open(full, flags, mode);
         }
     }
-    return sys_open(path, flags, mode);
+    return fs_do_open(path, flags, mode);
 }
 static int64_t sys_readlink(const char *path, uint64_t buf, int64_t bufsiz) {
     (void)path; (void)buf; (void)bufsiz;
