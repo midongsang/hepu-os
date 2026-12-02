@@ -58,7 +58,7 @@ supersedes: null
 │  原生号表 syscall_table[SYSCALL_MAX]                       │
 │  Linux x86_64 兼容翻译 linux_map[350]（按进程 env_type 判定）│
 │  已接入：fork/execve( spawn 语义 )/waitpid/select/creat/dup/    │
-│          chdir/getcwd/ioctl/readv/clock_gettime/               │
+│          chdir/getcwd/mount/umount/ioctl/readv/clock_gettime/  │
 │          clock_nanosleep/socket 组/...                          │
 │  明确 ENOSYS：sigprocmask、link/readlink、vfork、               │
 │                mlock/madvise/...                                │
@@ -144,8 +144,8 @@ supersedes: null
 | mkfs（内核版） | ✅ | `ext2_64_mkfs`（4096B 块大小） |
 | 自动扩展 | ⚠️ 仅源码/历史记录 | `ext2_64_expand_to_partition`；无 64 位独立运行断言，降级 |
 | 三区制挂载 | ⚠️ 仅格式化已验证 | P1 系统 + P2 配置(/cfg) + P3 自由(/data)；当前只证 P2/P3 格式化，未证 GPT 条目与 `/cfg` `/data` 实际挂载 |
-| fsck | ⚠️ 无 64 位执行证据 | `ext2_fsck64.c` 编入，但 64 位门禁未做故障注入；32 位 fsck 不能替 64 位 |
-| VFS 抽象层 | ✅ 常规路径已接入 | `vfs64*.c`：node/ops/mount/路径解析 + ext2 后端；read/write/pread/stat/open/readdir/mkdir/unlink 等已路由，未命中回退 ext2。ioctl/mmap、多后端仍属 P3-6 后续，见 `docs/design/VFS64.md` |
+| fsck | ✅ 基础检查 + 坏块指针报错 | `ext2_fsck64.c` 在 64 位串口执行：正常镜像 `CLEAN`；注入 `Inode 89 block[0]=999999` 后报 `bad block pointer`、`RESULT: ISSUES`。只读检查，不自动修复；证据 `docs/status/evidence-vfs-open-mount-2026-12-02/fsck-bad-block.txt` |
+| VFS 抽象层 | ✅ 常规路径已接入 | `vfs64*.c`：node/ops/mount/路径解析 + ext2 后端；read/write/pread/stat/open/readdir/mkdir/unlink 等已路由，未命中回退 ext2；运行时 `mount/umount` 走 boot ext2 别名，shell `ls` 优先经 `vfs64_iterate`。ioctl/mmap、多后端仍属 P3-6 后续，见 `docs/design/VFS64.md` |
 | fscrypt 加密 | ❌ 不在 64 位构建 | 源码仅存于 32 位遗留树 `kernel/fs/fscrypt.c`（`kernel/include/fscrypt.h`），未编入 64 位 Makefile |
 | ext4/exFAT/NTFS/FAT | ❌ 不在 64 位构建 | 源码仅存于 32 位遗留树 `kernel/fs/ext4.c`/`exfat.c`/`ntfs.c`/`vfat.c`，未编入 64 位 Makefile |
 

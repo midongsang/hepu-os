@@ -116,6 +116,8 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
 #define SYSCALL_MUNMAP  SYS_MUNMAP
 #define SYSCALL_MPROTECT SYS_MPROTECT
 #define SYSCALL_CHDIR   SYS_CHDIR
+#define SYSCALL_MOUNT   SYS_MOUNT
+#define SYSCALL_UMOUNT  SYS_UMOUNT
 #define SYSCALL_DUP     SYS_DUP
 #define SYSCALL_DUP2    SYS_DUP2
 #define SYSCALL_GETTIMEOFDAY SYS_GETTIMEOFDAY
@@ -1024,6 +1026,89 @@ static int64_t sys_chdir(const char *path) {
     sys_memcpy(g_cwd[ti], kpath, n);
     g_cwd[ti][n] = 0;
     spinlock_unlock_irqrestore(&g_cwd_lock, cf);
+    return 0;
+}
+
+/* sys_mount / sys_umount：64 位只支持 boot ext2 的运行时别名挂载。
+ *
+ * 为什么先做别名挂载：当前只有一个 ext2 上下文，没有第二块设备实例。
+ * 把同一个后端挂到 /mnt 并让 VFS 剥掉前缀，既能验证 mount/umount 的
+ * 路径解析、生命周期和错误码，又不需要伪造第二套块设备驱动。
+ *
+ * 不支持：MS_RDONLY / MS_REMOUNT / 非 ext2 类型、第二 ext2 实例。
+ * 这些返回明确错误，不返回成功。 */
+#define HEPU_ENODEV   (-19)
+#define HEPU_MS_MGC_VAL 0xC0ED0000u
+
+static int mount_streq(const char *a, const char *b)
+{
+    while (*a && *b && *a == *b) { a++; b++; }
+    return *a == 0 && *b == 0;
+}
+
+static int mount_starts(const char *s, const char *prefix)
+{
+    while (*prefix) {
+        if (*s != *prefix) return 0;
+        s++; prefix++;
+    }
+    return 1;
+}
+
+static int mount_dev_is_boot(const char *dev)
+{
+    const char *d = dev;
+    if (mount_starts(d, "/dev/")) d += 5;
+
+    return mount_streq(d, "hd0") || mount_streq(d, "ide0") ||
+           mount_streq(d, "root") || mount_streq(d, "data") ||
+           mount_streq(d, "hd0p1") || mount_streq(d, "ide0p1") ||
+           mount_streq(d, "p1") || mount_streq(d, "1");
+}
+
+static int64_t sys_mount(const char *dev, const char *dir, const char *type,
+                         uint64_t flags, const void *data)
+{
+    char kdev[64];
+    char ktype[32];
+    char kdir[256];
+    int n;
+
+    (void)data;   /* ext2 v1 没有挂载选项 */
+    if (!dev || !dir) return HEPU_EFAULT;
+
+    n = copy_str_from_user(kdev, dev, sizeof(kdev));
+    if (n < 0 || (size_t)n >= sizeof(kdev) - 1) return HEPU_EFAULT;
+    if (copy_user_path(kdir, sizeof(kdir), dir) < 0) return HEPU_EFAULT;
+
+    if (type) {
+        n = copy_str_from_user(ktype, type, sizeof(ktype));
+        if (n < 0 || (size_t)n >= sizeof(ktype) - 1) return HEPU_EFAULT;
+        if (ktype[0] && !mount_streq(ktype, "ext2")) return HEPU_ENODEV;
+    }
+
+    /* MS_MGC_VAL 是旧 mount(2) 的兼容魔数；其余 flag 当前没有运行时语义。 */
+    if (flags & ~(uint64_t)HEPU_MS_MGC_VAL) return HEPU_EINVAL;
+    if (!mount_dev_is_boot(kdev)) return HEPU_ENODEV;
+
+    struct vfs_node node;
+    if (vfs64_lookup(kdir, &node) != 0) return HEPU_ENOENT;
+    if (node.type != VFS_DIR) return HEPU_ENOTDIR;
+
+    if (vfs64_mount_ext2(kdir) != 0) return HEPU_EBUSY;
+    return 0;
+}
+
+static int64_t sys_umount(const char *dir, int flags)
+{
+    char kdir[256];
+    if (!dir) return HEPU_EFAULT;
+    if (copy_user_path(kdir, sizeof(kdir), dir) < 0) return HEPU_EFAULT;
+    if (flags != 0) return HEPU_EINVAL;   /* 不支持 MNT_DETACH / MNT_FORCE */
+
+    int r = vfs64_umount(kdir);
+    if (r == -16) return HEPU_EBUSY;
+    if (r != 0) return HEPU_ENOENT;
     return 0;
 }
 
@@ -2988,6 +3073,15 @@ static int64_t wrap_chdir(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_
     (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
     return sys_chdir((const char*)a1);
 }
+static int64_t wrap_mount(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    (void)a6;
+    return sys_mount((const char*)a1, (const char*)a2, (const char*)a3,
+                     (uint64_t)a4, (const void*)a5);
+}
+static int64_t wrap_umount(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    (void)a3; (void)a4; (void)a5; (void)a6;
+    return sys_umount((const char*)a1, (int)a2);
+}
 static int64_t wrap_dup(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
     return sys_dup((int)a1);
@@ -3559,6 +3653,8 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_MUNMAP]   = wrap_munmap,
     [SYSCALL_MPROTECT] = wrap_mprotect,
     [SYSCALL_CHDIR]    = wrap_chdir,
+    [SYSCALL_MOUNT]    = wrap_mount,
+    [SYSCALL_UMOUNT]   = wrap_umount,
     [SYSCALL_DUP]      = wrap_dup,
     [SYSCALL_UMASK]    = wrap_umask,
     [SYSCALL_GETTIMEOFDAY] = wrap_gettimeofday,

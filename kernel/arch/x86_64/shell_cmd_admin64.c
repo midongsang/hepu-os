@@ -25,6 +25,11 @@
 #include "shell_admin.h"
 #include "ext2.h"
 
+/* ext2.h 会带入 32 位 VFS 的 struct vfs_file_ops/vfs_node，不能和 vfs64.h
+ * 同时包含；这里只声明用到的两个 64 位 VFS 入口。 */
+extern int vfs64_mount_ext2(const char *prefix);
+extern int vfs64_umount(const char *prefix);
+
 extern void vga_puts(const char *s);
 extern void vga_printf(const char *fmt, ...);
 
@@ -315,11 +320,23 @@ int admin_mount_add(const char *dev, const char *mp, int *rc)
         return -1;
     }
 
+    /* 运行时挂载不是只记账：把 boot ext2 以别名挂进 VFS，路径翻译由
+     * vfs64_mount_alias 负责。挂载失败就不写管理表，避免 mount 列表骗人。 */
+    if (vfs64_mount_ext2(mp) != 0) {
+        if (rc) *rc = -16;
+        vga_printf(" mount: VFS alias mount failed for '%s'\n", mp);
+        return -1;
+    }
+
     int slot = -1;
     for (int i = 0; i < ADMIN_MAX_MOUNTS; i++) {
         if (!admin_mnts[i].mp[0]) { slot = i; break; }
     }
-    if (slot < 0) { if (rc) *rc = -12; return -1; }
+    if (slot < 0) {
+        vfs64_umount(mp);
+        if (rc) *rc = -12;
+        return -1;
+    }
     strncpy(admin_mnts[slot].dev, dev, sizeof(admin_mnts[slot].dev) - 1);
     strncpy(admin_mnts[slot].mp, mp, sizeof(admin_mnts[slot].mp) - 1);
     admin_mnts[slot].boot = 0;
@@ -343,6 +360,21 @@ int admin_mount_remove(const char *mp, int *rc)
         vga_printf(" umount: '%s' is the boot root mount, busy\n", mp);
         return -1;
     }
+
+    int vr = vfs64_umount(mp);
+    if (vr == -16) {
+        if (rc) *rc = -16;
+        vga_printf(" umount: '%s' is a built-in mount, busy\n", mp);
+        return -1;
+    }
+    if (vr != 0 && vr != -1) {
+        if (rc) *rc = -2;
+        vga_printf(" umount: VFS alias '%s' failed\n", mp);
+        return -1;
+    }
+    /* vr == -1：别名已被 syscall umount 摘掉，管理表仍留着；这里清掉，
+     * 避免 shell `mount` 列表继续报告一个已不存在的挂载。 */
+
     admin_mnts[i].mp[0] = 0;
     admin_mnts[i].dev[0] = 0;
     admin_mnts[i].boot = 0;
@@ -458,7 +490,9 @@ static void cmd_admin_mount(char *args)
         return;
     }
     int rc = 0;
-    admin_mount_add(argv[0], argv[1], &rc);
+    if (admin_mount_add(argv[0], argv[1], &rc) == 0) {
+        vga_printf(" mount: '%s' -> '%s' OK\n", argv[0], argv[1]);
+    }
 }
 
 static void cmd_admin_umount(char *args)
@@ -470,7 +504,9 @@ static void cmd_admin_umount(char *args)
         return;
     }
     int rc = 0;
-    admin_mount_remove(argv[0], &rc);
+    if (admin_mount_remove(argv[0], &rc) == 0) {
+        vga_printf(" umount: '%s' OK\n", argv[0]);
+    }
 }
 
 static void cmd_admin_fsck(char *args)

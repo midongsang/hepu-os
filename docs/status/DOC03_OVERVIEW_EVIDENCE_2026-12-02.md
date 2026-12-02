@@ -33,7 +33,7 @@
 | mkfs（内核版） | ✅ | 安装器 P2/P3 `P2 格式化完成`、`P3 格式化完成`，宿主 `file` 识别 ext2；[OPEN-04 README](evidence-p1-open04-install-2026-12-02/README.md) |
 | 自动扩展 | ⚠️ | 仅源码 `ext2_64_expand_to_partition` 与历史版本记录，无 64 位独立运行断言；降级 |
 | 三区制挂载 | ⚠️ | 当前只验证 P2/P3 已格式化，未验证 GPT 条目、`/cfg`/`/data` 实际挂载；降级 |
-| fsck | ⚠️ | `ext2_fsck64.c` 编入但 64 位门禁未执行 fsck 故障注入；32 位 `fsck` 不能替 64 位背书；降级 |
+| fsck | ✅ | 64 位串口执行 `fsck`：正常镜像 `CLEAN`；注入坏块指针后报 `Inode 89 bad block pointer[0] = 999999`、`RESULT: ISSUES`；证据 `evidence-vfs-open-mount-2026-12-02/fsck-bad-block.txt`。只读检查，不修复 |
 | VFS 抽象层 | ✅ | 64 位 `[S4] mkdir PASS`、`[S4] getdents-nonroot PASS`、`write-read PASS`；[64串口](evidence-doc03-overview-audit-2026-12-02/overview64-serial.txt)、[32 VFS 契约](vfs-contract-2026-11-30/README.md) |
 
 ## 3.4 网络协议栈
@@ -166,6 +166,6 @@
 ## 结论
 
 - 保留 ✅：有 64 位原始串口/截图/门禁入口，或明确是间接覆盖且路径可追。
-- 降为 ⚠️：自动扩展、三区制挂载、fsck、RTL8139、AHCI、AC97、EHCI、XHCI、USB HID、2.4G、SMEP、SMAP、brk NX、CSPRNG、PS/2 鼠标、系统设置（部分）、mbrtool、hello_linux。
+- 降为 ⚠️：自动扩展、三区制挂载、RTL8139、AHCI、AC97、EHCI、XHCI、USB HID、2.4G、SMEP、SMAP、brk NX、CSPRNG、PS/2 鼠标、系统设置（部分）、mbrtool、hello_linux。
 - 计算器/浏览器/笔记原本就是 ⚠️/❌，本次不改状态，只从“桌面应用”汇总行移除，避免把占位算进 ✅。
 - `DOC-03` 关闭不等于这些 ⚠️ 项已经可用；它们仍按 `OPEN_BUGS.md` 的对应开放项/后续批次处理。

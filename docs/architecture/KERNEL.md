@@ -134,7 +134,7 @@ struct scheduler_ops scheduler_v2_ops = { ... };
 - **Linux x86_64 兼容**：`linux_map[350]` 翻译表（`number` 经 `linux_map[number]` 映射后查 `syscall_table`），按进程 `env_type == ENV_LINUX_COMPAT` 时触发
 
 > **完整 syscall 清单**见 `specs/SYSCALL_ABI.md`（由 `tools/gen_syscall_doc.py` 从 `syscall64_full.c` 函数体自动生成）。
-> 当前 **109 个注册表项 = 61 项语义实现 + 23 项外部实现 + 25 项明确 ENOSYS + 0 个纯桩**。注册不等于可用；下表只列关键类别。
+> 当前 **111 个注册表项 = 65 项语义实现 + 36 项外部实现 + 10 项明确 ENOSYS + 0 个纯桩**。注册不等于可用；下表只列关键类别。
 
 | 类别 | 覆盖的 syscall | 源码落点 | 备注 |
 |------|---------------|---------|------|

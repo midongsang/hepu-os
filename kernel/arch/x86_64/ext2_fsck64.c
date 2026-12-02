@@ -252,7 +252,8 @@ static int check_group_descriptors(const ext2_superblock_t *sb,
 }
 
 /* 检查inode */
-static int check_inode(const ext2_inode_t *inode, int ino)
+static int check_inode(const ext2_inode_t *inode, int ino,
+                       const ext2_superblock_t *sb)
 {
     int errors = 0;
 
@@ -274,10 +275,31 @@ static int check_inode(const ext2_inode_t *inode, int ino)
         errors++;
     }
 
-    /* 检查块指针（简化：只检查直接块） */
-    for (int i = 0; i < EXT2_NDIR_BLOCKS; i++) {
-        if (inode->i_block[i] != 0) {
-            /* 块号应该在有效范围内（这里简化检查） */
+    /* 检查块指针范围。只对普通文件和目录做：字符/块设备 inode 的
+     * i_block[0] 存设备号，不是块号；快速符号链接的 i_block 存的是
+     * 链接正文。普通文件/目录的 12 个直接块和 1/2/3 级间接块指针
+     * 都必须落在 [s_first_data_block, s_blocks_count) 内。 */
+    uint16_t fmt = inode->i_mode & 0xF000;
+    if (fmt == 0x8000 || fmt == 0x4000) {
+        int reported = 0;
+        for (int i = 0; i < EXT2_N_BLOCKS; i++) {
+            uint32_t blk = inode->i_block[i];
+            if (blk == 0) continue;
+            if (blk < sb->s_first_data_block || blk >= sb->s_blocks_count) {
+                if (reported < 8) {
+                    vga_puts("[FSCK64]   ERROR: Inode ");
+                    fsck_putint(ino);
+                    vga_puts(" bad block pointer[");
+                    fsck_putint(i);
+                    vga_puts("] = ");
+                    fsck_putint((int)blk);
+                    vga_puts(" (blocks_count=");
+                    fsck_putint((int)sb->s_blocks_count);
+                    vga_puts(")\n");
+                    reported++;
+                }
+                errors++;
+            }
         }
     }
 
@@ -301,8 +323,9 @@ static int check_inode_tables(const ext2_superblock_t *sb, int num_groups)
     for (uint32_t ino = 2; ino <= total; ino++) {   /* inode 1 为坏块保留 inode, 跳过 */
         ext2_inode_t inode;
         if (ext2_read_inode(ino, &inode) != 0) continue;
-        errors += check_inode(&inode, (int)ino);
+        errors += check_inode(&inode, (int)ino, sb);
     }
+    fsck_stats.errors_found += errors;
     return errors;
 }
 

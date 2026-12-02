@@ -285,6 +285,13 @@ def run_shell(img, smp, workdir):
         if "[DUP] RESULT: PASS" not in out:
             return fail("dup_test failed", serial, qlog.name)
 
+        # VFS open/mount：ENOENT 不分配 fd、节点 ops、ext2 别名挂载/卸载。
+        out = kcmd("exec /bin/vfs_test64.elf", 25)
+        if out is None:
+            return fail("vfs_test64 timeout", serial, qlog.name)
+        if "[VFS] RESULT: PASS" not in out:
+            return fail("vfs_test64 failed", serial, qlog.name)
+
         # P0-4: select 零超时与管道就绪探针（UP/SMP2 都跑）。
         out = kcmd("exec /bin/select_test.elf", 20)
         if out is None:
