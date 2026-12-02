@@ -2,7 +2,7 @@
 title: 赫普OS 开发路线图（唯一优先级来源）
 status: active
 sys_version: 0.63.0
-updated: 2026-11-30
+updated: 2026-12-02
 owner: planning
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN.md
@@ -22,6 +22,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 | # | 事项 | 源码落点 | 依据 | 状态 | 验收 |
 |---|------|---------|------|------|------|
+| **P0-DOC** | **文档事实层收口（对应 `NEXT_PLAN_2026-12-01.md` 的 P0-1）** | `README.md` / `docs/architecture/OVERVIEW.md` / `KERNEL.md` / `docs/planning/ROADMAP.md` / `docs/specs/SYSCALL_ABI.md` / `docs/status/` | `FULL_AUDIT_2026-12-01.md` 第 5 节 16 条对照 | ⚠️ **主体完成（2026-12-02）**：16 条逐条落 `DOC_FACT_CORRECTION_2026-12-02.md`；`SYSCALL_ABI.md` 改 109 注册 = 61 语义 + 23 外部 + 25 ENOSYS；`OPEN_BUGS` 拆当前/历史；新增 [`EVIDENCE_INDEX_2026-12-02.md`](../status/EVIDENCE_INDEX_2026-12-02.md) 按能力域挂运行证据；`gen_syscall_doc.py --check` PASS，`check_docs.py` 0 error。剩余逐条 ✅ 证据挂接见 `OPEN_BUGS.md` `DOC-02` | 主要能力域 ✅ 能点到运行证据；未逐条挂证据的 ✅ 由 DOC-02 跟踪；旧 `hepushell.c/window64.c` 不再作为当前实现 |
 | P0-1 | 安装器闭环：MBR+mkfs+引导区+内核拷贝 | `user/apps/install64/install64.c` | STORAGE_MEMORY_PLAN；VERSIONING 0.60.7 批次 OPEN-04 | ✅ **QEMU 端到端已闭环 (0.60.7)**：装好的盘可单独 UEFI 启动进桌面（`NONBLACK=2073597`，fsck clean 74/30720 files，含 `/bin` 27 个 ELF）；**真机双盘验证仍待做** | 空盘装完可重启进桌面（QEMU 已验，真机待验） |
 | P0-2 | 安全地基：地址空间隔离 / SMEP / SMAP / W^X / fork COW | `user_aspace64.c` / `vmm64.c` / `irq64_simple.c` / `user_access64.c` / `swap64.c` | AUDIT_64BIT + OPEN_BUGS SEC-01/02/04/05/07/18 | ⚠️ **隔离主路径已完成；fork COW 与 QEMU 双核 fork/waitpid 已闭环，clone 已启用（单核内用户线程调度），部分安全项未闭环**。已完成（SEC-01 主路径）：每进程私有 PML4/PDPT 默认开（`Makefile:205` `USER_ISOLATION ?= 1`）、SMEP/SMAP 按 CR4 真实状态门控、brk 分页 + EFER.NXE + PT_NX（用户堆 W^X）、ELF 边界检查 + 用户指针逐页校验、ring3 异常只终止自身。边界：物理内存 >1GB 时内核恒等映射覆盖用户窗口，自动退回旧模式（`user_aspace64.c:76-77`）。未闭环（SEC-02 部分）：COW 缺页框架 `vmm64_try_cow`（`vmm64.c:432-457`，PAGE_COW bit9）在单进程/缺页路径可用；fork 已接入该框架（`uaspace_fork_copy` 深拷贝 PDPT/PD/PT + 物理页共享 + 清 W + `UA_COW`，`user_aspace64.c:165`，由 `sys_fork` 调用 `syscall64_full.c:1875`）；**clone 已启用**——`g_clone_threads_enabled=1`，V0.57.6 单核内用户线程调度闭环（SEC-20）；跨核调度与收尾边界仍见 SEC-20/SB-25。后续复核（2026-11-30）：**SEC-04 进程凭据与能力句柄已统一**：能力侧 `kernel/security/capability.c`（32/共享）+ `kernel/arch/x86_64/capability64.c` 已有 mint/derive/revoke/check + 代际失效（`generation` 递增使旧句柄失效，`capability64.c:117-123/201-202`），`capability64.c` 编入 64 位 Makefile:66；拒绝即审计环 `cap_audit_rec_t`（256 条，只记拒绝）+ `SYS_CAP_AUDIT`（commit `bb5565b`、`95eed32`；环实现 `capability64.c:159-167`）。已闭环：① 凭据改为每进程 `proc_cred_t`（`kernel/include/user_cred.h`），uid/gid/euid/egid/umask 按进程隔离；② fork 子进程经 `g_fork_creds[]` 快照继承，子进程 setuid 不污染父进程，exec 继承调用者；③ 裸盘读写/mkfs/reboot 改走 `syscall_priv_allowed()` 的 RAW_DISK/MKFS/REBOOT 能力位，安装器白名单授予能力位并保留旧白名单兜底（`syscall64_full.c`、`user_process.c`）。已闭环（2026-11-30）：新增进程主体 capability 句柄表（`cap64_proc_derive/check/release`），位图授权必须派生带 uid 的句柄，setuid/fork/exit 全生命周期释放或重绑；`syscall_priv_allowed()` 先查句柄，安装器白名单降为兜底。边界：capability 对象 owner 仍为 domain，不是 uid 主体；`sys_kill` 已允许自身或子进程（旧“仅限自身”表述作废）。真实 ring3 负向测试已补：`/bin/credtest.elf` 以 uid=1000 调 `disk_read` 返回 -1，`[CREDTEST] PASS`。**SEC-05 readdir 已闭环**：0.60.7 撤 `names[64][256]`/`types[64]` 16KB 常驻 BSS，改调用期 `kmalloc/kfree`；2026-11-25 移除全局 `g_readdir_lock` 与 2048B 内部打包上限，改为按用户缓冲真实长度校验。SEC-07 路径超长已拒绝（`copy_user_path` 在 `n >= dstsz-1` 时清空并返回 -1）；SEC-18 ext2 偶发挂死根因未复现。2026-11-30：64 位 QEMU `-smp 2` 的 `forktest` 子进程在 AP 执行、父进程 `waitpid status=7`，COW 隔离 `g_shared=1111`（`docs/status/sec02-crosscore-fork-2026-11-30/`）。同日后续：**并发 fork + 阻塞 waitpid** 收口——`sys_fork` 填完快照立即返回，父进程先打印 fork 返回，子进程在 AP 延迟后写 COW 并 `exit(7)`，父进程阻塞 `waitpid` 解除后拿到 `status=7`（`docs/status/sec02-async-fork-2026-11-30/`）。边界：父核以 `pause` 轮询实现阻塞（非睡眠等待队列），单核 `-smp 1`、`pid=-1/0` 任意子进程等待、AP 长期负载与真机均未验。 | 用户程序直接访问内核地址触发 #PF 且只终止该进程；fork/clone 私有副本与能力模型为后续项 |
 | P0-3 | 高 LBA 读回 / USB 大容量存储写路径 / sendkey 验证 | `ext2_64.c` / `usb64.c` / `keyboard64.c` | VERSIONING 已知限制；0.60.7 驱动四域实测批次 | ⚠️ **sendkey QEMU 端到端已验证；0.60.7 驱动四域（xHCI/AHCI/E1000/HPET）实测闭环**（修 xHCI BAR0 64 位取值、AHCI 四处 FIS 缺陷、E1000 注册误判、HPET 校准基准）；**USB 写盘与高 LBA 真机读回仍待验证**。sendkey：PS/2 链路每次按键 `g_kbd_irq_count` +2（`keyboard64.c:144/148`），环形缓冲 head/tail 前移并被消费（`keyboard64.c:33-34/277-282`）；HMP `sendkey 2` 使 OOBE 从 1/4 推进到 2/4（像素差 73616 px），账户页输入 h/e/p/u 回显 "hepu"（`tools/gui_test.py:173/221-222`）；挂 `-device piix3-usb-uhci -device usb-kbd` 后走 USB HID 队列同样可用；OOBE 语言页只绑定数字键 1/2（Tab/方向键/回车在该页未绑定属应用设计），真机仍待验证。控制器口径：64 位 `usb64.c` 先探 UHCI（PIIX3 0x7020/0x7112，`usb64.c:342-343`），无则回退 EHCI（`ehci64.c`）/XHCI（`xhci64.c`，`usb64.c:347/357-358`）；Makefile:102-104 编 usb64/ehci64/xhci64。USB BOT 写路径 `usb_storage_write_sectors`（`usb64.c:560`，挂 `storage_hal64.c:97-98`）代码已在，真机写盘待验证；高 LBA 读回待真机。**2026-11-30 QEMU 生产挂载写读闭环**：`usb mount` 干净挂载不写用户盘、`ls/cat` 读回、`mkdir/write/cat` 写读、`usb umount` 回切 GPT 根分区；证据 `docs/status/p03-usb-mount-2026-11-30/`。**真机 USB 写盘与高 LBA 仍待验证**。 | sendkey 真机通过；USB 写盘与高 LBA 实机通过 |
@@ -31,7 +32,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 > **依赖说明**：
 > - P0-5 蓝牙栈与 P0-6 驱动签名涉及不可信输入，须带 fuzz 与签名校验
-> - P0-2 安全地基 2026-11-18 复核：隔离主路径已关闭（SEC-01）；COW 缺页框架已就位（`vmm64.c:432-457` + `swap64` 缺页路径），fork 私有副本已接入 COW（`uaspace_fork_copy`），clone 返回 ENOSYS（SEC-02 部分）；进程级 swap 换出未接入内存压力主循环（P1-4）；SEC-04 已关闭（每进程凭据/fork 快照/高危能力位 + 带 uid 的进程 capability 句柄；对象 owner 仍域名）；readdir 16KB 静态表已撤且去全局锁/2048B 上限（SEC-05 闭环）；路径长度策略、SEC-18 根因仍待解决
+> - P0-2 安全地基 2026-12-02 复核：隔离主路径已关闭（SEC-01）；COW 缺页框架已就位（`vmm64.c:432-457` + `swap64` 缺页路径），fork 私有副本已接入 COW（`uaspace_fork_copy`）；**clone 已启用**（`g_clone_threads_enabled=1`，单核内用户线程闭环；跨核边界见 SEC-02/SB-25）；进程级 swap 换出未接入内存压力主循环（P1-4）；SEC-04 已关闭（每进程凭据/fork 快照/高危能力位 + 带 uid 的进程 capability 句柄；对象 owner 仍域名）；readdir 16KB 静态表已撤且去全局锁/2048B 上限（SEC-05 闭环）；路径长度策略已拒绝超长，SEC-18 根因未复现
 
 ---
 
@@ -39,19 +40,19 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 | # | 事项 | 源码落点 | 状态 |
 |---|------|---------|------|
-| P1-1 | syscall 集完善（fork/execve/waitpid/pv/sigaction/kill/mmap/munmap/mprotect/pipe/ioctl/stat/readdir/lseek/chdir/dup/umask/gettimeofday/socket 全套/epoll/futex/clock_gettime/...） | `syscall64_full.c`（dispatch 表 100+ 项，号表见 `specs/SYSCALL_ABI.md` 源码生成） | ⚠️ **主体完成，非全部**（2026-11-18 复核）：pipe/waitpid/ioctl/sigaction/kill/futex/clock_gettime 已有实现；**`epoll_create`/`epoll_ctl`/`epoll_wait`/`eventfd2`/`pselect6` 已由静默桩改为 v1 最小 LT 真实现**（`kernel/arch/x86_64/epoll64.c`/`epoll64.h`，薄壳 `syscall64_full.c:1280-1296`；探针 `user/apps/epolltest.c`，真实 QEMU 串口 23 项断言 `[EPOLL] RESULT: PASS`）：仅水平触发，EPOLLET/EFD_SEMAPHORE→EINVAL，eventfd 读空 EAGAIN，pselect 仅判读位图；限制与后续接入点见 `specs/SYSCALL_ABI.md` 末尾手写小节；`sys_sleep` 为忙等（`syscall64_full.c:2122`，计数空转非 hlt 让出） |
+| P1-1 | syscall 集完善（fork/execve/waitpid/pv/sigaction/kill/mmap/munmap/mprotect/pipe/ioctl/stat/readdir/lseek/chdir/dup/umask/gettimeofday/socket 全套/epoll/futex/clock_gettime/...） | `syscall64_full.c`（dispatch 表 100+ 项，号表见 `specs/SYSCALL_ABI.md` 源码生成） | ⚠️ **主体完成，非全部**（2026-12-02 复核，109 注册 = 61 语义 + 23 外部 + 25 ENOSYS）：pipe/waitpid/ioctl/sigaction/kill/futex/clock_gettime 已有实现；**`epoll_create`/`epoll_ctl`/`epoll_wait`/`eventfd2`/`pselect6` 已由静默桩改为 v1 最小 LT 真实现**（`kernel/arch/x86_64/epoll64.c`/`epoll64.h`；探针 `user/apps/epolltest.c`，真实 QEMU 串口 23 项断言 `[EPOLL] RESULT: PASS`）；P0-4 已补 `dup/dup2/dup3/fcntl/select/creat/ioctl/wait4/readv/clock_nanosleep`；**socket 组、sigprocmask、rt_sigreturn、link/readlink、chdir、vfork 等仍明确 ENOSYS**，socket 留 P1-1 接 `socket64`。限制见 `specs/SYSCALL_ABI.md`；`sys_sleep` 为忙等（`syscall64_full.c`，计数空转非 hlt 让出） |
 | P1-2 | ELF64 装载 + Linux 兼容层 | `elf64.c` + `syscall64_full.c linux_map[350]` | ✅ **基本完成**：PIE/ET_DYN 装载已跑通（装载偏置 + RELATIVE + SysV 初始栈 + auxv AT_PHDR/AT_ENTRY/AT_PHENT）；**PT_INTERP 交由 P1-7 处理**（内核加载解释器、ET_DYN 的 RELATIVE 交给用户态 ld.so）；IRELATIVE 由内核调用 resolver 写回 GOT；**glibc static-PIE 已端到端跑通并正常 exit_group 退出**（入口 GPR 按 Linux ABI 清零，SEC-10/SEC-13）；ABI 判定按进程 `env_type`（ENV_NATIVE / ENV_LINUX_COMPAT），`.note.ABI-tag` 通道已修复 |
-| P1-3 | TLS/HTTPS 网络加密 | `kernel/net/tls12_client.c` + `kernel/crypto/` | ⚠️ **真实 TLS1.2 客户端已打通，HTTPS 路由未接线**：新增 `tls12_client.c`（真实 ClientHello/ServerHello、证书链/SAN/信任锚校验、RSA PKCS#1 v1.5 密钥交换、双向 Finished、AES-128-GCM 记录层），仅支持 `TLS_RSA_WITH_AES_128_GCM_SHA256 (0x009C)`；64 位测试构建 `TLS_E2E_SELFTEST=1` 在 QEMU 内对 `openssl s_server` 完成真实握手并收 3847 字节 `HTTP/1.0 200`（`main_tls_e2e.log`，merge `cab351d`）；`net64_http.c` 仍无 https/443 路由，TLS1.3/ECDSA/ChaCha20/会话恢复/ALPN 未做 |
+| P1-3 | TLS/HTTPS 网络加密 | `kernel/net/tls12_client.c` + `kernel/crypto/` | ⚠️ **真实 TLS1.2 客户端代码已落地，完整 E2E 证据未保留，HTTPS 路由未接线**：新增 `tls12_client.c`（真实 ClientHello/ServerHello、证书链/SAN/信任锚校验、RSA PKCS#1 v1.5 密钥交换、双向 Finished、AES-128-GCM 记录层），仅支持 `TLS_RSA_WITH_AES_128_GCM_SHA256 (0x009C)`；64 位测试构建 `TLS_E2E_SELFTEST=1` 的提交 `cab351d` 记录称已在 QEMU 内对 `openssl s_server` 完成真实握手并收 3847 字节 `HTTP/1.0 200`，但 `main_tls_e2e.log` **未随仓库保留**，当前只有 `tls12` ServerHello 探针证据；`net64_http.c` 仍无 https/443 路由，TLS1.3/ECDSA/ChaCha20/会话恢复/ALPN 未做 |
 | P1-4 | swap / 内存压力闭环（进程级换出） | `swap64.c` + `memory_pressure.c` | ⚠️ **框架已有但未闭环**：`vmm64_swap_out`/`swap_in` 原语 + 槽位图管理 + swap.hepu 懒扩展（ext2 文件后端）+ 缺页自动换入路径均已实现；但 `memory_pressure.c` 只回收 ext2 块缓存，未在压力等级 1/2 触发进程页换出（无调用者） |
 | P1-5 | /cfg /data 挂载策略与文件级读写实机验证 | `ext2_64.c`（mount slot 1/2） | 验证中 |
-| P1-6 | 桌面 P1 增强（令牌化、图标字体、壁纸 Crossfade、主题取色） | `hepushell.c` + `gfx64.c` | ❌ **未开始**：hepushell Dock 目前渲染字母/位图，无图标字体；gfx64 有 `gfx64_blur_region()` 可复用但 Crossfade 无接线；设计令牌（Design Tokens）体系未建立 |
-| P1-7 | 动态链接器 ld-linux.so.2 + DT_NEEDED 共享库 | `elf64.c` + `user_process.c` + `syscall64_full.c` | ✅ **已完成（用户态 ld.so 方案）**：内核按 PT_INTERP 加载 `/lib64/ld-linux-x86-64.so.2` 并给出 AT_BASE/AT_ENTRY/AT_PHDR 等 auxv，DT_NEEDED 依赖链、GNU hash、RELR/TLS 全部由 glibc 的 ld.so 在用户态完成；内核不为 ET_DYN 应用 RELATIVE 重定位。配套修复：`openat`/`fstat` 从桩改为真实现（含 st_dev/st_ino，否则 ld.so 把 libc 误判成主程序）、`pread64`、文件偏移 `mmap(MAP_FIXED)`、syscall 入口第 6 参数（mmap offset）丢失。验收：`exec /bin/glibchello.elf` 端到端输出 `Hello, World!`（tools/gui_test.py --scenario dyn） |
+| P1-6 | 桌面 P1 增强（令牌化、图标字体、壁纸 Crossfade、主题取色） | `desktop64.c` + `kernel/shared/desktop/hpdesk.c` + `gfx64.c` | ❌ **未开始**：Hepu Desktop Dock 目前渲染字母/位图，无图标字体；gfx64 有 `gfx64_blur_region()` 可复用但 Crossfade 无接线；设计令牌（Design Tokens）体系未建立。`hepushell.c` 不存在，旧路径作废 |
+| P1-7 | 动态链接器 ld-linux.so.2 + DT_NEEDED 共享库 | `elf64.c` + `user_process.c` + `syscall64_full.c` | ⚠️ **回归，重新打开（2026-12-02）**：PT_INTERP 加载、AT_BASE/AT_ENTRY/AT_PHDR 与用户态 ld.so 路径存在，历史文档曾记录端到端 `Hello, World!`；但当前 `/bin/glibchello.elf` 在真实 QEMU 启动中复现 `vector=0x8` double fault，`gui_test.py --scenario dyn` 无输出。在重新取得端到端 PASS 前不再标 ✅。证据见 `docs/status/DOC_FACT_CORRECTION_2026-12-02.md` 第 1 条 |
 
 > **依赖说明**：
 > - P1-2 动态链接器复用 `elf64_load`（已加固，边界检查见 AUDIT_64BIT 漏洞 D）
 > - P1-3 TLS 协议实现须先扩 crypto（AES-GCM/SHA-256/RSA 至少 128-bit）
 > - P1-4 swap 闭环在 ext2 文件后端（`/rootfs/swap.hepu`）已验证槽读写一致，但内存压力触发路径未接入
-> - P1-7 共享库支持是 glibc 动态程序的前置条件；P1-7 已按「用户态 ld.so」落地，Qt6/FFmpeg 等需要更多 .so 的场景仍待逐个补齐依赖
+> - P1-7 共享库支持是 glibc 动态程序的前置条件；用户态 ld.so 实现路径存在，但当前 `/bin/glibchello.elf` double fault，需先恢复端到端 PASS；Qt6/FFmpeg 等需要更多 .so 的场景仍待逐个补齐依赖
 
 ---
 
@@ -77,7 +78,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 | P3-2 | GPS 定位 + 天气联网显示 | `gps64.c`（已编入 Makefile）；天气取数路径在 `hpdesk.c` | ⚠️ **部分**：gps64.c 存在但无任何网络调用（源码 grep 无 tcp/http/recv/send）；**天气取数已打通**（BUG-59，commit `308e72b`，换国内源 + 解析适配 + 失败重试），但仍走明文 HTTP、无 TLS（P1-3） |
 | P3-3 | 驱动在线下载（联网后自动匹配安装） | `kmod64.c`（已编入 Makefile） | ❌ **规划中**：kmod64.c 存在但无 HTTP 下载路径；依赖 P1-3 TLS 签名校验 |
 | P3-4 | Rust 用户态服务 | `user/rust/` 目录 | ❌ **未接入构建**：15+ crate 存在但 `user/Makefile` 无 cargo 目标、`make_single_img64.sh` 不打包 Rust 产物；`hello-rust.elf` 是历史产物 |
-| P3-5 | 安全审计闭环（crypto/security 模块扩到 AES/SHA/RSA/TLS） | `kernel/crypto/` + `kernel/net/tls12_client.c` | ⚠️ **部分**：AES-GCM/SHA-256/RSA/X.509 已编入并经 TLS1.2 E2E 实测；证书链校验与双向 Finished 已闭环，但 TLS 仅单一 RSA-GCM 套件、未接 HTTP 调用链，安全审计仍需覆盖新 TLS 路径 |
+| P3-5 | 安全审计闭环（crypto/security 模块扩到 AES/SHA/RSA/TLS） | `kernel/crypto/` + `kernel/net/tls12_client.c` | ⚠️ **部分**：AES-GCM/SHA-256/RSA/X.509 已编入；提交 `cab351d` 记录称 TLS1.2 E2E 握手/加密 GET 通过，但日志未随仓库保留，当前仅有 ServerHello 探针证据。TLS 仅单一 RSA-GCM 套件、未接 HTTP 调用链，安全审计仍需覆盖新 TLS 路径 |
 | P3-6 | VFS 抽象层 | 64 位：`kernel/arch/x86_64/vfs64.*`；32 位遗留 `kernel/fs/vfs.c` | 🚧 **进行中（常规文件/目录路径已走 VFS，ioctl/mmap 与多 FS 后端待续）**：vfs64 node/ops/mount/路径解析 + ext2 后端 + 只读伪设备后端已落地；read/write/pread/stat/open/readdir/getdents/unlink/mkdir/rmdir 经 VFS 路由（未命中回退 ext2 直调）；ioctl/mmap/页缓存、getdents fd→路径映射、ext4/exFAT/NTFS 后端为 deferred；详见 `docs/design/VFS64.md` |
 | P3-7 | NVMe / virtio-gpu 驱动 | NVMe：`kernel/drivers/nvme.c`（32 位遗留）；virtio-gpu 无源码 | ❌ **不在 64 位 Makefile**：64 位树无 `nvme64.c`/virtio-gpu 驱动 |
 | P3-8 | Secure Boot 签名验证 | 引导器待建 | ❌ **源码不存在** |
@@ -123,7 +124,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 | DNS 解析 | v0.13.65 | `net64_dns.c` |
 | HTTP/1.0 明文客户端 | v0.13+ | `net64_http.c` |
 | TCP 重传定时器接线 | v0.54.6 | `net64_tcp.c` |
-| Socket API（BSD 兼容）+ TCP 重传恢复 | v0.54.6 | `socket64.c` |
+| Socket API（BSD 兼容）代码 + TCP 重传恢复 | v0.54.6 | `socket64.c`；**syscall 组当前 ENOSYS，未接线（P1-1）** |
 
 ### 输入 / USB
 | 里程碑 | 版本 | 源码落点 |
@@ -141,23 +142,23 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 | VBE framebuffer 渲染 | v0.13+ | `gfx64.c` + `vg64.c` |
 | TrueType 字体解析 | v0.13+ | `ttf64.c` + `font64.c` |
 | CJK 中文字体（GB2312 全汉字集） | v0.13+ | `cjk_font_data.c` |
-| hepushell（Quickshell 风格图形桌面） | v0.13+ | `hepushell.c` |
-| 窗口管理 / 托盘 / Dock / 控制中心 / 锁屏 | v0.13+ | `hepushell.c` + `window64.c` |
+| Hepu Desktop（hpdesk/desktop64，Quickshell 风格） | v0.13+ | `desktop64.c` + `kernel/shared/desktop/hpdesk.c` |
+| 窗口管理 / 托盘 / Dock / 控制中心 / 锁屏 | v0.13+ | `hs_ui.c` + `hpdesk.c`；`window64.c` 仅 init，不是当前窗口实现 |
 | 终端（F12 打开，Tab 补全，命令历史） | v0.13+ | `term64.c` |
-| 通知系统 | v0.13.33~v0.13.34 | hepushell 内嵌 |
+| 通知系统 | v0.13.33~v0.13.34 | `hpdesk.c` 内嵌 |
 | AC'97 音频驱动 | v0.13+ | `ac9764.c` |
 
 ### 系统调用
 | 里程碑 | 版本 | 源码落点 |
 |--------|------|---------|
-| fork / execve / exit / waitpid | ✅ | `syscall64_full.c` dispatch 表 |
-| mmap / munmap / mprotect / stat / readdir | ✅ | `syscall64_full.c` |
-| pipe / ioctl / kill / sigaction / sigprocmask | ✅ | `syscall64_full.c` |
-| socket / connect / accept / bind / listen / sendto / recvfrom | ✅ | `syscall64_full.c` + `socket64.c` |
-| futex / clock_gettime ✅；epoll/eventfd2/pselect6 v1 LT 真实现 | ✅ | `epoll64.c`（注册表/就绪判定/wait/eventfd/pselect）、`syscall64_full.c:1280-1296`（薄壳）；探针 `user/apps/epolltest.c` 串口 PASS；`:1327-1334`（futex 真实等待/唤醒） |
+| fork / execve / exit / waitpid / wait4 | ⚠️ | `syscall64_full.c`：fork/waitpid/wait4 已接；execve 为 **spawn 语义**（新进程，不保持 PID/fd）；SMP2 同核 wait4 阻塞调度仍有边界 |
+| mmap / munmap / mprotect / stat / readdir / select / creat / dup / fcntl / readv | ✅ | `syscall64_full.c` + `epoll64.c`；select 复用 pselect 核心，creat/ioctl 接 VFS/终端，探针 `user/apps/{dup,select}_test.c` |
+| pipe / ioctl / kill / sigaction | ✅ | `syscall64_full.c`：ioctl 支持 TIOCGWINSZ/FIONREAD，其余 ENOSYS |
+| socket / connect / accept / bind / listen / sendto / recvfrom | ⚠️ 注册但 ENOSYS | `socket64.c` 实现存在但 syscall 组未接，P1-1 处理；见 `docs/specs/SYSCALL_ABI.md` |
+| futex / clock_gettime / clock_nanosleep / epoll/eventfd2/pselect6 v1 LT 真实现 | ✅ | `epoll64.c`、`syscall64_full.c`；探针 `epolltest.c`、`time_test.c`；time 为 Unix epoch，nanosleep 真睡 |
 | Linux 兼容翻译表（350 项，按进程 env_type 判定） | v0.33.0 | `syscall64_full.c linux_map[350]` |
 | PIE/ET_DYN 装载 + glibc static-PIE 端到端 | v0.33.0 | `elf64.c` + `syscall64_full.c` |
-| PT_INTERP 解释器加载（v0.33.1 曾拒绝，后被落地取代） | v0.54.x | `user_process.c:1938-2128` + `elf64.c`；DT_NEEDED 交用户态 ld.so |
+| PT_INTERP 解释器加载（历史实现，当前 dyn 回归未通过） | v0.54.x | `user_process.c:1938-2128` + `elf64.c`；DT_NEEDED 交用户态 ld.so；`/bin/glibchello.elf` 当前 double fault，P1-7 重新打开 |
 
 ### 构建与工具
 | 里程碑 | 版本 | 源码落点 |

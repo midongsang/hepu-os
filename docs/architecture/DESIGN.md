@@ -2377,7 +2377,7 @@ V1 期间新增子系统必须附一页说明：目标、非目标、依赖、�
 | `refcount` 无静默期 | 同上 | 调用方归还引用后立即 unmap，正在执行的线程可能踩空 |
 | 硬上限 8 模块 / 16 区间 / 256 符号 | 同上 | 达到上限即失败，无回收策略 |
 | syscall 直接调用 ext2 | `syscall64_full.c` | 没有 VFS 缝，换文件系统要改 syscall |
-| 桌面/窗口/输入在核内 | `desktop64.c` / `window64.c` / `hsinput.c` | 与"用户态服务"目标不一致 |
+| 桌面/窗口/输入在核内 | `desktop64.c` / `kernel/shared/desktop/hpdesk.c` / `hs_ui.c` / `hsinput.c` | 与"用户态服务"目标不一致；`window64.c` 仅 init，不是当前窗口实现 |
 | `hsipc` / `hsservices` 为核内实现 | 同名文件 | 服务不是独立域，隔离性弱 |
 
 ### 23.4 模块验收五问

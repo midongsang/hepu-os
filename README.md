@@ -31,19 +31,24 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 - **双内核，一套桌面。** 32 位 i386 与 64 位 x86_64 分别进入内核，但窗口、Settings、
   终端和中文输入走同一套桌面代码。
 - **从固件到桌面。** 引导菜单、加载屏、锁屏、桌面四段连续可见，中间没有黑屏空档。
-- **不是只跑个壳。** ext2 读写、TCP/IP、TLS、ELF 加载、glibc 动态链接和 SMP 都有
-  QEMU 端到端回归，不是只有驱动代码或界面截图。
+- **不是只跑个壳。** ext2 读写、TCP/IP、ELF 加载、SMP 和 64 位门禁都有可复现的
+  QEMU 证据；TLS 1.2 客户端代码已编入，目前只有 ServerHello 探针证据，完整 E2E
+  日志未随仓库保留。动态 glibc 链接仍在回归中，不列入已通过能力。
 
 ## 现在能做什么
 
 - **桌面**：1920×1080、四档 UI 缩放、窗口阴影与圆角、Settings、Terminal、Files、
   Task Manager，以及可上屏的简体中文输入法。
-- **文件与进程**：ext2 读写、VFS、`mount/umount`、`fsck` 基础检查；ELF 加载、
-  `clone` 共享地址空间线程、109 个系统调用表项。
-- **网络**：e1000 上的 DHCP / ARP / ICMP / TCP / DNS / HTTP 端到端链路；TLS 1.2
-  握手、证书链、RSA 密钥交换与 AES-GCM 记录层。
-- **兼容性**：用户态 `ulib` C 库；通过 `PT_INTERP` 启动 glibc `ld-linux`，可运行
-  部分 Linux PIE 程序。
+- **文件与进程**：ext2 读写、VFS、shell 内 `mount/umount`、`fsck` 基础检查；ELF 加载、
+  `clone` 单核共享地址空间线程、**109 个系统调用注册表项**（其中 61 项语义实现、25 项明确
+  ENOSYS；注册≠可用，见 `docs/specs/SYSCALL_ABI.md`）。64 位 dispatch 当前无
+  `SYS_MOUNT/SYS_UMOUNT`，`mount/umount` 不是 POSIX 系统调用。
+- **网络**：e1000 上的 DHCP / ARP / ICMP / TCP / DNS / HTTP 端到端链路；TLS 1.2 客户端
+  代码已编入，`tls12` 的 ServerHello 探针 PASS；完整握手/加密 GET 有提交记录，但 E2E
+  日志未随仓库保留，HTTPS 路由未接。
+- **兼容性**：用户态 `ulib` C 库；通过 `PT_INTERP` 启动 glibc `ld-linux` 的路径存在，
+  但当前 `/bin/glibchello.elf` 在 QEMU 中 `vector=0x8` double fault，动态 PIE 端到端
+  回归未通过；静态 PIE/Linux ELF 可运行。
 - **构建**：本机 `gcc -m32/-m64` 直接编译，不需要交叉工具链；最终由
   `tools/build_uefi_dual.py` 产出 256 MB UEFI 双内核镜像。
 

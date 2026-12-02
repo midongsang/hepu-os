@@ -2,7 +2,7 @@
 title: KERNEL
 status: active
 sys_version: 0.63.0
-updated: 2026-11-12
+updated: 2026-12-02
 owner: architecture
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: null
@@ -17,7 +17,7 @@ supersedes: null
 > 一族被 `storage_hal64.c` 真正统一接入；`cpu_ops` / `irq_ops` / `input_ops` 多为薄封装或直调函数。
 > 另两处与"分层"相关的现状偏差，请先读 `DESIGN.md` 约束一注记与 `planning/MODULARITY.md`：
 > ① 兼容层（`services/compat/*`、`linux_map[350]`；`f3b3c78` 由 `kernel/compat/` 迁出）**编在内核里**，不是独立上层服务；
-> ② 桌面（`gfx64`→`hepushell`/`hpdesk`→`hs_apps`）也在内核里，ring3 没有窗口/输入契约。
+> ② 桌面（`gfx64`→`hpdesk`/`desktop64`→`hs_apps`）也在内核里，ring3 没有窗口/输入契约。
 
 ## 一、64位内核分层架构
 
@@ -47,7 +47,14 @@ supersedes: null
 
 内部结构体完全私有，放在`.c`文件中，不对外暴露。
 
+> **现状说明（2026-12-02）**：以上是**设计目标**，不是当前调用关系。`kernel_contracts` 当前零调用，
+> 64 位内核模块大多仍直接函数调用；阅读下表时应按「内部实现」列的真函数理解，不能把
+> `xxx_ops` 当成已经生效的隔离契约。
+
 ### 2.3 当前64位内核模块清单
+
+> ✅ 条目按能力域引用 [`EVIDENCE_INDEX_2026-12-02.md`](../status/EVIDENCE_INDEX_2026-12-02.md)；
+> 没有运行证据的条目，本表不单独标 ✅。
 
 | 层级 | 模块 | 契约接口 | 内部实现 |
 |------|------|----------|----------|
@@ -69,14 +76,14 @@ supersedes: null
 | 内核底层 | PCIe MMIO 映射 | - | `vmm64_map_page`（pci64/ahci64/ehci64 复用） |
 | 内核上层 | 虚拟内存 | `vmm_ops` | `vmm64.c`（四级页表 + 高半区 0xFFFF800000000000 + EFER.NXE） |
 | 内核上层 | 地址空间隔离 | `aspace_ops` | `user_aspace64.c`（每进程私有 PML4/PDPT，默认开启 `HEPU_USER_ISOLATION=1`） |
-| 内核上层 | 进程管理 | `process_ops` | `process64_full.c`（fork/execve/waitpid 全套） |
+| 内核上层 | 进程管理 | `process_ops` | `process64_full.c`（fork/waitpid/wait4；execve 走 spawn 语义）；clone 单核线程已启用，跨核边界见 SEC-02 |
 | 内核上层 | 系统调用（入口壳） | - | `syscall64_simple.c`（MSR_STAR/LSTAR/SFMASK 初始化 + `syscall_handler_64` 入口壳 → **调 full.c 的 dispatch**） |
 | 内核上层 | 系统调用（完整表） | `syscall_ops` | `syscall64_full.c`（`syscall_table[SYSCALL_MAX]` 100+ wrap 函数 + `linux_map[350]` 兼容翻译表，按进程 `env_type` 判定） |
 | 内核上层 | ELF64 装载 | - | `elf64.c`（边界检查 + 规范入口 + 栈 16 对齐 + PIE/ET_DYN）；PT_INTERP 解释器由 `user_process.c:1938-2128` 加载入库区并切换入口 |
 | 内核上层 | 文件系统 | `fs_ops` | `ext2_64.c` + `ext2_algo.c`（多挂载 slot + 自动 mkfs + 根分区自动扩展） |
 | 内核上层 | 网络协议栈 | `net_ops` | `net64_*.c`（ARP/IP/ICMP/UDP/TCP/DHCP/DNS/HTTP 明文 + socket64） |
-| 内核上层 | 图形子系统 | `gfx_ops` | `gfx64.c` + `font64.c` + `ttf64.c` + `cjk_font_data.c` + `gfx_algo.c` |
-| 内核上层 | 桌面环境 | - | `hepushell.c`（Quickshell 风格 Dock/面板/控制中心/启动器/窗口管理） |
+| 内核上层 | 图形子系统 | `gfx_ops` | `gfx64.c` + `font64.c` + `ttf64.c` + `cjk_font_data.c`；`gfx_algo.c` 编入但 0 调用方，不作为当前实现 |
+| 内核上层 | 桌面环境 | - | `desktop64.c` + `kernel/shared/desktop/hpdesk.c` + `hs_ui.c`（Dock/面板/控制中心/启动器/窗口管理）；`hepushell.c` 不存在 |
 | 基础库 | libc | 标准函数 | `lib64.c` + `lib_shared.c` |
 
 ## 三、接口版本化规则
@@ -120,30 +127,30 @@ struct scheduler_ops scheduler_v2_ops = { ... };
 - 一旦标记稳定，不能随意增删字段、调整对齐
 - 破坏性修改需要版本大升级
 
-### 4.3 当前64位系统调用表（v0.62.1）
+### 4.3 当前 64 位系统调用表（0.63.0）
 
 系统调用分两路处理：
 - **原生 Hepu ABI**：`syscall64_full.c` 中 `syscall_table[SYSCALL_MAX]`，按进程 `env_type == ENV_NATIVE` 时直接命中
 - **Linux x86_64 兼容**：`linux_map[350]` 翻译表（`number` 经 `linux_map[number]` 映射后查 `syscall_table`），按进程 `env_type == ENV_LINUX_COMPAT` 时触发
 
-> **完整 syscall 清单**见 `specs/SYSCALL_ABI.md`（由 `tools/gen_syscall_doc.py` 从 `syscall64_full.c` 自动生成）。
-> 下表只列**关键类别**，共 100+ 项。
+> **完整 syscall 清单**见 `specs/SYSCALL_ABI.md`（由 `tools/gen_syscall_doc.py` 从 `syscall64_full.c` 函数体自动生成）。
+> 当前 **109 个注册表项 = 61 项语义实现 + 23 项外部实现 + 25 项明确 ENOSYS + 0 个纯桩**。注册不等于可用；下表只列关键类别。
 
 | 类别 | 覆盖的 syscall | 源码落点 | 备注 |
 |------|---------------|---------|------|
-| 基础 IO | read / write / open / close / lseek | `syscall64_full.c` wrap_read/write/open/close/lseek | |
-| 进程 | fork / execve / exit / waitpid / wait4 / getpid / getppid / clone / vfork | | fork 走 COW 框架；execve 走 elf64_load |
-| 文件 | unlink / rmdir / mkdir / rename / stat / fstat / statat / readdir / getdents / chmod / fchmod / chown / symlink / link / readlink / access / creat | | |
-| 工作目录 | chdir / getcwd | | |
-| fd 管理 | dup / dup2 / dup3 / fcntl | | |
-| 信号 | kill / tgkill / sigaction / sigprocmask / rt_sigreturn | | 无 BSD signal()，用 sigaction 替代 |
-| 内存 | mmap / munmap / mprotect / brk / mremap / mlock / madvise | | mmap 起始 0x50000000，writable+NX |
-| 时间 | time / sleep / gettimeofday / clock_gettime / clock_getres / clock_nanosleep | | |
-| 网络 | socket / connect / bind / listen / accept / sendto / recvfrom / shutdown / setsockopt / getsockopt / getsockname / getpeername / socketpair / select / pselect6 / readv / writev | | socket64.c 后端 |
-| POSIX 杂项 | sched_yield / ioctl / umask / arch_prctl / newuname / sysinfo / getrusage / getrandom | | arch_prctl 用于 glibc FS_BASE TLS 初始化 |
-| 兼容层 | exit_group / set_tid_address / set_robust_list / rseq | | glibc 静态 PIE 端到端（v0.33） |
+| 基础 IO | read / write / open / close / lseek / readv / writev / creat | `syscall64_full.c` / `fs_open_sys.c` | creat 走 `fs_do_open(O_CREAT)`，不模拟 truncate |
+| 进程 | fork / execve / exit / waitpid / wait4 / getpid / getppid / clone / vfork | | fork 走 COW；execve 为 **spawn 语义**；wait4 接 waitpid；SMP2 同核 wait4 调度有边界；vfork ENOSYS |
+| 文件 | unlink / rmdir / mkdir / rename / stat / fstat / statat / readdir / getdents / chmod / fchmod / chown / symlink / link / readlink / access | | link/readlink 明确 ENOSYS（VFS 无硬链接创建路径） |
+| 工作目录 | chdir / getcwd | | chdir 明确 ENOSYS（无进程级 cwd/相对路径解析） |
+| fd 管理 | dup / dup2 / dup3 / fcntl | | 真实复制 fd 表项；fcntl 的 FD_CLOEXEC/O_NONBLOCK 未生效 |
+| 信号 | kill / tgkill / sigaction / sigprocmask / rt_sigreturn | | sigprocmask、rt_sigreturn 明确 ENOSYS；信号投递未构造用户 sigcontext |
+| 内存 | mmap / munmap / mprotect / brk / mremap / mlock / madvise | | mremap/mlock/madvise 明确 ENOSYS；mmap 起始 0x50000000，writable+NX |
+| 时间 | time / sleep / gettimeofday / clock_gettime / clock_getres / clock_nanosleep | | REALTIME=RTC Unix epoch，MONOTONIC=PIT uptime；nanosleep 支持相对与 TIMER_ABSTIME |
+| 网络 | socket / connect / bind / listen / accept / sendto / recvfrom / shutdown / setsockopt / getsockopt / getsockname / getpeername / socketpair / select / pselect6 | | **socket 组全部明确 ENOSYS，P1-1 接 `socket64`**；select 已接 pselect 核心 |
+| POSIX 杂项 | sched_yield / ioctl / umask / arch_prctl / newuname / sysinfo / getrusage / getrandom | | ioctl 支持 TIOCGWINSZ、管道/stdin FIONREAD，其余 ENOSYS |
+| 兼容层 | exit_group / set_tid_address / set_robust_list / rseq | | set_tid_address 返回 pid，clear_child_tid 未实现；set_robust_list/rseq 明确 ENOSYS |
 | 内核私有 | ps / net_stats / reboot / disk_read / disk_write / mkfs | ps=200；disk_read/write 需 PID=0；mkfs 需 0x4D4B4653 魔数 |
-| EPoll / Futex / Eventfd | epoll_create / epoll_ctl / epoll_wait / futex / eventfd2 | | epoll 三件套与 eventfd2 为桩返回 0（`syscall64_full.c:1268-1273`）；futex 为真实等待/唤醒实现（`syscall64_full.c:1302-1311` → `user_process.c:1689/1713`） |
+| EPoll / Futex / Eventfd | epoll_create / epoll_ctl / epoll_wait / futex / eventfd2 | | epoll 三件套/eventfd2 为真实最小 LT 实现，不是桩；futex 为真实等待/唤醒；探针 `epolltest.c` PASS |
 
 ### 4.4 入口路径（两层壳）
 
@@ -186,7 +193,7 @@ struct storage_ops {
 - 不允许为某一块板子在核心代码加 `#ifdef BOARD_XXX`
 - 废弃驱动放在 `drivers/legacy/` 目录，默认不编译
 
-### 5.3 当前64位驱动状态（v0.62.1）
+### 5.3 当前64位驱动状态（0.63.0）
 - ✅ IDE/PATA驱动：`ide64.c`，PIO 模式
 - ✅ AHCI SATA驱动：`ahci64.c`，BAR5 高区 MMIO + storage_hal 接入
 - ✅ 键盘驱动：`keyboard64.c`，PS/2 8042 IRQ1（读-改-写配置字节 bit0 + 0xF4 开扫描）
