@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "tls12_client.h"
 
 #define HTTP_PORT 80
 #define HTTP_BUF_SIZE 2048
@@ -31,6 +32,16 @@ static int http_strlen(const char *s) {
     return i;
 }
 
+/* 每个 HTTP 连接换本地端口，避免同一远程地址的旧四元组把新 SYN-ACK
+ * 匹配到旧连接（64 位 TCP 表按 local_port+remote 元组查找）。 */
+static uint16_t http_local_port = 20000;
+static uint16_t http_next_port(void)
+{
+    uint16_t p = http_local_port++;
+    if (http_local_port >= 40000) http_local_port = 20000;
+    return p;
+}
+
 static void http_itoa(int n, char *s) {
     int i = 0, sign = n;
     char tmp[16];
@@ -48,36 +59,78 @@ void http64_init(void)
     vga_puts("[HTTP64] HTTP client initialized\n");
 }
 
-/* 解析URL，提取主机名和路径 */
-static int http_parse_url(const char *url, char *host, int host_max,
-                           char *path, int path_max)
+/* 解析 URL，提取 scheme/主机/端口/路径。支持：
+ *   http://host/path     默认 80
+ *   https://host/path    默认 443
+ *   host:port/path       无 scheme 时按 http
+ * 只支持 IPv4/域名，不支持 userinfo、IPv6 字面量、URL 片段。 */
+typedef struct {
+    char     host[128];
+    char     path[256];
+    uint16_t port;
+    int      https;
+} http_url_t;
+
+static int http_parse_url_ex(const char *url, http_url_t *u)
 {
-    /* 跳过 http:// */
+    if (!url || !u) return -1;
+    u->host[0] = 0;
+    u->path[0] = '/';
+    u->path[1] = 0;
+    u->port = HTTP_PORT;
+    u->https = 0;
+
     const char *p = url;
-    if (p[0] == 'h' && p[1] == 't' && p[2] == 't' && p[3] == 'p' &&
-        p[4] == ':' && p[5] == '/' && p[6] == '/') {
+    int ulen = http_strlen(url);
+    if (ulen >= 8 && p[0] == 'h' && p[1] == 't' && p[2] == 't' && p[3] == 'p' &&
+        p[4] == 's' && p[5] == ':' && p[6] == '/' && p[7] == '/') {
+        u->https = 1;
+        u->port = 443;
+        p += 8;
+    } else if (ulen >= 7 && p[0] == 'h' && p[1] == 't' && p[2] == 't' && p[3] == 'p' &&
+               p[4] == ':' && p[5] == '/' && p[6] == '/') {
         p += 7;
     }
 
-    /* 提取主机名 */
-    int i = 0;
-    while (*p && *p != '/' && *p != ':' && i < host_max - 1) {
-        host[i++] = *p++;
-    }
-    host[i] = 0;
+    const char *auth = p;
+    const char *auth_end = auth;
+    while (*auth_end && *auth_end != '/' && *auth_end != '?' && *auth_end != '#') auth_end++;
 
-    /* 提取路径 */
-    if (*p == '/') {
-        i = 0;
-        while (*p && i < path_max - 1) {
-            path[i++] = *p++;
+    const char *colon = 0;
+    for (const char *q = auth; q < auth_end; q++) {
+        if (*q == ':') { colon = q; break; }
+    }
+    const char *host_end = colon ? colon : auth_end;
+    int hlen = (int)(host_end - auth);
+    if (hlen <= 0 || hlen >= (int)sizeof(u->host)) return -1;
+    for (int i = 0; i < hlen; i++) u->host[i] = auth[i];
+    u->host[hlen] = 0;
+
+    if (colon) {
+        uint32_t port = 0;
+        const char *q = colon + 1;
+        if (q >= auth_end) return -1;
+        while (q < auth_end) {
+            if (*q < '0' || *q > '9') return -1;
+            port = port * 10 + (uint32_t)(*q - '0');
+            if (port > 65535) return -1;
+            q++;
         }
-        path[i] = 0;
-    } else {
-        path[0] = '/';
-        path[1] = 0;
+        if (port == 0) return -1;
+        u->port = (uint16_t)port;
     }
 
+    int pi = 0;
+    if (*auth_end == '/') {
+        while (*auth_end && *auth_end != '#' && pi < (int)sizeof(u->path) - 1)
+            u->path[pi++] = *auth_end++;
+    } else if (*auth_end == '?') {
+        u->path[pi++] = '/';
+        while (*auth_end && *auth_end != '#' && pi < (int)sizeof(u->path) - 1)
+            u->path[pi++] = *auth_end++;
+    }
+    u->path[pi] = 0;
+    if (pi == 0) { u->path[0] = '/'; u->path[1] = 0; }
     return 0;
 }
 
@@ -87,18 +140,15 @@ static int http_parse_url(const char *url, char *host, int host_max,
  * 的请求传 3 秒即可, 驱动仓下载仍走默认 15 秒, 不会被截断。 */
 int http64_get_timeout(const char *url, uint8_t *response, int max_response, int timeout_s)
 {
-    char host[128];
-    char path[256];
-
-    if (http_parse_url(url, host, sizeof(host), path, sizeof(path)) != 0) {
-        return -1;
-    }
+    http_url_t u;
+    if (http_parse_url_ex(url, &u) != 0) return -1;
+    if (max_response <= 0) return -1;
 
     vga_puts("[HTTP64] Resolving ");
-    vga_puts(host);
+    vga_puts(u.host);
     vga_puts("...\n");
 
-    uint32_t ip = dns64_resolve(host);
+    uint32_t ip = dns64_resolve(u.host);
     if (ip == 0) {
         vga_puts("[HTTP64] DNS resolution failed\n");
         return -1;
@@ -117,9 +167,38 @@ int http64_get_timeout(const char *url, uint8_t *response, int max_response, int
     }
     ipstr[pos] = 0;
     vga_puts(ipstr);
-    vga_puts(":80...\n");
+    vga_puts(":");
+    char portstr[8];
+    http_itoa((int)u.port, portstr);
+    vga_puts(portstr);
+    vga_puts("...\n");
 
-    int sock = tcp64_connect(ip, HTTP_PORT, 12345);
+    if (u.https) {
+        vga_puts("[HTTP64] HTTPS: 走 TLS1.2 加密通道\n");
+        tls12_result_t res;
+        uint32_t rlen = 0;
+        int rc = tls12_client_run(u.host, u.port, u.path,
+                                  response, (uint32_t)(max_response - 1),
+                                  &rlen, &res);
+        if (rc != 0 || !res.complete) {
+            vga_puts("[HTTP64] HTTPS GET failed");
+            if (res.fail_stage[0]) {
+                vga_puts(" stage="); vga_puts(res.fail_stage);
+                vga_puts(" reason="); vga_puts(res.fail_reason);
+            }
+            vga_puts("\n");
+            return -1;
+        }
+        response[rlen] = 0;
+        vga_puts("[HTTP64] HTTPS GET received ");
+        char lenstr2[16];
+        http_itoa((int)rlen, lenstr2);
+        vga_puts(lenstr2);
+        vga_puts(" bytes\n");
+        return (int)rlen;
+    }
+
+    int sock = tcp64_connect(ip, u.port, http_next_port());
     if (sock < 0) {
         vga_puts("[HTTP64] Connection failed\n");
         return -1;
@@ -148,9 +227,15 @@ int http64_get_timeout(const char *url, uint8_t *response, int max_response, int
     char request[512];
     int req_len = 0;
     http_memcpy(request + req_len, "GET ", 4); req_len += 4;
-    http_memcpy(request + req_len, path, http_strlen(path)); req_len += http_strlen(path);
+    http_memcpy(request + req_len, u.path, http_strlen(u.path)); req_len += http_strlen(u.path);
     http_memcpy(request + req_len, " HTTP/1.0\r\nHost: ", 17); req_len += 17;
-    http_memcpy(request + req_len, host, http_strlen(host)); req_len += http_strlen(host);
+    http_memcpy(request + req_len, u.host, http_strlen(u.host)); req_len += http_strlen(u.host);
+    if (u.port != HTTP_PORT) {
+        char portbuf[8];
+        http_itoa((int)u.port, portbuf);
+        http_memcpy(request + req_len, ":", 1); req_len += 1;
+        http_memcpy(request + req_len, portbuf, http_strlen(portbuf)); req_len += http_strlen(portbuf);
+    }
     http_memcpy(request + req_len, "\r\nUser-Agent: HepuOS/1.0\r\nConnection: close\r\n\r\n", 47); req_len += 47;
 
     vga_puts("[HTTP64] Sending request...\n");
@@ -193,17 +278,17 @@ int http64_post(const char *url, const char *content_type,
                 const uint8_t *body, int body_len,
                 uint8_t *response, int max_response)
 {
-    char host[128];
-    char path[256];
-
-    if (http_parse_url(url, host, sizeof(host), path, sizeof(path)) != 0) {
+    http_url_t u;
+    if (http_parse_url_ex(url, &u) != 0) return -1;
+    if (u.https) {
+        vga_puts("[HTTP64] https POST 未支持\n");
         return -1;
     }
 
-    uint32_t ip = dns64_resolve(host);
+    uint32_t ip = dns64_resolve(u.host);
     if (ip == 0) return -1;
 
-    int sock = tcp64_connect(ip, HTTP_PORT, 12346);
+    int sock = tcp64_connect(ip, u.port, http_next_port());
     if (sock < 0) return -1;
 
     for (int i = 0; i < 100; i++) {
@@ -218,9 +303,15 @@ int http64_post(const char *url, const char *content_type,
     char header[512];
     int hdr_len = 0;
     http_memcpy(header + hdr_len, "POST ", 5); hdr_len += 5;
-    http_memcpy(header + hdr_len, path, http_strlen(path)); hdr_len += http_strlen(path);
+    http_memcpy(header + hdr_len, u.path, http_strlen(u.path)); hdr_len += http_strlen(u.path);
     http_memcpy(header + hdr_len, " HTTP/1.0\r\nHost: ", 17); hdr_len += 17;
-    http_memcpy(header + hdr_len, host, http_strlen(host)); hdr_len += http_strlen(host);
+    http_memcpy(header + hdr_len, u.host, http_strlen(u.host)); hdr_len += http_strlen(u.host);
+    if (u.port != HTTP_PORT) {
+        char portbuf[8];
+        http_itoa((int)u.port, portbuf);
+        http_memcpy(header + hdr_len, ":", 1); hdr_len += 1;
+        http_memcpy(header + hdr_len, portbuf, http_strlen(portbuf)); hdr_len += http_strlen(portbuf);
+    }
     http_memcpy(header + hdr_len, "\r\nContent-Type: ", 14); hdr_len += 14;
     http_memcpy(header + hdr_len, content_type, http_strlen(content_type)); hdr_len += http_strlen(content_type);
     http_memcpy(header + hdr_len, "\r\nContent-Length: ", 18); hdr_len += 18;

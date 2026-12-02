@@ -50,7 +50,7 @@
 | DHCP | ✅ | guest `10.0.2.15`、lease 状态；[展示证据](evidence-showcase-0.63.0/README.md) |
 | DNS | ✅ | DNS 解析与 IP 字面量直返；[展示证据](evidence-showcase-0.63.0/README.md) |
 | HTTP/1.0 明文 | ✅ | `HTTP64 Received 4450 bytes`；[taskmgr 串口](evidence-showcase-0.63.0/taskmgr-serial-tail.txt) |
-| TLS/HTTPS | ⚠️（原文已标） | TLS1.2 E2E 已通过，但 `net64_http.c` 无 https/443；[TLS-E2E](evidence-p1-tls12-e2e-2026-12-02/README.md) |
+| TLS/HTTPS | ⚠️（公共信任锚未内置） | TLS1.2 E2E + `net64_http` HTTPS GET 路由已通过；生产空锚、仅 RSA-GCM；[TLS-E2E](evidence-p1-tls12-e2e-2026-12-02/README.md)、[HTTPS GET](evidence-p1-https-2026-12-02/README.md) |
 | Socket API | ⚠️（原文已标） | syscall 组仍 ENOSYS，`P1-1` 跟踪 |
 | 链路检测 + 速率 | ✅ | 任务管理器网络状态/速率曲线；[展示证据](evidence-showcase-0.63.0/README.md) |
 
@@ -161,7 +161,7 @@
 | DHCP 自动联网 | ✅ | 同 3.4；[展示证据](evidence-showcase-0.63.0/README.md) |
 | HTTP 客户端（明文） | ✅ | 同 3.4；[taskmgr 串口](evidence-showcase-0.63.0/taskmgr-serial-tail.txt) |
 | DNS 解析 | ✅ | 同 3.4；[展示证据](evidence-showcase-0.63.0/README.md) |
-| TLS/HTTPS | ⚠️ | TLS1.2 E2E 通过，HTTPS 未接；[TLS-E2E](evidence-p1-tls12-e2e-2026-12-02/README.md) |
+| TLS/HTTPS | ⚠️（公共信任锚未内置） | TLS1.2 E2E + HTTPS GET 路由已通过；[TLS-E2E](evidence-p1-tls12-e2e-2026-12-02/README.md)、[HTTPS GET](evidence-p1-https-2026-12-02/README.md) |
 
 ## 结论
 

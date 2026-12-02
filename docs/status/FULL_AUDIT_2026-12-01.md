@@ -91,7 +91,7 @@ source_of_truth: null
 | ext2 读写 | ✅ | ✅ | ✅ | 手工 | 基础可用，目录满不扩展 |
 | TCP/HTTP/DHCP | ✅ | ✅ | ✅ | 手工端到端 | 可用 |
 | socket syscall | ✅ 真实 + 假桩 | ✅ | ❌ | ❌ | 名义实现 |
-| TLS 1.2 客户端 | ✅ | ✅ | 仅 `tls12` shell | E2E selftest | 可用，无 HTTPS 路由 |
+| TLS 1.2 客户端 | ✅ | ✅ | 仅 `tls12` shell | E2E selftest | 可用；2026-12-02 后续已接 `net64_http` HTTPS GET（`docs/status/evidence-p1-https-2026-12-02/`） |
 | 动态链接 P1-7 | ✅ | ✅ | ✅ | 曾经有，现崩溃 | 回归，不是完成 |
 | epoll/eventfd/futex | ✅ | ✅ | ✅ | 代码与手工 | 可用 |
 | 37 个纯桩 syscall | ✅ | ✅ | ✅ 注册 | ❌ | 假成功 |

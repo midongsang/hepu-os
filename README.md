@@ -32,8 +32,8 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
   终端和中文输入走同一套桌面代码。
 - **从固件到桌面。** 引导菜单、加载屏、锁屏、桌面四段连续可见，中间没有黑屏空档。
 - **不是只跑个壳。** ext2 读写、TCP/IP、ELF 加载、SMP 和 64 位门禁都有可复现的
-  QEMU 证据；TLS 1.2 客户端代码已编入，目前只有 ServerHello 探针证据，完整 E2E
-  日志未随仓库保留。动态 glibc 链接仍在回归中，不列入已通过能力。
+  QEMU 证据；TLS 1.2 客户端已有完整握手与加密 GET 证据，但生产信任锚仍为空。
+  动态 glibc 基础路径已恢复（DYN-04），复杂 `DT_NEEDED`/多库依赖未逐项验收。
 
 ## 现在能做什么
 
@@ -48,8 +48,11 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
   64 位 dispatch 已接 `SYS_MOUNT/SYS_UMOUNT`，当前只支持把 boot ext2 以别名挂到空目录
   （单实例边界，证据 `docs/status/evidence-vfs-open-mount-2026-12-02/`）。
 - **网络**：e1000 上的 DHCP / ARP / ICMP / TCP / DNS / HTTP 端到端链路；TLS 1.2 客户端
-  已编入，2026-12-02 QEMU e1000 + slirp 对 `openssl s_server` 完成完整握手并解出
-  1692 字节 `HTTP/1.0 200`（`docs/status/evidence-p1-tls12-e2e-2026-12-02/`）；HTTPS 路由未接。
+  已编入，2026-12-02 QEMU e1000 + slirp 对 `openssl s_server` 完成完整握手，并通过
+  `net64_http` 的 `https://` 路由解出 `[HTTP-E2E] status=200 bytes=1690`；
+  shell `https https://10.0.2.2:4433/` 也返回 `HTTP 200, 1644 bytes`
+  （`docs/status/evidence-p1-https-2026-12-02/`）。HTTPS 默认端口 443、仅 TLS1.2
+  RSA-GCM、生产默认空信任锚，公开站点证书链尚不通过；HTTPS POST 未支持。
   64 位 socket syscall 已接本机 loopback（`docs/status/evidence-sys01-socket64-2026-12-02/`），
   但不等同于 e1000/TCP 网卡栈已打通。
 - **兼容性**：用户态 `ulib` C 库；通过 `PT_INTERP` 启动 glibc `ld-linux` 的路径已打通，

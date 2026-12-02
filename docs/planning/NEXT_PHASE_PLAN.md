@@ -48,7 +48,7 @@ related: ROADMAP.md, P3_BLOCKERS.md
 
 - **继续堆桌面小功能**：屏保/账户/电源菜单已够用，再丰富是自我满足
 - **无基准的"优化"**：present memcpy 改动方向对，但收益必须靠 A-2 的 presentK 实测确认，否则就是猜
-- **提前做 P3**：GPS（无网络调用且 QEMU 无 NMEA）、Rust（本机无 cargo/nightly）、HTTPS 路由（底层 TLS 是模拟桩）——阻塞点见 `P3_BLOCKERS.md`，前置没到就做等于空转
+- **提前做 P3**：GPS（无网络调用且 QEMU 无 NMEA）、Rust（本机无 cargo/nightly）——阻塞点见 `P3_BLOCKERS.md`。HTTPS 路由已于 2026-12-02 打通，不再是 P3 阻塞；公共 CA/TLS1.3 与驱动签名仍按各自条目推进。
 - **真板移植**：评估报告已出（`ARM64_REALBOARD_EVAL.md`，结论"可行但不能直接搬"，需改串口/PSCI conduit/GIC/内存锚点），但当前没有板子，做也只能停在纸面
 
 ## 顺序建议

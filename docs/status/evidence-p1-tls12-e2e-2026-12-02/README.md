@@ -55,6 +55,6 @@ bash tools/tls12_e2e.sh /tmp/tls12_script_final
   ChaCha20、会话恢复、ALPN、OCSP/CRL 未做。
 - 证书链只验证 1 张叶子证书到测试根 CA；中间证书链、多级 CA、主机名通配符仅按
   `x509_check_hostname` 现有能力覆盖。
-- `net64_http.c` 仍无 https/443 路由；本条只证明 TLS 客户端端到端可用，不等于
-  HTTPS 用户路径已接线。
+- 本条只证明 TLS 客户端端到端可用；`net64_http` 的 `https://` GET 路由已于
+  2026-12-02 后续接通，见 `docs/status/evidence-p1-https-2026-12-02/`。
 - 测试 CA 私钥不随仓库保留；复跑脚本每次重新生成，旧证据中的证书不能用于其他环境。

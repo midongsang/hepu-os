@@ -23,6 +23,10 @@ extern int      dhcp64_poll(void);
 extern uint32_t eth64_get_gateway(void);
 extern void     net64_poll(void);
 extern uint64_t rtc64_get_timestamp(void);
+extern int http64_get_timeout(const char *url, uint8_t *response, int max_response, int timeout_s);
+extern int http64_get_status(const uint8_t *response);
+extern int http64_get_body(const uint8_t *response, int response_len,
+                           uint8_t *body, int max_body);
 
 void tls12_e2e_selftest(void)
 {
@@ -74,6 +78,31 @@ void tls12_e2e_selftest(void)
             vga_puts(snippet);
         }
         vga_puts("\n[TLS-E2E] TLS1.2 端到端通过\n");
+
+        /* 走 net64_http 的 https:// 路由再发一次真实 GET：验证的是
+         * “TLS 客户端被 HTTP 路径使用”，不是再用 tls12_client_run 手工握手。 */
+        {
+            uint8_t hresp[4096];
+            int hlen = http64_get_timeout("https://10.0.2.2:4433/",
+                                          hresp, sizeof(hresp) - 1, 15);
+            int status = hlen > 0 ? http64_get_status(hresp) : -1;
+            if (status == 200) {
+                uint8_t body[256];
+                int blen = http64_get_body(hresp, hlen, body, sizeof(body) - 1);
+                char snippet[101];
+                int n = blen < 100 ? blen : 100;
+                for (int i = 0; i < n; i++) {
+                    uint8_t c = body[i];
+                    snippet[i] = (c >= 0x20 && c < 0x7f) ? (char)c : '.';
+                }
+                snippet[n] = 0;
+                vga_printf("[HTTP-E2E] HTTPS GET 通过 status=%d bytes=%d body=%s\n",
+                           status, hlen, snippet);
+            } else {
+                vga_printf("[HTTP-E2E] HTTPS GET 未通过 status=%d bytes=%d\n",
+                           status, hlen);
+            }
+        }
     } else {
         vga_printf("[TLS-E2E] 结果: 握手未完成 阶段=%s 原因=%s\n",
                    res.fail_stage, res.fail_reason);

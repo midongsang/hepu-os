@@ -1,0 +1,19 @@
+[TLS-E2E] 开机自检：等待 DHCP 就绪...
+[TLS-E2E] 本机 IP=10.0.2.15 网关=10.0.2.2
+[TLS-E2E] 连接 10.0.2.2:4433，跑真实 TLS1.2 握手 + 加密 GET
+[TLS12] Certificate: 收到 1 张证书
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 加密 HTTP GET 已发送，等待响应...
+[TLS12] 收到解密应用数据 1690 字节
+[TLS-E2E] 结果: 握手完成 cipher=0x9c 证书链=1 张
+[TLS-E2E] 解密响应正文 1690 字节，片段: HTTP/1.0 200 ok..Content-type: text/html....<HTML><BODY BGCOLOR="#ffffff">.<pre>..s_server -accept 4433 -cert /tmp/hepu_
+[TLS-E2E] TLS1.2 端到端通过
+[HTTP64] HTTPS: 走 TLS1.2 加密通道
+[TLS12] Certificate: 收到 1 张证书
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 加密 HTTP GET 已发送，等待响应...
+[TLS12] 收到解密应用数据 1690 字节
+[HTTP64] HTTPS GET received 1690 bytes
+[HTTP-E2E] HTTPS GET 通过 status=200 bytes=1690 body=<HTML><BODY BGCOLOR="#ffffff">.<pre>..s_server -accept 4433 -cert /tmp/hepu_tls12_https3/server.crt 

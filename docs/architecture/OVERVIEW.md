@@ -105,7 +105,8 @@ supersedes: null
 > **未编入 64 位构建**的模块（源码可能在 32 位遗留树或用户态目录，但 64 位 Makefile 没有）：
 > NVMe、UHCI、VFS、fscrypt、ext4/exFAT/NTFS、WebSocket、IPC 信号量/共享内存/消息队列/互斥锁、FTP/SMTP/POP3、第三方库（zlib/libpng/libjpeg）。
 > 其中 IPv6、virtio-gpu、virtio-blk、Secure Boot 签名验证在仓库内无对应源码；Rust 用户态打包未接入 `user/Makefile` 与镜像脚本。
-> TLS 1.2 协议代码已编入 64 位 Makefile（见 3.4 / 5.4），但未接入 HTTP 调用链。
+> TLS 1.2 协议代码已编入 64 位 Makefile（见 3.4 / 5.4），并已接入 `net64_http` 的
+> `https://` GET；生产默认空信任锚、仅 RSA-GCM 套件的边界见 3.4 / 5.4。
 
 ---
 
@@ -163,7 +164,7 @@ supersedes: null
 | 应用 | DHCP | ✅ | `net64_dhcp.c`（自动 client，桌面主循环 poll） |
 | 应用 | DNS | ✅ | `net64_dns.c` |
 | 应用 | HTTP/1.0（明文） | ✅ | `net64_http.c` |
-| 应用 | TLS/HTTPS | ⚠️ TLS1.2 完整握手有证据；HTTPS 路由未接线 | `kernel/net/tls12_client.c` 实现真实 ClientHello/证书链/SAN/信任锚/RSA-GCM 记录层；2026-12-02 在 QEMU e1000 + slirp 中对 `openssl s_server` 完成完整握手并解出 1692 字节 `HTTP/1.0 200`，串口 `[TLS-E2E] TLS1.2 端到端通过`（[`evidence-p1-tls12-e2e-2026-12-02`](../status/evidence-p1-tls12-e2e-2026-12-02/README.md)）。`net64_http.c` 仍无 https/443 路由，旧 `tls.c:197` 顶层仍是模拟桩；TLS1.3/ECDSA/ALPN 未做 |
+| 应用 | TLS/HTTPS | ⚠️ TLS1.2 + HTTPS GET 已打通；公共信任锚未内置 | `kernel/net/tls12_client.c` 实现真实 ClientHello/证书链/SAN/信任锚/RSA-GCM 记录层；`net64_http.c` 已解析 `https://`（默认 443）并调用 TLS 客户端。2026-12-02 在 QEMU e1000 + slirp 中对 `openssl s_server` 完成完整握手，再经 HTTP 路由解出 `[HTTP-E2E] status=200 bytes=1690`；shell `https` 命令返回 `HTTP 200, 1644 bytes`（[`evidence-p1-https-2026-12-02`](../status/evidence-p1-https-2026-12-02/README.md)）。边界：生产默认空信任锚、仅 `TLS_RSA_WITH_AES_128_GCM_SHA256`、HTTPS POST 未支持，TLS1.3/ECDSA/ALPN 未做 |
 | 应用 | WebSocket/FTP/SMTP/POP3 | ❌ 不在 64 位构建 | WebSocket 源码仅存于 32 位遗留树 `kernel/net/websocket.c`；FTP/SMTP/POP3 仅用户态样例 `user/apps/{ftp,smtp,pop3}_client/`，均未编入 64 位内核或用户态构建 |
 | Socket API | BSD 兼容 | ⚠️ 本机 loopback 已接；网卡 TCP 未接 | 64 位 syscall 组已接 `socket64.c`：socketpair、`bind/listen/getsockname`、`connect/accept`、`sendto/recvfrom` 在 `-smp 1/2` 均 `SYS-01: PASS`（[`evidence-sys01-socket64-2026-12-02`](../status/evidence-sys01-socket64-2026-12-02/README.md)）。仍是 32 槽本机 loopback，不是 e1000/TCP 栈；`shutdown/setsockopt/getsockopt` 仅接线未独立验收。见 `docs/specs/SYSCALL_ABI.md` |
 | 可观测 | 链路检测 + 真实速率 | ✅ | 任务管理器 DHCP 绑定状态 + `net_hal_get_stats` DL/UL KB/s |
@@ -291,7 +292,7 @@ supersedes: null
 | DHCP 自动联网 | ✅ | 桌面主循环 `dhcp64_poll` |
 | HTTP 客户端（明文） | ✅ | `net64_http.c` |
 | DNS 解析 | ✅ | `net64_dns.c`，IP 字面量直返 |
-| TLS/HTTPS | ⚠️ TLS E2E 已有证据，HTTPS 未接线 | 同 3.4：`tls12_client.c` 真实实现，2026-12-02 QEMU e1000 + slirp 对 `openssl s_server` 完成 TLS1.2 握手并解出 1692 字节 `HTTP/1.0 200`；证据 [`evidence-p1-tls12-e2e-2026-12-02`](../status/evidence-p1-tls12-e2e-2026-12-02/README.md)。`net64_http.c` 仍未走 https/443 |
+| TLS/HTTPS | ⚠️ TLS1.2 + HTTPS GET 已打通；公共信任锚未内置 | 同 3.4：`tls12_client.c` 真实实现，2026-12-02 QEMU e1000 + slirp 对 `openssl s_server` 完成 TLS1.2 握手，并经 `net64_http` HTTPS 路由解出 `[HTTP-E2E] status=200 bytes=1690`；证据 [`evidence-p1-https-2026-12-02`](../status/evidence-p1-https-2026-12-02/README.md)。`net64_http` 支持 `https://`/默认 443 与 GET；生产空信任锚、RSA-GCM-only、HTTPS POST 未支持 |
 | FTP/SMTP/POP3/WebSocket | ❌ 不在 64 位构建 | WebSocket 仅 32 位遗留树 `kernel/net/websocket.c`；FTP/SMTP/POP3 仅用户态样例 `user/apps/{ftp,smtp,pop3}_client/`，未编入构建 |
 
 ### 5.5 第三方库 ❌ 未接入
@@ -378,7 +379,7 @@ bash tools/make_single_img64.sh
 2. **VFS 抽象层** — 64 位常规路径已接入 `vfs64*.c`；ioctl/mmap、多文件系统后端、getdents 的 fd→路径映射仍属 P3-6 后续（`docs/design/VFS64.md`）
 3. **fscrypt / 加密文件系统** — 仅 32 位遗留树 `kernel/fs/fscrypt.c`，未编入 64 位构建
 4. **IPv6** — 只有 IPv4，仓库内无 IPv6 源码
-5. **HTTPS 路由** — `tls12_client.c` 已编入，`tls12` shell 有 ServerHello 探针证据；完整握手/加密 GET 只有提交记录，E2E 日志未随仓库保留。`net64_http.c` 没有 https/443 路由，旧 `tls.c` 顶层仍是模拟握手桩。crypto 套件（AES/SHA/RSA/X509）已编入，见 3.6
+5. **HTTPS 公共信任与 TLS1.3** — TLS1.2 RSA-GCM 的 `https://` GET 路由已打通（`docs/status/evidence-p1-https-2026-12-02/`）；但生产默认 `tls12_trusted_ca.h` 为空锚，公共站点证书链不通过；TLS1.3/ECDHE/ECDSA/ALPN、HTTPS POST 未做。crypto 套件（AES/SHA/RSA/X509）已编入，见 3.6
 6. **WebSocket / FTP / SMTP / POP3** — WebSocket 仅 32 位遗留树；FTP/SMTP/POP3 仅用户态样例，均未编入 64 位构建
 7. **蓝牙 HCI/L2CAP/HID-over-GATT** — 仅 32 位遗留树 `kernel/net/{bluetooth,bt2,bt_gatt,hci,l2cap,rfcomm}.c`，64 位无 `usb64_bt.c`，未接入
 8. **IPC 信号量/共享内存/消息队列/互斥锁** — 64 位未实现（`kernel/ipc/ipc_sem.c`/`ipc_mutex.c`/`ipc_fifo.c` 仅 32 位遗留）；64 位仅有命名通道服务 `hsipc.c`，非 POSIX IPC
