@@ -142,7 +142,7 @@ VFS 句柄是一次调用的临时快照；这是 ext2 路径式 API 与 fd 句�
 | `fs_do_write`（`fs_rw_sys.c`） | 同上，走 `vfs64_write_path`；未命中回退 `ext2_64_write_file_offset` | 只读打开拒写、offset 推进口径不变 |
 | `fs_do_pread`（`fs_rw_sys.c`） | 同上，走 `vfs64_read_path`；不回写 fd 游标（与原 pread 语义一致） | 同上 |
 | `sys_stat` / `sys_fstat`（`fs_stat_sys.c`） | 新增 `resolve_stat`：先 `vfs64_stat`，未命中回退 `ext2_64_stat_ino`；再由既有 `fill_stat` 按 Linux x86_64 偏移填充用户态缓冲 | stat 布局、错误码（EFAULT/ENOENT）不变 |
-| `fs_do_open`（`fs_open_sys.c`，S4） | 非 O_CREAT：`vfs64_open` 走后端 open 钩子；O_CREAT：`vfs64_create` 分派后端 create，未挂载/后端无 create 回退 `ext2_64_create_file`。**fd 分配顺序不变**：先 `fs_fd_alloc` 占槽，再建文件 | fd 号 ≥3、stdio 0/1/2 保留槽位不变；「先占 fd 再建文件」顺序保留（建文件失败 fd 仍占着，已知缺口，fdstress 不测）；open 不存在文件**不做存在性检查、仍分配 fd**（旧行为，未引入 ENOENT，待后续补） |
+| `fs_do_open`（`fs_open_sys.c`，S4） | 非 O_CREAT：`vfs64_open` 走后端 open 钩子；O_CREAT：`vfs64_create` 分派后端 create，未挂载/后端无 create 回退 `ext2_64_create_file`。**先查存在性再分配 fd** | fd 号 ≥3、stdio 0/1/2 保留槽位不变；open 不存在文件且无 O_CREAT 返回 `-ENOENT(-2)`，不再先占 fd；O_CREAT 且已存在按成功打开处理，不模拟 O_TRUNC |
 | `sys_readdir`（`syscall64_full.c`，S5） | 先 `vfs64_iterate(kernel_path, de, 64)` 填 `vfs_dirent[]` staging，入口层按既有 `name\0type\0` 格式打包回写用户缓冲；未挂载/后端无 iterate 回退 `ext2_64_list_dir_entries` 直调 | 打包格式、内部上限 2048 B、装不下直接失败（不静默截断）、不存在目录返回非正数的口径不变；type 字符 `d`/`f` 与旧实现一致 |
 | `sys_getdents`（`syscall64_full.c`，S5） | 先 `vfs64_iterate("/", de, 64)`，入口层按 dirent64 布局（ino@0/off@8/reclen@16/type@18/name@19）打包；未命中回退旧 ext2 目录块直读 | v1 仍只枚举根目录：**fd→路径映射、子目录 getdents 是 deferred 项**，与基线行为一致；返回字节数口径不变 |
 | `sys_unlink / sys_mkdir / sys_rmdir`（`fs_dir_sys.c`，S6） | 先 `vfs64_unlink/mkdir/rmdir` 分派后端方法；未挂载/后端不支持回退 ext2 直调。返回码透传：0 成功，-1 未命中/失败，rmdir 非空目录 **-2** | 不存在目标返回非正数、非空目录 rmdir 返回 -2 的旧口径不变；mode 参数 v1 忽略（与旧 `sys_mkdir` 一致）；失败回退不改变既有返回码 |

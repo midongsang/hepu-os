@@ -2,7 +2,7 @@
 title: DESKTOP_SHELL
 status: active
 sys_version: 0.63.0
-updated: 2026-11-28
+updated: 2026-12-02
 owner: architecture
 source_of_truth: null
 supersedes: null
@@ -25,7 +25,7 @@ supersedes: null
 |------|------|
 | 参考视频 | 用户提供 `album_261022_072938_87762.mp4`（宿主机 Arch+niri+Clavis Shell 桌面演示，363s） |
 | 参考项目源码 | `ref_projects/quickshell/`（Clavis Shell：QML/Quickshell/Qt6/C++，507 QML + 120 C++ 文件） |
-| Hepu 现有桌面实现 | `kernel/arch/x86_64/hepushell.c`（桌面总控渲染）、`desktop64.c`（主循环）、`window64.c`（窗口管理）、`taskmgr64.c`、`icons_*.h`、`font64.c` |
+| Hepu 现有桌面实现 | `kernel/shared/desktop/hpdesk.c`（桌面总控渲染）、`desktop64.c`（主循环）、`hs_ui.c`（窗口/面板）、`taskmgr64.c`、`icons_*.h`、`font64.c`；`hepushell.c` 不存在 |
 
 **视频观察到的目标效果（功能与交互清单）：**
 
@@ -54,7 +54,7 @@ Clavis 用 `Common/Metrics.qml` + `Common/Typography.qml` 统一全部尺寸与�
 字体:   Material 3 字阶 (display 36 / headline 28·24 / title 22·16·14 / body 16 / label 14·12)
 ```
 
-**Hepu 落地**：在 hepushell.c 顶部定义一套常量表（`HS_SP_XS=2` 等），逐步替换散落的魔法数字。
+**Hepu 落地**：在 hpdesk.c 顶部定义一套常量表（`HS_SP_XS=2` 等），逐步替换散落的魔法数字。
 优先替换：按钮圆角（当前四角异常）、顶栏高度、图标尺寸、窗口内边距——即用户多次反馈的"圆角突出/间距混乱"根因。
 
 > **已登记**：Hepu 的取值表、换算式、阴影口径与已知不一致项统一记在 [VISUAL_SPEC.md](VISUAL_SPEC.md)。
@@ -73,7 +73,7 @@ Clavis 的 `Components/MaterialSymbol.qml`：用 **Material Symbols 可变字体
 Clavis：`Services/`（NetworkService/MediaManager/AutostartService/WallpaperService...）持长期状态，
 `Modules/` 只读状态渲染。任何功能只有一个状态源。
 
-**Hepu 落地**：把 hepushell.c 中的散落状态（`g_top_bar_dirty`、托盘、天气、音量、网络速率）整理为"桌面状态结构体"（`g_shell_state`），
+**Hepu 落地**：把 hpdesk.c 中的散落状态（`g_top_bar_dirty`、托盘、天气、音量、网络速率）整理为"桌面状态结构体"（`g_shell_state`），
 顶栏/托盘/面板只读该结构；网络速率计数在 e1000 层更新（已实现 `e1000_get_net_stats`），UI 层只消费。
 
 ### 1.4 模块化：顶栏 = 6 个独立子模块
@@ -139,7 +139,7 @@ Clavis `Modules/Lock/`：冻结桌面快照（Screencopy）→ 模糊背景 → 
 ### 2.6 多窗口体验（平铺/堆叠 + 圆角 + 毛玻璃质感）
 
 视频中多窗口（Discord/浏览器/终端）并行、深色/浅色主题下窗口圆角与背景质感统一。
-**Hepu 落地**：window64.c 窗口装饰统一走令牌圆角（2.1 的 tokens）；窗口背景分层（内容层 + 装饰层）；
+**Hepu 落地**：hs_ui.c/hpdesk.c 窗口装饰统一走令牌圆角（2.1 的 tokens）；窗口背景分层（内容层 + 装饰层）；
 毛玻璃效果 = 窗口背景对桌面帧做降采样模糊（软件实现，限激活窗口，性能优先时先做"半透明+噪点"近似）。
 
 ### 2.7 控制中心：能力矩阵与空状态（2026-11-27）

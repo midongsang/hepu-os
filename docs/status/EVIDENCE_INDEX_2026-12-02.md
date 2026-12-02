@@ -1,0 +1,42 @@
+---
+title: 运行证据索引（2026-12-02）
+status: active
+sys_version: 0.63.0
+updated: 2026-12-02
+owner: status
+source_of_truth: null
+---
+
+# 运行证据索引（2026-12-02）
+
+> `OVERVIEW.md` / `ROADMAP.md` / `KERNEL.md` 中的 ✅ 按能力域引用这里。
+> 原则：**能点开运行证据的才算 ✅**。2026-12-02 首批覆盖主要能力域；尚未逐条挂证据的
+> ✅ 由 `OPEN_BUGS.md` 的 `DOC-02` 跟踪，不作为新增验收依据。
+> 本索引不替代各证据目录里的原始串口日志、截图和报告。
+
+| 能力域 | 覆盖的 ✅ 条目 | 运行证据 |
+|---|---|---|
+| 64 位启动 / shell / 桌面 / P0-4 探针 / 时间 ABI | fork/waitpid/wait4、select、creat、dup/fcntl、ioctl、readv、clock_nanosleep、UP/SMP2 文本 shell、SMP2 桌面 | [`evidence-p01-docs-2026-12-02/gate64.txt`](evidence-p01-docs-2026-12-02/gate64.txt)：`GATE64-SHELL smp=1/2 PASS`、`GATE64-DESKTOP smp=2 PASS`、整体 `GATE64: PASS` |
+| e1000 / DHCP / ARP / ICMP / DNS / TCP / HTTP | 链路 up、DHCP 租约（guest `10.0.2.15`）、ARP 解析、ping 4/4、DNS 解析、TCP established、HTTP 收包 | [`evidence-showcase-0.63.0/taskmgr-serial-tail.txt`](evidence-showcase-0.63.0/taskmgr-serial-tail.txt)：`ARP64 resolved`、`TCP64 Connection established`、`HTTP64 Received 4450 bytes`；DHCP/guest IP 见 [`evidence-desktop-gui-2026-11-18/REPORT.md`](evidence-desktop-gui-2026-11-18/REPORT.md)；e1000/ICMP 见 [`VERSIONING.md`](VERSIONING.md) 0.62.1 B-4 与 [`evidence-open02-2026-11-26/uhci-final-serial.log`](evidence-open02-2026-11-26/uhci-final-serial.log) |
+| 32 位启动 / 桌面 / KUnit | 32 位 shell、VFS 契约、p3 安全、KUnit | [`evidence-p3-gate-2026-11-26/`](evidence-p3-gate-2026-11-26/)、[`evidence-p3-kunit-2026-11-26/`](evidence-p3-kunit-2026-11-26/) |
+| fork COW / 双核调度 / 跨核 waitpid | fork COW、独立地址空间、SMP2 子进程调度、阻塞 waitpid | [`sec02-crosscore-fork-2026-11-30/README.md`](sec02-crosscore-fork-2026-11-30/README.md)、[`sec02-async-fork-2026-11-30/README.md`](sec02-async-fork-2026-11-30/README.md) |
+| VFS / ext2 / fsck / 三区挂载 | VFS 常规路径、ext2 读写、readdir/getdents、unlink/mkdir/rmdir、fsck | [`vfs-contract-2026-11-30/README.md`](vfs-contract-2026-11-30/README.md)、[`vfs-contract-2026-11-30/verify-p1p3.txt`](vfs-contract-2026-11-30/verify-p1p3.txt) |
+| USB 存储 / 挂载读写 | USB Mass Storage、BOT、READ10/WRITE10、`usb mount/umount` | [`p03-usb-mount-2026-11-30/README.md`](p03-usb-mount-2026-11-30/README.md)；残余边界见 `evidence-open02-*` |
+| 驱动签名 | kmod 签名校验、未签名模块拒绝 | [`p06-kmod-sign-2026-11-30/README.md`](p06-kmod-sign-2026-11-30/README.md)、`boot64-protect-serial.txt` |
+| 桌面视觉 / 窗口 / 锁屏 / 终端 | 纸墨桌面、锁屏、登录、终端、天气卡、1920×1080 | [`evidence-showcase-0.63.0/README.md`](evidence-showcase-0.63.0/README.md)、[`desktop-visual-baseline-2026-11-28-100pct/`](desktop-visual-baseline-2026-11-28-100pct/) |
+| 桌面 GUI 交互 | Settings、电源菜单、Accounts、锁屏、终端 | [`evidence-desktop-gui-2026-11-18/REPORT.md`](evidence-desktop-gui-2026-11-18/REPORT.md) |
+| 中文字体 / 输入法 | GB2312 字体、拼音输入、候选条、词频 | [`ime-m3-2026-11-28/`](ime-m3-2026-11-28/)、[`ime32-m6-2026-11-30/`](ime32-m6-2026-11-30/)、[`font-m5-2026-11-29/`](font-m5-2026-11-29/) |
+| 壁纸布局 | 五种壁纸布局、1920/2560 几何适配 | [`wallpaper-layouts-2026-11-28/`](wallpaper-layouts-2026-11-28/)；2560×1600 内存极限压测未留存，`OPEN_BUGS.md` N-1 保持开放 |
+| 电池 / ACPI / AML | SMBIOS 电池、ACPI AML、EC 字段、`_PSR/_GLK` | [`evidence-battery-2026-11-27/README.md`](evidence-battery-2026-11-27/README.md)、[`evidence-aml-compat-2026-11-27/`](evidence-aml-compat-2026-11-27/) |
+| TLS 1.2 客户端（探针级） | `tls12` ClientHello / ServerHello 解析、TCP 建连 | [`evidence-desktop-gui-2026-11-18/REPORT.md`](evidence-desktop-gui-2026-11-18/REPORT.md) 第 4 节：`tls12: ServerHello parsed OK`，`serial/tls12-probe.txt` |
+| TLS 1.2 完整握手 / 加密 GET | 证书链、RSA 密钥交换、AES-GCM、双向 Finished | ⚠️ 仅有提交 `cab351d` 的提交信息与 `tls12_e2e_selftest.c` 代码，`main_tls_e2e.log` 未随仓库保留；**不作为 ✅ 运行证据** |
+| 事件日志 | 事件环、`journal`、logd 日期落盘 | [`evidence-open05-2026-11-26/`](evidence-open05-2026-11-26/) |
+| 服务监督 | 失败→退避→重试→healthy、`service list/status` | [`evidence-open06-2026-11-26/`](evidence-open06-2026-11-26/) |
+| 安全能力句柄 | 进程凭据、capability 句柄、ring3 `disk_read` 拒绝 | [`sec04-capability-2026-11-30/`](sec04-capability-2026-11-30/) |
+| 布局审计 | shared 双侧收录、无 shared→arch 反向依赖、0 error | [`evidence-layout-2026-11-26/layout-audit-report.md`](evidence-layout-2026-11-26/layout-audit-report.md) |
+
+## 未登记为运行证据的条目
+
+- 安装器 `install64` 的双盘端到端证据在仓库外的旧工作目录 `evidence-installer/`，当前 HEAD 未复跑；`OPEN_BUGS.md` 的 `OPEN-04` 保持开放，README/OVERVIEW 不把它写成“HEAD 已验证”。
+- `gfx_algo`、`window64`、`security64`、`kernel_contracts` 等影子/壳实现没有运行证据，已在 `OVERVIEW/KERNEL` 标 ⚠️ 或“不作为当前实现”。
+- socket 组、`rt_sigreturn`、`sigprocmask`、`link/readlink`、`chdir` 等明确 ENOSYS，不在 ✅ 范围。

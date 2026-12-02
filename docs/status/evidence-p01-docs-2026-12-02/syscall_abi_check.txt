@@ -1,0 +1,2 @@
+SYSCALL_ABI: PASS registered=109 semantic=61 external=23 enotsup=25
+exit=0
