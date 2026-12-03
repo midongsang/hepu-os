@@ -2,7 +2,7 @@
 title: 赫普OS 文档索引
 status: active
 sys_version: 0.63.0
-updated: 2026-12-01
+updated: 2026-12-03
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
 ---
@@ -93,6 +93,7 @@ source_of_truth: frontmatter of docs/*
 - [MULTIARCH_PORT_EVALUATION](planning/MULTIARCH_PORT_EVALUATION.md)
 - [赫普OS 下一阶段路线（度量 / 可靠性 / 架构收敛）](planning/NEXT_PHASE_PLAN.md) `(proposed)`
 - [HepuOS 下一阶段规划（2026-12-01）](planning/NEXT_PLAN_2026-12-01.md)
+- [P1 重排路线（2026-12-02）](planning/P1_ROUTE_2026-12-02.md)
 - [P3_BLOCKERS](planning/P3_BLOCKERS.md)
 - [组合B：SMP 硬化包实施计划（PLAN_SMP_HARDENING_R5）](planning/PLAN_SMP_HARDENING_R5.md)
 - [REGRESS32_FIX_2026-11-18](planning/REGRESS32_FIX_2026-11-18.md)
@@ -128,9 +129,12 @@ source_of_truth: frontmatter of docs/*
 
 ## status
 
+- [DOC03_OVERVIEW_EVIDENCE_2026-12-02](status/DOC03_OVERVIEW_EVIDENCE_2026-12-02.md)
+- [文档说法与代码事实校正（2026-12-02）](status/DOC_FACT_CORRECTION_2026-12-02.md)
+- [运行证据索引（2026-12-02）](status/EVIDENCE_INDEX_2026-12-02.md)
 - [HepuOS 全仓现状审计（2026-12-01）](status/FULL_AUDIT_2026-12-01.md)
 - [2026-11-18 四条并行任务的集成交付记录](status/INTEGRATION_2026-11-18.md)
-- [赫普OS 未关闭问题清单](status/OPEN_BUGS.md)
+- [当前未关闭问题清单](status/OPEN_BUGS.md)
 - [PERF_BASELINE_2026-11-18](status/PERF_BASELINE_2026-11-18.md)
 - [本轮收尾状态（P1 存储 / P3 门禁 / OPEN-02 边界 / SB-25 方案）](status/ROUND_2026-11-26_P1_P3_OPEN02.md)
 - [SYSTEM_TOOLS](status/SYSTEM_TOOLS.md)
@@ -141,6 +145,7 @@ source_of_truth: frontmatter of docs/*
 
 - [DESIGN_ITERATIONS](history/DESIGN_ITERATIONS.md) `(frozen)`
 - [DESIGN_REVISION_NOTES](history/DESIGN_REVISION_NOTES.md) `(frozen)`
+- [赫普OS 未关闭问题清单](history/OPEN_BUGS_HISTORY_2026-12-01.md)
 
 ## history/devlog
 

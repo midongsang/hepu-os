@@ -1,0 +1,213 @@
+/* SYS-04b: POSIX 长尾探针
+ *
+ * 覆盖本批真正落地的六项：
+ *   - link 硬链接（ext2_64 建目录项 + 链接计数）
+ *   - readlink（快速符号链接读路径；普通文件必须 EINVAL）
+ *   - mlock（范围必须已映射，未映射页 ENOMEM）
+ *   - madvise（NORMAL/WILLNEED 等纯建议；DONTNEED 明确 EINVAL）
+ *   - sigprocmask（屏蔽字真实阻塞投递，解除后 pending 才进 handler）
+ *   - prlimit64（真实资源快照；写限制明确 EPERM，不假成功）
+ *
+ * 不在本批：vfork / mremap / set_robust_list / rseq 仍是明确 ENOSYS。
+ */
+#include "../ulib.h"
+
+#define SYS_MMAP_L     37
+#define SYS_MUNMAP_L   38
+#define SYS_STAT_L     24
+
+#define PROT_RW        3
+#define MAP_PRIVATE_ANON 0x22
+
+#define SIGUSR1_       10
+#define SIG_BLOCK_     0
+#define SIG_UNBLOCK_   1
+#define SIG_SETMASK_   2
+
+#define RLIMIT_STACK_  3
+#define RLIMIT_NOFILE_ 7
+#define RLIMIT_AS_     9
+
+static volatile long handled_count = 0;
+static volatile long last_sig = 0;
+
+static void on_sig(int sig)
+{
+    last_sig = sig;
+    handled_count++;
+}
+
+__attribute__((naked)) static void sig_restorer(void)
+{
+    __asm__ volatile(
+        "mov $75, %rax\n"
+        "syscall\n"
+        "ud2\n");
+}
+
+static void out(const char *s) { while (*s) write(STDOUT_FILENO, s++, 1); }
+static void out_dec(long v)
+{
+    char b[24]; int i = 0;
+    if (v < 0) { write(STDOUT_FILENO, "-", 1); v = -v; }
+    if (!v) b[i++] = '0';
+    while (v > 0) { b[i++] = (char)('0' + v % 10); v /= 10; }
+    while (i > 0) write(STDOUT_FILENO, &b[--i], 1);
+}
+static int check(const char *name, long got, long want)
+{
+    out(got == want ? "[SYS04B] ok   " : "[SYS04B] FAIL ");
+    out(name); out(" = "); out_dec(got);
+    out(" (want "); out_dec(want); out(")\n");
+    return got == want;
+}
+
+static uint64_t rd64(const unsigned char *p)
+{
+    return (uint64_t)p[0] | ((uint64_t)p[1] << 8) | ((uint64_t)p[2] << 16) |
+           ((uint64_t)p[3] << 24) | ((uint64_t)p[4] << 32) | ((uint64_t)p[5] << 40) |
+           ((uint64_t)p[6] << 48) | ((uint64_t)p[7] << 56);
+}
+
+int main(void)
+{
+    int ok = 1;
+
+    /* ---- link / readlink ---- */
+    (void)syscall1(SYS_UNLINK, (uint64_t)"/p0_sys04b_link.txt");
+    int src = (int)syscall2(SYS_CREAT, (uint64_t)"/p0_sys04b_src.txt", 0644);
+    ok &= check("creat link src", src >= 3 ? 1 : 0, 1);
+    if (src >= 0) close(src);
+
+    ok &= check("link create", (long)syscall2(SYS_LINK,
+        (uint64_t)"/p0_sys04b_src.txt", (uint64_t)"/p0_sys04b_link.txt"), 0);
+
+    unsigned char st[144];
+    for (unsigned i = 0; i < sizeof(st); i++) st[i] = 0;
+    ok &= check("stat link src", (long)syscall2(SYS_STAT_L,
+        (uint64_t)"/p0_sys04b_src.txt", (uint64_t)st), 0);
+    uint64_t src_ino = rd64(st + 8);
+
+    for (unsigned i = 0; i < sizeof(st); i++) st[i] = 0;
+    ok &= check("stat link dst", (long)syscall2(SYS_STAT_L,
+        (uint64_t)"/p0_sys04b_link.txt", (uint64_t)st), 0);
+    uint64_t dst_ino = rd64(st + 8);
+    ok &= check("link shares inode", src_ino == dst_ino ? 1 : 0, 1);
+
+    int dstfd = open("/p0_sys04b_link.txt", 0);
+    ok &= check("open link dst", dstfd >= 3 ? 1 : 0, 1);
+    if (dstfd >= 0) close(dstfd);
+
+    ok &= check("link duplicate EEXIST", (long)syscall2(SYS_LINK,
+        (uint64_t)"/p0_sys04b_src.txt", (uint64_t)"/p0_sys04b_link.txt"), -17);
+    ok &= check("link missing ENOENT", (long)syscall2(SYS_LINK,
+        (uint64_t)"/p0_sys04b_none.txt", (uint64_t)"/p0_sys04b_x.txt"), -2);
+
+    char linkbuf[16];
+    for (int i = 0; i < 16; i++) linkbuf[i] = 0;
+    ok &= check("readlink regular EINVAL", (long)syscall3(SYS_LNX64_READLINK,
+        (uint64_t)"/p0_sys04b_src.txt", (uint64_t)linkbuf, 16), -22);
+    ok &= check("readlink missing ENOENT", (long)syscall3(SYS_LNX64_READLINK,
+        (uint64_t)"/p0_sys04b_none.txt", (uint64_t)linkbuf, 16), -2);
+
+    /* ---- mlock / madvise：真实映射页 ---- */
+    long p = (long)syscall6(SYS_MMAP_L, 0, 4096, PROT_RW, MAP_PRIVATE_ANON,
+                            (uint64_t)-1, 0);
+    ok &= check("mmap page", p > 0 ? 1 : 0, 1);
+    if (p > 0) {
+        ok &= check("mlock mapped", (long)syscall2(SYS_LNX64_MLOCK,
+            (uint64_t)p, 4096), 0);
+        ok &= check("madvise NORMAL", (long)syscall3(SYS_LNX64_MADVISE,
+            (uint64_t)p, 4096, 0), 0);
+        ok &= check("madvise WILLNEED", (long)syscall3(SYS_LNX64_MADVISE,
+            (uint64_t)p, 4096, 3), 0);
+        ok &= check("madvise DONTNEED EINVAL", (long)syscall3(SYS_LNX64_MADVISE,
+            (uint64_t)p, 4096, 4), -22);
+        ok &= check("munmap page", (long)syscall2(SYS_MUNMAP_L,
+            (uint64_t)p, 4096), 0);
+    } else {
+        ok = 0;
+    }
+    ok &= check("mlock unmapped ENOMEM", (long)syscall2(SYS_LNX64_MLOCK,
+        (uint64_t)0x67FFF000ULL, 4096), -12);
+    ok &= check("mlock zero EINVAL", (long)syscall2(SYS_LNX64_MLOCK,
+        (uint64_t)0x67FFF000ULL, 0), -22);
+    ok &= check("madvise unknown EINVAL", (long)syscall3(SYS_LNX64_MADVISE,
+        (uint64_t)0x67FFF000ULL, 4096, 99), -22);
+
+    /* ---- sigprocmask：屏蔽 -> pending 不投递 -> 解除后 handler ---- */
+    struct {
+        void (*handler)(int);
+        uint64_t mask[16];
+        int flags;
+        void (*restorer)(void);
+    } sa;
+    for (unsigned i = 0; i < sizeof(sa); i++) ((unsigned char *)&sa)[i] = 0;
+    sa.handler = on_sig;
+    sa.flags = 0x04000000; /* SA_RESTORER */
+    sa.restorer = sig_restorer;
+
+    ok &= check("sigaction USR1", (long)syscall3(SYS_LNX64_SIGACTION,
+        SIGUSR1_, (uint64_t)&sa, 0), 0);
+
+    uint64_t one = 1ULL << (SIGUSR1_ - 1);
+    uint64_t oldmask = 0xFFFFFFFFFFFFFFFFULL;
+    ok &= check("sigprocmask BLOCK", (long)syscall3(SYS_LNX64_SIGPROCMASK,
+        SIG_BLOCK_, (uint64_t)&one, (uint64_t)&oldmask), 0);
+    ok &= check("old mask clean", (long)oldmask, 0);
+    ok &= check("kill while blocked", (long)syscall2(SYS_KILL,
+        (uint64_t)syscall0(SYS_GETPID), SIGUSR1_), 0);
+    ok &= check("blocked handler not run", handled_count, 0);
+
+    ok &= check("sigprocmask UNBLOCK", (long)syscall3(SYS_LNX64_SIGPROCMASK,
+        SIG_UNBLOCK_, (uint64_t)&one, (uint64_t)&oldmask), 0);
+    ok &= check("old mask had USR1", (long)oldmask, (long)one);
+    ok &= check("unblocked handler ran", handled_count, 1);
+    ok &= check("handler sig", last_sig, SIGUSR1_);
+
+    uint64_t zero = 0;
+    ok &= check("sigprocmask SETMASK", (long)syscall3(SYS_LNX64_SIGPROCMASK,
+        SIG_SETMASK_, (uint64_t)&zero, 0), 0);
+    ok &= check("sigprocmask bad how", (long)syscall3(SYS_LNX64_SIGPROCMASK,
+        99, (uint64_t)&one, 0), -22);
+    /* Linux: set==NULL 时 how 被忽略，仍应成功并回读当前屏蔽字。 */
+    oldmask = 0xFFFFFFFFFFFFFFFFULL;
+    ok &= check("sigprocmask NULL ignores how", (long)syscall3(SYS_LNX64_SIGPROCMASK,
+        99, 0, (uint64_t)&oldmask), 0);
+    ok &= check("sigprocmask NULL old zero", (long)oldmask, 0);
+
+    /* ---- prlimit64：只读快照 + 写限制明确 EPERM ---- */
+    uint64_t lim[2] = {0, 0};
+    ok &= check("prlimit stack", (long)syscall4(SYS_LNX64_PRLIMIT,
+        0, RLIMIT_STACK_, 0, (uint64_t)lim), 0);
+    ok &= check("stack cur 1MB", (long)lim[0], 0x100000);
+    ok &= check("stack max 1MB", (long)lim[1], 0x100000);
+
+    lim[0] = lim[1] = 0;
+    ok &= check("prlimit nofile", (long)syscall4(SYS_LNX64_PRLIMIT,
+        0, RLIMIT_NOFILE_, 0, (uint64_t)lim), 0);
+    ok &= check("nofile max 16", (long)lim[1], 16);
+
+    lim[0] = lim[1] = 0;
+    ok &= check("prlimit AS", (long)syscall4(SYS_LNX64_PRLIMIT,
+        0, RLIMIT_AS_, 0, (uint64_t)lim), 0);
+    ok &= check("AS max nonzero", lim[1] != 0 ? 1 : 0, 1);
+
+    ok &= check("prlimit bad resource", (long)syscall4(SYS_LNX64_PRLIMIT,
+        0, 99, 0, (uint64_t)lim), -22);
+    uint64_t newlim[2] = {0, 0};
+    ok &= check("prlimit set EPERM", (long)syscall4(SYS_LNX64_PRLIMIT,
+        0, RLIMIT_STACK_, (uint64_t)newlim, 0), -1);
+    ok &= check("prlimit no arg EINVAL", (long)syscall4(SYS_LNX64_PRLIMIT,
+        0, RLIMIT_STACK_, 0, 0), -22);
+
+    /* 明确仍未实现的四项，必须继续 ENOSYS，不能 return 0。 */
+    ok &= check("vfork still ENOSYS", (long)syscall0(SYS_VFORK), -38);
+    ok &= check("mremap still ENOSYS", (long)syscall5(SYS_LNX64_MREMAP,
+        (uint64_t)0x67FFF000ULL, 4096, 8192, 1, 0), -38);
+
+    out(ok ? "[SYS04B] RESULT: PASS\n" : "[SYS04B] RESULT: FAIL\n");
+    return ok ? 0 : 1;
+}
+
+void _start(void) { exit(main()); }

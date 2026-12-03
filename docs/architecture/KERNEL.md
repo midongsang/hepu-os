@@ -2,7 +2,7 @@
 title: KERNEL
 status: active
 sys_version: 0.63.0
-updated: 2026-12-02
+updated: 2026-12-03
 owner: architecture
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: null
@@ -140,13 +140,13 @@ struct scheduler_ops scheduler_v2_ops = { ... };
 |------|---------------|---------|------|
 | 基础 IO | read / write / open / close / lseek / readv / writev / creat | `syscall64_full.c` / `fs_open_sys.c` | creat 走 `fs_do_open(O_CREAT)`，不模拟 truncate |
 | 进程 | fork / execve / exit / waitpid / wait4 / getpid / getppid / clone / vfork | | fork 走 COW；execve 为 **spawn 语义**；wait4 接 waitpid；SMP2 同核 wait4 已收口（BSP 直切 + AP 迁移/轮询）；vfork ENOSYS |
-| 文件 | unlink / rmdir / mkdir / rename / stat / fstat / statat / readdir / getdents / chmod / fchmod / chown / symlink / link / readlink / access | | link/readlink 明确 ENOSYS（VFS 无硬链接创建路径） |
-| 工作目录 | chdir / getcwd | | chdir 明确 ENOSYS（无进程级 cwd/相对路径解析） |
-| fd 管理 | dup / dup2 / dup3 / fcntl | | 真实复制 fd 表项；fcntl 的 FD_CLOEXEC/O_NONBLOCK 未生效 |
-| 信号 | kill / tgkill / sigaction / rt_sigreturn / sigprocmask | `sigaction` 保存 handler 与 `sa_restorer`；投递在用户栈构造 `hepu_sigframe64_t`，restorer 发 `rt_sigreturn` 后恢复完整现场；`sigprocmask` 仍明确 ENOSYS |
-| 内存 | mmap / munmap / mprotect / brk / mremap / mlock / madvise | | mremap/mlock/madvise 明确 ENOSYS；mmap 起始 0x50000000，writable+NX |
+| 文件 | unlink / rmdir / mkdir / rename / stat / fstat / statat / readdir / getdents / chmod / fchmod / chown / symlink / link / readlink / access | `ext2_64.c` / `vfs64.c` | `link/readlink` 已由 SYS-04b 接 ext2_64；`readlink` 仅快速符号链接，慢速链接与 `symlink` 创建入口仍未接 |
+| 工作目录 | chdir / getcwd | `syscall64_full.c` / `user_process.c` | SYS-04a 已接进程级 cwd 与相对路径解析 |
+| fd 管理 | dup / dup2 / dup3 / fcntl | | 真实复制 fd 表项并共享 offset；SYS-04a 已接 fcntl 的 FD_CLOEXEC/O_NONBLOCK |
+| 信号 | kill / tgkill / sigaction / rt_sigreturn / sigprocmask | `sigaction` 保存 handler 与 `sa_restorer`；投递在用户栈构造 `hepu_sigframe64_t`，restorer 发 `rt_sigreturn` 后恢复完整现场；`sigprocmask` 已由 SYS-04b 接进程屏蔽字与 fork 继承；`sa_mask` 仍未在 handler 期间生效 |
+| 内存 | mmap / munmap / mprotect / brk / mremap / mlock / madvise | `fs_mm_sys.c` / `syscall64_full.c` | `mlock` 逐页校验映射（当前无换出）；`madvise` 支持 NORMAL/RANDOM/SEQUENTIAL/WILLNEED，DONTNEED 明确 EINVAL；`mremap` 仍 ENOSYS；mmap 起始 0x50000000，writable+NX |
 | 时间 | time / sleep / gettimeofday / clock_gettime / clock_getres / clock_nanosleep | | REALTIME=RTC Unix epoch，MONOTONIC=PIT uptime；nanosleep 支持相对与 TIMER_ABSTIME |
-| 网络 | socket / connect / bind / listen / accept / sendto / recvfrom / shutdown / setsockopt / getsockopt / getsockname / getpeername / socketpair / select / pselect6 | | **socket 组全部明确 ENOSYS，P1-1 接 `socket64`**；select 已接 pselect 核心 |
+| 网络 | socket / connect / bind / listen / accept / sendto / recvfrom / shutdown / setsockopt / getsockopt / getsockname / getpeername / socketpair / select / pselect6 | | socket 组已由 SYS-01 接 `socket64` 本机 loopback；select 已接 pselect 核心 |
 | POSIX 杂项 | sched_yield / ioctl / umask / arch_prctl / newuname / sysinfo / getrusage / getrandom | | ioctl 支持 TIOCGWINSZ、管道/stdin FIONREAD，其余 ENOSYS |
 | 兼容层 | exit_group / set_tid_address / set_robust_list / rseq | | set_tid_address 返回 pid，clear_child_tid 未实现；set_robust_list/rseq 明确 ENOSYS |
 | 内核私有 | ps / net_stats / reboot / disk_read / disk_write / mkfs | ps=200；disk_read/write 需 PID=0；mkfs 需 0x4D4B4653 魔数 |

@@ -116,6 +116,11 @@ struct vfs_backend {
     int (*unlink)(const char *path);
     int (*mkdir)(const char *path, int mode);
     int (*rmdir)(const char *path);
+    /* SYS-04b：硬链接与读符号链接。NULL = 后端不支持，syscall 层回退 EINVAL/ENOSYS。
+     * link 返回 0 / -2 旧路径缺失 / -17 目标已存在 / -1 其他（目录、无空间等）；
+     * readlink 返回目标字节数，-2 路径缺失，-22 不是符号链接。 */
+    int (*link)(const char *oldpath, const char *newpath);
+    int (*readlink)(const char *path, char *buf, int bufsize);
 };
 
 struct vfs_mount {
@@ -162,6 +167,10 @@ int  vfs64_iterate(const char *kpath, struct vfs_dirent *out, int max);
 int  vfs64_unlink(const char *kpath);
 int  vfs64_mkdir(const char *kpath, int mode);
 int  vfs64_rmdir(const char *kpath);
+
+/* SYS-04b：硬链接/读符号链接。跨挂载点 link 返回 -18(EXDEV)。 */
+int  vfs64_link(const char *old_kpath, const char *new_kpath);
+int  vfs64_readlink(const char *kpath, char *buf, int bufsize);
 
 /* 读：entry 内 copy_to_user 回写；*done 回报实际字节。返回 0 成功，-1 失败。 */
 long vfs64_read(struct vfs_file *f, void *ubuf, uint64_t len, uint64_t *done);

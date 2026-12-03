@@ -2,7 +2,7 @@
 title: 当前未关闭问题清单
 status: active
 sys_version: 0.63.0
-updated: 2026-12-02
+updated: 2026-12-03
 owner: status
 source_of_truth: kernel/arch/x86_64/
 ---
@@ -40,7 +40,7 @@ source_of_truth: kernel/arch/x86_64/
 
 | 编号 | 问题 | 现状 / 边界 | 下一步与证据 |
 |---|---|---|---|
-| SYS-04b | **POSIX 长尾仍有一批明确 ENOSYS / 降级** | `SYS-04a` 已关闭 `chdir/fcntl/dup` 三项；仍开放：`link/readlink` 无硬链接创建路径；`vfork/mlock/madvise/mremap/prlimit64/sigprocmask/set_robust_list/rseq` 明确 ENOSYS | 按真实使用场景逐项补；不要用 `return 0` 冒充成功。清单见 `SYSCALL_ABI.md` 的 ENOSYS 段 |
+| SYS-04b | **POSIX 长尾：6 项已接线（含只读/部分边界），4 项仍明确 ENOSYS** | 2026-12-03 已关闭 `link/readlink`（ext2_64 硬链接 + 快速符号链接）、`mlock`（逐页映射校验；当前无换出）、`madvise`（NORMAL/RANDOM/SEQUENTIAL/WILLNEED，DONTNEED 明确 EINVAL）、`sigprocmask`（进程屏蔽字 + fork 继承）、`prlimit64`（只读真实容量，写限制 EPERM）。仍开放：`vfork/mremap/set_robust_list/rseq` 明确 ENOSYS；`sigaction` 的 `sa_mask` 未在 handler 期间生效；`readlink` 慢速链接未实现；`mlock` 换出计数待 P1-4 | 后续按真实使用场景补剩余四项；`mlock` 必须在 P1-4 换出落地时加锁定计数；不要用 `return 0` 冒充成功。证据 `docs/status/evidence-p1-sys04b-2026-12-03/`，UP/SMP2 44 项断言、`GATE64: PASS` |
 | OPEN-02 | **USB 写路径残余边界** | 32 位主路径、64 位步长抽样、全盘逐扇区读已闭环；**写中途掉电/部分写原子性、e2fsck 文件级一致性、STALL/NAK 注入恢复、真机 U 盘未测** | 保持“已读未写死”口径；需要掉电夹具与真机才能关闭；证据 `docs/status/evidence-open02-*-2026-11-27/` |
 | OPEN-05 | **事件日志外围未闭环** | 用户态游标拉取/日期落盘/周期 worker/journal 已验证；远程 syslog、32 位 logd、常驻 daemon/崩溃恢复、掉电原子性、容量淘汰、跨午夜轮转未做 | 按残余项逐条排期；证据 `docs/status/evidence-open05-2026-11-26/` |
 | OPEN-06 | **服务监督只有 STUB 后端** | 退避重试/状态展示已接入真实主循环；network/audio/wifi/bluetooth/gui 仍是空壳，无真实 daemon、存活探测、崩溃恢复 | 先接一个真实 daemon 做闭环，再推广；证据 `docs/status/evidence-open06-2026-11-26/` |

@@ -1461,9 +1461,22 @@ static int64_t sys_creat(const char *path, int mode) {
     return fs_do_open(path, 0x40 /* FS_O_CREAT */, mode);
 }
 static int64_t sys_link(const char *oldp, const char *newp) {
-    /* ext2/VFS 没有硬链接创建路径；不能返回 0 让调用方以为链接已建立。 */
-    (void)oldp; (void)newp;
-    return HEPU_ENOSYS;
+    /* SYS-04b: ext2_64 已支持硬链接；这里只做用户路径拷贝、VFS 分派和
+     * Linux errno 映射。后端返回 -2/-17/-18 等具体码，不再一律 EIO。 */
+    char oldk[256], newk[256];
+    if (copy_user_path(oldk, sizeof(oldk), oldp) < 0) return HEPU_EFAULT;
+    if (copy_user_path(newk, sizeof(newk), newp) < 0) return HEPU_EFAULT;
+
+    int r = vfs64_link(oldk, newk);
+    switch (r) {
+    case 0:   return 0;
+    case -2:  return HEPU_ENOENT;
+    case -17: return HEPU_EEXIST;
+    case -18: return -18;  /* EXDEV */
+    case -38: return HEPU_ENOSYS;
+    case -1:  return HEPU_EPERM;
+    default:  return HEPU_EIO;
+    }
 }
 static int64_t sys_chown(const char *path, int owner, int group) {
     char kpath[256];
@@ -1594,16 +1607,26 @@ static __attribute__((unused)) int64_t sys_ppoll(uint64_t fds, int nfds, uint64_
     (void)fds;(void)nfds;(void)timeout;(void)sigmask; return 0;
 }
 
-/* V0.20.76: mlock/madvise 桩 */
+/* SYS-04b: mlock/madvise 不再 ENOSYS。
+ * P1-4 的进程页换出尚未闭环，当前所有用户页本来就常驻；mlock 的真实语义
+ * 只剩“范围必须已映射”这一条可验证前提。等换出落地后，锁定计数要加在
+ * 这里，不能悄悄退化成 no-op。 */
 static int64_t sys_mlock(uint64_t addr, uint64_t len) {
-    (void)addr; (void)len;
-    /* 没有页锁定/驻留保证；返回 0 等于承诺了不存在的语义。 */
-    return HEPU_ENOSYS;
+    extern int mm64_user_range_mapped(uint64_t addr, uint64_t len);
+    if (len == 0) return HEPU_EINVAL;
+    if (!mm64_user_range_mapped(addr, len)) return HEPU_ENOMEM;
+    return 0;
 }
 static int64_t sys_madvise(uint64_t addr, uint64_t len, int advice) {
-    (void)addr; (void)len; (void)advice;
-    /* 没有可执行的建议后端；不把未知建议当成成功。 */
-    return HEPU_ENOSYS;
+    extern int mm64_user_range_mapped(uint64_t addr, uint64_t len);
+    if (len == 0) return HEPU_EINVAL;
+
+    /* Linux 先校验 advice，再校验地址范围：未知 advice 即使地址未映射
+     * 也必须 EINVAL，不能先落 ENOMEM 把调用方的参数错误掩盖成缺页。 */
+    if (advice < 0 || advice > 3) return HEPU_EINVAL;
+
+    if (!mm64_user_range_mapped(addr, len)) return HEPU_ENOMEM;
+    return 0;
 }
 
 /* V0.20.25: sysinfo - 写内存信息到用户指针 */
@@ -1963,9 +1986,31 @@ static int64_t sys_sigaction(int signum, const void *act, void *oldact) {
     }
     return 0;
 }
-static int64_t sys_sigprocmask(void) {
-    /* 没有进程级信号屏蔽字；返回 0 会让调用方误以为 mask 已生效。 */
-    return HEPU_ENOSYS;
+static int64_t sys_sigprocmask(int how, const void *setp, void *oldp) {
+    /* SYS-04b: 进程级屏蔽字已落到 user_process_t。Linux 的 sigset 位 n
+     * 对应信号 n+1，内核内部位图是 bit n = 信号 n，因此入口左移一位、
+     * 出口右移一位；SIGKILL/SIGSTOP 由内核侧静默清掉。 */
+    extern int user_process_sigprocmask_current(int how, uint64_t mask, uint64_t *old_out);
+    extern int user_process_get_signal_mask_current(uint64_t *out);
+
+    uint64_t uset = 0, old = 0;
+
+    int r;
+    if (!setp) {
+        /* Linux: set==NULL 时 how 被忽略，屏蔽字保持原样，只回读 oldset。 */
+        r = user_process_get_signal_mask_current(&old);
+    } else {
+        if (how < 0 || how > 2) return HEPU_EINVAL;
+        if (copy_from_user(&uset, setp, sizeof(uset)) != 0) return HEPU_EFAULT;
+        r = user_process_sigprocmask_current(how, uset << 1, &old);
+    }
+    if (r != 0) return HEPU_EINVAL;
+
+    if (oldp) {
+        uint64_t uold = old >> 1;
+        if (copy_to_user(oldp, &uold, sizeof(uold)) != 0) return HEPU_EFAULT;
+    }
+    return 0;
 }
 static int64_t sys_tgkill(int tgid, int tid, int sig) {
     extern int user_process_kill(int pid);
@@ -2001,9 +2046,40 @@ static int64_t sys_kill(int pid, int sig) {
     return -1;  /* EPERM */
 }
 
-/* V0.20.43: mremap/prlimit 桩（P0-4 诚实化为 ENOSYS） */
+/* V0.20.43: mremap 仍是明确 ENOSYS（见 docs/status/OPEN_BUGS.md SYS-04b）；
+ * prlimit64 从 ENOSYS 升级为真实资源快照查询。 */
 static int64_t sys_mremap(void) { return HEPU_ENOSYS; }
-static int64_t sys_prlimit64(void) { return HEPU_ENOSYS; }
+
+static int64_t sys_prlimit64(int pid, int resource, const void *newlim, void *oldlim) {
+    /* SYS-04b: 只读资源查询。HepuOS 目前没有 fd/栈/内存的硬限制执行器，
+     * 允许 new_limit 写回会制造“setrlimit 成功但限制不生效”的假成功；
+     * 这里明确 EPERM，并把 old_limit 按真实内核容量填回。 */
+    extern int user_process_get_rlimit_current(int resource, uint64_t *cur, uint64_t *max);
+    extern int user_process_pid_exists(int pid);
+    extern int user_process_get_current_pid(void);
+
+    if (!oldlim && !newlim) return HEPU_EINVAL;
+    if (resource < 0 || resource > 15) return HEPU_EINVAL;
+
+    int self = user_process_get_current_pid();
+    if (pid != 0 && pid != self) {
+        if (!user_process_pid_exists(pid)) return HEPU_ESRCH;
+        return HEPU_EPERM;  /* 没有跨进程改限的权限 */
+    }
+
+    if (newlim) {
+        uint64_t pair[2];
+        if (copy_from_user(pair, newlim, sizeof(pair)) != 0) return HEPU_EFAULT;
+        return HEPU_EPERM;  /* 只读查询，不做假成功 */
+    }
+
+    uint64_t cur = 0, max = 0;
+    if (user_process_get_rlimit_current(resource, &cur, &max) != 0)
+        return HEPU_EINVAL;
+    uint64_t pair[2] = { cur, max };
+    if (copy_to_user(oldlim, pair, sizeof(pair)) != 0) return HEPU_EFAULT;
+    return 0;
+}
 
 /* V0.20.44: openat/readlink
  * V0.54.6: openat 从「固定返回 fd 3」的桩改为真正打开。
@@ -2035,9 +2111,23 @@ static int64_t sys_openat(int dirfd, const char *path, int flags, int mode) {
     return fs_do_open(path, flags, mode);
 }
 static int64_t sys_readlink(const char *path, uint64_t buf, int64_t bufsiz) {
-    (void)path; (void)buf; (void)bufsiz;
-    /* ext2 读取端没有符号链接解析，返回 0 会被解释成“空链接”。 */
-    return HEPU_ENOSYS;
+    /* SYS-04b: 读 ext2 快速符号链接。内核先拷到 256 字节栈缓冲，再按实际
+     * 长度 copy_to_user；不把结尾 NUL 写进用户缓冲（Linux readlink 语义）。 */
+    if (bufsiz <= 0) return HEPU_EINVAL;
+    char kpath[256];
+    if (copy_user_path(kpath, sizeof(kpath), path) < 0) return HEPU_EFAULT;
+
+    char kbuf[256];
+    int want = (bufsiz > (int64_t)sizeof(kbuf)) ? (int)sizeof(kbuf) : (int)bufsiz;
+    int r = vfs64_readlink(kpath, kbuf, want);
+    if (r == -2)  return HEPU_ENOENT;
+    if (r == -22) return HEPU_EINVAL;
+    if (r == -38) return HEPU_ENOSYS;
+    if (r < 0)    return HEPU_EIO;
+
+    if (copy_to_user((void *)(uintptr_t)buf, kbuf, (size_t)r) != 0)
+        return HEPU_EFAULT;
+    return r;
 }
 
 /* V0.20.49 / P0-4: fcntl 只接真实支持的子集。
@@ -3384,7 +3474,8 @@ static int64_t wrap_sigaction(int64_t a1, int64_t a2, int64_t a3, int64_t a4, in
     return sys_sigaction((int)a1, (const void*)a2, (void*)a3);
 }
 static int64_t wrap_sigprocmask(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
-    (void)a1;(void)a2;(void)a3;(void)a4;(void)a5;(void)a6; return sys_sigprocmask();
+    (void)a4;(void)a5;(void)a6;
+    return sys_sigprocmask((int)a1, (const void*)a2, (void*)a3);
 }
 static int64_t wrap_tgkill(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a4;(void)a5;(void)a6;
@@ -3398,7 +3489,8 @@ static int64_t wrap_mremap(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64
     (void)a1;(void)a2;(void)a3;(void)a4;(void)a5;(void)a6; return sys_mremap();
 }
 static int64_t wrap_prlimit(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
-    (void)a1;(void)a2;(void)a3;(void)a4;(void)a5;(void)a6; return sys_prlimit64();
+    (void)a5;(void)a6;
+    return sys_prlimit64((int)a1, (int)a2, (const void*)a3, (void*)a4);
 }
 static int64_t wrap_openat(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a5;(void)a6; return sys_openat((int)a1, (const char*)a2, (int)a3, (int)a4);

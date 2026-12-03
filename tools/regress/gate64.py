@@ -285,6 +285,13 @@ def run_shell(img, smp, workdir):
         if "[DUP] RESULT: PASS" not in out:
             return fail("dup_test failed", serial, qlog.name)
 
+        # SYS-04b: link/readlink/mlock/madvise/sigprocmask/prlimit64 长尾探针。
+        out = kcmd("exec /bin/sys04b_test.elf", 25)
+        if out is None:
+            return fail("sys04b_test timeout", serial, qlog.name)
+        if "[SYS04B] RESULT: PASS" not in out:
+            return fail("sys04b_test failed", serial, qlog.name)
+
         # VFS open/mount：ENOENT 不分配 fd、节点 ops、ext2 别名挂载/卸载。
         out = kcmd("exec /bin/vfs_test64.elf", 25)
         if out is None:

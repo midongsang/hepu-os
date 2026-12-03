@@ -37,6 +37,7 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/udesk64.elf \
            $(BUILD_DIR)/statprobe.elf \
            $(BUILD_DIR)/dup_test.elf \
+           $(BUILD_DIR)/sys04b_test.elf \
            $(BUILD_DIR)/wait4_test.elf \
            $(BUILD_DIR)/select_test.elf \
            $(BUILD_DIR)/time_test.elf \
@@ -191,6 +192,14 @@ $(BUILD_DIR)/dup_test.o: $(USER_DIR)apps/dup_test.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(BUILD_DIR)/dup_test.elf: $(BUILD_DIR)/dup_test.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+
+# SYS-04b: link/readlink/mlock/madvise/sigprocmask/prlimit64 长尾探针
+$(BUILD_DIR)/sys04b_test.o: $(USER_DIR)apps/sys04b_test.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/sys04b_test.elf: $(BUILD_DIR)/sys04b_test.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 
