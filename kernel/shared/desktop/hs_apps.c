@@ -3940,6 +3940,8 @@ static void f_handle_key(int key)
  * 任务管理器
  * ========================================================================== */
 static hs_window_t *m_win = 0;
+/* 任务管理器尺寸一律跟 UI DPI 走；窗口尺寸只决定可用空间与列宽分配。 */
+static int m_u(int v) { return hs_ui_sx(v); }
 /* V0.13.46: 任务管理器结束进程按键状态 */
 static int m_tab = 0;            /* V0.59.4: 0=Processes 1=Devices */
 static int m_kill_mode = 0;      /* 0=普通, 1=输入PID */
@@ -3949,7 +3951,7 @@ static int m_tick = 0;
 /* V0.13.39: 实时曲线历史 (CPU 模拟 / 网络真实) */
 /* V0.59.6: 原来 72 —— 每个采样 2px, 曲线最宽只能画到 144px, 窗口 500 多像素宽的
  * 图形区永远只有右端一小截有颜色, 用户看到的就是"没有曲线"。按最宽图形区
- * (520 基准窗口 cw-MC(96)-MC(88) ≈ 316 基准单位 → 缩放后 ~470px) / 2px 取 288。 */
+ * (520 基准窗口 cw-m_u(96)-m_u(88) ≈ 316 基准单位 → 缩放后 ~470px) / 2px 取 288。 */
 #define M_HIST 288
 static int m_cpu_hist[M_HIST];
 static int m_rx_hist[M_HIST];
@@ -4040,23 +4042,93 @@ static void m_draw_curve(void *fb, int W, int H, int x, int y, int w, int h,
 
 static const char *const M_TAB_NAME[2] = {"Processes", "Devices"};
 
+/* 标签栏几何：绘制和点击共用，不再各算一套。 */
+typedef struct {
+    int cx, cw, ty, th, tw, gap;
+} m_tabs_geom_t;
+
+static void m_tabs_geom(hs_window_t *w, m_tabs_geom_t *g)
+{
+    if (!w || !g) return;
+    g->cx = w->x + m_u(6);
+    g->cw = w->width - m_u(12);
+    g->ty = w->y + m_u(26);
+    g->th = m_u(20);
+    g->gap = m_u(4);
+    g->tw = (g->cw - g->gap) / 2;
+}
+
+/* 进程/设备表列策略：固定最小宽度 + NAME 优先吃余量。
+ * COMPACT（<600 DIP）折叠 PRIO/CORE/TIME 三列，保留 PID/NAME/CPU/MEM/STATE。 */
+enum {
+    M_COL_PID = 0, M_COL_NAME, M_COL_CPU, M_COL_MEM,
+    M_COL_PRIO, M_COL_CORE, M_COL_TIME, M_COL_STATE, M_COL_COUNT
+};
+
+typedef struct {
+    int x[M_COL_COUNT], w[M_COL_COUNT];
+    int vis[M_COL_COUNT], nvis;
+    int aux;
+} m_table_geom_t;
+
+static void m_table_geom(hs_window_t *w, int cx, int cw, m_table_geom_t *g)
+{
+    static const int minw[M_COL_COUNT] = {34, 84, 44, 44, 38, 36, 46, 56};
+    static const int weight[M_COL_COUNT] = {0, 4, 1, 1, 1, 1, 1, 1};
+    if (!w || !g) return;
+
+    /* 未参与的列也先清零：调用方会一次性取出所有列坐标，
+     * COMPACT 下折叠列若保留栈上随机值，语义上仍是一次未初始化读取。 */
+    for (int c = 0; c < M_COL_COUNT; c++) {
+        g->x[c] = 0;
+        g->w[c] = 0;
+        g->vis[c] = 0;
+    }
+
+    g->aux = (w->width >= hs_ui_sx(600));
+    g->nvis = 0;
+    for (int c = 0; c < M_COL_COUNT; c++) {
+        if (!g->aux && (c == M_COL_PRIO || c == M_COL_CORE || c == M_COL_TIME)) continue;
+        g->vis[g->nvis++] = c;
+    }
+
+    int total_min = 0, total_weight = 0;
+    for (int k = 0; k < g->nvis; k++) {
+        int c = g->vis[k];
+        total_min += minw[c];
+        total_weight += weight[c];
+    }
+    int extra = cw - total_min;
+    if (extra < 0) extra = 0;
+
+    int used_weight = 0, x = cx;
+    for (int k = 0; k < g->nvis; k++) {
+        int c = g->vis[k];
+        int before = (total_weight > 0) ? extra * used_weight / total_weight : 0;
+        used_weight += weight[c];
+        int after = (total_weight > 0) ? extra * used_weight / total_weight : 0;
+        int wd = minw[c] + after - before;
+        g->x[c] = x;
+        g->w[c] = wd;
+        x += wd;
+    }
+}
+
 /* V0.59.4: 任务管理器内部标签栏。
  * 进程表下面原来硬接一整段 KERNEL SERVICES(驱动清单), 两种性质完全不同的内容
  * 挤在同一页 —— 进程一多就把驱动列表挤出去, 而且驱动清单混在进程表下面看着
  * 像"进程的一部分"。分成两页后各自有完整高度。 */
-static void m_draw_tabs(void *fb, int W, int H, hs_window_t *w, int cx, int cw, int y, int th)
+static void m_draw_tabs(void *fb, int W, int H, const m_tabs_geom_t *g)
 {
-    int gap = hs_win_k(w, 520, 4);
-    int tw = (cw - gap) / 2;
+    int fs = m_u(11);
     for (int i = 0; i < 2; i++) {
-        int tx = cx + i * (tw + gap);
+        int tx = g->cx + i * (g->tw + g->gap);
         int on = (m_tab == i);
-        gfx64_fill_rounded_rect(tx, y, tw, th, hs_win_k(w, 520, 4),
+        gfx64_fill_rounded_rect(tx, g->ty, g->tw, g->th, m_u(4),
                                 on ? g_shell.colors.accent : g_shell.colors.panel_bg);
-        int lw = (int)font64_get_string_width(M_TAB_NAME[i], hs_win_k(w, 520, 11));
-        font64_draw_string(fb, W, H, tx + (tw - lw) / 2, y + hs_win_k(w, 520, 4),
-                           M_TAB_NAME[i], on ? 0xFFFFFF : g_shell.colors.panel_fg,
-                           hs_win_k(w, 520, 11));
+        int lw = (int)font64_get_string_width(M_TAB_NAME[i], fs);
+        font64_draw_string(fb, W, H, tx + (g->tw - lw) / 2, g->ty + m_u(4),
+                           M_TAB_NAME[i], on ? 0xFFFFFF : g_shell.colors.panel_fg, fs);
     }
 }
 
@@ -4066,16 +4138,12 @@ int hs_taskmgr_click(int x, int y)
     if (!m_win || !m_win->visible) return 0;
     if (x < m_win->x || x > m_win->x + m_win->width) return 0;
     if (y < m_win->y || y > m_win->y + m_win->height) return 0;
-    int cx = m_win->x + hs_win_k(m_win, 520, 6);
-    int cw = m_win->width - hs_win_k(m_win, 520, 12);
-    int ty = m_win->y + hs_win_k(m_win, 520, 26);
-    int th = hs_win_k(m_win, 520, 20);
-    int gap = hs_win_k(m_win, 520, 4);
-    int tw = (cw - gap) / 2;
-    if (y >= ty && y <= ty + th) {
+    m_tabs_geom_t tg;
+    m_tabs_geom(m_win, &tg);
+    if (y >= tg.ty && y <= tg.ty + tg.th) {
         for (int i = 0; i < 2; i++) {
-            int tx = cx + i * (tw + gap);
-            if (x >= tx && x <= tx + tw) {
+            int tx = tg.cx + i * (tg.tw + tg.gap);
+            if (x >= tx && x <= tx + tg.tw) {
                 if (m_tab != i) { m_tab = i; m_scroll = 0; }
                 return 1;
             }
@@ -4087,20 +4155,18 @@ int hs_taskmgr_click(int x, int y)
 static void m_render(hs_window_t *w)
 {
     void *fb = gfx64_get_framebuffer();
-    /* 内容按窗口自身尺寸缩放(基准 520x380)。列偏移 c_name/c_cpu/c_mem/c_state
-     * 也走同一个比例, 这样放大后表头与数据行仍然共用一组列位置 —— 比例字体下
-     * 靠空格拼字符串对齐必然随位数漂移, 只有共用列偏移才稳。 */
-#define MC(v) hs_win_k(w, 520, v)
+    /* 字号、行高、内边距只跟 UI DPI 走；窗口宽高只决定表格列宽和可视行数。
+     * 表头与数据行共用 m_table_geom 算出的列矩形，比例字体下不会随数值漂移。 */
     int W = g_shell.screen_width, H = g_shell.screen_height;
-    int cx = w->x + MC(6), cy = w->y + MC(26);
-    int cw = w->width - MC(12);
+    int cx = w->x + m_u(6), cy = w->y + m_u(26);
+    int cw = w->width - m_u(12);
 
     /* V0.59.2: 打开本帧的裁剪区, 内容溢出时右侧出现滑块。
      * 可滚量用上一帧量出的内容末尾算 —— 内容高度每帧变化很小, 差一帧无感,
      * 但省掉了"先算一遍高度再画一遍"的两趟遍历。 */
     int vtop_bak = m_vtop, vbot_bak = m_vbot;
-    m_vtop = w->y + MC(50);   /* 标签栏之下: 标题栏 -> 标签栏 -> 内容 */
-    m_vbot = w->y + w->height - MC(26);   /* 提示条占 MC(16), 再留 10 的呼吸 */
+    m_vtop = w->y + m_u(50);   /* 标签栏之下: 标题栏 -> 标签栏 -> 内容 */
+    m_vbot = w->y + w->height - m_u(26);   /* 提示条占 m_u(16), 再留 10 的呼吸 */
     {
         int maxs = m_content_bottom - m_vbot;
         if (maxs < 0) maxs = 0;
@@ -4114,8 +4180,10 @@ static void m_render(hs_window_t *w)
 
     /* V0.59.4: 标签栏固定在窗口顶部, 不随内容滚动 —— 所以直接调绘制函数,
      * 不走 m_text_c/m_bar_c 那层(那层会套滚动偏移还会按内容裁剪区裁掉它)。 */
-    m_draw_tabs(fb, W, H, w, cx, cw, w->y + MC(26), MC(20));
-    cy = w->y + MC(54);
+    m_tabs_geom_t tg;
+    m_tabs_geom(w, &tg);
+    m_draw_tabs(fb, W, H, &tg);
+    cy = w->y + m_u(54);
 
     char tmp[16];   /* V0.59.4: 提到两页外面, 提示条(页外)也用 */
 
@@ -4153,8 +4221,8 @@ static void m_render(hs_window_t *w)
         } else {
             strcpy(l1 + hs_strlen(l1), "--");
         }
-        m_text_c(fb, W, H, cx, cy, l1, g_shell.colors.text_secondary, MC(11));
-        cy += MC(16);
+        m_text_c(fb, W, H, cx, cy, l1, g_shell.colors.text_secondary, m_u(11));
+        cy += m_u(16);
     }
 
     char tmp[16];
@@ -4171,13 +4239,13 @@ static void m_render(hs_window_t *w)
         hs_itoa((int)(pit64_get_ms() / 1000), tmp);
         strcpy(ub + hs_strlen(ub), tmp);
         strcpy(ub + hs_strlen(ub), "s");
-        int uw = (int)font64_get_string_width(ub, MC(11));
-        m_text_c(fb, W, H, cx + cw - uw - MC(12), cy, ub, g_shell.colors.text_secondary, MC(11));
-        cy += MC(16);
+        int uw = (int)font64_get_string_width(ub, m_u(11));
+        m_text_c(fb, W, H, cx + cw - uw - m_u(12), cy, ub, g_shell.colors.text_secondary, m_u(11));
+        cy += m_u(16);
     }
 
     m_bar_c(cx, cy, cw, 1, g_shell.colors.border);
-    cy += MC(8);
+    cy += m_u(8);
 
     /* V0.59.3: 四条视图, 同宽同高、左端对齐; 左侧"名称 + 当前值"固定列宽,
      * 数字紧贴图形。内存不再只有文字 —— 它和 CPU/网络一样有自己的时间序列。
@@ -4208,38 +4276,38 @@ static void m_render(hs_window_t *w)
         m_hist_push(m_rx_hist, (int)(nrxr / 1024));
         m_hist_push(m_tx_hist, (int)(ntxr / 1024));
 
-        int gh = MC(22);
-        int gx = cx + MC(96);
-        int gw = cw - MC(96) - MC(88);   /* V0.59.4: 收窄, 右侧留白不顶边 */
+        int gh = m_u(22);
+        int gx = cx + m_u(96);
+        int gw = cw - m_u(96) - m_u(88);   /* V0.59.4: 收窄, 右侧留白不顶边 */
         char v[20];
 
-        m_text_c(fb, W, H, cx, cy, "CPU", g_shell.colors.text_secondary, MC(11));
+        m_text_c(fb, W, H, cx, cy, "CPU", g_shell.colors.text_secondary, m_u(11));
         hs_itoa(cpu, tmp); strcpy(v, tmp); strcpy(v + hs_strlen(v), "%");
-        m_text_c(fb, W, H, cx + MC(46), cy, v, 0x52C41A, MC(11));
+        m_text_c(fb, W, H, cx + m_u(46), cy, v, 0x52C41A, m_u(11));
         m_draw_curve(fb, W, H, gx, cy, gw, gh, m_cpu_hist, 0x52C41A, 100);
-        cy += MC(26);
+        cy += m_u(26);
 
-        m_text_c(fb, W, H, cx, cy, "MEM", g_shell.colors.text_secondary, MC(11));
+        m_text_c(fb, W, H, cx, cy, "MEM", g_shell.colors.text_secondary, m_u(11));
         hs_itoa(mpu, tmp); strcpy(v, tmp); strcpy(v + hs_strlen(v), "%");
-        m_text_c(fb, W, H, cx + MC(46), cy, v, 0x9C6ADE, MC(11));
+        m_text_c(fb, W, H, cx + m_u(46), cy, v, 0x9C6ADE, m_u(11));
         m_draw_curve(fb, W, H, gx, cy, gw, gh, m_mem_hist, 0x9C6ADE, 100);
-        cy += MC(26);
+        cy += m_u(26);
 
-        m_text_c(fb, W, H, cx, cy, "RX", g_shell.colors.text_secondary, MC(11));
+        m_text_c(fb, W, H, cx, cy, "RX", g_shell.colors.text_secondary, m_u(11));
         hs_itoa((int)(nrxr / 1024), tmp); strcpy(v, tmp); strcpy(v + hs_strlen(v), "K");
-        m_text_c(fb, W, H, cx + MC(46), cy, v, 0x4A9EEC, MC(11));
+        m_text_c(fb, W, H, cx + m_u(46), cy, v, 0x4A9EEC, m_u(11));
         m_draw_curve(fb, W, H, gx, cy, gw, gh, m_rx_hist, 0x4A9EEC, 256);
-        cy += MC(26);
+        cy += m_u(26);
 
-        m_text_c(fb, W, H, cx, cy, "TX", g_shell.colors.text_secondary, MC(11));
+        m_text_c(fb, W, H, cx, cy, "TX", g_shell.colors.text_secondary, m_u(11));
         hs_itoa((int)(ntxr / 1024), tmp); strcpy(v, tmp); strcpy(v + hs_strlen(v), "K");
-        m_text_c(fb, W, H, cx + MC(46), cy, v, 0xE0A44E, MC(11));
+        m_text_c(fb, W, H, cx + m_u(46), cy, v, 0xE0A44E, m_u(11));
         m_draw_curve(fb, W, H, gx, cy, gw, gh, m_tx_hist, 0xE0A44E, 256);
-        cy += MC(20);   /* V0.59.4: 最后一条曲线与 THREADS 之间留开, 否则贴着 */
+        cy += m_u(20);   /* V0.59.4: 最后一条曲线与 THREADS 之间留开, 否则贴着 */
     }
 
     m_bar_c(cx, cy, cw, 1, g_shell.colors.border);
-    cy += MC(6);
+    cy += m_u(6);
 
     /* V0.59.3: THREADS 是计数不是占用率, 压成一行小注放在视图下方。 */
     {
@@ -4262,11 +4330,11 @@ static void m_render(hs_window_t *w)
             strcpy(tbuf + hs_strlen(tbuf), "  last exit tid ");
             hs_itoa(xf, tmp); strcpy(tbuf + hs_strlen(tbuf), tmp);
         }
-        m_text_c(fb, W, H, cx, cy, tbuf, g_shell.colors.text_secondary, MC(11));
-        cy += MC(19);
+        m_text_c(fb, W, H, cx, cy, tbuf, g_shell.colors.text_secondary, m_u(11));
+        cy += m_u(19);
     }
     /* V0.59.4: THREADS 行与表头之间加一条分隔线, 免得计数行和表格粘在一起 */
-    m_bar_c(cx, cy - MC(4), cw, 1, hs_apps_mix(g_shell.colors.panel_bg, 0xFFFFFF, 9));
+    m_bar_c(cx, cy - m_u(4), cw, 1, hs_apps_mix(g_shell.colors.panel_bg, 0xFFFFFF, 9));
 
     /* 表头 (V0.13.46: 加PID与状态列)
      * V0.57.1: 改成分列绘制。旧实现把表头和整行都拼成一个含空格的字符串再一次性画,
@@ -4276,27 +4344,31 @@ static void m_render(hs_window_t *w)
      * 窗口被别的面板遮住时直接看不见。NAME 最长 12 字符(~84px), CPU 最长 "100%"(~28px)。 */
     /* V0.59.5: 加 PRIO / CORE / TIME 三列 —— 原来只有 PID/NAME/CPU/MEM/STATE,
      * 优先级、进程落在哪颗核、累计跑了多久这三个数据 process64 里都有, 界面没带出来。 */
-    int c_pid = cx;
-    int c_name = cx + MC(38);
-    int c_cpu = cx + MC(150);
-    int c_mem = cx + MC(196);
-    int c_prio = cx + MC(232);
-    int c_core = cx + MC(268);
-    int c_time = cx + MC(302);
-    int c_state = cx + MC(352);
+    m_table_geom_t mg;
+    m_table_geom(w, cx, cw, &mg);
+    int c_pid = mg.x[M_COL_PID];
+    int c_name = mg.x[M_COL_NAME];
+    int c_cpu = mg.x[M_COL_CPU];
+    int c_mem = mg.x[M_COL_MEM];
+    int c_prio = mg.x[M_COL_PRIO];
+    int c_core = mg.x[M_COL_CORE];
+    int c_time = mg.x[M_COL_TIME];
+    int c_state = mg.x[M_COL_STATE];
     int m_table_top = cy;
     {
         uint32_t hc = g_shell.colors.text_secondary;
-        m_text_c(fb, W, H, c_pid, cy, "PID", hc, MC(10));
-        m_text_c(fb, W, H, c_name, cy, "NAME", hc, MC(10));
-        m_text_c(fb, W, H, c_cpu, cy, "CPU", hc, MC(10));
-        m_text_c(fb, W, H, c_mem, cy, "MEM", hc, MC(10));
-        m_text_c(fb, W, H, c_prio, cy, "PRIO", hc, MC(10));
-        m_text_c(fb, W, H, c_core, cy, "CORE", hc, MC(10));
-        m_text_c(fb, W, H, c_time, cy, "TIME", hc, MC(10));
-        m_text_c(fb, W, H, c_state, cy, "STATE", hc, MC(10));
+        m_text_c(fb, W, H, c_pid, cy, "PID", hc, m_u(10));
+        m_text_c(fb, W, H, c_name, cy, "NAME", hc, m_u(10));
+        m_text_c(fb, W, H, c_cpu, cy, "CPU", hc, m_u(10));
+        m_text_c(fb, W, H, c_mem, cy, "MEM", hc, m_u(10));
+        if (mg.aux) {
+            m_text_c(fb, W, H, c_prio, cy, "PRIO", hc, m_u(10));
+            m_text_c(fb, W, H, c_core, cy, "CORE", hc, m_u(10));
+            m_text_c(fb, W, H, c_time, cy, "TIME", hc, m_u(10));
+        }
+        m_text_c(fb, W, H, c_state, cy, "STATE", hc, m_u(10));
     }
-    cy += MC(14);
+    cy += m_u(14);
 
     /* V0.13.39: 真实用户进程 + 内核进程, CPU 降序 */
     extern int user_process_list(void *list, int max);
@@ -4324,38 +4396,40 @@ static void m_render(hs_window_t *w)
             if (procs[i].pid >= 100 && procs[i].state == 0) col = 0x52C41A;
 
             hs_itoa(procs[i].pid, tmp2);
-            m_text_c(fb, W, H, c_pid, cy, tmp2, col, MC(11));
+            m_text_c(fb, W, H, c_pid, cy, tmp2, col, m_u(11));
 
             char nmbuf[16];
             int nl = 0;
             while (procs[i].name[nl] && nl < 12) { nmbuf[nl] = procs[i].name[nl]; nl++; }
             nmbuf[nl] = 0;
-            m_text_c(fb, W, H, c_name, cy, nmbuf, col, MC(11));
+            m_text_c(fb, W, H, c_name, cy, nmbuf, col, m_u(11));
 
             hs_itoa(procs[i].cpu_usage, tmp2);
             strcpy(tmp2 + hs_strlen(tmp2), "%");
-            m_text_c(fb, W, H, c_cpu, cy, tmp2, col, MC(11));
+            m_text_c(fb, W, H, c_cpu, cy, tmp2, col, m_u(11));
 
             hs_itoa(procs[i].mem_usage, tmp2);
             strcpy(tmp2 + hs_strlen(tmp2), "K");   /* V0.59.5: 补单位, 原来光一个数字 */
-            m_text_c(fb, W, H, c_mem, cy, tmp2, col, MC(11));
+            m_text_c(fb, W, H, c_mem, cy, tmp2, col, m_u(11));
 
-            /* V0.59.5: 优先级 / 所在核 / 累计运行时间 */
-            hs_itoa(procs[i].priority, tmp2);
-            m_text_c(fb, W, H, c_prio, cy, tmp2, col, MC(11));
-            hs_itoa(procs[i].core, tmp2);
-            m_text_c(fb, W, H, c_core, cy, tmp2, col, MC(11));
-            {
-                /* runtime 是累计 tick, 按 100Hz 折算: 一分钟以内显示秒, 以上显示分 */
-                uint64_t secs = procs[i].runtime / 100ULL;
-                if (secs < 60) {
-                    hs_uitoa64(secs, tmp2);
-                    strcpy(tmp2 + hs_strlen(tmp2), "s");
-                } else {
-                    hs_uitoa64(secs / 60ULL, tmp2);
-                    strcpy(tmp2 + hs_strlen(tmp2), "m");
+            /* V0.59.5: 优先级 / 所在核 / 累计运行时间；COMPACT 下折叠这三列 */
+            if (mg.aux) {
+                hs_itoa(procs[i].priority, tmp2);
+                m_text_c(fb, W, H, c_prio, cy, tmp2, col, m_u(11));
+                hs_itoa(procs[i].core, tmp2);
+                m_text_c(fb, W, H, c_core, cy, tmp2, col, m_u(11));
+                {
+                    /* runtime 是累计 tick, 按 100Hz 折算: 一分钟以内显示秒, 以上显示分 */
+                    uint64_t secs = procs[i].runtime / 100ULL;
+                    if (secs < 60) {
+                        hs_uitoa64(secs, tmp2);
+                        strcpy(tmp2 + hs_strlen(tmp2), "s");
+                    } else {
+                        hs_uitoa64(secs / 60ULL, tmp2);
+                        strcpy(tmp2 + hs_strlen(tmp2), "m");
+                    }
+                    m_text_c(fb, W, H, c_time, cy, tmp2, col, m_u(11));
                 }
-                m_text_c(fb, W, H, c_time, cy, tmp2, col, MC(11));
             }
 
             /* V0.57.1: 内核线程标 "kthr" 而不是混在 "sys" 里 —— idle/kbeat 这类线程
@@ -4366,23 +4440,22 @@ static void m_render(hs_window_t *w)
             if (procs[i].pid == 0) { st = "sys"; scol = g_shell.colors.text_secondary; }
             else if (procs[i].pid >= 100 && procs[i].state == 0) { st = "RUN"; scol = 0x52C41A; }
             else if (procs[i].pid >= 100) { st = "idle"; scol = g_shell.colors.text_secondary; }
-            m_text_c(fb, W, H, c_state, cy, st, scol, MC(11));
+            m_text_c(fb, W, H, c_state, cy, st, scol, m_u(11));
 
             /* V0.59.4: 行分隔线 —— 没有它, 进程行只是一列列文字, 不像表格 */
-            m_bar_c(cx, cy + MC(15), cw, 1,
+            m_bar_c(cx, cy + m_u(15), cw, 1,
                     hs_apps_mix(g_shell.colors.panel_bg, 0xFFFFFF, 9));
-            cy += MC(17);
+            cy += m_u(17);
         }
 
         /* V0.59.5: 列竖线。只有横线时表格读起来还是"一段段的文字", 竖线把列切开。 */
         {
-            int vb = cy - MC(2);
+            int vb = cy - m_u(2);
             uint32_t vcol = hs_apps_mix(g_shell.colors.panel_bg, 0xFFFFFF, 18);
-            int vx[7] = { c_name - MC(6), c_cpu - MC(7), c_mem - MC(7),
-                          c_prio - MC(7), c_core - MC(7), c_time - MC(7), c_state - MC(8) };
-            for (int vi = 0; vi < 7; vi++) {
+            for (int vi = 1; vi < mg.nvis; vi++) {
+                int vx = mg.x[mg.vis[vi]] - m_u(6);
                 if (vb > m_table_top)
-                    m_bar_c(vx[vi], m_table_top, 1, vb - m_table_top, vcol);
+                    m_bar_c(vx, m_table_top, 1, vb - m_table_top, vcol);
             }
         }
     }
@@ -4396,37 +4469,37 @@ static void m_render(hs_window_t *w)
         drv_desc_t *ds[DRV_MAX_COUNT];
         int dn = drv_get_all(ds, DRV_MAX_COUNT);
         int dc_name = cx;
-        int dc_state = cx + MC(210);
+        int dc_state = cx + cw - m_u(180);
 
-        m_text_c(fb, W, H, dc_name, cy, "DRIVER", g_shell.colors.text_secondary, MC(10));
-        m_text_c(fb, W, H, dc_state, cy, "STATE", g_shell.colors.text_secondary, MC(10));
+        m_text_c(fb, W, H, dc_name, cy, "DRIVER", g_shell.colors.text_secondary, m_u(10));
+        m_text_c(fb, W, H, dc_state, cy, "STATE", g_shell.colors.text_secondary, m_u(10));
         {
             char pb[32]; char t9[16];
             strcpy(pb, "PROC ");
             hs_itoa(process64_get_count(), t9); strcpy(pb + hs_strlen(pb), t9);
             strcpy(pb + hs_strlen(pb), "  DRV ");
             hs_itoa(drv_get_count(), t9); strcpy(pb + hs_strlen(pb), t9);
-            int pw2 = (int)font64_get_string_width(pb, MC(10));
-            m_text_c(fb, W, H, cx + cw - pw2 - MC(12), cy, pb, g_shell.colors.text_secondary, MC(10));
+            int pw2 = (int)font64_get_string_width(pb, m_u(10));
+            m_text_c(fb, W, H, cx + cw - pw2 - m_u(12), cy, pb, g_shell.colors.text_secondary, m_u(10));
         }
         int d_table_top = cy;
-        cy += MC(13);
+        cy += m_u(13);
         m_bar_c(cx, cy, cw, 1, g_shell.colors.border);
-        cy += MC(4);
+        cy += m_u(4);
 
         for (int i = 0; i < dn; i++) {
             int stt = (int)ds[i]->state;
             const char *nm = ds[i]->name ? ds[i]->name : "?";
-            m_text_c(fb, W, H, dc_name, cy, nm, g_shell.colors.window_fg, MC(11));
+            m_text_c(fb, W, H, dc_name, cy, nm, g_shell.colors.window_fg, m_u(11));
             m_text_c(fb, W, H, dc_state, cy,
-                     (stt >= 0 && stt < 6) ? svc_state2[stt] : "?", g_shell.colors.window_fg, MC(11));
+                     (stt >= 0 && stt < 6) ? svc_state2[stt] : "?", g_shell.colors.window_fg, m_u(11));
             /* 行分隔: 极淡的线, 只为了把行从"一堆文字"变成"一张表" */
-            m_bar_c(cx, cy + MC(15), cw, 1, hs_apps_mix(g_shell.colors.panel_bg, 0xFFFFFF, 9));
-            cy += MC(17);
+            m_bar_c(cx, cy + m_u(15), cw, 1, hs_apps_mix(g_shell.colors.panel_bg, 0xFFFFFF, 9));
+            cy += m_u(17);
         }
         /* V0.59.5: 设备表也切一条列竖线 */
-        if (cy - MC(2) > d_table_top)
-            m_bar_c(dc_state - MC(8), d_table_top, 1, cy - MC(2) - d_table_top,
+        if (cy - m_u(2) > d_table_top)
+            m_bar_c(dc_state - m_u(8), d_table_top, 1, cy - m_u(2) - d_table_top,
                     hs_apps_mix(g_shell.colors.panel_bg, 0xFFFFFF, 18));
     }
 
@@ -4437,31 +4510,30 @@ static void m_render(hs_window_t *w)
     m_vtop = vtop_bak;
     m_vbot = vbot_bak;
     {
-        int maxs = m_content_bottom - (w->y + w->height - MC(26));
+        int maxs = m_content_bottom - (w->y + w->height - m_u(26));
         if (maxs > 0) {
             /* 滑块离右边框留 10, 否则 3px 宽会压在描边上 */
-            hs_scrollbar_draw(w->x + w->width - MC(10), w->y + MC(34),
-                              w->height - MC(60), m_scroll, maxs);
+            hs_scrollbar_draw(w->x + w->width - m_u(10), w->y + m_u(34),
+                              w->height - m_u(60), m_scroll, maxs);
         }
     }
 
     /* V0.13.46: 结束进程提示条 (V0.56.2: 固定贴窗口底部, 不再跟随列表溢出) */
-    cy = w->y + w->height - MC(16);
+    cy = w->y + w->height - m_u(16);
     if (m_kill_mode) {
         char kbuf[48];
         strcpy(kbuf, "End PID: ");
         hs_itoa(m_kill_pid, tmp);
         strcpy(kbuf + hs_strlen(kbuf), tmp);
         strcpy(kbuf + hs_strlen(kbuf), " (Enter=end, Esc=cancel)");
-        m_text_c(fb, W, H, cx, cy, kbuf, 0xE0A44E, MC(10));
+        m_text_c(fb, W, H, cx, cy, kbuf, 0xE0A44E, m_u(10));
     } else if (m_tab == 0) {
         m_text_c(fb, W, H, cx, cy, "K + PID ends a process   ·   arrows switch page",
-                           g_shell.colors.text_secondary, MC(10));
+                           g_shell.colors.text_secondary, m_u(10));
     } else {
         m_text_c(fb, W, H, cx, cy, "Drivers registered with the driver framework",
-                           g_shell.colors.text_secondary, MC(10));
+                           g_shell.colors.text_secondary, m_u(10));
     }
-#undef MC
 }
 
 
@@ -4561,10 +4633,10 @@ static void m_kill_do(void)
 
 static hs_window_t *e_win = 0;
 
-/* 编辑器内容按窗口自身尺寸缩放(基准 640x440) */
-static int e_sc(int v) { return hs_win_k(e_win, 640, v); }
-#define EC(v) e_sc(v)
-static int ed_line_h(void) { return e_sc(ED_LINE_H); }
+/* 编辑器字号/行高/边距只跟 UI DPI 走；窗口宽度只决定一屏显示多少列。 */
+static int ed_u(int v) { return hs_ui_sx(v); }
+#define EC(v) ed_u(v)
+static int ed_line_h(void) { return ed_u(ED_LINE_H); }
 static char e_buf[ED_CAP + 1];
 static int  e_len = 0;
 static int  e_cur = 0;
@@ -5039,8 +5111,8 @@ void hs_apps_handle_wheel(int delta)
      * 之前这里没有分支, 滚轮到任务管理器会被最后一段终端逻辑吃掉, 表现是
      * "在任务管理器上滚轮, 终端在滚"。 */
     if (m_win && m_win->visible && foc == m_win) {
-        int step = hs_win_k(m_win, 520, 18);
-        int maxs = m_content_bottom - (m_win->y + m_win->height - hs_win_k(m_win, 520, 26));
+        int step = m_u(18);
+        int maxs = m_content_bottom - (m_win->y + m_win->height - m_u(26));
         if (maxs < 0) maxs = 0;
         if (delta > 0) m_scroll -= step;
         else if (delta < 0) m_scroll += step;
