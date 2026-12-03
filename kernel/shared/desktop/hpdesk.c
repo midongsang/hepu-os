@@ -84,6 +84,31 @@ static void hs_icon_store(int x, int y, int size, uint32_t color);
 static void hs_icon_info(int x, int y, int size, uint32_t color);
 void hs_icon_media(int x, int y, int size, uint32_t color);
 void hs_icon_file(int x, int y, int size, uint32_t color);
+static void hs_icon_bmp(int x, int y, int size, uint32_t color, const uint32_t *bits);
+
+/* 窗口标题栏图标：统一使用用户提供的 32x32 线性图标位图集（hs_icons_data.h）。
+ * 之前标题栏走一套自绘矢量图标，和侧边栏的应用抽屉不是同一套造型，用户能直接
+ * 看出不一致。这里按应用标题映射到同一套图标，尺寸缩小到标题栏的 18px。 */
+static const uint32_t *hs_window_icon_bits(const char *title)
+{
+    if (!title) return hs_ico_menu;
+    if (strcmp(title, "Terminal") == 0)       return hs_ico_menu_bar;
+    if (strcmp(title, "Files") == 0)          return hs_ico_home_v2;
+    if (strcmp(title, "Browser") == 0)        return hs_ico_search;
+    if (strcmp(title, "Settings") == 0)       return hs_ico_settings;
+    if (strcmp(title, "Editor") == 0)         return hs_ico_mail;
+    if (strcmp(title, "Calculator") == 0)     return hs_ico_add;
+    if (strcmp(title, "Notes") == 0)          return hs_ico_doc_list;
+    if (strcmp(title, "Task Manager") == 0)   return hs_ico_clock;
+    if (strcmp(title, "App Store") == 0)      return hs_ico_grid_all;
+    if (strcmp(title, "Device Manager") == 0) return hs_ico_sliders;
+    if (strcmp(title, "Disk Manager") == 0)   return hs_ico_download;
+    if (strcmp(title, "Log Viewer") == 0)     return hs_ico_read;
+    if (strcmp(title, "Image") == 0)          return hs_ico_photo;
+    if (strcmp(title, "Viewer") == 0)         return hs_ico_photo;
+    if (strcmp(title, "About") == 0)          return hs_ico_person;
+    return hs_ico_menu;
+}
 
 /* V0.13.10: 天气数据 (真实网络拉取, 渲染层消费) */
 static char g_weather_temp[8];
@@ -3568,32 +3593,10 @@ void hs_window_render_all(void)
             void *fb = hs_get_framebuffer();
             uint32_t tc = g_shell.colors.window_fg;
             int tx = w->x + 8;
-            /* 浮动窗口标题栏左侧应用图标(单色矢量) */
+            /* 浮动窗口标题栏左侧应用图标：与侧边栏应用抽屉共用用户图标位图集。 */
             if (w->type == HS_WINDOW_FLOATING) {
-                if (strcmp(w->title, "Terminal") == 0)
-                    hs_icon_terminal(w->x + hs_sx(5), w->y + hs_sy(4), hs_s(16), tc);
-                else if (strcmp(w->title, "Files") == 0)
-                    hs_icon_folder(w->x + hs_sx(5), w->y + hs_sy(4), hs_s(16), tc);
-                else if (strcmp(w->title, "Task Manager") == 0)
-                    hs_icon_task(w->x + hs_sx(5), w->y + hs_sy(4), hs_s(16), tc);
-                else if (strcmp(w->title, "Settings") == 0)
-                    hs_icon_settings(w->x + hs_sx(5), w->y + hs_sy(4), hs_s(16), tc);
-                else if (strcmp(w->title, "Device Manager") == 0)
-                    hs_icon_info(w->x + hs_sx(5), w->y + hs_sy(4), hs_s(16), tc);
-                else if (strcmp(w->title, "Disk Manager") == 0)
-                    hs_icon_store(w->x + hs_sx(5), w->y + hs_sy(4), hs_s(16), tc);
-                else if (strcmp(w->title, "Log Viewer") == 0)
-                    hs_icon_doc(w->x + hs_sx(5), w->y + hs_sy(4), hs_s(16), tc);
-                else if (strcmp(w->title, "Calculator") == 0)
-                    hs_icon_calc(w->x + hs_sx(5), w->y + hs_sy(4), hs_s(16), tc);
-                else if (strcmp(w->title, "Editor") == 0)
-                    hs_icon_editor(w->x + hs_sx(5), w->y + hs_sy(4), hs_s(16), tc);
-                else if (strcmp(w->title, "Browser") == 0)
-                    hs_icon_browser(w->x + hs_sx(5), w->y + hs_sy(4), hs_s(16), tc);
-                else if (strcmp(w->title, "App Store") == 0)
-                    hs_icon_store(w->x + hs_sx(5), w->y + hs_sy(4), hs_s(16), tc);
-                else if (strcmp(w->title, "About") == 0)
-                    hs_icon_info(w->x + hs_sx(5), w->y + hs_sy(4), hs_s(16), tc);
+                hs_icon_bmp(w->x + hs_sx(4), w->y + hs_sy(3), hs_s(18),
+                            tc, hs_window_icon_bits(w->title));
                 tx = w->x + hs_sx(26);
             }
             /* 标题过长时截断, 避免压住右侧窗口按钮 */
@@ -6622,13 +6625,15 @@ static void hs_sidebar_render(void)
         void *fbc = hs_get_framebuffer();
         int hw = hs_sx(16), hh = hs_sy(104);
         int hx = sx, hy = sy + sh / 2 - hh / 2;
-        /* 把手固定用浅紫：强调色来自壁纸取色，深色壁纸下会被取成近黑，
-         * 混白也不够（实测仍只剩一道暗影），所以这里不走主题色。 */
-        hs_fill_rounded_rect(hx, hy, hw, hh, hs_s(7), 0xFFE7E3F6u);
-        hs_draw_rounded_rect(hx, hy, hw, hh, hs_s(7), 0xFFB9B2D6u);
+        /* 把手继承主题表面色，不再固定浅紫。之前浅紫和纸面/深色主题都对不上，
+         * 截图里左侧会像一条突兀的色块；现在与标题栏同色，边框和箭头走主题前景。 */
+        hs_fill_rounded_rect(hx, hy, hw, hh, hs_s(7),
+                                g_shell.colors.titlebar_bg | 0xFF000000u);
+        hs_draw_rounded_rect(hx, hy, hw, hh, hs_s(7),
+                                g_shell.colors.border | 0xFF000000u);
         font64_draw_string(fbc, g_shell.screen_width, g_shell.screen_height,
                            hx + hs_sx(5), hy + hh / 2 - hs_sy(9), ">",
-                           0xFF2A2A33u, hs_s(15));
+                           g_shell.colors.panel_fg, hs_s(15));
         return;
     }
 
