@@ -1,0 +1,12 @@
+[INIT] Initializing Hepu Desktop IPC...
+[INIT] Initializing Hepu Desktop services...
+[INIT] Initializing Hepu Desktop extras...
+[DESKTOP64] Desktop initialized: 1920x1080
+[Hepu Desktop] config: 3 sections, background=0xf0ebe0
+[NOTIFY] Welcome to Hepu OS: Hepu Desktop loaded
+[FONT64] full OpenMono Nerd loaded from /fonts (0x329A88 bytes)
+[Autostart] fontdemo
+[FONT64] terminal.conf font-family=OpenMono Nerd
+[Hepu Desktop] Initialized (1920x1080)
+[DESKTOP64] Hepu Desktop started via desk_registry
+[DESKTOP64] Desktop running with mouse support

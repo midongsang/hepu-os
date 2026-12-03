@@ -12,6 +12,7 @@
 
 extern void serial_puts(uint16_t port, const char *s);
 #include "png64.h"
+#include "jpeg64.h"
 
 static int g_d_cpu = 0;
 static int g_d_hs_cpu = 0;
@@ -146,8 +147,14 @@ extern uint64_t mm_alloc_pages(uint32_t n);
 uint64_t pmm64_alloc_pages(uint64_t n) { return mm_alloc_pages((uint32_t)n); }
 
 /* 图片解码: png64.c 已真实编进 32 位(自含 inflate, 无外部依赖),
- * 这里只留 jpeg 的空壳 */
-void jpeg64_free(void *img)          { (void)img; }
+ * jpeg64.c 是 64 位专用实现，32 位不编入；这里明确返回失败，
+ * 避免 Files 缩略图路径出现未定义符号，也避免把“不支持”伪造成成功。 */
+int  jpeg64_decode(const uint8_t *data, int len, jpeg64_image_t *out)
+{
+    (void)data; (void)len; (void)out;
+    return -1;
+}
+void jpeg64_free(jpeg64_image_t *img) { (void)img; }
 
 
 /* OOBE(首次开机引导): 32 位已初始化过, 不再弹 */

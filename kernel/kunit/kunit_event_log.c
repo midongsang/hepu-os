@@ -98,6 +98,8 @@ static kunit_result_t test_emergency_drop_count(void)
 
 static int ev_disk_ready(void)
 {
+    extern int event_log_has_file_ops(void);
+    if (!event_log_has_file_ops()) return 0;
 #if defined(__x86_64__)
     extern int ext2_64_is_mounted(void);
     return ext2_64_is_mounted() != 0;

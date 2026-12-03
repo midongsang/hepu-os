@@ -1,0 +1,17 @@
+GATE: PASS
+BASE: d401ca7 + P0-2/P0-3 working tree changes
+DATE: 2026-12-03 20:35 +08
+
+[1/7] 构建 32 位: PASS (0 error)
+[2/7] 构建 64 位: PASS (0 error)
+[3/7] VFS 跨启动: PASS (写阶段 + 读阶段)
+[4/7] 带盘冒烟: PASS
+      p3-security: passed=2 failed=0 skipped=0
+      event-log/append_keeps_history: SKIP (ext2 backend unavailable)
+      event-log/rotation_creates_dot1: SKIP (ext2 backend unavailable)
+[5/7] kunit 连续 3 次启动: ALL PASS
+[6/7] 64 位运行时: PASS
+      GATE64-SHELL smp=1: PASS
+      GATE64-SHELL smp=2: PASS
+      GATE64-DESKTOP smp=2: PASS
+[7/7] GATE: PASS

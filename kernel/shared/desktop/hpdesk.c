@@ -3646,13 +3646,12 @@ void hs_window_render_all(void)
 }
 
 /* 设置窗口渲染回调 */
-/* 设置窗口内容按窗口实际宽度等比缩放(基准 460x430)。
+/* 设置窗口内容按 UI DPI 缩放，不跟窗口外框走；窗口放大只增加留白/可见区域。
  * 渲染与命中测试必须共用这一套公式, 否则点击会落空。 */
 static int hs_set_k(hs_window_t *w, int v)
 {
-    int kw = hs_win_k(w, 460, v);
-    int kh = (w && w->height > 0) ? v * w->height / 470 : v;
-    return kw < kh ? kw : kh;
+    (void)w;
+    return hs_sx(v);
 }
 #define SETK(v) hs_set_k(w, (v))
 

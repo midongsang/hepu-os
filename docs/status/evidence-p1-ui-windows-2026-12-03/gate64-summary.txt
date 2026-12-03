@@ -1,0 +1,4 @@
+command: bash tools/gate64.sh
+result: GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)
+captured: 2026-12-03 19:50 CST
+notes: 64-bit latest HEAD; desktop screenshot separately captured from test image with lock=0 and autostart=fontdemo

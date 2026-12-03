@@ -11,6 +11,11 @@ source_of_truth: docs/status/OPEN_BUGS.md, docs/planning/P1_ROUTE_2026-12-02.md
 
 > 输入：`OPEN_BUGS.md`（当前 P0 无阻塞，P1 有 9 项）、`P1_ROUTE_2026-12-02.md`、本轮 UI 改动。
 > 原则：先把“本轮改动真的过 64 位运行门禁”收口，再继续 P1 功能；不先铺新功能。
+>
+> 执行状态（2026-12-03 20:35）：
+> - **P0-1 已完成**：64 位桌面截图、标题栏裁切、串口摘录、`gate64` PASS 已进 `docs/status/evidence-p1-ui-windows-2026-12-03/`；此前 drv_mgr/404 Page Fault 本轮未复现，按“未复现保持备查”处理。
+> - **P0-2 已完成**：`bash tools/gate.sh` 已统一 32/64，最终全量 `GATE: PASS`；负向注入 `HEPU_GATE64_CMD=/tmp/hepu_fail64.sh` 得到 `GATE: FAIL`、退出码 1。
+> - **P0-3 第一轮完成**：Files、Settings 已从窗口比例改为 UI DPI 固定缩放；Files 780×500 打开态和 Settings 600×560 截图已补。Task Manager、Editor、Device/Disk/Log Manager 尚未解耦，三档分辨率截图仍待补。
 
 ## P0：本轮发布门槛（现在做）
 
