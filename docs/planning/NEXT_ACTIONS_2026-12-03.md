@@ -18,6 +18,7 @@ source_of_truth: docs/status/OPEN_BUGS.md, docs/planning/P1_ROUTE_2026-12-02.md
 > - **P0-3 第一轮完成**：Files、Settings 已从窗口比例改为 UI DPI 固定缩放；Files 780×500 打开态和 Settings 600×560 截图已补。用户指出的 Settings“460 宽内容整体居中、四周空一圈”已修成“左栏固定贴左、右侧卡片铺满”，32 位修复版截图已替换。Task Manager、Editor、Device/Disk/Log Manager 尚未解耦，三档分辨率截图仍待补。
 > - **P0-3 规范已落地**：新增 [WINDOW_LAYOUT_SYSTEM.md](../architecture/WINDOW_LAYOUT_SYSTEM.md)，登记窗口角色、尺寸分级、区域策略、应用默认/最小尺寸、最大化/全屏模式、命中同源、验收矩阵与迁移阶段；`VISUAL_SPEC` / `DESKTOP_SHELL` / `ARCHITECTURE_LAYERS` 已加交叉引用。下一步按规范 Phase 1 扩 `hs_ui` 盒模型并迁移应用。
 > - **P0-3 执行路线已拆**：新增 [WINDOW_LAYOUT_ROADMAP_2026-12-03.md](WINDOW_LAYOUT_ROADMAP_2026-12-03.md)，按 L1 布局基础层 → L2 应用策略表 → L3 Settings/Files 参考迁移 → L4/L5 其余应用 → L6 全屏 → L7 门禁排序；L1–L3 作为 P0-3 收口批次先做，L4/L5 可与 P1 内核主线交替。
+> - **P0-3 L1/L2 与 Settings/Files 参考路径已落地**：`hs_ui` 支持尺寸分级、双向 flex、min/max、折叠与滚动；应用策略表覆盖 Generic + 10 类窗口，窗口创建和拖拽缩放读取每窗口最小尺寸；Settings Appearance 几何/色板与 Files 树/列表分栏已改为绘制和命中同源。38 项 `hs_ui` 主机测试通过，32/64 构建与统一门禁 `GATE: PASS`，取证见 [evidence-window-layout-2026-12-03](../status/evidence-window-layout-2026-12-03/README.md)。Settings 其余页签、L4/L5 应用与 L6 全屏仍待推进。
 
 ## P0：本轮发布门槛（现在做）
 

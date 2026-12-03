@@ -20,7 +20,7 @@ mkdir -p "$OUT"
 
 CC=${CC:-gcc}
 CFLAGS="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-common -w"
-INC="-I$ARCH -I$ARCH/include -Ikernel/include -Ikernel/shared -Ikernel/shared/fs"
+INC="-I$ARCH -I$ARCH/include -Ikernel/include -Ikernel/shared -Ikernel/shared/fs -Ikernel/shared/desktop"
 
 PASS=0; FAIL=0
 ok()  { echo "  [ok]   $1"; PASS=$((PASS+1)); }
@@ -67,6 +67,9 @@ run_one elf "" tools/host-tests/elf_test.c $ARCH/elf64.c $ARCH/compat_gate.c
 
 # 5) hpdesk 窗口槽位分配/回收（回归：反复开关 32 次后槽位耗尽无法再开窗）
 run_one winslot "" tools/host-tests/winslot_test.c
+
+# 5a) hs_ui 布局基类（min/max、双向 flex、折叠、滚动、命中）
+run_one hs_ui "" tools/host-tests/hs_ui_layout_test.c kernel/shared/desktop/hs_ui.c
 
 # 5a) 电池图标状态映射（纯函数）
 #     QEMU 夹具只能造出 ABSENT/DECLARED——没有 AML 执行器进不了 VALID。

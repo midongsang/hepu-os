@@ -2419,6 +2419,55 @@ static void hs_window_auto_pos(int *x, int *y, int w, int h)
     g_wm.cascade_index = 0;
 }
 
+/* 应用窗口策略表：DIP 值。所有应用窗口的默认/最小尺寸从这里取，
+ * 不再在 hs_apps.c / hs_systools64.c / hpdesk.c 各写一组常数。 */
+static const hs_app_layout_spec_t g_app_layout_specs[] = {
+    { HS_APP_NONE,     "Generic",        640, 480, 320, 200, HS_FS_BIT_IMMERSIVE | HS_FS_BIT_CONTENT, 1 },
+    { HS_APP_SETTINGS, "Settings",       600, 560, 480, 440, 0,                                      1 },
+    { HS_APP_FILES,    "Files",          780, 500, 560, 360, HS_FS_BIT_IMMERSIVE,                   1 },
+    { HS_APP_TERMINAL, "Terminal",       720, 460, 480, 300, HS_FS_BIT_IMMERSIVE,                   1 },
+    { HS_APP_EDITOR,   "Editor",         820, 560, 600, 400, HS_FS_BIT_IMMERSIVE,                   1 },
+    { HS_APP_TASK,     "Task Manager",   680, 480, 560, 360, 0,                                      1 },
+    { HS_APP_IMAGE,    "Image",          680, 520, 400, 300, HS_FS_BIT_CONTENT,                     1 },
+    { HS_APP_VIEWER,   "Viewer",         600, 480, 420, 320, HS_FS_BIT_CONTENT,                     1 },
+    { HS_APP_DEVMGR,   "Device Manager", 720, 520, 600, 400, 0,                                      1 },
+    { HS_APP_DISKMGR,  "Disk Manager",   720, 540, 600, 400, 0,                                      1 },
+    { HS_APP_LOGVIEW,  "Log Viewer",     780, 540, 600, 400, HS_FS_BIT_IMMERSIVE,                   1 },
+};
+
+const hs_app_layout_spec_t *hs_app_layout_spec_get(int app_id)
+{
+    for (unsigned i = 0; i < sizeof(g_app_layout_specs) / sizeof(g_app_layout_specs[0]); i++) {
+        if (g_app_layout_specs[i].app_id == app_id) return &g_app_layout_specs[i];
+    }
+    return 0;
+}
+
+void hs_window_set_app_layout(hs_window_t *win, int app_id)
+{
+    if (!win) return;
+    const hs_app_layout_spec_t *spec = hs_app_layout_spec_get(app_id);
+    if (!spec) return;
+
+    win->app_id = app_id;
+    win->layout_spec = spec;
+    win->min_width = hs_sx(spec->min_w);
+    win->min_height = hs_sy(spec->min_h);
+    if (win->min_width < hs_sx(320)) win->min_width = hs_sx(320);
+    if (win->min_height < hs_sy(200)) win->min_height = hs_sy(200);
+    if (win->width < win->min_width) win->width = win->min_width;
+    if (win->height < win->min_height) win->height = win->min_height;
+    win->content_dirty = 1;
+
+    vga_puts("[WM] layout ");
+    vga_puts(spec->title);
+    vga_puts(" min=");
+    { char nb[16]; hs_itoa(win->min_width, nb); vga_puts(nb); }
+    vga_puts("x");
+    { char nb[16]; hs_itoa(win->min_height, nb); vga_puts(nb); }
+    vga_puts("\n");
+}
+
 /* 创建窗口 */
 hs_window_t *hs_window_create_inner(hs_window_type_t type, const char *title,
                               int x, int y, int w, int h)
@@ -2437,6 +2486,10 @@ hs_window_t *hs_window_create_inner(hs_window_type_t type, const char *title,
 
     hs_window_t *win = &g_wm.windows[slot];
     win->id = slot;
+    win->app_id = HS_APP_NONE;
+    win->layout_spec = 0;
+    win->min_width = hs_sx(320);
+    win->min_height = hs_sy(200);
     win->type = type;
     win->state = HS_WINDOW_STATE_NORMAL;
     win->surface = 0;
@@ -2463,8 +2516,8 @@ hs_window_t *hs_window_create_inner(hs_window_type_t type, const char *title,
         int max_h = g_shell.screen_height - hs_sy(80);
         if (max_w > 0 && w > max_w) w = max_w;
         if (max_h > 0 && h > max_h) h = max_h;
-        if (w < hs_sx(200)) w = hs_sx(200);
-        if (h < hs_sy(120)) h = hs_sy(120);
+        if (w < win->min_width) w = win->min_width;
+        if (h < win->min_height) h = win->min_height;
     }
     {
         char nb[16];
@@ -2528,6 +2581,18 @@ hs_window_t *hs_window_create(hs_window_type_t type, const char *title,
         hs_columns_ensure_visible(r);
     }
     return r;
+}
+
+/* 按应用策略表创建：默认尺寸取 DIP，最小尺寸随窗口生效。 */
+hs_window_t *hs_window_create_app(int app_id, const char *title)
+{
+    const hs_app_layout_spec_t *spec = hs_app_layout_spec_get(app_id);
+    if (!spec) return 0;
+    hs_window_t *w = hs_window_create(HS_WINDOW_FLOATING, title ? title : spec->title,
+                                      -1, -1,
+                                      hs_sx(spec->default_w), hs_sy(spec->default_h));
+    if (w) hs_window_set_app_layout(w, app_id);
+    return w;
 }
 
 /* 统一回收窗口槽位: 标记 id=-1 并从 z_order 紧凑移除。
@@ -2688,6 +2753,8 @@ void hs_window_move(hs_window_t *win, int x, int y)
 void hs_window_resize(hs_window_t *win, int w, int h)
 {
     if (!win) return;
+    if (win->min_width > 0 && w < win->min_width) w = win->min_width;
+    if (win->min_height > 0 && h < win->min_height) h = win->min_height;
     if (w > 50) win->width = w;
     if (h > 50) win->height = h;
     win->content_dirty = 1;   /* 尺寸变了 surface 要重建 */
@@ -3773,6 +3840,107 @@ static void hs_settings_nav_hit_selftest(void)
     vga_puts("\n");
 }
 
+/* Settings 内容区几何：渲染和命中都必须从这里取，不能再各自写
+ * w->x+156 / w->y+112 这类推导值。 */
+typedef struct {
+    int cx, cy;
+    int rx, ry;
+    int content_w;
+} hs_settings_geom_t;
+
+static void hs_settings_geom(hs_window_t *w, hs_settings_geom_t *g)
+{
+    if (!w || !g) return;
+    g->cx = w->x + SETK(16);
+    g->cy = w->y + SETK(36);
+    g->rx = g->cx + SETK(140);
+    g->ry = g->cy;
+    g->content_w = w->width - SETK(160);
+    if (g->content_w < SETK(300)) g->content_w = SETK(300);
+}
+
+/* Appearance 色板：8 个圆点由 hs_ui 横向排列，绘制和命中同树。
+ * 旧实现 render 与 click 各算一次 accent_step，改一处就会错位。 */
+static hs_window_t *g_swatch_win;
+static hs_ui_box_t g_swatch_root_storage;
+static hs_ui_box_t g_swatch_item_storage[HS_THEME_PRESET_COUNT];
+
+static void hs_settings_swatch_paint(hs_ui_box_t *b)
+{
+    hs_window_t *w = g_swatch_win;
+    if (!w || !b) return;
+    int i = b->tag;
+    if (i < 0 || i >= HS_THEME_PRESET_COUNT) return;
+    int r = SETK(10);
+    hs_fill_circle(b->x + r, b->y + r, r,
+                   (i == g_accent_nearest_preset) ? g_shell.colors.accent : g_theme_presets[i]);
+    if (i == g_accent_nearest_preset) {
+        hs_draw_rounded_rect(b->x - SETK(2), b->y - SETK(2),
+                             b->w + SETK(4), b->h + SETK(4),
+                             SETK(12), g_shell.colors.panel_fg);
+    }
+}
+
+static hs_ui_box_t *hs_settings_swatch_build(hs_window_t *w, int content_w)
+{
+    g_swatch_win = w;
+    int step = (content_w - SETK(32)) / (HS_THEME_PRESET_COUNT - 1);
+    if (step < SETK(28)) step = SETK(28);
+    int gap = step - SETK(20);
+    if (gap < 0) gap = 0;
+
+    hs_ui_init_box(&g_swatch_root_storage, HS_UI_ROW, 0, gap);
+    g_swatch_root_storage.size_class = hs_ui_classify_width_px(content_w, g_ui_scale_pct);
+    for (int i = 0; i < HS_THEME_PRESET_COUNT; i++) {
+        hs_ui_init_box(&g_swatch_item_storage[i], HS_UI_COL, 0, 0);
+        g_swatch_item_storage[i].fixed_w = SETK(20);
+        g_swatch_item_storage[i].fixed_h = SETK(20);
+        g_swatch_item_storage[i].tag = i;
+        g_swatch_item_storage[i].paint = hs_settings_swatch_paint;
+        hs_ui_add(&g_swatch_root_storage, &g_swatch_item_storage[i]);
+    }
+    return &g_swatch_root_storage;
+}
+
+/* 命中与渲染共用同一棵色板树；返回 -1 表示没点中。 */
+static int hs_settings_swatch_hit_at(hs_window_t *w, int px, int py)
+{
+    hs_settings_geom_t geom;
+    hs_settings_geom(w, &geom);
+    int sw_x = geom.rx;
+    int sw_y = geom.cy + SETK(76);
+    int sw_cw = geom.content_w;
+    hs_ui_box_t *root = hs_settings_swatch_build(w, sw_cw);
+    hs_ui_arrange(root, sw_x, sw_y, sw_cw, SETK(20));
+    hs_ui_box_t *hit = hs_ui_hit(root, px, py);
+    if (hit && hit != root && hit->tag >= 0 && hit->tag < HS_THEME_PRESET_COUNT)
+        return hit->tag;
+    return -1;
+}
+
+/* 色板命中自检：每个圆点中心命中自己，最后一个圆点右侧空白不命中。 */
+static void hs_settings_swatch_hit_selftest(hs_window_t *w, int content_w)
+{
+    extern void vga_puts(const char *);
+    extern void vga_put_hex(uint64_t);
+    hs_settings_geom_t geom;
+    hs_settings_geom(w, &geom);
+    int sw_x = geom.rx;
+    int sw_y = geom.cy + SETK(76);
+    hs_ui_box_t *root = hs_settings_swatch_build(w, content_w);
+    hs_ui_arrange(root, sw_x, sw_y, content_w, SETK(20));
+    int bad = 0;
+    for (int i = 0; i < HS_THEME_PRESET_COUNT; i++) {
+        hs_ui_box_t *it = &g_swatch_item_storage[i];
+        if (hs_ui_hit(root, it->x + it->w / 2, it->y + it->h / 2) != it) bad++;
+    }
+    if (hs_ui_hit(root, root->x + root->w - 1, root->y) == &g_swatch_item_storage[HS_THEME_PRESET_COUNT - 1]) bad++;
+    vga_puts("[HSUI] swatch hit selftest ");
+    vga_puts(bad ? "FAIL bad=" : "PASS items=");
+    vga_put_hex((uint64_t)(bad ? bad : HS_THEME_PRESET_COUNT));
+    vga_puts("\n");
+}
+
 static void hs_bat_hm(int minutes, char *out, int cap)
 {
     char tmp[16];
@@ -3806,8 +3974,9 @@ static void hs_settings_card(int x, int y, int w, int h)
 static void hs_settings_window_render(hs_window_t *w)
 {
     void *fb = hs_get_framebuffer();
-    int cx = w->x + SETK(16);
-    int cy = w->y + SETK(36);  /* 跳过标题栏 */
+    hs_settings_geom_t geom;
+    hs_settings_geom(w, &geom);
+    int cx = geom.cx, cy = geom.cy;
     /* 字号/行高按 UI DPI 固定；横向不再把 460 宽内容块整体居中，
      * 而是左栏固定、右侧内容铺满剩余宽度，避免 600 窗口四周空一圈。 */
 
@@ -3818,10 +3987,9 @@ static void hs_settings_window_render(hs_window_t *w)
     { static int hit_tested = 0; if (!hit_tested) { hit_tested = 1; hs_settings_nav_hit_selftest(); } }
 
     /* 右侧内容 */
-    int rx = cx + SETK(140);
-    int ry = cy;
-    int content_w = w->width - SETK(160);
-    if (content_w < SETK(300)) content_w = SETK(300);
+    int rx = geom.rx;
+    int ry = geom.ry;
+    int content_w = geom.content_w;
 
     if (g_settings_page == 0) {
         /* Appearance：参考 Clavis 的分组卡，而不是整页裸文字。
@@ -3857,26 +4025,9 @@ static void hs_settings_window_render(hs_window_t *w)
             }
             g_accent_nearest_preset = (best <= 24) ? bi : -1;
         }
-        int accent_step = (content_w - SETK(32)) / (HS_THEME_PRESET_COUNT - 1);
-        if (accent_step < SETK(28)) accent_step = SETK(28);
-        for (int i = 0; i < HS_THEME_PRESET_COUNT; i++) {
-            int sx = rx + i * accent_step;
-            int sy = ry;
-            /* 当前生效的那一格直接画成 accent 本尊, 而不是预设常量 ——
-             * 否则"圈住黄圆"和"界面是另一档金"仍然是两个颜色, 用户照样觉得对不上。 */
-            hs_fill_circle(sx + SETK(10), sy + SETK(10), SETK(10),
-                              (i == g_accent_nearest_preset) ? g_shell.colors.accent : g_theme_presets[i]);
-            /* 当前生效色描边 */
-            /* 描边 = "当前生效的强调色"。原来按 theme_source 精确比对, 但主题的
-             * accent(如 Light 的琥珀金 0xC9A96E)不等于任何一个预设, 结果一个圈都
-             * 画不出来, 用户看到的是"设置里啥都没选"。改按色相最接近匹配。 */
-            /* 只标"色相最接近"的那一个, 不能用一个绝对阈值 ——
-             * Light 主题的琥珀金(≈40°)同时落在 Orange(27°) 和 Yellow(35°)
-             * 的 15° 窗口里, 会一次画出两个圈。 */
-            if (i == g_accent_nearest_preset) {
-                hs_draw_rounded_rect(sx - SETK(2), sy - SETK(2), SETK(24), SETK(24), SETK(12), g_shell.colors.panel_fg);
-            }
-        }
+        hs_ui_box_t *swatches = hs_settings_swatch_build(w, content_w);
+        hs_ui_layout(swatches, rx, ry, content_w, SETK(20));
+        { static int tested = 0; if (!tested) { tested = 1; hs_settings_swatch_hit_selftest(w, content_w); } }
         ry += SETK(40);   /* 给 Accent 卡与 Typography 卡留 4px 间隔 */
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            rx, ry, l10n64_ui(L10N_UI_FONT_LABEL), g_shell.colors.panel_fg, SETK(12));
@@ -3912,7 +4063,7 @@ static void hs_settings_window_render(hs_window_t *w)
                            g_shell.colors.accent, SETK(11));
         ry += SETK(22);
         for (int i = 0; i < HS_WP_LAYOUT_COUNT; i++) {
-            int bx = rx + i * (SETK(50) + SETK(4));
+            int bx = rx + i * (hs_set_k(w, 50) + hs_set_k(w, 4));
             int by = ry;
             int on = (i == g_wp_layout);
             hs_fill_rounded_rect(bx, by, SETK(50), SETK(20), SETK(5),
@@ -4586,8 +4737,7 @@ static void hs_settings_show_page(int page)
         return;
     }
 
-    hs_window_t *nw = hs_window_create(HS_WINDOW_FLOATING, "Settings", -1, -1,
-                                       hs_sx(600), hs_sy(560));
+    hs_window_t *nw = hs_window_create_app(HS_APP_SETTINGS, "Settings");
     if (nw) {
         nw->render = hs_settings_window_render;
         hs_window_focus(nw);
@@ -8028,34 +8178,30 @@ void hpdesk_handle_click(int x, int y)
 
             /* V0.54.7: Appearance 页色板点击 — 取色器应用源色 */
             if (g_settings_page == 0) {
-                int sw_x = w->x + hs_set_k(w, 156);  /* rx = cx+140 = w->x+16+140 */
-                int sw_y = w->y + hs_set_k(w, 112);  /* cy+30+24+22 = w->y+36+76 */
-                int sw_cw = w->width - hs_set_k(w, 160);
-                if (sw_cw < hs_set_k(w, 300)) sw_cw = hs_set_k(w, 300);
-                int sw_step = (sw_cw - hs_set_k(w, 32)) / (HS_THEME_PRESET_COUNT - 1);
-                if (sw_step < hs_set_k(w, 28)) sw_step = hs_set_k(w, 28);
-                for (int i = 0; i < HS_THEME_PRESET_COUNT; i++) {
-                    int bx = sw_x + i * sw_step;
-                    if (x >= bx && x <= bx + hs_set_k(w, 20) && y >= sw_y && y <= sw_y + hs_set_k(w, 20)) {
-                        hpdesk_set_theme(g_shell.theme);  /* 重置为当前主题默认色板 */
-                        hs_theme_apply_source_color(g_theme_presets[i]);
-                        g_shell.theme_source = g_theme_presets[i];
-                        g_accent_manual = 1;
-                        vga_puts("[SETTINGS] theme source color applied\n");
-                        return;
-                    }
+                hs_settings_geom_t geom;
+                hs_settings_geom(w, &geom);
+                int sw_x = geom.rx;
+                int preset = hs_settings_swatch_hit_at(w, x, y);
+                if (preset >= 0) {
+                    hpdesk_set_theme(g_shell.theme);  /* 重置为当前主题默认色板 */
+                    hs_theme_apply_source_color(g_theme_presets[preset]);
+                    g_shell.theme_source = g_theme_presets[preset];
+                    g_accent_manual = 1;
+                    vga_puts("[SETTINGS] theme source color applied\n");
+                    return;
                 }
-                /* V0.56: Wallpaper 行点击循环壁纸 (Clock Size 后 ry = w->y+212, 已按 UI scale 缩放) */
+                /* V0.56: Wallpaper 行点击循环壁纸 (Clock Size 后 ry = cy+176) */
                 {
-                    int wp_y = w->y + hs_set_k(w, 212);
+                    int wp_y = geom.cy + hs_set_k(w, 176);
                     if (x >= sw_x && x <= sw_x + hs_set_k(w, 150) && y >= wp_y && y <= wp_y + hs_set_k(w, 20)) {
                         hs_wallpaper_cycle();
                         return;
                     }
                 }
-                /* 五种布局选择：与 render 的 chip 矩形同源。 */
+                /* 五种布局选择：与 render 的 chip 矩形同源。
+                 * Layout 标签在 cy+202，chip 再下移 22。 */
                 {
-                    int ly = w->y + hs_set_k(w, 260);
+                    int ly = geom.cy + hs_set_k(w, 224);
                     for (int i = 0; i < HS_WP_LAYOUT_COUNT; i++) {
                         int bx = sw_x + i * (hs_set_k(w, 50) + hs_set_k(w, 4));
                         if (x >= bx && x <= bx + hs_set_k(w, 50) &&
@@ -8068,7 +8214,7 @@ void hpdesk_handle_click(int x, int y)
                 /* V0.55.0: 桌面背景色 3x3 色板点击 */
                 for (int i = 0; i < 9; i++) {
                     int bx = sw_x + hs_set_k(w, 76) + (i % 3) * hs_set_k(w, 22);
-                    int by = w->y + hs_set_k(w, 300) + (i / 3) * hs_set_k(w, 22);
+                    int by = geom.cy + hs_set_k(w, 264) + (i / 3) * hs_set_k(w, 22);
                     if (x >= bx && x <= bx + hs_set_k(w, 16) && y >= by && y <= by + hs_set_k(w, 16)) {
                         g_shell.colors.bg = g_color_presets[i];
                         g_wp_sel = 5;
@@ -8353,6 +8499,23 @@ int hpdesk32_settings_click(int x, int y)
             vga_puts("[SETTINGS32] language toggled\n");
             { extern void serial_puts(uint16_t, const char *);
               serial_puts(0x3F8, "[SETTINGS32] language toggled\n"); }
+            return 1;
+        }
+    }
+
+    /* Appearance 页色板：32 位与 64 位共用同一棵 hs_ui 色板树。 */
+    if (g_settings_page == 0) {
+        int preset = hs_settings_swatch_hit_at(w, x, y);
+        if (preset >= 0) {
+            hpdesk_set_theme(g_shell.theme);
+            hs_theme_apply_source_color(g_theme_presets[preset]);
+            g_shell.theme_source = g_theme_presets[preset];
+            g_accent_manual = 1;
+            g_content_dirty = 1;
+            hpdesk_mark_dirty();
+            vga_puts("[SETTINGS32] theme source color applied\n");
+            { extern void serial_puts(uint16_t, const char *);
+              serial_puts(0x3F8, "[SETTINGS32] theme source color applied\n"); }
             return 1;
         }
     }
@@ -10292,8 +10455,7 @@ void hs_tray_init(void)
 
     /* 创建设置浮动窗口 */
     hs_window_manager_init();
-    hs_window_t *settings_win = hs_window_create(HS_WINDOW_FLOATING, "Settings",
-                                                  -1, -1, hs_sx(600), hs_sy(560));
+    hs_window_t *settings_win = hs_window_create_app(HS_APP_SETTINGS, "Settings");
     if (settings_win) {
         settings_win->render = hs_settings_window_render;
     }
@@ -11422,7 +11584,8 @@ static void hs_window_resize_move(int x, int y)
 {
     if (!g_resizing || !g_resize_window) return;
     hs_window_t *w = g_resize_window;
-    int minw = hs_sx(320), minh = hs_sy(200);
+    int minw = (w->min_width > 0) ? w->min_width : hs_sx(320);
+    int minh = (w->min_height > 0) ? w->min_height : hs_sy(200);
     if (minw < 120) minw = 120;
     if (minh < 90) minh = 90;
 
@@ -11868,8 +12031,7 @@ void hpdesk_handle_pending_app(int app)
         }
     }
     if (app == HS_APP_SETTINGS) {
-        hs_window_t *w = hs_window_create(HS_WINDOW_FLOATING, title,
-                                          -1, -1, hs_sx(600), hs_sy(560));
+        hs_window_t *w = hs_window_create_app(HS_APP_SETTINGS, title);
         if (w) w->render = hs_settings_window_render;
         return;
     }

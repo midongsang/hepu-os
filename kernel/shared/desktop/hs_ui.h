@@ -23,6 +23,25 @@
 #define HS_UI_COL 0   /* 子项竖向排列 */
 #define HS_UI_ROW 1   /* 子项横向排列 */
 
+/* 窗口尺寸分级（按 DIP，不按物理像素）。布局只按分级切换列数/折叠，
+ * 不允许按分级改字号。 */
+typedef enum {
+    HS_UI_SIZE_COMPACT = 0,   /* < 600 DIP */
+    HS_UI_SIZE_REGULAR = 1,   /* 600–899 DIP */
+    HS_UI_SIZE_WIDE = 2,      /* 900–1279 DIP */
+    HS_UI_SIZE_EXPANDED = 3,  /* >= 1280 DIP */
+    HS_UI_SIZE_COUNT
+} hs_ui_size_class_t;
+
+typedef enum {
+    HS_UI_HEIGHT_SHORT = 0,    /* < 480 DIP */
+    HS_UI_HEIGHT_REGULAR = 1,  /* 480–719 DIP */
+    HS_UI_HEIGHT_TALL = 2,     /* >= 720 DIP */
+    HS_UI_HEIGHT_COUNT
+} hs_ui_height_class_t;
+
+#define HS_UI_NO_COLLAPSE (-1)
+
 typedef struct hs_ui_box {
     /* 布局结果(绝对坐标, 由 hs_ui_layout 写入) */
     int x, y, w, h;
@@ -36,6 +55,23 @@ typedef struct hs_ui_box {
     int fixed_h;    /* >0: 固定高度(竖向排列时用) */
     int fixed_w;    /* >0: 固定宽度(横向排列时用) */
     int flex;       /* >0: 在横向上按权重分剩余宽度 */
+    int flex_h;     /* >0: 在纵向上按权重分剩余高度 */
+    int min_w, min_h;  /* >0: 布局结果不小于该值(物理像素) */
+    int max_w, max_h;  /* >0: 布局结果不大于该值(物理像素) */
+
+    /* 折叠: 当根容器的 size_class 低于该值时隐藏本项。
+     * HS_UI_NO_COLLAPSE 表示永不折叠。 */
+    int collapse_below;
+
+    /* 滚动: 子项整体偏移，命中仍用偏移后的实际矩形。
+     * 滚动内容超出视口时由绘制方设置 gfx clip；布局层不裁画面。 */
+    int scroll_x, scroll_y;
+
+    /* 布局结果附加信息(只读): 内容总尺寸 / 当前尺寸分级 */
+    int content_w, content_h;
+    hs_ui_size_class_t size_class;
+    int hidden;     /* 输入: 1=调用方主动隐藏 */
+    int visible;    /* 输出: 0=折叠/隐藏，不参与绘制和命中 */
 
     /* 可选: 由内容决定高度(如多行文本)。返回需要的像素高度。 */
     int (*measure)(struct hs_ui_box *self, int avail_w);
@@ -54,6 +90,15 @@ void hs_ui_add(hs_ui_box_t *parent, hs_ui_box_t *child);
 
 /* 初始化一个容器 */
 void hs_ui_init_box(hs_ui_box_t *box, int dir, int pad, int gap);
+
+/* 按 DIP 宽度/高度分级；scale_pct 是 UI 缩放百分比(100/125/150/200) */
+hs_ui_size_class_t hs_ui_classify_width(int width_dip);
+hs_ui_height_class_t hs_ui_classify_height(int height_dip);
+hs_ui_size_class_t hs_ui_classify_width_px(int width_px, int scale_pct);
+hs_ui_height_class_t hs_ui_classify_height_px(int height_px, int scale_pct);
+
+/* 设置滚动偏移；负值会被夹到 0，超出内容范围由调用方按 content_* 判断 */
+void hs_ui_set_scroll(hs_ui_box_t *box, int scroll_x, int scroll_y);
 
 /* 布局 + 绘制: 给定根矩形, 递归算子项矩形, 然后自顶向下 paint */
 void hs_ui_layout(hs_ui_box_t *root, int x, int y, int w, int h);
