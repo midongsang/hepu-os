@@ -36,6 +36,7 @@ source_of_truth: frontmatter of docs/*
 - [UNIFIED_SOURCE_TREE](architecture/UNIFIED_SOURCE_TREE.md)
 - [USB 与无线输入支持（V0.13.62）](architecture/USB.md)
 - [VISUAL_SPEC](architecture/VISUAL_SPEC.md)
+- [窗口布局与全屏规范](architecture/WINDOW_LAYOUT_SYSTEM.md)
 
 ## design
 

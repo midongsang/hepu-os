@@ -2,7 +2,7 @@
 title: VISUAL_SPEC
 status: active
 sys_version: 0.63.0
-updated: 2026-12-01
+updated: 2026-12-03
 owner: architecture
 source_of_truth: rootfs/etc/hepushell/config.hsqml
 supersedes: null
@@ -79,6 +79,18 @@ hs_s(v)  = v * g_ui_scale_pct / 100     // 圆形/图标/圆角
 | 控件高 | `HS_CONTROL_S=32` / `M=40` / `L=48` / `XL=56` |
 | 顶栏 | `HS_BAR_HEIGHT_DEFAULT=32`（配置、解析兜底、`hpdesk_init` 三处同源） |
 | 天气内边距 | `HS_WEATHER_PAD=24` |
+
+### 1.2 窗口布局不在本表内（2026-12-03 新增）
+
+本表只登记 DIP 值和视觉令牌，不决定“窗口变大时哪个区域伸缩、哪个应用能全屏、最小尺寸是多少”。这些规则统一由 [WINDOW_LAYOUT_SYSTEM.md](WINDOW_LAYOUT_SYSTEM.md) 管理：
+
+- 字号/图标/控件高只跟 UI DPI 走，不跟窗口宽度走；
+- 窗口尺寸只改变可用空间，按 COMPACT/REGULAR/WIDE/EXPANDED 分级；
+- 每个应用声明默认/最小尺寸、固定区、弹性区、溢出策略和全屏资格；
+- 最大化（工作区）和全屏（沉浸/内容）是不同状态；
+- 绘制和命中必须共用同一份布局结果。
+
+新增窗口或改窗口布局时，先改该文档第 3、6 节的策略表，再改代码；本表只补视觉令牌，不重复登记窗口尺寸。
 
 ---
 
@@ -164,6 +176,7 @@ UEFI 引导器在交接前把加载屏留在 GOP 帧缓冲，并写 `0x6010 = "H
 |---|---|---|
 | 图标体系 | 顶栏 4 枚 + 控制中心 6 开关已走 `hs_draw_icon` 矢量描边；Dock 8 图标、应用抽屉 12 图标、电池仍为 `hs_icons_data.h` 位图或专用绘制 | 全量矢量图标字体，见 `DESKTOP_SHELL.md` 1.2 |
 | 全文件令牌替换 | 仅新代码 / 新命中区引用 | 逐模块替换裸数值 |
+| 窗口布局模型 | Settings/Files/Terminal 已局部解耦；其余仍按 `hs_win_k` 比例缩放 | 按 [WINDOW_LAYOUT_SYSTEM.md](WINDOW_LAYOUT_SYSTEM.md) 统一 box/策略/全屏模型 |
 
 ---
 

@@ -12,10 +12,11 @@ source_of_truth: docs/status/OPEN_BUGS.md, docs/planning/P1_ROUTE_2026-12-02.md
 > 输入：`OPEN_BUGS.md`（当前 P0 无阻塞，P1 有 9 项）、`P1_ROUTE_2026-12-02.md`、本轮 UI 改动。
 > 原则：先把“本轮改动真的过 64 位运行门禁”收口，再继续 P1 功能；不先铺新功能。
 >
-> 执行状态（2026-12-03 21:12）：
+> 执行状态（2026-12-03 21:35）：
 > - **P0-1 已完成**：64 位桌面截图、标题栏裁切、串口摘录、`gate64` PASS 已进 `docs/status/evidence-p1-ui-windows-2026-12-03/`；此前 drv_mgr/404 Page Fault 本轮未复现，按“未复现保持备查”处理。
 > - **P0-2 已完成**：`bash tools/gate.sh` 已统一 32/64，最终全量 `GATE: PASS`；负向注入 `HEPU_GATE64_CMD=/tmp/hepu_fail64.sh` 得到 `GATE: FAIL`、退出码 1。
 > - **P0-3 第一轮完成**：Files、Settings 已从窗口比例改为 UI DPI 固定缩放；Files 780×500 打开态和 Settings 600×560 截图已补。用户指出的 Settings“460 宽内容整体居中、四周空一圈”已修成“左栏固定贴左、右侧卡片铺满”，32 位修复版截图已替换。Task Manager、Editor、Device/Disk/Log Manager 尚未解耦，三档分辨率截图仍待补。
+> - **P0-3 规范已落地**：新增 [WINDOW_LAYOUT_SYSTEM.md](../architecture/WINDOW_LAYOUT_SYSTEM.md)，登记窗口角色、尺寸分级、区域策略、应用默认/最小尺寸、最大化/全屏模式、命中同源、验收矩阵与迁移阶段；`VISUAL_SPEC` / `DESKTOP_SHELL` / `ARCHITECTURE_LAYERS` 已加交叉引用。下一步按规范 Phase 1 扩 `hs_ui` 盒模型并迁移应用。
 
 ## P0：本轮发布门槛（现在做）
 
