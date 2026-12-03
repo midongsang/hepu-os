@@ -1,0 +1,8 @@
+[Stage2_64] Loading 32-bit kernel from LBA 500...
+[Stage2_64] 32-bit kernel loaded OK
+0x37e0x800[FONT32] TrueType loaded
+[EDESKTOP] desk_start on 32-bit
+0x0[HP32-FS] /fonts/OpenMonoNerd-Regular.ttf dir=/fonts n=0x00329A88
+0x3fbd0xe[FONT32] OpenMono Nerd loaded from /fonts
+[HP32-FS] /etc/hepushell/autostart.cmd dir=/etc/hepushell n=0x00000012
+[EDESKTOP] first frame via registry, cycles=0x000000000x7167FB8C

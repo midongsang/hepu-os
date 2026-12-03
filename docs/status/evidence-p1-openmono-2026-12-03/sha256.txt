@@ -5,3 +5,7 @@ ba948c68c0c8d6c0d2ffe1a1860a763a3fe1e0cebd30c4f1bfc21b6b8b9ba189  docs/status/ev
 9a3e205c3645748f8002c26063cfda3e143d3927fadb76222c00a2bb9741eebe  docs/status/evidence-p1-openmono-2026-12-03/terminal-ls.png
 build_x86_64/hepu-kernel64.bin 1291696 bytes
 kernel/fonts/OpenMonoNerd-Regular.ttf 3316360 bytes
+49717a9859521d2571d2b66236456f9d1d8a8e4810ada1bb1a0eb17ba59a3514  build_v250/hepu-kernel.bin
+311d50c056b7b66e25c3aaa74cc5821a333c1c623364ce8ac8dfca631d34d094  docs/status/evidence-p1-openmono-2026-12-03/terminal32-fontdemo.png
+2ab46276bff77ee51525ff9769faab155eb2ee4c3b070b92994f9688d0a3fef1  docs/status/evidence-p1-openmono-2026-12-03/desktop32-fontdemo.png
+build_v250/hepu-kernel.bin 4084545 bytes

@@ -636,8 +636,30 @@ void font64_draw_string(void *fb, int fw, int fh,
 int gfx64_measure_text(const char *str, int size)
 {
     extern int f32_string_width(const char *str, uint16_t size);
+    extern int f32_term_string_width(const char *str, uint16_t size);
+    extern int f32_get_terminal_face(void);
     if (!str || size <= 0) return 0;
+    if (f32_get_terminal_face()) return f32_term_string_width(str, (uint16_t)size);
     return f32_string_width(str, (uint16_t)size);
+}
+
+/* 32 位共用 hs_apps.c 的 terminal face 接口。真正的字体状态在 font32.c。 */
+int gfx64_term_font_available(void)
+{
+    extern int f32_term_available(void);
+    return f32_term_available();
+}
+
+void gfx64_set_font_face(int face)
+{
+    extern void f32_set_terminal_face(int face);
+    f32_set_terminal_face(face);
+}
+
+int gfx64_get_font_face(void)
+{
+    extern int f32_get_terminal_face(void);
+    return f32_get_terminal_face();
 }
 
 /* 32 位锁屏默认关闭(lock_cfg_disabled 恒真), 只保留 hpdesk 的符号兼容。
