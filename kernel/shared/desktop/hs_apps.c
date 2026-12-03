@@ -1131,11 +1131,10 @@ static void t_handle_key(int key)
 static hs_window_t *f_win = 0;
 #define FS_BASE_W 460
 
-/* Files 窗口内容按自身尺寸缩放(基准 460x360)。
- * 窗口被 DPI 放大时内容同比例放大, 基准尺寸下恒等于原值。
+/* Files 内容按 UI DPI 缩放，不跟窗口尺寸走；窗口变大只增加可见行列。
  * 行高也走这里 —— 渲染、f_visible_rows()、命中测试必须共用同一个行高,
  * 否则会出现"看得见点不到/点错行"。 */
-static int f_sc(int v) { return hs_win_k(f_win, FS_BASE_W, v); }
+static int f_sc(int v) { return hs_ui_sx(v); }
 #define FS(v) f_sc(v)
 static int f_row_h(void) { return f_sc(FS_ROW_H); }
 static char f_path[FS_PATH_MAX] = "/";

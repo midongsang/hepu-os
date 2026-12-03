@@ -92,6 +92,8 @@ void event_log_init(event_log_clock_fn clock_fn)
 void event_log_set_clock(event_log_clock_fn clock_fn) { clock_source = clock_fn; }
 void event_log_set_pid_source(event_log_pid_fn pid_fn) { pid_source = pid_fn; }
 void event_log_set_file_ops(const event_log_file_ops_t *ops) { file_ops = ops; }
+
+int event_log_has_file_ops(void) { return file_ops != 0; }
 void event_log_set_serial(int enabled) { serial_mirror = enabled ? 1 : 0; }
 
 void event_log_test_set_rotate_threshold(uint32_t bytes)

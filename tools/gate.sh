@@ -1,5 +1,5 @@
 #!/bin/bash
-# gate.sh — P0/P3 门禁：构建 + VFS 跨启动 + 带盘冒烟(p3-security 真实 2/2) + kunit 连续稳定性
+# gate.sh — P0/P3 门禁：构建 + VFS 跨启动 + 带盘冒烟(p3-security 真实 2/2) + kunit 连续稳定性 + 64 位运行
 #
 # 判定口径（全过才算 PASS）：
 #   1) 32/64 位构建 0 error
@@ -9,6 +9,7 @@
 #   4) 32 位连续启动 3 次，每次日志都有 "[KTEST] RESULT: ALL PASS"
 #      且没有 "[KTEST] RESULT: FAIL" / "[KUNIT-FAIL-SUITE]"；日志同时记录
 #      p3-security 是真实 PASS 还是 SKIP，便于排查盘是否挂上。
+#   5) 64 位运行时门禁 tools/gate64.sh：shell UP/SMP2 + desktop SMP2 全过
 #
 # 并行安全：
 #   - 整段门禁在 /tmp/hepu-qemu.lock 外层串行化（本脚本开头自举 flock），
@@ -17,6 +18,7 @@
 #
 # 用法：bash tools/gate.sh
 # 输出最后一行固定为 "GATE: PASS" 或 "GATE: FAIL"，退出码 0/1。
+# 调试：HEPU_GATE64_CMD 可替换 64 位门禁命令（负向验证用），HEPU_GATE_WITH_64=0 可跳过。
 
 set -u
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
@@ -39,6 +41,8 @@ ELF=build_v250/kernel.elf
 DISK=/tmp/gate32disk.img
 PIDFILE=/tmp/gate32-qemu.pid
 GATE_LOG_DIR=/tmp/hepu_gate
+GATE64_CMD=${HEPU_GATE64_CMD:-$ROOT/tools/gate64.sh}
+GATE_WITH_64=${HEPU_GATE_WITH_64:-1}
 rm -rf "$GATE_LOG_DIR"; mkdir -p "$GATE_LOG_DIR"
 
 FAILED=0
@@ -54,7 +58,7 @@ cleanup() {
 trap cleanup EXIT
 
 # ---- 1. 构建 ----
-echo "[1/6] 构建 32 位"
+echo "[1/7] 构建 32 位"
 flock /tmp/hepu-build.lock -c 'make -j2' >"$GATE_LOG_DIR/build32.log" 2>&1
 RC=$?
 if [ $RC -eq 0 ] && ! grep -q "error:" "$GATE_LOG_DIR/build32.log"; then
@@ -63,7 +67,7 @@ else
     fail "32 位构建失败（rc=$RC，日志 $GATE_LOG_DIR/build32.log）"
 fi
 
-echo "[2/6] 构建 64 位"
+echo "[2/7] 构建 64 位"
 flock /tmp/hepu-build.lock -c 'make -C kernel/arch/x86_64 -j2' >"$GATE_LOG_DIR/build64.log" 2>&1
 RC=$?
 if [ $RC -eq 0 ] && ! grep -q "error:" "$GATE_LOG_DIR/build64.log"; then
@@ -75,7 +79,7 @@ fi
 [ -f "$ELF" ] || { fail "缺少 $ELF"; echo "GATE: FAIL"; exit 1; }
 
 # ---- 2. VFS 跨启动 ----
-echo "[3/6] VFS 跨启动（verify_p1p3.sh）"
+echo "[3/7] VFS 跨启动（verify_p1p3.sh）"
 bash tools/verify_p1p3.sh >"$GATE_LOG_DIR/verify.log" 2>&1
 RC=$?
 if [ $RC -eq 0 ] && grep -q "VFS-TEST. RESULT: PASS" "$GATE_LOG_DIR/verify.log"; then
@@ -85,7 +89,7 @@ else
 fi
 
 # ---- 3. 带盘 32 位冒烟：p3-security 真实 2/2/0（独立判据）----
-echo "[4/6] 带盘冒烟（p3-security 必须 2 passed, 0 failed, 0 skipped）"
+echo "[4/7] 带盘冒烟（p3-security 必须 2 passed, 0 failed, 0 skipped）"
 SMOKE_EV="$GATE_LOG_DIR/smoke32"
 rm -rf "$SMOKE_EV"; mkdir -p "$SMOKE_EV"
 HEPU_EV="$SMOKE_EV" HEPU_SMOKE32_DISK="$DISK" \
@@ -103,7 +107,7 @@ else
 fi
 
 # ---- 4. kunit 连续 3 次启动（挂确定性测试盘，日志记录 p3 SKIP/PASS 状态）----
-echo "[5/6] kunit 连续 3 次启动（挂盘）"
+echo "[5/7] kunit 连续 3 次启动（挂盘）"
 # 3 次稳定性启动也用干净的确定性 ext2 盘，不依赖 verify 残留镜像。
 HEPU_SMOKE32_DISK="$DISK" bash tools/regress/make_smoke32_disk.sh >"$GATE_LOG_DIR/make_disk.log" 2>&1 \
   || fail "测试盘生成失败（日志 $GATE_LOG_DIR/make_disk.log）"
@@ -137,8 +141,22 @@ for i in 1 2 3; do
 done
 [ "$PASS_RUNS" -eq 3 ] || fail "kunit 连续通过 $PASS_RUNS/3"
 
-# ---- 5. 结论 ----
-echo "[6/6] 结论"
+# ---- 5. 64 位运行时 ----
+if [ "$GATE_WITH_64" = "1" ]; then
+    echo "[6/7] 64 位运行时（shell UP/SMP2 + desktop SMP2）"
+    if bash "$GATE64_CMD" >"$GATE_LOG_DIR/gate64.log" 2>&1; then
+        echo "  ✓ 64 位运行时门禁 PASS"
+        grep -aE "GATE64-(SHELL|DESKTOP).*PASS|GATE64: PASS" "$GATE_LOG_DIR/gate64.log" | sed 's/^/    /'
+    else
+        fail "64 位运行时门禁失败（日志 $GATE_LOG_DIR/gate64.log）"
+        tail -40 "$GATE_LOG_DIR/gate64.log" | sed 's/^/    /'
+    fi
+else
+    echo "[6/7] 64 位运行时（HEPU_GATE_WITH_64=0，跳过）"
+fi
+
+# ---- 6. 结论 ----
+echo "[7/7] 结论"
 if [ "$FAILED" -eq 0 ]; then
     echo "GATE: PASS"
     exit 0

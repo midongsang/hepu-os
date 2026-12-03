@@ -67,6 +67,9 @@ void event_log_init(event_log_clock_fn clock_fn);
 void event_log_set_clock(event_log_clock_fn clock_fn);
 void event_log_set_pid_source(event_log_pid_fn pid_fn);
 void event_log_set_file_ops(const event_log_file_ops_t *ops);
+/* 32 位当前只挂 ext2、没有注册 event_log 文件后端；测试据此明确 SKIP，
+ * 不能把“没有持久化后端”误判成持久化失败。 */
+int event_log_has_file_ops(void);
 void event_log_set_serial(int enabled);
 
 void event_log_emit(int level, const char *source, uint32_t code,

@@ -1,0 +1,14 @@
+NEGATIVE GATE64 VALIDATION
+COMMAND: HEPU_GATE64_CMD=/tmp/hepu_fail64.sh bash tools/gate.sh
+STUB: exit 1, prints "GATE64-FAKE: intentional failure"
+EXPECTED: gate.sh fails at [6/7] and exits non-zero
+
+[1/7] 32 位构建: PASS
+[2/7] 64 位构建: PASS
+[3/7] VFS 跨启动: PASS
+[4/7] 带盘冒烟: PASS
+[5/7] kunit 连续 3 次启动: ALL PASS
+[6/7] 64 位运行时: FAIL
+      GATE64-FAKE: intentional failure
+[7/7] GATE: FAIL
+EXIT CODE: 1
