@@ -2,7 +2,7 @@
 title: OVERVIEW
 status: active
 sys_version: 0.63.0
-updated: 2026-12-02
+updated: 2026-12-03
 owner: architecture
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: null
@@ -60,8 +60,8 @@ supersedes: null
 │  已接入：fork/execve( spawn 语义 )/waitpid/select/creat/dup/    │
 │          chdir/getcwd/mount/umount/ioctl/readv/clock_gettime/  │
 │          clock_nanosleep/socket 组/...                          │
-│  明确 ENOSYS：sigprocmask、link/readlink、vfork、               │
-│                mlock/madvise/...                                │
+│  明确 ENOSYS：vfork、mremap、set_robust_list、rseq              │
+│  SYS-04b：link/readlink、mlock/madvise、sigprocmask 已接        │
 ├──────────────────────────────────────────────────────────┤
 │                    单体内核层（全部直链 hepu-kernel64.bin）  │
 │  ┌────────────┐ ┌─────────────┐ ┌─────────────────┐      │
@@ -118,7 +118,7 @@ supersedes: null
 - **fork**：`sys_fork` → `uaspace_fork_copy`（深拷贝页表）+ `fork_trampoline_64`（子进程从父进程 syscall 返回点继续，`rax=0`）
   - 安全地基：fork 走 COW 框架（`swap64` 目录有页换出原语），真实写时复制在缺页处理中落地
 - **execve**：ELF64 加载器 `elf64_load`（边界检查 + 规范入口 + 栈 16 字节对齐），支持 PIE/ET_DYN；当前 syscall 采用 **spawn 语义**（加载后新进程执行，PID/fd 不保持），不是 POSIX in-place execve
-- **信号**：`sigaction/kill/tgkill` 有真实投递；`sigaction` 保存 `sa_restorer`，投递时在用户栈构造 `hepu_sigframe64_t`（35×8=280 字节），handler 返回经 restorer 发 `rt_sigreturn` 恢复完整现场。`sigprocmask` 仍明确返回 `ENOSYS`。SMP2 同核阻塞 `wait4` 已在 P0-4b 收口：BSP 直切前复制父内核栈并切 `gs:0x00` 到子进程栈，子进程在 AP 时迁移/轮询；直切窗口内定时器与 `uthread` 让路。
+- **信号**：`sigaction/kill/tgkill` 有真实投递；`sigaction` 保存 `sa_restorer`，投递时在用户栈构造 `hepu_sigframe64_t`（35×8=280 字节），handler 返回经 restorer 发 `rt_sigreturn` 恢复完整现场。`sigprocmask` 已由 SYS-04b 接进程屏蔽字与 fork 继承（SIGKILL/SIGSTOP 不可屏蔽），`sigaction` 的 `sa_mask` 仍未在 handler 期间生效。SMP2 同核阻塞 `wait4` 已在 P0-4b 收口：BSP 直切前复制父内核栈并切 `gs:0x00` 到子进程栈，子进程在 AP 时迁移/轮询；直切窗口内定时器与 `uthread` 让路。
 - **系统调用编号**：原生号表 `syscall_table[SYSCALL_MAX]` + Linux 兼容翻译 `linux_map[350]`（按进程 `user_process_t.env_type` 判定）
 - **PT_INTERP 解释器加载**：已接入 exec 路径（`user_process.c:1938-2128`）：检测 PT_INTERP → 从 ext2 读取解释器（ld.so）→ 按偏置装入库区 `[0x60000000,0x70000000)` → 映射进进程并把入口切到解释器，`AT_BASE/AT_ENTRY/AT_PHDR` 填好。DT_NEEDED 符号查找/重定位/TLS 初始化交由用户态 ld.so 完成；内核遗留的 `hepu_dynlink_relocate()`（`user_process.c:1523`，含 DT_NEEDED 遍历与 JMPREL 重定位）已不再被 exec 调用（`user_process.c:2140-2150`）。**DYN-04 已关闭：`/bin/glibchello.elf` 在 64 位 QEMU 中连续 3 次打印 `Hello, World!` 并正常退出，证据见 [`evidence-p1-dyn04-glibc-2026-12-02`](../status/evidence-p1-dyn04-glibc-2026-12-02/README.md)。边界：只覆盖 glibc 基础路径，TLS/复杂 DT_NEEDED/多库依赖未逐项验收；P1-7 不再重新打开。**
 

@@ -102,11 +102,12 @@ int main(void)
         ok &= check("pipe", 0, 1);
     }
     ok &= check("ioctl unknown ENOSYS", (long)syscall3(SYS_IOCTL, 1, 0xdead, 0), -38);
-    ok &= check("link ENOSYS", (long)syscall2(SYS_LINK, (uint64_t)"/p0_creat.txt", (uint64_t)"/p0_link.txt"), -38);
-    ok &= check("readlink ENOSYS", (long)syscall3(SYS_LNX64_READLINK, (uint64_t)"/p0_creat.txt", (uint64_t)ws, 8), -38);
-    ok &= check("vfork ENOSYS", (long)syscall0(SYS_VFORK), -38);
-    ok &= check("mlock ENOSYS", (long)syscall2(SYS_LNX64_MLOCK, (uint64_t)ws, 8), -38);
-    ok &= check("madvise ENOSYS", (long)syscall3(SYS_LNX64_MADVISE, (uint64_t)ws, 8, 0), -38);
+    (void)syscall1(SYS_UNLINK, (uint64_t)"/p0_link.txt");
+    ok &= check("link wired", (long)syscall2(SYS_LINK, (uint64_t)"/p0_creat.txt", (uint64_t)"/p0_link.txt"), 0);
+    ok &= check("readlink regular EINVAL", (long)syscall3(SYS_LNX64_READLINK, (uint64_t)"/p0_creat.txt", (uint64_t)ws, 8), -22);
+    ok &= check("vfork still ENOSYS", (long)syscall0(SYS_VFORK), -38);
+    ok &= check("mlock mapped", (long)syscall2(SYS_LNX64_MLOCK, (uint64_t)ws, 8), 0);
+    ok &= check("madvise NORMAL", (long)syscall3(SYS_LNX64_MADVISE, (uint64_t)ws, 8, 0), 0);
 
     uint64_t t0[2] = {0, 0}, t1[2] = {0, 0};
     uint64_t req[2] = {0, 100000000ULL};  /* 100ms */

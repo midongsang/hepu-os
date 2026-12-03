@@ -39,6 +39,8 @@ extern int      ext2_64_list_dir_entries_ex(const char *path, char names[][256],
 extern int      ext2_64_delete_file(const char *path);
 extern int      ext2_64_create_dir(const char *path);
 extern int      ext2_64_delete_dir(const char *path);
+extern int      ext2_64_link(const char *oldpath, const char *newpath);
+extern int      ext2_64_readlink(const char *path, char *buf, int bufsize);
 extern void    *kmalloc(uint32_t size);
 extern void     kfree(void *ptr);
 
@@ -208,6 +210,16 @@ static int ext2_rmdir(const char *path)
     return ext2_64_delete_dir(path);
 }
 
+static int ext2_link(const char *oldpath, const char *newpath)
+{
+    return ext2_64_link(oldpath, newpath);
+}
+
+static int ext2_readlink(const char *path, char *buf, int bufsize)
+{
+    return ext2_64_readlink(path, buf, bufsize);
+}
+
 struct vfs_backend vfs64_be_ext2 = {
     .name     = "ext2",
     .lookup   = ext2_lookup,
@@ -216,4 +228,6 @@ struct vfs_backend vfs64_be_ext2 = {
     .unlink   = ext2_unlink,
     .mkdir    = ext2_mkdir,
     .rmdir    = ext2_rmdir,
+    .link     = ext2_link,
+    .readlink = ext2_readlink,
 };

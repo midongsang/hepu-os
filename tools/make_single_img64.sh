@@ -138,6 +138,10 @@ if [ -n "$LOOPDEV" ]; then
             cp ${PROJECT}/user/build/vfs_test64.elf /tmp/hepu_root_mnt/bin/vfs_test64.elf 2>/dev/null
             echo "  VFS open/mount 探针已复制到 ext2 (/bin/vfs_test64.elf)"
         fi
+        if [ -f ${PROJECT}/user/build/sys04b_test.elf ]; then
+            cp ${PROJECT}/user/build/sys04b_test.elf /tmp/hepu_root_mnt/bin/sys04b_test.elf 2>/dev/null
+            echo "  SYS-04b 长尾探针已复制到 ext2 (/bin/sys04b_test.elf)"
+        fi
         if [ -f ${PROJECT}/user/build/s4getdents.elf ]; then
             cp ${PROJECT}/user/build/s4getdents.elf /tmp/hepu_root_mnt/bin/s4getdents.elf 2>/dev/null
             echo "  S4 用户态探针已复制到 ext2 (/bin/s4getdents.elf)"
@@ -281,6 +285,9 @@ else
             fi
             if [ -f "$PROJECT/user/build/dup_test.elf" ]; then
                 echo "write $PROJECT/user/build/dup_test.elf /bin/dup_test.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
+            if [ -f "$PROJECT/user/build/sys04b_test.elf" ]; then
+                echo "write $PROJECT/user/build/sys04b_test.elf /bin/sys04b_test.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
             if [ -f "$PROJECT/user/build/select_test.elf" ]; then
                 echo "write $PROJECT/user/build/select_test.elf /bin/select_test.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null

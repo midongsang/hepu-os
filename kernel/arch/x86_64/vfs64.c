@@ -226,6 +226,37 @@ int vfs64_rmdir(const char *kpath)
     return m.be->rmdir(local);
 }
 
+/* SYS-04b: 硬链接。两路径必须落在同一挂载点，否则 Linux 语义是 EXDEV；
+ * 后端返回 0/-2(ENOENT)/-17(EEXIST)/-1(EPERM 等)，syscall 层负责映射。 */
+int vfs64_link(const char *old_kpath, const char *new_kpath)
+{
+    if (!old_kpath || !new_kpath) return -1;
+
+    struct vfs_mount mo, mn;
+    if (!find_mount_copy(old_kpath, &mo)) return -2;
+    if (!find_mount_copy(new_kpath, &mn)) return -2;
+    if (mo.be != mn.be || strcmp(mo.prefix, mn.prefix) != 0) return -18;  /* EXDEV */
+    if (!mo.be->link) return -38;  /* ENOSYS: 后端未提供 */
+
+    char old_local[256], new_local[256];
+    if (mount_local_path(&mo, old_kpath, old_local, sizeof(old_local)) < 0) return -1;
+    if (mount_local_path(&mn, new_kpath, new_local, sizeof(new_local)) < 0) return -1;
+    return mo.be->link(old_local, new_local);
+}
+
+int vfs64_readlink(const char *kpath, char *buf, int bufsize)
+{
+    if (!kpath || !buf || bufsize <= 0) return -22;  /* EINVAL */
+
+    struct vfs_mount m;
+    if (!find_mount_copy(kpath, &m)) return -2;      /* ENOENT */
+    if (!m.be->readlink) return -38;                 /* ENOSYS */
+
+    char local[256];
+    if (mount_local_path(&m, kpath, local, sizeof(local)) < 0) return -1;
+    return m.be->readlink(local, buf, bufsize);
+}
+
 int vfs64_open(const char *kpath, uint32_t flags, struct vfs_file *f)
 {
     if (!kpath || !f) return -1;

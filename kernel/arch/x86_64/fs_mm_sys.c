@@ -75,6 +75,29 @@ static int user_va_is_reserved(uint64_t start, uint64_t end)
            user_va_range_hits(start, end, USER_VDSO_LO, USER_VDSO_HI);
 }
 
+/* SYS-04b: 供 mlock/madvise 判断“这段用户地址是否真的已映射”。
+ * 不能只看窗口范围：brk 区里未分配的部分也在窗口内，mlock 返回 0 会
+ * 把“锁定未映射页”说成成功。逐页走页表，任何一页不存在即返回 0。 */
+int mm64_user_range_mapped(uint64_t addr, uint64_t len)
+{
+    extern uint64_t user_process_current_pml4(void);
+    extern uint64_t vmm64_virt_to_phys(uint64_t pml4, uint64_t virt);
+
+    if (len == 0) return 0;
+    if (len > USER_WIN_END - USER_WIN_BASE) return 0;
+    uint64_t start = addr & ~0xFFFULL;
+    uint64_t bytes = (len + 0xFFFULL) & ~0xFFFULL;
+    if (bytes == 0 || start + bytes < start) return 0;
+    if (!user_va_range_ok(start, start + bytes)) return 0;
+
+    uint64_t pml4 = user_process_current_pml4();
+    if (!pml4) return 0;
+    for (uint64_t v = start; v < start + bytes; v += 0x1000) {
+        if (!vmm64_virt_to_phys(pml4, v)) return 0;
+    }
+    return 1;
+}
+
 /* sys_mmap: 匿名页分配, 尊重 prot 权限
  * prot: PROT_READ=1, PROT_WRITE=2, PROT_EXEC=4
  */

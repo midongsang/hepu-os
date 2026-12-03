@@ -130,6 +130,7 @@ typedef struct {
     uint64_t signal_handlers[32];
     uint64_t signal_restorers[32];
     int pending_signals;
+    uint64_t signal_mask;        /* SYS-04b: 进程级屏蔽字，bit n = 信号 n（bit0 不用） */
     int sigreturn_valid;
     hepu_sigframe64_t sigreturn_frame;
     /* SYS-06: fork 子进程在 user_procs 里有自己的槽，但调度器仍按
@@ -335,6 +336,85 @@ int user_process_get_pending(int pid)
     return p ? p->pending_signals : 0;
 }
 
+/* SYS-04b: 进程级信号屏蔽字。内部位图约定 bit n = 信号 n（bit0 留空），
+ * 与 pending_signals 保持一致；syscall 入口负责 Linux bit(sig-1) 的平移。 */
+int user_process_sigprocmask_current(int how, uint64_t mask, uint64_t *old_out)
+{
+    int pid = user_process_get_current_pid();
+    user_process_t *p = user_process_find(pid);
+    if (!p) return -1;
+
+    if (old_out) *old_out = p->signal_mask;
+
+    if (how == 0) {          /* SIG_BLOCK */
+        p->signal_mask |= mask;
+    } else if (how == 1) {   /* SIG_UNBLOCK */
+        p->signal_mask &= ~mask;
+    } else if (how == 2) {   /* SIG_SETMASK */
+        p->signal_mask = mask;
+    } else {
+        return -1;           /* EINVAL */
+    }
+
+    /* SIGKILL(9)/SIGSTOP(19) 在 Linux 语义下不可屏蔽，静默丢弃这两位。 */
+    p->signal_mask &= ~((1ULL << 9) | (1ULL << 19));
+    return 0;
+}
+
+/* SYS-04b: 读当前屏蔽字（sigprocmask 的 set=NULL 分支不能改动它）。 */
+int user_process_get_signal_mask_current(uint64_t *out)
+{
+    if (!out) return -1;
+    int pid = user_process_get_current_pid();
+    user_process_t *p = user_process_find(pid);
+    if (!p) return -1;
+    *out = p->signal_mask;
+    return 0;
+}
+
+/* SYS-04b: prlimit64 的只读资源快照。HepuOS 目前没有可写的硬限制执行器，
+ * 所以这里返回真实内核容量，而不是让 setrlimit 假成功。 */
+int user_process_get_rlimit_current(int resource, uint64_t *cur, uint64_t *max)
+{
+    if (!cur || !max) return -1;
+    if (resource < 0 || resource > 15) return -1;
+
+    uint64_t c = 0, m = 0;
+    switch (resource) {
+    case 0:  /* RLIMIT_CPU   */ c = m = ~0ULL; break;
+    case 1:  /* RLIMIT_FSIZE */ c = m = ~0ULL; break;
+    case 2:  /* RLIMIT_DATA  */ c = m = 0x07000000ULL; break;  /* brk 区 112MB */
+    case 3:  /* RLIMIT_STACK */ c = m = 0x00100000ULL; break;  /* 用户栈 1MB */
+    case 4:  /* RLIMIT_CORE  */ c = m = 0; break;               /* 不写 core */
+    case 5:  /* RLIMIT_RSS   */ c = m = ~0ULL; break;
+    case 6:  /* RLIMIT_NPROC */ c = m = (uint64_t)MAX_USER_PROCS; break;
+    case 7:  /* RLIMIT_NOFILE*/ c = m = 16; break;               /* MAX_FILES */
+    case 8:  /* RLIMIT_MEMLOCK*/ c = m = ~0ULL; break;            /* P1-4 未换出 */
+    case 9:  /* RLIMIT_AS    */ {
+        int pid = user_process_get_current_pid();
+        user_process_t *p = user_process_find(pid);
+        uint64_t pages = p ? p->mem_limit_pages : 0;
+        c = m = pages ? (pages * 4096ULL) : ~0ULL;
+        break;
+    }
+    case 10: /* RLIMIT_LOCKS */ c = m = ~0ULL; break;
+    case 11: /* RLIMIT_SIGPENDING */ c = m = 31; break;          /* 每位一个 pending 信号 */
+    case 12: /* RLIMIT_MSGQUEUE */ c = m = 0; break;             /* 无 POSIX mqueue */
+    case 13: /* RLIMIT_NICE */ c = m = 0; break;
+    case 14: /* RLIMIT_RTPRIO */ c = m = 0; break;
+    case 15: /* RLIMIT_RTTIME */ c = m = 0; break;
+    default: return -1;
+    }
+    *cur = c;
+    *max = m;
+    return 0;
+}
+
+int user_process_pid_exists(int pid)
+{
+    return user_process_find(pid) ? 1 : 0;
+}
+
 int user_process_schedule_sigreturn(int pid, const hepu_sigframe64_t *frame)
 {
     if (!frame) return -1;
@@ -382,6 +462,7 @@ int user_process_deliver_signals(uint64_t *kstack)
 
     for (int sig = 1; sig < 32; sig++) {
         if (!(pending & (1 << sig))) continue;
+        if (p->signal_mask & (1ULL << sig)) continue;  /* SYS-04b: 被屏蔽，保持 pending */
         uint64_t handler = p->signal_handlers[sig];
         if (!handler || handler == 1) return 0;  /* SIG_DFL/SIG_IGN 暂不处理 */
 
@@ -1043,6 +1124,7 @@ int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
         proc->signal_restorers[s] = parent->signal_restorers[s];
     }
     proc->pending_signals = 0;
+    proc->signal_mask = parent->signal_mask;   /* POSIX: fork 继承信号屏蔽字 */
     proc->sigreturn_valid = 0;
     /* 名字只用于 logs/ps；不复制父名，避免 ps 里两个同名项。 */
     {

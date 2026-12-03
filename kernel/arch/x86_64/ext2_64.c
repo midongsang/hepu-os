@@ -1102,6 +1102,105 @@ static int ext2_add_dir_entry(uint32_t dir_ino, const char *name, uint32_t ino, 
     return -1;
 }
 
+/* SYS-04b: 硬链接。与 32 位 ext2_path_link 同一语义，但必须走 ext2_64 自己的
+ * 挂载实例与共享算法，不能去调 32 位全局 ext2_mounted 那套。
+ * 返回 0 成功；-2 旧路径缺失；-17 目标已存在；-1 其他（目录/无空间/父目录不存在）。 */
+static int ext2_64_link_inner(const char *oldpath, const char *newpath)
+{
+    if (!ext2_mounted || !oldpath || !newpath) return -1;
+
+    const char *rp_old = ext2_64_resolve_path(oldpath);
+    const char *rp_new = ext2_64_resolve_path(newpath);
+    if (!rp_old || !rp_new || !rp_old[0] || !rp_new[0]) return -1;
+
+    uint32_t ino;
+    if (ext2_lookup(rp_old, &ino) != 0) return -2;
+
+    ext2_inode_t inode;
+    if (ext2_read_inode(ino, &inode) != 0) return -1;
+    if ((inode.i_mode & 0xF000) == 0x4000) return -1;  /* 目录不做硬链接 */
+
+    uint32_t existing;
+    if (ext2_lookup(rp_new, &existing) == 0) return -17;  /* EEXIST */
+
+    /* 拆出新路径的父目录与最后一段名字。 */
+    const char *slash = strrchr(rp_new, '/');
+    if (!slash) return -1;
+    char parent_path[256], new_name[128];
+    int dl = (int)(slash - rp_new);
+    if (dl == 0) { parent_path[0] = '/'; parent_path[1] = 0; }
+    else {
+        if (dl >= (int)sizeof(parent_path)) return -1;
+        memcpy(parent_path, rp_new, dl);
+        parent_path[dl] = 0;
+    }
+    int nl = (int)strlen(slash + 1);
+    if (nl == 0 || nl >= (int)sizeof(new_name)) return -1;
+    strcpy(new_name, slash + 1);
+
+    uint32_t parent_ino;
+    if (ext2_lookup(parent_path, &parent_ino) != 0) return -1;
+    ext2_inode_t parent;
+    if (ext2_read_inode(parent_ino, &parent) != 0) return -1;
+    if ((parent.i_mode & 0xF000) != 0x4000) return -1;
+
+    /* 先加链接计数再落目录项；目录项失败则回滚计数，不能留“计数加了但
+     * 没有任何名字指向它”的孤儿 inode。 */
+    inode.i_links_count++;
+    if (ext2_write_inode(ino, &inode) != 0) return -1;
+    if (ext2_add_dir_entry(parent_ino, new_name, ino, 1 /* EXT2_FT_REG_FILE */) != 0) {
+        inode.i_links_count--;
+        ext2_write_inode(ino, &inode);
+        return -1;
+    }
+
+    vga_puts("[EXT2-64] hardlink: ");
+    vga_puts(newpath);
+    vga_puts(" -> ");
+    vga_puts(oldpath);
+    vga_puts("\n");
+    return 0;
+}
+
+int ext2_64_link(const char *oldpath, const char *newpath)
+{
+    uint64_t fs_f = fs_lock_enter();
+    int r = ext2_64_link_inner(oldpath, newpath);
+    fs_lock_exit(fs_f);
+    return r;
+}
+
+/* SYS-04b: 读符号链接。v1 只支持 ext2 快速符号链接（目标 <= 60 字节，
+ * 存在 i_block 里）；慢速链接需要读数据块，当前创建路径也不会生成。 */
+static int ext2_64_readlink_inner(const char *path, char *buf, int bufsize)
+{
+    if (!ext2_mounted || !path || !buf || bufsize <= 0) return -22;
+
+    const char *rp = ext2_64_resolve_path(path);
+    if (!rp || !rp[0]) return -2;
+
+    uint32_t ino;
+    if (ext2_lookup(rp, &ino) != 0) return -2;
+
+    ext2_inode_t inode;
+    if (ext2_read_inode(ino, &inode) != 0) return -1;
+    if ((inode.i_mode & 0xF000) != 0xA000) return -22;  /* 不是符号链接 */
+    if (inode.i_size > 60) return -1;                    /* 慢速链接未实现 */
+
+    int n = (int)inode.i_size;
+    if (n > bufsize) n = bufsize;
+    memcpy(buf, inode.i_block, (size_t)n);
+    return n;
+}
+
+int ext2_64_readlink(const char *path, char *buf, int bufsize)
+{
+    uint64_t fs_f = fs_lock_enter();
+    int r = ext2_64_readlink_inner(path, buf, bufsize);
+    fs_lock_exit(fs_f);
+    return r;
+}
+
 /* 创建文件 */
 static int ext2_create_file(const char *path, uint16_t mode)
 {
