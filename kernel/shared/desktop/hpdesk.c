@@ -3808,12 +3808,8 @@ static void hs_settings_window_render(hs_window_t *w)
     void *fb = hs_get_framebuffer();
     int cx = w->x + SETK(16);
     int cy = w->y + SETK(36);  /* 跳过标题栏 */
-    /* OBS-02 边缘缩放后 Settings 变宽: 内容块保持居中，避免右侧大片空白。 */
-    {
-        int content_w = SETK(460);
-        int xoff = (w->width - content_w) / 2;
-        if (xoff > 0) cx += xoff;
-    }
+    /* 字号/行高按 UI DPI 固定；横向不再把 460 宽内容块整体居中，
+     * 而是左栏固定、右侧内容铺满剩余宽度，避免 600 窗口四周空一圈。 */
 
     /* 左侧菜单 —— 由布局容器排列(hs_ui), 这里只给根矩形与尺寸参数 */
     g_nav_win = w;
@@ -3824,12 +3820,14 @@ static void hs_settings_window_render(hs_window_t *w)
     /* 右侧内容 */
     int rx = cx + SETK(140);
     int ry = cy;
+    int content_w = w->width - SETK(160);
+    if (content_w < SETK(300)) content_w = SETK(300);
 
     if (g_settings_page == 0) {
         /* Appearance：参考 Clavis 的分组卡，而不是整页裸文字。
          * 卡片只做视觉分组，点击仍走原有坐标（Accent/Wallpaper/Desktop 的命中区同步在下方更新）。 */
         int card_x = rx - SETK(12);
-        int card_w = SETK(300);
+        int card_w = content_w;
         hs_settings_card(card_x, cy + SETK(18), card_w, SETK(28));
         hs_settings_card(card_x, cy + SETK(50), card_w, SETK(58));
         hs_settings_card(card_x, cy + SETK(110), card_w, SETK(50));
@@ -3859,8 +3857,10 @@ static void hs_settings_window_render(hs_window_t *w)
             }
             g_accent_nearest_preset = (best <= 24) ? bi : -1;
         }
+        int accent_step = (content_w - SETK(32)) / (HS_THEME_PRESET_COUNT - 1);
+        if (accent_step < SETK(28)) accent_step = SETK(28);
         for (int i = 0; i < HS_THEME_PRESET_COUNT; i++) {
-            int sx = rx + i * SETK(28);
+            int sx = rx + i * accent_step;
             int sy = ry;
             /* 当前生效的那一格直接画成 accent 本尊, 而不是预设常量 ——
              * 否则"圈住黄圆"和"界面是另一档金"仍然是两个颜色, 用户照样觉得对不上。 */
@@ -8030,8 +8030,12 @@ void hpdesk_handle_click(int x, int y)
             if (g_settings_page == 0) {
                 int sw_x = w->x + hs_set_k(w, 156);  /* rx = cx+140 = w->x+16+140 */
                 int sw_y = w->y + hs_set_k(w, 112);  /* cy+30+24+22 = w->y+36+76 */
+                int sw_cw = w->width - hs_set_k(w, 160);
+                if (sw_cw < hs_set_k(w, 300)) sw_cw = hs_set_k(w, 300);
+                int sw_step = (sw_cw - hs_set_k(w, 32)) / (HS_THEME_PRESET_COUNT - 1);
+                if (sw_step < hs_set_k(w, 28)) sw_step = hs_set_k(w, 28);
                 for (int i = 0; i < HS_THEME_PRESET_COUNT; i++) {
-                    int bx = sw_x + i * hs_set_k(w, 28);
+                    int bx = sw_x + i * sw_step;
                     if (x >= bx && x <= bx + hs_set_k(w, 20) && y >= sw_y && y <= sw_y + hs_set_k(w, 20)) {
                         hpdesk_set_theme(g_shell.theme);  /* 重置为当前主题默认色板 */
                         hs_theme_apply_source_color(g_theme_presets[i]);

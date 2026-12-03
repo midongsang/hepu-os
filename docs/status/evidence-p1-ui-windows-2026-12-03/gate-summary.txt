@@ -1,17 +1,25 @@
+日期: 2026-12-03 21:45:56 +08
+命令: bash tools/gate.sh
+代码: 694dd1a+Settings响应式修复(工作区)
+---
+[1/7] 构建 32 位
+  ✓ 32 位构建 0 error
+[2/7] 构建 64 位
+  ✓ 64 位构建 0 error
+[3/7] VFS 跨启动（verify_p1p3.sh）
+  ✓ 写阶段 + 读阶段 PASS
+[4/7] 带盘冒烟（p3-security 必须 2 passed, 0 failed, 0 skipped）
+  ✓ p3-security 带盘真实 2/2/0
+    p3-security: passed=2 failed=0 skipped=0
+[5/7] kunit 连续 3 次启动（挂盘）
+  ✓ 第 1 次：ALL PASS（p3_skip=0）
+  ✓ 第 2 次：ALL PASS（p3_skip=0）
+  ✓ 第 3 次：ALL PASS（p3_skip=0）
+[6/7] 64 位运行时（shell UP/SMP2 + desktop SMP2）
+  ✓ 64 位运行时门禁 PASS
+    GATE64-SHELL smp=1: PASS
+    GATE64-SHELL smp=2: PASS
+    GATE64-DESKTOP smp=2: PASS
+    GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)
+[7/7] 结论
 GATE: PASS
-BASE: d401ca7 + P0-2/P0-3 working tree changes
-DATE: 2026-12-03 20:35 +08
-
-[1/7] 构建 32 位: PASS (0 error)
-[2/7] 构建 64 位: PASS (0 error)
-[3/7] VFS 跨启动: PASS (写阶段 + 读阶段)
-[4/7] 带盘冒烟: PASS
-      p3-security: passed=2 failed=0 skipped=0
-      event-log/append_keeps_history: SKIP (ext2 backend unavailable)
-      event-log/rotation_creates_dot1: SKIP (ext2 backend unavailable)
-[5/7] kunit 连续 3 次启动: ALL PASS
-[6/7] 64 位运行时: PASS
-      GATE64-SHELL smp=1: PASS
-      GATE64-SHELL smp=2: PASS
-      GATE64-DESKTOP smp=2: PASS
-[7/7] GATE: PASS
