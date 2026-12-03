@@ -71,6 +71,7 @@ typedef struct {
 
 static ttf_font_t g_font;
 static ttf_font_t g_cjk_font;  /* 中文字体 */
+static ttf_font_t g_term_font; /* 终端等宽字体（OpenMono Nerd） */
 
 /* 查找表 */
 static const tt_table_t *ttf_find_table(ttf_font_t *f, uint32_t tag)
@@ -440,6 +441,76 @@ int ttf64_init_cjk(const uint8_t *data, uint32_t size)
     return 0;
 }
 
+/* 初始化终端等宽字体。
+ * 与 UI/CJK face 分开保存，避免 gfx64 按码点把 Nerd 图标误送到中文字体。
+ * 解析先写入局部结构，全部必需表齐备后才提交，磁盘字体加载失败时不会
+ * 覆盖已内置的兜底子集。 */
+int ttf64_init_term(const uint8_t *data, uint32_t size)
+{
+    if (!data || size < 12) return -1;
+
+    ttf_font_t f;
+    extern void *memset(void *dst, int val, size_t n);
+    memset(&f, 0, sizeof(f));
+    f.data = data;
+    f.data_size = size;
+
+    uint32_t sfnt = tt_read32(data);
+    if (sfnt != 0x00010000 && sfnt != 0x74727565) return -1;
+
+    uint16_t num_tables = tt_read16(data + 4);
+    if (num_tables > 32) num_tables = 32;
+    f.num_tables = num_tables;
+
+    const uint8_t *dir = data + 12;
+    for (int i = 0; i < num_tables; i++) {
+        f.tables[i].tag = tt_read32(dir + i * 16);
+        f.tables[i].offset = tt_read32(dir + i * 16 + 8);
+        f.tables[i].length = tt_read32(dir + i * 16 + 12);
+    }
+
+    #define GET_TABLE_TERM(tag, field) do { \
+        const tt_table_t *t = ttf_find_table(&f, tag); \
+        f.field = t ? data + t->offset : 0; \
+    } while(0)
+
+    GET_TABLE_TERM(TT_TAG_HEAD, head);
+    GET_TABLE_TERM(TT_TAG_HHEA, hhea);
+    GET_TABLE_TERM(TT_TAG_MAXP, maxp);
+    GET_TABLE_TERM(TT_TAG_CMAP, cmap);
+    GET_TABLE_TERM(TT_TAG_GLYF, glyf);
+    GET_TABLE_TERM(TT_TAG_LOCA, loca);
+    GET_TABLE_TERM(TT_TAG_HMTX, hmtx);
+    #undef GET_TABLE_TERM
+
+    if (!f.head || !f.hhea || !f.maxp || !f.cmap ||
+        !f.glyf || !f.loca || !f.hmtx) return -1;
+
+    f.units_per_em = tt_read16(f.head + 18);
+    if (f.units_per_em == 0) return -1;
+    f.x_min = tt_read16s(f.head + 36);
+    f.y_min = tt_read16s(f.head + 38);
+    f.x_max = tt_read16s(f.head + 40);
+    f.y_max = tt_read16s(f.head + 42);
+    f.index_to_loc_format = tt_read16s(f.head + 50);
+
+    f.ascent = tt_read16s(f.hhea + 4);
+    f.descent = tt_read16s(f.hhea + 6);
+    f.line_gap = tt_read16s(f.hhea + 8);
+    f.num_hmtx = tt_read16(f.hhea + 34);
+    f.num_glyphs = tt_read16(f.maxp + 4);
+    f.loaded = 1;
+
+    g_term_font = f;
+
+    vga_puts("[TTF64] Terminal font loaded: ");
+    vga_put_hex(f.num_glyphs);
+    vga_puts(" glyphs, ");
+    vga_put_hex(f.num_tables);
+    vga_puts(" tables\n");
+    return 0;
+}
+
 /* 渲染中文字符到位图 */
 int ttf64_render_char_cjk(uint32_t ch, int pixel_size, uint8_t *bitmap,
                           int *w, int *h, int *x, int *y)
@@ -556,4 +627,106 @@ int ttf64_get_cjk_advance(uint32_t ch, int pixel_size)
     int px = (adv * pixel_size + g_cjk_font.units_per_em / 2) / g_cjk_font.units_per_em;
     if (px < pixel_size) px = pixel_size;  /* CJK 至少全宽 */
     return px + 1;
+}
+
+/* ===== 终端等宽 face（OpenMono Nerd） ===== */
+
+int ttf64_term_is_loaded(void) { return g_term_font.loaded; }
+
+int ttf64_term_has(uint32_t ch)
+{
+    if (!g_term_font.loaded) return 0;
+    return ttf_char_to_glyph(&g_term_font, ch) != 0;
+}
+
+int ttf64_get_term_advance(uint32_t ch, int pixel_size)
+{
+    if (!g_term_font.loaded) return (pixel_size * 6) / 10 + 1;
+    uint16_t glyph = ttf_char_to_glyph(&g_term_font, ch);
+    if (glyph == 0) glyph = ttf_char_to_glyph(&g_term_font, 'M');
+    uint16_t adv = ttf_get_glyph_width(&g_term_font, glyph);
+    int px = (adv * pixel_size + g_term_font.units_per_em / 2) / g_term_font.units_per_em;
+    if (px < 4) px = 4;
+    return px;
+}
+
+void ttf64_get_term_metrics(int pixel_size, int *ascent, int *descent, int *line_gap)
+{
+    if (!g_term_font.loaded) {
+        *ascent = pixel_size;
+        *descent = 0;
+        *line_gap = 0;
+        return;
+    }
+    float scale = (float)pixel_size / g_term_font.units_per_em;
+    *ascent = (int)(g_term_font.ascent * scale);
+    *descent = (int)(-g_term_font.descent * scale);
+    *line_gap = (int)(g_term_font.line_gap * scale);
+}
+
+int ttf64_render_char_term(uint32_t ch, int pixel_size, uint8_t *bitmap,
+                           int *w, int *h, int *x, int *y)
+{
+    if (!g_term_font.loaded) return -1;
+
+    uint16_t glyph = ttf_char_to_glyph(&g_term_font, ch);
+    if (glyph == 0) return -1;
+
+    uint32_t offset = ttf_get_glyph_offset(&g_term_font, glyph);
+    if (offset == 0) {
+        *w = ttf64_get_term_advance(ch, pixel_size);
+        *h = 0; *x = 0; *y = 0;
+        return 0;
+    }
+
+    const uint8_t *glyph_data = g_term_font.glyf + offset;
+    int16_t num_contours = tt_read16s(glyph_data);
+    if (num_contours > 0) {
+        return ttf_render_simple_glyph(&g_term_font, glyph_data, pixel_size,
+                                       bitmap, w, h, x, y);
+    }
+
+    /* 终端 font 的顶层不能出现 composite；若出现，宁可回退也不画错。 */
+    return -1;
+}
+
+/* 运行时自检：关键码点必须存在、可光栅化、且 advance 同格。
+ * 返回 0 = PASS，-1 = FAIL。由 gfx64_init 在串口打印结果。 */
+int ttf64_term_selftest(void)
+{
+    if (!g_term_font.loaded) return -1;
+
+    static uint8_t test_bitmap[64 * 64];
+    static const uint32_t cps[] = {
+        'M', 'i', 0x0020, 0x2502, 0xE0A0, 0xF07B, 0xF15B, 0xF00C
+    };
+    int cell = ttf64_get_term_advance('M', 12);
+    if (cell < 4 || cell > 20) return -1;
+
+    for (unsigned i = 0; i < sizeof(cps) / sizeof(cps[0]); i++) {
+        uint32_t cp = cps[i];
+        if (!ttf64_term_has(cp)) return -1;
+        if (ttf64_get_term_advance(cp, 12) != cell) return -1;
+        if (cp == 0x0020) continue;
+
+        int w = 0, h = 0, x = 0, y = 0;
+        extern void *memset(void *dst, int val, size_t n);
+        memset(test_bitmap, 0, sizeof(test_bitmap));
+        if (ttf64_render_char_term(cp, 12, test_bitmap, &w, &h, &x, &y) != 0) return -1;
+        if (w <= 0 || h <= 0 || w > 64 || h > 64) return -1;
+
+        int ink = 0;
+        for (int k = 0; k < w * h; k++) {
+            if (test_bitmap[k]) { ink = 1; break; }
+        }
+        if (!ink) return -1;
+    }
+    return 0;
+}
+
+/* 磁盘字体校验失败时卸载 terminal face，避免 gfx64 继续使用半损坏的字体。 */
+void ttf64_term_unload(void)
+{
+    extern void *memset(void *dst, int val, size_t n);
+    memset(&g_term_font, 0, sizeof(g_term_font));
 }

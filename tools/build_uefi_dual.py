@@ -236,6 +236,18 @@ def create_ext2_data(img):
                         '-R', f'write {font_path} /fonts/DejaVuSans.ttf'],
                        capture_output=True)
         print("  写入 /fonts/DejaVuSans.ttf")
+    om = f"{PROJECT}/kernel/fonts/OpenMonoNerd-Regular.ttf"
+    if os.path.exists(om):
+        subprocess.run(['debugfs', '-w', ext2_tmp,
+                        '-R', f'write {om} /fonts/OpenMonoNerd-Regular.ttf'],
+                       capture_output=True)
+        print("  写入 /fonts/OpenMonoNerd-Regular.ttf")
+    ofl = f"{PROJECT}/kernel/fonts/OpenMonoNerd-OFL.txt"
+    if os.path.exists(ofl):
+        subprocess.run(['debugfs', '-w', ext2_tmp,
+                        '-R', f'write {ofl} /fonts/OpenMonoNerd-OFL.txt'],
+                       capture_output=True)
+        print("  写入 /fonts/OpenMonoNerd-OFL.txt")
 
     # 壁纸: 桌面 hs_wallpaper_png() 读 /usr/share/wallpapers/wallpaper.png
     # (旧注释写 /wallpaper.png 与代码不一致, 导致桌面一直 [PNG64] no sample image)

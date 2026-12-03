@@ -1,0 +1,7 @@
+a55bf1f039ac29ca15e92f21c299f52a739b0a2cd07378b495ade330a3e193a7  build_x86_64/hepu-kernel64.bin
+1e0e5723710fd3d49590c9dce64ec25217df34a41d55c006a887cec87276a035  kernel/fonts/OpenMonoNerd-Regular.ttf
+ff4c7e29416719fd9570db495f7e86232cb7b4b3b177605f9dba7f3a3bd5ab68  rootfs/etc/terminal.conf
+ba948c68c0c8d6c0d2ffe1a1860a763a3fe1e0cebd30c4f1bfc21b6b8b9ba189  docs/status/evidence-p1-openmono-2026-12-03/terminal-fontdemo.png
+9a3e205c3645748f8002c26063cfda3e143d3927fadb76222c00a2bb9741eebe  docs/status/evidence-p1-openmono-2026-12-03/terminal-ls.png
+build_x86_64/hepu-kernel64.bin 1291696 bytes
+kernel/fonts/OpenMonoNerd-Regular.ttf 3316360 bytes

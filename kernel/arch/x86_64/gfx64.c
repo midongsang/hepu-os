@@ -664,6 +664,19 @@ extern int ttf64_init_cjk(const uint8_t *data, uint32_t size);
 extern int ttf64_render_char_cjk(uint32_t ch, int pixel_size, uint8_t *bitmap,
                                  int *w, int *h, int *x, int *y);
 extern int ttf64_cjk_is_loaded(void);
+extern int ttf64_init_term(const uint8_t *data, uint32_t size);
+extern int ttf64_render_char_term(uint32_t ch, int pixel_size, uint8_t *bitmap,
+                                  int *w, int *h, int *x, int *y);
+extern int ttf64_get_term_advance(uint32_t ch, int pixel_size);
+extern void ttf64_get_term_metrics(int pixel_size, int *ascent, int *descent, int *line_gap);
+extern int ttf64_term_has(uint32_t ch);
+extern int ttf64_term_is_loaded(void);
+extern int ttf64_term_selftest(void);
+
+#define GFX_FACE_UI   0
+#define GFX_FACE_TERM 1
+static int gfx_font_face = GFX_FACE_UI;
+
 static int gfx_ttf_size = 16;  /* TrueType字体大小 */
 static int gfx_ttf_ascent = 14; /* 缓存的字体ascent，避免每次渲染都调用浮点函数 */
 static int gfx_use_ttf = 0;     /* 是否使用TrueType字体 */
@@ -929,6 +942,7 @@ void gfx64_fill_rect(int x, int y, int w, int h, uint32_t color)
 typedef struct {
     uint32_t c;
     uint16_t size;
+    uint8_t face;
     uint8_t valid;
     uint8_t locked;  /* V0.13.6: 锁定槽不被环形替换 */
     uint8_t bitmap[TTF_CACHE_W * TTF_CACHE_H];
@@ -953,7 +967,7 @@ static int ttf_cache_should_lock(uint32_t cp, int size)
 }
 
 /* V0.13.6: 查找可替换槽 (优先非锁定; 全锁定则沿用旧槽) */
-static int ttf_cache_find_slot(uint32_t cp, int size)
+static int ttf_cache_find_slot(uint32_t cp, int size, int face)
 {
     uint64_t tf = spinlock_lock_irqsave(&g_ttf_lock);
     int result = -1;   /* 单出口：所有分支只设结果，锁在末尾统一释放 */
@@ -974,7 +988,8 @@ static int ttf_cache_find_slot(uint32_t cp, int size)
     }
     /* 全锁定: 逐字搜索同key槽 */
     for (int ci = 0; ci < TTF_CACHE_ITEMS; ci++) {
-        if (ttf_cache[ci].valid && ttf_cache[ci].c == cp && ttf_cache[ci].size == size) {
+        if (ttf_cache[ci].valid && ttf_cache[ci].c == cp &&
+            ttf_cache[ci].size == size && ttf_cache[ci].face == face) {
             result = ci;
             break;
         }
@@ -984,6 +999,7 @@ out:
     return result;
 }
 
+static uint32_t gfx64_term_icon_color(uint32_t cp, uint32_t fallback);
 static int gfx64_put_ttf(int x, int y, uint32_t cp, uint32_t color);
 
 int gfx64_put_char(int x, int y, char c, uint32_t color)
@@ -1027,9 +1043,12 @@ static int gfx64_put_ttf(int x, int y, uint32_t cp, uint32_t color)
 {
     int w, h, bx, by;
     uint8_t *bm = 0;
+    int face = gfx_font_face;
+    if (face == GFX_FACE_TERM && cp >= 0xE000 && cp <= 0xF8FF)
+        color = gfx64_term_icon_color(cp, color);
     for (int ci = 0; ci < TTF_CACHE_ITEMS; ci++) {
         if (ttf_cache[ci].valid && ttf_cache[ci].c == cp &&
-            ttf_cache[ci].size == gfx_ttf_size) {
+            ttf_cache[ci].size == gfx_ttf_size && ttf_cache[ci].face == face) {
             bm = ttf_cache[ci].bitmap;
             w = ttf_cache[ci].w; h = ttf_cache[ci].h;
             bx = ttf_cache[ci].bx; by = ttf_cache[ci].by;
@@ -1040,7 +1059,9 @@ static int gfx64_put_ttf(int x, int y, uint32_t cp, uint32_t color)
         static uint8_t ttf_bitmap[TTF_CACHE_W * TTF_CACHE_H + 256];
         static volatile uint32_t ttf_canary = 0xDEADBEEF;
         int render_ok;
-        if (cp < 128) {
+        if (face == GFX_FACE_TERM && ttf64_term_is_loaded()) {
+            render_ok = ttf64_render_char_term(cp, gfx_ttf_size, ttf_bitmap, &w, &h, &bx, &by);
+        } else if (cp < 128) {
             render_ok = ttf64_render_char(cp, gfx_ttf_size, ttf_bitmap, &w, &h, &bx, &by);
         } else {
             render_ok = ttf64_render_char_cjk(cp, gfx_ttf_size, ttf_bitmap, &w, &h, &bx, &by);
@@ -1065,11 +1086,12 @@ static int gfx64_put_ttf(int x, int y, uint32_t cp, uint32_t color)
             }
         }
         if (has_ink) {
-            int slot = ttf_cache_find_slot(cp, gfx_ttf_size);
+            int slot = ttf_cache_find_slot(cp, gfx_ttf_size, face);
             if (slot >= 0) {
                 ttf_cache_entry_t *e = &ttf_cache[slot];
                 e->c = cp;
                 e->size = gfx_ttf_size;
+                e->face = (uint8_t)face;
                 e->w = w; e->h = h; e->bx = bx; e->by = by;
                 e->locked = ttf_cache_should_lock(cp, gfx_ttf_size);
                 for (int r = 0; r < h; r++) {
@@ -1121,8 +1143,13 @@ static int gfx64_put_ttf(int x, int y, uint32_t cp, uint32_t color)
          * 与渲染定位同一取整规则, 避免小字号下字形重叠/间隙抖动 */
         extern int ttf64_get_char_advance(uint32_t ch, int pixel_size);
         extern int ttf64_get_cjk_advance(uint32_t ch, int pixel_size);
-        int adv = (cp < 128) ? ttf64_get_char_advance(cp, gfx_ttf_size)
-                             : ttf64_get_cjk_advance(cp, gfx_ttf_size);
+        int adv;
+        if (face == GFX_FACE_TERM && ttf64_term_is_loaded()) {
+            /* 终端严格使用 cell，不允许按字形右缘扩展。 */
+            return ttf64_get_term_advance(cp, gfx_ttf_size);
+        }
+        adv = (cp < 128) ? ttf64_get_char_advance(cp, gfx_ttf_size)
+                         : ttf64_get_cjk_advance(cp, gfx_ttf_size);
         int right_edge = bx + w + 1;
         if (adv < right_edge) adv = right_edge;
         return adv;
@@ -1171,6 +1198,49 @@ void gfx64_set_font_size(int size)
     }
 }
 
+/* 终端 face 切换。终端固定 cell，使用 hmtx 的真实 advance；不启用
+ * gfx64_put_ttf 的 right_edge 扩展，否则等宽会被图标/斜体字破坏。 */
+void gfx64_set_font_face(int face)
+{
+    if (face == GFX_FACE_TERM && !ttf64_term_is_loaded()) return;
+    gfx_font_face = (face == GFX_FACE_TERM) ? GFX_FACE_TERM : GFX_FACE_UI;
+
+    int descent, line_gap;
+    if (gfx_font_face == GFX_FACE_TERM) {
+        ttf64_get_term_metrics(gfx_ttf_size, &gfx_ttf_ascent, &descent, &line_gap);
+    } else {
+        ttf64_get_metrics(gfx_ttf_size, &gfx_ttf_ascent, &descent, &line_gap);
+    }
+}
+
+int gfx64_get_font_face(void) { return gfx_font_face; }
+int gfx64_term_font_available(void) { return ttf64_term_is_loaded(); }
+
+/* 终端图标按码点上色。字体本身是单色轮廓，颜色由渲染侧决定；同一个
+ * 码点在 UI face 下仍用调用方颜色，不受影响。 */
+static uint32_t gfx64_term_icon_color(uint32_t cp, uint32_t fallback)
+{
+    if (cp >= 0xF07B && cp <= 0xF07E) return 0x00E8B45C; /* folder */
+    if (cp == 0xF115) return 0x00E8B45C;                  /* folder-open */
+    if (cp == 0xF15B || cp == 0xF15C || cp == 0xF0F6) return 0x0079B8FF; /* file */
+    if (cp == 0xF121 || cp == 0xF126) return 0x0066D9EF; /* code */
+    if (cp == 0xE0A0 || cp == 0xE0A1 || cp == 0xE0A2) return 0x00D98CFF; /* git */
+    if (cp == 0xF00C || cp == 0xF14A || cp == 0xF058) return 0x007EE787; /* check */
+    if (cp == 0xF00D || cp == 0xF057 || cp == 0xF071) return 0x00FF7B72; /* fail/warn */
+    if (cp >= 0xE0B0 && cp <= 0xE0B7) return 0x005FD7C6;   /* powerline */
+    if (cp >= 0xE000 && cp <= 0xF8FF) return 0x009CDCFE;   /* nerd default */
+    return fallback;
+}
+
+/* 空格用真实 cell：OpenMono 12px 下 cell=7px，旧 size/2=6px 会累积错位。 */
+static int gfx64_space_advance(void)
+{
+    if (!(gfx_use_ttf && ttf64_is_loaded())) return 8;
+    if (gfx_font_face == GFX_FACE_TERM && ttf64_term_is_loaded())
+        return ttf64_get_term_advance(' ', gfx_ttf_size);
+    return gfx_ttf_size / 2;
+}
+
 /* 文本宽度: 与 gfx64_put_string 同一套 advance, 供锁屏/居中布局使用。 */
 int gfx64_measure_text(const char *str, int size)
 {
@@ -1181,8 +1251,25 @@ int gfx64_measure_text(const char *str, int size)
     int w = 0;
     while (*str) {
         if (*str == '\n') { str++; continue; }
-        if (*str == ' ') { w += size / 2; str++; continue; }
+        if (*str == ' ') {
+            if (gfx_font_face == GFX_FACE_TERM && ttf64_term_is_loaded())
+                w += ttf64_get_term_advance(' ', size);
+            else
+                w += size / 2;
+            str++;
+            continue;
+        }
         uint32_t cp = gfx64_utf8_next(&str);
+        if (gfx_font_face == GFX_FACE_TERM && ttf64_term_is_loaded()) {
+            if (ttf64_term_has(cp)) {
+                w += ttf64_get_term_advance(cp, size);
+            } else if (cjk16_has(cp)) {
+                w += size;
+            } else {
+                w += size + 1;
+            }
+            continue;
+        }
         if (cp >= 128) {
             if (ttf64_cjk_has(cp)) {
                 w += ttf64_get_cjk_advance(cp, size);
@@ -1231,8 +1318,8 @@ void gfx64_put_string(int x, int y, const char *str, uint32_t color)
             y += line_height;
             str++;
         } else if (*str == ' ') {
-            /* 空格：直接移动半角宽度 */
-            cx += (gfx_use_ttf && ttf64_is_loaded()) ? gfx_ttf_size / 2 : 8;
+            /* 空格：终端用真实 cell，非终端维持半角宽度 */
+            cx += gfx64_space_advance();
             str++;
         } else {
             /* UTF-8 解码（支持 CJK 3 字节序列） */
