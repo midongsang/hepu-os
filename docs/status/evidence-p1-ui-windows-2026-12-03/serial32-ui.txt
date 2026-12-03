@@ -1,0 +1,6 @@
+[Stage2_64] Loading 32-bit kernel from LBA 500...
+0x37e0x800[FONT32] TrueType loaded
+[EDESKTOP] desk_start on 32-bit
+0x3fbd0xe[FONT32] OpenMono Nerd loaded from /fonts
+[EDESKTOP] res=0x00000780x0x00000438 desk_start rc=0x00000000
+[EDESKTOP] first frame via registry, cycles=0x000000000x8A9D7ACC
