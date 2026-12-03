@@ -187,7 +187,7 @@ static void t_out_multi(const char *s)
  * 每行只取第一个键，读到文件末尾。结果缓存，避免每帧/每个字符读盘。 */
 static const char *t_terminal_conf_family(void)
 {
-#ifdef __x86_64__
+#if defined(__x86_64__) || defined(__i386__)
     static char fam[32];
     static int loaded = 0;
     if (loaded) return fam;
@@ -236,7 +236,7 @@ static const char *t_terminal_conf_family(void)
  * 值设为 DejaVu Sans 等非 OpenMono 名称时关闭 terminal face，回退 UI 字体。 */
 static int t_terminal_font_enabled(void)
 {
-#ifdef __x86_64__
+#if defined(__x86_64__) || defined(__i386__)
     if (!gfx64_term_font_available()) return 0;
     const char *fam = reg64_get("font.terminal.family", "");
     if (!fam || !fam[0]) fam = t_terminal_conf_family();
@@ -256,14 +256,14 @@ static void t_draw_string(void *fb, int fw, int fh, int x, int y,
                           const char *str, uint32_t color, int size)
 {
     int term_face = 0;
-#ifdef __x86_64__
+#if defined(__x86_64__) || defined(__i386__)
     if (t_terminal_font_enabled()) {
         gfx64_set_font_face(1);
         term_face = 1;
     }
 #endif
     font64_draw_string(fb, fw, fh, x, y, str, color, (uint16_t)size);
-#ifdef __x86_64__
+#if defined(__x86_64__) || defined(__i386__)
     if (term_face) gfx64_set_font_face(0);
 #endif
 }
@@ -271,14 +271,14 @@ static void t_draw_string(void *fb, int fw, int fh, int x, int y,
 static int t_measure_text(const char *str, int size)
 {
     int term_face = 0;
-#ifdef __x86_64__
+#if defined(__x86_64__) || defined(__i386__)
     if (t_terminal_font_enabled()) {
         gfx64_set_font_face(1);
         term_face = 1;
     }
 #endif
     int w = gfx64_measure_text(str, size);
-#ifdef __x86_64__
+#if defined(__x86_64__) || defined(__i386__)
     if (term_face) gfx64_set_font_face(0);
 #endif
     return w;

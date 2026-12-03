@@ -10128,6 +10128,11 @@ int hpdesk_init(int width, int height)
 
 #ifdef __x86_64__
     hs_term_font_load_disk();
+#else
+    {
+        extern int f32_term_load_from_disk(void);
+        (void)f32_term_load_from_disk();
+    }
 #endif
 
     /* V0.59.3: 启动即执行 /etc/hepushell/autostart.cmd（自动化取证通道） */

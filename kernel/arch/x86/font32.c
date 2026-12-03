@@ -100,6 +100,13 @@ extern int  ttf64_render_char(uint32_t ch, int pixel_size, uint8_t *bitmap,
                               int *w, int *h, int *x, int *y);
 extern int  ttf64_get_char_advance(uint32_t ch, int pixel_size);
 extern void ttf64_get_metrics(int pixel_size, int *ascent, int *descent, int *line_gap);
+extern int  ttf64_init_term(const uint8_t *data, uint32_t size);
+extern int  ttf64_render_char_term(uint32_t ch, int pixel_size, uint8_t *bitmap,
+                                   int *w, int *h, int *x, int *y);
+extern int  ttf64_get_term_advance(uint32_t ch, int pixel_size);
+extern void ttf64_get_term_metrics(int pixel_size, int *ascent, int *descent, int *line_gap);
+extern int  ttf64_term_selftest(void);
+extern void ttf64_term_unload(void);
 
 static int g_f32_ttf_loaded = 0;
 static uint16_t g_f32_ttf_size = 16;
@@ -120,23 +127,51 @@ int f32_ttf_is_loaded(void) { return g_f32_ttf_loaded; }
 /* 绘制单个码位, 返回 advance(像素, 含左右侧承)。
  * 对比度增强与 64 位 gfx64_put_ttf 一致: 核心笔画(>=192)加实、边缘(<=64)弱化、
  * 中段拉伸 —— 消除小字号"发灰、笔画淡"的粗糙感。 */
-static int f32_put_ttf(int x, int y, uint32_t cp, uint32_t color)
+static int g_f32_term_loaded = 0;
+static int g_f32_term_mode = 0;
+static int g_f32_term_ascent = 12;
+/* 32 位没有稳定的大块 kheap，终端字体直接放 BSS；只加载一次，指针在
+ * ttf64 的 g_term_font 里长期有效。 */
+static uint8_t g_f32_term_data[3400000];
+
+static uint32_t f32_term_icon_color(uint32_t cp, uint32_t fallback)
+{
+    if (cp >= 0xF07B && cp <= 0xF07E) return 0x00E8B45C; /* folder */
+    if (cp == 0xF115) return 0x00E8B45C;                  /* folder-open */
+    if (cp == 0xF15B || cp == 0xF15C || cp == 0xF0F6) return 0x0079B8FF; /* file */
+    if (cp == 0xF121 || cp == 0xF126) return 0x0066D9EF; /* code */
+    if (cp == 0xE0A0 || cp == 0xE0A1 || cp == 0xE0A2) return 0x00D98CFF; /* git */
+    if (cp == 0xF00C || cp == 0xF14A || cp == 0xF058) return 0x007EE787; /* check */
+    if (cp == 0xF00D || cp == 0xF057 || cp == 0xF071) return 0x00FF7B72; /* fail/warn */
+    if (cp >= 0xE0B0 && cp <= 0xE0B7) return 0x005FD7C6;   /* powerline */
+    if (cp >= 0xE000 && cp <= 0xF8FF) return 0x009CDCFE;   /* nerd default */
+    return fallback;
+}
+
+/* 按 face 渲染一个码位；term=1 时走 OpenMono 等宽 face，否则走 UI/CJK face。
+ * 返回 1=已绘制，0=缺字/空字形。advance 由调用方处理，终端路径固定 cell。 */
+static int f32_blit_ttf(int x, int y, uint32_t cp, uint32_t color, int term,
+                        int *out_bx, int *out_w)
 {
     int w = 0, h = 0, bx = 0, by = 0;
-    if (ttf64_render_char(cp, g_f32_ttf_size, g_f32_ttf_bm, &w, &h, &bx, &by) != 0)
-        return g_f32_ttf_size / 2;
-    if (w <= 0 || h <= 0 || w > 256 || h > 256) return g_f32_ttf_size / 2;
+    int render_ok;
+    if (term) {
+        if (cp >= 0xE000 && cp <= 0xF8FF)
+            color = f32_term_icon_color(cp, color);
+        render_ok = ttf64_render_char_term(cp, g_f32_ttf_size, g_f32_ttf_bm, &w, &h, &bx, &by);
+    } else {
+        render_ok = ttf64_render_char(cp, g_f32_ttf_size, g_f32_ttf_bm, &w, &h, &bx, &by);
+    }
+    if (render_ok != 0 || w <= 0 || h <= 0 || w > 256 || h > 256) return 0;
 
-    int base_y = y + g_f32_ttf_ascent;
+    int base_y = y + (term ? g_f32_term_ascent : g_f32_ttf_ascent);
     int base_x = x + bx;
-
     int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
     int pitch_px = gfx_pitch / 4;
     uint32_t *buf = (uint32_t *)framebuffer;
 
     /* 垂直偏移必须是 baseline - by + row。by 是字形的 yMin(相对基线,
-     * 通常为负), 漏掉 -by 会让整行字整体上移, 压到上一行 —— 上一版
-     * 就是因为这个把 Settings 的行间挤成了重叠。 */
+     * 通常为负), 漏掉 -by 会让整行字整体上移, 压到上一行。 */
     for (int row = 0; row < h; row++) {
         int py = base_y - by + row;
         if (py < 0 || py >= (int)gfx_height) continue;
@@ -162,6 +197,16 @@ static int f32_put_ttf(int x, int y, uint32_t cp, uint32_t color)
             gfx_putpixel_rgb(px, py, ((uint32_t)nr << 16) | ((uint32_t)ng << 8) | nb);
         }
     }
+    if (out_bx) *out_bx = bx;
+    if (out_w) *out_w = w;
+    return 1;
+}
+
+static int f32_put_ttf(int x, int y, uint32_t cp, uint32_t color)
+{
+    int bx = 0, w = 0;
+    if (!f32_blit_ttf(x, y, cp, color, 0, &bx, &w))
+        return g_f32_ttf_size / 2;
 
     int adv = ttf64_get_char_advance(cp, g_f32_ttf_size);
     /* 与渲染定位同一取整规则: advance 至少要覆盖字形右缘(bx 可能为负),
@@ -171,11 +216,117 @@ static int f32_put_ttf(int x, int y, uint32_t cp, uint32_t color)
     return adv > 0 ? adv : w;
 }
 
+static int f32_put_ttf_term(int x, int y, uint32_t cp, uint32_t color)
+{
+    return f32_blit_ttf(x, y, cp, color, 1, 0, 0);
+}
+
+int f32_term_available(void) { return g_f32_term_loaded; }
+
+void f32_set_terminal_face(int face)
+{
+    if (face && !g_f32_term_loaded) return;
+    g_f32_term_mode = face ? 1 : 0;
+}
+
+int f32_get_terminal_face(void) { return g_f32_term_mode; }
+
+/* 32 位从根分区加载完整 OpenMono Nerd。BSS 缓冲只读一次；失败时保持
+ * UI face，不影响桌面其他文字。 */
+int f32_term_load_from_disk(void)
+{
+    extern int ext2_64_read_file(const char *path, uint8_t *buf, uint32_t max);
+    extern void serial_puts(uint16_t port, const char *s);
+    static int done = 0;
+    if (done) return g_f32_term_loaded ? 0 : -1;
+    done = 1;
+
+    int n = ext2_64_read_file("/fonts/OpenMonoNerd-Regular.ttf",
+                              g_f32_term_data, (uint32_t)sizeof(g_f32_term_data));
+    if (n <= 0) {
+        serial_puts(0x3F8, "[FONT32] OpenMono Nerd not found, terminal uses UI font\n");
+        return -1;
+    }
+    if (ttf64_init_term(g_f32_term_data, (uint32_t)n) == 0 && ttf64_term_selftest() == 0) {
+        g_f32_term_loaded = 1;
+        serial_puts(0x3F8, "[FONT32] OpenMono Nerd loaded from /fonts\n");
+        return 0;
+    }
+    ttf64_term_unload();
+    serial_puts(0x3F8, "[FONT32] OpenMono Nerd rejected, terminal uses UI font\n");
+    return -1;
+}
+
+/* 终端测宽严格按 cell，与 f32_draw_string 的 terminal 路径一致。 */
+int f32_term_string_width(const char *str, uint16_t size)
+{
+    if (!g_f32_term_loaded || !str || size == 0) return 0;
+    int cell = ttf64_get_term_advance('M', (int)size);
+    if (cell < 4) cell = 4;
+    int w = 0;
+    const unsigned char *p = (const unsigned char *)str;
+    while (*p) {
+        uint32_t cp;
+        if (p[0] < 0x80) { cp = p[0]; p += 1; }
+        else if ((p[0] & 0xE0) == 0xC0 && p[1]) { cp = ((uint32_t)(p[0]&0x1F)<<6)|(p[1]&0x3F); p += 2; }
+        else if ((p[0] & 0xF0) == 0xE0 && p[1] && p[2]) {
+            cp = ((uint32_t)(p[0]&0x0F)<<12)|((uint32_t)(p[1]&0x3F)<<6)|(p[2]&0x3F); p += 3;
+        }
+        else if ((p[0] & 0xF8) == 0xF0 && p[1] && p[2] && p[3]) {
+            cp = ((uint32_t)(p[0]&0x07)<<18)|((uint32_t)(p[1]&0x3F)<<12)|
+                 ((uint32_t)(p[2]&0x3F)<<6)|(p[3]&0x3F); p += 4;
+        }
+        else { cp = p[0]; p += 1; }
+        if (cp == '\n') continue;
+        w += cell;
+    }
+    return w;
+}
+
 /* UTF-8 解码 + 逐字推进。非 ASCII(cp>=128) 当前没有字形, 跳过但留出宽度,
  * 避免汉字把后面的排版挤乱(与原先 16px 的推进量保持兼容)。 */
 void f32_draw_string(int x, int y, const char *str, uint32_t color, uint16_t size)
 {
     if (!str || gfx_bpp != 32) return;
+
+    /* 终端 face：OpenMono Nerd 已加载时所有字符按同一 cell 推进，空格
+     * 也用 cell（不能用 UI 字体的半角宽度），保证 ls/图标对齐。 */
+    if (g_f32_term_mode && g_f32_term_loaded && size > 0) {
+        g_f32_ttf_size = size;
+        int asc, desc, gap;
+        ttf64_get_metrics(size, &asc, &desc, &gap);
+        if (asc > 0) g_f32_ttf_ascent = asc;
+        ttf64_get_term_metrics(size, &asc, &desc, &gap);
+        if (asc > 0) g_f32_term_ascent = asc;
+        int cell = ttf64_get_term_advance('M', (int)size);
+        if (cell < 4) cell = 4;
+
+        int cx = x;
+        while (*str) {
+            uint32_t cp;
+            const unsigned char *p8 = (const unsigned char *)str;
+            if (p8[0] < 0x80) { cp = p8[0]; str += 1; }
+            else if ((p8[0] & 0xE0) == 0xC0 && p8[1]) {
+                cp = ((uint32_t)(p8[0] & 0x1F) << 6) | (p8[1] & 0x3F); str += 2;
+            } else if ((p8[0] & 0xF0) == 0xE0 && p8[1] && p8[2]) {
+                cp = ((uint32_t)(p8[0] & 0x0F) << 12) |
+                     ((uint32_t)(p8[1] & 0x3F) << 6) | (p8[2] & 0x3F); str += 3;
+            } else if ((p8[0] & 0xF8) == 0xF0 && p8[1] && p8[2] && p8[3]) {
+                cp = ((uint32_t)(p8[0] & 0x07) << 18) |
+                     ((uint32_t)(p8[1] & 0x3F) << 12) |
+                     ((uint32_t)(p8[2] & 0x3F) << 6) | (p8[3] & 0x3F); str += 4;
+            } else { cp = p8[0]; str += 1; }
+
+            if (cp == '\n') { cx = x; continue; }
+            if (cp == ' ') { cx += cell; continue; }
+            int drawn = f32_put_ttf_term(cx, y, cp, color);
+            /* OpenMono 没有 CJK；中文仍用 UI 字体兜底，但推进仍按 cell，
+             * 避免后续 ASCII 列错位。 */
+            if (!drawn && cp >= 128) f32_blit_ttf(cx, y, cp, color, 0, 0, 0);
+            cx += cell;
+        }
+        return;
+    }
 
     /* TTF 已加载 -> 走 TTF(字号真实生效、边缘由光栅化器决定);
      * 否则走点阵兜底。与 64 位 font64_draw_string 的分支逻辑一致。 */
