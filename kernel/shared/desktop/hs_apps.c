@@ -1245,9 +1245,9 @@ static void f_job_cancel(void);
 static int f_job_cancel_hit(int x, int y);
 
 static hs_window_t *v_win = 0;
-/* Viewer(460x400) 与 Image(520x420) 共用同一个 render, 基准宽由打开时记录 */
-static int v_base_w = 460;
-#define VC(v) (v * (v_win ? v_win->width : v_base_w) / (v_base_w ? v_base_w : 460))
+/* Image/Viewer 共用 render；字号、边距只跟 UI DPI 走，窗口尺寸只决定画布/可见列。 */
+static int v_u(int v) { return hs_ui_sx(v); }
+#define VC(v) v_u(v)
 static char v_data[8192];
 
 /* V0.55.0 P0: PNG 图片查看 (png64 解码器接入点)
@@ -2769,7 +2769,6 @@ static void f_open_item(int idx)
                 v_is_png = 1;
                 hs_strcpyn(v_name, f_items[item], 60);
                 if (!v_win) {
-                    v_base_w = 520;
                     v_win = hs_window_create_app(HS_APP_IMAGE, "Image");
                     if (v_win) v_win->render = hs_viewer_render;
                 }
@@ -2782,7 +2781,6 @@ static void f_open_item(int idx)
         }
     }
     v_is_png = 0;
-    v_base_w = 460;
     int n = ext2_64_read_file(full, (uint8_t *)v_data, sizeof(v_data) - 1);
     if (n < 0) {
         hs_strcpyn(f_status2, "Read failed", FS_PROMPT_MAX);

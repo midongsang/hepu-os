@@ -2867,7 +2867,7 @@ void gfx64_blit_rgba_opaque(int x, int y, int w, int h,
             int xx = x + dx;
             if (xx < 0 || xx >= W) continue;
             const uint8_t *p = row + (uint32_t)sx * 4;
-            dstrow[xx] = ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | p[2];
+            dstrow[xx] = 0xFF000000u | (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16);
         }
     }
 }
@@ -2876,8 +2876,21 @@ void gfx64_blit_rgba(int x, int y, int w, int h,
                      const uint8_t *rgba, int sw, int sh)
 {
     if (!gfx_initialized || !rgba || w <= 0 || h <= 0 || sw <= 0 || sh <= 0) return;
-    uint8_t *fb = gfx64_get_framebuffer();
-    int W = gfx_width, H = gfx_height;
+    uint8_t *fb;
+    int W, H;
+    /* 窗口 surface 渲染时, 位图必须和字体/图元一样落到 surface 并平移原点;
+     * 否则会画到后台缓冲, 随后被 surface 合成覆盖, 表现为图片窗口全空白。 */
+    if (g_rt_buf) {
+        x -= g_rt_ox;
+        y -= g_rt_oy;
+        fb = g_rt_buf;
+        W = g_rt_w;
+        H = g_rt_h;
+    } else {
+        fb = gfx64_get_framebuffer();
+        W = gfx_width;
+        H = gfx_height;
+    }
     for (int dy = 0; dy < h; dy++) {
         int sy = dy * sh / h;
         if (sy >= sh) sy = sh - 1;
@@ -2897,7 +2910,9 @@ void gfx64_blit_rgba(int x, int y, int w, int h,
             uint32_t r = (sr * a + dr * (255 - a)) / 255;
             uint32_t g = (sg * a + dg * (255 - a)) / 255;
             uint32_t b = (sb * a + db * (255 - a)) / 255;
-            *dst = (r << 16) | (g << 8) | b;
+            /* 帧缓冲字序为 0xXXBBGGRR: R 在低字节。PNG 解码输出 RGBA 字节序,
+             * 这里必须按 R/G/B 写入, 不能按 0xRRGGBB 写, 否则红蓝互换。 */
+            *dst = 0xFF000000u | (uint32_t)r | ((uint32_t)g << 8) | ((uint32_t)b << 16);
         }
     }
 }

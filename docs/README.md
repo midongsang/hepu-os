@@ -2,7 +2,7 @@
 title: 赫普OS 文档索引
 status: active
 sys_version: 0.63.0
-updated: 2026-12-03
+updated: 2026-12-04
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
 ---
@@ -36,7 +36,7 @@ source_of_truth: frontmatter of docs/*
 - [UNIFIED_SOURCE_TREE](architecture/UNIFIED_SOURCE_TREE.md)
 - [USB 与无线输入支持（V0.13.62）](architecture/USB.md)
 - [VISUAL_SPEC](architecture/VISUAL_SPEC.md)
-- [窗口布局与全屏规范](architecture/WINDOW_LAYOUT_SYSTEM.md)
+- [WINDOW_LAYOUT_SYSTEM](architecture/WINDOW_LAYOUT_SYSTEM.md)
 
 ## design
 
@@ -92,10 +92,10 @@ source_of_truth: frontmatter of docs/*
 - [内核优化与兼容预埋路线（KERNEL_OPT_PLAN）](planning/KERNEL_OPT_PLAN.md)
 - [模块化设计准则（MODULARITY）](planning/MODULARITY.md)
 - [MULTIARCH_PORT_EVALUATION](planning/MULTIARCH_PORT_EVALUATION.md)
+- [后续路线与优先级（2026-12-03）](planning/NEXT_ACTIONS_2026-12-03.md)
 - [赫普OS 下一阶段路线（度量 / 可靠性 / 架构收敛）](planning/NEXT_PHASE_PLAN.md) `(proposed)`
 - [HepuOS 下一阶段规划（2026-12-01）](planning/NEXT_PLAN_2026-12-01.md)
 - [P1 重排路线（2026-12-02）](planning/P1_ROUTE_2026-12-02.md)
-- [窗口布局开发路线与优先级（2026-12-03）](planning/WINDOW_LAYOUT_ROADMAP_2026-12-03.md) `(active)`
 - [P3_BLOCKERS](planning/P3_BLOCKERS.md)
 - [组合B：SMP 硬化包实施计划（PLAN_SMP_HARDENING_R5）](planning/PLAN_SMP_HARDENING_R5.md)
 - [REGRESS32_FIX_2026-11-18](planning/REGRESS32_FIX_2026-11-18.md)
@@ -110,6 +110,7 @@ source_of_truth: frontmatter of docs/*
 - [TECH_DEBT_ROUTE](planning/TECH_DEBT_ROUTE.md)
 - [TECH_ROADMAP](planning/TECH_ROADMAP.md)
 - [双视图交互方案（VIEW_SWITCH）](planning/VIEW_SWITCH.md)
+- [窗口布局开发路线与优先级（2026-12-03）](planning/WINDOW_LAYOUT_ROADMAP_2026-12-03.md)
 
 ## boot
 

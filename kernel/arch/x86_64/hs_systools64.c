@@ -5,6 +5,7 @@
  * ========================================================================== */
 
 #include "hpdesk.h"
+#include "hs_ui.h"
 #include "hs_systools.h"
 #include "hsinput.h"
 #include "klog64.h"
@@ -17,6 +18,7 @@ extern void gfx64_draw_rounded_rect(int x, int y, int w, int h, int radius, uint
 extern void font64_draw_string(void *fb, int fw, int fh,
                                int x, int y, const char *str,
                                uint32_t color, uint16_t size);
+extern int font64_get_string_width(const char *str, uint16_t size);
 extern void *gfx64_get_framebuffer(void);
 extern int strcmp(const char *a, const char *b);
 extern char *strcpy(char *d, const char *s);
@@ -103,22 +105,28 @@ static void st_copyn(char *d, const char *s, int max)
     d[i] = 0;
 }
 
-/* 内容区原点 (标题栏 26px) */
+/* 字号、行高、内边距只跟 UI DPI 走；窗口尺寸只决定可显示的行数/列数。 */
+static int st_u(int v) { return hs_ui_sx(v); }
+
+/* 内容区原点 (标题栏 st_u(26)px) */
 static void st_content(hs_window_t *w, int *cx, int *cy, int *cw, int *ch)
 {
-    *cx = w->x + 8;
-    *cy = w->y + 26;
-    *cw = w->width - 16;
-    *ch = w->height - 26 - 8;
+    *cx = w->x + st_u(8);
+    *cy = w->y + st_u(26);
+    *cw = w->width - st_u(16);
+    *ch = w->height - st_u(26) - st_u(8);
 }
 
-/* 三个工具窗口的基准尺寸 */
-#define ST_BASE_DEV_W   560
-#define ST_BASE_DEV_H   400
-#define ST_BASE_DISK_W  560
-#define ST_BASE_DISK_H  420
-#define ST_BASE_LOG_W   620
-#define ST_BASE_LOG_H   420
+/* Device Manager 三个标签的矩形：渲染和命中共用。 */
+static void st_dev_tab_rect(hs_window_t *w, int i, int *x, int *y, int *bw, int *bh)
+{
+    int cx, cy, cw, ch;
+    st_content(w, &cx, &cy, &cw, &ch);
+    *x = cx + i * st_u(88);
+    *y = cy + st_u(4);
+    *bw = st_u(80);
+    *bh = st_u(22);
+}
 
 /* ============================================================================
  * 设备管理器
@@ -141,11 +149,6 @@ static int st_usb_mouse;
 
 static hs_window_t *st_dev_win;
 
-/* 内容按窗口自身尺寸缩放(基准尺寸下恒等于原值)。行高、字号、列偏移、
- * 标签宽度都走同一套 —— 只放大字号不放大行高会让行距塌在一起。 */
-extern int hs_win_k(hs_window_t *w, int base_w, int v);
-static int st_dev_sc(int v) { return hs_win_k(st_dev_win, ST_BASE_DEV_W, v); }
-#define SD(v) st_dev_sc(v)
 static int st_dev_tab;
 static int st_dev_scroll[3];
 
@@ -218,7 +221,7 @@ static int st_dev_rows(hs_window_t *w)
 {
     int cx, cy, cw, ch;
     st_content(w, &cx, &cy, &cw, &ch);
-    return (ch - SD(34) - SD(24)) / SD(15);
+    return (ch - st_u(34) - st_u(24)) / st_u(15);
 }
 
 static void st_dev_render(hs_window_t *w)
@@ -233,12 +236,14 @@ static void st_dev_render(hs_window_t *w)
 
     /* 标签栏 */
     for (i = 0; i < 3; i++) {
-        int tx = cx + i * SD(88);
+        int tx, ty, tw, th;
         int active = (i == st_dev_tab);
-        gfx64_fill_rounded_rect(tx, cy + SD(4), SD(80), SD(22), SD(4),
+        st_dev_tab_rect(w, i, &tx, &ty, &tw, &th);
+        gfx64_fill_rounded_rect(tx, ty, tw, th, st_u(4),
                                 active ? g_shell.colors.accent : g_shell.colors.panel_bg);
-        st_text(tx + SD(24), cy + SD(8), tabs[i],
-                active ? 0x2B2930 : g_shell.colors.panel_fg, SD(12));
+        int lw = (int)font64_get_string_width(tabs[i], st_u(12));
+        st_text(tx + (tw - lw) / 2, ty + st_u(4), tabs[i],
+                active ? 0x2B2930 : g_shell.colors.panel_fg, st_u(12));
     }
 
     rows = st_dev_rows(w);
@@ -252,7 +257,7 @@ static void st_dev_render(hs_window_t *w)
         if (st_dev_scroll[0] > maxs) st_dev_scroll[0] = maxs;
         if (st_dev_scroll[0] < 0) st_dev_scroll[0] = 0;
 
-        st_text(cx, cy + SD(32), "BUS:DEV.FN  VENDOR:DEVICE  CLASS", tc, SD(11));
+        st_text(cx, cy + st_u(32), "BUS:DEV.FN  VENDOR:DEVICE  CLASS", tc, st_u(11));
         for (i = 0; i < rows; i++) {
             int idx = st_dev_scroll[0] + i;
             if (idx >= st_pci_n) break;
@@ -272,40 +277,40 @@ static void st_dev_render(hs_window_t *w)
             st_append(line, tmp);
             st_pad(line, 26);
             st_append(line, st_class_name(st_pci[idx].cls));
-            font64_draw_string(fb, W, H, cx, cy + SD(48) + i * SD(15), line,
-                               g_shell.colors.window_fg, SD(11));
+            font64_draw_string(fb, W, H, cx, cy + st_u(48) + i * st_u(15), line,
+                               g_shell.colors.window_fg, st_u(11));
         }
-        st_text(cx, cy + ch - SD(16), "R=Refresh  Tab=Next tab  Up/Down=Scroll", tc, SD(10));
+        st_text(cx, cy + ch - st_u(16), "R=Refresh  Tab=Next tab  Up/Down=Scroll", tc, st_u(10));
     } else if (st_dev_tab == 1) {
         /* USB 子系统 */
-        int y = cy + SD(40);
+        int y = cy + st_u(40);
         line[0] = 0;
         st_append(line, "USB devices detected: ");
         st_itoa(st_usb_n, line + st_len(line));
-        st_text(cx, y, line, g_shell.colors.window_fg, SD(12)); y += SD(20);
+        st_text(cx, y, line, g_shell.colors.window_fg, st_u(12)); y += st_u(20);
 
         st_copyn(line, "Mass storage: ", 60);
         st_append(line, st_usb_storage ? "present" : "not present");
-        st_text(cx, y, line, g_shell.colors.window_fg, SD(12)); y += SD(20);
+        st_text(cx, y, line, g_shell.colors.window_fg, st_u(12)); y += st_u(20);
 
         st_copyn(line, "Storage backend: ", 60);
         st_append(line, storage_hal_get_device() == 1 ? "USB (mounted)" : "ATA/IDE");
-        st_text(cx, y, line, g_shell.colors.window_fg, SD(12)); y += SD(20);
+        st_text(cx, y, line, g_shell.colors.window_fg, st_u(12)); y += st_u(20);
 
         st_copyn(line, "USB keyboard: ", 60);
         st_append(line, st_usb_kbd ? "available" : "not detected");
-        st_text(cx, y, line, g_shell.colors.window_fg, SD(12)); y += SD(20);
+        st_text(cx, y, line, g_shell.colors.window_fg, st_u(12)); y += st_u(20);
 
         st_copyn(line, "USB mouse: ", 60);
         st_append(line, st_usb_mouse ? "available" : "not detected");
-        st_text(cx, y, line, g_shell.colors.window_fg, SD(12)); y += SD(20);
+        st_text(cx, y, line, g_shell.colors.window_fg, st_u(12)); y += st_u(20);
 
         st_copyn(line, "Mount state: ", 60);
         st_append(line, storage_hal_get_device() == 1 ? "USB active" : "internal disk active");
-        st_text(cx, y, line, g_shell.colors.window_fg, SD(12)); y += SD(20);
+        st_text(cx, y, line, g_shell.colors.window_fg, st_u(12)); y += st_u(20);
 
-        st_text(cx, y + SD(10), "Disk Manager: mount/unmount USB storage", tc, SD(11));
-        st_text(cx, cy + ch - SD(16), "R=Refresh  Tab=Next tab", tc, SD(10));
+        st_text(cx, y + st_u(10), "Disk Manager: mount/unmount USB storage", tc, st_u(11));
+        st_text(cx, cy + ch - st_u(16), "R=Refresh  Tab=Next tab", tc, st_u(10));
     } else {
         /* 驱动列表 */
         drv_desc_t *descs[DRV_MAX_COUNT];
@@ -323,7 +328,7 @@ static void st_dev_render(hs_window_t *w)
         st_itoa(n, line + st_len(line));
         st_append(line, "  active: ");
         st_itoa(st_drv_active, line + st_len(line));
-        st_text(cx, cy + SD(32), line, tc, SD(11));
+        st_text(cx, cy + st_u(32), line, tc, st_u(11));
 
         maxs = n - rows;
         if (maxs < 0) maxs = 0;
@@ -340,11 +345,11 @@ static void st_dev_render(hs_window_t *w)
             st_pad(line, 30);
             if (descs[idx]->state >= 0 && descs[idx]->state <= DRV_STATE_ERROR)
                 st_append(line, state_names[descs[idx]->state]);
-            font64_draw_string(fb, W, H, cx, cy + SD(50) + i * SD(15), line,
+            font64_draw_string(fb, W, H, cx, cy + st_u(50) + i * st_u(15), line,
                                descs[idx]->state == DRV_STATE_ACTIVE ?
-                               0x52C41A : g_shell.colors.window_fg, SD(11));
+                               0x52C41A : g_shell.colors.window_fg, st_u(11));
         }
-        st_text(cx, cy + ch - SD(16), "R=Refresh  Tab=Next tab  Up/Down=Scroll", tc, SD(10));
+        st_text(cx, cy + ch - st_u(16), "R=Refresh  Tab=Next tab  Up/Down=Scroll", tc, st_u(10));
     }
 }
 
@@ -362,8 +367,6 @@ typedef struct {
 extern int partition64_scan(st_partition_t *parts);
 
 static hs_window_t *st_disk_win;
-static int st_disk_sc(int v) { return hs_win_k(st_disk_win, ST_BASE_DISK_W, v); }
-#define SK(v) st_disk_sc(v)
 static int st_disk_btn[3][4];      /* x,y,w,h: Mount / Unmount / fsck */
 static char st_disk_msg[64];
 static st_partition_t st_parts[4];
@@ -382,9 +385,9 @@ static void st_disk_rescan(void)
 
 static void st_disk_button(int bx, int by, int bw, int bh, const char *label)
 {
-    gfx64_fill_rounded_rect(bx, by, bw, bh, 4, g_shell.colors.panel_bg);
-    gfx64_draw_rounded_rect(bx, by, bw, bh, 4, g_shell.colors.border);
-    st_text(bx + 10, by + 5, label, g_shell.colors.panel_fg, 12);
+    gfx64_fill_rounded_rect(bx, by, bw, bh, st_u(4), g_shell.colors.panel_bg);
+    gfx64_draw_rounded_rect(bx, by, bw, bh, st_u(4), g_shell.colors.border);
+    st_text(bx + st_u(10), by + st_u(5), label, g_shell.colors.panel_fg, st_u(12));
 }
 
 static void st_disk_render(hs_window_t *w)
@@ -401,7 +404,7 @@ static void st_disk_render(hs_window_t *w)
     int have_fs, i2;
 
     st_content(w, &cx, &cy, &cw, &ch);
-    y = cy + SK(6);
+    y = cy + st_u(6);
 
     /* 存储设备总览 */
     storage_hal_get_info(&sectors, &ssize);
@@ -419,7 +422,7 @@ static void st_disk_render(hs_window_t *w)
     st_append(line, storage_hal_is_initialized() ? "initialized" : "not initialized");
     st_append(line, "  backend=");
     st_append(line, storage_hal_get_device() == 1 ? "USB" : "ATA");
-    st_text(cx, y, line, g_shell.colors.window_fg, SK(12)); y += SK(19);
+    st_text(cx, y, line, g_shell.colors.window_fg, st_u(12)); y += st_u(19);
 
     st_copyn(line, "Disk capacity: ", 64);
     st_uitoa(sectors, tmp);
@@ -431,7 +434,7 @@ static void st_disk_render(hs_window_t *w)
     st_uitoa(((uint64_t)sectors * ssize) >> 20, tmp);
     st_append(line, tmp);
     st_append(line, " MB");
-    st_text(cx, y, line, g_shell.colors.window_fg, SK(12)); y += SK(19);
+    st_text(cx, y, line, g_shell.colors.window_fg, st_u(12)); y += st_u(19);
 
     /* ext2 根卷 */
     have_fs = ext2_64_is_mounted();
@@ -447,7 +450,7 @@ static void st_disk_render(hs_window_t *w)
         st_append(line, vol);
         st_append(line, "\"");
     }
-    st_text(cx, y, line, g_shell.colors.window_fg, SK(12)); y += SK(19);
+    st_text(cx, y, line, g_shell.colors.window_fg, st_u(12)); y += st_u(19);
 
     if (have_fs) {
         uint64_t tot_mb = (total_b * bsize) >> 20;
@@ -462,25 +465,25 @@ static void st_disk_render(hs_window_t *w)
         st_append(line, " MB (");
         st_itoa(pct, tmp); st_append(line, tmp);
         st_append(line, "%)");
-        st_text(cx, y, line, g_shell.colors.window_fg, SK(12)); y += SK(19);
+        st_text(cx, y, line, g_shell.colors.window_fg, st_u(12)); y += st_u(19);
 
         st_copyn(line, "Inodes: total ", 64);
         st_uitoa(tinodes, tmp); st_append(line, tmp);
         st_append(line, "  free "); st_uitoa(finodes, tmp); st_append(line, tmp);
         st_append(line, "  groups "); st_uitoa(groups, tmp); st_append(line, tmp);
-        st_text(cx, y, line, g_shell.colors.text_secondary, SK(11)); y += SK(19);
+        st_text(cx, y, line, g_shell.colors.text_secondary, st_u(11)); y += st_u(19);
 
         /* 使用率进度条 */
-        gfx64_fill_rect(cx, y, cw, SK(8), g_shell.colors.panel_bg);
+        gfx64_fill_rect(cx, y, cw, st_u(8), g_shell.colors.panel_bg);
         if (pct > 100) pct = 100;
-        gfx64_fill_rect(cx, y, (cw * pct) / 100, SK(8), g_shell.colors.accent);
-        y += SK(16);
+        gfx64_fill_rect(cx, y, (cw * pct) / 100, st_u(8), g_shell.colors.accent);
+        y += st_u(16);
     } else {
-        y += SK(19);
+        y += st_u(19);
     }
 
     /* MBR 分区表 */
-    st_text(cx, y, "MBR partition table:", g_shell.colors.text_secondary, SK(11)); y += SK(17);
+    st_text(cx, y, "MBR partition table:", g_shell.colors.text_secondary, st_u(11)); y += st_u(17);
     if (st_part_ok) {
         int any = 0;
         for (i = 0; i < 4; i++) {
@@ -499,32 +502,32 @@ static void st_disk_render(hs_window_t *w)
             st_append(line, tmp);
             st_append(line, " MB  ext2=");
             st_append(line, st_parts[i].fs_ext2 ? "yes" : "no");
-            st_text(cx, y, line, g_shell.colors.window_fg, SK(11)); y += SK(16);
+            st_text(cx, y, line, g_shell.colors.window_fg, st_u(11)); y += st_u(16);
         }
-        if (!any) { st_text(cx, y, "(no partitions)", g_shell.colors.text_secondary, SK(11)); y += SK(16); }
+        if (!any) { st_text(cx, y, "(no partitions)", g_shell.colors.text_secondary, st_u(11)); y += st_u(16); }
     } else {
-        st_text(cx, y, "(MBR read failed)", g_shell.colors.text_secondary, SK(11)); y += SK(16);
+        st_text(cx, y, "(MBR read failed)", g_shell.colors.text_secondary, st_u(11)); y += st_u(16);
     }
 
     /* 操作按钮 */
     {
-        int by = w->y + w->height - SK(40);
-        int bw = SK(120), gap = SK(8);
+        int by = w->y + w->height - st_u(40);
+        int bw = st_u(120), gap = st_u(8);
         int bx = cx;
-        st_disk_button(bx, by, bw, SK(26), "Mount USB");
+        st_disk_button(bx, by, bw, st_u(26), "Mount USB");
         st_disk_btn[0][0] = bx; st_disk_btn[0][1] = by;
-        st_disk_btn[0][2] = bw; st_disk_btn[0][3] = SK(26);
+        st_disk_btn[0][2] = bw; st_disk_btn[0][3] = st_u(26);
         bx += bw + gap;
-        st_disk_button(bx, by, bw, SK(26), "Unmount USB");
+        st_disk_button(bx, by, bw, st_u(26), "Unmount USB");
         st_disk_btn[1][0] = bx; st_disk_btn[1][1] = by;
-        st_disk_btn[1][2] = bw; st_disk_btn[1][3] = SK(26);
+        st_disk_btn[1][2] = bw; st_disk_btn[1][3] = st_u(26);
         bx += bw + gap;
-        st_disk_button(bx, by, SK(100), SK(26), "Run fsck");
+        st_disk_button(bx, by, st_u(100), st_u(26), "Run fsck");
         st_disk_btn[2][0] = bx; st_disk_btn[2][1] = by;
-        st_disk_btn[2][2] = SK(100); st_disk_btn[2][3] = SK(26);
+        st_disk_btn[2][2] = st_u(100); st_disk_btn[2][3] = st_u(26);
 
-        st_text(cx, by - SK(20), st_disk_msg, g_shell.colors.text_secondary, SK(11));
-        st_text(bx + SK(110), by + SK(7), "R=Refresh", g_shell.colors.text_secondary, SK(10));
+        st_text(cx, by - st_u(20), st_disk_msg, g_shell.colors.text_secondary, st_u(11));
+        st_text(bx + st_u(110), by + st_u(7), "R=Refresh", g_shell.colors.text_secondary, st_u(10));
     }
     (void)fb; (void)W; (void)H;
 }
@@ -536,8 +539,6 @@ static void st_disk_render(hs_window_t *w)
 #define ST_LOG_MAX_LINES 256
 
 static hs_window_t *st_log_win;
-static int st_log_sc(int v) { return hs_win_k(st_log_win, ST_BASE_LOG_W, v); }
-#define SL(v) st_log_sc(v)
 static char st_log_text[ST_LOG_TEXT_MAX];
 static int  st_log_offs[ST_LOG_MAX_LINES];
 static int  st_log_lines;
@@ -560,7 +561,7 @@ static int st_log_rows(hs_window_t *w)
 {
     int cx, cy, cw, ch;
     st_content(w, &cx, &cy, &cw, &ch);
-    return (ch - SL(30)) / SL(14);
+    return (ch - st_u(30)) / st_u(14);
 }
 
 static void st_log_render(hs_window_t *w)
@@ -579,7 +580,7 @@ static void st_log_render(hs_window_t *w)
     st_append(line, " lines  ");
     st_uitoa(klog64_used(), line + st_len(line));
     st_append(line, " bytes");
-    st_text(cx, cy + SL(4), line, g_shell.colors.text_secondary, SL(11));
+    st_text(cx, cy + st_u(4), line, g_shell.colors.text_secondary, st_u(11));
 
     if (st_log_scroll > st_log_lines - rows) st_log_scroll = st_log_lines - rows;
     if (st_log_scroll < 0) st_log_scroll = 0;
@@ -590,12 +591,12 @@ static void st_log_render(hs_window_t *w)
         int idx = start + i;
         if (idx < 0 || idx >= st_log_lines) break;
         st_copyn(line, st_log_text + st_log_offs[idx], 82);
-        font64_draw_string(fb, W, H, cx, cy + SL(24) + i * SL(14),
-                           line, g_shell.colors.window_fg, SL(10));
+        font64_draw_string(fb, W, H, cx, cy + st_u(24) + i * st_u(14),
+                           line, g_shell.colors.window_fg, st_u(10));
     }
 
-    st_text(cx, cy + ch - SL(14), "R=Refresh  C=Clear  Up/Down/PgUp/PgDn=Scroll",
-            g_shell.colors.text_secondary, SL(10));
+    st_text(cx, cy + ch - st_u(14), "R=Refresh  C=Clear  Up/Down/PgUp/PgDn=Scroll",
+            g_shell.colors.text_secondary, st_u(10));
     (void)cw;
 }
 
@@ -744,27 +745,27 @@ int hs_systools_click(int x, int y)
 {
     /* 设备管理器 */
     if (st_dev_win && st_dev_win->visible) {
-        int cx = st_dev_win->x + 8, cy = st_dev_win->y + 26;
-        int cw = st_dev_win->width - 16, ch = st_dev_win->height - 34;
-        if (x >= st_dev_win->x && x <= st_dev_win->x + st_dev_win->width &&
-            y >= st_dev_win->y + 26 && y <= st_dev_win->y + st_dev_win->height) {
+        int cx, cy, cw, ch;
+        st_content(st_dev_win, &cx, &cy, &cw, &ch);
+        if (x >= cx && x <= cx + cw && y >= cy && y <= cy + ch) {
             int i;
             for (i = 0; i < 3; i++) {
-                int tx = cx + i * 88;
-                if (x >= tx && x <= tx + 80 && y >= cy + 4 && y <= cy + 26) {
+                int tx, ty, tw, th;
+                st_dev_tab_rect(st_dev_win, i, &tx, &ty, &tw, &th);
+                if (x >= tx && x <= tx + tw && y >= ty && y <= ty + th) {
                     st_dev_tab = i;
                     return 1;
                 }
             }
-            (void)cw; (void)ch;
             return 1;
         }
     }
 
     /* 磁盘管理 */
     if (st_disk_win && st_disk_win->visible) {
-        if (x >= st_disk_win->x && x <= st_disk_win->x + st_disk_win->width &&
-            y >= st_disk_win->y + 26 && y <= st_disk_win->y + st_disk_win->height) {
+        int cx, cy, cw, ch;
+        st_content(st_disk_win, &cx, &cy, &cw, &ch);
+        if (x >= cx && x <= cx + cw && y >= cy && y <= cy + ch) {
             int i;
             for (i = 0; i < 3; i++) {
                 if (x >= st_disk_btn[i][0] && x <= st_disk_btn[i][0] + st_disk_btn[i][2] &&
@@ -792,8 +793,9 @@ int hs_systools_click(int x, int y)
 
     /* 日志查看器 */
     if (st_log_win && st_log_win->visible) {
-        if (x >= st_log_win->x && x <= st_log_win->x + st_log_win->width &&
-            y >= st_log_win->y + 26 && y <= st_log_win->y + st_log_win->height) {
+        int cx, cy, cw, ch;
+        st_content(st_log_win, &cx, &cy, &cw, &ch);
+        if (x >= cx && x <= cx + cw && y >= cy && y <= cy + ch) {
             return 1;
         }
     }

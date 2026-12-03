@@ -2,7 +2,7 @@
 title: 窗口布局开发路线与优先级（2026-12-03）
 status: active
 sys_version: 0.63.0
-updated: 2026-12-03
+updated: 2026-12-04
 owner: planning
 source_of_truth: docs/architecture/WINDOW_LAYOUT_SYSTEM.md, docs/status/OPEN_BUGS.md
 supersedes: null
@@ -31,7 +31,7 @@ supersedes: null
 
 ---
 
-## 1. 当前基线（2026-12-03）
+## 1. 当前基线（2026-12-04）
 
 | 项 | 状态 | 证据 / 位置 |
 |---|---|---|
@@ -40,19 +40,22 @@ supersedes: null
 | Files 固定字号/行高 | 已完成 | `694dd1a` |
 | Terminal 固定 16px | 已完成 | `694dd1a` 前序提交 |
 | `hs_ui_box_t` | L1 已扩展：min/max、纵向 flex、滚动、折叠、尺寸分级 | `hs_ui.h` / `hs_ui.c`；主机测试 38 项通过 |
-| 应用代码 `hs_win_k` | 6 处：3 个系统工具包装 + Terminal caret，待 L5 清理 | `hs_apps.c`、`hs_systools64.c` |
+| `hs_win_k` 应用调用 | 仅 Terminal caret 1 处，L5 已清理 Device/Disk/Log 包装；L7 清零 | `hs_apps.c` |
 | 应用默认/最小尺寸策略表 | L2 已实现，覆盖 Generic + 10 类窗口 | `g_app_layout_specs[]`；`hs_window_create_app()` 运行日志 `[WM] layout` |
 | Settings 布局/色板 | L3 部分：内容几何、色板绘制与命中已同源 | `hs_settings_geom()` / `hs_settings_swatch_*`；串口自检 PASS |
 | Files 分栏 | L3 部分：树/列表分栏由 `hs_ui` 计算 | `f_split_layout()`；渲染、列表命中、树行命中同源 |
 | Task Manager 布局 | L4 完成：表格列策略、COMPACT 折叠、`MC` 已删除 | `m_table_geom()` / `m_u()`；560 宽折叠三列，最大化解锁全部列 |
 | Editor 布局 | L4 完成：字号/行高只跟 UI DPI，`e_sc` 已删除 | `ed_u()` / `ed_line_h()`；600/820/1102 宽字号不变 |
+| Device/Disk/Log 布局 | L5 完成：删除 `ST_BASE_*`、`st_*_sc` 与 `SD/SK/SL`，几何统一走 `st_u()/st_content()/st_dev_tab_rect()` | `hs_systools64.c`；默认/最小/最大化截图与点击命中已取证 |
+| Image/Viewer 布局 | L5 完成：删除 `v_base_w`，字号/边距/行高改走 `hs_ui_sx`；FIT 等比与 PgDn 滚动已验证 | `hs_apps.c`；680×520、400×300、600×480、420×320 截图 |
+| 窗口 surface 位图 | L5 通用修复：RGBA blit 写 surface 缓冲并改为 `0xXXBBGGRR` 字节序 | `gfx64.c`；修复 PNG 空白与红蓝互换 |
 | 尺寸分级/滚动/折叠 | L1 具备能力；Task Manager 已接入 COMPACT 折叠 | `hs_ui_classify_width/height`、`hs_ui_set_scroll` |
 | 全屏状态/恢复 | 未实现，仅 `HS_WINDOW_STATE_FULLSCREEN` 枚举 | 本文 L6 |
 | 布局矩阵门禁 | 未实现 | 本文 L7 |
-| 统一门禁 | 本轮改动后最终完整运行 `[7/7] GATE: PASS` | `docs/status/evidence-window-layout-2026-12-03/gate.log`；此前一次运行有两项偶发失败，重跑后均通过，见风险 R5 |
-| 远端推送 | 未完成，GitHub 凭据失效 | 不阻塞本地开发，阻塞发布 |
+| 统一门禁 | L5 改动后再次完整运行 `[7/7] GATE: PASS` | `docs/status/evidence-window-layout-l5-2026-12-04/gate.log` |
+| 远端推送 | L4 已推送 `30c66c8`；L5 随本批次提交推送 | `main -> main` |
 
-### 1.1 本轮实施进度（2026-12-03）
+### 1.1 本轮实施进度（2026-12-04）
 
 - **L1 布局基础层**：`hs_ui_box_t` 增加 `min_w/min_h/max_w/max_h`、`flex_h`、`collapse_below`、`scroll_x/scroll_y`、`content_w/content_h`、`size_class`、`hidden/visible`；新增 `hs_ui_classify_width/height`、`hs_ui_set_scroll`。布局分配覆盖竖向 fixed/measure/flex、横向 fixed/flex/auto 权重、min/max 夹取、折叠、滚动偏移和隐藏过滤；flex 采用累计取整，余数落到最后一个弹性项，避免右/下边界留 1px 缝。主机测试 `tools/host-tests/hs_ui_layout_test.c` 38 项断言通过，已注册进 `run_host_tests.sh`。
 - **L2 应用策略表**：`hs_app_layout_spec_t` 落地 Generic + Settings/Files/Terminal/Editor/Task Manager/Image/Viewer/Device/Disk/Log 共 11 条；`hs_window_create_app()`、`hs_window_set_app_layout()` 和每窗口最小尺寸已接入，缩放与拖拽夹取改用窗口自身下限。
@@ -60,9 +63,12 @@ supersedes: null
 - **L3 Files**：`f_split_layout()` 用 `hs_ui` ROW 计算左树 140 + 右列表吃剩余宽度；渲染、列表命中、网格列数、树行命中统一取 `f_tree_box` / `f_list_box`。64 位 Files 打开截图与树/列表布局正常。
 - **L4 Task Manager**：删除 `MC()` 固定 520 基准，改用 `m_u()`（`hs_ui_sx`）；标签页几何 `m_tabs_geom()`、表格几何 `m_table_geom()` 与点击命中共用。列最小宽 PID 34 / NAME 84 / CPU 44 / MEM 44 / PRIO 38 / CORE 36 / TIME 46 / STATE 56，NAME 权重 4；`<600 DIP` 折叠 PRIO/CORE/TIME。Devices 页 STATE 列改为靠右。
 - **L4 Editor**：删除 `e_sc()`，字号、边距、gutter、行高全部改走 `ed_u()`；窗口宽度只影响 `maxc` 可见字符列数。600/820/1102 宽截图字号一致，gutter 与行号未错位。
-- **取证**：`docs/status/evidence-window-layout-2026-12-03/` 收录 L1–L3 Settings/Files 截图；`docs/status/evidence-window-layout-l4-2026-12-03/` 收录 Task Manager 默认/最小/最大化与 Editor 默认/宽/最小截图，以及门禁、主机测试和串口日志。
-- **视觉检查**：Task Manager 560 宽时 PRIO/CORE/TIME 折叠且五列铺满；最大化后八列展开、字号不变。Editor 从 600 到 1102 宽字号和行高不变，只增加右侧空白。
-- **未完成**：Settings 其余页签尚未全部走 box；Files 的列表行/滚动仍由 `f_scroll` 管理；`hs_win_k` 仍有 6 处（系统工具包装 + Terminal caret）；全屏 API 未开始；矩阵脚本未创建。
+- **L5 系统工具**：`hs_systools64.c` 删除 `ST_BASE_DEV_W/H`、`ST_BASE_DISK_W/H`、`ST_BASE_LOG_W/H`、`st_dev_sc/st_disk_sc/st_log_sc` 与 `SD/SK/SL`；新增 `st_u(v)=hs_ui_sx(v)`、`st_content()`、`st_dev_tab_rect()`。Device 三标签绘制与命中共用 `st_dev_tab_rect()`，文字按实际宽度居中；Disk 按钮圆角/文字偏移/字号全部 DPI 化；点击入口先判断 `st_content()`。运行时验证 Device 720×520/最大化/还原/600×400、Disk 720×540/600×400 与 Mount 点击、Log 780×540。
+- **L5 Image/Viewer**：`hs_apps.c` 删除 `v_base_w` 与旧比例公式，改为 `v_u(v)=hs_ui_sx(v)` 与 `#define VC(v) v_u(v)`。Image 默认 680×520、最小 400×300 下 `wallpaper-1.png` 等比居中（384×216），无拉伸；Viewer 默认 600×480 显示 60 行文本第 1–26 行，`PgDn` 翻到第 27 行，最小 420×320 字号不变、可见行数减少。
+- **L5 通用渲染修复**：`gfx64_blit_rgba()` 在窗口 surface 渲染时改用 `g_rt_buf/g_rt_w/g_rt_h` 并减去 `g_rt_ox/g_rt_oy`，修复 PNG 解码成功但窗口空白；RGBA 与 opaque 两条路径的像素写入改为 `0xFF000000 | R | G<<8 | B<<16`，匹配帧缓冲 `0xXXBBGGRR` 内存布局，修复红蓝互换。
+- **取证**：`docs/status/evidence-window-layout-2026-12-03/` 收录 L1–L3 Settings/Files 截图；`docs/status/evidence-window-layout-l4-2026-12-03/` 收录 Task Manager 默认/最小/最大化与 Editor 默认/宽/最小截图；`docs/status/evidence-window-layout-l5-2026-12-04/` 收录 Device/Disk/Log、Image/Viewer、32 位启动截图与门禁、主机测试、构建日志。
+- **视觉检查**：Task Manager 560 宽时 PRIO/CORE/TIME 折叠且五列铺满；最大化后八列展开、字号不变。Editor 从 600 到 1102 宽字号和行高不变，只增加右侧空白。Device 从 720×520 最大化再还原字号不变；Disk 最小 600×400 下三按钮仍完整且可点击；Image 400×300 下保持 16:9；Viewer 420×320 下字号不变、只减少行数。
+- **未完成**：Settings 其余页签尚未全部走 box；Files 的列表行/滚动仍由 `f_scroll` 管理；Terminal caret 仍有 1 处 `hs_win_k`；全屏 API 未开始；矩阵脚本未创建。Log Viewer 因当前 klog 仅 7 行，长日志滚动未做运行时验收。
 
 ---
 
@@ -263,7 +269,7 @@ L0 规范
 |---|---|---|---|
 | M1 布局管理层就绪 | L1+L2 | 内部 | 构建通过；策略表覆盖现有窗口 |
 | M2 参考窗口稳定 | L3 | Settings/Files 可演示 | 字号不变、命中一致、全量门禁 PASS |
-| M3 高频应用覆盖 | L4 完成，L5 待做 | Task Manager / Editor 可演示 | 默认/最小/宽窗口三档截图；L4 证据已入目录 |
+| M3 高频应用覆盖 | L4/L5 完成 | Task Manager / Editor / Device / Disk / Log / Image / Viewer 可演示 | 默认/最小/最大化/滚动截图；L4、L5 证据已入目录 |
 | M4 全屏可用 | L6 | Terminal/Image 全屏演示 | 进入/退出/最大化恢复 + 系统栏恢复 |
 | M5 布局 v1 收口 | L7 | 可发布 | `hs_win_k`=0；矩阵全绿；统一门禁接入 |
 | M6 体验打磨 | L8 | 可选 | 不阻塞 M5 |
