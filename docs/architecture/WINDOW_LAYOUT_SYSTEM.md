@@ -581,7 +581,7 @@ hs_ui_hit_result_t hit = hs_ui_hit(root, &layout, mouse_x, mouse_y);
 - 统一门禁增加布局审计；新增窗口缺策略表直接失败。
 - 退出条件：矩阵全绿；证据入 `docs/status/`；`VISUAL_SPEC` 与本文无重复数值。
 
-### 当前状态（2026-12-03）
+### 当前状态（2026-12-04）
 
 | 项 | 状态 |
 |---|---|
@@ -589,12 +589,16 @@ hs_ui_hit_result_t hit = hs_ui_hit(root, &layout, mouse_x, mouse_y);
 | Settings 左栏固定 + 内容铺开 | 已完成（`ff3a0d9`）；L3 内容几何与色板绘制/命中共用 `hs_settings_geom()` |
 | Files 固定字号/行高 | 已完成；L3 树/列表分栏由 `f_split_layout()` 统一计算 |
 | Terminal 固定 16px | 已完成 |
-| `hs_win_k` 从应用代码移除 | 剩 6 处：Device/Disk/Log 三个包装 + Terminal caret；L4 已删除 `MC`/`e_sc` |
+| `hs_win_k` 从应用代码移除 | 仅剩 1 处 Terminal caret，按路线归 L7 清零；L5 已删除 Device/Disk/Log 包装 |
 | 应用策略表/最小尺寸 | L2 已完成，Generic + 10 类窗口共 11 条；创建和缩放读取每窗口下限 |
 | 尺寸分级/滚动/折叠 | L1 已具备；Task Manager 已接入 `<600 DIP` 折叠 PRIO/CORE/TIME |
 | Task Manager / Editor 迁移 | L4 已完成；证据见 `docs/status/evidence-window-layout-l4-2026-12-03/` |
-| 全屏模式与恢复 | 未开始（仅有枚举） |
-| 布局矩阵门禁 | 未开始 |
+| Device/Disk/Log 迁移 | L5 已完成：`st_u()/st_content()/st_dev_tab_rect()` 统一几何，绘制与命中共源 |
+| Image/Viewer 迁移 | L5 已完成：`VC(v)=hs_ui_sx(v)`，删除 `v_base_w`；FIT 等比、文本滚动和最小尺寸已取证 |
+| 窗口 surface 位图绘制 | L5 通用修复：RGBA blit 写入 surface 缓冲并改为帧缓冲字节序，修复空白与红蓝互换 |
+| 全屏模式与恢复 | 未开始（仅有枚举），见 L6 |
+| 布局矩阵门禁 | 未开始，见 L7 |
+| L5 证据 | `docs/status/evidence-window-layout-l5-2026-12-04/` |
 
 ---
 
