@@ -43,8 +43,8 @@
 ## P0-3 非 Terminal 内容缩放
 
 - `Files` 的 `f_sc()` 从 `hs_win_k(f_win, 460, v)` 改为 `hs_ui_sx(v)`；窗口变宽只增加列表可见宽度/列数，行高与字号不再随外框同比放大。
-- `Settings` 的 `hs_set_k()` 从窗口比例改为 `hs_sx(v)`；600×560 窗口里仍保持 460 宽内容块居中，左右留白增加，但 Appearance/Panels 等内容完整可见。
-- 32 位截图 `desktop32-settings-dpi.png` 与 `settings-dpi-fixed.png` 已补：取证镜像关闭 Settings 之前的 Terminal 自动启动，避免 Terminal 遮挡；可见 Settings 标题、侧栏、Appearance 控件与 `UI scale 100% / 1920x1080` 行。
+- `Settings` 的 `hs_set_k()` 从窗口比例改为 `hs_sx(v)`；同时修掉“460 宽内容块整体居中”的旧布局（`content_w=SETK(460); xoff=(w->width-content_w)/2`）：左栏固定贴左，右侧内容宽度取 `w->width-160`、下限 300，四张 Appearance 卡片随内容宽度铺开，8 个预设色板按卡片宽度均分（点击命中同步用同一 `accent_step`）。600×560 窗口不再左右各空约 70–86px，也不再只显示 300 宽卡片。
+- 32 位截图 `desktop32-settings-dpi.png` 与 `settings-dpi-fixed.png` 已替换为响应式修复版：取证镜像关闭 Terminal 自动启动，Settings 左栏从 `w->x+16` 起、右侧卡片铺到窗口右边；可见标题、侧栏、Appearance 控件与 `UI scale 100% / 1920x1080` 行。
 - 64 位截取 `desktop64-files-dpi.png` 与 `files-dpi-fixed.png`：通过 USB 键盘注入 F11 打开 Files，窗口 780×500、根目录 14 项/10 目录；行高和 10–12px 字号保持固定，窗口变宽只展示更多列/空白，不随外框同比放大。
 - 边界：Task Manager、Editor、Device/Disk/Log Manager 仍按窗口宽度比例缩放，尚未解耦。32 位最小终端路径只处理 F12 开终端，没有 F11 打开 Files 的入口；Files 打开态证据来自 64 位完整桌面。
 
@@ -58,7 +58,7 @@
 - `gate64-summary.txt`：64 位运行时门禁结果摘要。
 - `gate-summary.txt`：统一 `tools/gate.sh` 的 `[7/7] GATE: PASS` 摘要。
 - `gate-negative-summary.txt`：替换 64 位门禁为失败桩后的 `GATE: FAIL`、退出码 1 摘要。
-- `desktop32-settings-dpi.png` / `settings-dpi-fixed.png`：32 位 Settings 固定 UI 缩放整屏与裁切。
+- `desktop32-settings-dpi.png` / `settings-dpi-fixed.png`：32 位 Settings 响应式修复版整屏与裁切（左栏贴左、右侧卡片铺满）。
 - `desktop64-files-dpi.png` / `files-dpi-fixed.png`：64 位 Files 780×500 打开态与裁切。
 - `sha256.txt`：截图、串口摘录、门禁摘要与两版内核哈希。
 
@@ -66,7 +66,7 @@
 
 1. 64 位已补桌面运行截图与 `gate64`，但截图使用 `lock=0 + autostart` 取证镜像；默认锁屏 → 解锁 → 桌面的完整交互链不在本轮证据内。
 2. 标题栏图标使用位图集缩放，18px 下细节以截图为准；不保证和原始 32×32 像素逐点相同。
-3. Terminal、Files、Settings 的字号/内容宽度已与窗口外框解耦；Task Manager、Editor、Device/Disk/Log Manager 仍会随窗口尺寸同比缩放，不属于“完全不缩放”的最终状态。
+3. Terminal、Files、Settings 的字号/内容宽度已与窗口外框解耦；Settings 且已改为左栏固定、右侧铺满。Task Manager、Editor、Device/Disk/Log Manager 仍会随窗口尺寸同比缩放，不属于“完全不缩放”的最终状态。
 4. 侧栏只验证收起态把手颜色；展开态面板沿用主题 `window_bg`，本轮没有单独截图。
 5. 32 位旧 S1 终端尺寸也改为 720×460，但本轮截图走的是共享桌面终端路径，没有单独覆盖 S1 旧入口。
 6. 此前一次 64 位启动的 `drv_mgr` Page Fault 本次未复现，不能据一次通过就关闭；按 `OPEN_BUGS` 的“未复现保持备查”口径处理。
