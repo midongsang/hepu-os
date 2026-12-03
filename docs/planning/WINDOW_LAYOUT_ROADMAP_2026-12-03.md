@@ -1,0 +1,325 @@
+---
+title: 窗口布局开发路线与优先级（2026-12-03）
+status: active
+sys_version: 0.63.0
+updated: 2026-12-03
+owner: planning
+source_of_truth: docs/architecture/WINDOW_LAYOUT_SYSTEM.md, docs/status/OPEN_BUGS.md
+supersedes: null
+---
+
+# 窗口布局开发路线与优先级
+
+> 本文是 [`WINDOW_LAYOUT_SYSTEM.md`](../architecture/WINDOW_LAYOUT_SYSTEM.md) 的执行路线，不改变 `ROADMAP.md` 的全局编号。
+> 这里的 **P0/P1/P2** 是“窗口布局子路线”的优先级；全局 P0 仍是发布阻塞项。
+> 原则：先建统一管理层，再用两个参考窗口验证，再批量迁移；全屏放在布局稳定之后，不先做大而全。
+
+---
+
+## 0. 结论先行
+
+**顺序不能反：布局基础层 → 应用策略表 → Settings/Files 参考迁移 → 其余应用 → 全屏 → 静态门禁 + 矩阵验收。**
+
+理由：
+
+1. 先迁应用、后建布局层，每个应用都会再写一套私有缩放，最后还是“没有统一管理”。
+2. 先做全屏、后做布局，全屏只是把同样的布局 bug 放大到整屏。
+3. 先上静态门禁、后迁应用，现有 18 处 `hs_win_k` 会立刻把门禁打红；门禁应先在 warning 模式运行，迁移完成后再转 error。
+4. Settings/Files 已经局部改对，是最合适的“参考实现”；先让它们在新布局层上稳定，再复制到其他窗口。
+
+**当前不做**：图标字体、壁纸 Crossfade、主题取色、Dock 新应用。它们不解决当前窗口布局问题，等布局子路线收口后再回 P1-6。
+
+---
+
+## 1. 当前基线（2026-12-03）
+
+| 项 | 状态 | 证据 / 位置 |
+|---|---|---|
+| 窗口布局与全屏规范 | 已落地 | `docs/architecture/WINDOW_LAYOUT_SYSTEM.md`，提交 `abfc967` |
+| Settings 左栏固定、内容铺开 | 已完成 | `ff3a0d9`，32 位截图 `settings-dpi-fixed.png` |
+| Files 固定字号/行高 | 已完成 | `694dd1a` |
+| Terminal 固定 16px | 已完成 | `694dd1a` 前序提交 |
+| `hs_ui_box_t` | 有基础，仅 Settings 左导航使用 | `kernel/shared/desktop/hs_ui.h` |
+| 应用代码 `hs_win_k` | 18 处调用 | `hs_apps.c`、`hs_systools64.c` |
+| 应用默认/最小尺寸策略表 | 未实现 | 本文 L2 |
+| 尺寸分级/滚动/折叠 | 未实现 | 本文 L1 |
+| 全屏状态/恢复 | 未实现，仅 `HS_WINDOW_STATE_FULLSCREEN` 枚举 | 本文 L6 |
+| 布局矩阵门禁 | 未实现 | 本文 L7 |
+| 统一门禁 | `[7/7] GATE: PASS`（Settings 修复后） | `gate-summary.txt`；带盘冒烟有一次偶发失败，见风险 R5 |
+| 远端推送 | 未完成，GitHub 凭据失效 | 不阻塞本地开发，阻塞发布 |
+
+---
+
+## 2. 优先级口径
+
+按四个维度排序，不按“看起来是否热闹”排序：
+
+1. **是否会继续制造误判**：布局层没有统一，修一个窗口就宣称“已解决”会反复回归。
+2. **是否卡住最多用户路径**：Settings/Files/Terminal/Editor 是高频窗口，优先于工具窗口。
+3. **是否影响稳定性**：滚动、命中、全屏恢复错位比视觉留白更严重。
+4. **是否只是体验增强**：图标、Crossfade、取色放到最后。
+
+### 优先级定义
+
+| 级别 | 含义 | 本文范围 |
+|---|---|---|
+| **P0** | 不做就会继续产生一次性补丁、无法批量收口 | L1 布局基础层、L2 应用策略表、L3 参考迁移 |
+| **P1** | 用户高频窗口和核心交互，P0 后立即做 | L4 Task Manager/Editor、L5 Image/Viewer/系统工具、L6 全屏、L7 门禁 |
+| **P2** | 体验与边缘场景，不阻塞主线 | L8 紧凑布局、4K/DPI 打磨、图标/Crossfade |
+
+**注意**：P0 不等于“全部一次做完”。L1/L2 可以并行，L3 必须等前两项；L4/L5 可以并行，L6 必须等至少一个 L4/L5 应用稳定。
+
+---
+
+## 3. 工作包总表
+
+| ID | 优先级 | 工作包 | 主要产出 | 依赖 | 出口判据 |
+|---|---|---|---|---|---|
+| **L0** | 完成 | 规范冻结 | 布局规范、应用尺寸/全屏矩阵、文档交叉引用 | — | 文档已提交 `abfc967` |
+| **L1** | **P0** | 布局基础层 | `hs_ui_metrics` 语义令牌；`hs_ui_box_t` 扩展 min/max、纵向 flex、scroll、columns、collapse、尺寸分级；布局上下文 | L0 | 单元/自检布局在 600/780/1200 宽下不溢出；现有界面无回归 |
+| **L2** | **P0** | 应用策略表与窗口元数据 | `hs_app_layout_spec_t`；默认/最小尺寸；resizable/maximizable/fullscreen 资格；WM 夹最小尺寸 | L0 | 现有 10 类窗口全部有策略条目；新窗口缺条目构建失败 |
+| **L3** | **P0** | Settings/Files 参考迁移 | Settings 全部页签走 box；Files 树+列表+滚动走 box；`SETK/f_sc` 退居兼容 | L1+L2 | 600/780/1200 宽 × 100/125/150% 字号不变；命中自检通过；全量门禁 PASS |
+| **L4** | **P1** | Task Manager + Editor 迁移 | 表格列策略、滚动、Editor gutter/正文/工具栏换行；删除 `MC/e_sc` | L3 | 最小/默认/宽窗口三档截图；表格列不压字；光标可见 |
+| **L5** | **P1** | Image/Viewer + 系统工具迁移 | 图片 FIT、文本滚动、Device/Disk/Log 表格列；删除 `VC/SD/SK/SL` | L3 | FIT 不变形；日志滚动到底；系统工具无横向裁切 |
+| **L6** | **P1** | 全屏模式 | `hs_window_set_fullscreen` / `exit_fullscreen`；IMMERSIVE/CONTENT；系统栏隐藏/恢复；Terminal+Image 代表 | L4 或 L5 至少一个稳定 | 普通→全屏→普通、最大化→全屏→最大化；系统栏恢复；Esc 退出 |
+| **L7** | **P1** | 静态门禁与矩阵 | `audit_ui_layout.py`；`window_layout_matrix.sh`；`hs_win_k` 应用调用清零；证据目录 | L3–L6 | 应用代码 `hs_win_k`=0；矩阵全绿；统一门禁接入布局审计 |
+| **L8** | **P2** | 紧凑布局与打磨 | COMPACT 导航折叠、工具栏换行、4K/200% 压测、OVERLAY 控制条细节 | L7 | 最小尺寸/最大窗口/4K 无溢出；不出现字号缩放回归 |
+
+---
+
+## 4. 分波次执行
+
+### 波次 A：布局管理层（P0，先做）
+
+**目标**：让 `hs_ui` 从“Settings 左导航的半成品”变成所有窗口可用的布局入口。
+
+**A1. L1 布局基础层**
+
+- 在 `hs_ui.h` 扩展，不另建平行系统：
+  - `min_w/min_h/max_w/max_h`
+  - 纵向 `flex`（当前只有横向）
+  - `SCROLL` 视口与 `scroll_x/scroll_y`
+  - `COLUMNS` 列数计算
+  - `COLLAPSE` 折叠顺序
+  - `hs_layout_ctx_t`（client DIP、宽高分级、窗口状态、全屏模式）
+- 增加 `hs_ui_metrics` 语义令牌：字体角色、行高、控件高、导航宽、gutter、卡片下限、滚动条宽。
+- 给 `hs_ui` 自身加一个不依赖具体应用的布局自检：根容器在 600/780/1200 宽下分配结果可打印、可断言。
+
+**出口**
+
+- `hs_ui` 单独自检通过；现有 Settings/Files/Terminal 行为不变。
+- 32/64 构建 0 error；不要求全量门禁，但至少 `make` + `gate.sh` 构建段通过。
+
+**A2. L2 应用策略表**
+
+- 新增 `hs_app_layout_spec_t` 表，先覆盖现有窗口：
+  Settings、Files、Terminal、Editor、Task Manager、Image、Viewer、Device、Disk、Log。
+- 表内字段用 DIP；窗口创建时换算物理像素。
+- WM resize 把全局 320×200 改为 `max(全局下限, app min)`。
+- 标题栏最大化按钮/全屏菜单项读取 `maximizable/fullscreen_modes`。
+
+**出口**
+
+- 每个窗口都有默认/最小尺寸；缩到最小时不出现负宽。
+- 新窗口没有策略条目时，构建期脚本报错。
+
+**A3. L3 参考迁移**
+
+- Settings：所有页签改成“左栏 FIXED + 内容 FLEX/SCROLL”，不再有 `SETK(460)` 居中块。
+- Files：`tree FIXED 140 + list FLEX/COLUMNS + 滚动`；`f_sc` 只作兼容壳。
+- 统一命中：Settings 色板、Files 行/树节点必须从布局结果取矩形。
+
+**出口**
+
+- 600/780/1200 宽 × 100/125/150%：Settings 正文字号像素值一致；Files 行高一致。
+- 点击每个可交互项中心，命中 tag 与绘制 tag 一致。
+- `bash tools/gate.sh` `[7/7] GATE: PASS`；证据入 `docs/status/evidence-ui-layout-l3-2026-12-*`。
+
+---
+
+### 波次 B：高频应用迁移（P1）
+
+**目标**：把“参考实现”复制到高频窗口，不再有私有缩放函数。
+
+**B1. L4 Task Manager + Editor**
+
+- Task Manager：表头 FIXED、表格 FLEX/COLUMNS、纵向滚动；低优先级列在 COMPACT 隐藏，不缩字号。
+- Editor：gutter/行号/工具栏 FIXED，正文 FLEX/SCROLL/WRAP；窗口变宽只增加正文宽度。
+- 删除 `MC`、`e_sc`，保留 `hs_win_k` 兼容壳但本文件不再调用。
+
+**B2. L5 Image/Viewer + 系统工具**
+
+- Image：画布 FIT，工具栏 FIXED；窗口变大只放大画布，不变按钮。
+- Viewer：正文 SCROLL/WRAP；窗口变宽只增加列宽，不放大字体。
+- Device/Disk/Log：页签/表头 FIXED，列表 FLEX/COLUMNS/SCROLL；删除 `VC/SD/SK/SL`。
+
+**出口**
+
+- 每个应用：默认、最小、宽窗口三张整屏 + 串口 `[LAYOUT]` 摘要。
+- 无横向裁切、无按钮压字、无“窗口越大字越大”。
+
+---
+
+### 波次 C：全屏与收口（P1）
+
+**C1. L6 全屏**
+
+- 增加 `hs_fullscreen_mode_t`（NONE/IMMERSIVE/CONTENT）和 `fullscreen_mode` 字段。
+- 实现：
+  - `hs_window_set_fullscreen(win, mode)`
+  - `hs_window_exit_fullscreen(win)`
+  - 保存 `restore_rect/restore_state`
+  - 隐藏/恢复顶栏、Dock、桌面时钟、天气、侧栏
+  - Esc 退出；F11 不复用（当前 F11 打开 Files）
+- 先做 Terminal（沉浸）和 Image（内容）；验证后再接 Files/Editor/Log。
+- 模态/通知/输入法候选条按 OVERLAY 层处理；P1 只保证“一个全屏窗口 + 模态层”。
+
+**出口**
+
+- 普通→全屏→普通：矩形误差 0。
+- 最大化→全屏→最大化：状态正确。
+- 系统栏隐藏/恢复；内容全屏工具栏可临时显示并自动隐藏。
+- 证据：普通/全屏/退出三张截图 + 串口状态。
+
+**C2. L7 静态门禁与矩阵**
+
+- `tools/audit_ui_layout.py`：
+  - 应用代码出现 `hs_win_k` → ERROR（迁移完成后）
+  - 新窗口无 `hs_app_layout_spec_t` → ERROR
+  - 裸字体像素值 → WARN
+  - 可点击 box 无 tag → WARN
+- `tools/regress/window_layout_matrix.sh`：
+  - 分辨率 1920×1080 / 2560×1440 / 3840×2160
+  - UI 100/125/150/200%
+  - 默认/最小/最大化/全屏
+- 统一门禁增加布局审计；失败阻断。
+
+**出口**
+
+- `hs_win_k` 在 `hs_apps.c`、`hs_systools64.c` 中为 0。
+- 矩阵全绿，证据入 `docs/status/evidence-ui-layout-v1-2026-12-*`。
+- `bash tools/gate.sh` 单次 PASS；failure 能阻断。
+
+---
+
+### 波次 D：体验打磨（P2，不阻塞发布）
+
+**L8**
+
+- COMPACT 左导航变抽屉/顶部下拉。
+- 工具栏 WRAP、更多菜单。
+- 4K/200% 下的最小尺寸和滚动条细节。
+- 全屏 OVERLAY 控制条自动隐藏、边缘呼出。
+- 图标字体、壁纸 Crossfade、主题取色回到 P1-6，不在本子路线内插队。
+
+---
+
+## 5. 依赖图
+
+```
+L0 规范
+ ├─ L1 布局基础层 ─┐
+ └─ L2 策略表 ────┴─ L3 Settings/Files 参考迁移
+                         ├─ L4 Task Manager/Editor
+                         ├─ L5 Image/Viewer/系统工具
+                         └─ L6 全屏（至少等 L4/L5 一个稳定）
+                                  └─ L7 静态门禁 + 矩阵
+                                           └─ L8 打磨
+```
+
+**可并行**
+
+- L1 与 L2 可并行（都只依赖规范）。
+- L4 与 L5 可并行（都依赖 L3 的布局 API 和命中方式）。
+- L7 的脚本可以先写 warning 模式，和 L4/L5 并行；迁移完成后再切 error。
+
+**不可并行**
+
+- L3 不能跳过 L1/L2；否则 Settings/Files 还会写回私有坐标。
+- L6 不能早于 L3；否则全屏验证的是旧布局 bug。
+- L7 error 模式不能早于 L5；否则门禁被存量调用打红，失去信号。
+
+---
+
+## 6. 里程碑与发布门槛
+
+| 里程碑 | 内容 | 可对外展示 | 发布门槛 |
+|---|---|---|---|
+| M1 布局管理层就绪 | L1+L2 | 内部 | 构建通过；策略表覆盖现有窗口 |
+| M2 参考窗口稳定 | L3 | Settings/Files 可演示 | 字号不变、命中一致、全量门禁 PASS |
+| M3 高频应用覆盖 | L4+L5 | 主要窗口可演示 | 默认/最小/宽窗口三档截图 |
+| M4 全屏可用 | L6 | Terminal/Image 全屏演示 | 进入/退出/最大化恢复 + 系统栏恢复 |
+| M5 布局 v1 收口 | L7 | 可发布 | `hs_win_k`=0；矩阵全绿；统一门禁接入 |
+| M6 体验打磨 | L8 | 可选 | 不阻塞 M5 |
+
+**最小可发布集**：M2 + M3 的核心窗口 + M4 的 Terminal/Image 全屏 + M5 门禁。  
+**不把 M6 当发布条件**：图标/Crossfade 可以后续补，不要拖住布局收口。
+
+---
+
+## 7. 粗估与资源
+
+单人粗略工作量，按出口判据推进，不作为日历承诺：
+
+| 工作包 | 粗估 | 说明 |
+|---|---|---|
+| L1 布局基础层 | 3–5 天 | 扩 `hs_ui`、令牌、自检；不迁应用 |
+| L2 策略表 | 1–2 天 | 表结构 + WM 夹尺寸 + 构建检查 |
+| L3 Settings/Files | 3–5 天 | 两窗口 + 三档截图 + 命中自检 |
+| L4 Task Manager/Editor | 4–6 天 | 表格列/滚动、Editor 换行 |
+| L5 Image/Viewer/系统工具 | 4–6 天 | FIT/滚动/表格列 |
+| L6 全屏 | 5–7 天 | 状态机、系统栏、恢复、两个代表 |
+| L7 门禁/矩阵 | 2–4 天 | 脚本 + 矩阵取证 |
+| L8 打磨 | 3–5 天 | 非发布阻塞 |
+
+**关键路径**：L1 → L3 → L4/L5 → L6 → L7。  
+**可提前做的非关键路径**：L2、L7 脚本 warning 模式、证据目录模板。
+
+---
+
+## 8. 风险与对策
+
+| ID | 风险 | 影响 | 对策 |
+|---|---|---|---|
+| R1 | `hs_ui` 扩展过度，变成约束求解器 | 开发慢、行为难预测 | 保持单遍盒模型；只做 min/max/scroll/columns/collapse，不做通用约束系统 |
+| R2 | 滚动/裁剪与 surface 脏区冲突 | 画面残影、点击错位 | 滚动只改布局偏移；surface 尺寸变化单独重建；命中先减 scroll |
+| R3 | 全屏状态恢复不全 | 顶栏/Dock 消失、窗口卡死 | 保存 `restore_rect/restore_state`；每次退出断言系统栏可见；Esc 兜底 |
+| R4 | DPI 变化导致窗口跳变 | 用户设置缩放后窗口飞走 | 用 DIP 记录尺寸再换算；先做 100/125/150% 三档，不先做多屏混合 |
+| R5 | 统一门禁带盘冒烟偶发失败 | 误判为布局回归 | 单次失败先看 `smoke32.log` 的 ext2/用例；重跑确认；不把偶发通过写成“已稳定” |
+| R6 | 远端推送凭据失效 | 代码只在本地，无法交付 | 先恢复 GitHub 认证；不复用已暴露 PAT；推送前重跑门禁 |
+| R7 | 一次迁太多应用 | 回归定位困难 | 按 L3→L4→L5 分批；每批独立证据和门禁 |
+
+---
+
+## 9. 度量指标
+
+| 指标 | 当前 | 目标 |
+|---|---|---:|
+| 应用代码 `hs_win_k` 调用 | 18 | 0 |
+| 使用 `hs_ui` 布局的应用 | 1（Settings 左导航） | 10 类窗口 |
+| 有默认/最小尺寸策略的窗口 | 0（只有默认尺寸） | 10 类 |
+| 尺寸分级覆盖 | 0 | COMPACT/REGULAR/WIDE/EXPANDED + SHORT/REGULAR/TALL |
+| 全屏模式 | 0（仅枚举） | IMMERSIVE + CONTENT |
+| 布局矩阵用例 | 0 | 3 分辨率 × 4 UI 缩放 × 4 窗口状态 × 核心应用 |
+| 命中自检 | 1（Settings 导航） | 每个应用可点击区域 |
+
+---
+
+## 10. 立即可做的三件事
+
+1. **L1-1**：把 `hs_ui_box_t` 扩到 min/max + 纵向 flex，先用一个不依赖应用的布局自检验证 600/780/1200 宽。
+2. **L2-1**：把第 6 节应用策略表落成 C 结构体，先覆盖现有 10 类窗口；不要求立即改布局。
+3. **L3-1**：Settings 的色板/卡片命中改为从布局结果取矩形，先消掉最后一处手算坐标；再迁 Files 列表。
+
+完成这三件后再开 L4/L5；不要在策略表和布局层还没稳定时先迁 Task Manager。
+
+---
+
+## 11. 不要做
+
+- 不要用“窗口外框放大”代替“内容布局自适应”。
+- 不要给每个应用再写一个 `*_sc` 私有函数，绕过 `hs_ui`。
+- 不要在 L3 未稳定前做全屏；全屏会放大同一批布局错误。
+- 不要把图标字体、壁纸 Crossfade 塞进这条路线；它们属于 P1-6 的视觉增强。
+- 不要在推送前只跑一次门禁；带盘冒烟有偶发失败，必须看日志并重跑。
+- 不要因为 Settings 一张截图好看就宣布“窗口布局完成”；判据是矩阵和静态门禁。
