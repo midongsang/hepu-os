@@ -73,6 +73,16 @@ if [ -f kernel/fonts/DejaVuSans.ttf ]; then
     echo "mkdir /fonts" | debugfs -w "$IMG_NAME" -R "mkdir /fonts" >/dev/null 2>&1
     debugfs -w "$IMG_NAME" -R "write kernel/fonts/DejaVuSans.ttf /fonts/DejaVuSans.ttf" >/dev/null 2>&1
 fi
+if [ -f kernel/fonts/OpenMonoNerd-Regular.ttf ]; then
+    debugfs -w "$IMG_NAME" -R "write kernel/fonts/OpenMonoNerd-Regular.ttf /fonts/OpenMonoNerd-Regular.ttf" >/dev/null 2>&1
+fi
+if [ -f kernel/fonts/OpenMonoNerd-OFL.txt ]; then
+    debugfs -w "$IMG_NAME" -R "write kernel/fonts/OpenMonoNerd-OFL.txt /fonts/OpenMonoNerd-OFL.txt" >/dev/null 2>&1
+fi
+if [ -f rootfs/etc/terminal.conf ]; then
+    debugfs -w "$IMG_NAME" -R "mkdir /etc" >/dev/null 2>&1
+    debugfs -w "$IMG_NAME" -R "write rootfs/etc/terminal.conf /etc/terminal.conf" >/dev/null 2>&1
+fi
 
 # 清理
 rm -rf "$ESP_TMP"

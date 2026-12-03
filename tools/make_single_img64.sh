@@ -131,6 +131,11 @@ if [ -n "$LOOPDEV" ]; then
             cp ${PROJECT}/assets/samples/wallpaper.png /tmp/hepu_root_mnt/usr/share/wallpapers/ 2>/dev/null
         fi
         cp ${PROJECT}/kernel/fonts/DejaVuSans.ttf /tmp/hepu_root_mnt/fonts/ 2>/dev/null
+        cp ${PROJECT}/kernel/fonts/OpenMonoNerd-Regular.ttf /tmp/hepu_root_mnt/fonts/ 2>/dev/null
+        cp ${PROJECT}/kernel/fonts/OpenMonoNerd-OFL.txt /tmp/hepu_root_mnt/fonts/ 2>/dev/null
+        # 终端字体配置（font-family 文件路径）
+        mkdir -p /tmp/hepu_root_mnt/etc
+        cp ${PROJECT}/rootfs/etc/terminal.conf /tmp/hepu_root_mnt/etc/terminal.conf 2>/dev/null
         # P4: S4 用户态 getdents 探针（loop 分支与 debugfs 分支保持一致）
         mkdir -p /tmp/hepu_root_mnt/bin
         mkdir -p /tmp/hepu_root_mnt/mnt
@@ -228,6 +233,10 @@ else
             fi
         fi
         echo "write $PROJECT/kernel/fonts/DejaVuSans.ttf /fonts/DejaVuSans.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+        echo "write $PROJECT/kernel/fonts/OpenMonoNerd-Regular.ttf /fonts/OpenMonoNerd-Regular.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+        echo "write $PROJECT/kernel/fonts/OpenMonoNerd-OFL.txt /fonts/OpenMonoNerd-OFL.txt" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+        echo "mkdir /etc" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+        echo "write $PROJECT/rootfs/etc/terminal.conf /etc/terminal.conf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         # 写入桌面配置文件
         if [ -f "$PROJECT/rootfs/etc/hepushell/config.hsqml" ]; then
             echo "mkdir /etc" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null

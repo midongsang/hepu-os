@@ -9928,6 +9928,51 @@ void hpdesk_handle_key(int key)
 
 }
 
+/* 运行时加载完整 OpenMono Nerd（/fonts/OpenMonoNerd-Regular.ttf）。
+ * 字体不链进内核，避免把 64 位内核推过 stage2 的 1.25MB 上限；
+ * 文件缺失、读取失败或兼容性不足时卸载 terminal face，终端回退 UI 字体。 */
+#ifdef __x86_64__
+static void hs_term_font_load_disk(void)
+{
+    static int done = 0;
+    static uint8_t *font_buf = 0;
+    if (done) return;
+    done = 1;
+
+    extern void *kmalloc(unsigned long size);
+    extern int ext2_64_read_file(const char *path, uint8_t *buf, uint32_t max);
+    extern int ttf64_init_term(const uint8_t *data, uint32_t size);
+    extern int ttf64_term_selftest(void);
+    extern void ttf64_term_unload(void);
+    extern void vga_put_hex(uint64_t v);
+
+    font_buf = (uint8_t *)kmalloc(4 * 1024 * 1024);
+    if (!font_buf) {
+        vga_puts("[FONT64] full OpenMono Nerd skipped: no 4MB heap\n");
+        return;
+    }
+    int n = ext2_64_read_file("/fonts/OpenMonoNerd-Regular.ttf", font_buf, 4 * 1024 * 1024);
+    if (n <= 0) {
+        kfree(font_buf);
+        font_buf = 0;
+        vga_puts("[FONT64] /fonts/OpenMonoNerd-Regular.ttf not found, terminal falls back to UI font\n");
+        return;
+    }
+    if (ttf64_init_term(font_buf, (uint32_t)n) == 0 && ttf64_term_selftest() == 0) {
+        vga_puts("[FONT64] full OpenMono Nerd loaded from /fonts (");
+        vga_put_hex((uint64_t)n);
+        vga_puts(" bytes)\n");
+        return;
+    }
+
+    /* 完整字体损坏/兼容性不足：卸载 terminal face，终端自动回退 UI 字体。 */
+    ttf64_term_unload();
+    kfree(font_buf);
+    font_buf = 0;
+    vga_puts("[FONT64] OpenMono Nerd rejected, terminal falls back to UI font\n");
+}
+#endif
+
 /* ============================================================================
  * 初始化
  * ========================================================================== */
@@ -10080,6 +10125,10 @@ int hpdesk_init(int width, int height)
     hpdesk_add_app("Log Viewer", "logview", "[L]");
 
     g_shell.initialized = 1;
+
+#ifdef __x86_64__
+    hs_term_font_load_disk();
+#endif
 
     /* V0.59.3: 启动即执行 /etc/hepushell/autostart.cmd（自动化取证通道） */
     {

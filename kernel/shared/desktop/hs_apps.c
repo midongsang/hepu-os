@@ -28,6 +28,14 @@ extern void font64_draw_string(void *fb, int fw, int fh,
                                int x, int y, const char *str,
                                uint32_t color, uint16_t size);
 extern int gfx64_measure_text(const char *str, int size);
+extern void gfx64_set_font_face(int face);
+extern int gfx64_get_font_face(void);
+extern int gfx64_term_font_available(void);
+extern const char *reg64_get(const char *key, const char *def);
+extern int reg64_set(const char *key, const char *value);
+extern int reg64_save(void);
+extern void reg64_list(void);
+extern int strncmp(const char *a, const char *b, size_t n);
 extern void *gfx64_get_framebuffer(void);
 extern void vga_puts(const char *s);
 extern int strcmp(const char *a, const char *b);
@@ -172,6 +180,133 @@ static void t_out_multi(const char *s)
         }
         s += n;
     }
+}
+
+/* 终端配置文件 /etc/terminal.conf 的 font-family 行。
+ * 支持 TOML 风格 `font-family = "OpenMono Nerd"` 与 `font-family: OpenMono Nerd`；
+ * 每行只取第一个键，读到文件末尾。结果缓存，避免每帧/每个字符读盘。 */
+static const char *t_terminal_conf_family(void)
+{
+#ifdef __x86_64__
+    static char fam[32];
+    static int loaded = 0;
+    if (loaded) return fam;
+    loaded = 1;
+    char buf[512];
+    int n = ext2_64_read_file("/etc/terminal.conf", (uint8_t *)buf, (uint32_t)sizeof(buf) - 1);
+    if (n <= 0) return fam;
+    buf[n] = 0;
+    for (int i = 0; i < n; ) {
+        char *line = &buf[i];
+        int len = 0;
+        while (i + len < n && line[len] != '\n' && line[len] != '\r') len++;
+        i += len;
+        while (i < n && (buf[i] == '\n' || buf[i] == '\r')) i++;
+        char *p = line;
+        int end = len;
+        while (end > 0 && (p[end - 1] == ' ' || p[end - 1] == '\t')) end--;
+        p[end] = 0;
+        while (*p == ' ' || *p == '\t') p++;
+        if (strncmp(p, "font-family", 11) != 0) continue;
+        p += 11;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p != '=' && *p != ':') continue;
+        p++;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '"' || *p == '\'') p++;
+        char *v = p;
+        int vn = 0;
+        while (v[vn] && v[vn] != '\n' && v[vn] != '\r') vn++;
+        while (vn > 0 && (v[vn - 1] == ' ' || v[vn - 1] == '\t' ||
+                          v[vn - 1] == '"' || v[vn - 1] == '\'')) vn--;
+        if (vn > 31) vn = 31;
+        for (int k = 0; k < vn; k++) fam[k] = v[k];
+        fam[vn] = 0;
+        vga_puts("[FONT64] terminal.conf font-family=");
+        vga_puts(fam);
+        vga_puts("\n");
+        return fam;
+    }
+#endif
+    return "";
+}
+
+/* 终端字体选择：优先注册表 font.terminal.family；未设置时读
+ * /etc/terminal.conf 的 font-family；两者都没有则默认 OpenMono Nerd。
+ * 值设为 DejaVu Sans 等非 OpenMono 名称时关闭 terminal face，回退 UI 字体。 */
+static int t_terminal_font_enabled(void)
+{
+#ifdef __x86_64__
+    if (!gfx64_term_font_available()) return 0;
+    const char *fam = reg64_get("font.terminal.family", "");
+    if (!fam || !fam[0]) fam = t_terminal_conf_family();
+    if (!fam || !fam[0]) fam = "OpenMono Nerd";
+    if (strcmp(fam, "OpenMono Nerd") == 0) return 1;
+    if (strcmp(fam, "OpenMonoNerd") == 0) return 1;
+    if (strcmp(fam, "OpenMono") == 0) return 1;
+    return 0;
+#else
+    return 0;
+#endif
+}
+
+/* 终端绘制统一走这里：Terminal 窗口绘制期间切 terminal face，结束后恢复
+ * UI face，避免 OpenMono 的 600-unit cell 影响桌面其他窗口的 DejaVu 排版。 */
+static void t_draw_string(void *fb, int fw, int fh, int x, int y,
+                          const char *str, uint32_t color, int size)
+{
+    int term_face = 0;
+#ifdef __x86_64__
+    if (t_terminal_font_enabled()) {
+        gfx64_set_font_face(1);
+        term_face = 1;
+    }
+#endif
+    font64_draw_string(fb, fw, fh, x, y, str, color, (uint16_t)size);
+#ifdef __x86_64__
+    if (term_face) gfx64_set_font_face(0);
+#endif
+}
+
+static int t_measure_text(const char *str, int size)
+{
+    int term_face = 0;
+#ifdef __x86_64__
+    if (t_terminal_font_enabled()) {
+        gfx64_set_font_face(1);
+        term_face = 1;
+    }
+#endif
+    int w = gfx64_measure_text(str, size);
+#ifdef __x86_64__
+    if (term_face) gfx64_set_font_face(0);
+#endif
+    return w;
+}
+
+/* Nerd Font 图标码点（UTF-8） */
+#define T_ICON_DIR   "\xEF\x81\xBB"  /* U+F07B folder */
+#define T_ICON_FILE  "\xEF\x85\x9B"  /* U+F15B file */
+#define T_ICON_CODE  "\xEF\x84\xA1"  /* U+F121 code */
+#define T_ICON_GIT   "\xEE\x82\xA0"  /* U+E0A0 git branch */
+#define T_ICON_CHECK "\xEF\x80\x8C"  /* U+F00C check */
+#define T_ICON_WARN  "\xEF\x81\xB1"  /* U+F071 warning */
+
+static int t_name_has_suffix(const char *name, const char *suf)
+{
+    int n = hs_strlen(name), m = hs_strlen(suf);
+    if (n < m) return 0;
+    return strcmp(name + n - m, suf) == 0;
+}
+
+static const char *t_file_icon(const char *name, int isdir)
+{
+    if (isdir) return T_ICON_DIR;
+    if (t_name_has_suffix(name, ".c") || t_name_has_suffix(name, ".h") ||
+        t_name_has_suffix(name, ".py") || t_name_has_suffix(name, ".sh") ||
+        t_name_has_suffix(name, ".js") || t_name_has_suffix(name, ".rs"))
+        return T_ICON_CODE;
+    return T_ICON_FILE;
 }
 
 /* V0.59.21: 终端输出同时落一份到串口。
@@ -329,13 +464,14 @@ static void t_exec(const char *line)
         t_put("  run/exec <elf> - load & run ELF user program from disk");
         t_put("  drv  - driver manager (update/list)");
         t_put("  usb  - usb devices (status/list/hotplug)");
-        t_put("  reg  - registry (get/set/list)");
+        t_put("  reg  - registry (get/set/list/save)");
         t_put("  disk - disk info/fsck");
         t_put("  lang - language (get/set zh|en)");
         t_put("  devmode <password> - become developer (off to revert)");
         t_put("  kmod - kernel modules");
         t_put("  ps ifconfig uname mkdir touch rm rmdir cp mv head wc");
         t_put("  sha256sum <path> - print SHA-256 hex digest of file");
+        t_put("  fontdemo - OpenMono Nerd terminal glyph sample");
         t_put("  Tab=complete  Up/Dn=history  PgUp/PgDn=scroll");
         return;
     }
@@ -371,9 +507,41 @@ static void t_exec(const char *line)
         return;
     }
     if (strcmp(cmd, "reg") == 0) {
-        extern void reg64_list(void);
-        reg64_list();
-        t_put("(registry above)");
+        if (arg[0] == 0 || strcmp(arg, "list") == 0) {
+            reg64_list();
+            t_put("(registry above)");
+            return;
+        }
+        if (strcmp(arg, "save") == 0) {
+            int rc = reg64_save();
+            t_put(rc == 0 ? "registry saved to /etc/registry.dat" : "registry save failed");
+            return;
+        }
+        if (strncmp(arg, "get ", 4) == 0) {
+            const char *key = arg + 4;
+            const char *val = reg64_get(key, 0);
+            char buf[96];
+            strcpy(buf, key);
+            strcpy(buf + hs_strlen(buf), " = ");
+            hs_strcpyn(buf + hs_strlen(buf), val ? val : "(unset)", 60);
+            t_put(buf);
+            return;
+        }
+        if (strncmp(arg, "set ", 4) == 0) {
+            const char *key = arg + 4;
+            const char *sp = key;
+            while (*sp && *sp != ' ') sp++;
+            if (!*sp) { t_put("usage: reg set <key> <value>"); return; }
+            char kbuf[48];
+            hs_strcpyn(kbuf, key, (sp - key) < 47 ? (int)(sp - key) : 47);
+            const char *val = sp + 1;
+            while (*val == ' ') val++;
+            if (!*val) { t_put("usage: reg set <key> <value>"); return; }
+            int rc = reg64_set(kbuf, val);
+            t_put(rc == 0 ? "set; use 'reg save' to persist" : "set failed");
+            return;
+        }
+        t_put("usage: reg list|get <key>|set <key> <value>|save");
         return;
     }
     if (strcmp(cmd, "lang") == 0) {
@@ -394,7 +562,27 @@ static void t_exec(const char *line)
     if (strcmp(cmd, "echo") == 0) { t_put(arg); return; }
     if (strcmp(cmd, "whoami") == 0) { t_put("user"); return; }
     if (strcmp(cmd, "ver") == 0 || strcmp(cmd, "version") == 0) {
-        t_put("Hepu OS v" HEPU_OS_VERSION " (x86_64)");
+        if (t_terminal_font_enabled()) {
+            t_put(T_ICON_GIT " main  " T_ICON_CHECK " Hepu OS v" HEPU_OS_VERSION);
+        } else {
+            t_put("Hepu OS v" HEPU_OS_VERSION " (x86_64)");
+        }
+        return;
+    }
+    if (strcmp(cmd, "fontdemo") == 0) {
+        if (!t_terminal_font_enabled()) {
+            t_put("fontdemo: OpenMono Nerd is not active");
+            t_put("hint: reg set font.terminal.family OpenMono Nerd");
+            t_put("or /etc/terminal.conf: font-family = OpenMono Nerd");
+            return;
+        }
+        t_put("OpenMono Nerd  ·  terminal font  ·  12px cell");
+        t_put(T_ICON_DIR " src/  " T_ICON_CODE " main.c  " T_ICON_FILE " README.md");
+        t_put(T_ICON_GIT " main  " T_ICON_CHECK " build  " T_ICON_WARN " warning");
+        t_put("0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+        t_put("abcdefghijklmnopqrstuvwxyz  ()[]{}<>");
+        t_put("/etc/terminal.conf: font-family = OpenMono Nerd");
+        t_put("reg set font.terminal.family OpenMono Nerd");
         return;
     }
     if (strcmp(cmd, "date") == 0) {
@@ -450,13 +638,19 @@ static void t_exec(const char *line)
         int n = ext2_64_list_dir_entries(path, names, types, 128);
         if (n < 0) { t_put("ls: no such directory"); return; }
         char line[80];
+        int with_icons = t_terminal_font_enabled();
         for (int k = 0; k < n; k++) {
-            hs_strcpyn(line, names[k], 60);
-            if (types[k]) {
-                int L = hs_strlen(line);
-                line[L] = '/';
-                line[L + 1] = 0;
+            int L = 0;
+            if (with_icons) {
+                const char *ic = t_file_icon(names[k], types[k]);
+                while (*ic && L < 72) line[L++] = *ic++;
+                line[L++] = ' ';
             }
+            int nl = hs_strlen(names[k]);
+            if (L + nl + 2 >= (int)sizeof(line)) nl = (int)sizeof(line) - L - 2;
+            for (int j = 0; j < nl; j++) line[L++] = names[k][j];
+            if (types[k]) line[L++] = '/';
+            line[L] = 0;
             t_put(line);
         }
         return;
@@ -711,8 +905,8 @@ static void t_render(hs_window_t *w)
     for (int r = 0; r < visible; r++) {
         int li = start + r;
         if (li < t_line_count) {
-            font64_draw_string(fb, W, H, cx, cy + r * row_h,
-                               t_lines[li], TERM_FG, TY(12));
+            t_draw_string(fb, W, H, cx, cy + r * row_h,
+                          t_lines[li], TERM_FG, TY(12));
         }
     }
 
@@ -721,8 +915,8 @@ static void t_render(hs_window_t *w)
     char prompt[72];
     strcpy(prompt, "> ");
     hs_strcpyn(prompt + 2, t_input, TERM_INPUT_MAX);
-    int prompt_w = gfx64_measure_text(prompt, TY(12));
-    font64_draw_string(fb, W, H, cx, iy, prompt, TERM_HI, TY(12));
+    int prompt_w = t_measure_text(prompt, TY(12));
+    t_draw_string(fb, W, H, cx, iy, prompt, TERM_HI, TY(12));
 
     /* 光标 (闪烁块, 2 帧周期)：按实际文本宽度推进，不能按字节数乘 6px */
     t_frame++;
