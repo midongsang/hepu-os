@@ -40,11 +40,13 @@ supersedes: null
 | Files 固定字号/行高 | 已完成 | `694dd1a` |
 | Terminal 固定 16px | 已完成 | `694dd1a` 前序提交 |
 | `hs_ui_box_t` | L1 已扩展：min/max、纵向 flex、滚动、折叠、尺寸分级 | `hs_ui.h` / `hs_ui.c`；主机测试 38 项通过 |
-| 应用代码 `hs_win_k` | 18 处调用，待 L4/L5 清理 | `hs_apps.c`、`hs_systools64.c` |
+| 应用代码 `hs_win_k` | 6 处：3 个系统工具包装 + Terminal caret，待 L5 清理 | `hs_apps.c`、`hs_systools64.c` |
 | 应用默认/最小尺寸策略表 | L2 已实现，覆盖 Generic + 10 类窗口 | `g_app_layout_specs[]`；`hs_window_create_app()` 运行日志 `[WM] layout` |
 | Settings 布局/色板 | L3 部分：内容几何、色板绘制与命中已同源 | `hs_settings_geom()` / `hs_settings_swatch_*`；串口自检 PASS |
 | Files 分栏 | L3 部分：树/列表分栏由 `hs_ui` 计算 | `f_split_layout()`；渲染、列表命中、树行命中同源 |
-| 尺寸分级/滚动/折叠 | L1 已具备基础能力，尚未批量迁移应用 | `hs_ui_classify_width/height`、`hs_ui_set_scroll` |
+| Task Manager 布局 | L4 完成：表格列策略、COMPACT 折叠、`MC` 已删除 | `m_table_geom()` / `m_u()`；560 宽折叠三列，最大化解锁全部列 |
+| Editor 布局 | L4 完成：字号/行高只跟 UI DPI，`e_sc` 已删除 | `ed_u()` / `ed_line_h()`；600/820/1102 宽字号不变 |
+| 尺寸分级/滚动/折叠 | L1 具备能力；Task Manager 已接入 COMPACT 折叠 | `hs_ui_classify_width/height`、`hs_ui_set_scroll` |
 | 全屏状态/恢复 | 未实现，仅 `HS_WINDOW_STATE_FULLSCREEN` 枚举 | 本文 L6 |
 | 布局矩阵门禁 | 未实现 | 本文 L7 |
 | 统一门禁 | 本轮改动后最终完整运行 `[7/7] GATE: PASS` | `docs/status/evidence-window-layout-2026-12-03/gate.log`；此前一次运行有两项偶发失败，重跑后均通过，见风险 R5 |
@@ -56,9 +58,11 @@ supersedes: null
 - **L2 应用策略表**：`hs_app_layout_spec_t` 落地 Generic + Settings/Files/Terminal/Editor/Task Manager/Image/Viewer/Device/Disk/Log 共 11 条；`hs_window_create_app()`、`hs_window_set_app_layout()` 和每窗口最小尺寸已接入，缩放与拖拽夹取改用窗口自身下限。
 - **L3 Settings**：`hs_settings_geom()` 统一内容几何；`hs_settings_swatch_paint/build` 与 `hs_settings_swatch_hit_at` 共用同一棵 `hs_ui` 色板树；32/64 位 Appearance 点击都接到同一命中函数。串口自检 `[HSUI] swatch hit selftest PASS items=0x8`。
 - **L3 Files**：`f_split_layout()` 用 `hs_ui` ROW 计算左树 140 + 右列表吃剩余宽度；渲染、列表命中、网格列数、树行命中统一取 `f_tree_box` / `f_list_box`。64 位 Files 打开截图与树/列表布局正常。
-- **取证**：`docs/status/evidence-window-layout-2026-12-03/` 收录 32/64 位 Settings 默认、64 位点击色板、64 位最大化、64 位 Files 截图，以及门禁、主机测试和串口自检日志。
-- **视觉检查**：32 位与 64 位 Settings 默认 600×560 截图正常，色板均分、内容不再整体居中；64 位点击色板后强调色与选中圈同步变化。
-- **未完成**：Settings 其余页签尚未全部走 box；Files 的列表行/滚动仍由 `f_scroll` 管理；`hs_win_k` 仍有 18 处；全屏 API 未开始；矩阵脚本未创建。
+- **L4 Task Manager**：删除 `MC()` 固定 520 基准，改用 `m_u()`（`hs_ui_sx`）；标签页几何 `m_tabs_geom()`、表格几何 `m_table_geom()` 与点击命中共用。列最小宽 PID 34 / NAME 84 / CPU 44 / MEM 44 / PRIO 38 / CORE 36 / TIME 46 / STATE 56，NAME 权重 4；`<600 DIP` 折叠 PRIO/CORE/TIME。Devices 页 STATE 列改为靠右。
+- **L4 Editor**：删除 `e_sc()`，字号、边距、gutter、行高全部改走 `ed_u()`；窗口宽度只影响 `maxc` 可见字符列数。600/820/1102 宽截图字号一致，gutter 与行号未错位。
+- **取证**：`docs/status/evidence-window-layout-2026-12-03/` 收录 L1–L3 Settings/Files 截图；`docs/status/evidence-window-layout-l4-2026-12-03/` 收录 Task Manager 默认/最小/最大化与 Editor 默认/宽/最小截图，以及门禁、主机测试和串口日志。
+- **视觉检查**：Task Manager 560 宽时 PRIO/CORE/TIME 折叠且五列铺满；最大化后八列展开、字号不变。Editor 从 600 到 1102 宽字号和行高不变，只增加右侧空白。
+- **未完成**：Settings 其余页签尚未全部走 box；Files 的列表行/滚动仍由 `f_scroll` 管理；`hs_win_k` 仍有 6 处（系统工具包装 + Terminal caret）；全屏 API 未开始；矩阵脚本未创建。
 
 ---
 
@@ -88,10 +92,10 @@ supersedes: null
 | ID | 优先级 | 工作包 | 主要产出 | 依赖 | 出口判据 |
 |---|---|---|---|---|---|
 | **L0** | 完成 | 规范冻结 | 布局规范、应用尺寸/全屏矩阵、文档交叉引用 | — | 文档已提交 `abfc967` |
-| **L1** | **P0** | 布局基础层 | `hs_ui_metrics` 语义令牌；`hs_ui_box_t` 扩展 min/max、纵向 flex、scroll、columns、collapse、尺寸分级；布局上下文 | L0 | 单元/自检布局在 600/780/1200 宽下不溢出；现有界面无回归 |
-| **L2** | **P0** | 应用策略表与窗口元数据 | `hs_app_layout_spec_t`；默认/最小尺寸；resizable/maximizable/fullscreen 资格；WM 夹最小尺寸 | L0 | 现有 10 类窗口全部有策略条目；新窗口缺条目构建失败 |
-| **L3** | **P0** | Settings/Files 参考迁移 | Settings 全部页签走 box；Files 树+列表+滚动走 box；`SETK/f_sc` 退居兼容 | L1+L2 | 600/780/1200 宽 × 100/125/150% 字号不变；命中自检通过；全量门禁 PASS |
-| **L4** | **P1** | Task Manager + Editor 迁移 | 表格列策略、滚动、Editor gutter/正文/工具栏换行；删除 `MC/e_sc` | L3 | 最小/默认/宽窗口三档截图；表格列不压字；光标可见 |
+| **L1** | **部分完成** | 布局基础层 | `hs_ui_metrics` 语义令牌；`hs_ui_box_t` 扩展 min/max、纵向 flex、scroll、collapse、尺寸分级；布局上下文 | L0 | 基础 flex/折叠/滚动/分级已完成并有 38 项测试；`COLUMNS/WRAP/OVERLAY` 仍未实现 |
+| **L2** | **部分完成** | 应用策略表与窗口元数据 | `hs_app_layout_spec_t`；默认/最小尺寸；resizable/maximizable/fullscreen 资格；WM 夹最小尺寸 | L0 | 11 条策略已接入创建和缩放；“新窗口缺条目构建失败”静态检查未做 |
+| **L3** | **参考路径完成** | Settings/Files 参考迁移 | Settings 全部页签走 box；Files 树+列表+滚动走 box；`SETK/f_sc` 退居兼容 | L1+L2 | Appearance 几何/色板与 Files 分栏已同源；其余页签与列表滚动待迁 |
+| **L4** | **完成（2026-12-03）** | Task Manager + Editor 迁移 | 表格列策略、滚动、Editor gutter/正文/工具栏换行；删除 `MC/e_sc` | L3 | Task 默认/560 最小/最大化与 Editor 600/820/1102 宽截图已完成；`MC/e_sc` 已删除；证据见 [evidence-window-layout-l4-2026-12-03](../status/evidence-window-layout-l4-2026-12-03/README.md) |
 | **L5** | **P1** | Image/Viewer + 系统工具迁移 | 图片 FIT、文本滚动、Device/Disk/Log 表格列；删除 `VC/SD/SK/SL` | L3 | FIT 不变形；日志滚动到底；系统工具无横向裁切 |
 | **L6** | **P1** | 全屏模式 | `hs_window_set_fullscreen` / `exit_fullscreen`；IMMERSIVE/CONTENT；系统栏隐藏/恢复；Terminal+Image 代表 | L4 或 L5 至少一个稳定 | 普通→全屏→普通、最大化→全屏→最大化；系统栏恢复；Esc 退出 |
 | **L7** | **P1** | 静态门禁与矩阵 | `audit_ui_layout.py`；`window_layout_matrix.sh`；`hs_win_k` 应用调用清零；证据目录 | L3–L6 | 应用代码 `hs_win_k`=0；矩阵全绿；统一门禁接入布局审计 |
@@ -157,7 +161,7 @@ supersedes: null
 
 - Task Manager：表头 FIXED、表格 FLEX/COLUMNS、纵向滚动；低优先级列在 COMPACT 隐藏，不缩字号。
 - Editor：gutter/行号/工具栏 FIXED，正文 FLEX/SCROLL/WRAP；窗口变宽只增加正文宽度。
-- 删除 `MC`、`e_sc`，保留 `hs_win_k` 兼容壳但本文件不再调用。
+- 删除 `MC`、`e_sc`，保留 `hs_win_k` 兼容壳但本文件不再调用。**2026-12-03 已完成**：`m_table_geom()` 列策略、COMPACT 折叠、`ed_u()` 字号/行高解耦，证据见 `docs/status/evidence-window-layout-l4-2026-12-03/`。
 
 **B2. L5 Image/Viewer + 系统工具**
 
@@ -259,7 +263,7 @@ L0 规范
 |---|---|---|---|
 | M1 布局管理层就绪 | L1+L2 | 内部 | 构建通过；策略表覆盖现有窗口 |
 | M2 参考窗口稳定 | L3 | Settings/Files 可演示 | 字号不变、命中一致、全量门禁 PASS |
-| M3 高频应用覆盖 | L4+L5 | 主要窗口可演示 | 默认/最小/宽窗口三档截图 |
+| M3 高频应用覆盖 | L4 完成，L5 待做 | Task Manager / Editor 可演示 | 默认/最小/宽窗口三档截图；L4 证据已入目录 |
 | M4 全屏可用 | L6 | Terminal/Image 全屏演示 | 进入/退出/最大化恢复 + 系统栏恢复 |
 | M5 布局 v1 收口 | L7 | 可发布 | `hs_win_k`=0；矩阵全绿；统一门禁接入 |
 | M6 体验打磨 | L8 | 可选 | 不阻塞 M5 |

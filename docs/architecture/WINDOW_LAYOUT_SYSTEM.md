@@ -585,13 +585,14 @@ hs_ui_hit_result_t hit = hs_ui_hit(root, &layout, mouse_x, mouse_y);
 
 | 项 | 状态 |
 |---|---|
-| `hs_ui_box_t` 基础布局/命中 | 已有，仅 Settings 左导航使用 |
-| Settings 左栏固定 + 内容铺开 | 已完成（`ff3a0d9`） |
-| Files 固定字号/行高 | 已完成 |
+| `hs_ui_box_t` 基础布局/命中 | L1 已扩展：min/max、纵向 flex、scroll、collapse、尺寸分级；38 项主机测试通过 |
+| Settings 左栏固定 + 内容铺开 | 已完成（`ff3a0d9`）；L3 内容几何与色板绘制/命中共用 `hs_settings_geom()` |
+| Files 固定字号/行高 | 已完成；L3 树/列表分栏由 `f_split_layout()` 统一计算 |
 | Terminal 固定 16px | 已完成 |
-| `hs_win_k` 从应用代码移除 | 未开始 |
-| 应用策略表/最小尺寸 | 未开始 |
-| 尺寸分级/滚动/折叠 | 未开始 |
+| `hs_win_k` 从应用代码移除 | 剩 6 处：Device/Disk/Log 三个包装 + Terminal caret；L4 已删除 `MC`/`e_sc` |
+| 应用策略表/最小尺寸 | L2 已完成，Generic + 10 类窗口共 11 条；创建和缩放读取每窗口下限 |
+| 尺寸分级/滚动/折叠 | L1 已具备；Task Manager 已接入 `<600 DIP` 折叠 PRIO/CORE/TIME |
+| Task Manager / Editor 迁移 | L4 已完成；证据见 `docs/status/evidence-window-layout-l4-2026-12-03/` |
 | 全屏模式与恢复 | 未开始（仅有枚举） |
 | 布局矩阵门禁 | 未开始 |
 
