@@ -339,7 +339,7 @@ void s1_terminal_create(void)
     }
     s1_pending_open = 0;
     if (s1_win && s1_win->id >= 0 && s1_win->visible) { s1_win->focus = 1; return; }
-    s1_win = hs_window_create(HS_WINDOW_FLOATING, "Terminal", -1, -1, hs_ui_sx(720), hs_ui_sy(460));
+    s1_win = hs_window_create_app(HS_APP_TERMINAL, "Terminal");
     if (s1_win) {
         s1_win->render = s1_render;
         s1_put("Hepu Terminal 32-bit (S1)");

@@ -237,9 +237,26 @@ typedef struct {
     int fullscreen;
 } hs_window_rule_t;
 
+/* 应用窗口布局策略（DIP）。窗口创建/缩放/resize 都从这里取默认与下限，
+ * 应用代码不再自己记一组窗口尺寸常数。 */
+typedef struct {
+    int app_id;
+    const char *title;
+    int default_w, default_h;   /* DIP */
+    int min_w, min_h;           /* DIP */
+    unsigned fullscreen_modes;  /* HS_FS_BIT_* 位图 */
+    int maximizable;
+} hs_app_layout_spec_t;
+
+#define HS_FS_BIT_IMMERSIVE (1u << 0)
+#define HS_FS_BIT_CONTENT   (1u << 1)
+
 /* 窗口 */
 typedef struct hs_window {
     int id;
+    int app_id;                 /* HS_APP_* / HS_APP_IMAGE / HS_APP_VIEWER */
+    const hs_app_layout_spec_t *layout_spec;
+    int min_width, min_height;  /* 物理像素，由策略表 DIP 换算 */
     hs_window_type_t type;
     hs_window_state_t state;
     char title[64];
@@ -423,6 +440,8 @@ void hpdesk_pinch_resize(int dir);  /* V0.13.8 P5: 触摸捏合缩放 */
 #define HS_APP_DEVMGR 10   /* V0.55: 设备管理器 */
 #define HS_APP_DISKMGR 11  /* V0.55: 磁盘管理 */
 #define HS_APP_LOGVIEW 12  /* V0.55: 日志查看器 */
+#define HS_APP_IMAGE 13    /* 图片查看器 */
+#define HS_APP_VIEWER 14   /* 文本查看器 */
 extern int g_pending_app;
 void hpdesk_set_theme(hs_theme_t theme);
 void hpdesk_add_widget(hs_panel_pos_t panel, hs_widget_type_t type);
@@ -506,6 +525,10 @@ void hs_window_render_all(void);
 void hs_window_tile(void);
 hs_window_t *hs_window_create(hs_window_type_t type, const char *title,
                               int x, int y, int w, int h);
+/* 按应用策略表创建：默认尺寸取 DIP，最小尺寸随窗口生效。 */
+hs_window_t *hs_window_create_app(int app_id, const char *title);
+const hs_app_layout_spec_t *hs_app_layout_spec_get(int app_id);
+void hs_window_set_app_layout(hs_window_t *win, int app_id);
 void hs_window_destroy(hs_window_t *win);
 void hs_window_focus(hs_window_t *win);
 void hs_window_show(hs_window_t *win);

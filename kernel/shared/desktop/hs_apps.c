@@ -5,6 +5,7 @@
  * ========================================================================== */
 
 #include "hpdesk.h"
+#include "hs_ui.h"
 #include "png64.h"
 #include "jpeg64.h"
 #include "hs_apps.h"
@@ -1322,6 +1323,28 @@ static int f_visible_rows(void)
     return rows;
 }
 
+/* 左树/右列表的分栏由 hs_ui 计算：树固定 140，列表吃剩余宽度。
+ * 渲染、点击、树行命中都从这里取矩形，不再各自写 140 + 8。 */
+static hs_ui_box_t f_split_root;
+static hs_ui_box_t f_tree_box;
+static hs_ui_box_t f_list_box;
+
+static void f_split_layout(hs_window_t *w)
+{
+    if (!w) return;
+    int content_h = w->height - FS(26) - FS(40) - FS(44);
+    if (content_h < FS(16)) content_h = FS(16);
+    hs_ui_init_box(&f_split_root, HS_UI_ROW, 0, FS(8));
+    hs_ui_init_box(&f_tree_box, HS_UI_COL, 0, 0);
+    hs_ui_init_box(&f_list_box, HS_UI_COL, 0, 0);
+    f_tree_box.fixed_w = FS(FS_TREE_W);
+    f_list_box.flex = 1;
+    hs_ui_add(&f_split_root, &f_tree_box);
+    hs_ui_add(&f_split_root, &f_list_box);
+    hs_ui_arrange(&f_split_root, w->x + FS(6), w->y + FS(26) + FS(44),
+                  w->width - FS(12), content_h);
+}
+
 static int f_name_cmp(const char *a, const char *b)
 {
     while (*a && *b) {
@@ -1682,9 +1705,10 @@ static int f_thumb_make(const char *path, const char *name)
 static int f_item_at(int x, int y)
 {
     if (!f_win || !f_win->visible) return -1;
+    f_split_layout(f_win);
     int cy = f_win->y + FS(26);
-    int cx = f_win->x + FS(6) + FS(FS_TREE_W) + FS(8);
-    int cw = f_win->width - FS(12) - FS(FS_TREE_W) - FS(8);
+    int cx = f_list_box.x;
+    int cw = f_list_box.w;
     if (x < cx || x > cx + cw) return -1;
     if (f_view_mode == 0) {
         int list_y = cy + FS(60);
@@ -2088,7 +2112,8 @@ static void f_tree_reveal(void)
 static int f_tree_row_at(int x, int y)
 {
     if (!f_win || !f_win->visible) return -1;
-    int tx = f_win->x + FS(6), tw = FS(FS_TREE_W);
+    f_split_layout(f_win);
+    int tx = f_tree_box.x, tw = f_tree_box.w;
     if (x < tx || x > tx + tw) return -1;
     int top = f_tree_top(), rh = FS(16);
     if (y < top) return -1;
@@ -2341,14 +2366,15 @@ static void f_render(hs_window_t *w)
                                g_shell.colors.panel_fg, FS(10));
         }
     }
-    /* 左树右列表: 右栏起点/宽度 (树宽 + 分隔线) */
-    int px = cx + FS(FS_TREE_W) + FS(8);
-    int pw = cw - FS(FS_TREE_W) - FS(8);
+    /* 左树右列表: 右栏起点/宽度由 hs_ui 分栏计算 */
+    f_split_layout(w);
+    int px = f_list_box.x;
+    int pw = f_list_box.w;
     /* 左栏目录树 */
     {
-        int tx = cx, tw = FS(FS_TREE_W);
+        int tx = f_tree_box.x, tw = f_tree_box.w;
         int top = f_tree_top(), rh = FS(16);
-        int ch = f_win->height - FS(26) - FS(40);
+        int ch = f_tree_box.h;
         int rows = f_tree_rows();
         /* 竖分隔线: 只画"树与列表并排"的那一段(从树的第一行开始)。
          * 原来从 cy+20 起, 会横穿路径栏/面包屑, 把最右边那个胶囊切一刀 */
@@ -2744,8 +2770,7 @@ static void f_open_item(int idx)
                 hs_strcpyn(v_name, f_items[item], 60);
                 if (!v_win) {
                     v_base_w = 520;
-                v_win = hs_window_create(HS_WINDOW_FLOATING, "Image", -1, -1,
-                                    hs_ui_sx(680), hs_ui_sy(520));
+                    v_win = hs_window_create_app(HS_APP_IMAGE, "Image");
                     if (v_win) v_win->render = hs_viewer_render;
                 }
                 if (v_win) { hs_window_show(v_win); v_win->focus = 1; }
@@ -2769,8 +2794,7 @@ static void f_open_item(int idx)
     v_truncated = (fsz > (uint32_t)n) ? 1 : 0;
     hs_strcpyn(v_name, f_items[item], 60);
     if (!v_win) {
-        v_win = hs_window_create(HS_WINDOW_FLOATING, "Viewer", -1, -1,
-                        hs_ui_sx(600), hs_ui_sy(480));
+        v_win = hs_window_create_app(HS_APP_VIEWER, "Viewer");
         if (v_win) v_win->render = hs_viewer_render;
     }
     if (v_win) {
@@ -3351,8 +3375,9 @@ void hs_files_click(int x, int y)
 
     /* 列头: 点击切排序(同列再次点击切换升降) */
     if (f_view_mode == 0) {
-        int cx0 = f_win->x + FS(6) + FS(FS_TREE_W) + FS(8);  /* 只覆盖右栏 */
-        int cw0 = f_win->width - FS(12) - FS(FS_TREE_W) - FS(8);
+        f_split_layout(f_win);
+        int cx0 = f_list_box.x;  /* 只覆盖右栏 */
+        int cw0 = f_list_box.w;
         int hy = f_win->y + FS(26) + FS(44);
         if (y >= hy && y <= hy + FS(16)) {
             int key = -1;
@@ -3372,10 +3397,11 @@ void hs_files_click(int x, int y)
         }
     }
 
+    f_split_layout(f_win);
     int cy = f_win->y + FS(26) + FS(60);
     int rows = f_visible_rows();
-    int px = f_win->x + FS(6) + FS(FS_TREE_W) + FS(8);
-    int pw = f_win->width - FS(12) - FS(FS_TREE_W) - FS(8);
+    int px = f_list_box.x;
+    int pw = f_list_box.w;
     if (x < px || x > px + pw) return;
     if (f_view_mode == 0) {
         int rel = (y - cy) / f_row_h();
@@ -3398,10 +3424,10 @@ void hs_files_click(int x, int y)
             }
         }
     } else {
-        int gs = 76, cols = (f_win->width - 12 - 140 - 8) / gs;
+        int gs = 76, cols = f_list_box.w / gs;
         if (cols < 1) cols = 1;
         cy = f_win->y + FS(26) + FS(44);
-        int rel = ((x - (f_win->x + 6 + 140 + 8 + 6)) / gs) + ((y - cy) / (gs + 8)) * cols;
+        int rel = ((x - (f_list_box.x + FS(6))) / gs) + ((y - cy) / (gs + 8)) * cols;
         int gi = f_scroll + rel;
         if (rel >= 0 && gi >= 0 && gi < f_match_count) {
             extern int hpdesk_get_tick(void);
@@ -4445,8 +4471,7 @@ static void m_render(hs_window_t *w)
 hs_window_t *hs_terminal_create(void)
 {
     if (t_win && t_win->visible) { t_win->focus = 1; return t_win; }
-    t_win = hs_window_create(HS_WINDOW_FLOATING, "Terminal", -1, -1,
-                            hs_ui_sx(720), hs_ui_sy(460));
+    t_win = hs_window_create_app(HS_APP_TERMINAL, "Terminal");
     if (t_win) {
         t_win->render = t_render;
         t_put("Hepu Terminal v" HEPU_OS_VERSION);
@@ -4487,8 +4512,7 @@ hs_window_t *hs_files_create(void)
 {
     if (f_win && f_win->visible) { f_win->focus = 1; return f_win; }
     /* 左树右列表: 窗口加宽到 620, 否则 140 的树一占, 右栏三列会挤 */
-    f_win = hs_window_create(HS_WINDOW_FLOATING, "Files", -1, -1,
-                            hs_ui_sx(780), hs_ui_sy(500));
+    f_win = hs_window_create_app(HS_APP_FILES, "Files");
     if (f_win) {
         f_win->render = f_render;
         strcpy(f_path, "/");
@@ -4509,8 +4533,7 @@ hs_window_t *hs_taskmgr_create(void)
 {
     m_scroll = 0;
     if (m_win && m_win->visible) { m_win->focus = 1; return m_win; }
-    m_win = hs_window_create(HS_WINDOW_FLOATING, "Task Manager", -1, -1,
-                            hs_ui_sx(680), hs_ui_sy(480));
+    m_win = hs_window_create_app(HS_APP_TASK, "Task Manager");
     if (m_win) m_win->render = m_render;
     return m_win;
 }
@@ -4816,8 +4839,7 @@ hs_window_t *hs_editor_create(void)
         return e_win;
     }
     if (!e_win) {
-        e_win = hs_window_create(HS_WINDOW_FLOATING, "Editor", -1, -1,
-                            hs_ui_sx(820), hs_ui_sy(560));
+        e_win = hs_window_create_app(HS_APP_EDITOR, "Editor");
         if (e_win) e_win->render = e_render;
     }
     if (e_win) {
@@ -4833,8 +4855,7 @@ hs_window_t *hs_editor_open_file(const char *path)
     if (!path || !path[0]) return 0;
     if (hs_strlen(path) >= (int)sizeof(e_path)) return 0;
     if (!e_win) {
-        e_win = hs_window_create(HS_WINDOW_FLOATING, "Editor", -1, -1,
-                            hs_ui_sx(820), hs_ui_sy(560));
+        e_win = hs_window_create_app(HS_APP_EDITOR, "Editor");
         if (e_win) e_win->render = e_render;
     }
     if (!e_win) return 0;

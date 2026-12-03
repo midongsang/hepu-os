@@ -1,0 +1,3 @@
+[WM] layout Settings min=480x440
+[HSUI] nav hit selftest PASS items=0x8
+[HSUI] swatch hit selftest PASS items=0x8

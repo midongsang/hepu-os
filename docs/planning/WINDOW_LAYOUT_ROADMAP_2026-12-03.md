@@ -39,14 +39,26 @@ supersedes: null
 | Settings 左栏固定、内容铺开 | 已完成 | `ff3a0d9`，32 位截图 `settings-dpi-fixed.png` |
 | Files 固定字号/行高 | 已完成 | `694dd1a` |
 | Terminal 固定 16px | 已完成 | `694dd1a` 前序提交 |
-| `hs_ui_box_t` | 有基础，仅 Settings 左导航使用 | `kernel/shared/desktop/hs_ui.h` |
-| 应用代码 `hs_win_k` | 18 处调用 | `hs_apps.c`、`hs_systools64.c` |
-| 应用默认/最小尺寸策略表 | 未实现 | 本文 L2 |
-| 尺寸分级/滚动/折叠 | 未实现 | 本文 L1 |
+| `hs_ui_box_t` | L1 已扩展：min/max、纵向 flex、滚动、折叠、尺寸分级 | `hs_ui.h` / `hs_ui.c`；主机测试 38 项通过 |
+| 应用代码 `hs_win_k` | 18 处调用，待 L4/L5 清理 | `hs_apps.c`、`hs_systools64.c` |
+| 应用默认/最小尺寸策略表 | L2 已实现，覆盖 Generic + 10 类窗口 | `g_app_layout_specs[]`；`hs_window_create_app()` 运行日志 `[WM] layout` |
+| Settings 布局/色板 | L3 部分：内容几何、色板绘制与命中已同源 | `hs_settings_geom()` / `hs_settings_swatch_*`；串口自检 PASS |
+| Files 分栏 | L3 部分：树/列表分栏由 `hs_ui` 计算 | `f_split_layout()`；渲染、列表命中、树行命中同源 |
+| 尺寸分级/滚动/折叠 | L1 已具备基础能力，尚未批量迁移应用 | `hs_ui_classify_width/height`、`hs_ui_set_scroll` |
 | 全屏状态/恢复 | 未实现，仅 `HS_WINDOW_STATE_FULLSCREEN` 枚举 | 本文 L6 |
 | 布局矩阵门禁 | 未实现 | 本文 L7 |
-| 统一门禁 | `[7/7] GATE: PASS`（Settings 修复后） | `gate-summary.txt`；带盘冒烟有一次偶发失败，见风险 R5 |
+| 统一门禁 | 本轮改动后最终完整运行 `[7/7] GATE: PASS` | `docs/status/evidence-window-layout-2026-12-03/gate.log`；此前一次运行有两项偶发失败，重跑后均通过，见风险 R5 |
 | 远端推送 | 未完成，GitHub 凭据失效 | 不阻塞本地开发，阻塞发布 |
+
+### 1.1 本轮实施进度（2026-12-03）
+
+- **L1 布局基础层**：`hs_ui_box_t` 增加 `min_w/min_h/max_w/max_h`、`flex_h`、`collapse_below`、`scroll_x/scroll_y`、`content_w/content_h`、`size_class`、`hidden/visible`；新增 `hs_ui_classify_width/height`、`hs_ui_set_scroll`。布局分配覆盖竖向 fixed/measure/flex、横向 fixed/flex/auto 权重、min/max 夹取、折叠、滚动偏移和隐藏过滤；flex 采用累计取整，余数落到最后一个弹性项，避免右/下边界留 1px 缝。主机测试 `tools/host-tests/hs_ui_layout_test.c` 38 项断言通过，已注册进 `run_host_tests.sh`。
+- **L2 应用策略表**：`hs_app_layout_spec_t` 落地 Generic + Settings/Files/Terminal/Editor/Task Manager/Image/Viewer/Device/Disk/Log 共 11 条；`hs_window_create_app()`、`hs_window_set_app_layout()` 和每窗口最小尺寸已接入，缩放与拖拽夹取改用窗口自身下限。
+- **L3 Settings**：`hs_settings_geom()` 统一内容几何；`hs_settings_swatch_paint/build` 与 `hs_settings_swatch_hit_at` 共用同一棵 `hs_ui` 色板树；32/64 位 Appearance 点击都接到同一命中函数。串口自检 `[HSUI] swatch hit selftest PASS items=0x8`。
+- **L3 Files**：`f_split_layout()` 用 `hs_ui` ROW 计算左树 140 + 右列表吃剩余宽度；渲染、列表命中、网格列数、树行命中统一取 `f_tree_box` / `f_list_box`。64 位 Files 打开截图与树/列表布局正常。
+- **取证**：`docs/status/evidence-window-layout-2026-12-03/` 收录 32/64 位 Settings 默认、64 位点击色板、64 位最大化、64 位 Files 截图，以及门禁、主机测试和串口自检日志。
+- **视觉检查**：32 位与 64 位 Settings 默认 600×560 截图正常，色板均分、内容不再整体居中；64 位点击色板后强调色与选中圈同步变化。
+- **未完成**：Settings 其余页签尚未全部走 box；Files 的列表行/滚动仍由 `f_scroll` 管理；`hs_win_k` 仍有 18 处；全屏 API 未开始；矩阵脚本未创建。
 
 ---
 
