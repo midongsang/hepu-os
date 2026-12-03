@@ -323,6 +323,8 @@ static void s1_run_line(const char *line)
 
 static int s1_pending_open = 0;
 extern int hpdesk_owner_guard(const char *what);
+extern int hs_ui_sx(int v);
+extern int hs_ui_sy(int v);
 
 void s1_terminal_create(void)
 {
@@ -337,7 +339,7 @@ void s1_terminal_create(void)
     }
     s1_pending_open = 0;
     if (s1_win && s1_win->id >= 0 && s1_win->visible) { s1_win->focus = 1; return; }
-    s1_win = hs_window_create(HS_WINDOW_FLOATING, "Terminal", -1, -1, 520, 340);
+    s1_win = hs_window_create(HS_WINDOW_FLOATING, "Terminal", -1, -1, hs_ui_sx(720), hs_ui_sy(460));
     if (s1_win) {
         s1_win->render = s1_render;
         s1_put("Hepu Terminal 32-bit (S1)");

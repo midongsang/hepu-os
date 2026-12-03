@@ -2357,18 +2357,41 @@ static void hs_window_auto_pos(int *x, int *y, int w, int h)
         if (*y + h > scr_h) *y = scr_h - h;
         return;
     }
-    /* 默认位置: 居中偏上。左右面板在高缩放下会占掉大部分横向空间, 居中是最不
-     * 偏向任何一边的选择(与面板的重叠面积两侧均摊), 级联时再轻微错开。 */
-    int idx = g_wm.cascade_index;
-    int nx = (scr_w - w) / 2 + (idx % 6) * hs_sx(24);
-    int ny = scr_h / 6 + (idx % 6) * hs_sy(20);
-    if (nx + w > scr_w) nx = scr_w - w;
-    if (nx < 0) nx = 0;
-    if (ny + h > scr_h) ny = scr_h - h;
-    if (ny < 0) ny = 0;
+    /* 默认位置: 屏幕正中。只有新窗口会盖住已有窗口的标题栏时, 才按
+     * 24/20px 轻微错开, 保证旧窗口还能拖动; 其余情况一律回到正中心。
+     * 旧实现用全局 cascade_index 且只在系统初始化时清零, 开关几次后新窗口
+     * 会带着历史偏移量出现, 看起来就是"点开了但不居中"。 */
+    int base_x = (scr_w - w) / 2;
+    int base_y = (scr_h - h) / 2;
+    int nx = base_x, ny = base_y;
+    for (int attempt = 0; attempt < 6; attempt++) {
+        int cx = base_x + attempt * hs_sx(24);
+        int cy = base_y + attempt * hs_sy(20);
+        if (cx + w > scr_w) cx = scr_w - w;
+        if (cx < 0) cx = 0;
+        if (cy + h > scr_h) cy = scr_h - h;
+        if (cy < 0) cy = 0;
+
+        int covers_titlebar = 0;
+        for (int i = 0; i < g_wm.window_count; i++) {
+            hs_window_t *e = &g_wm.windows[i];
+            if (e->id < 0 || !e->visible ||
+                e->type != HS_WINDOW_FLOATING ||
+                e->workspace != g_shell.current_workspace ||
+                e->state == HS_WINDOW_STATE_MINIMIZED) continue;
+            if (cx < e->x + e->width && cx + w > e->x &&
+                cy < e->y + hs_sy(24) && cy + h > e->y) {
+                covers_titlebar = 1;
+                break;
+            }
+        }
+        nx = cx;
+        ny = cy;
+        if (!covers_titlebar) break;
+    }
     *x = nx;
     *y = ny;
-    g_wm.cascade_index = (idx + 1) % 6;
+    g_wm.cascade_index = 0;
 }
 
 /* 创建窗口 */
@@ -3622,7 +3645,12 @@ void hs_window_render_all(void)
 /* 设置窗口渲染回调 */
 /* 设置窗口内容按窗口实际宽度等比缩放(基准 460x430)。
  * 渲染与命中测试必须共用这一套公式, 否则点击会落空。 */
-static int hs_set_k(hs_window_t *w, int v) { return hs_win_k(w, 460, v); }
+static int hs_set_k(hs_window_t *w, int v)
+{
+    int kw = hs_win_k(w, 460, v);
+    int kh = (w && w->height > 0) ? v * w->height / 470 : v;
+    return kw < kh ? kw : kh;
+}
 #define SETK(v) hs_set_k(w, (v))
 
 /* V0.59.6 试点: 左侧导航改用布局容器(hs_ui)。
@@ -4557,7 +4585,7 @@ static void hs_settings_show_page(int page)
     }
 
     hs_window_t *nw = hs_window_create(HS_WINDOW_FLOATING, "Settings", -1, -1,
-                                       hs_sx(460), hs_sy(470));
+                                       hs_sx(600), hs_sy(560));
     if (nw) {
         nw->render = hs_settings_window_render;
         hs_window_focus(nw);
@@ -10257,7 +10285,7 @@ void hs_tray_init(void)
     /* 创建设置浮动窗口 */
     hs_window_manager_init();
     hs_window_t *settings_win = hs_window_create(HS_WINDOW_FLOATING, "Settings",
-                                                  -1, -1, hs_sx(460), hs_sy(470));
+                                                  -1, -1, hs_sx(600), hs_sy(560));
     if (settings_win) {
         settings_win->render = hs_settings_window_render;
     }
@@ -11833,7 +11861,7 @@ void hpdesk_handle_pending_app(int app)
     }
     if (app == HS_APP_SETTINGS) {
         hs_window_t *w = hs_window_create(HS_WINDOW_FLOATING, title,
-                                          -1, -1, hs_sx(460), hs_sy(300));
+                                          -1, -1, hs_sx(600), hs_sy(560));
         if (w) w->render = hs_settings_window_render;
         return;
     }
@@ -11846,6 +11874,6 @@ void hpdesk_handle_pending_app(int app)
     if (app == HS_APP_LOGVIEW) { hs_logview_create(); return; }
     if (app == HS_APP_EDITOR) { hs_editor_create(); return; }
     hs_window_t *w = hs_window_create(HS_WINDOW_FLOATING, title,
-                                      -1, -1, 480, 320);
+                                      -1, -1, hs_sx(640), hs_sy(480));
     if (w) w->render = hs_app_placeholder_render;
 }

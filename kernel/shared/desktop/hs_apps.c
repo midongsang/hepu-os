@@ -576,7 +576,7 @@ static void t_exec(const char *line)
             t_put("or /etc/terminal.conf: font-family = OpenMono Nerd");
             return;
         }
-        t_put("OpenMono Nerd  ·  terminal font  ·  12px cell");
+        t_put("OpenMono Nerd  ·  terminal font  ·  16px cell");
         t_put(T_ICON_DIR " src/  " T_ICON_CODE " main.c  " T_ICON_FILE " README.md");
         t_put(T_ICON_GIT " main  " T_ICON_CHECK " build  " T_ICON_WARN " warning");
         t_put("0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ");
@@ -878,17 +878,17 @@ static void t_exec(const char *line)
 static void t_render(hs_window_t *w)
 {
     void *fb = gfx64_get_framebuffer();
-    /* 终端内容按窗口自身尺寸缩放(基准 520x340)。窗口被 DPI 放大时内容跟着放大,
-     * 不会出现"窗口变大、内容只占左上角"的留白 —— 这与 Settings 的做法一致,
-     * 区别是这里用窗口自身尺寸做比例, 不依赖全局缩放因子, 更耐改。 */
-#define TX(v) hs_win_k(w, 520, v)
-#define TY(v) ((v) * w->height / 340)
+    /* 终端字号固定在 16px(随 UI scale 走, 不随窗口尺寸走)。窗口做大后
+     * 应该显示更多行列, 而不是把字整体放大。水平内边距走 UI scale,
+     * 只有窗口外框/边距变化时才缩放。 */
+#define TX(v) hs_ui_sx(v)
     int W = g_shell.screen_width, H = g_shell.screen_height;
-    int cx = w->x + TX(6), cy = w->y + TY(26);
-    int ch = w->height - TY(26) - TY(24);
-    int row_h = TY(16);
-    /* 预留 20px 给底部输入行, 避免最后一行输出与提示行重叠 */
-    int visible = (ch - TY(20)) / row_h;
+    int font = hs_ui_sx(16);
+    int row_h = font + hs_ui_sx(4);
+    int cx = w->x + TX(6), cy = w->y + hs_ui_sx(26);
+    int ch = w->height - hs_ui_sx(26) - hs_ui_sx(24);
+    /* 预留一行给底部输入行, 避免最后一行输出与提示行重叠 */
+    int visible = (ch - hs_ui_sx(20)) / row_h;
     if (visible < 1) visible = 1;
 
     /* 纸墨路线的终端: 深墨绿底 + 薄荷绿正文, 提示符用琥珀。
@@ -896,8 +896,8 @@ static void t_render(hs_window_t *w)
     uint32_t TERM_BG = 0x00121814;
     uint32_t TERM_FG = 0x008FD6B0;
     uint32_t TERM_HI = 0x00C9A96E;
-    gfx64_fill_rect(w->x + TX(3), w->y + TY(24), w->width - TX(6), w->height - TY(28), TERM_BG);
-    gfx64_fill_rect(w->x + TX(3), w->y + TY(22) + ch, w->width - TX(6), TY(26), 0x001A211C);
+    gfx64_fill_rect(w->x + TX(3), w->y + hs_ui_sx(24), w->width - TX(6), w->height - hs_ui_sx(28), TERM_BG);
+    gfx64_fill_rect(w->x + TX(3), w->y + hs_ui_sx(22) + ch, w->width - TX(6), hs_ui_sx(26), 0x001A211C);
 
     /* 输出区: 从 t_scroll 偏移显示 */
     int start = t_line_count - visible - t_scroll;
@@ -906,23 +906,23 @@ static void t_render(hs_window_t *w)
         int li = start + r;
         if (li < t_line_count) {
             t_draw_string(fb, W, H, cx, cy + r * row_h,
-                          t_lines[li], TERM_FG, TY(12));
+                          t_lines[li], TERM_FG, font);
         }
     }
 
     /* 输入行 */
-    int iy = cy + ch - TY(20);
+    int iy = cy + ch - hs_ui_sx(20);
     char prompt[72];
     strcpy(prompt, "> ");
     hs_strcpyn(prompt + 2, t_input, TERM_INPUT_MAX);
-    int prompt_w = t_measure_text(prompt, TY(12));
-    t_draw_string(fb, W, H, cx, iy, prompt, TERM_HI, TY(12));
+    int prompt_w = t_measure_text(prompt, font);
+    t_draw_string(fb, W, H, cx, iy, prompt, TERM_HI, font);
 
     /* 光标 (闪烁块, 2 帧周期)：按实际文本宽度推进，不能按字节数乘 6px */
     t_frame++;
     if ((t_frame & 1) == 0) {
         int tx = cx + prompt_w;
-        gfx64_fill_rect(tx, iy + TY(1), TX(7), TY(13), TERM_FG);
+        gfx64_fill_rect(tx, iy + hs_ui_sx(1), t_measure_text("M", font), font + hs_ui_sx(1), TERM_FG);
     }
 #undef TX
 #undef TY
@@ -2746,7 +2746,7 @@ static void f_open_item(int idx)
                 if (!v_win) {
                     v_base_w = 520;
                 v_win = hs_window_create(HS_WINDOW_FLOATING, "Image", -1, -1,
-                                    hs_ui_sx(520), hs_ui_sy(420));
+                                    hs_ui_sx(680), hs_ui_sy(520));
                     if (v_win) v_win->render = hs_viewer_render;
                 }
                 if (v_win) { hs_window_show(v_win); v_win->focus = 1; }
@@ -2771,7 +2771,7 @@ static void f_open_item(int idx)
     hs_strcpyn(v_name, f_items[item], 60);
     if (!v_win) {
         v_win = hs_window_create(HS_WINDOW_FLOATING, "Viewer", -1, -1,
-                        hs_ui_sx(460), hs_ui_sy(400));
+                        hs_ui_sx(600), hs_ui_sy(480));
         if (v_win) v_win->render = hs_viewer_render;
     }
     if (v_win) {
@@ -4447,7 +4447,7 @@ hs_window_t *hs_terminal_create(void)
 {
     if (t_win && t_win->visible) { t_win->focus = 1; return t_win; }
     t_win = hs_window_create(HS_WINDOW_FLOATING, "Terminal", -1, -1,
-                            hs_ui_sx(520), hs_ui_sy(340));
+                            hs_ui_sx(720), hs_ui_sy(460));
     if (t_win) {
         t_win->render = t_render;
         t_put("Hepu Terminal v" HEPU_OS_VERSION);
@@ -4489,7 +4489,7 @@ hs_window_t *hs_files_create(void)
     if (f_win && f_win->visible) { f_win->focus = 1; return f_win; }
     /* 左树右列表: 窗口加宽到 620, 否则 140 的树一占, 右栏三列会挤 */
     f_win = hs_window_create(HS_WINDOW_FLOATING, "Files", -1, -1,
-                            hs_ui_sx(620), hs_ui_sy(380));
+                            hs_ui_sx(780), hs_ui_sy(500));
     if (f_win) {
         f_win->render = f_render;
         strcpy(f_path, "/");
@@ -4511,7 +4511,7 @@ hs_window_t *hs_taskmgr_create(void)
     m_scroll = 0;
     if (m_win && m_win->visible) { m_win->focus = 1; return m_win; }
     m_win = hs_window_create(HS_WINDOW_FLOATING, "Task Manager", -1, -1,
-                            hs_ui_sx(520), hs_ui_sy(380));
+                            hs_ui_sx(680), hs_ui_sy(480));
     if (m_win) m_win->render = m_render;
     return m_win;
 }
@@ -4818,7 +4818,7 @@ hs_window_t *hs_editor_create(void)
     }
     if (!e_win) {
         e_win = hs_window_create(HS_WINDOW_FLOATING, "Editor", -1, -1,
-                            hs_ui_sx(640), hs_ui_sy(440));
+                            hs_ui_sx(820), hs_ui_sy(560));
         if (e_win) e_win->render = e_render;
     }
     if (e_win) {
@@ -4835,7 +4835,7 @@ hs_window_t *hs_editor_open_file(const char *path)
     if (hs_strlen(path) >= (int)sizeof(e_path)) return 0;
     if (!e_win) {
         e_win = hs_window_create(HS_WINDOW_FLOATING, "Editor", -1, -1,
-                            hs_ui_sx(640), hs_ui_sy(440));
+                            hs_ui_sx(820), hs_ui_sy(560));
         if (e_win) e_win->render = e_render;
     }
     if (!e_win) return 0;
