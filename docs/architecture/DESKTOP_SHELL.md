@@ -2,7 +2,7 @@
 title: DESKTOP_SHELL
 status: active
 sys_version: 0.63.0
-updated: 2026-12-02
+updated: 2026-12-03
 owner: architecture
 source_of_truth: null
 supersedes: null
@@ -58,6 +58,8 @@ Clavis 用 `Common/Metrics.qml` + `Common/Typography.qml` 统一全部尺寸与�
 优先替换：按钮圆角（当前四角异常）、顶栏高度、图标尺寸、窗口内边距——即用户多次反馈的"圆角突出/间距混乱"根因。
 
 > **已登记**：Hepu 的取值表、换算式、阴影口径与已知不一致项统一记在 [VISUAL_SPEC.md](VISUAL_SPEC.md)。
+>
+> **窗口布局另立规范**：字号/间距属于视觉令牌；“窗口大小分级、区域伸缩、最小尺寸、最大化/全屏”属于布局策略，统一见 [WINDOW_LAYOUT_SYSTEM.md](WINDOW_LAYOUT_SYSTEM.md)。新增窗口不得把 `hs_win_k` 当作字体缩放器使用。
 > 本节只保留路线论证（为什么照 Clavis 走），具体数字一律以 VISUAL_SPEC 为准。
 
 ### 1.2 图标 = 矢量字体，不是位图
