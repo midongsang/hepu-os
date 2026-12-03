@@ -606,7 +606,7 @@ hs_window_t *hs_devmgr_create(void)
 {
     if (st_dev_win && st_dev_win->visible) { st_dev_win->focus = 1; return st_dev_win; }
     st_dev_win = hs_window_create(HS_WINDOW_FLOATING, "Device Manager", -1, -1,
-                            hs_ui_sx(560), hs_ui_sy(400));
+                            hs_ui_sx(720), hs_ui_sy(520));
     if (st_dev_win) {
         st_dev_win->render = st_dev_render;
         st_dev_tab = 0;
@@ -621,7 +621,7 @@ hs_window_t *hs_diskmgr_create(void)
 {
     if (st_disk_win && st_disk_win->visible) { st_disk_win->focus = 1; return st_disk_win; }
     st_disk_win = hs_window_create(HS_WINDOW_FLOATING, "Disk Manager", -1, -1,
-                            hs_ui_sx(560), hs_ui_sy(420));
+                            hs_ui_sx(720), hs_ui_sy(540));
     if (st_disk_win) {
         st_disk_win->render = st_disk_render;
         st_disk_refresh();
@@ -634,7 +634,7 @@ hs_window_t *hs_logview_create(void)
 {
     if (st_log_win && st_log_win->visible) { st_log_win->focus = 1; return st_log_win; }
     st_log_win = hs_window_create(HS_WINDOW_FLOATING, "Log Viewer", -1, -1,
-                            hs_ui_sx(620), hs_ui_sy(420));
+                            hs_ui_sx(780), hs_ui_sy(540));
     if (st_log_win) {
         st_log_win->render = st_log_render;
         st_log_scroll = 0;
