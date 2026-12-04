@@ -176,7 +176,7 @@ UEFI 引导器在交接前把加载屏留在 GOP 帧缓冲，并写 `0x6010 = "H
 |---|---|---|
 | 图标体系 | 顶栏 4 枚 + 控制中心 6 开关已走 `hs_draw_icon` 矢量描边；Dock 8 图标、应用抽屉 12 图标、电池仍为 `hs_icons_data.h` 位图或专用绘制 | 全量矢量图标字体，见 `DESKTOP_SHELL.md` 1.2 |
 | 全文件令牌替换 | 仅新代码 / 新命中区引用 | 逐模块替换裸数值 |
-| 窗口布局模型 | Settings/Files/Terminal 已局部解耦；其余仍按 `hs_win_k` 比例缩放 | 按 [WINDOW_LAYOUT_SYSTEM.md](WINDOW_LAYOUT_SYSTEM.md) 统一 box/策略/全屏模型 |
+| 窗口布局模型 | L1–L7 完成：字号/间距只跟 UI DPI，窗口尺寸只决定可用空间；11 条应用策略、最大/全屏、612 单元格矩阵与布局审计已接入门禁 | 后续按 [WINDOW_LAYOUT_SYSTEM.md](WINDOW_LAYOUT_SYSTEM.md) 做 L8 紧凑布局与 4K 打磨 |
 
 ---
 

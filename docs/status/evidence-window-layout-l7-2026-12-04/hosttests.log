@@ -1,0 +1,45 @@
+=== 赫普OS 主机端测试 ===
+编译器: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+
+  [FAIL] uaccess (编译失败)
+         /usr/bin/ld: /tmp/ccWixfnG.o: in function `copy_to_user':
+         /home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64/user_access64.c:166: undefined reference to `vmm64_cow_break'
+         collect2: error: ld returned 1 exit status
+  [ok]   aspace  (ALL ADDRESS-SPACE ISOLATION TESTS PASSED)
+  [ok]   heap  (ALL HEAP TESTS PASSED)
+  [ok]   elf  (ALL ELF TESTS PASSED)
+  [ok]   winslot  (ALL PASS: 窗口槽位分配/回收不变量全部成立 (T1)
+  [ok]   hs_ui  (checks=38 fail=0)
+  [ok]   battery_ui  (PASS 全部断言)
+  [ok]   aml_eval  (PASS aml_eval (55 checks))
+  [ok]   ec_battery  (RESULT: PASS (16 checks, 0 failed))
+  [ok]   ec_glk  (RESULT: PASS (12 checks, 0 failed))
+  [ok]   multi_battery  (多电池槽位: 9 checks, 0 fails)
+  [ok]   battery_energy  (battery_energy: 11 checks, 0 fails)
+  [ok]   battery_merge  (battery_merge: 13 checks, 0 fails)
+  [ok]   battery_fallback  (battery_fallback: 11 checks, 0 fails)
+  [ok]   battery_compat  (battery_compat: 10 checks, 0 fails)
+  [ok]   idx_bank_field  (PASS idx_bank_field (31 checks))
+  [ok]   create_field  (RESULT: PASS (24 checks, 0 failed))
+  [ok]   png64 (5 个用例全通过: RGBA/RGB/调色板/灰度8/灰度1bit)
+  [ok]   ext2  (ALL EXT2 TESTS PASSED)
+
+  [FAIL] fsck (编译失败)
+         tools/host-tests/fsck_test.c: In function ‘main’:
+         tools/host-tests/fsck_test.c:52:11: error: too few arguments to function ‘check_inode’
+            52 |     CHECK(check_inode(&in, 5) == 0);
+               |           ^~~~~~~~~~~
+         tools/host-tests/fsck_test.c:35:29: note: in definition of macro ‘CHECK’
+            35 | #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+               |                             ^
+         In file included from tools/host-tests/fsck_test.c:21:
+         tools/host-tests/../../kernel/arch/x86_64/ext2_fsck64.c:255:12: note: declared here
+           255 | static int check_inode(const ext2_inode_t *inode, int ino,
+               |            ^~~~~~~~~~~
+         tools/host-tests/fsck_test.c:60:11: error: too few arguments to function ‘check_inode’
+  [FAIL] utf8 (编译失败)
+         cc1: fatal error: kernel/arch/x86_64/hs_text_utf8.c: No such file or directory
+         compilation terminated.
+  [ok]   ime_core  (ime core: ok)
+  [ok]   ime_firstpage  (ime firstpage: ok)
+=== 结果: 通过 20 / 失败 3 ===

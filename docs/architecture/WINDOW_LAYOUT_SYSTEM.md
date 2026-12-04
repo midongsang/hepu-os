@@ -443,7 +443,7 @@ hs_ui_hit_result_t hit = hs_ui_hit(root, &layout, mouse_x, mouse_y);
 
 ### 7.5 禁用规则
 
-- 应用代码禁止新增 `hs_win_k` 调用；它只保留为历史兼容壳，最终从 `hs_apps.c`、`hs_systools64.c` 删除。
+- 应用代码禁止新增 `hs_win_k` 调用；该函数已在 L7 连同定义从代码库删除，本文只保留历史说明。
 - 应用代码禁止自己写字体像素值；字体只能来自语义令牌。
 - 应用代码禁止在 `render` 里计算“窗口宽度 / 基准宽度”的比例；窗口比例只允许布局引擎使用。
 - 新增窗口如果没有 `hs_app_layout_spec_t` 条目，构建门禁直接失败。
@@ -522,16 +522,16 @@ hs_ui_hit_result_t hit = hs_ui_hit(root, &layout, mouse_x, mouse_y);
 
 ### 9.3 自动化建议
 
-- `tools/regress/window_layout_matrix.sh`：按矩阵启动 QEMU，抓整屏图和串口布局摘要。
-- 串口输出统一格式，便于解析：
-  ```
-  [LAYOUT] app=Settings state=NORMAL client=600x560 dip=600x560 wclass=REGULAR hclass=REGULAR nav=120 content=440
-  ```
+- `tools/regress/window_layout_matrix.sh`：一次跑静态审计 + 612 单元格 DIP 矩阵，输出 CSV/JSON/Markdown；1080p 关键档位另用 QEMU 截图验证（L7 已做 200%）。
+- `tools/window_layout_matrix.py`：3 分辨率 × 4 缩放 × 默认/最小/加宽/最大化/全屏；无全屏位应用跳过，共 612 格。
 - `tools/audit_ui_layout.py`：静态检查
-  - 应用代码出现 `hs_win_k` → ERROR
+  - 应用代码出现 `hs_win_k` → ERROR（已清零）
   - 新窗口创建没有 `hs_app_layout_spec_t` 条目 → ERROR
-  - 渲染代码出现裸字体像素值 → WARN
-  - `hs_ui_box_t` 可点击项没有 tag → WARN
+  - 最小尺寸大于默认、全屏位非法、策略表超过窗口槽位 → ERROR
+  - 旧式“字号/行高 = 窗口宽高比例” → WARN
+  - 内容全屏 FIT 不使用可见屏幕 W/H → ERROR
+  - Terminal caret 仍用窗口高度 / 340 → ERROR
+  - 裸字体像素值、可点击 box 无 tag 留作 L8 静态规则
 - 视觉基线比较继续用 `desktop_visual.sh` / `compare_visual.py`；布局矩阵补充尺寸与命中，不替代像素基线。
 
 ### 9.4 证据要求
@@ -589,7 +589,7 @@ hs_ui_hit_result_t hit = hs_ui_hit(root, &layout, mouse_x, mouse_y);
 | Settings 左栏固定 + 内容铺开 | 已完成（`ff3a0d9`）；L3 内容几何与色板绘制/命中共用 `hs_settings_geom()` |
 | Files 固定字号/行高 | 已完成；L3 树/列表分栏由 `f_split_layout()` 统一计算 |
 | Terminal 固定 16px | 已完成 |
-| `hs_win_k` 从应用代码移除 | 仅剩 1 处 Terminal caret，按路线归 L7 清零；L5 已删除 Device/Disk/Log 包装 |
+| `hs_win_k` 从应用代码移除 | L7 已清零：函数定义与 Terminal caret 比例公式删除；caret 改走 `hs_ui_sx(16)` + `t_measure_text()` |
 | 应用策略表/最小尺寸 | L2 已完成，Generic + 10 类窗口共 11 条；创建和缩放读取每窗口下限 |
 | 尺寸分级/滚动/折叠 | L1 已具备；Task Manager 已接入 `<600 DIP` 折叠 PRIO/CORE/TIME |
 | Task Manager / Editor 迁移 | L4 已完成；证据见 `docs/status/evidence-window-layout-l4-2026-12-03/` |
@@ -598,9 +598,10 @@ hs_ui_hit_result_t hit = hs_ui_hit(root, &layout, mouse_x, mouse_y);
 | 窗口 surface 位图绘制 | L5 通用修复：RGBA blit 写入 surface 缓冲并改为帧缓冲字节序，修复空白与红蓝互换 |
 | 全屏模式与恢复 | L6 已完成：`IMMERSIVE/CONTENT` 两态、`restore_rect/state`、系统栏隐藏/恢复、`F8`/`Esc`、标题栏第 4 按钮、单全屏约束；Terminal/Image/Viewer 已运行时取证 |
 | 内容全屏 OVERLAY | L6 已完成：内容全屏不常驻工具栏，鼠标到屏幕上缘临时显示文件名与退出提示，3 秒无移动自动隐藏 |
-| 布局矩阵门禁 | 未开始，见 L7 |
+| 布局矩阵门禁 | L7 已完成：`tools/audit_ui_layout.py` + `tools/window_layout_matrix.py`；612 单元格全绿，统一门禁 `[7/8]` 接入 |
 | L5 证据 | `docs/status/evidence-window-layout-l5-2026-12-04/` |
 | L6 证据 | `docs/status/evidence-window-layout-l6-2026-12-04/` |
+| L7 证据 | `docs/status/evidence-window-layout-l7-2026-12-04/` |
 
 ---
 

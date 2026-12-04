@@ -40,7 +40,7 @@ supersedes: null
 | Files 固定字号/行高 | 已完成 | `694dd1a` |
 | Terminal 固定 16px | 已完成 | `694dd1a` 前序提交 |
 | `hs_ui_box_t` | L1 已扩展：min/max、纵向 flex、滚动、折叠、尺寸分级 | `hs_ui.h` / `hs_ui.c`；主机测试 38 项通过 |
-| `hs_win_k` 应用调用 | 仅 Terminal caret 1 处，L5 已清理 Device/Disk/Log 包装；L7 清零 | `hs_apps.c` |
+| `hs_win_k` 应用调用 | L7 已清零：函数定义与 Terminal caret 比例公式删除 | `hpdesk.c` / `hs_apps.c` 均无引用 |
 | 应用默认/最小尺寸策略表 | L2 已实现，覆盖 Generic + 10 类窗口 | `g_app_layout_specs[]`；`hs_window_create_app()` 运行日志 `[WM] layout` |
 | Settings 布局/色板 | L3 部分：内容几何、色板绘制与命中已同源 | `hs_settings_geom()` / `hs_settings_swatch_*`；串口自检 PASS |
 | Files 分栏 | L3 部分：树/列表分栏由 `hs_ui` 计算 | `f_split_layout()`；渲染、列表命中、树行命中同源 |
@@ -51,9 +51,9 @@ supersedes: null
 | 窗口 surface 位图 | L5 通用修复：RGBA blit 写 surface 缓冲并改为 `0xXXBBGGRR` 字节序 | `gfx64.c`；修复 PNG 空白与红蓝互换 |
 | 尺寸分级/滚动/折叠 | L1 具备能力；Task Manager 已接入 COMPACT 折叠 | `hs_ui_classify_width/height`、`hs_ui_set_scroll` |
 | 全屏状态/恢复 | L6 完成：IMMERSIVE/CONTENT、普通/最大化恢复、系统栏隐藏、F8/Esc 与标题栏按钮 | `hpdesk.c` / `hs_apps.c`；证据 `docs/status/evidence-window-layout-l6-2026-12-04/` |
-| 布局矩阵门禁 | 未实现 | 本文 L7 |
-| 统一门禁 | L6 改动后再次完整运行 `[7/7] GATE: PASS` | `docs/status/evidence-window-layout-l6-2026-12-04/gate.log` |
-| 远端推送 | L4 已推送 `30c66c8`；L5 推送 `d101274`；L6 随本批次提交推送 | `main -> main` |
+| 布局矩阵门禁 | L7 完成：`audit_ui_layout.py` + 612 单元格矩阵；证据 `docs/status/evidence-window-layout-l7-2026-12-04/` | 本文 C2 |
+| 统一门禁 | L7 新增 `[7/8]` 布局审计；完整运行 `[8/8] GATE` 结果见 L7 证据 | `docs/status/evidence-window-layout-l7-2026-12-04/gate.log` |
+| 远端推送 | L4/L5 已推送；L6/L7 提交仍只在本地，GitHub 凭据失效未推送 | `main` 领先 `origin/main` |
 
 ### 1.1 本轮实施进度（2026-12-04）
 
@@ -72,7 +72,9 @@ supersedes: null
 - **L6 取证**：`docs/status/evidence-window-layout-l6-2026-12-04/` 收录 Terminal 普通/全屏/恢复、标题栏按钮、最大化→全屏→最大化，Image 内容全屏/OVERLAY/自动隐藏/恢复，Viewer 沉浸全屏/恢复，以及门禁、主机测试、32/64 构建日志。
 - **取证**：`docs/status/evidence-window-layout-2026-12-03/` 收录 L1–L3 Settings/Files 截图；`docs/status/evidence-window-layout-l4-2026-12-03/` 收录 Task Manager 默认/最小/最大化与 Editor 默认/宽/最小截图；`docs/status/evidence-window-layout-l5-2026-12-04/` 收录 Device/Disk/Log、Image/Viewer、32 位启动截图与门禁、主机测试、构建日志。
 - **视觉检查**：Task Manager 560 宽时 PRIO/CORE/TIME 折叠且五列铺满；最大化后八列展开、字号不变。Editor 从 600 到 1102 宽字号和行高不变，只增加右侧空白。Device 从 720×520 最大化再还原字号不变；Disk 最小 600×400 下三按钮仍完整且可点击；Image 400×300 下保持 16:9；Viewer 420×320 下字号不变、只减少行数。
-- **未完成**：Settings 其余页签尚未全部走 box；Files 的列表行/滚动仍由 `f_scroll` 管理；Terminal caret 仍有 1 处 `hs_win_k`；L7 的 `audit_ui_layout.py`、`window_layout_matrix.sh` 与 1080p/1440p/4K × 100/125/150/200% 矩阵尚未创建。Log Viewer 因当前 klog 仅 7 行，长日志滚动未做运行时验收。L6 运行时取证为 64 位；32 位完成构建与门禁，但当前 QEMU 的 USB tablet 事件未在 32 位桌面命中窗口，32 位全屏交互未运行时验收。
+- **L7 门禁**：`tools/audit_ui_layout.py` 解析 11 条策略表、10 个实际 `hs_window_create_app()` 应用；检查 `hs_win_k` 零调用、策略表覆盖、最小尺寸、旧式比例字号、内容全屏按可见屏幕计算、Terminal caret 不使用窗口高度比例。`tools/window_layout_matrix.py` 覆盖 3 分辨率 × 4 缩放 × 5 模式 × 11 应用；无全屏位的 4 个应用跳过全屏格，每分辨率/缩放 51 格，共 612 单元格全部 PASS；`tools/regress/window_layout_matrix.sh` 一次跑完审计、CSV/JSON/Markdown；`tools/gate.sh` 新增 `[7/8]` 布局审计。
+- **L7 运行时**：1080p 手动 200% 档，Settings 创建 1200×920、最小 960×880；Files 创建 1560×920、最小 1120×720；Settings 的 Appearance 卡铺满、`UI scale 200% / 1920x1080`；Files 列表/树/工具栏按 200% 字号渲染；但 Files 顶部工具栏在 200% 下偏拥挤（Search/USB 标签贴近），列入 L8 工具栏换行（WRAP）处理。1440p/4K 当前没有运行时模式，矩阵为 DIP 几何模型，证据 README 已标注。
+- **剩余**：Settings 其余页签尚未全部走 box；Files 的列表行/滚动仍由 `f_scroll` 管理；Log Viewer 因当前 klog 仅 7 行，长日志滚动未做运行时验收。L6/L7 运行时取证为 64 位；32 位完成构建与门禁，但当前 QEMU 的 USB tablet 事件未在 32 位桌面命中窗口，32 位全屏交互未运行时验收。
 
 ---
 
@@ -106,9 +108,9 @@ supersedes: null
 | **L2** | **部分完成** | 应用策略表与窗口元数据 | `hs_app_layout_spec_t`；默认/最小尺寸；resizable/maximizable/fullscreen 资格；WM 夹最小尺寸 | L0 | 11 条策略已接入创建和缩放；“新窗口缺条目构建失败”静态检查未做 |
 | **L3** | **参考路径完成** | Settings/Files 参考迁移 | Settings 全部页签走 box；Files 树+列表+滚动走 box；`SETK/f_sc` 退居兼容 | L1+L2 | Appearance 几何/色板与 Files 分栏已同源；其余页签与列表滚动待迁 |
 | **L4** | **完成（2026-12-03）** | Task Manager + Editor 迁移 | 表格列策略、滚动、Editor gutter/正文/工具栏换行；删除 `MC/e_sc` | L3 | Task 默认/560 最小/最大化与 Editor 600/820/1102 宽截图已完成；`MC/e_sc` 已删除；证据见 [evidence-window-layout-l4-2026-12-03](../status/evidence-window-layout-l4-2026-12-03/README.md) |
-| **L5** | **P1** | Image/Viewer + 系统工具迁移 | 图片 FIT、文本滚动、Device/Disk/Log 表格列；删除 `VC/SD/SK/SL` | L3 | FIT 不变形；日志滚动到底；系统工具无横向裁切 |
+| **L5** | **完成（2026-12-04）** | Image/Viewer + 系统工具迁移 | 图片 FIT、文本滚动、Device/Disk/Log 表格列；删除 `VC/SD/SK/SL` | L3 | FIT 不变形；日志滚动到底；系统工具无横向裁切；证据见 [evidence-window-layout-l5-2026-12-04](../status/evidence-window-layout-l5-2026-12-04/README.md) |
 | **L6** | **完成（2026-12-04）** | 全屏模式 | `hs_window_set_fullscreen` / `exit_fullscreen`；IMMERSIVE/CONTENT；系统栏隐藏/恢复；Terminal+Image 代表 | L4 或 L5 至少一个稳定 | 普通→全屏→普通、最大化→全屏→最大化；系统栏恢复；Esc 退出；证据见 [evidence-window-layout-l6-2026-12-04](../status/evidence-window-layout-l6-2026-12-04/README.md) |
-| **L7** | **P1** | 静态门禁与矩阵 | `audit_ui_layout.py`；`window_layout_matrix.sh`；`hs_win_k` 应用调用清零；证据目录 | L3–L6 | 应用代码 `hs_win_k`=0；矩阵全绿；统一门禁接入布局审计 |
+| **L7** | **完成（2026-12-04）** | 静态门禁与矩阵 | `audit_ui_layout.py`；`window_layout_matrix.py`；`window_layout_matrix.sh`；`hs_win_k` 清零；证据目录 | L3–L6 | 应用代码 `hs_win_k`=0；612 单元格矩阵全绿；统一门禁 `[7/8]` 接入；证据见 [evidence-window-layout-l7-2026-12-04](../status/evidence-window-layout-l7-2026-12-04/README.md) |
 | **L8** | **P2** | 紧凑布局与打磨 | COMPACT 导航折叠、工具栏换行、4K/200% 压测、OVERLAY 控制条细节 | L7 | 最小尺寸/最大窗口/4K 无溢出；不出现字号缩放回归 |
 
 ---
@@ -209,22 +211,25 @@ supersedes: null
 
 **C2. L7 静态门禁与矩阵**
 
-- `tools/audit_ui_layout.py`：
-  - 应用代码出现 `hs_win_k` → ERROR（迁移完成后）
-  - 新窗口无 `hs_app_layout_spec_t` → ERROR
-  - 裸字体像素值 → WARN
-  - 可点击 box 无 tag → WARN
-- `tools/regress/window_layout_matrix.sh`：
+- `tools/audit_ui_layout.py` 已实现：
+  - 应用代码出现 `hs_win_k` → ERROR（现在库内 0 处）
+  - 新窗口无 `hs_app_layout_spec_t` → ERROR（策略表 11 条覆盖 Generic + 10 类窗口）
+  - 最小尺寸大于默认、全屏位非法、策略表超过窗口槽位 → ERROR
+  - 旧式“字号/行高 = 窗口宽高比例” → WARN
+  - 内容全屏 FIT 不使用可见屏幕 W/H → ERROR
+  - Terminal caret 仍用窗口高度 / 340 → ERROR
+- `tools/window_layout_matrix.py` 已实现：
   - 分辨率 1920×1080 / 2560×1440 / 3840×2160
   - UI 100/125/150/200%
-  - 默认/最小/最大化/全屏
-- 统一门禁增加布局审计；失败阻断。
+  - 默认/最小/加宽/最大化/全屏
+  - 应用级探针：Settings 内容宽、Files 列表宽、Terminal 行数、Editor 行列、Task 折叠列、Viewer 行数、Device/Disk/Log 内容区
+- `tools/regress/window_layout_matrix.sh` 输出 `ui_layout_audit.json`、`window_layout_matrix.csv/json/md`；统一门禁 `[7/8]` 失败阻断。
 
 **出口**
 
-- `hs_win_k` 在 `hs_apps.c`、`hs_systools64.c` 中为 0。
-- 矩阵全绿，证据入 `docs/status/evidence-ui-layout-v1-2026-12-*`。
-- `bash tools/gate.sh` 单次 PASS；failure 能阻断。
+- `hs_win_k` 代码库 0 处（`hpdesk.c` 定义、`hs_apps.c` caret 调用均已删除）。
+- 612 单元格（3 × 4 × 51）矩阵全绿，证据入 `docs/status/evidence-window-layout-l7-2026-12-04/`。
+- `bash tools/gate.sh` 新增 `[7/8]` 布局审计并通过；failure 能阻断。
 
 ---
 

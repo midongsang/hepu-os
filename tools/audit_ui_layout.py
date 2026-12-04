@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""HepuOS 窗口布局静态审计 (L7).
+
+检查目标：
+1. 应用代码里不再存在按窗口宽度缩放内容的 hs_win_k 调用。
+2. 每个通过 hs_window_create_app() 创建的应用，都在策略表里有条目。
+3. 策略表的默认/最小尺寸合法（正数、min <= default、全屏位合法）。
+4. 应用代码不出现“字体/行高/列宽 = 窗口宽高比例”的旧式写法。
+5. 全屏内容布局按可见屏幕尺寸计算，而不是按窗口自身尺寸。
+
+输出：
+  python3 tools/audit_ui_layout.py            # 人类可读摘要
+  python3 tools/audit_ui_layout.py --json     # 机器可读 JSON
+  python3 tools/audit_ui_layout.py --strict   # 警告也当失败
+
+退出码：0 通过，1 有 ERROR（或 --strict 下有 WARN）。
+"""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+KERNEL = ROOT / "kernel"
+HP_H = KERNEL / "shared/desktop/hpdesk.h"
+HP_C = KERNEL / "shared/desktop/hpdesk.c"
+APP_DIRS = [KERNEL / "shared/desktop", KERNEL / "arch/x86_64", KERNEL / "arch/x86"]
+APP_SUFFIXES = (".c",)
+
+# 明确废弃的旧布局入口。hs_win_k 是唯一“按窗口宽度缩放所有尺寸”的实现，
+# L7 退出条件要求应用代码 0 调用。
+FORBIDDEN = {
+    "hs_win_k": "按窗口宽度缩放内容的旧入口",
+}
+
+# 旧式“字体/行高/列宽 = f(窗口宽高)”模式。允许用窗口宽高算可见行列数，
+# 但不允许把结果直接当字号/间距/单元格尺寸。
+LEGACY_SIZE_PATTERN = re.compile(
+    r"\b(font|fs|size|row_h|line_h|cell|char_w|char_h|pad|gap)\s*=\s*"
+    r"[^;\n]*(?:w->width|w->height|foc->width|foc->height)"
+)
+LEGACY_DIVISOR_PATTERN = re.compile(
+    r"(w->width|w->height|foc->width|foc->height)[^;\n]*/\s*(340|520|560|600|620|680|720|780|820)\b"
+)
+
+SPEC_RE = re.compile(
+    r'\{\s*(HS_APP_[A-Z0-9_]+)\s*,\s*"([^"]+)"\s*,\s*'
+    r"(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([^,]+)\s*,\s*(\d+)\s*\}"
+)
+APP_DEF_RE = re.compile(r"^#define\s+(HS_APP_[A-Z0-9_]+)\s+([0-9]+)", re.M)
+CREATE_RE = re.compile(r"hs_window_create_app\s*\(\s*(HS_APP_[A-Z0-9_]+)")
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def strip_comments(src: str) -> str:
+    src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    src = re.sub(r"//[^\n]*", "", src)
+    return src
+
+
+def iter_app_sources():
+    seen = set()
+    for base in APP_DIRS:
+        if not base.exists():
+            continue
+        for p in sorted(base.rglob("*.c")):
+            if p in seen:
+                continue
+            seen.add(p)
+            yield p
+
+
+def parse_specs():
+    src = read(HP_C)
+    block = src[src.find("g_app_layout_specs[]") :]
+    specs = {}
+    for m in SPEC_RE.finditer(block):
+        app, title, dw, dh, mw, mh, fs_expr, maximizable = m.groups()
+        specs[app] = {
+            "app": app,
+            "title": title,
+            "default_w": int(dw),
+            "default_h": int(dh),
+            "min_w": int(mw),
+            "min_h": int(mh),
+            "fullscreen_expr": fs_expr.strip(),
+            "maximizable": int(maximizable),
+        }
+    return specs
+
+
+def parse_app_ids():
+    ids = {}
+    for m in APP_DEF_RE.finditer(read(HP_H)):
+        ids[m.group(1)] = int(m.group(2))
+    return ids
+
+
+def add(errors, warnings, level, check, message, path=None, line=None):
+    item = {
+        "level": level,
+        "check": check,
+        "message": message,
+        "file": str(path.relative_to(ROOT)) if path else None,
+        "line": line,
+    }
+    (errors if level == "ERROR" else warnings).append(item)
+
+
+def find_line(src: str, needle: str) -> int:
+    i = src.find(needle)
+    return src.count("\n", 0, i) + 1 if i >= 0 else 0
+
+
+def check_forbidden(errors):
+    for name, why in FORBIDDEN.items():
+        hits = []
+        for p in iter_app_sources():
+            src = read(p)
+            for m in re.finditer(rf"\b{name}\b", src):
+                hits.append((p, src.count("\n", 0, m.start()) + 1))
+        if hits:
+            locs = ", ".join(f"{p.relative_to(ROOT)}:{ln}" for p, ln in hits[:6])
+            more = f" (+{len(hits) - 6})" if len(hits) > 6 else ""
+            add(errors, None, "ERROR", "forbidden-api",
+                f"{name} 仍有 {len(hits)} 处调用：{why}；{locs}{more}")
+
+
+def check_specs(errors, warnings, specs, app_ids):
+    referenced = {}
+    for p in iter_app_sources():
+        for m in CREATE_RE.finditer(read(p)):
+            referenced.setdefault(m.group(1), []).append(p)
+
+    for app in sorted(referenced, key=lambda a: app_ids.get(a, 999)):
+        if app not in specs:
+            p = referenced[app][0]
+            add(errors, None, "ERROR", "spec-coverage",
+                f"{app} 通过 hs_window_create_app() 创建，但策略表没有条目", p)
+
+    if not specs:
+        add(errors, None, "ERROR", "spec-parse", "无法解析 g_app_layout_specs 策略表", HP_C)
+        return
+
+    for app, s in specs.items():
+        if app not in app_ids:
+            add(errors, None, "ERROR", "spec-id", f"{app} 未在 hpdesk.h 定义", HP_C)
+        if s["default_w"] <= 0 or s["default_h"] <= 0:
+            add(errors, None, "ERROR", "spec-size", f"{s['title']} 默认尺寸必须为正", HP_C)
+        if s["min_w"] <= 0 or s["min_h"] <= 0:
+            add(errors, None, "ERROR", "spec-size", f"{s['title']} 最小尺寸必须为正", HP_C)
+        if s["min_w"] > s["default_w"] or s["min_h"] > s["default_h"]:
+            add(errors, None, "ERROR", "spec-size",
+                f"{s['title']} 最小尺寸 {s['min_w']}x{s['min_h']} 大于默认 "
+                f"{s['default_w']}x{s['default_h']}")
+        if s["maximizable"] not in (0, 1):
+            add(errors, None, "ERROR", "spec-flag", f"{s['title']} maximizable 必须是 0/1", HP_C)
+        expr = s["fullscreen_expr"]
+        if expr not in ("0", "HS_FS_BIT_IMMERSIVE", "HS_FS_BIT_CONTENT",
+                        "HS_FS_BIT_IMMERSIVE | HS_FS_BIT_CONTENT"):
+            add(errors, None, "ERROR", "spec-fullscreen",
+                f"{s['title']} 全屏位表达式不认识：{expr}", HP_C)
+
+    # 允许没有策略表的占位应用：它们没有真实窗口，只有菜单/关于页。
+    placeholders = {"HS_APP_BROWSER", "HS_APP_CALCULATOR", "HS_APP_NOTES", "HS_APP_ABOUT"}
+    missing = [a for a in app_ids if a not in specs and a not in placeholders
+               and a != "HS_APP_NONE"]
+    if missing:
+        add(errors, warnings, "WARN", "spec-coverage",
+            "以下应用 ID 没有策略表条目（若已有真实窗口需补条目）：" + ", ".join(sorted(missing)))
+
+    # 策略表条目数不能超过窗口槽位上限，否则部分应用永远开不出第二窗。
+    hm = re.search(r"#define\s+HS_MAX_WINDOWS\s+(\d+)", read(HP_H))
+    if hm and len(specs) > int(hm.group(1)):
+        add(errors, None, "ERROR", "spec-capacity",
+            f"策略表 {len(specs)} 条超过 HS_MAX_WINDOWS={hm.group(1)}")
+
+    if referenced and len(specs) < len(referenced):
+        add(errors, None, "ERROR", "spec-coverage", "策略表条目少于实际创建的应用")
+
+
+def check_legacy_sizes(errors, warnings):
+    for p in iter_app_sources():
+        if p.name not in ("hs_apps.c", "hs_systools64.c", "hpdesk.c"):
+            # 只看桌面/应用渲染代码；内核其他目录可能合理使用窗口尺寸。
+            continue
+        src = strip_comments(read(p))
+        for pattern, label in ((LEGACY_SIZE_PATTERN, "尺寸字段"), (LEGACY_DIVISOR_PATTERN, "比例除数")):
+            for m in pattern.finditer(src):
+                ln = src.count("\n", 0, m.start()) + 1
+                snippet = m.group(0).strip().replace("\n", " ")[:100]
+                add(errors, warnings, "WARN", "legacy-size",
+                    f"{label}仍按窗口宽高计算：{snippet}", p, ln)
+
+
+def check_content_fullscreen(errors):
+    src = read(KERNEL / "shared/desktop/hs_apps.c")
+    m = re.search(r"(?:static\s+)?void hs_viewer_render\s*\(hs_window_t\s*\*w\)\s*\{", src)
+    if not m:
+        add(errors, None, "ERROR", "content-fullscreen", "找不到 hs_viewer_render", KERNEL / "shared/desktop/hs_apps.c")
+        return
+    body = src[m.end():]
+    end = min([x for x in (body.find("\nstatic "), body.find("\nvoid "), body.find("\nint ")) if x >= 0] or [-1])
+    if end > 0:
+        body = body[:end]
+    if "fs_content" not in body:
+        add(errors, None, "ERROR", "content-fullscreen", "Viewer 内容全屏没有 fs_content 分支")
+        return
+    if not re.search(r"fs_content\s*\?\s*W\s*:", body):
+        add(errors, None, "ERROR", "content-fullscreen",
+            "Viewer 内容全屏宽度没有使用可见屏幕 W（可能仍用 w->width）")
+    if not re.search(r"fs_content\s*\?\s*H\s*:", body):
+        add(errors, None, "ERROR", "content-fullscreen",
+            "Viewer 内容全屏高度没有使用可见屏幕 H（可能仍用 w->height）")
+
+
+def check_caret(errors):
+    src = read(KERNEL / "shared/desktop/hs_apps.c")
+    m = re.search(r"int hs_apps_text_caret\s*\(.*?\)\s*\{", src, re.S)
+    if not m:
+        add(errors, None, "ERROR", "terminal-caret", "找不到 hs_apps_text_caret", KERNEL / "shared/desktop/hs_apps.c")
+        return
+    depth = 1
+    i = m.end()
+    while i < len(src) and depth:
+        if src[i] == "{":
+            depth += 1
+        elif src[i] == "}":
+            depth -= 1
+        i += 1
+    body = src[m.end():i - 1]
+    if "hs_ui_sx(16)" not in body:
+        add(errors, None, "ERROR", "terminal-caret",
+            "Terminal caret 没有使用 hs_ui_sx(16) 作为字号", KERNEL / "shared/desktop/hs_apps.c",
+            src.count("\n", 0, m.start()) + 1)
+    if re.search(r"foc->height\s*\)\s*/\s*340", body):
+        add(errors, None, "ERROR", "terminal-caret",
+            "Terminal caret 仍用窗口高度 / 340 的比例公式", KERNEL / "shared/desktop/hs_apps.c")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--json", action="store_true", help="输出 JSON")
+    ap.add_argument("--strict", action="store_true", help="WARN 也导致失败")
+    args = ap.parse_args()
+
+    errors, warnings = [], []
+    specs = parse_specs()
+    app_ids = parse_app_ids()
+
+    check_forbidden(errors)
+    check_specs(errors, warnings, specs, app_ids)
+    check_legacy_sizes(errors, warnings)
+    check_content_fullscreen(errors)
+    check_caret(errors)
+
+    result = {
+        "tool": "audit_ui_layout",
+        "layer": "L7",
+        "root": str(ROOT),
+        "specs": len(specs),
+        "created_apps": len({m.group(1) for p in iter_app_sources() for m in CREATE_RE.finditer(read(p))}),
+        "errors": errors,
+        "warnings": warnings,
+        "pass": not errors and (not args.strict or not warnings),
+    }
+
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(f"布局审计：策略表 {result['specs']} 条，实际创建应用 {result['created_apps']} 个")
+        for e in errors:
+            loc = f" [{e['file']}:{e['line']}]" if e.get("file") else ""
+            print(f"  ✗ ERROR {e['check']}: {e['message']}{loc}")
+        for w in warnings:
+            loc = f" [{w['file']}:{w['line']}]" if w.get("file") else ""
+            print(f"  ! WARN  {w['check']}: {w['message']}{loc}")
+        print(f"AUDIT: {'PASS' if result['pass'] else 'FAIL'} "
+              f"({len(errors)} error, {len(warnings)} warning)")
+
+    return 0 if result["pass"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

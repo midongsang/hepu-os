@@ -23,7 +23,6 @@ void hs_files_do_action(int action);
 /* 桌面缩放入口(见 hpdesk.c), 窗口创建尺寸必须与桌面同一套 DPI 语义 */
 extern int hs_ui_sx(int v);
 extern int hs_ui_sy(int v);
-extern int hs_win_k(hs_window_t *w, int base_w, int v);
 extern void gfx64_draw_rounded_rect(int x, int y, int w, int h, int radius, uint32_t color);
 extern void font64_draw_string(void *fb, int fw, int fh,
                                int x, int y, const char *str,
@@ -5038,18 +5037,20 @@ int hs_apps_text_caret(int *x, int *y, int *h)
     if (!foc || !foc->visible) return 0;
 
     if (t_win && foc == t_win) {
-        int cx = foc->x + hs_win_k(foc, 520, 6);
-        int cy = foc->y + (26 * foc->height) / 340;
-        int ch = foc->height - (26 * foc->height) / 340 - (24 * foc->height) / 340;
-        int iy = cy + ch - (20 * foc->height) / 340;
+        /* 与 t_render() 共用同一套 UI DPI 几何；不得再用窗口高度比例，
+         * 否则窗口做大时候选条会跟着跑到别处。 */
+        int font = hs_ui_sx(16);
+        int cx = foc->x + hs_ui_sx(6);
+        int cy = foc->y + hs_ui_sx(26);
+        int ch = foc->height - hs_ui_sx(26) - hs_ui_sx(24);
+        int iy = cy + ch - hs_ui_sx(20);
         char prompt[72];
         strcpy(prompt, "> ");
         hs_strcpyn(prompt + 2, t_input, TERM_INPUT_MAX);
-        int fs = (12 * foc->height) / 340;
-        int pw = gfx64_measure_text(prompt, fs);
+        int pw = t_measure_text(prompt, font);
         if (x) *x = cx + pw;
         if (y) *y = iy;
-        if (h) *h = (13 * foc->height) / 340;
+        if (h) *h = font;
         return 1;
     }
 
