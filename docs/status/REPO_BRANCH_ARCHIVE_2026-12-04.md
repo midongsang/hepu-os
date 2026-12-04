@@ -49,6 +49,6 @@
 
 ```sh
 git log --oneline --graph --decorate -20 archive/branches-2026-12-04
-git diff --stat main archive/branches-2026-12-04   # 应为空
+git diff --stat main archive/branches-2026-12-04   # 只应有本清单
 git branch -vv
 ```
