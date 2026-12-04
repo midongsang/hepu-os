@@ -392,15 +392,6 @@ static int hs_ease_out_cubic(int p)
     return 100 - (m * m * m) / 10000;
 }
 
-/* 窗口内容缩放的唯一实现。所有 app 的 DS 宏最终都落到这里 ——
- * 各窗口只声明自己的基准宽, 比例规则只有这一处。
- * base_w 传 0 或窗口宽度非法时, 退回 base_w 本身(基准尺寸恒等于原值)。 */
-int hs_win_k(hs_window_t *w, int base_w, int v)
-{
-    int bw = (w && w->width > 0) ? w->width : base_w;
-    if (base_w <= 0) return v;
-    return v * bw / base_w;
-}
 /* V0.55.0 P0: 弹出浮层滑入缓动 (0..100, 与灵动岛共用 ease-out cubic) */
 static int g_menu_t = 0, g_menu_target = 0;
 static int g_color_t = 0, g_color_target = 0;

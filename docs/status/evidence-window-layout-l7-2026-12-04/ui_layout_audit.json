@@ -1,0 +1,10 @@
+{
+  "tool": "audit_ui_layout",
+  "layer": "L7",
+  "root": "/home/user/Doubao/chats/38452875115179010/hepu-os",
+  "specs": 11,
+  "created_apps": 10,
+  "errors": [],
+  "warnings": [],
+  "pass": true
+}
