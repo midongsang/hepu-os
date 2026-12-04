@@ -22,6 +22,11 @@ typedef struct {
     ext2_read_block_fn read_block;
     ext2_write_block_fn write_block;
     uint8_t *block_buf;  /* 临时块缓冲区（至少block_size字节） */
+    /* 分配策略回调（可选）。设置后共享算法不再直接改位图/GDT，而是把
+     * 分配/释放交给调用方，避免 32 位 RAM GDT 与共享上下文两套账。 */
+    uint32_t (*alloc_block)(void *ctx);
+    void (*free_block)(void *ctx, uint32_t block);
+    void *policy_ctx;
 } ext2_context_t;
 
 /* 核心算法函数 */
@@ -46,5 +51,8 @@ void ext2_algo_sync_sb(ext2_context_t *ctx);
 int ext2_algo_add_dir_entry(ext2_context_t *ctx, uint32_t dir_ino, const char *name, uint32_t ino, uint8_t file_type);
 int ext2_algo_read_file(ext2_context_t *ctx, const char *path, uint8_t *buffer, uint32_t max_size);
 int ext2_algo_read_file_offset(ext2_context_t *ctx, const char *path, uint8_t *buffer, uint32_t max_size, uint32_t offset);
+
+extern uint32_t ext2_algo_policy_alloc_hits;
+extern uint32_t ext2_algo_default_alloc_hits;
 
 #endif /* EXT2_ALGO_H */

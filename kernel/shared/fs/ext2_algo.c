@@ -55,8 +55,10 @@ int ext2_algo_validate_sb(const ext2_superblock_t *sb)
     if (sb->s_first_data_block >= sb->s_blocks_count) return -6;
     uint32_t isz = algo_inode_size(sb);
     if (isz < 128 || isz > bs || (isz & (isz - 1))) return -7;
-    uint64_t groups  = ((uint64_t)sb->s_blocks_count + sb->s_blocks_per_group - 1) / sb->s_blocks_per_group;
-    uint64_t igroups = ((uint64_t)sb->s_inodes_count + sb->s_inodes_per_group - 1) / sb->s_inodes_per_group;
+    uint32_t groups  = sb->s_blocks_count / sb->s_blocks_per_group +
+                       (sb->s_blocks_count % sb->s_blocks_per_group != 0);
+    uint32_t igroups = sb->s_inodes_count / sb->s_inodes_per_group +
+                       (sb->s_inodes_count % sb->s_inodes_per_group != 0);
     if (igroups > groups) return -8;
     /* 块号→LBA 的换算在驱动层是 32 位，必须保证不回绕 */
     if ((uint64_t)sb->s_blocks_count * (bs / 512u) > 0xFFFFFFFFULL) return -9;
@@ -88,7 +90,8 @@ int ext2_algo_init(ext2_context_t *ctx, ext2_read_block_fn read_fn, ext2_write_b
     if (ext2_algo_validate_sb(&ctx->sb) != 0) return -3;
 
     ctx->block_size = 1024u << ctx->sb.s_log_block_size;
-    ctx->group_count = (uint32_t)(((uint64_t)ctx->sb.s_blocks_count + ctx->sb.s_blocks_per_group - 1) / ctx->sb.s_blocks_per_group);
+    ctx->group_count = ctx->sb.s_blocks_count / ctx->sb.s_blocks_per_group +
+                       (ctx->sb.s_blocks_count % ctx->sb.s_blocks_per_group != 0);
 
     return 0;
 }
@@ -112,10 +115,11 @@ int ext2_algo_read_inode(ext2_context_t *ctx, uint32_t ino, ext2_inode_t *inode)
     /* 读取inode表块 */
     /* 安全修复：64位运算避免 index*inode_size 回绕；inode 表块号必须在文件系统内 */
     uint64_t inode_byte = (uint64_t)index * inode_size;
-    uint64_t itb64 = (uint64_t)gd->bg_inode_table + inode_byte / ctx->block_size;
+    uint32_t bs_shift = 10 + ctx->sb.s_log_block_size;
+    uint64_t itb64 = (uint64_t)gd->bg_inode_table + (inode_byte >> bs_shift);
     if (itb64 >= ctx->sb.s_blocks_count) return -3;
     uint32_t inode_table_block = (uint32_t)itb64;
-    uint32_t inode_offset = (uint32_t)(inode_byte % ctx->block_size);
+    uint32_t inode_offset = (uint32_t)(inode_byte & ((uint64_t)ctx->block_size - 1));
     if (inode_offset + sizeof(ext2_inode_t) > ctx->block_size) return -3;
 
     if (ctx->read_block(inode_table_block, ctx->block_buf) != 0) return -3;
@@ -141,10 +145,11 @@ int ext2_algo_write_inode(ext2_context_t *ctx, uint32_t ino, const ext2_inode_t 
 
     /* 安全修复：64位运算避免 index*inode_size 回绕；inode 表块号必须在文件系统内 */
     uint64_t inode_byte = (uint64_t)index * inode_size;
-    uint64_t itb64 = (uint64_t)gd->bg_inode_table + inode_byte / ctx->block_size;
+    uint32_t bs_shift = 10 + ctx->sb.s_log_block_size;
+    uint64_t itb64 = (uint64_t)gd->bg_inode_table + (inode_byte >> bs_shift);
     if (itb64 >= ctx->sb.s_blocks_count) return -3;
     uint32_t inode_table_block = (uint32_t)itb64;
-    uint32_t inode_offset = (uint32_t)(inode_byte % ctx->block_size);
+    uint32_t inode_offset = (uint32_t)(inode_byte & ((uint64_t)ctx->block_size - 1));
     if (inode_offset + sizeof(ext2_inode_t) > ctx->block_size) return -3;
 
     if (ctx->read_block(inode_table_block, ctx->block_buf) != 0) return -3;
@@ -220,13 +225,32 @@ int ext2_algo_read_data_block(ext2_context_t *ctx, const ext2_inode_t *inode, ui
 }
 
 /* 分配一个间接指针块并清零 (内容必须为0, 否则残留数据会被当成块指针) */
+uint32_t ext2_algo_alloc_block(ext2_context_t *ctx);
+int ext2_algo_free_block(ext2_context_t *ctx, uint32_t block_num);
+
+uint32_t ext2_algo_policy_alloc_hits = 0;
+uint32_t ext2_algo_default_alloc_hits = 0;
+
+static uint32_t algo_alloc_block(ext2_context_t *ctx)
+{
+    if (ctx->alloc_block) { ext2_algo_policy_alloc_hits++; return ctx->alloc_block(ctx->policy_ctx); }
+    ext2_algo_default_alloc_hits++;
+    return ext2_algo_alloc_block(ctx);
+}
+
+static void algo_free_block(ext2_context_t *ctx, uint32_t block)
+{
+    if (ctx->free_block) ctx->free_block(ctx->policy_ctx, block);
+    else ext2_algo_free_block(ctx, block);
+}
+
 static uint32_t algo_new_meta_block(ext2_context_t *ctx, ext2_inode_t *inode)
 {
-    uint32_t b = ext2_algo_alloc_block(ctx);
+    uint32_t b = algo_alloc_block(ctx);
     if (b == 0) return 0;
     memset(ctx->block_buf, 0, ctx->block_size);
     if (ctx->write_block(b, ctx->block_buf) != 0) {
-        ext2_algo_free_block(ctx, b);
+        algo_free_block(ctx, b);
         return 0;
     }
     inode->i_blocks += ctx->block_size / 512;
@@ -264,7 +288,7 @@ static uint32_t algo_map_block(ext2_context_t *ctx, ext2_inode_t *inode, uint32_
     if (idx < 12) {
         uint32_t b = inode->i_block[idx];
         if (b == 0 && alloc) {
-            b = ext2_algo_alloc_block(ctx);
+            b = algo_alloc_block(ctx);
             if (b == 0) return 0;
             inode->i_block[idx] = b;
             inode->i_blocks += (uint32_t)blocks_per;
@@ -285,7 +309,7 @@ static uint32_t algo_map_block(ext2_context_t *ctx, ext2_inode_t *inode, uint32_
         uint32_t b = 0;
         if (algo_ptr_load(ctx, meta, idx, &b) != 0) return 0;
         if (b == 0 && alloc) {
-            b = ext2_algo_alloc_block(ctx);
+            b = algo_alloc_block(ctx);
             if (b == 0) return 0;
             inode->i_blocks += (uint32_t)blocks_per;
             if (algo_ptr_store(ctx, meta, idx, b) != 0) return 0;
@@ -315,7 +339,7 @@ static uint32_t algo_map_block(ext2_context_t *ctx, ext2_inode_t *inode, uint32_
         uint32_t b = 0;
         if (algo_ptr_load(ctx, m2, i2, &b) != 0) return 0;
         if (b == 0 && alloc) {
-            b = ext2_algo_alloc_block(ctx);
+            b = algo_alloc_block(ctx);
             if (b == 0) return 0;
             inode->i_blocks += (uint32_t)blocks_per;
             if (algo_ptr_store(ctx, m2, i2, b) != 0) return 0;
@@ -358,7 +382,7 @@ static uint32_t algo_map_block(ext2_context_t *ctx, ext2_inode_t *inode, uint32_
         uint32_t b = 0;
         if (algo_ptr_load(ctx, m3, i3, &b) != 0) return 0;
         if (b == 0 && alloc) {
-            b = ext2_algo_alloc_block(ctx);
+            b = algo_alloc_block(ctx);
             if (b == 0) return 0;
             inode->i_blocks += (uint32_t)blocks_per;
             if (algo_ptr_store(ctx, m3, i3, b) != 0) return 0;
@@ -644,7 +668,8 @@ int ext2_algo_free_inode(ext2_context_t *ctx, uint32_t ino)
     {
         uint32_t inode_size = algo_inode_size(&ctx->sb);
         uint64_t inode_byte = (uint64_t)index * inode_size;
-        uint64_t itb64 = (uint64_t)itb + inode_byte / ctx->block_size;
+        uint32_t bs_shift = 10 + ctx->sb.s_log_block_size;
+        uint64_t itb64 = (uint64_t)itb + (inode_byte >> bs_shift);
         uint32_t it_block = (uint32_t)itb64;
         uint32_t it_off = (uint32_t)(inode_byte % ctx->block_size);
         if (itb64 < ctx->sb.s_blocks_count) {
@@ -679,7 +704,7 @@ void ext2_algo_free_data_blocks(ext2_context_t *ctx, ext2_inode_t *inode)
     /* 直接块 */
     for (int i = 0; i < 12; i++) {
         if (inode->i_block[i]) {
-            ext2_algo_free_block(ctx, inode->i_block[i]);
+            algo_free_block(ctx, inode->i_block[i]);
             inode->i_block[i] = 0;
         }
     }
@@ -691,9 +716,9 @@ void ext2_algo_free_data_blocks(ext2_context_t *ctx, ext2_inode_t *inode)
         if (algo_read_checked(ctx, ind, buf) == 0) {
             uint32_t *p = (uint32_t *)buf;
             for (uint32_t i = 0; i < ppb; i++)
-                if (p[i]) ext2_algo_free_block(ctx, p[i]);
+                if (p[i]) algo_free_block(ctx, p[i]);
         }
-        ext2_algo_free_block(ctx, ind);
+        algo_free_block(ctx, ind);
         inode->i_block[12] = 0;
     }
 
@@ -709,12 +734,12 @@ void ext2_algo_free_data_blocks(ext2_context_t *ctx, ext2_inode_t *inode)
                 if (algo_read_checked(ctx, p[i], sbuf) == 0) {
                     uint32_t *sp = (uint32_t *)sbuf;
                     for (uint32_t j = 0; j < ppb; j++)
-                        if (sp[j]) ext2_algo_free_block(ctx, sp[j]);
+                        if (sp[j]) algo_free_block(ctx, sp[j]);
                 }
-                ext2_algo_free_block(ctx, p[i]);
+                algo_free_block(ctx, p[i]);
             }
         }
-        ext2_algo_free_block(ctx, dbl);
+        algo_free_block(ctx, dbl);
         inode->i_block[13] = 0;
     }
 
@@ -735,15 +760,15 @@ void ext2_algo_free_data_blocks(ext2_context_t *ctx, ext2_inode_t *inode)
                         if (algo_read_checked(ctx, dp[j], sbuf) == 0) {
                             uint32_t *sp = (uint32_t *)sbuf;
                             for (uint32_t k = 0; k < ppb; k++)
-                                if (sp[k]) ext2_algo_free_block(ctx, sp[k]);
+                                if (sp[k]) algo_free_block(ctx, sp[k]);
                         }
-                        ext2_algo_free_block(ctx, dp[j]);
+                        algo_free_block(ctx, dp[j]);
                     }
                 }
-                ext2_algo_free_block(ctx, p[i]);
+                algo_free_block(ctx, p[i]);
             }
         }
-        ext2_algo_free_block(ctx, tri);
+        algo_free_block(ctx, tri);
         inode->i_block[14] = 0;
     }
 
