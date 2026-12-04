@@ -292,6 +292,41 @@ def check_settings_compact(errors):
             "存在 SETK(a) * SETK(b)，缩放会被平方", path)
 
 
+def check_settings_display_controls(errors):
+    """P1: 下拉/折叠/开关必须共用几何与状态，Esc 必须先于 shell。"""
+    path = KERNEL / "shared/desktop/hpdesk.c"
+    code = strip_comments(read(path))
+    required = {
+        "static int g_disp_scale_open": "缺少下拉打开状态",
+        "static int g_disp_adv_open": "缺少高级缩放折叠状态",
+        "hs_disp_scale_geom(": "缺少下拉几何单一来源",
+        "hs_disp_apply_scale(": "缺少缩放应用函数",
+        "hpdesk_settings_display_key(": "缺少下拉键盘处理",
+        "!w->focus": "下拉键盘模态没有校验 Settings 焦点",
+        "hs_disp_switch(": "缺少开关控件",
+    }
+    for needle, msg in required.items():
+        if needle not in code:
+            add(errors, None, "ERROR", "settings-display-controls", msg, path)
+    m = re.search(r"hs_clip_set\(w->x, w->y, w->width, w->height\);"
+                  r"[\s\S]{0,1400}if \(g_disp_scale_open\) \{", code)
+    if not m:
+        add(errors, None, "ERROR", "settings-display-controls",
+            "下拉浮层没有画在恢复整窗裁剪之后，会被内容视口裁掉", path)
+    if "g_nav_win->x + g_nav_win->width" not in code:
+        add(errors, None, "ERROR", "settings-display-controls",
+            "下拉打开时点 Settings 窗口外没有收起", path)
+    if "推荐：需要 EDID" not in code:
+        add(errors, None, "ERROR", "settings-display-controls",
+            "无 EDID 时缺少推荐分辨率限制说明", path)
+    ins = strip_comments(read(KERNEL / "arch/x86_64/hsinput.c"))
+    m = re.search(r"hpdesk_settings_display_key\(key\)[\s\S]{0,240}"
+                  r"if \(key == 27 && !hpdesk_fullscreen_active\(\)\)", ins)
+    if not m:
+        add(errors, None, "ERROR", "settings-display-controls",
+            "Esc 没有在下拉打开时先于 shell64_run 消费", KERNEL / "arch/x86_64/hsinput.c")
+
+
 def check_settings_display_scroll(errors):
     """屏幕页必须：内容滚动状态 + 视口裁剪 + 恢复整窗裁剪 + 滚轮先于应用。"""
     path = KERNEL / "shared/desktop/hpdesk.c"
@@ -331,6 +366,7 @@ def main() -> int:
     check_files_pathbar(errors)
     check_settings_compact(errors)
     check_settings_display_scroll(errors)
+    check_settings_display_controls(errors)
 
     result = {
         "tool": "audit_ui_layout",

@@ -238,6 +238,9 @@ void hs_input_poll(void)
         key = hs_normalize_ext(key);
         key = hs_normalize_fn(key);
         if (key != 0) {  /* V0.13.8 P5: 0=扩展键前缀已消费 */
+            extern int hpdesk_settings_display_key(int);
+            /* Settings 下拉是窗口内模态：先于 IME/快捷键/shell64_run 消费。 */
+            if (hpdesk_settings_display_key(key)) return;
             if (hs_ime_handle_key(key, mod)) return;
             if (hs_handle_shortcut(key, mod)) return;
             extern int hpdesk_fullscreen_active(void);
@@ -252,6 +255,8 @@ void hs_input_poll(void)
         int mod = keyboard64_get_mod();
         key = hs_normalize_ext(key);
         if (key != 0) {
+            extern int hpdesk_settings_display_key(int);
+            if (hpdesk_settings_display_key(key)) return;
             if (hs_ime_handle_key(key, mod)) return;
             if (hs_handle_shortcut(key, mod)) return;
             extern int hpdesk_fullscreen_active(void);
