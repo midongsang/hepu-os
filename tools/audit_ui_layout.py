@@ -327,6 +327,47 @@ def check_settings_display_controls(errors):
             "Esc 没有在下拉打开时先于 shell64_run 消费", KERNEL / "arch/x86_64/hsinput.c")
 
 
+def check_settings_display_live_mode(errors):
+    """P2: 运行时切分辨率必须有能力探测、回滚、清屏与桌面尺寸同步。"""
+    gfx = strip_comments(read(KERNEL / "arch/x86_64/gfx64.c"))
+    desk = strip_comments(read(KERNEL / "shared/desktop/hpdesk.c"))
+    for needle, msg in {
+        "int gfx64_runtime_mode_count(void)": "缺少运行时模式能力探测",
+        "id < 0xB0C0 || id > 0xB0C5": "只有 Bochs dispi 才允许报告运行时模式",
+        "gfx64_dispi_apply(": "缺少 dispi 应用函数",
+        "int gfx64_switch_runtime_mode(": "缺少运行时模式切换入口",
+        "gfx64_dispi_apply((uint16_t)old_w, (uint16_t)old_h)": "切模式失败没有恢复旧模式",
+        "gfx64_clear_all(": "缺少切换后的整屏清缓冲",
+        "#define GFX_MAX_BUF (1920 * 1080 * 4)": "后台缓冲没有按最大支持模式分配",
+    }.items():
+        if needle not in gfx:
+            add(errors, None, "ERROR", "settings-display-live-mode", msg,
+                KERNEL / "arch/x86_64/gfx64.c")
+    for needle, msg in {
+        "g_disp_res_live": "缺少运行时模式开关",
+        "hs_disp_refresh_modes(": "启动时没有探测运行时模式表",
+        "hs_display_apply_res(": "分辨率点击没有统一应用入口",
+        "gfx64_switch_runtime_mode(": "UI 没有调用运行时模式切换",
+        "gfx64_clear_all(": "切换后没有清掉旧 pitch 画面",
+        "hpdesk_apply_screen_size(": "切换后没有同步桌面 screen_width/height",
+        "hs_input_set_screen(": "切换后没有同步输入层屏幕边界",
+        "desk_surface_get(s, (uint32_t)g_ui_scale_pct)": "切换后没有重同步桌面表面宽度",
+        "运行时可用": "live 模式缺少真实模式文案",
+        "Applies now (Bochs VBE)": "live 模式缺少立即切换说明",
+    }.items():
+        if needle not in desk:
+            add(errors, None, "ERROR", "settings-display-live-mode", msg,
+                KERNEL / "shared/desktop/hpdesk.c")
+    m = re.search(r"int rc = gfx64_switch_runtime_mode\(ww, hh\);[\s\S]{0,900}"
+                  r"gfx64_clear_all\([\s\S]{0,500}"
+                  r"hpdesk_apply_screen_size\([\s\S]{0,300}"
+                  r"hs_input_set_screen\(", desk)
+    if not m:
+        add(errors, None, "ERROR", "settings-display-live-mode",
+            "切模式后没有按“清屏→桌面尺寸→输入边界”顺序同步",
+            KERNEL / "shared/desktop/hpdesk.c")
+
+
 def check_settings_display_scroll(errors):
     """屏幕页必须：内容滚动状态 + 视口裁剪 + 恢复整窗裁剪 + 滚轮先于应用。"""
     path = KERNEL / "shared/desktop/hpdesk.c"
@@ -367,6 +408,7 @@ def main() -> int:
     check_settings_compact(errors)
     check_settings_display_scroll(errors)
     check_settings_display_controls(errors)
+    check_settings_display_live_mode(errors)
 
     result = {
         "tool": "audit_ui_layout",

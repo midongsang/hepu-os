@@ -715,9 +715,39 @@ static int g_disp_scale_btn_x = 0, g_disp_scale_btn_y = 0;
 /* 分辨率档位(点选后写 ESP 的 HEPBOOT.CFG, 重启生效) */
 static int g_disp_ss_btn_x = 0, g_disp_ss_btn_y = 0; /* V0.62: 屏保设置按钮 */
 static int g_disp_res_btn_x = 0, g_disp_res_btn_y = 0;
-static const int g_disp_res_w[4] = {1024, 1280, 1920, 2048};
-static const int g_disp_res_h[4] = {768, 720, 1080, 1536};
+static int g_disp_res_w[4] = {1024, 1280, 1920, 2048};
+static int g_disp_res_h[4] = {768, 720, 1080, 1536};
+/* P2: 1 = 当前图形后端有真实的运行时模式表(Bochs VBE/dispi)；
+ * 0 = 只能写 HEPBOOT.CFG 重启生效。UI 文案与点击行为都读这一个开关。 */
+static int g_disp_res_live = 0;
 static char g_disp_msg[48];
+
+static void hs_disp_refresh_modes(void)
+{
+    g_disp_res_live = 0;
+    g_disp_res_w[0] = 1024; g_disp_res_h[0] = 768;
+    g_disp_res_w[1] = 1280; g_disp_res_h[1] = 720;
+    g_disp_res_w[2] = 1920; g_disp_res_h[2] = 1080;
+    g_disp_res_w[3] = 2048; g_disp_res_h[3] = 1536;
+#ifdef __x86_64__
+    {
+        extern int gfx64_runtime_mode_count(void);
+        extern int gfx64_runtime_mode_at(int idx, int *out_w, int *out_h);
+        if (gfx64_runtime_mode_count() >= 4) {
+            for (int i = 0; i < 4; i++) {
+                if (gfx64_runtime_mode_at(i, &g_disp_res_w[i], &g_disp_res_h[i]) != 0) {
+                    g_disp_res_live = 0;
+                    return;
+                }
+            }
+            g_disp_res_live = 1;
+            vga_printf("[DISPLAY] runtime modes available: %dx%d %dx%d %dx%d %dx%d\n",
+                       g_disp_res_w[0], g_disp_res_h[0], g_disp_res_w[1], g_disp_res_h[1],
+                       g_disp_res_w[2], g_disp_res_h[2], g_disp_res_w[3], g_disp_res_h[3]);
+        }
+    }
+#endif
+}
 #define HS_DISP_RES_W 132
 #define HS_DISP_RES_GAPX 140
 #define HS_DISP_RES_GAPY 32
@@ -1063,11 +1093,11 @@ void hs_display_save(void)
 }
 
 /* 把 resolution=WxH 写进 ESP 上的 HEPBOOT.CFG。
- * 分辨率由引导阶段 SetMode 决定(内核已 ExitBootServices, 运行时改不了),
- * 所以这里的语义是"写配置 + 提示重启", 而不是立即切换。
+ * 有 Bochs VBE/dispi 时由 hs_display_apply_res() 立即切模式并同步写这里；
+ * 没有 dispi 时这里只负责“写配置 + 提示重启”。
  * 逐行改写而不是整文件覆盖: 原文件里的 timeout/default/kernel_arch/cmdline
  * 必须原样保留, 否则会把引导配置清掉。 */
-void hs_display_set_resolution(int ww, int hh)
+int hs_display_set_resolution(int ww, int hh)
 {
     extern int hs_fat32_read(const char *name83, uint8_t *out, uint32_t max);
     extern int hs_fat32_write(const char *name83, const uint8_t *data, uint32_t len);
@@ -1119,10 +1149,47 @@ void hs_display_set_resolution(int ww, int hh)
     if (hs_fat32_write("HEPBOOT CFG", out, (uint32_t)p) == 0) {
         strcpy(g_disp_msg, "Saved. Reboot to apply.");
         vga_printf("[DISPLAY] resolution -> %dx%d written to HEPBOOT.CFG\n", ww, hh);
-    } else {
-        strcpy(g_disp_msg, "Write failed (ESP not writable)");
-        vga_printf("[DISPLAY] resolution write failed\n");
+        return 1;
     }
+    strcpy(g_disp_msg, "Write failed (ESP not writable)");
+    vga_printf("[DISPLAY] resolution write failed\n");
+    return 0;
+}
+
+/* P2: 分辨率点击的唯一入口。有真实运行时模式表就立即切；否则沿用
+ * “写 HEPBOOT.CFG + 重启生效”，绝不把重启生效伪装成已切换。 */
+static void hs_display_apply_res(int ww, int hh)
+{
+#ifdef __x86_64__
+    if (g_disp_res_live) {
+        extern int gfx64_switch_runtime_mode(int w, int h);
+        extern void gfx64_clear_all(uint32_t color);
+        extern void hs_input_set_screen(int w, int h);
+        extern void hpdesk_apply_screen_size(int w, int h);
+        extern int desk_surface_get(desk_surface_t *s, uint32_t scale_pct);
+        int old_w = g_shell.screen_width, old_h = g_shell.screen_height;
+        int rc = gfx64_switch_runtime_mode(ww, hh);
+        if (rc == 0) {
+            /* 旧 back buffer 保存的是旧 pitch 的一帧；不整屏清掉，切回大分辨率
+             * 会读出斜纹/残影。前台也一起清，避免第一帧闪旧画面。 */
+            gfx64_clear_all(0x000000);
+            hpdesk_apply_screen_size(ww, hh);
+            { desk_surface_t *s = hs_surf(); if (s) desk_surface_get(s, (uint32_t)g_ui_scale_pct); }
+            hs_input_set_screen(ww, hh);
+            int saved = hs_display_set_resolution(ww, hh);
+            if (saved) strcpy(g_disp_msg, "Applied now; saved for next boot.");
+            else       strcpy(g_disp_msg, "Applied now (boot config not writable).");
+            vga_printf("[DISPLAY] live mode %dx%d -> %dx%d rc=0\n",
+                       old_w, old_h, ww, hh);
+            g_content_dirty = 1;
+            hpdesk_mark_dirty();
+            return;
+        }
+        vga_printf("[DISPLAY] live mode %dx%d failed rc=%d\n", ww, hh, rc);
+        strcpy(g_disp_msg, "Live switch failed; saved for reboot.");
+    }
+#endif
+    (void)hs_display_set_resolution(ww, hh);
 }
 
 /* 返回 1 = 配置文件里有用户显式选择的 scale; 0 = 没有(应走自动) */
@@ -1490,7 +1557,7 @@ static int g_wp_cache_w = -1, g_wp_cache_h = -1;
  * 就是 16.38MB, 把 32MB 内核堆压到只剩 ~8MB; 限宽后缓存横向采样分辨率降到
  * 1920, 渲染时再横向均匀放大到屏幕宽度。源壁纸本身仅 512x288, 横向再降一档
  * 肉眼几乎不可辨, 但堆占用明显下降, 且不动内核静态大数组、不额外占物理内存。 */
-#define WP_CACHE_MAX_W 1920
+#define WP_CACHE_MAX_W 1280
 
 static int hs_wallpaper_build_cache(int w, int h)
 {
@@ -1543,6 +1610,10 @@ static int hs_wallpaper_build_cache(int w, int h)
     }
 
     extern void *kmalloc(uint64_t size);
+    extern void kfree(void *p);
+    /* P2: 换分辨率时旧缓存不释放会让新尺寸的 kmalloc 撞上 32MB 内核堆上限
+     * (1920x1080 一次 8.29MB)。先释放旧的，再按新尺寸分配。 */
+    if (g_wp_cache) { kfree(g_wp_cache); g_wp_cache = 0; g_wp_cache_w = g_wp_cache_h = 0; }
     uint32_t *c = (uint32_t *)kmalloc((uint64_t)cw * h * 4);
     if (!c) return 0;
 
@@ -1579,7 +1650,11 @@ static void hs_wallpaper_render(void)
     int cw = w < WP_CACHE_MAX_W ? w : WP_CACHE_MAX_W;
     if (hs_wallpaper_png()) {
         if (!g_wp_cache || g_wp_cache_w != cw || g_wp_cache_h != h) {
-            if (!hs_wallpaper_build_cache(w, h)) return;   /* 分配失败则不出壁纸 */
+            if (!hs_wallpaper_build_cache(w, h)) {
+                /* 分配失败也不能留黑屏：用主题底色铺满，下一帧再试。 */
+                hs_fill_rect(0, 0, w, h, g_shell.colors.bg);
+                return;
+            }
         }
         uint32_t *fb = (uint32_t *)hs_get_framebuffer();
         if (!fb) return;
@@ -4878,35 +4953,48 @@ static void hs_settings_window_render(hs_window_t *w)
                            rx, y, cur, g_shell.colors.accent, SETK(12));
         y += SETK(20);
 
-        char modes[128];
+        char modes[160];
         {
-            volatile uint32_t *ml = (volatile uint32_t *)0x6100;
-            uint32_t cnt = ml[0];
-            if (cnt > 16) cnt = 0;
             int q = 0;
-            const char *pre = hs_txt("可用模式：", "Available: ");
-            while (pre[q]) { modes[q] = pre[q]; q++; }
-            int shown = 0;
-            for (uint32_t mi = 0; mi < cnt && shown < 4 && q < 100; mi++) {
-                uint32_t mw = ml[1 + mi * 2], mh = ml[2 + mi * 2];
-                if (mw < 100 || mw > 6000 || mh < 100 || mh > 6000) continue;
-                char t1[8], t2[8];
-                itoa_hs((int)mw, t1); itoa_hs((int)mh, t2);
-                int k1 = 0;
-                while (t1[k1] && q < 108) modes[q++] = t1[k1++];
-                modes[q++] = 'x';
-                k1 = 0;
-                while (t2[k1] && q < 112) modes[q++] = t2[k1++];
-                if (shown < 3) { modes[q++] = ','; modes[q++] = ' '; }
-                shown++;
-            }
-            if (shown == 0 && q < 112) {
-                const char *fb = hs_txt("（固件未提供模式表）",
-                                        " (firmware list unavailable)");
-                int k2 = 0;
-                while (fb[k2] && q < 120) modes[q++] = fb[k2++];
-            } else if (cnt > 4 && q < 112) {
-                modes[q++] = '.'; modes[q++] = '.'; modes[q++] = '.';
+            if (g_disp_res_live) {
+                const char *pre = hs_txt("运行时可用：", "Runtime: ");
+                while (pre[q]) { modes[q] = pre[q]; q++; }
+                for (int mi = 0; mi < 4 && q < 138; mi++) {
+                    char t1[8], t2[8];
+                    itoa_hs(g_disp_res_w[mi], t1); itoa_hs(g_disp_res_h[mi], t2);
+                    int k1 = 0;
+                    while (t1[k1] && q < 142) modes[q++] = t1[k1++];
+                    modes[q++] = 'x';
+                    k1 = 0;
+                    while (t2[k1] && q < 146) modes[q++] = t2[k1++];
+                    if (mi < 3) { modes[q++] = ','; modes[q++] = ' '; }
+                }
+            } else {
+                volatile uint32_t *ml = (volatile uint32_t *)0x6100;
+                uint32_t cnt = ml[0];
+                if (cnt > 16) cnt = 0;
+                const char *pre = hs_txt("固件模式：", "Firmware: ");
+                while (pre[q]) { modes[q] = pre[q]; q++; }
+                int shown = 0;
+                for (uint32_t mi = 0; mi < cnt && shown < 4 && q < 100; mi++) {
+                    uint32_t mw = ml[1 + mi * 2], mh = ml[2 + mi * 2];
+                    if (mw < 100 || mw > 6000 || mh < 100 || mh > 6000) continue;
+                    char t1[8], t2[8];
+                    itoa_hs((int)mw, t1); itoa_hs((int)mh, t2);
+                    int k1 = 0;
+                    while (t1[k1] && q < 108) modes[q++] = t1[k1++];
+                    modes[q++] = 'x';
+                    k1 = 0;
+                    while (t2[k1] && q < 112) modes[q++] = t2[k1++];
+                    if (shown < 3) { modes[q++] = ','; modes[q++] = ' '; }
+                    shown++;
+                }
+                if (shown == 0 && q < 112) {
+                    const char *fb = hs_txt("（固件未提供模式表）",
+                                            " (firmware list unavailable)");
+                    int k2 = 0;
+                    while (fb[k2] && q < 120) modes[q++] = fb[k2++];
+                }
             }
             modes[q] = 0;
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
@@ -4952,8 +5040,11 @@ static void hs_settings_window_render(hs_window_t *w)
         y += SETK(HS_DISP_RES_GAPY + 26) + SETK(6);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            rx, y,
-                           hs_txt("重启后生效；当前内核没有运行时模式切换。",
-                                  "Reboot to apply; no runtime mode switch yet."),
+                           g_disp_res_live
+                               ? hs_txt("立即切换（Bochs VBE）。",
+                                        "Applies now (Bochs VBE).")
+                               : hs_txt("重启后生效；当前没有运行时模式切换。",
+                                        "Reboot to apply; no runtime switch."),
                            g_shell.colors.text_secondary, SETK(9));
         y += SETK(22);
         hs_fill_rect(rx, y, cw, 1, g_shell.colors.border);
@@ -8800,8 +8891,7 @@ void hpdesk_handle_click(int x, int y)
                     if (col < 2 && row < 2 &&
                         (rx_ % gw_) <= bw_ && (ry_ % gv_) <= bh_) {
                         int idx = row * 2 + col;
-                        extern void hs_display_set_resolution(int ww, int hh);
-                        hs_display_set_resolution(g_disp_res_w[idx], g_disp_res_h[idx]);
+                        hs_display_apply_res(g_disp_res_w[idx], g_disp_res_h[idx]);
                         g_content_dirty = 1;
                         return;
                     }
@@ -10948,6 +11038,7 @@ int hpdesk_init(int width, int height)
     g_shell.scale_x = (float)width / 1024.0f;
     g_shell.scale_y = (float)height / 768.0f;
     g_shell.scale = (g_shell.scale_x < g_shell.scale_y) ? g_shell.scale_x : g_shell.scale_y;
+    hs_disp_refresh_modes();
     g_shell.current_workspace = 0;
     g_shell.launcher_visible = 0;
     g_shell.launcher_cursor = 0;
@@ -11120,6 +11211,55 @@ int hpdesk_init(int width, int height)
     { extern void kheap_audit(const char *); kheap_audit("after-hpdesk-init"); }
 #endif
     return 0;
+}
+
+/* P2: 真实分辨率切换后同步桌面逻辑屏幕。窗口不做“按比例重排”，
+ * 只把超出新屏幕的部分缩到屏幕内并夹紧位置；窗口字号/内容布局仍由
+ * UI Scale 决定。这样 1280x720 下 Settings 仍是 600x560(100%)，而不是
+ * 把整窗等比缩成 400x373。 */
+void hpdesk_apply_screen_size(int width, int height)
+{
+    if (width < 320 || height < 240) return;
+    g_shell.screen_width = width;
+    g_shell.screen_height = height;
+    g_shell.scale_x = (float)width / 1024.0f;
+    g_shell.scale_y = (float)height / 768.0f;
+    g_shell.scale = (g_shell.scale_x < g_shell.scale_y) ? g_shell.scale_x : g_shell.scale_y;
+    g_disp_scale_open = 0;
+
+    int margin = 8;
+    for (int i = 0; i < g_wm.window_count; i++) {
+        hs_window_t *w = &g_wm.windows[i];
+        if (!w->visible) continue;
+        int max_w = width - margin;
+        int max_h = height - margin;
+        if (max_w < 80) max_w = 80;
+        if (max_h < 60) max_h = 60;
+
+        if (w->state == HS_WINDOW_STATE_MAXIMIZED ||
+            w->state == HS_WINDOW_STATE_FULLSCREEN) {
+            w->x = 0; w->y = 0;
+            int save_mw = w->min_width, save_mh = w->min_height;
+            w->min_width = 0; w->min_height = 0;
+            hs_window_resize(w, width, height);
+            w->min_width = save_mw; w->min_height = save_mh;
+            continue;
+        }
+        if (w->width > max_w || w->height > max_h) {
+            int save_mw = w->min_width, save_mh = w->min_height;
+            w->min_width = 0; w->min_height = 0;
+            hs_window_resize(w, w->width > max_w ? max_w : w->width,
+                                w->height > max_h ? max_h : w->height);
+            w->min_width = save_mw; w->min_height = save_mh;
+        }
+        if (w->x + w->width > width - margin) w->x = width - margin - w->width;
+        if (w->y + w->height > height - margin) w->y = height - margin - w->height;
+        if (w->x < 0) w->x = 0;
+        if (w->y < 0) w->y = 0;
+    }
+    g_content_dirty = 1;
+    hpdesk_mark_dirty();
+    vga_printf("[DISPLAY] desktop screen -> %dx%d\n", width, height);
 }
 
 static int g_frame_tick = 0;   /* V0.13.39: 帧计数(双击检测) */
