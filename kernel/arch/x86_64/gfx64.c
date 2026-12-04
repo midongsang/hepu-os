@@ -39,7 +39,7 @@ static fb_desc_t g_fb_desc = {0};
 #define gfx_initialized (gfx_fb_info.initialized)
 
 /* P9: 双缓冲 — 后台缓冲运行时 pmm 动态分配 (避免 3MB 静态 BSS 未映射崩溃) */
-#define GFX_MAX_BUF (1024 * 768 * 4)
+#define GFX_MAX_BUF (1920 * 1080 * 4)
 static uint8_t *back_buffer = 0;
 static int back_buf_alloc_ok = 0;
 static uint8_t *front_buffer = (uint8_t *)0;
@@ -154,12 +154,16 @@ void gfx64_set_target_back(void)
 {
     uint64_t gfx_f = spinlock_lock_irqsave(&g_gfx_lock);
     if (!back_buffer && !back_buf_alloc_ok) {
-        /* P0-2 修复: 原来固定按 GFX_MAX_BUF(1024x768x4=3MB) 分配, 而实际屏
-         * 1920x1080 需要 8.3MB, 且 gfx_target 写入无边界检查 —— 越界写 5.3MB
-         * 到内核堆, 表现为随机崩。改为按实际屏尺寸分配。 */
+        /* P0-2 修复: 早期固定按 1024x768x4=3MB 分配, 而实际屏 1920x1080
+         * 需要 8.3MB, 且 gfx_target 写入无边界检查 —— 越界写 5.3MB 到内核
+         * 堆, 表现为随机崩。现改为按支持的最大屏尺寸分配。 */
+        /* P2: 运行时可在 1024x768..1920x1080 间切换。后台缓冲只在首次
+         * present 分配一次，若按启动的小模式分配，切回大模式会越界。这里
+         * 始终按当前支持的最大模式分配，运行中切模式不再扩缓冲。 */
         uint64_t need = (uint64_t)GFX_MAX_BUF;
         if (gfx_width > 0 && gfx_height > 0) {
-            need = (uint64_t)gfx_width * (uint64_t)gfx_height * 4ULL;
+            uint64_t actual = (uint64_t)gfx_width * (uint64_t)gfx_height * 4ULL;
+            if (actual > need) need = actual;
         }
         uint64_t pages = (need + 4095) / 4096;
         uint64_t phys = pmm64_alloc_pages(pages);
@@ -811,6 +815,8 @@ void gfx64_set_mode(int width, int height, int pitch, int bpp, uint8_t *fb)
     spinlock_unlock_irqrestore(&g_gfx_lock, gfx_f);
 
     gfx_initialized = 1;
+    /* 模式变了，旧的屏幕级裁剪框可能比新屏大/小；先恢复整屏。 */
+    gfx64_clip_disable();
     /* V0.13.60: 图形模式接管后关闭早期文本镜像, 避免覆盖桌面 */
     extern void early_fb_text_disable(void);
     early_fb_text_disable();
@@ -1354,6 +1360,26 @@ void gfx64_clear(uint32_t color)
     gfx64_fill_rect(0, 0, gfx_width, gfx_height, color);
 }
 
+/* P2: 分辨率切换后前后台两块缓冲都按各自旧内容残留，必须先整屏清掉。
+ * 后台缓冲按新 pitch 清，前台 LFB 也清；调用方随后整帧重绘。 */
+void gfx64_clear_all(uint32_t color)
+{
+    if (!gfx_initialized || gfx_bpp != 32) return;
+    uint32_t solid = 0xFF000000u | (color & 0x00FFFFFFu);
+    int pitch32 = (int)(gfx_pitch / 4);
+    gfx64_clip_disable();
+    if (back_buffer) {
+        uint32_t *b = (uint32_t *)back_buffer;
+        for (int y = 0; y < (int)gfx_height; y++)
+            for (int x = 0; x < (int)gfx_width; x++) b[y * pitch32 + x] = solid;
+    }
+    if (front_buffer) {
+        uint32_t *f = (uint32_t *)front_buffer;
+        for (int y = 0; y < (int)gfx_height; y++)
+            for (int x = 0; x < (int)gfx_width; x++) f[y * pitch32 + x] = solid;
+    }
+}
+
 /* 获取图形信息 */
 void gfx64_get_info(int *width, int *height, int *bpp)
 {
@@ -1629,6 +1655,77 @@ static uint32_t gfx64_dispi_pci_bar0(void)
     uint32_t addr = 0x80000000u | (2u << 11) | 0x10u;   /* bus0 dev2 fn0, offset 0x10 */
     gfx64_dispi_outl(0xCF8, addr);
     return gfx64_dispi_inl(0xCFC) & 0xFFFFFFF0u;
+}
+
+/* P2: 运行时模式表只做 Bochs VBE/dispi 真正支持的模式；没有 dispi 时
+ * 返回 0，调用方必须退回 HEPBOOT.CFG + 重启，不允许伪造“可切换”。 */
+static const uint16_t gfx64_runtime_modes[4][2] = {
+    {1024, 768}, {1280, 720}, {1600, 900}, {1920, 1080}
+};
+
+int gfx64_runtime_mode_count(void)
+{
+    uint16_t id = gfx64_dispi_read(GFX64_DISPI_ID);
+    if (id < 0xB0C0 || id > 0xB0C5) return 0;
+    return 4;
+}
+
+int gfx64_runtime_mode_at(int idx, int *out_w, int *out_h)
+{
+    if (idx < 0 || idx >= 4) return -1;
+    if (gfx64_runtime_mode_count() == 0) return -1;
+    if (out_w) *out_w = gfx64_runtime_modes[idx][0];
+    if (out_h) *out_h = gfx64_runtime_modes[idx][1];
+    return 0;
+}
+
+static int gfx64_dispi_apply(uint16_t w, uint16_t h)
+{
+    gfx64_dispi_write(GFX64_DISPI_ENABLE, 0);
+    gfx64_dispi_write(GFX64_DISPI_XRES, w);
+    gfx64_dispi_write(GFX64_DISPI_YRES, h);
+    gfx64_dispi_write(GFX64_DISPI_BPP, 32);
+    gfx64_dispi_write(GFX64_DISPI_VIRT_W, w);
+    gfx64_dispi_write(GFX64_DISPI_VIRT_H, h);
+    gfx64_dispi_write(GFX64_DISPI_ENABLE, 1 | GFX64_DISPI_LFB);
+    return (gfx64_dispi_read(GFX64_DISPI_XRES) == w &&
+            gfx64_dispi_read(GFX64_DISPI_YRES) == h &&
+            gfx64_dispi_read(GFX64_DISPI_BPP) == 32 &&
+            (gfx64_dispi_read(GFX64_DISPI_ENABLE) & 1)) ? 0 : -1;
+}
+
+/* 运行时切换：只在 dispi 可用、目标模式在表内、LFB BAR 不变时执行。
+ * 成功后原地更新 gfx_fb_info，桌面层再通过 hpdesk_apply_screen_size()
+ * 调整逻辑屏幕与窗口；失败必须恢复到切换前的模式。 */
+int gfx64_switch_runtime_mode(int w, int h)
+{
+    if (gfx64_runtime_mode_count() == 0) return -1;
+    int valid = 0;
+    for (int i = 0; i < 4; i++)
+        if (gfx64_runtime_modes[i][0] == w && gfx64_runtime_modes[i][1] == h) valid = 1;
+    if (!valid) return -2;
+    if (w == (int)gfx_width && h == (int)gfx_height) return 0;
+
+    int old_w = (int)gfx_width, old_h = (int)gfx_height;
+    int old_pitch = (int)gfx_pitch;
+    uint64_t old_fb = g_fb_phys;
+
+    if (gfx64_dispi_apply((uint16_t)w, (uint16_t)h) != 0) {
+        gfx64_dispi_apply((uint16_t)old_w, (uint16_t)old_h);
+        return -3;
+    }
+    uint32_t bar0 = gfx64_dispi_pci_bar0();
+    if (!bar0 || bar0 == 0xFFFFFFF0u || (uint64_t)bar0 != old_fb) {
+        gfx64_dispi_apply((uint16_t)old_w, (uint16_t)old_h);
+        return -4;
+    }
+
+    g_fb_phys = (uint64_t)bar0;
+    gfx64_set_mode(w, h, w * 4, 32, (uint8_t *)(uintptr_t)bar0);
+    vga_puts("[GFX64] runtime mode ");
+    vga_put_hex((uint64_t)w); vga_puts("x"); vga_put_hex((uint64_t)h);
+    vga_puts(" pitch="); vga_put_hex((uint64_t)(w * 4)); vga_puts("\n");
+    return 0;
 }
 
 static int gfx64_dispi_try_1920(uint16_t *out_w, uint16_t *out_h,

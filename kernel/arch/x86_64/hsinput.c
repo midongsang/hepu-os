@@ -168,6 +168,13 @@ void hs_input_init(int screen_width, int screen_height)
     g_sh = screen_height;
 }
 
+/* P2: 真实分辨率切换后同步输入边界；鼠标下一次采样会按新 g_sw/g_sh 夹紧。 */
+void hs_input_set_screen(int screen_width, int screen_height)
+{
+    if (screen_width > 0) g_sw = screen_width;
+    if (screen_height > 0) g_sh = screen_height;
+}
+
 void hs_input_wheel(int delta)
 {
     g_wheel_acc += delta;

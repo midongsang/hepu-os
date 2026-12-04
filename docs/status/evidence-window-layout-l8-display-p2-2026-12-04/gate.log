@@ -1,0 +1,31 @@
+[1/8] 构建 32 位
+  ✓ 32 位构建 0 error
+[2/8] 构建 64 位
+  ✓ 64 位构建 0 error
+[3/8] VFS 跨启动（verify_p1p3.sh）
+  ✓ 写阶段 + 读阶段 PASS
+[4/8] 带盘冒烟（p3-security 必须 2 passed, 0 failed, 0 skipped）
+  ✓ p3-security 带盘真实 2/2/0
+    p3-security: passed=2 failed=0 skipped=0
+[5/8] kunit 连续 3 次启动（挂盘）
+  ✓ 第 1 次：ALL PASS（p3_skip=0）
+      [KUNIT] result: 0x00000002 passed, 0x00000000 failed, 0x00000000 skipped
+  ✓ 第 2 次：ALL PASS（p3_skip=0）
+      [KUNIT] result: 0x00000002 passed, 0x00000000 failed, 0x00000000 skipped
+  ✓ 第 3 次：ALL PASS（p3_skip=0）
+      [KUNIT] result: 0x00000002 passed, 0x00000000 failed, 0x00000000 skipped
+[6/8] 64 位运行时（shell UP/SMP2 + desktop SMP2）
+  ✓ 64 位运行时门禁 PASS
+    GATE64-SHELL smp=1: PASS
+    GATE64-SHELL smp=2: PASS
+    GATE64-DESKTOP smp=2: PASS
+    GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)
+[7/8] 布局审计（L7）
+  ✓ 布局审计 PASS（策略表覆盖 + 612 单元格矩阵）
+    AUDIT: PASS (0 error, 0 warning)
+    MATRIX: PASS
+    cells=612 0
+    LAYOUT-MATRIX: PASS
+[8/8] 结论
+GATE: PASS
+GATE_RC=0
