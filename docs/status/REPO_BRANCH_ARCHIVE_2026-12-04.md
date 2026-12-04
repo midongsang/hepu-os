@@ -4,7 +4,7 @@
 
 `main` 保持唯一生产主线，HEAD 为 `a9ee12c`。原先 54 个本地分支中，40 个已并入 `main` 的分支已删除，2 个补丁等价分支随后删除；剩余 9 个含独有提交的分支和 3 个 WIP 存档合并进 `archive/branches-2026-12-04`。
 
-归档分支使用 `git merge -s ours` 逐条合并，只记录历史关系，**目录树与 `main` 完全一致**（同为 `42427a47`）。归档分支中的代码改动不会自动出现在 `main`，需要时按提交单独 cherry-pick 或评审。
+归档分支使用 `git merge -s ours` 逐条合并，只记录历史关系。合并完成时目录树与 `main` 完全一致（同为 `42427a47`），随后只追加了本清单，未改动任何源码。归档分支中的代码改动不会自动出现在 `main`，需要时按提交单独 cherry-pick 或评审。
 
 ## 归档内容
 
@@ -22,6 +22,14 @@
 | `wip-2026-12-04-fsmerge` | `6a21694` | P4B 共享 ext2 未完成实现（4 文件，+133/−161） |
 | `wip-2026-12-04-service-supervisor` | `43bf38e` | service supervisor 运行时修复与两份证据 |
 | `wip-2026-12-04-tls-harness` | `938fdf6` | TLS e2e 脚手架的另一版本（8 文件，+895） |
+
+## 远端分支
+
+清理前 GitHub 上除 `main` 外还有 6 个分支。逐条核对后：
+
+- 已并入 `main`、删除远端引用：`feat/eventlog-system-2026-11-26`、`feat/sec-r1-2026-11-25`、`feat/tls-real-2026-11-25`、`fix/obs06-32bit-frame`、`open02-uhci-diag-2026-11-25`。
+- 含独有提交、已归档后删除远端引用：`feat/tls-e2e-harness-2026-11-25`（提交 `ae3fc5a`，已在归档分支中）。
+- 当前远端只保留 `main` 与 `archive/branches-2026-12-04`。
 
 ## 未归档、继续保留
 
