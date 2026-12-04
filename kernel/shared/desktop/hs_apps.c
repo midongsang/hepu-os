@@ -1137,6 +1137,79 @@ static hs_window_t *f_win = 0;
 static int f_sc(int v) { return hs_ui_sx(v); }
 #define FS(v) f_sc(v)
 static int f_row_h(void) { return f_sc(FS_ROW_H); }
+
+/* 路径栏按钮的渲染与命中必须共用这份几何。旧实现按字符数估宽、
+ * 且点击高度写死 20px；200% 下字体实际宽度与按钮下半区都会错位。 */
+typedef struct {
+    int cx, cy, cw, h;
+    int path_x, path_w;
+    int search_x, search_w;
+    int usb_x, usb_w;
+    const char *usb_txt;
+} f_pathbar_geom_t;
+
+static int f_text_w(const char *s, int size)
+{
+    int w = gfx64_measure_text(s, size);
+    if (w > 0) return w;
+    return size * hs_strlen(s);
+}
+
+static int f_quick_btn_w(const char *s)
+{
+    return f_text_w(s, FS(10)) + FS(10);
+}
+
+static const char *f_usb_label(int has_usb, int on_usb)
+{
+    return has_usb ? (on_usb ? "[USB: mounted]" : "[USB: click to mount]")
+                   : "[USB: not detected]";
+}
+
+static void f_pathbar_geom(hs_window_t *w, int has_usb, int on_usb,
+                           f_pathbar_geom_t *g)
+{
+    if (!w || !g) return;
+    g->cx = w->x + FS(6);
+    g->cy = w->y + FS(26);
+    g->cw = w->width - FS(12);
+    g->h = FS(20);
+    g->usb_txt = f_usb_label(has_usb, on_usb);
+    g->usb_w = f_text_w(g->usb_txt, FS(12)) + FS(8);
+    g->usb_x = g->cx + g->cw - g->usb_w - FS(4);
+    g->search_w = f_text_w("Search", FS(10)) + FS(10);
+    g->search_x = g->usb_x - g->search_w - FS(6);
+    if (g->search_x < g->cx + FS(48)) {
+        g->search_w = 0;
+        g->search_x = g->usb_x;
+    }
+    g->path_x = g->cx + FS(6);
+    g->path_w = (g->search_w > 0 ? g->search_x : g->usb_x) - g->path_x - FS(6);
+    /* 再留一个字宽的呼吸位；字体 advance 与实际栅格宽度可能有几像素差。 */
+    if (g->path_w > FS(10)) g->path_w -= FS(10);
+    if (g->path_w < 0) g->path_w = 0;
+}
+
+/* 路径栏只显示能放下的前缀；长路径不能压到 Search/USB 按钮上。 */
+static void f_ellipsize(char *out, int cap, int max_w, const char *src, int font)
+{
+    if (!out || cap <= 0) return;
+    if (max_w <= 0) { out[0] = 0; return; }
+    hs_strcpyn(out, src, cap - 1);
+    if (f_text_w(out, font) <= max_w) return;
+    int n = hs_strlen(src);
+    while (n > 0) {
+        n--;
+        int keep = n;
+        if (keep > cap - 4) keep = cap - 4;
+        /* 不把 UTF-8 多字节字符截成半个；退到完整字符边界再补 "..."。 */
+        while (keep > 0 && (src[keep] & 0xC0) == 0x80) keep--;
+        for (int i = 0; i < keep; i++) out[i] = src[i];
+        out[keep] = '.'; out[keep + 1] = '.'; out[keep + 2] = '.'; out[keep + 3] = 0;
+        if (f_text_w(out, font) <= max_w) return;
+    }
+    strcpy(out, "...");
+}
 static char f_path[FS_PATH_MAX] = "/";
 static char f_items[FS_MAX_ITEMS][256];
 static uint8_t f_types[FS_MAX_ITEMS];
@@ -2306,37 +2379,43 @@ static void f_render(hs_window_t *w)
     int cw = w->width - FS(12), ch = w->height - FS(26) - FS(40);
     int row_h = f_row_h();
 
-    /* 路径栏 */
-    gfx64_fill_rounded_rect(cx, cy, cw, FS(20), FS(4), g_shell.colors.panel_bg);
-    {
-        char shown[80];
-        hs_strcpyn(shown, f_path, 70);
-        font64_draw_string(fb, W, H, cx + FS(6), cy + FS(3), shown, g_shell.colors.panel_fg, FS(12));
-    }
-    /* USB挂载状态按钮(路径栏右侧) */
+    /* 路径栏：渲染和点击共用 f_pathbar_geom()，长路径按可用宽度省略 */
+    f_pathbar_geom_t pathbar;
+    int usb_on = 0;
     {
         extern int usb64_dev_count(void);
         extern int storage_hal_get_device(void);
-        extern int usb64_mounted_flag(void);
         int has_usb = usb64_dev_count() > 0;
-        int on_usb = storage_hal_get_device() == 1;
-        const char *txt = has_usb ? (on_usb ? "[USB: mounted]" : "[USB: click to mount]") : "[USB: not detected]";
-        int tw = FS(12) * (hs_strlen(txt)) + FS(4);
-        int bx = cx + cw - tw - FS(4);
-        if (on_usb) gfx64_fill_rounded_rect(bx, cy, tw, FS(20), FS(4), g_shell.colors.accent);
-        font64_draw_string(fb, W, H, bx + FS(4), cy + FS(3), txt,
-                           on_usb ? 0xFFFFFF : g_shell.colors.panel_fg, FS(12));
-        /* 搜索入口: 就在 USB 按钮左边 */
-        int sw = FS(7) * 6 + FS(10);
-        int sx = bx - sw - FS(6);
-        if (sx > cx + FS(6)) {
-            /* 用强调色描边: panel_bg 底 + border 线在深色面板上等于看不见 */
-            gfx64_fill_rounded_rect(sx, cy, sw, FS(20), FS(4),
-                                    f_filter_len ? g_shell.colors.accent : g_shell.colors.panel_bg);
-            gfx64_draw_rounded_rect(sx, cy, sw, FS(20), FS(4), g_shell.colors.accent);
-            font64_draw_string(fb, W, H, sx + FS(5), cy + FS(3), "Search",
-                               f_filter_len ? 0xFFFFFF : g_shell.colors.panel_fg, FS(10));
-        }
+        usb_on = storage_hal_get_device() == 1;
+        f_pathbar_geom(w, has_usb, usb_on, &pathbar);
+    }
+    gfx64_fill_rounded_rect(pathbar.cx, pathbar.cy, pathbar.cw, pathbar.h,
+                            FS(4), g_shell.colors.panel_bg);
+    {
+        char shown[FS_PATH_MAX];
+        f_ellipsize(shown, sizeof shown, pathbar.path_w, f_path, FS(12));
+        font64_draw_string(fb, W, H, pathbar.path_x, pathbar.cy + FS(3), shown,
+                           g_shell.colors.panel_fg, FS(12));
+    }
+    if (pathbar.usb_w > 0) {
+        if (usb_on)
+            gfx64_fill_rounded_rect(pathbar.usb_x, pathbar.cy, pathbar.usb_w,
+                                    pathbar.h, FS(4), g_shell.colors.accent);
+        font64_draw_string(fb, W, H, pathbar.usb_x + FS(4), pathbar.cy + FS(3),
+                           pathbar.usb_txt,
+                           usb_on ? 0xFFFFFF : g_shell.colors.panel_fg,
+                           FS(12));
+    }
+    if (pathbar.search_w > 0) {
+        /* 用强调色描边: panel_bg 底 + border 线在深色面板上等于看不见 */
+        gfx64_fill_rounded_rect(pathbar.search_x, pathbar.cy, pathbar.search_w,
+                                pathbar.h, FS(4),
+                                f_filter_len ? g_shell.colors.accent : g_shell.colors.panel_bg);
+        gfx64_draw_rounded_rect(pathbar.search_x, pathbar.cy, pathbar.search_w,
+                                pathbar.h, FS(4), g_shell.colors.accent);
+        font64_draw_string(fb, W, H, pathbar.search_x + FS(5), pathbar.cy + FS(3),
+                           "Search",
+                           f_filter_len ? 0xFFFFFF : g_shell.colors.panel_fg, FS(10));
     }
 
     /* 快捷目录条: 用户自己钉的常用位置; 末尾按钮把当前目录钉上/取消钉 */
@@ -2347,7 +2426,7 @@ static void f_render(hs_window_t *w)
             char lb[20];
             f_quick_label(i, lb, sizeof lb);
             int on = (strcmp(f_path, f_quick[i]) == 0);
-            int lw = FS(7) * hs_strlen(lb) + FS(10);
+            int lw = f_quick_btn_w(lb);
             if (lx + lw > cx + cw - FS(26)) break;
             gfx64_fill_rounded_rect(lx, loc_y, lw, FS(16), FS(4),
                                     on ? g_shell.colors.accent : g_shell.colors.panel_bg);
@@ -3347,42 +3426,34 @@ void hs_files_click(int x, int y)
     if (f_job_cancel_hit(x, y)) { f_job_cancel(); return; }
     extern void vga_puts(const char *s);
     if (!f_win || !f_win->visible) return;
-    /* V0.13.39: 路径栏右侧 USB 按钮点击 */
+    /* 路径栏右侧 Search/USB：与 f_render() 共用同一份几何与真实字宽 */
     {
         extern int usb64_dev_count(void);
         extern int storage_hal_get_device(void);
         extern int usb64_mount_usb(void);
         extern int usb64_umount_usb(void);
-        /* 几何必须和渲染用同一套 FS 口径: 原来这里是裸像素, 缩放一开
-         * 点击区就和画出来的按钮错位 */
-        int cx0 = f_win->x + FS(6), cy0 = f_win->y + FS(26);
-        int cw0 = f_win->width - FS(12);
-        extern int usb64_dev_count(void);
+        f_pathbar_geom_t bar;
         int has_usb = usb64_dev_count() > 0;
         int on_usb = storage_hal_get_device() == 1;
-        const char *txt = has_usb ? (on_usb ? "[USB: mounted]" : "[USB: click to mount]") : "[USB: not detected]";
-        int tw = FS(12) * (hs_strlen(txt)) + FS(4);
-        int bx = cx0 + cw0 - tw - FS(4);
-        /* 搜索按钮(USB 左边): 打开搜索输入框, 边打边筛 */
-        int sw = FS(7) * 6 + FS(10);
-        int sx = bx - sw - FS(6);
-        if (x >= sx && x <= sx + sw && y >= cy0 && y <= cy0 + 20) {
+        f_pathbar_geom(f_win, has_usb, on_usb, &bar);
+        if (bar.search_w > 0 &&
+            x >= bar.search_x && x <= bar.search_x + bar.search_w &&
+            y >= bar.cy && y <= bar.cy + bar.h) {
             f_prompt_start(FS_PROMPT_SEARCH, f_filter);
             hs_strcpyn(f_status2, "", 1);
             return;
         }
-        if (x >= bx && x <= bx + tw && y >= cy0 && y <= cy0 + 20) {
+        if (bar.usb_w > 0 &&
+            x >= bar.usb_x && x <= bar.usb_x + bar.usb_w &&
+            y >= bar.cy && y <= bar.cy + bar.h) {
             int rc = on_usb ? usb64_umount_usb() : usb64_mount_usb();
             hs_strcpyn(f_status2, rc == 0 ? (on_usb ? "USB unmounted" : "USB mounted") : "USB op failed", 60);
             f_path[0] = '/'; f_path[1] = 0;
             f_refresh();
             return;
         }
-    }
-    /* 路径栏点击(USB 按钮之外) → 打开“转到路径”输入框 */
-    {
-        int cy0 = f_win->y + FS(26);
-        if (y >= cy0 && y <= cy0 + FS(20) && x >= f_win->x + FS(6)) {
+        /* 其余路径栏区域 → “转到路径”输入框 */
+        if (y >= bar.cy && y <= bar.cy + bar.h && x >= bar.path_x) {
             f_prompt_start(FS_PROMPT_GOTO, f_path);
             hs_strcpyn(f_status2, "Enter to go, Tab to cancel", FS_PROMPT_MAX);
             return;
@@ -3399,7 +3470,7 @@ void hs_files_click(int x, int y)
             for (int i = 0; i < f_quick_n; i++) {
                 char lb[20];
                 f_quick_label(i, lb, sizeof lb);
-                int lw = FS(7) * hs_strlen(lb) + FS(10);
+                int lw = f_quick_btn_w(lb);
                 if (lx + lw > cx0 + cw0 - FS(26)) break;
                 if (x >= lx && x <= lx + lw) {
                     hs_strcpyn(f_path, f_quick[i], FS_PATH_MAX - 1);

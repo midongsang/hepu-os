@@ -440,6 +440,8 @@ hs_ui_hit_result_t hit = hs_ui_hit(root, &layout, mouse_x, mouse_y);
 - 滚动后命中坐标先减去 `scroll_x/scroll_y`，再进入子项树。
 - 全屏 OVERLAY 控件也是 box，层级高于内容层，命中先查 OVERLAY。
 - 现有 `hs_ui_hit()` 的深度优先逻辑保留，但命中结果要携带 `local_x/local_y`，供滑块、列表行使用。
+- 文本宽度必须用字体实测（`gfx64_measure_text()`），禁止 `font_size * strlen()` 估宽；按钮宽度、文本省略和相邻控件让位都基于实测宽度。
+- 单行工具栏文本必须按可用宽度省略；长路径/长文件名不得压到相邻按钮。Files 路径栏由 `f_pathbar_geom()` 统一计算路径、Search、USB 矩形，`f_ellipsize()` 负责省略；禁止在渲染和点击里各算一套。
 
 ### 7.5 禁用规则
 

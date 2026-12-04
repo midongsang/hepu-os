@@ -242,6 +242,32 @@ def check_caret(errors):
             "Terminal caret 仍用窗口高度 / 340 的比例公式", KERNEL / "shared/desktop/hs_apps.c")
 
 
+def check_files_pathbar(errors):
+    """Files 路径栏的按钮必须渲染/点击共用几何，且不能写死 20px 高度。"""
+    path = KERNEL / "shared/desktop/hs_apps.c"
+    code = strip_comments(read(path))
+    if "static void f_pathbar_geom(" not in code:
+        add(errors, None, "ERROR", "files-pathbar",
+            "Files 路径栏没有统一的 f_pathbar_geom()", path)
+        return
+    if "f_pathbar_geom(f_win" not in code:
+        add(errors, None, "ERROR", "files-pathbar",
+            "hs_files_click 没有使用 f_pathbar_geom(f_win)", path)
+    if "f_ellipsize(" not in code:
+        add(errors, None, "ERROR", "files-pathbar",
+            "Files 路径文本没有按可用宽度省略，长路径会压到按钮", path)
+    for pat, msg in (
+        (r"y\s*>=\s*cy0\s*&&\s*y\s*<=\s*cy0\s*\+\s*20",
+         "路径栏 Search/USB 点击高度仍写死 20px"),
+        (r"FS\(12\)\s*\*\s*\(\s*hs_strlen",
+         "USB 按钮宽度仍按字符数估宽，没有用实际字宽"),
+    ):
+        m = re.search(pat, code)
+        if m:
+            add(errors, None, "ERROR", "files-pathbar", msg, path,
+                code.count("\n", 0, m.start()) + 1)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", action="store_true", help="输出 JSON")
@@ -257,6 +283,7 @@ def main() -> int:
     check_legacy_sizes(errors, warnings)
     check_content_fullscreen(errors)
     check_caret(errors)
+    check_files_pathbar(errors)
 
     result = {
         "tool": "audit_ui_layout",
