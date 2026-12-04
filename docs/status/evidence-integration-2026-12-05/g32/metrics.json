@@ -1,0 +1,51 @@
+{
+  "tag": "after32",
+  "img": "/tmp/g32_after/hepu.img",
+  "frames": {
+    "loading": {
+      "png": "/tmp/g32_after/capture32/loading.png",
+      "size": [
+        1920,
+        1080
+      ],
+      "nonblack": 2073600
+    },
+    "t+0.2s": {
+      "png": "/tmp/g32_after/capture32/t+0.2s.png",
+      "size": [
+        1920,
+        1080
+      ],
+      "nonblack": 786432
+    },
+    "t+0.5s": {
+      "png": "/tmp/g32_after/capture32/t+0.5s.png",
+      "size": [
+        1920,
+        1080
+      ],
+      "nonblack": 786386
+    },
+    "t+1.0s": {
+      "png": "/tmp/g32_after/capture32/t+1.0s.png",
+      "size": [
+        1920,
+        1080
+      ],
+      "nonblack": 2073599
+    },
+    "desktop": {
+      "png": "/tmp/g32_after/capture32/desktop.png",
+      "size": [
+        1920,
+        1080
+      ],
+      "nonblack": 2073598
+    }
+  },
+  "anchor_t0": 9.77,
+  "early_markers": {
+    "gop": "[GOP] ???: 0000000000000780x0000000000000438 bpp=0000000000000020 pitch=0000000000001E00 fb=",
+    "mode": "[BOOT] Mode: 32-bit i386"
+  }
+}
