@@ -2429,7 +2429,7 @@ static const hs_app_layout_spec_t g_app_layout_specs[] = {
     { HS_APP_EDITOR,   "Editor",         820, 560, 600, 400, HS_FS_BIT_IMMERSIVE,                   1 },
     { HS_APP_TASK,     "Task Manager",   680, 480, 560, 360, 0,                                      1 },
     { HS_APP_IMAGE,    "Image",          680, 520, 400, 300, HS_FS_BIT_CONTENT,                     1 },
-    { HS_APP_VIEWER,   "Viewer",         600, 480, 420, 320, HS_FS_BIT_CONTENT,                     1 },
+    { HS_APP_VIEWER,   "Viewer",         600, 480, 420, 320, HS_FS_BIT_IMMERSIVE,                  1 },
     { HS_APP_DEVMGR,   "Device Manager", 720, 520, 600, 400, 0,                                      1 },
     { HS_APP_DISKMGR,  "Disk Manager",   720, 540, 600, 400, 0,                                      1 },
     { HS_APP_LOGVIEW,  "Log Viewer",     780, 540, 600, 400, HS_FS_BIT_IMMERSIVE,                   1 },
@@ -2492,6 +2492,10 @@ hs_window_t *hs_window_create_inner(hs_window_type_t type, const char *title,
     win->min_height = hs_sy(200);
     win->type = type;
     win->state = HS_WINDOW_STATE_NORMAL;
+    win->fullscreen_mode = HS_FS_NONE;
+    win->fs_restore_x = win->fs_restore_y = 0;
+    win->fs_restore_w = win->fs_restore_h = 0;
+    win->fs_restore_state = HS_WINDOW_STATE_NORMAL;
     win->surface = 0;
     win->surface_w = win->surface_h = 0;
     win->content_dirty = 1;
@@ -2650,10 +2654,148 @@ void hs_window_hide(hs_window_t *win)
     win->visible = 0;
 }
 
+/* ============================================================================
+ * 全屏（L6）：与工作区最大化分离
+ *
+ * 几何约定：x=0, y=-标题栏高度(26 DIP), w=screen_w, h=screen_h+26。
+ * 窗口 surface 的 0..25 行落在屏幕外，应用内容仍按 w->y+26 起算，
+ * 因此客户区从屏幕 y=0 开始；标题栏/圆角/阴影在全屏态不绘制。
+ * ========================================================================== */
+static void hs_close_desktop_overlays(void);
+
+static int hs_fs_mode_bit(hs_fullscreen_mode_t mode)
+{
+    if (mode == HS_FS_IMMERSIVE) return HS_FS_BIT_IMMERSIVE;
+    if (mode == HS_FS_CONTENT) return HS_FS_BIT_CONTENT;
+    return 0;
+}
+
+int hs_window_set_fullscreen(hs_window_t *win, hs_fullscreen_mode_t mode)
+{
+    if (!win || win->id < 0 || win->type != HS_WINDOW_FLOATING) return 0;
+    if (win->state == HS_WINDOW_STATE_FULLSCREEN) return 0;
+    int bit = hs_fs_mode_bit(mode);
+    if (!bit) return 0;
+    if (!win->layout_spec || !(win->layout_spec->fullscreen_modes & (unsigned)bit))
+        return -1;
+
+    /* P1 约束：同一时刻只允许一个全屏窗口。切换焦点窗口全屏时先退出旧的。 */
+    hs_window_t *prev_fs = hs_window_get_fullscreen();
+    if (prev_fs && prev_fs != win) hs_window_exit_fullscreen(prev_fs);
+    hs_close_desktop_overlays();
+
+    /* 保存普通矩形；若当前是最大化，退出全屏要回到最大化，而不是普通窗口。 */
+    if (win->state == HS_WINDOW_STATE_MAXIMIZED) {
+        win->fs_restore_state = HS_WINDOW_STATE_MAXIMIZED;
+        win->fs_restore_x = win->prev_x;
+        win->fs_restore_y = win->prev_y;
+        win->fs_restore_w = win->prev_w;
+        win->fs_restore_h = win->prev_h;
+    } else {
+        win->fs_restore_state = HS_WINDOW_STATE_NORMAL;
+        win->fs_restore_x = win->x;
+        win->fs_restore_y = win->y;
+        win->fs_restore_w = win->width;
+        win->fs_restore_h = win->height;
+    }
+
+    win->anim_dur = 0;
+    win->dragging = 0;
+    /* 全屏直接画主缓冲，释放普通窗口的离屏 surface，避免 kheap 同时背两块大图。 */
+    if (win->surface) { kfree(win->surface); win->surface = 0; }
+    win->surface_w = win->surface_h = 0;
+    int fs_top = hs_sy(26);
+    win->x = 0;
+    win->y = -fs_top;
+    win->width = g_shell.screen_width;
+    win->height = g_shell.screen_height + fs_top;
+    win->state = HS_WINDOW_STATE_FULLSCREEN;
+    win->fullscreen_mode = mode;
+    win->content_dirty = 1;
+
+    /* 直接接管焦点并置顶；不复用 hs_window_focus()，避免列布局把窗口滚回列位置。 */
+    for (int i = 0; i < g_wm.window_count; i++) g_wm.windows[i].focus = 0;
+    win->focus = 1;
+    g_wm.focus_window = win->id;
+    hs_window_raise(win);
+
+    vga_printf("[WM] fullscreen enter id=%d mode=%s rect=%dx%d restore=%s\n",
+               win->id, mode == HS_FS_CONTENT ? "content" : "immersive",
+               win->width, win->height,
+               win->fs_restore_state == HS_WINDOW_STATE_MAXIMIZED ? "maximized" : "normal");
+    return 1;
+}
+
+void hs_window_exit_fullscreen(hs_window_t *win)
+{
+    if (!win || win->id < 0 || win->state != HS_WINDOW_STATE_FULLSCREEN) return;
+    hs_fullscreen_mode_t old = win->fullscreen_mode;
+
+    if (win->fs_restore_state == HS_WINDOW_STATE_MAXIMIZED) {
+        win->state = HS_WINDOW_STATE_MAXIMIZED;
+        win->x = 0;
+        win->y = HS_PANEL_HEIGHT;
+        win->width = g_shell.screen_width;
+        win->height = g_shell.screen_height - HS_PANEL_HEIGHT * 2;
+    } else {
+        win->state = HS_WINDOW_STATE_NORMAL;
+        win->x = win->fs_restore_x;
+        win->y = win->fs_restore_y;
+        win->width = win->fs_restore_w;
+        win->height = win->fs_restore_h;
+    }
+    win->fullscreen_mode = HS_FS_NONE;
+    win->content_dirty = 1;
+    vga_printf("[WM] fullscreen exit id=%d mode=%s rect=%dx%d state=%s\n",
+               win->id, old == HS_FS_CONTENT ? "content" : "immersive",
+               win->width, win->height,
+               win->state == HS_WINDOW_STATE_MAXIMIZED ? "maximized" : "normal");
+}
+
+int hs_window_toggle_fullscreen(hs_window_t *win)
+{
+    if (!win) return 0;
+    if (win->state == HS_WINDOW_STATE_FULLSCREEN) {
+        hs_window_exit_fullscreen(win);
+        return 1;
+    }
+    if (!win->layout_spec || win->layout_spec->fullscreen_modes == 0) return -1;
+    /* 内容型优先：Image 这类纯画布窗口默认进内容全屏；
+     * 其余有沉浸资格的应用进沉浸全屏。 */
+    hs_fullscreen_mode_t mode =
+        (win->layout_spec->fullscreen_modes & HS_FS_BIT_CONTENT)
+            ? HS_FS_CONTENT : HS_FS_IMMERSIVE;
+    return hs_window_set_fullscreen(win, mode);
+}
+
+hs_window_t *hs_window_get_fullscreen(void)
+{
+    for (int zi = g_wm.z_count - 1; zi >= 0; zi--) {
+        int id = g_wm.z_order[zi];
+        if (id < 0 || id >= g_wm.window_count) continue;
+        hs_window_t *w = &g_wm.windows[id];
+        if (w->visible && w->state == HS_WINDOW_STATE_FULLSCREEN)
+            return w;
+    }
+    return 0;
+}
+
+int hs_window_fullscreen_active(void)
+{
+    return hs_window_get_fullscreen() != 0;
+}
+
+/* 供 hsinput 的 ESC→shell 快捷入口判断：全屏时 ESC 必须留给桌面退出全屏。 */
+int hpdesk_fullscreen_active(void)
+{
+    return hs_window_fullscreen_active();
+}
+
 /* 最大化/还原 */
 void hs_window_maximize(hs_window_t *win)
 {
     if (!win || win->type != HS_WINDOW_FLOATING) return;
+    if (win->state == HS_WINDOW_STATE_FULLSCREEN) hs_window_exit_fullscreen(win);
     win->prev_x = win->x;
     win->prev_y = win->y;
     win->prev_w = win->width;
@@ -2667,7 +2809,12 @@ void hs_window_maximize(hs_window_t *win)
 
 void hs_window_restore(hs_window_t *win)
 {
-    if (!win || win->state != HS_WINDOW_STATE_MAXIMIZED) return;
+    if (!win) return;
+    if (win->state == HS_WINDOW_STATE_FULLSCREEN) {
+        hs_window_exit_fullscreen(win);
+        return;
+    }
+    if (win->state != HS_WINDOW_STATE_MAXIMIZED) return;
     win->x = win->prev_x;
     win->y = win->prev_y;
     win->width = win->prev_w;
@@ -2679,6 +2826,7 @@ void hs_window_restore(hs_window_t *win)
 void hs_window_minimize(hs_window_t *win)
 {
     if (!win || win->type != HS_WINDOW_FLOATING) return;
+    if (win->state == HS_WINDOW_STATE_FULLSCREEN) hs_window_exit_fullscreen(win);
     win->state = HS_WINDOW_STATE_MINIMIZED;
     win->visible = 0;
     win->focus = 0;
@@ -2689,6 +2837,10 @@ void hs_window_minimize(hs_window_t *win)
 void hs_window_toggle_maximize(hs_window_t *win)
 {
     if (!win || win->type != HS_WINDOW_FLOATING) return;
+    if (win->state == HS_WINDOW_STATE_FULLSCREEN) {
+        hs_window_exit_fullscreen(win);
+        return;
+    }
     if (win->state == HS_WINDOW_STATE_MAXIMIZED)
         hs_window_restore(win);
     else
@@ -3472,8 +3624,10 @@ void hs_window_render_all(void)
             }
         }
 
-        /* V0.57.0: 投影(仅浮动窗口, 最大化/面板不画) */
-        if (w->type == HS_WINDOW_FLOATING && w->state != HS_WINDOW_STATE_MAXIMIZED) {
+        /* V0.57.0: 投影(仅普通浮动窗口; 最大化/全屏/面板不画) */
+        if (w->type == HS_WINDOW_FLOATING &&
+            w->state != HS_WINDOW_STATE_MAXIMIZED &&
+            w->state != HS_WINDOW_STATE_FULLSCREEN) {
             hs_window_shadow(w);
             hs_window_outer_highlight(w);
         }
@@ -3485,7 +3639,9 @@ void hs_window_render_all(void)
            同一条矢量圆角路径，半径只差 1，所以弧段与直边粗细一致、首尾闭合，
            不会出现「直边粗、弧段细」或「角上露壁纸缝」。 */
         int wrc = 0;
-        if (w->type == HS_WINDOW_FLOATING && w->state != HS_WINDOW_STATE_MAXIMIZED)
+        if (w->type == HS_WINDOW_FLOATING &&
+            w->state != HS_WINDOW_STATE_MAXIMIZED &&
+            w->state != HS_WINDOW_STATE_FULLSCREEN)
             wrc = hs_window_corner_radius(w);
         /* V0.59.11: 内容画进窗口自己的 ARGB surface, 帧末再合成到屏幕。
          * 底色用"带 alpha 的圆角"写入 —— 圆角外必须真透明, 合成时才透出壁纸。 */
@@ -3506,7 +3662,10 @@ void hs_window_render_all(void)
         }
 
         uint64_t se0 = hs_rdtsc();
-        void *tsurf = hs_window_surface_ensure(w);
+        /* L6: 全屏窗口不分配 1920x1106 的离屏 surface(8.5MB, kheap 会 OOM),
+         * 直接画主缓冲；全屏本身已覆盖整屏，不需要离屏裁剪。 */
+        void *tsurf = (w->state == HS_WINDOW_STATE_FULLSCREEN)
+                      ? 0 : hs_window_surface_ensure(w);
         g_cyc_surfens += hs_rdtsc() - se0;
         if (tsurf && !w->content_dirty) {
             /* 内容没变: 直接贴上一帧的 surface, 跳过 memset + 全部绘制 */
@@ -3572,13 +3731,16 @@ void hs_window_render_all(void)
               g_cyc_bgfill += hs_rdtsc() - b0; }
             hs_target_begin(tsurf, w->width, w->height, w->x, w->y);
         } else {
+            /* L6: 直绘主缓冲时必须先清掉上一阶段(壁纸脏区/面板)遗留的裁剪区,
+             * 否则全屏窗口的背景会被裁成一小块甚至完全画不出来。 */
+            hs_clip_disable();
             if (wrc > 0) hs_fill_round_rect_aa(w->x, w->y, w->width, w->height, wrc, w->bg_color);
             else hs_fill_rect(w->x, w->y, w->width, w->height, w->bg_color);
         }
 
-        /* 标题栏（浮动窗口） */
+        /* 标题栏（普通/最大化浮动窗口；全屏不画标题栏） */
         uint64_t tt0 = hs_rdtsc();
-        if (w->type == HS_WINDOW_FLOATING) {
+        if (w->type == HS_WINDOW_FLOATING && w->state != HS_WINDOW_STATE_FULLSCREEN) {
             /* 标题栏高度跟随 DPI: 内容已按窗口尺寸放大, 标题栏若留 24 物理像素,
              * 125% 下相对就变窄, 标题与按钮会挤到一起。 */
             int th = hs_sy(24);
@@ -3605,10 +3767,14 @@ void hs_window_render_all(void)
             uint32_t tb_fg = g_shell.colors.window_fg;
             int by = w->y + hs_sy(5);
             int bw24 = hs_sx(24), bh20 = hs_sy(20);
+            int cfs = w->x + w->width - hs_sx(92);
             int cmin = w->x + w->width - hs_sx(68);
             int cmax = w->x + w->width - hs_sx(44);
             int cclo = w->x + w->width - hs_sx(20);
+            int can_fs = (w->layout_spec && w->layout_spec->fullscreen_modes != 0);
             int mx = g_shell.mouse_x, my = g_shell.mouse_y;
+            int hov_fs = can_fs && (my >= w->y && my < w->y + th &&
+                           mx >= cfs && mx < cfs + bw24);
             int hov_min = (my >= w->y && my < w->y + th &&
                            mx >= cmin && mx < cmin + bw24);
             int hov_max = (my >= w->y && my < w->y + th &&
@@ -3616,6 +3782,9 @@ void hs_window_render_all(void)
             int hov_clo = (my >= w->y && my < w->y + th &&
                            mx >= cclo && mx < cclo + bw24);
             /* 悬停底色(关闭键红色) */
+            if (hov_fs)
+                hs_fill_rounded_rect(cfs, w->y + hs_sy(2), bw24, bh20, hs_sx(4),
+                                        g_shell.colors.panel_bg);
             if (hov_min)
                 hs_fill_rounded_rect(cmin, w->y + hs_sy(2), bw24, bh20, hs_sx(4),
                                         g_shell.colors.panel_bg);
@@ -3625,6 +3794,19 @@ void hs_window_render_all(void)
             if (hov_clo)
                 hs_fill_rounded_rect(cclo, w->y + hs_sy(2), bw24, bh20, hs_sx(4), 0xE5484D);
             uint32_t btnc = hov_clo ? 0xFFFFFF : tb_fg;
+            /* 全屏: 四角括号 */
+            if (can_fs) {
+                int fx = cfs + hs_sx(6), fy = by + hs_sy(2);
+                int fl = hs_sx(5), ft = hs_sy(1);
+                hs_fill_rect(fx, fy, fl, ft, btnc);
+                hs_fill_rect(fx, fy, ft, fl, btnc);
+                hs_fill_rect(fx + hs_sx(6) - fl, fy, fl, ft, btnc);
+                hs_fill_rect(fx + hs_sx(6) - ft, fy, ft, fl, btnc);
+                hs_fill_rect(fx, fy + hs_sy(10) - ft, fl, ft, btnc);
+                hs_fill_rect(fx, fy + hs_sy(10) - fl, ft, fl, btnc);
+                hs_fill_rect(fx + hs_sx(6) - fl, fy + hs_sy(10) - ft, fl, ft, btnc);
+                hs_fill_rect(fx + hs_sx(6) - ft, fy + hs_sy(10) - fl, ft, fl, btnc);
+            }
             /* 最小化: 水平粗线 */
             hs_fill_rect(cmin + hs_sx(6), by + hs_sy(6), hs_sx(11), hs_sy(2), btnc);
             /* 最大化: 方框; 已最大化时画双层表示还原 */
@@ -3644,19 +3826,22 @@ void hs_window_render_all(void)
         }
         g_cyc_title += hs_rdtsc() - tt0;
 
-        /* 边框 */
+        /* 边框（全屏不画，避免屏幕四周出现 1px 边框） */
         { uint64_t bd0 = hs_rdtsc();
-        uint32_t border = w->focus ?
-                          g_shell.colors.accent : w->border_color;
-        if (wrc > 0)
-            hs_stroke_round(w->x, w->y, w->width, w->height, wrc, border);
-        else
-            hs_draw_rect(w->x, w->y, w->width, w->height, border);
+        if (w->state != HS_WINDOW_STATE_FULLSCREEN) {
+            uint32_t border = w->focus ?
+                              g_shell.colors.accent : w->border_color;
+            if (wrc > 0)
+                hs_stroke_round(w->x, w->y, w->width, w->height, wrc, border);
+            else
+                hs_draw_rect(w->x, w->y, w->width, w->height, border);
+        }
         g_cyc_border += hs_rdtsc() - bd0; }
 
-        /* 标题（跟随主题前景色） */
+        /* 标题（跟随主题前景色；全屏不画标题） */
         uint64_t tt2 = hs_rdtsc();
-        if (w->type != HS_WINDOW_POPUP || w->title[0]) {
+        if (w->state != HS_WINDOW_STATE_FULLSCREEN &&
+            (w->type != HS_WINDOW_POPUP || w->title[0])) {
             void *fb = hs_get_framebuffer();
             uint32_t tc = g_shell.colors.window_fg;
             int tx = w->x + 8;
@@ -5032,6 +5217,9 @@ static __attribute__((unused)) int hs_dirty_intersects(int x, int y, int w, int 
 
 void hs_panel_render_all(void)
 {
+    /* L6: 有全屏窗口时隐藏顶栏、灵动岛、Dock、桌面时钟、天气与侧栏。
+     * 面板状态本身不改，退出全屏后原样恢复。 */
+    if (hs_window_fullscreen_active()) return;
     /* 按层级顺序渲染所有启用的面板（顶部面板优先，避免累积corruption）
      * 控制中心是常驻侧栏，绘制在窗口之上，见 hpdesk_render */
     int order[] = {
@@ -6975,6 +7163,15 @@ static int g_cc_page = 0;
 /* 控制中心默认收起, 由顶栏右上角齿轮切换 */
 static int g_cc_open = 0;
 
+/* L6: 进入全屏时收起所有桌面浮层，避免它们在全屏画面上残留或拦截退出后的第一次点击。 */
+static void hs_close_desktop_overlays(void)
+{
+    g_ctx.open = 0;
+    g_cc_open = 0;
+    g_power_menu_open = 0;
+    g_battery_panel_open = 0;
+}
+
 #define CC_RAIL_W 104        /* 导航栏宽度 */
 #define CC_PAD    16         /* 内容区内边距 */
 
@@ -7808,6 +8005,9 @@ void hpdesk_handle_click(int x, int y)
         return;
     }
 
+    /* 全屏时系统栏已隐藏：跳过配色面板/侧栏/Dock 等桌面层命中，
+     * 只保留窗口内容层（以及上方已经处理过的控制中心 OVERLAY）。 */
+    if (!hs_window_fullscreen_active()) {
     /* V0.55.0: 桌面配色面板优先接管点击 */
     if (hs_color_panel_handle_click(x, y)) return;
 
@@ -7891,6 +8091,8 @@ void hpdesk_handle_click(int x, int y)
             }
         }
         return;
+    }
+
     }
 
     /* 点击窗口内容 → 提升到最顶层并获得焦点（按 z 序取最顶层命中窗口） */
@@ -8741,6 +8943,9 @@ void hpdesk_mouse_down(int x, int y)
     }
     /* 候选浮层浮在窗口之上，必须先于顶栏/窗口命中消费，否则会穿透。 */
     if (hs_ime_click(x, y)) return;
+    /* L6: 全屏时系统栏与标题栏均隐藏；按下只作为窗口内容层点击，
+     * 顶栏齿轮/电池、Dock、侧栏和窗口拖拽都不参与命中。 */
+    if (hs_window_fullscreen_active()) return;
     /* 顶栏右上角齿轮 = 控制中心开关。齿轮是从右数第二个图标(power 最右)。
      * 命中区必须跟 hs_top_bar_render 里同一套几何算, 否则缩放后点不中。 */
     {
@@ -8865,11 +9070,19 @@ void hpdesk_mouse_down(int x, int y)
                 }
             }
 
-            /* V0.13.16: 标题栏三按钮: 最小化/最大化/关闭 (无背景) */
+            /* V0.13.16: 标题栏按钮: 全屏/最小化/最大化/关闭 (无背景) */
             int bw24 = hs_sx(24);
+            int fs_x = w->x + w->width - hs_sx(92);
             int min_x = w->x + w->width - hs_sx(68);
             int max_x = w->x + w->width - hs_sx(44);
             int close_x = w->x + w->width - hs_sx(20);
+            if (w->layout_spec && w->layout_spec->fullscreen_modes != 0 &&
+                x >= fs_x && x <= fs_x + bw24) {
+                int r = hs_window_toggle_fullscreen(w);
+                if (r < 0)
+                    hs_notification_send("Fullscreen", "This app has no fullscreen mode", 1, 3000);
+                return;
+            }
             if (x >= min_x && x <= min_x + bw24) {
                 hs_window_minimize(w);
                 return;
@@ -10021,6 +10234,26 @@ void hpdesk_handle_key(int key)
 
     if (g_shell.launcher_visible) {
         hs_launcher_handle_key(key);
+        return;
+    }
+
+    /* L6: 全屏优先消费 Esc；F8 切换焦点窗口全屏（不复用 F11）。 */
+    {
+        hs_window_t *fsw = hs_window_get_fullscreen();
+        if (fsw && (key == 27 || key == 0x01)) {
+            hs_window_exit_fullscreen(fsw);
+            return;
+        }
+    }
+    if (key == 0x42) {  /* F8 */
+        hs_window_t *foc = hs_window_get_focused();
+        if (!foc) {
+            hs_notification_send("Fullscreen", "No focused window", 1, 2500);
+            return;
+        }
+        int r = hs_window_toggle_fullscreen(foc);
+        if (r < 0)
+            hs_notification_send("Fullscreen", "This app has no fullscreen mode", 1, 3000);
         return;
     }
 
@@ -11974,6 +12207,8 @@ void hpdesk_update_wheel(int wheel)
 {
     /* 应用窗口滚动优先(系统工具/终端等), 否则保留 UI 缩放 */
     if (!hs_systools_handle_wheel(wheel)) hs_apps_handle_wheel(wheel);
+    /* L6: 全屏下隐藏侧栏，滚轮不进入侧栏/桌面缩放。 */
+    if (hs_window_fullscreen_active()) return;
     /* V0.55: 侧栏滚动 (指针在侧栏内且内容溢出时消费) */
     if (hs_sidebar_handle_wheel(wheel)) return;
     /* 列布局: 指针在顶栏/桌面空白处时, 滚轮横滚列; 指针压在窗口上仍交给应用。 */

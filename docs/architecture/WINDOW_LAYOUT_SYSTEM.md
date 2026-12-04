@@ -2,7 +2,7 @@
 title: WINDOW_LAYOUT_SYSTEM
 status: active
 sys_version: 0.63.0
-updated: 2026-12-03
+updated: 2026-12-04
 owner: architecture
 source_of_truth: 本文（布局策略）+ VISUAL_SPEC.md（视觉数值）+ kernel/shared/desktop/hs_ui.h（现状实现）
 supersedes: null
@@ -596,9 +596,11 @@ hs_ui_hit_result_t hit = hs_ui_hit(root, &layout, mouse_x, mouse_y);
 | Device/Disk/Log 迁移 | L5 已完成：`st_u()/st_content()/st_dev_tab_rect()` 统一几何，绘制与命中共源 |
 | Image/Viewer 迁移 | L5 已完成：`VC(v)=hs_ui_sx(v)`，删除 `v_base_w`；FIT 等比、文本滚动和最小尺寸已取证 |
 | 窗口 surface 位图绘制 | L5 通用修复：RGBA blit 写入 surface 缓冲并改为帧缓冲字节序，修复空白与红蓝互换 |
-| 全屏模式与恢复 | 未开始（仅有枚举），见 L6 |
+| 全屏模式与恢复 | L6 已完成：`IMMERSIVE/CONTENT` 两态、`restore_rect/state`、系统栏隐藏/恢复、`F8`/`Esc`、标题栏第 4 按钮、单全屏约束；Terminal/Image/Viewer 已运行时取证 |
+| 内容全屏 OVERLAY | L6 已完成：内容全屏不常驻工具栏，鼠标到屏幕上缘临时显示文件名与退出提示，3 秒无移动自动隐藏 |
 | 布局矩阵门禁 | 未开始，见 L7 |
 | L5 证据 | `docs/status/evidence-window-layout-l5-2026-12-04/` |
+| L6 证据 | `docs/status/evidence-window-layout-l6-2026-12-04/` |
 
 ---
 

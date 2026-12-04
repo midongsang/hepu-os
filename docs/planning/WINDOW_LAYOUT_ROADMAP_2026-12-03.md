@@ -50,10 +50,10 @@ supersedes: null
 | Image/Viewer 布局 | L5 完成：删除 `v_base_w`，字号/边距/行高改走 `hs_ui_sx`；FIT 等比与 PgDn 滚动已验证 | `hs_apps.c`；680×520、400×300、600×480、420×320 截图 |
 | 窗口 surface 位图 | L5 通用修复：RGBA blit 写 surface 缓冲并改为 `0xXXBBGGRR` 字节序 | `gfx64.c`；修复 PNG 空白与红蓝互换 |
 | 尺寸分级/滚动/折叠 | L1 具备能力；Task Manager 已接入 COMPACT 折叠 | `hs_ui_classify_width/height`、`hs_ui_set_scroll` |
-| 全屏状态/恢复 | 未实现，仅 `HS_WINDOW_STATE_FULLSCREEN` 枚举 | 本文 L6 |
+| 全屏状态/恢复 | L6 完成：IMMERSIVE/CONTENT、普通/最大化恢复、系统栏隐藏、F8/Esc 与标题栏按钮 | `hpdesk.c` / `hs_apps.c`；证据 `docs/status/evidence-window-layout-l6-2026-12-04/` |
 | 布局矩阵门禁 | 未实现 | 本文 L7 |
-| 统一门禁 | L5 改动后再次完整运行 `[7/7] GATE: PASS` | `docs/status/evidence-window-layout-l5-2026-12-04/gate.log` |
-| 远端推送 | L4 已推送 `30c66c8`；L5 随本批次提交推送 | `main -> main` |
+| 统一门禁 | L6 改动后再次完整运行 `[7/7] GATE: PASS` | `docs/status/evidence-window-layout-l6-2026-12-04/gate.log` |
+| 远端推送 | L4 已推送 `30c66c8`；L5 推送 `d101274`；L6 随本批次提交推送 | `main -> main` |
 
 ### 1.1 本轮实施进度（2026-12-04）
 
@@ -66,9 +66,13 @@ supersedes: null
 - **L5 系统工具**：`hs_systools64.c` 删除 `ST_BASE_DEV_W/H`、`ST_BASE_DISK_W/H`、`ST_BASE_LOG_W/H`、`st_dev_sc/st_disk_sc/st_log_sc` 与 `SD/SK/SL`；新增 `st_u(v)=hs_ui_sx(v)`、`st_content()`、`st_dev_tab_rect()`。Device 三标签绘制与命中共用 `st_dev_tab_rect()`，文字按实际宽度居中；Disk 按钮圆角/文字偏移/字号全部 DPI 化；点击入口先判断 `st_content()`。运行时验证 Device 720×520/最大化/还原/600×400、Disk 720×540/600×400 与 Mount 点击、Log 780×540。
 - **L5 Image/Viewer**：`hs_apps.c` 删除 `v_base_w` 与旧比例公式，改为 `v_u(v)=hs_ui_sx(v)` 与 `#define VC(v) v_u(v)`。Image 默认 680×520、最小 400×300 下 `wallpaper-1.png` 等比居中（384×216），无拉伸；Viewer 默认 600×480 显示 60 行文本第 1–26 行，`PgDn` 翻到第 27 行，最小 420×320 字号不变、可见行数减少。
 - **L5 通用渲染修复**：`gfx64_blit_rgba()` 在窗口 surface 渲染时改用 `g_rt_buf/g_rt_w/g_rt_h` 并减去 `g_rt_ox/g_rt_oy`，修复 PNG 解码成功但窗口空白；RGBA 与 opaque 两条路径的像素写入改为 `0xFF000000 | R | G<<8 | B<<16`，匹配帧缓冲 `0xXXBBGGRR` 内存布局，修复红蓝互换。
+- **L6 全屏**：新增 `hs_fullscreen_mode_t`（NONE/IMMERSIVE/CONTENT）、窗口 `fullscreen_mode` 与 `fs_restore_*`；`hs_window_set_fullscreen()` 保存普通/最大化状态、释放窗口 surface 并整屏直绘，`hs_window_exit_fullscreen()` 精确恢复；`hs_window_toggle_fullscreen()` 内容型优先，`hs_window_get_fullscreen()` 按 z 序取顶层。同一时刻只允许一个全屏窗口，进入时收起控制中心/电源菜单/电池面板/右键菜单。全屏时跳过投影/圆角/标题栏/边框/标题，隐藏顶栏、灵动岛、Dock、时钟、天气、侧栏；鼠标按下降级为内容层，滚轮不进入侧栏缩放。
+- **L6 输入与入口**：`hpdesk_handle_key()` 全屏优先消费 `Esc`，`F8` 切换焦点窗口全屏；标题栏新增第 4 个全屏按钮（`right-92`，仅策略表有全屏位时绘制/可点）。`kernel/arch/x86_64/hsinput.c` 在全屏时不再把 `Esc` 截给 `shell64_run()`，否则永远退不出全屏。
+- **L6 应用层**：`hs_viewer_render()` 识别 FULLSCREEN/CONTENT：内容全屏按窗口宽高 FIT 并居中，不拉伸，不画文件名；鼠标到屏幕上缘显示文件名与 `F8 / Esc: exit full screen`，3 秒无移动自动隐藏。Viewer 文本沉浸全屏跳过文件名、正文从屏幕 y=0 起排，状态栏仍在底部。
+- **L6 取证**：`docs/status/evidence-window-layout-l6-2026-12-04/` 收录 Terminal 普通/全屏/恢复、标题栏按钮、最大化→全屏→最大化，Image 内容全屏/OVERLAY/自动隐藏/恢复，Viewer 沉浸全屏/恢复，以及门禁、主机测试、32/64 构建日志。
 - **取证**：`docs/status/evidence-window-layout-2026-12-03/` 收录 L1–L3 Settings/Files 截图；`docs/status/evidence-window-layout-l4-2026-12-03/` 收录 Task Manager 默认/最小/最大化与 Editor 默认/宽/最小截图；`docs/status/evidence-window-layout-l5-2026-12-04/` 收录 Device/Disk/Log、Image/Viewer、32 位启动截图与门禁、主机测试、构建日志。
 - **视觉检查**：Task Manager 560 宽时 PRIO/CORE/TIME 折叠且五列铺满；最大化后八列展开、字号不变。Editor 从 600 到 1102 宽字号和行高不变，只增加右侧空白。Device 从 720×520 最大化再还原字号不变；Disk 最小 600×400 下三按钮仍完整且可点击；Image 400×300 下保持 16:9；Viewer 420×320 下字号不变、只减少行数。
-- **未完成**：Settings 其余页签尚未全部走 box；Files 的列表行/滚动仍由 `f_scroll` 管理；Terminal caret 仍有 1 处 `hs_win_k`；全屏 API 未开始；矩阵脚本未创建。Log Viewer 因当前 klog 仅 7 行，长日志滚动未做运行时验收。
+- **未完成**：Settings 其余页签尚未全部走 box；Files 的列表行/滚动仍由 `f_scroll` 管理；Terminal caret 仍有 1 处 `hs_win_k`；L7 的 `audit_ui_layout.py`、`window_layout_matrix.sh` 与 1080p/1440p/4K × 100/125/150/200% 矩阵尚未创建。Log Viewer 因当前 klog 仅 7 行，长日志滚动未做运行时验收。L6 运行时取证为 64 位；32 位完成构建与门禁，但当前 QEMU 的 USB tablet 事件未在 32 位桌面命中窗口，32 位全屏交互未运行时验收。
 
 ---
 
@@ -103,7 +107,7 @@ supersedes: null
 | **L3** | **参考路径完成** | Settings/Files 参考迁移 | Settings 全部页签走 box；Files 树+列表+滚动走 box；`SETK/f_sc` 退居兼容 | L1+L2 | Appearance 几何/色板与 Files 分栏已同源；其余页签与列表滚动待迁 |
 | **L4** | **完成（2026-12-03）** | Task Manager + Editor 迁移 | 表格列策略、滚动、Editor gutter/正文/工具栏换行；删除 `MC/e_sc` | L3 | Task 默认/560 最小/最大化与 Editor 600/820/1102 宽截图已完成；`MC/e_sc` 已删除；证据见 [evidence-window-layout-l4-2026-12-03](../status/evidence-window-layout-l4-2026-12-03/README.md) |
 | **L5** | **P1** | Image/Viewer + 系统工具迁移 | 图片 FIT、文本滚动、Device/Disk/Log 表格列；删除 `VC/SD/SK/SL` | L3 | FIT 不变形；日志滚动到底；系统工具无横向裁切 |
-| **L6** | **P1** | 全屏模式 | `hs_window_set_fullscreen` / `exit_fullscreen`；IMMERSIVE/CONTENT；系统栏隐藏/恢复；Terminal+Image 代表 | L4 或 L5 至少一个稳定 | 普通→全屏→普通、最大化→全屏→最大化；系统栏恢复；Esc 退出 |
+| **L6** | **完成（2026-12-04）** | 全屏模式 | `hs_window_set_fullscreen` / `exit_fullscreen`；IMMERSIVE/CONTENT；系统栏隐藏/恢复；Terminal+Image 代表 | L4 或 L5 至少一个稳定 | 普通→全屏→普通、最大化→全屏→最大化；系统栏恢复；Esc 退出；证据见 [evidence-window-layout-l6-2026-12-04](../status/evidence-window-layout-l6-2026-12-04/README.md) |
 | **L7** | **P1** | 静态门禁与矩阵 | `audit_ui_layout.py`；`window_layout_matrix.sh`；`hs_win_k` 应用调用清零；证据目录 | L3–L6 | 应用代码 `hs_win_k`=0；矩阵全绿；统一门禁接入布局审计 |
 | **L8** | **P2** | 紧凑布局与打磨 | COMPACT 导航折叠、工具栏换行、4K/200% 压测、OVERLAY 控制条细节 | L7 | 最小尺寸/最大窗口/4K 无溢出；不出现字号缩放回归 |
 
@@ -184,7 +188,7 @@ supersedes: null
 
 ### 波次 C：全屏与收口（P1）
 
-**C1. L6 全屏**
+**C1. L6 全屏（2026-12-04 已完成）**
 
 - 增加 `hs_fullscreen_mode_t`（NONE/IMMERSIVE/CONTENT）和 `fullscreen_mode` 字段。
 - 实现：

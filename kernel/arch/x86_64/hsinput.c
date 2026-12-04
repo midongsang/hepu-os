@@ -240,7 +240,8 @@ void hs_input_poll(void)
         if (key != 0) {  /* V0.13.8 P5: 0=扩展键前缀已消费 */
             if (hs_ime_handle_key(key, mod)) return;
             if (hs_handle_shortcut(key, mod)) return;
-            if (key == 27) {
+            extern int hpdesk_fullscreen_active(void);
+            if (key == 27 && !hpdesk_fullscreen_active()) {
                 shell64_run();
                 return;
             }
@@ -253,7 +254,8 @@ void hs_input_poll(void)
         if (key != 0) {
             if (hs_ime_handle_key(key, mod)) return;
             if (hs_handle_shortcut(key, mod)) return;
-            if (key == 27) {
+            extern int hpdesk_fullscreen_active(void);
+            if (key == 27 && !hpdesk_fullscreen_active()) {
                 shell64_run();
                 return;
             }
