@@ -3234,6 +3234,14 @@ static void v_handle_key(int key)
     if (v_scroll > max_scroll) v_scroll = max_scroll;
 }
 
+int hs_viewer_overlay_active(void)
+{
+    extern uint64_t pit64_get_ms(void);
+    hs_window_t *fs = hs_window_get_fullscreen();
+    if (!fs || fs->fullscreen_mode != HS_FS_CONTENT) return 0;
+    return pit64_get_ms() < v_fs_overlay_until;
+}
+
 void hs_viewer_render(hs_window_t *w)
 {
     void *fb = gfx64_get_framebuffer();
@@ -3246,13 +3254,20 @@ void hs_viewer_render(hs_window_t *w)
     if (v_is_png && v_png.rgba) {
         if (!fs)
             font64_draw_string(fb, W, H, cx, cy, v_name, g_shell.colors.accent, VC(13));
-        int aw = fs_content ? w->width : w->width - VC(16);
-        int ah = fs_content ? w->height : w->height - VC(52);
+        /* 内容全屏的可见区域就是整块屏幕：全屏窗口 y=-26 只为把标题栏
+         * 移出屏幕，不能用 1106 的窗口高度算 FIT，否则图片底部会被裁掉
+         * 26px、左右留白也会少 20px。 */
+        /* 内容全屏的画布底色用黑，避免 FIT 留白露出浅色窗口底色；
+         * 这不是图片内容，也不是全屏失败。 */
+        if (fs_content)
+            gfx64_fill_rect(0, 0, W, H, 0x000000);
+        int aw = fs_content ? W : w->width - VC(16);
+        int ah = fs_content ? H : w->height - VC(52);
         if (aw < 8 || ah < 8) return;
         int dw = aw, dh = (int)((long)v_png.height * aw / (long)v_png.width);
         if (dh > ah) { dh = ah; dw = (int)((long)v_png.width * ah / (long)v_png.height); }
-        int dx = fs_content ? (w->width - dw) / 2 : w->x + VC(8) + (aw - dw) / 2;
-        int dy = fs_content ? (w->height - dh) / 2 : w->y + VC(44) + (ah - dh) / 2;
+        int dx = fs_content ? (W - dw) / 2 : w->x + VC(8) + (aw - dw) / 2;
+        int dy = fs_content ? (H - dh) / 2 : w->y + VC(44) + (ah - dh) / 2;
         gfx64_blit_rgba(dx, dy, dw, dh, v_png.rgba, (int)v_png.width, (int)v_png.height);
         /* 内容全屏不常驻工具栏；鼠标移到屏幕上缘时临时显示文件名称与退出提示，
          * 3 秒无移动自动隐藏，避免遮挡画面。 */
