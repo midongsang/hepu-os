@@ -429,15 +429,10 @@ static int svc_network_stop(void) { return 0; }
 
 static int svc_audio_start(void)
 {
-#ifdef HEPU_KERNEL_64
-    /* 64 位音频后端桥接在 hsservices.c；统一表是唯一生命周期入口。 */
-    extern int hs_audio_init(void);
-    vga_puts("[SVC] audio service start (backend: hs_audio_init)\n");
-    return hs_audio_init();
-#else
+    /* 后端初始化不在 start 路径：64 位音频后端 hs_audio_init() 仍由桌面阶段
+     * hs_services_init() 调用（IRQ/ext2 之后）。服务表这里只记录状态。 */
     vga_puts("[SVC] audio service start \n");
     return 0;
-#endif
 }
 static int svc_audio_stop(void) { return 0; }
 

@@ -4,9 +4,9 @@
  *
  * 归属说明（2026-11-26 服务层收敛）：本文件不是第二套系统服务注册表。
  * 这里的三个组件是 64 位桌面后端，生命周期不归本文件编排：
- *   - 音频后端桥接(hs_audio_*)：已迁入统一服务表，由 services.c 的
- *     `audio` 服务 start_func 调用 hs_audio_init()，本文件不再在
- *     hs_services_init() 里重复初始化；
+ *   - 音频后端桥接(hs_audio_*)：由本文件 hs_services_init() 在桌面阶段
+ *     初始化（IRQ/ext2 之后）；统一服务表 `audio` 服务的 start 路径
+ *     只记录状态，不在早期启动路径碰后端；
  *   - 进程快照监控(hs_process_monitor_*)：任务管理器数据源，由桌面
  *     事件循环周期 update，不是常驻 daemon；
  *   - 文件监听框架(hs_file_monitor_*)：仅 watch 表框架，无本地 daemon。
@@ -417,8 +417,9 @@ int hs_services_init(void)
 {
     if (services_initialized) return 0;
 
-    /* 音频后端 hs_audio_init() 已迁入统一服务表（services.c `audio`），
-     * 此处不再重复初始化，避免同一后端两条初始化路径。 */
+    /* 音频后端 hs_audio_init() 在桌面阶段（IRQ/ext2 之后）初始化；
+     * 统一服务表 `audio` 服务的 start 路径不碰后端（早期启动）。 */
+    hs_audio_init();
     hs_process_monitor_init();
     hs_file_monitor_init();
 

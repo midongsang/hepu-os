@@ -5,7 +5,8 @@
  *
  * 注意：本头文件暴露的是桌面后端组件，不是平行系统服务注册表；
  * 系统服务生命周期唯一事实源是 kernel/include/services.h +
- * kernel/sched/services.c。音频后端由统一表 `audio` 服务绑定。
+ * kernel/sched/services.c。音频后端在桌面阶段由 hs_services_init() 初始化，
+ * 不在统一表 `audio` 服务的早期 start 路径上。
  * ========================================================================== */
 
 #ifndef HSSERVICES_H
