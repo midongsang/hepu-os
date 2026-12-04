@@ -136,7 +136,8 @@ class Guest:
             if os.path.exists(p):
                 os.remove(p)
         datadir = os.environ.get("QEMU_DATADIR", "")
-        cmd = [qemu, "-m", "512M"]
+        guest_mem = os.environ.get("HEPU_GUEST_MEM", "512M")
+        cmd = [qemu, "-m", guest_mem]
         if datadir:
             cmd += ["-L", datadir]
         cmd += [
