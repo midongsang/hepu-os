@@ -248,6 +248,14 @@ typedef struct {
     int maximizable;
 } hs_app_layout_spec_t;
 
+/* 全屏模式：与“工作区最大化”分离。FULLSCREEN 必须带 IMMERSIVE 或 CONTENT，
+ * 不允许 state=FULLSCREEN 且 mode=NONE 的裸全屏。 */
+typedef enum {
+    HS_FS_NONE = 0,
+    HS_FS_IMMERSIVE,      /* 整屏；保留应用工具栏 */
+    HS_FS_CONTENT         /* 整屏；隐藏应用工具栏，只留临时 OVERLAY */
+} hs_fullscreen_mode_t;
+
 #define HS_FS_BIT_IMMERSIVE (1u << 0)
 #define HS_FS_BIT_CONTENT   (1u << 1)
 
@@ -259,6 +267,11 @@ typedef struct hs_window {
     int min_width, min_height;  /* 物理像素，由策略表 DIP 换算 */
     hs_window_type_t type;
     hs_window_state_t state;
+    hs_fullscreen_mode_t fullscreen_mode;
+    /* 进入全屏前的普通矩形与状态；从最大化进入时 restore_state=MAXIMIZED，
+     * 退出后重新落回工作区最大化。 */
+    int fs_restore_x, fs_restore_y, fs_restore_w, fs_restore_h;
+    hs_window_state_t fs_restore_state;
     char title[64];
     int x, y, width, height;
     int prev_x, prev_y, prev_w, prev_h;  /* 最大化前的位置 */
@@ -535,6 +548,13 @@ void hs_window_show(hs_window_t *win);
 void hs_window_hide(hs_window_t *win);
 void hs_window_maximize(hs_window_t *win);
 void hs_window_restore(hs_window_t *win);
+/* 全屏：按应用策略表资格进入；mode 必须是 IMMERSIVE 或 CONTENT。
+ * 返回 1=已进入，0=已在全屏/无效，-1=该应用无此全屏资格。 */
+int hs_window_set_fullscreen(hs_window_t *win, hs_fullscreen_mode_t mode);
+void hs_window_exit_fullscreen(hs_window_t *win);
+int hs_window_toggle_fullscreen(hs_window_t *win);
+hs_window_t *hs_window_get_fullscreen(void);
+int hs_window_fullscreen_active(void);
 void hs_window_raise(hs_window_t *win);
 void hs_scrollbar_draw(int x, int track_y, int track_h, int offset, int max_scroll);
 void hs_window_lower(hs_window_t *win);

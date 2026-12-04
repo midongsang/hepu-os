@@ -1258,6 +1258,9 @@ static int v_is_png = 0;
 
 static int v_len = 0;
 static int v_scroll = 0;
+/* 内容全屏临时 OVERLAY：鼠标在上缘出现，3 秒无移动自动隐藏。 */
+static uint64_t v_fs_overlay_until = 0;
+static int v_fs_overlay_mx = -1, v_fs_overlay_my = -1;
 static int v_truncated = 0;
 static char v_name[64] = "";
 static void hs_viewer_render(hs_window_t *w);
@@ -3235,25 +3238,61 @@ void hs_viewer_render(hs_window_t *w)
 {
     void *fb = gfx64_get_framebuffer();
     int W = g_shell.screen_width, H = g_shell.screen_height;
-    int cx = w->x + VC(6), cy = w->y + VC(24);
+    int fs = (w->state == HS_WINDOW_STATE_FULLSCREEN);
+    int fs_content = fs && (w->fullscreen_mode == HS_FS_CONTENT);
+    int cx = w->x + VC(6), cy = w->y + VC(fs ? 26 : 24);
 
     /* V0.55.0 P0: PNG 位图等比缩放绘制 */
     if (v_is_png && v_png.rgba) {
-        font64_draw_string(fb, W, H, cx, cy, v_name, g_shell.colors.accent, VC(13));
-        int aw = w->width - VC(16);
-        int ah = w->height - VC(52);
+        if (!fs)
+            font64_draw_string(fb, W, H, cx, cy, v_name, g_shell.colors.accent, VC(13));
+        int aw = fs_content ? w->width : w->width - VC(16);
+        int ah = fs_content ? w->height : w->height - VC(52);
         if (aw < 8 || ah < 8) return;
         int dw = aw, dh = (int)((long)v_png.height * aw / (long)v_png.width);
         if (dh > ah) { dh = ah; dw = (int)((long)v_png.width * ah / (long)v_png.height); }
-        int dx = w->x + VC(8) + (aw - dw) / 2;
-        int dy = w->y + VC(44) + (ah - dh) / 2;
+        int dx = fs_content ? (w->width - dw) / 2 : w->x + VC(8) + (aw - dw) / 2;
+        int dy = fs_content ? (w->height - dh) / 2 : w->y + VC(44) + (ah - dh) / 2;
         gfx64_blit_rgba(dx, dy, dw, dh, v_png.rgba, (int)v_png.width, (int)v_png.height);
+        /* 内容全屏不常驻工具栏；鼠标移到屏幕上缘时临时显示文件名称与退出提示，
+         * 3 秒无移动自动隐藏，避免遮挡画面。 */
+        int show_overlay = 0;
+        if (fs_content) {
+            extern uint64_t pit64_get_ms(void);
+            uint64_t now = pit64_get_ms();
+            if (g_shell.mouse_y < VC(60)) {
+                if (g_shell.mouse_x != v_fs_overlay_mx ||
+                    g_shell.mouse_y != v_fs_overlay_my) {
+                    v_fs_overlay_until = now + 3000;
+                }
+                show_overlay = (now < v_fs_overlay_until);
+            } else {
+                v_fs_overlay_until = 0;
+            }
+            v_fs_overlay_mx = g_shell.mouse_x;
+            v_fs_overlay_my = g_shell.mouse_y;
+        } else {
+            v_fs_overlay_until = 0;
+            v_fs_overlay_mx = v_fs_overlay_my = -1;
+        }
+        if (show_overlay) {
+            int oy = w->y + VC(26);
+            int oh = VC(42);
+            gfx64_fill_rect(w->x, oy, w->width, oh, 0x1A211C);
+            font64_draw_string(fb, W, H, w->x + VC(16), oy + VC(13),
+                               v_name, g_shell.colors.accent, VC(13));
+            font64_draw_string(fb, W, H, w->x + w->width - VC(280), oy + VC(13),
+                               "F8 / Esc: exit full screen",
+                               g_shell.colors.text_secondary, VC(11));
+        }
         return;
     }
 
     int cw = w->width - VC(12);
-    font64_draw_string(fb, W, H, cx, cy, v_name, g_shell.colors.accent, VC(13));
-    cy += VC(22);
+    if (!fs) {
+        font64_draw_string(fb, W, H, cx, cy, v_name, g_shell.colors.accent, VC(13));
+        cy += VC(22);
+    }
     int rows = (w->height - VC(26) - VC(28)) / VC(16);
     if (rows < 1) rows = 1;
 
