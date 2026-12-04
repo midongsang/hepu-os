@@ -43,7 +43,7 @@ supersedes: null
 | `hs_win_k` 应用调用 | L7 已清零：函数定义与 Terminal caret 比例公式删除 | `hpdesk.c` / `hs_apps.c` 均无引用 |
 | 应用默认/最小尺寸策略表 | L2 已实现，覆盖 Generic + 10 类窗口 | `g_app_layout_specs[]`；`hs_window_create_app()` 运行日志 `[WM] layout` |
 | Settings 布局/色板 | L3 部分：内容几何、色板绘制与命中已同源 | `hs_settings_geom()` / `hs_settings_swatch_*`；串口自检 PASS |
-| Settings COMPACT + 屏幕页 | L8 P0 完成：抽屉导航、图标导航、屏幕页分组骨架与纵向滚动 | `9e09d5f` + 本次；100/200/COMPACT 截图与串口日志 |
+| Settings COMPACT + 屏幕页 | L8 P0/P1 完成：抽屉导航、图标导航、分组骨架与滚动、下拉/折叠/真实开关 | `9e09d5f` + `5085f7c` + P1；100/200/COMPACT 截图与串口日志 |
 | Files 分栏 | L3 部分：树/列表分栏由 `hs_ui` 计算 | `f_split_layout()`；渲染、列表命中、树行命中同源 |
 | Task Manager 布局 | L4 完成：表格列策略、COMPACT 折叠、`MC` 已删除 | `m_table_geom()` / `m_u()`；560 宽折叠三列，最大化解锁全部列 |
 | Editor 布局 | L4 完成：字号/行高只跟 UI DPI，`e_sc` 已删除 | `ed_u()` / `ed_line_h()`；600/820/1102 宽字号不变 |
@@ -78,7 +78,8 @@ supersedes: null
 - **L8 Files 路径栏（完成 2026-12-04，`042f495`）**：`f_pathbar_geom()` 让渲染与点击共用路径栏/Search/USB 矩形，按钮宽度改用 `gfx64_measure_text()` 实测，点击高度取 `bar.h=FS(20)`，新增 `f_ellipsize()` 按可用宽度省略长路径并预留字宽呼吸位。200% 下点击 Search 下半区可打开输入条；86 字符路径 `Goto OK` 后显示 `...`。`audit_ui_layout.py` 新增 `files-pathbar` 断言。证据见 [evidence-window-layout-l8-2026-12-04](../status/evidence-window-layout-l8-2026-12-04/README.md)。
 - **L8 Settings COMPACT 导航（完成 2026-12-04）**：`<600 DIP` 时固定左栏收为左上菜单按钮 + 覆盖式抽屉，内容从 `cx+36 DIP` 起铺满；菜单/抽屉几何渲染与命中共用，64/32 位点击同源；顺带修复 System 页 200% 下 `SETK(6)*SETK(24)` 的双倍缩放。100% 480×440 与 200% 960×920 运行时取证完成；`audit_ui_layout.py` 新增 `settings-compact` / `scale-product` 断言。证据见 [evidence-window-layout-l8-settings-2026-12-04](../status/evidence-window-layout-l8-settings-2026-12-04/README.md)。
 - **L8 Settings 屏幕页骨架 + 滚动（P0 完成 2026-12-04）**：Display 页改为 Windows 设置式分组：左侧 8 项图标导航、右侧“屏幕”标题/说明/分隔线/分组小标题/只读状态；内容进入 `SCROLL` 视口，视口外裁切、渲染后恢复整窗裁剪。滚轮在 `hpdesk_update_wheel()` 最前消费，指针只在内容视口内才接管；`disp_hit` 统一守卫滚动后的点击，避免旧的无上界 `y >= g_disp_res_btn_y` 命中空白。`g_disp_scroll` 在切页时归零。100% 600×560、100% 480×440 COMPACT、200% 1200×920、200% 960×920 COMPACT 均取证；滚动 3 格后点击 100% 档仍命中并打印 `[SETTINGS] ui scale = 100%`。`audit_ui_layout.py` 新增 `settings-display-scroll`。P0 不含下拉、手风琴、真实分辨率切换与“推荐”硬编码。
-- **剩余**：Settings 其余页签尚未全部走 box；Display 的通用 dropdown/toggle/accordion、分辨率只读列表/推荐标记、缩放下拉、分组折叠仍为 P1；真实分辨率切换（VBE/EDID、framebuffer 重设、全窗口重排）为 P2 专项；Files 的列表行/滚动仍由 `f_scroll` 管理；Files WRAP/更多菜单、1440p/4K 运行时、125%/150% 运行时抽查未做；Log Viewer 因当前 klog 仅 7 行，长日志滚动未做运行时验收。L6/L7/L8 运行时取证为 64 位；32 位完成构建与门禁，但当前 QEMU 的 USB tablet 事件未在 32 位桌面命中窗口，32 位抽屉点击未运行时验收。
+- **L8 Settings 屏幕页控件（P1 完成 2026-12-04）**：UI Scale 改为右对齐下拉字段 + 4 项浮层，字段/弹层/条目共用 `hs_disp_scale_geom()`；高级缩放为真实折叠并改变内容总高；分辨率保留四个重启预设并标 `Current`，无 EDID 时显示“推荐需要 EDID”，不伪造 2560×1440；窗口阴影/光标主题改为真实开关并写回 `display.conf`。下拉打开时 `Up/Down/Enter/Esc` 在 IME/快捷键/`shell64_run()` 之前消费，外部点击先关闭且不触发行操作。100% 下拉/外部关闭/Esc/键盘 150/折叠/双开关与 200% 下拉/折叠/滚动均取证；运行时 100→150 仍不重排窗口，200% 证据用启动 `scale=200` 镜像。`audit_ui_layout.py` 新增 `settings-display-controls`。
+- **剩余**：Settings 其余页签尚未全部走 box；Display 搜索框、分组折叠样式推广到其他页签仍待做；真实分辨率切换（VBE/EDID、framebuffer 重设、全窗口重排）为 P2 专项；Files 的列表行/滚动仍由 `f_scroll` 管理；Files WRAP/更多菜单、1440p/4K 运行时、125%/150% 运行时抽查未做；Log Viewer 因当前 klog 仅 7 行，长日志滚动未做运行时验收。L6/L7/L8 运行时取证为 64 位；32 位完成构建与门禁，但当前 QEMU 的 USB tablet 事件未在 32 位桌面命中窗口，32 位抽屉点击未运行时验收。
 
 ---
 

@@ -241,6 +241,11 @@ hit_test(layout_result, mouse)
 - 滚动条本身是 `FIXED` 宽度的覆盖层或独立列，命中区与视觉同源。
 - Settings 屏幕页是首个 `SCROLL` 参考实现：视口为 `rx = content left`、`top = geom.ry`、`height = window bottom - 16 DIP`；内容按 `view_top - g_disp_scroll` 绘制，渲染前 `hs_clip_set(rx, view_top, cw, view_h)`，渲染后必须恢复 `hs_clip_set(w->x, w->y, w->width, w->height)`，不能直接 `hs_clip_disable()`。
 - 滚轮必须在 `hs_systools_handle_wheel` / `hs_apps_handle_wheel` 之前消费；指针只在内容视口内才接管，否则会把滚轮漏给全局 UI 缩放。滚动后的点击统一用视口矩形守卫，不允许只判 `y >= button_y`。
+- Settings 屏幕页控件（P1）：
+  - 下拉字段、弹层和条目共用同一套 `hs_disp_scale_geom()` 几何；不允许绘制与命中各写一份坐标。弹层最后画在恢复整窗裁剪之后，覆盖内容与滚动条，不被内容视口裁切；底部放不下时向上翻，并夹在窗口内。
+  - “高级缩放设置”是真实折叠，展开/收起改变内容总高，滚动上限必须随内容高度重算；不允许只换箭头字符。
+  - 窗口阴影、光标主题使用真实开关控件并写回持久化配置；分辨率按钮仍是重启预设，没有 EDID/CRTC 驱动时只显示当前/固件列表，推荐行必须明确“需要 EDID”，不得硬写 2560×1440。
+  - 下拉打开时是键盘模态：仅当 Settings 窗口仍获得焦点才接管；`Up/Down/Enter/Esc` 由 `hpdesk_settings_display_key()` 在 IME、快捷键和 `shell64_run()` 之前消费，其他键也先吞掉，避免穿透到 shell。点 Settings 窗口外先收起下拉，本次点击继续交给目标窗口，不能留下一个不可见的全局键盘模态。
 - 窗口尺寸变化时：
   - 列表保留第一个可见项的锚点；
   - 编辑器保证光标仍在视口内；

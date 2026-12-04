@@ -3913,6 +3913,11 @@ static int g_disp_scroll = 0;         /* 屏幕页纵向滚动，单位物理像
 static int g_disp_content_h = 0;      /* 屏幕页内容总高，渲染时实测 */
 static int g_disp_view_top = 0;       /* 屏幕页内容视口，滚轮/点击共用 */
 static int g_disp_view_bottom = 0;
+static int g_disp_scale_open = 0;     /* UI Scale 下拉是否展开 */
+static int g_disp_scale_hover = 0;    /* 下拉键盘/鼠标高亮项 */
+static int g_disp_adv_open = 0;       /* 高级缩放设置是否展开 */
+static int g_disp_adv_link_y = 0;     /* 高级缩放设置链接命中矩形 */
+static int g_disp_adv_link_h = 0;
 
 /* 电池面板/电池页的文案跟随系统语言（0=zh, 1=en）。
  * 没进 l10n64 的字符串表: 这组字只在电池面板和电池页出现, 进表要同步改
@@ -4007,6 +4012,80 @@ static void hs_settings_nav_icon(int page, int x, int y, int size, uint32_t colo
     default:
         break;
     }
+}
+
+static int hs_disp_scale_index(void)
+{
+    for (int i = 0; i < 4; i++)
+        if (g_disp_scale_pcts[i] == g_ui_scale_pct) return i;
+    return 0;
+}
+
+static void hs_disp_apply_scale(int pct)
+{
+    g_ui_scale_pct = pct;
+    g_disp_scale_auto = 0;   /* 手动选择后不再自动跟随 */
+    g_disp_scale_open = 0;
+    g_content_dirty = 1;
+    hpdesk_mark_dirty();
+    extern void hs_display_save(void);
+    hs_display_save();
+    vga_printf("[SETTINGS] ui scale = %d%%\n", g_ui_scale_pct);
+}
+
+/* 下拉几何：字段坐标由渲染时写入；弹层向下优先，底部放不下就向上，
+ * 并夹在窗口内。绘制和命中都只调这一处，避免两套坐标。 */
+typedef struct {
+    int field_x, field_y, field_w, field_h;
+    int popup_x, popup_y, popup_w;
+    int item_h, pad, count;
+} hs_disp_scale_geom_t;
+
+static void hs_disp_scale_geom(hs_window_t *w, hs_disp_scale_geom_t *g)
+{
+    g->field_x = g_disp_scale_btn_x;
+    g->field_y = g_disp_scale_btn_y;
+    g->field_w = hs_set_k(w, HS_DISP_RES_W);
+    g->field_h = hs_set_k(w, 28);
+    g->item_h = hs_set_k(w, 28);
+    g->pad = hs_set_k(w, 4);
+    g->count = 4;
+    int total = g->pad * 2 + g->item_h * g->count;
+    int win_bottom = w->y + w->height - hs_set_k(w, 6);
+    int below = g->field_y + g->field_h + hs_set_k(w, 4);
+    if (below + total <= win_bottom) {
+        g->popup_y = below;
+    } else {
+        g->popup_y = g->field_y - total - hs_set_k(w, 4);
+        int win_top = w->y + hs_set_k(w, 38);
+        if (g->popup_y < win_top) g->popup_y = win_top;
+        if (g->popup_y + total > win_bottom) g->popup_y = win_bottom - total;
+    }
+    g->popup_x = g->field_x;
+    g->popup_w = g->field_w;
+}
+
+static void hs_disp_chevron(int cx, int cy, int up, uint32_t color)
+{
+    if (up) {
+        hs_draw_line_aa(cx - 3, cy + 1, cx, cy - 2, color);
+        hs_draw_line_aa(cx, cy - 2, cx + 3, cy + 1, color);
+    } else {
+        hs_draw_line_aa(cx - 3, cy - 1, cx, cy + 2, color);
+        hs_draw_line_aa(cx, cy + 2, cx + 3, cy - 1, color);
+    }
+}
+
+static void hs_disp_switch(hs_window_t *w, int x, int y, int on)
+{
+    int tw = hs_set_k(w, 38), th = hs_set_k(w, 18);
+    int kn = hs_set_k(w, 12);
+    int kx = on ? x + tw - kn - hs_set_k(w, 3) : x + hs_set_k(w, 3);
+    hs_fill_rounded_rect(x, y, tw, th, th / 2,
+                         on ? g_shell.colors.accent : g_shell.colors.panel_bg);
+    hs_draw_rounded_rect(x, y, tw, th, th / 2, g_shell.colors.border);
+    hs_fill_circle(kx + kn / 2, y + th / 2, kn / 2,
+                   on ? hs_on_accent() : g_shell.colors.panel_fg);
 }
 
 static void hs_settings_nav_paint(hs_ui_box_t *b);
@@ -4121,6 +4200,8 @@ static int hs_settings_compact_nav_click(hs_window_t *w, int x, int y)
     if (item >= 0 && item < g_nav_count) {
         g_settings_page = item;
         g_disp_scroll = 0;
+        g_disp_scale_open = 0;
+        g_disp_adv_open = 0;
         g_settings_nav_open = 0;
         g_content_dirty = 1;
         hpdesk_mark_dirty();
@@ -4719,36 +4800,59 @@ static void hs_settings_window_render(hs_window_t *w)
                            g_shell.colors.panel_fg, SETK(16));
         y += SETK(24);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, y,
-                           g_disp_scale_auto
-                               ? hs_txt("界面缩放：自动（跟随分辨率）",
-                                        "UI Scale: Auto (from resolution)")
-                               : hs_txt("界面缩放：手动（点击档位切换）",
-                                        "UI Scale: Manual (click a preset)"),
+                           rx, y + SETK(7), hs_txt("界面缩放", "UI Scale"),
                            g_shell.colors.panel_fg, SETK(12));
-        y += SETK(22);
-        g_disp_scale_btn_x = rx;
-        g_disp_scale_btn_y = y;
-        for (int i = 0; i < 4; i++) {
-            int bx = rx + i * SETK(HS_DISP_BTN_GAP);
-            int on = (g_disp_scale_pcts[i] == g_ui_scale_pct);
-            hs_fill_rounded_rect(bx, y, SETK(HS_DISP_BTN_W), SETK(28), SETK(6),
-                                 on ? g_shell.colors.accent : g_shell.colors.panel_bg);
-            char lab[16];
-            itoa_hs(g_disp_scale_pcts[i], lab);
-            int q = 0; while (lab[q]) q++;
-            lab[q] = '%'; lab[q + 1] = 0;
+        {
+            int fw = SETK(HS_DISP_RES_W), fh = SETK(28);
+            int fx = rx + cw - fw;
+            g_disp_scale_btn_x = fx;
+            g_disp_scale_btn_y = y;
+            hs_fill_rounded_rect(fx, y, fw, fh, SETK(6), g_shell.colors.panel_bg);
+            hs_draw_rounded_rect(fx, y, fw, fh, SETK(6),
+                                 g_disp_scale_open ? g_shell.colors.accent
+                                                   : g_shell.colors.border);
+            char sb[16];
+            int q = 0;
+            itoa_hs(g_ui_scale_pct, sb);
+            while (sb[q]) q++;
+            sb[q] = '%'; sb[q + 1] = 0;
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                               bx + SETK(14), y + SETK(7), lab,
-                               on ? hs_on_accent() : g_shell.colors.panel_fg, SETK(11));
+                               fx + SETK(12), y + SETK(7), sb,
+                               g_shell.colors.panel_fg, SETK(11));
+            hs_disp_chevron(fx + fw - SETK(14), y + SETK(14),
+                            g_disp_scale_open, g_shell.colors.text_secondary);
         }
-        y += SETK(38);
-        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, y,
-                           hs_txt("文字与控件只跟 UI DPI；窗口变大只增加可用空间。",
-                                  "Text and controls follow UI DPI; larger windows add space only."),
-                           g_shell.colors.text_secondary, SETK(9));
-        y += SETK(22);
+        y += SETK(34);
+
+        /* 高级缩放设置：真正的展开/收纳，不是假链接 */
+        {
+            const char *adv = g_disp_adv_open
+                ? hs_txt("高级缩放设置  ^", "Advanced scaling  ^")
+                : hs_txt("高级缩放设置  v", "Advanced scaling  v");
+            font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                               rx, y + SETK(2), adv,
+                               g_shell.colors.accent, SETK(10));
+            g_disp_adv_link_y = y;
+            g_disp_adv_link_h = SETK(18);
+            y += SETK(20);
+            if (g_disp_adv_open) {
+                int ph = SETK(54);
+                hs_fill_rounded_rect(rx, y, cw, ph, SETK(6), g_shell.colors.panel_bg);
+                hs_draw_rounded_rect(rx, y, cw, ph, SETK(6), g_shell.colors.border);
+                font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                                   rx + SETK(10), y + SETK(8),
+                                   hs_txt("缩放由 UI DPI 决定；窗口变大只增加可用空间。",
+                                          "Scaling follows UI DPI; larger windows add space only."),
+                                   g_shell.colors.text_secondary, SETK(9));
+                font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                                   rx + SETK(10), y + SETK(24),
+                                   hs_txt("真实显示模式切换需要 EDID/CRTC 驱动。",
+                                          "Real mode switching needs EDID/CRTC drivers."),
+                                   g_shell.colors.text_secondary, SETK(9));
+                y += ph + SETK(8);
+            }
+        }
+        y += SETK(8);
         hs_fill_rect(rx, y, cw, 1, g_shell.colors.border);
         y += SETK(14);
 
@@ -4808,7 +4912,13 @@ static void hs_settings_window_render(hs_window_t *w)
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                                rx, y, modes, g_shell.colors.text_secondary, SETK(10));
         }
-        y += SETK(22);
+        y += SETK(20);
+        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                           rx, y,
+                           hs_txt("推荐：需要 EDID（当前未检测到）",
+                                  "Recommended: needs EDID (none detected)"),
+                           g_shell.colors.text_secondary, SETK(9));
+        y += SETK(18);
 
         g_disp_res_btn_x = rx;
         g_disp_res_btn_y = y;
@@ -4832,6 +4942,12 @@ static void hs_settings_window_render(hs_window_t *w)
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                                bx + SETK(12), by2 + SETK(7), rl,
                                on ? hs_on_accent() : g_shell.colors.panel_fg, SETK(10));
+            if (on) {
+                font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                                   bx + SETK(92), by2 + SETK(9),
+                                   hs_txt("当前", "Current"),
+                                   hs_on_accent(), SETK(8));
+            }
         }
         y += SETK(HS_DISP_RES_GAPY + 26) + SETK(6);
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
@@ -4887,40 +5003,40 @@ static void hs_settings_window_render(hs_window_t *w)
             y += SETK(32);
         }
 
-        /* 窗口阴影 */
+        /* 窗口阴影：真实 toggle，不再用 “On/Off” 纯文本冒充开关 */
         {
-            char sb[40];
-            int q = 0;
-            const char *sp = hs_txt("窗口阴影：", "Window Shadows: ");
-            while (sp[q]) { sb[q] = sp[q]; q++; }
-            const char *sv = g_shell.ui.window_shadow ? hs_txt("开", "On") : hs_txt("关", "Off");
-            int q2 = 0; while (sv[q2]) sb[q++] = sv[q2++];
-            sb[q] = 0;
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                               rx, y, sb,
+                               rx, y + SETK(3), hs_txt("窗口阴影", "Window Shadows"),
+                               g_shell.colors.panel_fg, SETK(12));
+            const char *sv = g_shell.ui.window_shadow ? hs_txt("开", "On")
+                                                      : hs_txt("关", "Off");
+            font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                               rx + cw - SETK(96), y + SETK(4), sv,
                                g_shell.ui.window_shadow ? g_shell.colors.accent
-                                                        : g_shell.colors.panel_fg,
-                               SETK(12));
+                                                        : g_shell.colors.text_secondary,
+                               SETK(9));
+            hs_disp_switch(w, rx + cw - SETK(38), y - SETK(2),
+                           g_shell.ui.window_shadow);
             g_disp_shadow_y = y;
-            y += SETK(26);
+            y += SETK(28);
         }
 
-        /* 光标主题 */
+        /* 光标主题：同一个 toggle 控件，状态写回 cursor64_set_theme */
         {
-            char cb[48];
-            int q = 0;
-            const char *cp = hs_txt("光标主题：", "Cursor Theme: ");
-            while (cp[q]) { cb[q] = cp[q]; q++; }
-            const char *cv = g_shell.ui.cursor_theme ? hs_txt("现代", "Modern") : hs_txt("经典", "Classic");
-            int q2 = 0; while (cv[q2]) cb[q++] = cv[q2++];
-            cb[q] = 0;
             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                               rx, y, cb,
+                               rx, y + SETK(3), hs_txt("光标主题", "Cursor Theme"),
+                               g_shell.colors.panel_fg, SETK(12));
+            const char *cv = g_shell.ui.cursor_theme ? hs_txt("现代", "Modern")
+                                                     : hs_txt("经典", "Classic");
+            font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                               rx + cw - SETK(96), y + SETK(4), cv,
                                g_shell.ui.cursor_theme ? g_shell.colors.accent
-                                                       : g_shell.colors.panel_fg,
-                               SETK(12));
+                                                       : g_shell.colors.text_secondary,
+                               SETK(9));
+            hs_disp_switch(w, rx + cw - SETK(38), y - SETK(2),
+                           g_shell.ui.cursor_theme);
             g_disp_cursor_y = y;
-            y += SETK(26);
+            y += SETK(28);
         }
 
         /* 刷新率：只读，避免把固件能力说成可调 */
@@ -4947,6 +5063,41 @@ static void hs_settings_window_render(hs_window_t *w)
         if (maxs > 0) {
             hs_scrollbar_draw(w->x + w->width - SETK(8), view_top, view_h,
                               g_disp_scroll, maxs);
+        }
+
+        /* 下拉弹层最后画：必须覆盖内容/滚动条，但仍由窗口裁剪。 */
+        if (g_disp_scale_open) {
+            hs_disp_scale_geom_t dg;
+            hs_disp_scale_geom(w, &dg);
+            int total = dg.pad * 2 + dg.item_h * dg.count;
+            hs_fill_rounded_rect(dg.popup_x, dg.popup_y, dg.popup_w, total,
+                                 SETK(6), g_shell.colors.panel_bg);
+            hs_draw_rounded_rect(dg.popup_x, dg.popup_y, dg.popup_w, total,
+                                 SETK(6), g_shell.colors.accent);
+            int cur = hs_disp_scale_index();
+            for (int i = 0; i < dg.count; i++) {
+                int iy = dg.popup_y + dg.pad + i * dg.item_h;
+                int hot = (i == g_disp_scale_hover);
+                if (hot) {
+                    hs_fill_rounded_rect(dg.popup_x + SETK(3), iy + SETK(2),
+                                         dg.popup_w - SETK(6), dg.item_h - SETK(4),
+                                         SETK(4), g_shell.colors.accent);
+                }
+                char lab[16];
+                int q = 0;
+                itoa_hs(g_disp_scale_pcts[i], lab);
+                while (lab[q]) q++;
+                lab[q] = '%'; lab[q + 1] = 0;
+                font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                                   dg.popup_x + SETK(12), iy + SETK(7), lab,
+                                   hot ? hs_on_accent() : g_shell.colors.panel_fg,
+                                   SETK(11));
+                if (i == cur) {
+                    hs_fill_circle(dg.popup_x + dg.popup_w - SETK(14),
+                                   iy + dg.item_h / 2, SETK(3),
+                                   hot ? hs_on_accent() : g_shell.colors.accent);
+                }
+            }
         }
     } else if (g_settings_page == HS_SETTINGS_PAGE_BATTERY) {
         /* 电池和电源计划 —— 数字全部来自 hs_status / firmware_info。
@@ -5151,6 +5302,39 @@ static void hs_settings_window_render(hs_window_t *w)
 }
 #undef SETK
 
+/* 下拉打开时接管键盘：Esc 关闭，上下选，Enter 应用。
+ * 返回 1 表示已消费，避免按键继续落到应用/终端。 */
+int hpdesk_settings_display_key(int key)
+{
+    if (g_settings_page != 4 || !g_disp_scale_open) return 0;
+    hs_window_t *w = g_nav_win;
+    if (!w || !w->visible || !w->focus ||
+        w->render != hs_settings_window_render) return 0;
+    if (key == 27) {                         /* Esc */
+        g_disp_scale_open = 0;
+        g_content_dirty = 1;
+        hpdesk_mark_dirty();
+        return 1;
+    }
+    if (key == 0x90 || key == 0x48) {        /* Up (USB/PS2 归一码) */
+        if (g_disp_scale_hover > 0) g_disp_scale_hover--;
+        g_content_dirty = 1;
+        hpdesk_mark_dirty();
+        return 1;
+    }
+    if (key == 0x91 || key == 0x50) {        /* Down (USB/PS2 归一码) */
+        if (g_disp_scale_hover < 3) g_disp_scale_hover++;
+        g_content_dirty = 1;
+        hpdesk_mark_dirty();
+        return 1;
+    }
+    if (key == 13 || key == '\n' || key == 0x1C) {
+        hs_disp_apply_scale(g_disp_scale_pcts[g_disp_scale_hover]);
+        return 1;
+    }
+    return 1;                                /* 模态：其余键不穿透 */
+}
+
 /* 打开 Settings 并切到指定页。
  * 不能走 hpdesk_handle_pending_app(HS_APP_SETTINGS): 那条路径对"已可见"的
  * Settings 不会复用, 会再建一个窗口 —— 从电池面板的入口点一次就多一个 Settings。
@@ -5159,6 +5343,8 @@ static void hs_settings_show_page(int page)
 {
     if (page < 0 || page >= HS_SETTINGS_NAV_COUNT) page = HS_SETTINGS_NAV_COUNT - 1;
     g_settings_page = page;
+    g_disp_scale_open = 0;
+    g_disp_adv_open = 0;
 
     for (int i = 0; i < g_wm.window_count; i++) {
         hs_window_t *w = &g_wm.windows[i];
@@ -8343,6 +8529,15 @@ void hpdesk_handle_click(int x, int y)
 
     }
 
+    /* 下拉打开时点 Settings 窗口外先收起；本次点击继续交给目标窗口。 */
+    if (g_disp_scale_open && g_nav_win && g_nav_win->visible &&
+        (x < g_nav_win->x || x > g_nav_win->x + g_nav_win->width ||
+         y < g_nav_win->y || y > g_nav_win->y + g_nav_win->height)) {
+        g_disp_scale_open = 0;
+        g_content_dirty = 1;
+        hpdesk_mark_dirty();
+    }
+
     /* 点击窗口内容 → 提升到最顶层并获得焦点（按 z 序取最顶层命中窗口） */
     hs_window_t *top_win = 0;
     for (int zi = g_wm.z_count - 1; zi >= 0; zi--) {
@@ -8389,6 +8584,24 @@ void hpdesk_handle_click(int x, int y)
                            x <= w->x + w->width - hs_set_k(w, 8) &&
                            y >= sgeom.ry &&
                            y <= w->y + w->height - hs_set_k(w, 16);
+            /* 下拉展开时是点击模态：点条目应用，点字段/外部只关闭，
+             * 不让第一次点外部顺带触发下面的行操作。 */
+            if (g_settings_page == 4 && g_disp_scale_open) {
+                hs_disp_scale_geom_t dg;
+                hs_disp_scale_geom(w, &dg);
+                int total = dg.pad * 2 + dg.item_h * dg.count;
+                if (x >= dg.popup_x && x <= dg.popup_x + dg.popup_w &&
+                    y >= dg.popup_y + dg.pad && y <= dg.popup_y + total - dg.pad) {
+                    int idx = (y - (dg.popup_y + dg.pad)) / dg.item_h;
+                    if (idx >= 0 && idx < dg.count)
+                        hs_disp_apply_scale(g_disp_scale_pcts[idx]);
+                    return;
+                }
+                g_disp_scale_open = 0;
+                g_content_dirty = 1;
+                hpdesk_mark_dirty();
+                return;
+            }
             /* COMPACT 菜单按钮/抽屉优先于内容；打开时点外部先关闭。 */
             if (hs_settings_compact_nav_click(w, x, y)) return;
             /* M4: System 页语言行必须独立于左侧导航命中。
@@ -8426,6 +8639,8 @@ void hpdesk_handle_click(int x, int y)
                 if (item >= 0 && item < g_nav_count) {
                     g_settings_page = item;
                     g_disp_scroll = 0;
+                    g_disp_scale_open = 0;
+                    g_disp_adv_open = 0;
                     { extern void vga_put_hex(uint64_t);
                       vga_puts("[SETTINGS] nav page=");
                       vga_put_hex((uint64_t)item);
@@ -8592,23 +8807,32 @@ void hpdesk_handle_click(int x, int y)
                     }
                 }
             }
-            /* Display 页: 缩放档位点击 -> 立即生效 + 持久化 */
-            if (disp_hit) {
-                if (y >= g_disp_scale_btn_y && y <= g_disp_scale_btn_y + 28) {
-                    int bi = (x - g_disp_scale_btn_x);
-                    if (bi >= 0 && bi < 4 * hs_set_k(w, HS_DISP_BTN_GAP)) {
-                        int idx = bi / hs_set_k(w, HS_DISP_BTN_GAP);
-                        if (idx >= 0 && idx < 4) {
-                            g_ui_scale_pct = g_disp_scale_pcts[idx];
-                            g_disp_scale_auto = 0;   /* 手动选择后不再自动跟随 */
-                            g_content_dirty = 1;
-                            extern void hs_display_save(void);
-                            hs_display_save();
-                            vga_printf("[SETTINGS] ui scale = %d%%\n", g_ui_scale_pct);
-                            return;
-                        }
-                    }
-                }
+            /* Display 页: UI Scale 下拉字段，点击展开/收起 */
+            if (disp_hit && g_disp_scale_btn_x > 0 &&
+                x >= g_disp_scale_btn_x &&
+                x <= g_disp_scale_btn_x + hs_set_k(w, HS_DISP_RES_W) &&
+                y >= g_disp_scale_btn_y &&
+                y <= g_disp_scale_btn_y + hs_set_k(w, 28)) {
+                g_disp_scale_open = !g_disp_scale_open;
+                g_disp_scale_hover = hs_disp_scale_index();
+                vga_printf("[SETTINGS] scale dropdown = %d click=%d,%d\n",
+                           g_disp_scale_open, x, y);
+                g_content_dirty = 1;
+                hpdesk_mark_dirty();
+                return;
+            }
+            /* Display 页: 高级缩放设置展开/收纳 */
+            if (disp_hit && g_disp_adv_link_y > 0 &&
+                x >= sgeom.rx &&
+                x <= w->x + w->width - hs_set_k(w, 8) &&
+                y >= g_disp_adv_link_y &&
+                y <= g_disp_adv_link_y + g_disp_adv_link_h) {
+                g_disp_adv_open = !g_disp_adv_open;
+                vga_printf("[SETTINGS] advanced scaling = %d (link_y=%d click=%d,%d)\n",
+                           g_disp_adv_open, g_disp_adv_link_y, x, y);
+                g_content_dirty = 1;
+                hpdesk_mark_dirty();
+                return;
             }
             /* Display 页: 窗口投影开关 */
             if (disp_hit && g_disp_shadow_y > 0 &&
@@ -8993,6 +9217,8 @@ int hpdesk32_settings_click(int x, int y)
         if (item >= 0 && item < g_nav_count) {
             g_settings_page = item;
             g_disp_scroll = 0;
+            g_disp_scale_open = 0;
+            g_disp_adv_open = 0;
             g_content_dirty = 1;
             hpdesk_mark_dirty();
             vga_puts("[SETTINGS32] nav page=");
@@ -10560,6 +10786,9 @@ void hpdesk_handle_key(int key)
         hs_terminal_create();
         return;
     }
+
+    /* Settings Display 下拉打开时先接管键盘，避免被应用/终端吃掉 */
+    if (hpdesk_settings_display_key(key)) return;
 
     /* 系统工具窗口 (设备/磁盘/日志) 优先消费按键 */
     if (hs_systools_handle_key(key)) return;
@@ -12487,6 +12716,12 @@ static int hs_settings_display_handle_wheel(int wheel)
     if (g_settings_page != 4) return 0;
     hs_window_t *w = hs_window_get_focused();
     if (!w || !w->visible || w->render != hs_settings_window_render) return 0;
+    if (g_disp_scale_open) {   /* 下拉是模态：滚轮先收起，避免浮层错位 */
+        g_disp_scale_open = 0;
+        g_content_dirty = 1;
+        hpdesk_mark_dirty();
+        return 1;
+    }
     hs_settings_geom_t geom;
     hs_settings_geom(w, &geom);
     int top = w->y + hs_set_k(w, 36);
