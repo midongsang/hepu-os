@@ -239,6 +239,8 @@ hit_test(layout_result, mouse)
 
 - 列表、日志、设置页高度不足时必须出现滚动，不允许裁掉最后一行还不给滚动。
 - 滚动条本身是 `FIXED` 宽度的覆盖层或独立列，命中区与视觉同源。
+- Settings 屏幕页是首个 `SCROLL` 参考实现：视口为 `rx = content left`、`top = geom.ry`、`height = window bottom - 16 DIP`；内容按 `view_top - g_disp_scroll` 绘制，渲染前 `hs_clip_set(rx, view_top, cw, view_h)`，渲染后必须恢复 `hs_clip_set(w->x, w->y, w->width, w->height)`，不能直接 `hs_clip_disable()`。
+- 滚轮必须在 `hs_systools_handle_wheel` / `hs_apps_handle_wheel` 之前消费；指针只在内容视口内才接管，否则会把滚轮漏给全局 UI 缩放。滚动后的点击统一用视口矩形守卫，不允许只判 `y >= button_y`。
 - 窗口尺寸变化时：
   - 列表保留第一个可见项的锚点；
   - 编辑器保证光标仍在视口内；

@@ -292,6 +292,27 @@ def check_settings_compact(errors):
             "存在 SETK(a) * SETK(b)，缩放会被平方", path)
 
 
+def check_settings_display_scroll(errors):
+    """屏幕页必须：内容滚动状态 + 视口裁剪 + 恢复整窗裁剪 + 滚轮先于应用。"""
+    path = KERNEL / "shared/desktop/hpdesk.c"
+    code = strip_comments(read(path))
+    required = {
+        "static int g_disp_scroll": "缺少屏幕页滚动状态 g_disp_scroll",
+        "hs_settings_display_handle_wheel(": "缺少屏幕页滚轮处理",
+        "int disp_hit = (g_settings_page == 4)": "屏幕页点击缺少视口命中守卫",
+        "hs_clip_set(rx, view_top, cw, view_h);": "屏幕页内容没有裁到视口",
+        "hs_clip_set(w->x, w->y, w->width, w->height);": "屏幕页渲染后没有恢复整窗裁剪",
+    }
+    for needle, msg in required.items():
+        if needle not in code:
+            add(errors, None, "ERROR", "settings-display-scroll", msg, path)
+    m = re.search(r"void hpdesk_update_wheel\(int wheel\)\s*\{\s*"
+                  r"if \(hs_settings_display_handle_wheel\(wheel\)\) return;", code)
+    if not m:
+        add(errors, None, "ERROR", "settings-display-scroll",
+            "Settings 滚轮没有在 hs_systools/hs_apps 之前消费", path)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", action="store_true", help="输出 JSON")
@@ -309,6 +330,7 @@ def main() -> int:
     check_caret(errors)
     check_files_pathbar(errors)
     check_settings_compact(errors)
+    check_settings_display_scroll(errors)
 
     result = {
         "tool": "audit_ui_layout",

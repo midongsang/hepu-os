@@ -1,0 +1,677 @@
+diff --git a/docs/architecture/WINDOW_LAYOUT_SYSTEM.md b/docs/architecture/WINDOW_LAYOUT_SYSTEM.md
+index 9420eb5..72b6315 100644
+--- a/docs/architecture/WINDOW_LAYOUT_SYSTEM.md
++++ b/docs/architecture/WINDOW_LAYOUT_SYSTEM.md
+@@ -239,6 +239,8 @@ hit_test(layout_result, mouse)
+ 
+ - 列表、日志、设置页高度不足时必须出现滚动，不允许裁掉最后一行还不给滚动。
+ - 滚动条本身是 `FIXED` 宽度的覆盖层或独立列，命中区与视觉同源。
++- Settings 屏幕页是首个 `SCROLL` 参考实现：视口为 `rx = content left`、`top = geom.ry`、`height = window bottom - 16 DIP`；内容按 `view_top - g_disp_scroll` 绘制，渲染前 `hs_clip_set(rx, view_top, cw, view_h)`，渲染后必须恢复 `hs_clip_set(w->x, w->y, w->width, w->height)`，不能直接 `hs_clip_disable()`。
++- 滚轮必须在 `hs_systools_handle_wheel` / `hs_apps_handle_wheel` 之前消费；指针只在内容视口内才接管，否则会把滚轮漏给全局 UI 缩放。滚动后的点击统一用视口矩形守卫，不允许只判 `y >= button_y`。
+ - 窗口尺寸变化时：
+   - 列表保留第一个可见项的锚点；
+   - 编辑器保证光标仍在视口内；
+diff --git a/docs/planning/WINDOW_LAYOUT_ROADMAP_2026-12-03.md b/docs/planning/WINDOW_LAYOUT_ROADMAP_2026-12-03.md
+index 7571c62..73fa158 100644
+--- a/docs/planning/WINDOW_LAYOUT_ROADMAP_2026-12-03.md
++++ b/docs/planning/WINDOW_LAYOUT_ROADMAP_2026-12-03.md
+@@ -43,6 +43,7 @@ supersedes: null
+ | `hs_win_k` 应用调用 | L7 已清零：函数定义与 Terminal caret 比例公式删除 | `hpdesk.c` / `hs_apps.c` 均无引用 |
+ | 应用默认/最小尺寸策略表 | L2 已实现，覆盖 Generic + 10 类窗口 | `g_app_layout_specs[]`；`hs_window_create_app()` 运行日志 `[WM] layout` |
+ | Settings 布局/色板 | L3 部分：内容几何、色板绘制与命中已同源 | `hs_settings_geom()` / `hs_settings_swatch_*`；串口自检 PASS |
++| Settings COMPACT + 屏幕页 | L8 P0 完成：抽屉导航、图标导航、屏幕页分组骨架与纵向滚动 | `9e09d5f` + 本次；100/200/COMPACT 截图与串口日志 |
+ | Files 分栏 | L3 部分：树/列表分栏由 `hs_ui` 计算 | `f_split_layout()`；渲染、列表命中、树行命中同源 |
+ | Task Manager 布局 | L4 完成：表格列策略、COMPACT 折叠、`MC` 已删除 | `m_table_geom()` / `m_u()`；560 宽折叠三列，最大化解锁全部列 |
+ | Editor 布局 | L4 完成：字号/行高只跟 UI DPI，`e_sc` 已删除 | `ed_u()` / `ed_line_h()`；600/820/1102 宽字号不变 |
+@@ -76,7 +77,8 @@ supersedes: null
+ - **L7 运行时**：1080p 手动 200% 档，Settings 创建 1200×920、最小 960×880；Files 创建 1560×920、最小 1120×720；Settings 的 Appearance 卡铺满、`UI scale 200% / 1920x1080`；Files 列表/树/工具栏按 200% 字号渲染。L8 先修路径栏的几何与溢出；工具栏 WRAP/更多菜单仍待做。1440p/4K 当前没有运行时模式，矩阵为 DIP 几何模型，证据 README 已标注。
+ - **L8 Files 路径栏（完成 2026-12-04，`042f495`）**：`f_pathbar_geom()` 让渲染与点击共用路径栏/Search/USB 矩形，按钮宽度改用 `gfx64_measure_text()` 实测，点击高度取 `bar.h=FS(20)`，新增 `f_ellipsize()` 按可用宽度省略长路径并预留字宽呼吸位。200% 下点击 Search 下半区可打开输入条；86 字符路径 `Goto OK` 后显示 `...`。`audit_ui_layout.py` 新增 `files-pathbar` 断言。证据见 [evidence-window-layout-l8-2026-12-04](../status/evidence-window-layout-l8-2026-12-04/README.md)。
+ - **L8 Settings COMPACT 导航（完成 2026-12-04）**：`<600 DIP` 时固定左栏收为左上菜单按钮 + 覆盖式抽屉，内容从 `cx+36 DIP` 起铺满；菜单/抽屉几何渲染与命中共用，64/32 位点击同源；顺带修复 System 页 200% 下 `SETK(6)*SETK(24)` 的双倍缩放。100% 480×440 与 200% 960×920 运行时取证完成；`audit_ui_layout.py` 新增 `settings-compact` / `scale-product` 断言。证据见 [evidence-window-layout-l8-settings-2026-12-04](../status/evidence-window-layout-l8-settings-2026-12-04/README.md)。
+-- **剩余**：Settings 其余页签尚未全部走 box；Files 的列表行/滚动仍由 `f_scroll` 管理；Files WRAP/更多菜单、1440p/4K 运行时、125%/150% 运行时抽查未做；Log Viewer 因当前 klog 仅 7 行，长日志滚动未做运行时验收。L6/L7/L8 运行时取证为 64 位；32 位完成构建与门禁，但当前 QEMU 的 USB tablet 事件未在 32 位桌面命中窗口，32 位抽屉点击未运行时验收。
++- **L8 Settings 屏幕页骨架 + 滚动（P0 完成 2026-12-04）**：Display 页改为 Windows 设置式分组：左侧 8 项图标导航、右侧“屏幕”标题/说明/分隔线/分组小标题/只读状态；内容进入 `SCROLL` 视口，视口外裁切、渲染后恢复整窗裁剪。滚轮在 `hpdesk_update_wheel()` 最前消费，指针只在内容视口内才接管；`disp_hit` 统一守卫滚动后的点击，避免旧的无上界 `y >= g_disp_res_btn_y` 命中空白。`g_disp_scroll` 在切页时归零。100% 600×560、100% 480×440 COMPACT、200% 1200×920、200% 960×920 COMPACT 均取证；滚动 3 格后点击 100% 档仍命中并打印 `[SETTINGS] ui scale = 100%`。`audit_ui_layout.py` 新增 `settings-display-scroll`。P0 不含下拉、手风琴、真实分辨率切换与“推荐”硬编码。
++- **剩余**：Settings 其余页签尚未全部走 box；Display 的通用 dropdown/toggle/accordion、分辨率只读列表/推荐标记、缩放下拉、分组折叠仍为 P1；真实分辨率切换（VBE/EDID、framebuffer 重设、全窗口重排）为 P2 专项；Files 的列表行/滚动仍由 `f_scroll` 管理；Files WRAP/更多菜单、1440p/4K 运行时、125%/150% 运行时抽查未做；Log Viewer 因当前 klog 仅 7 行，长日志滚动未做运行时验收。L6/L7/L8 运行时取证为 64 位；32 位完成构建与门禁，但当前 QEMU 的 USB tablet 事件未在 32 位桌面命中窗口，32 位抽屉点击未运行时验收。
+ 
+ ---
+ 
+diff --git a/kernel/shared/desktop/hpdesk.c b/kernel/shared/desktop/hpdesk.c
+index e1a6d84..32385f2 100644
+--- a/kernel/shared/desktop/hpdesk.c
++++ b/kernel/shared/desktop/hpdesk.c
+@@ -85,6 +85,7 @@ static void hs_icon_info(int x, int y, int size, uint32_t color);
+ void hs_icon_media(int x, int y, int size, uint32_t color);
+ void hs_icon_file(int x, int y, int size, uint32_t color);
+ static void hs_icon_bmp(int x, int y, int size, uint32_t color, const uint32_t *bits);
++void hs_scrollbar_draw(int x, int track_y, int track_h, int offset, int max_scroll);
+ 
+ /* 窗口标题栏图标：统一使用用户提供的 32x32 线性图标位图集（hs_icons_data.h）。
+  * 之前标题栏走一套自绘矢量图标，和侧边栏的应用抽屉不是同一套造型，用户能直接
+@@ -3908,6 +3909,10 @@ static hs_ui_box_t *g_nav_root = 0;
+ static hs_ui_box_t *g_nav_items = 0;
+ static int g_nav_count = 0;
+ static int g_settings_nav_open = 0;   /* COMPACT 抽屉是否展开 */
++static int g_disp_scroll = 0;         /* 屏幕页纵向滚动，单位物理像素 */
++static int g_disp_content_h = 0;      /* 屏幕页内容总高，渲染时实测 */
++static int g_disp_view_top = 0;       /* 屏幕页内容视口，滚轮/点击共用 */
++static int g_disp_view_bottom = 0;
+ 
+ /* 电池面板/电池页的文案跟随系统语言（0=zh, 1=en）。
+  * 没进 l10n64 的字符串表: 这组字只在电池面板和电池页出现, 进表要同步改
+@@ -3944,6 +3949,66 @@ static const char *hs_wp_sel_text(void)
+     }
+ }
+ 
++/* 左侧导航的小图标：只画线框，选中态直接换 fg，避免依赖主题底色。 */
++static void hs_settings_nav_icon(int page, int x, int y, int size, uint32_t color)
++{
++    int cx = x + size / 2, cy = y + size / 2;
++    int r = size / 2 - 1;
++    if (r < 2) r = 2;
++    switch (page) {
++    case 0: /* Appearance: 调色环 + 三个点 */
++        hs_draw_circle(cx, cy, r, color);
++        hs_fill_circle(cx - size / 4, cy - size / 8, size / 10, color);
++        hs_fill_circle(cx + size / 4, cy - size / 8, size / 10, color);
++        hs_fill_circle(cx, cy + size / 4, size / 10, color);
++        break;
++    case 1: { /* Panels: 2x2 小面板 */
++        int h = size / 2 - 1;
++        hs_draw_rounded_rect(x, y, h, h, 2, color);
++        hs_draw_rounded_rect(x + h + 2, y, h, h, 2, color);
++        hs_draw_rounded_rect(x, y + h + 2, h, h, 2, color);
++        hs_draw_rounded_rect(x + h + 2, y + h + 2, h, h, 2, color);
++        break;
++    }
++    case 2: /* System: 齿轮环 + 四个齿 */
++        hs_draw_circle(cx, cy, r, color);
++        hs_fill_rect(cx - 1, y, 2, 3, color);
++        hs_fill_rect(cx - 1, y + size - 3, 2, 3, color);
++        hs_fill_rect(x, cy - 1, 3, 2, color);
++        hs_fill_rect(x + size - 3, cy - 1, 3, 2, color);
++        hs_fill_circle(cx, cy, size / 8, color);
++        break;
++    case 3: /* About: 圆 + i */
++        hs_draw_circle(cx, cy, r, color);
++        hs_fill_circle(cx, cy - size / 4, size / 12, color);
++        hs_fill_rect(cx - 1, cy, 2, size / 3, color);
++        break;
++    case 4: /* Display: 显示器 + 底座 */
++        hs_draw_rounded_rect(x + 1, y + 1, size - 2, size * 2 / 3, 2, color);
++        hs_fill_rect(cx - 1, y + size * 2 / 3, 2, size / 6, color);
++        hs_fill_rect(cx - size / 4, y + size - 2, size / 2, 1, color);
++        break;
++    case 5: /* Accounts: 头 + 肩 */
++        hs_draw_circle(cx, y + size / 3, size / 4, color);
++        hs_draw_arc(cx, y + size - 2, size / 2, 200, 340, color);
++        break;
++    case 6: /* Battery: 电池 + 电量 */
++        hs_draw_rounded_rect(x + 1, y + size / 4, size - 4, size / 2, 2, color);
++        hs_fill_rect(x + size - 3, cy - 2, 2, 4, color);
++        hs_fill_rect(x + 3, y + size / 4 + 3, size / 3, size / 2 - 6, color);
++        break;
++    case 7: /* Input: 键盘 + 按键点 */
++        hs_draw_rounded_rect(x, y + size / 4, size, size / 2, 2, color);
++        for (int row = 0; row < 2; row++)
++            for (int col = 0; col < 3; col++)
++                hs_fill_rect(x + 3 + col * (size / 3),
++                             y + size / 4 + 3 + row * (size / 6), 2, 2, color);
++        break;
++    default:
++        break;
++    }
++}
++
+ static void hs_settings_nav_paint(hs_ui_box_t *b);
+ static void hs_settings_nav_ensure(int count);
+ static void hs_settings_nav_layout(int cx, int cy, int w_px, int item_h, int gap);
+@@ -3966,8 +4031,9 @@ static void hs_settings_nav_paint(hs_ui_box_t *b)
+     uint32_t bg = (page == g_settings_page) ? g_shell.colors.accent : g_shell.colors.panel_bg;
+     uint32_t fg = (page == g_settings_page) ? hs_on_accent() : g_shell.colors.panel_fg;
+     hs_fill_rounded_rect(b->x, b->y, b->w, b->h, SETK(6), bg);
++    hs_settings_nav_icon(page, b->x + SETK(8), b->y + SETK(7), SETK(14), fg);
+     font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                       b->x + SETK(10), b->y + SETK(7), l10n64_ui(menu[page]), fg, SETK(13));
++                       b->x + SETK(30), b->y + SETK(7), l10n64_ui(menu[page]), fg, SETK(13));
+ }
+ 
+ static void hs_settings_nav_ensure(int count)
+@@ -4054,6 +4120,7 @@ static int hs_settings_compact_nav_click(hs_window_t *w, int x, int y)
+     int item = (hit && hit != g_nav_root) ? hit->tag : -1;
+     if (item >= 0 && item < g_nav_count) {
+         g_settings_page = item;
++        g_disp_scroll = 0;
+         g_settings_nav_open = 0;
+         g_content_dirty = 1;
+         hpdesk_mark_dirty();
+@@ -4614,76 +4681,148 @@ static void hs_settings_window_render(hs_window_t *w)
+             ry += SETK(16);
+         }
+     } else if (g_settings_page == 4) {
+-        /* Display */
+-        char b1[16], b2[16];
++        /* Display：分组式“屏幕”页骨架。
++         * P0 只做结构/滚动，不引入下拉与真实模式切换；现有分辨率、缩放、
++         * 屏保、阴影、光标交互全部保留，并跟随滚动偏移重算命中位置。 */
++        int view_top = geom.ry;
++        int view_bottom = w->y + w->height - SETK(16);
++        int view_h = view_bottom - view_top;
++        if (view_h < SETK(80)) view_h = SETK(80);
++        int cw = geom.content_w - SETK(12);
++        if (cw < SETK(200)) cw = SETK(200);
++        int maxs = g_disp_content_h - view_h;
++        if (maxs < 0) maxs = 0;
++        if (g_disp_scroll > maxs) g_disp_scroll = maxs;
++        if (g_disp_scroll < 0) g_disp_scroll = 0;
++        g_disp_view_top = view_top;
++        g_disp_view_bottom = view_bottom;
++        int y = view_top - g_disp_scroll;
++
++        hs_clip_set(rx, view_top, cw, view_h);
++
+         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                           rx, ry, l10n64_ui(L10N_UI_SET_DISPLAY), g_shell.colors.panel_fg, SETK(16));
+-        ry += SETK(30);
+-        itoa_hs(g_shell.screen_width, b1);
+-        itoa_hs(g_shell.screen_height, b2);
+-        char res[64];
+-        int p = 0;
+-        const char *pre = hs_txt("分辨率：", "Resolution: ");
+-        while (pre[p]) { res[p] = pre[p]; p++; }
+-        int k = 0; while (b1[k]) { res[p++] = b1[k++]; }
+-        res[p++] = ' '; res[p++] = 'x'; res[p++] = ' ';
+-        k = 0; while (b2[k]) { res[p++] = b2[k++]; }
+-        res[p] = 0;
++                           rx, y, hs_txt("屏幕", "Display"),
++                           g_shell.colors.panel_fg, SETK(20));
++        y += SETK(28);
+         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                           rx, ry, res, g_shell.colors.panel_fg, SETK(12));
+-        ry += SETK(22);
+-        /* 引导器枚举到的模式表(0x6100: count + N*(w,h)), 只读展示。
+-         * 分辨率由引导阶段 SetMode 决定(内核已过 ExitBootServices, 运行时切不了)。 */
++                           rx, y,
++                           hs_txt("调整文字大小、分辨率与显示选项。",
++                                  "Adjust text size, resolution and display options."),
++                           g_shell.colors.text_secondary, SETK(10));
++        y += SETK(20);
++        hs_fill_rect(rx, y, cw, 1, g_shell.colors.border);
++        y += SETK(14);
++
++        /* 缩放与布局 */
++        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
++                           rx, y, hs_txt("缩放与布局", "Scale & layout"),
++                           g_shell.colors.panel_fg, SETK(16));
++        y += SETK(24);
++        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
++                           rx, y,
++                           g_disp_scale_auto
++                               ? hs_txt("界面缩放：自动（跟随分辨率）",
++                                        "UI Scale: Auto (from resolution)")
++                               : hs_txt("界面缩放：手动（点击档位切换）",
++                                        "UI Scale: Manual (click a preset)"),
++                           g_shell.colors.panel_fg, SETK(12));
++        y += SETK(22);
++        g_disp_scale_btn_x = rx;
++        g_disp_scale_btn_y = y;
++        for (int i = 0; i < 4; i++) {
++            int bx = rx + i * SETK(HS_DISP_BTN_GAP);
++            int on = (g_disp_scale_pcts[i] == g_ui_scale_pct);
++            hs_fill_rounded_rect(bx, y, SETK(HS_DISP_BTN_W), SETK(28), SETK(6),
++                                 on ? g_shell.colors.accent : g_shell.colors.panel_bg);
++            char lab[16];
++            itoa_hs(g_disp_scale_pcts[i], lab);
++            int q = 0; while (lab[q]) q++;
++            lab[q] = '%'; lab[q + 1] = 0;
++            font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
++                               bx + SETK(14), y + SETK(7), lab,
++                               on ? hs_on_accent() : g_shell.colors.panel_fg, SETK(11));
++        }
++        y += SETK(38);
++        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
++                           rx, y,
++                           hs_txt("文字与控件只跟 UI DPI；窗口变大只增加可用空间。",
++                                  "Text and controls follow UI DPI; larger windows add space only."),
++                           g_shell.colors.text_secondary, SETK(9));
++        y += SETK(22);
++        hs_fill_rect(rx, y, cw, 1, g_shell.colors.border);
++        y += SETK(14);
++
++        /* 显示器分辨率 */
++        char cur[64];
++        {
++            char b1[16], b2[16];
++            itoa_hs(g_shell.screen_width, b1);
++            itoa_hs(g_shell.screen_height, b2);
++            int q = 0;
++            const char *pre = hs_txt("当前：", "Current: ");
++            while (pre[q]) { cur[q] = pre[q]; q++; }
++            int k = 0; while (b1[k]) cur[q++] = b1[k++];
++            cur[q++] = ' '; cur[q++] = 'x'; cur[q++] = ' ';
++            k = 0; while (b2[k]) cur[q++] = b2[k++];
++            cur[q] = 0;
++        }
++        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
++                           rx, y, hs_txt("显示器分辨率", "Display resolution"),
++                           g_shell.colors.panel_fg, SETK(16));
++        y += SETK(24);
++        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
++                           rx, y, cur, g_shell.colors.accent, SETK(12));
++        y += SETK(20);
++
++        char modes[128];
+         {
+             volatile uint32_t *ml = (volatile uint32_t *)0x6100;
+             uint32_t cnt = ml[0];
+             if (cnt > 16) cnt = 0;
+-            int shown = 0;
+-            char mb[128];
+             int q = 0;
+-            const char *pre2 = hs_txt("可选：", "Available: ");
+-            while (pre2[q]) { mb[q] = pre2[q]; q++; }
+-            for (uint32_t mi = 0; mi < cnt && shown < 3 && q < 100; mi++) {
++            const char *pre = hs_txt("可用模式：", "Available: ");
++            while (pre[q]) { modes[q] = pre[q]; q++; }
++            int shown = 0;
++            for (uint32_t mi = 0; mi < cnt && shown < 4 && q < 100; mi++) {
+                 uint32_t mw = ml[1 + mi * 2], mh = ml[2 + mi * 2];
+                 if (mw < 100 || mw > 6000 || mh < 100 || mh > 6000) continue;
+                 char t1[8], t2[8];
+                 itoa_hs((int)mw, t1); itoa_hs((int)mh, t2);
+                 int k1 = 0;
+-                while (t1[k1] && q < 110) mb[q++] = t1[k1++];
+-                mb[q++] = 'x';
++                while (t1[k1] && q < 108) modes[q++] = t1[k1++];
++                modes[q++] = 'x';
+                 k1 = 0;
+-                while (t2[k1] && q < 110) mb[q++] = t2[k1++];
+-                if (shown < 2 && mi + 1 < cnt) { mb[q++] = ','; mb[q++] = ' '; }
++                while (t2[k1] && q < 112) modes[q++] = t2[k1++];
++                if (shown < 3) { modes[q++] = ','; modes[q++] = ' '; }
+                 shown++;
+             }
+-            if (cnt > 3) {
+-                mb[q++] = '.'; mb[q++] = '.'; mb[q++] = '.';
++            if (shown == 0 && q < 112) {
++                const char *fb = hs_txt("（固件未提供模式表）",
++                                        " (firmware list unavailable)");
++                int k2 = 0;
++                while (fb[k2] && q < 120) modes[q++] = fb[k2++];
++            } else if (cnt > 4 && q < 112) {
++                modes[q++] = '.'; modes[q++] = '.'; modes[q++] = '.';
+             }
+-            mb[q] = 0;
++            modes[q] = 0;
+             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                               rx, ry, mb, g_shell.colors.panel_fg, SETK(11));
+-            ry += SETK(18);
++                               rx, y, modes, g_shell.colors.text_secondary, SETK(10));
+         }
+-        /* 分辨率档位: 点选后写 ESP 上的 HEPBOOT.CFG, 重启生效。
+-         * 内核已 ExitBootServices, 运行时没有 SetMode 能力, 所以这里的交互
+-         * 只能是"落配置 + 提示重启", 不做假的立即切换。 */
+-        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                           rx, ry, hs_txt("分辨率（重启后生效）", "Resolution (reboot to apply)"),
+-                           g_shell.colors.panel_fg, SETK(11));
+-        ry += SETK(20);
++        y += SETK(22);
++
+         g_disp_res_btn_x = rx;
+-        g_disp_res_btn_y = ry;
++        g_disp_res_btn_y = y;
+         for (int ri = 0; ri < 4; ri++) {
+             int col = ri % 2, row = ri / 2;
+             int bx = rx + col * SETK(HS_DISP_RES_GAPX);
+-            int by2 = ry + row * SETK(HS_DISP_RES_GAPY);
++            int by2 = y + row * SETK(HS_DISP_RES_GAPY);
+             int on = (g_disp_res_w[ri] == g_shell.screen_width &&
+                       g_disp_res_h[ri] == g_shell.screen_height);
+             char rl[16];
+             int q = 0, t4 = 0;
+             char t3[8];
+             hs_fill_rounded_rect(bx, by2, SETK(HS_DISP_RES_W), SETK(26), SETK(6),
+-                                    on ? g_shell.colors.accent : g_shell.colors.panel_bg);
++                                 on ? g_shell.colors.accent : g_shell.colors.panel_bg);
+             itoa_hs(g_disp_res_w[ri], rl);
+             while (rl[q]) q++;
+             rl[q++] = 'x';
+@@ -4691,60 +4830,64 @@ static void hs_settings_window_render(hs_window_t *w)
+             while (t3[t4] && q < 15) rl[q++] = t3[t4++];
+             rl[q] = 0;
+             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                               bx + SETK(10), by2 + SETK(7), rl,
+-                               on ? 0x2B2930 : g_shell.colors.panel_fg, SETK(10));
++                               bx + SETK(12), by2 + SETK(7), rl,
++                               on ? hs_on_accent() : g_shell.colors.panel_fg, SETK(10));
+         }
+-        /* 两行按钮的实际占用: 行距 + 按钮高 + 行间留白 */
+-        ry += SETK(HS_DISP_RES_GAPY + 26) + SETK(8);
+-        /* V0.62: 屏保超时 —— 点一下在 Off/1/5/10 分钟之间循环 */
++        y += SETK(HS_DISP_RES_GAPY + 26) + SETK(6);
++        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
++                           rx, y,
++                           hs_txt("重启后生效；当前内核没有运行时模式切换。",
++                                  "Reboot to apply; no runtime mode switch yet."),
++                           g_shell.colors.text_secondary, SETK(9));
++        y += SETK(22);
++        hs_fill_rect(rx, y, cw, 1, g_shell.colors.border);
++        y += SETK(14);
++
++        /* 显示方向 */
++        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
++                           rx, y, hs_txt("显示方向", "Display orientation"),
++                           g_shell.colors.panel_fg, SETK(16));
++        y += SETK(24);
++        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
++                           rx, y, hs_txt("横向（固定）", "Landscape (fixed)"),
++                           g_shell.colors.panel_fg, SETK(12));
++        y += SETK(20);
++        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
++                           rx, y,
++                           hs_txt("旋转需要 CRTC 驱动，当前未接入。",
++                                  "Rotation needs a CRTC driver; not wired yet."),
++                           g_shell.colors.text_secondary, SETK(9));
++        y += SETK(22);
++        hs_fill_rect(rx, y, cw, 1, g_shell.colors.border);
++        y += SETK(14);
++
++        /* 显示选项 */
++        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
++                           rx, y, hs_txt("显示选项", "Display options"),
++                           g_shell.colors.panel_fg, SETK(16));
++        y += SETK(24);
++
++        /* 屏保：标签 + 右侧按钮，保持原有点击语义 */
+         {
+             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                               rx, ry, hs_txt("屏保：", "Screensaver:"), g_shell.colors.panel_fg, SETK(11));
+-            ry += SETK(18);
++                               rx, y + SETK(5), hs_txt("屏幕保护", "Screensaver"),
++                               g_shell.colors.panel_fg, SETK(12));
+             const char *sv = hs_txt("关闭", "Off");
+             if (g_screensaver_min == 1) sv = hs_txt("1 分钟", "1 min");
+             else if (g_screensaver_min == 5) sv = hs_txt("5 分钟", "5 min");
+             else if (g_screensaver_min == 10) sv = hs_txt("10 分钟", "10 min");
+-            hs_fill_rounded_rect(rx, ry, SETK(HS_DISP_RES_W), SETK(24), SETK(6),
++            int bx = rx + cw - SETK(HS_DISP_RES_W);
++            hs_fill_rounded_rect(bx, y, SETK(HS_DISP_RES_W), SETK(24), SETK(6),
+                                  g_screensaver_min ? g_shell.colors.accent : g_shell.colors.panel_bg);
+             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                               rx + SETK(10), ry + SETK(6), sv,
+-                               g_screensaver_min ? 0x2B2930 : g_shell.colors.panel_fg, SETK(11));
+-            g_disp_ss_btn_x = rx;
+-            g_disp_ss_btn_y = ry;
+-            ry += SETK(30);
+-        }
+-        if (g_disp_msg[0]) {
+-            font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                               rx, ry, g_disp_msg,
+-                               g_shell.colors.text_secondary, SETK(10));
+-            ry += SETK(16);
++                               bx + SETK(10), y + SETK(6), sv,
++                               g_screensaver_min ? hs_on_accent() : g_shell.colors.panel_fg, SETK(10));
++            g_disp_ss_btn_x = bx;
++            g_disp_ss_btn_y = y;
++            y += SETK(32);
+         }
+ 
+-        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                           rx, ry, g_disp_scale_auto
+-                               ? hs_txt("界面缩放：自动（跟随分辨率）", "UI Scale: Auto (from resolution)")
+-                               : hs_txt("界面缩放：手动（点击切换）", "UI Scale: Manual (click to change)"),
+-                           g_shell.colors.panel_fg, SETK(12));
+-        ry += SETK(24);
+-        g_disp_scale_btn_x = rx;
+-        g_disp_scale_btn_y = ry;
+-        for (int i = 0; i < 4; i++) {
+-            int bx = rx + i * SETK(HS_DISP_BTN_GAP);
+-            int on = (g_disp_scale_pcts[i] == g_ui_scale_pct);
+-            hs_fill_rounded_rect(bx, ry, SETK(HS_DISP_BTN_W), SETK(28), SETK(6),
+-                                    on ? g_shell.colors.accent : g_shell.colors.panel_bg);
+-            char lab[16];
+-            itoa_hs(g_disp_scale_pcts[i], lab);
+-            int q = 0; while (lab[q]) q++;
+-            lab[q] = '%'; lab[q + 1] = 0;
+-            font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                               bx + SETK(14), ry + SETK(6), lab,
+-                               on ? hs_on_accent() : g_shell.colors.panel_fg, SETK(12));
+-        }
+-        ry += SETK(44);
+-
+-        /* 窗口投影开关 */
++        /* 窗口阴影 */
+         {
+             char sb[40];
+             int q = 0;
+@@ -4752,16 +4895,14 @@ static void hs_settings_window_render(hs_window_t *w)
+             while (sp[q]) { sb[q] = sp[q]; q++; }
+             const char *sv = g_shell.ui.window_shadow ? hs_txt("开", "On") : hs_txt("关", "Off");
+             int q2 = 0; while (sv[q2]) sb[q++] = sv[q2++];
+-            const char *sh = hs_txt("  [点击切换]", "  [click to toggle]");
+-            q2 = 0; while (sh[q2]) sb[q++] = sh[q2++];
+             sb[q] = 0;
+             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                               rx, ry, sb,
++                               rx, y, sb,
+                                g_shell.ui.window_shadow ? g_shell.colors.accent
+                                                         : g_shell.colors.panel_fg,
+                                SETK(12));
+-            g_disp_shadow_y = ry;
+-            ry += SETK(24);
++            g_disp_shadow_y = y;
++            y += SETK(26);
+         }
+ 
+         /* 光标主题 */
+@@ -4772,23 +4913,41 @@ static void hs_settings_window_render(hs_window_t *w)
+             while (cp[q]) { cb[q] = cp[q]; q++; }
+             const char *cv = g_shell.ui.cursor_theme ? hs_txt("现代", "Modern") : hs_txt("经典", "Classic");
+             int q2 = 0; while (cv[q2]) cb[q++] = cv[q2++];
+-            const char *ch = hs_txt("  [点击切换]", "  [click to toggle]");
+-            q2 = 0; while (ch[q2]) cb[q++] = ch[q2++];
+             cb[q] = 0;
+             font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                               rx, ry, cb,
++                               rx, y, cb,
+                                g_shell.ui.cursor_theme ? g_shell.colors.accent
+                                                        : g_shell.colors.panel_fg,
+                                SETK(12));
+-            g_disp_cursor_y = ry;
+-            ry += SETK(24);
++            g_disp_cursor_y = y;
++            y += SETK(26);
+         }
+ 
++        /* 刷新率：只读，避免把固件能力说成可调 */
+         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                           rx, ry, hs_txt("刷新率：由固件控制", "Refresh rate: firmware-controlled"), g_shell.colors.panel_fg, SETK(11));
+-        ry += SETK(20);
+-        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+-                           rx, ry, hs_txt("（尚无 EDID/CRTC 驱动）", "(no EDID/CRTC driver yet)"), g_shell.colors.panel_fg, SETK(11));
++                           rx, y,
++                           hs_txt("刷新率：由固件控制（尚无 EDID/CRTC 驱动）",
++                                  "Refresh rate: firmware-controlled (no EDID/CRTC driver)"),
++                           g_shell.colors.panel_fg, SETK(11));
++        y += SETK(24);
++
++        if (g_disp_msg[0]) {
++            font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
++                               rx, y, g_disp_msg,
++                               g_shell.colors.text_secondary, SETK(10));
++            y += SETK(18);
++        }
++        y += SETK(16);
++
++        g_disp_content_h = y - view_top + g_disp_scroll;
++        maxs = g_disp_content_h - view_h;
++        if (maxs < 0) maxs = 0;
++        if (g_disp_scroll > maxs) g_disp_scroll = maxs;
++        hs_clip_set(w->x, w->y, w->width, w->height);
++        if (maxs > 0) {
++            hs_scrollbar_draw(w->x + w->width - SETK(8), view_top, view_h,
++                              g_disp_scroll, maxs);
++        }
+     } else if (g_settings_page == HS_SETTINGS_PAGE_BATTERY) {
+         /* 电池和电源计划 —— 数字全部来自 hs_status / firmware_info。
+          * 读不到可信电量就画 "—" 并写明原因: 不填占位百分比, 也不把
+@@ -8225,6 +8384,11 @@ void hpdesk_handle_click(int x, int y)
+         if (w == top_win && w->render == hs_settings_window_render && w->visible) {
+             hs_settings_geom_t sgeom;
+             hs_settings_geom(w, &sgeom);
++            int disp_hit = (g_settings_page == 4) &&
++                           x >= sgeom.rx &&
++                           x <= w->x + w->width - hs_set_k(w, 8) &&
++                           y >= sgeom.ry &&
++                           y <= w->y + w->height - hs_set_k(w, 16);
+             /* COMPACT 菜单按钮/抽屉优先于内容；打开时点外部先关闭。 */
+             if (hs_settings_compact_nav_click(w, x, y)) return;
+             /* M4: System 页语言行必须独立于左侧导航命中。
+@@ -8261,6 +8425,7 @@ void hpdesk_handle_click(int x, int y)
+                 int item = (hit_item && hit_item != g_nav_root) ? hit_item->tag : -1;
+                 if (item >= 0 && item < g_nav_count) {
+                     g_settings_page = item;
++                    g_disp_scroll = 0;
+                     { extern void vga_put_hex(uint64_t);
+                       vga_puts("[SETTINGS] nav page=");
+                       vga_put_hex((uint64_t)item);
+@@ -8397,7 +8562,7 @@ void hpdesk_handle_click(int x, int y)
+                 return;
+             }
+             /* V0.62: 屏保超时点击 —— Off/1/5/10 循环 */
+-            if (g_settings_page == 4 && g_disp_ss_btn_x > 0 &&
++            if (disp_hit && g_disp_ss_btn_x > 0 &&
+                 x >= g_disp_ss_btn_x && x <= g_disp_ss_btn_x + hs_set_k(w, HS_DISP_RES_W) &&
+                 y >= g_disp_ss_btn_y && y <= g_disp_ss_btn_y + hs_set_k(w, 24)) {
+                 if (g_screensaver_min == 0) g_screensaver_min = 1;
+@@ -8408,7 +8573,7 @@ void hpdesk_handle_click(int x, int y)
+                 return;
+             }
+             /* Display 页: 分辨率档位点击 -> 写 HEPBOOT.CFG(重启生效) */
+-            if (g_settings_page == 4 && y >= g_disp_res_btn_y) {
++            if (disp_hit && y >= g_disp_res_btn_y) {
+                 int rx_ = x - g_disp_res_btn_x;
+                 int ry_ = y - g_disp_res_btn_y;
+                 int gw_ = hs_set_k(w, HS_DISP_RES_GAPX);
+@@ -8428,7 +8593,7 @@ void hpdesk_handle_click(int x, int y)
+                 }
+             }
+             /* Display 页: 缩放档位点击 -> 立即生效 + 持久化 */
+-            if (g_settings_page == 4) {
++            if (disp_hit) {
+                 if (y >= g_disp_scale_btn_y && y <= g_disp_scale_btn_y + 28) {
+                     int bi = (x - g_disp_scale_btn_x);
+                     if (bi >= 0 && bi < 4 * hs_set_k(w, HS_DISP_BTN_GAP)) {
+@@ -8446,7 +8611,7 @@ void hpdesk_handle_click(int x, int y)
+                 }
+             }
+             /* Display 页: 窗口投影开关 */
+-            if (g_settings_page == 4 && g_disp_shadow_y > 0 &&
++            if (disp_hit && g_disp_shadow_y > 0 &&
+                 y >= g_disp_shadow_y - 4 && y <= g_disp_shadow_y + 22 &&
+                 x >= w->x + hs_set_k(w, 16) && x <= w->x + w->width - hs_set_k(w, 16)) {
+                 g_shell.ui.window_shadow = g_shell.ui.window_shadow ? 0 : 1;
+@@ -8458,7 +8623,7 @@ void hpdesk_handle_click(int x, int y)
+             }
+ 
+             /* Display 页: 光标主题切换 */
+-            if (g_settings_page == 4 && g_disp_cursor_y > 0 &&
++            if (disp_hit && g_disp_cursor_y > 0 &&
+                 y >= g_disp_cursor_y - 4 && y <= g_disp_cursor_y + 22 &&
+                 x >= w->x + hs_set_k(w, 16) && x <= w->x + w->width - hs_set_k(w, 16)) {
+                 g_shell.ui.cursor_theme = g_shell.ui.cursor_theme ? 0 : 1;
+@@ -8827,6 +8992,7 @@ int hpdesk32_settings_click(int x, int y)
+         int item = (hit && hit != g_nav_root) ? hit->tag : -1;
+         if (item >= 0 && item < g_nav_count) {
+             g_settings_page = item;
++            g_disp_scroll = 0;
+             g_content_dirty = 1;
+             hpdesk_mark_dirty();
+             vga_puts("[SETTINGS32] nav page=");
+@@ -12314,8 +12480,35 @@ void hpdesk_show_desktop(void)
+ 
+ /* ---- 滚轮 (桌面缩放占位: 无终端滚动目标时调节 UI 缩放) ---- */
+ static int g_ui_scale_v = 100;
++/* Settings 屏幕页的纵向滚动。必须在应用滚轮前消费，否则终端等应用会
++ * 先吃掉滚轮；指针只在内容视口内才接管，左栏/标题区不抢滚。 */
++static int hs_settings_display_handle_wheel(int wheel)
++{
++    if (g_settings_page != 4) return 0;
++    hs_window_t *w = hs_window_get_focused();
++    if (!w || !w->visible || w->render != hs_settings_window_render) return 0;
++    hs_settings_geom_t geom;
++    hs_settings_geom(w, &geom);
++    int top = w->y + hs_set_k(w, 36);
++    int bottom = w->y + w->height - hs_set_k(w, 16);
++    if (g_shell.mouse_x < geom.rx ||
++        g_shell.mouse_x > w->x + w->width - hs_set_k(w, 8) ||
++        g_shell.mouse_y < top || g_shell.mouse_y > bottom) return 0;
++    int maxs = g_disp_content_h - (bottom - top);
++    if (maxs <= 0) return 1;   /* 内容不溢出也消费，避免误触全局 UI 缩放 */
++    int step = hs_set_k(w, 28);
++    if (wheel > 0) g_disp_scroll -= step;
++    else if (wheel < 0) g_disp_scroll += step;
++    if (g_disp_scroll < 0) g_disp_scroll = 0;
++    if (g_disp_scroll > maxs) g_disp_scroll = maxs;
++    g_content_dirty = 1;
++    hpdesk_mark_dirty();
++    return 1;
++}
++
+ void hpdesk_update_wheel(int wheel)
+ {
++    if (hs_settings_display_handle_wheel(wheel)) return;
+     /* 应用窗口滚动优先(系统工具/终端等), 否则保留 UI 缩放 */
+     if (!hs_systools_handle_wheel(wheel)) hs_apps_handle_wheel(wheel);
+     /* L6: 全屏下隐藏侧栏，滚轮不进入侧栏/桌面缩放。 */
+diff --git a/tools/audit_ui_layout.py b/tools/audit_ui_layout.py
+index 3f6361f..afb4b2a 100644
+--- a/tools/audit_ui_layout.py
++++ b/tools/audit_ui_layout.py
+@@ -292,6 +292,27 @@ def check_settings_compact(errors):
+             "存在 SETK(a) * SETK(b)，缩放会被平方", path)
+ 
+ 
++def check_settings_display_scroll(errors):
++    """屏幕页必须：内容滚动状态 + 视口裁剪 + 恢复整窗裁剪 + 滚轮先于应用。"""
++    path = KERNEL / "shared/desktop/hpdesk.c"
++    code = strip_comments(read(path))
++    required = {
++        "static int g_disp_scroll": "缺少屏幕页滚动状态 g_disp_scroll",
++        "hs_settings_display_handle_wheel(": "缺少屏幕页滚轮处理",
++        "int disp_hit = (g_settings_page == 4)": "屏幕页点击缺少视口命中守卫",
++        "hs_clip_set(rx, view_top, cw, view_h);": "屏幕页内容没有裁到视口",
++        "hs_clip_set(w->x, w->y, w->width, w->height);": "屏幕页渲染后没有恢复整窗裁剪",
++    }
++    for needle, msg in required.items():
++        if needle not in code:
++            add(errors, None, "ERROR", "settings-display-scroll", msg, path)
++    m = re.search(r"void hpdesk_update_wheel\(int wheel\)\s*\{\s*"
++                  r"if \(hs_settings_display_handle_wheel\(wheel\)\) return;", code)
++    if not m:
++        add(errors, None, "ERROR", "settings-display-scroll",
++            "Settings 滚轮没有在 hs_systools/hs_apps 之前消费", path)
++
++
+ def main() -> int:
+     ap = argparse.ArgumentParser()
+     ap.add_argument("--json", action="store_true", help="输出 JSON")
+@@ -309,6 +330,7 @@ def main() -> int:
+     check_caret(errors)
+     check_files_pathbar(errors)
+     check_settings_compact(errors)
++    check_settings_display_scroll(errors)
+ 
+     result = {
+         "tool": "audit_ui_layout",
+diff --git a/tools/gui_test.py b/tools/gui_test.py
+index 7da34b3..30b0b9c 100644
+--- a/tools/gui_test.py
++++ b/tools/gui_test.py
+@@ -136,7 +136,8 @@ class Guest:
+             if os.path.exists(p):
+                 os.remove(p)
+         datadir = os.environ.get("QEMU_DATADIR", "")
+-        cmd = [qemu, "-m", "512M"]
++        guest_mem = os.environ.get("HEPU_GUEST_MEM", "512M")
++        cmd = [qemu, "-m", guest_mem]
+         if datadir:
+             cmd += ["-L", datadir]
+         cmd += [
