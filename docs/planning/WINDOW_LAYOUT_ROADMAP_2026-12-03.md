@@ -73,7 +73,8 @@ supersedes: null
 - **取证**：`docs/status/evidence-window-layout-2026-12-03/` 收录 L1–L3 Settings/Files 截图；`docs/status/evidence-window-layout-l4-2026-12-03/` 收录 Task Manager 默认/最小/最大化与 Editor 默认/宽/最小截图；`docs/status/evidence-window-layout-l5-2026-12-04/` 收录 Device/Disk/Log、Image/Viewer、32 位启动截图与门禁、主机测试、构建日志。
 - **视觉检查**：Task Manager 560 宽时 PRIO/CORE/TIME 折叠且五列铺满；最大化后八列展开、字号不变。Editor 从 600 到 1102 宽字号和行高不变，只增加右侧空白。Device 从 720×520 最大化再还原字号不变；Disk 最小 600×400 下三按钮仍完整且可点击；Image 400×300 下保持 16:9；Viewer 420×320 下字号不变、只减少行数。
 - **L7 门禁**：`tools/audit_ui_layout.py` 解析 11 条策略表、10 个实际 `hs_window_create_app()` 应用；检查 `hs_win_k` 零调用、策略表覆盖、最小尺寸、旧式比例字号、内容全屏按可见屏幕计算、Terminal caret 不使用窗口高度比例。`tools/window_layout_matrix.py` 覆盖 3 分辨率 × 4 缩放 × 5 模式 × 11 应用；无全屏位的 4 个应用跳过全屏格，每分辨率/缩放 51 格，共 612 单元格全部 PASS；`tools/regress/window_layout_matrix.sh` 一次跑完审计、CSV/JSON/Markdown；`tools/gate.sh` 新增 `[7/8]` 布局审计。
-- **L7 运行时**：1080p 手动 200% 档，Settings 创建 1200×920、最小 960×880；Files 创建 1560×920、最小 1120×720；Settings 的 Appearance 卡铺满、`UI scale 200% / 1920x1080`；Files 列表/树/工具栏按 200% 字号渲染；但 Files 顶部工具栏在 200% 下偏拥挤（Search/USB 标签贴近），列入 L8 工具栏换行（WRAP）处理。1440p/4K 当前没有运行时模式，矩阵为 DIP 几何模型，证据 README 已标注。
+- **L7 运行时**：1080p 手动 200% 档，Settings 创建 1200×920、最小 960×880；Files 创建 1560×920、最小 1120×720；Settings 的 Appearance 卡铺满、`UI scale 200% / 1920x1080`；Files 列表/树/工具栏按 200% 字号渲染。L8 先修路径栏的几何与溢出；工具栏 WRAP/更多菜单仍待做。1440p/4K 当前没有运行时模式，矩阵为 DIP 几何模型，证据 README 已标注。
+- **L8 Files 路径栏（进行中）**：`f_pathbar_geom()` 让渲染与点击共用路径栏/Search/USB 矩形，按钮宽度改用 `gfx64_measure_text()` 实测，点击高度取 `bar.h=FS(20)`，新增 `f_ellipsize()` 按可用宽度省略长路径并预留字宽呼吸位。200% 下点击 Search 下半区可打开输入条；86 字符路径 `Goto OK` 后显示 `...`。`audit_ui_layout.py` 新增 `files-pathbar` 断言。COMPACT、WRAP、1440p/4K 运行时与 32 位全屏交互仍未做。
 - **剩余**：Settings 其余页签尚未全部走 box；Files 的列表行/滚动仍由 `f_scroll` 管理；Log Viewer 因当前 klog 仅 7 行，长日志滚动未做运行时验收。L6/L7 运行时取证为 64 位；32 位完成构建与门禁，但当前 QEMU 的 USB tablet 事件未在 32 位桌面命中窗口，32 位全屏交互未运行时验收。
 
 ---

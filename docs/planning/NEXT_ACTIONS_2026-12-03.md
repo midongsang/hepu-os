@@ -20,7 +20,7 @@ source_of_truth: docs/status/OPEN_BUGS.md, docs/planning/P1_ROUTE_2026-12-02.md
 > - **P0-3 执行路线已拆**：新增 [WINDOW_LAYOUT_ROADMAP_2026-12-03.md](WINDOW_LAYOUT_ROADMAP_2026-12-03.md)，按 L1 布局基础层 → L2 应用策略表 → L3 Settings/Files 参考迁移 → L4/L5 其余应用 → L6 全屏 → L7 门禁排序；L1–L3 作为 P0-3 收口批次先做，L4/L5 可与 P1 内核主线交替。
 > - **P0-3 L1/L2 与 Settings/Files 参考路径已落地**：`hs_ui` 支持尺寸分级、双向 flex、min/max、折叠与滚动；应用策略表覆盖 Generic + 10 类窗口，窗口创建和拖拽缩放读取每窗口最小尺寸；Settings Appearance 几何/色板与 Files 树/列表分栏已改为绘制和命中同源。38 项 `hs_ui` 主机测试通过，32/64 构建与统一门禁 `GATE: PASS`，取证见 [evidence-window-layout-2026-12-03](../status/evidence-window-layout-2026-12-03/README.md)。Settings 其余页签仍待推进。
 > - **P0-3 L4 Task Manager/Editor 已落地**：删除 `MC()` 与 `e_sc()`，Task 表格列由 `m_table_geom()` 统一计算，`<600 DIP` 折叠 PRIO/CORE/TIME；Editor 字号/行高/边距全走 `ed_u()`。32/64 构建 PASS，统一门禁 `[7/7] GATE: PASS`；Task 默认/560 最小/最大化与 Editor 600/820/1102 宽截图见 [evidence-window-layout-l4-2026-12-03](../status/evidence-window-layout-l4-2026-12-03/README.md)。
-> - **P0-3 L7 门禁已落地**：`tools/audit_ui_layout.py` 覆盖 11 条策略表与 10 个实际应用，`hs_win_k` 全库 0 处；`tools/window_layout_matrix.py` 跑 3 分辨率 × 4 缩放 × 5 模式 × 11 应用（无全屏位的应用跳过全屏格），共 612 单元格全绿；`tools/gate.sh` 新增 `[7/8]` 布局审计。1080p 手动 200% 运行时取证（Settings 1200×920、Files 1560×920）已入 [evidence-window-layout-l7-2026-12-04](../status/evidence-window-layout-l7-2026-12-04/README.md)。下一步 L8 紧凑布局与 4K/200% 打磨。
+> - **P0-3 L7 门禁已落地**：`tools/audit_ui_layout.py` 覆盖 11 条策略表与 10 个实际应用，`hs_win_k` 全库 0 处；`tools/window_layout_matrix.py` 跑 3 分辨率 × 4 缩放 × 5 模式 × 11 应用（无全屏位的应用跳过全屏格），共 612 单元格全绿；`tools/gate.sh` 新增 `[7/8]` 布局审计。1080p 手动 200% 运行时取证（Settings 1200×920、Files 1560×920）已入 [evidence-window-layout-l7-2026-12-04](../status/evidence-window-layout-l7-2026-12-04/README.md)。L8 已先收口 Files 路径栏几何与长路径省略，证据见 [evidence-window-layout-l8-2026-12-04](../status/evidence-window-layout-l8-2026-12-04/README.md)；COMPACT/WRAP/4K 仍待做。
 > - **P0-3 L6 全屏已落地**：新增 IMMERSIVE/CONTENT 两态与 `restore_rect/state`，实现 `hs_window_set_fullscreen/exit/toggle`、单全屏约束、系统栏隐藏/恢复、`F8`/`Esc`、标题栏第 4 按钮。内容全屏按可见屏幕 FIT 居中、黑色留白、工具栏临时 OVERLAY 且 3 秒自动隐藏；Viewer 文本沉浸全屏显示行数从 26 增至 60、字号不变。普通→全屏→普通、最大化→全屏→最大化、按钮入口与 Image/Viewer 均已运行时取证。32/64 构建 PASS，统一门禁 `[7/7] GATE: PASS`，证据见 [evidence-window-layout-l6-2026-12-04](../status/evidence-window-layout-l6-2026-12-04/README.md)。下一步 L7：`audit_ui_layout.py`、`window_layout_matrix.sh` 与 1080p/1440p/4K × 100/125/150/200% 矩阵。
 > - **P0-3 L5 Image/Viewer 与系统工具已落地**：Device/Disk/Log 删除 `ST_BASE_*`、私有缩放变量与 `SD/SK/SL`，统一走 `st_u()/st_content()/st_dev_tab_rect()`，绘制与命中共源；Image/Viewer 删除 `v_base_w`，改用 `VC(v)=hs_ui_sx(v)`，FIT 等比不拉伸。顺带修复窗口 surface 下 RGBA 位图写到后台缓冲及红蓝字节序问题。32/64 构建 PASS，主机测试 20/3（既有 3 项失败不变），统一门禁 `[7/7] GATE: PASS`；Device/Disk/Log、Image/Viewer、32 位启动截图与日志见 [evidence-window-layout-l5-2026-12-04](../status/evidence-window-layout-l5-2026-12-04/README.md)。
 
@@ -63,7 +63,7 @@ source_of_truth: docs/status/OPEN_BUGS.md, docs/planning/P1_ROUTE_2026-12-02.md
 
 **出口**：至少 Files + Settings 完成解耦；三档分辨率截图；不出现“窗口越大字越大”的回归。
 
-**执行顺序（2026-12-03 起）**：按 [WINDOW_LAYOUT_ROADMAP_2026-12-03.md](WINDOW_LAYOUT_ROADMAP_2026-12-03.md) L1 布局基础层、L2 应用策略表、L3 Settings/Files 参考迁移、L4 Task Manager/Editor、L5 Image/Viewer 与系统工具、L6 全屏、L7 静态门禁与矩阵均已完成；下一步 L8 紧凑布局与 4K/200% 打磨。不要按窗口逐个临时改坐标。
+**执行顺序（2026-12-03 起）**：按 [WINDOW_LAYOUT_ROADMAP_2026-12-03.md](WINDOW_LAYOUT_ROADMAP_2026-12-03.md) L1 布局基础层、L2 应用策略表、L3 Settings/Files 参考迁移、L4 Task Manager/Editor、L5 Image/Viewer 与系统工具、L6 全屏、L7 静态门禁与矩阵均已完成；L8 先收口 Files 路径栏几何与长路径省略，COMPACT/WRAP/4K 仍待做。不要按窗口逐个临时改坐标。
 
 ## P1：P0 之后的主线（2–4 周）
 
