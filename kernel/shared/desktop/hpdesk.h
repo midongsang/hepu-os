@@ -555,6 +555,9 @@ void hs_window_exit_fullscreen(hs_window_t *win);
 int hs_window_toggle_fullscreen(hs_window_t *win);
 hs_window_t *hs_window_get_fullscreen(void);
 int hs_window_fullscreen_active(void);
+/* L6: 内容全屏的临时 OVERLAY 是否还在计时窗口内；渲染循环用它决定
+ * 是否要跳过“只刷光标”的快速路径，否则鼠标移动不会触发重绘。 */
+int hs_viewer_overlay_active(void);
 void hs_window_raise(hs_window_t *win);
 void hs_scrollbar_draw(int x, int track_y, int track_h, int offset, int max_scroll);
 void hs_window_lower(hs_window_t *win);

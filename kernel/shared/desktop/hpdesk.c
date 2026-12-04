@@ -9721,6 +9721,20 @@ static void hpdesk_render_inner(void)
     int mx = g_shell.mouse_x, my = g_shell.mouse_y;
     int mouse_moved = (mx != g_last_mx || my != g_last_my);
     int animating = hs_anim_active();
+    /* L6: 内容全屏的 OVERLAY 由应用层按时间判定，但光标快速路径会绕过
+     * 应用重绘。鼠标在上缘/OVERLAY 计时内强制标记脏，才能显示并在 3 秒后隐藏。 */
+    {
+        static int fs_overlay_was_active;
+        hs_window_t *fs_win = hs_window_get_fullscreen();
+        int fs_overlay_now = 0;
+        if (fs_win && fs_win->fullscreen_mode == HS_FS_CONTENT) {
+            fs_overlay_now = hs_viewer_overlay_active();
+            if (fs_overlay_now || fs_overlay_was_active ||
+                (mouse_moved && my < hs_sy(60)))
+                g_content_dirty = 1;
+        }
+        fs_overlay_was_active = fs_overlay_now;
+    }
     /* 兜底: 强制全量一次, 防止漏标 dirty 造成画面停更。
      * V0.62.x: 从 30 帧放宽到 300 帧 —— 原来的 30 帧让 g_content_dirty 每半秒
      * 就被置 1, 光标脏区快速路径(要求 !g_content_dirty)几乎永远进不去,
