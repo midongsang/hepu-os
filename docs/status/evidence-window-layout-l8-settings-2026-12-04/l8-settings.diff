@@ -1,0 +1,273 @@
+diff --git a/kernel/shared/desktop/hpdesk.c b/kernel/shared/desktop/hpdesk.c
+index 80ca721..e1a6d84 100644
+--- a/kernel/shared/desktop/hpdesk.c
++++ b/kernel/shared/desktop/hpdesk.c
+@@ -3907,6 +3907,7 @@ static hs_window_t *g_nav_win = 0;
+ static hs_ui_box_t *g_nav_root = 0;
+ static hs_ui_box_t *g_nav_items = 0;
+ static int g_nav_count = 0;
++static int g_settings_nav_open = 0;   /* COMPACT 抽屉是否展开 */
+ 
+ /* 电池面板/电池页的文案跟随系统语言（0=zh, 1=en）。
+  * 没进 l10n64 的字符串表: 这组字只在电池面板和电池页出现, 进表要同步改
+@@ -3994,6 +3995,76 @@ static void hs_settings_nav_layout(int cx, int cy, int w_px, int item_h, int gap
+                  g_nav_count * item_h + (g_nav_count - 1) * gap);
+ }
+ 
++/* COMPACT（<600 DIP）导航：左上菜单按钮 + 覆盖式抽屉。
++ * 菜单/抽屉的几何同时供渲染和命中使用，避免再出现“画在这里、点在那里”。 */
++static int hs_settings_is_compact(hs_window_t *w)
++{
++    if (!w) return 0;
++    return hs_ui_classify_width_px(w->width, g_ui_scale_pct) == HS_UI_SIZE_COMPACT;
++}
++
++static void hs_settings_menu_geom(hs_window_t *w, int *x, int *y, int *size)
++{
++    if (x) *x = w->x + hs_set_k(w, 16);
++    if (y) *y = w->y + hs_set_k(w, 36);
++    if (size) *size = hs_set_k(w, 28);
++}
++
++static void hs_settings_drawer_geom(hs_window_t *w, int *x, int *y, int *w_px,
++                                    int *item_h, int *gap)
++{
++    if (x) *x = w->x + hs_set_k(w, 16);
++    if (y) *y = w->y + hs_set_k(w, 68);
++    if (w_px) *w_px = hs_set_k(w, 120);
++    if (item_h) *item_h = hs_set_k(w, 28);
++    if (gap) *gap = hs_set_k(w, 4);
++}
++
++static void hs_settings_menu_paint(hs_window_t *w, int x, int y, int size, int open)
++{
++    (void)w;
++    uint32_t bg = open ? g_shell.colors.accent : g_shell.colors.panel_bg;
++    uint32_t fg = open ? hs_on_accent() : g_shell.colors.panel_fg;
++    hs_fill_rounded_rect(x, y, size, size, hs_s(6), bg);
++    hs_draw_rounded_rect(x, y, size, size, hs_s(6), g_shell.colors.accent);
++    for (int i = 0; i < 3; i++)
++        hs_fill_rounded_rect(x + hs_s(7), y + hs_s(9) + i * hs_s(4),
++                             hs_s(14), hs_s(2), hs_s(1), fg);
++}
++
++/* 返回 1 表示这次点击已被 COMPACT 菜单消费。
++ * 菜单按钮永远优先；抽屉打开后，点外部先关抽屉，不穿透到内容。 */
++static int hs_settings_compact_nav_click(hs_window_t *w, int x, int y)
++{
++    if (!hs_settings_is_compact(w)) return 0;
++    int bx, by, bs;
++    hs_settings_menu_geom(w, &bx, &by, &bs);
++    if (x >= bx && x <= bx + bs && y >= by && y <= by + bs) {
++        g_settings_nav_open = !g_settings_nav_open;
++        g_content_dirty = 1;
++        hpdesk_mark_dirty();
++        return 1;
++    }
++    if (!g_settings_nav_open) return 0;
++
++    int dx, dy, dw, ih, gap;
++    hs_settings_drawer_geom(w, &dx, &dy, &dw, &ih, &gap);
++    hs_settings_nav_layout(dx + hs_s(4), dy + hs_s(4), dw - hs_s(8), ih, gap);
++    hs_ui_box_t *hit = hs_ui_hit(g_nav_root, x, y);
++    int item = (hit && hit != g_nav_root) ? hit->tag : -1;
++    if (item >= 0 && item < g_nav_count) {
++        g_settings_page = item;
++        g_settings_nav_open = 0;
++        g_content_dirty = 1;
++        hpdesk_mark_dirty();
++        return 1;
++    }
++    g_settings_nav_open = 0;
++    g_content_dirty = 1;
++    hpdesk_mark_dirty();
++    return 1;
++}
++
+ /* 控件命中自检: 每个菜单项的中心点必须命中自己, 根矩形之外必须不命中。
+  * 这是把"点击判定"从手算下标换成 hs_ui_hit 之后唯一能自动验的判据 ——
+  * 鼠标注入在 QEMU 里不可靠, 但命中逻辑本身可以在这里验死。 */
+@@ -4022,6 +4093,7 @@ typedef struct {
+     int cx, cy;
+     int rx, ry;
+     int content_w;
++    int compact;
+ } hs_settings_geom_t;
+ 
+ static void hs_settings_geom(hs_window_t *w, hs_settings_geom_t *g)
+@@ -4029,10 +4101,18 @@ static void hs_settings_geom(hs_window_t *w, hs_settings_geom_t *g)
+     if (!w || !g) return;
+     g->cx = w->x + SETK(16);
+     g->cy = w->y + SETK(36);
+-    g->rx = g->cx + SETK(140);
+     g->ry = g->cy;
+-    g->content_w = w->width - SETK(160);
+-    if (g->content_w < SETK(300)) g->content_w = SETK(300);
++    g->compact = hs_settings_is_compact(w);
++    if (g->compact) {
++        /* 菜单按钮占 28 + 8 间距；内容铺满剩余宽度，不缩字号。 */
++        g->rx = g->cx + SETK(36);
++        g->content_w = w->width - SETK(52);
++        if (g->content_w < SETK(200)) g->content_w = SETK(200);
++    } else {
++        g->rx = g->cx + SETK(140);
++        g->content_w = w->width - SETK(160);
++        if (g->content_w < SETK(300)) g->content_w = SETK(300);
++    }
+ }
+ 
+ /* Appearance 色板：8 个圆点由 hs_ui 横向排列，绘制和命中同树。
+@@ -4156,11 +4236,19 @@ static void hs_settings_window_render(hs_window_t *w)
+     /* 字号/行高按 UI DPI 固定；横向不再把 460 宽内容块整体居中，
+      * 而是左栏固定、右侧内容铺满剩余宽度，避免 600 窗口四周空一圈。 */
+ 
+-    /* 左侧菜单 —— 由布局容器排列(hs_ui), 这里只给根矩形与尺寸参数 */
++    /* 左侧菜单：REGULAR 以上用固定左栏；COMPACT 收为左上菜单按钮，
++     * 展开时抽屉覆盖内容区，不压缩内容宽度。 */
+     g_nav_win = w;
+     hs_settings_nav_ensure(HS_SETTINGS_NAV_COUNT);
+-    hs_settings_nav_layout(cx, cy, SETK(120), SETK(28), SETK(4));
+-    { static int hit_tested = 0; if (!hit_tested) { hit_tested = 1; hs_settings_nav_hit_selftest(); } }
++    if (!geom.compact) {
++        g_settings_nav_open = 0;
++        hs_settings_nav_layout(cx, cy, SETK(120), SETK(28), SETK(4));
++        { static int hit_tested = 0; if (!hit_tested) { hit_tested = 1; hs_settings_nav_hit_selftest(); } }
++    } else {
++        int bx, by, bs;
++        hs_settings_menu_geom(w, &bx, &by, &bs);
++        hs_settings_menu_paint(w, bx, by, bs, g_settings_nav_open);
++    }
+ 
+     /* 右侧内容 */
+     int rx = geom.rx;
+@@ -4345,7 +4433,7 @@ static void hs_settings_window_render(hs_window_t *w)
+                                rx + SETK(80), ry + i * SETK(24), values[i], g_shell.colors.accent, SETK(12));
+         }
+         /* V0.13.39: 语言切换 + 驱动管理入口 */
+-        ry += SETK(6) * SETK(24) + SETK(10);
++        ry += SETK(6 * 24 + 10);   /* L8: 缩放后再乘会把 200% 的行距放大 4 倍 */
+         hs_fill_rect(rx, ry, w->width - SETK(180), 1, g_shell.colors.border);
+         ry += SETK(8);
+         extern int l10n64_get_lang(void);
+@@ -4891,6 +4979,16 @@ static void hs_settings_window_render(hs_window_t *w)
+         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                            rx, ry, "赫普操作系统", g_shell.colors.panel_fg, SETK(36));
+     }
++
++    /* COMPACT 抽屉必须最后画，盖住内容；关闭时不占布局。 */
++    if (geom.compact && g_settings_nav_open) {
++        int dx, dy, dw, ih, gap;
++        hs_settings_drawer_geom(w, &dx, &dy, &dw, &ih, &gap);
++        int dh = g_nav_count * ih + (g_nav_count - 1) * gap + hs_s(8);
++        hs_fill_rounded_rect(dx, dy, dw, dh, SETK(8), g_shell.colors.panel_bg);
++        hs_draw_rounded_rect(dx, dy, dw, dh, SETK(8), g_shell.colors.border);
++        hs_settings_nav_layout(dx + SETK(4), dy + SETK(4), dw - SETK(8), ih, gap);
++    }
+ }
+ #undef SETK
+ 
+@@ -8125,16 +8223,20 @@ void hpdesk_handle_click(int x, int y)
+         }
+         /* 设置窗口左侧菜单点击 */
+         if (w == top_win && w->render == hs_settings_window_render && w->visible) {
++            hs_settings_geom_t sgeom;
++            hs_settings_geom(w, &sgeom);
++            /* COMPACT 菜单按钮/抽屉优先于内容；打开时点外部先关闭。 */
++            if (hs_settings_compact_nav_click(w, x, y)) return;
+             /* M4: System 页语言行必须独立于左侧导航命中。
+              * 旧实现把语言/驱动/通知/存储/注册表行判定嵌在 "点击 System 导航项"
+              * 分支里，而导航项与内容行的 y 不可能同时命中，实际点不到。
+              * 语言行 baseline = cy + 30(标题) + 6*24(六行) + 10(分隔) + 8
+              * = w->y + 228（100% 缩放）。 */
+             if (g_settings_page == 2) {
+-                int lang_y = w->y + hs_set_k(w, 36) + hs_set_k(w, 30) +
++                int lang_y = sgeom.ry + hs_set_k(w, 30) +
+                              6 * hs_set_k(w, 24) + hs_set_k(w, 10) +
+                              hs_set_k(w, 8);
+-                int content_x = w->x + hs_set_k(w, 140);
++                int content_x = sgeom.rx;
+                 if (x >= content_x && y >= lang_y && y <= lang_y + hs_set_k(w, 24)) {
+                     extern int l10n64_get_lang(void);
+                     extern int l10n64_set_lang(int lang);
+@@ -8152,7 +8254,7 @@ void hpdesk_handle_click(int x, int y)
+             /* 第三层试点: 点击走控件命中, 不再手算子项下标。
+              * 原来这里是 (y - menu_y)/SETK(32) + 宽度判断 —— 命中区与绘制区来自
+              * 两套算法, 改间距就得两处同步。现在命中与绘制共用同一棵 hs_ui 树。 */
+-            if (g_nav_root) {
++            if (!sgeom.compact && g_nav_root) {
+                 hs_settings_nav_layout(w->x + hs_set_k(w, 16), w->y + hs_set_k(w, 36),
+                                        hs_set_k(w, 120), hs_set_k(w, 28), hs_set_k(w, 4));
+                 hs_ui_box_t *hit_item = hs_ui_hit(g_nav_root, x, y);
+@@ -8679,11 +8781,15 @@ int hpdesk32_settings_click(int x, int y)
+     if (hs_window_at(x, y) != w) return 0;
+     if (x < w->x || x > w->x + w->width || y < w->y || y > w->y + w->height) return 0;
+ 
+-    /* System 页语言行：与 M4 64 位命中公式一致。 */
++    hs_settings_geom_t sgeom;
++    hs_settings_geom(w, &sgeom);
++    if (hs_settings_compact_nav_click(w, x, y)) return 1;
++
++    /* System 页语言行：与 M4 64 位命中公式一致，统一走 geom。 */
+     if (g_settings_page == 2) {
+-        int lang_y = w->y + hs_set_k(w, 36) + hs_set_k(w, 30) +
++        int lang_y = sgeom.ry + hs_set_k(w, 30) +
+                      6 * hs_set_k(w, 24) + hs_set_k(w, 10) + hs_set_k(w, 8);
+-        int content_x = w->x + hs_set_k(w, 140);
++        int content_x = sgeom.rx;
+         if (x >= content_x && y >= lang_y && y <= lang_y + hs_set_k(w, 24)) {
+             int nl = l10n64_get_lang() ? 0 : 1;
+             l10n64_set_lang(nl);
+@@ -8713,8 +8819,8 @@ int hpdesk32_settings_click(int x, int y)
+         }
+     }
+ 
+-    /* 左侧 8 项导航：命中与绘制共用 hs_ui 树。 */
+-    if (g_nav_root) {
++    /* 左侧 8 项导航：命中与绘制共用 hs_ui 树；COMPACT 已走抽屉。 */
++    if (!sgeom.compact && g_nav_root) {
+         hs_settings_nav_layout(w->x + hs_set_k(w, 16), w->y + hs_set_k(w, 36),
+                                hs_set_k(w, 120), hs_set_k(w, 28), hs_set_k(w, 4));
+         hs_ui_box_t *hit = hs_ui_hit(g_nav_root, x, y);
+diff --git a/tools/audit_ui_layout.py b/tools/audit_ui_layout.py
+index 7644ee7..3f6361f 100644
+--- a/tools/audit_ui_layout.py
++++ b/tools/audit_ui_layout.py
+@@ -268,6 +268,30 @@ def check_files_pathbar(errors):
+                 code.count("\n", 0, m.start()) + 1)
+ 
+ 
++def check_settings_compact(errors):
++    """Settings COMPACT 导航必须用统一 DIP 分级、几何同源、双架构接入。"""
++    path = KERNEL / "shared/desktop/hpdesk.c"
++    code = strip_comments(read(path))
++    required = {
++        "hs_settings_is_compact(": "缺少 COMPACT 判定",
++        "hs_settings_menu_geom(": "缺少菜单按钮几何",
++        "hs_settings_drawer_geom(": "缺少抽屉几何",
++        "hs_settings_compact_nav_click(": "缺少 COMPACT 导航命中",
++    }
++    for needle, msg in required.items():
++        if needle not in code:
++            add(errors, None, "ERROR", "settings-compact", msg, path)
++    if "hs_ui_classify_width_px" not in code:
++        add(errors, None, "ERROR", "settings-compact",
++            "COMPACT 判定没有使用 hs_ui_classify_width_px（必须按 DIP 而非物理像素）", path)
++    if code.count("hs_settings_compact_nav_click(w, x, y)") < 2:
++        add(errors, None, "ERROR", "settings-compact",
++            "64/32 位点击入口没有同时接入 COMPACT 导航", path)
++    if re.search(r"SETK\([0-9]+\)\s*\*\s*SETK\(", code):
++        add(errors, None, "ERROR", "scale-product",
++            "存在 SETK(a) * SETK(b)，缩放会被平方", path)
++
++
+ def main() -> int:
+     ap = argparse.ArgumentParser()
+     ap.add_argument("--json", action="store_true", help="输出 JSON")
+@@ -284,6 +308,7 @@ def main() -> int:
+     check_content_fullscreen(errors)
+     check_caret(errors)
+     check_files_pathbar(errors)
++    check_settings_compact(errors)
+ 
+     result = {
+         "tool": "audit_ui_layout",

@@ -268,6 +268,30 @@ def check_files_pathbar(errors):
                 code.count("\n", 0, m.start()) + 1)
 
 
+def check_settings_compact(errors):
+    """Settings COMPACT 导航必须用统一 DIP 分级、几何同源、双架构接入。"""
+    path = KERNEL / "shared/desktop/hpdesk.c"
+    code = strip_comments(read(path))
+    required = {
+        "hs_settings_is_compact(": "缺少 COMPACT 判定",
+        "hs_settings_menu_geom(": "缺少菜单按钮几何",
+        "hs_settings_drawer_geom(": "缺少抽屉几何",
+        "hs_settings_compact_nav_click(": "缺少 COMPACT 导航命中",
+    }
+    for needle, msg in required.items():
+        if needle not in code:
+            add(errors, None, "ERROR", "settings-compact", msg, path)
+    if "hs_ui_classify_width_px" not in code:
+        add(errors, None, "ERROR", "settings-compact",
+            "COMPACT 判定没有使用 hs_ui_classify_width_px（必须按 DIP 而非物理像素）", path)
+    if code.count("hs_settings_compact_nav_click(w, x, y)") < 2:
+        add(errors, None, "ERROR", "settings-compact",
+            "64/32 位点击入口没有同时接入 COMPACT 导航", path)
+    if re.search(r"SETK\([0-9]+\)\s*\*\s*SETK\(", code):
+        add(errors, None, "ERROR", "scale-product",
+            "存在 SETK(a) * SETK(b)，缩放会被平方", path)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", action="store_true", help="输出 JSON")
@@ -284,6 +308,7 @@ def main() -> int:
     check_content_fullscreen(errors)
     check_caret(errors)
     check_files_pathbar(errors)
+    check_settings_compact(errors)
 
     result = {
         "tool": "audit_ui_layout",
