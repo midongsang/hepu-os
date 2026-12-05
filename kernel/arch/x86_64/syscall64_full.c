@@ -1641,17 +1641,26 @@ static int64_t sys_madvise(uint64_t addr, uint64_t len, int advice) {
 
 /* V0.20.25: sysinfo - 写内存信息到用户指针
  * 字段顺序沿用既有 ABI：0=totalram, 1=freeram（字节），6=totalswap,
- * 7=freeswap（字节）。swap 字段用于 P1-4 回归断言。 */
+ * 7=freeswap（字节）。2=换出失败计数，3=swap 槽满次数，4=跳过页计数，
+ * 5=当前压力等级（0/1/2）。这些新增字段用于 P1-4 回归与压测取证。 */
 static int64_t sys_sysinfo(uint64_t out) {
     if (out < 0x40000000ULL || out >= 0x80000000ULL) return -1;
     extern void pmm64_get_stats(uint64_t *total, uint64_t *used, uint64_t *free);
     extern int swap64_get_stats(uint32_t *used, uint32_t *total);
+    extern uint64_t mem_pressure_swapout_fail_count(void);
+    extern uint64_t mem_pressure_slot_full_count(void);
+    extern uint64_t mem_pressure_skipped_count(void);
+    extern int mem_pressure_level(void);
     uint64_t total = 0, used = 0, freeb = 0;
     pmm64_get_stats(&total, &used, &freeb);
     uint32_t swap_used = 0, swap_total = 0;
     int have_swap = (swap64_get_stats(&swap_used, &swap_total) == 0);
     uint64_t buf[8] = {
-        total, freeb, 0, 0, 0, 0,
+        total, freeb,
+        mem_pressure_swapout_fail_count(),
+        mem_pressure_slot_full_count(),
+        mem_pressure_skipped_count(),
+        (uint64_t)mem_pressure_level(),
         have_swap ? (uint64_t)swap_total * 4096 : 0,
         have_swap ? (uint64_t)(swap_total - swap_used) * 4096 : 0
     };
@@ -2655,10 +2664,14 @@ static int64_t sys_brk(uint64_t addr)
         extern int user_process_mem_charge(uint64_t pages);
         extern void user_process_mem_uncharge(uint64_t pages);
         extern int user_process_tls_reserve_done(void);
-        uint64_t charge_pages = (addr - program_break + BRK_PAGE_SIZE - 1) / BRK_PAGE_SIZE;
+        uint64_t grow_bytes = addr - program_break;
+        uint64_t charge_pages = (grow_bytes + BRK_PAGE_SIZE - 1) / BRK_PAGE_SIZE;
         if (!user_process_tls_reserve_done()) {
             uint64_t tlo = (program_break > USER_TLS_RESERVE) ? (program_break - USER_TLS_RESERVE) : USER_BRK_BASE;
-            tlo &= ~BRK_PAGE_MASK;
+            /* BRK_PAGE_MASK 本身已是「清低 12 位」的掩码；再取 ~ 会把
+             * tlo 截成低 12 位（通常是 0），导致配额按绝对 brk 地址
+             * 而不是增长长度计算，112MB 扩堆被误判成 1.7GB。 */
+            tlo &= BRK_PAGE_MASK;
             charge_pages += (program_break - tlo) / BRK_PAGE_SIZE;
         }
         if (user_process_mem_charge(charge_pages) != 0) return program_break;
@@ -2670,7 +2683,7 @@ static int64_t sys_brk(uint64_t addr)
             extern void user_process_tls_reserve_mark(void);
             if (!user_process_tls_reserve_done()) {
                 uint64_t lo = (program_break > USER_TLS_RESERVE) ? (program_break - USER_TLS_RESERVE) : USER_BRK_BASE;
-                lo &= ~BRK_PAGE_MASK;
+                lo &= BRK_PAGE_MASK;
                 for (uint64_t v = lo; v < program_break; v += BRK_PAGE_SIZE) {
                     uint64_t phys = pmm64_alloc_page();
                     if (!phys) break;
@@ -2967,12 +2980,27 @@ static int64_t sys_execve(const char *path, char *const argv[], char *const envp
 static int64_t sys_sleep(uint64_t milliseconds)
 {
     extern uint64_t pit64_get_ms(void);
+    extern void mem_pressure_tick(void);
+    extern void user_process_heartbeat(void);
     if (!milliseconds) return 0;
     uint64_t start = pit64_get_ms();
+    uint64_t last_pressure = start;
     while ((pit64_get_ms() - start) < milliseconds) {
         /* syscall 入口已 cli；这里显式开中断后 hlt，让 tick 把 CPU 唤醒，
          * 返回时恢复关中断，保持 syscall 上下文不变量。 */
         asm volatile("sti; hlt; cli" ::: "memory");
+
+        /* P1-4: 真实桌面/用户程序长期停在 sleep 的 hlt 循环里，内核主循环
+         * 的 mem_pressure_tick 不可达。这里每约 1 秒补一次 tick，让自然
+         * 内存压力等级能触发当前进程页换出。tick 内部只做 ext2 写和页表
+         * 操作，不睡眠；保持 cli 以避免在 syscall 上下文被调度打断。 */
+        uint64_t now = pit64_get_ms();
+        if (now - last_pressure >= 1000) {
+            last_pressure = now;
+            user_process_heartbeat();
+            mem_pressure_tick();
+            user_process_heartbeat();   /* tick 可能换出几十页，耗时超过 watchdog 窗口 */
+        }
     }
     return 0;
 }

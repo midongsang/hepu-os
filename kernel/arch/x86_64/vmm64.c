@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "include/vmm64_swap.h"
 
 /* 页表级别 */
 #define PML4_INDEX(addr)  (((addr) >> 39) & 0x1FF)
@@ -573,28 +574,66 @@ int vmm64_swap_in(uint64_t pml4_addr, uint64_t virt)
     return 0;
 }
 
-/* 在用户窗口内换取一段页；max_pages=0 表示不限制。
- * 返回换出的页数（>=0），-1 表示页表根无效。 */
-int vmm64_swap_out_range(uint64_t pml4_addr, uint64_t start, uint64_t len,
-                         uint32_t max_pages)
+/* 在用户窗口内换出一段页，并返回统计与下一轮游标。
+ * max_pages=0 表示不限制；slot_full=1 时提前停止，避免槽满后空扫。 */
+int vmm64_swap_out_range_stats(uint64_t pml4_addr, uint64_t start, uint64_t end,
+                               uint32_t max_pages, vmm64_swap_stats_t *stats)
 {
-    if (!pml4_addr || len == 0) return -1;
-    if (len > SWAP_USER_END - SWAP_USER_BASE) return -1;
+    if (stats) {
+        stats->swapped = 0;
+        stats->failed = 0;
+        stats->slot_full = 0;
+        stats->skipped = 0;
+        stats->next = start;
+    }
+    if (!pml4_addr || !stats) return -1;
+
     uint64_t begin = start & ~0xFFFULL;
-    uint64_t end = (start + len + 0xFFFULL) & ~0xFFFULL;
+    end = (end + 0xFFFULL) & ~0xFFFULL;
     if (begin < SWAP_USER_BASE || end > SWAP_USER_END || end <= begin)
         return -1;
 
-    int swapped = 0;
-    for (uint64_t v = begin; v < end; v += 0x1000) {
-        if (max_pages && (uint32_t)swapped >= max_pages) break;
+    uint32_t swapped = 0, failed = 0, skipped = 0;
+    int slot_full = 0;
+    uint64_t v = begin;
+    for (; v < end; v += 0x1000) {
+        if (max_pages && swapped >= max_pages) break;
         pte_t *pte = vmm64_get_pte(pml4_addr, v);
-        if (!pte || !(*pte & PAGE_PRESENT)) continue;
-        if (!(*pte & PAGE_USER) || (*pte & PAGE_LOCKED) || (*pte & PAGE_COW))
+        if (!pte || !(*pte & PAGE_PRESENT)) { skipped++; continue; }
+        if (!(*pte & PAGE_USER) || (*pte & PAGE_LOCKED) || (*pte & PAGE_COW)) {
+            skipped++;
             continue;
-        if (vmm64_swap_out(pml4_addr, v) == 0) swapped++;
+        }
+        int rc = vmm64_swap_out(pml4_addr, v);
+        if (rc == 0) {
+            swapped++;
+        } else {
+            failed++;
+            if (rc == -2) {   /* swap 满：后续页不再尝试，保留游标 */
+                slot_full = 1;
+                v += 0x1000;
+                break;
+            }
+        }
     }
-    return swapped;
+    stats->swapped = swapped;
+    stats->failed = failed;
+    stats->slot_full = (uint32_t)slot_full;
+    stats->skipped = skipped;
+    stats->next = (v >= end) ? end : v;
+    return 0;
+}
+
+/* 兼容旧调用：max_pages=0 表示不限制，返回成功换出页数。 */
+int vmm64_swap_out_range(uint64_t pml4_addr, uint64_t start, uint64_t len,
+                         uint32_t max_pages)
+{
+    if (!len) return -1;
+    vmm64_swap_stats_t st;
+    if (vmm64_swap_out_range_stats(pml4_addr, start, start + len,
+                                   max_pages, &st) != 0)
+        return -1;
+    return (int)st.swapped;
 }
 
 /* 扫描整个用户窗口，把已换出页全部换回。fork 深拷贝前调用，

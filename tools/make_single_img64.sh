@@ -157,6 +157,10 @@ if [ -n "$LOOPDEV" ]; then
             cp ${PROJECT}/user/build/swap_test.elf /tmp/hepu_root_mnt/bin/swap_test.elf 2>/dev/null
             echo "  P1-4 swap 探针已复制到 ext2 (/bin/swap_test.elf)"
         fi
+        if [ -f ${PROJECT}/user/build/memstress.elf ]; then
+            cp ${PROJECT}/user/build/memstress.elf /tmp/hepu_root_mnt/bin/memstress.elf 2>/dev/null
+            echo "  P1-4 自然压力探针已复制到 ext2 (/bin/memstress.elf)"
+        fi
         if [ -f ${PROJECT}/user/build/s4getdents.elf ]; then
             cp ${PROJECT}/user/build/s4getdents.elf /tmp/hepu_root_mnt/bin/s4getdents.elf 2>/dev/null
             echo "  S4 用户态探针已复制到 ext2 (/bin/s4getdents.elf)"
@@ -310,6 +314,9 @@ else
             fi
             if [ -f "$PROJECT/user/build/swap_test.elf" ]; then
                 echo "write $PROJECT/user/build/swap_test.elf /bin/swap_test.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
+            if [ -f "$PROJECT/user/build/memstress.elf" ]; then
+                echo "write $PROJECT/user/build/memstress.elf /bin/memstress.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
             if [ -f "$PROJECT/user/build/select_test.elf" ]; then
                 echo "write $PROJECT/user/build/select_test.elf /bin/select_test.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
