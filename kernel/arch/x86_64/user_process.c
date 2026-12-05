@@ -129,6 +129,7 @@ typedef struct {
      * process_t 是另一张表，不能拿它存用户进程的 handler。 */
     uint64_t signal_handlers[32];
     uint64_t signal_restorers[32];
+    uint64_t signal_sa_masks[32]; /* SYS-04b: 每个 handler 的 sa_mask，bit n = 信号 n */
     int pending_signals;
     uint64_t signal_mask;        /* SYS-04b: 进程级屏蔽字，bit n = 信号 n（bit0 不用） */
     int sigreturn_valid;
@@ -279,6 +280,7 @@ static void user_process_signal_reset(int idx)
     for (int s = 0; s < 32; s++) {
         user_procs[idx].signal_handlers[s] = 0;
         user_procs[idx].signal_restorers[s] = 0;
+        user_procs[idx].signal_sa_masks[s] = 0;
     }
     user_procs[idx].pending_signals = 0;
     user_procs[idx].sigreturn_valid = 0;
@@ -321,6 +323,22 @@ uint64_t user_process_get_signal_restorer(int pid, int signum)
     if (signum < 1 || signum >= 32) return 0;
     user_process_t *p = user_process_find(pid);
     return p ? p->signal_restorers[signum] : 0;
+}
+
+/* SYS-04b: sigaction 的 sa_mask 随 handler 保存；投递期间叠加到进程屏蔽字，
+ * rt_sigreturn 再恢复投递前的旧屏蔽字。 */
+void user_process_set_signal_sa_mask(int pid, int signum, uint64_t mask)
+{
+    if (signum < 1 || signum >= 32) return;
+    user_process_t *p = user_process_find(pid);
+    if (p) p->signal_sa_masks[signum] = mask & 0xFFFFFFFEULL;
+}
+
+uint64_t user_process_get_signal_sa_mask(int pid, int signum)
+{
+    if (signum < 1 || signum >= 32) return 0;
+    user_process_t *p = user_process_find(pid);
+    return p ? p->signal_sa_masks[signum] : 0;
 }
 
 void user_process_send_signal(int pid, int signum)
@@ -421,6 +439,10 @@ int user_process_schedule_sigreturn(int pid, const hepu_sigframe64_t *frame)
     user_process_t *p = user_process_find(pid);
     if (!p) return -1;
     p->sigreturn_frame = *frame;
+    /* SYS-04b: 帧里保存的是进入 handler 前的屏蔽字；handler 期间叠加的
+     * sa_mask 和当前信号到这里一起撤销，嵌套信号也按各自帧恢复。 */
+    p->signal_mask = frame->sigmask[0] & 0xFFFFFFFEULL;
+    p->signal_mask &= ~((1ULL << 9) | (1ULL << 19));
     p->sigreturn_valid = 1;
     return 0;
 }
@@ -507,7 +529,15 @@ int user_process_deliver_signals(uint64_t *kstack)
         f.rsp = user_rsp;
         f.rflags = f.r11;
 
+        /* SYS-04b: handler 期间屏蔽 sa_mask + 当前信号，旧屏蔽字存进帧，
+         * rt_sigreturn 时恢复。SIGKILL/SIGSTOP 始终不可屏蔽。 */
+        uint64_t old_mask = p->signal_mask;
+        p->signal_mask |= p->signal_sa_masks[sig] | (1ULL << sig);
+        p->signal_mask &= ~((1ULL << 9) | (1ULL << 19));
+        f.sigmask[0] = old_mask;
+
         if (copy_to_user((void *)(uintptr_t)frame_base, &f, sizeof(f)) != 0) {
+            p->signal_mask = old_mask;
             vga_puts("[SIG] frame copy failed\n");
             return 0;
         }
@@ -1122,6 +1152,7 @@ int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
     for (int s = 0; s < 32; s++) {
         proc->signal_handlers[s] = parent->signal_handlers[s];
         proc->signal_restorers[s] = parent->signal_restorers[s];
+        proc->signal_sa_masks[s] = parent->signal_sa_masks[s];
     }
     proc->pending_signals = 0;
     proc->signal_mask = parent->signal_mask;   /* POSIX: fork 继承信号屏蔽字 */
