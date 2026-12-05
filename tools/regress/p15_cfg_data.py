@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""P1-5 /cfg /data 目标盘验收驱动（64 位文本 shell）。
+
+用法：p15_cfg_data.py <img> <workdir> create|check
+- create：首次启动，自动 mkfs P2/P3，mkdir/write/cat/stat
+- check ：同一镜像重启，验证 /cfg 文件保留、/data 可写
+串口 shell 从 COM1 注入；逐字符发送，避免 UART ring/行缓冲丢字。
+"""
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+PROMPT = "hepu@os:~$"
+QEMU = os.environ.get("QEMU64", "qemu-system-x86_64")
+
+
+class Serial:
+    def __init__(self, path):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        deadline = time.time() + 15
+        while True:
+            try:
+                self.sock.connect(path)
+                break
+            except (FileNotFoundError, ConnectionRefusedError):
+                if time.time() > deadline:
+                    raise RuntimeError("serial socket not ready: %s" % path)
+                time.sleep(0.05)
+        self.sock.settimeout(0.1)
+        self.text = ""
+        self.lock = threading.Lock()
+        self.stop = False
+        self.thread = threading.Thread(target=self._read, daemon=True)
+        self.thread.start()
+
+    def _read(self):
+        while not self.stop:
+            try:
+                data = self.sock.recv(8192)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            if not data:
+                break
+            with self.lock:
+                self.text += data.decode("utf-8", "replace")
+
+    def send(self, data):
+        if isinstance(data, str):
+            data = data.encode()
+        self.sock.sendall(data)
+
+    def mark(self):
+        with self.lock:
+            return len(self.text)
+
+    def since(self, mark):
+        with self.lock:
+            return self.text[mark:]
+
+    def wait_for(self, needle, timeout=10, mark=None):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            body = self.since(mark) if mark is not None else self.text
+            if needle in body:
+                return body
+            time.sleep(0.05)
+        return None
+
+    def close(self):
+        self.stop = True
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+
+class Monitor:
+    def __init__(self, path):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        deadline = time.time() + 10
+        while True:
+            try:
+                self.sock.connect(path)
+                break
+            except (FileNotFoundError, ConnectionRefusedError):
+                if time.time() > deadline:
+                    raise RuntimeError("monitor socket not ready: %s" % path)
+                time.sleep(0.05)
+        self.sock.settimeout(0.1)
+        try:
+            self.sock.recv(4096)
+        except socket.timeout:
+            pass
+
+    def quit(self):
+        try:
+            self.sock.sendall(b"quit\n")
+        except OSError:
+            pass
+
+    def close(self):
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+
+def extract_output(body, cmd):
+    start = body.find(cmd)
+    if start < 0:
+        return None
+    end = body.find(PROMPT, start + len(cmd))
+    if end < 0:
+        return None
+    out = body[start + len(cmd):end].replace("\r", "").strip("\n")
+    return out
+
+
+def main():
+    if len(sys.argv) != 4:
+        print(__doc__)
+        return 2
+    img, work, phase = sys.argv[1], sys.argv[2], sys.argv[3]
+    if phase not in ("create", "check"):
+        raise SystemExit("phase must be create|check")
+    os.makedirs(work, exist_ok=True)
+    serial_path = os.path.join(work, "serial.sock")
+    monitor_path = os.path.join(work, "monitor.sock")
+    qemu_log = open(os.path.join(work, "qemu.log"), "wb")
+
+    cmdline = [QEMU]
+    datadir = os.environ.get("QEMU_DATADIR")
+    if datadir:
+        cmdline += ["-L", datadir]
+    cmdline += ["-rtc", "base=localtime",
+               "-drive", "format=raw,file=%s,file.locking=off,snapshot=off" % img,
+               "-m", "1024", "-smp", "1", "-display", "none", "-vga", "std",
+               "-monitor", "unix:%s,server=on,wait=off" % monitor_path,
+               "-serial", "unix:%s,server=on,wait=on" % serial_path,
+               "-nic", "none"]
+    proc = subprocess.Popen(cmdline, stdout=qemu_log, stderr=qemu_log,
+                            env=os.environ.copy())
+    serial = None
+    try:
+        serial = Serial(serial_path)
+        deadline = time.time() + 50
+        entered = False
+        while time.time() < deadline:
+            serial.send("\r")
+            time.sleep(0.08)
+            if "[INIT] serial shell (pre-desktop) entered" in serial.text:
+                entered = True
+                break
+        if not entered:
+            raise RuntimeError("serial shell not entered")
+        if not serial.wait_for(PROMPT, 10):
+            raise RuntimeError("shell prompt not found")
+
+        def run(cmd):
+            mark = serial.mark()
+            # 串口 shell 逐字符读 UART ring；整行灌入会丢字符。
+            for ch in cmd:
+                serial.send(ch)
+                time.sleep(0.01)
+            serial.send("\r")
+            deadline = time.time() + 20
+            while time.time() < deadline:
+                body = serial.since(mark)
+                out = extract_output(body, cmd)
+                if out is not None:
+                    return out
+                time.sleep(0.05)
+            raise RuntimeError("timeout waiting for command: %s" % cmd)
+
+        outputs = {}
+        if phase == "create":
+            cmds = [
+                "mkdir /cfg/p15",
+                "write /cfg/p15/keep.txt CFG_KEEP_2026",
+                "cat /cfg/p15/keep.txt",
+                "stat /cfg/p15/keep.txt",
+                "mkdir /data/p15",
+                "write /data/p15/free.txt DATA_FREE_2026",
+                "cat /data/p15/free.txt",
+                "stat /data/p15/free.txt",
+            ]
+        else:
+            cmds = [
+                "cat /cfg/p15/keep.txt",
+                "cat /data/p15/free.txt",
+                "write /data/p15/after_reboot.txt DATA_AFTER_REBOOT",
+                "cat /data/p15/after_reboot.txt",
+                "stat /data/p15/after_reboot.txt",
+                "write /cfg/p15/cfg2.txt CFG_REBOOT_OK",
+                "cat /cfg/p15/cfg2.txt",
+            ]
+
+        for c in cmds:
+            outputs[c] = run(c)
+            print("--- %s\n%s" % (c, outputs[c]))
+
+        boot = serial.text
+        for needle in ("[MKFS] P0x2 (HEPU_CFG) rc=0x0",
+                       "[MKFS] P0x3 (HEPU_DATA) rc=0x0",
+                       "[MOUNT-OK] P0x2 rc=0x0 mounted",
+                       "[MOUNT-OK] P0x3 rc=0x0 mounted"):
+            if needle not in boot and phase == "create":
+                raise AssertionError("missing boot marker: %s" % needle)
+
+        if phase == "create":
+            assert "Created directory" in outputs["mkdir /cfg/p15"]
+            assert "Wrote 13 bytes" in outputs["write /cfg/p15/keep.txt CFG_KEEP_2026"]
+            assert outputs["cat /cfg/p15/keep.txt"] == "CFG_KEEP_2026"
+            assert "Size: 13 bytes" in outputs["stat /cfg/p15/keep.txt"]
+            assert "Created directory" in outputs["mkdir /data/p15"]
+            assert "Wrote 14 bytes" in outputs["write /data/p15/free.txt DATA_FREE_2026"]
+            assert outputs["cat /data/p15/free.txt"] == "DATA_FREE_2026"
+            assert "Size: 14 bytes" in outputs["stat /data/p15/free.txt"]
+        else:
+            assert outputs["cat /cfg/p15/keep.txt"] == "CFG_KEEP_2026"
+            assert outputs["cat /data/p15/free.txt"] == "DATA_FREE_2026"
+            assert "Wrote 17 bytes" in outputs["write /data/p15/after_reboot.txt DATA_AFTER_REBOOT"]
+            assert outputs["cat /data/p15/after_reboot.txt"] == "DATA_AFTER_REBOOT"
+            assert "Size: 17 bytes" in outputs["stat /data/p15/after_reboot.txt"]
+            assert "Wrote 13 bytes" in outputs["write /cfg/p15/cfg2.txt CFG_REBOOT_OK"]
+            assert outputs["cat /cfg/p15/cfg2.txt"] == "CFG_REBOOT_OK"
+
+        with open(os.path.join(work, "serial.txt"), "w", encoding="utf-8") as f:
+            f.write(serial.text)
+        print("P15 PHASE %s PASS" % phase)
+        return 0
+    finally:
+        if serial:
+            serial.close()
+        try:
+            mon = Monitor(monitor_path)
+            mon.quit()
+            mon.close()
+        except Exception as exc:
+            print("monitor quit failed: %s" % exc)
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            # HMP quit 偶发不生效；SIGTERM 走 QEMU 正常退出路径并刷新块设备。
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        print("QEMU_EXIT %s" % proc.returncode)
+        qemu_log.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

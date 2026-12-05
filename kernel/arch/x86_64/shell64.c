@@ -147,10 +147,12 @@ static int shell_read_line(char *buf, int max)
          * 保护模式下桌面初始化被跳过, USB HID 在主流程独立枚举, 这里负责轮询取键。 */
         usb64_poll();
         int c;
+        int from_uart = 0;
         /* 串口优先：自动化从 COM1 注入命令时，PS/2/USB 缓冲里可能残留
          * 启动期字节（实测首个命令被前缀 'A' 污染成 "Als"）。串口有数据
          * 就说明这是串口会话，先取 UART；串口空闲时再走键盘双源。 */
         if (uart64_haschar(0)) {
+            from_uart = 1;
             /* 串口 shell: 从 COM1 RX ring 取字符。
              * 这条分支让"在 guest 里敲命令"不再依赖桌面终端/坐标点击，
              * 而是直接走 QEMU -serial 通道，便于自动化验证。 */
@@ -180,7 +182,7 @@ static int shell_read_line(char *buf, int max)
                     vga_putchar(' ');
                     vga_putchar('\b');
                 }
-            } else if (c == 0x48) { /* 上箭头 - 历史 */
+            } else if (!from_uart && c == 0x48) { /* 上箭头 - 历史 */
                 if (history_pos > 0) {
                     history_pos--;
                     /* 清当前行 */
@@ -191,7 +193,7 @@ static int shell_read_line(char *buf, int max)
                         vga_putchar(history[history_pos][i]);
                     }
                 }
-            } else if (c == 0x50) { /* 下箭头 - 历史 */
+            } else if (!from_uart && c == 0x50) { /* 下箭头 - 历史 */
                 if (history_pos < history_count) {
                     history_pos++;
                     for (int i = 0; i < pos; i++) { vga_putchar('\b'); vga_putchar(' '); vga_putchar('\b'); }

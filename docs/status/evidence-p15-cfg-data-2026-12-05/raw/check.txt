@@ -1,0 +1,18 @@
+--- cat /cfg/p15/keep.txt
+CFG_KEEP_2026
+--- cat /data/p15/free.txt
+DATA_FREE_2026
+--- write /data/p15/after_reboot.txt DATA_AFTER_REBOOT
+Wrote 17 bytes to /data/p15/after_reboot.txt
+--- cat /data/p15/after_reboot.txt
+DATA_AFTER_REBOOT
+--- stat /data/p15/after_reboot.txt
+File: /data/p15/after_reboot.txt
+Inode: 13
+Size: 17 bytes
+--- write /cfg/p15/cfg2.txt CFG_REBOOT_OK
+Wrote 13 bytes to /cfg/p15/cfg2.txt
+--- cat /cfg/p15/cfg2.txt
+CFG_REBOOT_OK
+P15 PHASE check PASS
+QEMU_EXIT 0

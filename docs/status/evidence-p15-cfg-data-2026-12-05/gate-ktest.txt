@@ -1,0 +1,7 @@
+# KUnit64 from shell-up serial-full.txt
+gate1:
+[KTEST64] RESULT: PASS cases_failed=0 passed=48 total=48 skipped=0
+gate2:
+[KTEST64] RESULT: PASS cases_failed=0 passed=48 total=48 skipped=0
+gate3:
+[KTEST64] RESULT: PASS cases_failed=0 passed=48 total=48 skipped=0
