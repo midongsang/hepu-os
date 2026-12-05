@@ -614,20 +614,134 @@ static void cmd_admin_mkfs(char *args)
                argv[0], label, secs, lba);
 }
 
+extern int accounts64_init(void);
+extern int accounts64_add_user(const char *name, const char *pass, const char *group);
+extern int accounts64_del_user(const char *name);
+extern int accounts64_add_group(const char *name);
+extern int accounts64_del_group(const char *name);
+extern int accounts64_authenticate(const char *name, const char *pass);
+extern void accounts64_show_users(void);
+extern void accounts64_show_groups(void);
+extern const char *auth64_current_user(void);
+extern int auth64_current_role(void);
+
+/* shell 在 OOBE 前也作为管理终端（role=0）；普通用户会话禁止改账户库。 */
+static int admin_account_can_write(void)
+{
+    int role = auth64_current_role();
+    return role == 0 || role == 2;
+}
+
 static void cmd_admin_useradd(char *args)
 {
-    (void)args;
-    vga_puts(" useradd: rejected - single-owner account model (/account.conf).\n");
-    vga_puts("  There is no persisted local multi-user account database (no\n");
-    vga_puts("  /etc/passwd, no group model). The in-memory privacy-space registry\n");
-    vga_puts("  is not a login account and is not persisted to ext2.\n");
+    const char *argv[4];
+    int argc = admin_tok(args, argv, 4);
+    if (argc < 2) {
+        vga_puts(" usage: useradd <name> <password> [group]   (group default: users)\n");
+        return;
+    }
+    if (!admin_account_can_write()) {
+        vga_puts(" useradd: permission denied (developer mode required)\n");
+        return;
+    }
+    int rc = accounts64_add_user(argv[0], argv[1], argc >= 3 ? argv[2] : "users");
+    if (rc == 0) {
+        vga_printf(" useradd: '%s' added (group=%s)\n", argv[0],
+                   argc >= 3 ? argv[2] : "users");
+    } else if (rc == -2) {
+        vga_printf(" useradd: '%s' already exists\n", argv[0]);
+    } else if (rc == -4) {
+        vga_printf(" useradd: group '%s' not found\n", argc >= 3 ? argv[2] : "users");
+    } else if (rc == -5) {
+        vga_puts(" useradd: user limit reached (max 8)\n");
+    } else {
+        vga_puts(" useradd: failed (invalid name/password or disk write error)\n");
+    }
 }
 
 static void cmd_admin_userdel(char *args)
 {
+    const char *argv[2];
+    int argc = admin_tok(args, argv, 2);
+    if (argc != 1) {
+        vga_puts(" usage: userdel <name>\n");
+        return;
+    }
+    if (!admin_account_can_write()) {
+        vga_puts(" userdel: permission denied (developer mode required)\n");
+        return;
+    }
+    const char *owner = auth64_current_user();
+    if (owner && owner[0] && strcmp(owner, argv[0]) == 0) {
+        vga_puts(" userdel: refused - cannot delete the active session account\n");
+        return;
+    }
+    int rc = accounts64_del_user(argv[0]);
+    if (rc == 0) {
+        vga_printf(" userdel: '%s' deleted\n", argv[0]);
+    } else if (rc == -1) {
+        vga_printf(" userdel: '%s' not found\n", argv[0]);
+    } else {
+        vga_puts(" userdel: failed (disk write error; registry reloaded)\n");
+    }
+}
+
+static void cmd_admin_groupadd(char *args)
+{
+    const char *argv[2];
+    int argc = admin_tok(args, argv, 2);
+    if (argc != 1) { vga_puts(" usage: groupadd <name>\n"); return; }
+    if (!admin_account_can_write()) {
+        vga_puts(" groupadd: permission denied (developer mode required)\n");
+        return;
+    }
+    int rc = accounts64_add_group(argv[0]);
+    if (rc == 0) vga_printf(" groupadd: '%s' added\n", argv[0]);
+    else if (rc == -2) vga_printf(" groupadd: '%s' already exists\n", argv[0]);
+    else if (rc == -5) vga_puts(" groupadd: group limit reached (max 8)\n");
+    else vga_puts(" groupadd: failed (invalid name or disk write error)\n");
+}
+
+static void cmd_admin_groupdel(char *args)
+{
+    const char *argv[2];
+    int argc = admin_tok(args, argv, 2);
+    if (argc != 1) { vga_puts(" usage: groupdel <name>\n"); return; }
+    if (!admin_account_can_write()) {
+        vga_puts(" groupdel: permission denied (developer mode required)\n");
+        return;
+    }
+    int rc = accounts64_del_group(argv[0]);
+    if (rc == 0) vga_printf(" groupdel: '%s' deleted\n", argv[0]);
+    else if (rc == -1) vga_printf(" groupdel: '%s' not found\n", argv[0]);
+    else if (rc == -2) vga_puts(" groupdel: refused - group still has members\n");
+    else if (rc == -3) vga_puts(" groupdel: refused - default group 'users' is protected\n");
+    else vga_puts(" groupdel: failed (disk write error)\n");
+}
+
+static void cmd_admin_users(char *args)
+{
     (void)args;
-    vga_puts(" userdel: rejected - single-owner account model (/account.conf).\n");
-    vga_puts("  No persisted local multi-user account database exists; see useradd.\n");
+    accounts64_show_users();
+}
+
+static void cmd_admin_groups(char *args)
+{
+    (void)args;
+    accounts64_show_groups();
+}
+
+static void cmd_admin_usercheck(char *args)
+{
+    const char *argv[3];
+    int argc = admin_tok(args, argv, 3);
+    if (argc != 2) {
+        vga_puts(" usage: usercheck <name> <password>\n");
+        return;
+    }
+    int role = accounts64_authenticate(argv[0], argv[1]);
+    if (role < 0) vga_printf(" usercheck: '%s' authentication FAILED\n", argv[0]);
+    else vga_printf(" usercheck: '%s' OK role=%d\n", argv[0], role);
 }
 
 /* 64 位命令表注册入口（shell64.c 追加条目时调用）。 */
@@ -642,5 +756,10 @@ int shell_admin64_dispatch(const char *cmd, char *args)
     if (strcmp(cmd, "mkfs") == 0)       { cmd_admin_mkfs(args);     return 1; }
     if (strcmp(cmd, "useradd") == 0)    { cmd_admin_useradd(args);  return 1; }
     if (strcmp(cmd, "userdel") == 0)    { cmd_admin_userdel(args); return 1; }
+    if (strcmp(cmd, "groupadd") == 0)   { cmd_admin_groupadd(args); return 1; }
+    if (strcmp(cmd, "groupdel") == 0)   { cmd_admin_groupdel(args); return 1; }
+    if (strcmp(cmd, "users") == 0)      { cmd_admin_users(args);    return 1; }
+    if (strcmp(cmd, "groups") == 0)     { cmd_admin_groups(args);   return 1; }
+    if (strcmp(cmd, "usercheck") == 0)  { cmd_admin_usercheck(args); return 1; }
     return 0;
 }

@@ -149,6 +149,33 @@ HEPU_ROOT: 102/57344 files (0.0% non-contiguous), 6409/57344 blocks
 `raw/e2fsck-fsckfix-p1.txt`。边界：只修 free 计数；inode/目录损坏仍报
 `ISSUES` 并提示需手工修复，不自动删除或改写 inode。
 
+## 多用户 / 组账户库
+
+同一镜像追加 boot 验证 `useradd/userdel/groupadd/groupdel/users/groups/usercheck`：
+
+```text
+groupadd staff              -> 'staff' added
+useradd alice alicepw staff -> 'alice' added (group=staff)
+useradd bob bobpw           -> 'bob' added (group=users)
+usercheck alice alicepw     -> OK role=1
+usercheck alice wrong       -> authentication FAILED
+users                       -> alice(1001/1001) bob(1002/1000)
+groups                      -> users(1000,bob) staff(1001,alice)
+```
+
+同一镜像重启后账户/组仍在；然后 `userdel bob`、`groupdel staff`（有成员被拒）、
+`userdel alice`、再次 `groupdel staff` 成功，`users` 为空，组只剩 `users`。
+host `e2fsck -fn` 对账户测试后的 P1 切片：
+
+```text
+HEPU_ROOT: 104/57344 files (1.0% non-contiguous), 6411/57344 blocks
+```
+
+完整输出见 `raw/accounts.txt`、`raw/accounts-reboot.txt`、
+`raw/serial-accounts*.txt`、`raw/e2fsck-accounts-p1.txt`。边界：仍是账户/组
+注册表与认证原语，未接图形登录/多会话切换；密码 hash 无 salt，shell 参数会
+出现在串口历史；整文件 rewrite 无 rename 原子替换。
+
 ## 根因与修复
 
 ### 1. `mkdir` 双重路径解析
@@ -235,8 +262,10 @@ GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)
 - `raw/mount.txt`：OPEN-08 追加的 VFS 多实例挂载阶段，末尾 `P15 PHASE mount PASS`
 - `raw/check.txt`：check 阶段驱动 stdout，末尾 `P15 PHASE check PASS`
 - `raw/fsck-fix.txt`：fsck 阶段驱动 stdout，含故意损坏与修复输出
-- `raw/serial-create.txt` / `raw/serial-check.txt` / `raw/serial-fsck-fix.txt`：
-  完整串口，含 `[MKFS]`、`[MOUNT-OK]`、`[FSCK-FIX]` 和所有命令输出
+- `raw/accounts.txt` / `raw/accounts-reboot.txt`：账户库阶段与重启后删除/组守卫
+- `raw/serial-create.txt` / `raw/serial-check.txt` / `raw/serial-fsck-fix.txt` /
+  `raw/serial-accounts*.txt`：完整串口，含 `[MKFS]`、`[MOUNT-OK]`、`[FSCK-FIX]`
+  和所有命令输出
 - `raw/serial-mount.txt`：OPEN-08 挂载阶段完整串口，含 `[VFS] RESULT: PASS`
 - `raw/e2fsck-*.txt`：host e2fsck 完整输出（含 P4 与 P1 fsck 修复切片）
 - `raw/sha256.txt`：整盘与 P1/P2/P3/P4 切片哈希
@@ -251,6 +280,7 @@ build_x86_64/p15/cfg-check.part
 build_x86_64/p15/data-check.part
 build_x86_64/p15/p4-mkfs.part
 build_x86_64/p15/p1-fsckfix.part
+build_x86_64/p15/p1-accounts.part
 ```
 
 ## 边界
@@ -259,7 +289,7 @@ build_x86_64/p15/p1-fsckfix.part
   生成的分区路径；二者尚未对齐验证。
 - 默认 `gate64` 使用单分区镜像，没有 P2/P3，不能替代本项；P1-5 用独立
   `tools/gate_p15.sh` 与三分区镜像取证。
-- 本项不等价于完整 OPEN-08：第二 ext2 实例、内核内 mkfs、64 位 busy 判定与
-  64 位 `fsck --fix` 的 free 计数子集已闭环；`fsck --fix` 的 inode/目录自动
-  修复与多用户/组模型仍未闭环。
+- 本项不等价于完整 OPEN-08：第二 ext2 实例、内核内 mkfs、64 位 busy 判定、
+  64 位 `fsck --fix` 的 free 计数子集与多用户/组账户库已闭环；`fsck --fix`
+  的 inode/目录自动修复、图形登录/多会话切换仍未闭环。
 - `ext2_update_used_dirs()` 当前只在建目录时递增；删除目录是否递减未验证。

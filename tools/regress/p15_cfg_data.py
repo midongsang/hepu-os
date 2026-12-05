@@ -127,8 +127,8 @@ def main():
         print(__doc__)
         return 2
     img, work, phase = sys.argv[1], sys.argv[2], sys.argv[3]
-    if phase not in ("create", "check", "mount", "fsck"):
-        raise SystemExit("phase must be create|check|mount|fsck")
+    if phase not in ("create", "check", "mount", "fsck", "accounts", "accounts-reboot"):
+        raise SystemExit("phase must be create|check|mount|fsck|accounts|accounts-reboot")
     os.makedirs(work, exist_ok=True)
     if phase == "fsck":
         # 故意把 P1 ext2 超级块的 s_free_blocks_count 改大 13，验证内核
@@ -225,6 +225,34 @@ def main():
                 "cat /cfg/p15/keep.txt",
                 "cat /data/p15/free.txt",
             ]
+        elif phase == "accounts":
+            cmds = [
+                "users",
+                "groups",
+                "groupadd staff",
+                "groupadd temp",
+                "groupdel temp",
+                "useradd alice alicepw staff",
+                "useradd bob bobpw",
+                "useradd alice again",
+                "usercheck alice alicepw",
+                "usercheck alice wrong",
+                "users",
+                "groups",
+            ]
+        elif phase == "accounts-reboot":
+            cmds = [
+                "users",
+                "groups",
+                "userdel bob",
+                "users",
+                "groupdel staff",
+                "userdel alice",
+                "groupdel staff",
+                "usercheck alice alicepw",
+                "users",
+                "groups",
+            ]
         else:  # mount: P2/P3 通过 VFS 别名挂到 /mnt，不依赖 /cfg//data 前缀
             cmds = [
                 "exec /bin/vfs_test64.elf",
@@ -264,7 +292,27 @@ def main():
             if needle not in boot and phase == "create":
                 raise AssertionError("missing boot marker: %s" % needle)
 
-        if phase == "fsck":
+        if phase == "accounts":
+            assert "alice" in outputs["useradd alice alicepw staff"]
+            assert "bob" in outputs["useradd bob bobpw"]
+            assert "already exists" in outputs["useradd alice again"]
+            assert "OK role=1" in outputs["usercheck alice alicepw"]
+            assert "FAILED" in outputs["usercheck alice wrong"]
+            assert "alice" in outputs["users#10"] and "bob" in outputs["users#10"]
+            assert "staff" in outputs["groups#11"]
+            assert "temp" not in outputs["groups#11"]
+        elif phase == "accounts-reboot":
+            assert "alice" in outputs["users"] and "bob" in outputs["users"]
+            assert "staff" in outputs["groups"]
+            assert "'bob' deleted" in outputs["userdel bob"]
+            assert "alice" in outputs["users#3"] and "bob" not in outputs["users#3"]
+            assert "still has members" in outputs["groupdel staff"]
+            assert "'alice' deleted" in outputs["userdel alice"]
+            assert "'staff' deleted" in outputs["groupdel staff#6"]
+            assert "FAILED" in outputs["usercheck alice alicepw"]
+            assert "alice" not in outputs["users#8"] and "bob" not in outputs["users#8"]
+            assert "staff" not in outputs["groups#9"]
+        elif phase == "fsck":
             assert "corrected superblock free counts" in outputs["fsck --fix"]
             assert "[FSCK] RESULT: CLEAN" in outputs["fsck --fix"]
             # 第二次应幂等：不再改写，只报一致。
