@@ -41,6 +41,7 @@ extern void vga_put_hex(uint64_t val);
 extern uint64_t pmm64_alloc_page(void);
 extern uint64_t vmm64_get_pml4(void);
 extern int vmm64_map_page(uint64_t pml4, uint64_t virt, uint64_t phys, uint64_t flags);
+extern int vmm64_map_page_local(uint64_t pml4, uint64_t virt, uint64_t phys, uint64_t flags);
 
 /* SEC-19: 映射必须可观测。
  * vmm64_map_page 有五种失败路径（PDPT/PD/PT 分配失败、2MB 大页拆不出来），
@@ -60,6 +61,21 @@ static int upc_map_page_checked(uint64_t pml4, uint64_t virt, uint64_t phys, uin
         vga_put_hex(phys);
         vga_puts(" flags=");
         vga_put_hex(flags);
+        vga_puts("\n");
+    }
+    return r;
+}
+
+/* exec 新建的用户页表尚未装进任何 CR3，其他核没有它的 TLB 项。
+ * 这里用 no-shootdown 变体，避免目标核关中断时每个页都等 IPI ACK 超时。 */
+static int upc_map_page_new_aspace(uint64_t pml4, uint64_t virt, uint64_t phys, uint64_t flags)
+{
+    int r = vmm64_map_page_local(pml4, virt, phys, flags);
+    if (r != 0) {
+        vga_puts("[USER64] map failed (new aspace) virt=");
+        vga_put_hex(virt);
+        vga_puts(" phys=");
+        vga_put_hex(phys);
         vga_puts("\n");
     }
     return r;
@@ -215,6 +231,17 @@ int user_process_current_slot(void)
             return sidx;
     }
     return g_current_user_proc[user_cpu_index()];
+}
+
+/* OPEN-06: 按 pid 查用户进程槽是否仍 active。服务 stop 必须等槽位真正
+ * 释放，不能只看名字消失；否则紧接着 start 会拿到下一个槽位。 */
+int user_process_pid_active(int pid)
+{
+    if (pid <= 0) return 0;
+    for (int i = 0; i < MAX_USER_PROCS; i++) {
+        if (user_procs[i].active && user_procs[i].pid == pid) return 1;
+    }
+    return 0;
 }
 
 /* OPEN-06: 按 ELF 路径查活动用户进程 pid；找不到返回 -1。
@@ -723,7 +750,7 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
         uint64_t virt = USER_STACK_TOP - (i + 1) * 4096;
         /* SEC-19: 栈页映射失败必须中止 —— 已经分配了物理页却没进页表，
          * 用户一跨到那页就是 #PF，而且现场看不出任何线索。 */
-        if (upc_map_page_checked(user_pml4_phys, virt, phys,
+        if (upc_map_page_new_aspace(user_pml4_phys, virt, phys,
                                  PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER) != 0) {
             ua_fail(user_pml4_phys, isolated);
             return 0;
@@ -780,7 +807,7 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
                 /* V0.21.2: 拷第一个LOAD段(ELF头+phdr+rela.plt)从raw_elf */
                 uint64_t copy0 = 4096;
                 for (uint64_t z = 0; z < copy0; z++) dst0[z] = ((uint8_t*)raw_elf)[z];
-                upc_map_page_checked(user_pml4_phys, 0x40000000ULL, phys0,
+                upc_map_page_new_aspace(user_pml4_phys, 0x40000000ULL, phys0,
                                PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER);
             }
         }
@@ -797,7 +824,7 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
             if (i * 4096 + 4096 > code_size) copy_len = code_size - i * 4096;
             for (uint64_t j = 0; j < copy_len; j++) dst[j] = src[i * 4096 + j];
             /* 映射到用户地址空间（可读可执行可写） */
-            upc_map_page_checked(user_pml4_phys, virt, phys,
+            upc_map_page_new_aspace(user_pml4_phys, virt, phys,
                            PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER);
         }
         vga_puts("[USER64] Mapped code: ");
@@ -834,7 +861,7 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
             vdso[4] = (ticks>>32)&0xFF; vdso[5] = (ticks>>40)&0xFF;
             vdso[6] = (ticks>>48)&0xFF; vdso[7] = (ticks>>56)&0xFF;
             /* offset 8 = wall_sec */
-            upc_map_page_checked(user_pml4_phys, 0x7FFF0000, vdso_phys,
+            upc_map_page_new_aspace(user_pml4_phys, 0x7FFF0000, vdso_phys,
                            PAGE_PRESENT | PAGE_USER);
         }
     }
@@ -1530,7 +1557,6 @@ int user_process_create_elf(const char *name, void *code_data, uint64_t code_siz
         vga_puts("[USER64] No free process slot\n");
         return -1;
     }
-
     user_process_t *proc = &user_procs[idx];
     proc->pid = idx + 100;
     proc->active = 1;      /* SB-10: 占槽与 pid 在锁内完成 */

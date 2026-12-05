@@ -351,7 +351,16 @@ int services_stop(const char *name)
     event_log_emit(EVENT_INFO, "service", SVC_EV_STOPPING, "stopping %s", name);
 
     if (svc->def.stop_func) {
-        svc->def.stop_func();
+        int rc = svc->def.stop_func();
+        if (rc != 0) {
+            svc->state = SERVICE_FAILED;
+            svc->health = HEALTH_FAILED;
+            svc->exit_code = rc;
+            vga_printf("[SERVICES] stop failed: %s (rc=%d)\n", name, rc);
+            event_log_emit(EVENT_ERROR, "service", SVC_EV_STOPPING,
+                           "stop failed %s rc=%d", name, rc);
+            return rc;
+        }
     }
 
     svc->state = SERVICE_INACTIVE;
@@ -697,9 +706,9 @@ int services_register_heartbeat(int pid)
  * - start 只在 AP 调度就绪后创建 residentd 内核线程，由它 hepu_exec
  *   /bin/resident.elf；失败明确返回拒绝码。
  * - status 同时看内核线程槽和 g_resident_user_alive，用户 ELF 退出即 FAILED。
- * - stop 先跨核请求终止 AP 用户进程（由目标核 IRQ 强制退出），再让内核线程自摘。
+ * - stop 先跨核请求终止 AP 用户进程（由目标核用户态 IRQ 或 sys_sleep
+ *   唤醒后的退出路径强制退出），再让内核线程自摘。
  * 这是第一个真实用户态 daemon 的最小闭环，仍不是通用 daemon 调度器。 */
-static int g_resident_svc_used = 0;   /* 本 boot 只允许一次 start/stop 周期 */
 static int svc_resident_stop(void);
 
 static int svc_resident_start(void)
@@ -709,10 +718,6 @@ static int svc_resident_start(void)
     extern int user_process_pid_by_name(const char *path);
     extern int user_process_owner_cpu(int pid);
     extern uint64_t pit64_get_ms(void);
-    if (g_resident_svc_used) {
-        vga_puts("[RESIDENT] one-shot residentd already used this boot\n");
-        return -6;
-    }
     int pid = resident64_spawn();
     if (pid <= 0) return pid;
     services_set_pid("residentd", pid);
@@ -729,7 +734,6 @@ static int svc_resident_start(void)
         svc_resident_stop();
         return -5;   /* user ELF did not enter user mode in time */
     }
-    g_resident_svc_used = 1;
     return 0;
 #else
     return -1;
@@ -757,6 +761,7 @@ static int svc_resident_stop(void)
 {
 #ifdef HEPU_KERNEL_64
     extern int user_process_pid_by_name(const char *path);
+    extern int user_process_pid_active(int pid);
     extern int user_process_kill(int pid);
     extern int process64_is_alive(int pid);
     extern uint64_t pit64_get_ms(void);
@@ -768,10 +773,11 @@ static int svc_resident_stop(void)
     if (upid > 0) user_process_kill(upid);
 
     /* 给目标核最多 1500ms 的 IRQ 截获窗口。resident 每 1s sleep 一次，
-     * 窗口必须跨过一轮睡眠；超时则返回失败，不伪造 stop 成功。 */
+     * 窗口必须跨过一轮睡眠；超时则返回失败，不伪造 stop 成功。
+     * 这里按 pid 等 active 清零，不按名字：必须等槽位真正可复用，
+     * 否则紧接着 start 会拿到 slot=1，用户栈/切换现场尚未收干净。 */
     uint64_t deadline = pit64_get_ms() + 1500;
-    while (pit64_get_ms() < deadline &&
-           user_process_pid_by_name("/bin/resident.elf") > 0) {
+    while (pit64_get_ms() < deadline && user_process_pid_active(upid)) {
         /* 不能在这里 process64_yield：shell 不是 process64 槽，让出后可能
          * 不再被调度回来。忙等只占 BSP，AP 仍能收 IRQ 完成强制退出。 */
         __asm__ volatile("pause");
@@ -784,7 +790,7 @@ static int svc_resident_stop(void)
         __asm__ volatile("pause");
     }
     g_resident_user_alive = 0;
-    if (user_process_pid_by_name("/bin/resident.elf") > 0) return -7;
+    if (user_process_pid_active(upid)) return -7;
     if (g_resident_thread_pid > 0 && process64_is_alive(g_resident_thread_pid))
         return -7;
     return 0;
@@ -799,15 +805,14 @@ int services_register_resident(void)
     memset(&def, 0, sizeof(def));
     strcpy(def.name, "residentd");
     strcpy(def.description,
-           " AP userland resident ticker (/bin/resident.elf, manual start, one boot cycle)");
+           " AP userland resident ticker (/bin/resident.elf, manual start/restart)");
     def.type = SERVICE_TYPE_DAEMON;
     def.start_policy = SERVICE_START_MANUAL;
     def.start_func = svc_resident_start;
     def.stop_func = svc_resident_stop;
     def.status_func = svc_resident_status;
     def.enabled = 1;
-    /* 跨核 kill 已验证；同 boot 重启仍会卡住且未根因定位，
-     * 先不自动重建，避免监督路径把失败重启包装成健康。 */
+    /* 同 boot 重启已打通；仍不自动重建，崩溃恢复留给后续监督策略。 */
     def.restart_on_failure = 0;
     def.stub = 0;
     return services_register(&def);

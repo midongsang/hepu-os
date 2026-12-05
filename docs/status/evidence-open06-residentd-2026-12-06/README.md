@@ -8,6 +8,8 @@ owner: kernel
 
 # OPEN-06 residentd 用户态 daemon 服务化
 
+> 2026-12-06 后续：本文件记录的是单次生命周期与 `-6` 拒绝的历史证据。同 boot 重启已修复，`-6` 已取消；最新证据见 [`evidence-open06-resident-restart-2026-12-06/`](../evidence-open06-resident-restart-2026-12-06/README.md)。
+
 ## 结论
 
 `residentd` 已从 shell 调试命令收敛为服务表里的真实用户态 daemon：
