@@ -126,8 +126,8 @@ def main():
         print(__doc__)
         return 2
     img, work, phase = sys.argv[1], sys.argv[2], sys.argv[3]
-    if phase not in ("create", "check"):
-        raise SystemExit("phase must be create|check")
+    if phase not in ("create", "check", "mount"):
+        raise SystemExit("phase must be create|check|mount")
     os.makedirs(work, exist_ok=True)
     serial_path = os.path.join(work, "serial.sock")
     monitor_path = os.path.join(work, "monitor.sock")
@@ -181,6 +181,8 @@ def main():
         if phase == "create":
             cmds = [
                 "mkdir /cfg/p15",
+                "mkdir /cfg/mntprobe",
+                "write /cfg/mntprobe/only.txt MNT_ONLY_2026",
                 "write /cfg/p15/keep.txt CFG_KEEP_2026",
                 "cat /cfg/p15/keep.txt",
                 "stat /cfg/p15/keep.txt",
@@ -189,7 +191,7 @@ def main():
                 "cat /data/p15/free.txt",
                 "stat /data/p15/free.txt",
             ]
-        else:
+        elif phase == "check":
             cmds = [
                 "cat /cfg/p15/keep.txt",
                 "cat /data/p15/free.txt",
@@ -198,6 +200,23 @@ def main():
                 "stat /data/p15/after_reboot.txt",
                 "write /cfg/p15/cfg2.txt CFG_REBOOT_OK",
                 "cat /cfg/p15/cfg2.txt",
+            ]
+        else:  # mount: P2/P3 通过 VFS 别名挂到 /mnt，不依赖 /cfg//data 前缀
+            cmds = [
+                "exec /bin/vfs_test64.elf",
+                "mkdir /mnt2",
+                "exec /bin/p15_mount_test.elf",
+                "mkdir /mnt",
+                "mount hd0p2 /mnt",
+                "ls /mnt",
+                "ls /",
+                "cat /mnt/mntprobe/only.txt",
+                "cat /mnt/p15/keep.txt",
+                "umount /mnt",
+                "mount",
+                "mount hd0p3 /mnt",
+                "cat /mnt/p15/free.txt",
+                "umount /mnt",
             ]
 
         for c in cmds:
@@ -214,6 +233,8 @@ def main():
 
         if phase == "create":
             assert "Created directory" in outputs["mkdir /cfg/p15"]
+            assert "Created directory" in outputs["mkdir /cfg/mntprobe"]
+            assert "Wrote 13 bytes" in outputs["write /cfg/mntprobe/only.txt MNT_ONLY_2026"]
             assert "Wrote 13 bytes" in outputs["write /cfg/p15/keep.txt CFG_KEEP_2026"]
             assert outputs["cat /cfg/p15/keep.txt"] == "CFG_KEEP_2026"
             assert "Size: 13 bytes" in outputs["stat /cfg/p15/keep.txt"]
@@ -221,6 +242,18 @@ def main():
             assert "Wrote 14 bytes" in outputs["write /data/p15/free.txt DATA_FREE_2026"]
             assert outputs["cat /data/p15/free.txt"] == "DATA_FREE_2026"
             assert "Size: 14 bytes" in outputs["stat /data/p15/free.txt"]
+        elif phase == "mount":
+            assert "[VFS] RESULT: PASS" in outputs["exec /bin/vfs_test64.elf"]
+            assert "[P15M] RESULT: PASS" in outputs["exec /bin/p15_mount_test.elf"]
+            assert "mount: 'hd0p2' -> '/mnt' OK" in outputs["mount hd0p2 /mnt"]
+            assert "mntprobe/" in outputs["ls /mnt"]
+            assert "mntprobe" not in outputs["ls /"]
+            assert outputs["cat /mnt/mntprobe/only.txt"] == "MNT_ONLY_2026"
+            assert "umount: '/mnt' OK" in outputs["umount /mnt"]
+            assert "/mnt" not in outputs["mount"]
+            assert "mount: 'hd0p3' -> '/mnt' OK" in outputs["mount hd0p3 /mnt"]
+            assert outputs["cat /mnt/p15/free.txt"] == "DATA_FREE_2026"
+            assert "umount: '/mnt' OK" in outputs["umount /mnt"]
         else:
             assert outputs["cat /cfg/p15/keep.txt"] == "CFG_KEEP_2026"
             assert outputs["cat /data/p15/free.txt"] == "DATA_FREE_2026"
@@ -236,6 +269,11 @@ def main():
         return 0
     finally:
         if serial:
+            try:
+                with open(os.path.join(work, "serial.txt"), "w", encoding="utf-8") as f:
+                    f.write(serial.text)
+            except OSError:
+                pass
             serial.close()
         try:
             mon = Monitor(monitor_path)

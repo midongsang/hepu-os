@@ -12,7 +12,8 @@
 - 重启后向 `/cfg` 新建 `cfg2.txt` 并写 13 字节成功。
 
 host `e2fsck -fn` 对 create 后与重启后的 P2/P3 切片均返回 0，无输出告警。
-P1-5 后完整 `gate64` 连续三轮结果见文末。
+P1-5 后完整 `gate64` 连续三轮结果见文末。OPEN-08 的 VFS 多实例挂载另见
+`docs/status/evidence-open08-multi-ext2-2026-12-05/`。
 
 ## 复跑入口
 
@@ -52,6 +53,10 @@ create 阶段：
 ```text
 mkdir /cfg/p15
 Created directory: /cfg/p15
+mkdir /cfg/mntprobe
+Created directory: /cfg/mntprobe
+write /cfg/mntprobe/only.txt MNT_ONLY_2026
+Wrote 13 bytes to /cfg/mntprobe/only.txt
 write /cfg/p15/keep.txt CFG_KEEP_2026
 Wrote 13 bytes to /cfg/p15/keep.txt
 cat /cfg/p15/keep.txt
@@ -92,14 +97,14 @@ CFG_REBOOT_OK
 create 后：
 
 ```text
-HEPU_CFG: 12/8192 files (0.0% non-contiguous), 263/2048 blocks
+HEPU_CFG: 14/8192 files (0.0% non-contiguous), 265/2048 blocks
 HEPU_DATA: 12/8192 files (0.0% non-contiguous), 263/3750 blocks
 ```
 
 重启后：
 
 ```text
-HEPU_CFG: 13/8192 files (0.0% non-contiguous), 264/2048 blocks
+HEPU_CFG: 15/8192 files (0.0% non-contiguous), 266/2048 blocks
 HEPU_DATA: 13/8192 files (0.0% non-contiguous), 264/3750 blocks
 ```
 
@@ -189,9 +194,11 @@ GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)
 ## 证据文件
 
 - `raw/create.txt`：create 阶段驱动 stdout，末尾 `P15 PHASE create PASS`
+- `raw/mount.txt`：OPEN-08 追加的 VFS 多实例挂载阶段，末尾 `P15 PHASE mount PASS`
 - `raw/check.txt`：check 阶段驱动 stdout，末尾 `P15 PHASE check PASS`
 - `raw/serial-create.txt` / `raw/serial-check.txt`：完整串口，含 `[MKFS]`、
   `[MOUNT-OK]` 和所有命令输出
+- `raw/serial-mount.txt`：OPEN-08 挂载阶段完整串口，含 `[VFS] RESULT: PASS`
 - `raw/e2fsck-*.txt`：host e2fsck 完整输出
 - `raw/sha256.txt`：整盘与 P2/P3 切片哈希
 - `gate1.txt` / `gate2.txt` / `gate3.txt`：三次完整 `gate64` 日志

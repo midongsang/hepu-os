@@ -145,6 +145,7 @@ int  vfs64_mount_alias(const char *prefix, struct vfs_backend *be);
 
 /* 把 boot ext2 后端挂到 prefix（SYS_MOUNT 的受支持子集）。 */
 int  vfs64_mount_ext2(const char *prefix);
+int  vfs64_mount_ext2_slot(const char *prefix, int slot);
 
 /* 卸载运行时别名挂载。0 = 成功；-1 = 未找到；-16 = 内置挂载 busy。 */
 int  vfs64_umount(const char *prefix);

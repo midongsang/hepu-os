@@ -4,4 +4,4 @@ Pass 2: Checking directory structure
 Pass 3: Checking directory connectivity
 Pass 4: Checking reference counts
 Pass 5: Checking group summary information
-HEPU_CFG: 12/8192 files (0.0% non-contiguous), 263/2048 blocks
+HEPU_CFG: 14/8192 files (0.0% non-contiguous), 265/2048 blocks

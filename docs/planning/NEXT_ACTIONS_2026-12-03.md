@@ -77,7 +77,7 @@ source_of_truth: docs/status/OPEN_BUGS.md, docs/planning/P1_ROUTE_2026-12-02.md
 4. **64 位 KUnit 入闸**：✅ 2026-12-05 已完成。`ktest` 接入 `gate64`，syscall 10 / fs 7 / time & timer 13 / socket 3，加共享 15 共 48；最终镜像连续 3 次完整 `GATE64: PASS`。同轮修复 IDE PIO 完成判据与 ext2 写失败传播，swap 单探针 30/30 PASS。证据 `docs/status/evidence-kunit64-2026-12-05/`。
 5. **OPEN-06 服务监督**：先挑一个真实 daemon（network 或 audio）做存活探测 + 崩溃恢复闭环，再推广到 wifi/bt/gui；不要继续用空壳冒充。
 6. **OPEN-05 事件日志**：32 位 logd、远程 syslog、常驻 daemon/掉电原子性、容量淘汰按残余项排；先补 32 位与掉电，再做远程。
-7. **OPEN-08 系统管理命令**：第二 ext2 实例挂载、内核 mkfs、64 位 `fsck --fix`、64 位 busy 判定、多用户/组模型五项，保持“未实现明确报错”。
+7. **OPEN-08 系统管理命令**：第二 ext2 实例挂载与 64 位 busy 判定已完成（2026-12-05，`docs/status/evidence-open08-multi-ext2-2026-12-05/`）；内核 mkfs、64 位 `fsck --fix`、多用户/组模型三项仍保持“未实现明确报错”。
 8. **OPEN-02 USB 写路径**：写中途掉电/部分写原子性、e2fsck 文件级一致性、STALL/NAK 注入、真机 U 盘；需要掉电夹具，不能只靠读路径通过就关闭。
 
 ## P2：工程卫生与体验（主线后）

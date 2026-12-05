@@ -15,6 +15,8 @@ source_of_truth: kernel/arch/x86_64/
 
 ## 2026-12-05 关闭
 
+- `OPEN-08 第二 ext2 实例 + 64 位 busy（子项）`：VFS ext2 后端改为 `translate=0`，新增 `vfs64_mount_ext2_slot()` 与 ext2 “挂载前缀 -> 槽位”别名表，P2/P3/P4 可分别用槽 1/2/3 挂到任意目录；`syscall64_fd_path_busy()` 扫描全部 fd 表，`sys_umount(2)` 与 shell `umount` 在路径被打开时返回 `EBUSY`。实测 `vfs_test64` 25 项全 PASS（含持 fd 时 `umount=-16`、关闭后 `=0`），shell 可挂 `hd0p2`/`hd0p3` 并读写，P1-5 全链路和 host `e2fsck` 仍 clean，完整 `gate64` 一次 PASS（UP/SMP2 shell + SMP2 desktop，KUnit 48/48）。证据 `docs/status/evidence-open08-multi-ext2-2026-12-05/`。边界：OPEN-08 仍余内核 mkfs、64 位 `fsck --fix`、多用户/组模型三项；alias 表 SMP2 并发压力未做。
+
 - `P1-5 KUnit64`：64 位 KUnit 已接入 `tools/gate64.sh`。`ktest` 注册 `syscall` 10、`fs` 7、`time & timer` 13、`socket` 3，加共享 `string/math/bitops` 15，共 48 条；`shell-up` 串口 `[KTEST64] RESULT: PASS cases_failed=0 passed=48 total=48 skipped=0`。`ktest` 放在 `wait4_test` 之后、用户 shell 之前，避免其 socket/heap 活动改变 `swap_test` 扫描前提。最终镜像连续 3 次完整 gate 均为 `GATE64: PASS`（UP/SMP2 shell + SMP2 desktop）。证据 `docs/status/evidence-kunit64-2026-12-05/`。
 
 - `P1-5 /cfg /data 目标盘`：三分区目标盘首次启动 P2/P3 自动 mkfs 成功，`/cfg`、`/data` 自动挂载；`mkdir`、直接 `write` 新建文件、`cat`、`stat` 全部通过，同镜像重启后 `/cfg` 保留、`/data` 可写。host `e2fsck -fn` 对 create 后与重启后的 P2/P3 切片均 clean。复跑 `bash tools/gate_p15.sh`，证据 `docs/status/evidence-p15-cfg-data-2026-12-05/`。边界：手工 MBR 分区，不是 installer（OPEN-04）路径；不等价于 OPEN-08 全部 mkfs/fsck 能力。
@@ -54,7 +56,7 @@ source_of_truth: kernel/arch/x86_64/
 | OPEN-05 | **事件日志外围未闭环** | 用户态游标拉取/日期落盘/周期 worker/journal 已验证；远程 syslog、32 位 logd、常驻 daemon/崩溃恢复、掉电原子性、容量淘汰、跨午夜轮转未做 | 按残余项逐条排期；证据 `docs/status/evidence-open05-2026-11-26/` |
 | OPEN-06 | **服务监督只有 STUB 后端** | 退避重试/状态展示已接入真实主循环；network/audio/wifi/bluetooth/gui 仍是空壳，无真实 daemon、存活探测、崩溃恢复 | 先接一个真实 daemon 做闭环，再推广；证据 `docs/status/evidence-open06-2026-11-26/` |
 | OPEN-07 | **布局卫生阶段 1 已完成** | `seccomp64.h` 已归位，布局审计 0 error；32 位历史契约头消费方、架构平行件等价性未复核 | 逐头复核消费方；等价性未证明前不合并；证据 `docs/status/evidence-layout-2026-11-26/` |
-| OPEN-08 | **系统管理命令延期边界** | 第二 ext2 实例挂载、内核内 mkfs、64 位 `fsck --fix`、64 位 busy 判定、多用户/组模型五项未做 | 命令当前明确拒绝/报错，不伪造成功；证据 `docs/status/evidence-sysadmin-cmds-2026-11-26/` |
+| OPEN-08 | **系统管理命令延期边界** | 第二 ext2 实例挂载与 64 位 busy 判定已于 2026-12-05 完成；内核内 mkfs、64 位 `fsck --fix`、多用户/组模型三项未做 | 命令当前明确拒绝/报错，不伪造成功；第二 ext2 证据 `docs/status/evidence-open08-multi-ext2-2026-12-05/`，原始边界 `docs/status/evidence-sysadmin-cmds-2026-11-26/` |
 | SEC-02 / SB-25 | **clone 跨核与长期并发未闭环** | fork COW、双核 fork/waitpid 最小闭环已验证；clone 跨核共享页表、每核运行队列、迁移/负载均衡、长时间压力仍属方案阶段（gate64 shell SMP2 `fork_sig` 回归已于 2026-12-05 修复，见上） | 按 `SB25_SMP_CROSS_CORE_PLAN_2026-11-26.md` 推进；证据 `docs/status/sec02-*-2026-11-30/` |
 | SEC-11 | **ext2 底层读失败静默吞掉（上层已修）** | 上层已修；底层未复现，`block_buf` 同址复用已改独立 `ind_buf`；仍需长观察窗与故障注入 | 保持备查；不要因未复现而标记彻底关闭；参考 `docs/security/AUDIT_64BIT_R2.md` |
 | N-1 | **2560×1600 壁纸缓存余量偏薄（风险已缓解）** | 缓存宽度封顶 1920 后 kheap 余量抬高；未做大分辨率写实壁纸/内存压力极限压测 | 补极限压测后再关闭；证据 `docs/status/evidence-membudget/` |

@@ -378,6 +378,30 @@ static void fd_release_desc_locked(int ti, int fd)
     sys_files_tbl[ti][fd].desc = -1;
 }
 
+/* 64 位 busy 判定：路径相等或位于 path/ 前缀之下即视为被打开。
+ * 只读扫描全部进程槽位的 fd 表，不改动状态；umount 前由 admin 调用。 */
+int syscall64_fd_path_busy(const char *path)
+{
+    if (!path || !*path) return 0;
+    size_t plen = strlen(path);
+    int busy = 0;
+
+    uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
+    for (int ti = 0; ti < MAX_FD_TABLES && !busy; ti++) {
+        for (int fd = 0; fd < MAX_FILES; fd++) {
+            const char *p = sys_files_tbl[ti][fd].path;
+            if (!sys_files_tbl[ti][fd].used || !p[0]) continue;
+            if (strncmp(p, path, plen) == 0 &&
+                (p[plen] == '\0' || p[plen] == '/')) {
+                busy = 1;
+                break;
+            }
+        }
+    }
+    spinlock_unlock_irqrestore(&g_fd_lock, f);
+    return busy;
+}
+
 /* 进程退出/被终止时清空该槽位的 fd 表（由 user_process_release 调用） */
 void syscall_fd_table_reset(int slot)
 {
@@ -1029,14 +1053,11 @@ static int64_t sys_chdir(const char *path) {
     return 0;
 }
 
-/* sys_mount / sys_umount：64 位只支持 boot ext2 的运行时别名挂载。
+/* sys_mount / sys_umount：64 位 ext2 多实例挂载。
+ * P1/root -> 槽 0，P2/P3/P4 -> 槽 1/2/3；VFS 以完整路径交给 ext2 后端，
+ * ext2_64_bind_mount 负责切槽并剥前缀。
  *
- * 为什么先做别名挂载：当前只有一个 ext2 上下文，没有第二块设备实例。
- * 把同一个后端挂到 /mnt 并让 VFS 剥掉前缀，既能验证 mount/umount 的
- * 路径解析、生命周期和错误码，又不需要伪造第二套块设备驱动。
- *
- * 不支持：MS_RDONLY / MS_REMOUNT / 非 ext2 类型、第二 ext2 实例。
- * 这些返回明确错误，不返回成功。 */
+ * 不支持：MS_RDONLY / MS_REMOUNT / 非 ext2 类型；这些返回明确错误。 */
 #define HEPU_ENODEV   (-19)
 #define HEPU_MS_MGC_VAL 0xC0ED0000u
 
@@ -1055,15 +1076,36 @@ static int mount_starts(const char *s, const char *prefix)
     return 1;
 }
 
-static int mount_dev_is_boot(const char *dev)
+static int mount_dev_slot(const char *dev, int *slot)
 {
+    if (!dev || !*dev || !slot) return 0;
     const char *d = dev;
     if (mount_starts(d, "/dev/")) d += 5;
 
-    return mount_streq(d, "hd0") || mount_streq(d, "ide0") ||
-           mount_streq(d, "root") || mount_streq(d, "data") ||
-           mount_streq(d, "hd0p1") || mount_streq(d, "ide0p1") ||
-           mount_streq(d, "p1") || mount_streq(d, "1");
+    if (mount_streq(d, "hd0") || mount_streq(d, "ide0") ||
+        mount_streq(d, "root") || mount_streq(d, "data") ||
+        mount_streq(d, "hd0p1") || mount_streq(d, "ide0p1") ||
+        mount_streq(d, "p1") || mount_streq(d, "1")) {
+        *slot = 0;
+        return 1;
+    }
+
+    const char *num = 0;
+    if (mount_starts(d, "hd0p")) num = d + 4;
+    else if (mount_starts(d, "ide0p")) num = d + 5;
+    else if (mount_starts(d, "partition")) num = d + 9;
+    else if (d[0] == 'p' && d[1]) num = d + 1;
+    else if (d[0] >= '1' && d[0] <= '9') num = d;
+    if (!num || !*num) return 0;
+
+    int n = 0;
+    for (const char *p = num; *p; p++) {
+        if (*p < '0' || *p > '9') return 0;
+        n = n * 10 + (*p - '0');
+    }
+    if (n < 2 || n > 4) return 0;
+    *slot = n - 1;
+    return 1;
 }
 
 static int64_t sys_mount(const char *dev, const char *dir, const char *type,
@@ -1089,13 +1131,14 @@ static int64_t sys_mount(const char *dev, const char *dir, const char *type,
 
     /* MS_MGC_VAL 是旧 mount(2) 的兼容魔数；其余 flag 当前没有运行时语义。 */
     if (flags & ~(uint64_t)HEPU_MS_MGC_VAL) return HEPU_EINVAL;
-    if (!mount_dev_is_boot(kdev)) return HEPU_ENODEV;
+    int slot = 0;
+    if (!mount_dev_slot(kdev, &slot)) return HEPU_ENODEV;
 
     struct vfs_node node;
     if (vfs64_lookup(kdir, &node) != 0) return HEPU_ENOENT;
     if (node.type != VFS_DIR) return HEPU_ENOTDIR;
 
-    if (vfs64_mount_ext2(kdir) != 0) return HEPU_EBUSY;
+    if (vfs64_mount_ext2_slot(kdir, slot) != 0) return HEPU_EBUSY;
     return 0;
 }
 
@@ -1105,6 +1148,7 @@ static int64_t sys_umount(const char *dir, int flags)
     if (!dir) return HEPU_EFAULT;
     if (copy_user_path(kdir, sizeof(kdir), dir) < 0) return HEPU_EFAULT;
     if (flags != 0) return HEPU_EINVAL;   /* 不支持 MNT_DETACH / MNT_FORCE */
+    if (syscall64_fd_path_busy(kdir)) return HEPU_EBUSY;
 
     int r = vfs64_umount(kdir);
     if (r == -16) return HEPU_EBUSY;

@@ -69,6 +69,10 @@ with open(out, 'wb') as f:
 PY
 }
 
+echo "[p15] phase mount (VFS aliases)"
+python3 "$ROOT/tools/regress/p15_cfg_data.py" "$IMG" "$WORK/mount" mount | tee "$EVID/mount.txt"
+cp "$WORK/mount/serial.txt" "$EVID/serial-mount.txt"
+
 echo "[p15] e2fsck after create"
 extract_part cfg 472000 16384 "$WORK/cfg-create.part"
 extract_part data 488500 30000 "$WORK/data-create.part"

@@ -81,7 +81,7 @@ int main(void)
     /* 4) 别名路径可读：/mnt/bin/hello.elf 翻译为 /bin/hello.elf。 */
     int mfd = open("/mnt/bin/hello.elf", 0);
     ok &= check("open /mnt absolute", mfd >= 3 ? 1 : 0, 1);
-    if (mfd >= 0) close(mfd);
+
 
     char cwd[32] = {0};
     ok &= check("chdir /mnt", (long)syscall1(SYS_CHDIR, (uint64_t)"/mnt"), 0);
@@ -91,8 +91,15 @@ int main(void)
     ok &= check("open relative through mount", rfd >= 3 ? 1 : 0, 1);
     if (rfd >= 0) close(rfd);
 
+    /* 4b) 持有打开文件时 umount 必须 EBUSY；关闭后才允许卸载。 */
+    ok &= check("umount busy while fd open",
+                (long)syscall2(SYS_UMOUNT, (uint64_t)"/mnt", 0), -16);
+    if (mfd >= 0) close(mfd);
+    ok &= check("umount after fd close",
+                (long)syscall2(SYS_UMOUNT, (uint64_t)"/mnt", 0), 0);
+
     /* 5) umount 后别名路径立即消失，但 cwd 字符串仍是旧值。 */
-    ok &= check("umount /mnt", (long)syscall2(SYS_UMOUNT, (uint64_t)"/mnt", 0), 0);
+    ok &= check("umount already done", (long)syscall2(SYS_UMOUNT, (uint64_t)"/mnt", 0), -2);
     ok &= check("open after umount ENOENT", open("/mnt/bin/hello.elf", 0), -2);
     ok &= check("relative after umount ENOENT", open("bin/hello.elf", 0), -2);
     ok &= check("umount again ENOENT", (long)syscall2(SYS_UMOUNT, (uint64_t)"/mnt", 0), -2);
