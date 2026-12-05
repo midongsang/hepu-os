@@ -1,0 +1,5 @@
+KUnit64 extracts (accounts registry build):
+=== /tmp/hepu64_gate_run/shell-up/serial-full.txt
+[KTEST64] RESULT: PASS cases_failed=0 passed=48 total=48 skipped=0
+=== /tmp/hepu64_gate_run/shell-smp2/serial-full.txt
+[KTEST64] RESULT: PASS cases_failed=0 passed=48 total=48 skipped=0

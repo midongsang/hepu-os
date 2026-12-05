@@ -103,5 +103,15 @@ cp "$WORK/fsck/serial.txt" "$EVID/serial-fsck-fix.txt"
 extract_part p1 13000 458752 "$WORK/p1-fsckfix.part"
 e2fsck -fn "$WORK/p1-fsckfix.part" 2>&1 | tee "$EVID/e2fsck-fsckfix-p1.txt"
 
-(cd "$WORK" && sha256sum p15-3part.img cfg-check.part data-check.part p4-mkfs.part p1-fsckfix.part) > "$EVID/sha256.txt"
-echo "P15: PASS (cfg persistence + data write + fsck --fix + host e2fsck)"
+echo "[p15] phase accounts (user/group registry + auth)"
+python3 "$ROOT/tools/regress/p15_cfg_data.py" "$IMG" "$WORK/accounts" accounts | tee "$EVID/accounts.txt"
+cp "$WORK/accounts/serial.txt" "$EVID/serial-accounts.txt"
+
+echo "[p15] phase accounts-reboot (persistence + delete/group guard)"
+python3 "$ROOT/tools/regress/p15_cfg_data.py" "$IMG" "$WORK/accounts-reboot" accounts-reboot | tee "$EVID/accounts-reboot.txt"
+cp "$WORK/accounts-reboot/serial.txt" "$EVID/serial-accounts-reboot.txt"
+extract_part p1 13000 458752 "$WORK/p1-accounts.part"
+e2fsck -fn "$WORK/p1-accounts.part" 2>&1 | tee "$EVID/e2fsck-accounts-p1.txt"
+
+(cd "$WORK" && sha256sum p15-3part.img cfg-check.part data-check.part p4-mkfs.part p1-fsckfix.part p1-accounts.part) > "$EVID/sha256.txt"
+echo "P15: PASS (cfg persistence + data write + fsck --fix + accounts/group registry + host e2fsck)"

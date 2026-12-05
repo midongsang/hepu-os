@@ -1,0 +1,31 @@
+--- users
+USER            UID    GID    ROLE
+--- groups
+GROUP           GID    MEMBERS
+users           1000      (none)
+--- groupadd staff
+ groupadd: 'staff' added
+--- groupadd temp
+ groupadd: 'temp' added
+--- groupdel temp
+ groupdel: 'temp' deleted
+--- useradd alice alicepw staff
+ useradd: 'alice' added (group=staff)
+--- useradd bob bobpw
+ useradd: 'bob' added (group=users)
+--- useradd alice again
+ useradd: 'alice' already exists
+--- usercheck alice alicepw
+ usercheck: 'alice' OK role=1
+--- usercheck alice wrong
+ usercheck: 'alice' authentication FAILED
+--- users#10
+USER            UID    GID    ROLE
+alice           1001      1001      1
+bob             1002      1000      1
+--- groups#11
+GROUP           GID    MEMBERS
+users           1000      bob
+staff           1001      alice
+P15 PHASE accounts PASS
+QEMU_EXIT 0

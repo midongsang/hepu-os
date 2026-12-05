@@ -79,6 +79,7 @@ C_SOURCES = \
     $(ARCH_DIR)/hepu_fs64.c \
     $(ARCH_DIR)/security64.c \
     $(ARCH_DIR)/auth64.c \
+    $(ARCH_DIR)/accounts64.c \
     $(ARCH_DIR)/oobe64.c \
     $(ARCH_DIR)/hepua.c \
     $(ARCH_DIR)/hepu_dev.c \

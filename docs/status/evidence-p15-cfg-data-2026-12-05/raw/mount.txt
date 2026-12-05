@@ -11,7 +11,7 @@
 [USER64] Created ELF user process /bin/vfs_test64.elf (PID=100, entry=0x00000000400001A0)
 [USER64] exec: process created (PID=100)
 [UPROC] pid=100 slot=0 active=1
-[USER64] Switching to user process /bin/vfs_test64.elf (CR3=0x00000000029A3000)
+[USER64] Switching to user process /bin/vfs_test64.elf (CR3=0x00000000029A5000)
 [VFS] ok   open missing ENOENT = -2 (want -2)
 [VFS] ok   open after ENOENT fd=3 = 3 (want 3)
 [VFS] ok   open vfsdemo = 1 (want 1)
@@ -57,7 +57,7 @@ Created directory: /mnt2
 [USER64] Created ELF user process /bin/p15_mount_test.elf (PID=100, entry=0x00000000400001A0)
 [USER64] exec: process created (PID=100)
 [UPROC] pid=100 slot=0 active=1
-[USER64] Switching to user process /bin/p15_mount_test.elf (CR3=0x00000000029A3000)
+[USER64] Switching to user process /bin/p15_mount_test.elf (CR3=0x00000000029A5000)
 [P15M] ok   mount hd0p2 -> /mnt2 = 0 (want 0)
 [P15M] ok   open P2 mntprobe = 1 (want 1)
 [P15M] ok   read P2 mntprobe = 13 (want 13)

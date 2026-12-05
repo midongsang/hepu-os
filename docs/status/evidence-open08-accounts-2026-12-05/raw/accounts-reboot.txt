@@ -1,0 +1,28 @@
+--- users
+USER            UID    GID    ROLE
+alice           1001      1001      1
+bob             1002      1000      1
+--- groups
+GROUP           GID    MEMBERS
+users           1000      bob
+staff           1001      alice
+--- userdel bob
+ userdel: 'bob' deleted
+--- users#3
+USER            UID    GID    ROLE
+alice           1001      1001      1
+--- groupdel staff
+ groupdel: refused - group still has members
+--- userdel alice
+ userdel: 'alice' deleted
+--- groupdel staff#6
+ groupdel: 'staff' deleted
+--- usercheck alice alicepw
+ usercheck: 'alice' authentication FAILED
+--- users#8
+USER            UID    GID    ROLE
+--- groups#9
+GROUP           GID    MEMBERS
+users           1000      (none)
+P15 PHASE accounts-reboot PASS
+QEMU_EXIT 0
