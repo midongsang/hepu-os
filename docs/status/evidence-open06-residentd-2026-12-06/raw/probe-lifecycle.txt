@@ -1,0 +1,1 @@
+RESIDENT-SERVICE: PASS (lifecycle start/stop/refusal, shell alive)

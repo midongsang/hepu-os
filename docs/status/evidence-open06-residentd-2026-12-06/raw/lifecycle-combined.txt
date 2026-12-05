@@ -1,0 +1,16 @@
+ service stop residentd[SERVICES] stop: residentd
+[USER64] Cross-CPU kill requested for PID 0x64 (owner=0x1)
+[RESIDENT] tick 6
+[USER64] Terminated unresponsive process PID 0x64
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/resident.elf rc=100
+[RESIDENT] exec returned rc=0x64
+[SVC] stop residentd: ok (rc=0)
+hepu@os:~$  service status residentd  residentd  inactive  unknown  enabled=1 restarts=0 pid=0
+  desc= AP userland resident ticker (/bin/resident.elf, manual start, o deps=0
+hepu@os:~$  service start residentd[SERVICES] start: residentd
+[RESIDENT] one-shot residentd already used this boot
+[SERVICES] start failed: residentd(code=-6)
+[SERVICES] give up: residentd after 1 failures
+[SVC] start residentd: failed (rc=-1)
+hepu@os:~$  echo shell-aliveshell-alivehepu@os:~$ 

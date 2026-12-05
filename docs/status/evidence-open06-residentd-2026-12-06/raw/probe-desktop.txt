@@ -1,0 +1,1 @@
+RESIDENT-SERVICE: PASS (desktop logd exit + AP resident ticks)

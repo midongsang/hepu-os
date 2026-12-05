@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""OPEN-06 residentd 服务探针。
+
+两个场景：
+  lifecycle: `service start residentd` -> active/healthy -> 用户 tick ->
+             `service stop residentd` 跨核终止 AP 用户进程 -> inactive ->
+             同一 boot 再次 start 必须明确拒绝（-6），shell 仍可用。
+  desktop:   start 后执行 `hepu gui`，BSP 桌面拉起 /bin/logd.elf 并退出，
+             同时 AP resident 继续 tick，验证两个用户态上下文并发。
+  refuse:    --smp 1 下 service start 必须明确 -3，shell 仍可用。
+
+这不是产品门禁；它验证第一个手工启动的真实用户态 daemon 的服务生命周期。
+"""
+import argparse
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gate64 import PROMPT, Serial, boot_common  # noqa: E402
+
+
+def wait_prompt(serial, mark, timeout=15.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        body = serial.since(mark)
+        if PROMPT in body:
+            return body
+        time.sleep(0.05)
+    return None
+
+
+def send_cmd(serial, cmd, timeout=15.0):
+    m = serial.mark()
+    serial.send(" " + cmd + "\r")
+    return wait_prompt(serial, m, timeout)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--img", required=True)
+    ap.add_argument("--smp", type=int, default=2)
+    ap.add_argument("--mode", choices=("lifecycle", "desktop", "refuse"), required=True)
+    ap.add_argument("--workdir", required=True)
+    args = ap.parse_args()
+
+    os.makedirs(args.workdir, exist_ok=True)
+    sockpath = os.path.join(args.workdir, "serial.sock")
+    proc, mon, qlog = boot_common(args.img, args.smp, args.workdir,
+                                  "unix:%s,server=on,wait=on" % sockpath)
+    serial = None
+    try:
+        serial = Serial(sockpath)
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            serial.send("\r")
+            time.sleep(0.08)
+            if "[INIT] serial shell (pre-desktop) entered" in serial.text:
+                break
+        else:
+            raise RuntimeError("serial shell bypass not entered")
+        if not serial.wait_for(PROMPT, 5):
+            raise RuntimeError("kernel shell prompt not found")
+        serial.drain(quiet=0.5)
+
+        list0 = send_cmd(serial, "service list")
+        if list0 is None or "services=7 active=6 healthy=1" not in list0:
+            raise RuntimeError("expected 7 services / 6 active / 1 healthy before start")
+        with open(os.path.join(args.workdir, "service-list.txt"), "w",
+                  encoding="utf-8") as f:
+            f.write(list0)
+
+        if args.mode == "refuse":
+            out = send_cmd(serial, "service start residentd", 10)
+            if out is None or "code=-3" not in out:
+                raise RuntimeError("SMP1 service start was not refused with -3")
+            alive = send_cmd(serial, "echo shell-alive")
+            if alive is None or "shell-alive" not in alive:
+                raise RuntimeError("shell not responsive after SMP1 refusal")
+            with open(os.path.join(args.workdir, "service-refuse.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write(out + alive)
+            print("RESIDENT-SERVICE: PASS (SMP1 refusal code=-3, shell alive)")
+            return 0
+
+        out = send_cmd(serial, "service start residentd", 20)
+        if out is None:
+            raise RuntimeError("service start timeout")
+        for needle in (
+            "[SERVICES] start: residentd",
+            "[RESIDENT] spawn pid=",
+            "[SERVICES] started: residentd (healthy)",
+        ):
+            if needle not in out:
+                raise RuntimeError("service start missing %r" % needle)
+        with open(os.path.join(args.workdir, "service-start.txt"), "w",
+                  encoding="utf-8") as f:
+            f.write(out)
+
+        end = time.time() + 8
+        while time.time() < end and serial.text.count("[RESIDENT] tick") < 2:
+            time.sleep(0.1)
+        if serial.text.count("[RESIDENT] tick") < 2:
+            raise RuntimeError("resident ticks < 2")
+
+        status = send_cmd(serial, "service status residentd")
+        if status is None or "residentd  active  healthy" not in status or "pid=" not in status:
+            raise RuntimeError("residentd not active/healthy with pid")
+        with open(os.path.join(args.workdir, "service-status.txt"), "w",
+                  encoding="utf-8") as f:
+            f.write(status)
+
+        if args.mode == "lifecycle":
+            stop = send_cmd(serial, "service stop residentd", 20)
+            if stop is None:
+                raise RuntimeError("service stop timeout")
+            for needle in (
+                "[SERVICES] stop: residentd",
+                "[USER64] Cross-CPU kill requested for PID",
+                "[USER64] Terminated unresponsive process PID",
+                "[SVC] stop residentd: ok",
+            ):
+                if needle not in stop:
+                    raise RuntimeError("service stop missing %r" % needle)
+            with open(os.path.join(args.workdir, "service-stop.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write(stop)
+
+            stopped = send_cmd(serial, "service status residentd")
+            if stopped is None or "residentd  inactive  unknown" not in stopped:
+                raise RuntimeError("residentd not inactive after stop")
+
+            again = send_cmd(serial, "service start residentd", 10)
+            if again is None or "code=-6" not in again:
+                raise RuntimeError("second start was not refused with -6")
+            alive = send_cmd(serial, "echo shell-alive")
+            if alive is None or "shell-alive" not in alive:
+                raise RuntimeError("shell not responsive after stop/refusal")
+            with open(os.path.join(args.workdir, "service-lifecycle.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write(stop + stopped + again + alive)
+            print("RESIDENT-SERVICE: PASS (lifecycle start/stop/refusal, shell alive)")
+            return 0
+
+        # desktop 场景
+        m = serial.mark()
+        serial.send(" hepu gui\r")
+        end = time.time() + 25
+        desk = False
+        while time.time() < end:
+            body = serial.since(m)
+            if "[DESKTOP64] Desktop running with mouse support" in body:
+                desk = True
+                break
+            if "panic" in body.lower() or "exception" in body.lower():
+                raise RuntimeError("desktop panic while residentd runs")
+            time.sleep(0.1)
+        if not desk:
+            raise RuntimeError("desktop did not start while residentd runs")
+
+        end = time.time() + 7
+        while time.time() < end:
+            time.sleep(0.1)
+        body = serial.since(m)
+        if "[LOGD] spawn /bin/logd.elf" not in body:
+            raise RuntimeError("desktop logd did not spawn")
+        if "[LOGD] consumed=" not in body:
+            raise RuntimeError("desktop logd did not write events")
+        if "[USER64] Returned to kernel from user mode" not in body:
+            raise RuntimeError("desktop logd did not exit cleanly")
+        if body.count("[RESIDENT] tick") < 2:
+            raise RuntimeError("resident stopped during desktop/logd")
+        if "[SERVICES] gui active healthy" not in serial.text:
+            raise RuntimeError("gui service did not upgrade to healthy")
+        with open(os.path.join(args.workdir, "service-desktop.txt"), "w",
+                  encoding="utf-8") as f:
+            f.write(body)
+        print("RESIDENT-SERVICE: PASS (desktop logd exit + AP resident ticks)")
+        return 0
+    except Exception as e:
+        print("RESIDENT-SERVICE: FAIL: %s" % e)
+        if serial is not None:
+            print("---- serial tail ----")
+            print(serial.text[-6000:])
+        return 1
+    finally:
+        if serial is not None:
+            try:
+                with open(os.path.join(args.workdir, "serial.txt"), "w",
+                          encoding="utf-8") as f:
+                    f.write(serial.text)
+            except Exception:
+                pass
+            serial.close()
+        try:
+            proc.terminate()
+            proc.wait(timeout=5)
+        except Exception:
+            proc.kill()
+        qlog.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

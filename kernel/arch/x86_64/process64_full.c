@@ -650,24 +650,37 @@ void kstat_entry(void)
     }
 }
 
-/* OPEN-06 常驻用户态调度 spike：
- * 在 AP 上跑一个专属内核线程，由它 hepu_exec 一个永不退出的用户 ELF。
- * 这是可行性探针，不是产品 daemon —— 当前 user_process 仍使用全局
- * g_current_user_proc / g_user_saved_* / 单一 16KB exec 栈，不能与
- * BSP 上同时运行的用户进程共存。成功只证明「一个 AP 用户态常驻 + BSP
- * 桌面内核循环」这条最小路径成立。
+/* OPEN-06 常驻用户态 daemon 的 AP 执行体。
+ * 用户态返回现场已在 user_process.c 按 CPU 拆分，允许 BSP 同时运行另一个
+ * 用户进程；但本线程仍被 hepu_exec 独占，不是通用 daemon 调度器。
+ * g_resident_user_alive 供服务监督判断用户 ELF 是否还在跑；hepu_exec 返回
+ * 即表示用户进程退出/失败，服务应报 FAILED。
  */
+volatile int g_resident_user_alive = 0;
+volatile int g_resident_exit_requested = 0;
+int g_resident_thread_pid = 0;
+
 static void residentd_entry(void)
 {
     const char *argv[1];
     argv[0] = "/bin/resident.elf";
     extern int hepu_exec(const char *path, int argc, const char *const argv[]);
     vga_puts("[RESIDENT] launching user ELF on AP\n");
+    g_resident_user_alive = 1;
     int rc = hepu_exec("/bin/resident.elf", 1, argv);
+    g_resident_user_alive = 0;
     vga_puts("[RESIDENT] exec returned rc=");
     vga_put_hex((uint64_t)rc);
     vga_puts("\n");
-    for (;;) process64_yield();
+    for (;;) {
+        if (g_resident_exit_requested) {
+            extern int process64_set_zombie_current(int code);
+            /* 在本线程上下文里把自己从就绪队列摘掉，避免在 BSP 上
+             * process64_kill_pid 只置 ZOMBIE 却留在队列里卡住 AP 调度。 */
+            process64_set_zombie_current(0);
+        }
+        process64_yield();
+    }
 }
 
 int resident64_spawn(void)
@@ -695,6 +708,9 @@ int resident64_spawn(void)
     process64_set_affinity(pid, ap);
     process64_enqueue_pid(pid);
 
+    g_resident_thread_pid = pid;
+    g_resident_user_alive = 1;
+    g_resident_exit_requested = 0;
     vga_puts("[RESIDENT] spawn pid=");
     vga_put_hex((uint64_t)pid);
     vga_puts(" cpu=");

@@ -1,0 +1,22 @@
+  CC  kernel/sched/services.c
+kernel/sched/services.c:702:12: warning: ‘g_resident_svc_used’ defined but not used [-Wunused-variable]
+  702 | static int g_resident_svc_used = 0;   /* 本 boot 只允许一次 start/stop 周期 */
+      |            ^~~~~~~~~~~~~~~~~~~
+kernel/sched/services.c:625:17: warning: ‘svc_heartbeat_last_beat’ defined but not used [-Wunused-variable]
+  625 | static uint64_t svc_heartbeat_last_beat = 0;
+      |                 ^~~~~~~~~~~~~~~~~~~~~~~
+kernel/sched/services.c:545:12: warning: ‘svc_audio_status’ defined but not used [-Wunused-function]
+  545 | static int svc_audio_status(void)
+      |            ^~~~~~~~~~~~~~~~
+kernel/sched/services.c:490:12: warning: ‘svc_gui_status’ defined but not used [-Wunused-function]
+  490 | static int svc_gui_status(void)
+      |            ^~~~~~~~~~~~~~
+kernel/sched/services.c:453:12: warning: ‘svc_network_status’ defined but not used [-Wunused-function]
+  453 | static int svc_network_status(void)
+      |            ^~~~~~~~~~~~~~~~~~
+  LD  build_v250/kernel.elf
+  BIN build_v250/hepu-kernel.bin
+
+=== 赫普OS 内核编译完成 ===
+-rwxr-xr-x 1 user user 4.0M Dec  6 02:32 build_v250/hepu-kernel.bin
+
