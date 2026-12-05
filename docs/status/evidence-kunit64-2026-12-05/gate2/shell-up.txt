@@ -1,0 +1,4028 @@
+[Stage2_64] Starting...
+[Stage2_64] DBG: LM capable=YES
+[Stage2_64] DBG: cfg sector absent
+[Stage2_64] Boot menu starting...
+[Stage2_64] Waiting for selection...
+[Stage2_64] Selected: 64-bit
+[Stage2_64] DBG: cfg sector written
+[Stage2_64] Setting VBE mode 1024x768x32...
+[Stage2_64] VBE mode set OK
+[Stage2_64] Loading kernel...
+[Stage2_64] Kernel loaded OK
+[Stage2_64] Entering protected mode...
+[Stage2_64] Protected mode OK
+[Stage2_64] Kernel copied to 0x100000
+[Stage2_64] CPU supports long mode
+[Stage2_64] Page tables built, enabling paging...
+LM>
+JMP>
+�-
+[UART] COM1 initialized at 115200 baud
+=== HepuOS 64-bit Kernel booting ===
+[SERVICES] service manager init done 
+[SERVICES] start boot service ...
+[SERVICES] registered: network (stub)
+[SERVICES] registered: audio (stub)
+[SERVICES] registered: wifi (stub)
+[SERVICES] registered: bluetooth (stub)
+[SERVICES] registered: gui (stub)
+[SERVICES] start: network
+[SVC] net service start 
+[SERVICES] started: network (stub)
+[SERVICES] start: audio
+[SVC] audio service start (backend: hs_audio_init)
+[AUDIO] Service initialized (no AC97 device)
+[SERVICES] started: audio (stub)
+[SERVICES] start: wifi
+[SVC] WiFi service start 
+[SERVICES] started: wifi (stub)
+[SERVICES] start: gui
+[SVC] GUI service start 
+[SERVICES] started: gui (stub)
+[SERVICES] start: bluetooth
+[SVC] BT service start 
+[SERVICES] started: bluetooth (stub)
+[SERVICES] boot services started: 5/5
+========================================
+  HepuOS 64-bit Kernel v0.63.0
+  x86_64 Long Mode
+========================================
+
+[OK] Long mode active
+[INFO] CPU supports x86_64: [x86_64] CPU supports long mode (x86_64)
+Yes
+[INFO] MB magic: 0x2BADB002
+[INFO] MB info addr: 0x0
+[INIT] Enabling SCE (System Call Extensions)...
+[x86_64] SCE (System Call Extensions) enabled
+[INIT] Enabling NXE (No-Execute)...
+[x86_64] NXE (No-Execute Enable) enabled
+[INIT] Enabling FPU/SSE...
+[x86_64] FPU/SSE enabled
+[BOOT] cores cycles=0x215B54C
+[BOOT] cores
+[INIT] phase:  cores subsystem 
+[INIT] Initializing physical memory manager (2GB max)...
+[INFO] PMM physical memory: 0x3FF MB
+[PMM] reserved kernel stack: 0x245000 - 0x255000
+[OK] Physical memory manager initialized
+[BOOT] step1 done
+[DRV] Unified driver framework initialized
+[BOOT] step2 done (drv_init)
+[INFO] Memory: total=0x3FFMB used=0x29MB free=0x3D6MB
+[INIT] Initializing kernel heap (32MB)...
+[KHEAP] kheap init: 0x20MB (0x0x2000000 bytes)
+[OK] Kernel heap initialized
+[INIT] Initializing crypto core...
+[AES] AES crypto module init 
+[AES] supports AES-128/192/256, ECB/CBC mode 
+[SHA] hash init 
+[SHA] supports: SHA1, SHA256, SHA512
+[HMAC] HMAC init 
+[HMAC] supports: SHA1/SHA256/SHA512
+[HKDF] KDF init 
+[HKDF] RFC 5869, based on HMAC-SHA1/SHA256/SHA512
+[CSPRNG] CSPRNG init (V7.75 multi-source entropy)
+[CSPRNG] algo: ChaCha20, reseed interval: 1000000
+[CSPRNG] entropy sources: RDRAND=0 RDTSC=1 MEM=1 STACK=1
+[OK] Crypto core initialized
+[INIT] Initializing user space access protection...
+[USERACC] User space access protection initialized
+[USERACC] User window: 0x40000000-0x7FFFFFFF (strict, pages must be mapped)
+[INIT] Initializing PIT timer...
+[PIT64] Programmable Interval Timer initialized
+[PIT64] Frequency: 1000 Hz (1ms tick)
+[OK] PIT timer initialized
+[INIT] Initializing 64-bit virtual memory (4-level paging)...
+[INFO] PML4 allocated at: 0x2963000
+[VMM64] Init start
+[VMM64] PML4 ptr set
+[VMM64] PML4 cleared
+[VMM64] Mapping low identity...
+[VMM64] Mapping high direct map...
+[VMM64] Mapping done
+[VMM64] Init complete
+[VMM64] CR3 loaded: 0x2963000
+[OK] Switched to kernel page tables
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x562CCA2
+[BOOT] hw_driver
+[INIT] phase:  HW driver 
+[INIT] Early IDT (crash-safe)...
+[IRQ64] Initializing 64-bit IDT...
+[IRQ64] IDT loaded (256 entries)
+[IRQ64] Initializing PIC (8259)...
+[IRQ64] PIC initialized (IRQ0 PIT + IRQ1 keyboard enabled)
+[IRQ64] IRQ entries 32-47 set
+[IRQ64] APIC timer vector 0x40 set
+[IRQ64] IPI vector 0x50 set
+[IRQ64] APIC spurious/error vectors set (0xFE/0xFF, spurious has dedicated entry)
+[IRQ64] PIT+keyboard+UART handlers registered
+[IRQ64] Interrupts enabled (PIC mode)
+[OK] Early IDT installed
+[x86_64] SMEP not supported by CPU (not enabled)
+[x86_64] SMAP not supported by CPU (not enabled)
+[x86_64] SSE not supported by CPU (not enabled)
+[x86_64] hardware state: SMEP=off SMAP=off SSE=on
+[GFX64] early fb text mirror active: 0x400x0x300
+[INIT] Initializing APIC (step 1: Local APIC only)...
+[APIC64] Local APIC ID=0 Ver=0x14
+[APIC64] Local APIC initialized (PIC compatible mode)
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[IOAPIC] ID=0 Ver=0x20 MaxRedir=42
+[IOAPIC] Initialized
+[APIC] Switched to pure APIC mode
+[TSS64] Initializing per-CPU TSS...
+[TSS64] Per-CPU TSS descriptors set (0x10 cores)
+[OK] TSS loaded (0x28)
+[INIT] SMP init...
+[SMP] Initializing multi-processor support...
+[ACPI] Initializing ACPI...
+[ACPI] RSDP found at 0xF59E0
+[ACPI] RSDT physical address: 0x3FFE18FE
+[ACPI] RSDT found, length=0x34
+[ACPI] MADT found, length=0x78
+[ACPI] Local APIC address: 0xFEE00000
+[ACPI] CPU: apic_id=0x0, proc_id=0x0
+[ACPI] I/O APIC: id=0x0, addr=0xFEC00000
+[ACPI] IRQ override: ISA IRQ0x0 -> GSI0x2
+[ACPI] IRQ override: ISA IRQ0x5 -> GSI0x5
+[ACPI] IRQ override: ISA IRQ0x9 -> GSI0x9
+[ACPI] IRQ override: ISA IRQ0xA -> GSI0xA
+[ACPI] IRQ override: ISA IRQ0xB -> GSI0xB
+[ACPI] Total CPUs found: 0x1
+[ACPI] HPET table present at 0x3FFE189E len=0x38 base=0xFED00000
+[SMP] Using ACPI MADT, CPU count: 0x1[SMP] BSP APIC ID: 0x0[SMP] Copying trampoline...
+[SMP] trampoline_size=0x126[SMP] memcpy done
+[SMP] AP trampoline copied to 0x8000 (0x126 bytes)
+[APIC] timer calibrated: tick_hz=0x3BAE521 ICR=0xF474 src=HPET
+[HPET] primary tick armed: timers=0x3 period_ticks=0x186A0 gsi=0x10 route=0x10 intcap=0x4 vec=0x42 rc=0x0
+[SMP] BSP APIC timer enabled
+[SMP] Initialization complete, 0x1 CPUs online
+[OK] SMP done
+[BOOT] step5 done (SMP)
+[INIT] 64-bit GDT/TSS verified (per-CPU TSS set before SMP)
+[INIT] 64-bit IDT ready (early install)
+[INIT] Initializing 64-bit syscall...
+[SYSCALL64] Initializing 64-bit syscall...
+[SYSCALL64] percpu=0x00000000002B8A40 kstack=0x000000000025E6D0 msr_gsbase=00000000002B8A40
+[SYSCALL64] Syscall initialized (STAR/LSTAR/CSTAR/SFMASK/GS)
+[SYSCALL64] Entry point: 0x00000000001001B
+���������#[COMPATG] linux_map selftest PASS entries=0x67 bad=0x0
+[SYSCALL64] Full syscall interface initialized
+[SYSCALL64] Testing syscall...
+[SYSCALL64] PID: 1
+[SYSCALL64] Test complete
+[BOOT] security cycles=0x507E5E7C
+[BOOT] security
+[INIT] phase:  security encryption 
+[ELF64] ELF64 loader initialized
+[INIT] Initializing 64-bit IDE driver...
+[IDE64] Initializing IDE controller...
+[IDE64] Drive ready
+[IDE64] IDE controller initialized
+[INIT] Detecting IDE drive capacity...
+[IDE64] Drive master: 256MB (LBA48)
+[IDE64] Drive slave: 0MB (LBA28)
+[INIT] Parsing MBR partition table...
+[INIT] Found Linux partition 1: LBA=13000 size=224MB
+[INIT] Using partition 1 as root (initrd recovery)
+[STORAGE] HAL initialized (direct IDE fallback)
+[INIT] Early AHCI/SATA init...
+[AHCI64] Initializing SATA host adapter...
+[AHCI64] No AHCI controller found
+[BOOT] fs cycles=0x678C0D7E
+[BOOT] fs
+[INIT] phase:  fs 
+[INIT] Initializing 64-bit ext2 filesystem...
+[EXT2_64] Initializing ext2 filesystem...
+[EXT2_64] Trying IDE master drive
+[EXT2_64] ext2 found on master drive
+[EXT2_64] Magic OK, block_size=0x1000 groups=0x2 first_data_block=0x0
+[EXT2_64] GDT block=0x1
+[EXT2_64] GDT loaded, inodes_per_group=0x7000
+[EXT2_64] Root inode OK, size=0x1000
+[EXT2_64] Root directory contents:
+0x0 rec=0xC nlen=0x1
+  ./
+0xC rec=0xC nlen=0x2
+  ../
+0x18 rec=0x14 nlen=0xA
+  lost+found/
+0x2C rec=0x10 nlen=0x5
+  fonts/
+0x3C rec=0xC nlen=0x3
+  usr/
+0x48 rec=0xC nlen=0x3
+  etc/
+0x54 rec=0x10 nlen=0x7
+  drivers/
+0x64 rec=0xC nlen=0x3
+  mnt/
+0x70 rec=0xC nlen=0x3
+  bin/
+0x7C rec=0xC nlen=0x3
+  lib/
+0x88 rec=0xF78 nlen=0x5
+  lib64/
+[OK] ext2 filesystem mounted
+[EXT2_64] Failed to read /hello.txt
+[EXT2_64] Write /test_write.txt (0x21 bytes)
+[EXT2_64] Verify read: HepuOS 64-bit ext2 write test OK!
+[CONFORM64] read_c32=MISSING
+[CONFORM64] verify_c64=FROM_64BIT
+[EXT2_64] Shared ext2 algorithm initialized
+[BOOT] step6 done (ext2)
+[EVENT] early save to /hepu_events.log
+[EXTRESIZE] root=0x32C8 size=0x70000 rc=0x0
+[PARTS] MBR scan rc=0x0
+[PARTS] P0x1 type=0x83 lba=0x32C8 sz=0x70000 ext2=0x1
+[S4] fs selftest begin
+[S4] mkdir PASS
+[S4] write-read PASS
+[S4] getdents-nonroot PASS
+[S4] fs selftest PASS
+[S4] result=0x1
+[MEMPRESS] Phys free=0x3D671000 KHEAP used=0xA5830/0x2000000 cache=0x8 slots pressure=0x0
+[INIT] Initializing 64-bit RTL8139 network...
+[RTL8139] Initializing...
+[PCI64] enumerate count=0x5
+[PCI64] bus=0x0 dev=0x0 func=0x0 vend=0x8086 devid=0x1237 class=0x6/0x0/0x0 hdr=0x0 bar0=0x0
+[PCI64] bus=0x0 dev=0x1 func=0x0 vend=0x8086 devid=0x7000 class=0x6/0x1/0x0 hdr=0x80 bar0=0x0
+[PCI64] bus=0x0 dev=0x1 func=0x1 vend=0x8086 devid=0x7010 class=0x1/0x1/0x80 hdr=0x0 bar0=0x0
+[PCI64] bus=0x0 dev=0x1 func=0x3 vend=0x8086 devid=0x7113 class=0x6/0x80/0x0 hdr=0x0 bar0=0x0
+[PCI64] bus=0x0 dev=0x2 func=0x0 vend=0x1234 devid=0x1111 class=0x3/0x0/0x0 hdr=0x0 bar0=0xFD000000
+[RTL8139] Device not found
+[INIT] Initializing 64-bit graphics (VBE)...
+[GFX64] bochs dispi 1920x1080x32
+[GFX64] Mode set: 0x780x0x438x0x20 pitch=0x1E00 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[TTF64] Font loaded: 0x89 glyphs, 0x800 units/em
+[GFX64] TrueType font loaded (DejaVuSans subset)
+[TTF64] CJK font loaded: 0x30C glyphs
+[GFX64] CJK font loaded (DroidSansFallback subset)
+[OK] Graphics initialized
+[INIT] TrueType font enabled for graphics
+[CSPRNG] CSPRNG init (V7.75 multi-source entropy)
+[CSPRNG] algo: ChaCha20, reseed interval: 1000000
+[CSPRNG] entropy sources: RDRAND=0 RDTSC=1 MEM=1 STACK=1
+[BOOT] net cycles=0xD1062F9A
+[BOOT] net
+[INIT] phase:  net proto 
+[INIT] Initializing 64-bit network stack...
+[NET64] Initializing network stack...
+[ETH64] Initializing ethernet driver...
+[ETH64] Using default MAC: 00:1A:36:5D:A7:C9
+[OK] Ethernet driver initialized
+[ARP64] ARP protocol initialized
+[IP64] IPv4 protocol initialized
+[ICMP64] ICMP protocol initialized
+[UDP64] UDP protocol initialized
+[TCP64] TCP protocol initialized
+[OK] Network stack initialized (ETH/ARP/IP/ICMP/UDP/TCP)
+[INIT] Initializing 64-bit DHCP client...
+[DHCP64] DHCP client initialized
+[INIT] Initializing 64-bit DNS resolver...
+[DNS64] DNS resolver initialized
+[INIT] Initializing 64-bit HTTP client...
+[HTTP64] HTTP client initialized
+[BOOT] sys_service cycles=0xD227C7EA
+[BOOT] sys_service
+[INIT] phase:  system service 
+[INIT] Initializing 64-bit process manager...
+[DOMAIN] initialized (kernel/system/gui/linux-compat-0)
+[QoS] initialized
+[hepua] initialized (skeleton, rule-based diagnostics)
+[CAP64] Capability subsystem initialized
+[DEVFS64] device fs init: null, zero, console
+[SEC64] security layer init done (route C: MAC + cap, enforcing=1)
+  domains=7, types=9, rules=12, apps=5
+[SMP] per-CPU idle bound: 0x0
+[PROC64] Process manager initialized (32 procs, 5 priorities, idle=PID0)
+[PROC64] Created process: kbeat (pid=1, prio=0)
+[PROC64] Created process: khouse (pid=2, prio=2)
+[PROC64] Created process: kstat (pid=3, prio=3)
+[INIT] Initializing 64-bit user process support...
+[USER64] User process manager initialized
+[CRED] selftest: grant-path cap bind PASS
+[CRED] selftest: proc cap handle uid binding PASS
+[CRED] selftest PASS (per-process cred + cap uid binding)
+[USER64] isolation mode: skip built-in legacy hello self-test
+[SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+[INIT] Initializing 64-bit keyboard driver...
+[KEYBOARD64] Initializing PS/2 keyboard...
+[KEYBOARD64] Keyboard initialized
+[INIT] Initializing 64-bit PS/2 mouse...
+[MOUSE64] read_config timeout, using raw polling mode
+[MOUSE64] IntelliMouse 4-byte wheel mode enabled
+[MOUSE64] PS/2 mouse ready (aux device, IRQ12)
+[MOUSE64] PS/2 mouse ready
+[INIT] Initializing 64-bit AHCI/SATA...
+[INIT] Initializing 16550 UART serial (COM1)...
+[UART] COM1 initialized at 115200 baud
+[INIT] Initializing AC'97 audio...
+[AC97] Initializing AC'97 audio controller...
+[AC97] No AC'97 audio device found
+[INIT] Initializing Hepu Desktop IPC...
+[HSIPC] Initialized, channels: 2
+[INIT] Initializing Hepu Desktop services...
+[PROC] Monitor initialized (snapshot-based)
+[FILEMON] Monitor initialized
+[SERVICES] desktop monitor components initialized
+[INIT] Initializing Hepu Desktop extras...
+[LOCK] Screen lock initialized
+[ANIM] Animation system initialized
+[THEME] Theme engine initialized, themes: 3
+[PLUGIN] Plugin system initialized
+[DRV] Registered: IDE (ID=0)
+[DRV] Registered: RTC (ID=1)
+[DRV] Registered: PIT (ID=2)
+[DRV] Registered: PS/2 Keyboard (ID=3)
+[DRV] Registered: PS/2 Mouse (ID=4)
+[DRV] Registered: PCI (ID=5)
+[DRV] No NIC present, network driver not registered
+[DRV] Registered: AHCI (ID=6)
+[DRV] Registered: USB (ID=7)
+[AC97] Initializing AC'97 audio controller...
+[AC97] No AC'97 audio device found
+[GPS64] GPS service initialized
+[L10N] language: en_US
+[OK] All drivers registered to unified framework
+[RTL8139] Initializing...
+[RTL8139] Device not found
+[E1000] Initializing...
+[E1000] Device not found
+[NET] No NIC found, network stack idle
+[NET_HAL] Initializing network HAL...
+[NET_HAL] no NIC found, network HAL idle
+[SOCKET64] BSD socket loopback init, max=32
+[INIT] Initializing 64-bit font manager...
+[INIT] Initializing 64-bit window manager...
+[INIT] Initializing 64-bit file manager...
+[FM64] File manager initialized
+[INIT] Initializing 64-bit system settings...
+[SETTINGS] System settings initialized (30 items)
+[INIT] Initializing 64-bit notepad...
+[NOTES] Notepad initialized
+[INIT] Initializing 64-bit terminal enhancement...
+[TERM64] Terminal enhanced (10 new commands)
+[INIT] Initializing 64-bit app store...
+[APPSTORE] Initialized with 16 apps (4 preinstalled)
+[INIT] Initializing 64-bit RTC...
+[RTC64] Initializing Real Time Clock...
+[RTC64] RTC initialized
+[RTC64] Current time: 0x7EA-0xC-0x5 0x10:0x1B:0x38
+[AUTH] No account yet (first boot)
+
+[HepuOS] First boot detected, setup wizard pending...
+
+
+[INFO] Kernel stack: 0x25A6D0 - 0x25E6D0
+[INFO] EFER MSR: 0xD01
+
+========================================
+  64-bit Kernel Initialization Complete!
+  Starting Shell...
+========================================
+[BOOT] app_framework cycles=0xDA66136E
+[BOOT] app_framework
+[INIT] phase:  app framework 
+[GFX64] bochs dispi 1920x1080x32
+[GFX64] Mode set: 0x780x0x438x0x20 pitch=0x1E00 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[TTF64] Font loaded: 0x89 glyphs, 0x800 units/em
+[GFX64] TrueType font loaded (DejaVuSans subset)
+[TTF64] CJK font loaded: 0x30C glyphs
+[GFX64] CJK font loaded (DroidSansFallback subset)
+[OK] Graphics initialized
+[DESKTOP64] Desktop initialized: 1920x1080
+[INIT] Desktop environment ready
+[LUA64] selftest start
+hepu lua Lua 5.4
+sum(1..100)=5050
+sqrt2=1.414213
+table=1,4,9,16,25
+acc=66666.6666
+[LUA64] selftest result: ok
+[HPET] tick��账 kernel_tick=0x12B hpet_tick=0x16
+[EVENT] saved to /hepu_events.log
+[RSA] sig verify init 
+[RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+[ECDHE] ECDHE init 
+[ECDHE] supports: secp256r1, secp384r1, secp521r1, X25519
+[X509] cert verify init 
+[X509] supports RSA/ECDSA, SHA1/SHA256/SHA384/SHA512
+[TLS] TLS/SSL encryption transport init 
+[TLS] supports TLS 1.2/1.3, AES-128/256-GCM
+[TLS-CRYPTO] initialized
+[TLS-HS] TLS handshake module init 
+[TLS-HS] integrated: ECDHE+RSA+HKDF+X.509
+[TLS-CLIENT] initialized (TLS 1.2)
+[TLS-REC] TLS 1.3 record layer initialized
+[OK] Crypto full + TLS ready
+[REG] user programs registered, starting autorun set...
+[REG] exec /bin/hello.elf[USER64] exec: /bin/hello.elf
+[USER64] exec: read 6904 bytes
+[USER64] exec: entry=0x0000000040000320
+[ELF64] Loading ELF64: entry=0x40000320, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x8AA, memsz=0x8AA
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/hello.elf (PID=100, entry=0x0000000040000320)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/hello.elf (CR3=0x00000000029A2000)
+========================================
+  HepuOS 64-bit User Mode Application
+  Hello World from ELF64 user space!
+========================================
+
+This program runs in ring 3 (user mode).
+It uses syscall instruction to request
+kernel services.
+
+PID: 100
+System time: 1796488076
+
+System calls tested:
+  - write (fd=1, stdout)
+  - getpid
+  - time
+  - exit (code=0)
+
+User mode application completed.
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/hello.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+[USER64] exec: read 6088 bytes
+[USER64] exec: entry=0x0000000040000320
+[ELF64] Loading ELF64: entry=0x40000320, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x580, memsz=0x580
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000320)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/sec_test.elf (CR3=0x00000000029A2000)
+SEC-OK valid user write
+valid    write ret=24 (expect 24)
+[SECURITY] copy_from_user: invalid user address 0x...
+kernel   write ret=- (expect -1)
+[SECURITY] copy_from_user: invalid user address 0x...
+unmapped write ret=- (expect -1, no crash)
+SEC-TEST DONE
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/clone_test.elf rc=-2
+ -> not found
+[REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+[USER64] exec: read 6080 bytes
+[USER64] exec: entry=0x00000000400000F0
+[ELF64] Loading ELF64: entry=0x400000F0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x4B9, memsz=0x7A0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/ps.elf (CR3=0x00000000029A2000)
+PID PPID STATE PRI PAGES NAME
+0 0 RUN 0 0 idle
+1 0 READY 0 4 kbeat
+2 0 READY 2 4 khouse
+3 0 READY 3 4 kstat
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 5744 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x3
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x400, memsz=0x400
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[UPROC] stack readback q=0x29A5C78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x00000000029A2000)
+pid=100 uid=0 euid=0 gid=0 egid=0
+clock_gettime ret=0 sec=1796488076 nsec=0
+OK
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=000007E9 bytes=007E9000 w=00000780 h=00000438
+[GFXDB] backend equivalence PASS lfb=0xEB919DC5 mirror=0xEB919DC5
+[INIT] serial shell (pre-desktop) entered
+
+HepuOS 64-bit Shell v1.0
+Type 'help' for commands.
+[DBG] kbd_irq=0x3
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ [DHCP64] Sending Discover...
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$  ls /binhello.elf
+shell.elf
+s4getdents.elf
+credtest.elf
+udesk.elf
+udesk64.elf
+sec_test.elf
+forktest.elf
+comptest.elf
+ps.elf
+dup_test.elf
+sys04b_test.elf
+swap_test.elf
+memstress.elf
+select_test.elf
+wait4_test.elf
+time_test.elf
+sig_test.elf
+fork_sig_test.elf
+socket_test64.elf
+vfs_test64.elf
+linux_pie_demo.elf
+pie_probe.elf
+hello_static.elf
+hello_linux.elf
+hello2.elf
+hello3.elf
+hello4.elf
+hello_c2.elf
+crash_jump.elf
+glibc_test.elf
+hello_libc.elf
+hepu@os:~$  date2026-12-05 16:27:57hepu@os:~$  exec /bin/forktest.elf[EXEC] Loading /bin/forktest.elf
+[USER64] exec: /bin/forktest.elf
+[USER64] exec: read 7144 bytes
+[USER64] exec: entry=0x0000000040000320
+[ELF64] Loading ELF64: entry=0x40000320, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x935, memsz=0x93C
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/forktest.elf (PID=100, entry=0x0000000040000320)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/forktest.elf (CR3=0x00000000029A2000)
+
+=== fork test start ===
+[SYSCALL] fork() called
+[ASPACE] fork: user aspace copied
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=4, prio=2)
+[USER64] fork child user slot pid=0x4 slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 4
+PARENT: fork returned pid=4 while child is still running
+
+[EXCEPTION] vector=0xE error=0x7 rip=0x400003BD
+  CR2=0x6FFFEFC0
+  PML4e=0x3A7F027 PDPTe=0x3A80027 PDe=0x3A82027 PTe=0x397A265
+[COW] page copied, resuming
+CHILD: my pid=4, g_shared before=1111
+CHILD: delaying 500ms before exit (parent should resume first)
+
+[EXCEPTION] vector=0xE error=0x7 rip=0x40000434
+  CR2=0x40000938
+  PML4e=0x3A7F027 PDPTe=0x3A80027 PDe=0x3A81027 PTe=0x3A79265
+[COW] page copied, resuming
+CHILD: wrote g_shared=2222, exiting
+
+[SYSCALL64] Process exited with code 7
+PARENT: waitpid unblocked
+PARENT: waitpid returned pid=4, status=7
+PARENT: child pid=4, g_shared=1111 (expect 1111, isolated)
+FORK: OK - parent data untouched by child
+WAITPID: OK - child exit code 7 received
+=== fork test done ===
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/forktest.elf rc=100
+hepu@os:~$  exec /bin/dup_test.elf[EXEC] Loading /bin/dup_test.elf
+[USER64] exec: /bin/dup_test.elf
+[USER64] exec: read 8632 bytes
+[USER64] exec: entry=0x00000000400001D0
+[ELF64] Loading ELF64: entry=0x400001D0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xF32, memsz=0xF32
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/dup_test.elf (PID=100, entry=0x00000000400001D0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/dup_test.elf (CR3=0x00000000029A2000)
+[DUP] base fd = 3
+[DUP] ok   dup != old = 1 (want 1)
+[DUP] ok   dup >= 3 = 1 (want 1)
+[DUP] dup fd = 4
+[DUP] ok   dup read old = 1 (want 1)
+[DUP] ok   dup shared offset = 1 (want 1)
+[DUP] ok   dup2->10 = 10 (want 10)
+[DUP] ok   F_GETFL(10) = 0 (want 0)
+[DUP] ok   dup3->11 = 11 (want 11)
+[DUP] ok   dup3 O_CLOEXEC = 12 (want 12)
+[DUP] ok   dup3 cloexec flag = 1 (want 1)
+[DUP] ok   fcntl F_GETFD = 0 (want 0)
+[DUP] ok   fcntl F_SETFD(1) = 0 (want 0)
+[DUP] ok   fcntl F_GETFD cloexec = 1 (want 1)
+[DUP] ok   fcntl F_SETFD(0) = 0 (want 0)
+[DUP] ok   fcntl F_SETFL O_NONBLOCK = 0 (want 0)
+[DUP] ok   fcntl F_GETFL nonblock = 2048 (want 2048)
+[DUP] ok   fcntl F_SETFL(0) = 0 (want 0)
+[DUP] ok   dup bad fd = -9 (want -9)
+[DUP] ok   chdir /bin = 0 (want 0)
+[DUP] ok   getcwd rc = 1879043960 (want 1879043960)
+[DUP] ok   getcwd /bin = 1 (want 1)
+[DUP] ok   open relative from /bin = 1 (want 1)
+[DUP] ok   chdir .. = 0 (want 0)
+[DUP] ok   getcwd / after .. = 1879043960 (want 1879043960)
+[DUP] ok   getcwd / = 1 (want 1)
+[DUP] ok   chdir file ENOTDIR = -20 (want -20)
+[DUP] ok   chdir missing ENOENT = -2 (want -2)
+[DUP] ok   creat >= 3 = 1 (want 1)
+[DUP] ok   TIOCGWINSZ = 0 (want 0)
+[DUP] ok   winsize rows = 24 (want 24)
+[DUP] ok   winsize cols = 80 (want 80)
+[DUP] ok   FIONREAD rc = 0 (want 0)
+[DUP] ok   FIONREAD bytes = 1 (want 1)
+[DUP] ok   ioctl unknown ENOSYS = -38 (want -38)
+[EXT2-64] hardlink: /p0_link.txt -> /p0_creat.txt
+[DUP] ok   link wired = 0 (want 0)
+[DUP] ok   readlink regular EINVAL = -22 (want -22)
+[DUP] ok   vfork still ENOSYS = -38 (want -38)
+[DUP] ok   mlock mapped = 0 (want 0)
+[DUP] ok   madvise NORMAL = 0 (want 0)
+[DUP] ok   nanosleep elapsed >= 80ms = 1 (want 1)
+[DUP] ok   read direct > 0 = 1 (want 1)
+[DUP] ok   readv > 0 = 1 (want 1)
+[SOCKET64] socket: fd=200 type=1
+[DUP] ok   socket wired = 1 (want 1)
+[DUP] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/dup_test.elf rc=100
+hepu@os:~$  exec /bin/sys04b_test.elf[EXEC] Loading /bin/sys04b_test.elf
+[USER64] exec: /bin/sys04b_test.elf
+[USER64] exec: read 10352 bytes
+[USER64] exec: entry=0x0000000040000240
+[ELF64] Loading ELF64: entry=0x40000240, phdr=0x2
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1488, memsz=0x14A0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sys04b_test.elf (PID=100, entry=0x0000000040000240)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/sys04b_test.elf (CR3=0x00000000029A2000)
+[SYS04B] ok   creat link src = 1 (want 1)
+[EXT2-64] hardlink: /p0_sys04b_link.txt -> /p0_sys04b_src.txt
+[SYS04B] ok   link create = 0 (want 0)
+[SYS04B] ok   stat link src = 0 (want 0)
+[SYS04B] ok   stat link dst = 0 (want 0)
+[SYS04B] ok   link shares inode = 1 (want 1)
+[SYS04B] ok   open link dst = 1 (want 1)
+[SYS04B] ok   link duplicate EEXIST = -17 (want -17)
+[SYS04B] ok   link missing ENOENT = -2 (want -2)
+[SYS04B] ok   readlink regular EINVAL = -22 (want -22)
+[SYS04B] ok   readlink missing ENOENT = -2 (want -2)
+[SYS04B] ok   mmap page = 1 (want 1)
+[SYS04B] ok   mlock mapped = 0 (want 0)
+[SYS04B] ok   madvise NORMAL = 0 (want 0)
+[SYS04B] ok   madvise WILLNEED = 0 (want 0)
+[SYS04B] ok   madvise DONTNEED EINVAL = -22 (want -22)
+[SYS04B] ok   munmap page = 0 (want 0)
+[SYS04B] ok   mlock unmapped ENOMEM = -12 (want -12)
+[SYS04B] ok   mlock zero EINVAL = -22 (want -22)
+[SYS04B] ok   madvise unknown EINVAL = -22 (want -22)
+[SYS04B] ok   sigaction USR1 = 0 (want 0)
+[SYS04B] ok   sigprocmask BLOCK = 0 (want 0)
+[SYS04B] ok   old mask clean = 0 (want 0)
+[SYS04B] ok   kill while blocked = 0 (want 0)
+[SYS04B] ok   blocked handler not run = 0 (want 0)
+[SIG] delivered to handler
+[SIG] restored user context
+[SYS04B] ok   sigprocmask UNBLOCK = 0 (want 0)
+[SYS04B] ok   old mask had USR1 = 512 (want 512)
+[SYS04B] ok   unblocked handler ran = 1 (want 1)
+[SYS04B] ok   handler sig = 10 (want 10)
+[SYS04B] ok   sigprocmask SETMASK = 0 (want 0)
+[SYS04B] ok   sigprocmask bad how = -22 (want -22)
+[SYS04B] ok   sigprocmask NULL ignores how = 0 (want 0)
+[SYS04B] ok   sigprocmask NULL old zero = 0 (want 0)
+[SYS04B] ok   sigaction USR2 = 0 (want 0)
+[SYS04B] ok   sigaction USR1 sa_mask = 0 (want 0)
+[SIG] delivered to handler
+[SIG] restored user context
+[[SIG] delivered to handler
+[SIG] restored user context
+SYS04B] ok   kill USR1 for sa_mask = 0 (want 0)
+[SYS04B] ok   sa_mask handler ran twice = 2 (want 2)
+[SYS04B] ok   sa_mask nested last sig = 12 (want 12)
+[SYS04B] ok   sa_mask handler mask = 2560 (want 2560)
+[SYS04B] ok   sa_mask restored after return = 0 (want 0)
+[SYS04B] ok   sa_mask old mask zero = 0 (want 0)
+[SYS04B] ok   prlimit stack = 0 (want 0)
+[SYS04B] ok   stack cur 1MB = 1048576 (want 1048576)
+[SYS04B] ok   stack max 1MB = 1048576 (want 1048576)
+[SYS04B] ok   prlimit nofile = 0 (want 0)
+[SYS04B] ok   nofile max 16 = 16 (want 16)
+[SYS04B] ok   prlimit AS = 0 (want 0)
+[SYS04B] ok   AS max nonzero = 1 (want 1)
+[SYS04B] ok   prlimit bad resource = -22 (want -22)
+[SYS04B] ok   prlimit set EPERM = -1 (want -1)
+[SYS04B] ok   prlimit no arg EINVAL = -22 (want -22)
+[SYS04B] ok   mremap mmap 2 pages = 1 (want 1)
+[SYS04B] ok   mremap grow returns new = 1 (want 1)
+[SYS04B] ok   mremap keeps byte 0 = 90 (want 90)
+[SYS04B] ok   mremap keeps page0 tail = 165 (want 165)
+[SYS04B] ok   mremap keeps page1 head = 17 (want 17)
+[SYS04B] ok   mremap keeps page1 tail = 34 (want 34)
+[SYS04B] ok   mremap new tail zero = 0 (want 0)
+[SYS04B] ok   mremap new end zero = 0 (want 0)
+[SYS04B] ok   mremap shrink in place = 1677733888 (want 1677733888)
+[SYS04B] ok   mremap shrink keeps byte 0 = 90 (want 90)
+[SYS04B] ok   mremap shrink keeps tail = 165 (want 165)
+[SYS04B] ok   munmap mremap result = 0 (want 0)
+[SYS04B] ok   mremap unaligned EINVAL = -22 (want -22)
+[SYS04B] ok   mremap zero size EINVAL = -22 (want -22)
+[SYS04B] ok   mremap fixed without maymove EINVAL = -22 (want -22)
+[SYS04B] ok   mremap unmapped EFAULT = -14 (want -14)
+[SYS04B] ok   vfork still ENOSYS = -38 (want -38)
+[SYS04B] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sys04b_test.elf rc=100
+hepu@os:~$  exec /bin/swap_test.elf[EXEC] Loading /bin/swap_test.elf
+[USER64] exec: /bin/swap_test.elf
+[USER64] exec: read 10312 bytes
+[USER64] exec: entry=0x0000000040000360
+[ELF64] Loading ELF64: entry=0x40000360, phdr=0x2
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1557, memsz=0x1557
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/swap_test.elf (PID=100, entry=0x0000000040000360)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/swap_test.elf (CR3=0x00000000029A2000)
+=== P1-4 swap regression ===
+[SWAP] swap file created
+[SWAP] ready (2MB, 512 slots)
+[SWAP] ok   swap stats available = 1 (want 1)
+[SWAP] ok   swap initially empty = 0 (want 0)
+[SWAP] ok   mmap 32 pages = 1 (want 1)
+[SWAP] ok   MADV_PAGEOUT 32 pages = 0 (want 0)
+[SWAP] ok   32 pages in swap = 32 (want 32)
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64007000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000000266
+[SWAP] swap-in page at 0x64007000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64008000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000001266
+[SWAP] swap-in page at 0x64008000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64009000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000002266
+[SWAP] swap-in page at 0x64009000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x6400A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000003266
+[SWAP] swap-in page at 0x6400A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x6400B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000004266
+[SWAP] swap-in page at 0x6400B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x6400C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000005266
+[SWAP] swap-in page at 0x6400C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x6400D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000006266
+[SWAP] swap-in page at 0x6400D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x6400E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000007266
+[SWAP] swap-in page at 0x6400E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x6400F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000008266
+[SWAP] swap-in page at 0x6400F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64010000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000009266
+[SWAP] swap-in page at 0x64010000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64011000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000000A266
+[SWAP] swap-in page at 0x64011000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64012000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000000B266
+[SWAP] swap-in page at 0x64012000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64013000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000000C266
+[SWAP] swap-in page at 0x64013000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64014000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000000D266
+[SWAP] swap-in page at 0x64014000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64015000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000000E266
+[SWAP] swap-in page at 0x64015000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64016000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000000F266
+[SWAP] swap-in page at 0x64016000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64017000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000010266
+[SWAP] swap-in page at 0x64017000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64018000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000011266
+[SWAP] swap-in page at 0x64018000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64019000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000012266
+[SWAP] swap-in page at 0x64019000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x6401A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000013266
+[SWAP] swap-in page at 0x6401A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x6401B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000014266
+[SWAP] swap-in page at 0x6401B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x6401C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000015266
+[SWAP] swap-in page at 0x6401C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x6401D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000016266
+[SWAP] swap-in page at 0x6401D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x6401E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000017266
+[SWAP] swap-in page at 0x6401E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x6401F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000018266
+[SWAP] swap-in page at 0x6401F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64020000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000019266
+[SWAP] swap-in page at 0x64020000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64021000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000001A266
+[SWAP] swap-in page at 0x64021000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64022000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000001B266
+[SWAP] swap-in page at 0x64022000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64023000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000001C266
+[SWAP] swap-in page at 0x64023000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64024000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000001D266
+[SWAP] swap-in page at 0x64024000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64025000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000001E266
+[SWAP] swap-in page at 0x64025000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000537
+  CR2=0x64026000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000001F266
+[SWAP] swap-in page at 0x64026000
+[SWAP] ok   all pages data intact = 1 (want 1)
+[SWAP] ok   swap slots released = 0 (want 0)
+[SWAP] ok   mmap 4 pages for fork = 1 (want 1)
+[SWAP] ok   PAGEOUT before fork = 0 (want 0)
+[SWAP] ok   4 pages in swap before fork = 4 (want 4)
+[SYSCALL] fork() called
+[ASPACE] fork: user aspace copied
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=5, prio=2)
+[USER64] fork child user slot pid=0x5 slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 5
+[SWAP] ok   fork with swapped parent = 1 (want 1)
+
+[EXCEPTION] vector=0xE error=0x7 rip=0x40000765
+  CR2=0x6FFFEF50
+  PML4e=0x3AB8027 PDPTe=0x3AB9027 PDe=0x3ABC027 PTe=0x397B265
+[COW] page copied, resuming
+
+[SYSCALL64] Process exited with code 0
+[SWAP] ok   wait swapped fork child = 5 (want 5)
+[SWAP] ok   swapped fork child exit = 0 (want 0)
+[SWAP] ok   parent data after fork = 1 (want 1)
+[SWAP] ok   fork swap slots released = 0 (want 0)
+[SYSCALL] fork() called
+[ASPACE] fork: user aspace copied
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=6, prio=2)
+[USER64] fork child user slot pid=0x6 slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 6
+
+[EXCEPTION] vector=0xE error=0x7 rip=0x40000956
+  CR2=0x6FFFEF50
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3979027 PTe=0x3AB7265
+[COW] page copied, resuming
+[SWAP] ok   fork slot-release child = 1 (want 1)
+
+[EXCEPTION] vector=0xE error=0x7 rip=0x400008B2
+  CR2=0x6FFFEF50
+  PML4e=0x3AB4027 PDPTe=0x3AB5027 PDe=0x3AB9027 PTe=0x3AB7265
+[COW] page copied, resuming
+
+[SYSCALL64] Process exited with code 0
+[SWAP] ok   wait slot-release child = 6 (want 6)
+[SWAP] ok   slot-release child exit = 0 (want 0)
+[SWAP] ok   child exit released swap slots = 0 (want 0)
+[SWAP] ok   mmap 2 pages = 1 (want 1)
+[SWAP] ok   mlock first page = 0 (want 0)
+[SWAP] ok   MADV_PAGEOUT pair = 0 (want 0)
+[SWAP] ok   locked page stayed resident = 1 (want 1)
+[SWAP] ok   locked page data intact = 1 (want 1)
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x400002EA
+  CR2=0x64030000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000000266
+[SWAP] swap-in page at 0x64030000
+[SWAP] ok   unlocked page swap-in = 1 (want 1)
+[SWAP] ok   pair slots released = 0 (want 0)
+[SWAP] ok   MADV_PAGEOUT locked only = 0 (want 0)
+[SWAP] ok   locked only no swap = 0 (want 0)
+[SWAP] ok   sysinfo before slot-full = 0 (want 0)
+[SWAP] ok   mmap 600 pages = 1 (want 1)
+[SWAP] ok   MADV_PAGEOUT 600 pages = 0 (want 0)
+[SWAP] ok   swap filled to 512 = 512 (want 512)
+[SWAP] ok   sysinfo after slot-full = 0 (want 0)
+[SWAP] ok   slot-full failed delta = 1 (want 1)
+[SWAP] ok   slot-full latched delta = 1 (want 1)
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64031000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000000266
+[SWAP] swap-in page at 0x64031000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64032000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000001266
+[SWAP] swap-in page at 0x64032000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64033000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000002266
+[SWAP] swap-in page at 0x64033000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64034000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000003266
+[SWAP] swap-in page at 0x64034000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64035000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000004266
+[SWAP] swap-in page at 0x64035000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64036000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000005266
+[SWAP] swap-in page at 0x64036000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64037000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000006266
+[SWAP] swap-in page at 0x64037000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64038000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000007266
+[SWAP] swap-in page at 0x64038000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64039000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000008266
+[SWAP] swap-in page at 0x64039000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6403A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000009266
+[SWAP] swap-in page at 0x6403A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6403B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000000A266
+[SWAP] swap-in page at 0x6403B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6403C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000000B266
+[SWAP] swap-in page at 0x6403C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6403D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000000C266
+[SWAP] swap-in page at 0x6403D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6403E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000000D266
+[SWAP] swap-in page at 0x6403E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6403F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000000E266
+[SWAP] swap-in page at 0x6403F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64040000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000000F266
+[SWAP] swap-in page at 0x64040000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64041000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000010266
+[SWAP] swap-in page at 0x64041000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64042000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000011266
+[SWAP] swap-in page at 0x64042000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64043000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000012266
+[SWAP] swap-in page at 0x64043000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64044000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000013266
+[SWAP] swap-in page at 0x64044000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64045000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000014266
+[SWAP] swap-in page at 0x64045000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64046000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000015266
+[SWAP] swap-in page at 0x64046000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64047000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000016266
+[SWAP] swap-in page at 0x64047000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64048000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000017266
+[SWAP] swap-in page at 0x64048000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64049000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000018266
+[SWAP] swap-in page at 0x64049000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6404A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000019266
+[SWAP] swap-in page at 0x6404A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6404B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000001A266
+[SWAP] swap-in page at 0x6404B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6404C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000001B266
+[SWAP] swap-in page at 0x6404C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6404D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000001C266
+[SWAP] swap-in page at 0x6404D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6404E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000001D266
+[SWAP] swap-in page at 0x6404E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6404F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000001E266
+[SWAP] swap-in page at 0x6404F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64050000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000001F266
+[SWAP] swap-in page at 0x64050000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64051000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000020266
+[SWAP] swap-in page at 0x64051000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64052000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000021266
+[SWAP] swap-in page at 0x64052000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64053000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000022266
+[SWAP] swap-in page at 0x64053000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64054000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000023266
+[SWAP] swap-in page at 0x64054000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64055000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000024266
+[SWAP] swap-in page at 0x64055000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64056000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000025266
+[SWAP] swap-in page at 0x64056000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64057000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000026266
+[SWAP] swap-in page at 0x64057000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64058000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000027266
+[SWAP] swap-in page at 0x64058000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64059000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000028266
+[SWAP] swap-in page at 0x64059000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6405A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000029266
+[SWAP] swap-in page at 0x6405A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6405B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000002A266
+[SWAP] swap-in page at 0x6405B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6405C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000002B266
+[SWAP] swap-in page at 0x6405C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6405D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000002C266
+[SWAP] swap-in page at 0x6405D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6405E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000002D266
+[SWAP] swap-in page at 0x6405E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6405F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000002E266
+[SWAP] swap-in page at 0x6405F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64060000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000002F266
+[SWAP] swap-in page at 0x64060000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64061000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000030266
+[SWAP] swap-in page at 0x64061000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64062000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000031266
+[SWAP] swap-in page at 0x64062000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64063000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000032266
+[SWAP] swap-in page at 0x64063000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64064000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000033266
+[SWAP] swap-in page at 0x64064000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64065000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000034266
+[SWAP] swap-in page at 0x64065000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64066000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000035266
+[SWAP] swap-in page at 0x64066000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64067000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000036266
+[SWAP] swap-in page at 0x64067000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64068000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000037266
+[SWAP] swap-in page at 0x64068000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64069000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000038266
+[SWAP] swap-in page at 0x64069000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6406A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000039266
+[SWAP] swap-in page at 0x6406A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6406B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000003A266
+[SWAP] swap-in page at 0x6406B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6406C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000003B266
+[SWAP] swap-in page at 0x6406C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6406D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000003C266
+[SWAP] swap-in page at 0x6406D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6406E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000003D266
+[SWAP] swap-in page at 0x6406E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6406F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000003E266
+[SWAP] swap-in page at 0x6406F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64070000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000003F266
+[SWAP] swap-in page at 0x64070000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64071000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000040266
+[SWAP] swap-in page at 0x64071000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64072000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000041266
+[SWAP] swap-in page at 0x64072000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64073000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000042266
+[SWAP] swap-in page at 0x64073000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64074000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000043266
+[SWAP] swap-in page at 0x64074000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64075000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000044266
+[SWAP] swap-in page at 0x64075000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64076000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000045266
+[SWAP] swap-in page at 0x64076000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64077000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000046266
+[SWAP] swap-in page at 0x64077000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64078000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000047266
+[SWAP] swap-in page at 0x64078000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64079000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000048266
+[SWAP] swap-in page at 0x64079000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6407A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000049266
+[SWAP] swap-in page at 0x6407A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6407B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000004A266
+[SWAP] swap-in page at 0x6407B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6407C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000004B266
+[SWAP] swap-in page at 0x6407C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6407D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000004C266
+[SWAP] swap-in page at 0x6407D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6407E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000004D266
+[SWAP] swap-in page at 0x6407E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6407F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000004E266
+[SWAP] swap-in page at 0x6407F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64080000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000004F266
+[SWAP] swap-in page at 0x64080000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64081000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000050266
+[SWAP] swap-in page at 0x64081000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64082000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000051266
+[SWAP] swap-in page at 0x64082000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64083000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000052266
+[SWAP] swap-in page at 0x64083000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64084000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000053266
+[SWAP] swap-in page at 0x64084000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64085000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000054266
+[SWAP] swap-in page at 0x64085000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64086000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000055266
+[SWAP] swap-in page at 0x64086000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64087000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000056266
+[SWAP] swap-in page at 0x64087000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64088000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000057266
+[SWAP] swap-in page at 0x64088000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64089000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000058266
+[SWAP] swap-in page at 0x64089000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6408A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000059266
+[SWAP] swap-in page at 0x6408A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6408B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000005A266
+[SWAP] swap-in page at 0x6408B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6408C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000005B266
+[SWAP] swap-in page at 0x6408C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6408D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000005C266
+[SWAP] swap-in page at 0x6408D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6408E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000005D266
+[SWAP] swap-in page at 0x6408E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6408F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000005E266
+[SWAP] swap-in page at 0x6408F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64090000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000005F266
+[SWAP] swap-in page at 0x64090000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64091000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000060266
+[SWAP] swap-in page at 0x64091000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64092000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000061266
+[SWAP] swap-in page at 0x64092000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64093000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000062266
+[SWAP] swap-in page at 0x64093000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64094000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000063266
+[SWAP] swap-in page at 0x64094000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64095000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000064266
+[SWAP] swap-in page at 0x64095000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64096000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000065266
+[SWAP] swap-in page at 0x64096000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64097000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000066266
+[SWAP] swap-in page at 0x64097000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64098000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000067266
+[SWAP] swap-in page at 0x64098000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64099000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000068266
+[SWAP] swap-in page at 0x64099000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6409A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000069266
+[SWAP] swap-in page at 0x6409A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6409B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000006A266
+[SWAP] swap-in page at 0x6409B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6409C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000006B266
+[SWAP] swap-in page at 0x6409C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6409D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000006C266
+[SWAP] swap-in page at 0x6409D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6409E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000006D266
+[SWAP] swap-in page at 0x6409E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6409F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000006E266
+[SWAP] swap-in page at 0x6409F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640A0000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000006F266
+[SWAP] swap-in page at 0x640A0000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640A1000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000070266
+[SWAP] swap-in page at 0x640A1000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640A2000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000071266
+[SWAP] swap-in page at 0x640A2000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640A3000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000072266
+[SWAP] swap-in page at 0x640A3000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640A4000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000073266
+[SWAP] swap-in page at 0x640A4000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640A5000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000074266
+[SWAP] swap-in page at 0x640A5000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640A6000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000075266
+[SWAP] swap-in page at 0x640A6000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640A7000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000076266
+[SWAP] swap-in page at 0x640A7000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640A8000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000077266
+[SWAP] swap-in page at 0x640A8000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640A9000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000078266
+[SWAP] swap-in page at 0x640A9000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640AA000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000079266
+[SWAP] swap-in page at 0x640AA000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640AB000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000007A266
+[SWAP] swap-in page at 0x640AB000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640AC000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000007B266
+[SWAP] swap-in page at 0x640AC000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640AD000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000007C266
+[SWAP] swap-in page at 0x640AD000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640AE000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000007D266
+[SWAP] swap-in page at 0x640AE000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640AF000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000007E266
+[SWAP] swap-in page at 0x640AF000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640B0000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000007F266
+[SWAP] swap-in page at 0x640B0000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640B1000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000080266
+[SWAP] swap-in page at 0x640B1000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640B2000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000081266
+[SWAP] swap-in page at 0x640B2000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640B3000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000082266
+[SWAP] swap-in page at 0x640B3000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640B4000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000083266
+[SWAP] swap-in page at 0x640B4000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640B5000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000084266
+[SWAP] swap-in page at 0x640B5000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640B6000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000085266
+[SWAP] swap-in page at 0x640B6000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640B7000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000086266
+[SWAP] swap-in page at 0x640B7000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640B8000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000087266
+[SWAP] swap-in page at 0x640B8000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640B9000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000088266
+[SWAP] swap-in page at 0x640B9000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640BA000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000089266
+[SWAP] swap-in page at 0x640BA000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640BB000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000008A266
+[SWAP] swap-in page at 0x640BB000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640BC000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000008B266
+[SWAP] swap-in page at 0x640BC000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640BD000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000008C266
+[SWAP] swap-in page at 0x640BD000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640BE000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000008D266
+[SWAP] swap-in page at 0x640BE000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640BF000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000008E266
+[SWAP] swap-in page at 0x640BF000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640C0000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000008F266
+[SWAP] swap-in page at 0x640C0000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640C1000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000090266
+[SWAP] swap-in page at 0x640C1000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640C2000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000091266
+[SWAP] swap-in page at 0x640C2000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640C3000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000092266
+[SWAP] swap-in page at 0x640C3000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640C4000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000093266
+[SWAP] swap-in page at 0x640C4000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640C5000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000094266
+[SWAP] swap-in page at 0x640C5000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640C6000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000095266
+[SWAP] swap-in page at 0x640C6000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640C7000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000096266
+[SWAP] swap-in page at 0x640C7000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640C8000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000097266
+[SWAP] swap-in page at 0x640C8000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640C9000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000098266
+[SWAP] swap-in page at 0x640C9000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640CA000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000099266
+[SWAP] swap-in page at 0x640CA000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640CB000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000009A266
+[SWAP] swap-in page at 0x640CB000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640CC000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000009B266
+[SWAP] swap-in page at 0x640CC000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640CD000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000009C266
+[SWAP] swap-in page at 0x640CD000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640CE000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000009D266
+[SWAP] swap-in page at 0x640CE000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640CF000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000009E266
+[SWAP] swap-in page at 0x640CF000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640D0000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000009F266
+[SWAP] swap-in page at 0x640D0000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640D1000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000A0266
+[SWAP] swap-in page at 0x640D1000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640D2000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000A1266
+[SWAP] swap-in page at 0x640D2000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640D3000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000A2266
+[SWAP] swap-in page at 0x640D3000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640D4000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000A3266
+[SWAP] swap-in page at 0x640D4000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640D5000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000A4266
+[SWAP] swap-in page at 0x640D5000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640D6000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000A5266
+[SWAP] swap-in page at 0x640D6000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640D7000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000A6266
+[SWAP] swap-in page at 0x640D7000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640D8000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000A7266
+[SWAP] swap-in page at 0x640D8000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640D9000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000A8266
+[SWAP] swap-in page at 0x640D9000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640DA000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000A9266
+[SWAP] swap-in page at 0x640DA000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640DB000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000AA266
+[SWAP] swap-in page at 0x640DB000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640DC000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000AB266
+[SWAP] swap-in page at 0x640DC000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640DD000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000AC266
+[SWAP] swap-in page at 0x640DD000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640DE000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000AD266
+[SWAP] swap-in page at 0x640DE000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640DF000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000AE266
+[SWAP] swap-in page at 0x640DF000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640E0000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000AF266
+[SWAP] swap-in page at 0x640E0000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640E1000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000B0266
+[SWAP] swap-in page at 0x640E1000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640E2000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000B1266
+[SWAP] swap-in page at 0x640E2000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640E3000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000B2266
+[SWAP] swap-in page at 0x640E3000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640E4000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000B3266
+[SWAP] swap-in page at 0x640E4000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640E5000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000B4266
+[SWAP] swap-in page at 0x640E5000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640E6000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000B5266
+[SWAP] swap-in page at 0x640E6000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640E7000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000B6266
+[SWAP] swap-in page at 0x640E7000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640E8000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000B7266
+[SWAP] swap-in page at 0x640E8000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640E9000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000B8266
+[SWAP] swap-in page at 0x640E9000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640EA000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000B9266
+[SWAP] swap-in page at 0x640EA000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640EB000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000BA266
+[SWAP] swap-in page at 0x640EB000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640EC000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000BB266
+[SWAP] swap-in page at 0x640EC000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640ED000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000BC266
+[SWAP] swap-in page at 0x640ED000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640EE000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000BD266
+[SWAP] swap-in page at 0x640EE000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640EF000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000BE266
+[SWAP] swap-in page at 0x640EF000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640F0000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000BF266
+[SWAP] swap-in page at 0x640F0000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640F1000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000C0266
+[SWAP] swap-in page at 0x640F1000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640F2000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000C1266
+[SWAP] swap-in page at 0x640F2000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640F3000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000C2266
+[SWAP] swap-in page at 0x640F3000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640F4000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000C3266
+[SWAP] swap-in page at 0x640F4000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640F5000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000C4266
+[SWAP] swap-in page at 0x640F5000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640F6000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000C5266
+[SWAP] swap-in page at 0x640F6000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640F7000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000C6266
+[SWAP] swap-in page at 0x640F7000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640F8000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000C7266
+[SWAP] swap-in page at 0x640F8000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640F9000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000C8266
+[SWAP] swap-in page at 0x640F9000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640FA000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000C9266
+[SWAP] swap-in page at 0x640FA000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640FB000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000CA266
+[SWAP] swap-in page at 0x640FB000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640FC000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000CB266
+[SWAP] swap-in page at 0x640FC000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640FD000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000CC266
+[SWAP] swap-in page at 0x640FD000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640FE000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000CD266
+[SWAP] swap-in page at 0x640FE000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x640FF000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000CE266
+[SWAP] swap-in page at 0x640FF000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64100000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000CF266
+[SWAP] swap-in page at 0x64100000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64101000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000D0266
+[SWAP] swap-in page at 0x64101000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64102000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000D1266
+[SWAP] swap-in page at 0x64102000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64103000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000D2266
+[SWAP] swap-in page at 0x64103000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64104000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000D3266
+[SWAP] swap-in page at 0x64104000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64105000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000D4266
+[SWAP] swap-in page at 0x64105000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64106000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000D5266
+[SWAP] swap-in page at 0x64106000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64107000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000D6266
+[SWAP] swap-in page at 0x64107000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64108000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000D7266
+[SWAP] swap-in page at 0x64108000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64109000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000D8266
+[SWAP] swap-in page at 0x64109000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6410A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000D9266
+[SWAP] swap-in page at 0x6410A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6410B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000DA266
+[SWAP] swap-in page at 0x6410B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6410C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000DB266
+[SWAP] swap-in page at 0x6410C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6410D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000DC266
+[SWAP] swap-in page at 0x6410D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6410E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000DD266
+[SWAP] swap-in page at 0x6410E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6410F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000DE266
+[SWAP] swap-in page at 0x6410F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64110000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000DF266
+[SWAP] swap-in page at 0x64110000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64111000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000E0266
+[SWAP] swap-in page at 0x64111000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64112000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000E1266
+[SWAP] swap-in page at 0x64112000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64113000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000E2266
+[SWAP] swap-in page at 0x64113000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64114000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000E3266
+[SWAP] swap-in page at 0x64114000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64115000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000E4266
+[SWAP] swap-in page at 0x64115000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64116000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000E5266
+[SWAP] swap-in page at 0x64116000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64117000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000E6266
+[SWAP] swap-in page at 0x64117000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64118000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000E7266
+[SWAP] swap-in page at 0x64118000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64119000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000E8266
+[SWAP] swap-in page at 0x64119000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6411A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000E9266
+[SWAP] swap-in page at 0x6411A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6411B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000EA266
+[SWAP] swap-in page at 0x6411B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6411C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000EB266
+[SWAP] swap-in page at 0x6411C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6411D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000EC266
+[SWAP] swap-in page at 0x6411D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6411E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000ED266
+[SWAP] swap-in page at 0x6411E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6411F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000EE266
+[SWAP] swap-in page at 0x6411F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64120000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000EF266
+[SWAP] swap-in page at 0x64120000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64121000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000F0266
+[SWAP] swap-in page at 0x64121000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64122000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000F1266
+[SWAP] swap-in page at 0x64122000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64123000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000F2266
+[SWAP] swap-in page at 0x64123000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64124000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000F3266
+[SWAP] swap-in page at 0x64124000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64125000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000F4266
+[SWAP] swap-in page at 0x64125000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64126000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000F5266
+[SWAP] swap-in page at 0x64126000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64127000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000F6266
+[SWAP] swap-in page at 0x64127000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64128000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000F7266
+[SWAP] swap-in page at 0x64128000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64129000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000F8266
+[SWAP] swap-in page at 0x64129000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6412A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000F9266
+[SWAP] swap-in page at 0x6412A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6412B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000FA266
+[SWAP] swap-in page at 0x6412B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6412C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000FB266
+[SWAP] swap-in page at 0x6412C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6412D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000FC266
+[SWAP] swap-in page at 0x6412D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6412E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000FD266
+[SWAP] swap-in page at 0x6412E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6412F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000FE266
+[SWAP] swap-in page at 0x6412F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64130000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000000FF266
+[SWAP] swap-in page at 0x64130000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64131000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000100266
+[SWAP] swap-in page at 0x64131000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64132000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000101266
+[SWAP] swap-in page at 0x64132000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64133000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000102266
+[SWAP] swap-in page at 0x64133000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64134000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000103266
+[SWAP] swap-in page at 0x64134000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64135000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000104266
+[SWAP] swap-in page at 0x64135000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64136000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000105266
+[SWAP] swap-in page at 0x64136000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64137000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000106266
+[SWAP] swap-in page at 0x64137000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64138000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000107266
+[SWAP] swap-in page at 0x64138000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64139000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000108266
+[SWAP] swap-in page at 0x64139000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6413A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000109266
+[SWAP] swap-in page at 0x6413A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6413B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000010A266
+[SWAP] swap-in page at 0x6413B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6413C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000010B266
+[SWAP] swap-in page at 0x6413C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6413D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000010C266
+[SWAP] swap-in page at 0x6413D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6413E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000010D266
+[SWAP] swap-in page at 0x6413E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6413F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000010E266
+[SWAP] swap-in page at 0x6413F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64140000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000010F266
+[SWAP] swap-in page at 0x64140000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64141000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000110266
+[SWAP] swap-in page at 0x64141000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64142000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000111266
+[SWAP] swap-in page at 0x64142000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64143000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000112266
+[SWAP] swap-in page at 0x64143000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64144000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000113266
+[SWAP] swap-in page at 0x64144000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64145000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000114266
+[SWAP] swap-in page at 0x64145000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64146000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000115266
+[SWAP] swap-in page at 0x64146000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64147000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000116266
+[SWAP] swap-in page at 0x64147000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64148000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000117266
+[SWAP] swap-in page at 0x64148000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64149000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000118266
+[SWAP] swap-in page at 0x64149000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6414A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000119266
+[SWAP] swap-in page at 0x6414A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6414B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000011A266
+[SWAP] swap-in page at 0x6414B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6414C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000011B266
+[SWAP] swap-in page at 0x6414C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6414D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000011C266
+[SWAP] swap-in page at 0x6414D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6414E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000011D266
+[SWAP] swap-in page at 0x6414E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6414F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000011E266
+[SWAP] swap-in page at 0x6414F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64150000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000011F266
+[SWAP] swap-in page at 0x64150000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64151000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000120266
+[SWAP] swap-in page at 0x64151000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64152000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000121266
+[SWAP] swap-in page at 0x64152000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64153000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000122266
+[SWAP] swap-in page at 0x64153000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64154000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000123266
+[SWAP] swap-in page at 0x64154000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64155000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000124266
+[SWAP] swap-in page at 0x64155000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64156000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000125266
+[SWAP] swap-in page at 0x64156000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64157000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000126266
+[SWAP] swap-in page at 0x64157000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64158000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000127266
+[SWAP] swap-in page at 0x64158000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64159000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000128266
+[SWAP] swap-in page at 0x64159000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6415A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000129266
+[SWAP] swap-in page at 0x6415A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6415B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000012A266
+[SWAP] swap-in page at 0x6415B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6415C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000012B266
+[SWAP] swap-in page at 0x6415C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6415D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000012C266
+[SWAP] swap-in page at 0x6415D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6415E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000012D266
+[SWAP] swap-in page at 0x6415E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6415F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000012E266
+[SWAP] swap-in page at 0x6415F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64160000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000012F266
+[SWAP] swap-in page at 0x64160000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64161000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000130266
+[SWAP] swap-in page at 0x64161000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64162000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000131266
+[SWAP] swap-in page at 0x64162000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64163000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000132266
+[SWAP] swap-in page at 0x64163000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64164000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000133266
+[SWAP] swap-in page at 0x64164000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64165000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000134266
+[SWAP] swap-in page at 0x64165000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64166000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000135266
+[SWAP] swap-in page at 0x64166000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64167000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000136266
+[SWAP] swap-in page at 0x64167000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64168000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000137266
+[SWAP] swap-in page at 0x64168000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64169000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000138266
+[SWAP] swap-in page at 0x64169000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6416A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000139266
+[SWAP] swap-in page at 0x6416A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6416B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000013A266
+[SWAP] swap-in page at 0x6416B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6416C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000013B266
+[SWAP] swap-in page at 0x6416C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6416D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000013C266
+[SWAP] swap-in page at 0x6416D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6416E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000013D266
+[SWAP] swap-in page at 0x6416E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6416F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000013E266
+[SWAP] swap-in page at 0x6416F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64170000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000013F266
+[SWAP] swap-in page at 0x64170000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64171000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000140266
+[SWAP] swap-in page at 0x64171000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64172000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000141266
+[SWAP] swap-in page at 0x64172000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64173000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000142266
+[SWAP] swap-in page at 0x64173000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64174000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000143266
+[SWAP] swap-in page at 0x64174000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64175000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000144266
+[SWAP] swap-in page at 0x64175000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64176000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000145266
+[SWAP] swap-in page at 0x64176000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64177000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000146266
+[SWAP] swap-in page at 0x64177000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64178000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000147266
+[SWAP] swap-in page at 0x64178000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64179000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000148266
+[SWAP] swap-in page at 0x64179000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6417A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000149266
+[SWAP] swap-in page at 0x6417A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6417B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000014A266
+[SWAP] swap-in page at 0x6417B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6417C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000014B266
+[SWAP] swap-in page at 0x6417C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6417D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000014C266
+[SWAP] swap-in page at 0x6417D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6417E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000014D266
+[SWAP] swap-in page at 0x6417E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6417F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000014E266
+[SWAP] swap-in page at 0x6417F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64180000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000014F266
+[SWAP] swap-in page at 0x64180000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64181000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000150266
+[SWAP] swap-in page at 0x64181000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64182000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000151266
+[SWAP] swap-in page at 0x64182000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64183000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000152266
+[SWAP] swap-in page at 0x64183000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64184000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000153266
+[SWAP] swap-in page at 0x64184000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64185000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000154266
+[SWAP] swap-in page at 0x64185000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64186000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000155266
+[SWAP] swap-in page at 0x64186000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64187000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000156266
+[SWAP] swap-in page at 0x64187000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64188000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000157266
+[SWAP] swap-in page at 0x64188000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64189000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000158266
+[SWAP] swap-in page at 0x64189000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6418A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000159266
+[SWAP] swap-in page at 0x6418A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6418B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000015A266
+[SWAP] swap-in page at 0x6418B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6418C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000015B266
+[SWAP] swap-in page at 0x6418C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6418D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000015C266
+[SWAP] swap-in page at 0x6418D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6418E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000015D266
+[SWAP] swap-in page at 0x6418E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6418F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000015E266
+[SWAP] swap-in page at 0x6418F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64190000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000015F266
+[SWAP] swap-in page at 0x64190000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64191000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000160266
+[SWAP] swap-in page at 0x64191000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64192000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000161266
+[SWAP] swap-in page at 0x64192000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64193000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000162266
+[SWAP] swap-in page at 0x64193000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64194000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000163266
+[SWAP] swap-in page at 0x64194000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64195000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000164266
+[SWAP] swap-in page at 0x64195000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64196000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000165266
+[SWAP] swap-in page at 0x64196000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64197000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000166266
+[SWAP] swap-in page at 0x64197000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64198000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000167266
+[SWAP] swap-in page at 0x64198000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64199000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000168266
+[SWAP] swap-in page at 0x64199000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6419A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000169266
+[SWAP] swap-in page at 0x6419A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6419B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000016A266
+[SWAP] swap-in page at 0x6419B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6419C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000016B266
+[SWAP] swap-in page at 0x6419C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6419D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000016C266
+[SWAP] swap-in page at 0x6419D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6419E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000016D266
+[SWAP] swap-in page at 0x6419E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6419F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000016E266
+[SWAP] swap-in page at 0x6419F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641A0000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000016F266
+[SWAP] swap-in page at 0x641A0000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641A1000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000170266
+[SWAP] swap-in page at 0x641A1000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641A2000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000171266
+[SWAP] swap-in page at 0x641A2000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641A3000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000172266
+[SWAP] swap-in page at 0x641A3000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641A4000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000173266
+[SWAP] swap-in page at 0x641A4000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641A5000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000174266
+[SWAP] swap-in page at 0x641A5000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641A6000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000175266
+[SWAP] swap-in page at 0x641A6000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641A7000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000176266
+[SWAP] swap-in page at 0x641A7000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641A8000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000177266
+[SWAP] swap-in page at 0x641A8000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641A9000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000178266
+[SWAP] swap-in page at 0x641A9000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641AA000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000179266
+[SWAP] swap-in page at 0x641AA000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641AB000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000017A266
+[SWAP] swap-in page at 0x641AB000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641AC000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000017B266
+[SWAP] swap-in page at 0x641AC000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641AD000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000017C266
+[SWAP] swap-in page at 0x641AD000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641AE000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000017D266
+[SWAP] swap-in page at 0x641AE000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641AF000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000017E266
+[SWAP] swap-in page at 0x641AF000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641B0000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000017F266
+[SWAP] swap-in page at 0x641B0000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641B1000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000180266
+[SWAP] swap-in page at 0x641B1000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641B2000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000181266
+[SWAP] swap-in page at 0x641B2000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641B3000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000182266
+[SWAP] swap-in page at 0x641B3000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641B4000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000183266
+[SWAP] swap-in page at 0x641B4000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641B5000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000184266
+[SWAP] swap-in page at 0x641B5000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641B6000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000185266
+[SWAP] swap-in page at 0x641B6000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641B7000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000186266
+[SWAP] swap-in page at 0x641B7000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641B8000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000187266
+[SWAP] swap-in page at 0x641B8000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641B9000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000188266
+[SWAP] swap-in page at 0x641B9000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641BA000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000189266
+[SWAP] swap-in page at 0x641BA000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641BB000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000018A266
+[SWAP] swap-in page at 0x641BB000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641BC000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000018B266
+[SWAP] swap-in page at 0x641BC000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641BD000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000018C266
+[SWAP] swap-in page at 0x641BD000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641BE000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000018D266
+[SWAP] swap-in page at 0x641BE000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641BF000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000018E266
+[SWAP] swap-in page at 0x641BF000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641C0000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000018F266
+[SWAP] swap-in page at 0x641C0000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641C1000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000190266
+[SWAP] swap-in page at 0x641C1000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641C2000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000191266
+[SWAP] swap-in page at 0x641C2000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641C3000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000192266
+[SWAP] swap-in page at 0x641C3000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641C4000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000193266
+[SWAP] swap-in page at 0x641C4000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641C5000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000194266
+[SWAP] swap-in page at 0x641C5000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641C6000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000195266
+[SWAP] swap-in page at 0x641C6000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641C7000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000196266
+[SWAP] swap-in page at 0x641C7000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641C8000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000197266
+[SWAP] swap-in page at 0x641C8000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641C9000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000198266
+[SWAP] swap-in page at 0x641C9000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641CA000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x8000000000199266
+[SWAP] swap-in page at 0x641CA000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641CB000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000019A266
+[SWAP] swap-in page at 0x641CB000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641CC000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000019B266
+[SWAP] swap-in page at 0x641CC000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641CD000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000019C266
+[SWAP] swap-in page at 0x641CD000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641CE000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000019D266
+[SWAP] swap-in page at 0x641CE000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641CF000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000019E266
+[SWAP] swap-in page at 0x641CF000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641D0000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x800000000019F266
+[SWAP] swap-in page at 0x641D0000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641D1000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001A0266
+[SWAP] swap-in page at 0x641D1000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641D2000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001A1266
+[SWAP] swap-in page at 0x641D2000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641D3000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001A2266
+[SWAP] swap-in page at 0x641D3000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641D4000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001A3266
+[SWAP] swap-in page at 0x641D4000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641D5000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001A4266
+[SWAP] swap-in page at 0x641D5000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641D6000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001A5266
+[SWAP] swap-in page at 0x641D6000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641D7000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001A6266
+[SWAP] swap-in page at 0x641D7000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641D8000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001A7266
+[SWAP] swap-in page at 0x641D8000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641D9000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001A8266
+[SWAP] swap-in page at 0x641D9000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641DA000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001A9266
+[SWAP] swap-in page at 0x641DA000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641DB000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001AA266
+[SWAP] swap-in page at 0x641DB000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641DC000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001AB266
+[SWAP] swap-in page at 0x641DC000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641DD000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001AC266
+[SWAP] swap-in page at 0x641DD000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641DE000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001AD266
+[SWAP] swap-in page at 0x641DE000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641DF000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001AE266
+[SWAP] swap-in page at 0x641DF000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641E0000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001AF266
+[SWAP] swap-in page at 0x641E0000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641E1000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001B0266
+[SWAP] swap-in page at 0x641E1000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641E2000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001B1266
+[SWAP] swap-in page at 0x641E2000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641E3000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001B2266
+[SWAP] swap-in page at 0x641E3000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641E4000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001B3266
+[SWAP] swap-in page at 0x641E4000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641E5000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001B4266
+[SWAP] swap-in page at 0x641E5000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641E6000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001B5266
+[SWAP] swap-in page at 0x641E6000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641E7000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001B6266
+[SWAP] swap-in page at 0x641E7000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641E8000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001B7266
+[SWAP] swap-in page at 0x641E8000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641E9000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001B8266
+[SWAP] swap-in page at 0x641E9000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641EA000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001B9266
+[SWAP] swap-in page at 0x641EA000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641EB000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001BA266
+[SWAP] swap-in page at 0x641EB000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641EC000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001BB266
+[SWAP] swap-in page at 0x641EC000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641ED000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001BC266
+[SWAP] swap-in page at 0x641ED000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641EE000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001BD266
+[SWAP] swap-in page at 0x641EE000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641EF000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001BE266
+[SWAP] swap-in page at 0x641EF000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641F0000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001BF266
+[SWAP] swap-in page at 0x641F0000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641F1000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001C0266
+[SWAP] swap-in page at 0x641F1000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641F2000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001C1266
+[SWAP] swap-in page at 0x641F2000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641F3000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001C2266
+[SWAP] swap-in page at 0x641F3000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641F4000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001C3266
+[SWAP] swap-in page at 0x641F4000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641F5000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001C4266
+[SWAP] swap-in page at 0x641F5000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641F6000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001C5266
+[SWAP] swap-in page at 0x641F6000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641F7000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001C6266
+[SWAP] swap-in page at 0x641F7000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641F8000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001C7266
+[SWAP] swap-in page at 0x641F8000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641F9000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001C8266
+[SWAP] swap-in page at 0x641F9000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641FA000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001C9266
+[SWAP] swap-in page at 0x641FA000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641FB000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001CA266
+[SWAP] swap-in page at 0x641FB000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641FC000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001CB266
+[SWAP] swap-in page at 0x641FC000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641FD000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001CC266
+[SWAP] swap-in page at 0x641FD000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641FE000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001CD266
+[SWAP] swap-in page at 0x641FE000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x641FF000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A81027 PTe=0x80000000001CE266
+[SWAP] swap-in page at 0x641FF000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64200000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001CF266
+[SWAP] swap-in page at 0x64200000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64201000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001D0266
+[SWAP] swap-in page at 0x64201000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64202000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001D1266
+[SWAP] swap-in page at 0x64202000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64203000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001D2266
+[SWAP] swap-in page at 0x64203000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64204000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001D3266
+[SWAP] swap-in page at 0x64204000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64205000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001D4266
+[SWAP] swap-in page at 0x64205000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64206000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001D5266
+[SWAP] swap-in page at 0x64206000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64207000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001D6266
+[SWAP] swap-in page at 0x64207000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64208000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001D7266
+[SWAP] swap-in page at 0x64208000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64209000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001D8266
+[SWAP] swap-in page at 0x64209000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6420A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001D9266
+[SWAP] swap-in page at 0x6420A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6420B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001DA266
+[SWAP] swap-in page at 0x6420B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6420C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001DB266
+[SWAP] swap-in page at 0x6420C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6420D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001DC266
+[SWAP] swap-in page at 0x6420D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6420E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001DD266
+[SWAP] swap-in page at 0x6420E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6420F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001DE266
+[SWAP] swap-in page at 0x6420F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64210000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001DF266
+[SWAP] swap-in page at 0x64210000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64211000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001E0266
+[SWAP] swap-in page at 0x64211000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64212000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001E1266
+[SWAP] swap-in page at 0x64212000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64213000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001E2266
+[SWAP] swap-in page at 0x64213000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64214000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001E3266
+[SWAP] swap-in page at 0x64214000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64215000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001E4266
+[SWAP] swap-in page at 0x64215000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64216000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001E5266
+[SWAP] swap-in page at 0x64216000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64217000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001E6266
+[SWAP] swap-in page at 0x64217000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64218000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001E7266
+[SWAP] swap-in page at 0x64218000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64219000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001E8266
+[SWAP] swap-in page at 0x64219000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6421A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001E9266
+[SWAP] swap-in page at 0x6421A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6421B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001EA266
+[SWAP] swap-in page at 0x6421B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6421C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001EB266
+[SWAP] swap-in page at 0x6421C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6421D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001EC266
+[SWAP] swap-in page at 0x6421D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6421E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001ED266
+[SWAP] swap-in page at 0x6421E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6421F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001EE266
+[SWAP] swap-in page at 0x6421F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64220000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001EF266
+[SWAP] swap-in page at 0x64220000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64221000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001F0266
+[SWAP] swap-in page at 0x64221000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64222000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001F1266
+[SWAP] swap-in page at 0x64222000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64223000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001F2266
+[SWAP] swap-in page at 0x64223000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64224000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001F3266
+[SWAP] swap-in page at 0x64224000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64225000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001F4266
+[SWAP] swap-in page at 0x64225000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64226000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001F5266
+[SWAP] swap-in page at 0x64226000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64227000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001F6266
+[SWAP] swap-in page at 0x64227000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64228000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001F7266
+[SWAP] swap-in page at 0x64228000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64229000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001F8266
+[SWAP] swap-in page at 0x64229000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6422A000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001F9266
+[SWAP] swap-in page at 0x6422A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6422B000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001FA266
+[SWAP] swap-in page at 0x6422B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6422C000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001FB266
+[SWAP] swap-in page at 0x6422C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6422D000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001FC266
+[SWAP] swap-in page at 0x6422D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6422E000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001FD266
+[SWAP] swap-in page at 0x6422E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6422F000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001FE266
+[SWAP] swap-in page at 0x6422F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64230000
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3CA9027 PTe=0x80000000001FF266
+[SWAP] swap-in page at 0x64230000
+[SWAP] ok   600 pages data intact = 1 (want 1)
+[SWAP] ok   big mapping slots released = 0 (want 0)
+[SWAP] ok   madvise unknown EINVAL = -22 (want -22)
+[SWAP] ok   madvise zero len EINVAL = -22 (want -22)
+[SWAP] ok   madvise unmapped ENOMEM = -12 (want -12)
+[SWAP] ok   mlock unmapped ENOMEM = -12 (want -12)
+[SWAP] ok   mlock zero len EINVAL = -22 (want -22)
+[SWAP] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/swap_test.elf rc=100
+hepu@os:~$  exec /bin/vfs_test64.elf[EXEC] Loading /bin/vfs_test64.elf
+[USER64] exec: /bin/vfs_test64.elf
+[USER64] exec: read 6880 bytes
+[USER64] exec: entry=0x00000000400001A0
+[ELF64] Loading ELF64: entry=0x400001A0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x873, memsz=0x873
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/vfs_test64.elf (PID=100, entry=0x00000000400001A0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/vfs_test64.elf (CR3=0x00000000029A2000)
+[VFS] ok   open missing ENOENT = -2 (want -2)
+[VFS] ok   open after ENOENT fd=3 = 3 (want 3)
+[VFS] ok   open vfsdemo = 1 (want 1)
+[VFS] ok   vfsdemo read = 1 (want 1)
+[VFS] ok   vfsdemo payload = 1 (want 1)
+[VFS] ok   mount hd0 /mnt = 0 (want 0)
+[VFS] ok   mount duplicate EBUSY = -16 (want -16)
+[VFS] ok   mount bad dev ENODEV = -19 (want -19)
+[VFS] ok   mount missing ENOENT = -2 (want -2)
+[VFS] ok   mount file ENOTDIR = -20 (want -20)
+[VFS] ok   mount bad type ENODEV = -19 (want -19)
+[VFS] ok   open /mnt absolute = 1 (want 1)
+[VFS] ok   chdir /mnt = 0 (want 0)
+[VFS] ok   getcwd /mnt = 1879044000 (want 1879044000)
+[VFS] ok   cwd is /mnt = 1 (want 1)
+[VFS] ok   open relative through mount = 1 (want 1)
+[VFS] ok   umount /mnt = 0 (want 0)
+[VFS] ok   open after umount ENOENT = -2 (want -2)
+[VFS] ok   relative after umount ENOENT = -2 (want -2)
+[VFS] ok   umount again ENOENT = -2 (want -2)
+[VFS] ok   umount root EBUSY = -16 (want -16)
+[VFS] ok   chdir / after umount = 0 (want 0)
+[VFS] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/vfs_test64.elf rc=100
+hepu@os:~$  exec /bin/select_test.elf[EXEC] Loading /bin/select_test.elf
+[USER64] exec: /bin/select_test.elf
+[USER64] exec: read 5832 bytes
+[USER64] exec: entry=0x0000000040000190
+[ELF64] Loading ELF64: entry=0x40000190, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x45B, memsz=0x45B
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/select_test.elf (PID=100, entry=0x0000000040000190)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/select_test.elf (CR3=0x00000000029A2000)
+[SELECT] ok   empty select = 0 (want 0)
+[SELECT] ok   empty bitmap = 0 (want 0)
+[SELECT] ok   ready select = 1 (want 1)
+[SELECT] ok   ready bitmap = 8 (want 8)
+[SELECT] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/select_test.elf rc=100
+hepu@os:~$  exec /bin/time_test.elf[EXEC] Loading /bin/time_test.elf
+[USER64] exec: /bin/time_test.elf
+[USER64] exec: read 6168 bytes
+[USER64] exec: entry=0x00000000400001A0
+[ELF64] Loading ELF64: entry=0x400001A0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x5B4, memsz=0x5B4
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/time_test.elf (PID=100, entry=0x00000000400001A0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/time_test.elf (CR3=0x00000000029A2000)
+[TIME] ok   time epoch >= 2020 = 1 (want 1)
+[TIME] ok   time epoch < 2100 = 1 (want 1)
+[TIME] ok   gettimeofday rc = 0 (want 0)
+[TIME] ok   gettimeofday within 2s = 1 (want 1)
+[TIME] ok   clock_gettime REALTIME rc = 0 (want 0)
+[TIME] ok   realtime within 2s = 1 (want 1)
+[TIME] ok   clock_gettime MONOTONIC rc = 0 (want 0)
+[MEMPRESS] level=0x0 free=0x3C52B000
+[TIME] ok   clock_nanosleep 1s = 0 (want 0)
+[TIME] ok   clock_gettime MONOTONIC2 rc = 0 (want 0)
+[TIME] ok   monotonic elapsed >= 900ms = 1 (want 1)
+[TIME] ok   monotonic advances = 1 (want 1)
+[TIME] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/time_test.elf rc=100
+hepu@os:~$  exec /bin/sig_test.elf[EXEC] Loading /bin/sig_test.elf
+[USER64] exec: /bin/sig_test.elf
+[USER64] exec: read 5968 bytes
+[USER64] exec: entry=0x00000000400001D0
+[ELF64] Loading ELF64: entry=0x400001D0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x41E, memsz=0x430
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sig_test.elf (PID=100, entry=0x00000000400001D0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/sig_test.elf (CR3=0x00000000029A2000)
+[SIG] ok   getpid > 0 = 1 (want 1)
+[SIG] ok   sigaction = 0 (want 0)
+[SIG] delivered to handler
+[SIG] restored user context
+[SIG] ok   kill USR1 = 0 (want 0)
+[SIG] ok   handler ran = 1 (want 1)
+[SIG] ok   handler sig = 10 (want 10)
+[SIG] delivered to handler
+[SIG] restored user context
+[SIG] ok   kill again = 0 (want 0)
+[SIG] ok   handler ran twice = 2 (want 2)
+[SIG] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sig_test.elf rc=100
+hepu@os:~$  exec /bin/fork_sig_test.elf[EXEC] Loading /bin/fork_sig_test.elf
+[USER64] exec: /bin/fork_sig_test.elf
+[USER64] exec: read 6760 bytes
+[USER64] exec: entry=0x00000000400000D0
+[ELF64] Loading ELF64: entry=0x400000D0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x750, memsz=0x760
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/fork_sig_test.elf (PID=100, entry=0x00000000400000D0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/fork_sig_test.elf (CR3=0x00000000029A2000)
+[SYSCALL] fork() called
+[ASPACE] fork: user aspace copied
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=7, prio=2)
+[USER64] fork child user slot pid=0x7 slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 7
+[FSIG] parent pid=100 child=7
+[FSIG] parent kill=0
+[SYSCALL64] Unimplemented syscall: 1
+
+[EXCEPTION] vector=0xE error=0x7 rip=0x40000128
+  CR2=0x6FFFEF00
+  PML4e=0x3A81027 PDPTe=0x3A82027 PDe=0x3A96027 PTe=0x397C265
+[COW] page copied, resuming
+[FSIG] child pid=0 parent=100
+[SIG] delivered to handler
+
+[EXCEPTION] vector=0xE error=0x7 rip=0x40000003
+  CR2=0x40000750
+  PML4e=0x3A81027 PDPTe=0x3A82027 PDe=0x3A83027 PTe=0x3A7B225
+[COW] page copied, resuming
+[SIG] restored user context
+[FSIG] child sigaction=0
+[FSIG] child handler ran, pid distinct
+[FSIG] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[FSIG] parent waitpid=7 status=0
+[FSIG] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/fork_sig_test.elf rc=100
+hepu@os:~$  exec /bin/wait4_test.elf[EXEC] Loading /bin/wait4_test.elf
+[USER64] exec: /bin/wait4_test.elf
+[USER64] exec: read 5992 bytes
+[USER64] exec: entry=0x0000000040000210
+[ELF64] Loading ELF64: entry=0x40000210, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x47C, memsz=0x484
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/wait4_test.elf (PID=100, entry=0x0000000040000210)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/wait4_test.elf (CR3=0x00000000029A2000)
+[WAIT4] start
+[SYSCALL] fork() called
+[ASPACE] fork: user aspace copied
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=8, prio=2)
+[USER64] fork child user slot pid=0x8 slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 8
+
+[SYSCALL64] Process exited with code 7
+
+[EXCEPTION] vector=0xE error=0x7 rip=0x400000A0
+  CR2=0x40000480
+  PML4e=0x3976027 PDPTe=0x3978027 PDe=0x3A7D027 PTe=0x3A7C225
+[COW] page copied, resuming
+[WAIT4] ok   wait4 pid = 8
+[WAIT4] ok   wait4 status = 7
+[WAIT4] ok   wait4 rusage zero = 1
+[WAIT4] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/wait4_test.elf rc=100
+hepu@os:~$  ktest[KUNIT] unit test framework init 
+[KUNIT] registered suite:  字符串 ops (5 test)
+[KUNIT] registered suite:  count 学运算 (5 test)
+[KUNIT] registered suite:  bit ops (5 test)
+[KUNIT] registered suite:  syscall (10 test)
+[KUNIT] syscall test suite registered(10 cases)
+[KUNIT] registered suite:  fs (7 test)
+[KUNIT] fs test suite registered(7 cases)
+[KUNIT] registered suite:  time & timer (13 test)
+[KUNIT] time & timer test suite registered(13 cases)
+[KUNIT] registered suite:  socket (3 test)
+[KUNIT64] socket suite registered (3 cases)
+[KTEST64] running suites...
+
+=== Hepu OS kernel unit tests ===
+>>> running suite[0]  字符串 ops 
+
+=== test suite:  字��串 ops  ===
+[KUNIT] suite:  字符串 ops  (00000005 tests)
+  [1/5] strlen ... PASS
+  [2/5] strcpy ... PASS
+  [3/5] strcmp ... PASS
+  [4/5] memset ... PASS
+  [5/5] memcpy ... PASS
+ result: 5 passed, 0 failed, 0 skipped 
+[KUNIT] result: 00000005 passed, 00000000 failed, 00000000 skipped
+>>> running suite[1]  count ��运�� 
+
+=== test suite:  count 学运算  ===
+[KUNIT] suite:  count 学运��  (00000005 tests)
+  [1/5]  加法  ... PASS
+  [2/5]  减��  ... PASS
+  [3/5]  ���法  ... PASS
+  [4/5]  ���法  ... PASS
+  [5/5]  取���  ... PASS
+ result: 5 passed, 0 failed, 0 skipped 
+[KUNIT] result: 00000005 passed, 00000000 failed, 00000000 skipped
+>>> running suite[2]  bit ops 
+
+=== test suite:  bit ops  ===
+[KUNIT] suite:  bit ops  (00000005 tests)
+  [1/5]  按 bit &  ... PASS
+  [2/5]  ��� bit ���  ... PASS
+  [3/5]  ��� bit 异��  ... PASS
+  [4/5]  bit 移  ... PASS
+  [5/5]  按 bit 取��  ... PASS
+ result: 5 passed, 0 failed, 0 skipped 
+[KUNIT] result: 00000005 passed, 00000000 failed, 00000000 skipped
+>>> running suite[3]  syscall 
+
+=== test suite:  syscall  ===
+[KUNIT] suite:  syscall  (0000000A tests)
+  [1/10]  syscall 号  ... PASS
+  [2/10]  call nums 范围  ... PASS
+  [3/10]  param 传递  ... PASS
+  [4/10]  返回 value  ... PASS
+  [5/10]  error handling  ... PASS
+  [6/10] fd alloc  ... PASS
+  [7/10] fd 耗尽  ... PASS
+  [8/10] fd invalid  ... PASS
+  [9/10] fd lseek ... PASS
+  [10/10]  perm check  ... PASS
+ result: 10 passed, 0 failed, 0 skipped 
+[KUNIT] result: 0000000A passed, 00000000 failed, 00000000 skipped
+>>> running suite[4]  fs 
+
+=== test suite:  fs  ===
+[KUNIT] suite:  fs  (00000007 tests)
+  [1/7]  path 分割  ... PASS
+  [2/7]  path 规范化  ... PASS
+  [3/7] ext2 superblock  ... PASS
+  [4/7] ext2 inode size  ... PASS
+  [5/7] VFS fd alloc  ... PASS
+  [6/7] VFS fd 耗尽  ... PASS
+  [7/7]  perm check  ... PASS
+ result: 7 passed, 0 failed, 0 skipped 
+[KUNIT] result: 00000007 passed, 00000000 failed, 00000000 skipped
+>>> running suite[5]  time & timer 
+
+=== test suite:  time & timer  ===
+[KUNIT] suite:  time & timer  (0000000D tests)
+  [1/13]  s �� runtime 分 s  ... PASS
+  [2/13]  runtime 分 s 转 s  ... PASS
+  [3/13]  ��天 s count  ... PASS
+  [4/13]  闰��判断  ... PASS
+  [5/13]  月份天 count  ... PASS
+  [6/13] Unix 纪元  ... PASS
+  [7/13]  timer create  ... PASS
+  [8/13]  timer trigger  ... PASS
+  [9/13]  cycles timer  ... PASS
+  [10/13]  timer cancel  ... PASS
+  [11/13]  timer ���尽  ... PASS
+  [12/13]  timeout check  ... PASS
+  [13/13]  time format  ... PASS
+ result: 13 passed, 0 failed, 0 skipped 
+[KUNIT] result: 0000000D passed, 00000000 failed, 00000000 skipped
+>>> running suite[6]  socket 
+
+=== test suite:  socket  ===
+[KUNIT] suite:  socket  (00000003 tests)
+  [1/3]  socket create/close  ... [SOCKET64] socket: fd=201 type=1
+[SOCKET64] close: fd=201
+PASS
+  [2/3]  socket invalid  ... PASS
+  [3/3]  socket bad args  ... [SOCKET64] socket: fd=202 type=1
+[SOCKET64] close: fd=202
+PASS
+ result: 3 passed, 0 failed, 0 skipped 
+[KUNIT] result: 00000003 passed, 00000000 failed, 00000000 skipped
+
+=== test report ===
+ total: 48 passed: 48 failed: 0 skipped: 0
+ pass rate: 100%
+ all tests passed !
+[KTEST64] RESULT: PASS cases_failed=0 passed=48 total=48 skipped=0
+hepu@os:~$  exec /bin/shell.elf[EXEC] Loading /bin/shell.elf
+[USER64] exec: /bin/shell.elf
+[USER64] exec: read 10272 bytes
+[USER64] exec: entry=0x0000000040000300
+[ELF64] Loading ELF64: entry=0x40000300, phdr=0x2
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1550, memsz=0x1960
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/shell.elf (PID=100, entry=0x0000000040000300)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/shell.elf (CR3=0x00000000029A2000)
+
+========================================
+  HepuOS 64-bit User Shell (ush)
+  Running in ring 3 (user mode)
+========================================
+Type 'help' for available commands.
+
+ush$ pid
+PID: 100
+ush$ time
+Time: 1796488085s (16:28:05 UTC)
+ush$ date
+2026-12-05 16:28:05 UTC
+ush$ ls
+lost+found/
+fonts/
+usr/
+etc/
+drivers/
+mnt/
+bin/
+lib/
+lib64/
+test_write.txt
+c64.txt
+hepu_events.log
+s4dir/
+p0_creat.txt
+p0_link.txt
+p0_sys04b_src.txt
+p0_sys04b_link.txt
+swap.hepu
+ush$ hello
+[SYSCALL] execve() -> hepu_exec: /bin/hello.elf
+[USER64] exec: /bin/hello.elf
+[USER64] exec: read 6904 bytes
+[USER64] exec: entry=0x0000000040000320
+[ELF64] Loading ELF64: entry=0x40000320, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x8AA, memsz=0x8AA
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/hello.elf (PID=101, entry=0x0000000040000320)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/hello.elf (CR3=0x0000000003A97000)
+========================================
+  HepuOS 64-bit User Mode Application
+  Hello World from ELF64 user space!
+========================================
+
+This program runs in ring 3 (user mode).
+It uses syscall instruction to request
+kernel services.
+
+PID: 101
+System time: 1796488086
+
+System calls tested:
+  - write (fd=1, stdout)
+  - getpid
+  - time
+  - exit (code=0)
+
+User mode application completed.
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/hello.elf rc=101
+ush$ exit
+Goodbye!
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/shell.elf rc=101
+hepu@os:~$ 
