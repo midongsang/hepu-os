@@ -111,7 +111,7 @@ source_of_truth: kernel/include/syscall.h + kernel/arch/x86_64/syscall64_full.c
 | 122 | SIGACTION | `wrap_sigaction` → `sys_sigaction` | ✅ 语义实现 | 原生 SYS_LNX64_SIGACTION | `SYSCALL_SIGACTION` |
 | 123 | SIGPROCMASK | `wrap_sigprocmask` → `sys_sigprocmask` | ✅ 语义实现 | 原生 SYS_LNX64_SIGPROCMASK | `SYSCALL_SIGPROCMASK` |
 | 124 | TGKILL | `wrap_tgkill` → `sys_tgkill` | ✅ 语义实现 | 原生 SYS_LNX64_TGKILL | `SYSCALL_TGKILL` |
-| 125 | MREMAP | `wrap_mremap` → `sys_mremap` | ⛔ 明确 ENOSYS | 原生 SYS_LNX64_MREMAP | `SYSCALL_MREMAP` |
+| 125 | MREMAP | `wrap_mremap` → `sys_mremap` | ✅ 部分实现：原地收缩；增长需 `MREMAP_MAYMOVE` | 原生 SYS_LNX64_MREMAP | `SYSCALL_MREMAP` |
 | 126 | PRLIMIT | `wrap_prlimit` → `sys_prlimit64` | ✅ 语义实现 | 原生 SYS_LNX64_PRLIMIT | `SYSCALL_PRLIMIT` |
 | 127 | OPENAT | `wrap_openat` → `sys_openat` | ✅ 语义实现 | 原生 SYS_LNX64_OPENAT | `SYSCALL_OPENAT` |
 | 128 | READLINK | `wrap_readlink` → `sys_readlink` | ✅ 语义实现 | 原生 SYS_LNX64_READLINK | `SYSCALL_READLINK` |
@@ -147,7 +147,7 @@ source_of_truth: kernel/include/syscall.h + kernel/arch/x86_64/syscall64_full.c
 | 71 | VFORK | `wrap_vfork` | 3293 |
 | 109 | SET_ROBUST | `wrap_set_robust` | 3333 |
 | 110 | RSEQ | `wrap_rseq` | 3336 |
-| 125 | MREMAP | `wrap_mremap` | 3489 |
+| 125 | MREMAP | `wrap_mremap` | 3492 |
 
 ## 外部实现接线（本文件无法验证语义）
 

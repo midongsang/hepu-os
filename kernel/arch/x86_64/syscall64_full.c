@@ -2046,9 +2046,13 @@ static int64_t sys_kill(int pid, int sig) {
     return -1;  /* EPERM */
 }
 
-/* V0.20.43: mremap 仍是明确 ENOSYS（见 docs/status/OPEN_BUGS.md SYS-04b）；
- * prlimit64 从 ENOSYS 升级为真实资源快照查询。 */
-static int64_t sys_mremap(void) { return HEPU_ENOSYS; }
+/* SYS-04b: mremap 接到 fs_mm_sys.c；地址/长度/flags 的完整校验在
+ * mm64_mremap 里，和 mmap/munmap 共用同一套用户窗口契约。 */
+static int64_t sys_mremap(uint64_t old_addr, uint64_t old_size,
+                          uint64_t new_size, int flags, uint64_t new_addr) {
+    extern int64_t mm64_mremap(uint64_t, uint64_t, uint64_t, int, uint64_t);
+    return mm64_mremap(old_addr, old_size, new_size, flags, new_addr);
+}
 
 static int64_t sys_prlimit64(int pid, int resource, const void *newlim, void *oldlim) {
     /* SYS-04b: 只读资源查询。HepuOS 目前没有 fd/栈/内存的硬限制执行器，
@@ -3486,7 +3490,8 @@ static int64_t wrap_kill(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t
     return sys_kill((int)a1, (int)a2);
 }
 static int64_t wrap_mremap(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
-    (void)a1;(void)a2;(void)a3;(void)a4;(void)a5;(void)a6; return sys_mremap();
+    (void)a6;
+    return sys_mremap((uint64_t)a1, (uint64_t)a2, (uint64_t)a3, (int)a4, (uint64_t)a5);
 }
 static int64_t wrap_prlimit(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a5;(void)a6;

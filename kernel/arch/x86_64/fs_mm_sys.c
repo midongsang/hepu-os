@@ -288,6 +288,115 @@ fail:
     return 0;
 }
 
+/* SYS-04b: mremap。
+ *
+ * 当前内核没有 VMA 表，只有页表；因此这里按“一段连续、已全部映射的用户页”
+ * 处理，并且只接受一种可靠路径：
+ *   - 收缩：原地解映射尾部页并回收物理页；
+ *   - 增长/移动：必须带 MREMAP_MAYMOVE，先 mmap 新匿名区，逐页复制旧内容，
+ *     再解映射旧区。没有 MAYMOVE 时返回 ENOMEM，不猜测旧区后面是否空闲。
+ *
+ * 边界：不保留原文件映射的文件关联；权限取旧区第一页；MREMAP_FIXED 的目标
+ * 区必须未映射（Linux 会替换目标映射，这里显式拒绝而不是悄悄泄漏旧页）；
+ * MREMAP_DONTUNMAP 未实现。 */
+#define MREMAP_MAYMOVE   1
+#define MREMAP_FIXED     2
+#define MREMAP_DONTUNMAP 4
+
+int64_t mm64_mremap(uint64_t old_addr, uint64_t old_size,
+                    uint64_t new_size, int flags, uint64_t new_addr)
+{
+    extern uint64_t user_process_current_pml4(void);
+    extern uint64_t vmm64_virt_to_phys(uint64_t pml4, uint64_t virt);
+    extern void vmm64_unmap_page(uint64_t pml4, uint64_t virt);
+    extern void pmm64_free_page(uint64_t phys);
+    extern int vmm64_get_page_flags(uint64_t pml4, uint64_t virt, uint64_t *out_flags);
+    extern int copy_from_user(void *dst, const void *src, size_t size);
+    extern int copy_to_user(void *dst, const void *src, size_t size);
+    extern void user_process_mem_uncharge(uint64_t pages);
+    extern int64_t sys_mmap(uint64_t addr, uint64_t length, int prot,
+                            int flags, int fd, int64_t off);
+    extern int64_t sys_munmap(uint64_t addr, uint64_t length);
+
+    if (!old_addr || (old_addr & 0xFFFULL) || !old_size || !new_size) return -22;
+    if (flags & ~(MREMAP_MAYMOVE | MREMAP_FIXED | MREMAP_DONTUNMAP)) return -22;
+    if (flags & MREMAP_DONTUNMAP) return -22;
+    if ((flags & MREMAP_FIXED) && !(flags & MREMAP_MAYMOVE)) return -22;
+    if ((flags & MREMAP_FIXED) && (!new_addr || (new_addr & 0xFFFULL))) return -22;
+
+    if (old_size > USER_WIN_END - USER_WIN_BASE ||
+        new_size > USER_WIN_END - USER_WIN_BASE) return -22;
+    uint64_t old_bytes = (old_size + 0xFFFULL) & ~0xFFFULL;
+    uint64_t new_bytes = (new_size + 0xFFFULL) & ~0xFFFULL;
+    if (!old_bytes || !new_bytes) return -22;
+    if (old_addr + old_bytes < old_addr) return -22;
+    if ((flags & MREMAP_FIXED) && (new_addr + new_bytes < new_addr)) return -22;
+    if (!user_va_range_ok(old_addr, old_addr + old_bytes)) return -14;
+    if (!mm64_user_range_mapped(old_addr, old_bytes)) return -14;
+
+    uint64_t pml4 = user_process_current_pml4();
+    if (!pml4) return -14;
+
+    uint64_t old_flags = 0;
+    if (vmm64_get_page_flags(pml4, old_addr, &old_flags) != 0) return -14;
+    int prot = 1;                         /* PROT_READ */
+    if (old_flags & 0x002) prot |= 2;     /* PAGE_WRITABLE */
+    if (!(old_flags & (1ULL << 63))) prot |= 4;  /* 可执行 */
+
+    /* 原地收缩，或等长原地返回。 */
+    if (new_bytes <= old_bytes &&
+        (!(flags & MREMAP_FIXED) || new_addr == old_addr)) {
+        uint64_t freed = 0;
+        for (uint64_t v = old_addr + new_bytes; v < old_addr + old_bytes; v += 0x1000) {
+            uint64_t phys = vmm64_virt_to_phys(pml4, v);
+            vmm64_unmap_page(pml4, v);
+            if (phys) { pmm64_free_page(phys & ~0xFFFULL); freed++; }
+        }
+        if (freed) user_process_mem_uncharge(freed);
+        __asm__ volatile("mov %%cr3, %%rax; mov %%rax, %%cr3" ::: "rax", "memory");
+        return (int64_t)old_addr;
+    }
+
+    /* 增长但没有 MAYMOVE：没有 VMA 表，不能安全判断旧区后面是否空闲。 */
+    if (!(flags & MREMAP_MAYMOVE)) return -12;
+
+    uint64_t dest = (flags & MREMAP_FIXED) ? new_addr : 0;
+    if (dest) {
+        if (!user_va_range_ok(dest, dest + new_bytes)) return -22;
+        if (user_va_is_reserved(dest, dest + new_bytes)) return -22;
+        /* 目标与旧区重叠会把复制源页表改掉，直接拒绝。 */
+        if (dest < old_addr + old_bytes && dest + new_bytes > old_addr) return -22;
+        if (mm64_user_range_mapped(dest, new_bytes)) return -16;
+    }
+
+    int64_t newp = sys_mmap(dest, new_bytes, prot,
+                            (dest ? 0x10 : 0) | 0x22 /* MAP_FIXED|PRIVATE|ANON */,
+                            -1, 0);
+    if (newp <= 0) return -12;
+
+    /* 复制 min(旧, 新) 页；新映射的尾部由 sys_mmap 清零。 */
+    uint64_t copy_bytes = old_bytes < new_bytes ? old_bytes : new_bytes;
+    uint8_t kbuf[512];
+    for (uint64_t off = 0; off < copy_bytes; off += sizeof(kbuf)) {
+        uint32_t chunk = sizeof(kbuf);
+        if (copy_bytes - off < chunk) chunk = (uint32_t)(copy_bytes - off);
+        if (copy_from_user(kbuf, (const void *)(uintptr_t)(old_addr + off), chunk) != 0) {
+            sys_munmap((uint64_t)newp, new_bytes);
+            return -14;
+        }
+        if (copy_to_user((void *)(uintptr_t)((uint64_t)newp + off), kbuf, chunk) != 0) {
+            sys_munmap((uint64_t)newp, new_bytes);
+            return -14;
+        }
+    }
+
+    if (sys_munmap(old_addr, old_bytes) != 0) {
+        sys_munmap((uint64_t)newp, new_bytes);
+        return -14;
+    }
+    return newp;
+}
+
 /* sys_mprotect: 真正改页权限
  * prot: PROT_READ=1, PROT_WRITE=2, PROT_EXEC=4
  * P0-A 补齐：与 mmap/munmap 相同的窗口/长度/溢出校验，且只作用于当前用户页表。

@@ -1,14 +1,15 @@
 /* SYS-04b: POSIX 长尾探针
  *
- * 覆盖本批真正落地的六项：
+ * 覆盖本批真正落地的七项：
  *   - link 硬链接（ext2_64 建目录项 + 链接计数）
  *   - readlink（快速符号链接读路径；普通文件必须 EINVAL）
  *   - mlock（范围必须已映射，未映射页 ENOMEM）
  *   - madvise（NORMAL/WILLNEED 等纯建议；DONTNEED 明确 EINVAL）
  *   - sigprocmask（屏蔽字真实阻塞投递，解除后 pending 才进 handler）
  *   - prlimit64（真实资源快照；写限制明确 EPERM，不假成功）
+ *   - mremap（原地收缩；增长走 MAYMOVE 新映射复制，权限沿用旧页）
  *
- * 不在本批：vfork / mremap / set_robust_list / rseq 仍是明确 ENOSYS。
+ * 不在本批：vfork / set_robust_list / rseq 仍是明确 ENOSYS。
  */
 #include "../ulib.h"
 
@@ -18,6 +19,7 @@
 
 #define PROT_RW        3
 #define MAP_PRIVATE_ANON 0x22
+#define MREMAP_MAYMOVE   1
 
 #define SIGUSR1_       10
 #define SIG_BLOCK_     0
@@ -201,10 +203,47 @@ int main(void)
     ok &= check("prlimit no arg EINVAL", (long)syscall4(SYS_LNX64_PRLIMIT,
         0, RLIMIT_STACK_, 0, 0), -22);
 
-    /* 明确仍未实现的四项，必须继续 ENOSYS，不能 return 0。 */
+    /* ---- mremap：收缩原地回收；增长走 MAYMOVE 并保留内容 ---- */
+    long rm = (long)syscall6(SYS_MMAP_L, 0, 8192, PROT_RW, MAP_PRIVATE_ANON,
+                             (uint64_t)-1, 0);
+    ok &= check("mremap mmap 2 pages", rm > 0 ? 1 : 0, 1);
+    if (rm > 0) {
+        volatile unsigned char *q = (volatile unsigned char *)rm;
+        q[0] = 0x5a; q[4095] = 0xa5; q[4096] = 0x11; q[8191] = 0x22;
+    }
+    long grew = (long)syscall5(SYS_LNX64_MREMAP, (uint64_t)rm, 8192, 16384,
+                               MREMAP_MAYMOVE, 0);
+    ok &= check("mremap grow returns new", grew > 0 ? 1 : 0, 1);
+    if (grew > 0) {
+        volatile unsigned char *q = (volatile unsigned char *)grew;
+        ok &= check("mremap keeps byte 0", q[0], 0x5a);
+        ok &= check("mremap keeps page0 tail", q[4095], 0xa5);
+        ok &= check("mremap keeps page1 head", q[4096], 0x11);
+        ok &= check("mremap keeps page1 tail", q[8191], 0x22);
+        ok &= check("mremap new tail zero", q[8192], 0);
+        ok &= check("mremap new end zero", q[16383], 0);
+    }
+    long shrunk = grew > 0 ? (long)syscall5(SYS_LNX64_MREMAP, (uint64_t)grew,
+                                             16384, 4096, 0, 0) : -1;
+    ok &= check("mremap shrink in place", shrunk, grew);
+    if (shrunk > 0) {
+        volatile unsigned char *q = (volatile unsigned char *)shrunk;
+        ok &= check("mremap shrink keeps byte 0", q[0], 0x5a);
+        ok &= check("mremap shrink keeps tail", q[4095], 0xa5);
+        ok &= check("munmap mremap result", (long)syscall2(SYS_MUNMAP_L,
+            (uint64_t)shrunk, 4096), 0);
+    }
+    ok &= check("mremap unaligned EINVAL", (long)syscall5(SYS_LNX64_MREMAP,
+        (uint64_t)0x64000001ULL, 4096, 8192, MREMAP_MAYMOVE, 0), -22);
+    ok &= check("mremap zero size EINVAL", (long)syscall5(SYS_LNX64_MREMAP,
+        (uint64_t)0x67FFF000ULL, 0, 8192, MREMAP_MAYMOVE, 0), -22);
+    ok &= check("mremap fixed without maymove EINVAL", (long)syscall5(SYS_LNX64_MREMAP,
+        (uint64_t)0x67FFF000ULL, 4096, 8192, 2, 0x67000000ULL), -22);
+    ok &= check("mremap unmapped EFAULT", (long)syscall5(SYS_LNX64_MREMAP,
+        (uint64_t)0x67FFF000ULL, 4096, 8192, MREMAP_MAYMOVE, 0), -14);
+
+    /* 其余三项仍没有真实语义，必须继续 ENOSYS，不能 return 0。 */
     ok &= check("vfork still ENOSYS", (long)syscall0(SYS_VFORK), -38);
-    ok &= check("mremap still ENOSYS", (long)syscall5(SYS_LNX64_MREMAP,
-        (uint64_t)0x67FFF000ULL, 4096, 8192, 1, 0), -38);
 
     out(ok ? "[SYS04B] RESULT: PASS\n" : "[SYS04B] RESULT: FAIL\n");
     return ok ? 0 : 1;

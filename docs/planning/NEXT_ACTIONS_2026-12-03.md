@@ -69,7 +69,7 @@ source_of_truth: docs/status/OPEN_BUGS.md, docs/planning/P1_ROUTE_2026-12-02.md
 
 按 `P1_ROUTE_2026-12-02.md` 的 S/A/B 顺序继续，不另起编号：
 
-1. **SYS-04b 长尾**：`vfork/mremap/set_robust_list/rseq` 仍 ENOSYS；`sigaction.sa_mask` 在 handler 期间未生效；慢速符号链接未实现。按真实使用场景补，不用 `return 0` 冒充成功。
+1. **SYS-04b 长尾**：`mremap` 已于 2026-12-05 接原地收缩与 MAYMOVE 复制；`vfork/set_robust_list/rseq` 仍 ENOSYS；`sigaction.sa_mask` 在 handler 期间未生效；慢速符号链接未实现。按真实使用场景补，不用 `return 0` 冒充成功。
 2. **P1-4 swap**：`memory_pressure` 只回收块缓存，进程页换出没有调用者；用压力等级触发真实换出/换入，补 30 分钟压测。
 3. **SEC-02 / SB-25**：clone 跨核共享页表、每核运行队列、迁移/负载均衡仍是方案；先做跨核 clone 最小闭环，再做压力。
 4. **64 位 KUnit 入闸**：当前只有 32 位 KUnit 连续 3 次 PASS，且每次仅 2 用例；把 syscall/VFS/socket/time 四组接入 64 位门禁，每组 ≥3 用例。
