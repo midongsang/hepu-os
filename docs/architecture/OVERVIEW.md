@@ -140,7 +140,7 @@ supersedes: null
 |------|------|---------|
 | ext2 文件系统 | ✅ 完整 | `ext2_64.c` + `ext2_algo.c` |
 | 块缓存 | ✅ | `blk_cache64.c` |
-| 页换出（框架） | ⚠️ 有原语无调用者 | `swap64.c`（`vmm64_swap_out`/`swap_in`，但内存压力路径未接入进程级换出） |
+| 页换出 / 换入 | ✅ 内存压力触发（P1-4） | `swap64.c` + `memory_pressure.c` + `vmm64.c`；压力等级 1/2 换出用户页，缺页换入，`mlock` 锁定位跳过；`swap_test` 33 项 PASS |
 | MBR 分区解析 | ✅ | `partition64.c` |
 | mkfs（内核版） | ✅ | `ext2_64_mkfs`（4096B 块大小） |
 | 自动扩展 | ⚠️ 仅源码/历史记录 | `ext2_64_expand_to_partition`；无 64 位独立运行断言，降级 |
@@ -387,7 +387,7 @@ bash tools/make_single_img64.sh
 10. **Rust 用户态打包** — `user/rust/` 有 crate，但 `user/Makefile` 未接 cargo、镜像脚本不打包 Rust 产物
 11. **第三方库（zlib/libpng/libjpeg）** — 源码在 `user/third_party/`，未编入用户态构建
 12. **动态链接（仅剩边界）** — DYN-04 已关闭：`/bin/glibchello.elf` 在 64 位 QEMU 连续 3 次输出 `Hello, World!`，证据 `docs/status/evidence-p1-dyn04-glibc-2026-12-02/`；TLS/复杂 DT_NEEDED/多库依赖仍未逐项验收，但不再作为 P1-7 阻塞项
-13. **进程级 swap 换出** — `vmm64_swap_out` 有原语但无调用者（`memory_pressure` 只回收 ext2 缓存）
+13. **进程级 swap 换出** — 已由 P1-4 接通：`memory_pressure` 等级 1/2 回收缓存后换出用户页，缺页自动换入；`madvise(MADV_PAGEOUT)` 提供确定性触发
 14. **桌面 P1/P2 增强** — 图标字体、壁纸 Crossfade、主题取色、设计令牌（ROADMAP P1-7 未开始）
 
 ---

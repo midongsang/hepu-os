@@ -14,6 +14,15 @@
 static int g_swap_inited = 0;
 static uint32_t g_swap_map[(SWAP_MAX_PAGES + 31) / 32];  /* 槽位图: 1=已用 */
 static uint32_t g_swap_used = 0;
+static volatile uint32_t g_swap_lock = 0;
+
+static void swap64_lock(void)
+{
+    while (__sync_lock_test_and_set(&g_swap_lock, 1)) {
+        __asm__ volatile("pause");
+    }
+}
+static void swap64_unlock(void) { __sync_lock_release(&g_swap_lock); }
 
 extern void *memset(void *dst, int val, unsigned long n);
 extern void vga_puts(const char *s);
@@ -54,13 +63,16 @@ int swap64_alloc_slot(void)
 {
     if (!g_swap_inited && swap64_init() != 0) return -1;
 
+    swap64_lock();
     for (uint32_t i = 0; i < SWAP_MAX_PAGES; i++) {
         if (!(g_swap_map[i / 32] & (1u << (i % 32)))) {
             g_swap_map[i / 32] |= (1u << (i % 32));
             g_swap_used++;
+            swap64_unlock();
             return (int)i;
         }
     }
+    swap64_unlock();
     return -1;  /* swap 满 */
 }
 
@@ -68,9 +80,14 @@ int swap64_alloc_slot(void)
 int swap64_free_slot(int slot)
 {
     if (!g_swap_inited || slot < 0 || slot >= SWAP_MAX_PAGES) return -1;
-    if (!(g_swap_map[slot / 32] & (1u << (slot % 32)))) return -1;
+    swap64_lock();
+    if (!(g_swap_map[slot / 32] & (1u << (slot % 32)))) {
+        swap64_unlock();
+        return -1;
+    }
     g_swap_map[slot / 32] &= ~(1u << (slot % 32));
     g_swap_used--;
+    swap64_unlock();
     return 0;
 }
 
@@ -93,7 +110,7 @@ int swap64_read(int slot, uint8_t *page)
 
     uint32_t file_off = (uint32_t)slot * SWAP_PAGE_SIZE;
     int r = ext2_64_read_file_offset(SWAP_FILE, page, SWAP_PAGE_SIZE, file_off);
-    return (r < 0) ? -1 : 0;
+    return (r == SWAP_PAGE_SIZE) ? 0 : -1;
 }
 
 /* 统计 */

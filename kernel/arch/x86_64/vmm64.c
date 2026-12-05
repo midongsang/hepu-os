@@ -28,7 +28,9 @@
 
 /* 页大小 */
 #define PAGE_SIZE 4096
-#define PAGE_MASK (~(PAGE_SIZE - 1))
+/* 物理地址/页表地址掩码。不能用 ~(PAGE_SIZE-1)：PTE 的 bit63 是 NX，
+ * 若一起掩进“物理地址”会让 memcpy 解引用 0x8000... 的非规范地址（#GP）。 */
+#define PAGE_MASK 0x000FFFFFFFFFF000ULL
 
 /* 页表项类型 */
 typedef uint64_t pte_t;
@@ -446,6 +448,12 @@ uint64_t vmm64_get_kernel_pml4(void)
 
 /* ===== V0.13.59: 页换出/换入原语 (配合 swap64) ===== */
 #define PAGE_SWAPPED (1ULL << 9)   /* PTE AVL位: 页已换出 */
+#define PAGE_LOCKED  (1ULL << 10)  /* PTE AVL位: mlock 锁定，不参与换出 */
+#define PAGE_SWAP_KEEP (PAGE_WRITABLE | PAGE_USER | PAGE_ACCESSED | PAGE_DIRTY | PAGE_NX)
+
+/* 用户窗口；与 fs_mm_sys.c 的 USER_WIN_BASE/END 保持一致。 */
+#define SWAP_USER_BASE 0x40000000ULL
+#define SWAP_USER_END  0x80000000ULL
 
 extern int swap64_alloc_slot(void);
 extern int swap64_free_slot(int slot);
@@ -455,14 +463,14 @@ extern int swap64_read(int slot, uint8_t *page);
 /* 获取PT项指针(允许未present, 供swap判断) */
 static pte_t *vmm64_get_pte(uint64_t pml4_addr, uint64_t virt)
 {
-    pte_t *pml4 = (pte_t *)pml4_addr;
+    pte_t *pml4 = (pte_t *)vmm64_phys_to_virt(pml4_addr);
     if (!(pml4[PML4_INDEX(virt)] & PAGE_PRESENT)) return 0;
-    pte_t *pdpt = (pte_t *)(pml4[PML4_INDEX(virt)] & PAGE_MASK);
+    pte_t *pdpt = (pte_t *)vmm64_phys_to_virt(pml4[PML4_INDEX(virt)] & PAGE_MASK);
     if (!(pdpt[PDPT_INDEX(virt)] & PAGE_PRESENT)) return 0;
-    pte_t *pd = (pte_t *)(pdpt[PDPT_INDEX(virt)] & PAGE_MASK);
+    pte_t *pd = (pte_t *)vmm64_phys_to_virt(pdpt[PDPT_INDEX(virt)] & PAGE_MASK);
     if (pd[PD_INDEX(virt)] & PAGE_HUGE) return 0;   /* 大页不支持换出 */
     if (!(pd[PD_INDEX(virt)] & PAGE_PRESENT)) return 0;
-    pte_t *pt = (pte_t *)(pd[PD_INDEX(virt)] & PAGE_MASK);
+    pte_t *pt = (pte_t *)vmm64_phys_to_virt(pd[PD_INDEX(virt)] & PAGE_MASK);
     return &pt[PT_INDEX(virt)];
 }
 
@@ -509,16 +517,21 @@ int vmm64_is_swapped(uint64_t pml4_addr, uint64_t virt)
     return (*pte & PAGE_SWAPPED) ? 1 : 0;
 }
 
-/* 换出页: 内容写swap, PTE存槽号+标记, 释放物理页 */
+/* 换出页: 内容写swap, PTE存槽号+标记, 释放物理页。
+ * 只换出用户私有页：内核页、大页、COW 共享页、mlock 锁定页都拒绝，
+ * 避免释放别的进程仍在用的物理帧。 */
 int vmm64_swap_out(uint64_t pml4_addr, uint64_t virt)
 {
     pte_t *pte = vmm64_get_pte(pml4_addr, virt);
     if (!pte) return -1;
     if (!(*pte & PAGE_PRESENT) || (*pte & PAGE_SWAPPED)) return -1;
+    if (!(*pte & PAGE_USER) || (*pte & PAGE_LOCKED)) return -1;
+    if (*pte & PAGE_COW) return -1;   /* 与父进程共享，不能单方面换出 */
 
+    uint64_t old_flags = *pte & PAGE_SWAP_KEEP;
     uint64_t phys = *pte & PAGE_MASK;
     uint8_t page[4096];
-    memcpy(page, (const void *)phys, 4096);
+    memcpy(page, (const void *)vmm64_phys_to_virt(phys), 4096);
 
     int slot = swap64_alloc_slot();
     if (slot < 0) return -2;   /* swap 满 */
@@ -527,8 +540,8 @@ int vmm64_swap_out(uint64_t pml4_addr, uint64_t virt)
         return -3;
     }
 
-    /* PTE: 地址字段存槽号 + 换出标记(清present) */
-    *pte = ((uint64_t)(slot & 0x3FF) << 12) | PAGE_SWAPPED;
+    /* PTE: 地址字段存槽号 + 换出标记(清present)，保留原 W/U/A/D/NX。 */
+    *pte = ((uint64_t)(slot & 0x3FF) << 12) | PAGE_SWAPPED | old_flags;
     pmm64_free_page(phys);
     VMM_INVLPG(virt);
     VMM_FLUSH_OTHERS(virt);
@@ -541,16 +554,86 @@ int vmm64_swap_in(uint64_t pml4_addr, uint64_t virt)
     pte_t *pte = vmm64_get_pte(pml4_addr, virt);
     if (!pte || !(*pte & PAGE_SWAPPED)) return -1;
 
-    int slot = (int)((*pte >> 12) & 0x3FF);
+    uint64_t old = *pte;
+    int slot = (int)((old >> 12) & 0x3FF);
     uint8_t page[4096];
     if (swap64_read(slot, page) != 0) return -2;
 
     uint64_t phys = pmm64_alloc_page();
     if (!phys) return -3;
-    memcpy((void *)phys, page, 4096);
+    memcpy((void *)vmm64_phys_to_virt(phys), page, 4096);
 
-    vmm64_map_page(pml4_addr, virt, phys, PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER);
+    uint64_t flags = PAGE_PRESENT | PAGE_USER |
+                     (old & (PAGE_WRITABLE | PAGE_ACCESSED | PAGE_DIRTY | PAGE_NX));
+    if (vmm64_map_page(pml4_addr, virt, phys, flags) != 0) {
+        pmm64_free_page(phys);
+        return -3;   /* PTE 保持 swapped，调用方可再次尝试 */
+    }
     swap64_free_slot(slot);
+    return 0;
+}
+
+/* 在用户窗口内换取一段页；max_pages=0 表示不限制。
+ * 返回换出的页数（>=0），-1 表示页表根无效。 */
+int vmm64_swap_out_range(uint64_t pml4_addr, uint64_t start, uint64_t len,
+                         uint32_t max_pages)
+{
+    if (!pml4_addr || len == 0) return -1;
+    if (len > SWAP_USER_END - SWAP_USER_BASE) return -1;
+    uint64_t begin = start & ~0xFFFULL;
+    uint64_t end = (start + len + 0xFFFULL) & ~0xFFFULL;
+    if (begin < SWAP_USER_BASE || end > SWAP_USER_END || end <= begin)
+        return -1;
+
+    int swapped = 0;
+    for (uint64_t v = begin; v < end; v += 0x1000) {
+        if (max_pages && (uint32_t)swapped >= max_pages) break;
+        pte_t *pte = vmm64_get_pte(pml4_addr, v);
+        if (!pte || !(*pte & PAGE_PRESENT)) continue;
+        if (!(*pte & PAGE_USER) || (*pte & PAGE_LOCKED) || (*pte & PAGE_COW))
+            continue;
+        if (vmm64_swap_out(pml4_addr, v) == 0) swapped++;
+    }
+    return swapped;
+}
+
+/* 扫描整个用户窗口，把已换出页全部换回。fork 深拷贝前调用，
+ * 避免子进程继承一个指向父进程 swap 槽的非 present PTE。 */
+int vmm64_swap_in_all(uint64_t pml4_addr)
+{
+    if (!pml4_addr) return -1;
+    for (uint64_t v = SWAP_USER_BASE; v < SWAP_USER_END; v += 0x1000) {
+        pte_t *pte = vmm64_get_pte(pml4_addr, v);
+        if (!pte || (*pte & PAGE_PRESENT) || !(*pte & PAGE_SWAPPED)) continue;
+        if (vmm64_swap_in(pml4_addr, v) != 0) return -1;
+    }
+    return 0;
+}
+
+/* 进程地址空间销毁前释放所有换出槽；否则 swap 位图会随进程退出泄漏。 */
+int vmm64_release_swapped_pages(uint64_t pml4_addr)
+{
+    if (!pml4_addr) return -1;
+    int released = 0;
+    for (uint64_t v = SWAP_USER_BASE; v < SWAP_USER_END; v += 0x1000) {
+        pte_t *pte = vmm64_get_pte(pml4_addr, v);
+        if (!pte || (*pte & PAGE_PRESENT) || !(*pte & PAGE_SWAPPED)) continue;
+        int slot = (int)((*pte >> 12) & 0x3FF);
+        swap64_free_slot(slot);
+        *pte = 0;
+        released++;
+    }
+    return released;
+}
+
+/* mlock/munlock 的软件锁位：只对已 present 的用户页生效。 */
+int vmm64_set_page_locked(uint64_t pml4_addr, uint64_t virt, int locked)
+{
+    pte_t *pte = vmm64_get_pte(pml4_addr, virt);
+    if (!pte || !(*pte & PAGE_PRESENT) || !(*pte & PAGE_USER)) return -1;
+    if (locked) *pte |= PAGE_LOCKED;
+    else *pte &= ~PAGE_LOCKED;
+    VMM_INVLPG(virt);
     return 0;
 }
 

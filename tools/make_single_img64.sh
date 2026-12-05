@@ -85,6 +85,12 @@ PYEOF
 echo "[3/6] MBR分区表创建完成（ext2 @ LBA$EXT2_LBA）"
 
 # 4. 写入Stage2（LBA34-97，32KB）
+# 先按源码重建，避免 stage2_64.bin 是旧产物时仍按旧块数截断增长后的内核。
+if ! make -C "$PROJECT/tools/hepboot/x86_64" >/tmp/hepu_stage2_build.log 2>&1; then
+    echo "[4/6] Stage2 构建失败："
+    cat /tmp/hepu_stage2_build.log
+    exit 1
+fi
 dd if=$PROJECT/tools/hepboot/x86_64/stage2_64.bin of=$IMG bs=512 seek=34 count=64 conv=notrunc 2>/dev/null
 echo "[4/6] Stage2写入完成（32KB）"
 
@@ -146,6 +152,10 @@ if [ -n "$LOOPDEV" ]; then
         if [ -f ${PROJECT}/user/build/sys04b_test.elf ]; then
             cp ${PROJECT}/user/build/sys04b_test.elf /tmp/hepu_root_mnt/bin/sys04b_test.elf 2>/dev/null
             echo "  SYS-04b 长尾探针已复制到 ext2 (/bin/sys04b_test.elf)"
+        fi
+        if [ -f ${PROJECT}/user/build/swap_test.elf ]; then
+            cp ${PROJECT}/user/build/swap_test.elf /tmp/hepu_root_mnt/bin/swap_test.elf 2>/dev/null
+            echo "  P1-4 swap 探针已复制到 ext2 (/bin/swap_test.elf)"
         fi
         if [ -f ${PROJECT}/user/build/s4getdents.elf ]; then
             cp ${PROJECT}/user/build/s4getdents.elf /tmp/hepu_root_mnt/bin/s4getdents.elf 2>/dev/null
@@ -297,6 +307,9 @@ else
             fi
             if [ -f "$PROJECT/user/build/sys04b_test.elf" ]; then
                 echo "write $PROJECT/user/build/sys04b_test.elf /bin/sys04b_test.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
+            if [ -f "$PROJECT/user/build/swap_test.elf" ]; then
+                echo "write $PROJECT/user/build/swap_test.elf /bin/swap_test.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
             if [ -f "$PROJECT/user/build/select_test.elf" ]; then
                 echo "write $PROJECT/user/build/select_test.elf /bin/select_test.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null

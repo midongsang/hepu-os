@@ -130,6 +130,10 @@ int uaspace_free_isolated(uint64_t pml4_phys, uint64_t cur_cr3)
         return 0;
     }
 
+    /* P1-4: 先把仍引用 swap 槽的页表项释放掉，再拆页表。 */
+    extern int vmm64_release_swapped_pages(uint64_t pml4_addr);
+    vmm64_release_swapped_pages(pml4_phys);
+
     uint64_t *pml4 = (uint64_t *)pml4_phys;
     if (pml4[0] & UA_P) {
         uint64_t pdpt_phys = pml4[0] & UA_ADDR;
@@ -166,6 +170,10 @@ int uaspace_fork_destroy(uint64_t pml4_phys, uint64_t cur_cr3)
 {
     if (!pml4_phys) return 0;
     if ((cur_cr3 & UA_ADDR) == (pml4_phys & UA_ADDR)) return 0;
+
+    /* P1-4: 子进程也可能在压力下被换出页；销毁前归还 swap 槽。 */
+    extern int vmm64_release_swapped_pages(uint64_t pml4_addr);
+    vmm64_release_swapped_pages(pml4_phys);
 
     uint64_t *pml4 = (uint64_t *)vmm64_phys_to_virt(pml4_phys);
     if (pml4[0] & UA_P) {
@@ -204,6 +212,14 @@ int uaspace_fork_destroy(uint64_t pml4_phys, uint64_t cur_cr3)
  */
 uint64_t uaspace_fork_copy(uint64_t parent_pml4_phys)
 {
+    /* P1-4: 父进程的换出页必须先换回，否则深拷贝会把非 present 的 swap PTE
+     * 当成空洞，子进程访问时无法从父进程的 swap 槽恢复。 */
+    extern int vmm64_swap_in_all(uint64_t pml4_addr);
+    if (vmm64_swap_in_all(parent_pml4_phys) != 0) {
+        vga_puts("[ASPACE] fork: parent swap-in failed\n");
+        return 0;
+    }
+
     uint64_t *ppml4 = (uint64_t *)vmm64_phys_to_virt(parent_pml4_phys);
     if (!(ppml4[0] & UA_P)) return 0;   /* 非隔离模式不支持复制 */
     uint64_t *ppdpt = (uint64_t *)vmm64_phys_to_virt(ppml4[0] & UA_ADDR);

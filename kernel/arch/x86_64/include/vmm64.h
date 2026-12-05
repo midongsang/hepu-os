@@ -60,6 +60,16 @@ static inline uint64_t vmm64_virt_to_phys(uint64_t pml4_addr, uint64_t virt) {
 /* 查询 virt 所在页是否已映射（1=已映射，0=未映射；含 2MB 大页） */
 int vmm64_page_present(uint64_t pml4_addr, uint64_t virt);
 
+/* P1-4: 用户页换出/换入。swap_out_range 返回换出页数；swap_in_all 用于 fork
+ * 前把父进程已换出页材料化；release_swapped_pages 在地址空间销毁前释放槽。 */
+int vmm64_swap_out(uint64_t pml4_addr, uint64_t virt);
+int vmm64_swap_in(uint64_t pml4_addr, uint64_t virt);
+int vmm64_swap_out_range(uint64_t pml4_addr, uint64_t start, uint64_t len,
+                         uint32_t max_pages);
+int vmm64_swap_in_all(uint64_t pml4_addr);
+int vmm64_release_swapped_pages(uint64_t pml4_addr);
+int vmm64_set_page_locked(uint64_t pml4_addr, uint64_t virt, int locked);
+
 static inline void vmm64_load_cr3(uint64_t pml4_addr) {
     vmm64_get_ops()->load_cr3(pml4_addr);
 }

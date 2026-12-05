@@ -1608,31 +1608,53 @@ static __attribute__((unused)) int64_t sys_ppoll(uint64_t fds, int nfds, uint64_
 }
 
 /* SYS-04b: mlock/madvise 不再 ENOSYS。
- * P1-4 的进程页换出尚未闭环，当前所有用户页本来就常驻；mlock 的真实语义
- * 只剩“范围必须已映射”这一条可验证前提。等换出落地后，锁定计数要加在
- * 这里，不能悄悄退化成 no-op。 */
+ * P1-4 把 mlock 落成真正的软件锁定位：被锁的页进入 PAGE_LOCKED，
+ * vmm64_swap_out 会跳过它。当前没有 munlock syscall，解锁语义只在
+ * mm64_mlock_range(..., 0) 内部预留。 */
 static int64_t sys_mlock(uint64_t addr, uint64_t len) {
-    extern int mm64_user_range_mapped(uint64_t addr, uint64_t len);
-    if (len == 0) return HEPU_EINVAL;
-    if (!mm64_user_range_mapped(addr, len)) return HEPU_ENOMEM;
+    extern int mm64_mlock_range(uint64_t addr, uint64_t len, int locked);
+    if (len == 0) return HEPU_EINVAL;   /* 保持 SYS-04b 既有探针语义 */
+    int rc = mm64_mlock_range(addr, len, 1);
+    if (rc == -22) return HEPU_EINVAL;
+    if (rc == -12) return HEPU_ENOMEM;
     return 0;
 }
 static int64_t sys_madvise(uint64_t addr, uint64_t len, int advice) {
     extern int mm64_user_range_mapped(uint64_t addr, uint64_t len);
+    extern int mm64_pageout_range(uint64_t addr, uint64_t len);
     if (len == 0) return HEPU_EINVAL;
 
     /* Linux 先校验 advice，再校验地址范围：未知 advice 即使地址未映射
      * 也必须 EINVAL，不能先落 ENOMEM 把调用方的参数错误掩盖成缺页。 */
-    if (advice < 0 || advice > 3) return HEPU_EINVAL;
+#define HEPU_MADV_PAGEOUT 21
+    if (advice < 0 || (advice > 3 && advice != HEPU_MADV_PAGEOUT))
+        return HEPU_EINVAL;
 
     if (!mm64_user_range_mapped(addr, len)) return HEPU_ENOMEM;
+    if (advice == HEPU_MADV_PAGEOUT) {
+        int rc = mm64_pageout_range(addr, len);
+        if (rc == -22) return HEPU_EINVAL;
+        if (rc == -14) return HEPU_EFAULT;
+    }
     return 0;
 }
 
-/* V0.20.25: sysinfo - 写内存信息到用户指针 */
+/* V0.20.25: sysinfo - 写内存信息到用户指针
+ * 字段顺序沿用既有 ABI：0=totalram, 1=freeram（字节），6=totalswap,
+ * 7=freeswap（字节）。swap 字段用于 P1-4 回归断言。 */
 static int64_t sys_sysinfo(uint64_t out) {
     if (out < 0x40000000ULL || out >= 0x80000000ULL) return -1;
-    uint64_t buf[8] = { 512*1024, 256*1024, 0, 0, 0, 0, 0, 0 }; /* total_kb, free_kb */
+    extern void pmm64_get_stats(uint64_t *total, uint64_t *used, uint64_t *free);
+    extern int swap64_get_stats(uint32_t *used, uint32_t *total);
+    uint64_t total = 0, used = 0, freeb = 0;
+    pmm64_get_stats(&total, &used, &freeb);
+    uint32_t swap_used = 0, swap_total = 0;
+    int have_swap = (swap64_get_stats(&swap_used, &swap_total) == 0);
+    uint64_t buf[8] = {
+        total, freeb, 0, 0, 0, 0,
+        have_swap ? (uint64_t)swap_total * 4096 : 0,
+        have_swap ? (uint64_t)(swap_total - swap_used) * 4096 : 0
+    };
     for (int i = 0; i < 8; i++) {
         if (copy_to_user((void*)(out + i*8), &buf[i], 8) != 0) return -1;
     }

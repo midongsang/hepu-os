@@ -2342,6 +2342,19 @@ static void shell_cmd_meminfo(int argc, char **argv)
         vga_puts(" reclaim=");
         shell_itoa(mps.reclaim_count, num); vga_puts(num);
         vga_puts("\n");
+        extern int swap64_get_stats(uint32_t *used, uint32_t *total);
+        extern uint64_t mem_pressure_swapout_count(void);
+        uint32_t swu = 0, swt = 0;
+        int swok = swap64_get_stats(&swu, &swt);
+        vga_puts("Swap:        ");
+        if (swok == 0) {
+            shell_itoa(swu, num); vga_puts(num); vga_puts("/");
+            shell_itoa(swt, num); vga_puts(num); vga_puts(" pages, swapped_out=");
+        } else {
+            vga_puts("unavailable, swapped_out=");
+        }
+        shell_itoa((int)mem_pressure_swapout_count(), num); vga_puts(num);
+        vga_puts("\n");
     }
 
     /* kernel堆 */
@@ -2556,7 +2569,7 @@ static void shell_cmd_vmstat(int argc, char **argv)
     shell_itoa((int)(tot / (1024u * 1024u)), num); vga_puts(num); vga_puts("        ");
     shell_itoa((int)(used / (1024u * 1024u)), num); vga_puts(num); vga_puts("      ");
     shell_itoa((int)(freem / (1024u * 1024u)), num); vga_puts(num); vga_puts("\n");
-    vga_puts("note: si/so/io not tracked (no swap, no blk counters)\n");
+    vga_puts("note: si/so not tracked; swap counters via meminfo\n");
 }
 
 /* pstree: 按父子关系打印进程树 */

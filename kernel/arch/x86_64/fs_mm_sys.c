@@ -420,3 +420,49 @@ int64_t mm64_mremap(uint64_t old_addr, uint64_t old_size,
     return 0;
 }
 
+
+/* P1-4: mlock 软件锁定位。只锁当前用户页表里已 present 的用户页；
+ * 换出路径 vmm64_swap_out 会跳过 PAGE_LOCKED 页。 */
+int mm64_mlock_range(uint64_t addr, uint64_t len, int locked)
+{
+    extern uint64_t user_process_current_pml4(void);
+    extern int vmm64_page_present(uint64_t pml4, uint64_t virt);
+    extern int vmm64_set_page_locked(uint64_t pml4, uint64_t virt, int locked);
+
+    if (len == 0) return 0;
+    if (len > USER_WIN_END - USER_WIN_BASE) return -22;
+    uint64_t start = addr & ~0xFFFULL;
+    uint64_t bytes = (len + 0xFFFULL) & ~0xFFFULL;
+    if (!user_va_range_ok(start, start + bytes)) return -22;
+    uint64_t pml4 = user_process_current_pml4();
+    if (!pml4) return -22;
+
+    for (uint64_t v = start; v < start + bytes; v += 0x1000) {
+        if (!vmm64_page_present(pml4, v)) return -12;
+        if (vmm64_set_page_locked(pml4, v, locked) != 0) return -12;
+    }
+    return 0;
+}
+
+/* P1-4: MADV_PAGEOUT 的确定性换出入口。
+ * 调用方已保证范围内每页都 present；锁定页会被 swap_out_range 跳过。 */
+int mm64_pageout_range(uint64_t addr, uint64_t len)
+{
+    extern uint64_t user_process_current_pml4(void);
+    extern int mem_pressure_reclaim_user_range(uint64_t pml4, uint64_t start,
+                                               uint64_t len, uint32_t max_pages);
+
+    if (len == 0) return 0;
+    if (len > USER_WIN_END - USER_WIN_BASE) return -22;
+    uint64_t start = addr & ~0xFFFULL;
+    uint64_t bytes = (len + 0xFFFULL) & ~0xFFFULL;
+    if (!user_va_range_ok(start, start + bytes)) return -22;
+    uint64_t pml4 = user_process_current_pml4();
+    if (!pml4) return -14;
+    if (!mm64_user_range_mapped(start, bytes)) return -14;
+
+    int swapped = mem_pressure_reclaim_user_range(pml4, start, bytes, 0);
+    if (swapped < 0) return -14;
+    __asm__ volatile("mov %%cr3, %%rax; mov %%rax, %%cr3" ::: "rax", "memory");
+    return 0;
+}
