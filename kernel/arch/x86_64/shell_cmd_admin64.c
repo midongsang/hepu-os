@@ -47,6 +47,7 @@ extern int      ext2_64_list_dir_entries_ex(const char *path,
                                             uint32_t *sizes, int max_entries);
 extern int      ext2_64_get_superblock(void **sb, void **gdt);
 extern int      ext2_fsck_run(void *superblock_ptr, void *gdt_ptr);
+extern int      ext2_64_recount_free(void);
 extern int      partition64_scan(void *parts);
 
 /* ---------------------------------------------------------------------------
@@ -526,7 +527,6 @@ static void cmd_admin_fsck(char *args)
         vga_puts(" usage: fsck [--check-only|-c] | [--fix|-f]\n");
         return;
     }
-    (void)fix;   /* 64 位 fsck 当前仅只读检查；--fix 预留 */
     if (!ext2_64_is_mounted()) {
         vga_puts(" fsck: no ext2 disk available (skipped)\n");
         return;
@@ -536,11 +536,26 @@ static void cmd_admin_fsck(char *args)
         vga_puts(" fsck: cannot access superblock\n");
         return;
     }
+    int fix_rc = 0;
+    if (fix) {
+        /* 只做安全修复：按位图重算超级块 free 计数。inode/目录损坏
+         * 不在自动修复范围，仍由下面的只读检查报 ISSUES。 */
+        fix_rc = ext2_64_recount_free();
+        if (fix_rc == 1) {
+            vga_puts(" [FSCK-FIX] corrected superblock free counts (synced)\n");
+        } else if (fix_rc == 0) {
+            vga_puts(" [FSCK-FIX] free counts already consistent\n");
+        } else {
+            vga_puts(" [FSCK-FIX] skipped - free-count repair unsupported or I/O failed\n");
+        }
+    }
     int rc = ext2_fsck_run(sb, gdt);
     vga_puts(" [FSCK] RESULT: ");
     if (rc == 0)     vga_puts("CLEAN\n");
     else if (rc > 0) vga_puts("ISSUES\n");
     else             vga_puts("ERROR\n");
+    if (fix && rc > 0)
+        vga_puts(" [FSCK-FIX] remaining issues need manual repair (not auto-fixed)\n");
 }
 
 static void cmd_admin_mkfs(char *args)

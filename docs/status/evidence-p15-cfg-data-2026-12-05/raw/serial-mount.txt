@@ -57,7 +57,7 @@ Yes
 [x86_64] NXE (No-Execute Enable) enabled
 [INIT] Enabling FPU/SSE...
 [x86_64] FPU/SSE enabled
-[BOOT] cores cycles=0x1D2DB26
+[BOOT] cores cycles=0x1C812E6
 [BOOT] cores
 [INIT] phase:  cores subsystem 
 [INIT] Initializing physical memory manager (2GB max)...
@@ -103,7 +103,7 @@ Yes
 [VMM64] CR3 loaded: 0x2964000
 [OK] Switched to kernel page tables
 [BOOT] step3 done (paging)
-[BOOT] hw_driver cycles=0x518925E
+[BOOT] hw_driver cycles=0x53409E4
 [BOOT] hw_driver
 [INIT] phase:  HW driver 
 [INIT] Early IDT (crash-safe)...
@@ -152,11 +152,11 @@ Yes
 [ACPI] IRQ override: ISA IRQ0xB -> GSI0xB
 [ACPI] Total CPUs found: 0x1
 [ACPI] HPET table present at 0x3FFE189E len=0x38 base=0xFED00000
-[SMP] Using ACPI MADT, CPU count: 0x1[SMP] BSP APIC ID: 0x0[SMP] Copying trampoline...
-[SMP] trampoline_size=0x126[SMP] memcpy done
+[SMP] Using ACPI MADT, CPU count: 0x1[SMP] BSP APIC ID: 0x0[SMP] Copying trampoline...
+[SMP] trampoline_size=0x126[SMP] memcpy done
 [SMP] AP trampoline copied to 0x8000 (0x126 bytes)
-[APIC] timer calibrated: tick_hz=0x3BA9732 ICR=0xF460 src=HPET
-[HPET] primary tick armed: timers=0x3 period_ticks=0x186A0 gsi=0x10 route=0x10 intcap=0x4 vec=0x42 rc=0x0
+[APIC] timer calibrated: tick_hz=0x3BA49C6 ICR=0xF44C src=HPET
+[HPET] primary tick armed: timers=0x3 period_ticks=0x186A0 gsi=0x10 route=0x10 intcap=0x4 vec=0x42 rc=0x0
 [SMP] BSP APIC timer enabled
 [SMP] Initialization complete, 0x1 CPUs online
 [OK] SMP done
@@ -165,19 +165,19 @@ Yes
 [INIT] 64-bit IDT ready (early install)
 [INIT] Initializing 64-bit syscall...
 [SYSCALL64] Initializing 64-bit syscall...
-[SYSCALL64] percpu=0x00000000002B9A40 kstack=0x000000000025F6D0 msr_gsbase=00000000002B9A40
-[SYSCALL64] Syscall initialized (STAR/LSTAR/CSTAR/SFMASK/GS)
+[SYSCALL64] percpu=0x00000000002B9A40 kstack=0x000000000025F6D0 msr_gsbase=00000000002B9A40
+[SYSCALL64] Syscall initialized (STAR/LSTAR/CSTAR/SFMASK/GS)
 [SYSCALL64] Entry point: 0x00000000001001B
-��������#[COMPATG] linux_map selftest PASS entries=0x67 bad=0x0
+��������'�#[COMPATG] linux_map selftest PASS entries=0x67 bad=0x0
 [SYSCALL64] Full syscall interface initialized
 [SYSCALL64] Testing syscall...
 [SYSCALL64] PID: 1
 [SYSCALL64] Test complete
-[BOOT] security cycles=0x4CE5A4AE
+[BOOT] security cycles=0x4E1A6100
 [BOOT] security
 [INIT] phase:  security encryption 
-[ELF64] ELF64 loader initialized
-[INIT] Initializing 64-bit IDE driver...
+[ELF64] ELF64 loader initialized
+[INIT] Initializing 64-bit IDE driver...
 [IDE64] Initializing IDE controller...
 [IDE64] Drive ready
 [IDE64] IDE controller initialized
@@ -194,10 +194,10 @@ Yes
 [INIT] Early AHCI/SATA init...
 [AHCI64] Initializing SATA host adapter...
 [AHCI64] No AHCI controller found
-[BOOT] fs cycles=0x672C30C4
-[BOOT] fs
+[BOOT] fs cycles=0x68630E62
+[BOOT] fs
 [INIT] phase:  fs 
-[INIT] Initializing 64-bit ext2 filesystem...
+[INIT] Initializing 64-bit ext2 filesystem...
 [EXT2_64] Initializing ext2 filesystem...
 [EXT2_64] Trying IDE master drive
 [EXT2_64] ext2 found on master drive
@@ -205,8 +205,8 @@ Yes
 [EXT2_64] GDT block=0x1
 [EXT2_64] GDT loaded, inodes_per_group=0x7000
 [EXT2_64] Root inode OK, size=0x1000
-[EXT2_64] Root directory contents:
-0x0 rec=0xC nlen=0x1
+[EXT2_64] Root directory contents:
+0x0 rec=0xC nlen=0x1
   ./
 0xC rec=0xC nlen=0x2
   ../
@@ -215,8 +215,8 @@ Yes
 0x2C rec=0x10 nlen=0x5
   fonts/
 0x3C rec=0xC nlen=0x3
-  usr/
-0x48 rec=0xC nlen=0x3
+  usr/
+0x48 rec=0xC nlen=0x3
   etc/
 0x54 rec=0x10 nlen=0x7
   drivers/
@@ -225,9 +225,9 @@ Yes
 0x70 rec=0xC nlen=0x3
   bin/
 0x7C rec=0xC nlen=0x3
-  lib/
+  lib/
 0x88 rec=0x10 nlen=0x5
-  lib64/
+  lib64/
 0x98 rec=0x18 nlen=0xE
   test_write.txt
 0xB0 rec=0x10 nlen=0x7
@@ -236,8 +236,8 @@ Yes
   hepu_events.log
 0xD8 rec=0xF28 nlen=0x5
   s4dir/
-[OK] ext2 filesystem mounted
-[EXT2_64] Failed to read /hello.txt
+[OK] ext2 filesystem mounted
+[EXT2_64] Failed to read /hello.txt
 [EXT2_64] Write /test_write.txt (0x21 bytes)
 [EXT2_64] Verify read: HepuOS 64-bit ext2 write test OK!
 [CONFORM64] read_c32=MISSING
@@ -251,32 +251,32 @@ Yes
 [PARTS] P0x2 type=0x83 lba=0x733C0 sz=0x4000 ext2=0x1
 [PARTS] P0x3 type=0x83 lba=0x77434 sz=0x7530 ext2=0x1
 [PARTS] P0x4 type=0x83 lba=0x7EB58 sz=0x1388 ext2=0x1
-[MOUNT] P0x2 = /cfg (��������������)
-[MOUNT] P0x3 = /data (����������)
+[MOUNT] P0x2 = /cfg (����������������)
+[MOUNT] P0x3 = /data (自��������)
 [MOUNT] P0x4 = /part
 [MOUNT-OK] P0x2 rc=0x0 mounted
-[MOUNT-OK] P0x3 rc=0x0 mounted
+[MOUNT-OK] P0x3 rc=0x0 mounted
 [MOUNT-OK] P0x4 rc=0x0 mounted
 [S4] fs selftest begin
 [S4] mkdir PASS
 [S4] write-read PASS
-[S4] getdents-nonroot PASS
+[S4] getdents-nonroot PASS
 [S4] fs selftest PASS
 [S4] result=0x1
-[MEMPRESS] Phys free=0x3D670000 KHEAP used=0xA5830/0x2000000 cache=0xA slots pressure=0x0
+[MEMPRESS] Phys free=0x3D670000 KHEAP used=0xA5830/0x2000000 cache=0xA slots pressure=0x0
 [INIT] Initializing 64-bit RTL8139 network...
 [RTL8139] Initializing...
 [PCI64] enumerate count=0x5
 [PCI64] bus=0x0 dev=0x0 func=0x0 vend=0x8086 devid=0x1237 class=0x6/0x0/0x0 hdr=0x0 bar0=0x0
-[PCI64] bus=0x0 dev=0x1 func=0x0 vend=0x8086 devid=0x7000 class=0x6/0x1/0x0 hdr=0x80 bar0=0x0
-[PCI64] bus=0x0 dev=0x1 func=0x1 vend=0x8086 devid=0x7010 class=0x1/0x1/0x80 hdr=0x0 bar0=0x0
+[PCI64] bus=0x0 dev=0x1 func=0x0 vend=0x8086 devid=0x7000 class=0x6/0x1/0x0 hdr=0x80 bar0=0x0
+[PCI64] bus=0x0 dev=0x1 func=0x1 vend=0x8086 devid=0x7010 class=0x1/0x1/0x80 hdr=0x0 bar0=0x0
 [PCI64] bus=0x0 dev=0x1 func=0x3 vend=0x8086 devid=0x7113 class=0x6/0x80/0x0 hdr=0x0 bar0=0x0
 [PCI64] bus=0x0 dev=0x2 func=0x0 vend=0x1234 devid=0x1111 class=0x3/0x0/0x0 hdr=0x0 bar0=0xFD000000
 [RTL8139] Device not found
-[INIT] Initializing 64-bit graphics (VBE)...
+[INIT] Initializing 64-bit graphics (VBE)...
 [GFX64] bochs dispi 1920x1080x32
 [GFX64] Mode set: 0x780x0x438x0x20 pitch=0x1E00 fb=0xFD000000
-[GFX64] Initializing graphics subsystem...
+[GFX64] Initializing graphics subsystem...
 [TTF64] Font loaded: 0x89 glyphs, 0x800 units/em
 [GFX64] TrueType font loaded (DejaVuSans subset)
 [TTF64] CJK font loaded: 0x30C glyphs
@@ -286,10 +286,10 @@ Yes
 [CSPRNG] CSPRNG init (V7.75 multi-source entropy)
 [CSPRNG] algo: ChaCha20, reseed interval: 1000000
 [CSPRNG] entropy sources: RDRAND=0 RDTSC=1 MEM=1 STACK=1
-[BOOT] net cycles=0xDF7A7888
+[BOOT] net cycles=0xE4F9B9EE
 [BOOT] net
 [INIT] phase:  net proto 
-[INIT] Initializing 64-bit network stack...
+[INIT] Initializing 64-bit network stack...
 [NET64] Initializing network stack...
 [ETH64] Initializing ethernet driver...
 [ETH64] Using default MAC: 00:1A:36:5D:A7:C9
@@ -306,7 +306,7 @@ Yes
 [DNS64] DNS resolver initialized
 [INIT] Initializing 64-bit HTTP client...
 [HTTP64] HTTP client initialized
-[BOOT] sys_service cycles=0xE0921AAA
+[BOOT] sys_service cycles=0xE6118348
 [BOOT] sys_service
 [INIT] phase:  system service 
 [INIT] Initializing 64-bit process manager...
@@ -351,7 +351,7 @@ Yes
 [SERVICES] desktop monitor components initialized
 [INIT] Initializing Hepu Desktop extras...
 [LOCK] Screen lock initialized
-[ANIM] Animation system initialized
+[ANIM] Animation system initialized
 [THEME] Theme engine initialized, themes: 3
 [PLUGIN] Plugin system initialized
 [DRV] Registered: IDE (ID=0)
@@ -391,7 +391,7 @@ Yes
 [INIT] Initializing 64-bit RTC...
 [RTC64] Initializing Real Time Clock...
 [RTC64] RTC initialized
-[RTC64] Current time: 0x7EA-0xC-0x5 0x12:0x19:0x11
+[RTC64] Current time: 0x7EA-0xC-0x5 0x12:0x31:0x3
 [AUTH] No account yet (first boot)
 
 [HepuOS] First boot detected, setup wizard pending...
@@ -404,7 +404,7 @@ Yes
   64-bit Kernel Initialization Complete!
   Starting Shell...
 ========================================
-[BOOT] app_framework cycles=0xE8F33DFC
+[BOOT] app_framework cycles=0xEEBDB8A0
 [BOOT] app_framework
 [INIT] phase:  app framework 
 [GFX64] bochs dispi 1920x1080x32
@@ -418,14 +418,14 @@ Yes
 [DESKTOP64] Desktop initialized: 1920x1080
 [INIT] Desktop environment ready
 [LUA64] selftest start
-hepu lua Lua 5.4
+hepu lua Lua 5.4
 sum(1..100)=5050
 sqrt2=1.414213
 table=1,4,9,16,25
 acc=66666.6666
 [LUA64] selftest result: ok
-[HPET] tick��账 kernel_tick=0x157 hpet_tick=0x19
-[EVENT] saved to /hepu_events.log
+[HPET] tick���账 kernel_tick=0x15A hpet_tick=0x19
+[EVENT] saved to /hepu_events.log
 [RSA] sig verify init 
 [RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
 [ECDHE] ECDHE init 
@@ -463,7 +463,7 @@ It uses syscall instruction to request
 kernel services.
 
 PID: 100
-System time: 1796495117
+System time: 1796496543
 
 System calls tested:
   - write (fd=1, stdout)
@@ -491,7 +491,7 @@ User mode application completed.
 [UPROC] pid=100 slot=0 active=1
 [USER64] Switching to user process /bin/sec_test.elf (CR3=0x00000000029A3000)
 SEC-OK valid user write
-valid    write ret=24 (expect 24)
+valid    write ret=24 (expect 24)
 [SECURITY] copy_from_user: invalid user address 0x...
 kernel   write ret=- (expect -1)
 [SECURITY] copy_from_user: invalid user address 0x...
@@ -554,8 +554,8 @@ PID PPID STATE PRI PAGES NAME
 [USER64] exec: process created (PID=100)
 [UPROC] pid=100 slot=0 active=1
 [USER64] Switching to user process /bin/comptest.elf (CR3=0x00000000029A3000)
-pid=100 uid=0 euid=0 gid=0 egid=0
-clock_gettime ret=0 sec=1796495118 nsec=0
+pid=100 uid=0 euid=0 gid=0 egid=0
+clock_gettime ret=0 sec=1796496544 nsec=0
 OK
 
 [SYSCALL64] Process exited with code 0
@@ -572,7 +572,7 @@ Type 'help' for commands.
 [DBG] kbd_irq=0x3
 hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ [DHCP64] Sending Discover...
 [DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
-hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ exec /bin/vfs_test64.elf[EXEC] Loading /bin/vfs_test64.elf
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$  exec /bin/vfs_test64.elf[EXEC] Loading /bin/vfs_test64.elf
 [USER64] exec: /bin/vfs_test64.elf
 [USER64] exec: read 7008 bytes
 [USER64] exec: entry=0x00000000400001A0
@@ -615,8 +615,8 @@ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hep
 [USER64] User process exiting, returning to kernel...
 [USER64] Returned to kernel from user mode
 [UPROC] exec path=/bin/vfs_test64.elf rc=100
-hepu@os:~$ mkdir /mnt2Created directory: /mnt2
-hepu@os:~$ exec /bin/p15_mount_test.elf[EXEC] Loading /bin/p15_mount_test.elf
+hepu@os:~$  mkdir /mnt2Created directory: /mnt2
+hepu@os:~$  exec /bin/p15_mount_test.elf[EXEC] Loading /bin/p15_mount_test.elf
 [USER64] exec: /bin/p15_mount_test.elf
 [USER64] exec: read 5888 bytes
 [USER64] exec: entry=0x00000000400001A0
@@ -642,18 +642,18 @@ hepu@os:~$ exec /bin/p15_mount_test.elf[EXEC] Loading /bin/p15_mount_test.elf
 [USER64] User process exiting, returning to kernel...
 [USER64] Returned to kernel from user mode
 [UPROC] exec path=/bin/p15_mount_test.elf rc=100
-hepu@os:~$ mkdir /mnt4Created directory: /mnt4
-hepu@os:~$ mkfs hd0p4 mkfs: 'hd0p4' formatted ext2 HEPU_P4 (5000 sectors, lba=519000)
-hepu@os:~$ mount hd0p4 /mnt4 mount: 'hd0p4' -> '/mnt4' OK
-hepu@os:~$ write /mnt4/p4.txt P4_MKFS_OKWrote 10 bytes to /mnt4/p4.txt
-hepu@os:~$ cat /mnt4/p4.txtP4_MKFS_OK
-hepu@os:~$ mkfs partition4 mkfs: refused - 'partition4' is mounted
-hepu@os:~$ umount /mnt4 umount: '/mnt4' OK
-hepu@os:~$ mkdir /mntCreated directory: /mnt
-hepu@os:~$ mount hd0p2 /mnt mount: 'hd0p2' -> '/mnt' OK
-hepu@os:~$ ls /mntp15/
+hepu@os:~$  mkdir /mnt4Created directory: /mnt4
+hepu@os:~$  mkfs hd0p4 mkfs: 'hd0p4' formatted ext2 HEPU_P4 (5000 sectors, lba=519000)
+hepu@os:~$  mount hd0p4 /mnt4 mount: 'hd0p4' -> '/mnt4' OK
+hepu@os:~$  write /mnt4/p4.txt P4_MKFS_OKWrote 10 bytes to /mnt4/p4.txt
+hepu@os:~$  cat /mnt4/p4.txtP4_MKFS_OK
+hepu@os:~$  mkfs partition4 mkfs: refused - 'partition4' is mounted
+hepu@os:~$  umount /mnt4 umount: '/mnt4' OK
+hepu@os:~$  mkdir /mntCreated directory: /mnt
+hepu@os:~$  mount hd0p2 /mnt mount: 'hd0p2' -> '/mnt' OK
+hepu@os:~$  ls /mntp15/
 mntprobe/
-hepu@os:~$ ls /lost+found/
+hepu@os:~$  ls /lost+found/
 fonts/
 usr/
 etc/
@@ -668,13 +668,13 @@ hepu_events.log
 s4dir/
 mnt2/
 mnt4/
-hepu@os:~$ cat /mnt/mntprobe/only.txtMNT_ONLY_2026
-hepu@os:~$ cat /mnt/p15/keep.txtCFG_KEEP_2026
-hepu@os:~$ umount /mnt umount: '/mnt' OK
-hepu@os:~$ mkfs hd0p2 mkfs: refused - hd0p2 is the system /cfg partition
-hepu@os:~$ mount DEVICE       MOUNTPOINT  SOURCE
+hepu@os:~$  cat /mnt/mntprobe/only.txtMNT_ONLY_2026
+hepu@os:~$  cat /mnt/p15/keep.txtCFG_KEEP_2026
+hepu@os:~$  umount /mnt umount: '/mnt' OK
+hepu@os:~$  mkfs hd0p2 mkfs: refused - hd0p2 is the system /cfg partition
+hepu@os:~$  mount DEVICE       MOUNTPOINT  SOURCE
   hd0p1  /  boot
-hepu@os:~$ mount hd0p3 /mnt mount: 'hd0p3' -> '/mnt' OK
-hepu@os:~$ cat /mnt/p15/free.txtDATA_FREE_2026
-hepu@os:~$ umount /mnt umount: '/mnt' OK
+hepu@os:~$  mount hd0p3 /mnt mount: 'hd0p3' -> '/mnt' OK
+hepu@os:~$  cat /mnt/p15/free.txtDATA_FREE_2026
+hepu@os:~$  umount /mnt umount: '/mnt' OK
 hepu@os:~$ 

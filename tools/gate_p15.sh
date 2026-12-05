@@ -97,5 +97,11 @@ extract_part data 488500 30000 "$WORK/data-check.part"
 e2fsck -fn "$WORK/cfg-check.part" 2>&1 | tee "$EVID/e2fsck-check-cfg.txt"
 e2fsck -fn "$WORK/data-check.part" 2>&1 | tee "$EVID/e2fsck-check-data.txt"
 
-(cd "$WORK" && sha256sum p15-3part.img cfg-check.part data-check.part p4-mkfs.part) > "$EVID/sha256.txt"
-echo "P15: PASS (cfg persistence + data write + host e2fsck)"
+echo "[p15] phase fsck --fix (P1 free count deliberately corrupted by driver)"
+python3 "$ROOT/tools/regress/p15_cfg_data.py" "$IMG" "$WORK/fsck" fsck | tee "$EVID/fsck-fix.txt"
+cp "$WORK/fsck/serial.txt" "$EVID/serial-fsck-fix.txt"
+extract_part p1 13000 458752 "$WORK/p1-fsckfix.part"
+e2fsck -fn "$WORK/p1-fsckfix.part" 2>&1 | tee "$EVID/e2fsck-fsckfix-p1.txt"
+
+(cd "$WORK" && sha256sum p15-3part.img cfg-check.part data-check.part p4-mkfs.part p1-fsckfix.part) > "$EVID/sha256.txt"
+echo "P15: PASS (cfg persistence + data write + fsck --fix + host e2fsck)"

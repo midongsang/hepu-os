@@ -8,6 +8,7 @@
 """
 import os
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -126,9 +127,22 @@ def main():
         print(__doc__)
         return 2
     img, work, phase = sys.argv[1], sys.argv[2], sys.argv[3]
-    if phase not in ("create", "check", "mount"):
-        raise SystemExit("phase must be create|check|mount")
+    if phase not in ("create", "check", "mount", "fsck"):
+        raise SystemExit("phase must be create|check|mount|fsck")
     os.makedirs(work, exist_ok=True)
+    if phase == "fsck":
+        # 故意把 P1 ext2 超级块的 s_free_blocks_count 改大 13，验证内核
+        # fsck --fix 能按位图重算并写回；只改计数，不动数据块。
+        with open(img, "r+b") as f:
+            f.seek(446)
+            p1 = f.read(16)
+            lba = struct.unpack("<I", p1[8:12])[0]
+            sb_off = lba * 512 + 1024
+            f.seek(sb_off + 12)
+            old = struct.unpack("<I", f.read(4))[0]
+            f.seek(sb_off + 12)
+            f.write(struct.pack("<I", old + 13))
+        print("[p15] corrupted P1 s_free_blocks_count: %d -> %d" % (old, old + 13))
     serial_path = os.path.join(work, "serial.sock")
     monitor_path = os.path.join(work, "monitor.sock")
     qemu_log = open(os.path.join(work, "qemu.log"), "wb")
@@ -163,10 +177,13 @@ def main():
 
         def run(cmd):
             mark = serial.mark()
-            # 串口 shell 逐字符读 UART ring；整行灌入会丢字符。
+            # 串口 shell 逐字符读 UART ring；整行灌入会丢字符。启动后
+            # 首次注入偶尔丢命令首字符，先发一个空格填充（shell 会忽略）。
+            serial.send(" ")
+            time.sleep(0.05)
             for ch in cmd:
                 serial.send(ch)
-                time.sleep(0.01)
+                time.sleep(0.02)
             serial.send("\r")
             deadline = time.time() + 20
             while time.time() < deadline:
@@ -201,6 +218,13 @@ def main():
                 "write /cfg/p15/cfg2.txt CFG_REBOOT_OK",
                 "cat /cfg/p15/cfg2.txt",
             ]
+        elif phase == "fsck":
+            cmds = [
+                "fsck --fix",
+                "fsck --fix",
+                "cat /cfg/p15/keep.txt",
+                "cat /data/p15/free.txt",
+            ]
         else:  # mount: P2/P3 通过 VFS 别名挂到 /mnt，不依赖 /cfg//data 前缀
             cmds = [
                 "exec /bin/vfs_test64.elf",
@@ -227,9 +251,10 @@ def main():
                 "umount /mnt",
             ]
 
-        for c in cmds:
-            outputs[c] = run(c)
-            print("--- %s\n%s" % (c, outputs[c]))
+        for i, c in enumerate(cmds):
+            key = c if c not in outputs else "%s#%d" % (c, i)
+            outputs[key] = run(c)
+            print("--- %s\n%s" % (key, outputs[key]))
 
         boot = serial.text
         for needle in ("[MKFS] P0x2 (HEPU_CFG) rc=0x0",
@@ -239,7 +264,14 @@ def main():
             if needle not in boot and phase == "create":
                 raise AssertionError("missing boot marker: %s" % needle)
 
-        if phase == "create":
+        if phase == "fsck":
+            assert "corrected superblock free counts" in outputs["fsck --fix"]
+            assert "[FSCK] RESULT: CLEAN" in outputs["fsck --fix"]
+            # 第二次应幂等：不再改写，只报一致。
+            assert "free counts already consistent" in outputs["fsck --fix#1"]
+            assert outputs["cat /cfg/p15/keep.txt"] == "CFG_KEEP_2026"
+            assert outputs["cat /data/p15/free.txt"] == "DATA_FREE_2026"
+        elif phase == "create":
             assert "Created directory" in outputs["mkdir /cfg/p15"]
             assert "Created directory" in outputs["mkdir /cfg/mntprobe"]
             assert "Wrote 13 bytes" in outputs["write /cfg/mntprobe/only.txt MNT_ONLY_2026"]

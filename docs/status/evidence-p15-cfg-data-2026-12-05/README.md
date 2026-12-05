@@ -2,7 +2,7 @@
 
 ## 结论
 
-三分区目标盘首次启动时，P2（`HEPU_CFG`）与 P3（`HEPU_DATA`）自动 mkfs，
+四分区目标盘首次启动时，P2（`HEPU_CFG`）与 P3（`HEPU_DATA`）自动 mkfs，
 挂载为 `/cfg`、`/data`；目录创建、直接 `write` 新建文件、`cat`、`stat` 均通过。
 同一镜像重启后：
 
@@ -120,6 +120,35 @@ HEPU_P4: 11/8192 files (0.0% non-contiguous), 262/625 blocks
 
 详见 `raw/e2fsck-p4.txt` 与 `docs/status/evidence-open08-mkfs-2026-12-05/`。
 
+## 64 位 `fsck --fix`（安全子集）
+
+在 check 阶段之后，驱动把 P1 根 ext2 的 `s_free_blocks_count` 故意改大 13，
+启动客户机执行 `fsck --fix`。内核按块位图/inode 位图重算空闲计数并写回
+超级块，只修计数漂移，不移动或删除任何数据块/inode：
+
+```text
+[FSCK64] free blocks count 0xC704 -> 0xC6F7
+ [FSCK-FIX] corrected superblock free counts (synced)
+ [FSCK] RESULT: CLEAN
+```
+
+紧接着第二次 `fsck --fix` 幂等，不再写盘：
+
+```text
+ [FSCK-FIX] free counts already consistent
+```
+
+修复后 `/cfg`、`/data` 文件仍可读（`CFG_KEEP_2026`、`DATA_FREE_2026`），
+host `e2fsck -fn` 对 P1 切片输出：
+
+```text
+HEPU_ROOT: 102/57344 files (0.0% non-contiguous), 6409/57344 blocks
+```
+
+完整输出见 `raw/fsck-fix.txt`、`raw/serial-fsck-fix.txt`、
+`raw/e2fsck-fsckfix-p1.txt`。边界：只修 free 计数；inode/目录损坏仍报
+`ISSUES` 并提示需手工修复，不自动删除或改写 inode。
+
 ## 根因与修复
 
 ### 1. `mkdir` 双重路径解析
@@ -205,11 +234,12 @@ GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)
 - `raw/create.txt`：create 阶段驱动 stdout，末尾 `P15 PHASE create PASS`
 - `raw/mount.txt`：OPEN-08 追加的 VFS 多实例挂载阶段，末尾 `P15 PHASE mount PASS`
 - `raw/check.txt`：check 阶段驱动 stdout，末尾 `P15 PHASE check PASS`
-- `raw/serial-create.txt` / `raw/serial-check.txt`：完整串口，含 `[MKFS]`、
-  `[MOUNT-OK]` 和所有命令输出
+- `raw/fsck-fix.txt`：fsck 阶段驱动 stdout，含故意损坏与修复输出
+- `raw/serial-create.txt` / `raw/serial-check.txt` / `raw/serial-fsck-fix.txt`：
+  完整串口，含 `[MKFS]`、`[MOUNT-OK]`、`[FSCK-FIX]` 和所有命令输出
 - `raw/serial-mount.txt`：OPEN-08 挂载阶段完整串口，含 `[VFS] RESULT: PASS`
-- `raw/e2fsck-*.txt`：host e2fsck 完整输出（含 P4 的 `e2fsck-p4.txt`）
-- `raw/sha256.txt`：整盘与 P2/P3/P4 切片哈希
+- `raw/e2fsck-*.txt`：host e2fsck 完整输出（含 P4 与 P1 fsck 修复切片）
+- `raw/sha256.txt`：整盘与 P1/P2/P3/P4 切片哈希
 - `gate1.txt` / `gate2.txt` / `gate3.txt`：三次完整 `gate64` 日志
 - `gate-ktest.txt`：三次 `shell-up` 的 KUnit 结果摘录
 
@@ -219,6 +249,8 @@ GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)
 build_x86_64/p15/p15-3part.img
 build_x86_64/p15/cfg-check.part
 build_x86_64/p15/data-check.part
+build_x86_64/p15/p4-mkfs.part
+build_x86_64/p15/p1-fsckfix.part
 ```
 
 ## 边界
@@ -227,6 +259,7 @@ build_x86_64/p15/data-check.part
   生成的分区路径；二者尚未对齐验证。
 - 默认 `gate64` 使用单分区镜像，没有 P2/P3，不能替代本项；P1-5 用独立
   `tools/gate_p15.sh` 与三分区镜像取证。
-- 本项不等价于完整 OPEN-08：第二 ext2 实例、内核内 mkfs、64 位 `fsck --fix`、
-  64 位 busy 判定、多用户/组模型仍未闭环。
+- 本项不等价于完整 OPEN-08：第二 ext2 实例、内核内 mkfs、64 位 busy 判定与
+  64 位 `fsck --fix` 的 free 计数子集已闭环；`fsck --fix` 的 inode/目录自动
+  修复与多用户/组模型仍未闭环。
 - `ext2_update_used_dirs()` 当前只在建目录时递增；删除目录是否递减未验证。
