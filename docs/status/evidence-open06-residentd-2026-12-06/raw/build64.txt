@@ -1,0 +1,6 @@
+$ make -C kernel/arch/x86_64 -j4
+exit 0 (no warnings)
+
+kernel bin bytes: 1345496
+partition limit bytes: 1376256
+margin bytes: 30760

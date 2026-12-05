@@ -1,0 +1,1 @@
+RESIDENT-SERVICE: PASS (SMP1 refusal code=-3, shell alive)

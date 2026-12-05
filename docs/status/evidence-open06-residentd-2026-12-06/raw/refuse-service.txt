@@ -1,0 +1,5 @@
+ service start residentd[SERVICES] start: residentd
+[SERVICES] start failed: residentd(code=-3)
+[SERVICES] give up: residentd after 1 failures
+[SVC] start residentd: failed (rc=-1)
+hepu@os:~$  echo shell-aliveshell-alivehepu@os:~$ 

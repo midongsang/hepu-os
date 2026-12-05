@@ -127,6 +127,9 @@ int services_gui_refresh(void);
 /* 注册 heartbeat：把已有 kbeat 内核线程纳入服务监督，pid 由调用者传入。 */
 int services_register_heartbeat(int pid);
 
+/* OPEN-06：注册 AP 常驻用户态 daemon（手动启动，非 STUB）。 */
+int services_register_resident(void);
+
 /* 更新服务当前 pid（启动函数在恢复路径重建线程后调用）。 */
 int services_set_pid(const char *name, int pid);
 

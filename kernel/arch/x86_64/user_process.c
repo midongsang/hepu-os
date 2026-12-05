@@ -140,6 +140,7 @@ typedef struct {
     int fork_child;
     int parent_user_slot;
     int proc64_slot;
+    int owner_cpu;             /* OPEN-06: 当前进入用户态的核；-1=未运行 */
 } user_process_t;
 
 #define MAX_USER_PROCS 8
@@ -214,6 +215,32 @@ int user_process_current_slot(void)
             return sidx;
     }
     return g_current_user_proc[user_cpu_index()];
+}
+
+/* OPEN-06: 按 ELF 路径查活动用户进程 pid；找不到返回 -1。
+ * 服务停止路径需要知道 AP 上 resident 的实际用户 PID，不能只看内核线程。 */
+int user_process_pid_by_name(const char *path)
+{
+    if (!path) return -1;
+    for (int i = 0; i < MAX_USER_PROCS; i++) {
+        if (!user_procs[i].active) continue;
+        int k = 0;
+        while (path[k] && k < 31 && user_procs[i].name[k] == path[k]) k++;
+        if (k < 31 && path[k] == 0 && user_procs[i].name[k] == 0)
+            return user_procs[i].pid;
+    }
+    return -1;
+}
+
+/* OPEN-06: 查询用户进程当前 owner CPU；-1 表示尚未进入用户态/已退出。
+ * 服务 start 用它跨过“active 已置位但还没切 CR3”的窗口。 */
+int user_process_owner_cpu(int pid)
+{
+    for (int i = 0; i < MAX_USER_PROCS; i++) {
+        if (user_procs[i].active && user_procs[i].pid == pid)
+            return user_procs[i].owner_cpu;
+    }
+    return -1;
 }
 
 /* 兼容原有大量直接读 current_user_proc 的函数；写路径统一走
@@ -840,6 +867,7 @@ void user_process_init(void)
     for (int i = 0; i < MAX_USER_PROCS; i++) {
         user_procs[i].active = 0;
         user_procs[i].pid = -1;
+        user_procs[i].owner_cpu = -1;
     }
     for (int i = 0; i < 16; i++) {
         g_active_proc64[i] = -1;
@@ -2542,6 +2570,7 @@ int user_process_switch_impl(int pid, uint64_t saved_rsp)
     uint32_t cpu = user_cpu_index();
     g_current_user_proc[cpu] = idx;
     user_process_t *proc = &user_procs[idx];
+    proc->owner_cpu = (int)cpu;
     extern uint64_t g_kernel_tick64;
     proc->start_tick = g_kernel_tick64;
 
@@ -3029,6 +3058,7 @@ static void user_process_release(int idx)
         proc->active = 0;          /* SB-10: 放槽与 current 复位同在锁内 */
         proc->kill_requested = 0;
         proc->stdin_waiting = 0;
+        proc->owner_cpu = -1;
         if (current_user_proc == idx) {
             g_current_user_proc[user_cpu_index()] = -1;
         }
@@ -3227,6 +3257,28 @@ int user_process_kill(int pid)
     if (!user_proc_initialized) return -1;
     for (int i = 0; i < MAX_USER_PROCS; i++) {
         if (user_procs[i].active && user_procs[i].pid == pid) {
+            /* OPEN-06: 目标在另一核用户态时，不能按“非当前进程”直接释放页表；
+             * 只登记 kill_requested，由目标核的下一次 IRQ 截获并走强制退出。 */
+            if (user_procs[i].owner_cpu >= 0 &&
+                user_procs[i].owner_cpu != (int)user_cpu_index()) {
+                user_procs[i].kill_requested = 1;
+                vga_puts("[USER64] Cross-CPU kill requested for PID ");
+                vga_put_hex(pid);
+                vga_puts(" (owner=");
+                vga_put_hex((uint64_t)user_procs[i].owner_cpu);
+                vga_puts(")\n");
+                return 0;
+            }
+            /* active 已置位但 owner 还没落核：用户进程正在 switch 前的
+             * 窗口里，直接 release 会把它即将使用的页表拆掉。登记请求，
+             * 等它进入用户态后的 IRQ/清理路径处理。 */
+            if (user_procs[i].owner_cpu < 0) {
+                user_procs[i].kill_requested = 1;
+                vga_puts("[USER64] Kill requested for pending PID ");
+                vga_put_hex(pid);
+                vga_puts("\n");
+                return 0;
+            }
             if (user_process_in_user_mode() && current_user_proc == i) {
                 /* 正在运行：请求强制终止，等IRQ截获 */
                 user_procs[i].kill_requested = 1;
