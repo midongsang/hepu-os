@@ -672,15 +672,14 @@ static void residentd_entry(void)
     vga_puts("[RESIDENT] exec returned rc=");
     vga_put_hex((uint64_t)rc);
     vga_puts("\n");
-    for (;;) {
-        if (g_resident_exit_requested) {
-            extern int process64_set_zombie_current(int code);
-            /* 在本线程上下文里把自己从就绪队列摘掉，避免在 BSP 上
-             * process64_kill_pid 只置 ZOMBIE 却留在队列里卡住 AP 调度。 */
-            process64_set_zombie_current(0);
-        }
-        process64_yield();
+    /* 用户 ELF 退出/崩溃后本线程不再有用户上下文，直接自摘成 ZOMBIE。
+     * 旧实现只在 g_resident_exit_requested 时自摘，崩溃后线程留在就绪队列
+     * 空转，监督器再 start 又会叠一个新线程。 */
+    {
+        extern int process64_set_zombie_current(int code);
+        process64_set_zombie_current(0);
     }
+    for (;;) process64_yield();
 }
 
 int resident64_spawn(void)

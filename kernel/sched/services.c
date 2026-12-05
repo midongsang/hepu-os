@@ -812,8 +812,9 @@ int services_register_resident(void)
     def.stop_func = svc_resident_stop;
     def.status_func = svc_resident_status;
     def.enabled = 1;
-    /* 同 boot 重启已打通；仍不自动重建，崩溃恢复留给后续监督策略。 */
-    def.restart_on_failure = 0;
+    /* 同 boot 重启已打通；用户 ELF 退出/崩溃后由 services_monitor 按
+     * 默认 3 次退避重建。手动 stop 仍不触发自动恢复。 */
+    def.restart_on_failure = 1;
     def.stub = 0;
     return services_register(&def);
 }

@@ -1,0 +1,7 @@
+ kill 100[USER64] Cross-CPU kill requested for PID 0x64 (owner=0x1)
+[USER64] User process exiting, returning to kernel...
+kill: pid 100 terminated (sig 15)
+[USER64] Terminated unresponsive process PID hepu@os:~$ 0x64
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/resident.elf rc=100
+[RESIDENT] exec returned rc=0x64

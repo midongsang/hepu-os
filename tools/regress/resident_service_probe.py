@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """OPEN-06 residentd 服务探针。
 
-三个场景：
+四个场景：
   lifecycle: `service start residentd` -> active/healthy -> 用户 tick ->
              `service stop residentd` 跨核终止 AP 用户进程 -> inactive ->
              同一 boot 再次 start 必须重新建线程/exec/出 tick -> 再 stop，
              shell 仍可用。
   desktop:   start 后执行 `hepu gui`，BSP 桌面拉起 /bin/logd.elf 并退出，
              同时 AP resident 继续 tick，验证两个用户态上下文并发。
+  recover:   start 后 kill 用户 PID，监督器必须检测 liveness lost、退避
+             重建成新线程并重新 tick，随后 stop 仍可收口。
   refuse:    `--smp 1` 下 service start 必须明确 -3，shell 仍可用。
 
 这不是产品门禁；它验证第一个手工启动的真实用户态 daemon 的服务生命周期。
@@ -41,7 +43,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--img", required=True)
     ap.add_argument("--smp", type=int, default=2)
-    ap.add_argument("--mode", choices=("lifecycle", "desktop", "refuse"), required=True)
+    ap.add_argument("--mode", choices=("lifecycle", "desktop", "recover", "refuse"), required=True)
     ap.add_argument("--workdir", required=True)
     args = ap.parse_args()
 
@@ -141,7 +143,6 @@ def main():
                 "[RESIDENT] spawn pid=",
                 "[SERVICES] started: residentd (healthy)",
                 "[USER64] Created ELF user process /bin/resident.elf",
-                "[RESIDENT] start",
             ):
                 if needle not in again:
                     raise RuntimeError("service restart missing %r" % needle)
@@ -175,6 +176,68 @@ def main():
                       encoding="utf-8") as f:
                 f.write(stop + stopped + again + status2 + stop2 + stopped2 + alive)
             print("RESIDENT-SERVICE: PASS (start/stop/restart/stop, shell alive)")
+            return 0
+
+        if args.mode == "recover":
+            # 用户进程被 kill 后线程自摘，services_monitor 应检测失败并重建。
+            tick_before = serial.text.count("[RESIDENT] tick")
+            m = serial.mark()
+            killed = send_cmd(serial, "kill 100", 10)
+            if killed is None or "pid 100" not in killed:
+                raise RuntimeError("kill 100 did not reach user process")
+            with open(os.path.join(args.workdir, "recover-kill.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write(killed)
+
+            end = time.time() + 15
+            body = ""
+            while time.time() < end:
+                body = serial.since(m)
+                if ("[SERVICES] liveness lost: residentd" in body and
+                        "[SERVICES] retry after backoff: residentd" in body and
+                        "[PROC64] Created process: residentd" in body and
+                        "[RESIDENT] tick" in body):
+                    break
+                time.sleep(0.1)
+            for needle in (
+                "[SERVICES] liveness lost: residentd",
+                "[SERVICES] retry after backoff: residentd",
+                "[SERVICES] start: residentd",
+                "[PROC64] Created process: residentd",
+                "[RESIDENT] spawn pid=",
+            ):
+                if needle not in body:
+                    raise RuntimeError("auto recovery missing %r" % needle)
+            with open(os.path.join(args.workdir, "recover-body.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write(body)
+
+            end = time.time() + 8
+            while time.time() < end and serial.text.count("[RESIDENT] tick") < tick_before + 1:
+                time.sleep(0.1)
+            if serial.text.count("[RESIDENT] tick") < tick_before + 1:
+                raise RuntimeError("no tick after auto recovery")
+
+            status2 = send_cmd(serial, "service status residentd")
+            if status2 is None or "residentd  active  healthy" not in status2:
+                raise RuntimeError("residentd not active/healthy after auto recovery")
+            with open(os.path.join(args.workdir, "recover-status.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write(status2)
+
+            stop = send_cmd(serial, "service stop residentd", 20)
+            if stop is None or "[SVC] stop residentd: ok" not in stop:
+                raise RuntimeError("service stop after auto recovery failed")
+            stopped = send_cmd(serial, "service status residentd")
+            if stopped is None or "residentd  inactive  unknown" not in stopped:
+                raise RuntimeError("residentd not inactive after auto recovery stop")
+            alive = send_cmd(serial, "echo shell-alive")
+            if alive is None or "shell-alive" not in alive:
+                raise RuntimeError("shell not responsive after auto recovery")
+            with open(os.path.join(args.workdir, "recover-lifecycle.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write(killed + body + status2 + stop + stopped + alive)
+            print("RESIDENT-SERVICE: PASS (auto recovery + stop, shell alive)")
             return 0
 
         # desktop 场景

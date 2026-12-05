@@ -163,6 +163,7 @@ static int shell_read_line(char *buf, int max)
             c = keyboard64_getchar();
         } else {
             net64_poll();
+            { extern void services_monitor_poll(void); services_monitor_poll(); }
             continue;
         }
             if (c == '\n' || c == '\r') {
