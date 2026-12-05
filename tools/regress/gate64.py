@@ -348,6 +348,25 @@ def run_shell(img, smp, workdir):
         if "[WAIT4] RESULT: PASS" not in out:
             return fail("wait4_test failed", serial, qlog.name)
 
+        # P1-5: 64 位 KUnit 放在既有功能探针之后，避免 KUnit 的 socket/heap
+        # 活动改变 swap_test 的页扫描前提。四组硬要求：
+        # syscall / fs(VFS) / time & timer / socket，每组 >=3 用例；
+        # 任何失败都要让 gate 失败，不能只看命令有没有回显。
+        out = kcmd("ktest", 30)
+        if out is None:
+            return fail("ktest timeout", serial, qlog.name)
+        for needle in (
+            "[KTEST64] RESULT: PASS",
+            "cases_failed=0",
+            "[KUNIT] suite:  syscall",
+            "[KUNIT] suite:  fs",
+            "[KUNIT] suite:  time & timer",
+            "[KUNIT] suite:  socket",
+            "all tests passed",
+        ):
+            if needle not in out:
+                return fail("ktest missing %r" % needle, serial, qlog.name)
+
         # 用户 shell：内核 shell 里 exec 后，stdin 走 PS/2，输出仍镜像 COM1。
         m = serial.mark()
         serial.send(" exec /bin/shell.elf\r")
