@@ -1,0 +1,2 @@
+kernel bin size:
+build_x86_64/hepu-kernel64.bin 1345880 bytes
