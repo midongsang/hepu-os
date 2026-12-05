@@ -1216,6 +1216,27 @@ int ext2_64_readlink(const char *path, char *buf, int bufsize)
 }
 
 /* 创建文件 */
+/* 新建目录后同步 GDT 的 used_dirs_count。共享算法的 add_dir_entry 只维护
+ * 父目录 links_count，不碰组描述符；不同步会让 e2fsck 报目录计数错误。 */
+static void ext2_update_used_dirs(uint32_t ino, int delta)
+{
+    if (!ext2_mounted || ino == 0 || ino > ext2_sb.s_inodes_count) return;
+    uint32_t group = (ino - 1) / ext2_sb.s_inodes_per_group;
+    uint32_t gd_block = ext2_sb.s_first_data_block + 1 +
+                        (group * sizeof(ext2_group_desc_t)) / ext2_block_size;
+    uint32_t gd_off = (group * sizeof(ext2_group_desc_t)) % ext2_block_size;
+    uint8_t gdt_buf[EXT2_MAX_BLOCK_SIZE];
+    if (ext2_read_block(gd_block, gdt_buf) != 0) return;
+    ext2_group_desc_t *gd = (ext2_group_desc_t *)(gdt_buf + gd_off);
+    if (delta > 0) {
+        gd->bg_used_dirs_count = (uint16_t)(gd->bg_used_dirs_count + delta);
+    } else if (gd->bg_used_dirs_count > 0) {
+        gd->bg_used_dirs_count = (uint16_t)(gd->bg_used_dirs_count - 1);
+    }
+    ext2_write_block(gd_block, gdt_buf);
+    if (group < ext2_groups_count) ext2_gdt[group].bg_used_dirs_count = gd->bg_used_dirs_count;
+}
+
 static int ext2_create_file(const char *path, uint16_t mode)
 {
     /* 分离目录路径和文件名 */
@@ -1309,6 +1330,7 @@ static int ext2_create_file(const char *path, uint16_t mode)
         return -1;
     }
 
+    if (file_type == 2) ext2_update_used_dirs(new_ino, 1);
     return new_ino;
 }
 
@@ -2311,10 +2333,10 @@ int ext2_64_create_dir(const char *path)
 /* V0.13.40: 新建文件夹 (文件管理器 New Folder 入口) */
 int ext2_64_mkdir_inner(const char *path)
 {
-    /* V0.13.57: 挂载点前缀解析 (/cfg /data) */
-    const char *rpath = ext2_64_resolve_path(path);
-
-    return ext2_64_create_dir(rpath);
+    /* 只解析一次：create_dir_inner 内部会做 /cfg /data 前缀解析。
+     * 旧实现先 resolve 再把去掉前缀的 /p15 交给 create_dir，后者再次解析
+     * 时匹配不到 /cfg 前缀，switch_mount(0) 把目录建到根分区。 */
+    return ext2_64_create_dir_inner(path);
 }
 
 /* SB-14: ext2_64_mkdir 事务级持锁（位图/目录项的「读-改-写」不能跨锁交错） */
@@ -2582,9 +2604,19 @@ int ext2_64_expand_to_partition(uint32_t part_lba, uint32_t part_sectors)
  * 用途: 三区制下 P2(/cfg) P3(/data) 出厂未格式化, 开机自动 mkfs 使其可用
  * 返回: 0=成功, 负=失败
  * ========================================================================== */
-int ext2_64_mkfs(uint32_t part_lba, uint32_t part_sectors, const char *label)
+static int ext2_mkfs_write_sectors(uint32_t lba, uint8_t count, const uint8_t *buffer)
 {
     extern int ide64_write_sectors(uint32_t lba, uint8_t count, const uint8_t *buffer);
+    int rc = -1;
+    for (int attempt = 0; attempt < 3; attempt++) {
+        rc = ide64_write_sectors(lba, count, buffer);
+        if (rc == 0) return 0;
+    }
+    return rc;
+}
+
+static int ext2_64_mkfs_impl(uint32_t part_lba, uint32_t part_sectors, const char *label)
+{
     const uint32_t block_size = 4096;
     const uint32_t bpg = 32768;
     const uint32_t inodes_per_group = 8192;
@@ -2597,8 +2629,12 @@ int ext2_64_mkfs(uint32_t part_lba, uint32_t part_sectors, const char *label)
     if (groups > 512) return -2;   /* GDT 单块容量 */
 
     uint8_t buf[block_size];
-    uint32_t used_meta0 = 2 + it_blocks + 1;   /* 位图1+inode位图1+inode表+根目录1 = 259 */
-    uint32_t used_meta_g = 2 + it_blocks;      /* 位图1+inode位图1+inode表 = 258 */
+    /* 块布局：0=引导+超级块，1=GDT，2=块位图，3=inode位图，
+     * 4..259=inode表(256块)，260=根目录。旧实现少算块0/1，
+     * 把根目录放到258，直接覆盖 inode 表末块，导致 P2/P3 能 mkdir
+     * 但创建文件/写数据失败。 */
+    uint32_t used_meta0 = 4 + it_blocks + 1;   /* 261 */
+    uint32_t used_meta_g = 2 + it_blocks;      /* 组>0: 位图2 + inode表 = 258 */
 
     /* 1. 块0: 引导区 + 超级块(偏移1024) */
     ext2_superblock_t sb;
@@ -2613,7 +2649,8 @@ int ext2_64_mkfs(uint32_t part_lba, uint32_t part_sectors, const char *label)
         free_blocks_total += (gtotal > used) ? (gtotal - used) : 0;
     }
     sb.s_free_blocks_count = (uint32_t)free_blocks_total;
-    sb.s_free_inodes_count = groups * inodes_per_group - 1;   /* 根目录占1 */
+    /* inode 1..10 保留（根目录 inode 2 在保留区内），共占 10 个 */
+    sb.s_free_inodes_count = groups * inodes_per_group - 10;
     sb.s_first_data_block = 0;
     sb.s_log_block_size = 2;             /* 4096 */
     sb.s_log_frag_size = 2;
@@ -2635,7 +2672,9 @@ int ext2_64_mkfs(uint32_t part_lba, uint32_t part_sectors, const char *label)
     sb.s_inode_size = inode_size;
     sb.s_block_group_nr = 0;
     sb.s_feature_compat = 0;
-    sb.s_feature_incompat = 0;
+    /* FILETYPE(0x0002)：目录项的 file_type 字段有效。旧 mkfs 写 1/2
+     * 却把该特性置 0，e2fsck 会报 "has filetype set"。 */
+    sb.s_feature_incompat = 0x0002;
     sb.s_feature_ro_compat = 0;
     if (label) {
         int li = 0;
@@ -2644,7 +2683,7 @@ int ext2_64_mkfs(uint32_t part_lba, uint32_t part_sectors, const char *label)
     memset(buf, 0, block_size);
     /* 写盘起点 = 分区LBA+2 即块0偏移1024, buf[0]即超级块起点 */
     memcpy(buf, &sb, sizeof(sb));
-    if (ide64_write_sectors(part_lba + 2, block_size / 512, buf) != 0) return -3;
+    if (ext2_mkfs_write_sectors(part_lba + 2, block_size / 512, buf) != 0) return -3;
     /* V0.13.56: 写后读回自检 (超级块魔数, 统一 g_ext2_block_read/ide64 路径) */
     {
         uint8_t rbuf[4096];
@@ -2667,57 +2706,68 @@ int ext2_64_mkfs(uint32_t part_lba, uint32_t part_sectors, const char *label)
         gdt[g].bg_inode_bitmap = (g == 0) ? 3 : gstart + 1;
         gdt[g].bg_inode_table = it;
         gdt[g].bg_free_blocks_count = (uint16_t)((gtotal > used) ? ((gtotal - used) > 0xFFFF ? 0xFFFF : (gtotal - used)) : 0);
-        gdt[g].bg_free_inodes_count = (g == 0) ? (uint16_t)(inodes_per_group - 1) : (uint16_t)inodes_per_group;
+        gdt[g].bg_free_inodes_count = (g == 0) ? (uint16_t)(inodes_per_group - 10) : (uint16_t)inodes_per_group;
         gdt[g].bg_used_dirs_count = (g == 0) ? 1 : 0;
     }
     memset(buf, 0, block_size);
     memcpy(buf, gdt, groups * sizeof(ext2_group_desc_t));
-    if (ide64_write_sectors(part_lba + 8, block_size / 512, buf) != 0) return -4;
+    if (ext2_mkfs_write_sectors(part_lba + 8, block_size / 512, buf) != 0) return -4;
 
     /* 3. 各组: 块位图 / inode位图 / inode表 */
     for (uint32_t g = 0; g < groups; g++) {
         uint32_t gstart = g * bpg;
+        uint32_t gtotal = (g == groups - 1) ? (total_blocks - gstart) : bpg;
         uint32_t used = (g == 0) ? used_meta0 : used_meta_g;
         uint32_t bb = (g == 0) ? 2 : gstart;
         uint32_t ib = (g == 0) ? 3 : gstart + 1;
         uint32_t it = (g == 0) ? 4 : gstart + 2;
 
-        /* 块位图: 元数据块已用 */
-        memset(buf, 0, block_size);
+        /* 块位图: 有效块先全清为可用，再标元数据；超出 gtotal 的
+         * padding 位按 ext2 约定置 1，否则 e2fsck 报 padding 未设置。 */
+        memset(buf, 0xFF, block_size);
+        for (uint32_t b = 0; b < gtotal; b++) buf[b >> 3] &= (uint8_t)~(1 << (b & 7));
         for (uint32_t b = 0; b < used; b++) buf[b >> 3] |= (uint8_t)(1 << (b & 7));
-        if (ide64_write_sectors(part_lba + bb * 8, block_size / 512, buf) != 0) return -5;
+        if (ext2_mkfs_write_sectors(part_lba + bb * 8, block_size / 512, buf) != 0) return -5;
 
-        /* inode位图: 组0标记inode2(根目录) */
-        memset(buf, 0, block_size);
-        if (g == 0) buf[0] |= 0x04;   /* inode 2 */
-        if (ide64_write_sectors(part_lba + ib * 8, block_size / 512, buf) != 0) return -6;
+        /* inode 位图: inode 1..10 是 ext2 保留区，inode 2 是根目录。
+         * 位图 bit0 对应 inode 1，bit1 对应 inode 2；旧实现写 0x04
+         * 标记的是 inode 3，且 inode 1/2 仍为空，分配器会从 inode 1
+         * 开始分配并覆盖根 inode。 */
+        memset(buf, 0xFF, block_size);
+        for (uint32_t i = 0; i < inodes_per_group; i++)
+            buf[i >> 3] &= (uint8_t)~(1 << (i & 7));
+        if (g == 0) { buf[0] |= 0xFF; buf[1] |= 0x03; }  /* inode 1..10 */
+        if (ext2_mkfs_write_sectors(part_lba + ib * 8, block_size / 512, buf) != 0) return -6;
 
         /* inode表: 清零; 组0写根目录inode(2) */
         for (uint32_t k = 0; k < it_blocks; k++) {
             memset(buf, 0, block_size);
-            if (ide64_write_sectors(part_lba + (it + k) * 8, block_size / 512, buf) != 0) return -7;
+            if (ext2_mkfs_write_sectors(part_lba + (it + k) * 8, block_size / 512, buf) != 0) return -7;
         }
     }
 
     /* 4. 组0: 根目录inode + 根目录数据块 */
     {
-        uint32_t root_block = used_meta0 - 1;   /* 260 */
+        uint32_t root_block = 4 + it_blocks;    /* 260 */
         memset(buf, 0, block_size);
-        /* inode 2 (偏移 2*128=256) */
-        uint8_t *ino = buf + 2 * inode_size;
-        uint16_t mode = EXT2_S_IFDIR | 0x1FF;   /* 040755 */
-        memcpy(ino + 0, &mode, 2);
-        uint32_t size = 1024;
-        memcpy(ino + 4, &size, 4);
-        uint16_t links = 2;
-        memcpy(ino + 12, &links, 2);
-        uint32_t blocks = 2;                    /* 512字节单位: 1024/512 */
-        memcpy(ino + 16, &blocks, 4);
-        uint32_t dblk = root_block;
-        memcpy(ino + 40, &dblk, 4);            /* i_block[0] */
+        /* inode 2 在 inode 表中的槽位是 (2-1)*128=128；
+         * 旧实现按 2*128 写到 inode 3，导致根 inode 2 为空，
+         * 后续分配器从 inode 1 开始把根 inode 覆盖成普通文件。 */
+        uint8_t *ino = buf + (2 - 1) * inode_size;
+        memset(ino, 0, inode_size);
+        ext2_inode_t *ri = (ext2_inode_t *)ino;
+        ri->i_mode = (uint16_t)(EXT2_S_IFDIR | 0x1FF);   /* 040755 */
+        /* 根目录占满一个 4K 块；i_size 必须是块大小，否则目录项
+         * 写到 1024 字节之后会落在 EOF 外，e2fsck 判目录损坏。 */
+        ri->i_size = block_size;
+        ri->i_links_count = 2;
+        ri->i_blocks = block_size / 512;
+        ri->i_block[0] = root_block;
+        /* 旧实现用 memcpy(ino+12/16) 写 links/blocks，实际写成了 ctime/mtime，
+         * 磁盘上 i_links_count=0、i_blocks=0，e2fsck 报根 inode 引用计数错误。 */
         /* 写inode表块(含inode2) */
-        if (ide64_write_sectors(part_lba + (4 + 0) * 8, block_size / 512, buf) != 0) return -8;
-        /* inode 2 位于 inode 表起始块(块4) 偏移256 —— 已包含在上面的写 */
+        if (ext2_mkfs_write_sectors(part_lba + (4 + 0) * 8, block_size / 512, buf) != 0) return -8;
+        /* inode 2 位于 inode 表起始块(块4) 偏移128 —— 已包含在上面的写 */
 
         /* 根目录数据块 */
         memset(buf, 0, block_size);
@@ -2727,15 +2777,27 @@ int ext2_64_mkfs(uint32_t part_lba, uint32_t part_sectors, const char *label)
         uint16_t rl = 12; uint8_t nl = 1, ft = 2;
         memcpy(buf + 4, &rl, 2); buf[6] = nl; buf[7] = ft;
         buf[8] = '.';
-        /* ".." */
+        /* ".." 占满本块剩余空间（1K 块是 1012，4K 块是 4084） */
         memcpy(buf + 12, &ino_self, 4);
-        rl = 1012; nl = 2;
+        rl = (uint16_t)(block_size - 12); nl = 2;
         memcpy(buf + 16, &rl, 2); buf[18] = nl; buf[19] = ft;
         buf[20] = '.'; buf[21] = '.';
-        if (ide64_write_sectors(part_lba + root_block * 8, block_size / 512, buf) != 0) return -9;
+        if (ext2_mkfs_write_sectors(part_lba + root_block * 8, block_size / 512, buf) != 0) return -9;
     }
 
     return 0;
+}
+
+/* 失败时清超级块魔数，避免下次启动把半成品误判为已格式化而跳过 mkfs。 */
+int ext2_64_mkfs(uint32_t part_lba, uint32_t part_sectors, const char *label)
+{
+    int rc = ext2_64_mkfs_impl(part_lba, part_sectors, label);
+    if (rc != 0) {
+        uint8_t zero[512];
+        memset(zero, 0, sizeof(zero));
+        (void)ext2_mkfs_write_sectors(part_lba + 2, 1, zero);
+    }
+    return rc;
 }
 
 /* ============================================================================

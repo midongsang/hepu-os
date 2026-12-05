@@ -785,6 +785,8 @@ void x86_64_kernel_main(void)
 
         /* V0.13.57: 多实例挂载 — P2(/cfg) P3(/data) 文件级访问 */
         extern int ext2_64_mount_slot(int slot, uint32_t off);
+        /* parts[1]=P2, parts[2]=P3：i 恰好就是解析槽号，
+         * P2 -> 槽1(/cfg)，P3 -> 槽2(/data)。 */
         for (int i = 1; i < 4; i++) {
             if (parts[i].present && parts[i].type == 0x83 && parts[i].fs_ext2) {
                 int ms = ext2_64_mount_slot(i, parts[i].lba_start);

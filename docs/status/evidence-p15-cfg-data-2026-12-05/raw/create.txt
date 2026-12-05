@@ -1,0 +1,22 @@
+--- mkdir /cfg/p15
+Created directory: /cfg/p15
+--- write /cfg/p15/keep.txt CFG_KEEP_2026
+Wrote 13 bytes to /cfg/p15/keep.txt
+--- cat /cfg/p15/keep.txt
+CFG_KEEP_2026
+--- stat /cfg/p15/keep.txt
+File: /cfg/p15/keep.txt
+Inode: 12
+Size: 13 bytes
+--- mkdir /data/p15
+Created directory: /data/p15
+--- write /data/p15/free.txt DATA_FREE_2026
+Wrote 14 bytes to /data/p15/free.txt
+--- cat /data/p15/free.txt
+DATA_FREE_2026
+--- stat /data/p15/free.txt
+File: /data/p15/free.txt
+Inode: 12
+Size: 14 bytes
+P15 PHASE create PASS
+QEMU_EXIT 0
