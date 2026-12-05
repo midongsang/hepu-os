@@ -1315,6 +1315,13 @@ void x86_64_kernel_main(void)
         klog64_log("[BOOT] no NIC found, network idle");
     }
 
+    /* network 服务在 services_start_boot 时只能是 STUB（网卡尚未枚举）；
+     * NIC 初始化完成后按真实驱动在位情况升级，无网卡保持 STUB。 */
+    {
+        extern int services_network_refresh(void);
+        services_network_refresh();
+    }
+
     /* 初始化存储硬件抽象层（已在前面初始化，这里跳过） */
     /* storage_hal_init();  已在ext2初始化前调用 */
 

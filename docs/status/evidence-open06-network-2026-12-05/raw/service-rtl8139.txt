@@ -1,0 +1,14 @@
+ service status network  network  active  healthy  enabled=1 restarts=0 pid=0
+  desc=E1000/RTL8139 network backend (kernel device, no daemon) deps=0
+hepu@os:~$  service list[SVC] services=6 active=6 healthy=2
+  network  active  healthy  enabled=1 restarts=0 pid=0
+  audio  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  wifi  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  bluetooth  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  gui  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  heartbeat  active  healthy  enabled=1 restarts=0 pid=1
+hepu@os:~$ 
