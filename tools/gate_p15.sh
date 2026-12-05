@@ -35,6 +35,7 @@ import struct, sys
 img = sys.argv[1]
 P2_LBA, P2_SECTORS = 472000, 16384       # 8 MiB /cfg
 P3_LBA, P3_SECTORS = 488500, 30000       # ~14.6 MiB /data
+P4_LBA, P4_SECTORS = 519000, 5000         # ~2.4 MiB /p4 (内核 mkfs 测试)
 with open(img, 'r+b') as f:
     f.seek(446)
     p1 = f.read(16)
@@ -49,7 +50,10 @@ with open(img, 'r+b') as f:
     f.write(entry(P2_LBA, P2_SECTORS))
     f.seek(446 + 32)
     f.write(entry(P3_LBA, P3_SECTORS))
-print('[p15] P2 lba=%d sec=%d P3 lba=%d sec=%d' % (P2_LBA, P2_SECTORS, P3_LBA, P3_SECTORS))
+    f.seek(446 + 48)
+    f.write(entry(P4_LBA, P4_SECTORS))
+print('[p15] P2 lba=%d sec=%d P3 lba=%d sec=%d P4 lba=%d sec=%d' %
+      (P2_LBA, P2_SECTORS, P3_LBA, P3_SECTORS, P4_LBA, P4_SECTORS))
 PY
 
 echo "[p15] phase create"
@@ -73,6 +77,10 @@ echo "[p15] phase mount (VFS aliases)"
 python3 "$ROOT/tools/regress/p15_cfg_data.py" "$IMG" "$WORK/mount" mount | tee "$EVID/mount.txt"
 cp "$WORK/mount/serial.txt" "$EVID/serial-mount.txt"
 
+echo "[p15] e2fsck P4 after in-kernel mkfs/write"
+extract_part p4 519000 5000 "$WORK/p4-mkfs.part"
+e2fsck -fn "$WORK/p4-mkfs.part" 2>&1 | tee "$EVID/e2fsck-p4.txt"
+
 echo "[p15] e2fsck after create"
 extract_part cfg 472000 16384 "$WORK/cfg-create.part"
 extract_part data 488500 30000 "$WORK/data-create.part"
@@ -89,5 +97,5 @@ extract_part data 488500 30000 "$WORK/data-check.part"
 e2fsck -fn "$WORK/cfg-check.part" 2>&1 | tee "$EVID/e2fsck-check-cfg.txt"
 e2fsck -fn "$WORK/data-check.part" 2>&1 | tee "$EVID/e2fsck-check-data.txt"
 
-(cd "$WORK" && sha256sum p15-3part.img cfg-check.part data-check.part) > "$EVID/sha256.txt"
+(cd "$WORK" && sha256sum p15-3part.img cfg-check.part data-check.part p4-mkfs.part) > "$EVID/sha256.txt"
 echo "P15: PASS (cfg persistence + data write + host e2fsck)"

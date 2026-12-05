@@ -11,7 +11,7 @@
 [USER64] Created ELF user process /bin/vfs_test64.elf (PID=100, entry=0x00000000400001A0)
 [USER64] exec: process created (PID=100)
 [UPROC] pid=100 slot=0 active=1
-[USER64] Switching to user process /bin/vfs_test64.elf (CR3=0x00000000029A2000)
+[USER64] Switching to user process /bin/vfs_test64.elf (CR3=0x00000000029A3000)
 [VFS] ok   open missing ENOENT = -2 (want -2)
 [VFS] ok   open after ENOENT fd=3 = 3 (want 3)
 [VFS] ok   open vfsdemo = 1 (want 1)
@@ -57,7 +57,7 @@ Created directory: /mnt2
 [USER64] Created ELF user process /bin/p15_mount_test.elf (PID=100, entry=0x00000000400001A0)
 [USER64] exec: process created (PID=100)
 [UPROC] pid=100 slot=0 active=1
-[USER64] Switching to user process /bin/p15_mount_test.elf (CR3=0x00000000029A2000)
+[USER64] Switching to user process /bin/p15_mount_test.elf (CR3=0x00000000029A3000)
 [P15M] ok   mount hd0p2 -> /mnt2 = 0 (want 0)
 [P15M] ok   open P2 mntprobe = 1 (want 1)
 [P15M] ok   read P2 mntprobe = 13 (want 13)
@@ -71,6 +71,20 @@ Created directory: /mnt2
 [USER64] User process exiting, returning to kernel...
 [USER64] Returned to kernel from user mode
 [UPROC] exec path=/bin/p15_mount_test.elf rc=100
+--- mkdir /mnt4
+Created directory: /mnt4
+--- mkfs hd0p4
+ mkfs: 'hd0p4' formatted ext2 HEPU_P4 (5000 sectors, lba=519000)
+--- mount hd0p4 /mnt4
+ mount: 'hd0p4' -> '/mnt4' OK
+--- write /mnt4/p4.txt P4_MKFS_OK
+Wrote 10 bytes to /mnt4/p4.txt
+--- cat /mnt4/p4.txt
+P4_MKFS_OK
+--- mkfs partition4
+ mkfs: refused - 'partition4' is mounted
+--- umount /mnt4
+ umount: '/mnt4' OK
 --- mkdir /mnt
 Created directory: /mnt
 --- mount hd0p2 /mnt
@@ -93,12 +107,15 @@ c64.txt
 hepu_events.log
 s4dir/
 mnt2/
+mnt4/
 --- cat /mnt/mntprobe/only.txt
 MNT_ONLY_2026
 --- cat /mnt/p15/keep.txt
 CFG_KEEP_2026
 --- umount /mnt
  umount: '/mnt' OK
+--- mkfs hd0p2
+ mkfs: refused - hd0p2 is the system /cfg partition
 --- mount
  DEVICE       MOUNTPOINT  SOURCE
   hd0p1  /  boot

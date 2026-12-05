@@ -30,6 +30,10 @@
 extern int vfs64_mount_ext2(const char *prefix);
 extern int vfs64_mount_ext2_slot(const char *prefix, int slot);
 extern int syscall64_fd_path_busy(const char *path);
+extern int ext2_64_slot_valid(int slot);
+extern int ext2_64_slot_alias_exists(int slot);
+extern int ext2_64_mkfs(uint32_t part_lba, uint32_t part_sectors, const char *label);
+extern int ext2_64_mount_slot(int slot, uint32_t part_offset);
 extern int vfs64_umount(const char *prefix);
 
 extern void vga_puts(const char *s);
@@ -541,10 +545,58 @@ static void cmd_admin_fsck(char *args)
 
 static void cmd_admin_mkfs(char *args)
 {
-    (void)args;
-    vga_puts(" mkfs: in-kernel ext2 formatter is not implemented.\n");
-    vga_puts("  The live filesystem cannot be reformatted in place; create/format\n");
-    vga_puts("  images on the host with mke2fs and attach them via IDE.\n");
+    const char *argv[3];
+    int argc = admin_tok(args, argv, 3);
+    if (argc == 0) {
+        vga_puts(" usage: mkfs <device>   (P4/non-boot only; P2/P3 are system /cfg /data)\n");
+        return;
+    }
+    if (argc != 1) {
+        vga_puts(" mkfs: exactly one device argument required\n");
+        return;
+    }
+
+    int slot = 0;
+    if (!admin_dev_slot(argv[0], &slot)) {
+        vga_printf(" mkfs: unknown device '%s'\n", argv[0]);
+        return;
+    }
+    if (slot == 0) {
+        vga_puts(" mkfs: refused - boot/system partition (P1) is always mounted\n");
+        return;
+    }
+    if (slot == 1 || slot == 2) {
+        vga_printf(" mkfs: refused - %s is the system %s partition\n",
+                   argv[0], slot == 1 ? "/cfg" : "/data");
+        return;
+    }
+    if (ext2_64_slot_alias_exists(slot)) {
+        vga_printf(" mkfs: refused - '%s' is mounted\n", argv[0]);
+        return;
+    }
+
+    admin_part_t parts[4];
+    for (int i = 0; i < 4; i++) { parts[i].present = 0; parts[i].fs_ext2 = 0; }
+    if (partition64_scan(parts) != 0 || !parts[slot].present ||
+        parts[slot].type != 0x83 || parts[slot].sectors < 4096) {
+        vga_printf(" mkfs: no usable ext2 partition at '%s'\n", argv[0]);
+        return;
+    }
+
+    uint32_t lba = parts[slot].lba_start;
+    uint32_t secs = parts[slot].sectors;
+    const char *label = "HEPU_P4";
+    if (ext2_64_mkfs(lba, secs, label) != 0) {
+        vga_printf(" mkfs: format failed for '%s' (lba=%u secs=%u)\n",
+                   argv[0], lba, secs);
+        return;
+    }
+    if (ext2_64_mount_slot(slot, lba) != 0) {
+        vga_printf(" mkfs: formatted but re-read failed for '%s'\n", argv[0]);
+        return;
+    }
+    vga_printf(" mkfs: '%s' formatted ext2 %s (%u sectors, lba=%u)\n",
+               argv[0], label, secs, lba);
 }
 
 static void cmd_admin_useradd(char *args)

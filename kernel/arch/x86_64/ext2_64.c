@@ -2889,6 +2889,27 @@ static int ext2_alias_append(const char *prefix, int slot)
     return -3;
 }
 
+int ext2_64_slot_valid(int slot)
+{
+    return slot >= 0 && slot < 4 && ext2_mount_valid[slot];
+}
+
+/* 该槽位是否仍有运行时挂载别名；有别名说明 VFS 正在使用，不能 mkfs。 */
+int ext2_64_slot_alias_exists(int slot)
+{
+    if (slot < 0 || slot >= 4) return 0;
+    uint64_t f = fs_lock_enter();
+    int found = 0;
+    for (int i = 0; i < EXT2_ALIAS_MAX; i++) {
+        if (ext2_alias_prefix[i][0] && ext2_alias_slot[i] == slot) {
+            found = 1;
+            break;
+        }
+    }
+    fs_lock_exit(f);
+    return found;
+}
+
 int ext2_64_bind_mount(const char *prefix, int slot)
 {
     uint64_t f = fs_lock_enter();
