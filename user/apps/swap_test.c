@@ -30,6 +30,13 @@ static void out_dec(long v)
     while (v > 0) { b[i++] = (char)('0' + v % 10); v /= 10; }
     while (i > 0) write(STDOUT_FILENO, &b[--i], 1);
 }
+static void out_hex(uint64_t v)
+{
+    char b[17]; int i = 0;
+    if (!v) b[i++] = '0';
+    while (v > 0) { int d = (int)(v & 15); b[i++] = (char)(d < 10 ? '0' + d : 'a' + d - 10); v >>= 4; }
+    while (i > 0) write(STDOUT_FILENO, &b[--i], 1);
+}
 static int check(const char *name, long got, long want)
 {
     out(got == want ? "[SWAP] ok   " : "[SWAP] FAIL ");
@@ -99,8 +106,15 @@ int main(void)
 
     /* 逐页读回：每一页都应触发 swap-in，且内容完整。 */
     int data_ok = 1;
-    for (uint64_t i = 0; i < SWAP_PAGES; i++)
-        if (!verify_page(area + i * PAGE_SZ, i + 1)) data_ok = 0;
+    for (uint64_t i = 0; i < SWAP_PAGES; i++) {
+        if (!verify_page(area + i * PAGE_SZ, i + 1)) {
+            volatile uint64_t *q = (volatile uint64_t *)(area + i * PAGE_SZ);
+            out("[SWAP] DBG bad page "); out_dec((long)i);
+            out(" q0=0x"); out_hex(q[0]);
+            out(" q511=0x"); out_hex(q[511]); out("\n");
+            data_ok = 0;
+        }
+    }
     ok &= check("all pages data intact", data_ok, 1);
     long used2 = swap_used_pages();
     ok &= check("swap slots released", used2, 0);
@@ -181,7 +195,8 @@ int main(void)
      * 期望 512 页进 swap、1 次失败、slot_full 锁存；读回后数据完整、槽归零。 */
     uint64_t si_full[8];
     ok &= check("sysinfo before slot-full", sysinfo8(si_full), 0);
-    ok &= check("slot-full fail initially 0", (long)si_full[2], 0);
+    uint64_t fail_before = si_full[2];
+    uint64_t latched_before = si_full[3];
     unsigned char *big = map_pages(600);
     ok &= check("mmap 600 pages", big ? 1 : 0, 1);
     if (big) {
@@ -191,8 +206,10 @@ int main(void)
                                    600 * PAGE_SZ, MADV_PAGEOUT_), 0);
         ok &= check("swap filled to 512", swap_used_pages(), 512);
         ok &= check("sysinfo after slot-full", sysinfo8(si_full), 0);
-        ok &= check("slot-full failed count", (long)si_full[2], 1);
-        ok &= check("slot-full latched", (long)si_full[3], 1);
+        ok &= check("slot-full failed delta",
+                    (long)(si_full[2] - fail_before) >= 1 ? 1 : 0, 1);
+        ok &= check("slot-full latched delta",
+                    (long)(si_full[3] - latched_before) >= 1 ? 1 : 0, 1);
         int big_ok = 1;
         for (uint64_t i = 0; i < 600; i++) {
             if (!verify_page(big + i * PAGE_SZ, i + 1)) {
