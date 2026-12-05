@@ -486,6 +486,48 @@ int services_network_refresh(void)
 #endif
 }
 
+static int svc_gui_status(void)
+{
+#ifdef HEPU_KERNEL_64
+    extern int desktop64_gui_ready(void);
+    return desktop64_gui_ready() ? 0 : -1;
+#else
+    return -1;
+#endif
+}
+
+/* gui 服务在 services_start_boot 时桌面尚未初始化，只能是 STUB。
+ * 只有 desktop64_run() 真正进入事件循环后才调用本函数升级；文本模式
+ * 或图形初始化失败不会调用，gui 保持 STUB。 */
+int services_gui_refresh(void)
+{
+#ifdef HEPU_KERNEL_64
+    extern int desktop64_gui_ready(void);
+    service_t *svc = find_service("gui");
+    if (!svc) return -1;
+    if (!desktop64_gui_ready()) {
+        vga_puts("[SERVICES] gui backend absent, keep stub\n");
+        return 0;
+    }
+    svc->def.stub = 0;
+    svc->def.status_func = svc_gui_status;
+    strcpy(svc->def.description,
+           "Hepu Desktop compositor (kernel desktop, no daemon)");
+    if (svc->state == SERVICE_ACTIVE) {
+        svc->health = HEALTH_HEALTHY;
+        vga_puts("[SERVICES] gui active healthy\n");
+    } else {
+        vga_puts("[SERVICES] gui backend ready, service inactive\n");
+    }
+    event_log_emit(EVENT_INFO, "service", SVC_EV_STARTED,
+                   "gui backend ready (desktop)");
+    return 1;
+#else
+    (void)0;
+    return 0;
+#endif
+}
+
 static int svc_audio_start(void)
 {
 #ifdef HEPU_KERNEL_64

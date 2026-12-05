@@ -52,6 +52,15 @@ extern int usb64_kbd_getchar(void);
 static int desktop_initialized = 0;
 static int screen_width = 0;
 static int screen_height = 0;
+/* OPEN-06：gui 服务的真实后端判据。只有桌面主循环真正启动后才置 running，
+ * heartbeat 随主循环推进；文本模式/图形初始化失败时两者保持 0，gui 仍是 STUB。 */
+volatile uint64_t g_gui64_heartbeat = 0;
+volatile int g_gui64_running = 0;
+
+int desktop64_gui_ready(void)
+{
+    return g_gui64_running && g_gui64_heartbeat != 0;
+}
 int hepu_nographics = 0;  /* hepu.nographics: 默认图形模式，要文本改1 */
 /* P3: hepu_dev_mode 全局变量已移除，改为 per-process 会话级（hepu_is_dev） */
 
@@ -252,6 +261,15 @@ void desktop64_run(void)
         if (!auth64_is_configured() && !hpdesk_skip_oobe()) hs_oobe_begin();
     }
 
+    /* OPEN-06：事件循环即将进入，gui 服务才具备真实桌面后端。
+     * services_start_boot 早于桌面初始化，启动期 gui 只能是 STUB。 */
+    g_gui64_running = 1;
+    g_gui64_heartbeat = 1;
+    {
+        extern void services_gui_refresh(void);
+        services_gui_refresh();
+    }
+
     /* 事件循环
      * V0.56.1 性能修复：渲染限 60fps 并与输入轮询解耦。
      * 旧实现每轮都整屏合成 + gfx64_present() 全屏拷贝(1080p≈8MB)且无帧率上限，
@@ -260,6 +278,7 @@ void desktop64_run(void)
     while (1) {
         extern uint64_t pit64_get_ms(void);
         uint64_t now = pit64_get_ms();
+        g_gui64_heartbeat++;
         /* V0.59.25: 主循环分段计时 —— [PROF] 里那个 33937/帧的"真残差"一直是个黑盒,
          * 这里把它按轮拆成 网络/DHCP/输入/渲染 四段, 外加整轮总时长。
          * 目的不是精确归因, 而是先排除"某一轮 poll 偶发阻塞"这种可能。 */

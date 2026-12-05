@@ -1,0 +1,5 @@
+[SERVICES] registered: gui (stub)
+[SERVICES] start: gui
+[SERVICES] started: gui (stub)
+[DESKTOP64] Desktop running with mouse support
+[SERVICES] gui active healthy
