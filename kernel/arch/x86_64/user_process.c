@@ -165,7 +165,44 @@ static int g_active_proc64[16];   /* 每 CPU 当前 process64 槽；-1 = 非 for
 #define MAX_PROC64_SLOTS 64
 static int g_proc64_user_slot[MAX_PROC64_SLOTS];
 
-static int g_current_user_proc = -1;
+/* OPEN-06: 用户态返回现场从全局单例拆成每 CPU 槽。
+ * BSP 与 AP 可以各自处于一个用户进程；旧全局单值会让后进入用户态的核
+ * 覆盖前一核的返回 rsp/cr3，退出时跳到错误的栈/页表。 */
+extern uint32_t smp_get_current_cpu(void);
+int user_process_switch(int pid);   /* user_switch.S 固定栈帧 wrapper */
+static int g_current_user_proc[16];
+uint64_t g_user_saved_rsp[16];
+uint64_t g_user_saved_cr3[16];
+int g_user_in_user_mode[16];
+
+static uint32_t user_cpu_index(void)
+{
+    uint32_t c = smp_get_current_cpu();
+    return c < 16 ? c : 0;
+}
+
+int user_process_in_user_mode(void)
+{
+    return g_user_in_user_mode[user_cpu_index()];
+}
+
+uint64_t user_process_current_saved_rsp(void)
+{
+    return g_user_saved_rsp[user_cpu_index()];
+}
+
+uint64_t user_process_current_saved_cr3(void)
+{
+    return g_user_saved_cr3[user_cpu_index()];
+}
+
+void user_process_restore_return_ctx(uint64_t rsp, uint64_t cr3, int mode)
+{
+    uint32_t c = user_cpu_index();
+    g_user_saved_rsp[c] = rsp;
+    g_user_saved_cr3[c] = cr3;
+    g_user_in_user_mode[c] = mode;
+}
 
 int user_process_current_slot(void)
 {
@@ -176,13 +213,12 @@ int user_process_current_slot(void)
         if (sidx >= 0 && sidx < MAX_USER_PROCS && user_procs[sidx].active)
             return sidx;
     }
-    return g_current_user_proc;
+    return g_current_user_proc[user_cpu_index()];
 }
-/* 兼容原有大量直接读 current_user_proc 的函数；写路径已改为
- * g_current_user_proc，避免把函数调用当成左值。 */
-#define current_user_proc (user_process_current_slot())
 
-extern uint32_t smp_get_current_cpu(void);
+/* 兼容原有大量直接读 current_user_proc 的函数；写路径统一走
+ * g_current_user_proc[当前 CPU]，避免把函数调用当成左值。 */
+#define current_user_proc (user_process_current_slot())
 
 static proc_cred_t *cred_active(void)
 {
@@ -602,11 +638,10 @@ uint64_t user_process_current_pml4(void)
  * 初始栈内容（argc/argv/envp/auxv）要写进这些页。 */
 static uint64_t g_user_stack_phys[HEPU_USER_STACK_PAGES];
 
-/* 用户态退出后返回Shell的上下文 */
-uint64_t g_user_saved_rsp = 0;
+/* 用户态退出后返回 Shell 的上下文。rsp/cr3/mode 已按 CPU 拆分，
+ * 见文件顶部的 g_user_saved_rsp[16] / g_user_saved_cr3[16] /
+ * g_user_in_user_mode[16]；rip 始终是同一个 trampoline。 */
 uint64_t g_user_saved_rip = 0;
-uint64_t g_user_saved_cr3 = 0;
-int g_user_in_user_mode = 0;
 
 /* V0.13.46: 进程释放（前向声明，供user_return_point清理） */
 static void user_process_release(int idx);
@@ -806,9 +841,14 @@ void user_process_init(void)
         user_procs[i].active = 0;
         user_procs[i].pid = -1;
     }
-    for (int i = 0; i < 16; i++) g_active_proc64[i] = -1;
+    for (int i = 0; i < 16; i++) {
+        g_active_proc64[i] = -1;
+        g_current_user_proc[i] = -1;
+        g_user_saved_rsp[i] = 0;
+        g_user_saved_cr3[i] = 0;
+        g_user_in_user_mode[i] = 0;
+    }
     for (int i = 0; i < MAX_PROC64_SLOTS; i++) g_proc64_user_slot[i] = -1;
-    g_current_user_proc = -1;
     for (int i = 0; i < FORK_CRED_SLOTS; i++) g_fork_creds[i].active = 0;
     user_proc_initialized = 1;
     vga_puts("[USER64] User process manager initialized\n");
@@ -2482,8 +2522,12 @@ int hepu_dynlink_relocate(int pid, uint8_t *exe_buf, uint64_t exe_size)
     return 0;
 }
 
-/* 切换到用户态进程 */
-int user_process_switch(int pid)
+/* 切换到用户态进程。
+ * OPEN-06: 对外符号 user_process_switch 是 user_switch.S 的固定栈帧 wrapper；
+ * 本函数只负责建槽/切 CR3/进入用户态。saved_rsp 由 wrapper 在固定 prologue
+ * 之后传入，trampoline 的 epilogue 与之严格对应，不再依赖编译器本函数的
+ * 寄存器保存数量。 */
+int user_process_switch_impl(int pid, uint64_t saved_rsp)
 {
     int idx = -1;
     for (int i = 0; i < MAX_USER_PROCS; i++) {
@@ -2495,7 +2539,8 @@ int user_process_switch(int pid)
     if (idx < 0) return -1;
     if (!user_procs[idx].page_table) return -1;   /* 地址空间已回收（进程已退出） */
 
-    g_current_user_proc = idx;
+    uint32_t cpu = user_cpu_index();
+    g_current_user_proc[cpu] = idx;
     user_process_t *proc = &user_procs[idx];
     extern uint64_t g_kernel_tick64;
     proc->start_tick = g_kernel_tick64;
@@ -2517,9 +2562,9 @@ int user_process_switch(int pid)
      * 不使用 GCC labels-as-values（GCC 11 在本函数结构下会把标签地址算错）。 */
     extern void user_return_trampoline(void);
     g_user_saved_rip = (uint64_t)user_return_trampoline;
-    __asm__ volatile("movq %%rsp, %0" : "=m"(g_user_saved_rsp));
-    __asm__ volatile("movq %%cr3, %0" : "=r"(g_user_saved_cr3));
-    g_user_in_user_mode = 1;
+    g_user_saved_rsp[cpu] = saved_rsp;
+    __asm__ volatile("movq %%cr3, %0" : "=r"(g_user_saved_cr3[cpu]));
+    g_user_in_user_mode[cpu] = 1;
 
     /* 切换到用户页表 */
     __asm__ volatile("mov %0, %%cr3" : : "r"(proc->page_table));
@@ -2599,7 +2644,7 @@ int hepu_futex_wake(uint64_t uaddr, int n) {
  * 返回值即 user_process_switch 的返回值。 */
 int user_return_cleanup(void)
 {
-    g_user_in_user_mode = 0;
+    g_user_in_user_mode[user_cpu_index()] = 0;
     /* V0.13.46: 强制终止清理（未响应进程被IRQ截获后在此释放） */
     if (current_user_proc >= 0 && user_procs[current_user_proc].kill_requested) {
         if (user_procs[current_user_proc].faulted) {
@@ -2628,14 +2673,15 @@ int user_return_cleanup(void)
  * 只恢复内核 CR3，然后跳到全局 trampoline；栈恢复与 epilogue 由 trampoline 完成。 */
 void user_exit_to_kernel(void)
 {
-    if (!g_user_in_user_mode || g_user_saved_rsp == 0) {
+    uint32_t cpu = user_cpu_index();
+    if (!g_user_in_user_mode[cpu] || g_user_saved_rsp[cpu] == 0) {
         return;  /* 不在用户态，直接返回 */
     }
 
     vga_puts("[USER64] User process exiting, returning to kernel...\n");
 
-    /* 恢复内核页表 */
-    __asm__ volatile("mov %0, %%cr3" : : "r"(g_user_saved_cr3));
+    /* 恢复本核内核页表 */
+    __asm__ volatile("mov %0, %%cr3" : : "r"(g_user_saved_cr3[cpu]));
 
     /* 跳到全局 trampoline（它会恢复栈、调用清理、返回调用者） */
     extern void user_return_trampoline(void);
@@ -2688,7 +2734,10 @@ extern void user_program_syscall_test(void);
  * user_process_switch 经全局 trampoline 恢复栈帧，impl 局部变量在该返回路径下
  * 不可靠（历史上成功建槽后外部 rc 被踩成 10/0/0x40000067）。故在建槽成功、
  * 进入用户态之前把 pid 落到本槽，hepu_exec 返回时按槽回传。 */
-static int s_uproc_last_pid = 0;
+static int s_uproc_last_pid[16];
+/* hepu_exec 的私有内核栈副本：每个 CPU 一份，避免 AP 常驻用户进程与
+ * BSP 的 exec 互相覆盖返回帧。 */
+static uint8_t uproc_exec_stack[16][16384] __attribute__((aligned(16)));
 static void uproc64_put_dec(int v);
 
 /* 从ext2加载ELF用户程序并执行。
@@ -2697,6 +2746,7 @@ static void uproc64_put_dec(int v);
  * pid 回传 → 错误映射」。函数签名与错误码口径与原实现一致。 */
 static int uproc_exec_impl(const char *path, int argc, const char *const argv[])
 {
+    uint32_t cpu = user_cpu_index();
     uproc_image_t img;
     int lrc = uproc64_load_image(path, argc, argv, &img);
     if (lrc < 0) return lrc;
@@ -2772,33 +2822,33 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[])
         vga_puts("\n");
     }
 
-    /* 真实 pid 落到静态槽（早于进入用户态），返回时按槽回传。 */
-    s_uproc_last_pid = pid;
+    /* 真实 pid 落到本核静态槽（早于进入用户态），返回时按槽回传。 */
+    s_uproc_last_pid[cpu] = pid;
 
     /* syscall 入口和内核 shell 都跑在每核共享的 kernel_stack 上。切到用户
      * 进程后，用户进程的 syscall 会复用同一块栈并踩掉这里的返回帧。
      * 把当前内核栈复制到私有副本，在副本上调用 user_process_switch；
      * 用户退出后 trampoline 恢复到副本，原栈被踩也不影响。 */
     {
-        static uint8_t uproc_exec_stack[16384] __attribute__((aligned(16)));
         uint64_t kstack_top, cur_rsp, cur_rbp;
         __asm__ volatile("movq %%gs:0x00, %0" : "=r"(kstack_top));
         __asm__ volatile("movq %%rsp, %0" : "=r"(cur_rsp));
         __asm__ volatile("movq %%rbp, %0" : "=r"(cur_rbp));
         uint64_t kstack_base = kstack_top - 16384;
+        uint8_t *exec_stack = uproc_exec_stack[cpu];
         if (cur_rsp >= kstack_base && cur_rsp < kstack_top) {
-            for (uint64_t i = 0; i < 16384; i++) uproc_exec_stack[i] = ((uint8_t *)kstack_base)[i];
-            uint64_t new_rsp = (uint64_t)uproc_exec_stack + (cur_rsp - kstack_base);
+            for (uint64_t i = 0; i < 16384; i++) exec_stack[i] = ((uint8_t *)kstack_base)[i];
+            uint64_t new_rsp = (uint64_t)exec_stack + (cur_rsp - kstack_base);
             uint64_t new_rbp = cur_rbp;
             if (cur_rbp >= kstack_base && cur_rbp < kstack_top)
-                new_rbp = (uint64_t)uproc_exec_stack + (cur_rbp - kstack_base);
+                new_rbp = (uint64_t)exec_stack + (cur_rbp - kstack_base);
             __asm__ volatile("movq %0, %%rsp\n\tmovq %1, %%rbp" :: "r"(new_rsp), "r"(new_rbp) : "memory");
         }
     }
     /* 切换到用户态 */
     user_process_switch(pid);
 
-    return s_uproc_last_pid;
+    return s_uproc_last_pid[cpu];
 }
 
 /* ---- UPROC 统一 ABI 对外入口（32/64 同一套契约，见 kernel/include/uproc.h） ---- */
@@ -2980,7 +3030,7 @@ static void user_process_release(int idx)
         proc->kill_requested = 0;
         proc->stdin_waiting = 0;
         if (current_user_proc == idx) {
-            g_current_user_proc = -1;
+            g_current_user_proc[user_cpu_index()] = -1;
         }
         spinlock_unlock_irqrestore(&g_proc_table_lock, pt_flags);
     }
@@ -2989,7 +3039,7 @@ static void user_process_release(int idx)
 /* 是否有待强制终止的当前进程（IRQ截获点检查） */
 int user_process_kill_pending(void)
 {
-    if (!g_user_in_user_mode) return 0;
+    if (!user_process_in_user_mode()) return 0;
     if (current_user_proc < 0 || current_user_proc >= MAX_USER_PROCS) return 0;
     return user_procs[current_user_proc].kill_requested ? 1 : 0;
 }
@@ -3165,7 +3215,7 @@ int user_process_get_info(int idx, int *pid, char *name, int *running)
     int i = 0;
     while (proc->name[i] && i < 30) { name[i] = proc->name[i]; i++; }
     name[i] = 0;
-    *running = (current_user_proc == idx && g_user_in_user_mode) ? 1 : 0;
+    *running = (current_user_proc == idx && user_process_in_user_mode()) ? 1 : 0;
     return 0;
 }
 
@@ -3177,7 +3227,7 @@ int user_process_kill(int pid)
     if (!user_proc_initialized) return -1;
     for (int i = 0; i < MAX_USER_PROCS; i++) {
         if (user_procs[i].active && user_procs[i].pid == pid) {
-            if (g_user_in_user_mode && current_user_proc == i) {
+            if (user_process_in_user_mode() && current_user_proc == i) {
                 /* 正在运行：请求强制终止，等IRQ截获 */
                 user_procs[i].kill_requested = 1;
                 vga_puts("[USER64] Kill requested for PID ");
@@ -3207,7 +3257,7 @@ int user_process_kill(int pid)
 /* V0.13.46: 强制结束当前用户进程（Ctrl+Alt+K 快捷键路径） */
 int user_process_kill_current(void)
 {
-    if (!g_user_in_user_mode) return -1;
+    if (!user_process_in_user_mode()) return -1;
     if (current_user_proc < 0 || current_user_proc >= MAX_USER_PROCS) return -1;
     if (!user_procs[current_user_proc].active) return -1;
     user_procs[current_user_proc].kill_requested = 1;
@@ -3232,7 +3282,7 @@ int user_process_kill_current(void)
  * ========================================================================== */
 int user_process_fault_current(uint64_t vector)
 {
-    if (!g_user_in_user_mode) return 0;
+    if (!user_process_in_user_mode()) return 0;
     if (current_user_proc < 0 || current_user_proc >= MAX_USER_PROCS) return 0;
     user_process_t *proc = &user_procs[current_user_proc];
     if (!proc->active) return 0;
@@ -3346,7 +3396,7 @@ void user_process_dump_exit_list(uint64_t pml4, uint64_t list_head, uint64_t fs_
 int user_process_timeout_triggered(void)
 {
     extern uint64_t g_kernel_tick64;
-    if (!g_user_in_user_mode) return 0;
+    if (!user_process_in_user_mode()) return 0;
     if (current_user_proc < 0 || current_user_proc >= MAX_USER_PROCS) return 0;
     user_process_t *proc = &user_procs[current_user_proc];
     if (!proc->active) return 0;
@@ -3401,6 +3451,6 @@ void user_process_force_exit_cleanup(void)
         vga_puts("\n");
         user_process_release(current_user_proc);
     }
-    g_user_in_user_mode = 0;
+    g_user_in_user_mode[user_cpu_index()] = 0;
     vga_puts("[USER64] Forced exit cleanup done, resuming desktop\n");
 }

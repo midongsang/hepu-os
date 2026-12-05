@@ -84,6 +84,27 @@ context_switch:
     ret
 
 /*
+ * int user_process_switch(int pid)
+ * OPEN-06: 固定栈帧 wrapper。C 侧 user_process_switch_impl 的寄存器保存
+ * 数量随编译器变化，trampoline 不能按固定 push 数弹栈。这里用 3 个
+ * callee-saved + 0x30 局部区的固定布局，把 saved_rsp 作为第二参数传给
+ * impl；user_return_trampoline 的 epilogue 与这段严格对应。
+ */
+.global user_process_switch
+user_process_switch:
+    pushq %r12
+    pushq %rbp
+    pushq %rbx
+    subq $0x30, %rsp
+    movq %rsp, %rsi
+    call user_process_switch_impl
+    addq $0x30, %rsp
+    popq %r12
+    popq %rbp
+    popq %rbx
+    ret
+
+/*
  * 系统调用入口（syscall指令调用）
  * 系统调用号在rax，参数在rdi, rsi, rdx, r10, r8, r9
  */
@@ -149,7 +170,11 @@ user_force_exit_trampoline:
  * ========================================================================== */
 .global user_return_trampoline
 user_return_trampoline:
-    movq g_user_saved_rsp(%rip), %rsp   /* 恢复 switch 栈 */
+    /* OPEN-06: 返回 rsp 已按 CPU 拆分。先在不依赖返回栈的当前内核栈上
+     * 调用 C helper 取本核槽位，再切到保存的 exec 栈。 */
+    andq $-16, %rsp
+    call user_process_current_saved_rsp
+    movq %rax, %rsp                    /* 恢复本核 switch 栈 */
     call user_return_cleanup           /* 清理（自带栈对齐，返回值在 eax） */
     addq $0x30, %rsp                   /* epilogue：跳过局部区 */
     popq %rbx

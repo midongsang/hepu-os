@@ -177,6 +177,10 @@ if [ -n "$LOOPDEV" ]; then
             cp ${PROJECT}/user/build/resident.elf /tmp/hepu_root_mnt/bin/resident.elf 2>/dev/null
             echo "  OPEN-06 常驻用户态探针已复制到 ext2 (/bin/resident.elf)"
         fi
+        if [ -f ${PROJECT}/user/build/logd.elf ]; then
+            cp ${PROJECT}/user/build/logd.elf /tmp/hepu_root_mnt/bin/logd.elf 2>/dev/null
+            echo "  OPEN-05 事件日志 worker 已复制到 ext2 (/bin/logd.elf)"
+        fi
         # P3: 32 位用户桌面（build_v250 产物，供 32 位回归/双内核镜像）
         if [ -f ${PROJECT}/build_v250/user/udesk.elf ]; then
             mkdir -p /tmp/hepu_root_mnt/bin
@@ -285,6 +289,9 @@ else
             fi
             if [ -f "$PROJECT/user/build/resident.elf" ]; then
                 echo "write $PROJECT/user/build/resident.elf /bin/resident.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
+            if [ -f "$PROJECT/user/build/logd.elf" ]; then
+                echo "write $PROJECT/user/build/logd.elf /bin/logd.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
             # P3: 32 位用户桌面（build_v250 产物，供 32 位回归/双内核镜像）
             if [ -f "$PROJECT/build_v250/user/udesk.elf" ]; then

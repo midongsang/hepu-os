@@ -3007,18 +3007,17 @@ static int64_t sys_execve(const char *path, char *const argv[], char *const envp
 
     uint64_t shell_ustack;
     __asm__ volatile("movq %%gs:0x08, %0" : "=r"(shell_ustack));
-    /* user_process_switch 的返回现场是全局单值，嵌套 exec（shell 调 hello）
-     * 会把它覆盖成 hello 的。先保存 shell 的返回现场，hello 退出后再恢复，
-     * 否则 shell 自己 exit 时 user_exit_to_kernel 看到的是已清空的现场。 */
-    extern uint64_t g_user_saved_rsp, g_user_saved_cr3;
-    extern int g_user_in_user_mode;
-    uint64_t saved_rsp = g_user_saved_rsp;
-    uint64_t saved_cr3 = g_user_saved_cr3;
-    int saved_mode = g_user_in_user_mode;
+    /* user_process_switch 的返回现场按 CPU 保存；嵌套 exec（shell 调 hello）
+     * 会覆盖本核的返回现场，先保存 shell 的，hello 退出后再恢复。 */
+    extern uint64_t user_process_current_saved_rsp(void);
+    extern uint64_t user_process_current_saved_cr3(void);
+    extern int user_process_in_user_mode(void);
+    extern void user_process_restore_return_ctx(uint64_t rsp, uint64_t cr3, int mode);
+    uint64_t saved_rsp = user_process_current_saved_rsp();
+    uint64_t saved_cr3 = user_process_current_saved_cr3();
+    int saved_mode = user_process_in_user_mode();
     int rc = hepu_exec(g_exec_path, 1, g_exec_argv);
-    g_user_saved_rsp = saved_rsp;
-    g_user_saved_cr3 = saved_cr3;
-    g_user_in_user_mode = saved_mode;
+    user_process_restore_return_ctx(saved_rsp, saved_cr3, saved_mode);
     /* 新用户进程的 syscall 会把本核的“用户栈”槽改写成它自己的栈；
      * 回到 shell 前必须换回 shell 的栈，否则 sysret 落在 hello 的栈上。 */
     __asm__ volatile("movq %0, %%gs:0x08" :: "r"(shell_ustack) : "memory");

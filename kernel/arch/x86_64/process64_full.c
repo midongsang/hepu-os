@@ -1275,8 +1275,8 @@ void process64_tick(void)
          * context_switch 会把栈换掉，IRQ 返回时就从别人的栈上弹寄存器，
          * 表现就是 rip/rax 变成垃圾（实测 rip=0、子线程 rax!=0）。
          * 用户线程由 uthread64.c 的轮转负责，这里直接让路。 */
-        extern int g_user_in_user_mode;
-        if (g_user_in_user_mode) return;
+        extern int user_process_in_user_mode(void);
+        if (user_process_in_user_mode()) return;
         /* 直接调用调度器（当前只有内核线程，上下文切换安全） */
         if (ready_queue_count[PRIORITY_NORMAL] > 0 ||
             ready_queue_count[PRIORITY_LOW] > 0 ||
