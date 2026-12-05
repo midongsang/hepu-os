@@ -63,5 +63,5 @@ source_of_truth: kernel/arch/x86_64/
 
 ## 发布状态
 
-- 本地 `main` 已包含 `584e770`、`aad1b44`、`ae5e619`、`0c81fc7`、`ef64cad`、`e558dda`。
-- `git push origin main` 因环境没有 GitHub 凭据失败；不是代码失败。凭据补齐后再推送，不要反复重试。
+- 本地 `main` 已推送至 `76f3d91`（SEC-02 gate64 shell SMP2 `fork_sig` 修复 + 证据），`origin/main` 同步。
+- 历史提交 `584e770`、`aad1b44`、`ae5e619`、`0c81fc7`、`ef64cad`、`e558dda`、`b062f28`、`44c66d7` 均已在远端。
