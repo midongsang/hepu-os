@@ -70,7 +70,7 @@ source_of_truth: docs/status/OPEN_BUGS.md, docs/planning/P1_ROUTE_2026-12-02.md
 按 `P1_ROUTE_2026-12-02.md` 的 S/A/B 顺序继续，不另起编号：
 
 1. **SYS-04b 长尾**：`mremap` 已于 2026-12-05 接原地收缩与 MAYMOVE 复制；`vfork/set_robust_list/rseq` 仍 ENOSYS；慢速符号链接未实现；`sigaction.sa_mask` 已于 2026-12-05 在 handler 期间生效。按真实使用场景补，不用 `return 0` 冒充成功。
-2. **P1-4 swap**：2026-12-05 已接压力等级 1/2 触发用户页换出，`madvise(MADV_PAGEOUT)` 提供同一 helper 的确定性触发；`swap_test` 33 项、UP/SMP2 PASS、全量 `GATE: PASS`。剩余：30 分钟自然压力压测、压力 tick 顺序扫描成本优化、swap 槽满可观测性。
+2. **P1-4 swap**：2026-12-05 `b062f28` 收尾，`swap_test` 43 项覆盖 512 槽满，30 分钟自然压力 PASS（free 27–29MB、level2、512 页换出/换入、117744 页完整）；fail/slotfull/skipped/level/cursor 已进 `sysinfo`/`meminfo`。剩余：`gate64` shell SMP2 `fork_sig_test` 超时归 SEC-02，需先修每核运行队列/跨核用户上下文。
 3. **SEC-02 / SB-25**：clone 跨核共享页表、每核运行队列、迁移/负载均衡仍是方案；先做跨核 clone 最小闭环，再做压力。
 4. **64 位 KUnit 入闸**：当前只有 32 位 KUnit 连续 3 次 PASS，且每次仅 2 用例；把 syscall/VFS/socket/time 四组接入 64 位门禁，每组 ≥3 用例。
 5. **OPEN-06 服务监督**：先挑一个真实 daemon（network 或 audio）做存活探测 + 崩溃恢复闭环，再推广到 wifi/bt/gui；不要继续用空壳冒充。
