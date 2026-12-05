@@ -243,8 +243,13 @@ static int vmm64_split_huge_pde(pte_t *pd, int index, uint64_t pde)
     return 0;
 }
 
-/* 映射一个页面 */
-int vmm64_map_page(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags)
+/* 映射一个页面。
+ * flush_others=1 用于修改当前正在使用/可能被其他核缓存的地址空间；
+ * flush_others=0 只给尚未装入任何 CR3 的新地址空间建页表（例如 exec 建
+ * 用户页表）用：此时其他核不可能有该地址空间的 TLB 项，发 IPI 等 ACK
+ * 既无必要，也会在目标核关中断时把 AP 拖进长等待。 */
+static int vmm64_map_page_impl(uint64_t pml4_addr, uint64_t virt, uint64_t phys,
+                               uint64_t flags, int flush_others)
 {
     pte_t *pml4 = (pte_t *)vmm64_phys_to_virt(pml4_addr);
 
@@ -262,7 +267,7 @@ int vmm64_map_page(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t fl
     if (flags & PAGE_HUGE) {
         pd[PD_INDEX(virt)] = phys | flags;
         VMM_INVLPG(virt);
-        VMM_FLUSH_OTHERS(virt);
+        if (flush_others) VMM_FLUSH_OTHERS(virt);
         return 0;
     }
 
@@ -283,9 +288,19 @@ int vmm64_map_page(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t fl
 
     /* 刷新TLB */
     VMM_INVLPG(virt);
-    VMM_FLUSH_OTHERS(virt);
+    if (flush_others) VMM_FLUSH_OTHERS(virt);
 
     return 0;
+}
+
+int vmm64_map_page(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags)
+{
+    return vmm64_map_page_impl(pml4_addr, virt, phys, flags, 1);
+}
+
+int vmm64_map_page_local(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags)
+{
+    return vmm64_map_page_impl(pml4_addr, virt, phys, flags, 0);
 }
 
 /* 取消映射一个页面 */

@@ -3042,6 +3042,16 @@ static int64_t sys_sleep(uint64_t milliseconds)
          * 返回时恢复关中断，保持 syscall 上下文不变量。 */
         asm volatile("sti; hlt; cli" ::: "memory");
 
+        /* 跨核 stop 的 kill_requested 只在用户态 IRQ 截获点检查；
+         * 常驻 daemon 的 sleep 是 syscall 内核态，用户态 IRQ 可能一直
+         * 不出现。这里在每次 hlt 醒来后主动走用户退出路径，让
+         * user_return_cleanup 释放槽位并返回 hepu_exec。 */
+        {
+            extern int user_process_kill_pending(void);
+            extern void user_exit_to_kernel(void);
+            if (user_process_kill_pending()) user_exit_to_kernel();
+        }
+
         /* P1-4: 真实桌面/用户程序长期停在 sleep 的 hlt 循环里，内核主循环
          * 的 mem_pressure_tick 不可达。这里每约 1 秒补一次 tick，让自然
          * 内存压力等级能触发当前进程页换出。tick 内部只做 ext2 写和页表

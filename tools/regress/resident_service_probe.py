@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """OPEN-06 residentd 服务探针。
 
-两个场景：
+三个场景：
   lifecycle: `service start residentd` -> active/healthy -> 用户 tick ->
              `service stop residentd` 跨核终止 AP 用户进程 -> inactive ->
-             同一 boot 再次 start 必须明确拒绝（-6），shell 仍可用。
+             同一 boot 再次 start 必须重新建线程/exec/出 tick -> 再 stop，
+             shell 仍可用。
   desktop:   start 后执行 `hepu gui`，BSP 桌面拉起 /bin/logd.elf 并退出，
              同时 AP resident 继续 tick，验证两个用户态上下文并发。
-  refuse:    --smp 1 下 service start 必须明确 -3，shell 仍可用。
+  refuse:    `--smp 1` 下 service start 必须明确 -3，shell 仍可用。
 
 这不是产品门禁；它验证第一个手工启动的真实用户态 daemon 的服务生命周期。
 """
@@ -117,7 +118,6 @@ def main():
             for needle in (
                 "[SERVICES] stop: residentd",
                 "[USER64] Cross-CPU kill requested for PID",
-                "[USER64] Terminated unresponsive process PID",
                 "[SVC] stop residentd: ok",
             ):
                 if needle not in stop:
@@ -130,16 +130,51 @@ def main():
             if stopped is None or "residentd  inactive  unknown" not in stopped:
                 raise RuntimeError("residentd not inactive after stop")
 
-            again = send_cmd(serial, "service start residentd", 10)
-            if again is None or "code=-6" not in again:
-                raise RuntimeError("second start was not refused with -6")
+            # 同 boot 重启：stop 后再次 start 必须重新建线程、重新 exec、
+            # 并再次产生 tick；只断言“没报错”不算通过。
+            tick_before = serial.text.count("[RESIDENT] tick")
+            again = send_cmd(serial, "service start residentd", 25)
+            if again is None:
+                raise RuntimeError("service restart timeout")
+            for needle in (
+                "[PROC64] Created process: residentd",
+                "[RESIDENT] spawn pid=",
+                "[SERVICES] started: residentd (healthy)",
+                "[USER64] Created ELF user process /bin/resident.elf",
+                "[RESIDENT] start",
+            ):
+                if needle not in again:
+                    raise RuntimeError("service restart missing %r" % needle)
+            with open(os.path.join(args.workdir, "service-start2.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write(again)
+
+            end = time.time() + 8
+            while time.time() < end and serial.text.count("[RESIDENT] tick") < tick_before + 2:
+                time.sleep(0.1)
+            if serial.text.count("[RESIDENT] tick") < tick_before + 2:
+                raise RuntimeError("resident ticks < 2 after restart")
+
+            status2 = send_cmd(serial, "service status residentd")
+            if status2 is None or "residentd  active  healthy" not in status2 or "pid=" not in status2:
+                raise RuntimeError("residentd not active/healthy after restart")
+            with open(os.path.join(args.workdir, "service-status2.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write(status2)
+
+            stop2 = send_cmd(serial, "service stop residentd", 20)
+            if stop2 is None or "[SVC] stop residentd: ok" not in stop2:
+                raise RuntimeError("service stop after restart failed")
+            stopped2 = send_cmd(serial, "service status residentd")
+            if stopped2 is None or "residentd  inactive  unknown" not in stopped2:
+                raise RuntimeError("residentd not inactive after restart/stop")
             alive = send_cmd(serial, "echo shell-alive")
             if alive is None or "shell-alive" not in alive:
-                raise RuntimeError("shell not responsive after stop/refusal")
+                raise RuntimeError("shell not responsive after restart")
             with open(os.path.join(args.workdir, "service-lifecycle.txt"), "w",
                       encoding="utf-8") as f:
-                f.write(stop + stopped + again + alive)
-            print("RESIDENT-SERVICE: PASS (lifecycle start/stop/refusal, shell alive)")
+                f.write(stop + stopped + again + status2 + stop2 + stopped2 + alive)
+            print("RESIDENT-SERVICE: PASS (start/stop/restart/stop, shell alive)")
             return 0
 
         # desktop 场景

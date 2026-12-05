@@ -58,6 +58,9 @@ static inline uint64_t vmm64_virt_to_phys(uint64_t pml4_addr, uint64_t virt) {
     return vmm64_get_ops()->virt_to_phys(pml4_addr, virt);
 }
 
+/* 只建页表、不做跨核 TLB shootdown：仅用于尚未装入任何 CR3 的新地址空间。 */
+int vmm64_map_page_local(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags);
+
 /* 查询 virt 所在页是否已映射（1=已映射，0=未映射；含 2MB 大页） */
 int vmm64_page_present(uint64_t pml4_addr, uint64_t virt);
 
