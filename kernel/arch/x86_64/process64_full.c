@@ -1306,7 +1306,15 @@ int process64_up_wait_switch(int child_pid)
     uint64_t cur_rsp, cur_rbp;
     __asm__ volatile("movq %%rsp, %0" : "=r"(cur_rsp));
     __asm__ volatile("movq %%rbp, %0" : "=r"(cur_rbp));
-    if (cur_rsp < kstack_base || cur_rsp >= kstack_top) return -1;
+    if (cur_rsp < kstack_base || cur_rsp >= kstack_top) {
+        /* 上一次 direct wait 可能没有恢复 gs:0x00（子进程栈顶残留），
+         * 导致本核后续等待把合法父栈判成非法。内核栈按 64KB 对齐，
+         * 用当前 rsp 反推栈顶并修回 per-CPU 槽。 */
+        kstack_top = (cur_rsp + 65535ULL) & ~65535ULL;
+        kstack_base = kstack_top - 65536;
+        if (cur_rsp < kstack_base || cur_rsp >= kstack_top) return -1;
+        __asm__ volatile("movq %0, %%gs:0x00" :: "r"(kstack_top) : "memory");
+    }
     for (uint64_t i = 0; i < 65536; i++) g_up_wait_stack[i] = ((uint8_t *)kstack_base)[i];
 
     /* 栈快照成功后才动就绪队列，避免校验失败留下「READY 但不在队列」的孤儿。 */

@@ -56,8 +56,8 @@
 
 - `tools/gate64.sh` shell UP：PASS。
 - `tools/gate64.sh` desktop SMP2：PASS。
-- `tools/gate64.sh` shell SMP2：本轮出现 `fork_sig_test/wait4_test` 超时；串口是 fork 子进程在父进程 `waitpid` 阻塞点未被切上核，watchdog 8 秒后强杀。该路径属于仍待完成的 SEC-02 每核运行队列/迁移范围，与 P1-4 换出统计无直接关系；首轮 `d49f20c` 的证据目录里 shell SMP2 曾 PASS。
-- `tools/gate.sh`（双架构）：32 位构建、VFS 写读、p3-security、KUnit 连续 3 次、布局审计全部 PASS；最后一步 64 位运行时门禁仍被上面的 SMP2 shell `fork_sig_test` 超时拖成 FAIL。
+- `tools/gate64.sh` shell SMP2：本轮出现 `fork_sig_test/wait4_test` 超时；串口是 fork 子进程在父进程 `waitpid` 阻塞点未被切上核，watchdog 8 秒后强杀。后续 SEC-02 已定位为 QEMU 6.2 TCG sysret/iret 窗口 + SMP2 全局 syscall 快照竞争 + direct wait `gs:0x00` 残留，并在 2026-12-05 修复：标准 `0x40000000` 链接下完整 `GATE64: PASS`。本目录保留当时 FAIL 原始日志，修复后的三段 PASS 见 `docs/status/evidence-sec02-gate64-2026-12-05/`。
+- `tools/gate.sh`（双架构）：32 位构建、VFS 写读、p3-security、KUnit 连续 3 次、布局审计全部 PASS；当时最后一步 64 位运行时门禁被上面的 SMP2 shell `fork_sig_test` 超时拖成 FAIL，SEC-02 修复后已恢复 PASS。
 - 详细门禁日志见本目录 `gate64.log`、`gate32.log`（保留原始 FAIL 行，不做修饰）。
 
 ## 4. 已知边界

@@ -37,7 +37,10 @@ typedef struct {
      * fork_return_to_parent 用 %gs:0x10 取它，从而按进程拿到属于自己的快照，
      * 不再读全局单份。 */
     uint64_t fork_snap;      /* GS:0x10 */
-    uint64_t reserved[5];
+    uint64_t syscall_ret_rip;     /* GS:0x18 - 本核最近一次 syscall 的用户返回 RIP */
+    uint64_t syscall_ret_rflags;  /* GS:0x20 - 本核最近一次 syscall 的用户 RFLAGS */
+    uint64_t syscall_kernel_rsp;  /* GS:0x28 - 本核最近一次 syscall 的内核栈指针 */
+    uint64_t reserved[2];
 } percpu_data_t;
 
 /* SB-17: per-CPU 存储。每个核一份, GS 段基址指向自己那份。
@@ -82,8 +85,39 @@ void syscall64_set_fork_snap(uint64_t addr)
  * 不能只靠 swapgs：BSP 在 fork 路径里已经是内核 GS，AP idle 还是用户 GS，
  * 两者状态相反；按核写 MSR 才是幂等的。 */
 extern void x86_64_write_msr(uint32_t msr, uint64_t value);
+/* QEMU 6.2 TCG 的 sysret->首指令定时器中断->iret 不稳定；仅 hypervisor 下
+ * 让 fork 子进程首条用户指令以 IF=0 起步，首个 syscall 入口再恢复 IF。
+ * 裸机保持 IF=1，不影响正常抢占。由 entry_64.S 的 g_fork_if0 读取。 */
+int g_fork_if0 = 0;
+static int g_fork_if0_detected = -1;
+static int fork_if0_required(void)
+{
+    if (g_fork_if0_detected >= 0) return g_fork_if0_detected;
+    uint32_t a, b, c, d;
+    __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d)
+                     : "a"(0x40000000u));
+    int hyper = 0;
+    /* CPUID.1:ECX[31] = hypervisor present；QEMU TCG/KVM 都会置位。 */
+    {
+        uint32_t a1, b1, c1, d1;
+        __asm__ volatile("cpuid" : "=a"(a1), "=b"(b1), "=c"(c1), "=d"(d1)
+                         : "a"(1u));
+        if (c1 & 0x80000000u) hyper = 1;
+    }
+    if (a >= 0x40000000u) {
+        /* TCGTCGTCGTCG / KVMKVMKVM */
+        if ((b == 0x54434754u && c == 0x43544743u && d == 0x47544347u) ||
+            (b == 0x4B564D4Bu && c == 0x564D4B56u && d == 0x4D4B564Du))
+            hyper = 1;
+    }
+    g_fork_if0_detected = hyper;
+    g_fork_if0 = hyper;
+    return hyper;
+}
+
 uint64_t syscall64_fork_user_prepare(void)
 {
+    (void)fork_if0_required();
     int cpu = syscall_current_cpu();
     if (cpu < 0 || cpu >= SYSCALL_MAX_CPUS) return 0;
     uint64_t snap = percpu_data[cpu].fork_snap;
@@ -96,6 +130,12 @@ uint64_t syscall64_fork_user_prepare(void)
  * 保证"同一个数据只有一个来源"(旧代码里 g_syscall_*_slot 这个全局单值就是第二个来源)。 */
 uint64_t *syscall64_kstack_slot_ptr(void) { return &syscall64_pcpu()->kernel_stack; }
 uint64_t *syscall64_ustack_slot_ptr(void) { return &syscall64_pcpu()->user_stack; }
+
+/* SEC-02: 本核最近一次 syscall 的返回上下文。fork 快照必须用这份，
+ * 不能用会被其它核覆盖的全局单值。 */
+uint64_t syscall64_pcpu_ret_rip(void)    { return syscall64_pcpu()->syscall_ret_rip; }
+uint64_t syscall64_pcpu_ret_rflags(void) { return syscall64_pcpu()->syscall_ret_rflags; }
+uint64_t syscall64_pcpu_kernel_rsp(void)  { return syscall64_pcpu()->syscall_kernel_rsp; }
 
 /* 兼容别名(过渡一个版本): 保留符号, 但语义已改为"当前核的值", 不再是独立存储。
  * 老代码里直接赋值 g_syscall_*_slot 的地方必须改成写 syscall64_*_slot_ptr(),

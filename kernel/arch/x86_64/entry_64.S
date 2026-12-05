@@ -117,9 +117,13 @@ syscall_entry_64:
      * rcx(返回地址)=[rsp+0x60], r11(RFLAGS)=[rsp+0x20] */
     movq 96(%rsp), %rax      /* rcx = 用户返回地址 */
     movq %rax, g_syscall_ret_rip
+    movq %rax, %gs:0x18      /* SEC-02: 本核返回 RIP */
     movq 32(%rsp), %rax      /* r11 = 用户 RFLAGS */
+    orq $0x200, 32(%rsp)     /* QEMU: 首个 syscall 返回时恢复 IF */
     movq %rax, g_syscall_ret_rflags
+    movq %rax, %gs:0x20      /* SEC-02: 本核返回 RFLAGS */
     movq %rsp, g_syscall_kernel_rsp
+    movq %rsp, %gs:0x28      /* SEC-02: 本核内核栈 */
 
     /* 转换系统调用约定：
      * 用户态: rax=nr, rdi=arg1, rsi=arg2, rdx=arg3, r10=arg4, r8=arg5
@@ -238,6 +242,14 @@ fork_trampoline_64:
     /* 0x08 = child_rip,  0x18 = child_rflags */
     movq 0x08(%rax), %rcx
     movq 0x18(%rax), %r11
+    /* QEMU 6.2 TCG 在 sysret 后第一条用户指令处立即投递定时器中断时，
+     * iret 不能稳定回到用户态。仅 hypervisor 下把首条指令窗口的 IF 关掉，
+     * 首个 syscall 入口再把保存的 RFLAGS.IF 置回；裸机保持正常 IF=1。 */
+    movq g_fork_if0(%rip), %rdx
+    testq %rdx, %rdx
+    jz 3f
+    andq $-513, %r11
+3:
     xorq %rax, %rax
     sysretq
 9:

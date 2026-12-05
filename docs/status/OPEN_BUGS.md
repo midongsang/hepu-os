@@ -13,6 +13,10 @@ source_of_truth: kernel/arch/x86_64/
 > [`docs/history/OPEN_BUGS_HISTORY_2026-12-01.md`](../history/OPEN_BUGS_HISTORY_2026-12-01.md)。
 > 状态口径同 `docs/status/DOC_FACT_CORRECTION_2026-12-02.md`：源码存在、编入构建、调用链可达、运行证据四层全过才算可用。
 
+## 2026-12-05 关闭
+
+- `SEC-02 / gate64` shell SMP2 `fork_sig` 回归：`fork_sig_test` 在 SMP2 下超时，根因是 QEMU 6.2 TCG 的 `sysret` 后首条用户指令定时器中断/`iret` 不回用户态窗口、SMP2 全局 syscall 返回快照被另一核覆盖、direct wait 的 `gs:0x00` 残留子进程栈顶。修复为 per-CPU 返回 RIP/RFLAGS/kstack（GS:0x18/0x20/0x28）、`sys_fork` 使用本核快照、hypervisor 下 fork 子进程首指令 IF=0 且首个 syscall 恢复 IF、kstack 校验失败时按 64KB 对齐反推修回 `gs:0x00`。`fork_sig_test` 标准 `0x40000000` 链接，`user/Makefile` 无改动；`tools/gate64.sh` 单次全量三段 PASS：`GATE64-SHELL smp=1`、`GATE64-SHELL smp=2`、`GATE64-DESKTOP smp=2`，最终 `GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)`。证据 `docs/status/evidence-sec02-gate64-2026-12-05/`。边界：本项仅关闭 gate64 shell SMP2 回归；SEC-02 的 clone 跨核共享页表、每核运行队列、迁移/负载均衡仍未闭环。
+
 ## 2026-12-02 关闭
 
 - `SYS-02` `rt_sigreturn` 用户现场恢复：已实现 `sa_restorer` 保存、用户栈 `hepu_sigframe64_t` 构造、`rt_sigreturn` 读回并恢复完整 GPR/RIP/RSP/RFLAGS；`sig_test` 在 UP 与 SMP2 均通过 64 位门禁。证据 `docs/status/evidence-p04b-signal-2026-12-02/`。
@@ -46,7 +50,7 @@ source_of_truth: kernel/arch/x86_64/
 | OPEN-06 | **服务监督只有 STUB 后端** | 退避重试/状态展示已接入真实主循环；network/audio/wifi/bluetooth/gui 仍是空壳，无真实 daemon、存活探测、崩溃恢复 | 先接一个真实 daemon 做闭环，再推广；证据 `docs/status/evidence-open06-2026-11-26/` |
 | OPEN-07 | **布局卫生阶段 1 已完成** | `seccomp64.h` 已归位，布局审计 0 error；32 位历史契约头消费方、架构平行件等价性未复核 | 逐头复核消费方；等价性未证明前不合并；证据 `docs/status/evidence-layout-2026-11-26/` |
 | OPEN-08 | **系统管理命令延期边界** | 第二 ext2 实例挂载、内核内 mkfs、64 位 `fsck --fix`、64 位 busy 判定、多用户/组模型五项未做 | 命令当前明确拒绝/报错，不伪造成功；证据 `docs/status/evidence-sysadmin-cmds-2026-11-26/` |
-| SEC-02 / SB-25 | **clone 跨核与长期并发未闭环** | fork COW、双核 fork/waitpid 最小闭环已验证；clone 跨核共享页表、每核运行队列、迁移/负载均衡、长时间压力仍属方案阶段 | 按 `SB25_SMP_CROSS_CORE_PLAN_2026-11-26.md` 推进；证据 `docs/status/sec02-*-2026-11-30/` |
+| SEC-02 / SB-25 | **clone 跨核与长期并发未闭环** | fork COW、双核 fork/waitpid 最小闭环已验证；clone 跨核共享页表、每核运行队列、迁移/负载均衡、长时间压力仍属方案阶段（gate64 shell SMP2 `fork_sig` 回归已于 2026-12-05 修复，见上） | 按 `SB25_SMP_CROSS_CORE_PLAN_2026-11-26.md` 推进；证据 `docs/status/sec02-*-2026-11-30/` |
 | SEC-11 | **ext2 底层读失败静默吞掉（上层已修）** | 上层已修；底层未复现，`block_buf` 同址复用已改独立 `ind_buf`；仍需长观察窗与故障注入 | 保持备查；不要因未复现而标记彻底关闭；参考 `docs/security/AUDIT_64BIT_R2.md` |
 | N-1 | **2560×1600 壁纸缓存余量偏薄（风险已缓解）** | 缓存宽度封顶 1920 后 kheap 余量抬高；未做大分辨率写实壁纸/内存压力极限压测 | 补极限压测后再关闭；证据 `docs/status/evidence-membudget/` |
 

@@ -2831,6 +2831,15 @@ static int64_t sys_fork(void)
      * 两个不同父进程并发 fork 时互不干扰（同进程多线程并发 fork 仍受限，见文档 §7.2）。 */
     extern uint64_t g_syscall_kernel_rsp;
     extern int process64_index_of_pid(int);
+    /* SEC-02: fork 快照必须取本核 syscall 入口保存的值。全局
+     * g_syscall_ret_rip/g_syscall_ret_rflags/g_syscall_kernel_rsp 在 SMP 下
+     * 会被另一核的系统调用覆盖，子进程会拿着别的进程的返回地址 sysret。 */
+    extern uint64_t syscall64_pcpu_ret_rip(void);
+    extern uint64_t syscall64_pcpu_ret_rflags(void);
+    extern uint64_t syscall64_pcpu_kernel_rsp(void);
+    uint64_t my_ret_rip = syscall64_pcpu_ret_rip();
+    uint64_t my_ret_rflags = syscall64_pcpu_ret_rflags();
+    uint64_t my_kernel_rsp = syscall64_pcpu_kernel_rsp();
     int cslot = process64_index_of_pid(child_pid);
     if (cslot < 0 || cslot >= FORK_SNAP_SLOTS) {
         vga_puts("[SYSCALL] fork() failed: bad child slot\n");
@@ -2853,18 +2862,18 @@ static int64_t sys_fork(void)
     /* SEC-04: 子进程继承父进程凭据副本；子进程 setuid 不会改到父进程。 */
     user_process_cred_fork_prepare(cslot);
     sn->child_pml4   = child_pml4_v;
-    sn->child_rip    = g_syscall_ret_rip;
+    sn->child_rip    = my_ret_rip;
     sn->child_rsp    = *syscall64_ustack_slot_ptr();
-    sn->child_rflags = g_syscall_ret_rflags;
+    sn->child_rflags = my_ret_rflags;
     sn->parent_cr3    = cur_pml4;
-    sn->parent_rip    = g_syscall_ret_rip;
-    sn->parent_rflags = g_syscall_ret_rflags;
-    sn->parent_kstack = g_syscall_kernel_rsp;
+    sn->parent_rip    = my_ret_rip;
+    sn->parent_rflags = my_ret_rflags;
+    sn->parent_kstack = my_kernel_rsp;
     sn->parent_ustack = *syscall64_ustack_slot_ptr();
     sn->parent_retval = (uint64_t)child_pid;
     /* 拷贝父进程GPR快照到独立缓冲 (子进程syscall会覆盖内核栈) */
     for (int i = 0; i < 15; i++)
-        sn->parent_gprs[i] = ((uint64_t *)g_syscall_kernel_rsp)[i];
+        sn->parent_gprs[i] = ((uint64_t *)my_kernel_rsp)[i];
     /* SEC-02: 标记父进程已从 sys_fork 分离（保留字段，供后续审计/扩展）。
      * 子进程退出只置 ZOMBIE，不再把父上下文搬到子进程所在核恢复。 */
     sn->parent_detached = 1;
