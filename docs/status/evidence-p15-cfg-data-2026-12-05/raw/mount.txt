@@ -123,7 +123,7 @@ CFG_KEEP_2026
  mount: 'hd0p3' -> '/mnt' OK
 --- cat /mnt/p15/free.txt
 DATA_FREE_2026
---- umount /mnt
+--- umount /mnt#21
  umount: '/mnt' OK
 P15 PHASE mount PASS
 QEMU_EXIT 0

@@ -2493,6 +2493,77 @@ int ext2_64_get_superblock(void **sb, void **gdt)
     return 0;
 }
 
+/* V0.13.55: fsck --fix 的安全子集——按块位图/inode 位图重算超级块
+ * 的空闲计数并写回。只修计数漂移，不移动/删除任何数据块或 inode；
+ * 位图本身损坏时返回 -1，交给上层报 ISSUES，不伪造修复成功。
+ * 返回 1=已修正, 0=计数一致, -1=参数/布局不支持, -2=读盘失败。 */
+int ext2_64_recount_free(void)
+{
+    if (!ext2_mounted) return -1;
+    if (ext2_block_size != 4096 && ext2_block_size != 1024) return -1;
+    if (ext2_groups_count == 0 || ext2_groups_count > 32) return -1;
+    uint32_t bpg = ext2_sb.s_blocks_per_group;
+    uint32_t ipg = ext2_sb.s_inodes_per_group;
+    uint32_t total_blocks = ext2_sb.s_blocks_count;
+    uint32_t total_inodes = ext2_sb.s_inodes_count;
+    uint32_t first = ext2_sb.s_first_data_block;
+    if (bpg == 0 || ipg == 0) return -1;
+
+    uint8_t bitmap[EXT2_MAX_BLOCK_SIZE];
+    uint64_t free_blocks = 0, free_inodes = 0;
+    for (uint32_t g = 0; g < ext2_groups_count; g++) {
+        if (ext2_read_block(ext2_gdt[g].bg_block_bitmap, bitmap) != 0)
+            return -2;
+        uint32_t base = first + g * bpg;
+        uint32_t n = (base >= total_blocks) ? 0 : total_blocks - base;
+        if (n > bpg) n = bpg;
+        for (uint32_t i = 0; i < n; i++)
+            if (!(bitmap[i / 8] & (1u << (i % 8))))
+                free_blocks++;
+
+        if (ext2_read_block(ext2_gdt[g].bg_inode_bitmap, bitmap) != 0)
+            return -2;
+        uint32_t ibase = g * ipg;
+        uint32_t ni = (ibase >= total_inodes) ? 0 : total_inodes - ibase;
+        if (ni > ipg) ni = ipg;
+        for (uint32_t i = 0; i < ni; i++)
+            if (!(bitmap[i / 8] & (1u << (i % 8))))
+                free_inodes++;
+    }
+    if (free_blocks > 0xFFFFFFFFull || free_inodes > 0xFFFFFFFFull)
+        return -1;
+
+    int changed = 0;
+    if (ext2_sb.s_free_blocks_count != (uint32_t)free_blocks) {
+        vga_puts("[FSCK64] free blocks count ");
+        vga_put_hex(ext2_sb.s_free_blocks_count);
+        vga_puts(" -> ");
+        vga_put_hex((uint32_t)free_blocks);
+        vga_puts("\n");
+        ext2_sb.s_free_blocks_count = (uint32_t)free_blocks;
+        changed = 1;
+    }
+    if (ext2_sb.s_free_inodes_count != (uint32_t)free_inodes) {
+        vga_puts("[FSCK64] free inodes count ");
+        vga_put_hex(ext2_sb.s_free_inodes_count);
+        vga_puts(" -> ");
+        vga_put_hex((uint32_t)free_inodes);
+        vga_puts("\n");
+        ext2_sb.s_free_inodes_count = (uint32_t)free_inodes;
+        changed = 1;
+    }
+    if (!changed) return 0;
+
+    /* 超级块固定在分区内字节偏移 1024；按块大小定位所在块与块内偏移。 */
+    uint32_t sb_block = 1024 / ext2_block_size;
+    uint32_t sb_off = 1024 % ext2_block_size;
+    uint8_t sb_buf[EXT2_MAX_BLOCK_SIZE];
+    if (ext2_read_block(sb_block, sb_buf) != 0) return -2;
+    memcpy(sb_buf + sb_off, &ext2_sb, sizeof(ext2_sb));
+    if (ext2_write_block(sb_block, sb_buf) != 0) return -2;
+    return 1;
+}
+
 /* ============================================================================
  * V0.13.54: 根分区 ext2 自动扩展 (boot-time resize)
  * 场景: install64 把 P1 分区表写大(如1GB) 但 ext2 仍是出厂大小(224MB)

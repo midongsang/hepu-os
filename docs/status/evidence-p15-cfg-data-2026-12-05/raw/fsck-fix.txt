@@ -1,0 +1,62 @@
+[p15] corrupted P1 s_free_blocks_count: 50936 -> 50949
+--- fsck --fix
+[FSCK64] free blocks count 0xC704 -> 0xC6F7
+ [FSCK-FIX] corrected superblock free counts (synced)
+
+========================================
+  HepuOS ext2 Filesystem Check
+========================================
+
+[FSCK64] Checking superblock...
+[FSCK64]   Magic: OK (0xEF53)
+[FSCK64]   State: clean
+[FSCK64]   Block size: 4096 bytes
+[FSCK64]   Inodes: 57344, Blocks: 57344
+[FSCK64]   Free inodes: 57242, Free blocks: 50935
+[FSCK64] Checking block group descriptors...
+[FSCK64]   Number of groups: 2
+[FSCK64]   All group descriptors OK
+
+[FSCK64] ========================================
+[FSCK64] Check Summary:
+[FSCK64]   Inodes checked: 94
+[FSCK64]   Blocks checked: 2
+[FSCK64]   Errors found: 0
+[FSCK64]   Errors fixed: 0
+[FSCK64]   Warnings: 0
+[FSCK64] Filesystem is CLEAN
+[FSCK64] ========================================
+ [FSCK] RESULT: CLEAN
+--- fsck --fix#1
+ [FSCK-FIX] free counts already consistent
+
+========================================
+  HepuOS ext2 Filesystem Check
+========================================
+
+[FSCK64] Checking superblock...
+[FSCK64]   Magic: OK (0xEF53)
+[FSCK64]   State: clean
+[FSCK64]   Block size: 4096 bytes
+[FSCK64]   Inodes: 57344, Blocks: 57344
+[FSCK64]   Free inodes: 57242, Free blocks: 50935
+[FSCK64] Checking block group descriptors...
+[FSCK64]   Number of groups: 2
+[FSCK64]   All group descriptors OK
+
+[FSCK64] ========================================
+[FSCK64] Check Summary:
+[FSCK64]   Inodes checked: 188
+[FSCK64]   Blocks checked: 4
+[FSCK64]   Errors found: 0
+[FSCK64]   Errors fixed: 0
+[FSCK64]   Warnings: 0
+[FSCK64] Filesystem is CLEAN
+[FSCK64] ========================================
+ [FSCK] RESULT: CLEAN
+--- cat /cfg/p15/keep.txt
+CFG_KEEP_2026
+--- cat /data/p15/free.txt
+DATA_FREE_2026
+P15 PHASE fsck PASS
+QEMU_EXIT 0
