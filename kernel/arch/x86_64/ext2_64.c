@@ -196,7 +196,12 @@ static int ext2_read_block_inner(uint32_t block, uint8_t *buffer)
     }
     ext2_cache_misses++;
 
-    int ret = storage_hal_read(lba, count, buffer);
+    int ret = -1;
+    for (int attempt = 0; attempt < 3; attempt++) {
+        ret = storage_hal_read(lba, count, buffer);
+        if (ret == 0) break;
+        for (volatile int d = 0; d < 1000; d++) { }
+    }
     if (ret != 0) {
         vga_put_hex(block);
         vga_puts(" lba=");
@@ -904,7 +909,16 @@ static int ext2_write_block_inner(uint32_t block, const uint8_t *buffer)
     uint8_t count = ext2_block_size / EXT2_SECTOR_SIZE;
     /* V0.13.48: 写前失效对应块缓存（读一致性） */
     ext2_cache_invalidate(block);
-    return storage_hal_write(lba, count, buffer);
+    /* IDE PIO 偶发单扇区/最后扇区失败。文件写路径的返回值此前被调用方
+     * 丢掉，swap 会在盘上数据不完整时仍把页标记为已换出并释放物理页。
+     * 这里对整块重试，仍失败则如实向上返回。 */
+    int ret = -1;
+    for (int attempt = 0; attempt < 3; attempt++) {
+        ret = storage_hal_write(lba, count, buffer);
+        if (ret == 0) return 0;
+        for (volatile int d = 0; d < 1000; d++) { }
+    }
+    return ret;
 }
 
 /* SB-14: ext2_write_block 整段持 fs 锁（内层重入由 per-CPU 深度计数吸收） */
@@ -1723,7 +1737,11 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
         uint32_t src = i * bs + dst_start - start_off;
         memcpy(block_buf + dst_start, data + src, dst_end - dst_start);
 
-        ext2_write_block(block_num, block_buf);
+        if (ext2_write_block(block_num, block_buf) != 0) {
+            /* 块没落盘：不能把这次写当成成功，否则调用方（swap）会释放
+             * 仍只存在于内存的页。保留 inode 大小不变，交由调用方重试。 */
+            return -1;
+        }
         blocks_written++;
     }
 
@@ -1739,7 +1757,7 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
     uint32_t data_blocks = (inode.i_size + bs - 1) / bs;
     inode.i_blocks = (data_blocks + ext2_count_meta_blocks(&inode)) *
                      (bs / 512);
-    ext2_write_inode(ino, &inode);
+    if (ext2_write_inode(ino, &inode) != 0) return -1;
 
     return size;
 }

@@ -136,6 +136,20 @@ static int ide_wait_ready(void)
     return ide_wait_not_busy();
 }
 
+/* PIO 写完成：BSY=0 且 DRQ=0。只等 BSY 会在最后一个扇区仍占着 DRQ 时
+ * 就去发 FLUSH CACHE，命令被设备忽略，最后扇区可能还留在写缓存里，
+ * 紧接着读回就会偶发看到旧数据（表现为一页最后一扇区为 0）。 */
+static int ide_wait_data_complete(void)
+{
+    for (int i = 0; i < 200000; i++) {
+        uint8_t status = inb(IDE_PRIMARY_STATUS);
+        if (ide_status_error(status) != 0) return -2;
+        if (!(status & IDE_STATUS_BSY) && !(status & IDE_STATUS_DRQ)) return 0;
+        __asm__ volatile("pause" ::: "memory");
+    }
+    return -1;
+}
+
 /* 初始化IDE */
 void ide64_init(void)
 {
@@ -186,6 +200,7 @@ int ide64_read_sector(uint32_t lba, uint8_t *buffer)
         ((uint16_t *)buffer)[i] = inw(IDE_PRIMARY_DATA);
     }
 
+    if (ide_wait_data_complete() != 0) return -1;
     return 0;
 }
 
@@ -220,9 +235,11 @@ int ide64_write_sector(uint32_t lba, const uint8_t *buffer)
         outw(IDE_PRIMARY_DATA, ((const uint16_t *)buffer)[i]);
     }
 
+    if (ide_wait_data_complete() != 0) return -1;
+
     /* 刷新缓存 */
     outb(IDE_PRIMARY_COMMAND, 0xE7);  /* FLUSH CACHE */
-    ide_wait_ready();
+    if (ide_wait_not_busy() != 0) return -1;
 
     return 0;
 }
@@ -266,7 +283,7 @@ int ide64_read_sectors(uint32_t lba, uint8_t count, uint8_t *buffer)
         if (ide_wait_drq() != 0) return -1;
         ide_pio_insw(IDE_PRIMARY_DATA, buffer + (uint64_t)s * 512, 256);
     }
-    return 0;
+    return ide_wait_data_complete();
 }
 
 /* 写入多个扇区（同样一条命令写完，写后 FLUSH CACHE） */
@@ -292,6 +309,7 @@ int ide64_write_sectors(uint32_t lba, uint8_t count, const uint8_t *buffer)
         if (ide_wait_drq() != 0) return -1;
         ide_pio_outsw(IDE_PRIMARY_DATA, buffer + (uint64_t)s * 512, 256);
     }
+    if (ide_wait_data_complete() != 0) return -1;
     outb(IDE_PRIMARY_COMMAND, 0xE7);   /* FLUSH CACHE */
     if (ide_wait_not_busy() != 0) return -1;
     return 0;
