@@ -239,6 +239,8 @@ def main():
                 "usercheck alice wrong",
                 "users",
                 "groups",
+                "service status heartbeat",
+                "service list",
             ]
         elif phase == "accounts-reboot":
             cmds = [

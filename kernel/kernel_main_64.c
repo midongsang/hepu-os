@@ -907,7 +907,16 @@ void x86_64_kernel_main(void)
            主循环, 桌面停摆(表现为串口停在进程创建之后、画面停在 VBE 文字)。
            降到与 idle 同级后, 二者在同一队列里按 scheduler_ticks 轮转, 主循环能
            按时间片取回 CPU; 同时 kbeat 仍是真线程, 任务管理器里显示为运行态。 */
-        process64_create("kbeat", ksvc_beat_entry, 0);
+        int kbeat_pid = process64_create("kbeat", ksvc_beat_entry, 0);
+        /* OPEN-06：kbeat 已存在后再登记 heartbeat，避免服务启动早于进程管理器。
+         * 只登记/监督，不重复创建线程。 */
+        {
+            extern int services_register_heartbeat(int pid);
+            extern int services_start(const char *name);
+            if (kbeat_pid > 0 && services_register_heartbeat(kbeat_pid) == 0) {
+                services_start("heartbeat");
+            }
+        }
         /* khouse / kstat: 仍然挂起。
          * 2026-11-14 试过激活(AP 调度打开 + idle 回退已就位), 结果 #GP:
          *   [EXCEPTION] vector=0xD rip=0x46 error=0xDEADBEEFCAFEBABE

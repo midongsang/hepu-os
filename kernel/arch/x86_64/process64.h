@@ -28,6 +28,9 @@ typedef struct {
 /* 把活动进程拷进 out，最多 max 项；返回实际项数。 */
 int process64_snapshot(process64_stat_t *out, int max);
 
+/* 进程槽是否仍存活：非 UNUSED、非 ZOMBIE。用于服务存活检测。 */
+int process64_is_alive(int pid);
+
 /* ============================================================================
  * V0.54.6: hepu_process_* 统一接口 → process64_* 私有 API 映射
  * 新代码 include "process/hepu_process.h" 后直接用 hepu_process_* 即可跨架构
