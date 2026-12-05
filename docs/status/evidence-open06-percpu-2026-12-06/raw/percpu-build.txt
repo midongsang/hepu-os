@@ -1,0 +1,10 @@
+$ ls -l build_x86_64/hepu-kernel64.elf build_x86_64/hepu-kernel64.bin
+-rwxr-xr-x 1 user user 1344088 Dec  6 01:54 build_x86_64/hepu-kernel64.bin
+-rwxr-xr-x 1 user user 1541712 Dec  6 01:54 build_x86_64/hepu-kernel64.elf
+
+$ tail -5 /tmp/build-img-dualuser.log
+  Stage2:     LBA34-97 (32KB)
+  64位内核:   LBA2000+ (最多1.3125MB，42×32KB)
+  32位内核:   LBA4700+ (4.1MB)
+  ext2根分区: LBA13000+ (剩余空间)
+

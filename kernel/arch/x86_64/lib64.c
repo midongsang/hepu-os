@@ -480,16 +480,18 @@ static void irq_handler_64_body(uint64_t *stack_frame)
      * 中断帧[19]=RIP [20]=CS [21]=RFLAGS [22]=RSP [23]=SS
      * 用户态IRQ时 CS=0x23/SS=0x1B；改为内核段并跳到 user_return_point 完成清理 */
     extern int user_process_kill_pending(void);
+    extern uint64_t user_process_current_saved_rsp(void);
+    extern uint64_t user_process_current_saved_cr3(void);
     extern uint64_t g_user_saved_rip;
-    extern uint64_t g_user_saved_rsp;
-    extern uint64_t g_user_saved_cr3;
     if (user_process_kill_pending() && (stack_frame[20] & 3) == 3) {
-        /* 切回内核页表 */
-        __asm__ volatile("mov %0, %%cr3" : : "r"(g_user_saved_cr3) : "memory");
+        uint64_t saved_cr3 = user_process_current_saved_cr3();
+        uint64_t saved_rsp = user_process_current_saved_rsp();
+        /* 切回本核内核页表 */
+        __asm__ volatile("mov %0, %%cr3" : : "r"(saved_cr3) : "memory");
         /* 改写中断帧：iretq 跳回内核 user_return_point 清理 */
         stack_frame[19] = g_user_saved_rip;
         stack_frame[20] = 0x08;   /* 内核代码段 */
-        stack_frame[22] = g_user_saved_rsp;
+        stack_frame[22] = saved_rsp;
         stack_frame[23] = 0x10;   /* 内核数据段 */
         /* 后续EOI照常发送，iretq 后进入内核清理 */
     }
@@ -548,13 +550,13 @@ static void irq_handler_64_body(uint64_t *stack_frame)
             g_last_user_rip = stack_frame[19];
             if (user_process_kill_pending() || user_process_timeout_triggered()) {
                 extern uint64_t g_user_saved_rip;
-                extern uint64_t g_user_saved_rsp;
-                extern uint64_t g_user_saved_cr3;
+                extern uint64_t user_process_current_saved_cr3(void);
 
                 extern void user_force_exit_trampoline(void);
                 uint64_t cur_rsp = 0;
+                uint64_t saved_cr3 = user_process_current_saved_cr3();
                 __asm__ volatile("mov %%rsp, %0" : "=r"(cur_rsp));
-                __asm__ volatile("mov %0, %%cr3" : : "r"(g_user_saved_cr3) : "memory");
+                __asm__ volatile("mov %0, %%cr3" : : "r"(saved_cr3) : "memory");
                 stack_frame[19] = (uint64_t)user_force_exit_trampoline;
                 stack_frame[20] = 0x08;      /* 内核代码段 */
                 stack_frame[22] = cur_rsp;   /* 当前中断处理栈 */
@@ -728,16 +730,18 @@ static void irq_handler_64_body(uint64_t *stack_frame)
             }
 #endif
             extern int user_process_fault_current(uint64_t vector);
+            extern uint64_t user_process_current_saved_rsp(void);
+            extern uint64_t user_process_current_saved_cr3(void);
             extern uint64_t g_user_saved_rip;
-            extern uint64_t g_user_saved_rsp;
-            extern uint64_t g_user_saved_cr3;
             if (user_process_fault_current(vector)) {
-                /* 切回内核页表 */
-                __asm__ volatile("mov %0, %%cr3" : : "r"(g_user_saved_cr3) : "memory");
+                uint64_t saved_cr3 = user_process_current_saved_cr3();
+                uint64_t saved_rsp = user_process_current_saved_rsp();
+                /* 切回本核内核页表 */
+                __asm__ volatile("mov %0, %%cr3" : : "r"(saved_cr3) : "memory");
                 /* 改写中断帧：iretq 跳回内核 trampoline 走正常清理流程 */
                 stack_frame[19] = g_user_saved_rip;
                 stack_frame[20] = 0x08;   /* 内核代码段 */
-                stack_frame[22] = g_user_saved_rsp;
+                stack_frame[22] = saved_rsp;
                 stack_frame[23] = 0x10;   /* 内核数据段 */
                 vga_puts("[EXCEPTION] user-mode fault handled: process terminated, returning to kernel\n");
                 /* V0.33: 用户态异常计数 —— 供启动自检电池给出可判定结论 */
