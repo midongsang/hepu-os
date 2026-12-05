@@ -1,0 +1,4 @@
+
+=== 赫普OS 内核编译完成 ===
+-rwxr-xr-x 1 user user 4.0M Dec  5 21:25 build_v250/hepu-kernel.bin
+

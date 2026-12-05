@@ -459,6 +459,44 @@ static int svc_audio_start(void)
 #endif
 }
 static int svc_audio_stop(void) { return 0; }
+static int svc_audio_status(void)
+{
+#ifdef HEPU_KERNEL_64
+    extern int hs_audio_is_ready(void);
+    return hs_audio_is_ready() ? 0 : -1;
+#else
+    return -1;
+#endif
+}
+
+/* AC97 在 services_start_boot 之后才由 ac97_init() 枚举；启动时 audio 只能是
+ * STUB。PCI/AC97 初始化完成后调用本函数：设备就绪才把 audio 升级为真实后端，
+ * 不把“初始化函数返回 0”当成有设备。 */
+int services_audio_refresh(void)
+{
+#ifdef HEPU_KERNEL_64
+    extern int hs_audio_init(void);
+    extern int hs_audio_is_ready(void);
+    service_t *svc = find_service("audio");
+    if (!svc) return -1;
+    hs_audio_init();
+    if (!hs_audio_is_ready()) {
+        vga_puts("[SERVICES] audio backend absent, keep stub\n");
+        return 0;
+    }
+    svc->def.stub = 0;
+    svc->def.status_func = svc_audio_status;
+    strcpy(svc->def.description, "AC97 audio backend (kernel device, no daemon)");
+    if (svc->state == SERVICE_ACTIVE) svc->health = HEALTH_HEALTHY;
+    vga_puts("[SERVICES] audio backend ready (AC97)\n");
+    event_log_emit(EVENT_INFO, "service", SVC_EV_STARTED,
+                   "audio backend ready (AC97)");
+    return 1;
+#else
+    (void)0;
+    return 0;
+#endif
+}
 
 static int svc_bluetooth_start(void)
 {
