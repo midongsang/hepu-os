@@ -1,0 +1,16 @@
+ service status audio  audio  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  desc= audio mgr service (stub: 无真实 daemon/进程) deps=0
+hepu@os:~$  service list[SVC] services=6 active=6 healthy=1
+  network  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  audio  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  wifi  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  bluetooth  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  gui  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  heartbeat  active  healthy  enabled=1 restarts=0 pid=1
+hepu@os:~$ 

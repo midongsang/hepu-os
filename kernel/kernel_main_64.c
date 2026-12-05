@@ -1246,6 +1246,11 @@ void x86_64_kernel_main(void)
     extern int ac97_init(void);
     vga_puts("[INIT] Initializing AC'97 audio...\n");
     ac97_init();
+    {
+        /* services_start_boot 早于 AC97 枚举；这里只在设备真实存在时升级 audio。 */
+        extern int services_audio_refresh(void);
+        services_audio_refresh();
+    }
 
     /* 初始化Hepu Desktop IPC */
     extern int hsipc_init(void);

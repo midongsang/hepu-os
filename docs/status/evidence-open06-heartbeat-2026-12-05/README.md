@@ -1,6 +1,6 @@
 # OPEN-06 heartbeat 服务化与存活检测（2026-12-05）
 
-本目录记录把已有 `kbeat` 内核线程纳入 64 位服务管理器的最小闭环。它不是“真实用户态 daemon”，也不把内置五项 STUB 洗成 healthy。
+本目录记录把已有 `kbeat` 内核线程纳入 64 位服务管理器的最小闭环。它不是“真实用户态 daemon”；默认无 AC97 时内置五项仍是 STUB，AC97 场景下 audio 会在枚举后升级（见 `../evidence-open06-audio-2026-12-05/README.md`）。
 
 ## 1. 改动
 
@@ -50,7 +50,7 @@ hepu@os:~$ service list
 
 ## 3. 边界（必须保留）
 
-- `heartbeat` 观察的是**已存在的内核线程**，不是由服务管理器创建的用户态 daemon；内置 `network/audio/wifi/bluetooth/gui` 仍全部为 STUB。
+- `heartbeat` 观察的是**已存在的内核线程**，不是由服务管理器创建的用户态 daemon；默认无 AC97 时 `network/audio/wifi/bluetooth/gui` 仍全部为 STUB，AC97 环境 audio 是内核设备后端而非 daemon。
 - `restart_on_failure=0`：实测在 shell 里 `kill 1` 杀掉 kbeat 后，后续 `sleep 1` 不再返回，调度器已依赖该心跳线程；因此不做监控路径自动重建，也不宣称崩溃恢复。若 kbeat 槽消失，服务只会明确报 `FAILED`，显式 `service start heartbeat` 才尝试重建。
 - 存活判据是进程槽状态，不把 `g_ksvc_beat` 单独当判据：预桌面 shell 阶段 PIT 尚未驱动调度时，kbeat 可能长期 READY、计数不涨，若只认计数会误报。
 - 未做：真实用户态 daemon、用户态服务注册、socket activation、真实崩溃恢复、SMP2 并发压测。

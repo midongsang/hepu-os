@@ -1,0 +1,14 @@
+ service status audio  audio  active  healthy  enabled=1 restarts=0 pid=0
+  desc=AC97 audio backend (kernel device, no daemon) deps=0
+hepu@os:~$  service list[SVC] services=6 active=6 healthy=2
+  network  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  audio  active  healthy  enabled=1 restarts=0 pid=0
+  wifi  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  bluetooth  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  gui  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  heartbeat  active  healthy  enabled=1 restarts=0 pid=1
+hepu@os:~$ 

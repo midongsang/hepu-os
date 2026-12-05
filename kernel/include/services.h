@@ -119,6 +119,9 @@ int services_wait(const char *name, int timeout_ms);
 /* 全图校验：缺依赖 / 循环依赖检测并记事件；无误返回 0，否则 -1。 */
 int services_validate_graph(void);
 
+/* AC97 枚举完成后调用：设备存在则把 audio 由 STUB 升级为真实后端。 */
+int services_audio_refresh(void);
+
 /* 注册 heartbeat：把已有 kbeat 内核线程纳入服务监督，pid 由调用者传入。 */
 int services_register_heartbeat(int pid);
 
