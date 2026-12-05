@@ -111,6 +111,15 @@ HEPU_DATA: 13/8192 files (0.0% non-contiguous), 264/3750 blocks
 完整输出见 `raw/e2fsck-create-cfg.txt`、`raw/e2fsck-create-data.txt`、
 `raw/e2fsck-check-cfg.txt`、`raw/e2fsck-check-data.txt`。
 
+OPEN-08 追加的 P4 内核 mkfs 测试分区（LBA519000，5000 扇区）由
+`mkfs hd0p4` 格式化、挂载并写入 `P4_MKFS_OK`，host e2fsck：
+
+```text
+HEPU_P4: 11/8192 files (0.0% non-contiguous), 262/625 blocks
+```
+
+详见 `raw/e2fsck-p4.txt` 与 `docs/status/evidence-open08-mkfs-2026-12-05/`。
+
 ## 根因与修复
 
 ### 1. `mkdir` 双重路径解析
@@ -199,8 +208,8 @@ GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)
 - `raw/serial-create.txt` / `raw/serial-check.txt`：完整串口，含 `[MKFS]`、
   `[MOUNT-OK]` 和所有命令输出
 - `raw/serial-mount.txt`：OPEN-08 挂载阶段完整串口，含 `[VFS] RESULT: PASS`
-- `raw/e2fsck-*.txt`：host e2fsck 完整输出
-- `raw/sha256.txt`：整盘与 P2/P3 切片哈希
+- `raw/e2fsck-*.txt`：host e2fsck 完整输出（含 P4 的 `e2fsck-p4.txt`）
+- `raw/sha256.txt`：整盘与 P2/P3/P4 切片哈希
 - `gate1.txt` / `gate2.txt` / `gate3.txt`：三次完整 `gate64` 日志
 - `gate-ktest.txt`：三次 `shell-up` 的 KUnit 结果摘录
 
@@ -214,7 +223,7 @@ build_x86_64/p15/data-check.part
 
 ## 边界
 
-- 本项验证的是**手工 MBR 写入 P2/P3 的目标盘**，不是 installer（OPEN-04）
+- 本项验证的是**手工 MBR 写入 P2/P3/P4 的目标盘**，不是 installer（OPEN-04）
   生成的分区路径；二者尚未对齐验证。
 - 默认 `gate64` 使用单分区镜像，没有 P2/P3，不能替代本项；P1-5 用独立
   `tools/gate_p15.sh` 与三分区镜像取证。

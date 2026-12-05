@@ -206,6 +206,13 @@ def main():
                 "exec /bin/vfs_test64.elf",
                 "mkdir /mnt2",
                 "exec /bin/p15_mount_test.elf",
+                "mkdir /mnt4",
+                "mkfs hd0p4",
+                "mount hd0p4 /mnt4",
+                "write /mnt4/p4.txt P4_MKFS_OK",
+                "cat /mnt4/p4.txt",
+                "mkfs partition4",
+                "umount /mnt4",
                 "mkdir /mnt",
                 "mount hd0p2 /mnt",
                 "ls /mnt",
@@ -213,6 +220,7 @@ def main():
                 "cat /mnt/mntprobe/only.txt",
                 "cat /mnt/p15/keep.txt",
                 "umount /mnt",
+                "mkfs hd0p2",
                 "mount",
                 "mount hd0p3 /mnt",
                 "cat /mnt/p15/free.txt",
@@ -245,6 +253,13 @@ def main():
         elif phase == "mount":
             assert "[VFS] RESULT: PASS" in outputs["exec /bin/vfs_test64.elf"]
             assert "[P15M] RESULT: PASS" in outputs["exec /bin/p15_mount_test.elf"]
+            assert "formatted ext2 HEPU_P4" in outputs["mkfs hd0p4"]
+            assert "mount: 'hd0p4' -> '/mnt4' OK" in outputs["mount hd0p4 /mnt4"]
+            assert "Wrote 10 bytes" in outputs["write /mnt4/p4.txt P4_MKFS_OK"]
+            assert outputs["cat /mnt4/p4.txt"] == "P4_MKFS_OK"
+            assert "refused" in outputs["mkfs partition4"]
+            assert "umount: '/mnt4' OK" in outputs["umount /mnt4"]
+            assert "mkfs: refused" in outputs["mkfs hd0p2"]
             assert "mount: 'hd0p2' -> '/mnt' OK" in outputs["mount hd0p2 /mnt"]
             assert "mntprobe/" in outputs["ls /mnt"]
             assert "mntprobe" not in outputs["ls /"]
