@@ -654,6 +654,24 @@ static void irq_handler_64_body(uint64_t *stack_frame)
          * 内核态异常维持原样（hlt 停机）—— 内核自己出异常没法「只杀一个进程」。
          * ------------------------------------------------------------------ */
         if ((stack_frame[20] & 3) == 3) {   /* CS.RPL == 3 → 用户态 */
+            /* P1-4: 用户页被换出后 PTE 非 present。先按当前 CR3 从 swap
+             * 换回，再重试触发缺页的指令；不能让它落到下面的用户异常终止。 */
+            if (vector == 14 && !(stack_frame[18] & 1)) {
+                uint64_t cr2;
+                __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
+                uint64_t cr3;
+                __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
+                cr3 &= 0xFFFFFFFFF000ULL;
+                extern int vmm64_is_swapped(uint64_t pml4_addr, uint64_t virt);
+                extern int vmm64_swap_in(uint64_t pml4_addr, uint64_t virt);
+                if (vmm64_is_swapped(cr3, cr2) &&
+                    vmm64_swap_in(cr3, cr2) == 0) {
+                    vga_puts("[SWAP] swap-in page at ");
+                    vga_put_hex(cr2);
+                    vga_puts("\n");
+                    return;   /* iretq 重试触发缺页的指令 */
+                }
+            }
             /* COW: 写错误码(bit1=write) + 页存在(bit0=present) → 写时复制 */
             if (vector == 14 && (stack_frame[18] & 2) && (stack_frame[18] & 1)) {
                 uint64_t cr2;

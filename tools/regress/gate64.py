@@ -292,6 +292,13 @@ def run_shell(img, smp, workdir):
         if "[SYS04B] RESULT: PASS" not in out:
             return fail("sys04b_test failed", serial, qlog.name)
 
+        # P1-4: MADV_PAGEOUT 换出、缺页换入、mlock 锁定页不换出。
+        out = kcmd("exec /bin/swap_test.elf", 25)
+        if out is None:
+            return fail("swap_test timeout", serial, qlog.name)
+        if "[SWAP] RESULT: PASS" not in out:
+            return fail("swap_test failed", serial, qlog.name)
+
         # VFS open/mount：ENOENT 不分配 fd、节点 ops、ext2 别名挂载/卸载。
         out = kcmd("exec /bin/vfs_test64.elf", 25)
         if out is None:

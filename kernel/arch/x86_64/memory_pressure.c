@@ -30,6 +30,7 @@ extern void ext2_cache_get_stats(uint32_t *hits, uint32_t *misses);
 extern void ext2_cache_flush_all(void);
 
 static uint64_t g_reclaim_count = 0;
+static uint64_t g_swapout_count = 0;
 
 /* 收集内存压力统计 */
 void mem_pressure_collect(mem_pressure_stats_t *st)
@@ -73,7 +74,35 @@ void mem_pressure_reclaim_cache(void)
     g_reclaim_count++;
 }
 
-/* 内存压力检查: 低内存时自动回收缓存 (可挂定时器/主循环) */
+/* P1-4: 压力等级触发用户页换出。只在当前用户页表里挑选私有、未锁定、
+ * 非 COW 的页；一次最多 16（低）/64（紧急）页，避免主循环被大量 ext2
+ * 写放大拖死。返回实际换出页数。 */
+int mem_pressure_reclaim_user_range(uint64_t pml4, uint64_t start,
+                                    uint64_t len, uint32_t max_pages)
+{
+    extern int vmm64_swap_out_range(uint64_t pml4, uint64_t start, uint64_t len,
+                                    uint32_t max_pages);
+    extern void user_process_mem_uncharge(uint64_t pages);
+    if (!pml4) return 0;
+    int n = vmm64_swap_out_range(pml4, start, len, max_pages);
+    if (n > 0) {
+        user_process_mem_uncharge((uint64_t)n);
+        g_swapout_count += (uint64_t)n;
+    }
+    return n;
+}
+
+int mem_pressure_reclaim_user_pages(uint32_t max_pages)
+{
+    extern uint64_t user_process_current_pml4(void);
+    uint64_t pml4 = user_process_current_pml4();
+    if (!pml4) return 0;
+    return mem_pressure_reclaim_user_range(pml4, 0x40000000ULL,
+                                           0x40000000ULL, max_pages);
+}
+
+/* 内存压力检查: 低内存时先回收缓存，再按压力等级换出用户页。
+ * 多次 tick 会持续推进，直到 free 回到阈值以上或 swap 满。 */
 void mem_pressure_tick(void)
 {
     mem_pressure_stats_t st;
@@ -82,5 +111,13 @@ void mem_pressure_tick(void)
         if (st.cache_slots_used > 0) {
             mem_pressure_reclaim_cache();
         }
+        uint32_t max_pages = (st.pressure_level >= 2) ? 64u : 16u;
+        int swapped = mem_pressure_reclaim_user_pages(max_pages);
+        if (swapped > 0) {
+            mem_pressure_collect(&st);
+        }
     }
 }
+
+/* 供 shell/meminfo 展示（避免把 swap 计数塞进 mps_t 破坏既有手工布局）。 */
+uint64_t mem_pressure_swapout_count(void) { return g_swapout_count; }

@@ -1,7 +1,8 @@
 # SYS-04b 证据（2026-12-03）
 
 > 2026-12-05 更新：`mremap` 已由 `docs/status/evidence-sys04b-mremap-2026-12-05/`
-> 接管；本文保留 2026-12-03 当时的历史结论与串口。
+> 接管，`mlock` 已由 P1-4 加上 `PAGE_LOCKED` 锁定位；本文保留 2026-12-03
+> 当时的历史结论与串口。
 
 ## 范围
 
@@ -11,7 +12,7 @@
 |---|---|---|
 | `link` (77) | 语义实现 | `sys_link` → `vfs64_link` → `ext2_64_link`；建目录项并增加 `i_links_count`，失败回滚计数 |
 | `readlink` (128) | 语义实现（快速符号链接） | `sys_readlink` → `vfs64_readlink` → `ext2_64_readlink`；普通文件 `EINVAL`，缺失路径 `ENOENT` |
-| `mlock` (103) | 语义实现（当前无换出） | `sys_mlock` 逐页校验映射；未映射 `ENOMEM`，零长度 `EINVAL` |
+| `mlock` (103) | 语义实现（2026-12-03 无换出；P1-4 已加锁定位） | `sys_mlock` 逐页校验映射；未映射 `ENOMEM`，零长度 `EINVAL` |
 | `madvise` (104) | 部分实现 | NORMAL/RANDOM/SEQUENTIAL/WILLNEED 返回 0；DONTNEED/未知建议 `EINVAL` |
 | `sigprocmask` (123) | 语义实现 | 新增 `user_process_t.signal_mask`；投递前检查屏蔽位，fork 继承；SIGKILL/SIGSTOP 不可屏蔽 |
 | `prlimit64` (126) | 只读快照 | `sys_prlimit64` 返回真实容量（栈 1MB、fd 16、AS 按 `mem_limit_pages`）；写限制明确 `EPERM` |
