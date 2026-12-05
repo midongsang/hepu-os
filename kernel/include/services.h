@@ -42,6 +42,7 @@ typedef enum {
     SERVICE_START_BOOT = 0,   /* 开机启动 */
     SERVICE_START_DEMAND,     /* 按需启动 */
     SERVICE_START_MANUAL,     /* 手动启动 */
+    SERVICE_START_BOOT_LATE,  /* 进程/AP 就绪后的开机启动 */
 } service_start_t;
 
 /* 服务定义 */
@@ -135,6 +136,9 @@ int services_set_pid(const char *name, int pid);
 
 /* 启动所有开机服务（按依赖拓扑顺序） */
 int services_start_boot(void);
+
+/* AP 调度/进程管理器就绪后启动 late boot 服务（当前用于 residentd）。 */
+int services_start_boot_late(void);
 
 /* 停止所有服务 */
 int services_stop_all(void);

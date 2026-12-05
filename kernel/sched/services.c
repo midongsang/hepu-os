@@ -412,7 +412,10 @@ int services_enable(const char *name)
     service_t *svc = find_service(name);
     if (!svc) return -1;
     svc->def.enabled = 1;
-    svc->def.start_policy = SERVICE_START_BOOT;
+    /* residentd 的默认策略是 late boot；disable 会把它改成 MANUAL，
+     * enable 不能把它错误地恢复成早于 process64_init 的 BOOT。 */
+    svc->def.start_policy = (strcmp(svc->def.name, "residentd") == 0)
+                            ? SERVICE_START_BOOT_LATE : SERVICE_START_BOOT;
     return 0;
 }
 
@@ -805,9 +808,9 @@ int services_register_resident(void)
     memset(&def, 0, sizeof(def));
     strcpy(def.name, "residentd");
     strcpy(def.description,
-           " AP userland resident ticker (/bin/resident.elf, manual start/restart)");
+           " AP userland resident ticker (/bin/resident.elf, boot-late start/restart)");
     def.type = SERVICE_TYPE_DAEMON;
-    def.start_policy = SERVICE_START_MANUAL;
+    def.start_policy = SERVICE_START_BOOT_LATE;
     def.start_func = svc_resident_start;
     def.stop_func = svc_resident_stop;
     def.status_func = svc_resident_status;
@@ -991,6 +994,40 @@ int services_start_boot(void)
     return started;
 }
 
+int services_start_boot_late(void)
+{
+    static int done = 0;
+    if (done) return 0;
+    done = 1;
+#ifndef HEPU_KERNEL_64
+    vga_puts("[SERVICES] late boot skipped: 32-bit\n");
+    return 0;
+#else
+    vga_puts("[SERVICES] start late boot service ...\n");
+    /* residentd 要 AP；单核上保持 INACTIVE，让 manual start 继续返回 -3，
+     * 而不是把不可用状态伪装成 FAILED。 */
+    {
+        extern uint32_t smp_get_cpu_count(void);
+        if (smp_get_cpu_count() < 2) {
+            vga_puts("[SERVICES] late boot skipped: single CPU\n");
+            return 0;
+        }
+    }
+#endif
+    int order[SERVICE_MAX];
+    int order_n = svc_topo_order(order, SERVICE_MAX);
+    int started = 0;
+    for (int k = 0; k < order_n; k++) {
+        int i = order[k];
+        if (!services[i].used || !services[i].def.enabled) continue;
+        if (services[i].def.start_policy != SERVICE_START_BOOT_LATE) continue;
+        if (services[i].state == SERVICE_ACTIVE) continue;
+        if (services_start(services[i].def.name) == 0) started++;
+    }
+    vga_printf("[SERVICES] late boot services started: %d\n", started);
+    return started;
+}
+
 int services_stop_all(void)
 {
     int stopped = 0;
@@ -1072,6 +1109,9 @@ void services_monitor_poll(void)
     uint64_t now = svc_now_ticks();
     if (now - last_poll < SVC_POLL_INTERVAL_TICKS) return;
     last_poll = now;
+    /* late boot 服务依赖 AP/进程管理器，等 shell/桌面进入空闲轮询后再拉起，
+     * 避免在 process64_init 刚返回、用户内存分配尚不可用的窗口里首启失败。 */
+    services_start_boot_late();
     services_monitor_tick();
 }
 
