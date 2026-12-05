@@ -1,0 +1,6 @@
+[DRV] No NIC present, network driver not registered
+[NET] No NIC found, network stack idle
+[SERVICES] network backend absent, keep stub
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$  service status network  network  active  stub  enabled=1 restarts=0 pid=0
+  desc= net mgr service (stub: 无真实 daemon/进程) deps=0
+  network  active  stub  enabled=1 restarts=0 pid=0

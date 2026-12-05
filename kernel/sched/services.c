@@ -446,6 +446,46 @@ static int svc_network_start(void)
 }
 static int svc_network_stop(void) { return 0; }
 
+/* network 服务在 services_start_boot 时网卡尚未初始化，只能是 STUB。
+ * e1000/RTL8139 枚举完成后由 services_network_refresh() 决定是否升级：
+ * 只有控制器真实在位才去掉 STUB，不把“初始化函数返回”当成网卡存在。 */
+static int svc_network_status(void)
+{
+#ifdef HEPU_KERNEL_64
+    extern int e1000_available(void);
+    extern int rtl8139_available(void);
+    return (e1000_available() || rtl8139_available()) ? 0 : -1;
+#else
+    return -1;
+#endif
+}
+
+int services_network_refresh(void)
+{
+#ifdef HEPU_KERNEL_64
+    extern int e1000_available(void);
+    extern int rtl8139_available(void);
+    service_t *svc = find_service("network");
+    if (!svc) return -1;
+    if (!e1000_available() && !rtl8139_available()) {
+        vga_puts("[SERVICES] network backend absent, keep stub\n");
+        return 0;
+    }
+    svc->def.stub = 0;
+    svc->def.status_func = svc_network_status;
+    strcpy(svc->def.description,
+           "E1000/RTL8139 network backend (kernel device, no daemon)");
+    if (svc->state == SERVICE_ACTIVE) svc->health = HEALTH_HEALTHY;
+    vga_puts("[SERVICES] network backend ready (NIC)\n");
+    event_log_emit(EVENT_INFO, "service", SVC_EV_STARTED,
+                   "network backend ready (NIC)");
+    return 1;
+#else
+    (void)0;
+    return 0;
+#endif
+}
+
 static int svc_audio_start(void)
 {
 #ifdef HEPU_KERNEL_64

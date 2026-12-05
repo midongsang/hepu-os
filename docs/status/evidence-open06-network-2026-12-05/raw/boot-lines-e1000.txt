@@ -1,0 +1,5 @@
+[OK] Network up (E1000 + TCP/IP, static 10.0.2.15)
+[SERVICES] network backend ready (NIC)
+ service status network  network  active  healthy  enabled=1 restarts=0 pid=0
+  desc=E1000/RTL8139 network backend (kernel device, no daemon) deps=0
+  network  active  healthy  enabled=1 restarts=0 pid=0
