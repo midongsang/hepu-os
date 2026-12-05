@@ -141,7 +141,7 @@ kernel/shared/
 | G: 内核地址泄露 | 🟡中危 | ✅无泄露 | sys_brk返回用户空间地址(0x500000)；不返回内核指针 |
 | A: ring3无内存隔离 | 🔴致命 | ✅已实现 | 每进程独立CR3/PML4（HEPU_USER_ISOLATION默认开）+ SMEP + SMAP + W^X |
 | B: 系统调用暴露内核堆 | 🔴致命 | ⚠️部分 | sys_malloc未实现；用户态使用brk分配 |
-| E: signal存任意函数指针 | 🟠高危 | ⚠️部分 | sigaction 保存 handler/restorer 并校验用户地址；投递已构造 sigframe+rt_sigreturn 闭环；sigprocmask 已接进程屏蔽字，sa_mask 仍未在 handler 期间生效 |
+| E: signal存任意函数指针 | 🟠高危 | ⚠️部分 | sigaction 保存 handler/restorer 并校验用户地址；投递已构造 sigframe+rt_sigreturn 闭环；sigprocmask 已接进程屏蔽字，sa_mask 已在 handler 期间生效 |
 | F: 沙箱绕过 | 🟠高危 | ⚠️部分 | seccomp STRICT 模式已实现并接线（`seccomp64.c`，`sys_seccomp` `syscall64_full.c:989/2717`）；BPF 过滤器暂不支持；namespace/能力边界等其他沙箱维度仍缺 |
 | H: 共享内存无权限 | 🟡中危 | ❌未实现 | 64位共享内存未实现 |
 

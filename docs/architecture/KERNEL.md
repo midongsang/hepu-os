@@ -143,7 +143,7 @@ struct scheduler_ops scheduler_v2_ops = { ... };
 | 文件 | unlink / rmdir / mkdir / rename / stat / fstat / statat / readdir / getdents / chmod / fchmod / chown / symlink / link / readlink / access | `ext2_64.c` / `vfs64.c` | `link/readlink` 已由 SYS-04b 接 ext2_64；`readlink` 仅快速符号链接，慢速链接与 `symlink` 创建入口仍未接 |
 | 工作目录 | chdir / getcwd | `syscall64_full.c` / `user_process.c` | SYS-04a 已接进程级 cwd 与相对路径解析 |
 | fd 管理 | dup / dup2 / dup3 / fcntl | | 真实复制 fd 表项并共享 offset；SYS-04a 已接 fcntl 的 FD_CLOEXEC/O_NONBLOCK |
-| 信号 | kill / tgkill / sigaction / rt_sigreturn / sigprocmask | `sigaction` 保存 handler 与 `sa_restorer`；投递在用户栈构造 `hepu_sigframe64_t`，restorer 发 `rt_sigreturn` 后恢复完整现场；`sigprocmask` 已由 SYS-04b 接进程屏蔽字与 fork 继承；`sa_mask` 仍未在 handler 期间生效 |
+| 信号 | kill / tgkill / sigaction / rt_sigreturn / sigprocmask | `sigaction` 保存 handler 与 `sa_restorer`；投递在用户栈构造 `hepu_sigframe64_t`，restorer 发 `rt_sigreturn` 后恢复完整现场；`sigprocmask` 已由 SYS-04b 接进程屏蔽字与 fork 继承；`sa_mask` 已在 handler 期间叠加、`rt_sigreturn` 恢复旧屏蔽字 |
 | 内存 | mmap / munmap / mprotect / brk / mremap / mlock / madvise | `fs_mm_sys.c` / `syscall64_full.c` | `mlock` 逐页校验映射（当前无换出）；`madvise` 支持 NORMAL/RANDOM/SEQUENTIAL/WILLNEED，DONTNEED 明确 EINVAL；`mremap` 已接：原地收缩，增长需 `MREMAP_MAYMOVE` 并复制旧页，`MREMAP_FIXED` 目标须未映射；mmap 起始 0x50000000，writable+NX |
 | 时间 | time / sleep / gettimeofday / clock_gettime / clock_getres / clock_nanosleep | | REALTIME=RTC Unix epoch，MONOTONIC=PIT uptime；nanosleep 支持相对与 TIMER_ABSTIME |
 | 网络 | socket / connect / bind / listen / accept / sendto / recvfrom / shutdown / setsockopt / getsockopt / getsockname / getpeername / socketpair / select / pselect6 | | socket 组已由 SYS-01 接 `socket64` 本机 loopback；select 已接 pselect 核心 |

@@ -1962,6 +1962,8 @@ static int64_t sys_sigaction(int signum, const void *act, void *oldact) {
     extern uint64_t user_process_get_signal_handler(int pid, int signum);
     extern void user_process_set_signal_restorer(int pid, int signum, uint64_t restorer);
     extern uint64_t user_process_get_signal_restorer(int pid, int signum);
+    extern void user_process_set_signal_sa_mask(int pid, int signum, uint64_t mask);
+    extern uint64_t user_process_get_signal_sa_mask(int pid, int signum);
     int pid = user_process_get_current_pid();
     if (signum < 1 || signum >= 32) return -1;
 
@@ -1975,10 +1977,14 @@ static int64_t sys_sigaction(int signum, const void *act, void *oldact) {
             return -1;
         user_process_set_signal_handler(pid, signum, handler);
         user_process_set_signal_restorer(pid, signum, (uint64_t)kact.sa_restorer);
+        /* Linux sigset 位 n 对应信号 n+1；内核内部位图 bit n = 信号 n。 */
+        user_process_set_signal_sa_mask(pid, signum,
+                                        (kact.sa_mask[0] << 1) & 0xFFFFFFFEULL);
     }
     if (oldact) {
         struct k_sigaction kold;
         for (int i = 0; i < 16; i++) kold.sa_mask[i] = 0;
+        kold.sa_mask[0] = user_process_get_signal_sa_mask(pid, signum) >> 1;
         kold.sa_handler = (void (*)(int))user_process_get_signal_handler(pid, signum);
         kold.sa_restorer = (void (*)(void))user_process_get_signal_restorer(pid, signum);
         kold.sa_flags = kold.sa_restorer ? 0x04000000 /* SA_RESTORER */ : 0;

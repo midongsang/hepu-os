@@ -22,6 +22,7 @@
 #define MREMAP_MAYMOVE   1
 
 #define SIGUSR1_       10
+#define SIGUSR2_       12
 #define SIG_BLOCK_     0
 #define SIG_UNBLOCK_   1
 #define SIG_SETMASK_   2
@@ -32,10 +33,19 @@
 
 static volatile long handled_count = 0;
 static volatile long last_sig = 0;
+static volatile long handler_mask = -1;
+static volatile int test_nested_sa_mask = 0;
 
 static void on_sig(int sig)
 {
     last_sig = sig;
+    if (sig == SIGUSR1_ && test_nested_sa_mask) {
+        uint64_t m = 0;
+        /* 读 handler 期间的屏蔽字；再由 handler 给自己发 SIGUSR2。 */
+        (void)syscall3(SYS_LNX64_SIGPROCMASK, 99, 0, (uint64_t)&m);
+        handler_mask = (long)m;
+        (void)syscall2(SYS_KILL, (uint64_t)syscall0(SYS_GETPID), SIGUSR2_);
+    }
     handled_count++;
 }
 
@@ -177,6 +187,35 @@ int main(void)
     ok &= check("sigprocmask NULL ignores how", (long)syscall3(SYS_LNX64_SIGPROCMASK,
         99, 0, (uint64_t)&oldmask), 0);
     ok &= check("sigprocmask NULL old zero", (long)oldmask, 0);
+
+    /* ---- sa_mask：handler 期间屏蔽 sa_mask + 当前信号，返回后恢复 ---- */
+    sa.mask[0] = 0;
+    ok &= check("sigaction USR2", (long)syscall3(SYS_LNX64_SIGACTION,
+        SIGUSR2_, (uint64_t)&sa, 0), 0);
+
+    sa.mask[0] = 1ULL << (SIGUSR2_ - 1);
+    ok &= check("sigaction USR1 sa_mask", (long)syscall3(SYS_LNX64_SIGACTION,
+        SIGUSR1_, (uint64_t)&sa, 0), 0);
+
+    handled_count = 0;
+    last_sig = 0;
+    handler_mask = -1;
+    test_nested_sa_mask = 1;
+    ok &= check("kill USR1 for sa_mask", (long)syscall2(SYS_KILL,
+        (uint64_t)syscall0(SYS_GETPID), SIGUSR1_), 0);
+    (void)syscall0(SYS_GETPID); /* 让 rt_sigreturn 后的 pending USR2 投递 */
+    test_nested_sa_mask = 0;
+
+    ok &= check("sa_mask handler ran twice", handled_count, 2);
+    ok &= check("sa_mask nested last sig", last_sig, SIGUSR2_);
+    ok &= check("sa_mask handler mask", handler_mask,
+                (long)((1ULL << (SIGUSR1_ - 1)) | (1ULL << (SIGUSR2_ - 1))));
+
+    oldmask = 0xFFFFFFFFFFFFFFFFULL;
+    ok &= check("sa_mask restored after return", (long)syscall3(SYS_LNX64_SIGPROCMASK,
+        99, 0, (uint64_t)&oldmask), 0);
+    ok &= check("sa_mask old mask zero", (long)oldmask, 0);
+    sa.mask[0] = 0;
 
     /* ---- prlimit64：只读快照 + 写限制明确 EPERM ---- */
     uint64_t lim[2] = {0, 0};
