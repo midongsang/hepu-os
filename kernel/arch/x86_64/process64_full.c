@@ -650,6 +650,59 @@ void kstat_entry(void)
     }
 }
 
+/* OPEN-06 常驻用户态调度 spike：
+ * 在 AP 上跑一个专属内核线程，由它 hepu_exec 一个永不退出的用户 ELF。
+ * 这是可行性探针，不是产品 daemon —— 当前 user_process 仍使用全局
+ * g_current_user_proc / g_user_saved_* / 单一 16KB exec 栈，不能与
+ * BSP 上同时运行的用户进程共存。成功只证明「一个 AP 用户态常驻 + BSP
+ * 桌面内核循环」这条最小路径成立。
+ */
+static void residentd_entry(void)
+{
+    const char *argv[1];
+    argv[0] = "/bin/resident.elf";
+    extern int hepu_exec(const char *path, int argc, const char *const argv[]);
+    vga_puts("[RESIDENT] launching user ELF on AP\n");
+    int rc = hepu_exec("/bin/resident.elf", 1, argv);
+    vga_puts("[RESIDENT] exec returned rc=");
+    vga_put_hex((uint64_t)rc);
+    vga_puts("\n");
+    for (;;) process64_yield();
+}
+
+int resident64_spawn(void)
+{
+    extern uint32_t smp_get_cpu_count(void);
+    extern int smp_cpu_is_online(uint32_t cpu_id);
+    extern void process64_enqueue_pid(int pid);
+    extern void process64_set_parent_pid(int pid, int parent_pid);
+
+    if (!process64_ap_sched_ready()) return -2;   /* AP 调度未就绪 */
+    uint32_t cnt = smp_get_cpu_count();
+    if (cnt < 2) return -3;                       /* 单核没有 AP */
+    int ap = -1;
+    for (uint32_t c = 1; c < cnt && c < 16; c++) {
+        if (smp_cpu_is_online(c)) { ap = (int)c; break; }
+    }
+    if (ap < 0) return -4;
+
+    int pid = process64_create_suspended("residentd", residentd_entry, PRIORITY_NORMAL);
+    if (pid <= 0) return pid;
+
+    /* parent_pid=0 避免 process64_enqueue_pid 把亲和性改回发起核；
+     * affinity 先落到 AP，再显式入队。 */
+    process64_set_parent_pid(pid, 0);
+    process64_set_affinity(pid, ap);
+    process64_enqueue_pid(pid);
+
+    vga_puts("[RESIDENT] spawn pid=");
+    vga_put_hex((uint64_t)pid);
+    vga_puts(" cpu=");
+    vga_put_hex((uint64_t)ap);
+    vga_puts("\n");
+    return pid;
+}
+
 /* V0.57.1: 创建"只登记、不参与调度"的线程。
  *
  * 为什么需要: 当前调度器只在 ready_queue 里挑人, 而 idle(PID0) 从未被放进就绪队列 ——

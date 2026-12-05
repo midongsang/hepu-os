@@ -1,0 +1,70 @@
+ hepu gui[GFX64] bochs dispi 1920x1080x32
+[GFX64] Mode set: 0x780x0x438x0x20 pitch=0x1E00 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[TTF64] Font loaded: 0x89 glyphs, 0x800 units/em
+[GFX64] TrueType font loaded (DejaVuSans subset)
+[TTF64] CJK font loaded: 0x30C glyphs
+[GFX64] CJK font loaded (DroidSansFallback subset)
+[OK] Graphics initialized
+[DESKTOP64] Desktop initialized: 1920x1080
+Starting GUI...
+[DESKOWN] owner slot=0x0 (dirty+zorder+focus armed)
+[WM] create owner-probe 320x200
+[DESKOWN] zorder/focus selftest PASS pass=0x3 reject=0x0 create_probe=0x1 fail_code=0x0
+[DESKOWN] selftest PASS pass=00000003 reject=00000000 create_probe=00000001 fail_code=00000000
+[USB64] No UHCI controller found
+[EHCI64] No EHCI controller found
+[XHCI] Controller not found
+[WALLPAPER] layout loaded=Fill
+[DISPLAY] runtime modes available: 1024x768 1280x720 1600x900 1920x1080
+[Hepu Desktop] config: 3 sections, background=0xf0ebe0
+[DISPLAY] auto scale=100% (screen 1920x1080)
+[SCALE] pct=00000064 bar_h=00000020 island=00000078 accent=00C9A96E theme=00000000
+[NOTIFY] Welcome to Hepu OS: Hepu Desktop loaded
+[SB22] tlb shootdowns=0x23C4
+[WM] create Settings 600x560
+[WM] layout Settings min=480x440
+[BAT] smbios=0x1 chassis=0x2 form=other
+[BAT] acpi=0x1 fadt=0x1 dsdt=0x1 ssdt=0x0 battery=absent
+[BAT] state=absent form_factor=other acpi_battery=absent reason=no-acpi-battery
+[AML] tables=0x1 nodes=0x0 degraded=0x0
+[BAT] aml: PNP0C0A device not found in namespace
+[TTF64] Terminal font loaded: 0x3FBD glyphs, 0xE tables
+[FONT64] full OpenMono Nerd loaded from /fonts (0x329A88 bytes)
+[Hepu Desktop] booting to lock screen
+[Hepu Desktop] Initialized (1920x1080)
+[DESKTOP64] Hepu Desktop started via desk_registry
+[DESKTOP64] Desktop running with mouse support
+[SERVICES] gui active healthy
+[LOGD] spawn /bin/logd.elf
+[USER64] exec: /bin/logd.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/logd.elf rc=-2
+[LOGD] spawn -> not found
+[BOOT] desktop_frame1
+[GEOM] pct=100 screen=1920x1080 logical=1920x1080 | sidebar x=10 y=50 w=280 h=500 | cc x=1550 y=48 w=360 h=390 | gap_x=1260
+[GEOM] theme accent=0xc9a96e panel_bg=0xe8dfd0 panel_fg=0x5c4a32 tab=0
+[GEOM] sidebar clamped: w=280 h=500 right=290 bottom=550 (caps 768/1014)
+[PNG64] read n=8022 sig=137,80,78,71
+[PNG64] decoded 128x128 px0=6,6,4,0
+[PNG64] wallpaper 0 ok read=29667 512x288
+[CURSOR] load arrow=0 link=0 text=0 move=0 resize=0/0/0 wait=0 no=0 want=24 ready=1 nominal=24 hot=(1,0)
+[CURSOR] kind=1 at 960,540
+[RESIDENT] tick 6
+[RESIDENT] tick 8
+[P0] island t=8
+[P0] island t=16
+[P0] island t=24
+[P0] island t=32
+[P0] island t=40
+[P0] island t=48
+[P0] island t=56
+[P0] island t=64
+[P0] island t=72
+[P0] island t=80
+[RESIDENT] tick 10
+[P0] island t=88
+[P0] island t=96
+[P0] island t=100
+[RESIDENT] tick 12
+[RESIDENT] tick 14

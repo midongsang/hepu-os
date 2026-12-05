@@ -1,0 +1,2 @@
+ resident[RESIDENT] refused: single CPU (no AP)
+hepu@os:~$ 

@@ -173,6 +173,10 @@ if [ -n "$LOOPDEV" ]; then
             cp ${PROJECT}/user/build/credtest.elf /tmp/hepu_root_mnt/bin/credtest.elf 2>/dev/null
             echo "  SEC-04 用户态凭据探针已复制到 ext2 (/bin/credtest.elf)"
         fi
+        if [ -f ${PROJECT}/user/build/resident.elf ]; then
+            cp ${PROJECT}/user/build/resident.elf /tmp/hepu_root_mnt/bin/resident.elf 2>/dev/null
+            echo "  OPEN-06 常驻用户态探针已复制到 ext2 (/bin/resident.elf)"
+        fi
         # P3: 32 位用户桌面（build_v250 产物，供 32 位回归/双内核镜像）
         if [ -f ${PROJECT}/build_v250/user/udesk.elf ]; then
             mkdir -p /tmp/hepu_root_mnt/bin
@@ -278,6 +282,9 @@ else
             fi
             if [ -f "$PROJECT/user/build/credtest.elf" ]; then
                 echo "write $PROJECT/user/build/credtest.elf /bin/credtest.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
+            if [ -f "$PROJECT/user/build/resident.elf" ]; then
+                echo "write $PROJECT/user/build/resident.elf /bin/resident.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
             # P3: 32 位用户桌面（build_v250 产物，供 32 位回归/双内核镜像）
             if [ -f "$PROJECT/build_v250/user/udesk.elf" ]; then
