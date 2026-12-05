@@ -119,6 +119,12 @@ int services_wait(const char *name, int timeout_ms);
 /* 全图校验：缺依赖 / 循环依赖检测并记事件；无误返回 0，否则 -1。 */
 int services_validate_graph(void);
 
+/* 注册 heartbeat：把已有 kbeat 内核线程纳入服务监督，pid 由调用者传入。 */
+int services_register_heartbeat(int pid);
+
+/* 更新服务当前 pid（启动函数在恢复路径重建线程后调用）。 */
+int services_set_pid(const char *name, int pid);
+
 /* 启动所有开机服务（按依赖拓扑顺序） */
 int services_start_boot(void);
 

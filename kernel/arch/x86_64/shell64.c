@@ -2474,7 +2474,8 @@ static void svc_print_one64(const service_t *s)
     vga_puts(svc_state_name64(s->state));
     vga_puts("  ");
     vga_puts(svc_health_name64(s->health));
-    vga_printf("  enabled=%d restarts=%d\n", s->def.enabled, s->restart_count);
+    vga_printf("  enabled=%d restarts=%d pid=%d\n", s->def.enabled,
+               s->restart_count, s->def.pid);
     if (s->health == HEALTH_STUB) {
         vga_puts("    (stub: no real daemon/process, state machine only)\n");
     }

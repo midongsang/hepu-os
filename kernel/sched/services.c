@@ -37,6 +37,7 @@ void crash_ctx_snapshot_for_restart(uint32_t pid)
 #define SVC_EV_BACKOFF       14
 #define SVC_EV_GIVEUP        15
 #define SVC_EV_DEP_ERROR     16
+#define SVC_EV_LIVENESS_LOST 17
 
 #define SVC_MAX_RETRIES_DEFAULT 3
 #define SVC_BACKOFF_BASE_TICKS  1   /* 退避基数：1/2/4/8 tick 指数递增 */
@@ -492,6 +493,93 @@ static int svc_probe_start(void)
 }
 static int svc_probe_stop(void) { return 0; }
 
+/* OPEN-06：把已经存在的 kbeat 内核线程纳入服务生命周期。
+ *
+ * 这不是新起一个用户态 daemon，也不是把 STUB 伪装成 healthy：
+ * - 线程本身由 kernel_main 在进程管理器初始化后创建（优先级 0，与 idle 轮转）；
+ * - 本服务只登记其 pid，status_func 用进程槽存活判定；g_ksvc_beat 推进只作记录；
+ * - 线程消失时只报 FAILED，不自动重建；显式 `service start heartbeat` 才尝试创建。
+ * stop_func 不杀死 kbeat：该线程是内核基础心跳，不归服务管理器所有。 */
+static int svc_heartbeat_pid = 0;
+static uint64_t svc_heartbeat_last_beat = 0;
+
+static int svc_heartbeat_start(void)
+{
+#ifdef HEPU_KERNEL_64
+    extern volatile uint64_t g_ksvc_beat;
+    extern int process64_create(const char *name, void (*entry)(void), int priority);
+    extern void ksvc_beat_entry(void);
+    extern void *process64_get_by_pid(int pid);
+
+    if (svc_heartbeat_pid <= 0 || !process64_get_by_pid(svc_heartbeat_pid)) {
+        svc_heartbeat_pid = process64_create("kbeat", ksvc_beat_entry, 0);
+    }
+    svc_heartbeat_last_beat = g_ksvc_beat;
+    if (svc_heartbeat_pid <= 0) return -1;
+    services_set_pid("heartbeat", svc_heartbeat_pid);
+    return 0;
+#else
+    return -1;
+#endif
+}
+
+static int svc_heartbeat_status(void)
+{
+#ifdef HEPU_KERNEL_64
+    extern volatile uint64_t g_ksvc_beat;
+    extern int process64_is_alive(int pid);
+
+    if (svc_heartbeat_pid <= 0 || !process64_is_alive(svc_heartbeat_pid)) {
+        return -1;
+    }
+    /* 进程存在即视为存活；g_ksvc_beat 只作为推进证据记录，不作为唯一判据。
+     * 预桌面 shell 阶段 PIT 尚未驱动调度时，kbeat 可能长期 READY 而计数不涨，
+     * 若以计数判死会造成服务反复误报。 */
+    if (g_ksvc_beat != svc_heartbeat_last_beat) {
+        svc_heartbeat_last_beat = g_ksvc_beat;
+    }
+    return 0;
+#else
+    return -1;
+#endif
+}
+
+static int svc_heartbeat_stop(void)
+{
+    /* 心跳线程是内核基础线程，不由本服务终止；只停止监督。 */
+    return 0;
+}
+
+int services_register_heartbeat(int pid)
+{
+    service_def_t def;
+    memset(&def, 0, sizeof(def));
+    strcpy(def.name, "heartbeat");
+    strcpy(def.description, " kernel kbeat thread (real thread, not stub)");
+    def.type = SERVICE_TYPE_DAEMON;
+    def.start_policy = SERVICE_START_MANUAL;
+    def.start_func = svc_heartbeat_start;
+    def.stop_func = svc_heartbeat_stop;
+    def.status_func = svc_heartbeat_status;
+    def.pid = pid;
+    def.enabled = 1;
+    /* 不在监控路径自动重建 kbeat：实测运行中 kill kbeat 会使后续 sleep 不再返回，
+     * 调度器已依赖该心跳线程。存活丢失只报 FAILED，重建留给显式 service start。 */
+    def.restart_on_failure = 0;
+    def.max_retries = 0;
+    def.stub = 0;
+    svc_heartbeat_pid = pid;
+    return services_register(&def);
+}
+
+int services_set_pid(const char *name, int pid)
+{
+    service_t *svc = find_service(name);
+    if (!svc) return -1;
+    svc->def.pid = pid;
+    return 0;
+}
+
 /* 全图校验：缺依赖 / 循环依赖均记事件、置 FAILED 并返回 -1；
  * 供启动流程与 KUnit 复用。 */
 int services_validate_graph(void)
@@ -668,6 +756,44 @@ int services_stop_all(void)
 void services_monitor_tick(void)
 {
     uint64_t now = svc_now_ticks();
+
+    /* OPEN-06：真实服务存活检测。只检查 ACTIVE、非 STUB 且提供 status_func
+     * 的服务；探针/空壳不参与，避免把“状态机接受请求”当成 daemon 存活。 */
+    for (int i = 0; i < SERVICE_MAX; i++) {
+        service_t *svc = &services[i];
+        if (!svc->used || svc->state != SERVICE_ACTIVE) continue;
+        if (svc->def.stub || !svc->def.status_func) continue;
+        if (svc->def.status_func() == 0) continue;
+
+        svc->state = SERVICE_FAILED;
+        svc->health = HEALTH_FAILED;
+        svc->exit_code = -1;
+        svc->fail_count++;
+        vga_printf("[SERVICES] liveness lost: %s (fail=%d)\n",
+                   svc->def.name, svc->fail_count);
+        event_log_emit(EVENT_ERROR, "service", SVC_EV_LIVENESS_LOST,
+                       "liveness lost %s fail=%d", svc->def.name, svc->fail_count);
+        int maxr = svc_max_retries(svc);
+        if (svc->def.restart_on_failure && svc->retry_attempt < maxr) {
+            int shift = svc->retry_attempt < SVC_BACKOFF_MAX_SHIFT
+                        ? svc->retry_attempt : SVC_BACKOFF_MAX_SHIFT;
+            uint32_t delay = SVC_BACKOFF_BASE_TICKS << shift;
+            svc->backoff_until = (uint32_t)svc_now_ticks() + delay;
+            vga_printf("[SERVICES] backoff after liveness: retry %d/%d %s in %d ticks\n",
+                       svc->retry_attempt + 1, maxr, svc->def.name, delay);
+            event_log_emit(EVENT_WARN, "service", SVC_EV_BACKOFF,
+                           "backoff after liveness %d/%d %s delay=%d ticks",
+                           svc->retry_attempt + 1, maxr, svc->def.name, delay);
+        } else {
+            svc->backoff_until = 0;
+            vga_printf("[SERVICES] give up: %s after %d failures\n",
+                       svc->def.name, svc->fail_count);
+            event_log_emit(EVENT_ERROR, "service", SVC_EV_GIVEUP,
+                           "give up %s after %d failures",
+                           svc->def.name, svc->fail_count);
+        }
+    }
+
     for (int i = 0; i < SERVICE_MAX; i++) {
         service_t *svc = &services[i];
         if (!svc->used || svc->state != SERVICE_FAILED) continue;

@@ -807,6 +807,15 @@ void* process64_get_context(int pid)
     return NULL;
 }
 
+/* 服务存活检测：进程槽存在且非 UNUSED/ZOMBIE。 */
+process_t* process64_get_by_pid(int pid);
+int process64_is_alive(int pid)
+{
+    process_t *p = process64_get_by_pid(pid);
+    if (!p) return 0;
+    return p->state != PROC_STATE_UNUSED && p->state != PROC_STATE_ZOMBIE;
+}
+
 /* 通过PID获取进程 */
 process_t* process64_get_by_pid(int pid)
 {

@@ -1,0 +1,15 @@
+大小: 256M
+布局:
+  MBR:        LBA0 (512字节)
+  Stage2:     LBA34-97 (32KB)
+  64位内核:   LBA2000+ (最多1.3125MB，42×32KB)
+  32位内核:   LBA4700+ (4.1MB)
+  ext2根分区: LBA13000+ (剩余空间)
+
+[gate64] shell-up (mode=shell smp=1)
+GATE64-SHELL smp=1: PASS
+[gate64] shell-smp2 (mode=shell smp=2)
+GATE64-SHELL smp=2: PASS
+[gate64] desktop-smp2 (mode=desktop smp=2)
+GATE64-DESKTOP smp=2: PASS
+GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)

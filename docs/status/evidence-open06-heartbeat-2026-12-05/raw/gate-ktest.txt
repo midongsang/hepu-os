@@ -1,0 +1,5 @@
+[KTEST64] RESULT: PASS cases_failed=0 passed=48 total=48 skipped=0
+[KTEST64] running suites...
+[SERVICES] registered: heartbeat
+[SERVICES] started: heartbeat (healthy)
+[SERVICES] start: heartbeat
