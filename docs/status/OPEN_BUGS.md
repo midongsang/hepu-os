@@ -2,7 +2,7 @@
 title: 当前未关闭问题清单
 status: active
 sys_version: 0.63.0
-updated: 2026-12-05
+updated: 2026-12-06
 owner: status
 source_of_truth: kernel/arch/x86_64/
 ---
@@ -13,11 +13,15 @@ source_of_truth: kernel/arch/x86_64/
 > [`docs/history/OPEN_BUGS_HISTORY_2026-12-01.md`](../history/OPEN_BUGS_HISTORY_2026-12-01.md)。
 > 状态口径同 `docs/status/DOC_FACT_CORRECTION_2026-12-02.md`：源码存在、编入构建、调用链可达、运行证据四层全过才算可用。
 
+## 2026-12-06 关闭
+
+- `OPEN-06 gui 条件桌面后端（子项）`：`gui` 在 `services_start_boot()` 时（桌面尚未初始化）仍登记为 STUB；`desktop64_run()` 进入事件循环前设置 `g_gui64_running`/`g_gui64_heartbeat` 并调用 `services_gui_refresh()`，只有 `desktop64_gui_ready()` 为真才去掉 STUB、挂 `svc_gui_status()`、置 `HEALTHY`，描述改为 `Hepu Desktop compositor (kernel desktop, no daemon)`；主循环每轮递增 heartbeat。预桌面 shell 实测 `gui active stub`；SMP2 与 SMP1 桌面实测 `[SERVICES] gui active healthy`。`gate64`（UP/SMP2 shell + SMP2 desktop，KUnit 48/48）、`gate_p15` 与 32 位 `make` 均通过。证据 `docs/status/evidence-open06-gui-2026-12-06/`。边界：只证明事件循环已进入且心跳推进过一次，没有独立看门狗判断桌面冻结；不是用户态 daemon（`pid=0`）。
+
 ## 2026-12-05 关闭
 
 - `OPEN-06 network 条件真实后端（子项）`：`network` 启动时（`services_start_boot()` 早于 PCI/NIC 枚举）仍登记为 STUB；e1000/RTL8139 初始化完成后 `services_network_refresh()` 仅在 `e1000_available()` 或 `rtl8139_available()` 为真时去掉 STUB、挂 `svc_network_status()`、置 `HEALTHY`，描述改为 `E1000/RTL8139 network backend (kernel device, no daemon)`；无网卡保持 STUB 并输出 `network backend absent, keep stub`。QEMU e1000 与 rtl8139 两配置实测均 `network active healthy`、`services=6 active=6 healthy=2`；`none` 对照 `network active stub`、`healthy=1`。`gate_p15`、`gate64`（UP/SMP2 shell + SMP2 desktop，KUnit 48/48）与 32 位 `make` 均通过。证据 `docs/status/evidence-open06-network-2026-12-05/`。边界：只验证控制器初始化与静态 IP 配置，不验证链路 up/DHCP/DNS/TCP 收发；不是用户态 daemon（`pid=0`）。
 - `OPEN-06 audio 条件真实后端（子项）`：`audio` 启动时因 PCI/AC97 尚未枚举只能是 STUB；`ac97_init()` 后 `services_audio_refresh()` 仅在 AC97 真实存在时把 audio 置为非 STUB、health=`HEALTHY`，并挂 `svc_audio_status()` 做设备就绪检查。QEMU `-device AC97` 实测 `audio active healthy`、`services=6 active=6 healthy=2`；无设备对照仍 `audio active stub`、`healthy=1`。`gate_p15`、`gate64`（UP/SMP2 shell + SMP2 desktop，KUnit 48/48）与 32 位 `make` 均通过。证据 `docs/status/evidence-open06-audio-2026-12-05/`。边界：只验证 AC97 控制器初始化，不验证播放/录音/DMA；不是用户态 daemon。
-- `OPEN-06 heartbeat 服务化（子项）`：把已在运行的 `kbeat` 内核线程登记为 `heartbeat` 非 STUB 服务，`service status/list` 显示 `pid=1`、`healthy`；`services_monitor_tick` 对 ACTIVE、非 STUB、带 `status_func` 的服务做进程槽存活检测，丢失时置 `FAILED` 并记 `SVC_EV_LIVENESS_LOST` 事件。P1-5 实测 `services=6 active=6 healthy=1`；在无 AC97、无 NIC 的默认 P1-5 配置下其余四项内置仍明确 `stub`（AC97 环境 audio 可升级、NIC 环境 network 可升级，见 `evidence-open06-audio-2026-12-05` 与 `evidence-open06-network-2026-12-05`）；`gate_p15`、`gate64`（UP/SMP2 shell + SMP2 desktop，KUnit 48/48）与 32 位 `make` 均通过。证据 `docs/status/evidence-open06-heartbeat-2026-12-05/`。边界：不是用户态 daemon，无自动崩溃恢复；实测 `kill kbeat` 后 `sleep` 不再返回，故关闭监控路径自动重建，只保留显式 `service start heartbeat`。
+- `OPEN-06 heartbeat 服务化（子项）`：把已在运行的 `kbeat` 内核线程登记为 `heartbeat` 非 STUB 服务，`service status/list` 显示 `pid=1`、`healthy`；`services_monitor_tick` 对 ACTIVE、非 STUB、带 `status_func` 的服务做进程槽存活检测，丢失时置 `FAILED` 并记 `SVC_EV_LIVENESS_LOST` 事件。P1-5 实测 `services=6 active=6 healthy=1`；在无 AC97、无 NIC 的默认 P1-5 预桌面/文本路径下其余四项内置仍是 `stub`（AC97 环境 audio、NIC 环境 network、桌面环境 gui 可升级，见 `evidence-open06-audio-2026-12-05`、`evidence-open06-network-2026-12-05` 与 `evidence-open06-gui-2026-12-06`）；`gate_p15`、`gate64`（UP/SMP2 shell + SMP2 desktop，KUnit 48/48）与 32 位 `make` 均通过。证据 `docs/status/evidence-open06-heartbeat-2026-12-05/`。边界：不是用户态 daemon，无自动崩溃恢复；实测 `kill kbeat` 后 `sleep` 不再返回，故关闭监控路径自动重建，只保留显式 `service start heartbeat`。
 - `OPEN-08 多用户/组账户库`：新增 `/users.conf`、`/groups.conf` 持久化注册表，`useradd <name> <password> [group]`、`userdel`、`groupadd`、`groupdel`、`users`、`groups`、`usercheck` 接入 64 位 shell；P1-5 实测重启后 `alice/bob` 与 `staff` 保留，重复用户名/错误密码/有成员组删除均明确拒绝，host `e2fsck` clean。复跑 `bash tools/gate_p15.sh`，证据 `docs/status/evidence-open08-accounts-2026-12-05/`。边界：只是账户/组注册表与认证原语，未接图形登录/多会话切换；密码 hash 无 salt，shell 参数会出现在串口历史；整文件 rewrite 无 rename 原子替换。
 
 - `OPEN-08 64 位 fsck --fix 安全子集`：64 位 `fsck --fix` 不再空转，按块位图/inode 位图重算超级块 `s_free_blocks_count`/`s_free_inodes_count` 并写回；只修计数漂移，不移动/删除数据块或 inode。P1-5 驱动故意把 P1 的空闲块计数改大 13，客户机执行后输出 `corrected superblock free counts`，`[FSCK] RESULT: CLEAN`，`/cfg`、`/data` 文件仍可读，host `e2fsck -fn` 对 P1 切片 clean。证据 `docs/status/evidence-p15-cfg-data-2026-12-05/raw/fsck-fix.txt`、`raw/e2fsck-fsckfix-p1.txt`。边界：inode/目录损坏仍只报 `ISSUES` 并提示手工修复，不自动删除/改写 inode。
@@ -63,7 +67,7 @@ source_of_truth: kernel/arch/x86_64/
 | SYS-04b | **POSIX 长尾：7 项已接线（含只读/部分边界），3 项仍明确 ENOSYS** | 2026-12-03 已关闭 `link/readlink`（ext2_64 硬链接 + 快速符号链接）、`mlock`（逐页映射校验 + P1-4 每页 `PAGE_LOCKED` 锁定位，换出扫描跳过锁定页）、`madvise`（NORMAL/RANDOM/SEQUENTIAL/WILLNEED，DONTNEED 明确 EINVAL）、`sigprocmask`（进程屏蔽字 + fork 继承）、`prlimit64`（只读真实容量，写限制 EPERM）。2026-12-05 已接 `mremap`：原地收缩回收尾部页；增长必须带 `MREMAP_MAYMOVE`，先建新匿名区再逐页复制，权限沿用旧区第一页；`MREMAP_FIXED` 目标必须未映射。2026-12-05 已接 `sa_mask`：handler 期间叠加 `sa_mask` 与当前信号，帧内保存旧屏蔽字，`rt_sigreturn` 恢复。仍开放：`vfork/set_robust_list/rseq` 明确 ENOSYS；`readlink` 慢速链接未实现；`mlock` 仍无 `munlock`/每页锁计数 | 后续按真实使用场景补剩余三项；`mremap` 不保留文件关联、增长不做原地扩张、`MREMAP_DONTUNMAP` 未实现；P1-4 已用锁定位避免锁定页换出；`munlock` 与锁计数仍开放；不要用 `return 0` 冒充成功。证据 `docs/status/evidence-p1-sys04b-2026-12-03/`、`docs/status/evidence-sys04b-mremap-2026-12-05/` 与 `docs/status/evidence-sys04b-sa-mask-2026-12-05/` 与 `docs/status/evidence-p1-4-swap-2026-12-05/`，UP/SMP2 均 PASS、`GATE64: PASS` |
 | OPEN-02 | **USB 写路径残余边界** | 32 位主路径、64 位步长抽样、全盘逐扇区读已闭环；**写中途掉电/部分写原子性、e2fsck 文件级一致性、STALL/NAK 注入恢复、真机 U 盘未测** | 保持“已读未写死”口径；需要掉电夹具与真机才能关闭；证据 `docs/status/evidence-open02-*-2026-11-27/` |
 | OPEN-05 | **事件日志外围未闭环** | 用户态游标拉取/日期落盘/周期 worker/journal 已验证；远程 syslog、32 位 logd、常驻 daemon/崩溃恢复、掉电原子性、容量淘汰、跨午夜轮转未做 | 按残余项逐条排期；证据 `docs/status/evidence-open05-2026-11-26/` |
-| OPEN-06 | **服务监督只有 STUB/内核设备后端** | `heartbeat` 已把既有 `kbeat` 内核线程纳入服务表并做进程槽存活检测（`healthy`、`pid=1`）；`audio` 在 AC97 真实枚举后升级为 healthy（`pid=0`）；`network` 在 e1000/RTL8139 真实枚举后升级为 healthy（`pid=0`），无网卡/无声卡均保持 STUB；wifi/bluetooth/gui 仍空壳，无用户态 daemon、无自动崩溃恢复 | 继续接真实用户态 daemon（优先 network 或 gui）；audio/network 都只验证控制器初始化，不验证数据链路；证据 `docs/status/evidence-open06-heartbeat-2026-12-05/`、`docs/status/evidence-open06-audio-2026-12-05/`、`docs/status/evidence-open06-network-2026-12-05/`、`docs/status/evidence-open06-2026-11-26/` |
+| OPEN-06 | **服务监督只有 STUB/内核设备后端** | `heartbeat` 已把既有 `kbeat` 内核线程纳入服务表并做进程槽存活检测（`healthy`、`pid=1`）；`audio` 在 AC97 真实枚举后升级为 healthy（`pid=0`）；`network` 在 e1000/RTL8139 真实枚举后升级为 healthy（`pid=0`）；`gui` 在桌面事件循环启动后升级为 healthy（`pid=0`）；设备/桌面缺失时均保持 STUB；wifi/bluetooth 仍空壳，无用户态 daemon、无自动崩溃恢复 | 先做用户态常驻调度（BSP 不可抢占，常驻 ELF 会冻结桌面），再接真实 daemon；audio/network/gui 都只验证后端启动，不验证数据链路/桌面冻结恢复；证据 `docs/status/evidence-open06-heartbeat-2026-12-05/`、`docs/status/evidence-open06-audio-2026-12-05/`、`docs/status/evidence-open06-network-2026-12-05/`、`docs/status/evidence-open06-gui-2026-12-06/`、`docs/status/evidence-open06-2026-11-26/` |
 | OPEN-07 | **布局卫生阶段 1 已完成** | `seccomp64.h` 已归位，布局审计 0 error；32 位历史契约头消费方、架构平行件等价性未复核 | 逐头复核消费方；等价性未证明前不合并；证据 `docs/status/evidence-layout-2026-11-26/` |
 | OPEN-08 | **系统管理命令延期边界** | 第二 ext2 实例挂载、64 位 busy 判定、内核内 mkfs（P4）、64 位 `fsck --fix` 的 free 计数子集、多用户/组账户库已于 2026-12-05 完成；`fsck --fix` 的 inode/目录自动修复、图形登录/多会话切换未做 | 不伪造全量能力：fsck 只做安全子集，账户库未接登录；证据 `docs/status/evidence-open08-multi-ext2-2026-12-05/`、`docs/status/evidence-open08-mkfs-2026-12-05/`、`docs/status/evidence-open08-accounts-2026-12-05/`、`docs/status/evidence-p15-cfg-data-2026-12-05/`，原始边界 `docs/status/evidence-sysadmin-cmds-2026-11-26/` |
 | SEC-02 / SB-25 | **clone 跨核与长期并发未闭环** | fork COW、双核 fork/waitpid 最小闭环已验证；clone 跨核共享页表、每核运行队列、迁移/负载均衡、长时间压力仍属方案阶段（gate64 shell SMP2 `fork_sig` 回归已于 2026-12-05 修复，见上） | 按 `SB25_SMP_CROSS_CORE_PLAN_2026-11-26.md` 推进；证据 `docs/status/sec02-*-2026-11-30/` |
@@ -79,5 +83,5 @@ source_of_truth: kernel/arch/x86_64/
 
 ## 发布状态
 
-- 本地 `main` 已推送至 `76f3d91`（SEC-02 gate64 shell SMP2 `fork_sig` 修复 + 证据），`origin/main` 同步。
+- 本地 `main` 与 `origin/main` 同步（含 SEC-02 gate64 shell SMP2 `fork_sig` 修复，以及 OPEN-06 heartbeat/audio/network/gui 子项）。
 - 历史提交 `584e770`、`aad1b44`、`ae5e619`、`0c81fc7`、`ef64cad`、`e558dda`、`b062f28`、`44c66d7` 均已在远端。

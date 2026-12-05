@@ -77,7 +77,7 @@ source_of_truth: docs/status/OPEN_BUGS.md, docs/planning/P1_ROUTE_2026-12-02.md
 2. **P1-4 swap**：2026-12-05 `b062f28` 收尾，`swap_test` 43 项覆盖 512 槽满，30 分钟自然压力 PASS（free 27–29MB、level2、512 页换出/换入、117744 页完整）；fail/slotfull/skipped/level/cursor 已进 `sysinfo`/`meminfo`。`gate64` shell SMP2 `fork_sig_test` 回归已由 SEC-02 修复（2026-12-05）：标准 `0x40000000` 链接下 `GATE64: PASS`，证据 `docs/status/evidence-sec02-gate64-2026-12-05/`。
 3. **SEC-02 / SB-25**：clone 跨核共享页表、每核运行队列、迁移/负载均衡仍是方案；先做跨核 clone 最小闭环，再做压力。
 4. **64 位 KUnit 入闸**：✅ 2026-12-05 已完成。`ktest` 接入 `gate64`，syscall 10 / fs 7 / time & timer 13 / socket 3，加共享 15 共 48；最终镜像连续 3 次完整 `GATE64: PASS`。同轮修复 IDE PIO 完成判据与 ext2 写失败传播，swap 单探针 30/30 PASS。证据 `docs/status/evidence-kunit64-2026-12-05/`。
-5. **OPEN-06 服务监督**：`heartbeat` 已把 `kbeat` 内核线程纳入服务表并做进程槽存活检测，`audio` 在 AC97、`network` 在 e1000/RTL8139 真实枚举后升级为 healthy（设备缺失仍 STUB）；下一步仍是接一个真实用户态 daemon（network 或 gui）做启动/存活/崩溃恢复闭环，再推广到 wifi/bt；不要继续用空壳冒充。
+5. **OPEN-06 服务监督**：`heartbeat` 已把 `kbeat` 内核线程纳入服务表并做进程槽存活检测，`audio` 在 AC97、`network` 在 e1000/RTL8139、`gui` 在桌面事件循环启动后升级为 healthy（缺失仍 STUB）；下一步先做 64 位常驻用户态调度可行性（当前 BSP 不可抢占，常驻 ELF 会冻结桌面），再接真实 daemon；wifi/bt 无硬件前保持空壳。
 6. **OPEN-05 事件日志**：32 位 logd、远程 syslog、常驻 daemon/掉电原子性、容量淘汰按残余项排；先补 32 位与掉电，再做远程。
 7. **OPEN-08 系统管理命令**：第二 ext2 实例挂载、64 位 busy 判定、内核内 mkfs（P4）已完成（2026-12-05，`docs/status/evidence-open08-multi-ext2-2026-12-05/`、`docs/status/evidence-open08-mkfs-2026-12-05/`）；64 位 `fsck --fix`、多用户/组模型两项仍保持“未实现明确报错”。
 8. **OPEN-02 USB 写路径**：写中途掉电/部分写原子性、e2fsck 文件级一致性、STALL/NAK 注入、真机 U 盘；需要掉电夹具，不能只靠读路径通过就关闭。

@@ -259,6 +259,11 @@ def run_shell(img, smp, workdir):
         if out is None or "20" not in out:
             return fail("kernel shell date failed", serial, qlog.name)
 
+        # OPEN-06: 预桌面文本 shell 里 gui 尚未启动，必须保持 STUB。
+        out = kcmd("service status gui", 8)
+        if out is None or "gui  active  stub" not in out:
+            return fail("gui should stay stub before desktop", serial, qlog.name)
+
         # 直接跑 forktest：父/子、阻塞 waitpid、退出码 7。UP 下这是
         # 之前会关中断自旋卡死的路径，必须真跑过。
         out = kcmd("exec /bin/forktest.elf", 20)
@@ -449,10 +454,18 @@ def run_desktop(img, smp, workdir):
             if "[DESKTOP64] Desktop running with mouse support" in text:
                 break
             time.sleep(0.2)
+        # gui 服务在桌面事件循环入口升级，串口可能比 Desktop running 晚一拍。
+        time.sleep(0.8)
+        try:
+            with open(ser, "r", errors="replace") as f:
+                text = f.read()
+        except FileNotFoundError:
+            pass
         for needle in (
             "[DESKTOP64] Desktop running with mouse support",
             "[Hepu Desktop] booting to lock screen",
             "[Hepu Desktop] Initialized",
+            "[SERVICES] gui active healthy",
         ):
             if needle not in text:
                 print("GATE64: FAIL: desktop marker missing %r" % needle)
