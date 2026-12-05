@@ -1,0 +1,6 @@
+21394a0fcbe41020851605a7c259e6fd726933e1bf3855d2fbfcca748b73658e  docs/status/evidence-sec02-gate64-2026-12-05/gate64.log
+877dc196e0c312e7142a0f4f2830f05738e05bbd1a0d3d9072336ccf06581941  docs/status/evidence-sec02-gate64-2026-12-05/fork-sig-smp2.txt
+f30dfa952a768a1d7f28630f41fcaf03f235ea060c9679d1c562b569e8e533cf  docs/status/evidence-sec02-gate64-2026-12-05/serial-desktop-smp2.txt
+0b1f3bb160e553284822787649b234b9fec80f442683007f7522e070915d75a2  docs/status/evidence-sec02-gate64-2026-12-05/serial-shell-smp2.txt
+33c843e7ca764b7a8af7bf6fc481e52c1b8e3099e7ccb8fdaa732c509b2e8396  docs/status/evidence-sec02-gate64-2026-12-05/serial-shell-up.txt
+ccbb20cbef784c3685d4d5485f75065fe559c598e94c64b4539fce16abcef6a8  docs/status/evidence-sec02-gate64-2026-12-05/README.md
