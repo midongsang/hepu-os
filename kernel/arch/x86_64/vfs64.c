@@ -36,6 +36,8 @@ static spinlock_t g_mount_lock;
 /* 后端实现分别在 vfs64_ext2.c / vfs64_dev.c。 */
 extern struct vfs_backend vfs64_be_ext2;
 extern struct vfs_backend vfs64_be_dev;
+extern int ext2_64_bind_mount(const char *prefix, int slot);
+extern int ext2_64_unbind_mount(const char *prefix);
 
 /* P4: 挂载点前缀边界规则与 32 位 VFS 共用 shared/fs/fs_path.c。 */
 static int prefix_match(const char *prefix, const char *path)
@@ -80,9 +82,26 @@ int vfs64_mount_alias(const char *prefix, struct vfs_backend *be)
     return r;
 }
 
+int vfs64_mount_ext2_slot(const char *prefix, int slot)
+{
+    if (slot < 0 || slot > 3) return -1;
+
+    /* translate=0：把完整路径交给 ext2 后端，由 ext2_64_bind_mount 的前缀表
+     * 切到目标槽位并剥掉前缀。这样一份 vfs64_be_ext2 可服务多个 ext2 实例。 */
+    uint64_t f = spinlock_lock_irqsave(&g_mount_lock);
+    int r = mount_add_locked(prefix, &vfs64_be_ext2, 0, 0);
+    spinlock_unlock_irqrestore(&g_mount_lock, f);
+    if (r != 0) return r;
+    if (ext2_64_bind_mount(prefix, slot) != 0) {
+        vfs64_umount(prefix);
+        return -1;
+    }
+    return 0;
+}
+
 int vfs64_mount_ext2(const char *prefix)
 {
-    return vfs64_mount_alias(prefix, &vfs64_be_ext2);
+    return vfs64_mount_ext2_slot(prefix, 0);
 }
 
 int vfs64_umount(const char *prefix)
@@ -102,6 +121,8 @@ int vfs64_umount(const char *prefix)
         spinlock_unlock_irqrestore(&g_mount_lock, f);
         return -16;
     }
+    /* 运行时 ext2 别名卸载时同步撤销路径前缀，避免卸载后旧路径仍命中旧槽。 */
+    if (strcmp(prefix, "/") != 0) (void)ext2_64_unbind_mount(prefix);
     for (int i = idx; i + 1 < g_mount_count; i++)
         g_mounts[i] = g_mounts[i + 1];
     g_mount_count--;

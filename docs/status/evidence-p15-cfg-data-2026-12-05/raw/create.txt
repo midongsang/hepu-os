@@ -1,12 +1,16 @@
 --- mkdir /cfg/p15
 Created directory: /cfg/p15
+--- mkdir /cfg/mntprobe
+Created directory: /cfg/mntprobe
+--- write /cfg/mntprobe/only.txt MNT_ONLY_2026
+Wrote 13 bytes to /cfg/mntprobe/only.txt
 --- write /cfg/p15/keep.txt CFG_KEEP_2026
 Wrote 13 bytes to /cfg/p15/keep.txt
 --- cat /cfg/p15/keep.txt
 CFG_KEEP_2026
 --- stat /cfg/p15/keep.txt
 File: /cfg/p15/keep.txt
-Inode: 12
+Inode: 14
 Size: 13 bytes
 --- mkdir /data/p15
 Created directory: /data/p15

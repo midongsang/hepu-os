@@ -28,6 +28,8 @@
 /* ext2.h 会带入 32 位 VFS 的 struct vfs_file_ops/vfs_node，不能和 vfs64.h
  * 同时包含；这里只声明用到的两个 64 位 VFS 入口。 */
 extern int vfs64_mount_ext2(const char *prefix);
+extern int vfs64_mount_ext2_slot(const char *prefix, int slot);
+extern int syscall64_fd_path_busy(const char *path);
 extern int vfs64_umount(const char *prefix);
 
 extern void vga_puts(const char *s);
@@ -194,14 +196,15 @@ typedef struct {
     int      fs_ext2;
 } admin_part_t;
 
-static int admin_dev_exists(const char *dev, int *boot_dev)
+static int admin_dev_slot(const char *dev, int *slot)
 {
-    *boot_dev = 0;
+    if (!slot) return 0;
+    *slot = 0;
     if (!dev || !*dev) return 0;
 
     if (strcmp(dev, "hd0") == 0 || strcmp(dev, "ide0") == 0 ||
         strcmp(dev, "root") == 0 || strcmp(dev, "data") == 0) {
-        if (ext2_64_is_mounted()) { *boot_dev = 1; return 1; }
+        if (ext2_64_is_mounted()) { *slot = 0; return 1; }
         return 0;
     }
 
@@ -226,10 +229,13 @@ static int admin_dev_exists(const char *dev, int *boot_dev)
     for (int i = 0; i < 4; i++) { parts[i].present = 0; parts[i].fs_ext2 = 0; }
     if (partition64_scan(parts) == 0) {
         for (int i = 0; i < 4; i++) {
-            if (parts[i].present && (i + 1) == want) return 1;
+            if (parts[i].present && (i + 1) == want) {
+                *slot = i;   /* parts[0]=P1 槽0, parts[1]=P2 槽1, ... */
+                return 1;
+            }
         }
     }
-    if (ext2_64_is_mounted() && want == 1) { *boot_dev = 1; return 1; }
+    if (ext2_64_is_mounted() && want == 1) { *slot = 0; return 1; }
     return 0;
 }
 
@@ -278,8 +284,8 @@ int admin_mount_add(const char *dev, const char *mp, int *rc)
     if (rc) *rc = 0;
     if (!dev || !*dev || !mp || !*mp) { if (rc) *rc = -2; return -1; }
 
-    int boot_dev = 0;
-    if (!admin_dev_exists(dev, &boot_dev)) {
+    int slot = 0;
+    if (!admin_dev_slot(dev, &slot)) {
         if (rc) *rc = -2;
         vga_printf(" mount: unknown device '%s'\n", dev);
         return -1;
@@ -312,34 +318,28 @@ int admin_mount_add(const char *dev, const char *mp, int *rc)
         return -1;
     }
 
-    /* 单 ext2 上下文：第二实例本轮不落地（同 32 位边界）。 */
-    if (!boot_dev) {
-        if (rc) *rc = -16;
-        vga_puts(" mount: second ext2 context not supported in this revision\n");
-        vga_puts("        (only the boot data filesystem is live; deferred)\n");
-        return -1;
-    }
-
-    /* 运行时挂载不是只记账：把 boot ext2 以别名挂进 VFS，路径翻译由
-     * vfs64_mount_alias 负责。挂载失败就不写管理表，避免 mount 列表骗人。 */
-    if (vfs64_mount_ext2(mp) != 0) {
+    /* 槽位 0 是启动根 ext2；P2/P3/P4 分别用槽 1/2/3。
+     * 路径前缀由 ext2_64_bind_mount 绑定，VFS 以完整路径交给 ext2 后端。 */
+    int mr = (slot == 0) ? vfs64_mount_ext2(mp)
+                         : vfs64_mount_ext2_slot(mp, slot);
+    if (mr != 0) {
         if (rc) *rc = -16;
         vga_printf(" mount: VFS alias mount failed for '%s'\n", mp);
         return -1;
     }
 
-    int slot = -1;
+    int mslot = -1;
     for (int i = 0; i < ADMIN_MAX_MOUNTS; i++) {
-        if (!admin_mnts[i].mp[0]) { slot = i; break; }
+        if (!admin_mnts[i].mp[0]) { mslot = i; break; }
     }
-    if (slot < 0) {
+    if (mslot < 0) {
         vfs64_umount(mp);
         if (rc) *rc = -12;
         return -1;
     }
-    strncpy(admin_mnts[slot].dev, dev, sizeof(admin_mnts[slot].dev) - 1);
-    strncpy(admin_mnts[slot].mp, mp, sizeof(admin_mnts[slot].mp) - 1);
-    admin_mnts[slot].boot = 0;
+    strncpy(admin_mnts[mslot].dev, dev, sizeof(admin_mnts[mslot].dev) - 1);
+    strncpy(admin_mnts[mslot].mp, mp, sizeof(admin_mnts[mslot].mp) - 1);
+    admin_mnts[mslot].boot = 0;
     return 0;
 }
 
@@ -358,6 +358,12 @@ int admin_mount_remove(const char *mp, int *rc)
     if (admin_mnts[i].boot) {
         if (rc) *rc = -16;
         vga_printf(" umount: '%s' is the boot root mount, busy\n", mp);
+        return -1;
+    }
+
+    if (syscall64_fd_path_busy(mp)) {
+        if (rc) *rc = -16;
+        vga_printf(" umount: '%s' busy (open file under mountpoint)\n", mp);
         return -1;
     }
 

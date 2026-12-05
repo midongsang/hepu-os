@@ -149,6 +149,10 @@ if [ -n "$LOOPDEV" ]; then
             cp ${PROJECT}/user/build/vfs_test64.elf /tmp/hepu_root_mnt/bin/vfs_test64.elf 2>/dev/null
             echo "  VFS open/mount 探针已复制到 ext2 (/bin/vfs_test64.elf)"
         fi
+        if [ -f ${PROJECT}/user/build/p15_mount_test.elf ]; then
+            cp ${PROJECT}/user/build/p15_mount_test.elf /tmp/hepu_root_mnt/bin/p15_mount_test.elf 2>/dev/null
+            echo "  OPEN-08 P2 mount(2) 探针已复制到 ext2 (/bin/p15_mount_test.elf)"
+        fi
         if [ -f ${PROJECT}/user/build/sys04b_test.elf ]; then
             cp ${PROJECT}/user/build/sys04b_test.elf /tmp/hepu_root_mnt/bin/sys04b_test.elf 2>/dev/null
             echo "  SYS-04b 长尾探针已复制到 ext2 (/bin/sys04b_test.elf)"
@@ -338,6 +342,9 @@ else
             fi
             if [ -f "$PROJECT/user/build/vfs_test64.elf" ]; then
                 echo "write $PROJECT/user/build/vfs_test64.elf /bin/vfs_test64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
+            if [ -f "$PROJECT/user/build/p15_mount_test.elf" ]; then
+                echo "write $PROJECT/user/build/p15_mount_test.elf /bin/p15_mount_test.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
             # V0.33: Linux 兼容层 PIE 测试程序（宿主 gcc -static-pie 产物）
             if [ -f "$PROJECT/user/apps/linux_pie_demo/linux_pie_demo.elf" ]; then

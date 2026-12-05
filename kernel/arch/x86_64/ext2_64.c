@@ -2854,6 +2854,71 @@ int ext2_64_switch_mount(int slot)
  * 返回子路径(静态缓冲, 2个轮换供 rename 双路径使用) */
 static char ext2_rp_buf[2][512];
 static int ext2_rp_inner = 0;   /* 嵌套入口保护: 内层不再重复切换实例 */
+/* 运行时 ext2 挂载别名：VFS 以 translate=0 把完整路径交给本文件，
+ * 这里按前缀切槽位并剥掉前缀。这样多个 ext2 实例共用同一份后端 ops，
+ * 不必复制全局超级块/GDT 上下文。 */
+#define EXT2_ALIAS_MAX 8
+#define EXT2_ALIAS_LEN 64
+static char ext2_alias_prefix[EXT2_ALIAS_MAX][EXT2_ALIAS_LEN];
+static int  ext2_alias_slot[EXT2_ALIAS_MAX];
+
+static int ext2_alias_append(const char *prefix, int slot)
+{
+    if (!prefix || !prefix[0] || prefix[0] != '/' || slot < 0 || slot > 3) return -1;
+    if (!ext2_mount_valid[slot]) return -2;
+    size_t len = strlen(prefix);
+    if (len > 1 && prefix[len - 1] == '/') len--;
+    if (len < 2 || len >= EXT2_ALIAS_LEN) return -1;
+
+    for (int i = 0; i < EXT2_ALIAS_MAX; i++) {
+        if (ext2_alias_prefix[i][0] &&
+            strncmp(ext2_alias_prefix[i], prefix, len) == 0 &&
+            ext2_alias_prefix[i][len] == '\0') {
+            ext2_alias_slot[i] = slot;
+            return 0;
+        }
+    }
+    for (int i = 0; i < EXT2_ALIAS_MAX; i++) {
+        if (!ext2_alias_prefix[i][0]) {
+            memcpy(ext2_alias_prefix[i], prefix, len);
+            ext2_alias_prefix[i][len] = '\0';
+            ext2_alias_slot[i] = slot;
+            return 0;
+        }
+    }
+    return -3;
+}
+
+int ext2_64_bind_mount(const char *prefix, int slot)
+{
+    uint64_t f = fs_lock_enter();
+    int r = ext2_alias_append(prefix, slot);
+    fs_lock_exit(f);
+    return r;
+}
+
+int ext2_64_unbind_mount(const char *prefix)
+{
+    if (!prefix || !prefix[0]) return -1;
+    size_t len = strlen(prefix);
+    if (len > 1 && prefix[len - 1] == '/') len--;
+    if (len < 2 || len >= EXT2_ALIAS_LEN) return -1;
+
+    uint64_t f = fs_lock_enter();
+    int found = -1;
+    for (int i = 0; i < EXT2_ALIAS_MAX; i++) {
+        if (ext2_alias_prefix[i][0] &&
+            strncmp(ext2_alias_prefix[i], prefix, len) == 0 &&
+            ext2_alias_prefix[i][len] == '\0') {
+            ext2_alias_prefix[i][0] = '\0';
+            ext2_alias_slot[i] = 0;
+            found = 0;
+        }
+    }
+    fs_lock_exit(f);
+    return found;
+}
+
 const char *ext2_64_resolve_path(const char *path)
 {
     static int rp_toggle = 0;
@@ -2862,6 +2927,25 @@ const char *ext2_64_resolve_path(const char *path)
     if (!path) return path;
     if (ext2_rp_inner) return path;   /* 已在外层解析, 沿用当前实例 */
     ext2_rp_inner = 1;
+
+    /* 运行时挂载别名：/mnt -> 槽 1 等；前缀必须整段匹配。 */
+    for (int ai = 0; ai < EXT2_ALIAS_MAX; ai++) {
+        const char *ap = ext2_alias_prefix[ai];
+        if (!ap[0]) continue;
+        size_t pl = strlen(ap);
+        if (strncmp(path, ap, pl) == 0 &&
+            (path[pl] == '/' || path[pl] == '\0')) {
+            if (ext2_64_switch_mount(ext2_alias_slot[ai]) == 0) {
+                int i = 0; const char *s = path + pl;
+                if (*s == '/') { dst[i++] = '/'; s++; }
+                while (*s && i < 510) dst[i++] = *s++;
+                dst[i] = '\0';
+                if (i == 0) { dst[0] = '/'; dst[1] = '\0'; }
+                ext2_rp_inner = 0;
+                return dst;
+            }
+        }
+    }
 
     if (path[0] == '/' && path[1] == 'c' && path[2] == 'f' && path[3] == 'g' &&
         (path[4] == '/' || path[4] == '\0')) {

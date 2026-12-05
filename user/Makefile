@@ -56,6 +56,7 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/install64.elf \
            $(BUILD_DIR)/socket_test64.elf \
            $(BUILD_DIR)/vfs_test64.elf \
+           $(BUILD_DIR)/p15_mount_test.elf \
            $(BUILD_DIR)/logd.elf
 
 # 全量构建目标：原生用户程序 + Linux 兼容层 PIE 测试程序 + 历史测试程序（SEC-12）
@@ -293,6 +294,14 @@ $(BUILD_DIR)/pipe_test.elf: $(BUILD_DIR)/pipe_test.o $(LDSCRIPT)
 $(BUILD_DIR)/socket_test64.o: $(USER_DIR)apps/socket_test64.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD_DIR)/socket_test64.elf: $(BUILD_DIR)/socket_test64.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+	@ls -lh $@
+
+# OPEN-08 第二 ext2 mount(2) 探针
+$(BUILD_DIR)/p15_mount_test.o: $(USER_DIR)apps/p15_mount_test.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/p15_mount_test.elf: $(BUILD_DIR)/p15_mount_test.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 	@ls -lh $@
