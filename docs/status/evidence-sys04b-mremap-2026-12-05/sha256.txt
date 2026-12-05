@@ -1,0 +1,4 @@
+# 内核与探针是确定性构建产物；gate 镜像由 tools/gate.sh 每次重建（含时间戳），
+# 哈希随构建变化，不作为复现依据。
+21e63cc3f48f469b82f56fef27ce392f41b5b26f84e1e6156f24e3719fcf8cef  build_x86_64/hepu-kernel64.bin
+2608c76eb4f181130e4126211b14dd3d5feb25b4c41bd2457f966f6aaca98011  user/build/sys04b_test.elf

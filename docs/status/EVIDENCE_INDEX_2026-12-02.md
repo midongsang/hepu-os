@@ -2,7 +2,7 @@
 title: 运行证据索引（2026-12-02）
 status: active
 sys_version: 0.63.0
-updated: 2026-12-03
+updated: 2026-12-05
 owner: status
 source_of_truth: null
 ---
@@ -41,7 +41,7 @@ source_of_truth: null
 | TLS 1.2 客户端（探针级） | `tls12` ClientHello / ServerHello 解析、TCP 建连 | [`evidence-desktop-gui-2026-11-18/REPORT.md`](evidence-desktop-gui-2026-11-18/REPORT.md) 第 4 节：`tls12: ServerHello parsed OK`，`serial/tls12-probe.txt` |
 | TLS 1.2 完整握手 / 加密 GET | 证书链、SAN/信任锚校验、RSA 密钥交换、AES-GCM、双向 Finished、`HTTP/1.0 200` | [`evidence-p1-tls12-e2e-2026-12-02/README.md`](evidence-p1-tls12-e2e-2026-12-02/README.md)：`serial.log` 含 `[TLS-E2E] TLS1.2 端到端通过`、`cipher=0x9c`、`解密响应正文 1692 字节`；复跑入口 `tools/tls12_e2e.sh` |
 | HTTPS GET 路由（P1-3） | `net64_http` 解析 `https://`/默认 443，`https` 分支调 `tls12_client_run`；真实加密 GET 经 HTTP 路由 `status=200 bytes=1690`；shell `https` 返回 `HTTP 200, 1644 bytes` | [`evidence-p1-https-2026-12-02/README.md`](evidence-p1-https-2026-12-02/README.md)：`serial-selftest.txt` 含 `[HTTP-E2E] HTTPS GET 通过 status=200`，`shell-https.txt` 含 `https: HTTP 200, 1644 bytes`；`gate64.log` 整体 `GATE64: PASS` |
-| SYS-04b POSIX 长尾 | `link/readlink`（ext2_64 硬链接 + 快速符号链接）、`mlock`（逐页映射校验）、`madvise`（NORMAL/WILLNEED 等）、`sigprocmask`（进程屏蔽字 + fork 继承）、`prlimit64`（只读真实容量）；`vfork/mremap/set_robust_list/rseq` 仍 ENOSYS | [`evidence-p1-sys04b-2026-12-03/README.md`](evidence-p1-sys04b-2026-12-03/README.md)：shell UP/SMP2 `serial-up.txt`/`serial-smp2.txt` 均含 `[SYS04B] RESULT: PASS`（44 项断言），`gate64.log` 整体 `GATE64: PASS`，`sha256.txt` 记录内核/探针/镜像哈希 |
+| SYS-04b POSIX 长尾 | `link/readlink`（ext2_64 硬链接 + 快速符号链接）、`mlock`（逐页映射校验）、`madvise`（NORMAL/WILLNEED 等）、`sigprocmask`（进程屏蔽字 + fork 继承）、`prlimit64`（只读真实容量）、`mremap`（原地收缩 + MAYMOVE 复制）；`vfork/set_robust_list/rseq` 仍 ENOSYS | [`evidence-p1-sys04b-2026-12-03/README.md`](evidence-p1-sys04b-2026-12-03/README.md) 与 [`evidence-sys04b-mremap-2026-12-05/README.md`](evidence-sys04b-mremap-2026-12-05/README.md)：shell UP/SMP2 均含 `[SYS04B] RESULT: PASS`（60 项断言），`gate64.log` 整体 `GATE64: PASS` |
 | 事件日志 | 事件环、`journal`、logd 日期落盘 | [`evidence-open05-2026-11-26/`](evidence-open05-2026-11-26/) |
 | 服务监督 | 失败→退避→重试→healthy、`service list/status` | [`evidence-open06-2026-11-26/`](evidence-open06-2026-11-26/) |
 | 安全能力句柄 | 进程凭据、capability 句柄、ring3 `disk_read` 拒绝 | [`sec04-capability-2026-11-30/`](sec04-capability-2026-11-30/) |
@@ -50,5 +50,5 @@ source_of_truth: null
 ## 未登记为运行证据的条目
 
 - `gfx_algo`、`window64`、`security64`、`kernel_contracts` 等影子/壳实现没有运行证据，已在 `OVERVIEW/KERNEL` 标 ⚠️ 或“不作为当前实现”。
-- `sigprocmask`、`link/readlink` 已由 SYS-04b 接通（`readlink` 仅快速符号链接，`prlimit64` 只读快照）；仍在 ✅ 范围外的明确 ENOSYS 为 `vfork/mremap/set_robust_list/rseq`。`chdir` 已由 SYS-04a 接通，socket 组已由 SYS-01 接本机 loopback，`mount/umount` 已由 VFS open/mount 接 boot ext2 别名，HTTPS GET 路由已由 P1-3 接通，见上表。
+- `sigprocmask`、`link/readlink` 已由 SYS-04b 接通（`readlink` 仅快速符号链接，`prlimit64` 只读快照）；仍在 ✅ 范围外的明确 ENOSYS 为 `vfork/set_robust_list/rseq`；`mremap` 已部分实现。`chdir` 已由 SYS-04a 接通，socket 组已由 SYS-01 接本机 loopback，`mount/umount` 已由 VFS open/mount 接 boot ext2 别名，HTTPS GET 路由已由 P1-3 接通，见上表。
 - `DOC-03` 降为 ⚠️ 且暂无 64 位运行证据的：自动扩展、三区制挂载、RTL8139、AHCI、AC97、EHCI、XHCI、USB HID、2.4G 无线 HID、SMEP、SMAP、brk NX、CSPRNG（仅初始化）、PS/2 鼠标（仅初始化）、系统设置（部分）、mbrtool、hello_linux。32 位 KUnit/32 位回归不能替这些条目恢复 64 位 ✅。

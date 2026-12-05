@@ -1,5 +1,8 @@
 # SYS-04b 证据（2026-12-03）
 
+> 2026-12-05 更新：`mremap` 已由 `docs/status/evidence-sys04b-mremap-2026-12-05/`
+> 接管；本文保留 2026-12-03 当时的历史结论与串口。
+
 ## 范围
 
 本批把 6 个仍为 `ENOSYS` / 降级的 POSIX 长尾 syscall 落到真实内核路径：

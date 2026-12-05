@@ -403,6 +403,32 @@ int vmm64_page_present(uint64_t pml4_addr, uint64_t virt)
     return (pt[PT_INDEX(virt)] & PAGE_PRESENT) ? 1 : 0;
 }
 
+/* 读取页表原始标志：mremap 需要沿用原映射的 READ/WRITE/EXEC，不能把
+ * 一个只读或 NX 映射无条件改成 RWX。返回 -1 表示该页未映射。 */
+int vmm64_get_page_flags(uint64_t pml4_addr, uint64_t virt, uint64_t *out_flags)
+{
+    if (!pml4_addr || !out_flags) return -1;
+    pte_t *pml4 = (pte_t *)vmm64_phys_to_virt(pml4_addr);
+
+    if (!(pml4[PML4_INDEX(virt)] & PAGE_PRESENT)) return -1;
+    pte_t *pdpt = (pte_t *)vmm64_phys_to_virt(pml4[PML4_INDEX(virt)] & PAGE_MASK);
+
+    if (!(pdpt[PDPT_INDEX(virt)] & PAGE_PRESENT)) return -1;
+    pte_t *pd = (pte_t *)vmm64_phys_to_virt(pdpt[PDPT_INDEX(virt)] & PAGE_MASK);
+
+    if (!(pd[PD_INDEX(virt)] & PAGE_PRESENT)) return -1;
+
+    if (pd[PD_INDEX(virt)] & PAGE_HUGE) {
+        *out_flags = pd[PD_INDEX(virt)];
+        return 0;
+    }
+
+    pte_t *pt = (pte_t *)vmm64_phys_to_virt(pd[PD_INDEX(virt)] & PAGE_MASK);
+    if (!(pt[PT_INDEX(virt)] & PAGE_PRESENT)) return -1;
+    *out_flags = pt[PT_INDEX(virt)];
+    return 0;
+}
+
 /* 加载页表 */
 void vmm64_load_cr3(uint64_t pml4_addr)
 {
