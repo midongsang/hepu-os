@@ -1,0 +1,2 @@
+command: make -j4 (incremental, no output)
+exit=0

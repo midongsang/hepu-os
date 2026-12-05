@@ -2519,6 +2519,24 @@ static void shell_cmd_service(int argc, char **argv)
     vga_puts("usage: service list | status <name> | start|stop|restart|enable|disable <name>\n");
 }
 
+/* resident: OPEN-06 常驻用户态调度 spike 入口。
+ * 只在 SMP2+ 且 AP 调度就绪时创建 AP 专属内核线程，再由该线程 exec
+ * /bin/resident.elf；单核/AP 未就绪时明确失败，不假装成功。 */
+static void shell_cmd_resident(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    extern int resident64_spawn(void);
+    int pid = resident64_spawn();
+    if (pid > 0) {
+        vga_printf("[RESIDENT] command accepted pid=%d\n", pid);
+        return;
+    }
+    if (pid == -2) vga_puts("[RESIDENT] refused: AP scheduler not ready\n");
+    else if (pid == -3) vga_puts("[RESIDENT] refused: single CPU (no AP)\n");
+    else if (pid == -4) vga_puts("[RESIDENT] refused: no online AP\n");
+    else vga_printf("[RESIDENT] failed rc=%d\n", pid);
+}
+
 /* ktest: 64 位 KUnit 入口（P1-5）。首次调用注册 64 位套件；
  * syscall/fs/time 复用 shared 用例，socket 走 socket64 内核对象生命周期。 */
 static void shell_cmd_ktest(int argc, char **argv)
@@ -3704,6 +3722,7 @@ static shell_command_t shell_commands[] = {
     {"journal", shell_cmd_journal},
     {"log", shell_cmd_journal},
     {"service", shell_cmd_service},
+    {"resident", shell_cmd_resident},
     {"ktest", shell_cmd_ktest},
     {"sync", shell_cmd_sync},
     {"vmstat", shell_cmd_vmstat},

@@ -57,7 +57,8 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/socket_test64.elf \
            $(BUILD_DIR)/vfs_test64.elf \
            $(BUILD_DIR)/p15_mount_test.elf \
-           $(BUILD_DIR)/logd.elf
+           $(BUILD_DIR)/logd.elf \
+           $(BUILD_DIR)/resident.elf
 
 # 全量构建目标：原生用户程序 + Linux 兼容层 PIE 测试程序 + 历史测试程序（SEC-12）
 # 注意：真正的 all 目标在**文件末尾**定义 —— GNU Make 在**读取规则时**就展开
@@ -297,6 +298,13 @@ $(BUILD_DIR)/socket_test64.elf: $(BUILD_DIR)/socket_test64.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 	@ls -lh $@
+
+# OPEN-06 常驻用户态调度 spike 探针（永不退出，仅测试 AP 上用户态常驻）
+$(BUILD_DIR)/resident.o: $(USER_DIR)apps/resident/resident.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/resident.elf: $(BUILD_DIR)/resident.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
 
 # OPEN-08 第二 ext2 mount(2) 探针
 $(BUILD_DIR)/p15_mount_test.o: $(USER_DIR)apps/p15_mount_test.c | $(BUILD_DIR)
