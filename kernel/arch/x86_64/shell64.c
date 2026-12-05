@@ -2344,6 +2344,11 @@ static void shell_cmd_meminfo(int argc, char **argv)
         vga_puts("\n");
         extern int swap64_get_stats(uint32_t *used, uint32_t *total);
         extern uint64_t mem_pressure_swapout_count(void);
+        extern uint64_t mem_pressure_swapout_fail_count(void);
+        extern uint64_t mem_pressure_slot_full_count(void);
+        extern uint64_t mem_pressure_skipped_count(void);
+        extern uint64_t mem_pressure_scan_cursor(void);
+        extern uint64_t mem_pressure_level(void);
         uint32_t swu = 0, swt = 0;
         int swok = swap64_get_stats(&swu, &swt);
         vga_puts("Swap:        ");
@@ -2354,6 +2359,17 @@ static void shell_cmd_meminfo(int argc, char **argv)
             vga_puts("unavailable, swapped_out=");
         }
         shell_itoa((int)mem_pressure_swapout_count(), num); vga_puts(num);
+        vga_puts("\n");
+        vga_puts("             fail=");
+        shell_itoa((int)mem_pressure_swapout_fail_count(), num); vga_puts(num);
+        vga_puts(" slotfull=");
+        shell_itoa((int)mem_pressure_slot_full_count(), num); vga_puts(num);
+        vga_puts(" skipped=");
+        shell_itoa((int)mem_pressure_skipped_count(), num); vga_puts(num);
+        vga_puts(" level=");
+        shell_itoa((int)mem_pressure_level(), num); vga_puts(num);
+        vga_puts(" cursor=");
+        vga_put_hex(mem_pressure_scan_cursor());
         vga_puts("\n");
     }
 

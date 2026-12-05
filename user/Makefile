@@ -39,6 +39,7 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/dup_test.elf \
            $(BUILD_DIR)/sys04b_test.elf \
            $(BUILD_DIR)/swap_test.elf \
+           $(BUILD_DIR)/memstress.elf \
            $(BUILD_DIR)/wait4_test.elf \
            $(BUILD_DIR)/select_test.elf \
            $(BUILD_DIR)/time_test.elf \
@@ -209,6 +210,14 @@ $(BUILD_DIR)/swap_test.o: $(USER_DIR)apps/swap_test.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(BUILD_DIR)/swap_test.elf: $(BUILD_DIR)/swap_test.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+
+# P1-4: 30 分钟自然内存压力探针
+$(BUILD_DIR)/memstress.o: $(USER_DIR)apps/memstress.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/memstress.elf: $(BUILD_DIR)/memstress.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 

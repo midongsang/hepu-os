@@ -177,6 +177,43 @@ int main(void)
                                PAGE_SZ, MADV_PAGEOUT_), 0);
     ok &= check("locked only no swap", swap_used_pages(), 0);
 
+    /* swap 槽满：SWAP_MAX_PAGES=512，映射 600 页并全部换出。
+     * 期望 512 页进 swap、1 次失败、slot_full 锁存；读回后数据完整、槽归零。 */
+    uint64_t si_full[8];
+    ok &= check("sysinfo before slot-full", sysinfo8(si_full), 0);
+    ok &= check("slot-full fail initially 0", (long)si_full[2], 0);
+    unsigned char *big = map_pages(600);
+    ok &= check("mmap 600 pages", big ? 1 : 0, 1);
+    if (big) {
+        for (uint64_t i = 0; i < 600; i++) fill_page(big + i * PAGE_SZ, i + 1);
+        ok &= check("MADV_PAGEOUT 600 pages",
+                    (long)syscall3(SYS_MADVISE_L, (uint64_t)big,
+                                   600 * PAGE_SZ, MADV_PAGEOUT_), 0);
+        ok &= check("swap filled to 512", swap_used_pages(), 512);
+        ok &= check("sysinfo after slot-full", sysinfo8(si_full), 0);
+        ok &= check("slot-full failed count", (long)si_full[2], 1);
+        ok &= check("slot-full latched", (long)si_full[3], 1);
+        int big_ok = 1;
+        for (uint64_t i = 0; i < 600; i++) {
+            if (!verify_page(big + i * PAGE_SZ, i + 1)) {
+                if (big_ok) {
+                    volatile uint64_t *dbg = (volatile uint64_t *)(big + i * PAGE_SZ);
+                    out("[SWAP] first bad page ");
+                    out_dec((long)i);
+                    out(" q0=");
+                    out_dec((long)dbg[0]);
+                    out(" q511=");
+                    out_dec((long)dbg[511]);
+                    out("\n");
+                }
+                big_ok = 0;
+            }
+        }
+        ok &= check("600 pages data intact", big_ok, 1);
+        ok &= check("big mapping slots released", swap_used_pages(), 0);
+        (void)syscall2(SYS_MUNMAP_L, (uint64_t)big, 600 * PAGE_SZ);
+    }
+
     /* 边界。 */
     ok &= check("madvise unknown EINVAL",
                 (long)syscall3(SYS_MADVISE_L, (uint64_t)pair, PAGE_SZ, 22), -22);

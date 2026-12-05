@@ -1571,7 +1571,12 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
     uint32_t end_block = (uint32_t)((end_offset64 + bs - 1) / bs);
     uint32_t blocks_needed = end_block - start_block;
     uint32_t blocks_written = 0;
-    uint32_t max_blocks = 12 + 256 + 65536 + 16777216;
+    /* 间接索引单位必须按真实块大小推导。旧实现把 256 写死，4K 块下
+     * block 268 起被误当二级间接写入，而读取按 ppb=1024 走一级间接，
+     * 于是 268 号及之后的块读回全零（P1-4 槽满回归首次暴露）。 */
+    uint32_t ppb = bs / 4;
+    uint64_t max_blocks = 12ULL + ppb + (uint64_t)ppb * ppb +
+                          (uint64_t)ppb * ppb * ppb;
 
     static uint8_t indirect_buf[EXT2_MAX_BLOCK_SIZE];
     static uint8_t dbl_indirect_buf[EXT2_MAX_BLOCK_SIZE];
@@ -1592,7 +1597,7 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
                 if (inode.i_block[b] == 0) break;
             }
             block_num = inode.i_block[b];
-        } else if (b < 12 + 256) {
+        } else if (b < 12 + ppb) {
             uint32_t idx = b - 12;
             if (inode.i_block[12] == 0) {
                 inode.i_block[12] = ext2_alloc_block();
@@ -1612,10 +1617,10 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
                 ext2_write_block(inode.i_block[12], indirect_buf);
             }
             block_num = entries[idx];
-        } else if (b < 12 + 256 + 65536) {
-            uint32_t idx = b - (12 + 256);
-            uint32_t dbl_idx = idx / 256;
-            uint32_t sing_idx = idx % 256;
+        } else if (b < 12 + ppb + ppb * ppb) {
+            uint32_t idx = b - (12 + ppb);
+            uint32_t dbl_idx = idx / ppb;
+            uint32_t sing_idx = idx % ppb;
 
             if (inode.i_block[13] == 0) {
                 inode.i_block[13] = ext2_alloc_block();
@@ -1648,10 +1653,10 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
             }
             block_num = sing_entries[sing_idx];
         } else {
-            uint32_t idx = b - (12 + 256 + 65536);
-            uint32_t tri_idx = idx / 65536;
-            uint32_t dbl_idx = (idx % 65536) / 256;
-            uint32_t sing_idx = idx % 256;
+            uint32_t idx = b - (12 + ppb + ppb * ppb);
+            uint32_t tri_idx = idx / (ppb * ppb);
+            uint32_t dbl_idx = (idx % (ppb * ppb)) / ppb;
+            uint32_t sing_idx = idx % ppb;
 
             if (inode.i_block[14] == 0) {
                 inode.i_block[14] = ext2_alloc_block();

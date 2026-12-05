@@ -8,6 +8,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "vmm64_swap.h"
 
 /* 页表标志 */
 #define VMM_PAGE_PRESENT    (1 << 0)
@@ -64,6 +65,8 @@ int vmm64_page_present(uint64_t pml4_addr, uint64_t virt);
  * 前把父进程已换出页材料化；release_swapped_pages 在地址空间销毁前释放槽。 */
 int vmm64_swap_out(uint64_t pml4_addr, uint64_t virt);
 int vmm64_swap_in(uint64_t pml4_addr, uint64_t virt);
+int vmm64_swap_out_range_stats(uint64_t pml4_addr, uint64_t start, uint64_t end,
+                               uint32_t max_pages, vmm64_swap_stats_t *stats);
 int vmm64_swap_out_range(uint64_t pml4_addr, uint64_t start, uint64_t len,
                          uint32_t max_pages);
 int vmm64_swap_in_all(uint64_t pml4_addr);

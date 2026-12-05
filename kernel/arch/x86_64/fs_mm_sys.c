@@ -22,6 +22,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "fs_sys.h"
+#include "include/vmm64_swap.h"
 
 /* P0-A: 用户虚拟地址窗口与分区契约。
  * 与 user_process.c（UWIN_START/UWIN_END）、sys_brk、vDSO 映射保持一致。
@@ -449,8 +450,9 @@ int mm64_mlock_range(uint64_t addr, uint64_t len, int locked)
 int mm64_pageout_range(uint64_t addr, uint64_t len)
 {
     extern uint64_t user_process_current_pml4(void);
-    extern int mem_pressure_reclaim_user_range(uint64_t pml4, uint64_t start,
-                                               uint64_t len, uint32_t max_pages);
+    extern int mem_pressure_reclaim_user_range_stats(uint64_t pml4, uint64_t start,
+                                                     uint64_t end, uint32_t max_pages,
+                                                     vmm64_swap_stats_t *stats);
 
     if (len == 0) return 0;
     if (len > USER_WIN_END - USER_WIN_BASE) return -22;
@@ -461,8 +463,9 @@ int mm64_pageout_range(uint64_t addr, uint64_t len)
     if (!pml4) return -14;
     if (!mm64_user_range_mapped(start, bytes)) return -14;
 
-    int swapped = mem_pressure_reclaim_user_range(pml4, start, bytes, 0);
-    if (swapped < 0) return -14;
+    vmm64_swap_stats_t st;
+    if (mem_pressure_reclaim_user_range_stats(pml4, start, start + bytes,
+                                              0, &st) != 0) return -14;
     __asm__ volatile("mov %%cr3, %%rax; mov %%rax, %%cr3" ::: "rax", "memory");
     return 0;
 }
