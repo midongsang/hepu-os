@@ -15,6 +15,7 @@ extern void vga_put_hex(uint64_t val);   /* V0.55.1: 提前原型, 消除隐式�
 #include "tls12_client.h"
 #include "event_log.h"
 #include "services.h"
+#include "kunit.h"
 #include "vfs64.h"
 
 #define SHELL_BUF_SIZE 256
@@ -204,7 +205,7 @@ static int shell_read_line(char *buf, int max)
                 }
             } else if (c == '\t') { /* Tab 补全 */
                 /* 简单补全：匹配常用命令 */
-                static const char *cmds[] = {"help","hepu","ls","cat","pwd","echo","ps","cd","mkdir","rm","clear","date","uname","reboot","sleep","exec","browser","scrapling","ifconfig","version","meminfo","free","top","mem","dev","sandbox","info","dmesg","journal","log","service","sync","chmod","chown","chgrp","mount","umount","fsck","mkfs","useradd","userdel","vmstat","pstree","id","who","w","lsblk","blkid","timedatectl","lscpu","lspci","lsusb","ss","htop","kill","killall","renice","taskset",0};
+                static const char *cmds[] = {"help","hepu","ls","cat","pwd","echo","ps","cd","mkdir","rm","clear","date","uname","reboot","sleep","exec","browser","scrapling","ifconfig","version","meminfo","free","top","mem","dev","sandbox","info","dmesg","journal","log","service","ktest","sync","chmod","chown","chgrp","mount","umount","fsck","mkfs","useradd","userdel","vmstat","pstree","id","who","w","lsblk","blkid","timedatectl","lscpu","lspci","lsusb","ss","htop","kill","killall","renice","taskset",0};
                 char prefix[64]; int plen = 0;
                 int i = pos - 1;
                 while (i >= 0 && buf[i] != ' ') { i--; }
@@ -393,7 +394,7 @@ static void shell_cmd_history(int argc, char **argv) {
 /* V0.20.67: which 命令 */
 static void shell_cmd_which(int argc, char **argv) {
     if (argc < 2) { vga_puts("usage: which <command>\n"); return; }
-    static const char *cmds[] = {"help","hepu","ls","cat","pwd","echo","ps","cd","mkdir","rm","clear","date","uname","reboot","sleep","exec","browser","scrapling","ifconfig","version","meminfo","free","history","which","dmesg","journal","log","service","sync","chmod","chown","chgrp","mount","umount","fsck","mkfs","useradd","userdel","vmstat","pstree","id","who","w","lsblk","blkid","timedatectl","lscpu","lspci","lsusb","ss","htop",0};
+    static const char *cmds[] = {"help","hepu","ls","cat","pwd","echo","ps","cd","mkdir","rm","clear","date","uname","reboot","sleep","exec","browser","scrapling","ifconfig","version","meminfo","free","history","which","dmesg","journal","log","service","ktest","sync","chmod","chown","chgrp","mount","umount","fsck","mkfs","useradd","userdel","vmstat","pstree","id","who","w","lsblk","blkid","timedatectl","lscpu","lspci","lsusb","ss","htop",0};
     for (int i = 0; cmds[i]; i++) {
         if (strcmp(cmds[i], argv[1]) == 0) {
             vga_puts(argv[1]);
@@ -2515,6 +2516,35 @@ static void shell_cmd_service(int argc, char **argv)
     vga_puts("usage: service list | status <name> | start|stop|restart|enable|disable <name>\n");
 }
 
+/* ktest: 64 位 KUnit 入口（P1-5）。首次调用注册 64 位套件；
+ * syscall/fs/time 复用 shared 用例，socket 走 socket64 内核对象生命周期。 */
+static void shell_cmd_ktest(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    static int registered = 0;
+    extern void kunit_syscall_register(void);
+    extern void kunit_fs_register(void);
+    extern void kunit_time_register(void);
+    extern void kunit_net64_register(void);
+
+    if (!registered) {
+        kunit_init();
+        kunit_syscall_register();
+        kunit_fs_register();
+        kunit_time_register();
+        kunit_net64_register();
+        registered = 1;
+    }
+    vga_puts("[KTEST64] running suites...\n");
+    int fail = kunit_run_all();
+    kunit_stats_t st;
+    kunit_get_stats(&st);
+    vga_printf("[KTEST64] RESULT: %s cases_failed=%d passed=%u "
+               "total=%u skipped=%u\n",
+               fail ? "FAIL" : "PASS", fail,
+               st.passed, st.total, st.skipped);
+}
+
 /* journal: 统一事件日志（与 32 位共用 event_log 数据源） */
 static int journal_level(const char *s)
 {
@@ -3671,6 +3701,7 @@ static shell_command_t shell_commands[] = {
     {"journal", shell_cmd_journal},
     {"log", shell_cmd_journal},
     {"service", shell_cmd_service},
+    {"ktest", shell_cmd_ktest},
     {"sync", shell_cmd_sync},
     {"vmstat", shell_cmd_vmstat},
     {"pstree", shell_cmd_pstree},

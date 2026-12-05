@@ -10,6 +10,14 @@
 
 #define KUNIT_MAX_SUITES 64
 
+/* 64 位 lib64 没有 32 位 VGA 文本颜色接口；KUnit 仍走串口/文本输出，
+ * 只在 32 位构建保留彩色结果。 */
+#ifdef HEPU_KERNEL_64
+#define KUNIT_SET_COLOR(fg, bg) ((void)0)
+#else
+#define KUNIT_SET_COLOR(fg, bg) vga_set_color(fg, bg)
+#endif
+
 static const kunit_suite_t *suites[KUNIT_MAX_SUITES];
 static u32 suite_count = 0;
 static kunit_stats_t global_stats;
@@ -54,10 +62,10 @@ int kunit_run_suite(const kunit_suite_t *suite)
         kunit_result_t result = test->func();
         switch (result) {
             case KUNIT_PASS:
-                vga_set_color(VGA_COLOR_GREEN, VGA_COLOR_BLACK);
+                KUNIT_SET_COLOR(VGA_COLOR_GREEN, VGA_COLOR_BLACK);
                 vga_puts("PASS\n"); passed++; break;
             case KUNIT_FAIL:
-                vga_set_color(VGA_COLOR_RED, VGA_COLOR_BLACK);
+                KUNIT_SET_COLOR(VGA_COLOR_RED, VGA_COLOR_BLACK);
                 vga_puts("FAIL\n"); failed++;
                 serial_puts(0x3F8, "[KUNIT-FAIL] ");
                 serial_puts(0x3F8, suite->name);
@@ -66,10 +74,10 @@ int kunit_run_suite(const kunit_suite_t *suite)
                 serial_puts(0x3F8, "\n");
                 break;
             case KUNIT_SKIP:
-                vga_set_color(VGA_COLOR_YELLOW, VGA_COLOR_BLACK);
+                KUNIT_SET_COLOR(VGA_COLOR_YELLOW, VGA_COLOR_BLACK);
                 vga_puts("SKIP\n"); skipped++; break;
         }
-        vga_set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+        KUNIT_SET_COLOR(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
     }
     vga_printf(" result: %u passed, %u failed, %u skipped \n", passed, failed, skipped);
     serial_puts(0x3F8, "[KUNIT] result: ");
@@ -144,11 +152,11 @@ void kunit_print_report(void)
                global_stats.total ?
                (global_stats.passed * 100 / global_stats.total) : 0);
     if (global_stats.failed == 0) {
-        vga_set_color(VGA_COLOR_GREEN, VGA_COLOR_BLACK);
+        KUNIT_SET_COLOR(VGA_COLOR_GREEN, VGA_COLOR_BLACK);
         vga_puts(" all tests passed !\n");
     } else {
-        vga_set_color(VGA_COLOR_RED, VGA_COLOR_BLACK);
+        KUNIT_SET_COLOR(VGA_COLOR_RED, VGA_COLOR_BLACK);
         vga_printf(" has %u test failed !\n", global_stats.failed);
     }
-    vga_set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+    KUNIT_SET_COLOR(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
 }
