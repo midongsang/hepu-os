@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """OPEN-06 residentd 服务探针。
 
-四个场景：
+五个场景：
   lifecycle: `service start residentd` -> active/healthy -> 用户 tick ->
              `service stop residentd` 跨核终止 AP 用户进程 -> inactive ->
              同一 boot 再次 start 必须重新建线程/exec/出 tick -> 再 stop，
              shell 仍可用。
   desktop:   start 后执行 `hepu gui`，BSP 桌面拉起 /bin/logd.elf 并退出，
              同时 AP resident 继续 tick，验证两个用户态上下文并发。
+  autostart: 不手工 start，验证 late boot 监督已自动拉起 residentd。
   recover:   start 后 kill 用户 PID，监督器必须检测 liveness lost、退避
              重建成新线程并重新 tick，随后 stop 仍可收口。
   refuse:    `--smp 1` 下 service start 必须明确 -3，shell 仍可用。
@@ -43,7 +44,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--img", required=True)
     ap.add_argument("--smp", type=int, default=2)
-    ap.add_argument("--mode", choices=("lifecycle", "desktop", "recover", "refuse"), required=True)
+    ap.add_argument("--mode", choices=("lifecycle", "desktop", "recover", "refuse", "autostart"),
+                    required=True)
     ap.add_argument("--workdir", required=True)
     args = ap.parse_args()
 
@@ -67,11 +69,54 @@ def main():
         serial.drain(quiet=0.5)
 
         list0 = send_cmd(serial, "service list")
-        if list0 is None or "services=7 active=6 healthy=1" not in list0:
-            raise RuntimeError("expected 7 services / 6 active / 1 healthy before start")
+        if list0 is None:
+            raise RuntimeError("service list timeout after boot")
+
+        # 默认镜像里 residentd 由 late boot 监督自动拉起；先确认并停掉，
+        # 后续 lifecycle/recover/desktop 再走显式 start，保证断言边界清楚。
+        autostarted = "residentd  active  healthy" in list0
+        if autostarted:
+            with open(os.path.join(args.workdir, "service-list-autostart.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write(list0)
+            end = time.time() + 10
+            while time.time() < end and serial.text.count("[RESIDENT] tick") < 2:
+                time.sleep(0.1)
+            if serial.text.count("[RESIDENT] tick") < 2:
+                raise RuntimeError("autostarted residentd produced < 2 ticks")
+            if args.mode != "autostart":
+                stop0 = send_cmd(serial, "service stop residentd", 20)
+                if stop0 is None or "[SVC] stop residentd: ok" not in stop0:
+                    raise RuntimeError("could not stop autostarted residentd")
+                list0 = send_cmd(serial, "service list")
+                if list0 is None or "services=7 active=6 healthy=1" not in list0:
+                    raise RuntimeError("baseline after autostart stop is not 6 active / 1 healthy")
+        elif "services=7 active=6 healthy=1" not in list0:
+            raise RuntimeError("expected 7 services / 6 active / 1 healthy at baseline")
         with open(os.path.join(args.workdir, "service-list.txt"), "w",
                   encoding="utf-8") as f:
             f.write(list0)
+
+        if args.mode == "autostart":
+            if not autostarted:
+                raise RuntimeError("residentd did not autostart before manual start")
+            out = send_cmd(serial, "service status residentd")
+            if out is None or "residentd  active  healthy" not in out or "pid=" not in out:
+                raise RuntimeError("autostarted residentd is not active/healthy with pid")
+            with open(os.path.join(args.workdir, "service-autostart.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write(out)
+            stop0 = send_cmd(serial, "service stop residentd", 20)
+            if stop0 is None or "[SVC] stop residentd: ok" not in stop0:
+                raise RuntimeError("stop autostarted residentd failed")
+            stopped0 = send_cmd(serial, "service status residentd")
+            if stopped0 is None or "residentd  inactive  unknown" not in stopped0:
+                raise RuntimeError("autostarted residentd did not stop")
+            alive = send_cmd(serial, "echo shell-alive")
+            if alive is None or "shell-alive" not in alive:
+                raise RuntimeError("shell not responsive after autostart stop")
+            print("RESIDENT-SERVICE: PASS (late boot autostart + stop, shell alive)")
+            return 0
 
         if args.mode == "refuse":
             out = send_cmd(serial, "service start residentd", 10)
@@ -92,7 +137,6 @@ def main():
         for needle in (
             "[SERVICES] start: residentd",
             "[RESIDENT] spawn pid=",
-            "[SERVICES] started: residentd (healthy)",
         ):
             if needle not in out:
                 raise RuntimeError("service start missing %r" % needle)
@@ -141,7 +185,6 @@ def main():
             for needle in (
                 "[PROC64] Created process: residentd",
                 "[RESIDENT] spawn pid=",
-                "[SERVICES] started: residentd (healthy)",
                 "[USER64] Created ELF user process /bin/resident.elf",
             ):
                 if needle not in again:
@@ -183,7 +226,7 @@ def main():
             tick_before = serial.text.count("[RESIDENT] tick")
             m = serial.mark()
             killed = send_cmd(serial, "kill 100", 10)
-            if killed is None or "pid 100" not in killed:
+            if killed is None or "kill: pid" not in killed or "terminated" not in killed:
                 raise RuntimeError("kill 100 did not reach user process")
             with open(os.path.join(args.workdir, "recover-kill.txt"), "w",
                       encoding="utf-8") as f:

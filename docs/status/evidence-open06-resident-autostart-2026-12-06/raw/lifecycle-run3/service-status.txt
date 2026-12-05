@@ -1,0 +1,3 @@
+ service status residentd  residentd  active  healthy  enabled=1 restarts=0 pid=5
+  desc= AP userland resident ticker (/bin/resident.elf, boot-late start deps=0
+hepu@os:~$ 
