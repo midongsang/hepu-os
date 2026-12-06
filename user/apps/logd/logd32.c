@@ -5,8 +5,8 @@
  * 不走 Linux 号表翻译和 /app /data 沙箱），直接调用 HEPU 号系统调用。
  *
  * 单次执行：RTC 日期 -> 读 .cursor -> SYS_EVENT_LOG_PULL 拉游标之后的条目
- * -> 读旧日志、内存拼接、整文件写回 /var/log/hepu/YYYY-MM-DD.log
- * -> 游标落盘后 exit(0)。不是常驻 daemon；由 shell/验收脚本周期拉起。
+ * -> 流式追加 /var/log/hepu/YYYY-MM-DD.log -> 每批游标落盘 -> exit(0)。
+ * 不是常驻 daemon；由启动钩子、shell 命令或 32 位 6s 空闲节拍拉起。
  * ========================================================================== */
 #include <stdint.h>
 #include <stddef.h>
@@ -16,6 +16,7 @@
 #define SYS_READ             9
 #define SYS_WRITE            10
 #define SYS_CLOSE            11
+#define SYS_LSEEK            14
 #define SYS_UNLINK           27
 #define SYS_MKDIR            29
 #define SYS_EVENT_LOG_PULL   233
@@ -81,6 +82,7 @@ static int l_read(int fd, void *b, int n) { return (int)sc3(SYS_READ, (uint32_t)
 static int l_write(int fd, const void *b, int n) { return (int)sc3(SYS_WRITE, (uint32_t)fd, (uint32_t)b, (uint32_t)n); }
 static int l_mkdir(const char *p) { return (int)sc2(SYS_MKDIR, (uint32_t)p, 0); }
 static int l_unlink(const char *p) { return (int)sc1(SYS_UNLINK, (uint32_t)p); }
+static int l_seek(int fd, int off, int whence) { return (int)sc3(SYS_LSEEK, (uint32_t)fd, (uint32_t)off, (uint32_t)whence); }
 
 static void out(const char *s)
 {
@@ -200,6 +202,22 @@ static int write_cursor(const char *path, uint32_t seq)
     return append_whole(path, (const unsigned char *)rev, j);
 }
 
+/* 掉电/截断后的尾部修复：如果日志最后一个字节不是换行，下一批直接
+ * 追加会把新条目粘在半行上。补一个换行即可保证后续行完整；游标仍是
+ * at-least-once，同一批最多重放一次。 */
+static int repair_tail(const char *path)
+{
+    int fd = l_open(path, O_RDONLY);
+    if (fd < 0) return 0;
+    int pos = l_seek(fd, -1, 2 /* SEEK_END */);
+    if (pos < 0) { l_close(fd); return 0; }
+    unsigned char c = 0;
+    int n = l_read(fd, &c, 1);
+    l_close(fd);
+    if (n != 1 || c == '\n') return 0;
+    return append_whole(path, (const unsigned char *)"\n", 1) == 1 ? 1 : -1;
+}
+
 static ev32_t g_entries[LOGD32_MAX_PULL];
 static unsigned char g_new[LOGD32_NEW_BUF];
 static char g_line[220];
@@ -236,6 +254,8 @@ int main(void)
      * 游标按批推进，掉电最多重放最后一批（at-least-once）。 */
     int total_n = 0, total_bytes = 0, batches = 0, failed = 0;
     uint32_t from = after;
+    int repaired = repair_tail(dated);
+    if (repaired < 0) failed = 1;
 
     /* 序号每次启动从 1 重计，日志里会出现跨启动重复 seq；游标为 0 说明
      * 这是本次启动的首批消费，先写一行会话头把两次启动分开。 */
@@ -300,6 +320,9 @@ int main(void)
         if (n < LOGD32_MAX_PULL) break;
     }
 
+    /* 周期节拍每 6s 拉起一次；没有新事件时不刷屏，只有实际写入或失败才输出。 */
+    if (total_n == 0 && !failed && repaired == 0) return 0;
+
     out("[LOGD32] consumed=");
     out_dec((uint32_t)total_n);
     out(" batches=");
@@ -316,6 +339,8 @@ int main(void)
     out_dec((uint32_t)failed);
     out(" date_rc=");
     out_dec((uint32_t)(date_rc == 0 ? 1 : 0));
+    out(" repair=");
+    out_dec((uint32_t)(repaired > 0 ? 1 : 0));
     out("\n");
     return 0;
 }

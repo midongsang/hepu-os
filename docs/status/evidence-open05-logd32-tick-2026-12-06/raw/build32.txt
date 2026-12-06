@@ -1,0 +1,14 @@
+=== build (probe) ===
+  MKINITRD build_v250/initrd.img
+  OBJCOPY build_v250/initrd.img
+  LD  build_v250/kernel.elf
+  BIN build_v250/hepu-kernel.bin
+
+=== 赫普OS 内核编译完成 ===
+-rwxr-xr-x 1 user user 4.0M Dec  6 22:17 build_v250/hepu-kernel.bin
+
+
+build_v250/kernel.elf 4306964 bytes
+build_v250/hepu-kernel.bin 4112641 bytes
+build_v250/logd32.elf 9664 bytes
+build_v250/logd32.elf: ELF 32-bit LSB executable, Intel 80386, version 1 (SYSV), statically linked, not stripped

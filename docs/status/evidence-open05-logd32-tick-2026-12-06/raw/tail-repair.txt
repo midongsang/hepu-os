@@ -1,0 +1,23 @@
+=== serial: repair flag ===
+[LOGD32] consumed=256 batches=16 path=/var/log/hepu/2026-12-06.log bytes=19095 from=0 after=298 failed=0 date_rc=1 repair=1
+[LOGD32] periodic done rc=0x0000000B
+[LOGD32] periodic done rc=0x0000000C
+[LOGD32] periodic done rc=0x0000000D
+[LOGD32] periodic done rc=0x0000000E
+
+=== ext2 log head after repair ===
+# boot 2026-12-06 10:00:00$
+1 OLD-EVENT$
+PARTIAL-TAIL-NO-NL$
+# boot 2026-12-06 14:19:28$
+00000043 00000003382bb71a INFO  kunit        pid=0 code=77 wrap flood 23$
+
+=== inode stat ===
+User:     0   Group:     0   Project:     0   Size: 19153
+Links: 1   Blockcount: 40
+Fragment:  Address: 0    Number: 0    Size: 0
+
+=== pre-test partial tail before boot ===
+# boot 2026-12-06 10:00:00
+1 OLD-EVENT
+PARTIAL-TAIL-NO-NL
