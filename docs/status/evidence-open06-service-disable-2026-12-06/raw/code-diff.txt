@@ -1,0 +1,154 @@
+diff --git a/kernel/sched/services.c b/kernel/sched/services.c
+index 8cab2a9..e0d9b90 100644
+--- a/kernel/sched/services.c
++++ b/kernel/sched/services.c
+@@ -439,6 +439,8 @@ int services_enable(const char *name)
+     return 0;
+ }
+ 
++static int svc_depends_on_disabled(service_t *svc, int depth);
++
+ int services_disable(const char *name)
+ {
+     service_t *svc = find_service(name);
+@@ -446,7 +448,27 @@ int services_disable(const char *name)
+     svc->def.enabled = 0;
+     svc->def.start_policy = SERVICE_START_MANUAL;
+     (void)services_save_config();
+-    return 0;
++
++    /* disable 不能只改持久化字段：当前 boot 已经 active 的实例也要停掉，
++     * 否则 service list 会出现 enabled=0 但 active 的矛盾状态。
++     * 先按逆序停依赖者（目标已置 enabled=0，svc_depends_on_disabled 可递归
++     * 识别间接依赖），最后再停目标自身；返回任一 stop 失败。 */
++    int stop_rc = 0;
++    for (int i = SERVICE_MAX - 1; i >= 0; i--) {
++        service_t *s = &services[i];
++        if (!s->used || s->state != SERVICE_ACTIVE) continue;
++        if (s == svc) continue;
++        if (!svc_depends_on_disabled(s, 0)) continue;
++        int rc = services_stop(s->def.name);
++        vga_printf("[SERVICES] disable stop: %s rc=%d\n", s->def.name, rc);
++        if (rc != 0) stop_rc = rc;
++    }
++    if (svc->state == SERVICE_ACTIVE) {
++        int rc = services_stop(name);
++        vga_printf("[SERVICES] disable stop: %s rc=%d\n", name, rc);
++        if (rc != 0) stop_rc = rc;
++    }
++    return stop_rc;
+ }
+ 
+ /* ============================================================================
+diff --git a/tools/regress/services_config_probe.py b/tools/regress/services_config_probe.py
+index 6051ea4..f3fb4ac 100755
+--- a/tools/regress/services_config_probe.py
++++ b/tools/regress/services_config_probe.py
+@@ -5,8 +5,10 @@
+   persist  service stop/disable residentd -> reset -> 检查 inactive；
+            enable -> reset -> 检查 late boot 自动 active。
+   corrupt  写入非法配置 -> reset -> 检查整份回退默认，residentd 仍 late boot。
+-  bootsvc  disable network -> reset -> 检查 network 及依赖者 inactive；
+-           enable network -> reset -> 检查全部 BOOT 服务恢复。
++  bootsvc  disable network -> 检查当前 boot 立即停 network 及依赖者；
++           reset -> 检查仍 inactive；enable -> reset -> 检查全部 BOOT 服务恢复。
++  disable-live  residentd active 时直接 disable，检查当前 boot 立即 inactive；
++           reset 后仍 disabled；enable + reset 后 late boot 恢复。
+ 
+ 镜像要求：除根分区外还要有一个 ext2 P2(/cfg)。可用 --prepare-from 从
+ make_single_img64.sh 生成的单分区镜像复制并自动补 P2。
+@@ -180,6 +182,13 @@ def run_bootsvc(serial, hmp):
+     check(wait_shell(serial) is not None, "first boot serial shell", serial)
+     out = kcmd(serial, "service disable network")
+     check(out and "config saved" in out, "disable network persisted", serial)
++    out = kcmd(serial, "service list")
++    check(out and "services=7 active=3 healthy=2" in out,
++          "network + dependants stopped immediately", serial)
++    for needle in ("network  inactive  stub  enabled=0",
++                   "wifi  inactive", "bluetooth  inactive", "gui  inactive",
++                   "audio  active", "residentd  active  healthy  enabled=1"):
++        check(out and needle in out, "immediate disable: " + needle, serial)
+ 
+     reset(hmp)
+     check(wait_shell(serial) is not None, "reboot #1 shell", serial)
+@@ -204,7 +213,50 @@ def run_bootsvc(serial, hmp):
+           "network enable restored full boot set", serial)
+ 
+ 
+-MODES = {"persist": run_persist, "corrupt": run_corrupt, "bootsvc": run_bootsvc}
++def run_disable_live(serial, hmp):
++    check(wait_shell(serial) is not None, "first boot serial shell", serial)
++    out = status_active(serial, "residentd")
++    check(out and "residentd  active" in out and "healthy" in out,
++          "residentd active before disable", serial)
++
++    out = kcmd(serial, "service disable residentd")
++    check(out and "[SVC] disable residentd: ok (rc=0)" in out and "config saved" in out,
++          "disable residentd returned ok and persisted", serial)
++    out = kcmd(serial, "service status residentd")
++    check(out and "residentd  inactive" in out,
++          "residentd stopped immediately by disable", serial)
++    out = kcmd(serial, "ps")
++    check(out is not None and "residentd" not in out,
++          "no residentd process immediately after disable", serial)
++    out = kcmd(serial, "cat /cfg/services.conf")
++    check(out and "residentd 0 late" in out, "config has residentd 0 late", serial)
++    kcmd(serial, "sync")
++
++    reset(hmp)
++    check(wait_shell(serial) is not None, "reboot #1 shell", serial)
++    out = kcmd(serial, "service status residentd")
++    check(out and "residentd  inactive" in out,
++          "residentd stayed disabled after reboot", serial)
++    out = kcmd(serial, "service list")
++    check(out and "residentd  inactive  unknown  enabled=0" in out,
++          "service list shows residentd enabled=0 after reboot", serial)
++    out = kcmd(serial, "ps")
++    check(out is not None and "residentd" not in out,
++          "no residentd process after disabled reboot", serial)
++
++    out = kcmd(serial, "service enable residentd")
++    check(out and "config saved" in out, "enable residentd persisted", serial)
++    out = kcmd(serial, "cat /cfg/services.conf")
++    check(out and "residentd 1 late" in out, "config has residentd 1 late", serial)
++
++    reset(hmp)
++    check(wait_shell(serial) is not None, "reboot #2 shell", serial)
++    out = status_active(serial, "residentd")
++    check(out and "healthy" in out, "residentd auto started after enabled reboot", serial)
++
++
++MODES = {"persist": run_persist, "corrupt": run_corrupt, "bootsvc": run_bootsvc,
++         "disable-live": run_disable_live}
+ 
+ 
+ def main():
+diff --git a/user/apps/resident/resident.c b/user/apps/resident/resident.c
+index 737bcc6..bf0a9aa 100644
+--- a/user/apps/resident/resident.c
++++ b/user/apps/resident/resident.c
+@@ -185,9 +185,22 @@ static int log_line(const char *tag, uint32_t tick, const char *detail)
+             return -1;
+         }
+     }
+-    long w = sc6(SYS_WRITE, fd, (long)line, n, 0, 0, 0);
++    /* 单次 write 可能只写进一部分（ext2 块边界/瞬时 IO 失败）；日志行不能
++     * 半截留盘。每次尝试都从 append_pos 重写整行：失败时 ext2 不更新 i_size，
++     * 上次部分写的块对上层不可见，重写不会产生重复行。最多重试 3 次。 */
++    int ok = 0;
++    for (int attempt = 0; attempt < 3 && !ok; attempt++) {
++        if (sc6(SYS_LSEEK, fd, size, SEEK_SET, 0, 0, 0) != size) break;
++        int off = 0;
++        while (off < n) {
++            long w = sc6(SYS_WRITE, fd, (long)(line + off), n - off, 0, 0, 0);
++            if (w <= 0) break;
++            off += (int)w;
++        }
++        if (off == n) ok = 1;
++    }
+     sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+-    if (w != n) { g_log_error = 6; return -1; }
++    if (!ok) { g_log_error = 7; return -1; }
+     return 0;
+ }
+ 

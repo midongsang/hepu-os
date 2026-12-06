@@ -1,0 +1,16 @@
+ok: first boot serial shell
+ok: residentd auto started
+ok: residentd stopped
+ok: disable residentd persisted
+ok: config has residentd 0 late
+ok: reboot #1 shell
+ok: residentd stayed disabled after reboot
+ok: service list shows residentd enabled=0
+ok: no residentd process after disabled reboot
+ok: enable residentd persisted
+ok: config has residentd 1 late
+ok: manual start after enable
+ok: residentd active after manual start
+ok: reboot #2 shell
+ok: residentd auto started after enabled reboot
+SERVICES-CONFIG: PASS (persist)

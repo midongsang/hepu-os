@@ -439,6 +439,8 @@ int services_enable(const char *name)
     return 0;
 }
 
+static int svc_depends_on_disabled(service_t *svc, int depth);
+
 int services_disable(const char *name)
 {
     service_t *svc = find_service(name);
@@ -446,7 +448,27 @@ int services_disable(const char *name)
     svc->def.enabled = 0;
     svc->def.start_policy = SERVICE_START_MANUAL;
     (void)services_save_config();
-    return 0;
+
+    /* disable 不能只改持久化字段：当前 boot 已经 active 的实例也要停掉，
+     * 否则 service list 会出现 enabled=0 但 active 的矛盾状态。
+     * 先按逆序停依赖者（目标已置 enabled=0，svc_depends_on_disabled 可递归
+     * 识别间接依赖），最后再停目标自身；返回任一 stop 失败。 */
+    int stop_rc = 0;
+    for (int i = SERVICE_MAX - 1; i >= 0; i--) {
+        service_t *s = &services[i];
+        if (!s->used || s->state != SERVICE_ACTIVE) continue;
+        if (s == svc) continue;
+        if (!svc_depends_on_disabled(s, 0)) continue;
+        int rc = services_stop(s->def.name);
+        vga_printf("[SERVICES] disable stop: %s rc=%d\n", s->def.name, rc);
+        if (rc != 0) stop_rc = rc;
+    }
+    if (svc->state == SERVICE_ACTIVE) {
+        int rc = services_stop(name);
+        vga_printf("[SERVICES] disable stop: %s rc=%d\n", name, rc);
+        if (rc != 0) stop_rc = rc;
+    }
+    return stop_rc;
 }
 
 /* ============================================================================

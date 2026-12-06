@@ -1,0 +1,5 @@
+1350424 build_x86_64/hepu-kernel64.bin
+10312 user/build/resident.elf
+268435456 /tmp/hepu64_disable_live3.img
+partition_limit=1376256
+kernel_margin=25832
