@@ -1,0 +1,7 @@
+ ps=== running medium apps ===
+  • idle1
+  • kbeat
+  • khouse
+  • kstat
+(enter hepu hep dev on viewfull process detail)
+hepu@os:~$ 

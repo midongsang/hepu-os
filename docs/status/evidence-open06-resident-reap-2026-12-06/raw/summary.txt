@@ -1,0 +1,6 @@
+stress-run1: RESIDENT-SERVICE: PASS (40 start/stop cycles, no slot exhaustion)
+stress-run2: RESIDENT-SERVICE: PASS (40 start/stop cycles, no slot exhaustion)
+residentd start pids tail:
+[PROC64] Created process: residentd (pid=44, prio=2)
+[PROC64] Created process: residentd (pid=45, prio=2)
+No free slot occurrences: 0

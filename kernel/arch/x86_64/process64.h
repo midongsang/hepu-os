@@ -31,6 +31,10 @@ int process64_snapshot(process64_stat_t *out, int max);
 /* 进程槽是否仍存活：非 UNUSED、非 ZOMBIE。用于服务存活检测。 */
 int process64_is_alive(int pid);
 
+/* 回收本核 parent_pid=0 的孤儿 ZOMBIE（residentd 退出后无父进程 waitpid）。
+ * 返回回收槽数；只在空闲/调度路径调用，不跨核释放别的核正在用的栈。 */
+int process64_reap_orphans(void);
+
 /* ============================================================================
  * V0.54.6: hepu_process_* 统一接口 → process64_* 私有 API 映射
  * 新代码 include "process/hepu_process.h" 后直接用 hepu_process_* 即可跨架构

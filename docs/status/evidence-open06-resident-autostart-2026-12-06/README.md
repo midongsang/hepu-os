@@ -75,7 +75,7 @@ shell-alive
 - SMP1 不自动启动，保持 `INACTIVE`；这是有意语义，不把“无 AP”伪装成 FAILED。
 - 32 位内核明确跳过 late boot 启动，避免把仅 64 位可用的 AP 用户态服务在 32 位路径上报成 FAILED。
 - `residentd` 仍是 ticker 探针；自动启动只证明服务监督能重建首个真实用户态 daemon，不证明业务数据链路。
-- 停止/恢复仍留下 process64 ZOMBIE PCB；32 槽耗尽未压测。
+- 本证据提交时停止/恢复仍留下 process64 ZOMBIE PCB；同日后续补丁 `docs/status/evidence-open06-resident-reap-2026-12-06/` 已回收 `parent_pid=0` 孤儿并做 40 轮×2 压测，本条边界已被该证据取代。
 - `services_start_boot_late` 的一次性 `done` 守卫在首次 start 失败时不会再次补拉；依赖 `restart_on_failure` 的退避路径，若该服务被放弃则不会重试。
 - 未验证 >2 CPU、fork/clone/信号、swap 压力、CPU 密集不 sleep 的 daemon。
 
