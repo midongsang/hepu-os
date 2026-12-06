@@ -1,0 +1,25 @@
+ cat /data/residentd.log[residentd] fill tick=109 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=110 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=111 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=112 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=113 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=114 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=115 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=116 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=117 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=118 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=119 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=120 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=121 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=122 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=123 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=124 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=125 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=126 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=127 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=128 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] fill tick=129 rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz
+[residentd] req tick=10 logfill
+[residentd] req tick=11 logstat
+
+hepu@os:~$ 

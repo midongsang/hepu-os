@@ -21,18 +21,22 @@
 #define SYS_LSEEK  14
 #define SYS_SLEEP  15
 #define SYS_UNLINK 27
+#define SYS_RENAME 28
 
 #define O_RDONLY 0
 #define O_WRONLY 1
 #define O_CREAT  0x40
 #define SEEK_SET 0
+#define SEEK_END 2
 
 #define PATH_LOG  "/data/residentd.log"
+#define PATH_LOG_OLD "/data/residentd.log.1"
 #define PATH_REQ  "/data/resident.in"
 #define PATH_RESP "/data/resident.out"
 #define PATH_EVENTS "/hepu_events.log"
 
 #define REQ_MAX 96
+#define LOG_MAX 8192
 
 int main(void);
 
@@ -109,23 +113,32 @@ static void trim(char *s)
     }
 }
 
-/* 取文件当前长度。内核的 SEEK_END 目前等价于当前位置（不返回文件尾），
- * 不能直接 lseek(fd,0,SEEK_END)；这里先顺序读到 EOF 再按字节数定位。 */
-static int file_size(const char *path)
+/* 取文件当前长度。SEEK_END 已返回真实文件尾；缺失或失败返回 -1。 */
+static int g_log_error;
+
+static int log_size(const char *path)
 {
-    char buf[128];
     int fd = (int)sc6(SYS_OPEN, (long)path, O_RDONLY, 0, 0, 0, 0);
-    if (fd < 0) return 0;
-    int total = 0;
-    long n;
-    while (total < 8192 && (n = (long)sc6(SYS_READ, fd, (long)buf, sizeof(buf), 0, 0, 0)) > 0)
-        total += n;
+    if (fd < 0) return -1;
+    int size = (int)sc6(SYS_LSEEK, fd, 0, SEEK_END, 0, 0, 0);
     sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
-    return total;
+    return size;
 }
 
-/* 追加一行到 /data/residentd.log。每次 open/seek(size)/write/close，
- * 不把 fd 长期挂在 16 槽表里；无 /data 时返回 -1，由调用方降级。 */
+/* 一代轮转：residentd.log -> residentd.log.1。先删旧 .1；rename 失败时
+ * 退化为删除当前日志，保证后续日志还能继续写，不把 daemon 卡死。 */
+static int rotate_log(void)
+{
+    sc6(SYS_UNLINK, (long)PATH_LOG_OLD, 0, 0, 0, 0, 0);
+    if (sc6(SYS_RENAME, (long)PATH_LOG, (long)PATH_LOG_OLD, 0, 0, 0, 0) == 0)
+        return 0;
+    if (sc6(SYS_UNLINK, (long)PATH_LOG, 0, 0, 0, 0, 0) == 0)
+        return 0;
+    return -1;
+}
+
+/* 追加一行到 /data/residentd.log。日志达到 LOG_MAX 时先轮转再写。
+ * 每次 open/seek(END)/write/close，不把 fd 长期挂在 16 槽表里。 */
 static int log_line(const char *tag, uint32_t tick, const char *detail)
 {
     char line[192];
@@ -149,13 +162,33 @@ static int log_line(const char *tag, uint32_t tick, const char *detail)
     }
     line[n++] = '\n';
 
-    int size = file_size(PATH_LOG);
+    g_log_error = 0;
     int fd = (int)sc6(SYS_OPEN, (long)PATH_LOG, O_WRONLY | O_CREAT, 0, 0, 0, 0);
-    if (fd < 0) return -1;
-    if (size > 0) sc6(SYS_LSEEK, fd, size, SEEK_SET, 0, 0, 0);
+    if (fd < 0) { g_log_error = 1; return -1; }
+    int size = (int)sc6(SYS_LSEEK, fd, 0, SEEK_END, 0, 0, 0);
+    if (size < 0) {
+        sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+        g_log_error = 2;
+        return -1;
+    }
+    if (size >= LOG_MAX) {
+        sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+        if (rotate_log() != 0) { g_log_error = 3; return -1; }
+        fd = (int)sc6(SYS_OPEN, (long)PATH_LOG, O_WRONLY | O_CREAT, 0, 0, 0, 0);
+        if (fd < 0) { g_log_error = 4; return -1; }
+        size = 0;
+    }
+    if (size > 0) {
+        if (sc6(SYS_LSEEK, fd, size, SEEK_SET, 0, 0, 0) != size) {
+            sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+            g_log_error = 5;
+            return -1;
+        }
+    }
     long w = sc6(SYS_WRITE, fd, (long)line, n, 0, 0, 0);
     sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
-    return (w == n) ? 0 : -1;
+    if (w != n) { g_log_error = 6; return -1; }
+    return 0;
 }
 
 static void write_response(const char *s)
@@ -218,6 +251,26 @@ static int read_request(char *out, int cap)
     return 1;
 }
 
+static void append_str(char *dst, int *n, int cap, const char *s)
+{
+    while (*s && *n < cap - 1) dst[(*n)++] = *s++;
+}
+
+static void append_int(char *dst, int *n, int cap, int v)
+{
+    char num[12];
+    int k = 0;
+    unsigned int u;
+    if (v < 0) {
+        if (*n < cap - 1) dst[(*n)++] = '-';
+        u = (unsigned int)(-v);
+    } else {
+        u = (unsigned int)v;
+    }
+    do { num[k++] = (char)('0' + (u % 10)); u /= 10; } while (u);
+    while (k > 0 && *n < cap - 1) dst[(*n)++] = num[--k];
+}
+
 static void handle_request(const char *req, uint32_t tick, int data_ready)
 {
     char resp[96];
@@ -275,13 +328,58 @@ static void handle_request(const char *req, uint32_t tick, int data_ready)
         return;
     }
 
+    /* 轮转诊断：连续写 N 条填充日志，用来在探针里稳定触发 8192 字节阈值。
+     * 上限 200 条，避免一次请求把 P3 写爆；轮转后最多保留两代 8KB 文件。 */
+    if (starts_with(req, "logfill:")) {
+        int count = 0;
+        const char *p = req + 8;
+        while (*p >= '0' && *p <= '9') {
+            count = count * 10 + (*p - '0');
+            if (count > 200) { count = 200; break; }
+            p++;
+        }
+        int fails = 0;
+        int fail_code = 0;
+        for (int i = 0; i < count; i++)
+            if (log_line("fill", tick + (uint32_t)i,
+                         "rotation-padding-0123456789-abcdefghijklmnopqrstuvwxyz") != 0) {
+                fails++;
+                if (fail_code == 0) fail_code = g_log_error;
+            }
+        char tmp[80];
+        int n = 0;
+        append_str(tmp, &n, sizeof(tmp), "filled ");
+        append_int(tmp, &n, sizeof(tmp), count);
+        append_str(tmp, &n, sizeof(tmp), " fail=");
+        append_int(tmp, &n, sizeof(tmp), fails);
+        append_str(tmp, &n, sizeof(tmp), " err=");
+        append_int(tmp, &n, sizeof(tmp), fail_code);
+        tmp[n] = 0;
+        write_response(tmp);
+        log_line("req", tick, "logfill");
+        return;
+    }
+
+    if (same(req, "logstat")) {
+        char tmp[96];
+        int n = 0;
+        append_str(tmp, &n, sizeof(tmp), "log=");
+        append_int(tmp, &n, sizeof(tmp), log_size(PATH_LOG));
+        append_str(tmp, &n, sizeof(tmp), " old=");
+        append_int(tmp, &n, sizeof(tmp), log_size(PATH_LOG_OLD));
+        tmp[n] = 0;
+        write_response(tmp);
+        log_line("req", tick, "logstat");
+        return;
+    }
+
     if (starts_with(req, "echo:")) {
         const char *text = req + 5;
         int n = 0;
         while (*text && n < (int)sizeof(resp) - 1) resp[n++] = *text++;
         resp[n] = 0;
         write_response(resp);
-        log_line("req", tick, "echo");
+        log_line("req", tick, req);
         return;
     }
 

@@ -1,0 +1,3 @@
+ cat /data/resident.outlog=215 old=-1
+
+hepu@os:~$ 

@@ -1,0 +1,4 @@
+ ls /dataresident.out
+residentd.log.1
+residentd.log
+hepu@os:~$ 
