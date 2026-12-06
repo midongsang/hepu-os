@@ -1,0 +1,1140 @@
+  AS  kernel/boot/boot.S
+  AS  kernel/arch/x86/interrupt.S
+  AS  kernel/arch/x86/paging.S
+kernel/boot/boot.S: Assembler messages:
+kernel/boot/boot.S:41: Warning: .space repeat count is zero, ignored
+  AS  kernel/arch/x86/process.S
+  AS  kernel/arch/x86/setjmp.S
+  AS  kernel/arch/x86/mainline.S
+  CC  kernel/apps/notes.c
+  CC  kernel/apps/task_manager.c
+  CC  kernel/apps/task_manager_gui.c
+  CC  kernel/arch/x86/ai_assistant.c
+  CC  kernel/arch/x86/ai_notification.c
+  CC  kernel/arch/x86/android_api.c
+  CC  kernel/arch/x86/apic.c
+  CC  kernel/arch/x86/apk_parser.c
+  CC  kernel/arch/x86/app_container.c
+kernel/arch/x86/apk_parser.c: In function ‘apk_parse’:
+kernel/arch/x86/apk_parser.c:63:61: warning: "/*" within comment [-Wcomment]
+   63 |      * 注意: 这仍是简化实现，真实APK签名验证需要解析META-INF/*.RSA
+      |                                                              
+  CC  kernel/arch/x86/app_freeze.c
+  CC  kernel/arch/x86/app_store.c
+  CC  kernel/arch/x86/app_store_enhanced.c
+kernel/arch/x86/app_store_enhanced.c:18:12: warning: ‘estore_strlen’ defined but not used [-Wunused-function]
+   18 | static int estore_strlen(const char *s) {
+      |            ^~~~~~~~~~~~~
+  CC  kernel/arch/x86/app_store_ui.c
+  CC  kernel/arch/x86/arch_port_x86_32.c
+  CC  kernel/arch/x86/art_runtime.c
+  CC  kernel/arch/x86/audio_effects.c
+  CC  kernel/arch/x86/auth64_compat32.c
+  CC  kernel/arch/x86/backup_restore.c
+  CC  kernel/arch/x86/bist.c
+  CC  kernel/arch/x86/boot_degrade.c
+  CC  kernel/arch/x86/boot_gfx.c
+  CC  kernel/arch/x86/boot_guard.c
+  CC  kernel/arch/x86/boot_optimizer.c
+kernel/arch/x86/boot_guard.c: In function ‘boot_serial_putc’:
+kernel/arch/x86/boot_guard.c:21:29: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+   21 |     volatile uint8_t *thr = (volatile uint8_t *)port;
+      |                             ^
+  CC  kernel/arch/x86/bootchain.c
+At top level:
+kernel/arch/x86/boot_guard.c:79:13: warning: ‘boot_vga_puts’ defined but not used [-Wunused-function]
+   79 | static void boot_vga_puts(const char *s) {
+      |             ^~~~~~~~~~~~~
+  CC  kernel/arch/x86/browser_app.c
+  CC  kernel/arch/x86/bsod.c
+  CC  kernel/arch/x86/camera_app.c
+  CC  kernel/arch/x86/car_connect.c
+kernel/arch/x86/bsod.c:332:6: warning: conflicting types for ‘crash_nvram_save’; have ‘void(uint32_t,  uint32_t,  uint32_t)’ {aka ‘void(unsigned int,  unsigned int,  unsigned int)’}
+  332 | void crash_nvram_save(uint32_t stop, uint32_t eip, uint32_t cr2)
+      |      ^~~~~~~~~~~~~~~~
+kernel/arch/x86/bsod.c:106:5: note: previous implicit declaration of ‘crash_nvram_save’ with type ‘void(uint32_t,  uint32_t,  uint32_t)’ {aka ‘void(unsigned int,  unsigned int,  unsigned int)’}
+  106 |     crash_nvram_save((uint32_t)isr_number, eip, cr2);
+      |     ^~~~~~~~~~~~~~~~
+  CC  kernel/arch/x86/cmos.c
+  CC  kernel/arch/x86/compat_detect.c
+  CC  kernel/arch/x86/compat_layer.c
+  CC  kernel/arch/x86/crashlog.c
+kernel/arch/x86/compat_detect.c: In function ‘compat_serial_putc’:
+kernel/arch/x86/compat_detect.c:69:29: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+   69 |     volatile uint8_t *thr = (volatile uint8_t *)port;
+      |                             ^
+  CC  kernel/arch/x86/creator_mode.c
+  CC  kernel/arch/x86/device_support.c
+  CC  kernel/arch/x86/distributed_os.c
+  CC  kernel/arch/x86/driver_manager.c
+  CC  kernel/arch/x86/drv_register32.c
+  CC  kernel/arch/x86/elastic_desktop.c
+  CC  kernel/arch/x86/file_manager.c
+  CC  kernel/arch/x86/file_manager_enhanced.c
+  CC  kernel/arch/x86/fingerprint.c
+kernel/arch/x86/file_manager_enhanced.c:18:20: warning: ‘sample_paths’ defined but not used [-Wunused-variable]
+   18 | static const char *sample_paths[] = {
+      |                    ^~~~~~~~~~~~
+  CC  kernel/arch/x86/font32.c
+  CC  kernel/arch/x86/font_antialiased.c
+kernel/arch/x86/font_antialiased.c:25:16: warning: ‘aa_coverage’ defined but not used [-Wunused-function]
+   25 | static uint8_t aa_coverage(uint8_t ch, int tx, int ty, int scale)
+      |                ^~~~~~~~~~~
+  CC  kernel/arch/x86/font_data32.c
+  CC  kernel/arch/x86/fp_enhanced.c
+  CC  kernel/arch/x86/gallery_app.c
+  CC  kernel/arch/x86/gdbstub.c
+  CC  kernel/arch/x86/gdt.c
+kernel/arch/x86/gdbstub.c: In function ‘serial_putc’:
+kernel/arch/x86/gdbstub.c:39:6: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+   39 |     *(volatile uint8_t *)g_serial_base = c;
+      |      ^
+kernel/arch/x86/gdbstub.c: In function ‘serial_getc’:
+kernel/arch/x86/gdbstub.c:46:13: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+   46 |     return *(volatile uint8_t *)g_serial_base;
+      |             ^
+  CC  kernel/arch/x86/gfx32_display.c
+  CC  kernel/arch/x86/gfx64_compat.c
+  CC  kernel/arch/x86/gfx64_compat_ext.c
+  CC  kernel/arch/x86/gfx_selftest.c
+  CC  kernel/arch/x86/hdpk.c
+  CC  kernel/arch/x86/hdpk_template.c
+  CC  kernel/arch/x86/hex_editor.c
+  CC  kernel/arch/x86/hhal.c
+  CC  kernel/arch/x86/hpdesk32_deps.c
+  CC  kernel/arch/x86/hpkg.c
+  CC  kernel/arch/x86/hpkg_install.c
+  CC  kernel/arch/x86/hpkg_repo.c
+  CC  kernel/arch/x86/hpkg_verify.c
+kernel/arch/x86/hpkg_repo.c: In function ‘hpkg_check_missing_depends’:
+kernel/arch/x86/hpkg_repo.c:295:30: warning: initialization discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+  295 |         hpkg_depend_t *dep = &meta->depends[i];
+      |                              ^
+At top level:
+kernel/arch/x86/hpkg_repo.c:217:12: warning: ‘version_satisfies’ defined but not used [-Wunused-function]
+  217 | static int version_satisfies(const char *version, const char *min, const char *max)
+      |            ^~~~~~~~~~~~~~~~~
+kernel/arch/x86/hpkg_verify.c:343:12: warning: ‘check_dependency’ defined but not used [-Wunused-function]
+  343 | static int check_dependency(const char *name, const char *version)
+      |            ^~~~~~~~~~~~~~~~
+kernel/arch/x86/hpkg_verify.c:300:12: warning: ‘parse_dependency’ defined but not used [-Wunused-function]
+  300 | static int parse_dependency(const char *dep_str, char *name, char *version)
+      |            ^~~~~~~~~~~~~~~~
+kernel/arch/x86/hpkg_verify.c:163:22: warning: ‘g_trusted_key_hash’ defined but not used [-Wunused-const-variable=]
+  163 | static const uint8_t g_trusted_key_hash[SHA256_DIGEST_SIZE] = {
+      |                      ^~~~~~~~~~~~~~~~~~
+  CC  kernel/arch/x86/hs_apps32_compat.c
+  CC  kernel/arch/x86/hug_debugger.c
+  CC  kernel/arch/x86/hug_depman.c
+  CC  kernel/arch/x86/hug_sdk.c
+  CC  kernel/arch/x86/hug_template.c
+  CC  kernel/arch/x86/i18n_system.c
+  CC  kernel/arch/x86/id_randomizer.c
+  CC  kernel/arch/x86/idt.c
+  CC  kernel/arch/x86/image_viewer.c
+  CC  kernel/arch/x86/init_sequence.c
+  CC  kernel/arch/x86/irq.c
+  CC  kernel/arch/x86/kdbg_gdb.c
+  CC  kernel/arch/x86/kdebug.c
+  CC  kernel/arch/x86/kernel.c
+  CC  kernel/arch/x86/kernel_core.c
+  CC  kernel/arch/x86/kernel_init.c
+  CC  kernel/arch/x86/kernel_opt.c
+  CC  kernel/arch/x86/kernel_slimmer.c
+  CC  kernel/arch/x86/keyboard.c
+  CC  kernel/arch/x86/klog.c
+kernel/arch/x86/keyboard.c: In function ‘keyboard_readline’:
+kernel/arch/x86/keyboard.c:350:15: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  350 |         if (c == 0x91 || c == 0x92) {
+      |               ^~
+kernel/arch/x86/keyboard.c:350:28: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  350 |         if (c == 0x91 || c == 0x92) {
+      |                            ^~
+kernel/arch/x86/keyboard.c:356:19: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  356 |             if (c == 0x91) {  /* Up: 上一条 */
+      |                   ^~
+kernel/arch/x86/klog.c: In function ‘el32_split’:
+kernel/arch/x86/klog.c:39:45: warning: operation on ‘n’ may be undefined [-Wsequence-point]
+   39 |     while (path + n < slash && n < 62) dir[n++] = path[n];
+      |                                            ~^~
+kernel/arch/x86/kernel_init.c: In function ‘hepu_sched_init’:
+kernel/arch/x86/kernel_init.c:306:27: warning: "/*" within comment [-Wcomment]
+  306 |      * 当前用户态程序(user/*.c)都不含 float/double, 所以不存在与用户态争用
+      |                            
+In file included from kernel/arch/x86/kernel.c:123:
+kernel/include/kernel_core.h:24: warning: "PAGE_SIZE_4K" redefined
+   24 | #define PAGE_SIZE_4K    4096
+      | 
+In file included from kernel/arch/x86/kernel.c:30:
+kernel/arch/x86/../x86_64/x86_64.h:74: note: this is the location of the previous definition
+   74 | #define PAGE_SIZE_4K    0x1000
+      | 
+  CC  kernel/arch/x86/kperf.c
+  CC  kernel/arch/x86/logd32_tick.c
+  CC  kernel/arch/x86/login.c
+  CC  kernel/arch/x86/lowmem_throttle.c
+In file included from kernel/arch/x86/kernel.c:190:
+kernel/include/socket.h:6: warning: "MAX_SOCKETS" redefined
+    6 | #define MAX_SOCKETS 32
+      | 
+In file included from kernel/include/process.h:8,
+                 from kernel/arch/x86/kernel.c:21:
+kernel/include/constants.h:104: note: this is the location of the previous definition
+  104 | #define MAX_SOCKETS         128         /* V6.77: 最大socket数(原64) */
+      | 
+In file included from kernel/arch/x86/kernel.c:190:
+kernel/include/socket.h:7: warning: "SOCKET_BUF_SIZE" redefined
+    7 | #define SOCKET_BUF_SIZE 4096
+      | 
+In file included from kernel/include/process.h:8,
+                 from kernel/arch/x86/kernel.c:21:
+kernel/include/constants.h:105: note: this is the location of the previous definition
+  105 | #define SOCKET_BUF_SIZE     16384       /* V6.77: socket缓冲区(原8192) */
+      | 
+  CC  kernel/arch/x86/mail_client.c
+  CC  kernel/arch/x86/memory_optimizer.c
+kernel/arch/x86/mail_client.c:17:12: warning: ‘mc_strcmp’ defined but not used [-Wunused-function]
+   17 | static int mc_strcmp(const char *a, const char *b) {
+      |            ^~~~~~~~~
+kernel/arch/x86/mail_client.c:14:12: warning: ‘mc_strlen’ defined but not used [-Wunused-function]
+   14 | static int mc_strlen(const char *s) {
+      |            ^~~~~~~~~
+  CC  kernel/arch/x86/microg_service.c
+  CC  kernel/arch/x86/mli_advanced.c
+  CC  kernel/arch/x86/mouse.c
+  CC  kernel/arch/x86/multi_user.c
+  CC  kernel/arch/x86/multilingual_ime.c
+  CC  kernel/arch/x86/music_player.c
+  CC  kernel/arch/x86/net_tools_app.c
+  CC  kernel/arch/x86/notification_center.c
+  CC  kernel/arch/x86/onboarding.c
+  CC  kernel/arch/x86/perf_profiler.c
+  CC  kernel/arch/x86/permission_manager.c
+  CC  kernel/arch/x86/permission_manager_ext.c
+  CC  kernel/arch/x86/phone_service.c
+  CC  kernel/arch/x86/photo_editor.c
+  CC  kernel/arch/x86/pic.c
+  CC  kernel/arch/x86/pit.c
+  CC  kernel/arch/x86/power_optimizer.c
+  CC  kernel/arch/x86/privacy_compute.c
+  CC  kernel/arch/x86/process_manager.c
+  CC  kernel/arch/x86/realtime_kernel.c
+  CC  kernel/arch/x86/registry32.c
+  CC  kernel/arch/x86/s1_terminal32.c
+  CC  kernel/arch/x86/secure_boot.c
+  CC  kernel/arch/x86/settings_app.c
+  CC  kernel/arch/x86/sms_service.c
+  CC  kernel/arch/x86/storage_manager.c
+  CC  kernel/arch/x86/sys_event_log.c
+  CC  kernel/arch/x86/sys_fb.c
+  CC  kernel/arch/x86/sys_fs.c
+  CC  kernel/arch/x86/sys_hepu.c
+  CC  kernel/arch/x86/sys_info_app.c
+  CC  kernel/arch/x86/sys_input.c
+  CC  kernel/arch/x86/sys_ipc.c
+  CC  kernel/arch/x86/sys_mem.c
+  CC  kernel/arch/x86/sys_net.c
+In file included from kernel/include/process.h:8,
+                 from kernel/arch/x86/sys_net.c:11:
+kernel/include/constants.h:104: warning: "MAX_SOCKETS" redefined
+  104 | #define MAX_SOCKETS         128         /* V6.77: 最大socket数(原64) */
+      | 
+  CC  kernel/arch/x86/sys_process.c
+In file included from kernel/arch/x86/sys_net.c:8:
+kernel/include/socket.h:6: note: this is the location of the previous definition
+    6 | #define MAX_SOCKETS 32
+      | 
+In file included from kernel/include/process.h:8,
+                 from kernel/arch/x86/sys_net.c:11:
+kernel/include/constants.h:105: warning: "SOCKET_BUF_SIZE" redefined
+  105 | #define SOCKET_BUF_SIZE     16384       /* V6.77: socket缓冲区(原8192) */
+      | 
+In file included from kernel/arch/x86/sys_net.c:8:
+kernel/include/socket.h:7: note: this is the location of the previous definition
+    7 | #define SOCKET_BUF_SIZE 4096
+      | 
+  CC  kernel/arch/x86/sys_time.c
+  CC  kernel/arch/x86/sys_user.c
+  CC  kernel/arch/x86/syscall.c
+  CC  kernel/arch/x86/syscall_debug.c
+  CC  kernel/arch/x86/system_stability.c
+  CC  kernel/arch/x86/system_tools.c
+  CC  kernel/arch/x86/terminal_enhanced.c
+kernel/arch/x86/terminal_enhanced.c: In function ‘terminal_parse_ansi’:
+kernel/arch/x86/terminal_enhanced.c:242:22: warning: suggest parentheses around ‘&&’ within ‘||’ [-Wparentheses]
+  242 |         if (c >= '0' && c <= '9' || c == ';') {
+      |             ~~~~~~~~~^~~~~~~~~~~
+  CC  kernel/arch/x86/text_editor.c
+  CC  kernel/arch/x86/tss.c
+  CC  kernel/arch/x86/ui_font32_data.c
+  CC  kernel/arch/x86/vga.c
+  CC  kernel/arch/x86/vga_gfx.c
+  CC  kernel/arch/x86/vga_gfx_aa.c
+  CC  kernel/arch/x86/vga_gfx_text.c
+  CC  kernel/arch/x86/video_player.c
+  CC  kernel/arch/x86/voice_recorder.c
+  CC  kernel/arch/x86/wallpaper_data.c
+  CC  kernel/block/blk_mq.c
+  CC  kernel/block/iosched.c
+  CC  kernel/boot/acpi.c
+  CC  kernel/boot/cpu.c
+  CC  kernel/boot/early_console.c
+  CC  kernel/boot/multiboot.c
+  CC  kernel/crash_ctx.c
+  CC  kernel/crypto/aes.c
+  CC  kernel/crypto/aes_gcm.c
+  CC  kernel/crypto/crypto.c
+  CC  kernel/crypto/csprng.c
+  CC  kernel/crypto/ecdhe.c
+  CC  kernel/crypto/hkdf.c
+  CC  kernel/crypto/hmac.c
+  CC  kernel/crypto/rsa.c
+  CC  kernel/crypto/sha.c
+  CC  kernel/crypto/sha512.c
+  CC  kernel/crypto/x509.c
+  CC  kernel/drivers/ahci.c
+  CC  kernel/drivers/audio/ac97.c
+  CC  kernel/drivers/audio.c
+  CC  kernel/drivers/audio2.c
+  CC  kernel/drivers/audio2_advanced.c
+  CC  kernel/drivers/camera.c
+  CC  kernel/drivers/camera2.c
+  CC  kernel/drivers/camera_hal.c
+  CC  kernel/drivers/codec.c
+  CC  kernel/drivers/compositor.c
+  CC  kernel/drivers/drivers2.c
+  CC  kernel/drivers/drivers_real.c
+  CC  kernel/drivers/drv_vga.c
+  CC  kernel/drivers/dtb.c
+  CC  kernel/drivers/e1000.c
+  CC  kernel/drivers/esim.c
+  CC  kernel/drivers/eth.c
+kernel/drivers/dtb.c:383:13: warning: ‘dtb_add_prop_u64’ defined but not used [-Wunused-function]
+  383 | static void dtb_add_prop_u64(int idx, const char *pname, uint64_t val)
+      |             ^~~~~~~~~~~~~~~~
+  CC  kernel/drivers/gesture.c
+  CC  kernel/drivers/gfx2.c
+  CC  kernel/drivers/gps.c
+  CC  kernel/drivers/gpu.c
+  CC  kernel/drivers/ide.c
+  CC  kernel/drivers/ide_dma.c
+  CC  kernel/drivers/ime.c
+  CC  kernel/drivers/input.c
+  CC  kernel/drivers/iopolicy.c
+  CC  kernel/drivers/media.c
+  CC  kernel/drivers/media2.c
+  CC  kernel/drivers/midi.c
+  CC  kernel/drivers/nvme.c
+  CC  kernel/drivers/ota.c
+  CC  kernel/drivers/partition.c
+  CC  kernel/drivers/pci.c
+  CC  kernel/drivers/pci_bind.c
+  CC  kernel/drivers/pm.c
+  CC  kernel/drivers/ps2mouse.c
+  CC  kernel/drivers/ril.c
+  CC  kernel/drivers/rtc.c
+  CC  kernel/drivers/rtl8139.c
+  CC  kernel/drivers/sensors.c
+  CC  kernel/drivers/serial.c
+  CC  kernel/drivers/storage_vram.c
+  CC  kernel/drivers/telecom2.c
+  CC  kernel/drivers/telecom2_advanced.c
+  CC  kernel/drivers/touch.c
+  CC  kernel/drivers/touch_hw.c
+  CC  kernel/drivers/trace.c
+  CC  kernel/drivers/unified_driver.c
+  CC  kernel/drivers/usb/uhci.c
+  CC  kernel/drivers/usb/usb_core.c
+kernel/drivers/usb/uhci.c:99:12: warning: ‘uhci_wait_td_complete’ defined but not used [-Wunused-function]
+   99 | static int uhci_wait_td_complete(uhci_td_t *td, int timeout_ms)
+      |            ^~~~~~~~~~~~~~~~~~~~~
+  CC  kernel/drivers/usb/usb_hid.c
+  CC  kernel/drivers/usb/usb_msc.c
+  CC  kernel/drivers/usb/usb_printer.c
+  CC  kernel/drivers/usb.c
+  CC  kernel/drivers/usb2.c
+kernel/drivers/usb/usb_printer.c:21:12: warning: ‘p_strlen’ defined but not used [-Wunused-function]
+   21 | static int p_strlen(const char *s) {
+      |            ^~~~~~~~
+  CC  kernel/drivers/vga_cjk.c
+  CC  kernel/drivers/virtual_vram.c
+  CC  kernel/drivers/vram.c
+  CC  kernel/drivers/vram_virt.c
+  CC  kernel/drivers/wifi.c
+  CC  kernel/fonts/font_zh.c
+  CC  kernel/fs/devfs.c
+  CC  kernel/fs/exfat.c
+  CC  kernel/fs/ext2.c
+  CC  kernel/fs/ext2_alloc.c
+  CC  kernel/fs/ext2_dir.c
+  CC  kernel/fs/ext2_fsck.c
+  CC  kernel/fs/ext2_path.c
+  CC  kernel/fs/ext4.c
+kernel/fs/ext2_path.c:303: warning: "EXT2_S_IRUSR" redefined
+  303 | #define EXT2_S_IRUSR 0400  /* 所有者读 */
+      | 
+In file included from kernel/include/ext2.h:8,
+                 from kernel/fs/ext2_path.c:7:
+kernel/include/../shared/fs/ext2_shared.h:40: note: this is the location of the previous definition
+   40 | #define EXT2_S_IRUSR  0x0100
+      | 
+kernel/fs/ext2_path.c:304: warning: "EXT2_S_IWUSR" redefined
+  304 | #define EXT2_S_IWUSR 0200  /* 所有者写 */
+      | 
+In file included from kernel/include/ext2.h:8,
+                 from kernel/fs/ext2_path.c:7:
+kernel/include/../shared/fs/ext2_shared.h:41: note: this is the location of the previous definition
+   41 | #define EXT2_S_IWUSR  0x0080
+      | 
+kernel/fs/ext2_path.c:305: warning: "EXT2_S_IXUSR" redefined
+  305 | #define EXT2_S_IXUSR 0100  /* 所有者执行 */
+      | 
+In file included from kernel/include/ext2.h:8,
+                 from kernel/fs/ext2_path.c:7:
+kernel/include/../shared/fs/ext2_shared.h:42: note: this is the location of the previous definition
+   42 | #define EXT2_S_IXUSR  0x0040
+      | 
+kernel/fs/ext2_path.c:306: warning: "EXT2_S_IRGRP" redefined
+  306 | #define EXT2_S_IRGRP 0040  /* 组读 */
+      | 
+In file included from kernel/include/ext2.h:8,
+                 from kernel/fs/ext2_path.c:7:
+kernel/include/../shared/fs/ext2_shared.h:44: note: this is the location of the previous definition
+   44 | #define EXT2_S_IRGRP  0x0020
+      | 
+kernel/fs/ext2_path.c:307: warning: "EXT2_S_IWGRP" redefined
+  307 | #define EXT2_S_IWGRP 0020  /* 组写 */
+      | 
+In file included from kernel/include/ext2.h:8,
+                 from kernel/fs/ext2_path.c:7:
+kernel/include/../shared/fs/ext2_shared.h:45: note: this is the location of the previous definition
+   45 | #define EXT2_S_IWGRP  0x0010
+      | 
+kernel/fs/ext2_path.c:308: warning: "EXT2_S_IXGRP" redefined
+  308 | #define EXT2_S_IXGRP 0010  /* 组执行 */
+      | 
+In file included from kernel/include/ext2.h:8,
+                 from kernel/fs/ext2_path.c:7:
+kernel/include/../shared/fs/ext2_shared.h:46: note: this is the location of the previous definition
+   46 | #define EXT2_S_IXGRP  0x0008
+      | 
+kernel/fs/ext2_path.c:309: warning: "EXT2_S_IROTH" redefined
+  309 | #define EXT2_S_IROTH 0004  /* 其他读 */
+      | 
+In file included from kernel/include/ext2.h:8,
+                 from kernel/fs/ext2_path.c:7:
+kernel/include/../shared/fs/ext2_shared.h:48: note: this is the location of the previous definition
+   48 | #define EXT2_S_IROTH  0x0004
+      | 
+kernel/fs/ext2_path.c:310: warning: "EXT2_S_IWOTH" redefined
+  310 | #define EXT2_S_IWOTH 0002  /* 其他写 */
+      | 
+In file included from kernel/include/ext2.h:8,
+                 from kernel/fs/ext2_path.c:7:
+kernel/include/../shared/fs/ext2_shared.h:49: note: this is the location of the previous definition
+   49 | #define EXT2_S_IWOTH  0x0002
+      | 
+kernel/fs/ext2_path.c:311: warning: "EXT2_S_IXOTH" redefined
+  311 | #define EXT2_S_IXOTH 0001  /* 其他执行 */
+      | 
+In file included from kernel/include/ext2.h:8,
+                 from kernel/fs/ext2_path.c:7:
+kernel/include/../shared/fs/ext2_shared.h:50: note: this is the location of the previous definition
+   50 | #define EXT2_S_IXOTH  0x0001
+      | 
+  CC  kernel/fs/fs2.c
+  CC  kernel/fs/fs3.c
+  CC  kernel/fs/fs_real.c
+  CC  kernel/fs/fs_registry.c
+  CC  kernel/fs/fs_vfs_selftest.c
+  CC  kernel/fs/fsck.c
+  CC  kernel/fs/fscrypt.c
+kernel/fs/fs_vfs_selftest.c: In function ‘fs_vfs_selftest’:
+kernel/fs/fs_vfs_selftest.c:114:11: warning: this ‘for’ clause does not guard... [-Wmisleading-indentation]
+  114 |           for (i = 0; c[i]; i++) cmdbuf[i] = c[i]; cmdbuf[i] = 0; }
+      |           ^~~
+kernel/fs/fs_vfs_selftest.c:114:52: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘for’
+  114 |           for (i = 0; c[i]; i++) cmdbuf[i] = c[i]; cmdbuf[i] = 0; }
+      |                                                    ^~~~~~
+  CC  kernel/fs/fsr_ext2.c
+kernel/fs/fscrypt.c: In function ‘fscrypt_enable’:
+kernel/fs/fscrypt.c:330:5: warning: enumeration value ‘FSCRYPT_ALG_AES_256_XTS’ not handled in switch [-Wswitch]
+  330 |     switch (alg) {
+      |     ^~~~~~
+  CC  kernel/fs/hepufs.c
+  CC  kernel/fs/hug_install.c
+  CC  kernel/fs/hug_loader.c
+kernel/fs/hepufs.c:86:12: warning: ‘bitmap_test’ defined but not used [-Wunused-function]
+   86 | static int bitmap_test(uint8_t *bitmap, uint32_t idx)
+      |            ^~~~~~~~~~~
+  CC  kernel/fs/ide_ext2.c
+  CC  kernel/fs/ide_ext2_fm.c
+  CC  kernel/fs/ide_ext2_selftest.c
+  CC  kernel/fs/initrd.c
+  CC  kernel/fs/initrd_vfs.c
+  CC  kernel/fs/journal.c
+  CC  kernel/fs/mount.c
+  CC  kernel/fs/ntfs.c
+  CC  kernel/fs/quota.c
+  CC  kernel/fs/snapshot.c
+  CC  kernel/fs/transcomp.c
+  CC  kernel/fs/vfat.c
+kernel/fs/transcomp.c:66:13: warning: ‘xtea_encrypt_block_dummy’ defined but not used [-Wunused-function]
+   66 | static void xtea_encrypt_block_dummy(void) {}  /* 占位，避免未使用警告 */
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~
+  CC  kernel/fs/vfs.c
+  CC  kernel/games/minesweeper.c
+  CC  kernel/games/snake.c
+  CC  kernel/games/tetris.c
+  CC  kernel/gfx/bochs_dispi.c
+  CC  kernel/gfx/drm.c
+  CC  kernel/gfx/drm_backend.c
+  CC  kernel/gfx/drm_multihead.c
+  CC  kernel/gfx/gfx3d.c
+  CC  kernel/gfx/gfx3d_enhanced.c
+kernel/gfx/gfx3d.c:452:20: warning: ‘blend_color’ defined but not used [-Wunused-function]
+  452 | static gfx_color_t blend_color(gfx_color_t src, gfx_color_t dst, float alpha) {
+      |                    ^~~~~~~~~~~
+kernel/gfx/gfx3d.c:33:14: warning: ‘sqrt_f’ defined but not used [-Wunused-function]
+   33 | static float sqrt_f(float x) {
+      |              ^~~~~~
+  CC  kernel/gfx/gfx3d_math.c
+  CC  kernel/gfx/gfx_core.c
+kernel/gfx/gfx3d_enhanced.c:24:14: warning: ‘inline_expf’ defined but not used [-Wunused-function]
+   24 | static float inline_expf(float x)
+      |              ^~~~~~~~~~~
+kernel/gfx/gfx_core.c:136:23: warning: ‘gfx_find_backend_by_priority’ defined but not used [-Wunused-function]
+  136 | static gfx_backend_t* gfx_find_backend_by_priority(void)
+      |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  CC  kernel/gfx/gfx_font_aa.c
+  CC  kernel/gfx/gfx_font_manager.c
+  CC  kernel/gfx/gfx_gop.c
+  CC  kernel/gfx/gfx_multi_monitor.c
+  CC  kernel/gfx/gfx_selftest.c
+kernel/gfx/gfx_multi_monitor.c: In function ‘gfx_monitor_fb_flush’:
+kernel/gfx/gfx_multi_monitor.c:454:13: warning: ‘my’ may be used uninitialized in this function [-Wmaybe-uninitialized]
+  454 |             gfx_put_pixel(mx + x, my + y, color);
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+kernel/gfx/gfx_multi_monitor.c:454:13: warning: ‘mx’ may be used uninitialized in this function [-Wmaybe-uninitialized]
+  CC  kernel/gfx/gfx_terminal.c
+  CC  kernel/gfx/gfx_vbe.c
+  CC  kernel/gfx/gfx_vga.c
+kernel/gfx/gfx_vbe.c:303:13: warning: ‘vbe_clear’ defined but not used [-Wunused-function]
+  303 | static void vbe_clear(gfx_color_t color)
+      |             ^~~~~~~~~
+kernel/gfx/gfx_vbe.c:125:12: warning: ‘vbe_set_mode’ defined but not used [-Wunused-function]
+  125 | static int vbe_set_mode(uint16_t mode)
+      |            ^~~~~~~~~~~~
+kernel/gfx/gfx_vbe.c:109:23: warning: ‘vbe_preferred_modes’ defined but not used [-Wunused-const-variable=]
+  109 | static const uint16_t vbe_preferred_modes[] = {
+      |                       ^~~~~~~~~~~~~~~~~~~
+  CC  kernel/gfx/gfx_virtio.c
+kernel/gfx/gfx_virtio.c:790:12: warning: ‘virtio_cursor_init’ defined but not used [-Wunused-function]
+  790 | static int virtio_cursor_init(void)
+      |            ^~~~~~~~~~~~~~~~~~
+kernel/gfx/gfx_virtio.c:725:17: warning: ‘virtio_get_pitch’ defined but not used [-Wunused-function]
+  725 | static uint32_t virtio_get_pitch(void) { return virtio_width * (virtio_bpp / 8); }
+      |                 ^~~~~~~~~~~~~~~~
+kernel/gfx/gfx_virtio.c:724:17: warning: ‘virtio_get_bpp’ defined but not used [-Wunused-function]
+  724 | static uint32_t virtio_get_bpp(void) { return virtio_bpp; }
+      |                 ^~~~~~~~~~~~~~
+kernel/gfx/gfx_virtio.c:723:17: warning: ‘virtio_get_height’ defined but not used [-Wunused-function]
+  723 | static uint32_t virtio_get_height(void) { return virtio_height; }
+      |                 ^~~~~~~~~~~~~~~~~
+kernel/gfx/gfx_virtio.c:722:17: warning: ‘virtio_get_width’ defined but not used [-Wunused-function]
+  722 | static uint32_t virtio_get_width(void) { return virtio_width; }
+      |                 ^~~~~~~~~~~~~~~~
+kernel/gfx/gfx_virtio.c:685:13: warning: ‘virtio_clear’ defined but not used [-Wunused-function]
+  685 | static void virtio_clear(gfx_color_t color)
+      |             ^~~~~~~~~~~~
+kernel/gfx/gfx_virtio.c:676:13: warning: ‘virtio_draw_string’ defined but not used [-Wunused-function]
+  676 | static void virtio_draw_string(uint32_t x, uint32_t y, const char *str, gfx_color_t fg, gfx_color_t bg)
+      |             ^~~~~~~~~~~~~~~~~~
+kernel/gfx/gfx_virtio.c:626:20: warning: ‘virtio_getpixel’ defined but not used [-Wunused-function]
+  626 | static gfx_color_t virtio_getpixel(uint32_t x, uint32_t y)
+      |                    ^~~~~~~~~~~~~~~
+  CC  kernel/gfx/ttf_parser.c
+  CC  kernel/hal/dma.c
+kernel/gfx/ttf_parser.c:530:12: warning: ‘tt_render_simple_internal’ defined but not used [-Wunused-function]
+  530 | static int tt_render_simple_internal(uint8_t *glyph_data,
+      |            ^~~~~~~~~~~~~~~~~~~~~~~~~
+  CC  kernel/hal/hal.c
+  CC  kernel/hal/hal_clock.c
+  CC  kernel/hal/hal_device.c
+  CC  kernel/hal/hal_gpio.c
+  CC  kernel/hal/hal_irq.c
+  CC  kernel/hal/hotplug.c
+  CC  kernel/hal/hotplug_daemon.c
+  CC  kernel/hal/power.c
+  CC  kernel/i18n/i18n.c
+  CC  kernel/ipc/ipc.c
+  CC  kernel/ipc/ipc_fifo.c
+  CC  kernel/ipc/ipc_mutex.c
+  CC  kernel/ipc/ipc_perm.c
+  CC  kernel/ipc/ipc_sem.c
+  CC  kernel/ipc/service.c
+  CC  kernel/kernel_main_64.c
+  CC  kernel/kunit/kbench.c
+  CC  kernel/kunit/kbench_kernel.c
+kernel/kernel_main_64.c: In function ‘x86_64_kernel_main’:
+kernel/kernel_main_64.c:321:23: warning: cast from pointer to integer of different size [-Wpointer-to-int-cast]
+  321 |         uint64_t lo = (uint64_t)hepu_kstack_bottom;
+      |                       ^
+kernel/kernel_main_64.c:322:23: warning: cast from pointer to integer of different size [-Wpointer-to-int-cast]
+  322 |         uint64_t hi = (uint64_t)hepu_kstack_top;
+      |                       ^
+kernel/kernel_main_64.c:1394:17: warning: cast from pointer to integer of different size [-Wpointer-to-int-cast]
+ 1394 |     vga_put_hex((uint64_t)kernel_stack);
+      |                 ^
+kernel/kernel_main_64.c:1396:17: warning: cast from pointer to integer of different size [-Wpointer-to-int-cast]
+ 1396 |     vga_put_hex((uint64_t)kernel_stack_top);
+      |                 ^
+  CC  kernel/kunit/kbench_report.c
+  CC  kernel/kunit/kbench_tests.c
+  CC  kernel/kunit/kunit.c
+  CC  kernel/kunit/kunit_admin.c
+  CC  kernel/kunit/kunit_algo.c
+  CC  kernel/kunit/kunit_boot.c
+  CC  kernel/kunit/kunit_compatibility.c
+  CC  kernel/kunit/kunit_concurrency.c
+  CC  kernel/kunit/kunit_config.c
+  CC  kernel/kunit/kunit_crypto.c
+  CC  kernel/kunit/kunit_crypto_deep.c
+  CC  kernel/kunit/kunit_driver_e2e.c
+  CC  kernel/kunit/kunit_drivers.c
+  CC  kernel/kunit/kunit_drivers_deep.c
+  CC  kernel/kunit/kunit_ds_deep.c
+  CC  kernel/kunit/kunit_error_boundary.c
+  CC  kernel/kunit/kunit_event_log.c
+  CC  kernel/kunit/kunit_extended.c
+  CC  kernel/kunit/kunit_fs.c
+  CC  kernel/kunit/kunit_fs_deep.c
+  CC  kernel/kunit/kunit_fs_e2e.c
+  CC  kernel/kunit/kunit_gfx.c
+  CC  kernel/kunit/kunit_i18n.c
+  CC  kernel/kunit/kunit_integration.c
+  CC  kernel/kunit/kunit_io.c
+  CC  kernel/kunit/kunit_ipc.c
+In file included from kernel/kunit/kunit_integration.c:8:
+kernel/kunit/kunit_integration.c: In function ‘test_subsystem_scheduler_running’:
+kernel/kunit/kunit_integration.c:66:27: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+   66 |     KUNIT_ASSERT(switches >= 0, " scheduler switches valid ");
+      |                           ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_integration.c: In function ‘test_flow_syscall_sequence’:
+kernel/kunit/kunit_integration.c:147:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  147 |     KUNIT_ASSERT(pid >= 0, " getpid ok ");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_integration.c:148:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  148 |     KUNIT_ASSERT(uid >= 0, " getuid ok ");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+  CC  kernel/kunit/kunit_irq.c
+  CC  kernel/kunit/kunit_log.c
+  CC  kernel/kunit/kunit_memory_safety.c
+  CC  kernel/kunit/kunit_mm.c
+  CC  kernel/kunit/kunit_mm_deep.c
+  CC  kernel/kunit/kunit_net_deep.c
+  CC  kernel/kunit/kunit_net_e2e.c
+  CC  kernel/kunit/kunit_netsec.c
+  CC  kernel/kunit/kunit_network.c
+  CC  kernel/kunit/kunit_p3_security.c
+  CC  kernel/kunit/kunit_perf.c
+  CC  kernel/kunit/kunit_perf_benchmark.c
+  CC  kernel/kunit/kunit_power.c
+In file included from kernel/kunit/kunit_perf.c:8:
+kernel/kunit/kunit_perf.c: In function ‘test_perf_process_count’:
+kernel/kunit/kunit_perf.c:175:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  175 |     KUNIT_ASSERT(pid >= 0, " pid valid ");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+  CC  kernel/kunit/kunit_process.c
+  CC  kernel/kunit/kunit_recovery.c
+  CC  kernel/kunit/kunit_registry.c
+  CC  kernel/kunit/kunit_report.c
+  CC  kernel/kunit/kunit_sched.c
+  CC  kernel/kunit/kunit_security.c
+  CC  kernel/kunit/kunit_security_e2e.c
+  CC  kernel/kunit/kunit_storage.c
+In file included from kernel/kunit/kunit_security_e2e.c:8:
+kernel/kunit/kunit_security_e2e.c: In function ‘test_permission_uid_nonzero’:
+kernel/kunit/kunit_security_e2e.c:106:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  106 |     KUNIT_ASSERT(uid >= 0, " uid valid ");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_security_e2e.c: In function ‘test_permission_gid_nonzero’:
+kernel/kunit/kunit_security_e2e.c:115:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  115 |     KUNIT_ASSERT(gid >= 0, " gid valid ");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+  CC  kernel/kunit/kunit_stress.c
+  CC  kernel/kunit/kunit_stress_e2e.c
+  CC  kernel/kunit/kunit_syscall.c
+In file included from kernel/kunit/kunit_stress.c:8:
+kernel/kunit/kunit_stress.c: In function ‘test_switch_counter’:
+kernel/kunit/kunit_stress.c:81:21: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+   81 |     KUNIT_ASSERT(c1 >= 0, " counter non-negative ");
+      |                     ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+  CC  kernel/kunit/kunit_syscall_deep.c
+In file included from kernel/kunit/kunit_syscall_deep.c:8:
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_table_complete’:
+kernel/kunit/kunit_syscall_deep.c:67:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+   67 |     KUNIT_ASSERT(pid >= 0, "getpid works");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c:71:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+   71 |     KUNIT_ASSERT(uid >= 0, "getuid works");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_getpid’:
+kernel/kunit/kunit_syscall_deep.c:87:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+   87 |     KUNIT_ASSERT(pid >= 0, "getpid returns >= 0");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_getuid’:
+kernel/kunit/kunit_syscall_deep.c:96:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+   96 |     KUNIT_ASSERT(uid >= 0, "getuid returns >= 0");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_getgid’:
+kernel/kunit/kunit_syscall_deep.c:104:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  104 |     KUNIT_ASSERT(gid >= 0, "getgid returns >= 0");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_time’:
+kernel/kunit/kunit_syscall_deep.c:113:20: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  113 |     KUNIT_ASSERT(t >= 0, "time returns >= 0");
+      |                    ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_brk’:
+kernel/kunit/kunit_syscall_deep.c:122:26: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  122 |     KUNIT_ASSERT(old_brk >= 0, "brk(0) returns >= 0");
+      |                          ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c:125:26: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  125 |     KUNIT_ASSERT(new_brk >= 0, "brk increase returns >= 0");
+      |                          ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_write_basic’:
+kernel/kunit/kunit_syscall_deep.c:152:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  152 |     KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "write returns valid");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_chdir_null’:
+kernel/kunit/kunit_syscall_deep.c:225:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  225 |     KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "chdir returns valid");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_ioctl_invalid’:
+kernel/kunit/kunit_syscall_deep.c:316:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  316 |     KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "ioctl returns valid");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_fcntl_invalid’:
+kernel/kunit/kunit_syscall_deep.c:325:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  325 |     KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "fcntl returns valid");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_select_invalid’:
+kernel/kunit/kunit_syscall_deep.c:334:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  334 |     KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "select returns valid");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_table_key_items’:
+kernel/kunit/kunit_syscall_deep.c:473:20: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  473 |     KUNIT_ASSERT(t >= 0, "time works");
+      |                    ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c:475:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  475 |     KUNIT_ASSERT(pid >= 0, "getpid works");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c:477:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  477 |     KUNIT_ASSERT(uid >= 0, "getuid works");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c:479:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  479 |     KUNIT_ASSERT(gid >= 0, "getgid works");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+  CC  kernel/kunit/kunit_system_manager.c
+  CC  kernel/kunit/kunit_tests.c
+  CC  kernel/kunit/kunit_time.c
+  CC  kernel/kunit/kunit_user_scenario.c
+  CC  kernel/kunit/kunit_v102_hal.c
+In file included from kernel/kunit/kunit_user_scenario.c:8:
+kernel/kunit/kunit_user_scenario.c: In function ‘test_scenario_user_auth’:
+kernel/kunit/kunit_user_scenario.c:50:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+   50 |     KUNIT_ASSERT(uid >= 0, " user authenticated ");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_user_scenario.c: In function ‘test_scenario_process_running’:
+kernel/kunit/kunit_user_scenario.c:59:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+   59 |     KUNIT_ASSERT(pid >= 0, " process running ");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+  CC  kernel/kunit/kunit_v102_mem.c
+  CC  kernel/lib/kstdio.c
+  CC  kernel/lib/string.c
+  CC  kernel/loader/dynld.c
+  CC  kernel/mm/buddy.c
+  CC  kernel/mm/hugetlb.c
+  CC  kernel/mm/kheap.c
+  CC  kernel/mm/mempool.c
+  CC  kernel/mm/pae.c
+  CC  kernel/mm/pae_switch.c
+  CC  kernel/mm/page_cache.c
+  CC  kernel/mm/paging.c
+  CC  kernel/mm/paging_compat.c
+  CC  kernel/mm/paging_pae.c
+  CC  kernel/mm/pmm.c
+  CC  kernel/mm/reclaim.c
+  CC  kernel/mm/slab.c
+  CC  kernel/mm/swap.c
+  CC  kernel/mm/unified_mem.c
+  CC  kernel/mm/vma.c
+  CC  kernel/mm/zram.c
+  CC  kernel/net/arp.c
+  CC  kernel/net/bluetooth.c
+  CC  kernel/net/bt2.c
+  CC  kernel/net/bt_gatt.c
+  CC  kernel/net/dhcp.c
+  CC  kernel/net/dns.c
+  CC  kernel/net/doq.c
+  CC  kernel/net/hci.c
+kernel/net/hci.c: In function ‘hci_parse_event’:
+kernel/net/hci.c:52:26: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+   52 |     if (event->param_len > 255 || (pos + event->param_len) > len) {
+      |                          ^
+  CC  kernel/net/http.c
+  CC  kernel/net/http2.c
+  CC  kernel/net/http3.c
+  CC  kernel/net/icmp.c
+  CC  kernel/net/ieee80211.c
+  CC  kernel/net/ip.c
+kernel/net/ip.c: In function ‘ip_process_packet’:
+kernel/net/ip.c:217:14: warning: unused variable ‘dst_ip’ [-Wunused-variable]
+  217 |     uint32_t dst_ip = ntohl32(ip_hdr->dest_ip);
+      |              ^~~~~~
+  CC  kernel/net/l2cap.c
+  CC  kernel/net/mp_quic.c
+  CC  kernel/net/net.c
+  CC  kernel/net/net2.c
+  CC  kernel/net/net2_security.c
+  CC  kernel/net/net3.c
+  CC  kernel/net/net3_qos.c
+  CC  kernel/net/net3_tcp.c
+  CC  kernel/net/net_config.c
+  CC  kernel/net/net_selftest.c
+  CC  kernel/net/qpack_dynamic.c
+  CC  kernel/net/quic.c
+  CC  kernel/net/quic_0rtt.c
+  CC  kernel/net/quic_datagram.c
+  CC  kernel/net/quic_migration.c
+  CC  kernel/net/quic_recovery.c
+  CC  kernel/net/rfcomm.c
+  CC  kernel/net/socket.c
+kernel/net/rfcomm.c: In function ‘rfcomm_send_frame’:
+kernel/net/rfcomm.c:117:12: warning: operation on ‘pos’ may be undefined [-Wsequence-point]
+  117 |     buf[pos++] = rfcomm_calc_fcs(buf, pos);
+      |         ~~~^~
+  CC  kernel/net/tcp.c
+kernel/net/tcp.c:50:12: warning: ‘tcp_find_fd’ defined but not used [-Wunused-function]
+   50 | static int tcp_find_fd(hepu_hepu_tcp_connection_t *conn)
+      |            ^~~~~~~~~~~
+  CC  kernel/net/tls.c
+  CC  kernel/net/tls12_client.c
+  CC  kernel/net/tls12_e2e_selftest.c
+  CC  kernel/net/tls_client.c
+  CC  kernel/net/tls_crypto.c
+  CC  kernel/net/tls_handshake.c
+  CC  kernel/net/tls_record.c
+  CC  kernel/net/udp.c
+  CC  kernel/net/webengine.c
+  CC  kernel/net/websocket.c
+kernel/net/udp.c:38:17: warning: ‘udp_checksum’ defined but not used [-Wunused-function]
+   38 | static uint16_t udp_checksum(uint32_t src_ip, uint32_t dest_ip,
+      |                 ^~~~~~~~~~~~
+  CC  kernel/net/wifi_netif.c
+  CC  kernel/print/print_spooler.c
+  CC  kernel/sched/account.c
+  CC  kernel/sched/ai.c
+  CC  kernel/sched/ai2.c
+  CC  kernel/sched/appeco.c
+  CC  kernel/sched/appframework.c
+  CC  kernel/sched/appreg.c
+  CC  kernel/sched/assert.c
+  CC  kernel/sched/carlink.c
+  CC  kernel/sched/compat.c
+  CC  kernel/sched/desktop.c
+  CC  kernel/sched/desktop_terminal.c
+  CC  kernel/sched/desktopmode.c
+kernel/sched/desktop_terminal.c: In function ‘term_exec’:
+kernel/sched/desktop_terminal.c:323:9: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  323 |         if (n > 95) n = 95; memcpy(src, p, n); src[n] = 0;
+      |         ^~
+kernel/sched/desktop_terminal.c:323:29: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  323 |         if (n > 95) n = 95; memcpy(src, p, n); src[n] = 0;
+      |                             ^~~~~~
+kernel/sched/desktop_terminal.c:332:9: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  332 |         if (n > 95) n = 95; memcpy(src, p, n); src[n] = 0;
+      |         ^~
+kernel/sched/desktop_terminal.c:332:29: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  332 |         if (n > 95) n = 95; memcpy(src, p, n); src[n] = 0;
+      |                             ^~~~~~
+  CC  kernel/sched/devtools.c
+  CC  kernel/sched/devtools_advanced.c
+  CC  kernel/sched/dfs.c
+  CC  kernel/sched/distributed.c
+  CC  kernel/sched/dm_window.c
+  CC  kernel/sched/enterprise.c
+  CC  kernel/sched/game_controller.c
+  CC  kernel/sched/gameframework.c
+  CC  kernel/sched/gf_assets.c
+  CC  kernel/sched/mobile.c
+  CC  kernel/sched/mobile_about.c
+  CC  kernel/sched/mobile_ai.c
+  CC  kernel/sched/mobile_browser.c
+  CC  kernel/sched/mobile_calc.c
+  CC  kernel/sched/mobile_camera.c
+  CC  kernel/sched/mobile_clock.c
+  CC  kernel/sched/mobile_common.c
+  CC  kernel/sched/mobile_contacts.c
+  CC  kernel/sched/mobile_files.c
+  CC  kernel/sched/mobile_music.c
+  CC  kernel/sched/mobile_perm_mgr.c
+  CC  kernel/sched/mobile_phone.c
+  CC  kernel/sched/mobile_power.c
+  CC  kernel/sched/mobile_privacy.c
+  CC  kernel/sched/mobile_settings.c
+  CC  kernel/sched/mobile_sms.c
+  CC  kernel/sched/mobile_terminal.c
+  CC  kernel/sched/notification.c
+  CC  kernel/sched/packagemanager.c
+  CC  kernel/sched/process.c
+  CC  kernel/sched/process_pae.c
+  CC  kernel/sched/sched.c
+  CC  kernel/sched/schtest.c
+  CC  kernel/sched/services.c
+  CC  kernel/sched/share.c
+kernel/sched/services.c:938:17: warning: ‘svc_heartbeat_last_beat’ defined but not used [-Wunused-variable]
+  938 | static uint64_t svc_heartbeat_last_beat = 0;
+      |                 ^~~~~~~~~~~~~~~~~~~~~~~
+kernel/sched/services.c:858:12: warning: ‘svc_audio_status’ defined but not used [-Wunused-function]
+  858 | static int svc_audio_status(void)
+      |            ^~~~~~~~~~~~~~~~
+kernel/sched/services.c:803:12: warning: ‘svc_gui_status’ defined but not used [-Wunused-function]
+  803 | static int svc_gui_status(void)
+      |            ^~~~~~~~~~~~~~
+kernel/sched/services.c:766:12: warning: ‘svc_network_status’ defined but not used [-Wunused-function]
+  766 | static int svc_network_status(void)
+      |            ^~~~~~~~~~~~~~~~~~
+  CC  kernel/sched/shell.c
+  CC  kernel/sched/shell_cmd_admin.c
+  CC  kernel/sched/shell_cmd_adv.c
+kernel/sched/shell.c:61:13: warning: ‘crashsvc_launch_once’ defined but not used [-Wunused-function]
+   61 | static void crashsvc_launch_once(void)
+      |             ^~~~~~~~~~~~~~~~~~~~
+  CC  kernel/sched/shell_cmd_fs.c
+  CC  kernel/sched/shell_cmd_system.c
+  CC  kernel/sched/shell_cmd_test.c
+kernel/sched/shell_cmd_test.c: In function ‘heap_used_snapshot’:
+kernel/sched/shell_cmd_test.c:241:17: warning: conflicting types for ‘kheap_stats’; have ‘void(uint32_t *, uint32_t *, uint32_t *)’ {aka ‘void(unsigned int *, unsigned int *, unsigned int *)’}
+  241 |     extern void kheap_stats(uint32_t *, uint32_t *, uint32_t *);
+      |                 ^~~~~~~~~~~
+kernel/sched/shell_cmd_test.c:141:5: note: previous implicit declaration of ‘kheap_stats’ with type ‘void(uint32_t *, uint32_t *, uint32_t *)’ {aka ‘void(unsigned int *, unsigned int *, unsigned int *)’}
+  141 |     kheap_stats(&used, &free, &total);
+      |     ^~~~~~~~~~~
+  CC  kernel/sched/shell_cmd_ui.c
+kernel/sched/shell_cmd_ui.c: In function ‘cmd_cjkfonttest’:
+kernel/sched/shell_cmd_ui.c:955:17: warning: conflicting types for ‘vga_gfx_init’; have ‘void(void)’
+  955 |     extern void vga_gfx_init(void);
+      |                 ^~~~~~~~~~~~
+kernel/sched/shell_cmd_ui.c:429:5: note: previous implicit declaration of ‘vga_gfx_init’ with type ‘void(void)’
+  429 |     vga_gfx_init();
+      |     ^~~~~~~~~~~~
+  CC  kernel/sched/shell_execute.c
+  CC  kernel/sched/shell_help.c
+  CC  kernel/sched/smp.c
+  CC  kernel/sched/softirq.c
+  CC  kernel/sched/splash.c
+  CC  kernel/sched/systemui.c
+  CC  kernel/sched/theme.c
+  CC  kernel/sched/userland.c
+  CC  kernel/sched/watchdog.c
+  CC  kernel/sched/widgets.c
+  CC  kernel/sched/windowsystem.c
+  CC  kernel/sched/wm.c
+  CC  kernel/sched/wm_controls.c
+  CC  kernel/sched/wm_draw.c
+  CC  kernel/sched/wm_event.c
+  CC  kernel/security/capability.c
+  CC  kernel/security/domain.c
+  CC  kernel/security/enterprise2.c
+  CC  kernel/security/mac.c
+  CC  kernel/security/security.c
+  CC  kernel/security/security2.c
+  CC  kernel/security/security_app.c
+  CC  kernel/shared/debug/debug_shared.c
+  CC  kernel/shared/desktop/desk_demo.c
+  CC  kernel/shared/desktop/desk_hpdesk.c
+  CC  kernel/shared/desktop/desk_registry.c
+  CC  kernel/shared/desktop/desk_runtime.c
+  CC  kernel/shared/desktop/desk_surface.c
+  CC  kernel/shared/desktop/hpdesk.c
+  CC  kernel/shared/desktop/hs_apps.c
+  CC  kernel/shared/desktop/hs_text_utf8.c
+  CC  kernel/shared/desktop/hs_ui.c
+  CC  kernel/shared/desktop/hsqml.c
+  CC  kernel/shared/drivers/driver_framework.c
+kernel/shared/desktop/hpdesk.c:7822:13: warning: ‘hs_audio_set_volume’ defined but not used [-Wunused-function]
+ 7822 | static void hs_audio_set_volume(int vol) { (void)vol; }
+      |             ^~~~~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:7821:12: warning: ‘hs_audio_is_ready’ defined but not used [-Wunused-function]
+ 7821 | static int hs_audio_is_ready(void) { return 0; }
+      |            ^~~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6224:13: warning: ‘hs_icon_info’ defined but not used [-Wunused-function]
+ 6224 | static void hs_icon_info(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6215:13: warning: ‘hs_icon_store’ defined but not used [-Wunused-function]
+ 6215 | static void hs_icon_store(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6204:13: warning: ‘hs_icon_calc’ defined but not used [-Wunused-function]
+ 6204 | static void hs_icon_calc(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6196:13: warning: ‘hs_icon_editor’ defined but not used [-Wunused-function]
+ 6196 | static void hs_icon_editor(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6186:13: warning: ‘hs_icon_browser’ defined but not used [-Wunused-function]
+ 6186 | static void hs_icon_browser(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6175:13: warning: ‘hs_icon_task’ defined but not used [-Wunused-function]
+ 6175 | static void hs_icon_task(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6166:13: warning: ‘hs_icon_terminal’ defined but not used [-Wunused-function]
+ 6166 | static void hs_icon_terminal(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6118:13: warning: ‘hs_icon_settings’ defined but not used [-Wunused-function]
+ 6118 | static void hs_icon_settings(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~~~~
+  CC  kernel/shared/fs/ext2_algo.c
+  CC  kernel/shared/fs/ext2_dir_algo.c
+  CC  kernel/shared/fs/fs_path.c
+  CC  kernel/shared/gfx/gfx_algo.c
+  CC  kernel/shared/ime/ime.c
+  CC  kernel/shared/ime/ime_data.c
+  CC  kernel/shared/ime/ime_data_table.c
+  CC  kernel/shared/lib/lib_shared.c
+  CC  kernel/shared/log/event_log.c
+  CC  kernel/arch/x86_64/l10n64.c
+  CC  kernel/arch/x86_64/hs_ime.c
+  CC  kernel/arch/x86_64/ttf64.c
+  CC  kernel/arch/x86_64/png64.c
+  CC  services/compat/binfmt.c
+  CC  services/compat/binfmt_elf.c
+  CC  services/compat/binfmt_elf_dynamic.c
+services/compat/binfmt_elf.c:80:12: warning: ‘elf_is_static’ defined but not used [-Wunused-function]
+   80 | static int elf_is_static(const elf32_phdr_t *ph, uint32_t phnum)
+      |            ^~~~~~~~~~~~~
+  CC  services/compat/binfmt_macho.c
+  CC  services/compat/binfmt_pe.c
+  CC  services/compat/binfmt_pe_stub.c
+  CC  services/compat/binfmt_pe_util.c
+  CC  services/compat/darwin_abi.c
+  CC  services/compat/linux_abi.c
+  CC  services/compat/uproc32.c
+  AS  user/init/user_init.S
+  AS  user/apps/procb/procb.S
+  AS  kernel/sched/schtest_a.S
+  AS  kernel/sched/schtest_b.S
+  CC  user/apps/hello/hello.S
+  LD  user/apps/linux_demo/linuxhello.S
+  LD  user/apps/linux_c_demo/linuxbrk.c
+  LD  user/apps/linux_c_demo/linuxc.c
+  LD  user/apps/linux_crt_demo/linuxcrt.S
+  GEN build_v250/winhello.exe
+  GEN build_v250/winargs.exe
+  GEN build_v250/macho_demo
+gen winhello.exe: 1792 bytes, msg_len = 29
+  LD  user/apps/loop_demo/loop.c
+gen winargs.exe: 2816 bytes, apis = 8
+  LD  user/apps/crash_demo/crash.c
+macho_demo: 419 bytes (code=187, fileoff=0xe8)
+  LD  user/apps/crash_demo/crash_ud.S
+  LD  user/apps/gfxtest/gfxtest.c
+  CC  user/apps/udesk32/udesk32.c
+  LD  user/apps/logd/logd32.c
+  CC  user/apps/hello_c/hello.c
+  CC  user/apps/vfs_test/vfs_test.c
+  CC  user/apps/ipc_test/ipc_test.c
+  CC  user/apps/sysinfo/sysinfo.c
+  CC  user/apps/calculator/calculator.c
+  CC  user/apps/calendar/calendar.c
+  CC  user/apps/notepad/notepad.c
+  CC  user/apps/clock/clock.c
+  CC  user/apps/filemgr/filemgr.c
+  CC  user/apps/diag/diag.c
+  CC  user/apps/top/top.c
+  CC  user/apps/spin/spin.c
+  MKINITRD build_v250/initrd.img
+  OBJCOPY build_v250/initrd.img
+  LD  build_v250/kernel.elf
+  BIN build_v250/hepu-kernel.bin
+
+=== 赫普OS 内核编译完成 ===
+-rwxr-xr-x 1 user user 4.0M Dec  6 23:48 build_v250/hepu-kernel.bin
+

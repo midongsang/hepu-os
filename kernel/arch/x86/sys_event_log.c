@@ -5,6 +5,7 @@
  *   cmd=0: a2=after_seq, a3=event_log_entry_t* 用户缓冲, a4=max(<=32)
  *          返回本批条数；调用方从最后一条的 seq 推进游标。
  *   cmd=1: a2=uint32_t[6] 用户缓冲，回写 [year, month, day, hour, minute, second]。
+ *   cmd=2: a2=uint32_t[2] 用户缓冲，回写 [oldest_seq, newest_seq]（空环为 0）。
  *
  * 条目按 32 位原生 event_log_entry_t 布局直接拷贝；32 位 logd 必须使用同一
  * 结构定义，不能拿 64 位 ABI 的 192 字节镜像。
@@ -33,6 +34,15 @@ uint32_t sys_event_log_pull(uint32_t cmd, uint32_t a2, uint32_t a3, uint32_t a4)
         tm[4] = (uint32_t)m;
         tm[5] = (uint32_t)s;
         return copy_to_user((void *)(uintptr_t)a2, tm, sizeof(tm)) == 0
+               ? 0u : (uint32_t)-1;
+    }
+
+    if (cmd == 2) {
+        uint32_t st[2];
+        if (a2 == 0) return (uint32_t)-1;
+        st[0] = event_log_oldest_seq();
+        st[1] = event_log_newest_seq();
+        return copy_to_user((void *)(uintptr_t)a2, st, sizeof(st)) == 0
                ? 0u : (uint32_t)-1;
     }
 

@@ -99,6 +99,8 @@ uint32_t event_log_pull_after(uint32_t after_seq, event_log_entry_t *out,
                               uint32_t *out_oldest_seq);
 /* 当前环内最新条目序号（空环返回 0）。 */
 uint32_t event_log_newest_seq(void);
+/* 当前环内最旧条目序号（空环返回 0）。 */
+uint32_t event_log_oldest_seq(void);
 
 /* 格式化最近事件；min_level 为最低级别。返回写入字节数（不含结尾 0）。 */
 uint32_t event_log_format(char *out, uint32_t cap, int min_level);

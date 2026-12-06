@@ -229,6 +229,11 @@ void shell_execute(char *cmd)
         cmd_ls();
     } else if (strcmp(cmd, "hug") == 0) {
         cmd_hug(args);
+#ifdef HEPU_LOGD32_PROBE
+    } else if (strcmp(cmd, "logd-gap") == 0) {   /* OPEN-05 容量缺口验收 */
+        extern int logd32_gap_probe(void);
+        logd32_gap_probe();
+#endif
     } else if (strcmp(cmd, "logd") == 0) {   /* OPEN-05: 32 位事件日志 worker */
         extern int cmd_run_auto(const char *);
         cmd_run_auto("logd32.elf");
