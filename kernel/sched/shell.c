@@ -395,6 +395,8 @@ void shell_main(void)
          * 例外: 如果 shell 卡在某个命令里(不返回主循环), 桌面还是会停;
          * 那是命令本身的问题, 不该让桌面去猜。 */
         { extern int desk_tick_if_due(void); desk_tick_if_due(); }
+        /* OPEN-05: 32 位 logd 周期节拍（键盘等待路径之外的补充）。 */
+        { extern void logd32_poll(void); logd32_poll(); }
 
         vga_set_color(VGA_COLOR_GREEN, VGA_COLOR_BLACK);
         vga_puts("hepu@os:~$ ");

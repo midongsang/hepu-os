@@ -49,7 +49,7 @@ serial=1 initrd=1 net=1 desk=1 fault=0
 ext2_mounted=1 ext2_nodisk=0
 ktest_result=PASS ktest=1 fail_suites=0 fail_cases=0 skip_cases=2 p3_skip=0
 p3-security: passed=2 failed=0 skipped=0
-[LOGD32] consumed=256 batches=16 path=/var/log/hepu/2026-12-06.log bytes=19095 from=0 after=298 failed=0 date_rc=1
+[LOGD32] consumed=256 batches=16 path=/var/log/hepu/2026-12-06.log bytes=19095 from=0 after=298 failed=0 date_rc=1 repair=0
 ```
 
 `debugfs` 读回：`/var/log/hepu/2026-12-06.log` 19,095 字节，257 行
@@ -61,7 +61,7 @@ p3-security: passed=2 failed=0 skipped=0
 
 ```text
 [KTEST] RESULT: ALL PASS
-[LOGD32] consumed=256 batches=16 path=/var/log/hepu/2026-12-06.log bytes=19095 from=0 after=298 failed=0 date_rc=1
+[LOGD32] consumed=256 batches=16 path=/var/log/hepu/2026-12-06.log bytes=19095 from=0 after=298 failed=0 date_rc=1 repair=0
 Size: 38190
 cursor=298
 ```

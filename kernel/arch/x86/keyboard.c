@@ -236,6 +236,8 @@ char keyboard_getchar(void)
             extern int desk_tick_if_due(void);
             desk_tick_if_due();
         }
+        /* OPEN-05: 32 位 logd 周期节拍；只在 ext2 就绪后由 worker 自己判断。 */
+        { extern void logd32_poll(void); logd32_poll(); }
 
         /* V4.07-E52: 低电量自动深度睡眠——输入空闲时消费标志进入
          * SUSPEND(深度睡眠等待循环, RTC 闹钟/按键可唤醒). 唤醒后
