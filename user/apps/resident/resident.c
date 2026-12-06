@@ -248,8 +248,10 @@ static int read_request(char *out, int cap)
 
     long n = (long)sc6(SYS_READ, fd, (long)buf, sizeof(buf) - 1, 0, 0, 0);
     sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
-    sc6(SYS_UNLINK, (long)PATH_REQ, 0, 0, 0, 0, 0);
+    /* 读失败/读空时保留请求文件，下一轮重试。旧实现无条件 unlink，会把
+     * ext2 瞬时读失败变成“请求被吞掉”，表现为 shell 一直等不到响应。 */
     if (n <= 0) return 0;
+    sc6(SYS_UNLINK, (long)PATH_REQ, 0, 0, 0, 0, 0);
 
     buf[n] = 0;
     trim(buf);
@@ -430,9 +432,8 @@ int main(void)
 
         char req[REQ_MAX];
         if (data_ready && read_request(req, sizeof(req))) {
-            puts("[RESIDENT] request ");
-            puts(req);
-            puts("\n");
+            /* 请求明细已写 /data/residentd.log；不再逐条打印到串口，
+             * 避免 AP 用户态输出与 BSP shell 的 cat/提示符交叉。 */
             handle_request(req, tick, data_ready);
         }
     }

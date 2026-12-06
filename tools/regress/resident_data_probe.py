@@ -38,7 +38,7 @@ def send_cmd(serial, cmd, timeout=15.0):
     return wait_prompt(serial, m, timeout)
 
 
-def wait_for(serial, cmd, needle, timeout=8.0):
+def wait_for(serial, cmd, needle, timeout=15.0):
     end = time.time() + timeout
     last = None
     while time.time() < end:
@@ -62,21 +62,49 @@ def wait_shell(serial, timeout=45, mark=None):
     return False
 
 
+def service_resident_healthy(out):
+    return bool(out) and bool(re.search(r"residentd\s+active\s+healthy", out))
+
+
+def wait_resident_ping(serial, timeout=15.0):
+    """用实际 ping 响应判断新实例数据链路就绪。
+
+    串口上 AP 用户态输出与 BSP 服务日志会交叉，`[RESIDENT] start` 可能被
+    拆成 `[RES` + `[SERVICES] ...` + `IDENT] start`；精确文本不能作为就绪
+    判据。这里直接走 /data 请求/响应，避免把串口格式抖动误报成启动失败。"""
+    end = time.time() + timeout
+    while time.time() < end:
+        clear_output(serial)
+        out = send_cmd(serial, "write /data/resident.in ping", 5)
+        if out is not None and "Wrote " in out:
+            resp = wait_for(serial, "cat /data/resident.out", "pong tick=", timeout=3)
+            if resp is not None and "pong tick=" in resp:
+                return True
+        time.sleep(0.5)
+    return False
+
+
 def ensure_resident(serial, mark=None, require_new=False):
     """确保 residentd 已 active/healthy 且数据链路就绪。
 
     require_new=True 时只看 mark 之后的串口（同 boot restart / reboot），
-    避免把上一次启动的 ready/tick 当成新实例。"""
-    region = serial.since(mark) if require_new else serial.text
+    避免把上一次启动的 ready/tick 当成新实例。新实例的判定不依赖串口文本，
+    而是 service list + 实际 ping：healthy 只表示槽位/用户上下文已建，不能
+    证明数据链路已跑起来。"""
     if require_new:
-        end = time.time() + 12
+        end = time.time() + 25
+        out = None
         while time.time() < end:
-            region = serial.since(mark)
-            if "[RESIDENT] start" in region and "[RESIDENT] data link ready" in region:
+            out = send_cmd(serial, "service list", 5)
+            if service_resident_healthy(out):
                 break
-            time.sleep(0.2)
+            time.sleep(0.8)
         else:
-            raise RuntimeError("new residentd did not produce start/data ready after mark")
+            raise RuntimeError("new residentd not active healthy after mark: %r" % (out,))
+        if not wait_resident_ping(serial, 15):
+            raise RuntimeError("new residentd data link not ready (ping timeout)")
+        return
+    region = serial.text
     out = send_cmd(serial, "service list")
     if out is None:
         raise RuntimeError("service list timeout")
@@ -109,7 +137,13 @@ def parse_logstat(out):
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
+def clear_output(serial):
+    """删除上一次响应，避免 wait_for 把旧 out 当成新请求的结果。"""
+    send_cmd(serial, "rm /data/resident.out", 5)
+
+
 def request(serial, cmd, expect, work):
+    clear_output(serial)
     out = send_cmd(serial, "write /data/resident.in " + cmd)
     if out is None or "Wrote " not in out:
         raise RuntimeError("write request %r failed: %r" % (cmd, out))
@@ -155,6 +189,7 @@ def main():
 
         # SEEK_END 语义：residentd 刚启动时 fd offset=0，旧占位实现会返回 0；
         # logstat 用 lseek(fd,0,SEEK_END) 读 residentd.log，应返回真实字节数。
+        clear_output(serial)
         stat0 = send_cmd(serial, "write /data/resident.in logstat")
         if stat0 is None or "Wrote " not in stat0:
             raise RuntimeError("logstat request write failed")
@@ -173,6 +208,7 @@ def main():
         fill = request(serial, "logfill:120", "filled 120 fail=0", args.workdir)
         if "fail=0" not in fill:
             raise RuntimeError("logfill reported write failures: %r" % (fill,))
+        clear_output(serial)
         stat1 = send_cmd(serial, "write /data/resident.in logstat")
         if stat1 is None or "Wrote " not in stat1:
             raise RuntimeError("post-rotate logstat write failed")

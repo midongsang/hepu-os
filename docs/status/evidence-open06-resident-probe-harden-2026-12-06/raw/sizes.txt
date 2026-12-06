@@ -1,0 +1,4 @@
+kernel64 build_x86_64/hepu-kernel64.bin: 1350488 bytes
+kernel64 partition limit: 1376256 bytes; headroom: 25768 bytes
+resident user/build/resident.elf: 10160 bytes
+32-bit build_v250/hepu-kernel.bin: 4098689 bytes

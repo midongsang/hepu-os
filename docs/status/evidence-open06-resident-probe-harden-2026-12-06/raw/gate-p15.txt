@@ -1,0 +1,583 @@
+[p15] build 64-bit kernel
+make: Entering directory '/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64'
+make: Nothing to be done for 'all'.
+make: Leaving directory '/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64'
+[p15] build user programs
+make: Entering directory '/home/user/Doubao/chats/38452875115179010/hepu-os/user'
+make: Nothing to be done for 'all'.
+make: Leaving directory '/home/user/Doubao/chats/38452875115179010/hepu-os/user'
+[p15] build single-partition base image
+[1/6] 镜像创建完成（256MB）
+1+0 records in
+1+0 records out
+512 bytes copied, 0.00288674 s, 177 kB/s
+[2/6] MBR引导桩写入完成
+  MBR PTE CHS: start=H206 S23 C0  end=H93 S8 C29  LBA=13000..471751
+[3/6] MBR分区表创建完成（ext2 @ LBA13000）
+[4/6] Stage2写入完成（32KB）
+2637+1 records in
+2637+1 records out
+1350424 bytes (1.4 MB, 1.3 MiB) copied, 0.573879 s, 2.4 MB/s
+[5/6] 64位内核写入完成（LBA2000，1350424字节）
+8005+1 records in
+8005+1 records out
+4098689 bytes (4.1 MB, 3.9 MiB) copied, 1.71643 s, 2.4 MB/s
+[5b] 32位内核写入完成（LBA4700，至LBA12706）
+[6/6] loop设备不可用，使用备用方式...
+Creating filesystem with 57344 4k blocks and 57344 inodes
+Filesystem UUID: ed8de3ed-c285-42ed-8ff4-dc2a1575f265
+Superblock backups stored on blocks: 
+	32768
+
+Allocating group tables: 0/2   done                            
+Writing inode tables: 0/2   done                            
+Writing superblocks and filesystem accounting information: 0/2   done
+
+debugfs:  mkdir /fonts
+debugfs:  debugfs:  mkdir /usr
+debugfs:  debugfs:  mkdir /usr/share
+debugfs:  debugfs:  mkdir /usr/share/cursors
+debugfs:  debugfs:  <rs/crosshair.xcur /usr/share/cursors/crosshair.xcur
+Allocated inode: 16
+debugfs:  debugfs:  <ursors/default.xcur /usr/share/cursors/default.xcur
+Allocated inode: 17
+debugfs:  debugfs:  <ts/cursors/fleur.xcur /usr/share/cursors/fleur.xcur
+Allocated inode: 18
+debugfs:  debugfs:  <sets/cursors/help.xcur /usr/share/cursors/help.xcur
+Allocated inode: 19
+debugfs:  debugfs:  <sets/cursors/link.xcur /usr/share/cursors/link.xcur
+Allocated inode: 20
+debugfs:  debugfs:  <sors/location.xcur /usr/share/cursors/location.xcur
+Allocated inode: 21
+debugfs:  debugfs:  <sets/cursors/move.xcur /usr/share/cursors/move.xcur
+Allocated inode: 22
+debugfs:  debugfs:  <ot-allowed.xcur /usr/share/cursors/not-allowed.xcur
+Allocated inode: 23
+debugfs:  debugfs:  </cursors/pencil.xcur /usr/share/cursors/pencil.xcur
+Allocated inode: 24
+debugfs:  debugfs:  </cursors/person.xcur /usr/share/cursors/person.xcur
+Allocated inode: 25
+debugfs:  debugfs:  <sors/progress.xcur /usr/share/cursors/progress.xcur
+Allocated inode: 26
+debugfs:  debugfs:  <rs/size-diag.xcur /usr/share/cursors/size-diag.xcur
+Allocated inode: 27
+debugfs:  debugfs:  <sors/size-hor.xcur /usr/share/cursors/size-hor.xcur
+Allocated inode: 28
+debugfs:  debugfs:  <sors/size-ver.xcur /usr/share/cursors/size-ver.xcur
+Allocated inode: 29
+debugfs:  debugfs:  <sets/cursors/text.xcur /usr/share/cursors/text.xcur
+Allocated inode: 30
+debugfs:  debugfs:  <sors/up-arrow.xcur /usr/share/cursors/up-arrow.xcur
+Allocated inode: 31
+debugfs:  debugfs:  <sets/cursors/wait.xcur /usr/share/cursors/wait.xcur
+Allocated inode: 32
+debugfs:    光标主题已写入 /usr/share/cursors (17 个)
+debugfs:  mkdir /usr/share/samples
+debugfs:  debugfs:  <amples/gradient.png /usr/share/samples/gradient.png
+Allocated inode: 34
+debugfs:  debugfs:  <ts/samples/sample.png /usr/share/samples/sample.png
+Allocated inode: 35
+debugfs:  debugfs:  </wallpaper-1.png /usr/share/samples/wallpaper-1.png
+Allocated inode: 36
+debugfs:  debugfs:  </wallpaper-2.png /usr/share/samples/wallpaper-2.png
+Allocated inode: 37
+debugfs:  debugfs:  <ples/wallpaper.png /usr/share/samples/wallpaper.png
+Allocated inode: 38
+debugfs:    PNG 样本已写入 /usr/share/samples
+debugfs:  mkdir /usr/share/wallpapers
+debugfs:  debugfs:  <s/wallpaper.png /usr/share/wallpapers/wallpaper.png
+Allocated inode: 40
+debugfs:    PNG 壁纸已写入 /usr/share/wallpapers
+debugfs:  <s/kernel/fonts/DejaVuSans.ttf /fonts/DejaVuSans.ttf
+Allocated inode: 41
+debugfs:  debugfs:  <onoNerd-Regular.ttf /fonts/OpenMonoNerd-Regular.ttf
+Allocated inode: 42
+debugfs:  debugfs:  <ts/OpenMonoNerd-OFL.txt /fonts/OpenMonoNerd-OFL.txt
+Allocated inode: 43
+debugfs:  debugfs:  mkdir /etc
+debugfs:  debugfs:  <hepu-os/rootfs/etc/terminal.conf /etc/terminal.conf
+Allocated inode: 45
+debugfs:  debugfs:  mkdir /etc
+debugfs:  debugfs:  mkdir /drivers
+debugfs:  debugfs:  mkdir /etc/hepushell
+debugfs:  debugfs:  </hepushell/config.hsqml /etc/hepushell/config.hsqml
+Allocated inode: 48
+debugfs:  debugfs:  mkdir /mnt
+debugfs:  debugfs:  mkdir /bin
+debugfs:  debugfs:  <5179010/hepu-os/user/build/hello.elf /bin/hello.elf
+Allocated inode: 51
+debugfs:  debugfs:  <5179010/hepu-os/user/build/shell.elf /bin/shell.elf
+Allocated inode: 52
+debugfs:  debugfs:  <pu-os/user/build/s4getdents.elf /bin/s4getdents.elf
+Allocated inode: 53
+debugfs:  debugfs:  <0/hepu-os/user/build/credtest.elf /bin/credtest.elf
+Allocated inode: 54
+debugfs:  debugfs:  <0/hepu-os/user/build/resident.elf /bin/resident.elf
+Allocated inode: 55
+debugfs:  debugfs:  <115179010/hepu-os/user/build/logd.elf /bin/logd.elf
+Allocated inode: 56
+debugfs:  debugfs:  mkdir /bin
+debugfs:  debugfs:  <10/hepu-os/build_v250/user/udesk.elf /bin/udesk.elf
+Allocated inode: 57
+debugfs:  debugfs:  mkdir /bin
+debugfs:  debugfs:  <010/hepu-os/user/build/udesk64.elf /bin/udesk64.elf
+Allocated inode: 58
+debugfs:  debugfs:  <0/hepu-os/user/build/sec_test.elf /bin/sec_test.elf
+Allocated inode: 59
+debugfs:  debugfs:  <0/hepu-os/user/build/forktest.elf /bin/forktest.elf
+Allocated inode: 60
+debugfs:  debugfs:  <0/hepu-os/user/build/comptest.elf /bin/comptest.elf
+Allocated inode: 61
+debugfs:  debugfs:  <2875115179010/hepu-os/user/build/ps.elf /bin/ps.elf
+Allocated inode: 62
+debugfs:  debugfs:  <0/hepu-os/user/build/dup_test.elf /bin/dup_test.elf
+Allocated inode: 63
+debugfs:  debugfs:  <-os/user/build/sys04b_test.elf /bin/sys04b_test.elf
+Allocated inode: 64
+debugfs:  debugfs:  <hepu-os/user/build/swap_test.elf /bin/swap_test.elf
+Allocated inode: 65
+debugfs:  debugfs:  <hepu-os/user/build/memstress.elf /bin/memstress.elf
+Allocated inode: 66
+debugfs:  debugfs:  <-os/user/build/select_test.elf /bin/select_test.elf
+Allocated inode: 67
+debugfs:  debugfs:  <pu-os/user/build/wait4_test.elf /bin/wait4_test.elf
+Allocated inode: 68
+debugfs:  debugfs:  <hepu-os/user/build/time_test.elf /bin/time_test.elf
+Allocated inode: 69
+debugfs:  debugfs:  <0/hepu-os/user/build/sig_test.elf /bin/sig_test.elf
+Allocated inode: 70
+debugfs:  debugfs:  <user/build/fork_sig_test.elf /bin/fork_sig_test.elf
+Allocated inode: 71
+debugfs:  debugfs:  <user/build/socket_test64.elf /bin/socket_test64.elf
+Allocated inode: 72
+debugfs:  debugfs:  <pu-os/user/build/vfs_test64.elf /bin/vfs_test64.elf
+Allocated inode: 73
+debugfs:  debugfs:  <er/build/p15_mount_test.elf /bin/p15_mount_test.elf
+Allocated inode: 74
+debugfs:  debugfs:  <pie_demo/linux_pie_demo.elf /bin/linux_pie_demo.elf
+Allocated inode: 75
+debugfs:  debugfs:  <ser/apps/pie_probe/pie_probe.elf /bin/pie_probe.elf
+Allocated inode: 76
+debugfs:  debugfs:  <build/legacy/hello_static.elf /bin/hello_static.elf
+Allocated inode: 77
+debugfs:  debugfs:  <r/build/legacy/hello_linux.elf /bin/hello_linux.elf
+Allocated inode: 78
+debugfs:  debugfs:  <epu-os/user/build/legacy/hello2.elf /bin/hello2.elf
+Allocated inode: 79
+debugfs:  debugfs:  <epu-os/user/build/legacy/hello3.elf /bin/hello3.elf
+Allocated inode: 80
+debugfs:  debugfs:  <epu-os/user/build/legacy/hello4.elf /bin/hello4.elf
+Allocated inode: 81
+debugfs:  debugfs:  <os/user/build/legacy/hello_c2.elf /bin/hello_c2.elf
+Allocated inode: 82
+debugfs:  debugfs:  <ser/build/legacy/crash_jump.elf /bin/crash_jump.elf
+Allocated inode: 83
+debugfs:  debugfs:  <ser/build/legacy/glibc_test.elf /bin/glibc_test.elf
+Allocated inode: 84
+debugfs:  debugfs:  <ser/build/legacy/hello_libc.elf /bin/hello_libc.elf
+Allocated inode: 85
+debugfs:  debugfs:  <os/user/build/legacy/dynhello.elf /bin/dynhello.elf
+Allocated inode: 86
+debugfs:  debugfs:  </user/build/legacy/dynhello2.elf /bin/dynhello2.elf
+Allocated inode: 87
+debugfs:  debugfs:  mkdir /lib
+debugfs:  debugfs:  <epu-os/user/build/legacy/libtest.so /lib/libtest.so
+Allocated inode: 89
+debugfs:  debugfs:  <u-os/user/build/legacy/libtest2.so /lib/libtest2.so
+Allocated inode: 90
+debugfs:  debugfs:  mkdir /lib64
+debugfs:  debugfs:  mkdir /lib/x86_64-linux-gnu
+debugfs:  debugfs:  <nu/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2
+Allocated inode: 93
+debugfs:  debugfs:  <linux-gnu/libc.so.6 /lib/x86_64-linux-gnu/libc.so.6
+Allocated inode: 94
+debugfs:  debugfs:  <ser/apps/dynhello/hello_dyn.elf /bin/glibchello.elf
+Allocated inode: 95
+debugfs:    动态链接运行时已写入 ext2（glibc 动态 hello: /bin/glibchello.elf）
+debugfs:  <hepu-os/user/build/install64.elf /bin/install64.elf
+Allocated inode: 96
+debugfs:  [6/6] Font + user apps written via debugfs
+[6/6] ext2根分区创建完成（备用方式，LBA13000）
+
+=== 双内核镜像创建完成 ===
+镜像: /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/p15/p15-base.img
+大小: 256M
+布局:
+  MBR:        LBA0 (512字节)
+  Stage2:     LBA34-97 (32KB)
+  64位内核:   LBA2000+ (最多1.3125MB，42×32KB)
+  32位内核:   LBA4700+ (4.1MB)
+  ext2根分区: LBA13000+ (剩余空间)
+
+[p15] derive P2/P3 partition table
+[p15] P2 lba=472000 sec=16384 P3 lba=488500 sec=30000 P4 lba=519000 sec=5000
+[p15] phase create
+--- mkdir /cfg/p15
+Created directory: /cfg/p15
+--- mkdir /cfg/mntprobe
+Created directory: /cfg/mntprobe
+--- write /cfg/mntprobe/only.txt MNT_ONLY_2026
+Wrote 13 bytes to /cfg/mntprobe/only.txt
+--- write /cfg/p15/keep.txt CFG_KEEP_2026
+Wrote 13 bytes to /cfg/p15/keep.txt
+--- cat /cfg/p15/keep.txt
+CFG_KEEP_2026
+--- stat /cfg/p15/keep.txt
+File: /cfg/p15/keep.txt
+Inode: 14
+Size: 13 bytes
+--- mkdir /data/p15
+Created directory: /data/p15
+--- write /data/p15/free.txt DATA_FREE_2026
+Wrote 14 bytes to /data/p15/free.txt
+--- cat /data/p15/free.txt
+DATA_FREE_2026
+--- stat /data/p15/free.txt
+File: /data/p15/free.txt
+Inode: 12
+Size: 14 bytes
+P15 PHASE create PASS
+QEMU_EXIT 0
+[p15] phase mount (VFS aliases)
+--- exec /bin/vfs_test64.elf
+[EXEC] Loading /bin/vfs_test64.elf
+[USER64] exec: /bin/vfs_test64.elf
+[USER64] exec: read 7008 bytes
+[USER64] exec: entry=0x00000000400001A0
+[ELF64] Loading ELF64: entry=0x400001A0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x8F3, memsz=0x8F3
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/vfs_test64.elf (PID=100, entry=0x00000000400001A0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/vfs_test64.elf (CR3=0x0000000002AA3000)
+[VFS] ok   open missing ENOENT = -2 (want -2)
+[VFS] ok   open after ENOENT fd=3 = 3 (want 3)
+[VFS] ok   open vfsdemo = 1 (want 1)
+[VFS] ok   vfsdemo read = 1 (want 1)
+[VFS] ok   vfsdemo payload = 1 (want 1)
+[VFS] ok   mount hd0 /mnt = 0 (want 0)
+[VFS] ok   mount duplicate EBUSY = -16 (want -16)
+[VFS] ok   mount bad dev ENODEV = -19 (want -19)
+[VFS] ok   mount missing ENOENT = -2 (want -2)
+[VFS] ok   mount file ENOTDIR = -20 (want -20)
+[VFS] ok   mount bad type ENODEV = -19 (want -19)
+[VFS] ok   open /mnt absolute = 1 (want 1)
+[VFS] ok   chdir /mnt = 0 (want 0)
+[VFS] ok   getcwd /mnt = 1879044000 (want 1879044000)
+[VFS] ok   cwd is /mnt = 1 (want 1)
+[VFS] ok   open relative through mount = 1 (want 1)
+[VFS] ok   umount busy while fd open = -16 (want -16)
+[VFS] ok   umount after fd close = 0 (want 0)
+[VFS] ok   umount already done = -2 (want -2)
+[VFS] ok   open after umount ENOENT = -2 (want -2)
+[VFS] ok   relative after umount ENOENT = -2 (want -2)
+[VFS] ok   umount again ENOENT = -2 (want -2)
+[VFS] ok   umount root EBUSY = -16 (want -16)
+[VFS] ok   chdir / after umount = 0 (want 0)
+[VFS] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/vfs_test64.elf rc=100
+--- mkdir /mnt2
+Created directory: /mnt2
+--- exec /bin/p15_mount_test.elf
+[EXEC] Loading /bin/p15_mount_test.elf
+[USER64] exec: /bin/p15_mount_test.elf
+[USER64] exec: read 5888 bytes
+[USER64] exec: entry=0x00000000400001A0
+[ELF64] Loading ELF64: entry=0x400001A0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x494, memsz=0x494
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/p15_mount_test.elf (PID=100, entry=0x00000000400001A0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/p15_mount_test.elf (CR3=0x0000000002AA3000)
+[P15M] ok   mount hd0p2 -> /mnt2 = 0 (want 0)
+[P15M] ok   open P2 mntprobe = 1 (want 1)
+[P15M] ok   read P2 mntprobe = 13 (want 13)
+[P15M] ok   P2 payload = 1 (want 1)
+[P15M] ok   umount P2 busy = -16 (want -16)
+[P15M] ok   umount P2 after close = 0 (want 0)
+[P15M] ok   open after P2 umount = -2 (want -2)
+[P15M] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/p15_mount_test.elf rc=100
+--- mkdir /mnt4
+Created directory: /mnt4
+--- mkfs hd0p4
+ mkfs: 'hd0p4' formatted ext2 HEPU_P4 (5000 sectors, lba=519000)
+--- mount hd0p4 /mnt4
+ mount: 'hd0p4' -> '/mnt4' OK
+--- write /mnt4/p4.txt P4_MKFS_OK
+Wrote 10 bytes to /mnt4/p4.txt
+--- cat /mnt4/p4.txt
+P4_MKFS_OK
+--- mkfs partition4
+ mkfs: refused - 'partition4' is mounted
+--- umount /mnt4
+ umount: '/mnt4' OK
+--- mkdir /mnt
+Created directory: /mnt
+--- mount hd0p2 /mnt
+ mount: 'hd0p2' -> '/mnt' OK
+--- ls /mnt
+p15/
+mntprobe/
+--- ls /
+lost+found/
+fonts/
+usr/
+etc/
+drivers/
+mnt/
+bin/
+lib/
+lib64/
+test_write.txt
+c64.txt
+hepu_events.log
+s4dir/
+mnt2/
+mnt4/
+--- cat /mnt/mntprobe/only.txt
+MNT_ONLY_2026
+--- cat /mnt/p15/keep.txt
+CFG_KEEP_2026
+--- umount /mnt
+ umount: '/mnt' OK
+--- mkfs hd0p2
+ mkfs: refused - hd0p2 is the system /cfg partition
+--- mount
+ DEVICE       MOUNTPOINT  SOURCE
+  hd0p1  /  boot
+--- mount hd0p3 /mnt
+ mount: 'hd0p3' -> '/mnt' OK
+--- cat /mnt/p15/free.txt
+DATA_FREE_2026
+--- umount /mnt#21
+ umount: '/mnt' OK
+P15 PHASE mount PASS
+QEMU_EXIT 0
+[p15] e2fsck P4 after in-kernel mkfs/write
+e2fsck 1.46.5 (30-Dec-2021)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+HEPU_P4: 11/8192 files (0.0% non-contiguous), 262/625 blocks
+[p15] e2fsck after create
+e2fsck 1.46.5 (30-Dec-2021)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+HEPU_CFG: 14/8192 files (0.0% non-contiguous), 265/2048 blocks
+e2fsck 1.46.5 (30-Dec-2021)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+HEPU_DATA: 12/8192 files (0.0% non-contiguous), 263/3750 blocks
+[p15] phase check (reboot same image)
+--- cat /cfg/p15/keep.txt
+CFG_KEEP_2026
+--- cat /data/p15/free.txt
+DATA_FREE_2026
+--- write /data/p15/after_reboot.txt DATA_AFTER_REBOOT
+Wrote 17 bytes to /data/p15/after_reboot.txt
+--- cat /data/p15/after_reboot.txt
+DATA_AFTER_REBOOT
+--- stat /data/p15/after_reboot.txt
+File: /data/p15/after_reboot.txt
+Inode: 13
+Size: 17 bytes
+--- write /cfg/p15/cfg2.txt CFG_REBOOT_OK
+Wrote 13 bytes to /cfg/p15/cfg2.txt
+--- cat /cfg/p15/cfg2.txt
+CFG_REBOOT_OK
+P15 PHASE check PASS
+QEMU_EXIT 0
+[p15] e2fsck after reboot
+e2fsck 1.46.5 (30-Dec-2021)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+HEPU_CFG: 15/8192 files (0.0% non-contiguous), 266/2048 blocks
+e2fsck 1.46.5 (30-Dec-2021)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+HEPU_DATA: 13/8192 files (0.0% non-contiguous), 264/3750 blocks
+[p15] phase fsck --fix (P1 free count deliberately corrupted by driver)
+[p15] corrupted P1 s_free_blocks_count: 50929 -> 50942
+--- fsck --fix
+[FSCK64] free blocks count 0xC6FD -> 0xC6F0
+ [FSCK-FIX] corrected superblock free counts (synced)
+
+========================================
+  HepuOS ext2 Filesystem Check
+========================================
+
+[FSCK64] Checking superblock...
+[FSCK64]   Magic: OK (0xEF53)
+[FSCK64]   State: clean
+[FSCK64]   Block size: 4096 bytes
+[FSCK64]   Inodes: 57344, Blocks: 57344
+[FSCK64]   Free inodes: 57240, Free blocks: 50928
+[FSCK64] Checking block group descriptors...
+[FSCK64]   Number of groups: 2
+[FSCK64]   All group descriptors OK
+
+[FSCK64] ========================================
+[FSCK64] Check Summary:
+[FSCK64]   Inodes checked: 96
+[FSCK64]   Blocks checked: 2
+[FSCK64]   Errors found: 0
+[FSCK64]   Errors fixed: 0
+[FSCK64]   Warnings: 0
+[FSCK64] Filesystem is CLEAN
+[FSCK64] ========================================
+ [FSCK] RESULT: CLEAN
+--- fsck --fix#1
+ [FSCK-FIX] free counts already consistent
+
+========================================
+  HepuOS ext2 Filesystem Check
+========================================
+
+[FSCK64] Checking superblock...
+[FSCK64]   Magic: OK (0xEF53)
+[FSCK64]   State: clean
+[FSCK64]   Block size: 4096 bytes
+[FSCK64]   Inodes: 57344, Blocks: 57344
+[FSCK64]   Free inodes: 57240, Free blocks: 50928
+[FSCK64] Checking block group descriptors...
+[FSCK64]   Number of groups: 2
+[FSCK64]   All group descriptors OK
+
+[FSCK64] ========================================
+[FSCK64] Check Summary:
+[FSCK64]   Inodes checked: 192
+[FSCK64]   Blocks checked: 4
+[FSCK64]   Errors found: 0
+[FSCK64]   Errors fixed: 0
+[FSCK64]   Warnings: 0
+[FSCK64] Filesystem is CLEAN
+[FSCK64] ========================================
+ [FSCK] RESULT: CLEAN
+--- cat /cfg/p15/keep.txt
+CFG_KEEP_2026
+--- cat /data/p15/free.txt
+DATA_FREE_2026
+P15 PHASE fsck PASS
+QEMU_EXIT 0
+e2fsck 1.46.5 (30-Dec-2021)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+HEPU_ROOT: 104/57344 files (1.0% non-contiguous), 6416/57344 blocks
+[p15] phase accounts (user/group registry + auth)
+--- users
+USER            UID    GID    ROLE
+--- groups
+GROUP           GID    MEMBERS
+users           1000      (none)
+--- groupadd staff
+ groupadd: 'staff' added
+--- groupadd temp
+ groupadd: 'temp' added
+--- groupdel temp
+ groupdel: 'temp' deleted
+--- useradd alice alicepw staff
+ useradd: 'alice' added (group=staff)
+--- useradd bob bobpw
+ useradd: 'bob' added (group=users)
+--- useradd alice again
+ useradd: 'alice' already exists
+--- usercheck alice alicepw
+ usercheck: 'alice' OK role=1
+--- usercheck alice wrong
+ usercheck: 'alice' authentication FAILED
+--- users#10
+USER            UID    GID    ROLE
+alice           1001      1001      1
+bob             1002      1000      1
+--- groups#11
+GROUP           GID    MEMBERS
+users           1000      bob
+staff           1001      alice
+--- service status heartbeat
+  heartbeat  active  healthy  enabled=1 restarts=0 pid=1
+  desc= kernel kbeat thread (real thread, not stub) deps=0
+--- service list
+[SVC] services=7 active=6 healthy=1
+  network  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  audio  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  wifi  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  bluetooth  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  gui  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  residentd  inactive  unknown  enabled=1 restarts=0 pid=0
+  heartbeat  active  healthy  enabled=1 restarts=0 pid=1
+P15 PHASE accounts PASS
+QEMU_EXIT 0
+[p15] phase accounts-reboot (persistence + delete/group guard)
+--- users
+USER            UID    GID    ROLE
+alice           1001      1001      1
+bob             1002      1000      1
+--- groups
+GROUP           GID    MEMBERS
+users           1000      bob
+staff           1001      alice
+--- userdel bob
+ userdel: 'bob' deleted
+--- users#3
+USER            UID    GID    ROLE
+alice           1001      1001      1
+--- groupdel staff
+ groupdel: refused - group still has members
+--- userdel alice
+ userdel: 'alice' deleted
+--- groupdel staff#6
+ groupdel: 'staff' deleted
+--- usercheck alice alicepw
+ usercheck: 'alice' authentication FAILED
+--- users#8
+USER            UID    GID    ROLE
+--- groups#9
+GROUP           GID    MEMBERS
+users           1000      (none)
+P15 PHASE accounts-reboot PASS
+QEMU_EXIT 0
+e2fsck 1.46.5 (30-Dec-2021)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+HEPU_ROOT: 106/57344 files (0.0% non-contiguous), 6416/57344 blocks
+P15: PASS (cfg persistence + data write + fsck --fix + accounts/group registry + host e2fsck)
