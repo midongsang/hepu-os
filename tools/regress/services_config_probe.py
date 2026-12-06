@@ -5,8 +5,10 @@
   persist  service stop/disable residentd -> reset -> 检查 inactive；
            enable -> reset -> 检查 late boot 自动 active。
   corrupt  写入非法配置 -> reset -> 检查整份回退默认，residentd 仍 late boot。
-  bootsvc  disable network -> reset -> 检查 network 及依赖者 inactive；
-           enable network -> reset -> 检查全部 BOOT 服务恢复。
+  bootsvc  disable network -> 检查当前 boot 立即停 network 及依赖者；
+           reset -> 检查仍 inactive；enable -> reset -> 检查全部 BOOT 服务恢复。
+  disable-live  residentd active 时直接 disable，检查当前 boot 立即 inactive；
+           reset 后仍 disabled；enable + reset 后 late boot 恢复。
 
 镜像要求：除根分区外还要有一个 ext2 P2(/cfg)。可用 --prepare-from 从
 make_single_img64.sh 生成的单分区镜像复制并自动补 P2。
@@ -180,6 +182,13 @@ def run_bootsvc(serial, hmp):
     check(wait_shell(serial) is not None, "first boot serial shell", serial)
     out = kcmd(serial, "service disable network")
     check(out and "config saved" in out, "disable network persisted", serial)
+    out = kcmd(serial, "service list")
+    check(out and "services=7 active=3 healthy=2" in out,
+          "network + dependants stopped immediately", serial)
+    for needle in ("network  inactive  stub  enabled=0",
+                   "wifi  inactive", "bluetooth  inactive", "gui  inactive",
+                   "audio  active", "residentd  active  healthy  enabled=1"):
+        check(out and needle in out, "immediate disable: " + needle, serial)
 
     reset(hmp)
     check(wait_shell(serial) is not None, "reboot #1 shell", serial)
@@ -204,7 +213,50 @@ def run_bootsvc(serial, hmp):
           "network enable restored full boot set", serial)
 
 
-MODES = {"persist": run_persist, "corrupt": run_corrupt, "bootsvc": run_bootsvc}
+def run_disable_live(serial, hmp):
+    check(wait_shell(serial) is not None, "first boot serial shell", serial)
+    out = status_active(serial, "residentd")
+    check(out and "residentd  active" in out and "healthy" in out,
+          "residentd active before disable", serial)
+
+    out = kcmd(serial, "service disable residentd")
+    check(out and "[SVC] disable residentd: ok (rc=0)" in out and "config saved" in out,
+          "disable residentd returned ok and persisted", serial)
+    out = kcmd(serial, "service status residentd")
+    check(out and "residentd  inactive" in out,
+          "residentd stopped immediately by disable", serial)
+    out = kcmd(serial, "ps")
+    check(out is not None and "residentd" not in out,
+          "no residentd process immediately after disable", serial)
+    out = kcmd(serial, "cat /cfg/services.conf")
+    check(out and "residentd 0 late" in out, "config has residentd 0 late", serial)
+    kcmd(serial, "sync")
+
+    reset(hmp)
+    check(wait_shell(serial) is not None, "reboot #1 shell", serial)
+    out = kcmd(serial, "service status residentd")
+    check(out and "residentd  inactive" in out,
+          "residentd stayed disabled after reboot", serial)
+    out = kcmd(serial, "service list")
+    check(out and "residentd  inactive  unknown  enabled=0" in out,
+          "service list shows residentd enabled=0 after reboot", serial)
+    out = kcmd(serial, "ps")
+    check(out is not None and "residentd" not in out,
+          "no residentd process after disabled reboot", serial)
+
+    out = kcmd(serial, "service enable residentd")
+    check(out and "config saved" in out, "enable residentd persisted", serial)
+    out = kcmd(serial, "cat /cfg/services.conf")
+    check(out and "residentd 1 late" in out, "config has residentd 1 late", serial)
+
+    reset(hmp)
+    check(wait_shell(serial) is not None, "reboot #2 shell", serial)
+    out = status_active(serial, "residentd")
+    check(out and "healthy" in out, "residentd auto started after enabled reboot", serial)
+
+
+MODES = {"persist": run_persist, "corrupt": run_corrupt, "bootsvc": run_bootsvc,
+         "disable-live": run_disable_live}
 
 
 def main():

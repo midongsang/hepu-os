@@ -62,6 +62,8 @@ heartbeat 1 manual
 
 ## 明确边界
 
+> 本文件记录 2026-12-06 当时的语义。后续同日子项已把 `service disable` 补成立即停当前 active 实例及依赖者，见 `../evidence-open06-service-disable-2026-12-06/README.md`；下面第 2 条只适用于本证据对应的旧提交。
+
 - 32 位主线尚未接 `/cfg` 持久化，`services_save_config/load_config` 是 no-op；32 位 `service disable` 仍只在本 boot 生效。
 - `service disable` 只改持久化字段，不立即停止当前 active 实例；要立即停用需再 `service stop`。重启后配置加载会停掉 disabled 服务及依赖者。早 BOOT 服务在配置加载前会短暂启动一次，随后被停掉。
 - 配置写入是“临时文件 + 删旧 + rename”，不是 fsync 保证的掉电原子事务；掉电可能丢正式文件并回退默认。

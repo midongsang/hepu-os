@@ -1,0 +1,24 @@
+===== run5 =====
+RESIDENT-DATA: PASS (ping/status/events/echo, restart, reboot persistence)
+ cat /data/resident.outfilled 120 fail=0 err=0
+===== run6 =====
+RESIDENT-DATA: PASS (ping/status/events/echo, restart, reboot persistence)
+ cat /data/resident.outfilled 120 fail=0 err=0
+===== run7 =====
+RESIDENT-DATA: PASS (ping/status/events/echo, restart, reboot persistence)
+ cat /data/resident.outfilled 120 fail=0 err=0
+===== run8 =====
+RESIDENT-DATA: PASS (ping/status/events/echo, restart, reboot persistence)
+ cat /data/resident.outfilled 120 fail=0 err=0
+===== run9 =====
+RESIDENT-DATA: PASS (ping/status/events/echo, restart, reboot persistence)
+ cat /data/resident.outfilled 120 fail=0 err=0
+===== run11 =====
+RESIDENT-DATA: PASS (ping/status/events/echo, restart, reboot persistence)
+ cat /data/resident.outfilled 120 fail=0 err=0
+===== run12 =====
+RESIDENT-DATA: PASS (ping/status/events/echo, restart, reboot persistence)
+ cat /data/resident.outfilled 120 fail=0 err=0
+===== run13 =====
+RESIDENT-DATA: PASS (ping/status/events/echo, restart, reboot persistence)
+ cat /data/resident.outfilled 120 fail=0 err=0

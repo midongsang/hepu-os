@@ -1,0 +1,19 @@
+ docs/planning/NEXT_ACTIONS_2026-12-03.md           |   2 +-
+ docs/status/OPEN_BUGS.md                           |   2 +-
+ .../README.md                                      |   2 +
+ .../raw/accounts.txt                               |  17 +++
+ .../raw/e2fsck-accounts-p1.txt                     |   2 +-
+ .../raw/e2fsck-fsckfix-p1.txt                      |   2 +-
+ .../raw/fsck-fix.txt                               |  12 +-
+ .../evidence-p15-cfg-data-2026-12-05/raw/mount.txt |   4 +-
+ .../raw/serial-accounts-reboot.txt                 | 154 +++++++++++----------
+ .../raw/serial-accounts.txt                        | 130 ++++++++++-------
+ .../raw/serial-check.txt                           | 154 +++++++++++----------
+ .../raw/serial-create.txt                          | 142 ++++++++++---------
+ .../raw/serial-fsck-fix.txt                        | 148 +++++++++++---------
+ .../raw/serial-mount.txt                           | 138 +++++++++---------
+ .../raw/sha256.txt                                 |   6 +-
+ kernel/sched/services.c                            |  24 +++-
+ tools/regress/services_config_probe.py             |  58 +++++++-
+ user/apps/resident/resident.c                      |  17 ++-
+ 18 files changed, 598 insertions(+), 416 deletions(-)

@@ -185,9 +185,22 @@ static int log_line(const char *tag, uint32_t tick, const char *detail)
             return -1;
         }
     }
-    long w = sc6(SYS_WRITE, fd, (long)line, n, 0, 0, 0);
+    /* 单次 write 可能只写进一部分（ext2 块边界/瞬时 IO 失败）；日志行不能
+     * 半截留盘。每次尝试都从 append_pos 重写整行：失败时 ext2 不更新 i_size，
+     * 上次部分写的块对上层不可见，重写不会产生重复行。最多重试 3 次。 */
+    int ok = 0;
+    for (int attempt = 0; attempt < 3 && !ok; attempt++) {
+        if (sc6(SYS_LSEEK, fd, size, SEEK_SET, 0, 0, 0) != size) break;
+        int off = 0;
+        while (off < n) {
+            long w = sc6(SYS_WRITE, fd, (long)(line + off), n - off, 0, 0, 0);
+            if (w <= 0) break;
+            off += (int)w;
+        }
+        if (off == n) ok = 1;
+    }
     sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
-    if (w != n) { g_log_error = 6; return -1; }
+    if (!ok) { g_log_error = 7; return -1; }
     return 0;
 }
 
