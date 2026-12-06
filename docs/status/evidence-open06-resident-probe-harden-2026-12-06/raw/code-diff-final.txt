@@ -1,0 +1,188 @@
+diff --git a/docs/planning/NEXT_ACTIONS_2026-12-03.md b/docs/planning/NEXT_ACTIONS_2026-12-03.md
+index b6c98db..43bb1f3 100644
+--- a/docs/planning/NEXT_ACTIONS_2026-12-03.md
++++ b/docs/planning/NEXT_ACTIONS_2026-12-03.md
+@@ -77,7 +77,7 @@ source_of_truth: docs/status/OPEN_BUGS.md, docs/planning/P1_ROUTE_2026-12-02.md
+ 2. **P1-4 swap**：2026-12-05 `b062f28` 收尾，`swap_test` 43 项覆盖 512 槽满，30 分钟自然压力 PASS（free 27–29MB、level2、512 页换出/换入、117744 页完整）；fail/slotfull/skipped/level/cursor 已进 `sysinfo`/`meminfo`。`gate64` shell SMP2 `fork_sig_test` 回归已由 SEC-02 修复（2026-12-05）：标准 `0x40000000` 链接下 `GATE64: PASS`，证据 `docs/status/evidence-sec02-gate64-2026-12-05/`。
+ 3. **SEC-02 / SB-25**：clone 跨核共享页表、每核运行队列、迁移/负载均衡仍是方案；先做跨核 clone 最小闭环，再做压力。
+ 4. **64 位 KUnit 入闸**：✅ 2026-12-05 已完成。`ktest` 接入 `gate64`，syscall 10 / fs 7 / time & timer 13 / socket 3，加共享 15 共 48；最终镜像连续 3 次完整 `GATE64: PASS`。同轮修复 IDE PIO 完成判据与 ext2 写失败传播，swap 单探针 30/30 PASS。证据 `docs/status/evidence-kunit64-2026-12-05/`。
+-5. **OPEN-06 服务监督**：`heartbeat` 已把 `kbeat` 内核线程纳入服务表并做进程槽存活检测，`audio` 在 AC97、`network` 在 e1000/RTL8139、`gui` 在桌面事件循环启动后升级为 healthy（缺失仍 STUB）；2026-12-06 用户态返回现场已按核拆分，SMP2 下 AP `resident` 与 BSP `logd` 并发通过；同日 `residentd` 已收敛为真实用户态 daemon（`SERVICE_TYPE_DAEMON`、late boot、`stub=0`），SMP2 单次 `start/stop/status` 与桌面并发通过，SMP1 明确 `-3` 拒绝（`docs/status/evidence-open06-residentd-2026-12-06/`）。边界：同 boot 重启已修复（新地址空间跳过跨核 shootdown + `sys_sleep` kill 检查 + stop 等槽位释放，连续 5 次 start/stop/restart/stop PASS，`docs/status/evidence-open06-resident-restart-2026-12-06/`）；崩溃自动恢复已打通（用户 ELF 退出后线程自摘、预桌面 shell 空闲跑监督、`restart_on_failure=1`，recover 3/3、lifecycle 3/3 PASS，`docs/status/evidence-open06-resident-recovery-2026-12-06/`）；SMP2 late boot 自动启动已打通（`SERVICE_START_BOOT_LATE` + 空闲监督首次轮询，autostart 3/3，`docs/status/evidence-open06-resident-autostart-2026-12-06/`），SMP1 保持 inactive；2026-12-06 启停策略已持久化到 `/cfg/services.conf`，residentd 禁用/启用跨重启、BOOT 服务及依赖者停启、损坏配置回退默认均已验证（`persist`/`corrupt`/`bootsvc` PASS，`docs/status/evidence-open06-services-config-2026-12-06/`）；2026-12-06 `service disable` 已从只改持久化字段补成立即停当前 active 实例及依赖者（`disable-live` PASS，`docs/status/evidence-open06-service-disable-2026-12-06/`）；2026-12-06 文件请求/响应数据链路已打通（`/data/resident.in` -> `/data/resident.out`，`ping`/`status`/`events`/`echo`，同 boot restart 与 QEMU reset 后 P3 日志保留，`resident_data_probe.py` PASS，`docs/status/evidence-open06-resident-data-2026-12-06/`），并定位修复 AP per-CPU 16KB 内核栈溢出到 `pmm64` 的根因（扩到 64KB）；2026-12-06 继续补底层语义：`SYS_LSEEK SEEK_END` 对 ext2 返回真实 `i_size`，`SYS_RENAME` 接 `ext2_64_rename`，residentd 日志 8192B 轮转为 `residentd.log.1`，`meminfo` 页数按 4096 换算；`resident_data_probe.py` 连续 3 次 PASS（`log=1733 old=8211`），`logfill` 单行失败补整行重写最多 3 次后连续 8 次 `fail=0`，`gate64`/`gate_p15`/32 位 `make -B -j4`/`check_docs`/`lifecycle` 全 PASS（`docs/status/evidence-open06-resident-lseek-rotate-2026-12-06/`）；边界：文件轮询最小 IPC，`SEEK_END` 仅 ext2、rename 不更新 VFS 内存树、轮转仅一代 `.1` 且 rename 失败丢弃当前日志，仍无 fsync/并发/认证；`parent_pid=0` 的孤儿 ZOMBIE 已由同核调度/监督空闲路径回收（stress 40/40×2，pid 5..45 未耗尽，`docs/status/evidence-open06-resident-reap-2026-12-06/`），fork 子进程僵尸仍走 waitpid；CPU 密集不 sleep 的用户 daemon 仍依赖用户态 IRQ 截获，fork/clone/信号、>2 CPU 压力仍未验证；wifi/bt 无硬件前保持空壳。
++5. **OPEN-06 服务监督**：`heartbeat` 已把 `kbeat` 内核线程纳入服务表并做进程槽存活检测，`audio` 在 AC97、`network` 在 e1000/RTL8139、`gui` 在桌面事件循环启动后升级为 healthy（缺失仍 STUB）；2026-12-06 用户态返回现场已按核拆分，SMP2 下 AP `resident` 与 BSP `logd` 并发通过；同日 `residentd` 已收敛为真实用户态 daemon（`SERVICE_TYPE_DAEMON`、late boot、`stub=0`），SMP2 单次 `start/stop/status` 与桌面并发通过，SMP1 明确 `-3` 拒绝（`docs/status/evidence-open06-residentd-2026-12-06/`）。边界：同 boot 重启已修复（新地址空间跳过跨核 shootdown + `sys_sleep` kill 检查 + stop 等槽位释放，连续 5 次 start/stop/restart/stop PASS，`docs/status/evidence-open06-resident-restart-2026-12-06/`）；崩溃自动恢复已打通（用户 ELF 退出后线程自摘、预桌面 shell 空闲跑监督、`restart_on_failure=1`，recover 3/3、lifecycle 3/3 PASS，`docs/status/evidence-open06-resident-recovery-2026-12-06/`）；SMP2 late boot 自动启动已打通（`SERVICE_START_BOOT_LATE` + 空闲监督首次轮询，autostart 3/3，`docs/status/evidence-open06-resident-autostart-2026-12-06/`），SMP1 保持 inactive；2026-12-06 启停策略已持久化到 `/cfg/services.conf`，residentd 禁用/启用跨重启、BOOT 服务及依赖者停启、损坏配置回退默认均已验证（`persist`/`corrupt`/`bootsvc` PASS，`docs/status/evidence-open06-services-config-2026-12-06/`）；2026-12-06 `service disable` 已从只改持久化字段补成立即停当前 active 实例及依赖者（`disable-live` PASS，`docs/status/evidence-open06-service-disable-2026-12-06/`）；2026-12-06 文件请求/响应数据链路已打通（`/data/resident.in` -> `/data/resident.out`，`ping`/`status`/`events`/`echo`，同 boot restart 与 QEMU reset 后 P3 日志保留，`resident_data_probe.py` PASS，`docs/status/evidence-open06-resident-data-2026-12-06/`），并定位修复 AP per-CPU 16KB 内核栈溢出到 `pmm64` 的根因（扩到 64KB）；2026-12-06 继续补底层语义：`SYS_LSEEK SEEK_END` 对 ext2 返回真实 `i_size`，`SYS_RENAME` 接 `ext2_64_rename`，residentd 日志 8192B 轮转为 `residentd.log.1`，`meminfo` 页数按 4096 换算；`resident_data_probe.py` 连续 3 次 PASS（`log=1733 old=8211`），`logfill` 单行失败补整行重写最多 3 次后连续 8 次 `fail=0`；2026-12-06 数据探针就绪改为 `service list` + 实际 ping，并去掉 residentd 逐请求串口打印；之后又定位到 `read_request()` 在 `SYS_READ<=0` 时无条件 unlink 会吞请求，改为读失败保留请求、响应等待放宽到 15s，并给 `ext2_64_stat_ino` 补事务锁；run71–run80 连续 10 次 PASS（每次初始 `logstat log=215 old=-1`、`logfill:120 fail=0 err=0`、轮转后 `log=1733 old=8211`），`lifecycle`/`gate64`/`gate_p15`/32 位 `make -B -j4`/`check_docs` 本轮全 PASS（`docs/status/evidence-open06-resident-probe-harden-2026-12-06/`）；边界：文件轮询最小 IPC，`SEEK_END` 仅 ext2、rename 不更新 VFS 内存树、轮转仅一代 `.1` 且 rename 失败丢弃当前日志，仍无 fsync/并发/认证；`parent_pid=0` 的孤儿 ZOMBIE 已由同核调度/监督空闲路径回收（stress 40/40×2，pid 5..45 未耗尽，`docs/status/evidence-open06-resident-reap-2026-12-06/`），fork 子进程僵尸仍走 waitpid；CPU 密集不 sleep 的用户 daemon 仍依赖用户态 IRQ 截获，fork/clone/信号、>2 CPU 压力仍未验证；wifi/bt 无硬件前保持空壳。
+ 6. **OPEN-05 事件日志**：32 位 logd、远程 syslog、常驻 daemon/掉电原子性、容量淘汰按残余项排；先补 32 位与掉电，再做远程。
+ 7. **OPEN-08 系统管理命令**：第二 ext2 实例挂载、64 位 busy 判定、内核内 mkfs（P4）已完成（2026-12-05，`docs/status/evidence-open08-multi-ext2-2026-12-05/`、`docs/status/evidence-open08-mkfs-2026-12-05/`）；64 位 `fsck --fix`、多用户/组模型两项仍保持“未实现明确报错”。
+ 8. **OPEN-02 USB 写路径**：写中途掉电/部分写原子性、e2fsck 文件级一致性、STALL/NAK 注入、真机 U 盘；需要掉电夹具，不能只靠读路径通过就关闭。
+diff --git a/docs/status/OPEN_BUGS.md b/docs/status/OPEN_BUGS.md
+index bfc2f2d..58356d7 100644
+--- a/docs/status/OPEN_BUGS.md
++++ b/docs/status/OPEN_BUGS.md
+@@ -15,7 +15,7 @@ source_of_truth: kernel/arch/x86_64/
+ 
+ ## 2026-12-06 关闭
+ 
+-- `OPEN-06 residentd 用户态 daemon 服务化（子项）`：`residentd` 已注册为 `SERVICE_TYPE_DAEMON`、`SERVICE_START_BOOT_LATE`、`stub=0`、`restart_on_failure=1`；`service start` 在 AP 创建线程并 `hepu_exec("/bin/resident.elf")`，`status` 同时检查内核线程槽、`g_resident_user_alive` 与用户进程名，`stop` 跨核 kill owner CPU 上的用户 PID 后让线程自摘。SMP2 实测单次 start `active healthy pid=4`，stop 后 `inactive unknown pid=0` 且 shell 存活；SMP1 下 `service start` 明确 `code=-3` 且 shell 可用；`hepu gui` 场景下 BSP `logd`（PID 101，16 条事件，退出）与 AP resident tick 6..14 并发。同 boot 重启已修复：新地址空间建页表改用 `vmm64_map_page_local()` 跳过无意义的跨核 TLB shootdown（原路径每页等 IPI ACK，BSP 关中断时表现为卡住）；`sys_sleep` 在 hlt 醒来后检查 `kill_requested` 并走 `user_exit_to_kernel`，stop 按 PID 等槽位 active 清零，`services_stop` 传播 stop 失败。连续 5 次 start/stop/restart/stop PASS（pid 4→5，用户 PID 100 复用 slot 0）。2026-12-06 继续做崩溃自动恢复：用户 ELF 退出/被 kill 后 `residentd_entry` 无条件自摘、预桌面 shell 空闲分支跑 `services_monitor_poll()`、`restart_on_failure=1`；`recover` 探针 kill 100 后实测 `liveness lost` → 1 tick 退避 → 新线程 pid=5 → 重新 exec → tick，恢复后 active healthy，再 stop 到 inactive；recover 3/3、lifecycle 3/3 PASS。2026-12-06 继续打通 late boot 自动拉起：`SERVICE_START_BOOT_LATE` + `services_monitor_poll()` 首次空闲轮询调用 `services_start_boot_late()`，SMP2 下 `service list` 直接见 `services=7 active=7 healthy=2`、`residentd active healthy pid=4`，autostart 3/3；SMP1 保持 `INACTIVE`，manual start 仍 `-3`。同日补孤儿 ZOMBIE 回收：`parent_pid=0` 的 residentd 线程退出后先标 `running_on=-2`，调度器切走后由同核空闲/调度路径释放 64KB 内核栈与残留 page_table；`stress` 40 轮 start/stop 连续 2 次 PASS（pid 5..45，超过 32 槽未耗尽，`No free process slot` 0 次，`ps` 无 residentd）。`gate64` PASS、`gate_p15` PASS、32 位 `make` exit 0、`check_docs` warns=0 errors=0。2026-12-06 继续补持久化启停配置：启用状态与默认启动策略写入 `/cfg/services.conf`，`/cfg` 挂载后加载；residentd 禁用后重启不再 late boot，重新启用后恢复；BOOT 服务禁用会停掉自身及依赖者，启用后恢复。`persist`/`corrupt`/`bootsvc` 三种双重重启探针 PASS，配置损坏整份回退默认；`gate64`、`gate_p15`、32 位构建、`check_docs` 全 PASS。证据 `docs/status/evidence-open06-residentd-2026-12-06/`、`docs/status/evidence-open06-resident-restart-2026-12-06/`、`docs/status/evidence-open06-resident-recovery-2026-12-06/`、`docs/status/evidence-open06-resident-autostart-2026-12-06/`、`docs/status/evidence-open06-resident-reap-2026-12-06/`、`docs/status/evidence-open06-services-config-2026-12-06/`。边界：文件轮询是最小数据链路，不是通用 daemon；自动启动发生在 shell/桌面首次空闲轮询，不是任何 UI 之前；`service disable` 已立即停当前 active 实例及其依赖者，重启后配置加载继续阻止 disabled 服务及依赖者启动，早 BOOT 服务在加载点前会短暂启动；32 位尚未接 `/cfg` 持久化；healthy 只表示已建槽并切 CR3，不表示第一条用户指令已执行；崩溃恢复只验证第 1 次退避；`parent_pid=0` 的孤儿 ZOMBIE 已回收并做 40 轮×2 压测，fork 子进程僵尸仍走父进程 waitpid；CPU 密集不 sleep 的用户 daemon 仍依赖用户态 IRQ 截获，通用跨核终止未设计。 2026-12-06 继续打通文件请求/响应数据链路：`residentd` 从 ticker 升级为 `/data/resident.in` -> `/data/resident.out` 最小 daemon，支持 `ping`/`status`/`events`/`echo:<text>`，请求消费后删除，`/data/residentd.log` 追加 start/heartbeat/req；`resident_data_probe.py` PASS，覆盖 fresh boot、同 boot stop->start（pid 4->5，日志追加第二个 start）与 QEMU reset 后 P3 日志保留、late 自启、再次 ping；调试中定位 AP per-CPU 内核栈 16KB 溢出到相邻 `pmm64`，导致 `free_pages=0` 与 `Failed to allocate stack`，扩到 64KB 后修复；证据 `docs/status/evidence-open06-resident-data-2026-12-06/`。2026-12-06 继续补底层语义：`SYS_LSEEK SEEK_END` 对 ext2 路径返回真实 `i_size`，查询与偏移回写分两次持锁并在回写前复核 fd desc/path；`SYS_RENAME` 接 `ext2_64_rename`，相对路径按 cwd 归一化；residentd 日志改用 `SEEK_END` 追加，达到 8192B 先 `residentd.log -> residentd.log.1` 轮转（rename 失败退化为 unlink 当前日志），并新增 `logfill:<n>` 诊断命令；`meminfo` 括号页数改为字节/4096。`resident_data_probe.py` 新增 `logstat`/`logfill` 轮转断言，连续 3 次 PASS（实测 `log=215 old=-1` 到 `log=1733 old=8211`，`ls /data` 见 `residentd.log.1`），`resident_service_probe lifecycle`、`gate64`、`gate_p15`、32 位 `make -B -j4`、`check_docs` 全 PASS；证据 `docs/status/evidence-open06-resident-lseek-rotate-2026-12-06/`。边界：`SEEK_END` 只支持 ext2 路径，管道/设备节点/已 unlink fd 返回 -1；`rename` 只走 ext2，不更新 VFS 内存树；轮转只保留一代 `.1`，rename 失败会丢弃当前日志；日志仍无 fsync、并发/认证；`logfill` 仅诊断用；调试期 `logfill:120` 曾出现偶发单行写失败，`log_line` 改为每次从 append offset 重写整行、最多 3 次，最终连续 8 次探针 `fail=0`，仍按未完全归因的底层 IO 偶发风险保留。
++- `OPEN-06 residentd 用户态 daemon 服务化（子项）`：`residentd` 已注册为 `SERVICE_TYPE_DAEMON`、`SERVICE_START_BOOT_LATE`、`stub=0`、`restart_on_failure=1`；`service start` 在 AP 创建线程并 `hepu_exec("/bin/resident.elf")`，`status` 同时检查内核线程槽、`g_resident_user_alive` 与用户进程名，`stop` 跨核 kill owner CPU 上的用户 PID 后让线程自摘。SMP2 实测单次 start `active healthy pid=4`，stop 后 `inactive unknown pid=0` 且 shell 存活；SMP1 下 `service start` 明确 `code=-3` 且 shell 可用；`hepu gui` 场景下 BSP `logd`（PID 101，16 条事件，退出）与 AP resident tick 6..14 并发。同 boot 重启已修复：新地址空间建页表改用 `vmm64_map_page_local()` 跳过无意义的跨核 TLB shootdown（原路径每页等 IPI ACK，BSP 关中断时表现为卡住）；`sys_sleep` 在 hlt 醒来后检查 `kill_requested` 并走 `user_exit_to_kernel`，stop 按 PID 等槽位 active 清零，`services_stop` 传播 stop 失败。连续 5 次 start/stop/restart/stop PASS（pid 4→5，用户 PID 100 复用 slot 0）。2026-12-06 继续做崩溃自动恢复：用户 ELF 退出/被 kill 后 `residentd_entry` 无条件自摘、预桌面 shell 空闲分支跑 `services_monitor_poll()`、`restart_on_failure=1`；`recover` 探针 kill 100 后实测 `liveness lost` → 1 tick 退避 → 新线程 pid=5 → 重新 exec → tick，恢复后 active healthy，再 stop 到 inactive；recover 3/3、lifecycle 3/3 PASS。2026-12-06 继续打通 late boot 自动拉起：`SERVICE_START_BOOT_LATE` + `services_monitor_poll()` 首次空闲轮询调用 `services_start_boot_late()`，SMP2 下 `service list` 直接见 `services=7 active=7 healthy=2`、`residentd active healthy pid=4`，autostart 3/3；SMP1 保持 `INACTIVE`，manual start 仍 `-3`。同日补孤儿 ZOMBIE 回收：`parent_pid=0` 的 residentd 线程退出后先标 `running_on=-2`，调度器切走后由同核空闲/调度路径释放 64KB 内核栈与残留 page_table；`stress` 40 轮 start/stop 连续 2 次 PASS（pid 5..45，超过 32 槽未耗尽，`No free process slot` 0 次，`ps` 无 residentd）。`gate64` PASS、`gate_p15` PASS、32 位 `make` exit 0、`check_docs` warns=0 errors=0。2026-12-06 继续补持久化启停配置：启用状态与默认启动策略写入 `/cfg/services.conf`，`/cfg` 挂载后加载；residentd 禁用后重启不再 late boot，重新启用后恢复；BOOT 服务禁用会停掉自身及依赖者，启用后恢复。`persist`/`corrupt`/`bootsvc` 三种双重重启探针 PASS，配置损坏整份回退默认；`gate64`、`gate_p15`、32 位构建、`check_docs` 全 PASS。证据 `docs/status/evidence-open06-residentd-2026-12-06/`、`docs/status/evidence-open06-resident-restart-2026-12-06/`、`docs/status/evidence-open06-resident-recovery-2026-12-06/`、`docs/status/evidence-open06-resident-autostart-2026-12-06/`、`docs/status/evidence-open06-resident-reap-2026-12-06/`、`docs/status/evidence-open06-services-config-2026-12-06/`。边界：文件轮询是最小数据链路，不是通用 daemon；自动启动发生在 shell/桌面首次空闲轮询，不是任何 UI 之前；`service disable` 已立即停当前 active 实例及其依赖者，重启后配置加载继续阻止 disabled 服务及依赖者启动，早 BOOT 服务在加载点前会短暂启动；32 位尚未接 `/cfg` 持久化；healthy 只表示已建槽并切 CR3，不表示第一条用户指令已执行；崩溃恢复只验证第 1 次退避；`parent_pid=0` 的孤儿 ZOMBIE 已回收并做 40 轮×2 压测，fork 子进程僵尸仍走父进程 waitpid；CPU 密集不 sleep 的用户 daemon 仍依赖用户态 IRQ 截获，通用跨核终止未设计。 2026-12-06 继续打通文件请求/响应数据链路：`residentd` 从 ticker 升级为 `/data/resident.in` -> `/data/resident.out` 最小 daemon，支持 `ping`/`status`/`events`/`echo:<text>`，请求消费后删除，`/data/residentd.log` 追加 start/heartbeat/req；`resident_data_probe.py` PASS，覆盖 fresh boot、同 boot stop->start（pid 4->5，日志追加第二个 start）与 QEMU reset 后 P3 日志保留、late 自启、再次 ping；调试中定位 AP per-CPU 内核栈 16KB 溢出到相邻 `pmm64`，导致 `free_pages=0` 与 `Failed to allocate stack`，扩到 64KB 后修复；证据 `docs/status/evidence-open06-resident-data-2026-12-06/`。2026-12-06 继续补底层语义：`SYS_LSEEK SEEK_END` 对 ext2 路径返回真实 `i_size`，查询与偏移回写分两次持锁并在回写前复核 fd desc/path；`SYS_RENAME` 接 `ext2_64_rename`，相对路径按 cwd 归一化；residentd 日志改用 `SEEK_END` 追加，达到 8192B 先 `residentd.log -> residentd.log.1` 轮转（rename 失败退化为 unlink 当前日志），并新增 `logfill:<n>` 诊断命令；`meminfo` 括号页数改为字节/4096。`resident_data_probe.py` 新增 `logstat`/`logfill` 轮转断言，连续 3 次 PASS（实测 `log=215 old=-1` 到 `log=1733 old=8211`，`ls /data` 见 `residentd.log.1`），`resident_service_probe lifecycle`、`gate64`、`gate_p15`、32 位 `make -B -j4`、`check_docs` 全 PASS；证据 `docs/status/evidence-open06-resident-lseek-rotate-2026-12-06/`。边界：`SEEK_END` 只支持 ext2 路径，管道/设备节点/已 unlink fd 返回 -1；`rename` 只走 ext2，不更新 VFS 内存树；轮转只保留一代 `.1`，rename 失败会丢弃当前日志；日志仍无 fsync、并发/认证；`logfill` 仅诊断用；调试期 `logfill:120` 曾出现偶发单行写失败，`log_line` 改为每次从 append offset 重写整行、最多 3 次，去掉 `residentd` 每请求的串口打印后，run41–run50 连续 10 次 `fail=0`；但随后 run56 出现轮转 `.1` 未生成、run58 出现 `SYS_LSEEK(SEEK_END)` 瞬时失败，给 `ext2_64_stat_ino` 补事务锁后 run61–run65 仍有 run64 `logstat` 请求被吞。最终 `read_request()` 改为读失败不删除请求文件、响应等待放宽到 15s，run71–run80 连续 10 次 PASS（每次初始 `logstat log=215 old=-1`、`logfill:120 filled 120 fail=0 err=0`、轮转后 `log=1733 old=8211`），`lifecycle`、`gate64`、`gate_p15`、32 位 `make -B -j4`、`check_docs` 全 PASS（`docs/status/evidence-open06-resident-probe-harden-2026-12-06/`）。底层 ext2 偶发失败未完全归因，按残余风险保留。
+ - `OPEN-06 64 位常驻用户态调度可行性 spike（子项）`：在 `process64_full.c` 增加 `resident64_spawn()`，用 `process64_create_suspended("residentd", ...)` 建 AP 专属内核线程，`set_parent_pid(0)` 防止入队改回发起核，`set_affinity(ap)` 后显式入队；线程入口 `hepu_exec("/bin/resident.elf")`，用户 ELF 每秒打印 tick 且不退出。SMP2 实测 `residentd pid=4 cpu=1`、用户 PID=100，shell 立即回提示符；随后 `hepu gui` 桌面输出 `[DESKTOP64] Desktop running with mouse support`、`gui active healthy`，同时 `[RESIDENT] tick 6/8/10/12/14` 持续输出。SMP1 明确 `refused: single CPU (no AP)` 且 shell 仍可用。`gate64`（UP/SMP2 shell + SMP2 desktop，KUnit 48/48）、`gate_p15`、32 位 `make`、`check_docs` 均通过。证据 `docs/status/evidence-open06-resident-2026-12-06/`。边界：当时 `g_current_user_proc`/`g_user_in_user_mode`/`g_user_saved_*` 与 `uproc_exec_stack` 仍是全局单例，只允许一个用户态上下文；`resident` 是调试命令，不是服务，无自动启动/停止/崩溃恢复；AP 线程被 `hepu_exec` 独占，未验证 fork/clone/信号/真实 daemon 数据链路。2026-12-06 已把这些返回现场按核拆分并验证 AP `resident` 与 BSP `logd` 并发，见 `docs/status/evidence-open06-percpu-2026-12-06/`；该调试命令随后已收敛为 residentd 服务，见本日 `OPEN-06 residentd 用户态 daemon 服务化（子项）`。
+ - `OPEN-06 gui 条件桌面后端（子项）`：`gui` 在 `services_start_boot()` 时（桌面尚未初始化）仍登记为 STUB；`desktop64_run()` 进入事件循环前设置 `g_gui64_running`/`g_gui64_heartbeat` 并调用 `services_gui_refresh()`，只有 `desktop64_gui_ready()` 为真才去掉 STUB、挂 `svc_gui_status()`、置 `HEALTHY`，描述改为 `Hepu Desktop compositor (kernel desktop, no daemon)`；主循环每轮递增 heartbeat。预桌面 shell 实测 `gui active stub`；SMP2 与 SMP1 桌面实测 `[SERVICES] gui active healthy`。`gate64`（UP/SMP2 shell + SMP2 desktop，KUnit 48/48）、`gate_p15` 与 32 位 `make` 均通过。证据 `docs/status/evidence-open06-gui-2026-12-06/`。边界：只证明事件循环已进入且心跳推进过一次，没有独立看门狗判断桌面冻结；不是用户态 daemon（`pid=0`）。
+ 
+diff --git a/kernel/arch/x86_64/ext2_64.c b/kernel/arch/x86_64/ext2_64.c
+index c26eb1a..0a1f1c0 100644
+--- a/kernel/arch/x86_64/ext2_64.c
++++ b/kernel/arch/x86_64/ext2_64.c
+@@ -3076,8 +3076,8 @@ const char *ext2_64_resolve_path(const char *path)
+  * 旧 fstat 两者恒为 0，于是加载 libc.so.6 时被误判为主程序已加载对象，
+  * 拿到主程序的 link_map → 版本检查报 "no version information available"，
+  * 符号查找报 undefined symbol: __libc_start_main。 */
+-int ext2_64_stat_ino(const char *path, uint32_t *size, uint8_t *isdir,
+-                     uint32_t *ino_out)
++static int ext2_64_stat_ino_inner(const char *path, uint32_t *size, uint8_t *isdir,
++                                 uint32_t *ino_out)
+ {
+     const char *rpath = ext2_64_resolve_path(path);
+     uint32_t ino = 0;
+@@ -3090,6 +3090,18 @@ int ext2_64_stat_ino(const char *path, uint32_t *size, uint8_t *isdir,
+     return 0;
+ }
+ 
++/* SB-14: stat 也是 lookup -> read_inode 两段读，必须与 create/delete/rename
++ * 的目录项读改写串行化；否则 AP 用户态 stat 可能撞上 BSP 正在改目录项，
++ * 偶发返回 -1（表现为 SEEK_END 临时失败）。 */
++int ext2_64_stat_ino(const char *path, uint32_t *size, uint8_t *isdir,
++                     uint32_t *ino_out)
++{
++    uint64_t fs_f = fs_lock_enter();
++    int r = ext2_64_stat_ino_inner(path, size, isdir, ino_out);
++    fs_lock_exit(fs_f);
++    return r;
++}
++
+ /* 取文件/目录属性：size=输出大小，isdir=1 目录 */
+ int ext2_64_stat(const char *path, uint32_t *size, uint8_t *isdir)
+ {
+diff --git a/tools/regress/resident_data_probe.py b/tools/regress/resident_data_probe.py
+index 3719463..e0e6400 100644
+--- a/tools/regress/resident_data_probe.py
++++ b/tools/regress/resident_data_probe.py
+@@ -38,7 +38,7 @@ def send_cmd(serial, cmd, timeout=15.0):
+     return wait_prompt(serial, m, timeout)
+ 
+ 
+-def wait_for(serial, cmd, needle, timeout=8.0):
++def wait_for(serial, cmd, needle, timeout=15.0):
+     end = time.time() + timeout
+     last = None
+     while time.time() < end:
+@@ -62,21 +62,49 @@ def wait_shell(serial, timeout=45, mark=None):
+     return False
+ 
+ 
++def service_resident_healthy(out):
++    return bool(out) and bool(re.search(r"residentd\s+active\s+healthy", out))
++
++
++def wait_resident_ping(serial, timeout=15.0):
++    """用实际 ping 响应判断新实例数据链路就绪。
++
++    串口上 AP 用户态输出与 BSP 服务日志会交叉，`[RESIDENT] start` 可能被
++    拆成 `[RES` + `[SERVICES] ...` + `IDENT] start`；精确文本不能作为就绪
++    判据。这里直接走 /data 请求/响应，避免把串口格式抖动误报成启动失败。"""
++    end = time.time() + timeout
++    while time.time() < end:
++        clear_output(serial)
++        out = send_cmd(serial, "write /data/resident.in ping", 5)
++        if out is not None and "Wrote " in out:
++            resp = wait_for(serial, "cat /data/resident.out", "pong tick=", timeout=3)
++            if resp is not None and "pong tick=" in resp:
++                return True
++        time.sleep(0.5)
++    return False
++
++
+ def ensure_resident(serial, mark=None, require_new=False):
+     """确保 residentd 已 active/healthy 且数据链路就绪。
+ 
+     require_new=True 时只看 mark 之后的串口（同 boot restart / reboot），
+-    避免把上一次启动的 ready/tick 当成新实例。"""
+-    region = serial.since(mark) if require_new else serial.text
++    避免把上一次启动的 ready/tick 当成新实例。新实例的判定不依赖串口文本，
++    而是 service list + 实际 ping：healthy 只表示槽位/用户上下文已建，不能
++    证明数据链路已跑起来。"""
+     if require_new:
+-        end = time.time() + 12
++        end = time.time() + 25
++        out = None
+         while time.time() < end:
+-            region = serial.since(mark)
+-            if "[RESIDENT] start" in region and "[RESIDENT] data link ready" in region:
++            out = send_cmd(serial, "service list", 5)
++            if service_resident_healthy(out):
+                 break
+-            time.sleep(0.2)
++            time.sleep(0.8)
+         else:
+-            raise RuntimeError("new residentd did not produce start/data ready after mark")
++            raise RuntimeError("new residentd not active healthy after mark: %r" % (out,))
++        if not wait_resident_ping(serial, 15):
++            raise RuntimeError("new residentd data link not ready (ping timeout)")
++        return
++    region = serial.text
+     out = send_cmd(serial, "service list")
+     if out is None:
+         raise RuntimeError("service list timeout")
+@@ -109,7 +137,13 @@ def parse_logstat(out):
+     return (int(m.group(1)), int(m.group(2))) if m else None
+ 
+ 
++def clear_output(serial):
++    """删除上一次响应，避免 wait_for 把旧 out 当成新请求的结果。"""
++    send_cmd(serial, "rm /data/resident.out", 5)
++
++
+ def request(serial, cmd, expect, work):
++    clear_output(serial)
+     out = send_cmd(serial, "write /data/resident.in " + cmd)
+     if out is None or "Wrote " not in out:
+         raise RuntimeError("write request %r failed: %r" % (cmd, out))
+@@ -155,6 +189,7 @@ def main():
+ 
+         # SEEK_END 语义：residentd 刚启动时 fd offset=0，旧占位实现会返回 0；
+         # logstat 用 lseek(fd,0,SEEK_END) 读 residentd.log，应返回真实字节数。
++        clear_output(serial)
+         stat0 = send_cmd(serial, "write /data/resident.in logstat")
+         if stat0 is None or "Wrote " not in stat0:
+             raise RuntimeError("logstat request write failed")
+@@ -173,6 +208,7 @@ def main():
+         fill = request(serial, "logfill:120", "filled 120 fail=0", args.workdir)
+         if "fail=0" not in fill:
+             raise RuntimeError("logfill reported write failures: %r" % (fill,))
++        clear_output(serial)
+         stat1 = send_cmd(serial, "write /data/resident.in logstat")
+         if stat1 is None or "Wrote " not in stat1:
+             raise RuntimeError("post-rotate logstat write failed")
+diff --git a/user/apps/resident/resident.c b/user/apps/resident/resident.c
+index bf0a9aa..0aef1c9 100644
+--- a/user/apps/resident/resident.c
++++ b/user/apps/resident/resident.c
+@@ -248,8 +248,10 @@ static int read_request(char *out, int cap)
+ 
+     long n = (long)sc6(SYS_READ, fd, (long)buf, sizeof(buf) - 1, 0, 0, 0);
+     sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+-    sc6(SYS_UNLINK, (long)PATH_REQ, 0, 0, 0, 0, 0);
++    /* 读失败/读空时保留请求文件，下一轮重试。旧实现无条件 unlink，会把
++     * ext2 瞬时读失败变成“请求被吞掉”，表现为 shell 一直等不到响应。 */
+     if (n <= 0) return 0;
++    sc6(SYS_UNLINK, (long)PATH_REQ, 0, 0, 0, 0, 0);
+ 
+     buf[n] = 0;
+     trim(buf);
+@@ -430,9 +432,8 @@ int main(void)
+ 
+         char req[REQ_MAX];
+         if (data_ready && read_request(req, sizeof(req))) {
+-            puts("[RESIDENT] request ");
+-            puts(req);
+-            puts("\n");
++            /* 请求明细已写 /data/residentd.log；不再逐条打印到串口，
++             * 避免 AP 用户态输出与 BSP shell 的 cat/提示符交叉。 */
+             handle_request(req, tick, data_ready);
+         }
+     }

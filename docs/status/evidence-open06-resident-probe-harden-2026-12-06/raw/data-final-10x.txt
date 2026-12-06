@@ -1,0 +1,42 @@
+final image: /tmp/hepu64_statlock2.img (kernel 1350488, resident 10160)
+smp=2; probe resident_data_probe.py
+--- run71 ---
+before:  cat /data/resident.outlog=215 old=-1
+logfill:  cat /data/resident.outfilled 120 fail=0 err=0
+after:  cat /data/resident.outlog=1733 old=8211
+--- run72 ---
+before:  cat /data/resident.outlog=215 old=-1
+logfill:  cat /data/resident.outfilled 120 fail=0 err=0
+after:  cat /data/resident.outlog=1733 old=8211
+--- run73 ---
+before:  cat /data/resident.outlog=215 old=-1
+logfill:  cat /data/resident.outfilled 120 fail=0 err=0
+after:  cat /data/resident.outlog=1733 old=8211
+--- run74 ---
+before:  cat /data/resident.outlog=215 old=-1
+logfill:  cat /data/resident.outfilled 120 fail=0 err=0
+after:  cat /data/resident.outlog=1733 old=8211
+--- run75 ---
+before:  cat /data/resident.outlog=215 old=-1
+logfill:  cat /data/resident.outfilled 120 fail=0 err=0
+after:  cat /data/resident.outlog=1733 old=8211
+--- run76 ---
+before:  cat /data/resident.outlog=215 old=-1
+logfill:  cat /data/resident.outfilled 120 fail=0 err=0
+after:  cat /data/resident.outlog=1733 old=8211
+--- run77 ---
+before:  cat /data/resident.outlog=215 old=-1
+logfill:  cat /data/resident.outfilled 120 fail=0 err=0
+after:  cat /data/resident.outlog=1733 old=8211
+--- run78 ---
+before:  cat /data/resident.outlog=215 old=-1
+logfill:  cat /data/resident.outfilled 120 fail=0 err=0
+after:  cat /data/resident.outlog=1733 old=8211
+--- run79 ---
+before:  cat /data/resident.outlog=215 old=-1
+logfill:  cat /data/resident.outfilled 120 fail=0 err=0
+after:  cat /data/resident.outlog=1733 old=8211
+--- run80 ---
+before:  cat /data/resident.outlog=215 old=-1
+logfill:  cat /data/resident.outfilled 120 fail=0 err=0
+after:  cat /data/resident.outlog=1733 old=8211

@@ -1,0 +1,11 @@
+=== run56 ===
+RESIDENT-DATA: FAIL: residentd.log.1 not created by rotation: (1733, -1)
+hepu@os:~$  cat /data/resident.outfilled 120 fail=0 err=0
+hepu@os:~$  cat /data/resident.outlog=1733 old=-1
+=== run58 ===
+hepu@os:~$  cat /data/resident.outfilled 120 fail=1 err=2
+ cat /data/resident.outfilled 120 fail=1 err=2
+=== run64 ===
+RESIDENT-DATA: FAIL: logstat did not return log/old sizes: ' cat /data/resident.out\rcat: /data/resident.out: No such file or empty\r\nhepu@os:~$ '
+diagnosis: read_request() unlinked /data/resident.in even when SYS_READ<=0;
+ext2_64_read_file transient -1 became a permanently lost request.

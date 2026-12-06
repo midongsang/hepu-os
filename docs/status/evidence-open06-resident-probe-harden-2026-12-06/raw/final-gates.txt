@@ -1,0 +1,14 @@
+=== lifecycle ===
+RESIDENT-SERVICE: PASS (start/stop/restart/stop, shell alive)
+=== gate64 ===
+GATE64-DESKTOP smp=2: PASS
+GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)
+=== gate_p15 ===
+HEPU_ROOT: 106/57344 files (0.0% non-contiguous), 6416/57344 blocks
+P15: PASS (cfg persistence + data write + fsck --fix + accounts/group registry + host e2fsck)
+=== build32 ===
+rc=0
+
+build_v250/hepu-kernel.bin 4098689
+=== check_docs ===
+warns=0 errors=0

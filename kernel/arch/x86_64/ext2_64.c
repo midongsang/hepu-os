@@ -3076,8 +3076,8 @@ const char *ext2_64_resolve_path(const char *path)
  * 旧 fstat 两者恒为 0，于是加载 libc.so.6 时被误判为主程序已加载对象，
  * 拿到主程序的 link_map → 版本检查报 "no version information available"，
  * 符号查找报 undefined symbol: __libc_start_main。 */
-int ext2_64_stat_ino(const char *path, uint32_t *size, uint8_t *isdir,
-                     uint32_t *ino_out)
+static int ext2_64_stat_ino_inner(const char *path, uint32_t *size, uint8_t *isdir,
+                                 uint32_t *ino_out)
 {
     const char *rpath = ext2_64_resolve_path(path);
     uint32_t ino = 0;
@@ -3088,6 +3088,18 @@ int ext2_64_stat_ino(const char *path, uint32_t *size, uint8_t *isdir,
     if (isdir) *isdir = (inode.i_mode & 0x4000) ? 1 : 0;
     if (ino_out) *ino_out = ino;
     return 0;
+}
+
+/* SB-14: stat 也是 lookup -> read_inode 两段读，必须与 create/delete/rename
+ * 的目录项读改写串行化；否则 AP 用户态 stat 可能撞上 BSP 正在改目录项，
+ * 偶发返回 -1（表现为 SEEK_END 临时失败）。 */
+int ext2_64_stat_ino(const char *path, uint32_t *size, uint8_t *isdir,
+                     uint32_t *ino_out)
+{
+    uint64_t fs_f = fs_lock_enter();
+    int r = ext2_64_stat_ino_inner(path, size, isdir, ino_out);
+    fs_lock_exit(fs_f);
+    return r;
 }
 
 /* 取文件/目录属性：size=输出大小，isdir=1 目录 */

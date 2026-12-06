@@ -1,0 +1,783 @@
+===== failure run10 =====
+===== failure run24 =====
+RESIDENT-DATA: FAIL: SEEK_END returned no log size: (-1, -1)
+---- service status ----
+ service status residentd
+  residentd  active  healthy  enabled=1 restarts=0 pid=4
+  desc= AP userland resident daemon: /data request->response, log, boot deps=0
+hepu@os:~$ 
+ ps
+=== running medium apps ===
+  • idle1
+  • kbeat
+  • khouse
+  • kstat
+  • residentd
+(enter hepu hep dev on viewfull process detail)
+hepu@os:~$ 
+---- serial tail ----
+m_user: invalid user address 0x...
+kernel   write ret=- (expect -1)
+
+[SECURITY] copy_from_user: invalid user address 0x...
+unmapped write ret=- (expect -1, no crash)
+
+SEC-TEST DONE
+
+
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/clone_test.elf rc=-2
+ -> not found
+[REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+[USER64] exec: read 6080 bytes
+[USER64] exec: entry=0x00000000400000F0
+[ELF64] Loading ELF64: entry=0x400000F0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x4B9, memsz=0x7A0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002AA3000)
+PID PPID STATE PRI PAGES NAME
+
+0 0 RUN 0 0 idle
+
+901 0 RUN 0 0 idle1
+
+1 0 READY 0 4 kbeat
+
+2 0 READY 2 4 khouse
+
+3 0 READY 3 4 kstat
+
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 5744 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x3
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x400, memsz=0x400
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[UPROC] stack readback q=0x2AA6C78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002AA3000)
+
+pid=100 uid=0 euid=0 gid=0 egid=0
+
+clock_gettime ret=0 sec=1796582414 nsec=0
+
+OK
+
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=000007E9 bytes=007E9000 w=00000780 h=00000438
+[GFXDB] backend equivalence PASS lfb=0xEB919DC5 mirror=0xEB919DC5
+
+
+[INIT] serial shell (pre-desktop) entered
+
+HepuOS 64-bit Shell v1.0
+Type 'help' for commands.
+[DBG] kbd_irq=0x3
+[SERVICES] start late boot service ...
+[SERVICES] start: residentd
+[PROC64] Created process: residentd (pid=4, prio=2)
+[RESIDENT] spawn pid=0x4 cpu=0x1
+[RESIDENT] launching user ELF on AP
+[USER64] exec: /bin/resident.elf
+[USER64] exec: read 10312 bytes
+[USER64] exec: entry=0x0000000040000610
+[ELF64] Loading ELF64: entry=0x40000610, phdr=0x2
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x152F, memsz=0x1534
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/resident.elf (PID=100, entry=0x0000000040000610)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/resident.elf (CR3=0x0000000002AA3000)
+[SERVICES] started: residentd (healthy)
+[RESIDENT] start
+
+[SERVICES] late boot services started: 1
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ [DHCP64] Sending Discover...
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ [RESIDENT] data link ready
+
+ service list
+[SVC] services=7 active=7 healthy=2
+  network  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  audio  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  wifi  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  bluetooth  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  gui  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  residentd  active  healthy  enabled=1 restarts=0 pid=4
+  heartbeat  active  healthy  enabled=1 restarts=0 pid=1
+hepu@os:~$ [MEMPRESS] level=0x0 free=0x3C450000
+[RESIDENT] tick 2
+
+[RESIDENT] tick 4
+
+ service list
+[SVC] services=7 active=7 healthy=2
+  network  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  audio  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  wifi  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  bluetooth  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  gui  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  residentd  active  healthy  enabled=1 restarts=0 pid=4
+  heartbeat  active  healthy  enabled=1 restarts=0 pid=1
+hepu@os:~$  write /data/resident.in ping
+Wrote 4 bytes to /data/resident.in
+hepu@os:~$  cat /data/resident.out
+cat: /data/resident.out: No such file or empty
+hepu@os:~$  cat /data/resident.out
+cat: /data/resident.out: No such file or empty
+hepu@os:~$  cat /data/resident.out
+cat: /data/resident.out: No such file or empty
+hepu@os:~$ [RESIDENT] request ping
+
+ cat /data/resident.out
+pong tick=5
+
+hepu@os:~$  write /data/resident.in status
+Wrote 6 bytes to /data/resident.in
+hepu@os:~$  cat /data/resident.out
+pong tick=5
+
+hepu@os:~$  cat /data/resident.out
+pong tick=5
+
+hepu@os:~$ [RESIDENT] tick 6
+
+[RESIDENT] request status
+
+ cat /data/resident.out
+status tick=6 data=ok
+
+hepu@os:~$  write /data/resident.in events
+Wrote 6 bytes to /data/resident.in
+hepu@os:~$  cat /data/resident.out
+status tick=6 data=ok
+
+hepu@os:~$  cat /data/resident.out
+status tick=6 data=ok
+
+hepu@os:~$ [RESIDENT] request events
+
+ cat /data/resident.out
+events lines=35
+
+hepu@os:~$  write /data/resident.in echo:hello
+Wrote 10 bytes to /data/resident.in
+hepu@os:~$  cat /data/resident.out
+events lines=35
+
+hepu@os:~$  cat /data/resident.out
+events lines=35
+
+hepu@os:~$ [RESIDENT] tick 8
+
+[RESIDENT] request echo:hello
+
+ cat /data/resident.out
+hello
+
+hepu@os:~$  write /data/resident.in logstat
+Wrote 7 bytes to /data/resident.in
+hepu@os:~$  cat /data/resident.out
+hello
+
+hepu@os:~$  cat /data/resident.out
+hello
+
+hepu@os:~$  cat /data/resident.out
+[RESIDENT] request logstat
+
+hello
+
+hepu@os:~$  cat /data/resident.out
+log=-1 old=-1
+
+hepu@os:~$  service status residentd
+  residentd  active  healthy  enabled=1 restarts=0 pid=4
+  desc= AP userland resident daemon: /data request->response, log, boot deps=0
+hepu@os:~$  ps
+=== running medium apps ===
+  • idle1
+  • kbeat
+  • khouse
+  • kstat
+  • residentd
+(enter hepu hep dev on viewfull process detail)
+hepu@os:~$ 
+===== failure run27 =====
+RESIDENT-DATA: FAIL: response for 'logfill:120' missing 'filled 120 fail=0': ' cat /data/resident.out\rlog=215 old=-1\r\n\r\nhepu@os:~$ '
+---- service status ----
+ service status residentd
+  residentd  active  healthy  enabled=1 restarts=0 pid=4
+  desc= AP userland resident daemon: /data request->response, log, boot deps=0
+hepu@os:~$ 
+ ps
+=== running medium apps ===
+  ��� idle1
+  ��� kbeat
+  ��� khouse
+  • kstat
+  ��� residentd
+(enter hepu hep dev on viewfull process detail)
+hepu@os:~$ 
+---- serial tail ----
+ created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002AA3000)
+PID PPID STATE PRI PAGES NAME
+
+0 0 RUN 0 0 idle
+
+901 0 RUN 0 0 idle1
+
+1 0 READY 0 4 kbeat
+
+2 0 READY 2 4 khouse
+
+3 0 READY 3 4 kstat
+
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 5744 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x3
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x400, memsz=0x400
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[UPROC] stack readback q=0x2AA6C78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002AA3000)
+
+pid=100 uid=0 euid=0 gid=0 egid=0
+
+clock_gettime ret=0 sec=1796582476 nsec=0
+
+OK
+
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=000007E9 bytes=007E9000 w=00000780 h=00000438
+[GFXDB] backend equivalence PASS lfb=0xEB919DC5 mirror=0xEB919DC5
+
+
+[INIT] serial shell (pre-desktop) entered
+
+HepuOS 64-bit Shell v1.0
+Type 'help' for commands.
+[DBG] kbd_irq=0x3
+[SERVICES] start late boot service ...
+[SERVICES] start: residentd
+[PROC64] Created process: residentd (pid=4, prio=2)
+[RESIDENT] spawn pid=0x4 cpu=0x1
+[RESIDENT] launching user ELF on AP
+[USER64] exec: /bin/resident.elf
+[USER64] exec: read 10312 bytes
+[USER64] exec: entry=0x0000000040000610
+[ELF64] Loading ELF64: entry=0x40000610, phdr=0x2
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x152F, memsz=0x1534
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/resident.elf (PID=100, entry=0x0000000040000610)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/resident.elf (CR3=0x0000000002AA3000)
+[RESIDENT] start[SERVICES] started: residentd (healthy)
+
+
+[SERVICES] late boot services started: 1
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ [DHCP64] Sending Discover...
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ [RESIDENT] data link ready
+
+ service list
+[SVC] services=7 active=7 healthy=2
+  network  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  audio  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  wifi  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  bluetooth  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  gui  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  residentd  active  healthy  enabled=1 restarts=0 pid=4
+  heartbeat  active  healthy  enabled=1 restarts=0 pid=1
+hepu@os:~$ [MEMPRESS] level=0x0 free=0x3C450000
+[RESIDENT] tick 2
+
+[RESIDENT] tick 4
+
+ service list
+[SVC] services=7 active=7 healthy=2
+  network  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  audio  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  wifi  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  bluetooth  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  gui  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  residentd  active  healthy  enabled=1 restarts=0 pid=4
+  heartbeat  active  healthy  enabled=1 restarts=0 pid=1
+hepu@os:~$  write /data/resident.in ping
+Wrote 4 bytes to /data/resident.in
+hepu@os:~$  cat /data/resident.out
+cat: /data/resident.out: No such file or empty
+hepu@os:~$  cat /data/resident.out
+cat: /data/resident.out: No such file or empty
+hepu@os:~$  cat /data/resident.out
+cat: /data/resident.out: No such file or empty
+hepu@os:~$ [RESIDENT] request ping
+
+ cat /data/resident.out
+pong tick=5
+
+hepu@os:~$  write /data/resident.in status
+Wrote 6 bytes to /data/resident.in
+hepu@os:~$  cat /data/resident.out
+pong tick=5
+
+hepu@os:~$  cat /data/resident.out
+pong tick=5
+
+hepu@os:~$ [RESIDENT] tick 6
+
+[RESIDENT] request status
+
+ cat /data/resident.out
+status tick=6 data=ok
+
+hepu@os:~$  write /data/resident.in events
+Wrote 6 bytes to /data/resident.in
+hepu@os:~$  cat /data/resident.out
+status tick=6 data=ok
+
+hepu@os:~$  cat /data/resident.out
+status tick=6 data=ok
+
+hepu@os:~$ [RESIDENT] request events
+
+ cat /data/resident.out
+events lines=35
+
+hepu@os:~$  write /data/resident.in echo:hello
+Wrote 10 bytes to /data/resident.in
+hepu@os:~$  cat /data/resident.out
+events lines=35
+
+hepu@os:~$  cat /data/resident.out
+events lines=35
+
+hepu@os:~$ [RESIDENT] tick 8
+
+[RESIDENT] request echo:hello
+
+ cat /data/resident.out
+hello
+
+hepu@os:~$  write /data/resident.in logstat
+Wrote 7 bytes to /data/resident.in
+hepu@os:~$  cat /data/resident.out
+hello
+
+hepu@os:~$  cat /data/resident.out
+hello
+
+hepu@os:~$ [RESIDENT] request logstat
+
+ cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  write /data/resident.in logfill:120
+Wrote 11 bytes to /data/resident.in
+hepu@os:~$  cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$ [RESIDENT] tick 10
+
+ cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$ [RESIDENT] tick 12
+
+ cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  cat /data/resident.out
+[RESIDENT] tick 14
+
+log=215 old=-1
+
+hepu@os:~$  cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$ [RESIDENT] tick 16
+
+ cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  cat /data/resident.out
+log=215 old=-1
+
+hepu@os:~$  service status residentd
+  residentd  active  healthy  enabled=1 restarts=0 pid=4
+  desc= AP userland resident daemon: /data request->response, log, boot deps=0
+hepu@os:~$  ps
+=== running medium apps ===
+  ��� idle1
+  ��� kbeat
+  ��� khouse
+  • kstat
+  ��� residentd
+(enter hepu hep dev on viewfull process detail)
+hepu@os:~$ 
+===== failure run28 =====
+RESIDENT-DATA: FAIL: response for 'status' missing 'status tick=': None
+---- service status ----
+ service status residentd
+  residentd  active  healthy  enabled=1 restarts=0 pid=4
+  desc= AP userland resident daemon: /data request->response, log, boot deps=0
+hepu@os:~$ 
+ ps
+=== running medium apps ===
+  • idle1
+  ��� kbeat
+  • khouse
+  • kstat
+  • residentd
+(enter hepu hep dev on viewfull process detail)
+hepu@os:~$ 
+---- serial tail ----
+r mode
+[UPROC] exec path=/bin/hello.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+[USER64] exec: read 6088 bytes
+[USER64] exec: entry=0x0000000040000320
+[ELF64] Loading ELF64: entry=0x40000320, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x580, memsz=0x580
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000320)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/sec_test.elf (CR3=0x0000000002AA3000)
+SEC-OK valid user write
+
+valid    write ret=24 (expect 24)
+
+[SECURITY] copy_from_user: invalid user address 0x...
+kernel   write ret=- (expect -1)
+
+[SECURITY] copy_from_user: invalid user address 0x...
+unmapped write ret=- (expect -1, no crash)
+
+SEC-TEST DONE
+
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/clone_test.elf rc=-2
+ -> not found
+[REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+[USER64] exec: read 6080 bytes
+[USER64] exec: entry=0x00000000400000F0
+[ELF64] Loading ELF64: entry=0x400000F0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x4B9, memsz=0x7A0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002AA3000)
+PID PPID STATE PRI PAGES NAME
+
+0 0 RUN 0 0 idle
+
+901 0 RUN 0 0 idle1
+
+1 0 READY 0 4 kbeat
+
+2 0 READY 2 4 khouse
+
+3 0 READY 3 4 kstat
+
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 5744 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x3
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x400, memsz=0x400
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[UPROC] stack readback q=0x2AA6C78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002AA3000)
+
+pid=100 uid=0 euid=0 gid=0 egid=0
+
+clock_gettime ret=0 sec=1796582497 nsec=0
+
+OK
+
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=000007E9 bytes=007E9000 w=00000780 h=00000438
+[GFXDB] backend equivalence PASS lfb=0xEB919DC5 mirror=0xEB919DC5
+
+
+[INIT] serial shell (pre-desktop) entered
+
+HepuOS 64-bit Shell v1.0
+Type 'help' for commands.
+[DBG] kbd_irq=0x3
+[SERVICES] start late boot service ...
+[SERVICES] start: residentd
+[PROC64] Created process: residentd (pid=4, prio=2)
+[RESIDENT] spawn pid=0x4 cpu=0x1
+[RESIDENT] launching user ELF on AP
+[USER64] exec: /bin/resident.elf
+[USER64] exec: read 10312 bytes
+[USER64] exec: entry=0x0000000040000610
+[ELF64] Loading ELF64: entry=0x40000610, phdr=0x2
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x152F, memsz=0x1534
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/resident.elf (PID=100, entry=0x0000000040000610)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/resident.elf (CR3=0x0000000002AA3000)
+[RESIDENT] start
+
+[SERVICES] started: residentd (healthy)
+[SERVICES] late boot services started: 1
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ [DHCP64] Sending Discover...
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ [RESIDENT] data link ready
+
+ service list
+[SVC] services=7 active=7 healthy=2
+  network  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  audio  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  wifi  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  bluetooth  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  gui  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  residentd  active  healthy  enabled=1 restarts=0 pid=4
+  heartbeat  active  healthy  enabled=1 restarts=0 pid=1
+hepu@os:~$ [MEMPRESS] level=0x0 free=0x3C450000
+[RESIDENT] tick 2
+
+[RESIDENT] tick 4
+
+ service list
+[SVC] services=7 active=7 healthy=2
+  network  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  audio  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  wifi  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  bluetooth  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  gui  active  stub  enabled=1 restarts=0 pid=0
+    (stub: no real daemon/process, state machine only)
+  residentd  active  healthy  enabled=1 restarts=0 pid=4
+  heartbeat  active  healthy  enabled=1 restarts=0 pid=1
+hepu@os:~$  write /data/resident.in ping
+Wrote 4 bytes to /data/resident.in
+hepu@os:~$  cat /data/resident.out
+cat: /data/resident.out: No such file or empty
+hepu@os:~$  cat /data/resident.out
+cat: /data/resident.out: No such file or empty
+hepu@os:~$ [RESIDENT] request ping
+
+ cat /data/resident.out
+pong tick=5
+
+hepu@os:~$  write /data/resident.in status
+Wrote 6 bytes to /data/resident.in
+hepu@os:~$  cat /data/resident.out
+pong tick=5
+
+hepu@os:~$  cat /data/resident.out
+pong tick=5
+
+hepu@os:~$ [RESIDENT] tick 6
+
+ cat /data/resident.out
+[RESIDENT] request ponsg tick=5
+t
+atush
+
+epu@os:~$
+ [RESIDENT] tick 8
+
+[RESIDENT] tick 10
+
+[RESIDENT] tick 12
+
+[RESIDENT] tick 14
+
+[RESIDENT] tick 16
+
+[RESIDENT] tick 18
+
+[RESIDENT] tick 20
+
+ service status residentd
+  residentd  active  healthy  enabled=1 restarts=0 pid=4
+  desc= AP userland resident daemon: /data request->response, log, boot deps=0
+hepu@os:~$  ps
+=== running medium apps ===
+  • idle1
+  ��� kbeat
+  • khouse
+  • kstat
+  • residentd
+(enter hepu hep dev on viewfull process detail)
+hepu@os:~$ 
