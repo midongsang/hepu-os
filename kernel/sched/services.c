@@ -44,6 +44,9 @@ void crash_ctx_snapshot_for_restart(uint32_t pid)
 #define SVC_BACKOFF_MAX_SHIFT    3
 
 static service_t services[SERVICE_MAX];
+/* 注册时的默认启动策略。用并行数组而不是扩 service_t：
+ * service_t 布局被 shell/状态拷贝依赖，扩结构会踩栈上 32 项快照。 */
+static service_start_t service_default_policy[SERVICE_MAX];
 static int service_count = 0;
 static int services_initialized = 0;
 
@@ -111,6 +114,7 @@ int services_register(service_def_t *def)
             memset(&services[i], 0, sizeof(service_t));
             services[i].used = 1;
             memcpy(&services[i].def, def, sizeof(service_def_t));
+            service_default_policy[i] = def->start_policy;
             services[i].state = SERVICE_INACTIVE;
             services[i].health = def->stub ? HEALTH_STUB : HEALTH_UNKNOWN;
             service_count++;
@@ -239,6 +243,18 @@ static int svc_topo_order(int *order, int max_out)
     return count;
 }
 
+/* boot 自动启动时，依赖被 disable 的服务不再拉起。
+ * 手动 service start 也会被 services_start 的 disabled 守卫拦住；
+ * 要恢复启动，先 service enable。 */
+static int svc_all_deps_enabled(service_t *svc)
+{
+    for (int i = 0; i < svc->def.dep_count; i++) {
+        service_t *dep = find_service(svc->def.depends[i]);
+        if (dep && !dep->def.enabled) return 0;
+    }
+    return 1;
+}
+
 int services_start(const char *name)
 {
     service_t *svc = find_service(name);
@@ -248,6 +264,12 @@ int services_start(const char *name)
     }
     if (svc->state == SERVICE_ACTIVE || svc->state == SERVICE_ACTIVATING) {
         return 0;
+    }
+    /* disable 是跨重启的硬开关：依赖递归/manual start 都不能绕开。
+     * 要恢复启动，先 service enable。 */
+    if (!svc->def.enabled) {
+        vga_printf("[SERVICES] start refused: %s disabled\n", name);
+        return -1;
     }
 
     /* 依赖必须已注册：缺依赖明确报错并记事件，不静默跳过。 */
@@ -412,10 +434,8 @@ int services_enable(const char *name)
     service_t *svc = find_service(name);
     if (!svc) return -1;
     svc->def.enabled = 1;
-    /* residentd 的默认策略是 late boot；disable 会把它改成 MANUAL，
-     * enable 不能把它错误地恢复成早于 process64_init 的 BOOT。 */
-    svc->def.start_policy = (strcmp(svc->def.name, "residentd") == 0)
-                            ? SERVICE_START_BOOT_LATE : SERVICE_START_BOOT;
+    svc->def.start_policy = service_default_policy[svc - services];
+    (void)services_save_config();
     return 0;
 }
 
@@ -425,7 +445,266 @@ int services_disable(const char *name)
     if (!svc) return -1;
     svc->def.enabled = 0;
     svc->def.start_policy = SERVICE_START_MANUAL;
+    (void)services_save_config();
     return 0;
+}
+
+/* ============================================================================
+ * /cfg/services.conf：启停策略持久化
+ *
+ * 格式（纯文本，一行一项）：
+ *   # HepuOS service policy v1: <name> <enabled 0|1> <boot|late|demand|manual>
+ *   residentd 0 late
+ *
+ * 设计边界：
+ * - 只持久化 "是否启用 + 默认启动策略"，不持久化当前运行态。
+ *   service stop/start 仍是本 boot 的运行时动作；enable/disable 才跨重启。
+ * - 加载点在 /cfg 挂载之后、late boot 首次轮询之前。此时早启动的 BOOT
+ *   服务已经跑过；加载后会把 disabled 服务及其依赖者停掉，保证当前 boot
+ *   末态一致。由于 services_start_boot 仍早于本加载点，BOOT 服务每次启动
+ *   会先按默认短暂启动一次，再由这里停掉；不是加载前就跳过。
+ * - 文件缺失 = 使用注册默认；文件格式错误 = 整份拒绝并回退默认，不半套用。
+ * - 写入先写 .tmp，再替换正式文件；掉电窗口内最多留下 tmp，正式文件缺失
+ *   时下一 boot 回退默认，不会把半截配置当成有效配置。
+ * ========================================================================== */
+/* 服务是否直接或间接依赖一个被 disable 的服务。用于配置加载后
+ * 把早 BOOT 阶段已经拉起的依赖者也停掉，避免 active 却缺依赖。 */
+static int svc_depends_on_disabled(service_t *svc, int depth)
+{
+    if (depth > SERVICE_MAX) return 1;
+    for (int i = 0; i < svc->def.dep_count; i++) {
+        service_t *dep = find_service(svc->def.depends[i]);
+        if (!dep) continue;
+        if (!dep->def.enabled) return 1;
+        if (svc_depends_on_disabled(dep, depth + 1)) return 1;
+    }
+    return 0;
+}
+
+#define SVC_CFG_PATH "/cfg/services.conf"
+#define SVC_CFG_TMP  "/cfg/services.conf.tmp"
+#define SVC_CFG_MAX  4096
+
+#ifdef HEPU_KERNEL_64
+extern int ext2_64_read_file(const char *path, uint8_t *buffer, uint32_t max_size);
+extern int ext2_64_write_file(const char *path, const uint8_t *data, uint32_t size);
+extern int ext2_64_delete_file(const char *path);
+extern int ext2_64_rename(const char *oldpath, const char *newpath);
+
+static const char *svc_policy_name(service_start_t policy)
+{
+    switch (policy) {
+    case SERVICE_START_BOOT:      return "boot";
+    case SERVICE_START_BOOT_LATE: return "late";
+    case SERVICE_START_DEMAND:    return "demand";
+    case SERVICE_START_MANUAL:    return "manual";
+    default:                      return "manual";
+    }
+}
+
+static int svc_policy_parse(const char *text, service_start_t *policy)
+{
+    if (strcmp(text, "boot") == 0)   { *policy = SERVICE_START_BOOT; return 0; }
+    if (strcmp(text, "late") == 0)   { *policy = SERVICE_START_BOOT_LATE; return 0; }
+    if (strcmp(text, "demand") == 0) { *policy = SERVICE_START_DEMAND; return 0; }
+    if (strcmp(text, "manual") == 0) { *policy = SERVICE_START_MANUAL; return 0; }
+    return -1;
+}
+
+static char *svc_cfg_trim(char *s)
+{
+    while (*s == ' ' || *s == '\t') s++;
+    char *end = s + strlen(s);
+    while (end > s && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r')) end--;
+    *end = 0;
+    return s;
+}
+
+/* 从一个已 trim 的行里取下一个空格分隔 token；会就地写 \0。 */
+static char *svc_cfg_token(char **cursor)
+{
+    char *s = *cursor;
+    while (*s == ' ' || *s == '\t') s++;
+    if (!*s) { *cursor = s; return 0; }
+    char *tok = s;
+    while (*s && *s != ' ' && *s != '\t') s++;
+    if (*s) *s++ = 0;
+    *cursor = s;
+    return tok;
+}
+
+static int svc_cfg_append(char *buf, int *len, const char *text)
+{
+    int n = (int)strlen(text);
+    if (*len + n >= SVC_CFG_MAX) return -1;
+    memcpy(buf + *len, text, n);
+    *len += n;
+    buf[*len] = 0;
+    return 0;
+}
+#endif
+
+int services_save_config(void)
+{
+#ifdef HEPU_KERNEL_64
+    char buf[SVC_CFG_MAX];
+    int len = 0;
+    buf[0] = 0;
+    const char *header =
+        "# HepuOS service policy v1: <name> <enabled 0|1> <boot|late|demand|manual>\n";
+    if (svc_cfg_append(buf, &len, header) != 0) return -1;
+
+    for (int i = 0; i < SERVICE_MAX; i++) {
+        if (!services[i].used) continue;
+        service_start_t policy = services[i].def.enabled
+            ? services[i].def.start_policy
+            : service_default_policy[i];
+        if (svc_cfg_append(buf, &len, services[i].def.name) != 0 ||
+            svc_cfg_append(buf, &len, services[i].def.enabled ? " 1 " : " 0 ") != 0 ||
+            svc_cfg_append(buf, &len, svc_policy_name(policy)) != 0 ||
+            svc_cfg_append(buf, &len, "\n") != 0) {
+            return -1;
+        }
+    }
+
+    (void)ext2_64_delete_file(SVC_CFG_TMP);
+    int w = ext2_64_write_file(SVC_CFG_TMP, (const uint8_t *)buf, (uint32_t)len);
+    if (w <= 0) {
+        vga_puts("[SERVICES] config save: write tmp failed\n");
+        return -1;
+    }
+
+    /* 目标存在时 rename 会返回冲突；先删再换。掉电窗口内最多丢正式文件，
+     * 下一 boot 走默认，不会读到半截内容。 */
+    (void)ext2_64_delete_file(SVC_CFG_PATH);
+    if (ext2_64_rename(SVC_CFG_TMP, SVC_CFG_PATH) != 0) {
+        int w2 = ext2_64_write_file(SVC_CFG_PATH, (const uint8_t *)buf, (uint32_t)len);
+        (void)ext2_64_delete_file(SVC_CFG_TMP);
+        if (w2 <= 0) {
+            vga_puts("[SERVICES] config save: rename/write final failed\n");
+            return -1;
+        }
+    }
+    vga_printf("[SERVICES] config saved: %d bytes\n", len);
+    return 0;
+#else
+    /* 32 位主线尚未接 /cfg 持久化；启停只在本 boot 生效。 */
+    return 0;
+#endif
+}
+
+int services_load_config(void)
+{
+#ifdef HEPU_KERNEL_64
+    uint8_t file[SVC_CFG_MAX];
+    int n = ext2_64_read_file(SVC_CFG_PATH, file, sizeof(file) - 1);
+    if (n <= 0) {
+        vga_puts("[SERVICES] config: defaults (no /cfg/services.conf)\n");
+        return 1;
+    }
+    if (n >= (int)sizeof(file) - 1) {
+        vga_puts("[SERVICES] config invalid: too large, defaults kept\n");
+        return -1;
+    }
+    file[n] = 0;
+
+    typedef struct {
+        int index;
+        int enabled;
+        service_start_t policy;
+    } cfg_entry_t;
+    cfg_entry_t entries[SERVICE_MAX];
+    int entry_count = 0;
+    int invalid = 0;
+
+    char *p = (char *)file;
+    while (*p) {
+        char *line = p;
+        while (*p && *p != '\n') p++;
+        if (*p) *p++ = 0;
+        line = svc_cfg_trim(line);
+        if (!*line || *line == '#') continue;
+
+        char *name = svc_cfg_token(&line);
+        char *enabled_text = svc_cfg_token(&line);
+        char *policy_text = svc_cfg_token(&line);
+        char *extra = svc_cfg_token(&line);
+        if (!name || !enabled_text || !policy_text || extra) {
+            invalid = 1;
+            break;
+        }
+
+        int enabled;
+        if (strcmp(enabled_text, "1") == 0 || strcmp(enabled_text, "on") == 0) enabled = 1;
+        else if (strcmp(enabled_text, "0") == 0 || strcmp(enabled_text, "off") == 0) enabled = 0;
+        else { invalid = 1; break; }
+
+        service_start_t policy;
+        if (svc_policy_parse(policy_text, &policy) != 0) {
+            invalid = 1;
+            break;
+        }
+
+        service_t *svc = find_service(name);
+        if (!svc) {
+            /* 旧配置里可能有已删除的服务；忽略这一项，不阻断其余配置。 */
+            vga_printf("[SERVICES] config: unknown service %s (ignored)\n", name);
+            continue;
+        }
+
+        /* residentd 依赖 process64_init；不允许配置文件把它拉回早 BOOT。 */
+        if (strcmp(svc->def.name, "residentd") == 0 &&
+            policy == SERVICE_START_BOOT) {
+            invalid = 1;
+            break;
+        }
+
+        int idx = (int)(svc - services);
+        int slot = -1;
+        for (int k = 0; k < entry_count; k++) {
+            if (entries[k].index == idx) { slot = k; break; }
+        }
+        if (slot < 0) {
+            slot = entry_count++;
+            entries[slot].index = idx;
+        }
+        entries[slot].enabled = enabled;
+        entries[slot].policy = policy;
+    }
+
+    if (invalid) {
+        vga_puts("[SERVICES] config invalid: syntax/policy error, defaults kept\n");
+        return -1;
+    }
+
+    /* 先落持久化字段；早 BOOT 服务已在 services_start_boot 跑过，
+     * 下面再按新 enabled 停掉 disabled 服务及依赖者。
+     * late 服务会在 services_start_boot_late 的首轮按新 enabled 过滤。 */
+    for (int k = 0; k < entry_count; k++) {
+        service_t *svc = &services[entries[k].index];
+        svc->def.enabled = entries[k].enabled;
+        svc->def.start_policy = entries[k].policy;
+    }
+
+    /* 早 BOOT 服务在配置加载前已经启动；disable 要在本 boot 末态也生效，
+     * 否则 service list 会看到 enabled=0 但 active 的矛盾状态。
+     * 逆序停止（依赖者先停），与 services_stop_all 的顺序一致。 */
+    for (int i = SERVICE_MAX - 1; i >= 0; i--) {
+        if (!services[i].used || services[i].state != SERVICE_ACTIVE) continue;
+        int must_stop = !services[i].def.enabled ||
+                        svc_depends_on_disabled(&services[i], 0);
+        if (!must_stop) continue;
+        int rc = services_stop(services[i].def.name);
+        vga_printf("[SERVICES] config stop: %s rc=%d\n",
+                   services[i].def.name, rc);
+    }
+
+    vga_printf("[SERVICES] config loaded: %d entries\n", entry_count);
+    return 0;
+#else
+    (void)0;
+    return 0;
+#endif
 }
 
 int services_is_active(const char *name)
@@ -987,6 +1266,11 @@ int services_start_boot(void)
         if (bad[i]) continue;
         if (!services[i].def.enabled ||
             services[i].def.start_policy != SERVICE_START_BOOT) continue;
+        if (!svc_all_deps_enabled(&services[i])) {
+            vga_printf("[SERVICES] boot skip: %s dependency disabled\n",
+                       services[i].def.name);
+            continue;
+        }
         if (services_start(services[i].def.name) == 0) started++;
     }
 

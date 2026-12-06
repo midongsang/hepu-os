@@ -798,6 +798,13 @@ void x86_64_kernel_main(void)
             }
         }
 
+        /* OPEN-06: /cfg 挂载后再加载服务启停策略。
+         * services_start_boot 在很早的启动序列跑过；加载后会把 disabled
+         * 服务及依赖者停掉，保证当前 boot 末态一致。late boot 还没首次
+         * 轮询，residentd 的 enabled 会在这里生效。 */
+        extern int services_load_config(void);
+        (void)services_load_config();
+
 
 
     }
