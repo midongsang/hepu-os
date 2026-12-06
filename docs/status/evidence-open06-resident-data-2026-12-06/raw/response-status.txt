@@ -1,0 +1,3 @@
+ cat /data/resident.outstatus tick=6 data=ok
+
+hepu@os:~$ 

@@ -1,0 +1,1 @@
+RESIDENT-SERVICE: PASS (start/stop/restart/stop, shell alive)

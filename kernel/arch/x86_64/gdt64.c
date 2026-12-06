@@ -62,9 +62,14 @@ static gdt_entry64_t gdt64[GDT_ENTRIES] __attribute__((aligned(16)));
 static gdt_ptr_t gdt64_ptr;
 
 /* 每个核独立的内核栈, 供该核 TSS 的 rsp0 使用。
- * 16KB * 16 核 = 256KB, 全在 .bss 里, 不进镜像文件。
- * BSP 仍用 kernel_stack_top 那一块(另有 64KB), 这里 0 号槽只是兜底。 */
-#define PER_CPU_KSTACK_SIZE 16384
+ * 64KB * 16 核 = 1MB, 全在 .bss 里, 不进镜像文件。
+ * BSP 仍用 kernel_stack_top 那一块(另有 64KB), 这里 0 号槽只是兜底。
+ *
+ * 原为 16KB：AP residentd 在 ext2 写入 + 串口输出路径上实测把栈写穿到
+ * 链接器紧邻其前的 pmm64 管理结构，free_pages/total_pages 被清零，之后
+ * 连 8 页内核栈和用户页表都分配失败。扩到 64KB 后 pmm 统计恢复，
+ * stop->start 与 reboot 数据链路均通过。 */
+#define PER_CPU_KSTACK_SIZE 65536
 static uint8_t per_cpu_kstack[MAX_CPUS][PER_CPU_KSTACK_SIZE] __attribute__((aligned(16)));
 
 /* 核 i 的 TSS 选择子 */

@@ -1,0 +1,27 @@
+ meminfo=== Memory Information ===
+Physical Memory:
+  Total:  1023 MB (1073610752 pages)
+  Used:   59 MB (62451712 pages)
+  Free:   964 MB (1011159040 pages)
+  Usage:  5%
+Kernel Heap (KHEAP):
+  Total:  32768 KB
+  Used:   662 KB
+  Alloc:  923  Free:   538
+Block Cache:  29 slots (116 KB)
+Pressure:    level=0 reclaim=0
+[SWAP] swap file created
+[SWAP] ready (2MB, 512 slots)
+Swap:        0/512 pages, swapped_out=0
+             fail=0 slotfull=0 skipped=0 level=0 cursor=0x0
+
+Kernel Heap:
+  Size:   256 KB
+  Allocator: first-fit (linked list)
+
+System:
+  Page Size: 4096 bytes
+  Processes: 6
+  Drivers:   8 registered, 8 active
+==========================
+hepu@os:~$ 

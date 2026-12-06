@@ -1,0 +1,3 @@
+ cat /data/resident.outpong tick=5
+
+hepu@os:~$ 

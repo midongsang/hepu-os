@@ -1,0 +1,3 @@
+ cat /data/resident.outhello
+
+hepu@os:~$ 
