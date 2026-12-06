@@ -64,6 +64,7 @@ extern uint32_t sys_game_minesweeper(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_service_register(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_service_lookup(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_socketcall(uint32_t, uint32_t, uint32_t, uint32_t);  /* V6.69 */
+extern uint32_t sys_event_log_pull(uint32_t, uint32_t, uint32_t, uint32_t); /* OPEN-05 */
 
 /* 文件系统系统调用 */
 extern uint32_t sys_open(uint32_t, uint32_t, uint32_t, uint32_t);
@@ -249,6 +250,7 @@ static syscall_fn_t syscall_table[SYS_MAX] = {
     [SYS_SOCKETCALL]     = sys_socketcall,   /* V6.69: Linux socketcall多路复用 */
     [SYS_SERVICE_REGISTER] = sys_service_register,
     [SYS_SERVICE_LOOKUP]   = sys_service_lookup,
+    [SYS_EVENT_LOG_PULL]   = sys_event_log_pull,   /* OPEN-05: 32 位事件环/日期 */
     [SYS_SET_PASSWORD]     = sys_set_password,
     [SYS_VERIFY_PASSWORD]  = sys_verify_password,
     [SYS_SWITCH_USER]      = sys_switch_user,

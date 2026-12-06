@@ -229,6 +229,9 @@ void shell_execute(char *cmd)
         cmd_ls();
     } else if (strcmp(cmd, "hug") == 0) {
         cmd_hug(args);
+    } else if (strcmp(cmd, "logd") == 0) {   /* OPEN-05: 32 位事件日志 worker */
+        extern int cmd_run_auto(const char *);
+        cmd_run_auto("logd32.elf");
     } else if (strcmp(cmd, "run") == 0) {
         cmd_run(args);
     } else if (strcmp(cmd, "gfx") == 0) {

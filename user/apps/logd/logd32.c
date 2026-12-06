@@ -1,0 +1,327 @@
+/* ============================================================================
+ * Hepu OS - logd32（OPEN-05，32 位非驻留事件日志 worker）
+ *
+ * 32 位原生 ELF，入口放在 0x20000000（binfmt_elf 据此标记 compat_abi=0，
+ * 不走 Linux 号表翻译和 /app /data 沙箱），直接调用 HEPU 号系统调用。
+ *
+ * 单次执行：RTC 日期 -> 读 .cursor -> SYS_EVENT_LOG_PULL 拉游标之后的条目
+ * -> 读旧日志、内存拼接、整文件写回 /var/log/hepu/YYYY-MM-DD.log
+ * -> 游标落盘后 exit(0)。不是常驻 daemon；由 shell/验收脚本周期拉起。
+ * ========================================================================== */
+#include <stdint.h>
+#include <stddef.h>
+
+#define SYS_EXIT             5
+#define SYS_OPEN             8
+#define SYS_READ             9
+#define SYS_WRITE            10
+#define SYS_CLOSE            11
+#define SYS_UNLINK           27
+#define SYS_MKDIR            29
+#define SYS_EVENT_LOG_PULL   233
+
+#define O_RDONLY 0x00
+#define O_WRONLY 0x01
+#define O_CREAT  0x40
+#define O_APPEND 0x08
+
+#define LOGD32_MAX_PULL 16
+#define LOGD32_NEW_BUF  4096
+
+/* 必须与 32 位内核 event_log_entry_t 同布局（i386：uint64_t 4 字节对齐）。
+ * 64 位镜像是 192 字节，这里 184 字节；不能共用 64 位 ABI 结构。 */
+typedef struct {
+    uint32_t seq;
+    uint64_t tick;
+    uint8_t  level;
+    uint8_t  source_len;
+    uint16_t reserved;
+    uint32_t pid;
+    uint32_t code;
+    char     source[16];
+    char     msg[144];
+} ev32_t;
+
+typedef char ev32_size_check[(sizeof(ev32_t) == 184) ? 1 : -1];
+
+static inline uint32_t sc1(uint32_t n, uint32_t a)
+{
+    uint32_t r;
+    __asm__ volatile("int $0x80" : "=a"(r) : "a"(n), "b"(a) : "memory");
+    return r;
+}
+
+static inline uint32_t sc2(uint32_t n, uint32_t a, uint32_t b)
+{
+    uint32_t r;
+    __asm__ volatile("int $0x80" : "=a"(r) : "a"(n), "b"(a), "c"(b) : "memory");
+    return r;
+}
+
+static inline uint32_t sc3(uint32_t n, uint32_t a, uint32_t b, uint32_t c)
+{
+    uint32_t r;
+    __asm__ volatile("int $0x80" : "=a"(r) : "a"(n), "b"(a), "c"(b), "d"(c) : "memory");
+    return r;
+}
+
+static inline uint32_t sc4(uint32_t n, uint32_t a, uint32_t b, uint32_t c, uint32_t d)
+{
+    uint32_t r;
+    __asm__ volatile("int $0x80" : "=a"(r) : "a"(n), "b"(a), "c"(b), "d"(c), "S"(d) : "memory");
+    return r;
+}
+
+static int l_open(const char *p, int flags)
+{
+    return (int)sc3(SYS_OPEN, (uint32_t)p, (uint32_t)flags, 0);
+}
+static int l_close(int fd) { return (int)sc1(SYS_CLOSE, (uint32_t)fd); }
+static int l_read(int fd, void *b, int n) { return (int)sc3(SYS_READ, (uint32_t)fd, (uint32_t)b, (uint32_t)n); }
+static int l_write(int fd, const void *b, int n) { return (int)sc3(SYS_WRITE, (uint32_t)fd, (uint32_t)b, (uint32_t)n); }
+static int l_mkdir(const char *p) { return (int)sc2(SYS_MKDIR, (uint32_t)p, 0); }
+static int l_unlink(const char *p) { return (int)sc1(SYS_UNLINK, (uint32_t)p); }
+
+static void out(const char *s)
+{
+    while (*s) l_write(1, s++, 1);
+}
+
+static void out_dec(uint32_t v)
+{
+    char b[12]; int i = 0;
+    if (v == 0) { l_write(1, "0", 1); return; }
+    while (v && i < 12) { b[i++] = (char)('0' + v % 10); v /= 10; }
+    while (i > 0) l_write(1, &b[--i], 1);
+}
+
+static const char *level_name(uint8_t lv)
+{
+    switch (lv) {
+        case 0: return "DEBUG";
+        case 1: return "INFO";
+        case 2: return "WARN";
+        case 3: return "ERROR";
+        case 4: return "FATAL";
+        default: return "?";
+    }
+}
+
+/* ---- 手工行拼接：不依赖 libc/变参 ---- */
+static int l_puts(char *d, int cap, int pos, const char *s)
+{
+    while (*s && pos + 1 < cap) d[pos++] = *s++;
+    return pos;
+}
+
+static int l_dec(char *d, int cap, int pos, uint32_t v, int width)
+{
+    char b[12]; int i = 0;
+    if (v == 0) b[i++] = '0';
+    while (v && i < 12) { b[i++] = (char)('0' + v % 10); v /= 10; }
+    int digits = i;
+    while (digits < width && pos + 1 < cap) { d[pos++] = '0'; digits++; }
+    while (i > 0 && pos + 1 < cap) d[pos++] = b[--i];
+    return pos;
+}
+
+static int l_hex(char *d, int cap, int pos, uint32_t v)
+{
+    static const char h[] = "0123456789abcdef";
+    char b[8]; int i = 0;
+    if (v == 0) b[i++] = '0';
+    while (v && i < 8) { b[i++] = h[v & 0xF]; v >>= 4; }
+    int digits = i;
+    while (digits < 8 && pos + 1 < cap) { d[pos++] = '0'; digits++; }
+    while (i > 0 && pos + 1 < cap) d[pos++] = b[--i];
+    return pos;
+}
+
+static int l_str_pad(char *d, int cap, int pos, const char *s, int w)
+{
+    int n = 0;
+    while (s[n] && n < w) { if (pos + 1 < cap) d[pos++] = s[n]; n++; }
+    while (n < w) { if (pos + 1 < cap) d[pos++] = ' '; n++; }
+    return pos;
+}
+
+static int read_whole(const char *path, unsigned char *buf, int cap)
+{
+    int fd = l_open(path, O_RDONLY);
+    if (fd < 0) return 0;
+    int total = 0;
+    for (;;) {
+        int r = l_read(fd, buf + total, cap - total);
+        if (r <= 0) break;
+        total += r;
+        if (total >= cap) break;
+    }
+    l_close(fd);
+    return total;
+}
+
+static int append_whole(const char *path, const unsigned char *buf, int len)
+{
+    int fd = l_open(path, O_WRONLY | O_APPEND | O_CREAT);
+    if (fd < 0) return -1;
+    int off = 0;
+    while (off < len) {
+        int w = l_write(fd, buf + off, len - off);
+        if (w <= 0) { l_close(fd); return -1; }
+        off += w;
+    }
+    l_close(fd);
+    return len;
+}
+
+static uint32_t read_cursor(const char *path)
+{
+    unsigned char b[16];
+    int n = read_whole(path, b, sizeof(b) - 1);
+    if (n <= 0) return 0;
+    b[n] = 0;
+    uint32_t v = 0;
+    for (int i = 0; i < n; i++) {
+        if (b[i] < '0' || b[i] > '9') break;
+        v = v * 10u + (uint32_t)(b[i] - '0');
+    }
+    return v;
+}
+
+static int write_cursor(const char *path, uint32_t seq)
+{
+    /* 游标是覆盖写，不是追加：先删旧文件，避免短数字覆盖长数字留下尾巴。 */
+    l_unlink(path);
+    char b[12]; int i = 0;
+    if (seq == 0) b[i++] = '0';
+    while (seq && i < 12) { b[i++] = (char)('0' + seq % 10); seq /= 10; }
+    char rev[12]; int j = 0;
+    while (i > 0) rev[j++] = b[--i];
+    return append_whole(path, (const unsigned char *)rev, j);
+}
+
+static ev32_t g_entries[LOGD32_MAX_PULL];
+static unsigned char g_new[LOGD32_NEW_BUF];
+static char g_line[220];
+
+int main(void)
+{
+    uint32_t tm[6] = { 0, 0, 0, 0, 0, 0 };
+    int date_rc = (int)sc2(SYS_EVENT_LOG_PULL, 1, (uint32_t)tm);
+
+    l_mkdir("/var");
+    l_mkdir("/var/log");
+    l_mkdir("/var/log/hepu");
+
+    char dated[40];
+    int p = 0;
+    p = l_puts(dated, sizeof(dated), p, "/var/log/hepu/");
+    if (date_rc == 0 && tm[0] > 1970) {
+        p = l_dec(dated, sizeof(dated), p, tm[0], 4);
+        dated[p++] = '-';
+        p = l_dec(dated, sizeof(dated), p, tm[1], 2);
+        dated[p++] = '-';
+        p = l_dec(dated, sizeof(dated), p, tm[2], 2);
+        dated[p++] = '.';
+        dated[p++] = 'l'; dated[p++] = 'o'; dated[p++] = 'g'; dated[p] = 0;
+    } else {
+        l_puts(dated, sizeof(dated), p, "unknown.log");
+    }
+
+    const char *cursor_path = "/var/log/hepu/.cursor";
+    uint32_t after = read_cursor(cursor_path);
+
+    /* 流式追加：每批最多 16 条，写成功后才推进游标；继续拉直到环里没有
+     * 更新条目。这样单次启动可以把当前环全部落盘，不受 4KB 旧文件缓冲限制。
+     * 游标按批推进，掉电最多重放最后一批（at-least-once）。 */
+    int total_n = 0, total_bytes = 0, batches = 0, failed = 0;
+    uint32_t from = after;
+
+    /* 序号每次启动从 1 重计，日志里会出现跨启动重复 seq；游标为 0 说明
+     * 这是本次启动的首批消费，先写一行会话头把两次启动分开。 */
+    if (after == 0) {
+        char head[96];
+        int hp = 0;
+        hp = l_puts(head, sizeof(head), hp, "# boot ");
+        hp = l_dec(head, sizeof(head), hp, tm[0], 4);
+        head[hp++] = '-';
+        hp = l_dec(head, sizeof(head), hp, tm[1], 2);
+        head[hp++] = '-';
+        hp = l_dec(head, sizeof(head), hp, tm[2], 2);
+        head[hp++] = ' ';
+        hp = l_dec(head, sizeof(head), hp, tm[3], 2);
+        head[hp++] = ':';
+        hp = l_dec(head, sizeof(head), hp, tm[4], 2);
+        head[hp++] = ':';
+        hp = l_dec(head, sizeof(head), hp, tm[5], 2);
+        head[hp++] = '\n';
+        int hw = append_whole(dated, (const unsigned char *)head, hp);
+        if (hw <= 0) failed = 1;
+        else total_bytes += hw;
+    }
+    for (;;) {
+        int n = (int)sc4(SYS_EVENT_LOG_PULL, 0, after, (uint32_t)g_entries, LOGD32_MAX_PULL);
+        if (n <= 0) break;
+
+        int new_len = 0;
+        uint32_t last = after;
+        for (int i = 0; i < n; i++) {
+            last = g_entries[i].seq;
+            int q = 0;
+            q = l_dec(g_line, sizeof(g_line), q, g_entries[i].seq, 8);
+            g_line[q++] = ' ';
+            q = l_hex(g_line, sizeof(g_line), q, (uint32_t)(g_entries[i].tick >> 32));
+            q = l_hex(g_line, sizeof(g_line), q, (uint32_t)(g_entries[i].tick & 0xFFFFFFFFu));
+            g_line[q++] = ' ';
+            q = l_str_pad(g_line, sizeof(g_line), q, level_name(g_entries[i].level), 5);
+            g_line[q++] = ' ';
+            q = l_str_pad(g_line, sizeof(g_line), q, g_entries[i].source, 12);
+            g_line[q++] = ' ';
+            q = l_puts(g_line, sizeof(g_line), q, "pid=");
+            q = l_dec(g_line, sizeof(g_line), q, g_entries[i].pid, 0);
+            g_line[q++] = ' ';
+            q = l_puts(g_line, sizeof(g_line), q, "code=");
+            q = l_dec(g_line, sizeof(g_line), q, g_entries[i].code, 0);
+            g_line[q++] = ' ';
+            q = l_puts(g_line, sizeof(g_line), q, g_entries[i].msg);
+            g_line[q++] = '\n';
+
+            if (new_len + q > LOGD32_NEW_BUF) break;
+            for (int k = 0; k < q; k++) g_new[new_len++] = (unsigned char)g_line[k];
+        }
+
+        int w = append_whole(dated, g_new, new_len);
+        if (w <= 0) { failed = 1; break; }
+        total_bytes += w;
+        total_n += n;
+        batches++;
+        after = last;
+        if (write_cursor(cursor_path, after) <= 0) { failed = 1; break; }
+        if (n < LOGD32_MAX_PULL) break;
+    }
+
+    out("[LOGD32] consumed=");
+    out_dec((uint32_t)total_n);
+    out(" batches=");
+    out_dec((uint32_t)batches);
+    out(" path=");
+    out(dated);
+    out(" bytes=");
+    out_dec((uint32_t)total_bytes);
+    out(" from=");
+    out_dec(from);
+    out(" after=");
+    out_dec(after);
+    out(" failed=");
+    out_dec((uint32_t)failed);
+    out(" date_rc=");
+    out_dec((uint32_t)(date_rc == 0 ? 1 : 0));
+    out("\n");
+    return 0;
+}
+
+void _start(void)
+{
+    sc1(SYS_EXIT, (uint32_t)main());
+    for (;;) { }
+}

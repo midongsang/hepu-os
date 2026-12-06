@@ -134,6 +134,42 @@ static const char *path_first_component(const char *path, char *buf, int buflen)
     return path;
 }
 
+/* 由 vnode 的 parent 链重建绝对路径，供 MAC 等按完整路径做客体匹配。
+ * 未挂到根下的临时节点（如 shell fwrite 构造的 tmp_node）按 name 直接
+ * 视作绝对路径；根节点返回 "/"。 */
+int vfs_node_path(vfs_node_t *node, char *out, int cap)
+{
+    if (!node || !out || cap < 2) return -1;
+
+    if (!node->parent) {
+        if (strcmp(node->name, "/") == 0) {
+            out[0] = '/'; out[1] = '\0';
+            return 0;
+        }
+        int n = 0;
+        if (node->name[0] != '/' && n < cap - 1) out[n++] = '/';
+        for (int i = 0; node->name[i] && n < cap - 1; i++) out[n++] = node->name[i];
+        out[n] = '\0';
+        return 0;
+    }
+
+    char parent[VFS_MAX_PATH];
+    if (vfs_node_path(node->parent, parent, sizeof(parent)) != 0) return -1;
+    int n = (int)strlen(parent);
+    if (n <= 0) { parent[0] = '/'; parent[1] = '\0'; n = 1; }
+    if (n > 1) {
+        if (n + 1 >= cap) return -1;
+        for (int i = 0; i < n; i++) out[i] = parent[i];
+        out[n++] = '/';
+    } else {
+        out[0] = '/';
+        n = 1;
+    }
+    for (int i = 0; node->name[i] && n < cap - 1; i++) out[n++] = node->name[i];
+    out[n] = '\0';
+    return 0;
+}
+
 void vfs_init(void)
 {
     if (vfs_root) return;   /* 幂等：可能被 vfs_find 的兜底重入 */

@@ -116,11 +116,16 @@ int ext2_path_unlink(const char *path)
 /* ext2 VFS写核心: kbuf 为内核缓冲 (内部通道 / 用户包装暂存共用) */
 int ext2_vfs_write_core(vfs_node_t *node, uint32_t offset, const void *kbuf, uint32_t size)
 {
-    /* V4.18-E63: MAC 写检查——subject=当前进程名, object=文件名 */
+    /* V4.18-E63: MAC 写检查——subject=当前进程名, object=完整路径 */
     {
         extern process_t *current;
         extern int mac_check(const char *, const char *, uint32_t);
-        if (mac_check(current ? current->name : "kernel", node->name, MAC_PERM_W) != 0) {
+        char macpath[VFS_MAX_PATH];
+        if (vfs_node_path(node, macpath, sizeof(macpath)) != 0) {
+            strncpy(macpath, node->name, sizeof(macpath) - 1);
+            macpath[sizeof(macpath) - 1] = '\0';
+        }
+        if (mac_check(current ? current->name : "kernel", macpath, MAC_PERM_W) != 0) {
             return -3;   /* EACCES */
         }
     }

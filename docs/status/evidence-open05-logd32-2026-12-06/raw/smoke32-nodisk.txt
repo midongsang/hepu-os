@@ -1,0 +1,5 @@
+=== no-disk ===
+serial=1 initrd=1 net=1 desk=1 fault=0 lines=831
+ext2_mounted=0 ext2_nodisk=1
+ktest_result=PASS ktest=1 fail_suites=0 fail_cases=0 skip_cases=6 p3_skip=2
+p3-security: passed=0 failed=0 skipped=2
