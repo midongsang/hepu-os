@@ -9,6 +9,8 @@
   desktop:   start 后执行 `hepu gui`，BSP 桌面拉起 /bin/logd.elf 并退出，
              同时 AP resident 继续 tick，验证两个用户态上下文并发。
   autostart: 不手工 start，验证 late boot 监督已自动拉起 residentd。
+  stress:    连续 start/stop 超过 32 个 process64 槽，验证孤儿 ZOMBIE
+             被回收；默认 40 轮，可用 RESIDENT_STRESS_CYCLES 覆盖。
   recover:   start 后 kill 用户 PID，监督器必须检测 liveness lost、退避
              重建成新线程并重新 tick，随后 stop 仍可收口。
   refuse:    `--smp 1` 下 service start 必须明确 -3，shell 仍可用。
@@ -44,7 +46,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--img", required=True)
     ap.add_argument("--smp", type=int, default=2)
-    ap.add_argument("--mode", choices=("lifecycle", "desktop", "recover", "refuse", "autostart"),
+    ap.add_argument("--mode", choices=("lifecycle", "desktop", "recover", "refuse", "autostart", "stress"),
                     required=True)
     ap.add_argument("--workdir", required=True)
     args = ap.parse_args()
@@ -116,6 +118,52 @@ def main():
             if alive is None or "shell-alive" not in alive:
                 raise RuntimeError("shell not responsive after autostart stop")
             print("RESIDENT-SERVICE: PASS (late boot autostart + stop, shell alive)")
+            return 0
+
+        if args.mode == "stress":
+            cycles = int(os.environ.get("RESIDENT_STRESS_CYCLES", "40"))
+            if cycles < 33:
+                raise RuntimeError("stress cycles must exceed 32 process64 slots")
+            for i in range(1, cycles + 1):
+                tick_before = serial.text.count("[RESIDENT] tick")
+                start = send_cmd(serial, "service start residentd", 25)
+                if start is None:
+                    raise RuntimeError("stress cycle %d start timeout" % i)
+                if "No free process slot" in start:
+                    raise RuntimeError("process64 slots exhausted at cycle %d" % i)
+                status = send_cmd(serial, "service status residentd")
+                if status is None or "residentd  active  healthy" not in status:
+                    raise RuntimeError("stress cycle %d not active/healthy" % i)
+                end = time.time() + 5
+                while time.time() < end and serial.text.count("[RESIDENT] tick") < tick_before + 1:
+                    time.sleep(0.1)
+                if serial.text.count("[RESIDENT] tick") < tick_before + 1:
+                    raise RuntimeError("stress cycle %d produced no tick" % i)
+                stop = send_cmd(serial, "service stop residentd", 20)
+                if stop is None or "[SVC] stop residentd: ok" not in stop:
+                    raise RuntimeError("stress cycle %d stop failed" % i)
+                stopped = send_cmd(serial, "service status residentd")
+                if stopped is None or "residentd  inactive  unknown" not in stopped:
+                    raise RuntimeError("stress cycle %d not inactive" % i)
+                if i % 10 == 0:
+                    print("stress: %d/%d cycles" % (i, cycles))
+            time.sleep(0.5)
+            ps = send_cmd(serial, "ps")
+            if ps is None or "residentd" in ps:
+                raise RuntimeError("orphan residentd still visible in ps after stress")
+            with open(os.path.join(args.workdir, "stress-ps.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write(ps)
+            final = send_cmd(serial, "service start residentd", 25)
+            if final is None:
+                raise RuntimeError("final start after stress timed out")
+            fstatus = send_cmd(serial, "service status residentd")
+            if fstatus is None or "residentd  active  healthy" not in fstatus:
+                raise RuntimeError("no free slot for final start after stress")
+            fstop = send_cmd(serial, "service stop residentd", 20)
+            if fstop is None or "[SVC] stop residentd: ok" not in fstop:
+                raise RuntimeError("final stop after stress failed")
+            print("RESIDENT-SERVICE: PASS (%d start/stop cycles, no slot exhaustion)" % cycles)
             return 0
 
         if args.mode == "refuse":

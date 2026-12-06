@@ -1112,6 +1112,11 @@ void services_monitor_poll(void)
     /* late boot 服务依赖 AP/进程管理器，等 shell/桌面进入空闲轮询后再拉起，
      * 避免在 process64_init 刚返回、用户内存分配尚不可用的窗口里首启失败。 */
     services_start_boot_late();
+#ifdef HEPU_KERNEL_64
+    /* BSP 上没有定时器调度入口，孤儿僵尸在这里顺手回收；AP 由
+     * process64_schedule() 入口回收。32 位没有 process64。 */
+    { extern int process64_reap_orphans(void); (void)process64_reap_orphans(); }
+#endif
     services_monitor_tick();
 }
 

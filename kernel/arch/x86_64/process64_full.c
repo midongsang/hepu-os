@@ -201,6 +201,7 @@ static volatile int per_cpu_current_idx[16];  /* 16 = MAX_CPUS */
 static int g_cpu_idle_idx[16];
 static int g_ap_sched_ready = 0;
 static void proc_bind_cpu_idles(void);
+static int proc_reap_orphans_locked(uint32_t cpu);
 static int proc_is_cpu_idle(const process_t *p)
 {
     /* pid=0 是 BSP 的 idle —— 它承载的正是桌面主循环, 同样不能入就绪队列:
@@ -923,6 +924,62 @@ static void sched_lock_release(uint64_t f)
     if (f & 0x200ULL) __asm__ volatile("sti" ::: "memory");  /* 只恢复调用方原本的 IF */
 }
 
+/* 回收 parent_pid=0 的孤儿 ZOMBIE。
+ *
+ * residentd 的 AP 内核线程在用户 ELF 退出后会自摘成 ZOMBIE；它没有父进程，
+ * 不会被 waitpid 回收。若只置 ZOMBIE 不释放，32 个 process64 槽会被历次
+ * 重启/恢复逐次耗尽。这里由「拥有该 PCB 的 CPU」在自己的调度上下文里回收：
+ *   - running_on==-2：线程还在退出/切走路径上，不能释放它的内核栈；
+ *   - running_on==-1：已经不在任何核上执行，可以安全释放；
+ *   - cpu_id 必须等于当前核，避免 BSP 去释放 AP 仍在使用的栈；
+ *   - 当前核的 current slot 和 idle 永远跳过。
+ * 调用方必须持有 g_sched_lock。 */
+static int proc_reap_orphans_locked(uint32_t cpu)
+{
+    extern void pmm64_free_pages(uint64_t phys_addr, size_t count);
+    int reaped = 0;
+    if (cpu >= 16) return 0;
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        process_t *p = &processes[i];
+        if (p->state != PROC_STATE_ZOMBIE) continue;
+        if (p->parent_pid != 0) continue;
+        if (p->running_on != -1) continue;
+        if (p->cpu_id != (int)cpu) continue;
+        if (i == per_cpu_current_idx[cpu]) continue;
+        if (proc_is_cpu_idle(p)) continue;
+
+        if (p->page_table) {
+            pmm64_free_page((uint64_t)p->page_table);
+            p->page_table = 0;
+        }
+        if (p->stack) {
+            size_t pages = p->stack_size / 4096;
+            if (pages) pmm64_free_pages((uint64_t)p->stack, pages);
+            p->stack = 0;
+        }
+        p->state = PROC_STATE_UNUSED;
+        p->pid = -1;
+        p->stack_size = 0;
+        p->mem_pages = 0;
+        p->parent_pid = 0;
+        p->running_on = -1;
+        p->name[0] = 0;
+        reaped++;
+    }
+    return reaped;
+}
+
+/* 供 shell/服务监督的空闲路径主动回收本核孤儿僵尸；AP 的定时器调度也会
+ * 在 process64_schedule() 入口调用同一逻辑。 */
+int process64_reap_orphans(void)
+{
+    if (!process_initialized) return 0;
+    extern uint32_t smp_get_current_cpu(void);
+    uint64_t f = sched_lock_acquire();
+    int n = proc_reap_orphans_locked(smp_get_current_cpu());
+    sched_lock_release(f);
+    return n;
+}
 
 int process64_schedule(void)
 {
@@ -933,6 +990,9 @@ int process64_schedule(void)
     uint32_t cur_cpu = smp_get_current_cpu();
 
     uint64_t sched_iflags = sched_lock_acquire();
+
+    /* 先回收本核孤儿僵尸，避免 residentd 反复重启把 32 个槽耗尽。 */
+    (void)proc_reap_orphans_locked(cur_cpu);
 
     scheduler_ticks++;
 
@@ -1526,7 +1586,11 @@ int process64_set_zombie_current(int code)
         processes[idx].state = PROC_STATE_ZOMBIE;
         processes[idx].exit_code = code;
         if (!is_fork_child) {
-            processes[idx].running_on = -1;   /* waitpid 以 ZOMBIE+running_on<0 判定可回收 */
+            /* parent_pid=0 的孤儿没有 waitpid 回收者。先标 -2，表示仍在
+             * 退出/切走路径上；调度器真正切走它后改成 -1，下一次本核调度
+             * 再释放内核栈/page_table。直接标 -1 会让另一条路径提前释放
+             * 仍在使用的栈。 */
+            processes[idx].running_on = -2;
             { extern void user_process_fork_release(int pid);
               user_process_fork_release(processes[idx].pid); }
         }
