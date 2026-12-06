@@ -11,7 +11,7 @@ GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)
 === desktop-only rerun ===
 GATE64-DESKTOP smp=2: PASS
 
-=== transient failures (same build, earlier full runs) ===
+=== transient full-run failures (pre- and post-64-bit cursor reset) ===
 /tmp/gate64-open05.log:GATE64-SHELL smp=1: PASS
 /tmp/gate64-open05.log:GATE64: FAIL: swap_test failed
 /tmp/gate64-open05.log:[SWAP] FAIL 600 pages data intact = 0 (want 1)

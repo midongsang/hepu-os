@@ -1,21 +1,35 @@
-== git diff --stat (pre-commit) ==
- Makefile                                   | 15 ++++++++++++-
- docs/design/EVENT_LOG_AND_SERVICE_LAYER.md |  2 +-
- docs/planning/NEXT_ACTIONS_2026-12-03.md   |  2 +-
- docs/planning/P1_ROUTE_2026-12-02.md       |  2 +-
- docs/status/OPEN_BUGS.md                   |  2 +-
- docs/status/SYSTEM_TOOLS.md                |  2 +-
- kernel/arch/x86/kernel.c                   | 10 +++++++++
- kernel/arch/x86/syscall.c                  |  2 ++
- kernel/fs/ext2.c                           |  9 ++++++--
- kernel/fs/ext2_dir.c                       |  9 ++++++--
- kernel/fs/vfs.c                            | 36 ++++++++++++++++++++++++++++++
- kernel/include/vfs.h                       |  2 ++
- kernel/kernel_main_64.c                    |  7 ++++++
- kernel/sched/shell.c                       | 11 +++++++++
- kernel/sched/shell_execute.c               |  3 +++
- kernel/security/mac.c                      |  5 +++++
- 16 files changed, 109 insertions(+), 10 deletions(-)
+== commit ==
+da45943 (HEAD -> main) feat(open05): add 32-bit logd and reset event cursor on boot
+ Makefile                                           |  15 +-
+ docs/design/EVENT_LOG_AND_SERVICE_LAYER.md         |   2 +-
+ docs/planning/NEXT_ACTIONS_2026-12-03.md           |   2 +-
+ docs/planning/P1_ROUTE_2026-12-02.md               |   2 +-
+ docs/status/OPEN_BUGS.md                           |   2 +-
+ docs/status/SYSTEM_TOOLS.md                        |   2 +-
+ .../evidence-open05-logd32-2026-12-06/README.md    | 128 ++++++++
+ .../raw/build32.txt                                |  14 +
+ .../raw/checkdocs.txt                              |   3 +
+ .../raw/code-diff.txt                              | 173 +++++++++++
+ .../raw/gate-p15.txt                               |   4 +
+ .../raw/gate64.txt                                 |  28 ++
+ .../raw/log-sample.txt                             |  12 +
+ .../raw/logd32-lines.txt                           |   5 +
+ .../raw/second-boot.txt                            |  11 +
+ .../raw/smoke32-disk-3x.txt                        |  15 +
+ .../raw/smoke32-nodisk.txt                         |   5 +
+ kernel/arch/x86/kernel.c                           |  10 +
+ kernel/arch/x86/sys_event_log.c                    |  51 ++++
+ kernel/arch/x86/syscall.c                          |   2 +
+ kernel/fs/ext2.c                                   |   9 +-
+ kernel/fs/ext2_dir.c                               |   9 +-
+ kernel/fs/vfs.c                                    |  36 +++
+ kernel/include/vfs.h                               |   2 +
+ kernel/kernel_main_64.c                            |   7 +
+ kernel/sched/shell.c                               |  11 +
+ kernel/sched/shell_execute.c                       |   3 +
+ kernel/security/mac.c                              |   5 +
+ user/apps/logd/logd32.c                            | 327 +++++++++++++++++++++
+ 29 files changed, 885 insertions(+), 10 deletions(-)
 
 == key diff ==
 diff --git a/kernel/arch/x86/kernel.c b/kernel/arch/x86/kernel.c
@@ -151,7 +165,7 @@ index 66257dc..17b1e57 100644
  
      /* V0.13.54: 根分区 ext2 自动扩展 (分区表 > 文件系统时扩展到全分区) */
 diff --git a/kernel/security/mac.c b/kernel/security/mac.c
-index ca93a44..2729e10 100644
+index ca93a44..5117ee7 100644
 --- a/kernel/security/mac.c
 +++ b/kernel/security/mac.c
 @@ -62,6 +62,11 @@ void mac_init(void)
@@ -159,8 +173,8 @@ index ca93a44..2729e10 100644
      mac_deny_hits = 0;
      mac_initialized = 1;
 +    /* OPEN-05: 32 位 logd32 是系统日志域，需要读写 /var/log/hepu 下的
-+     * 日期文件与 .cursor。当前 ext2 MAC 钩子只拿 basename 当 object，
-+     * 路径前缀规则匹配不到，这里按域放行（subject 仍是精确进程名）。 */
++     * 日期文件与 .cursor。ext2 MAC 钩子已改用 vfs_node_path() 的完整
++     * 路径，这里按域放行（subject 仍是精确进程名，不用空 subject 宽规则）。 */
 +    mac_add_rule("logd32", "/var/log/hepu/", MAC_PERM_R | MAC_PERM_W);
 +    mac_add_rule("logd32.elf", "/var/log/hepu/", MAC_PERM_R | MAC_PERM_W);
      vga_puts("[MAC] mandatory access control init (enforcing=1)\n");
@@ -168,6 +182,5 @@ index ca93a44..2729e10 100644
  
 
 == new files ==
-   51 kernel/arch/x86/sys_event_log.c
-  327 user/apps/logd/logd32.c
-  378 total
+51
+327
