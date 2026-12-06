@@ -1,0 +1,12 @@
+ cat /data/residentd.log[residentd] start tick=0 path=/data/residentd.log
+[residentd] heartbeat tick=5 alive
+[residentd] req tick=5 ping -> pong
+[residentd] req tick=6 status
+[residentd] req tick=7 events
+[residentd] req tick=8 echo
+[residentd] start tick=0 path=/data/residentd.log
+[residentd] heartbeat tick=5 alive
+[residentd] req tick=5 ping -> pong
+[residentd] start tick=0 path=/data/residentd.log
+
+hepu@os:~$ 

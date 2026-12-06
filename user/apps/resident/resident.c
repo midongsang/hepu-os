@@ -1,15 +1,38 @@
-/* 常驻用户态调度 spike 探针
+/* 常驻用户态 daemon：residentd
  *
- * 目的：验证「AP 专属内核线程里 hepu_exec 一个永不退出的用户 ELF」是否能
- * 与 BSP 上的桌面主循环共存。程序只做两件事：打印启动标记、每秒打印一次
- * tick。没有退出路径，QEMU 结束时由外部终止。
+ * 这不再只是 ticker。它在 /data 上提供最小文件请求/响应数据链路：
+ *   /data/resident.in   外部写入的单行请求（shell: write <path> <cmd>）
+ *   /data/resident.out  最近一次响应
+ *   /data/residentd.log 追加式启动/心跳/请求处理日志
+ *
+ * 命令：ping / status / events / echo:<text>。events 会读取内核
+ * /hepu_events.log 并返回当前行数，作为 daemon 读取真实内核数据的入口。
+ *
+ * 注意：这是 P1 阶段的最小数据链路，不是通用 IPC；请求文件由测试或 shell
+ * 显式写入，daemon 处理成功后删除请求文件。没有 /data 时保持纯 ticker，
+ * 不把缺盘说成成功。
  */
-
 #include <stdint.h>
 
-#define SYS_WRITE 10
-#define SYS_SLEEP 15
-#define SYS_EXIT  5
+#define SYS_OPEN   8
+#define SYS_READ   9
+#define SYS_WRITE  10
+#define SYS_CLOSE  11
+#define SYS_LSEEK  14
+#define SYS_SLEEP  15
+#define SYS_UNLINK 27
+
+#define O_RDONLY 0
+#define O_WRONLY 1
+#define O_CREAT  0x40
+#define SEEK_SET 0
+
+#define PATH_LOG  "/data/residentd.log"
+#define PATH_REQ  "/data/resident.in"
+#define PATH_RESP "/data/resident.out"
+#define PATH_EVENTS "/hepu_events.log"
+
+#define REQ_MAX 96
 
 int main(void);
 
@@ -60,17 +83,246 @@ static void put_dec(uint32_t v)
     sc6(SYS_WRITE, 1, (long)out, k, 0, 0, 0);
 }
 
+static int same(const char *a, const char *b)
+{
+    while (*a && *b) {
+        if (*a != *b) return 0;
+        a++; b++;
+    }
+    return *a == 0 && *b == 0;
+}
+
+static int starts_with(const char *s, const char *p)
+{
+    while (*p) {
+        if (*s++ != *p++) return 0;
+    }
+    return 1;
+}
+
+static void trim(char *s)
+{
+    int n = slen(s);
+    while (n > 0 && (s[n - 1] == '\n' || s[n - 1] == '\r' ||
+                     s[n - 1] == ' ' || s[n - 1] == '\t')) {
+        s[--n] = 0;
+    }
+}
+
+/* 取文件当前长度。内核的 SEEK_END 目前等价于当前位置（不返回文件尾），
+ * 不能直接 lseek(fd,0,SEEK_END)；这里先顺序读到 EOF 再按字节数定位。 */
+static int file_size(const char *path)
+{
+    char buf[128];
+    int fd = (int)sc6(SYS_OPEN, (long)path, O_RDONLY, 0, 0, 0, 0);
+    if (fd < 0) return 0;
+    int total = 0;
+    long n;
+    while (total < 8192 && (n = (long)sc6(SYS_READ, fd, (long)buf, sizeof(buf), 0, 0, 0)) > 0)
+        total += n;
+    sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+    return total;
+}
+
+/* 追加一行到 /data/residentd.log。每次 open/seek(size)/write/close，
+ * 不把 fd 长期挂在 16 槽表里；无 /data 时返回 -1，由调用方降级。 */
+static int log_line(const char *tag, uint32_t tick, const char *detail)
+{
+    char line[192];
+    int n = 0;
+    const char *p = "[residentd] ";
+    while (*p && n < (int)sizeof(line) - 1) line[n++] = *p++;
+    p = tag;
+    while (*p && n < (int)sizeof(line) - 1) line[n++] = *p++;
+    p = " tick=";
+    while (*p && n < (int)sizeof(line) - 1) line[n++] = *p++;
+
+    char num[12];
+    int k = 0;
+    do { num[k++] = (char)('0' + (tick % 10)); tick /= 10; } while (tick);
+    while (k > 0 && n < (int)sizeof(line) - 1) line[n++] = num[--k];
+
+    if (detail && *detail) {
+        line[n++] = ' ';
+        p = detail;
+        while (*p && n < (int)sizeof(line) - 1) line[n++] = *p++;
+    }
+    line[n++] = '\n';
+
+    int size = file_size(PATH_LOG);
+    int fd = (int)sc6(SYS_OPEN, (long)PATH_LOG, O_WRONLY | O_CREAT, 0, 0, 0, 0);
+    if (fd < 0) return -1;
+    if (size > 0) sc6(SYS_LSEEK, fd, size, SEEK_SET, 0, 0, 0);
+    long w = sc6(SYS_WRITE, fd, (long)line, n, 0, 0, 0);
+    sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+    return (w == n) ? 0 : -1;
+}
+
+static void write_response(const char *s)
+{
+    char line[128];
+    int n = 0;
+    while (*s && n < (int)sizeof(line) - 1) line[n++] = *s++;
+    line[n++] = '\n';
+
+    /* 先删除旧响应，避免 ext2 写入不截断时留下上次长行尾巴。 */
+    sc6(SYS_UNLINK, (long)PATH_RESP, 0, 0, 0, 0, 0);
+    int fd = (int)sc6(SYS_OPEN, (long)PATH_RESP, O_WRONLY | O_CREAT, 0, 0, 0, 0);
+    if (fd < 0) return;
+    sc6(SYS_WRITE, fd, (long)line, n, 0, 0, 0);
+    sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+}
+
+/* 读 /hepu_events.log，最多扫 4096 字节，返回行数；失败返回 -1。 */
+static int count_event_lines(void)
+{
+    char buf[128];
+    int fd = (int)sc6(SYS_OPEN, (long)PATH_EVENTS, O_RDONLY, 0, 0, 0, 0);
+    if (fd < 0) return -1;
+
+    int lines = 0;
+    int total = 0;
+    long n;
+    while (total < 4096 && (n = (long)sc6(SYS_READ, fd, (long)buf, sizeof(buf), 0, 0, 0)) > 0) {
+        for (int i = 0; i < n; i++) {
+            if (buf[i] == '\n') lines++;
+        }
+        total += n;
+    }
+    sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+    return lines;
+}
+
+/* 读取请求并删除请求文件；返回 1 表示拿到非空请求。 */
+static int read_request(char *out, int cap)
+{
+    char buf[REQ_MAX];
+    int fd = (int)sc6(SYS_OPEN, (long)PATH_REQ, O_RDONLY, 0, 0, 0, 0);
+    if (fd < 0) return 0;
+
+    long n = (long)sc6(SYS_READ, fd, (long)buf, sizeof(buf) - 1, 0, 0, 0);
+    sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+    sc6(SYS_UNLINK, (long)PATH_REQ, 0, 0, 0, 0, 0);
+    if (n <= 0) return 0;
+
+    buf[n] = 0;
+    trim(buf);
+    if (buf[0] == 0) return 0;
+
+    int i = 0;
+    while (buf[i] && i < cap - 1) {
+        out[i] = buf[i];
+        i++;
+    }
+    out[i] = 0;
+    return 1;
+}
+
+static void handle_request(const char *req, uint32_t tick, int data_ready)
+{
+    char resp[96];
+
+    if (same(req, "ping")) {
+        char tmp[64];
+        int n = 0;
+        const char *p = "pong tick=";
+        while (*p && n < (int)sizeof(tmp) - 1) tmp[n++] = *p++;
+        uint32_t v = tick;
+        char num[12];
+        int k = 0;
+        do { num[k++] = (char)('0' + (v % 10)); v /= 10; } while (v);
+        while (k > 0 && n < (int)sizeof(tmp) - 1) tmp[n++] = num[--k];
+        tmp[n] = 0;
+        write_response(tmp);
+        log_line("req", tick, "ping -> pong");
+        return;
+    }
+
+    if (same(req, "status")) {
+        int n = 0;
+        const char *p = "status tick=";
+        while (*p && n < (int)sizeof(resp) - 1) resp[n++] = *p++;
+        uint32_t v = tick;
+        char num[12];
+        int k = 0;
+        do { num[k++] = (char)('0' + (v % 10)); v /= 10; } while (v);
+        while (k > 0 && n < (int)sizeof(resp) - 1) resp[n++] = num[--k];
+        p = data_ready ? " data=ok" : " data=degraded";
+        while (*p && n < (int)sizeof(resp) - 1) resp[n++] = *p++;
+        resp[n] = 0;
+        write_response(resp);
+        log_line("req", tick, "status");
+        return;
+    }
+
+    if (same(req, "events")) {
+        int lines = count_event_lines();
+        int n = 0;
+        const char *p = "events lines=";
+        while (*p && n < (int)sizeof(resp) - 1) resp[n++] = *p++;
+        char num[12];
+        int v = lines;
+        if (v < 0) {
+            resp[n++] = '-';
+            v = -v;
+        }
+        int k = 0;
+        do { num[k++] = (char)('0' + (v % 10)); v /= 10; } while (v);
+        while (k > 0 && n < (int)sizeof(resp) - 1) resp[n++] = num[--k];
+        resp[n] = 0;
+        write_response(resp);
+        log_line("req", tick, "events");
+        return;
+    }
+
+    if (starts_with(req, "echo:")) {
+        const char *text = req + 5;
+        int n = 0;
+        while (*text && n < (int)sizeof(resp) - 1) resp[n++] = *text++;
+        resp[n] = 0;
+        write_response(resp);
+        log_line("req", tick, "echo");
+        return;
+    }
+
+    write_response("error unknown");
+    log_line("req", tick, "unknown");
+}
+
 int main(void)
 {
     puts("[RESIDENT] start\n");
+
     uint32_t tick = 0;
+    int data_ready = (log_line("start", 0, "path=/data/residentd.log") == 0);
+    if (data_ready) puts("[RESIDENT] data link ready\n");
+    else puts("[RESIDENT] data unavailable\n");
+
     for (;;) {
         sc6(SYS_SLEEP, 1000, 0, 0, 0, 0, 0);
         tick++;
+
         if ((tick % 2) == 0) {
             puts("[RESIDENT] tick ");
             put_dec(tick);
             puts("\n");
+        }
+
+        if (!data_ready && (tick % 10) == 0) {
+            data_ready = (log_line("start", tick, "data retry") == 0);
+            if (data_ready) puts("[RESIDENT] data link ready\n");
+        }
+
+        if (data_ready && (tick % 5) == 0) {
+            log_line("heartbeat", tick, "alive");
+        }
+
+        char req[REQ_MAX];
+        if (data_ready && read_request(req, sizeof(req))) {
+            puts("[RESIDENT] request ");
+            puts(req);
+            puts("\n");
+            handle_request(req, tick, data_ready);
         }
     }
     return 0;

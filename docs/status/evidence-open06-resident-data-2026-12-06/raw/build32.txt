@@ -1,0 +1,35 @@
+  CC  kernel/kernel_main_64.c
+kernel/kernel_main_64.c: In function ‘x86_64_kernel_main’:
+kernel/kernel_main_64.c:321:23: warning: cast from pointer to integer of different size [-Wpointer-to-int-cast]
+  321 |         uint64_t lo = (uint64_t)hepu_kstack_bottom;
+      |                       ^
+kernel/kernel_main_64.c:322:23: warning: cast from pointer to integer of different size [-Wpointer-to-int-cast]
+  322 |         uint64_t hi = (uint64_t)hepu_kstack_top;
+      |                       ^
+kernel/kernel_main_64.c:1387:17: warning: cast from pointer to integer of different size [-Wpointer-to-int-cast]
+ 1387 |     vga_put_hex((uint64_t)kernel_stack);
+      |                 ^
+kernel/kernel_main_64.c:1389:17: warning: cast from pointer to integer of different size [-Wpointer-to-int-cast]
+ 1389 |     vga_put_hex((uint64_t)kernel_stack_top);
+      |                 ^
+  CC  kernel/sched/services.c
+kernel/sched/services.c:916:17: warning: ‘svc_heartbeat_last_beat’ defined but not used [-Wunused-variable]
+  916 | static uint64_t svc_heartbeat_last_beat = 0;
+      |                 ^~~~~~~~~~~~~~~~~~~~~~~
+kernel/sched/services.c:836:12: warning: ‘svc_audio_status’ defined but not used [-Wunused-function]
+  836 | static int svc_audio_status(void)
+      |            ^~~~~~~~~~~~~~~~
+kernel/sched/services.c:781:12: warning: ‘svc_gui_status’ defined but not used [-Wunused-function]
+  781 | static int svc_gui_status(void)
+      |            ^~~~~~~~~~~~~~
+kernel/sched/services.c:744:12: warning: ‘svc_network_status’ defined but not used [-Wunused-function]
+  744 | static int svc_network_status(void)
+      |            ^~~~~~~~~~~~~~~~~~
+kernel/sched/services.c:472:12: warning: ‘svc_depends_on_disabled’ defined but not used [-Wunused-function]
+  472 | static int svc_depends_on_disabled(service_t *svc, int depth)
+      |            ^~~~~~~~~~~~~~~~~~~~~~~
+  LD  build_v250/kernel.elf
+  BIN build_v250/hepu-kernel.bin
+
+=== 赫普OS 内核编译完成 ===
+-rwxr-xr-x 1 user user 4.0M Dec  6 14:44 build_v250/hepu-kernel.bin

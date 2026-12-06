@@ -1087,7 +1087,7 @@ int services_register_resident(void)
     memset(&def, 0, sizeof(def));
     strcpy(def.name, "residentd");
     strcpy(def.description,
-           " AP userland resident ticker (/bin/resident.elf, boot-late start/restart)");
+           " AP userland resident daemon: /data request->response, log, boot-late start/restart");
     def.type = SERVICE_TYPE_DAEMON;
     def.start_policy = SERVICE_START_BOOT_LATE;
     def.start_func = svc_resident_start;

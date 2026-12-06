@@ -1,0 +1,3 @@
+ service status residentd  residentd  active  healthy  enabled=1 restarts=0 pid=4
+  desc= AP userland resident daemon: /data request->response, log, boot deps=0
+hepu@os:~$ 
