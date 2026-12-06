@@ -1,0 +1,8 @@
+ok: first boot serial shell
+ok: write corrupt config
+ok: reboot shell
+ok: corrupt file remains on disk
+ok: defaults kept residentd late boot
+ok: invalid config fell back to enabled=1
+ok: boot logged config invalid fallback
+SERVICES-CONFIG: PASS (corrupt)

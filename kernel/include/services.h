@@ -108,6 +108,10 @@ int services_list(service_t *list, int max);
 int services_enable(const char *name);
 int services_disable(const char *name);
 
+/* 从 /cfg/services.conf 加载/保存启用状态与默认启动策略（64 位；32 位为 no-op） */
+int services_load_config(void);
+int services_save_config(void);
+
 /* 检查服务是否活跃（状态机 ACTIVE，不含健康判断） */
 int services_is_active(const char *name);
 

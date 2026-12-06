@@ -1,0 +1,7 @@
+resident_service_probe.py /tmp/hepu64_gate.img --smp 2:
+  autostart  PASS (late boot autostart + stop, shell alive)
+  lifecycle  PASS (start/stop/restart/stop, shell alive)
+  recover    PASS (auto recovery + stop, shell alive)
+  desktop    PASS (desktop logd exit + AP resident ticks)
+  stress 40  PASS (40 start/stop cycles, no slot exhaustion)
+--smp 1 refuse PASS (SMP1 refusal code=-3, shell alive)

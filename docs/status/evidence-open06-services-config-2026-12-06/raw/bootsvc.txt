@@ -1,0 +1,15 @@
+ok: first boot serial shell
+ok: disable network persisted
+ok: reboot #1 shell
+ok: network + dependants inactive after reboot
+ok: after disable: network  inactive  stub  enabled=0
+ok: after disable: wifi  inactive
+ok: after disable: bluetooth  inactive
+ok: after disable: gui  inactive
+ok: after disable: audio  active
+ok: after disable: residentd  active  healthy  enabled=1
+ok: manual start refused while disabled
+ok: enable network persisted
+ok: reboot #2 shell
+ok: network enable restored full boot set
+SERVICES-CONFIG: PASS (bootsvc)
