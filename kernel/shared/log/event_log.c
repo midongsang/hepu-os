@@ -248,6 +248,19 @@ uint32_t event_log_newest_seq(void)
     return s;
 }
 
+uint32_t event_log_oldest_seq(void)
+{
+    uint32_t s = 0, start;
+    ring_lock_acquire();
+    if (ring_count) {
+        start = (ring_count == EVENT_LOG_CAP) ?
+                ring_head : (ring_head + EVENT_LOG_CAP - ring_count) % EVENT_LOG_CAP;
+        s = ring[start].seq;
+    }
+    ring_unlock_release();
+    return s;
+}
+
 uint32_t event_log_pull_after(uint32_t after_seq, event_log_entry_t *out,
                               uint32_t max, uint32_t *out_last_seq,
                               uint32_t *out_oldest_seq)

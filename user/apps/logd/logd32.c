@@ -249,6 +249,16 @@ int main(void)
     const char *cursor_path = "/var/log/hepu/.cursor";
     uint32_t after = read_cursor(cursor_path);
 
+    /* 容量淘汰检测：环只有 256 条。若盘上游标落后到已覆盖区域，
+     * SYS_EVENT_LOG_PULL 无法再给出 after+1..oldest-1 的历史；写一条
+     * `# lost` 标记后从 oldest-1 继续，保证日志明确记录缺口而不是静默跳过。 */
+    uint32_t stats[2] = { 0, 0 };
+    int stats_rc = (int)sc2(SYS_EVENT_LOG_PULL, 2, (uint32_t)stats);
+    uint32_t oldest = (stats_rc == 0) ? stats[0] : 0;
+    uint32_t newest = (stats_rc == 0) ? stats[1] : 0;
+    uint32_t lost = 0;
+    (void)newest;
+
     /* 流式追加：每批最多 16 条，写成功后才推进游标；继续拉直到环里没有
      * 更新条目。这样单次启动可以把当前环全部落盘，不受 4KB 旧文件缓冲限制。
      * 游标按批推进，掉电最多重放最后一批（at-least-once）。 */
@@ -256,6 +266,25 @@ int main(void)
     uint32_t from = after;
     int repaired = repair_tail(dated);
     if (repaired < 0) failed = 1;
+
+    if (after != 0 && oldest != 0 && after < oldest - 1u) {
+        lost = oldest - after - 1u;
+        char lostbuf[96];
+        int lp = 0;
+        lp = l_puts(lostbuf, sizeof(lostbuf), lp, "# lost ");
+        lp = l_dec(lostbuf, sizeof(lostbuf), lp, lost, 0);
+        lp = l_puts(lostbuf, sizeof(lostbuf), lp, " seq ");
+        lp = l_dec(lostbuf, sizeof(lostbuf), lp, after + 1u, 0);
+        lp = l_puts(lostbuf, sizeof(lostbuf), lp, "-");
+        lp = l_dec(lostbuf, sizeof(lostbuf), lp, oldest - 1u, 0);
+        lp = l_puts(lostbuf, sizeof(lostbuf), lp, " newest ");
+        lp = l_dec(lostbuf, sizeof(lostbuf), lp, newest, 0);
+        lostbuf[lp++] = '\n';
+        int lw = append_whole(dated, (const unsigned char *)lostbuf, lp);
+        if (lw <= 0) failed = 1;
+        else total_bytes += lw;
+        after = oldest - 1u;   /* 从仍可读的最旧条目继续，不静默跳历史 */
+    }
 
     /* 序号每次启动从 1 重计，日志里会出现跨启动重复 seq；游标为 0 说明
      * 这是本次启动的首批消费，先写一行会话头把两次启动分开。 */
@@ -321,7 +350,7 @@ int main(void)
     }
 
     /* 周期节拍每 6s 拉起一次；没有新事件时不刷屏，只有实际写入或失败才输出。 */
-    if (total_n == 0 && !failed && repaired == 0) return 0;
+    if (total_n == 0 && total_bytes == 0 && !failed && repaired == 0) return 0;
 
     out("[LOGD32] consumed=");
     out_dec((uint32_t)total_n);
@@ -341,6 +370,8 @@ int main(void)
     out_dec((uint32_t)(date_rc == 0 ? 1 : 0));
     out(" repair=");
     out_dec((uint32_t)(repaired > 0 ? 1 : 0));
+    out(" lost=");
+    out_dec(lost);
     out("\n");
     return 0;
 }

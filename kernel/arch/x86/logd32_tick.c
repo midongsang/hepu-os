@@ -13,11 +13,51 @@
 #include "pit.h"
 #include "initrd.h"
 #include "uproc.h"
+#include "event_log.h"
+#include "ide_ext2.h"
+#include "vfs.h"
 
 #define LOGD32_PERIOD_SEC 6u
 
 static uint32_t last_sec;
 static int busy;
+
+#ifdef HEPU_LOGD32_PROBE
+/* 验收专用：把盘上游标伪造成 1，再灌满 300 条事件，让 logd32 走一次
+ * “游标落后超过 256 条”的容量缺口路径。只在 LOGD32_PROBE 构建注册命令。 */
+int logd32_gap_probe(void)
+{
+    extern int ext2_mounted;
+    extern void serial_puts(uint16_t, const char *);
+    extern void serial_puthex(uint16_t, uint32_t);
+    if (!ext2_mounted) {
+        serial_puts(0x3F8, "[LOGD32-GAP] skipped (no ext2)\n");
+        return -1;
+    }
+    /* 用 VFS unlink 清掉本轮已写日志，避免游标回退测试把已落盘事件重复算进缺口；
+     * 直接 ide_ext2_delete 会留下陈旧的 VFS inode 缓存，后续 O_CREAT 建不出新文件。 */
+    vfs_unlink("/var/log/hepu/2026-12-06.log");
+    if (ide_ext2_write_raw("/var/log/hepu", ".cursor", "1", 1) != 1) {
+        serial_puts(0x3F8, "[LOGD32-GAP] cursor write failed\n");
+        return -1;
+    }
+    ide_ext2_sync();
+    for (uint32_t i = 0; i < EVENT_LOG_CAP + 44u; i++) {
+        event_log_emit(EVENT_INFO, "gap", i, "gap flood %u", i);
+    }
+    serial_puts(0x3F8, "[LOGD32-GAP] cursor=1 events=300 oldest=");
+    serial_puthex(0x3F8, event_log_oldest_seq());
+    serial_puts(0x3F8, " newest=");
+    serial_puthex(0x3F8, event_log_newest_seq());
+    serial_puts(0x3F8, "\n");
+    static const char *const argv[] = { "logd32.elf" };
+    int rc = hepu_exec("logd32.elf", 1, argv);
+    serial_puts(0x3F8, "[LOGD32-GAP] logd rc=");
+    serial_puthex(0x3F8, (uint32_t)rc);
+    serial_puts(0x3F8, "\n");
+    return rc;
+}
+#endif
 
 void logd32_poll(void)
 {

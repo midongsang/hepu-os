@@ -256,6 +256,9 @@ void shell_main(void)
         serial_puts(0x3F8, "[AUTO] logd32 start\n");
         cmd_run_auto("logd32.elf");
         serial_puts(0x3F8, "[AUTO] logd32 done\n");
+        serial_puts(0x3F8, "[AUTO] logd-gap start\n");
+        logd32_gap_probe();
+        serial_puts(0x3F8, "[AUTO] logd-gap done\n");
     }
 #endif
 

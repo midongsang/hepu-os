@@ -1,0 +1,217 @@
+diff --git a/kernel/arch/x86/logd32_tick.c b/kernel/arch/x86/logd32_tick.c
+index ca95415..51b99c6 100644
+--- a/kernel/arch/x86/logd32_tick.c
++++ b/kernel/arch/x86/logd32_tick.c
+@@ -13,12 +13,52 @@
+ #include "pit.h"
+ #include "initrd.h"
+ #include "uproc.h"
++#include "event_log.h"
++#include "ide_ext2.h"
++#include "vfs.h"
+ 
+ #define LOGD32_PERIOD_SEC 6u
+ 
+ static uint32_t last_sec;
+ static int busy;
+ 
++#ifdef HEPU_LOGD32_PROBE
++/* 验收专用：把盘上游标伪造成 1，再灌满 300 条事件，让 logd32 走一次
++ * “游标落后超过 256 条”的容量缺口路径。只在 LOGD32_PROBE 构建注册命令。 */
++int logd32_gap_probe(void)
++{
++    extern int ext2_mounted;
++    extern void serial_puts(uint16_t, const char *);
++    extern void serial_puthex(uint16_t, uint32_t);
++    if (!ext2_mounted) {
++        serial_puts(0x3F8, "[LOGD32-GAP] skipped (no ext2)\n");
++        return -1;
++    }
++    /* 用 VFS unlink 清掉本轮已写日志，避免游标回退测试把已落盘事件重复算进缺口；
++     * 直接 ide_ext2_delete 会留下陈旧的 VFS inode 缓存，后续 O_CREAT 建不出新文件。 */
++    vfs_unlink("/var/log/hepu/2026-12-06.log");
++    if (ide_ext2_write_raw("/var/log/hepu", ".cursor", "1", 1) != 1) {
++        serial_puts(0x3F8, "[LOGD32-GAP] cursor write failed\n");
++        return -1;
++    }
++    ide_ext2_sync();
++    for (uint32_t i = 0; i < EVENT_LOG_CAP + 44u; i++) {
++        event_log_emit(EVENT_INFO, "gap", i, "gap flood %u", i);
++    }
++    serial_puts(0x3F8, "[LOGD32-GAP] cursor=1 events=300 oldest=");
++    serial_puthex(0x3F8, event_log_oldest_seq());
++    serial_puts(0x3F8, " newest=");
++    serial_puthex(0x3F8, event_log_newest_seq());
++    serial_puts(0x3F8, "\n");
++    static const char *const argv[] = { "logd32.elf" };
++    int rc = hepu_exec("logd32.elf", 1, argv);
++    serial_puts(0x3F8, "[LOGD32-GAP] logd rc=");
++    serial_puthex(0x3F8, (uint32_t)rc);
++    serial_puts(0x3F8, "\n");
++    return rc;
++}
++#endif
++
+ void logd32_poll(void)
+ {
+     extern int ext2_mounted;
+diff --git a/kernel/arch/x86/sys_event_log.c b/kernel/arch/x86/sys_event_log.c
+index c71add5..288ade0 100644
+--- a/kernel/arch/x86/sys_event_log.c
++++ b/kernel/arch/x86/sys_event_log.c
+@@ -5,6 +5,7 @@
+  *   cmd=0: a2=after_seq, a3=event_log_entry_t* 用户缓冲, a4=max(<=32)
+  *          返回本批条数；调用方从最后一条的 seq 推进游标。
+  *   cmd=1: a2=uint32_t[6] 用户缓冲，回写 [year, month, day, hour, minute, second]。
++ *   cmd=2: a2=uint32_t[2] 用户缓冲，回写 [oldest_seq, newest_seq]（空环为 0）。
+  *
+  * 条目按 32 位原生 event_log_entry_t 布局直接拷贝；32 位 logd 必须使用同一
+  * 结构定义，不能拿 64 位 ABI 的 192 字节镜像。
+@@ -36,6 +37,15 @@ uint32_t sys_event_log_pull(uint32_t cmd, uint32_t a2, uint32_t a3, uint32_t a4)
+                ? 0u : (uint32_t)-1;
+     }
+ 
++    if (cmd == 2) {
++        uint32_t st[2];
++        if (a2 == 0) return (uint32_t)-1;
++        st[0] = event_log_oldest_seq();
++        st[1] = event_log_newest_seq();
++        return copy_to_user((void *)(uintptr_t)a2, st, sizeof(st)) == 0
++               ? 0u : (uint32_t)-1;
++    }
++
+     if (cmd != 0) return (uint32_t)-1;
+     if (a3 == 0 || a4 == 0 || a4 > EVENT_LOG_PULL32_MAX) return (uint32_t)-1;
+ 
+diff --git a/kernel/include/event_log.h b/kernel/include/event_log.h
+index be6df0f..ff633bc 100644
+--- a/kernel/include/event_log.h
++++ b/kernel/include/event_log.h
+@@ -99,6 +99,8 @@ uint32_t event_log_pull_after(uint32_t after_seq, event_log_entry_t *out,
+                               uint32_t *out_oldest_seq);
+ /* 当前环内最新条目序号（空环返回 0）。 */
+ uint32_t event_log_newest_seq(void);
++/* 当前环内最旧条目序号（空环返回 0）。 */
++uint32_t event_log_oldest_seq(void);
+ 
+ /* 格式化最近事件；min_level 为最低级别。返回写入字节数（不含结尾 0）。 */
+ uint32_t event_log_format(char *out, uint32_t cap, int min_level);
+diff --git a/kernel/sched/shell.c b/kernel/sched/shell.c
+index 9ff29c1..5a01cfa 100644
+--- a/kernel/sched/shell.c
++++ b/kernel/sched/shell.c
+@@ -256,6 +256,9 @@ void shell_main(void)
+         serial_puts(0x3F8, "[AUTO] logd32 start\n");
+         cmd_run_auto("logd32.elf");
+         serial_puts(0x3F8, "[AUTO] logd32 done\n");
++        serial_puts(0x3F8, "[AUTO] logd-gap start\n");
++        logd32_gap_probe();
++        serial_puts(0x3F8, "[AUTO] logd-gap done\n");
+     }
+ #endif
+ 
+diff --git a/kernel/sched/shell_execute.c b/kernel/sched/shell_execute.c
+index 6a9e3b4..764cc0d 100644
+--- a/kernel/sched/shell_execute.c
++++ b/kernel/sched/shell_execute.c
+@@ -229,6 +229,11 @@ void shell_execute(char *cmd)
+         cmd_ls();
+     } else if (strcmp(cmd, "hug") == 0) {
+         cmd_hug(args);
++#ifdef HEPU_LOGD32_PROBE
++    } else if (strcmp(cmd, "logd-gap") == 0) {   /* OPEN-05 容量缺口验收 */
++        extern int logd32_gap_probe(void);
++        logd32_gap_probe();
++#endif
+     } else if (strcmp(cmd, "logd") == 0) {   /* OPEN-05: 32 位事件日志 worker */
+         extern int cmd_run_auto(const char *);
+         cmd_run_auto("logd32.elf");
+diff --git a/kernel/shared/log/event_log.c b/kernel/shared/log/event_log.c
+index af5dd9e..0ad56f3 100644
+--- a/kernel/shared/log/event_log.c
++++ b/kernel/shared/log/event_log.c
+@@ -248,6 +248,19 @@ uint32_t event_log_newest_seq(void)
+     return s;
+ }
+ 
++uint32_t event_log_oldest_seq(void)
++{
++    uint32_t s = 0, start;
++    ring_lock_acquire();
++    if (ring_count) {
++        start = (ring_count == EVENT_LOG_CAP) ?
++                ring_head : (ring_head + EVENT_LOG_CAP - ring_count) % EVENT_LOG_CAP;
++        s = ring[start].seq;
++    }
++    ring_unlock_release();
++    return s;
++}
++
+ uint32_t event_log_pull_after(uint32_t after_seq, event_log_entry_t *out,
+                               uint32_t max, uint32_t *out_last_seq,
+                               uint32_t *out_oldest_seq)
+diff --git a/user/apps/logd/logd32.c b/user/apps/logd/logd32.c
+index 2bd9dfe..a767a7b 100644
+--- a/user/apps/logd/logd32.c
++++ b/user/apps/logd/logd32.c
+@@ -249,6 +249,16 @@ int main(void)
+     const char *cursor_path = "/var/log/hepu/.cursor";
+     uint32_t after = read_cursor(cursor_path);
+ 
++    /* 容量淘汰检测：环只有 256 条。若盘上游标落后到已覆盖区域，
++     * SYS_EVENT_LOG_PULL 无法再给出 after+1..oldest-1 的历史；写一条
++     * `# lost` 标记后从 oldest-1 继续，保证日志明确记录缺口而不是静默跳过。 */
++    uint32_t stats[2] = { 0, 0 };
++    int stats_rc = (int)sc2(SYS_EVENT_LOG_PULL, 2, (uint32_t)stats);
++    uint32_t oldest = (stats_rc == 0) ? stats[0] : 0;
++    uint32_t newest = (stats_rc == 0) ? stats[1] : 0;
++    uint32_t lost = 0;
++    (void)newest;
++
+     /* 流式追加：每批最多 16 条，写成功后才推进游标；继续拉直到环里没有
+      * 更新条目。这样单次启动可以把当前环全部落盘，不受 4KB 旧文件缓冲限制。
+      * 游标按批推进，掉电最多重放最后一批（at-least-once）。 */
+@@ -257,6 +267,25 @@ int main(void)
+     int repaired = repair_tail(dated);
+     if (repaired < 0) failed = 1;
+ 
++    if (after != 0 && oldest != 0 && after < oldest - 1u) {
++        lost = oldest - after - 1u;
++        char lostbuf[96];
++        int lp = 0;
++        lp = l_puts(lostbuf, sizeof(lostbuf), lp, "# lost ");
++        lp = l_dec(lostbuf, sizeof(lostbuf), lp, lost, 0);
++        lp = l_puts(lostbuf, sizeof(lostbuf), lp, " seq ");
++        lp = l_dec(lostbuf, sizeof(lostbuf), lp, after + 1u, 0);
++        lp = l_puts(lostbuf, sizeof(lostbuf), lp, "-");
++        lp = l_dec(lostbuf, sizeof(lostbuf), lp, oldest - 1u, 0);
++        lp = l_puts(lostbuf, sizeof(lostbuf), lp, " newest ");
++        lp = l_dec(lostbuf, sizeof(lostbuf), lp, newest, 0);
++        lostbuf[lp++] = '\n';
++        int lw = append_whole(dated, (const unsigned char *)lostbuf, lp);
++        if (lw <= 0) failed = 1;
++        else total_bytes += lw;
++        after = oldest - 1u;   /* 从仍可读的最旧条目继续，不静默跳历史 */
++    }
++
+     /* 序号每次启动从 1 重计，日志里会出现跨启动重复 seq；游标为 0 说明
+      * 这是本次启动的首批消费，先写一行会话头把两次启动分开。 */
+     if (after == 0) {
+@@ -321,7 +350,7 @@ int main(void)
+     }
+ 
+     /* 周期节拍每 6s 拉起一次；没有新事件时不刷屏，只有实际写入或失败才输出。 */
+-    if (total_n == 0 && !failed && repaired == 0) return 0;
++    if (total_n == 0 && total_bytes == 0 && !failed && repaired == 0) return 0;
+ 
+     out("[LOGD32] consumed=");
+     out_dec((uint32_t)total_n);
+@@ -341,6 +370,8 @@ int main(void)
+     out_dec((uint32_t)(date_rc == 0 ? 1 : 0));
+     out(" repair=");
+     out_dec((uint32_t)(repaired > 0 ? 1 : 0));
++    out(" lost=");
++    out_dec(lost);
+     out("\n");
+     return 0;
+ }

@@ -1,0 +1,5 @@
+2026-12-06 23:48 CST
+-rwxr-xr-x 1 user user 4311104 build_v250/kernel.elf
+-rwxr-xr-x 1 user user 4116705 build_v250/hepu-kernel.bin
+-rwxr-xr-x 1 user user   13792 build_v250/logd32.elf
+-rwxr-xr-x 1 user user 1350552 build_x86_64/hepu-kernel64.bin
