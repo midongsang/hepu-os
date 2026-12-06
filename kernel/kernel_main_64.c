@@ -710,6 +710,13 @@ void x86_64_kernel_main(void)
         int ev = event_log_save();
         uart64_puts(0, ev >= 0 ? "[EVENT] early save to /hepu_events.log\n"
                                : "[EVENT] early save skipped (no ext2)\n");
+        /* OPEN-05: event_log seq 每次启动从 1 重计；64 位 logd 的 .cursor
+         * 若跨启动保留，本次启动早期事件会被上一轮序号跳过。首启无目录
+         * 时 delete 返回失败即可，桌面 logd 会自己 mkdir。 */
+        if (ev >= 0) {
+            extern int ext2_64_delete_file(const char *);
+            ext2_64_delete_file("/var/log/hepu/.cursor");
+        }
     }
 
     /* V0.13.54: 根分区 ext2 自动扩展 (分区表 > 文件系统时扩展到全分区) */

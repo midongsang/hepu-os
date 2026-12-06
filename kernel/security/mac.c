@@ -62,6 +62,11 @@ void mac_init(void)
     mac_allow_hits = 0;
     mac_deny_hits = 0;
     mac_initialized = 1;
+    /* OPEN-05: 32 位 logd32 是系统日志域，需要读写 /var/log/hepu 下的
+     * 日期文件与 .cursor。ext2 MAC 钩子已改用 vfs_node_path() 的完整
+     * 路径，这里按域放行（subject 仍是精确进程名，不用空 subject 宽规则）。 */
+    mac_add_rule("logd32", "/var/log/hepu/", MAC_PERM_R | MAC_PERM_W);
+    mac_add_rule("logd32.elf", "/var/log/hepu/", MAC_PERM_R | MAC_PERM_W);
     vga_puts("[MAC] mandatory access control init (enforcing=1)\n");
 }
 

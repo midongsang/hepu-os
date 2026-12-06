@@ -217,7 +217,7 @@ health 列输出。
 ## 6. 未完成与下一阶段
 
 1. ~~**dmesg 统一**~~（第二阶段已完成）：`dmesg` 默认读 `event_log`，支持 `-l` 级别过滤；legacy `klog`/`klog64` 文本环仅由 `-k` / `--legacy` 显式回退；
-2. **用户态 logd（形态 B：内核节流拉起的非驻留 worker，第四阶段已落地）**：新增 syscall `SYS_EVENT_LOG_PULL(233)`，用户态按游标批量拉取普通环条目并可读取 RTC 日期；`/bin/logd.elf` 由 64 位桌面主循环按 6s 节流、仅在事件环出现新序号时拉起，单次执行读 `.cursor` → 拉取游标之后条目 → 按日期写 `/var/log/hepu/YYYY-MM-DD.log` → 游标落盘 → `exit(0)`。**这是短命 worker，不是常驻 daemon**：BSP 无可抢占用户调度，常驻进程会冻结桌面主循环。未做：跨午夜日期轮转、远程 syslog（用户态 socket/sendto 为桩）、32 位 logd（32 位分派表不登记该号，返回 -1）；
+2. **用户态 logd（形态 B：非驻留 worker，第四阶段 64 位已落地，2026-12-06 补 32 位）**：新增 syscall `SYS_EVENT_LOG_PULL(233)`，用户态按游标批量拉取普通环条目并可读取 RTC 日期；64 位 `/bin/logd.elf` 由桌面主循环按 6s 节流、仅在事件环出现新序号时拉起；32 位 `logd32.elf` 由 `LOGD32_PROBE=1` 启动钩子或 shell `logd` 命令拉起。两者都读 `.cursor` → 拉取游标之后条目 → 按日期写 `/var/log/hepu/YYYY-MM-DD.log` → 游标落盘 → `exit(0)`。32 位为流式追加：每批 16 条写成功后才推进游标，直到环空；每批写 `# boot ...` 会话头。32/64 位启动都在 ext2 就绪后删盘上 `.cursor`，避免 `event_log` 每次启动 seq 从 1 重计时旧游标漏掉本次早期事件。**这是短命 worker，不是常驻 daemon**：BSP 无可抢占用户调度，常驻进程会冻结桌面主循环。未做：32 位周期节拍接入、跨午夜日期轮转、远程 syslog（用户态 socket/sendto 为桩）、掉电原子性；
 3. **服务监督**：依赖拓扑顺序、健康状态（STUB/HEALTHY/FAILED）、失败计数与 tick 指数退避、上限放弃已落地；第三阶段已把 `services_monitor_poll()` 接入两侧真实主循环节流节拍，64 位 `service list/status` 展示口径与 32 位对齐。仍未做：真实进程/daemon 拉起、存活探测与崩溃恢复，内置五项仍是空壳（残余登记 OPEN-06）；
 4. **命名空间收敛**：已完成盘点映射并把 64 位音频后端迁入统一表绑定；`microg_service.c`、`distributed_os.c`、IPC 名字表、应用框架组件分属不同抽象层，保留并标注归属；跨层映射与用户态服务化仍待后续；
 5. **管理面扩展**：`mount/umount`、`chmod/chown`、`useradd/userdel`、`fsck/mkfs` 仍是缺口，不能因为加了 `journal`/`service` 就宣称系统管理完整；

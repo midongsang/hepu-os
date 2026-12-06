@@ -248,6 +248,17 @@ void shell_main(void)
     pit_sleep(3000);
     vga_puts(" [SHELL] self-test done, ready for input\n");
 
+#ifdef HEPU_LOGD32_PROBE
+    /* OPEN-05 32 位 logd 端到端验收：启动早期跑一次，写 /var/log/hepu/<date>.log */
+    {
+        extern void serial_puts(uint16_t, const char *);
+        extern int cmd_run_auto(const char *);
+        serial_puts(0x3F8, "[AUTO] logd32 start\n");
+        cmd_run_auto("logd32.elf");
+        serial_puts(0x3F8, "[AUTO] logd32 done\n");
+    }
+#endif
+
     /* V3.87: 兼容层自动验证——启动即运行 Linux ELF 测试程序,
      * 结果直接进启动日志 (真机键盘时序不确定时的确定性验收通道). */
     {

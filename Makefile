@@ -42,6 +42,11 @@ ifeq ($(SVC_PROBE),1)
 CFLAGS += -DHEPU_SVC_PROBE
 endif
 
+# OPEN-05 32 位 logd 验收：默认关闭；仅取证构建用 make LOGD32_PROBE=1 打开。
+ifeq ($(LOGD32_PROBE),1)
+CFLAGS += -DHEPU_LOGD32_PROBE
+endif
+
 LDFLAGS = -m elf_i386 -T kernel/linker.ld --gc-sections
 # GAS 汇编文件用 gcc 预处理编译
 ASFLAGS = -m32 -ffreestanding -nostdlib -DHEPU_BOOT_DEBUG -DHEPU_AUTO_FSCK
@@ -218,7 +223,8 @@ $(INITRD_IMG): $(BUILD_DIR)/user/hello.hug $(BUILD_DIR)/user/hello_c.hug \
     $(BUILD_DIR)/loop.elf \
     $(BUILD_DIR)/crashdemo.elf $(BUILD_DIR)/crashud.elf \
     $(RUST_USER_ELFS) \
-    $(BUILD_DIR)/gfxtest.elf $(BUILD_DIR)/user/udesk.elf $(BUILD_DIR)/user/udesk.hug
+    $(BUILD_DIR)/gfxtest.elf $(BUILD_DIR)/user/udesk.elf $(BUILD_DIR)/user/udesk.hug \
+    $(BUILD_DIR)/logd32.elf
 # 注意：旧列表末尾还有一个 $(BUILD_DIR)/test_hepu.txt，但它**既没有生成规则、
 # 源文件也不存在** —— 写死成一个永远不会出现的依赖，导致 initrd 永远做不出来。
 # 已移除。若将来真的需要这个文本文件，必须先给它一条规则。
@@ -313,6 +319,13 @@ $(BUILD_DIR)/log-service.elf: user/rust/log-service/src/main.rs user/rust/hepu-s
 	@echo "  CARGO log-service"
 	@cd user/rust && cargo build $(RUST_CARGO_FLAGS) 2>&1 | tail -1
 	@cp $(RUST_BUILD_DIR)/log-service $@
+
+# OPEN-05: 32 位非驻留事件日志 worker（原生 ELF，入口 0x20000000）
+$(BUILD_DIR)/logd32.elf: user/apps/logd/logd32.c
+	@echo "  LD  $<"
+	@gcc -m32 -ffreestanding -fno-builtin -fno-stack-protector -nostdlib -static \
+	  -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wl,-no-pie \
+	  -Wl,--build-id=none -Wl,-e,_start -Wl,-Ttext=0x20000000 -o $@ $<
 
 # V4.02: 图形模式测试应用 (VGA 320x200 256色, 通过/dev/fb0操作帧缓冲)
 $(BUILD_DIR)/gfxtest.elf: user/apps/gfxtest/gfxtest.c

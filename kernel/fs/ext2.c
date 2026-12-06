@@ -218,11 +218,16 @@ int ext2_vfs_write_core(vfs_node_t *node, uint32_t offset, const void *kbuf, uin
 /* ext2 VFS读核心: kbuf 为内核缓冲 (内部通道 / 用户包装暂存共用) */
 static int ext2_vfs_read_core(vfs_node_t *node, uint32_t offset, void *kbuf, uint32_t size)
 {
-    /* V4.18-E63: MAC 读检查——subject=当前进程名, object=文件名 */
+    /* V4.18-E63: MAC 读检查——subject=当前进程名, object=完整路径 */
     {
         extern process_t *current;
         extern int mac_check(const char *, const char *, uint32_t);
-        if (mac_check(current ? current->name : "kernel", node->name, MAC_PERM_R) != 0) {
+        char macpath[VFS_MAX_PATH];
+        if (vfs_node_path(node, macpath, sizeof(macpath)) != 0) {
+            strncpy(macpath, node->name, sizeof(macpath) - 1);
+            macpath[sizeof(macpath) - 1] = '\0';
+        }
+        if (mac_check(current ? current->name : "kernel", macpath, MAC_PERM_R) != 0) {
             return -3;   /* EACCES */
         }
     }

@@ -134,6 +134,8 @@ vfs_node_t *vfs_get_root(void);
 
 /* 挂载文件系统到路径 */
 int vfs_mount(const char *path, vfs_node_t *root);
+/* 由 vnode parent 链重建绝对路径；MAC 等按完整路径匹配客体。 */
+int vfs_node_path(vfs_node_t *node, char *out, int cap);
 
 /* 文件操作 (通过文件描述符) */
 int vfs_bind_stdio(vfs_node_t *node);

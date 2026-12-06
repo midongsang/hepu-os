@@ -1,0 +1,12 @@
+lines=514 bytes=38190
+== head ==
+# boot 2026-12-06 13:35:57
+00000043 000000031a4dd682 INFO  kunit        pid=0 code=77 wrap flood 23
+00000044 000000031a4e07de INFO  kunit        pid=0 code=77 wrap flood 24
+== tail ==
+00000296 0000000364b658a0 WARN  service      pid=0 code=14 backoff retry 2/2 k-flaky delay=2 ticks
+00000297 0000000364d4826c ERROR service      pid=0 code=13 start failed k-flaky rc=-1
+00000298 0000000364dd3ed4 ERROR service      pid=0 code=15 give up k-flaky after 3 failures
+== boot headers ==
+1:# boot 2026-12-06 13:35:57
+258:# boot 2026-12-06 13:37:34

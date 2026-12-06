@@ -1,0 +1,173 @@
+== git diff --stat (pre-commit) ==
+ Makefile                                   | 15 ++++++++++++-
+ docs/design/EVENT_LOG_AND_SERVICE_LAYER.md |  2 +-
+ docs/planning/NEXT_ACTIONS_2026-12-03.md   |  2 +-
+ docs/planning/P1_ROUTE_2026-12-02.md       |  2 +-
+ docs/status/OPEN_BUGS.md                   |  2 +-
+ docs/status/SYSTEM_TOOLS.md                |  2 +-
+ kernel/arch/x86/kernel.c                   | 10 +++++++++
+ kernel/arch/x86/syscall.c                  |  2 ++
+ kernel/fs/ext2.c                           |  9 ++++++--
+ kernel/fs/ext2_dir.c                       |  9 ++++++--
+ kernel/fs/vfs.c                            | 36 ++++++++++++++++++++++++++++++
+ kernel/include/vfs.h                       |  2 ++
+ kernel/kernel_main_64.c                    |  7 ++++++
+ kernel/sched/shell.c                       | 11 +++++++++
+ kernel/sched/shell_execute.c               |  3 +++
+ kernel/security/mac.c                      |  5 +++++
+ 16 files changed, 109 insertions(+), 10 deletions(-)
+
+== key diff ==
+diff --git a/kernel/arch/x86/kernel.c b/kernel/arch/x86/kernel.c
+index a29e151..3a825f2 100644
+--- a/kernel/arch/x86/kernel.c
++++ b/kernel/arch/x86/kernel.c
+@@ -722,6 +722,16 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
+         serial_puts(0x3F8, ev >= 0 ? "[EVENT] saved to /hepu_events.log\n"
+                                    : "[EVENT] save skipped (no ext2)\n");
+     }
++    /* OPEN-05: event_log 的 seq 每次启动从 1 重新计数，而 logd32 的
++     * .cursor 在盘上跨启动保留。不清掉旧游标，本次启动早期事件会被
++     * 上一轮的序号跳过。这里不依赖上面的 event_log_save：32 位启动到
++     * 该点时 ext2 往往还没挂载（save 走 skipped），但 ide_ext2_delete
++     * 会按需挂载；无盘时它自己失败返回，不影响启动。
++     * 同一次启动内多次 logd 仍靠盘中游标续传。 */
++    {
++        extern int ide_ext2_delete(const char *, const char *);
++        ide_ext2_delete("/var/log/hepu", ".cursor");
++    }
+ 
+     vga_set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+     vga_putc('\n');
+diff --git a/kernel/fs/ext2.c b/kernel/fs/ext2.c
+index f3a9d29..e28e617 100644
+--- a/kernel/fs/ext2.c
++++ b/kernel/fs/ext2.c
+@@ -218,11 +218,16 @@ int ext2_vfs_write_core(vfs_node_t *node, uint32_t offset, const void *kbuf, uin
+ /* ext2 VFS读核心: kbuf 为内核缓冲 (内部通道 / 用户包装暂存共用) */
+ static int ext2_vfs_read_core(vfs_node_t *node, uint32_t offset, void *kbuf, uint32_t size)
+ {
+-    /* V4.18-E63: MAC 读检查——subject=当前进程名, object=文件名 */
++    /* V4.18-E63: MAC 读检查——subject=当前进程名, object=完整路径 */
+     {
+         extern process_t *current;
+         extern int mac_check(const char *, const char *, uint32_t);
+-        if (mac_check(current ? current->name : "kernel", node->name, MAC_PERM_R) != 0) {
++        char macpath[VFS_MAX_PATH];
++        if (vfs_node_path(node, macpath, sizeof(macpath)) != 0) {
++            strncpy(macpath, node->name, sizeof(macpath) - 1);
++            macpath[sizeof(macpath) - 1] = '\0';
++        }
++        if (mac_check(current ? current->name : "kernel", macpath, MAC_PERM_R) != 0) {
+             return -3;   /* EACCES */
+         }
+     }
+diff --git a/kernel/fs/ext2_dir.c b/kernel/fs/ext2_dir.c
+index 896d820..a734af1 100644
+--- a/kernel/fs/ext2_dir.c
++++ b/kernel/fs/ext2_dir.c
+@@ -116,11 +116,16 @@ int ext2_path_unlink(const char *path)
+ /* ext2 VFS写核心: kbuf 为内核缓冲 (内部通道 / 用户包装暂存共用) */
+ int ext2_vfs_write_core(vfs_node_t *node, uint32_t offset, const void *kbuf, uint32_t size)
+ {
+-    /* V4.18-E63: MAC 写检查——subject=当前进程名, object=文件名 */
++    /* V4.18-E63: MAC 写检查——subject=当前进程名, object=完整路径 */
+     {
+         extern process_t *current;
+         extern int mac_check(const char *, const char *, uint32_t);
+-        if (mac_check(current ? current->name : "kernel", node->name, MAC_PERM_W) != 0) {
++        char macpath[VFS_MAX_PATH];
++        if (vfs_node_path(node, macpath, sizeof(macpath)) != 0) {
++            strncpy(macpath, node->name, sizeof(macpath) - 1);
++            macpath[sizeof(macpath) - 1] = '\0';
++        }
++        if (mac_check(current ? current->name : "kernel", macpath, MAC_PERM_W) != 0) {
+             return -3;   /* EACCES */
+         }
+     }
+diff --git a/kernel/fs/vfs.c b/kernel/fs/vfs.c
+index c7eea71..eeea5ca 100644
+--- a/kernel/fs/vfs.c
++++ b/kernel/fs/vfs.c
+@@ -134,6 +134,42 @@ static const char *path_first_component(const char *path, char *buf, int buflen)
+     return path;
+ }
+ 
++/* 由 vnode 的 parent 链重建绝对路径，供 MAC 等按完整路径做客体匹配。
++ * 未挂到根下的临时节点（如 shell fwrite 构造的 tmp_node）按 name 直接
++ * 视作绝对路径；根节点返回 "/"。 */
++int vfs_node_path(vfs_node_t *node, char *out, int cap)
++{
++    if (!node || !out || cap < 2) return -1;
++
++    if (!node->parent) {
++        if (strcmp(node->name, "/") == 0) {
++            out[0] = '/'; out[1] = '\0';
++            return 0;
++        }
++        int n = 0;
++        if (node->name[0] != '/' && n < cap - 1) out[n++] = '/';
++        for (int i = 0; node->name[i] && n < cap - 1; i++) out[n++] = node->name[i];
++        out[n] = '\0';
++        return 0;
++    }
++
++    char parent[VFS_MAX_PATH];
++    if (vfs_node_path(node->parent, parent, sizeof(parent)) != 0) return -1;
++    int n = (int)strlen(parent);
++    if (n <= 0) { parent[0] = '/'; parent[1] = '\0'; n = 1; }
++    if (n > 1) {
++        if (n + 1 >= cap) return -1;
++        for (int i = 0; i < n; i++) out[i] = parent[i];
++        out[n++] = '/';
++    } else {
++        out[0] = '/';
++        n = 1;
++    }
++    for (int i = 0; node->name[i] && n < cap - 1; i++) out[n++] = node->name[i];
++    out[n] = '\0';
++    return 0;
++}
++
+ void vfs_init(void)
+ {
+     if (vfs_root) return;   /* 幂等：可能被 vfs_find 的兜底重入 */
+diff --git a/kernel/kernel_main_64.c b/kernel/kernel_main_64.c
+index 66257dc..17b1e57 100644
+--- a/kernel/kernel_main_64.c
++++ b/kernel/kernel_main_64.c
+@@ -710,6 +710,13 @@ void x86_64_kernel_main(void)
+         int ev = event_log_save();
+         uart64_puts(0, ev >= 0 ? "[EVENT] early save to /hepu_events.log\n"
+                                : "[EVENT] early save skipped (no ext2)\n");
++        /* OPEN-05: event_log seq 每次启动从 1 重计；64 位 logd 的 .cursor
++         * 若跨启动保留，本次启动早期事件会被上一轮序号跳过。首启无目录
++         * 时 delete 返回失败即可，桌面 logd 会自己 mkdir。 */
++        if (ev >= 0) {
++            extern int ext2_64_delete_file(const char *);
++            ext2_64_delete_file("/var/log/hepu/.cursor");
++        }
+     }
+ 
+     /* V0.13.54: 根分区 ext2 自动扩展 (分区表 > 文件系统时扩展到全分区) */
+diff --git a/kernel/security/mac.c b/kernel/security/mac.c
+index ca93a44..2729e10 100644
+--- a/kernel/security/mac.c
++++ b/kernel/security/mac.c
+@@ -62,6 +62,11 @@ void mac_init(void)
+     mac_allow_hits = 0;
+     mac_deny_hits = 0;
+     mac_initialized = 1;
++    /* OPEN-05: 32 位 logd32 是系统日志域，需要读写 /var/log/hepu 下的
++     * 日期文件与 .cursor。当前 ext2 MAC 钩子只拿 basename 当 object，
++     * 路径前缀规则匹配不到，这里按域放行（subject 仍是精确进程名）。 */
++    mac_add_rule("logd32", "/var/log/hepu/", MAC_PERM_R | MAC_PERM_W);
++    mac_add_rule("logd32.elf", "/var/log/hepu/", MAC_PERM_R | MAC_PERM_W);
+     vga_puts("[MAC] mandatory access control init (enforcing=1)\n");
+ }
+ 
+
+== new files ==
+   51 kernel/arch/x86/sys_event_log.c
+  327 user/apps/logd/logd32.c
+  378 total

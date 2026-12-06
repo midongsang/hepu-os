@@ -722,6 +722,16 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
         serial_puts(0x3F8, ev >= 0 ? "[EVENT] saved to /hepu_events.log\n"
                                    : "[EVENT] save skipped (no ext2)\n");
     }
+    /* OPEN-05: event_log 的 seq 每次启动从 1 重新计数，而 logd32 的
+     * .cursor 在盘上跨启动保留。不清掉旧游标，本次启动早期事件会被
+     * 上一轮的序号跳过。这里不依赖上面的 event_log_save：32 位启动到
+     * 该点时 ext2 往往还没挂载（save 走 skipped），但 ide_ext2_delete
+     * 会按需挂载；无盘时它自己失败返回，不影响启动。
+     * 同一次启动内多次 logd 仍靠盘中游标续传。 */
+    {
+        extern int ide_ext2_delete(const char *, const char *);
+        ide_ext2_delete("/var/log/hepu", ".cursor");
+    }
 
     vga_set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
     vga_putc('\n');

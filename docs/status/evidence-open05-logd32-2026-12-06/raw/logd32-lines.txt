@@ -1,0 +1,5 @@
+== second boot LOGD32 ==
+[LOGD32] consumed=256 batches=16 path=/var/log/hepu/2026-12-06.log bytes=19095 from=0 after=298 failed=0 date_rc=1
+== first boot LOGD32 ==
+[LOGD32] consumed=256 batches=16 path=/var/log/hepu/2026-12-06.log bytes=19095 from=0 after=298 failed=0 date_rc=1
+== MAC rule at boot (vga only, serial may not carry) ==

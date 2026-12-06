@@ -1,0 +1,28 @@
+=== gate64 final (with 64-bit cursor reset) ===
+GATE64-SHELL smp=1: PASS
+GATE64-SHELL smp=2: PASS
+GATE64-DESKTOP smp=2: PASS
+GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)
+
+=== 64-bit desktop logd line ===
+[LOGD] spawn /bin/logd.elf
+[LOGD] consumed=16 wrote=/var/log/hepu/2026-12-06.log bytes=1325 last_seq=16
+
+=== desktop-only rerun ===
+GATE64-DESKTOP smp=2: PASS
+
+=== transient failures (same build, earlier full runs) ===
+/tmp/gate64-open05.log:GATE64-SHELL smp=1: PASS
+/tmp/gate64-open05.log:GATE64: FAIL: swap_test failed
+/tmp/gate64-open05.log:[SWAP] FAIL 600 pages data intact = 0 (want 1)
+/tmp/gate64-open05.log:GATE64-DESKTOP smp=2: PASS
+/tmp/gate64-open05.log:GATE64: FAIL
+/tmp/gate64-open05b.log:GATE64-SHELL smp=1: PASS
+/tmp/gate64-open05b.log:GATE64: FAIL: swap_test failed
+/tmp/gate64-open05b.log:[SWAP] FAIL 600 pages data intact = 0 (want 1)
+/tmp/gate64-open05b.log:GATE64: FAIL: desktop marker missing '[DESKTOP64] Desktop running with mouse support'
+/tmp/gate64-open05b.log:GATE64: FAIL
+/tmp/gate64-cursorreset.log:GATE64-SHELL smp=1: PASS
+/tmp/gate64-cursorreset.log:GATE64-SHELL smp=2: PASS
+/tmp/gate64-cursorreset.log:GATE64: FAIL: desktop marker missing '[DESKTOP64] Desktop running with mouse support'
+/tmp/gate64-cursorreset.log:GATE64: FAIL
