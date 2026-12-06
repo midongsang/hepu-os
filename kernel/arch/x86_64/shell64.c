@@ -2282,7 +2282,8 @@ static void shell_cmd_meminfo(int argc, char **argv)
     shell_itoa(total / (1024*1024), num);
     vga_puts(num);
     vga_puts(" MB (");
-    shell_itoa(total, num);
+    /* pmm64_get_stats 返回字节；括号里是 4KB 页数，不是字节数。 */
+    shell_itoa(total / 4096, num);
     vga_puts(num);
     vga_puts(" pages)\n");
 
@@ -2290,7 +2291,7 @@ static void shell_cmd_meminfo(int argc, char **argv)
     shell_itoa(used / (1024*1024), num);
     vga_puts(num);
     vga_puts(" MB (");
-    shell_itoa(used, num);
+    shell_itoa(used / 4096, num);
     vga_puts(num);
     vga_puts(" pages)\n");
 
@@ -2298,7 +2299,7 @@ static void shell_cmd_meminfo(int argc, char **argv)
     shell_itoa(free / (1024*1024), num);
     vga_puts(num);
     vga_puts(" MB (");
-    shell_itoa(free, num);
+    shell_itoa(free / 4096, num);
     vga_puts(num);
     vga_puts(" pages)\n");
 

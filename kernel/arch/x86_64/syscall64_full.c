@@ -249,6 +249,8 @@ extern void vga_put_hex(uint64_t val);
 extern int ext2_64_read_file(const char *path, uint8_t *buf, int max_size);
 extern int ext2_64_write_file(const char *path, const uint8_t *data, int size);
 extern int ext2_64_create_file(const char *path);
+extern int ext2_64_stat(const char *path, uint32_t *size, uint8_t *isdir);
+extern int ext2_64_rename(const char *oldpath, const char *newpath);
 
 /* 文件描述符表 */
 typedef struct {
@@ -3079,10 +3081,71 @@ static int64_t sys_getppid(void)
 /* sys_unlink / sys_mkdir / sys_rmdir: 实现已搬到 fs_dir_sys.c,
  * 外部原型见 fs_sys.h（§5-5 第 1 批），本文件不再保留无定义的 static 声明。 */
 
-/* sys_lseek - 移动文件指针 */
+/* sys_lseek - 移动文件指针
+ *
+ * SEEK_END 以前是 newpos=cur 的占位实现，实际不返回文件尾；residentd
+ * 只能顺序读到 EOF 再 seek 绕行。这里改用 fd 路径查 ext2 inode 的 i_size。
+ *
+ * 查询和 offset 回写分两次持锁：ext2 IO 不能放在 g_fd_lock 内，否则会把
+ * 别的核 open/close 一起堵住。回写前重新校验 fd 仍是同一描述符和路径，
+ * 防止查询期间 close/reopen 把偏移写到新文件上。
+ */
+static int sys_streq(const char *a, const char *b)
+{
+    while (*a && *b && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+
 static int64_t sys_lseek(int fd, int64_t offset, int whence)
 {
     if (fd < 0 || fd >= MAX_FILES) return -1;
+
+    if (whence == 2) { /* SEEK_END */
+        char path[256];
+        int desc, is_pipe;
+        uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
+        int ti = fd_table_index();
+        g_fd_lock_holder = ti;
+        if (!sys_files_tbl[ti][fd].used) {
+            g_fd_lock_holder = -1;
+            spinlock_unlock_irqrestore(&g_fd_lock, f);
+            return -1;
+        }
+        sys_memcpy(path, sys_files_tbl[ti][fd].path, 256);
+        path[255] = 0;
+        desc = sys_files_tbl[ti][fd].desc;
+        is_pipe = sys_files_tbl[ti][fd].is_pipe;
+        g_fd_lock_holder = -1;
+        spinlock_unlock_irqrestore(&g_fd_lock, f);
+
+        /* 管道没有文件尾；返回 -1，而不是把当前位置伪装成文件大小。 */
+        if (is_pipe) return -1;
+
+        uint32_t size = 0;
+        uint8_t isdir = 0;
+        if (ext2_64_stat(path, &size, &isdir) != 0) return -1;
+        (void)isdir;
+
+        int64_t newpos;
+        if (__builtin_add_overflow((int64_t)size, offset, &newpos)) return -1;
+        if (newpos < 0 || newpos > 0x7FFFFFFF) return -1;
+
+        f = spinlock_lock_irqsave(&g_fd_lock);
+        ti = fd_table_index();
+        g_fd_lock_holder = ti;
+        if (!sys_files_tbl[ti][fd].used ||
+            sys_files_tbl[ti][fd].desc != desc ||
+            !sys_streq(path, sys_files_tbl[ti][fd].path)) {
+            g_fd_lock_holder = -1;
+            spinlock_unlock_irqrestore(&g_fd_lock, f);
+            return -1;
+        }
+        fd_offset_set_locked(ti, fd, (int)newpos);
+        g_fd_lock_holder = -1;
+        spinlock_unlock_irqrestore(&g_fd_lock, f);
+        return newpos;
+    }
+
     int64_t newpos;
     /* SB-11: 读当前偏移 + 校验 + 写回，三步同在锁内（否则两个 lseek 会互相吃掉） */
     uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
@@ -3104,9 +3167,6 @@ static int64_t sys_lseek(int fd, int64_t offset, int whence)
                 spinlock_unlock_irqrestore(&g_fd_lock, f);
                 return -1;
             }
-            break;
-        case 2: /* SEEK_END */
-            newpos = cur;
             break;
         default:
             g_fd_lock_holder = -1;
@@ -3139,13 +3199,20 @@ static int64_t sys_access(const char *path, int mode)
     return (ret >= 0) ? 0 : -1;
 }
 
-/* sys_rename - 重命名文件 */
+/* sys_rename - 重命名文件
+ *
+ * 接 ext2_64_rename；相对路径先按当前进程 cwd 归一化。返回码按本文件
+ * 既有文件 syscall 口径简化为 0/-1，不把 ext2 内部的 -2/-3/-4 泄漏给用户。
+ */
 static int64_t sys_rename(const char *oldpath, const char *newpath)
 {
+    char oldk[256], newk[256], olda[512], newa[512];
     if (!oldpath || !newpath) return -1;
-    /* 简化：不支持重命名，返回-1 */
-    (void)oldpath; (void)newpath;
-    return -1;
+    if (copy_user_path(oldk, sizeof(oldk), oldpath) < 0) return -1;
+    if (copy_user_path(newk, sizeof(newk), newpath) < 0) return -1;
+    if (fs_resolve_user_path(olda, sizeof(olda), oldk) < 0) return -1;
+    if (fs_resolve_user_path(newa, sizeof(newa), newk) < 0) return -1;
+    return ext2_64_rename(olda, newa) == 0 ? 0 : -1;
 }
 
 /* sys_getcwd - 获取当前工作目录（SYS-04a：来自每进程槽位 cwd） */

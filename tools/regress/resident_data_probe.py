@@ -13,6 +13,7 @@
 """
 import argparse
 import os
+import re
 import socket
 import sys
 import time
@@ -101,6 +102,13 @@ def ensure_resident(serial, mark=None, require_new=False):
         raise RuntimeError("residentd tick < 2")
 
 
+def parse_logstat(out):
+    if not out:
+        return None
+    m = re.search(r"log=(-?\d+) old=(-?\d+)", out)
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
 def request(serial, cmd, expect, work):
     out = send_cmd(serial, "write /data/resident.in " + cmd)
     if out is None or "Wrote " not in out:
@@ -145,6 +153,45 @@ def main():
             raise RuntimeError("kernel event log unavailable for events command")
         request(serial, "echo:hello", "hello", args.workdir)
 
+        # SEEK_END 语义：residentd 刚启动时 fd offset=0，旧占位实现会返回 0；
+        # logstat 用 lseek(fd,0,SEEK_END) 读 residentd.log，应返回真实字节数。
+        stat0 = send_cmd(serial, "write /data/resident.in logstat")
+        if stat0 is None or "Wrote " not in stat0:
+            raise RuntimeError("logstat request write failed")
+        stat_out = wait_for(serial, "cat /data/resident.out", "log=")
+        parsed = parse_logstat(stat_out)
+        if parsed is None:
+            raise RuntimeError("logstat did not return log/old sizes: %r" % (stat_out,))
+        if parsed[0] <= 0:
+            raise RuntimeError("SEEK_END returned no log size: %r" % (parsed,))
+        with open(os.path.join(args.workdir, "logstat-before.txt"), "w", encoding="utf-8") as f:
+            f.write(stat_out)
+
+        # 日志轮转：logfill 连续写 120 条填充行，约 80 字节/条，超过 8192
+        # 字节阈值后由 daemon 自己 rotate，不依赖 130 次 shell write（每次
+        # write 还带 vfs_sync，慢且会撞 shell 行缓冲上限）。
+        fill = request(serial, "logfill:120", "filled 120 fail=0", args.workdir)
+        if "fail=0" not in fill:
+            raise RuntimeError("logfill reported write failures: %r" % (fill,))
+        stat1 = send_cmd(serial, "write /data/resident.in logstat")
+        if stat1 is None or "Wrote " not in stat1:
+            raise RuntimeError("post-rotate logstat write failed")
+        stat_out = wait_for(serial, "cat /data/resident.out", "log=")
+        parsed = parse_logstat(stat_out)
+        if parsed is None:
+            raise RuntimeError("post-rotate logstat did not return sizes: %r" % (stat_out,))
+        if parsed[1] <= 0:
+            raise RuntimeError("residentd.log.1 not created by rotation: %r" % (parsed,))
+        if not (0 <= parsed[0] < 8192):
+            raise RuntimeError("active log not reset after rotation: %r" % (parsed,))
+        with open(os.path.join(args.workdir, "logstat-after.txt"), "w", encoding="utf-8") as f:
+            f.write(stat_out or "")
+        ls_data = send_cmd(serial, "ls /data")
+        if ls_data is None or "residentd.log.1" not in ls_data:
+            raise RuntimeError("residentd.log.1 missing after rotation: %r" % (ls_data,))
+        with open(os.path.join(args.workdir, "ls-after-rotate.txt"), "w", encoding="utf-8") as f:
+            f.write(ls_data)
+
         # 请求处理成功后 daemon 应删除请求文件；用 ls 检查目录项，避免
         # cat 的命令回显里也含 resident.in 造成假匹配。
         out = send_cmd(serial, "ls /data")
@@ -154,11 +201,18 @@ def main():
         log = send_cmd(serial, "cat /data/residentd.log")
         if log is None:
             raise RuntimeError("residentd.log cat timeout")
+        # 轮转后 start/ping 可能已经在 .1 里；两代合并做内容断言，但分别留证。
+        log_old = send_cmd(serial, "cat /data/residentd.log.1")
+        if log_old is None:
+            log_old = ""
         for needle in ("[residentd] start", "heartbeat", "ping -> pong"):
-            if needle not in log:
-                raise RuntimeError("residentd.log missing %r: %r" % (needle, log[-1000:]))
+            if needle not in log and needle not in log_old:
+                raise RuntimeError("residentd.log/1 missing %r: %r" % (needle, log[-1000:]))
         with open(os.path.join(args.workdir, "residentd-log.txt"), "w", encoding="utf-8") as f:
             f.write(log)
+        if log_old:
+            with open(os.path.join(args.workdir, "residentd-log.1.txt"), "w", encoding="utf-8") as f:
+                f.write(log_old)
 
         mem = send_cmd(serial, "meminfo")
         if mem is not None:
@@ -183,14 +237,18 @@ def main():
         request(serial, "ping", "pong tick=", args.workdir)
 
         log2 = send_cmd(serial, "cat /data/residentd.log")
-        if log2 is None or log2.count("[residentd] start") < 2:
+        log2_old = send_cmd(serial, "cat /data/residentd.log.1") or ""
+        if log2 is None or (log2.count("[residentd] start") +
+                            log2_old.count("[residentd] start")) < 2:
             raise RuntimeError("residentd.log did not append across restart")
         with open(os.path.join(args.workdir, "residentd-log-restart.txt"), "w", encoding="utf-8") as f:
             f.write(log2)
 
         # 跨 reboot：日志留在 P3，residentd 由 late boot 自动拉起。
         before = send_cmd(serial, "cat /data/residentd.log")
-        start_before = before.count("[residentd] start") if before else 0
+        before_old = send_cmd(serial, "cat /data/residentd.log.1") or ""
+        start_before = ((before.count("[residentd] start") if before else 0) +
+                        before_old.count("[residentd] start"))
         send_cmd(serial, "rm /data/resident.out")
         send_cmd(serial, "sync")
         reset_mark = serial.mark()
@@ -209,7 +267,9 @@ def main():
             raise RuntimeError("post-reset shell not entered")
         ensure_resident(serial, mark=reset_mark, require_new=True)
         log3 = send_cmd(serial, "cat /data/residentd.log")
-        if log3 is None or log3.count("[residentd] start") < start_before + 1:
+        log3_old = send_cmd(serial, "cat /data/residentd.log.1") or ""
+        if log3 is None or (log3.count("[residentd] start") +
+                            log3_old.count("[residentd] start")) < start_before + 1:
             raise RuntimeError("residentd.log did not append a new start across reboot")
         request(serial, "ping", "pong tick=", args.workdir)
         with open(os.path.join(args.workdir, "residentd-log-reboot.txt"), "w", encoding="utf-8") as f:
