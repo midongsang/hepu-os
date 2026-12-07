@@ -122,7 +122,8 @@ static int read_whole(const char *path, unsigned char *buf, int cap)
     return total;
 }
 
-/* 整文件写回（内核 write 按块读改写；这里一次性把 mix 全量写出）。 */
+/* 整文件写回（内核 write 按块读改写；这里一次性把 mix 全量写出）。
+ * 仅用于游标这种“丢了可由日志尾部重建”的小文件；日志走下面的两阶段。 */
 static int write_whole(const char *path, const unsigned char *buf, int len)
 {
     /* 整文件重写：必须 O_TRUNC，否则新内容比旧文件短时会留下旧尾巴。 */
@@ -137,6 +138,81 @@ static int write_whole(const char *path, const unsigned char *buf, int len)
     /* 写后 fsync：保证本批日志真正落盘，调用方再推进 .cursor。 */
     if ((int)syscall1(SYS_FSYNC, (uint64_t)fd) != 0) { close(fd); return -1; }
     close(fd);
+    return len;
+}
+
+/* 在 path 后拼 .tmp/.old，缓冲区由调用方给。 */
+static void make_sibling(const char *path, const char *suffix, char *out, int cap)
+{
+    int i = 0;
+    while (path[i] && i + 1 < cap) { out[i] = path[i]; i++; }
+    while (*suffix && i + 1 < cap) out[i++] = *suffix++;
+    out[i] = 0;
+}
+
+static int path_exists(const char *path)
+{
+    int fd = open(path, LOGD_O_RDONLY);
+    if (fd < 0) return 0;
+    close(fd);
+    return 1;
+}
+
+/* 两阶段提交后的启动恢复：
+ * - 当前文件在：删除 .tmp/.old 残留；
+ * - 当前文件缺失、.old 在：中断发生在 current→old 之后，恢复 .old；
+ * - 当前文件缺失、只有 .tmp：中断发生在 tmp 写完但改名之前，tmp 已是完整副本。
+ * 返回 0 表示可继续，-1 表示恢复动作失败，调用方应放弃本轮而不是覆盖现场。 */
+static int atomic_log_recover(const char *path)
+{
+    char tmp[64], old[64];
+    make_sibling(path, ".tmp", tmp, sizeof(tmp));
+    make_sibling(path, ".old", old, sizeof(old));
+
+    if (path_exists(path)) {
+        if (path_exists(tmp)) syscall1(SYS_UNLINK, (uint64_t)tmp);
+        if (path_exists(old)) syscall1(SYS_UNLINK, (uint64_t)old);
+        return 0;
+    }
+    if (path_exists(old)) {
+        if ((int)syscall2(SYS_RENAME, (uint64_t)old, (uint64_t)path) != 0) return -1;
+        if (path_exists(tmp)) syscall1(SYS_UNLINK, (uint64_t)tmp);
+        return 0;
+    }
+    if (path_exists(tmp)) {
+        if ((int)syscall2(SYS_RENAME, (uint64_t)tmp, (uint64_t)path) != 0) return -1;
+    }
+    return 0;
+}
+
+/* 日志文件两阶段写：tmp 写完 fsync -> current 改名为 .old -> tmp 改名为 current
+ * -> 删 .old。任何一步失败都保留 .old 或 .tmp 供下一次启动恢复，不再用
+ * O_TRUNC delete+create 直接把旧日志清掉。 */
+static int write_log_atomic(const char *path, const unsigned char *buf, int len)
+{
+    char tmp[64], old[64];
+    make_sibling(path, ".tmp", tmp, sizeof(tmp));
+    make_sibling(path, ".old", old, sizeof(old));
+
+    if (path_exists(tmp)) syscall1(SYS_UNLINK, (uint64_t)tmp);
+    if (write_whole(tmp, buf, len) < 0) {
+        if (path_exists(tmp)) syscall1(SYS_UNLINK, (uint64_t)tmp);
+        return -1;
+    }
+    if (path_exists(path)) {
+        if (path_exists(old)) syscall1(SYS_UNLINK, (uint64_t)old);
+        if ((int)syscall2(SYS_RENAME, (uint64_t)path, (uint64_t)old) != 0) {
+            if (path_exists(tmp)) syscall1(SYS_UNLINK, (uint64_t)tmp);
+            return -1;
+        }
+    }
+    if ((int)syscall2(SYS_RENAME, (uint64_t)tmp, (uint64_t)path) != 0) {
+        if (path_exists(old))
+            syscall2(SYS_RENAME, (uint64_t)old, (uint64_t)path);
+        if (path_exists(tmp)) syscall1(SYS_UNLINK, (uint64_t)tmp);
+        return -1;
+    }
+    if (path_exists(old)) syscall1(SYS_UNLINK, (uint64_t)old);
     return len;
 }
 
@@ -191,13 +267,6 @@ static int syslog_send_event(const char *line, int len, uint8_t level,
     msg[p++] = '>';
     for (int i = 0; i < len && p < (int)sizeof(msg) - 1; i++) msg[p++] = line[i];
     return (int)syscall4(SYS_SYSLOG_SEND, (uint64_t)msg, (uint64_t)p, ip, (uint64_t)port);
-}
-
-/* 掉电/截断后的尾部修复：整文件重写时若旧尾不是换行，新条目会粘在半行上。
- * 由调用方在拼接时补一个换行；返回值 1 表示补过。 */
-static int tail_needs_newline(const unsigned char *buf, int len)
-{
-    return len > 0 && buf[len - 1] != '\n';
 }
 
 /* 日志尾部恢复：若 .cursor 落后于当日日志最后一条事件（掉电时游标文件
@@ -307,6 +376,13 @@ int main(void)
         l_puts(dated, sizeof(dated), dp, "unknown.log");
     }
 
+    /* 两阶段提交的现场恢复必须早于读旧日志：若上次在 current→.old 后掉电，
+     * 当前路径可能不存在，先把 .old 恢复回来，避免本轮把旧内容当成空文件。 */
+    if (atomic_log_recover(dated) != 0) {
+        out("[LOGD] atomic recover failed\n");
+        return 1;
+    }
+
     /* 远端 syslog 可选：只有配置合法才开启；首条失败停本轮远端发送。 */
     uint32_t syslog_ip = 0;
     uint16_t syslog_port = 0;
@@ -385,6 +461,7 @@ int main(void)
     int old_len = read_whole(dated, g_old, LOGD_OLD_BUF);
 
     int wrote = 0;
+    int failed = 0;
     if (new_len > 0) {
         /* 旧内容让位：新条目整体优先进得去；旧文件超长部分截断（边界说明见头注释）。 */
         int old_keep = old_len;
@@ -393,36 +470,43 @@ int main(void)
         if (old_keep + new_len + 1 > (int)sizeof(g_mix))
             old_keep = (int)sizeof(g_mix) - new_len - 1;
         if (old_keep < 0) old_keep = 0;
-        int need_nl = tail_needs_newline(g_old, old_keep);
         for (int k = 0; k < old_keep; k++) g_mix[k] = g_old[k];
         int mix_len = old_keep;
         if (old_keep > 0 && g_mix[old_keep - 1] != '\n') g_mix[mix_len++] = '\n';
         for (int k = 0; k < new_len; k++) g_mix[mix_len + k] = g_new[k];
         mix_len += new_len;
-        wrote = write_whole(dated, g_mix, mix_len);
-        if (wrote > 0) write_cursor(cursor_path, last);
+        wrote = write_log_atomic(dated, g_mix, mix_len);
+        if (wrote > 0) {
+            if (write_cursor(cursor_path, last) <= 0) failed = 1;
+        } else {
+            failed = 1;
+        }
     }
 
-    /* 串口取证行：consumed 条数 + 落盘路径 + 游标。vga/串口镜像由 stdout 承担。 */
-    out("[LOGD] consumed=");
-    out_dec((uint32_t)n);
-    out(" wrote=");
-    out(dated);
-    out(" bytes=");
-    out_dec((uint32_t)wrote);
-    out(" last_seq=");
-    out_dec(last);
-    out(" read=");
-    out_dec(cursor_before);
-    out(" recover=");
-    out_dec(recovered);
-    out(" remote=");
-    out_dec((uint32_t)remote_sent);
-    out("/");
-    out_dec((uint32_t)remote_fail);
-    out("\n");
+    /* 无新事件且无恢复时保持静默，避免桌面每 6s 空转刷串口；失败/恢复仍打印。 */
+    if (n > 0 || wrote < 0 || recovered > cursor_before ||
+        remote_fail > 0 || failed) {
+        /* 串口取证行：consumed 条数 + 落盘路径 + 游标。vga/串口镜像由 stdout 承担。 */
+        out("[LOGD] consumed=");
+        out_dec((uint32_t)n);
+        out(" wrote=");
+        out(dated);
+        out(" bytes=");
+        out_dec((uint32_t)wrote);
+        out(" last_seq=");
+        out_dec(last);
+        out(" read=");
+        out_dec(cursor_before);
+        out(" recover=");
+        out_dec(recovered);
+        out(" remote=");
+        out_dec((uint32_t)remote_sent);
+        out("/");
+        out_dec((uint32_t)remote_fail);
+        out("\n");
+    }
 
-    return 0;
+    return failed ? 1 : 0;
 }
 
 void _start(void) { exit(main()); }
