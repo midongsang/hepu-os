@@ -405,6 +405,12 @@ static int ext2_find_in_dir(ext2_inode_t *dir_inode, const char *name, uint32_t 
             if (entry->rec_len > ext2_block_size - offset) break;
 
             /* V0.55.1: name_len 是 uint8_t, "<=255" 恒真, 直接去掉该恒真项 */
+            /* rename 删除旧目录项时只把 inode 置 0，槽位和名字仍保留；
+             * 查找必须跳过已删除项，否则可能拿到 inode 0 导致 open 失败。 */
+            if (entry->inode == 0) {
+                offset += entry->rec_len;
+                continue;
+            }
             if (entry->name_len > 0 &&
                 8 + (uint32_t)entry->name_len <= entry->rec_len) {
                 int match = 1;

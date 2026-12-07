@@ -299,21 +299,16 @@ void desktop64_run(void)
         /* OPEN-05: 非驻留 logd worker 周期触发。自有节流变量与时间基准，不改动
          * OPEN-06 节拍的间隔与语义。worker 是短命进程：hepu_exec 同步切态，其
          * exit(0) 后返回本循环；不做常驻 daemon（BSP 无可抢占用户调度，常驻会
-         * 冻结桌面）。每 6 秒检查一次，仅当事件环出现新序号时才拉起，避免空转刷盘。 */
+         * 冻结桌面）。每 6 秒无条件跑一次，和 32 位 logd32_tick 对齐：logd 自己
+         * 在没有新事件时静默退出，失败则下一周期自然重试；hepu_exec 只返回 PID，
+         * 不能在这里用返回值判断落盘成败。 */
         {
             static uint64_t logd_last_ms = 0;
-            static uint32_t logd_last_seq = 0;
-            extern uint32_t event_log_newest_seq(void);
             if (now - logd_last_ms >= 6000) {
                 logd_last_ms = now;
-                uint32_t newest = event_log_newest_seq();
-                if (newest != logd_last_seq) {
-                    static const char *const logd_argv[] = { "/bin/logd.elf" };
-                    vga_puts("[LOGD] spawn /bin/logd.elf\n");
-                    int pr = hepu_exec("/bin/logd.elf", 1, logd_argv);
-                    if (pr < 0) vga_puts("[LOGD] spawn -> not found\n");
-                    logd_last_seq = newest;
-                }
+                static const char *const logd_argv[] = { "/bin/logd.elf" };
+                int pr = hepu_exec("/bin/logd.elf", 1, logd_argv);
+                if (pr < 0) vga_puts("[LOGD] spawn -> not found\n");
             }
         }
 
