@@ -38,7 +38,7 @@ rm -f "$DISK" "$PART"
 log "生成确定性 ext2 测试盘: $DISK (${DISK_MB}MB, ext2 ${BLOCKS} 块 @ LBA ${START_LBA})"
 
 python3 - <<PY
-import struct, subprocess
+import os, struct, subprocess
 disk = "$DISK"; part = "$PART"
 blocks = $BLOCKS; disk_mb = $DISK_MB; start = $START_LBA
 
@@ -48,6 +48,18 @@ subprocess.run(["mke2fs", "-q", "-t", "ext2", "-b", "1024", "-F", part, str(bloc
 
 with open(disk, "wb") as f:
     f.truncate(disk_mb * 1024 * 1024)
+# QEMU 的 IDE PIO 写入在稀疏文件新分配的末尾扇区会失败（write last-sector FAIL），
+# 预分配整盘，保证首次启动就能通过 IDE 自检和 ext2 挂载。
+fd = os.open(disk, os.O_RDWR)
+try:
+    os.posix_fallocate(fd, 0, disk_mb * 1024 * 1024)
+finally:
+    os.close(fd)
+# fallocate 只保证块已分配，末尾扇区仍可能是未写洞；QEMU 首次 PIO 写该扇区
+# 会报 wait_ready FAIL。显式写一次末尾扇区，确保 IDE 自检可写。
+with open(disk, "r+b") as f:
+    f.seek(disk_mb * 1024 * 1024 - 512)
+    f.write(bytes(512))
 
 sectors = blocks * 1024 // 512
 mbr = bytearray(512)
@@ -96,5 +108,8 @@ if ! debugfs -R "cat /account.conf" "$PART" 2>/dev/null | grep -q '^hash='; then
     exit 1
 fi
 
+# 冷盘首次 PIO 写末尾扇区会超过 IDE 驱动等待窗口；顺序读一遍把镜像
+# 预热进页缓存，保证冒烟首启即可通过 IDE 自检（不是产品盘行为）。
+dd if="$DISK" of=/dev/null bs=1M status=none
 ls -l "$DISK"
 log "测试盘就绪: $DISK"

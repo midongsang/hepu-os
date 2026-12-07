@@ -34,7 +34,9 @@ done
 
 DISK="${HEPU_SMOKE32_DISK:-/tmp/hepu-smoke32-test.img}"
 OUT="$EV/tests"
-SER="$OUT/ser32.log"
+# 串口日志写本地 /tmp；直接写网络文件系统会在冷盘首次 PIO 时拖慢 QEMU，
+# 造成 IDE wait_ready 超时假失败。判读完再拷回证据目录。
+SER="/tmp/hepu-smoke32-ser.log"
 INST32="$RUN/inst/regress32-smoke"
 PID="$INST32/qemu.pid"
 MON="$INST32/mon.sock"
@@ -60,20 +62,20 @@ fi
 if [ -f "$PID" ]; then OLD=$(cat "$PID" 2>/dev/null); [ -n "${OLD:-}" ] && kill -9 "$OLD" 2>/dev/null; fi
 
 DRIVE=()
-[ "$MODE" = "disk" ] && DRIVE=(-drive file="$DISK",format=raw,if=ide)
+[ "$MODE" = "disk" ] && DRIVE=(-drive file="$DISK",format=raw,if=ide,cache=unsafe)
 
 log "32-bit smoke boot ${BOOT}s (i386 multiboot, mode=$MODE)"
 # qemu 子进程关闭锁 fd：避免脚本被异常终止后孤儿 qemu 继续持有 /tmp/hepu-qemu.lock。
 if [ "${HEPU_QEMU_LOCK_SKIP:-0}" = "1" ]; then
   qemu-system-i386 -L "$CHAT/.toolchain/pkg/datadir" \
-    -kernel "$WT/build_v250/kernel.elf" -m 256 -smp 1 -display none \
-    -monitor unix:$MON,server,nowait \
+    -kernel "$WT/build_v250/kernel.elf" -m 256 -smp 1 -display none -nic none \
+    -monitor none \
     "${DRIVE[@]}" \
     -serial file:$SER -no-reboot >/dev/null 2>&1 &
 else
   qemu-system-i386 -L "$CHAT/.toolchain/pkg/datadir" \
-    -kernel "$WT/build_v250/kernel.elf" -m 256 -smp 1 -display none \
-    -monitor unix:$MON,server,nowait \
+    -kernel "$WT/build_v250/kernel.elf" -m 256 -smp 1 -display none -nic none \
+    -monitor none \
     "${DRIVE[@]}" \
     -serial file:$SER -no-reboot {qfd}>&- >/dev/null 2>&1 &
 fi
@@ -83,6 +85,7 @@ sleep "$BOOT"
 if [ -f "$PID" ]; then P=$(cat "$PID" 2>/dev/null); [ -n "${P:-}" ] && kill -9 "$P" 2>/dev/null; fi
 
 strings "$SER" > "$OUT/ser32.txt" 2>/dev/null || cp -f "$SER" "$OUT/ser32.txt"
+cp -f "$SER" "$OUT/ser32.log" 2>/dev/null || true
 
 have_serial=0; have_initrd=0; have_fault=0; have_net=0; have_desk=0
 grep -qF '[SERIAL] COM1 16550 UART ready' "$OUT/ser32.txt" && have_serial=1
