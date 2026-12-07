@@ -111,6 +111,44 @@ static int recover_probe_run(int emit)
 int logd32_recover_boot_probe(void) { return recover_probe_run(0); }
 int logd32_recover_probe(void) { return recover_probe_run(1); }
 
+/* 验收专用：写 syslog.conf，压一条事件，再让 logd32 把它发到 514。
+ * 目标用 192.168.1.1，和 32 位 ip.c 的 192.168.1.100/24 默认同网段；
+ * QEMU socket 后端由 net_sim 充当 ARP 应答方和接收端。 */
+int logd32_syslog_probe(void)
+{
+    extern int ext2_mounted;
+    extern void serial_puts(uint16_t, const char *);
+    extern void serial_puthex(uint16_t, uint32_t);
+    if (!ext2_mounted) {
+        serial_puts(0x3F8, "[LOGD32-SYSLOG] skipped (no ext2)\n");
+        return -1;
+    }
+    vfs_unlink("/var/log/hepu/syslog.conf");
+    const char conf[] = "192.168.1.1 514\n";
+    int cw = -1;
+    for (int i = 0; i < 3; i++) {
+        cw = ide_ext2_write_raw("/var/log/hepu", "syslog.conf", conf,
+                                (int)sizeof(conf) - 1);
+        if (cw == (int)sizeof(conf) - 1) break;
+        ide_ext2_sync();
+    }
+    if (cw != (int)sizeof(conf) - 1) {
+        serial_puts(0x3F8, "[LOGD32-SYSLOG] config write failed\n");
+        return -1;
+    }
+    ide_ext2_sync();
+    event_log_emit(EVENT_INFO, "syslog", 1, "remote syslog probe");
+    serial_puts(0x3F8, "[LOGD32-SYSLOG] config=192.168.1.1:514 newest=");
+    serial_puthex(0x3F8, event_log_newest_seq());
+    serial_puts(0x3F8, "\n");
+    static const char *const argv[] = { "logd32.elf" };
+    int rc = hepu_exec("logd32.elf", 1, argv);
+    serial_puts(0x3F8, "[LOGD32-SYSLOG] logd rc=");
+    serial_puthex(0x3F8, (uint32_t)rc);
+    serial_puts(0x3F8, "\n");
+    return rc;
+}
+
 #endif
 
 void logd32_poll(void)

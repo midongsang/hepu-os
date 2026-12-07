@@ -1,0 +1,222 @@
+[gate64] build 64-bit kernel
+make: Entering directory '/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64'
+make: Nothing to be done for 'all'.
+make: Leaving directory '/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64'
+[gate64] build user programs
+make: Entering directory '/home/user/Doubao/chats/38452875115179010/hepu-os/user'
+gcc -m64 -ffreestanding -fcf-protection=none -fno-pic -fno-pie -fno-stack-protector -fno-builtin -nostdlib -nodefaultlibs -O2 -Wall -Wextra -I/home/user/Doubao/chats/38452875115179010/hepu-os/user/../kernel/include -c /home/user/Doubao/chats/38452875115179010/hepu-os/user/apps/logd/logd.c -o /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/logd.o
+ld -m elf_x86_64 -nostdlib -static -T /home/user/Doubao/chats/38452875115179010/hepu-os/user/user.ld -o /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/logd.elf /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/logd.o
+Built user ELF: /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/logd.elf
+-rwxr-xr-x 1 user user 8.4K Dec  7 14:37 /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/logd.elf
+make: Leaving directory '/home/user/Doubao/chats/38452875115179010/hepu-os/user'
+[gate64] build single image
+[1/6] 镜像创建完成（256MB）
+1+0 records in
+1+0 records out
+512 bytes copied, 0.000589101 s, 869 kB/s
+[2/6] MBR引导桩写入完成
+  MBR PTE CHS: start=H206 S23 C0  end=H93 S8 C29  LBA=13000..471751
+[3/6] MBR分区表创建完成（ext2 @ LBA13000）
+[4/6] Stage2写入完成（32KB）
+2637+1 records in
+2637+1 records out
+1350552 bytes (1.4 MB, 1.3 MiB) copied, 0.00402442 s, 336 MB/s
+[5/6] 64位内核写入完成（LBA2000，1350552字节）
+8041+1 records in
+8041+1 records out
+4117025 bytes (4.1 MB, 3.9 MiB) copied, 0.0298253 s, 138 MB/s
+[5b] 32位内核写入完成（LBA4700，至LBA12742）
+[6/6] loop设备不可用，使用备用方式...
+Discarding device blocks:     0/57344           done                            
+Creating filesystem with 57344 4k blocks and 57344 inodes
+Filesystem UUID: 4634364c-ca22-43e8-826f-e975c4d658f0
+Superblock backups stored on blocks: 
+	32768
+
+Allocating group tables: 0/2   done                            
+Writing inode tables: 0/2   done                            
+Writing superblocks and filesystem accounting information: 0/2   done
+
+debugfs:  mkdir /fonts
+debugfs:  debugfs:  mkdir /usr
+debugfs:  debugfs:  mkdir /usr/share
+debugfs:  debugfs:  mkdir /usr/share/cursors
+debugfs:  debugfs:  <rs/crosshair.xcur /usr/share/cursors/crosshair.xcur
+Allocated inode: 16
+debugfs:  debugfs:  <ursors/default.xcur /usr/share/cursors/default.xcur
+Allocated inode: 17
+debugfs:  debugfs:  <ts/cursors/fleur.xcur /usr/share/cursors/fleur.xcur
+Allocated inode: 18
+debugfs:  debugfs:  <sets/cursors/help.xcur /usr/share/cursors/help.xcur
+Allocated inode: 19
+debugfs:  debugfs:  <sets/cursors/link.xcur /usr/share/cursors/link.xcur
+Allocated inode: 20
+debugfs:  debugfs:  <sors/location.xcur /usr/share/cursors/location.xcur
+Allocated inode: 21
+debugfs:  debugfs:  <sets/cursors/move.xcur /usr/share/cursors/move.xcur
+Allocated inode: 22
+debugfs:  debugfs:  <ot-allowed.xcur /usr/share/cursors/not-allowed.xcur
+Allocated inode: 23
+debugfs:  debugfs:  </cursors/pencil.xcur /usr/share/cursors/pencil.xcur
+Allocated inode: 24
+debugfs:  debugfs:  </cursors/person.xcur /usr/share/cursors/person.xcur
+Allocated inode: 25
+debugfs:  debugfs:  <sors/progress.xcur /usr/share/cursors/progress.xcur
+Allocated inode: 26
+debugfs:  debugfs:  <rs/size-diag.xcur /usr/share/cursors/size-diag.xcur
+Allocated inode: 27
+debugfs:  debugfs:  <sors/size-hor.xcur /usr/share/cursors/size-hor.xcur
+Allocated inode: 28
+debugfs:  debugfs:  <sors/size-ver.xcur /usr/share/cursors/size-ver.xcur
+Allocated inode: 29
+debugfs:  debugfs:  <sets/cursors/text.xcur /usr/share/cursors/text.xcur
+Allocated inode: 30
+debugfs:  debugfs:  <sors/up-arrow.xcur /usr/share/cursors/up-arrow.xcur
+Allocated inode: 31
+debugfs:  debugfs:  <sets/cursors/wait.xcur /usr/share/cursors/wait.xcur
+Allocated inode: 32
+debugfs:    光标主题已写入 /usr/share/cursors (17 个)
+debugfs:  mkdir /usr/share/samples
+debugfs:  debugfs:  <amples/gradient.png /usr/share/samples/gradient.png
+Allocated inode: 34
+debugfs:  debugfs:  <ts/samples/sample.png /usr/share/samples/sample.png
+Allocated inode: 35
+debugfs:  debugfs:  </wallpaper-1.png /usr/share/samples/wallpaper-1.png
+Allocated inode: 36
+debugfs:  debugfs:  </wallpaper-2.png /usr/share/samples/wallpaper-2.png
+Allocated inode: 37
+debugfs:  debugfs:  <ples/wallpaper.png /usr/share/samples/wallpaper.png
+Allocated inode: 38
+debugfs:    PNG 样本已写入 /usr/share/samples
+debugfs:  mkdir /usr/share/wallpapers
+debugfs:  debugfs:  <s/wallpaper.png /usr/share/wallpapers/wallpaper.png
+Allocated inode: 40
+debugfs:    PNG 壁纸已写入 /usr/share/wallpapers
+debugfs:  <s/kernel/fonts/DejaVuSans.ttf /fonts/DejaVuSans.ttf
+Allocated inode: 41
+debugfs:  debugfs:  <onoNerd-Regular.ttf /fonts/OpenMonoNerd-Regular.ttf
+Allocated inode: 42
+debugfs:  debugfs:  <ts/OpenMonoNerd-OFL.txt /fonts/OpenMonoNerd-OFL.txt
+Allocated inode: 43
+debugfs:  debugfs:  mkdir /etc
+debugfs:  debugfs:  <hepu-os/rootfs/etc/terminal.conf /etc/terminal.conf
+Allocated inode: 45
+debugfs:  debugfs:  mkdir /etc
+debugfs:  debugfs:  mkdir /drivers
+debugfs:  debugfs:  mkdir /etc/hepushell
+debugfs:  debugfs:  </hepushell/config.hsqml /etc/hepushell/config.hsqml
+Allocated inode: 48
+debugfs:  debugfs:  mkdir /mnt
+debugfs:  debugfs:  mkdir /bin
+debugfs:  debugfs:  <5179010/hepu-os/user/build/hello.elf /bin/hello.elf
+Allocated inode: 51
+debugfs:  debugfs:  <5179010/hepu-os/user/build/shell.elf /bin/shell.elf
+Allocated inode: 52
+debugfs:  debugfs:  <pu-os/user/build/s4getdents.elf /bin/s4getdents.elf
+Allocated inode: 53
+debugfs:  debugfs:  <0/hepu-os/user/build/credtest.elf /bin/credtest.elf
+Allocated inode: 54
+debugfs:  debugfs:  <0/hepu-os/user/build/resident.elf /bin/resident.elf
+Allocated inode: 55
+debugfs:  debugfs:  <115179010/hepu-os/user/build/logd.elf /bin/logd.elf
+Allocated inode: 56
+debugfs:  debugfs:  mkdir /bin
+debugfs:  debugfs:  <10/hepu-os/build_v250/user/udesk.elf /bin/udesk.elf
+Allocated inode: 57
+debugfs:  debugfs:  mkdir /bin
+debugfs:  debugfs:  <010/hepu-os/user/build/udesk64.elf /bin/udesk64.elf
+Allocated inode: 58
+debugfs:  debugfs:  <0/hepu-os/user/build/sec_test.elf /bin/sec_test.elf
+Allocated inode: 59
+debugfs:  debugfs:  <0/hepu-os/user/build/forktest.elf /bin/forktest.elf
+Allocated inode: 60
+debugfs:  debugfs:  <0/hepu-os/user/build/comptest.elf /bin/comptest.elf
+Allocated inode: 61
+debugfs:  debugfs:  <2875115179010/hepu-os/user/build/ps.elf /bin/ps.elf
+Allocated inode: 62
+debugfs:  debugfs:  <0/hepu-os/user/build/dup_test.elf /bin/dup_test.elf
+Allocated inode: 63
+debugfs:  debugfs:  <-os/user/build/sys04b_test.elf /bin/sys04b_test.elf
+Allocated inode: 64
+debugfs:  debugfs:  <hepu-os/user/build/swap_test.elf /bin/swap_test.elf
+Allocated inode: 65
+debugfs:  debugfs:  <hepu-os/user/build/memstress.elf /bin/memstress.elf
+Allocated inode: 66
+debugfs:  debugfs:  <-os/user/build/select_test.elf /bin/select_test.elf
+Allocated inode: 67
+debugfs:  debugfs:  <pu-os/user/build/wait4_test.elf /bin/wait4_test.elf
+Allocated inode: 68
+debugfs:  debugfs:  <hepu-os/user/build/time_test.elf /bin/time_test.elf
+Allocated inode: 69
+debugfs:  debugfs:  <0/hepu-os/user/build/sig_test.elf /bin/sig_test.elf
+Allocated inode: 70
+debugfs:  debugfs:  <user/build/fork_sig_test.elf /bin/fork_sig_test.elf
+Allocated inode: 71
+debugfs:  debugfs:  <user/build/socket_test64.elf /bin/socket_test64.elf
+Allocated inode: 72
+debugfs:  debugfs:  <pu-os/user/build/vfs_test64.elf /bin/vfs_test64.elf
+Allocated inode: 73
+debugfs:  debugfs:  <er/build/p15_mount_test.elf /bin/p15_mount_test.elf
+Allocated inode: 74
+debugfs:  debugfs:  <pie_demo/linux_pie_demo.elf /bin/linux_pie_demo.elf
+Allocated inode: 75
+debugfs:  debugfs:  <ser/apps/pie_probe/pie_probe.elf /bin/pie_probe.elf
+Allocated inode: 76
+debugfs:  debugfs:  <build/legacy/hello_static.elf /bin/hello_static.elf
+Allocated inode: 77
+debugfs:  debugfs:  <r/build/legacy/hello_linux.elf /bin/hello_linux.elf
+Allocated inode: 78
+debugfs:  debugfs:  <epu-os/user/build/legacy/hello2.elf /bin/hello2.elf
+Allocated inode: 79
+debugfs:  debugfs:  <epu-os/user/build/legacy/hello3.elf /bin/hello3.elf
+Allocated inode: 80
+debugfs:  debugfs:  <epu-os/user/build/legacy/hello4.elf /bin/hello4.elf
+Allocated inode: 81
+debugfs:  debugfs:  <os/user/build/legacy/hello_c2.elf /bin/hello_c2.elf
+Allocated inode: 82
+debugfs:  debugfs:  <ser/build/legacy/crash_jump.elf /bin/crash_jump.elf
+Allocated inode: 83
+debugfs:  debugfs:  <ser/build/legacy/glibc_test.elf /bin/glibc_test.elf
+Allocated inode: 84
+debugfs:  debugfs:  <ser/build/legacy/hello_libc.elf /bin/hello_libc.elf
+Allocated inode: 85
+debugfs:  debugfs:  <os/user/build/legacy/dynhello.elf /bin/dynhello.elf
+Allocated inode: 86
+debugfs:  debugfs:  </user/build/legacy/dynhello2.elf /bin/dynhello2.elf
+Allocated inode: 87
+debugfs:  debugfs:  mkdir /lib
+debugfs:  debugfs:  <epu-os/user/build/legacy/libtest.so /lib/libtest.so
+Allocated inode: 89
+debugfs:  debugfs:  <u-os/user/build/legacy/libtest2.so /lib/libtest2.so
+Allocated inode: 90
+debugfs:  debugfs:  mkdir /lib64
+debugfs:  debugfs:  mkdir /lib/x86_64-linux-gnu
+debugfs:  debugfs:  <nu/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2
+Allocated inode: 93
+debugfs:  debugfs:  <linux-gnu/libc.so.6 /lib/x86_64-linux-gnu/libc.so.6
+Allocated inode: 94
+debugfs:  debugfs:  <ser/apps/dynhello/hello_dyn.elf /bin/glibchello.elf
+Allocated inode: 95
+debugfs:    动态链接运行时已写入 ext2（glibc 动态 hello: /bin/glibchello.elf）
+debugfs:  <hepu-os/user/build/install64.elf /bin/install64.elf
+Allocated inode: 96
+debugfs:  [6/6] Font + user apps written via debugfs
+[6/6] ext2根分区创建完成（备用方式，LBA13000）
+
+=== 双内核镜像创建完成 ===
+镜像: /tmp/hepu64_gate.img
+大小: 256M
+布局:
+  MBR:        LBA0 (512字节)
+  Stage2:     LBA34-97 (32KB)
+  64位内核:   LBA2000+ (最多1.3125MB，42×32KB)
+  32位内核:   LBA4700+ (4.1MB)
+  ext2根分区: LBA13000+ (剩余空间)
+
+[gate64] shell-up (mode=shell smp=1)
+GATE64-SHELL smp=1: PASS
+[gate64] shell-smp2 (mode=shell smp=2)
+GATE64-SHELL smp=2: PASS
+[gate64] desktop-smp2 (mode=desktop smp=2)
+GATE64-DESKTOP smp=2: PASS
+GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)

@@ -274,6 +274,11 @@ def handle_frame(frame):
             if reply:
                 udp_frame = make_udp(53, sport, SIM_IP, src_ip, reply)
                 return make_eth(CLIENT_MAC, 0x0800, udp_frame)
+        elif dport == 514:  # 远程 syslog 接收端（只记录，不回包）
+            text = payload.decode('utf-8', 'replace')
+            print(f"[net_sim] SYSLOG {sport}->514 {text.rstrip()}", flush=True)
+            with open('/tmp/net_sim_syslog.log', 'a', encoding='utf-8') as f:
+                f.write(text)
     elif proto == 6:  # TCP
         reply = handle_tcp(ip[ihl:], src_ip, dst_ip)
         if reply:

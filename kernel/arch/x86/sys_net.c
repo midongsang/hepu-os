@@ -143,3 +143,29 @@ u32 sys_socketcall(u32 call, u32 args_ptr, u32 arg3, u32 arg4)
     }
 }
 
+
+/* OPEN-05: 32 位 logd32 -> 远程 syslog UDP 的极简发送入口。
+ * a1=buf, a2=len, a3=dest_ip (host order), a4=dest_port。
+ * 固定源端口 5514，短命 socket，成功返回 0，失败 -1。
+ * 这是“发送一条 UDP 报文”的原语，不做 syslog 重试/队列。 */
+u32 sys_syslog_send(u32 buf_ptr, u32 len, u32 dest_ip, u32 dest_port)
+{
+    if (!buf_ptr || len == 0 || len > 1024) return (u32)-1;
+    if (dest_ip == 0 || dest_port == 0 || dest_port > 65535) return (u32)-1;
+    extern int user_ptr_valid(const void *ptr, uint32_t size);
+    if (!user_ptr_valid((const void *)buf_ptr, len)) {
+        vga_printf("[SYSLOG] invalid user ptr 0x%x len %d\n", buf_ptr, len);
+        return (u32)-1;
+    }
+    extern int udp_socket(uint16_t local_port);
+    extern int udp_sendto(int sockfd, uint32_t dest_ip, uint16_t dest_port,
+                          const uint8_t *data, uint32_t data_len);
+    extern int udp_close(int sockfd);
+    int sock = udp_socket(5514);
+    if (sock < 0) sock = udp_socket(0);
+    if (sock < 0) return (u32)-1;
+    int ret = udp_sendto(sock, dest_ip, (uint16_t)dest_port,
+                         (const uint8_t *)buf_ptr, len);
+    udp_close(sock);
+    return ret > 0 ? 0 : (u32)-1;
+}

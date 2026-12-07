@@ -21,6 +21,7 @@
 #define SYS_MKDIR            29
 #define SYS_EVENT_LOG_PULL   233
 #define SYS_FSYNC            234
+#define SYS_SYSLOG_SEND      209
 
 #define O_RDONLY 0x00
 #define O_WRONLY 0x01
@@ -180,6 +181,59 @@ static int append_whole(const char *path, const unsigned char *buf, int len)
     return len;
 }
 
+/* 远程 syslog 配置：/var/log/hepu/syslog.conf，格式为 "a.b.c.d port"。
+ * 配置文件不存在或格式不合法时保持关闭，不影响本地落盘。 */
+static int take_dec(const unsigned char *b, int n, int *pi, uint32_t *out)
+{
+    int i = *pi; uint32_t v = 0; int digits = 0;
+    while (i < n && b[i] >= '0' && b[i] <= '9') {
+        v = v * 10u + (uint32_t)(b[i] - '0');
+        if (v > 65535u) v = 65535u;
+        i++; digits++;
+    }
+    if (!digits) return -1;
+    *pi = i; *out = v; return 0;
+}
+
+static int load_syslog_conf(const char *path, uint32_t *ip, uint16_t *port)
+{
+    unsigned char b[64];
+    int n = read_whole(path, b, (int)sizeof(b) - 1);
+    if (n <= 0) return 0;
+    int i = 0; uint32_t o[4];
+    for (int k = 0; k < 4; k++) {
+        if (take_dec(b, n, &i, &o[k]) != 0 || o[k] > 255u) return 0;
+        if (k < 3) {
+            if (i >= n || b[i] != '.') return 0;
+            i++;
+        }
+    }
+    if (i >= n || (b[i] != ' ' && b[i] != '\t')) return 0;
+    i++;
+    uint32_t p = 0;
+    if (take_dec(b, n, &i, &p) != 0 || p == 0 || p > 65535u) return 0;
+    *ip = (o[0] << 24) | (o[1] << 16) | (o[2] << 8) | o[3];
+    *port = (uint16_t)p;
+    return 1;
+}
+
+/* 拼一条 syslog 报文：PRI 按日志级别映射，后接本地日志行。
+ * 简化实现，不写 RFC5424 头（host/app/timestamp 留给采集端补）。 */
+static int syslog_send_event(const char *line, int len, uint8_t level,
+                             uint32_t ip, uint16_t port)
+{
+    static const uint8_t sev[] = { 7, 6, 4, 3, 2 }; /* DEBUG/INFO/WARN/ERROR/FATAL */
+    uint32_t pri = 8u + (level < 5u ? sev[level] : 5u);
+    char msg[256]; int p = 0;
+    msg[p++] = '<';
+    if (pri >= 100u) msg[p++] = (char)('0' + (pri / 100u) % 10u);
+    if (pri >= 10u) msg[p++] = (char)('0' + (pri / 10u) % 10u);
+    msg[p++] = (char)('0' + pri % 10u);
+    msg[p++] = '>';
+    for (int i = 0; i < len && p < (int)sizeof(msg) - 1; i++) msg[p++] = line[i];
+    return (int)sc4(SYS_SYSLOG_SEND, (uint32_t)msg, (uint32_t)p, ip, (uint32_t)port);
+}
+
 static uint32_t read_cursor(const char *path)
 {
     unsigned char b[16];
@@ -299,6 +353,14 @@ int main(void)
         l_puts(dated, sizeof(dated), p, "unknown.log");
     }
 
+    /* 远端 syslog 是可选项：只有 /var/log/hepu/syslog.conf 合法才开启；
+     * 首条发送失败就关闭本轮剩余发送，避免无网络时每条都等 ARP 超时。 */
+    uint32_t syslog_ip = 0;
+    uint16_t syslog_port = 0;
+    int remote_enabled = load_syslog_conf("/var/log/hepu/syslog.conf",
+                                         &syslog_ip, &syslog_port);
+    int remote_sent = 0, remote_fail = 0;
+
     const char *cursor_path = "/var/log/hepu/.cursor";
     uint32_t after = read_cursor(cursor_path);
     uint32_t recovered = recover_cursor_from_log(dated, after);
@@ -390,6 +452,16 @@ int main(void)
             q = l_puts(g_line, sizeof(g_line), q, g_entries[i].msg);
             g_line[q++] = '\n';
 
+            if (remote_enabled) {
+                if (syslog_send_event(g_line, q, g_entries[i].level,
+                                      syslog_ip, syslog_port) == 0) {
+                    remote_sent++;
+                } else {
+                    remote_fail++;
+                    remote_enabled = 0;
+                }
+            }
+
             if (new_len + q > LOGD32_NEW_BUF) break;
             for (int k = 0; k < q; k++) g_new[new_len++] = (unsigned char)g_line[k];
         }
@@ -429,6 +501,10 @@ int main(void)
     out_dec(recovered);
     out(" lost=");
     out_dec(lost);
+    out(" remote=");
+    out_dec((uint32_t)remote_sent);
+    out("/");
+    out_dec((uint32_t)remote_fail);
     out("\n");
     return 0;
 }
