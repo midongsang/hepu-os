@@ -17,6 +17,7 @@
 #include "ide_ext2.h"
 #include "vfs.h"
 #include "kstdio.h"
+#include <string.h>
 #include <rtc.h>
 
 #define LOGD32_PERIOD_SEC 6u
@@ -25,8 +26,9 @@ static uint32_t last_sec;
 static int busy;
 
 #ifdef HEPU_LOGD32_PROBE
-/* 验收专用：把盘上游标伪造成 1，再灌满 300 条事件，让 logd32 走一次
- * “游标落后超过 256 条”的容量缺口路径。只在 LOGD32_PROBE 构建注册命令。 */
+/* 验收专用：清空事件环/历史环后灌 300 条事件，把盘上游标写成
+ * “最旧事件序号 - 1”，让 logd32 从历史环补齐 300 条（热环只有 256 条）。
+ * 只在 LOGD32_PROBE 构建注册命令。 */
 int logd32_gap_probe(void)
 {
     extern int ext2_mounted;
@@ -41,29 +43,36 @@ int logd32_gap_probe(void)
     char log_path[64];
     int h = 0, mi = 0, sec = 0, day = 0, mon = 0, yr = 0;
     if (rtc_get_time(&h, &mi, &sec, &day, &mon, &yr) == 0)
-        snprintf(log_path, sizeof(log_path), "/var/log/hepu/%04d-%02d-%02d.log", yr, mon, day);
+        snprintf(log_path, sizeof(log_path), "/var/log/hepu/%04d%02d%02d.log", yr, mon, day);
     else
-        snprintf(log_path, sizeof(log_path), "/var/log/hepu/1970-01-01.log");
+        snprintf(log_path, sizeof(log_path), "/var/log/hepu/19700101.log");
     vfs_unlink(log_path);
     vfs_unlink("/var/log/hepu/.cursor");
+    event_log_clear();
+    for (uint32_t i = 0; i < EVENT_LOG_CAP + 44u; i++) {
+        event_log_emit(EVENT_INFO, "gap", i, "gap flood %u", i);
+    }
+    uint32_t oldest = event_log_oldest_seq();
+    uint32_t newest = event_log_newest_seq();
+    char cursor[16];
+    snprintf(cursor, sizeof(cursor), "%u", oldest - 1u);
     int cw = -1;
     for (int i = 0; i < 3; i++) {
-        cw = ide_ext2_write_raw("/var/log/hepu", ".cursor", "1", 1);
-        if (cw == 1) break;
+        cw = ide_ext2_write_raw("/var/log/hepu", ".cursor", cursor, (uint32_t)strlen(cursor));
+        if (cw == (int)strlen(cursor)) break;
         ide_ext2_sync();
     }
-    if (cw != 1) {
+    if (cw != (int)strlen(cursor)) {
         serial_puts(0x3F8, "[LOGD32-GAP] cursor write failed\n");
         return -1;
     }
     ide_ext2_sync();
-    for (uint32_t i = 0; i < EVENT_LOG_CAP + 44u; i++) {
-        event_log_emit(EVENT_INFO, "gap", i, "gap flood %u", i);
-    }
-    serial_puts(0x3F8, "[LOGD32-GAP] cursor=1 events=300 oldest=");
-    serial_puthex(0x3F8, event_log_oldest_seq());
+    serial_puts(0x3F8, "[LOGD32-GAP] cursor=");
+    serial_puthex(0x3F8, oldest - 1u);
+    serial_puts(0x3F8, " events=300 oldest=");
+    serial_puthex(0x3F8, oldest);
     serial_puts(0x3F8, " newest=");
-    serial_puthex(0x3F8, event_log_newest_seq());
+    serial_puthex(0x3F8, newest);
     serial_puts(0x3F8, "\n");
     static const char *const argv[] = { "logd32.elf" };
     int rc = hepu_exec("logd32.elf", 1, argv);

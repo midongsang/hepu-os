@@ -1,0 +1,54 @@
+IFCONFIG:  ifconfigeth0: 15.2.0.10
+hepu@os:~$ 
+LOGD_OUT: es (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2399, memsz=0xD320
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 14 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=100, entry=0x0000000040000970)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000002AD8000)
+[LOGD] consumed=16 wrote=/var/log/hepu/20261208.log bytes=5281 last_seq=310 read=294 recover=0 remote=0/0
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=100
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 14576 bytes
+[USER64] exec: entry=0x0000000040000970
+[ELF64] Loading ELF64: entry=0x40000970, phdr=0x2
+[ELF64] Total memory needed: 0xE000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2399, memsz=0xD320
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 14 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=100, entry=0x0000000040000970)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000002AD8000)
+[LOGD] consumed=12 wrote=/var/log/hepu/20261208.log bytes=4985 last_seq=322 read=310 recover=0 remote=0/0
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=100
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 14576 bytes
+[USER64] exec: entry=0x0000000040000970
+[ELF64] Loading ELF64: entry=0x40000970, phdr=0x2
+[ELF64] Total memory needed: 0xE000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2399, memsz=0xD320
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 14 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=100, entry=0x0000000040000970)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000002AD8000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=100
+[LOGD-GAP] rounds=20 logd rc=100
+hepu@os:~$ 
+OK

@@ -11,6 +11,9 @@
 #include <stdint.h>
 
 #define EVENT_LOG_CAP       256
+/* 增量拉取历史环：保留最近 1024 条，供 logd 游标短暂落后于热环时恢复；
+ * 热环仍只保留 256 条用于 journal/snapshot。1024*200B ≈ 200KB BSS。 */
+#define EVENT_HISTORY_CAP   1024
 #define EVENT_LOG_MSG_MAX   144
 #define EVENT_LOG_SRC_MAX   16
 #define EVENT_LOG_TEXT_MAX  4096
@@ -96,16 +99,16 @@ uint32_t event_log_count(void);
 uint32_t event_log_snapshot(event_log_entry_t *out, uint32_t max);
 const char *event_log_level_name(int level);
 
-/* OPEN-05: 游标增量拉取普通环。after_seq=0 表示从头拉取；out 容量 max 条。
+/* OPEN-05: 游标增量拉取历史环（最近 1024 条，热环 256 条）。after_seq=0 表示从头拉取；out 容量 max 条。
  * 返回写入 out 的条数（按时间顺序）；*out_last_seq 回写本批最大序号，无记录时
- * 回写当前环内最新序号；*out_oldest_seq 回写环内最旧条目序号（调用方据此判定
- * 游标是否落后过 256 条而丢历史）。 */
+ * 回写当前环内最新序号；*out_oldest_seq 回写历史环内最旧条目序号（调用方据此判定
+ * 游标是否超出 1024 条历史保留而丢历史）。 */
 uint32_t event_log_pull_after(uint32_t after_seq, event_log_entry_t *out,
                               uint32_t max, uint32_t *out_last_seq,
                               uint32_t *out_oldest_seq);
 /* 当前环内最新条目序号（空环返回 0）。 */
 uint32_t event_log_newest_seq(void);
-/* 当前环内最旧条目序号（空环返回 0）。 */
+/* 历史环内最旧条目序号（空环返回 0）。 */
 uint32_t event_log_oldest_seq(void);
 
 /* 格式化最近事件；min_level 为最低级别。返回写入字节数（不含结尾 0）。 */
