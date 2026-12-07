@@ -1,0 +1,11 @@
+=== ls ===
+debugfs 1.46.5 (30-Dec-2021)
+     15   40755 (2)      0      0    1024 12-Jan-1970 21:29 .
+     14   40755 (2)      0      0    1024  8-Dec-2026 01:42 ..
+     16  100644 (1)      0      0   38110 12-Jan-1970 21:29 20261208.log
+     17  100644 (1)      0      0      16 12-Jan-1970 21:29 syslog.conf
+     18  100644 (1)      0      0       3 12-Jan-1970 21:29 .cursor
+
+=== queue ===
+debugfs 1.46.5 (30-Dec-2021)
+/var/log/hepu/syslog.queue: File not found by ext2_lookup 
