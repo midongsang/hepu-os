@@ -443,7 +443,8 @@ def run_desktop(img, smp, workdir):
     ser = os.path.join(workdir, "desktop.ser")
     proc, mon, qlog = boot_common(img, smp, workdir, "file:%s" % ser)
     try:
-        deadline = time.time() + 40
+        # 桌面模式要等内核完成 VFS/ext2/桌面初始化；CI 上曾观测到 40s 边缘超时。
+        deadline = time.time() + 90
         text = ""
         while time.time() < deadline:
             try:

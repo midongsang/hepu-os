@@ -20,6 +20,7 @@
 #define SYS_UNLINK           27
 #define SYS_MKDIR            29
 #define SYS_EVENT_LOG_PULL   233
+#define SYS_FSYNC            234
 
 #define O_RDONLY 0x00
 #define O_WRONLY 0x01
@@ -83,6 +84,7 @@ static int l_write(int fd, const void *b, int n) { return (int)sc3(SYS_WRITE, (u
 static int l_mkdir(const char *p) { return (int)sc2(SYS_MKDIR, (uint32_t)p, 0); }
 static int l_unlink(const char *p) { return (int)sc1(SYS_UNLINK, (uint32_t)p); }
 static int l_seek(int fd, int off, int whence) { return (int)sc3(SYS_LSEEK, (uint32_t)fd, (uint32_t)off, (uint32_t)whence); }
+static int l_fsync(int fd) { return (int)sc1(SYS_FSYNC, (uint32_t)fd); }
 
 static void out(const char *s)
 {
@@ -172,6 +174,8 @@ static int append_whole(const char *path, const unsigned char *buf, int len)
         if (w <= 0) { l_close(fd); return -1; }
         off += w;
     }
+    /* 写后 fsync：保证本批日志真正落盘，调用方再推进 .cursor。 */
+    if (l_fsync(fd) != 0) { l_close(fd); return -1; }
     l_close(fd);
     return len;
 }

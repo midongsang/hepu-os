@@ -656,6 +656,19 @@ int vfs_sync(void)
     return ide_ext2_sync();
 }
 
+/* fsync(fd): fd 合法性检查后刷 ext2 脏块缓存。当前 ext2 只有一个实例，
+ * 因此语义是"该 fd 所属文件系统的写回"，不是单文件日志事务。 */
+int vfs_fsync(int fd)
+{
+    if (fd < 0 || fd >= VFS_MAX_FDS || !fd_table[fd].used) return -1;
+    /* IDE FLUSH 偶发超时会让 ext2_block_flush 返回 -1；数据可能已经写进
+     * 块缓存，重试一轮比让调用方误判“整批写失败”更安全。 */
+    for (int i = 0; i < 3; i++) {
+        if (vfs_sync() == 0) return 0;
+    }
+    return -1;
+}
+
 /* 内核内部通道: kbuf 为内核缓冲, 直调 ops 的 *_core, 不做用户指针校验。
  * 没有提供 core 的设备不允许内部通道访问 (返回 -1), 避免把内核缓冲
  * 混进用户指针语义的 read/write 包装。 */

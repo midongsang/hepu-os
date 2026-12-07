@@ -71,6 +71,7 @@ extern uint32_t sys_open(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_read(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_write(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_close(uint32_t, uint32_t, uint32_t, uint32_t);
+extern uint32_t sys_fsync(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_lseek(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_stat(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_fstat(uint32_t, uint32_t, uint32_t, uint32_t);
@@ -251,6 +252,7 @@ static syscall_fn_t syscall_table[SYS_MAX] = {
     [SYS_SERVICE_REGISTER] = sys_service_register,
     [SYS_SERVICE_LOOKUP]   = sys_service_lookup,
     [SYS_EVENT_LOG_PULL]   = sys_event_log_pull,   /* OPEN-05: 32 位事件环/日期 */
+    [SYS_FSYNC]            = sys_fsync,            /* OPEN-05: ext2 写回 */
     [SYS_SET_PASSWORD]     = sys_set_password,
     [SYS_VERIFY_PASSWORD]  = sys_verify_password,
     [SYS_SWITCH_USER]      = sys_switch_user,

@@ -16,6 +16,8 @@
 #include "event_log.h"
 #include "ide_ext2.h"
 #include "vfs.h"
+#include "kstdio.h"
+#include <rtc.h>
 
 #define LOGD32_PERIOD_SEC 6u
 
@@ -34,10 +36,23 @@ int logd32_gap_probe(void)
         serial_puts(0x3F8, "[LOGD32-GAP] skipped (no ext2)\n");
         return -1;
     }
-    /* 用 VFS unlink 清掉本轮已写日志，避免游标回退测试把已落盘事件重复算进缺口；
+    /* 用 VFS unlink 清掉当天已写日志，避免游标回退测试把已落盘事件重复算进缺口；
      * 直接 ide_ext2_delete 会留下陈旧的 VFS inode 缓存，后续 O_CREAT 建不出新文件。 */
-    vfs_unlink("/var/log/hepu/2026-12-06.log");
-    if (ide_ext2_write_raw("/var/log/hepu", ".cursor", "1", 1) != 1) {
+    char log_path[64];
+    int h = 0, mi = 0, sec = 0, day = 0, mon = 0, yr = 0;
+    if (rtc_get_time(&h, &mi, &sec, &day, &mon, &yr) == 0)
+        snprintf(log_path, sizeof(log_path), "/var/log/hepu/%04d-%02d-%02d.log", yr, mon, day);
+    else
+        snprintf(log_path, sizeof(log_path), "/var/log/hepu/1970-01-01.log");
+    vfs_unlink(log_path);
+    vfs_unlink("/var/log/hepu/.cursor");
+    int cw = -1;
+    for (int i = 0; i < 3; i++) {
+        cw = ide_ext2_write_raw("/var/log/hepu", ".cursor", "1", 1);
+        if (cw == 1) break;
+        ide_ext2_sync();
+    }
+    if (cw != 1) {
         serial_puts(0x3F8, "[LOGD32-GAP] cursor write failed\n");
         return -1;
     }

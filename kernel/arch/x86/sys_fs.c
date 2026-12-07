@@ -133,6 +133,12 @@ u32 sys_write(u32 fd, u32 buf_ptr,
     return vfs_write(fd, (const void *)buf_ptr, size);
 }
 
+u32 sys_fsync(u32 fd, u32 arg2, u32 arg3, u32 arg4)
+{
+    (void)arg2; (void)arg3; (void)arg4;
+    return (u32)vfs_fsync((int)fd);
+}
+
 u32 sys_close(u32 fd, u32 arg2,
                           u32 arg3, u32 arg4)
 {

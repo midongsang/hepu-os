@@ -144,6 +144,8 @@ int vfs_close(int fd);
 int vfs_path_busy(const char *path);
 int vfs_read(int fd, void *ubuf, uint32_t size);
 int vfs_write(int fd, const void *ubuf, uint32_t size);
+int vfs_sync(void);
+int vfs_fsync(int fd);
 
 /* 内核内部通道: 调用方传入内核缓冲, 直调 ops 的 *_core, 不做用户指针校验。
  * 仅供 ELF/initrd 加载、字体加载、安装器等内核内部访问使用; syscall 入口
