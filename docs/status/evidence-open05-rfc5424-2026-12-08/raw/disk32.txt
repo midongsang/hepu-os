@@ -1,0 +1,18 @@
+=== 32 disk ===
+debugfs 1.46.5 (30-Dec-2021)
+     36   40755 (2)      0      0    1024 12-Jan-1970 21:29 .
+     35   40755 (2)      0      0    1024 12-Jan-1970 21:26 ..
+     37  100644 (1)      0      0       3 12-Jan-1970 21:29 .cursor
+     38  100644 (1)      0      0   19014 12-Jan-1970 21:29 2026-12-08.log
+     39  100644 (1)      0      0      16 12-Jan-1970 21:29 syslog.conf
+
+=== cursor ===
+debugfs 1.46.5 (30-Dec-2021)
+600
+=== conf ===
+debugfs 1.46.5 (30-Dec-2021)
+192.168.1.1 514
+=== tail ===
+00000598 00000002dfc4da14 INFO  gap          pid=0 code=299 gap flood 299
+00000599 00000003008c50b8 INFO  recov        pid=0 code=1 recover probe
+00000600 0000000306122e74 INFO  syslog       pid=0 code=1 remote syslog probe
