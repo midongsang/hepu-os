@@ -1,0 +1,19 @@
+# 64 位持久盘（/tmp/hepu64-syslog-run2.img，ext2 @ LBA13000）
+## syslog.conf
+10.0.2.2 514
+
+## .cursor
+23
+## 当日日志 stat
+Inode: 106   Type: regular    Mode:  0644   Flags: 0x0
+Generation: 0    Version: 0x00000000
+User:     0   Group:     0   Size: 78
+File ACL: 0
+Links: 1   Blockcount: 8
+Fragment:  Address: 0    Number: 0    Size: 0
+ctime: 0x00000000 -- Thu Jan  1 07:30:00 1970
+atime: 0x00000000 -- Thu Jan  1 07:30:00 1970
+mtime: 0x00000000 -- Thu Jan  1 07:30:00 1970
+Size of extra inode fields: 0
+## 当日日志
+00000023 0000000000000246 INFO  syslog       pid=0 code=1 remote syslog probe
