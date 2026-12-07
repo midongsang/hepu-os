@@ -88,4 +88,6 @@ qemu-system-i386 ... -nic none \
 - `raw/smoke32-nodisk-60.txt`：发布无盘 60s。
 - `raw/cursor-release.txt`：发布盘读回。
 - `raw/code-diff.txt`：本次相对 `59444e9` 的源码差异。
+- `raw/gate64.txt`：本轮改动后的 64 位完整门禁（`GATE64-SHELL smp=1/smp=2`、`GATE64-DESKTOP smp=2` 均 PASS，最终 `GATE64: PASS`）。
+- `raw/checkdocs.txt`：`python3 tools/check_docs.py`，warns=0 errors=0。
 - `raw/artifacts.txt`：产物尺寸。
