@@ -1,0 +1,20 @@
+# 32 位探针盘（/tmp/hepu-smoke32-test.img，ext2 @ LBA2048）
+## syslog.conf
+192.168.1.1 514
+
+## .cursor
+600
+## 当日日志 stat
+Inode: 38   Type: regular    Mode:  0644   Flags: 0x0
+Generation: 0    Version: 0x00000000
+User:     0   Group:     0   Size: 19014
+File ACL: 0
+Links: 1   Blockcount: 40
+Fragment:  Address: 0    Number: 0    Size: 0
+ctime: 0x000f44f1 -- Mon Jan 12 21:28:09 1970
+atime: 0x000f44f1 -- Mon Jan 12 21:28:09 1970
+## probe 行数
+1
+## 尾两行
+00000599 000000027c44786c INFO  recov        pid=0 code=1 recover probe
+00000600 000000027ffd31e4 INFO  syslog       pid=0 code=1 remote syslog probe

@@ -1,0 +1,7 @@
+python3 tools/net_sim.py 4000
+qemu-system-x86_64 -L <datadir> -rtc base=localtime \
+  -drive format=raw,file=/tmp/hepu64-syslog-run2.img,file.locking=off,if=ide \
+  -m 1024 -smp 1 -display none -vga std -monitor none \
+  -serial unix:/tmp/run64-syslog/serial.sock,server=on,wait=on -nic none \
+  -netdev socket,id=n1,connect=127.0.0.1:4000 -device e1000,netdev=n1
+# 串口 shell: 空回车驱动 DHCP -> logd-syslog

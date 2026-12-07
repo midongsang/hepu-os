@@ -1,0 +1,11 @@
+# 构建产物与镜像
+-rwxr-xr-x 1 user user   4311508 Dec  7 16:11 build_v250/kernel.elf
+-rwxr-xr-x 1 user user     14048 Dec  7 16:11 build_v250/logd32.elf
+-rwxr-xr-x 1 user user   1351384 Dec  7 16:08 build_x86_64/hepu-kernel64.bin
+-rw-r--r-- 1 user user 268435456 Dec  7 16:36 /tmp/hepu64-syslog.img
+-rwxr-xr-x 1 user user      9600 Dec  7 16:04 user/build/logd.elf
+
+414b5c7058cc7382d5b25b234a450cdf  build_x86_64/hepu-kernel64.bin
+4ae7dfe98836df71431fce14dd3c8a63  user/build/logd.elf
+82eb41e93b33696e2728c0a88412f649  build_v250/logd32.elf
+d2e8e7cae1cbad414b26f61d7daa4642  /tmp/hepu64-syslog.img

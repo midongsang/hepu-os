@@ -1,0 +1,6 @@
+python3 tools/net_sim.py 4000
+qemu-system-i386 -L <datadir> -kernel build_v250/kernel.elf -m 256 -smp 1 \
+  -display none -nic none \
+  -netdev socket,id=n1,connect=127.0.0.1:4000 -device e1000,netdev=n1 \
+  -drive file=/tmp/hepu-smoke32-test.img,format=raw,if=ide \
+  -serial file:/tmp/ser32-syslog240.log -monitor none -no-reboot

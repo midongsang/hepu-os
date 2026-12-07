@@ -25,7 +25,7 @@
 
 - 配置文件：`/var/log/hepu/syslog.conf`，内容格式 `a.b.c.d port`，例如 `192.168.1.1 514`；不存在或格式不合法时远端关闭。
 - 用户态：`user/apps/logd/logd32.c` 的 `load_syslog_conf()` 解析端点；`syslog_send_event()` 按日志级别生成 `<PRI>`（user facility，INFO=14、WARN=12、ERROR=11、FATAL=10、DEBUG=15），后接原始日志行；每条事件发一条 UDP。
-- 内核态：新增 `SYS_SYSLOG_SEND(209)`（Hepu 自定义号，不是 Linux 兼容号），参数 `buf, len, dest_ip, dest_port`。`kernel/arch/x86/sys_net.c` 校验用户指针后创建短命 `udp_socket(5514)`（冲突时退回端口 0），调用 `udp_sendto()` 经 `ip_send()`/e1000 发出，再 `udp_close()`。
+- 内核态：新增 `SYS_SYSLOG_SEND(240)`（Hepu 自定义号，不是 Linux 兼容号），参数 `buf, len, dest_ip, dest_port`。`kernel/arch/x86/sys_net.c` 校验用户指针后创建短命 `udp_socket(5514)`（冲突时退回端口 0），调用 `udp_sendto()` 经 `ip_send()`/e1000 发出，再 `udp_close()`。
 - 失败策略：`logd32` 首条发送失败就将本轮 `remote_enabled` 置 0，后续事件不再尝试；不会因为网络 ARP 超时逐条卡住。
 
 ## 验收
@@ -69,7 +69,7 @@ qemu-system-i386 ... -nic none \
 - 每条事件一个 UDP 报文；没有重试、落盘队列、ack、TLS/TCP、限速；网络失败会丢弃远端副本，本地日志仍完整。
 - 端点只从固定路径 `/var/log/hepu/syslog.conf` 读取；未做 `/cfg` 挂载、动态重载、DNS、IPv6。
 - 64 位 `user/apps/logd/logd.c` 仍未接远程发送；32 位 socket 的 `send()` 仍是 loopback 桩，本次没有改通用 socket API，而是走了独立的内核发送 syscall。
-- `SYS_SYSLOG_SEND=209` 是 Hepu 自定义号；Linux 兼容进程调用 209 不映射到此入口。
+- `SYS_SYSLOG_SEND=240` 是 Hepu 自定义号（最初以 209 落地，后因 64 位 `SYSCALL_UMASK` 已占用 209，统一改为 240）；Linux 兼容进程调用 240 不映射到此入口。`raw/code-diff.txt` 保留 209 时快照；240 的 32 位复测见 `docs/status/evidence-open05-syslog64-2026-12-07/`。
 - QEMU 验收用 socket 后端 + `net_sim`，不是 host TAP/真实网卡；`net_sim` 只证明以太帧/UDP 载荷可达，不证明真实网络路由。
 - 32 位 `ip.c` 默认源地址仍是 `192.168.1.100/24`，所以测试端点选同网段 `192.168.1.1`；若真实环境使用 QEMU 用户网 10.0.2.0/24，需要先把 32 位 IP/DHCP 口径统一。
 
