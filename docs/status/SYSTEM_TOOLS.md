@@ -81,7 +81,7 @@
 |---|---|---|
 | dmesg | 有（2026-11-26 第二阶段） | 默认读统一事件流 `event_log`（序号/tick/级别/pid/来源/消息），`-l` 级别过滤；`-k`/`--legacy` 回退 32 位 `klog` 文本环 / 64 位 `klog64_snapshot` |
 | journal / log | 有（2026-11-26 基础版） | 32/64 共用 `event_log`；带序号/级别/来源/pid/事件码；`journal stat/save/clear` |
-| journald / syslog | 部分 | 内核事件环 + ext2 落盘 `/hepu_events.log`，跨启动追加、超 8KB 一级轮转 `.1`；32/64 用户态 logd 已落地，按日期写 `/var/log/hepu/YYYY-MM-DD.log`（32 位流式追加、启动清游标、6s PIT 空闲节拍、尾部半行补换行、日志尾部游标恢复、可选远程 syslog）；容量淘汰写 `# lost` 缺口标记后从最旧可读条目继续；32/64 位远程 syslog 均已接（`/var/log/hepu/syslog.conf`，`SYS_SYSLOG_SEND(240)`，UDP `<PRI>`+行；首条失败停本轮；64 位经 `udp64_send` 发真实网卡）；缺事务原子性（fsync 已补，批次+cursor 非单事务；尾部游标恢复已补，重复窗口仅最后一批）、缺口后历史恢复、单轮跨午夜轮转 |
+| journald / syslog | 部分 | 内核事件环 + ext2 落盘 `/hepu_events.log`，跨启动追加、超 8KB 一级轮转 `.1`；32/64 用户态 logd 已落地，按日期写 `/var/log/hepu/YYYY-MM-DD.log`（32 位流式追加、启动清游标、6s PIT 空闲节拍、尾部半行补换行、日志尾部游标恢复、可选远程 syslog）；容量淘汰写 `# lost` 缺口标记后从最旧可读条目继续；32/64 位远程 syslog 均已接（`/var/log/hepu/syslog.conf`，`SYS_SYSLOG_SEND(240)`，UDP `<PRI>`+行；首条失败停本轮；64 位经 `udp64_send` 发真实网卡；64 位整文件重写已补 `O_TRUNC`+`SYS_FSYNC(234)`+尾部游标恢复，启动无条件清游标）；缺事务原子性（fsync 已补，批次+cursor 非单事务；尾部游标恢复已补，重复窗口仅最后一批）、缺口后历史恢复、单轮跨午夜轮转 |
 | strace | 缺 | 需内核侧系统调用桩（大工程） |
 | gdb | 缺 | 无调试器 |
 | objdump / readelf | 缺 | elf64 解析器在内核里，未暴露成命令 |

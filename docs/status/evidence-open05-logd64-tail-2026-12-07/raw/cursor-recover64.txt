@@ -1,0 +1,5 @@
+$ debugfs -R "cat /var/log/hepu/.cursor"
+1
+$ debugfs -R "cat /var/log/hepu/2026-12-07.log"
+# boot 2026-12-07 10:00:00
+00000600 0000000000000000 INFO  syslog       pid=0 code=1 fake

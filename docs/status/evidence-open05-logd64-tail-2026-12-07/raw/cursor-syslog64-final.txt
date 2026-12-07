@@ -1,0 +1,15 @@
+$ debugfs -R "cat /var/log/hepu/.cursor"
+23
+$ debugfs -R "cat /var/log/hepu/2026-12-07.log"
+# boot 2026-12-07 18:39:40
+00000023 0000000000000257 INFO  syslog       pid=0 code=1 remote syslog probe
+
+$ debugfs -R "stat ..."
+Inode: 106   Type: regular    Mode:  0644   Flags: 0x0
+User:     0   Group:     0   Size: 105
+Fragment:  Address: 0    Number: 0    Size: 0
+Size of extra inode fields: 0
+Inode: 105   Type: regular    Mode:  0644   Flags: 0x0
+User:     0   Group:     0   Size: 13
+Fragment:  Address: 0    Number: 0    Size: 0
+Size of extra inode fields: 0

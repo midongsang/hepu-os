@@ -33,6 +33,7 @@
 
 /* O_CREAT: 老代码用的是 0x40 这个字面量，这里沿用同一个数值，不改语义。 */
 #define FS_O_CREAT     0x40
+#define FS_O_TRUNC     0x200
 
 /* stdio 保留槽位: Linux 里 stdin/stdout/stderr 在进程启动时就已打开，
  * open() 永远不会分配到 0/1/2。旧实现从 0 开始找空槽，于是进程的第一次
@@ -55,6 +56,14 @@ int64_t fs_do_open(const char *path, int flags, int mode)
     struct vfs_node probe;
     int exists = (vfs64_lookup(kpath, &probe) == 0);
     if (!exists && !(flags & FS_O_CREAT)) return -2;
+
+    /* O_TRUNC: 先删除旧 inode 再走 create。64 位 ext2 没有独立 truncate，
+     * 这是整文件重写（logd 日志/游标）唯一能清掉旧尾巴的方式。 */
+    if (exists && (flags & FS_O_TRUNC)) {
+        extern int ext2_64_delete_file(const char *);
+        if (ext2_64_delete_file(kpath) != 0) return -5;
+        exists = 0;
+    }
 
     int fd = fs_fd_alloc(kpath, flags & 3);
     if (fd < 0) return -1;
