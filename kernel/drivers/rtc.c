@@ -115,6 +115,21 @@ int rtc_get_time(int *h, int *m, int *s, int *d, int *mo, int *y)
     return 0;
 }
 
+/* 事件日志墙钟：共享 event_log 只依赖这个平台钩子。 */
+void event_log_platform_wall_date(uint32_t *date, uint32_t *time)
+{
+    int h = 0, m = 0, s = 0, d = 0, mo = 0, y = 0;
+    if (rtc_get_time(&h, &m, &s, &d, &mo, &y) != 0 ||
+        y < 2000 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31 ||
+        h > 23 || m > 59 || s > 59) {
+        if (date) *date = 0;
+        if (time) *time = 0;
+        return;
+    }
+    if (date) *date = (uint32_t)y * 10000u + (uint32_t)mo * 100u + (uint32_t)d;
+    if (time) *time = (uint32_t)h * 10000u + (uint32_t)m * 100u + (uint32_t)s;
+}
+
 /* V2.91: 写 CMOS 寄存器 (禁 NMI) */
 static void rtc_write_cmos(uint8_t reg, uint8_t val)
 {

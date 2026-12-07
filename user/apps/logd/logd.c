@@ -2,7 +2,7 @@
  * Hepu OS - logd（OPEN-05，形态 B：非驻留用户态 worker）
  *
  * 定位：内核周期拉起的短命进程。单次执行链路：
- *   1. 读 RTC 日期，拼按日期命名的落盘文件 /var/log/hepu/YYYY-MM-DD.log；
+ *   1. 按条目墙钟日期，拼按日期命名的落盘文件 /var/log/hepu/YYYYMMDD.log；
  *   2. 读游标文件 .cursor 里上次消费到的序号；
  *   3. 经 SYS_EVENT_LOG_PULL 拉取游标之后的普通环条目；
  *   4. 追加写回当日文件（ext2 无原地追加原语：读旧文件 -> 内存拼接 -> 整文件写回）；
@@ -216,6 +216,56 @@ static int write_log_atomic(const char *path, const unsigned char *buf, int len)
     return len;
 }
 
+/* 按日期拼 /var/log/hepu/YYYYMMDD.log；0/异常回退 unknown.log。 */
+static void dated_path(char *out, int cap, uint32_t date)
+{
+    int p = 0;
+    p = l_puts(out, cap, p, "/var/log/hepu/");
+    uint32_t y = date / 10000u;
+    if (y >= 2000u && y <= 2100u) {
+        p = l_dec(out, cap, p, date, 8);
+        out[p++] = '.';
+        out[p++] = 'l'; out[p++] = 'o'; out[p++] = 'g'; out[p] = 0;
+    } else {
+        l_puts(out, cap, p, "unknown.log");
+    }
+}
+
+/* 条目自带墙钟优先；缺失时用启动 tm 兜底。 */
+static void entry_tm(uint32_t date, uint32_t time, const uint32_t *fallback,
+                     uint32_t *out)
+{
+    uint32_t y = date / 10000u;
+    uint32_t md = date % 10000u;
+    uint32_t hh = time / 10000u;
+    uint32_t mm = (time / 100u) % 100u;
+    uint32_t ss = time % 100u;
+    if (y >= 2000u && y <= 2100u && md >= 101u && md <= 1231u &&
+        hh < 24u && mm < 60u && ss < 60u) {
+        out[0] = y; out[1] = md / 100u; out[2] = md % 100u;
+        out[3] = hh; out[4] = mm; out[5] = ss;
+        return;
+    }
+    for (int i = 0; i < 6; i++) out[i] = fallback[i];
+}
+
+/* 单日期原子提交：恢复现场、读旧内容、把新条目接在末尾后整文件替换。 */
+static int flush_log_group(const char *path, const unsigned char *newbuf, int new_len)
+{
+    if (atomic_log_recover(path) != 0) return -1;
+    int old_len = read_whole(path, g_old, LOGD_OLD_BUF);
+    int old_keep = old_len;
+    if (old_keep + new_len + 1 > (int)sizeof(g_mix))
+        old_keep = (int)sizeof(g_mix) - new_len - 1;
+    if (old_keep < 0) old_keep = 0;
+    for (int k = 0; k < old_keep; k++) g_mix[k] = g_old[k];
+    int mix_len = old_keep;
+    if (old_keep > 0 && g_mix[old_keep - 1] != '\n') g_mix[mix_len++] = '\n';
+    for (int k = 0; k < new_len; k++) g_mix[mix_len + k] = newbuf[k];
+    mix_len += new_len;
+    return write_log_atomic(path, g_mix, mix_len);
+}
+
 /* 远程 syslog 配置：/var/log/hepu/syslog.conf，格式 "a.b.c.d port"。
  * 与 32 位 logd32 同口径；文件不存在/格式不合法时远端保持关闭。 */
 static int take_dec(const unsigned char *b, int n, int *pi, uint32_t *out)
@@ -390,21 +440,11 @@ int main(void)
     while (dirp[dp] && dp < (int)sizeof(dir) - 1) { dir[dp] = dirp[dp]; dp++; }
     dir[dp] = 0;
 
+
     char dated[40];
-    dated[0] = 0;
-    l_str_pad(dated, sizeof(dated), 0, dir, dp);
-    if (date_rc == 0 && tm[0] > 1970) {
-        int p = dp;
-        p = l_dec(dated, sizeof(dated), p, tm[0], 4);
-        dated[p++] = '-';
-        p = l_dec(dated, sizeof(dated), p, tm[1], 2);
-        dated[p++] = '-';
-        p = l_dec(dated, sizeof(dated), p, tm[2], 2);
-        dated[p++] = '.';
-        dated[p++] = 'l'; dated[p++] = 'o'; dated[p++] = 'g'; dated[p] = 0;
-    } else {
-        l_puts(dated, sizeof(dated), dp, "unknown.log");
-    }
+    uint32_t boot_date = (date_rc == 0 && tm[0] > 1970) ?
+                         tm[0] * 10000u + tm[1] * 100u + tm[2] : 0;
+    dated_path(dated, sizeof(dated), boot_date);
 
     /* 两阶段提交的现场恢复必须早于读旧日志：若上次在 current→.old 后掉电，
      * 当前路径可能不存在，先把 .old 恢复回来，避免本轮把旧内容当成空文件。 */
@@ -429,7 +469,27 @@ int main(void)
     uint32_t last = 0;
     int n = event_log_pull(after, g_entries, LOGD_MAX_PULL, &last, 0);
 
+#ifdef HEPU_LOGD64_PROBE
+    /* 跨午夜验收夹具：.wall_probe 存在时把前两条事件的墙钟改成前一天/后一天。
+     * 只用于探针构建；正式构建不编入。 */
+    if (n > 0 && path_exists("/var/log/hepu/.wall_probe")) {
+        g_entries[0].wall_date = 20261207u;
+        g_entries[0].wall_time = 235959u;
+        if (n > 1) {
+            g_entries[1].wall_date = 20261208u;
+            g_entries[1].wall_time = 1u;
+        }
+        syscall1(SYS_UNLINK, (uint64_t)"/var/log/hepu/.wall_probe");
+    }
+#endif
+
     int new_len = 0;
+    int wrote = 0;
+    int failed = 0;
+    int batch_failed = 0;
+    uint32_t group_date = boot_date;
+    char group_path[40];
+    dated_path(group_path, sizeof(group_path), group_date);
     /* 游标为 0：本次启动首批，先写会话头把两次启动分开。 */
     if (after == 0 && n > 0) {
         char head[64];
@@ -452,6 +512,21 @@ int main(void)
         }
     }
     for (int i = 0; i < n; i++) {
+        uint32_t edate = g_entries[i].wall_date;
+        if (edate / 10000u < 2000u || edate / 10000u > 2100u) edate = boot_date;
+
+        /* 同一批里跨午夜时按条目日期换文件；先落旧组，再累计新组。 */
+        if (new_len > 0 && edate != group_date) {
+            int w = flush_log_group(group_path, g_new, new_len);
+            if (w <= 0) { batch_failed = 1; break; }
+            wrote += w;
+            new_len = 0;
+        }
+        if (new_len == 0) {
+            group_date = edate;
+            dated_path(group_path, sizeof(group_path), group_date);
+        }
+
         int p = 0;
         p = l_dec(g_line, sizeof(g_line), p, g_entries[i].seq, 8);
         g_line[p++] = ' ';
@@ -474,12 +549,14 @@ int main(void)
         p = l_puts(g_line, sizeof(g_line), p, g_entries[i].msg);
         g_line[p++] = '\n';
 
-        if (new_len + p > LOGD_NEW_BUF) break;
+        if (new_len + p > LOGD_NEW_BUF) { batch_failed = 1; break; }
         for (int k = 0; k < p; k++) g_new[new_len++] = (unsigned char)g_line[k];
 
         if (remote_enabled) {
+            uint32_t etm[6];
+            entry_tm(g_entries[i].wall_date, g_entries[i].wall_time, tm, etm);
             if (syslog_send_event(g_line, p, g_entries[i].level,
-                                  syslog_ip, syslog_port, tm) == 0) {
+                                  syslog_ip, syslog_port, etm) == 0) {
                 remote_sent++;
             } else {
                 remote_fail++;
@@ -488,29 +565,22 @@ int main(void)
         }
     }
 
-    int old_len = read_whole(dated, g_old, LOGD_OLD_BUF);
-
-    int wrote = 0;
-    int failed = 0;
-    if (new_len > 0) {
-        /* 旧内容让位：新条目整体优先进得去；旧文件超长部分截断（边界说明见头注释）。 */
-        int old_keep = old_len;
-        /* 先给换行留 1 字节，再按“实际保留到的旧尾”判断是否需要补：若截断
-         * 正好切在半行，不能因为原文件尾是换行就跳过补行。 */
-        if (old_keep + new_len + 1 > (int)sizeof(g_mix))
-            old_keep = (int)sizeof(g_mix) - new_len - 1;
-        if (old_keep < 0) old_keep = 0;
-        for (int k = 0; k < old_keep; k++) g_mix[k] = g_old[k];
-        int mix_len = old_keep;
-        if (old_keep > 0 && g_mix[old_keep - 1] != '\n') g_mix[mix_len++] = '\n';
-        for (int k = 0; k < new_len; k++) g_mix[mix_len + k] = g_new[k];
-        mix_len += new_len;
-        wrote = write_log_atomic(dated, g_mix, mix_len);
-        if (wrote > 0) {
-            if (write_cursor(cursor_path, last) <= 0) failed = 1;
-        } else {
-            failed = 1;
-        }
+    if (!batch_failed && new_len > 0) {
+        int w = flush_log_group(group_path, g_new, new_len);
+        if (w <= 0) batch_failed = 1;
+        else wrote += w;
+    }
+    if (batch_failed) failed = 1;
+    if (wrote > 0) {
+        if (write_cursor(cursor_path, last) <= 0) failed = 1;
+    } else if (n > 0 && !failed) {
+        failed = 1;
+    }
+    /* 串口只展示最后落盘的日期文件；跨日时两个文件都可从盘上核对。 */
+    if (wrote > 0) {
+        int q = 0;
+        q = l_puts(dated, sizeof(dated), q, group_path);
+        (void)q;
     }
 
     /* 无新事件且无恢复时保持静默，避免桌面每 6s 空转刷串口；失败/恢复仍打印。 */

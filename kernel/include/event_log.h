@@ -44,10 +44,16 @@ typedef struct {
     uint32_t code;
     char     source[EVENT_LOG_SRC_MAX];
     char     msg[EVENT_LOG_MSG_MAX];
+    /* 追加时由 RTC 盖的本地墙钟，用于跨午夜按条目归日与 syslog 时间戳。
+     * wall_date=YYYYMMDD，wall_time=HHMMSS；RTC 不可用或异常时为 0。 */
+    uint32_t wall_date;
+    uint32_t wall_time;
 } event_log_entry_t;
 
 /* 平台时间源；返回单调 tick。不设置时用 rdtsc。 */
 typedef uint64_t (*event_log_clock_fn)(void);
+/* 平台墙钟；输出 YYYYMMDD / HHMMSS，失败写 0。32/64 各自在 RTC 驱动里实现。 */
+void event_log_platform_wall_date(uint32_t *date, uint32_t *time);
 /* 当前 pid 来源；不设置时 pid=0。 */
 typedef uint32_t (*event_log_pid_fn)(void);
 

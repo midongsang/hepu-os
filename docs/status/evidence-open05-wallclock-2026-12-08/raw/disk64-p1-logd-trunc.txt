@@ -1,0 +1,32 @@
+=== logd-trunc disk ===
+debugfs 1.46.5 (30-Dec-2021)
+    104   40755 (2)      0      0    4096  1-Jan-1970 07:30 .
+    103   40755 (2)      0      0    4096  1-Jan-1970 07:30 ..
+      0       0 (1)      0      0       0                   20261208.log
+    105  100644 (1)      0      0       2  1-Jan-1970 07:30 .cursor
+      0       0 (1)      0      0       0                   20261208.log.tmp
+    107  100644 (1)      0      0    1441  1-Jan-1970 07:30 20261208.log
+
+=== current ===
+debugfs 1.46.5 (30-Dec-2021)
+# boot 2026-12-08 10:00:00
+00000005 0000000000000000 INFO  syslog       pid=0 code=1 fake
+00000006 0000000000000000 INFO  service      pid=0 code=10 registered gui (stub)
+00000007 0000000000000000 INFO  service      pid=0 code=10 registered residentd
+00000008 0000000000000000 INFO  service      pid=0 code=11 started network (stub)
+00000009 0000000000000000 INFO  service      pid=0 code=11 started audio (stub)
+00000010 0000000000000000 INFO  service      pid=0 code=11 started wifi (stub)
+00000011 0000000000000000 INFO  service      pid=0 code=11 started gui (stub)
+00000012 0000000000000000 INFO  service      pid=0 code=11 started bluetooth (stub)
+00000013 0000000000000000 INFO  kernel64     pid=0 code=0 [BOOT] driver framework initialized
+00000014 00000000000000c6 INFO  kernel64     pid=0 code=0 [BOOT] storage HAL initialized
+00000015 0000000000000106 INFO  kernel64     pid=0 code=0 [BOOT] ext2 root mounted
+00000016 000000000000018e INFO  service      pid=0 code=10 registered heartbeat
+00000017 0000000000000190 INFO  service      pid=0 code=11 started heartbeat
+00000018 00000000000001d0 INFO  kernel64     pid=0 code=0 [BOOT] network up (E1000, static IP)
+00000019 00000000000001d2 INFO  service      pid=0 code=11 network backend ready (NIC)
+00000020 00000000000001e8 INFO  kernel64     pid=0 code=0 [OOBE] first boot, wizard pending
+00000021 000000000000024f INFO  kernel64     pid=0 code=0 [GUI] desktop environment ready
+=== cursor ===
+debugfs 1.46.5 (30-Dec-2021)
+21

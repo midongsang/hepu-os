@@ -44,6 +44,15 @@ static kunit_result_t test_event_format_filters(void)
     n = event_log_format(text, sizeof(text), EVENT_FATAL);
     KUNIT_ASSERT(strstr(text, "event log selftest marker") == 0,
                  "INFO event filtered out at FATAL level");
+
+    static event_log_entry_t stamped[EVENT_LOG_CAP];
+    uint32_t sn = event_log_snapshot(stamped, EVENT_LOG_CAP);
+    KUNIT_ASSERT(sn > 0, "snapshot has stamped entries");
+    KUNIT_ASSERT(stamped[sn - 1].wall_date >= 20000101u &&
+                 stamped[sn - 1].wall_date <= 21001231u,
+                 "append stamps wall_date from RTC");
+    KUNIT_ASSERT(stamped[sn - 1].wall_time <= 235959u,
+                 "append stamps wall_time in HHMMSS range");
     return KUNIT_PASS;
 }
 

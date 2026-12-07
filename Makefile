@@ -324,6 +324,7 @@ $(BUILD_DIR)/log-service.elf: user/rust/log-service/src/main.rs user/rust/hepu-s
 $(BUILD_DIR)/logd32.elf: user/apps/logd/logd32.c
 	@echo "  LD  $<"
 	@gcc -m32 -ffreestanding -fno-builtin -fno-stack-protector -nostdlib -static \
+	  $(if $(filter 1,$(LOGD32_PROBE)),-DHEPU_LOGD32_PROBE,) \
 	  -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wl,-no-pie \
 	  -Wl,--build-id=none -Wl,-e,_start -Wl,-Ttext=0x20000000 -o $@ $<
 

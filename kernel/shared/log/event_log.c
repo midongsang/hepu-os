@@ -69,6 +69,15 @@ static void copy_text(char *dst, uint32_t cap, const char *src)
     dst[i] = 0;
 }
 
+/* 追加时盖墙钟。平台 RTC 未就绪/读取异常时返回 0，调用方回退到启动时间。 */
+static void event_log_wall_stamp(uint32_t *date, uint32_t *time)
+{
+    uint32_t d = 0, t = 0;
+    event_log_platform_wall_date(&d, &t);
+    *date = d;
+    *time = t;
+}
+
 void event_log_init(event_log_clock_fn clock_fn)
 {
     ring_head = 0;
@@ -106,11 +115,13 @@ void event_log_write(int level, const char *source, uint32_t code,
 {
     uint32_t slot;
     uint32_t pid = pid_source ? pid_source() : 0;
+    uint32_t wall_date = 0, wall_time = 0;
     event_log_entry_t *e;
 
     if (level < EVENT_DEBUG) level = EVENT_DEBUG;
     if (level > EVENT_FATAL) level = EVENT_FATAL;
 
+    event_log_wall_stamp(&wall_date, &wall_time);
     ring_lock_acquire();
     slot = ring_head;
     e = &ring[slot];
@@ -120,6 +131,8 @@ void event_log_write(int level, const char *source, uint32_t code,
     e->level = (uint8_t)level;
     e->pid = pid;
     e->code = code;
+    e->wall_date = wall_date;
+    e->wall_time = wall_time;
     copy_text(e->source, sizeof(e->source), source ? source : "kernel");
     copy_text(e->msg, sizeof(e->msg), msg ? msg : "");
     e->source_len = (uint8_t)strlen(e->source);
