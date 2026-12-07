@@ -267,6 +267,10 @@ void shell_main(void)
         extern int logd32_recover_probe(void);
         logd32_recover_probe();
         serial_puts(0x3F8, "[AUTO] logd-recover done\n");
+        serial_puts(0x3F8, "[AUTO] logd-syslog start\n");
+        extern int logd32_syslog_probe(void);
+        logd32_syslog_probe();
+        serial_puts(0x3F8, "[AUTO] logd-syslog done\n");
     }
 #endif
 

@@ -1,0 +1,9 @@
+=== release 180 disk ===
+cursor=298
+User:     0   Group:     0   Size: 19095
+Links: 1   Blockcount: 40
+Fragment:  Address: 0    Number: 0    Size: 0
+Size of extra inode fields: 0
+lines=257
+boots=1
+syslog_conf=0

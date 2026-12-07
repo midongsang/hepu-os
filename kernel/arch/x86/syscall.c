@@ -32,6 +32,7 @@ extern uint32_t sys_accept(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_connect(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_send(uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint32_t sys_recv(uint32_t, uint32_t, uint32_t, uint32_t);
+extern uint32_t sys_syslog_send(uint32_t, uint32_t, uint32_t, uint32_t);
 
 /* 赫普专属系统调用 */
 extern uint32_t sys_hepu_info(uint32_t, uint32_t, uint32_t, uint32_t);
@@ -253,6 +254,7 @@ static syscall_fn_t syscall_table[SYS_MAX] = {
     [SYS_SERVICE_LOOKUP]   = sys_service_lookup,
     [SYS_EVENT_LOG_PULL]   = sys_event_log_pull,   /* OPEN-05: 32 位事件环/日期 */
     [SYS_FSYNC]            = sys_fsync,            /* OPEN-05: ext2 写回 */
+    [SYS_SYSLOG_SEND]      = sys_syslog_send,      /* OPEN-05: 32 位远程 syslog */
     [SYS_SET_PASSWORD]     = sys_set_password,
     [SYS_VERIFY_PASSWORD]  = sys_verify_password,
     [SYS_SWITCH_USER]      = sys_switch_user,

@@ -1,0 +1,18 @@
+[net_sim] listening on 127.0.0.1:4000, waiting QEMU connect...
+[net_sim] QEMU connected from ('127.0.0.1', 58102)
+[net_sim] recv returned 598 bytes: 00000252ffffffffffff001a365da7c9080045000244123400004011a469c0a8
+[net_sim] UDP dport=67 dip=0xFFFFFFFF len=594
+[net_sim] DHCP op=1 htype=1 xid=b06bd031 mtype=1 cookie=63825363
+[net_sim] opts=3501013704010306 msg_type=1
+[net_sim] recv returned 598 bytes: 00000252ffffffffffff001a365da7c9080045000244123400004011a469c0a8
+[net_sim] UDP dport=67 dip=0xFFFFFFFF len=594
+[net_sim] DHCP op=1 htype=1 xid=b06bd031 mtype=3 cookie=63825363
+[net_sim] opts=35010332040a0002 msg_type=3
+[net_sim] recv returned 46 bytes: 0000002affffffffffff00000000000008060001080006040001001a365da7c9
+[net_sim] ARP op=1 len=42
+[net_sim] ARP req for 10.0.2.2 -> SENDING REPLY
+[net_sim] recv returned 128 bytes: 0000007c020000000002001a365da7c908004500006e1234000040119a930a00
+[net_sim] UDP dport=514 dip=0xC0A80101 len=124
+[net_sim] SYSLOG 5514->514 <14>00000600 00000003806bb320 INFO  syslog       pid=0 code=1 remote syslog probe
+[net_sim] recv returned 0 bytes: 
+[net_sim] connection closed

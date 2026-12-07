@@ -149,6 +149,7 @@
 #define SYS_INPUT_POLL      236   /* P3: ring3 输入事件 (键盘 ASCII + 鼠标快照) */
 #define SYS_EVENT_LOG_PULL  233 /* OPEN-05: 按 after_seq 游标拉取事件环；子命令含 RTC 日期 */
 #define SYS_FSYNC           234 /* OPEN-05: 将 ext2 脏块缓存刷盘；fd 必须已打开 */
+#define SYS_SYSLOG_SEND     209 /* OPEN-05: 32 位 logd32 发一条 UDP syslog；a1=buf a2=len a3=dst_ip a4=dst_port */
 #define SYS_EXIT_GROUP      228   /* 进程组退出 */
 /* ---- 原有 syscall 保持不变（用 #ifdef 保护，若已定义则跳过） ---- */
 #define SYS_GFX_INIT       200   /* 初始化VGA图形模式 (V4.02: gfxtest支持) */
