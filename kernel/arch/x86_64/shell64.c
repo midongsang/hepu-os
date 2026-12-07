@@ -382,6 +382,58 @@ static void shell_cmd_logd_syslog(int argc, char **argv)
     vga_printf("[LOGD-SYSLOG] logd rc=%d\n", rc);
 }
 
+#ifdef HEPU_LOGD64_PROBE
+/* OPEN-05 验收专用：造“游标落后于日志尾部”的盘上夹具，再跑 logd。
+ * 期望 read=1 / recover=600 / consumed=0；只用于探针构建。 */
+static void shell_cmd_logd_recover(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    extern int ext2_64_mkdir(const char *path);
+    extern int ext2_64_write_file(const char *path, const uint8_t *data, uint32_t size);
+    ext2_64_mkdir("/var");
+    ext2_64_mkdir("/var/log");
+    ext2_64_mkdir("/var/log/hepu");
+    static const char fake[] =
+        "# boot 2026-12-07 10:00:00\n"
+        "00000600 0000000000000000 INFO  syslog       pid=0 code=1 fake\n";
+    if (ext2_64_write_file("/var/log/hepu/2026-12-07.log",
+                           (const uint8_t *)fake, sizeof(fake) - 1) < 0) {
+        vga_puts("[LOGD-RECOVER] log write failed\n");
+        return;
+    }
+    static const char one[] = "1";
+    if (ext2_64_write_file("/var/log/hepu/.cursor",
+                           (const uint8_t *)one, 1) < 0) {
+        vga_puts("[LOGD-RECOVER] cursor write failed\n");
+        return;
+    }
+    static const char *const logd_argv[] = { "/bin/logd.elf" };
+    int rc = hepu_exec("/bin/logd.elf", 1, logd_argv);
+    vga_printf("[LOGD-RECOVER] logd rc=%d\n", rc);
+}
+/* OPEN-05 验收专用：旧游标比新游标长，验证 O_TRUNC 不留下旧尾巴。 */
+static void shell_cmd_logd_trunc(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    extern int ext2_64_mkdir(const char *path);
+    extern int ext2_64_write_file(const char *path, const uint8_t *data, uint32_t size);
+    ext2_64_mkdir("/var");
+    ext2_64_mkdir("/var/log");
+    ext2_64_mkdir("/var/log/hepu");
+    static const char fake[] =
+        "# boot 2026-12-07 10:00:00\n"
+        "00000005 0000000000000000 INFO  syslog       pid=0 code=1 fake\n";
+    ext2_64_write_file("/var/log/hepu/2026-12-07.log",
+                       (const uint8_t *)fake, sizeof(fake) - 1);
+    static const char long_cursor[] = "00000001";
+    ext2_64_write_file("/var/log/hepu/.cursor",
+                       (const uint8_t *)long_cursor, sizeof(long_cursor) - 1);
+    static const char *const logd_argv[] = { "/bin/logd.elf" };
+    int rc = hepu_exec("/bin/logd.elf", 1, logd_argv);
+    vga_printf("[LOGD-TRUNC] logd rc=%d\n", rc);
+}
+#endif
+
 static void shell_cmd_help(int argc, char **argv)
 {
     (void)argc; (void)argv;
@@ -3710,6 +3762,10 @@ static shell_command_t shell_commands[] = {
     {"exec", shell_cmd_exec},
     {"logd", shell_cmd_logd},
     {"logd-syslog", shell_cmd_logd_syslog},
+#ifdef HEPU_LOGD64_PROBE
+    {"logd-recover", shell_cmd_logd_recover},
+    {"logd-trunc", shell_cmd_logd_trunc},
+#endif
     {"ls", shell_cmd_ls},
     {"cat", shell_cmd_cat},
     {"echo", shell_cmd_echo},

@@ -3902,6 +3902,16 @@ static int64_t wrap_syslog_send(int64_t a1, int64_t a2, int64_t a3, int64_t a4,
     return rc > 0 ? 0 : -1;
 }
 
+/* fsync(fd)：64 位块层是写穿（blk_cache_write 直写 + ide64 每次写后 FLUSH
+ * CACHE），因此这里只需校验 fd 并确认没有脏缓存；SYS_FSYNC=234 与 32 位同名同号。 */
+static int64_t wrap_fsync(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
+    extern int ide_ext2_sync(void);
+    fs_fd_info_t fi;
+    if (a1 < 0 || fs_fd_snapshot((int)a1, &fi) != 0) return -1;
+    return ide_ext2_sync();
+}
+
 /* 读取能力授权审计环（只返回拒绝记录）。a1=用户缓冲(cap_audit_rec_t[]) a2=最多条数 */
 static int64_t wrap_cap_audit(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a3;(void)a4;(void)a5;(void)a6;
@@ -4042,6 +4052,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYS_CAP_AUDIT]     = wrap_cap_audit,
     [SYSCALL_EVENT_LOG_PULL] = wrap_event_log,
     [SYSCALL_SYSLOG_SEND] = wrap_syslog_send,
+    [SYS_FSYNC] = wrap_fsync,
 };
 
 /* 安全修复：旧实现用 char tmp[8]/buf[8] 打印调用号，用户传入 rax=2147483647

@@ -272,6 +272,11 @@ ifeq ($(BOOT_SELFTEST),1)
 CFLAGS += -DHEPU_BOOT_SELFTEST
 endif
 
+# OPEN-05 64 位 logd 尾部游标恢复探针（默认关闭）。
+ifeq ($(LOGD64_PROBE),1)
+CFLAGS += -DHEPU_LOGD64_PROBE
+endif
+
 # P4/S4：只运行用户态 getdents 非根目录探针（不拉起整套启动自检电池）。
 # 64 位镜像级回归 tools/regress64.sh 用 S4_SELFTEST=1 构建。
 ifeq ($(S4_SELFTEST),1)

@@ -1,0 +1,110 @@
+## 第一次 gate64：desktop marker missing，重跑 PASS
+
+[gate64] shell-up (mode=shell smp=1)
+GATE64-SHELL smp=1: PASS
+[gate64] shell-smp2 (mode=shell smp=2)
+GATE64-SHELL smp=2: PASS
+[gate64] desktop-smp2 (mode=desktop smp=2)
+GATE64: FAIL: desktop marker missing '[DESKTOP64] Desktop running with mouse support'
+ts: SHA1, SHA256, SHA512
+[HMAC] HMAC init 
+[HMAC] supports: SHA1/SHA256/SHA512
+[HKDF] KDF init 
+[HKDF] RFC 5869, based on HMAC-SHA1/SHA256/SHA512
+[CSPRNG] CSPRNG init (V7.75 multi-source entropy)
+[CSPRNG] algo: ChaCha20, reseed interval: 1000000
+[CSPRNG] entropy sources: RDRAND=0 RDTSC=1 MEM=1 STACK=1
+[OK] Crypto core initialized
+[INIT] Initializing user space access protection...
+[USERACC] User space access protection initialized
+[USERACC] User window: 0x40000000-0x7FFFFFFF (strict, pages must be mapped)
+[INIT] Initializing PIT timer...
+[PIT64] Programmable Interval Timer initialized
+[PIT64] Frequency: 1000 Hz (1ms tick)
+[OK] PIT timer initialized
+[INIT] Initializing 64-bit virtual memory (4-level paging)...
+[INFO] PML4 allocated at: 0x2A64000
+[VMM64] Init start
+[VMM64] PML4 ptr set
+[VMM64] PML4 cleared
+[VMM64] Mapping low identity...
+[VMM64] Mapping high direct map...
+[VMM64] Mapping done
+[VMM64] Init complete
+[VMM64] CR3 loaded: 0x2A64000
+[OK] Switched to kernel page tables
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x3B48030
+[BOOT] hw_driver
+[INIT] phase:  HW driver 
+[INIT] Early IDT (crash-safe)...
+[IRQ64] Initializing 64-bit IDT...
+[IRQ64] IDT loaded (256 entries)
+[IRQ64] Initializing PIC (8259)...
+[IRQ64] PIC initialized (IRQ0 PIT + IRQ1 keyboard enabled)
+[IRQ64] IRQ entries 32-47 set
+[IRQ64] APIC timer vector 0x40 set
+[IRQ64] IPI vector 0x50 set
+[IRQ64] APIC spurious/error vectors set (0xFE/0xFF, spurious has dedicated entry)
+[IRQ64] PIT+keyboard+UART handlers registered
+[IRQ64] Interrupts enabled (PIC mode)
+[OK] Early IDT installed
+[x86_64] SMEP not supported by CPU (not enabled)
+[x86_64] SMAP not supported by CPU (not enabled)
+[x86_64] SSE not supported by CPU (not enabled)
+[x86_64] hardware state: SMEP=off SMAP=off SSE=on
+[GFX64] early fb text mirror active: 0x400x0x300
+[INIT] Initializing APIC (step 1: Local APIC only)...
+[APIC64] Local APIC ID=0 Ver=0x14
+[APIC64] Local APIC initialized (PIC compatible mode)
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[IOAPIC] ID=0 Ver=0x20 MaxRedir=42
+[IOAPIC] Initialized
+[APIC] Switched to pure APIC mode
+[TSS64] Initializing per-CPU TSS...
+[TSS64] Per-CPU TSS descriptors set (0x10 cores)
+[OK] TSS loaded (0x28)
+[INIT] SMP init...
+[SMP] Initializing multi-processor support...
+[ACPI] Initializing ACPI...
+[ACPI] RSDP found at 0xF59E0
+[ACPI] RSDT physical address: 0x3FFE1959
+[ACPI] RSDT found, length=0x34
+[ACPI] MADT found, length=0x80
+[ACPI] Local APIC address: 0xFEE00000
+[ACPI] CPU: apic_id=0x0, proc_id=0x0
+[ACPI] CPU: apic_id=0x1, proc_id=0x1
+[ACPI] I/O APIC: id=0x0, addr=0xFEC00000
+[ACPI] IRQ override: ISA IRQ0x0 -> GSI0x2
+[ACPI] IRQ override: ISA IRQ0x5 -> GSI0x5
+[ACPI] IRQ override: ISA IRQ0x9 -> GSI0x9
+[ACPI] IRQ override: ISA IRQ0xA -> GSI0xA
+[ACPI] IRQ override: ISA IRQ0xB -> GSI0xB
+[ACPI] Total CPUs found: 0x2
+[ACPI] HPET table present at 0x3FFE18F9 len=0x38 base=0xFED00000
+[SMP] Using ACPI MADT, CPU count: 0x2[SMP] BSP APIC ID: 0x0[SMP] Copying trampoline...
+[SMP] trampoline_size=0x126[SMP] memcpy done
+[SMP] AP trampoline copied to 0x8000 (0x126 bytes)
+[APIC] timer calibrated: tick_hz=0x3BB0AA3 ICR=0xF47D src=HPET
+[HPET] primary tick armed: timers=0x3 period_ticks=0x186A0 gsi=0x10 route=0x10 intcap=0x4 vec=0x42 rc=0x0
+[SMP] BSP APIC timer enabled
+[SMP] Starting AP 0x1...
+[APIC] send INIT to CPU 0x1
+[APIC] INIT sent
+[APIC] send STARTUP vector=0x8 to CPU 0x1
+[APIC] STARTUP sent
+[x86_64] FPU/SSE enabled
+[SMP] AP 0x1 marks: 0x1/0x2/0x3/0x4/[SB18] cpu=0x5/0x60x/0x00000000000000017/ tss_sel=0x0x00000000000000388/ rsp0=0x9/0xA/0x0x000000000029Bb1f0 rsp_now=0x000000000264b470
+
+[SMP] All 0x1 APs ready (synced)
+[SB17] cpu=0x0000000000000001 gs_percpu=0x000000000037da80
+[SMP] Initialization complete, [SB19] cpu=0x0x00000000000000012 CPUs online
+ lapic_id=0x0000000000000001 ver=0x0000000000000014
+[APIC] timer calibrated: tick_hz=0x3BB0AA3 ICR=0xF47D src=HPET
+[SB21] ipi selftest sent=0x1 acked=0x1 ok
+[OK] SMP done
+[BOOT] step5 done (SMP)
+
+GATE64: FAIL

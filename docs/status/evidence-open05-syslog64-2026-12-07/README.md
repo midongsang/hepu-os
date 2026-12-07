@@ -86,7 +86,7 @@ qemu-system-i386 ... -nic none \
 - 仍是简化 syslog：只有 `<PRI>` + 本地日志行，没有 RFC5424 版本/时间戳/host/app/procid/msgid 头。
 - 每条事件一个 UDP 报文，无重试、队列、ack、TLS/TCP、限速；发送失败只丢远端副本，本地日志/游标不受影响。
 - 端点固定 `/var/log/hepu/syslog.conf`，无动态重载、DNS、IPv6；源端口固定 5514。
-- 64 位 `logd.c` 本轮只补远程发送，没有 32 位那样的尾部游标恢复和 `fsync` 屏障；64 位日志的事务性仍按既有边界处理。
+- 64 位 `logd.c` 本轮只补远程发送；尾部游标恢复、`fsync`/`O_TRUNC` 与启动清游标已在后续 `docs/status/evidence-open05-logd64-tail-2026-12-07/` 补齐。
 - QEMU socket 后端 + `net_sim` 只证明以太帧/UDP 载荷可达，不证明真实网络路由；64 位测试用 `10.0.2.2:514` 对应 QEMU 网关，32 位探针仍用 `192.168.1.1:514` 对应其默认网段。
 
 ## 原始文件

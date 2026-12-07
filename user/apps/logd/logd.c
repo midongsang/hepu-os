@@ -22,9 +22,11 @@
 #define LOGD_O_CREAT 0x40
 #define LOGD_O_WRONLY 1
 #define LOGD_O_RDONLY 0
+#define LOGD_O_TRUNC 0x200
 
 #define LOGD_MAX_PULL   16
 #define SYS_SYSLOG_SEND 240
+#define SYS_FSYNC 234
 #define LOGD_OLD_BUF    4096
 #define LOGD_NEW_BUF    4096
 
@@ -123,7 +125,8 @@ static int read_whole(const char *path, unsigned char *buf, int cap)
 /* 整文件写回（内核 write 按块读改写；这里一次性把 mix 全量写出）。 */
 static int write_whole(const char *path, const unsigned char *buf, int len)
 {
-    int fd = open(path, LOGD_O_WRONLY | LOGD_O_CREAT);
+    /* 整文件重写：必须 O_TRUNC，否则新内容比旧文件短时会留下旧尾巴。 */
+    int fd = open(path, LOGD_O_WRONLY | LOGD_O_CREAT | LOGD_O_TRUNC);
     if (fd < 0) return -1;
     int off = 0;
     while (off < len) {
@@ -131,6 +134,8 @@ static int write_whole(const char *path, const unsigned char *buf, int len)
         if (w <= 0) { close(fd); return -1; }
         off += w;
     }
+    /* 写后 fsync：保证本批日志真正落盘，调用方再推进 .cursor。 */
+    if ((int)syscall1(SYS_FSYNC, (uint64_t)fd) != 0) { close(fd); return -1; }
     close(fd);
     return len;
 }
@@ -186,6 +191,62 @@ static int syslog_send_event(const char *line, int len, uint8_t level,
     msg[p++] = '>';
     for (int i = 0; i < len && p < (int)sizeof(msg) - 1; i++) msg[p++] = line[i];
     return (int)syscall4(SYS_SYSLOG_SEND, (uint64_t)msg, (uint64_t)p, ip, (uint64_t)port);
+}
+
+/* 掉电/截断后的尾部修复：整文件重写时若旧尾不是换行，新条目会粘在半行上。
+ * 由调用方在拼接时补一个换行；返回值 1 表示补过。 */
+static int tail_needs_newline(const unsigned char *buf, int len)
+{
+    return len > 0 && buf[len - 1] != '\n';
+}
+
+/* 日志尾部恢复：若 .cursor 落后于当日日志最后一条事件（掉电时游标文件
+ * 先丢/晚写），以日志尾部 seq 为准，避免下次把整批重复进日志。只在
+ * 当天日志里最后一个 # boot 之后找事件；无 # boot 的缺口日志从文件头
+ * 开始找。日志行首是 8 位 seq，后接空格。 */
+static void scan_log_line(const char *line, int len, uint32_t *max)
+{
+    if (len >= 7 && line[0] == '#' && line[1] == ' ' &&
+        line[2] == 'b' && line[3] == 'o' && line[4] == 'o' &&
+        line[5] == 't' && line[6] == ' ') {
+        *max = 0;
+        return;
+    }
+    if (len <= 0 || line[0] < '0' || line[0] > '9') return;
+    uint32_t v = 0;
+    int i = 0;
+    while (i < len && line[i] >= '0' && line[i] <= '9') {
+        v = v * 10u + (uint32_t)(line[i] - '0');
+        i++;
+    }
+    if (i < len && line[i] == ' ' && v > *max) *max = v;
+}
+
+static uint32_t recover_cursor_from_log(const char *path, uint32_t after)
+{
+    if (after == 0) return 0;   /* 游标为 0：本次启动首批，日志可能是上一 boot */
+    int fd = open(path, LOGD_O_RDONLY);
+    if (fd < 0) return 0;
+    char line[256];
+    char chunk[256];
+    int ll = 0;
+    uint32_t max = 0;
+    int r;
+    while ((r = read(fd, chunk, sizeof(chunk))) > 0) {
+        for (int k = 0; k < r; k++) {
+            char c = chunk[k];
+            if (c == '\n') {
+                scan_log_line(line, ll, &max);
+                ll = 0;
+            } else if (ll < (int)sizeof(line) - 1) {
+                line[ll++] = c;
+            }
+        }
+    }
+    scan_log_line(line, ll, &max);
+    close(fd);
+    if (max > after) return max;
+    return 0;
 }
 
 /* 读游标文件（纯十进制序号文本）；不存在/损坏返回 0。 */
@@ -255,11 +316,35 @@ int main(void)
 
     const char *cursor_path = "/var/log/hepu/.cursor";
     uint32_t after = read_cursor(cursor_path);
+    uint32_t cursor_before = after;
+    uint32_t recovered = recover_cursor_from_log(dated, after);
+    if (recovered > after) after = recovered;
 
     uint32_t last = 0;
     int n = event_log_pull(after, g_entries, LOGD_MAX_PULL, &last, 0);
 
     int new_len = 0;
+    /* 游标为 0：本次启动首批，先写会话头把两次启动分开。 */
+    if (after == 0 && n > 0) {
+        char head[64];
+        int hp = 0;
+        hp = l_puts(head, sizeof(head), hp, "# boot ");
+        hp = l_dec(head, sizeof(head), hp, tm[0], 4);
+        head[hp++] = '-';
+        hp = l_dec(head, sizeof(head), hp, tm[1], 2);
+        head[hp++] = '-';
+        hp = l_dec(head, sizeof(head), hp, tm[2], 2);
+        head[hp++] = ' ';
+        hp = l_dec(head, sizeof(head), hp, tm[3], 2);
+        head[hp++] = ':';
+        hp = l_dec(head, sizeof(head), hp, tm[4], 2);
+        head[hp++] = ':';
+        hp = l_dec(head, sizeof(head), hp, tm[5], 2);
+        head[hp++] = '\n';
+        if (hp <= LOGD_NEW_BUF) {
+            for (int k = 0; k < hp; k++) g_new[new_len++] = (unsigned char)head[k];
+        }
+    }
     for (int i = 0; i < n; i++) {
         int p = 0;
         p = l_dec(g_line, sizeof(g_line), p, g_entries[i].seq, 8);
@@ -303,12 +388,17 @@ int main(void)
     if (new_len > 0) {
         /* 旧内容让位：新条目整体优先进得去；旧文件超长部分截断（边界说明见头注释）。 */
         int old_keep = old_len;
-        if (old_keep + new_len > (int)sizeof(g_mix))
-            old_keep = (int)sizeof(g_mix) - new_len;
+        /* 先给换行留 1 字节，再按“实际保留到的旧尾”判断是否需要补：若截断
+         * 正好切在半行，不能因为原文件尾是换行就跳过补行。 */
+        if (old_keep + new_len + 1 > (int)sizeof(g_mix))
+            old_keep = (int)sizeof(g_mix) - new_len - 1;
         if (old_keep < 0) old_keep = 0;
+        int need_nl = tail_needs_newline(g_old, old_keep);
         for (int k = 0; k < old_keep; k++) g_mix[k] = g_old[k];
-        for (int k = 0; k < new_len; k++) g_mix[old_keep + k] = g_new[k];
-        int mix_len = old_keep + new_len;
+        int mix_len = old_keep;
+        if (old_keep > 0 && g_mix[old_keep - 1] != '\n') g_mix[mix_len++] = '\n';
+        for (int k = 0; k < new_len; k++) g_mix[mix_len + k] = g_new[k];
+        mix_len += new_len;
         wrote = write_whole(dated, g_mix, mix_len);
         if (wrote > 0) write_cursor(cursor_path, last);
     }
@@ -322,6 +412,10 @@ int main(void)
     out_dec((uint32_t)wrote);
     out(" last_seq=");
     out_dec(last);
+    out(" read=");
+    out_dec(cursor_before);
+    out(" recover=");
+    out_dec(recovered);
     out(" remote=");
     out_dec((uint32_t)remote_sent);
     out("/");

@@ -1,0 +1,7 @@
+$ debugfs -R "cat /var/log/hepu/.cursor"
+21
+$ debugfs -R "stat /var/log/hepu/.cursor"
+Inode: 106   Type: regular    Mode:  0644   Flags: 0x0
+User:     0   Group:     0   Size: 2
+Fragment:  Address: 0    Number: 0    Size: 0
+Size of extra inode fields: 0
