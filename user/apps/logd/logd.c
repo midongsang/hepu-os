@@ -304,40 +304,39 @@ static int load_syslog_conf(const char *path, uint32_t *ip, uint16_t *port)
 
 /* 拼一条 RFC5424 报文：
  *   <PRI>1 TIMESTAMP HOSTNAME APP-NAME PROCID MSGID STRUCTURED-DATA MSG
- * RTC 当前返回本地时间（目标时区 +08:00）；时间不可用时 TIMESTAMP 写 NILVALUE。
- * 仍为单条 UDP，不做重试/队列。 */
-static int syslog_send_event(const char *line, int len, uint8_t level,
-                             uint32_t ip, uint16_t port, const uint32_t *tm)
+ * RTC 当前返回本地时间（目标时区 +08:00）；时间不可用时 TIMESTAMP 写 NILVALUE。 */
+static int syslog_build_event(char *msg, int cap, const char *line, int len,
+                              uint8_t level, const uint32_t *tm)
 {
     static const uint8_t sev[] = { 7, 6, 4, 3, 2 }; /* DEBUG/INFO/WARN/ERROR/FATAL */
     uint32_t pri = 8u + (level < 5u ? sev[level] : 5u);
-    char msg[512]; int p = 0;
+    int p = 0;
     msg[p++] = '<';
-    p = l_dec(msg, sizeof(msg), p, pri, 0);
+    p = l_dec(msg, cap, p, pri, 0);
     msg[p++] = '>';
     msg[p++] = '1';
     msg[p++] = ' ';
     if (tm && tm[0] > 1970) {
-        p = l_dec(msg, sizeof(msg), p, tm[0], 4);
+        p = l_dec(msg, cap, p, tm[0], 4);
         msg[p++] = '-';
-        p = l_dec(msg, sizeof(msg), p, tm[1], 2);
+        p = l_dec(msg, cap, p, tm[1], 2);
         msg[p++] = '-';
-        p = l_dec(msg, sizeof(msg), p, tm[2], 2);
+        p = l_dec(msg, cap, p, tm[2], 2);
         msg[p++] = 'T';
-        p = l_dec(msg, sizeof(msg), p, tm[3], 2);
+        p = l_dec(msg, cap, p, tm[3], 2);
         msg[p++] = ':';
-        p = l_dec(msg, sizeof(msg), p, tm[4], 2);
+        p = l_dec(msg, cap, p, tm[4], 2);
         msg[p++] = ':';
-        p = l_dec(msg, sizeof(msg), p, tm[5], 2);
+        p = l_dec(msg, cap, p, tm[5], 2);
         msg[p++] = '+'; msg[p++] = '0'; msg[p++] = '8';
         msg[p++] = ':'; msg[p++] = '0'; msg[p++] = '0';
     } else {
         msg[p++] = '-';
     }
     msg[p++] = ' ';
-    p = l_puts(msg, sizeof(msg), p, "hepu-os");
+    p = l_puts(msg, cap, p, "hepu-os");
     msg[p++] = ' ';
-    p = l_puts(msg, sizeof(msg), p, "logd");
+    p = l_puts(msg, cap, p, "logd");
     msg[p++] = ' ';
     msg[p++] = '-';                  /* PROCID */
     msg[p++] = ' ';
@@ -345,8 +344,65 @@ static int syslog_send_event(const char *line, int len, uint8_t level,
     msg[p++] = ' ';
     msg[p++] = '-';                  /* STRUCTURED-DATA */
     msg[p++] = ' ';
-    for (int i = 0; i < len && p < (int)sizeof(msg) - 1; i++) msg[p++] = line[i];
-    return (int)syscall4(SYS_SYSLOG_SEND, (uint64_t)msg, (uint64_t)p, ip, (uint64_t)port);
+    for (int i = 0; i < len && p < cap - 1; i++) msg[p++] = line[i];
+    return p;
+}
+
+static int syslog_send_raw(const char *msg, int len, uint32_t ip, uint16_t port)
+{
+    return (int)syscall4(SYS_SYSLOG_SEND, (uint64_t)msg, (uint64_t)len,
+                         ip, (uint64_t)port);
+}
+
+/* 远程失败队列：保存完整 RFC5424 报文，格式为 8 位十进制长度 + '\n' + 报文。
+ * 下次 logd 启动先重试；成功才移除，失败保留，语义为至少一次（可能重复）。 */
+#define SYSLOG_QUEUE_PATH "/var/log/hepu/syslog.queue"
+#define SYSLOG_QUEUE_MAX  8192
+#define SYSLOG_REC_MAX    512
+static unsigned char g_queue_buf[SYSLOG_QUEUE_MAX + SYSLOG_REC_MAX + 9];
+
+static int syslog_queue_put(const char *msg, int len)
+{
+    if (!msg || len <= 0 || len > SYSLOG_REC_MAX) return -1;
+    int oldn = read_whole(SYSLOG_QUEUE_PATH, g_queue_buf, SYSLOG_QUEUE_MAX);
+    if (oldn <= 0) oldn = 0;
+    if (oldn + 9 + len > SYSLOG_QUEUE_MAX) return -1;
+    char hdr[10];
+    int hp = l_dec(hdr, sizeof(hdr), 0, (uint32_t)len, 8);
+    hdr[hp++] = '\n';
+    int total = oldn;
+    for (int i = 0; i < hp; i++) g_queue_buf[total++] = (unsigned char)hdr[i];
+    for (int i = 0; i < len; i++) g_queue_buf[total++] = (unsigned char)msg[i];
+    return write_whole(SYSLOG_QUEUE_PATH, g_queue_buf, total) > 0 ? 0 : -1;
+}
+
+static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept)
+{
+    static unsigned char qin[SYSLOG_QUEUE_MAX];
+    static unsigned char qout[SYSLOG_QUEUE_MAX];
+    int n = read_whole(SYSLOG_QUEUE_PATH, qin, sizeof(qin));
+    if (n <= 0) return 0;
+    int rp = 0, wp = 0, failed = 0;
+    while (rp + 9 <= n) {
+        uint32_t len = 0; int ok = 1;
+        for (int k = 0; k < 8; k++) {
+            if (qin[rp + k] < '0' || qin[rp + k] > '9') { ok = 0; break; }
+            len = len * 10u + (uint32_t)(qin[rp + k] - '0');
+        }
+        if (!ok || len == 0 || len > SYSLOG_REC_MAX || rp + 9 + (int)len > n) break;
+        const unsigned char *payload = qin + rp + 9;
+        if (!failed && syslog_send_raw((const char *)payload, (int)len, ip, port) == 0) {
+            (*sent)++;
+        } else {
+            failed = 1;
+            (*kept)++;
+            for (int k = 0; k < 9 + (int)len; k++) qout[wp++] = qin[rp + k];
+        }
+        rp += 9 + (int)len;
+    }
+    if (wp > 0) write_whole(SYSLOG_QUEUE_PATH, qout, wp);
+    else syscall1(SYS_UNLINK, (uint64_t)SYSLOG_QUEUE_PATH);
+    return 0;
 }
 
 /* 日志尾部恢复：若 .cursor 落后于当日日志最后一条事件（掉电时游标文件
@@ -453,12 +509,18 @@ int main(void)
         return 1;
     }
 
-    /* 远端 syslog 可选：只有配置合法才开启；首条失败停本轮远端发送。 */
+    /* 远端 syslog 可选：配置合法才开启；先重试持久队列，再处理新事件。 */
     uint32_t syslog_ip = 0;
     uint16_t syslog_port = 0;
-    int remote_enabled = load_syslog_conf("/var/log/hepu/syslog.conf",
-                                          &syslog_ip, &syslog_port);
+    int remote_configured = load_syslog_conf("/var/log/hepu/syslog.conf",
+                                             &syslog_ip, &syslog_port);
+    int remote_enabled = remote_configured;
     int remote_sent = 0, remote_fail = 0;
+    int queue_sent = 0, queue_kept = 0, queue_added = 0, queue_drop = 0;
+    if (remote_configured) {
+        syslog_queue_drain(syslog_ip, syslog_port, &queue_sent, &queue_kept);
+        if (queue_kept > 0) remote_enabled = 0;
+    }
 
     const char *cursor_path = "/var/log/hepu/.cursor";
     uint32_t after = read_cursor(cursor_path);
@@ -552,15 +614,21 @@ int main(void)
         if (new_len + p > LOGD_NEW_BUF) { batch_failed = 1; break; }
         for (int k = 0; k < p; k++) g_new[new_len++] = (unsigned char)g_line[k];
 
-        if (remote_enabled) {
+        if (remote_configured) {
             uint32_t etm[6];
+            char msg[512];
             entry_tm(g_entries[i].wall_date, g_entries[i].wall_time, tm, etm);
-            if (syslog_send_event(g_line, p, g_entries[i].level,
-                                  syslog_ip, syslog_port, etm) == 0) {
+            int mp = syslog_build_event(msg, sizeof(msg), g_line, p,
+                                        g_entries[i].level, etm);
+            if (remote_enabled &&
+                syslog_send_raw(msg, mp, syslog_ip, syslog_port) == 0) {
                 remote_sent++;
             } else {
+                /* 首条失败后本轮不再逐条等网络；后续事件直接入持久队列。 */
                 remote_fail++;
                 remote_enabled = 0;
+                if (syslog_queue_put(msg, mp) == 0) queue_added++;
+                else queue_drop++;
             }
         }
     }
@@ -585,7 +653,8 @@ int main(void)
 
     /* 无新事件且无恢复时保持静默，避免桌面每 6s 空转刷串口；失败/恢复仍打印。 */
     if (n > 0 || wrote < 0 || recovered > cursor_before ||
-        remote_fail > 0 || failed) {
+        remote_fail > 0 || queue_sent > 0 || queue_kept > 0 || queue_added > 0 ||
+        queue_drop > 0 || failed) {
         /* 串口取证行：consumed 条数 + 落盘路径 + 游标。vga/串口镜像由 stdout 承担。 */
         out("[LOGD] consumed=");
         out_dec((uint32_t)n);
@@ -603,6 +672,16 @@ int main(void)
         out_dec((uint32_t)remote_sent);
         out("/");
         out_dec((uint32_t)remote_fail);
+        if (remote_configured) {
+            out(" queue=");
+            out_dec((uint32_t)queue_sent);
+            out("/");
+            out_dec((uint32_t)queue_kept);
+            out("/");
+            out_dec((uint32_t)queue_added);
+            out("/");
+            out_dec((uint32_t)queue_drop);
+        }
         out("\n");
     }
 
