@@ -1,0 +1,13 @@
+=== probe smoke runs ===
+--- /tmp/smoke32-recover2.log
+serial=1 initrd=1 net=1 desk=1 fault=0 lines=1005
+ext2_mounted=0 ext2_nodisk=0
+ktest_result=PASS ktest=1 fail_suites=0 fail_cases=0 skip_cases=2 p3_skip=0
+--- /tmp/smoke32-recover3.log
+serial=1 initrd=1 net=1 desk=1 fault=0 lines=1004
+ext2_mounted=0 ext2_nodisk=0
+ktest_result=PASS ktest=1 fail_suites=0 fail_cases=0 skip_cases=2 p3_skip=0
+--- /tmp/smoke32-recover4.log
+serial=1 initrd=1 net=1 desk=1 fault=0 lines=1017
+ext2_mounted=1 ext2_nodisk=0
+ktest_result=PASS ktest=1 fail_suites=0 fail_cases=0 skip_cases=2 p3_skip=0

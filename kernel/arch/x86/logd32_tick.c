@@ -72,6 +72,45 @@ int logd32_gap_probe(void)
     serial_puts(0x3F8, "\n");
     return rc;
 }
+
+/* 验收专用：把游标伪造成 1，但保留当日日志。emit=0 验证正常 boot 日志，
+ * emit=1 再压一条新事件，验证只追加这 1 条而不是从 1 重放。 */
+static int recover_probe_run(int emit)
+{
+    extern int ext2_mounted;
+    extern void serial_puts(uint16_t, const char *);
+    extern void serial_puthex(uint16_t, uint32_t);
+    if (!ext2_mounted) {
+        serial_puts(0x3F8, "[LOGD32-RECOVER] skipped (no ext2)\n");
+        return -1;
+    }
+    vfs_unlink("/var/log/hepu/.cursor");
+    int cw = -1;
+    for (int i = 0; i < 3; i++) {
+        cw = ide_ext2_write_raw("/var/log/hepu", ".cursor", "1", 1);
+        if (cw == 1) break;
+        ide_ext2_sync();
+    }
+    if (cw != 1) {
+        serial_puts(0x3F8, "[LOGD32-RECOVER] cursor write failed\n");
+        return -1;
+    }
+    ide_ext2_sync();
+    if (emit) event_log_emit(EVENT_INFO, "recov", 1, "recover probe");
+    serial_puts(0x3F8, "[LOGD32-RECOVER] cursor=1 newest=");
+    serial_puthex(0x3F8, event_log_newest_seq());
+    serial_puts(0x3F8, "\n");
+    static const char *const argv[] = { "logd32.elf" };
+    int rc = hepu_exec("logd32.elf", 1, argv);
+    serial_puts(0x3F8, "[LOGD32-RECOVER] logd rc=");
+    serial_puthex(0x3F8, (uint32_t)rc);
+    serial_puts(0x3F8, "\n");
+    return rc;
+}
+
+int logd32_recover_boot_probe(void) { return recover_probe_run(0); }
+int logd32_recover_probe(void) { return recover_probe_run(1); }
+
 #endif
 
 void logd32_poll(void)

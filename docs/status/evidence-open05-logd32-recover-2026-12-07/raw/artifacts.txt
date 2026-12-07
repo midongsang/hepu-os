@@ -1,0 +1,4 @@
+-rwxr-xr-x 1 user user 4.0M Dec  7 13:54 build_v250/hepu-kernel.bin
+-rwxr-xr-x 1 user user 4.2M Dec  7 13:54 build_v250/kernel.elf
+-rwxr-xr-x 1 user user  14K Dec  7 13:54 build_v250/logd32.elf
+-rwxr-xr-x 1 user user 1.3M Dec  7 13:58 build_x86_64/hepu-kernel64.bin

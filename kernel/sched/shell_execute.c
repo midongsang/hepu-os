@@ -233,6 +233,12 @@ void shell_execute(char *cmd)
     } else if (strcmp(cmd, "logd-gap") == 0) {   /* OPEN-05 容量缺口验收 */
         extern int logd32_gap_probe(void);
         logd32_gap_probe();
+    } else if (strcmp(cmd, "logd-recover") == 0) {   /* OPEN-05 游标恢复验收 */
+        extern int logd32_recover_probe(void);
+        logd32_recover_probe();
+    } else if (strcmp(cmd, "logd-recover-boot") == 0) {
+        extern int logd32_recover_boot_probe(void);
+        logd32_recover_boot_probe();
 #endif
     } else if (strcmp(cmd, "logd") == 0) {   /* OPEN-05: 32 位事件日志 worker */
         extern int cmd_run_auto(const char *);

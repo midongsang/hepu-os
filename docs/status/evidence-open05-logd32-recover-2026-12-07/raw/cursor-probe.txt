@@ -1,0 +1,23 @@
+=== probe disk /var/log/hepu ===
+     36   40755 (2)      0      0    1024 12-Jan-1970 21:29 .
+     35   40755 (2)      0      0    1024 12-Jan-1970 21:26 ..
+     37  100644 (1)      0      0       3 12-Jan-1970 21:29 .cursor
+     38  100644 (1)      0      0   18936 12-Jan-1970 21:29 2026-12-07.log
+
+=== .cursor ===
+599
+=== log stat ===
+User:     0   Group:     0   Size: 18936
+Links: 1   Blockcount: 40
+Fragment:  Address: 0    Number: 0    Size: 0
+Size of extra inode fields: 0
+=== line count ===
+258
+=== # boot count ===
+0
+=== seq 599 count ===
+1
+=== tail ===
+00000597 000000025ba4e3b2 INFO  gap          pid=0 code=298 gap flood 298
+00000598 000000025ba4eba4 INFO  gap          pid=0 code=299 gap flood 299
+00000599 00000002727e5e1e INFO  recov        pid=0 code=1 recover probe
