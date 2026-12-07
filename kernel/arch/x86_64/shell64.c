@@ -340,6 +340,48 @@ static void shell_cmd_exec(int argc, char **argv)
     }
 }
 
+/* OPEN-05: 手动跑一次 64 位事件日志 worker；桌面主循环另有 6s 节流触发。 */
+static void shell_cmd_logd(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    static const char *const logd_argv[] = { "/bin/logd.elf" };
+    vga_puts("[LOGD] exec /bin/logd.elf\n");
+    int rc = hepu_exec("/bin/logd.elf", 1, logd_argv);
+    vga_printf("[LOGD] rc=%d\n", rc);
+}
+
+/* OPEN-05: 64 位远程 syslog 验收命令。
+ * 写固定配置 -> 压一条 INFO 事件 -> 跑一次 /bin/logd.elf。
+ * 配置目标 10.0.2.2:514 是 QEMU slirp/net_sim 的网关口径。 */
+static void shell_cmd_logd_syslog(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    extern int ext2_64_mkdir(const char *path);
+    extern int ext2_64_write_file(const char *path, const uint8_t *data, uint32_t size);
+    extern void event_log_emit(int level, const char *source, uint32_t code,
+                               const char *fmt, ...);
+    extern uint32_t event_log_newest_seq(void);
+    ext2_64_mkdir("/var");
+    ext2_64_mkdir("/var/log");
+    ext2_64_mkdir("/var/log/hepu");
+    static const char conf[] = "10.0.2.2 514\n";
+    if (ext2_64_write_file("/var/log/hepu/syslog.conf",
+                           (const uint8_t *)conf, sizeof(conf) - 1) != (int)(sizeof(conf) - 1)) {
+        vga_puts("[LOGD-SYSLOG] config write failed\n");
+        return;
+    }
+    /* 验收隔离：清空启动期事件，保证本轮只有一条探针事件。 */
+    extern void event_log_clear(void);
+    event_log_clear();
+    event_log_emit(1, "syslog", 1, "remote syslog probe");
+    vga_puts("[LOGD-SYSLOG] config=10.0.2.2:514 newest=");
+    vga_put_hex(event_log_newest_seq());
+    vga_puts("\n");
+    static const char *const logd_argv[] = { "/bin/logd.elf" };
+    int rc = hepu_exec("/bin/logd.elf", 1, logd_argv);
+    vga_printf("[LOGD-SYSLOG] logd rc=%d\n", rc);
+}
+
 static void shell_cmd_help(int argc, char **argv)
 {
     (void)argc; (void)argv;
@@ -3666,6 +3708,8 @@ static shell_command_t shell_commands[] = {
     {"usertest", shell_cmd_usertest},
     {"apic", shell_cmd_apic},
     {"exec", shell_cmd_exec},
+    {"logd", shell_cmd_logd},
+    {"logd-syslog", shell_cmd_logd_syslog},
     {"ls", shell_cmd_ls},
     {"cat", shell_cmd_cat},
     {"echo", shell_cmd_echo},
