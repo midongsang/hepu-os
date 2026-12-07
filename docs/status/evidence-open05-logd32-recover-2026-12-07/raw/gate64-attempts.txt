@@ -1,0 +1,16 @@
+=== gate64 attempts ===
+--- /tmp/gate64-recover.log
+GATE64-SHELL smp=1: PASS
+GATE64: FAIL: user shell date failed
+GATE64-DESKTOP smp=2: PASS
+GATE64: FAIL
+--- /tmp/gate64-recover2.log
+GATE64-SHELL smp=1: PASS
+GATE64-SHELL smp=2: PASS
+GATE64: FAIL: desktop marker missing '[DESKTOP64] Desktop running with mouse support'
+GATE64: FAIL
+--- /tmp/gate64-recover3.log
+GATE64-SHELL smp=1: PASS
+GATE64-SHELL smp=2: PASS
+GATE64-DESKTOP smp=2: PASS
+GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)

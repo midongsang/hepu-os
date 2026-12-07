@@ -222,6 +222,55 @@ static int repair_tail(const char *path)
     return append_whole(path, (const unsigned char *)"\n", 1) == 1 ? 1 : -1;
 }
 
+/* 日志尾部恢复：若 .cursor 落后于当日日志最后一条事件（掉电时游标文件
+ * 先丢/晚写），以日志尾部 seq 为准，避免下次把整批重复进日志。只在
+ * 当天日志里最后一个 # boot 之后找事件；无 # boot 的缺口日志从文件头
+ * 开始找。日志行首是 8 位 seq，后接空格。 */
+static void scan_log_line(const char *line, int len, uint32_t *max)
+{
+    if (len >= 7 && line[0] == '#' && line[1] == ' ' &&
+        line[2] == 'b' && line[3] == 'o' && line[4] == 'o' &&
+        line[5] == 't' && line[6] == ' ') {
+        *max = 0;
+        return;
+    }
+    if (len <= 0 || line[0] < '0' || line[0] > '9') return;
+    uint32_t v = 0;
+    int i = 0;
+    while (i < len && line[i] >= '0' && line[i] <= '9') {
+        v = v * 10u + (uint32_t)(line[i] - '0');
+        i++;
+    }
+    if (i < len && line[i] == ' ' && v > *max) *max = v;
+}
+
+static uint32_t recover_cursor_from_log(const char *path, uint32_t after)
+{
+    if (after == 0) return 0;   /* 游标为 0：本次启动首批，日志可能是上一 boot */
+    int fd = l_open(path, O_RDONLY);
+    if (fd < 0) return 0;
+    char line[256];
+    char chunk[256];
+    int ll = 0;
+    uint32_t max = 0;
+    int r;
+    while ((r = l_read(fd, chunk, sizeof(chunk))) > 0) {
+        for (int k = 0; k < r; k++) {
+            char c = chunk[k];
+            if (c == '\n') {
+                scan_log_line(line, ll, &max);
+                ll = 0;
+            } else if (ll < (int)sizeof(line) - 1) {
+                line[ll++] = c;
+            }
+        }
+    }
+    scan_log_line(line, ll, &max);
+    l_close(fd);
+    if (max > after) return max;
+    return 0;
+}
+
 static ev32_t g_entries[LOGD32_MAX_PULL];
 static unsigned char g_new[LOGD32_NEW_BUF];
 static char g_line[220];
@@ -252,6 +301,8 @@ int main(void)
 
     const char *cursor_path = "/var/log/hepu/.cursor";
     uint32_t after = read_cursor(cursor_path);
+    uint32_t recovered = recover_cursor_from_log(dated, after);
+    if (recovered > after) after = recovered;
 
     /* 容量淘汰检测：环只有 256 条。若盘上游标落后到已覆盖区域，
      * SYS_EVENT_LOG_PULL 无法再给出 after+1..oldest-1 的历史；写一条
@@ -354,7 +405,7 @@ int main(void)
     }
 
     /* 周期节拍每 6s 拉起一次；没有新事件时不刷屏，只有实际写入或失败才输出。 */
-    if (total_n == 0 && total_bytes == 0 && !failed && repaired == 0) return 0;
+    if (total_n == 0 && total_bytes == 0 && !failed && repaired == 0 && recovered == 0) return 0;
 
     out("[LOGD32] consumed=");
     out_dec((uint32_t)total_n);
@@ -374,6 +425,8 @@ int main(void)
     out_dec((uint32_t)(date_rc == 0 ? 1 : 0));
     out(" repair=");
     out_dec((uint32_t)(repaired > 0 ? 1 : 0));
+    out(" recover=");
+    out_dec(recovered);
     out(" lost=");
     out_dec(lost);
     out("\n");

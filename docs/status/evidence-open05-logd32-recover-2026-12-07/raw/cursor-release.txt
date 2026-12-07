@@ -1,0 +1,21 @@
+=== release disk /var/log/hepu ===
+     37   40755 (2)      0      0    1024 12-Jan-1970 21:28 .
+     36   40755 (2)      0      0    1024 12-Jan-1970 21:26 ..
+     38  100644 (1)      0      0   19095 12-Jan-1970 21:27 2026-12-07.log
+     39  100644 (1)      0      0       3 12-Jan-1970 21:28 .cursor
+
+=== .cursor ===
+298
+=== log stat ===
+User:     0   Group:     0   Size: 19095
+Links: 1   Blockcount: 40
+Fragment:  Address: 0    Number: 0    Size: 0
+Size of extra inode fields: 0
+=== line count ===
+257
+=== # boot count ===
+1
+=== tail ===
+00000296 000000022687678a WARN  service      pid=0 code=14 backoff retry 2/2 k-flaky delay=2 ticks
+00000297 0000000226a08f64 ERROR service      pid=0 code=13 start failed k-flaky rc=-1
+00000298 0000000226aa0954 ERROR service      pid=0 code=15 give up k-flaky after 3 failures
