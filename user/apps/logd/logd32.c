@@ -217,19 +217,49 @@ static int load_syslog_conf(const char *path, uint32_t *ip, uint16_t *port)
     return 1;
 }
 
-/* 拼一条 syslog 报文：PRI 按日志级别映射，后接本地日志行。
- * 简化实现，不写 RFC5424 头（host/app/timestamp 留给采集端补）。 */
+/* 拼一条 RFC5424 报文：
+ *   <PRI>1 TIMESTAMP HOSTNAME APP-NAME PROCID MSGID STRUCTURED-DATA MSG
+ * RTC 当前返回本地时间（目标时区 +08:00）；时间不可用时 TIMESTAMP 写 NILVALUE。
+ * 仍为单条 UDP，不做重试/队列。 */
 static int syslog_send_event(const char *line, int len, uint8_t level,
-                             uint32_t ip, uint16_t port)
+                             uint32_t ip, uint16_t port, const uint32_t *tm)
 {
     static const uint8_t sev[] = { 7, 6, 4, 3, 2 }; /* DEBUG/INFO/WARN/ERROR/FATAL */
     uint32_t pri = 8u + (level < 5u ? sev[level] : 5u);
-    char msg[256]; int p = 0;
+    char msg[512]; int p = 0;
     msg[p++] = '<';
-    if (pri >= 100u) msg[p++] = (char)('0' + (pri / 100u) % 10u);
-    if (pri >= 10u) msg[p++] = (char)('0' + (pri / 10u) % 10u);
-    msg[p++] = (char)('0' + pri % 10u);
+    p = l_dec(msg, sizeof(msg), p, pri, 0);
     msg[p++] = '>';
+    msg[p++] = '1';
+    msg[p++] = ' ';
+    if (tm && tm[0] > 1970) {
+        p = l_dec(msg, sizeof(msg), p, tm[0], 4);
+        msg[p++] = '-';
+        p = l_dec(msg, sizeof(msg), p, tm[1], 2);
+        msg[p++] = '-';
+        p = l_dec(msg, sizeof(msg), p, tm[2], 2);
+        msg[p++] = 'T';
+        p = l_dec(msg, sizeof(msg), p, tm[3], 2);
+        msg[p++] = ':';
+        p = l_dec(msg, sizeof(msg), p, tm[4], 2);
+        msg[p++] = ':';
+        p = l_dec(msg, sizeof(msg), p, tm[5], 2);
+        msg[p++] = '+'; msg[p++] = '0'; msg[p++] = '8';
+        msg[p++] = ':'; msg[p++] = '0'; msg[p++] = '0';
+    } else {
+        msg[p++] = '-';
+    }
+    msg[p++] = ' ';
+    p = l_puts(msg, sizeof(msg), p, "hepu-os");
+    msg[p++] = ' ';
+    p = l_puts(msg, sizeof(msg), p, "logd32");
+    msg[p++] = ' ';
+    msg[p++] = '-';                  /* PROCID */
+    msg[p++] = ' ';
+    msg[p++] = '-';                  /* MSGID */
+    msg[p++] = ' ';
+    msg[p++] = '-';                  /* STRUCTURED-DATA */
+    msg[p++] = ' ';
     for (int i = 0; i < len && p < (int)sizeof(msg) - 1; i++) msg[p++] = line[i];
     return (int)sc4(SYS_SYSLOG_SEND, (uint32_t)msg, (uint32_t)p, ip, (uint32_t)port);
 }
@@ -454,7 +484,7 @@ int main(void)
 
             if (remote_enabled) {
                 if (syslog_send_event(g_line, q, g_entries[i].level,
-                                      syslog_ip, syslog_port) == 0) {
+                                      syslog_ip, syslog_port, tm) == 0) {
                     remote_sent++;
                 } else {
                     remote_fail++;

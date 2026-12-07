@@ -1,0 +1,1 @@
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T00:34:55+08:00 hepu-os logd - - - 00000023 00000000000002bd INFO  syslog       pid=0 code=1 remote syslog probe
