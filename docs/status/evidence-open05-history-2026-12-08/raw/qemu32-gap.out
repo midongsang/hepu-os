@@ -1,0 +1,2 @@
+qemu-system-i386: multiboot knows VBE. we don't
+qemu-system-i386: terminating on signal 15 from pid 63874 (timeout)

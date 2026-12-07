@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <version.h>
 #include <stddef.h>
+#include <string.h>
 extern void vga_put_hex(uint64_t val);   /* V0.55.1: 提前原型, 消除隐式声明冲突 */
 #include "process64.h"
 #include "domain64.h"
@@ -383,6 +384,51 @@ static void shell_cmd_logd_syslog(int argc, char **argv)
 }
 
 #ifdef HEPU_LOGD64_PROBE
+/* OPEN-05 验收专用：清空事件/历史环后灌 300 条事件，游标写到
+ * 最旧序号-1，验证 logd 从 1024 条历史环补齐 300 条（热环 256 条）。 */
+static void shell_cmd_logd_gap(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    extern int ext2_64_mkdir(const char *path);
+    extern int ext2_64_delete_file(const char *path);
+    extern int ext2_64_write_file(const char *path, const uint8_t *data, uint32_t size);
+    extern void event_log_emit(int level, const char *source, uint32_t code,
+                               const char *fmt, ...);
+    extern void event_log_clear(void);
+    extern uint32_t event_log_oldest_seq(void);
+    extern uint32_t event_log_newest_seq(void);
+    const char *cur = "/var/log/hepu/20261208.log";
+    ext2_64_mkdir("/var");
+    ext2_64_mkdir("/var/log");
+    ext2_64_mkdir("/var/log/hepu");
+    ext2_64_delete_file(cur);
+    ext2_64_delete_file("/var/log/hepu/.cursor");
+    event_log_clear();
+    for (uint32_t i = 0; i < EVENT_LOG_CAP + 44u; i++)
+        event_log_emit(1, "gap", i, "gap flood %u", i);
+    uint32_t oldest = event_log_oldest_seq();
+    uint32_t newest = event_log_newest_seq();
+    char cursor[16];
+    snprintf(cursor, sizeof(cursor), "%u", oldest - 1u);
+    if (ext2_64_write_file("/var/log/hepu/.cursor",
+                           (const uint8_t *)cursor, (uint32_t)strlen(cursor)) < 0) {
+        vga_puts("[LOGD-GAP] cursor write failed\n");
+        return;
+    }
+    vga_printf("[LOGD-GAP] cursor=%u events=300 oldest=%u newest=%u\n",
+               oldest - 1u, oldest, newest);
+    static const char *const logd_argv[] = { "/bin/logd.elf" };
+    int rc = 0, rounds = 0;
+    /* 64 位 logd 单次只拉 16 条；桌面会每 6s 再拉起。这里连续跑 20 轮，
+     * 模拟 120s 的桌面 tick，验证历史环 300 条能全部落盘。 */
+    for (int i = 0; i < 20; i++) {
+        rc = hepu_exec("/bin/logd.elf", 1, logd_argv);
+        rounds++;
+        if (rc < 0) break;
+    }
+    vga_printf("[LOGD-GAP] rounds=%d logd rc=%d\n", rounds, rc);
+}
+
 /* OPEN-05 验收专用：造“游标落后于日志尾部”的盘上夹具，再跑 logd。
  * 期望 read=1 / recover=600 / consumed=0；只用于探针构建。 */
 static void shell_cmd_logd_recover(int argc, char **argv)
@@ -3865,6 +3911,7 @@ static shell_command_t shell_commands[] = {
     {"logd-atomic", shell_cmd_logd_atomic},
     {"logd-atomic-tmp", shell_cmd_logd_atomic_tmp},
     {"logd-wall", shell_cmd_logd_wall},
+    {"logd-gap", shell_cmd_logd_gap},
 #endif
     {"ls", shell_cmd_ls},
     {"cat", shell_cmd_cat},

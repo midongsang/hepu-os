@@ -14,6 +14,11 @@ static volatile uint32_t ring_head;   /* 下一个写入槽 */
 static volatile uint32_t ring_count;  /* 有效条数 */
 static volatile uint32_t ring_seq;    /* 下一条序号 */
 static volatile int ring_lock_word;
+/* 增量拉取历史环：热环只留 256 条，历史环多留 1024 条，供 logd 游标
+ * 短暂落后时补齐；不参与 journal/snapshot。 */
+static event_log_entry_t history[EVENT_HISTORY_CAP];
+static volatile uint32_t history_head;
+static volatile uint32_t history_count;
 static event_log_clock_fn clock_source;
 static event_log_pid_fn pid_source;
 static const event_log_file_ops_t *file_ops;
@@ -84,6 +89,8 @@ void event_log_init(event_log_clock_fn clock_fn)
     ring_count = 0;
     ring_seq = 1;
     ring_lock_word = 0;
+    history_head = 0;
+    history_count = 0;
     clock_source = clock_fn;
     pid_source = NULL;
     file_ops = NULL;
@@ -94,6 +101,7 @@ void event_log_init(event_log_clock_fn clock_fn)
     emerg_seq = 1;
     emerg_drops = 0;
     memset(ring, 0, sizeof(ring));
+    memset(history, 0, sizeof(history));
     memset(emerg_ring, 0, sizeof(emerg_ring));
     memset(&emerg_stat, 0, sizeof(emerg_stat));
 }
@@ -138,6 +146,9 @@ void event_log_write(int level, const char *source, uint32_t code,
     e->source_len = (uint8_t)strlen(e->source);
     ring_head = (slot + 1) % EVENT_LOG_CAP;
     if (ring_count < EVENT_LOG_CAP) ring_count++;
+    history[history_head] = *e;
+    history_head = (history_head + 1) % EVENT_HISTORY_CAP;
+    if (history_count < EVENT_HISTORY_CAP) history_count++;
     ring_unlock_release();
 
     if (serial_mirror) {
@@ -265,10 +276,10 @@ uint32_t event_log_oldest_seq(void)
 {
     uint32_t s = 0, start;
     ring_lock_acquire();
-    if (ring_count) {
-        start = (ring_count == EVENT_LOG_CAP) ?
-                ring_head : (ring_head + EVENT_LOG_CAP - ring_count) % EVENT_LOG_CAP;
-        s = ring[start].seq;
+    if (history_count) {
+        start = (history_count == EVENT_HISTORY_CAP) ?
+                history_head : (history_head + EVENT_HISTORY_CAP - history_count) % EVENT_HISTORY_CAP;
+        s = history[start].seq;
     }
     ring_unlock_release();
     return s;
@@ -278,28 +289,28 @@ uint32_t event_log_pull_after(uint32_t after_seq, event_log_entry_t *out,
                               uint32_t max, uint32_t *out_last_seq,
                               uint32_t *out_oldest_seq)
 {
-    uint32_t i, start, n = 0, oldest = 0, newest = 0;
+    uint32_t i, start, n = 0;
     if (!out || max == 0) return 0;
 
     ring_lock_acquire();
-    if (ring_count == 0) {
+    if (history_count == 0) {
         ring_unlock_release();
         if (out_last_seq) *out_last_seq = 0;
         if (out_oldest_seq) *out_oldest_seq = 0;
         return 0;
     }
-    start = (ring_count == EVENT_LOG_CAP) ?
-            ring_head : (ring_head + EVENT_LOG_CAP - ring_count) % EVENT_LOG_CAP;
-    oldest = ring[start].seq;
-    newest = ring[(ring_head + EVENT_LOG_CAP - 1) % EVENT_LOG_CAP].seq;
-    for (i = 0; i < ring_count && n < max; i++) {
-        const event_log_entry_t *e = &ring[(start + i) % EVENT_LOG_CAP];
+    start = (history_count == EVENT_HISTORY_CAP) ?
+            history_head : (history_head + EVENT_HISTORY_CAP - history_count) % EVENT_HISTORY_CAP;
+    for (i = 0; i < history_count && n < max; i++) {
+        const event_log_entry_t *e = &history[(start + i) % EVENT_HISTORY_CAP];
         if (e->seq > after_seq) out[n++] = *e;
     }
+    if (out_last_seq) {
+        if (n) *out_last_seq = out[n - 1].seq;
+        else *out_last_seq = history[(history_head + EVENT_HISTORY_CAP - 1) % EVENT_HISTORY_CAP].seq;
+    }
+    if (out_oldest_seq) *out_oldest_seq = history[start].seq;
     ring_unlock_release();
-
-    if (out_last_seq) *out_last_seq = n ? out[n - 1].seq : newest;
-    if (out_oldest_seq) *out_oldest_seq = oldest;
     return n;
 }
 
@@ -308,6 +319,8 @@ void event_log_clear(void)
     ring_lock_acquire();
     ring_head = 0;
     ring_count = 0;
+    history_head = 0;
+    history_count = 0;
     ring_unlock_release();
 }
 

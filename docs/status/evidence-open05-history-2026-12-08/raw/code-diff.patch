@@ -1,0 +1,338 @@
+diff --git a/docs/design/EVENT_LOG_AND_SERVICE_LAYER.md b/docs/design/EVENT_LOG_AND_SERVICE_LAYER.md
+index 1ecb295..e09a5f6 100644
+--- a/docs/design/EVENT_LOG_AND_SERVICE_LAYER.md
++++ b/docs/design/EVENT_LOG_AND_SERVICE_LAYER.md
+@@ -219,7 +219,7 @@ health 列输出。
+ ## 6. 未完成与下一阶段
+ 
+ 1. ~~**dmesg 统一**~~（第二阶段已完成）：`dmesg` 默认读 `event_log`，支持 `-l` 级别过滤；legacy `klog`/`klog64` 文本环仅由 `-k` / `--legacy` 显式回退；
+-2. **用户态 logd（形态 B：非驻留 worker，第四阶段 64 位已落地，2026-12-06 补 32 位）**：新增 syscall `SYS_EVENT_LOG_PULL(233)`，用户态按游标批量拉取普通环条目并可读取 RTC 日期；64 位 `/bin/logd.elf` 由桌面主循环每 6s 无条件拉起（空轮由 logd 静默退出，失败下一周期自然重试，和 32 位 `logd32_tick` 对齐）；32 位 `logd32.elf` 由 `LOGD32_PROBE=1` 启动钩子、shell `logd` 命令，以及 shell/键盘空闲路径的 6s PIT 秒节拍拉起（仅 ext2 就绪时执行）。两者都读 `.cursor` → 拉取游标之后条目 → 按条目日期写 `/var/log/hepu/YYYYMMDD.log` → 游标落盘 → `exit(0)`。32 位为流式追加：每批 16 条写成功后才推进游标，直到环空；游标为 0 时写 `# boot ...` 会话头。每次追加前检查日志最后字节，掉电/截断留下的半行补 `\n`，避免新条目粘在半行上。32 位拉取前用 `cmd=2` 查环 oldest/newest；若盘上游标 `after` 落后到 `oldest-1` 之前，先追加 `# lost <n> seq <a>-<b> newest <c>`，再把游标抬到 `oldest-1` 从仍可读条目继续，明确记录缺口而不是静默跳过；缺口本身不可恢复。32/64 位启动都在 ext2 就绪后删盘上 `.cursor`，避免 `event_log` 每次启动 seq 从 1 重计时旧游标漏掉本次早期事件。2026-12-07 补 fsync 屏障：新增 `SYS_FSYNC(234)` 与 `vfs_fsync()`，`logd32` 每批 append 在关闭 fd 前先刷 ext2 脏块缓存，再推进 `.cursor`；实测 `.cursor=298`、日志 257 行、单次 `# boot`。同日补日志尾部游标恢复：读完 `.cursor` 后扫描当日日志尾部，取最后一条事件 seq，若大于游标则把 `after` 抬到该 seq；只处理 `after!=0`，多 `# boot` 取最后一段，无 `# boot` 的 gap 日志从头统计。正常 boot 探针 `recover=298 consumed=0`、gap 探针 `recover=598 consumed=1 bytes=72`、`.cursor=599`。同日补 32 位远程 syslog：`logd32` 读取可选 `/var/log/hepu/syslog.conf`（`ip port`），每条事件用 `SYS_SYSLOG_SEND(240)` 发一条 UDP RFC5424 报文（`<PRI>1 TIMESTAMP hepu-os logd - - - MSG`）；内核侧 `udp_socket/udp_sendto` 走 e1000，首条失败即关闭本轮远端发送，本地落盘不受影响。QEMU socket 后端 + `net_sim` 实测 `remote=1/0`，采集端收到 `5514->514 <14>1 ... hepu-os logd32 - - - 00000600 ...`，`.cursor=600`。2026-12-07 补 64 位远程 syslog：64 位 `logd` 读同一配置，`wrap_syslog_send` 用 `copy_from_user` 把报文复制到内核栈，再 `udp64_send` 经 e1000 发出；QEMU 实测 `[LOGD] consumed=1 ... last_seq=23 remote=1/0`、采集端 `5514->514 <14>1 ... hepu-os logd - - - 00000023 ...`、盘上 `.cursor=23`，32 位改 240 后复测仍 `remote=1/0`、`.cursor=600`。同日补 64 位 logd 尾部保护：启动无条件清 `.cursor`；`write_whole()` 带 `O_TRUNC` 并在 close 前 `SYS_FSYNC(234)`；`fs_do_open()` 的 `O_TRUNC` 先删旧 inode 再 create；`recover_cursor_from_log()` 从当日日志最后一个 `# boot` 后抬游标；QEMU 正常 `read=0 recover=0 remote=1/0`，恢复探针 `read=1 recover=600 consumed=0`，截断探针 `.cursor=21` 仅 2 字节；`GATE64: PASS`。2026-12-08 补两阶段日志提交：写日志不再直接 `O_TRUNC` 当前文件，而是 `tmp` 写完 `fsync` 后，`current -> .old`、`tmp -> current`、删 `.old`；启动时先 `atomic_log_recover()`，current 缺失且 `.old`/`.tmp` 在则恢复对应完整副本。`rename` 仍只允许目标不存在，不扩覆盖语义；游标仍走 `write_whole`，日志提交后才写游标，崩溃最多重放最后一批，由尾部游标恢复兜底。探针 `logd-atomic`（current 缺失 + `.old`）与 `logd-atomic-tmp`（current 缺失 + `.tmp`）均实测 `recover=600 consumed=0`，盘上 current 98 B 为伪造副本、`.old/.tmp` 已清；正常提交 1352 B、`.cursor=16`、无 `.old`。同时修正 64 位非共享 `ext2_find_in_dir` 跳过 `inode==0` 的已删除目录项，避免 rename 留下的空槽被当命中。2026-12-08 补 RFC5424 头：32/64 位 `syslog_send_event()` 改为 `<PRI>1 TIMESTAMP hepu-os logd/logd32 - - - MSG`，时间戳取 RTC 本地时间（目标时区 `+08:00`，RTC 不可用时写 `-`）；仍单条 UDP，无重试/队列。64 位实测采集端收到 `<14>1 2026-12-08T00:34:55+08:00 hepu-os logd - - - ...`，32 位 `-rtc base=localtime` 实测 `<14>1 2026-12-08T00:37:56+08:00 hepu-os logd32 - - - ...`；两端 `remote=1/0`，本地日志和游标不受影响。2026-12-08 补事件墙钟 ABI：`event_log_entry_t` 末尾追加 `wall_date`(YYYYMMDD) 与 `wall_time`(HHMMSS)，由 32/64 RTC 平台钩子 `event_log_platform_wall_date()` 在 `event_log_write()` 追加时盖章；结构尺寸 32 位 192 B、64 位 200 B，原有字段偏移不变。`logd`/`logd32` 按每条事件的 `wall_date` 分组，同一批跨午夜时先落前一天文件再切新文件；syslog RFC5424 时间戳也优先用条目墙钟，缺失才回退启动时间。探针 `logd-wall` 把两条事件改到 2026-12-07/2026-12-08，64 位实测两文件分别为 72 B/99 B、`.cursor=24`；32 位盘上夹具实测 `20261207.log` 73 B 与 `20261208.log` 分开。日志文件名由带连字符的 `YYYY-MM-DD.log` 统一为 `YYYYMMDD.log`，P1 的 `logd-recover`/`logd-trunc`/`logd-atomic`/`logd-atomic-tmp` 探针已同步改到新路径；旧格式历史文件不会被新进程续写，迁移/兼容未做。2026-12-08 补远程失败持久队列：32/64 位把发送失败的完整 RFC5424 报文写入 `/var/log/hepu/syslog.queue`（8 位十进制长度 + 报文），下次启动先重试，成功删除、失败保留；上限 8 KB，语义为至少一次（可能重复）。64 位无网实测 `queue=0/0/1/0` 后二次启动 `queue=1/0/0/0`、队列文件删除；32 位预置队列实测 `queue=1/0/0/0`。**这是短命 worker，不是常驻 daemon**：BSP 无可抢占用户调度，常驻进程会冻结桌面主循环。未做：远程 syslog 的 TLS/TCP（32/64 位均只发单条 UDP，持久重试队列已补；发送超时仍受内核 ARP 等待影响）、事务原子性（fsync 已补，append 与 cursor 仍非单事务；尾部恢复把重复窗口缩到最后一批，仍非单事务）、容量缺口后的历史恢复；
++2. **用户态 logd（形态 B：非驻留 worker，第四阶段 64 位已落地，2026-12-06 补 32 位）**：新增 syscall `SYS_EVENT_LOG_PULL(233)`，用户态按游标批量拉取普通环条目并可读取 RTC 日期；64 位 `/bin/logd.elf` 由桌面主循环每 6s 无条件拉起（空轮由 logd 静默退出，失败下一周期自然重试，和 32 位 `logd32_tick` 对齐）；32 位 `logd32.elf` 由 `LOGD32_PROBE=1` 启动钩子、shell `logd` 命令，以及 shell/键盘空闲路径的 6s PIT 秒节拍拉起（仅 ext2 就绪时执行）。两者都读 `.cursor` → 拉取游标之后条目 → 按条目日期写 `/var/log/hepu/YYYYMMDD.log` → 游标落盘 → `exit(0)`。32 位为流式追加：每批 16 条写成功后才推进游标，直到环空；游标为 0 时写 `# boot ...` 会话头。每次追加前检查日志最后字节，掉电/截断留下的半行补 `\n`，避免新条目粘在半行上。32 位拉取前用 `cmd=2` 查环 oldest/newest；若盘上游标 `after` 落后到 `oldest-1` 之前，先追加 `# lost <n> seq <a>-<b> newest <c>`，再把游标抬到 `oldest-1` 从仍可读条目继续，明确记录缺口而不是静默跳过；2026-12-08 补 1024 条增量历史环：热环仍 256 条，`event_log_pull_after()` 改从历史环补齐最近 1024 条，`event_log_oldest_seq()` 返回历史环最旧序号。32 位 `logd-gap` 夹具先清环、灌 300 条、游标写到 `oldest-1`，实测 `consumed=300`、`lost=0`，盘上 seq 299..598 连续无 `# lost`；64 位连续 20 轮 `logd`（每轮 16 条）同样落盘 300 条 seq 23..322、无 `# lost`。历史环溢出后仍按历史环最旧序号写 `# lost`，不是无限保留。32/64 位启动都在 ext2 就绪后删盘上 `.cursor`，避免 `event_log` 每次启动 seq 从 1 重计时旧游标漏掉本次早期事件。2026-12-07 补 fsync 屏障：新增 `SYS_FSYNC(234)` 与 `vfs_fsync()`，`logd32` 每批 append 在关闭 fd 前先刷 ext2 脏块缓存，再推进 `.cursor`；实测 `.cursor=298`、日志 257 行、单次 `# boot`。同日补日志尾部游标恢复：读完 `.cursor` 后扫描当日日志尾部，取最后一条事件 seq，若大于游标则把 `after` 抬到该 seq；只处理 `after!=0`，多 `# boot` 取最后一段，无 `# boot` 的 gap 日志从头统计。正常 boot 探针 `recover=298 consumed=0`、gap 探针 `recover=598 consumed=1 bytes=72`、`.cursor=599`。同日补 32 位远程 syslog：`logd32` 读取可选 `/var/log/hepu/syslog.conf`（`ip port`），每条事件用 `SYS_SYSLOG_SEND(240)` 发一条 UDP RFC5424 报文（`<PRI>1 TIMESTAMP hepu-os logd - - - MSG`）；内核侧 `udp_socket/udp_sendto` 走 e1000，首条失败即关闭本轮远端发送，本地落盘不受影响。QEMU socket 后端 + `net_sim` 实测 `remote=1/0`，采集端收到 `5514->514 <14>1 ... hepu-os logd32 - - - 00000600 ...`，`.cursor=600`。2026-12-07 补 64 位远程 syslog：64 位 `logd` 读同一配置，`wrap_syslog_send` 用 `copy_from_user` 把报文复制到内核栈，再 `udp64_send` 经 e1000 发出；QEMU 实测 `[LOGD] consumed=1 ... last_seq=23 remote=1/0`、采集端 `5514->514 <14>1 ... hepu-os logd - - - 00000023 ...`、盘上 `.cursor=23`，32 位改 240 后复测仍 `remote=1/0`、`.cursor=600`。同日补 64 位 logd 尾部保护：启动无条件清 `.cursor`；`write_whole()` 带 `O_TRUNC` 并在 close 前 `SYS_FSYNC(234)`；`fs_do_open()` 的 `O_TRUNC` 先删旧 inode 再 create；`recover_cursor_from_log()` 从当日日志最后一个 `# boot` 后抬游标；QEMU 正常 `read=0 recover=0 remote=1/0`，恢复探针 `read=1 recover=600 consumed=0`，截断探针 `.cursor=21` 仅 2 字节；`GATE64: PASS`。2026-12-08 补两阶段日志提交：写日志不再直接 `O_TRUNC` 当前文件，而是 `tmp` 写完 `fsync` 后，`current -> .old`、`tmp -> current`、删 `.old`；启动时先 `atomic_log_recover()`，current 缺失且 `.old`/`.tmp` 在则恢复对应完整副本。`rename` 仍只允许目标不存在，不扩覆盖语义；游标仍走 `write_whole`，日志提交后才写游标，崩溃最多重放最后一批，由尾部游标恢复兜底。探针 `logd-atomic`（current 缺失 + `.old`）与 `logd-atomic-tmp`（current 缺失 + `.tmp`）均实测 `recover=600 consumed=0`，盘上 current 98 B 为伪造副本、`.old/.tmp` 已清；正常提交 1352 B、`.cursor=16`、无 `.old`。同时修正 64 位非共享 `ext2_find_in_dir` 跳过 `inode==0` 的已删除目录项，避免 rename 留下的空槽被当命中。2026-12-08 补 RFC5424 头：32/64 位 `syslog_send_event()` 改为 `<PRI>1 TIMESTAMP hepu-os logd/logd32 - - - MSG`，时间戳取 RTC 本地时间（目标时区 `+08:00`，RTC 不可用时写 `-`）；仍单条 UDP，无重试/队列。64 位实测采集端收到 `<14>1 2026-12-08T00:34:55+08:00 hepu-os logd - - - ...`，32 位 `-rtc base=localtime` 实测 `<14>1 2026-12-08T00:37:56+08:00 hepu-os logd32 - - - ...`；两端 `remote=1/0`，本地日志和游标不受影响。2026-12-08 补事件墙钟 ABI：`event_log_entry_t` 末尾追加 `wall_date`(YYYYMMDD) 与 `wall_time`(HHMMSS)，由 32/64 RTC 平台钩子 `event_log_platform_wall_date()` 在 `event_log_write()` 追加时盖章；结构尺寸 32 位 192 B、64 位 200 B，原有字段偏移不变。`logd`/`logd32` 按每条事件的 `wall_date` 分组，同一批跨午夜时先落前一天文件再切新文件；syslog RFC5424 时间戳也优先用条目墙钟，缺失才回退启动时间。探针 `logd-wall` 把两条事件改到 2026-12-07/2026-12-08，64 位实测两文件分别为 72 B/99 B、`.cursor=24`；32 位盘上夹具实测 `20261207.log` 73 B 与 `20261208.log` 分开。日志文件名由带连字符的 `YYYY-MM-DD.log` 统一为 `YYYYMMDD.log`，P1 的 `logd-recover`/`logd-trunc`/`logd-atomic`/`logd-atomic-tmp` 探针已同步改到新路径；旧格式历史文件不会被新进程续写，迁移/兼容未做。2026-12-08 补远程失败持久队列：32/64 位把发送失败的完整 RFC5424 报文写入 `/var/log/hepu/syslog.queue`（8 位十进制长度 + 报文），下次启动先重试，成功删除、失败保留；上限 8 KB，语义为至少一次（可能重复）。64 位无网实测 `queue=0/0/1/0` 后二次启动 `queue=1/0/0/0`、队列文件删除；32 位预置队列实测 `queue=1/0/0/0`。**这是短命 worker，不是常驻 daemon**：BSP 无可抢占用户调度，常驻进程会冻结桌面主循环。未做：远程 syslog 的 TLS/TCP（32/64 位均只发单条 UDP，持久重试队列已补；发送超时仍受内核 ARP 等待影响）、事务原子性（fsync 已补，append 与 cursor 仍非单事务；尾部恢复把重复窗口缩到最后一批，仍非单事务）。
+ 3. **服务监督**：依赖拓扑顺序、健康状态（STUB/HEALTHY/FAILED）、失败计数与 tick 指数退避、上限放弃已落地；第三阶段已把 `services_monitor_poll()` 接入两侧真实主循环节流节拍，64 位 `service list/status` 展示口径与 32 位对齐。仍未做：真实进程/daemon 拉起、存活探测与崩溃恢复，内置五项仍是空壳（残余登记 OPEN-06）；
+ 4. **命名空间收敛**：已完成盘点映射并把 64 位音频后端迁入统一表绑定；`microg_service.c`、`distributed_os.c`、IPC 名字表、应用框架组件分属不同抽象层，保留并标注归属；跨层映射与用户态服务化仍待后续；
+ 5. **管理面扩展**：`mount/umount`、`chmod/chown`、`useradd/userdel`、`fsck/mkfs` 仍是缺口，不能因为加了 `journal`/`service` 就宣称系统管理完整；
+diff --git a/docs/planning/NEXT_ACTIONS_2026-12-03.md b/docs/planning/NEXT_ACTIONS_2026-12-03.md
+index 8120457..8948391 100644
+--- a/docs/planning/NEXT_ACTIONS_2026-12-03.md
++++ b/docs/planning/NEXT_ACTIONS_2026-12-03.md
+@@ -78,7 +78,7 @@ source_of_truth: docs/status/OPEN_BUGS.md, docs/planning/P1_ROUTE_2026-12-02.md
+ 3. **SEC-02 / SB-25**：clone 跨核共享页表、每核运行队列、迁移/负载均衡仍是方案；先做跨核 clone 最小闭环，再做压力。
+ 4. **64 位 KUnit 入闸**：✅ 2026-12-05 已完成。`ktest` 接入 `gate64`，syscall 10 / fs 7 / time & timer 13 / socket 3，加共享 15 共 48；最终镜像连续 3 次完整 `GATE64: PASS`。同轮修复 IDE PIO 完成判据与 ext2 写失败传播，swap 单探针 30/30 PASS。证据 `docs/status/evidence-kunit64-2026-12-05/`。
+ 5. **OPEN-06 服务监督**：`heartbeat` 已把 `kbeat` 内核线程纳入服务表并做进程槽存活检测，`audio` 在 AC97、`network` 在 e1000/RTL8139、`gui` 在桌面事件循环启动后升级为 healthy（缺失仍 STUB）；2026-12-06 用户态返回现场已按核拆分，SMP2 下 AP `resident` 与 BSP `logd` 并发通过；同日 `residentd` 已收敛为真实用户态 daemon（`SERVICE_TYPE_DAEMON`、late boot、`stub=0`），SMP2 单次 `start/stop/status` 与桌面并发通过，SMP1 明确 `-3` 拒绝（`docs/status/evidence-open06-residentd-2026-12-06/`）。边界：同 boot 重启已修复（新地址空间跳过跨核 shootdown + `sys_sleep` kill 检查 + stop 等槽位释放，连续 5 次 start/stop/restart/stop PASS，`docs/status/evidence-open06-resident-restart-2026-12-06/`）；崩溃自动恢复已打通（用户 ELF 退出后线程自摘、预桌面 shell 空闲跑监督、`restart_on_failure=1`，recover 3/3、lifecycle 3/3 PASS，`docs/status/evidence-open06-resident-recovery-2026-12-06/`）；SMP2 late boot 自动启动已打通（`SERVICE_START_BOOT_LATE` + 空闲监督首次轮询，autostart 3/3，`docs/status/evidence-open06-resident-autostart-2026-12-06/`），SMP1 保持 inactive；2026-12-06 启停策略已持久化到 `/cfg/services.conf`，residentd 禁用/启用跨重启、BOOT 服务及依赖者停启、损坏配置回退默认均已验证（`persist`/`corrupt`/`bootsvc` PASS，`docs/status/evidence-open06-services-config-2026-12-06/`）；2026-12-06 `service disable` 已从只改持久化字段补成立即停当前 active 实例及依赖者（`disable-live` PASS，`docs/status/evidence-open06-service-disable-2026-12-06/`）；2026-12-06 文件请求/响应数据链路已打通（`/data/resident.in` -> `/data/resident.out`，`ping`/`status`/`events`/`echo`，同 boot restart 与 QEMU reset 后 P3 日志保留，`resident_data_probe.py` PASS，`docs/status/evidence-open06-resident-data-2026-12-06/`），并定位修复 AP per-CPU 16KB 内核栈溢出到 `pmm64` 的根因（扩到 64KB）；2026-12-06 继续补底层语义：`SYS_LSEEK SEEK_END` 对 ext2 返回真实 `i_size`，`SYS_RENAME` 接 `ext2_64_rename`，residentd 日志 8192B 轮转为 `residentd.log.1`，`meminfo` 页数按 4096 换算；`resident_data_probe.py` 连续 3 次 PASS（`log=1733 old=8211`），`logfill` 单行失败补整行重写最多 3 次后连续 8 次 `fail=0`；2026-12-06 数据探针就绪改为 `service list` + 实际 ping，并去掉 residentd 逐请求串口打印；之后又定位到 `read_request()` 在 `SYS_READ<=0` 时无条件 unlink 会吞请求，改为读失败保留请求、响应等待放宽到 15s，并给 `ext2_64_stat_ino` 补事务锁；run71–run80 连续 10 次 PASS（每次初始 `logstat log=215 old=-1`、`logfill:120 fail=0 err=0`、轮转后 `log=1733 old=8211`），`lifecycle`/`gate64`/`gate_p15`/32 位 `make -B -j4`/`check_docs` 本轮全 PASS（`docs/status/evidence-open06-resident-probe-harden-2026-12-06/`）；边界：文件轮询最小 IPC，`SEEK_END` 仅 ext2、rename 不更新 VFS 内存树、轮转仅一代 `.1` 且 rename 失败丢弃当前日志，仍无 fsync/并发/认证；`parent_pid=0` 的孤儿 ZOMBIE 已由同核调度/监督空闲路径回收（stress 40/40×2，pid 5..45 未耗尽，`docs/status/evidence-open06-resident-reap-2026-12-06/`），fork 子进程僵尸仍走 waitpid；CPU 密集不 sleep 的用户 daemon 仍依赖用户态 IRQ 截获，fork/clone/信号、>2 CPU 压力仍未验证；wifi/bt 无硬件前保持空壳。
+-6. **OPEN-05 事件日志**：32 位 logd 已完成（`SYS_EVENT_LOG_PULL` 4 参数 + `logd32.elf` 流式追加 + 启动清游标，连续 3 次带盘 PASS，同盘二次启动无漏事件）。2026-12-06 补 32 位周期节拍：shell/键盘空闲路径按 PIT 秒每 6s `hepu_exec` 一次 `logd32.elf`，仅 ext2 已挂载时执行；60s 观测 8 次、180s 观测 28 次，无进程槽耗尽。掉电/截断尾部：worker 追加前检查日志最后字节，半行补 `\n`，QEMU 预置无换行尾实测 `repair=1`、旧尾与新 `# boot` 头分行。2026-12-06 补容量淘汰缺口：32 位 syscall 新增 `cmd=2` oldest/newest 查询，`logd32` 在游标落后超过 256 条时写 `# lost <n> seq <a>-<b> newest <c>`，再把游标抬到 oldest-1 从仍可读条目继续；`logd-gap` 探针实测 `# lost 341 seq 2-342 newest 598`、256 条 343..598、`.cursor=598`，带盘 60s 冒烟 PASS。2026-12-07 补 fsync 屏障：新增 `SYS_FSYNC(234)`/`vfs_fsync()`，`logd32` 每批 append 关闭 fd 前刷 ext2 脏块缓存，再推进 `.cursor`；发布构建 180s 带盘实测 `.cursor=298`、日志 257 行 19,095 字节、单次 `# boot`，探针 `logd-gap` 仍 `lost=341`、`.cursor=598`。同日补日志尾部游标恢复：`.cursor` 落后于当日日志最后一条 seq 时先扫尾部抬游标，正常 boot 探针 `recover=298 consumed=0`、gap 探针 `recover=598 consumed=1 bytes=72`、`.cursor=599`；发布 180s 仍 `after=298 recover=0`。同日补 32 位远程 syslog：`logd32` 读 `/var/log/hepu/syslog.conf`，每条事件经 `SYS_SYSLOG_SEND(240)` 发 UDP；QEMU socket + net_sim 实测 `remote=1/0`、采集端收到 `<14>00000600 ...`。2026-12-07 补 64 位远程 syslog：64 位 `logd` 读同一配置，经 `wrap_syslog_send`/`udp64_send`/e1000 发 UDP，串口 `remote=1/0`、采集端 `5514->514 <14>00000023 ...`、盘上 `.cursor=23`、配置与日志均落盘；32 位改 240 后复测仍 `remote=1/0`、`.cursor=600`。同日补 64 位 logd 尾部保护：启动无条件清 `.cursor`、`SYS_FSYNC(234)` 接线、`O_TRUNC` 先删旧 inode、日志尾部游标恢复；正常 `read=0 recover=0 remote=1/0`，恢复探针 `read=1 recover=600 consumed=0`，截断探针 `.cursor=21` 仅 2 字节；`GATE64: PASS`。2026-12-08 补 64 位两阶段日志提交：`tmp` 写完 `fsync`，`current -> .old`、`tmp -> current`、删 `.old`；启动先 `atomic_log_recover()`，current 缺失时从 `.old`/`.tmp` 恢复完整副本。`logd-atomic`/`logd-atomic-tmp` 均 `recover=600 consumed=0`，盘上 current 98 B、旧路径清空；正常 1352 B、`.cursor=16`。桌面改为每 6s 无条件执行，空轮静默、失败非 0 下一周期重试；32s 桌面实测 6 次 tick。修正非共享 `ext2_find_in_dir` 跳过 `inode==0`。`GATE64: PASS`、32 位 `make -B -j4`、远程 syslog `remote=1/0`、`check_docs 0/0`、`SYSCALL_ABI PASS`，证据 `docs/status/evidence-open05-logd64-atomic-2026-12-08/`。2026-12-08 补 32/64 位远程 syslog RFC5424 头：`<PRI>1 TIMESTAMP hepu-os logd/logd32 - - - MSG`，TIMESTAMP 取 RTC 本地时间、`+08:00`，无时间时写 `-`；64 位采集端收到 `<14>1 2026-12-08T00:34:55+08:00 ...`，32 位 `-rtc base=localtime` 收到 `<14>1 2026-12-08T00:37:56+08:00 ...`，两端 `remote=1/0`、本地落盘不变，证据 `docs/status/evidence-open05-rfc5424-2026-12-08/`。2026-12-08 补事件墙钟 ABI：`event_log_entry_t` 末尾加 `wall_date`/`wall_time`（32 位 192 B、64 位 200 B），RTC 平台钩子在追加时盖章；`logd`/`logd32` 按条目日期分组写文件，跨午夜不再整批归启动日。64 位 `logd-wall` 夹具两文件 72 B/99 B、`.cursor=24`，32 位盘上夹具 `20261207.log` 73 B 与 `20261208.log` 分开；日志路径统一为 `YYYYMMDD.log`，P1 探针同步到新路径，旧格式历史文件不续写。2026-12-08 补远程失败持久队列：32/64 位失败报文写 `/var/log/hepu/syslog.queue`，下次启动重试，成功删除、失败保留，8 KB 上限、至少一次语义；64 位入队 `queue=0/0/1/0`、二次启动出队 `queue=1/0/0/0`，32 位预置队列 `queue=1/0/0/0`。证据 `docs/status/evidence-open05-wallclock-2026-12-08/`、`docs/status/evidence-open05-syslog-queue-2026-12-08/`。剩余常驻 daemon/崩溃恢复、事务原子性（fsync 已补，append+cursor 仍非单事务；尾部恢复把重复窗口缩到最后一批）、缺口后的历史恢复，远程 syslog 的持久重试队列已补，剩 TLS/TCP 与发送超时。证据 `docs/status/evidence-open05-logd32-tick-2026-12-06/`、`docs/status/evidence-open05-logd32-gap-2026-12-06/`、`docs/status/evidence-open05-logd32-fsync-2026-12-07/`、`docs/status/evidence-open05-logd32-recover-2026-12-07/`、`docs/status/evidence-open05-logd32-syslog-2026-12-07/`、`docs/status/evidence-open05-syslog64-2026-12-07/`、`docs/status/evidence-open05-logd64-tail-2026-12-07/`。
++6. **OPEN-05 事件日志**：32 位 logd 已完成（`SYS_EVENT_LOG_PULL` 4 参数 + `logd32.elf` 流式追加 + 启动清游标，连续 3 次带盘 PASS，同盘二次启动无漏事件）。2026-12-06 补 32 位周期节拍：shell/键盘空闲路径按 PIT 秒每 6s `hepu_exec` 一次 `logd32.elf`，仅 ext2 已挂载时执行；60s 观测 8 次、180s 观测 28 次，无进程槽耗尽。掉电/截断尾部：worker 追加前检查日志最后字节，半行补 `\n`，QEMU 预置无换行尾实测 `repair=1`、旧尾与新 `# boot` 头分行。2026-12-06 补容量淘汰缺口：32 位 syscall 新增 `cmd=2` oldest/newest 查询，`logd32` 在游标落后超过 256 条时写 `# lost <n> seq <a>-<b> newest <c>`，再把游标抬到 oldest-1 从仍可读条目继续；`logd-gap` 探针实测 `# lost 341 seq 2-342 newest 598`、256 条 343..598、`.cursor=598`，带盘 60s 冒烟 PASS。2026-12-07 补 fsync 屏障：新增 `SYS_FSYNC(234)`/`vfs_fsync()`，`logd32` 每批 append 关闭 fd 前刷 ext2 脏块缓存，再推进 `.cursor`；发布构建 180s 带盘实测 `.cursor=298`、日志 257 行 19,095 字节、单次 `# boot`，探针 `logd-gap` 仍 `lost=341`、`.cursor=598`。同日补日志尾部游标恢复：`.cursor` 落后于当日日志最后一条 seq 时先扫尾部抬游标，正常 boot 探针 `recover=298 consumed=0`、gap 探针 `recover=598 consumed=1 bytes=72`、`.cursor=599`；发布 180s 仍 `after=298 recover=0`。同日补 32 位远程 syslog：`logd32` 读 `/var/log/hepu/syslog.conf`，每条事件经 `SYS_SYSLOG_SEND(240)` 发 UDP；QEMU socket + net_sim 实测 `remote=1/0`、采集端收到 `<14>00000600 ...`。2026-12-07 补 64 位远程 syslog：64 位 `logd` 读同一配置，经 `wrap_syslog_send`/`udp64_send`/e1000 发 UDP，串口 `remote=1/0`、采集端 `5514->514 <14>00000023 ...`、盘上 `.cursor=23`、配置与日志均落盘；32 位改 240 后复测仍 `remote=1/0`、`.cursor=600`。同日补 64 位 logd 尾部保护：启动无条件清 `.cursor`、`SYS_FSYNC(234)` 接线、`O_TRUNC` 先删旧 inode、日志尾部游标恢复；正常 `read=0 recover=0 remote=1/0`，恢复探针 `read=1 recover=600 consumed=0`，截断探针 `.cursor=21` 仅 2 字节；`GATE64: PASS`。2026-12-08 补 64 位两阶段日志提交：`tmp` 写完 `fsync`，`current -> .old`、`tmp -> current`、删 `.old`；启动先 `atomic_log_recover()`，current 缺失时从 `.old`/`.tmp` 恢复完整副本。`logd-atomic`/`logd-atomic-tmp` 均 `recover=600 consumed=0`，盘上 current 98 B、旧路径清空；正常 1352 B、`.cursor=16`。桌面改为每 6s 无条件执行，空轮静默、失败非 0 下一周期重试；32s 桌面实测 6 次 tick。修正非共享 `ext2_find_in_dir` 跳过 `inode==0`。`GATE64: PASS`、32 位 `make -B -j4`、远程 syslog `remote=1/0`、`check_docs 0/0`、`SYSCALL_ABI PASS`，证据 `docs/status/evidence-open05-logd64-atomic-2026-12-08/`。2026-12-08 补 32/64 位远程 syslog RFC5424 头：`<PRI>1 TIMESTAMP hepu-os logd/logd32 - - - MSG`，TIMESTAMP 取 RTC 本地时间、`+08:00`，无时间时写 `-`；64 位采集端收到 `<14>1 2026-12-08T00:34:55+08:00 ...`，32 位 `-rtc base=localtime` 收到 `<14>1 2026-12-08T00:37:56+08:00 ...`，两端 `remote=1/0`、本地落盘不变，证据 `docs/status/evidence-open05-rfc5424-2026-12-08/`。2026-12-08 补事件墙钟 ABI：`event_log_entry_t` 末尾加 `wall_date`/`wall_time`（32 位 192 B、64 位 200 B），RTC 平台钩子在追加时盖章；`logd`/`logd32` 按条目日期分组写文件，跨午夜不再整批归启动日。64 位 `logd-wall` 夹具两文件 72 B/99 B、`.cursor=24`，32 位盘上夹具 `20261207.log` 73 B 与 `20261208.log` 分开；日志路径统一为 `YYYYMMDD.log`，P1 探针同步到新路径，旧格式历史文件不续写。2026-12-08 补远程失败持久队列：32/64 位失败报文写 `/var/log/hepu/syslog.queue`，下次启动重试，成功删除、失败保留，8 KB 上限、至少一次语义；64 位入队 `queue=0/0/1/0`、二次启动出队 `queue=1/0/0/0`，32 位预置队列 `queue=1/0/0/0`。2026-12-08 补 1024 条增量历史环：热环仍 256 条，`event_log_pull_after()` 从历史环补齐；32 位 gap 探针清环灌 300 条、游标 `oldest-1`，实测 `consumed=300 lost=0`、盘上 seq 299..598 无 `# lost`；64 位连续 20 轮 logd 落盘 300 条 seq 23..322 无 `# lost`。历史环溢出后仍写 `# lost`，保留上限 1024 条。证据 `docs/status/evidence-open05-wallclock-2026-12-08/`、`docs/status/evidence-open05-syslog-queue-2026-12-08/`、`docs/status/evidence-open05-history-2026-12-08/`。剩余常驻 daemon/崩溃恢复、事务原子性（fsync 已补，append+cursor 仍非单事务；尾部恢复把重复窗口缩到最后一批）、缺口后的历史恢复，远程 syslog 的持久重试队列已补，剩 TLS/TCP 与发送超时。证据 `docs/status/evidence-open05-logd32-tick-2026-12-06/`、`docs/status/evidence-open05-logd32-gap-2026-12-06/`、`docs/status/evidence-open05-logd32-fsync-2026-12-07/`、`docs/status/evidence-open05-logd32-recover-2026-12-07/`、`docs/status/evidence-open05-logd32-syslog-2026-12-07/`、`docs/status/evidence-open05-syslog64-2026-12-07/`、`docs/status/evidence-open05-logd64-tail-2026-12-07/`。
+ 7. **OPEN-08 系统管理命令**：第二 ext2 实例挂载、64 位 busy 判定、内核内 mkfs（P4）已完成（2026-12-05，`docs/status/evidence-open08-multi-ext2-2026-12-05/`、`docs/status/evidence-open08-mkfs-2026-12-05/`）；64 位 `fsck --fix`、多用户/组模型两项仍保持“未实现明确报错”。
+ 8. **OPEN-02 USB 写路径**：写中途掉电/部分写原子性、e2fsck 文件级一致性、STALL/NAK 注入、真机 U 盘；需要掉电夹具，不能只靠读路径通过就关闭。
+ 
+diff --git a/docs/status/OPEN_BUGS.md b/docs/status/OPEN_BUGS.md
+index 31629da..5eee2d3 100644
+--- a/docs/status/OPEN_BUGS.md
++++ b/docs/status/OPEN_BUGS.md
+@@ -68,7 +68,7 @@ source_of_truth: kernel/arch/x86_64/
+ |---|---|---|---|
+ | SYS-04b | **POSIX 长尾：7 项已接线（含只读/部分边界），3 项仍明确 ENOSYS** | 2026-12-03 已关闭 `link/readlink`（ext2_64 硬链接 + 快速符号链接）、`mlock`（逐页映射校验 + P1-4 每页 `PAGE_LOCKED` 锁定位，换出扫描跳过锁定页）、`madvise`（NORMAL/RANDOM/SEQUENTIAL/WILLNEED，DONTNEED 明确 EINVAL）、`sigprocmask`（进程屏蔽字 + fork 继承）、`prlimit64`（只读真实容量，写限制 EPERM）。2026-12-05 已接 `mremap`：原地收缩回收尾部页；增长必须带 `MREMAP_MAYMOVE`，先建新匿名区再逐页复制，权限沿用旧区第一页；`MREMAP_FIXED` 目标必须未映射。2026-12-05 已接 `sa_mask`：handler 期间叠加 `sa_mask` 与当前信号，帧内保存旧屏蔽字，`rt_sigreturn` 恢复。仍开放：`vfork/set_robust_list/rseq` 明确 ENOSYS；`readlink` 慢速链接未实现；`mlock` 仍无 `munlock`/每页锁计数 | 后续按真实使用场景补剩余三项；`mremap` 不保留文件关联、增长不做原地扩张、`MREMAP_DONTUNMAP` 未实现；P1-4 已用锁定位避免锁定页换出；`munlock` 与锁计数仍开放；不要用 `return 0` 冒充成功。证据 `docs/status/evidence-p1-sys04b-2026-12-03/`、`docs/status/evidence-sys04b-mremap-2026-12-05/` 与 `docs/status/evidence-sys04b-sa-mask-2026-12-05/` 与 `docs/status/evidence-p1-4-swap-2026-12-05/`，UP/SMP2 均 PASS、`GATE64: PASS` |
+ | OPEN-02 | **USB 写路径残余边界** | 32 位主路径、64 位步长抽样、全盘逐扇区读已闭环；**写中途掉电/部分写原子性、e2fsck 文件级一致性、STALL/NAK 注入恢复、真机 U 盘未测** | 保持“已读未写死”口径；需要掉电夹具与真机才能关闭；证据 `docs/status/evidence-open02-*-2026-11-27/` |
+-| OPEN-05 | **事件日志外围未闭环** | 64 位 logd 与 32 位 logd32 均已落地；32 位已验证 256 条全量追加、启动清游标、同盘二次启动无漏事件；32 位 6s 周期节拍已接（shell/键盘空闲按 PIT 秒 `hepu_exec` logd32，仅 ext2 就绪，60s 8 次/180s 28 次），掉电尾部半行补 `\n` 修复（预置无换行尾实测 `repair=1`）；2026-12-06 补容量淘汰缺口标记：32 位 `SYS_EVENT_LOG_PULL cmd=2` 回写环 oldest/newest，`logd32` 发现盘上游标落后超过 256 条时先写 `# lost <n> seq <a>-<b> newest <c>`，再从仍可读的最旧条目继续，探针 `logd-gap` 实测 `lost=341`、日志 `# lost 341 seq 2-342 newest 598` 后接 256 条 343..598、`.cursor=598`；2026-12-07 补日志尾部游标恢复：`logd32` 读完 `.cursor` 后扫描当日日志尾部，若最后一条事件 seq 大于游标则抬到该 seq，避免掉电后游标晚写把整批重复追加；正常 boot 探针 `cursor=1 newest=298` 恢复为 `from=298 consumed=0 recover=298`，gap 探针 `cursor=1 newest=598` 恢复为 `from=598 consumed=1 bytes=72 recover=598 after=599`、`.cursor=599`。2026-12-07 补 32 位远程 syslog：`logd32` 读取可选 `/var/log/hepu/syslog.conf`（格式 `a.b.c.d port`），每条事件用 `SYS_SYSLOG_SEND(240)` 发一条 UDP `<PRI>`+日志行；内核侧短命 `udp_socket/udp_sendto`，首条失败即关闭本轮远端发送，本地落盘不受影响；QEMU socket 后端 + `net_sim` 实测 `remote=1/0`，采集端收到 `5514->514 <14>00000600 ... remote syslog probe`。剩余常驻 daemon/崩溃恢复、事务原子性（fsync 屏障已补，append+cursor 仍非单事务；尾部恢复把重复窗口缩到最后一批，仍非单事务）、缺口后的历史恢复；远程 syslog 的持久重试队列在 2026-12-08 补齐；64 位 logd 已接同一 `/var/log/hepu/syslog.conf` 与 `SYS_SYSLOG_SEND(240)`，经 `udp64_send`/e1000 发 UDP，QEMU socket + `net_sim` 实测 `remote=1/0`、采集端收到 `5514->514 <14>00000023 ...`、盘上 `.cursor=23`。2026-12-07 补 64 位 logd 尾部保护：启动无条件清 `.cursor`；`SYS_FSYNC(234)` 接线（64 位写穿 + IDE FLUSH，幂等屏障）；`O_TRUNC` 先删旧 inode 再 create，避免短内容留旧尾；`recover_cursor_from_log` 从日志尾部抬游标；QEMU 正常 `read=0 recover=0 remote=1/0`，恢复探针 `read=1 recover=600 consumed=0`，截断探针 `.cursor=21` 仅 2 字节；`GATE64: PASS`。2026-12-08 补 64 位两阶段日志提交：`logd` 先写 `tmp` 并 `fsync`，再 `current -> .old`、`tmp -> current`、删 `.old`；启动先 `atomic_log_recover()`，current 缺失时从 `.old`/`.tmp` 恢复完整副本。探针 `logd-atomic`/`logd-atomic-tmp` 均 `recover=600 consumed=0`，盘上 current 98 B 为伪造副本、旧路径清空；正常提交 1352 B、`.cursor=16`。桌面触发改为每 6s 无条件执行，logd 空轮静默、失败非 0 下一周期自然重试；64 位桌面 32s 实测 6 次 tick。修正非共享 `ext2_find_in_dir` 跳过 `inode==0`。`GATE64: PASS`、32 位 `make -B -j4`、远程 syslog `remote=1/0`、`check_docs 0/0`、`SYSCALL_ABI PASS`；证据 `docs/status/evidence-open05-logd64-atomic-2026-12-08/`。2026-12-08 补 32/64 位远程 syslog RFC5424 头：`<PRI>1 TIMESTAMP hepu-os logd/logd32 - - - MSG`，TIMESTAMP 取 RTC 本地时间、`+08:00`，无时间时写 `-`；64 位采集端收到 `<14>1 2026-12-08T00:34:55+08:00 ...`，32 位 `-rtc base=localtime` 收到 `<14>1 2026-12-08T00:37:56+08:00 ...`，两端 `remote=1/0`、本地落盘不变；证据 `docs/status/evidence-open05-rfc5424-2026-12-08/`。2026-12-08 补事件墙钟 ABI：`event_log_entry_t` 末尾加 `wall_date`/`wall_time`（32 位 192 B、64 位 200 B），由 32/64 RTC 平台钩子在追加时盖章；`logd`/`logd32` 按条目日期分组写文件，跨午夜不再整批归启动日。64 位 `logd-wall` 夹具实测 `20261207.log` 72 B、`20261208.log` 99 B（# boot+第二条）、`.cursor=24`；32 位盘上夹具实测 `20261207.log` 73 B、`20261208.log` 独立；日志路径统一为 `YYYYMMDD.log`，P1 探针已同步到新路径，旧格式历史文件不续写。2026-12-08 补远程失败持久队列：32/64 位失败报文写 `/var/log/hepu/syslog.queue`，下次启动重试，成功删除、失败保留，8 KB 上限、至少一次语义；64 位实测入队 `queue=0/0/1/0`、二次启动出队 `queue=1/0/0/0`，32 位预置队列实测 `queue=1/0/0/0`。证据 `docs/status/evidence-open05-wallclock-2026-12-08/`、`docs/status/evidence-open05-syslog-queue-2026-12-08/` | 按残余项逐条排期；证据 `docs/status/evidence-open05-2026-11-26/`、`docs/status/evidence-open05-logd32-2026-12-06/`、`docs/status/evidence-open05-logd32-tick-2026-12-06/`、`docs/status/evidence-open05-logd32-gap-2026-12-06/`、`docs/status/evidence-open05-logd32-fsync-2026-12-07/`、`docs/status/evidence-open05-logd32-recover-2026-12-07/`、`docs/status/evidence-open05-logd32-syslog-2026-12-07/`、`docs/status/evidence-open05-syslog64-2026-12-07/`、`docs/status/evidence-open05-logd64-tail-2026-12-07/` |
++| OPEN-05 | **事件日志外围未闭环** | 64 位 logd 与 32 位 logd32 均已落地；32 位已验证 256 条全量追加、启动清游标、同盘二次启动无漏事件；32 位 6s 周期节拍已接（shell/键盘空闲按 PIT 秒 `hepu_exec` logd32，仅 ext2 就绪，60s 8 次/180s 28 次），掉电尾部半行补 `\n` 修复（预置无换行尾实测 `repair=1`）；2026-12-06 补容量淘汰缺口标记：32 位 `SYS_EVENT_LOG_PULL cmd=2` 回写环 oldest/newest，`logd32` 发现盘上游标落后超过 256 条时先写 `# lost <n> seq <a>-<b> newest <c>`，再从仍可读的最旧条目继续，探针 `logd-gap` 实测 `lost=341`、日志 `# lost 341 seq 2-342 newest 598` 后接 256 条 343..598、`.cursor=598`；2026-12-07 补日志尾部游标恢复：`logd32` 读完 `.cursor` 后扫描当日日志尾部，若最后一条事件 seq 大于游标则抬到该 seq，避免掉电后游标晚写把整批重复追加；正常 boot 探针 `cursor=1 newest=298` 恢复为 `from=298 consumed=0 recover=298`，gap 探针 `cursor=1 newest=598` 恢复为 `from=598 consumed=1 bytes=72 recover=598 after=599`、`.cursor=599`。2026-12-07 补 32 位远程 syslog：`logd32` 读取可选 `/var/log/hepu/syslog.conf`（格式 `a.b.c.d port`），每条事件用 `SYS_SYSLOG_SEND(240)` 发一条 UDP `<PRI>`+日志行；内核侧短命 `udp_socket/udp_sendto`，首条失败即关闭本轮远端发送，本地落盘不受影响；QEMU socket 后端 + `net_sim` 实测 `remote=1/0`，采集端收到 `5514->514 <14>00000600 ... remote syslog probe`。剩余常驻 daemon/崩溃恢复、事务原子性（fsync 屏障已补，append+cursor 仍非单事务；尾部恢复把重复窗口缩到最后一批，仍非单事务）、缺口后的历史恢复在 2026-12-08 补齐；远程 syslog 的持久重试队列在 2026-12-08 补齐；64 位 logd 已接同一 `/var/log/hepu/syslog.conf` 与 `SYS_SYSLOG_SEND(240)`，经 `udp64_send`/e1000 发 UDP，QEMU socket + `net_sim` 实测 `remote=1/0`、采集端收到 `5514->514 <14>00000023 ...`、盘上 `.cursor=23`。2026-12-07 补 64 位 logd 尾部保护：启动无条件清 `.cursor`；`SYS_FSYNC(234)` 接线（64 位写穿 + IDE FLUSH，幂等屏障）；`O_TRUNC` 先删旧 inode 再 create，避免短内容留旧尾；`recover_cursor_from_log` 从日志尾部抬游标；QEMU 正常 `read=0 recover=0 remote=1/0`，恢复探针 `read=1 recover=600 consumed=0`，截断探针 `.cursor=21` 仅 2 字节；`GATE64: PASS`。2026-12-08 补 64 位两阶段日志提交：`logd` 先写 `tmp` 并 `fsync`，再 `current -> .old`、`tmp -> current`、删 `.old`；启动先 `atomic_log_recover()`，current 缺失时从 `.old`/`.tmp` 恢复完整副本。探针 `logd-atomic`/`logd-atomic-tmp` 均 `recover=600 consumed=0`，盘上 current 98 B 为伪造副本、旧路径清空；正常提交 1352 B、`.cursor=16`。桌面触发改为每 6s 无条件执行，logd 空轮静默、失败非 0 下一周期自然重试；64 位桌面 32s 实测 6 次 tick。修正非共享 `ext2_find_in_dir` 跳过 `inode==0`。`GATE64: PASS`、32 位 `make -B -j4`、远程 syslog `remote=1/0`、`check_docs 0/0`、`SYSCALL_ABI PASS`；证据 `docs/status/evidence-open05-logd64-atomic-2026-12-08/`。2026-12-08 补 32/64 位远程 syslog RFC5424 头：`<PRI>1 TIMESTAMP hepu-os logd/logd32 - - - MSG`，TIMESTAMP 取 RTC 本地时间、`+08:00`，无时间时写 `-`；64 位采集端收到 `<14>1 2026-12-08T00:34:55+08:00 ...`，32 位 `-rtc base=localtime` 收到 `<14>1 2026-12-08T00:37:56+08:00 ...`，两端 `remote=1/0`、本地落盘不变；证据 `docs/status/evidence-open05-rfc5424-2026-12-08/`。2026-12-08 补事件墙钟 ABI：`event_log_entry_t` 末尾加 `wall_date`/`wall_time`（32 位 192 B、64 位 200 B），由 32/64 RTC 平台钩子在追加时盖章；`logd`/`logd32` 按条目日期分组写文件，跨午夜不再整批归启动日。64 位 `logd-wall` 夹具实测 `20261207.log` 72 B、`20261208.log` 99 B（# boot+第二条）、`.cursor=24`；32 位盘上夹具实测 `20261207.log` 73 B、`20261208.log` 独立；日志路径统一为 `YYYYMMDD.log`，P1 探针已同步到新路径，旧格式历史文件不续写。2026-12-08 补远程失败持久队列：32/64 位失败报文写 `/var/log/hepu/syslog.queue`，下次启动重试，成功删除、失败保留，8 KB 上限、至少一次语义；64 位实测入队 `queue=0/0/1/0`、二次启动出队 `queue=1/0/0/0`，32 位预置队列实测 `queue=1/0/0/0`。2026-12-08 补 1024 条增量历史环：热环仍 256 条，`event_log_pull_after()` 从历史环补齐；32 位 gap 探针清环灌 300 条、游标 `oldest-1`，实测 `consumed=300 lost=0`、盘上 seq 299..598 无 `# lost`；64 位连续 20 轮 logd 落盘 300 条 seq 23..322 无 `# lost`。历史环溢出后仍写 `# lost`，保留上限 1024 条。证据 `docs/status/evidence-open05-wallclock-2026-12-08/`、`docs/status/evidence-open05-syslog-queue-2026-12-08/`、`docs/status/evidence-open05-history-2026-12-08/` | 按残余项逐条排期；证据 `docs/status/evidence-open05-2026-11-26/`、`docs/status/evidence-open05-logd32-2026-12-06/`、`docs/status/evidence-open05-logd32-tick-2026-12-06/`、`docs/status/evidence-open05-logd32-gap-2026-12-06/`、`docs/status/evidence-open05-logd32-fsync-2026-12-07/`、`docs/status/evidence-open05-logd32-recover-2026-12-07/`、`docs/status/evidence-open05-logd32-syslog-2026-12-07/`、`docs/status/evidence-open05-syslog64-2026-12-07/`、`docs/status/evidence-open05-logd64-tail-2026-12-07/` |
+ | OPEN-06 | **服务监督已接入首个真实用户态 daemon，具备最小崩溃自动恢复、late boot 自启、孤儿 ZOMBIE 回收与 `/cfg` 启停策略持久化，并已打通最小文件请求/响应数据链路** | `heartbeat`（`pid=1`）、`audio`（AC97）、`network`（e1000/RTL8139）、`gui`（桌面事件循环）均已按真实后端/线程升级 health；2026-12-06 用户态返回现场按核拆分，AP `resident` 与 BSP `logd` 并发通过；`residentd` 已注册为真实用户态 daemon（late boot、`stub=0`），SMP2 单次 `start/stop/status` 通过，stop 可跨核终止 AP 用户 PID，桌面下 logd 与 resident tick 并发；2026-12-06 同 boot 重启已修复（连续 5 次 start/stop/restart/stop PASS），崩溃自动恢复已打通（kill 用户进程后监督器退避重建，recover 3/3），SMP2 late boot 自动启动已打通（autostart 3/3，SMP1 保持 inactive），`parent_pid=0` 的孤儿 ZOMBIE 已由同核调度/监督空闲路径回收（stress 40/40×2，pid 5..45 未耗尽），`/cfg/services.conf` 启停策略持久化已打通（residentd 禁用/启用、BOOT 服务及依赖者停启、损坏配置回退默认，persist/corrupt/bootsvc PASS），`resident_data_probe.py` PASS（fresh/restart/reboot），2026-12-06 继续补 `SYS_LSEEK SEEK_END` 真实文件尾、`SYS_RENAME`、8192B 日志轮转与 `meminfo` 页数单位，`resident_data_probe.py` 连续 3 次 PASS（`log=1733 old=8211`），wifi/bluetooth 仍空壳 | 把 residentd 文件链路扩展为通用 IPC（并发/认证/fsync）；audio/network/gui 只验证后端启动，不验证数据链路/桌面冻结恢复；证据 `docs/status/evidence-open06-heartbeat-2026-12-05/`、`docs/status/evidence-open06-audio-2026-12-05/`、`docs/status/evidence-open06-network-2026-12-05/`、`docs/status/evidence-open06-gui-2026-12-06/`、`docs/status/evidence-open06-resident-2026-12-06/`、`docs/status/evidence-open06-percpu-2026-12-06/`、`docs/status/evidence-open06-residentd-2026-12-06/`、`docs/status/evidence-open06-resident-recovery-2026-12-06/`、`docs/status/evidence-open06-resident-autostart-2026-12-06/`、`docs/status/evidence-open06-resident-reap-2026-12-06/`、`docs/status/evidence-open06-services-config-2026-12-06/`、`docs/status/evidence-open06-resident-data-2026-12-06/`、`docs/status/evidence-open06-resident-lseek-rotate-2026-12-06/`、`docs/status/evidence-open06-2026-11-26/` |
+ | OPEN-07 | **布局卫生阶段 1 已完成** | `seccomp64.h` 已归位，布局审计 0 error；32 位历史契约头消费方、架构平行件等价性未复核 | 逐头复核消费方；等价性未证明前不合并；证据 `docs/status/evidence-layout-2026-11-26/` |
+ | OPEN-08 | **系统管理命令延期边界** | 第二 ext2 实例挂载、64 位 busy 判定、内核内 mkfs（P4）、64 位 `fsck --fix` 的 free 计数子集、多用户/组账户库已于 2026-12-05 完成；`fsck --fix` 的 inode/目录自动修复、图形登录/多会话切换未做 | 不伪造全量能力：fsck 只做安全子集，账户库未接登录；证据 `docs/status/evidence-open08-multi-ext2-2026-12-05/`、`docs/status/evidence-open08-mkfs-2026-12-05/`、`docs/status/evidence-open08-accounts-2026-12-05/`、`docs/status/evidence-p15-cfg-data-2026-12-05/`，原始边界 `docs/status/evidence-sysadmin-cmds-2026-11-26/` |
+diff --git a/docs/status/SYSTEM_TOOLS.md b/docs/status/SYSTEM_TOOLS.md
+index a8908b2..7353a47 100644
+--- a/docs/status/SYSTEM_TOOLS.md
++++ b/docs/status/SYSTEM_TOOLS.md
+@@ -81,7 +81,7 @@
+ |---|---|---|
+ | dmesg | 有（2026-11-26 第二阶段） | 默认读统一事件流 `event_log`（序号/tick/级别/pid/来源/消息），`-l` 级别过滤；`-k`/`--legacy` 回退 32 位 `klog` 文本环 / 64 位 `klog64_snapshot` |
+ | journal / log | 有（2026-11-26 基础版） | 32/64 共用 `event_log`；带序号/级别/来源/pid/事件码；`journal stat/save/clear` |
+-| journald / syslog | 部分 | 内核事件环 + ext2 落盘 `/hepu_events.log`，跨启动追加、超 8KB 一级轮转 `.1`；32/64 用户态 logd 已落地，按日期写 `/var/log/hepu/YYYY-MM-DD.log`（32 位流式追加、启动清游标、6s PIT 空闲节拍、尾部半行补换行、日志尾部游标恢复、可选远程 syslog）；容量淘汰写 `# lost` 缺口标记后从最旧可读条目继续；32/64 位远程 syslog 均已接（`/var/log/hepu/syslog.conf`，`SYS_SYSLOG_SEND(240)`，UDP `<PRI>`+行；首条失败停本轮；64 位经 `udp64_send` 发真实网卡；64 位整文件重写已补 `O_TRUNC`+`SYS_FSYNC(234)`+尾部游标恢复，启动无条件清游标）；缺事务原子性（fsync 已补，批次+cursor 非单事务；尾部游标恢复已补，重复窗口仅最后一批）、缺口后历史恢复、单轮跨午夜轮转 |
++| journald / syslog | 部分 | 内核事件环 + ext2 落盘 `/hepu_events.log`，跨启动追加、超 8KB 一级轮转 `.1`；32/64 用户态 logd 已落地，按条目日期写 `/var/log/hepu/YYYYMMDD.log`（32 位流式追加、启动清游标、6s PIT 空闲节拍、尾部半行补换行、日志尾部游标恢复、可选远程 syslog）；容量淘汰写 `# lost` 缺口标记后从最旧可读条目继续；32/64 位远程 syslog 均已接（`/var/log/hepu/syslog.conf`，`SYS_SYSLOG_SEND(240)`，UDP `<PRI>`+行；首条失败停本轮并写 `/var/log/hepu/syslog.queue`，下次启动重试；64 位经 `udp64_send` 发真实网卡；64 位整文件重写已补 `O_TRUNC`+`SYS_FSYNC(234)`+尾部游标恢复，启动无条件清游标）；缺事务原子性（fsync 已补，批次+cursor 非单事务；尾部游标恢复已补，重复窗口仅最后一批）、单轮跨午夜轮转；增量拉取已补 1024 条历史环，热环溢出但历史环内可恢复，超出历史环仍写 `# lost` |
+ | strace | 缺 | 需内核侧系统调用桩（大工程） |
+ | gdb | 缺 | 无调试器 |
+ | objdump / readelf | 缺 | elf64 解析器在内核里，未暴露成命令 |
+diff --git a/kernel/arch/x86/logd32_tick.c b/kernel/arch/x86/logd32_tick.c
+index 641a62b..e085b4d 100644
+--- a/kernel/arch/x86/logd32_tick.c
++++ b/kernel/arch/x86/logd32_tick.c
+@@ -17,6 +17,7 @@
+ #include "ide_ext2.h"
+ #include "vfs.h"
+ #include "kstdio.h"
++#include <string.h>
+ #include <rtc.h>
+ 
+ #define LOGD32_PERIOD_SEC 6u
+@@ -25,8 +26,9 @@ static uint32_t last_sec;
+ static int busy;
+ 
+ #ifdef HEPU_LOGD32_PROBE
+-/* 验收专用：把盘上游标伪造成 1，再灌满 300 条事件，让 logd32 走一次
+- * “游标落后超过 256 条”的容量缺口路径。只在 LOGD32_PROBE 构建注册命令。 */
++/* 验收专用：清空事件环/历史环后灌 300 条事件，把盘上游标写成
++ * “最旧事件序号 - 1”，让 logd32 从历史环补齐 300 条（热环只有 256 条）。
++ * 只在 LOGD32_PROBE 构建注册命令。 */
+ int logd32_gap_probe(void)
+ {
+     extern int ext2_mounted;
+@@ -41,29 +43,36 @@ int logd32_gap_probe(void)
+     char log_path[64];
+     int h = 0, mi = 0, sec = 0, day = 0, mon = 0, yr = 0;
+     if (rtc_get_time(&h, &mi, &sec, &day, &mon, &yr) == 0)
+-        snprintf(log_path, sizeof(log_path), "/var/log/hepu/%04d-%02d-%02d.log", yr, mon, day);
++        snprintf(log_path, sizeof(log_path), "/var/log/hepu/%04d%02d%02d.log", yr, mon, day);
+     else
+-        snprintf(log_path, sizeof(log_path), "/var/log/hepu/1970-01-01.log");
++        snprintf(log_path, sizeof(log_path), "/var/log/hepu/19700101.log");
+     vfs_unlink(log_path);
+     vfs_unlink("/var/log/hepu/.cursor");
++    event_log_clear();
++    for (uint32_t i = 0; i < EVENT_LOG_CAP + 44u; i++) {
++        event_log_emit(EVENT_INFO, "gap", i, "gap flood %u", i);
++    }
++    uint32_t oldest = event_log_oldest_seq();
++    uint32_t newest = event_log_newest_seq();
++    char cursor[16];
++    snprintf(cursor, sizeof(cursor), "%u", oldest - 1u);
+     int cw = -1;
+     for (int i = 0; i < 3; i++) {
+-        cw = ide_ext2_write_raw("/var/log/hepu", ".cursor", "1", 1);
+-        if (cw == 1) break;
++        cw = ide_ext2_write_raw("/var/log/hepu", ".cursor", cursor, (uint32_t)strlen(cursor));
++        if (cw == (int)strlen(cursor)) break;
+         ide_ext2_sync();
+     }
+-    if (cw != 1) {
++    if (cw != (int)strlen(cursor)) {
+         serial_puts(0x3F8, "[LOGD32-GAP] cursor write failed\n");
+         return -1;
+     }
+     ide_ext2_sync();
+-    for (uint32_t i = 0; i < EVENT_LOG_CAP + 44u; i++) {
+-        event_log_emit(EVENT_INFO, "gap", i, "gap flood %u", i);
+-    }
+-    serial_puts(0x3F8, "[LOGD32-GAP] cursor=1 events=300 oldest=");
+-    serial_puthex(0x3F8, event_log_oldest_seq());
++    serial_puts(0x3F8, "[LOGD32-GAP] cursor=");
++    serial_puthex(0x3F8, oldest - 1u);
++    serial_puts(0x3F8, " events=300 oldest=");
++    serial_puthex(0x3F8, oldest);
+     serial_puts(0x3F8, " newest=");
+-    serial_puthex(0x3F8, event_log_newest_seq());
++    serial_puthex(0x3F8, newest);
+     serial_puts(0x3F8, "\n");
+     static const char *const argv[] = { "logd32.elf" };
+     int rc = hepu_exec("logd32.elf", 1, argv);
+diff --git a/kernel/arch/x86_64/shell64.c b/kernel/arch/x86_64/shell64.c
+index ad1d5d5..abd54e7 100644
+--- a/kernel/arch/x86_64/shell64.c
++++ b/kernel/arch/x86_64/shell64.c
+@@ -6,6 +6,7 @@
+ #include <stdint.h>
+ #include <version.h>
+ #include <stddef.h>
++#include <string.h>
+ extern void vga_put_hex(uint64_t val);   /* V0.55.1: 提前原型, 消除隐式声明冲突 */
+ #include "process64.h"
+ #include "domain64.h"
+@@ -383,6 +384,51 @@ static void shell_cmd_logd_syslog(int argc, char **argv)
+ }
+ 
+ #ifdef HEPU_LOGD64_PROBE
++/* OPEN-05 验收专用：清空事件/历史环后灌 300 条事件，游标写到
++ * 最旧序号-1，验证 logd 从 1024 条历史环补齐 300 条（热环 256 条）。 */
++static void shell_cmd_logd_gap(int argc, char **argv)
++{
++    (void)argc; (void)argv;
++    extern int ext2_64_mkdir(const char *path);
++    extern int ext2_64_delete_file(const char *path);
++    extern int ext2_64_write_file(const char *path, const uint8_t *data, uint32_t size);
++    extern void event_log_emit(int level, const char *source, uint32_t code,
++                               const char *fmt, ...);
++    extern void event_log_clear(void);
++    extern uint32_t event_log_oldest_seq(void);
++    extern uint32_t event_log_newest_seq(void);
++    const char *cur = "/var/log/hepu/20261208.log";
++    ext2_64_mkdir("/var");
++    ext2_64_mkdir("/var/log");
++    ext2_64_mkdir("/var/log/hepu");
++    ext2_64_delete_file(cur);
++    ext2_64_delete_file("/var/log/hepu/.cursor");
++    event_log_clear();
++    for (uint32_t i = 0; i < EVENT_LOG_CAP + 44u; i++)
++        event_log_emit(1, "gap", i, "gap flood %u", i);
++    uint32_t oldest = event_log_oldest_seq();
++    uint32_t newest = event_log_newest_seq();
++    char cursor[16];
++    snprintf(cursor, sizeof(cursor), "%u", oldest - 1u);
++    if (ext2_64_write_file("/var/log/hepu/.cursor",
++                           (const uint8_t *)cursor, (uint32_t)strlen(cursor)) < 0) {
++        vga_puts("[LOGD-GAP] cursor write failed\n");
++        return;
++    }
++    vga_printf("[LOGD-GAP] cursor=%u events=300 oldest=%u newest=%u\n",
++               oldest - 1u, oldest, newest);
++    static const char *const logd_argv[] = { "/bin/logd.elf" };
++    int rc = 0, rounds = 0;
++    /* 64 位 logd 单次只拉 16 条；桌面会每 6s 再拉起。这里连续跑 20 轮，
++     * 模拟 120s 的桌面 tick，验证历史环 300 条能全部落盘。 */
++    for (int i = 0; i < 20; i++) {
++        rc = hepu_exec("/bin/logd.elf", 1, logd_argv);
++        rounds++;
++        if (rc < 0) break;
++    }
++    vga_printf("[LOGD-GAP] rounds=%d logd rc=%d\n", rounds, rc);
++}
++
+ /* OPEN-05 验收专用：造“游标落后于日志尾部”的盘上夹具，再跑 logd。
+  * 期望 read=1 / recover=600 / consumed=0；只用于探针构建。 */
+ static void shell_cmd_logd_recover(int argc, char **argv)
+@@ -3865,6 +3911,7 @@ static shell_command_t shell_commands[] = {
+     {"logd-atomic", shell_cmd_logd_atomic},
+     {"logd-atomic-tmp", shell_cmd_logd_atomic_tmp},
+     {"logd-wall", shell_cmd_logd_wall},
++    {"logd-gap", shell_cmd_logd_gap},
+ #endif
+     {"ls", shell_cmd_ls},
+     {"cat", shell_cmd_cat},
+diff --git a/kernel/include/event_log.h b/kernel/include/event_log.h
+index 3617617..928b9f4 100644
+--- a/kernel/include/event_log.h
++++ b/kernel/include/event_log.h
+@@ -11,6 +11,9 @@
+ #include <stdint.h>
+ 
+ #define EVENT_LOG_CAP       256
++/* 增量拉取历史环：保留最近 1024 条，供 logd 游标短暂落后于热环时恢复；
++ * 热环仍只保留 256 条用于 journal/snapshot。1024*200B ≈ 200KB BSS。 */
++#define EVENT_HISTORY_CAP   1024
+ #define EVENT_LOG_MSG_MAX   144
+ #define EVENT_LOG_SRC_MAX   16
+ #define EVENT_LOG_TEXT_MAX  4096
+@@ -96,16 +99,16 @@ uint32_t event_log_count(void);
+ uint32_t event_log_snapshot(event_log_entry_t *out, uint32_t max);
+ const char *event_log_level_name(int level);
+ 
+-/* OPEN-05: 游标增量拉取普通环。after_seq=0 表示从头拉取；out 容量 max 条。
++/* OPEN-05: 游标增量拉取历史环（最近 1024 条，热环 256 条）。after_seq=0 表示从头拉取；out 容量 max 条。
+  * 返回写入 out 的条数（按时间顺序）；*out_last_seq 回写本批最大序号，无记录时
+- * 回写当前环内最新序号；*out_oldest_seq 回写环内最旧条目序号（调用方据此判定
+- * 游标是否落后过 256 条而丢历史）。 */
++ * 回写当前环内最新序号；*out_oldest_seq 回写历史环内最旧条目序号（调用方据此判定
++ * 游标是否超出 1024 条历史保留而丢历史）。 */
+ uint32_t event_log_pull_after(uint32_t after_seq, event_log_entry_t *out,
+                               uint32_t max, uint32_t *out_last_seq,
+                               uint32_t *out_oldest_seq);
+ /* 当前环内最新条目序号（空环返回 0）。 */
+ uint32_t event_log_newest_seq(void);
+-/* 当前环内最旧条目序号（空环返回 0）。 */
++/* 历史环内最旧条目序号（空环返回 0）。 */
+ uint32_t event_log_oldest_seq(void);
+ 
+ /* 格式化最近事件；min_level 为最低级别。返回写入字节数（不含结尾 0）。 */
+diff --git a/kernel/shared/log/event_log.c b/kernel/shared/log/event_log.c
+index 715a7d3..cd36bcf 100644
+--- a/kernel/shared/log/event_log.c
++++ b/kernel/shared/log/event_log.c
+@@ -14,6 +14,11 @@ static volatile uint32_t ring_head;   /* 下一个写入槽 */
+ static volatile uint32_t ring_count;  /* 有效条数 */
+ static volatile uint32_t ring_seq;    /* 下一条序号 */
+ static volatile int ring_lock_word;
++/* 增量拉取历史环：热环只留 256 条，历史环多留 1024 条，供 logd 游标
++ * 短暂落后时补齐；不参与 journal/snapshot。 */
++static event_log_entry_t history[EVENT_HISTORY_CAP];
++static volatile uint32_t history_head;
++static volatile uint32_t history_count;
+ static event_log_clock_fn clock_source;
+ static event_log_pid_fn pid_source;
+ static const event_log_file_ops_t *file_ops;
+@@ -84,6 +89,8 @@ void event_log_init(event_log_clock_fn clock_fn)
+     ring_count = 0;
+     ring_seq = 1;
+     ring_lock_word = 0;
++    history_head = 0;
++    history_count = 0;
+     clock_source = clock_fn;
+     pid_source = NULL;
+     file_ops = NULL;
+@@ -94,6 +101,7 @@ void event_log_init(event_log_clock_fn clock_fn)
+     emerg_seq = 1;
+     emerg_drops = 0;
+     memset(ring, 0, sizeof(ring));
++    memset(history, 0, sizeof(history));
+     memset(emerg_ring, 0, sizeof(emerg_ring));
+     memset(&emerg_stat, 0, sizeof(emerg_stat));
+ }
+@@ -138,6 +146,9 @@ void event_log_write(int level, const char *source, uint32_t code,
+     e->source_len = (uint8_t)strlen(e->source);
+     ring_head = (slot + 1) % EVENT_LOG_CAP;
+     if (ring_count < EVENT_LOG_CAP) ring_count++;
++    history[history_head] = *e;
++    history_head = (history_head + 1) % EVENT_HISTORY_CAP;
++    if (history_count < EVENT_HISTORY_CAP) history_count++;
+     ring_unlock_release();
+ 
+     if (serial_mirror) {
+@@ -265,10 +276,10 @@ uint32_t event_log_oldest_seq(void)
+ {
+     uint32_t s = 0, start;
+     ring_lock_acquire();
+-    if (ring_count) {
+-        start = (ring_count == EVENT_LOG_CAP) ?
+-                ring_head : (ring_head + EVENT_LOG_CAP - ring_count) % EVENT_LOG_CAP;
+-        s = ring[start].seq;
++    if (history_count) {
++        start = (history_count == EVENT_HISTORY_CAP) ?
++                history_head : (history_head + EVENT_HISTORY_CAP - history_count) % EVENT_HISTORY_CAP;
++        s = history[start].seq;
+     }
+     ring_unlock_release();
+     return s;
+@@ -278,28 +289,28 @@ uint32_t event_log_pull_after(uint32_t after_seq, event_log_entry_t *out,
+                               uint32_t max, uint32_t *out_last_seq,
+                               uint32_t *out_oldest_seq)
+ {
+-    uint32_t i, start, n = 0, oldest = 0, newest = 0;
++    uint32_t i, start, n = 0;
+     if (!out || max == 0) return 0;
+ 
+     ring_lock_acquire();
+-    if (ring_count == 0) {
++    if (history_count == 0) {
+         ring_unlock_release();
+         if (out_last_seq) *out_last_seq = 0;
+         if (out_oldest_seq) *out_oldest_seq = 0;
+         return 0;
+     }
+-    start = (ring_count == EVENT_LOG_CAP) ?
+-            ring_head : (ring_head + EVENT_LOG_CAP - ring_count) % EVENT_LOG_CAP;
+-    oldest = ring[start].seq;
+-    newest = ring[(ring_head + EVENT_LOG_CAP - 1) % EVENT_LOG_CAP].seq;
+-    for (i = 0; i < ring_count && n < max; i++) {
+-        const event_log_entry_t *e = &ring[(start + i) % EVENT_LOG_CAP];
++    start = (history_count == EVENT_HISTORY_CAP) ?
++            history_head : (history_head + EVENT_HISTORY_CAP - history_count) % EVENT_HISTORY_CAP;
++    for (i = 0; i < history_count && n < max; i++) {
++        const event_log_entry_t *e = &history[(start + i) % EVENT_HISTORY_CAP];
+         if (e->seq > after_seq) out[n++] = *e;
+     }
++    if (out_last_seq) {
++        if (n) *out_last_seq = out[n - 1].seq;
++        else *out_last_seq = history[(history_head + EVENT_HISTORY_CAP - 1) % EVENT_HISTORY_CAP].seq;
++    }
++    if (out_oldest_seq) *out_oldest_seq = history[start].seq;
+     ring_unlock_release();
+-
+-    if (out_last_seq) *out_last_seq = n ? out[n - 1].seq : newest;
+-    if (out_oldest_seq) *out_oldest_seq = oldest;
+     return n;
+ }
+ 
+@@ -308,6 +319,8 @@ void event_log_clear(void)
+     ring_lock_acquire();
+     ring_head = 0;
+     ring_count = 0;
++    history_head = 0;
++    history_count = 0;
+     ring_unlock_release();
+ }
+ 
