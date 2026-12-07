@@ -1,0 +1,77 @@
+IFCONFIG:  ifconfigeth0: 15.2.0.10
+hepu@os:~$ 
+LOGD_OUT:   �� bit ���  ... PASS
+  [3/5]  �� bit 异��  ... PASS
+  [4/5]  bit ��  ... PASS
+  [5/5]  按 bit �����  ... PASS
+ result: 5 passed, 0 failed, 0 skipped 
+[KUNIT] result: 00000005 passed, 00000000 failed, 00000000 skipped
+>>> running suite[3]  syscall 
+
+=== test suite:  syscall  ===
+[KUNIT] suite:  syscall  (0000000A tests)
+  [1/10]  syscall ��  ... PASS
+  [2/10]  call nums ������  ... PASS
+  [3/10]  param ���递  ... PASS
+  [4/10]  ������ value  ... PASS
+  [5/10]  error handling  ... PASS
+  [6/10] fd alloc  ... PASS
+  [7/10] fd 耗���  ... PASS
+  [8/10] fd invalid  ... PASS
+  [9/10] fd lseek ... PASS
+  [10/10]  perm check  ... PASS
+ result: 10 passed, 0 failed, 0 skipped 
+[KUNIT] result: 0000000A passed, 00000000 failed, 00000000 skipped
+>>> running suite[4]  fs 
+
+=== test suite:  fs  ===
+[KUNIT] suite:  fs  (00000007 tests)
+  [1/7]  path ���割  ... PASS
+  [2/7]  path �������  ... PASS
+  [3/7] ext2 superblock  ... PASS
+  [4/7] ext2 inode size  ... PASS
+  [5/7] VFS fd alloc  ... PASS
+  [6/7] VFS fd ���尽  ... PASS
+  [7/7]  perm check  ... PASS
+ result: 7 passed, 0 failed, 0 skipped 
+[KUNIT] result: 00000007 passed, 00000000 failed, 00000000 skipped
+>>> running suite[5]  time & timer 
+
+=== test suite:  time & timer  ===
+[KUNIT] suite:  time & timer  (0000000D tests)
+  [1/13]  s ��� runtime �� s  ... PASS
+  [2/13]  runtime ��� s �� s  ... PASS
+  [3/13]  ���天 s count  ... PASS
+  [4/13]  ���������断  ... PASS
+  [5/13]  �������� count  ... PASS
+  [6/13] Unix ������  ... PASS
+  [7/13]  timer create  ... PASS
+  [8/13]  timer trigger  ... PASS
+  [9/13]  cycles timer  ... PASS
+  [10/13]  timer cancel  ... PASS
+  [11/13]  timer ���尽  ... PASS
+  [12/13]  timeout check  ... PASS
+  [13/13]  time format  ... PASS
+ result: 13 passed, 0 failed, 0 skipped 
+[KUNIT] result: 0000000D passed, 00000000 failed, 00000000 skipped
+>>> running suite[6]  socket 
+
+=== test suite:  socket  ===
+[KUNIT] suite:  socket  (00000003 tests)
+  [1/3]  socket create/close  ... [SOCKET64] socket: fd=200 type=1
+[SOCKET64] close: fd=200
+PASS
+  [2/3]  socket invalid  ... PASS
+  [3/3]  socket bad args  ... [SOCKET64] socket: fd=201 type=1
+[SOCKET64] close: fd=201
+PASS
+ result: 3 passed, 0 failed, 0 skipped 
+[KUNIT] result: 00000003 passed, 00000000 failed, 00000000 skipped
+
+=== test report ===
+ total: 48 passed: 48 failed: 0 skipped: 0
+ pass rate: 100%
+ all tests passed !
+[KTEST64] RESULT: PASS cases_failed=0 passed=48 total=48 skipped=0
+hepu@os:~$ 
+NO_LOGD_RC

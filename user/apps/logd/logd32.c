@@ -4,8 +4,8 @@
  * 32 位原生 ELF，入口放在 0x20000000（binfmt_elf 据此标记 compat_abi=0，
  * 不走 Linux 号表翻译和 /app /data 沙箱），直接调用 HEPU 号系统调用。
  *
- * 单次执行：RTC 日期 -> 读 .cursor -> SYS_EVENT_LOG_PULL 拉游标之后的条目
- * -> 流式追加 /var/log/hepu/YYYY-MM-DD.log -> 每批游标落盘 -> exit(0)。
+ * 单次执行：读 .cursor -> SYS_EVENT_LOG_PULL 拉游标之后的条目
+ * -> 按条目墙钟日期流式追加 /var/log/hepu/YYYYMMDD.log -> 每批游标落盘 -> exit(0)。
  * 不是常驻 daemon；由启动钩子、shell 命令或 32 位 6s 空闲节拍拉起。
  * ========================================================================== */
 #include <stdint.h>
@@ -32,7 +32,7 @@
 #define LOGD32_NEW_BUF  4096
 
 /* 必须与 32 位内核 event_log_entry_t 同布局（i386：uint64_t 4 字节对齐）。
- * 64 位镜像是 192 字节，这里 184 字节；不能共用 64 位 ABI 结构。 */
+ * 64 位镜像是 200 字节，这里 192 字节；不能共用 64 位 ABI 结构。 */
 typedef struct {
     uint32_t seq;
     uint64_t tick;
@@ -43,9 +43,11 @@ typedef struct {
     uint32_t code;
     char     source[16];
     char     msg[144];
+    uint32_t wall_date;
+    uint32_t wall_time;
 } ev32_t;
 
-typedef char ev32_size_check[(sizeof(ev32_t) == 184) ? 1 : -1];
+typedef char ev32_size_check[(sizeof(ev32_t) == 192) ? 1 : -1];
 
 static inline uint32_t sc1(uint32_t n, uint32_t a)
 {
@@ -306,6 +308,39 @@ static int repair_tail(const char *path)
     return append_whole(path, (const unsigned char *)"\n", 1) == 1 ? 1 : -1;
 }
 
+/* 日期路径按条目自己的墙钟日期拼；0/异常回退 unknown.log。 */
+static void dated_path(char *out, int cap, uint32_t date)
+{
+    int p = 0;
+    p = l_puts(out, cap, p, "/var/log/hepu/");
+    uint32_t y = date / 10000u;
+    if (y >= 2000u && y <= 2100u) {
+        p = l_dec(out, cap, p, date, 8);
+        out[p++] = '.';
+        out[p++] = 'l'; out[p++] = 'o'; out[p++] = 'g'; out[p] = 0;
+    } else {
+        l_puts(out, cap, p, "unknown.log");
+    }
+}
+
+/* 条目自带墙钟优先；缺失时用启动时读到的 tm 兜底，保证 RFC5424 头合法。 */
+static void entry_tm(uint32_t date, uint32_t time, const uint32_t *fallback,
+                     uint32_t *out)
+{
+    uint32_t y = date / 10000u;
+    uint32_t md = date % 10000u;
+    uint32_t hh = time / 10000u;
+    uint32_t mm = (time / 100u) % 100u;
+    uint32_t ss = time % 100u;
+    if (y >= 2000u && y <= 2100u && md >= 101u && md <= 1231u &&
+        hh < 24u && mm < 60u && ss < 60u) {
+        out[0] = y; out[1] = md / 100u; out[2] = md % 100u;
+        out[3] = hh; out[4] = mm; out[5] = ss;
+        return;
+    }
+    for (int i = 0; i < 6; i++) out[i] = fallback[i];
+}
+
 /* 日志尾部恢复：若 .cursor 落后于当日日志最后一条事件（掉电时游标文件
  * 先丢/晚写），以日志尾部 seq 为准，避免下次把整批重复进日志。只在
  * 当天日志里最后一个 # boot 之后找事件；无 # boot 的缺口日志从文件头
@@ -369,19 +404,9 @@ int main(void)
     l_mkdir("/var/log/hepu");
 
     char dated[40];
-    int p = 0;
-    p = l_puts(dated, sizeof(dated), p, "/var/log/hepu/");
-    if (date_rc == 0 && tm[0] > 1970) {
-        p = l_dec(dated, sizeof(dated), p, tm[0], 4);
-        dated[p++] = '-';
-        p = l_dec(dated, sizeof(dated), p, tm[1], 2);
-        dated[p++] = '-';
-        p = l_dec(dated, sizeof(dated), p, tm[2], 2);
-        dated[p++] = '.';
-        dated[p++] = 'l'; dated[p++] = 'o'; dated[p++] = 'g'; dated[p] = 0;
-    } else {
-        l_puts(dated, sizeof(dated), p, "unknown.log");
-    }
+    uint32_t boot_date = (date_rc == 0 && tm[0] > 1970) ?
+                         tm[0] * 10000u + tm[1] * 100u + tm[2] : 0;
+    dated_path(dated, sizeof(dated), boot_date);
 
     /* 远端 syslog 是可选项：只有 /var/log/hepu/syslog.conf 合法才开启；
      * 首条发送失败就关闭本轮剩余发送，避免无网络时每条都等 ARP 超时。 */
@@ -459,10 +484,43 @@ int main(void)
         int n = (int)sc4(SYS_EVENT_LOG_PULL, 0, after, (uint32_t)g_entries, LOGD32_MAX_PULL);
         if (n <= 0) break;
 
+#ifdef HEPU_LOGD32_PROBE
+        /* 跨午夜验收夹具：盘上预置 .wall_probe 时，把前两条改成前一天/今天。 */
+        char probe[8];
+        if (n > 1 && read_whole("/var/log/hepu/.wall_probe", probe, sizeof(probe)) > 0) {
+            g_entries[0].wall_date = 20261207u;
+            g_entries[0].wall_time = 235959u;
+            g_entries[1].wall_date = 20261208u;
+            g_entries[1].wall_time = 1u;
+            l_unlink("/var/log/hepu/.wall_probe");
+        }
+#endif
+
         int new_len = 0;
+        int batch_failed = 0;
+        uint32_t group_date = boot_date;
+        char group_path[40];
+        dated_path(group_path, sizeof(group_path), group_date);
         uint32_t last = after;
         for (int i = 0; i < n; i++) {
             last = g_entries[i].seq;
+            uint32_t edate = g_entries[i].wall_date;
+            if (edate / 10000u < 2000u || edate / 10000u > 2100u) edate = boot_date;
+
+            /* 同一批里跨午夜时按条目日期换文件；先落旧组，再累计新组。 */
+            if (new_len > 0 && edate != group_date) {
+                int gw = append_whole(group_path, g_new, new_len);
+                if (gw <= 0) { batch_failed = 1; break; }
+                total_bytes += gw;
+                new_len = 0;
+            }
+            if (new_len == 0) {
+                group_date = edate;
+                dated_path(group_path, sizeof(group_path), group_date);
+                int rt = repair_tail(group_path);
+                if (rt < 0) { batch_failed = 1; break; }
+            }
+
             int q = 0;
             q = l_dec(g_line, sizeof(g_line), q, g_entries[i].seq, 8);
             g_line[q++] = ' ';
@@ -483,8 +541,10 @@ int main(void)
             g_line[q++] = '\n';
 
             if (remote_enabled) {
+                uint32_t etm[6];
+                entry_tm(g_entries[i].wall_date, g_entries[i].wall_time, tm, etm);
                 if (syslog_send_event(g_line, q, g_entries[i].level,
-                                      syslog_ip, syslog_port, tm) == 0) {
+                                      syslog_ip, syslog_port, etm) == 0) {
                     remote_sent++;
                 } else {
                     remote_fail++;
@@ -492,13 +552,22 @@ int main(void)
                 }
             }
 
-            if (new_len + q > LOGD32_NEW_BUF) break;
+            if (new_len + q > LOGD32_NEW_BUF) { batch_failed = 1; break; }
             for (int k = 0; k < q; k++) g_new[new_len++] = (unsigned char)g_line[k];
         }
 
-        int w = append_whole(dated, g_new, new_len);
-        if (w <= 0) { failed = 1; break; }
-        total_bytes += w;
+        if (!batch_failed && new_len > 0) {
+            int gw = append_whole(group_path, g_new, new_len);
+            if (gw <= 0) batch_failed = 1;
+            else {
+                total_bytes += gw;
+                /* 串口只展示最后落盘的日期文件；跨日时两个文件都可从盘上核对。 */
+                int q = 0;
+                q = l_puts(dated, sizeof(dated), q, group_path);
+                (void)q;
+            }
+        }
+        if (batch_failed) { failed = 1; break; }
         total_n += n;
         batches++;
         after = last;

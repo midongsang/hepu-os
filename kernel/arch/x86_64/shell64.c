@@ -396,7 +396,7 @@ static void shell_cmd_logd_recover(int argc, char **argv)
     static const char fake[] =
         "# boot 2026-12-08 10:00:00\n"
         "00000600 0000000000000000 INFO  syslog       pid=0 code=1 fake\n";
-    if (ext2_64_write_file("/var/log/hepu/2026-12-08.log",
+    if (ext2_64_write_file("/var/log/hepu/20261208.log",
                            (const uint8_t *)fake, sizeof(fake) - 1) < 0) {
         vga_puts("[LOGD-RECOVER] log write failed\n");
         return;
@@ -423,7 +423,7 @@ static void shell_cmd_logd_trunc(int argc, char **argv)
     static const char fake[] =
         "# boot 2026-12-08 10:00:00\n"
         "00000005 0000000000000000 INFO  syslog       pid=0 code=1 fake\n";
-    ext2_64_write_file("/var/log/hepu/2026-12-08.log",
+    ext2_64_write_file("/var/log/hepu/20261208.log",
                        (const uint8_t *)fake, sizeof(fake) - 1);
     static const char long_cursor[] = "00000001";
     ext2_64_write_file("/var/log/hepu/.cursor",
@@ -443,9 +443,9 @@ static void shell_cmd_logd_atomic(int argc, char **argv)
     ext2_64_mkdir("/var");
     ext2_64_mkdir("/var/log");
     ext2_64_mkdir("/var/log/hepu");
-    const char *cur = "/var/log/hepu/2026-12-08.log";
-    const char *old = "/var/log/hepu/2026-12-08.log.old";
-    const char *tmp = "/var/log/hepu/2026-12-08.log.tmp";
+    const char *cur = "/var/log/hepu/20261208.log";
+    const char *old = "/var/log/hepu/20261208.log.old";
+    const char *tmp = "/var/log/hepu/20261208.log.tmp";
     ext2_64_delete_file(cur);
     ext2_64_delete_file(old);
     ext2_64_delete_file(tmp);
@@ -477,9 +477,9 @@ static void shell_cmd_logd_atomic_tmp(int argc, char **argv)
     ext2_64_mkdir("/var");
     ext2_64_mkdir("/var/log");
     ext2_64_mkdir("/var/log/hepu");
-    const char *cur = "/var/log/hepu/2026-12-08.log";
-    const char *old = "/var/log/hepu/2026-12-08.log.old";
-    const char *tmp = "/var/log/hepu/2026-12-08.log.tmp";
+    const char *cur = "/var/log/hepu/20261208.log";
+    const char *old = "/var/log/hepu/20261208.log.old";
+    const char *tmp = "/var/log/hepu/20261208.log.tmp";
     ext2_64_delete_file(cur);
     ext2_64_delete_file(old);
     ext2_64_delete_file(tmp);
@@ -499,6 +499,35 @@ static void shell_cmd_logd_atomic_tmp(int argc, char **argv)
     static const char *const logd_argv[] = { "/bin/logd.elf" };
     int rc = hepu_exec("/bin/logd.elf", 1, logd_argv);
     vga_printf("[LOGD-ATOMIC-TMP] logd rc=%d\n", rc);
+}
+
+/* 跨午夜验收：造两条事件，logd 探针把第一条改成前一天，第二条留在今天。
+ * 期望 20261207.log 只有第一条、20261208.log 有 # boot + 第二条。 */
+static void shell_cmd_logd_wall(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    extern int ext2_64_mkdir(const char *path);
+    extern int ext2_64_write_file(const char *path, const uint8_t *data, uint32_t size);
+    extern void event_log_clear(void);
+    extern void event_log_emit(int level, const char *source, uint32_t code,
+                               const char *fmt, ...);
+    ext2_64_mkdir("/var");
+    ext2_64_mkdir("/var/log");
+    ext2_64_mkdir("/var/log/hepu");
+    static const char one[] = "1";
+    if (ext2_64_write_file("/var/log/hepu/.wall_probe",
+                           (const uint8_t *)one, 1) < 0 ||
+        ext2_64_write_file("/var/log/hepu/.cursor",
+                           (const uint8_t *)"0", 1) < 0) {
+        vga_puts("[LOGD-WALL] fixture write failed\n");
+        return;
+    }
+    event_log_clear();
+    event_log_emit(1, "wall", 1, "old day entry");
+    event_log_emit(1, "wall", 1, "new day entry");
+    static const char *const logd_argv[] = { "/bin/logd.elf" };
+    int rc = hepu_exec("/bin/logd.elf", 1, logd_argv);
+    vga_printf("[LOGD-WALL] logd rc=%d\n", rc);
 }
 #endif
 
@@ -3835,6 +3864,7 @@ static shell_command_t shell_commands[] = {
     {"logd-trunc", shell_cmd_logd_trunc},
     {"logd-atomic", shell_cmd_logd_atomic},
     {"logd-atomic-tmp", shell_cmd_logd_atomic_tmp},
+    {"logd-wall", shell_cmd_logd_wall},
 #endif
     {"ls", shell_cmd_ls},
     {"cat", shell_cmd_cat},

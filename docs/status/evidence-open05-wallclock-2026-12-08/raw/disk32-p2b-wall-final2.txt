@@ -1,0 +1,24 @@
+=== ls ===
+debugfs 1.46.5 (30-Dec-2021)
+     15   40755 (2)      0      0    1024 12-Jan-1970 21:29 .
+     14   40755 (2)      0      0    1024  8-Dec-2026 01:12 ..
+     16  100644 (1)      0      0      73 12-Jan-1970 21:26 20261207.log
+     17  100644 (1)      0      0   38037 12-Jan-1970 21:29 20261208.log
+     39  100644 (1)      0      0       3 12-Jan-1970 21:29 .cursor
+     40  100644 (1)      0      0      16 12-Jan-1970 21:29 syslog.conf
+
+=== 20261207 ===
+debugfs 1.46.5 (30-Dec-2021)
+00000043 0000000335ab1176 INFO  kunit        pid=0 code=77 wrap flood 23
+=== 20261208 head ===
+debugfs 1.46.5 (30-Dec-2021)
+# boot 2026-12-08 01:13:01
+00000044 0000000335abc27e INFO  kunit        pid=0 code=77 wrap flood 24
+00000045 0000000335ac71b8 INFO  kunit        pid=0 code=77 wrap flood 25
+00000046 0000000335ad1832 INFO  kunit        pid=0 code=77 wrap flood 26
+00000047 0000000335adc0e2 INFO  kunit        pid=0 code=77 wrap flood 27
+=== cursor ===
+debugfs 1.46.5 (30-Dec-2021)
+600=== probe ===
+debugfs 1.46.5 (30-Dec-2021)
+/var/log/hepu/.wall_probe: File not found by ext2_lookup 

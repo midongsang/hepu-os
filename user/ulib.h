@@ -182,7 +182,11 @@ typedef struct {
     uint32_t code;
     char     source[16];
     char     msg[144];
+    uint32_t wall_date;    /* YYYYMMDD，追加时盖；0=未知 */
+    uint32_t wall_time;    /* HHMMSS，追加时盖；0=未知 */
 } hepu_event_entry_t;
+
+typedef char hepu_event_entry_size_check[(sizeof(hepu_event_entry_t) == 200) ? 1 : -1];
 
 /* event_log_pull flags: bit0 = 一并带上 emergency 环快照条目。 */
 #define EVENT_LOG_PULL_EMERG 1u

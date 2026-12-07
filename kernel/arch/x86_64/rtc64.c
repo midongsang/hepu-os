@@ -93,6 +93,24 @@ void rtc64_get_time(rtc_time_t *time)
     }
 }
 
+/* 事件日志墙钟：只给 event_log 用，避免共享代码直接依赖 64 位 RTC 私有 API。 */
+void event_log_platform_wall_date(uint32_t *date, uint32_t *time)
+{
+    rtc_time_t t;
+    rtc64_get_time(&t);
+    if (t.year < 2000 || t.year > 2100 || t.month < 1 || t.month > 12 ||
+        t.day < 1 || t.day > 31 || t.hour > 23 || t.minute > 59 ||
+        t.second > 59) {
+        if (date) *date = 0;
+        if (time) *time = 0;
+        return;
+    }
+    if (date) *date = (uint32_t)t.year * 10000u + (uint32_t)t.month * 100u +
+                      (uint32_t)t.day;
+    if (time) *time = (uint32_t)t.hour * 10000u + (uint32_t)t.minute * 100u +
+                      (uint32_t)t.second;
+}
+
 /* 秒数（自午夜起）：SYS_TIME 的稳定入口，避免调用方各自解析 RTC 结构体。 */
 uint32_t rtc64_seconds_since_midnight(void)
 {
