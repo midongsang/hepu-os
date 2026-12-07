@@ -1,0 +1,4 @@
+build_v250/kernel.elf 4311180
+build_v250/hepu-kernel.bin 4116729
+build_v250/logd32.elf 13816
+build_x86_64/hepu-kernel64.bin 1350552
