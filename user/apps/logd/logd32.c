@@ -21,7 +21,7 @@
 #define SYS_MKDIR            29
 #define SYS_EVENT_LOG_PULL   233
 #define SYS_FSYNC            234
-#define SYS_SYSLOG_SEND      209
+#define SYS_SYSLOG_SEND      240
 
 #define O_RDONLY 0x00
 #define O_WRONLY 0x01

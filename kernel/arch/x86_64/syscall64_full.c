@@ -155,6 +155,8 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
 #define SYSCALL_HEPU_PS            SYS_HEPU_PS
 /* OPEN-05: 事件环游标拉取 + RTC 日子命令。套 SYSCALL_ 别名供 gen_syscall_doc.py 登记。 */
 #define SYSCALL_EVENT_LOG_PULL     SYS_EVENT_LOG_PULL
+/* OPEN-05: 64 位远程 syslog 单发原语。240 号避开本文件已占用的 209（umask）。 */
+#define SYSCALL_SYSLOG_SEND        SYS_SYSLOG_SEND
 
 /* ---- wait4/creations ---- */
 #define SYSCALL_WAIT4       SYS_WAIT4
@@ -3880,6 +3882,26 @@ static int64_t wrap_event_log(int64_t a1, int64_t a2, int64_t a3, int64_t a4,
                               (uint64_t)a4, (uint64_t)a5, (uint64_t)a6);
 }
 
+/* OPEN-05: 64 位 logd 的远程 syslog 发送。
+ * 参数与 32 位一致：a1=buf, a2=len, a3=dest_ip(host order), a4=dest_port。
+ * 先把用户缓冲复制到内核栈，再交给 udp64_send；固定源端口 5514。
+ * 不要求 DHCP 已绑定才允许调用，但没有源 IP 时直接失败，避免伪头校验和错误。 */
+static int64_t wrap_syslog_send(int64_t a1, int64_t a2, int64_t a3, int64_t a4,
+                                int64_t a5, int64_t a6)
+{
+    (void)a5; (void)a6;
+    extern int udp64_send(uint32_t dst_ip, uint16_t src_port, uint16_t dst_port,
+                          const uint8_t *data, int data_len);
+    extern uint32_t eth64_get_ip(void);
+    uint8_t data[1024];
+    if (a1 <= 0 || a2 <= 0 || a2 > 1024 || a3 <= 0 || a4 <= 0 || a4 > 65535) return -1;
+    if (!hepu_is_user_address((uintptr_t)a1, (size_t)a2)) return -1;
+    if (copy_from_user(data, (const void *)(uintptr_t)a1, (size_t)a2) != 0) return -1;
+    if (eth64_get_ip() == 0) return -1;
+    int rc = udp64_send((uint32_t)a3, 5514, (uint16_t)a4, data, (int)a2);
+    return rc > 0 ? 0 : -1;
+}
+
 /* 读取能力授权审计环（只返回拒绝记录）。a1=用户缓冲(cap_audit_rec_t[]) a2=最多条数 */
 static int64_t wrap_cap_audit(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a3;(void)a4;(void)a5;(void)a6;
@@ -4019,6 +4041,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYS_FB_FLIP]       = wrap_fb_flip,
     [SYS_CAP_AUDIT]     = wrap_cap_audit,
     [SYSCALL_EVENT_LOG_PULL] = wrap_event_log,
+    [SYSCALL_SYSLOG_SEND] = wrap_syslog_send,
 };
 
 /* 安全修复：旧实现用 char tmp[8]/buf[8] 打印调用号，用户传入 rax=2147483647
