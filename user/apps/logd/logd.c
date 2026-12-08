@@ -551,6 +551,41 @@ static uint32_t recover_cursor_from_log(const char *path, uint32_t after)
     return 0;
 }
 
+static uint32_t days_in_month(uint32_t y, uint32_t m)
+{
+    if (m == 1 || m == 3 || m == 5 || m == 7 || m == 8 || m == 10 || m == 12)
+        return 31;
+    if (m == 4 || m == 6 || m == 9 || m == 11) return 30;
+    if (m == 2)
+        return ((y % 4u == 0 && y % 100u != 0) || y % 400u == 0) ? 29 : 28;
+    return 0;
+}
+
+/* 前一天的 YYYYMMDD；非法日期返回 0。用于跨午夜时补扫前一天日志。 */
+static uint32_t prev_date(uint32_t date)
+{
+    uint32_t y = date / 10000u, m = (date / 100u) % 100u, d = date % 100u;
+    if (y < 2000u || y > 2100u || m < 1u || m > 12u || d < 1u) return 0;
+    if (d > days_in_month(y, m)) return 0;
+    d--;
+    if (d == 0) {
+        if (m == 1) { m = 12; y--; }
+        else m--;
+        d = days_in_month(y, m);
+        if (y < 2000u) return 0;
+    }
+    return y * 10000u + m * 100u + d;
+}
+
+static uint32_t recover_cursor_from_prev(uint32_t boot_date, uint32_t after)
+{
+    uint32_t pd = prev_date(boot_date);
+    if (pd == 0 || pd == boot_date) return 0;
+    char path[40];
+    dated_path(path, sizeof(path), pd);
+    return recover_cursor_from_log(path, after);
+}
+
 /* 读游标文件（纯十进制序号文本）；不存在/损坏返回 0。 */
 static uint32_t read_cursor(const char *path)
 {
@@ -621,9 +656,19 @@ int main(void)
     }
 
     const char *cursor_path = "/var/log/hepu/.cursor";
+#ifdef HEPU_LOGD64_PROBE
+    /* 跨日验收夹具：探针只放标记，游标 800 由本进程用 VFS 写入。 */
+    unsigned char cross_mark[4];
+    if (read_whole("/var/log/hepu/.cross_cursor", cross_mark, sizeof(cross_mark)) > 0) {
+        if (write_cursor(cursor_path, 800) <= 0) return 1;
+        syscall1(SYS_UNLINK, (uint64_t)"/var/log/hepu/.cross_cursor");
+    }
+#endif
     uint32_t after = read_cursor(cursor_path);
     uint32_t cursor_before = after;
     uint32_t recovered = recover_cursor_from_log(dated, after);
+    uint32_t prev_recovered = recover_cursor_from_prev(boot_date, after);
+    if (prev_recovered > recovered) recovered = prev_recovered;
     if (recovered > after) after = recovered;
 
     uint32_t last = 0;
@@ -646,6 +691,11 @@ int main(void)
     int new_len = 0;
     int wrote = 0;
     int failed = 0;
+    /* 恢复值来自已落盘日志，和本批是否拉到新事件无关；立即持久化，
+     * 避免跨午夜后每次 tick 都重复补扫、或下轮把已落盘事件再追加一遍。 */
+    if (recovered > cursor_before) {
+        if (write_cursor(cursor_path, recovered) <= 0) failed = 1;
+    }
     int batch_failed = 0;
     uint32_t group_date = boot_date;
     char group_path[40];

@@ -1,0 +1,15 @@
+Inode: 38   Type: regular    Mode:  0644   Flags: 0x0
+Generation: 0    Version: 0x00000000
+User:     0   Group:     0   Size: 37
+File ACL: 0
+Links: 1   Blockcount: 2
+Fragment:  Address: 0    Number: 0    Size: 0
+ctime: 0x000f449d -- Mon Jan 12 21:26:45 1970
+atime: 0x000f449d -- Mon Jan 12 21:26:45 1970
+mtime: 0x000f449f -- Mon Jan 12 21:26:47 1970
+Size of extra inode fields: 0
+BLOCKS:
+(0):1243
+TOTAL: 1
+
+00000900 crossday previous day probe

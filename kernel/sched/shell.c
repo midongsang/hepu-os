@@ -253,6 +253,12 @@ void shell_main(void)
     {
         extern void serial_puts(uint16_t, const char *);
         extern int cmd_run_auto(const char *);
+#ifdef HEPU_LOGD32_CROSSDAY_PROBE
+        serial_puts(0x3F8, "[AUTO] logd32-crossday start\n");
+        extern int logd32_crossday_probe(void);
+        logd32_crossday_probe();
+        serial_puts(0x3F8, "[AUTO] logd32-crossday done\n");
+#endif
         serial_puts(0x3F8, "[AUTO] logd32 start\n");
         cmd_run_auto("logd32.elf");
         serial_puts(0x3F8, "[AUTO] logd32 done\n");
