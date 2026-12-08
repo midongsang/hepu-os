@@ -26,6 +26,65 @@ static uint32_t last_sec;
 static int busy;
 
 #ifdef HEPU_LOGD32_PROBE
+/* 验收专用：跨午夜游标补扫夹具。写前一天日志（最大 seq=900）和当前游标 800，
+ * 删掉当天日志；随后跑 logd32，验证当前日日志缺失时会补扫前一天并把游标抬到 900。 */
+int logd32_crossday_probe(void)
+{
+    extern int ext2_mounted;
+    extern void serial_puts(uint16_t, const char *);
+    extern void serial_puthex(uint16_t, uint32_t);
+    if (!ext2_mounted) {
+        serial_puts(0x3F8, "[LOGD32-CROSS] skipped (no ext2)\n");
+        return -1;
+    }
+    int h = 0, mi = 0, sec = 0, day = 0, mon = 0, yr = 0;
+    if (rtc_get_time(&h, &mi, &sec, &day, &mon, &yr) != 0) {
+        serial_puts(0x3F8, "[LOGD32-CROSS] rtc failed\n");
+        return -1;
+    }
+    int py = yr, pm = mon, pd = day;
+    pd--;
+    if (pd == 0) {
+        pm--;
+        if (pm == 0) { pm = 12; py--; }
+        pd = (pm == 2) ? (((py % 4 == 0 && py % 100 != 0) || py % 400 == 0) ? 29 : 28)
+                       : ((pm == 4 || pm == 6 || pm == 9 || pm == 11) ? 30 : 31);
+    }
+    char cur[64], prev[64], cur_old[72], cur_tmp[72];
+    snprintf(cur, sizeof(cur), "/var/log/hepu/%04d%02d%02d.log", yr, mon, day);
+    snprintf(prev, sizeof(prev), "/var/log/hepu/%04d%02d%02d.log", py, pm, pd);
+    snprintf(cur_old, sizeof(cur_old), "%s.old", cur);
+    snprintf(cur_tmp, sizeof(cur_tmp), "%s.tmp", cur);
+    vfs_unlink(cur);
+    vfs_unlink(cur_old);
+    vfs_unlink(cur_tmp);
+    vfs_unlink("/var/log/hepu/.cursor");
+
+    const char *line = "00000900 crossday previous day probe\n";
+    int lw = ide_ext2_write_raw("/var/log/hepu", prev + 14, line, (uint32_t)strlen(line));
+    if (lw != (int)strlen(line)) {
+        serial_puts(0x3F8, "[LOGD32-CROSS] prev write failed\n");
+        return -1;
+    }
+    int cw = ide_ext2_write_raw("/var/log/hepu", ".cross_cursor", "1", 1);
+    if (cw != 1) {
+        serial_puts(0x3F8, "[LOGD32-CROSS] cursor marker write failed\n");
+        return -1;
+    }
+    ide_ext2_sync();
+    serial_puts(0x3F8, "[LOGD32-CROSS] cur=");
+    serial_puts(0x3F8, cur);
+    serial_puts(0x3F8, " prev=");
+    serial_puts(0x3F8, prev);
+    serial_puts(0x3F8, " cursor=800 prev_seq=900\n");
+    static const char *const argv[] = { "logd32.elf" };
+    int rc = hepu_exec("logd32.elf", 1, argv);
+    serial_puts(0x3F8, "[LOGD32-CROSS] logd rc=");
+    serial_puthex(0x3F8, (uint32_t)rc);
+    serial_puts(0x3F8, "\n");
+    return rc;
+}
+
 /* 验收专用：清空事件环/历史环后灌 300 条事件，把盘上游标写成
  * “最旧事件序号 - 1”，让 logd32 从历史环补齐 300 条（热环只有 256 条）。
  * 只在 LOGD32_PROBE 构建注册命令。 */

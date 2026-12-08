@@ -1,0 +1,273 @@
+diff --git a/Makefile b/Makefile
+index 4e9428d..d370ae8 100644
+--- a/Makefile
++++ b/Makefile
+@@ -46,6 +46,10 @@ endif
+ ifeq ($(LOGD32_PROBE),1)
+ CFLAGS += -DHEPU_LOGD32_PROBE
+ endif
++# OPEN-05 跨午夜游标补扫验收：叠加在 LOGD32_PROBE 上，仅取证构建打开。
++ifeq ($(LOGD32_CROSSDAY),1)
++CFLAGS += -DHEPU_LOGD32_CROSSDAY_PROBE
++endif
+ 
+ LDFLAGS = -m elf_i386 -T kernel/linker.ld --gc-sections
+ # GAS 汇编文件用 gcc 预处理编译
+diff --git a/kernel/arch/x86/logd32_tick.c b/kernel/arch/x86/logd32_tick.c
+index e085b4d..cee4eda 100644
+--- a/kernel/arch/x86/logd32_tick.c
++++ b/kernel/arch/x86/logd32_tick.c
+@@ -26,6 +26,65 @@ static uint32_t last_sec;
+ static int busy;
+ 
+ #ifdef HEPU_LOGD32_PROBE
++/* 验收专用：跨午夜游标补扫夹具。写前一天日志（最大 seq=900）和当前游标 800，
++ * 删掉当天日志；随后跑 logd32，验证当前日日志缺失时会补扫前一天并把游标抬到 900。 */
++int logd32_crossday_probe(void)
++{
++    extern int ext2_mounted;
++    extern void serial_puts(uint16_t, const char *);
++    extern void serial_puthex(uint16_t, uint32_t);
++    if (!ext2_mounted) {
++        serial_puts(0x3F8, "[LOGD32-CROSS] skipped (no ext2)\n");
++        return -1;
++    }
++    int h = 0, mi = 0, sec = 0, day = 0, mon = 0, yr = 0;
++    if (rtc_get_time(&h, &mi, &sec, &day, &mon, &yr) != 0) {
++        serial_puts(0x3F8, "[LOGD32-CROSS] rtc failed\n");
++        return -1;
++    }
++    int py = yr, pm = mon, pd = day;
++    pd--;
++    if (pd == 0) {
++        pm--;
++        if (pm == 0) { pm = 12; py--; }
++        pd = (pm == 2) ? (((py % 4 == 0 && py % 100 != 0) || py % 400 == 0) ? 29 : 28)
++                       : ((pm == 4 || pm == 6 || pm == 9 || pm == 11) ? 30 : 31);
++    }
++    char cur[64], prev[64], cur_old[72], cur_tmp[72];
++    snprintf(cur, sizeof(cur), "/var/log/hepu/%04d%02d%02d.log", yr, mon, day);
++    snprintf(prev, sizeof(prev), "/var/log/hepu/%04d%02d%02d.log", py, pm, pd);
++    snprintf(cur_old, sizeof(cur_old), "%s.old", cur);
++    snprintf(cur_tmp, sizeof(cur_tmp), "%s.tmp", cur);
++    vfs_unlink(cur);
++    vfs_unlink(cur_old);
++    vfs_unlink(cur_tmp);
++    vfs_unlink("/var/log/hepu/.cursor");
++
++    const char *line = "00000900 crossday previous day probe\n";
++    int lw = ide_ext2_write_raw("/var/log/hepu", prev + 14, line, (uint32_t)strlen(line));
++    if (lw != (int)strlen(line)) {
++        serial_puts(0x3F8, "[LOGD32-CROSS] prev write failed\n");
++        return -1;
++    }
++    int cw = ide_ext2_write_raw("/var/log/hepu", ".cross_cursor", "1", 1);
++    if (cw != 1) {
++        serial_puts(0x3F8, "[LOGD32-CROSS] cursor marker write failed\n");
++        return -1;
++    }
++    ide_ext2_sync();
++    serial_puts(0x3F8, "[LOGD32-CROSS] cur=");
++    serial_puts(0x3F8, cur);
++    serial_puts(0x3F8, " prev=");
++    serial_puts(0x3F8, prev);
++    serial_puts(0x3F8, " cursor=800 prev_seq=900\n");
++    static const char *const argv[] = { "logd32.elf" };
++    int rc = hepu_exec("logd32.elf", 1, argv);
++    serial_puts(0x3F8, "[LOGD32-CROSS] logd rc=");
++    serial_puthex(0x3F8, (uint32_t)rc);
++    serial_puts(0x3F8, "\n");
++    return rc;
++}
++
+ /* 验收专用：清空事件环/历史环后灌 300 条事件，把盘上游标写成
+  * “最旧事件序号 - 1”，让 logd32 从历史环补齐 300 条（热环只有 256 条）。
+  * 只在 LOGD32_PROBE 构建注册命令。 */
+diff --git a/kernel/sched/shell.c b/kernel/sched/shell.c
+index 832ab1c..5f0824a 100644
+--- a/kernel/sched/shell.c
++++ b/kernel/sched/shell.c
+@@ -253,6 +253,12 @@ void shell_main(void)
+     {
+         extern void serial_puts(uint16_t, const char *);
+         extern int cmd_run_auto(const char *);
++#ifdef HEPU_LOGD32_CROSSDAY_PROBE
++        serial_puts(0x3F8, "[AUTO] logd32-crossday start\n");
++        extern int logd32_crossday_probe(void);
++        logd32_crossday_probe();
++        serial_puts(0x3F8, "[AUTO] logd32-crossday done\n");
++#endif
+         serial_puts(0x3F8, "[AUTO] logd32 start\n");
+         cmd_run_auto("logd32.elf");
+         serial_puts(0x3F8, "[AUTO] logd32 done\n");
+diff --git a/kernel/sched/shell_execute.c b/kernel/sched/shell_execute.c
+index 6897fb5..1b93856 100644
+--- a/kernel/sched/shell_execute.c
++++ b/kernel/sched/shell_execute.c
+@@ -230,6 +230,9 @@ void shell_execute(char *cmd)
+     } else if (strcmp(cmd, "hug") == 0) {
+         cmd_hug(args);
+ #ifdef HEPU_LOGD32_PROBE
++    } else if (strcmp(cmd, "logd-crossday") == 0) {   /* OPEN-05 跨午夜游标验收 */
++        extern int logd32_crossday_probe(void);
++        logd32_crossday_probe();
+     } else if (strcmp(cmd, "logd-gap") == 0) {   /* OPEN-05 容量缺口验收 */
+         extern int logd32_gap_probe(void);
+         logd32_gap_probe();
+diff --git a/user/apps/logd/logd.c b/user/apps/logd/logd.c
+index 5d230af..296a600 100644
+--- a/user/apps/logd/logd.c
++++ b/user/apps/logd/logd.c
+@@ -551,6 +551,41 @@ static uint32_t recover_cursor_from_log(const char *path, uint32_t after)
+     return 0;
+ }
+ 
++static uint32_t days_in_month(uint32_t y, uint32_t m)
++{
++    if (m == 1 || m == 3 || m == 5 || m == 7 || m == 8 || m == 10 || m == 12)
++        return 31;
++    if (m == 4 || m == 6 || m == 9 || m == 11) return 30;
++    if (m == 2)
++        return ((y % 4u == 0 && y % 100u != 0) || y % 400u == 0) ? 29 : 28;
++    return 0;
++}
++
++/* 前一天的 YYYYMMDD；非法日期返回 0。用于跨午夜时补扫前一天日志。 */
++static uint32_t prev_date(uint32_t date)
++{
++    uint32_t y = date / 10000u, m = (date / 100u) % 100u, d = date % 100u;
++    if (y < 2000u || y > 2100u || m < 1u || m > 12u || d < 1u) return 0;
++    if (d > days_in_month(y, m)) return 0;
++    d--;
++    if (d == 0) {
++        if (m == 1) { m = 12; y--; }
++        else m--;
++        d = days_in_month(y, m);
++        if (y < 2000u) return 0;
++    }
++    return y * 10000u + m * 100u + d;
++}
++
++static uint32_t recover_cursor_from_prev(uint32_t boot_date, uint32_t after)
++{
++    uint32_t pd = prev_date(boot_date);
++    if (pd == 0 || pd == boot_date) return 0;
++    char path[40];
++    dated_path(path, sizeof(path), pd);
++    return recover_cursor_from_log(path, after);
++}
++
+ /* 读游标文件（纯十进制序号文本）；不存在/损坏返回 0。 */
+ static uint32_t read_cursor(const char *path)
+ {
+@@ -621,9 +656,19 @@ int main(void)
+     }
+ 
+     const char *cursor_path = "/var/log/hepu/.cursor";
++#ifdef HEPU_LOGD64_PROBE
++    /* 跨日验收夹具：探针只放标记，游标 800 由本进程用 VFS 写入。 */
++    unsigned char cross_mark[4];
++    if (read_whole("/var/log/hepu/.cross_cursor", cross_mark, sizeof(cross_mark)) > 0) {
++        if (write_cursor(cursor_path, 800) <= 0) return 1;
++        syscall1(SYS_UNLINK, (uint64_t)"/var/log/hepu/.cross_cursor");
++    }
++#endif
+     uint32_t after = read_cursor(cursor_path);
+     uint32_t cursor_before = after;
+     uint32_t recovered = recover_cursor_from_log(dated, after);
++    uint32_t prev_recovered = recover_cursor_from_prev(boot_date, after);
++    if (prev_recovered > recovered) recovered = prev_recovered;
+     if (recovered > after) after = recovered;
+ 
+     uint32_t last = 0;
+@@ -646,6 +691,11 @@ int main(void)
+     int new_len = 0;
+     int wrote = 0;
+     int failed = 0;
++    /* 恢复值来自已落盘日志，和本批是否拉到新事件无关；立即持久化，
++     * 避免跨午夜后每次 tick 都重复补扫、或下轮把已落盘事件再追加一遍。 */
++    if (recovered > cursor_before) {
++        if (write_cursor(cursor_path, recovered) <= 0) failed = 1;
++    }
+     int batch_failed = 0;
+     uint32_t group_date = boot_date;
+     char group_path[40];
+diff --git a/user/apps/logd/logd32.c b/user/apps/logd/logd32.c
+index 2ff9bea..a000f5f 100644
+--- a/user/apps/logd/logd32.c
++++ b/user/apps/logd/logd32.c
+@@ -618,6 +618,41 @@ static uint32_t recover_cursor_from_log(const char *path, uint32_t after)
+     return 0;
+ }
+ 
++static uint32_t days_in_month(uint32_t y, uint32_t m)
++{
++    if (m == 1 || m == 3 || m == 5 || m == 7 || m == 8 || m == 10 || m == 12)
++        return 31;
++    if (m == 4 || m == 6 || m == 9 || m == 11) return 30;
++    if (m == 2)
++        return ((y % 4u == 0 && y % 100u != 0) || y % 400u == 0) ? 29 : 28;
++    return 0;
++}
++
++/* 前一天的 YYYYMMDD；非法日期返回 0。用于跨午夜时补扫前一天日志。 */
++static uint32_t prev_date(uint32_t date)
++{
++    uint32_t y = date / 10000u, m = (date / 100u) % 100u, d = date % 100u;
++    if (y < 2000u || y > 2100u || m < 1u || m > 12u || d < 1u) return 0;
++    if (d > days_in_month(y, m)) return 0;
++    d--;
++    if (d == 0) {
++        if (m == 1) { m = 12; y--; }
++        else m--;
++        d = days_in_month(y, m);
++        if (y < 2000u) return 0;
++    }
++    return y * 10000u + m * 100u + d;
++}
++
++static uint32_t recover_cursor_from_prev(uint32_t boot_date, uint32_t after)
++{
++    uint32_t pd = prev_date(boot_date);
++    if (pd == 0 || pd == boot_date) return 0;
++    char path[40];
++    dated_path(path, sizeof(path), pd);
++    return recover_cursor_from_log(path, after);
++}
++
+ static ev32_t g_entries[LOGD32_MAX_PULL];
+ static unsigned char g_new[LOGD32_NEW_BUF];
+ static char g_line[220];
+@@ -651,8 +686,20 @@ int main(void)
+     }
+ 
+     const char *cursor_path = "/var/log/hepu/.cursor";
++#ifdef HEPU_LOGD32_PROBE
++    /* 跨日验收夹具：探针只放标记，游标 800 由本进程用 VFS 写入，
++     * 避免直接 ext2 写出的游标和 VFS inode 缓存不一致。 */
++    unsigned char probe_mark[4];
++    if (read_whole("/var/log/hepu/.cross_cursor", probe_mark, sizeof(probe_mark)) > 0) {
++        if (write_cursor(cursor_path, 800) <= 0) return 1;
++        l_unlink("/var/log/hepu/.cross_cursor");
++    }
++#endif
+     uint32_t after = read_cursor(cursor_path);
++    uint32_t cursor_before = after;
+     uint32_t recovered = recover_cursor_from_log(dated, after);
++    uint32_t prev_recovered = recover_cursor_from_prev(boot_date, after);
++    if (prev_recovered > recovered) recovered = prev_recovered;
+     if (recovered > after) after = recovered;
+ 
+     /* 容量淘汰检测：环只有 256 条。若盘上游标落后到已覆盖区域，
+@@ -669,6 +716,11 @@ int main(void)
+      * 更新条目。这样单次启动可以把当前环全部落盘，不受 4KB 旧文件缓冲限制。
+      * 游标按批推进，掉电最多重放最后一批（at-least-once）。 */
+     int total_n = 0, total_bytes = 0, batches = 0, failed = 0;
++    /* 恢复值来自已落盘日志；即使本轮没有新事件也要立刻落盘，避免跨午夜后
++     * 每次 6s tick 都重复补扫，或在下一轮把已落盘事件重复追加。 */
++    if (recovered > cursor_before) {
++        if (write_cursor(cursor_path, recovered) <= 0) failed = 1;
++    }
+     uint32_t from = after;
+     int repaired = repair_tail(dated);
+     if (repaired < 0) failed = 1;

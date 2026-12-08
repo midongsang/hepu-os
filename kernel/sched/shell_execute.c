@@ -230,6 +230,9 @@ void shell_execute(char *cmd)
     } else if (strcmp(cmd, "hug") == 0) {
         cmd_hug(args);
 #ifdef HEPU_LOGD32_PROBE
+    } else if (strcmp(cmd, "logd-crossday") == 0) {   /* OPEN-05 跨午夜游标验收 */
+        extern int logd32_crossday_probe(void);
+        logd32_crossday_probe();
     } else if (strcmp(cmd, "logd-gap") == 0) {   /* OPEN-05 容量缺口验收 */
         extern int logd32_gap_probe(void);
         logd32_gap_probe();

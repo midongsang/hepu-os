@@ -618,6 +618,41 @@ static uint32_t recover_cursor_from_log(const char *path, uint32_t after)
     return 0;
 }
 
+static uint32_t days_in_month(uint32_t y, uint32_t m)
+{
+    if (m == 1 || m == 3 || m == 5 || m == 7 || m == 8 || m == 10 || m == 12)
+        return 31;
+    if (m == 4 || m == 6 || m == 9 || m == 11) return 30;
+    if (m == 2)
+        return ((y % 4u == 0 && y % 100u != 0) || y % 400u == 0) ? 29 : 28;
+    return 0;
+}
+
+/* 前一天的 YYYYMMDD；非法日期返回 0。用于跨午夜时补扫前一天日志。 */
+static uint32_t prev_date(uint32_t date)
+{
+    uint32_t y = date / 10000u, m = (date / 100u) % 100u, d = date % 100u;
+    if (y < 2000u || y > 2100u || m < 1u || m > 12u || d < 1u) return 0;
+    if (d > days_in_month(y, m)) return 0;
+    d--;
+    if (d == 0) {
+        if (m == 1) { m = 12; y--; }
+        else m--;
+        d = days_in_month(y, m);
+        if (y < 2000u) return 0;
+    }
+    return y * 10000u + m * 100u + d;
+}
+
+static uint32_t recover_cursor_from_prev(uint32_t boot_date, uint32_t after)
+{
+    uint32_t pd = prev_date(boot_date);
+    if (pd == 0 || pd == boot_date) return 0;
+    char path[40];
+    dated_path(path, sizeof(path), pd);
+    return recover_cursor_from_log(path, after);
+}
+
 static ev32_t g_entries[LOGD32_MAX_PULL];
 static unsigned char g_new[LOGD32_NEW_BUF];
 static char g_line[220];
@@ -651,8 +686,20 @@ int main(void)
     }
 
     const char *cursor_path = "/var/log/hepu/.cursor";
+#ifdef HEPU_LOGD32_PROBE
+    /* 跨日验收夹具：探针只放标记，游标 800 由本进程用 VFS 写入，
+     * 避免直接 ext2 写出的游标和 VFS inode 缓存不一致。 */
+    unsigned char probe_mark[4];
+    if (read_whole("/var/log/hepu/.cross_cursor", probe_mark, sizeof(probe_mark)) > 0) {
+        if (write_cursor(cursor_path, 800) <= 0) return 1;
+        l_unlink("/var/log/hepu/.cross_cursor");
+    }
+#endif
     uint32_t after = read_cursor(cursor_path);
+    uint32_t cursor_before = after;
     uint32_t recovered = recover_cursor_from_log(dated, after);
+    uint32_t prev_recovered = recover_cursor_from_prev(boot_date, after);
+    if (prev_recovered > recovered) recovered = prev_recovered;
     if (recovered > after) after = recovered;
 
     /* 容量淘汰检测：环只有 256 条。若盘上游标落后到已覆盖区域，
@@ -669,6 +716,11 @@ int main(void)
      * 更新条目。这样单次启动可以把当前环全部落盘，不受 4KB 旧文件缓冲限制。
      * 游标按批推进，掉电最多重放最后一批（at-least-once）。 */
     int total_n = 0, total_bytes = 0, batches = 0, failed = 0;
+    /* 恢复值来自已落盘日志；即使本轮没有新事件也要立刻落盘，避免跨午夜后
+     * 每次 6s tick 都重复补扫，或在下一轮把已落盘事件重复追加。 */
+    if (recovered > cursor_before) {
+        if (write_cursor(cursor_path, recovered) <= 0) failed = 1;
+    }
     uint32_t from = after;
     int repaired = repair_tail(dated);
     if (repaired < 0) failed = 1;

@@ -46,6 +46,10 @@ endif
 ifeq ($(LOGD32_PROBE),1)
 CFLAGS += -DHEPU_LOGD32_PROBE
 endif
+# OPEN-05 跨午夜游标补扫验收：叠加在 LOGD32_PROBE 上，仅取证构建打开。
+ifeq ($(LOGD32_CROSSDAY),1)
+CFLAGS += -DHEPU_LOGD32_CROSSDAY_PROBE
+endif
 
 LDFLAGS = -m elf_i386 -T kernel/linker.ld --gc-sections
 # GAS 汇编文件用 gcc 预处理编译

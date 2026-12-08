@@ -1,0 +1,16 @@
+Inode: 101   Type: regular    Mode:  0644   Flags: 0x0
+Generation: 0    Version: 0x00000000:00000000
+User:     0   Group:     0   Project:     0   Size: 3
+File ACL: 0
+Links: 1   Blockcount: 8
+Fragment:  Address: 0    Number: 0    Size: 0
+ ctime: 0x00000000:00000000 -- Thu Jan  1 07:30:00 1970
+ atime: 0x00000000:00000000 -- Thu Jan  1 07:30:00 1970
+ mtime: 0x00000000:00000000 -- Thu Jan  1 07:30:00 1970
+crtime: 0x6b17ab15:00000000 -- Tue Dec  8 15:00:37 2026
+Size of extra inode fields: 32
+BLOCKS:
+(0):4603
+TOTAL: 1
+
+900

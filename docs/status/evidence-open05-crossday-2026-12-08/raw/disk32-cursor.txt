@@ -1,0 +1,15 @@
+Inode: 39   Type: regular    Mode:  0644   Flags: 0x0
+Generation: 0    Version: 0x00000000
+User:     0   Group:     0   Size: 3
+File ACL: 0
+Links: 1   Blockcount: 2
+Fragment:  Address: 0    Number: 0    Size: 0
+ctime: 0x000f44c0 -- Mon Jan 12 21:27:20 1970
+atime: 0x000f44c0 -- Mon Jan 12 21:27:20 1970
+mtime: 0x000f44c2 -- Mon Jan 12 21:27:22 1970
+Size of extra inode fields: 0
+BLOCKS:
+(0):1244
+TOTAL: 1
+
+900
