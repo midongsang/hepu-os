@@ -1,14 +1,14 @@
 ---
 title: API_REFERENCE
 status: active
-sys_version: 0.63.0
-updated: 2026-12-02
+sys_version: 0.64.0
+updated: 2026-12-08
 owner: specs
 source_of_truth: null
 supersedes: null
 ---
 
-> ⚠️ **版本说明**：sys_version 已对齐 0.63.0，但正文口径仍为 v0.13.x ~ v0.33.x 设计稿。源码事实请以 `kernel/arch/x86_64/Makefile` 实际编入为准；系统调用状态以源码生成的 `SYSCALL_ABI.md` 为准。
+> ⚠️ **版本说明**：sys_version 已对齐 0.64.0，但正文口径仍为 v0.13.x ~ v0.33.x 设计稿。源码事实请以 `kernel/arch/x86_64/Makefile` 实际编入为准；系统调用状态以源码生成的 `SYSCALL_ABI.md` 为准。
 
 
 # 赫普OS API参考文档
@@ -25,8 +25,8 @@ supersedes: null
 
 本文档记录赫普OS的系统调用和标准库函数，供应用开发者参考。
 
-- 内核版本：0.63.0
-- 系统调用注册表项：111 项（不等于 111 个可用；语义状态详见 [SYSCALL_ABI.md](SYSCALL_ABI.md)）
+- 内核版本：0.64.0
+- 系统调用注册表项：113 项（不等于 113 个可用；语义状态详见 [SYSCALL_ABI.md](SYSCALL_ABI.md)）
 - 标准库：libhepu（stdio/string/stdlib/unistd）
 
 ---
@@ -283,7 +283,7 @@ close(sockfd);
 
 | 层级 | 协议 | 状态 |
 |------|------|------|
-| 应用层 | HTTP / HTTPS | `net64_http.c` 支持明文 HTTP 与 `https://`（默认 443）；HTTPS GET 走 `tls12_client.c`，2026-12-02 真实加密 GET `status=200 bytes=1690`（`docs/status/evidence-p1-https-2026-12-02/`）。WebSocket 仅 32 位遗留树、未编入 64 位；生产空信任锚、仅 TLS1.2 RSA-GCM、HTTPS POST 未支持（见 OVERVIEW 3.4） |
+| 应用层 | HTTP / HTTPS | `net64_http.c` 支持明文 HTTP 与 `https://`（默认 443）；HTTPS GET 走 `tls12_client.c`，2026-12-02 真实加密 GET `status=200 bytes=1690`（`docs/status/evidence-p1-https-2026-12-02/`）。WebSocket 仅 32 位遗留树、未编入 64 位；编译期空锚、仅 TLS1.2 RSA-GCM、HTTPS POST 未支持；运行期可用 `/cfg/tls-ca.der` 补单张 DER CA（见 OVERVIEW 3.4） |
 | 传输层 | TCP、UDP、ICMP | 完整实现 |
 | 网络层 | IPv4、ARP | 完整实现 |
 | 链路层 | 以太网 | 完整实现 |

@@ -1,0 +1,4 @@
+GATE64-SHELL smp=1: PASS
+GATE64-SHELL smp=2: PASS
+GATE64-DESKTOP smp=2: PASS
+GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)

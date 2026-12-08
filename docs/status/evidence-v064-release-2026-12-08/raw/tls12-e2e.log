@@ -1,0 +1,25 @@
+[1/5] 生成测试 CA 与服务端证书
+[2/5] 构建 TLS_E2E_SELFTEST=1 内核与镜像
+[3/5] 启动宿主 openssl s_server :4433
+[4/5] 启动 QEMU（-nic user,model=e1000，串口 /tmp/hepu_tls12_e2e_v064/serial.log）
+[5/5] 等待 TLS 握手与 HTTPS 路由结果
+TLS-E2E: PASS
+[TLS-E2E] 开机自检：等待 DHCP 就绪...
+[TLS-E2E] 本机 IP=10.0.2.15 网关=10.0.2.2
+[TLS-E2E] 连接 10.0.2.2:4433，跑真实 TLS1.2 握手 + 加密 GET
+[TLS12] Certificate: 收到 1 张证书
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 加密 HTTP GET 已发送，等待响应...
+[TLS12] 收到解密应用数据 1694 字节
+[TLS-E2E] 结果: 握手完成 cipher=0x9c 证书链=1 张
+[TLS-E2E] 解密响应正文 1694 字节，片段: HTTP/1.0 200 ok..Content-type: text/html....<HTML><BODY BGCOLOR="#ffffff">.<pre>..s_server -accept 4433 -cert /tmp/hepu_
+[TLS-E2E] TLS1.2 端到端通过
+[HTTP64] HTTPS: 走 TLS1.2 加密通道
+[TLS12] Certificate: 收到 1 张证书
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 加密 HTTP GET 已发送，等待响应...
+[TLS12] 收到解密应用数据 1694 字节
+[HTTP64] HTTPS GET received 1694 bytes
+[HTTP-E2E] HTTPS GET 通过 status=200 bytes=1694 body=<HTML><BODY BGCOLOR="#ffffff">.<pre>..s_server -accept 4433 -cert /tmp/hepu_tls12_e2e_v064/server.cr

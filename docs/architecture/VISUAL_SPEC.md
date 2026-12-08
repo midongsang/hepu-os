@@ -1,7 +1,7 @@
 ---
 title: VISUAL_SPEC
 status: active
-sys_version: 0.63.0
+sys_version: 0.64.0
 updated: 2026-12-03
 owner: architecture
 source_of_truth: rootfs/etc/hepushell/config.hsqml

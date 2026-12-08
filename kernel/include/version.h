@@ -10,9 +10,9 @@
 #ifndef HEPU_VERSION_H
 #define HEPU_VERSION_H
 
-#define HEPU_OS_VERSION      "0.63.0"
+#define HEPU_OS_VERSION      "0.64.0"
 #define HEPU_OS_VERSION_MAJOR 0
-#define HEPU_OS_VERSION_MINOR 63
+#define HEPU_OS_VERSION_MINOR 64
 #define HEPU_OS_VERSION_BUG   0
 
 #endif /* HEPU_VERSION_H */
