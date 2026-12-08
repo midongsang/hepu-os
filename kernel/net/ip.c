@@ -131,11 +131,12 @@ int ip_send(uint32_t dest_ip, uint8_t protocol, const uint8_t *data, uint32_t da
         arp_send_request(next_hop);
         serial_puts(0x3F8, "[IP] ARP miss, sending request\n");
         extern void net_poll(void);
-        extern uint32_t pit_get_ticks(void);
-        uint32_t arp_start = pit_get_ticks();
-        while ((uint32_t)(pit_get_ticks() - arp_start) < 100u) {
+        /* 不依赖 PIT：启动早期 PIT 可能还没起跳，按 ticks 等会永久卡在
+         * ARP miss。改为固定轮数的忙等 + 收包泵，无后端时约 1-2 秒返回。 */
+        for (int w = 0; w < 300; w++) {
             net_poll();
             if (arp_lookup(next_hop, dest_mac) == 0) break;
+            for (volatile int d = 0; d < 50000; d++);
         }
         if (arp_lookup(next_hop, dest_mac) != 0) {
             serial_puts(0x3F8, "[IP] ARP timeout\n");

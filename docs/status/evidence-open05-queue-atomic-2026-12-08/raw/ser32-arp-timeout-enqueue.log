@@ -1,0 +1,14 @@
+[LOGD32-RECOVER] cursor=1 newest=0x0000012A
+[LOGD32] consumed=0 batches=0 path=/var/log/hepu/20261208.log bytes=0 from=298 after=298 failed=0 date_rc=1 repair=0 recover=298 lost=0 remote=0/0
+[LOGD32-RECOVER] logd rc=0x00000004
+[LOGD32-GAP] cursor=0x0000012A events=300 oldest=0x0000012B newest=0x00000256
+[LOGD32] consumed=300 batches=19 path=/var/log/hepu/20261208.log bytes=21980 from=298 after=598 failed=0 date_rc=1 repair=0 recover=0 lost=0 remote=0/0
+[LOGD32-GAP] logd rc=0x00000005
+[LOGD32-RECOVER] cursor=1 newest=0x00000257
+[LOGD32] consumed=1 batches=1 path=/var/log/hepu/20261208.log bytes=72 from=598 after=599 failed=0 date_rc=1 repair=0 recover=598 lost=0 remote=0/0
+[LOGD32-RECOVER] logd rc=0x00000006
+[LOGD32-SYSLOG] config=192.168.1.1:514 newest=0x00000258
+[IP] ARP miss, sending request
+[IP] ARP timeout
+[LOGD32] consumed=1 batches=1 path=/var/log/hepu/20261208.log bytes=78 from=599 after=600 failed=0 date_rc=1 repair=0 recover=0 lost=0 remote=0/1 queue=0/0/1/0
+[LOGD32-SYSLOG] logd rc=0x00000007
