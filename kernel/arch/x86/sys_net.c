@@ -9,6 +9,7 @@
 #include "vga.h"
 #include "string.h"
 #include "process.h"
+#include "tcp.h"
 
 u32 sys_socket(u32 domain, u32 type, u32 protocol, u32 arg4)
 {
@@ -168,4 +169,52 @@ u32 sys_syslog_send(u32 buf_ptr, u32 len, u32 dest_ip, u32 dest_port)
                          (const uint8_t *)buf_ptr, len);
     udp_close(sock);
     return ret > 0 ? 0 : (u32)-1;
+}
+
+/* OPEN-05: 32 位 logd32 -> 远程 syslog TCP 的极简发送入口。
+ * 参数同 240：a1=buf, a2=len, a3=dest_ip (host order), a4=dest_port。
+ * 线上使用 RFC6587 octet-counting：`<十进制长度> <RFC5424 报文>`。
+ * 每条报文一条短连接，发送后 FIN 并立即释放 fd，不做连接复用。 */
+u32 sys_syslog_tcp_send(u32 buf_ptr, u32 len, u32 dest_ip, u32 dest_port)
+{
+    if (!buf_ptr || len == 0 || len > 1024) return (u32)-1;
+    if (dest_ip == 0 || dest_port == 0 || dest_port > 65535) return (u32)-1;
+    extern int user_ptr_valid(const void *ptr, uint32_t size);
+    if (!user_ptr_valid((const void *)buf_ptr, len)) {
+        vga_printf("[SYSLOG-TCP] invalid user ptr 0x%x len %d\n", buf_ptr, len);
+        return (u32)-1;
+    }
+
+    /* 帧头最多 4 位十进制 + 1 个空格，报文上限 1024。 */
+    char frame[1030];
+    int p = 0;
+    char digits[12];
+    int dn = 0;
+    u32 v = len;
+    do {
+        digits[dn++] = (char)('0' + (v % 10u));
+        v /= 10u;
+    } while (v && dn < (int)sizeof(digits));
+    while (dn > 0) frame[p++] = digits[--dn];
+    frame[p++] = ' ';
+    memcpy(frame + p, (const void *)buf_ptr, len);
+    p += (int)len;
+
+    extern int tcp_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port);
+    extern int tcp_send(int fd, const uint8_t *data, uint32_t length);
+    extern int tcp_release(int fd);
+    /* 短连接立即释放 fd，但同四元组的迟到 FIN-ACK 可能命中下一条连接；
+     * 源端口在 5514..5545 轮转，避免上一条的尾包污染下一条。 */
+    static uint32_t src_seq = 0;
+    uint16_t src_port = (uint16_t)(5514u + (src_seq++ % 32u));
+    int fd = tcp_connect(dest_ip, (uint16_t)dest_port, src_port);
+    if (fd < 0) return (u32)-1;
+    hepu_tcp_state_t state = TCP_STATE_CLOSED;
+    if (tcp_get_state(fd, &state) != 0 || state != TCP_STATE_ESTABLISHED) {
+        tcp_release(fd);
+        return (u32)-1;
+    }
+    int sent = tcp_send(fd, (const uint8_t *)frame, (u32)p);
+    tcp_release(fd);
+    return sent == p ? 0 : (u32)-1;
 }

@@ -73,6 +73,8 @@ int tcp_accept(int listen_fd, uint32_t *client_ip, uint16_t *client_port);
 int tcp_send(int fd, const uint8_t *data, uint32_t length);
 int tcp_receive(int fd, uint8_t *buffer, uint32_t max_length);
 int tcp_close(int fd);
+/* 发 FIN 后立即释放 fd，用于一次性短连接；不做 TIME_WAIT 保留。 */
+int tcp_release(int fd);
 int tcp_get_state(int fd, hepu_tcp_state_t *state);
 int tcp_get_connection_info(int fd, hepu_hepu_tcp_connection_t *info);
 const char *hepu_tcp_state_text(hepu_tcp_state_t state);

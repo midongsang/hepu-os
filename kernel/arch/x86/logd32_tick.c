@@ -192,7 +192,11 @@ int logd32_syslog_probe(void)
         return -1;
     }
     vfs_unlink("/var/log/hepu/syslog.conf");
+#ifdef HEPU_LOGD32_TCP_PROBE
+    const char conf[] = "192.168.1.1 514 tcp\n";
+#else
     const char conf[] = "192.168.1.1 514\n";
+#endif
     int cw = -1;
     for (int i = 0; i < 3; i++) {
         cw = ide_ext2_write_raw("/var/log/hepu", "syslog.conf", conf,
@@ -206,7 +210,11 @@ int logd32_syslog_probe(void)
     }
     ide_ext2_sync();
     event_log_emit(EVENT_INFO, "syslog", 1, "remote syslog probe");
-    serial_puts(0x3F8, "[LOGD32-SYSLOG] config=192.168.1.1:514 newest=");
+    serial_puts(0x3F8, "[LOGD32-SYSLOG] config=192.168.1.1:514");
+#ifdef HEPU_LOGD32_TCP_PROBE
+    serial_puts(0x3F8, " tcp");
+#endif
+    serial_puts(0x3F8, " newest=");
     serial_puthex(0x3F8, event_log_newest_seq());
     serial_puts(0x3F8, "\n");
     static const char *const argv[] = { "logd32.elf" };

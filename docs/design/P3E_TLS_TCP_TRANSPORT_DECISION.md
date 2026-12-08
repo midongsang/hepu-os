@@ -1,7 +1,7 @@
 # OPEN-05 P3e：远程 syslog 的 TCP / TLS 传输判定
 
 日期：2026-12-08
-状态：判定完成，未改代码。
+状态：TCP 已实现并取证；TLS 仍为 P1 立项项。
 
 ## 一、现状
 
@@ -51,3 +51,26 @@ TLS 比 TCP 代价高一个层级：
 - 不把 TCP 做成常驻连接池；当前 `logd` 是短命 worker，每次启动一条连接，先保证正确性和可重试。
 - 不在 32 位重复实现 TLS 1.2；32 位 TLS 依赖现有 `tls.c` 的替代方案，不把半成品接进 syslog。
 - 不改 UDP 队列语义；TCP 成功/失败仍复用 `syslog.queue`，保持至少一次。
+
+## 六、TCP 落地结果（2026-12-08）
+
+P0 的 TCP 传输已按本文第二节的推荐口径实现，TLS 未动。
+
+- **协议**：RFC 6587 octet-counting，线上为 `<十进制字节数> <空格> <RFC5424 报文>`；长度只计报文本身，不含长度头和空格。
+- **连接形态**：每条事件一条短 TCP 连接，发一帧后发 FIN 并立即回收连接槽，不做连接复用、不保留 TIME_WAIT。
+- **源端口**：为避免短连接立即释放后，上一条连接的迟到 FIN-ACK 命中同四元组的新连接，源端口在 `5514..5545` 轮转；首条仍是 5514。
+- **syscall**：新增 `SYS_SYSLOG_TCP_SEND(241)`，参数与 240 完全一致（buf、len、dest_ip、dest_port）；`SYS_MAX=242`。32 位 `sys_syslog_tcp_send()` 走 `tcp_connect/tcp_send/tcp_release`，64 位 `wrap_syslog_tcp_send()` 直接走 `tcp64_connect/tcp64_send/tcp64_release`。
+- **配置**：`syslog.conf` 兼容旧格式 `a.b.c.d port`，第三段可选 `tcp`/`udp`，缺省 udp；非法第三段整体判配置无效。
+- **队列**：队列记录仍只存 RFC5424 报文，不存协议；重试时按当前配置选 240/241，语义仍是至少一次。
+- **测试端**：`tools/net_sim.py` 在 514 端口增加 TCP SYN/SYN-ACK/ACK、octet-count 分帧、数据 ACK、FIN/FIN-ACK，载荷写 `/tmp/net_sim_syslog_tcp.log`。
+
+同时修复了 32 位 `tcp_send()` 的两个既有缺陷：窗口判断改用 `send_buffer_len`（原 `seq_num - ack_num` 在握手后跨序号空间，首包必被误判超窗）；`tcp_send_packet()` 失败时回滚 `send_buffer_len` 并返回 -1，不再把本地入缓冲当成远端已收。
+
+验证结果：
+
+- 32 位终版（`5514`）：`remote=1/0 queue=0/0/0/0`，采集端收到 `5514->514 len=131` 与 FIN；盘上 `.cursor=600`，配置为 `192.168.1.1 514 tcp`。
+- 32 位旧两段配置回归：不带 TCP 宏构建，`remote=1/0`，采集端收到 UDP `5514->514`，说明缺省 udp 未回归。
+- 64 位终版（轮转源端口）：23 条事件全部 TCP 到达，首条 `5514`、末条 `5536`；串口 `remote=16/0` + `remote=7/0`、`queue=0/0/0/0`，盘上 `.cursor=23`。
+- 32 位发布构建 rc=0、`smoke32.sh` PASS（`ktest_result=PASS`、`fail_suites=0`、`fail_cases=0`、`skip_cases=0`）；`check_docs.py` 0/0、`gen_syscall_doc.py --check` PASS。
+
+仍未关闭：TCP 没有应用层确认/去重键，依赖 TCP 与本地队列；TLS 仍按第三节保持 P1 立项；P3c 常驻 logd 仍按 P2 延后。
