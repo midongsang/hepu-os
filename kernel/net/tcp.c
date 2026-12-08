@@ -377,8 +377,11 @@ int tcp_send(int fd, const uint8_t *data, uint32_t length)
     hepu_hepu_tcp_connection_t *conn = tcp_find(fd);
     if (!conn || conn->state != TCP_STATE_ESTABLISHED) return -1;
 
-    /* V4.50-E95: 滑动窗口检查 */
-    uint32_t unacked = conn->seq_num - conn->ack_num + conn->send_buffer_len;
+    /* V4.50-E95: 滑动窗口检查。
+     * 旧实现用 seq_num - ack_num 估未确认字节，ack_num 是“对端下一个序号”，
+     * 与本地 seq 不同空间，握手后必然得到巨大差值，首包就被误判超窗。
+     * 发送缓冲里的字节才是真正未确认数据。 */
+    uint32_t unacked = conn->send_buffer_len;
     if (unacked + length > conn->window) {
         return 0;
     }
@@ -392,8 +395,13 @@ int tcp_send(int fd, const uint8_t *data, uint32_t length)
     conn->send_buffer_len += length;
     conn->last_activity = tcp_tick_count;
 
-    /* V8.01: 真实发送PSH+ACK数据包 */
-    tcp_send_packet(conn, TCP_FLAG_PSH | TCP_FLAG_ACK, data, length);
+    /* V8.01: 真实发送PSH+ACK数据包。ip_send 失败时回滚缓冲，
+     * 不能把“已入本地缓冲”当成远端已收。 */
+    int sret = tcp_send_packet(conn, TCP_FLAG_PSH | TCP_FLAG_ACK, data, length);
+    if (sret <= 0) {
+        conn->send_buffer_len -= length;
+        return -1;
+    }
 
     return (int)length;
 }
@@ -435,6 +443,22 @@ int tcp_close(int fd)
     }
 
     /* 非活跃状态直接释放 */
+    tcp_free_buffers(conn);
+    conn->state = TCP_STATE_CLOSED;
+    conn->in_use = 0;
+    return 0;
+}
+
+/* 一次性短连接释放：已建立时先发 FIN，然后立刻回收 fd。
+ * 不走 TIME_WAIT，避免 logd 每条事件占一个连接槽。 */
+int tcp_release(int fd)
+{
+    hepu_hepu_tcp_connection_t *conn = tcp_find(fd);
+    if (!conn) return -1;
+    if (conn->state == TCP_STATE_ESTABLISHED ||
+        conn->state == TCP_STATE_SYN_RECEIVED) {
+        tcp_send_packet(conn, TCP_FLAG_FIN | TCP_FLAG_ACK, NULL, 0);
+    }
     tcp_free_buffers(conn);
     conn->state = TCP_STATE_CLOSED;
     conn->in_use = 0;

@@ -152,6 +152,10 @@
 /* OPEN-05: 32/64 位 logd 发一条 UDP syslog；a1=buf a2=len a3=dst_ip a4=dst_port。
  * 240 是新增原生号：64 位表里 209 已被 SYSCALL_UMASK 占用，不能用 209 统一。 */
 #define SYS_SYSLOG_SEND     240
+/* OPEN-05: 32/64 位 logd 发一条 TCP syslog；a1=buf a2=len a3=dst_ip a4=dst_port。
+ * 线上为 RFC6587 octet-counting：十进制字节数 + 空格 + RFC5424 报文。
+ * 每次调用建一条短命连接，发送后发 FIN 并立即释放 fd，不做连接复用。 */
+#define SYS_SYSLOG_TCP_SEND 241
 #define SYS_EXIT_GROUP      228   /* 进程组退出 */
 /* ---- 原有 syscall 保持不变（用 #ifdef 保护，若已定义则跳过） ---- */
 #define SYS_GFX_INIT       200   /* 初始化VGA图形模式 (V4.02: gfxtest支持) */
@@ -177,7 +181,7 @@
 #define SYS_GFX_3D_DEMO      221 /* 3D图形演示 (V0.9.0: P5-5硬件加速) */
 #define SYS_CAP_AUDIT     237   /* 读取能力授权审计环（拒绝记录） */
 #define SYS_CRASH_QUERY   238   /* 服务崩溃现场/结构化状态查询（UNIX_LESSONS §3） */
-#define SYS_MAX              241
+#define SYS_MAX              242
 #endif
 
 /* 不受上面 ifndef 分支影响：保证号表两端一致 */

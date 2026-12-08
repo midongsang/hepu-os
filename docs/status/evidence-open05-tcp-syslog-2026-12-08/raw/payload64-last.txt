@@ -1,0 +1,1 @@
+<14>1 2026-12-08T15:25:00+08:00 hepu-os logd - - - 00000023 0000000000000162 INFO  service      pid=0 code=11 gui backend ready (desktop)

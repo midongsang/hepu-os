@@ -491,6 +491,24 @@ int tcp64_close(int sock)
     return r;
 }
 
+/* 一次性短连接释放：已建立时先发 FIN，再立即回收连接槽。
+ * 不保留 TIME_WAIT；logd 每条事件一个短连接，不能占满 8 个槽。 */
+int tcp64_release(int sock)
+{
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    if (sock < 0 || sock >= TCP_MAX_CONNECTIONS || !tcp_conns[sock].used) {
+        spinlock_unlock_irqrestore(&g_tcp_lock, f);
+        return -1;
+    }
+    if (tcp_conns[sock].state == TCP_ESTABLISHED) {
+        tcp_send_packet(&tcp_conns[sock], TCP_FIN | TCP_ACK, NULL, 0);
+    }
+    tcp_conns[sock].used = 0;
+    tcp_conns[sock].state = TCP_CLOSED;
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    return 0;
+}
+
 void tcp64_handle(const uint8_t *packet, int length, uint32_t src_ip, uint32_t dst_ip)
 {
     spinlock_lock(&g_tcp_lock);       /* 中断上下文：中断已关，plain lock */

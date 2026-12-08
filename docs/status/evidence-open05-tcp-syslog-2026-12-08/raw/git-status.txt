@@ -1,0 +1,17 @@
+ M Makefile
+ M docs/design/P3E_TLS_TCP_TRANSPORT_DECISION.md
+ M docs/planning/NEXT_ACTIONS_2026-12-03.md
+ M docs/status/OPEN_BUGS.md
+ M kernel/arch/x86/logd32_tick.c
+ M kernel/arch/x86/sys_net.c
+ M kernel/arch/x86/syscall.c
+ M kernel/arch/x86_64/net64_tcp.c
+ M kernel/arch/x86_64/syscall64_full.c
+ M kernel/include/constants.h
+ M kernel/include/syscall.h
+ M kernel/include/tcp.h
+ M kernel/net/tcp.c
+ M tools/net_sim.py
+ M user/apps/logd/logd.c
+ M user/apps/logd/logd32.c
+?? docs/status/evidence-open05-tcp-syslog-2026-12-08/

@@ -157,6 +157,7 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
 #define SYSCALL_EVENT_LOG_PULL     SYS_EVENT_LOG_PULL
 /* OPEN-05: 64 位远程 syslog 单发原语。240 号避开本文件已占用的 209（umask）。 */
 #define SYSCALL_SYSLOG_SEND        SYS_SYSLOG_SEND
+#define SYSCALL_SYSLOG_TCP_SEND    SYS_SYSLOG_TCP_SEND
 
 /* ---- wait4/creations ---- */
 #define SYSCALL_WAIT4       SYS_WAIT4
@@ -3902,6 +3903,59 @@ static int64_t wrap_syslog_send(int64_t a1, int64_t a2, int64_t a3, int64_t a4,
     return rc > 0 ? 0 : -1;
 }
 
+/* OPEN-05: 64 位 logd 的 TCP syslog 发送。240 的 TCP 版，参数完全一致。
+ * 线上 RFC6587 octet-counting：`<十进制长度> <RFC5424 报文>`。
+ * 连接建立后只发一帧，随即 FIN 并释放 fd；不隐藏连接超时。 */
+static int64_t wrap_syslog_tcp_send(int64_t a1, int64_t a2, int64_t a3, int64_t a4,
+                                    int64_t a5, int64_t a6)
+{
+    (void)a5; (void)a6;
+    extern int tcp64_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port);
+    extern int tcp64_get_state(int sock);
+    extern int tcp64_send(int sock, const uint8_t *data, int length);
+    extern int tcp64_release(int sock);
+    extern void net64_poll(void);
+    extern uint64_t pit64_get_ms(void);
+    uint8_t msg[1024];
+    uint8_t frame[1030];
+    if (a1 <= 0 || a2 <= 0 || a2 > 1024 || a3 <= 0 || a4 <= 0 || a4 > 65535) return -1;
+    if (!hepu_is_user_address((uintptr_t)a1, (size_t)a2)) return -1;
+    if (copy_from_user(msg, (const void *)(uintptr_t)a1, (size_t)a2) != 0) return -1;
+
+    /* 短连接立即释放 fd，同四元组的迟到 FIN-ACK 可能命中下一条；
+     * 源端口在 5514..5545 轮转，避免尾包污染。 */
+    static uint32_t src_seq = 0;
+    uint16_t src_port = (uint16_t)(5514u + (src_seq++ % 32u));
+    int fd = tcp64_connect((uint32_t)a3, (uint16_t)a4, src_port);
+    if (fd < 0) return -1;
+    uint64_t start = pit64_get_ms();
+    /* SYN-ACK 由网卡中断收包，用户态必须泵网络；最多等 1 秒。 */
+    while ((uint64_t)(pit64_get_ms() - start) < 1000u) {
+        net64_poll();
+        if (tcp64_get_state(fd) == 4) break;   /* TCP_ESTABLISHED */
+    }
+    if (tcp64_get_state(fd) != 4) {
+        tcp64_release(fd);
+        return -1;
+    }
+
+    int p = 0;
+    uint8_t digits[12];
+    int dn = 0;
+    uint32_t v = (uint32_t)a2;
+    do {
+        digits[dn++] = (uint8_t)('0' + (v % 10u));
+        v /= 10u;
+    } while (v && dn < (int)sizeof(digits));
+    while (dn > 0) frame[p++] = digits[--dn];
+    frame[p++] = ' ';
+    for (int i = 0; i < (int)a2; i++) frame[p++] = msg[i];
+
+    int sent = tcp64_send(fd, frame, p);
+    tcp64_release(fd);
+    return sent > 0 ? 0 : -1;
+}
+
 /* fsync(fd)：64 位块层是写穿（blk_cache_write 直写 + ide64 每次写后 FLUSH
  * CACHE），因此这里只需校验 fd 并确认没有脏缓存；SYS_FSYNC=234 与 32 位同名同号。 */
 static int64_t wrap_fsync(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
@@ -4052,6 +4106,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYS_CAP_AUDIT]     = wrap_cap_audit,
     [SYSCALL_EVENT_LOG_PULL] = wrap_event_log,
     [SYSCALL_SYSLOG_SEND] = wrap_syslog_send,
+    [SYSCALL_SYSLOG_TCP_SEND] = wrap_syslog_tcp_send,
     [SYS_FSYNC] = wrap_fsync,
 };
 

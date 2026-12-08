@@ -169,8 +169,66 @@ FLAGS_ACK = 0x10
 FLAGS_PSH = 0x08
 FLAGS_RST = 0x04
 
+def handle_syslog_tcp(src_ip, dst_ip, sport, dport, seq, flags, payload, state):
+    """最小 TCP syslog 接收端（514），只支持 RFC6587 octet-counting 分帧。"""
+    key = (sport, dport)
+    if (flags & FLAGS_SYN) and not (flags & FLAGS_ACK):
+        tcp_conns[key] = {'state': 'SYN_RCVD', 'sseq': 2000, 'buf': b''}
+        print(f"[net_sim] SYSLOG-TCP SYN from {ip_ntoa(src_ip)}:{sport} -> SYN-ACK", flush=True)
+        return make_tcp_reply(dst_ip, src_ip, dport, sport, 2000, seq + 1,
+                              FLAGS_SYN | FLAGS_ACK)
+    if state is None:
+        return None
+
+    if state['state'] == 'SYN_RCVD' and (flags & FLAGS_ACK):
+        state['state'] = 'ESTAB'
+        state['sseq'] = 2001
+        state['cseq'] = seq
+
+    if state['state'] != 'ESTAB':
+        return None
+
+    if payload:
+        state['buf'] += payload
+        while True:
+            sp = state['buf'].find(b' ')
+            if sp <= 0:
+                break
+            try:
+                mlen = int(state['buf'][:sp])
+            except ValueError:
+                state['buf'] = b''
+                print("[net_sim] SYSLOG-TCP malformed frame length", flush=True)
+                break
+            if mlen <= 0 or mlen > 65535:
+                state['buf'] = b''
+                print("[net_sim] SYSLOG-TCP invalid frame length", flush=True)
+                break
+            end = sp + 1 + mlen
+            if len(state['buf']) < end:
+                break
+            msg = state['buf'][sp + 1:end]
+            state['buf'] = state['buf'][end:]
+            text = msg.decode('utf-8', 'replace')
+            print(f"[net_sim] SYSLOG-TCP {sport}->514 len={mlen} {text.rstrip()}", flush=True)
+            with open('/tmp/net_sim_syslog_tcp.log', 'a', encoding='utf-8') as f:
+                f.write(text)
+        state['cseq'] = seq + len(payload)
+        ack = seq + len(payload)
+
+    if flags & FLAGS_FIN:
+        ack = seq + len(payload) + 1
+        tcp_conns.pop(key, None)
+        print(f"[net_sim] SYSLOG-TCP FIN {sport}->514", flush=True)
+        return make_tcp_reply(dst_ip, src_ip, dport, sport, state.get('sseq', 2001),
+                              ack, FLAGS_ACK | FLAGS_FIN)
+    if payload:
+        return make_tcp_reply(dst_ip, src_ip, dport, sport, state.get('sseq', 2001),
+                              ack, FLAGS_ACK)
+    return None
+
 def handle_tcp(ip_pkt, src_ip, dst_ip):
-    """TCP 状态机 (简化 HTTP 服务)"""
+    """TCP 状态机 (简化 HTTP 服务 + TCP syslog 514)"""
     # ip_pkt 已是 IP 载荷(TCP 头起始), 不能再用 [20:] 偏移
     tcp = ip_pkt
     if len(tcp) < 20:
@@ -182,6 +240,10 @@ def handle_tcp(ip_pkt, src_ip, dst_ip):
     payload = tcp[hdr_len:]
     key = (sport, dport)
     state = tcp_conns.get(key, None)
+
+    if dport == 514:
+        return handle_syslog_tcp(src_ip, dst_ip, sport, dport, seq, flags,
+                                 payload, state)
 
     if dport == 80:  # HTTP
         if flags & FLAGS_SYN and not (flags & FLAGS_ACK):

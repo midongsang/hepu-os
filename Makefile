@@ -50,6 +50,10 @@ endif
 ifeq ($(LOGD32_CROSSDAY),1)
 CFLAGS += -DHEPU_LOGD32_CROSSDAY_PROBE
 endif
+# OPEN-05 TCP syslog 验收：叠加在 LOGD32_PROBE 上，把探针配置写成 tcp。
+ifeq ($(LOGD32_TCP),1)
+CFLAGS += -DHEPU_LOGD32_TCP_PROBE
+endif
 
 LDFLAGS = -m elf_i386 -T kernel/linker.ld --gc-sections
 # GAS 汇编文件用 gcc 预处理编译
@@ -329,6 +333,7 @@ $(BUILD_DIR)/logd32.elf: user/apps/logd/logd32.c
 	@echo "  LD  $<"
 	@gcc -m32 -ffreestanding -fno-builtin -fno-stack-protector -nostdlib -static \
 	  $(if $(filter 1,$(LOGD32_PROBE)),-DHEPU_LOGD32_PROBE,) \
+	  $(if $(filter 1,$(LOGD32_TCP)),-DHEPU_LOGD32_TCP_PROBE,) \
 	  -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wl,-no-pie \
 	  -Wl,--build-id=none -Wl,-e,_start -Wl,-Ttext=0x20000000 -o $@ $<
 

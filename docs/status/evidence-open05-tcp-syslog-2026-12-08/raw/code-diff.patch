@@ -1,0 +1,749 @@
+diff --git a/Makefile b/Makefile
+index d370ae8..cf14460 100644
+--- a/Makefile
++++ b/Makefile
+@@ -50,6 +50,10 @@ endif
+ ifeq ($(LOGD32_CROSSDAY),1)
+ CFLAGS += -DHEPU_LOGD32_CROSSDAY_PROBE
+ endif
++# OPEN-05 TCP syslog 验收：叠加在 LOGD32_PROBE 上，把探针配置写成 tcp。
++ifeq ($(LOGD32_TCP),1)
++CFLAGS += -DHEPU_LOGD32_TCP_PROBE
++endif
+ 
+ LDFLAGS = -m elf_i386 -T kernel/linker.ld --gc-sections
+ # GAS 汇编文件用 gcc 预处理编译
+@@ -329,6 +333,7 @@ $(BUILD_DIR)/logd32.elf: user/apps/logd/logd32.c
+ 	@echo "  LD  $<"
+ 	@gcc -m32 -ffreestanding -fno-builtin -fno-stack-protector -nostdlib -static \
+ 	  $(if $(filter 1,$(LOGD32_PROBE)),-DHEPU_LOGD32_PROBE,) \
++	  $(if $(filter 1,$(LOGD32_TCP)),-DHEPU_LOGD32_TCP_PROBE,) \
+ 	  -fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wl,-no-pie \
+ 	  -Wl,--build-id=none -Wl,-e,_start -Wl,-Ttext=0x20000000 -o $@ $<
+ 
+diff --git a/docs/design/P3E_TLS_TCP_TRANSPORT_DECISION.md b/docs/design/P3E_TLS_TCP_TRANSPORT_DECISION.md
+index 3a48332..6698b02 100644
+--- a/docs/design/P3E_TLS_TCP_TRANSPORT_DECISION.md
++++ b/docs/design/P3E_TLS_TCP_TRANSPORT_DECISION.md
+@@ -1,7 +1,7 @@
+ # OPEN-05 P3e：远程 syslog 的 TCP / TLS 传输判定
+ 
+ 日期：2026-12-08
+-状态：判定完成，未改代码。
++状态：TCP 已实现并取证；TLS 仍为 P1 立项项。
+ 
+ ## 一、现状
+ 
+@@ -51,3 +51,26 @@ TLS 比 TCP 代价高一个层级：
+ - 不把 TCP 做成常驻连接池；当前 `logd` 是短命 worker，每次启动一条连接，先保证正确性和可重试。
+ - 不在 32 位重复实现 TLS 1.2；32 位 TLS 依赖现有 `tls.c` 的替代方案，不把半成品接进 syslog。
+ - 不改 UDP 队列语义；TCP 成功/失败仍复用 `syslog.queue`，保持至少一次。
++
++## 六、TCP 落地结果（2026-12-08）
++
++P0 的 TCP 传输已按本文第二节的推荐口径实现，TLS 未动。
++
++- **协议**：RFC 6587 octet-counting，线上为 `<十进制字节数> <空格> <RFC5424 报文>`；长度只计报文本身，不含长度头和空格。
++- **连接形态**：每条事件一条短 TCP 连接，发一帧后发 FIN 并立即回收连接槽，不做连接复用、不保留 TIME_WAIT。
++- **源端口**：为避免短连接立即释放后，上一条连接的迟到 FIN-ACK 命中同四元组的新连接，源端口在 `5514..5545` 轮转；首条仍是 5514。
++- **syscall**：新增 `SYS_SYSLOG_TCP_SEND(241)`，参数与 240 完全一致（buf、len、dest_ip、dest_port）；`SYS_MAX=242`。32 位 `sys_syslog_tcp_send()` 走 `tcp_connect/tcp_send/tcp_release`，64 位 `wrap_syslog_tcp_send()` 直接走 `tcp64_connect/tcp64_send/tcp64_release`。
++- **配置**：`syslog.conf` 兼容旧格式 `a.b.c.d port`，第三段可选 `tcp`/`udp`，缺省 udp；非法第三段整体判配置无效。
++- **队列**：队列记录仍只存 RFC5424 报文，不存协议；重试时按当前配置选 240/241，语义仍是至少一次。
++- **测试端**：`tools/net_sim.py` 在 514 端口增加 TCP SYN/SYN-ACK/ACK、octet-count 分帧、数据 ACK、FIN/FIN-ACK，载荷写 `/tmp/net_sim_syslog_tcp.log`。
++
++同时修复了 32 位 `tcp_send()` 的两个既有缺陷：窗口判断改用 `send_buffer_len`（原 `seq_num - ack_num` 在握手后跨序号空间，首包必被误判超窗）；`tcp_send_packet()` 失败时回滚 `send_buffer_len` 并返回 -1，不再把本地入缓冲当成远端已收。
++
++验证结果：
++
++- 32 位终版（`5514`）：`remote=1/0 queue=0/0/0/0`，采集端收到 `5514->514 len=131` 与 FIN；盘上 `.cursor=600`，配置为 `192.168.1.1 514 tcp`。
++- 32 位旧两段配置回归：不带 TCP 宏构建，`remote=1/0`，采集端收到 UDP `5514->514`，说明缺省 udp 未回归。
++- 64 位终版（轮转源端口）：23 条事件全部 TCP 到达，首条 `5514`、末条 `5536`；串口 `remote=16/0` + `remote=7/0`、`queue=0/0/0/0`，盘上 `.cursor=23`。
++- 32 位发布构建 rc=0、`smoke32.sh` PASS（`ktest_result=PASS`、`fail_suites=0`、`fail_cases=0`、`skip_cases=0`）；`check_docs.py` 0/0、`gen_syscall_doc.py --check` PASS。
++
++仍未关闭：TCP 没有应用层确认/去重键，依赖 TCP 与本地队列；TLS 仍按第三节保持 P1 立项；P3c 常驻 logd 仍按 P2 延后。
+diff --git a/docs/planning/NEXT_ACTIONS_2026-12-03.md b/docs/planning/NEXT_ACTIONS_2026-12-03.md
+index cd63a02..c98b1a7 100644
+--- a/docs/planning/NEXT_ACTIONS_2026-12-03.md
++++ b/docs/planning/NEXT_ACTIONS_2026-12-03.md
+@@ -78,7 +78,7 @@ source_of_truth: docs/status/OPEN_BUGS.md, docs/planning/P1_ROUTE_2026-12-02.md
+ 3. **SEC-02 / SB-25**：clone 跨核共享页表、每核运行队列、迁移/负载均衡仍是方案；先做跨核 clone 最小闭环，再做压力。
+ 4. **64 位 KUnit 入闸**：✅ 2026-12-05 已完成。`ktest` 接入 `gate64`，syscall 10 / fs 7 / time & timer 13 / socket 3，加共享 15 共 48；最终镜像连续 3 次完整 `GATE64: PASS`。同轮修复 IDE PIO 完成判据与 ext2 写失败传播，swap 单探针 30/30 PASS。证据 `docs/status/evidence-kunit64-2026-12-05/`。
+ 5. **OPEN-06 服务监督**：`heartbeat` 已把 `kbeat` 内核线程纳入服务表并做进程槽存活检测，`audio` 在 AC97、`network` 在 e1000/RTL8139、`gui` 在桌面事件循环启动后升级为 healthy（缺失仍 STUB）；2026-12-06 用户态返回现场已按核拆分，SMP2 下 AP `resident` 与 BSP `logd` 并发通过；同日 `residentd` 已收敛为真实用户态 daemon（`SERVICE_TYPE_DAEMON`、late boot、`stub=0`），SMP2 单次 `start/stop/status` 与桌面并发通过，SMP1 明确 `-3` 拒绝（`docs/status/evidence-open06-residentd-2026-12-06/`）。边界：同 boot 重启已修复（新地址空间跳过跨核 shootdown + `sys_sleep` kill 检查 + stop 等槽位释放，连续 5 次 start/stop/restart/stop PASS，`docs/status/evidence-open06-resident-restart-2026-12-06/`）；崩溃自动恢复已打通（用户 ELF 退出后线程自摘、预桌面 shell 空闲跑监督、`restart_on_failure=1`，recover 3/3、lifecycle 3/3 PASS，`docs/status/evidence-open06-resident-recovery-2026-12-06/`）；SMP2 late boot 自动启动已打通（`SERVICE_START_BOOT_LATE` + 空闲监督首次轮询，autostart 3/3，`docs/status/evidence-open06-resident-autostart-2026-12-06/`），SMP1 保持 inactive；2026-12-06 启停策略已持久化到 `/cfg/services.conf`，residentd 禁用/启用跨重启、BOOT 服务及依赖者停启、损坏配置回退默认均已验证（`persist`/`corrupt`/`bootsvc` PASS，`docs/status/evidence-open06-services-config-2026-12-06/`）；2026-12-06 `service disable` 已从只改持久化字段补成立即停当前 active 实例及依赖者（`disable-live` PASS，`docs/status/evidence-open06-service-disable-2026-12-06/`）；2026-12-06 文件请求/响应数据链路已打通（`/data/resident.in` -> `/data/resident.out`，`ping`/`status`/`events`/`echo`，同 boot restart 与 QEMU reset 后 P3 日志保留，`resident_data_probe.py` PASS，`docs/status/evidence-open06-resident-data-2026-12-06/`），并定位修复 AP per-CPU 16KB 内核栈溢出到 `pmm64` 的根因（扩到 64KB）；2026-12-06 继续补底层语义：`SYS_LSEEK SEEK_END` 对 ext2 返回真实 `i_size`，`SYS_RENAME` 接 `ext2_64_rename`，residentd 日志 8192B 轮转为 `residentd.log.1`，`meminfo` 页数按 4096 换算；`resident_data_probe.py` 连续 3 次 PASS（`log=1733 old=8211`），`logfill` 单行失败补整行重写最多 3 次后连续 8 次 `fail=0`；2026-12-06 数据探针就绪改为 `service list` + 实际 ping，并去掉 residentd 逐请求串口打印；之后又定位到 `read_request()` 在 `SYS_READ<=0` 时无条件 unlink 会吞请求，改为读失败保留请求、响应等待放宽到 15s，并给 `ext2_64_stat_ino` 补事务锁；run71–run80 连续 10 次 PASS（每次初始 `logstat log=215 old=-1`、`logfill:120 fail=0 err=0`、轮转后 `log=1733 old=8211`），`lifecycle`/`gate64`/`gate_p15`/32 位 `make -B -j4`/`check_docs` 本轮全 PASS（`docs/status/evidence-open06-resident-probe-harden-2026-12-06/`）；边界：文件轮询最小 IPC，`SEEK_END` 仅 ext2、rename 不更新 VFS 内存树、轮转仅一代 `.1` 且 rename 失败丢弃当前日志，仍无 fsync/并发/认证；`parent_pid=0` 的孤儿 ZOMBIE 已由同核调度/监督空闲路径回收（stress 40/40×2，pid 5..45 未耗尽，`docs/status/evidence-open06-resident-reap-2026-12-06/`），fork 子进程僵尸仍走 waitpid；CPU 密集不 sleep 的用户 daemon 仍依赖用户态 IRQ 截获，fork/clone/信号、>2 CPU 压力仍未验证；wifi/bt 无硬件前保持空壳。
+-6. **OPEN-05 事件日志**：32 位 logd 已完成（`SYS_EVENT_LOG_PULL` 4 参数 + `logd32.elf` 流式追加 + 启动清游标，连续 3 次带盘 PASS，同盘二次启动无漏事件）。2026-12-06 补 32 位周期节拍：shell/键盘空闲路径按 PIT 秒每 6s `hepu_exec` 一次 `logd32.elf`，仅 ext2 已挂载时执行；60s 观测 8 次、180s 观测 28 次，无进程槽耗尽。掉电/截断尾部：worker 追加前检查日志最后字节，半行补 `\n`，QEMU 预置无换行尾实测 `repair=1`、旧尾与新 `# boot` 头分行。2026-12-06 补容量淘汰缺口：32 位 syscall 新增 `cmd=2` oldest/newest 查询，`logd32` 在游标落后超过 256 条时写 `# lost <n> seq <a>-<b> newest <c>`，再把游标抬到 oldest-1 从仍可读条目继续；`logd-gap` 探针实测 `# lost 341 seq 2-342 newest 598`、256 条 343..598、`.cursor=598`，带盘 60s 冒烟 PASS。2026-12-07 补 fsync 屏障：新增 `SYS_FSYNC(234)`/`vfs_fsync()`，`logd32` 每批 append 关闭 fd 前刷 ext2 脏块缓存，再推进 `.cursor`；发布构建 180s 带盘实测 `.cursor=298`、日志 257 行 19,095 字节、单次 `# boot`，探针 `logd-gap` 仍 `lost=341`、`.cursor=598`。同日补日志尾部游标恢复：`.cursor` 落后于当日日志最后一条 seq 时先扫尾部抬游标，正常 boot 探针 `recover=298 consumed=0`、gap 探针 `recover=598 consumed=1 bytes=72`、`.cursor=599`；发布 180s 仍 `after=298 recover=0`。同日补 32 位远程 syslog：`logd32` 读 `/var/log/hepu/syslog.conf`，每条事件经 `SYS_SYSLOG_SEND(240)` 发 UDP；QEMU socket + net_sim 实测 `remote=1/0`、采集端收到 `<14>00000600 ...`。2026-12-07 补 64 位远程 syslog：64 位 `logd` 读同一配置，经 `wrap_syslog_send`/`udp64_send`/e1000 发 UDP，串口 `remote=1/0`、采集端 `5514->514 <14>00000023 ...`、盘上 `.cursor=23`、配置与日志均落盘；32 位改 240 后复测仍 `remote=1/0`、`.cursor=600`。同日补 64 位 logd 尾部保护：启动无条件清 `.cursor`、`SYS_FSYNC(234)` 接线、`O_TRUNC` 先删旧 inode、日志尾部游标恢复；正常 `read=0 recover=0 remote=1/0`，恢复探针 `read=1 recover=600 consumed=0`，截断探针 `.cursor=21` 仅 2 字节；`GATE64: PASS`。2026-12-08 补 64 位两阶段日志提交：`tmp` 写完 `fsync`，`current -> .old`、`tmp -> current`、删 `.old`；启动先 `atomic_log_recover()`，current 缺失时从 `.old`/`.tmp` 恢复完整副本。`logd-atomic`/`logd-atomic-tmp` 均 `recover=600 consumed=0`，盘上 current 98 B、旧路径清空；正常 1352 B、`.cursor=16`。桌面改为每 6s 无条件执行，空轮静默、失败非 0 下一周期重试；32s 桌面实测 6 次 tick。修正非共享 `ext2_find_in_dir` 跳过 `inode==0`。`GATE64: PASS`、32 位 `make -B -j4`、远程 syslog `remote=1/0`、`check_docs 0/0`、`SYSCALL_ABI PASS`，证据 `docs/status/evidence-open05-logd64-atomic-2026-12-08/`。2026-12-08 补 32/64 位远程 syslog RFC5424 头：`<PRI>1 TIMESTAMP hepu-os logd/logd32 - - - MSG`，TIMESTAMP 取 RTC 本地时间、`+08:00`，无时间时写 `-`；64 位采集端收到 `<14>1 2026-12-08T00:34:55+08:00 ...`，32 位 `-rtc base=localtime` 收到 `<14>1 2026-12-08T00:37:56+08:00 ...`，两端 `remote=1/0`、本地落盘不变，证据 `docs/status/evidence-open05-rfc5424-2026-12-08/`。2026-12-08 补事件墙钟 ABI：`event_log_entry_t` 末尾加 `wall_date`/`wall_time`（32 位 192 B、64 位 200 B），RTC 平台钩子在追加时盖章；`logd`/`logd32` 按条目日期分组写文件，跨午夜不再整批归启动日。64 位 `logd-wall` 夹具两文件 72 B/99 B、`.cursor=24`，32 位盘上夹具 `20261207.log` 73 B 与 `20261208.log` 分开；日志路径统一为 `YYYYMMDD.log`，P1 探针同步到新路径，旧格式历史文件不续写。2026-12-08 补远程失败持久队列：32/64 位失败报文写 `/var/log/hepu/syslog.queue`，下次启动重试，成功删除、失败保留，8 KB 上限、至少一次语义；64 位入队 `queue=0/0/1/0`、二次启动出队 `queue=1/0/0/0`，32 位预置队列 `queue=1/0/0/0`。2026-12-08 补 1024 条增量历史环：热环仍 256 条，`event_log_pull_after()` 从历史环补齐；32 位 gap 探针清环灌 300 条、游标 `oldest-1`，实测 `consumed=300 lost=0`、盘上 seq 299..598 无 `# lost`；64 位连续 20 轮 logd 落盘 300 条 seq 23..322 无 `# lost`。历史环溢出后仍写 `# lost`，保留上限 1024 条。证据 `docs/status/evidence-open05-wallclock-2026-12-08/`、`docs/status/evidence-open05-syslog-queue-2026-12-08/`、`docs/status/evidence-open05-history-2026-12-08/`。剩余常驻 daemon/崩溃恢复、事务原子性（fsync 已补，append+cursor 仍非单事务；尾部恢复把重复窗口缩到最后一批）、缺口后的历史恢复，远程 syslog 的持久重试队列已补，队列损坏已隔离，剩 TLS/TCP 与 P3c 形态。证据 `docs/status/evidence-open05-logd32-tick-2026-12-06/`、`docs/status/evidence-open05-logd32-gap-2026-12-06/`、`docs/status/evidence-open05-logd32-fsync-2026-12-07/`、`docs/status/evidence-open05-logd32-recover-2026-12-07/`、`docs/status/evidence-open05-logd32-syslog-2026-12-07/`、`docs/status/evidence-open05-syslog64-2026-12-07/`、`docs/status/evidence-open05-logd64-tail-2026-12-07/`。2026-12-08 补 64 位队列两阶段提交：`syslog.queue` 复用 `write_log_atomic`，启动先 `atomic_log_recover`，入队/重写先写 `.tmp` 再改名，`.old/.tmp` 可恢复；无网入队 `queue=0/1/1/0`、重试 `queue=18/0/0/0` 后队列删除、注入 `.old` 恢复 2561 B，证据 `docs/status/evidence-open05-queue-atomic-2026-12-08/`。2026-12-08 补 32 位队列两阶段提交：`queue_atomic_recover`/`write_queue_atomic`，预置 `.old` 后首轮 `queue=2/0/0/0` 并删除队列；证据 `docs/status/evidence-open05-queue-atomic-2026-12-08/`。2026-12-08 修 32 位 ARP 等待：`kernel/net/ip.c` 不再依赖 PIT ticks，改为 300 轮固定忙等+收包泵；`-nic none` 下 `[IP] ARP timeout` 后 `logd32` 入队，`queue=0/0/1/0`、盘上 140 B 头 `00000131`，32 位“发送失败后入队”已独立取证。2026-12-08 补队列损坏隔离：32/64 `logd` 在长度头非法或尾部不足 9 字节时，把剩余原始字节追加到 `syslog.queue.bad`（16 KB 上限），主队列继续处理完整记录，状态加 `bad=<bytes>`；64 位 `queue=0/1/16/0 bad=6`、32 位 `queue=0/1/1/0 bad=6`，`.bad` 均为 6 B `BADBAD`。2026-12-08 P3c 常驻 logd 可行性判定：AP 唯一用户态现场已被 residentd 长期占用，不能同核再起第二个常驻 ELF；BSP 无抢占用户调度，常驻循环会冻结桌面。只保留“并入 residentd tick”或“等 OPEN-06 通用 daemon 调度”两条路线，见 `docs/design/P3C_RESIDENT_LOGD_DECISION.md`；未落地前保持 P3c 未完成，生产路径仍是 6 秒短命 worker。2026-12-08 P3e 传输判定：TCP 列为 P0（32/64 都有真实 `tcp_*` 基础，新增 `SYS_SYSLOG_TCP_SEND` + `tcp` 配置字段 + net_sim TCP 514），TLS 列为 P1 单独立项（64 位 `tls12_client` 未暴露用户 syscall，32 位只有非加密 `tls.c`），见 `docs/design/P3E_TLS_TCP_TRANSPORT_DECISION.md`。2026-12-08 补队列满策略：32/64 `logd` 在 8 KB 队列写不下时淘汰队首完整旧记录，按原 framing 追加到 `syslog.queue.drop`（16 KB 上限），再入新报文；空队列仍放不下时新报文直接写 `.drop` 并计 `queue_drop`；状态加 `evict=<n>`，`.drop`/`.bad` 共用两阶段 side append，不参与重放、不改变至少一次语义。32 位 8154 B 夹具实测 `queue=0/54/1/0 evict=1`、主队列 8143 B 首条 `OLD01`、`.drop` 151 B `OLD00`；64 位预置 8154 B + 无网 16 条启动事件实测 `queue=0/54/16/0 evict=15`、主队列 8174 B 首条 `OLD15`、`.drop` 2265 B 从 `OLD00` 起 15 条；证据 `docs/status/evidence-open05-queue-full-2026-12-08/`。2026-12-08 补跨午夜游标补扫：`prev_date()` 处理月末/年末/闰年，`logd`/`logd32` 在当天日志缺失或尾部低于游标时补扫前一天 `YYYYMMDD.log`，取较大值；`after==0` 不补扫，避免新 boot 被旧日志跳过；恢复值大于旧游标时立即写 `.cursor`，即使无新事件。32 位夹具游标 800 + 前一天 seq900、当天日志缺失，实测 `from=900 after=900 recover=900`、盘上 `.cursor=900`；64 位自动 logd `read=800 recover=900`、`.cursor=900`；证据 `docs/status/evidence-open05-crossday-2026-12-08/`。
++6. **OPEN-05 事件日志**：32 位 logd 已完成（`SYS_EVENT_LOG_PULL` 4 参数 + `logd32.elf` 流式追加 + 启动清游标，连续 3 次带盘 PASS，同盘二次启动无漏事件）。2026-12-06 补 32 位周期节拍：shell/键盘空闲路径按 PIT 秒每 6s `hepu_exec` 一次 `logd32.elf`，仅 ext2 已挂载时执行；60s 观测 8 次、180s 观测 28 次，无进程槽耗尽。掉电/截断尾部：worker 追加前检查日志最后字节，半行补 `\n`，QEMU 预置无换行尾实测 `repair=1`、旧尾与新 `# boot` 头分行。2026-12-06 补容量淘汰缺口：32 位 syscall 新增 `cmd=2` oldest/newest 查询，`logd32` 在游标落后超过 256 条时写 `# lost <n> seq <a>-<b> newest <c>`，再把游标抬到 oldest-1 从仍可读条目继续；`logd-gap` 探针实测 `# lost 341 seq 2-342 newest 598`、256 条 343..598、`.cursor=598`，带盘 60s 冒烟 PASS。2026-12-07 补 fsync 屏障：新增 `SYS_FSYNC(234)`/`vfs_fsync()`，`logd32` 每批 append 关闭 fd 前刷 ext2 脏块缓存，再推进 `.cursor`；发布构建 180s 带盘实测 `.cursor=298`、日志 257 行 19,095 字节、单次 `# boot`，探针 `logd-gap` 仍 `lost=341`、`.cursor=598`。同日补日志尾部游标恢复：`.cursor` 落后于当日日志最后一条 seq 时先扫尾部抬游标，正常 boot 探针 `recover=298 consumed=0`、gap 探针 `recover=598 consumed=1 bytes=72`、`.cursor=599`；发布 180s 仍 `after=298 recover=0`。同日补 32 位远程 syslog：`logd32` 读 `/var/log/hepu/syslog.conf`，每条事件经 `SYS_SYSLOG_SEND(240)` 发 UDP；QEMU socket + net_sim 实测 `remote=1/0`、采集端收到 `<14>00000600 ...`。2026-12-07 补 64 位远程 syslog：64 位 `logd` 读同一配置，经 `wrap_syslog_send`/`udp64_send`/e1000 发 UDP，串口 `remote=1/0`、采集端 `5514->514 <14>00000023 ...`、盘上 `.cursor=23`、配置与日志均落盘；32 位改 240 后复测仍 `remote=1/0`、`.cursor=600`。同日补 64 位 logd 尾部保护：启动无条件清 `.cursor`、`SYS_FSYNC(234)` 接线、`O_TRUNC` 先删旧 inode、日志尾部游标恢复；正常 `read=0 recover=0 remote=1/0`，恢复探针 `read=1 recover=600 consumed=0`，截断探针 `.cursor=21` 仅 2 字节；`GATE64: PASS`。2026-12-08 补 64 位两阶段日志提交：`tmp` 写完 `fsync`，`current -> .old`、`tmp -> current`、删 `.old`；启动先 `atomic_log_recover()`，current 缺失时从 `.old`/`.tmp` 恢复完整副本。`logd-atomic`/`logd-atomic-tmp` 均 `recover=600 consumed=0`，盘上 current 98 B、旧路径清空；正常 1352 B、`.cursor=16`。桌面改为每 6s 无条件执行，空轮静默、失败非 0 下一周期重试；32s 桌面实测 6 次 tick。修正非共享 `ext2_find_in_dir` 跳过 `inode==0`。`GATE64: PASS`、32 位 `make -B -j4`、远程 syslog `remote=1/0`、`check_docs 0/0`、`SYSCALL_ABI PASS`，证据 `docs/status/evidence-open05-logd64-atomic-2026-12-08/`。2026-12-08 补 32/64 位远程 syslog RFC5424 头：`<PRI>1 TIMESTAMP hepu-os logd/logd32 - - - MSG`，TIMESTAMP 取 RTC 本地时间、`+08:00`，无时间时写 `-`；64 位采集端收到 `<14>1 2026-12-08T00:34:55+08:00 ...`，32 位 `-rtc base=localtime` 收到 `<14>1 2026-12-08T00:37:56+08:00 ...`，两端 `remote=1/0`、本地落盘不变，证据 `docs/status/evidence-open05-rfc5424-2026-12-08/`。2026-12-08 补事件墙钟 ABI：`event_log_entry_t` 末尾加 `wall_date`/`wall_time`（32 位 192 B、64 位 200 B），RTC 平台钩子在追加时盖章；`logd`/`logd32` 按条目日期分组写文件，跨午夜不再整批归启动日。64 位 `logd-wall` 夹具两文件 72 B/99 B、`.cursor=24`，32 位盘上夹具 `20261207.log` 73 B 与 `20261208.log` 分开；日志路径统一为 `YYYYMMDD.log`，P1 探针同步到新路径，旧格式历史文件不续写。2026-12-08 补远程失败持久队列：32/64 位失败报文写 `/var/log/hepu/syslog.queue`，下次启动重试，成功删除、失败保留，8 KB 上限、至少一次语义；64 位入队 `queue=0/0/1/0`、二次启动出队 `queue=1/0/0/0`，32 位预置队列 `queue=1/0/0/0`。2026-12-08 补 1024 条增量历史环：热环仍 256 条，`event_log_pull_after()` 从历史环补齐；32 位 gap 探针清环灌 300 条、游标 `oldest-1`，实测 `consumed=300 lost=0`、盘上 seq 299..598 无 `# lost`；64 位连续 20 轮 logd 落盘 300 条 seq 23..322 无 `# lost`。历史环溢出后仍写 `# lost`，保留上限 1024 条。证据 `docs/status/evidence-open05-wallclock-2026-12-08/`、`docs/status/evidence-open05-syslog-queue-2026-12-08/`、`docs/status/evidence-open05-history-2026-12-08/`。剩余常驻 daemon/崩溃恢复、事务原子性（fsync 已补，append+cursor 仍非单事务；尾部恢复把重复窗口缩到最后一批）、缺口后的历史恢复，远程 syslog 的持久重试队列已补，队列损坏已隔离，剩 TLS/TCP 与 P3c 形态。证据 `docs/status/evidence-open05-logd32-tick-2026-12-06/`、`docs/status/evidence-open05-logd32-gap-2026-12-06/`、`docs/status/evidence-open05-logd32-fsync-2026-12-07/`、`docs/status/evidence-open05-logd32-recover-2026-12-07/`、`docs/status/evidence-open05-logd32-syslog-2026-12-07/`、`docs/status/evidence-open05-syslog64-2026-12-07/`、`docs/status/evidence-open05-logd64-tail-2026-12-07/`。2026-12-08 补 64 位队列两阶段提交：`syslog.queue` 复用 `write_log_atomic`，启动先 `atomic_log_recover`，入队/重写先写 `.tmp` 再改名，`.old/.tmp` 可恢复；无网入队 `queue=0/1/1/0`、重试 `queue=18/0/0/0` 后队列删除、注入 `.old` 恢复 2561 B，证据 `docs/status/evidence-open05-queue-atomic-2026-12-08/`。2026-12-08 补 32 位队列两阶段提交：`queue_atomic_recover`/`write_queue_atomic`，预置 `.old` 后首轮 `queue=2/0/0/0` 并删除队列；证据 `docs/status/evidence-open05-queue-atomic-2026-12-08/`。2026-12-08 修 32 位 ARP 等待：`kernel/net/ip.c` 不再依赖 PIT ticks，改为 300 轮固定忙等+收包泵；`-nic none` 下 `[IP] ARP timeout` 后 `logd32` 入队，`queue=0/0/1/0`、盘上 140 B 头 `00000131`，32 位“发送失败后入队”已独立取证。2026-12-08 补队列损坏隔离：32/64 `logd` 在长度头非法或尾部不足 9 字节时，把剩余原始字节追加到 `syslog.queue.bad`（16 KB 上限），主队列继续处理完整记录，状态加 `bad=<bytes>`；64 位 `queue=0/1/16/0 bad=6`、32 位 `queue=0/1/1/0 bad=6`，`.bad` 均为 6 B `BADBAD`。2026-12-08 P3c 常驻 logd 可行性判定：AP 唯一用户态现场已被 residentd 长期占用，不能同核再起第二个常驻 ELF；BSP 无抢占用户调度，常驻循环会冻结桌面。只保留“并入 residentd tick”或“等 OPEN-06 通用 daemon 调度”两条路线，见 `docs/design/P3C_RESIDENT_LOGD_DECISION.md`；未落地前保持 P3c 未完成，生产路径仍是 6 秒短命 worker。2026-12-08 P3e 传输判定：TCP 列为 P0（32/64 都有真实 `tcp_*` 基础，新增 `SYS_SYSLOG_TCP_SEND` + `tcp` 配置字段 + net_sim TCP 514），TLS 列为 P1 单独立项（64 位 `tls12_client` 未暴露用户 syscall，32 位只有非加密 `tls.c`），见 `docs/design/P3E_TLS_TCP_TRANSPORT_DECISION.md`。2026-12-08 补队列满策略：32/64 `logd` 在 8 KB 队列写不下时淘汰队首完整旧记录，按原 framing 追加到 `syslog.queue.drop`（16 KB 上限），再入新报文；空队列仍放不下时新报文直接写 `.drop` 并计 `queue_drop`；状态加 `evict=<n>`，`.drop`/`.bad` 共用两阶段 side append，不参与重放、不改变至少一次语义。32 位 8154 B 夹具实测 `queue=0/54/1/0 evict=1`、主队列 8143 B 首条 `OLD01`、`.drop` 151 B `OLD00`；64 位预置 8154 B + 无网 16 条启动事件实测 `queue=0/54/16/0 evict=15`、主队列 8174 B 首条 `OLD15`、`.drop` 2265 B 从 `OLD00` 起 15 条；证据 `docs/status/evidence-open05-queue-full-2026-12-08/`。2026-12-08 补跨午夜游标补扫：`prev_date()` 处理月末/年末/闰年，`logd`/`logd32` 在当天日志缺失或尾部低于游标时补扫前一天 `YYYYMMDD.log`，取较大值；`after==0` 不补扫，避免新 boot 被旧日志跳过；恢复值大于旧游标时立即写 `.cursor`，即使无新事件。32 位夹具游标 800 + 前一天 seq900、当天日志缺失，实测 `from=900 after=900 recover=900`、盘上 `.cursor=900`；64 位自动 logd `read=800 recover=900`、`.cursor=900`；证据 `docs/status/evidence-open05-crossday-2026-12-08/`。2026-12-08 补 TCP 远程 syslog：新增 `SYS_SYSLOG_TCP_SEND(241)`、`SYS_MAX=242`，`syslog.conf` 第三段可选 `tcp`/`udp`（缺省 udp），线上 RFC6587 octet-counting，每条事件一条短连接、FIN 后立即释放，源端口 `5514..5545` 轮转。32 位终版 `remote=1/0 queue=0/0/0/0`、采集端 `5514->514 len=131`、`.cursor=600`；旧两段配置 UDP 回归 `remote=1/0`；64 位终版 23 条全 TCP（`5514..5536`）、`remote=16/0`+`7/0`、`.cursor=23`；32 位发布构建与 `smoke32.sh` PASS。同时修 32 位 `tcp_send` 窗口误判与发送失败回滚。剩余远程传输项只剩 TLS（P1）与 P3c 常驻形态（P2）。证据 `docs/status/evidence-open05-tcp-syslog-2026-12-08/`。
+ 7. **OPEN-08 系统管理命令**：第二 ext2 实例挂载、64 位 busy 判定、内核内 mkfs（P4）已完成（2026-12-05，`docs/status/evidence-open08-multi-ext2-2026-12-05/`、`docs/status/evidence-open08-mkfs-2026-12-05/`）；64 位 `fsck --fix`、多用户/组模型两项仍保持“未实现明确报错”。
+ 8. **OPEN-02 USB 写路径**：写中途掉电/部分写原子性、e2fsck 文件级一致性、STALL/NAK 注入、真机 U 盘；需要掉电夹具，不能只靠读路径通过就关闭。
+ 
+diff --git a/docs/status/OPEN_BUGS.md b/docs/status/OPEN_BUGS.md
+index 87af559..6dfc0e1 100644
+--- a/docs/status/OPEN_BUGS.md
++++ b/docs/status/OPEN_BUGS.md
+@@ -68,7 +68,7 @@ source_of_truth: kernel/arch/x86_64/
+ |---|---|---|---|
+ | SYS-04b | **POSIX 长尾：7 项已接线（含只读/部分边界），3 项仍明确 ENOSYS** | 2026-12-03 已关闭 `link/readlink`（ext2_64 硬链接 + 快速符号链接）、`mlock`（逐页映射校验 + P1-4 每页 `PAGE_LOCKED` 锁定位，换出扫描跳过锁定页）、`madvise`（NORMAL/RANDOM/SEQUENTIAL/WILLNEED，DONTNEED 明确 EINVAL）、`sigprocmask`（进程屏蔽字 + fork 继承）、`prlimit64`（只读真实容量，写限制 EPERM）。2026-12-05 已接 `mremap`：原地收缩回收尾部页；增长必须带 `MREMAP_MAYMOVE`，先建新匿名区再逐页复制，权限沿用旧区第一页；`MREMAP_FIXED` 目标必须未映射。2026-12-05 已接 `sa_mask`：handler 期间叠加 `sa_mask` 与当前信号，帧内保存旧屏蔽字，`rt_sigreturn` 恢复。仍开放：`vfork/set_robust_list/rseq` 明确 ENOSYS；`readlink` 慢速链接未实现；`mlock` 仍无 `munlock`/每页锁计数 | 后续按真实使用场景补剩余三项；`mremap` 不保留文件关联、增长不做原地扩张、`MREMAP_DONTUNMAP` 未实现；P1-4 已用锁定位避免锁定页换出；`munlock` 与锁计数仍开放；不要用 `return 0` 冒充成功。证据 `docs/status/evidence-p1-sys04b-2026-12-03/`、`docs/status/evidence-sys04b-mremap-2026-12-05/` 与 `docs/status/evidence-sys04b-sa-mask-2026-12-05/` 与 `docs/status/evidence-p1-4-swap-2026-12-05/`，UP/SMP2 均 PASS、`GATE64: PASS` |
+ | OPEN-02 | **USB 写路径残余边界** | 32 位主路径、64 位步长抽样、全盘逐扇区读已闭环；**写中途掉电/部分写原子性、e2fsck 文件级一致性、STALL/NAK 注入恢复、真机 U 盘未测** | 保持“已读未写死”口径；需要掉电夹具与真机才能关闭；证据 `docs/status/evidence-open02-*-2026-11-27/` |
+-| OPEN-05 | **事件日志外围未闭环** | 64 位 logd 与 32 位 logd32 均已落地；32 位已验证 256 条全量追加、启动清游标、同盘二次启动无漏事件；32 位 6s 周期节拍已接（shell/键盘空闲按 PIT 秒 `hepu_exec` logd32，仅 ext2 就绪，60s 8 次/180s 28 次），掉电尾部半行补 `\n` 修复（预置无换行尾实测 `repair=1`）；2026-12-06 补容量淘汰缺口标记：32 位 `SYS_EVENT_LOG_PULL cmd=2` 回写环 oldest/newest，`logd32` 发现盘上游标落后超过 256 条时先写 `# lost <n> seq <a>-<b> newest <c>`，再从仍可读的最旧条目继续，探针 `logd-gap` 实测 `lost=341`、日志 `# lost 341 seq 2-342 newest 598` 后接 256 条 343..598、`.cursor=598`；2026-12-07 补日志尾部游标恢复：`logd32` 读完 `.cursor` 后扫描当日日志尾部，若最后一条事件 seq 大于游标则抬到该 seq，避免掉电后游标晚写把整批重复追加；正常 boot 探针 `cursor=1 newest=298` 恢复为 `from=298 consumed=0 recover=298`，gap 探针 `cursor=1 newest=598` 恢复为 `from=598 consumed=1 bytes=72 recover=598 after=599`、`.cursor=599`。2026-12-07 补 32 位远程 syslog：`logd32` 读取可选 `/var/log/hepu/syslog.conf`（格式 `a.b.c.d port`），每条事件用 `SYS_SYSLOG_SEND(240)` 发一条 UDP `<PRI>`+日志行；内核侧短命 `udp_socket/udp_sendto`，首条失败即关闭本轮远端发送，本地落盘不受影响；QEMU socket 后端 + `net_sim` 实测 `remote=1/0`，采集端收到 `5514->514 <14>00000600 ... remote syslog probe`。剩余常驻 daemon/崩溃恢复、事务原子性（fsync 屏障已补，append+cursor 仍非单事务；尾部恢复把重复窗口缩到最后一批，仍非单事务）、缺口后的历史恢复在 2026-12-08 补齐；远程 syslog 的持久重试队列在 2026-12-08 补齐；64 位 logd 已接同一 `/var/log/hepu/syslog.conf` 与 `SYS_SYSLOG_SEND(240)`，经 `udp64_send`/e1000 发 UDP，QEMU socket + `net_sim` 实测 `remote=1/0`、采集端收到 `5514->514 <14>00000023 ...`、盘上 `.cursor=23`。2026-12-07 补 64 位 logd 尾部保护：启动无条件清 `.cursor`；`SYS_FSYNC(234)` 接线（64 位写穿 + IDE FLUSH，幂等屏障）；`O_TRUNC` 先删旧 inode 再 create，避免短内容留旧尾；`recover_cursor_from_log` 从日志尾部抬游标；QEMU 正常 `read=0 recover=0 remote=1/0`，恢复探针 `read=1 recover=600 consumed=0`，截断探针 `.cursor=21` 仅 2 字节；`GATE64: PASS`。2026-12-08 补 64 位两阶段日志提交：`logd` 先写 `tmp` 并 `fsync`，再 `current -> .old`、`tmp -> current`、删 `.old`；启动先 `atomic_log_recover()`，current 缺失时从 `.old`/`.tmp` 恢复完整副本。探针 `logd-atomic`/`logd-atomic-tmp` 均 `recover=600 consumed=0`，盘上 current 98 B 为伪造副本、旧路径清空；正常提交 1352 B、`.cursor=16`。桌面触发改为每 6s 无条件执行，logd 空轮静默、失败非 0 下一周期自然重试；64 位桌面 32s 实测 6 次 tick。修正非共享 `ext2_find_in_dir` 跳过 `inode==0`。`GATE64: PASS`、32 位 `make -B -j4`、远程 syslog `remote=1/0`、`check_docs 0/0`、`SYSCALL_ABI PASS`；证据 `docs/status/evidence-open05-logd64-atomic-2026-12-08/`。2026-12-08 补 32/64 位远程 syslog RFC5424 头：`<PRI>1 TIMESTAMP hepu-os logd/logd32 - - - MSG`，TIMESTAMP 取 RTC 本地时间、`+08:00`，无时间时写 `-`；64 位采集端收到 `<14>1 2026-12-08T00:34:55+08:00 ...`，32 位 `-rtc base=localtime` 收到 `<14>1 2026-12-08T00:37:56+08:00 ...`，两端 `remote=1/0`、本地落盘不变；证据 `docs/status/evidence-open05-rfc5424-2026-12-08/`。2026-12-08 补事件墙钟 ABI：`event_log_entry_t` 末尾加 `wall_date`/`wall_time`（32 位 192 B、64 位 200 B），由 32/64 RTC 平台钩子在追加时盖章；`logd`/`logd32` 按条目日期分组写文件，跨午夜不再整批归启动日。64 位 `logd-wall` 夹具实测 `20261207.log` 72 B、`20261208.log` 99 B（# boot+第二条）、`.cursor=24`；32 位盘上夹具实测 `20261207.log` 73 B、`20261208.log` 独立；日志路径统一为 `YYYYMMDD.log`，P1 探针已同步到新路径，旧格式历史文件不续写。2026-12-08 补远程失败持久队列：32/64 位失败报文写 `/var/log/hepu/syslog.queue`，下次启动重试，成功删除、失败保留，8 KB 上限、至少一次语义；64 位实测入队 `queue=0/0/1/0`、二次启动出队 `queue=1/0/0/0`，32 位预置队列实测 `queue=1/0/0/0`。2026-12-08 补 1024 条增量历史环：热环仍 256 条，`event_log_pull_after()` 从历史环补齐；32 位 gap 探针清环灌 300 条、游标 `oldest-1`，实测 `consumed=300 lost=0`、盘上 seq 299..598 无 `# lost`；64 位连续 20 轮 logd 落盘 300 条 seq 23..322 无 `# lost`。历史环溢出后仍写 `# lost`，保留上限 1024 条。证据 `docs/status/evidence-open05-wallclock-2026-12-08/`、`docs/status/evidence-open05-syslog-queue-2026-12-08/`、`docs/status/evidence-open05-history-2026-12-08/`。2026-12-08 补 32/64 位队列两阶段提交：64 位复用 `write_log_atomic`，32 位新增 `write_queue_atomic`，启动先恢复 `.old/.tmp`，入队/重写先写 `.tmp` 再改名；64 位无网入队 `queue=0/1/1/0`、重试 `queue=18/0/0/0`、`.old` 恢复 2561 B；32 位预置 `.old` 后首轮 `queue=2/0/0/0`、队列删除。证据 `docs/status/evidence-open05-queue-atomic-2026-12-08/`。2026-12-08 修 32 位 ARP 等待：`kernel/net/ip.c` 不再依赖 PIT ticks，改为 300 轮固定忙等+收包泵；`-nic none` 下 `[IP] ARP timeout` 后 `logd32` 入队，`queue=0/0/1/0`、盘上 140 B 头 `00000131`，32 位“发送失败后入队”已独立取证。2026-12-08 补队列损坏隔离：32/64 `logd` 在长度头非法或尾部不足 9 字节时，把剩余原始字节追加到 `syslog.queue.bad`（16 KB 上限），主队列继续处理完整记录，状态加 `bad=<bytes>`；64 位 `queue=0/1/16/0 bad=6`、32 位 `queue=0/1/1/0 bad=6`，`.bad` 均为 6 B `BADBAD`。2026-12-08 P3c 常驻 logd 可行性判定：AP 唯一用户态现场已被 residentd 的 `hepu_exec` 长期占用，不能在同一 AP 再起第二个常驻 ELF；BSP 无抢占用户调度，常驻 while(1) 会冻结桌面。只保留“并入 residentd tick”或“等 OPEN-06 通用 daemon 调度”两条路线，详情见 `docs/design/P3C_RESIDENT_LOGD_DECISION.md`；未落地前不得标记 P3c 完成。2026-12-08 P3e 传输判定：TCP 在 32/64 都有真实 `tcp_*` 栈基础，可加 `SYS_SYSLOG_TCP_SEND` 与配置字段，列为 P0；TLS 仅 64 位内核内有 `tls12_client`，未暴露用户 syscall，32 位只有非加密 `tls.c`，列为 P1 单独立项，不并入本轮，详情见 `docs/design/P3E_TLS_TCP_TRANSPORT_DECISION.md`。2026-12-08 补队列满策略：32/64 `logd` 在 8 KB 队列写不下时淘汰队首完整旧记录，按原 framing 追加到 `syslog.queue.drop`（16 KB 上限），再入新报文；空队列仍放不下时新报文直接写 `.drop` 并计 `queue_drop`；状态加 `evict=<n>`，`.drop`/`.bad` 共用两阶段 side append，不参与重放、不改变至少一次语义。32 位 8154 B 夹具实测 `queue=0/54/1/0 evict=1`、主队列 8143 B 首条 `OLD01`、`.drop` 151 B `OLD00`；64 位预置 8154 B + 无网 16 条启动事件实测 `queue=0/54/16/0 evict=15`、主队列 8174 B 首条 `OLD15`、`.drop` 2265 B 从 `OLD00` 起 15 条；证据 `docs/status/evidence-open05-queue-full-2026-12-08/`。2026-12-08 补跨午夜游标补扫：`prev_date()` 处理月末/年末/闰年，`logd`/`logd32` 在当天日志缺失或尾部低于游标时补扫前一天 `YYYYMMDD.log`，取较大值；`after==0` 不补扫，避免新 boot 被旧日志跳过；恢复值大于旧游标时立即写 `.cursor`，即使无新事件。32 位夹具游标 800 + 前一天 seq900、当天日志缺失，实测 `from=900 after=900 recover=900`、盘上 `.cursor=900`；64 位自动 logd `read=800 recover=900`、`.cursor=900`；证据 `docs/status/evidence-open05-crossday-2026-12-08/`。 | 按残余项逐条排期；证据 `docs/status/evidence-open05-2026-11-26/`、`docs/status/evidence-open05-logd32-2026-12-06/`、`docs/status/evidence-open05-logd32-tick-2026-12-06/`、`docs/status/evidence-open05-logd32-gap-2026-12-06/`、`docs/status/evidence-open05-logd32-fsync-2026-12-07/`、`docs/status/evidence-open05-logd32-recover-2026-12-07/`、`docs/status/evidence-open05-logd32-syslog-2026-12-07/`、`docs/status/evidence-open05-syslog64-2026-12-07/`、`docs/status/evidence-open05-logd64-tail-2026-12-07/` |
++| OPEN-05 | **事件日志外围未闭环** | 64 位 logd 与 32 位 logd32 均已落地；32 位已验证 256 条全量追加、启动清游标、同盘二次启动无漏事件；32 位 6s 周期节拍已接（shell/键盘空闲按 PIT 秒 `hepu_exec` logd32，仅 ext2 就绪，60s 8 次/180s 28 次），掉电尾部半行补 `\n` 修复（预置无换行尾实测 `repair=1`）；2026-12-06 补容量淘汰缺口标记：32 位 `SYS_EVENT_LOG_PULL cmd=2` 回写环 oldest/newest，`logd32` 发现盘上游标落后超过 256 条时先写 `# lost <n> seq <a>-<b> newest <c>`，再从仍可读的最旧条目继续，探针 `logd-gap` 实测 `lost=341`、日志 `# lost 341 seq 2-342 newest 598` 后接 256 条 343..598、`.cursor=598`；2026-12-07 补日志尾部游标恢复：`logd32` 读完 `.cursor` 后扫描当日日志尾部，若最后一条事件 seq 大于游标则抬到该 seq，避免掉电后游标晚写把整批重复追加；正常 boot 探针 `cursor=1 newest=298` 恢复为 `from=298 consumed=0 recover=298`，gap 探针 `cursor=1 newest=598` 恢复为 `from=598 consumed=1 bytes=72 recover=598 after=599`、`.cursor=599`。2026-12-07 补 32 位远程 syslog：`logd32` 读取可选 `/var/log/hepu/syslog.conf`（格式 `a.b.c.d port`），每条事件用 `SYS_SYSLOG_SEND(240)` 发一条 UDP `<PRI>`+日志行；内核侧短命 `udp_socket/udp_sendto`，首条失败即关闭本轮远端发送，本地落盘不受影响；QEMU socket 后端 + `net_sim` 实测 `remote=1/0`，采集端收到 `5514->514 <14>00000600 ... remote syslog probe`。剩余常驻 daemon/崩溃恢复、事务原子性（fsync 屏障已补，append+cursor 仍非单事务；尾部恢复把重复窗口缩到最后一批，仍非单事务）、缺口后的历史恢复在 2026-12-08 补齐；远程 syslog 的持久重试队列在 2026-12-08 补齐；64 位 logd 已接同一 `/var/log/hepu/syslog.conf` 与 `SYS_SYSLOG_SEND(240)`，经 `udp64_send`/e1000 发 UDP，QEMU socket + `net_sim` 实测 `remote=1/0`、采集端收到 `5514->514 <14>00000023 ...`、盘上 `.cursor=23`。2026-12-07 补 64 位 logd 尾部保护：启动无条件清 `.cursor`；`SYS_FSYNC(234)` 接线（64 位写穿 + IDE FLUSH，幂等屏障）；`O_TRUNC` 先删旧 inode 再 create，避免短内容留旧尾；`recover_cursor_from_log` 从日志尾部抬游标；QEMU 正常 `read=0 recover=0 remote=1/0`，恢复探针 `read=1 recover=600 consumed=0`，截断探针 `.cursor=21` 仅 2 字节；`GATE64: PASS`。2026-12-08 补 64 位两阶段日志提交：`logd` 先写 `tmp` 并 `fsync`，再 `current -> .old`、`tmp -> current`、删 `.old`；启动先 `atomic_log_recover()`，current 缺失时从 `.old`/`.tmp` 恢复完整副本。探针 `logd-atomic`/`logd-atomic-tmp` 均 `recover=600 consumed=0`，盘上 current 98 B 为伪造副本、旧路径清空；正常提交 1352 B、`.cursor=16`。桌面触发改为每 6s 无条件执行，logd 空轮静默、失败非 0 下一周期自然重试；64 位桌面 32s 实测 6 次 tick。修正非共享 `ext2_find_in_dir` 跳过 `inode==0`。`GATE64: PASS`、32 位 `make -B -j4`、远程 syslog `remote=1/0`、`check_docs 0/0`、`SYSCALL_ABI PASS`；证据 `docs/status/evidence-open05-logd64-atomic-2026-12-08/`。2026-12-08 补 32/64 位远程 syslog RFC5424 头：`<PRI>1 TIMESTAMP hepu-os logd/logd32 - - - MSG`，TIMESTAMP 取 RTC 本地时间、`+08:00`，无时间时写 `-`；64 位采集端收到 `<14>1 2026-12-08T00:34:55+08:00 ...`，32 位 `-rtc base=localtime` 收到 `<14>1 2026-12-08T00:37:56+08:00 ...`，两端 `remote=1/0`、本地落盘不变；证据 `docs/status/evidence-open05-rfc5424-2026-12-08/`。2026-12-08 补事件墙钟 ABI：`event_log_entry_t` 末尾加 `wall_date`/`wall_time`（32 位 192 B、64 位 200 B），由 32/64 RTC 平台钩子在追加时盖章；`logd`/`logd32` 按条目日期分组写文件，跨午夜不再整批归启动日。64 位 `logd-wall` 夹具实测 `20261207.log` 72 B、`20261208.log` 99 B（# boot+第二条）、`.cursor=24`；32 位盘上夹具实测 `20261207.log` 73 B、`20261208.log` 独立；日志路径统一为 `YYYYMMDD.log`，P1 探针已同步到新路径，旧格式历史文件不续写。2026-12-08 补远程失败持久队列：32/64 位失败报文写 `/var/log/hepu/syslog.queue`，下次启动重试，成功删除、失败保留，8 KB 上限、至少一次语义；64 位实测入队 `queue=0/0/1/0`、二次启动出队 `queue=1/0/0/0`，32 位预置队列实测 `queue=1/0/0/0`。2026-12-08 补 1024 条增量历史环：热环仍 256 条，`event_log_pull_after()` 从历史环补齐；32 位 gap 探针清环灌 300 条、游标 `oldest-1`，实测 `consumed=300 lost=0`、盘上 seq 299..598 无 `# lost`；64 位连续 20 轮 logd 落盘 300 条 seq 23..322 无 `# lost`。历史环溢出后仍写 `# lost`，保留上限 1024 条。证据 `docs/status/evidence-open05-wallclock-2026-12-08/`、`docs/status/evidence-open05-syslog-queue-2026-12-08/`、`docs/status/evidence-open05-history-2026-12-08/`。2026-12-08 补 32/64 位队列两阶段提交：64 位复用 `write_log_atomic`，32 位新增 `write_queue_atomic`，启动先恢复 `.old/.tmp`，入队/重写先写 `.tmp` 再改名；64 位无网入队 `queue=0/1/1/0`、重试 `queue=18/0/0/0`、`.old` 恢复 2561 B；32 位预置 `.old` 后首轮 `queue=2/0/0/0`、队列删除。证据 `docs/status/evidence-open05-queue-atomic-2026-12-08/`。2026-12-08 修 32 位 ARP 等待：`kernel/net/ip.c` 不再依赖 PIT ticks，改为 300 轮固定忙等+收包泵；`-nic none` 下 `[IP] ARP timeout` 后 `logd32` 入队，`queue=0/0/1/0`、盘上 140 B 头 `00000131`，32 位“发送失败后入队”已独立取证。2026-12-08 补队列损坏隔离：32/64 `logd` 在长度头非法或尾部不足 9 字节时，把剩余原始字节追加到 `syslog.queue.bad`（16 KB 上限），主队列继续处理完整记录，状态加 `bad=<bytes>`；64 位 `queue=0/1/16/0 bad=6`、32 位 `queue=0/1/1/0 bad=6`，`.bad` 均为 6 B `BADBAD`。2026-12-08 P3c 常驻 logd 可行性判定：AP 唯一用户态现场已被 residentd 的 `hepu_exec` 长期占用，不能在同一 AP 再起第二个常驻 ELF；BSP 无抢占用户调度，常驻 while(1) 会冻结桌面。只保留“并入 residentd tick”或“等 OPEN-06 通用 daemon 调度”两条路线，详情见 `docs/design/P3C_RESIDENT_LOGD_DECISION.md`；未落地前不得标记 P3c 完成。2026-12-08 P3e 传输判定：TCP 在 32/64 都有真实 `tcp_*` 栈基础，可加 `SYS_SYSLOG_TCP_SEND` 与配置字段，列为 P0；TLS 仅 64 位内核内有 `tls12_client`，未暴露用户 syscall，32 位只有非加密 `tls.c`，列为 P1 单独立项，不并入本轮，详情见 `docs/design/P3E_TLS_TCP_TRANSPORT_DECISION.md`。2026-12-08 补队列满策略：32/64 `logd` 在 8 KB 队列写不下时淘汰队首完整旧记录，按原 framing 追加到 `syslog.queue.drop`（16 KB 上限），再入新报文；空队列仍放不下时新报文直接写 `.drop` 并计 `queue_drop`；状态加 `evict=<n>`，`.drop`/`.bad` 共用两阶段 side append，不参与重放、不改变至少一次语义。32 位 8154 B 夹具实测 `queue=0/54/1/0 evict=1`、主队列 8143 B 首条 `OLD01`、`.drop` 151 B `OLD00`；64 位预置 8154 B + 无网 16 条启动事件实测 `queue=0/54/16/0 evict=15`、主队列 8174 B 首条 `OLD15`、`.drop` 2265 B 从 `OLD00` 起 15 条；证据 `docs/status/evidence-open05-queue-full-2026-12-08/`。2026-12-08 补跨午夜游标补扫：`prev_date()` 处理月末/年末/闰年，`logd`/`logd32` 在当天日志缺失或尾部低于游标时补扫前一天 `YYYYMMDD.log`，取较大值；`after==0` 不补扫，避免新 boot 被旧日志跳过；恢复值大于旧游标时立即写 `.cursor`，即使无新事件。32 位夹具游标 800 + 前一天 seq900、当天日志缺失，实测 `from=900 after=900 recover=900`、盘上 `.cursor=900`；64 位自动 logd `read=800 recover=900`、`.cursor=900`；证据 `docs/status/evidence-open05-crossday-2026-12-08/`。2026-12-08 补 TCP 远程 syslog：新增 `SYS_SYSLOG_TCP_SEND(241)`、`SYS_MAX=242`，`syslog.conf` 第三段可选 `tcp`/`udp`（缺省 udp），线上 RFC6587 octet-counting，每条事件一条短连接、FIN 后立即释放，源端口 `5514..5545` 轮转。32 位终版 `remote=1/0 queue=0/0/0/0`、采集端 `5514->514 len=131`、`.cursor=600`；32 位旧两段配置回归 `remote=1/0`；64 位终版 23 条全 TCP（`5514..5536`）、`remote=16/0`+`7/0`、`.cursor=23`；32 位发布构建与 `smoke32.sh` PASS。同时修 32 位 `tcp_send` 窗口误判（改用 `send_buffer_len`）与发送失败回滚。证据 `docs/status/evidence-open05-tcp-syslog-2026-12-08/`。 | 按残余项逐条排期；证据 `docs/status/evidence-open05-2026-11-26/`、`docs/status/evidence-open05-logd32-2026-12-06/`、`docs/status/evidence-open05-logd32-tick-2026-12-06/`、`docs/status/evidence-open05-logd32-gap-2026-12-06/`、`docs/status/evidence-open05-logd32-fsync-2026-12-07/`、`docs/status/evidence-open05-logd32-recover-2026-12-07/`、`docs/status/evidence-open05-logd32-syslog-2026-12-07/`、`docs/status/evidence-open05-syslog64-2026-12-07/`、`docs/status/evidence-open05-logd64-tail-2026-12-07/` |
+ | OPEN-06 | **服务监督已接入首个真实用户态 daemon，具备最小崩溃自动恢复、late boot 自启、孤儿 ZOMBIE 回收与 `/cfg` 启停策略持久化，并已打通最小文件请求/响应数据链路** | `heartbeat`（`pid=1`）、`audio`（AC97）、`network`（e1000/RTL8139）、`gui`（桌面事件循环）均已按真实后端/线程升级 health；2026-12-06 用户态返回现场按核拆分，AP `resident` 与 BSP `logd` 并发通过；`residentd` 已注册为真实用户态 daemon（late boot、`stub=0`），SMP2 单次 `start/stop/status` 通过，stop 可跨核终止 AP 用户 PID，桌面下 logd 与 resident tick 并发；2026-12-06 同 boot 重启已修复（连续 5 次 start/stop/restart/stop PASS），崩溃自动恢复已打通（kill 用户进程后监督器退避重建，recover 3/3），SMP2 late boot 自动启动已打通（autostart 3/3，SMP1 保持 inactive），`parent_pid=0` 的孤儿 ZOMBIE 已由同核调度/监督空闲路径回收（stress 40/40×2，pid 5..45 未耗尽），`/cfg/services.conf` 启停策略持久化已打通（residentd 禁用/启用、BOOT 服务及依赖者停启、损坏配置回退默认，persist/corrupt/bootsvc PASS），`resident_data_probe.py` PASS（fresh/restart/reboot），2026-12-06 继续补 `SYS_LSEEK SEEK_END` 真实文件尾、`SYS_RENAME`、8192B 日志轮转与 `meminfo` 页数单位，`resident_data_probe.py` 连续 3 次 PASS（`log=1733 old=8211`），wifi/bluetooth 仍空壳 | 把 residentd 文件链路扩展为通用 IPC（并发/认证/fsync）；audio/network/gui 只验证后端启动，不验证数据链路/桌面冻结恢复；证据 `docs/status/evidence-open06-heartbeat-2026-12-05/`、`docs/status/evidence-open06-audio-2026-12-05/`、`docs/status/evidence-open06-network-2026-12-05/`、`docs/status/evidence-open06-gui-2026-12-06/`、`docs/status/evidence-open06-resident-2026-12-06/`、`docs/status/evidence-open06-percpu-2026-12-06/`、`docs/status/evidence-open06-residentd-2026-12-06/`、`docs/status/evidence-open06-resident-recovery-2026-12-06/`、`docs/status/evidence-open06-resident-autostart-2026-12-06/`、`docs/status/evidence-open06-resident-reap-2026-12-06/`、`docs/status/evidence-open06-services-config-2026-12-06/`、`docs/status/evidence-open06-resident-data-2026-12-06/`、`docs/status/evidence-open06-resident-lseek-rotate-2026-12-06/`、`docs/status/evidence-open06-2026-11-26/` |
+ | OPEN-07 | **布局卫生阶段 1 已完成** | `seccomp64.h` 已归位，布局审计 0 error；32 位历史契约头消费方、架构平行件等价性未复核 | 逐头复核消费方；等价性未证明前不合并；证据 `docs/status/evidence-layout-2026-11-26/` |
+ | OPEN-08 | **系统管理命令延期边界** | 第二 ext2 实例挂载、64 位 busy 判定、内核内 mkfs（P4）、64 位 `fsck --fix` 的 free 计数子集、多用户/组账户库已于 2026-12-05 完成；`fsck --fix` 的 inode/目录自动修复、图形登录/多会话切换未做 | 不伪造全量能力：fsck 只做安全子集，账户库未接登录；证据 `docs/status/evidence-open08-multi-ext2-2026-12-05/`、`docs/status/evidence-open08-mkfs-2026-12-05/`、`docs/status/evidence-open08-accounts-2026-12-05/`、`docs/status/evidence-p15-cfg-data-2026-12-05/`，原始边界 `docs/status/evidence-sysadmin-cmds-2026-11-26/` |
+diff --git a/kernel/arch/x86/logd32_tick.c b/kernel/arch/x86/logd32_tick.c
+index cee4eda..a7ccbb3 100644
+--- a/kernel/arch/x86/logd32_tick.c
++++ b/kernel/arch/x86/logd32_tick.c
+@@ -192,7 +192,11 @@ int logd32_syslog_probe(void)
+         return -1;
+     }
+     vfs_unlink("/var/log/hepu/syslog.conf");
++#ifdef HEPU_LOGD32_TCP_PROBE
++    const char conf[] = "192.168.1.1 514 tcp\n";
++#else
+     const char conf[] = "192.168.1.1 514\n";
++#endif
+     int cw = -1;
+     for (int i = 0; i < 3; i++) {
+         cw = ide_ext2_write_raw("/var/log/hepu", "syslog.conf", conf,
+@@ -206,7 +210,11 @@ int logd32_syslog_probe(void)
+     }
+     ide_ext2_sync();
+     event_log_emit(EVENT_INFO, "syslog", 1, "remote syslog probe");
+-    serial_puts(0x3F8, "[LOGD32-SYSLOG] config=192.168.1.1:514 newest=");
++    serial_puts(0x3F8, "[LOGD32-SYSLOG] config=192.168.1.1:514");
++#ifdef HEPU_LOGD32_TCP_PROBE
++    serial_puts(0x3F8, " tcp");
++#endif
++    serial_puts(0x3F8, " newest=");
+     serial_puthex(0x3F8, event_log_newest_seq());
+     serial_puts(0x3F8, "\n");
+     static const char *const argv[] = { "logd32.elf" };
+diff --git a/kernel/arch/x86/sys_net.c b/kernel/arch/x86/sys_net.c
+index e2dd2ed..aec65e8 100644
+--- a/kernel/arch/x86/sys_net.c
++++ b/kernel/arch/x86/sys_net.c
+@@ -9,6 +9,7 @@
+ #include "vga.h"
+ #include "string.h"
+ #include "process.h"
++#include "tcp.h"
+ 
+ u32 sys_socket(u32 domain, u32 type, u32 protocol, u32 arg4)
+ {
+@@ -169,3 +170,51 @@ u32 sys_syslog_send(u32 buf_ptr, u32 len, u32 dest_ip, u32 dest_port)
+     udp_close(sock);
+     return ret > 0 ? 0 : (u32)-1;
+ }
++
++/* OPEN-05: 32 位 logd32 -> 远程 syslog TCP 的极简发送入口。
++ * 参数同 240：a1=buf, a2=len, a3=dest_ip (host order), a4=dest_port。
++ * 线上使用 RFC6587 octet-counting：`<十进制长度> <RFC5424 报文>`。
++ * 每条报文一条短连接，发送后 FIN 并立即释放 fd，不做连接复用。 */
++u32 sys_syslog_tcp_send(u32 buf_ptr, u32 len, u32 dest_ip, u32 dest_port)
++{
++    if (!buf_ptr || len == 0 || len > 1024) return (u32)-1;
++    if (dest_ip == 0 || dest_port == 0 || dest_port > 65535) return (u32)-1;
++    extern int user_ptr_valid(const void *ptr, uint32_t size);
++    if (!user_ptr_valid((const void *)buf_ptr, len)) {
++        vga_printf("[SYSLOG-TCP] invalid user ptr 0x%x len %d\n", buf_ptr, len);
++        return (u32)-1;
++    }
++
++    /* 帧头最多 4 位十进制 + 1 个空格，报文上限 1024。 */
++    char frame[1030];
++    int p = 0;
++    char digits[12];
++    int dn = 0;
++    u32 v = len;
++    do {
++        digits[dn++] = (char)('0' + (v % 10u));
++        v /= 10u;
++    } while (v && dn < (int)sizeof(digits));
++    while (dn > 0) frame[p++] = digits[--dn];
++    frame[p++] = ' ';
++    memcpy(frame + p, (const void *)buf_ptr, len);
++    p += (int)len;
++
++    extern int tcp_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port);
++    extern int tcp_send(int fd, const uint8_t *data, uint32_t length);
++    extern int tcp_release(int fd);
++    /* 短连接立即释放 fd，但同四元组的迟到 FIN-ACK 可能命中下一条连接；
++     * 源端口在 5514..5545 轮转，避免上一条的尾包污染下一条。 */
++    static uint32_t src_seq = 0;
++    uint16_t src_port = (uint16_t)(5514u + (src_seq++ % 32u));
++    int fd = tcp_connect(dest_ip, (uint16_t)dest_port, src_port);
++    if (fd < 0) return (u32)-1;
++    hepu_tcp_state_t state = TCP_STATE_CLOSED;
++    if (tcp_get_state(fd, &state) != 0 || state != TCP_STATE_ESTABLISHED) {
++        tcp_release(fd);
++        return (u32)-1;
++    }
++    int sent = tcp_send(fd, (const uint8_t *)frame, (u32)p);
++    tcp_release(fd);
++    return sent == p ? 0 : (u32)-1;
++}
+diff --git a/kernel/arch/x86/syscall.c b/kernel/arch/x86/syscall.c
+index 40c77d4..6bfc12e 100644
+--- a/kernel/arch/x86/syscall.c
++++ b/kernel/arch/x86/syscall.c
+@@ -33,6 +33,7 @@ extern uint32_t sys_connect(uint32_t, uint32_t, uint32_t, uint32_t);
+ extern uint32_t sys_send(uint32_t, uint32_t, uint32_t, uint32_t);
+ extern uint32_t sys_recv(uint32_t, uint32_t, uint32_t, uint32_t);
+ extern uint32_t sys_syslog_send(uint32_t, uint32_t, uint32_t, uint32_t);
++extern uint32_t sys_syslog_tcp_send(uint32_t, uint32_t, uint32_t, uint32_t);
+ 
+ /* 赫普专属系统调用 */
+ extern uint32_t sys_hepu_info(uint32_t, uint32_t, uint32_t, uint32_t);
+@@ -254,7 +255,8 @@ static syscall_fn_t syscall_table[SYS_MAX] = {
+     [SYS_SERVICE_LOOKUP]   = sys_service_lookup,
+     [SYS_EVENT_LOG_PULL]   = sys_event_log_pull,   /* OPEN-05: 32 位事件环/日期 */
+     [SYS_FSYNC]            = sys_fsync,            /* OPEN-05: ext2 写回 */
+-    [SYS_SYSLOG_SEND]      = sys_syslog_send,      /* OPEN-05: 32/64 位远程 syslog（统一 240） */
++    [SYS_SYSLOG_SEND]      = sys_syslog_send,      /* OPEN-05: 32/64 位远程 syslog UDP（统一 240） */
++    [SYS_SYSLOG_TCP_SEND]  = sys_syslog_tcp_send,  /* OPEN-05: 远程 syslog TCP（241） */
+     [SYS_SET_PASSWORD]     = sys_set_password,
+     [SYS_VERIFY_PASSWORD]  = sys_verify_password,
+     [SYS_SWITCH_USER]      = sys_switch_user,
+diff --git a/kernel/arch/x86_64/net64_tcp.c b/kernel/arch/x86_64/net64_tcp.c
+index cb46bd0..699def7 100644
+--- a/kernel/arch/x86_64/net64_tcp.c
++++ b/kernel/arch/x86_64/net64_tcp.c
+@@ -491,6 +491,24 @@ int tcp64_close(int sock)
+     return r;
+ }
+ 
++/* 一次性短连接释放：已建立时先发 FIN，再立即回收连接槽。
++ * 不保留 TIME_WAIT；logd 每条事件一个短连接，不能占满 8 个槽。 */
++int tcp64_release(int sock)
++{
++    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
++    if (sock < 0 || sock >= TCP_MAX_CONNECTIONS || !tcp_conns[sock].used) {
++        spinlock_unlock_irqrestore(&g_tcp_lock, f);
++        return -1;
++    }
++    if (tcp_conns[sock].state == TCP_ESTABLISHED) {
++        tcp_send_packet(&tcp_conns[sock], TCP_FIN | TCP_ACK, NULL, 0);
++    }
++    tcp_conns[sock].used = 0;
++    tcp_conns[sock].state = TCP_CLOSED;
++    spinlock_unlock_irqrestore(&g_tcp_lock, f);
++    return 0;
++}
++
+ void tcp64_handle(const uint8_t *packet, int length, uint32_t src_ip, uint32_t dst_ip)
+ {
+     spinlock_lock(&g_tcp_lock);       /* 中断上下文：中断已关，plain lock */
+diff --git a/kernel/arch/x86_64/syscall64_full.c b/kernel/arch/x86_64/syscall64_full.c
+index 256b3e9..391ac26 100644
+--- a/kernel/arch/x86_64/syscall64_full.c
++++ b/kernel/arch/x86_64/syscall64_full.c
+@@ -157,6 +157,7 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
+ #define SYSCALL_EVENT_LOG_PULL     SYS_EVENT_LOG_PULL
+ /* OPEN-05: 64 位远程 syslog 单发原语。240 号避开本文件已占用的 209（umask）。 */
+ #define SYSCALL_SYSLOG_SEND        SYS_SYSLOG_SEND
++#define SYSCALL_SYSLOG_TCP_SEND    SYS_SYSLOG_TCP_SEND
+ 
+ /* ---- wait4/creations ---- */
+ #define SYSCALL_WAIT4       SYS_WAIT4
+@@ -3902,6 +3903,59 @@ static int64_t wrap_syslog_send(int64_t a1, int64_t a2, int64_t a3, int64_t a4,
+     return rc > 0 ? 0 : -1;
+ }
+ 
++/* OPEN-05: 64 位 logd 的 TCP syslog 发送。240 的 TCP 版，参数完全一致。
++ * 线上 RFC6587 octet-counting：`<十进制长度> <RFC5424 报文>`。
++ * 连接建立后只发一帧，随即 FIN 并释放 fd；不隐藏连接超时。 */
++static int64_t wrap_syslog_tcp_send(int64_t a1, int64_t a2, int64_t a3, int64_t a4,
++                                    int64_t a5, int64_t a6)
++{
++    (void)a5; (void)a6;
++    extern int tcp64_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port);
++    extern int tcp64_get_state(int sock);
++    extern int tcp64_send(int sock, const uint8_t *data, int length);
++    extern int tcp64_release(int sock);
++    extern void net64_poll(void);
++    extern uint64_t pit64_get_ms(void);
++    uint8_t msg[1024];
++    uint8_t frame[1030];
++    if (a1 <= 0 || a2 <= 0 || a2 > 1024 || a3 <= 0 || a4 <= 0 || a4 > 65535) return -1;
++    if (!hepu_is_user_address((uintptr_t)a1, (size_t)a2)) return -1;
++    if (copy_from_user(msg, (const void *)(uintptr_t)a1, (size_t)a2) != 0) return -1;
++
++    /* 短连接立即释放 fd，同四元组的迟到 FIN-ACK 可能命中下一条；
++     * 源端口在 5514..5545 轮转，避免尾包污染。 */
++    static uint32_t src_seq = 0;
++    uint16_t src_port = (uint16_t)(5514u + (src_seq++ % 32u));
++    int fd = tcp64_connect((uint32_t)a3, (uint16_t)a4, src_port);
++    if (fd < 0) return -1;
++    uint64_t start = pit64_get_ms();
++    /* SYN-ACK 由网卡中断收包，用户态必须泵网络；最多等 1 秒。 */
++    while ((uint64_t)(pit64_get_ms() - start) < 1000u) {
++        net64_poll();
++        if (tcp64_get_state(fd) == 4) break;   /* TCP_ESTABLISHED */
++    }
++    if (tcp64_get_state(fd) != 4) {
++        tcp64_release(fd);
++        return -1;
++    }
++
++    int p = 0;
++    uint8_t digits[12];
++    int dn = 0;
++    uint32_t v = (uint32_t)a2;
++    do {
++        digits[dn++] = (uint8_t)('0' + (v % 10u));
++        v /= 10u;
++    } while (v && dn < (int)sizeof(digits));
++    while (dn > 0) frame[p++] = digits[--dn];
++    frame[p++] = ' ';
++    for (int i = 0; i < (int)a2; i++) frame[p++] = msg[i];
++
++    int sent = tcp64_send(fd, frame, p);
++    tcp64_release(fd);
++    return sent > 0 ? 0 : -1;
++}
++
+ /* fsync(fd)：64 位块层是写穿（blk_cache_write 直写 + ide64 每次写后 FLUSH
+  * CACHE），因此这里只需校验 fd 并确认没有脏缓存；SYS_FSYNC=234 与 32 位同名同号。 */
+ static int64_t wrap_fsync(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+@@ -4052,6 +4106,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
+     [SYS_CAP_AUDIT]     = wrap_cap_audit,
+     [SYSCALL_EVENT_LOG_PULL] = wrap_event_log,
+     [SYSCALL_SYSLOG_SEND] = wrap_syslog_send,
++    [SYSCALL_SYSLOG_TCP_SEND] = wrap_syslog_tcp_send,
+     [SYS_FSYNC] = wrap_fsync,
+ };
+ 
+diff --git a/kernel/include/constants.h b/kernel/include/constants.h
+index d3bd2ab..659b500 100644
+--- a/kernel/include/constants.h
++++ b/kernel/include/constants.h
+@@ -98,7 +98,7 @@
+ /* === 系统调用 === */
+ /* D-8: 与 syscall.h 统一为 236。两处曾一个 222 一个 236, 32 位表按 222 开,
+  * SYS_FB_DESC(229) 直接越界编译失败。 */
+-#define SYS_MAX             241          /* 最大系统调用号, 与 syscall.h 一致（240=syslog_send） */
++#define SYS_MAX             242          /* 最大系统调用号, 与 syscall.h 一致（240=syslog_send, 241=syslog_tcp_send） */
+ 
+ /* === 网络 === */
+ #define MAX_SOCKETS         128         /* V6.77: 最大socket数(原64) */
+diff --git a/kernel/include/syscall.h b/kernel/include/syscall.h
+index 44b5b29..ceb50d5 100644
+--- a/kernel/include/syscall.h
++++ b/kernel/include/syscall.h
+@@ -152,6 +152,10 @@
+ /* OPEN-05: 32/64 位 logd 发一条 UDP syslog；a1=buf a2=len a3=dst_ip a4=dst_port。
+  * 240 是新增原生号：64 位表里 209 已被 SYSCALL_UMASK 占用，不能用 209 统一。 */
+ #define SYS_SYSLOG_SEND     240
++/* OPEN-05: 32/64 位 logd 发一条 TCP syslog；a1=buf a2=len a3=dst_ip a4=dst_port。
++ * 线上为 RFC6587 octet-counting：十进制字节数 + 空格 + RFC5424 报文。
++ * 每次调用建一条短命连接，发送后发 FIN 并立即释放 fd，不做连接复用。 */
++#define SYS_SYSLOG_TCP_SEND 241
+ #define SYS_EXIT_GROUP      228   /* 进程组退出 */
+ /* ---- 原有 syscall 保持不变（用 #ifdef 保护，若已定义则跳过） ---- */
+ #define SYS_GFX_INIT       200   /* 初始化VGA图形模式 (V4.02: gfxtest支持) */
+@@ -177,7 +181,7 @@
+ #define SYS_GFX_3D_DEMO      221 /* 3D图形演示 (V0.9.0: P5-5硬件加速) */
+ #define SYS_CAP_AUDIT     237   /* 读取能力授权审计环（拒绝记录） */
+ #define SYS_CRASH_QUERY   238   /* 服务崩溃现场/结构化状态查询（UNIX_LESSONS §3） */
+-#define SYS_MAX              241
++#define SYS_MAX              242
+ #endif
+ 
+ /* 不受上面 ifndef 分支影响：保证号表两端一致 */
+diff --git a/kernel/include/tcp.h b/kernel/include/tcp.h
+index 7c7e86e..10d7c4f 100644
+--- a/kernel/include/tcp.h
++++ b/kernel/include/tcp.h
+@@ -73,6 +73,8 @@ int tcp_accept(int listen_fd, uint32_t *client_ip, uint16_t *client_port);
+ int tcp_send(int fd, const uint8_t *data, uint32_t length);
+ int tcp_receive(int fd, uint8_t *buffer, uint32_t max_length);
+ int tcp_close(int fd);
++/* 发 FIN 后立即释放 fd，用于一次性短连接；不做 TIME_WAIT 保留。 */
++int tcp_release(int fd);
+ int tcp_get_state(int fd, hepu_tcp_state_t *state);
+ int tcp_get_connection_info(int fd, hepu_hepu_tcp_connection_t *info);
+ const char *hepu_tcp_state_text(hepu_tcp_state_t state);
+diff --git a/kernel/net/tcp.c b/kernel/net/tcp.c
+index 047145f..d8e11ab 100644
+--- a/kernel/net/tcp.c
++++ b/kernel/net/tcp.c
+@@ -377,8 +377,11 @@ int tcp_send(int fd, const uint8_t *data, uint32_t length)
+     hepu_hepu_tcp_connection_t *conn = tcp_find(fd);
+     if (!conn || conn->state != TCP_STATE_ESTABLISHED) return -1;
+ 
+-    /* V4.50-E95: 滑动窗口检查 */
+-    uint32_t unacked = conn->seq_num - conn->ack_num + conn->send_buffer_len;
++    /* V4.50-E95: 滑动窗口检查。
++     * 旧实现用 seq_num - ack_num 估未确认字节，ack_num 是“对端下一个序号”，
++     * 与本地 seq 不同空间，握手后必然得到巨大差值，首包就被误判超窗。
++     * 发送缓冲里的字节才是真正未确认数据。 */
++    uint32_t unacked = conn->send_buffer_len;
+     if (unacked + length > conn->window) {
+         return 0;
+     }
+@@ -392,8 +395,13 @@ int tcp_send(int fd, const uint8_t *data, uint32_t length)
+     conn->send_buffer_len += length;
+     conn->last_activity = tcp_tick_count;
+ 
+-    /* V8.01: 真实发送PSH+ACK数据包 */
+-    tcp_send_packet(conn, TCP_FLAG_PSH | TCP_FLAG_ACK, data, length);
++    /* V8.01: 真实发送PSH+ACK数据包。ip_send 失败时回滚缓冲，
++     * 不能把“已入本地缓冲”当成远端已收。 */
++    int sret = tcp_send_packet(conn, TCP_FLAG_PSH | TCP_FLAG_ACK, data, length);
++    if (sret <= 0) {
++        conn->send_buffer_len -= length;
++        return -1;
++    }
+ 
+     return (int)length;
+ }
+@@ -441,6 +449,22 @@ int tcp_close(int fd)
+     return 0;
+ }
+ 
++/* 一次性短连接释放：已建立时先发 FIN，然后立刻回收 fd。
++ * 不走 TIME_WAIT，避免 logd 每条事件占一个连接槽。 */
++int tcp_release(int fd)
++{
++    hepu_hepu_tcp_connection_t *conn = tcp_find(fd);
++    if (!conn) return -1;
++    if (conn->state == TCP_STATE_ESTABLISHED ||
++        conn->state == TCP_STATE_SYN_RECEIVED) {
++        tcp_send_packet(conn, TCP_FLAG_FIN | TCP_FLAG_ACK, NULL, 0);
++    }
++    tcp_free_buffers(conn);
++    conn->state = TCP_STATE_CLOSED;
++    conn->in_use = 0;
++    return 0;
++}
++
+ /* 获取状态 */
+ int tcp_get_state(int fd, hepu_tcp_state_t *state)
+ {
+diff --git a/tools/net_sim.py b/tools/net_sim.py
+index 127763b..8aa6702 100644
+--- a/tools/net_sim.py
++++ b/tools/net_sim.py
+@@ -169,8 +169,66 @@ FLAGS_ACK = 0x10
+ FLAGS_PSH = 0x08
+ FLAGS_RST = 0x04
+ 
++def handle_syslog_tcp(src_ip, dst_ip, sport, dport, seq, flags, payload, state):
++    """最小 TCP syslog 接收端（514），只支持 RFC6587 octet-counting 分帧。"""
++    key = (sport, dport)
++    if (flags & FLAGS_SYN) and not (flags & FLAGS_ACK):
++        tcp_conns[key] = {'state': 'SYN_RCVD', 'sseq': 2000, 'buf': b''}
++        print(f"[net_sim] SYSLOG-TCP SYN from {ip_ntoa(src_ip)}:{sport} -> SYN-ACK", flush=True)
++        return make_tcp_reply(dst_ip, src_ip, dport, sport, 2000, seq + 1,
++                              FLAGS_SYN | FLAGS_ACK)
++    if state is None:
++        return None
++
++    if state['state'] == 'SYN_RCVD' and (flags & FLAGS_ACK):
++        state['state'] = 'ESTAB'
++        state['sseq'] = 2001
++        state['cseq'] = seq
++
++    if state['state'] != 'ESTAB':
++        return None
++
++    if payload:
++        state['buf'] += payload
++        while True:
++            sp = state['buf'].find(b' ')
++            if sp <= 0:
++                break
++            try:
++                mlen = int(state['buf'][:sp])
++            except ValueError:
++                state['buf'] = b''
++                print("[net_sim] SYSLOG-TCP malformed frame length", flush=True)
++                break
++            if mlen <= 0 or mlen > 65535:
++                state['buf'] = b''
++                print("[net_sim] SYSLOG-TCP invalid frame length", flush=True)
++                break
++            end = sp + 1 + mlen
++            if len(state['buf']) < end:
++                break
++            msg = state['buf'][sp + 1:end]
++            state['buf'] = state['buf'][end:]
++            text = msg.decode('utf-8', 'replace')
++            print(f"[net_sim] SYSLOG-TCP {sport}->514 len={mlen} {text.rstrip()}", flush=True)
++            with open('/tmp/net_sim_syslog_tcp.log', 'a', encoding='utf-8') as f:
++                f.write(text)
++        state['cseq'] = seq + len(payload)
++        ack = seq + len(payload)
++
++    if flags & FLAGS_FIN:
++        ack = seq + len(payload) + 1
++        tcp_conns.pop(key, None)
++        print(f"[net_sim] SYSLOG-TCP FIN {sport}->514", flush=True)
++        return make_tcp_reply(dst_ip, src_ip, dport, sport, state.get('sseq', 2001),
++                              ack, FLAGS_ACK | FLAGS_FIN)
++    if payload:
++        return make_tcp_reply(dst_ip, src_ip, dport, sport, state.get('sseq', 2001),
++                              ack, FLAGS_ACK)
++    return None
++
+ def handle_tcp(ip_pkt, src_ip, dst_ip):
+-    """TCP 状态机 (简化 HTTP 服务)"""
++    """TCP 状态机 (简化 HTTP 服务 + TCP syslog 514)"""
+     # ip_pkt 已是 IP 载荷(TCP 头起始), 不能再用 [20:] 偏移
+     tcp = ip_pkt
+     if len(tcp) < 20:
+@@ -183,6 +241,10 @@ def handle_tcp(ip_pkt, src_ip, dst_ip):
+     key = (sport, dport)
+     state = tcp_conns.get(key, None)
+ 
++    if dport == 514:
++        return handle_syslog_tcp(src_ip, dst_ip, sport, dport, seq, flags,
++                                 payload, state)
++
+     if dport == 80:  # HTTP
+         if flags & FLAGS_SYN and not (flags & FLAGS_ACK):
+             # SYN -> SYN+ACK
+diff --git a/user/apps/logd/logd.c b/user/apps/logd/logd.c
+index 296a600..083d177 100644
+--- a/user/apps/logd/logd.c
++++ b/user/apps/logd/logd.c
+@@ -13,8 +13,10 @@
+  *     无可抢占用户调度，常驻会冻结桌面主循环。
+  *   - 游标是普通环 256 条容量内的尽力增量消费；落后过环容量时旧记录已被覆盖，
+  *     缺口由内核侧 oldest_seq 判定，本程序只按返回结果落盘，不承诺不丢历史。
+- *   - 远程 syslog：32/64 位 logd 都读 /var/log/hepu/syslog.conf；64 位走
+- *     SYS_SYSLOG_SEND(240) 经 udp64_send 发到真实网卡，失败只丢远端副本。
++ *   - 远程 syslog：32/64 位 logd 都读 /var/log/hepu/syslog.conf，格式
++ *     `a.b.c.d port [tcp|udp]`，缺省 udp；64 位 UDP 走 SYS_SYSLOG_SEND(240)
++ *     经 udp64_send，TCP 走 SYS_SYSLOG_TCP_SEND(241) 一条短连接发一帧
++ *     RFC6587 octet-counting；失败进入 syslog.queue，本地落盘不受影响。
+  * ========================================================================== */
+ #include "../../ulib.h"
+ 
+@@ -26,6 +28,7 @@
+ 
+ #define LOGD_MAX_PULL   16
+ #define SYS_SYSLOG_SEND 240
++#define SYS_SYSLOG_TCP_SEND 241
+ #define SYS_FSYNC 234
+ #define LOGD_OLD_BUF    4096
+ #define LOGD_NEW_BUF    4096
+@@ -266,7 +269,8 @@ static int flush_log_group(const char *path, const unsigned char *newbuf, int ne
+     return write_log_atomic(path, g_mix, mix_len);
+ }
+ 
+-/* 远程 syslog 配置：/var/log/hepu/syslog.conf，格式 "a.b.c.d port"。
++/* 远程 syslog 配置：/var/log/hepu/syslog.conf。
++ * 格式 "a.b.c.d port [tcp|udp]"；第三段可选，缺省 udp；非法配置整体关闭。
+  * 与 32 位 logd32 同口径；文件不存在/格式不合法时远端保持关闭。 */
+ static int take_dec(const unsigned char *b, int n, int *pi, uint32_t *out)
+ {
+@@ -280,9 +284,10 @@ static int take_dec(const unsigned char *b, int n, int *pi, uint32_t *out)
+     *pi = i; *out = v; return 0;
+ }
+ 
+-static int load_syslog_conf(const char *path, uint32_t *ip, uint16_t *port)
++static int load_syslog_conf(const char *path, uint32_t *ip, uint16_t *port, int *tcp)
+ {
+     unsigned char b[64];
++    *tcp = 0;
+     int n = read_whole(path, b, (int)sizeof(b) - 1);
+     if (n <= 0) return 0;
+     int i = 0; uint32_t o[4];
+@@ -297,6 +302,20 @@ static int load_syslog_conf(const char *path, uint32_t *ip, uint16_t *port)
+     i++;
+     uint32_t p = 0;
+     if (take_dec(b, n, &i, &p) != 0 || p == 0 || p > 65535u) return 0;
++
++    /* 可选第三段：tcp / udp，缺省 udp。 */
++    while (i < n && (b[i] == ' ' || b[i] == '\t' || b[i] == '\r' || b[i] == '\n')) i++;
++    if (i < n) {
++        if (i + 3 <= n && b[i] == 't' && b[i + 1] == 'c' && b[i + 2] == 'p') {
++            *tcp = 1; i += 3;
++        } else if (i + 3 <= n && b[i] == 'u' && b[i + 1] == 'd' && b[i + 2] == 'p') {
++            *tcp = 0; i += 3;
++        } else {
++            return 0;
++        }
++        while (i < n && (b[i] == ' ' || b[i] == '\t' || b[i] == '\r' || b[i] == '\n')) i++;
++        if (i < n) return 0;
++    }
+     *ip = (o[0] << 24) | (o[1] << 16) | (o[2] << 8) | o[3];
+     *port = (uint16_t)p;
+     return 1;
+@@ -348,9 +367,11 @@ static int syslog_build_event(char *msg, int cap, const char *line, int len,
+     return p;
+ }
+ 
+-static int syslog_send_raw(const char *msg, int len, uint32_t ip, uint16_t port)
++static int syslog_send_raw(const char *msg, int len, uint32_t ip, uint16_t port,
++                           int tcp)
+ {
+-    return (int)syscall4(SYS_SYSLOG_SEND, (uint64_t)msg, (uint64_t)len,
++    return (int)syscall4(tcp ? SYS_SYSLOG_TCP_SEND : SYS_SYSLOG_SEND,
++                         (uint64_t)msg, (uint64_t)len,
+                          ip, (uint64_t)port);
+ }
+ 
+@@ -460,7 +481,8 @@ static int syslog_queue_quarantine(const unsigned char *buf, int n)
+                                     buf, n);
+ }
+ 
+-static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept, int *bad_out)
++static int syslog_queue_drain(uint32_t ip, uint16_t port, int tcp,
++                              int *sent, int *kept, int *bad_out)
+ {
+     static unsigned char qin[SYSLOG_QUEUE_MAX];
+     static unsigned char qout[SYSLOG_QUEUE_MAX];
+@@ -481,7 +503,7 @@ static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept,
+             break;
+         }
+         const unsigned char *payload = qin + rp + 9;
+-        if (!failed && syslog_send_raw((const char *)payload, (int)len, ip, port) == 0) {
++        if (!failed && syslog_send_raw((const char *)payload, (int)len, ip, port, tcp) == 0) {
+             (*sent)++;
+         } else {
+             failed = 1;
+@@ -644,14 +666,17 @@ int main(void)
+     /* 远端 syslog 可选：配置合法才开启；先重试持久队列，再处理新事件。 */
+     uint32_t syslog_ip = 0;
+     uint16_t syslog_port = 0;
++    int syslog_tcp = 0;
+     int remote_configured = load_syslog_conf("/var/log/hepu/syslog.conf",
+-                                             &syslog_ip, &syslog_port);
++                                             &syslog_ip, &syslog_port,
++                                             &syslog_tcp);
+     int remote_enabled = remote_configured;
+     int remote_sent = 0, remote_fail = 0;
+     int queue_sent = 0, queue_kept = 0, queue_added = 0, queue_drop = 0;
+     int queue_bad = 0, queue_evict = 0;
+     if (remote_configured) {
+-        syslog_queue_drain(syslog_ip, syslog_port, &queue_sent, &queue_kept, &queue_bad);
++        syslog_queue_drain(syslog_ip, syslog_port, syslog_tcp,
++                           &queue_sent, &queue_kept, &queue_bad);
+         if (queue_kept > 0) remote_enabled = 0;
+     }
+ 
+@@ -769,7 +794,7 @@ int main(void)
+             int mp = syslog_build_event(msg, sizeof(msg), g_line, p,
+                                         g_entries[i].level, etm);
+             if (remote_enabled &&
+-                syslog_send_raw(msg, mp, syslog_ip, syslog_port) == 0) {
++                syslog_send_raw(msg, mp, syslog_ip, syslog_port, syslog_tcp) == 0) {
+                 remote_sent++;
+             } else {
+                 /* 首条失败后本轮不再逐条等网络；后续事件直接入持久队列。
+diff --git a/user/apps/logd/logd32.c b/user/apps/logd/logd32.c
+index a000f5f..b6cf524 100644
+--- a/user/apps/logd/logd32.c
++++ b/user/apps/logd/logd32.c
+@@ -7,6 +7,8 @@
+  * 单次执行：读 .cursor -> SYS_EVENT_LOG_PULL 拉游标之后的条目
+  * -> 按条目墙钟日期流式追加 /var/log/hepu/YYYYMMDD.log -> 每批游标落盘 -> exit(0)。
+  * 不是常驻 daemon；由启动钩子、shell 命令或 32 位 6s 空闲节拍拉起。
++ * 远程 syslog 读 /var/log/hepu/syslog.conf（`a.b.c.d port [tcp|udp]`），
++ * UDP 走 240，TCP 走 241 发一帧 RFC6587 octet-counting，失败入持久队列。
+  * ========================================================================== */
+ #include <stdint.h>
+ #include <stddef.h>
+@@ -23,6 +25,7 @@
+ #define SYS_EVENT_LOG_PULL   233
+ #define SYS_FSYNC            234
+ #define SYS_SYSLOG_SEND      240
++#define SYS_SYSLOG_TCP_SEND  241
+ 
+ #define O_RDONLY 0x00
+ #define O_WRONLY 0x01
+@@ -282,9 +285,10 @@ static int take_dec(const unsigned char *b, int n, int *pi, uint32_t *out)
+     *pi = i; *out = v; return 0;
+ }
+ 
+-static int load_syslog_conf(const char *path, uint32_t *ip, uint16_t *port)
++static int load_syslog_conf(const char *path, uint32_t *ip, uint16_t *port, int *tcp)
+ {
+     unsigned char b[64];
++    *tcp = 0;
+     int n = read_whole(path, b, (int)sizeof(b) - 1);
+     if (n <= 0) return 0;
+     int i = 0; uint32_t o[4];
+@@ -299,6 +303,20 @@ static int load_syslog_conf(const char *path, uint32_t *ip, uint16_t *port)
+     i++;
+     uint32_t p = 0;
+     if (take_dec(b, n, &i, &p) != 0 || p == 0 || p > 65535u) return 0;
++
++    /* 可选第三段：tcp / udp，缺省 udp。 */
++    while (i < n && (b[i] == ' ' || b[i] == '\t' || b[i] == '\r' || b[i] == '\n')) i++;
++    if (i < n) {
++        if (i + 3 <= n && b[i] == 't' && b[i + 1] == 'c' && b[i + 2] == 'p') {
++            *tcp = 1; i += 3;
++        } else if (i + 3 <= n && b[i] == 'u' && b[i + 1] == 'd' && b[i + 2] == 'p') {
++            *tcp = 0; i += 3;
++        } else {
++            return 0;
++        }
++        while (i < n && (b[i] == ' ' || b[i] == '\t' || b[i] == '\r' || b[i] == '\n')) i++;
++        if (i < n) return 0;
++    }
+     *ip = (o[0] << 24) | (o[1] << 16) | (o[2] << 8) | o[3];
+     *port = (uint16_t)p;
+     return 1;
+@@ -350,9 +368,11 @@ static int syslog_build_event(char *msg, int cap, const char *line, int len,
+     return p;
+ }
+ 
+-static int syslog_send_raw(const char *msg, int len, uint32_t ip, uint16_t port)
++static int syslog_send_raw(const char *msg, int len, uint32_t ip, uint16_t port,
++                           int tcp)
+ {
+-    return (int)sc4(SYS_SYSLOG_SEND, (uint32_t)msg, (uint32_t)len,
++    return (int)sc4(tcp ? SYS_SYSLOG_TCP_SEND : SYS_SYSLOG_SEND,
++                    (uint32_t)msg, (uint32_t)len,
+                     ip, (uint32_t)port);
+ }
+ 
+@@ -453,7 +473,8 @@ static int syslog_queue_quarantine(const unsigned char *buf, int n)
+                                     buf, n);
+ }
+ 
+-static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept, int *bad_out)
++static int syslog_queue_drain(uint32_t ip, uint16_t port, int tcp,
++                              int *sent, int *kept, int *bad_out)
+ {
+     static unsigned char qin[SYSLOG_QUEUE_MAX];
+     static unsigned char qout[SYSLOG_QUEUE_MAX];
+@@ -474,7 +495,7 @@ static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept,
+             break;
+         }
+         const unsigned char *payload = qin + rp + 9;
+-        if (!failed && syslog_send_raw((const char *)payload, (int)len, ip, port) == 0) {
++        if (!failed && syslog_send_raw((const char *)payload, (int)len, ip, port, tcp) == 0) {
+             (*sent)++;
+         } else {
+             failed = 1;
+@@ -674,14 +695,17 @@ int main(void)
+     /* 远端 syslog 可选：配置合法才开启；先重试持久队列，再处理新事件。 */
+     uint32_t syslog_ip = 0;
+     uint16_t syslog_port = 0;
++    int syslog_tcp = 0;
+     int remote_configured = load_syslog_conf("/var/log/hepu/syslog.conf",
+-                                             &syslog_ip, &syslog_port);
++                                             &syslog_ip, &syslog_port,
++                                             &syslog_tcp);
+     int remote_enabled = remote_configured;
+     int remote_sent = 0, remote_fail = 0;
+     int queue_sent = 0, queue_kept = 0, queue_added = 0, queue_drop = 0;
+     int queue_bad = 0, queue_evict = 0;
+     if (remote_configured) {
+-        syslog_queue_drain(syslog_ip, syslog_port, &queue_sent, &queue_kept, &queue_bad);
++        syslog_queue_drain(syslog_ip, syslog_port, syslog_tcp,
++                           &queue_sent, &queue_kept, &queue_bad);
+         if (queue_kept > 0) remote_enabled = 0;
+     }
+ 
+@@ -833,7 +857,7 @@ int main(void)
+                 int mp = syslog_build_event(msg, sizeof(msg), g_line, q,
+                                             g_entries[i].level, etm);
+                 if (remote_enabled &&
+-                    syslog_send_raw(msg, mp, syslog_ip, syslog_port) == 0) {
++                    syslog_send_raw(msg, mp, syslog_ip, syslog_port, syslog_tcp) == 0) {
+                     remote_sent++;
+                 } else {
+                     /* 首条失败后不再逐条等网络；后续事件直接入持久队列。

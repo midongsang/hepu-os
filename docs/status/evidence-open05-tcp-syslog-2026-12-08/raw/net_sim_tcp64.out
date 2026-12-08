@@ -1,0 +1,271 @@
+[net_sim] listening on 127.0.0.1:4000, waiting QEMU connect...
+[net_sim] QEMU connected from ('127.0.0.1', 60134)
+[net_sim] recv returned 295 bytes: 00000123ffffffffffff5254001234560800450001150000000040116dca0a00
+[net_sim] UDP dport=67 dip=0xFFFFFFFF len=291
+[net_sim] DHCP op=1 htype=1 xid=12345679 mtype=1 cookie=63825363
+[net_sim] opts=3501013703010306 msg_type=1
+[net_sim] recv returned 302 bytes: 0000012affffffffffff52540012345608004500011c0001000040116dc20a00
+[net_sim] UDP dport=67 dip=0xFFFFFFFF len=298
+[net_sim] DHCP op=1 htype=1 xid=12345679 mtype=3 cookie=63825363
+[net_sim] opts=35010332040a0002 msg_type=3
+[net_sim] recv returned 46 bytes: 0000002affffffffffff52540012345608060001080006040001525400123456
+[net_sim] ARP op=1 len=42
+[net_sim] ARP req for 10.0.2.2 -> SENDING REPLY
+[net_sim] recv returned 102 bytes: 0000006202000000000252540012345608004500005400020000400162970a00
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800030000400662bd0a00
+[net_sim] TCP dport=8081 flags=0x02 len=54
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800040000400662bc0a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800050000400662bb0a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 191 bytes: 000000bb0200000000025254001234560800450000ad00060000400662350a00
+[net_sim] TCP dport=514 flags=0x18 len=187
+[net_sim] SYSLOG-TCP 5514->514 len=129 <14>1 2026-12-08T15:18:19+08:00 hepu-os logd - - - 00000001 0000000000000000 INFO  boot64       pid=0 code=1 64-bit kernel entry
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800070000400662b90a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800080000400662b80a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800090000400662b70a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 198 bytes: 000000c20200000000025254001234560800450000b4000a00004006622a0a00
+[net_sim] TCP dport=514 flags=0x18 len=194
+[net_sim] SYSLOG-TCP 5514->514 len=136 <14>1 2026-12-08T15:18:19+08:00 hepu-os logd - - - 00000002 0000000000000000 INFO  service      pid=0 code=10 registered network (stub)
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028000b0000400662b50a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028000c0000400662b40a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028000d0000400662b30a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 196 bytes: 000000c00200000000025254001234560800450000b2000e0000400662280a00
+[net_sim] TCP dport=514 flags=0x18 len=192
+[net_sim] SYSLOG-TCP 5514->514 len=134 <14>1 2026-12-08T15:18:19+08:00 hepu-os logd - - - 00000003 0000000000000000 INFO  service      pid=0 code=10 registered audio (stub)
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028000f0000400662b10a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800100000400662b00a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800110000400662af0a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 195 bytes: 000000bf0200000000025254001234560800450000b100120000400662250a00
+[net_sim] TCP dport=514 flags=0x18 len=191
+[net_sim] SYSLOG-TCP 5514->514 len=133 <14>1 2026-12-08T15:18:19+08:00 hepu-os logd - - - 00000004 0000000000000000 INFO  service      pid=0 code=10 registered wifi (stub)
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800130000400662ad0a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800140000400662ac0a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800150000400662ab0a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 200 bytes: 000000c40200000000025254001234560800450000b6001600004006621c0a00
+[net_sim] TCP dport=514 flags=0x18 len=196
+[net_sim] SYSLOG-TCP 5514->514 len=138 <14>1 2026-12-08T15:18:19+08:00 hepu-os logd - - - 00000005 0000000000000000 INFO  service      pid=0 code=10 registered bluetooth (stub)
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800170000400662a90a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800180000400662a80a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800190000400662a70a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 194 bytes: 000000be0200000000025254001234560800450000b0001a00004006621e0a00
+[net_sim] TCP dport=514 flags=0x18 len=190
+[net_sim] SYSLOG-TCP 5514->514 len=132 <14>1 2026-12-08T15:18:19+08:00 hepu-os logd - - - 00000006 0000000000000000 INFO  service      pid=0 code=10 registered gui (stub)
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028001b0000400662a50a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028001c0000400662a40a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028001d0000400662a30a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 193 bytes: 000000bd0200000000025254001234560800450000af001e00004006621b0a00
+[net_sim] TCP dport=514 flags=0x18 len=189
+[net_sim] SYSLOG-TCP 5514->514 len=131 <14>1 2026-12-08T15:18:19+08:00 hepu-os logd - - - 00000007 0000000000000000 INFO  service      pid=0 code=10 registered residentd
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028001f0000400662a10a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800200000400662a00a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028002100004006629f0a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 195 bytes: 000000bf0200000000025254001234560800450000b100220000400662150a00
+[net_sim] TCP dport=514 flags=0x18 len=191
+[net_sim] SYSLOG-TCP 5514->514 len=133 <14>1 2026-12-08T15:18:19+08:00 hepu-os logd - - - 00000008 0000000000000000 INFO  service      pid=0 code=11 started network (stub)
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028002300004006629d0a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028002400004006629c0a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028002500004006629b0a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 193 bytes: 000000bd0200000000025254001234560800450000af00260000400662130a00
+[net_sim] TCP dport=514 flags=0x18 len=189
+[net_sim] SYSLOG-TCP 5514->514 len=131 <14>1 2026-12-08T15:18:19+08:00 hepu-os logd - - - 00000009 0000000000000000 INFO  service      pid=0 code=11 started audio (stub)
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800270000400662990a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800280000400662980a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800290000400662970a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 192 bytes: 000000bc0200000000025254001234560800450000ae002a0000400662100a00
+[net_sim] TCP dport=514 flags=0x18 len=188
+[net_sim] SYSLOG-TCP 5514->514 len=130 <14>1 2026-12-08T15:18:19+08:00 hepu-os logd - - - 00000010 0000000000000000 INFO  service      pid=0 code=11 started wifi (stub)
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028002b0000400662950a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028002c0000400662940a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028002d0000400662930a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 191 bytes: 000000bb0200000000025254001234560800450000ad002e00004006620d0a00
+[net_sim] TCP dport=514 flags=0x18 len=187
+[net_sim] SYSLOG-TCP 5514->514 len=129 <14>1 2026-12-08T15:18:19+08:00 hepu-os logd - - - 00000011 0000000000000000 INFO  service      pid=0 code=11 started gui (stub)
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028002f0000400662910a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800300000400662900a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028003100004006628f0a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 197 bytes: 000000c10200000000025254001234560800450000b300320000400662030a00
+[net_sim] TCP dport=514 flags=0x18 len=193
+[net_sim] SYSLOG-TCP 5514->514 len=135 <14>1 2026-12-08T15:18:19+08:00 hepu-os logd - - - 00000012 0000000000000000 INFO  service      pid=0 code=11 started bluetooth (stub)
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028003300004006628d0a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028003400004006628c0a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028003500004006628b0a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 207 bytes: 000000cb0200000000025254001234560800450000bd00360000400661f50a00
+[net_sim] TCP dport=514 flags=0x18 len=203
+[net_sim] SYSLOG-TCP 5514->514 len=145 <14>1 2026-12-08T15:18:19+08:00 hepu-os logd - - - 00000013 0000000000000000 INFO  kernel64     pid=0 code=0 [BOOT] driver framework initialized
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800370000400662890a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800380000400662880a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800390000400662870a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 202 bytes: 000000c60200000000025254001234560800450000b8003a0000400661f60a00
+[net_sim] TCP dport=514 flags=0x18 len=198
+[net_sim] SYSLOG-TCP 5514->514 len=140 <14>1 2026-12-08T15:18:20+08:00 hepu-os logd - - - 00000014 0000000000000035 INFO  kernel64     pid=0 code=0 [BOOT] storage HAL initialized
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028003b0000400662850a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028003c0000400662840a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028003d0000400662830a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 196 bytes: 000000c00200000000025254001234560800450000b2003e0000400661f80a00
+[net_sim] TCP dport=514 flags=0x18 len=192
+[net_sim] SYSLOG-TCP 5514->514 len=134 <14>1 2026-12-08T15:18:20+08:00 hepu-os logd - - - 00000015 000000000000007a INFO  kernel64     pid=0 code=0 [BOOT] ext2 root mounted
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028003f0000400662810a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800400000400662800a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028004100004006627f0a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 193 bytes: 000000bd0200000000025254001234560800450000af00420000400661f70a00
+[net_sim] TCP dport=514 flags=0x18 len=189
+[net_sim] SYSLOG-TCP 5514->514 len=131 <14>1 2026-12-08T15:18:21+08:00 hepu-os logd - - - 00000016 00000000000000df INFO  service      pid=0 code=10 registered heartbeat
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028004300004006627d0a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028004400004006627c0a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028004500004006627b0a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 190 bytes: 000000ba0200000000025254001234560800450000ac00460000400661f60a00
+[net_sim] TCP dport=514 flags=0x18 len=186
+[net_sim] SYSLOG-TCP 5514->514 len=128 <14>1 2026-12-08T15:18:21+08:00 hepu-os logd - - - 00000017 00000000000000e0 INFO  service      pid=0 code=11 started heartbeat
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800470000400662790a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800480000400662780a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800490000400662770a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 208 bytes: 000000cc0200000000025254001234560800450000be004a0000400661e00a00
+[net_sim] TCP dport=514 flags=0x18 len=204
+[net_sim] SYSLOG-TCP 5514->514 len=146 <14>1 2026-12-08T15:18:21+08:00 hepu-os logd - - - 00000018 00000000000000ff INFO  kernel64     pid=0 code=0 [BOOT] network up (E1000, static IP)
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028004b0000400662750a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028004c0000400662740a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028004d0000400662730a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 200 bytes: 000000c40200000000025254001234560800450000b6004e0000400661e40a00
+[net_sim] TCP dport=514 flags=0x18 len=196
+[net_sim] SYSLOG-TCP 5514->514 len=138 <14>1 2026-12-08T15:18:21+08:00 hepu-os logd - - - 00000019 00000000000000ff INFO  service      pid=0 code=11 network backend ready (NIC)
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028004f0000400662710a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800500000400662700a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028005100004006626f0a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 205 bytes: 000000c90200000000025254001234560800450000bb00520000400661db0a00
+[net_sim] TCP dport=514 flags=0x18 len=201
+[net_sim] SYSLOG-TCP 5514->514 len=143 <14>1 2026-12-08T15:18:21+08:00 hepu-os logd - - - 00000020 000000000000010c INFO  kernel64     pid=0 code=0 [OOBE] first boot, wizard pending
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028005300004006626d0a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028005400004006626c0a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028005500004006626b0a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 203 bytes: 000000c70200000000025254001234560800450000b900560000400661d90a00
+[net_sim] TCP dport=514 flags=0x18 len=199
+[net_sim] SYSLOG-TCP 5514->514 len=141 <14>1 2026-12-08T15:18:21+08:00 hepu-os logd - - - 00000021 0000000000000142 INFO  kernel64     pid=0 code=0 [GUI] desktop environment ready
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800570000400662690a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800580000400662680a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 0000003602000000000252540012345608004500002800590000400662670a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 228 bytes: 000000e00200000000025254001234560800450000d2005a0000400661bc0a00
+[net_sim] TCP dport=514 flags=0x18 len=224
+[net_sim] SYSLOG-TCP 5514->514 len=166 <14>1 2026-12-08T15:18:21+08:00 hepu-os logd - - - 00000022 0000000000000170 INFO  kernel64     pid=0 code=0 [GFX-BB] alloc pages=2025 bytes=8294400 (w,h=1920,1080)
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028005b0000400662650a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028005c0000400662640a00
+[net_sim] TCP dport=514 flags=0x02 len=54
+[net_sim] SYSLOG-TCP SYN from 10.0.2.15:5514 -> SYN-ACK
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028005d0000400662630a00
+[net_sim] TCP dport=514 flags=0x10 len=54
+[net_sim] recv returned 200 bytes: 000000c40200000000025254001234560800450000b6005e0000400661d40a00
+[net_sim] TCP dport=514 flags=0x18 len=196
+[net_sim] SYSLOG-TCP 5514->514 len=138 <14>1 2026-12-08T15:18:22+08:00 hepu-os logd - - - 00000023 0000000000000170 INFO  service      pid=0 code=11 gui backend ready (desktop)
+[net_sim] recv returned 58 bytes: 00000036020000000002525400123456080045000028005f0000400662610a00
+[net_sim] TCP dport=514 flags=0x11 len=54
+[net_sim] SYSLOG-TCP FIN 5514->514
+[net_sim] recv returned 0 bytes: 
+[net_sim] connection closed

@@ -13,8 +13,10 @@
  *     无可抢占用户调度，常驻会冻结桌面主循环。
  *   - 游标是普通环 256 条容量内的尽力增量消费；落后过环容量时旧记录已被覆盖，
  *     缺口由内核侧 oldest_seq 判定，本程序只按返回结果落盘，不承诺不丢历史。
- *   - 远程 syslog：32/64 位 logd 都读 /var/log/hepu/syslog.conf；64 位走
- *     SYS_SYSLOG_SEND(240) 经 udp64_send 发到真实网卡，失败只丢远端副本。
+ *   - 远程 syslog：32/64 位 logd 都读 /var/log/hepu/syslog.conf，格式
+ *     `a.b.c.d port [tcp|udp]`，缺省 udp；64 位 UDP 走 SYS_SYSLOG_SEND(240)
+ *     经 udp64_send，TCP 走 SYS_SYSLOG_TCP_SEND(241) 一条短连接发一帧
+ *     RFC6587 octet-counting；失败进入 syslog.queue，本地落盘不受影响。
  * ========================================================================== */
 #include "../../ulib.h"
 
@@ -26,6 +28,7 @@
 
 #define LOGD_MAX_PULL   16
 #define SYS_SYSLOG_SEND 240
+#define SYS_SYSLOG_TCP_SEND 241
 #define SYS_FSYNC 234
 #define LOGD_OLD_BUF    4096
 #define LOGD_NEW_BUF    4096
@@ -266,7 +269,8 @@ static int flush_log_group(const char *path, const unsigned char *newbuf, int ne
     return write_log_atomic(path, g_mix, mix_len);
 }
 
-/* 远程 syslog 配置：/var/log/hepu/syslog.conf，格式 "a.b.c.d port"。
+/* 远程 syslog 配置：/var/log/hepu/syslog.conf。
+ * 格式 "a.b.c.d port [tcp|udp]"；第三段可选，缺省 udp；非法配置整体关闭。
  * 与 32 位 logd32 同口径；文件不存在/格式不合法时远端保持关闭。 */
 static int take_dec(const unsigned char *b, int n, int *pi, uint32_t *out)
 {
@@ -280,9 +284,10 @@ static int take_dec(const unsigned char *b, int n, int *pi, uint32_t *out)
     *pi = i; *out = v; return 0;
 }
 
-static int load_syslog_conf(const char *path, uint32_t *ip, uint16_t *port)
+static int load_syslog_conf(const char *path, uint32_t *ip, uint16_t *port, int *tcp)
 {
     unsigned char b[64];
+    *tcp = 0;
     int n = read_whole(path, b, (int)sizeof(b) - 1);
     if (n <= 0) return 0;
     int i = 0; uint32_t o[4];
@@ -297,6 +302,20 @@ static int load_syslog_conf(const char *path, uint32_t *ip, uint16_t *port)
     i++;
     uint32_t p = 0;
     if (take_dec(b, n, &i, &p) != 0 || p == 0 || p > 65535u) return 0;
+
+    /* 可选第三段：tcp / udp，缺省 udp。 */
+    while (i < n && (b[i] == ' ' || b[i] == '\t' || b[i] == '\r' || b[i] == '\n')) i++;
+    if (i < n) {
+        if (i + 3 <= n && b[i] == 't' && b[i + 1] == 'c' && b[i + 2] == 'p') {
+            *tcp = 1; i += 3;
+        } else if (i + 3 <= n && b[i] == 'u' && b[i + 1] == 'd' && b[i + 2] == 'p') {
+            *tcp = 0; i += 3;
+        } else {
+            return 0;
+        }
+        while (i < n && (b[i] == ' ' || b[i] == '\t' || b[i] == '\r' || b[i] == '\n')) i++;
+        if (i < n) return 0;
+    }
     *ip = (o[0] << 24) | (o[1] << 16) | (o[2] << 8) | o[3];
     *port = (uint16_t)p;
     return 1;
@@ -348,9 +367,11 @@ static int syslog_build_event(char *msg, int cap, const char *line, int len,
     return p;
 }
 
-static int syslog_send_raw(const char *msg, int len, uint32_t ip, uint16_t port)
+static int syslog_send_raw(const char *msg, int len, uint32_t ip, uint16_t port,
+                           int tcp)
 {
-    return (int)syscall4(SYS_SYSLOG_SEND, (uint64_t)msg, (uint64_t)len,
+    return (int)syscall4(tcp ? SYS_SYSLOG_TCP_SEND : SYS_SYSLOG_SEND,
+                         (uint64_t)msg, (uint64_t)len,
                          ip, (uint64_t)port);
 }
 
@@ -460,7 +481,8 @@ static int syslog_queue_quarantine(const unsigned char *buf, int n)
                                     buf, n);
 }
 
-static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept, int *bad_out)
+static int syslog_queue_drain(uint32_t ip, uint16_t port, int tcp,
+                              int *sent, int *kept, int *bad_out)
 {
     static unsigned char qin[SYSLOG_QUEUE_MAX];
     static unsigned char qout[SYSLOG_QUEUE_MAX];
@@ -481,7 +503,7 @@ static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept, 
             break;
         }
         const unsigned char *payload = qin + rp + 9;
-        if (!failed && syslog_send_raw((const char *)payload, (int)len, ip, port) == 0) {
+        if (!failed && syslog_send_raw((const char *)payload, (int)len, ip, port, tcp) == 0) {
             (*sent)++;
         } else {
             failed = 1;
@@ -644,14 +666,17 @@ int main(void)
     /* 远端 syslog 可选：配置合法才开启；先重试持久队列，再处理新事件。 */
     uint32_t syslog_ip = 0;
     uint16_t syslog_port = 0;
+    int syslog_tcp = 0;
     int remote_configured = load_syslog_conf("/var/log/hepu/syslog.conf",
-                                             &syslog_ip, &syslog_port);
+                                             &syslog_ip, &syslog_port,
+                                             &syslog_tcp);
     int remote_enabled = remote_configured;
     int remote_sent = 0, remote_fail = 0;
     int queue_sent = 0, queue_kept = 0, queue_added = 0, queue_drop = 0;
     int queue_bad = 0, queue_evict = 0;
     if (remote_configured) {
-        syslog_queue_drain(syslog_ip, syslog_port, &queue_sent, &queue_kept, &queue_bad);
+        syslog_queue_drain(syslog_ip, syslog_port, syslog_tcp,
+                           &queue_sent, &queue_kept, &queue_bad);
         if (queue_kept > 0) remote_enabled = 0;
     }
 
@@ -769,7 +794,7 @@ int main(void)
             int mp = syslog_build_event(msg, sizeof(msg), g_line, p,
                                         g_entries[i].level, etm);
             if (remote_enabled &&
-                syslog_send_raw(msg, mp, syslog_ip, syslog_port) == 0) {
+                syslog_send_raw(msg, mp, syslog_ip, syslog_port, syslog_tcp) == 0) {
                 remote_sent++;
             } else {
                 /* 首条失败后本轮不再逐条等网络；后续事件直接入持久队列。
