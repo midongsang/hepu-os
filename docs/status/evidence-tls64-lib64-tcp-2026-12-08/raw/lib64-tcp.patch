@@ -1,0 +1,92 @@
+diff --git a/kernel/arch/x86_64/lib64.c b/kernel/arch/x86_64/lib64.c
+index 608f81a..7c0ec3a 100644
+--- a/kernel/arch/x86_64/lib64.c
++++ b/kernel/arch/x86_64/lib64.c
+@@ -1283,9 +1283,9 @@ void vga_printf(const char *fmt, ...)
+ }
+ 
+ /* ============================================================================
+- * 32 位网络栈 API 兼容桩（供 TLS 客户端链接使用）
+- * 64 位内核网络栈（net64_tcp 等）接口不同，P0-2 阶段先提供桩实现，
+- * 使 TLS 符号可被链接保留；真正的 TCP 集成留待后续阶段。
++ * 32 位网络栈 API 兼容层（供旧 TLS 客户端等共享源码链接使用）
++ * 64 位内核网络栈（net64_tcp 等）接口不同，这里转发到 tcp64_*，
++ * 不再返回“未集成”假桩；调用方仍需自己 net_poll 泵包。
+  * ========================================================================== */
+ 
+ /* 定时器 tick：转发到 64 位 PIT */
+@@ -1295,51 +1295,51 @@ uint32_t pit_get_ticks(void)
+     return (uint32_t)pit64_get_ticks();
+ }
+ 
+-/* 网络轮询：64 位内核暂未对接，空实现 */
++/* 网络轮询：转发到 64 位收包泵 */
+ void net_poll(void)
+ {
++    extern void net64_poll(void);
++    net64_poll();
+ }
+ 
+-/* TCP 状态查询：未集成，返回错误 */
++/* TCP 状态查询：把 64 位状态写回 32 位兼容的 int */
+ int tcp_get_state(int fd, void *state)
+ {
+-    (void)fd;
+-    (void)state;
+-    return -1;
++    extern int tcp64_get_state(int sock);
++    if (!state) return -1;
++    int s = tcp64_get_state(fd);
++    if (s < 0) return -1;
++    *(int *)state = s;
++    return 0;
+ }
+ 
+-/* TCP 发送：未集成，返回错误 */
++/* TCP 发送：tcp64_send 返回线上发送字节数，这里统一回填请求长度 */
+ int tcp_send(int fd, const uint8_t *data, uint32_t length)
+ {
+-    (void)fd;
+-    (void)data;
+-    (void)length;
+-    return -1;
++    extern int tcp64_send(int sock, const uint8_t *data, int length);
++    int r = tcp64_send(fd, data, (int)length);
++    return r > 0 ? (int)length : -1;
+ }
+ 
+-/* TCP 接收：未集成，返回错误 */
++/* TCP 接收：直接转发，返回实际收到的字节数 */
+ int tcp_receive(int fd, uint8_t *buffer, uint32_t max_length)
+ {
+-    (void)fd;
+-    (void)buffer;
+-    (void)max_length;
+-    return -1;
++    extern int tcp64_recv(int sock, uint8_t *buffer, int max_len);
++    return tcp64_recv(fd, buffer, (int)max_length);
+ }
+ 
+-/* TCP 关闭：未集成，返回错误 */
++/* TCP 关闭：转发到 64 位栈，保持 FIN 状态机语义 */
+ int tcp_close(int fd)
+ {
+-    (void)fd;
+-    return -1;
++    extern int tcp64_close(int sock);
++    return tcp64_close(fd);
+ }
+ 
+-/* TCP 连接：未集成，返回错误 */
++/* TCP 连接：同步分配 64 位连接槽并发 SYN；建立状态由调用方轮询 */
+ int tcp_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port)
+ {
+-    (void)remote_ip;
+-    (void)remote_port;
+-    (void)local_port;
+-    return -1;
++    extern int tcp64_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port);
++    return tcp64_connect(remote_ip, remote_port, local_port);
+ }
+ 
+ /* strncpy：转发到共享库实现 */
