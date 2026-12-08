@@ -1,7 +1,7 @@
 # OPEN-05 P3e：远程 syslog 的 TCP / TLS 传输判定
 
 日期：2026-12-08
-状态：TCP 已实现并取证；TLS 仍为 P1 立项项。
+状态：TCP 已实现并取证；TLS 客户端已会话化并支持运行期信任锚，但尚未接 `logd`。
 
 ## 一、现状
 
@@ -38,7 +38,7 @@ TLS 比 TCP 代价高一个层级：
 - 32 位只有 `kernel/net/tls.c`，文件头注释明确说明该路径不能作为加密通道使用；32 位没有编入 `tls12_client.c`。
 - 要把 TLS 交给 `logd`，需要新增“打开 TLS 会话 / 写 / 读 / 关闭”的 syscall 或内核侧 syslog TLS 服务，涉及证书校验、会话状态、超时和内存所有权；这不是给 `SYS_SYSLOG_SEND` 加一个 flag 能完成的。
 
-结论：**TLS 暂不作为 OPEN-05 的近期项**。如果威胁模型要求加密，优先让远程 syslog 落在受信网络内，或在宿主机侧做 TLS 终结；系统内实现应单独立项，先做 64 位 syscall 化，32 位暂不承诺。
+结论：**TLS 暂不直接接 `logd`**。如果威胁模型要求加密，优先让远程 syslog 落在受信网络内，或在宿主机侧做 TLS 终结；系统内实现应单独立项。2026-12-08 已先把 64 位 TLS 客户端改成可复用会话 API，并支持从 `/cfg/tls-ca.der` 装载运行期信任锚（见第八节），为后续 syslog TLS 或 syscall 化留出接口，但还没有用户态入口。
 
 ## 四、优先级
 
@@ -100,3 +100,46 @@ P0 的 TCP 传输已按本文第二节的推荐口径实现，TLS 未动。
 宿主服务侧对应 `ACCEPT -> RECV b'PING' -> SENT PONG`。探针改动已还原，最终树只保留 `lib64.c` 兼容层；还原后 64 位内核重建 rc=0，`gate64.sh` 完整复跑 PASS（serial shell UP/SMP2 + desktop SMP2）。证据 `docs/status/evidence-tls64-lib64-tcp-2026-12-08/`。
 
 边界：这只修好“旧 32 位风格 TCP API 在 64 位内核里是假桩”的问题，不等于 TLS 已对用户态开放。`tls_client.c` 仍没有用户 syscall；`logd` 的 TLS 仍需单独立项，真实现代 TLS 路径 `tls12_client.c` 本来就直接调用 `tcp64_*`，不受本兼容层影响。
+
+## 八、TLS 客户端会话化与运行期信任锚（2026-12-08）
+
+`tls12_client.c` 原来只有 `tls12_client_run()`：握手、加密 GET、读响应、关闭绑在一个函数里，静态单会话，生产编译期信任锚为空。这个形态不能给 `logd` 或未来的 syscall 复用。本次做两步前置改造，不改变“TLS 尚未接 logd”的结论。
+
+### 8.1 可复用会话 API
+
+新增于 `kernel/include/tls12_client.h`：
+
+- `tls12_client_open(hostname, port, result)`：TCP + TLS1.2 握手，返回不透明 `tls12_conn_t *`；失败时内部关闭 TCP，返回 `NULL`。
+- `tls12_client_write(conn, data, len)`：写一条应用数据记录，`len <= 1500`（记录缓冲 1600），成功返回 `len`。
+- `tls12_client_read(conn, buf, max, out_len, timeout_s)`：读一条应用数据记录并解密；`>0` 为字节数，`0` 为对端 close_notify，`-1` 为错误。握手内层记录自动跳过。
+- `tls12_client_close(conn)`：尽力发送 close_notify，再关闭 TCP，释放单槽。
+
+当前只保留一个静态会话槽，同一时间只允许一个 TLS 连接；并发 `open` 返回 `Session` 失败。对 `logd` 的串行短连接足够；未来要并发再扩槽或改成动态分配。
+
+`tls12_client_run()` 改成这组 API 的兼容包装：`open` → 可选加密 HTTP GET → `read` → `close`。HTTP/TLS 现有调用方和 shell `https` 不变。
+
+### 8.2 运行期信任锚
+
+新增 `x509_clear_trusted_cas()`，每次装载前清空信任表，避免像旧实现那样每握手追加同一张 CA、16 次后耗尽槽位。
+
+`tls12_prepare_trust_anchors()` 的顺序：
+
+1. 编译期 `tls12_trusted_ca_der_len > 0`：解析并装载，测试构建仍走这条；
+2. 否则从 `/cfg/tls-ca.der` 读一张 DER CA（上限 4095 字节），解析后装载；
+3. 两者都没有：返回失败，握手失败关闭，不跳过验签、不信任自签证书。
+
+只支持单张 DER CA，不支持 PEM 包或多级中间 CA 捆绑；公共站点若链到该根即可通过，否则仍需补证书包。
+
+### 8.3 验证
+
+- TLS 会话 API / HTTP 包装：`bash tools/tls12_e2e.sh` 连续 PASS，握手 `cipher=0x9c`、证书链 1 张、解密正文 1686 字节，随后 `[HTTP-E2E] status=200`。
+- 运行期 CA：用 `TLS_E2E_SELFTEST=1` 但临时头里 `tls12_trusted_ca_der_len=0` 构建，镜像 ext2 的 `/cfg/tls-ca.der` 放 793 字节测试 CA。串口出现 `[TLS12] 已从 /cfg/tls-ca.der 装载信任锚 (793 字节)`，随后握手完成、解密正文 1694 字节、`[TLS-E2E] TLS1.2 端到端通过`。
+- 默认 64 位内核重建 rc=0，`tools/gate64.sh` PASS（shell UP/SMP2 + desktop SMP2）。
+- 顺带修复 `tools/tls12_e2e.sh` 清理遗漏：测试构建会在 `kernel_main_64.o` 里留下 `HEPU_TLS_E2E_SELFTEST` 引用，只删 `tls12_e2e_selftest.o` 会让下一次默认 `gate64` 链接失败；现在两个对象一起删。
+
+### 8.4 边界
+
+- 仍没有 `SYS_TLS_*` 或 `SYS_SYSLOG_TLS_SEND`，`logd` 不能直接调用。
+- 32 位没有 TLS1.2 客户端，不承诺 TLS syslog。
+- 单会话、无并发、无会话恢复、无 ALPN、仅 `TLS_RSA_WITH_AES_128_GCM_SHA256`。
+- `/cfg/tls-ca.der` 的更新/轮换策略未定；当前是启动后首次握手时懒加载。

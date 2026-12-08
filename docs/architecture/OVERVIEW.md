@@ -164,7 +164,7 @@ supersedes: null
 | 应用 | DHCP | ✅ | `net64_dhcp.c`（自动 client，桌面主循环 poll） |
 | 应用 | DNS | ✅ | `net64_dns.c` |
 | 应用 | HTTP/1.0（明文） | ✅ | `net64_http.c` |
-| 应用 | TLS/HTTPS | ⚠️ TLS1.2 + HTTPS GET 已打通；公共信任锚未内置 | `kernel/net/tls12_client.c` 实现真实 ClientHello/证书链/SAN/信任锚/RSA-GCM 记录层；`net64_http.c` 已解析 `https://`（默认 443）并调用 TLS 客户端。2026-12-02 在 QEMU e1000 + slirp 中对 `openssl s_server` 完成完整握手，再经 HTTP 路由解出 `[HTTP-E2E] status=200 bytes=1690`；shell `https` 命令返回 `HTTP 200, 1644 bytes`（[`evidence-p1-https-2026-12-02`](../status/evidence-p1-https-2026-12-02/README.md)）。边界：生产默认空信任锚、仅 `TLS_RSA_WITH_AES_128_GCM_SHA256`、HTTPS POST 未支持，TLS1.3/ECDSA/ALPN 未做 |
+| 应用 | TLS/HTTPS | ⚠️ TLS1.2 + HTTPS GET 已打通；公共信任锚未内置 | `kernel/net/tls12_client.c` 实现真实 ClientHello/证书链/SAN/信任锚/RSA-GCM 记录层；`net64_http.c` 已解析 `https://`（默认 443）并调用 TLS 客户端。2026-12-02 在 QEMU e1000 + slirp 中对 `openssl s_server` 完成完整握手，再经 HTTP 路由解出 `[HTTP-E2E] status=200 bytes=1690`；shell `https` 命令返回 `HTTP 200, 1644 bytes`（[`evidence-p1-https-2026-12-02`](../status/evidence-p1-https-2026-12-02/README.md)）。边界：默认空编译期锚，可用 `/cfg/tls-ca.der` 单张 DER CA 运行期补齐；仅 `TLS_RSA_WITH_AES_128_GCM_SHA256`、HTTPS POST 未支持，TLS1.3/ECDSA/ALPN 未做 |
 | 应用 | WebSocket/FTP/SMTP/POP3 | ❌ 不在 64 位构建 | WebSocket 源码仅存于 32 位遗留树 `kernel/net/websocket.c`；FTP/SMTP/POP3 仅用户态样例 `user/apps/{ftp,smtp,pop3}_client/`，均未编入 64 位内核或用户态构建 |
 | Socket API | BSD 兼容 | ⚠️ 本机 loopback 已接；网卡 TCP 未接 | 64 位 syscall 组已接 `socket64.c`：socketpair、`bind/listen/getsockname`、`connect/accept`、`sendto/recvfrom` 在 `-smp 1/2` 均 `SYS-01: PASS`（[`evidence-sys01-socket64-2026-12-02`](../status/evidence-sys01-socket64-2026-12-02/README.md)）。仍是 32 槽本机 loopback，不是 e1000/TCP 栈；`shutdown/setsockopt/getsockopt` 仅接线未独立验收。见 `docs/specs/SYSCALL_ABI.md` |
 | 可观测 | 链路检测 + 真实速率 | ✅ | 任务管理器 DHCP 绑定状态 + `net_hal_get_stats` DL/UL KB/s |
@@ -379,7 +379,7 @@ bash tools/make_single_img64.sh
 2. **VFS 抽象层** — 64 位常规路径已接入 `vfs64*.c`；ioctl/mmap、多文件系统后端、getdents 的 fd→路径映射仍属 P3-6 后续（`docs/design/VFS64.md`）
 3. **fscrypt / 加密文件系统** — 仅 32 位遗留树 `kernel/fs/fscrypt.c`，未编入 64 位构建
 4. **IPv6** — 只有 IPv4，仓库内无 IPv6 源码
-5. **HTTPS 公共信任与 TLS1.3** — TLS1.2 RSA-GCM 的 `https://` GET 路由已打通（`docs/status/evidence-p1-https-2026-12-02/`）；但生产默认 `tls12_trusted_ca.h` 为空锚，公共站点证书链不通过；TLS1.3/ECDHE/ECDSA/ALPN、HTTPS POST 未做。crypto 套件（AES/SHA/RSA/X509）已编入，见 3.6
+5. **HTTPS 公共信任与 TLS1.3** — TLS1.2 RSA-GCM 的 `https://` GET 路由已打通（`docs/status/evidence-p1-https-2026-12-02/`）；生产默认 `tls12_trusted_ca.h` 仍为空锚，但可在 `/cfg/tls-ca.der` 放一张 DER CA 作为运行期信任锚（2026-12-08 已验证）。公共站点若不链到该单张根 CA 仍会失败；TLS1.3/ECDHE/ECDSA/ALPN、HTTPS POST 未做。crypto 套件（AES/SHA/RSA/X509）已编入，见 3.6
 6. **WebSocket / FTP / SMTP / POP3** — WebSocket 仅 32 位遗留树；FTP/SMTP/POP3 仅用户态样例，均未编入 64 位构建
 7. **蓝牙 HCI/L2CAP/HID-over-GATT** — 仅 32 位遗留树 `kernel/net/{bluetooth,bt2,bt_gatt,hci,l2cap,rfcomm}.c`，64 位无 `usb64_bt.c`，未接入
 8. **IPC 信号量/共享内存/消息队列/互斥锁** — 64 位未实现（`kernel/ipc/ipc_sem.c`/`ipc_mutex.c`/`ipc_fifo.c` 仅 32 位遗留）；64 位仅有命名通道服务 `hsipc.c`，非 POSIX IPC

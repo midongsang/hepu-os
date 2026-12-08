@@ -1,0 +1,11 @@
+ M docs/architecture/OVERVIEW.md
+ M docs/design/P3E_TLS_TCP_TRANSPORT_DECISION.md
+ M docs/planning/P3_BLOCKERS.md
+ M docs/planning/ROADMAP.md
+ M docs/status/OPEN_BUGS.md
+ M kernel/crypto/x509.c
+ M kernel/include/tls12_client.h
+ M kernel/include/x509.h
+ M kernel/net/tls12_client.c
+ M tools/tls12_e2e.sh
+?? docs/status/evidence-tls12-session-ca-2026-12-08/

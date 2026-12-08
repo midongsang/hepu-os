@@ -30,9 +30,10 @@ rm -f "$TESTHDR"
 
 cleanup() {
     rm -f "$TESTHDR"
-    # 测试构建把 TLS_E2E_SELFTEST 编进这个对象；删掉它，下一次默认 make
+    # 测试构建把 TLS_E2E_SELFTEST 编进这两个对象；删掉它们，下一次默认 make
     # 会按无宏配置重编，避免默认门禁/内核误带开机自检。
     rm -f "$ROOT/build_x86_64/tls12_e2e_selftest.o"
+    rm -f "$ROOT/build_x86_64/kernel_main_64.o"
     if [ -n "${SERVER_PID:-}" ]; then kill "$SERVER_PID" 2>/dev/null || true; fi
     if [ -n "${QEMU_PID:-}" ]; then kill "$QEMU_PID" 2>/dev/null || true; fi
 }
