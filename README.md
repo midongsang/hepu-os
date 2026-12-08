@@ -7,10 +7,10 @@
 
 <p><a href="docs/assets/desktop-64-0.63.0.jpg" title="点击查看原图"><img src="docs/assets/desktop-64-0.63.0.jpg" width="860" alt="赫普OS 64 位桌面"></a></p>
 
-<p><sub>64 位桌面 · 1920×1080 · QEMU 实拍 · 点击图片查看原图</sub></p>
+<p><sub>64 位桌面 · 1920×1080 · QEMU 实拍（v0.63.0 视觉基线）· 点击图片查看原图</sub></p>
 
 <p>
-<a href="docs/status/VERSIONING.md"><img src="https://img.shields.io/badge/version-v0.63.0-2ea44f" alt="Version"></a>
+<a href="docs/status/VERSIONING.md"><img src="https://img.shields.io/badge/version-v0.64.0-2ea44f" alt="Version"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License"></a>
 <a href="#当前状态"><img src="https://img.shields.io/badge/tested-QEMU-2ea44f" alt="QEMU"></a>
 </p>
@@ -32,16 +32,16 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
   终端和中文输入走同一套桌面代码。
 - **从固件到桌面。** 引导菜单、加载屏、锁屏、桌面四段连续可见，中间没有黑屏空档。
 - **不是只跑个壳。** ext2 读写、TCP/IP、ELF 加载、SMP 和 64 位门禁都有可复现的
-  QEMU 证据；TLS 1.2 客户端已有完整握手与加密 GET 证据，但生产信任锚仍为空。
-  动态 glibc 基础路径已恢复（DYN-04），复杂 `DT_NEEDED`/多库依赖未逐项验收。
+  QEMU 证据；TLS 1.2 客户端已有完整握手与加密 GET 证据，并支持 `/cfg/tls-ca.der`
+  运行期信任锚。动态 glibc 基础路径已恢复（DYN-04），复杂 `DT_NEEDED`/多库依赖未逐项验收。
 
 ## 现在能做什么
 
 - **桌面**：1920×1080、四档 UI 缩放、窗口阴影与圆角、Settings、Terminal、Files、
   Task Manager，以及可上屏的简体中文输入法。
 - **文件与进程**：ext2 读写、VFS、shell 内 `mount/umount`、`fsck` 基础检查与坏块指针报错；ELF 加载、
-  `clone` 单核共享地址空间线程、**111 个系统调用注册表项**（其中 65 项语义实现、36 项外部
-  接线、10 项明确 ENOSYS；注册≠可用，见 `docs/specs/SYSCALL_ABI.md`）。64 位 socket 组已接
+  `clone` 单核共享地址空间线程、**113 个系统调用注册表项**（其中 74 项语义实现、36 项外部
+  接线、3 项明确 ENOSYS；注册≠可用，见 `docs/specs/SYSCALL_ABI.md`）。64 位 socket 组已接
   本机 loopback（socketpair、bind/listen/getsockname、connect/accept、sendto/recvfrom），
   UP/SMP2 均 `SYS-01: PASS`；`chdir/getcwd`、相对路径、`fcntl` 的 `FD_CLOEXEC/O_NONBLOCK`
   与 `dup` 共享 offset 已在 SYS-04a 接通（`docs/status/evidence-sys04a-posix-2026-12-02/`）；
@@ -52,7 +52,8 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
   `net64_http` 的 `https://` 路由解出 `[HTTP-E2E] status=200 bytes=1690`；
   shell `https https://10.0.2.2:4433/` 也返回 `HTTP 200, 1644 bytes`
   （`docs/status/evidence-p1-https-2026-12-02/`）。HTTPS 默认端口 443、仅 TLS1.2
-  RSA-GCM、生产默认空信任锚，公开站点证书链尚不通过；HTTPS POST 未支持。
+  RSA-GCM；编译期默认为空锚，可用 `/cfg/tls-ca.der` 补一张运行期 CA，未放 CA 时失败关闭，
+  公开站点证书链尚未逐站验证；HTTPS POST 未支持。
   64 位 socket syscall 已接本机 loopback（`docs/status/evidence-sys01-socket64-2026-12-02/`），
   但不等同于 e1000/TCP 网卡栈已打通。
 - **兼容性**：用户态 `ulib` C 库；通过 `PT_INTERP` 启动 glibc `ld-linux` 的路径已打通，
@@ -74,8 +75,13 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 
 ## 当前状态
 
-**发布基线：v0.63.0**（2026-11-27）。`main` 已在此后继续合入 32 位认证与 kheap 收口。
+**发布基线：v0.64.0**（2026-12-08）。本次收口覆盖从 `v0.63.0` 到 `20d4eea` 的 147 个提交，重点是传输层、常驻服务、存储、窗口布局与 POSIX 长尾。
 
+- **OPEN-05 传输层**：32/64 位 logd 远程 syslog（UDP/TCP）、持久重试队列、按日日志、
+  RFC5424/RFC6587；TLS 1.2 客户端会话化与 `/cfg/tls-ca.der` 运行期信任锚，
+  `logd` 走 TLS 仍未开放。→ [证据](docs/status/evidence-tls12-session-ca-2026-12-08/README.md)
+- **OPEN-06 常驻服务**：residentd 用户态 daemon 生命周期、自启/崩溃重启/孤儿回收、
+  `/cfg` 策略持久化与日志轮转。→ [证据](docs/status/evidence-open06-residentd-2026-12-06/README.md)
 - **32 位登录与改密闭环**：锁屏、错误口令拒绝、正确口令解锁、Accounts 改密落盘，
   重启后旧口令失效。→ [证据](docs/status/auth32-2026-11-30/README.md)
 - **32 位 kheap 主链审计**：移除从未使用的 24 MB `kf_pool` 兜底；1 GB / 256 MB 两档

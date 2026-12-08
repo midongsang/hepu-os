@@ -1,8 +1,8 @@
 ---
 title: VERSIONING
 status: active
-sys_version: 0.63.0
-updated: 2026-11-27
+sys_version: 0.64.0
+updated: 2026-12-08
 owner: status
 source_of_truth: null
 supersedes: null
@@ -107,12 +107,23 @@ supersedes: null
 
 ## 当前版本
 
-**0.63.0**
+**0.64.0**
 - 重要版本：0
-- 默认版本：63
+- 默认版本：64
 - bug版本：0
 
 > 版本号以本文件 frontmatter `sys_version` 为唯一事实源。以下为历史迭代记录。
+
+**0.64.0 迭代内容（2026-12-08，传输层 / 常驻服务 / 存储 / 窗口布局 / POSIX 长尾收口）**
+
+1. **OPEN-05 事件日志与远程 syslog**：32 位 logd 接入 idle tick，按墙钟日期写 `/var/log/hepu/YYYY-MM-DD.log`，补日志尾部恢复、批次 fsync 后推进游标、环形溢出缺口标记；64 位 logd 补 tail 恢复、`O_TRUNC`、fsync 与两阶段提交/失败重试。远程 syslog 支持 32 位 UDP 与 64 位 UDP/TCP，64 位 TCP 采用 RFC6587 octet-counting 与源端口轮转，新增 `SYS_SYSLOG_TCP_SEND(241)` 并统一 32/64 位 syslog 号为 240；`lib64.c` 的 TCP 兼容桩改接真实 `net64` 栈。持久重试队列、1024 条历史环、队列满淘汰最旧并标记缺口、损坏残留隔离、RFC5424 头均已落地。
+2. **TLS 1.2 客户端会话化**：拆出 `tls12_client_open/write/read/close` 不透明会话 API，单槽串行、单次写上限 1500；`tls12_client_run` 保留为 HTTP 兼容包装。新增 `x509_clear_trusted_cas()`，信任锚按“编译期锚优先，否则读 `/cfg/tls-ca.der` 单张 DER（上限 4095 字节）”装载，两者都没有时失败关闭。`tools/tls12_e2e.sh` 验证 cipher `0x9c`、正文 1686 字节、`[HTTP-E2E] status=200`；空锚构建加载 793 字节运行期 CA 后正文 1694 字节。边界：仍无 `SYS_TLS_*` / `SYS_SYSLOG_TLS_SEND`，`logd` 不能直接走 TLS；32 位无 TLS 客户端；仅单会话、RSA-GCM。
+3. **OPEN-06 常驻服务**：residentd 用户态 daemon 生命周期、晚启动自启、同一 boot 内崩溃重启、孤儿进程槽回收、`/cfg` 服务策略持久化、`SEEK_END`/rename/日志轮转、文件请求-响应数据链路；修复 AP 栈溢出。服务后端按 GUI/network/audio 实际存在条件升级，kbeat 心跳线程接入监督。
+4. **OPEN-08 存储**：第二 ext2 实例挂载与 fd busy 判定、内核内 mkfs 非启动分区、`/cfg` `/data` 目标盘 auto-mkfs、64 位 fsck 空闲计数修复、IDE/ext2 swap 持久化、64 位 KUnit 门禁。
+5. **P0/P1 POSIX 长尾**：SYSCALL_ABI 生成器改为函数体语义检测；P0-4 收口 creat/ioctl/select/pselect/dup/fcntl/wait4 假桩，补 nanosleep/readv；时间 ABI 统一 Unix epoch；execve/waitpid、rt_sigreturn、sigaction `sa_mask`、mremap、link/readlink/mlock/madvise/sigprocmask/prlimit64、64 位 socket loopback、mount/umount 别名、chdir/fcntl/dup、HTTPS GET 均已接通。
+6. **窗口布局 L1–L8**：窗口布局基础层与策略表、全屏/恢复、Task Manager/Editor/Image/Viewer/系统工具迁移、612 单元格矩阵审计、Settings 屏幕页分组/控件/真实分辨率切换、Files 路径栏、32/64 统一门禁、OpenMono Nerd 终端字体、用户图标位图与 1920×1080 几何收口。
+7. **启动与架构**：64 位内核加载区扩至 1.3125MB、32 位 stage2 读满 32KB、32 位早期入口按 `0x6010` HLDY magic 持屏、64 位用户态桌面同源启动、XHCI tablet 绝对指针热插拔、stage2 VBE 宽高字段高位残留修复。
+8. **安全、内存与文档**：SEC-04 capability 句柄带 uid、kmod 加载前签名校验、跨核 fork/waitpid、e1000 RX DMA 写坏 slab 页（BUG-62）关闭、swap 压力与 mlock 可观测性；OPEN-05/06/TLS 运行证据入库，README 与活跃文档版本同步到 0.64.0。
 
 **0.63.0 迭代内容（2026-11-27，事件日志 / 服务监督 / 系统管理 / 安全与存储收口）**
 
@@ -974,6 +985,7 @@ ext2_disk_uefi.img           # 数据盘（版本无关）
 
 | 版本 | 日期 | 类型 | 内容 |
 |---|---|---|---|
+| 0.64.0 | 2026-12-08 | minor（普通功能发布） | OPEN-05 事件日志/远程 syslog、OPEN-06 常驻服务、OPEN-08 存储与 KUnit64、窗口布局 L1–L8、P0/P1 POSIX 长尾与 TLS 1.2 客户端会话化收口 |
 | 0.59.0 | 2026-11-13 | minor（普通功能发布） | 桌面视觉与交互收口：任务管理器分 Processes/Devices 两页、进程表八列带竖线、曲线改连续面积图并补满宽、通用滚动条、窗口投影改真卷积高斯（按窗口短边自适应）、内置 Modern 光标并随缩放档放大、Display 页投影/光标开关与持久化；顺带把版本号收成单点宏（详见 PROGRESS_0_59.md） |
 | 0.55.0 | 2026-11-11 | minor（普通功能发布） | P0 渲染管线升级：按需合成（脏矩形+离屏缓冲，静止帧跳过 96.7%）、通用缓动动画（ease-out cubic，灵动岛展开/收起）、PNG 解码器（自包含 inflate，含主机回归夹具） |
 | 0.56.1 | 2026-11-11 | patch（缺陷修复） | 任务管理器的 CPU/内存是 tick 编造公式、PMM `used` 口径漏掉启动期占用导致 MEM 恒 0%、天气组件失败即永久空白且不显示占位（详见 FIXES_0_56_1.md） |

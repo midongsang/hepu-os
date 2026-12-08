@@ -1,7 +1,7 @@
 ---
 title: 后续路线与优先级（2026-12-03）
 status: active
-sys_version: 0.63.0
+sys_version: 0.64.0
 updated: 2026-12-04
 owner: planning
 source_of_truth: docs/status/OPEN_BUGS.md, docs/planning/P1_ROUTE_2026-12-02.md

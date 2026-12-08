@@ -1,8 +1,8 @@
 ---
 title: 赫普OS 文档索引
 status: active
-sys_version: 0.63.0
-updated: 2026-12-04
+sys_version: 0.64.0
+updated: 2026-12-08
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
 ---
@@ -53,6 +53,8 @@ source_of_truth: frontmatter of docs/*
 - [MOUNT_STRATEGY](design/MOUNT_STRATEGY.md)
 - [P1_STORAGE_RELIABILITY](design/P1_STORAGE_RELIABILITY.md)
 - [P2_MEMORY_BACKEND](design/P2_MEMORY_BACKEND.md)
+- [P3C_RESIDENT_LOGD_DECISION](design/P3C_RESIDENT_LOGD_DECISION.md)
+- [P3E_TLS_TCP_TRANSPORT_DECISION](design/P3E_TLS_TCP_TRANSPORT_DECISION.md)
 - [P3_SECURITY_CLOSURE](design/P3_SECURITY_CLOSURE.md)
 - [P4_SHARED_FS](design/P4_SHARED_FS.md)
 - [POWERLOSS_BASELINE](design/POWERLOSS_BASELINE.md)
@@ -137,6 +139,7 @@ source_of_truth: frontmatter of docs/*
 - [运行证据索引（2026-12-02）](status/EVIDENCE_INDEX_2026-12-02.md)
 - [HepuOS 全仓现状审计（2026-12-01）](status/FULL_AUDIT_2026-12-01.md)
 - [2026-11-18 四条并行任务的集成交付记录](status/INTEGRATION_2026-11-18.md)
+- [2026-12-05 归档分支独有提交整合评审](status/INTEGRATION_2026-12-05.md)
 - [当前未关闭问题清单](status/OPEN_BUGS.md)
 - [PERF_BASELINE_2026-11-18](status/PERF_BASELINE_2026-11-18.md)
 - [本轮收尾状态（P1 存储 / P3 门禁 / OPEN-02 边界 / SB-25 方案）](status/ROUND_2026-11-26_P1_P3_OPEN02.md)

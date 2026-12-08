@@ -1,7 +1,7 @@
 ---
 title: 赫普OS 开发路线图（唯一优先级来源）
 status: active
-sys_version: 0.63.0
+sys_version: 0.64.0
 updated: 2026-12-03
 owner: planning
 source_of_truth: kernel/arch/x86_64/Makefile
@@ -80,7 +80,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 | P3-2 | GPS 定位 + 天气联网显示 | `gps64.c`（已编入 Makefile）；天气取数路径在 `hpdesk.c` | ⚠️ **部分**：gps64.c 存在但无任何网络调用（源码 grep 无 tcp/http/recv/send）；**天气取数已打通**（BUG-59，commit `308e72b`，换国内源 + 解析适配 + 失败重试），但仍走明文 HTTP、无 TLS（P1-3） |
 | P3-3 | 驱动在线下载（联网后自动匹配安装） | `kmod64.c`（已编入 Makefile） | ❌ **规划中**：kmod64.c 存在但无 HTTP 下载路径；依赖 P1-3 TLS 签名校验 |
 | P3-4 | Rust 用户态服务 | `user/rust/` 目录 | ❌ **未接入构建**：15+ crate 存在但 `user/Makefile` 无 cargo 目标、`make_single_img64.sh` 不打包 Rust 产物；`hello-rust.elf` 是历史产物 |
-| P3-5 | 安全审计闭环（crypto/security 模块扩到 AES/SHA/RSA/TLS） | `kernel/crypto/` + `kernel/net/tls12_client.c` | ⚠️ **部分**：AES-GCM/SHA-256/RSA/X.509 已编入；TLS1.2 握手 + `net64_http` HTTPS GET 已有仓库内证据（`docs/status/evidence-p1-https-2026-12-02/`）；TLS 仅单一 RSA-GCM 套件、生产空信任锚，安全审计仍需覆盖新 TLS/HTTP 路径 |
+| P3-5 | 安全审计闭环（crypto/security 模块扩到 AES/SHA/RSA/TLS） | `kernel/crypto/` + `kernel/net/tls12_client.c` | ⚠️ **部分**：AES-GCM/SHA-256/RSA/X.509 已编入；TLS1.2 握手 + `net64_http` HTTPS GET 已有仓库内证据（`docs/status/evidence-p1-https-2026-12-02/`）；TLS 仅单一 RSA-GCM 套件、编译期空锚（可运行期 `/cfg/tls-ca.der` 补一张 CA），安全审计仍需覆盖新 TLS/HTTP 路径 |
 | P3-6 | VFS 抽象层 | 64 位：`kernel/arch/x86_64/vfs64.*`；32 位遗留 `kernel/fs/vfs.c` | 🚧 **进行中（常规文件/目录路径已走 VFS，ioctl/mmap 与多 FS 后端待续）**：vfs64 node/ops/mount/路径解析 + ext2 后端 + 只读伪设备后端已落地；read/write/pread/stat/open/readdir/getdents/unlink/mkdir/rmdir 经 VFS 路由（未命中回退 ext2 直调）；ioctl/mmap/页缓存、getdents fd→路径映射、ext4/exFAT/NTFS 后端为 deferred；详见 `docs/design/VFS64.md` |
 | P3-7 | NVMe / virtio-gpu 驱动 | NVMe：`kernel/drivers/nvme.c`（32 位遗留）；virtio-gpu 无源码 | ❌ **不在 64 位 Makefile**：64 位树无 `nvme64.c`/virtio-gpu 驱动 |
 | P3-8 | Secure Boot 签名验证 | 引导器待建 | ❌ **源码不存在** |

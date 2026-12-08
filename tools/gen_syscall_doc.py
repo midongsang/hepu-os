@@ -18,6 +18,7 @@
 """
 
 import argparse
+import datetime
 import re
 import sys
 from collections import Counter
@@ -26,6 +27,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SYS_H = ROOT / 'kernel/include/syscall.h'
 FULL_C = ROOT / 'kernel/arch/x86_64/syscall64_full.c'
+
+
+def current_version():
+    """从 VERSIONING.md 的 frontmatter 读取当前版本，避免生成文档硬编码版本号。"""
+    p = ROOT / 'docs/status/VERSIONING.md'
+    try:
+        s = p.read_text(errors='replace')
+    except OSError:
+        return 'unknown'
+    m = re.search(r'^---\n(.*?)\n---', s, re.S)
+    if not m:
+        return 'unknown'
+    vm = re.search(r'^sys_version:\s*(\S+)', m.group(1), re.M)
+    return vm.group(1) if vm else 'unknown'
 
 
 def mask_c(text):
@@ -281,8 +296,8 @@ def main():
     out.append(f'''---
 title: 赫普OS 系统调用 ABI（源码自动生成）
 status: active
-sys_version: 0.63.0
-updated: 2026-12-03
+sys_version: {current_version()}
+updated: {datetime.date.today().isoformat()}
 generator: tools/gen_syscall_doc.py
 source_of_truth: kernel/include/syscall.h + kernel/arch/x86_64/syscall64_full.c
 ---

@@ -1,7 +1,7 @@
 ---
 title: WINDOW_LAYOUT_SYSTEM
 status: active
-sys_version: 0.63.0
+sys_version: 0.64.0
 updated: 2026-12-04
 owner: architecture
 source_of_truth: 本文（布局策略）+ VISUAL_SPEC.md（视觉数值）+ kernel/shared/desktop/hs_ui.h（现状实现）

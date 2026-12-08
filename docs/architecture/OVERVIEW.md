@@ -1,7 +1,7 @@
 ---
 title: OVERVIEW
 status: active
-sys_version: 0.63.0
+sys_version: 0.64.0
 updated: 2026-12-03
 owner: architecture
 source_of_truth: kernel/arch/x86_64/Makefile
@@ -22,7 +22,7 @@ supersedes: null
 
 | 项目 | 值 |
 |------|-----|
-| 当前版本 | **0.63.0**（以 `docs/status/VERSIONING.md` frontmatter 为准；正文中 0.54.6 等为历史里程碑） |
+| 当前版本 | **0.64.0**（以 `docs/status/VERSIONING.md` frontmatter 为准；正文中 0.54.6 等为历史里程碑） |
 | 内核架构 | x86_64 长模式 |
 | 编译约束 | -m64 -mcmodel=small -mno-red-zone -ffreestanding -fno-pie |
 | 工具链 | gcc / binutils (x86_64 宿主) |
@@ -106,7 +106,7 @@ supersedes: null
 > NVMe、UHCI、VFS、fscrypt、ext4/exFAT/NTFS、WebSocket、IPC 信号量/共享内存/消息队列/互斥锁、FTP/SMTP/POP3、第三方库（zlib/libpng/libjpeg）。
 > 其中 IPv6、virtio-gpu、virtio-blk、Secure Boot 签名验证在仓库内无对应源码；Rust 用户态打包未接入 `user/Makefile` 与镜像脚本。
 > TLS 1.2 协议代码已编入 64 位 Makefile（见 3.4 / 5.4），并已接入 `net64_http` 的
-> `https://` GET；生产默认空信任锚、仅 RSA-GCM 套件的边界见 3.4 / 5.4。
+> `https://` GET；编译期默认空锚，可用 `/cfg/tls-ca.der` 单张 DER CA 运行期补齐；仅 RSA-GCM 套件的边界见 3.4 / 5.4。
 
 ---
 
@@ -292,7 +292,7 @@ supersedes: null
 | DHCP 自动联网 | ✅ | 桌面主循环 `dhcp64_poll` |
 | HTTP 客户端（明文） | ✅ | `net64_http.c` |
 | DNS 解析 | ✅ | `net64_dns.c`，IP 字面量直返 |
-| TLS/HTTPS | ⚠️ TLS1.2 + HTTPS GET 已打通；公共信任锚未内置 | 同 3.4：`tls12_client.c` 真实实现，2026-12-02 QEMU e1000 + slirp 对 `openssl s_server` 完成 TLS1.2 握手，并经 `net64_http` HTTPS 路由解出 `[HTTP-E2E] status=200 bytes=1690`；证据 [`evidence-p1-https-2026-12-02`](../status/evidence-p1-https-2026-12-02/README.md)。`net64_http` 支持 `https://`/默认 443 与 GET；生产空信任锚、RSA-GCM-only、HTTPS POST 未支持 |
+| TLS/HTTPS | ⚠️ TLS1.2 + HTTPS GET 已打通；编译期锚为空，可运行期补 CA | 同 3.4：`tls12_client.c` 真实实现，2026-12-02 QEMU e1000 + slirp 对 `openssl s_server` 完成 TLS1.2 握手，并经 `net64_http` HTTPS 路由解出 `[HTTP-E2E] status=200 bytes=1690`；证据 [`evidence-p1-https-2026-12-02`](../status/evidence-p1-https-2026-12-02/README.md)。`net64_http` 支持 `https://`/默认 443 与 GET；编译期空锚、RSA-GCM-only、HTTPS POST 未支持；`/cfg/tls-ca.der` 运行期锚见 2026-12-08 证据 |
 | FTP/SMTP/POP3/WebSocket | ❌ 不在 64 位构建 | WebSocket 仅 32 位遗留树 `kernel/net/websocket.c`；FTP/SMTP/POP3 仅用户态样例 `user/apps/{ftp,smtp,pop3}_client/`，未编入构建 |
 
 ### 5.5 第三方库 ❌ 未接入
