@@ -1,0 +1,5 @@
+syslog.queue bytes=280 (kept 140 + new 140)
+syslog.queue.bad bytes=6
+syslog.queue.bad content=BADBAD
+syslog.queue header=00000131
+<14>1 2

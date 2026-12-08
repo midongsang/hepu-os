@@ -1,0 +1,6 @@
+[LOGD32-RECOVER] logd rc=0x00000006
+[LOGD32-SYSLOG] config=192.168.1.1:514 newest=0x00000258
+[IP] ARP miss, sending request
+[IP] ARP timeout
+[LOGD32] consumed=1 batches=1 path=/var/log/hepu/20261208.log bytes=78 from=599 after=600 failed=0 date_rc=1 repair=0 recover=0 lost=0 remote=0/1 queue=0/1/1/0 bad=6
+[LOGD32-SYSLOG] logd rc=0x00000007
