@@ -1,0 +1,53 @@
+# OPEN-05 P3e：远程 syslog 的 TCP / TLS 传输判定
+
+日期：2026-12-08
+状态：判定完成，未改代码。
+
+## 一、现状
+
+`logd` / `logd32` 的远程 syslog 只走 UDP：
+
+- 64 位 `syslog_send_raw()` 调用 `SYS_SYSLOG_SEND`（240），内核 `wrap_syslog_send()` 再调 `udp64_send()`，固定源端口 5514，单条报文上限 1024 B。
+- 32 位同一 syscall 调 `sys_syslog_send()`，内部 `udp_socket(5514)` + `udp_sendto()` + `udp_close()`。
+- 发送失败进入 `syslog.queue` 持久队列；重试仍是 UDP，队列重放没有传输层差异。
+
+因此“远程 syslog 支持 TCP/TLS”目前不是配置问题，而是**缺少用户态可调用的 TCP/TLS 发送原语**。
+
+## 二、TCP 可行性
+
+两端都有真实 TCP 栈的基础，但成熟度不同：
+
+- 64 位 `kernel/arch/x86_64/net64_tcp.c` + `net64.c` 已有 `tcp64_connect()` / `tcp64_send()` / `tcp64_close()`，被 `net64_http` 使用；`tcp64_connect()` 等待真实 SYN-ACK，带超时。可直接加一个 `SYS_SYSLOG_TCP_SEND` 包装。
+- 32 位 `kernel/net/tcp.c` 已有 `tcp_connect()` / `tcp_send()` / `tcp_close()`，`tcp_connect()` 先发真实 SYN，再等 100 tick 收 SYN-ACK；`tcp_send()` 构造真实 PSH+ACK 并走 `ip_send()`。栈内还保留了 `tcp_simulate_peer()` 兼容路径，但外部对端可正常完成握手。
+
+结论：**TCP 传输在 32/64 都能落地**，工作量中等。需要新增：
+
+1. 统一 syscall 编号（建议 241）`SYS_SYSLOG_TCP_SEND`，参数与 UDP 版一致：buf、len、dest_ip、dest_port。
+2. 32 位实现直接 `tcp_connect(dest_ip, dest_port, 5514)` → `tcp_send()` → `tcp_close()`；64 位同理包装 `tcp64_*`。
+3. `syslog.conf` 增加可选传输字段，例如 `10.0.2.2 514 tcp`；缺省仍为 `udp`，不破坏现有配置。
+4. TCP 必须使用 RFC 6587 octet-counting（`<len> <SP> <msg>`）还是单连接裸报文，需要先定；建议 octet-counting，避免多报文粘包。
+5. `tools/net_sim.py` 目前只监听 TCP 80，需要增加 TCP 514 的 accept/read/记录，测试才可复现。
+
+风险：32 位 `tcp_connect()` 仍以 PIT tick 计 100 tick 超时；启动早期 PIT 未起跳时会退化为忙等（`net_poll()` 循环仍会执行）。这一点与本次 ARP 修复不同，需要单独验证，不能假设已经修好。
+
+## 三、TLS 可行性
+
+TLS 比 TCP 代价高一个层级：
+
+- 64 位有 `kernel/net/tls12_client.c` 的真实 TLS 1.2 状态机，但它只被 `net64_http` 和 shell `tls12` 调用，**没有暴露成用户态 syscall**；`logd` 无法直接使用。
+- 32 位只有 `kernel/net/tls.c`，文件头注释明确说明该路径不能作为加密通道使用；32 位没有编入 `tls12_client.c`。
+- 要把 TLS 交给 `logd`，需要新增“打开 TLS 会话 / 写 / 读 / 关闭”的 syscall 或内核侧 syslog TLS 服务，涉及证书校验、会话状态、超时和内存所有权；这不是给 `SYS_SYSLOG_SEND` 加一个 flag 能完成的。
+
+结论：**TLS 暂不作为 OPEN-05 的近期项**。如果威胁模型要求加密，优先让远程 syslog 落在受信网络内，或在宿主机侧做 TLS 终结；系统内实现应单独立项，先做 64 位 syscall 化，32 位暂不承诺。
+
+## 四、优先级
+
+1. **P0：TCP 传输（32/64）**。先定 framing，再实现 241 syscall、配置字段、net_sim TCP 514，最后做“失败入队 → TCP 重放成功”的端到端取证。它直接补上“TLS/TCP 未做”的一半。
+2. **P1：TLS 立项**。只在明确需要加密链路时启动；先评估 64 位 syscall 化，32 位跟随 OPEN-06 的网络能力，不单独造第二套 TLS。
+3. **P2：P3c 常驻 logd**。仍按 `P3C_RESIDENT_LOGD_DECISION.md` 的两条路线，不因 TCP 工作插队。
+
+## 五、不做
+
+- 不把 TCP 做成常驻连接池；当前 `logd` 是短命 worker，每次启动一条连接，先保证正确性和可重试。
+- 不在 32 位重复实现 TLS 1.2；32 位 TLS 依赖现有 `tls.c` 的替代方案，不把半成品接进 syslog。
+- 不改 UDP 队列语义；TCP 成功/失败仍复用 `syslog.queue`，保持至少一次。
