@@ -74,3 +74,29 @@ P0 的 TCP 传输已按本文第二节的推荐口径实现，TLS 未动。
 - 32 位发布构建 rc=0、`smoke32.sh` PASS（`ktest_result=PASS`、`fail_suites=0`、`fail_cases=0`、`skip_cases=0`）；`check_docs.py` 0/0、`gen_syscall_doc.py --check` PASS。
 
 仍未关闭：TCP 没有应用层确认/去重键，依赖 TCP 与本地队列；TLS 仍按第三节保持 P1 立项；P3c 常驻 logd 仍按 P2 延后。
+
+## 七、64 位 `lib64.c` TCP 兼容层（2026-12-08）
+
+原先 `kernel/arch/x86_64/lib64.c` 里的 `tcp_connect/tcp_send/tcp_receive/tcp_close/tcp_get_state` 是“未集成”假桩，同时 `net_poll()` 为空。它们只用于让旧 TLS 客户端等共享源码保留链接符号，任何运行时调用都会直接失败。
+
+本次把这组接口接到真实 64 位栈：
+
+- `net_poll()` → `net64_poll()`。
+- `tcp_get_state(fd, &state)` → `tcp64_get_state(fd)`，把状态写回 32 位兼容的 `int`。
+- `tcp_send()` → `tcp64_send()`；64 位栈返回线上发送字节数，兼容层统一回填请求长度，和 32 位语义一致。
+- `tcp_receive()` → `tcp64_recv()`，返回实际收到的字节数。
+- `tcp_close()` → `tcp64_close()`，保持 FIN 状态机语义。
+- `tcp_connect()` → `tcp64_connect()`，同步分配连接槽并发 SYN，建立状态由调用方轮询。
+
+验证用临时探针把 `net64_postup_probe()` 的五处调用切到兼容层，连宿主 `10.0.2.2:18091` 的受控 Python 服务：
+
+```text
+[NET64] Probe: TCP connect sock=0x0
+[NET64] Probe: TCP state=0x4
+[NET64] Probe: TCP send rc=0x4
+[NET64] Probe: TCP recv=0x4
+```
+
+宿主服务侧对应 `ACCEPT -> RECV b'PING' -> SENT PONG`。探针改动已还原，最终树只保留 `lib64.c` 兼容层；还原后 64 位内核重建 rc=0，`gate64.sh` 完整复跑 PASS（serial shell UP/SMP2 + desktop SMP2）。证据 `docs/status/evidence-tls64-lib64-tcp-2026-12-08/`。
+
+边界：这只修好“旧 32 位风格 TCP API 在 64 位内核里是假桩”的问题，不等于 TLS 已对用户态开放。`tls_client.c` 仍没有用户 syscall；`logd` 的 TLS 仍需单独立项，真实现代 TLS 路径 `tls12_client.c` 本来就直接调用 `tcp64_*`，不受本兼容层影响。

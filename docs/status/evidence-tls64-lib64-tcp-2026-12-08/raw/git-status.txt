@@ -1,0 +1,3 @@
+ M docs/design/P3E_TLS_TCP_TRANSPORT_DECISION.md
+ M kernel/arch/x86_64/lib64.c
+?? docs/status/evidence-tls64-lib64-tcp-2026-12-08/
