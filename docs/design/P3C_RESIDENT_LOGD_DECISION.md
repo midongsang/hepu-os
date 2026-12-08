@@ -29,7 +29,7 @@ P3c **不以“再起一个常驻 logd 用户进程”实现**。当前 64 位�
 
 P3c 的阻塞不阻塞以下独立项，按收益排序：
 
-1. 64 位 syslog 队列写入改为两阶段原子提交（复用 `write_log_atomic`），消掉 `O_TRUNC` 掉电丢队列。
+1. 64 位 syslog 队列写入改为两阶段原子提交（复用 `write_log_atomic`），消掉 `O_TRUNC` 掉电丢队列。**2026-12-08 已完成**，证据 `docs/status/evidence-open05-queue-atomic-2026-12-08/`。
 2. 远程发送超时/失败快速返回，避免无网时长时间占住 worker。
 3. 队列损坏时保留残余而不是静默丢弃；补一条明确的 `queue=bad` 状态。
 4. TLS/TCP 与跨启动历史恢复留到远程链路稳定后。

@@ -41,7 +41,7 @@
 
 ## 已知边界
 
-- 队列写不是原子提交：64 位 `write_whole()` 用 `O_TRUNC`，32 位先 `unlink` 再 create；写中掉电可能丢整个队列。P3a 未做队列两阶段提交。
+- 队列写：64 位已在 2026-12-08 补两阶段提交（`syslog.queue.tmp` 写完 `fsync` → `syslog.queue` 改名 `.old` → tmp 改名 current → 删 `.old`，启动从 `.old/.tmp` 恢复），见 `docs/status/evidence-open05-queue-atomic-2026-12-08/`；32 位仍是先 `unlink` 再 create，写中掉电可能丢整个队列。
 - at-least-once，可能重复；没有去重键。
 - 队列满时拒绝新事件（`queue_drop`），不淘汰最旧记录。
 - 32 位无网络时首条发送可能阻塞在 ARP 等待，入队发生在发送返回失败之后；P3a 未加发送超时。

@@ -1,0 +1,12 @@
+--- enqueue
+      0       0 (1)      0      0       0                   syslog.queue.tmp
+      0       0 (1)      0      0       0                   syslog.queue
+      0       0 (1)      0      0       0                   syslog.queue.tmp
+      0       0 (1)      0      0       0                   syslog.queue.tmp
+      0       0 (1)      0      0       0                   syslog.queue
+    109  100644 (1)      0      0     276  1-Jan-1970 07:30 syslog.queue
+
+00000129
+<14>1 2026-12-08T11:10:13+08:00 hepu-os logd - - - 00000020 00000000000004bb INFO  syslog       pid=0 code=1 remote syslog probe
+00000129
+<14>1 2026-12-08T11:10:42+08:00 hepu-os logd - - - 00000020 00000000000004b2 INFO  syslog       pid=0 code=1 remote syslog probe

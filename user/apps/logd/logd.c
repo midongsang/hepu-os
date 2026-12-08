@@ -364,6 +364,9 @@ static unsigned char g_queue_buf[SYSLOG_QUEUE_MAX + SYSLOG_REC_MAX + 9];
 static int syslog_queue_put(const char *msg, int len)
 {
     if (!msg || len <= 0 || len > SYSLOG_REC_MAX) return -1;
+    /* 队列和日志共用两阶段提交：current 缺失时先从 .old/.tmp 恢复，
+     * 新队列写 tmp 后改名，避免 O_TRUNC 在掉电窗口清空旧队列。 */
+    if (atomic_log_recover(SYSLOG_QUEUE_PATH) != 0) return -1;
     int oldn = read_whole(SYSLOG_QUEUE_PATH, g_queue_buf, SYSLOG_QUEUE_MAX);
     if (oldn <= 0) oldn = 0;
     if (oldn + 9 + len > SYSLOG_QUEUE_MAX) return -1;
@@ -373,13 +376,14 @@ static int syslog_queue_put(const char *msg, int len)
     int total = oldn;
     for (int i = 0; i < hp; i++) g_queue_buf[total++] = (unsigned char)hdr[i];
     for (int i = 0; i < len; i++) g_queue_buf[total++] = (unsigned char)msg[i];
-    return write_whole(SYSLOG_QUEUE_PATH, g_queue_buf, total) > 0 ? 0 : -1;
+    return write_log_atomic(SYSLOG_QUEUE_PATH, g_queue_buf, total) > 0 ? 0 : -1;
 }
 
 static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept)
 {
     static unsigned char qin[SYSLOG_QUEUE_MAX];
     static unsigned char qout[SYSLOG_QUEUE_MAX];
+    if (atomic_log_recover(SYSLOG_QUEUE_PATH) != 0) return -1;
     int n = read_whole(SYSLOG_QUEUE_PATH, qin, sizeof(qin));
     if (n <= 0) return 0;
     int rp = 0, wp = 0, failed = 0;
@@ -400,7 +404,7 @@ static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept)
         }
         rp += 9 + (int)len;
     }
-    if (wp > 0) write_whole(SYSLOG_QUEUE_PATH, qout, wp);
+    if (wp > 0) write_log_atomic(SYSLOG_QUEUE_PATH, qout, wp);
     else syscall1(SYS_UNLINK, (uint64_t)SYSLOG_QUEUE_PATH);
     return 0;
 }

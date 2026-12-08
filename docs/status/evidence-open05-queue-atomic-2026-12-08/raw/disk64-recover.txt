@@ -1,0 +1,11 @@
+$ debugfs -R "stat /var/log/hepu/syslog.queue"
+Inode: 110   Type: regular    Mode:  0644   Flags: 0x0
+User:     0   Group:     0   Size: 2561
+Fragment:  Address: 0    Number: 0    Size: 0
+
+$ debugfs -R "stat /var/log/hepu/syslog.queue.old"
+/var/log/hepu/syslog.queue.old: File not found by ext2_lookup 
+
+$ debugfs -R "cat /var/log/hepu/syslog.queue" | head -2
+00000129
+<14>1 2026-12-08T11:10:13+08:00 hepu-os logd - - - 00000020 00000000000004bb INFO  syslog       pid=0 code=1 remote syslog probe
