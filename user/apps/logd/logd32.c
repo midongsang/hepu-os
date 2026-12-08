@@ -360,6 +360,8 @@ static int syslog_send_raw(const char *msg, int len, uint32_t ip, uint16_t port)
 #define SYSLOG_QUEUE_PATH "/var/log/hepu/syslog.queue"
 #define SYSLOG_QUEUE_MAX  8192
 #define SYSLOG_REC_MAX    512
+#define SYSLOG_QUEUE_BAD_PATH "/var/log/hepu/syslog.queue.bad"
+#define SYSLOG_QUEUE_BAD_MAX  16384
 static unsigned char g_queue_buf[SYSLOG_QUEUE_MAX + SYSLOG_REC_MAX + 9];
 
 static int syslog_queue_put(const char *msg, int len)
@@ -378,21 +380,42 @@ static int syslog_queue_put(const char *msg, int len)
     return write_queue_atomic(SYSLOG_QUEUE_PATH, g_queue_buf, total) > 0 ? 0 : -1;
 }
 
-static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept)
+/* 队列损坏隔离：长度头非法或尾部不足 9 字节时，剩余字节无法可靠分帧，
+ * 追加到 syslog.queue.bad（上限 16 KB，超出则只保留本次），主队列继续
+ * 处理已解析的完整记录。 */
+static int syslog_queue_quarantine(const unsigned char *buf, int n)
+{
+    static unsigned char bad[SYSLOG_QUEUE_BAD_MAX];
+    if (n <= 0) return 0;
+    if (n > SYSLOG_QUEUE_BAD_MAX) n = SYSLOG_QUEUE_BAD_MAX;
+    int old = read_whole(SYSLOG_QUEUE_BAD_PATH, bad, sizeof(bad));
+    if (old < 0) old = 0;
+    if (old > SYSLOG_QUEUE_BAD_MAX - n) old = 0;
+    for (int i = 0; i < n; i++) bad[old + i] = buf[i];
+    if (write_queue_atomic(SYSLOG_QUEUE_BAD_PATH, bad, old + n) < 0) return -1;
+    return n;
+}
+
+static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept, int *bad_out)
 {
     static unsigned char qin[SYSLOG_QUEUE_MAX];
     static unsigned char qout[SYSLOG_QUEUE_MAX];
     if (queue_atomic_recover(SYSLOG_QUEUE_PATH) != 0) return -1;
     int n = read_whole(SYSLOG_QUEUE_PATH, qin, sizeof(qin));
     if (n <= 0) return 0;
-    int rp = 0, wp = 0, failed = 0;
+    int rp = 0, wp = 0, failed = 0, bad = 0;
     while (rp + 9 <= n) {
         uint32_t len = 0; int ok = 1;
         for (int k = 0; k < 8; k++) {
             if (qin[rp + k] < '0' || qin[rp + k] > '9') { ok = 0; break; }
             len = len * 10u + (uint32_t)(qin[rp + k] - '0');
         }
-        if (!ok || len == 0 || len > SYSLOG_REC_MAX || rp + 9 + (int)len > n) break;
+        if (!ok || len == 0 || len > SYSLOG_REC_MAX || rp + 9 + (int)len > n) {
+            int rem = n - rp;
+            if (syslog_queue_quarantine(qin + rp, rem) < 0) return -1;
+            bad = rem;
+            break;
+        }
         const unsigned char *payload = qin + rp + 9;
         if (!failed && syslog_send_raw((const char *)payload, (int)len, ip, port) == 0) {
             (*sent)++;
@@ -403,8 +426,14 @@ static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept)
         }
         rp += 9 + (int)len;
     }
+    if (bad == 0 && rp < n) {
+        int rem = n - rp;
+        if (syslog_queue_quarantine(qin + rp, rem) < 0) return -1;
+        bad = rem;
+    }
     if (wp > 0) write_queue_atomic(SYSLOG_QUEUE_PATH, qout, wp);
     else l_unlink(SYSLOG_QUEUE_PATH);
+    *bad_out = bad;
     return 0;
 }
 
@@ -557,9 +586,9 @@ int main(void)
                                              &syslog_ip, &syslog_port);
     int remote_enabled = remote_configured;
     int remote_sent = 0, remote_fail = 0;
-    int queue_sent = 0, queue_kept = 0, queue_added = 0, queue_drop = 0;
+    int queue_sent = 0, queue_kept = 0, queue_added = 0, queue_drop = 0, queue_bad = 0;
     if (remote_configured) {
-        syslog_queue_drain(syslog_ip, syslog_port, &queue_sent, &queue_kept);
+        syslog_queue_drain(syslog_ip, syslog_port, &queue_sent, &queue_kept, &queue_bad);
         if (queue_kept > 0) remote_enabled = 0;
     }
 
@@ -730,7 +759,7 @@ int main(void)
 
     /* 周期节拍每 6s 拉起一次；没有新事件时不刷屏，只有实际写入或失败才输出。 */
     if (total_n == 0 && total_bytes == 0 && !failed && repaired == 0 && recovered == 0 &&
-        queue_sent == 0 && queue_kept == 0 && queue_added == 0 && queue_drop == 0) return 0;
+        queue_sent == 0 && queue_kept == 0 && queue_added == 0 && queue_drop == 0 && queue_bad == 0) return 0;
 
     out("[LOGD32] consumed=");
     out_dec((uint32_t)total_n);
@@ -767,6 +796,10 @@ int main(void)
         out_dec((uint32_t)queue_added);
         out("/");
         out_dec((uint32_t)queue_drop);
+        if (queue_bad > 0) {
+            out(" bad=");
+            out_dec((uint32_t)queue_bad);
+        }
     }
     out("\n");
     return 0;

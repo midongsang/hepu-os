@@ -1,0 +1,4 @@
+[LOGD] consumed=16 wrote=/var/log/hepu/20261208.log bytes=4476 last_seq=16 read=0 recover=0 remote=0/16 queue=0/1/16/0 bad=6
+[LOGD] consumed=6 wrote=/var/log/hepu/20261208.log bytes=4648 last_seq=22 read=16 recover=0 remote=0/6 queue=0/17/6/0
+[LOGD] consumed=0 wrote=/var/log/hepu/20261208.log bytes=0 last_seq=22 read=22 recover=0 remote=0/0 queue=0/23/0/0
+[LOGD] consumed=0 wrote=/var/log/hepu/20261208.log bytes=0 last_seq=22 read=22 recover=0 remote=0/0 queue=0/23/0/0
