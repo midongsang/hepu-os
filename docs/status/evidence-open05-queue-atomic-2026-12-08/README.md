@@ -11,6 +11,8 @@
 
 实现文件：`user/apps/logd/logd.c`、`user/apps/logd/logd32.c`。完整 diff 见 `raw/code-diff.patch`。
 
+同一证据目录补 32 位 ARP 等待上限：`kernel/net/ip.c` 原来按 PIT ticks 等 100 tick，启动早期 PIT 未起跳或 `-nic none` 时会永久停在 `[IP] ARP miss, sending request`。改为固定 300 轮收包泵 + 忙等，不依赖 PIT；无后端约 1-2 秒返回 `[IP] ARP timeout`，让 `logd32` 能走到失败入队路径。
+
 ## 64 位验收
 
 | 场景 | 结果 | 证据 |
@@ -21,7 +23,8 @@
 | 64 位发布构建/门禁 | `GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)` | `raw/gate64.log` |
 | 32 位 `.old` 恢复并 drain | 预置 276 B `syslog.queue.old`、current 缺失；`logd32` 首轮 `queue=2/0/0/0`，旧 2 条发送成功、队列删除，`.old/.tmp` 无残留 | `raw/ser32-recover-drain.log`、`raw/net32-recover-drain.log`、`raw/disk32-queue.txt` |
 | 32 位探针构建 | `make -B -j4 LOGD32_PROBE=1` rc=0 | `raw/build32-probe.log` |
-| 32 位发布构建/冒烟 | `make -B -j4` rc=0；`ktest_result=PASS ... skip_cases=0`，p3-security 2/0/0 | `raw/smoke32-release.log` |
+| 32 位无网发送失败入队 | `-nic none`，`[IP] ARP timeout` 后 `logd32` 完成；`queue=0/0/1/0`，盘上 140 B，头 `00000131`（131 B payload），内容为一条 RFC5424 `remote syslog probe` | `raw/ser32-arp-timeout-enqueue.log`、`raw/disk32-enqueue-fail.txt` |
+| 32 位发布构建/冒烟 | `make -B -j4` rc=0；启动 KTEST `ALL PASS` | `raw/build32-arp-timeout.log`、`raw/smoke32-arp-timeout.log` |
 | 文档/ABI | `warns=0 errors=0`；`SYSCALL_ABI PASS registered=112 semantic=73 external=36 enotsup=3` | `raw/checkdocs.log`、`raw/syscallabi.log` |
 
 ## 测试口径
@@ -31,6 +34,7 @@
 ## 已知边界
 
 - 仍为至少一次语义：发送成功但重写队列前掉电，重试可能重复。
-- 32 位队列恢复/写入路径已用探针构建实测；32 位“无网发送失败后入队”仍受 ARP 等待阻塞，未独立取证。
+- 32 位队列恢复/写入路径、无网发送失败入队均已实测；ARP 等待已改为固定轮数，不依赖 PIT。
+- 远程 syslog 仍是单条 UDP；TLS/TCP、应用层确认与去重键未做。
 - `net_sim` 本次采集日志记录了 16 条 SYSLOG 行，`logd` 状态行为 `queue=18/0/0/0`；两者计数差异未单独归因，按至少一次语义保留，不宣称“无重复”。
 - 队列损坏（长度头非法/尾部截断）仍会在首个非法记录处停止，未保留残余。

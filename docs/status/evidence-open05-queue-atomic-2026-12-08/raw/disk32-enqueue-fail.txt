@@ -1,0 +1,7 @@
+file=/var/log/hepu/syslog.queue
+bytes=140
+header=00000131
+payload_bytes=131
+payload:
+<14>1 2026-12-08T03:34:59+08:00 hepu-os logd32 - - - 00000600 0000000000000114 INFO  syslog       pid=0 code=1 remote syslog probe
+
