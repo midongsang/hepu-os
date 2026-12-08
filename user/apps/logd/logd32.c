@@ -18,6 +18,7 @@
 #define SYS_CLOSE            11
 #define SYS_LSEEK            14
 #define SYS_UNLINK           27
+#define SYS_RENAME           28
 #define SYS_MKDIR            29
 #define SYS_EVENT_LOG_PULL   233
 #define SYS_FSYNC            234
@@ -86,6 +87,7 @@ static int l_read(int fd, void *b, int n) { return (int)sc3(SYS_READ, (uint32_t)
 static int l_write(int fd, const void *b, int n) { return (int)sc3(SYS_WRITE, (uint32_t)fd, (uint32_t)b, (uint32_t)n); }
 static int l_mkdir(const char *p) { return (int)sc2(SYS_MKDIR, (uint32_t)p, 0); }
 static int l_unlink(const char *p) { return (int)sc1(SYS_UNLINK, (uint32_t)p); }
+static int l_rename(const char *o, const char *n) { return (int)sc2(SYS_RENAME, (uint32_t)o, (uint32_t)n); }
 static int l_seek(int fd, int off, int whence) { return (int)sc3(SYS_LSEEK, (uint32_t)fd, (uint32_t)off, (uint32_t)whence); }
 static int l_fsync(int fd) { return (int)sc1(SYS_FSYNC, (uint32_t)fd); }
 
@@ -183,7 +185,7 @@ static int append_whole(const char *path, const unsigned char *buf, int len)
     return len;
 }
 
-/* 小文件整写：先删旧项再创建，避免短内容留旧尾；用于重试队列。 */
+/* 小文件整写：先删旧项再创建，避免短内容留旧尾；用于重试队列临时文件。 */
 static int write_whole(const char *path, const unsigned char *buf, int len)
 {
     l_unlink(path);
@@ -197,6 +199,72 @@ static int write_whole(const char *path, const unsigned char *buf, int len)
     }
     if (l_fsync(fd) != 0) { l_close(fd); return -1; }
     l_close(fd);
+    return len;
+}
+
+static int queue_exists(const char *path)
+{
+    int fd = l_open(path, O_RDONLY);
+    if (fd < 0) return 0;
+    l_close(fd);
+    return 1;
+}
+
+static void make_sibling(const char *path, const char *suffix, char *out, int cap)
+{
+    int i = 0;
+    while (path[i] && i + 1 < cap) { out[i] = path[i]; i++; }
+    while (*suffix && i + 1 < cap) out[i++] = *suffix++;
+    out[i] = 0;
+}
+
+/* 与 64 位队列相同的两阶段恢复：current 在则删临时文件；current 缺失
+ * 时优先恢复 .old，其次恢复 .tmp。32 位 rename 不允许覆盖已存在目标，
+ * 所以写路径先把 current 改成 .old，再把 tmp 改成 current。 */
+static int queue_atomic_recover(const char *path)
+{
+    char tmp[64], old[64];
+    make_sibling(path, ".tmp", tmp, sizeof(tmp));
+    make_sibling(path, ".old", old, sizeof(old));
+    if (queue_exists(path)) {
+        if (queue_exists(tmp)) l_unlink(tmp);
+        if (queue_exists(old)) l_unlink(old);
+        return 0;
+    }
+    if (queue_exists(old)) {
+        if (l_rename(old, path) != 0) return -1;
+        if (queue_exists(tmp)) l_unlink(tmp);
+        return 0;
+    }
+    if (queue_exists(tmp)) {
+        if (l_rename(tmp, path) != 0) return -1;
+    }
+    return 0;
+}
+
+static int write_queue_atomic(const char *path, const unsigned char *buf, int len)
+{
+    char tmp[64], old[64];
+    make_sibling(path, ".tmp", tmp, sizeof(tmp));
+    make_sibling(path, ".old", old, sizeof(old));
+    if (queue_exists(tmp)) l_unlink(tmp);
+    if (write_whole(tmp, buf, len) < 0) {
+        if (queue_exists(tmp)) l_unlink(tmp);
+        return -1;
+    }
+    if (queue_exists(path)) {
+        if (queue_exists(old)) l_unlink(old);
+        if (l_rename(path, old) != 0) {
+            if (queue_exists(tmp)) l_unlink(tmp);
+            return -1;
+        }
+    }
+    if (l_rename(tmp, path) != 0) {
+        if (queue_exists(old)) l_rename(old, path);
+        if (queue_exists(tmp)) l_unlink(tmp);
+        return -1;
+    }
+    if (queue_exists(old)) l_unlink(old);
     return len;
 }
 
@@ -297,6 +365,7 @@ static unsigned char g_queue_buf[SYSLOG_QUEUE_MAX + SYSLOG_REC_MAX + 9];
 static int syslog_queue_put(const char *msg, int len)
 {
     if (!msg || len <= 0 || len > SYSLOG_REC_MAX) return -1;
+    if (queue_atomic_recover(SYSLOG_QUEUE_PATH) != 0) return -1;
     int oldn = read_whole(SYSLOG_QUEUE_PATH, g_queue_buf, SYSLOG_QUEUE_MAX);
     if (oldn <= 0) oldn = 0;
     if (oldn + 9 + len > SYSLOG_QUEUE_MAX) return -1;
@@ -306,13 +375,14 @@ static int syslog_queue_put(const char *msg, int len)
     int total = oldn;
     for (int i = 0; i < hp; i++) g_queue_buf[total++] = (unsigned char)hdr[i];
     for (int i = 0; i < len; i++) g_queue_buf[total++] = (unsigned char)msg[i];
-    return write_whole(SYSLOG_QUEUE_PATH, g_queue_buf, total) > 0 ? 0 : -1;
+    return write_queue_atomic(SYSLOG_QUEUE_PATH, g_queue_buf, total) > 0 ? 0 : -1;
 }
 
 static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept)
 {
     static unsigned char qin[SYSLOG_QUEUE_MAX];
     static unsigned char qout[SYSLOG_QUEUE_MAX];
+    if (queue_atomic_recover(SYSLOG_QUEUE_PATH) != 0) return -1;
     int n = read_whole(SYSLOG_QUEUE_PATH, qin, sizeof(qin));
     if (n <= 0) return 0;
     int rp = 0, wp = 0, failed = 0;
@@ -333,7 +403,7 @@ static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept)
         }
         rp += 9 + (int)len;
     }
-    if (wp > 0) write_whole(SYSLOG_QUEUE_PATH, qout, wp);
+    if (wp > 0) write_queue_atomic(SYSLOG_QUEUE_PATH, qout, wp);
     else l_unlink(SYSLOG_QUEUE_PATH);
     return 0;
 }

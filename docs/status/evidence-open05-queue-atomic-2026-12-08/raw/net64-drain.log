@@ -1,0 +1,55 @@
+[net_sim] listening on 127.0.0.1:4000, waiting QEMU connect...
+[net_sim] QEMU connected from ('127.0.0.1', 33720)
+[net_sim] recv returned 46 bytes: 0000002affffffffffff52540012345608060001080006040001525400123456
+[net_sim] ARP op=1 len=42
+[net_sim] ARP req for 10.0.2.2 -> SENDING REPLY
+[net_sim] recv returned 175 bytes: 000000ab02000000000252540012345608004500009d00000000401162400a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=171
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:10:13+08:00 hepu-os logd - - - 00000020 00000000000004bb INFO  syslog       pid=0 code=1 remote syslog probe
+[net_sim] recv returned 175 bytes: 000000ab02000000000252540012345608004500009d000100004011623f0a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=171
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:10:42+08:00 hepu-os logd - - - 00000020 00000000000004b2 INFO  syslog       pid=0 code=1 remote syslog probe
+[net_sim] recv returned 357 bytes: 000000ab02000000000252540012345608004500009d000200004011623e0a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=353
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:13:36+08:00 hepu-os logd - - - 00000001 0000000000000000 INFO  boot64       pid=0 code=1 64-bit kernel entry
+[net_sim] recv returned 180 bytes: 000000b00200000000025254001234560800450000a200040000401162370a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=176
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:13:36+08:00 hepu-os logd - - - 00000003 0000000000000000 INFO  service      pid=0 code=10 registered audio (stub)
+[net_sim] recv returned 179 bytes: 000000af0200000000025254001234560800450000a100050000401162370a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=175
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:13:36+08:00 hepu-os logd - - - 00000004 0000000000000000 INFO  service      pid=0 code=10 registered wifi (stub)
+[net_sim] recv returned 184 bytes: 000000b40200000000025254001234560800450000a600060000401162310a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=180
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:13:36+08:00 hepu-os logd - - - 00000005 0000000000000000 INFO  service      pid=0 code=10 registered bluetooth (stub)
+[net_sim] recv returned 178 bytes: 000000ae0200000000025254001234560800450000a000070000401162360a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=174
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:13:36+08:00 hepu-os logd - - - 00000006 0000000000000000 INFO  service      pid=0 code=10 registered gui (stub)
+[net_sim] recv returned 177 bytes: 000000ad02000000000252540012345608004500009f00080000401162360a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=173
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:13:36+08:00 hepu-os logd - - - 00000007 0000000000000000 INFO  service      pid=0 code=10 registered residentd
+[net_sim] recv returned 179 bytes: 000000af0200000000025254001234560800450000a100090000401162330a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=175
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:13:36+08:00 hepu-os logd - - - 00000008 0000000000000000 INFO  service      pid=0 code=11 started network (stub)
+[net_sim] recv returned 177 bytes: 000000ad02000000000252540012345608004500009f000a0000401162340a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=173
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:13:36+08:00 hepu-os logd - - - 00000009 0000000000000000 INFO  service      pid=0 code=11 started audio (stub)
+[net_sim] recv returned 176 bytes: 000000ac02000000000252540012345608004500009e000b0000401162340a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=172
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:13:36+08:00 hepu-os logd - - - 00000010 0000000000000000 INFO  service      pid=0 code=11 started wifi (stub)
+[net_sim] recv returned 175 bytes: 000000ab02000000000252540012345608004500009d000c0000401162340a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=171
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:13:36+08:00 hepu-os logd - - - 00000011 0000000000000000 INFO  service      pid=0 code=11 started gui (stub)
+[net_sim] recv returned 558 bytes: 000000b10200000000025254001234560800450000a3000d00004011622d0a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=554
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:13:36+08:00 hepu-os logd - - - 00000012 0000000000000000 INFO  service      pid=0 code=11 started bluetooth (stub)
+[net_sim] recv returned 180 bytes: 000000b00200000000025254001234560800450000a2001000004011622b0a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=176
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:13:37+08:00 hepu-os logd - - - 00000015 000000000000011d INFO  kernel64     pid=0 code=0 [BOOT] ext2 root mounted
+[net_sim] recv returned 177 bytes: 000000ad02000000000252540012345608004500009f001100004011622d0a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=173
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:13:37+08:00 hepu-os logd - - - 00000016 000000000000019b INFO  service      pid=0 code=10 registered heartbeat
+[net_sim] recv returned 175 bytes: 000000ab02000000000252540012345608004500009d001200004011622e0a00
+[net_sim] UDP dport=514 dip=0x0A000202 len=171
+[net_sim] SYSLOG 5514->514 <14>1 2026-12-08T11:16:14+08:00 hepu-os logd - - - 00000021 00000000000004c0 INFO  syslog       pid=0 code=1 remote syslog probe
+[net_sim] recv returned 0 bytes: 
+[net_sim] connection closed
