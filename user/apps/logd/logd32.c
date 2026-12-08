@@ -362,22 +362,86 @@ static int syslog_send_raw(const char *msg, int len, uint32_t ip, uint16_t port)
 #define SYSLOG_REC_MAX    512
 #define SYSLOG_QUEUE_BAD_PATH "/var/log/hepu/syslog.queue.bad"
 #define SYSLOG_QUEUE_BAD_MAX  16384
+#define SYSLOG_QUEUE_DROP_PATH "/var/log/hepu/syslog.queue.drop"
+#define SYSLOG_QUEUE_DROP_MAX  16384
 static unsigned char g_queue_buf[SYSLOG_QUEUE_MAX + SYSLOG_REC_MAX + 9];
 
-static int syslog_queue_put(const char *msg, int len)
+static int queue_first_record_len(const unsigned char *buf, int n)
+{
+    if (n < 9) return 0;
+    uint32_t len = 0;
+    for (int k = 0; k < 8; k++) {
+        if (buf[k] < '0' || buf[k] > '9') return 0;
+        len = len * 10u + (uint32_t)(buf[k] - '0');
+    }
+    if (len == 0 || len > SYSLOG_REC_MAX || 9 + (int)len > n) return 0;
+    return 9 + (int)len;
+}
+
+static int syslog_queue_side_append(const char *path, int cap,
+                                    const unsigned char *buf, int n)
+{
+    static unsigned char side[SYSLOG_QUEUE_DROP_MAX];
+    if (n <= 0) return 0;
+    if (queue_atomic_recover(path) != 0) return -1;
+    if (cap > (int)sizeof(side)) cap = (int)sizeof(side);
+    if (n > cap) n = cap;
+    int old = read_whole(path, side, cap);
+    if (old < 0) old = 0;
+    if (old > cap - n) old = 0;
+    for (int i = 0; i < n; i++) side[old + i] = buf[i];
+    if (write_queue_atomic(path, side, old + n) < 0) return -1;
+    return n;
+}
+
+static int syslog_queue_put(const char *msg, int len, int *evicted)
 {
     if (!msg || len <= 0 || len > SYSLOG_REC_MAX) return -1;
+    if (evicted) *evicted = 0;
     if (queue_atomic_recover(SYSLOG_QUEUE_PATH) != 0) return -1;
     int oldn = read_whole(SYSLOG_QUEUE_PATH, g_queue_buf, SYSLOG_QUEUE_MAX);
     if (oldn <= 0) oldn = 0;
-    if (oldn + 9 + len > SYSLOG_QUEUE_MAX) return -1;
+
+    /* 队列满：淘汰最旧完整记录到 .drop；队首损坏时不淘汰。 */
+    static unsigned char dropped[SYSLOG_QUEUE_MAX];
+    int dropped_len = 0, evict_count = 0;
+    while (oldn + 9 + len > SYSLOG_QUEUE_MAX) {
+        int rec = queue_first_record_len(g_queue_buf, oldn);
+        if (rec <= 0) break;
+        if (dropped_len + rec > (int)sizeof(dropped)) break;
+        for (int i = 0; i < rec; i++) dropped[dropped_len + i] = g_queue_buf[i];
+        dropped_len += rec;
+        evict_count++;
+        oldn -= rec;
+        for (int i = 0; i < oldn; i++) g_queue_buf[i] = g_queue_buf[rec + i];
+    }
+    if (dropped_len > 0) {
+        if (syslog_queue_side_append(SYSLOG_QUEUE_DROP_PATH,
+                                     SYSLOG_QUEUE_DROP_MAX,
+                                     dropped, dropped_len) < 0) return -1;
+    }
+
     char hdr[10];
     int hp = l_dec(hdr, sizeof(hdr), 0, (uint32_t)len, 8);
     hdr[hp++] = '\n';
     int total = oldn;
     for (int i = 0; i < hp; i++) g_queue_buf[total++] = (unsigned char)hdr[i];
     for (int i = 0; i < len; i++) g_queue_buf[total++] = (unsigned char)msg[i];
-    return write_queue_atomic(SYSLOG_QUEUE_PATH, g_queue_buf, total) > 0 ? 0 : -1;
+    if (total > SYSLOG_QUEUE_MAX) {
+        if (syslog_queue_side_append(SYSLOG_QUEUE_DROP_PATH, SYSLOG_QUEUE_DROP_MAX,
+                                     g_queue_buf + oldn, total - oldn) < 0) return -1;
+        if (dropped_len > 0) {
+            if (oldn > 0) {
+                if (write_queue_atomic(SYSLOG_QUEUE_PATH, g_queue_buf, oldn) < 0) return -1;
+            } else {
+                l_unlink(SYSLOG_QUEUE_PATH);
+            }
+        }
+        return 2;
+    }
+    if (write_queue_atomic(SYSLOG_QUEUE_PATH, g_queue_buf, total) < 0) return -1;
+    if (evicted) *evicted = evict_count;
+    return evict_count > 0 ? 1 : 0;
 }
 
 /* 队列损坏隔离：长度头非法或尾部不足 9 字节时，剩余字节无法可靠分帧，
@@ -385,15 +449,8 @@ static int syslog_queue_put(const char *msg, int len)
  * 处理已解析的完整记录。 */
 static int syslog_queue_quarantine(const unsigned char *buf, int n)
 {
-    static unsigned char bad[SYSLOG_QUEUE_BAD_MAX];
-    if (n <= 0) return 0;
-    if (n > SYSLOG_QUEUE_BAD_MAX) n = SYSLOG_QUEUE_BAD_MAX;
-    int old = read_whole(SYSLOG_QUEUE_BAD_PATH, bad, sizeof(bad));
-    if (old < 0) old = 0;
-    if (old > SYSLOG_QUEUE_BAD_MAX - n) old = 0;
-    for (int i = 0; i < n; i++) bad[old + i] = buf[i];
-    if (write_queue_atomic(SYSLOG_QUEUE_BAD_PATH, bad, old + n) < 0) return -1;
-    return n;
+    return syslog_queue_side_append(SYSLOG_QUEUE_BAD_PATH, SYSLOG_QUEUE_BAD_MAX,
+                                    buf, n);
 }
 
 static int syslog_queue_drain(uint32_t ip, uint16_t port, int *sent, int *kept, int *bad_out)
@@ -586,7 +643,8 @@ int main(void)
                                              &syslog_ip, &syslog_port);
     int remote_enabled = remote_configured;
     int remote_sent = 0, remote_fail = 0;
-    int queue_sent = 0, queue_kept = 0, queue_added = 0, queue_drop = 0, queue_bad = 0;
+    int queue_sent = 0, queue_kept = 0, queue_added = 0, queue_drop = 0;
+    int queue_bad = 0, queue_evict = 0;
     if (remote_configured) {
         syslog_queue_drain(syslog_ip, syslog_port, &queue_sent, &queue_kept, &queue_bad);
         if (queue_kept > 0) remote_enabled = 0;
@@ -726,11 +784,19 @@ int main(void)
                     syslog_send_raw(msg, mp, syslog_ip, syslog_port) == 0) {
                     remote_sent++;
                 } else {
-                    /* 首条失败后不再逐条等网络；后续事件直接入持久队列。 */
+                    /* 首条失败后不再逐条等网络；后续事件直接入持久队列。
+                     * 队列满时淘汰最旧记录进 .drop，新记录仍入队；
+                     * 空队列也放不下的极端情况把新记录写 .drop。 */
                     remote_fail++;
                     remote_enabled = 0;
-                    if (syslog_queue_put(msg, mp) == 0) queue_added++;
-                    else queue_drop++;
+                    int ev = 0;
+                    int qr = syslog_queue_put(msg, mp, &ev);
+                    if (qr == 0 || qr == 1) {
+                        queue_added++;
+                        queue_evict += ev;
+                    } else {
+                        queue_drop++;
+                    }
                 }
             }
 
@@ -759,7 +825,8 @@ int main(void)
 
     /* 周期节拍每 6s 拉起一次；没有新事件时不刷屏，只有实际写入或失败才输出。 */
     if (total_n == 0 && total_bytes == 0 && !failed && repaired == 0 && recovered == 0 &&
-        queue_sent == 0 && queue_kept == 0 && queue_added == 0 && queue_drop == 0 && queue_bad == 0) return 0;
+        queue_sent == 0 && queue_kept == 0 && queue_added == 0 && queue_drop == 0 &&
+        queue_bad == 0 && queue_evict == 0) return 0;
 
     out("[LOGD32] consumed=");
     out_dec((uint32_t)total_n);
@@ -796,6 +863,10 @@ int main(void)
         out_dec((uint32_t)queue_added);
         out("/");
         out_dec((uint32_t)queue_drop);
+        if (queue_evict > 0) {
+            out(" evict=");
+            out_dec((uint32_t)queue_evict);
+        }
         if (queue_bad > 0) {
             out(" bad=");
             out_dec((uint32_t)queue_bad);
