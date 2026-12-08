@@ -1,0 +1,16 @@
+[1] 生成 CA/服务端证书
+[2] 构建空锚 TLS_E2E_SELFTEST=1 内核
+[3] 把 ca.der 放进 ext2 的 /cfg/tls-ca.der
+debugfs 1.46.5 (30-Dec-2021)
+[4] 起 openssl s_server :4433
+[5] 启 QEMU
+[6] 等运行期 CA 与 TLS 结果
+[TLS-E2E] 开机自检：等待 DHCP 就绪...
+[TLS-E2E] 本机 IP=10.0.2.15 网关=10.0.2.2
+[TLS-E2E] 连接 10.0.2.2:4433，跑真实 TLS1.2 握手 + 加密 GET
+[TLS12] 已从 /cfg/tls-ca.der 装载信任锚 (793 字节)
+[TLS-E2E] 结果: 握手完成 cipher=0x9c 证书链=1 张
+[TLS-E2E] 解密响应正文 1694 字节，片段: HTTP/1.0 200 ok..Content-type: text/html....<HTML><BODY BGCOLOR="#ffffff">.<pre>..s_server -accept 4433 -cert /tmp/hepu_
+[TLS-E2E] TLS1.2 端到端通过
+[HTTP-E2E] HTTPS GET 通过 status=200 bytes=1694 body=<HTML><BODY BGCOLOR="#ffffff">.<pre>..s_server -accept 4433 -cert /tmp/hepu_tls_runtime_ca/server.cr
+RUNTIME-CA-TLS: PASS

@@ -1,0 +1,11 @@
+ docs/architecture/OVERVIEW.md                 |   4 +-
+ docs/design/P3E_TLS_TCP_TRANSPORT_DECISION.md |  47 +++++-
+ docs/planning/P3_BLOCKERS.md                  |   2 +-
+ docs/planning/ROADMAP.md                      |   2 +-
+ docs/status/OPEN_BUGS.md                      |   3 +-
+ kernel/crypto/x509.c                          |   8 +
+ kernel/include/tls12_client.h                 |  26 +++-
+ kernel/include/x509.h                         |   1 +
+ kernel/net/tls12_client.c                     | 202 +++++++++++++++++++++-----
+ tools/tls12_e2e.sh                            |   3 +-
+ 10 files changed, 253 insertions(+), 45 deletions(-)

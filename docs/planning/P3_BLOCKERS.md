@@ -39,7 +39,7 @@
 **已解锁**：`net64_http.c` 已解析 `https://`（默认 443）并调用 `tls12_client_run`；2026-12-02 对宿主 `openssl s_server` 完成真实加密 GET，`[HTTP-E2E] status=200 bytes=1690`，shell `https` 返回 `HTTP 200, 1644 bytes`，全量 `GATE64: PASS`。证据 `docs/status/evidence-p1-https-2026-12-02/`。
 
 **仍开放**：
-1. 生产默认 `tls12_trusted_ca.h` 为空锚，公共站点证书链不通过；需要引入公共 CA/证书包并明确更新策略。
+1. 生产默认 `tls12_trusted_ca.h` 为空锚；2026-12-08 已支持 `/cfg/tls-ca.der` 单张 DER CA 运行期装载并验证，但还没有公共 CA 包、多根/中间 CA 捆绑和更新轮换策略。
 2. 只支持 `TLS_RSA_WITH_AES_128_GCM_SHA256`；TLS1.3、ECDHE/ECDSA、ChaCha20、ALPN、会话恢复未做。
 3. 安全审计仍需覆盖新的 TLS/HTTP 路径（证书输入、密钥生命周期、响应边界、重定向/chunked 处理）。
 4. HTTPS POST 未支持，`http64_post` 明确拒绝。

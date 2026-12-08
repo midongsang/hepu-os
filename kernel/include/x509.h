@@ -90,6 +90,7 @@ uint64_t x509_make_sort_time(uint16_t year, uint8_t month, uint8_t day,
                               uint8_t hour, uint8_t minute, uint8_t second);
 int x509_add_trusted_ca(const x509_cert_t *ca);
 int x509_get_trusted_cas(x509_cert_t *cas, int max);
+void x509_clear_trusted_cas(void);
 const char *x509_verify_error_text(x509_verify_result_t result);
 
 #endif /* X509_H */

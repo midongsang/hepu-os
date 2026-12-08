@@ -648,6 +648,14 @@ int x509_get_trusted_cas(x509_cert_t *cas, int max)
     return count;
 }
 
+/* 清空受信任 CA 列表。供 TLS 客户端在重新装载信任锚前使用，
+ * 避免每次握手把同一张 CA 重复追加，最终耗尽 16 个槽。 */
+void x509_clear_trusted_cas(void)
+{
+    memset(trusted_cas, 0, sizeof(trusted_cas));
+    trusted_ca_count = 0;
+}
+
 /* 验证错误文本 */
 const char *x509_verify_error_text(x509_verify_result_t result)
 {

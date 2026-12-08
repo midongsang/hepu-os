@@ -1,0 +1,325 @@
+[gate64] build 64-bit kernel
+make: Entering directory '/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64'
+gcc -m64 -std=gnu11 -mcmodel=small -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -ffreestanding -fstack-protector-all -mstack-protector-guard=global -fno-pic -fno-pie -fcf-protection=none -fno-strict-aliasing -fwrapv -Os -ffunction-sections     -fdata-sections -Wall -Wextra -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/include -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64 -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64/include -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/shared -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/shared/desktop -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/shared/fs -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/shared/lib -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/shared/debug -D__x86_64__ -DHEPU_KERNEL_64 -DHEPU_USER_ISOLATION=1 -Wno-implicit-function-declaration -c /home/user/Doubao/chats/38452875115179010/hepu-os/kernel/kernel_main_64.c -o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/kernel_main_64.o
+gcc -m64 -std=gnu11 -mcmodel=small -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -ffreestanding -fstack-protector-all -mstack-protector-guard=global -fno-pic -fno-pie -fcf-protection=none -fno-strict-aliasing -fwrapv -Os -ffunction-sections     -fdata-sections -Wall -Wextra -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/include -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64 -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64/include -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/shared -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/shared/desktop -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/shared/fs -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/shared/lib -I/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/shared/debug -D__x86_64__ -DHEPU_KERNEL_64 -DHEPU_USER_ISOLATION=1 -Wno-implicit-function-declaration -c /home/user/Doubao/chats/38452875115179010/hepu-os/kernel/net/tls12_client.c -o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/tls12_client.o
+  [CC] /home/user/Doubao/chats/38452875115179010/hepu-os/kernel/kernel_main_64.c
+  [CC] /home/user/Doubao/chats/38452875115179010/hepu-os/kernel/net/tls12_client.c
+ld -nostdlib --gc-sections -T /home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64/x86_64.ld -z max-page-size=0x1000 -o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hepu-kernel64.elf /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/kernel_main_64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/kunit.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/kunit_tests.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/kunit_syscall.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/kunit_fs.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/kunit_time.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/kunit_net64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lib64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/kernel_contracts.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/pmm64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/vmm64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/gdt64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/irq64_simple.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/syscall64_simple.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/syscall64_full.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/sys_input64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/compat_gate.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/fs_dir_sys.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/fs_s4_selftest.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/fs_stat_sys.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/fs_open_sys.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/fs_mm_sys.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/fs_rw_sys.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/seccomp64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ide64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/keyboard64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/rtc64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ext2_64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hs_fat32.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/pci64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/rtl8139_64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/e1000_64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/gfx64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/display_mirror.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/cursor64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/cursor_modern_data.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/png64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/jpeg64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/vg64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/net64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/net64_eth.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/net64_arp.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/net64_ip.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/net64_icmp.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/net64_udp.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/net64_tcp.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/net64_dhcp.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/net64_dns.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/net64_http.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/process64_full.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/domain64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/capability64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/devfs64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/vfs64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/vfs64_ext2.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/vfs64_dev.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hepu_fs64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/security64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/auth64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/accounts64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/oobe64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hepua.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hepu_dev.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/shell64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/shell_cmd_admin64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/desktop64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/bootopts64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/user_process.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/uproc_loader64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/uthread64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/user_aspace64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/user_lib.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/user_app_test.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/elf64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/drv_register64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/drv_mgr64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/registry64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/gps64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/disk64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/file_assoc64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/l10n64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/kmod64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/storage_hal64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/blk_cache64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/swap64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/network_hal64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/socket64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ext2_fsck64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/driver_framework.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/gfx_algo.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ext2_algo.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ext2_dir_algo.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/fs_path.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lib_shared.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/debug_shared.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/desk_registry.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/desk_surface.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/desk_hpdesk.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/desk_runtime.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/desk_demo.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ime.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ime_data.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ime_data_table.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/crypto.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/aes.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/aes_gcm.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/sha.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/sha512.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hmac.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hkdf.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/rsa.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ecdhe.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/csprng.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/x509.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/tls.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/tls_record.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/tls_crypto.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/tls_handshake.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/tls_client.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/tls12_client.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/tls12_e2e_selftest.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ps2mouse64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/usb64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ehci64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/xhci64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hsinput.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hstouch.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hs_text_utf8.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hs_ime_storage.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hs_ime.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ahci64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/font64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ttf64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/font_data.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/cjk_font_data.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/cjk16_data.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/window64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/taskmgr64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/filemgr64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/syssettings64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/notes64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/term64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/appstore64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/kheap64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/memory_pressure.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/partition64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/user_access64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/user_stack64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/pit64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/apic64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/x86_64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/spinlock.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/smp.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/acpi.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/firmware_info.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/aml64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ec64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/acpi_battery.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/uart64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/ac9764.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hs_apps.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hpdesk.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hs_systools64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/event_log.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/services.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/klog64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hs_oobe64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/arch_port_x86_64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/epoll64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/icons_win_data.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hsqml.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hs_ui.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hsipc.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hsservices.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hsextras.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/math64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/multiboot_entry.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/entry_64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/user_switch.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/kjmp64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lapi.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lcode.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lctype.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_ldebug.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_ldo.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_ldump.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lfunc.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lgc.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_llex.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lmem.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lobject.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lopcodes.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lparser.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lstate.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lstring.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_ltable.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_ltm.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lundump.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lvm.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lzio.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lauxlib.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lbaselib.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lcorolib.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lmathlib.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lstrlib.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_ltablib.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua_lutf8lib.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/lua64.o /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/klibm64.o
+  [LD] /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hepu-kernel64.elf
+objcopy -O binary /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hepu-kernel64.elf /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hepu-kernel64.bin
+  [OBJCOPY] /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hepu-kernel64.bin
+-rwxr-xr-x 1 user user 1.3M Dec  8 23:28 /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hepu-kernel64.bin
+make: Leaving directory '/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64'
+[gate64] build user programs
+make: Entering directory '/home/user/Doubao/chats/38452875115179010/hepu-os/user'
+make: Nothing to be done for 'all'.
+make: Leaving directory '/home/user/Doubao/chats/38452875115179010/hepu-os/user'
+[gate64] build single image
+[1/6] 镜像创建完成（256MB）
+1+0 records in
+1+0 records out
+512 bytes copied, 0.000334755 s, 1.5 MB/s
+[2/6] MBR引导桩写入完成
+  MBR PTE CHS: start=H206 S23 C0  end=H93 S8 C29  LBA=13000..471751
+[3/6] MBR分区表创建完成（ext2 @ LBA13000）
+[4/6] Stage2写入完成（32KB）
+2652+1 records in
+2652+1 records out
+1358232 bytes (1.4 MB, 1.3 MiB) copied, 0.00964394 s, 141 MB/s
+[5/6] 64位内核写入完成（LBA2000，1358232字节）
+8050+1 records in
+8050+1 records out
+4122093 bytes (4.1 MB, 3.9 MiB) copied, 0.0241208 s, 171 MB/s
+[5b] 32位内核写入完成（LBA4700，至LBA12751）
+[6/6] loop设备不可用，使用备用方式...
+Discarding device blocks:     0/57344           done                            
+Creating filesystem with 57344 4k blocks and 57344 inodes
+Filesystem UUID: b6883c4e-81fc-48f3-beb0-ddb2d2bceee3
+Superblock backups stored on blocks: 
+	32768
+
+Allocating group tables: 0/2   done                            
+Writing inode tables: 0/2   done                            
+Writing superblocks and filesystem accounting information: 0/2   done
+
+debugfs:  mkdir /fonts
+debugfs:  debugfs:  mkdir /usr
+debugfs:  debugfs:  mkdir /usr/share
+debugfs:  debugfs:  mkdir /usr/share/cursors
+debugfs:  debugfs:  <rs/crosshair.xcur /usr/share/cursors/crosshair.xcur
+Allocated inode: 16
+debugfs:  debugfs:  <ursors/default.xcur /usr/share/cursors/default.xcur
+Allocated inode: 17
+debugfs:  debugfs:  <ts/cursors/fleur.xcur /usr/share/cursors/fleur.xcur
+Allocated inode: 18
+debugfs:  debugfs:  <sets/cursors/help.xcur /usr/share/cursors/help.xcur
+Allocated inode: 19
+debugfs:  debugfs:  <sets/cursors/link.xcur /usr/share/cursors/link.xcur
+Allocated inode: 20
+debugfs:  debugfs:  <sors/location.xcur /usr/share/cursors/location.xcur
+Allocated inode: 21
+debugfs:  debugfs:  <sets/cursors/move.xcur /usr/share/cursors/move.xcur
+Allocated inode: 22
+debugfs:  debugfs:  <ot-allowed.xcur /usr/share/cursors/not-allowed.xcur
+Allocated inode: 23
+debugfs:  debugfs:  </cursors/pencil.xcur /usr/share/cursors/pencil.xcur
+Allocated inode: 24
+debugfs:  debugfs:  </cursors/person.xcur /usr/share/cursors/person.xcur
+Allocated inode: 25
+debugfs:  debugfs:  <sors/progress.xcur /usr/share/cursors/progress.xcur
+Allocated inode: 26
+debugfs:  debugfs:  <rs/size-diag.xcur /usr/share/cursors/size-diag.xcur
+Allocated inode: 27
+debugfs:  debugfs:  <sors/size-hor.xcur /usr/share/cursors/size-hor.xcur
+Allocated inode: 28
+debugfs:  debugfs:  <sors/size-ver.xcur /usr/share/cursors/size-ver.xcur
+Allocated inode: 29
+debugfs:  debugfs:  <sets/cursors/text.xcur /usr/share/cursors/text.xcur
+Allocated inode: 30
+debugfs:  debugfs:  <sors/up-arrow.xcur /usr/share/cursors/up-arrow.xcur
+Allocated inode: 31
+debugfs:  debugfs:  <sets/cursors/wait.xcur /usr/share/cursors/wait.xcur
+Allocated inode: 32
+debugfs:    光标主题已写入 /usr/share/cursors (17 个)
+debugfs:  mkdir /usr/share/samples
+debugfs:  debugfs:  <amples/gradient.png /usr/share/samples/gradient.png
+Allocated inode: 34
+debugfs:  debugfs:  <ts/samples/sample.png /usr/share/samples/sample.png
+Allocated inode: 35
+debugfs:  debugfs:  </wallpaper-1.png /usr/share/samples/wallpaper-1.png
+Allocated inode: 36
+debugfs:  debugfs:  </wallpaper-2.png /usr/share/samples/wallpaper-2.png
+Allocated inode: 37
+debugfs:  debugfs:  <ples/wallpaper.png /usr/share/samples/wallpaper.png
+Allocated inode: 38
+debugfs:    PNG 样本已写入 /usr/share/samples
+debugfs:  mkdir /usr/share/wallpapers
+debugfs:  debugfs:  <s/wallpaper.png /usr/share/wallpapers/wallpaper.png
+Allocated inode: 40
+debugfs:    PNG 壁纸已写入 /usr/share/wallpapers
+debugfs:  <s/kernel/fonts/DejaVuSans.ttf /fonts/DejaVuSans.ttf
+Allocated inode: 41
+debugfs:  debugfs:  <onoNerd-Regular.ttf /fonts/OpenMonoNerd-Regular.ttf
+Allocated inode: 42
+debugfs:  debugfs:  <ts/OpenMonoNerd-OFL.txt /fonts/OpenMonoNerd-OFL.txt
+Allocated inode: 43
+debugfs:  debugfs:  mkdir /etc
+debugfs:  debugfs:  <hepu-os/rootfs/etc/terminal.conf /etc/terminal.conf
+Allocated inode: 45
+debugfs:  debugfs:  mkdir /etc
+debugfs:  debugfs:  mkdir /drivers
+debugfs:  debugfs:  mkdir /etc/hepushell
+debugfs:  debugfs:  </hepushell/config.hsqml /etc/hepushell/config.hsqml
+Allocated inode: 48
+debugfs:  debugfs:  mkdir /mnt
+debugfs:  debugfs:  mkdir /bin
+debugfs:  debugfs:  <5179010/hepu-os/user/build/hello.elf /bin/hello.elf
+Allocated inode: 51
+debugfs:  debugfs:  <5179010/hepu-os/user/build/shell.elf /bin/shell.elf
+Allocated inode: 52
+debugfs:  debugfs:  <pu-os/user/build/s4getdents.elf /bin/s4getdents.elf
+Allocated inode: 53
+debugfs:  debugfs:  <0/hepu-os/user/build/credtest.elf /bin/credtest.elf
+Allocated inode: 54
+debugfs:  debugfs:  <0/hepu-os/user/build/resident.elf /bin/resident.elf
+Allocated inode: 55
+debugfs:  debugfs:  <115179010/hepu-os/user/build/logd.elf /bin/logd.elf
+Allocated inode: 56
+debugfs:  debugfs:  mkdir /bin
+debugfs:  debugfs:  <10/hepu-os/build_v250/user/udesk.elf /bin/udesk.elf
+Allocated inode: 57
+debugfs:  debugfs:  mkdir /bin
+debugfs:  debugfs:  <010/hepu-os/user/build/udesk64.elf /bin/udesk64.elf
+Allocated inode: 58
+debugfs:  debugfs:  <0/hepu-os/user/build/sec_test.elf /bin/sec_test.elf
+Allocated inode: 59
+debugfs:  debugfs:  <0/hepu-os/user/build/forktest.elf /bin/forktest.elf
+Allocated inode: 60
+debugfs:  debugfs:  <0/hepu-os/user/build/comptest.elf /bin/comptest.elf
+Allocated inode: 61
+debugfs:  debugfs:  <2875115179010/hepu-os/user/build/ps.elf /bin/ps.elf
+Allocated inode: 62
+debugfs:  debugfs:  <0/hepu-os/user/build/dup_test.elf /bin/dup_test.elf
+Allocated inode: 63
+debugfs:  debugfs:  <-os/user/build/sys04b_test.elf /bin/sys04b_test.elf
+Allocated inode: 64
+debugfs:  debugfs:  <hepu-os/user/build/swap_test.elf /bin/swap_test.elf
+Allocated inode: 65
+debugfs:  debugfs:  <hepu-os/user/build/memstress.elf /bin/memstress.elf
+Allocated inode: 66
+debugfs:  debugfs:  <-os/user/build/select_test.elf /bin/select_test.elf
+Allocated inode: 67
+debugfs:  debugfs:  <pu-os/user/build/wait4_test.elf /bin/wait4_test.elf
+Allocated inode: 68
+debugfs:  debugfs:  <hepu-os/user/build/time_test.elf /bin/time_test.elf
+Allocated inode: 69
+debugfs:  debugfs:  <0/hepu-os/user/build/sig_test.elf /bin/sig_test.elf
+Allocated inode: 70
+debugfs:  debugfs:  <user/build/fork_sig_test.elf /bin/fork_sig_test.elf
+Allocated inode: 71
+debugfs:  debugfs:  <user/build/socket_test64.elf /bin/socket_test64.elf
+Allocated inode: 72
+debugfs:  debugfs:  <pu-os/user/build/vfs_test64.elf /bin/vfs_test64.elf
+Allocated inode: 73
+debugfs:  debugfs:  <er/build/p15_mount_test.elf /bin/p15_mount_test.elf
+Allocated inode: 74
+debugfs:  debugfs:  <pie_demo/linux_pie_demo.elf /bin/linux_pie_demo.elf
+Allocated inode: 75
+debugfs:  debugfs:  <ser/apps/pie_probe/pie_probe.elf /bin/pie_probe.elf
+Allocated inode: 76
+debugfs:  debugfs:  <build/legacy/hello_static.elf /bin/hello_static.elf
+Allocated inode: 77
+debugfs:  debugfs:  <r/build/legacy/hello_linux.elf /bin/hello_linux.elf
+Allocated inode: 78
+debugfs:  debugfs:  <epu-os/user/build/legacy/hello2.elf /bin/hello2.elf
+Allocated inode: 79
+debugfs:  debugfs:  <epu-os/user/build/legacy/hello3.elf /bin/hello3.elf
+Allocated inode: 80
+debugfs:  debugfs:  <epu-os/user/build/legacy/hello4.elf /bin/hello4.elf
+Allocated inode: 81
+debugfs:  debugfs:  <os/user/build/legacy/hello_c2.elf /bin/hello_c2.elf
+Allocated inode: 82
+debugfs:  debugfs:  <ser/build/legacy/crash_jump.elf /bin/crash_jump.elf
+Allocated inode: 83
+debugfs:  debugfs:  <ser/build/legacy/glibc_test.elf /bin/glibc_test.elf
+Allocated inode: 84
+debugfs:  debugfs:  <ser/build/legacy/hello_libc.elf /bin/hello_libc.elf
+Allocated inode: 85
+debugfs:  debugfs:  <os/user/build/legacy/dynhello.elf /bin/dynhello.elf
+Allocated inode: 86
+debugfs:  debugfs:  </user/build/legacy/dynhello2.elf /bin/dynhello2.elf
+Allocated inode: 87
+debugfs:  debugfs:  mkdir /lib
+debugfs:  debugfs:  <epu-os/user/build/legacy/libtest.so /lib/libtest.so
+Allocated inode: 89
+debugfs:  debugfs:  <u-os/user/build/legacy/libtest2.so /lib/libtest2.so
+Allocated inode: 90
+debugfs:  debugfs:  mkdir /lib64
+debugfs:  debugfs:  mkdir /lib/x86_64-linux-gnu
+debugfs:  debugfs:  <nu/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2
+Allocated inode: 93
+debugfs:  debugfs:  <linux-gnu/libc.so.6 /lib/x86_64-linux-gnu/libc.so.6
+Allocated inode: 94
+debugfs:  debugfs:  <ser/apps/dynhello/hello_dyn.elf /bin/glibchello.elf
+Allocated inode: 95
+debugfs:    动态链接运行时已写入 ext2（glibc 动态 hello: /bin/glibchello.elf）
+debugfs:  <hepu-os/user/build/install64.elf /bin/install64.elf
+Allocated inode: 96
+debugfs:  [6/6] Font + user apps written via debugfs
+[6/6] ext2根分区创建完成（备用方式，LBA13000）
+
+=== 双内核镜像创建完成 ===
+镜像: /tmp/hepu64_gate.img
+大小: 256M
+布局:
+  MBR:        LBA0 (512字节)
+  Stage2:     LBA34-97 (32KB)
+  64位内核:   LBA2000+ (最多1.3125MB，42×32KB)
+  32位内核:   LBA4700+ (4.1MB)
+  ext2根分区: LBA13000+ (剩余空间)
+
+[gate64] shell-up (mode=shell smp=1)
+GATE64-SHELL smp=1: PASS
+[gate64] shell-smp2 (mode=shell smp=2)
+GATE64-SHELL smp=2: PASS
+[gate64] desktop-smp2 (mode=desktop smp=2)
+GATE64: FAIL: desktop marker missing '[DESKTOP64] Desktop running with mouse support'
+_64] SMEP not supported by CPU (not enabled)
+[x86_64] SMAP not supported by CPU (not enabled)
+[x86_64] SSE not supported by CPU (not enabled)
+[x86_64] hardware state: SMEP=off SMAP=off SSE=on
+[GFX64] early fb text mirror active: 0x400x0x300
+[INIT] Initializing APIC (step 1: Local APIC only)...
+[APIC64] Local APIC ID=0 Ver=0x14
+[APIC64] Local APIC initialized (PIC compatible mode)
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[IOAPIC] ID=0 Ver=0x20 MaxRedir=42
+[IOAPIC] Initialized
+[APIC] Switched to pure APIC mode
+[TSS64] Initializing per-CPU TSS...
+[TSS64] Per-CPU TSS descriptors set (0x10 cores)
+[OK] TSS loaded (0x28)
+[INIT] SMP init...
+[SMP] Initializing multi-processor support...
+[ACPI] Initializing ACPI...
+[ACPI] RSDP found at 0xF59E0
+[ACPI] RSDT physical address: 0x3FFE1959
+[ACPI] RSDT found, length=0x34
+[ACPI] MADT found, length=0x80
+[ACPI] Local APIC address: 0xFEE00000
+[ACPI] CPU: apic_id=0x0, proc_id=0x0
+[ACPI] CPU: apic_id=0x1, proc_id=0x1
+[ACPI] I/O APIC: id=0x0, addr=0xFEC00000
+[ACPI] IRQ override: ISA IRQ0x0 -> GSI0x2
+[ACPI] IRQ override: ISA IRQ0x5 -> GSI0x5
+[ACPI] IRQ override: ISA IRQ0x9 -> GSI0x9
+[ACPI] IRQ override: ISA IRQ0xA -> GSI0xA
+[ACPI] IRQ override: ISA IRQ0xB -> GSI0xB
+[ACPI] Total CPUs found: 0x2
+[ACPI] HPET table present at 0x3FFE18F9 len=0x38 base=0xFED00000
+[SMP] Using ACPI MADT, CPU count: 0x2[SMP] BSP APIC ID: 0x0[SMP] Copying trampoline...
+[SMP] trampoline_size=0x126[SMP] memcpy done
+[SMP] AP trampoline copied to 0x8000 (0x126 bytes)
+[APIC] timer calibrated: tick_hz=0x3BA1D89 ICR=0xF440 src=HPET
+[HPET] primary tick armed: timers=0x3 period_ticks=0x186A0 gsi=0x10 route=0x10 intcap=0x4 vec=0x42 rc=0x0
+[SMP] BSP APIC timer enabled
+[SMP] Starting AP 0x1...
+[APIC] send INIT to CPU 0x1
+[APIC] INIT sent
+[APIC] send STARTUP vector=0x8 to CPU 0x1
+[APIC] STARTUP sent
+[x86_64] FPU/SSE enabled
+[SMP] AP 0x1 marks: 0x1/0x2/0x3/0x4/0x5/[SB18] cpu=0x6/0x7/0x0x8/00000000000000010x9/ tss_sel=0xA/0x00000000000000380xB rsp0=
+0x000000000029d1f0 rsp_now=0x000000000264e470[SMP] All 
+0x1 APs ready (synced)
+[SB17] cpu=0x0000000000000001 gs_percpu=0x000000000037fa80[SMP] Initialization complete, 
+0x2 CPUs online
+[SB19] cpu=0x0000000000000001 lapic_id=0x0000000000000001 ver=0x0000000000000014
+[APIC] timer calibrated: tick_hz=0x3BA1D89 ICR=0xF440 src=HPET
+[SB21] ipi selftest sent=0x1 acked=0x1 ok
+[OK] SMP done
+[BOOT] step5 done (SMP)
+[INIT] 64-bit GDT/TSS verified (per-CPU TSS set before SMP)
+[INIT] 64-bit IDT ready (early install)
+[INIT] Initializing 64-bit syscall...
+[SYSCALL64] Initializing 64-bit syscall...
+[SYSCALL64] percpu=0x000000000037FA40 kstack=0x00000000002656D0 msr_gsbase=000000000037FA40
+[SYSCALL64] Syscall initialized (STAR/LSTAR/CSTAR/SFMASK/GS)
+[SYSCALL64] Entry point: 0x00000000001001B
+����ﾭާc$[COMPATG] linux_map selftest PASS entries=0x67 bad=0x0
+[SYSCALL64] Full syscall interface initialized
+[SYSCALL64] Testing syscall...
+[SYSCALL64] PID: 1
+[SYSCALL64] Test complete
+[BOOT] security cycles=0x3E7E8A34
+[BOOT] security
+[INIT] phase:  security encryption 
+[ELF64] ELF64 loader initialized
+[INIT] Initializing 64-bit IDE driver...
+[IDE64] Initializing IDE controller...
+[IDE64] Drive ready
+[IDE64] IDE controller initialized
+[INIT] Detecting IDE drive capacity...
+[IDE64] Drive master: 256MB (LBA48)
+[IDE64] Drive slave: 0MB (LBA28)
+[INIT] Parsing MBR partition table...
+[INIT] Found Linux partition 1: LBA=13000 size=224MB
+[INIT] Using partition 1 as root (initrd recovery)
+[STORAGE] HAL initialized (direct IDE fallback)
+[INIT] Early AHCI/SATA init...
+[AHCI64] Initializing SATA host adapter...
+[AHCI64] No AHCI controller found
+[BOOT] fs cycles=0x4CFDBF23
+[BOOT] fs
+[INIT] phase:  fs 
+[INIT] Initializing 64-bit ext2 filesystem...
+[EXT2_64] Initializing ext2 filesystem...
+[EXT2_64] Trying IDE master drive
+[EXT2_64] ext2 found on master drive
+[EXT2_64] Magic OK, block_size=0x1000 groups=0x2 first_data_block=0x0
+[EXT2_64] GDT block=0x1
+[EXT2_64] GDT loaded, inodes_per_group=0x7000
+
+GATE64: FAIL

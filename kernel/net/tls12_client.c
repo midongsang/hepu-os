@@ -35,6 +35,9 @@
 #endif
 #include "kstdio.h"
 #include "vga.h"
+#ifdef HEPU_KERNEL_64
+#include "vfs64.h"
+#endif
 
 /* ---- 64 位 TCP / DNS / 时钟接口（定义于 arch/x86_64） ---- */
 extern uint32_t dns64_resolve(const char *hostname);
@@ -53,6 +56,11 @@ extern uint8_t  rtc64_get_minutes(void);
 extern uint8_t  rtc64_get_seconds(void);
 
 #define TCP_ESTABLISHED 4
+
+/* 生产默认编译期空锚；允许从 /cfg/tls-ca.der 装载一张 DER CA。
+ * 只在首次握手前装载；文件不存在时保持空锚并失败关闭，不信任任何自签证书。 */
+#define TLS12_RUNTIME_CA_PATH "/cfg/tls-ca.der"
+#define TLS12_CA_MAX_DER      4096
 
 /* 密码套件 */
 #define SUITE_RSA_AES128_GCM_SHA256       0x009C
@@ -101,6 +109,14 @@ typedef struct {
 
     tls12_result_t *result;
 } tls12_sess_t;
+
+/* 单槽会话池：上下文含 16KB 握手重组缓冲，放静态区避免内核栈放大帧。
+ * 当前 syslog/TLS 都是串行短连接，一个槽足够；并发调用会返回 NULL。 */
+struct tls12_conn {
+    tls12_sess_t sess;
+    int          used;
+};
+static struct tls12_conn g_tls_conns[1];
 
 /* ----------------------------------------------------------------------------
  * 基础工具
@@ -446,6 +462,61 @@ static int parse_certificate(tls12_sess_t *s, const uint8_t *msg, uint32_t msg_l
     return 0;
 }
 
+/* 信任锚只装载一次：编译期锚优先，否则尝试 /cfg/tls-ca.der。
+ * 编译期空锚且文件缺失时返回 -1，调用方必须失败关闭，不能跳过验签。 */
+static int tls12_prepare_trust_anchors(void)
+{
+#ifndef HEPU_KERNEL_64
+    /* 32 位没有 TLS1.2 客户端入口；保留编译符号，但绝不信任任何连接。 */
+    return -1;
+#else
+    static int ready = 0;
+    static uint8_t runtime_ca[TLS12_CA_MAX_DER];
+    if (ready) return 0;
+
+    x509_clear_trusted_cas();
+
+    if (tls12_trusted_ca_der_len > 0) {
+        x509_cert_t anchor;
+        if (x509_parse(tls12_trusted_ca_der, tls12_trusted_ca_der_len, &anchor) != 0) {
+            vga_puts("[TLS12][FAIL] 编译期信任锚解析失败\n");
+            return -1;
+        }
+        if (x509_add_trusted_ca(&anchor) != 0) return -1;
+        ready = 1;
+        vga_puts("[TLS12] 使用编译期信任锚\n");
+        return 0;
+    }
+
+    struct vfs_file f;
+    if (vfs64_open(TLS12_RUNTIME_CA_PATH, 0, &f) != 0) {
+        vga_printf("[TLS12][FAIL] 无编译期信任锚，%s 不可用\n", TLS12_RUNTIME_CA_PATH);
+        return -1;
+    }
+    uint64_t n = 0;
+    long rr = f.node.ops && f.node.ops->read
+                ? f.node.ops->read(&f, runtime_ca, sizeof(runtime_ca), &n)
+                : -1;
+    vfs64_close(&f);
+    if (rr != 0 || n == 0 || n >= sizeof(runtime_ca)) {
+        vga_printf("[TLS12][FAIL] %s 读取失败(%ld/%llu)\n",
+                   TLS12_RUNTIME_CA_PATH, rr, (unsigned long long)n);
+        return -1;
+    }
+
+    x509_cert_t anchor;
+    if (x509_parse(runtime_ca, (uint32_t)n, &anchor) != 0 ||
+        x509_add_trusted_ca(&anchor) != 0) {
+        vga_printf("[TLS12][FAIL] %s 解析/装载失败\n", TLS12_RUNTIME_CA_PATH);
+        return -1;
+    }
+    ready = 1;
+    vga_printf("[TLS12] 已从 %s 装载信任锚 (%llu 字节)\n",
+               TLS12_RUNTIME_CA_PATH, (unsigned long long)n);
+    return 0;
+#endif
+}
+
 static int validate_certificate_chain(tls12_sess_t *s)
 {
     uint64_t now = x509_make_sort_time(rtc64_get_year(), rtc64_get_month(),
@@ -467,16 +538,10 @@ static int validate_certificate_chain(tls12_sess_t *s)
     }
     vga_puts("[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）\n");
 
-    if (tls12_trusted_ca_der_len == 0) {
-        tls12_fail(s, "Certificate", "内核未编入信任锚 CA");
+    if (tls12_prepare_trust_anchors() != 0) {
+        tls12_fail(s, "Certificate", "无可用信任锚（编译期空锚且 /cfg/tls-ca.der 不可用）");
         return -1;
     }
-    x509_cert_t anchor;
-    if (x509_parse(tls12_trusted_ca_der, tls12_trusted_ca_der_len, &anchor) != 0) {
-        tls12_fail(s, "Certificate", "信任锚解析失败");
-        return -1;
-    }
-    x509_add_trusted_ca(&anchor);
 
     x509_cert_t trusted[X509_MAX_CHAIN_LEN];
     int n = x509_get_trusted_cas(trusted, X509_MAX_CHAIN_LEN);
@@ -827,43 +892,115 @@ static int handshake_run(tls12_sess_t *s)
     return 0;
 }
 
+tls12_conn_t *tls12_client_open(const char *hostname, uint16_t port,
+                                 tls12_result_t *result)
+{
+    struct tls12_conn *c = &g_tls_conns[0];
+    if (c->used) {
+        if (result) {
+            memset(result, 0, sizeof(*result));
+            strncpy(result->fail_stage, "Session", TLS12_FAIL_STAGE_MAX);
+            strncpy(result->fail_reason, "已有 TLS 会话占用单槽", TLS12_FAIL_REASON_MAX);
+        }
+        vga_puts("[TLS12][FAIL] 阶段=Session 原因=已有会话占用单槽\n");
+        return NULL;
+    }
+
+    memset(&c->sess, 0, sizeof(c->sess));
+    c->sess.sock = -1;
+    c->sess.port = port;
+    c->sess.result = result;
+    c->used = 1;
+    if (result) memset(result, 0, sizeof(*result));
+    if (hostname) strncpy(c->sess.host, hostname, TLS12_HOST_MAX);
+
+    vga_printf("[TLS12] 开始真实握手: %s:%d\n", c->sess.host, (int)port);
+    if (handshake_run(&c->sess) != 0) {
+        if (c->sess.sock >= 0) tcp64_close(c->sess.sock);
+        c->sess.sock = -1;
+        c->used = 0;
+        return NULL;
+    }
+    return (tls12_conn_t *)c;
+}
+
+int tls12_client_write(tls12_conn_t *conn, const uint8_t *data, uint32_t len)
+{
+    struct tls12_conn *c = (struct tls12_conn *)conn;
+    if (!c || !c->used || !c->sess.complete || !data || len == 0 || len > 1500) return -1;
+    if (tls12_write_record(&c->sess, RT_APPLICATION_DATA, data, len) != 0) return -1;
+    return (int)len;
+}
+
+int tls12_client_read(tls12_conn_t *conn, uint8_t *buf, uint32_t max,
+                      uint32_t *out_len, uint32_t timeout_s)
+{
+    struct tls12_conn *c = (struct tls12_conn *)conn;
+    if (out_len) *out_len = 0;
+    if (!c || !c->used || !c->sess.complete || !buf || max == 0) return -1;
+
+    for (;;) {
+        uint32_t n = 0;
+        uint8_t inner = 0;
+        int r = tls12_read_decrypted(&c->sess, buf, max, &n, &inner, timeout_s);
+        if (r == 1) return 0;              /* close_notify */
+        if (r != 0) return -1;
+        if (inner == RT_APPLICATION_DATA) {
+            if (out_len) *out_len = n;
+            return (int)n;
+        }
+        /* NewSessionTicket 等握手内层记录：继续读下一条。 */
+    }
+}
+
+void tls12_client_close(tls12_conn_t *conn)
+{
+    struct tls12_conn *c = (struct tls12_conn *)conn;
+    if (!c || !c->used) return;
+
+    if (c->sess.complete) {
+        /* 尽力发送 close_notify；失败不改变已完成的握手结论。 */
+        uint8_t alert[2] = { 1, 0 };
+        (void)tls12_write_record(&c->sess, RT_ALERT, alert, 2);
+    }
+    if (c->sess.sock >= 0) tcp64_close(c->sess.sock);
+    if (c->sess.result) {
+        c->sess.result->complete = c->sess.complete;
+        c->sess.result->cipher_suite = c->sess.cipher;
+    }
+    c->sess.sock = -1;
+    c->used = 0;
+}
+
 int tls12_client_run(const char *hostname, uint16_t port,
                       const char *http_path,
                       uint8_t *resp, uint32_t resp_max, uint32_t *resp_len,
                       tls12_result_t *result)
 {
-    /* 单会话：上下文（含证书链缓冲与 16KB 握手重组缓冲）放静态区，避免
-     * 在内核栈上放大帧；本次只维护一条测试连接，不需要可重入。 */
-    static tls12_sess_t sess;
-    memset(&sess, 0, sizeof(sess));
-    sess.port = port;
-    sess.result = result;
-    if (result) memset(result, 0, sizeof(*result));
-    if (hostname) strncpy(sess.host, hostname, TLS12_HOST_MAX);
+    tls12_conn_t *conn = tls12_client_open(hostname, port, result);
+    if (!conn) return TLS12_FAIL;
 
-    vga_printf("[TLS12] 开始真实握手: %s:%d\n", sess.host, (int)port);
-
-    int rc = handshake_run(&sess);
-
-    /* 10. 握手成功后发送加密 HTTP GET（可选） */
-    if (rc == 0 && sess.complete && http_path && resp && resp_len) {
+    /* 握手成功后发送加密 HTTP GET（可选） */
+    if (http_path && resp && resp_len) {
         char req[320];
         int rl = 0;
         rl += snprintf(req + rl, sizeof(req) - rl, "GET %s HTTP/1.1\r\n", http_path);
-        if (sess.port == 443)
-            rl += snprintf(req + rl, sizeof(req) - rl, "Host: %s\r\n", sess.host);
+        if (port == 443)
+            rl += snprintf(req + rl, sizeof(req) - rl, "Host: %s\r\n", hostname);
         else
-            rl += snprintf(req + rl, sizeof(req) - rl, "Host: %s:%d\r\n", sess.host, (int)sess.port);
+            rl += snprintf(req + rl, sizeof(req) - rl, "Host: %s:%d\r\n", hostname, (int)port);
         rl += snprintf(req + rl, sizeof(req) - rl, "Connection: close\r\n\r\n");
 
-        if (tls12_write_record(&sess, RT_APPLICATION_DATA, (uint8_t *)req, (uint32_t)rl) != 0) {
+        if (tls12_client_write(conn, (uint8_t *)req, (uint32_t)rl) < 0) {
             vga_puts("[TLS12][FAIL] 加密 GET 发送失败\n");
         } else {
             vga_puts("[TLS12] 加密 HTTP GET 已发送，等待响应...\n");
             uint32_t total = 0;
             for (int i = 0; i < 20; i++) {
-                uint8_t pt[4096]; uint32_t pt_len = 0; uint8_t inner = 0;
-                if (tls12_read_decrypted(&sess, pt, sizeof(pt), &pt_len, &inner, 20) != 0) break;
+                uint8_t pt[4096];
+                uint32_t pt_len = 0;
+                int r = tls12_client_read(conn, pt, sizeof(pt), &pt_len, 20);
+                if (r <= 0) break;
                 if (total + pt_len > resp_max) pt_len = resp_max - total;
                 memcpy(resp + total, pt, pt_len);
                 total += pt_len;
@@ -874,10 +1011,7 @@ int tls12_client_run(const char *hostname, uint16_t port,
         }
     }
 
-    tcp64_close(sess.sock);
-    if (result) {
-        result->complete = sess.complete;
-        result->cipher_suite = sess.cipher;
-    }
-    return rc == 0 ? TLS12_OK : TLS12_FAIL;
+    int complete = ((struct tls12_conn *)conn)->sess.complete;
+    tls12_client_close(conn);
+    return complete ? TLS12_OK : TLS12_FAIL;
 }
