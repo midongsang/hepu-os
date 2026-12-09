@@ -2782,6 +2782,33 @@ int user_process_list(user_process_t *list, int max)
     return count;
 }
 
+/* M68 P2-3: 桌面任务管理器的用户进程只读快照。只复制展示需要的标量字段，
+ * 避免把 user_process_t 的页表/信号等内核内部状态带进 UI 层。 */
+int user_process_ui_snapshot(user_process_ui_t *out, int max)
+{
+    int count = 0;
+    if (!out || max <= 0) return 0;
+    for (int i = 0; i < MAX_USER_PROCS && count < max; i++) {
+        if (!user_procs[i].active) continue;
+        user_process_ui_t *u = &out[count++];
+        u->pid = user_procs[i].pid;
+        u->owner_cpu = user_procs[i].owner_cpu;
+        u->env_type = user_procs[i].env_type;
+        u->kill_requested = user_procs[i].kill_requested;
+        u->fork_child = user_procs[i].fork_child;
+        u->mem_pages = user_procs[i].mem_pages;
+        u->start_tick = user_procs[i].start_tick;
+        int k = 0;
+        const char *nm = user_procs[i].name;
+        for (const char *q = nm; *q; q++) if (*q == '/') nm = q + 1;
+        while (k < 31 && nm[k]) { u->name[k] = nm[k]; k++; }
+        if (k > 4 && u->name[k-4] == '.' && u->name[k-3] == 'e' &&
+            u->name[k-2] == 'l' && u->name[k-1] == 'f') k -= 4;
+        u->name[k] = 0;
+    }
+    return count;
+}
+
 /* 示例用户态程序：简单循环（不使用syscall，先测试切换） */
 void user_program_hello(void)
 {

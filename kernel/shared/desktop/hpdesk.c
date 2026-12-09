@@ -8721,6 +8721,13 @@ void hpdesk_handle_click(int x, int y)
     }
     if (top_win && !top_win->focus) hs_window_focus(top_win);
 
+    /* M68 P2-3: 任务管理器内容区（标签/进程行/End Task）在命中测试之后、
+     * 其他应用分发之前处理，避免再被标题栏/系统工具分支吞掉。 */
+    if (top_win && strcmp(top_win->title, "Task Manager") == 0) {
+        extern int hs_taskmgr_click(int x, int y);
+        if (hs_taskmgr_click(x, y)) return;
+    }
+
     /* 窗口关闭按钮检测（从顶层窗口开始） */
     for (int zi = g_wm.z_count - 1; zi >= 0; zi--) {
         int id = g_wm.z_order[zi];
@@ -9716,16 +9723,6 @@ void hpdesk_mouse_down(int x, int y)
                 extern int hs_files_tab_click(int x, int y);
                 if (hs_files_tab_click(x, y)) return;
             }
-            /* V0.59.4: 窗口内容区的点击派发。原来只有标题栏有处理, 内容区
-             * 的点击直接落到下层 —— 任务管理器的标签页点了没反应。 */
-            if (x >= w->x && x <= w->x + w->width &&
-                y > w->y + hs_sy(24) && y <= w->y + w->height) {
-                if (strcmp(w->title, "Task Manager") == 0) {
-                    extern int hs_taskmgr_click(int x, int y);
-                    if (hs_taskmgr_click(x, y)) return;
-                }
-            }
-
             /* V0.13.16: 标题栏按钮: 全屏/最小化/最大化/关闭 (无背景) */
             int bw24 = hs_sx(24);
             int fs_x = w->x + w->width - hs_sx(92);
@@ -11272,6 +11269,37 @@ int hpdesk_init(int width, int height)
                     hs_terminal_run_line(abuf + pos);
                 }
                 pos = q + 1;
+            }
+        }
+    }
+
+    /* M68: 桌面应用取证入口。文件内容是一个 HS_APP_* 数字，启动时直接打开
+     * 对应应用；只在测试镜像里放置，普通镜像没有这个文件。与 autostart.cmd
+     * 分开，避免为了截一张任务管理器图去改命令解析器。 */
+    {
+        extern int ext2_64_read_file(const char *path, uint8_t *out, uint32_t max);
+        static char appbuf[16];
+        int an = ext2_64_read_file("/etc/hepushell/autostart.app", (uint8_t *)appbuf, 15);
+        if (an > 0) {
+            int v = 0, got = 0;
+            appbuf[an] = 0;
+            for (int i = 0; i < an; i++) {
+                if (appbuf[i] >= '0' && appbuf[i] <= '9') {
+                    v = v * 10 + (appbuf[i] - '0'); got = 1;
+                } else break;
+            }
+            if (got && v > 0 && v <= HS_APP_VIEWER) {
+                vga_puts("[Autostart] app=");
+                char ab[8]; int k = 0, t = v;
+                if (t == 0) ab[k++] = '0';
+                while (t > 0 && k < 7) { ab[k++] = (char)('0' + t % 10); t /= 10; }
+                for (int i = 0; i < k / 2; i++) { char c = ab[i]; ab[i] = ab[k-1-i]; ab[k-1-i] = c; }
+                ab[k] = 0;
+                vga_puts(ab);
+                vga_puts("\n");
+                /* 只登记，不在这里直接建窗口：hpdesk_init 还没走完，
+                 * 主循环第一次 tick 再经 hpdesk_handle_pending_app 启动。 */
+                g_pending_app = v;
             }
         }
     }

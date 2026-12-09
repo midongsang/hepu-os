@@ -51,6 +51,7 @@ typedef struct {
     int core;
     uint64_t runtime; /* 累计运行 tick */
     int env_type;
+    int is_user;      /* M68 P2-3: 1=ELF 用户进程（PID>=100），0=内核线程 */
 } hs_process_info_t;
 
 /* 进程监控 */

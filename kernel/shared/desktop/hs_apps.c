@@ -4066,9 +4066,23 @@ static hs_window_t *m_win = 0;
 static int m_u(int v) { return hs_ui_sx(v); }
 /* V0.13.46: 任务管理器结束进程按键状态 */
 static int m_tab = 0;            /* V0.59.4: 0=Processes 1=Devices */
-static int m_kill_mode = 0;      /* 0=普通, 1=输入PID */
+static int m_kill_mode = 0;      /* 0=普通, 1=输入PID, 2=确认选中进程 */
 static int m_kill_pid = 0;
+static int m_kill_rc = 0;
 static int m_tick = 0;
+
+/* M68 P2-3: 行选择 + End Task。进程表每帧按 CPU 降序重排，所以选择按 PID
+ * 保存，不保存渲染下标；m_rows_* 是上一帧的屏幕命中缓存，点击时用它换算。 */
+#define M_PROC_ROWS HS_MAX_PROC_INFO
+static int m_sel_pid = 0;
+static int m_rows_n = 0;
+static int m_row_pid[M_PROC_ROWS];
+static int m_row_y[M_PROC_ROWS];
+static int m_btn_x = 0, m_btn_y = 0, m_btn_w = 0, m_btn_h = 0;
+static int m_btn_enabled = 0;
+static int m_btn_armed = 0;
+static char m_sel_name[20] = "";
+static int m_kill_msg_pid = 0, m_kill_msg_ok = 0, m_kill_msg_at = 0;
 
 /* V0.13.39: 实时曲线历史 (CPU 模拟 / 网络真实) */
 /* V0.59.6: 原来 72 —— 每个采样 2px, 曲线最宽只能画到 144px, 窗口 500 多像素宽的
@@ -4267,6 +4281,45 @@ int hs_taskmgr_click(int x, int y)
             int tx = tg.cx + i * (tg.tw + tg.gap);
             if (x >= tx && x <= tx + tg.tw) {
                 if (m_tab != i) { m_tab = i; m_scroll = 0; }
+                return 1;
+            }
+        }
+    }
+
+    /* M68 P2-3: 底部 End Task 按钮。第一次点击进入确认态，不直接杀进程。 */
+    if (m_tab == 0 && m_btn_w > 0 &&
+        x >= m_btn_x && x <= m_btn_x + m_btn_w &&
+        y >= m_btn_y && y <= m_btn_y + m_btn_h) {
+        if (m_btn_enabled && m_sel_pid >= 100) {
+            m_kill_mode = 2;
+            m_kill_pid = m_sel_pid;
+            m_btn_armed = 0;
+            m_kill_msg_pid = 0;
+            {
+                extern void hpdesk_mark_dirty(void);
+                hpdesk_mark_dirty();
+            }
+            return 1;
+        }
+        return 1;
+    }
+
+    /* 行命中按上一帧记录的虚拟 y + 当前滚动量换算；只接受进程页，且不能
+     * 越过窗口底部，避免点击被底部提示条/其他窗口区域误命中。 */
+    if (m_tab == 0 && y > m_win->y + m_u(48) &&
+        y < m_win->y + m_win->height - m_u(24)) {
+        int vy = y + m_scroll;
+        for (int i = 0; i < m_rows_n; i++) {
+            if (vy >= m_row_y[i] - m_u(2) && vy <= m_row_y[i] + m_u(15)) {
+                if (m_sel_pid != m_row_pid[i]) {
+                    m_sel_pid = m_row_pid[i];
+                    m_kill_mode = 0;
+                    m_kill_msg_pid = 0;
+                    {
+                        extern void hpdesk_mark_dirty(void);
+                        hpdesk_mark_dirty();
+                    }
+                }
                 return 1;
             }
         }
@@ -4511,11 +4564,29 @@ static void m_render(hs_window_t *w)
     }
 
     if (procs && pcount > 0) {
+        int sel_found = 0;
+        m_rows_n = 0;
         for (int i = 0; i < pcount; i++) {   /* V0.59.2: 不做底部截断, 交给裁剪层 */
             char tmp2[16];
             /* 运行中进程高亮 */
             int col = g_shell.colors.window_fg;
             if (procs[i].pid >= 100 && procs[i].state == 0) col = 0x52C41A;
+
+            /* M68 P2-3: 选中行整行底色。先把这一行的虚拟 y 记下来，点击时
+             * 加上当前滚动偏移即可命中；行高与下面的 17 DIP 保持一致。 */
+            if (m_rows_n < M_PROC_ROWS) {
+                m_row_pid[m_rows_n] = procs[i].pid;
+                m_row_y[m_rows_n] = cy;
+                m_rows_n++;
+            }
+            if (procs[i].pid == m_sel_pid) {
+                sel_found = 1;
+                int sn = 0;
+                while (sn < 15 && procs[i].name[sn]) { m_sel_name[sn] = procs[i].name[sn]; sn++; }
+                m_sel_name[sn] = 0;
+                m_bar_c(cx - m_u(3), cy - m_u(2), cw + m_u(6), m_u(17),
+                        hs_apps_mix(g_shell.colors.panel_bg, g_shell.colors.accent, 16));
+            }
 
             hs_itoa(procs[i].pid, tmp2);
             m_text_c(fb, W, H, c_pid, cy, tmp2, col, m_u(11));
@@ -4580,6 +4651,15 @@ static void m_render(hs_window_t *w)
                     m_bar_c(vx, m_table_top, 1, vb - m_table_top, vcol);
             }
         }
+        /* 选中的进程退出后，下一次渲染把选择落到第一个用户进程；
+         * 没有用户进程时留在第一行，但 End Task 会因 PID<100 保持禁用。 */
+        if (!sel_found) {
+            m_sel_pid = 0;
+            for (int i = 0; i < m_rows_n; i++) {
+                if (m_row_pid[i] >= 100) { m_sel_pid = m_row_pid[i]; break; }
+            }
+            if (m_sel_pid == 0 && m_rows_n > 0) m_sel_pid = m_row_pid[0];
+        }
     }
 
     } else {   /* ---- Devices 页 ---- */
@@ -4642,16 +4722,56 @@ static void m_render(hs_window_t *w)
 
     /* V0.13.46: 结束进程提示条 (V0.56.2: 固定贴窗口底部, 不再跟随列表溢出) */
     cy = w->y + w->height - m_u(16);
+    m_btn_w = m_btn_h = m_btn_armed = 0;
     if (m_kill_mode) {
-        char kbuf[48];
-        strcpy(kbuf, "End PID: ");
-        hs_itoa(m_kill_pid, tmp);
-        strcpy(kbuf + hs_strlen(kbuf), tmp);
-        strcpy(kbuf + hs_strlen(kbuf), " (Enter=end, Esc=cancel)");
+        char kbuf[72];
+        strcpy(kbuf, (m_kill_mode == 2) ? "End task " : "End PID: ");
+        if (m_kill_mode == 2 && m_sel_name[0]) {
+            strcpy(kbuf + hs_strlen(kbuf), m_sel_name);
+            strcpy(kbuf + hs_strlen(kbuf), " (PID ");
+            hs_itoa(m_kill_pid, tmp);
+            strcpy(kbuf + hs_strlen(kbuf), tmp);
+            strcpy(kbuf + hs_strlen(kbuf), ")  Enter=end  Esc=cancel");
+        } else {
+            hs_itoa(m_kill_pid, tmp);
+            strcpy(kbuf + hs_strlen(kbuf), tmp);
+            strcpy(kbuf + hs_strlen(kbuf), " (Enter=end, Esc=cancel)");
+        }
         m_text_c(fb, W, H, cx, cy, kbuf, 0xE0A44E, m_u(10));
     } else if (m_tab == 0) {
-        m_text_c(fb, W, H, cx, cy, "K + PID ends a process   ·   arrows switch page",
-                           g_shell.colors.text_secondary, m_u(10));
+        /* M68 P2-3: 选中一行后再点右侧 End Task，第一次点击只进入确认态；
+         * Enter 才真正提交，避免单击误杀。PID<100 是内核线程，不提供结束按钮。 */
+        int row_pid_ok = 0;
+        for (int i = 0; i < m_rows_n; i++)
+            if (m_row_pid[i] == m_sel_pid && m_sel_pid >= 100) row_pid_ok = 1;
+        m_btn_enabled = row_pid_ok;
+        m_btn_w = (int)font64_get_string_width("End Task", m_u(10)) + m_u(18);
+        m_btn_h = m_u(18);
+        m_btn_x = cx + cw - m_btn_w;
+        m_btn_y = cy - m_u(4);
+        uint32_t bf = m_btn_enabled
+            ? hs_apps_mix(g_shell.colors.panel_bg, g_shell.colors.accent, 30)
+            : hs_apps_mix(g_shell.colors.panel_bg, g_shell.colors.border, 25);
+        gfx64_fill_rounded_rect(m_btn_x, m_btn_y, m_btn_w, m_btn_h, m_u(5), bf);
+        int lw = (int)font64_get_string_width("End Task", m_u(10));
+        m_text_c(fb, W, H, m_btn_x + (m_btn_w - lw) / 2, cy, "End Task",
+                 m_btn_enabled ? g_shell.colors.window_fg : g_shell.colors.text_secondary,
+                 m_u(10));
+
+        char hint[96];
+        if (m_kill_msg_pid > 0 && m_tick - m_kill_msg_at < 90) {
+            strcpy(hint, m_kill_msg_ok ? "End requested: PID " : "End failed: PID ");
+            hs_itoa(m_kill_msg_pid, tmp);
+            strcpy(hint + hs_strlen(hint), tmp);
+        } else if (row_pid_ok) {
+            strcpy(hint, "Selected PID ");
+            hs_itoa(m_sel_pid, tmp);
+            strcpy(hint + hs_strlen(hint), tmp);
+            strcpy(hint + hs_strlen(hint), "  ·  click End Task");
+        } else {
+            strcpy(hint, "Select a user process row  ·  K+PID still works");
+        }
+        m_text_c(fb, W, H, cx, cy, hint, g_shell.colors.text_secondary, m_u(10));
     } else {
         m_text_c(fb, W, H, cx, cy, "Drivers registered with the driver framework",
                            g_shell.colors.text_secondary, m_u(10));
@@ -4727,6 +4847,13 @@ hs_window_t *hs_taskmgr_create(void)
 {
     m_scroll = 0;
     if (m_win && m_win->visible) { m_win->focus = 1; return m_win; }
+    m_tab = 0;
+    m_kill_mode = 0;
+    m_kill_pid = 0;
+    m_kill_msg_pid = 0;
+    m_sel_pid = 0;
+    m_sel_name[0] = 0;
+    m_rows_n = 0;
     m_win = hs_window_create_app(HS_APP_TASK, "Task Manager");
     if (m_win) m_win->render = m_render;
     return m_win;
@@ -4737,7 +4864,23 @@ static void m_kill_do(void)
 {
     extern int user_process_kill(int pid);
     if (m_kill_pid > 0) {
-        user_process_kill(m_kill_pid);
+        int rc = user_process_kill(m_kill_pid);
+        m_kill_rc = rc;
+        m_kill_msg_pid = m_kill_pid;
+        m_kill_msg_ok = (rc == 0);
+        m_kill_msg_at = m_tick;
+        vga_puts("[TASKMGR] end pid=");
+        {
+            char pb[16];
+            int n = 0, v = m_kill_pid;
+            if (v == 0) pb[n++] = '0';
+            while (v > 0 && n < 15) { pb[n++] = '0' + (v % 10); v /= 10; }
+            for (int i = 0; i < n / 2; i++) { char c = pb[i]; pb[i] = pb[n-1-i]; pb[n-1-i] = c; }
+            pb[n] = 0;
+            vga_puts(pb);
+        }
+        vga_puts((rc == 0) ? " rc=0\n" : " rc!=0\n");
+        if (rc == 0 && m_kill_pid == m_sel_pid) m_sel_pid = 0;
         m_kill_pid = 0;
     }
     m_kill_mode = 0;
@@ -5175,6 +5318,26 @@ int hs_apps_text_backspace_utf8(void)
     return 0;
 }
 
+/* 键盘上下移动进程选择：按上一帧行缓存找当前 PID，再移动一格。 */
+static void m_select_move(int dir)
+{
+    if (m_rows_n <= 0) return;
+    int idx = 0;
+    for (int i = 0; i < m_rows_n; i++) {
+        if (m_row_pid[i] == m_sel_pid) { idx = i; break; }
+    }
+    idx += dir;
+    if (idx < 0) idx = 0;
+    if (idx >= m_rows_n) idx = m_rows_n - 1;
+    m_sel_pid = m_row_pid[idx];
+    m_kill_mode = 0;
+    m_kill_msg_pid = 0;
+    {
+        extern void hpdesk_mark_dirty(void);
+        hpdesk_mark_dirty();
+    }
+}
+
 /* 键盘转发: 聚焦窗口为应用时消费按键 */
 int hs_apps_handle_key(int key)
 {
@@ -5185,9 +5348,10 @@ int hs_apps_handle_key(int key)
     if (v_win && foc == v_win) { v_handle_key(key); return 1; }
     if (e_win && foc == e_win) { ed_handle_key(key); return 1; }
     if (m_win && foc == m_win) {
-        /* 任务管理器: K 进入结束模式, 数字累积PID, Enter执行 */
+        /* 任务管理器: K 进入结束模式, 数字累积PID, Enter执行；
+         * M68: 选中行后 End Task 进入确认态，Enter 确认，Esc 取消。 */
         if (m_kill_mode) {
-            if (key >= '0' && key <= '9') {
+            if (m_kill_mode == 1 && key >= '0' && key <= '9') {
                 m_kill_pid = m_kill_pid * 10 + (key - '0');
                 if (m_kill_pid > 9999) m_kill_pid = 9999;
             } else if (key == 13 || key == '\n') {
@@ -5195,10 +5359,12 @@ int hs_apps_handle_key(int key)
             } else if (key == 27) {
                 m_kill_mode = 0;
                 m_kill_pid = 0;
+                m_kill_msg_pid = 0;
             }
         } else if (key == 'k' || key == 'K') {
             m_kill_mode = 1;
             m_kill_pid = 0;
+            m_kill_msg_pid = 0;
         } else if (key == KEY_EXT_LEFT || key == KEY_EXT_RIGHT) {
             /* V0.59.4: 左右方向键切标签页。
              * 不用 Tab —— hpdesk 在应用窗口之前就把 Tab 截走了(切侧栏标签),
@@ -5206,6 +5372,8 @@ int hs_apps_handle_key(int key)
             m_tab = (key == KEY_EXT_LEFT) ? 0 : 1;
             m_scroll = 0;
             m_kill_mode = 0;
+        } else if (key == KEY_EXT_UP || key == KEY_EXT_DOWN) {
+            if (m_tab == 0) m_select_move((key == KEY_EXT_UP) ? -1 : 1);
         }
         return 1;
     }
