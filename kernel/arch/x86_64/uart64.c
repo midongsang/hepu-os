@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "../include/spinlock.h"
 
 /* 16550 UART寄存器偏移 */
 #define UART_RX       0  /* 接收缓冲（读） */
@@ -70,6 +71,9 @@ int uart64_puts(int com, const char *str);
 static volatile uint8_t  uart_rx_ring[UART_RX_RING];
 static volatile uint32_t uart_rx_head = 0;
 static volatile uint32_t uart_rx_tail = 0;
+/* COM1 RX FIFO/ring 是 IRQ4 与 shell 轮询共享的。SMP2 下两边同时
+ * 看到 LSR.DR=1，会各读一次 RBR，首个字符被读两遍（hhello/ddate/eexit）。 */
+static spinlock_t g_uart_rx_lock;
 volatile uint32_t g_uart_rx_irq_count = 0;
 volatile uint32_t g_uart_rx_char_count = 0;
 
@@ -200,6 +204,7 @@ int uart64_getc_nonblock(int com)
  * 真的被触发（收到什么发回什么），同时不依赖上层消费者是否就绪。 */
 static void uart64_drain_rx(uint16_t port)
 {
+    uint64_t f = spinlock_lock_irqsave(&g_uart_rx_lock);
     while (uart_inb(port + UART_LSR) & UART_LSR_DR) {
         uint8_t c = uart_inb(port + UART_RX);
         g_uart_rx_char_count++;
@@ -215,6 +220,7 @@ static void uart64_drain_rx(uint16_t port)
         }
         uart_outb(port + UART_TX, c);
     }
+    spinlock_unlock_irqrestore(&g_uart_rx_lock, f);
 }
 
 /* IRQ4 中断处理函数（COM1, 0x3F8）。由 irq64_init 注册到中断向量 36。 */
@@ -237,16 +243,24 @@ int uart64_haschar(int com)
      * UART FIFO 里，ring 永远是空的，串口 shell 旁路于是永远不触发。
      * 先主动排空一次 FIFO（drain 会入 ring 并回显），再看有没有东西。 */
     if (uart_devices[com].initialized) uart64_drain_rx(uart_devices[com].port);
-    return uart_rx_head != uart_rx_tail;
+    uint64_t f = spinlock_lock_irqsave(&g_uart_rx_lock);
+    int has = uart_rx_head != uart_rx_tail;
+    spinlock_unlock_irqrestore(&g_uart_rx_lock, f);
+    return has;
 }
 
 /* 从接收缓冲取一个字符，无数据返回 -1 */
 int uart64_getchar(int com)
 {
     if (com < 0 || com >= 4) return -1;
-    if (uart_rx_head == uart_rx_tail) return -1;
+    uint64_t f = spinlock_lock_irqsave(&g_uart_rx_lock);
+    if (uart_rx_head == uart_rx_tail) {
+        spinlock_unlock_irqrestore(&g_uart_rx_lock, f);
+        return -1;
+    }
     uint8_t c = uart_rx_ring[uart_rx_tail];
     uart_rx_tail = (uart_rx_tail + 1) % UART_RX_RING;
+    spinlock_unlock_irqrestore(&g_uart_rx_lock, f);
     return (int)c;
 }
 
