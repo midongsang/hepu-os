@@ -45,9 +45,11 @@ Legacy 10/10、UEFI 3/3 和 docs，全部 PASS。
 ## 上传字节一致性教训
 
 `gh release upload`（本机 gh 2.4.0）对大镜像出现过“HTTP 404 退出但资产已创建、且
-`digest` 与本地不一致”的行为；同一版 `v0.65.0` 也出现过一次。最终改用 GitHub
-`uploads.github.com` API 直传，并在上传后用 API 的 `digest`、重新下载的 SHA256 和
-发布门禁三重比对。发布脚本不得只信 `gh release upload` 的退出码。
+`digest` 与本地不一致”的行为；同一版 `v0.65.0` 也出现过一次。改用 GitHub
+`uploads.github.com` API 直传后，**并行上传两个大资产**又出现过 422/401 响应但资产
+已创建、`digest` 与本地不一致；删除后改为**串行**上传，API `digest` 才与本地 SHA 一致。
+因此发布脚本必须串行上传，并在每次上传后回读 `digest`、重新下载 SHA256、再跑发布门禁；
+不得只信 HTTP 状态码或 `gh release upload` 的退出码。
 
 ## 复现与门禁命令
 
