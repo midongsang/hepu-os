@@ -134,6 +134,7 @@ source_of_truth: frontmatter of docs/*
 
 ## status
 
+- [0.65.0 → 0.68.0 开发台账](status/DEVELOPMENT_LEDGER_0_65_TO_0_68.md)
 - [DOC03_OVERVIEW_EVIDENCE_2026-12-02](status/DOC03_OVERVIEW_EVIDENCE_2026-12-02.md)
 - [文档说法与代码事实校正（2026-12-02）](status/DOC_FACT_CORRECTION_2026-12-02.md)
 - [运行证据索引（2026-12-02）](status/EVIDENCE_INDEX_2026-12-02.md)

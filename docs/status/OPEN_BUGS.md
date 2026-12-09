@@ -12,6 +12,8 @@ source_of_truth: kernel/arch/x86_64/
 > 本文件只保留**当前仍需处理**的开放项。已关闭/已修条目、逐轮取证和长历史讨论全部移到
 > [`docs/history/OPEN_BUGS_HISTORY_2026-12-01.md`](../history/OPEN_BUGS_HISTORY_2026-12-01.md)。
 > 状态口径同 `docs/status/DOC_FACT_CORRECTION_2026-12-02.md`：源码存在、编入构建、调用链可达、运行证据四层全过才算可用。
+> 0.65.0 → 0.68.0 开发期的功能/修复/硬化登记见
+> [`DEVELOPMENT_LEDGER_0_65_TO_0_68.md`](DEVELOPMENT_LEDGER_0_65_TO_0_68.md)；普通修复不 bump 版本。
 
 ## 2026-12-06 关闭
 
