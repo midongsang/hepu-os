@@ -14,10 +14,14 @@
 
 ## 最终资产
 
-修复镜像：`/tmp/v0.65.1-rc`（commit `b4d6df7`，`dirty=false`）。
+发布资产：`/tmp/v0.65.1-final2`（commit `9594e2a`，`dirty=false`），已上传到
+<https://github.com/midongsang/hepu-os/releases/tag/v0.65.1>（Release id `474882965`）。
 
-- `hepu64_single.img` 268435456 B，`sha256:652c8996d68d1468d3c117c0204d6d7cb689d15270d644696f701e89ffb307fd`
-- `hepu64_uefi.img` 310395904 B，`sha256:b4d4abca14d65a0b6a8b9b4028d8f82f4ff895893abf32a5c880eb4b1eec785e`
+- `hepu64_single.img` 268435456 B，`sha256:2247e87734e778136c7db1c1085060d1eba1fcf7052016ab46de191630b0ad52`
+- `hepu64_uefi.img` 310395904 B，`sha256:b68d04381a58a6eeb1fe81f4071734962a923fdcb407deb4fc94714230877cb8`
+
+上传后 API 回读 `digest` 与上述 SHA 一致；重新下载两资产后对下载字节复跑
+Legacy 10/10、UEFI 3/3 和 docs，全部 PASS。
 
 最终字节以 `release_build.sh` 产出的 `manifest.json` / `SHA256SUMS` 为准；发布页资产的
 `digest` 必须与 manifest 一致。不得把 `/tmp` 里的旧候选镜像当作发布资产。

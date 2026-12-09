@@ -158,8 +158,10 @@ supersedes: null
 命令后 400ns、1KB 块读写均拆单扇区（`2f0474e`、`b4d6df7`），块缓存全路径加 irqsave 锁，
 PS/2 IRQ 增加 `OUTPUT_FULL` 检查（`b4d6df7`），并修 COM1 RX / 探针输出竞态（`c8f0a07`、`4ad8068`）。
 修复后的最终候选 Legacy 10/10、UEFI 3/3、32/64 `gate.sh` 与 `check_docs` 均通过。此前误建的
-`v0.65.1` Release/资产已撤下、tag 已删除；重新发布必须按“一次构建 → 同一份字节验收 →
-`uploads.github.com` API 直传 → 回读 digest → 重新下载复跑门禁”执行，不得直接使用旧候选。
+`v0.65.1` Release/资产已撤下、tag 已删除；重新发布已按“一次构建 → 同一份字节验收 →
+`uploads.github.com` API 直传 → 回读 digest → 重新下载复跑门禁”执行完毕：发布页
+<https://github.com/midongsang/hepu-os/releases/tag/v0.65.1>，资产 digest 与 manifest 一致，
+下载字节复跑 Legacy 10/10、UEFI 3/3、docs 全过。
 10 轮失败证据见 [`evidence-swap-smp2-2026-12-09/`](evidence-swap-smp2-2026-12-09/)；修复证据见
 [`evidence-v0651-2026-12-09/`](evidence-v0651-2026-12-09/)。
 
