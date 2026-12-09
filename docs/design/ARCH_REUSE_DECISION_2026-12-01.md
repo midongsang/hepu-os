@@ -1,7 +1,7 @@
 ---
 title: 64 位代码接入 32 位的取舍（2026-12-01）
 status: active
-sys_version: 0.65.0
+sys_version: 0.65.1
 updated: 2026-12-01
 owner: architecture
 source_of_truth: Makefile；kernel/arch/x86_64/Makefile；tools/audit_layout.py

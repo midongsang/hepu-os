@@ -1,7 +1,7 @@
 ---
 title: 文档说法与代码事实校正（2026-12-02）
 status: active
-sys_version: 0.65.0
+sys_version: 0.65.1
 updated: 2026-12-02
 owner: status
 source_of_truth: docs/status/FULL_AUDIT_2026-12-01.md

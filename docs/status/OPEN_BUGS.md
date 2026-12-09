@@ -1,7 +1,7 @@
 ---
 title: 当前未关闭问题清单
 status: active
-sys_version: 0.65.0
+sys_version: 0.65.1
 updated: 2026-12-09
 owner: status
 source_of_truth: kernel/arch/x86_64/
@@ -61,7 +61,7 @@ source_of_truth: kernel/arch/x86_64/
 
 | 编号 | 问题 | 现状 / 边界 | 下一步与证据 |
 |---|---|---|---|
-| SWAP-01 | **P1-4 swap 单扇区/整页写丢失在 SMP2 10 轮门禁复现** | `v0.65.0` 最终资产在 Legacy 3/3 通过；连续 10 轮时第 4 轮 `swap_test` 报 `600 pages data intact=0`，首个坏页 451：`q0=0x53574150000001c4`（第 452 页页首标记）、`q511=0`。另一次 run-1 首个坏页 471，`q511=0`。与 2026-12-05 已关闭的“IDE PIO 最后扇区写丢失”同症状，说明当时的 30/30 单探针与 3/3 门禁不足以覆盖该低频窗口；候选的换出全局锁、先 TLB shootdown 再释放物理页均未消除。 | 先按 `docs/status/evidence-swap-smp2-2026-12-09/README.md` 做单页/单槽与 ext2 大偏移写读回环定位；修复前不发布 `v0.65.1`；出口为 Legacy 10/10 + UEFI 3/3 + 物理真机；不得用重试或 3/3 替代。 |
+| SWAP-01 | **P1-4 swap 首扇区写丢失（已修复，QEMU 门禁关闭）** | `v0.65.0` 10 轮门禁第 4 轮坏页 451 `q511=0`、隔离压力坏页 88/471，调试镜像进一步看到 `q0` 为陈旧 PTE/0、`q511` 仍正确。根因是 IDE PIO 未确认 `BSY=0 && DRQ=0` 就发下一条命令，且命令后无 400ns 建立时间，1KB ext2 块的首 512B 扇区偶发写丢；`blk_cache` 写后立即更新缓存，掩盖了盘上坏数据。修复：`ide_wait_idle()`、命令后 400ns、2 扇区写拆单扇区（提交 `2f0474e`）。 | **已关闭（QEMU）**：最终 `v0.65.1` 资产 Legacy `gate64` 连续 10 轮全过、UEFI 干净变量 3/3、32/64 `tools/gate.sh` PASS、`check_docs` 0 error；证据 `docs/status/evidence-v0651-2026-12-09/README.md`。裸机 UEFI 真机仍属 M66 出口，保留在台账，不得提前删除。 |
 
 ## P1 功能 / 验证缺口
 

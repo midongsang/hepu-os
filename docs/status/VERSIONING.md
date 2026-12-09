@@ -1,7 +1,7 @@
 ---
 title: VERSIONING
 status: active
-sys_version: 0.65.0
+sys_version: 0.65.1
 updated: 2026-12-09
 owner: status
 source_of_truth: null
@@ -154,9 +154,13 @@ supersedes: null
    撤下 Release/资产，按 hotfix 规则修成 patch 版本后再发。
 
 0.65.0 发布后已补做 3/3 复核，但随后 10 轮复现 `SWAP-01` 整页数据丢失，Release 已于
-2026-12-09 撤下（tag 保留）。3/3 证据见
+2026-12-09 撤下（tag 保留）。`0.65.1` 已按 hotfix 规则修复：根因是 IDE PIO 首扇区静默写丢，
+修 `ide_wait_idle()`、命令后 400ns、2 扇区写拆单扇区；最终资产 Legacy 10/10、UEFI 3/3、
+32/64 `gate.sh` 与 `check_docs` 均通过，发布页
+<https://github.com/midongsang/hepu-os/releases/tag/v0.65.1>。3/3 证据见
 [`evidence-release-gate-v065-2026-12-09/`](evidence-release-gate-v065-2026-12-09/)；10 轮失败证据见
-[`evidence-swap-smp2-2026-12-09/`](evidence-swap-smp2-2026-12-09/)。
+[`evidence-swap-smp2-2026-12-09/`](evidence-swap-smp2-2026-12-09/)；修复证据见
+[`evidence-v0651-2026-12-09/`](evidence-v0651-2026-12-09/)。
 
 ### Bug 修复与 hotfix
 
@@ -178,12 +182,18 @@ supersedes: null
 
 ## 当前版本
 
-**0.65.0**
+**0.65.1**
 - 重要版本：0
 - 默认版本：65
-- bug版本：0
+- bug版本：1
 
 > 版本号以本文件 frontmatter `sys_version` 为唯一事实源。以下为历史迭代记录。
+
+**0.65.1 迭代内容（2026-12-09，SWAP-01 数据丢失 hotfix）**
+
+1. **SWAP-01 根因与修复**：坏页只有首 512B 丢失，`q511` 仍是本页 tag；根因是 IDE PIO 未确认 `BSY=0 && DRQ=0` 就发下一条命令、命令后缺 400ns 建立时间，1KB ext2 块首扇区偶发写丢，`blk_cache` 又用缓存掩盖盘上坏页。修复 `ide_wait_idle()`、命令后 400ns、2 扇区写拆单扇区。
+2. **串口首字符重复**：COM1 RX FIFO 在 IRQ4 与 shell 轮询间无锁，SMP2 会重复读首字符（`hhello`/`ddate`/`eexit`）；给 drain/haschar/getchar 加同一把 irqsave 自旋锁。
+3. **验证**：最终资产 Legacy `gate64` 连续 10 轮全过、UEFI 干净变量 3/3、32/64 `tools/gate.sh` PASS、`check_docs` 0 error；资产 SHA256 见证据 `docs/status/evidence-v0651-2026-12-09/`。裸机 UEFI 真机仍是 M66 出口条件，不在本次热修复内。
 
 **0.65.0 迭代内容（2026-12-09，64 位远程 syslog 加密传输）**
 
@@ -1061,6 +1071,7 @@ ext2_disk_uefi.img           # 数据盘（版本无关）
 
 | 版本 | 日期 | 类型 | 内容 |
 |---|---|---|---|
+| 0.65.1 | 2026-12-09 | patch（数据丢失热修复） | SWAP-01：IDE PIO 首扇区静默写丢导致 swap 整页数据损坏；修 `ide_wait_idle`/400ns/2 扇区拆单扇区；同时修 COM1 RX 首字符重复与门禁假失败。Legacy 10/10、UEFI 3/3、32/64 gate PASS |
 | 0.65.0 | 2026-12-09 | minor（普通功能发布） | 64 位 logd 接入 TLS1.2 远程 syslog：新增 `SYS_SYSLOG_TLS_SEND(242)`、`tls` 配置、IP SAN/CN 证书校验与 `/cfg/tls-ca.der` 信任锚；QEMU + 宿主 TLS 服务端 E2E 与 64 位门禁通过，32 位保持 UDP/TCP |
 | 0.64.0 | 2026-12-08 | minor（普通功能发布） | OPEN-05 事件日志/远程 syslog、OPEN-06 常驻服务、OPEN-08 存储与 KUnit64、窗口布局 L1–L8、P0/P1 POSIX 长尾与 TLS 1.2 客户端会话化收口 |
 | 0.59.0 | 2026-11-13 | minor（普通功能发布） | 桌面视觉与交互收口：任务管理器分 Processes/Devices 两页、进程表八列带竖线、曲线改连续面积图并补满宽、通用滚动条、窗口投影改真卷积高斯（按窗口短边自适应）、内置 Modern 光标并随缩放档放大、Display 页投影/光标开关与持久化；顺带把版本号收成单点宏（详见 PROGRESS_0_59.md） |
