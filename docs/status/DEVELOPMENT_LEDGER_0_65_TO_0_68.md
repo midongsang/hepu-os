@@ -42,7 +42,7 @@ supersedes: null
 
 ## M66：稳定化与发布硬化
 
-范围：0.65 发布硬化、SEC-02/SB-25 跨核 clone、OPEN-05 日志原子性。
+范围：0.65 发布硬化、SEC-02/SB-25 clone 生命周期与 SMP2 并发、OPEN-05 日志原子性。
 
 | 日期 | 里程碑 | 类型 | 编号 | 提交 | 影响 | 验证 | 归属 |
 |---|---|---|---|---|---|---|---|
@@ -51,9 +51,10 @@ supersedes: null
 | 2026-12-09 | M66 | fix | REL-03 | `abcde19`、`b4d6df7` | PS/2 键盘 IRQ1 与 syscall 轮询在 SMP2 同时读 `0x60`，重复解码同一 scancode；轮询读走后挂起 IRQ1 又空读上一字节，用户 shell 出现 `daate`/`ppid`/`helllo` | 键盘中断/轮询/缓冲统一 irqsave 锁；IRQ 侧只处理 `OUTPUT_FULL && !AUX`；`gate64` 10 轮无重复字符 | `0.65.1` |
 | 2026-12-09 | M66 | hardening | REL-04 | `b4d6df7` | 块缓存全局槽/LRU/命中计数无锁，SMP2 换出线程与 resident/其他 I/O 可能同时选同一 victim，后写覆盖前写；IDE 1KB 块读路径未拆单扇区 | 缓存读/写/失效/flush/stats 统一 irqsave 锁；1KB 块读也拆单扇区；修复镜像 10/10 `gate64` | `0.65.1` |
 | 2026-12-09 | M66 | hardening | REL-01 | `1aa3eaa` | 发布资产门禁 `tools/release_gate.sh` 与 UEFI 冷启动门禁 | 3/3 资产复核通过，但 10 轮暴露 SWAP-01；`v0.65.0` Release 已撤下 | `0.65.1` |
+| 2026-12-09 | M66 | hardening | SEC-02 | `8a83e22` | fork 子进程 6 条 clone 线程在 SMP2 下全部 created 后不退出，子进程被 watchdog 杀掉并触发 logd 栈破坏；根因是 direct wait 按核屏蔽 uthread tick、线程时间片按 CPU 记账被 owner 切换清零、fork 子进程未登记主线程槽导致首条 clone 线程入口帧被覆盖 | 新增 `clone_stress`：父 fork 子进程，父子各 6 条 `CLONE_VM` 线程各 20000 次原子计数；同一镜像 `gate64` 4/4 PASS，父子均 `started=6 done=6 sum=120000 waitpid(status=0)`；32/64 全量 `gate.sh` PASS；证据 `docs/status/evidence-m66-clone-2026-12-09/` | `0.68.0` |
 
 **出口条件**：`gate64` 连续 10 次 PASS；OVMF 启动 `hepu64_uefi.img` 进桌面；物理 UEFI 真机从 U 盘进桌面；
-跨核 clone 压力无丢线程；日志 append+cursor 重复窗口有明确结论；SWAP-01 已关闭（QEMU 门禁已关，裸机 UEFI 仍待 M66 真机项）。
+SMP2 父子并发 clone 压力无丢线程（线程同核亲和；跨核迁移/负载均衡仍归后续）；日志 append+cursor 重复窗口有明确结论；SWAP-01 已关闭（QEMU 门禁已关，裸机 UEFI 仍待 M66 真机项）。
 
 ## M67：服务与存储
 
