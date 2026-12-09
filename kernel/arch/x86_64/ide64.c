@@ -282,6 +282,15 @@ int ide64_read_sectors(uint32_t lba, uint8_t count, uint8_t *buffer)
 {
     if (count == 0) return 0;
     if (count == 1) return ide64_read_sector(lba, buffer);
+    /* SWAP-01 读侧对称修复：1KB ext2 块是 2 扇区，和写路径一样拆成
+     * 单扇区命令，避免多扇区 PIO 的最后一个扇区偶发未搬完。 */
+    if (count <= 2) {
+        for (uint32_t s = 0; s < count; s++) {
+            if (ide64_read_sector(lba + s, buffer + (uint64_t)s * 512) != 0)
+                return -1;
+        }
+        return 0;
+    }
 
     outb(IDE_PRIMARY_DRIVE, (ide64_drive ? 0xF0 : 0xE0) | ((lba >> 24) & 0x0F));
     ide_delay_400ns();

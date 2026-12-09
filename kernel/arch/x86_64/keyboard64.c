@@ -149,9 +149,14 @@ volatile int g_kbd_irq_count = 0;
 void keyboard64_interrupt(void)
 {
     uint64_t flags = spinlock_lock_irqsave(&g_kbd_lock);
-    g_kbd_irq_count++;
-    uint8_t scancode = inb(KEYBOARD_DATA_PORT);
-    keyboard64_handle_scancode(scancode);
+    uint8_t st = inb(KEYBOARD_STATUS_PORT);
+    /* 轮询可能已经把字节读走，但 PIC 仍挂着一次 IRQ1；此时 0x60 是空的，
+     * 再读会拿到上一字节/未定义值，表现为随机重复一个字符。 */
+    if ((st & KEYBOARD_STATUS_OUTPUT_FULL) && !(st & 0x20)) {
+        g_kbd_irq_count++;
+        uint8_t scancode = inb(KEYBOARD_DATA_PORT);
+        keyboard64_handle_scancode(scancode);
+    }
     spinlock_unlock_irqrestore(&g_kbd_lock, flags);
 }
 
