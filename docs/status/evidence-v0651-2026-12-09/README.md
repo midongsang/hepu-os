@@ -14,10 +14,8 @@
 
 ## 最终资产
 
-```
-accc57629f460cd807bd6a3b95417d94bd136297c7f4be9c4567ecc54b0d16fd  hepu64_single.img  (268435456 B)
-49c4c5ed8234f4b54a7f176fee29fe6dbb0d6c15d94961f9701dde53599b198f  hepu64_uefi.img    (310395904 B)
-```
+最终字节以 `release_build.sh` 产出的 `manifest.json` / `SHA256SUMS` 为准；发布页资产的
+`digest` 必须与 manifest 一致。不得把 `/tmp` 里的旧候选镜像当作发布资产。
 
 ## 根因证据
 
@@ -30,21 +28,32 @@ accc57629f460cd807bd6a3b95417d94bd136297c7f4be9c4567ecc54b0d16fd  hepu64_single.
 - `2f0474e` `fix(ide)`：新增 `ide_wait_idle()`（命令前要求 `BSY=0 && DRQ=0`）；单/多扇区读写在命令后补 400ns；ext2 1KB 块的 2 扇区写拆成两条单扇区命令。
 - `c8f0a07` `fix(uart)`：COM1 RX FIFO/ring 加 irqsave 自旋锁，消除 IRQ4 与 shell 轮询同时读 RBR 造成的首字符重复（`hhello` / `ddate` / `eexit`）。
 - `4ad8068` `test(regress)`：18 个用户态探针的 `out()` 改为整串一次 `write`，并新增 `tools/regress/swap_stress64.py`；消除多核日志插进 `RESULT` 中间造成的门禁假失败。
+- `abcde19` `fix(kbd)`：PS/2 键盘 IRQ1 与 syscall 轮询在 SMP2 下会同时读 `0x60` 并重复解码同一 scancode；给中断/轮询/缓冲加 irqsave 锁，消除用户 shell 的 `daate` 重复字符与 `date` 门禁失败。
 - `2cd4b29` `diag(swap)`：保留槽级 q0/q1/q64/q511 调试开关，默认不编入生产镜像。
 - 版本提交：`version.h` bump 到 `0.65.1`。
+
+## 上传字节一致性教训
+
+`gh release upload`（本机 gh 2.4.0）对大镜像出现过“HTTP 404 退出但资产已创建、且
+`digest` 与本地不一致”的行为；同一版 `v0.65.0` 也出现过一次。最终改用 GitHub
+`uploads.github.com` API 直传，并在上传后用 API 的 `digest`、重新下载的 SHA256 和
+发布门禁三重比对。发布脚本不得只信 `gh release upload` 的退出码。
 
 ## 复现与门禁命令
 
 ```bash
 # 最终资产发布门禁（10 轮 Legacy + 3 轮 UEFI + docs）
-HEPU_RELEASE_IMG=/tmp/v0.65.1/assets/hepu64_single.img \
-HEPU_RELEASE_UEFI_IMG=/tmp/v0.65.1/assets/hepu64_uefi.img \
+HEPU_RELEASE_IMG=<dist>/hepu64_single.img \
+HEPU_RELEASE_UEFI_IMG=<dist>/hepu64_uefi.img \
 HEPU_RELEASE_GATE_RUNS=10 HEPU_RELEASE_UEFI_RUNS=3 \
-HEPU_RELEASE_GATE_OUT=/tmp/v0.65.1/gate \
+HEPU_RELEASE_GATE_OUT=<dist>/gate \
 bash tools/release_gate.sh
 
 # 32/64 全量门禁
 bash tools/gate.sh
+
+# 一次构建、一次验收、一次上传（推荐）
+HEPU_DIST_DIR=<dist> JOBS=2 bash tools/release_build.sh
 ```
 
 ## 边界
