@@ -1,7 +1,7 @@
 ---
 title: FIX_SECURITY_BUNDLE_A_R4
 status: active
-sys_version: 0.65.1
+sys_version: 0.68.0
 updated: 2026-11-10
 owner: security
 source_of_truth: null

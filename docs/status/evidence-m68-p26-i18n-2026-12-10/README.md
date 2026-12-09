@@ -20,6 +20,7 @@
 
 - `m68_taskmgr_i18n_en.png`：`en_US` 下 Processes / Devices / End Task 基线。
 - `m68_taskmgr_i18n_zh2.png`：`zh_CN` 下 任务管理 / 进程 / 设备 / 结束任务，表头中文，PID 100 resident 行可见。
+- `m68_taskmgr_v068_zh.png`：0.68.0 最终镜像复拍，系统摘要条显示 `Hepu OS v0.68.0`，避免证据里出现旧版本号。
 - `m68_taskmgr_closed.png`：点击标题栏 X 后窗口关闭，Settings 露出；关闭区前置派发生效。
 
 串口：`[L10N] language: zh_CN`，`[WM] create Task Manager 680x480`。

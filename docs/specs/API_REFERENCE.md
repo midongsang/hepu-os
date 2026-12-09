@@ -1,7 +1,7 @@
 ---
 title: API_REFERENCE
 status: active
-sys_version: 0.65.1
+sys_version: 0.68.0
 updated: 2026-12-08
 owner: specs
 source_of_truth: null

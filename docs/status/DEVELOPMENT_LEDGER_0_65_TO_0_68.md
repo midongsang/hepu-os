@@ -1,7 +1,7 @@
 ---
 title: 0.65.0 → 0.68.0 开发台账
 status: active
-sys_version: 0.65.1
+sys_version: 0.68.0
 updated: 2026-12-09
 owner: status
 source_of_truth: docs/status/OPEN_BUGS.md, docs/status/VERSIONING.md

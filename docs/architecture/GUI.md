@@ -1,7 +1,7 @@
 ---
 title: GUI
 status: active
-sys_version: 0.65.1
+sys_version: 0.68.0
 updated: 2026-11-12
 owner: architecture
 source_of_truth: null

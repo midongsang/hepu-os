@@ -1,8 +1,8 @@
 ---
 title: VERSIONING
 status: active
-sys_version: 0.65.1
-updated: 2026-12-09
+sys_version: 0.68.0
+updated: 2026-12-10
 owner: status
 source_of_truth: null
 supersedes: null
@@ -185,12 +185,20 @@ PS/2 IRQ 增加 `OUTPUT_FULL` 检查（`b4d6df7`），并修 COM1 RX / 探针输
 
 ## 当前版本
 
-**0.65.1**
+**0.68.0**
 - 重要版本：0
-- 默认版本：65
-- bug版本：1
+- 默认版本：68
+- bug版本：0
 
 > 版本号以本文件 frontmatter `sys_version` 为唯一事实源。以下为历史迭代记录。
+
+**0.68.0 迭代内容（2026-12-10，桌面与系统管理批次）**
+
+1. **M68 桌面与系统管理**：任务管理器进程行可选中、End Task 二次确认与用户进程合入；Files 恢复 F9 粘贴；Settings 同名窗口单实例并正确前置；Calculator、Notes、About 从占位改为真实应用，Notes 支持点击 Save/Clear 并落盘 `/notes.txt`；任务管理器中文界面（标题/页签/按钮/表头/提示）；壁纸切换改为只淡化壁纸层的 16 帧 Crossfade，窗口文字不糊。
+2. **M67 服务与存储**：新增 64 位 `ipc64` 邮箱与 `SYS_IPC_SEND/RECV/QUEUE_CREATE`，residentd 服务化并双客户端并发验证；64 位 `fsck --fix` 增加目录项 `rec_len` 收敛、越界/未分配 inode 清理、零块孤儿回收；图形登录接入 `/users.conf` 附加账户，单会话切换后注销回机主；安装器重装保留 `/cfg` 并补 P2/P3 启动项。
+3. **M66 稳定化**：SWAP-01 热修复（IDE PIO 首扇区/页尾写丢、SMP2 块缓存与输入竞态）；日志 append+cursor 两阶段提交与重复窗口结论；SMP2 父子并发 clone 压力 6/6 线程、120000 次原子计数，32/64 全量门禁 PASS。
+4. **启动与构建**：M68 内核超过 stage2 原 42×32KB 加载槽，64 位内核起始 LBA 2000→1800、stage2 扩至 44 块（1.375MiB），上界距 32 位内核仍余 84 扇区。
+5. **发布门禁**：批次出口同一提交跑 32/64 全量 `gate.sh` PASS（32/64 构建、VFS 跨启动、p3-security 2/2/0、KUnit 3/3、64 位 shell UP/SMP2 + desktop SMP2、布局审计 0 error/0 warning）；正式资产再走 `release_build.sh` 与 `release_gate.sh`，Legacy 10/10、UEFI 3/3，发布后回读 digest。
 
 **0.65.1 迭代内容（2026-12-09，SWAP-01 数据丢失 hotfix）**
 
@@ -1074,6 +1082,7 @@ ext2_disk_uefi.img           # 数据盘（版本无关）
 
 | 版本 | 日期 | 类型 | 内容 |
 |---|---|---|---|
+| 0.68.0 | 2026-12-10 | minor（批次发布） | M66 稳定化 + M67 服务与存储 + M68 桌面与系统管理：任务管理器行选择/结束任务、Files F9、Settings 单实例、Calculator/Notes/About、壁纸 Crossfade、任务管理器中文化、IPC 邮箱、fsck 安全修复、图形登录账户切换、安装器保留 /cfg；32/64 全量门禁 PASS |
 | 0.65.1 | 2026-12-09 | patch（数据丢失热修复） | SWAP-01：IDE PIO 首扇区静默写丢导致 swap 整页数据损坏；修 `ide_wait_idle`/400ns/2 扇区拆单扇区；同时修 COM1 RX、PS/2 键盘的 SMP2 输入竞态与门禁假失败。Legacy 10/10、UEFI 3/3、32/64 gate PASS |
 | 0.65.0 | 2026-12-09 | minor（普通功能发布） | 64 位 logd 接入 TLS1.2 远程 syslog：新增 `SYS_SYSLOG_TLS_SEND(242)`、`tls` 配置、IP SAN/CN 证书校验与 `/cfg/tls-ca.der` 信任锚；QEMU + 宿主 TLS 服务端 E2E 与 64 位门禁通过，32 位保持 UDP/TCP |
 | 0.64.0 | 2026-12-08 | minor（普通功能发布） | OPEN-05 事件日志/远程 syslog、OPEN-06 常驻服务、OPEN-08 存储与 KUnit64、窗口布局 L1–L8、P0/P1 POSIX 长尾与 TLS 1.2 客户端会话化收口 |
