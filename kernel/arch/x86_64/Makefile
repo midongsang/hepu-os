@@ -181,6 +181,7 @@ C_SOURCES = \
     $(ARCH_DIR)/uart64.c \
     $(ARCH_DIR)/ac9764.c \
     $(KERNEL_DIR)/shared/desktop/hs_apps.c \
+    $(KERNEL_DIR)/shared/desktop/hs_simple_apps.c \
     $(KERNEL_DIR)/shared/desktop/hpdesk.c \
     $(ARCH_DIR)/hs_systools64.c \
     $(KERNEL_DIR)/shared/log/event_log.c \
@@ -417,6 +418,10 @@ $(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
 # 点阵字库是生成头文件；普通规则不跟踪头依赖，改字库后必须重编这个对象，
 # 否则镜像会继续使用旧点阵（候选生僻字仍空白）。
 $(BUILD_DIR)/cjk16_data.o: $(KERNEL_DIR)/include/font_cjk_big.h
+
+$(BUILD_DIR)/hs_simple_apps.o: $(KERNEL_DIR)/shared/desktop/hs_simple_apps.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Os -c $< -o $@
+	@echo "  [CC] $< (-Os: 64K boot slot)"
 
 # 编译shared目录的C文件
 $(BUILD_DIR)/driver_framework.o: $(KERNEL_DIR)/shared/drivers/driver_framework.c | $(BUILD_DIR)

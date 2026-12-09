@@ -9,6 +9,7 @@
 #include "png64.h"
 #include "jpeg64.h"
 #include "hs_apps.h"
+#include "hs_simple_apps.h"
 #include "uproc.h"
 #include "hsservices.h"
 #include "hsinput.h"   /* KEY_EXT_* 扩展键统一码 */
@@ -5234,6 +5235,7 @@ int hs_apps_text_focus(void)
     if (!foc || !foc->visible) return 0;
     if (t_win && foc == t_win) return 1;
     if (e_win && foc == e_win) return 1;
+    if (hs_simple_apps_text_focus()) return 1;
     return 0;
 }
 
@@ -5249,6 +5251,7 @@ int hs_apps_text_caret(int *x, int *y, int *h)
 {
     hs_window_t *foc = hs_window_get_focused();
     if (!foc || !foc->visible) return 0;
+    if (hs_simple_apps_text_caret(x, y, h)) return 1;
 
     if (t_win && foc == t_win) {
         /* 与 t_render() 共用同一套 UI DPI 几何；不得再用窗口高度比例，
@@ -5301,6 +5304,7 @@ int hs_apps_text_insert_utf8(const char *s)
         hpdesk_mark_dirty();
         return 1;
     }
+    if (hs_simple_apps_text_insert_utf8(s)) return 1;
     return 0;
 }
 
@@ -5315,6 +5319,7 @@ int hs_apps_text_backspace_utf8(void)
         hpdesk_mark_dirty();
         return 1;
     }
+    if (hs_simple_apps_text_backspace_utf8()) return 1;
     return 0;
 }
 
@@ -5377,6 +5382,7 @@ int hs_apps_handle_key(int key)
         }
         return 1;
     }
+    if (hs_simple_apps_handle_key(key)) return 1;
     return 0;
 }
 
