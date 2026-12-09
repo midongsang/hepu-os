@@ -1,7 +1,7 @@
 ---
 title: ANTI_BURDEN
 status: active
-sys_version: 0.65.1
+sys_version: 0.68.0
 updated: 2026-11-11
 owner: architecture
 source_of_truth: null

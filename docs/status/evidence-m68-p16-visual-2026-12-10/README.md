@@ -22,6 +22,7 @@
 - `m68_fade_fast_2.png`：中间帧，蓝/橙壁纸混合，Settings 文字完全清晰。
 - `m68_fade_fast_3.png`：偏橙中间帧，文字清晰。
 - `m68_fade_fast_6.png`：淡化结束，落到 Dusk 壁纸。
+- `m68_v068_settings_zh_dock.png`：0.68.0 镜像中文 Settings 系统页 + Dock 展开，系统版本显示 0.68.0。
 
 串口当时输出：
 

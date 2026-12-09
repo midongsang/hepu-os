@@ -5,12 +5,12 @@
 <p><strong>从零编写的 32/64 位 x86 操作系统</strong><br>
 不基于 Linux · UEFI 双内核 · 同一套桌面 · ext2 · TCP/IP</p>
 
-<p><a href="docs/assets/desktop-64-0.63.0.jpg" title="点击查看原图"><img src="docs/assets/desktop-64-0.63.0.jpg" width="860" alt="赫普OS 64 位桌面"></a></p>
+<p><a href="docs/assets/desktop-64-0.68.0.jpg" title="点击查看原图"><img src="docs/assets/desktop-64-0.68.0.jpg" width="860" alt="赫普OS 64 位桌面"></a></p>
 
-<p><sub>64 位桌面 · 1920×1080 · QEMU 实拍（v0.63.0 视觉基线）· 点击图片查看原图</sub></p>
+<p><sub>64 位桌面 · 1920×1080 · QEMU 实拍（v0.68.0，中文任务管理器）· 点击图片查看原图</sub></p>
 
 <p>
-<a href="docs/status/VERSIONING.md"><img src="https://img.shields.io/badge/version-v0.65.1-2ea44f" alt="Version"></a>
+<a href="docs/status/VERSIONING.md"><img src="https://img.shields.io/badge/version-v0.68.0-2ea44f" alt="Version"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License"></a>
 <a href="#当前状态"><img src="https://img.shields.io/badge/tested-QEMU-2ea44f" alt="QEMU"></a>
 </p>
@@ -76,7 +76,12 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 
 ## 当前状态
 
-**发布基线：v0.65.1**（2026-12-09，重建版）。这是 `v0.65.0` 的数据丢失热修复：修复 IDE PIO 首扇区/页尾静默丢失导致的 swap 坏页，并修 SMP2 串口与 PS/2 键盘输入竞态；保留 64 位 `logd` TLS1.2 远程 syslog 能力。
+**发布基线：v0.68.0**（2026-12-10，M66→M68 批次收口）。本批次完成服务与存储收口、桌面与系统管理，并把 M66 的 SWAP-01 数据丢失热修复、日志提交语义、SMP2 clone 压力一并带入正式资产。
+
+- **桌面与系统管理（M68）**：任务管理器进程行选中 / 结束任务二次确认、Files F9 粘贴、Settings 单实例、Calculator / Notes / About 真实应用、任务管理器中文界面、壁纸切换只淡化壁纸层的 16 帧 Crossfade。→ [P2-3](docs/status/evidence-m68-p23-2026-12-10/README.md) · [P2-4](docs/status/evidence-m68-p24-files-2026-12-10/README.md) · [P2-5](docs/status/evidence-m68-p25-settings-2026-12-10/README.md) · [P2-7](docs/status/evidence-m68-p27-apps-2026-12-10/README.md) · [P1-6](docs/status/evidence-m68-p16-visual-2026-12-10/README.md) · [P2-6](docs/status/evidence-m68-p26-i18n-2026-12-10/README.md)
+- **服务与存储（M67）**：64 位 IPC 邮箱与 residentd 服务化、`fsck --fix` 目录/inode 安全修复、图形登录附加账户、安装器重装保留 `/cfg`。→ [IPC](docs/status/evidence-m67-ipc-2026-12-09/README.md) · [OPEN-08](docs/status/evidence-m67-open08-2026-12-09/README.md)
+- **稳定化（M66）**：SWAP-01 IDE PIO/块缓存/输入竞态修复、日志两阶段提交与重复窗口结论、SMP2 父子并发 clone 压力 6/6 线程。→ [SWAP-01](docs/status/evidence-v0651-2026-12-09/README.md)
+- **门禁**：同一批次提交 32/64 全量 `gate.sh` PASS；正式双镜像再跑 Legacy 10/10、UEFI 3/3、`check_docs` 0 error，上传后回读 digest。
 
 - **SWAP-01 热修复**：IDE PIO 发命令前等 `BSY=0 && DRQ=0`、命令后补 400ns、1KB 块**读写都拆单扇区**；块缓存读/写/失效/flush/stats 加同一把 irqsave 锁；PS/2 IRQ 只处理 `OUTPUT_FULL && !AUX` 的字节。修复镜像 Legacy 10/10，发布构建同一份字节再跑 10/10、UEFI 3/3、32/64 gate PASS。→ [证据](docs/status/evidence-v0651-2026-12-09/README.md)
 - **OPEN-05 传输层**：32/64 位 logd 远程 syslog（UDP/TCP）、持久重试队列、按日日志、
@@ -95,8 +100,8 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 
 - 换机器最可能踩 VBE 模式号与显存起始、PCI 多级桥下的 BAR 落点、AHCI 厂商差异。
 - 明确未对接：NVMe、WiFi（无协议栈）、GPU 硬件加速、音频 / 摄像头 / GPS。
-- 仍在收口：多用户与组模型、64 位 AP 每核队列与迁移、Dock 的
-  Browser / Calculator / Notes / About、安装器真机双盘、USB 写盘与高 LBA 真机。
+- 仍在收口：64 位 AP 每核队列与迁移、Dock 的 Browser 仍是占位页、安装器真机双盘、
+  USB 写盘与高 LBA 真机；图标字体全量管线与设计令牌留到 `0.69.0`。
 
 详细未关闭项见 [`OPEN_BUGS.md`](docs/status/OPEN_BUGS.md)，优先级见
 [`ROADMAP.md`](docs/planning/ROADMAP.md)。

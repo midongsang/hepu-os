@@ -1,7 +1,7 @@
 ---
 title: BOOTLOADER_DEFINITION_PLAN
 status: active
-sys_version: 0.65.1
+sys_version: 0.68.0
 updated: 2026-11-01
 owner: boot
 source_of_truth: null

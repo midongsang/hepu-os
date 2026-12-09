@@ -1,7 +1,7 @@
 ---
 title: DESKTOP_SHELL
 status: active
-sys_version: 0.65.1
+sys_version: 0.68.0
 updated: 2026-12-03
 owner: architecture
 source_of_truth: null
