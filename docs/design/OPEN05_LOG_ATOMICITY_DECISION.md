@@ -91,3 +91,6 @@ at-least-once，并把重复窗口压到“最后一批/最后一条”，换取
 - `tools/gate.sh` 全量 PASS：32 位构建、VFS 写读、p3-security 2/2/0、KUnit 3 次、`GATE64` 三段、布局审计；
 - 同一轮全量门禁首次在 ACPI/SMP 初始化阶段出现一次 QEMU 启动挂起（未进用户态），
   单独 `gate64` 复跑 PASS、第二次全量门禁 PASS；该次挂起不作为 logd 结论的证据，保留为启动偶发观察项。
+- 最终源码重建镜像 `hepu64_m66_final.img`（268435456 B，
+  `sha256:42c7b8ff144b1a9dbc7ba1c03f3748d49658da1f8fe1fc1654ba1ca383f65351`）
+  连续 3 次 `gate64` PASS。
