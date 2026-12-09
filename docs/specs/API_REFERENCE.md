@@ -1,14 +1,14 @@
 ---
 title: API_REFERENCE
 status: active
-sys_version: 0.64.0
+sys_version: 0.65.0
 updated: 2026-12-08
 owner: specs
 source_of_truth: null
 supersedes: null
 ---
 
-> ⚠️ **版本说明**：sys_version 已对齐 0.64.0，但正文口径仍为 v0.13.x ~ v0.33.x 设计稿。源码事实请以 `kernel/arch/x86_64/Makefile` 实际编入为准；系统调用状态以源码生成的 `SYSCALL_ABI.md` 为准。
+> ⚠️ **版本说明**：sys_version 已对齐 0.65.0，但正文口径仍为 v0.13.x ~ v0.33.x 设计稿。源码事实请以 `kernel/arch/x86_64/Makefile` 实际编入为准；系统调用状态以源码生成的 `SYSCALL_ABI.md` 为准。
 
 
 # 赫普OS API参考文档
@@ -25,7 +25,7 @@ supersedes: null
 
 本文档记录赫普OS的系统调用和标准库函数，供应用开发者参考。
 
-- 内核版本：0.64.0
+- 内核版本：0.65.0
 - 系统调用注册表项：114 项（不等于 114 个可用；语义状态详见 [SYSCALL_ABI.md](SYSCALL_ABI.md)）
 - 标准库：libhepu（stdio/string/stdlib/unistd）
 

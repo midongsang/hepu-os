@@ -1,7 +1,7 @@
 ---
 title: DYNAMIC_LINKING
 status: active
-sys_version: 0.64.0
+sys_version: 0.65.0
 updated: 2026-11-12
 owner: specs
 source_of_truth: null

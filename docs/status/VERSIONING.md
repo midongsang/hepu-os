@@ -1,8 +1,8 @@
 ---
 title: VERSIONING
 status: active
-sys_version: 0.64.0
-updated: 2026-12-08
+sys_version: 0.65.0
+updated: 2026-12-09
 owner: status
 source_of_truth: null
 supersedes: null
@@ -107,12 +107,17 @@ supersedes: null
 
 ## 当前版本
 
-**0.64.0**
+**0.65.0**
 - 重要版本：0
-- 默认版本：64
+- 默认版本：65
 - bug版本：0
 
 > 版本号以本文件 frontmatter `sys_version` 为唯一事实源。以下为历史迭代记录。
+
+**0.65.0 迭代内容（2026-12-09，64 位远程 syslog 加密传输）**
+
+1. **OPEN-05 TLS syslog**：新增 `SYS_SYSLOG_TLS_SEND(242)`，`SYS_MAX` 扩到 243；64 位 `logd` 的 `/var/log/hepu/syslog.conf` 第三段新增 `tls`，每条 RFC5424 报文建一条 TLS1.2 短会话，目标 IP 作为 TLS 主机名，证书链按目标 IP SAN/CN 校验，信任锚走编译期锚或 `/cfg/tls-ca.der`；发送失败仍复用既有 `syslog.queue` 至少一次语义。32 位 `logd32` 不识别 `tls`，32 位号表不登记 242，不重复实现 TLS。
+2. **验证与文档**：新增 `tools/logd_tls_e2e.sh`，QEMU e1000 + 宿主 TLS 服务端实测 `LOGD-TLS-E2E: PASS`（cipher `0x9c`、CA 801 B、双向 Finished、16 条 RFC5424、`remote=16/0 queue=0/0/0/0`）；`GATE64: PASS`、32 位构建 `rc=0`、ABI `114/75/36/3`、`check_docs` 0/0。证据 `docs/status/evidence-open05-tls-syslog-2026-12-09/`。
 
 **0.64.0 迭代内容（2026-12-08，传输层 / 常驻服务 / 存储 / 窗口布局 / POSIX 长尾收口）**
 
@@ -985,6 +990,7 @@ ext2_disk_uefi.img           # 数据盘（版本无关）
 
 | 版本 | 日期 | 类型 | 内容 |
 |---|---|---|---|
+| 0.65.0 | 2026-12-09 | minor（普通功能发布） | 64 位 logd 接入 TLS1.2 远程 syslog：新增 `SYS_SYSLOG_TLS_SEND(242)`、`tls` 配置、IP SAN/CN 证书校验与 `/cfg/tls-ca.der` 信任锚；QEMU + 宿主 TLS 服务端 E2E 与 64 位门禁通过，32 位保持 UDP/TCP |
 | 0.64.0 | 2026-12-08 | minor（普通功能发布） | OPEN-05 事件日志/远程 syslog、OPEN-06 常驻服务、OPEN-08 存储与 KUnit64、窗口布局 L1–L8、P0/P1 POSIX 长尾与 TLS 1.2 客户端会话化收口 |
 | 0.59.0 | 2026-11-13 | minor（普通功能发布） | 桌面视觉与交互收口：任务管理器分 Processes/Devices 两页、进程表八列带竖线、曲线改连续面积图并补满宽、通用滚动条、窗口投影改真卷积高斯（按窗口短边自适应）、内置 Modern 光标并随缩放档放大、Display 页投影/光标开关与持久化；顺带把版本号收成单点宏（详见 PROGRESS_0_59.md） |
 | 0.55.0 | 2026-11-11 | minor（普通功能发布） | P0 渲染管线升级：按需合成（脏矩形+离屏缓冲，静止帧跳过 96.7%）、通用缓动动画（ease-out cubic，灵动岛展开/收起）、PNG 解码器（自包含 inflate，含主机回归夹具） |
