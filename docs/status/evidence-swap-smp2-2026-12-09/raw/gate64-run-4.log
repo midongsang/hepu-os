@@ -1,0 +1,122 @@
+[gate64] shell-up (mode=shell smp=1)
+GATE64-SHELL smp=1: PASS
+[gate64] shell-smp2 (mode=shell smp=2)
+GATE64: FAIL: swap_test failed
+---- serial tail ----
+B027 PTe=0x80000000001EC266
+[SWAP] swap-in page at 0x6421D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6421E000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001ED266
+[SWAP] swap-in page at 0x6421E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6421F000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001EE266
+[SWAP] swap-in page at 0x6421F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64220000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001EF266
+[SWAP] swap-in page at 0x64220000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64221000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001F0266
+[SWAP] swap-in page at 0x64221000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64222000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001F1266
+[SWAP] swap-in page at 0x64222000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64223000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001F2266
+[SWAP] swap-in page at 0x64223000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64224000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001F3266
+[SWAP] swap-in page at 0x64224000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64225000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001F4266
+[SWAP] swap-in page at 0x64225000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64226000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001F5266
+[SWAP] swap-in page at 0x64226000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64227000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001F6266
+[SWAP] swap-in page at 0x64227000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64228000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001F7266
+[SWAP] swap-in page at 0x64228000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64229000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001F8266
+[SWAP] swap-in page at 0x64229000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6422A000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001F9266
+[SWAP] swap-in page at 0x6422A000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6422B000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001FA266
+[SWAP] swap-in page at 0x6422B000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6422C000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001FB266
+[SWAP] swap-in page at 0x6422C000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6422D000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001FC266
+[SWAP] swap-in page at 0x6422D000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6422E000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001FD266
+[SWAP] swap-in page at 0x6422E000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x6422F000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001FE266
+[SWAP] swap-in page at 0x6422F000
+
+[EXCEPTION] vector=0xE error=0x4 rip=0x40000D21
+  CR2=0x64230000
+  PML4e=0x3BC8027 PDPTe=0x3BCA027 PDe=0x3EFB027 PTe=0x80000000001FF266
+[SWAP] swap-in page at 0x64230000
+[SWAP] FAIL 600 pages data intact = 0 (want 1)
+[SWAP] ok   big mapping slots released = 0 (want 0)
+[SWAP] ok   madvise unknown EINVAL = -22 (want -22)
+[SWAP] ok   madvise zero len EINVAL = -22 (want -22)
+[SWAP] ok   madvise unmapped ENOMEM = -12 (want -12)
+[SWAP] ok   mlock unmapped ENOMEM = -12 (want -12)
+[SWAP] ok   mlock zero len EINVAL = -22 (want -22)
+[SWAP] RESULT: FAIL
+
+[SYSCALL64] Process exited with code 1
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/swap_test.elf rc=101
+hepu@os:~$ 
+---- qemu tail ----
+qemu-system-x86_64: -serial unix:/tmp/hepu_final_gate10/run-4/shell-smp2/serial.sock,server=on,wait=on: info: QEMU waiting for connection on: disconnected:unix:/tmp/hepu_final_gate10/run-4/shell-smp2/serial.sock,server=on
+
+[gate64] desktop-smp2 (mode=desktop smp=2)
+GATE64-DESKTOP smp=2: PASS
+GATE64: FAIL
