@@ -16,6 +16,7 @@
  *   19=rip 20=cs 21=rflags 22=rsp 23=ss
  */
 #include <stdint.h>
+#include "smp.h"
 
 #define MAX_UTHREADS 16
 #define UT_FREE    0
@@ -39,15 +40,29 @@ typedef struct {
 } uthread_t;
 
 static uthread_t g_ut[MAX_UTHREADS];
-static int g_ut_cur = -1;
+/* SEC-02: 当前线程索引必须按核拆分。g_ut_cur 单值时，BSP 和 AP 的
+ * 时钟 tick 会同时保存/恢复同一个索引，两个进程的 clone 线程互相
+ * 覆盖上下文；实测子进程 6 条线程全部 created 后一条也不退出。 */
+static int g_ut_cur[MAX_CPUS] = {-1,-1,-1,-1,-1,-1,-1,-1,
+                                 -1,-1,-1,-1,-1,-1,-1,-1};
+static int ut_cpu(void)
+{
+    extern uint32_t smp_get_current_cpu(void);
+    uint32_t c = smp_get_current_cpu();
+    return c < MAX_CPUS ? (int)c : 0;
+}
 void uthread_note_exit_redirect(int from_tid, int to_tid);
 static int g_next_tid = 1000;
 
 /* V0.58.2: 用户线程轮转时间片状态（按 owner 记账, 见 uthread_timer_tick） */
-static int g_ut_slice = 0;
+/* SEC-02: 时间片必须按 owner（用户进程槽）记账，不能按 CPU 记账。
+ * 父进程阻塞 wait、子进程接管的这段时间里，调度器会在同一颗核上
+ * 来回切 owner；按 CPU 记账时每次 owner 变化都把 slice 清零，子进程
+ * 永远攒不满 10 个 tick，clone 线程就一条也轮不到。 */
+#define MAX_UTHREAD_OWNERS 32
+static int g_ut_owner_slice[MAX_UTHREAD_OWNERS];
 static unsigned long g_ut_n2_ticks = 0;
 static unsigned long g_ut_switches = 0;
-static int g_ut_slice_owner = -1;
 
 /* V0.58.1: 给任务管理器看的线程统计（只读快照，不参与调度决策） */
 static int g_ut_total_created = 0;   /* 累计 clone 出的线程数 */
@@ -128,7 +143,7 @@ int uthread_bind_main(int owner, int tid)
             }
             for (int k = 0; k < 15; k++) g_ut[i].raw[k] = 0;
             g_ut[i].rip = 0; g_ut[i].rsp = 0; g_ut[i].rflags = 0;
-            g_ut_cur = i;
+            g_ut_cur[ut_cpu()] = i;
             return i;
         }
     }
@@ -159,14 +174,15 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
             g_ut[i].sret_rflags = 0x202;
             g_ut[i].sustack = rsp;
             g_ut_total_created++;
-            g_ut_last_parent_tid = (g_ut_cur >= 0 && g_ut[g_ut_cur].used)
-                                 ? g_ut[g_ut_cur].tid : 0;
+            int cc = ut_cpu();
+            g_ut_last_parent_tid = (g_ut_cur[cc] >= 0 && g_ut[g_ut_cur[cc]].used)
+                                 ? g_ut[g_ut_cur[cc]].tid : 0;
             g_ut_last_child_tid = g_ut[i].tid;
             /* V0.58.2: 新线程创建后把时间片置为"到点", 下一次时钟 tick 必定
              * 切到它 —— 否则要等满 10 个 tick(10ms), 而父线程可能在这之前
              * 就跑完计数进入等待, 子线程整轮轮不到（即 child never ran）。 */
-            g_ut_slice_owner = owner;      /* V0.58.2 fix: 否则 tick 会把它重置为 0 */
-            g_ut_slice = 10;
+            if (owner >= 0 && owner < MAX_UTHREAD_OWNERS)
+                g_ut_owner_slice[owner] = 10;
             vga_puts("[UTHREAD] created tid=");
             vga_put_hex((uint64_t)g_ut[i].tid);
             vga_puts(" owner=");
@@ -180,8 +196,9 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
 
 int uthread_current_tid(void)
 {
-    if (g_ut_cur < 0 || !g_ut[g_ut_cur].used) return -1;
-    return g_ut[g_ut_cur].tid;
+    int c = ut_cpu();
+    if (g_ut_cur[c] < 0 || !g_ut[g_ut_cur[c]].used) return -1;
+    return g_ut[g_ut_cur[c]].tid;
 }
 
 /* 摘掉某个进程的全部用户线程。
@@ -199,7 +216,9 @@ void uthread_clear_owner(int owner)
             g_ut[i].used = 0;      /* kstack_top 保留，槽位复用时重新初始化 */
         }
     }
-    if (g_ut_cur >= 0 && !g_ut[g_ut_cur].used) g_ut_cur = -1;
+    for (int c = 0; c < MAX_CPUS; c++) {
+        if (g_ut_cur[c] >= 0 && !g_ut[g_ut_cur[c]].used) g_ut_cur[c] = -1;
+    }
 }
 
 /* ---- V0.57.8：线程退出 ------------------------------------------------
@@ -222,9 +241,10 @@ int uthread_exit_current(void)
     vga_puts(" switches="); vga_put_hex(g_ut_switches);
     vga_puts("\n");
 
-    if (g_ut_cur < 0 || !g_ut[g_ut_cur].used) return 0;
+    int c = ut_cpu();
+    if (g_ut_cur[c] < 0 || !g_ut[g_ut_cur[c]].used) return 0;
 
-    int cur = g_ut_cur;
+    int cur = g_ut_cur[c];
     int owner = g_ut[cur].owner;
 
     /* 先看有没有可切换的兄弟；没有就原地不动 */
@@ -235,8 +255,13 @@ int uthread_exit_current(void)
     }
     if (next < 0) return 0;
 
+    int exiting_tid = g_ut[cur].tid;
     g_ut[cur].used = 0;        /* kstack_top 保留，槽位复用 */
-    g_ut_cur = next;
+    {
+        extern int user_process_clone_untrack(int owner, int thread_pid);
+        user_process_clone_untrack(owner, exiting_tid);
+    }
+    g_ut_cur[c] = next;
     g_thr_redirect_flag = 1;
     uthread_note_exit_redirect(g_ut[cur].tid, g_ut[next].tid);
 
@@ -256,8 +281,9 @@ int uthread_exit_current(void)
  * 覆盖，不能直接搬 raw[12]/raw[4]（那两个是普通寄存器快照）。 */
 uint64_t uthread_apply_redirect(uint64_t *f)
 {
-    if (g_ut_cur < 0 || !g_ut[g_ut_cur].used) return 0;
-    uthread_t *t = &g_ut[g_ut_cur];
+    int c = ut_cpu();
+    if (g_ut_cur[c] < 0 || !g_ut[g_ut_cur[c]].used) return 0;
+    uthread_t *t = &g_ut[g_ut_cur[c]];
 
     for (int i = 0; i < 15; i++) f[i] = t->raw[i];
     f[12] = t->rip;             /* rcx = 目标 RIP */
@@ -277,39 +303,39 @@ void uthread_timer_tick(uint64_t *f)
     int owner = user_process_current_slot();
     if (owner < 0) return;
 
+    int c = ut_cpu();
     /* 当前线程若不是本 owner 的（例如刚 exec 完），先认领 */
-    if (g_ut_cur < 0 || !g_ut[g_ut_cur].used || g_ut[g_ut_cur].owner != owner) {
-        g_ut_cur = -1;
+    if (g_ut_cur[c] < 0 || !g_ut[g_ut_cur[c]].used || g_ut[g_ut_cur[c]].owner != owner) {
+        g_ut_cur[c] = -1;
         for (int i = 0; i < MAX_UTHREADS; i++) {
-            if (g_ut[i].used && g_ut[i].owner == owner) { g_ut_cur = i; break; }
+            if (g_ut[i].used && g_ut[i].owner == owner) { g_ut_cur[c] = i; break; }
         }
-        if (g_ut_cur < 0) return;
+        if (g_ut_cur[c] < 0) return;
     }
 
-    ut_save(&g_ut[g_ut_cur], f);
+    ut_save(&g_ut[g_ut_cur[c]], f);
 
     /* 同 owner 的线程清单 */
     int idx[MAX_UTHREADS], n = 0, pos = -1;
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (!g_ut[i].used || g_ut[i].owner != owner) continue;
-        if (i == g_ut_cur) pos = n;
+        if (i == g_ut_cur[c]) pos = n;
         idx[n++] = i;
     }
 
     if (n >= 2) g_ut_n2_ticks++;
     if (n < 2) return;                  /* 单线程：行为完全不变 */
 
-    /* 时间片：每 10 个 tick（约 10ms）才真正切一次。
+    /* 时间片：每 10 个本 owner 的 tick（约 10ms）才真正切一次。
      * PIT 是 1000Hz，若每个 tick 都切，线程只能前进几条指令，
-     * 实测表现为 rip 永远停在同一处。
-     * V0.58.2: 计数从函数内 static 提升到文件级, 并记住它属于哪个 owner ——
-     * 原实现跨进程共享同一个计数, 进程切换后切点不可控。 */
-    if (g_ut_slice_owner != owner) { g_ut_slice_owner = owner; g_ut_slice = 0; }
-    if (++g_ut_slice < 10) return;
-    g_ut_slice = 0;
+     * 实测表现为 rip 永远停在同一处。计数按 owner 记账，进程调度
+     * 把 CPU 在父/子之间来回切时也不会清零重来。 */
+    if (owner < 0 || owner >= MAX_UTHREAD_OWNERS) return;
+    if (++g_ut_owner_slice[owner] < 10) return;
+    g_ut_owner_slice[owner] = 0;
 
     int next_i = idx[(pos + 1) % n];
-    g_ut_cur = next_i;
+    g_ut_cur[c] = next_i;
     g_ut_switches++;
     ut_restore(&g_ut[next_i], f);
 }

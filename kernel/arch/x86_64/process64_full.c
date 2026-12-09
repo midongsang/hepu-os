@@ -855,8 +855,14 @@ int process64_ap_sched_ready(void) { return g_ap_sched_ready; }
  * 否则 tick 会在子进程的栈上跑调度或 uthread，破坏直接切换。 */
 int process64_direct_wait_active(uint32_t cpu_id)
 {
-    return g_up_wait_active &&
-           (g_up_wait_owner_cpu < 0 || g_up_wait_owner_cpu == (int)cpu_id);
+    /* SEC-02: 直接 wait 只应让“等待中的父进程”让路，不能让整颗核上的
+     * 其他用户进程也停掉 uthread tick。此前只比较 cpu_id，父进程一阻塞，
+     * 同核上的 fork 子进程就再也轮转不到自己的 clone 线程（实测子进程
+     * 6 条线程全部 created 后一条也不 exit，最终被 watchdog 杀掉）。 */
+    if (!g_up_wait_active) return 0;
+    if (g_up_wait_owner_cpu >= 0 && g_up_wait_owner_cpu != (int)cpu_id) return 0;
+    extern int process64_get_current_pid(void);
+    return process64_get_current_pid() == g_up_wait_parent_pid;
 }
 
 /* Dev-1: 导出当前进程的 domain_id，供 hepu_dev 等模块使用 */

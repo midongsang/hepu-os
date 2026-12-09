@@ -351,6 +351,9 @@ else
             if [ -f "$PROJECT/user/build/fork_sig_test.elf" ]; then
                 echo "write $PROJECT/user/build/fork_sig_test.elf /bin/fork_sig_test.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
+            if [ -f "$PROJECT/user/build/clone_stress.elf" ]; then
+                echo "write $PROJECT/user/build/clone_stress.elf /bin/clone_stress.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
             if [ -f "$PROJECT/user/build/socket_test64.elf" ]; then
                 echo "write $PROJECT/user/build/socket_test64.elf /bin/socket_test64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi

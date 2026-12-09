@@ -345,6 +345,16 @@ def run_shell(img, smp, workdir):
                   encoding="utf-8") as fsiglog:
             fsiglog.write(out)
 
+        # SEC-02: fork 子进程 + 双进程各 6 条 clone 线程，SMP2 并发创建/回收。
+        out = kcmd("exec /bin/clone_stress.elf", 35)
+        if out is None:
+            return fail("clone_stress timeout", serial, qlog.name)
+        if "[CSTRESS] RESULT: PASS" not in out:
+            return fail("clone_stress failed", serial, qlog.name)
+        with open(os.path.join(workdir, "clone-stress-smp%d.txt" % smp), "w",
+                  encoding="utf-8") as clog:
+            clog.write(out)
+
         # P0-4: wait4 在 UP 与 SMP2 都验。SMP2 同核阻塞时父进程会把
         # READY 子进程迁到另一颗在线 CPU；迁不动才保持自旋。
         out = kcmd("exec /bin/wait4_test.elf", 25)
