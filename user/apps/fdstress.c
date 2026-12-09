@@ -21,7 +21,7 @@
  * 逐字符 write(与能稳定输出的那几行同一条路径)。 */
 #define SYS_CLONE_LOCAL 40
 
-static void out(const char *s) { while (*s) write(STDOUT_FILENO, s++, 1); }
+static void out(const char *s) { int n = 0; while (s[n]) n++; if (n) write(STDOUT_FILENO, s, n); }
 static void out_dec(long v)
 {
     char b[24]; int i = 0;

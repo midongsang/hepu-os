@@ -32,7 +32,7 @@ struct fb_desc_local {
 
 #define FB_DESC_FLAG_DOUBLE_BUFFERED 0x1u
 
-static void out(const char *s) { while (*s) write(STDOUT_FILENO, s++, 1); }
+static void out(const char *s) { int n = 0; while (s[n]) n++; if (n) write(STDOUT_FILENO, s, n); }
 static void out_hex(uint64_t v)
 {
     static const char *h = "0123456789abcdef";

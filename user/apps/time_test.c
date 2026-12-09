@@ -1,7 +1,7 @@
 /* P0-5: Unix epoch / monotonic ABI 探针 */
 #include "../ulib.h"
 
-static void out(const char *s) { while (*s) write(STDOUT_FILENO, s++, 1); }
+static void out(const char *s) { int n = 0; while (s[n]) n++; if (n) write(STDOUT_FILENO, s, n); }
 static void out_dec(long v)
 {
     char b[24]; int i = 0;
