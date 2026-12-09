@@ -53,10 +53,15 @@ int main(void)
 {
     int ok = 1;
 
-    /* 1) ENOENT 必须在分配 fd 之前返回；紧接着 open 成功必须拿 3。 */
+    /* 1) ENOENT 必须在分配 fd 之前返回；失败不占号。
+     * 不假设从 3 开始：residentd/登录会话可能已占用更低号，
+     * 这里先用一次成功 open 记录下一个可用号，再验证失败不改变它。 */
+    int probe = open("/bin/hello.elf", 0);
+    int expect_fd = probe;
+    if (probe >= 0) close(probe);
     ok &= check("open missing ENOENT", open("/no_such_vfs", 0), -2);
     int fd = open("/bin/hello.elf", 0);
-    ok &= check("open after ENOENT fd=3", fd, 3);
+    ok &= check("ENOENT did not consume fd", fd, expect_fd);
     if (fd >= 0) close(fd);
 
     /* 2) VFS 节点 ops：/dev/vfsdemo 走 open/read/close。 */

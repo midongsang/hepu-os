@@ -16,7 +16,7 @@ set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 IMG=${HEPU_RELEASE_IMG:?需要 HEPU_RELEASE_IMG 指向 Legacy 发布镜像}
 UEFI_IMG=${HEPU_RELEASE_UEFI_IMG:?需要 HEPU_RELEASE_UEFI_IMG 指向 UEFI 发布镜像}
-RUNS=${HEPU_RELEASE_GATE_RUNS:-3}
+RUNS=${HEPU_RELEASE_GATE_RUNS:-10}
 UEFI_RUNS=${HEPU_RELEASE_UEFI_RUNS:-3}
 OUT=${HEPU_RELEASE_GATE_OUT:-/tmp/hepu-release-gate-$(date +%Y%m%d-%H%M%S)}
 
