@@ -88,5 +88,8 @@ source_of_truth: kernel/arch/x86_64/
 
 ## 发布状态
 
+- `v0.65.0` 线上双镜像已复核：Legacy `gate64` 3/3、UEFI 干净变量冷启动 3/3；初次上传的
+  Legacy 资产未通过门禁，已替换为与发布记录一致的资产。证据
+  `docs/status/evidence-release-gate-v065-2026-12-09/`。
 - 本地 `main` 与 `origin/main` 同步（含 SEC-02 gate64 shell SMP2 `fork_sig` 修复，以及 OPEN-06 heartbeat/audio/network/gui 子项、用户态按核拆分、residentd 服务化、同 boot 重启、崩溃自动恢复、late boot 自启与孤儿 ZOMBIE 回收）。
 - 历史提交 `584e770`、`aad1b44`、`ae5e619`、`0c81fc7`、`ef64cad`、`e558dda`、`b062f28`、`44c66d7` 均已在远端。

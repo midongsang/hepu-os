@@ -1,0 +1,2 @@
+b9f95aeb0051f311eb0e6e461fb5cafe0e24f3b1f9ae8a0ddca979a8b667b47d  /tmp/release_065_fixed/hepu64_single.img
+c1c6c385f921bf9c457e5d535e8a4ff91733ed8a2d8818b85607277b21beaace  /tmp/release_065_fixed/hepu64_uefi.img

@@ -34,6 +34,15 @@ supersedes: null
 | 系统调用 ABI | `PASS registered=114 semantic=75 external=36 enotsup=3` | `raw/syscall-abi.log` |
 | 发布镜像 | single 268435456 B；uefi 310395904 B；SHA-256 见 `raw/images.txt` | `raw/single-img.log`、`raw/uefi-img.log`、`raw/images.txt` |
 
+## 发布资产复核（2026-12-09 补做）
+
+初次上传的线上 Legacy 镜像与本地发布记录不是同一份构建，`gate64` 在 `shell-up` 段
+报 `serial shell bypass not entered`；两个资产已替换为本地已通过门禁的版本。最终线上
+SHA-256 为 `b9f95aeb...`（single）和 `c1c6c385...`（uefi），与 `raw/images.txt` 一致。
+替换后的 Legacy 3/3、UEFI 干净变量 3/3 复核见
+[`evidence-release-gate-v065-2026-12-09/`](../evidence-release-gate-v065-2026-12-09/)。
+
+
 ## 构建与门禁命令
 
 ```bash
@@ -55,4 +64,5 @@ HEPU_UEFI_IMG=/tmp/hepu64_uefi.img python3 tools/make_uefi_img.py
 - 目标主机名固定为 `dest_ip` 的点分十进制，服务端证书必须带对应 IP SAN/CN。
 - `/cfg/tls-ca.der` 仍是单张 DER、首次握手懒加载；轮换、过期检查与失败告警未做。
 - 32 位构建仍有 118 条 warning、0 error；本批次未做 warning 清零。
-- UEFI 镜像沿用既有 `tools/make_uefi_img.py` 转换链，未在本轮重做 OVMF 实机启动回归。
+- UEFI 镜像沿用既有 `tools/make_uefi_img.py` 转换链。发布后已补做 OVMF 干净变量冷启动
+  3/3 复核，见 [`evidence-release-gate-v065-2026-12-09/`](../evidence-release-gate-v065-2026-12-09/)。
