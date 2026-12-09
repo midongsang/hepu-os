@@ -51,6 +51,7 @@ supersedes: null
 | 2026-12-09 | M66 | fix | REL-03 | `abcde19`、`b4d6df7` | PS/2 键盘 IRQ1 与 syscall 轮询在 SMP2 同时读 `0x60`，重复解码同一 scancode；轮询读走后挂起 IRQ1 又空读上一字节，用户 shell 出现 `daate`/`ppid`/`helllo` | 键盘中断/轮询/缓冲统一 irqsave 锁；IRQ 侧只处理 `OUTPUT_FULL && !AUX`；`gate64` 10 轮无重复字符 | `0.65.1` |
 | 2026-12-09 | M66 | hardening | REL-04 | `b4d6df7` | 块缓存全局槽/LRU/命中计数无锁，SMP2 换出线程与 resident/其他 I/O 可能同时选同一 victim，后写覆盖前写；IDE 1KB 块读路径未拆单扇区 | 缓存读/写/失效/flush/stats 统一 irqsave 锁；1KB 块读也拆单扇区；修复镜像 10/10 `gate64` | `0.65.1` |
 | 2026-12-09 | M66 | hardening | REL-01 | `1aa3eaa` | 发布资产门禁 `tools/release_gate.sh` 与 UEFI 冷启动门禁 | 3/3 资产复核通过，但 10 轮暴露 SWAP-01；`v0.65.0` Release 已撤下 | `0.65.1` |
+| 2026-12-09 | M66 | hardening | OPEN-05 | `8fec1fb` | append+cursor 不是物理单事务：旧游标写先 unlink 再 create，掉电可让游标消失并整段重放；尾部恢复在 EOF 也扫描半行，半行 seq 可被推进后不再重放 | cursor 改为 `.cursor.tmp` 落盘+fsync 后 rename，启动读正式名与 tmp 最大值；恢复只统计换行完整行；结论为日志是提交记录、cursor 是派生检查点，at-least-once、重复窗口≤最后一批；32/64 全量 `gate.sh` PASS；见 `docs/design/OPEN05_LOG_ATOMICITY_DECISION.md` | `0.68.0` |
 | 2026-12-09 | M66 | hardening | SEC-02 | `8a83e22` | fork 子进程 6 条 clone 线程在 SMP2 下全部 created 后不退出，子进程被 watchdog 杀掉并触发 logd 栈破坏；根因是 direct wait 按核屏蔽 uthread tick、线程时间片按 CPU 记账被 owner 切换清零、fork 子进程未登记主线程槽导致首条 clone 线程入口帧被覆盖 | 新增 `clone_stress`：父 fork 子进程，父子各 6 条 `CLONE_VM` 线程各 20000 次原子计数；同一镜像 `gate64` 4/4 PASS，父子均 `started=6 done=6 sum=120000 waitpid(status=0)`；32/64 全量 `gate.sh` PASS；证据 `docs/status/evidence-m66-clone-2026-12-09/` | `0.68.0` |
 
 **出口条件**：`gate64` 连续 10 次 PASS；OVMF 启动 `hepu64_uefi.img` 进桌面；物理 UEFI 真机从 U 盘进桌面；
