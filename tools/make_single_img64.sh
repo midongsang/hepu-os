@@ -14,7 +14,7 @@ SYS_MB=${HEPU_SYS_MB:-224}          # V0.13.53: 系统分区(ext2), 适配256MB�
 # 布局常量
 EXT2_LBA=13000         # ext2分区起始LBA（V0.54.6: 32位内核占至LBA11631，故后移）
 SYS_SECTORS=$((SYS_MB * 2048))      # 系统分区扇区数（三区制 P1）
-KERNEL64_LBA=2000      # 64位内核起始LBA（避开ISO元数据区域，兼容CD-ROM引导）
+KERNEL64_LBA=1800      # 64位内核起始LBA（M68: 前移给44块加载区留空间）
 KERNEL32_LBA=4700      # 32位内核起始LBA（V0.57.0: 4.1MB；2026-12-01: 64位加载区扩到1.25MB后从4400后移）
 
 # 清理
@@ -443,7 +443,7 @@ echo "大小: $(ls -lh $IMG | awk '{print $5}')"
 echo "布局:"
 echo "  MBR:        LBA0 (512字节)"
 echo "  Stage2:     LBA34-97 (32KB)"
-echo "  64位内核:   LBA$KERNEL64_LBA+ (最多1.3125MB，42×32KB)"
+echo "  64位内核:   LBA$KERNEL64_LBA+ (最多1.375MB，44×32KB)"
 echo "  32位内核:   LBA$KERNEL32_LBA+ (4.1MB)"
 echo "  ext2根分区: LBA$EXT2_LBA+ (剩余空间)"
 echo ""

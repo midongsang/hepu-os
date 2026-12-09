@@ -21,6 +21,7 @@ extern void vga_printf(const char *fmt, ...);
 #include "l10n64.h"
 #include "hsqml.h"
 #include "hs_apps.h"
+#include "hs_simple_apps.h"
 #include "hs_systools.h"
 #include "hsinput.h"
 #include "hs_ime.h"
@@ -8721,12 +8722,26 @@ void hpdesk_handle_click(int x, int y)
     }
     if (top_win && !top_win->focus) hs_window_focus(top_win);
 
+    /* M68: 关闭按钮必须在应用内容派发之前处理。P2-3 把任务管理器点击
+     * 提前到关闭按钮循环之前后，hs_taskmgr_click() 会把标题栏 X 也吞掉，
+     * 任务管理器从此关不掉。这里先统一处理最顶层窗口的关闭区。 */
+    if (top_win) {
+        int close_x = top_win->x + top_win->width - 20;
+        int close_y = top_win->y + 4;
+        if (x >= close_x && x <= close_x + 16 && y >= close_y && y <= close_y + 16) {
+            hs_window_recycle(top_win->id);
+            return;
+        }
+    }
+
     /* M68 P2-3: 任务管理器内容区（标签/进程行/End Task）在命中测试之后、
      * 其他应用分发之前处理，避免再被标题栏/系统工具分支吞掉。 */
     if (top_win && strcmp(top_win->title, "Task Manager") == 0) {
         extern int hs_taskmgr_click(int x, int y);
         if (hs_taskmgr_click(x, y)) return;
     }
+    /* M68 P2-7: Calculator 是按钮型应用，命中与绘制共用 calc_btn_*。 */
+    if (top_win && hs_simple_apps_click(x, y)) return;
 
     /* 窗口关闭按钮检测（从顶层窗口开始） */
     for (int zi = g_wm.z_count - 1; zi >= 0; zi--) {
@@ -10937,17 +10952,23 @@ void hpdesk_handle_key(int key)
     }
 
     /* F9/F11/F12 是桌面级窗口快捷键, 必须在应用按键之前消费。
-     * 之前放在应用后面, 终端/设置窗口会先吃掉 F9, 导致横向列切不过去。 */
+     * 之前放在应用后面, 终端/设置窗口会先吃掉 F9, 导致横向列切不过去。
+     * M68 P2-4: Files 的 F9 是 Paste，焦点在 Files 时必须让给文件管理器，
+     * 否则粘贴永远被桌面平铺快捷键吞掉。 */
     if (key == 0x43) {
-        hs_layout_mode_t cur = hs_layout_get();
-        hs_layout_mode_t next = (cur == HS_LAYOUT_COLUMNS) ? HS_LAYOUT_TILE : HS_LAYOUT_COLUMNS;
-        hs_layout_set(next);
-        if (next == HS_LAYOUT_COLUMNS)
-            hs_notification_send("Window Layout", "Columns: wheel on Top Bar to scroll", 0, 4000);
-        else
-            hs_notification_send("Window Layout", "Tiled", 0, 3000);
-        vga_printf("[WM] layout=%s\n", next == HS_LAYOUT_COLUMNS ? "Columns" : "Tiled");
-        return;
+        extern hs_window_t *hs_window_get_focused(void);
+        hs_window_t *f9foc = hs_window_get_focused();
+        if (!(f9foc && strcmp(f9foc->title, "Files") == 0)) {
+            hs_layout_mode_t cur = hs_layout_get();
+            hs_layout_mode_t next = (cur == HS_LAYOUT_COLUMNS) ? HS_LAYOUT_TILE : HS_LAYOUT_COLUMNS;
+            hs_layout_set(next);
+            if (next == HS_LAYOUT_COLUMNS)
+                hs_notification_send("Window Layout", "Columns: wheel on Top Bar to scroll", 0, 4000);
+            else
+                hs_notification_send("Window Layout", "Tiled", 0, 3000);
+            vga_printf("[WM] layout=%s\n", next == HS_LAYOUT_COLUMNS ? "Columns" : "Tiled");
+            return;
+        }
     }
     if (key == 0x44) { /* F10: 列布局内下一列 */
         hs_columns_cycle_focus(1);
@@ -13057,15 +13078,22 @@ void hpdesk_handle_pending_app(int app)
         if (!e->visible || e->state == HS_WINDOW_STATE_MINIMIZED) {
             e->state = HS_WINDOW_STATE_NORMAL;
             e->visible = 1;
-            hs_window_focus(e);
-            return;
         }
+        /* 已可见的同名窗口也必须前置；旧实现只在最小化/隐藏时恢复，
+         * 已可见时落出循环再新建一个，Dock 每点一次 Settings 就多一个窗口。 */
+        hs_window_focus(e);
+        return;
     }
     if (app == HS_APP_SETTINGS) {
         hs_window_t *w = hs_window_create_app(HS_APP_SETTINGS, title);
-        if (w) w->render = hs_settings_window_render;
+        if (w) {
+            w->render = hs_settings_window_render;
+            hs_window_focus(w);
+        }
         return;
     }
+    /* M68 P2-7: Calculator / Notes / About are real windows now. */
+    if (hs_simple_apps_create(app)) return;
     /* 已实现的应用窗口 */
     if (app == HS_APP_TERMINAL) { hs_terminal_create(); return; }
     if (app == HS_APP_FILES) { hs_files_create(); return; }
