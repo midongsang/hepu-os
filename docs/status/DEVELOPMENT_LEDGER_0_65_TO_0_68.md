@@ -48,6 +48,7 @@ supersedes: null
 |---|---|---|---|---|---|---|---|
 | 2026-12-09 | M66 | fix | SWAP-01 | `2f0474e` | IDE PIO 未确认 `BSY=0 && DRQ=0` 就发下一条命令，命令后缺 400ns；1KB ext2 块首 512B 扇区偶发写丢，`blk_cache` 又用缓存掩盖盘上坏页 | 调试镜像 `q0` 陈旧/0、`q511` 正确；修后最终 `v0.65.1` 资产 Legacy 10/10、UEFI 3/3、32/64 `gate.sh` PASS；证据 `docs/status/evidence-v0651-2026-12-09/` | `0.65.1`（数据丢失，hotfix 类别） |
 | 2026-12-09 | M66 | hardening | REL-02 | `c8f0a07`、`4ad8068` | COM1 RX FIFO 在 IRQ4 与 shell 轮询间无锁，SMP2 首字符重复；用户探针逐字符 write 导致 `RESULT` 被 resident 日志插断 | UART RX 加 irqsave 锁；18 个探针改整串 write；`gate64` 10 轮无重复首字符/假失败 | `0.65.1` |
+| 2026-12-09 | M66 | fix | REL-03 | `abcde19` | PS/2 键盘 IRQ1 与 syscall 轮询在 SMP2 同时读 `0x60`，重复解码同一 scancode，用户 shell 出现 `daate` 并导致 `date` 门禁失败 | 键盘中断/轮询/缓冲统一 irqsave 锁；release 构建 10 轮 Legacy 全过 | `0.65.1` |
 | 2026-12-09 | M66 | hardening | REL-01 | `1aa3eaa` | 发布资产门禁 `tools/release_gate.sh` 与 UEFI 冷启动门禁 | 3/3 资产复核通过，但 10 轮暴露 SWAP-01；`v0.65.0` Release 已撤下 | `0.65.1` |
 
 **出口条件**：`gate64` 连续 10 次 PASS；OVMF 启动 `hepu64_uefi.img` 进桌面；物理 UEFI 真机从 U 盘进桌面；

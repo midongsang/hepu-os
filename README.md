@@ -78,7 +78,7 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 
 **发布基线：v0.65.1**（2026-12-09）。这是 `v0.65.0` 的数据丢失热修复：修复 IDE PIO 首扇区静默写丢导致的 swap 坏页，并修 SMP2 串口首字符重复；保留 64 位 `logd` TLS1.2 远程 syslog 能力。
 
-- **SWAP-01 热修复**：IDE PIO 发命令前等 `BSY=0 && DRQ=0`、命令后补 400ns、1KB 块 2 扇区写拆单扇区；Legacy 10/10、UEFI 3/3、32/64 gate PASS。→ [证据](docs/status/evidence-v0651-2026-12-09/README.md)
+- **SWAP-01 热修复**：IDE PIO 发命令前等 `BSY=0 && DRQ=0`、命令后补 400ns、1KB 块 2 扇区写拆单扇区；同时修 COM1 RX 与 PS/2 键盘的 SMP2 输入竞态。Legacy 10/10、UEFI 3/3、32/64 gate PASS。→ [证据](docs/status/evidence-v0651-2026-12-09/README.md)
 - **OPEN-05 传输层**：32/64 位 logd 远程 syslog（UDP/TCP）、持久重试队列、按日日志、
   RFC5424/RFC6587；64 位新增 `SYS_SYSLOG_TLS_SEND(242)`，`logd` 配置第三段可写 `tls`，
   每条事件一条 TLS 1.2 短会话，信任锚走 `/cfg/tls-ca.der`。→ [证据](docs/status/evidence-open05-tls-syslog-2026-12-09/README.md)

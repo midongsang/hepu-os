@@ -192,7 +192,7 @@ supersedes: null
 **0.65.1 迭代内容（2026-12-09，SWAP-01 数据丢失 hotfix）**
 
 1. **SWAP-01 根因与修复**：坏页只有首 512B 丢失，`q511` 仍是本页 tag；根因是 IDE PIO 未确认 `BSY=0 && DRQ=0` 就发下一条命令、命令后缺 400ns 建立时间，1KB ext2 块首扇区偶发写丢，`blk_cache` 又用缓存掩盖盘上坏页。修复 `ide_wait_idle()`、命令后 400ns、2 扇区写拆单扇区。
-2. **串口首字符重复**：COM1 RX FIFO 在 IRQ4 与 shell 轮询间无锁，SMP2 会重复读首字符（`hhello`/`ddate`/`eexit`）；给 drain/haschar/getchar 加同一把 irqsave 自旋锁。
+2. **SMP2 输入竞态**：COM1 RX FIFO 在 IRQ4 与 shell 轮询间无锁，会重复读首字符（`hhello`/`ddate`/`eexit`），给 drain/haschar/getchar 加 irqsave 锁；PS/2 键盘 IRQ1 与 syscall 轮询同样会同时读 `0x60`，导致用户 shell 出现 `daate` 这类重复字符，给中断/轮询/缓冲加同一把 irqsave 锁。
 3. **验证**：最终资产 Legacy `gate64` 连续 10 轮全过、UEFI 干净变量 3/3、32/64 `tools/gate.sh` PASS、`check_docs` 0 error；资产 SHA256 见证据 `docs/status/evidence-v0651-2026-12-09/`。裸机 UEFI 真机仍是 M66 出口条件，不在本次热修复内。
 
 **0.65.0 迭代内容（2026-12-09，64 位远程 syslog 加密传输）**
@@ -1071,7 +1071,7 @@ ext2_disk_uefi.img           # 数据盘（版本无关）
 
 | 版本 | 日期 | 类型 | 内容 |
 |---|---|---|---|
-| 0.65.1 | 2026-12-09 | patch（数据丢失热修复） | SWAP-01：IDE PIO 首扇区静默写丢导致 swap 整页数据损坏；修 `ide_wait_idle`/400ns/2 扇区拆单扇区；同时修 COM1 RX 首字符重复与门禁假失败。Legacy 10/10、UEFI 3/3、32/64 gate PASS |
+| 0.65.1 | 2026-12-09 | patch（数据丢失热修复） | SWAP-01：IDE PIO 首扇区静默写丢导致 swap 整页数据损坏；修 `ide_wait_idle`/400ns/2 扇区拆单扇区；同时修 COM1 RX、PS/2 键盘的 SMP2 输入竞态与门禁假失败。Legacy 10/10、UEFI 3/3、32/64 gate PASS |
 | 0.65.0 | 2026-12-09 | minor（普通功能发布） | 64 位 logd 接入 TLS1.2 远程 syslog：新增 `SYS_SYSLOG_TLS_SEND(242)`、`tls` 配置、IP SAN/CN 证书校验与 `/cfg/tls-ca.der` 信任锚；QEMU + 宿主 TLS 服务端 E2E 与 64 位门禁通过，32 位保持 UDP/TCP |
 | 0.64.0 | 2026-12-08 | minor（普通功能发布） | OPEN-05 事件日志/远程 syslog、OPEN-06 常驻服务、OPEN-08 存储与 KUnit64、窗口布局 L1–L8、P0/P1 POSIX 长尾与 TLS 1.2 客户端会话化收口 |
 | 0.59.0 | 2026-11-13 | minor（普通功能发布） | 桌面视觉与交互收口：任务管理器分 Processes/Devices 两页、进程表八列带竖线、曲线改连续面积图并补满宽、通用滚动条、窗口投影改真卷积高斯（按窗口短边自适应）、内置 Modern 光标并随缩放档放大、Display 页投影/光标开关与持久化；顺带把版本号收成单点宏（详见 PROGRESS_0_59.md） |
