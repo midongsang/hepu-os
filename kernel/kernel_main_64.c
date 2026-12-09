@@ -233,6 +233,7 @@ void x86_64_kernel_main(void)
          * 这里提前解析一次（269 行附近的常规解析保留，幂等重复解析）。 */
         extern void bootopts64_init(uint32_t, uint64_t);
         bootopts64_init(g_mb_magic, g_mb_info_addr);
+        { extern void ipc64_init(void); ipc64_init(); }
         services_init();
         services_start_boot();
     }

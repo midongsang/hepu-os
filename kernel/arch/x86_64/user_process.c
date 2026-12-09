@@ -15,6 +15,7 @@
 #include "uproc_loader64.h"
 #include "user_cred.h"
 #include "hepu_sig64.h"
+#include "ipc64.h"        /* M67: 进程退出销毁邮箱队列 */
 
 /* V0.13.43: 与 GDT Linux 标准布局一致 (0x18=用户数据, 0x20=用户代码) */
 #define USER_CS 0x20  /* 用户代码段选择子 */
@@ -1281,6 +1282,7 @@ int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
 void user_process_fork_release(int pid)
 {
     if (!user_proc_initialized) return;
+    { extern int ipc64_queue_destroy(uint32_t); ipc64_queue_destroy((uint32_t)pid); }
     int found = -1;
     uint64_t flags = spinlock_lock_irqsave(&g_proc_table_lock);
     for (int i = 0; i < MAX_USER_PROCS; i++) {
@@ -3088,6 +3090,9 @@ static void user_process_release(int idx)
     extern void syscall_fd_table_reset(int slot);
     extern void seccomp64_reset(int slot);
     user_process_t *proc = &user_procs[idx];
+    /* M67: 邮箱队列属于进程身份，退出即销毁；否则 PID 复用会把旧消息
+     * 交给新进程，64 个队列槽也会被崩溃重启逐步耗尽。 */
+    { extern int ipc64_queue_destroy(uint32_t); ipc64_queue_destroy((uint32_t)proc->pid); }
     /* SYS-06: fork 子进程的页表由 process64 的 fork 退出路径释放；
      * 这里只摘用户身份槽，避免把父/子共用的地址空间提前 free。 */
     if (proc->fork_child) {

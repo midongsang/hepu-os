@@ -26,6 +26,7 @@
 #include "tls12_client.h"     /* OPEN-05: 远程 syslog TLS1.2 短会话 */
 #include "user_cred.h"
 #include "socket64.h"   /* SYS-01: socket 组接内核 loopback 实现 */
+#include "ipc64.h"      /* M67: 64 位用户态邮箱队列 */
 
 int g_running_linux_elf = 0;  /* V0.20.70: 当前是否在运行Linux ABI ELF */
 
@@ -101,6 +102,9 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
 #define SYSCALL_BRK     SYS_BRK
 #define SYSCALL_TIME    SYS_TIME
 #define SYSCALL_SLEEP   SYS_SLEEP
+#define SYSCALL_IPC_SEND SYS_IPC_SEND
+#define SYSCALL_IPC_RECV SYS_IPC_RECV
+#define SYSCALL_IPC_QUEUE_CREATE SYS_IPC_QUEUE_CREATE
 #define SYSCALL_GETPPID SYS_GETPPID
 #define SYSCALL_UNLINK  SYS_UNLINK
 #define SYSCALL_MKDIR   SYS_MKDIR
@@ -2631,6 +2635,80 @@ static void sys_exit(int code)
     while (1) { asm volatile("hlt"); }
 }
 
+/* M67 OPEN-06: 用户态邮箱。发送端只做拷贝+入队；接收端非阻塞，
+ * 让 daemon 能在自己的 tick 循环里轮询，不把整个用户调度器挂死。 */
+static uint32_t ipc_user_pid(void)
+{
+    extern int user_process_current_pid(void);
+    extern int process64_get_current_pid(void);
+    int pid = user_process_current_pid();
+    if (pid > 0) return (uint32_t)pid;
+    return (uint32_t)process64_get_current_pid();
+}
+
+static int64_t sys_ipc_queue_create(void)
+{
+    int rc = ipc64_queue_create(ipc_user_pid());
+    return rc >= 0 ? 0 : -1;
+}
+
+/* 256/268 字节不能放内核栈：64 位 syscall 栈只有几 KB，深调用链下
+ * 会踩到 stack canary。按 CPU 用固定 scratch，互不覆盖。 */
+static uint8_t g_ipc_tx_scratch[16][IPC64_DATA_MAX];
+static ipc64_message_t g_ipc_rx_scratch[16];
+
+static uint32_t ipc_scratch_cpu(void)
+{
+    extern uint32_t smp_get_current_cpu(void);
+    uint32_t cpu = smp_get_current_cpu();
+    return cpu < 16 ? cpu : 0;
+}
+
+static int64_t sys_ipc_send(uint32_t target_pid, uint32_t type,
+                            uint64_t data_ptr, uint32_t length)
+{
+    if (length > IPC64_DATA_MAX) return -1;
+    uint8_t *buf = g_ipc_tx_scratch[ipc_scratch_cpu()];
+    if (length > 0) {
+        if (copy_from_user(buf, (const void *)(uintptr_t)data_ptr, length) != 0)
+            return -1;
+    }
+    return ipc64_send(ipc_user_pid(), target_pid, type, buf, length) == 0 ? 0 : -1;
+}
+
+static int64_t sys_ipc_recv(uint64_t msg_ptr)
+{
+    if (msg_ptr == 0) return -1;
+    uint32_t pid = ipc_user_pid();
+    ipc64_message_t *msg = &g_ipc_rx_scratch[ipc_scratch_cpu()];
+    if (ipc64_peek(pid, msg) != 1) return 0;
+    if (copy_to_user((void *)(uintptr_t)msg_ptr, msg, sizeof(*msg)) != 0)
+        return -1;       /* 不 drop：下次重试还能拿到同一条 */
+    (void)ipc64_drop(pid);
+    return 1;
+}
+
+static int64_t wrap_ipc_queue_create(int64_t a1, int64_t a2, int64_t a3,
+                                      int64_t a4, int64_t a5, int64_t a6)
+{
+    (void)a1; (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
+    return sys_ipc_queue_create();
+}
+
+static int64_t wrap_ipc_send(int64_t a1, int64_t a2, int64_t a3,
+                             int64_t a4, int64_t a5, int64_t a6)
+{
+    (void)a5; (void)a6;
+    return sys_ipc_send((uint32_t)a1, (uint32_t)a2, (uint64_t)a3, (uint32_t)a4);
+}
+
+static int64_t wrap_ipc_recv(int64_t a1, int64_t a2, int64_t a3,
+                             int64_t a4, int64_t a5, int64_t a6)
+{
+    (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
+    return sys_ipc_recv((uint64_t)a1);
+}
+
 /* sys_getpid */
 static int64_t sys_getpid(void)
 {
@@ -4044,6 +4122,9 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_SLEEP]  = wrap_sleep,
     [SYS_INPUT_POLL] = wrap_input_poll,
     [SYSCALL_GETPID] = wrap_getpid,
+    [SYSCALL_IPC_QUEUE_CREATE] = wrap_ipc_queue_create,
+    [SYSCALL_IPC_SEND] = wrap_ipc_send,
+    [SYSCALL_IPC_RECV] = wrap_ipc_recv,
     /* 新增系统调用 */
     [SYSCALL_GETPPID] = wrap_getppid,
     [SYSCALL_UNLINK]  = wrap_unlink,
@@ -4188,10 +4269,21 @@ static void print_syscall_number(int64_t v)
  *   - 返回值**只**表达 errno / 调用结果；
  *   - 「是否处理过」由独立标志 g_syscall64_handled 表达。
  * 两个语义彻底分开，不再互相冒充。 */
-int g_syscall64_handled = 0;
+/* SMP2 下「是否处理过」必须是每 CPU 标志。全局单值会让两个核并发
+ * dispatch 时互相覆盖：A 核刚置 1，B 核置 0，A 返回上层读到 0，于是
+ * 合法 syscall（实测 SYS_WRITE/SYS_IPC_RECV）被误判为 Unknown 并落到
+ * simple fallback，表现为随机 -1、客户端随机超时。 */
+static int g_syscall64_handled[16];
 
-/* 查询上一次 dispatch 是否处理了该调用（供 syscall64_simple.c 使用） */
-int syscall64_last_handled(void) { return g_syscall64_handled; }
+static uint32_t syscall_cpu_slot(void)
+{
+    extern uint32_t smp_get_current_cpu(void);
+    uint32_t c = smp_get_current_cpu();
+    return c < 16 ? c : 0;
+}
+
+/* 查询本 CPU 上一次 dispatch 是否处理了该调用（供 syscall64_simple.c 使用） */
+int syscall64_last_handled(void) { return g_syscall64_handled[syscall_cpu_slot()]; }
 
 /* 系统调用主处理函数（查表调用） */
 int64_t syscall64_dispatch(int number, int64_t arg1, int64_t arg2,
@@ -4199,7 +4291,7 @@ int64_t syscall64_dispatch(int number, int64_t arg1, int64_t arg2,
                             int64_t arg6)
 {
     /* 未初始化 = 内核自己还没准备好 = 这次调用没人处理 */
-    g_syscall64_handled = 0;
+    g_syscall64_handled[syscall_cpu_slot()] = 0;
     if (!syscall_initialized) return -1;
 
     /* 看门狗按“连续多久没有系统调用/主动让出”判定未响应；每个 syscall
@@ -4267,7 +4359,7 @@ int64_t syscall64_dispatch(int number, int64_t arg1, int64_t arg2,
         };
         int64_t sret = 0;
         if (seccomp64_guard_current(seccomp_nr, 0, sargs, &sret)) {
-            g_syscall64_handled = 1;
+            g_syscall64_handled[syscall_cpu_slot()] = 1;
             return sret;
         }
     }
@@ -4276,13 +4368,13 @@ int64_t syscall64_dispatch(int number, int64_t arg1, int64_t arg2,
     if (number < 0 || number >= SYSCALL_MAX) {
         extern int compat_gate_lenient_unknown(void);
         if (compat_gate_lenient_unknown()) {
-            g_syscall64_handled = 1;   /* 兼容层：已处理（按 0 返回，让 glibc 继续） */
+            g_syscall64_handled[syscall_cpu_slot()] = 1;   /* 兼容层：已处理（按 0 返回，让 glibc 继续） */
             return 0;
         }
         vga_puts("[SYSCALL64] Unknown syscall: ");
         print_syscall_number(number);
         vga_puts("\n");
-        g_syscall64_handled = 1;       /* 已判定为 ENOSYS —— 这是一次「处理过的调用」 */
+        g_syscall64_handled[syscall_cpu_slot()] = 1;       /* 已判定为 ENOSYS —— 这是一次「处理过的调用」 */
         return -38;  /* -ENOSYS */
     }
 
@@ -4294,13 +4386,13 @@ int64_t syscall64_dispatch(int number, int64_t arg1, int64_t arg2,
             print_syscall_number(number);
             vga_puts("\n");
         }
-        g_syscall64_handled = 1;       /* 已判定为「未实现但按 0 返回」 */
+        g_syscall64_handled[syscall_cpu_slot()] = 1;       /* 已判定为「未实现但按 0 返回」 */
         return 0;  /* V0.21.1: 返回0而非-ENOSYS, 让glibc继续 */
     }
 
     /* 查表调用 —— 这里命中表，返回值**就是** errno/结果，
      * 哪怕是 -1 也必须原样返回给用户态，不能被上层当成「未处理」。 */
-    g_syscall64_handled = 1;
+    g_syscall64_handled[syscall_cpu_slot()] = 1;
     int64_t ret = syscall_table[number](arg1, arg2, arg3, arg4, arg5, arg6);
 #ifdef HEPU_TRACE_LINUX_SYSCALL
     {

@@ -189,6 +189,7 @@ C_SOURCES = \
     $(ARCH_DIR)/hs_oobe64.c \
     $(ARCH_DIR)/arch_port_x86_64.c \
     $(ARCH_DIR)/epoll64.c \
+    $(ARCH_DIR)/ipc64.c \
     $(ARCH_DIR)/icons_win_data.c \
     $(KERNEL_DIR)/shared/desktop/hsqml.c \
     $(KERNEL_DIR)/shared/desktop/hs_ui.c \
