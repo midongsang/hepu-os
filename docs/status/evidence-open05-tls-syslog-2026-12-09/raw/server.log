@@ -1,0 +1,33 @@
+READY
+CONN ('127.0.0.1', 33392)
+RECV 129 b'<14>1 2026-12-09T08:56:26+08:00 hepu-os logd - - - 00000001 0000000000000000 INFO  boot64       pid=0 code=1 64-bit kern'
+CONN ('127.0.0.1', 33394)
+RECV 136 b'<14>1 2026-12-09T08:56:26+08:00 hepu-os logd - - - 00000002 0000000000000000 INFO  service      pid=0 code=10 registered'
+CONN ('127.0.0.1', 33404)
+RECV 134 b'<14>1 2026-12-09T08:56:26+08:00 hepu-os logd - - - 00000003 0000000000000000 INFO  service      pid=0 code=10 registered'
+CONN ('127.0.0.1', 33418)
+RECV 133 b'<14>1 2026-12-09T08:56:26+08:00 hepu-os logd - - - 00000004 0000000000000000 INFO  service      pid=0 code=10 registered'
+CONN ('127.0.0.1', 33434)
+RECV 138 b'<14>1 2026-12-09T08:56:26+08:00 hepu-os logd - - - 00000005 0000000000000000 INFO  service      pid=0 code=10 registered'
+CONN ('127.0.0.1', 33436)
+RECV 132 b'<14>1 2026-12-09T08:56:26+08:00 hepu-os logd - - - 00000006 0000000000000000 INFO  service      pid=0 code=10 registered'
+CONN ('127.0.0.1', 33440)
+RECV 131 b'<14>1 2026-12-09T08:56:26+08:00 hepu-os logd - - - 00000007 0000000000000000 INFO  service      pid=0 code=10 registered'
+CONN ('127.0.0.1', 33452)
+RECV 133 b'<14>1 2026-12-09T08:56:26+08:00 hepu-os logd - - - 00000008 0000000000000000 INFO  service      pid=0 code=11 started ne'
+CONN ('127.0.0.1', 33460)
+RECV 131 b'<14>1 2026-12-09T08:56:26+08:00 hepu-os logd - - - 00000009 0000000000000000 INFO  service      pid=0 code=11 started au'
+CONN ('127.0.0.1', 33476)
+RECV 130 b'<14>1 2026-12-09T08:56:26+08:00 hepu-os logd - - - 00000010 0000000000000000 INFO  service      pid=0 code=11 started wi'
+CONN ('127.0.0.1', 33486)
+RECV 129 b'<14>1 2026-12-09T08:56:26+08:00 hepu-os logd - - - 00000011 0000000000000000 INFO  service      pid=0 code=11 started gu'
+CONN ('127.0.0.1', 33502)
+RECV 135 b'<14>1 2026-12-09T08:56:26+08:00 hepu-os logd - - - 00000012 0000000000000000 INFO  service      pid=0 code=11 started bl'
+CONN ('127.0.0.1', 33518)
+RECV 145 b'<14>1 2026-12-09T08:56:26+08:00 hepu-os logd - - - 00000013 0000000000000000 INFO  kernel64     pid=0 code=0 [BOOT] driv'
+CONN ('127.0.0.1', 33524)
+RECV 140 b'<14>1 2026-12-09T08:56:26+08:00 hepu-os logd - - - 00000014 0000000000000129 INFO  kernel64     pid=0 code=0 [BOOT] stor'
+CONN ('127.0.0.1', 33540)
+RECV 134 b'<14>1 2026-12-09T08:56:27+08:00 hepu-os logd - - - 00000015 0000000000000371 INFO  kernel64     pid=0 code=0 [BOOT] ext2'
+CONN ('127.0.0.1', 33554)
+RECV 131 b'<14>1 2026-12-09T08:56:27+08:00 hepu-os logd - - - 00000016 0000000000000544 INFO  service      pid=0 code=10 registered'

@@ -1,0 +1,242 @@
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 已从 /cfg/tls-ca.der 装载信任锚 (801 字节)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] 开始真实握手: 10.0.2.2:6514
+[TLS12] TCP 已建立
+[TLS12] sent ClientHello 已发送 (95 字节)
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] Certificate: 收到 1 张证书
+[TLS12]   [#0] subject=10.0.2.2  issuer=Hepu Syslog Test CA
+[TLS12] 主机名校验通过（SAN 优先 / CN 兜底）
+[TLS12] 证书链信任锚校验通过
+[TLS12] 收到 ServerHelloDone
+[TLS12] ClientKeyExchange 已发送（RSA 加密 PMS）
+[TLS12] 密钥派生完成（MS + client/server write key/IV）
+[TLS12] 已发送 ChangeCipherSpec（客户端）
+[TLS12] 客户端 Finished 已发送
+[TLS12] 服务端 Finished verify_data 校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[LOGD] consumed=16 wrote=/var/log/hepu/20261209.log bytes=1352 last_seq=16 read=0 recover=0 remote=16/0 queue=0/0/0/0
