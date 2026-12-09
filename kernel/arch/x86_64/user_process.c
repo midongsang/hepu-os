@@ -1260,6 +1260,11 @@ int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
         proc->name[i] = 0;
     }
     g_proc64_user_slot[cslot] = idx;
+    /* SEC-02: fork 子进程也必须有主线程槽。此前只在 exec 路径 bind_main，
+     * fork 出来的子进程没有 owner 的“当前线程”，第一次 tick 会把它的
+     * 第一条 clone 线程误当成主线程并把该线程的入口帧覆盖掉，导致这条
+     * 线程永远不执行（实测 6 条 clone 只 started=5）。 */
+    { extern int uthread_bind_main(int, int); uthread_bind_main(idx, child_pid); }
     spinlock_unlock_irqrestore(&g_proc_table_lock, flags);
 
     vga_puts("[USER64] fork child user slot pid=");
@@ -1276,6 +1281,7 @@ int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
 void user_process_fork_release(int pid)
 {
     if (!user_proc_initialized) return;
+    int found = -1;
     uint64_t flags = spinlock_lock_irqsave(&g_proc_table_lock);
     for (int i = 0; i < MAX_USER_PROCS; i++) {
         if (user_procs[i].active && user_procs[i].pid == pid &&
@@ -1290,10 +1296,20 @@ void user_process_fork_release(int pid)
             user_procs[i].proc64_slot = -1;
             user_procs[i].parent_user_slot = -1;
             g_proc_isolated[i] = 0;
+            found = i;
             break;
         }
     }
     spinlock_unlock_irqrestore(&g_proc_table_lock, flags);
+    if (found >= 0) {
+        /* V0.65.2: process64 的 fork 子进程退出路径直接调用本函数，
+         * 不经过 user_process_release()。必须在这里摘掉该 owner 的
+         * clone 线程，否则线程会带着已释放的 fork 地址空间继续跑。 */
+        extern void uthread_clear_owner(int);
+        uthread_clear_owner(found);
+        g_clone_thr_n[found] = 0;
+        g_pt_ref[found] = 0;
+    }
 }
 
 /* 创建带ELF代码段的用户进程（真正的用户空间映射） */
@@ -3026,13 +3042,36 @@ int user_process_clone_track(int thread_pid)
 {
     int idx = current_user_proc;
     if (idx < 0 || idx >= MAX_USER_PROCS) return -1;
+    uint64_t flags = spinlock_lock_irqsave(&g_proc_table_lock);
     g_pt_ref[idx]++;
     if (g_clone_thr_n[idx] < 8) {
         g_clone_thr_pid[idx][g_clone_thr_n[idx]++] = thread_pid;
     }
+    uint32_t ref = g_pt_ref[idx];
+    spinlock_unlock_irqrestore(&g_proc_table_lock, flags);
     vga_puts("[CLONE] thread registered, pt_ref=");
-    vga_put_hex((uint64_t)g_pt_ref[idx]);
+    vga_put_hex((uint64_t)ref);
     vga_puts("\n");
+    return 0;
+}
+
+/* V0.65.2: clone 线程退出时归还共享页表引用。此前只有 track()，没有 untrack()，
+ * g_pt_ref 只增不减；父进程退出时会把已经全部结束的线程误判为“仍存活”，
+ * 保留整个地址空间。track/untrack 都放在进程表锁内，避免后续跨核 clone 记账竞态。 */
+int user_process_clone_untrack(int owner, int thread_pid)
+{
+    if (owner < 0 || owner >= MAX_USER_PROCS) return -1;
+    uint64_t flags = spinlock_lock_irqsave(&g_proc_table_lock);
+    if (g_pt_ref[owner] > 0) g_pt_ref[owner]--;
+    for (int i = 0; i < g_clone_thr_n[owner]; i++) {
+        if (g_clone_thr_pid[owner][i] == thread_pid) {
+            for (int j = i + 1; j < g_clone_thr_n[owner]; j++)
+                g_clone_thr_pid[owner][j - 1] = g_clone_thr_pid[owner][j];
+            g_clone_thr_n[owner]--;
+            break;
+        }
+    }
+    spinlock_unlock_irqrestore(&g_proc_table_lock, flags);
     return 0;
 }
 
@@ -3052,6 +3091,12 @@ static void user_process_release(int idx)
     /* SYS-06: fork 子进程的页表由 process64 的 fork 退出路径释放；
      * 这里只摘用户身份槽，避免把父/子共用的地址空间提前 free。 */
     if (proc->fork_child) {
+        /* V0.65.2: fork 子进程也可能有未收尾的 clone 线程。此前这里直接
+         * 释放 fork 槽位，线程仍留在 uthread 表里，之后会带着已释放的
+         * 地址空间继续跑。必须先摘掉该 owner 的全部用户线程并清记账。 */
+        { extern void uthread_clear_owner(int); uthread_clear_owner(idx); }
+        g_clone_thr_n[idx] = 0;
+        g_pt_ref[idx] = 0;
         user_process_fork_release(proc->pid);
         return;
     }
@@ -3063,17 +3108,20 @@ static void user_process_release(int idx)
     user_va_release_slot(idx);     /* P1: 清该进程的 VA 区间账本与模块表/kbuf */
     { extern void uthread_clear_owner(int); uthread_clear_owner(idx); }
     if (g_pt_ref[idx] > 0) {
-        /* V0.57.3: 还有 clone 线程活着，页表不能释放（共享）。
-         * 这里不硬杀线程（把正在别处运行的上下文强拆更危险），只保留地址空间，
-         * 让线程自然结束；槽位复用时由 create 重建页表。 */
-        vga_puts("[CLONE] aspace kept: live clone threads=");
+        /* V0.65.2: 父进程退出时 clone 线程可能还没来得及全部 thread_exit。
+         * 上面 uthread_clear_owner(idx) 已把本进程的全部用户线程摘掉；当前
+         * clone 线程保持同核亲和，不会在另一核继续跑。因此这里必须连同地址
+         * 空间一起释放，不能只清 g_pt_ref 就把槽位放回池子 —— 否则新进程复用
+         * 槽位时会踩到旧线程留下的用户栈/映射，实测表现为 logd 的
+         * "STACK SMASHING DETECTED"。
+         * 若未来开放 clone 跨核迁移，这里必须先做远端停机/IPI 握手。 */
+        vga_puts("[CLONE] release with live refs, clear+free: ref=");
         vga_put_hex((uint64_t)g_pt_ref[idx]);
         vga_puts("\n");
         g_clone_thr_n[idx] = 0;
-        g_pt_ref[idx] = 0;          /* 父已退出，后续不再有新的 clone 记账 */
-    } else {
-        user_free_aspace(idx);
+        g_pt_ref[idx] = 0;
     }
+    user_free_aspace(idx);
     if (proc->kernel_stack) {
         pmm64_free_page((uint64_t)proc->kernel_stack);
         proc->kernel_stack = 0;
