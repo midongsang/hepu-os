@@ -92,5 +92,8 @@ source_of_truth: kernel/arch/x86_64/
   `gate64` 复现 `SWAP-01` 整页数据失败，属于用户数据可能被静默破坏，不再作为稳定版本对外提供。
   初次上传资产问题与 3/3 复核证据仍保留在 `docs/status/evidence-release-gate-v065-2026-12-09/`；
   10 轮失败证据见 `docs/status/evidence-swap-smp2-2026-12-09/`。
+- **`v0.65.1` Release 已于 2026-12-09 发布**：`https://github.com/midongsang/hepu-os/releases/tag/v0.65.1`，
+  资产 `hepu64_single.img` / `hepu64_uefi.img` 的 API digest 与本地 manifest 一致，线上回读字节
+  复跑 Legacy 10/10、UEFI 3/3、docs 全过；证据 `docs/status/evidence-v0651-2026-12-09/`。
 - 本地 `main` 与 `origin/main` 同步（含 SEC-02 gate64 shell SMP2 `fork_sig` 修复，以及 OPEN-06 heartbeat/audio/network/gui 子项、用户态按核拆分、residentd 服务化、同 boot 重启、崩溃自动恢复、late boot 自启与孤儿 ZOMBIE 回收）。
 - 历史提交 `584e770`、`aad1b44`、`ae5e619`、`0c81fc7`、`ef64cad`、`e558dda`、`b062f28`、`44c66d7` 均已在远端。
