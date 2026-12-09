@@ -28,7 +28,7 @@
 #define S_IFREG 0100000
 #define S_IFDIR 0040000
 
-static void out(const char *s) { while (*s) write(STDOUT_FILENO, s++, 1); }
+static void out(const char *s) { int n = 0; while (s[n]) n++; if (n) write(STDOUT_FILENO, s, n); }
 static void out_hex(uint64_t v)
 {
     static const char *h = "0123456789abcdef";

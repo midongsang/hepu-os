@@ -7,7 +7,7 @@
 static int checks;
 static int failures;
 
-static void out(const char *s) { while (*s) write(STDOUT_FILENO, s++, 1); }
+static void out(const char *s) { int n = 0; while (s[n]) n++; if (n) write(STDOUT_FILENO, s, n); }
 static void out_dec(long v) {
     char b[24]; int i = 0;
     if (v < 0) { write(STDOUT_FILENO, "-", 1); v = -v; }

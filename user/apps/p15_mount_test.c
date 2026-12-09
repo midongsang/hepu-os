@@ -17,7 +17,7 @@ __attribute__((naked, used)) void _start(void)
         "syscall\n");
 }
 
-static void out(const char *s) { while (*s) write(STDOUT_FILENO, s++, 1); }
+static void out(const char *s) { int n = 0; while (s[n]) n++; if (n) write(STDOUT_FILENO, s, n); }
 static void out_dec(long v)
 {
     char b[24]; int i = 0;

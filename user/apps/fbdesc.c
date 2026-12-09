@@ -22,7 +22,7 @@ struct fb_desc {
     uint32_t flags;
 };
 
-static void out(const char *s) { while (*s) write(STDOUT_FILENO, s++, 1); }
+static void out(const char *s) { int n = 0; while (s[n]) n++; if (n) write(STDOUT_FILENO, s, n); }
 /* 十六进制打印：第一版这里用了十进制却加了 "0x" 前缀, 打出 "0x2147483648",
  * 看着像坏值, 实际是 2147483648 = 0x80000000(正确的 QEMU LFB 基址)。 */
 static void out_hex(uint64_t v)
