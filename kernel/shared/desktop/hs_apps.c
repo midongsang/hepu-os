@@ -4177,7 +4177,16 @@ static void m_draw_curve(void *fb, int W, int H, int x, int y, int w, int h,
     }
 }
 
-static const char *const M_TAB_NAME[2] = {"Processes", "Devices"};
+static int m_zh(void)
+{
+    extern int l10n64_get_lang(void);
+    return l10n64_get_lang() == 0;
+}
+static const char *m_tab_name(int i)
+{
+    if (m_zh()) return i ? "\xe8\xae\xbe\xe5\xa4\x87" : "\xe8\xbf\x9b\xe7\xa8\x8b";
+    return i ? "Devices" : "Processes";
+}
 
 /* 标签栏几何：绘制和点击共用，不再各算一套。 */
 typedef struct {
@@ -4263,9 +4272,9 @@ static void m_draw_tabs(void *fb, int W, int H, const m_tabs_geom_t *g)
         int on = (m_tab == i);
         gfx64_fill_rounded_rect(tx, g->ty, g->tw, g->th, m_u(4),
                                 on ? g_shell.colors.accent : g_shell.colors.panel_bg);
-        int lw = (int)font64_get_string_width(M_TAB_NAME[i], fs);
+        int lw = (int)font64_get_string_width(m_tab_name(i), fs);
         font64_draw_string(fb, W, H, tx + (g->tw - lw) / 2, g->ty + m_u(4),
-                           M_TAB_NAME[i], on ? 0xFFFFFF : g_shell.colors.panel_fg, fs);
+                           m_tab_name(i), on ? 0xFFFFFF : g_shell.colors.panel_fg, fs);
     }
 }
 
@@ -4534,15 +4543,15 @@ static void m_render(hs_window_t *w)
     {
         uint32_t hc = g_shell.colors.text_secondary;
         m_text_c(fb, W, H, c_pid, cy, "PID", hc, m_u(10));
-        m_text_c(fb, W, H, c_name, cy, "NAME", hc, m_u(10));
+        m_text_c(fb, W, H, c_name, cy, m_zh() ? "\xe5\x90\x8d\xe7\xa7\xb0" : "NAME", hc, m_u(10));
         m_text_c(fb, W, H, c_cpu, cy, "CPU", hc, m_u(10));
         m_text_c(fb, W, H, c_mem, cy, "MEM", hc, m_u(10));
         if (mg.aux) {
-            m_text_c(fb, W, H, c_prio, cy, "PRIO", hc, m_u(10));
-            m_text_c(fb, W, H, c_core, cy, "CORE", hc, m_u(10));
-            m_text_c(fb, W, H, c_time, cy, "TIME", hc, m_u(10));
+            m_text_c(fb, W, H, c_prio, cy, m_zh() ? "\xe4\xbc\x98\xe5\x85\x88\xe7\xba\xa7" : "PRIO", hc, m_u(10));
+            m_text_c(fb, W, H, c_core, cy, m_zh() ? "\xe6\xa0\xb8\xe5\xbf\x83" : "CORE", hc, m_u(10));
+            m_text_c(fb, W, H, c_time, cy, m_zh() ? "\xe6\x97\xb6\xe9\x97\xb4" : "TIME", hc, m_u(10));
         }
-        m_text_c(fb, W, H, c_state, cy, "STATE", hc, m_u(10));
+        m_text_c(fb, W, H, c_state, cy, m_zh() ? "\xe7\x8a\xb6\xe6\x80\x81" : "STATE", hc, m_u(10));
     }
     cy += m_u(14);
 
@@ -4675,7 +4684,7 @@ static void m_render(hs_window_t *w)
         int dc_state = cx + cw - m_u(180);
 
         m_text_c(fb, W, H, dc_name, cy, "DRIVER", g_shell.colors.text_secondary, m_u(10));
-        m_text_c(fb, W, H, dc_state, cy, "STATE", g_shell.colors.text_secondary, m_u(10));
+        m_text_c(fb, W, H, dc_state, cy, m_zh() ? "\xe7\x8a\xb6\xe6\x80\x81" : "STATE", g_shell.colors.text_secondary, m_u(10));
         {
             char pb[32]; char t9[16];
             strcpy(pb, "PROC ");
@@ -4746,7 +4755,8 @@ static void m_render(hs_window_t *w)
         for (int i = 0; i < m_rows_n; i++)
             if (m_row_pid[i] == m_sel_pid && m_sel_pid >= 100) row_pid_ok = 1;
         m_btn_enabled = row_pid_ok;
-        m_btn_w = (int)font64_get_string_width("End Task", m_u(10)) + m_u(18);
+        const char *end_label = m_zh() ? "\xe7\xbb\x93\xe6\x9d\x9f\xe4\xbb\xbb\xe5\x8a\xa1" : "End Task";
+        m_btn_w = (int)font64_get_string_width(end_label, m_u(10)) + m_u(18);
         m_btn_h = m_u(18);
         m_btn_x = cx + cw - m_btn_w;
         m_btn_y = cy - m_u(4);
@@ -4754,23 +4764,26 @@ static void m_render(hs_window_t *w)
             ? hs_apps_mix(g_shell.colors.panel_bg, g_shell.colors.accent, 30)
             : hs_apps_mix(g_shell.colors.panel_bg, g_shell.colors.border, 25);
         gfx64_fill_rounded_rect(m_btn_x, m_btn_y, m_btn_w, m_btn_h, m_u(5), bf);
-        int lw = (int)font64_get_string_width("End Task", m_u(10));
-        m_text_c(fb, W, H, m_btn_x + (m_btn_w - lw) / 2, cy, "End Task",
+        int lw = (int)font64_get_string_width(end_label, m_u(10));
+        m_text_c(fb, W, H, m_btn_x + (m_btn_w - lw) / 2, cy, end_label,
                  m_btn_enabled ? g_shell.colors.window_fg : g_shell.colors.text_secondary,
                  m_u(10));
 
         char hint[96];
         if (m_kill_msg_pid > 0 && m_tick - m_kill_msg_at < 90) {
-            strcpy(hint, m_kill_msg_ok ? "End requested: PID " : "End failed: PID ");
+            if (m_zh())
+                strcpy(hint, m_kill_msg_ok ? "\xe5\xb7\xb2\xe8\xaf\xb7\xe6\xb1\x82\xe7\xbb\x93\xe6\x9d\x9f: PID " : "\xe7\xbb\x93\xe6\x9d\x9f\xe5\xa4\xb1\xe8\xb4\xa5: PID ");
+            else
+                strcpy(hint, m_kill_msg_ok ? "End requested: PID " : "End failed: PID ");
             hs_itoa(m_kill_msg_pid, tmp);
             strcpy(hint + hs_strlen(hint), tmp);
         } else if (row_pid_ok) {
-            strcpy(hint, "Selected PID ");
+            strcpy(hint, m_zh() ? "\xe5\xb7\xb2\xe9\x80\x89 PID " : "Selected PID ");
             hs_itoa(m_sel_pid, tmp);
             strcpy(hint + hs_strlen(hint), tmp);
-            strcpy(hint + hs_strlen(hint), "  ·  click End Task");
+            strcpy(hint + hs_strlen(hint), m_zh() ? "  \xc2\xb7  \xe7\x82\xb9\xe5\x87\xbb\xe7\xbb\x93\xe6\x9d\x9f\xe4\xbb\xbb\xe5\x8a\xa1" : "  \xc2\xb7  click End Task");
         } else {
-            strcpy(hint, "Select a user process row  ·  K+PID still works");
+            strcpy(hint, m_zh() ? "\xe9\x80\x89\xe4\xb8\xad\xe4\xb8\x80\xe4\xb8\xaa\xe7\x94\xa8\xe6\x88\xb7\xe8\xbf\x9b\xe7\xa8\x8b  \xc2\xb7  K+PID \xe4\xbb\x8d\xe5\x8f\xaf\xe7\x94\xa8" : "Select a user process row  \xc2\xb7  K+PID still works");
         }
         m_text_c(fb, W, H, cx, cy, hint, g_shell.colors.text_secondary, m_u(10));
     } else {

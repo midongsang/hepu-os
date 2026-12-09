@@ -174,7 +174,7 @@ UEFI 引导器在交接前把加载屏留在 GOP 帧缓冲，并写 `0x6010 = "H
 
 | 项 | 现状 | 目标 |
 |---|---|---|
-| 图标体系 | 顶栏 4 枚 + 控制中心 6 开关已走 `hs_draw_icon` 矢量描边；Dock 8 图标、应用抽屉 12 图标、电池仍为 `hs_icons_data.h` 位图或专用绘制 | 全量矢量图标字体，见 `DESKTOP_SHELL.md` 1.2 |
+| 图标体系 | 顶栏 4 枚 + 控制中心 6 开关已走 `hs_draw_icon` 矢量描边；Dock 8 图标、应用抽屉 12 图标、电池仍为 `hs_icons_data.h` 位图或专用绘制；壁纸切换已接入只淡化壁纸层的 16 帧 Crossfade | 图标字体全量管线留到 `0.69.0`，见 `DESKTOP_SHELL.md` 1.2；Crossfade 与主题取色已在 M68 落地 |
 | 全文件令牌替换 | 仅新代码 / 新命中区引用 | 逐模块替换裸数值 |
 | 窗口布局模型 | L1–L7 完成：字号/间距只跟 UI DPI，窗口尺寸只决定可用空间；11 条应用策略、最大/全屏、612 单元格矩阵与布局审计已接入门禁 | 后续按 [WINDOW_LAYOUT_SYSTEM.md](WINDOW_LAYOUT_SYSTEM.md) 做 L8 紧凑布局与 4K 打磨 |
 
@@ -205,6 +205,7 @@ UEFI 引导器在交接前把加载屏留在 GOP 帧缓冲，并写 `0x6010 = "H
 
 ## 7. P0 剩余与已接入
 
-- **图标字体引擎（部分落地）**：顶栏 power/gear/speaker/Wi‑Fi 使用用户 2026-11-11 提供的 `assets/icons-status64` 同源 64×64 位图，经 `hs_icon_bmp64` 做覆盖采样；控制中心 Wi‑Fi 同源。BT/Air/DND/Loc/Torch 走 `hs_draw_icon` 单色矢量入口。Dock 彩色应用图标、应用抽屉图标、电池轮廓仍走位图/专用绘制，完整图标字体管线仍是欠账。
+- **图标字体引擎（部分落地）**：顶栏 power/gear/speaker/Wi‑Fi 使用用户 2026-11-11 提供的 `assets/icons-status64` 同源 64×64 位图，经 `hs_icon_bmp64` 做覆盖采样；控制中心 Wi‑Fi 同源。BT/Air/DND/Loc/Torch 走 `hs_draw_icon` 单色矢量入口。Dock/应用抽屉图标、电池轮廓仍走位图/专用绘制，完整图标字体管线仍是欠账，明确留到 `0.69.0`。
+- **壁纸 Crossfade（M68 已落地）**：只淡化壁纸层 16 帧，窗口/文字不参与混合；证据 `docs/status/evidence-m68-p16-visual-2026-12-10/`。
 
 **视觉基线已接入**：`tools/regress/desktop_visual.sh` 固定 RTC / 无网络 / 1920×1080 / UI 100%，采集 9 个状态；`tools/regress/compare_visual.py` 屏蔽时钟与天气动态文本后做阈值比较。当前基线在 `docs/status/desktop-visual-baseline-2026-11-28-100pct/`；`desktop-visual-baseline-2026-11-27/` 保留为 150% 历史对照。

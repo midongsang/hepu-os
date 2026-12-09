@@ -80,7 +80,13 @@ Dock 应用。完成后一次性收口 `0.68.0`。
 
 | 日期 | 里程碑 | 类型 | 编号 | 提交 | 影响 | 验证 | 归属 |
 |---|---|---|---|---|---|---|---|
-| — | — | — | — | — | 尚无记录 | — | — |
+| 2026-12-10 | M68 | fix | P2-4 | `2ad0538` | 桌面级 F9 平铺快捷键在应用按键之前消费，Files 的 F9 Paste 永远收不到；焦点为 Files 时跳过全局平铺，F9 落到文件管理器 | QEMU 64 位：`/` 复制 `c64.txt` 后在 `/usr` 粘贴成功，窗口未平铺；F3 属性正常；证据 `docs/status/evidence-m68-p24-files-2026-12-10/` | `0.68.0` |
+| 2026-12-10 | M68 | fix | P2-5 | `2ad0538` | Settings 已可见时同名窗口循环仍落到新建分支，Dock 每点一次多开一个窗口；新建后又未 focus，点击落到下层 Files。改为同名窗口统一恢复并 focus，新建后也 focus | QEMU 64 位：重启仅一次 `[WM] create Settings 600x560`，导航切 System、语言切中文并重启保持；证据 `docs/status/evidence-m68-p25-settings-2026-12-10/` | `0.68.0` |
+| 2026-12-10 | M68 | feat | P2-7 | `2ad0538` | Calculator/Notes/About 从 `App content rebuilding` 占位改为真实窗口；Notes 增加可点击 Save/Clear，并修正 `ext2_64_write_file()` 成功返回字节数却被当 0 判断的保存失败 bug | QEMU 64 位：Calculator `1+2=3`；Notes 点击 Save 显示 `Saved /notes.txt`、重启回读同一内容、主机 `debugfs cat` 一致；About 显示真实系统信息；证据 `docs/status/evidence-m68-p27-apps-2026-12-10/` | `0.68.0` |
+| 2026-12-10 | M68 | fix | 启动层 | `2ad0538` | M68 内核达 1,377,528 B，超过 stage2 42×32KB=1,312.5KiB 加载槽，尾部截断导致长模式入口反复重启；64 位内核起始 LBA 2000→1800，stage2 块数 42→44（1.375MiB），上界 LBA4616 距 32 位内核 LBA4700 仍有 84 扇区 | 同镜像 QEMU 正常进桌面；`work/m68_notes_reloaded.png`、`docs/status/evidence-m68-p27-apps-2026-12-10/`；32/64 全量门禁待 M68 出口统一跑 | `0.68.0` |
+| 2026-12-10 | M68 | feat | P2-3 | `afb650b` | 任务管理器进程行可点击选中，End Task 二次确认（Enter 执行/Esc 取消），PID<100 内核线程禁用；`process64_snapshot` 外合入 active ELF 用户进程，`/bin/resident` 在进程页可见；任务管理器内容区点击从误嵌的标题栏分支移到 `top_win` 派发 | QEMU 64 位 SMP2：`work/m68_final_row.png` 选中 PID 100，`m68_final_confirm.png` 确认态，`m68_final_after.png` 结束后服务监督重启 residentd；串口 `[TASKMGR] end pid=100 rc=0`；证据 `docs/status/evidence-m68-p23-2026-12-10/` | `0.68.0` |
+| 2026-12-10 | M68 | feat | P1-6 | 未提交 | 壁纸切换增加 16 帧 Crossfade，只对壁纸层叠旧缩放缓存的递减 alpha，窗口/文字/图标始终用新帧；旧缓存所有权移交 `g_wp_fade_old`，`hs_anim_active()` 在淡化期保持重绘。第一版全屏 1/2 降采样混合导致文字糊化，已废弃 | QEMU 64 位：`m68_fade_fast_2.png` 蓝橙混合中间帧、Settings 文字清晰；`m68_fade_fast_6.png` 落到 Dusk；串口 `[WALLPAPER] sel=3 fade=1`、`[WALLPAPER] fade done`；证据 `docs/status/evidence-m68-p16-visual-2026-12-10/` | `0.68.0` |
+| 2026-12-10 | M68 | feat | P2-6 | 未提交 | 任务管理器中文化：`m_zh()`/`m_tab_name()`，标题 `任务管理`、页签 `进程/设备`、按钮 `结束任务`、表头 `PID 名称 CPU MEM 优先级 核心 时间 状态`、底部提示与结束确认/成功/失败文案中文；`en_US` 下仍英文 | QEMU 64 位：Settings 切中文重启保持 `[L10N] language: zh_CN`；`m68_taskmgr_i18n_zh2.png` 中文标题/页签/按钮/表头，`m68_taskmgr_i18n_en.png` 英文基线；证据 `docs/status/evidence-m68-p26-i18n-2026-12-10/` | `0.68.0` |
 
 **出口条件**：每个用户可见路径有截图/运行证据；完整 32/64 门禁通过；文档、ABI、发布证据
 和双镜像齐备后，才 bump `0.68.0`、打 tag、发 Release。
