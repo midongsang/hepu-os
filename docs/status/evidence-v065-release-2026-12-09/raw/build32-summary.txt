@@ -1,0 +1,2 @@
+BUILD32_RC=0
+errors=0 warnings=118

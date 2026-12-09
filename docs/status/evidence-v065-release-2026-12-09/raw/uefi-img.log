@@ -1,0 +1,9 @@
+[1/5] 复制基础镜像 -> /tmp/hepu64_uefi.img
+[2/5] 扩展镜像至 296MB (ESP LBA 475136..606207)
+[3/5] 生成 FAT32 ESP (64MB)
+        /EFI/BOOT/BOOTX64.EFI    105193 字节
+        /KERNEL64.BIN           1358872 字节
+        /HEPBOOT.CFG                 44 字节
+        /KERNEL32.BIN           4122093 字节
+[4/5] 写入保护性 MBR + GPT 分区表
+[5/5] 完成: /tmp/hepu64_uefi.img (296.0MB)

@@ -1,0 +1,50 @@
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 已从 /cfg/tls-ca.der 装载信任锚 (801 字节)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[TLS12] ServerHello: version=0x0303 协商成功 cipher=0x9c (RSA-AES128-GCM-SHA256)
+[TLS12] 证书链信任锚校验通过
+[TLS12] 双向 Finished 校验通过，加密通道建立
+[LOGD] consumed=16 wrote=/var/log/hepu/20261209.log bytes=1352 last_seq=16 read=0 recover=0 remote=16/0 queue=0/0/0/0

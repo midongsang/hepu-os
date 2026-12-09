@@ -1,7 +1,7 @@
 ---
 title: Hepu 完整开发路线图
 status: active
-sys_version: 0.64.0
+sys_version: 0.65.0
 updated: 2026-11-03
 owner: planning
 source_of_truth: null
