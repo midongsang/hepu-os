@@ -213,6 +213,75 @@ static char read_key(void)
 static uint32_t sys_start = 0;
 static uint32_t sys_sec = 0;
 
+/* 目标盘原有 P2(/cfg) 的位置。重装时若布局未变且 P2 仍是 ext2，
+ * 不格式化 P2，保留用户配置；布局变化时不能安全搬运，明确放弃保留。 */
+static uint32_t old_p2_start = 0;
+static uint32_t old_p2_secs = 0;
+
+static int rd_ext2_magic(uint32_t lba, uint32_t secs, int drive)
+{
+    unsigned char sb[2048];
+    if (secs < 4) return 0;
+    if (disk_read(lba + 2, sb, 4, drive) < 0) return 0;
+    return (sb[56] == 0x53 && sb[57] == 0xEF);
+}
+
+/* 从目标盘 MBR 找第二个 0x83 项作为旧 P2；旧安装器没有 P2 项时返回 0。 */
+static int target_mbr_valid = 0;
+static void detect_old_p2(void)
+{
+    unsigned char mbr[512];
+    old_p2_start = 0;
+    old_p2_secs = 0;
+    target_mbr_valid = 0;
+    if (disk_read(0, mbr, 1, 1) < 0) return;
+    if (mbr[510] != 0x55 || mbr[511] != 0xAA) return;
+    target_mbr_valid = 1;
+    int seen = 0;
+    for (int i = 0; i < 4; i++) {
+        unsigned char *e = mbr + 446 + i * 16;
+        if (e[4] != 0x83) continue;
+        if (seen == 1) {
+            old_p2_start = rd32(e + 8);
+            old_p2_secs = rd32(e + 12);
+            return;
+        }
+        seen++;
+    }
+}
+
+/* 在克隆来的 MBR 上补 P2/P3 分区项。根分区所在槽之后依次放 P2/P3，
+ * 保留槽 0（UEFI 保护性 MBR）和根分区槽不动。 */
+static int patch_target_partitions(uint32_t p2_start, uint32_t p2_secs,
+                                   uint32_t p3_start, uint32_t p3_secs)
+{
+    unsigned char mbr[512];
+    if (disk_read(0, mbr, 1, 1) < 0) return -1;
+    int root_slot = -1;
+    for (int i = 0; i < 4; i++) {
+        unsigned char *e = mbr + 446 + i * 16;
+        if (e[4] == 0x83) { root_slot = i; break; }
+    }
+    if (root_slot < 0 || root_slot + 2 > 3) return -1;
+    for (int k = 0; k < 2; k++) {
+        unsigned char *e = mbr + 446 + (root_slot + 1 + k) * 16;
+        for (int b = 0; b < 16; b++) e[b] = 0;
+        e[4] = 0x83;
+        uint32_t lba = k == 0 ? p2_start : p3_start;
+        uint32_t secs = k == 0 ? p2_secs : p3_secs;
+        e[8]  = (unsigned char)(lba & 0xFF);
+        e[9]  = (unsigned char)((lba >> 8) & 0xFF);
+        e[10] = (unsigned char)((lba >> 16) & 0xFF);
+        e[11] = (unsigned char)((lba >> 24) & 0xFF);
+        e[12] = (unsigned char)(secs & 0xFF);
+        e[13] = (unsigned char)((secs >> 8) & 0xFF);
+        e[14] = (unsigned char)((secs >> 16) & 0xFF);
+        e[15] = (unsigned char)((secs >> 24) & 0xFF);
+    }
+    mbr[510] = 0x55; mbr[511] = 0xAA;
+    return disk_write(0, mbr, 1, 1);
+}
+
 /* 把源盘 drive0 的 [src_lba, src_lba+secs) 扇区原样克隆到目标盘 drive1 同布局。
  * 全零批跳过写盘: ESP 大部分簇为空, 逐批 FLUSH CACHE 是主要耗时, 空簇对端本就
  * 全零, 不必回写。 */
@@ -280,12 +349,11 @@ int main(void)
         putstr("WARN: 源盘未找到 0x83 根分区，rootfs 拷贝将跳过\n");
     }
 
-    /* 探测目标盘是否为空白盘: 无 0x55AA 签名即视为无人值守安装, 自动一键安装。 */
-    unsigned char tb[512];
-    int blank_target = 1;
-    if (disk_read(0, tb, 1, 1) == 0 && tb[510] == 0x55 && tb[511] == 0xAA) {
-        blank_target = 0;
-    }
+    /* 探测目标盘是否为空白盘: 无 0x55AA 签名即视为无人值守安装, 自动一键安装。
+     * 复用 detect_old_p2 的同一次读盘结果，避免 IDE 目标盘首次读偶发失败时
+     * 明明有 MBR 却被判成空白盘。 */
+    detect_old_p2();
+    int blank_target = !target_mbr_valid;
 
     /* 菜单循环: 已有系统的盘才等待交互选择; 空白盘自动选 2。 */
     char choice = 0;
@@ -317,10 +385,19 @@ int main(void)
     uint32_t p3_start = p2_start + p2_sec;
     uint32_t p3_sec = remaining - p2_sec;
 
+    int preserve_cfg = 0;
+    if (old_p2_start && old_p2_start == p2_start &&
+        old_p2_secs >= p2_sec && rd_ext2_magic(old_p2_start, old_p2_secs, 1)) {
+        preserve_cfg = 1;
+    }
+
     putstr("\n[2/5] 目标盘分区布局:\n");
     putstr("  P1(系统) LBA="); putdec(p1_start);  putstr(" 扇区="); putdec(sys_sec2); putstr("\n");
     putstr("  P2(配置) LBA="); putdec(p2_start);  putstr(" 扇区="); putdec(p2_sec);  putstr("\n");
     putstr("  P3(自由) LBA="); putdec(p3_start);  putstr(" 扇区="); putdec(p3_sec);   putstr("\n");
+    if (preserve_cfg) {
+        putstr("  [保留] 目标 P2 已有 ext2 /cfg，不格式化\n");
+    }
 
     /* [3/5] 克隆 UEFI 引导链到目标盘 drive1:
      *   LBA0      保护性/混合 MBR
@@ -337,6 +414,11 @@ int main(void)
     }
     if (clone_region(0, 0, 1) < 0) { putstr("ERROR: 克隆 MBR 失败\n"); syscall1(SYS_EXIT, 1); }
     putstr("  MBR 已克隆。\n");
+    if (patch_target_partitions(p2_start, p2_sec, p3_start, p3_sec) < 0) {
+        putstr("ERROR: 写入目标 P2/P3 分区项失败\n");
+        syscall1(SYS_EXIT, 1);
+    }
+    putstr("  MBR 已补 P2/P3 分区项。\n");
     if (clone_region(GPT_PRIM_LBA, GPT_PRIM_LBA, GPT_PRIM_SECT) < 0) {
         putstr("ERROR: 克隆 GPT 主表失败\n"); syscall1(SYS_EXIT, 1);
     }
@@ -365,9 +447,12 @@ int main(void)
         putstr("rootfs 拷贝完成, 扇区="); putdec(copy_sec); putstr("\n");
     }
 
-    /* [5/5] 格式化 P2(配置) / P3(自由); P1 已含 rootfs, 不格式化。 */
+    /* [5/5] 格式化 P2(配置) / P3(自由); P1 已含 rootfs, 不格式化。
+     * 同布局重装且目标 P2 仍是 ext2 时跳过 P2，保留 /cfg。 */
     putstr("\n[5/5] 格式化 P2/P3 ...\n");
-    if (mkfs_part(p2_start, p2_sec, "P2", 1) < 0) {
+    if (preserve_cfg) {
+        putstr("P2 保留现有 ext2 (/cfg 不格式化)\n");
+    } else if (mkfs_part(p2_start, p2_sec, "P2", 1) < 0) {
         putstr("P2 mkfs 失败\n");
     } else {
         putstr("P2 格式化完成\n");

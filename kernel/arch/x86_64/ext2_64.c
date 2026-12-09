@@ -19,6 +19,7 @@
 /* 外部函数 */
 extern void vga_puts(const char *str);
 extern void vga_put_hex(uint64_t val);
+extern int vga_printf(const char *fmt, ...);
 extern void *memcpy(void *dst, const void *src, size_t n);
 extern void *memset(void *dst, int val, size_t n);
 extern int ide64_read_sector(uint32_t lba, uint8_t *buffer);
@@ -498,7 +499,7 @@ int ext2_64_mount(int (*block_read)(uint32_t, uint8_t, uint8_t *), uint32_t part
     /* 安全修复：超级块来自磁盘（可能是恶意镜像/U盘），先校验再用其字段做移位/除法/缓冲区尺寸 */
     int vrc = ext2_algo_validate_sb(&ext2_sb);
     if (vrc != 0) {
-        extern void vga_printf(const char *fmt, ...);
+        extern int vga_printf(const char *fmt, ...);
         vga_printf("[EXT2_64] sb rc=%d bs=%u bpg=%u ipg=%u isz=%u blk=%u ino=%u rev=%u\n",
                    vrc, ext2_sb.s_log_block_size, ext2_sb.s_blocks_per_group,
                    ext2_sb.s_inodes_per_group, ext2_sb.s_inode_size,
@@ -2568,6 +2569,102 @@ int ext2_64_recount_free(void)
     memcpy(sb_buf + sb_off, &ext2_sb, sizeof(ext2_sb));
     if (ext2_write_block(sb_block, sb_buf) != 0) return -2;
     return 1;
+}
+
+/* ============================================================================
+ * M67 OPEN-08: fsck --fix 的目录/inode 安全修复子集。
+ *
+ * 只做可证明不扩大损坏的修复，不搬移、不重建数据：
+ *  1) 目录项 rec_len 非法/越界 -> 收敛到块尾剩余长度；
+ *  2) 目录项指向越界或未分配 inode、name_len 非法 -> 清 inode 字段；
+ *  3) 位图已分配、links_count==0 且 i_blocks/i_size/i_block 全零的孤儿
+ *     inode -> 通过共享算法释放 inode 位图（不改动任何数据块）。
+ * 有数据块的孤儿 inode 只报 not auto-fixed，避免误释放仍被别的 inode 引用
+ * 的块。返回修复条目数，-1=未挂载/布局不支持。
+ * ========================================================================== */
+static int ext2_inode_bitmap_allocated(uint32_t ino)
+{
+    static uint32_t cached_group = 0xFFFFFFFFu;
+    static uint8_t bm[EXT2_MAX_BLOCK_SIZE];
+    if (ino == 0 || ino > ext2_sb.s_inodes_count) return 0;
+    uint32_t g = (ino - 1) / ext2_sb.s_inodes_per_group;
+    uint32_t idx = (ino - 1) % ext2_sb.s_inodes_per_group;
+    if (g >= ext2_groups_count || g >= 32) return 0;
+    if (g != cached_group) {
+        if (ext2_read_block(ext2_gdt[g].bg_inode_bitmap, bm) != 0) return 0;
+        cached_group = g;
+    }
+    return (bm[idx / 8] & (1u << (idx % 8))) ? 1 : 0;
+}
+
+int ext2_64_repair_inode_dirs(void)
+{
+    if (!ext2_mounted) return -1;
+    if (ext2_block_size != 4096 && ext2_block_size != 1024) return -1;
+    if (ext2_sb.s_inodes_per_group == 0) return -1;
+
+    uint32_t total_inodes = ext2_sb.s_inodes_count;
+    uint32_t bs = ext2_block_size;
+    uint8_t buf[EXT2_MAX_BLOCK_SIZE];
+    int fixed = 0, orphans = 0, skipped_orphans = 0, dirs = 0;
+
+    for (uint32_t ino = 2; ino <= total_inodes; ino++) {
+        ext2_inode_t inode;
+        if (ext2_read_inode(ino, &inode) != 0) continue;
+        if (inode.i_mode == 0) continue;
+        if (!ext2_inode_bitmap_allocated(ino)) continue;
+
+        if (inode.i_links_count == 0) {
+            int zero = (inode.i_size == 0 && inode.i_blocks == 0);
+            for (int k = 0; k < EXT2_N_BLOCKS; k++)
+                if (inode.i_block[k] != 0) zero = 0;
+            if (!zero) { skipped_orphans++; continue; }
+            if (ext2_algo_free_inode(&ext2_ctx, ino) == 0) {
+                orphans++;
+                fixed++;
+            }
+            continue;
+        }
+
+        if ((inode.i_mode & 0xF000) != 0x4000) continue;
+        if (inode.i_size == 0) continue;
+        dirs++;
+
+        uint32_t blocks = (inode.i_size + bs - 1) / bs;
+        if (blocks > 65536) blocks = 65536;   /* 防御损坏 i_size 造成超长扫描 */
+        for (uint32_t b = 0; b < blocks; b++) {
+            if (ext2_read_data_block(&inode, b, buf) != 0) continue;
+            uint32_t pos = 0;
+            int dirty = 0;
+            while (pos + 8 <= bs) {
+                ext2_dir_entry_t *e = (ext2_dir_entry_t *)(buf + pos);
+                uint32_t rem = bs - pos;
+                if (e->rec_len < 8 || (e->rec_len & 3u) != 0 || e->rec_len > rem) {
+                    e->rec_len = (uint16_t)rem;
+                    fixed++;
+                    dirty = 1;
+                }
+                if (e->inode != 0) {
+                    int bad = 0;
+                    if (e->inode >= total_inodes) bad = 1;
+                    else if (!ext2_inode_bitmap_allocated(e->inode)) bad = 1;
+                    else if (e->name_len == 0 || 8u + e->name_len > e->rec_len) bad = 1;
+                    if (bad) {
+                        e->inode = 0;
+                        fixed++;
+                        dirty = 1;
+                    }
+                }
+                pos += e->rec_len;
+            }
+            if (dirty && ext2_write_data_block(&inode, b, buf) != 0)
+                vga_puts("[FSCK64] WARN: directory block write failed\n");
+        }
+    }
+
+    vga_printf("[FSCK64] repair: dirs=%d fixed_entries=%d orphan_inodes=%d skipped_orphans=%d\n",
+               dirs, fixed - orphans, orphans, skipped_orphans);
+    return fixed;
 }
 
 /* ============================================================================
