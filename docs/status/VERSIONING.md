@@ -133,6 +133,23 @@ supersedes: null
 - 批次出口按内容选版本：含新功能 → minor；只有修复 → patch；升 major 必须由用户确认。
 - 每次正式发布后：冻结当前台账 → 在“历史版本”表加一行 → 开下一本台账 → 选下一主题和目标版本。
 
+### 发布门禁（每个正式版本必须全过）
+
+正式版本的最终资产必须通过 `tools/release_gate.sh`，只验证实际发布镜像，不验证源码重建：
+
+1. **Legacy 镜像连续 3 次 64 位运行时门禁**：`gate64` 的 shell UP、shell SMP2、desktop SMP2 全过。
+2. **UEFI 镜像连续 3 次干净变量启动**：用全零 OVMF 变量存储冷启动，必须进入 64 位图形桌面，
+   出现 `Desktop running`、`booting to lock screen`、`Initialized`、`gui active healthy`，
+   且串口无 `PANIC` / `EXCEPTION`。
+3. **文档一致性**：`tools/check_docs.py` 0 error。
+4. **资产一致性**：`SHA256SUMS` 与 GitHub Release 上传后的实际资产大小/内容一致；上传后必须
+   用 `gh release view` 回读 `state=uploaded` 和字节数。
+5. 任一项失败：**不 tag、不 Release**；修复后从第 1 项全量重跑。已发布后才发现失败：立即
+   撤下 Release/资产，按 hotfix 规则修成 patch 版本后再发。
+
+0.65.0 发布后已补做上述复核：Legacy 3/3、UEFI 干净变量 3/3，证据见
+[`evidence-release-gate-v065-2026-12-09/`](evidence-release-gate-v065-2026-12-09/)。
+
 ### Bug 修复与 hotfix
 
 - **普通 bug**：在 `main` 上提交 `fix(scope): ...`，同轮更新 `OPEN_BUGS.md` 的状态与证据，
