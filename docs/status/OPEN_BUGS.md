@@ -61,7 +61,7 @@ source_of_truth: kernel/arch/x86_64/
 
 | 编号 | 问题 | 现状 / 边界 | 下一步与证据 |
 |---|---|---|---|
-| SWAP-01 | **P1-4 swap 首扇区写丢失（已修复，QEMU 门禁关闭）** | `v0.65.0` 10 轮门禁第 4 轮坏页 451 `q511=0`、隔离压力坏页 88/471，调试镜像进一步看到 `q0` 为陈旧 PTE/0、`q511` 仍正确。根因是 IDE PIO 未确认 `BSY=0 && DRQ=0` 就发下一条命令，且命令后无 400ns 建立时间，1KB ext2 块的首 512B 扇区偶发写丢；`blk_cache` 写后立即更新缓存，掩盖了盘上坏数据。修复：`ide_wait_idle()`、命令后 400ns、2 扇区写拆单扇区（提交 `2f0474e`）。 | **已关闭（QEMU）**：最终 `v0.65.1` 资产 Legacy `gate64` 连续 10 轮全过、UEFI 干净变量 3/3、32/64 `tools/gate.sh` PASS、`check_docs` 0 error；证据 `docs/status/evidence-v0651-2026-12-09/README.md`。裸机 UEFI 真机仍属 M66 出口，保留在台账，不得提前删除。 |
+| SWAP-01 | **P1-4 swap 整页数据静默损坏（已修复，QEMU 门禁关闭）** | `v0.65.0` 10 轮门禁第 4 轮坏页 451 `q511=0`、隔离压力坏页 88/471；后续又看到坏页 487 `q0=tag`、`q511=0`，即整页只剩页尾丢失。已确认的叠加因素：(a) IDE PIO 未确认 `BSY=0 && DRQ=0` 就发下一条命令、命令后无 400ns，1KB ext2 块首扇区偶发写丢（`2f0474e`）；(b) 1KB 块读路径仍走多扇区 PIO，最后一扇区可能未搬完；(c) SMP2 下 `blk_cache` 全局槽/LRU 无锁，换出线程与 resident I/O 可能选中同一 victim 互相覆盖；(d) PS/2 IRQ1 在轮询读走后空读 `0x60`，重复解码上一字节。 | **已关闭（QEMU）**：`b4d6df7` 给缓存读/写/失效/flush/stats 加同一把 irqsave 锁，键盘 IRQ 增加 `OUTPUT_FULL && !AUX` 检查，IDE 1KB 块读写都拆单扇区；该镜像连续 10 轮 `gate64` 全过。最终 `v0.65.1` 资产 Legacy 10/10、UEFI 3/3、32/64 `tools/gate.sh` PASS、`check_docs` 0 error；证据 `docs/status/evidence-v0651-2026-12-09/README.md`。裸机 UEFI 真机仍属 M66 出口，保留在台账，不得提前删除。 |
 
 ## P1 功能 / 验证缺口
 
