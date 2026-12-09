@@ -46,10 +46,11 @@ supersedes: null
 
 | 日期 | 里程碑 | 类型 | 编号 | 提交 | 影响 | 验证 | 归属 |
 |---|---|---|---|---|---|---|---|
-| — | — | — | — | — | 尚无记录 | — | — |
+| 2026-12-09 | M66 | fix | SWAP-01 | 待修 | SMP2 换出/换入整页数据丢失：`gate64` 10 轮中第 4 轮 `swap_test` 600 页校验失败，坏页 451 `q511=0`；另一次坏页 471 | 失败证据 `docs/status/evidence-swap-smp2-2026-12-09/`；候选全局锁/TLB 顺序均未消除 | `0.65.1`（数据丢失，hotfix 类别） |
+| 2026-12-09 | M66 | hardening | REL-01 | 待提交 | 发布资产门禁 `tools/release_gate.sh` 与 UEFI 冷启动门禁 | 3/3 资产复核通过，但 10 轮暴露 SWAP-01；`v0.65.0` Release 已撤下 | `0.65.1` |
 
-**出口条件**：`gate64` 连续 3 次 PASS；OVMF 启动 `hepu64_uefi.img` 进桌面；跨核 clone 压力
-无丢线程；日志 append+cursor 重复窗口有明确结论。
+**出口条件**：`gate64` 连续 10 次 PASS；OVMF 启动 `hepu64_uefi.img` 进桌面；物理 UEFI 真机从 U 盘进桌面；
+跨核 clone 压力无丢线程；日志 append+cursor 重复窗口有明确结论；SWAP-01 关闭。
 
 ## M67：服务与存储
 

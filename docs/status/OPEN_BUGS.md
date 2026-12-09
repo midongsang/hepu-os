@@ -61,7 +61,7 @@ source_of_truth: kernel/arch/x86_64/
 
 | 编号 | 问题 | 现状 / 边界 | 下一步与证据 |
 |---|---|---|---|
-| — | 当前无 P0 阻塞 | — | — |
+| SWAP-01 | **P1-4 swap 单扇区/整页写丢失在 SMP2 10 轮门禁复现** | `v0.65.0` 最终资产在 Legacy 3/3 通过；连续 10 轮时第 4 轮 `swap_test` 报 `600 pages data intact=0`，首个坏页 451：`q0=0x53574150000001c4`（第 452 页页首标记）、`q511=0`。另一次 run-1 首个坏页 471，`q511=0`。与 2026-12-05 已关闭的“IDE PIO 最后扇区写丢失”同症状，说明当时的 30/30 单探针与 3/3 门禁不足以覆盖该低频窗口；候选的换出全局锁、先 TLB shootdown 再释放物理页均未消除。 | 先按 `docs/status/evidence-swap-smp2-2026-12-09/README.md` 做单页/单槽与 ext2 大偏移写读回环定位；修复前不发布 `v0.65.1`；出口为 Legacy 10/10 + UEFI 3/3 + 物理真机；不得用重试或 3/3 替代。 |
 
 ## P1 功能 / 验证缺口
 
@@ -88,8 +88,9 @@ source_of_truth: kernel/arch/x86_64/
 
 ## 发布状态
 
-- `v0.65.0` 线上双镜像已复核：Legacy `gate64` 3/3、UEFI 干净变量冷启动 3/3；初次上传的
-  Legacy 资产未通过门禁，已替换为与发布记录一致的资产。证据
-  `docs/status/evidence-release-gate-v065-2026-12-09/`。
+- **`v0.65.0` Release 已于 2026-12-09 撤下（tag 保留）**：3/3 资产复核虽通过，但连续 10 轮
+  `gate64` 复现 `SWAP-01` 整页数据失败，属于用户数据可能被静默破坏，不再作为稳定版本对外提供。
+  初次上传资产问题与 3/3 复核证据仍保留在 `docs/status/evidence-release-gate-v065-2026-12-09/`；
+  10 轮失败证据见 `docs/status/evidence-swap-smp2-2026-12-09/`。
 - 本地 `main` 与 `origin/main` 同步（含 SEC-02 gate64 shell SMP2 `fork_sig` 修复，以及 OPEN-06 heartbeat/audio/network/gui 子项、用户态按核拆分、residentd 服务化、同 boot 重启、崩溃自动恢复、late boot 自启与孤儿 ZOMBIE 回收）。
 - 历史提交 `584e770`、`aad1b44`、`ae5e619`、`0c81fc7`、`ef64cad`、`e558dda`、`b062f28`、`44c66d7` 均已在远端。

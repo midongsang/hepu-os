@@ -135,9 +135,15 @@ supersedes: null
 
 ### 发布门禁（每个正式版本必须全过）
 
-正式版本的最终资产必须通过 `tools/release_gate.sh`，只验证实际发布镜像，不验证源码重建：
+正式版本的最终资产必须通过 `tools/release_gate.sh`，只验证实际发布镜像，不验证源码重建。
+构建与上传也必须走固定目录，禁止从 `/tmp` 手工挑文件：
 
-1. **Legacy 镜像连续 3 次 64 位运行时门禁**：`gate64` 的 shell UP、shell SMP2、desktop SMP2 全过。
+- `tools/release_build.sh` 构建一次，产物固定落在 `dist/v<version>/`，同时生成
+  `SHA256SUMS` 与 `manifest.json`；`release_gate.sh` 直接验证这个目录里的镜像。
+- `tools/release_publish.sh <tag> dist/v<version>` 只上传该目录里的精确字节，上传后回读
+  GitHub API 的 asset digest 与本地 SHA-256 比对。
+
+1. **Legacy 镜像连续 10 次 64 位运行时门禁**：`gate64` 的 shell UP、shell SMP2、desktop SMP2 全过；3 次只作为冒烟，不作为发布依据。
 2. **UEFI 镜像连续 3 次干净变量启动**：用全零 OVMF 变量存储冷启动，必须进入 64 位图形桌面，
    出现 `Desktop running`、`booting to lock screen`、`Initialized`、`gui active healthy`，
    且串口无 `PANIC` / `EXCEPTION`。
@@ -147,8 +153,10 @@ supersedes: null
 5. 任一项失败：**不 tag、不 Release**；修复后从第 1 项全量重跑。已发布后才发现失败：立即
    撤下 Release/资产，按 hotfix 规则修成 patch 版本后再发。
 
-0.65.0 发布后已补做上述复核：Legacy 3/3、UEFI 干净变量 3/3，证据见
-[`evidence-release-gate-v065-2026-12-09/`](evidence-release-gate-v065-2026-12-09/)。
+0.65.0 发布后已补做 3/3 复核，但随后 10 轮复现 `SWAP-01` 整页数据丢失，Release 已于
+2026-12-09 撤下（tag 保留）。3/3 证据见
+[`evidence-release-gate-v065-2026-12-09/`](evidence-release-gate-v065-2026-12-09/)；10 轮失败证据见
+[`evidence-swap-smp2-2026-12-09/`](evidence-swap-smp2-2026-12-09/)。
 
 ### Bug 修复与 hotfix
 
