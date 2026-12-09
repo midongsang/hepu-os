@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "../include/spinlock.h"
 
 /* 键盘端口 */
 #define KEYBOARD_DATA_PORT    0x60
@@ -32,6 +33,7 @@
 static uint8_t keyboard_buffer[KEYBOARD_BUFFER_SIZE];
 static int keyboard_buffer_head = 0;
 static int keyboard_buffer_tail = 0;
+static spinlock_t g_kbd_lock;
 
 /* 键盘状态 */
 static int shift_pressed = 0;
@@ -146,9 +148,11 @@ volatile int g_kbd_irq_count = 0;
 
 void keyboard64_interrupt(void)
 {
+    uint64_t flags = spinlock_lock_irqsave(&g_kbd_lock);
     g_kbd_irq_count++;
     uint8_t scancode = inb(KEYBOARD_DATA_PORT);
     keyboard64_handle_scancode(scancode);
+    spinlock_unlock_irqrestore(&g_kbd_lock, flags);
 }
 
 /* P3.6：IRQ1 可能被 8042 配置/PIC 路由吞掉（实测 owner 用户桌面期间
@@ -156,11 +160,13 @@ void keyboard64_interrupt(void)
  * 解码状态机；IRQ 正常时两者互不冲突（谁先读走 0x60 谁处理）。 */
 void keyboard64_poll(void)
 {
+    uint64_t flags = spinlock_lock_irqsave(&g_kbd_lock);
     uint8_t st = inb(KEYBOARD_STATUS_PORT);
     if ((st & KEYBOARD_STATUS_OUTPUT_FULL) && !(st & 0x20)) {
         uint8_t scancode = inb(KEYBOARD_DATA_PORT);
         keyboard64_handle_scancode(scancode);
     }
+    spinlock_unlock_irqrestore(&g_kbd_lock, flags);
 }
 
 static void keyboard64_handle_scancode(uint8_t scancode)
@@ -273,7 +279,10 @@ static void keyboard64_handle_scancode(uint8_t scancode)
 /* 检查是否有字符可用 */
 int keyboard64_haschar(void)
 {
-    return keyboard_buffer_head != keyboard_buffer_tail;
+    uint64_t flags = spinlock_lock_irqsave(&g_kbd_lock);
+    int has = keyboard_buffer_head != keyboard_buffer_tail;
+    spinlock_unlock_irqrestore(&g_kbd_lock, flags);
+    return has;
 }
 
 
@@ -291,12 +300,15 @@ int keyboard64_get_mod(void)
 /* 读取一个字符（非阻塞） */
 int keyboard64_getchar(void)
 {
+    uint64_t flags = spinlock_lock_irqsave(&g_kbd_lock);
     if (keyboard_buffer_head == keyboard_buffer_tail) {
+        spinlock_unlock_irqrestore(&g_kbd_lock, flags);
         return -1;
     }
 
     uint8_t c = keyboard_buffer[keyboard_buffer_tail];
     keyboard_buffer_tail = (keyboard_buffer_tail + 1) % KEYBOARD_BUFFER_SIZE;
+    spinlock_unlock_irqrestore(&g_kbd_lock, flags);
     return c;
 }
 
@@ -305,8 +317,10 @@ int keyboard64_getchar(void)
  * (如 0x41 被误当 F7 关闭侧栏面板), 主循环就绪后调用 */
 void keyboard64_flush(void)
 {
+    uint64_t flags = spinlock_lock_irqsave(&g_kbd_lock);
     keyboard_buffer_head = 0;
     keyboard_buffer_tail = 0;
+    spinlock_unlock_irqrestore(&g_kbd_lock, flags);
 }
 
 char keyboard64_getchar_blocking(void)
