@@ -8,8 +8,9 @@
  * 命令：ping / status / events / echo:<text>。events 会读取内核
  * /hepu_events.log 并返回当前行数，作为 daemon 读取真实内核数据的入口。
  *
- * 注意：这是 P1 阶段的最小数据链路，不是通用 IPC；请求文件由测试或 shell
- * 显式写入，daemon 处理成功后删除请求文件。没有 /data 时保持纯 ticker，
+ * M67 起同时提供 64 位用户态邮箱：启动 create 自己的 IPC 队列并把 PID
+ * 写到 /data/resident.pid，客户端按 PID 发送请求，daemon 按 sender_pid
+ * 回包。旧文件链路保留为回退/诊断路径。没有 /data 时保持纯 ticker，
  * 不把缺盘说成成功。
  */
 #include <stdint.h>
@@ -22,6 +23,10 @@
 #define SYS_SLEEP  15
 #define SYS_UNLINK 27
 #define SYS_RENAME 28
+#define SYS_GETPID 7
+#define SYS_IPC_SEND 12
+#define SYS_IPC_RECV 13
+#define SYS_IPC_QUEUE_CREATE 243
 
 #define O_RDONLY 0
 #define O_WRONLY 1
@@ -33,10 +38,25 @@
 #define PATH_LOG_OLD "/data/residentd.log.1"
 #define PATH_REQ  "/data/resident.in"
 #define PATH_RESP "/data/resident.out"
+#define PATH_PID  "/resident.pid"        /* IPC 汇合点，不依赖 /data */
+#define PATH_PID_DATA "/data/resident.pid" /* /data 可用时额外发布一份 */
 #define PATH_EVENTS "/hepu_events.log"
 
 #define REQ_MAX 96
+#define IPC_DATA_MAX 256
 #define LOG_MAX 8192
+
+/* M67: 与 kernel/arch/x86_64/ipc64.h 完全一致的 268 字节用户 ABI。 */
+typedef struct {
+    uint32_t sender_pid;
+    uint32_t type;
+    uint32_t length;
+    uint8_t  data[IPC_DATA_MAX];
+} ipc64_message_t;
+
+static int g_ipc_ready;
+static int g_ipc_reply_to;
+static int g_ipc_reply_active;
 
 int main(void);
 
@@ -211,6 +231,12 @@ static void write_response(const char *s)
     while (*s && n < (int)sizeof(line) - 1) line[n++] = *s++;
     line[n++] = '\n';
 
+    /* IPC 请求按 sender_pid 回包；文件请求仍写 resident.out。 */
+    if (g_ipc_reply_active && g_ipc_reply_to > 0) {
+        sc6(SYS_IPC_SEND, g_ipc_reply_to, 1, (long)line, n, 0, 0);
+        return;
+    }
+
     /* 先删除旧响应，避免 ext2 写入不截断时留下上次长行尾巴。 */
     sc6(SYS_UNLINK, (long)PATH_RESP, 0, 0, 0, 0, 0);
     int fd = (int)sc6(SYS_OPEN, (long)PATH_RESP, O_WRONLY | O_CREAT, 0, 0, 0, 0);
@@ -284,6 +310,76 @@ static void append_int(char *dst, int *n, int cap, int v)
     }
     do { num[k++] = (char)('0' + (u % 10)); u /= 10; } while (u);
     while (k > 0 && *n < cap - 1) dst[(*n)++] = num[--k];
+}
+
+/* 发布 daemon PID。客户端先读这个文件，再向该 PID 的邮箱发送。
+ * 先删后建，避免旧 pid 留下的长数字尾巴；文件很小，失败就下一 tick 重试。 */
+static int write_one_pid(const char *path, uint32_t pid)
+{
+    char buf[16];
+    int n = 0;
+    append_int(buf, &n, sizeof(buf), (int)pid);
+    buf[n++] = '\n';
+
+    sc6(SYS_UNLINK, (long)path, 0, 0, 0, 0, 0);
+    int fd = (int)sc6(SYS_OPEN, (long)path, O_WRONLY | O_CREAT, 0, 0, 0, 0);
+    if (fd < 0) return -1;
+    int off = 0;
+    while (off < n) {
+        long w = sc6(SYS_WRITE, fd, (long)(buf + off), n - off, 0, 0, 0);
+        if (w <= 0) break;
+        off += (int)w;
+    }
+    sc6(SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+    return off == n ? 0 : -1;
+}
+
+static int write_pid_file(uint32_t pid, int data_ready)
+{
+    int rc = write_one_pid(PATH_PID, pid);
+    if (data_ready) (void)write_one_pid(PATH_PID_DATA, pid);
+    return rc;
+}
+
+/* create 邮箱 + 发布 PID。重复调用安全：create 对同一 PID 幂等。 */
+static int ipc_setup(int data_ready)
+{
+    if (sc6(SYS_IPC_QUEUE_CREATE, 0, 0, 0, 0, 0, 0) < 0) return 0;
+    uint32_t pid = (uint32_t)sc6(SYS_GETPID, 0, 0, 0, 0, 0, 0);
+    if (pid == 0) return 0;
+    if (write_pid_file(pid, data_ready) != 0) return 0;
+    puts("[RESIDENT] ipc mailbox ready pid=");
+    put_dec(pid);
+    puts("\n");
+    return 1;
+}
+
+static void handle_request(const char *req, uint32_t tick, int data_ready);
+
+/* 每 tick 最多取 8 条，避免一个客户端刷满队列时饿死心跳/日志。
+ * SYS_IPC_RECV 是非阻塞的：1=有消息，0=空，-1=错误。 */
+static void poll_ipc(uint32_t tick, int data_ready)
+{
+    static ipc64_message_t msg __attribute__((aligned(64)));
+    for (int k = 0; k < 8; k++) {
+        long rc = sc6(SYS_IPC_RECV, (long)&msg, 0, 0, 0, 0, 0);
+        if (rc <= 0) break;
+        if (msg.sender_pid == 0 || msg.length > IPC_DATA_MAX) continue;
+
+        char req[REQ_MAX + 1];
+        int n = (int)msg.length;
+        if (n > REQ_MAX) n = REQ_MAX;
+        for (int i = 0; i < n; i++) req[i] = (char)msg.data[i];
+        req[n] = 0;
+        trim(req);
+        if (req[0] == 0) continue;
+
+        g_ipc_reply_to = (int)msg.sender_pid;
+        g_ipc_reply_active = 1;
+        handle_request(req, tick, data_ready);
+        g_ipc_reply_active = 0;
+        g_ipc_reply_to = 0;
+    }
 }
 
 static void handle_request(const char *req, uint32_t tick, int data_ready)
@@ -410,6 +506,9 @@ int main(void)
     int data_ready = (log_line("start", 0, "path=/data/residentd.log") == 0);
     if (data_ready) puts("[RESIDENT] data link ready\n");
     else puts("[RESIDENT] data unavailable\n");
+    /* IPC 汇合点放根文件系统，不要求 /data 已挂载；这使纯 shell 门禁
+     * 也能验证邮箱，而日志/文件链路仍按 /data 状态降级。 */
+    g_ipc_ready = ipc_setup(data_ready);
 
     for (;;) {
         sc6(SYS_SLEEP, 1000, 0, 0, 0, 0, 0);
@@ -425,6 +524,11 @@ int main(void)
             data_ready = (log_line("start", tick, "data retry") == 0);
             if (data_ready) puts("[RESIDENT] data link ready\n");
         }
+        if (!g_ipc_ready && (tick % 10) == 0) g_ipc_ready = ipc_setup(data_ready);
+
+        /* 邮箱会话已建立后，文件链路仍保留；先处理 IPC，低延迟客户端
+         * 不必等旧的 /data/resident.in 轮询。 */
+        if (g_ipc_ready) poll_ipc(tick, data_ready);
 
         if (data_ready && (tick % 5) == 0) {
             log_line("heartbeat", tick, "alive");

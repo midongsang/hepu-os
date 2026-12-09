@@ -36,7 +36,7 @@ SRCS := hello.c shell.c forktest.c
 TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.elf \
            $(BUILD_DIR)/sec_test.elf $(BUILD_DIR)/comptest.elf \
            $(BUILD_DIR)/ps.elf \
-           $(BUILD_DIR)/clone_test.elf $(BUILD_DIR)/clone_stress.elf $(BUILD_DIR)/fbdesc.elf \
+           $(BUILD_DIR)/clone_test.elf $(BUILD_DIR)/clone_stress.elf $(BUILD_DIR)/ipc_client.elf $(BUILD_DIR)/fbdesc.elf \
            $(BUILD_DIR)/udesk64.elf \
            $(BUILD_DIR)/statprobe.elf \
            $(BUILD_DIR)/dup_test.elf \
@@ -186,6 +186,15 @@ $(BUILD_DIR)/clone_stress.o: $(USER_DIR)apps/clone_stress.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/clone_stress.elf: $(BUILD_DIR)/clone_stress.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+	@ls -lh $@
+
+# M67 OPEN-06：双客户端并发 IPC 邮箱探针
+$(BUILD_DIR)/ipc_client.o: $(USER_DIR)apps/ipc_client.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/ipc_client.elf: $(BUILD_DIR)/ipc_client.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 	@ls -lh $@

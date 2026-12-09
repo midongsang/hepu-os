@@ -161,6 +161,9 @@
  * 按 dst_ip 的点分十进制字符串校验，信任锚优先编译期、否则 /cfg/tls-ca.der。
  * 32 位没有 TLS1.2 客户端，号表不登记该入口。 */
 #define SYS_SYSLOG_TLS_SEND 242
+/* M67 OPEN-06: 64 位用户态邮箱。a1=无；返回 0 成功，-1 失败。
+ * 必须先 create，再 send/recv；recv 为非阻塞 1=有消息 0=空 -1=错误。 */
+#define SYS_IPC_QUEUE_CREATE 243
 #define SYS_EXIT_GROUP      228   /* 进程组退出 */
 /* ---- 原有 syscall 保持不变（用 #ifdef 保护，若已定义则跳过） ---- */
 #define SYS_GFX_INIT       200   /* 初始化VGA图形模式 (V4.02: gfxtest支持) */
@@ -186,7 +189,7 @@
 #define SYS_GFX_3D_DEMO      221 /* 3D图形演示 (V0.9.0: P5-5硬件加速) */
 #define SYS_CAP_AUDIT     237   /* 读取能力授权审计环（拒绝记录） */
 #define SYS_CRASH_QUERY   238   /* 服务崩溃现场/结构化状态查询（UNIX_LESSONS §3） */
-#define SYS_MAX              243
+#define SYS_MAX              244
 #endif
 
 /* 不受上面 ifndef 分支影响：保证号表两端一致 */

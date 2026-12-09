@@ -354,6 +354,9 @@ else
             if [ -f "$PROJECT/user/build/clone_stress.elf" ]; then
                 echo "write $PROJECT/user/build/clone_stress.elf /bin/clone_stress.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
+            if [ -f "$PROJECT/user/build/ipc_client.elf" ]; then
+                echo "write $PROJECT/user/build/ipc_client.elf /bin/ipc_client.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
             if [ -f "$PROJECT/user/build/socket_test64.elf" ]; then
                 echo "write $PROJECT/user/build/socket_test64.elf /bin/socket_test64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
