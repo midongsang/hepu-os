@@ -515,7 +515,7 @@ static int syslog_queue_drain(uint32_t ip, uint16_t port, int tcp,
     return 0;
 }
 
-static uint32_t read_cursor(const char *path)
+static uint32_t read_cursor_one(const char *path)
 {
     unsigned char b[16];
     int n = read_whole(path, b, sizeof(b) - 1);
@@ -529,16 +529,28 @@ static uint32_t read_cursor(const char *path)
     return v;
 }
 
+/* 游标两阶段写：先落 .cursor.tmp 并 fsync，再删旧 .cursor、rename 到正式名。
+ * 旧实现先 unlink(.cursor) 再 append_whole()，掉电落在两步之间会让游标
+ * 彻底消失，下次启动 after=0、尾部恢复跳过，整段已落盘日志可能被重放。 */
+static uint32_t read_cursor(const char *path)
+{
+    uint32_t a = read_cursor_one(path);
+    uint32_t b = read_cursor_one("/var/log/hepu/.cursor.tmp");
+    return a > b ? a : b;
+}
+
 static int write_cursor(const char *path, uint32_t seq)
 {
-    /* 游标是覆盖写，不是追加：先删旧文件，避免短数字覆盖长数字留下尾巴。 */
-    l_unlink(path);
+    const char *tmp = "/var/log/hepu/.cursor.tmp";
     char b[12]; int i = 0;
     if (seq == 0) b[i++] = '0';
     while (seq && i < 12) { b[i++] = (char)('0' + seq % 10); seq /= 10; }
     char rev[12]; int j = 0;
     while (i > 0) rev[j++] = b[--i];
-    return append_whole(path, (const unsigned char *)rev, j);
+    if (write_whole(tmp, (const unsigned char *)rev, j) <= 0) return -1;
+    l_unlink(path);
+    if (l_rename(tmp, path) != 0) return -1;
+    return j;
 }
 
 /* 掉电/截断后的尾部修复：如果日志最后一个字节不是换行，下一批直接
@@ -633,7 +645,9 @@ static uint32_t recover_cursor_from_log(const char *path, uint32_t after)
             }
         }
     }
-    scan_log_line(line, ll, &max);
+    /* 只统计以 '\n' 结尾的完整记录。文件尾的半行即使已经写出
+     * "seq " 也不能推进游标，否则该条会被 repair_tail 补成半截记录后
+     * 永远不再重放，造成静默缺条。 */
     l_close(fd);
     if (max > after) return max;
     return 0;
