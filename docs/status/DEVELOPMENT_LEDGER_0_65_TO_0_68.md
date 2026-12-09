@@ -65,8 +65,11 @@ SMP2 父子并发 clone 压力无丢线程（线程同核亲和；跨核迁移/�
 |---|---|---|---|---|---|---|---|
 | 2026-12-09 | M67 | feat | OPEN-06 | `da86a41` | 新增独立 64 位 `ipc64` 邮箱：16 队列/每队列 32 条/消息 268 B，owner 先 create、进程退出销毁；接线 `SYS_IPC_SEND(12)`、`SYS_IPC_RECV(13)`、`SYS_IPC_QUEUE_CREATE(243)`，`SYS_MAX=244`；residentd 启动即建邮箱并把 PID 发布到 `/resident.pid`；双 fork 客户端并发 ping 探针接入 gate64 smp2。同提交修复 SMP2 全局 `g_syscall64_handled` 竞争导致合法 syscall 被误判 Unknown，以及 IPC 256/268 B 内核栈缓冲触发 stack canary 的问题。 | 最终提交重建镜像 `hepu64_m67_ipc_final.img` 连续 10 次 `gate64 --smp 2` PASS，每次串口 `[IPC] RESULT: PASS`；同提交全量 `tools/gate.sh` PASS（32/64 构建、VFS、p3-security 2/2/0、KUnit 3/3、64 位 shell UP/SMP2 + desktop SMP2、布局审计）；32 位 `make -j4` 成功；`gen_syscall_doc.py --check` PASS（117 registered / 78 semantic / 0 stub）；设计见 `docs/design/M67_OPEN06_IPC.md`，证据见 `docs/status/evidence-m67-ipc-2026-12-09/` | `0.68.0` |
 
-**M67 剩余**：OPEN-08 的 fsck inode/目录自动修复、图形登录/多会话切换；安装器保留 `/cfg`。
-上述完成并各自有证据前，M67 不签退。
+| 2026-12-09 | M67 | feat | OPEN-08 | `85c1384` | 64 位 `fsck --fix` 增加目录/inode 安全修复：非法目录项 `rec_len` 收敛、越界/未分配 inode 目录项清 inode、零块孤儿 inode 回收；带数据块孤儿只报不释放。图形登录接入 `/users.conf` 附加账户：登录页 Tab/点击切换，机主走 `auth64`、附加账户走 `accounts64_authenticate()`，新增内存会话覆盖层并在注销清回机主。 | QEMU 注入 `rec_len=4` 与零块孤儿 inode，修复后 `cat` 原文件可读、`[FSCK] RESULT: CLEAN`、host `e2fsck` clean；QEMU 桌面 PS/2 Tab 从 owner 切到 alice，`alicepw` 登录成功并进入解锁淡出；32 位 `make -j4` 成功；证据见 `docs/status/evidence-m67-open08-2026-12-09/`，设计见 `docs/design/M67_OPEN08_FSCK_LOGIN.md` | `0.68.0` |
+| 2026-12-09 | M67 | feat | P2-1 | `85c1384` | 安装器重装保留 `/cfg`：目标旧 P2 有 ext2 时跳过格式化；克隆 MBR 后按根分区槽补 P2/P3 项；启动挂载跳过根分区、按数据分区顺序映射 `/cfg`/`/data`；`hd0pN` 跳过保护性 MBR/ESP 项。 | 目标盘预置 `/keepdir/keep.txt=CFG_PRESERVE_2026`，安装串口 `[保留]`、`P2 保留现有 ext2`；安装后 MBR 根/P2/P3 三项，P2 `debugfs` 内容仍在、host `e2fsck` clean；目标盘启动 `[MOUNT-OK] P0x2` 且 `cat /cfg/keepdir/keep.txt` 返回 `CFG_PRESERVE_2026`；证据见 `docs/status/evidence-m67-open08-2026-12-09/` | `0.68.0` |
+
+**M67 剩余**：无（OPEN-06、OPEN-08、P2-1 已完成并有证据）；M67 可签退，进入 M68。
+
 
 **出口条件**：两个客户端并发请求、服务崩溃恢复、注入损坏后 fsck 修复、重装后 `/cfg` 保留。
 
