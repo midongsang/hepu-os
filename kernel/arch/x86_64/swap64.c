@@ -16,6 +16,16 @@ static uint32_t g_swap_map[(SWAP_MAX_PAGES + 31) / 32];  /* 槽位图: 1=已用 
 static uint32_t g_swap_used = 0;
 static volatile uint32_t g_swap_lock = 0;
 
+#ifdef HEPU_SWAP_DEBUG
+int swap64_read(int slot, uint8_t *page);
+/* SWAP-01 定位：记录每个槽最后一次写入的首/尾 qword，读回不一致时打印。 */
+static uint32_t g_slot_valid[(SWAP_MAX_PAGES + 31) / 32];
+static uint64_t g_slot_q0[SWAP_MAX_PAGES];
+static uint64_t g_slot_q511[SWAP_MAX_PAGES];
+static uint64_t g_slot_q1[SWAP_MAX_PAGES];
+static uint64_t g_slot_q64[SWAP_MAX_PAGES];
+#endif
+
 static void swap64_lock(void)
 {
     while (__sync_lock_test_and_set(&g_swap_lock, 1)) {
@@ -87,6 +97,9 @@ int swap64_free_slot(int slot)
     }
     g_swap_map[slot / 32] &= ~(1u << (slot % 32));
     g_swap_used--;
+#ifdef HEPU_SWAP_DEBUG
+    g_slot_valid[slot / 32] &= ~(1u << (slot % 32));
+#endif
     swap64_unlock();
     return 0;
 }
@@ -99,6 +112,16 @@ int swap64_write(int slot, const uint8_t *page)
 
     uint32_t file_off = (uint32_t)slot * SWAP_PAGE_SIZE;
     int r = ext2_64_write_file_offset(SWAP_FILE, page, SWAP_PAGE_SIZE, file_off);
+#ifdef HEPU_SWAP_DEBUG
+    if (r == SWAP_PAGE_SIZE) {
+        const uint64_t *q = (const uint64_t *)page;
+        g_slot_q0[slot] = q[0];
+        g_slot_q1[slot] = q[1];
+        g_slot_q64[slot] = q[64];
+        g_slot_q511[slot] = q[511];
+        g_slot_valid[slot / 32] |= (1u << (slot % 32));
+    }
+#endif
     return (r == SWAP_PAGE_SIZE) ? 0 : -1;   /* 归一化为0=成功 */
 }
 
@@ -110,6 +133,32 @@ int swap64_read(int slot, uint8_t *page)
 
     uint32_t file_off = (uint32_t)slot * SWAP_PAGE_SIZE;
     int r = ext2_64_read_file_offset(SWAP_FILE, page, SWAP_PAGE_SIZE, file_off);
+#ifdef HEPU_SWAP_DEBUG
+    if (r == SWAP_PAGE_SIZE && (g_slot_valid[slot / 32] & (1u << (slot % 32)))) {
+        const uint64_t *q = (const uint64_t *)page;
+        if (q[0] != g_slot_q0[slot] || q[511] != g_slot_q511[slot]) {
+            vga_puts("[SWAPDBG] slot=0x");
+            vga_put_hex((uint64_t)slot);
+            vga_puts(" wrote_q0=0x");
+            vga_put_hex(g_slot_q0[slot]);
+            vga_puts(" wrote_q511=0x");
+            vga_put_hex(g_slot_q511[slot]);
+            vga_puts(" wrote_q1=0x");
+            vga_put_hex(g_slot_q1[slot]);
+            vga_puts(" wrote_q64=0x");
+            vga_put_hex(g_slot_q64[slot]);
+            vga_puts(" read_q0=0x");
+            vga_put_hex(q[0]);
+            vga_puts(" read_q1=0x");
+            vga_put_hex(q[1]);
+            vga_puts(" read_q64=0x");
+            vga_put_hex(q[64]);
+            vga_puts(" read_q511=0x");
+            vga_put_hex(q[511]);
+            vga_puts("\n");
+        }
+    }
+#endif
     return (r == SWAP_PAGE_SIZE) ? 0 : -1;
 }
 
