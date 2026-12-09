@@ -63,7 +63,10 @@ SMP2 父子并发 clone 压力无丢线程（线程同核亲和；跨核迁移/�
 
 | 日期 | 里程碑 | 类型 | 编号 | 提交 | 影响 | 验证 | 归属 |
 |---|---|---|---|---|---|---|---|
-| — | — | — | — | — | 尚无记录 | — | — |
+| 2026-12-09 | M67 | feat | OPEN-06 | `da86a41` | 新增独立 64 位 `ipc64` 邮箱：16 队列/每队列 32 条/消息 268 B，owner 先 create、进程退出销毁；接线 `SYS_IPC_SEND(12)`、`SYS_IPC_RECV(13)`、`SYS_IPC_QUEUE_CREATE(243)`，`SYS_MAX=244`；residentd 启动即建邮箱并把 PID 发布到 `/resident.pid`；双 fork 客户端并发 ping 探针接入 gate64 smp2。同提交修复 SMP2 全局 `g_syscall64_handled` 竞争导致合法 syscall 被误判 Unknown，以及 IPC 256/268 B 内核栈缓冲触发 stack canary 的问题。 | 最终提交重建镜像 `hepu64_m67_ipc_final.img` 连续 10 次 `gate64 --smp 2` PASS，每次串口 `[IPC] RESULT: PASS`；同提交全量 `tools/gate.sh` PASS（32/64 构建、VFS、p3-security 2/2/0、KUnit 3/3、64 位 shell UP/SMP2 + desktop SMP2、布局审计）；32 位 `make -j4` 成功；`gen_syscall_doc.py --check` PASS（117 registered / 78 semantic / 0 stub）；设计见 `docs/design/M67_OPEN06_IPC.md`，证据见 `docs/status/evidence-m67-ipc-2026-12-09/` | `0.68.0` |
+
+**M67 剩余**：OPEN-08 的 fsck inode/目录自动修复、图形登录/多会话切换；安装器保留 `/cfg`。
+上述完成并各自有证据前，M67 不签退。
 
 **出口条件**：两个客户端并发请求、服务崩溃恢复、注入损坏后 fsck 修复、重装后 `/cfg` 保留。
 
