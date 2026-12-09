@@ -1,7 +1,7 @@
 ---
 title: Hepu OS 核心哲学与原生契约
 status: active
-sys_version: 0.65.0
+sys_version: 0.65.1
 updated: 2026-11-12
 owner: architecture
 source_of_truth: null

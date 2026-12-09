@@ -1,7 +1,7 @@
 ---
 title: HEPBOOT_DESIGN
 status: active
-sys_version: 0.65.0
+sys_version: 0.65.1
 updated: 2026-11-01
 owner: boot
 source_of_truth: null

@@ -1,7 +1,7 @@
 ---
 title: KERNEL
 status: active
-sys_version: 0.65.0
+sys_version: 0.65.1
 updated: 2026-12-03
 owner: architecture
 source_of_truth: kernel/arch/x86_64/Makefile
