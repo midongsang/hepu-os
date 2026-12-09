@@ -114,6 +114,21 @@ static int ide_wait_not_busy(void)
     return -1;
 }
 
+/* 等 BSY=0 且 DRQ=0：发新命令前必须真的空闲。
+ * 只等 BSY 不够——上一条命令如果残留 DRQ=1，新命令的第一次 DRQ 等待
+ * 会立刻“成功”，第一个扇区就写进上一条命令的数据窗口，表现为整页
+ * 首扇区丢失/串到别的扇区（SWAP-01 的 q0/q1 垃圾、q511 正确）。 */
+static int ide_wait_idle(void)
+{
+    for (int i = 0; i < 200000; i++) {
+        uint8_t status = inb(IDE_PRIMARY_STATUS);
+        if (ide_status_error(status) != 0) return -2;
+        if (!(status & IDE_STATUS_BSY) && !(status & IDE_STATUS_DRQ)) return 0;
+        __asm__ volatile("pause" ::: "memory");
+    }
+    return -1;
+}
+
 /* 等 BSY=0 且 DRQ=1（PIO 数据阶段的正确判据） */
 static int ide_wait_drq(void)
 {
@@ -175,8 +190,8 @@ int ide64_read_sector(uint32_t lba, uint8_t *buffer)
     outb(IDE_PRIMARY_DRIVE, (ide64_drive ? 0xF0 : 0xE0) | ((lba >> 24) & 0x0F));
     ide_delay_400ns();               /* 切换驱动器必须等 400ns */
 
-    /* 等待所选磁盘就绪 */
-    if (ide_wait_not_busy() != 0) {
+    /* 等待所选磁盘真正空闲（BSY=0 且 DRQ=0），避免把数据写进上一条命令 */
+    if (ide_wait_idle() != 0) {
         return -1;
     }
 
@@ -191,6 +206,7 @@ int ide64_read_sector(uint32_t lba, uint8_t *buffer)
 
     /* 发送读命令 */
     outb(IDE_PRIMARY_COMMAND, IDE_CMD_READ);
+    ide_delay_400ns();
 
     /* 等 BSY=0 且 DRQ=1（合法的过渡态不再被误判为失败） */
     if (ide_wait_drq() != 0) return -1;
@@ -211,8 +227,8 @@ int ide64_write_sector(uint32_t lba, const uint8_t *buffer)
     outb(IDE_PRIMARY_DRIVE, (ide64_drive ? 0xF0 : 0xE0) | ((lba >> 24) & 0x0F));
     ide_delay_400ns();
 
-    /* 等待所选磁盘就绪 */
-    if (ide_wait_not_busy() != 0) {
+    /* 等待所选磁盘真正空闲（BSY=0 且 DRQ=0），避免把数据写进上一条命令 */
+    if (ide_wait_idle() != 0) {
         return -1;
     }
 
@@ -226,6 +242,7 @@ int ide64_write_sector(uint32_t lba, const uint8_t *buffer)
 
     /* 发送写命令 */
     outb(IDE_PRIMARY_COMMAND, IDE_CMD_WRITE);
+    ide_delay_400ns();
 
     /* 等 BSY=0 且 DRQ=1 */
     if (ide_wait_drq() != 0) return -1;
@@ -268,7 +285,7 @@ int ide64_read_sectors(uint32_t lba, uint8_t count, uint8_t *buffer)
 
     outb(IDE_PRIMARY_DRIVE, (ide64_drive ? 0xF0 : 0xE0) | ((lba >> 24) & 0x0F));
     ide_delay_400ns();
-    if (ide_wait_not_busy() != 0) return -1;
+    if (ide_wait_idle() != 0) return -1;
 
     outb(IDE_PRIMARY_SECTOR, count);
     outb(IDE_PRIMARY_LBA0, (uint8_t)(lba & 0xFF));
@@ -278,6 +295,7 @@ int ide64_read_sectors(uint32_t lba, uint8_t count, uint8_t *buffer)
     ide_delay_400ns();
 
     outb(IDE_PRIMARY_COMMAND, IDE_CMD_READ);
+    ide_delay_400ns();
 
     for (int s = 0; s < count; s++) {
         if (ide_wait_drq() != 0) return -1;
@@ -291,10 +309,20 @@ int ide64_write_sectors(uint32_t lba, uint8_t count, const uint8_t *buffer)
 {
     if (count == 0) return 0;
     if (count == 1) return ide64_write_sector(lba, buffer);
+    /* SWAP-01: 2 扇区(ext2 1KB 块)的多扇区 PIO 偶发丢首扇区。
+     * 1KB 块是最小写单元，改成逐扇区命令，用单扇区路径的完整
+     * DRQ/完成等待兜住；更大的批量写(安装器)仍走多扇区快路径。 */
+    if (count <= 2) {
+        for (uint32_t s = 0; s < count; s++) {
+            if (ide64_write_sector(lba + s, buffer + (uint64_t)s * 512) != 0)
+                return -1;
+        }
+        return 0;
+    }
 
     outb(IDE_PRIMARY_DRIVE, (ide64_drive ? 0xF0 : 0xE0) | ((lba >> 24) & 0x0F));
     ide_delay_400ns();
-    if (ide_wait_not_busy() != 0) return -1;
+    if (ide_wait_idle() != 0) return -1;
 
     outb(IDE_PRIMARY_SECTOR, count);
     outb(IDE_PRIMARY_LBA0, (uint8_t)(lba & 0xFF));
@@ -304,6 +332,7 @@ int ide64_write_sectors(uint32_t lba, uint8_t count, const uint8_t *buffer)
     ide_delay_400ns();
 
     outb(IDE_PRIMARY_COMMAND, IDE_CMD_WRITE);
+    ide_delay_400ns();
 
     for (int s = 0; s < count; s++) {
         if (ide_wait_drq() != 0) return -1;
