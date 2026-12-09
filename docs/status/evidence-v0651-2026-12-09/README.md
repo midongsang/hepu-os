@@ -2,7 +2,7 @@
 
 ## 结论
 
-`v0.65.0` 的 `SWAP-01` 已定位并修复：不是 swap 槽位逻辑，也不是换出锁竞争，而是 **IDE PIO 在未确认 `BSY=0 && DRQ=0` 时发下一条命令、且命令后没有 400ns 建立时间**，导致 1KB ext2 块的**首 512B 扇区**偶发写丢；`blk_cache` 又按“写成功”更新缓存，掩盖了盘上坏数据。
+`v0.65.0` 的 `SWAP-01` 已定位并修复。坏页有两种现场：`q0=0`/`q511=tag`（首扇区丢失）和 `q0=tag`/`q511=0`（页尾丢失）。已确认的叠加因素是：**IDE PIO 在未确认 `BSY=0 && DRQ=0` 时发下一条命令、且命令后没有 400ns 建立时间**，导致 1KB ext2 块首扇区偶发写丢；1KB 块读仍走多扇区 PIO，最后一扇区可能未搬完；SMP2 下 `blk_cache` 全局槽/LRU 无锁，换出线程与 resident I/O 可能选中同一 victim 互相覆盖；`blk_cache` 又按“写成功”更新缓存，掩盖盘上坏数据。最终修复见 `b4d6df7`。
 
 修复后对最终 `v0.65.1` 资产执行发布门禁：
 
@@ -14,18 +14,24 @@
 
 ## 最终资产
 
+修复镜像：`/tmp/v0.65.1-rc`（commit `b4d6df7`，`dirty=false`）。
+
+- `hepu64_single.img` 268435456 B，`sha256:652c8996d68d1468d3c117c0204d6d7cb689d15270d644696f701e89ffb307fd`
+- `hepu64_uefi.img` 310395904 B，`sha256:b4d4abca14d65a0b6a8b9b4028d8f82f4ff895893abf32a5c880eb4b1eec785e`
+
 最终字节以 `release_build.sh` 产出的 `manifest.json` / `SHA256SUMS` 为准；发布页资产的
 `digest` 必须与 manifest 一致。不得把 `/tmp` 里的旧候选镜像当作发布资产。
 
 ## 根因证据
 
-`swap_test` 坏页呈现稳定特征：`q511`（页尾）仍是本页 tag，`q0`（页首）为 0 或陈旧 PTE 样数据；即整页只有**第一个 512B 扇区**坏。
+`swap_test` 坏页呈现两种稳定特征：`q0=tag`、`q511=0`，即整页只剩**页尾**丢失；以及 `q0=0`/陈旧 PTE 样数据、`q511=tag`，即整页只剩**第一个 512B 扇区**坏。两者都指向 IDE PIO 的扇区搬运边界和块缓存并发，而不是 swap 槽位逻辑。
 
 调试镜像 `SWAP_DEBUG=1` 记录写时 `wrote_q0=tag`，读回 `read_q0=0`；说明写调用返回成功但首扇区未真正落盘。`blk_cache` 写后立即更新缓存，所以“写后马上读”会命中正确缓存，掩盖盘上坏数据；只有缓存淘汰后从盘读才暴露。
 
 ## 修复提交
 
 - `2f0474e` `fix(ide)`：新增 `ide_wait_idle()`（命令前要求 `BSY=0 && DRQ=0`）；单/多扇区读写在命令后补 400ns；ext2 1KB 块的 2 扇区写拆成两条单扇区命令。
+- `b4d6df7` `fix(smp2)`：`blk_cache` 读/写/失效/flush/stats 全部加 `g_cache_lock`；键盘 IRQ 只处理 `OUTPUT_FULL && !AUX` 的字节；IDE 1KB 块读也拆成单扇区命令（与写路径对称）。
 - `c8f0a07` `fix(uart)`：COM1 RX FIFO/ring 加 irqsave 自旋锁，消除 IRQ4 与 shell 轮询同时读 RBR 造成的首字符重复（`hhello` / `ddate` / `eexit`）。
 - `4ad8068` `test(regress)`：18 个用户态探针的 `out()` 改为整串一次 `write`，并新增 `tools/regress/swap_stress64.py`；消除多核日志插进 `RESULT` 中间造成的门禁假失败。
 - `abcde19` `fix(kbd)`：PS/2 键盘 IRQ1 与 syscall 轮询在 SMP2 下会同时读 `0x60` 并重复解码同一 scancode；给中断/轮询/缓冲加 irqsave 锁，消除用户 shell 的 `daate` 重复字符与 `date` 门禁失败。

@@ -154,12 +154,13 @@ supersedes: null
    撤下 Release/资产，按 hotfix 规则修成 patch 版本后再发。
 
 0.65.0 发布后已补做 3/3 复核，但随后 10 轮复现 `SWAP-01` 整页数据丢失，Release 已于
-2026-12-09 撤下（tag 保留）。`0.65.1` 已按 hotfix 规则修复：根因是 IDE PIO 首扇区静默写丢，
-修 `ide_wait_idle()`、命令后 400ns、2 扇区写拆单扇区；最终资产 Legacy 10/10、UEFI 3/3、
-32/64 `gate.sh` 与 `check_docs` 均通过，发布页
-<https://github.com/midongsang/hepu-os/releases/tag/v0.65.1>。3/3 证据见
-[`evidence-release-gate-v065-2026-12-09/`](evidence-release-gate-v065-2026-12-09/)；10 轮失败证据见
-[`evidence-swap-smp2-2026-12-09/`](evidence-swap-smp2-2026-12-09/)；修复证据见
+2026-12-09 撤下（tag 保留）。`0.65.1` 已按 hotfix 规则修复：IDE PIO 写路径 `ide_wait_idle()`、
+命令后 400ns、1KB 块读写均拆单扇区（`2f0474e`、`b4d6df7`），块缓存全路径加 irqsave 锁，
+PS/2 IRQ 增加 `OUTPUT_FULL` 检查（`b4d6df7`），并修 COM1 RX / 探针输出竞态（`c8f0a07`、`4ad8068`）。
+修复后的最终候选 Legacy 10/10、UEFI 3/3、32/64 `gate.sh` 与 `check_docs` 均通过。此前误建的
+`v0.65.1` Release/资产已撤下、tag 已删除；重新发布必须按“一次构建 → 同一份字节验收 →
+`uploads.github.com` API 直传 → 回读 digest → 重新下载复跑门禁”执行，不得直接使用旧候选。
+10 轮失败证据见 [`evidence-swap-smp2-2026-12-09/`](evidence-swap-smp2-2026-12-09/)；修复证据见
 [`evidence-v0651-2026-12-09/`](evidence-v0651-2026-12-09/)。
 
 ### Bug 修复与 hotfix
@@ -191,9 +192,9 @@ supersedes: null
 
 **0.65.1 迭代内容（2026-12-09，SWAP-01 数据丢失 hotfix）**
 
-1. **SWAP-01 根因与修复**：坏页只有首 512B 丢失，`q511` 仍是本页 tag；根因是 IDE PIO 未确认 `BSY=0 && DRQ=0` 就发下一条命令、命令后缺 400ns 建立时间，1KB ext2 块首扇区偶发写丢，`blk_cache` 又用缓存掩盖盘上坏页。修复 `ide_wait_idle()`、命令后 400ns、2 扇区写拆单扇区。
-2. **SMP2 输入竞态**：COM1 RX FIFO 在 IRQ4 与 shell 轮询间无锁，会重复读首字符（`hhello`/`ddate`/`eexit`），给 drain/haschar/getchar 加 irqsave 锁；PS/2 键盘 IRQ1 与 syscall 轮询同样会同时读 `0x60`，导致用户 shell 出现 `daate` 这类重复字符，给中断/轮询/缓冲加同一把 irqsave 锁。
-3. **验证**：最终资产 Legacy `gate64` 连续 10 轮全过、UEFI 干净变量 3/3、32/64 `tools/gate.sh` PASS、`check_docs` 0 error；资产 SHA256 见证据 `docs/status/evidence-v0651-2026-12-09/`。裸机 UEFI 真机仍是 M66 出口条件，不在本次热修复内。
+1. **SWAP-01 根因与修复**：坏页既有“首 512B 丢失”（`q0` 为 0/陈旧、`q511=tag`），也有“页尾丢失”（`q0=tag`、`q511=0`）。根因是叠加的：IDE PIO 命令前未等 `BSY=0 && DRQ=0`、命令后缺 400ns，1KB ext2 块首扇区偶发写丢（`2f0474e`）；1KB 块读仍走多扇区 PIO，最后一扇区可能未搬完；SMP2 下块缓存槽/LRU 无锁可能互相覆盖；`blk_cache` 写后立即更新缓存又掩盖盘上坏数据。修复：`ide_wait_idle()`、命令后 400ns、1KB 块读写均拆单扇区、缓存读/写/失效/flush/stats 全部串行化（`b4d6df7`）。
+2. **SMP2 输入竞态**：COM1 RX FIFO 在 IRQ4 与 shell 轮询间无锁，会重复读首字符（`hhello`/`ddate`/`eexit`），给 drain/haschar/getchar 加 irqsave 锁；PS/2 键盘 IRQ1 与 syscall 轮询同样会同时读 `0x60`，给中断/轮询/缓冲加同一把 irqsave 锁；轮询读走后挂起的 IRQ1 还会空读 `0x60`，因此中断侧只处理 `OUTPUT_FULL && !AUX` 的字节（`b4d6df7`），消除 `daate`/`ppid`/`helllo`。
+3. **验证**：修复镜像 Legacy `gate64` 连续 10 轮全过；发布构建对同一份最终字节再跑 10/10、UEFI 3/3、`check_docs` 0 error。资产 SHA256 以 `manifest.json` / `SHA256SUMS` 为准，证据 `docs/status/evidence-v0651-2026-12-09/`。裸机 UEFI 真机仍是 M66 出口条件，不在本次热修复内。
 
 **0.65.0 迭代内容（2026-12-09，64 位远程 syslog 加密传输）**
 

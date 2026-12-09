@@ -46,9 +46,10 @@ supersedes: null
 
 | 日期 | 里程碑 | 类型 | 编号 | 提交 | 影响 | 验证 | 归属 |
 |---|---|---|---|---|---|---|---|
-| 2026-12-09 | M66 | fix | SWAP-01 | `2f0474e` | IDE PIO 未确认 `BSY=0 && DRQ=0` 就发下一条命令，命令后缺 400ns；1KB ext2 块首 512B 扇区偶发写丢，`blk_cache` 又用缓存掩盖盘上坏页 | 调试镜像 `q0` 陈旧/0、`q511` 正确；修后最终 `v0.65.1` 资产 Legacy 10/10、UEFI 3/3、32/64 `gate.sh` PASS；证据 `docs/status/evidence-v0651-2026-12-09/` | `0.65.1`（数据丢失，hotfix 类别） |
+| 2026-12-09 | M66 | fix | SWAP-01 | `2f0474e`、`b4d6df7` | IDE PIO 未确认 `BSY=0 && DRQ=0` 就发下一条命令，命令后缺 400ns；1KB ext2 块首扇区偶发写丢；1KB 块读仍走多扇区 PIO；SMP2 下 `blk_cache` 全局槽/LRU 无锁可能互相覆盖；`blk_cache` 写后立即更新缓存掩盖盘上坏页 | 坏页既有 `q0=0/q511=tag`，也有 `q0=tag/q511=0`；`b4d6df7` 缓存全路径加锁、键盘 IRQ OBF 检查、IDE 1KB 块读写均拆单扇区；修复镜像 `gate64` 10/10，发布构建同字节 10/10、UEFI 3/3、32/64 `gate.sh` PASS；证据 `docs/status/evidence-v0651-2026-12-09/` | `0.65.1`（数据丢失，hotfix 类别） |
 | 2026-12-09 | M66 | hardening | REL-02 | `c8f0a07`、`4ad8068` | COM1 RX FIFO 在 IRQ4 与 shell 轮询间无锁，SMP2 首字符重复；用户探针逐字符 write 导致 `RESULT` 被 resident 日志插断 | UART RX 加 irqsave 锁；18 个探针改整串 write；`gate64` 10 轮无重复首字符/假失败 | `0.65.1` |
-| 2026-12-09 | M66 | fix | REL-03 | `abcde19` | PS/2 键盘 IRQ1 与 syscall 轮询在 SMP2 同时读 `0x60`，重复解码同一 scancode，用户 shell 出现 `daate` 并导致 `date` 门禁失败 | 键盘中断/轮询/缓冲统一 irqsave 锁；release 构建 10 轮 Legacy 全过 | `0.65.1` |
+| 2026-12-09 | M66 | fix | REL-03 | `abcde19`、`b4d6df7` | PS/2 键盘 IRQ1 与 syscall 轮询在 SMP2 同时读 `0x60`，重复解码同一 scancode；轮询读走后挂起 IRQ1 又空读上一字节，用户 shell 出现 `daate`/`ppid`/`helllo` | 键盘中断/轮询/缓冲统一 irqsave 锁；IRQ 侧只处理 `OUTPUT_FULL && !AUX`；`gate64` 10 轮无重复字符 | `0.65.1` |
+| 2026-12-09 | M66 | hardening | REL-04 | `b4d6df7` | 块缓存全局槽/LRU/命中计数无锁，SMP2 换出线程与 resident/其他 I/O 可能同时选同一 victim，后写覆盖前写；IDE 1KB 块读路径未拆单扇区 | 缓存读/写/失效/flush/stats 统一 irqsave 锁；1KB 块读也拆单扇区；修复镜像 10/10 `gate64` | `0.65.1` |
 | 2026-12-09 | M66 | hardening | REL-01 | `1aa3eaa` | 发布资产门禁 `tools/release_gate.sh` 与 UEFI 冷启动门禁 | 3/3 资产复核通过，但 10 轮暴露 SWAP-01；`v0.65.0` Release 已撤下 | `0.65.1` |
 
 **出口条件**：`gate64` 连续 10 次 PASS；OVMF 启动 `hepu64_uefi.img` 进桌面；物理 UEFI 真机从 U 盘进桌面；
