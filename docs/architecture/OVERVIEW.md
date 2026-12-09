@@ -389,7 +389,7 @@ bash tools/make_single_img64.sh
 11. **第三方库（zlib/libpng/libjpeg）** — 源码在 `user/third_party/`，未编入用户态构建
 12. **动态链接（仅剩边界）** — DYN-04 已关闭：`/bin/glibchello.elf` 在 64 位 QEMU 连续 3 次输出 `Hello, World!`，证据 `docs/status/evidence-p1-dyn04-glibc-2026-12-02/`；TLS/复杂 DT_NEEDED/多库依赖仍未逐项验收，但不再作为 P1-7 阻塞项
 13. **进程级 swap 换出** — 已由 P1-4 接通：`memory_pressure` 等级 1/2 回收缓存后换出用户页，缺页自动换入；`madvise(MADV_PAGEOUT)` 提供确定性触发
-14. **桌面 P1/P2 增强** — 图标字体、壁纸 Crossfade、主题取色、设计令牌（ROADMAP P1-7 未开始）
+14. **桌面 P1/P2 增强** — 壁纸 Crossfade 与主题取色已在 M68 落地；图标字体全量管线与设计令牌仍留到 `0.69.0`
 
 ---
 

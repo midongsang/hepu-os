@@ -1645,6 +1645,9 @@ static int hs_wallpaper_build_cache(int w, int h)
     return 1;
 }
 
+static int hs_wp_fade_active(void);
+static void hs_wp_fade_apply(void);
+
 static void hs_wallpaper_render(void)
 {
     int w = g_shell.screen_width, h = g_shell.screen_height;
@@ -1668,6 +1671,7 @@ static void hs_wallpaper_render(void)
                 dst[x] = src[cx];
             }
         }
+        hs_wp_fade_apply();
         return;
     }
     if (g_wp_sel == 3) {
@@ -1680,6 +1684,7 @@ static void hs_wallpaper_render(void)
     } else {
         hs_fill_rect(0, 0, w, h, g_shell.colors.bg);
     }
+    hs_wp_fade_apply();
 }
 
 /* matugen 式取色: 采样网格 6x4 (边距 12.5%), 取饱和度最高的像素为源色 */
@@ -1744,8 +1749,13 @@ static void hs_wallpaper_sample_theme(void)
     }
 }
 
+static int hs_wp_fade_active(void);
+static void hs_wp_fade_begin(void);
+static void hs_wp_fade_apply(void);
+
 static void hs_wallpaper_cycle(void)
 {
+    hs_wp_fade_begin();
     /* 循环: 图0 -> 图1 -> 图2 -> Dusk -> Ocean -> 纯色 -> 图0
      * 图片加载失败就跳过, 不让用户点到一个空白桌面。 */
     int total = WP_IMG_COUNT + 3;
@@ -1760,7 +1770,65 @@ static void hs_wallpaper_cycle(void)
     if (g_wp_sel >= WP_IMG_COUNT && g_wp_png.rgba) { png64_free(&g_wp_png); g_wp_loaded = -1; }
     g_content_dirty = 1;
     hs_wp_save_cfg(g_wp_sel);
-    vga_printf("[WALLPAPER] sel=%d\n", g_wp_sel);
+    vga_printf("[WALLPAPER] sel=%d fade=%d\n", g_wp_sel, hs_wp_fade_active());
+}
+
+/* P1-6: 壁纸 Crossfade —— 只淡化壁纸层, 不淡化窗口/文字。
+ * 切换时把旧壁纸预缩放缓存的所有权移交给 fade, 新壁纸重建缓存;
+ * 随后 16 帧在壁纸绘制末尾按递减 alpha 叠旧缓存, UI 总是最后画新的。 */
+#define WP_FADE_FRAMES 16
+static uint32_t *g_wp_fade_old;
+static int g_wp_fade_ow, g_wp_fade_oh, g_wp_fade_left;
+
+static int hs_wp_fade_active(void) { return g_wp_fade_old && g_wp_fade_left > 0; }
+
+static void hs_wp_fade_free(void)
+{
+    extern void kfree(void *p);
+    if (g_wp_fade_old) { kfree(g_wp_fade_old); g_wp_fade_old = 0; }
+    g_wp_fade_left = 0;
+    g_wp_fade_ow = g_wp_fade_oh = 0;
+}
+
+static void hs_wp_fade_begin(void)
+{
+    hs_wp_fade_free();
+    if (g_wp_sel >= WP_IMG_COUNT || !g_wp_cache) return;
+    if (g_wp_cache_h != g_shell.screen_height) return;
+    g_wp_fade_old = g_wp_cache;
+    g_wp_fade_ow = g_wp_cache_w;
+    g_wp_fade_oh = g_wp_cache_h;
+    g_wp_cache = 0;            /* 旧缓存交给 fade, 新壁纸重建自己的缓存 */
+    g_wp_cache_w = g_wp_cache_h = -1;
+    g_wp_fade_left = WP_FADE_FRAMES;
+}
+
+static void hs_wp_fade_apply(void)
+{
+    if (!hs_wp_fade_active()) return;
+    uint32_t *fb = (uint32_t *)hs_get_framebuffer();
+    int w = g_shell.screen_width, h = g_shell.screen_height;
+    if (!fb || !g_wp_fade_old) { hs_wp_fade_free(); return; }
+    int left = g_wp_fade_left;
+    int a_old = (left * 255) / WP_FADE_FRAMES;   /* 旧壁纸权重 255→0 */
+    int a_new = 255 - a_old;
+    for (int y = 0; y < h; y++) {
+        const uint32_t *oldrow = g_wp_fade_old + (uint64_t)(y * g_wp_fade_oh / h) * g_wp_fade_ow;
+        uint32_t *dst = fb + (uint64_t)y * w;
+        for (int x = 0; x < w; x++) {
+            uint32_t old = oldrow[x * g_wp_fade_ow / w];
+            uint32_t nw = dst[x];
+            int r = (((old >> 16) & 0xFF) * a_old + ((nw >> 16) & 0xFF) * a_new) >> 8;
+            int g = (((old >> 8) & 0xFF) * a_old + ((nw >> 8) & 0xFF) * a_new) >> 8;
+            int b = ((old & 0xFF) * a_old + (nw & 0xFF) * a_new) >> 8;
+            dst[x] = ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+        }
+    }
+    g_wp_fade_left--;
+    if (g_wp_fade_left <= 0) {
+        hs_wp_fade_free();
+        vga_printf("[WALLPAPER] fade done\n");
+    } else g_content_dirty = 1;
 }
 
 static void hs_wp_set_layout(int layout)
@@ -10128,6 +10196,7 @@ static void hs_cursor_init_once(void)
 /* 是否有进行中的动画(有则必须持续重绘) */
 static int hs_anim_active(void)
 {
+    if (hs_wp_fade_active()) return 1;
     if (g_island_t != g_island_target) return 1;
     if (g_menu_t != g_menu_target) return 1;
     if (g_color_t != g_color_target) return 1;
