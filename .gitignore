@@ -9,6 +9,9 @@ user/build/
 user/rust/target/
 dist/
 
+# ---- 本地测试镜像/串口/截图工作区 ----
+work/
+
 # ---- 通用构建产物 ----
 *.o
 *.obj
