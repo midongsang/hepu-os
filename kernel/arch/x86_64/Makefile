@@ -322,6 +322,12 @@ ifeq ($(EMERG_PROBE),1)
 CFLAGS += -DHEPU_EMERG_PROBE
 endif
 
+# SWAP-01 定位：记录每个换出槽的首/尾 qword，读回不一致时打印（默认关）。
+# 打开： make SWAP_DEBUG=1
+ifeq ($(SWAP_DEBUG),1)
+CFLAGS += -DHEPU_SWAP_DEBUG
+endif
+
 # Linux 兼容进程的 syscall 跟踪（调试用，默认关）。
 # 打开： make HEPU_TRACE_LINUX_SYSCALL=1
 ifeq ($(HEPU_TRACE_LINUX_SYSCALL),1)
