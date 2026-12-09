@@ -579,7 +579,9 @@ static uint32_t recover_cursor_from_log(const char *path, uint32_t after)
             }
         }
     }
-    scan_log_line(line, ll, &max);
+    /* 只统计以 '\n' 结尾的完整记录。文件尾的半行即使已经写出
+     * "seq " 也不能推进游标，否则该条会被 repair_tail 补成半截记录后
+     * 永远不再重放，造成静默缺条。 */
     close(fd);
     if (max > after) return max;
     return 0;
@@ -621,7 +623,7 @@ static uint32_t recover_cursor_from_prev(uint32_t boot_date, uint32_t after)
 }
 
 /* 读游标文件（纯十进制序号文本）；不存在/损坏返回 0。 */
-static uint32_t read_cursor(const char *path)
+static uint32_t read_cursor_one(const char *path)
 {
     unsigned char b[16];
     int n = read_whole(path, b, sizeof(b) - 1);
@@ -635,15 +637,29 @@ static uint32_t read_cursor(const char *path)
     return v;
 }
 
+/* 游标两阶段写：tmp 落盘并 fsync 后才删旧正式名、rename。
+ * 旧实现 write_whole() 内部先 unlink 再 create，掉电落在两步之间会让
+ * 游标消失，下次启动 after=0、尾部恢复跳过，整段已落盘日志可能被重放。 */
+static uint32_t read_cursor(const char *path)
+{
+    uint32_t a = read_cursor_one(path);
+    uint32_t b = read_cursor_one("/var/log/hepu/.cursor.tmp");
+    return a > b ? a : b;
+}
+
 static int write_cursor(const char *path, uint32_t seq)
 {
+    const char *tmp = "/var/log/hepu/.cursor.tmp";
     char b[12]; int i = 0;
     if (seq == 0) b[i++] = '0';
     while (seq && i < 12) { b[i++] = (char)('0' + seq % 10); seq /= 10; }
     /* 反序写回 */
     char rev[12]; int j = 0;
     while (i > 0) rev[j++] = b[--i];
-    return write_whole(path, (const unsigned char *)rev, j);
+    if (write_whole(tmp, (const unsigned char *)rev, j) <= 0) return -1;
+    syscall1(SYS_UNLINK, (uint64_t)path);
+    if ((int)syscall2(SYS_RENAME, (uint64_t)tmp, (uint64_t)path) != 0) return -1;
+    return j;
 }
 
 int main(void)
