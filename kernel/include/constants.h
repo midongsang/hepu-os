@@ -98,7 +98,7 @@
 /* === 系统调用 === */
 /* D-8: 与 syscall.h 统一为 236。两处曾一个 222 一个 236, 32 位表按 222 开,
  * SYS_FB_DESC(229) 直接越界编译失败。 */
-#define SYS_MAX             242          /* 最大系统调用号, 与 syscall.h 一致（240=syslog_send, 241=syslog_tcp_send） */
+#define SYS_MAX             243          /* 最大系统调用号, 与 syscall.h 一致（240=syslog_send, 241=syslog_tcp_send, 242=syslog_tls_send） */
 
 /* === 网络 === */
 #define MAX_SOCKETS         128         /* V6.77: 最大socket数(原64) */

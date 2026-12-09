@@ -1,0 +1,233 @@
+  CC  kernel/apps/task_manager.c
+  CC  kernel/apps/task_manager_gui.c
+  CC  kernel/arch/x86/app_freeze.c
+  CC  kernel/arch/x86/bist.c
+  CC  kernel/arch/x86/bootchain.c
+  CC  kernel/arch/x86/gdt.c
+  CC  kernel/arch/x86/idt.c
+  CC  kernel/arch/x86/kernel.c
+  CC  kernel/arch/x86/kernel_init.c
+  CC  kernel/arch/x86/sys_fb.c
+  CC  kernel/arch/x86/sys_fs.c
+  CC  kernel/arch/x86/sys_hepu.c
+  CC  kernel/arch/x86/sys_input.c
+kernel/arch/x86/kernel_init.c: In function ‘hepu_sched_init’:
+kernel/arch/x86/kernel_init.c:306:27: warning: "/*" within comment [-Wcomment]
+  306 |      * 当前用户态程序(user/*.c)都不含 float/double, 所以不存在与用户态争用
+      |                            
+In file included from kernel/arch/x86/kernel.c:123:
+kernel/include/kernel_core.h:24: warning: "PAGE_SIZE_4K" redefined
+   24 | #define PAGE_SIZE_4K    4096
+      | 
+In file included from kernel/arch/x86/kernel.c:30:
+kernel/arch/x86/../x86_64/x86_64.h:74: note: this is the location of the previous definition
+   74 | #define PAGE_SIZE_4K    0x1000
+      | 
+  CC  kernel/arch/x86/sys_ipc.c
+  CC  kernel/arch/x86/sys_mem.c
+  CC  kernel/arch/x86/sys_net.c
+In file included from kernel/include/process.h:8,
+                 from kernel/arch/x86/sys_net.c:11:
+kernel/include/constants.h:104: warning: "MAX_SOCKETS" redefined
+  104 | #define MAX_SOCKETS         128         /* V6.77: 最大socket数(原64) */
+      | 
+In file included from kernel/arch/x86/sys_net.c:8:
+kernel/include/socket.h:6: note: this is the location of the previous definition
+    6 | #define MAX_SOCKETS 32
+      | 
+In file included from kernel/include/process.h:8,
+                 from kernel/arch/x86/sys_net.c:11:
+kernel/include/constants.h:105: warning: "SOCKET_BUF_SIZE" redefined
+  105 | #define SOCKET_BUF_SIZE     16384       /* V6.77: socket缓冲区(原8192) */
+      | 
+In file included from kernel/arch/x86/sys_net.c:8:
+kernel/include/socket.h:7: note: this is the location of the previous definition
+    7 | #define SOCKET_BUF_SIZE 4096
+      | 
+In file included from kernel/arch/x86/kernel.c:190:
+kernel/include/socket.h:6: warning: "MAX_SOCKETS" redefined
+    6 | #define MAX_SOCKETS 32
+      | 
+In file included from kernel/include/process.h:8,
+                 from kernel/arch/x86/kernel.c:21:
+kernel/include/constants.h:104: note: this is the location of the previous definition
+  104 | #define MAX_SOCKETS         128         /* V6.77: 最大socket数(原64) */
+      | 
+In file included from kernel/arch/x86/kernel.c:190:
+kernel/include/socket.h:7: warning: "SOCKET_BUF_SIZE" redefined
+    7 | #define SOCKET_BUF_SIZE 4096
+      | 
+In file included from kernel/include/process.h:8,
+                 from kernel/arch/x86/kernel.c:21:
+kernel/include/constants.h:105: note: this is the location of the previous definition
+  105 | #define SOCKET_BUF_SIZE     16384       /* V6.77: socket缓冲区(原8192) */
+      | 
+  CC  kernel/arch/x86/sys_process.c
+  CC  kernel/arch/x86/sys_time.c
+  CC  kernel/arch/x86/sys_user.c
+  CC  kernel/arch/x86/syscall.c
+  CC  kernel/drivers/drivers_real.c
+  CC  kernel/drivers/drv_vga.c
+  CC  kernel/drivers/pm.c
+  CC  kernel/fs/ext2.c
+  CC  kernel/fs/ext2_alloc.c
+  CC  kernel/fs/ext2_dir.c
+  CC  kernel/fs/hug_loader.c
+  CC  kernel/kunit/kunit_boot.c
+  CC  kernel/kunit/kunit_syscall.c
+  CC  kernel/kunit/kunit_syscall_deep.c
+  CC  kernel/mm/paging.c
+In file included from kernel/kunit/kunit_syscall_deep.c:8:
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_table_complete’:
+kernel/kunit/kunit_syscall_deep.c:67:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+   67 |     KUNIT_ASSERT(pid >= 0, "getpid works");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c:71:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+   71 |     KUNIT_ASSERT(uid >= 0, "getuid works");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_getpid’:
+kernel/kunit/kunit_syscall_deep.c:87:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+   87 |     KUNIT_ASSERT(pid >= 0, "getpid returns >= 0");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_getuid’:
+kernel/kunit/kunit_syscall_deep.c:96:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+   96 |     KUNIT_ASSERT(uid >= 0, "getuid returns >= 0");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_getgid’:
+kernel/kunit/kunit_syscall_deep.c:104:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  104 |     KUNIT_ASSERT(gid >= 0, "getgid returns >= 0");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_time’:
+kernel/kunit/kunit_syscall_deep.c:113:20: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  113 |     KUNIT_ASSERT(t >= 0, "time returns >= 0");
+      |                    ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_brk’:
+kernel/kunit/kunit_syscall_deep.c:122:26: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  122 |     KUNIT_ASSERT(old_brk >= 0, "brk(0) returns >= 0");
+      |                          ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c:125:26: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  125 |     KUNIT_ASSERT(new_brk >= 0, "brk increase returns >= 0");
+      |                          ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_write_basic’:
+kernel/kunit/kunit_syscall_deep.c:152:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  152 |     KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "write returns valid");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_chdir_null’:
+kernel/kunit/kunit_syscall_deep.c:225:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  225 |     KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "chdir returns valid");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_ioctl_invalid’:
+kernel/kunit/kunit_syscall_deep.c:316:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  316 |     KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "ioctl returns valid");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_fcntl_invalid’:
+kernel/kunit/kunit_syscall_deep.c:325:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  325 |     KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "fcntl returns valid");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_select_invalid’:
+kernel/kunit/kunit_syscall_deep.c:334:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  334 |     KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "select returns valid");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c: In function ‘test_syscall_table_key_items’:
+kernel/kunit/kunit_syscall_deep.c:473:20: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  473 |     KUNIT_ASSERT(t >= 0, "time works");
+      |                    ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c:475:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  475 |     KUNIT_ASSERT(pid >= 0, "getpid works");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c:477:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  477 |     KUNIT_ASSERT(uid >= 0, "getuid works");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+kernel/kunit/kunit_syscall_deep.c:479:22: warning: comparison of unsigned expression in ‘>= 0’ is always true [-Wtype-limits]
+  479 |     KUNIT_ASSERT(gid >= 0, "getgid works");
+      |                      ^~
+kernel/include/kunit.h:44:11: note: in definition of macro ‘KUNIT_ASSERT’
+   44 |     if (!(cond)) { \
+      |           ^~~~
+  CC  kernel/mm/paging_pae.c
+  CC  kernel/sched/process.c
+  CC  kernel/sched/process_pae.c
+  CC  kernel/sched/sched.c
+  CC  kernel/sched/schtest.c
+  CC  kernel/sched/shell.c
+  CC  kernel/sched/shell_cmd_adv.c
+kernel/sched/shell.c:61:13: warning: ‘crashsvc_launch_once’ defined but not used [-Wunused-function]
+   61 | static void crashsvc_launch_once(void)
+      |             ^~~~~~~~~~~~~~~~~~~~
+  CC  kernel/sched/shell_cmd_fs.c
+  CC  kernel/sched/shell_cmd_system.c
+  CC  kernel/sched/shell_cmd_test.c
+  CC  kernel/sched/shell_cmd_ui.c
+kernel/sched/shell_cmd_test.c: In function ‘heap_used_snapshot’:
+kernel/sched/shell_cmd_test.c:241:17: warning: conflicting types for ‘kheap_stats’; have ‘void(uint32_t *, uint32_t *, uint32_t *)’ {aka ‘void(unsigned int *, unsigned int *, unsigned int *)’}
+  241 |     extern void kheap_stats(uint32_t *, uint32_t *, uint32_t *);
+      |                 ^~~~~~~~~~~
+kernel/sched/shell_cmd_test.c:141:5: note: previous implicit declaration of ‘kheap_stats’ with type ‘void(uint32_t *, uint32_t *, uint32_t *)’ {aka ‘void(unsigned int *, unsigned int *, unsigned int *)’}
+  141 |     kheap_stats(&used, &free, &total);
+      |     ^~~~~~~~~~~
+kernel/sched/shell_cmd_ui.c: In function ‘cmd_cjkfonttest’:
+kernel/sched/shell_cmd_ui.c:955:17: warning: conflicting types for ‘vga_gfx_init’; have ‘void(void)’
+  955 |     extern void vga_gfx_init(void);
+      |                 ^~~~~~~~~~~~
+kernel/sched/shell_cmd_ui.c:429:5: note: previous implicit declaration of ‘vga_gfx_init’ with type ‘void(void)’
+  429 |     vga_gfx_init();
+      |     ^~~~~~~~~~~~
+  CC  kernel/sched/shell_execute.c
+  CC  kernel/sched/shell_help.c
+  CC  kernel/sched/systemui.c
+  CC  kernel/sched/userland.c
+  CC  kernel/security/domain.c
+  LD  build_v250/kernel.elf
+  BIN build_v250/hepu-kernel.bin
+
+=== 赫普OS 内核编译完成 ===
+-rwxr-xr-x 1 user user 4.0M Dec  9 08:53 build_v250/hepu-kernel.bin
+

@@ -26,7 +26,7 @@ supersedes: null
 本文档记录赫普OS的系统调用和标准库函数，供应用开发者参考。
 
 - 内核版本：0.64.0
-- 系统调用注册表项：113 项（不等于 113 个可用；语义状态详见 [SYSCALL_ABI.md](SYSCALL_ABI.md)）
+- 系统调用注册表项：114 项（不等于 114 个可用；语义状态详见 [SYSCALL_ABI.md](SYSCALL_ABI.md)）
 - 标准库：libhepu（stdio/string/stdlib/unistd）
 
 ---

@@ -40,7 +40,7 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 - **桌面**：1920×1080、四档 UI 缩放、窗口阴影与圆角、Settings、Terminal、Files、
   Task Manager，以及可上屏的简体中文输入法。
 - **文件与进程**：ext2 读写、VFS、shell 内 `mount/umount`、`fsck` 基础检查与坏块指针报错；ELF 加载、
-  `clone` 单核共享地址空间线程、**113 个系统调用注册表项**（其中 74 项语义实现、36 项外部
+  `clone` 单核共享地址空间线程、**114 个系统调用注册表项**（其中 75 项语义实现、36 项外部
   接线、3 项明确 ENOSYS；注册≠可用，见 `docs/specs/SYSCALL_ABI.md`）。64 位 socket 组已接
   本机 loopback（socketpair、bind/listen/getsockname、connect/accept、sendto/recvfrom），
   UP/SMP2 均 `SYS-01: PASS`；`chdir/getcwd`、相对路径、`fcntl` 的 `FD_CLOEXEC/O_NONBLOCK`
@@ -53,7 +53,8 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
   shell `https https://10.0.2.2:4433/` 也返回 `HTTP 200, 1644 bytes`
   （`docs/status/evidence-p1-https-2026-12-02/`）。HTTPS 默认端口 443、仅 TLS1.2
   RSA-GCM；编译期默认为空锚，可用 `/cfg/tls-ca.der` 补一张运行期 CA，未放 CA 时失败关闭，
-  公开站点证书链尚未逐站验证；HTTPS POST 未支持。
+  公开站点证书链尚未逐站验证；HTTPS POST 未支持。64 位 `logd` 已可把 RFC5424
+  报文按 `tls` 配置发到远程 syslog（`docs/status/evidence-open05-tls-syslog-2026-12-09/`）。
   64 位 socket syscall 已接本机 loopback（`docs/status/evidence-sys01-socket64-2026-12-02/`），
   但不等同于 e1000/TCP 网卡栈已打通。
 - **兼容性**：用户态 `ulib` C 库；通过 `PT_INTERP` 启动 glibc `ld-linux` 的路径已打通，
@@ -78,8 +79,8 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 **发布基线：v0.64.0**（2026-12-08）。本次收口覆盖从 `v0.63.0` 到 `20d4eea` 的 147 个提交，重点是传输层、常驻服务、存储、窗口布局与 POSIX 长尾。
 
 - **OPEN-05 传输层**：32/64 位 logd 远程 syslog（UDP/TCP）、持久重试队列、按日日志、
-  RFC5424/RFC6587；TLS 1.2 客户端会话化与 `/cfg/tls-ca.der` 运行期信任锚，
-  `logd` 走 TLS 仍未开放。→ [证据](docs/status/evidence-tls12-session-ca-2026-12-08/README.md)
+  RFC5424/RFC6587；64 位新增 `SYS_SYSLOG_TLS_SEND(242)`，`logd` 配置第三段可写 `tls`，
+  每条事件一条 TLS 1.2 短会话，信任锚走 `/cfg/tls-ca.der`。→ [证据](docs/status/evidence-open05-tls-syslog-2026-12-09/README.md)
 - **OPEN-06 常驻服务**：residentd 用户态 daemon 生命周期、自启/崩溃重启/孤儿回收、
   `/cfg` 策略持久化与日志轮转。→ [证据](docs/status/evidence-open06-residentd-2026-12-06/README.md)
 - **32 位登录与改密闭环**：锁屏、错误口令拒绝、正确口令解锁、Accounts 改密落盘，

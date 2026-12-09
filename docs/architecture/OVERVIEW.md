@@ -107,6 +107,7 @@ supersedes: null
 > 其中 IPv6、virtio-gpu、virtio-blk、Secure Boot 签名验证在仓库内无对应源码；Rust 用户态打包未接入 `user/Makefile` 与镜像脚本。
 > TLS 1.2 协议代码已编入 64 位 Makefile（见 3.4 / 5.4），并已接入 `net64_http` 的
 > `https://` GET；编译期默认空锚，可用 `/cfg/tls-ca.der` 单张 DER CA 运行期补齐；仅 RSA-GCM 套件的边界见 3.4 / 5.4。
+> 2026-12-09 另接 64 位 `logd` 的 TLS syslog：`SYS_SYSLOG_TLS_SEND(242)` 每条 RFC5424 报文一条 TLS1.2 短会话；32 位仍无 TLS。
 
 ---
 
@@ -292,7 +293,7 @@ supersedes: null
 | DHCP 自动联网 | ✅ | 桌面主循环 `dhcp64_poll` |
 | HTTP 客户端（明文） | ✅ | `net64_http.c` |
 | DNS 解析 | ✅ | `net64_dns.c`，IP 字面量直返 |
-| TLS/HTTPS | ⚠️ TLS1.2 + HTTPS GET 已打通；编译期锚为空，可运行期补 CA | 同 3.4：`tls12_client.c` 真实实现，2026-12-02 QEMU e1000 + slirp 对 `openssl s_server` 完成 TLS1.2 握手，并经 `net64_http` HTTPS 路由解出 `[HTTP-E2E] status=200 bytes=1690`；证据 [`evidence-p1-https-2026-12-02`](../status/evidence-p1-https-2026-12-02/README.md)。`net64_http` 支持 `https://`/默认 443 与 GET；编译期空锚、RSA-GCM-only、HTTPS POST 未支持；`/cfg/tls-ca.der` 运行期锚见 2026-12-08 证据 |
+| TLS/HTTPS | ⚠️ TLS1.2 + HTTPS GET 已打通；编译期锚为空，可运行期补 CA | 同 3.4：`tls12_client.c` 真实实现，2026-12-02 QEMU e1000 + slirp 对 `openssl s_server` 完成 TLS1.2 握手，并经 `net64_http` HTTPS 路由解出 `[HTTP-E2E] status=200 bytes=1690`；证据 [`evidence-p1-https-2026-12-02`](../status/evidence-p1-https-2026-12-02/README.md)。`net64_http` 支持 `https://`/默认 443 与 GET；编译期空锚、RSA-GCM-only、HTTPS POST 未支持；`/cfg/tls-ca.der` 运行期锚见 2026-12-08 证据。2026-12-09 64 位 `logd` 另接 `SYS_SYSLOG_TLS_SEND(242)`，配置第三段 `tls`，每条报文一条 TLS1.2 短会话；32 位仍无 TLS |
 | FTP/SMTP/POP3/WebSocket | ❌ 不在 64 位构建 | WebSocket 仅 32 位遗留树 `kernel/net/websocket.c`；FTP/SMTP/POP3 仅用户态样例 `user/apps/{ftp,smtp,pop3}_client/`，未编入构建 |
 
 ### 5.5 第三方库 ❌ 未接入

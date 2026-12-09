@@ -23,6 +23,7 @@
 #include "epoll64.h"   /* epoll/eventfd2/pselect6 v1 最小实现（仅 LT） */
 #include "display_backend.h"  /* §5-4: fb_desc_t（前台所有权按真实 pitch 算映射长度） */
 #include "event_log.h"        /* OPEN-05: 事件环用户态游标拉取接口 */
+#include "tls12_client.h"     /* OPEN-05: 远程 syslog TLS1.2 短会话 */
 #include "user_cred.h"
 #include "socket64.h"   /* SYS-01: socket 组接内核 loopback 实现 */
 
@@ -158,6 +159,7 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
 /* OPEN-05: 64 位远程 syslog 单发原语。240 号避开本文件已占用的 209（umask）。 */
 #define SYSCALL_SYSLOG_SEND        SYS_SYSLOG_SEND
 #define SYSCALL_SYSLOG_TCP_SEND    SYS_SYSLOG_TCP_SEND
+#define SYSCALL_SYSLOG_TLS_SEND    SYS_SYSLOG_TLS_SEND
 
 /* ---- wait4/creations ---- */
 #define SYSCALL_WAIT4       SYS_WAIT4
@@ -3956,6 +3958,49 @@ static int64_t wrap_syslog_tcp_send(int64_t a1, int64_t a2, int64_t a3, int64_t 
     return sent > 0 ? 0 : -1;
 }
 
+/* OPEN-05: 64 位 logd 的 TLS1.2 syslog 发送。240/241 的加密版，参数一致：
+ * a1=buf, a2=len, a3=dest_ip(host order), a4=dest_port。
+ * 每次调用建一条短 TLS 会话，只写一条应用数据记录，随后 close_notify + FIN。
+ * 证书校验使用 tls12_client：主机名取 dest_ip 的点分十进制，因此服务端证书
+ * 必须包含对应 IP SAN（或 CN）；信任锚走编译期锚，否则 /cfg/tls-ca.der。
+ * TLS 失败一律返回 -1，由 logd 复用既有 syslog.queue 至少一次语义。 */
+static int64_t wrap_syslog_tls_send(int64_t a1, int64_t a2, int64_t a3, int64_t a4,
+                                    int64_t a5, int64_t a6)
+{
+    (void)a5; (void)a6;
+    uint8_t msg[1024];
+    char host[16];
+    tls12_result_t result;
+    if (a1 <= 0 || a2 <= 0 || a2 > 1024 || a3 <= 0 || a4 <= 0 || a4 > 65535) return -1;
+    if (!hepu_is_user_address((uintptr_t)a1, (size_t)a2)) return -1;
+    if (copy_from_user(msg, (const void *)(uintptr_t)a1, (size_t)a2) != 0) return -1;
+
+    uint32_t ip = (uint32_t)a3;
+    int hp = 0;
+    for (int shift = 24; shift >= 0; shift -= 8) {
+        uint32_t octet = (ip >> shift) & 0xFFu;
+        if (octet >= 100u) host[hp++] = (char)('0' + octet / 100u);
+        if (octet >= 10u) host[hp++] = (char)('0' + (octet / 10u) % 10u);
+        host[hp++] = (char)('0' + octet % 10u);
+        if (shift > 0) host[hp++] = '.';
+    }
+    host[hp] = '\0';
+
+    tls12_conn_t *conn = tls12_client_open(host, (uint16_t)a4, &result);
+    if (!conn) {
+        vga_printf("[SYSLOG-TLS] 握手失败 %s:%d stage=%s reason=%s\n",
+                   host, (int)a4, result.fail_stage, result.fail_reason);
+        return -1;
+    }
+    int wr = tls12_client_write(conn, msg, (uint32_t)a2);
+    tls12_client_close(conn);
+    if (wr != (int)a2) {
+        vga_printf("[SYSLOG-TLS] 发送失败 %s:%d rc=%d\n", host, (int)a4, wr);
+        return -1;
+    }
+    return 0;
+}
+
 /* fsync(fd)：64 位块层是写穿（blk_cache_write 直写 + ide64 每次写后 FLUSH
  * CACHE），因此这里只需校验 fd 并确认没有脏缓存；SYS_FSYNC=234 与 32 位同名同号。 */
 static int64_t wrap_fsync(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
@@ -4107,6 +4152,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_EVENT_LOG_PULL] = wrap_event_log,
     [SYSCALL_SYSLOG_SEND] = wrap_syslog_send,
     [SYSCALL_SYSLOG_TCP_SEND] = wrap_syslog_tcp_send,
+    [SYSCALL_SYSLOG_TLS_SEND] = wrap_syslog_tls_send,
     [SYS_FSYNC] = wrap_fsync,
 };
 
