@@ -48,6 +48,7 @@ extern int      ext2_64_list_dir_entries_ex(const char *path,
 extern int      ext2_64_get_superblock(void **sb, void **gdt);
 extern int      ext2_fsck_run(void *superblock_ptr, void *gdt_ptr);
 extern int      ext2_64_recount_free(void);
+extern int      ext2_64_repair_inode_dirs(void);
 extern int      partition64_scan(void *parts);
 
 /* ---------------------------------------------------------------------------
@@ -233,9 +234,16 @@ static int admin_dev_slot(const char *dev, int *slot)
     admin_part_t parts[4];
     for (int i = 0; i < 4; i++) { parts[i].present = 0; parts[i].fs_ext2 = 0; }
     if (partition64_scan(parts) == 0) {
+        /* hd0pN 按“第 N 个数据分区”编号，跳过 UEFI 保护性 0xEE/ESP 0xEF，
+         * 否则保护性 MBR 下 hd0p2 会落到根分区、hd0p3 落到 /cfg。 */
+        int data_idx = 0;
         for (int i = 0; i < 4; i++) {
-            if (parts[i].present && (i + 1) == want) {
-                *slot = i;   /* parts[0]=P1 槽0, parts[1]=P2 槽1, ... */
+            if (!parts[i].present) continue;
+            if (parts[i].type == 0xEE || parts[i].type == 0xEF ||
+                parts[i].type == 0x00) continue;
+            data_idx++;
+            if (data_idx == want) {
+                *slot = i;
                 return 1;
             }
         }
@@ -547,6 +555,14 @@ static void cmd_admin_fsck(char *args)
             vga_puts(" [FSCK-FIX] free counts already consistent\n");
         } else {
             vga_puts(" [FSCK-FIX] skipped - free-count repair unsupported or I/O failed\n");
+        }
+        int repair_rc = ext2_64_repair_inode_dirs();
+        if (repair_rc > 0) {
+            vga_printf(" [FSCK-FIX] repaired directory/inode entries=%d\n", repair_rc);
+        } else if (repair_rc == 0) {
+            vga_puts(" [FSCK-FIX] directory/inode entries already consistent\n");
+        } else {
+            vga_puts(" [FSCK-FIX] skipped - directory/inode repair unsupported\n");
         }
     }
     int rc = ext2_fsck_run(sb, gdt);

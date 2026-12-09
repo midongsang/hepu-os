@@ -321,6 +321,13 @@ int accounts64_init(void)
     return 0;
 }
 int accounts64_user_count(void) { accounts64_init(); return g_users_n; }
+/* M67 OPEN-08: 图形登录页只读枚举；越界或未激活返回 NULL。 */
+const char *accounts64_name_at(int idx)
+{
+    accounts64_init();
+    if (idx < 0 || idx >= g_users_n || !g_users[idx].active) return 0;
+    return g_users[idx].name;
+}
 int accounts64_group_count(void) { accounts64_init(); return g_groups_n; }
 
 int accounts64_add_user(const char *name, const char *pass, const char *group)

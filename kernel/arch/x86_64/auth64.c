@@ -26,6 +26,11 @@ extern int  ext2_64_write_file(const char *path, const uint8_t *data, uint32_t s
 /* ===== 状态 ===== */
 static char     g_user[32];
 static int      g_role = ROLE_NONE;
+/* M67 OPEN-08: 图形登录的会话身份。g_user/g_role 始终是 /account.conf 的
+ * 机主；g_session_* 只覆盖当前登录会话，不落盘；注销时清空回退机主。 */
+static char     g_session_user[32];
+static int      g_session_role = ROLE_NONE;
+static int      g_session_active = 0;
 static char     g_hash[HASH_HEX_LEN + 1];
 static char     g_admin_hash[HASH_HEX_LEN + 1];
 static int      g_auth_inited = 0;
@@ -314,9 +319,32 @@ void auth64_init(void)
 }
 
 int auth64_is_configured(void) { return g_role != ROLE_NONE; }
-const char *auth64_current_user(void) { return g_user; }
-int auth64_current_role(void) { return g_role; }
+const char *auth64_current_user(void) {
+    return (g_session_active && g_session_user[0]) ? g_session_user : g_user;
+}
+int auth64_current_role(void) {
+    return g_session_active ? g_session_role : g_role;
+}
 const char *auth64_user_name(void) { return g_user; }
+
+/* 图形登录选择非机主账户成功后设置；不写 /account.conf。 */
+void auth64_session_set(const char *name, int role)
+{
+    if (!name || !name[0] || role < ROLE_NORMAL || role > ROLE_DEVELOPER) return;
+    a_copy(g_session_user, name, sizeof(g_session_user));
+    g_session_role = role;
+    g_session_active = 1;
+    vga_printf("[AUTH] session user=%s role=%d\n", g_session_user, g_session_role);
+}
+
+/* 注销/机主登录：清空覆盖身份，current_user 回退 /account.conf 机主。 */
+void auth64_session_clear(void)
+{
+    if (g_session_active) vga_puts("[AUTH] session restored to owner\n");
+    g_session_active = 0;
+    g_session_role = ROLE_NONE;
+    g_session_user[0] = '\0';
+}
 
 /* 校验账户密码 */
 int auth64_verify_password(const char *pass)

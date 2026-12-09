@@ -765,14 +765,29 @@ void x86_64_kernel_main(void)
 
         /* V0.13.56: 未格式化分区自动 mkfs (/cfg /data 就绪)
          * 出厂 P2(配置) P3(自由) 无文件系统 -> 开机自动创建 ext2 使其可用
-         * 已格式化分区跳过(真机首次mkfs后不再重复) */
+         * 已格式化分区跳过(真机首次mkfs后不再重复)。
+         * M67: 不能把 MBR 槽位号直接当 P2/P3 号——UEFI 盘槽 0 是保护性
+         * 0xEE、槽 1 才是根 P1；必须跳过根分区，再按 0x83 顺序编号。 */
         extern int ext2_64_mkfs(uint32_t lba, uint32_t sectors, const char *label);
-        for (int i = 1; i < 4; i++) {   /* P2/P3/P4 */
-            if (parts[i].present && parts[i].type == 0x83 && !parts[i].fs_ext2) {
-                const char *lbl = (i == 1) ? "HEPU_CFG" : (i == 2) ? "HEPU_DATA" : "HEPU_PART";
+        extern uint32_t ext2_64_root_partition_offset(void);
+        uint32_t root_lba = ext2_64_root_partition_offset();
+        int root_idx = -1;
+        for (int i = 0; i < 4; i++) {
+            if (parts[i].present && parts[i].type == 0x83 &&
+                parts[i].lba_start == root_lba) { root_idx = i; break; }
+        }
+        int aux = 0;
+        for (int i = 0; i < 4; i++) {   /* P2/P3/P4 */
+            if (!parts[i].present || parts[i].type != 0x83) continue;
+            if (i == root_idx) continue;
+            aux++;
+            if (aux > 3) aux = 3;
+            const char *lbl = (aux == 1) ? "HEPU_CFG" :
+                              (aux == 2) ? "HEPU_DATA" : "HEPU_PART";
+            if (!parts[i].fs_ext2) {
                 int mr = ext2_64_mkfs(parts[i].lba_start, parts[i].sectors, lbl);
                 vga_puts("[MKFS] P");
-                vga_put_hex((uint64_t)(i + 1));
+                vga_put_hex((uint64_t)(aux + 1));
                 vga_puts(" (");
                 vga_puts(lbl);
                 vga_puts(") rc=");
@@ -780,31 +795,32 @@ void x86_64_kernel_main(void)
                 vga_puts(mr == 0 ? " -> /cfg,/data ready\n" : "\n");
                 parts[i].fs_ext2 = (mr == 0) ? 1 : 0;
             }
-        }
-        /* 挂载状态汇总 */
-        for (int i = 1; i < 4; i++) {
-            if (parts[i].present && parts[i].type == 0x83) {
+            if (parts[i].fs_ext2) {
                 vga_puts("[MOUNT] P");
-                vga_put_hex((uint64_t)(i + 1));
+                vga_put_hex((uint64_t)(aux + 1));
                 vga_puts(" = ");
-                vga_puts(i == 1 ? "/cfg (用户配置分区)\n"
-                                : i == 2 ? "/data (自由分区)\n" : "/part\n");
+                vga_puts(aux == 1 ? "/cfg (用户配置分区)\n" :
+                         aux == 2 ? "/data (自由分区)\n" : "/part\n");
             }
         }
 
-        /* V0.13.57: 多实例挂载 — P2(/cfg) P3(/data) 文件级访问 */
+        /* V0.13.57: 多实例挂载 — P2(/cfg) P3(/data) 文件级访问。
+         * M67: 按跳过根分区后的顺序映射槽 1/2/3，兼容 UEFI 保护性 MBR
+         * （槽0=0xEE、槽1=根）与单分区盘的槽0=根两种布局。 */
         extern int ext2_64_mount_slot(int slot, uint32_t off);
-        /* parts[1]=P2, parts[2]=P3：i 恰好就是解析槽号，
-         * P2 -> 槽1(/cfg)，P3 -> 槽2(/data)。 */
-        for (int i = 1; i < 4; i++) {
-            if (parts[i].present && parts[i].type == 0x83 && parts[i].fs_ext2) {
-                int ms = ext2_64_mount_slot(i, parts[i].lba_start);
-                vga_puts("[MOUNT-OK] P");
-                vga_put_hex((uint64_t)(i + 1));
-                vga_puts(" rc=");
-                vga_put_hex((uint64_t)ms);
-                vga_puts(ms == 0 ? " mounted\n" : "\n");
-            }
+        aux = 0;
+        for (int i = 0; i < 4; i++) {
+            if (!parts[i].present || parts[i].type != 0x83) continue;
+            if (i == root_idx) continue;
+            aux++;
+            if (aux > 3) break;
+            if (!parts[i].fs_ext2) continue;
+            int ms = ext2_64_mount_slot(aux, parts[i].lba_start);
+            vga_puts("[MOUNT-OK] P");
+            vga_put_hex((uint64_t)(aux + 1));
+            vga_puts(" rc=");
+            vga_put_hex((uint64_t)ms);
+            vga_puts(ms == 0 ? " mounted\n" : "\n");
         }
 
         /* OPEN-06: /cfg 挂载后再加载服务启停策略。

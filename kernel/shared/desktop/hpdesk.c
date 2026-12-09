@@ -6780,6 +6780,41 @@ static char g_password[32] = {0};
 static int g_password_len = 0;
 static int g_vkb_visible = 0;  /* V0.13.39: 锁屏虚拟键盘 */
 static int g_login_err = 0;     /* 认证失败标记: 登录页显示错误提示, 不退回锁屏 */
+static int g_login_acct_idx = 0; /* M67: 登录页当前账户索引, 0=机主/无账户 */
+
+#ifdef __x86_64__
+extern int auth64_is_configured(void);
+extern const char *auth64_user_name(void);
+extern void auth64_session_set(const char *name, int role);
+extern void auth64_session_clear(void);
+extern int accounts64_user_count(void);
+extern const char *accounts64_name_at(int idx);
+extern int accounts64_authenticate(const char *name, const char *pass);
+
+/* 登录页账户数：已配置的机主 + /users.conf 里的附加账户。 */
+static int hs_login_account_count(void)
+{
+    int n = auth64_is_configured() ? 1 : 0;
+    int extra = accounts64_user_count();
+    if (extra < 0) extra = 0;
+    return n + extra;
+}
+static const char *hs_login_account_name(int idx)
+{
+    int owner = auth64_is_configured() ? 1 : 0;
+    if (owner && idx == 0) {
+        const char *u = auth64_user_name();
+        return (u && u[0]) ? u : "hepu";
+    }
+    const char *u = accounts64_name_at(idx - owner);
+    return u ? u : "hepu";
+}
+static int hs_login_is_owner(int idx) { return auth64_is_configured() && idx == 0; }
+#else
+static int hs_login_account_count(void) { return 1; }
+static const char *hs_login_account_name(int idx) { (void)idx; return "hepu"; }
+static int hs_login_is_owner(int idx) { (void)idx; return 1; }
+#endif
 /* V0.55.1: 虚拟键盘尚未实现 shift 状态(该变量从未被读写), 已移除声明。 */
 
 /* 登录提交认证: 三分支。
@@ -6794,18 +6829,31 @@ static int g_login_err = 0;     /* 认证失败标记: 登录页显示错误提�
 static int hs_login_submit(void)
 {
 #ifdef __x86_64__
-    extern int auth64_is_configured(void);
-    extern int auth64_verify_password(const char *pass);
+    if (!g_password[0] && hs_login_account_count() > 0) return 0;
+    int count = hs_login_account_count();
+    if (count > 0 && g_login_acct_idx >= count) g_login_acct_idx = 0;
 
-    if (!auth64_is_configured()) {
+    if (count == 0) {
         vga_puts("[LOCK] auth ok (no account configured), starting unlock fade\n");
+        auth64_session_clear();
         return 1;
     }
-    if (auth64_verify_password(g_password)) {
-        vga_puts("[LOCK] auth ok, starting unlock fade\n");
-        return 1;
+    const char *user = hs_login_account_name(g_login_acct_idx);
+    if (hs_login_is_owner(g_login_acct_idx)) {
+        if (auth64_verify_password(g_password)) {
+            vga_printf("[LOCK] auth ok user=%s (owner), starting unlock fade\n", user);
+            auth64_session_clear();
+            return 1;
+        }
+    } else {
+        int role = accounts64_authenticate(user, g_password);
+        if (role >= 0) {
+            vga_printf("[LOCK] auth ok user=%s role=%d, starting unlock fade\n", user, role);
+            auth64_session_set(user, role);
+            return 1;
+        }
     }
-    vga_puts("[LOCK] login: auth failed\n");
+    vga_printf("[LOCK] login: auth failed user=%s\n", user);
     return 0;
 #else
     extern int auth64_is_configured(void);
@@ -6979,6 +7027,10 @@ static void hs_lock_enter(void)
     g_password[0] = 0;
     g_vkb_visible = 0;
     g_login_err = 0;
+    g_login_acct_idx = 0;
+#ifdef __x86_64__
+    auth64_session_clear();   /* 注销回到机主身份，防止附加账户会话泄漏到下一次桌面 */
+#endif
     g_content_dirty = 1;
     vga_puts("[LOCK] state: desktop -> lock (snapshot frozen)\n");
 }
@@ -7211,10 +7263,18 @@ static void hs_login_ui_render(int alpha)
     hs_lock_text_alpha(fb, avatar_x + hs_sx(33), avatar_y + hs_sy(25), "H",
                        hs_on_accent(), hs_s(48), alpha);
 
-    char username[32] = "hepu";
+    int acct_n = hs_login_account_count();
+    if (acct_n > 0 && g_login_acct_idx >= acct_n) g_login_acct_idx = 0;
+    const char *username = hs_login_account_name(g_login_acct_idx);
     int name_w = hs_text_width(username, hs_s(20));
     hs_lock_text_alpha(fb, center_x - name_w / 2, avatar_y + avatar_size + hs_sy(20),
                        username, g_shell.colors.panel_fg, hs_s(20), alpha);
+    if (acct_n > 1) {
+        const char *hint = "TAB 切换账户";
+        int hint_w = hs_text_width(hint, hs_s(11));
+        hs_lock_text_alpha(fb, center_x - hint_w / 2, avatar_y + avatar_size + hs_sy(43),
+                           hint, 0x8A7A66, hs_s(11), alpha);
+    }
 
     int input_w = hs_sx(240);
     int input_h = hs_sy(36);
@@ -8592,6 +8652,23 @@ void hpdesk_handle_click(int x, int y)
             if (x >= po_x && x <= po_x + hs_sx(88) && y >= kb_y && y <= kb_y + hs_sy(34)) {
                 vga_puts("Shutting down (ACPI)...\n");
                 arch_poweroff();
+            }
+        }
+        /* 用户名区域：点击切换账户（机主与 /users.conf 附加账户） */
+        {
+            int center_x = g_shell.screen_width / 2;
+            int avatar_y = hs_sy(180);
+            int name_y = avatar_y + hs_s(96) + hs_sy(10);
+            int n = hs_login_account_count();
+            if (n > 1 && x >= center_x - hs_sx(150) && x <= center_x + hs_sx(150) &&
+                y >= name_y && y <= name_y + hs_sy(60)) {
+                g_login_acct_idx = (g_login_acct_idx + 1) % n;
+                g_password_len = 0;
+                g_password[0] = 0;
+                g_login_err = 0;
+                g_content_dirty = 1;
+                vga_printf("[LOCK] login account -> %s\n", hs_login_account_name(g_login_acct_idx));
+                return;
             }
         }
         /* 登录按钮 */
@@ -10788,6 +10865,18 @@ void hpdesk_handle_key(int key)
 
     /* 登录界面：输入密码 */
     if (g_locked == 2) {
+        if (key == '\t' || key == 0x0F) {   /* Tab 切换登录账户 */
+            int n = hs_login_account_count();
+            if (n > 1) {
+                g_login_acct_idx = (g_login_acct_idx + 1) % n;
+                g_password_len = 0;
+                g_password[0] = 0;
+                g_login_err = 0;
+                g_content_dirty = 1;
+                vga_printf("[LOCK] login account -> %s\n", hs_login_account_name(g_login_acct_idx));
+            }
+            return;
+        }
         if (key == 27) {  /* ESC返回锁屏 */
             g_locked = 1;
             hs_lock_anim_begin(g_lock_reveal_t, 0);
