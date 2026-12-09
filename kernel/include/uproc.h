@@ -56,6 +56,22 @@ int hepu_exec(const char *path, int argc, const char *const argv[]);
  */
 int hepu_exec_static(const char *name, void (*entry)(void));
 
+/* 任务管理器只读视图：用户进程槽与内核 process_t 是两张表，桌面进程页需要
+ * 把 active 的 ELF 进程合并进来，否则 residentd 这类用户 daemon 在任务管理器
+ * 里完全不可见。结构只暴露展示字段，不泄露 user_process_t 布局。 */
+typedef struct {
+    int pid;
+    int owner_cpu;
+    int env_type;
+    int kill_requested;
+    int fork_child;
+    uint64_t mem_pages;
+    uint64_t start_tick;
+    char name[32];
+} user_process_ui_t;
+
+int user_process_ui_snapshot(user_process_ui_t *out, int max);
+
 /* 错误码 → 一致文案（两侧 shell 打印同一句话，避免同一错误两边各写各的）。
  * rc > 0 时返回 "ok"。 */
 static inline const char *hepu_exec_errstr(int rc)

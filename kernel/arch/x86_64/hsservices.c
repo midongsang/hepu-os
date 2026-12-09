@@ -17,6 +17,7 @@
 #include "hpdesk.h"
 #include "math64.h"
 #include "process64.h"
+#include "uproc.h"
 
 extern void vga_puts(const char *s);
 extern void gfx64_fill_rect(int x, int y, int w, int h, uint32_t color);
@@ -294,7 +295,26 @@ void hs_process_monitor_update(void)
         p->core = procs[i].cpu_id;
         p->runtime = procs[i].runtime;
         p->env_type = procs[i].env_type;
+        p->is_user = 0;
         g_proc.process_count++;
+    }
+
+    /* M68 P2-3: 合入 active 的 ELF 用户进程。process64_snapshot 只覆盖内核
+     * 调度器线程表，residentd 这类用户 daemon 原来在任务管理器里完全不可见。 */
+    user_process_ui_t uprocs[8];
+    int un = user_process_ui_snapshot(uprocs, 8);
+    for (int i = 0; i < un && g_proc.process_count < HS_MAX_PROC_INFO; i++) {
+        hs_process_info_t *p = &g_proc.processes[g_proc.process_count++];
+        p->pid = uprocs[i].pid;
+        str_cpy(p->name, uprocs[i].name);
+        p->cpu_usage = 0;       /* 用户进程不走 process64 runtime 统计 */
+        p->mem_usage = (int)(uprocs[i].mem_pages * 4);
+        p->state = uprocs[i].kill_requested ? 2 : 0;
+        p->priority = 0;
+        p->core = uprocs[i].owner_cpu;
+        p->runtime = 0;
+        p->env_type = uprocs[i].env_type;
+        p->is_user = 1;
     }
 }
 
