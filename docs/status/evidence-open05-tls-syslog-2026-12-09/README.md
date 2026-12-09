@@ -60,7 +60,7 @@ JOBS=4 bash tools/logd_tls_e2e.sh /tmp/hepu_logd_tls_e2e
 
 ## 关键证据
 
-- `raw/logd-tls-e2e.out`：脚本标准输出，末行 `LOGD-TLS-E2E: PASS`。
+- `raw/logd-tls-e2e.out`：脚本标准输出；第 11 行 `LOGD-TLS-E2E: PASS`，其后为服务端收到的报文清单。
 - `raw/serial.log`：QEMU 串口；含 `cipher=0x9c`、`已从 /cfg/tls-ca.der 装载信任锚 (801 字节)`、
   `证书链信任锚校验通过`、`双向 Finished 校验通过`。
 - `raw/server.log`：宿主 TLS 服务端 16 次 `CONN`/`RECV`。
