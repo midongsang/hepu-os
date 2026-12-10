@@ -1,7 +1,7 @@
 ---
 title: VERSIONING
 status: active
-sys_version: 0.68.0
+sys_version: 0.68.1
 updated: 2026-12-10
 owner: status
 source_of_truth: null
@@ -185,12 +185,20 @@ PS/2 IRQ 增加 `OUTPUT_FULL` 检查（`b4d6df7`），并修 COM1 RX / 探针输
 
 ## 当前版本
 
-**0.68.0**
+**0.68.1**
 - 重要版本：0
 - 默认版本：68
-- bug版本：0
+- bug版本：1
 
 > 版本号以本文件 frontmatter `sys_version` 为唯一事实源。以下为历史迭代记录。
+
+**0.68.1 迭代内容（2026-12-10，16bpp 扫描输出兼容）**
+
+1. **渲染目标与扫描输出解耦**：后台缓冲、静态层、窗口 surface 固定 32bpp XRGB8888 紧排；`present` / `present_region` 经新增 `gfx64_blit_rect32()` 按扫描输出格式写 32bpp / RGB565 / BGR888，只转脏区，光标局部刷新不退化。做法对齐 Linux `simpledrm`（内部 XRGB8888 + pageflip 转换）与 `fbdev`（用 bpp/位域/line_length 描述模式）。
+2. **去掉 32bpp 全局门禁**：`put_pixel` / `get_pixel` / `fill_rect` / blend / 后台快照恢复 / 清屏 / 早期文本 `efb_draw_char` / `display_mirror` 全部按目标格式分支；`gfx64_pack_rgb565` 为标准 RGB565（d[15:11]=R、d[10:5]=G、d[4:0]=B），读回按高位复制补齐。
+3. **契约说真话**：`fb_desc_t` 的 `pitch` / `bpp` / `format` 明确描述扫描输出，新增 `FB_FORMAT_RGB565=2`、`FB_FORMAT_BGR888=3` 与 `FB_DESC_FLAG_ACQUIRE_32BPP`（`SYS_FB_ACQUIRE` 拿到的仍是 32bpp 后台）；结构仍 7 字段 / 32 字节，ABI 不变。
+4. **验证**：后端自检覆盖 16/24/32，比较"显存原生字节"与"后台按扫描格式打包的期望字节"，并校验 mirror 与后台逐字节一致。QEMU 6.2 `cirrus` 1024×768×16 走完锁屏→登录→完整桌面；`std` 1920×1080×32 与 `adb77ff` 基线同 RTC 逐像素 `diff bbox=None`；`gate.sh` 8/8 PASS，`check_docs` 0 error。证据 `docs/status/evidence-m69-16bpp-2026-12-10/`。
+5. **边界**：24bpp 转换代码已落地但 QEMU 无 24bpp 模式可实测；`font64_draw_char()` 点阵兜底仍按 32bpp；Limbo 真机未实测，其 `CPU n270` 为 32 位无 long mode，需改 `qemu64` 等 x86_64 模型；多分辨率 / EDID 策略归 M70。
 
 **0.68.0 迭代内容（2026-12-10，桌面与系统管理批次）**
 
@@ -1082,6 +1090,7 @@ ext2_disk_uefi.img           # 数据盘（版本无关）
 
 | 版本 | 日期 | 类型 | 内容 |
 |---|---|---|---|
+| 0.68.1 | 2026-12-10 | patch（兼容修复） | 16bpp 扫描输出黑屏：渲染目标与扫描输出解耦，后台固定 32bpp，present 按 RGB565/BGR888 转换且只转脏区；`fb_desc_t` 格式语义修正 + `FB_DESC_FLAG_ACQUIRE_32BPP`；自检覆盖 16/24/32；cirrus 1024x768x16 进桌面，std 与基线 0 差异，gate 8/8 |
 | 0.68.0 | 2026-12-10 | minor（批次发布） | M66 稳定化 + M67 服务与存储 + M68 桌面与系统管理：任务管理器行选择/结束任务、Files F9、Settings 单实例、Calculator/Notes/About、壁纸 Crossfade、任务管理器中文化、IPC 邮箱、fsck 安全修复、图形登录账户切换、安装器保留 /cfg；32/64 全量门禁 PASS |
 | 0.65.1 | 2026-12-09 | patch（数据丢失热修复） | SWAP-01：IDE PIO 首扇区静默写丢导致 swap 整页数据损坏；修 `ide_wait_idle`/400ns/2 扇区拆单扇区；同时修 COM1 RX、PS/2 键盘的 SMP2 输入竞态与门禁假失败。Legacy 10/10、UEFI 3/3、32/64 gate PASS |
 | 0.65.0 | 2026-12-09 | minor（普通功能发布） | 64 位 logd 接入 TLS1.2 远程 syslog：新增 `SYS_SYSLOG_TLS_SEND(242)`、`tls` 配置、IP SAN/CN 证书校验与 `/cfg/tls-ca.der` 信任锚；QEMU + 宿主 TLS 服务端 E2E 与 64 位门禁通过，32 位保持 UDP/TCP |
