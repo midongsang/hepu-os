@@ -46,12 +46,20 @@ typedef struct fb_desc {
     uint64_t phys;     /* 帧缓冲物理基址（可映射） */
     uint32_t width;    /* 像素宽 */
     uint32_t height;   /* 像素高 */
-    uint32_t pitch;    /* 每扫描行字节数 */
-    uint32_t bpp;      /* 每像素位数 */
-    uint32_t format;   /* 1 = BGRX8888（当前唯一格式） */
-    uint32_t flags;    /* bit0: 后台缓冲可用 */
+    uint32_t pitch;    /* 扫描输出每行字节数 */
+    uint32_t bpp;      /* 扫描输出每像素位数 */
+    uint32_t format;   /* 扫描输出像素格式，取值见 FB_FORMAT_* */
+    uint32_t flags;    /* bit0: 后台缓冲可用; bit1: ACQUIRE 得到 32bpp XRGB 紧排缓冲 */
 } fb_desc_t;
 
 #define FB_DESC_FLAG_DOUBLE_BUFFERED 0x1u
+/* 双缓冲且扫描输出不是 32bpp 时, SYS_FB_ACQUIRE 交给调用方的是后台缓冲:
+ * 固定 32bpp XRGB8888、行宽 width*4。这个 flag 让用户态不必把
+ * 扫描输出的 bpp/pitch 误当成可写缓冲的格式。 */
+#define FB_DESC_FLAG_ACQUIRE_32BPP   0x2u
+
+#define FB_FORMAT_BGRX8888 1u
+#define FB_FORMAT_RGB565   2u
+#define FB_FORMAT_BGR888   3u
 
 #endif /* HEPU_DISPLAY_BACKEND_COMMON_H */

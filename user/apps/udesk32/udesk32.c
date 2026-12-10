@@ -22,6 +22,8 @@ typedef struct {
     uint64_t phys;
     uint32_t width, height, pitch, bpp, format, flags;
 } hepu_fb_desc_t;
+#define HEPU_FB_FLAG_DOUBLE_BUFFERED 0x1u
+#define HEPU_FB_FLAG_ACQUIRE_32BPP    0x2u
 #define hepu_input_event_t input_uapi_event_t
 #define HEPU_INPUT_KEY     INPUT_UAPI_KEY
 #define HEPU_INPUT_MOUSE   INPUT_UAPI_MOUSE
@@ -258,15 +260,21 @@ int main(int argc, char **argv)
         hepu_print("[UDESK] FAIL fb_desc\n");
         return 1;
     }
-    if (!desc.phys || !desc.width || !desc.height || desc.bpp != 32 ||
-        desc.pitch < desc.width * 4) {
+    /* ACQUIRE 返回的缓冲格式:
+     *   双缓冲 -> 后台 32bpp XRGB 紧排(width*4), 由 flag 明示;
+     *   单缓冲 -> 直接写 LFB, 必须自己就是 32bpp。
+     * 不能再用扫描输出的 bpp 卡双缓冲 —— 16bpp 屏下后台仍是 32bpp。 */
+    int acquire_32 = (desc.flags & HEPU_FB_FLAG_DOUBLE_BUFFERED) &&
+                     (desc.flags & HEPU_FB_FLAG_ACQUIRE_32BPP);
+    if (!desc.phys || !desc.width || !desc.height ||
+        !(acquire_32 || (desc.bpp == 32 && desc.pitch >= desc.width * 4))) {
         hepu_print("[UDESK] FAIL fb_desc contract\n");
         return 1;
     }
 
     g_w = desc.width;
     g_h = desc.height;
-    g_stride = desc.pitch / 4;
+    g_stride = acquire_32 ? desc.width : desc.pitch / 4;
 
     char *msg = "[UDESK] fb_desc ok\n";
     hepu_print(msg);

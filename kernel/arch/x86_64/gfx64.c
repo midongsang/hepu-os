@@ -117,9 +117,75 @@ static __attribute__((unused)) uint8_t *gfx64_cur_buf(void)
     if (g_rt_buf) return g_rt_buf;
     return gfx_target ? gfx_target : front_buffer;
 }
+
+/* 渲染目标格式(V0.69 P1):
+ *   前台 = 引导器/固件给的**扫描输出格式**(可能是 16/24/32bpp);
+ *   后台缓冲、窗口 surface、静态层背景 = 合成层的**32bpp XRGB8888**。
+ * 这两件事过去都被 gfx_bpp/gfx_pitch 一个全局变量代替, 所以 16bpp 屏下
+ * 桌面会拿 16bpp 的 pitch 往 32bpp 的后台缓冲写。这里把"当前目标"的格式
+ * 单独判出来, 所有叶子原语只认目标, 不再直接认屏幕。
+ *
+ * gfx_target 非前台时, 现有调用方只有后台缓冲和 OOBE 传入的后台缓冲,
+ * 都是 width*4 紧排的 32bpp; 若将来接 24bpp 离屏 RT, 应改为显式目标描述。 */
+static int gfx64_target_is_front(void)
+{
+    return (!gfx_target || gfx_target == front_buffer);
+}
+static int gfx64_target_bpp(void)
+{
+    if (g_rt_buf) return 32;
+    if (!gfx64_target_is_front()) return 32;
+    return gfx_bpp;
+}
+static int gfx64_target_pitch_bytes(void)
+{
+    if (g_rt_buf) return g_rt_w * 4;
+    if (!gfx64_target_is_front()) return (int)gfx_width * 4;
+    return (int)gfx_pitch;
+}
 static int gfx64_cur_pitch32(void)
 {
-    return g_rt_buf ? g_rt_w : (int)(gfx_pitch / 4);
+    if (g_rt_buf) return g_rt_w;
+    return gfx64_target_pitch_bytes() / 4;
+}
+
+/* 32bpp XRGB8888 -> 扫描输出像素。16bpp 用标准 RGB565:
+ * d[15:11]=R, d[10:5]=G, d[4:0]=B; 24bpp 按字节 B,G,R 存放。 */
+static uint16_t gfx64_pack_rgb565(uint32_t c)
+{
+    uint16_t r = (uint16_t)((c >> 16) & 0xFF);
+    uint16_t g = (uint16_t)((c >> 8) & 0xFF);
+    uint16_t b = (uint16_t)(c & 0xFF);
+    return (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+}
+static void gfx64_store_pixel(uint8_t *p, int bpp, uint32_t color)
+{
+    if (bpp == 32) {
+        *(uint32_t *)p = color;
+    } else if (bpp == 24) {
+        p[0] = (uint8_t)(color & 0xFF);
+        p[1] = (uint8_t)((color >> 8) & 0xFF);
+        p[2] = (uint8_t)((color >> 16) & 0xFF);
+    } else if (bpp == 16) {
+        *(uint16_t *)p = gfx64_pack_rgb565(color);
+    }
+}
+static uint32_t gfx64_load_pixel(const uint8_t *p, int bpp)
+{
+    if (bpp == 32) return *(const uint32_t *)p;
+    if (bpp == 24) return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16);
+    if (bpp == 16) {
+        uint16_t v = *(const uint16_t *)p;
+        uint32_t r = (uint32_t)(v >> 11) & 0x1F;
+        uint32_t g = (uint32_t)(v >> 5) & 0x3F;
+        uint32_t b = (uint32_t)v & 0x1F;
+        /* 5/6/5 -> 8/8/8, 用高位复制补齐低 bits, 白仍是 0xFF。 */
+        r = (r << 3) | (r >> 2);
+        g = (g << 2) | (g >> 4);
+        b = (b << 3) | (b >> 2);
+        return (r << 16) | (g << 8) | b;
+    }
+    return 0;
 }
 
 int gfx64_clip_active(void) { return g_clip_on; }
@@ -289,6 +355,52 @@ static uint32_t gfx_hash_rows(uint8_t *buf, uint32_t pitch, uint32_t rows, uint3
     return h;
 }
 
+/* 扫描输出原生字节 hash。32bpp 时与 gfx_hash_rows 同域；16/24bpp 用于
+ * 和后台 32bpp 经过 scanout 转换后的期望字节比较。 */
+static uint32_t gfx_hash_native(uint8_t *buf, uint32_t pitch, uint32_t rows,
+                                uint32_t w, int bpp)
+{
+    uint32_t h = 2166136261u;
+    uint32_t rb = (uint32_t)bpp / 8u;
+    for (uint32_t y = 0; y < rows; y++) {
+        uint8_t *r = buf + (uint64_t)y * pitch;
+        for (uint32_t i = 0; i < w * rb; i++) {
+            h ^= r[i];
+            h *= 16777619u;
+        }
+    }
+    return h;
+}
+
+/* 把后台 32bpp XRGB 按扫描输出格式打包后算 hash，作为 lfb 读回的期望值。
+ * 16bpp 走 RGB565；24bpp 走 BGR 字节序。 */
+static uint32_t gfx_hash_packed(uint8_t *back, uint32_t rows, uint32_t w, int bpp)
+{
+    uint32_t h = 2166136261u;
+    for (uint32_t y = 0; y < rows; y++) {
+        uint32_t *r = (uint32_t *)back + (uint64_t)y * w;
+        for (uint32_t x = 0; x < w; x++) {
+            uint32_t c = r[x];
+            if (bpp == 16) {
+                uint16_t v = gfx64_pack_rgb565(c);
+                h ^= (uint8_t)(v & 0xFFu); h *= 16777619u;
+                h ^= (uint8_t)(v >> 8);    h *= 16777619u;
+            } else if (bpp == 24) {
+                uint32_t b = c & 0xFFu, g = (c >> 8) & 0xFFu, rr = (c >> 16) & 0xFFu;
+                h ^= (uint8_t)b;  h *= 16777619u;
+                h ^= (uint8_t)g;  h *= 16777619u;
+                h ^= (uint8_t)rr; h *= 16777619u;
+            } else {
+                h ^= (uint8_t)(c & 0xFFu);         h *= 16777619u;
+                h ^= (uint8_t)((c >> 8) & 0xFFu);  h *= 16777619u;
+                h ^= (uint8_t)((c >> 16) & 0xFFu); h *= 16777619u;
+                h ^= (uint8_t)((c >> 24) & 0xFFu); h *= 16777619u;
+            }
+        }
+    }
+    return h;
+}
+
 int gfx64_display_backend_selftest(void)
 {
     extern const display_backend_t display_mirror_backend;
@@ -311,7 +423,7 @@ int gfx64_display_backend_selftest(void)
         vga_puts("[GFXDB] skip: back buffer alloc failed\n");
         return -1;
     }
-    if (gfx_bpp != 32 || !gfx_pitch) {
+    if ((gfx_bpp != 16 && gfx_bpp != 24 && gfx_bpp != 32) || !gfx_pitch) {
         vga_puts("[GFXDB] skip: bpp=");
         vga_put_hex(gfx_bpp);
         vga_puts(" pitch=");
@@ -321,37 +433,45 @@ int gfx64_display_backend_selftest(void)
     }
 
     uint32_t rows = (gfx_height < 64u) ? gfx_height : 64u;
-    /* 可复现图案: 每行同色、行间递变 */
-    uint32_t sp = gfx_pitch / 4u;
+    /* 可复现图案: 每行同色、行间递变。后台永远是 32bpp、行宽 width
+     * 个像素，不能用扫描输出 pitch/4 当行距（16bpp 下会错行）。 */
+    uint32_t sp = gfx_width;
     for (uint32_t y = 0; y < rows; y++) {
         uint32_t c = 0x00112233u + y * 0x01010101u;
         uint32_t *row = (uint32_t *)back_buffer + (uint64_t)y * sp;
         for (uint32_t x = 0; x < gfx_width; x++) row[x] = c;
     }
 
-    /* ① lfb 提交, 从显存读回 */
+    /* ① lfb 提交, 从显存读回原生字节 */
     gfx64_set_display_backend(&lfb_backend);
     gfx64_present();
-    uint32_t h_lfb = gfx_hash_rows(front_buffer, gfx_pitch, rows, gfx_width);
+    uint32_t h_lfb = gfx_hash_native(front_buffer, gfx_pitch, rows, gfx_width, gfx_bpp);
+    uint32_t h_exp = gfx_hash_packed(back_buffer, rows, gfx_width, gfx_bpp);
 
-    /* ② mirror 提交, 从镜像缓冲读回 */
+    /* ② mirror 提交, 从 32bpp RAM 镜像读回；镜像必须与后台逐字节一致 */
     gfx64_set_display_backend(&display_mirror_backend);
     uint8_t *mb = display_mirror_buffer();
     if (!mb) { gfx64_set_display_backend(&lfb_backend); return -2; }
     gfx64_present();
-    uint32_t h_mir = gfx_hash_rows(mb, gfx_pitch, rows, gfx_width);
+    uint32_t h_mir = gfx_hash_rows(mb, gfx_width * 4u, rows, gfx_width);
+    uint32_t h_back = gfx_hash_rows(back_buffer, gfx_width * 4u, rows, gfx_width);
 
     /* 切回现役后端 */
     gfx64_set_display_backend(&lfb_backend);
 
+    int ok = (h_mir == h_back) && (h_lfb == h_exp);
     vga_puts("[GFXDB] backend equivalence ");
-    vga_puts(h_lfb == h_mir ? "PASS" : "FAIL");
+    vga_puts(ok ? "PASS" : "FAIL");
+    vga_puts(" bpp=");
+    vga_put_hex(gfx_bpp);
     vga_puts(" lfb=");
     vga_put_hex(h_lfb);
+    vga_puts(" exp=");
+    vga_put_hex(h_exp);
     vga_puts(" mirror=");
     vga_put_hex(h_mir);
     vga_puts("\n");
-    return (h_lfb == h_mir) ? 0 : -3;
+    return ok ? 0 : -3;
 }
 
 void gfx64_present(void)
@@ -372,8 +492,9 @@ void gfx64_present(void)
 int gfx64_back_snapshot(void *dst, int x, int y, int w, int h)
 {
     if (!back_buffer || !dst || w <= 0 || h <= 0) return 0;
-    if (gfx_bpp != 32) return 0;
-    int pitch32 = gfx_pitch / 4;
+    /* 后台缓冲固定 32bpp、width*4 紧排, 与扫描输出 bpp 无关。
+     * 旧实现用 gfx_pitch/4 且非 32bpp 直接 return, 16bpp 下拖动快照会被禁用。 */
+    int pitch32 = (int)gfx_width;
     int x0 = x, y0 = y, x1 = x + w, y1 = y + h;
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
@@ -393,9 +514,8 @@ int gfx64_back_snapshot(void *dst, int x, int y, int w, int h)
 int gfx64_back_restore(void *src, int x, int y, int w, int h)
 {
     if (!back_buffer || !src || w <= 0 || h <= 0) return 0;
-    if (gfx_bpp != 32) return 0;
     uint64_t gfx_f = spinlock_lock_irqsave(&g_gfx_lock);
-    int pitch32 = gfx_pitch / 4;
+    int pitch32 = (int)gfx_width;
     int x0 = x, y0 = y, x1 = x + w, y1 = y + h;
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
@@ -508,12 +628,15 @@ void gfx64_fill_round_rect_argb(void *buf, int bw, int bh,
  * 像素格式与 gfx64 内部一致: 内存 32 位值为 0xAARRGGBB(小端下即 B,G,R,A 字节序)。 */
 void gfx64_blend_image(void *src, int sw, int sh, int dx, int dy, int opacity)
 {
-    if (!gfx_initialized || !src || sw <= 0 || sh <= 0 || gfx_bpp != 32) return;
+    /* 源图固定 ARGB8888; 目标必须是 32bpp 合成缓冲(后台/surface)。
+     * 16bpp 只影响扫描输出, 不应在这里按 gfx_bpp 提前退出 —— 这正是
+     * 过去 cirrus 1024x768x16 下窗口 surface 完全不合成的原因。 */
+    if (!gfx_initialized || !src || sw <= 0 || sh <= 0 || gfx64_target_bpp() != 32) return;
     if (opacity <= 0) return;
     uint8_t *dstb = gfx_target ? gfx_target : front_buffer;
     uint32_t *s32 = (uint32_t *)src;
     uint32_t *d32 = (uint32_t *)dstb;
-    int pitch32 = gfx_pitch / 4;
+    int pitch32 = gfx64_target_pitch_bytes() / 4;
 
     for (int j = 0; j < sh; j++) {
         int ty = dy + j;
@@ -554,7 +677,7 @@ void gfx64_blend_image(void *src, int sw, int sh, int dx, int dy, int opacity)
 void gfx64_blend_image_sub(void *src, int sw, int sh, int sx, int sy,
                            int w, int h, int dx, int dy, int opacity)
 {
-    if (!gfx_initialized || !src || sw <= 0 || sh <= 0 || gfx_bpp != 32) return;
+    if (!gfx_initialized || !src || sw <= 0 || sh <= 0 || gfx64_target_bpp() != 32) return;
     if (opacity <= 0 || w <= 0 || h <= 0) return;
     if (sx < 0 || sy < 0 || sx >= sw || sy >= sh) return;
     if (w + sx > sw) w = sw - sx;
@@ -562,7 +685,7 @@ void gfx64_blend_image_sub(void *src, int sw, int sh, int sx, int sy,
     uint8_t *dstb = gfx_target ? gfx_target : front_buffer;
     uint32_t *s32 = (uint32_t *)src;
     uint32_t *d32 = (uint32_t *)dstb;
-    int pitch32 = gfx_pitch / 4;
+    int pitch32 = gfx64_target_pitch_bytes() / 4;
     for (int j = 0; j < h; j++) {
         int ty = dy + j;
         if (ty < 0 || (uint32_t)ty >= gfx_height) continue;
@@ -593,55 +716,56 @@ void gfx64_blend_image_sub(void *src, int sw, int sh, int sx, int sy,
 /* 复制背景缓冲区域到帧缓冲（整行64位复制，分层渲染用） */
 extern void *memcpy(void *dst, const void *src, size_t n);
 
-void gfx64_blit_to(uint8_t *dstfb, uint8_t *bg, int x, int y, int w, int h)
+/* 32bpp XRGB 源 -> 任意扫描输出 bpp。源/目标 pitch 分开传:
+ *   源(后台缓冲/背景缓冲)固定 width*4 紧排;
+ *   目标(前台 LFB)按引导器给的 gfx_pitch, 可能是 16/24/32bpp。
+ * 旧实现两者都套 gfx_pitch, 16bpp 时既没有分支, 24bpp 还会按 3 字节步长
+ * 移动 32bpp 源指针 —— 这里一并纠正。 */
+static void gfx64_blit_rect32(uint8_t *dst, int dst_pitch, int dst_bpp,
+                             uint8_t *src, int src_pitch,
+                             int x, int y, int w, int h)
 {
-    if (!gfx_initialized || !bg || !dstfb) return;
     int x0 = x, y0 = y, x1 = x + w, y1 = y + h;
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
     if ((uint32_t)x1 > gfx_width) x1 = (int)gfx_width;
     if ((uint32_t)y1 > gfx_height) y1 = (int)gfx_height;
     if (x0 >= x1 || y0 >= y1) return;
-    if (gfx_bpp == 32) {
-        /* x0 为偶数像素时整行按 64 位复制；奇数像素回退 32 位 */
-        if ((x0 & 1) == 0) {
-            /* P0 PERF: 整行副本交给编译器做 memcpy —— gcc 在这里会展开成
-             * rep movsq / SSE 16B 批量, 比逐元素 64 位赋值少一半以上的循环开销。
-             * 行内仍按 64 位边界对齐(x0 偶数), 尾部单像素照旧单独处理。 */
-            int n = (x1 - x0);
-            size_t row_bytes = (size_t)n * 4u;
-            for (int j = y0; j < y1; j++) {
-                memcpy((uint8_t *)dstfb + (size_t)j * gfx_pitch + (size_t)x0 * 4u,
-                       (uint8_t *)bg      + (size_t)j * gfx_pitch + (size_t)x0 * 4u,
-                       row_bytes);
-                if (n & 1) {
-                    uint32_t *ds = (uint32_t *)dstfb;
-                    uint32_t *ss = (uint32_t *)bg;
-                    int pitch32 = gfx_pitch / 4;
-                    ds[j * pitch32 + x0 + n - 1] = ss[j * pitch32 + x0 + n - 1];
-                }
+
+    int n = x1 - x0;
+    for (int j = y0; j < y1; j++) {
+        const uint8_t *srow = src + (size_t)j * src_pitch + (size_t)x0 * 4u;
+        uint8_t *drow = dst + (size_t)j * dst_pitch + (size_t)x0 * (dst_bpp / 8);
+        if (dst_bpp == 32) {
+            memcpy(drow, srow, (size_t)n * 4u);
+        } else if (dst_bpp == 16) {
+            uint16_t *d = (uint16_t *)drow;
+            const uint32_t *s = (const uint32_t *)srow;
+            for (int i = 0; i < n; i++) d[i] = gfx64_pack_rgb565(s[i]);
+        } else if (dst_bpp == 24) {
+            uint8_t *d = drow;
+            const uint32_t *s = (const uint32_t *)srow;
+            for (int i = 0; i < n; i++) {
+                uint32_t c = s[i];
+                d[0] = (uint8_t)(c & 0xFF);
+                d[1] = (uint8_t)((c >> 8) & 0xFF);
+                d[2] = (uint8_t)((c >> 16) & 0xFF);
+                d += 3;
             }
-        } else {
-            uint32_t *ds = (uint32_t *)dstfb;
-            uint32_t *ss = (uint32_t *)bg;
-            int pitch32 = gfx_pitch / 4;
-            for (int j = y0; j < y1; j++) {
-                int n = (x1 - x0);
-                uint32_t *srow = ss + j * pitch32 + x0;
-                uint32_t *drow = ds + j * pitch32 + x0;
-                for (int i = 0; i < n; i++) drow[i] = srow[i];
-            }
-        }
-    } else if (gfx_bpp == 24) {
-        uint8_t *dst = dstfb;
-        uint8_t *src = bg;
-        for (int j = y0; j < y1; j++) {
-            int n = (x1 - x0) * 3;
-            uint8_t *srow = src + j * gfx_pitch + x0 * 3;
-            uint8_t *drow = dst + j * gfx_pitch + x0 * 3;
-            for (int i = 0; i < n; i++) drow[i] = srow[i];
         }
     }
+}
+
+void gfx64_blit_to(uint8_t *dstfb, uint8_t *bg, int x, int y, int w, int h)
+{
+    if (!gfx_initialized || !bg || !dstfb) return;
+    /* 目标识别: 前台用扫描输出格式, 其余(后台/静态层)是 32bpp 紧排。
+     * 源始终是 32bpp 后台/背景缓冲, pitch = width*4。 */
+    int dst_is_front = (dstfb == front_buffer);
+    int dst_bpp = dst_is_front ? gfx_bpp : 32;
+    int dst_pitch = dst_is_front ? (int)gfx_pitch : (int)gfx_width * 4;
+    int src_pitch = (int)gfx_width * 4;
+    gfx64_blit_rect32(dstfb, dst_pitch, dst_bpp, bg, src_pitch, x, y, w, h);
 }
 
 /* 兼容旧调用点：目标取当前渲染目标 */
@@ -831,24 +955,15 @@ void gfx64_put_pixel(int x, int y, uint32_t color)
         x -= g_rt_ox;
         y -= g_rt_oy;
         if (x < 0 || y < 0 || x >= g_rt_w || y >= g_rt_h) return;
-        /* surface 内一律写不透明(alpha=255): 透明只由"圆角外的空白"承担,
-         * 这里若把高字节留 0, 合成时整块会被当透明而消失。 */
-        if (gfx_bpp == 32)
-            ((uint32_t *)g_rt_buf)[y * gfx64_cur_pitch32() + x] = 0xFF000000u | (color & 0x00FFFFFFu);
+        /* surface 一律 32bpp XRGB8888; 透明只由圆角外的空白承担, 这里写不透明,
+         * 否则合成时整块会被当透明而消失。 */
+        ((uint32_t *)g_rt_buf)[y * gfx64_cur_pitch32() + x] = 0xFF000000u | (color & 0x00FFFFFFu);
         return;
     }
     if (x < 0 || y < 0 || (uint32_t)x >= gfx_width || (uint32_t)y >= gfx_height) return;
     uint8_t *dst = gfx_target ? gfx_target : front_buffer;
-
-    if (gfx_bpp == 32) {
-        uint32_t *p = (uint32_t *)(dst + y * gfx_pitch + x * 4);
-        *p = color;
-    } else if (gfx_bpp == 24) {
-        uint8_t *p = dst + y * gfx_pitch + x * 3;
-        p[0] = color & 0xFF;
-        p[1] = (color >> 8) & 0xFF;
-        p[2] = (color >> 16) & 0xFF;
-    }
+    gfx64_store_pixel(dst + (size_t)y * gfx64_target_pitch_bytes() + (size_t)x * (gfx64_target_bpp() / 8),
+                      gfx64_target_bpp(), color);
 }
 
 /* 读取像素（当前渲染目标） */
@@ -864,14 +979,8 @@ uint32_t gfx64_get_pixel(int x, int y)
     }
     if (x < 0 || y < 0 || (uint32_t)x >= gfx_width || (uint32_t)y >= gfx_height) return 0;
     uint8_t *dst = gfx_target ? gfx_target : front_buffer;
-    if (gfx_bpp == 32) {
-        uint32_t *p = (uint32_t *)(dst + y * gfx_pitch + x * 4);
-        return *p;
-    } else if (gfx_bpp == 24) {
-        uint8_t *p = dst + y * gfx_pitch + x * 3;
-        return p[0] | (p[1] << 8) | (p[2] << 16);
-    }
-    return 0;
+    int bpp = gfx64_target_bpp();
+    return gfx64_load_pixel(dst + (size_t)y * gfx64_target_pitch_bytes() + (size_t)x * (bpp / 8), bpp);
 }
 
 /* 填充矩形（整行填充，避免逐像素函数调用开销；V0.13.3 渲染加速） */
@@ -911,24 +1020,32 @@ void gfx64_fill_rect(int x, int y, int w, int h, uint32_t color)
         return;
     }
     uint8_t *dst = gfx_target ? gfx_target : front_buffer;
+    int bpp = gfx64_target_bpp();
+    int pitch = gfx64_target_pitch_bytes();
 
-    if (gfx_bpp == 32) {
+    if (bpp == 32) {
         uint32_t *base = (uint32_t *)dst;
-        int pitch32 = gfx_pitch / 4;
+        int pitch32 = pitch / 4;
         for (int j = y0; j < y1; j++) {
             uint32_t *row = base + j * pitch32 + x0;
             uint32_t *end = row + (x1 - x0);
             while (row < end) *row++ = color;
         }
-    } else if (gfx_bpp == 24) {
+    } else if (bpp == 24) {
         uint8_t *base = dst;
         uint8_t r = color & 0xFF, g = (color >> 8) & 0xFF, b = (color >> 16) & 0xFF;
         for (int j = y0; j < y1; j++) {
-            uint8_t *row = base + j * gfx_pitch + x0 * 3;
+            uint8_t *row = base + (size_t)j * pitch + (size_t)x0 * 3;
             for (int i = x0; i < x1; i++) {
                 row[0] = r; row[1] = g; row[2] = b;
                 row += 3;
             }
+        }
+    } else if (bpp == 16) {
+        uint16_t v = gfx64_pack_rgb565(color);
+        for (int j = y0; j < y1; j++) {
+            uint16_t *row = (uint16_t *)(dst + (size_t)j * pitch + (size_t)x0 * 2);
+            for (int i = x0; i < x1; i++) *row++ = v;
         }
     }
 }
@@ -1361,22 +1478,39 @@ void gfx64_clear(uint32_t color)
 }
 
 /* P2: 分辨率切换后前后台两块缓冲都按各自旧内容残留，必须先整屏清掉。
- * 后台缓冲按新 pitch 清，前台 LFB 也清；调用方随后整帧重绘。 */
+ * 后台固定 32bpp/width*4; 前台按扫描输出 bpp 和真实 pitch 清。
+ * 16bpp 下不能再用 gfx_pitch/4 当后台行宽, 否则清错行。 */
 void gfx64_clear_all(uint32_t color)
 {
-    if (!gfx_initialized || gfx_bpp != 32) return;
+    if (!gfx_initialized) return;
     uint32_t solid = 0xFF000000u | (color & 0x00FFFFFFu);
-    int pitch32 = (int)(gfx_pitch / 4);
     gfx64_clip_disable();
     if (back_buffer) {
         uint32_t *b = (uint32_t *)back_buffer;
-        for (int y = 0; y < (int)gfx_height; y++)
-            for (int x = 0; x < (int)gfx_width; x++) b[y * pitch32 + x] = solid;
+        for (int y = 0; y < (int)gfx_height; y++) {
+            uint32_t *row = b + (size_t)y * gfx_width;
+            for (int x = 0; x < (int)gfx_width; x++) row[x] = solid;
+        }
     }
     if (front_buffer) {
-        uint32_t *f = (uint32_t *)front_buffer;
-        for (int y = 0; y < (int)gfx_height; y++)
-            for (int x = 0; x < (int)gfx_width; x++) f[y * pitch32 + x] = solid;
+        int bpp = gfx_bpp;
+        for (int y = 0; y < (int)gfx_height; y++) {
+            uint8_t *row = front_buffer + (size_t)y * gfx_pitch;
+            if (bpp == 32) {
+                uint32_t *p = (uint32_t *)row;
+                for (int x = 0; x < (int)gfx_width; x++) p[x] = solid;
+            } else if (bpp == 24) {
+                for (int x = 0; x < (int)gfx_width; x++) {
+                    row[x * 3] = (uint8_t)(color & 0xFF);
+                    row[x * 3 + 1] = (uint8_t)((color >> 8) & 0xFF);
+                    row[x * 3 + 2] = (uint8_t)((color >> 16) & 0xFF);
+                }
+            } else if (bpp == 16) {
+                uint16_t v = gfx64_pack_rgb565(color);
+                uint16_t *p = (uint16_t *)row;
+                for (int x = 0; x < (int)gfx_width; x++) p[x] = v;
+            }
+        }
     }
 }
 
@@ -1610,8 +1744,17 @@ const fb_desc_t *gfx64_fb_desc(void)
     g_fb_desc.height = (uint32_t)gfx_height;
     g_fb_desc.pitch  = (uint32_t)gfx_pitch;
     g_fb_desc.bpp    = (uint32_t)gfx_bpp;
-    g_fb_desc.format = 1;  /* BGRX8888 */
-    g_fb_desc.flags  = back_buffer ? FB_DESC_FLAG_DOUBLE_BUFFERED : 0;
+    g_fb_desc.format = (gfx_bpp == 32) ? FB_FORMAT_BGRX8888
+                     : (gfx_bpp == 16) ? FB_FORMAT_RGB565
+                     : (gfx_bpp == 24) ? FB_FORMAT_BGR888 : 0u;
+    g_fb_desc.flags  = 0;
+    if (back_buffer) {
+        g_fb_desc.flags |= FB_DESC_FLAG_DOUBLE_BUFFERED;
+        /* 双缓冲时 ACQUIRE/FLIP 操作的是后台缓冲, 它始终 32bpp 紧排。
+         * 扫描输出 16bpp 时把这个事实显式告诉用户态, 避免拿 pitch=width*2
+         * 去写 width*4 的后台缓冲。 */
+        g_fb_desc.flags |= FB_DESC_FLAG_ACQUIRE_32BPP;
+    }
     return &g_fb_desc;
 }
 

@@ -71,6 +71,22 @@ map 只落了**信息面**——`fb_desc_t` + `SYS_FB_DESC(229)` 让用户态能
 而且"前台所有权"没定义——此刻 `flags` 常为 0（双缓冲是桌面起来后才 lazy 分配的）。
 所以"合成搬到 ring3"还差一步，别把它当已完成。
 
+**2026-12-10 M69 补记（扫描输出色深与渲染目标解耦）**：Limbo/`cirrus` 只提供
+1024×768×16bpp，原实现把 `gfx_bpp==32` 当成全局前提，导致桌面已初始化但不提交。
+现在按 Linux `simpledrm/fbdev` 的通用做法拆开两件事：
+
+- **渲染目标固定 32bpp XRGB8888**：后台缓冲、窗口 surface、静态层都按 `width*4`
+  紧排；非前台 `gfx_target` 不再读扫描输出 pitch。
+- **扫描输出按 `gfx_bpp` 转换**：`present`/`present_region` 在 `gfx64_blit_rect32()`
+  里写 32bpp、RGB565（16bpp）或 BGR888（24bpp）；只转脏区，保留光标局部刷新。
+- **契约如实描述**：`fb_desc_t` 的 `pitch/bpp/format` 描述扫描输出；
+  `FB_DESC_FLAG_ACQUIRE_32BPP` 明示 `SYS_FB_ACQUIRE` 拿到的是 32bpp 后台。
+  结构仍是 7 字段/32 字节，ABI 未变。
+- **自检不再跳过 16bpp**：`gfx64_display_backend_selftest()` 在 16/24bpp 下
+  比较 lfb 原生字节与后台按扫描格式打包的期望字节，同时校验 mirror 与后台逐字节一致。
+  实测 `cirrus` 1024×768×16：`PASS bpp=0x10 lfb=0x37B19DC5 exp=0x37B19DC5`；
+  `std` 1920×1080×32：`PASS bpp=0x20 lfb=exp=mirror=0xEB919DC5`。
+
 ## 1.3 现在生效的机制（含生效前提）
 
 | 机制 | 生效条件 | 生效范围 | 不生效时 |

@@ -117,7 +117,9 @@ uint32_t sys_fb_desc(uint32_t user_buf, uint32_t unused1,
     d.height = (uint32_t)gfx_height;
     d.pitch  = (uint32_t)((gfx_width * gfx_bpp) / 8);
     d.bpp    = (uint32_t)gfx_bpp;
-    d.format = (d.bpp == 32) ? 1u : 0u;
+    d.format = (d.bpp == 32) ? FB_FORMAT_BGRX8888
+             : (d.bpp == 16) ? FB_FORMAT_RGB565
+             : (d.bpp == 24) ? FB_FORMAT_BGR888 : 0u;
     /* 32 位走的是单缓冲直写 LFB, 没有后台缓冲 */
     d.flags  = 0u;
 
