@@ -166,9 +166,16 @@ supersedes: null
    - `Firmware:` 行按 (w,h) 去重（cirrus 上原来印成 `640x480, 640x480, 800x600, 800x600`）；
    - 实测：std 上点 `1280x1024` **不重启**生效（串口 `[DISPLAY] live mode 1920x1080 -> 1280x1024 rc=0`，窗口与 Dock 重排）；cirrus 显示 `Reboot to apply; no runtime switch.`。证据见 `docs/status/evidence-m70-3-settings-2026-12-10/`。
 
+5. **legacy "重启生效" 落地**（`hs_fat32.c`、`hpdesk.c`、`stage2_64.S`）
+   - 无 ESP 时桌面把所选分辨率写 LBA32（`HPDM` + w/h），stage2 下次启动优先试设，
+     失败回落偏好表；
+   - 实测 cirrus：写 `1280x1024` → 重启 → `[M70] req picked=0500x0400x0010`，锁屏 1280×1024；
+   - 锁屏版本号从硬编码 `0.63.0` 改为 `HEPU_OS_VERSION`；
+   - 证据见 `docs/status/evidence-m70-2b-bootreq-2026-12-10/`。
+
 未做（下一步）：
 
-- `HEPBOOT.CFG` 的 `resolution=WxH` / `bpp=` 解析（Legacy 仍忽略，UEFI 已有）；
+- `HEPBOOT.CFG` 的 `resolution=WxH` / `bpp=` 解析（UEFI 已有；legacy 现在走 LBA32，不再依赖该文件）；
 - EDID 读取、`0x6200` 写入、首选 timing 参与选择；
 - `display_mode_set` 后端抽象与 `vbe_pmi`（真机即时切换）；
 - 低分辨率下的 UI scale 档位（当前恒 100%，`EDID` 缺失时不做自动放大）。
