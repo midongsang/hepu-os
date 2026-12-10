@@ -160,9 +160,15 @@ supersedes: null
    - 实测：`std` 桌面 1920×1080，列表 `1920×1080 / 1600×1200 / 1280×1024 / 1152×864`；`cirrus` 桌面 1024×768，无 dispi 所以列表为空。
 3. **门禁**：`tools/gate64.sh` 3 次里 2 次全 PASS（shell UP / shell SMP2 / desktop SMP2），1 次在早期初始化（APIC/NXE 附近）卡住；用已发布 `v0.68.1` 镜像同样跑 4 次，2 次出现同类卡住 → 判定为既有 `GATE-FLAKE-01` 的早期启动变体，与 M70 改动无关。`tools/gate.sh` 的 32 位步骤与布局审计均 PASS。
 
+4. **M70-3 Settings 显示页**（`kernel/shared/desktop/hpdesk.c`、`gfx64.c`）
+   - 分辨率按钮在无运行时后端时改从 `0x6100` 填充并去重（原来末位写死 `2048x1536`）；
+   - 删掉"推荐：需要 EDID（当前未检测到）"，改为 `Current: <w>x<h> <bpp>bpp`（新增 `gfx64_present_bpp()`）；
+   - `Firmware:` 行按 (w,h) 去重（cirrus 上原来印成 `640x480, 640x480, 800x600, 800x600`）；
+   - 实测：std 上点 `1280x1024` **不重启**生效（串口 `[DISPLAY] live mode 1920x1080 -> 1280x1024 rc=0`，窗口与 Dock 重排）；cirrus 显示 `Reboot to apply; no runtime switch.`。证据见 `docs/status/evidence-m70-3-settings-2026-12-10/`。
+
 未做（下一步）：
 
 - `HEPBOOT.CFG` 的 `resolution=WxH` / `bpp=` 解析（Legacy 仍忽略，UEFI 已有）；
 - EDID 读取、`0x6200` 写入、首选 timing 参与选择；
 - `display_mode_set` 后端抽象与 `vbe_pmi`（真机即时切换）；
-- M70-3 Settings 动态按钮与缩放策略、过时文案。
+- 低分辨率下的 UI scale 档位（当前恒 100%，`EDID` 缺失时不做自动放大）。
