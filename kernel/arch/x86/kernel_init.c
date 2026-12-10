@@ -274,6 +274,16 @@ void hepu_sched_init(void)
                 gfx_target_realloc(gfx_width, gfx_height);
             }
             }
+            /* M70-5: 引导期模式（stage2 按 EDID/请求挑的）可能与 dispi 不同。
+             * 这里把"引导模式记录"同步成 dispi 实际设下的模式 ——
+             * 否则 init_sequence 的 gfx_boot_vbe_present() 分支会拿旧引导
+             * 模式再跑一次 vga_gfx_init，把 gfx_* 改回旧分辨率，而硬件
+             * 已经是 1920x1080x32，present 按错 pitch 提交就是整屏条纹。 */
+            {
+                extern void gfx_set_vbe_info(int w, int h, uint8_t *fb, int pitch, int bpp);
+                extern int gfx_out_bpp, gfx_out_pitch;
+                gfx_set_vbe_info(gfx_width, gfx_height, gfx_fb_addr, gfx_out_pitch, gfx_out_bpp);
+            }
             serial_puts(0x3F8, "[GFX] true-color mode applied: ");
             extern void serial_puthex(uint16_t, uint32_t);
             serial_puthex(0x3F8, (uint32_t)gfx_width);

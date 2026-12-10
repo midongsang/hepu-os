@@ -369,13 +369,13 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
         uint32_t bfb = *(volatile uint32_t *)0x6008;
         if (bw >= 640 && bw <= 4096 && bh >= 480 && bh <= 2304 &&
             bp >= bw && bfb >= 0x10000000u && bfb < 0xFF000000u) {
-            if (bb == 32) {
+            if (bb == 16 || bb == 24 || bb == 32) {
                 extern void gfx_set_vbe_info(int w, int h, uint8_t *fb, int pitch, int bpp);
-                gfx_set_vbe_info((int)bw, (int)bh, (uint8_t *)(uintptr_t)bfb, (int)bp, 32);
-                vga_printf("[GFX32] boot mode %dx%dx32 from 0x6000, fb=0x%x\n",
-                           (unsigned)bw, (unsigned)bh, (unsigned)bfb);
+                gfx_set_vbe_info((int)bw, (int)bh, (uint8_t *)(uintptr_t)bfb, (int)bp, (int)bb);
+                vga_printf("[GFX32] boot mode %dx%dx%d from 0x6000, fb=0x%x\n",
+                           (unsigned)bw, (unsigned)bh, (unsigned)bb, (unsigned)bfb);
             } else {
-                vga_printf("[GFX32] boot mode %dx%dx%d ignored (32-bit draws 8/24/32bpp only)\n",
+                vga_printf("[GFX32] boot mode %dx%dx%d ignored (unsupported bpp)\n",
                            (unsigned)bw, (unsigned)bh, (unsigned)bb);
             }
         }

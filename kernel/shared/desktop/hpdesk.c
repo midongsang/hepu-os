@@ -1054,28 +1054,52 @@ static void itoa_hs(int value, char *buf);
 
 /* 显示设置持久化: /display.conf (key=value, 与 config.hsqml 分开写, 互不覆盖) */
 #define HS_DISPLAY_CFG "/display.conf"
-/* 自动档位: 以 1920x1080 为 100% 基准, 按屏高/屏宽推算, 再吸附到 Display 页的四档。
- * 3840x2160 -> 200%, 2560x1440 -> 125%(吸附), 1080p 及以下 -> 100%。 */
+/* M70-5: 引导器写在 0x6200 的 EDID 摘要（stage2 vbe_read_edid）：
+ *   +0 "HEDD" +4 w_mm +6 h_mm +8 pref_w +10 pref_h +12 clk(10kHz) +16 flags */
+int hs_edid_summary(int *wmm, int *hmm, int *pw, int *ph)
+{
+    volatile uint32_t *e = (volatile uint32_t *)0x6200;
+    if (e[0] != 0x44444548u) return 0;
+    uint32_t a = e[1], b = e[2];
+    int W = (int)(a & 0xFFFFu), H = (int)((a >> 16) & 0xFFFFu);
+    int PW = (int)(b & 0xFFFFu), PH = (int)((b >> 16) & 0xFFFFu);
+    if (W < 30 || W > 2000 || H < 30 || H > 2000) return 0;
+    if (PW < 640 || PW > 4096 || PH < 480 || PH > 2304) return 0;
+    if (wmm) *wmm = W;
+    if (hmm) *hmm = H;
+    if (pw) *pw = PW;
+    if (ph) *ph = PH;
+    return 1;
+}
+
+int hs_edid_dpi(void)
+{
+    int wmm, hmm, pw, ph;
+    if (!hs_edid_summary(&wmm, &hmm, &pw, &ph)) return 0;
+    extern uint32_t math64_isqrt(uint32_t);
+    uint32_t px_diag = math64_isqrt((uint32_t)(pw * pw + ph * ph));
+    uint32_t mm_diag = math64_isqrt((uint32_t)(wmm * wmm + hmm * hmm));
+    if (!mm_diag) return 0;
+    return (int)((px_diag * 254u + mm_diag * 5u) / (mm_diag * 10u));
+}
+
+/* 自动缩放口径（用户 2026-12-10 确认）：
+ * 默认始终 100%，只有 EDID 给出物理尺寸且 DPI > 200 时才自动 150%。
+ * 不再按分辨率推 125/200 —— 1080p 及以下的“强制放大”已被明确否掉。 */
 int hs_display_auto_scale(void)
 {
-    /* 设计基准 1024x768(横向) / 720(纵向预算)。
-     * 缩放 pct 的语义是"元素放大 pct/100 倍", 逻辑画布 = 屏宽/pct、屏高/pct,
-     * 必须 >= 基准才装得下整版。
-     *
-     * 基准改成 1920x1080(原来是 1024x768/720): 1080p 上就是 100%, 元素按 1:1
-     * 像素走。低分辨率(720p 及以下)被 lim 夹到 100, 不会缩到看不清。
-     *   1920x1080@100% -> logical 1920x1080
-     *   2560x1440@125% -> logical 2048x1152
-     *   3840x2160@200% -> logical 1920x1080 */
-    int by_h = g_shell.screen_height * 100 / 1080;
-    int by_w = g_shell.screen_width * 100 / 1920;
-    int lim = (by_h < by_w) ? by_h : by_w;
-    if (lim < 100) lim = 100;
-    int steps[4] = {100, 125, 150, 200};
-    int best = steps[0];
-    for (int i = 0; i < 4; i++)
-        if (steps[i] <= lim) best = steps[i];
+    int dpi = hs_edid_dpi();
+    int best = (dpi > 200) ? 150 : 100;
     g_disp_scale_auto_pct = best;
+    {
+        extern void serial_puts(uint16_t, const char *);
+        extern void serial_puthex(uint16_t, uint32_t);
+        serial_puts(0x3F8, "[SCALE] edid dpi=");
+        serial_puthex(0x3F8, (uint32_t)dpi);
+        serial_puts(0x3F8, " -> ");
+        serial_puthex(0x3F8, (uint32_t)best);
+        serial_puts(0x3F8, "%\n");
+    }
     return best;
 }
 
@@ -4995,8 +5019,8 @@ static void hs_settings_window_render(hs_window_t *w)
         /* D3 口径：默认就是 100%，没有 EDID 物理尺寸就不自动放大 */
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            rx, y - SETK(6),
-                           hs_txt("默认 100%；无 EDID 时不自动放大。",
-                                  "Default 100%; no auto scaling without EDID."),
+                           hs_txt("默认 100%；仅 DPI>200 时自动 150%。",
+                                  "Default 100%; auto 150% only if DPI > 200."),
                            g_shell.colors.text_secondary, SETK(9));
         y += SETK(14);
 
@@ -5053,6 +5077,38 @@ static void hs_settings_window_render(hs_window_t *w)
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            rx, y, cur, g_shell.colors.accent, SETK(12));
         y += SETK(20);
+
+        /* M70-5: EDID 摘要 —— 首选 timing + 物理尺寸 + DPI */
+        {
+            int wmm, hmm, pw, ph;
+            char mon[120];
+            int q = 0;
+            const char *pre = hs_txt("显示器：首选 ", "Monitor preferred: ");
+            while (pre[q]) { mon[q] = pre[q]; q++; }
+            if (hs_edid_summary(&wmm, &hmm, &pw, &ph)) {
+                char t[8];
+                itoa_hs(pw, t); { int k2 = 0; while (t[k2] && q < 108) mon[q++] = t[k2++]; }
+                mon[q++] = 'x';
+                itoa_hs(ph, t); { int k2 = 0; while (t[k2] && q < 108) mon[q++] = t[k2++]; }
+                mon[q++] = ' '; mon[q++] = ' ';
+                itoa_hs(wmm, t); { int k2 = 0; while (t[k2] && q < 108) mon[q++] = t[k2++]; }
+                mon[q++] = 'x';
+                itoa_hs(hmm, t); { int k2 = 0; while (t[k2] && q < 108) mon[q++] = t[k2++]; }
+                const char *mmu = "mm ";
+                { int k2 = 0; while (mmu[k2] && q < 110) mon[q++] = mmu[k2++]; }
+                int dpi = hs_edid_dpi();
+                itoa_hs(dpi, t); { int k2 = 0; while (t[k2] && q < 112) mon[q++] = t[k2++]; }
+                const char *du = " DPI";
+                { int k2 = 0; while (du[k2] && q < 116) mon[q++] = du[k2++]; }
+            } else {
+                const char *na = hs_txt("未检测到 EDID（按 100% 显示）", "no EDID (100%)");
+                int k2 = 0; while (na[k2] && q < 114) mon[q++] = na[k2++];
+            }
+            mon[q] = 0;
+            font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                               rx, y, mon, g_shell.colors.panel_fg, SETK(11));
+            y += SETK(18);
+        }
 
         char modes[160];
         {

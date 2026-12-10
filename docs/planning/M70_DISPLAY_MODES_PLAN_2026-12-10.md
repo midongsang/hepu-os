@@ -184,9 +184,30 @@ supersedes: null
      四种配置 32 位桌面全部正常；gate64 3/3、布局审计与文档检查 0/0；
      证据 `docs/status/evidence-m70-4-32bit-display-2026-12-10/`。
 
+7. **M70-5 EDID 探测与消费**（`stage2_64.S`、`hpdesk.c`、`audit_ui_layout.py`、`kernel.c`、`kernel_init.c`）
+   - stage2 在 `4F00` 成功后用 `4F15` 探测 DDC 并读 128 字节 EDID，校验头与校验和，
+     解析第一个 detailed timing 的首选时序与物理尺寸，写 `0x6200`（`HEDD` 块），串口打印
+     `[M70] edid=WxH mm=WxH`；
+   - 挑选顺序改为「LBA32 用户请求 → EDID 首选（先 ≥24bpp 再任意）→ 偏好表」，
+     串口打印 `[M70] edid picked=WxHxBPP`；
+   - 桌面新增 `hs_edid_summary()` / `hs_edid_dpi()`；Settings Display 页新增
+     `Monitor preferred: <w>x<h> <w>x<h>mm <dpi> DPI`（无 EDID 显示 `no EDID (100%)`）；
+   - 自动缩放口径收敛为「默认 100%，仅 DPI>200 时 150%」，串口 `[SCALE] edid dpi=… -> …%`；
+   - 顺带收口 32 位一处不一致：`kernel.c` 原来只接受 32bpp 引导模式，EDID/stage2 选中
+     24bpp 时被丢掉，`vbe_*` 为空导致 `init_sequence` 退回 320×200×8，而 dispi 已把硬件
+     切到 1920×1080×32，两边不一致就出现整屏重复条纹。现在 32 位接受 16/24/32bpp，
+     且 dispi 成功后把引导模式记录同步成 dispi 实际模式，`vga_gfx_init()` 再跑一次同值；
+   - 实测：`std` + EDID 默认 `edid=1024x768 260x195mm`、`picked=1024x768x24`、
+     `dpi=100 -> 100%`，Settings 显示 `Monitor preferred: 1024x768 260x195mm 100 DPI`、
+     `Current: 1920x1080 32bpp`；`-global VGA.edid=off` 无 EDID，回退偏好表
+     `picked=1920x1080x32`，Settings 显示 `no EDID (100%)`；32 位 std 在 stage2 选
+     1024×768×24 后仍正常 1920×1080 桌面；
+   - 证据 `docs/status/evidence-m70-5-edid-2026-12-11/`。
+
 未做（下一步）：
 
 - `HEPBOOT.CFG` 的 `resolution=WxH` / `bpp=` 解析（UEFI 已有；legacy 现在走 LBA32，不再依赖该文件）；
-- EDID 读取、`0x6200` 写入、首选 timing 参与选择；
 - `display_mode_set` 后端抽象与 `vbe_pmi`（真机即时切换）；
-- 低分辨率下的 UI scale 档位（当前恒 100%，`EDID` 缺失时不做自动放大）。
+- 真机 VBE PMI 运行时切模式（`4F0A`）需要实机验证；
+- UEFI 路径读 EDID（`EFI_EDID_ACTIVE_PROTOCOL`）；
+- 低分辨率下的 UI scale 档位（默认 100%；无 EDID 不做自动放大）。
