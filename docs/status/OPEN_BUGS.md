@@ -103,3 +103,13 @@ source_of_truth: kernel/arch/x86_64/
 - **`v0.68.1` Release 已于 2026-12-10 发布**：`https://github.com/midongsang/hepu-os/releases/tag/v0.68.1`，16bpp 扫描输出兼容（渲染目标 32bpp 固定、present 按 RGB565/BGR888 转换、`fb_desc_t` 格式语义修正）。首次上传的两个大镜像在 GitHub 侧 digest 与本地不一致，已用 `--clobber` 重传并回读校验；线上回读字节复跑 Legacy 10/10、UEFI 3/3、docs 0 error。证据 `docs/status/evidence-v0681-release-2026-12-10/`。
 - 本地 `main` 与 `origin/main` 同步（含 SEC-02 gate64 shell SMP2 `fork_sig` 修复，以及 OPEN-06 heartbeat/audio/network/gui 子项、用户态按核拆分、residentd 服务化、同 boot 重启、崩溃自动恢复、late boot 自启与孤儿 ZOMBIE 回收）。
 - 历史提交 `584e770`、`aad1b44`、`ae5e619`、`0c81fc7`、`ef64cad`、`e558dda`、`b062f28`、`44c66d7` 均已在远端。
+
+### 2026-12-10 追加证据：早期初始化卡住（同族）
+
+M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未打印
+`[DESKTOP64] Desktop running with mouse support`，串口停在 `[INIT] Initializing APIC`
+（一次）或 `[INIT] Enabling NXE` 之后（一次）。用已发布 `v0.68.1`
+（`dist/v0.68.1/hepu64_single.img`, sha256 `08337887…e911`）以同一命令跑 4 次，
+2 次失败、2 次 PASS；M70 构建 3 次里 1 次失败。判定与 M70 改动无关，归入本单
+（早期启动阶段的时间敏感抖动，非图形差异）。处置：门禁失败先同字节重跑，
+连续 3 次同点失败才按真回归处理。

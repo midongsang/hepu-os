@@ -1801,24 +1801,104 @@ static uint32_t gfx64_dispi_pci_bar0(void)
 }
 
 /* P2: 运行时模式表只做 Bochs VBE/dispi 真正支持的模式；没有 dispi 时
- * 返回 0，调用方必须退回 HEPBOOT.CFG + 重启，不允许伪造“可切换”。 */
-static const uint16_t gfx64_runtime_modes[4][2] = {
+ * 返回 0，调用方必须退回 HEPBOOT.CFG + 重启，不允许伪造“可切换”。
+ * M70: 模式来源改为引导器写在 0x6100 的固件模式表（stage2 VBE 探测 /
+ * UEFI GOP 枚举），只有固件没给表时才用旧的 4 档兜底。 */
+static const uint16_t gfx64_runtime_modes_fallback[4][2] = {
     {1024, 768}, {1280, 720}, {1600, 900}, {1920, 1080}
 };
+
+#define GFX64_BOOT_MODE_MAX 16
+static uint16_t gfx64_boot_modes[GFX64_BOOT_MODE_MAX][2];
+static int gfx64_boot_mode_n = 0;
+
+/* 0x6100 布局(引导器写入，UEFI/stage2 一致): count(u32) + 每项 w(u32),h(u32) */
+static void gfx64_load_boot_modes(void)
+{
+    volatile uint32_t *ml = (volatile uint32_t *)0x6100;
+    uint32_t cnt = ml[0];
+    if (cnt > GFX64_BOOT_MODE_MAX) cnt = 0;
+    gfx64_boot_mode_n = 0;
+    for (uint32_t i = 0; i < cnt; i++) {
+        uint32_t w = ml[1 + i * 2], h = ml[2 + i * 2];
+        if (w < 320 || w > 4096 || h < 200 || h > 2304) continue;
+        gfx64_boot_modes[gfx64_boot_mode_n][0] = (uint16_t)w;
+        gfx64_boot_modes[gfx64_boot_mode_n][1] = (uint16_t)h;
+        gfx64_boot_mode_n++;
+    }
+    /* 去重 + 按面积从大到小排序：固件表按模式号列出，同一分辨率会出现
+     * 多个 bpp 变体，UI 与 dispi 选档都只关心 w/h。 */
+    for (int i = 0; i < gfx64_boot_mode_n; i++) {
+        for (int j = i + 1; j < gfx64_boot_mode_n; ) {
+            if (gfx64_boot_modes[j][0] == gfx64_boot_modes[i][0] &&
+                gfx64_boot_modes[j][1] == gfx64_boot_modes[i][1]) {
+                for (int k = j; k + 1 < gfx64_boot_mode_n; k++) {
+                    gfx64_boot_modes[k][0] = gfx64_boot_modes[k + 1][0];
+                    gfx64_boot_modes[k][1] = gfx64_boot_modes[k + 1][1];
+                }
+                gfx64_boot_mode_n--;
+            } else {
+                j++;
+            }
+        }
+    }
+    for (int i = 1; i < gfx64_boot_mode_n; i++) {
+        uint16_t w = gfx64_boot_modes[i][0], h = gfx64_boot_modes[i][1];
+        uint32_t a = (uint32_t)w * h;
+        int j = i - 1;
+        while (j >= 0 && (uint32_t)gfx64_boot_modes[j][0] * gfx64_boot_modes[j][1] < a) {
+            gfx64_boot_modes[j + 1][0] = gfx64_boot_modes[j][0];
+            gfx64_boot_modes[j + 1][1] = gfx64_boot_modes[j][1];
+            j--;
+        }
+        gfx64_boot_modes[j + 1][0] = w;
+        gfx64_boot_modes[j + 1][1] = h;
+    }
+    vga_puts("[GFX64] boot mode table: ");
+    vga_put_hex((uint64_t)gfx64_boot_mode_n);
+    vga_puts(" entries\n");
+}
+
+static int gfx64_mode_list_count(void)
+{
+    if (gfx64_boot_mode_n > 0) {
+        /* 当前模式必须在列表里，否则 UI 里“当前档”点不亮 */
+        int found = 0;
+        for (int i = 0; i < gfx64_boot_mode_n; i++)
+            if (gfx64_boot_modes[i][0] == gfx_width && gfx64_boot_modes[i][1] == gfx_height)
+                found = 1;
+        if (!found && gfx64_boot_mode_n < GFX64_BOOT_MODE_MAX) {
+            for (int i = gfx64_boot_mode_n; i > 0; i--) {
+                gfx64_boot_modes[i][0] = gfx64_boot_modes[i - 1][0];
+                gfx64_boot_modes[i][1] = gfx64_boot_modes[i - 1][1];
+            }
+            gfx64_boot_modes[0][0] = gfx_width;
+            gfx64_boot_modes[0][1] = gfx_height;
+            gfx64_boot_mode_n++;
+        }
+        return gfx64_boot_mode_n;
+    }
+    return 4;
+}
 
 int gfx64_runtime_mode_count(void)
 {
     uint16_t id = gfx64_dispi_read(GFX64_DISPI_ID);
     if (id < 0xB0C0 || id > 0xB0C5) return 0;
-    return 4;
+    return gfx64_mode_list_count();
 }
 
 int gfx64_runtime_mode_at(int idx, int *out_w, int *out_h)
 {
-    if (idx < 0 || idx >= 4) return -1;
-    if (gfx64_runtime_mode_count() == 0) return -1;
-    if (out_w) *out_w = gfx64_runtime_modes[idx][0];
-    if (out_h) *out_h = gfx64_runtime_modes[idx][1];
+    int n = gfx64_runtime_mode_count();
+    if (n == 0 || idx < 0 || idx >= n) return -1;
+    if (gfx64_boot_mode_n > 0) {
+        if (out_w) *out_w = gfx64_boot_modes[idx][0];
+        if (out_h) *out_h = gfx64_boot_modes[idx][1];
+    } else {
+        if (out_w) *out_w = gfx64_runtime_modes_fallback[idx][0];
+        if (out_h) *out_h = gfx64_runtime_modes_fallback[idx][1];
+    }
     return 0;
 }
 
@@ -1842,10 +1922,13 @@ static int gfx64_dispi_apply(uint16_t w, uint16_t h)
  * 调整逻辑屏幕与窗口；失败必须恢复到切换前的模式。 */
 int gfx64_switch_runtime_mode(int w, int h)
 {
-    if (gfx64_runtime_mode_count() == 0) return -1;
+    int n = gfx64_runtime_mode_count();
+    if (n == 0) return -1;
     int valid = 0;
-    for (int i = 0; i < 4; i++)
-        if (gfx64_runtime_modes[i][0] == w && gfx64_runtime_modes[i][1] == h) valid = 1;
+    for (int i = 0; i < n; i++) {
+        int mw = 0, mh = 0;
+        if (gfx64_runtime_mode_at(i, &mw, &mh) == 0 && mw == w && mh == h) { valid = 1; break; }
+    }
     if (!valid) return -2;
     if (w == (int)gfx_width && h == (int)gfx_height) return 0;
 
@@ -1871,22 +1954,23 @@ int gfx64_switch_runtime_mode(int w, int h)
     return 0;
 }
 
-static int gfx64_dispi_try_1920(uint16_t *out_w, uint16_t *out_h,
+static int gfx64_dispi_try_mode(uint16_t w, uint16_t h,
+                                uint16_t *out_w, uint16_t *out_h,
                                 uint8_t *out_bpp, uint64_t *out_fb)
 {
     uint16_t id = gfx64_dispi_read(GFX64_DISPI_ID);
     if (id < 0xB0C0 || id > 0xB0C5) return -1;   /* 非 bochs dispi，真机回退 */
 
     gfx64_dispi_write(GFX64_DISPI_ENABLE, 0);
-    gfx64_dispi_write(GFX64_DISPI_XRES, 1920);
-    gfx64_dispi_write(GFX64_DISPI_YRES, 1080);
+    gfx64_dispi_write(GFX64_DISPI_XRES, w);
+    gfx64_dispi_write(GFX64_DISPI_YRES, h);
     gfx64_dispi_write(GFX64_DISPI_BPP, 32);
-    gfx64_dispi_write(GFX64_DISPI_VIRT_W, 1920);
-    gfx64_dispi_write(GFX64_DISPI_VIRT_H, 1080);
+    gfx64_dispi_write(GFX64_DISPI_VIRT_W, w);
+    gfx64_dispi_write(GFX64_DISPI_VIRT_H, h);
     gfx64_dispi_write(GFX64_DISPI_ENABLE, 1 | GFX64_DISPI_LFB);
 
-    if (gfx64_dispi_read(GFX64_DISPI_XRES) != 1920 ||
-        gfx64_dispi_read(GFX64_DISPI_YRES) != 1080 ||
+    if (gfx64_dispi_read(GFX64_DISPI_XRES) != w ||
+        gfx64_dispi_read(GFX64_DISPI_YRES) != h ||
         gfx64_dispi_read(GFX64_DISPI_BPP)  != 32 ||
         !(gfx64_dispi_read(GFX64_DISPI_ENABLE) & 1))
         return -2;
@@ -1894,7 +1978,7 @@ static int gfx64_dispi_try_1920(uint16_t *out_w, uint16_t *out_h,
     uint32_t bar0 = gfx64_dispi_pci_bar0();
     if (!bar0 || bar0 == 0xFFFFFFF0u) return -3;
 
-    *out_w = 1920; *out_h = 1080; *out_bpp = 32; *out_fb = (uint64_t)bar0;
+    *out_w = w; *out_h = h; *out_bpp = 32; *out_fb = (uint64_t)bar0;
     return 0;
 }
 
@@ -1921,10 +2005,16 @@ int gfx64_init_from_bootloader(void)
             vga_puts(" (no mode set, loading screen stays)\n");
         }
     }
+    gfx64_load_boot_modes();
     if (!hold || width == 0 || height == 0 || fb == 0) {
-        if (gfx64_dispi_try_1920(&width, &height, &bpp, &fb) == 0) {
+        /* M70: 固件模式表存在时按它的首选档切 dispi，否则维持 1920x1080 */
+        /* dispi 是虚拟显示接口，能力不取决于固件 VBE 表：默认仍按
+         * VISUAL_SPEC 走 1920x1080；固件表只用于 UI 列可选档位。 */
+        if (gfx64_dispi_try_mode(1920, 1080, &width, &height, &bpp, &fb) == 0) {
             pitch = (uint16_t)(width * 4u);
-            vga_puts("[GFX64] bochs dispi 1920x1080x32\n");
+            vga_puts("[GFX64] bochs dispi ");
+            vga_put_hex((uint64_t)width); vga_puts("x"); vga_put_hex((uint64_t)height);
+            vga_puts("x32\n");
         }
     }
     if (width == 0 || height == 0 || fb == 0) {
