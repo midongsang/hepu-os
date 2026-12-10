@@ -208,6 +208,17 @@ static void g32_blend_px(int x, int y, uint32_t color, int alpha)
 {
     if (alpha <= 0) return;
     if (alpha >= 255) { gfx_putpixel_rgb(x, y, color); return; }
+    if (gfx_bpp == 16) {
+        extern uint32_t gfx_getpixel_rgb(int, int);
+        uint32_t bg = gfx_getpixel_rgb(x, y);
+        int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
+        int br = (bg >> 16) & 0xFF, bg_ = (bg >> 8) & 0xFF, bb = bg & 0xFF;
+        int nr = (r * alpha + br * (255 - alpha)) / 255;
+        int ng = (g * alpha + bg_ * (255 - alpha)) / 255;
+        int nb = (b * alpha + bb * (255 - alpha)) / 255;
+        gfx_putpixel_rgb(x, y, ((uint32_t)nr << 16) | ((uint32_t)ng << 8) | nb);
+        return;
+    }
     if (gfx_bpp != 32 || !framebuffer) return;
 
     int pitch_px = gfx_pitch / 4;
@@ -465,7 +476,38 @@ void gfx64_fill_polygon(const int *xs, const int *ys, int n, uint32_t color)
  * 这里按 32bpp 自己走行: 每像素 src alpha x 整层 opacity, a==255 直接赋值。 */
 void gfx64_blend_image(void *src, int sw, int sh, int dx, int dy, int opacity)
 {
-    if (!src || sw <= 0 || sh <= 0 || gfx_bpp != 32 || opacity <= 0) return;
+    if (!src || sw <= 0 || sh <= 0 || opacity <= 0) return;
+    if (gfx_bpp == 16) {
+        /* 16bpp: 源仍是 32bpp ARGB，逐像素解包 -> 与 RGB565 背景混合 -> 写回 */
+        extern uint32_t gfx_getpixel_rgb(int, int);
+        int sx0 = 0, sw_e = sw, ox = dx;
+        if (ox >= gfx_width || dy >= gfx_height) return;
+        if (ox + sw <= 0 || dy + sh <= 0) return;
+        if (ox < 0) { sx0 = -ox; sw_e = sw + ox; ox = 0; }
+        if (ox + sw_e > gfx_width) sw_e = gfx_width - ox;
+        if (sw_e <= 0) return;
+        uint32_t *s = (uint32_t *)src;
+        int op = opacity > 255 ? 255 : opacity;
+        for (int row = 0; row < sh; row++) {
+            int py = dy + row;
+            if (py < 0 || py >= gfx_height) continue;
+            uint32_t *srow = s + (size_t)row * sw + sx0;
+            for (int i = 0; i < sw_e; i++) {
+                uint32_t px = srow[i];
+                int a = (int)(px >> 24);
+                if (a == 0) continue;
+                a = a * op / 255;
+                if (a <= 0) continue;
+                uint32_t bg = gfx_getpixel_rgb(ox + i, py);
+                int r = (((px >> 16) & 0xFF) * a + ((bg >> 16) & 0xFF) * (255 - a)) / 255;
+                int g = (((px >> 8) & 0xFF) * a + ((bg >> 8) & 0xFF) * (255 - a)) / 255;
+                int b = ((px & 0xFF) * a + (bg & 0xFF) * (255 - a)) / 255;
+                gfx_putpixel_rgb(ox + i, py, (uint32_t)((r << 16) | (g << 8) | b));
+            }
+        }
+        return;
+    }
+    if (gfx_bpp != 32) return;
     if (dx >= gfx_width || dy >= gfx_height) return;
     if (dx + sw <= 0 || dy + sh <= 0) return;
 
@@ -525,7 +567,8 @@ void gfx64_blend_pixel(int x, int y, uint32_t fg, int alpha)
     /* 读-混-写 */
     uint8_t *p = framebuffer + (size_t)y * gfx_pitch + (size_t)x * (gfx_bpp / 8);
     uint32_t bg;
-    if (gfx_bpp == 32) bg = *(uint32_t *)p;
+    if (gfx_bpp == 16) { extern uint32_t gfx_getpixel_rgb(int, int); bg = gfx_getpixel_rgb(x, y); }
+    else if (gfx_bpp == 32) bg = *(uint32_t *)p;
     else if (gfx_bpp == 24) bg = (p[0] | (p[1] << 8) | (p[2] << 16));
     else bg = p[0];
     int r = (((fg >> 16) & 0xFF) * alpha + ((bg >> 16) & 0xFF) * (255 - alpha)) / 255;
@@ -609,6 +652,7 @@ uint32_t gfx64_get_pixel(int x, int y)
     uint8_t *p = framebuffer + (size_t)y * gfx_pitch + (size_t)x * (gfx_bpp / 8);
     if (gfx_bpp == 32) return *(uint32_t *)p & 0xFFFFFF;
     if (gfx_bpp == 24) return (uint32_t)(p[0] | (p[1] << 8) | (p[2] << 16));
+    if (gfx_bpp == 16) { extern uint32_t gfx_getpixel_rgb(int, int); return gfx_getpixel_rgb(x, y); }
     return p[0];
 }
 

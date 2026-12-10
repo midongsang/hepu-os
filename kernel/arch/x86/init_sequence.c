@@ -445,8 +445,17 @@ int hepu_init_phase(init_phase_t phase)
              * 0x13 是这台机器唯一能出图的方式。 */
             {
                 extern int gfx_has_vbe_fb(void);
+                extern int gfx_boot_vbe_present(void);
                 extern void vga_gfx_init(void);
                 extern void serial_puts(uint16_t, const char *);
+                /* M70-4c: 引导器给了 VBE 模式就必须让 vga_gfx_init 接管，
+                 * 把 gfx_* 落到真实模式；这条以前被 gfx_has_vbe_fb() 挡掉，
+                 * gfx_* 停在 320x200x8，24/16bpp 下提交全是横条纹。 */
+                if (!protect_gfx && gfx_boot_vbe_present()) {
+                    serial_puts(0x3F8, "[GFX] adopting boot VBE mode\n");
+                    vga_gfx_init();
+                    goto gfx_boot_mode_done;
+                }
                 if (!protect_gfx && !gfx_has_vbe_fb()) {
                     serial_puts(0x3F8, "[GFX] no VBE/GOP framebuffer -> entering VGA mode 0x13\n");
                     vga_gfx_init();
@@ -476,6 +485,7 @@ int hepu_init_phase(init_phase_t phase)
                     }
                 }
             }
+gfx_boot_mode_done:
             camera2_init(); audio2_init(); telecom2_init();
             ai2_init(); carlink_init(); enterprise2_init();
             /* CJK 字模是按"文本平面 2"写 0xA0000 的（slot 从 0x80 起 = offset 0x1000+），

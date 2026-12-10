@@ -21,6 +21,62 @@ uint8_t *gfx_fb_addr = (uint8_t *)GFX_FB;
 int gfx_scale_x = 100;
 int gfx_scale_y = 100;
 
+/* M70-4c: 绘制格式与扫描输出格式分离（与 64 位 P1.1 同一思路）。
+ * 32 位桌面/字体/混色全按 32bpp ARGB 写，而 VBE 实际模式可能是 24bpp 或
+ * 16bpp（cirrus 只有 16/24）。原来两者共用 gfx_bpp，非 32bpp 时半边绘制
+ * 路径直接早退/写错格式，整屏就是横条纹。
+ *   gfx_bpp / gfx_pitch      —— 绘制缓冲格式（>=16bpp 模式固定 32bpp）
+ *   gfx_out_bpp / gfx_out_pitch —— 扫描输出格式（present 时逐行转换）
+ * 8bpp VGA(0x13) 路径保持原生单缓冲不变。 */
+int gfx_out_bpp = 8;
+int gfx_out_pitch = GFX_WIDTH;
+
+static inline uint16_t gfx_rgb565_pub(uint32_t rgb)
+{
+    return (uint16_t)(((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb >> 3) & 0x001F));
+}
+
+/* 把 32bpp(或 8bpp VGA) 绘制缓冲的一帧/一块转成扫描输出格式并写 LFB。 */
+void gfx_present_rows(uint8_t *dst, uint32_t dst_pitch,
+                      const uint8_t *src, uint32_t src_pitch,
+                      int w, int h)
+{
+    if (!dst || !src || w <= 0 || h <= 0) return;
+    int ob = gfx_out_bpp;
+    if (ob == 32) {
+        if (dst_pitch == src_pitch) {
+            memcpy(dst, src, (size_t)dst_pitch * h);
+        } else {
+            for (int y = 0; y < h; y++)
+                memcpy(dst + (size_t)y * dst_pitch, src + (size_t)y * src_pitch, (size_t)w * 4);
+        }
+        return;
+    }
+    for (int y = 0; y < h; y++) {
+        const uint8_t *s = src + (size_t)y * src_pitch;
+        uint8_t *d = dst + (size_t)y * dst_pitch;
+        if (ob == 24) {
+            for (int x = 0; x < w; x++) {
+                uint32_t px = (gfx_bpp == 8) ? ((uint32_t)s[x] * 0x010101u)
+                                             : ((const uint32_t *)s)[x];
+                d[x * 3 + 0] = (uint8_t)(px);
+                d[x * 3 + 1] = (uint8_t)(px >> 8);
+                d[x * 3 + 2] = (uint8_t)(px >> 16);
+            }
+        } else if (ob == 16) {
+            for (int x = 0; x < w; x++) {
+                uint32_t px = (gfx_bpp == 8) ? ((uint32_t)s[x] * 0x010101u)
+                                             : ((const uint32_t *)s)[x];
+                ((uint16_t *)d)[x] = gfx_rgb565_pub(px);
+            }
+        } else { /* 8bpp 输出 */
+            for (int x = 0; x < w; x++)
+                d[x] = (gfx_bpp == 8) ? s[x]
+                                      : (uint8_t)((((const uint32_t *)s)[x] >> 16) & 0xFF);
+        }
+    }
+}
+
 /* V2.40: 启动时存储的 VBE framebuffer 信息 (由 kernel.c 设置) */
 static int vbe_width = 0, vbe_height = 0, vbe_pitch = 0, vbe_bpp = 0;
 static uint8_t *vbe_fb = NULL;
@@ -130,7 +186,23 @@ static inline uint32_t gfx_color_to_rgb(uint8_t color)
     return palette_rgb[color];
 }
 
-/* V6.50: 写入像素到back_buffer (支持8/24/32bpp) */
+/* M70-4b: RGB565 打包。32 位原绘制路径只认 8/24/32bpp，cirrus 这类只有
+ * 16bpp 的显卡上整屏画不出来（桌面回落 VGA 320x200）。这里统一按 VBE
+ * 16bpp 的常见布局 RGB565 处理；读取时按同布局解回 0xRRGGBB。 */
+static inline uint16_t gfx_rgb565(uint32_t rgb)
+{
+    return (uint16_t)(((rgb >> 8) & 0xF800) |
+                      ((rgb >> 5) & 0x07E0) |
+                      ((rgb >> 3) & 0x001F));
+}
+
+static inline uint32_t gfx_565_rgb(uint16_t v)
+{
+    uint32_t r = (v >> 11) & 0x1F, g = (v >> 5) & 0x3F, b = v & 0x1F;
+    return ((r << 3) | (r >> 2)) << 16 | (((g << 2) | (g >> 4)) << 8) | ((b << 3) | (b >> 2));
+}
+
+/* V6.50: 写入像素到back_buffer (支持8/16/24/32bpp) */
 static inline void gfx_write_pixel(int x, int y, uint8_t color)
 {
     if (x < 0 || x >= gfx_width || y < 0 || y >= gfx_height) return;
@@ -146,6 +218,9 @@ static inline void gfx_write_pixel(int x, int y, uint8_t color)
         uint32_t rgb = gfx_color_to_rgb(color);
         uint32_t *p = (uint32_t *)&framebuffer[y * gfx_pitch + x * 4];
         *p = rgb | 0xFF000000; /* BGRA, A=0xFF */
+    } else if (gfx_bpp == 16) {
+        uint16_t *p = (uint16_t *)&framebuffer[y * gfx_pitch + x * 2];
+        *p = gfx_rgb565(gfx_color_to_rgb(color));
     }
 }
 
@@ -279,6 +354,14 @@ void gfx_force_vga13(void)
     vbe_fb = NULL; vbe_width = 0; vbe_height = 0;
 }
 
+/* M70-4c: 引导器是否已经把 VBE 模式信息交过来了（0x6000 / multiboot）。
+ * 有的话必须让 vga_gfx_init 走 LFB 分支把 gfx_* 真正落到该模式上，
+ * 否则 gfx_width/bpp 会停在 320x200x8 的默认值，整屏按错误 stride 提交。 */
+int gfx_boot_vbe_present(void)
+{
+    return (vbe_fb != NULL) && (vbe_width > 0) && (vbe_height > 0);
+}
+
 void vga_gfx_init(void)
 {
     /* V6.50: 串口调试输出 */
@@ -293,8 +376,13 @@ void vga_gfx_init(void)
     if (vbe_fb && vbe_width > 0 && vbe_height > 0) {
         gfx_width = vbe_width;
         gfx_height = vbe_height;
-        gfx_pitch = (vbe_pitch > 0) ? vbe_pitch : vbe_width;
-        gfx_bpp = (vbe_bpp > 0) ? vbe_bpp : 8;
+        gfx_out_bpp = (vbe_bpp > 0) ? vbe_bpp : 8;
+        gfx_out_pitch = (vbe_pitch > 0) ? vbe_pitch
+                                        : (vbe_width * (gfx_out_bpp / 8));
+        /* >=16bpp：绘制统一 32bpp，present 逐行转成真实扫描格式；
+         * 8bpp：保持原生 0xA0000 单缓冲。 */
+        gfx_bpp = (gfx_out_bpp >= 16) ? 32 : 8;
+        gfx_pitch = gfx_width * (gfx_bpp / 8);
         gfx_fb_addr = vbe_fb;
 
         /* V6.94: 高分辨率支持 - 计算所需缓冲区大小 */
@@ -552,6 +640,9 @@ static inline void gfx_write_pixel_rgb(int x, int y, uint32_t rgb)
         p[0] = rgb & 0xFF;
         p[1] = (rgb >> 8) & 0xFF;
         p[2] = (rgb >> 16) & 0xFF;
+    } else if (gfx_bpp == 16) {
+        uint16_t *p = (uint16_t *)&framebuffer[y * gfx_pitch + x * 2];
+        *p = gfx_rgb565(rgb);
     } else if (gfx_bpp == 64) {
         /* 64bpp RGBA: 每个通道16位 (广色域)
          * 将8位通道扩展到16位: v8 * 0x101 = v16 */
@@ -720,6 +811,20 @@ void gfx_triangle_rgb(int x1, int y1, int x2, int y2, int x3, int y3, uint32_t r
     gfx_line_rgb(x3, y3, x1, y1, rgb);
 }
 
+/* M70-4b: 读回 0xRRGGBB（16bpp 混色要用）。越界返回 0。 */
+uint32_t gfx_getpixel_rgb(int x, int y)
+{
+    if (x < 0 || x >= gfx_width || y < 0 || y >= gfx_height || !framebuffer) return 0;
+    if (gfx_bpp == 32) return *(uint32_t *)&framebuffer[y * gfx_pitch + x * 4] & 0xFFFFFF;
+    if (gfx_bpp == 24) {
+        uint8_t *p = &framebuffer[y * gfx_pitch + x * 3];
+        return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16);
+    }
+    if (gfx_bpp == 16) return gfx_565_rgb(*(uint16_t *)&framebuffer[y * gfx_pitch + x * 2]);
+    if (gfx_bpp == 8) return gfx_color_to_rgb(framebuffer[y * gfx_pitch + x]);
+    return 0;
+}
+
 uint8_t gfx_getpixel(int x, int y)
 {
     if (x < 0 || x >= gfx_width || y < 0 || y >= gfx_height) return 0;
@@ -751,6 +856,10 @@ void gfx_hline(int x, int y, int w, uint8_t color)
     } else if (gfx_bpp == 32) {
         uint32_t rgb = gfx_color_to_rgb(color) | 0xFF000000;
         uint32_t *p = (uint32_t *)&framebuffer[y * gfx_pitch + x * 4];
+        for (int i = 0; i < w; i++) p[i] = rgb;
+    } else if (gfx_bpp == 16) {
+        uint16_t rgb = gfx_rgb565(gfx_color_to_rgb(color));
+        uint16_t *p = (uint16_t *)&framebuffer[y * gfx_pitch + x * 2];
         for (int i = 0; i < w; i++) p[i] = rgb;
     }
 }
@@ -871,8 +980,8 @@ void gfx_flip(void)
      * 下面的继续路径(老 API 的直写场景), 不在这里做整帧拷贝。 */
 
     gfx_wait_vsync();
-    int bytes_per_pixel = (gfx_bpp == 8) ? 1 : (gfx_bpp == 24) ? 3 :
-                          (gfx_bpp == 64) ? 8 : 4;
+    int bytes_per_pixel = (gfx_bpp == 8) ? 1 : (gfx_bpp == 16) ? 2 :
+                          (gfx_bpp == 24) ? 3 : (gfx_bpp == 64) ? 8 : 4;
     int src_pitch = gfx_width * bytes_per_pixel;
     /* V6.50: 调试输出 */
     static int flip_dbg_count = 0;
@@ -885,16 +994,11 @@ void gfx_flip(void)
         serial_puts(0x3F8, dbg);
         flip_dbg_count++;
     }
-    /* V6.50: VBE LFB是内存映射, 用memcpy加速 */
+    /* V6.50: VBE LFB是内存映射; M70-4c: 绘制 32bpp -> 扫描格式转换 */
     if ((uint32_t)gfx_fb_addr != 0xA0000) {
         uint8_t *fb = (uint8_t *)gfx_fb_addr;
-        if (gfx_pitch == src_pitch) {
-            memcpy(fb, back_buffer, gfx_pitch * gfx_height);
-        } else {
-            for (int y = 0; y < gfx_height; y++) {
-                memcpy(fb + y * gfx_pitch, back_buffer + y * src_pitch, src_pitch);
-            }
-        }
+        gfx_present_rows(fb, (uint32_t)gfx_out_pitch, back_buffer,
+                         (uint32_t)src_pitch, gfx_width, gfx_height);
     } else {
         /* VGA 0xA0000, 逐字节 */
         volatile uint8_t *fb = (volatile uint8_t *)gfx_fb_addr;

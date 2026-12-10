@@ -67,6 +67,17 @@ static void f32_draw_cp(int x, int y, uint32_t cp, uint32_t color, int scale)
 
             /* 半透明像素: 与目标缓冲做 alpha 混合。
              * 32bpp 下每像素 4 字节, 行跨距用 gfx_pitch(已含 bpp)。 */
+            if (gfx_bpp == 16) {
+                extern uint32_t gfx_getpixel_rgb(int, int);
+                uint32_t bg = gfx_getpixel_rgb(px, py);
+                int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
+                int br = (bg >> 16) & 0xFF, bg_ = (bg >> 8) & 0xFF, bb = bg & 0xFF;
+                int nr = (r * a + br * (255 - a)) / 255;
+                int ng = (g * a + bg_ * (255 - a)) / 255;
+                int nb = (b * a + bb * (255 - a)) / 255;
+                gfx_putpixel_rgb(px, py, ((uint32_t)nr << 16) | ((uint32_t)ng << 8) | nb);
+                continue;
+            }
             if (gfx_bpp != 32 || !framebuffer) continue;
             int pitch_px = gfx_pitch / 4;
             uint32_t *buf = (uint32_t *)framebuffer;
@@ -187,6 +198,16 @@ static int f32_blit_ttf(int x, int y, uint32_t cp, uint32_t color, int term,
             else a = (uint8_t)(128 + (a - 64) * 127 / 128);
 
             if (a == 255) { gfx_putpixel_rgb(px, py, color); continue; }
+            if (gfx_bpp == 16) {
+                extern uint32_t gfx_getpixel_rgb(int, int);
+                uint32_t bg = gfx_getpixel_rgb(px, py);
+                int br = (bg >> 16) & 0xFF, bg_ = (bg >> 8) & 0xFF, bb = bg & 0xFF;
+                int nr = (r * a + br * (255 - a)) / 255;
+                int ng = (g * a + bg_ * (255 - a)) / 255;
+                int nb = (b * a + bb * (255 - a)) / 255;
+                gfx_putpixel_rgb(px, py, ((uint32_t)nr << 16) | ((uint32_t)ng << 8) | nb);
+                continue;
+            }
             if (gfx_bpp != 32 || !framebuffer) continue;
 
             uint32_t bg = buf[py * pitch_px + px];
@@ -287,7 +308,7 @@ int f32_term_string_width(const char *str, uint16_t size)
  * 避免汉字把后面的排版挤乱(与原先 16px 的推进量保持兼容)。 */
 void f32_draw_string(int x, int y, const char *str, uint32_t color, uint16_t size)
 {
-    if (!str || gfx_bpp != 32) return;
+    if (!str || (gfx_bpp != 32 && gfx_bpp != 16)) return;
 
     /* 终端 face：OpenMono Nerd 已加载时所有字符按同一 cell 推进，空格
      * 也用 cell（不能用 UI 字体的半角宽度），保证 ls/图标对齐。 */

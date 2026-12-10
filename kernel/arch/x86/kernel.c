@@ -357,6 +357,30 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
         g_hold_bootscreen32 = 1;
     }
 
+    /* M70-4: 自研引导链（stage2）把实际设好的 VBE 模式写在 0x6000：
+     *   +0 w(u16) +2 h(u16) +4 pitch(u16) +6 bpp(u8) +8 fb(u32) +12 hi
+     * 32 位内核原来只认 multiboot（GRUB）那条路，这里的结果被丢掉，桌面
+     * 掉回 VGA 320x200。补上这一步，但只接受 32bpp：32 位绘制路径只实现了
+     * 8/24/32bpp，16bpp 会画成错色（16bpp present 登记为后续项）。 */
+    {
+        volatile uint16_t *bm = (volatile uint16_t *)0x6000;
+        uint32_t bw = bm[0], bh = bm[1], bp = bm[2];
+        uint32_t bb = *(volatile uint8_t *)0x6006;
+        uint32_t bfb = *(volatile uint32_t *)0x6008;
+        if (bw >= 640 && bw <= 4096 && bh >= 480 && bh <= 2304 &&
+            bp >= bw && bfb >= 0x10000000u && bfb < 0xFF000000u) {
+            if (bb == 32) {
+                extern void gfx_set_vbe_info(int w, int h, uint8_t *fb, int pitch, int bpp);
+                gfx_set_vbe_info((int)bw, (int)bh, (uint8_t *)(uintptr_t)bfb, (int)bp, 32);
+                vga_printf("[GFX32] boot mode %dx%dx32 from 0x6000, fb=0x%x\n",
+                           (unsigned)bw, (unsigned)bh, (unsigned)bfb);
+            } else {
+                vga_printf("[GFX32] boot mode %dx%dx%d ignored (32-bit draws 8/24/32bpp only)\n",
+                           (unsigned)bw, (unsigned)bh, (unsigned)bb);
+            }
+        }
+    }
+
 #ifdef HEPU_BOOT_DEBUG
     /* 诊断K4: 进入内核主函数(BSS清零+call都成功).
        屏幕日志主通道: 显示"K4 MAIN CALL"到行4(与boot.S的KLOG一致).
