@@ -1,7 +1,7 @@
 ---
 title: v0.65.0 版本收口与发布证据（2026-12-09）
 status: active
-sys_version: 0.68.0
+sys_version: 0.68.1
 updated: 2026-12-09
 owner: status
 source_of_truth: null

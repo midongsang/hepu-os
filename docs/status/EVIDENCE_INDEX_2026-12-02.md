@@ -1,7 +1,7 @@
 ---
 title: 运行证据索引（2026-12-02）
 status: active
-sys_version: 0.68.0
+sys_version: 0.68.1
 updated: 2026-12-05
 owner: status
 source_of_truth: null

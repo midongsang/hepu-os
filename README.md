@@ -10,7 +10,7 @@
 <p><sub>64 位桌面 · 1920×1080 · QEMU 实拍（v0.68.0，中文任务管理器）· 点击图片查看原图</sub></p>
 
 <p>
-<a href="docs/status/VERSIONING.md"><img src="https://img.shields.io/badge/version-v0.68.0-2ea44f" alt="Version"></a>
+<a href="docs/status/VERSIONING.md"><img src="https://img.shields.io/badge/version-v0.68.1-2ea44f" alt="Version"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License"></a>
 <a href="#当前状态"><img src="https://img.shields.io/badge/tested-QEMU-2ea44f" alt="QEMU"></a>
 </p>
@@ -76,8 +76,9 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 
 ## 当前状态
 
-**发布基线：v0.68.0**（2026-12-10，M66→M68 批次收口）。本批次完成服务与存储收口、桌面与系统管理，并把 M66 的 SWAP-01 数据丢失热修复、日志提交语义、SMP2 clone 压力一并带入正式资产。
+**发布基线：v0.68.1**（2026-12-10，M69 兼容修复）。0.68.0 收口 M66→M68 批次；0.68.1 修掉 16bpp 扫描输出黑屏——后台固定 32bpp 渲染，present 时按扫描格式转换，Android Limbo / QEMU cirrus 等只给 16bpp 的环境可以直接进桌面。
 
+- **16bpp 扫描输出（M69）**：`v0.68.0` 在 1024×768×16bpp 帧缓冲上桌面已初始化却不显示。现在渲染目标与扫描输出解耦：后台/窗口 surface 固定 32bpp XRGB，`present`/`present_region` 经 `gfx64_blit_rect32()` 写 RGB565/BGR888 且只转脏区，`fb_desc_t` 明确描述扫描格式并新增 `FB_DESC_FLAG_ACQUIRE_32BPP`。→ [证据](docs/status/evidence-m69-16bpp-2026-12-10/README.md)
 - **桌面与系统管理（M68）**：任务管理器进程行选中 / 结束任务二次确认、Files F9 粘贴、Settings 单实例、Calculator / Notes / About 真实应用、任务管理器中文界面、壁纸切换只淡化壁纸层的 16 帧 Crossfade。→ [P2-3](docs/status/evidence-m68-p23-2026-12-10/README.md) · [P2-4](docs/status/evidence-m68-p24-files-2026-12-10/README.md) · [P2-5](docs/status/evidence-m68-p25-settings-2026-12-10/README.md) · [P2-7](docs/status/evidence-m68-p27-apps-2026-12-10/README.md) · [P1-6](docs/status/evidence-m68-p16-visual-2026-12-10/README.md) · [P2-6](docs/status/evidence-m68-p26-i18n-2026-12-10/README.md)
 - **服务与存储（M67）**：64 位 IPC 邮箱与 residentd 服务化、`fsck --fix` 目录/inode 安全修复、图形登录附加账户、安装器重装保留 `/cfg`。→ [IPC](docs/status/evidence-m67-ipc-2026-12-09/README.md) · [OPEN-08](docs/status/evidence-m67-open08-2026-12-09/README.md)
 - **稳定化（M66）**：SWAP-01 IDE PIO/块缓存/输入竞态修复、日志两阶段提交与重复窗口结论、SMP2 父子并发 clone 压力 6/6 线程。→ [SWAP-01](docs/status/evidence-v0651-2026-12-09/README.md)
