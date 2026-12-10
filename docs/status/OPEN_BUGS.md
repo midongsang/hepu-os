@@ -15,6 +15,10 @@ source_of_truth: kernel/arch/x86_64/
 > 0.65.0 → 0.68.0 开发期的功能/修复/硬化登记见
 > [`DEVELOPMENT_LEDGER_0_65_TO_0_68.md`](DEVELOPMENT_LEDGER_0_65_TO_0_68.md)；普通修复不 bump 版本。
 
+## 2026-12-11 关闭
+
+- `GFX32-BOOTMODE-DISPI` 32 位引导模式与 dispi 模式不一致（M70-5 过程中暴露）：`kernel.c` 只接受 32bpp 的 `0x6000` 引导模式，stage2 按 EDID/请求选中 24bpp（如 1024×768×24）时被整条丢掉，`vbe_*` 为空；`kernel_init.c` 的 dispi 却已把硬件切到 1920×1080×32，`init_sequence` 再走 `vga_gfx_init()` 的 320×200×8 分支（`vbe_fb` 为空），`present` 按错 stride 提交，表现为整屏重复条纹。修复：`kernel.c` 接受 16/24/32bpp 引导模式（M70-4 后 present 已支持 32/24/16/8）；`kernel_init.c` 在 dispi 成功后调用 `gfx_set_vbe_info()` 把引导模式记录同步成 dispi 实际模式。实测 32 位 std（stage2 EDID 选中 1024×768×24）启动后 `[GFX-INIT] mode=1920x1080@32bpp`，桌面正常；证据 `docs/status/evidence-m70-5-edid-2026-12-11/shots/std32_desktop_after_edid.png`。
+
 ## 2026-12-10 关闭
 
 - `GFX-16BPP` 16bpp 扫描输出黑屏（Limbo/`cirrus`）：`v0.68.0` 在 1024×768×16bpp 帧缓冲上桌面已经初始化、`present` 没有可用路径，屏幕停在引导器文本。根因是 `gfx64.c` 把 32bpp 当全局前提（`uint32_t` 指针 + `gfx_pitch/4` 步进，多处 `if (gfx_bpp != 32) return`）。修复对齐 Linux `simpledrm/fbdev`：后台缓冲/窗口 surface 固定 32bpp XRGB8888 紧排，`present`/`present_region` 经 `gfx64_blit_rect32()` 按扫描输出写 32bpp/RGB565/BGR888，只转脏区；`put_pixel`/`get_pixel`/`fill_rect`/blend/快照/清屏/早期文本/`display_mirror` 全部按目标格式分支；`fb_desc_t` 的 `pitch/bpp/format` 明确描述扫描输出，新增 `FB_DESC_FLAG_ACQUIRE_32BPP` 说明 `SYS_FB_ACQUIRE` 得到 32bpp 后台，结构仍 7 字段/32 字节；`gfx64_display_backend_selftest()` 在 16/24bpp 下比较显存原生字节与后台打包期望值。QEMU 6.2 实测 `cirrus` 1024×768×16 走到完整桌面（锁屏→登录→桌面），`[GFXDB] backend equivalence PASS bpp=0x10 lfb=0x37B19DC5 exp=0x37B19DC5`；`std` 1920×1080×32 与 `adb77ff` 基线同 RTC 逐像素 `diff bbox=None`；完整 `tools/gate.sh` `GATE: PASS`，`check_docs` 0 error。证据 `docs/status/evidence-m69-16bpp-2026-12-10/`。边界：24bpp 无 QEMU 模式可实测；`font64_draw_char()` 点阵兜底仍按 32bpp；Limbo 真机未实测，`CPU n270` 为 32 位无 long mode，必须改 `qemu64` 等 x86_64 模型；分辨率/EDID 策略归 M70。

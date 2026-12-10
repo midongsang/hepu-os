@@ -425,6 +425,9 @@ load_64bit_done:
     /* 1.5 设置VBE图形模式（多模式降级） */
 vbe_setup_common:
     SERIAL_PUTS msg_vbe_start
+    /* M70-5: 先清 EDID 块 —— 热重启时 0x6200 可能还是上次的值，
+     * 这次没读到或读失败时必须表现为"无 EDID"，不能沿用旧的。 */
+    movl $0, 0x6200
 
     /* 确保实模式段寄存器正确（之前的VGA输出可能修改了ES） */
     xorw %ax, %ax
@@ -439,6 +442,9 @@ vbe_setup_common:
     int $0x10
     cmpw $0x004F, %ax
     jne vbe_failed
+
+    /* M70-5: 先问显示器要 EDID（首选 timing + 物理尺寸） */
+    call vbe_read_edid
 
     /* 尝试多个VBE模式（从高到低） */
     movw $0, vbe_width  /* 标记未设置 */
@@ -492,6 +498,145 @@ vbe_setup_common:
     jne vbe_set_ok
 
     jmp vbe_failed
+
+/* ---- M70-5: EDID via VBE 4F15 ---------------------------------------
+ * 显示器自己报的首选 timing 与物理尺寸，写 0x6200 传给内核/桌面：
+ *   +0 u32 "HEDD"  +4 u16 w_mm  +6 u16 h_mm  +8 u16 pref_w  +10 u16 pref_h
+ *   +12 u32 pixel_clock(10kHz)  +16 u8 flags(bit0=valid, bit1=digital)
+ * 读缓冲 0x7200（ES=0x7000:0x0200），与 4F00/4F01 的 0x7000 段错开；
+ * 解析时 DS 保持 0（变量寻址），EDID 字节一律用 %es: 覆盖读。 */
+vbe_read_edid:
+    pushaw
+    pushw %es
+    movw $0, vbe_edid_ok
+    /* BL=00: DDC 能力探测（bit0/1 任一置位即认为可读） */
+    movw $0x4F15, %ax
+    xorw %bx, %bx
+    xorw %cx, %cx
+    xorw %dx, %dx
+    int $0x10
+    cmpw $0x004F, %ax
+    jne .Led_out
+    testw $0x0003, %bx
+    jz .Led_out
+    /* BL=01: 读第一块 128 字节 */
+    movw $0x4F15, %ax
+    movw $0x0001, %bx
+    xorw %cx, %cx
+    xorw %dx, %dx
+    movw $0x7000, %di
+    movw %di, %es
+    movw $0x0200, %di
+    int $0x10
+    cmpw $0x004F, %ax
+    jne .Led_out
+    /* INT 10h 可能改 ES，重新装段后按 %es: 读 */
+    movw $0x7000, %ax
+    movw %ax, %es
+    cmpb $0x00, %es:0x200
+    jne .Led_out
+    cmpw $0xFFFF, %es:0x201
+    jne .Led_out
+    cmpw $0xFFFF, %es:0x203
+    jne .Led_out
+    cmpw $0xFFFF, %es:0x205
+    jne .Led_out
+    cmpb $0x00, %es:0x207
+    jne .Led_out
+    /* 128 字节校验和必须为 0 (mod 256) */
+    xorw %bx, %bx
+    movw $0x0200, %si
+    movw $128, %cx
+.Led_sum:
+    movb %es:(%si), %al
+    movb $0x00, %ah
+    addw %ax, %bx
+    incw %si
+    loop .Led_sum
+    testb %bl, %bl
+    jnz .Led_out
+    /* 第一个 detailed timing descriptor 在 +54 */
+    movw %es:0x236, %ax
+    testw %ax, %ax
+    jz .Led_out
+    movw %ax, vbe_edid_pclk
+    xorw %ax, %ax
+    movb %es:0x238, %al
+    movb %es:0x23A, %ah
+    shrb $4, %ah
+    movw %ax, vbe_edid_w
+    xorw %ax, %ax
+    movb %es:0x23B, %al
+    movb %es:0x23D, %ah
+    shrb $4, %ah
+    movw %ax, vbe_edid_h
+    xorw %ax, %ax
+    movb %es:0x242, %al
+    movb %es:0x244, %ah
+    shrb $4, %ah
+    movw %ax, vbe_edid_wmm
+    xorw %ax, %ax
+    movb %es:0x243, %al
+    movb %es:0x244, %ah
+    andb $0x0F, %ah
+    movw %ax, vbe_edid_hmm
+    /* 合理性：常见面板范围 */
+    cmpw $640, vbe_edid_w
+    jb .Led_out
+    cmpw $4096, vbe_edid_w
+    ja .Led_out
+    cmpw $480, vbe_edid_h
+    jb .Led_out
+    cmpw $2304, vbe_edid_h
+    ja .Led_out
+    cmpw $30, vbe_edid_wmm
+    jb .Led_out
+    cmpw $2000, vbe_edid_wmm
+    ja .Led_out
+    cmpw $30, vbe_edid_hmm
+    jb .Led_out
+    cmpw $2000, vbe_edid_hmm
+    ja .Led_out
+    /* 写 0x6200（DS 一直是 0，可直接按符号地址写） */
+    movl $0, 0x6200
+    movw vbe_edid_wmm, %ax
+    movw %ax, 0x6204
+    movw vbe_edid_hmm, %ax
+    movw %ax, 0x6206
+    movw vbe_edid_w, %ax
+    movw %ax, 0x6208
+    movw vbe_edid_h, %ax
+    movw %ax, 0x620A
+    movw vbe_edid_pclk, %ax
+    movw %ax, 0x620C
+    movw $0, 0x620E
+    movb $0x01, %al
+    testb $0x80, %es:0x214     /* EDID byte 20 bit7: digital input */
+    jz .Led_flag
+    orb $0x02, %al
+.Led_flag:
+    movb %al, 0x6210
+    movl $0x44444548, 0x6200   /* "HEDD" */
+    movw $1, vbe_edid_ok
+    SERIAL_PUTS msg_m70_edid
+    movw vbe_edid_w, %ax
+    call serial_puthex16
+    movb $'x', %al
+    call serial_putc
+    movw vbe_edid_h, %ax
+    call serial_puthex16
+    SERIAL_PUTS msg_m70_edidmm
+    movw vbe_edid_wmm, %ax
+    call serial_puthex16
+    movb $'x', %al
+    call serial_putc
+    movw vbe_edid_hmm, %ax
+    call serial_puthex16
+    SERIAL_PUTS msg_crlf16
+.Led_out:
+    popw %es
+    popaw
+    ret
 
 /* ---- M70-1: VBE 模式探测 --------------------------------------------
  * 4F00 返回的 VideoModePtr 在 SeaBIOS 下指向它自己的缓冲，实测读到的是
@@ -582,7 +727,7 @@ vbe_scan_and_pick:
     /* M70-2b: 上次在桌面里选过的分辨率（LBA32）优先，失败再走偏好表 */
     call load_display_req
     cmpw $0, vbe_req_w
-    je .Lm70_sp_pref_noreq
+    je .Lm70_sp_edid
     SERIAL_PUTS msg_m70_req
     movw vbe_req_w, %ax
     call serial_puthex16
@@ -600,7 +745,7 @@ vbe_scan_and_pick:
     /* 同一尺寸常有 16/24/32 三种候选，4F01 枚举顺序不保证。
      * 第一轮只要 >=24bpp（32 位内核只画 8/24/32bpp），扫不到再放宽到任意 bpp。 */
     cmpw $0, vbe_req_pass
-    jne .Lm70_sp_pref_noreq
+    jne .Lm70_sp_edid
     movw $1, vbe_req_pass
     movw $0, vbe_ci
     jmp .Lm70_sp_req
@@ -641,6 +786,62 @@ vbe_scan_and_pick:
 .Lm70_sp_req_next:
     incw vbe_ci
     jmp .Lm70_sp_req
+.Lm70_sp_edid:
+    /* M70-5: 没有用户请求（或请求设不上）时，优先用显示器首选 timing */
+    cmpw $0, vbe_edid_ok
+    je .Lm70_sp_pref_noreq
+    movw vbe_edid_w, %ax
+    movw %ax, vbe_want_w
+    movw vbe_edid_h, %ax
+    movw %ax, vbe_want_h
+    movw $0, vbe_req_pass
+    movw $0, vbe_ci
+.Lm70_sp_ed_loop:
+    movw vbe_ci, %ax
+    cmpw vbe_cand_n, %ax
+    jb .Lm70_sp_ed_ck
+    cmpw $0, vbe_req_pass
+    jne .Lm70_sp_pref_noreq
+    movw $1, vbe_req_pass
+    movw $0, vbe_ci
+    jmp .Lm70_sp_ed_loop
+.Lm70_sp_ed_ck:
+    movw %ax, %si
+    shlw $4, %si
+    movw $vbe_cand_tab, %bx
+    addw %bx, %si
+    movw 2(%si), %ax
+    cmpw vbe_want_w, %ax
+    jne .Lm70_sp_ed_next
+    movw 4(%si), %ax
+    cmpw vbe_want_h, %ax
+    jne .Lm70_sp_ed_next
+    cmpw $0, vbe_req_pass
+    jne .Lm70_sp_ed_try
+    movb 6(%si), %al
+    cmpb $24, %al
+    jb .Lm70_sp_ed_next
+.Lm70_sp_ed_try:
+    movw 0(%si), %cx
+    call vbe_try_mode
+    cmpw $0, vbe_width
+    je .Lm70_sp_ed_next
+    SERIAL_PUTS msg_m70_edip
+    movw vbe_width, %ax
+    call serial_puthex16
+    movb $'x', %al
+    call serial_putc
+    movw vbe_height, %ax
+    call serial_puthex16
+    movb $'x', %al
+    call serial_putc
+    movzbl vbe_bpp, %eax
+    call serial_puthex16
+    SERIAL_PUTS msg_crlf16
+    jmp .Lm70_sp_done
+.Lm70_sp_ed_next:
+    incw vbe_ci
+    jmp .Lm70_sp_ed_loop
 .Lm70_sp_pref_noreq:
     movw $0, vbe_pi
 .Lm70_sp_pref:
@@ -1763,6 +1964,9 @@ msg_vbe_ok:     .asciz "[Stage2_64] VBE mode set OK\r\n"
 msg_m70_cand:   .asciz "[M70] vbe candidates="
 msg_m70_req:    .asciz "[M70] req="
 msg_m70_reqp:   .asciz "[M70] req picked="
+msg_m70_edid:   .asciz "[M70] edid="
+msg_m70_edidmm: .asciz " mm="
+msg_m70_edip:   .asciz "[M70] edid picked="
 msg_m70_pick:   .asciz "[M70] picked="
 msg_m70_miss:   .asciz "[M70] table miss, fallback ladder\r\n"
 msg_debug_vbe_return: .asciz "[Stage2_64] DEBUG: VBE setup returned\r\n"
@@ -1787,6 +1991,12 @@ vbe_cand_n:     .word 0
 vbe_req_w:      .word 0
 vbe_req_h:      .word 0
 vbe_req_pass:   .word 0
+vbe_edid_ok:    .word 0
+vbe_edid_w:     .word 0
+vbe_edid_h:     .word 0
+vbe_edid_wmm:   .word 0
+vbe_edid_hmm:   .word 0
+vbe_edid_pclk:  .word 0
 vbe_scan_mode:  .word 0
 vbe_pi:         .word 0
 vbe_ci:         .word 0
