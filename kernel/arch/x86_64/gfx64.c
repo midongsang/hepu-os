@@ -1881,6 +1881,12 @@ static int gfx64_mode_list_count(void)
     return 4;
 }
 
+/* M70: 桌面显示页要显示当前色深，32 位内核没有这个符号，调用方按架构分支 */
+int gfx64_present_bpp(void)
+{
+    return (int)gfx_bpp;
+}
+
 int gfx64_runtime_mode_count(void)
 {
     uint16_t id = gfx64_dispi_read(GFX64_DISPI_ID);
