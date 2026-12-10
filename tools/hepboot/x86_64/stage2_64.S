@@ -257,29 +257,31 @@ msg_crlf16:     .asciz "\r\n"
 
 /* 16位hex输出: ax -> 4位hex (只经串口, 无内存访问, 实模式安全) */
 serial_puthex16:
-    pusha
+    pushw %ax
+    pushw %bx
+    pushw %cx
+    pushw %dx
+    movw %ax, %bx
     movw $4, %cx
 1:
-    rolw $4, %ax
-    movw %ax, %dx
+    rolw $4, %bx
+    movw %bx, %dx
     andw $0xF, %dx
     cmpb $10, %dl
-    jae 2f
-    addb $'0', %dl
+    jb 2f
+    addb $('A'-10), %dl
     jmp 3f
 2:
-    subb $10, %dl
-    addb $'A', %dl
+    addb $'0', %dl
 3:
     movb %dl, %al
     call serial_putc
     loop 1b
-    popa
+    popw %dx
+    popw %cx
+    popw %bx
+    popw %ax
     ret
-
-
-msg_e820_cf:   .asciz "[E820] int15 CF=1 (BIOS不支持)\r\n"
-msg_e820_smap: .asciz "[E820] SMAP mismatch\r\n"
 
 enter_unreal_mode:
     cli
@@ -441,6 +443,12 @@ vbe_setup_common:
     /* 尝试多个VBE模式（从高到低） */
     movw $0, vbe_width  /* 标记未设置 */
 
+    /* M70-1: 先探测固件真实支持的模式（4F01 枚举 0x100..0x1FF），
+     * 按偏好表挑选；挑不到再走下面的固定降级链。 */
+    call vbe_scan_and_pick
+    cmpw $0, vbe_width
+    jne vbe_set_ok
+
     /* 模式1: 1024x768x32 (0x144) */
     movw $0x144, %cx
     call vbe_try_mode
@@ -484,6 +492,155 @@ vbe_setup_common:
     jne vbe_set_ok
 
     jmp vbe_failed
+
+/* ---- M70-1: VBE 模式探测 --------------------------------------------
+ * 4F00 返回的 VideoModePtr 在 SeaBIOS 下指向它自己的缓冲，实测读到的是
+ * 重复模式号，不可依赖；这里直接对 0x100..0x1FF 逐个 4F01，按
+ * LFB + 图形 + 16/24/32bpp + 尺寸过滤建候选表，再按偏好表挑选。
+ * 缓冲沿用 vbe_try_mode 验证过的 0x7000:0x0000。 */
+vbe_build_candidates:
+    pushaw
+    pushw %es
+    movw $0, vbe_cand_n
+    movw $0x0100, vbe_scan_mode
+.Lm70_bc_loop:
+    movw vbe_scan_mode, %cx
+    movw $0x4F01, %ax
+    movw $0x7000, %di
+    movw %di, %es
+    xorw %di, %di
+    int $0x10
+    cmpw $0x004F, %ax
+    jne .Lm70_bc_next
+    pushw %ds               /* INT 10h 会破坏 ES/DS，按 DS 读并复位 */
+    movw $0x7000, %ax
+    movw %ax, %ds
+    movw 0x00, %ax
+    andw $0x0090, %ax       /* bit7 LFB + bit4 图形 */
+    movw %ax, %bx
+    movzbl 0x19, %eax
+    movw %ax, %cx           /* bpp */
+    movw 0x12, %si          /* width */
+    movw 0x14, %di          /* height */
+    movw 0x10, %dx          /* pitch */
+    movl 0x28, %eax         /* framebuffer */
+    popw %ds
+    cmpw $0x0090, %bx
+    jne .Lm70_bc_next
+    cmpw $16, %cx
+    je .Lm70_bc_bpp_ok
+    cmpw $24, %cx
+    je .Lm70_bc_bpp_ok
+    cmpw $32, %cx
+    jne .Lm70_bc_next
+.Lm70_bc_bpp_ok:
+    cmpw $640, %si
+    jb .Lm70_bc_next
+    cmpw $2560, %si
+    ja .Lm70_bc_next
+    cmpw $480, %di
+    jb .Lm70_bc_next
+    cmpw $1440, %di
+    ja .Lm70_bc_next
+    testl %eax, %eax
+    jz .Lm70_bc_next
+    movw vbe_cand_n, %bp
+    cmpw $64, %bp
+    jae .Lm70_bc_next
+    shlw $4, %bp
+    addw $vbe_cand_tab, %bp
+    movl %eax, 10(%bp)      /* fb_lo/fb_hi */
+    movw vbe_scan_mode, %ax
+    movw %ax, 0(%bp)
+    movw %si, 2(%bp)
+    movw %di, 4(%bp)
+    movw %cx, 6(%bp)
+    movw %dx, 8(%bp)
+    movw $0, 14(%bp)
+    incw vbe_cand_n
+.Lm70_bc_next:
+    pushw %ax
+    movw $0x7000, %ax
+    movw %ax, %es
+    xorw %ax, %ax
+    movw %ax, %ds
+    popw %ax
+    incw vbe_scan_mode
+    cmpw $0x0200, vbe_scan_mode
+    jne .Lm70_bc_loop
+    popw %es
+    popaw
+    ret
+
+vbe_scan_and_pick:
+    pushaw
+    call vbe_build_candidates
+    SERIAL_PUTS msg_m70_cand
+    movw vbe_cand_n, %ax
+    call serial_puthex16
+    SERIAL_PUTS msg_crlf16
+    movw $0, vbe_pi
+.Lm70_sp_pref:
+    movw vbe_pi, %si
+    shlw $3, %si
+    movw $vbe_pref_tab, %bx
+    addw %bx, %si
+    movw 0(%si), %ax
+    testw %ax, %ax
+    jz .Lm70_sp_done
+    movw %ax, vbe_want_w
+    movw 2(%si), %ax
+    movw %ax, vbe_want_h
+    movw 4(%si), %ax
+    movw %ax, vbe_want_bpp
+    movw $0, vbe_ci
+.Lm70_sp_cand:
+    movw vbe_ci, %ax
+    cmpw vbe_cand_n, %ax
+    jae .Lm70_sp_next_pref
+    movw %ax, %si
+    shlw $4, %si
+    movw $vbe_cand_tab, %bx
+    addw %bx, %si
+    movw 2(%si), %ax
+    cmpw vbe_want_w, %ax
+    jne .Lm70_sp_next_cand
+    movw 4(%si), %ax
+    cmpw vbe_want_h, %ax
+    jne .Lm70_sp_next_cand
+    movw 6(%si), %ax
+    cmpw vbe_want_bpp, %ax
+    jne .Lm70_sp_next_cand
+    movw 0(%si), %cx
+    call vbe_try_mode
+    cmpw $0, vbe_width
+    je .Lm70_sp_next_cand
+    SERIAL_PUTS msg_m70_pick
+    movw vbe_width, %ax
+    call serial_puthex16
+    movb $'x', %al
+    call serial_putc
+    movw vbe_height, %ax
+    call serial_puthex16
+    movb $'x', %al
+    call serial_putc
+    movzbl vbe_bpp, %eax
+    call serial_puthex16
+    SERIAL_PUTS msg_crlf16
+    jmp .Lm70_sp_done
+.Lm70_sp_next_cand:
+    incw vbe_ci
+    jmp .Lm70_sp_cand
+.Lm70_sp_next_pref:
+    incw vbe_pi
+    jmp .Lm70_sp_pref
+.Lm70_sp_done:
+    cmpw $0, vbe_width
+    jne 1f
+    SERIAL_PUTS msg_m70_miss
+1:
+    popaw
+    ret
 
 vbe_try_mode:
     /* 保存模式号（CX可能被INT 0x10破坏） */
@@ -1331,6 +1488,31 @@ long_mode:
     movl %eax, 8(%rdi)
     movl $0, 12(%rdi)          /* fb 高32位: VBE 帧缓冲始终 <4GB */
 
+    /* M70-1: 模式表传给内核/桌面（与 UEFI 的 0x6100 布局一致：
+     * count，然后每项 8 字节 w/h） */
+    movq $0x6100, %rdi
+    movzwl vbe_cand_n(%rip), %eax
+    cmpl $16, %eax              /* 0x6100 表与 UEFI 一致，最多 16 项 */
+    jbe .Lm70_tab_cnt_ok
+    movl $16, %eax
+.Lm70_tab_cnt_ok:
+    movl %eax, (%rdi)
+    xorl %ecx, %ecx
+.Lm70_tab_loop:
+    cmpl %eax, %ecx
+    jae .Lm70_tab_done
+    movl %ecx, %edx
+    shll $4, %edx
+    leaq vbe_cand_tab(%rip), %rsi
+    addq %rdx, %rsi
+    movzwl 2(%rsi), %ebx
+    movl %ebx, 4(%rdi,%rcx,8)
+    movzwl 4(%rsi), %ebx
+    movl %ebx, 8(%rdi,%rcx,8)
+    incl %ecx
+    jmp .Lm70_tab_loop
+.Lm70_tab_done:
+
     /* 输出"JMP>"然后跳转 */
     movb $'J', %al
     call outc64
@@ -1482,6 +1664,9 @@ saved_choice: .byte 0      /* 非零=LBA33 已保存的默认选择(1/2) */
 msg_vbe_start:  .asciz "[Stage2_64] Setting VBE mode 1024x768x32...\r\n"
 msg_vbe_exists: .asciz "[Stage2_64] VBE controller detected\r\n"
 msg_vbe_ok:     .asciz "[Stage2_64] VBE mode set OK\r\n"
+msg_m70_cand:   .asciz "[M70] vbe candidates="
+msg_m70_pick:   .asciz "[M70] picked="
+msg_m70_miss:   .asciz "[M70] table miss, fallback ladder\r\n"
 msg_debug_vbe_return: .asciz "[Stage2_64] DEBUG: VBE setup returned\r\n"
 msg_vbe_fail:   .asciz "[Stage2_64] VBE mode set FAILED, using text mode\r\n"
 
@@ -1499,6 +1684,32 @@ vbe_bpp:        .byte 0
 vbe_fb:         .long 0
 .global vbe_current_mode
 vbe_current_mode: .word 0
+/* M70-1 模式探测数据 */
+vbe_cand_n:     .word 0
+vbe_scan_mode:  .word 0
+vbe_pi:         .word 0
+vbe_ci:         .word 0
+vbe_want_w:     .word 0
+vbe_want_h:     .word 0
+vbe_want_bpp:   .word 0
+/* 每项 16 字节: mode, w, h, bpp, pitch, fb_lo, fb_hi, rsv */
+vbe_cand_tab:   .space 1024
+/* 偏好表: w, h, bpp, 0 结束 */
+vbe_pref_tab:                    /* 每项 8 字节: w, h, bpp, 0 */
+    .word 1920, 1080, 32, 0
+    .word 1920, 1080, 24, 0
+    .word 1920, 1080, 16, 0
+    .word 1600,  900, 32, 0
+    .word 1600,  900, 16, 0
+    .word 1366,  768, 32, 0
+    .word 1366,  768, 16, 0
+    .word 1280,  720, 32, 0
+    .word 1280,  720, 16, 0
+    .word 1024,  768, 32, 0
+    .word 1024,  768, 16, 0
+    .word  800,  600, 16, 0
+    .word 0, 0, 0, 0
+
 
 /* 32位保护模式入口（multiboot启动） */
 .code32
