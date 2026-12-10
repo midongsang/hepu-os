@@ -734,6 +734,23 @@ static void hs_disp_refresh_modes(void)
     {
         extern int gfx64_runtime_mode_count(void);
         extern int gfx64_runtime_mode_at(int idx, int *out_w, int *out_h);
+        if (gfx64_runtime_mode_count() == 0) {
+            /* M70: 无运行时后端（真机 legacy / 无 dispi）时，按钮取引导器
+             * 写的固件模式表；表里没有的模式点了也没意义。 */
+            volatile unsigned *ml = (volatile unsigned *)0x6100;
+            unsigned cnt = ml[0];
+            if (cnt > 16) cnt = 0;
+            int got = 0;
+            for (unsigned mi = 0; mi < cnt && got < 4; mi++) {
+                int mw = (int)ml[1 + mi * 2], mh = (int)ml[2 + mi * 2];
+                if (mw < 320 || mw > 4096 || mh < 200 || mh > 2304) continue;
+                int dup = 0;
+                for (int k = 0; k < got; k++)
+                    if (g_disp_res_w[k] == mw && g_disp_res_h[k] == mh) dup = 1;
+                if (dup) continue;
+                g_disp_res_w[got] = mw; g_disp_res_h[got] = mh; got++;
+            }
+        }
         if (gfx64_runtime_mode_count() >= 4) {
             for (int i = 0; i < 4; i++) {
                 if (gfx64_runtime_mode_at(i, &g_disp_res_w[i], &g_disp_res_h[i]) != 0) {
@@ -5042,12 +5059,18 @@ static void hs_settings_window_render(hs_window_t *w)
                 volatile uint32_t *ml = (volatile uint32_t *)0x6100;
                 uint32_t cnt = ml[0];
                 if (cnt > 16) cnt = 0;
-                const char *pre = hs_txt("固件模式：", "Firmware: ");
+                const char *pre = hs_txt("固件支持：", "Firmware: ");
                 while (pre[q]) { modes[q] = pre[q]; q++; }
                 int shown = 0;
+                uint32_t seen_w[4], seen_h[4];
                 for (uint32_t mi = 0; mi < cnt && shown < 4 && q < 100; mi++) {
                     uint32_t mw = ml[1 + mi * 2], mh = ml[2 + mi * 2];
                     if (mw < 100 || mw > 6000 || mh < 100 || mh > 6000) continue;
+                    int dup2 = 0;
+                    for (int si = 0; si < shown; si++)
+                        if (seen_w[si] == mw && seen_h[si] == mh) dup2 = 1;
+                    if (dup2) continue;
+                    seen_w[shown] = mw; seen_h[shown] = mh;
                     char t1[8], t2[8];
                     itoa_hs((int)mw, t1); itoa_hs((int)mh, t2);
                     int k1 = 0;
@@ -5070,11 +5093,31 @@ static void hs_settings_window_render(hs_window_t *w)
                                rx, y, modes, g_shell.colors.text_secondary, SETK(10));
         }
         y += SETK(20);
-        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                           rx, y,
-                           hs_txt("推荐：需要 EDID（当前未检测到）",
-                                  "Recommended: needs EDID (none detected)"),
-                           g_shell.colors.text_secondary, SETK(9));
+        {
+            char cur[48];
+            int p2 = 0;
+            char t1[8], t2[8], t3[8];
+            int cur_bpp = 32;
+#ifdef __x86_64__
+            { extern int gfx64_present_bpp(void); cur_bpp = gfx64_present_bpp(); }
+#endif
+            itoa_hs(g_shell.screen_width, t1);
+            itoa_hs(g_shell.screen_height, t2);
+            itoa_hs(cur_bpp, t3);
+            const char *pre2 = hs_txt("当前：", "Current: ");
+            while (pre2[p2]) { cur[p2] = pre2[p2]; p2++; }
+            int k3 = 0;
+            while (t1[k3]) cur[p2++] = t1[k3++];
+            cur[p2++] = 'x';
+            k3 = 0;
+            while (t2[k3]) cur[p2++] = t2[k3++];
+            cur[p2++] = ' ';
+            k3 = 0;
+            while (t3[k3]) cur[p2++] = t3[k3++];
+            cur[p2++] = 'b'; cur[p2++] = 'p'; cur[p2++] = 'p'; cur[p2] = 0;
+            font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                               rx, y, cur, g_shell.colors.text_secondary, SETK(9));
+        }
         y += SETK(18);
 
         g_disp_res_btn_x = rx;
