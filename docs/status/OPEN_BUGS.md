@@ -81,6 +81,7 @@ source_of_truth: kernel/arch/x86_64/
 | OPEN-08 | **系统管理命令收口（M67）** | 第二 ext2 实例挂载、64 位 busy 判定、内核内 mkfs（P4）、`fsck --fix` 目录/inode 安全修复、多用户/组账户库、64 位图形登录单会话账户切换均已完成。边界：桌面仍是同一会话，不保留前一账户窗口/进程，不是并发多会话；fsck 不是 e2fsck 等价物，带数据块孤儿只报不释放；密码 hash 无 salt | 不伪造全量能力；证据 `docs/status/evidence-m67-open08-2026-12-09/`、`docs/status/evidence-open08-multi-ext2-2026-12-05/`、`docs/status/evidence-open08-mkfs-2026-12-05/`、`docs/status/evidence-open08-accounts-2026-12-05/`、`docs/status/evidence-p15-cfg-data-2026-12-05/`，原始边界 `docs/status/evidence-sysadmin-cmds-2026-11-26/` |
 | SEC-02 / SB-25 | **SMP2 父子并发 clone 生命周期已闭环；跨核迁移/负载均衡仍未闭环** | fork COW、双核 fork/waitpid 最小闭环已验证；2026-12-09 `8a83e22` 关闭同核 clone 生命周期：direct wait 只阻塞等待中的父进程、线程时间片按 owner 记账、fork 子进程登记主线程槽。`clone_stress` 在同一镜像 `gate64` 4/4 PASS，父子各 6 条 `CLONE_VM` 线程均 `done=6 sum=120000`，32/64 全量 `gate.sh` PASS。clone 跨核迁移、每核运行队列、负载均衡、分钟级长时间压力仍属方案阶段（gate64 shell SMP2 `fork_sig` 回归已于 2026-12-05 修复，见上） | 按 `SB25_SMP_CROSS_CORE_PLAN_2026-11-26.md` 推进；证据 `docs/status/evidence-m66-clone-2026-12-09/`、`docs/status/sec02-*-2026-11-30/` |
 | SEC-11 | **ext2 底层读失败静默吞掉（上层已修）** | 上层已修；底层未复现，`block_buf` 同址复用已改独立 `ind_buf`；仍需长观察窗与故障注入 | 保持备查；不要因未复现而标记彻底关闭；参考 `docs/security/AUDIT_64BIT_R2.md` |
+| GATE-FLAKE-01 | **gate64 shell SMP2 偶发 `sig_test`/`fork_sig_test` timeout（harness 误判，非被测能力失败）** | 用例本身已在串口打印 `[VERIFY]`/`RESULT: PASS`，但 `residentd` 的 `[RESIDENT] tick` 与 shell 提示符交织成 `hepu@os:[R~$ ESIDENT]`，`tools/regress/gate64.py` 的 `kcmd()` 认不出提示符，重复投递同一条命令，第二次运行等不到输出而超时。2026-12-10 发布 `v0.68.1` 时首轮 Legacy 第 10 轮命中；用已发布 `v0.68.0` 镜像做 4 次 `gate64 --mode shell --smp 2` 对照，同样 1 次失败（`sig_test timeout`），确认与 16bpp 改动无关。 | 下一步：`kcmd()` 匹配提示符前剥离 `[RESIDENT] ...` 行内插入，或让 `residentd` 在 shell 前台等待输入时静默；修之前发布门禁按“同字节整轮重跑”取证，并在发布说明里写明。证据 `docs/status/evidence-v0681-release-2026-12-10/README.md` |
 | N-1 | **2560×1600 壁纸缓存余量偏薄（风险已缓解）** | 缓存宽度封顶 1920 后 kheap 余量抬高；未做大分辨率写实壁纸/内存压力极限压测 | 补极限压测后再关闭；证据 `docs/status/evidence-membudget/` |
 
 ## P2 文档 / 代码卫生
@@ -99,5 +100,6 @@ source_of_truth: kernel/arch/x86_64/
 - **`v0.65.1` Release 已于 2026-12-09 发布**：`https://github.com/midongsang/hepu-os/releases/tag/v0.65.1`，
   资产 `hepu64_single.img` / `hepu64_uefi.img` 的 API digest 与本地 manifest 一致，线上回读字节
   复跑 Legacy 10/10、UEFI 3/3、docs 全过；证据 `docs/status/evidence-v0651-2026-12-09/`。
+- **`v0.68.1` Release 已于 2026-12-10 发布**：`https://github.com/midongsang/hepu-os/releases/tag/v0.68.1`，16bpp 扫描输出兼容（渲染目标 32bpp 固定、present 按 RGB565/BGR888 转换、`fb_desc_t` 格式语义修正）。首次上传的两个大镜像在 GitHub 侧 digest 与本地不一致，已用 `--clobber` 重传并回读校验；线上回读字节复跑 Legacy 10/10、UEFI 3/3、docs 0 error。证据 `docs/status/evidence-v0681-release-2026-12-10/`。
 - 本地 `main` 与 `origin/main` 同步（含 SEC-02 gate64 shell SMP2 `fork_sig` 修复，以及 OPEN-06 heartbeat/audio/network/gui 子项、用户态按核拆分、residentd 服务化、同 boot 重启、崩溃自动恢复、late boot 自启与孤儿 ZOMBIE 回收）。
 - 历史提交 `584e770`、`aad1b44`、`ae5e619`、`0c81fc7`、`ef64cad`、`e558dda`、`b062f28`、`44c66d7` 均已在远端。
