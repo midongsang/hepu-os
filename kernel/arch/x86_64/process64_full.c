@@ -1430,8 +1430,13 @@ int process64_up_wait_switch(int child_pid)
     /* SMP2 直接切换只处理“同核且没被别的核选中”的子进程。
      * 子进程已被分到 AP（cpu_id=1）时，BSP 直接切过去会和 AP 同跑
      * 同一个上下文，必须交给 AP 调度、父核轮询。 */
+    /* 同核上父进程正在运行，子进程不可能同时占用本核；running_on 只用于
+     * 拒绝「子进程确实已在另一颗核上跑」的并行切换。旧条件把同核但已被
+     * 调度器标 RUNNING、尚未真正切过去的子进程也拒掉，父进程关中断自旋
+     * 等不到它，10 秒后看门狗把父进程杀掉。 */
     if (smp_get_cpu_count() > 1 &&
-        (child->cpu_id != (int)wait_cpu || child->running_on >= 0)) return -1;
+        (child->cpu_id != (int)wait_cpu ||
+         (child->running_on >= 0 && child->running_on != (int)wait_cpu))) return -1;
 
     uint32_t cpu = wait_cpu;
     uint64_t cr3;

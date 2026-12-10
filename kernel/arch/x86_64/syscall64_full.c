@@ -1199,7 +1199,11 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
     int migrated = 0;
     if (pid > 0 && (options & HEPU_WNOHANG) == 0) {
         extern uint32_t smp_get_cpu_count(void);
+        { extern void user_process_child_wait_begin(void); user_process_child_wait_begin(); }
         while ((ret = process64_waitpid(pid, &kstatus)) == -11) {
+            /* wait4 是合法阻塞，不是用户态死循环；每次轮询刷新看门狗计时，
+             * 否则总等待超过 10 秒会被当作 unresponsive 强杀。 */
+            { extern void user_process_heartbeat(void); user_process_heartbeat(); }
             /* SEC-02 跨核：子进程在 AP 上独立推进，父核不需要让出。
              * 早期版本先调 process64_schedule()，BSP 会把父进程切走，
              * 之后再没被选回来（父进程永远等不到 WAITPID 返回）。
@@ -1239,6 +1243,7 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
                 __asm__ volatile("pause" ::: "memory");
             }
         }
+        { extern void user_process_child_wait_end(void); user_process_child_wait_end(); }
     } else {
         ret = process64_waitpid(pid, &kstatus);
     }

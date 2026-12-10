@@ -130,6 +130,8 @@ typedef struct {
     int kill_requested;   /* V0.13.46: 进程终止请求（未响应强制结束） */
     uint64_t start_tick;  /* V0.13.46: 切换运行时的tick（未响应看门狗） */
     int stdin_waiting;    /* 阻塞在 SYS_READ(0) 等键盘：合法空闲，不算未响应 */
+    int child_waiting;    /* 阻塞在 wait4 等子进程：fork 子进程借用本槽运行，
+                             看门狗不能拿父进程的 start_tick 判未响应 */
     int blocked;          /* V0.20.85: futex阻塞标志 */
     uint64_t futex_wait_addr; /* 等待的futex地址 */
     uint64_t fsbase;     /* V0.21.2: 用户FS_BASE */
@@ -3301,6 +3303,26 @@ int user_process_is_installer(void)
 /* OPEN-04: 协作式长任务心跳。看门狗按「距上次调度切换的连续时长」判未响应;
  * 安装器做整盘扇区拷贝是合法的长任务, 每批主动让出 CPU 时调本接口刷新计时,
  * 避免被误判成死循环。纯死循环(不发任何让出/系统调用)仍会被看门狗兜住。 */
+void user_process_child_wait_begin(void)
+{
+    extern uint64_t g_kernel_tick64;
+    if (current_user_proc < 0 || current_user_proc >= MAX_USER_PROCS) return;
+    user_process_t *proc = &user_procs[current_user_proc];
+    if (!proc->active) return;
+    proc->child_waiting = 1;
+    proc->start_tick = g_kernel_tick64;
+}
+
+void user_process_child_wait_end(void)
+{
+    extern uint64_t g_kernel_tick64;
+    if (current_user_proc < 0 || current_user_proc >= MAX_USER_PROCS) return;
+    user_process_t *proc = &user_procs[current_user_proc];
+    if (!proc->active) return;
+    proc->child_waiting = 0;
+    proc->start_tick = g_kernel_tick64;
+}
+
 void user_process_heartbeat(void)
 {
     extern uint64_t g_kernel_tick64;
@@ -3560,7 +3582,7 @@ int user_process_timeout_triggered(void)
     if (!proc->active) return 0;
     /* 交互 shell 正在阻塞等键盘：持续刷新计时并跳过未响应判定。
      * 不这样做的话，任何超过 10 秒的输入等待都会被看门狗强杀。 */
-    if (proc->stdin_waiting) {
+    if (proc->stdin_waiting || proc->child_waiting) {
         proc->start_tick = g_kernel_tick64;
         return 0;
     }
