@@ -1169,7 +1169,15 @@ int hs_display_set_resolution(int ww, int hh)
         vga_printf("[DISPLAY] resolution -> %dx%d written to HEPBOOT.CFG\n", ww, hh);
         return 1;
     }
-    strcpy(g_disp_msg, "Write failed (ESP not writable)");
+#ifdef __x86_64__
+    /* legacy 单镜像没有 ESP：退回 LBA32 请求扇区，stage2 下次启动优先尝试 */
+    { extern int hs_boot_req_display(int w, int h);
+      if (hs_boot_req_display(ww, hh) == 0) {
+          strcpy(g_disp_msg, "Saved for next boot. Reboot to apply.");
+          return 1;
+      } }
+#endif
+    strcpy(g_disp_msg, "Write failed (no ESP, boot sector unwritable)");
     vga_printf("[DISPLAY] resolution write failed\n");
     return 0;
 }
@@ -5150,13 +5158,16 @@ static void hs_settings_window_render(hs_window_t *w)
             }
         }
         y += SETK(HS_DISP_RES_GAPY + 26) + SETK(6);
+        /* 点过之后优先显示结果（"已保存，重启生效" / "立即切换成功"），
+         * 没点过才显示这条能力说明。 */
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            rx, y,
-                           g_disp_res_live
-                               ? hs_txt("立即切换（Bochs VBE）。",
-                                        "Applies now (Bochs VBE).")
-                               : hs_txt("重启后生效；当前没有运行时模式切换。",
-                                        "Reboot to apply; no runtime switch."),
+                           g_disp_msg[0] ? g_disp_msg
+                               : (g_disp_res_live
+                                   ? hs_txt("立即切换（Bochs VBE）。",
+                                            "Applies now (Bochs VBE).")
+                                   : hs_txt("重启后生效；当前没有运行时模式切换。",
+                                            "Reboot to apply; no runtime switch.")),
                            g_shell.colors.text_secondary, SETK(9));
         y += SETK(22);
         hs_fill_rect(rx, y, cw, 1, g_shell.colors.border);
@@ -7339,7 +7350,7 @@ static void hs_lock_clock_render(int alpha)
                        g_shell.screen_height - hs_sy(80), hint, 0x8A7A66, hint_size, alpha);
 
     hs_lock_text_alpha(fb, hs_sx(40), g_shell.screen_height - hs_sy(40),
-                       "HEPU OS 0.63.0", 0x8A7A66, hs_s(11), alpha);
+                       "HEPU OS " HEPU_OS_VERSION, 0x8A7A66, hs_s(11), alpha);
 }
 
 static void hs_lock_screen_render(void)
@@ -7440,7 +7451,7 @@ static void hs_login_ui_render(int alpha)
 
     /* 登录页保留和锁屏一致的版本脚注, 不是只出现在锁屏上。 */
     hs_lock_text_alpha(fb, hs_sx(40), g_shell.screen_height - hs_sy(40),
-                       "HEPU OS 0.63.0", 0x8A7A66, hs_s(11), alpha);
+                       "HEPU OS " HEPU_OS_VERSION, 0x8A7A66, hs_s(11), alpha);
 
     if (g_vkb_visible) {
         static const char *vkb_rows[] = {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"};
