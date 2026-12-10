@@ -32,3 +32,11 @@ supersedes: null
 
 - 无 dispi 环境点击分辨率按钮只写配置、需重启；未做重启后的回读验证（属于 M70-1 的 legacy 解析 `HEPBOOT.CFG`）。
 - 真机 VBE PMI 仍未实现。
+
+## 追加（同日）
+
+- UI Scale 下方新增口径说明 `默认 100%；无 EDID 时不自动放大。`
+  （对应 D3：不再用"低分辨率强制 150%"补偿），截图 `shots/settings_display_100pct_note.png`。
+- `tools/audit_ui_layout.py` 的 `settings-display-controls` 规则随之更新：
+  原来要求代码里存在"推荐：需要 EDID"这句话（防止空头推荐），现在改为要求写明
+  "无 EDID 时不自动放大"的默认口径。

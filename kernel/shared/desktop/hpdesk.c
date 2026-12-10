@@ -4992,6 +4992,13 @@ static void hs_settings_window_render(hs_window_t *w)
                             g_disp_scale_open, g_shell.colors.text_secondary);
         }
         y += SETK(34);
+        /* D3 口径：默认就是 100%，没有 EDID 物理尺寸就不自动放大 */
+        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                           rx, y - SETK(6),
+                           hs_txt("默认 100%；无 EDID 时不自动放大。",
+                                  "Default 100%; no auto scaling without EDID."),
+                           g_shell.colors.text_secondary, SETK(9));
+        y += SETK(14);
 
         /* 高级缩放设置：真正的展开/收纳，不是假链接 */
         {

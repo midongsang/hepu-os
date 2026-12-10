@@ -316,9 +316,10 @@ def check_settings_display_controls(errors):
     if "g_nav_win->x + g_nav_win->width" not in code:
         add(errors, None, "ERROR", "settings-display-controls",
             "下拉打开时点 Settings 窗口外没有收起", path)
-    if "推荐：需要 EDID" not in code:
+    # M70-3: 不再承诺“需要 EDID 才能推荐分辨率”，改为要求把默认口径写清楚
+    if "无 EDID 时不自动放大" not in code:
         add(errors, None, "ERROR", "settings-display-controls",
-            "无 EDID 时缺少推荐分辨率限制说明", path)
+            "缺少“默认 100% / 无 EDID 不自动放大”的口径说明", path)
     ins = strip_comments(read(KERNEL / "arch/x86_64/hsinput.c"))
     m = re.search(r"hpdesk_settings_display_key\(key\)[\s\S]{0,240}"
                   r"if \(key == 27 && !hpdesk_fullscreen_active\(\)\)", ins)
