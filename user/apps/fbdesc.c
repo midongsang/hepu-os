@@ -59,8 +59,11 @@ int main(void)
     out(" flags=");            out_u64(d.flags);
     out("\n");
 
-    /* 判据：一块能用的帧缓冲至少要有物理基址、非零尺寸、pitch 不小于宽*4 */
-    if (d.phys && d.width && d.height && d.pitch >= d.width * 4)
+    /* 判据：扫描输出描述自洽：有物理基址、非零尺寸、pitch 不小于宽*bpp/8。
+     * 16bpp 下 pitch=width*2 是合法的；双缓冲的可写缓冲格式另由
+     * FB_DESC_FLAG_ACQUIRE_32BPP 说明，不能拿 width*4 卡扫描输出。 */
+    uint32_t min_pitch = d.width * (d.bpp / 8);
+    if (d.phys && d.width && d.height && d.bpp >= 16 && d.pitch >= min_pitch)
         out("[FBDESC] contract PASS\n");
     else
         out("[FBDESC] contract BAD\n");

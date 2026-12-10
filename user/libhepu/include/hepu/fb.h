@@ -16,5 +16,10 @@ typedef struct {
 } hepu_fb_desc_t;
 
 #define HEPU_FB_FLAG_DOUBLE_BUFFERED 0x1u
+#define HEPU_FB_FLAG_ACQUIRE_32BPP    0x2u
+
+#define HEPU_FB_FORMAT_BGRX8888 1u
+#define HEPU_FB_FORMAT_RGB565   2u
+#define HEPU_FB_FORMAT_BGR888   3u
 
 #endif /* HEPU_FB_H */

@@ -30,10 +30,13 @@ uint8_t *display_mirror_buffer(void) { return m_buf; }
 
 static int mir_init(int w, int h, int pitch, int bpp, uint8_t *fb)
 {
-    (void)bpp; (void)fb;
+    (void)bpp; (void)fb; (void)pitch;
     if (m_buf) return 0;
     if (w <= 0 || h <= 0) return -1;
-    uint32_t st = (pitch > 0) ? (uint32_t)pitch : (uint32_t)w * 4u;
+    /* mirror 是**后台缓冲的 32bpp RAM 副本**, 不是第二块扫描输出。
+     * 因此行宽固定 width*4, 与前台是 16/24/32bpp 无关 —— 否则 16bpp 下
+     * 会按 width*2 分配却按 width*4 拷贝, 直接写出缓冲。 */
+    uint32_t st = (uint32_t)w * 4u;
     uint64_t bytes = (uint64_t)st * (uint64_t)h;
     uint64_t pages = (bytes + 4095) / 4096;
     uint64_t phys = pmm64_alloc_pages(pages);
@@ -47,7 +50,7 @@ static int mir_init(int w, int h, int pitch, int bpp, uint8_t *fb)
 static void mir_copy_region(int x, int y, int w, int h)
 {
     uint8_t *src = gfx64_back_buffer();
-    uint32_t sp = gfx64_pitch_bytes();
+    uint32_t sp = gfx64_width_px() * 4u;   /* 后台固定 32bpp 紧排 */
     if (!src || !m_buf || !sp || !m_pitch) return;
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }

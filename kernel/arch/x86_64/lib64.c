@@ -45,21 +45,28 @@ void early_fb_text_disable(void)
     g_efb_enabled = 0;
 }
 
-/* 在 fb 上画 8x16 字符（白色, 与 VGA 文本同位置） */
+/* 在 fb 上画 8x16 字符（白色, 与 VGA 文本同位置）
+ * 16/24/32bpp 都要按扫描输出格式写: 旧实现固定写 p[0..2] 三个字节,
+ * 16bpp 时会写进下一个像素, 把启动日志打成花屏。 */
 static void efb_draw_char(int ch, int col, int row)
 {
     if (ch < 0 || ch > 127) ch = '?';
     int x0 = col * 8, y0 = row * 16;
     if (x0 + 8 > g_efb_w || y0 + 16 > g_efb_h) return;
     int bpp = g_efb_bpp / 8;
-    if (bpp < 2) bpp = 2;
+    if (bpp != 2 && bpp != 3 && bpp != 4) return;
     for (int r = 0; r < 16; r++) {
         uint8_t line = font8x16[ch][r];
         for (int c = 0; c < 8; c++) {
             if (line & (0x80 >> c)) {
                 uint8_t *p = g_efb + (y0 + r) * g_efb_pitch + (x0 + c) * bpp;
-                p[0] = 0xFF; p[1] = 0xFF; p[2] = 0xFF;
-                if (bpp >= 4) p[3] = 0xFF;
+                if (bpp == 2) {
+                    *(uint16_t *)p = 0xFFFFu;
+                } else if (bpp == 3) {
+                    p[0] = 0xFF; p[1] = 0xFF; p[2] = 0xFF;
+                } else {
+                    p[0] = 0xFF; p[1] = 0xFF; p[2] = 0xFF; p[3] = 0xFF;
+                }
             }
         }
     }
