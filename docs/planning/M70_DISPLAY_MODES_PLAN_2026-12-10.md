@@ -173,6 +173,17 @@ supersedes: null
    - 锁屏版本号从硬编码 `0.63.0` 改为 `HEPU_OS_VERSION`；
    - 证据见 `docs/status/evidence-m70-2b-bootreq-2026-12-10/`。
 
+6. **M70-4 32 位线收口**（`multiboot.c`、`vga_gfx.c`、`gfx_vbe.c`、`gfx64_compat.c`、`font32.c`、`init_sequence.c`、`stage2_64.S`）
+   - 16bpp 不再判"不支持"；绘制缓冲固定 32bpp，`present` 逐行转到 32/24/16bpp
+     （`gfx_out_bpp/gfx_out_pitch` + `gfx_present_rows`），`gfx_flip`/`vbe_present`
+     共用；16bpp 混色与字体补 RGB565；
+   - 引导器给了 VBE 模式时 `vga_gfx_init()` 必须接管（原来 `gfx_*` 停在
+     320×200×8，24/16bpp 整屏横条纹）；
+   - stage2 同一 (w,h) 优先 ≥24bpp，扫不到才放宽；
+   - 实测：std 1920×1080×32、cirrus 1024×768×24 / 800×600×24 / 1280×1024×16
+     四种配置 32 位桌面全部正常；gate64 3/3、布局审计与文档检查 0/0；
+     证据 `docs/status/evidence-m70-4-32bit-display-2026-12-10/`。
+
 未做（下一步）：
 
 - `HEPBOOT.CFG` 的 `resolution=WxH` / `bpp=` 解析（UEFI 已有；legacy 现在走 LBA32，不再依赖该文件）；

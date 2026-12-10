@@ -315,6 +315,8 @@ static void vbe_clear(gfx_color_t color)
  * 现在约定: 三条绘制路径(gfx_* 后端 / gfx_write_pixel_rgb 老 API /
  * hpdesk 的 gfx64_*) 全部写 gfx_draw_target(= back_buffer), 由这里一次
  * 提交到 vbe_fb_phys(= LFB)。语义与 64 位 lfb_db_present 对齐。 */
+static int gfx_out_bpp_bytes(void);
+
 static void vbe_present(void)
 {
     if (vbe_fb_phys < 0x10000000u) return;
@@ -336,12 +338,12 @@ static void vbe_present(void)
     const uint8_t *src = gfx_draw_target;
     if (src == dst) return;   /* 已经是直写模式, 无需提交 */
 
-    uint32_t bytes = pitch * height;
-    uint32_t nw = bytes / 4u;
-    uint32_t *d32 = (uint32_t *)dst;
-    const uint32_t *s32 = (const uint32_t *)src;
-    for (uint32_t i = 0; i < nw; i++) d32[i] = s32[i];
-    for (uint32_t i = nw * 4u; i < bytes; i++) dst[i] = src[i];
+    /* M70-4c: 绘制缓冲固定 32bpp，扫描输出可能是 24/16bpp，逐行转换 */
+    extern int gfx_bpp, gfx_out_pitch, gfx_width;
+    extern void gfx_present_rows(uint8_t *, uint32_t, const uint8_t *, uint32_t, int, int);
+    uint32_t src_pitch = (uint32_t)gfx_width * (uint32_t)(gfx_bpp / 8);
+    gfx_present_rows(dst, (uint32_t)gfx_out_pitch, src, src_pitch,
+                     (int)gfx_width, (int)height);
 }
 
 /* 局部提交: 只把 [x,y,w,h) 这块从绘制目标拷到 LFB。
@@ -366,18 +368,18 @@ void vbe_present_region(int x, int y, int w, int h)
     if (y + h > gfx_height) h = gfx_height - y;
     if (w <= 0 || h <= 0) return;
 
-    uint32_t stride = (uint32_t)gfx_pitch;
+    extern int gfx_bpp, gfx_out_pitch, gfx_width;
+    extern void gfx_present_rows(uint8_t *, uint32_t, const uint8_t *, uint32_t, int, int);
+    uint32_t src_stride = (uint32_t)gfx_width * (uint32_t)(gfx_bpp / 8);
     uint8_t *dst = (uint8_t *)(uintptr_t)vbe_fb_phys;
     const uint8_t *src = gfx_draw_target;
-    uint32_t row_bytes = (uint32_t)w * 4u;   /* 当前只有 32bpp 走这条 */
-
+    uint32_t out_bpp_bytes = (uint32_t)(gfx_out_bpp_bytes());
     for (int j = 0; j < h; j++) {
-        uint8_t *d = dst + (uint32_t)(y + j) * stride + (uint32_t)x * 4u;
-        const uint8_t *s2 = src + (uint32_t)(y + j) * stride + (uint32_t)x * 4u;
-        uint32_t nw = row_bytes / 4u;
-        uint32_t *d32 = (uint32_t *)d;
-        const uint32_t *s32 = (const uint32_t *)s2;
-        for (uint32_t i = 0; i < nw; i++) d32[i] = s32[i];
+        gfx_present_rows(dst + (uint32_t)(y + j) * (uint32_t)gfx_out_pitch +
+                             (uint32_t)x * out_bpp_bytes,
+                         (uint32_t)gfx_out_pitch,
+                         src + (uint32_t)(y + j) * src_stride + (uint32_t)x * 4u,
+                         src_stride, w, 1);
     }
 }
 
@@ -412,6 +414,12 @@ int gfx_backend_present(void)
     if (vbe_fb_phys < 0x10000000u) return -1;
     vbe_present();
     return 0;
+}
+
+static int gfx_out_bpp_bytes(void)
+{
+    extern int gfx_out_bpp;
+    return (gfx_out_bpp == 16) ? 2 : (gfx_out_bpp == 24) ? 3 : (gfx_out_bpp == 32) ? 4 : 1;
 }
 
 static int vbe_has_double_buffer(void)

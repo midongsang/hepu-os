@@ -592,10 +592,19 @@ vbe_scan_and_pick:
     call serial_puthex16
     SERIAL_PUTS msg_crlf16
     movw $0, vbe_ci
+    movw $0, vbe_req_pass
 .Lm70_sp_req:
     movw vbe_ci, %ax
     cmpw vbe_cand_n, %ax
-    jae .Lm70_sp_pref_noreq
+    jb .Lm70_sp_req_ck
+    /* 同一尺寸常有 16/24/32 三种候选，4F01 枚举顺序不保证。
+     * 第一轮只要 >=24bpp（32 位内核只画 8/24/32bpp），扫不到再放宽到任意 bpp。 */
+    cmpw $0, vbe_req_pass
+    jne .Lm70_sp_pref_noreq
+    movw $1, vbe_req_pass
+    movw $0, vbe_ci
+    jmp .Lm70_sp_req
+.Lm70_sp_req_ck:
     movw %ax, %si
     shlw $4, %si
     movw $vbe_cand_tab, %bx
@@ -606,6 +615,12 @@ vbe_scan_and_pick:
     movw 4(%si), %ax
     cmpw vbe_req_h, %ax
     jne .Lm70_sp_req_next
+    cmpw $0, vbe_req_pass
+    jne .Lm70_sp_req_try
+    movb 6(%si), %al
+    cmpb $24, %al
+    jb .Lm70_sp_req_next
+.Lm70_sp_req_try:
     movw 0(%si), %cx
     call vbe_try_mode
     cmpw $0, vbe_width
@@ -1771,6 +1786,7 @@ vbe_current_mode: .word 0
 vbe_cand_n:     .word 0
 vbe_req_w:      .word 0
 vbe_req_h:      .word 0
+vbe_req_pass:   .word 0
 vbe_scan_mode:  .word 0
 vbe_pi:         .word 0
 vbe_ci:         .word 0

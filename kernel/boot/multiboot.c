@@ -173,7 +173,10 @@ void multiboot_init(uint32_t magic, void *info)
                    mb_info->framebuffer_type,
                    (uint32_t)mb_info->framebuffer_addr);
         /* V6.50: 支持 8bpp/24bpp/32bpp (GRUB常用模式) */
+        /* M70-4b: 16bpp 也接受。32 位绘制路径已补 RGB565（cirrus 只有 16bpp，
+         * 原来这里直接判不支持，32 位线在 legacy/cirrus 上只能落 VGA 320x200）。 */
         if ((mb_info->framebuffer_bpp == 8 && mb_info->framebuffer_type == 0) ||
+            (mb_info->framebuffer_bpp == 16 && mb_info->framebuffer_type == 1) ||
             (mb_info->framebuffer_bpp == 24 && mb_info->framebuffer_type == 1) ||
             (mb_info->framebuffer_bpp == 32 && mb_info->framebuffer_type == 1)) {
             extern void gfx_set_vbe_info(int, int, uint8_t*, int, int);

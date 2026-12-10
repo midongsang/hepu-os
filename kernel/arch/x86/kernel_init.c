@@ -203,6 +203,12 @@ void hepu_sched_init(void)
             gfx_height = (int)bochs_dispi_height();
             gfx_bpp    = (int)bochs_dispi_bpp();
             gfx_fb_addr = (uint8_t *)bochs_dispi_fb_phys();
+            {   /* M70-4c: dispi 走 32bpp，扫描格式与绘制格式一致 */
+                extern int gfx_out_bpp, gfx_out_pitch, gfx_pitch;
+                gfx_out_bpp = gfx_bpp;
+                gfx_out_pitch = (int)(bochs_dispi_width() * (bochs_dispi_bpp() / 8));
+                (void)gfx_pitch;
+            }
             /* 行跨距必须一起改：gfx_pitch 默认是 GFX_WIDTH(320)，那是 8bpp 的老口径。
              * 真彩色下一行 640*4=2560 字节，凡是按 gfx_pitch 算行偏移的直写路径
              * （字符、图标符号等不走 backend 的老函数）都会错位 —— 表现就是整屏
@@ -480,6 +486,26 @@ void hepu_mem_init(uint32_t mem_kb)
                                  : "[GFX] LFB map failed after paging_enable\n");
         }
     }
+    /* M70-4: 自研引导链设的 VBE 模式（不一定是 bochs dispi），
+     * 只要绘制基址在 256MB 以上就必须补映射，否则分页一开全是 #PF。 */
+    {
+        extern uint8_t *gfx_fb_addr;
+        extern int gfx_width, gfx_height, gfx_pitch;
+        extern page_directory_t *paging_get_kernel_dir(void);
+        extern int paging_map(page_directory_t *, uint32_t, uint32_t, uint32_t);
+        uint32_t fb2 = (uint32_t)(uintptr_t)gfx_fb_addr;
+        if (fb2 >= 0x10000000u && gfx_width > 0 && gfx_height > 0 && gfx_pitch > 0) {
+            uint32_t bytes2 = (uint32_t)gfx_pitch * (uint32_t)gfx_height;
+            int ok2 = 1;
+            for (uint32_t off = 0; off < bytes2; off += 4096u) {
+                if (paging_map(paging_get_kernel_dir(), fb2 + off, fb2 + off,
+                               PAGE_PRESENT | PAGE_WRITE) != 0) { ok2 = 0; break; }
+            }
+            serial_puts(0x3F8, ok2 ? "[GFX32] boot-mode LFB mapped\n"
+                                   : "[GFX32] boot-mode LFB map failed\n");
+        }
+    }
+
     /* V6.80: 映射GOP帧缓冲区（可能在256MB以上，如0x80000000） */
     {
         #include "multiboot.h"
