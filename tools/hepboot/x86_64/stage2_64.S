@@ -579,6 +579,54 @@ vbe_scan_and_pick:
     movw vbe_cand_n, %ax
     call serial_puthex16
     SERIAL_PUTS msg_crlf16
+    /* M70-2b: 上次在桌面里选过的分辨率（LBA32）优先，失败再走偏好表 */
+    call load_display_req
+    cmpw $0, vbe_req_w
+    je .Lm70_sp_pref_noreq
+    SERIAL_PUTS msg_m70_req
+    movw vbe_req_w, %ax
+    call serial_puthex16
+    movb $'x', %al
+    call serial_putc
+    movw vbe_req_h, %ax
+    call serial_puthex16
+    SERIAL_PUTS msg_crlf16
+    movw $0, vbe_ci
+.Lm70_sp_req:
+    movw vbe_ci, %ax
+    cmpw vbe_cand_n, %ax
+    jae .Lm70_sp_pref_noreq
+    movw %ax, %si
+    shlw $4, %si
+    movw $vbe_cand_tab, %bx
+    addw %bx, %si
+    movw 2(%si), %ax
+    cmpw vbe_req_w, %ax
+    jne .Lm70_sp_req_next
+    movw 4(%si), %ax
+    cmpw vbe_req_h, %ax
+    jne .Lm70_sp_req_next
+    movw 0(%si), %cx
+    call vbe_try_mode
+    cmpw $0, vbe_width
+    je .Lm70_sp_req_next
+    SERIAL_PUTS msg_m70_reqp
+    movw vbe_width, %ax
+    call serial_puthex16
+    movb $'x', %al
+    call serial_putc
+    movw vbe_height, %ax
+    call serial_puthex16
+    movb $'x', %al
+    call serial_putc
+    movzbl vbe_bpp, %eax
+    call serial_puthex16
+    SERIAL_PUTS msg_crlf16
+    jmp .Lm70_sp_done
+.Lm70_sp_req_next:
+    incw vbe_ci
+    jmp .Lm70_sp_req
+.Lm70_sp_pref_noreq:
     movw $0, vbe_pi
 .Lm70_sp_pref:
     movw vbe_pi, %si
@@ -1087,6 +1135,39 @@ detect_lm_cap:
     ret
 dlm_done:
     SERIAL_PUTS msg_dbg_lm_no
+    ret
+
+/* load_display_req: 读 LBA32 → 'HPDM' + w/h（桌面写的"下次启动分辨率"）
+ * 失败静默：vbe_req_w=0 表示没有请求。 */
+load_display_req:
+    pushw %si
+    pushw %ax
+    movw $0x7B00, %si          /* EDD 读包 */
+    movb $0x10, %ds:(%si)
+    movb $0x00, %ds:1(%si)
+    movw $1, %ds:2(%si)
+    movw $0x7800, %ds:4(%si)   /* 缓冲 0x7800（0x7900 给 LBA33 用） */
+    movw $0, %ds:6(%si)
+    movl $32, %ds:8(%si)
+    movl $0, %ds:12(%si)
+    movb boot_drive, %dl
+    movb $0x42, %ah
+    int $0x13
+    jc ldr_none
+    cmpl $0x4D445048, %ds:0x7800   /* 'HPDM' */
+    jne ldr_none
+    movw %ds:0x7804, %ax
+    movw %ax, vbe_req_w
+    movw %ds:0x7806, %ax
+    movw %ax, vbe_req_h
+    popw %ax
+    popw %si
+    ret
+ldr_none:
+    movw $0, vbe_req_w
+    movw $0, vbe_req_h
+    popw %ax
+    popw %si
     ret
 
 /* load_boot_config: 读 LBA33 → 校验魔数 → saved_choice（失败静默） */
@@ -1665,6 +1746,8 @@ msg_vbe_start:  .asciz "[Stage2_64] Setting VBE mode 1024x768x32...\r\n"
 msg_vbe_exists: .asciz "[Stage2_64] VBE controller detected\r\n"
 msg_vbe_ok:     .asciz "[Stage2_64] VBE mode set OK\r\n"
 msg_m70_cand:   .asciz "[M70] vbe candidates="
+msg_m70_req:    .asciz "[M70] req="
+msg_m70_reqp:   .asciz "[M70] req picked="
 msg_m70_pick:   .asciz "[M70] picked="
 msg_m70_miss:   .asciz "[M70] table miss, fallback ladder\r\n"
 msg_debug_vbe_return: .asciz "[Stage2_64] DEBUG: VBE setup returned\r\n"
@@ -1686,6 +1769,8 @@ vbe_fb:         .long 0
 vbe_current_mode: .word 0
 /* M70-1 模式探测数据 */
 vbe_cand_n:     .word 0
+vbe_req_w:      .word 0
+vbe_req_h:      .word 0
 vbe_scan_mode:  .word 0
 vbe_pi:         .word 0
 vbe_ci:         .word 0

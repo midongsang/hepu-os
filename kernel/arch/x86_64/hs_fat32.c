@@ -241,6 +241,27 @@ int hs_fat32_write(const char *name83, const uint8_t *data, uint32_t len)
     return 0;
 }
 
+/* M70-2b: legacy 单镜像没有 ESP，桌面选的分辨率写这里（LBA32），
+ * 由 stage2 的 load_display_req 在下次启动时优先尝试。
+ * 只在“没有 ESP”时写：GPT 的 LBA2..33 是分区项数组，不能碰。 */
+int hs_boot_req_display(int w, int h)
+{
+    uint8_t sec[512];
+    if (w < 320 || w > 4096 || h < 200 || h > 2304) return -1;
+    if (f_find_esp()) {
+        vga_printf("[DISPLAY] boot req skipped (ESP present)\n");
+        return -2;
+    }
+    for (int i = 0; i < 512; i++) sec[i] = 0;
+    sec[0] = 'H'; sec[1] = 'P'; sec[2] = 'D'; sec[3] = 'M';
+    sec[4] = (uint8_t)(w & 0xFF); sec[5] = (uint8_t)(w >> 8);
+    sec[6] = (uint8_t)(h & 0xFF); sec[7] = (uint8_t)(h >> 8);
+    sec[8] = 1;                      /* version */
+    if (storage_hal_write(32, 1, sec) != 0) return -3;
+    vga_printf("[DISPLAY] boot req %dx%d -> LBA32\n", w, h);
+    return 0;
+}
+
 /* 自检: 读一遍 HEPBOOT.CFG 的前若干字节并打印, 用于确认 ESP 通路 */
 int hs_fat32_selftest(void)
 {
