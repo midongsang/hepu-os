@@ -1,7 +1,7 @@
 ---
 title: evidence-v0681-release-2026-12-10
 status: active
-sys_version: 0.69.0
+sys_version: 0.69.1
 updated: 2026-12-10
 owner: status
 source_of_truth: null

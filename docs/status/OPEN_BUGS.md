@@ -1,7 +1,7 @@
 ---
 title: 当前未关闭问题清单
 status: active
-sys_version: 0.69.0
+sys_version: 0.69.1
 updated: 2026-12-09
 owner: status
 source_of_truth: kernel/arch/x86_64/
