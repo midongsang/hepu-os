@@ -254,12 +254,26 @@ def create_ext2_data(img):
                         '-R', f'write {droid} /fonts/DroidSansFallback-Subset.ttf'],
                        capture_output=True)
         print("  写入 /fonts/DroidSansFallback-Subset.ttf")
+    ui32 = f"{PROJECT}/kernel/fonts/HepuUI32.ttf"
+    if os.path.exists(ui32):
+        subprocess.run(['debugfs', '-w', ext2_tmp,
+                        '-R', f'write {ui32} /fonts/HepuUI32.ttf'],
+                       capture_output=True)
+        print("  写入 /fonts/HepuUI32.ttf")
     om = f"{PROJECT}/kernel/fonts/OpenMonoNerd-Regular.ttf"
     if os.path.exists(om):
         subprocess.run(['debugfs', '-w', ext2_tmp,
                         '-R', f'write {om} /fonts/OpenMonoNerd-Regular.ttf'],
                        capture_output=True)
         print("  写入 /fonts/OpenMonoNerd-Regular.ttf")
+    wp_raw = f"{PROJECT}/assets/wallpapers/hepu-default-384x216.rgba"
+    if os.path.exists(wp_raw):
+        subprocess.run(['debugfs', '-w', ext2_tmp,
+                        '-R', 'mkdir /usr/share/wallpapers'], capture_output=True)
+        subprocess.run(['debugfs', '-w', ext2_tmp,
+                        '-R', f'write {wp_raw} /usr/share/wallpapers/hepu-default-384x216.rgba'],
+                       capture_output=True)
+        print("  写入 /usr/share/wallpapers/hepu-default-384x216.rgba")
     ofl = f"{PROJECT}/kernel/fonts/OpenMonoNerd-OFL.txt"
     if os.path.exists(ofl):
         subprocess.run(['debugfs', '-w', ext2_tmp,

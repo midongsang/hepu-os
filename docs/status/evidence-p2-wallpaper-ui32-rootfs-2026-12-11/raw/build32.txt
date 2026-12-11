@@ -1,0 +1,46 @@
+  CC  kernel/shared/desktop/hpdesk.c
+kernel/shared/desktop/hpdesk.c:8234:13: warning: ‘hs_audio_set_volume’ defined but not used [-Wunused-function]
+ 8234 | static void hs_audio_set_volume(int vol) { (void)vol; }
+      |             ^~~~~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:8233:12: warning: ‘hs_audio_is_ready’ defined but not used [-Wunused-function]
+ 8233 | static int hs_audio_is_ready(void) { return 0; }
+      |            ^~~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:7168:12: warning: ‘hs_login_is_owner’ defined but not used [-Wunused-function]
+ 7168 | static int hs_login_is_owner(int idx) { (void)idx; return 1; }
+      |            ^~~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6576:13: warning: ‘hs_icon_info’ defined but not used [-Wunused-function]
+ 6576 | static void hs_icon_info(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6567:13: warning: ‘hs_icon_store’ defined but not used [-Wunused-function]
+ 6567 | static void hs_icon_store(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6556:13: warning: ‘hs_icon_calc’ defined but not used [-Wunused-function]
+ 6556 | static void hs_icon_calc(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6548:13: warning: ‘hs_icon_editor’ defined but not used [-Wunused-function]
+ 6548 | static void hs_icon_editor(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6538:13: warning: ‘hs_icon_browser’ defined but not used [-Wunused-function]
+ 6538 | static void hs_icon_browser(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6527:13: warning: ‘hs_icon_task’ defined but not used [-Wunused-function]
+ 6527 | static void hs_icon_task(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6518:13: warning: ‘hs_icon_terminal’ defined but not used [-Wunused-function]
+ 6518 | static void hs_icon_terminal(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6470:13: warning: ‘hs_icon_settings’ defined but not used [-Wunused-function]
+ 6470 | static void hs_icon_settings(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:1306:12: warning: ‘hs_display_cfg_clear’ defined but not used [-Wunused-function]
+ 1306 | static int hs_display_cfg_clear(void) { return -1; }
+      |            ^~~~~~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:1305:12: warning: ‘hs_display_cfg_req_read’ defined but not used [-Wunused-function]
+ 1305 | static int hs_display_cfg_req_read(int *w, int *h) { (void)w; (void)h; return -1; }
+      |            ^~~~~~~~~~~~~~~~~~~~~~~
+  LD  build_v250/kernel.elf
+  BIN build_v250/hepu-kernel.bin
+
+=== 赫普OS 内核编译完成 ===
+-rwxr-xr-x 1 user user 1.9M Dec 12 00:05 build_v250/hepu-kernel.bin
+

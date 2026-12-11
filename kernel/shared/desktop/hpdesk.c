@@ -1639,6 +1639,7 @@ static const char *g_wp_layout_names[HS_WP_LAYOUT_COUNT] = {
 static int g_wp_layout = HS_WP_FILL;
 static int g_wp_sel = 0;
 static int g_wp_loaded = -1;      /* 当前已解码成功的图片索引, -1 表示没有 */
+static int g_wp_failed_idx = -1;  /* 最近一次读失败的索引, 避免每帧重试 */
 
 static png64_image_t g_wp_png;
 static jpeg64_image_t g_wp_jpg;
@@ -1654,39 +1655,59 @@ static int hs_wp_load(int idx)
     static uint8_t wp_raw[2097152];
     if (idx < 0 || idx >= WP_IMG_COUNT) return 0;
     if (g_wp_loaded == idx && g_wp_png.rgba) return 1;
+    if (g_wp_failed_idx == idx) return 0;
 
-    if (g_wp_png.rgba) { png64_free(&g_wp_png); }
+#ifndef __x86_64__
+    /* P2: 32 位预解码壁纸也搬出内核。优先读 rootfs 的原始 RGBA；
+     * 不再依赖 png64_decode（它在 32 位会卡死）。 */
+#define WP32_RAW_SIZE (384 * 216 * 4)
+    static uint8_t wp32_default[WP32_RAW_SIZE + 1];
+#endif
+    if (g_wp_png.rgba) {
+#ifndef __x86_64__
+        if (g_wp_png.rgba == wp32_default) g_wp_png.rgba = 0;
+        else png64_free(&g_wp_png);
+#else
+        png64_free(&g_wp_png);
+#endif
+    }
     if (g_wp_jpg.rgba) { jpeg64_free(&g_wp_jpg); }
     g_wp_is_jpeg = 0;
 
-    int n = ext2_64_read_file(g_wp_files[idx], wp_raw, sizeof(wp_raw));
 #ifndef __x86_64__
-    /* 32 位兜底: 只以 -kernel 启动时没有文件系统, 读盘必然失败, 桌面就只剩
-     * 一片纯色。此时用内核内置的**预解码 RGBA**填进 g_wp_png, 完全绕开
-     * png64_decode —— 那个解码器在 32 位下会在 inflate/写页阶段卡死。
-     * 读盘成功仍然优先用盘上的, 用户换图不受影响。
-     * 64 位不编这段(它总能读到文件), 也不吃这 324KB。 */
-    if (n <= 8 && idx == 0) {
-        extern const unsigned char hepu_wp_default_rgba[];
-        extern const unsigned int hepu_wp_default_w, hepu_wp_default_h;
-        if (hepu_wp_default_w > 0 && hepu_wp_default_h > 0) {
-            g_wp_png.width  = hepu_wp_default_w;
-            g_wp_png.height = hepu_wp_default_h;
-            g_wp_png.rgba   = (uint8_t *)hepu_wp_default_rgba;
+    if (idx == 0) {
+        int rn = ext2_64_read_file(
+            "/usr/share/wallpapers/hepu-default-384x216.rgba",
+            wp32_default, sizeof(wp32_default));
+        {
+            extern void serial_puts(uint16_t port, const char *s);
+            extern void serial_puthex(uint16_t port, uint32_t v);
+            serial_puts(0x3F8, "[WP32] raw read=");
+            serial_puthex(0x3F8, (uint32_t)rn);
+            serial_puts(0x3F8, " need=331776\n");
+        }
+        if (rn >= WP32_RAW_SIZE) {
+            g_wp_png.width  = 384;
+            g_wp_png.height = 216;
+            g_wp_png.rgba   = wp32_default;
             g_wp_loaded = idx;
-            vga_printf("[WP32] builtin wallpaper %dx%d\n",
-                       (int)hepu_wp_default_w, (int)hepu_wp_default_h);
+            g_wp_failed_idx = -1;
+            vga_printf("[WP32] rootfs wallpaper %dx%d\n", 384, 216);
             return 1;
         }
     }
 #endif
+
+    int n = ext2_64_read_file(g_wp_files[idx], wp_raw, sizeof(wp_raw));
     if (n > 8 && png64_decode(wp_raw, n, &g_wp_png) == 0 && g_wp_png.rgba) {
         g_wp_loaded = idx;
+        g_wp_failed_idx = -1;
         vga_printf("[PNG64] wallpaper %d ok read=%d %dx%d\n", idx, n,
                    (int)g_wp_png.width, (int)g_wp_png.height);
         return 1;
     }
     g_wp_loaded = -1;
+    g_wp_failed_idx = idx;
     return 0;
 }
 

@@ -331,19 +331,8 @@ void hepu_sched_init(void)
         __asm__ volatile("mov %0, %%cr0" : : "r"(cr0) : "memory");
     }
 
-    /* 加载 32 位 UI 字体：DejaVu ASCII + M5 中文轮廓合并字体。
-     * 旧 42KB DejaVuSans-Subset 不含汉字，32 位切到中文后所有 UI 汉字
-     * 都会空白；合并字体由 tools/gen_ui_font32.py 生成，仍走同一 ttf64
-     * 解析器。失败不致命: font32.c 会退回点阵兜底。 */
-    {
-        extern const unsigned char hepu_ui_font32_data[];
-        extern const unsigned int hepu_ui_font32_data_len;
-        extern int f32_ttf_init(const unsigned char *data, uint32_t size);
-        int rc = f32_ttf_init(hepu_ui_font32_data, hepu_ui_font32_data_len);
-        extern void serial_puts(uint16_t port, const char *s);
-        if (rc == 0) serial_puts(0x3F8, "[FONT32] TrueType loaded\n");
-        else         serial_puts(0x3F8, "[FONT32] TTF load failed, bitmap fallback\n");
-    }
+    /* P2: 32 位 UI 字体延后到 ext2 挂载后从 /fonts 读取，
+     * 见 init_sequence.c 的 INIT_PHASE_SERVICES。 */
     /* V7.15: 应用字体大小设置 */
     extern int settings_apply_font_size(void);
     settings_apply_font_size();

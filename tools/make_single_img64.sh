@@ -257,11 +257,16 @@ else
                 echo "write $PROJECT/assets/samples/wallpaper.png /usr/share/wallpapers/wallpaper.png" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
                 echo "  PNG 壁纸已写入 /usr/share/wallpapers"
             fi
+            if [ -f "$PROJECT/assets/wallpapers/hepu-default-384x216.rgba" ]; then
+                echo "write $PROJECT/assets/wallpapers/hepu-default-384x216.rgba /usr/share/wallpapers/hepu-default-384x216.rgba" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+                echo "  32 位预解码壁纸已写入 /usr/share/wallpapers"
+            fi
         fi
         echo "write $PROJECT/kernel/fonts/DejaVuSans.ttf /fonts/DejaVuSans.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "write $PROJECT/kernel/fonts/DejaVuSans-Subset.ttf /fonts/DejaVuSans-Subset.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "write $PROJECT/kernel/fonts/NotoSansCJK-Subset.ttf /fonts/NotoSansCJK-Subset.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "write $PROJECT/kernel/fonts/DroidSansFallback-Subset.ttf /fonts/DroidSansFallback-Subset.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+        echo "write $PROJECT/kernel/fonts/HepuUI32.ttf /fonts/HepuUI32.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "write $PROJECT/kernel/fonts/OpenMonoNerd-Regular.ttf /fonts/OpenMonoNerd-Regular.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "write $PROJECT/kernel/fonts/OpenMonoNerd-OFL.txt /fonts/OpenMonoNerd-OFL.txt" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "mkdir /etc" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null

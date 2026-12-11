@@ -62,8 +62,8 @@ qemu-system-x86_64 -drive file=/tmp/hepu64_single.img,format=raw \
 
 ## 边界
 
-- 32 位 UI 仍使用 `ui_font32_data.c` 的 149KB 合并字体；`wallpaper_data.c`
-  的 331KB RGBA 也仍在核内。它们属于 P2 下一块。
+- 32 位 UI 合并字体与默认壁纸已在后续提交完成，见
+  `docs/status/evidence-p2-wallpaper-ui32-rootfs-2026-12-11/`。
 - `gfx64_init()` 在 `bootopts_nographics()` 保护模式下不会执行，文本终端仍走
   8×16 点阵，不依赖 `/fonts`。
 - 如果 rootfs 缺少字体，64 位图形不会崩溃，但会退回点阵；这和无盘调试启动

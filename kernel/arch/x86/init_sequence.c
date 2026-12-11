@@ -383,6 +383,9 @@ int hepu_init_phase(init_phase_t phase)
             /* V7.25: 加载默认字体配置（文件系统已初始化） */
             extern void font_load_default_config(void);
             font_load_default_config();
+            /* P2: 32 位 UI 合并字体也从 rootfs 读取 */
+            extern int f32_ui_load_from_file(void);
+            f32_ui_load_from_file();
             notification_center_init(); backup_restore_init();
             storage_manager_init(); multi_user_init();
             system_stability_init(); power_optimizer_init();

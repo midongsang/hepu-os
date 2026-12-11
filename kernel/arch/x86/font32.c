@@ -135,6 +135,26 @@ int f32_ttf_init(const uint8_t *data, uint32_t size)
 
 int f32_ttf_is_loaded(void) { return g_f32_ttf_loaded; }
 
+/* P2: 32 位 UI 合并字体（DejaVu ASCII + 中文轮廓）从 rootfs 读取，
+ * 不再把 149KB 数组编进内核。必须在 ext2 挂载后调用。 */
+int f32_ui_load_from_file(void)
+{
+    extern int ext2_64_read_file(const char *path, uint8_t *buf, uint32_t max);
+    extern void serial_puts(uint16_t port, const char *s);
+    static uint8_t ui_data[200 * 1024];
+    int n = ext2_64_read_file("/fonts/HepuUI32.ttf", ui_data, sizeof(ui_data));
+    if (n <= 0) {
+        serial_puts(0x3F8, "[FONT32] UI font missing, bitmap fallback\n");
+        return -1;
+    }
+    if (f32_ttf_init(ui_data, (uint32_t)n) != 0) {
+        serial_puts(0x3F8, "[FONT32] UI font rejected, bitmap fallback\n");
+        return -1;
+    }
+    serial_puts(0x3F8, "[FONT32] UI TrueType loaded from /fonts\n");
+    return 0;
+}
+
 /* 绘制单个码位, 返回 advance(像素, 含左右侧承)。
  * 对比度增强与 64 位 gfx64_put_ttf 一致: 核心笔画(>=192)加实、边缘(<=64)弱化、
  * 中段拉伸 —— 消除小字号"发灰、笔画淡"的粗糙感。 */
