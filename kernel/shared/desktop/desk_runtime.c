@@ -18,9 +18,18 @@
 extern int desk_surface_get(desk_surface_t *s, uint32_t scale_pct);
 extern int desk_register_hpdesk(void);
 extern desk_backend_t *desk_hpdesk_backend(void);
+extern int desk_register_udesk(void);
+extern desk_backend_t *desk_udesk_backend(void);
 
 static desk_surface_t g_surf;
 static int            g_running = 0;
+static int            g_user_desktop_attempted = 0;
+
+/* hpdesk 回退时用来判断是否应该跳过 autostart，避免又把 udesk 拉起来。 */
+int desk_user_desktop_attempted(void)
+{
+    return g_user_desktop_attempted;
+}
 
 desk_surface_t *desk_active_surface(void)
 {
@@ -57,13 +66,17 @@ int desk_start(uint32_t scale_pct)
     if (!d) {
         /* 注册表还是空的 —— 把内置的 hpdesk 注册进去再取一次。
          * 这样上层不必关心"谁先注册", 拿到的一定是能用的桌面。 */
+        /* 默认先注册 ring3 用户桌面，再注册内核 hpdesk 作为回退。
+         * 注册表第一个成为默认；用户桌面 init 失败时下面会显式切到 hpdesk。 */
+        desk_register_udesk();
         desk_register_hpdesk();
 #ifdef HEPU_DESK_DEMO
-        /* 验证"可切换"用: 打开这个宏就多注册一套极简桌面, 并选它。
-         * 平时不定义, 所以默认启动还是 hpdesk。 */
+        /* 验证"可切换"用: 打开这个宏就多注册一套极简桌面, 并选它。 */
         { extern int desk_register_demo(void); desk_register_demo(); }
         desk_select("demo");
         desk_register_hpdesk();
+#else
+        if (desk_select("udesk") != 0) desk_select("hpdesk");
 #endif
         d = desk_current();
     }
@@ -89,7 +102,18 @@ int desk_start(uint32_t scale_pct)
      * 它只能用全局 gfx64_* 兜底 —— 那等于解耦没做成。init 失败再回滚。 */
     g_running = 1;
 
+    if (d == desk_udesk_backend())
+        g_user_desktop_attempted = 1;
+
     if (d->init && d->init(&g_surf) != 0) {
+        /* 用户桌面文件缺失或加载失败：切回内核 hpdesk，保证系统仍能到桌面。
+         * hpdesk 的 autostart 会看到 g_user_desktop_attempted，跳过命令，
+         * 否则测试镜像里的 `run /bin/udesk.elf` 会再次拉起用户桌面。 */
+        if (d != desk_hpdesk_backend() && desk_select("hpdesk") == 0) {
+            d = desk_current();
+            if (d && d->init && d->init(&g_surf) == 0)
+                return 0;
+        }
         g_running = 0;
         return -3;
     }
