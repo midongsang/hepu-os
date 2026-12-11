@@ -262,6 +262,32 @@ int hs_boot_req_display(int w, int h)
     return 0;
 }
 
+/* M70-5c: Settings 读取/清除 LBA32 保存的显示请求。
+ * 只有 legacy 单镜像（无 ESP）才有这块扇区；GPT 的 LBA32 属于分区项数组，禁止读。 */
+int hs_boot_req_read(int *w, int *h)
+{
+    uint8_t sec[512];
+    if (!w || !h) return -1;
+    if (f_find_esp()) return -2;
+    if (storage_hal_read(32, 1, sec) != 0) return -3;
+    if (sec[0] != 'H' || sec[1] != 'P' || sec[2] != 'D' || sec[3] != 'M') return -4;
+    int ww = (int)sec[4] | ((int)sec[5] << 8);
+    int hh = (int)sec[6] | ((int)sec[7] << 8);
+    if (ww < 320 || ww > 4096 || hh < 200 || hh > 2304) return -5;
+    *w = ww; *h = hh;
+    return 0;
+}
+
+int hs_boot_req_clear(void)
+{
+    uint8_t sec[512];
+    if (f_find_esp()) return -2;
+    for (int i = 0; i < 512; i++) sec[i] = 0;
+    if (storage_hal_write(32, 1, sec) != 0) return -3;
+    vga_printf("[DISPLAY] boot req cleared (LBA32)\n");
+    return 0;
+}
+
 /* 自检: 读一遍 HEPBOOT.CFG 的前若干字节并打印, 用于确认 ESP 通路 */
 int hs_fat32_selftest(void)
 {
