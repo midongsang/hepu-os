@@ -78,8 +78,13 @@ ExitBootServices 后写同一份 `0x6200`（无 EDID 时先清零）。QEMU 的 
 [DESKTOP64] Desktop running with mouse support
 ```
 
-桌面见 `shots/uefi64_desktop_1920.png`；显示页会显示 `no EDID (100%)`。
+桌面见 `shots/uefi64_desktop_1920.png`；显示页见 `shots/uefi64_display_1920.png`：
+`Current: 1920 x 1080`、`Runtime: 1920x1080, 1280x1024, 1280x960, 1360x768`、`no EDID (100%)`。
 真机上固件提供 EDID 时才会出现 `EDID info -> 0x6200` 与 `Monitor preferred:`。
+
+顺带修了 UEFI 模式表的口径：GOP 枚举顺序不等于优劣，16 格表原来按枚举序截断，
+1920×1080 会被一堆 1280 模式挤出列表。现在引导器按面积保留前 16、写入前排序；
+内核在表满时也会丢掉最小一条再插入当前模式。
 
 ## 边界
 

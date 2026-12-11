@@ -192,6 +192,8 @@ supersedes: null
      串口打印 `[M70] edid picked=WxHxBPP`；
    - UEFI 引导器（`hepboot_uefi.c`）先查 `EFI_EDID_ACTIVE_PROTOCOL`、再退 `EFI_EDID_DISCOVERED_PROTOCOL`，把同一布局写
      `0x6200`（无 EDID 先清零）；UEFI 的模式选择仍走 GOP 枚举 + 评分；
+   - UEFI 的 `0x6100` 表改为"按面积保留前 16 + 写入前排序"（原来按枚举序截断，
+     1920×1080 会被挤出）；内核 `gfx64_mode_list_count()` 在表满时丢最小一条再插入当前模式；
    - 桌面新增 `hs_edid_summary()` / `hs_edid_dpi()`；Settings Display 页新增
      `Monitor preferred: <w>x<h> <w>x<h>mm <dpi> DPI`（无 EDID 显示 `no EDID (100%)`）；
    - 自动缩放口径收敛为「默认 100%，仅 DPI>200 时 150%」，串口 `[SCALE] edid dpi=… -> …%`；

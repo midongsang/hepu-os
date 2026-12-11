@@ -1867,7 +1867,11 @@ static int gfx64_mode_list_count(void)
         for (int i = 0; i < gfx64_boot_mode_n; i++)
             if (gfx64_boot_modes[i][0] == gfx_width && gfx64_boot_modes[i][1] == gfx_height)
                 found = 1;
-        if (!found && gfx64_boot_mode_n < GFX64_BOOT_MODE_MAX) {
+        if (!found) {
+            /* 表满时丢掉末尾（面积最小的一条）再插入，不能因为"满了"就让
+             * 当前模式缺席 —— UEFI 的 16 格表就可能漏掉 1920×1080。 */
+            if (gfx64_boot_mode_n >= GFX64_BOOT_MODE_MAX)
+                gfx64_boot_mode_n = GFX64_BOOT_MODE_MAX - 1;
             for (int i = gfx64_boot_mode_n; i > 0; i--) {
                 gfx64_boot_modes[i][0] = gfx64_boot_modes[i - 1][0];
                 gfx64_boot_modes[i][1] = gfx64_boot_modes[i - 1][1];

@@ -740,15 +740,37 @@ static void hs_disp_refresh_modes(void)
             volatile unsigned *ml = (volatile unsigned *)0x6100;
             unsigned cnt = ml[0];
             if (cnt > 16) cnt = 0;
-            int got = 0;
-            for (unsigned mi = 0; mi < cnt && got < 4; mi++) {
+            /* M70-5b: 0x6100 是枚举顺序（UEFI GOP 常见升序，legacy 是探测顺序），
+             * 直接取前 4 条会漏掉当前分辨率、也可能全是小模式。这里统一
+             * "去重 + 当前模式必入 + 按面积降序"，三条路径的列表口径一致。 */
+            int tw[17], th[17], tn = 0;
+            for (unsigned mi = 0; mi < cnt && tn < 16; mi++) {
                 int mw = (int)ml[1 + mi * 2], mh = (int)ml[2 + mi * 2];
                 if (mw < 320 || mw > 4096 || mh < 200 || mh > 2304) continue;
                 int dup = 0;
-                for (int k = 0; k < got; k++)
-                    if (g_disp_res_w[k] == mw && g_disp_res_h[k] == mh) dup = 1;
+                for (int k = 0; k < tn; k++)
+                    if (tw[k] == mw && th[k] == mh) dup = 1;
                 if (dup) continue;
-                g_disp_res_w[got] = mw; g_disp_res_h[got] = mh; got++;
+                tw[tn] = mw; th[tn] = mh; tn++;
+            }
+            {
+                int cw = g_shell.screen_width, ch = g_shell.screen_height;
+                if (cw >= 320 && cw <= 4096 && ch >= 200 && ch <= 2304) {
+                    int dup = 0;
+                    for (int k = 0; k < tn; k++)
+                        if (tw[k] == cw && th[k] == ch) dup = 1;
+                    if (!dup && tn < 17) { tw[tn] = cw; th[tn] = ch; tn++; }
+                }
+            }
+            for (int i = 1; i < tn; i++) {
+                int kw = tw[i], kh = th[i], j = i - 1;
+                while (j >= 0 && (long)tw[j] * th[j] < (long)kw * kh) {
+                    tw[j + 1] = tw[j]; th[j + 1] = th[j]; j--;
+                }
+                tw[j + 1] = kw; th[j + 1] = kh;
+            }
+            for (int got = 0; got < 4 && got < tn; got++) {
+                g_disp_res_w[got] = tw[got]; g_disp_res_h[got] = th[got];
             }
         }
         if (gfx64_runtime_mode_count() >= 4) {
@@ -762,6 +784,18 @@ static void hs_disp_refresh_modes(void)
             vga_printf("[DISPLAY] runtime modes available: %dx%d %dx%d %dx%d %dx%d\n",
                        g_disp_res_w[0], g_disp_res_h[0], g_disp_res_w[1], g_disp_res_h[1],
                        g_disp_res_w[2], g_disp_res_h[2], g_disp_res_w[3], g_disp_res_h[3]);
+        }
+        {   /* M70-5b 诊断: 列表最终口径（当前屏 + 前 4 档） */
+            extern void serial_puts(uint16_t, const char *);
+            extern void serial_puthex(uint16_t, uint32_t);
+            serial_puts(0x3F8, "[DISP] list cw="); serial_puthex(0x3F8, (uint32_t)g_shell.screen_width);
+            serial_puts(0x3F8, " ch="); serial_puthex(0x3F8, (uint32_t)g_shell.screen_height);
+            serial_puts(0x3F8, " live="); serial_puthex(0x3F8, (uint32_t)g_disp_res_live);
+            serial_puts(0x3F8, " m0="); serial_puthex(0x3F8, (uint32_t)g_disp_res_w[0]);
+            serial_puts(0x3F8, "x"); serial_puthex(0x3F8, (uint32_t)g_disp_res_h[0]);
+            serial_puts(0x3F8, " m1="); serial_puthex(0x3F8, (uint32_t)g_disp_res_w[1]);
+            serial_puts(0x3F8, "x"); serial_puthex(0x3F8, (uint32_t)g_disp_res_h[1]);
+            serial_puts(0x3F8, "\n");
         }
     }
 #endif
