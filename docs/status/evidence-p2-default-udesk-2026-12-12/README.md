@@ -72,12 +72,14 @@
 
 ## 未覆盖
 
-- 32 位文件缺失回退未单独构造；回退分支由 64 位实测覆盖。
-- 用户桌面启动后立即崩溃的自动回退未实现。
+- 32 位标准磁盘镜像的 `udesk` 来自内核 initrd，未覆盖从 ext2 rootfs 读取
+  `/bin/udesk.elf` 的路径。
+- 用户桌面启动后立即崩溃的自动回退未实现（当前只覆盖加载失败）。
 
 ## 64 位交互
 
-同一 64 位默认镜像，QEMU `usb-tablet` + `input-send-event`：
+早期拖拽/系统窗口关闭使用 QEMU `usb-tablet` + `input-send-event`；WM 自身关闭
+改用无 tablet 的 PS/2 + HMP 鼠标事件：
 
 - 标题栏拖拽：`64-drag.jpg`，WM 窗口从默认位置拖到 (650,384)
 - SYSTEM 窗口关闭：`64-close-system.jpg`，关闭后只剩 WM
