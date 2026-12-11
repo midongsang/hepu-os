@@ -1,0 +1,5 @@
+32-bit kernel
+-rwxr-xr-x 1 user user 2118768 Dec 12 00:41 build_v250/kernel.elf
+-rwxr-xr-x 1 user user   13908 Dec 10 14:07 build_v250/user/udesk.elf
+vfs test
+-rwxr-xr-x 1 user user 13908 Dec 12 00:41 /tmp/udesk_vfs.elf
