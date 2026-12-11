@@ -1,0 +1,10 @@
+before:
+4139205 /tmp/p2_before32.bin
+4335260 /tmp/p2_before32.elf
+after:
+2403557 build_v250/hepu-kernel.bin
+2599640 build_v250/kernel.elf
+sections before/after:
+   text	   data	    bss	    dec	    hex	filename
+4103539	  28460	76238716	80370715	4ca5c1b	/tmp/p2_before32.elf
+2367971	  28460	78286716	80683147	4cf208b	build_v250/kernel.elf
