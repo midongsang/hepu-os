@@ -103,6 +103,10 @@ extern void serial_puthex(uint16_t port, uint32_t v);
 
 void mouse_init(void)
 {
+    /* 桌面/内核启动路径可能各调一次；8042 配置只需做一遍，重复写
+     * command byte 会重新清空/复位 aux 流，导致刚接管的桌面丢输入。 */
+    if (mouse.initialized) return;
+
     /* 1. 启用第二个PS/2端口 (鼠标) */
     ps2_wait_input();
     outb(PS2_COMMAND, 0xA8);  /* 启用辅助PS/2设备 */

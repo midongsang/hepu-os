@@ -23,6 +23,15 @@ static int ud_init(desk_surface_t *s)
 #else
     const char *path = "/bin/udesk.elf";
 #endif
+#ifndef __x86_64__
+    /* 32 位 init_sequence 在 kernel_main 的 mouse_init 之前就进入桌面；
+     * 这里必须先建 mouse_state 并打开 aux 数据流，否则 SYS_INPUT_POLL
+     * 只能读到键盘，鼠标坐标永远停在 (160,100)。 */
+    {
+        extern void mouse_init(void);
+        mouse_init();
+    }
+#endif
     const char *argv[1] = { path };
     int rc = hepu_exec(path, 1, argv);
     if (rc < 0) return -1;
