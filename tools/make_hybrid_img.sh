@@ -139,6 +139,9 @@ done
 if [ -f "$PROJECT/build_v250/user/udesk.elf" ]; then
     echo "write $PROJECT/build_v250/user/udesk.elf /bin/udesk.elf" | debugfs -w $ROOT_EXT2 2>/dev/null
 fi
+if [ -f "$PROJECT/user/build/udesk64.elf" ]; then
+    echo "write $PROJECT/user/build/udesk64.elf /bin/udesk64.elf" | debugfs -w $ROOT_EXT2 2>/dev/null
+fi
 # V0.13.49: 安装引导流工具
 for f in mbrtool.elf install64.elf; do
     if [ -f "$PROJECT/build_x86_64/$f" ]; then

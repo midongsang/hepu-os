@@ -1,0 +1,76 @@
+# P2 默认桌面切换证据（2026-12-12）
+
+## 结论
+
+`udesk` 已注册为默认桌面，优先于内核 `hpdesk`：
+
+- 32 位默认启动 `/bin/udesk.elf`
+- 64 位默认启动 `/bin/udesk64.elf`
+- 文件缺失或加载失败时回退 `hpdesk`，并跳过 `autostart.cmd`，避免再次拉起用户桌面形成循环
+
+## 32 位默认桌面
+
+镜像：`/tmp/hepu_default32.img`（已删除 `/etc/hepushell/autostart.cmd`）
+
+串口关键输出见 `32-serial.log`：
+
+```text
+[EDESKTOP] desk_start on 32-bit
+[UPROC] exec path=/bin/udesk.elf
+[UDESK] start: 32-bit user desktop
+[UDESK] fb_desc ok
+[UDESK] fb_acquire ok, owner=this pid
+[UDESK] scene submitted to LFB
+[UDESK] main loop alive, input active
+```
+
+没有出现 `[Hepu Desktop] Initialized`，说明启动者是用户桌面，不是内核桌面。
+
+截图：`32-default.jpg`
+
+## 64 位默认桌面
+
+镜像：`/tmp/hepu_default64.img`，由 `tools/make_single_img64.sh` 生成，包含 `/bin/udesk64.elf`。
+
+串口关键输出见 `64-serial.log`：
+
+```text
+[DESKTOP64] Desktop initialized: 1920x1080
+[UDESK] start: 64-bit user desktop
+[UDESK] fb_desc ok
+[UDESK] fb_acquire ok, owner=this pid
+[UDESK] scene submitted to LFB
+[UDESK] main loop alive, input active
+```
+
+没有出现 `[Hepu Desktop] Initialized` 或 `[DESKTOP64] Hepu Desktop started via desk_registry`。
+
+截图：`64-default.jpg`
+
+## 64 位回退验证
+
+从 64 位测试镜像中删除 `/bin/udesk64.elf`，重新启动。
+
+串口关键输出见 `64-fallback-serial.log`：
+
+```text
+[UPROC] exec path=/bin/udesk64.elf rc=-2
+[Hepu Desktop] Initialized (1920x1080)
+[DESKTOP64] Hepu Desktop started via desk_registry
+```
+
+没有出现 `[UDESK] start`，说明加载失败后确实回退到内核桌面。
+
+截图：`64-fallback.jpg`
+
+## 验证环境
+
+- QEMU：仓库内 `.toolchain/pkg` 提供的 `qemu-system-x86_64`
+- 显示：`-display none -vnc`
+- 串口：`-serial file:...`
+- 截图：QMP `screendump`
+
+## 未覆盖
+
+- 32 位文件缺失回退未单独构造；回退分支由 64 位实测覆盖。
+- 用户桌面启动后立即崩溃的自动回退未实现。

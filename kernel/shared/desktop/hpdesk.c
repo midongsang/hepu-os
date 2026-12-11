@@ -11654,8 +11654,15 @@ int hpdesk_init(int width, int height)
                 while (q < an && abuf[q] != '\n') q++;
                 if (q < an) abuf[q] = 0;
                 if (abuf[pos]) {
-                    vga_puts("[Autostart] "); vga_puts(abuf + pos); vga_puts("\n");
-                    hs_terminal_run_line(abuf + pos);
+                    extern int desk_user_desktop_attempted(void);
+                    if (desk_user_desktop_attempted()) {
+                        /* 用户态桌面已经尝试过并回退到这里，不能再执行
+                         * 测试镜像里可能残留的 `run /bin/udesk*.elf`。 */
+                        vga_puts("[Autostart] skipped after user desktop fallback\n");
+                    } else {
+                        vga_puts("[Autostart] "); vga_puts(abuf + pos); vga_puts("\n");
+                        hs_terminal_run_line(abuf + pos);
+                    }
                 }
                 pos = q + 1;
             }
