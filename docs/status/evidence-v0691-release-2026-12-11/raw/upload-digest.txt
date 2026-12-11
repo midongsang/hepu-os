@@ -1,0 +1,20 @@
+v0.69.1 上传 digest 回读（GitHub API）
+本地 SHA-256：
+d9be978a3566c889ef95f777291af6c4f0ee32048a5116ae526f2cf4cb5461b0  hepu64_single.img
+1e2a56298331d2d60e2c318b9a1733dbeb1c5519c874c2904ccc29af1073f654  hepu64_uefi.img
+
+首次 gh release create 后（tag 触发的 release.yml 用 CI 重建镜像覆盖）：
+hepu64_single.img sha256:445dc1345c61296c1c23a1384c5c44c47fea677a318588ba01549d604f65778a
+hepu64_uefi.img   sha256:a16efd66b34ec0d876cc84fa8974794f92391550f484443cf0a62e957aa2fcf5
+manifest.json     sha256:f5d765cd9d752b2c5cbc1eeb142c4a0e702dbaf38303556ed9bcc106fb14f917
+SHA256SUMS        sha256:20d50cf6f36cc8d27a3317fe7452e557ce27ca970bb7875349cfce89549a79e5
+
+工作流 48710518388 于 04:05:33 上传 CI 镜像，04:05:51 完成；确认覆盖来源。
+
+gh release upload --clobber 逐个重传两个大镜像后：
+hepu64_single.img sha256:d9be978a3566c889ef95f777291af6c4f0ee32048a5116ae526f2cf4cb5461b0
+hepu64_uefi.img   sha256:1e2a56298331d2d60e2c318b9a1733dbeb1c5519c874c2904ccc29af1073f654
+manifest.json     sha256:f5d765cd9d752b2c5cbc1eeb142c4a0e702dbaf38303556ed9bcc106fb14f917
+SHA256SUMS        sha256:20d50cf6f36cc8d27a3317fe7452e557ce27ca970bb7875349cfce89549a79e5
+
+结论：四个资产 digest 全部与本地 SHA-256 一致，state=uploaded，大小一致。

@@ -1,0 +1,15 @@
+v0.69.1 公开下载回读
+日期：2026-12-11
+方式：Release 公开资产链接，HTTP Range 分段下载后按顺序合并，整份 sha256sum。
+
+hepu64_single.img 268435456
+d9be978a3566c889ef95f777291af6c4f0ee32048a5116ae526f2cf4cb5461b0  MATCH
+
+hepu64_uefi.img 310395904
+1e2a56298331d2d60e2c318b9a1733dbeb1c5519c874c2904ccc29af1073f654  MATCH
+
+SHA256SUMS 166
+20d50cf6f36cc8d27a3317fe7452e557ce27ca970bb7875349cfce89549a79e5  MATCH
+
+manifest.json 491
+f5d765cd9d752b2c5cbc1eeb142c4a0e702dbaf38303556ed9bcc106fb14f917  MATCH
