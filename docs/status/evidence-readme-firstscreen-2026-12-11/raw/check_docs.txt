@@ -1,0 +1,4 @@
+=== docs CI 检查 ===
+当前版本: 0.69.1
+warns=0 errors=0
+check_docs_rc=0
