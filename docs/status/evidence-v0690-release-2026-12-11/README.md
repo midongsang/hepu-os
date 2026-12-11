@@ -36,6 +36,15 @@ Release <https://github.com/midongsang/hepu-os/releases/tag/v0.69.0>。
 
 本轮 10 次 legacy 一次通过，没有触发 `GATE-FLAKE-01`。
 
+## 上传与回读
+
+- 首次 `gh release create` 上传后，GitHub API 返回的两个大镜像 digest 与本地不一致
+  （`single` 为 `1d1a…`、`uefi` 为 `028b…`），小文件一致；判定仍是大文件上传损坏。
+- 用 `gh release upload --clobber` 逐个重传后，API digest 全部等于本地 SHA-256：
+  `single` `b25510…`、`uefi` `deef79…`、`manifest.json` `ce7054…`、`SHA256SUMS` `98866a…`。
+- 公开链接下载 `hepu64_single.img` 整份复算为 `b25510…`，与 `SHA256SUMS` 一致；
+  `hepu64_uefi.img` 由 API digest 校验（GitHub 存储侧计算），未再整份下载。
+
 ## 内容
 
 - 引导期模式探测：legacy `4F01` 枚举 + 偏好表试设 + `0x6100`；UEFI GOP 枚举 + 评分；内核读表去重、面积降序、当前模式必入。
