@@ -70,10 +70,38 @@
 - 串口：`-serial file:...`
 - 截图：QMP `screendump`
 
+### 32 位 ext2 rootfs 启动
+
+标准磁盘镜像可把 `udesk` 从 initrd 外置到 ext2 rootfs，布局与 Linux 一致：
+
+```bash
+HEPU_ROOTFS32=/tmp/rootfs32.ext2 \
+  tools/make_32bit_disk.sh build/hepu-os-32-rootfs.img
+```
+
+- 分区 1：`0x83`，LBA 4096，rootfs 内是 `/bin/udesk.elf`
+- 这个测试镜像的 initrd 不含 `/bin/udesk.elf`，确保加载确实来自 ext2
+- 串口关键输出见 `32-rootfs-serial.txt`：
+
+```text
+[FS] ext2 filesystem found on IDE drive 0x00000000 partition LBA=0x00001000
+[FS] page cache initialized (4096 pages, LRU)
+[UPROC] exec path=/bin/udesk.elf src=vfs size=18448
+[UDESK] start: 32-bit user desktop
+[UDESK] main loop alive, input active
+```
+
+截图：`32-rootfs.jpg`
+
+#### 根因
+
+之前把 `uproc32` 的执行缓冲直接扩到 64KB 静态数组版；静态区增长改变了 BSS 布局，
+启动过程中 `binfmt` 注册表被清零（`fmt_count` 从 3 变 0），所有可执行文件都被判为
+未知格式，`hepu_exec` 返回 `-3`。改为 16KB 小静态缓冲 + 大文件用 `kmalloc` 临时读入，
+不再把加载器缓存压进 BSS；同时不再把 `udesk.elf.elf` 这种拼接名传给 `binfmt_exec`。
+
 ## 未覆盖
 
-- 32 位标准磁盘镜像的 `udesk` 来自内核 initrd，未覆盖从 ext2 rootfs 读取
-  `/bin/udesk.elf` 的路径。
 - 用户桌面启动后立即崩溃的自动回退未实现（当前只覆盖加载失败）。
 
 ## 64 位交互

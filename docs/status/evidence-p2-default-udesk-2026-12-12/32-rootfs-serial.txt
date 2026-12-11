@@ -1,0 +1,494 @@
+T0=E0C14043 D0=C4831043
+[SERIAL] COM1 16550 UART ready (115200 8N1)
+[EARLY] tbl0=0xE0C14024 ver=0x7089243C
+[DEGRADE] init: mode=GRAPHICAL
+[VGAREG] misc=0x00000067
+[VGAREG] seq:0x000000030x000000000x000000030x000000000x00000002
+[VGAREG] crtc:0x0000005F0x0000004F0x000000500x000000820x000000550x000000810x000000BF0x0000001F0x000000000x0000004F0x0000000D0x0000000E0x000000000x000000000x000000000x000000500x0000009C0x0000008E0x0000008F0x000000280x0000001F0x000000960x000000B90x000000A30x000000FF
+[VGAREG] gc:0x000000000x000000000x000000000x000000000x000000000x000000100x0000000E0x0000000F0x000000FF
+[MB-DBG] magic=0x0x2BADB002 info=0x0x00009700 flags=0x0x00001845 mem_upper=0x0003FF80 mmap_addr=0x0x00009400 mmap_len=0x00000050
+[MB-DBG] mmap_count=0x00000010
+[MB-DBG] region 0x00000000: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x00000001: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x00000002: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x00000003: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x00000004: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x00000005: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x00000006: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x00000007: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x00000008: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x00000009: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x0000000A: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x0000000B: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x0000000C: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x0000000D: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x0000000E: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-DBG] region 0x0000000F: base=0x0x00000000 len=0x0x00000000 type=0x00000000
+[MB-VBE] 16777216x0 bpp=0 pitch=0 type=0 fb=0x0
+[MB-VBE] unsupported mode, fallback VGA
+[CPU] 64-bit support: NO
+[BOOT] compat level low, disabling boot splash
+[DBG]after-cpu t0=0x00123600 t1=0x001236D0 t3=0x00123CD0
+[DBG]after-mm-init t0=0x00123600 t1=0x001236D0 t3=0x00123CD0
+[MEM-DBG] mem_kb=0x00040200 kern_end=0x0x04E04000 heap_base=0x0x04E04000 heap_size=0x03000000 heap_end=0x0x07E04000
+[BUDDY] single-backend total_pages=0x00010080 free_pages=0x0000827C
+[BUDDY] selftest: start
+[BUDDY] test1 alloc 1 page: PASS (addr=0x07E04000)
+[BUDDY] test2 alloc 4 pages: PASS (addr=0x07E08000)
+[BUDDY] test3 alloc 16 pages: PASS (addr=0x07E10000)
+[BUDDY] test4 alloc after free: PASS (addr=0x07E04000)
+[BUDDY] test5 alloc 64 pages: PASS (addr=0x07E40000)
+[BUDDY] test6 pmm/buddy disjoint: PASS (pmm16=0x07E40000 b4=0x07E50000)
+[BUDDY] test7 realloc after pmm free: PASS (b4b=0x07E40000)
+[BUDDY] selftest: done (pass=0x00000007, fail=0x00000000)
+[PAGING] CPU supports PAE (64GB max)
+[PAGING] PAE detected, legacy paging active
+[PAGING] starting integrity check...
+[PAGING] integrity check done, fixed=0x00000000
+[PAGING] registered 0x00000041 page table pages
+[DBG]after-paging t0=0x00123600 t1=0x001236D0 t3=0x00123CD0
+[GFX] LFB phys=0x0xFD000000
+[GFX] LFB mapped after paging_enable
+[GFX32] boot-mode LFB mapped
+[VMA] selftest: start
+[VMA] test1 create space: PASS
+[VMA] test2 map single: PASS
+[VMA] test3 map non-overlap: PASS
+[VMA] test4 VMA merge: PASS
+[VMA] test5 find VMA: PASS
+[VMA] test6 access check (rw): PASS
+[VMA] test7 access denied: PASS
+[VMA] test8 unmap full: PASS
+[VMA] test9 stats: PASS
+[VMA] test10 destroy space: PASS (no crash)
+[VMA] selftest: done (pass=0x0000000A, fail=0x00000000)
+[ZRAM] selftest: start
+[ZRAM] test1 compress zero page: PASS (size=0x00000016)
+[ZRAM] test2 decompress zero page: PASS
+[ZRAM] test3 random data compress/decompress: PASS (ratio=0x00000037%)
+[ZRAM] test4 pattern compress: PASS (size=0x00000021, ratio=0x00000000%)
+[ZRAM] test5 store/load page: PASS
+[ZRAM] test6 stats: PASS (compressed_pages=0x00000001, original_bytes=0x00001000, compressed_bytes=0x00000021)
+[ZRAM] test7 free page: PASS
+[ZRAM] selftest: done (pass=0x00000007, fail=0x00000000)
+[RTL8139] device not found
+[e1000] device not found
+[IP] initialized, IP=192.168.1.100
+[UDP] initialized
+[DBG]after-mm t0=0x00123600 t1=0x001236D0 t3=0x00123CD0
+[SWAP] init OK (8MB)
+[HUGETLB] selftest: start
+[HUGETLB] test1 CPU PSE support: PASS
+[HUGETLB] test2 alloc 4MB: PASS (phys=0x0x08800000)
+[HUGETLB] test3 alloc 2MB after 4MB free: PASS (phys=0x0x08800000)
+[HUGETLB] test4 stats update: PASS (2m=0x00000001, 4m=0, alloc_4m=1)
+[HUGETLB] test5 free 2MB: PASS
+[HUGETLB] test6 4MB already freed: PASS
+[HUGETLB] test7 realloc 4MB after free: PASS (phys=0x0x08800000)
+[HUGETLB] selftest: done (pass=0x00000007, fail=0x00000000)
+[PAE] detect: supported, tables not built
+[DBG]after-sched t0=0x00123600 t1=0x001236D0 t3=0x00123CD0
+[DBG]after-proc t0=0x00123600 t1=0x001236D0 t3=0x00123CD0
+[DBG]after-ipc t0=0x00123600 t1=0x001236D0 t3=0x00123CD0
+[VRAM] selftest: start
+[VRAM] test1 init: PASS (total=96KB)
+[VRAM] test2 alloc 4KB: PASS (addr=0x0x000A0000)
+[VRAM] test3 alloc 16KB: PASS (addr=0x0x000A1000)
+[VRAM] test4 stats update: PASS (used=20KB, free=76KB)
+[VRAM] test5 free 4KB: PASS (used=16KB)
+[VRAM] test6 realloc after free: PASS (addr=0x0x000A0000)
+[VRAM] test7 alloc 64K-aligned: PASS (addr=0x0x00E00000)
+[VRAM] selftest: done (pass=0x00000007, fail=0x00000000)
+[IOSCHED] selftest: start
+[IOSCHED] test1 init: PASS
+[IOSCHED] test2 submit: PASS
+[IOSCHED] test3 merge adjacent: PASS (merged=0x00000001, count=0x00000002)
+[IOSCHED] test4 LBA sort: PASS
+[IOSCHED] test5 no merge non-adjacent: PASS
+[IOSCHED] test6 no merge diff-type: PASS
+[IOSCHED] selftest: done (pass=0x00000006, fail=0x00000000)
+[JOURNAL] selftest: start
+[JOURNAL] test1 init: PASS
+[JOURNAL] test2 start transaction: PASS
+[JOURNAL] test3 write entry: PASS (pending=1)
+[JOURNAL] test4 write multiple: PASS (pending=3)
+[JOURNAL] test5 commit: PASS (committed=3)
+[JOURNAL] test6 abort/rollback: PASS
+[JOURNAL] test7 replay/recover: PASS (committed=5)
+[JOURNAL] selftest: done (pass=0x00000007, fail=0x00000000)
+[CRYPTO] selftest: start
+[CRYPTO] all modules initialized
+[CRYPTO] test1 XTEA single block: PASS
+[CRYPTO] test2 ECB encrypt/decrypt: PASS
+[CRYPTO] test3 ECB cipher differs: PASS
+[CRYPTO] test4 XTS encrypt/decrypt: PASS
+[CRYPTO] test5 XTS different sector: PASS
+[CRYPTO] test6 page encrypt/decrypt: PASS
+[CRYPTO] test7 key generation deterministic: PASS
+[CRYPTO] selftest: done (pass=0x00000007, fail=0x00000000)
+[KHEAP-BIG] size=0x00100000 caller=0x001581D2
+[SNAPSHOT] selftest: start
+[SNAPSHOT] test1 init: PASS
+[SNAPSHOT] test2 create snapshot: PASS (id=0x00000001)
+[SNAPSHOT] test3 COW: PASS (block_count=1)
+[SNAPSHOT] test4 restore block: PASS
+[SNAPSHOT] test5 duplicate COW dedup: PASS
+[SNAPSHOT] test6 freeze: PASS
+[SNAPSHOT] test7 delete: PASS
+[SNAPSHOT] selftest: done (pass=0x00000007, fail=0x00000000)
+[UMEM] selftest: start
+[UMEM] test1 init: PASS
+[UMEM] test2 alloc normal: PASS
+[UMEM] test3 alloc vram: PASS
+[UMEM] test4 migrate normal->vram: PASS
+[UMEM] test5 realloc: PASS (size=2048)
+[UMEM] test6 free: PASS (alloc=0x00000003, free=0x00000003)
+[UMEM] test7 stats: PASS
+[UMEM] selftest: done (pass=0x00000007, fail=0x00000000)
+[TRANSCOMP] selftest: start
+[TRANSCOMP] test1 init: PASS
+[TRANSCOMP] test2 zero block write/read: PASS
+[TRANSCOMP] test3 pattern block write/read: PASS
+[TRANSCOMP] test4 random block write/read: PASS
+[TRANSCOMP] test5 overwrite: PASS
+[TRANSCOMP] test6 discard: PASS
+[TRANSCOMP] test7 stats: PASS (compress=0x00000003, ratio=0x00000000%)
+[TRANSCOMP] selftest: done (pass=0x00000007, fail=0x00000000)
+[KHEAP-BIG] size=0x00400000 caller=0x00149535
+[VVRAM] selftest: start
+[VVRAM] test1 init: PASS (regions=0x00000003, virtual=0x00001000KB)
+[VVRAM] test2 alloc 4KB: PASS (handle=0x00000000)
+[VVRAM] test3 write/read: PASS
+[VVRAM] test4 partial read: PASS
+[VVRAM] test5 multi alloc: PASS (64KB+256KB)
+[VVRAM] test6 free all: PASS (virtual_used=0)
+[VVRAM] test7 info: PASS (gpu=1, regions=0x00000003, virtual=0x00001000KB)
+[VVRAM] selftest: done (pass=0x00000007, fail=0x00000000)
+[GFX-TEST] legacy gfx_selftest disabled (using pluggable gfx subsystem)
+[BD-VBE] dispi id=0x0x0000B0C5
+[BD-VBE] mode set: 0x00000780x0x00000438@0x00000020bpp
+[BD-VBE] enable readback=0x0x00000041
+[BD-VBE] pci 0:2.0 bar0=0x0xFD000000
+[BD-VBE] linear framebuffer ready
+[BD-VBE] bd_fb_phys=0x0xFD000000
+[GFX] framebuffer -> draw target (double-buffer)
+[GFX] gfx_pitch=0x00001E00
+[GFX] LFB mapped (after dispi init)
+[GFX-VBE] sync: 0x00000780x0x00000438@0x00000020bpp pitch=0x00001E00
+[GFX] true-color mode applied: 0x00000780x0x00000438@32bpp fb=0x0xFD000000
+[GFX] registered backend: VGA Text
+[GFX] registered backend: UEFI GOP
+[GFX] registered backend: virtio-gpu
+[GFX-VIRTIO] backend registered
+[GFX] registered backend: VBE
+[GFX-VBE] backend registered
+[GFX] probing backends...
+[GFX-VIRTIO] initializing virtio-gpu backend...
+[GFX-VIRTIO] probing for virtio-gpu device...
+[GFX-VIRTIO] no virtio-gpu device found
+[GFX] backend virtio-gpu init failed, trying next
+[GFX-GOP] initializing GOP backend...
+[GFX-GOP] no GOP protocol from firmware (BIOS boot), refuse
+[GFX] backend UEFI GOP init failed, trying next
+[GFX-VBE] initializing VBE backend...
+[GFX-VBE] detected from boot params: 0x00000780x0x00000438@0x00000020bpp
+[GFX-VBE] backend initialized (0x00000780x0x00000438@0x00000020bpp, pitch=0x00001E00)
+[GFX] selected backend: VBE
+[GFX-TEST] starting graphics subsystem selftest...
+[GFX-TEST] test1 VGA early text: PASS
+[GFX-TEST] test2 register VGA backend: PASS
+[GFX-TEST] test3 register GOP backend: PASS
+[GFX] probing backends...
+[GFX-VIRTIO] initializing virtio-gpu backend...
+[GFX-VIRTIO] probing for virtio-gpu device...
+[GFX-VIRTIO] no virtio-gpu device found
+[GFX] backend virtio-gpu init failed, trying next
+[GFX-GOP] initializing GOP backend...
+[GFX-GOP] no GOP protocol from firmware (BIOS boot), refuse
+[GFX] backend UEFI GOP init failed, trying next
+[GFX] selected backend: VBE
+[GFX-TEST] test4 probe backend: PASS (type=0x00000002)
+[GFX] vram partition 0x00000000 size=0x00100000
+[GFX] vram partition 0x00000001 size=0x00080000
+[GFX-TEST] test5 set vram partitions: PASS
+[GFX-TEST] test6 vram info: partitions=0x00000002, size[0]=0x00100000
+[GFX] initializing graphics subsystem...
+[GFX] probing backends...
+[GFX-VIRTIO] initializing virtio-gpu backend...
+[GFX-VIRTIO] probing for virtio-gpu device...
+[GFX-VIRTIO] no virtio-gpu device found
+[GFX] backend virtio-gpu init failed, trying next
+[GFX-GOP] initializing GOP backend...
+[GFX-GOP] no GOP protocol from firmware (BIOS boot), refuse
+[GFX] backend UEFI GOP init failed, trying next
+[GFX] selected backend: VBE
+[GFX] vram allocator init: 0x00200000 bytes at 0x0xFD300000
+[GFX] graphics subsystem initialized
+[GFX-TEST] test7 gfx_init: PASS
+[GFX-TEST] test8 unified API drawing: PASS
+[GFX-TEST] test9 advanced drawing: PASS
+[GFX-TEST] test10 mode: 0x00000400x0x00000300@0x00000020bpp
+[GFX-TEST] test10 clear screen: PASS
+[GFX-TEST] selftest done (pass=0x0000000A, fail=0x00000000)
+[GFX-FONT] font manager initialized
+[GFX-FONT] default: antialiased 16px
+[TTF] TrueType font parser initialized
+[TTF] Note: load font data with tt_font_load()
+[BLK-MQ] selftest: start
+[BLK-MQ] test1 init: PASS (sw=4, hw=2)
+[BLK-MQ] test2 submit read: PASS (id=0x00000001)
+[BLK-MQ] test3 submit write: PASS (id=0x00000002)
+[BLK-MQ] test4 request merge: PASS (merges=0x00000001)
+[BLK-MQ] test5 dispatch: PASS (dispatched=0x00000002)
+[BLK-MQ] test6 complete: PASS (completed=0x00000002)
+[BLK-MQ] test7 poll: PASS (polled=0x00000002)
+[BLK-MQ] selftest: done (pass=0x00000007, fail=0x00000000)
+[VRAM-VIRT] selftest: start
+[VRAM-VIRT] test1 init: PASS (physical=0x00000040KB)
+[VRAM-VIRT] test2 create ctx: PASS (id=0x00000001)
+[VRAM-VIRT] test3 map 4KB: PASS
+[VRAM-VIRT] test4 virt2phys: PASS (paddr=0x0x000A0064)
+[VRAM-VIRT] test5 switch ctx: PASS
+[VRAM-VIRT] test6 page fault: PASS (faults=0x00000001)
+[VRAM-VIRT] test7 destroy ctx: PASS (contexts=0)
+[VRAM-VIRT] selftest: done (pass=0x00000007, fail=0x00000000)
+[TASKMGR] selftest: start
+[TASKMGR] test1 init: PASS
+[TASKMGR] test2 cpu usage: PASS (cpu=0x00000000 pct)
+[TASKMGR] test3 mem info: PASS (total=0x00000040KB)
+[TASKMGR] test4 proc stats: PASS (total=0x00000000, running=0x00000000)
+[TASKMGR] test5 state str: PASS
+[TASKMGR] selftest: done (pass=0x00000005, fail=0x00000000)
+[DMA] selftest: start
+[DMA] test1 alloc 4KB buffer: PASS (phys=0x0x08806000)
+[DMA] test2 alloc 16KB buffer: PASS (phys=0x0x08808000)
+[DMA] test3 get phys: PASS (phys=0x0x08806000)
+[DMA] test4 stats update: PASS (buffers=2)
+[DMA] test5 free 4KB buffer: PASS
+[DMA] test6 realloc after free: PASS (phys=0x0x08806000)
+[DMA] test7 alloc 64KB buffer: PASS (phys=0x0x08810000)
+[DMA] selftest: done (pass=0x00000007, fail=0x00000000)
+[DBG]after-drv t0=0x00123600 t1=0x001236D0 t3=0x00123CD0
+[DBG]after-syscall-init t0=0x00123600 t1=0x001236D0 t3=0x00123CD0
+[M1] after newline
+[M2] after banner
+[M3] after setcolor
+[M4] before handler
+[KEYBD32] PS/2 keyboard init done (IRQ1, 8042)
+
+[INITRD] base=0x0028044E size=0x00052C74 head=0x55504548 tail=0x00000000
+[LIVE] initrd done
+[RTC] irq8 handler registered
+[LIVE] rtc done
+[SERIAL] COM1 16550 UART ready (115200 8N1)
+[LIVE] splash done
+[DBG] before VFS init
+[DBG] after vga_puts VFS
+[DBG] before klog_capture_boot
+[DBG] after klog_capture_boot
+[DBG] before compat_init
+[DBG] before hepu_init_sequence
+
+=== Hepu OS unified init sequence ===
+
+[INIT] phase:  cores subsystem 
+===  cores subsystem  ===
+[DEVFS] rocfg selftest: HEPU VFS CONTRACT v1: /dev/rocfg read-only device
+
+[INIT] phase done:  cores subsystem 
+ init 0x00000007 module
+
+[INIT] phase:  HW driver 
+===  HW driver  ===
+[KHEAP-BIG] size=0x0001F400 caller=0x0013DCB4
+[KHEAP-BIG] size=0x0001F400 caller=0x0013A823
+[COMP] fb=0x053314F0 next=0x053508F0
+[INIT] phase done:  HW driver 
+ init 0x0000000C module
+
+[INIT] phase:  fs 
+===  fs  ===
+[IDE] drive found: QEMU HARDDISK       
+[IDE-DMA] hyper leaf ebx=0x0x54474354 edx=0x0x47435447 ecx=0x0x43544743
+[IDE-DMA] QEMU TCG, DMA disabled, PIO only
+[SWAP] auto-detecting disk swap...
+[SWAP] no disk swap partition found, using memory swap
+[IDE] selftest: read LBA0 OK, first bytes: fa 31 c0 8e d8 8e c0 8e 
+[IDE] selftest: MBR valid, partitions:
+  #0 type=0x83 lba=004096 sectors=131072
+[IDE] selftest: write+readback last-sector PASS
+[FS] ext2 filesystem found on IDE drive 0x00000000 partition LBA=0x00001000
+[FS] page cache initialized (4096 pages, LRU)
+[EXT2] selftest: mounted (ext2 fs on IDE disk)
+[EXT2] read /hello.txt FAIL
+[EXT2] write+readback /test_hepu.txt PASS
+[EXT2] mkdir /docs PASS
+[EXT2] create /docs/note.txt PASS
+[EXT2] nested write+readback PASS
+[EXT2] unlink tmp PASS
+[EXT2] rename a->b PASS
+[EXT2] bigfile(512KB,dbl-indirect) write+readback PASS
+[EXT2] selftest: synced back to IDE disk
+[EXT2] auto-fsck: running
+[EXT2] auto-fsck: OK
+[EXT2] selftest done
+[SEC32] user_access contract PASS limit=0xBFFFFFFF
+[INIT] phase done:  fs 
+ init 0x00000012 module
+
+[INIT] phase:  net proto 
+===  net proto  ===
+[ETH] Ethernet driver init
+[ETH] eth0 MAC: 00:1A:36:5D:A7:C9
+[DHCP] client init done
+[TLS-CLIENT] initialized (TLS 1.2)
+[TCP] init
+[NET-TEST] === Network Self-Test ===
+[NET-TEST] diag tick=0 if=0(interrupts OFF)
+[NET-TEST] Starting DHCP...
+[IP] packet sent
+[UDP] packet sent
+[IP] config updated
+[NET-TEST] DHCP started
+[NET-TEST] Polling network packets...
+[NET-TEST] Sending ICMP echo to 8.8.8.8...
+[e1000-diag] after-dhcp-poll device absent
+[NET-TEST] === Self-Test Complete ===
+[INIT] phase done:  net proto 
+ init 0x00000015 module
+
+[INIT] phase:  security encryption 
+===  security encryption  ===
+[SEC] MAC init done, domains=7 types=9 rules=12
+[SEC] sec_init done
+[SEC-AUDIT] DENY s=untrusted_app t=app_data_t: access denied
+[SEC-AUDIT] DENY s=untrusted_app t=system_t: access denied
+[SEC-AUDIT] DENY s=untrusted_app t=private_t: access denied
+[SEC-AUDIT] ALLOW(permissive) s=untrusted_app t=app_data_t: would be denied
+[SEC-AUDIT] DENY s=untrusted_app t=system_t: access denied
+[SEC-AUDIT] PERM-DENY s=browser_app t=browser_data_t: storage
+[SEC-AUDIT] DENY s=browser_app t=calc_data_t: access denied
+[SEC-AUDIT] DENY s=browser_app t=system_t: access denied
+[SEC-AUDIT] PERM-DENY s=browser_app t=contact_t: contacts
+[SEC-SELFTEST] MAC: 16/16 PASS
+[SEC] sec_selftest done
+[SEC] x509_init done
+[SEC] csprng_init done
+[SEC] ecdhe_init done
+[SEC] crypto libs done
+[SEC] aes+secure_boot done
+[PERM] seeded /data/contacts/contacts.txt
+[PERM] seeded /data/sms/sms.txt
+[PERM] seeded /data/phone/calls.txt
+[PERM] seeded /data/photos/photos.txt
+[PERM] seeded /data/browser/bookmarks.txt
+[PERM] seeded /data/music/favorites.txt
+[PERM] seeded /data/clock/alarms.txt
+[PERM] sms_seed_welcome skipped (BIOS debug)
+[PERM] permission_manager_init returning...
+[SEC] permission_manager_init done
+[INIT] calling prm_selftest...
+[PRM-SELFTEST] disk persistence test skipped (BIOS compat)
+[PERM-SELFTEST] 8/8 PASS
+[INIT] prm_selftest done
+[INIT] privacy_compute_init done, calling security2_init...
+[INIT] security2_init done
+[INIT] phase done:  security encryption 
+ init 0x0000000D module
+
+[INIT] phase:  system service 
+===  system service  ===
+[SETTINGS] font size applied: 0x00000024px (setting=0x00000032)
+[GFX-FONT] loading default font config...
+[HP32-FS] /fonts/DejaVuSans.ttf dir=/fonts n=0xFFFFFFFF
+[GFX-FONT] missing /fonts/DejaVuSans.ttf
+[HP32-FS] /fonts/NotoSansCJK-Subset.ttf dir=/fonts n=0xFFFFFFFF
+[GFX-FONT] missing /fonts/NotoSansCJK-Subset.ttf
+[GFX-FONT] no default fonts found, using built-in bitmap
+[HP32-FS] /fonts/HepuUI32.ttf dir=/fonts n=0xFFFFFFFF
+[FONT32] UI font missing, bitmap fallback
+[INIT] phase done:  system service 
+ init 0x00000016 module
+
+[INIT] phase:  app framework 
+===  app framework  ===
+[APPS] starting app framework (72 modules)...
+[APPS] 1/7: core framework done
+[APPS-DEBUG] about to call notification_init
+[NOTIF] init (minimal BIOS version)
+[NOTIF] init done
+[APPS] notification_init done
+[APPS] windowsystem_init done
+[SHARE] init done
+[ACCOUNT] init done
+[SUI] init done
+[AUTH32] no account.conf (passwordless boot)
+[APPS] systemui_init done
+[APPS] 2/7: webengine/ai/media...
+[APPS] 3/7: bt/usb/gfx/camera...
+[GFX] adopting boot VBE mode
+[GFX-INIT] vbe_fb=0xfd000000 w=1920 h=1080 bpp=32
+[GFX-INIT] mode=1920x1080@32bpp pitch=7680 need=8100KB max=8100KB
+[GFX-MAP] mapping GOP framebuffer
+[GFX-MAP] GOP framebuffer mapped
+[FLIP] fb=0xfd000000 bpp=32 pitch=7680 src_pitch=7680 w=1920 h=1080
+[APPS] 4/7: kernel/drivers/userland...
+[APPS] 5/7: apps (file/camera/browser...)
+[APPS] file_manager_init...
+[APPS] camera_app_init...
+[CAMERA] init (minimal BIOS version)
+[CAMERA] init done
+[APPS] gallery_init...
+[APPS] browser_init...
+[APPS] app_store_init...
+[APPS] system_tools_init...
+[APPS] music_player_init...
+[APPS] video_player_init...
+[APPS] photo_editor_init...
+[APPS] voice_recorder_init...
+[APPS] audio_effects_init...
+[APPS] hug_sdk_init...
+[APPS] hug_template_init...
+[APPS] hug_debugger_init...
+[APPS] hug_depman_init...
+[APPS] apk_parser_init...
+[APPS] 5.5/7: compat/android...
+[APPS] 6/7: pre-desktop done, calling elastic_desktop_init...
+[DESKTOP] elastic free desktop init done
+ free mode: on, pages: 0x00000001, items: 0x0000000B
+[APPS] 7/7: elastic_desktop_init done!
+[GFX] fb after-desktop-init nonzero=0x00003EC2 blk=0x00004042/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000
+[MMAP] phys=0x00100000 virt=0x60000000 len=0x00001000
+[MMAP] phys=0xfd000000 virt=0x60001000 len=0x00001000
+[FB] owner acquired by pid, kernel present paused
+[FB] owner released, kernel present resumed
+[MMAP] phys=0xfd000000 virt=0x60002000 len=0x00001000
+[FB] owner acquired by pid, kernel present paused
+[FB] owner released, kernel present resumed
+[FBOWN] 2nd acquire=-EBUSY ok, release clears owner ok, re-acquire after release ok
+[MMAPTEST] phys->virt ok, read=0x1badb002
+[EDESKTOP] desk_start on 32-bit
+[MOUSE32] init done x=160 y=100
+[UPROC] exec path=/bin/udesk.elf src=vfs size=18448
+[KHEAP-BIG] size=0x00010000 caller=0x001B389E
+[ELF-DBG] proc created pid=0x00000001 pdir=0x088B7000 entry=0x20000000 usrstack=0x40010000 kstack=0x0535A170 kesp=0x0535A130
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x088B9000 phys=0x088B9000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x088BB000 phys=0x088BB000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x088BD000 phys=0x088BD000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20002000 frame=0x088BE000 phys=0x088BE000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x088BF000 phys=0x088BF000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05369000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=/bin/udesk.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20000000 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UDESK] start: 32-bit user desktop
+[UDESK] fb_desc ok
+[MMAP] phys=0xfd000000 virt=0x60000000 len=0x007e9000
+[FB] owner acquired by pid, kernel present paused
+[UDESK] fb_acquire ok, owner=this pid
+[UDESK] scene submitted to LFB
+[UDESK] main loop alive, input active
+

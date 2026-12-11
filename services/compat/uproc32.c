@@ -55,6 +55,43 @@ static void uproc_join_cmdline(const char *const argv[], int argc, char *out, in
 #define UPROC_EXEC_BUF_SIZE (16u * 1024u)
 static uint8_t s_uproc_exec_buf[UPROC_EXEC_BUF_SIZE];
 
+/* ext2 直读兜底：32 位启动时 ext2 已挂载，但根 VFS 别名未必可用；
+ * 按 Linux 的“内核拿着根 fs 读 /bin”思路，直接从 ext2 inode 读。 */
+static int uproc_read_ext2(const char *path, uint8_t **out, uint32_t *out_size)
+{
+    char dir[96];
+    char name[64];
+    const char *base = path;
+    uint32_t dl = 0, nl = 0;
+
+    if (!path || path[0] != '/') return -1;
+    for (const char *p = path; *p; p++) if (*p == '/') base = p + 1;
+    if (base == path + 1) {
+        dir[dl++] = '/';
+    } else {
+        uint32_t n = (uint32_t)(base - path - 1);
+        if (n >= sizeof(dir)) return -1;
+        for (uint32_t i = 0; i < n; i++) dir[dl++] = path[i];
+    }
+    dir[dl] = 0;
+    while (base[nl] && nl < sizeof(name) - 1) { name[nl] = base[nl]; nl++; }
+    name[nl] = 0;
+    if (!name[0]) return -1;
+
+    extern int ide_ext2_mount(void);
+    extern int ide_ext2_read_file(const char *, const char *, char *, int);
+    if (ide_ext2_mount() != 0) return -1;
+    /* 不把大文件放进 BSS：32 位内核的静态区增长会改变 BSS 布局，
+     * 进而踩到 binfmt 注册表。按 Linux 的“读入临时页”做法走堆。 */
+    uint8_t *buf = (uint8_t *)kmalloc(65536);
+    if (!buf) return -1;
+    int n = ide_ext2_read_file(dir, name, (char *)buf, 65535);
+    if (n <= 0) { kfree(buf); return -1; }
+    *out = buf;
+    *out_size = (uint32_t)n;
+    return 0;
+}
+
 static int uproc_read_vfs(const char *path, uint8_t **out, uint32_t *out_size)
 {
     char cand[128];
@@ -71,7 +108,7 @@ static int uproc_read_vfs(const char *path, uint8_t **out, uint32_t *out_size)
     }
 
     int fd = vfs_open(try_path, VFS_O_RDONLY);
-    if (fd < 0) return -1;
+    if (fd < 0) return uproc_read_ext2(try_path, out, out_size);
 
     int fsz = vfs_fsize(fd);
     if (fsz <= 0) { vfs_close(fd); return -1; }
@@ -168,7 +205,7 @@ int hepu_exec(const char *path, int argc, const char *const argv[])
     binfmt_set_cmdline(cmdline);
     binfmt_set_argv(argc, argv);
 
-    int rc = binfmt_exec(full, data, size);
+    int rc = binfmt_exec(base, data, size);
     if (from_vfs) uproc_release_vfs(data);
 
     int out;
