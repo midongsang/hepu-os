@@ -1,0 +1,19 @@
+{
+  "version": "0.69.1",
+  "commit": "b081bc1c04653baa0ede4a6adb7f847d8a9fbd4d",
+  "tag": "v0.69.1",
+  "build_time": "2026-12-11T11:47:02+0800",
+  "dirty": false,
+  "files": [
+    {
+      "name": "hepu64_single.img",
+      "size": 268435456,
+      "sha256": "d9be978a3566c889ef95f777291af6c4f0ee32048a5116ae526f2cf4cb5461b0"
+    },
+    {
+      "name": "hepu64_uefi.img",
+      "size": 310395904,
+      "sha256": "1e2a56298331d2d60e2c318b9a1733dbeb1c5519c874c2904ccc29af1073f654"
+    }
+  ]
+}
