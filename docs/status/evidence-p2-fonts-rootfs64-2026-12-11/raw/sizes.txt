@@ -1,0 +1,6 @@
+before (image build log): 1389304 bytes
+after:
+1226488 build_x86_64/hepu-kernel64.bin
+sections after:
+   text	   data	    bss	    dec	    hex	filename
+1213774	  12664	42900608	44127046	2a15346	build_x86_64/hepu-kernel64.elf

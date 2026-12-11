@@ -2095,25 +2095,32 @@ int gfx64_init(void)
         return -1;
     }
 
-    /* 初始化TrueType字体 */
-    extern const unsigned char dejavu_sans_font_data[];
-    extern const unsigned int dejavu_sans_font_data_len;
+    /* P2: 字体从 rootfs /fonts 读取，不再编入 64 位内核。
+     * 两个缓冲必须是静态的：ttf64 只保存指针，不能指向栈或临时堆。 */
+    static uint8_t font_default_buf[64 * 1024];
+    static uint8_t font_cjk_buf[400 * 1024];
+    extern int ext2_64_read_file(const char *path, uint8_t *buffer, uint32_t max_size);
     extern int ttf64_init(const uint8_t *data, uint32_t size);
-    if (ttf64_init(dejavu_sans_font_data, dejavu_sans_font_data_len) == 0) {
-        vga_puts("[GFX64] TrueType font loaded (DejaVuSans subset)\n");
+    extern int ttf64_init_cjk(const uint8_t *data, uint32_t size);
+
+    int n = ext2_64_read_file("/fonts/DejaVuSans-Subset.ttf",
+                              font_default_buf, sizeof(font_default_buf));
+    if (n > 0 && ttf64_init(font_default_buf, (uint32_t)n) == 0) {
+        vga_puts("[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf\n");
         gfx_use_ttf = 1;
     } else {
-        vga_puts("[GFX64] TrueType font load failed, using bitmap\n");
+        vga_puts("[GFX64] TrueType font missing, using bitmap\n");
+        gfx_use_ttf = 0;
     }
 
-    /* M5: 加载中文字形（Droid Sans Fallback 子集, 已编入内核） */
-    extern const uint8_t hepu_cjk_font_data[];
-    extern const uint32_t hepu_cjk_font_data_len;
-    extern int ttf64_init_cjk(const uint8_t *data, uint32_t size);
-    if (ttf64_init_cjk(hepu_cjk_font_data, hepu_cjk_font_data_len) == 0) {
-        vga_puts("[GFX64] CJK font loaded (DroidSansFallback subset)\n");
+    n = ext2_64_read_file("/fonts/DroidSansFallback-Subset.ttf",
+                          font_cjk_buf, sizeof(font_cjk_buf));
+    if (n <= 0) {
+        vga_puts("[GFX64] CJK font missing (read failed)\n");
+    } else if (ttf64_init_cjk(font_cjk_buf, (uint32_t)n) != 0) {
+        vga_puts("[GFX64] CJK font parse failed\n");
     } else {
-        vga_puts("[GFX64] CJK font load failed\n");
+        vga_puts("[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf\n");
     }
 
     if (g_hold_bootscreen) {

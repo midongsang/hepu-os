@@ -60,7 +60,7 @@ qemu-system-i386 -kernel build_v250/kernel.elf \
 
 ## 边界
 
-- 64 位仍走 `gfx64.c` 内的 `dejavu_sans_font_data` / `hepu_cjk_font_data`，本次未动。
+- 64 位字体外置已在后续提交完成，见 `docs/status/evidence-p2-fonts-rootfs64-2026-12-11/`。
 - 32 位 UI 仍用 `ui_font32_data.c` 的 149KB 合并字体，本次未动；它和
   `/fonts` 的默认字体是两条路径。
 - `wallpaper_data.c` 的 331KB RGBA 仍在核内；32 位 PNG 解码会卡死，搬它需要

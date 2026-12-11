@@ -154,8 +154,6 @@ C_SOURCES = \
     $(ARCH_DIR)/ahci64.c \
     $(ARCH_DIR)/font64.c \
     $(ARCH_DIR)/ttf64.c \
-    $(ARCH_DIR)/font_data.c \
-    $(ARCH_DIR)/cjk_font_data.c \
     $(ARCH_DIR)/cjk16_data.c \
     $(ARCH_DIR)/window64.c \
     $(ARCH_DIR)/taskmgr64.c \
