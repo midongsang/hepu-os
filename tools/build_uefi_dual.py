@@ -236,12 +236,24 @@ def create_ext2_data(img):
                         '-R', f'write {font_path} /fonts/DejaVuSans.ttf'],
                        capture_output=True)
         print("  写入 /fonts/DejaVuSans.ttf")
+    subset = f"{PROJECT}/kernel/fonts/DejaVuSans-Subset.ttf"
+    if os.path.exists(subset):
+        subprocess.run(['debugfs', '-w', ext2_tmp,
+                        '-R', f'write {subset} /fonts/DejaVuSans-Subset.ttf'],
+                       capture_output=True)
+        print("  写入 /fonts/DejaVuSans-Subset.ttf")
     noto = f"{PROJECT}/kernel/fonts/NotoSansCJK-Subset.ttf"
     if os.path.exists(noto):
         subprocess.run(['debugfs', '-w', ext2_tmp,
                         '-R', f'write {noto} /fonts/NotoSansCJK-Subset.ttf'],
                        capture_output=True)
         print("  写入 /fonts/NotoSansCJK-Subset.ttf")
+    droid = f"{PROJECT}/kernel/fonts/DroidSansFallback-Subset.ttf"
+    if os.path.exists(droid):
+        subprocess.run(['debugfs', '-w', ext2_tmp,
+                        '-R', f'write {droid} /fonts/DroidSansFallback-Subset.ttf'],
+                       capture_output=True)
+        print("  写入 /fonts/DroidSansFallback-Subset.ttf")
     om = f"{PROJECT}/kernel/fonts/OpenMonoNerd-Regular.ttf"
     if os.path.exists(om):
         subprocess.run(['debugfs', '-w', ext2_tmp,
