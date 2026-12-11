@@ -5,9 +5,9 @@
 <p><strong>从零编写的 32/64 位 x86 操作系统</strong><br>
 不基于 Linux · UEFI 双内核 · 同一套桌面 · ext2 · TCP/IP</p>
 
-<p><a href="docs/assets/desktop-64-0.68.0.jpg" title="点击查看原图"><img src="docs/assets/desktop-64-0.68.0.jpg" width="860" alt="赫普OS 64 位桌面"></a></p>
+<p><a href="docs/assets/hepu-demo-0.69.1.gif" title="点击查看 8 秒实拍"><img src="docs/assets/hepu-demo-0.69.1.gif" width="860" alt="赫普OS 64 位桌面演示"></a></p>
 
-<p><sub>64 位桌面 · 1920×1080 · QEMU 实拍（v0.68.0，中文任务管理器）· 点击图片查看原图</sub></p>
+<p><sub>v0.69.1 · 1920×1080 · QEMU 实拍：进桌面 → 终端 → 中文输入 → 任务管理器（8 秒 GIF，900×506，3.9 MB）</sub></p>
 
 <p>
 <a href="docs/status/VERSIONING.md"><img src="https://img.shields.io/badge/version-v0.69.1-2ea44f" alt="Version"></a>
@@ -40,7 +40,7 @@ git clone https://github.com/midongsang/hepu-os.git && cd hepu-os && curl -L -o 
 # 2. 启动到桌面
 bash tools/demo.sh --img hepu64_uefi.img
 
-# 3. 启动并截图
+# 3. 启动自检：能拍到锁屏，说明 GUI 已经起来
 bash tools/demo.sh --img hepu64_uefi.img --shot 75
 ```
 
@@ -136,8 +136,14 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 </p>
 
 <details>
-<summary><b>更多实拍：启动菜单 / 锁屏 / 任务管理器</b></summary>
+<summary><b>更多实拍：64 位桌面 / 启动菜单 / 锁屏 / 任务管理器 / 保护模式</b></summary>
 <br>
+
+<p align="center">
+  <a href="docs/assets/desktop-0.69.1.jpg" title="点击查看原图"><img src="docs/assets/desktop-0.69.1.jpg" width="720" alt="赫普OS 64 位桌面"></a>
+  <br>
+  <sub>64 位桌面 · v0.69.1 · 1920×1080</sub>
+</p>
 
 <p align="center">
   <a href="docs/assets/boot-menu-0.63.0.jpg" title="点击查看原图"><img src="docs/assets/boot-menu-0.63.0.jpg" width="720" alt="引导菜单"></a>
@@ -146,15 +152,21 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 </p>
 
 <p align="center">
-  <a href="docs/assets/lock-screen-0.63.0.jpg" title="点击查看原图"><img src="docs/assets/lock-screen-0.63.0.jpg" width="720" alt="锁屏"></a>
+  <a href="docs/assets/lock-screen-0.69.1.jpg" title="点击查看原图"><img src="docs/assets/lock-screen-0.69.1.jpg" width="720" alt="锁屏"></a>
   <br>
-  <sub>锁屏：大时钟、日期与解锁提示</sub>
+  <sub>锁屏：大时钟、日期与解锁提示（v0.69.1）</sub>
 </p>
 
 <p align="center">
-  <a href="docs/assets/taskmgr-processes-0.63.0.jpg" title="点击查看原图"><img src="docs/assets/taskmgr-processes-0.63.0.jpg" width="720" alt="任务管理器"></a>
+  <a href="docs/assets/task-manager-0.69.1.jpg" title="点击查看原图"><img src="docs/assets/task-manager-0.69.1.jpg" width="720" alt="任务管理器"></a>
   <br>
-  <sub>任务管理器：进程、设备与实时负载</sub>
+  <sub>任务管理器：进程、设备与实时负载（v0.69.1，当前界面为英文）</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/text-mode-0.69.1.png" title="点击查看原图"><img src="docs/assets/text-mode-0.69.1.png" width="720" alt="保护模式文本输出"></a>
+  <br>
+  <sub>保护模式：关闭图形栈后仍能启动到 80×25 文本输出；引导连续失败 3 次会自动落到这里，不会变砖</sub>
 </p>
 
 </details>

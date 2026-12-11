@@ -1,0 +1,4 @@
+frames=31
+canvas=900x506
+delay=26 (8.06s)
+bytes=4018059
