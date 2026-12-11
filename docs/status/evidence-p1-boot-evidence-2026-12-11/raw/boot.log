@@ -1,0 +1,5 @@
+1 BOOT64       rc=0 x86_64 entry
+2 DESKTOP-BEGI rc=0 req=1920x1080x32 calling desktop64_init
+3 GFX-REQ      rc=0 req=1920x1080x32 edid=1024x768 UEFI GOP/dispi preferred
+4 GFX-INIT     rc=0 req=1920x1080x32 edid=1024x768 GOP framebuffer ready
+5 DESKTOP-OK   rc=0 req=1920x1080x32 GUI main loop ready

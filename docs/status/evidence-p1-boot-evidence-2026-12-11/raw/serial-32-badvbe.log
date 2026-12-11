@@ -1,0 +1,20 @@
+[Stage2_64] Starting...
+[Stage2_64] DBG: LM capable=YES
+[Stage2_64] DBG: cfg sector valid
+[Stage2_64] Boot menu starting...
+[Stage2_64] Saved boot choice found (ESC=menu, 2s)
+[Stage2_64] VBE mode set FAILED, using text mode
+[Stage2_64] Loading 32-bit kernel from LBA 500...
+[Stage2_64] Unreal mode enabled, accessing 4GB memory
+[Stage2_64] 32-bit kernel loaded OK
+[Stage2_64] Multiboot header found, entering 32-bit mode...
+[Stage2_64] Jumping to 32-bit kernel...
+T0=FF851444 D0=E8535643
+[SERIAL] COM1 16550 UART ready (115200 8N1)
+[EARLY] tbl0=0x00000000 ver=0x00000000
+[DEGRADE] init: mode=GRAPHICAL
+[DEGRADE] force TEXT
+[DEGRADE] reason: invalid VBE mode 0xFFFF (fault injection)
+[VTEXTMODE] called from 0x0x00101472
+[DEGRADE] VGA text mode set
+
