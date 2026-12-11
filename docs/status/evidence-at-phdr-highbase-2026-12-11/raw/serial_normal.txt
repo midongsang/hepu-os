@@ -1,0 +1,33 @@
+ exec /bin/at_phdr_normal.elf[EXEC] Loading /bin/at_phdr_normal.elf
+[USER64] exec: /bin/at_phdr_normal.elf
+[USER64] exec: read 13864 bytes
+[USER64] exec: entry=0x00000000000012D5
+[USER64] PIE load bias: base=0x50000000 size=0x4000
+[ELF64] Loading ELF64: entry=0x12D5, phdr=0xB
+[ELF64] Total memory needed: 0x4000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x329, memsz=0x329
+[ELF64] Segment 0x1: vaddr=0x1000, filesz=0x2E1, memsz=0x2E1
+[ELF64] Segment 0x2: vaddr=0x2000, filesz=0x134, memsz=0x134
+[ELF64] Segment 0x3: vaddr=0x3F20, filesz=0xE0, memsz=0xE0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 4 pages @ 0x0000000050000000
+[UPROC] stack readback q=0x3BF7C98
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/at_phdr_normal.elf
+[USER64] initial stack: rsp=0x6FFFFC98 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/at_phdr_normal.elf (PID=101, entry=0x00000000500012D5)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/at_phdr_normal.elf (CR3=0x0000000003BF5000)
+PROBE AT_PHDR=0x0000000050000040
+PROBE AT_ENTRY=0x00000000500012d5
+PROBE AT_PHENT=0x0000000000000038
+PROBE AT_PHNUM=0x000000000000000b
+PROBE PTYPE=0x0000000000000001
+PROBE RESULT=OK
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/at_phdr_normal.elf rc=101
+hepu@os:~$ 
