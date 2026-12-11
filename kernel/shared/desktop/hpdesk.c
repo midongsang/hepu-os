@@ -5123,6 +5123,16 @@ static void hs_settings_window_render(hs_window_t *w)
                                   "Default 100%; auto 150% only if DPI > 200."),
                            g_shell.colors.text_secondary, SETK(9));
         y += SETK(14);
+        /* 4K 在 100% 下字会偏小；只提示，不替用户改缩放。 */
+        if (g_ui_scale_pct == 100 &&
+            g_shell.screen_width >= 3840 && g_shell.screen_height >= 2160) {
+            font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                               rx, y - SETK(2),
+                               hs_txt("4K 屏幕建议 150%，界面会更大。",
+                                      "4K: 150% recommended for larger UI."),
+                               g_shell.colors.accent, SETK(10));
+            y += SETK(16);
+        }
 
         /* 高级缩放设置：真正的展开/收纳，不是假链接 */
         {
