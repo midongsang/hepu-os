@@ -1,0 +1,8 @@
+demo: 找不到 qemu-system-x86_64。
+
+Ubuntu/Debian 安装：
+  sudo apt install qemu-system-x86 ovmf
+
+安装后重新执行：
+  bash tools/demo.sh
+no_qemu_rc=2

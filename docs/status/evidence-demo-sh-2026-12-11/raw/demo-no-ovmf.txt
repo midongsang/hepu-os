@@ -1,0 +1,2 @@
+demo: OVMF_CODE 不存在: /nope/OVMF_CODE.fd
+no_ovmf_rc=2

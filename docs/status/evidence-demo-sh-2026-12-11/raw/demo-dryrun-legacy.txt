@@ -1,0 +1,6 @@
+镜像: /home/user/Doubao/chats/38452875115179010/hepu-os/dist/v0.69.1/hepu64_single.img
+类型: legacy
+QEMU: /bin/true
+显示: gtk
+运行目录: /home/user/Doubao/chats/38452875115179010/hepu-os/.run/demo/20261211-184344-1951
+命令:  /bin/true  -boot  c  -drive  format=raw\,file=/home/user/Doubao/chats/38452875115179010/hepu-os/dist/v0.69.1/hepu64_single.img\,file.locking=off\,snapshot=on  -m  1024  -smp  2  -rtc  base=localtime  -vga  std  -display  gtk  -serial  file:/home/user/Doubao/chats/38452875115179010/hepu-os/.run/demo/20261211-184344-1951/serial.log  -monitor  unix:/home/user/Doubao/chats/38452875115179010/hepu-os/.run/demo/20261211-184344-1951/monitor.sock\,server\,nowait  -nic  none
