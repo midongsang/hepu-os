@@ -80,9 +80,13 @@
 同一 64 位默认镜像，QEMU `usb-tablet` + `input-send-event`：
 
 - 标题栏拖拽：`64-drag.jpg`，WM 窗口从默认位置拖到 (650,384)
-- 关闭窗口：`64-close-system.jpg`，SYSTEM 窗口关闭后只剩 WM
+- SYSTEM 窗口关闭：`64-close-system.jpg`，关闭后只剩 WM
+- WM 自身关闭：`64-close-wm-before.jpg` → `64-close-wm.jpg`，点击标题栏右侧 X 后 WM
+  消失，只剩 SYSTEM 窗口
 
-说明：QMP 只发按键不发移动时，PS/2 按钮状态不会被轮询到；拖拽/关闭前需要同时发一次相对移动，这是测试夹具行为，不是桌面逻辑。
+测试夹具说明：PS/2 鼠标下使用 HMP `mouse_move` + `mouse_button 1`；QMP
+`input-send-event` 的 `btn` 事件在无 tablet 时不能稳定产生按下，不能据此判定 OS
+关闭逻辑失败。此前“WM 关闭按钮未触发”的结论已撤销。
 
 ## 32 位磁盘完整引导
 
