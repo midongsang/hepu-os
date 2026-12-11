@@ -232,6 +232,15 @@ supersedes: null
      32 位按设计不做 4K，候选封顶 1080p；
    - 证据 `docs/status/evidence-m70-7-4k-2026-12-11/`。
 
+10. **M70-7c ESP HEPBOOT.CFG 请求可视化与清除**（`hpdesk.c`）
+   - `hs_display_cfg_req_read()` 解析 ESP `HEPBOOT.CFG` 的 `resolution=WxH`；
+   - `hs_display_cfg_clear()` 只删 `resolution=` 行，保留其他引导配置；
+   - Display 页先读 LBA32 `HPDM`，没有再读 `HEPBOOT.CFG`，两者共用
+     `Saved request: WxH` + `Clear`，按 `g_disp_req_src` 选择清除目标；
+   - 实测：UEFI 预置 `resolution=1280x1024`，Display 显示请求，点 Clear 后行消失，
+     串口 `[DISPLAY] HEPBOOT.CFG resolution cleared (44 bytes)`；
+   - 证据 `docs/status/evidence-m70-7c-hepboot-cfg-2026-12-11/`。
+
 未做（下一步）：
 
 - `HEPBOOT.CFG` 的 `resolution=WxH` / `bpp=` 解析（UEFI 已有；legacy 现在走 LBA32，不再依赖该文件）；
@@ -240,4 +249,3 @@ supersedes: null
 - 低分辨率下的 UI scale 档位（默认 100%；无 EDID 不做自动放大）；4K 100% 下 UI 偏小，
   是否按分辨率增加档位待定；
 - 32 位 4K 不做（候选已封顶 1080p）；若以后要支持，需先补运行期 VBE 设模式或可靠降级。
-- `HEPBOOT.CFG` 持久选择的清除入口（ESP 场景）尚未做。
