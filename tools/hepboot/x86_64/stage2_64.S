@@ -687,6 +687,15 @@ vbe_build_candidates:
     jb .Lm70_bc_next
     cmpw $2160, %di
     ja .Lm70_bc_next
+    /* M70-7b: 32 位内核没有运行期 VBE 设模式，4K 后台缓冲需 33MB，
+     * 分配失败会回退静态 8.3MB 并越界；32 位候选封顶 1920x1080。 */
+    cmpb $2, boot_choice
+    jne .Lm70_bc_64cap
+    cmpw $1920, %si
+    ja .Lm70_bc_next
+    cmpw $1080, %di
+    ja .Lm70_bc_next
+.Lm70_bc_64cap:
     testl %eax, %eax
     jz .Lm70_bc_next
     movw vbe_cand_n, %bp
@@ -719,6 +728,10 @@ vbe_build_candidates:
 
 vbe_scan_and_pick:
     pushaw
+    cmpb $2, boot_choice
+    jne .Lm70_sp_nocap
+    SERIAL_PUTS msg_m70_32cap
+.Lm70_sp_nocap:
     call vbe_build_candidates
     SERIAL_PUTS msg_m70_cand
     movw vbe_cand_n, %ax
@@ -1961,6 +1974,7 @@ saved_choice: .byte 0      /* 非零=LBA33 已保存的默认选择(1/2) */
 msg_vbe_start:  .asciz "[Stage2_64] Setting VBE mode 1024x768x32...\r\n"
 msg_vbe_exists: .asciz "[Stage2_64] VBE controller detected\r\n"
 msg_vbe_ok:     .asciz "[Stage2_64] VBE mode set OK\r\n"
+msg_m70_32cap:  .asciz "[M70] 32-bit cap 1920x1080\r\n"
 msg_m70_cand:   .asciz "[M70] vbe candidates="
 msg_m70_req:    .asciz "[M70] req="
 msg_m70_reqp:   .asciz "[M70] req picked="
