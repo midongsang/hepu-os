@@ -97,6 +97,12 @@ if [ -f "$PROJECT/rootfs/etc/hepushell/config.hsqml" ]; then
     echo "mkdir /etc/hepushell" | debugfs -w $ROOT_EXT2 2>/dev/null
     echo "write $PROJECT/rootfs/etc/hepushell/config.hsqml /etc/hepushell/config.hsqml" | debugfs -w $ROOT_EXT2 2>/dev/null
 fi
+echo "mkdir /usr" | debugfs -w $ROOT_EXT2 2>/dev/null
+echo "mkdir /usr/share" | debugfs -w $ROOT_EXT2 2>/dev/null
+echo "mkdir /usr/share/wallpapers" | debugfs -w $ROOT_EXT2 2>/dev/null
+if [ -f "$PROJECT/assets/wallpapers/hepu-default-384x216.rgba" ]; then
+    echo "write $PROJECT/assets/wallpapers/hepu-default-384x216.rgba /usr/share/wallpapers/hepu-default-384x216.rgba" | debugfs -w $ROOT_EXT2 2>/dev/null
+fi
 echo "mkdir /home" | debugfs -w $ROOT_EXT2 2>/dev/null
 echo "mkdir /bin" | debugfs -w $ROOT_EXT2 2>/dev/null
 echo "mkdir /fonts" | debugfs -w $ROOT_EXT2 2>/dev/null
@@ -111,6 +117,9 @@ if [ -f "$PROJECT/kernel/fonts/NotoSansCJK-Subset.ttf" ]; then
 fi
 if [ -f "$PROJECT/kernel/fonts/DroidSansFallback-Subset.ttf" ]; then
     echo "write $PROJECT/kernel/fonts/DroidSansFallback-Subset.ttf /fonts/DroidSansFallback-Subset.ttf" | debugfs -w $ROOT_EXT2 2>/dev/null
+fi
+if [ -f "$PROJECT/kernel/fonts/HepuUI32.ttf" ]; then
+    echo "write $PROJECT/kernel/fonts/HepuUI32.ttf /fonts/HepuUI32.ttf" | debugfs -w $ROOT_EXT2 2>/dev/null
 fi
 echo "write $PROJECT/build_x86_64/hepu-kernel64.elf /bin/hepu-kernel64.elf" | debugfs -w $ROOT_EXT2 2>/dev/null
 HEPU_VERSION=$(awk -F'"' '/^#define HEPU_OS_VERSION /{print $2; exit}' "$PROJECT/kernel/include/version.h")

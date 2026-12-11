@@ -1,0 +1,19 @@
+P2 壁纸与 32 位 UI 字体内嵌/外置体积（2026-12-11）
+
+32 位（build_v250）:
+  P2 前 BIN（仅默认字体外置后）: 2,403,557 bytes
+  P2 后 BIN:                     1,922,789 bytes
+  减少:                            480,768 bytes
+  P2 后 ELF:                     2,118,716 bytes
+  外置资产:
+    kernel/fonts/HepuUI32.ttf                      149,104 bytes
+    assets/wallpapers/hepu-default-384x216.rgba     331,776 bytes
+
+64 位（build_x86_64）:
+  字体外置后 BIN: 1,226,488 bytes
+  最终 BIN（含壁纸失败缓存）: 1,226,568 bytes
+  最终 ELF: 见 build_x86_64/hepu-kernel64.elf
+
+符号检查:
+  32 位 nm 无 hepu_wp_default / hepu_ui_font32 / dejavu_sans / hepu_cjk_font_data
+  64 位 nm 无 dejavu_sans_font_data / hepu_cjk_font_data

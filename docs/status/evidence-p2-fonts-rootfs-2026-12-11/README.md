@@ -61,10 +61,9 @@ qemu-system-i386 -kernel build_v250/kernel.elf \
 ## 边界
 
 - 64 位字体外置已在后续提交完成，见 `docs/status/evidence-p2-fonts-rootfs64-2026-12-11/`。
-- 32 位 UI 仍用 `ui_font32_data.c` 的 149KB 合并字体，本次未动；它和
-  `/fonts` 的默认字体是两条路径。
-- `wallpaper_data.c` 的 331KB RGBA 仍在核内；32 位 PNG 解码会卡死，搬它需要
-  预解码 RGBA 文件或保留无盘兜底。
+- 32 位 UI 合并字体与默认壁纸已在后续提交完成，见
+  `docs/status/evidence-p2-wallpaper-ui32-rootfs-2026-12-11/`；本文只记录默认
+  字体这一步。
 - 32 位磁盘镜像的 stage2 目前仍按 CD-ROM LBA500 分支加载 32 位内核，直接
   `-kernel` 验证通过；磁盘镜像完整引导 32 位属于 P1 真机/引导器工作，不在本次改动内。
 - `make_hybrid_img.sh` 没有写入 `OpenMonoNerd-Regular.ttf`，32 位终端继续回退

@@ -82,6 +82,13 @@ fi
 if [ -f kernel/fonts/DroidSansFallback-Subset.ttf ]; then
     debugfs -w "$IMG_NAME" -R "write kernel/fonts/DroidSansFallback-Subset.ttf /fonts/DroidSansFallback-Subset.ttf" >/dev/null 2>&1
 fi
+if [ -f kernel/fonts/HepuUI32.ttf ]; then
+    debugfs -w "$IMG_NAME" -R "write kernel/fonts/HepuUI32.ttf /fonts/HepuUI32.ttf" >/dev/null 2>&1
+fi
+if [ -f assets/wallpapers/hepu-default-384x216.rgba ]; then
+    debugfs -w "$IMG_NAME" -R "mkdir /usr/share/wallpapers" >/dev/null 2>&1
+    debugfs -w "$IMG_NAME" -R "write assets/wallpapers/hepu-default-384x216.rgba /usr/share/wallpapers/hepu-default-384x216.rgba" >/dev/null 2>&1
+fi
 if [ -f kernel/fonts/OpenMonoNerd-Regular.ttf ]; then
     debugfs -w "$IMG_NAME" -R "write kernel/fonts/OpenMonoNerd-Regular.ttf /fonts/OpenMonoNerd-Regular.ttf" >/dev/null 2>&1
 fi
