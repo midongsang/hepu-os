@@ -39,8 +39,10 @@ static fb_desc_t g_fb_desc = {0};
 #define gfx_initialized (gfx_fb_info.initialized)
 
 /* P9: 双缓冲 — 后台缓冲运行时 pmm 动态分配 (避免 3MB 静态 BSS 未映射崩溃) */
-#define GFX_MAX_BUF (1920 * 1080 * 4)
+#define GFX_BB_MIN (1920 * 1080 * 4)
 static uint8_t *back_buffer = 0;
+static uint64_t back_buf_bytes = 0;
+static uint64_t back_buf_pages = 0;
 static int back_buf_alloc_ok = 0;
 static uint8_t *front_buffer = (uint8_t *)0;
 static uint8_t *gfx_target = (uint8_t *)0;   /* 当前渲染目标（默认=帧缓冲） */
@@ -214,76 +216,66 @@ void gfx64_set_target_front(void)
     spinlock_unlock_irqrestore(&g_gfx_lock, gfx_f);
 }
 
-/* P9: 双缓冲 — 渲染目标切到后台缓冲 (首次调用时分配) */
+/* P9: 双缓冲 — 渲染目标切到后台缓冲。
+ * M70-7: 从"固定 1080p 上限"改为按需增长：启动 4K 时第一次就分配 33MB；
+ * 1080p 启动后运行中切到更大模式，由 gfx64_back_buffer_reserve() 先扩容。
+ * 旧缓冲不释放（切换次数极少，且可能有绘制指针仍指向它），只向上增长。 */
 extern uint64_t pmm64_alloc_pages(uint64_t n);
+static int back_buf_reserve_locked(int w, int h)
+{
+    uint64_t need = GFX_BB_MIN;
+    if (w > 0 && h > 0) {
+        uint64_t actual = (uint64_t)w * (uint64_t)h * 4ULL;
+        if (actual > need) need = actual;
+    }
+    if (back_buffer && need <= back_buf_bytes) return 0;
+    uint64_t pages = (need + 4095) / 4096;
+    uint64_t phys = pmm64_alloc_pages(pages);
+    if (!phys) return -1;
+    uint8_t *old_back = back_buffer;
+    back_buffer = (uint8_t *)(uintptr_t)phys;
+    /* 扩容时旧的 back_buffer 可能正是当前渲染目标；不跟着改就会把 4K
+     * 的坐标写进 8.3MB 旧缓冲，页故障在 CR2=旧缓冲+偏移。 */
+    if (!gfx_target || gfx_target == old_back) gfx_target = back_buffer;
+    back_buf_bytes = pages * 4096;
+    back_buf_pages = pages;
+    /* pmm 给的是"可用的物理页", 不清零；首帧会整块推屏，必须自己清。 */
+    {
+        uint64_t n = pages * 4096 / 8;
+        uint64_t *q = (uint64_t *)back_buffer;
+        uint64_t k;
+        for (k = 0; k < n; k++) q[k] = 0;
+    }
+    {
+        extern void serial_puts(uint16_t, const char *);
+        extern void serial_puthex(uint16_t, uint32_t);
+        serial_puts(0x3F8, "[GFX-BB] pages=");
+        serial_puthex(0x3F8, (uint32_t)pages);
+        serial_puts(0x3F8, " bytes=");
+        serial_puthex(0x3F8, (uint32_t)(pages * 4096));
+        serial_puts(0x3F8, " w=");
+        serial_puthex(0x3F8, (uint32_t)w);
+        serial_puts(0x3F8, " h=");
+        serial_puthex(0x3F8, (uint32_t)h);
+        serial_puts(0x3F8, "\n");
+    }
+    return 0;
+}
+
+int gfx64_back_buffer_reserve(int w, int h)
+{
+    uint64_t gfx_f = spinlock_lock_irqsave(&g_gfx_lock);
+    int rc = back_buf_reserve_locked(w, h);
+    spinlock_unlock_irqrestore(&g_gfx_lock, gfx_f);
+    return rc;
+}
+
 void gfx64_set_target_back(void)
 {
     uint64_t gfx_f = spinlock_lock_irqsave(&g_gfx_lock);
     if (!back_buffer && !back_buf_alloc_ok) {
-        /* P0-2 修复: 早期固定按 1024x768x4=3MB 分配, 而实际屏 1920x1080
-         * 需要 8.3MB, 且 gfx_target 写入无边界检查 —— 越界写 5.3MB 到内核
-         * 堆, 表现为随机崩。现改为按支持的最大屏尺寸分配。 */
-        /* P2: 运行时可在 1024x768..1920x1080 间切换。后台缓冲只在首次
-         * present 分配一次，若按启动的小模式分配，切回大模式会越界。这里
-         * 始终按当前支持的最大模式分配，运行中切模式不再扩缓冲。 */
-        uint64_t need = (uint64_t)GFX_MAX_BUF;
-        if (gfx_width > 0 && gfx_height > 0) {
-            uint64_t actual = (uint64_t)gfx_width * (uint64_t)gfx_height * 4ULL;
-            if (actual > need) need = actual;
-        }
-        uint64_t pages = (need + 4095) / 4096;
-        uint64_t phys = pmm64_alloc_pages(pages);
-        if (phys) {
-            back_buffer = (uint8_t *)(uintptr_t)phys;
-            /* 关键: pmm 给的是"可用的物理页", 不是"清零的页" —— 里面留着上一个
-             * 用主/固件/早期图形的垃圾。首帧 present 会把这整块原样推到屏幕上,
-             * 于是开机第一帧看到的是花屏(实拍过: 左半纯绿 #00FF00、右半纯红
-             * #FF0000, 各 960x1080, 分界正好在屏幕中线)。
-             * 这里按 8 字节填 0, 让首帧是干净的黑, 桌面第一帧再整屏盖上去。 */
-            {
-                uint64_t n = pages * 4096 / 8;
-                uint64_t *q = (uint64_t *)back_buffer;
-                uint64_t k;
-                for (k = 0; k < n; k++) q[k] = 0;
-            }
-            extern void klog64_log(const char *);
-            extern void serial_puts(uint16_t, const char *);
-            extern void serial_puthex(uint16_t, uint32_t);
-            char b[96]; int i = 0;
-            const char *t = "[GFX-BB] alloc pages=";
-            while (*t) b[i++] = *t++;
-            { uint64_t v = pages; char d[16]; int j = 0;
-              if (!v) d[j++] = '0';
-              while (v) { d[j++] = (char)('0' + v % 10); v /= 10; }
-              while (j) b[i++] = d[--j]; }
-            t = " bytes="; while (*t) b[i++] = *t++;
-            { uint64_t v = pages * 4096; char d[16]; int j = 0;
-              if (!v) d[j++] = '0';
-              while (v) { d[j++] = (char)('0' + v % 10); v /= 10; }
-              while (j) b[i++] = d[--j]; }
-            t = " (w,h="; while (*t) b[i++] = *t++;
-            { int v = gfx_width; char d[8]; int j = 0;
-              if (!v) d[j++] = '0';
-              while (v) { d[j++] = (char)('0' + v % 10); v /= 10; }
-              while (j) b[i++] = d[--j]; }
-            b[i++] = ',';
-            { int v = gfx_height; char d[8]; int j = 0;
-              if (!v) d[j++] = '0';
-              while (v) { d[j++] = (char)('0' + v % 10); v /= 10; }
-              while (j) b[i++] = d[--j]; }
-            b[i++] = ')'; b[i++] = '\n'; b[i] = 0;
-            klog64_log(b);
-            serial_puts(0x3F8, "[GFX-BB] pages=");
-            serial_puthex(0x3F8, (uint32_t)pages);
-            serial_puts(0x3F8, " bytes=");
-            serial_puthex(0x3F8, (uint32_t)(pages * 4096));
-            serial_puts(0x3F8, " w=");
-            serial_puthex(0x3F8, (uint32_t)gfx_width);
-            serial_puts(0x3F8, " h=");
-            serial_puthex(0x3F8, (uint32_t)gfx_height);
-            serial_puts(0x3F8, "\n");
-        }
-        back_buf_alloc_ok = 1;
+        if (back_buf_reserve_locked((int)gfx_width, (int)gfx_height) == 0)
+            back_buf_alloc_ok = 1;
     }
     if (back_buffer) gfx_target = back_buffer;
     spinlock_unlock_irqrestore(&g_gfx_lock, gfx_f);
@@ -1946,6 +1938,8 @@ int gfx64_switch_runtime_mode(int w, int h)
     int old_pitch = (int)gfx_pitch;
     uint64_t old_fb = g_fb_phys;
 
+    /* 先扩容绘制缓冲，失败就不切，避免新模式下写越界 */
+    if (gfx64_back_buffer_reserve(w, h) != 0) return -5;
     if (gfx64_dispi_apply((uint16_t)w, (uint16_t)h) != 0) {
         gfx64_dispi_apply((uint16_t)old_w, (uint16_t)old_h);
         return -3;
@@ -1958,6 +1952,33 @@ int gfx64_switch_runtime_mode(int w, int h)
 
     g_fb_phys = (uint64_t)bar0;
     gfx64_set_mode(w, h, w * 4, 32, (uint8_t *)(uintptr_t)bar0);
+    /* LFB 的页表映射在 init 时按当时的 h*pitch 建的；运行中切到更大的
+     * 模式（1080p→4K）必须把新增的显存页补进内核页表，否则写 LFB
+     * 偏移 8.3MB 之后就是 PTE=0 的页故障。 */
+    {
+        extern int vmm64_map_page(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags);
+        uint64_t fb_size = (uint64_t)w * (uint64_t)h * 4ULL;
+        uint64_t pml4_addr;
+        asm volatile("mov %%cr3, %0" : "=r"(pml4_addr));
+        int mapped = 0, failed = 0;
+        uint64_t old_size = (uint64_t)old_h * (uint64_t)old_pitch;
+        uint64_t map_from = old_size & ~0xFFFULL;
+        for (uint64_t off = map_from; off < fb_size; off += 4096) {
+            if (vmm64_map_page(pml4_addr, (uint64_t)bar0 + off, (uint64_t)bar0 + off, 0x1 | 0x2) == 0)
+                mapped++;
+            else
+                failed++;
+        }
+        {
+            extern void serial_puts(uint16_t, const char *);
+            extern void serial_puthex(uint16_t, uint32_t);
+            serial_puts(0x3F8, "[GFX64] lfb map pages=");
+            serial_puthex(0x3F8, (uint32_t)mapped);
+            serial_puts(0x3F8, " fail=");
+            serial_puthex(0x3F8, (uint32_t)failed);
+            serial_puts(0x3F8, "\n");
+        }
+    }
     vga_puts("[GFX64] runtime mode ");
     vga_put_hex((uint64_t)w); vga_puts("x"); vga_put_hex((uint64_t)h);
     vga_puts(" pitch="); vga_put_hex((uint64_t)(w * 4)); vga_puts("\n");

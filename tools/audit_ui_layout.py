@@ -339,7 +339,8 @@ def check_settings_display_live_mode(errors):
         "int gfx64_switch_runtime_mode(": "缺少运行时模式切换入口",
         "gfx64_dispi_apply((uint16_t)old_w, (uint16_t)old_h)": "切模式失败没有恢复旧模式",
         "gfx64_clear_all(": "缺少切换后的整屏清缓冲",
-        "#define GFX_MAX_BUF (1920 * 1080 * 4)": "后台缓冲没有按最大支持模式分配",
+        "static int back_buf_reserve_locked(": "缺少后台缓冲按需扩容",
+        "if (gfx64_back_buffer_reserve(w, h) != 0) return -5;": "切模式前没有按新模式扩容后台缓冲",
     }.items():
         if needle not in gfx:
             add(errors, None, "ERROR", "settings-display-live-mode", msg,

@@ -681,11 +681,11 @@ vbe_build_candidates:
 .Lm70_bc_bpp_ok:
     cmpw $640, %si
     jb .Lm70_bc_next
-    cmpw $2560, %si
+    cmpw $3840, %si
     ja .Lm70_bc_next
     cmpw $480, %di
     jb .Lm70_bc_next
-    cmpw $1440, %di
+    cmpw $2160, %di
     ja .Lm70_bc_next
     testl %eax, %eax
     jz .Lm70_bc_next
