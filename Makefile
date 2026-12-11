@@ -265,68 +265,34 @@ RUST_TARGET := user/rust/hepu-i686.json
 RUST_BUILD_DIR := user/rust/target/hepu-i686/debug
 RUST_CARGO_FLAGS := -Z build-std=core,alloc -Z build-std-features=compiler-builtins-mem -Z json-target-spec --target ./hepu-i686.json
 
-$(BUILD_DIR)/hello-rust.elf: user/rust/hello-rust/src/main.rs user/rust/hepu-sys/src/lib.rs $(RUST_TARGET)
-	@echo "  CARGO hello-rust"
-	@cd user/rust && cargo build $(RUST_CARGO_FLAGS) 2>&1 | tail -1
-	@cp $(RUST_BUILD_DIR)/hello-rust $@
+# V0.69.2: 12 条规则改为「一次 workspace 构建 + 12 次 cp」。
+#
+# 原来每条 .elf 规则都执行一次 `cargo build`，而 cargo 在 workspace 根目录
+# 默认编全部 member（Cargo.toml 里是 15 个），所以第一个目标就把所有 crate
+# 编完了，后面 11 次只是重复跑 cargo 的元数据/增量检查。现在用 stamp 把
+# 「构建」与「取产物」拆开：源码有变化才重建一次，其余目标只复制。
+#
+# 依赖用 find 扫 user/rust 下的全部文件（排除 target），避免像原来那样只列
+# 每个 crate 的 main.rs + hepu-sys/lib.rs，crate 拆模块后漏依赖、静默用旧产物。
+RUST_STAMP := $(BUILD_DIR)/.rust-stamp
+RUST_SOURCES := $(shell find user/rust -path 'user/rust/target' -prune -o -type f -print 2>/dev/null)
+RUST_ELFS := hello-rust cat echo sysinfo file-server fs-client \
+             ipc-e2e-test fork-test file-server-e2e-test socket-test \
+             app-store log-service
 
-$(BUILD_DIR)/cat.elf: user/rust/cat/src/main.rs user/rust/hepu-sys/src/lib.rs $(RUST_TARGET)
-	@echo "  CARGO cat"
-	@cd user/rust && cargo build $(RUST_CARGO_FLAGS) 2>&1 | tail -1
-	@cp $(RUST_BUILD_DIR)/cat $@
+$(RUST_STAMP): $(RUST_SOURCES)
+	@echo "  CARGO workspace (once)"
+	@mkdir -p $(BUILD_DIR)
+	@cd user/rust && cargo build $(RUST_CARGO_FLAGS) -q
+	@touch $@
 
-$(BUILD_DIR)/echo.elf: user/rust/echo/src/main.rs user/rust/hepu-sys/src/lib.rs $(RUST_TARGET)
-	@echo "  CARGO echo"
-	@cd user/rust && cargo build $(RUST_CARGO_FLAGS) 2>&1 | tail -1
-	@cp $(RUST_BUILD_DIR)/echo $@
+define RUST_ELF_RULE
+$(BUILD_DIR)/$(1).elf: $(RUST_STAMP)
+	@echo "  CP  $(1)"
+	@cp $(RUST_BUILD_DIR)/$(1) $$@
+endef
 
-$(BUILD_DIR)/sysinfo.elf: user/rust/sysinfo/src/main.rs user/rust/hepu-sys/src/lib.rs $(RUST_TARGET)
-	@echo "  CARGO sysinfo"
-	@cd user/rust && cargo build $(RUST_CARGO_FLAGS) 2>&1 | tail -1
-	@cp $(RUST_BUILD_DIR)/sysinfo $@
-
-$(BUILD_DIR)/file-server.elf: user/rust/file-server/src/main.rs user/rust/hepu-sys/src/lib.rs $(RUST_TARGET)
-	@echo "  CARGO file-server"
-	@cd user/rust && cargo build $(RUST_CARGO_FLAGS) 2>&1 | tail -1
-	@cp $(RUST_BUILD_DIR)/file-server $@
-
-$(BUILD_DIR)/fs-client.elf: user/rust/fs-client/src/main.rs user/rust/hepu-sys/src/lib.rs $(RUST_TARGET)
-	@echo "  CARGO fs-client"
-	@cd user/rust && cargo build $(RUST_CARGO_FLAGS) 2>&1 | tail -1
-	@cp $(RUST_BUILD_DIR)/fs-client $@
-
-$(BUILD_DIR)/ipc-e2e-test.elf: user/rust/ipc-e2e-test/src/main.rs user/rust/hepu-sys/src/lib.rs $(RUST_TARGET)
-	@echo "  CARGO ipc-e2e-test"
-	@cd user/rust && cargo build $(RUST_CARGO_FLAGS) 2>&1 | tail -1
-	@cp $(RUST_BUILD_DIR)/ipc-e2e-test $@
-
-$(BUILD_DIR)/fork-test.elf: user/rust/fork-test/src/main.rs user/rust/hepu-sys/src/lib.rs $(RUST_TARGET)
-	@echo "  CARGO fork-test"
-	@cd user/rust && cargo build $(RUST_CARGO_FLAGS) 2>&1 | tail -1
-	@cp $(RUST_BUILD_DIR)/fork-test $@
-
-$(BUILD_DIR)/file-server-e2e-test.elf: user/rust/file-server-e2e-test/src/main.rs user/rust/hepu-sys/src/lib.rs $(RUST_TARGET)
-	@echo "  CARGO file-server-e2e-test"
-	@cd user/rust && cargo build $(RUST_CARGO_FLAGS) 2>&1 | tail -1
-	@cp $(RUST_BUILD_DIR)/file-server-e2e-test $@
-
-# V6.69: BSD Socket API测试
-$(BUILD_DIR)/socket-test.elf: user/rust/socket-test/src/main.rs user/rust/hepu-sys/src/lib.rs $(RUST_TARGET)
-	@echo "  CARGO socket-test"
-	@cd user/rust && cargo build $(RUST_CARGO_FLAGS) 2>&1 | tail -1
-	@cp $(RUST_BUILD_DIR)/socket-test $@
-
-# V6.71: 应用商店
-$(BUILD_DIR)/app-store.elf: user/rust/app-store/src/main.rs user/rust/hepu-sys/src/lib.rs $(RUST_TARGET)
-	@echo "  CARGO app-store"
-	@cd user/rust && cargo build $(RUST_CARGO_FLAGS) 2>&1 | tail -1
-	@cp $(RUST_BUILD_DIR)/app-store $@
-
-# V7.94: Rust日志服务
-$(BUILD_DIR)/log-service.elf: user/rust/log-service/src/main.rs user/rust/hepu-sys/src/lib.rs $(RUST_TARGET)
-	@echo "  CARGO log-service"
-	@cd user/rust && cargo build $(RUST_CARGO_FLAGS) 2>&1 | tail -1
-	@cp $(RUST_BUILD_DIR)/log-service $@
+$(foreach n,$(RUST_ELFS),$(eval $(call RUST_ELF_RULE,$(n))))
 
 # OPEN-05: 32 位非驻留事件日志 worker（原生 ELF，入口 0x20000000）
 $(BUILD_DIR)/logd32.elf: user/apps/logd/logd32.c

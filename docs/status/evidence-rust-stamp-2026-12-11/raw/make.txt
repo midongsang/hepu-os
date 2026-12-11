@@ -1,0 +1,13 @@
+  CARGO workspace (once)
+  CP  hello-rust
+  CP  cat
+  CP  echo
+  CP  sysinfo
+  CP  file-server
+  CP  fs-client
+  CP  ipc-e2e-test
+  CP  fork-test
+  CP  file-server-e2e-test
+  CP  socket-test
+  CP  app-store
+  CP  log-service
