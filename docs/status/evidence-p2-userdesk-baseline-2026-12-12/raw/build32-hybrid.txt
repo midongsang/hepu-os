@@ -1,0 +1,68 @@
+=== 赫普OS 混合引导镜像构建 ===
+[1/8] 镜像创建完成（320MB）
+[2b] 保护性MBR已补 0x83 ext2 分区项（LBA122880, 供内核定位）
+[2/8] 创建GPT分区表(python)...
+GPT written: ESP@4096-106495 ext2@122880-327679 backup@655327
+[3/8] 保护性MBR引导代码写入完成
+[4/8] Stage2写入完成（LBA34，32KB）
+2395+1 records in
+2395+1 records out
+1226568 bytes (1.2 MB, 1.2 MiB) copied, 0.00879352 s, 139 MB/s
+[5/8] 64位内核写入完成（LBA2000，1226568字节）
+3755+1 records in
+3755+1 records out
+1922789 bytes (1.9 MB, 1.8 MiB) copied, 0.0124055 s, 155 MB/s
+[5b] 32位内核写入完成（LBA4700）
+[6/8] 生成ESP分区(FAT32)并写入UEFI引导器...
+ESP written: 52428800 bytes @ 2MiB (BOOTX64.EFI + kernel)
+debugfs:  mkdir /etc
+debugfs:  debugfs:  mkdir /etc/hepushell
+debugfs:  debugfs:  </hepushell/config.hsqml /etc/hepushell/config.hsqml
+Allocated inode: 14
+debugfs:  debugfs:  mkdir /usr
+debugfs:  debugfs:  mkdir /usr/share
+debugfs:  debugfs:  mkdir /usr/share/wallpapers
+debugfs:  debugfs:  <gba /usr/share/wallpapers/hepu-default-384x216.rgba
+Allocated inode: 18
+debugfs:  debugfs:  mkdir /home
+debugfs:  debugfs:  mkdir /bin
+debugfs:  debugfs:  mkdir /fonts
+debugfs:  debugfs:  <s/kernel/fonts/DejaVuSans.ttf /fonts/DejaVuSans.ttf
+Allocated inode: 22
+debugfs:  debugfs:  </DejaVuSans-Subset.ttf /fonts/DejaVuSans-Subset.ttf
+Allocated inode: 23
+debugfs:  debugfs:  <otoSansCJK-Subset.ttf /fonts/NotoSansCJK-Subset.ttf
+Allocated inode: 24
+debugfs:  debugfs:  <back-Subset.ttf /fonts/DroidSansFallback-Subset.ttf
+Allocated inode: 25
+debugfs:  debugfs:  <pu-os/kernel/fonts/HepuUI32.ttf /fonts/HepuUI32.ttf
+Allocated inode: 26
+debugfs:  debugfs:  <ild_x86_64/hepu-kernel64.elf /bin/hepu-kernel64.elf
+Allocated inode: 27
+debugfs:  debugfs:  write /tmp/hepu64_hybrid_build/version.txt /etc/version
+Allocated inode: 28
+debugfs:  debugfs:  <5179010/hepu-os/user/build/hello.elf /bin/hello.elf
+Allocated inode: 29
+debugfs:  debugfs:  <5179010/hepu-os/user/build/shell.elf /bin/shell.elf
+Allocated inode: 30
+debugfs:  debugfs:  <10/hepu-os/build_v250/user/udesk.elf /bin/udesk.elf
+Allocated inode: 31
+debugfs:  [7/8] ext2根文件系统写入完成（debugfs直写 @ LBA122880）
+[8/8] 验证镜像...
+
+=== 混合引导镜像创建完成 ===
+镜像: /tmp/hepu64_hybrid.img
+大小: 55M
+布局:
+  保护性MBR: LBA0 (含BIOS引导代码)
+  GPT表头:   LBA1-33
+  Stage2:    LBA34 (32KB)
+  64位内核:  LBA2000 (1226568字节)
+  32位内核:  LBA4700
+  ESP分区:   2MiB - 52MiB (FAT32, UEFI引导)
+  ext2根分区: 60MiB - 末尾
+
+引导方式:
+  BIOS: MBR引导代码 -> Stage2 -> 内核（固定LBA）
+  UEFI: ESP/EFI/BOOT/BOOTX64.EFI -> 内核
+  Rufus: 使用DD模式写入（推荐）
