@@ -208,9 +208,19 @@ supersedes: null
      1024×768×24 后仍正常 1920×1080 桌面；
    - 证据 `docs/status/evidence-m70-5-edid-2026-12-11/`。
 
+8. **M70-6 显示请求可视化与清除**（`hs_fat32.c`、`hpdesk.c`，`0.69.0` 发布后提交）
+   - `hs_boot_req_read()` / `hs_boot_req_clear()`：只对无 ESP 的 legacy 单镜像读写
+     LBA32，避免碰 GPT 分区项；`HPDM` 校验失败即视为无请求；
+   - Display 页读到请求时显示 `Saved request: WxH` 与 `Clear`，清除后提示
+     `Saved request cleared; auto next boot.`，该行立即消失；
+   - 实测：预置 1280×1024 请求 → 显示页出现该行；点 Clear → LBA32 全 0，
+     重启串口只剩 `edid picked=0400x0300x0018`，回到自动路径；gate64 PASS，
+     32 位桌面 1920×1080 正常；证据 `docs/status/evidence-m70-6-saved-request-2026-12-11/`。
+
 未做（下一步）：
 
 - `HEPBOOT.CFG` 的 `resolution=WxH` / `bpp=` 解析（UEFI 已有；legacy 现在走 LBA32，不再依赖该文件）；
 - `display_mode_set` 后端抽象与 `vbe_pmi`（真机即时切换）；
 - 真机 VBE PMI 运行时切模式（`4F0A`）需要实机验证；
-- 低分辨率下的 UI scale 档位（默认 100%；无 EDID 不做自动放大）。
+- 低分辨率下的 UI scale 档位（默认 100%；无 EDID 不做自动放大）；
+- `HEPBOOT.CFG` 持久选择的清除入口（ESP 场景）尚未做。

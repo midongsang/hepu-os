@@ -716,6 +716,7 @@ static int g_disp_scale_btn_x = 0, g_disp_scale_btn_y = 0;
 /* 分辨率档位(点选后写 ESP 的 HEPBOOT.CFG, 重启生效) */
 static int g_disp_ss_btn_x = 0, g_disp_ss_btn_y = 0; /* V0.62: 屏保设置按钮 */
 static int g_disp_res_btn_x = 0, g_disp_res_btn_y = 0;
+static int g_disp_req_btn_x = 0, g_disp_req_btn_y = 0;
 static int g_disp_res_w[4] = {1024, 1280, 1920, 2048};
 static int g_disp_res_h[4] = {768, 720, 1080, 1536};
 /* P2: 1 = 当前图形后端有真实的运行时模式表(Bochs VBE/dispi)；
@@ -5255,6 +5256,38 @@ static void hs_settings_window_render(hs_window_t *w)
             }
         }
         y += SETK(HS_DISP_RES_GAPY + 26) + SETK(6);
+        /* M70-5c: legacy 保存的 LBA32 请求可视化 + 清除，避免它无声地
+         * 一直压过 EDID 首选。只有真读到 HPDM 扇区才显示。 */
+        g_disp_req_btn_x = 0; g_disp_req_btn_y = 0;
+#ifdef __x86_64__
+        {
+            extern int hs_boot_req_read(int *w, int *h);
+            int sw = 0, sh = 0;
+            if (hs_boot_req_read(&sw, &sh) == 0) {
+                char sl[40]; int q = 0, t = 0;
+                const char *pre = "Saved request: ";
+                while (pre[q] && q < 30) { sl[q] = pre[q]; q++; }
+                char nb[8]; int nu = 0;
+                itoa_hs(sw, nb); while (nb[nu] && q < 36) sl[q++] = nb[nu++];
+                sl[q++] = 'x';
+                itoa_hs(sh, nb); nu = 0; while (nb[nu] && q < 39) sl[q++] = nb[nu++];
+                sl[q] = 0;
+                font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                                   rx, y + SETK(5), sl,
+                                   g_shell.colors.text_secondary, SETK(9));
+                int bw2 = SETK(72), bh2 = SETK(22);
+                int bx2 = rx + cw - bw2;
+                hs_fill_rounded_rect(bx2, y, bw2, bh2, SETK(5),
+                                     g_shell.colors.panel_bg);
+                font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                                   bx2 + SETK(9), y + SETK(5),
+                                   hs_txt("清除", "Clear"),
+                                   g_shell.colors.panel_fg, SETK(9));
+                g_disp_req_btn_x = bx2; g_disp_req_btn_y = y;
+                y += SETK(28);
+            }
+        }
+#endif
         /* 点过之后优先显示结果（"已保存，重启生效" / "立即切换成功"），
          * 没点过才显示这条能力说明。 */
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
@@ -9193,6 +9226,21 @@ void hpdesk_handle_click(int x, int y)
                 else if (g_screensaver_min == 1) g_screensaver_min = 5;
                 else if (g_screensaver_min == 5) g_screensaver_min = 10;
                 else g_screensaver_min = 0;
+                g_content_dirty = 1;
+                return;
+            }
+            /* Display 页: 清除 LBA32 保存的显示请求 */
+            if (disp_hit && g_disp_req_btn_x > 0 &&
+                x >= g_disp_req_btn_x && x <= g_disp_req_btn_x + hs_set_k(w, 72) &&
+                y >= g_disp_req_btn_y && y <= g_disp_req_btn_y + hs_set_k(w, 22)) {
+#ifdef __x86_64__
+                extern int hs_boot_req_clear(void);
+                int crc = hs_boot_req_clear();
+                strcpy(g_disp_msg, crc == 0 ? "Saved request cleared; auto next boot."
+                                            : "Clear failed (boot sector unwritable).");
+#else
+                strcpy(g_disp_msg, "Clear is 64-bit legacy only.");
+#endif
                 g_content_dirty = 1;
                 return;
             }
