@@ -1603,9 +1603,10 @@ chunk_loop:
     movb $14, 0x5000
     jmp 1f
 1:
-    /* V0.10.5修复: .code16下ljmp生成16位格式致选择子=0→#GP。手动编码32位远跳转 */
+    /* CS.D=0，必须用 16 位远跳转（offset16 + selector16）；
+     * 这里原来写 .long 会被 CPU 当成 offset16+selector16，选择子读成 0 → #GP。 */
     .byte 0xEA
-    .long pm_chunk_copy
+    .word pm_chunk_copy
     .word 0x0008
 
     .code32
@@ -1682,9 +1683,9 @@ chunk_done:
     movl %eax, %cr0
     jmp 1f
 1:
-    /* V0.10.5修复: .code16下ljmp生成16位格式致选择子=0→#GP。手动编码32位远跳转 */
+    /* CS.D=0，先 16 位远跳转进入 32 位代码段 pm_final（地址 <64K）。 */
     .byte 0xEA
-    .long pm_final
+    .word pm_final
     .word 0x0008
 
     .code32
@@ -1708,7 +1709,7 @@ pm_final:
     /* Multiboot约定: EAX=magic, EBX=info地址 */
     movl $MB_BOOT_MAGIC, %eax
     movl $MBINFO_ADDR, %ebx
-    /* 跳转内核入口 */
+    /* 已由 16 位远跳转加载 0x08，CS.D=1；这里才能用 32 位远跳转进 1MB 内核。 */
     .byte 0xEA
     .long KERNEL_ENTRY
     .word 0x0008
@@ -1777,13 +1778,14 @@ msg_err_buf:
     .asciz "\nBUF="
 msg_err_rem:
     .asciz " REM="
+/* 正式版也会走 read_fail/kernel_fail，消息不能只在 DEBUG_BOOT 下定义。 */
+msg_press_reset:
+    .asciz "*** BOOT FAILED - Press Ctrl+Alt+Del to reset ***"
 #ifdef DEBUG_BOOT
 msg_blocks:
     .asciz "b="
 msg_crlf:
     .asciz "\n"
-msg_press_reset:
-    .asciz "*** BOOT FAILED - Press Ctrl+Alt+Del to reset ***"
 msg_jump:
     .asciz "H5"
 msg_presskey:
