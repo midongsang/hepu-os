@@ -135,6 +135,10 @@ for f in hello.elf shell.elf; do
         echo "write $PROJECT/user/build/$f /bin/$f" | debugfs -w $ROOT_EXT2 2>/dev/null
     fi
 done
+# P2: 32 位用户态桌面由 build_v250 产出，和 64 位 udesk64.elf 并存
+if [ -f "$PROJECT/build_v250/user/udesk.elf" ]; then
+    echo "write $PROJECT/build_v250/user/udesk.elf /bin/udesk.elf" | debugfs -w $ROOT_EXT2 2>/dev/null
+fi
 # V0.13.49: 安装引导流工具
 for f in mbrtool.elf install64.elf; do
     if [ -f "$PROJECT/build_x86_64/$f" ]; then
