@@ -1,7 +1,7 @@
 ---
 title: 赫普OS 文档索引
 status: active
-sys_version: 0.68.1
+sys_version: 0.69.0
 updated: 2026-12-09
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
