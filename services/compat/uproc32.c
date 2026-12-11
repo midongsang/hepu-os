@@ -14,6 +14,8 @@
 #include "uproc.h"
 #include "binfmt.h"
 #include "initrd.h"
+#include "vfs.h"
+#include "kheap.h"
 #include "process.h"
 #include "vga.h"
 #include "serial.h"
@@ -47,6 +49,55 @@ static void uproc_join_cmdline(const char *const argv[], int argc, char *out, in
     out[c] = 0;
 }
 
+/* 32 位 hepu_exec 原先只查 initrd；64 位查 ext2/VFS。这里补 VFS 兜底，
+ * 让 32 位也能按 /bin/xxx.elf 的文件路径运行，不再要求程序必须烧进 initrd。
+ * 小文件走静态缓冲，避免 32 位 kheap 的碎片问题；大文件才 kmalloc。 */
+#define UPROC_EXEC_BUF_SIZE (16u * 1024u)
+static uint8_t s_uproc_exec_buf[UPROC_EXEC_BUF_SIZE];
+
+static int uproc_read_vfs(const char *path, uint8_t **out, uint32_t *out_size)
+{
+    char cand[128];
+    const char *try_path = path;
+
+    if (!path || !path[0] || !out || !out_size) return -1;
+    if (path[0] != '/') {
+        int n = 0;
+        const char *pfx = "/bin/";
+        while (pfx[n] && n < (int)sizeof(cand) - 1) { cand[n] = pfx[n]; n++; }
+        while (*path && n < (int)sizeof(cand) - 1) cand[n++] = *path++;
+        cand[n] = 0;
+        try_path = cand;
+    }
+
+    int fd = vfs_open(try_path, VFS_O_RDONLY);
+    if (fd < 0) return -1;
+
+    int fsz = vfs_fsize(fd);
+    if (fsz <= 0) { vfs_close(fd); return -1; }
+
+    uint8_t *buf;
+    if ((uint32_t)fsz <= sizeof(s_uproc_exec_buf)) buf = s_uproc_exec_buf;
+    else buf = (uint8_t *)kmalloc((size_t)fsz);
+    if (!buf) { vfs_close(fd); return -1; }
+
+    int n = vfs_read_kernel(fd, buf, (uint32_t)fsz);
+    vfs_close(fd);
+    if (n != fsz) {
+        if (buf != s_uproc_exec_buf) kfree(buf);
+        return -1;
+    }
+
+    *out = buf;
+    *out_size = (uint32_t)fsz;
+    return 0;
+}
+
+static void uproc_release_vfs(uint8_t *buf)
+{
+    if (buf && buf != s_uproc_exec_buf) kfree(buf);
+}
+
 int hepu_exec(const char *path, int argc, const char *const argv[])
 {
     /* ---- 参数校验 ---- */
@@ -58,16 +109,9 @@ int hepu_exec(const char *path, int argc, const char *const argv[])
         if (!argv[i]) return HEPU_E_ARG;
     }
 
-    if (!initrd_ready()) {
-        serial_puts(UPROC_SERIAL, "[UPROC] exec path=");
-        serial_puts(UPROC_SERIAL, path);
-        serial_puts(UPROC_SERIAL, " rc=");
-        uproc_serial_dec(HEPU_E_NOENT);
-        serial_puts(UPROC_SERIAL, "\n");
-        return HEPU_E_NOENT;
-    }
-
-    /* ---- 文件名解析: 剥路径取 basename → 原名 → .elf 兜底（沿用 shell run 既有规则） ---- */
+    /* ---- 先查 initrd（保持既有行为），再查 VFS 文件系统 ----
+     * 32 位原先只查 initrd；64 位已经是 ext2/VFS。这里把两条路径接起来：
+     * `run /bin/udesk.elf` 不再依赖同名文件是否烧进 initrd。 */
     const char *base = path;
     for (const char *p = path; *p; p++) if (*p == '/') base = p + 1;
     char full[80];
@@ -75,43 +119,57 @@ int hepu_exec(const char *path, int argc, const char *const argv[])
     while (base[k] && k < 70) { full[k] = base[k]; k++; }
     full[k] = 0;
 
-    int fd = initrd_open(full);
-    if (fd < 0 && k <= 71) {
-        strcpy(full + k, ".elf");
-        full[k + 4] = 0;
+    int fd = -1;
+    if (initrd_ready()) {
         fd = initrd_open(full);
+        if (fd < 0 && k <= 71) {
+            strcpy(full + k, ".elf");
+            full[k + 4] = 0;
+            fd = initrd_open(full);
+        }
     }
 
-    int size = (fd >= 0) ? initrd_size(fd) : 0;
-    int idx = initrd_find(full);
-    if (fd >= 0) initrd_close(fd);
+    uint8_t *data = 0;
+    uint32_t size = 0;
+    int from_vfs = 0;
 
-    if (idx < 0 || size <= 0) {
-        serial_puts(UPROC_SERIAL, "[UPROC] exec path=");
-        serial_puts(UPROC_SERIAL, path);
-        serial_puts(UPROC_SERIAL, " rc=");
-        uproc_serial_dec(HEPU_E_NOENT);
-        serial_puts(UPROC_SERIAL, "\n");
-        return HEPU_E_NOENT;
+    if (fd >= 0) {
+        size = (uint32_t)initrd_size(fd);
+        int idx = initrd_find(full);
+        if (fd >= 0) initrd_close(fd);
+        if (idx >= 0 && size > 0)
+            data = initrd_get_data(idx);
     }
 
-    uint8_t *data = initrd_get_data(idx);
     if (!data) {
-        serial_puts(UPROC_SERIAL, "[UPROC] exec path=");
-        serial_puts(UPROC_SERIAL, path);
-        serial_puts(UPROC_SERIAL, " rc=");
-        uproc_serial_dec(HEPU_E_NOENT);
-        serial_puts(UPROC_SERIAL, "\n");
-        return HEPU_E_NOENT;
+        if (uproc_read_vfs(path, &data, &size) != 0) {
+            serial_puts(UPROC_SERIAL, "[UPROC] exec path=");
+            serial_puts(UPROC_SERIAL, path);
+            serial_puts(UPROC_SERIAL, " rc=");
+            uproc_serial_dec(HEPU_E_NOENT);
+            serial_puts(UPROC_SERIAL, " src=none\n");
+            return HEPU_E_NOENT;
+        }
+        from_vfs = 1;
     }
 
     /* PE/Mach-O 走整串 cmdline；ELF32 走结构化 argv 通道（同一套 argc/argv） */
+    /* 进入用户态前先记来源；桌面这类常驻程序不会返回，不能只靠返回后的日志。 */
+    serial_puts(UPROC_SERIAL, "[UPROC] exec path=");
+    serial_puts(UPROC_SERIAL, path);
+    serial_puts(UPROC_SERIAL, " src=");
+    serial_puts(UPROC_SERIAL, from_vfs ? "vfs" : "initrd");
+    serial_puts(UPROC_SERIAL, " size=");
+    uproc_serial_dec((int)size);
+    serial_puts(UPROC_SERIAL, "\n");
+
     char cmdline[128];
     uproc_join_cmdline(argv, argc, cmdline, sizeof(cmdline));
     binfmt_set_cmdline(cmdline);
     binfmt_set_argv(argc, argv);
 
-    int rc = binfmt_exec(full, data, (uint32_t)size);
+    int rc = binfmt_exec(full, data, size);
+    if (from_vfs) uproc_release_vfs(data);
 
     int out;
     switch (rc) {
@@ -129,6 +187,10 @@ int hepu_exec(const char *path, int argc, const char *const argv[])
 
     serial_puts(UPROC_SERIAL, "[UPROC] exec path=");
     serial_puts(UPROC_SERIAL, path);
+    serial_puts(UPROC_SERIAL, " src=");
+    serial_puts(UPROC_SERIAL, from_vfs ? "vfs" : "initrd");
+    serial_puts(UPROC_SERIAL, " size=");
+    uproc_serial_dec((int)size);
     serial_puts(UPROC_SERIAL, " rc=");
     uproc_serial_dec(out);
     serial_puts(UPROC_SERIAL, "\n");
