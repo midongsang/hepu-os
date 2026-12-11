@@ -27,6 +27,17 @@ Release <https://github.com/midongsang/hepu-os/releases/tag/v0.69.1>。
 串口随后实际 PASS）；同字节重跑完整 `release_gate.sh` 后 Legacy 10/10、UEFI 3/3 全过。
 发布资产未重建，哈希以上表为准。
 
+## 上传与回读
+
+- tag push 触发 `.github/workflows/release.yml`；该工作流在 Release 创建后重建镜像并用
+  `softprops/action-gh-release` 覆盖了四个资产和 Release 说明。首次 API digest
+  （`single` `445dc1…`、`uefi` `a16efd…`）对应 CI 重建字节，不是传输损坏。
+- 工作流结束后用 `gh release upload --clobber` 逐个恢复本地验证字节；API digest 全部回到
+  本地 SHA-256：`single` `d9be978a…`、`uefi` `1e2a5629…`、`manifest.json` `f5d765cd…`、
+  `SHA256SUMS` `20d50cf6…`。
+- Release 说明被 action 覆盖为自动文案，工作流结束后用 GitHub API `PATCH` 恢复。
+- 公开链接整份下载两个镜像后复算 SHA-256，与 `SHA256SUMS` 一致。
+
 ## 门禁
 
 | 对象 | 结果 |
@@ -56,4 +67,5 @@ Release <https://github.com/midongsang/hepu-os/releases/tag/v0.69.1>。
 
 - `docs/status/evidence-m70-7-4k-2026-12-11/`
 - `docs/status/evidence-m70-7c-hepboot-cfg-2026-12-11/`
-- 本目录 `raw/`：构建日志、门禁重跑日志、UEFI 日志、`SHA256SUMS`、`manifest.json`
+- 本目录 `raw/`：构建日志、门禁重跑日志、UEFI 日志、`SHA256SUMS`、`manifest.json`、
+  `upload-digest.txt`、`public-download.txt`
