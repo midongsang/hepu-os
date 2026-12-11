@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "string.h"
+#include "boot_guard.h"
 
 /* 降级级别 */
 typedef enum {
@@ -29,6 +30,7 @@ static char degrade_reason[256] = {0};
 extern void serial_puts(uint16_t port, const char *s);
 extern void vga_puts(const char *s);
 extern void vga_clear(void);
+extern void vga_set_color(uint8_t fg, uint8_t bg);
 
 /* 初始化降级模块 */
 void boot_degrade_init(void)
@@ -156,31 +158,67 @@ void boot_degrade_print_status(void)
     }
 }
 
-/* 在文本模式下显示错误信息 */
+/* 在文本模式下显示错误信息。屏幕只有 80x25，20 条证据 + 2 行头尾刚好；
+ * 完整日志由 boot_ev_flush_disk() 追加到 /data/boot.log。 */
 void boot_degrade_show_text_error(const char *title, const char *msg)
 {
-    /* 清屏 */
+    char ev[4096];
+
+    vga_set_color(0x0F, 0x01);
     vga_clear();
-
-    /* 显示标题 */
-    vga_puts("========================================\n");
-    vga_puts("  HepuOS 启动降级保护\n");
-    vga_puts("========================================\n\n");
-
-    if (title) {
-        vga_puts("  ");
+    vga_puts("HEPU BOOT EVIDENCE (last 20)\n");
+    if (title && title[0]) {
         vga_puts(title);
-        vga_puts("\n\n");
+        vga_puts("\n");
     }
-
-    if (msg) {
-        vga_puts("  ");
+    boot_ev_format_last(ev, (int)sizeof(ev), 20);
+    vga_puts(ev);
+    if (msg && msg[0]) {
         vga_puts(msg);
-        vga_puts("\n\n");
+        vga_puts("\n");
+    }
+    vga_puts("PANIC-BOOT-TEXT  log: COM1 (early boot)\n");
+}
+
+/* 直接强制到文本模式：先把 VBE/图形寄存器恢复成 80x25，再打证据。
+ * 这是图形初始化失败路径的出口；不让它经过 VGA 0x13 中间档，避免
+ * "明明要文本证据却又切回图形" 的黑屏。 */
+void boot_degrade_force_text(const char *reason)
+{
+    if (current_mode < BOOT_MODE_TEXT) {
+        current_mode = BOOT_MODE_TEXT;
+        degrade_count++;
+    }
+    if (reason && reason[0]) {
+        int len = 0;
+        while (reason[len] && len < 254) {
+            degrade_reason[len] = reason[len];
+            len++;
+        }
+        degrade_reason[len] = 0;
     }
 
-    vga_puts("  系统已自动降级到文本模式\n");
-    vga_puts("  您可以使用命令行继续操作\n\n");
-    vga_puts("  输入 'help' 查看可用命令\n");
-    vga_puts("========================================\n");
+    serial_puts(0x3F8, "[DEGRADE] force TEXT\n");
+    if (degrade_reason[0]) {
+        serial_puts(0x3F8, "[DEGRADE] reason: ");
+        serial_puts(0x3F8, degrade_reason);
+        serial_puts(0x3F8, "\n");
+    }
+
+    { extern int g_vga_text_irq_off; g_vga_text_irq_off = 1; }
+    vga_gfx_text_mode();
+    serial_puts(0x3F8, "[DEGRADE] VGA text mode set\n");
+    {
+        extern void gfx_set_palette(uint8_t, uint8_t, uint8_t, uint8_t);
+        static const uint8_t pal[16][3] = {
+            {0,0,0},{0,0,170},{0,170,0},{0,170,170},
+            {170,0,0},{170,0,170},{170,85,0},{170,170,170},
+            {85,85,85},{85,85,255},{85,255,85},{85,255,255},
+            {255,85,85},{255,85,255},{255,255,85},{255,255,255}
+        };
+        for (int i = 0; i < 16; i++)
+            gfx_set_palette((uint8_t)i, pal[i][0], pal[i][1], pal[i][2]);
+    }
+    vga_clear();
+    boot_degrade_show_text_error("graphics init failed", degrade_reason);
 }

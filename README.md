@@ -169,6 +169,12 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
   <sub>保护模式：关闭图形栈后仍能启动到 80×25 文本输出；引导连续失败 3 次会自动落到这里，不会变砖</sub>
 </p>
 
+<p align="center">
+  <a href="docs/status/evidence-p1-boot-evidence-2026-12-11/raw/text-mode-badvbe.png" title="点击查看原图"><img src="docs/assets/boot-evidence-text-0.69.1.png" width="720" alt="图形初始化失败的启动取证屏"></a>
+  <br>
+  <sub>图形初始化失败：最后 20 条启动事件打到 80×25 文本屏；32 位早期完整日志走 COM1，64 位正常启动追加 <code>/data/boot.log</code></sub>
+</p>
+
 </details>
 
 ## 从源码构建

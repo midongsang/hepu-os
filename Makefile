@@ -88,6 +88,12 @@ endif
 INITRD_OBJ = $(BUILD_DIR)/initrd.o
 
 # V2.01: scheduler.c为历史死代码(被process.c/kernel_core.c取代), 显式排除不编译
+# P1 取证专用：把 VBE 模式号注入为非法值 0xFFFF，验证文本降级屏。
+# 默认关闭；make BAD_VBE=1 BUILD_DIR=build_badvbe 只用于证据构建。
+ifeq ($(BAD_VBE),1)
+CFLAGS += -DHEPU_BOOTTEST_BAD_VBE
+endif
+
 # V0.10.133: 排除x86_64目录(64位特定代码), 避免32位编译错误
 # D-8 / P2: hpdesk.c 已下沉 kernel/shared/desktop，由 find 统一收编进 32 位。
 #   它不碰硬件, 只调 gfx64_* 图元(ARCHITECTURE_LAYERS.md 判据), 所以 32 位只要

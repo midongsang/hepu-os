@@ -94,6 +94,7 @@ static void bsod_serial_output(const char *reason, uint32_t isr_number,
     serial_puts(0x3F8, "\r\n=== HEPU OS CRASH (BSOD) ===\r\n");
     serial_puts(0x3F8, "Reason: "); serial_puts(0x3F8, reason);
     serial_puts(0x3F8, "\r\nSTOP: "); serial_puts(0x3F8, stopbuf);
+    serial_puts(0x3F8, "\r\nPANIC-"); serial_puts(0x3F8, stopbuf + 8);
     serial_puts(0x3F8, "  Exception: ");
     serial_puts(0x3F8, isr_number < 32 ? bsod_exception_names[isr_number] : "Unknown");
     serial_puts(0x3F8, "\r\n");
@@ -194,6 +195,7 @@ static void bsod_gfx_draw(uint32_t isr_number, uint32_t error_code,
     gfx_puts_big(x, y, "-----------------------------------------------", 15, 3); y += lh + 8;
     bsod_stop_code(isr_number, sb);
     gfx_puts_big(x, y, "STOP:   ", 15, 3); gfx_puts_big(x + 8*3*8, y, sb, 15, 3); y += lh;
+    gfx_puts_big(x, y, "PANIC-", 15, 3); gfx_puts_big(x + 6*3*8, y, sb + 8, 15, 3); y += lh;
     gfx_puts_big(x, y, "Reason: ", 15, 3);
     gfx_puts_big(x + 8*8*3, y, isr_number < 32 ? bsod_exception_names[isr_number] : "Unknown", 15, 3);
     y += lh + 6;
@@ -229,6 +231,7 @@ void bsod_text_mode_ex(const char *reason, uint32_t isr_number,
     vga_puts("HEPU OS DIAGNOSTIC REPORT\n\n");
     bsod_stop_code(isr_number, stopbuf);
     vga_puts("  STOP: "); vga_puts(stopbuf); vga_puts("\n");
+    vga_puts("  PANIC-"); vga_puts(stopbuf + 8); vga_puts("\n");
     vga_puts("  Exception: ");
     vga_puts(isr_number < 32 ? bsod_exception_names[isr_number] : "Unknown");
     vga_puts("\n\n  Fault context:\n");

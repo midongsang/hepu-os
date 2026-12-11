@@ -1,0 +1,25 @@
+00|HEPU BOOT EVIDENCE (last 20)
+01|graphics init failed
+02|1 BOOT32       rc=0 i386 entry
+03|2 VBE-0x6000   rc=-2 mode missing
+04|3 VBE-SET      rc=-22 req=1920x1080x32 bad mode 0xFFFF
+05|invalid VBE mode 0xFFFF (fault injection)
+06|PANIC-BOOT-TEXT  log: COM1 (early boot)
+07|
+08|
+09|
+10|
+11|
+12|
+13|
+14|
+15|
+16|
+17|
+18|
+19|
+20|
+21|
+22|
+23|
+24|

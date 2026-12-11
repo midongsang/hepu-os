@@ -264,3 +264,230 @@ void boot_summary(void) {
         bguard_log("[BOOT-SUMMARY] *** SYSTEM IN SAFE MODE ***\n");
     }
 }
+
+/* ============================================================================
+ * P1 启动取证环
+ *
+ * 真机没有 -serial file:，图形初始化失败时如果只剩一屏花屏，测了也白测。
+ * 这里把图形路径的关键参数留在内存环形区，文本模式降级时打最后 20 条；
+ * 同一份文本在启动后追加到 /data/boot.log（超过 64KB 轮转一代）。
+ * ========================================================================== */
+
+#define BOOT_EV_MAX 32
+#define BOOT_EV_STAGE_MAX 20
+#define BOOT_EV_DETAIL_MAX 48
+
+typedef struct {
+    uint32_t seq;
+    int step;
+    int rc;
+    int req_w;
+    int req_h;
+    int req_bpp;
+    int edid_w;
+    int edid_h;
+    char stage[BOOT_EV_STAGE_MAX];
+    char detail[BOOT_EV_DETAIL_MAX];
+} boot_ev_t;
+
+static boot_ev_t boot_ev_ring[BOOT_EV_MAX];
+static uint32_t boot_ev_total;
+static int boot_ev_flushed;
+
+static int boot_ev_copy(char *dst, int dst_max, const char *src)
+{
+    int n = 0;
+    if (!dst || dst_max <= 0) return 0;
+    if (!src) src = "";
+    while (src[n] && n < dst_max - 1) {
+        dst[n] = src[n];
+        n++;
+    }
+    dst[n] = 0;
+    return n;
+}
+
+void boot_ev_reset(void)
+{
+    for (int i = 0; i < BOOT_EV_MAX; i++) {
+        boot_ev_ring[i].seq = 0;
+        boot_ev_ring[i].step = 0;
+        boot_ev_ring[i].rc = 0;
+        boot_ev_ring[i].req_w = 0;
+        boot_ev_ring[i].req_h = 0;
+        boot_ev_ring[i].req_bpp = 0;
+        boot_ev_ring[i].edid_w = 0;
+        boot_ev_ring[i].edid_h = 0;
+        boot_ev_ring[i].stage[0] = 0;
+        boot_ev_ring[i].detail[0] = 0;
+    }
+    boot_ev_total = 0;
+    boot_ev_flushed = 0;
+}
+
+void boot_ev_stage(int step, const char *stage, int rc,
+                   int req_w, int req_h, int req_bpp,
+                   int edid_w, int edid_h, const char *detail)
+{
+    uint32_t seq = boot_ev_total + 1;
+    boot_ev_t *e = &boot_ev_ring[(seq - 1) % BOOT_EV_MAX];
+
+    e->seq = seq;
+    e->step = step;
+    e->rc = rc;
+    e->req_w = req_w;
+    e->req_h = req_h;
+    e->req_bpp = req_bpp;
+    e->edid_w = edid_w;
+    e->edid_h = edid_h;
+    boot_ev_copy(e->stage, BOOT_EV_STAGE_MAX, stage ? stage : "?");
+    boot_ev_copy(e->detail, BOOT_EV_DETAIL_MAX, detail ? detail : "");
+    boot_ev_total = seq;
+    boot_ev_flushed = 0;
+
+    /* 串口是早期唯一无条件可用的通道，写一份短行；文本屏由降级路径统一打。 */
+    boot_serial_puts("[BOOT-EV] ");
+    boot_serial_puts(e->stage);
+    boot_serial_puts(" rc=");
+    {
+        char num[16];
+        int n = 0;
+        int v = rc;
+        if (v < 0) { boot_serial_puts("-"); v = -v; }
+        if (v == 0) num[n++] = '0';
+        while (v > 0 && n < 15) { num[n++] = (char)('0' + (v % 10)); v /= 10; }
+        for (int i = n - 1; i >= 0; i--) boot_serial_putc(0x3F8, num[i]);
+    }
+    if (e->req_w > 0) {
+        boot_serial_puts(" req=");
+        boot_serial_puthex((uint32_t)e->req_w);
+        boot_serial_puts("x");
+        boot_serial_puthex((uint32_t)e->req_h);
+        boot_serial_puts("x");
+        boot_serial_puthex((uint32_t)e->req_bpp);
+    }
+    if (e->edid_w > 0) {
+        boot_serial_puts(" edid=");
+        boot_serial_puthex((uint32_t)e->edid_w);
+        boot_serial_puts("x");
+        boot_serial_puthex((uint32_t)e->edid_h);
+    }
+    if (e->detail[0]) {
+        boot_serial_puts(" ");
+        boot_serial_puts(e->detail);
+    }
+    boot_serial_puts("\n");
+}
+
+static int boot_ev_putc(char *out, int pos, int max, char c)
+{
+    if (pos < max - 1) out[pos++] = c;
+    return pos;
+}
+
+static int boot_ev_puts(char *out, int pos, int max, const char *s)
+{
+    if (!s) return pos;
+    while (*s) pos = boot_ev_putc(out, pos, max, *s++);
+    return pos;
+}
+
+static int boot_ev_putu(char *out, int pos, int max, unsigned int v)
+{
+    char tmp[12];
+    int n = 0;
+    if (v == 0) tmp[n++] = '0';
+    while (v > 0) { tmp[n++] = (char)('0' + (v % 10)); v /= 10; }
+    while (n > 0) pos = boot_ev_putc(out, pos, max, tmp[--n]);
+    return pos;
+}
+
+static int boot_ev_putpad(char *out, int pos, int max, const char *s, int width)
+{
+    int n = 0;
+    while (s && s[n] && n < width) {
+        pos = boot_ev_putc(out, pos, max, s[n]);
+        n++;
+    }
+    while (n < width) {
+        pos = boot_ev_putc(out, pos, max, ' ');
+        n++;
+    }
+    return pos;
+}
+
+int boot_ev_format_last(char *out, int max, int n)
+{
+    int pos = 0;
+    uint32_t first;
+
+    if (!out || max <= 0) return 0;
+    if (n <= 0 || n > BOOT_EV_MAX) n = BOOT_EV_MAX;
+    if (boot_ev_total == 0) {
+        pos = boot_ev_puts(out, pos, max, "00  BOOT        no events\n");
+        out[pos < max ? pos : max - 1] = 0;
+        return pos;
+    }
+    first = (boot_ev_total > (uint32_t)n) ? (boot_ev_total - (uint32_t)n + 1) : 1;
+
+    for (uint32_t seq = first; seq <= boot_ev_total; seq++) {
+        boot_ev_t *e = &boot_ev_ring[(seq - 1) % BOOT_EV_MAX];
+        if (e->seq != seq) continue;
+
+        pos = boot_ev_putu(out, pos, max, seq);
+        pos = boot_ev_putc(out, pos, max, ' ');
+        pos = boot_ev_putpad(out, pos, max, e->stage, 12);
+        pos = boot_ev_puts(out, pos, max, " rc=");
+        if (e->rc < 0) {
+            pos = boot_ev_putc(out, pos, max, '-');
+            pos = boot_ev_putu(out, pos, max, (unsigned)(-e->rc));
+        } else {
+            pos = boot_ev_putu(out, pos, max, (unsigned)e->rc);
+        }
+        if (e->req_w > 0) {
+            pos = boot_ev_puts(out, pos, max, " req=");
+            pos = boot_ev_putu(out, pos, max, (unsigned)e->req_w);
+            pos = boot_ev_putc(out, pos, max, 'x');
+            pos = boot_ev_putu(out, pos, max, (unsigned)e->req_h);
+            pos = boot_ev_putc(out, pos, max, 'x');
+            pos = boot_ev_putu(out, pos, max, (unsigned)e->req_bpp);
+        }
+        if (e->edid_w > 0) {
+            pos = boot_ev_puts(out, pos, max, " edid=");
+            pos = boot_ev_putu(out, pos, max, (unsigned)e->edid_w);
+            pos = boot_ev_putc(out, pos, max, 'x');
+            pos = boot_ev_putu(out, pos, max, (unsigned)e->edid_h);
+        }
+        if (e->detail[0]) {
+            pos = boot_ev_putc(out, pos, max, ' ');
+            for (int i = 0; e->detail[i] && i < 24; i++)
+                pos = boot_ev_putc(out, pos, max, e->detail[i]);
+        }
+        pos = boot_ev_putc(out, pos, max, '\n');
+    }
+    out[pos < max ? pos : max - 1] = 0;
+    return pos;
+}
+
+/* 各架构在 kernel.c / kernel_main_64.c 里提供强符号；缺省实现明确失败，
+ * 不允许把"没写盘"伪装成成功。 */
+__attribute__((weak)) int boot_ev_platform_flush(const char *data, int len)
+{
+    (void)data;
+    (void)len;
+    return -1;
+}
+
+int boot_ev_flush_disk(void)
+{
+    char buf[8192];
+    int len;
+
+    if (boot_ev_flushed) return 0;
+    len = boot_ev_format_last(buf, (int)sizeof(buf), BOOT_EV_MAX);
+    if (len <= 0) return -1;
+    if (boot_ev_platform_flush(buf, len) != 0) return -1;
+    boot_ev_flushed = 1;
+    boot_serial_puts("[BOOT-EV] appended to /data/boot.log\n");
+    return 0;
+}

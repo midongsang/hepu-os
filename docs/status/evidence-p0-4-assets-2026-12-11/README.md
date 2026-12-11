@@ -35,4 +35,4 @@ bash tools/demo.sh --text --shot 60
 
 - 任务管理器当前 UI 为英文；README 已删掉“中文任务管理器”的旧文案。
 - `demo.sh --shot` 默认会在 GUI healthy 后 2 秒截图，实际拍到锁屏；README 第三条已改成“启动自检”，不再写成“启动并截图”。
-- 文本模式截图是“保护模式”启动日志，不是图形初始化失败后的自动提示页；`boot_degrade_show_text_error()` 目前没有调用点。README 只写“关闭图形栈后仍能启动到文本输出 / 连续失败 3 次自动落到保护模式”，没有声称自动弹出降级提示。
+- 文本模式截图是“保护模式”启动日志，不是图形初始化失败后的自动提示页；P0-4 交付时 `boot_degrade_show_text_error()` 没有调用点。P1 已把它接到 `boot_degrade_force_text()` 的图形失败诊断路径，证据见 `docs/status/evidence-p1-boot-evidence-2026-12-11/`。README 只写“关闭图形栈后仍能启动到文本输出 / 连续失败 3 次自动落到保护模式”，没有声称所有机器都会自动弹出降级提示。

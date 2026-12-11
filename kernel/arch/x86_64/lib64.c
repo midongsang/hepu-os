@@ -799,6 +799,7 @@ static void hepu_panic_kernel_fault(uint64_t *sf)
         k64_stop_code(vector, stop);
         serial_puts(0x3F8, "\n=== HEPU OS - DIAGNOSTIC REPORT (64-bit kernel) ===\n");
         serial_puts(0x3F8, "STOP: "); serial_puts(0x3F8, stop);
+        serial_puts(0x3F8, "\nPANIC-"); serial_puts(0x3F8, stop + 8);
         serial_puts(0x3F8, "\nException: "); serial_puts(0x3F8, k64_exc_name(vector));
         serial_puts(0x3F8, "\n");
         serial_puts(0x3F8, "Hint: "); serial_puts(0x3F8, k64_hint(vector));
@@ -981,8 +982,8 @@ static void bsod64_gfx_report(uint64_t vector, uint64_t error, uint64_t rip,
 
     {
         int x = 48, ty = 60;
-        const char *lines[7];
-        char l2[40], l3[40], l4[40], l5[48];
+        const char *lines[8];
+        char l2[40], l3[40], l4[40], l5[48], l6[12];
         /* STOP 码 */
         l2[0]='S';l2[1]='T';l2[2]='O';l2[3]='P';l2[4]=':';l2[5]=' ';l2[6]='0';l2[7]='x';
         for (i = 0; i < 8; i++) {
@@ -990,6 +991,12 @@ static void bsod64_gfx_report(uint64_t vector, uint64_t error, uint64_t rip,
             l2[8 + i] = hx[(vector >> (4 * (7 - i))) & 0xF];
         }
         l2[16] = 0;
+        /* PANIC 编号：保留完整 STOP 码，同时给现场一个短码可抄 */
+        l6[0]='P';l6[1]='A';l6[2]='N';l6[3]='I';l6[4]='C';l6[5]='-';
+        { static const char hx[] = "0123456789ABCDEF";
+          l6[6] = hx[(vector >> 4) & 0xF];
+          l6[7] = hx[vector & 0xF];
+          l6[8] = 0; }
         /* Exception 名 */
         { const char *nm = k64_exc_name(vector); int k = 0;
           const char *pfx = "Exception: ";
@@ -1014,10 +1021,10 @@ static void bsod64_gfx_report(uint64_t vector, uint64_t error, uint64_t rip,
         (void)error; (void)rsp;
 
         lines[0] = "*** HEPU OS - DIAGNOSTIC REPORT (64-bit) ***";
-        lines[1] = l2; lines[2] = l3; lines[3] = l4; lines[4] = l5;
-        lines[5] = "";
-        lines[6] = "System halted. See serial log for full stack trace.";
-        for (y = 0; y < 7; y++) {
+        lines[1] = l2; lines[2] = l6; lines[3] = l3; lines[4] = l4;
+        lines[5] = l5; lines[6] = "";
+        lines[7] = "System halted. See serial log for full stack trace.";
+        for (y = 0; y < 8; y++) {
             const char *sp = lines[y];
             x = 48; ty = 60 + y * (16 * scale + 10);
             while (*sp) {

@@ -76,6 +76,7 @@ extern void serial_puts(unsigned short, const char *);
 #include "kunit.h"
 #include "kbench.h"
 #include "kunit_log.h"
+#include "boot_guard.h"
 #include "services.h"
 #include "gpu.h"
 #include "sensors.h"
@@ -343,6 +344,55 @@ int x86_64_detect(void)
     return (edx & (1 << 29)) ? 1 : 0;
 }
 
+/* P1: /data/boot.log 追加。ext2 没有 append，只能读旧内容+新内容整体重写；
+ * 旧文件超过 64KB 时轮转成 /data/boot.log.1 一代，boot.log 只放本次日志。
+ * 32 位堆已可用；分配失败就返回失败，不写半截文件。 */
+int boot_ev_platform_flush(const char *data, int len)
+{
+    char *buf;
+    int old, cap;
+
+    if (!data || len <= 0) return -1;
+    if (len > 8192) len = 8192;
+
+    old = ide_ext2_get_file_size("/data", "boot.log");
+    if (old < 0) {
+        /* /data 是数据分区挂载点；单分区试用镜像里没有这个目录，
+         * 建一个挂载点目录，日志仍有确定落点。 */
+        ide_ext2_mkdir("data");
+        old = 0;
+    }
+    if (old > 65536) old = 65536;
+    cap = 65536 + len + 1;
+    buf = (char *)kmalloc((size_t)cap);
+    if (!buf) return -1;
+
+    if (old > 65536 - len) {
+        /* 先轮转旧日志：旧内容进 boot.log.1，boot.log 从本次开始。 */
+        if (old > 0 &&
+            ide_ext2_read_file("/data", "boot.log", buf, old) > 0) {
+            ide_ext2_write_raw("/data", "boot.log.1", buf, old);
+        }
+        for (int i = 0; i < len; i++) buf[i] = data[i];
+        if (ide_ext2_write_raw("/data", "boot.log", buf, len) != 0) {
+            kfree(buf);
+            return -1;
+        }
+    } else {
+        int n = 0;
+        if (old > 0) n = ide_ext2_read_file("/data", "boot.log", buf, old);
+        if (n < 0) n = 0;
+        for (int i = 0; i < len; i++) buf[n + i] = data[i];
+        if (ide_ext2_write_raw("/data", "boot.log", buf, n + len) != 0) {
+            kfree(buf);
+            return -1;
+        }
+    }
+
+    kfree(buf);
+    return 0;
+}
+
 void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
 {
     (void)magic;
@@ -357,29 +407,6 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
         g_hold_bootscreen32 = 1;
     }
 
-    /* M70-4: 自研引导链（stage2）把实际设好的 VBE 模式写在 0x6000：
-     *   +0 w(u16) +2 h(u16) +4 pitch(u16) +6 bpp(u8) +8 fb(u32) +12 hi
-     * 32 位内核原来只认 multiboot（GRUB）那条路，这里的结果被丢掉，桌面
-     * 掉回 VGA 320x200。补上这一步，但只接受 32bpp：32 位绘制路径只实现了
-     * 8/24/32bpp，16bpp 会画成错色（16bpp present 登记为后续项）。 */
-    {
-        volatile uint16_t *bm = (volatile uint16_t *)0x6000;
-        uint32_t bw = bm[0], bh = bm[1], bp = bm[2];
-        uint32_t bb = *(volatile uint8_t *)0x6006;
-        uint32_t bfb = *(volatile uint32_t *)0x6008;
-        if (bw >= 640 && bw <= 4096 && bh >= 480 && bh <= 2304 &&
-            bp >= bw && bfb >= 0x10000000u && bfb < 0xFF000000u) {
-            if (bb == 16 || bb == 24 || bb == 32) {
-                extern void gfx_set_vbe_info(int w, int h, uint8_t *fb, int pitch, int bpp);
-                gfx_set_vbe_info((int)bw, (int)bh, (uint8_t *)(uintptr_t)bfb, (int)bp, (int)bb);
-                vga_printf("[GFX32] boot mode %dx%dx%d from 0x6000, fb=0x%x\n",
-                           (unsigned)bw, (unsigned)bh, (unsigned)bb, (unsigned)bfb);
-            } else {
-                vga_printf("[GFX32] boot mode %dx%dx%d ignored (unsupported bpp)\n",
-                           (unsigned)bw, (unsigned)bh, (unsigned)bb);
-            }
-        }
-    }
 
 #ifdef HEPU_BOOT_DEBUG
     /* 诊断K4: 进入内核主函数(BSS清零+call都成功).
@@ -432,6 +459,72 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
         serial_puts(0x3F8, "\n");
     }
     }
+
+    /* P1: 启动取证环从最早可串口输出处开始；boot_degrade 也提前初始化，
+     * 这样 0x6000/VBE 参数确定后就能直接降级取证，不必等到 VFS 之后。 */
+    boot_ev_reset();
+    boot_degrade_init();
+    boot_ev_stage(1, "BOOT32", 0, 0, 0, 0, 0, 0, "i386 entry");
+
+    /* EDID 首选模式由 stage2/UEFI 写在 0x6200；在 0x6000 参数之前读，
+     * 这样即使 0x6000 的模式被拒，证据里仍有显示器首选值。 */
+    int boot_edid_w = 0, boot_edid_h = 0;
+    int boot_edid_ok = 0;
+    {
+        extern int hs_edid_summary(int *, int *, int *, int *);
+        boot_edid_ok = hs_edid_summary(0, 0, &boot_edid_w, &boot_edid_h);
+    }
+
+    /* M70-4: 自研引导链（stage2）把实际设好的 VBE 模式写在 0x6000：
+     *   +0 w(u16) +2 h(u16) +4 pitch(u16) +6 bpp(u8) +8 fb(u32) +12 hi
+     * 32 位内核原来只认 multiboot（GRUB）那条路，这里的结果被丢掉，桌面
+     * 掉回 VGA 320x200。补上这一步，但只接受 32bpp：32 位绘制路径只实现了
+     * 8/24/32bpp，16bpp 会画成错色（16bpp present 登记为后续项）。 */
+    {
+        volatile uint16_t *bm = (volatile uint16_t *)0x6000;
+        uint32_t bw = bm[0], bh = bm[1], bp = bm[2];
+        uint32_t bb = *(volatile uint8_t *)0x6006;
+        uint32_t bfb = *(volatile uint32_t *)0x6008;
+        if (bw >= 640 && bw <= 4096 && bh >= 480 && bh <= 2304 &&
+            bp >= bw && bfb >= 0x10000000u && bfb < 0xFF000000u) {
+            if (bb == 16 || bb == 24 || bb == 32) {
+                extern void gfx_set_vbe_info(int w, int h, uint8_t *fb, int pitch, int bpp);
+                gfx_set_vbe_info((int)bw, (int)bh, (uint8_t *)(uintptr_t)bfb, (int)bp, (int)bb);
+                vga_printf("[GFX32] boot mode %dx%dx%d from 0x6000, fb=0x%x\n",
+                           (unsigned)bw, (unsigned)bh, (unsigned)bb, (unsigned)bfb);
+                boot_ev_stage(3, "VBE-0x6000", 0, (int)bw, (int)bh, (int)bb,
+                              boot_edid_ok ? boot_edid_w : 0,
+                              boot_edid_ok ? boot_edid_h : 0,
+                              "bootloader mode accepted");
+            } else {
+                vga_printf("[GFX32] boot mode %dx%dx%d ignored (unsupported bpp)\n",
+                           (unsigned)bw, (unsigned)bh, (unsigned)bb);
+                boot_ev_stage(3, "VBE-0x6000", -22, (int)bw, (int)bh, (int)bb,
+                              boot_edid_ok ? boot_edid_w : 0,
+                              boot_edid_ok ? boot_edid_h : 0,
+                              "unsupported bpp");
+            }
+        } else {
+            boot_ev_stage(3, "VBE-0x6000", -2, (int)bw, (int)bh, (int)bb,
+                          boot_edid_ok ? boot_edid_w : 0,
+                          boot_edid_ok ? boot_edid_h : 0,
+                          "mode missing");
+        }
+    }
+
+#ifdef HEPU_BOOTTEST_BAD_VBE
+    /* P1 验收入口：人为把 VBE 模式号写成非法值 0xFFFF。
+     * 这不是产品路径，只在 HEPU_BOOTTEST_BAD_VBE=1 构建里编入；
+     * 记录"哪一步、请求什么参数、返回什么码"，切到 80x25 打最后 20 条后停机，
+     * 保证相机能拍到稳定的一屏，不被后续内核日志覆盖。 */
+    boot_ev_stage(4, "VBE-SET", -22, 1920, 1080, 32,
+                  boot_edid_ok ? boot_edid_w : 0,
+                  boot_edid_ok ? boot_edid_h : 0,
+                  "bad mode 0xFFFF");
+    boot_degrade_force_text("invalid VBE mode 0xFFFF (fault injection)");
+    for (;;) __asm__ volatile("cli; hlt");
+#endif
+
     /* 持屏标记走串口: 早期 fb 文本镜像/启动标题已按约定关掉, 这些诊断日志
      * 仍然完整地进 COM1, 诊断能力不丢。 */
     if (g_hold_bootscreen32) {
@@ -452,6 +545,21 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
         /* 保护模式标记: 串口 + 文本屏各一行, 含架构字段便于 grep */
         serial_puts(0x3F8, "[PROTECT] hepu.graphics=0: graphics disabled, text terminal only (arch=i386)\n");
         vga_puts("[PROTECT] hepu.graphics=0: graphics disabled, text terminal only (arch=i386)\n");
+    }
+
+    if (mb_info && (mb_info->flags & (1u << 12))) {
+        boot_ev_stage(2, "MB-FB", 0,
+                      (int)mb_info->framebuffer_width,
+                      (int)mb_info->framebuffer_height,
+                      (int)mb_info->framebuffer_bpp,
+                      boot_edid_ok ? boot_edid_w : 0,
+                      boot_edid_ok ? boot_edid_h : 0,
+                      "multiboot framebuffer");
+    } else {
+        boot_ev_stage(2, "MB-FB", -2, 0, 0, 0,
+                      boot_edid_ok ? boot_edid_w : 0,
+                      boot_edid_ok ? boot_edid_h : 0,
+                      "no multiboot framebuffer");
     }
 
     /* V8.51: 64位支持检测（P2-1第一步：检测CPU能力，不切换长模式） */
@@ -625,9 +733,7 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
         extern void autocompat_init(void);
         autocompat_init();
     }
-    /* V0.10.5: 启动降级保护初始化 */
-    extern void boot_degrade_init(void);
-    boot_degrade_init();
+    /* V0.10.5: 启动降级保护已提前初始化（见串口初始化之后） */
 
     serial_puts(0x3F8, "[DBG] before hepu_init_sequence\n");
     hepu_init_sequence();
@@ -873,6 +979,14 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
             }
         }
     }
+
+    /* P1: 启动证据落盘（/data/boot.log，64KB 轮转一代）。失败只打串口，
+     * 不阻断启动。 */
+    boot_ev_stage(9, "BOOT32-DONE", 0, 0, 0, 0,
+                  boot_edid_ok ? boot_edid_w : 0,
+                  boot_edid_ok ? boot_edid_h : 0,
+                  "entering shell");
+    boot_ev_flush_disk();
 
     /* 标记Shell已启动，避免首次sys_exit误判Shell未启动而重复启动 */
     extern void shell_mark_launched(void);
