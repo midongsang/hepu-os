@@ -1,7 +1,7 @@
 ---
 title: VERSIONING
 status: active
-sys_version: 0.68.1
+sys_version: 0.69.0
 updated: 2026-12-10
 owner: status
 source_of_truth: null
@@ -178,19 +178,30 @@ PS/2 IRQ 增加 `OUTPUT_FULL` 检查（`b4d6df7`），并修 COM1 RX / 探针输
 
 - [`DEVELOPMENT_LEDGER_0_65_TO_0_68.md`](DEVELOPMENT_LEDGER_0_65_TO_0_68.md)：开发期变更索引，记录功能、修复、硬化
   和里程碑出口。
+- [`DEVELOPMENT_LEDGER_0_68_TO_0_69.md`](DEVELOPMENT_LEDGER_0_68_TO_0_69.md)：`0.68.1` → `0.69.0` 的 M70 变更索引。
 - `docs/status/OPEN_BUGS.md`：bug 状态与证据的事实源；台账只引用编号，不复制完整状态。
-- 本文件：只记录正式版本；`0.68.0` 的历史条目汇总 M66/M67/M68 的功能与修复。
+- 本文件：只记录正式版本；`0.69.0` 的历史条目汇总 M70 的多分辨率与 EDID 工作。
 - 每个 `feat` / `fix` / `hardening` 提交至少登记一行：日期、里程碑、类型、编号、提交 SHA、
   影响、验证、归属。里程碑出口必须附门禁或压力证据；没有证据不得标记出口。
 
 ## 当前版本
 
-**0.68.1**
+**0.69.0**
 - 重要版本：0
-- 默认版本：68
-- bug版本：1
+- 默认版本：69
+- bug版本：0
 
 > 版本号以本文件 frontmatter `sys_version` 为唯一事实源。以下为历史迭代记录。
+
+**0.69.0 迭代内容（2026-12-11，多分辨率与 EDID）**
+
+1. **引导期模式探测**：legacy stage2 不再固定 7 档降级，`4F01` 枚举 `0x100..0x1FF`（SeaBIOS 的 `4F00` 模式指针不可用），过滤 LFB/图形/16-24-32bpp/640×480–2560×1440，候选写 `0x6100`；UEFI 保留 GOP 枚举 + 评分。内核读表、去重、按面积降序，当前模式强制入列。
+2. **EDID**：legacy stage2 用 `4F15` 读 128B，校验头/校验和，解析首个 DTD，写 `0x6200`（`HEDD`）；UEFI 先 `EFI_EDID_ACTIVE_PROTOCOL` 再 `DISCOVERED`，`ExitBootServices` 后写同一块。挑选顺序为“LBA32 显式请求 → EDID 首选 → 偏好表”。
+3. **即时切与重启生效**：有 dispi 时 Settings 直接切运行时模式（QEMU 验证 1920×1080 → 1280×1024）；legacy 无 dispi 时写 LBA32 请求扇区，重启由 stage2 优先试设，UI 提示 `Reboot to apply`。真机 VBE PMI 路径未实现，避免无法实机验证的切换代码进入正式版。
+4. **桌面与缩放**：Settings 显示页列出 `Current`、`Firmware`、`Monitor preferred`、`Runtime`（去重 + 当前档必入 + 面积降序），分辨率按钮不再写死；默认 UI 100%，仅 EDID 给出物理尺寸且 DPI>200 才自动 150%。30 英寸 2560×1440 可自动 150%，27 英寸 4K（约 163 DPI）保持 100%。
+5. **32 位收口**：32 位内核接受 16/24/32bpp 引导模式；绘制固定 32bpp，扫描输出按 32/24/16/8bpp 逐行转换（16bpp RGB565）；修掉 dispi 与引导模式记录不一致导致的整屏重复条纹。
+6. **边界**：候选上限 2560×1440，4K 会回落 1920×1080；UEFI EDID 已实现但 QEMU OVMF 不暴露 EDID 协议，仅真机可验；真机 legacy 运行时切换未实机验证。
+7. **验证**：32/64 桌面、legacy std/cirrus 多分辨率、UEFI 1920×1080 与显示页均有截图；`gate64` 同镜像复跑受 `GATE-FLAKE-01` 影响按“同字节重跑”判定。证据 `docs/status/evidence-m70-1-modes-2026-12-10/`、`evidence-m70-3-settings-2026-12-10/`、`evidence-m70-2b-bootreq-2026-12-10/`、`evidence-m70-4-32bit-display-2026-12-10/`、`evidence-m70-5-edid-2026-12-11/`。
 
 **0.68.1 迭代内容（2026-12-10，16bpp 扫描输出兼容）**
 
@@ -1090,6 +1101,7 @@ ext2_disk_uefi.img           # 数据盘（版本无关）
 
 | 版本 | 日期 | 类型 | 内容 |
 |---|---|---|---|
+| 0.69.0 | 2026-12-11 | minor（普通功能发布） | M70 多分辨率与 EDID：引导期模式枚举与评分、`0x6100` 统一模式表、`0x6200` EDID（legacy/UEFI）、Settings 显示页与即时切、legacy LBA32 重启生效、32 位 16/24bpp 扫描输出；默认 100%，仅 DPI>200 自动 150%；真机 VBE PMI 未实现 |
 | 0.68.1 | 2026-12-10 | patch（兼容修复） | 16bpp 扫描输出黑屏：渲染目标与扫描输出解耦，后台固定 32bpp，present 按 RGB565/BGR888 转换且只转脏区；`fb_desc_t` 格式语义修正 + `FB_DESC_FLAG_ACQUIRE_32BPP`；自检覆盖 16/24/32；cirrus 1024x768x16 进桌面，std 与基线 0 差异，gate 8/8 |
 | 0.68.0 | 2026-12-10 | minor（批次发布） | M66 稳定化 + M67 服务与存储 + M68 桌面与系统管理：任务管理器行选择/结束任务、Files F9、Settings 单实例、Calculator/Notes/About、壁纸 Crossfade、任务管理器中文化、IPC 邮箱、fsck 安全修复、图形登录账户切换、安装器保留 /cfg；32/64 全量门禁 PASS |
 | 0.65.1 | 2026-12-09 | patch（数据丢失热修复） | SWAP-01：IDE PIO 首扇区静默写丢导致 swap 整页数据损坏；修 `ide_wait_idle`/400ns/2 扇区拆单扇区；同时修 COM1 RX、PS/2 键盘的 SMP2 输入竞态与门禁假失败。Legacy 10/10、UEFI 3/3、32/64 gate PASS |

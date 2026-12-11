@@ -1,7 +1,7 @@
 ---
 title: v0.65.0 发布资产复核与门禁证据（2026-12-09）
 status: active
-sys_version: 0.68.1
+sys_version: 0.69.0
 updated: 2026-12-09
 owner: status
 source_of_truth: null

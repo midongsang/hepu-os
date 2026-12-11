@@ -1,7 +1,7 @@
 ---
 title: M70 显示模式与分辨率方案（2026-12-10）
 status: in-progress
-sys_version: 0.68.1
+sys_version: 0.69.0
 updated: 2026-12-10
 owner: planning
 source_of_truth: docs/architecture/GRAPHICS_STACK.md, docs/planning/TECH_ROADMAP.md
