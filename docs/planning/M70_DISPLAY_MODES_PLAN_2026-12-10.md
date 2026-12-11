@@ -190,6 +190,8 @@ supersedes: null
      `[M70] edid=WxH mm=WxH`；
    - 挑选顺序改为「LBA32 用户请求 → EDID 首选（先 ≥24bpp 再任意）→ 偏好表」，
      串口打印 `[M70] edid picked=WxHxBPP`；
+   - UEFI 引导器（`hepboot_uefi.c`）先查 `EFI_EDID_ACTIVE_PROTOCOL`、再退 `EFI_EDID_DISCOVERED_PROTOCOL`，把同一布局写
+     `0x6200`（无 EDID 先清零）；UEFI 的模式选择仍走 GOP 枚举 + 评分；
    - 桌面新增 `hs_edid_summary()` / `hs_edid_dpi()`；Settings Display 页新增
      `Monitor preferred: <w>x<h> <w>x<h>mm <dpi> DPI`（无 EDID 显示 `no EDID (100%)`）；
    - 自动缩放口径收敛为「默认 100%，仅 DPI>200 时 150%」，串口 `[SCALE] edid dpi=… -> …%`；
@@ -209,5 +211,4 @@ supersedes: null
 - `HEPBOOT.CFG` 的 `resolution=WxH` / `bpp=` 解析（UEFI 已有；legacy 现在走 LBA32，不再依赖该文件）；
 - `display_mode_set` 后端抽象与 `vbe_pmi`（真机即时切换）；
 - 真机 VBE PMI 运行时切模式（`4F0A`）需要实机验证；
-- UEFI 路径读 EDID（`EFI_EDID_ACTIVE_PROTOCOL`）；
 - 低分辨率下的 UI scale 档位（默认 100%；无 EDID 不做自动放大）。

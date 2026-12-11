@@ -239,6 +239,17 @@ static struct {
     UINT32 refresh_rate;  /* V6.96: 刷新率(Hz) */
 } g_gop_info = {0, 0, 0, 0, 0, 0, 0, 60};
 
+/* M70-5(UEFI): EDID 摘要 —— 与 stage2 写 0x6200 的布局保持一致，
+ * 供桌面显示"显示器首选分辨率/物理尺寸/DPI"并决定是否自动 150%。
+ *   +0 "HEDD" +4 w_mm +6 h_mm +8 pref_w +10 pref_h +12 clk(10kHz) +16 flags */
+static struct {
+    int valid;
+    UINT32 wmm, hmm;
+    UINT32 pref_w, pref_h;
+    UINT32 clk_10khz;
+    UINT8  digital;
+} g_edid_info = {0, 0, 0, 0, 0, 0, 0};
+
 /* 构建multiboot info结构 (放在低内存0x90000) */
 static multiboot_info_t *build_multiboot_info(EFI_MEMORY_DESCRIPTOR *map, UINTN map_size, UINTN desc_size)
 {
@@ -328,33 +339,73 @@ static int init_gop(void)
         return 0;
     }
 
-    /* 尝试获取EDID信息 (用于刷新率检测) */
+    /* 尝试获取EDID信息 (刷新率 + 首选时序 + 物理尺寸)。
+     * 先问 EFI_EDID_ACTIVE_PROTOCOL，再退回 EDID_DISCOVERED —— 不同固件
+     * 只装其中一个，两个都问才不至于在真机上"看起来没有 EDID"。 */
     UINT32 refresh_rate = 60; /* 默认60Hz */
     {
-        EFI_EDID_DISCOVERED_PROTOCOL *edid = NULL;
+        UINT8 *edid_buf = NULL;
+        UINTN edid_len = 0;
+        EFI_EDID_ACTIVE_PROTOCOL *act = NULL;
         status = uefi_call_wrapper(BS->LocateProtocol, 3,
-            &gEfiEdidDiscoveredProtocolGuid, NULL, (VOID **)&edid);
-        if (!EFI_ERROR(status) && edid && edid->Edid && edid->SizeOfEdid >= 128) {
-            /* 从EDID解析首选刷新率 (简化版: 从详细时序描述符) */
-            UINT8 *e = (UINT8*)edid->Edid;
+            &gEfiEdidActiveProtocolGuid, NULL, (VOID **)&act);
+        if (!EFI_ERROR(status) && act && act->Edid && act->SizeOfEdid >= 128) {
+            edid_buf = (UINT8 *)act->Edid;
+            edid_len = act->SizeOfEdid;
+        } else {
+            EFI_EDID_DISCOVERED_PROTOCOL *dis = NULL;
+            status = uefi_call_wrapper(BS->LocateProtocol, 3,
+                &gEfiEdidDiscoveredProtocolGuid, NULL, (VOID **)&dis);
+            if (!EFI_ERROR(status) && dis && dis->Edid && dis->SizeOfEdid >= 128) {
+                edid_buf = (UINT8 *)dis->Edid;
+                edid_len = dis->SizeOfEdid;
+            }
+        }
+        if (edid_buf && edid_len >= 128) {
+            UINT8 *e = edid_buf;
+            g_edid_info.digital = (e[20] & 0x80) ? 1 : 0;
             /* EDID详细时序描述符从偏移36开始, 每个18字节 */
             for (int d = 0; d < 4; d++) {
-                int off = 36 + d * 18;
-                if (off + 17 >= edid->SizeOfEdid) break;
-                UINT16 pixel_clock = e[off] | (e[off+1] << 8);
+                UINTN off = 36 + d * 18;
+                if (off + 17 >= edid_len) break;
+                UINT32 pixel_clock = e[off] | (e[off+1] << 8);
                 if (pixel_clock == 0) continue;
-                UINT8 h_active = e[off+2] | ((e[off+4] & 0xF0) << 4);
-                UINT8 v_active = e[off+5] | ((e[off+7] & 0xF0) << 4);
-                UINT16 h_total = e[off+8] | ((e[off+9] & 0xF0) << 4);
-                UINT16 v_total = e[off+10] | ((e[off+11] & 0xF0) << 4);
+                UINT32 h_active = e[off+2] | ((e[off+4] & 0xF0) << 4);
+                UINT32 v_active = e[off+5] | ((e[off+7] & 0xF0) << 4);
+                UINT32 h_total = e[off+8] | ((e[off+9] & 0xF0) << 4);
+                UINT32 v_total = e[off+10] | ((e[off+11] & 0xF0) << 4);
+                UINT32 h_mm = e[off+12] | ((e[off+14] & 0xF0) << 4);
+                UINT32 v_mm = e[off+13] | ((e[off+14] & 0x0F) << 8);
                 if (h_active > 0 && v_active > 0 && h_total > 0 && v_total > 0) {
-                    refresh_rate = (pixel_clock * 10000) / (h_total * v_total);
-                    if (refresh_rate >= 30 && refresh_rate <= 240) break;
+                    UINT32 hz = (pixel_clock * 10000) / (h_total * v_total);
+                    if (refresh_rate == 60 && hz >= 30 && hz <= 240) refresh_rate = hz;
+                }
+                if (!g_edid_info.valid &&
+                    h_active >= 640 && h_active <= 4096 &&
+                    v_active >= 480 && v_active <= 2304 &&
+                    h_mm >= 30 && h_mm <= 2000 && v_mm >= 30 && v_mm <= 2000) {
+                    g_edid_info.pref_w = h_active;
+                    g_edid_info.pref_h = v_active;
+                    g_edid_info.wmm = h_mm;
+                    g_edid_info.hmm = v_mm;
+                    g_edid_info.clk_10khz = pixel_clock;
+                    g_edid_info.valid = 1;
                 }
             }
             print_str(L"    [EDID] 显示器刷新率: ");
             print_hex(refresh_rate);
             print_str(L"Hz\r\n");
+            if (g_edid_info.valid) {
+                print_str(L"    [EDID] 首选 ");
+                print_hex(g_edid_info.pref_w);
+                print_str(L"x");
+                print_hex(g_edid_info.pref_h);
+                print_str(L" ");
+                print_hex(g_edid_info.wmm);
+                print_str(L"x");
+                print_hex(g_edid_info.hmm);
+                print_str(L"mm\r\n");
+            }
         }
     }
 
@@ -1895,6 +1946,27 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable)
          * 内核 gfx64_init_from_bootloader 从0x6000读取(width/height/pitch/bpp/fb),
          * 否则UEFI路径下内核拿不到framebuffer, 图形初始化失败→黑屏。
          * 格式与stage2(vbe_info@0x6000)完全一致: w(2)+h(2)+pitch(2)+bpp(1)+fb(4) */
+        /* M70-5(UEFI): EDID 摘要 -> 0x6200。先清零，没有 EDID 时必须表现为
+         * "无 EDID"，不能沿用复位前的残留值。 */
+        *(volatile UINT32 *)0x6200 = 0;
+        if (g_edid_info.valid) {
+            *(volatile UINT32 *)0x6200 = 0x44444548u;   /* "HEDD" */
+            *(volatile UINT16 *)0x6204 = (UINT16)g_edid_info.wmm;
+            *(volatile UINT16 *)0x6206 = (UINT16)g_edid_info.hmm;
+            *(volatile UINT16 *)0x6208 = (UINT16)g_edid_info.pref_w;
+            *(volatile UINT16 *)0x620A = (UINT16)g_edid_info.pref_h;
+            *(volatile UINT32 *)0x620C = g_edid_info.clk_10khz;
+            *(volatile UINT8 *)0x6210 = (UINT8)(1 | (g_edid_info.digital ? 2 : 0));
+            debug_puts("EDID info -> 0x6200: ");
+            debug_put_hex(g_edid_info.pref_w);
+            debug_puts("x");
+            debug_put_hex(g_edid_info.pref_h);
+            debug_puts(" ");
+            debug_put_hex(g_edid_info.wmm);
+            debug_puts("x");
+            debug_put_hex(g_edid_info.hmm);
+            debug_puts("mm\n");
+        }
         if (g_gop_info.available) {
             volatile UINT16 *v = (volatile UINT16 *)0x6000;
             /* 0x6010 放一个 magic, 告诉内核"屏幕上正停着引导器的加载界面":

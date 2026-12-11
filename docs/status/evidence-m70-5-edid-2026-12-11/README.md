@@ -65,10 +65,27 @@ Settings 显示页见 `shots/std64_display_edid.png`：`Current: 1920 x 1080`、
 
 32 位桌面见 `shots/std32_desktop_after_edid.png`（1920×1080，正常）。
 
+### 4) UEFI 路径（`hepboot_uefi.efi` + OVMF）
+
+UEFI 引导器现在先后查询 `EFI_EDID_ACTIVE_PROTOCOL` 与 `EFI_EDID_DISCOVERED_PROTOCOL`，解析首选 timing、物理尺寸、像素时钟，
+ExitBootServices 后写同一份 `0x6200`（无 EDID 时先清零）。QEMU 的 OVMF 不提供该协议，
+所以本条只能验证"无 EDID 时不误报 + 桌面正常"：
+
+```
+[BOOT] Mode: 64-bit x86_64
+[GFX64] early fb text mirror active: 0x780x0x438
+[DESKTOP64] Desktop initialized: 1920x1080
+[DESKTOP64] Desktop running with mouse support
+```
+
+桌面见 `shots/uefi64_desktop_1920.png`；显示页会显示 `no EDID (100%)`。
+真机上固件提供 EDID 时才会出现 `EDID info -> 0x6200` 与 `Monitor preferred:`。
+
 ## 边界
 
-- EDID 只在 legacy/stage2 读；UEFI 路径仍用 GOP 枚举 + `HEPBOOT.CFG resolution=`，未接
-  `EFI_EDID_ACTIVE_PROTOCOL`。
+- UEFI 先读 `EFI_EDID_ACTIVE_PROTOCOL`、再退 `EFI_EDID_DISCOVERED_PROTOCOL`；QEMU OVMF 两者都不暴露，
+  故只在真机可验。UEFI 的模式选择仍用 GOP 枚举 + 评分 + `HEPBOOT.CFG resolution=`，
+  EDID 只提供显示器信息与缩放依据，不强行改分辨率。
 - QEMU `cirrus-vga` 没有 `edid` 属性，无法在 cirrus 上验 EDID；cirrus 走偏好表/请求。
 - QEMU 默认 EDID 报 1024×768，所以 `std` 的 stage2 选中值从 1920×1080 变成 1024×768×24，
   随后 dispi 再切 1920×1080×32；桌面分辨率不受影响，但串口 `picked=` 会与以前不同。
