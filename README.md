@@ -142,6 +142,16 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 
 ## 快速开始
 
+不想从源码构建，只想先看桌面：
+
+```bash
+bash tools/demo.sh                 # 自动找 dist/ 下最新镜像，UEFI 优先
+bash tools/demo.sh --legacy        # 没有 OVMF 时走 Legacy BIOS
+```
+
+`demo.sh` 不会构建镜像，也不会写系统文件；运行时文件都在 `.run/` 下。已有镜像也可以直接指定：
+`bash tools/demo.sh --img /path/to/hepu64_uefi.img`。
+
 需要 Linux 主机、支持 `-m32` 的 `gcc`；镜像脚本还需要 `mtools`、`e2fsprogs`、
 `qemu-system-x86` 与 OVMF。
 

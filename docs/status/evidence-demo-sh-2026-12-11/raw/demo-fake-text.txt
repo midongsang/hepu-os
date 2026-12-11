@@ -1,0 +1,7 @@
+镜像: /home/user/Doubao/chats/38452875115179010/hepu-os/dist/v0.69.1/hepu64_uefi.img
+类型: uefi
+运行目录: /home/user/Doubao/chats/38452875115179010/hepu-os/.run/demo/20261211-184355-2004
+已请求保护模式（文本终端）
+保护模式已启动
+截图: /home/user/Doubao/chats/38452875115179010/hepu-os/.run/demo/20261211-184355-2004/screenshot.png
+fake_text_rc=0

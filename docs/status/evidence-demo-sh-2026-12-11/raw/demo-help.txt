@@ -1,0 +1,25 @@
+HepuOS 一键演示启动器
+
+用法:
+  bash tools/demo.sh                 # 自动找最新 dist 镜像，UEFI 优先
+  bash tools/demo.sh --legacy        # 走 Legacy BIOS 镜像
+  bash tools/demo.sh --text          # 启动菜单选“保护模式”，只进文本终端
+  bash tools/demo.sh --shot 75       # 等桌面后截图到 .run/demo-*/screenshot.png
+  bash tools/demo.sh --img dist/v0.69.1/hepu64_uefi.img
+
+选项:
+  --img PATH        使用指定镜像
+  --uefi            强制 UEFI（默认优先）
+  --legacy          强制 Legacy BIOS
+  --text            启动保护模式（文本 80x25）
+  --shot [SEC]      等桌面后截图并退出，最多等 SEC 秒，默认 75
+  --timeout SEC     保护模式等待上限，默认 120 秒
+  --display MODE    gtk/sdl/curses/none，默认自动
+  --memory MB       内存，默认 1024
+  --smp N           CPU 数，默认 2
+  --dry-run         只打印将执行的 QEMU 命令
+  -h, --help        显示本帮助
+
+依赖:
+  qemu-system-x86_64；UEFI 模式还需要 OVMF_CODE / OVMF_VARS。
+  Ubuntu/Debian: sudo apt install qemu-system-x86 ovmf
