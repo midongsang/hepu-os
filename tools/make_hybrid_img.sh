@@ -99,6 +99,13 @@ if [ -f "$PROJECT/rootfs/etc/hepushell/config.hsqml" ]; then
 fi
 echo "mkdir /home" | debugfs -w $ROOT_EXT2 2>/dev/null
 echo "mkdir /bin" | debugfs -w $ROOT_EXT2 2>/dev/null
+echo "mkdir /fonts" | debugfs -w $ROOT_EXT2 2>/dev/null
+if [ -f "$PROJECT/kernel/fonts/DejaVuSans.ttf" ]; then
+    echo "write $PROJECT/kernel/fonts/DejaVuSans.ttf /fonts/DejaVuSans.ttf" | debugfs -w $ROOT_EXT2 2>/dev/null
+fi
+if [ -f "$PROJECT/kernel/fonts/NotoSansCJK-Subset.ttf" ]; then
+    echo "write $PROJECT/kernel/fonts/NotoSansCJK-Subset.ttf /fonts/NotoSansCJK-Subset.ttf" | debugfs -w $ROOT_EXT2 2>/dev/null
+fi
 echo "write $PROJECT/build_x86_64/hepu-kernel64.elf /bin/hepu-kernel64.elf" | debugfs -w $ROOT_EXT2 2>/dev/null
 HEPU_VERSION=$(awk -F'"' '/^#define HEPU_OS_VERSION /{print $2; exit}' "$PROJECT/kernel/include/version.h")
 printf "HepuOS v%s Hybrid (BIOS+UEFI)\nBuilt: %s\n" "${HEPU_VERSION:-unknown}" "$(date)" > $TMPDIR/version.txt

@@ -11,10 +11,6 @@
 #include "serial.h"
 #include "font8x16.h"
 
-/* V7.34: 内置字体数据（编译到内核，确保启动即可用） */
-#include "fonts/font_default.h"
-#include "fonts/font_cjk.h"
-
 /* 字体类型 */
 #define FONT_TYPE_BITMAP_8x16    0
 #define FONT_TYPE_ANTIALIASED    1
@@ -967,6 +963,31 @@ static int font_load_builtin(const uint8_t *data, uint32_t size, const char *nam
     return index;
 }
 
+/* P2: 从 rootfs 读取字体文件，替代原来编进内核的 1.7MB 数组。
+ * 两个缓冲都在 BSS，字体注册表只保存指针，所以必须长期有效。 */
+static uint8_t g_font_default_buf[900 * 1024];
+static uint8_t g_font_cjk_buf[1100 * 1024];
+
+static int font_load_file(const char *path, uint8_t *buf, uint32_t cap,
+                          const char *name)
+{
+    extern int ext2_64_read_file(const char *path, uint8_t *buffer, uint32_t max_size);
+    int n = ext2_64_read_file(path, buf, cap);
+    if (n <= 0) {
+        serial_puts(0x3F8, "[GFX-FONT] missing ");
+        serial_puts(0x3F8, path);
+        serial_puts(0x3F8, "\n");
+        return -1;
+    }
+    int idx = font_load_builtin(buf, (uint32_t)n, name);
+    if (idx >= 0) {
+        serial_puts(0x3F8, "[GFX-FONT] loaded ");
+        serial_puts(0x3F8, path);
+        serial_puts(0x3F8, "\n");
+    }
+    return idx;
+}
+
 /* 加载默认字体配置 */
 void font_load_default_config(void)
 {
@@ -974,14 +995,14 @@ void font_load_default_config(void)
 
     int loaded = 0;
 
-    /* V7.34: 优先加载内置字体（确保启动即可用，不依赖文件系统） */
-    if (font_load_builtin(default_font_data, default_font_size, "Default (Built-in)") >= 0) {
+    /* P2: 优先从 rootfs 加载；无盘启动时退回 8x16 点阵。 */
+    if (font_load_file("/fonts/DejaVuSans.ttf", g_font_default_buf,
+                       sizeof(g_font_default_buf), "DejaVu Sans") >= 0) {
         loaded++;
-        serial_puts(0x3F8, "[GFX-FONT] loaded built-in Default font\n");
     }
-    if (font_load_builtin(cjk_font_data_data, cjk_font_data_size, "CJK (Built-in)") >= 0) {
+    if (font_load_file("/fonts/NotoSansCJK-Subset.ttf", g_font_cjk_buf,
+                       sizeof(g_font_cjk_buf), "CJK (Noto subset)") >= 0) {
         loaded++;
-        serial_puts(0x3F8, "[GFX-FONT] loaded built-in CJK font\n");
     }
 
     /* 然后尝试从文件系统加载字体（可替换内置字体） */

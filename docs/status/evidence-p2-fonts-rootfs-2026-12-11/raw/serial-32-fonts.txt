@@ -1,0 +1,1400 @@
+T0=FF851444 D0=E8535643
+[SERIAL] COM1 16550 UART ready (115200 8N1)
+[EARLY] tbl0=0xFF851424 ver=0x83202444
+[DEGRADE] init: mode=GRAPHICAL
+[VGAREG] misc=0x00000067
+[VGAREG] seq:0x000000030x000000000x000000030x000000000x00000002
+[VGAREG] crtc:0x0000005F0x0000004F0x000000500x000000820x000000550x000000810x000000BF0x0000001F0x000000000x0000004F0x0000000D0x0000000E0x000000000x000000000x000000000x000000500x0000009C0x0000008E0x0000008F0x000000280x0000001F0x000000960x000000B90x000000A30x000000FF
+[VGAREG] gc:0x000000000x000000000x000000000x000000000x000000000x000000100x0000000E0x0000000F0x000000FF
+[MB-DBG] magic=0x0x2BADB002 info=0x0x00009500 flags=0x0x0000024F mem_upper=0x0003FB80 mmap_addr=0x0x00009000 mmap_len=0x00000090
+[MB-DBG] mmap_count=0x00000006
+[MB-DBG] region 0x00000000: base=0x0x00000000 len=0x0x0009FC00 type=0x00000001
+[MB-DBG] region 0x00000001: base=0x0x0009FC00 len=0x0x00000400 type=0x00000002
+[MB-DBG] region 0x00000002: base=0x0x000F0000 len=0x0x00010000 type=0x00000002
+[MB-DBG] region 0x00000003: base=0x0x00100000 len=0x0x0FEE0000 type=0x00000001
+[MB-DBG] region 0x00000004: base=0x0x0FFE0000 len=0x0x00020000 type=0x00000002
+[MB-DBG] region 0x00000005: base=0x0xFFFC0000 len=0x0x00040000 type=0x00000002
+[MB-VBE] no framebuffer info, fallback VGA
+[CPU] 64-bit support: NO
+[BOOT] compat level low, disabling boot splash
+[DBG]after-cpu t0=0x001235F0 t1=0x001236C0 t3=0x00123CC0
+[DBG]after-mm-init t0=0x001235F0 t1=0x001236C0 t3=0x00123CC0
+[MEM-DBG] mem_kb=0x0003FDFF kern_end=0x0x04DF4000 heap_base=0x0x04DF4000 heap_size=0x03000000 heap_end=0x0x07DF4000
+[BUDDY] single-backend total_pages=0x0000FF7F free_pages=0x0000818B
+[BUDDY] selftest: start
+[BUDDY] test1 alloc 1 page: PASS (addr=0x07DF4000)
+[BUDDY] test2 alloc 4 pages: PASS (addr=0x07DF8000)
+[BUDDY] test3 alloc 16 pages: PASS (addr=0x07E00000)
+[BUDDY] test4 alloc after free: PASS (addr=0x07DF4000)
+[BUDDY] test5 alloc 64 pages: PASS (addr=0x07E00000)
+[BUDDY] test6 pmm/buddy disjoint: PASS (pmm16=0x07E00000 b4=0x07E10000)
+[BUDDY] test7 realloc after pmm free: PASS (b4b=0x07E00000)
+[BUDDY] selftest: done (pass=0x00000007, fail=0x00000000)
+[PAGING] CPU supports PAE (64GB max)
+[PAGING] PAE detected, legacy paging active
+[PAGING] starting integrity check...
+[PAGING] integrity check done, fixed=0x00000000
+[PAGING] registered 0x00000041 page table pages
+[DBG]after-paging t0=0x001235F0 t1=0x001236C0 t3=0x00123CC0
+[GFX] LFB phys=0x0xFD000000
+[GFX] LFB mapped after paging_enable
+[GFX32] boot-mode LFB mapped
+[VMA] selftest: start
+[VMA] test1 create space: PASS
+[VMA] test2 map single: PASS
+[VMA] test3 map non-overlap: PASS
+[VMA] test4 VMA merge: PASS
+[VMA] test5 find VMA: PASS
+[VMA] test6 access check (rw): PASS
+[VMA] test7 access denied: PASS
+[VMA] test8 unmap full: PASS
+[VMA] test9 stats: PASS
+[VMA] test10 destroy space: PASS (no crash)
+[VMA] selftest: done (pass=0x0000000A, fail=0x00000000)
+[ZRAM] selftest: start
+[ZRAM] test1 compress zero page: PASS (size=0x00000016)
+[ZRAM] test2 decompress zero page: PASS
+[ZRAM] test3 random data compress/decompress: PASS (ratio=0x00000037%)
+[ZRAM] test4 pattern compress: PASS (size=0x00000021, ratio=0x00000000%)
+[ZRAM] test5 store/load page: PASS
+[ZRAM] test6 stats: PASS (compressed_pages=0x00000001, original_bytes=0x00001000, compressed_bytes=0x00000021)
+[ZRAM] test7 free page: PASS
+[ZRAM] selftest: done (pass=0x00000007, fail=0x00000000)
+[RTL8139] device not found
+[e1000] found at PCI 0x00000000:0x00000003
+[e1000] mmio=0x0xFEB80000 irq=0x0000000B
+[e1000] MAC: 0x00000052:0x00000054:0x00000000:0x00000012:0x00000034:0x00000056
+[e1000] link up
+[e1000] initialization complete
+[e1000-diag] === after-init ===
+[e1000-diag] PCI_CMD=0x00000107 MASTER=0x00000001 RDBAL=0x07E43000 RDBAH=0x00000000 TDBAL=0x07E60000 TDBAH=0x00000000 RCTL=0x0400831A STATUS=0x80080783 RDH=0x00000000 RDT=0x0000001F RDLEN=0x00000200 rx_cur=0x00000000
+[e1000-diag] MMC PRC=0x00000000 MPTC=0x00000000 MPC=0x00000000 RFC=0x00000000 ROC=0x00000000 RUC=0x00000000 RLEC=0x00000000 CRCERR=0x00000000
+[e1000-diag] desc[0x00000000] status=0x00000000 err=0x00000000 len=0x00000000 addr=0x07E50000
+[e1000-diag] desc[0x00000001] status=0x00000000 err=0x00000000 len=0x00000000 addr=0x07E50800
+[e1000-diag] desc[0x00000002] status=0x00000000 err=0x00000000 len=0x00000000 addr=0x07E51000
+[e1000-diag] desc[0x00000003] status=0x00000000 err=0x00000000 len=0x00000000 addr=0x07E51800
+[e1000-diag] desc[0x00000004] status=0x00000000 err=0x00000000 len=0x00000000 addr=0x07E52000
+[e1000-diag] desc[0x00000005] status=0x00000000 err=0x00000000 len=0x00000000 addr=0x07E52800
+[e1000-diag] desc[0x00000006] status=0x00000000 err=0x00000000 len=0x00000000 addr=0x07E53000
+[e1000-diag] desc[0x00000007] status=0x00000000 err=0x00000000 len=0x00000000 addr=0x07E53800
+[IP] initialized, IP=192.168.1.100
+[UDP] initialized
+[DBG]after-mm t0=0x001235F0 t1=0x001236C0 t3=0x00123CC0
+[SWAP] init OK (8MB)
+[HUGETLB] selftest: start
+[HUGETLB] test1 CPU PSE support: PASS
+[HUGETLB] test2 alloc 4MB: PASS (phys=0x0x08800000)
+[HUGETLB] test3 alloc 2MB after 4MB free: PASS (phys=0x0x08800000)
+[HUGETLB] test4 stats update: PASS (2m=0x00000001, 4m=0, alloc_4m=1)
+[HUGETLB] test5 free 2MB: PASS
+[HUGETLB] test6 4MB already freed: PASS
+[HUGETLB] test7 realloc 4MB after free: PASS (phys=0x0x08800000)
+[HUGETLB] selftest: done (pass=0x00000007, fail=0x00000000)
+[PAE] detect: supported, tables not built
+[DBG]after-sched t0=0x001235F0 t1=0x001236C0 t3=0x00123CC0
+[DBG]after-proc t0=0x001235F0 t1=0x001236C0 t3=0x00123CC0
+[DBG]after-ipc t0=0x001235F0 t1=0x001236C0 t3=0x00123CC0
+[VRAM] selftest: start
+[VRAM] test1 init: PASS (total=96KB)
+[VRAM] test2 alloc 4KB: PASS (addr=0x0x000A0000)
+[VRAM] test3 alloc 16KB: PASS (addr=0x0x000A1000)
+[VRAM] test4 stats update: PASS (used=20KB, free=76KB)
+[VRAM] test5 free 4KB: PASS (used=16KB)
+[VRAM] test6 realloc after free: PASS (addr=0x0x000A0000)
+[VRAM] test7 alloc 64K-aligned: PASS (addr=0x0x00E00000)
+[VRAM] selftest: done (pass=0x00000007, fail=0x00000000)
+[IOSCHED] selftest: start
+[IOSCHED] test1 init: PASS
+[IOSCHED] test2 submit: PASS
+[IOSCHED] test3 merge adjacent: PASS (merged=0x00000001, count=0x00000002)
+[IOSCHED] test4 LBA sort: PASS
+[IOSCHED] test5 no merge non-adjacent: PASS
+[IOSCHED] test6 no merge diff-type: PASS
+[IOSCHED] selftest: done (pass=0x00000006, fail=0x00000000)
+[JOURNAL] selftest: start
+[JOURNAL] test1 init: PASS
+[JOURNAL] test2 start transaction: PASS
+[JOURNAL] test3 write entry: PASS (pending=1)
+[JOURNAL] test4 write multiple: PASS (pending=3)
+[JOURNAL] test5 commit: PASS (committed=3)
+[JOURNAL] test6 abort/rollback: PASS
+[JOURNAL] test7 replay/recover: PASS (committed=5)
+[JOURNAL] selftest: done (pass=0x00000007, fail=0x00000000)
+[CRYPTO] selftest: start
+[CRYPTO] all modules initialized
+[CRYPTO] test1 XTEA single block: PASS
+[CRYPTO] test2 ECB encrypt/decrypt: PASS
+[CRYPTO] test3 ECB cipher differs: PASS
+[CRYPTO] test4 XTS encrypt/decrypt: PASS
+[CRYPTO] test5 XTS different sector: PASS
+[CRYPTO] test6 page encrypt/decrypt: PASS
+[CRYPTO] test7 key generation deterministic: PASS
+[CRYPTO] selftest: done (pass=0x00000007, fail=0x00000000)
+[KHEAP-BIG] size=0x00100000 caller=0x001581C2
+[SNAPSHOT] selftest: start
+[SNAPSHOT] test1 init: PASS
+[SNAPSHOT] test2 create snapshot: PASS (id=0x00000001)
+[SNAPSHOT] test3 COW: PASS (block_count=1)
+[SNAPSHOT] test4 restore block: PASS
+[SNAPSHOT] test5 duplicate COW dedup: PASS
+[SNAPSHOT] test6 freeze: PASS
+[SNAPSHOT] test7 delete: PASS
+[SNAPSHOT] selftest: done (pass=0x00000007, fail=0x00000000)
+[UMEM] selftest: start
+[UMEM] test1 init: PASS
+[UMEM] test2 alloc normal: PASS
+[UMEM] test3 alloc vram: PASS
+[UMEM] test4 migrate normal->vram: PASS
+[UMEM] test5 realloc: PASS (size=2048)
+[UMEM] test6 free: PASS (alloc=0x00000003, free=0x00000003)
+[UMEM] test7 stats: PASS
+[UMEM] selftest: done (pass=0x00000007, fail=0x00000000)
+[TRANSCOMP] selftest: start
+[TRANSCOMP] test1 init: PASS
+[TRANSCOMP] test2 zero block write/read: PASS
+[TRANSCOMP] test3 pattern block write/read: PASS
+[TRANSCOMP] test4 random block write/read: PASS
+[TRANSCOMP] test5 overwrite: PASS
+[TRANSCOMP] test6 discard: PASS
+[TRANSCOMP] test7 stats: PASS (compress=0x00000003, ratio=0x00000000%)
+[TRANSCOMP] selftest: done (pass=0x00000007, fail=0x00000000)
+[KHEAP-BIG] size=0x00400000 caller=0x00149525
+[VVRAM] selftest: start
+[VVRAM] test1 init: PASS (regions=0x00000003, virtual=0x00001000KB)
+[VVRAM] test2 alloc 4KB: PASS (handle=0x00000000)
+[VVRAM] test3 write/read: PASS
+[VVRAM] test4 partial read: PASS
+[VVRAM] test5 multi alloc: PASS (64KB+256KB)
+[VVRAM] test6 free all: PASS (virtual_used=0)
+[VVRAM] test7 info: PASS (gpu=1, regions=0x00000003, virtual=0x00001000KB)
+[VVRAM] selftest: done (pass=0x00000007, fail=0x00000000)
+[GFX-TEST] legacy gfx_selftest disabled (using pluggable gfx subsystem)
+[BD-VBE] dispi id=0x0x0000B0C5
+[BD-VBE] mode set: 0x00000780x0x00000438@0x00000020bpp
+[BD-VBE] enable readback=0x0x00000041
+[BD-VBE] pci 0:2.0 bar0=0x0xFD000000
+[BD-VBE] linear framebuffer ready
+[BD-VBE] bd_fb_phys=0x0xFD000000
+[GFX] framebuffer -> draw target (double-buffer)
+[GFX] gfx_pitch=0x00001E00
+[GFX] LFB mapped (after dispi init)
+[GFX-VBE] sync: 0x00000780x0x00000438@0x00000020bpp pitch=0x00001E00
+[GFX] true-color mode applied: 0x00000780x0x00000438@32bpp fb=0x0xFD000000
+[GFX] registered backend: VGA Text
+[GFX] registered backend: UEFI GOP
+[GFX] registered backend: virtio-gpu
+[GFX-VIRTIO] backend registered
+[GFX] registered backend: VBE
+[GFX-VBE] backend registered
+[GFX] probing backends...
+[GFX-VIRTIO] initializing virtio-gpu backend...
+[GFX-VIRTIO] probing for virtio-gpu device...
+[GFX-VIRTIO] no virtio-gpu device found
+[GFX] backend virtio-gpu init failed, trying next
+[GFX-GOP] initializing GOP backend...
+[GFX-GOP] no GOP protocol from firmware (BIOS boot), refuse
+[GFX] backend UEFI GOP init failed, trying next
+[GFX-VBE] initializing VBE backend...
+[GFX-VBE] detected from boot params: 0x00000780x0x00000438@0x00000020bpp
+[GFX-VBE] backend initialized (0x00000780x0x00000438@0x00000020bpp, pitch=0x00001E00)
+[GFX] selected backend: VBE
+[GFX-TEST] starting graphics subsystem selftest...
+[GFX-TEST] test1 VGA early text: PASS
+[GFX-TEST] test2 register VGA backend: PASS
+[GFX-TEST] test3 register GOP backend: PASS
+[GFX] probing backends...
+[GFX-VIRTIO] initializing virtio-gpu backend...
+[GFX-VIRTIO] probing for virtio-gpu device...
+[GFX-VIRTIO] no virtio-gpu device found
+[GFX] backend virtio-gpu init failed, trying next
+[GFX-GOP] initializing GOP backend...
+[GFX-GOP] no GOP protocol from firmware (BIOS boot), refuse
+[GFX] backend UEFI GOP init failed, trying next
+[GFX] selected backend: VBE
+[GFX-TEST] test4 probe backend: PASS (type=0x00000002)
+[GFX] vram partition 0x00000000 size=0x00100000
+[GFX] vram partition 0x00000001 size=0x00080000
+[GFX-TEST] test5 set vram partitions: PASS
+[GFX-TEST] test6 vram info: partitions=0x00000002, size[0]=0x00100000
+[GFX] initializing graphics subsystem...
+[GFX] probing backends...
+[GFX-VIRTIO] initializing virtio-gpu backend...
+[GFX-VIRTIO] probing for virtio-gpu device...
+[GFX-VIRTIO] no virtio-gpu device found
+[GFX] backend virtio-gpu init failed, trying next
+[GFX-GOP] initializing GOP backend...
+[GFX-GOP] no GOP protocol from firmware (BIOS boot), refuse
+[GFX] backend UEFI GOP init failed, trying next
+[GFX] selected backend: VBE
+[GFX] vram allocator init: 0x00200000 bytes at 0x0xFD300000
+[GFX] graphics subsystem initialized
+[GFX-TEST] test7 gfx_init: PASS
+[GFX-TEST] test8 unified API drawing: PASS
+[GFX-TEST] test9 advanced drawing: PASS
+[GFX-TEST] test10 mode: 0x00000400x0x00000300@0x00000020bpp
+[GFX-TEST] test10 clear screen: PASS
+[GFX-TEST] selftest done (pass=0x0000000A, fail=0x00000000)
+[GFX-FONT] font manager initialized
+[GFX-FONT] default: antialiased 16px
+[TTF] TrueType font parser initialized
+[TTF] Note: load font data with tt_font_load()
+0x37e0x800[FONT32] TrueType loaded
+[BLK-MQ] selftest: start
+[BLK-MQ] test1 init: PASS (sw=4, hw=2)
+[BLK-MQ] test2 submit read: PASS (id=0x00000001)
+[BLK-MQ] test3 submit write: PASS (id=0x00000002)
+[BLK-MQ] test4 request merge: PASS (merges=0x00000001)
+[BLK-MQ] test5 dispatch: PASS (dispatched=0x00000002)
+[BLK-MQ] test6 complete: PASS (completed=0x00000002)
+[BLK-MQ] test7 poll: PASS (polled=0x00000002)
+[BLK-MQ] selftest: done (pass=0x00000007, fail=0x00000000)
+[VRAM-VIRT] selftest: start
+[VRAM-VIRT] test1 init: PASS (physical=0x00000040KB)
+[VRAM-VIRT] test2 create ctx: PASS (id=0x00000001)
+[VRAM-VIRT] test3 map 4KB: PASS
+[VRAM-VIRT] test4 virt2phys: PASS (paddr=0x0x000A0064)
+[VRAM-VIRT] test5 switch ctx: PASS
+[VRAM-VIRT] test6 page fault: PASS (faults=0x00000001)
+[VRAM-VIRT] test7 destroy ctx: PASS (contexts=0)
+[VRAM-VIRT] selftest: done (pass=0x00000007, fail=0x00000000)
+[TASKMGR] selftest: start
+[TASKMGR] test1 init: PASS
+[TASKMGR] test2 cpu usage: PASS (cpu=0x00000000 pct)
+[TASKMGR] test3 mem info: PASS (total=0x0000003FKB)
+[TASKMGR] test4 proc stats: PASS (total=0x00000000, running=0x00000000)
+[TASKMGR] test5 state str: PASS
+[TASKMGR] selftest: done (pass=0x00000005, fail=0x00000000)
+[DMA] selftest: start
+[DMA] test1 alloc 4KB buffer: PASS (phys=0x0x08806000)
+[DMA] test2 alloc 16KB buffer: PASS (phys=0x0x08808000)
+[DMA] test3 get phys: PASS (phys=0x0x08806000)
+[DMA] test4 stats update: PASS (buffers=2)
+[DMA] test5 free 4KB buffer: PASS
+[DMA] test6 realloc after free: PASS (phys=0x0x08806000)
+[DMA] test7 alloc 64KB buffer: PASS (phys=0x0x08810000)
+[DMA] selftest: done (pass=0x00000007, fail=0x00000000)
+[DBG]after-drv t0=0x001235F0 t1=0x001236C0 t3=0x00123CC0
+[DBG]after-syscall-init t0=0x001235F0 t1=0x001236C0 t3=0x00123CC0
+[M1] after newline
+[M2] after banner
+[M3] after setcolor
+[M4] before handler
+[KEYBD32] PS/2 keyboard init done (IRQ1, 8042)
+
+[INITRD] base=0x002F59DD size=0x00055308 head=0x55504548 tail=0x00000000
+[LIVE] initrd done
+[RTC] irq8 handler registered
+[LIVE] rtc done
+[SERIAL] COM1 16550 UART ready (115200 8N1)
+[LIVE] splash done
+[DBG] before VFS init
+[DBG] after vga_puts VFS
+[DBG] before klog_capture_boot
+[DBG] after klog_capture_boot
+[DBG] before compat_init
+[DBG] before hepu_init_sequence
+
+=== Hepu OS unified init sequence ===
+
+[INIT] phase:  cores subsystem 
+===  cores subsystem  ===
+[DEVFS] rocfg selftest: HEPU VFS CONTRACT v1: /dev/rocfg read-only device
+
+[INIT] phase done:  cores subsystem 
+ init 0x00000007 module
+
+[INIT] phase:  HW driver 
+===  HW driver  ===
+[KHEAP-BIG] size=0x0001F400 caller=0x0013DCA4
+[KHEAP-BIG] size=0x0001F400 caller=0x0013A813
+[COMP] fb=0x053214F0 next=0x053408F0
+[INIT] phase done:  HW driver 
+ init 0x0000000C module
+
+[INIT] phase:  fs 
+===  fs  ===
+[IDE] drive found: QEMU HARDDISK       
+[IDE-DMA] hyper leaf ebx=0x0x54474354 edx=0x0x47435447 ecx=0x0x43544743
+[IDE-DMA] QEMU TCG, DMA disabled, PIO only
+[SWAP] auto-detecting disk swap...
+[SWAP] no disk swap partition found, using memory swap
+[IDE] selftest: read LBA0 OK, first bytes: fa 31 c0 8e d8 8e c0 8e 
+[IDE] selftest: MBR valid, partitions:
+  #0 type=0xee lba=000001 sectors=655359
+  #1 type=0x83 lba=122880 sectors=204800
+[IDE] selftest: write+readback last-sector PASS
+[FS] ext2 filesystem found on IDE drive 0x00000000 partition LBA=0x0001E000
+[FS] page cache initialized (4096 pages, LRU)
+[EXT2] selftest: mounted (ext2 fs on IDE disk)
+[EXT2] read /hello.txt FAIL
+[EXT2] write+readback /test_hepu.txt PASS
+[EXT2] mkdir /docs PASS
+[EXT2] create /docs/note.txt PASS
+[EXT2] nested write+readback PASS
+[EXT2] unlink tmp PASS
+[EXT2] rename a->b PASS
+[EXT2] bigfile(512KB,dbl-indirect) write+readback PASS
+[EXT2] selftest: synced back to IDE disk
+[EXT2] auto-fsck: running
+[EXT2] auto-fsck: OK
+[EXT2] selftest done
+[SEC32] user_access contract PASS limit=0xBFFFFFFF
+[INIT] phase done:  fs 
+ init 0x00000012 module
+
+[INIT] phase:  net proto 
+===  net proto  ===
+[ETH] Ethernet driver init
+[ETH] eth0 MAC: 00:1A:36:5D:A7:C9
+[DHCP] client init done
+[TLS-CLIENT] initialized (TLS 1.2)
+[TCP] init
+[NET-TEST] === Network Self-Test ===
+[NET-TEST] diag tick=0 if=0(interrupts OFF)
+[NET-TEST] Starting DHCP...
+[IP] packet sent
+[UDP] packet sent
+[IP] UDP packet received
+[UDP] packet received
+[IP] packet sent
+[UDP] packet sent
+[IP] UDP packet received
+[UDP] packet received
+[IP] config updated
+[NET-TEST] DHCP started
+[NET-TEST] Polling network packets...
+[NET-TEST] Sending ICMP echo to 8.8.8.8...
+[e1000-diag] === after-dhcp-poll ===
+[e1000-diag] PCI_CMD=0x00080107 MASTER=0x00000001 RDBAL=0x07E43000 RDBAH=0x00000000 TDBAL=0x07E60000 TDBAH=0x00000000 RCTL=0x0400831A STATUS=0x80080783 RDH=0x00000002 RDT=0x00000001 RDLEN=0x00000200 rx_cur=0x00000002
+[e1000-diag] MMC PRC=0x00000000 MPTC=0x00000000 MPC=0x00000000 RFC=0x00000000 ROC=0x00000000 RUC=0x00000000 RLEC=0x00000000 CRCERR=0x00000000
+[e1000-diag] desc[0x00000000] status=0x00000000 err=0x00000000 len=0x0000013C addr=0x07E50000
+[e1000-diag] desc[0x00000001] status=0x00000000 err=0x00000000 len=0x0000013C addr=0x07E50800
+[e1000-diag] desc[0x00000002] status=0x00000000 err=0x00000000 len=0x00000000 addr=0x07E51000
+[e1000-diag] desc[0x00000003] status=0x00000000 err=0x00000000 len=0x00000000 addr=0x07E51800
+[e1000-diag] desc[0x00000004] status=0x00000000 err=0x00000000 len=0x00000000 addr=0x07E52000
+[e1000-diag] desc[0x00000005] status=0x00000000 err=0x00000000 len=0x00000000 addr=0x07E52800
+[e1000-diag] desc[0x00000006] status=0x00000000 err=0x00000000 len=0x00000000 addr=0x07E53000
+[e1000-diag] desc[0x00000007] status=0x00000000 err=0x00000000 len=0x00000000 addr=0x07E53800
+[NET-TEST] === Self-Test Complete ===
+[INIT] phase done:  net proto 
+ init 0x00000015 module
+
+[INIT] phase:  security encryption 
+===  security encryption  ===
+[SEC] MAC init done, domains=7 types=9 rules=12
+[SEC] sec_init done
+[SEC-AUDIT] DENY s=untrusted_app t=app_data_t: access denied
+[SEC-AUDIT] DENY s=untrusted_app t=system_t: access denied
+[SEC-AUDIT] DENY s=untrusted_app t=private_t: access denied
+[SEC-AUDIT] ALLOW(permissive) s=untrusted_app t=app_data_t: would be denied
+[SEC-AUDIT] DENY s=untrusted_app t=system_t: access denied
+[SEC-AUDIT] PERM-DENY s=browser_app t=browser_data_t: storage
+[SEC-AUDIT] DENY s=browser_app t=calc_data_t: access denied
+[SEC-AUDIT] DENY s=browser_app t=system_t: access denied
+[SEC-AUDIT] PERM-DENY s=browser_app t=contact_t: contacts
+[SEC-SELFTEST] MAC: 16/16 PASS
+[SEC] sec_selftest done
+[SEC] x509_init done
+[SEC] csprng_init done
+[SEC] ecdhe_init done
+[SEC] crypto libs done
+[SEC] aes+secure_boot done
+[PERM] seeded /data/contacts/contacts.txt
+[PERM] seeded /data/sms/sms.txt
+[PERM] seeded /data/phone/calls.txt
+[PERM] seeded /data/photos/photos.txt
+[PERM] seeded /data/browser/bookmarks.txt
+[PERM] seeded /data/music/favorites.txt
+[PERM] seeded /data/clock/alarms.txt
+[PERM] sms_seed_welcome skipped (BIOS debug)
+[PERM] permission_manager_init returning...
+[SEC] permission_manager_init done
+[INIT] calling prm_selftest...
+[PRM-SELFTEST] disk persistence test skipped (BIOS compat)
+[PERM-SELFTEST] 8/8 PASS
+[INIT] prm_selftest done
+[INIT] privacy_compute_init done, calling security2_init...
+[INIT] security2_init done
+[INIT] phase done:  security encryption 
+ init 0x0000000D module
+
+[INIT] phase:  system service 
+===  system service  ===
+[SETTINGS] font size applied: 0x00000024px (setting=0x00000032)
+[GFX-FONT] loading default font config...
+[HP32-FS] /fonts/DejaVuSans.ttf dir=/fonts n=0x000B8D54
+[GFX-FONT] registered font: DejaVu Sans (0x000B8D54 bytes)
+[TTF] loading font, tables=0x00000014
+[TTF] font loaded: 0x00000800 units/em, 0x0000186D glyphs, ascent=0x0000076D descent=0xFFFFFE1D
+[GFX-FONT] selected font: DejaVu Sans
+[GFX-FONT] loaded /fonts/DejaVuSans.ttf
+[HP32-FS] /fonts/NotoSansCJK-Subset.ttf dir=/fonts n=0x0004437C
+[GFX-FONT] registered font: CJK (Noto subset) (0x0004437C bytes)
+[GFX-FONT] loaded /fonts/NotoSansCJK-Subset.ttf
+[GFX-FONT] loaded 0x00000002 font(s) from config
+[INIT] phase done:  system service 
+ init 0x00000016 module
+
+[INIT] phase:  app framework 
+===  app framework  ===
+[APPS] starting app framework (72 modules)...
+[APPS] 1/7: core framework done
+[APPS-DEBUG] about to call notification_init
+[NOTIF] init (minimal BIOS version)
+[NOTIF] init done
+[APPS] notification_init done
+[APPS] windowsystem_init done
+[SHARE] init done
+[ACCOUNT] init done
+[SUI] init done
+[AUTH32] no account.conf (passwordless boot)
+[APPS] systemui_init done
+[APPS] 2/7: webengine/ai/media...
+[APPS] 3/7: bt/usb/gfx/camera...
+[GFX] adopting boot VBE mode
+[GFX-INIT] vbe_fb=0xfd000000 w=1920 h=1080 bpp=32
+[GFX-INIT] mode=1920x1080@32bpp pitch=7680 need=8100KB max=8100KB
+[GFX-MAP] mapping GOP framebuffer
+[GFX-MAP] GOP framebuffer mapped
+[FLIP] fb=0xfd000000 bpp=32 pitch=7680 src_pitch=7680 w=1920 h=1080
+[APPS] 4/7: kernel/drivers/userland...
+[APPS] 5/7: apps (file/camera/browser...)
+[APPS] file_manager_init...
+[APPS] camera_app_init...
+[CAMERA] init (minimal BIOS version)
+[CAMERA] init done
+[APPS] gallery_init...
+[APPS] browser_init...
+[APPS] app_store_init...
+[APPS] system_tools_init...
+[APPS] music_player_init...
+[APPS] video_player_init...
+[APPS] photo_editor_init...
+[APPS] voice_recorder_init...
+[APPS] audio_effects_init...
+[APPS] hug_sdk_init...
+[APPS] hug_template_init...
+[APPS] hug_debugger_init...
+[APPS] hug_depman_init...
+[APPS] apk_parser_init...
+[APPS] 5.5/7: compat/android...
+[APPS] 6/7: pre-desktop done, calling elastic_desktop_init...
+[DESKTOP] elastic free desktop init done
+ free mode: on, pages: 0x00000001, items: 0x0000000B
+[APPS] 7/7: elastic_desktop_init done!
+[GFX] fb after-desktop-init nonzero=0x00003EC2 blk=0x00004042/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000/0x00004000
+[MMAP] phys=0x00100000 virt=0x60000000 len=0x00001000
+[MMAP] phys=0xfd000000 virt=0x60001000 len=0x00001000
+[FB] owner acquired by pid, kernel present paused
+[FB] owner released, kernel present resumed
+[MMAP] phys=0xfd000000 virt=0x60002000 len=0x00001000
+[FB] owner acquired by pid, kernel present paused
+[FB] owner released, kernel present resumed
+[FBOWN] 2nd acquire=-EBUSY ok, release clears owner ok, re-acquire after release ok
+[MMAPTEST] phys->virt ok, read=0x1badb002
+[EDESKTOP] desk_start on 32-bit
+[HP32-FS] /etc/hepushell/config.hsqml dir=/etc/hepushell n=0x000003FE
+[HP32-FS] /etc/hepushell/config.hsqml dir=/etc/hepushell n=0x000005C4
+[MOUSE32] init done x=160 y=100
+[HP32-FS] /etc/hepushell/config.hsqml dir=/etc/hepushell n=0x000005C4
+[HP32-FS] /display.conf dir=/ n=0xFFFFFFFF
+[SCALE] edid dpi=0x00000000 -> 0x00000064%
+[SCALE] pct=0x00000064 bar_h=0x00000020 island=0x00000078 accent=0x00C9A96E theme=0x00000000
+0x0[FONT32] OpenMono Nerd not found, terminal uses UI font
+[LOCK] boot lock disabled (32-bit no password)
+[KHEAP-AUDIT] after-hpdesk-init start=0x04DF4000 end=0x07DF4000 used=0x0054D930
+  node[0x00000000] addr=0x04DF4000 size=0x00001000 used=0x00000001 next=0x04DF5018
+  node[0x00000001] addr=0x04DF5018 size=0x00100000 used=0x00000001 next=0x04EF5030
+  node[0x00000002] addr=0x04EF5030 size=0x00001000 used=0x00000001 next=0x04EF6048
+  node[0x00000003] addr=0x04EF6048 size=0x00400000 used=0x00000001 next=0x052F6060
+  node[0x00000004] addr=0x052F6060 size=0x00003000 used=0x00000001 next=0x052F9078
+  node[0x00000005] addr=0x052F9078 size=0x00003000 used=0x00000001 next=0x052FC090
+  node[0x00000006] addr=0x052FC090 size=0x00003000 used=0x00000001 next=0x052FF0A8
+  node[0x00000007] addr=0x052FF0A8 size=0x00003000 used=0x00000001 next=0x053020C0
+  node[0x00000008] addr=0x053020C0 size=0x0001F400 used=0x00000001 next=0x053214D8
+  node[0x00000009] addr=0x053214D8 size=0x0001F400 used=0x00000001 next=0x053408F0
+  node[0x0000000A] addr=0x053408F0 size=0x00001028 used=0x00000001 next=0x05341930
+  node[0x0000000B] addr=0x05341930 size=0x02AB26B8 used=0x00000000 next=0x00000000
+[KHEAP-AUDIT] nodes=0x0000000C used=0x0000000B free=0x00000001 maxfree=0x02AB26B8 lastend=0x07DF4000 bad=0x00000000
+[EDESKTOP] res=0x00000780x0x00000438 desk_start rc=0x00000000
+0x00x1[BOOT] desktop_frame1
+[KHEAP-BIG] size=0x00546000 caller=0x001D7A7C
+[HPD] wallpaper done
+[COMPAT32] degrade: blur=fill (double-buffer, gradient, aa-round now supported)
+[HPD] panels done
+[KHEAP-BIG] size=0x00094430 caller=0x001DFECA
+[KHEAP-BIG] size=0x00094430 caller=0x001DFEE1
+[KHEAP-BIG] size=0x002510B8 caller=0x001DFF43
+0x80x8[HPD] windows done
+[EDESKTOP] first frame via registry, cycles=0x000000000x46C66A7C
+[VGAREG] misc=0x00000067
+[VGAREG] seq:0x000000030x000000000x000000030x000000000x00000002
+[VGAREG] crtc:0x0000005F0x000000EF0x000000500x000000820x000000550x000000810x000000BF0x0000001D0x000000000x000000400x0000000D0x0000000E0x000000000x000000000x000000070x000000800x0000009C0x0000008E0x000000370x000000C00x0000001F0x000000960x000000B90x000000A30x000000FF
+[VGAREG] gc:0x000000000x000000000x000000000x000000000x000000000x000000500x000000070x0000000F0x000000FF
+[INIT] phase done:  app framework 
+ init 0x00000048 module
+
+[INIT] QUIC DATAGRAM + QPACK dynamic table 
+
+=== init done: total 0x000000A5 module ===
+
+[DBG] after hepu_init_sequence
+[VVRAM] auto-mount: checking MBR...
+[VVRAM] auto-mount: no storage VRAM partition (type 0xDA)
+[KTEST] === Auto-run all kunit suites ===
+[KUNIT] suite:  字符串 ops  (0x00000005 tests)
+[KUNIT] result: 0x00000005 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  count 学运算  (0x00000005 tests)
+[KUNIT] result: 0x00000005 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  bit ops  (0x00000005 tests)
+[KUNIT] result: 0x00000005 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  ring buffer region  (0x00000003 tests)
+[KUNIT] result: 0x00000003 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  哈希 table  (0x00000002 tests)
+[KUNIT] result: 0x00000002 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  链 table  (0x00000002 tests)
+[KUNIT] result: 0x00000002 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  net proto  (0x00000003 tests)
+[KUNIT] result: 0x00000003 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  encryption algo  (0x00000006 tests)
+[KUNIT] result: 0x00000006 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  net proto  (0x00000005 tests)
+[KUNIT] result: 0x00000005 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  fs  (0x00000007 tests)
+[KUNIT] result: 0x00000007 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  driver module  (0x0000000B tests)
+[KUNIT] result: 0x0000000B passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  scheduler  (0x00000009 tests)
+[KUNIT] result: 0x00000009 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  memory mgr  (0x00000009 tests)
+[KUNIT] result: 0x00000009 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite: IPC 通信  (0x0000000B tests)
+[KUNIT] result: 0x0000000B passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  irq handling  (0x0000000A tests)
+[KUNIT] result: 0x0000000A passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  syscall  (0x0000000A tests)
+[KUNIT] result: 0x0000000A passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  net proto deep  (0x0000000C tests)
+[KUNIT] result: 0x0000000C passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  encryption algo deep  (0x0000000B tests)
+[KUNIT] result: 0x0000000B passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  fs deep  (0x0000000C tests)
+[KUNIT] result: 0x0000000C passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  boot flow  (0x0000000E tests)
+[KUNIT] result: 0x0000000E passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  driver deep  (0x0000000F tests)
+[KUNIT] result: 0x0000000F passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  data struct deep  (0x0000000C tests)
+[KUNIT] result: 0x0000000C passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  algo correctness  (0x00000010 tests)
+[KUNIT] result: 0x00000010 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  concurrent & sync  (0x0000000D tests)
+[KUNIT] result: 0x0000000D passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  error handling & boundary  (0x0000000E tests)
+[KUNIT] result: 0x0000000E passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  memory security  (0x0000000C tests)
+[KUNIT] result: 0x0000000C passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  time & timer  (0x0000000D tests)
+[KUNIT] result: 0x0000000D passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  I/O  (0x0000000D tests)
+[KUNIT] result: 0x0000000D passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  config & param  (0x0000000B tests)
+[KUNIT] result: 0x0000000B passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  multilingual & i18n  (0x0000000D tests)
+[KUNIT] result: 0x0000000D passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  security & perm  (0x00000009 tests)
+[KUNIT] result: 0x00000009 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  process & thread  (0x0000000D tests)
+[KUNIT] result: 0x0000000D passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  net security deep  (0x0000000C tests)
+[KUNIT] result: 0x0000000C passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  storage & block device  (0x0000000B tests)
+[KUNIT] result: 0x0000000B passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  power mgmt  (0x0000000C tests)
+[KUNIT] result: 0x0000000C passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite: V1.02 memory side module  (0x00000009 tests)
+[KUNIT] result: 0x00000009 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite: V1.02 HAL side module  (0x00000008 tests)
+[KUNIT] result: 0x00000008 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite: stress (0x00000009 tests)
+[KUNIT] result: 0x00000009 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite: p3-security (0x00000002 tests)
+[KUNIT-ASSERT]  account configured 
+[KUNIT-FAIL] p3-security/s3_normal_user_denied
+[KUNIT] result: 0x00000001 passed, 0x00000001 failed, 0x00000000 skipped
+[KUNIT-FAIL-SUITE] p3-security failed=0x00000001
+[KTEST] suite[0x00000026] p3-security returned 0x0x00000001
+[KUNIT] suite: event-log (0x00000006 tests)
+[KUNIT] result: 0x00000006 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  system admin commands  (0x00000007 tests)
+[KUNIT] result: 0x00000007 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite: system-manager (0x00000006 tests)
+[KUNIT] result: 0x00000006 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  syscall deep  (0x00000032 tests)
+[KUNIT] result: 0x00000032 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  memory deep  (0x00000019 tests)
+[KUNIT] result: 0x00000019 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  user scenario  (0x00000010 tests)
+[KUNIT] result: 0x00000010 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  recovery  (0x0000000D tests)
+[KUNIT] result: 0x0000000D passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  perf benchmark  (0x0000000A tests)
+[KUNIT] result: 0x0000000A passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  integration  (0x0000000E tests)
+[KUNIT] result: 0x0000000E passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  security E2E  (0x0000000F tests)
+[KUNIT] result: 0x0000000F passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  compatibility  (0x0000000D tests)
+[KUNIT] result: 0x0000000D passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  stress E2E  (0x00000009 tests)
+[KUNIT] result: 0x00000009 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  filesystem E2E  (0x0000000D tests)
+[KUNIT] result: 0x0000000D passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  network E2E  (0x00000012 tests)
+[KUNIT] result: 0x00000012 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  driver E2E  (0x00000012 tests)
+[KUNIT] result: 0x00000012 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  graphics  (0x00000014 tests)
+[KUNIT] result: 0x00000014 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] suite:  performance  (0x0000000C tests)
+[KUNIT] result: 0x0000000C passed, 0x00000000 failed, 0x00000000 skipped
+[KTEST] RESULT: FAIL
+[KLOG] save-to-disk: calling writefile
+[KLOG] save-to-disk: writefile returned
+[EVENT] saved to /hepu_events.log
+[USB] subsystem init done
+[MOUSE32] init done x=160 y=100
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[UPROC] exec-static name=init rc=1
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[UPROC] exec-static name=procb rc=2
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x001016AB cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x40010000 ss=0x0x00000023
+  [user init] Hello! Running in ring 3
+  [user init] alive(tick), preemptive sched works
+  [proc-B] user-mode process running, preemptive sched works
+[MAC] AUTOLOAD: NO RULES
+[SHELL] main started
+[DEBUG] before fork-test at start
+[AUTO] fork-test start
+[UPROC] exec path=fork-test rc=-2
+[RUN] fork-test -> rc=0xFFFFFFFE
+[AUTO] fork-test done
+[DEBUG] after fork-test at start
+[AUTO] linuxhello start
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x00000003 pdir=0x0C511000 entry=0x08049000 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x08048000 frame=0x0C513000 phys=0x0C513000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x08049000 frame=0x0C514000 phys=0x0C514000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=linuxhello
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x08049000 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+Hello from Linux ELF on HEPU!
+[UPROC] exec path=linuxhello rc=3
+[RUN] linuxhello -> rc=0x00000003
+[AUTO] linuxhello done
+[AUTO] linuxc start
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x00000004 pdir=0x0C515000 entry=0x0804917F usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x08048000 frame=0x0C517000 phys=0x0C517000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x08049000 frame=0x0C518000 phys=0x0C518000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x0804A000 frame=0x0C519000 phys=0x0C519000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x0804C000 frame=0x0C51A000 phys=0x0C51A000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=linuxc
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x0804917F cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+LinuxC on HEPU: pid=0x00000004
+LinuxC: open /data/t.txt -> 0xFFFFFFFE
+LinuxC: open /system/x -> 0xFFFFFFFF
+LinuxC: done, exit
+[UPROC] exec path=linuxc rc=4
+[RUN] linuxc -> rc=0x00000004
+[AUTO] linuxc done
+[AUTO] linuxbrk start
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x00000005 pdir=0x0C51B000 entry=0x08049135 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x08048000 frame=0x0C51D000 phys=0x0C51D000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x08049000 frame=0x0C51E000 phys=0x0C51E000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x0804A000 frame=0x0C51F000 phys=0x0C51F000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x0804C000 frame=0x0C520000 phys=0x0C520000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=linuxbrk
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x08049135 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+BRK test: initial brk=0x0804D000
+BRK test: grow to 0x4000 -> brk=0x08051000
+BRK test: heap write+read -> PASS
+BRK test: brk after grow=0x08051000
+BRK test: shrink -> brk=0x0804D000
+BRK test: done, exit
+[UPROC] exec path=linuxbrk rc=5
+[RUN] linuxbrk -> rc=0x00000005
+[AUTO] linuxbrk done
+[AUTO] linuxcrt start
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x00000006 pdir=0x0C525000 entry=0x08049000 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x08048000 frame=0x0C527000 phys=0x0C527000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x08049000 frame=0x0C528000 phys=0x0C528000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x0804A000 frame=0x0C529000 phys=0x0C529000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x0804C000 frame=0x0C52A000 phys=0x0C52A000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000003
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=linuxcrt
+[UPROC] argv[0x00000001] vp=0x4000FE09 src=uproc1
+[UPROC] argv[0x00000002] vp=0x4000FE10 src=uproc2
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FDA0
+[ELF-DBG] mapped segs done, stack=0x4000FDA0 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x08049000 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FDA0 ss=0x0x00000023
+CRT: argc=0x00000003
+CRT: argv[0]=	
+CRT: envp[0]=
+CRT: envp[1]=
+CRT: auxv pagesz=0x00001000
+CRT: auxv entry=0x08049000
+CRT: auxv phdr=0x08048034
+CRT: auxv phnum=0x00000006
+CRT: auxv clktck=0x00000064
+CRT: auxv CHECK PASS
+CRT: malloc3+write+read PASS
+CRT: free done
+CRT: runtime OK, exit
+[UPROC] exec path=linuxcrt rc=6
+[RUN] linuxcrt -> rc=0x00000006
+[AUTO] linuxcrt done
+[AUTO] noent probe start
+[UPROC] exec path=no_such_uproc rc=-2
+[RUN] no_such_uproc -> rc=0xFFFFFFFE
+[AUTO] noent probe done
+[AUTO] winhello.exe start
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x00401000 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x40010000 ss=0x0x00000023
+ �8 @ �Hello from Win32 PE on HEPU!
+                                                                                                                                                             [UPROC] exec path=winhello.exe rc=7
+[RUN] winhello.exe -> rc=0x00000007
+[AUTO] winhello.exe done
+[AUTO] winargs.exe start
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x00401000 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x40010000 ss=0x0x00000023
+stdhandle ok
+module: winargs.exe
+cmdline: /app/winargs.exe --mode demo hello
+
+argv[00401231]=winargs.exe --mode demo hello 
+read: 00000000 bytes
+tick nonzero
+sleep done
+[UPROC] exec path=/app/winargs.exe rc=8
+[RUN] /app/winargs.exe -> rc=0x00000008
+[AUTO] winargs.exe done
+[AUTO] macho_demo start
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x00001000 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x40010000 ss=0x0x00000023
+macho: hello from HEPU!
+[PF] MMIO trap addr=0x0x40010004 -> poison page (no real mem touched)
+[CRASHCTX] query macho_demo state=dead restarts=0x00000001
+[CRASHCTX]   pc=0x0x00001012 syscall=0x0000000A ts=0x00000942 msg=user page-fault at 0x40010004 rip=0x1012
+[UEXC] user page-fault reaped
+[MAC] AUTOLOAD: NO RULES
+[SHELL] main started
+[HPD] wallpaper done
+[HPD] panels done
+[HPD] windows done
+[HPD] wallpaper done
+[HPD] panels done
+[HPD] windows done
+[HPD] wallpaper done
+[HPD] panels done
+[HPD] windows done
+[HPD] wallpaper done
+[HPD] panels done
+[HPD] windows done
+[HPD] wallpaper done
+[HPD] panels done
+[HPD] windows done
+[COMPAT32] hpdesk dep stub: process64_cpu_usage=0
+[COMPAT32] hpdesk dep stub: hs_process_get_cpu_usage=0
+[COMPAT32] hpdesk dep stub: hs_process_get_mem_usage=0
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x0000000A pdir=0x0C53E000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C540000 phys=0x0C540000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C542000 phys=0x0C542000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C544000 phys=0x0C544000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C545000 phys=0x0C545000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C546000 phys=0x0C546000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C547000 phys=0x0C547000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C548000 phys=0x0C548000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C549000 phys=0x0C549000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C54A000 phys=0x0C54A000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C54B000 phys=0x0C54B000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C54C000 phys=0x0C54C000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C54D000 phys=0x0C54D000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C54E000 phys=0x0C54E000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C54F000 phys=0x0C54F000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C550000 phys=0x0C550000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C551000 phys=0x0C551000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C552000 phys=0x0C552000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C553000 phys=0x0C553000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C554000 phys=0x0C554000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[LOGD32] consumed=299 batches=19 path=/var/log/hepu/20261211.log bytes=22758 from=0 after=298 failed=0 date_rc=1 repair=0 recover=0 lost=0 remote=0/0
+[UPROC] exec path=logd32.elf rc=10
+[PERF] intervalK=0x00004400 renderK=0x00003184 presentK=0x00000000 ratio=0x00000048 p99K=0x000001A4 maxK=0x00087BD7
+[PERF] intervalK=0x00000812 renderK=0x000007DF presentK=0x00000000 ratio=0x00000061 p99K=0x00000067 maxK=0x0008BEE9
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x0000000B pdir=0x0C573000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C575000 phys=0x0C575000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C577000 phys=0x0C577000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C579000 phys=0x0C579000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C57A000 phys=0x0C57A000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C57B000 phys=0x0C57B000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C57C000 phys=0x0C57C000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C57D000 phys=0x0C57D000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C57E000 phys=0x0C57E000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C57F000 phys=0x0C57F000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C580000 phys=0x0C580000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C581000 phys=0x0C581000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C582000 phys=0x0C582000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C583000 phys=0x0C583000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C584000 phys=0x0C584000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C585000 phys=0x0C585000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C586000 phys=0x0C586000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C587000 phys=0x0C587000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C588000 phys=0x0C588000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C589000 phys=0x0C589000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=11
+[PERF] intervalK=0x00000718 renderK=0x000007D8 presentK=0x00000000 ratio=0x0000006E p99K=0x00000069 maxK=0x00000159
+[PERF] intervalK=0x0000080B renderK=0x000006BE presentK=0x00000000 ratio=0x00000053 p99K=0x00000172 maxK=0x00089FF9
+[PERF] intervalK=0x00000805 renderK=0x000007D2 presentK=0x00000000 ratio=0x00000061 p99K=0x0000011C maxK=0x0008A0FD
+[PERF] intervalK=0x000006E7 renderK=0x000007CF presentK=0x00000000 ratio=0x00000071 p99K=0x00000068 maxK=0x00000136
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x0000000C pdir=0x0C58A000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C58C000 phys=0x0C58C000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C58E000 phys=0x0C58E000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C590000 phys=0x0C590000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C591000 phys=0x0C591000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C592000 phys=0x0C592000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C593000 phys=0x0C593000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C594000 phys=0x0C594000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C595000 phys=0x0C595000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C596000 phys=0x0C596000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C597000 phys=0x0C597000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C598000 phys=0x0C598000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C599000 phys=0x0C599000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C59A000 phys=0x0C59A000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C59B000 phys=0x0C59B000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C59C000 phys=0x0C59C000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C59D000 phys=0x0C59D000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C59E000 phys=0x0C59E000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C59F000 phys=0x0C59F000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C5A0000 phys=0x0C5A0000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=12
+[PERF] intervalK=0x00000824 renderK=0x000006B3 presentK=0x00000000 ratio=0x00000052 p99K=0x00000073 maxK=0x000899C8
+[PERF] intervalK=0x00000802 renderK=0x000007D0 presentK=0x00000000 ratio=0x00000061 p99K=0x00000078 maxK=0x0008966C
+[PERF] intervalK=0x000006E6 renderK=0x000007CD presentK=0x00000000 ratio=0x00000071 p99K=0x00000069 maxK=0x0000017A
+[PERF] intervalK=0x000007FD renderK=0x000006B0 presentK=0x00000000 ratio=0x00000053 p99K=0x00000185 maxK=0x00089BD4
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x0000000D pdir=0x0C5A1000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C5A3000 phys=0x0C5A3000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C5A5000 phys=0x0C5A5000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C5A7000 phys=0x0C5A7000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C5A8000 phys=0x0C5A8000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C5A9000 phys=0x0C5A9000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C5AA000 phys=0x0C5AA000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C5AB000 phys=0x0C5AB000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C5AC000 phys=0x0C5AC000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C5AD000 phys=0x0C5AD000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C5AE000 phys=0x0C5AE000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C5AF000 phys=0x0C5AF000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C5B0000 phys=0x0C5B0000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C5B1000 phys=0x0C5B1000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C5B2000 phys=0x0C5B2000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C5B3000 phys=0x0C5B3000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C5B4000 phys=0x0C5B4000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C5B5000 phys=0x0C5B5000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C5B6000 phys=0x0C5B6000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C5B7000 phys=0x0C5B7000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=13
+[PERF] intervalK=0x00000823 renderK=0x000007CC presentK=0x00000000 ratio=0x0000005F p99K=0x000001C9 maxK=0x0008B305
+[PERF] intervalK=0x000006FE renderK=0x000007F6 presentK=0x00000000 ratio=0x00000071 p99K=0x00000079 maxK=0x000001E6
+[PERF] intervalK=0x0000080F renderK=0x000006B2 presentK=0x00000000 ratio=0x00000053 p99K=0x00000159 maxK=0x00089602
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x0000000E pdir=0x0C5B8000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C5BA000 phys=0x0C5BA000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C5BC000 phys=0x0C5BC000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C5BE000 phys=0x0C5BE000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C5BF000 phys=0x0C5BF000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C5C0000 phys=0x0C5C0000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C5C1000 phys=0x0C5C1000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C5C2000 phys=0x0C5C2000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C5C3000 phys=0x0C5C3000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C5C4000 phys=0x0C5C4000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C5C5000 phys=0x0C5C5000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C5C6000 phys=0x0C5C6000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C5C7000 phys=0x0C5C7000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C5C8000 phys=0x0C5C8000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C5C9000 phys=0x0C5C9000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C5CA000 phys=0x0C5CA000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C5CB000 phys=0x0C5CB000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C5CC000 phys=0x0C5CC000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C5CD000 phys=0x0C5CD000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C5CE000 phys=0x0C5CE000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=14
+[PERF] intervalK=0x0000081A renderK=0x000007C2 presentK=0x00000000 ratio=0x0000005F p99K=0x00000073 maxK=0x0009B9B8
+[PERF] intervalK=0x000006EB renderK=0x000007D2 presentK=0x00000000 ratio=0x00000071 p99K=0x0000006B maxK=0x00000158
+[PERF] intervalK=0x000007F7 renderK=0x000006AD presentK=0x00000000 ratio=0x00000053 p99K=0x0000006D maxK=0x00089019
+[PERF] intervalK=0x000007FE renderK=0x000007CB presentK=0x00000000 ratio=0x00000061 p99K=0x00000129 maxK=0x0008A36B
+[PERF] intervalK=0x000006E0 renderK=0x000007C8 presentK=0x00000000 ratio=0x00000071 p99K=0x00000067 maxK=0x00000156
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x0000000F pdir=0x0C5CF000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C5D1000 phys=0x0C5D1000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C5D3000 phys=0x0C5D3000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C5D5000 phys=0x0C5D5000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C5D6000 phys=0x0C5D6000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C5D7000 phys=0x0C5D7000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C5D8000 phys=0x0C5D8000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C5D9000 phys=0x0C5D9000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C5DA000 phys=0x0C5DA000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C5DB000 phys=0x0C5DB000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C5DC000 phys=0x0C5DC000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C5DD000 phys=0x0C5DD000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C5DE000 phys=0x0C5DE000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C5DF000 phys=0x0C5DF000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C5E0000 phys=0x0C5E0000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C5E1000 phys=0x0C5E1000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C5E2000 phys=0x0C5E2000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C5E3000 phys=0x0C5E3000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C5E4000 phys=0x0C5E4000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C5E5000 phys=0x0C5E5000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=15
+[PERF] intervalK=0x00000823 renderK=0x000006B0 presentK=0x00000000 ratio=0x00000052 p99K=0x00000146 maxK=0x000894B1
+[PERF] intervalK=0x00000808 renderK=0x000007D5 presentK=0x00000000 ratio=0x00000061 p99K=0x00000189 maxK=0x0008A777
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x00000010 pdir=0x0C5E6000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C5E8000 phys=0x0C5E8000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C5EA000 phys=0x0C5EA000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C5EC000 phys=0x0C5EC000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C5ED000 phys=0x0C5ED000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C5EE000 phys=0x0C5EE000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C5EF000 phys=0x0C5EF000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C5F0000 phys=0x0C5F0000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C5F1000 phys=0x0C5F1000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C5F2000 phys=0x0C5F2000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C5F3000 phys=0x0C5F3000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C5F4000 phys=0x0C5F4000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C5F5000 phys=0x0C5F5000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C5F6000 phys=0x0C5F6000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C5F7000 phys=0x0C5F7000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C5F8000 phys=0x0C5F8000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C5F9000 phys=0x0C5F9000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C5FA000 phys=0x0C5FA000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C5FB000 phys=0x0C5FB000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C5FC000 phys=0x0C5FC000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=16
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x00000011 pdir=0x0C5FD000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C5FF000 phys=0x0C5FF000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C601000 phys=0x0C601000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C603000 phys=0x0C603000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C604000 phys=0x0C604000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C605000 phys=0x0C605000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C606000 phys=0x0C606000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C607000 phys=0x0C607000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C608000 phys=0x0C608000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C609000 phys=0x0C609000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C60A000 phys=0x0C60A000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C60B000 phys=0x0C60B000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C60C000 phys=0x0C60C000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C60D000 phys=0x0C60D000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C60E000 phys=0x0C60E000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C60F000 phys=0x0C60F000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C610000 phys=0x0C610000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C611000 phys=0x0C611000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C612000 phys=0x0C612000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C613000 phys=0x0C613000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=17
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x00000012 pdir=0x0C614000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C616000 phys=0x0C616000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C618000 phys=0x0C618000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C61A000 phys=0x0C61A000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C61B000 phys=0x0C61B000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C61C000 phys=0x0C61C000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C61D000 phys=0x0C61D000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C61E000 phys=0x0C61E000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C61F000 phys=0x0C61F000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C620000 phys=0x0C620000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C621000 phys=0x0C621000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C622000 phys=0x0C622000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C623000 phys=0x0C623000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C624000 phys=0x0C624000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C625000 phys=0x0C625000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C626000 phys=0x0C626000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C627000 phys=0x0C627000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C628000 phys=0x0C628000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C629000 phys=0x0C629000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C62A000 phys=0x0C62A000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=18
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x00000013 pdir=0x0C62B000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C62D000 phys=0x0C62D000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C62F000 phys=0x0C62F000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C631000 phys=0x0C631000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C632000 phys=0x0C632000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C633000 phys=0x0C633000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C634000 phys=0x0C634000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C635000 phys=0x0C635000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C636000 phys=0x0C636000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C637000 phys=0x0C637000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C638000 phys=0x0C638000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C639000 phys=0x0C639000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C63A000 phys=0x0C63A000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C63B000 phys=0x0C63B000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C63C000 phys=0x0C63C000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C63D000 phys=0x0C63D000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C63E000 phys=0x0C63E000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C63F000 phys=0x0C63F000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C640000 phys=0x0C640000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C641000 phys=0x0C641000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=19
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x00000014 pdir=0x0C642000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C644000 phys=0x0C644000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C646000 phys=0x0C646000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C648000 phys=0x0C648000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C649000 phys=0x0C649000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C64A000 phys=0x0C64A000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C64B000 phys=0x0C64B000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C64C000 phys=0x0C64C000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C64D000 phys=0x0C64D000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C64E000 phys=0x0C64E000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C64F000 phys=0x0C64F000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C650000 phys=0x0C650000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C651000 phys=0x0C651000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C652000 phys=0x0C652000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C653000 phys=0x0C653000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C654000 phys=0x0C654000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C655000 phys=0x0C655000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C656000 phys=0x0C656000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C657000 phys=0x0C657000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C658000 phys=0x0C658000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=20
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x00000015 pdir=0x0C659000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C65B000 phys=0x0C65B000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C65D000 phys=0x0C65D000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C65F000 phys=0x0C65F000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C660000 phys=0x0C660000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C661000 phys=0x0C661000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C662000 phys=0x0C662000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C663000 phys=0x0C663000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C664000 phys=0x0C664000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C665000 phys=0x0C665000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C666000 phys=0x0C666000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C667000 phys=0x0C667000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C668000 phys=0x0C668000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C669000 phys=0x0C669000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C66A000 phys=0x0C66A000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C66B000 phys=0x0C66B000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C66C000 phys=0x0C66C000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C66D000 phys=0x0C66D000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C66E000 phys=0x0C66E000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C66F000 phys=0x0C66F000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=21
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x00000016 pdir=0x0C670000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C672000 phys=0x0C672000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C674000 phys=0x0C674000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C676000 phys=0x0C676000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C677000 phys=0x0C677000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C678000 phys=0x0C678000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C679000 phys=0x0C679000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C67A000 phys=0x0C67A000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C67B000 phys=0x0C67B000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C67C000 phys=0x0C67C000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C67D000 phys=0x0C67D000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C67E000 phys=0x0C67E000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C67F000 phys=0x0C67F000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C680000 phys=0x0C680000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C681000 phys=0x0C681000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C682000 phys=0x0C682000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C683000 phys=0x0C683000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C684000 phys=0x0C684000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C685000 phys=0x0C685000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C686000 phys=0x0C686000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=22
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x00000017 pdir=0x0C687000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C689000 phys=0x0C689000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C68B000 phys=0x0C68B000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C68D000 phys=0x0C68D000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C68E000 phys=0x0C68E000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C68F000 phys=0x0C68F000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C690000 phys=0x0C690000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C691000 phys=0x0C691000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C692000 phys=0x0C692000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C693000 phys=0x0C693000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C694000 phys=0x0C694000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C695000 phys=0x0C695000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C696000 phys=0x0C696000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C697000 phys=0x0C697000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C698000 phys=0x0C698000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C699000 phys=0x0C699000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C69A000 phys=0x0C69A000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C69B000 phys=0x0C69B000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C69C000 phys=0x0C69C000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C69D000 phys=0x0C69D000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=23
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x00000018 pdir=0x0C69E000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C6A0000 phys=0x0C6A0000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C6A2000 phys=0x0C6A2000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C6A4000 phys=0x0C6A4000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C6A5000 phys=0x0C6A5000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C6A6000 phys=0x0C6A6000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C6A7000 phys=0x0C6A7000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C6A8000 phys=0x0C6A8000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C6A9000 phys=0x0C6A9000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C6AA000 phys=0x0C6AA000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C6AB000 phys=0x0C6AB000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C6AC000 phys=0x0C6AC000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C6AD000 phys=0x0C6AD000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C6AE000 phys=0x0C6AE000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C6AF000 phys=0x0C6AF000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C6B0000 phys=0x0C6B0000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C6B1000 phys=0x0C6B1000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C6B2000 phys=0x0C6B2000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C6B3000 phys=0x0C6B3000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C6B4000 phys=0x0C6B4000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=24
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x00000019 pdir=0x0C6B5000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C6B7000 phys=0x0C6B7000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C6B9000 phys=0x0C6B9000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C6BB000 phys=0x0C6BB000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C6BC000 phys=0x0C6BC000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C6BD000 phys=0x0C6BD000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C6BE000 phys=0x0C6BE000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C6BF000 phys=0x0C6BF000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C6C0000 phys=0x0C6C0000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C6C1000 phys=0x0C6C1000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C6C2000 phys=0x0C6C2000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C6C3000 phys=0x0C6C3000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C6C4000 phys=0x0C6C4000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C6C5000 phys=0x0C6C5000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C6C6000 phys=0x0C6C6000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C6C7000 phys=0x0C6C7000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C6C8000 phys=0x0C6C8000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C6C9000 phys=0x0C6C9000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C6CA000 phys=0x0C6CA000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C6CB000 phys=0x0C6CB000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=25
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x0000001A pdir=0x0C6CC000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C6CE000 phys=0x0C6CE000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C6D0000 phys=0x0C6D0000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C6D2000 phys=0x0C6D2000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C6D3000 phys=0x0C6D3000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C6D4000 phys=0x0C6D4000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C6D5000 phys=0x0C6D5000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C6D6000 phys=0x0C6D6000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C6D7000 phys=0x0C6D7000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C6D8000 phys=0x0C6D8000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C6D9000 phys=0x0C6D9000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C6DA000 phys=0x0C6DA000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C6DB000 phys=0x0C6DB000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C6DC000 phys=0x0C6DC000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C6DD000 phys=0x0C6DD000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C6DE000 phys=0x0C6DE000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C6DF000 phys=0x0C6DF000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C6E0000 phys=0x0C6E0000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C6E1000 phys=0x0C6E1000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C6E2000 phys=0x0C6E2000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=26
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x0000001B pdir=0x0C6E3000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C6E5000 phys=0x0C6E5000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C6E7000 phys=0x0C6E7000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C6E9000 phys=0x0C6E9000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C6EA000 phys=0x0C6EA000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C6EB000 phys=0x0C6EB000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C6EC000 phys=0x0C6EC000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C6ED000 phys=0x0C6ED000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C6EE000 phys=0x0C6EE000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C6EF000 phys=0x0C6EF000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C6F0000 phys=0x0C6F0000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C6F1000 phys=0x0C6F1000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C6F2000 phys=0x0C6F2000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C6F3000 phys=0x0C6F3000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C6F4000 phys=0x0C6F4000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C6F5000 phys=0x0C6F5000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C6F6000 phys=0x0C6F6000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C6F7000 phys=0x0C6F7000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C6F8000 phys=0x0C6F8000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C6F9000 phys=0x0C6F9000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=27
+[KHEAP-BIG] size=0x00010000 caller=0x001B388E
+[ELF-DBG] proc created pid=0x0000001C pdir=0x0C6FA000 entry=0x20002F03 usrstack=0x40010000 kstack=0x05C1D308 kesp=0x05C1D2C8
+[ELF-DBG] s=0x00000000 pg=0x00000000 vaddr=0x1FFFF000 frame=0x0C6FC000 phys=0x0C6FC000
+[ELF-DBG] s=0x00000001 pg=0x00000000 vaddr=0x20000000 frame=0x0C6FE000 phys=0x0C6FE000
+[ELF-DBG] s=0x00000001 pg=0x00000001 vaddr=0x20001000 frame=0x0C700000 phys=0x0C700000
+[ELF-DBG] s=0x00000001 pg=0x00000002 vaddr=0x20002000 frame=0x0C701000 phys=0x0C701000
+[ELF-DBG] s=0x00000002 pg=0x00000000 vaddr=0x20003000 frame=0x0C702000 phys=0x0C702000
+[ELF-DBG] s=0x00000003 pg=0x00000000 vaddr=0x20004000 frame=0x0C703000 phys=0x0C703000
+[ELF-DBG] s=0x00000003 pg=0x00000001 vaddr=0x20005000 frame=0x0C704000 phys=0x0C704000
+[ELF-DBG] s=0x00000003 pg=0x00000002 vaddr=0x20006000 frame=0x0C705000 phys=0x0C705000
+[ELF-DBG] s=0x00000003 pg=0x00000003 vaddr=0x20007000 frame=0x0C706000 phys=0x0C706000
+[ELF-DBG] s=0x00000003 pg=0x00000004 vaddr=0x20008000 frame=0x0C707000 phys=0x0C707000
+[ELF-DBG] s=0x00000003 pg=0x00000005 vaddr=0x20009000 frame=0x0C708000 phys=0x0C708000
+[ELF-DBG] s=0x00000003 pg=0x00000006 vaddr=0x2000A000 frame=0x0C709000 phys=0x0C709000
+[ELF-DBG] s=0x00000003 pg=0x00000007 vaddr=0x2000B000 frame=0x0C70A000 phys=0x0C70A000
+[ELF-DBG] s=0x00000003 pg=0x00000008 vaddr=0x2000C000 frame=0x0C70B000 phys=0x0C70B000
+[ELF-DBG] s=0x00000003 pg=0x00000009 vaddr=0x2000D000 frame=0x0C70C000 phys=0x0C70C000
+[ELF-DBG] s=0x00000003 pg=0x0000000A vaddr=0x2000E000 frame=0x0C70D000 phys=0x0C70D000
+[ELF-DBG] s=0x00000003 pg=0x0000000B vaddr=0x2000F000 frame=0x0C70E000 phys=0x0C70E000
+[ELF-DBG] s=0x00000003 pg=0x0000000C vaddr=0x20010000 frame=0x0C70F000 phys=0x0C70F000
+[ELF-DBG] s=0x00000003 pg=0x0000000D vaddr=0x20011000 frame=0x0C710000 phys=0x0C710000
+[ELF-DBG] stack sp_v=0x40010000
+[ELF-DBG] stack page=0x4000F000 phys=0x05C2C000
+[UPROC] stack argc=0x00000001
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=logd32.elf
+[ELF-DBG] stack init done (argc/envp/auxv), esp_v=0x4000FD98
+[ELF-DBG] mapped segs done, stack=0x4000FD98 entering usermode
+[FRAME] ds=0x0x00000023 edi=0x0x00000000 esi=0x0x00000000 ebp=0x0x00000000 esp=0x0x00000000 ebx=0x0x00000000 edx=0x0x00000000 ecx=0x0x00000000 eax=0x0x00000000 irq=0x0x00000000 err=0x0x00000000 eip=0x0x20002F03 cs=0x0x0000001B eflags=0x0x00000200 useresp=0x0x4000FD98 ss=0x0x00000023
+[UPROC] exec path=logd32.elf rc=28
+

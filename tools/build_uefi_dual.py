@@ -236,6 +236,12 @@ def create_ext2_data(img):
                         '-R', f'write {font_path} /fonts/DejaVuSans.ttf'],
                        capture_output=True)
         print("  写入 /fonts/DejaVuSans.ttf")
+    noto = f"{PROJECT}/kernel/fonts/NotoSansCJK-Subset.ttf"
+    if os.path.exists(noto):
+        subprocess.run(['debugfs', '-w', ext2_tmp,
+                        '-R', f'write {noto} /fonts/NotoSansCJK-Subset.ttf'],
+                       capture_output=True)
+        print("  写入 /fonts/NotoSansCJK-Subset.ttf")
     om = f"{PROJECT}/kernel/fonts/OpenMonoNerd-Regular.ttf"
     if os.path.exists(om):
         subprocess.run(['debugfs', '-w', ext2_tmp,
