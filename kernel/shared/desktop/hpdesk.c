@@ -717,6 +717,7 @@ static int g_disp_scale_btn_x = 0, g_disp_scale_btn_y = 0;
 static int g_disp_ss_btn_x = 0, g_disp_ss_btn_y = 0; /* V0.62: 屏保设置按钮 */
 static int g_disp_res_btn_x = 0, g_disp_res_btn_y = 0;
 static int g_disp_req_btn_x = 0, g_disp_req_btn_y = 0;
+static int g_disp_req_src = 0;  /* 1=LBA32 HPDM, 2=HEPBOOT.CFG resolution= */
 static int g_disp_res_w[4] = {1024, 1280, 1920, 2048};
 static int g_disp_res_h[4] = {768, 720, 1080, 1536};
 /* P2: 1 = 当前图形后端有真实的运行时模式表(Bochs VBE/dispi)；
@@ -1240,6 +1241,70 @@ int hs_display_set_resolution(int ww, int hh)
     vga_printf("[DISPLAY] resolution write failed\n");
     return 0;
 }
+
+/* M70-7c: ESP 上的 HEPBOOT.CFG 也可能带 resolution=，M70-6 只做了 LBA32
+ * 的可视化/清除；这里补同一条路径，避免 ESP 用户看不到已保存请求。 */
+#ifdef __x86_64__
+static int hs_display_cfg_req_read(int *w, int *h)
+{
+    extern int hs_fat32_read(const char *name83, uint8_t *out, uint32_t max);
+    uint8_t b[192];
+    int n = hs_fat32_read("HEPBOOT CFG", b, sizeof(b) - 1);
+    if (n <= 0) return -1;
+    b[n] = 0;
+    for (int i = 0; i < n; ) {
+        int ls = i, le;
+        while (i < n && b[i] != '\n') i++;
+        le = i;
+        if (i < n) i++;
+        if (le - ls < 11) continue;
+        const char *k = "resolution=";
+        int ok = 1;
+        for (int m = 0; k[m]; m++) if (b[ls + m] != (uint8_t)k[m]) { ok = 0; break; }
+        if (!ok) continue;
+        int p = ls + 11, ww = 0, hh = 0;
+        while (p < le && b[p] >= '0' && b[p] <= '9') { ww = ww * 10 + (b[p] - '0'); p++; }
+        if (p >= le || b[p] != 'x') continue;
+        p++;
+        while (p < le && b[p] >= '0' && b[p] <= '9') { hh = hh * 10 + (b[p] - '0'); p++; }
+        if (ww < 320 || ww > 4096 || hh < 200 || hh > 2304) continue;
+        *w = ww; *h = hh;
+        return 0;
+    }
+    return -1;
+}
+
+static int hs_display_cfg_clear(void)
+{
+    extern int hs_fat32_read(const char *name83, uint8_t *out, uint32_t max);
+    extern int hs_fat32_write(const char *name83, const uint8_t *data, uint32_t len);
+    uint8_t in[256], out[256];
+    int n = hs_fat32_read("HEPBOOT CFG", in, sizeof(in) - 1);
+    if (n <= 0) return -1;
+    int p = 0;
+    for (int i = 0; i < n; ) {
+        int ls = i, le;
+        while (i < n && in[i] != '\n') i++;
+        le = i;
+        if (i < n) i++;
+        const char *k = "resolution=";
+        int is_res = (le - ls >= 11);
+        for (int m = 0; is_res && k[m]; m++) if (in[ls + m] != (uint8_t)k[m]) is_res = 0;
+        if (is_res) continue;
+        for (int m = ls; m < le && p < 240; m++) out[p++] = in[m];
+        if (p < 240) out[p++] = '\n';
+    }
+    while (p > 1 && out[p - 1] == '\n' && out[p - 2] == '\n') p--;
+    if (hs_fat32_write("HEPBOOT CFG", out, (uint32_t)p) == 0) {
+        vga_printf("[DISPLAY] HEPBOOT.CFG resolution cleared (%d bytes)\n", p);
+        return 0;
+    }
+    return -1;
+}
+#else
+static int hs_display_cfg_req_read(int *w, int *h) { (void)w; (void)h; return -1; }
+static int hs_display_cfg_clear(void) { return -1; }
+#endif
 
 /* P2: 分辨率点击的唯一入口。有真实运行时模式表就立即切；否则沿用
  * “写 HEPBOOT.CFG + 重启生效”，绝不把重启生效伪装成已切换。 */
@@ -5258,12 +5323,14 @@ static void hs_settings_window_render(hs_window_t *w)
         y += SETK(HS_DISP_RES_GAPY + 26) + SETK(6);
         /* M70-5c: legacy 保存的 LBA32 请求可视化 + 清除，避免它无声地
          * 一直压过 EDID 首选。只有真读到 HPDM 扇区才显示。 */
-        g_disp_req_btn_x = 0; g_disp_req_btn_y = 0;
+        g_disp_req_btn_x = 0; g_disp_req_btn_y = 0; g_disp_req_src = 0;
 #ifdef __x86_64__
         {
             extern int hs_boot_req_read(int *w, int *h);
-            int sw = 0, sh = 0;
-            if (hs_boot_req_read(&sw, &sh) == 0) {
+            int sw = 0, sh = 0, src = 0;
+            if (hs_boot_req_read(&sw, &sh) == 0) src = 1;
+            else if (hs_display_cfg_req_read(&sw, &sh) == 0) src = 2;
+            if (src) {
                 char sl[40]; int q = 0, t = 0;
                 const char *pre = "Saved request: ";
                 while (pre[q] && q < 30) { sl[q] = pre[q]; q++; }
@@ -5284,6 +5351,7 @@ static void hs_settings_window_render(hs_window_t *w)
                                    hs_txt("清除", "Clear"),
                                    g_shell.colors.panel_fg, SETK(9));
                 g_disp_req_btn_x = bx2; g_disp_req_btn_y = y;
+                g_disp_req_src = src;
                 y += SETK(28);
             }
         }
@@ -9235,9 +9303,10 @@ void hpdesk_handle_click(int x, int y)
                 y >= g_disp_req_btn_y && y <= g_disp_req_btn_y + hs_set_k(w, 22)) {
 #ifdef __x86_64__
                 extern int hs_boot_req_clear(void);
-                int crc = hs_boot_req_clear();
+                int crc = (g_disp_req_src == 2) ? hs_display_cfg_clear()
+                                                : hs_boot_req_clear();
                 strcpy(g_disp_msg, crc == 0 ? "Saved request cleared; auto next boot."
-                                            : "Clear failed (boot sector unwritable).");
+                                            : "Clear failed (boot config unwritable).");
 #else
                 strcpy(g_disp_msg, "Clear is 64-bit legacy only.");
 #endif
