@@ -83,3 +83,30 @@
 - 关闭窗口：`64-close-system.jpg`，SYSTEM 窗口关闭后只剩 WM
 
 说明：QMP 只发按键不发移动时，PS/2 按钮状态不会被轮询到；拖拽/关闭前需要同时发一次相对移动，这是测试夹具行为，不是桌面逻辑。
+
+## 32 位磁盘完整引导
+
+以前 32 位只用 QEMU `-kernel` 验证，磁盘引导仍是旧 CD-ROM/LBA500 路径。现补成标准
+BIOS 磁盘链路：
+
+- 构建：`tools/make_32bit_disk.sh`
+- 布局：MBR@LBA0 → stage2@LBA34 → 32 位内核@LBA100
+- 全流程不传 `-kernel`，QEMU 直接 `-drive file=...`
+
+串口关键输出见 `32-disk-serial.txt`：
+
+```text
+[EDESKTOP] desk_start on 32-bit
+[UPROC] exec path=/bin/udesk.elf src=initrd size=18448
+[UDESK] start: 32-bit user desktop
+[UDESK] fb_acquire ok, owner=this pid
+[UDESK] main loop alive, input active
+```
+
+截图：`32-disk.jpg`
+
+### 根因
+
+`tools/hepboot/hepboot.S` 在 `CS.D=0` 的 16 位代码段里用 `.long` 编码远跳转，CPU 只读
+16 位 offset，随后把 0x0008 的高半当作选择子 0，触发 #GP → 三重故障。改为 16 位
+远跳转进入低地址 `pm_final`，进入 32 位代码段后再用 32 位远跳转跳到 1MB 内核。
