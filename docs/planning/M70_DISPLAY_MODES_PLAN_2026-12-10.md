@@ -217,10 +217,26 @@ supersedes: null
      重启串口只剩 `edid picked=0400x0300x0018`，回到自动路径；gate64 PASS，
      32 位桌面 1920×1080 正常；证据 `docs/status/evidence-m70-6-saved-request-2026-12-11/`。
 
+9. **M70-7 4K 与大屏缓冲扩容**（`gfx64.c`、`stage2_64.S`、`hepboot_uefi.c`、`audit_ui_layout.py`）
+   - 64 位后台缓冲从固定 8.3MB 上限改为按需增长：`back_buf_reserve_locked()` 按
+     `max(1920*1080*4, w*h*4)` 分配，4K 首次分配 33MB；旧缓冲不释放，只向上增长；
+   - 扩容时渲染目标跟随新缓冲，避免 4K 坐标写进旧 8.3MB 块；
+   - `gfx64_switch_runtime_mode()` 切模式前先扩容，失败返回 `-5` 不切；切模式后只补
+     `old_h*old_pitch..w*h*4` 的 LFB 页表映射；
+   - stage2 VBE 候选上限放宽到 `3840x2160`；UEFI GOP 评分不再对 4K 扣分；
+   - 实测：2560×1440 启动缓冲 `0xE10` 页；3840×2160 启动缓冲 `0x1FA4` 页；
+     1080p 启动后运行中切 4K `lfb map pages=0x17BB fail=0`、`live mode ... rc=0`，
+     截图 3840×2160；64 位 gate64 PASS、32 位 1080p 桌面正常；
+   - 边界：4K 需要 QEMU `vgamem_mb=64`；UEFI 4K GOP 无法在 OVMF 构造，未实测；
+     32 位 4K 未实测，`gfx_target_realloc()` 失败仍回退静态 8.3MB；
+   - 证据 `docs/status/evidence-m70-7-4k-2026-12-11/`。
+
 未做（下一步）：
 
 - `HEPBOOT.CFG` 的 `resolution=WxH` / `bpp=` 解析（UEFI 已有；legacy 现在走 LBA32，不再依赖该文件）；
 - `display_mode_set` 后端抽象与 `vbe_pmi`（真机即时切换）；
 - 真机 VBE PMI 运行时切模式（`4F0A`）需要实机验证；
-- 低分辨率下的 UI scale 档位（默认 100%；无 EDID 不做自动放大）；
+- 低分辨率下的 UI scale 档位（默认 100%；无 EDID 不做自动放大）；4K 100% 下 UI 偏小，
+  是否按分辨率增加档位待定；
+- 32 位 4K：`gfx_target_realloc()` 失败回退静态 8.3MB 的溢出风险；
 - `HEPBOOT.CFG` 持久选择的清除入口（ESP 场景）尚未做。
