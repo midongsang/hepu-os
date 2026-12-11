@@ -1,7 +1,7 @@
 ---
 title: M70-1 引导期模式探测证据（2026-12-10）
 status: active
-sys_version: 0.69.0
+sys_version: 0.69.1
 updated: 2026-12-10
 owner: status
 source_of_truth: docs/planning/M70_DISPLAY_MODES_PLAN_2026-12-10.md

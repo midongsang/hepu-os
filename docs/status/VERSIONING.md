@@ -1,8 +1,8 @@
 ---
 title: VERSIONING
 status: active
-sys_version: 0.69.0
-updated: 2026-12-10
+sys_version: 0.69.1
+updated: 2026-12-11
 owner: status
 source_of_truth: null
 supersedes: null
@@ -186,12 +186,21 @@ PS/2 IRQ 增加 `OUTPUT_FULL` 检查（`b4d6df7`），并修 COM1 RX / 探针输
 
 ## 当前版本
 
-**0.69.0**
+**0.69.1**
 - 重要版本：0
 - 默认版本：69
-- bug版本：0
+- bug版本：1
 
 > 版本号以本文件 frontmatter `sys_version` 为唯一事实源。以下为历史迭代记录。
+
+**0.69.1 迭代内容（2026-12-11，M70 收口：4K 缓冲与显示请求）**
+
+1. **4K 后台缓冲按需增长**：64 位 `gfx64.c` 从固定 8.3MB 上限改为 `max(1920×1080×4, w×h×4)` 分配；1080p 8.3MB、1440p 14.7MB、4K 33MB，旧缓冲不释放、只向上增长；扩容时渲染目标跟随新缓冲，避免 4K 坐标写进旧块。
+2. **运行中 1080p → 4K**：`gfx64_switch_runtime_mode()` 切模式前先扩容，失败返回 `-5` 不切；切模式后只补 `old_h×old_pitch..w×h×4` 的 LFB 页表映射；实测 `lfb map pages=0x17BB fail=0`、`live mode 1920x1080 -> 3840x2160 rc=0`。
+3. **引导器 4K 上限**：stage2 VBE 候选上限放宽到 3840×2160；UEFI GOP 评分不再对 4K 额外扣分；QEMU 4K 需 `vgamem_mb=64`。
+4. **32 位封口**：32 位候选封顶 1920×1080，串口 `[M70] 32-bit cap 1920x1080`；避免 32 位无运行期设模式、4K 33MB 分配失败后回退静态 8.3MB 越界。
+5. **显示请求可视化与清除**：Display 页先读 LBA32 `HPDM`，再读 ESP `HEPBOOT.CFG` 的 `resolution=WxH`，两者都显示 `Saved request` + `Clear`；ESP 清除只删 `resolution=` 行，保留 timeout/default/kernel_arch/cmdline，实测 65→44 字节。
+6. **验证**：2560×1440 与 3840×2160 启动桌面正常；1080p 启动后切 4K 成功；32 位 1080p 桌面正常；`gate64` PASS（桌面标记偶发缺失，同字节重跑判定）；布局审计与 `check_docs` 0 error。证据 `docs/status/evidence-m70-7-4k-2026-12-11/`、`docs/status/evidence-m70-7c-hepboot-cfg-2026-12-11/`。
 
 **0.69.0 迭代内容（2026-12-11，多分辨率与 EDID）**
 
@@ -1101,6 +1110,7 @@ ext2_disk_uefi.img           # 数据盘（版本无关）
 
 | 版本 | 日期 | 类型 | 内容 |
 |---|---|---|---|
+| 0.69.1 | 2026-12-11 | patch（M70 收口） | 4K 后台缓冲按需增长（8.3/14.7/33MB）、运行中 1080p→4K LFB 补映射、stage2/UEFI 4K 上限、32 位候选封顶 1080p、LBA32/HEPBOOT.CFG 显示请求可视化与清除；Legacy 10/10、UEFI 3/3、gate64 PASS |
 | 0.69.0 | 2026-12-11 | minor（普通功能发布） | M70 多分辨率与 EDID：引导期模式枚举与评分、`0x6100` 统一模式表、`0x6200` EDID（legacy/UEFI）、Settings 显示页与即时切、legacy LBA32 重启生效、32 位 16/24bpp 扫描输出；默认 100%，仅 DPI>200 自动 150%；真机 VBE PMI 未实现 |
 | 0.68.1 | 2026-12-10 | patch（兼容修复） | 16bpp 扫描输出黑屏：渲染目标与扫描输出解耦，后台固定 32bpp，present 按 RGB565/BGR888 转换且只转脏区；`fb_desc_t` 格式语义修正 + `FB_DESC_FLAG_ACQUIRE_32BPP`；自检覆盖 16/24/32；cirrus 1024x768x16 进桌面，std 与基线 0 差异，gate 8/8 |
 | 0.68.0 | 2026-12-10 | minor（批次发布） | M66 稳定化 + M67 服务与存储 + M68 桌面与系统管理：任务管理器行选择/结束任务、Files F9、Settings 单实例、Calculator/Notes/About、壁纸 Crossfade、任务管理器中文化、IPC 邮箱、fsck 安全修复、图形登录账户切换、安装器保留 /cfg；32/64 全量门禁 PASS |

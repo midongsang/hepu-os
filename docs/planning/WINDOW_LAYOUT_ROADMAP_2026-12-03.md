@@ -1,7 +1,7 @@
 ---
 title: 窗口布局开发路线与优先级（2026-12-03）
 status: active
-sys_version: 0.69.0
+sys_version: 0.69.1
 updated: 2026-12-04
 owner: planning
 source_of_truth: docs/architecture/WINDOW_LAYOUT_SYSTEM.md, docs/status/OPEN_BUGS.md

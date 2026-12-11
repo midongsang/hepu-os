@@ -1,7 +1,7 @@
 ---
 title: STORAGE_MEMORY
 status: active
-sys_version: 0.69.0
+sys_version: 0.69.1
 updated: 2026-11-11
 owner: planning
 source_of_truth: null
