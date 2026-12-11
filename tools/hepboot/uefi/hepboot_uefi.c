@@ -485,7 +485,21 @@ static int init_gop(void)
                 for (UINT32 q = 0; q < g_mode_n; q++) {
                     if (g_mode_w[q] == w && g_mode_h[q] == h) { dup = 1; break; }
                 }
-                if (!dup) { g_mode_w[g_mode_n] = w; g_mode_h[g_mode_n] = h; g_mode_n++; }
+                if (!dup) {
+                    if (g_mode_n < 16) {
+                        g_mode_w[g_mode_n] = w; g_mode_h[g_mode_n] = h; g_mode_n++;
+                    } else {
+                        /* M70-5b: 枚举顺序≠优劣。表只有 16 格，若直接截断，
+                         * 后面的 1920×1080 会被前面一堆 1280 小模式挤掉。
+                         * 满员时用更大的模式替换当前最小的一条。 */
+                        UINT32 si = 0, sa = g_mode_w[0] * g_mode_h[0];
+                        for (UINT32 q = 1; q < g_mode_n; q++) {
+                            UINT32 a = g_mode_w[q] * g_mode_h[q];
+                            if (a < sa) { sa = a; si = q; }
+                        }
+                        if (w * h > sa) { g_mode_w[si] = w; g_mode_h[si] = h; }
+                    }
+                }
             }
 
             if (score > best_score) {
@@ -1986,6 +2000,13 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable)
             *(volatile UINT32 *)(0x6000 + 8) = (UINT32)(g_gop_info.framebuffer_base & 0xFFFFFFFF);
             /* 0x6100: 枚举模式表 count(4) + count*8 字节 (w,h), 上限 16 项,
              * 供内核 Display 页列出"引导器支持哪些分辨率"。 */
+            for (UINT32 i = 1; i < g_mode_n; i++) {
+                UINT32 kw = g_mode_w[i], kh = g_mode_h[i], j = i;
+                while (j > 0 && g_mode_w[j-1] * g_mode_h[j-1] < kw * kh) {
+                    g_mode_w[j] = g_mode_w[j-1]; g_mode_h[j] = g_mode_h[j-1]; j--;
+                }
+                g_mode_w[j] = kw; g_mode_h[j] = kh;
+            }
             *(volatile UINT32 *)0x6100 = g_mode_n;
             for (UINT32 mi = 0; mi < g_mode_n && mi < 16; mi++) {
                 *(volatile UINT32 *)(0x6104 + mi * 8) = g_mode_w[mi];
