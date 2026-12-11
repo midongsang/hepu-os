@@ -109,6 +109,17 @@ BIOS 磁盘链路：
 
 截图：`32-disk.jpg`
 
+### 32 位交互
+
+同一 32 位磁盘镜像，无 tablet，HMP `mouse_move` + `mouse_button`：
+
+- 光标移到 WM 标题栏关闭按钮并点击：`32-disk-close-before.jpg` → `32-disk-close.jpg`
+- 关闭后 WM 消失，只剩 SYSTEM 窗口，证明 32 位 ring3 桌面鼠标输入链路可用
+
+修复：32 位 `init_sequence` 在 `kernel_main` 的 `mouse_init()` 之前就调用
+`desk_start()` 并切入 `udesk`，导致 `mouse_state` 未建立、aux 数据流未打开。
+`desk_udesk.c` 在 32 位 exec 前补 `mouse_init()`，并让 `mouse_init()` 幂等。
+
 ### 根因
 
 `tools/hepboot/hepboot.S` 在 `CS.D=0` 的 16 位代码段里用 `.long` 编码远跳转，CPU 只读
