@@ -10,6 +10,7 @@
  * ========================================================================== */
 
 #include <stdint.h>
+#include "udesk_wm.h"
 
 /* 同一份桌面源码同时服务 32 位 int 0x80 ABI 与 64 位 syscall ABI。
  * 32 位构建走 libhepu 的 hepu_* 封装；64 位构建只替换最薄的一层
@@ -87,7 +88,21 @@ static inline void hepu_sleep(uint32_t ms)
 static volatile uint32_t *g_fb;
 static uint32_t g_w, g_h, g_stride;
 
-/* 5x7 点阵，bit4 是最左列。只覆盖桌面用到的 ASCII 32..90。 */
+static udw_wm_t g_wm;
+
+static void fill_rect(int x, int y, int w, int h, uint32_t color);
+static void draw_text(int x, int y, const char *s, int scale, uint32_t color);
+
+void udesk_wm_fill_rect(int x, int y, int w, int h, uint32_t color)
+{
+    fill_rect(x, y, w, h, color);
+}
+
+void udesk_wm_draw_text(int x, int y, const char *s, int scale, uint32_t color)
+{
+    draw_text(x, y, s, scale, color);
+}
+
 static const uint8_t g_font[96][7] = {
     [' ' - 32] = {0,0,0,0,0,0,0},
     ['0' - 32] = {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E},
@@ -137,6 +152,13 @@ static void putpix(int x, int y, uint32_t color)
 
 static void fill_rect(int x, int y, int w, int h, uint32_t color)
 {
+    if (w <= 0 || h <= 0) return;
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x >= (int)g_w || y >= (int)g_h) return;
+    if (w > (int)g_w - x) w = (int)g_w - x;
+    if (h > (int)g_h - y) h = (int)g_h - y;
+    if (w <= 0 || h <= 0) return;
     for (int yy = y; yy < y + h; yy++)
         for (int xx = x; xx < x + w; xx++)
             putpix(xx, yy, color);
@@ -155,14 +177,14 @@ static void draw_char(int x, int y, char c, int scale, uint32_t color)
 
 static void draw_text(int x, int y, const char *s, int scale, uint32_t color)
 {
+    if (!s || scale <= 0) return;
     int cx = x;
-    while (*s) {
+    for (int n = 0; *s && n < 128; n++, s++) {
         if (*s == ' ') cx += 6 * scale;
         else {
             draw_char(cx, y, *s, scale, color);
             cx += 6 * scale;
         }
-        s++;
     }
 }
 
@@ -209,45 +231,9 @@ static void cursor_paint(int x, int y)
 
 static void draw_scene(void)
 {
-    fill_rect(0, 0, (int)g_w, (int)g_h, COLOR_BG);
-
-    /* 顶栏 */
-    fill_rect(0, 0, (int)g_w, 36, COLOR_TOPBAR);
-    fill_rect(0, 36, (int)g_w, 2, COLOR_ACCENT);
-    draw_text(18, 11, "HEPU USER DESKTOP", 2, COLOR_TEXT);
-    draw_text((int)g_w - 76, 12, UDESK_ARCH_LABEL, 2, COLOR_ACCENT);
-
-    /* 中央窗口 */
-    int wx = (int)g_w / 2 - 260;
-    int wy = (int)g_h / 2 - 170;
-    fill_rect(wx + 10, wy + 10, 520, 300, 0x00080C12u); /* 阴影 */
-    fill_rect(wx, wy, 520, 300, COLOR_WINDOW);
-    fill_rect(wx, wy, 520, 34, COLOR_TITLE);
-    fill_rect(wx, wy, 520, 2, COLOR_BORDER);
-    fill_rect(wx, wy + 298, 520, 2, COLOR_BORDER);
-    fill_rect(wx, wy, 2, 300, COLOR_BORDER);
-    fill_rect(wx + 518, wy, 2, 300, COLOR_BORDER);
-    draw_text(wx + 14, wy + 10, "USER WINDOW", 2, COLOR_TEXT);
-
-    draw_text(wx + 24, wy + 64, "FB DESC + ACQUIRE OK", 2, COLOR_TEXT);
-    draw_text(wx + 24, wy + 98, "LFB WRITE FROM RING 3", 2, COLOR_MUTED);
-    draw_text(wx + 24, wy + 132, "INPUT POLL ACTIVE", 2, COLOR_TEXT);
-    draw_text(wx + 24, wy + 166, "MOUSE + KEYBOARD", 2, COLOR_MUTED);
-    draw_text(wx + 24, wy + 220, "PRESS ESC TO EXIT", 2, COLOR_ACCENT);
-
-    /* 底部 dock */
-    int dock_w = 300;
-    int dx = (int)g_w / 2 - dock_w / 2;
-    fill_rect(dx, (int)g_h - 64, dock_w, 38, 0x00202834u);
-    fill_rect(dx, (int)g_h - 64, dock_w, 2, COLOR_BORDER);
-    draw_text(dx + 18, (int)g_h - 51, UDESK_DOCK_LABEL, 2, COLOR_TEXT);
+    udw_draw(&g_wm);
 }
 
-static void draw_key_flash(void)
-{
-    fill_rect((int)g_w - 52, 48, 26, 26, COLOR_KEY);
-    fill_rect((int)g_w - 48, 52, 18, 18, 0x00102018u);
-}
 
 int main(int argc, char **argv)
 {
@@ -288,6 +274,7 @@ int main(int argc, char **argv)
     g_fb = (volatile uint32_t *)(uintptr_t)virt;
     hepu_print("[UDESK] fb_acquire ok, owner=this pid\n");
 
+    udw_init(&g_wm, (int)g_w, (int)g_h);
     draw_scene();
     /* 64 位 framebuffer 可能是双缓冲：ACQUIRE 交出的是后台缓冲，
      * 必须 FLIP 才会上屏；32 位单缓冲下这里是空操作。 */
@@ -305,19 +292,25 @@ int main(int argc, char **argv)
             break;
         }
         if (n == 1) {
+            int action = UDW_ACTION_NONE;
             if (ev.type == HEPU_INPUT_KEY) {
-                if (ev.code == 27) {
-                    hepu_print("[UDESK] ESC received, release owner\n");
-                    break;
-                }
-                hepu_print("[UDESK] key event\n");
+                action = udw_event(&g_wm, UDW_EV_KEY, 0, 0, 0, ev.code);
+            } else if (ev.type == HEPU_INPUT_MOUSE) {
+                action = udw_event(&g_wm, UDW_EV_MOUSE, ev.x, ev.y,
+                                   ev.buttons, 0);
+            }
+            if (action == UDW_ACTION_EXIT) {
+                hepu_print("[UDESK] ESC received, release owner\n");
+                break;
+            }
+            if (ev.type == HEPU_INPUT_KEY || ev.type == HEPU_INPUT_MOUSE) {
+                int mx = (ev.type == HEPU_INPUT_MOUSE) ? ev.x : g_cursor_x;
+                int my = (ev.type == HEPU_INPUT_MOUSE) ? ev.y : g_cursor_y;
                 cursor_restore();
-                draw_key_flash();
-                cursor_paint(g_cursor_x < 0 ? ev.x : g_cursor_x,
-                            g_cursor_y < 0 ? ev.y : g_cursor_y);
-                hepu_fb_flip();
-            } else {
-                cursor_paint(ev.x, ev.y);
+                draw_scene();
+                if (mx < 0) mx = (int)g_w / 2;
+                if (my < 0) my = (int)g_h / 2;
+                cursor_paint(mx, my);
                 hepu_fb_flip();
             }
         }

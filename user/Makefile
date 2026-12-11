@@ -296,11 +296,14 @@ $(BUILD_DIR)/fbdesc.elf: $(BUILD_DIR)/fbdesc.o $(LDSCRIPT)
 	@echo "Built user ELF: $@"
 
 # P3: 64 位用户桌面。与 32 位 udesk32.c 是同一份源码，只切 syscall 适配层。
-$(BUILD_DIR)/udesk64.o: $(USER_DIR)apps/udesk32/udesk32.c | $(BUILD_DIR)
+$(BUILD_DIR)/udesk64.o: $(USER_DIR)apps/udesk32/udesk32.c $(USER_DIR)apps/udesk32/udesk_wm.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -DHEPU_UDESK_64 -c $< -o $@
 
-$(BUILD_DIR)/udesk64.elf: $(BUILD_DIR)/udesk64.o $(LDSCRIPT)
-	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+$(BUILD_DIR)/udesk_wm64.o: $(USER_DIR)apps/udesk32/udesk_wm.c $(USER_DIR)apps/udesk32/udesk_wm.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/udesk64.elf: $(BUILD_DIR)/udesk64.o $(BUILD_DIR)/udesk_wm64.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $(BUILD_DIR)/udesk64.o $(BUILD_DIR)/udesk_wm64.o
 	@echo "Built user ELF: $@"
 
 # pipe test

@@ -419,12 +419,15 @@ $(BUILD_DIR)/user/hello_c.hug: user/apps/hello_c/hello.c \
 
 # P3: 32 位用户态桌面（FB desc/acquire + 输入轮询 + 直接写 LFB）
 $(BUILD_DIR)/user/udesk.hug: user/apps/udesk32/udesk32.c \
+    user/apps/udesk32/udesk_wm.c user/apps/udesk32/udesk_wm.h \
     $(BUILD_DIR)/user/crt0.o
 	@echo "  CC  $<"
 	@$(CC) -m32 -ffreestanding -nostdlib -fno-builtin -fno-stack-protector \
-	  -I user/libhepu/include -c $< -o $(BUILD_DIR)/user/udesk.o
+	  -I user/libhepu/include -c user/apps/udesk32/udesk32.c -o $(BUILD_DIR)/user/udesk.o
+	@$(CC) -m32 -ffreestanding -nostdlib -fno-builtin -fno-stack-protector \
+	  -I user/libhepu/include -c user/apps/udesk32/udesk_wm.c -o $(BUILD_DIR)/user/udesk_wm.o
 	@$(LD) -m elf_i386 -Ttext=0x20000000 -o $(BUILD_DIR)/user/udesk.elf \
-	  $(BUILD_DIR)/user/crt0.o $(BUILD_DIR)/user/udesk.o
+	  $(BUILD_DIR)/user/crt0.o $(BUILD_DIR)/user/udesk.o $(BUILD_DIR)/user/udesk_wm.o
 	@$(OBJCOPY) -O binary $(BUILD_DIR)/user/udesk.elf $(BUILD_DIR)/user/udesk.bin
 	@python3 tools/mkhug.py $(BUILD_DIR)/user/udesk.bin $@ > /dev/null
 
