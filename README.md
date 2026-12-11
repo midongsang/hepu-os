@@ -16,7 +16,8 @@
 </p>
 
 <p>
-<a href="#快速开始">快速开始</a>&nbsp;·&nbsp;
+<a href="#先看桌面">先看桌面</a>&nbsp;·&nbsp;
+<a href="#从源码构建">从源码构建</a>&nbsp;·&nbsp;
 <a href="#界面">界面</a>&nbsp;·&nbsp;
 <a href="#当前状态">当前状态</a>&nbsp;·&nbsp;
 <a href="#文档">文档</a>
@@ -27,6 +28,24 @@
 赫普OS 是一个从固件开始写的 32/64 位 x86 操作系统：自带 UEFI 引导器、内核、图形桌面、
 ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自启动，共用同一套桌面
 注册表与绘制路径。
+
+## 先看桌面
+
+三条命令，不编译：
+
+```bash
+# 1. 下载仓库和最新 UEFI 镜像
+git clone https://github.com/midongsang/hepu-os.git && cd hepu-os && curl -L -o hepu64_uefi.img https://github.com/midongsang/hepu-os/releases/latest/download/hepu64_uefi.img
+
+# 2. 启动到桌面
+bash tools/demo.sh --img hepu64_uefi.img
+
+# 3. 启动并截图
+bash tools/demo.sh --img hepu64_uefi.img --shot 75
+```
+
+需要 `qemu-system-x86` 和 `ovmf`；缺依赖时脚本会打印安装命令。没有 OVMF 时：
+`bash tools/demo.sh --img hepu64_single.img --legacy`。
 
 - **双内核，一套桌面。** 32 位 i386 与 64 位 x86_64 分别进入内核，但窗口、Settings、
   终端和中文输入走同一套桌面代码。
@@ -140,17 +159,7 @@ ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自
 
 </details>
 
-## 快速开始
-
-不想从源码构建，只想先看桌面：
-
-```bash
-bash tools/demo.sh                 # 自动找 dist/ 下最新镜像，UEFI 优先
-bash tools/demo.sh --legacy        # 没有 OVMF 时走 Legacy BIOS
-```
-
-`demo.sh` 不会构建镜像，也不会写系统文件；运行时文件都在 `.run/` 下。已有镜像也可以直接指定：
-`bash tools/demo.sh --img /path/to/hepu64_uefi.img`。
+## 从源码构建
 
 需要 Linux 主机、支持 `-m32` 的 `gcc`；镜像脚本还需要 `mtools`、`e2fsprogs`、
 `qemu-system-x86` 与 OVMF。
