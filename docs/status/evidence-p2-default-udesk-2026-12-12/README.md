@@ -120,6 +120,20 @@ BIOS 磁盘链路：
 `desk_start()` 并切入 `udesk`，导致 `mouse_state` 未建立、aux 数据流未打开。
 `desk_udesk.c` 在 32 位 exec 前补 `mouse_init()`，并让 `mouse_init()` 幂等。
 
+### 32 位缺失桌面回退
+
+用同一 32 位磁盘镜像，把 initrd 中的 `/bin/udesk.elf` 去掉后重建内核：
+
+```text
+[MOUSE32] init done x=160 y=100
+[UPROC] exec path=/bin/udesk.elf rc=-2 src=none
+[EDESKTOP] res=0x780x0x438 desk_start rc=0
+[EDESKTOP] first frame via registry
+```
+
+没有 `[UDESK] start`，截图 `32-fallback.jpg` 是内核自带 hpdesk 的 Settings
+界面，回退链路成立。串口见 `32-fallback-serial.txt`。
+
 ### 根因
 
 `tools/hepboot/hepboot.S` 在 `CS.D=0` 的 16 位代码段里用 `.long` 编码远跳转，CPU 只读
