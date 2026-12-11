@@ -32,4 +32,13 @@ int boot_in_safe_mode(void);
 /* 启动总结 */
 void boot_summary(void);
 
+/* P1 启动取证环：记录图形初始化阶段/参数/失败码，最后 20 条可打到文本屏。
+ * 事件只存在内存；boot_ev_flush_disk() 由各架构实现 /data/boot.log 追加。 */
+void boot_ev_reset(void);
+void boot_ev_stage(int step, const char *stage, int rc,
+                   int req_w, int req_h, int req_bpp,
+                   int edid_w, int edid_h, const char *detail);
+int boot_ev_format_last(char *out, int max, int n);
+int boot_ev_flush_disk(void);
+
 #endif /* BOOT_GUARD_H */

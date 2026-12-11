@@ -527,6 +527,8 @@ void vga_gfx_init(void)
 }
 
 /* 切换回文本模式 (80x25) */
+int g_vga_text_irq_off = 0;
+
 void vga_gfx_text_mode(void)
 {
     /* D-7 取证：谁把图形模式切回文本模式？打返回地址，串口留下调用者。 */
@@ -537,7 +539,21 @@ void vga_gfx_text_mode(void)
         serial_puthex(0x3F8, (uint32_t)__builtin_return_address(0));
         serial_puts(0x3F8, "\n");
     }
-    __asm__ volatile ("cli");
+    /* 启动早期 IDT 还没装好时，直接 sti 会挂死；保存并恢复 IF，
+     * 不改变调用者的中断上下文。 */
+    uint32_t iflags;
+    __asm__ volatile ("pushf; pop %0; cli" : "=r"(iflags));
+
+    /* 先关 Bochs/QEMU VBE：DISPI enable=0。否则 VBE 继续接管输出，
+     * 切了 80x25 寄存器屏幕仍是黑的。 */
+    __asm__ volatile ("outw %0, %%dx" :: "a"((uint16_t)4), "d"((uint16_t)0x1CE));
+    __asm__ volatile ("outw %0, %%dx" :: "a"((uint16_t)0), "d"((uint16_t)0x1CF));
+
+    /* 复位序列器，让 VBE 之后的 A0000 重新回到 VGA 平面映射；
+     * 不做这一步，后面写 plane 2 的字体数据会落到 VBE LFB/空洞里。 */
+    outb(0x3C4, 0x00); outb(0x3C5, 0x01);
+    outb(0x3C4, 0x01); outb(0x3C5, 0x01);
+    inb(0x3DA);
 
     /* 简化的文本模式设置 */
     outb(0x3C2, 0x67);
@@ -615,7 +631,11 @@ void vga_gfx_text_mode(void)
     outb(0x3C4, 0x02);
     outb(0x3C5, 0x0F);                    /* Map Mask 恢复全平面 */
 
-    __asm__ volatile ("sti");
+    if (g_vga_text_irq_off) {
+        __asm__ volatile ("cli");
+    } else {
+        __asm__ volatile ("push %0; popf" :: "r"(iflags));
+    }
 }
 
 /* ----------------------------------------------------------------------------

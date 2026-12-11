@@ -7,6 +7,7 @@
 #include <version.h>
 #include <stddef.h>
 #include "uproc.h"
+#include "boot_guard.h"
 
 /* V0.54.8: COM1 serial (headless CI boot test) */
 extern int uart64_init(int com);
@@ -213,6 +214,61 @@ static void boot_mark(const char *tag)
     uart64_puts(0, "\n");
 }
 
+#ifdef __x86_64__
+/* P1: /data/boot.log 追加。ext2 没有 append，读旧内容后整体重写；
+ * 旧日志 + 本次超过 64KB 时把旧日志轮转成 boot.log.1。 */
+int boot_ev_platform_flush(const char *data, int len)
+{
+    extern int ext2_64_stat(const char *, uint32_t *, uint8_t *);
+    extern int ext2_64_read_file(const char *, uint8_t *, uint32_t);
+    extern int ext2_64_write_file(const char *, const uint8_t *, uint32_t);
+    extern int ext2_64_create_dir(const char *);
+    extern void *kmalloc(size_t);
+    extern void kfree(void *);
+
+    uint32_t old = 0;
+    uint8_t isdir = 0;
+    char *buf;
+    int cap;
+
+    if (!data || len <= 0) return -1;
+    if (len > 8192) len = 8192;
+    if (ext2_64_stat("/data/boot.log", &old, &isdir) != 0 || isdir) {
+        old = 0;
+        ext2_64_create_dir("/data");   /* 单分区试用镜像没有 /data 挂载点 */
+    }
+    if (old > 65536) old = 65536;
+    cap = 65536 + len + 1;
+    buf = (char *)kmalloc((size_t)cap);
+    if (!buf) return -1;
+
+    if (old > (uint32_t)(65536 - len)) {
+        if (old > 0 &&
+            ext2_64_read_file("/data/boot.log", (uint8_t *)buf, old) > 0) {
+            ext2_64_write_file("/data/boot.log.1", (const uint8_t *)buf, old);
+        }
+        for (int i = 0; i < len; i++) buf[i] = data[i];
+        if (ext2_64_write_file("/data/boot.log", (const uint8_t *)buf, (uint32_t)len) != 0) {
+            kfree(buf);
+            return -1;
+        }
+    } else {
+        int n = 0;
+        if (old > 0) n = ext2_64_read_file("/data/boot.log", (uint8_t *)buf, old);
+        if (n < 0) n = 0;
+        for (int i = 0; i < len; i++) buf[n + i] = data[i];
+        if (ext2_64_write_file("/data/boot.log", (const uint8_t *)buf, (uint32_t)(n + len)) != 0) {
+            kfree(buf);
+            return -1;
+        }
+    }
+
+    kfree(buf);
+    return 0;
+}
+
+#endif
+
 void x86_64_kernel_main(void)
 {
     g_boot_tsc0 = boot_rdtsc();          /* A-1: 内核入口时间零点 */
@@ -224,6 +280,8 @@ void x86_64_kernel_main(void)
      * 16550 UART (uart64_init 在 kernel/arch/x86_64/uart64.c)，纯 IO port 访问, 不依赖 paging/FPU. */
     uart64_init(0);
     uart64_puts(0, "=== HepuOS 64-bit Kernel booting ===\n");
+    boot_ev_reset();
+    boot_ev_stage(1, "BOOT64", 0, 0, 0, 0, 0, 0, "x86_64 entry");
     extern void event_log_platform_init64(void);
     event_log_platform_init64();
     {
@@ -1428,8 +1486,16 @@ void x86_64_kernel_main(void)
 
     /* 尝试启动桌面环境，失败则启动Shell */
     { boot_mark("app_framework"); vga_puts("[INIT] phase:  app framework \n"); }
+    boot_ev_stage(5, "DESKTOP-BEGIN", 0, 1920, 1080, 32, 0, 0, "calling desktop64_init");
     if (desktop64_init() == 0) {
         vga_puts("[INIT] Desktop environment ready\n");
+        {
+            extern void gfx64_get_info(int *, int *, int *);
+            int dw = 0, dh = 0, db = 0;
+            gfx64_get_info(&dw, &dh, &db);
+            boot_ev_stage(6, "DESKTOP-OK", 0, dw, dh, db, 0, 0, "GUI main loop ready");
+            boot_ev_flush_disk();
+        }
 
         /* V0.57.0 B组: Lua 5.4 解释器自检。放在桌面渲染之后执行 ——
            即使 Lua 侧出问题, 桌面画面已经画完, 串口日志也能拿到完整结果。
@@ -1601,6 +1667,9 @@ void x86_64_kernel_main(void)
         desktop64_run();
     } else {
         vga_puts("[INIT] Falling back to text shell\n");
+        boot_ev_stage(6, "DESKTOP-FALLBACK", -1, 1920, 1080, 32, 0, 0,
+                      "desktop64_init failed, text shell");
+        boot_ev_flush_disk();
         /* 保护模式(hepu.graphics=0)下桌面初始化被跳过, 桌面路径里的 usb64_init()
          * 不会执行; 这里独立枚举 USB HID 键盘, 供文本 shell 双源合流(USB 优先 PS/2 兜底)。
          * 不依赖图形后端, 仅初始化主机控制器与 HID 队列。 */

@@ -28,6 +28,7 @@ C_SOURCES = \
     $(KERNEL_DIR)/kunit/kunit_time.c \
     $(ARCH_DIR)/kunit_net64.c \
     $(ARCH_DIR)/lib64.c \
+    $(KERNEL_DIR)/../arch/x86/boot_guard.c \
     $(ARCH_DIR)/kernel_contracts.c \
     $(ARCH_DIR)/pmm64.c \
     $(ARCH_DIR)/vmm64.c \
@@ -222,7 +223,7 @@ C_OBJECTS = $(addprefix $(BUILD_DIR)/, $(notdir $(C_SOURCES:.c=.o)))
 ASM_OBJECTS = $(addprefix $(BUILD_DIR)/, $(notdir $(ASM_SOURCES:.S=.o)))
 
 # VPATH用于查找源文件
-vpath %.c $(KERNEL_DIR) $(ARCH_DIR) $(KERNEL_DIR)/lib $(KERNEL_DIR)/shared/gfx $(KERNEL_DIR)/shared/drivers $(KERNEL_DIR)/shared/fs $(KERNEL_DIR)/shared/lib $(KERNEL_DIR)/shared/debug $(KERNEL_DIR)/shared/desktop $(KERNEL_DIR)/shared/ime $(KERNEL_DIR)/shared/log $(KERNEL_DIR)/sched $(KERNEL_DIR)/crypto $(KERNEL_DIR)/net $(KERNEL_DIR)/kunit
+vpath %.c $(KERNEL_DIR) $(ARCH_DIR) $(KERNEL_DIR)/arch/x86 $(KERNEL_DIR)/lib $(KERNEL_DIR)/shared/gfx $(KERNEL_DIR)/shared/drivers $(KERNEL_DIR)/shared/fs $(KERNEL_DIR)/shared/lib $(KERNEL_DIR)/shared/debug $(KERNEL_DIR)/shared/desktop $(KERNEL_DIR)/shared/ime $(KERNEL_DIR)/shared/log $(KERNEL_DIR)/sched $(KERNEL_DIR)/crypto $(KERNEL_DIR)/net $(KERNEL_DIR)/kunit
 vpath %.S $(ARCH_DIR)
 
 

@@ -424,6 +424,10 @@ load_64bit_done:
 
     /* 1.5 设置VBE图形模式（多模式降级） */
 vbe_setup_common:
+.ifdef BAD_VBE
+    /* 测试专用：模拟固件不提供 VBE，保持 BIOS 文本模式与字库完整 */
+    jmp vbe_failed
+.endif
     SERIAL_PUTS msg_vbe_start
     /* M70-5: 先清 EDID 块 —— 热重启时 0x6200 可能还是上次的值，
      * 这次没读到或读失败时必须表现为"无 EDID"，不能沿用旧的。 */

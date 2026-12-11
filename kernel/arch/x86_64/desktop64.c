@@ -38,6 +38,7 @@ extern int g_pending_app;
 /* V0.13.5: 统一输入抽象层 (USB/PS2 归一化) */
 #include "hsinput.h"
 #include "uproc.h"
+#include "boot_guard.h"
 
 /* USB HID 鼠标 */
 extern int usb64_init(void);
@@ -72,6 +73,13 @@ int desktop64_init(void)
         return -1;
     }
     int bpp;
+    int edid_w = 0, edid_h = 0;
+    {
+        extern int hs_edid_summary(int *, int *, int *, int *);
+        hs_edid_summary(0, 0, &edid_w, &edid_h);
+    }
+    boot_ev_stage(2, "GFX-REQ", 0, 1920, 1080, 32, edid_w, edid_h,
+                  "UEFI GOP/dispi preferred");
     int gfx_rc = gfx64_init_from_bootloader();
     gfx64_get_info(&screen_width, &screen_height, &bpp);
 
@@ -87,9 +95,31 @@ int desktop64_init(void)
             vga_puts("[DESKTOP64] No VBE/GOP mode, using text mode\n");
         { extern void serial_puts(uint16_t, const char *);
           serial_puts(0x3F8, "[GFX-FALLBACK] graphics unavailable, text console only\n"); }
+        boot_ev_stage(3, "GFX-INIT", gfx_rc ? -1 : -2, 1920, 1080, 32,
+                      edid_w, edid_h,
+                      gfx_rc ? "gfx64 init failed" : "no GOP mode");
+        {
+            char ev[4096];
+            int n = boot_ev_format_last(ev, (int)sizeof(ev), 20);
+            (void)n;
+            char line[96];
+            int k = 0;
+            for (int i = 0; ev[i] || k; i++) {
+                if (ev[i] == '\n' || ev[i] == 0) {
+                    line[k] = 0;
+                    if (k) vga_puts(line);
+                    k = 0;
+                    if (!ev[i]) break;
+                } else if (k < 95) {
+                    line[k++] = ev[i];
+                }
+            }
+        }
         hepu_nographics = 1;
         return -1;
     }
+    boot_ev_stage(3, "GFX-INIT", 0, screen_width, screen_height, bpp,
+                  edid_w, edid_h, "GOP framebuffer ready");
 
     vga_puts("[DESKTOP64] Desktop initialized: ");
     char buf[16];
