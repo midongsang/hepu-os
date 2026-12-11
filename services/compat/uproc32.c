@@ -79,13 +79,17 @@ static int uproc_read_ext2(const char *path, uint8_t **out, uint32_t *out_size)
     if (!name[0]) return -1;
 
     extern int ide_ext2_mount(void);
+    extern int ide_ext2_get_file_size(const char *, const char *);
     extern int ide_ext2_read_file(const char *, const char *, char *, int);
     if (ide_ext2_mount() != 0) return -1;
     /* 不把大文件放进 BSS：32 位内核的静态区增长会改变 BSS 布局，
-     * 进而踩到 binfmt 注册表。按 Linux 的“读入临时页”做法走堆。 */
-    uint8_t *buf = (uint8_t *)kmalloc(65536);
+     * 进而踩到 binfmt 注册表。按 Linux 的“按 inode 大小分配临时页”做法走堆；
+     * 不再固定 64KB，避免稍大的用户程序被静默截断。 */
+    int fsz = ide_ext2_get_file_size(dir, name);
+    if (fsz <= 0 || fsz > 16 * 1024 * 1024) return -1;
+    uint8_t *buf = (uint8_t *)kmalloc((uint32_t)fsz + 1);
     if (!buf) return -1;
-    int n = ide_ext2_read_file(dir, name, (char *)buf, 65535);
+    int n = ide_ext2_read_file(dir, name, (char *)buf, fsz + 1);
     if (n <= 0) { kfree(buf); return -1; }
     *out = buf;
     *out_size = (uint32_t)n;

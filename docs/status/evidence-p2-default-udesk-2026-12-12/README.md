@@ -97,8 +97,9 @@ HEPU_ROOTFS32=/tmp/rootfs32.ext2 \
 
 之前把 `uproc32` 的执行缓冲直接扩到 64KB 静态数组版；静态区增长改变了 BSS 布局，
 启动过程中 `binfmt` 注册表被清零（`fmt_count` 从 3 变 0），所有可执行文件都被判为
-未知格式，`hepu_exec` 返回 `-3`。改为 16KB 小静态缓冲 + 大文件用 `kmalloc` 临时读入，
-不再把加载器缓存压进 BSS；同时不再把 `udesk.elf.elf` 这种拼接名传给 `binfmt_exec`。
+未知格式，`hepu_exec` 返回 `-3`。改为 16KB 小静态缓冲 + ext2 路径按 inode 大小
+`kmalloc` 临时读入（不再固定 64KB），不再把加载器缓存压进 BSS；同时不再把
+`udesk.elf.elf` 这种拼接名传给 `binfmt_exec`。
 
 ## 未覆盖
 
