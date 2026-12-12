@@ -463,8 +463,11 @@ def run_shell(img, smp, workdir):
 
 
 def run_desktop(img, smp, workdir):
+    sockpath = os.path.join(workdir, "desktop.sock")
     ser = os.path.join(workdir, "desktop.ser")
-    proc, mon, qlog = boot_common(img, smp, workdir, "file:%s" % ser)
+    proc, mon, qlog = boot_common(img, smp, workdir,
+                                  "unix:%s,server=on,wait=on" % sockpath)
+    serial = None
     try:
         # P2 起默认桌面是 ring3 的 /bin/udesk64.elf，desk_start 会一直阻塞在
         # hepu_exec，直到用户桌面退出才返回；因此不能再等 hpdesk 的
@@ -472,15 +475,17 @@ def run_desktop(img, smp, workdir):
         #   1) 用户桌面：UDESK 取得前台并进入主循环；
         #   2) hpdesk：用户桌面缺失/失败时回退，走旧标记。
         # 两者都要求桌面初始化完成，避免只看内核启动成功就放行。
+        #
+        # 串口用 socket 而不是 file：file 后端在宿主 I/O 回写抖动时会把
+        # QEMU 主循环堵在 write() 上，guest 的 8250 THRE 永远不空，内核
+        # 就停在下一次 vga_puts 的串口等待里（表现为启动随机卡死）。
+        # socket + 后台读线程持续抽走数据，guest 不再被宿主磁盘拖住。
+        serial = Serial(sockpath)
         deadline = time.time() + 90
         text = ""
         udesk_ready = False
         while time.time() < deadline:
-            try:
-                with open(ser, "r", errors="replace") as f:
-                    text = f.read()
-            except FileNotFoundError:
-                text = ""
+            text = serial.text
             if "[UDESK] main loop alive, input active" in text:
                 udesk_ready = True
                 break
@@ -489,11 +494,9 @@ def run_desktop(img, smp, workdir):
             time.sleep(0.2)
         # gui 服务在桌面事件循环入口升级，串口可能比 Desktop running 晚一拍。
         time.sleep(0.8)
-        try:
-            with open(ser, "r", errors="replace") as f:
-                text = f.read()
-        except FileNotFoundError:
-            pass
+        text = serial.text
+        with open(ser, "w", encoding="utf-8") as f:
+            f.write(text)
         if "[UDESK] main loop alive, input active" in text:
             udesk_ready = True
         if udesk_ready:
@@ -522,6 +525,8 @@ def run_desktop(img, smp, workdir):
         print("GATE64-DESKTOP smp=%d: PASS" % smp)
         return 0
     finally:
+        if serial is not None:
+            serial.close()
         proc.terminate()
         try:
             proc.wait(timeout=5)
