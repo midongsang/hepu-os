@@ -1,0 +1,3 @@
+[FS] ext2 filesystem found on IDE drive 0x00000000 partition LBA=0x00001000
+[UPROC] exec path=/bin/udesk.elf src=vfs size=18448
+[UDESK] start: 32-bit user desktop

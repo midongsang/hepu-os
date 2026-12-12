@@ -150,9 +150,18 @@ int hepu_exec(const char *path, int argc, const char *const argv[])
         if (!argv[i]) return HEPU_E_ARG;
     }
 
-    /* ---- 先查 initrd（保持既有行为），再查 VFS 文件系统 ----
-     * 32 位原先只查 initrd；64 位已经是 ext2/VFS。这里把两条路径接起来：
-     * `run /bin/udesk.elf` 不再依赖同名文件是否烧进 initrd。 */
+    /* ---- 根文件系统优先，initrd 兜底 ----
+     * Linux 的启动模型是“磁盘 rootfs 是正式的 /，initramfs 只负责把系统带起来”。
+     * 32 位以前先查 initrd，导致 rootfs 里更新过的 /bin/udesk.elf 被 initrd 的旧副本
+     * 盖住。这里对绝对路径先读 ext2，再回退 initrd/VFS；标准无分区镜像会立即
+     * 落到原来的 initrd 路径。 */
+    uint8_t *data = 0;
+    uint32_t size = 0;
+    int from_vfs = 0;
+
+    if (path[0] == '/')
+        if (uproc_read_ext2(path, &data, &size) == 0) from_vfs = 1;
+
     const char *base = path;
     for (const char *p = path; *p; p++) if (*p == '/') base = p + 1;
     char full[80];
@@ -161,7 +170,7 @@ int hepu_exec(const char *path, int argc, const char *const argv[])
     full[k] = 0;
 
     int fd = -1;
-    if (initrd_ready()) {
+    if (!data && initrd_ready()) {
         fd = initrd_open(full);
         if (fd < 0 && k <= 71) {
             strcpy(full + k, ".elf");
@@ -169,10 +178,6 @@ int hepu_exec(const char *path, int argc, const char *const argv[])
             fd = initrd_open(full);
         }
     }
-
-    uint8_t *data = 0;
-    uint32_t size = 0;
-    int from_vfs = 0;
 
     if (fd >= 0) {
         size = (uint32_t)initrd_size(fd);
@@ -182,7 +187,10 @@ int hepu_exec(const char *path, int argc, const char *const argv[])
             data = initrd_get_data(idx);
     }
 
-    if (!data) {
+    if (data) {
+        /* ext2 直读的堆缓冲已由 from_vfs=1 标记；initrd 数据保持 0，
+         * 不能误当 VFS 堆指针释放。 */
+    } else {
         if (uproc_read_vfs(path, &data, &size) != 0) {
             serial_puts(UPROC_SERIAL, "[UPROC] exec path=");
             serial_puts(UPROC_SERIAL, path);
