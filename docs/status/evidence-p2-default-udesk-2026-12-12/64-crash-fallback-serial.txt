@@ -1,0 +1,14 @@
+=== HepuOS 64-bit Kernel booting ===
+  HepuOS 64-bit Kernel v0.69.1
+[EXT2_64] Verify read: HepuOS 64-bit ext2 write test OK!
+  HepuOS 64-bit User Mode Application
+[UDESK] runtime-exit test
+[UDESK] fb_acquire ok, owner=this pid
+[UDESK] crash test: write bad address
+[EXCEPTION] vector=0xE error=0x6 rip=0x40000114
+[EXCEPTION] user-mode fault handled: process terminated, returning to kernel
+[DESKTOP64] Hepu Desktop started via desk_registry
+[DESKTOP64] Desktop running with mouse support
+[USER64] exec: /bin/resident.elf
+[USER64] Created ELF user process /bin/resident.elf (PID=100, entry=0x0000000040001230)
+[PNG64] wallpaper 0 ok read=29667 512x288

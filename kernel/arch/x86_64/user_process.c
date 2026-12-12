@@ -3125,6 +3125,10 @@ static void user_process_release(int idx)
      * 一份地址空间留在原地，等回退稳定后再做延迟回收。 */
     int keep_aspace = desk_udesk_exec_active();
     user_process_t *proc = &user_procs[idx];
+    /* 前台 owner 必须跟随进程一起释放：正常 SYS_EXIT 在 syscall 层release，
+     * 但 #PF 等异常走 user_return_cleanup，不经过 sys_exit；若这里不兜底，
+     * 崩溃回退后 hpdesk 会看到前台仍被已死进程占用，首帧黑屏。 */
+    { extern void desk_fb_owner_release(int); desk_fb_owner_release((int)proc->pid); }
     /* M67: 邮箱队列属于进程身份，退出即销毁；否则 PID 复用会把旧消息
      * 交给新进程，64 个队列槽也会被崩溃重启逐步耗尽。 */
     { extern int ipc64_queue_destroy(uint32_t); ipc64_queue_destroy((uint32_t)proc->pid); }
