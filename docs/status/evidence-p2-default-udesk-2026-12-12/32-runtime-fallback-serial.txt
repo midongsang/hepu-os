@@ -1,0 +1,7 @@
+[EDESKTOP] desk_start on 32-bit
+[UPROC] exec path=/bin/udesk.elf src=initrd size=18456
+[UPROC] argv[0x00000000] vp=0x4000FE00 src=/bin/udesk.elf
+[UDESK] runtime-exit test
+[UPROC] exec path=/bin/udesk.elf src=initrd size=18456 rc=1
+[EDESKTOP] res=0x00000780x0x00000438 desk_start rc=0x00000000
+[EDESKTOP] first frame via registry, cycles=0x000000000x0EFAA3B0

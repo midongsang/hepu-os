@@ -14,6 +14,16 @@
 #include "desk_api.h"
 #include <uproc.h>
 
+static int g_udesk_exec_active;
+
+/* sys_exit 用：用户桌面是否正在 hepu_exec 里运行。桌面进程退出/崩溃时，
+ * sys_exit 不能把它当成“普通用户程序退出”去启动 shell，而应回到
+ * desk_udesk 的返回路径，由 desk_runtime 切 hpdesk。 */
+int desk_udesk_exec_active(void)
+{
+    return g_udesk_exec_active;
+}
+
 static int ud_init(desk_surface_t *s)
 {
     if (!s) return -1;
@@ -33,9 +43,14 @@ static int ud_init(desk_surface_t *s)
     }
 #endif
     const char *argv[1] = { path };
+    g_udesk_exec_active = 1;
     int rc = hepu_exec(path, 1, argv);
+    g_udesk_exec_active = 0;
     if (rc < 0) return -1;
-    return 0;
+    /* hepu_exec 返回即表示用户桌面已经退出（正常退出或崩溃）。
+     * 不能把 rc>0 当作“桌面仍在运行”，否则 runtime 会保持 g_running=1，
+     * 屏幕停在最后一帧且再也回不到内核桌面。 */
+    return -1;
 }
 
 static int ud_frame(desk_surface_t *s)

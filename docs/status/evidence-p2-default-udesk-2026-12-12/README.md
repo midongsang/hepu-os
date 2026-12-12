@@ -101,9 +101,27 @@ HEPU_ROOTFS32=/tmp/rootfs32.ext2 \
 `kmalloc` 临时读入（不再固定 64KB），不再把加载器缓存压进 BSS；同时不再把
 `udesk.elf.elf` 这种拼接名传给 `binfmt_exec`。
 
+### 32 位桌面退出回退
+
+用“取得前台后立即 `SYS_EXIT`”的测试桌面验证：`sys_exit` 在首次退出阶段识别出
+这是用户桌面（`desk_udesk_exec_active()` + 前台 owner），不再走“首次退出就启动
+shell”的旧路径；回收进程后 `longjmp` 回 `hepu_exec` 返回点，`desk_runtime`
+重新选 `hpdesk`。
+
+```text
+[EDESKTOP] desk_start on 32-bit
+[UPROC] exec path=/bin/udesk.elf src=initrd size=18456
+[UDESK] runtime-exit test
+[UPROC] exec path=/bin/udesk.elf src=initrd size=18456 rc=1
+[EDESKTOP] res=0x00000780x0x00000438 desk_start rc=0x00000000
+[EDESKTOP] first frame via registry
+```
+
+截图：`32-runtime-fallback.jpg`
+
 ## 未覆盖
 
-- 用户桌面启动后立即崩溃的自动回退未实现（当前只覆盖加载失败）。
+- 真机掉电/reset 不属于上述进程退出回退路径；仍需 P1 真机验证。
 
 ## 64 位交互
 
