@@ -41,6 +41,13 @@ static int ud_init(desk_surface_t *s)
         extern void mouse_init(void);
         mouse_init();
     }
+    /* smoke32 显式要求先跑 kunit：用户桌面进入 ring3 后 kernel_main
+     * 不会再返回，放在 init_sequence 之后的那次调用永远到不了。 */
+    {
+        extern int kunit_requested(void);
+        extern int kunit_autorun(void);
+        if (kunit_requested()) kunit_autorun();
+    }
 #endif
     const char *argv[1] = { path };
     g_udesk_exec_active = 1;

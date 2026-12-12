@@ -93,7 +93,7 @@ echo "[4/8] 带盘冒烟（p3-security 必须 2 passed, 0 failed, 0 skipped）"
 SMOKE_EV="$GATE_LOG_DIR/smoke32"
 rm -rf "$SMOKE_EV"; mkdir -p "$SMOKE_EV"
 HEPU_EV="$SMOKE_EV" HEPU_SMOKE32_DISK="$DISK" \
-  bash tools/regress/smoke32.sh --disk 70 >"$GATE_LOG_DIR/smoke32.log" 2>&1
+  bash tools/regress/smoke32.sh --disk 120 >"$GATE_LOG_DIR/smoke32.log" 2>&1
 RC=$?
 SMOKE_SUMMARY="$SMOKE_EV/tests/smoke32.txt"
 if [ $RC -eq 0 ] && [ -f "$SMOKE_SUMMARY" ] \
@@ -116,7 +116,8 @@ PASS_RUNS=0
 for i in 1 2 3; do
     LOG="$GATE_LOG_DIR/kunit_$i.log"
     rm -f "$LOG" "$PIDFILE"
-    timeout 70 qemu-system-i386 -L "$DD" -kernel "$ELF" -m 256 -display none \
+    timeout 120 qemu-system-i386 -L "$DD" -kernel "$ELF" -m 256 -display none \
+        -append "hepu.kunit=1" \
         -drive file="$DISK",format=raw,if=ide -pidfile "$PIDFILE" \
         -serial file:"$LOG" >/dev/null 2>&1 &
     QPID=$!

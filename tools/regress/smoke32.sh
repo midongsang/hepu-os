@@ -22,7 +22,7 @@ set -u
 source "$(dirname "$0")/env.sh"
 
 MODE=disk
-BOOT=70
+BOOT=120
 for arg in "$@"; do
   case "$arg" in
     --no-disk) MODE=nodisk ;;
@@ -70,12 +70,14 @@ if [ "${HEPU_QEMU_LOCK_SKIP:-0}" = "1" ]; then
   qemu-system-i386 -L "$CHAT/.toolchain/pkg/datadir" \
     -kernel "$WT/build_v250/kernel.elf" -m 256 -smp 1 -display none -nic none \
     -monitor none \
+    -append "hepu.kunit=1" \
     "${DRIVE[@]}" \
     -serial file:$SER -no-reboot >/dev/null 2>&1 &
 else
   qemu-system-i386 -L "$CHAT/.toolchain/pkg/datadir" \
     -kernel "$WT/build_v250/kernel.elf" -m 256 -smp 1 -display none -nic none \
     -monitor none \
+    -append "hepu.kunit=1" \
     "${DRIVE[@]}" \
     -serial file:$SER -no-reboot {qfd}>&- >/dev/null 2>&1 &
 fi
