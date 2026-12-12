@@ -282,9 +282,10 @@ int ide64_read_sectors(uint32_t lba, uint8_t count, uint8_t *buffer)
 {
     if (count == 0) return 0;
     if (count == 1) return ide64_read_sector(lba, buffer);
-    /* SWAP-01 读侧对称修复：1KB ext2 块是 2 扇区，和写路径一样拆成
-     * 单扇区命令，避免多扇区 PIO 的最后一个扇区偶发未搬完。 */
-    if (count <= 2) {
+    /* SWAP-01 读侧对称修复：ext2 块现在是 4KB=8 扇区，多扇区 PIO 仍会
+     * 偶发丢/串某个扇区。4KB 及以下全部拆成单扇区命令，用单扇区路径的
+     * 完整 DRQ/完成等待兜住；安装器的大批量拷贝仍走多扇区快路径。 */
+    if (count <= 8) {
         for (uint32_t s = 0; s < count; s++) {
             if (ide64_read_sector(lba + s, buffer + (uint64_t)s * 512) != 0)
                 return -1;
@@ -302,6 +303,10 @@ int ide64_read_sectors(uint32_t lba, uint8_t count, uint8_t *buffer)
     outb(IDE_PRIMARY_LBA2, (uint8_t)((lba >> 16) & 0xFF));
     outb(IDE_PRIMARY_DRIVE, (ide64_drive ? 0xF0 : 0xE0) | ((lba >> 24) & 0x0F));
     ide_delay_400ns();
+    /* SWAP-01: 第二次选盘后必须再确认 DRQ=0。若上一条命令残留 DRQ，
+     * 下面第一个 ide_wait_drq() 会立刻成功，首扇区被写进上一条命令的
+     * 数据窗口，表现为 4K 块首扇区丢失（q0 垃圾、q511 正确）。 */
+    if (ide_wait_idle() != 0) return -1;
 
     outb(IDE_PRIMARY_COMMAND, IDE_CMD_READ);
     ide_delay_400ns();
@@ -318,10 +323,10 @@ int ide64_write_sectors(uint32_t lba, uint8_t count, const uint8_t *buffer)
 {
     if (count == 0) return 0;
     if (count == 1) return ide64_write_sector(lba, buffer);
-    /* SWAP-01: 2 扇区(ext2 1KB 块)的多扇区 PIO 偶发丢首扇区。
-     * 1KB 块是最小写单元，改成逐扇区命令，用单扇区路径的完整
-     * DRQ/完成等待兜住；更大的批量写(安装器)仍走多扇区快路径。 */
-    if (count <= 2) {
+    /* SWAP-01: ext2 4KB 块(8 扇区)的多扇区 PIO 偶发丢/串扇区。
+     * 4KB 及以下全部逐扇区写，用单扇区路径的完整 DRQ/完成等待兜住；
+     * 更大的批量写(安装器)仍走多扇区快路径。 */
+    if (count <= 8) {
         for (uint32_t s = 0; s < count; s++) {
             if (ide64_write_sector(lba + s, buffer + (uint64_t)s * 512) != 0)
                 return -1;
@@ -339,6 +344,8 @@ int ide64_write_sectors(uint32_t lba, uint8_t count, const uint8_t *buffer)
     outb(IDE_PRIMARY_LBA2, (uint8_t)((lba >> 16) & 0xFF));
     outb(IDE_PRIMARY_DRIVE, (ide64_drive ? 0xF0 : 0xE0) | ((lba >> 24) & 0x0F));
     ide_delay_400ns();
+    /* 同读路径：发多扇区写命令前再排一次残留 DRQ，防止首扇区丢失。 */
+    if (ide_wait_idle() != 0) return -1;
 
     outb(IDE_PRIMARY_COMMAND, IDE_CMD_WRITE);
     ide_delay_400ns();

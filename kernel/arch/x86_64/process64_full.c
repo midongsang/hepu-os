@@ -955,7 +955,10 @@ static int proc_reap_orphans_locked(uint32_t cpu)
         if (proc_is_cpu_idle(p)) continue;
 
         if (p->page_table) {
-            pmm64_free_page((uint64_t)p->page_table);
+            extern void vmm64_free_pt_page(uint64_t phys);
+            extern uint64_t vmm64_get_kernel_pml4(void);
+            if ((uint64_t)p->page_table != vmm64_get_kernel_pml4())
+                vmm64_free_pt_page((uint64_t)p->page_table);
             p->page_table = 0;
         }
         if (p->stack) {
@@ -1653,7 +1656,10 @@ int process64_waitpid(int pid, int *status)
                 /* V0.34.4: 释放子进程页表。fork 子进程已经在自己的退出
                  * 路径里销毁用户地址空间，这里只兜底处理残留 root。 */
                 if (processes[i].page_table) {
-                    pmm64_free_page((uint64_t)processes[i].page_table);
+                    extern void vmm64_free_pt_page(uint64_t phys);
+                    extern uint64_t vmm64_get_kernel_pml4(void);
+                    if ((uint64_t)processes[i].page_table != vmm64_get_kernel_pml4())
+                        vmm64_free_pt_page((uint64_t)processes[i].page_table);
                     processes[i].page_table = 0;
                 }
                 processes[i].state = PROC_STATE_UNUSED;

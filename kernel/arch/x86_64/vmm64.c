@@ -43,6 +43,91 @@ extern void *memset(void *dst, int val, size_t n);
 extern void *memcpy(void *dst, const void *src, size_t n);
 extern uint64_t pmm64_alloc_page(void);
 extern void pmm64_free_page(uint64_t addr);
+extern uint64_t pmm64_alloc_pages(size_t count);
+uint64_t vmm64_phys_to_virt(uint64_t phys);
+
+/* ----------------------------------------------------------------------------
+ * 页表页专用池（P1-4 swap 根因）
+ *
+ * 4KB 用户页和 4KB 页表页都来自同一个 PMM。只要有一条释放路径把仍在被
+ * 页表引用的页帧还给了 PMM，它就会被重新分配成用户数据页；内核随后往
+ * 这张“页表”里写/清 PTE，用户看到的就是某个 qword 变成 PTE 或被清 0。
+ * 把页表页从普通 PMM 里隔离出来：只从专用池分配，释放也只回池，永远
+ * 不会再被用户页复用。池本身在启动时一次性从 PMM 拿走，不占 .bss。
+ * -------------------------------------------------------------------------- */
+#define PT_POOL_MAX_PAGES 4096   /* 16MB，够 1GB 内存下的用户页表 */
+static uint64_t g_pt_pool_base;
+static uint32_t g_pt_pool_pages;
+static uint8_t  g_pt_pool_used[PT_POOL_MAX_PAGES / 8];
+static volatile uint32_t g_pt_pool_lock;
+
+static void pt_pool_lock(void)
+{
+    while (__sync_lock_test_and_set(&g_pt_pool_lock, 1))
+        __asm__ volatile("pause");
+}
+static void pt_pool_unlock(void) { __sync_lock_release(&g_pt_pool_lock); }
+
+uint64_t vmm64_alloc_pt_page(void)
+{
+    if (!g_pt_pool_base || !g_pt_pool_pages)
+        return pmm64_alloc_page();
+
+    uint64_t out = 0;
+    pt_pool_lock();
+    for (uint32_t i = 0; i < g_pt_pool_pages; i++) {
+        if (!(g_pt_pool_used[i / 8] & (1u << (i % 8)))) {
+            g_pt_pool_used[i / 8] |= (1u << (i % 8));
+            out = g_pt_pool_base + (uint64_t)i * PAGE_SIZE;
+            break;
+        }
+    }
+    pt_pool_unlock();
+    if (!out) return 0;
+    memset((void *)vmm64_phys_to_virt(out), 0, PAGE_SIZE);
+    return out;
+}
+
+int vmm64_phys_is_pt_pool(uint64_t phys)
+{
+    phys &= PAGE_MASK;
+    return g_pt_pool_base && phys >= g_pt_pool_base &&
+           phys < g_pt_pool_base + (uint64_t)g_pt_pool_pages * PAGE_SIZE;
+}
+
+void vmm64_free_pt_page(uint64_t phys)
+{
+    phys &= PAGE_MASK;
+    if (g_pt_pool_base && phys >= g_pt_pool_base &&
+        phys < g_pt_pool_base + (uint64_t)g_pt_pool_pages * PAGE_SIZE) {
+        uint32_t i = (uint32_t)((phys - g_pt_pool_base) / PAGE_SIZE);
+        pt_pool_lock();
+        g_pt_pool_used[i / 8] &= ~(1u << (i % 8));
+        pt_pool_unlock();
+        return;
+    }
+    pmm64_free_page(phys);
+}
+
+static void vmm64_pt_pool_init(void)
+{
+    uint32_t want = PT_POOL_MAX_PAGES;
+    while (want >= 512) {
+        uint64_t base = pmm64_alloc_pages(want);
+        if (base) {
+            g_pt_pool_base = base;
+            g_pt_pool_pages = want;
+            for (uint32_t i = 0; i < sizeof(g_pt_pool_used); i++)
+                g_pt_pool_used[i] = 0;
+            vga_puts("[VMM64] PT pool: ");
+            vga_put_hex((uint64_t)want * PAGE_SIZE);
+            vga_puts(" bytes\n");
+            return;
+        }
+        want /= 2;
+    }
+    vga_puts("[VMM64] PT pool unavailable, fallback PMM\n");
+}
 
 /* SB-22: 跨核 TLB flush。页表改动只影响本核 TLB，别的核仍可能命中旧映射 ——
  * 共享内存里一个核写完 unmapped 页，另一个核还能读到，是最隐蔽的一类数据错误。
@@ -178,6 +263,7 @@ void vmm64_init(uint64_t pml4_addr)
     }
     vga_puts("[VMM64] Mapping done\n");
 
+    vmm64_pt_pool_init();
     vga_puts("[VMM64] Init complete\n");
 }
 
@@ -197,15 +283,10 @@ static pte_t *vmm64_get_or_create_table(pte_t *parent, int index, uint64_t flags
         return 0;
     }
     if (!(parent[index] & PAGE_PRESENT)) {
-        uint64_t new_table = pmm64_alloc_page();
+        uint64_t new_table = vmm64_alloc_pt_page();
         if (!new_table) {
             vga_puts("[VMM64] ERROR: pmm64_alloc_page failed\n");
             return 0;
-        }
-        /* 清零新页表（用简单循环；新表页可能在>=1GB，走高半区直接映射访问） */
-        pte_t *table = (pte_t *)vmm64_phys_to_virt(new_table);
-        for (int i = 0; i < 512; i++) {
-            table[i] = 0;
         }
         parent[index] = new_table | flags;
     }
@@ -233,7 +314,7 @@ static int vmm64_split_huge_pde(pte_t *pd, int index, uint64_t pde)
 {
     uint64_t base = pde & PAGE_MASK;          /* 2MB 大页的物理基址 */
     uint64_t flags = pde & ~(PAGE_MASK | PAGE_HUGE);
-    uint64_t new_pt_phys = pmm64_alloc_page();
+    uint64_t new_pt_phys = vmm64_alloc_pt_page();
     if (!new_pt_phys) return -1;
     pte_t *new_pt = (pte_t *)vmm64_phys_to_virt(new_pt_phys);
     for (int i = 0; i < 512; i++) {
@@ -551,10 +632,32 @@ int vmm64_swap_out(uint64_t pml4_addr, uint64_t virt)
 
     int slot = swap64_alloc_slot();
     if (slot < 0) return -2;   /* swap 满 */
+#ifdef HEPU_SWAP_DEBUG
+    uint64_t pre_q[4];
+    {
+        uint64_t *pq = (uint64_t *)page;
+        pre_q[0] = pq[0]; pre_q[1] = pq[1];
+        pre_q[2] = pq[64]; pre_q[3] = pq[511];
+    }
+#endif
     if (swap64_write(slot, page) != 0) {
         swap64_free_slot(slot);
         return -3;
     }
+#ifdef HEPU_SWAP_DEBUG
+    {
+        uint64_t *pq = (uint64_t *)page;
+        if (pq[0] != pre_q[0] || pq[1] != pre_q[1] ||
+            pq[64] != pre_q[2] || pq[511] != pre_q[3]) {
+            vga_puts("[SWAPOUT-MUT] slot=0x"); vga_put_hex((uint64_t)slot);
+            vga_puts(" q0 0x"); vga_put_hex(pre_q[0]);
+            vga_puts("->0x"); vga_put_hex(pq[0]);
+            vga_puts(" q511 0x"); vga_put_hex(pre_q[3]);
+            vga_puts("->0x"); vga_put_hex(pq[511]);
+            vga_puts("\n");
+        }
+    }
+#endif
 
     /* PTE: 地址字段存槽号 + 换出标记(清present)，保留原 W/U/A/D/NX。 */
     *pte = ((uint64_t)(slot & 0x3FF) << 12) | PAGE_SWAPPED | old_flags;
@@ -578,6 +681,24 @@ int vmm64_swap_in(uint64_t pml4_addr, uint64_t virt)
     uint64_t phys = pmm64_alloc_page();
     if (!phys) return -3;
     memcpy((void *)vmm64_phys_to_virt(phys), page, 4096);
+#ifdef HEPU_SWAP_DEBUG
+    {
+        uint64_t *src = (uint64_t *)page;
+        uint64_t *dst = (uint64_t *)vmm64_phys_to_virt(phys);
+        for (int qi = 0; qi < 512; qi++) {
+            if (src[qi] != dst[qi]) {
+                vga_puts("[SWAPIN-COPY] q=");
+                vga_put_hex((uint64_t)qi);
+                vga_puts(" src=0x"); vga_put_hex(src[qi]);
+                vga_puts(" dst=0x"); vga_put_hex(dst[qi]);
+                vga_puts(" phys=0x"); vga_put_hex(phys);
+                vga_puts(" slot=0x"); vga_put_hex((uint64_t)slot);
+                vga_puts("\n");
+                break;
+            }
+        }
+    }
+#endif
 
     uint64_t flags = PAGE_PRESENT | PAGE_USER |
                      (old & (PAGE_WRITABLE | PAGE_ACCESSED | PAGE_DIRTY | PAGE_NX));
@@ -585,6 +706,24 @@ int vmm64_swap_in(uint64_t pml4_addr, uint64_t virt)
         pmm64_free_page(phys);
         return -3;   /* PTE 保持 swapped，调用方可再次尝试 */
     }
+#ifdef HEPU_SWAP_DEBUG
+    {
+        uint64_t *src = (uint64_t *)page;
+        uint64_t *dst = (uint64_t *)vmm64_phys_to_virt(phys);
+        for (int qi = 0; qi < 512; qi++) {
+            if (src[qi] != dst[qi]) {
+                vga_puts("[SWAPIN-MAP] q=");
+                vga_put_hex((uint64_t)qi);
+                vga_puts(" src=0x"); vga_put_hex(src[qi]);
+                vga_puts(" dst=0x"); vga_put_hex(dst[qi]);
+                vga_puts(" phys=0x"); vga_put_hex(phys);
+                vga_puts(" virt=0x"); vga_put_hex(virt);
+                vga_puts("\n");
+                break;
+            }
+        }
+    }
+#endif
     swap64_free_slot(slot);
     return 0;
 }

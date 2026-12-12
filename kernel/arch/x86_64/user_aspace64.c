@@ -30,6 +30,8 @@ extern void vga_puts(const char *s);
 extern uint64_t pmm64_alloc_page(void);
 extern void pmm64_free_page(uint64_t addr);
 extern uint64_t vmm64_phys_to_virt(uint64_t phys);
+extern uint64_t vmm64_alloc_pt_page(void);
+extern void vmm64_free_pt_page(uint64_t phys);
 extern void *memcpy(void *dst, const void *src, size_t n);
 
 #define UA_P     0x001ULL
@@ -43,11 +45,7 @@ extern void *memcpy(void *dst, const void *src, size_t n);
 
 static uint64_t alloc_zero_page(void)
 {
-    uint64_t p = pmm64_alloc_page();
-    if (!p) return 0;
-    uint64_t *t = (uint64_t *)vmm64_phys_to_virt(p);
-    for (int i = 0; i < 512; i++) t[i] = 0;
-    return p;
+    return vmm64_alloc_pt_page();
 }
 
 /*
@@ -61,7 +59,7 @@ uint64_t uaspace_create(uint64_t kernel_pml4, int want_isolation, int *isolated_
     if (isolated_out) *isolated_out = 0;
 
     uint64_t *kpml4 = (uint64_t *)kernel_pml4;
-    uint64_t new_pml4 = pmm64_alloc_page();
+    uint64_t new_pml4 = vmm64_alloc_pt_page();
     if (!new_pml4) return 0;
     uint64_t *npml4 = (uint64_t *)new_pml4;
 
@@ -90,13 +88,13 @@ uint64_t uaspace_create(uint64_t kernel_pml4, int want_isolation, int *isolated_
     for (int j = 2; j <= 3; j++) {
         if (!(kpdpt[j] & UA_P)) {
             uint64_t pd = alloc_zero_page();
-            if (!pd) { pmm64_free_page(new_pml4); return 0; }
+            if (!pd) { vmm64_free_pt_page(new_pml4); return 0; }
             kpdpt[j] = pd | UA_P | UA_W | UA_U;
         }
     }
 
     uint64_t new_pdpt = alloc_zero_page();
-    if (!new_pdpt) { pmm64_free_page(new_pml4); return 0; }
+    if (!new_pdpt) { vmm64_free_pt_page(new_pml4); return 0; }
     uint64_t *npdpt = (uint64_t *)new_pdpt;
 
     /* 内核表项：共享下层 PD，但在本进程视图里清 U/S（有效权限 = 各级 U/S 相与） */
@@ -149,13 +147,13 @@ int uaspace_free_isolated(uint64_t pml4_phys, uint64_t cur_cr3)
                 for (int m = 0; m < 512; m++) {
                     if (pt[m] & UA_P) pmm64_free_page(pt[m] & UA_ADDR);
                 }
-                pmm64_free_page((uint64_t)pt);
+                vmm64_free_pt_page((uint64_t)pt);
             }
-            pmm64_free_page((uint64_t)pd);
+            vmm64_free_pt_page((uint64_t)pd);
         }
-        pmm64_free_page(pdpt_phys);
+        vmm64_free_pt_page(pdpt_phys);
     }
-    pmm64_free_page(pml4_phys);
+    vmm64_free_pt_page(pml4_phys);
     return 1;
 }
 
@@ -193,13 +191,13 @@ int uaspace_fork_destroy(uint64_t pml4_phys, uint64_t cur_cr3)
                     if (pte & UA_COW) continue;   /* 与父进程共享，不能释放 */
                     pmm64_free_page(pte & UA_ADDR);
                 }
-                pmm64_free_page((uint64_t)pt);
+                vmm64_free_pt_page((uint64_t)pt);
             }
-            pmm64_free_page((uint64_t)pd);
+            vmm64_free_pt_page((uint64_t)pd);
         }
-        pmm64_free_page(pdpt_phys);
+        vmm64_free_pt_page(pdpt_phys);
     }
-    pmm64_free_page(pml4_phys);
+    vmm64_free_pt_page(pml4_phys);
     return 1;
 }
 
@@ -226,12 +224,12 @@ uint64_t uaspace_fork_copy(uint64_t parent_pml4_phys)
     if (!(ppdpt[UWIN_PDPT_INDEX] & UA_P)) return 0;  /* 父进程用户窗口无映射 */
 
     /* 新 PML4 + PDPT：复制内核视图（与 uaspace_create 隔离分支相同） */
-    uint64_t child_pml4 = pmm64_alloc_page();
+    uint64_t child_pml4 = vmm64_alloc_pt_page();
     if (!child_pml4) return 0;
     uint64_t *cpml4 = (uint64_t *)vmm64_phys_to_virt(child_pml4);
 
     uint64_t child_pdpt = alloc_zero_page();
-    if (!child_pdpt) { pmm64_free_page(child_pml4); return 0; }
+    if (!child_pdpt) { vmm64_free_pt_page(child_pml4); return 0; }
     uint64_t *cpdpt = (uint64_t *)vmm64_phys_to_virt(child_pdpt);
 
     int failed = 0;

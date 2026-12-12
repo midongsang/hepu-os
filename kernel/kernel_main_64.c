@@ -167,8 +167,11 @@ extern void pit64_init(void);
 /* APIC中断控制器 */
 extern void apic64_init(void);
 
-/* 内核栈（16KB） */
-#define KERNEL_STACK_SIZE 16384
+/* 内核栈（64KB）
+ * 16KB 在 SMP2 swap 压测里会被 ext2/IDE 多层 4KB 缓冲打穿：
+ * 栈溢出落到相邻 .bss（PMM 位图/页表池），表现为用户页某个
+ * qword 变成页表项/0。与 AP 的 per_cpu_kstack 保持 64KB。 */
+#define KERNEL_STACK_SIZE 65536
 uint8_t kernel_stack[KERNEL_STACK_SIZE] __attribute__((aligned(16)));
 uint8_t *kernel_stack_top = kernel_stack + KERNEL_STACK_SIZE;
 

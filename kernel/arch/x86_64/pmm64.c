@@ -302,6 +302,10 @@ void pmm64_reserve_range(uint64_t base, uint64_t length)
 /* 释放一个物理页面 */
 static void pmm64_free_page_nolock(uint64_t phys_addr)
 {
+    /* 页表专用池的页永远不允许回到普通 PMM：一旦回去，就可能被分配成
+     * 用户数据页，而页表仍引用它（swap 随机 qword 损坏的根因）。 */
+    extern int vmm64_phys_is_pt_pool(uint64_t phys);
+    if (vmm64_phys_is_pt_pool(phys_addr)) return;
     uint64_t page = phys_addr / PAGE_SIZE;
     if (page >= pmm64.total_pages) {
         return;

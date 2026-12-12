@@ -83,6 +83,8 @@ static int upc_map_page_new_aspace(uint64_t pml4, uint64_t virt, uint64_t phys, 
 }
 extern int vmm64_page_present(uint64_t pml4, uint64_t virt);
 extern void pmm64_free_page(uint64_t addr);
+extern uint64_t pmm64_alloc_pages(size_t count);
+extern void pmm64_free_pages(uint64_t addr, size_t count);
 extern void kfree(void *ptr);
 extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
 extern int hepu_is_user_address(uintptr_t addr, size_t size);
@@ -173,6 +175,12 @@ static uint8_t g_proc_isolated[MAX_USER_PROCS];   /* 该槽位的页表是否为
 static spinlock_t g_deferred_aspace_lock;
 static uint64_t g_deferred_aspace_pml4[DEFERRED_ASPACE_MAX];
 static uint64_t g_deferred_kernel_stack[DEFERRED_ASPACE_MAX];
+
+/* 用户进程的内核栈。syscall/缺页处理都切到这张栈上；swap 的
+ * vmm64_swap_out/in 各自有一个 4KB 页缓冲，4KB 栈会被直接打穿到相邻
+ * 物理页（随机踩用户数据/页表）。固定 64KB，与 AP 内核栈一致。 */
+#define USER_KSTACK_PAGES 16
+#define USER_KSTACK_SIZE  (USER_KSTACK_PAGES * 4096)
 static int g_deferred_aspace_count;
 static void user_process_reap_deferred_aspace(void);
 
@@ -1158,8 +1166,8 @@ int user_process_create(const char *name, void (*entry)(void))
         return -1;
     }
 
-    /* 分配内核栈（16KB） */
-    proc->kernel_stack = (uint8_t *)pmm64_alloc_page();
+    /* 分配内核栈（64KB，见 USER_KSTACK_PAGES 注释） */
+    proc->kernel_stack = (uint8_t *)pmm64_alloc_pages(USER_KSTACK_PAGES);
 #ifdef HEPU_TRACE_LINUX_SYSCALL
     {
         /* V0.33 诊断：核对用户栈页与内核栈页有没有撞车（PMM 重复分配） */
@@ -1173,7 +1181,7 @@ int user_process_create(const char *name, void (*entry)(void))
         proc->active = 0;
         return -1;
     }
-    proc->kernel_rsp = (uint64_t)proc->kernel_stack + 4096;
+    proc->kernel_rsp = (uint64_t)proc->kernel_stack + USER_KSTACK_SIZE;
 
     /* 复制名称 */
     if (name) {
@@ -1751,14 +1759,14 @@ int user_process_create_elf(const char *name, void *code_data, uint64_t code_siz
         vga_puts(" argc/argv/envp/auxv ready\n");
     }
 
-    /* 分配内核栈（16KB） */
-    proc->kernel_stack = (uint8_t *)pmm64_alloc_page();
+    /* 分配内核栈（64KB，见 USER_KSTACK_PAGES 注释） */
+    proc->kernel_stack = (uint8_t *)pmm64_alloc_pages(USER_KSTACK_PAGES);
     if (!proc->kernel_stack) {
         user_free_aspace(idx);
         proc->active = 0;
         return -1;
     }
-    proc->kernel_rsp = (uint64_t)proc->kernel_stack + 4096;
+    proc->kernel_rsp = (uint64_t)proc->kernel_stack + USER_KSTACK_SIZE;
 
     /* 复制名称 */
     if (name) {
@@ -3107,7 +3115,7 @@ static void user_process_reap_deferred_aspace(void)
             if (uaspace_free_isolated(pml4[i], cr3))
                 vga_puts("[USER64] deferred desktop aspace reclaimed\n");
         }
-        if (kstack[i]) pmm64_free_page(kstack[i]);
+        if (kstack[i]) pmm64_free_pages(kstack[i], USER_KSTACK_PAGES);
     }
 }
 
@@ -3223,8 +3231,13 @@ static void user_process_release(int idx)
     if (!keep_aspace) {
         user_free_aspace(idx);
         if (proc->kernel_stack) {
-            pmm64_free_page((uint64_t)proc->kernel_stack);
+            /* 这里仍在该进程的内核栈上执行：立刻 pmm64_free_pages 会把
+             * 正在使用的栈还给 PMM，另一个核马上就能把它分配成用户页，
+             * 后续 return/中断帧写入就会踩用户数据。挂到延迟回收槽，
+             * 等下一次创建进程（已换栈）再统一释放。 */
+            uint64_t deferred_stack = (uint64_t)proc->kernel_stack;
             proc->kernel_stack = 0;
+            user_process_defer_aspace(0, deferred_stack);
         }
     } else {
         uint64_t deferred_pml4 = 0;

@@ -49,6 +49,27 @@ static int check(const char *name, long got, long want)
  * 不一致记到 bss，循环结束再打，保证失败现场一定可见。 */
 static long g_bad_page = -1;
 static uint64_t g_bad_q0, g_bad_q511, g_bad_tag;
+static long g_bad_qidx = -1;
+static uint64_t g_bad_qwant, g_bad_qgot;
+
+/* 返回第一个不匹配的 qword 下标；-1 表示全部匹配。 */
+static long first_bad_q(unsigned char *p, uint64_t tag, uint64_t *want_out, uint64_t *got_out)
+{
+    volatile uint64_t *q = (volatile uint64_t *)p;
+    for (long j = 0; j < 512; j++) {
+        uint64_t want;
+        if (j == 0) want = 0x5357415000000000ULL | tag;
+        else if (j == 511) want = 0x454E440000000000ULL | tag;
+        else if (j >= 1 && j <= 62) want = tag * 0x10001ULL + (uint64_t)(j * 8);
+        else continue;
+        if (q[j] != want) {
+            *want_out = want;
+            *got_out = q[j];
+            return j;
+        }
+    }
+    return -1;
+}
 static long sysinfo8(uint64_t *buf)
 {
     for (int i = 0; i < 8; i++) buf[i] = 0;
@@ -206,6 +227,19 @@ int main(void)
     ok &= check("mmap 600 pages", big ? 1 : 0, 1);
     if (big) {
         for (uint64_t i = 0; i < 600; i++) fill_page(big + i * PAGE_SZ, i + 1);
+        /* 换出前先验一遍：区分「填页/页表映射坏」与「swap 读写坏」。 */
+        int pre_ok = 1;
+        for (uint64_t i = 0; i < 600; i++) {
+            if (!verify_page(big + i * PAGE_SZ, i + 1)) {
+                volatile uint64_t *pq = (volatile uint64_t *)(big + i * PAGE_SZ);
+                out("[SWAP] PRE-FILL bad page "); out_dec((long)i);
+                out(" q0=0x"); out_hex(pq[0]);
+                out(" q511=0x"); out_hex(pq[511]); out("\n");
+                pre_ok = 0;
+                break;
+            }
+        }
+        ok &= check("600 pages intact before pageout", pre_ok, 1);
         ok &= check("MADV_PAGEOUT 600 pages",
                     (long)syscall3(SYS_MADVISE_L, (uint64_t)big,
                                    600 * PAGE_SZ, MADV_PAGEOUT_), 0);
@@ -224,6 +258,8 @@ int main(void)
                     g_bad_tag = i + 1;
                     g_bad_q0 = dbg[0];
                     g_bad_q511 = dbg[511];
+                    g_bad_qidx = first_bad_q(big + i * PAGE_SZ, i + 1,
+                                             &g_bad_qwant, &g_bad_qgot);
                 }
                 big_ok = 0;
             }
@@ -237,6 +273,12 @@ int main(void)
             out_hex(g_bad_q0);
             out(" q511=0x");
             out_hex(g_bad_q511);
+            out(" qidx=");
+            out_dec(g_bad_qidx);
+            out(" qwant=0x");
+            out_hex(g_bad_qwant);
+            out(" qgot=0x");
+            out_hex(g_bad_qgot);
             out("\n");
         }
         ok &= check("600 pages data intact", big_ok, 1);
