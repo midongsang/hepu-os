@@ -93,6 +93,10 @@ HEPU_ROOTFS32=/tmp/rootfs32.ext2 \
 
 截图：`32-rootfs.jpg`
 
+`hepu_exec` 对绝对路径先读 ext2 rootfs，再回退 initrd。把同一份 `udesk.elf`
+同时保留在 initrd 和 rootfs 时，串口仍是 `src=vfs`，证明磁盘 rootfs 优先；
+无 ext2 分区的标准镜像则回退 `src=initrd`。证据：`32-rootfs-priority-serial.txt`。
+
 #### 根因
 
 之前把 `uproc32` 的执行缓冲直接扩到 64KB 静态数组版；静态区增长改变了 BSS 布局，
