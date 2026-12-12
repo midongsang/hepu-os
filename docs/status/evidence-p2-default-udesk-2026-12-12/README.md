@@ -86,7 +86,7 @@
 
 - 桌面进程释放地址空间会连带拆掉 residentd 后面还要复用的共享页表；
   SMP2 下 residentd 首个 `wallpaper` 拷贝就会踩空。回退时先把这份地址空间
-  和内核栈挂到延迟回收槽，等 residentd 完整建好新进程后再统一释放；
+  和内核栈挂到延迟回收队列，等 residentd 完整建好新进程后再统一释放；
   回退路径本身不再冒险当场拆页表。
 - 用户桌面可能在 ring3 留下 target/clip 绘制状态；切 hpdesk 之前重新
   `target_end` / `clip_disable`，避免 hpdesk 首帧被上一个桌面的裁剪区
