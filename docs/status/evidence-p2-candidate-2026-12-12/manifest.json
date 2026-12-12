@@ -1,0 +1,33 @@
+{
+  "candidate": "2026-12-12",
+  "version": "0.69.1",
+  "source_commit": "0a2ecec01b2c20bc6f569e90f47a1c62ffa59248",
+  "source_ref": "0a2ecec",
+  "build_time": "2026-12-12T16:42:03+0800",
+  "dirty": false,
+  "files": [
+    {
+      "name": "hepu32_rootfs.img",
+      "size": 18874368,
+      "sha256": "7c32d7629df79cd35d597916e74ab98386e2e2c39f08eb06c991b9e9693db628",
+      "role": "32-bit BIOS release, default ext2 rootfs"
+    },
+    {
+      "name": "hepu64_single.img",
+      "size": 268435456,
+      "sha256": "baab888e98b1292edeef2559d54c4fcf97c53f52531951d74799f21ddc2cc0bc",
+      "role": "64-bit legacy BIOS release"
+    },
+    {
+      "name": "hepu64_uefi.img",
+      "size": 310395904,
+      "sha256": "90972e3459d22863b653896bbbd6c2a3da4be296fdc3d9f45eea359b17777661",
+      "role": "64-bit UEFI release"
+    }
+  ],
+  "verification": {
+    "32_bios": "QEMU i386 512MB: ext2 rootfs at LBA 4096, src=vfs, [UDESK] main loop alive",
+    "64_legacy": "gate64.sh: shell UP, shell SMP2, desktop SMP2 all PASS",
+    "64_uefi": "uefi_release_gate.py 1/1 clean OVMF vars: desktop=udesk, graphical=True, panic=False"
+  }
+}
