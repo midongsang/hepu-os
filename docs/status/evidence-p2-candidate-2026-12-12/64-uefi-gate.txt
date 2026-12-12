@@ -1,0 +1,3 @@
+RELEASE-UEFI run 1: bytes=24389 desktop=udesk graphical=True panic=False
+RELEASE-UEFI run 1: PASS
+RELEASE-UEFI: PASS (1/1 clean-vars boots)
