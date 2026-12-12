@@ -111,7 +111,16 @@ void paging_init(uint32_t mem_size_kb)
      * (hug_loader 复制 .hug 到 pmm 分配的高区物理帧) 需要内核能
      * 直接 memcpy 写任意物理地址, 否则 16MB 外写物理地址会触发
      * demand paging 映射到错误的帧(实测 clock.hug 代码区全零). */
-    uint32_t max_pages = (256 * 1024 * 1024) / PAGE_SIZE;
+    /* 直映全部可用低端 RAM（上限 1GB）。固定 256MB 会在 512MB/1GB
+     * 机器上留下空洞：BIOS 把 ACPI 表放在 RAM 顶端（例如 512MB 的
+     * 0x1FFE0000），ACPI 解析读表时直接 #PF。Linux 也是按 E820 建
+     * 直接映射，而不是写死 256MB。PCI 空洞从 3GB 起，1GB 上限避开它。 */
+    uint64_t mem_bytes = (uint64_t)mem_size_kb * 1024u;
+    uint32_t map_bytes;
+    if (mem_bytes < 256ull * 1024ull * 1024ull) map_bytes = 256u * 1024u * 1024u;
+    else if (mem_bytes > 1024ull * 1024ull * 1024ull) map_bytes = 1024u * 1024u * 1024u;
+    else map_bytes = (uint32_t)mem_bytes;
+    uint32_t max_pages = map_bytes / PAGE_SIZE;
     for (uint32_t i = 0; i < max_pages; i++) {
         uint32_t phys = i * PAGE_SIZE;
         uint32_t virt = i * PAGE_SIZE;

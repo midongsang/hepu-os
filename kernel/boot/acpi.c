@@ -20,7 +20,9 @@
 /* 内存探测范围 */
 #define ACPI_BIOS_AREA_START 0x000E0000
 #define ACPI_BIOS_AREA_END   0x000FFFFF
-#define ACPI_EBDA_ALIGN      0x0400
+#define ACPI_EBDA_PTR        0x040E  /* BIOS 数据区里的 EBDA 段指针 */
+#define ACPI_EBDA_MIN        0x80000u
+#define ACPI_EBDA_MAX        0xA0000u
 
 static acpi_sdt_t rsdt;
 static acpi_sdt_t xsdt;
@@ -89,11 +91,14 @@ static uint32_t scan_for_rsdp(uint32_t start, uint32_t end)
 uint32_t acpi_find_rsdp(void)
 {
     /* 1. 从EBDA(扩展BIOS数据区)搜索 */
-    uint16_t ebda_seg = *(volatile uint16_t *)ACPI_EBDA_ALIGN;
+    uint16_t ebda_seg = *(volatile uint16_t *)ACPI_EBDA_PTR;
     if (ebda_seg) {
         uint32_t ebda_addr = (uint32_t)ebda_seg << 4;
-        uint32_t rsdp = scan_for_rsdp(ebda_addr, ebda_addr + 1024);
-        if (rsdp) return rsdp;
+        /* EBDA 必须在 640K 以下；0x400 是 BIOS 数据区的 COM1 端口字，不是 EBDA 指针。 */
+        if (ebda_addr >= ACPI_EBDA_MIN && ebda_addr < ACPI_EBDA_MAX) {
+            uint32_t rsdp = scan_for_rsdp(ebda_addr, ebda_addr + 1024);
+            if (rsdp) return rsdp;
+        }
     }
     /* 2. 从BIOS ROM区域搜索 */
     return scan_for_rsdp(ACPI_BIOS_AREA_START, ACPI_BIOS_AREA_END);
