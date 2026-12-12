@@ -108,3 +108,6 @@ kernel/arch/aarch64/m0/*.o
 kernel/arch/aarch64/m0/*.so
 tools/gnu-efi/aarch64/
 kernel/include/tls12_trusted_ca_test.h
+
+# ---- 32 位 rootfs 构建产物（16MB ext2，不提交）----
+build/

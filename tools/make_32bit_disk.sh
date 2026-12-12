@@ -7,11 +7,15 @@
 #   LBA34..   : 32 位 stage2（hepboot.S，最多 64 扇区）
 #   LBA100..  : 32 位内核
 #
-# 可选 ext2 rootfs（与 Linux 标准磁盘一致，不写测试专用分支）：
-#   HEPU_ROOTFS32=/path/rootfs.ext2 \
-#     tools/make_32bit_disk.sh build/hepu-os-32-rootfs.img
-#   HEPU_ROOTFS_LBA 默认 4096；镜像会自动写入 0x83 分区表。
-#   不设置 HEPU_ROOTFS32 时，产物与原来完全一致（仅 MBR+内核）。
+# 默认 ext2 rootfs（与 Linux 标准磁盘一致，不写测试专用分支）：
+#   tools/make_32bit_disk.sh build/hepu-os-32-rootfs.img
+#   默认先构建 build/hepu-os-32-rootfs.ext2，再写入 0x83 分区；
+#   根里带 /bin/udesk.elf、字体、壁纸和 /etc，initrd 仍保留桌面作恢复路径。
+#
+# 仍可指定现成 rootfs:
+#   HEPU_ROOTFS32=/path/rootfs.ext2 tools/make_32bit_disk.sh ...
+# 如需回到旧的“仅 MBR+内核+initrd”形态:
+#   HEPU_32_INITRD_ONLY=1 tools/make_32bit_disk.sh build/hepu-os-32.img
 # ============================================================================
 set -euo pipefail
 
@@ -20,6 +24,7 @@ KERNEL="${HEPU_KERNEL32:-$ROOT/build_v250/hepu-kernel.bin}"
 KELF="${HEPU_KERNEL32_ELF:-$ROOT/build_v250/hepu-kernel.elf}"
 OUT="${1:-$ROOT/build/hepu-os-32.img}"
 BLD="${HEPU_32BUILD_DIR:-/tmp/hepu_32disk_build}"
+INITRD_ONLY="${HEPU_32_INITRD_ONLY:-0}"
 ROOTFS="${HEPU_ROOTFS32:-}"
 ROOTFS_LBA="${HEPU_ROOTFS_LBA:-4096}"
 
@@ -32,6 +37,20 @@ KSIZE=$(stat -c%s "$KERNEL")
 KSEC=$(( (KSIZE + 511) / 512 ))
 KENTRY=$(objdump -t "$KELF" | awk '$5=="_start"{print "0x"$1; exit}' || true)
 [ -n "$KENTRY" ] || KENTRY=0x00101000
+
+if [ "$INITRD_ONLY" = "1" ]; then
+    ROOTFS=""
+fi
+
+if [ "$INITRD_ONLY" != "1" ]; then
+    if [ -z "$ROOTFS" ]; then
+        ROOTFS="$ROOT/build/hepu-os-32-rootfs.ext2"
+        if [ ! -f "$ROOTFS" ]; then
+            echo "[0/5] 构建 32 位 ext2 rootfs"
+            "$ROOT/tools/make_rootfs32.sh" "$ROOTFS"
+        fi
+    fi
+fi
 
 if [ -n "$ROOTFS" ]; then
     [ -f "$ROOTFS" ] || { echo "缺少 rootfs: $ROOTFS" >&2; exit 1; }

@@ -1,0 +1,3 @@
+89a261a67c822fe3c67d20c681481716b0202bf1d6c431dd194a1e49e31bbee9  /tmp/hepu32_rootfs_release_final2.img
+1c8fdda750bd1542b201021355c26cb7127362d4ec8d833e38e8e16a845ee208  build/hepu-os-32-rootfs.ext2
+cc0750d611e7112d5f1e0dadcea006fbf23111d4d0949d4b33f304e934c47c20  /tmp/hepu32_initrd_only_final2.img

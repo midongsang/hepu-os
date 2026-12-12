@@ -176,6 +176,40 @@ HEPU_ROOTFS32=/tmp/rootfs32.ext2 \
 同时保留在 initrd 和 rootfs 时，串口仍是 `src=vfs`，证明磁盘 rootfs 优先；
 无 ext2 分区的标准镜像则回退 `src=initrd`。证据：`32-rootfs-priority-serial.txt`。
 
+### 32 位默认 ext2 rootfs（发布形态）
+
+上面的 `HEPU_ROOTFS32=...` 已改为默认行为：
+
+```bash
+# 默认构建 rootfs 并写入 0x83 分区
+tools/make_32bit_disk.sh build/hepu-os-32-rootfs.img
+
+# 恢复旧的仅 initrd 形态
+HEPU_32_INITRD_ONLY=1 tools/make_32bit_disk.sh build/hepu-os-32.img
+```
+
+`build/hepu-os-32-rootfs.ext2` 由 `tools/make_rootfs32.sh` 生成，根里带
+`/bin/udesk.elf`、32 位应用（`.hug`）、`logd32.elf`、字体、壁纸和 `/etc`；
+initrd 保留同一份桌面，rootfs 缺失或读失败时回退。构建机在支持用户命名空间时
+用 `unshare -r` 写盘，rootfs 的 `/`、`/bin`、`/etc` 属主为 `root:root`。
+
+验收（QEMU 标准 BIOS 盘，512MB 和 1GB 各一次）：
+
+```text
+[FS] ext2 filesystem found on IDE drive 0x00000000 partition LBA=0x00001000
+[UPROC] exec path=/bin/udesk.elf src=vfs size=18448
+[UDESK] start: 32-bit user desktop
+[UDESK] main loop alive, input active
+```
+
+无 rootfs 分区、以及 rootfs 前 4KB 清零时都回退 `src=initrd` 并进入同一桌面。
+完整串口、截图、rootfs 清单和哈希见
+`docs/status/evidence-p2-rootfs32-release-2026-12-12/`。
+
+这一轮还修了两个标准盘启动问题：ACPI 的 EBDA 指针从错误的 `0x400` 改为
+BIOS 规定的 `0x40E`；32 位直接映射从固定 256MB 改为按实际 RAM 建到 1GB，
+避免 512MB/1GB 机器的 ACPI 表落在未映射的高端内存。
+
 #### 根因
 
 之前把 `uproc32` 的执行缓冲直接扩到 64KB 静态数组版；静态区增长改变了 BSS 布局，
