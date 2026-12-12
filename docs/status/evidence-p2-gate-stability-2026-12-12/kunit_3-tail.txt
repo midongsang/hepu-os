@@ -1,0 +1,4 @@
+[KUNIT] result: 0x00000012 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] result: 0x00000014 passed, 0x00000000 failed, 0x00000000 skipped
+[KUNIT] result: 0x0000000C passed, 0x00000000 failed, 0x00000000 skipped
+[KTEST] RESULT: ALL PASS
