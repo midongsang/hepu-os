@@ -11,11 +11,21 @@ import sys
 import time
 
 MARKERS = (
-    "[DESKTOP64] Desktop running with mouse support",
-    "[Hepu Desktop] booting to lock screen",
-    "[Hepu Desktop] Initialized",
-    "[SERVICES] gui active healthy",
+    "[DESKTOP64] Desktop initialized",
 )
+# 64 位默认桌面已经切到 ring3 udesk；hpdesk 仍保留为回退。
+# 任一套完整出现都算进了图形桌面，不能只认旧 hpdesk 标记。
+DESKTOP_MARKERS = (
+    ("[UDESK] start: 64-bit user desktop", "[UDESK] main loop alive, input active"),
+    ("[DESKTOP64] Desktop running with mouse support",
+     "[Hepu Desktop] booting to lock screen",
+     "[Hepu Desktop] Initialized",
+     "[SERVICES] gui active healthy"),
+)
+
+
+def desktop_ok(text):
+    return any(all(m in text for m in group) for group in DESKTOP_MARKERS)
 
 
 def read_text(path):
@@ -75,7 +85,7 @@ def run_once(args, run_no):
     try:
         while time.time() < deadline:
             text = read_text(serial_path)
-            if all(m in text for m in MARKERS):
+            if all(m in text for m in MARKERS) and desktop_ok(text):
                 break
             if proc.poll() is not None:
                 break
@@ -95,12 +105,17 @@ def run_once(args, run_no):
         f.write(text)
 
     missing = [m for m in MARKERS if m not in text]
+    has_desktop = desktop_ok(text)
+    if not has_desktop:
+        missing.append("desktop marker set (udesk or hpdesk)")
     graphical = "Mode: 64-bit x86_64" in text and \
                 "protection: terminal only, graphics disabled" not in text
     panic = "PANIC" in text or "EXCEPTION" in text
 
-    print("RELEASE-UEFI run %d: bytes=%d graphical=%s panic=%s" %
-          (run_no, len(text), graphical, panic))
+    print("RELEASE-UEFI run %d: bytes=%d desktop=%s graphical=%s panic=%s" %
+          (run_no, len(text),
+           "udesk" if "[UDESK] main loop alive" in text else "hpdesk",
+           graphical, panic))
     if missing or not graphical or panic:
         for m in missing:
             print("RELEASE-UEFI: FAIL: missing marker %r" % m)
