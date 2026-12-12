@@ -85,9 +85,9 @@
 这条路径修了两个 64 位特有问题：
 
 - 桌面进程释放地址空间会连带拆掉 residentd 后面还要复用的共享页表；
-  SMP2 下 residentd 首个 `wallpaper` 拷贝就会踩空。回退时先保留这份
-  地址空间，优先保证系统能回到桌面；延迟回收留作后续清理项，不在
-  回退路径上冒险释放。
+  SMP2 下 residentd 首个 `wallpaper` 拷贝就会踩空。回退时先把这份地址空间
+  和内核栈挂到延迟回收槽，等 residentd 完整建好新进程后再统一释放；
+  回退路径本身不再冒险当场拆页表。
 - 用户桌面可能在 ring3 留下 target/clip 绘制状态；切 hpdesk 之前重新
   `target_end` / `clip_disable`，避免 hpdesk 首帧被上一个桌面的裁剪区
   或离屏目标截断。
@@ -113,6 +113,26 @@
 异常路径不经过 `sys_exit`，此前不会释放前台 owner；hpdesk 回来时前台仍被
 已终止进程占着，首帧黑屏。现在 `user_process_release()` 统一做兜底释放，
 正常退出、异常终止和被 kill 都走同一条 owner 回收路径。
+
+### 64 位回退资源的延迟回收
+
+`keep_aspace` 不再只是“留着不释放”。桌面退出/崩溃时，内核把旧 PML4 与
+16KB 内核栈挂到延迟回收队列；residentd 的 `user_process_create()` 完整建好
+自己的页表后，再调用 `uaspace_free_isolated()` 回收旧地址空间并归还内核栈。
+
+真实 `#PF` 回退串口见 `64-deferred-reclaim-serial.txt`：
+
+```text
+[UDESK] crash test: write bad address
+[EXCEPTION] vector=0xE error=0x6 rip=0x40000114
+[DESKTOP64] Hepu Desktop started via desk_registry
+[USER64] exec: /bin/resident.elf
+[USER64] deferred desktop aspace reclaimed
+[PNG64] wallpaper 0 ok read=29667 512x288
+```
+
+截图 `64-deferred-reclaim.jpg` 仍是 hpdesk 锁屏。主动退出路径同样出现
+`deferred desktop aspace reclaimed`，见 `64-deferred-reclaim-exit-serial.txt`。
 
 回归：
 

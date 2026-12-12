@@ -166,6 +166,16 @@ typedef struct {
 user_process_t user_procs[MAX_USER_PROCS];
 static uint8_t g_proc_isolated[MAX_USER_PROCS];   /* 该槽位的页表是否为隔离模式（不改 user_process_t 布局） */
 
+/* 桌面回退的延迟回收：udesk 退出时不能立刻拆它的页表/内核栈，否则
+ * residentd 正在建立自己的页表时可能踩到刚释放的共享映射。先把这份
+ * 资源挂起，等下一次 user_process_create 完整建好新进程后再还。 */
+#define DEFERRED_ASPACE_MAX MAX_USER_PROCS
+static spinlock_t g_deferred_aspace_lock;
+static uint64_t g_deferred_aspace_pml4[DEFERRED_ASPACE_MAX];
+static uint64_t g_deferred_kernel_stack[DEFERRED_ASPACE_MAX];
+static int g_deferred_aspace_count;
+static void user_process_reap_deferred_aspace(void);
+
 /* SEC-04: 内核上下文/无用户进程时的根凭据。默认 umask 022。 */
 static proc_cred_t g_kernel_cred = {
     .active = 1, .uid = 0, .gid = 0, .euid = 0, .egid = 0, .umask = 022,
@@ -1793,6 +1803,7 @@ int user_process_create_elf(const char *name, void *code_data, uint64_t code_siz
      * 「原生 ABI 优先、兼容层是附加层」—— 兼容语义由 env_type 决定，不由文件名决定。
      */
 
+    user_process_reap_deferred_aspace();
     return proc->pid;
 }
 
@@ -3057,6 +3068,49 @@ static void user_free_aspace(int idx)
     }
 }
 
+/* 暂存 udesk 回退时不能立刻释放的地址空间/内核栈。 */
+static void user_process_defer_aspace(uint64_t pml4, uint64_t kstack)
+{
+    uint64_t flags = spinlock_lock_irqsave(&g_deferred_aspace_lock);
+    if (g_deferred_aspace_count >= DEFERRED_ASPACE_MAX) {
+        vga_puts("[USER64] deferred aspace queue full, keeping resource\n");
+    } else {
+        int i = g_deferred_aspace_count++;
+        g_deferred_aspace_pml4[i] = pml4;
+        g_deferred_kernel_stack[i] = kstack;
+    }
+    spinlock_unlock_irqrestore(&g_deferred_aspace_lock, flags);
+}
+
+/* 新进程完整建好页表后再回收上一批桌面地址空间；此时 residentd 不再
+ * 依赖旧页表的共享下层映射。 */
+static void user_process_reap_deferred_aspace(void)
+{
+    uint64_t pml4[DEFERRED_ASPACE_MAX];
+    uint64_t kstack[DEFERRED_ASPACE_MAX];
+    int n;
+    uint64_t flags = spinlock_lock_irqsave(&g_deferred_aspace_lock);
+    n = g_deferred_aspace_count;
+    g_deferred_aspace_count = 0;
+    for (int i = 0; i < n; i++) {
+        pml4[i] = g_deferred_aspace_pml4[i];
+        kstack[i] = g_deferred_kernel_stack[i];
+        g_deferred_aspace_pml4[i] = 0;
+        g_deferred_kernel_stack[i] = 0;
+    }
+    spinlock_unlock_irqrestore(&g_deferred_aspace_lock, flags);
+
+    for (int i = 0; i < n; i++) {
+        if (pml4[i]) {
+            uint64_t cr3;
+            __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
+            if (uaspace_free_isolated(pml4[i], cr3))
+                vga_puts("[USER64] deferred desktop aspace reclaimed\n");
+        }
+        if (kstack[i]) pmm64_free_page(kstack[i]);
+    }
+}
+
 /* 当前用户进程槽位（供 syscall 层选择该进程自己的 fd 表）；无则返回 -1 */
 int user_process_get_current_slot(void)
 {
@@ -3119,10 +3173,11 @@ static void user_process_release(int idx)
     extern void syscall_fd_table_reset(int slot);
     extern void seccomp64_reset(int slot);
     extern int desk_udesk_exec_active(void);
-    /* 桌面回退：udesk 的页表/内核栈先不要还给 PMM。user_free_aspace 会释放
-     * 与内核共享的下层页表，紧接着 residentd 在 AP 上创建新页表时会复制到
-     * 已释放的映射，首个 wallpaper memcpy 就 #PF。回退是低频路径，先把这
-     * 一份地址空间留在原地，等回退稳定后再做延迟回收。 */
+    /* 桌面回退：udesk 的页表/内核栈不能在这里立刻还给 PMM。user_free_aspace
+     * 会释放与内核共享的下层页表，紧接着 residentd 在 AP 上创建新页表时会
+     * 复制到已释放的映射，首个 wallpaper memcpy 就 #PF。先把这一份资源挂到
+     * 延迟回收槽，等 residentd 完整建好新进程后由 user_process_create 统一
+     * 回收；正常进程退出仍走原来的立即释放路径。 */
     int keep_aspace = desk_udesk_exec_active();
     user_process_t *proc = &user_procs[idx];
     /* 前台 owner 必须跟随进程一起释放：正常 SYS_EXIT 在 syscall 层release，
@@ -3170,6 +3225,18 @@ static void user_process_release(int idx)
         if (proc->kernel_stack) {
             pmm64_free_page((uint64_t)proc->kernel_stack);
             proc->kernel_stack = 0;
+        }
+    } else {
+        uint64_t deferred_pml4 = 0;
+        if (g_proc_isolated[idx] && proc->page_table) {
+            deferred_pml4 = proc->page_table;
+            proc->page_table = 0;
+            g_proc_isolated[idx] = 0;
+        }
+        {
+            uint64_t deferred_stack = (uint64_t)proc->kernel_stack;
+            proc->kernel_stack = 0;
+            user_process_defer_aspace(deferred_pml4, deferred_stack);
         }
     }
     /* 页表保留（内核共享PML4，后续复用由create重建） */
