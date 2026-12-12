@@ -1468,7 +1468,12 @@ static int64_t sys_clone(int flags, uint64_t stack, uint64_t parent_tid,
     extern int user_process_current_slot(void);
     extern uint64_t user_process_get_fsbase(void);
     extern int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase);
-    extern uint64_t g_syscall_ret_rip;
+    extern uint64_t syscall64_pcpu_ret_rip(void);
+
+    /* SEC-02: 返回 RIP 必须取本核 per-CPU 槽。全局 g_syscall_ret_rip
+     * 会被另一核的系统调用覆盖，SMP2 下会让 clone 线程跳到别的进程的
+     * 地址（实测 0x4000157A 不在本 ELF 的 4KB 代码段内，首次取指 #PF）。 */
+    uint64_t ret_rip = syscall64_pcpu_ret_rip();
 
     /* V0.57.4: 真线程。
      *
@@ -1488,7 +1493,7 @@ static int64_t sys_clone(int flags, uint64_t stack, uint64_t parent_tid,
 
     /* 子线程从 clone 的返回点继续，rax=0 由 uthread_create 保证 */
     uint64_t tls_base = (flags & CLONE_SETTLS) ? tls : user_process_get_fsbase();
-    int tid = uthread_create(slot, g_syscall_ret_rip, stack, tls_base);
+    int tid = uthread_create(slot, ret_rip, stack, tls_base);
     if (tid < 0) return HEPU_EAGAIN;
 
     user_process_clone_track(tid);   /* 共享页表记账 */
@@ -1508,7 +1513,7 @@ static int64_t sys_clone(int flags, uint64_t stack, uint64_t parent_tid,
     vga_puts("[CLONE] thread tid=");
     vga_put_hex((uint64_t)tid);
     vga_puts(" (shared pml4, entry=0x");
-    vga_put_hex(g_syscall_ret_rip);
+    vga_put_hex(ret_rip);
     vga_puts(", stack=0x");
     vga_put_hex(stack);
     vga_puts(")\n");
