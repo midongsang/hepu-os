@@ -393,6 +393,67 @@ int boot_ev_platform_flush(const char *data, int len)
     return 0;
 }
 
+/* 启动命令行只在早期有效：内核初始化会覆盖 multiboot 命令行区，
+ * 所以在这里缓存一次，供 desk_udesk 在进入用户态前查询。 */
+static int g_kunit_requested = -1;
+int kunit_requested(void)
+{
+    if (g_kunit_requested < 0) {
+        extern int multiboot_has_param(const char *key);
+        g_kunit_requested = multiboot_has_param("hepu.kunit=1");
+    }
+    return g_kunit_requested;
+}
+
+/* kunit 框架初始化。桌面切用户态前就要能跑测试，所以从原来的
+ * “init_sequence 返回后”抽出来，由 kunit_autorun 幂等调用。 */
+static int g_kunit_bootstrapped;
+static void kunit_bootstrap(void)
+{
+    if (g_kunit_bootstrapped) return;
+    g_kunit_bootstrapped = 1;
+
+    kunit_init();
+    kbench_init();
+    extern int kbench_run_kernel(void);
+    kbench_run_kernel();
+    kunit_log_init();
+    extern void kunit_register_all_suites(void);
+    kunit_register_all_suites();
+}
+
+/* 自动跑全部 kunit 套件。桌面切到用户态后 kernel_main 不会再回来，
+ * 所以 smoke32 用 hepu.kunit=1 在 hepu_exec 之前调用这里；幂等，
+ * hpdesk 路径仍在 init_sequence 返回后照常调用。 */
+int kunit_autorun(void)
+{
+    static int done;
+    if (done) return 0;
+    done = 1;
+    kunit_bootstrap();
+
+    extern int kunit_run_all(void);
+    extern void serial_puts(uint16_t, const char *);
+    serial_puts(0x3F8, "[KTEST] === Auto-run all kunit suites ===\n");
+
+    uint32_t kflags;
+    __asm__ volatile("pushf; pop %0" : "=r"(kflags));
+    int ktest_irq_was_on = (kflags & 0x200) != 0;
+    if (!ktest_irq_was_on) __asm__ volatile("sti");
+    {
+        extern uint32_t pit_get_ticks(void);
+        uint32_t kt0 = pit_get_ticks();
+        while ((uint32_t)(pit_get_ticks() - kt0) < 100) {
+            __asm__ volatile("pause");
+        }
+    }
+    int ktest_fail = kunit_run_all();
+    if (!ktest_irq_was_on) __asm__ volatile("cli");
+    serial_puts(0x3F8, ktest_fail ? "[KTEST] RESULT: FAIL\n"
+                                  : "[KTEST] RESULT: ALL PASS\n");
+    return ktest_fail;
+}
+
 void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
 {
     (void)magic;
@@ -539,6 +600,7 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
     if (!g_hold_bootscreen32) early_console_init();
     extern void multiboot_init(uint32_t, void *);
     multiboot_init(magic, mb_info);
+    { extern int kunit_requested(void); (void)kunit_requested(); }
     extern int multiboot_is_nographics(void);
     int protect_gfx = multiboot_is_nographics();
     if (protect_gfx) {
@@ -796,40 +858,12 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
         initrd_vfs_mount("/app");
         initrd_vfs_mount("/");
     }
-        kunit_init();
-    kbench_init();
-    extern int kbench_run_kernel(void);
-    kbench_run_kernel();
-    kunit_log_init();
-    extern void kunit_register_all_suites(void);
-    kunit_register_all_suites();
 
-    /* V0.10.1: 自动运行全部kunit测试，结果输出到串口便于自动化验证 */
-    extern int kunit_run_all(void);
-    extern void serial_puts(uint16_t, const char *);
-    serial_puts(0x3F8, "[KTEST] === Auto-run all kunit suites ===\n");
-    /* 测试环境归一：kunit 原来跑在 IF=0、pit_ticks=0 的窗口里，
-     * 于是 boot complete / interrupts active / datetime / sys_time 类用例
-     * 必然失败，且结果随初始化早晚漂移。这里临时开中断并等 PIT 走满 1 秒，
-     * 让“时间/中断”类断言拿到真实环境；跑完恢复原来的 IF。 */
-    uint32_t kflags;
-    __asm__ volatile("pushf; pop %0" : "=r"(kflags));
-    int ktest_irq_was_on = (kflags & 0x200) != 0;
-    if (!ktest_irq_was_on) __asm__ volatile("sti");
-    {
-        extern uint32_t pit_get_ticks(void);
-        uint32_t kt0 = pit_get_ticks();
-        while ((uint32_t)(pit_get_ticks() - kt0) < 100) {
-            __asm__ volatile("pause");
-        }
-    }
-    int ktest_fail = kunit_run_all();
+    kunit_autorun();
 #ifdef HEPU_P2_LONG_STRESS
     {
-        /* 长稳路径在 arch_poweroff 前不会走到下面的统一结果输出，
-         * 这里先落 KTEST 结论，保证长稳日志仍带普通 kunit 的总判定。 */
-        serial_puts(0x3F8, ktest_fail ? "[KTEST] RESULT: FAIL\n"
-                                      : "[KTEST] RESULT: ALL PASS\n");
+        /* kunit_autorun 已落 KTEST 总判定；长稳路径在 arch_poweroff 前
+         * 不会走到后面的代码，这里继续跑长稳压测。 */
         extern int kunit_stress_long_run(uint32_t seconds);
         extern void arch_poweroff(void) __attribute__((noreturn));
         extern void serial_puts(uint16_t port, const char *s);
@@ -839,9 +873,6 @@ void hepu_kernel_main(uint32_t magic, multiboot_info_t *mb_info)
         arch_poweroff();
     }
 #endif
-    if (!ktest_irq_was_on) __asm__ volatile("cli");
-    serial_puts(0x3F8, ktest_fail ? "[KTEST] RESULT: FAIL\n" : "[KTEST] RESULT: ALL PASS\n");
-    
     /* ---- V3.78: 诊断日志落盘 (ext2 已就绪, 写入 /hepu_boot.log) ---- */
     extern void klog_save_to_disk(void);
         klog_save_to_disk();
