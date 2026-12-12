@@ -52,6 +52,17 @@ u32 sys_exit(u32 code, u32 arg2,
     extern int crash_restart_consume(void);
     int restart_after_reap = crash_restart_consume();
 
+    /* 用户桌面是 init_sequence 里第一个被拉起的用户进程，此时
+     * shell_launched 还是 0。若它退出/崩溃，原来的“首次退出就启动
+     * Shell”路径会把回退目标抢走；这里先认领桌面退出，让下面统一走
+     * 回收 + longjmp 回 hepu_exec 的路径，由 desk_runtime 切 hpdesk。 */
+    extern uint32_t sched_current_pid(void);
+    extern int desk_fb_owner_pid(void);
+    extern int desk_udesk_exec_active(void);
+    uint32_t exit_pid = sched_current_pid();
+    int desk_fallback_exit = desk_udesk_exec_active() &&
+        (desk_fb_owner_pid() == (int)exit_pid || desk_fb_owner_pid() < 0);
+
     /* §5-4 附 第 3 条: owner 退出必须自动回收, 不依赖用户态主动 release。
      * 桌面进程崩了如果不回收, 前台就永远停在"被一个已死的进程持有"的状态,
      * 内核 present 一直被暂停 —— 屏幕永久冻结, 而那恰恰是最需要看错误信息的时候。
@@ -65,6 +76,7 @@ u32 sys_exit(u32 code, u32 arg2,
     vga_printf("[SYSCALL] proc exit(code=%d)\n", code);
     if (!shell_launched) {
         shell_launched = 1;
+        if (!desk_fallback_exit) {
         /* V2.23修复内存泄漏: 释放当前触发进程(procb)内核栈.
          * V2.25: init(PID 1) 是常驻进程——置 PROC_SLEEPING 挂起保留PCB/栈,
          *        永不销毁; procb(触发exit)才冻结释放.
@@ -125,6 +137,7 @@ u32 sys_exit(u32 code, u32 arg2,
         extern void shell_main(void);
         extern void hepu_enter_mainline(void (*)(void));
         hepu_enter_mainline(shell_main);   /* 不返回 */
+        }
     }
     /* V3.85+V3.89-E28: 用户进程退出——多进程并存时交还调度器, 全部
      * 退出后回收并回到主线 Shell.
@@ -167,7 +180,7 @@ u32 sys_exit(u32 code, u32 arg2,
             if (proc_table[i].state == PROC_SLEEPING &&
                 proc_table[i].sleep_until != 0) { has_live = 1; break; }
         }
-        if (has_live && has_ready_other) {
+        if (has_live && has_ready_other && !desk_fallback_exit) {
             /* V3.89-E30 修复: 立即唤醒全部正常睡眠进程(SLEEPING 且
              * sleep_until!=0)——若仅置 need_resched 依赖 sched_tick 唤醒
              * 扫描, 在"本进程待回收(SLEEPING)+另一进程恰在睡眠"的时序下
@@ -304,9 +317,11 @@ u32 sys_exit(u32 code, u32 arg2,
         proc_lock_release();   /* V3.89-E35: 回收完成、longjmp 前释放表锁 */
         /* B-1: 用户态崩溃触发的退出，shell_main 可能尚未经过 hug_run 的
          * setjmp 锚点；此时 longjmp 到全 0 缓冲会跳飞。直接切回主线栈
-         * 重新进入 shell_main，静态计数会保留并继续拉起服务。 */
+         * 重新进入 shell_main，静态计数会保留并继续拉起服务。
+         * 用户桌面退出是例外：要跳回 desk_udesk 的 hepu_exec 返回路径，
+         * 让 desk_runtime 切 hpdesk，而不是把回退目标换成 shell。 */
         {
-            if (restart_after_reap) {
+            if (restart_after_reap && !desk_fallback_exit) {
                 extern void shell_main(void);
                 extern void hepu_enter_mainline(void (*)(void));
                 hepu_enter_mainline(shell_main);
