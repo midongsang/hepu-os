@@ -709,6 +709,19 @@ uint64_t user_process_current_pml4(void)
     return user_procs[current_user_proc].page_table;
 }
 
+/* HEPU_SWAP_DEBUG: 扫描所有活动用户进程页表，打印映射到 phys 的虚拟地址。 */
+int user_process_debug_scan_phys(uint64_t phys)
+{
+    extern int vmm64_debug_scan_pml4(uint64_t pml4, uint64_t target, int pid);
+    int hits = 0;
+    for (int i = 0; i < MAX_USER_PROCS; i++) {
+        if (!user_procs[i].active || !user_procs[i].page_table) continue;
+        hits += vmm64_debug_scan_pml4((uint64_t)user_procs[i].page_table,
+                                      phys, user_procs[i].pid);
+    }
+    return hits;
+}
+
 /* V0.33: 最近一次创建的进程的用户栈物理页（4页，栈顶那页在前）
  * 初始栈内容（argc/argv/envp/auxv）要写进这些页。 */
 static uint64_t g_user_stack_phys[HEPU_USER_STACK_PAGES];

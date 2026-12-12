@@ -1689,6 +1689,17 @@ static int64_t sys_madvise(uint64_t addr, uint64_t len, int advice) {
     extern int mm64_pageout_range(uint64_t addr, uint64_t len);
     if (len == 0) return HEPU_EINVAL;
 
+#ifdef HEPU_SWAP_DEBUG
+    /* 诊断专用：madvise(addr, 8, 0x5A17) 打印该页的 PMM 事件与全部映射。
+     * 正常内核不编译这个分支；swap_test 只在报坏页后调用。 */
+#define HEPU_MADV_DIAG 0x5A17
+    if (advice == HEPU_MADV_DIAG) {
+        extern int vmm64_debug_dump_virt(uint64_t virt);
+        if (!mm64_user_range_mapped(addr, len)) return HEPU_ENOMEM;
+        return vmm64_debug_dump_virt(addr) == 0 ? 0 : HEPU_EINVAL;
+    }
+#endif
+
     /* Linux 先校验 advice，再校验地址范围：未知 advice 即使地址未映射
      * 也必须 EINVAL，不能先落 ENOMEM 把调用方的参数错误掩盖成缺页。 */
 #define HEPU_MADV_PAGEOUT 21

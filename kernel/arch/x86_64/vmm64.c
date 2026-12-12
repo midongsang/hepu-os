@@ -920,3 +920,88 @@ void vmm64_page_fault_handler(uint64_t error_code, uint64_t cr2)
     /* 暂时停机 */
     while (1) { __asm__ volatile("hlt"); }
 }
+
+/* --------------------------------------------------------------------------
+ * HEPU_SWAP_DEBUG: 物理页反向映射扫描。
+ * 遍历一个 PML4，打印所有最终指向 target 物理页的虚拟地址；2MB/1GB 大页
+ * 按区间命中处理。用于失败现场回答“这一页到底还被谁映射着”。
+ * -------------------------------------------------------------------------- */
+int vmm64_debug_scan_pml4(uint64_t pml4_addr, uint64_t target, int pid)
+{
+    if (!pml4_addr) return 0;
+    target &= PAGE_MASK;
+    pte_t *pml4 = (pte_t *)vmm64_phys_to_virt(pml4_addr);
+    int hits = 0;
+
+    for (uint64_t i = 0; i < 512 && hits < 32; i++) {
+        if (!(pml4[i] & PAGE_PRESENT)) continue;
+        pte_t *pdpt = (pte_t *)vmm64_phys_to_virt(pml4[i] & PAGE_MASK);
+        for (uint64_t j = 0; j < 512 && hits < 32; j++) {
+            if (!(pdpt[j] & PAGE_PRESENT)) continue;
+            if (pdpt[j] & PAGE_HUGE) {
+                uint64_t base = pdpt[j] & 0x000FFFFFC0000000ULL;
+                if (target >= base && target < base + 0x40000000ULL) {
+                    vga_puts("[SWAPMAP] pid="); vga_put_hex((uint64_t)(pid < 0 ? 0xFFFF : pid));
+                    vga_puts(" virt=0x"); vga_put_hex((i << 39) | (j << 30) | (target - base));
+                    vga_puts(" pte=0x"); vga_put_hex(pdpt[j]);
+                    vga_puts(" huge1g\n");
+                    hits++;
+                }
+                continue;
+            }
+            pte_t *pd = (pte_t *)vmm64_phys_to_virt(pdpt[j] & PAGE_MASK);
+            for (uint64_t k = 0; k < 512 && hits < 32; k++) {
+                if (!(pd[k] & PAGE_PRESENT)) continue;
+                if (pd[k] & PAGE_HUGE) {
+                    uint64_t base = pd[k] & 0x000FFFFFFFE00000ULL;
+                    if (target >= base && target < base + 0x200000ULL) {
+                        vga_puts("[SWAPMAP] pid="); vga_put_hex((uint64_t)(pid < 0 ? 0xFFFF : pid));
+                        vga_puts(" virt=0x"); vga_put_hex((i << 39) | (j << 30) | (k << 21) | (target - base));
+                        vga_puts(" pte=0x"); vga_put_hex(pd[k]);
+                        vga_puts(" huge2m\n");
+                        hits++;
+                    }
+                    continue;
+                }
+                pte_t *pt = (pte_t *)vmm64_phys_to_virt(pd[k] & PAGE_MASK);
+                for (uint64_t m = 0; m < 512 && hits < 32; m++) {
+                    pte_t e = pt[m];
+                    if (!(e & PAGE_PRESENT)) continue;
+                    if ((e & PAGE_MASK) != target) continue;
+                    vga_puts("[SWAPMAP] pid="); vga_put_hex((uint64_t)(pid < 0 ? 0xFFFF : pid));
+                    vga_puts(" virt=0x"); vga_put_hex((i << 39) | (j << 30) | (k << 21) | (m << 12));
+                    vga_puts(" pte=0x"); vga_put_hex(e);
+                    vga_puts("\n");
+                    hits++;
+                }
+            }
+        }
+    }
+    return hits;
+}
+
+/* 用户态触发：madvise(addr, 8, HEPU_MADV_DIAG) 时打印该页的 PMM 历史与映射。 */
+int vmm64_debug_dump_virt(uint64_t virt)
+{
+    extern uint64_t user_process_current_pml4(void);
+    extern int user_process_debug_scan_phys(uint64_t phys);
+    extern void pmm64_diag_dump_phys(uint64_t phys);
+
+    uint64_t pml4 = user_process_current_pml4();
+    if (!pml4) { vga_puts("[SWAPDIAG] no current user pml4\n"); return -1; }
+    pte_t *pte = vmm64_get_pte(pml4, virt);
+    if (!pte || !(*pte & PAGE_PRESENT)) {
+        vga_puts("[SWAPDIAG] virt=0x"); vga_put_hex(virt);
+        vga_puts(" not present\n");
+        return -1;
+    }
+    uint64_t phys = *pte & PAGE_MASK;
+    vga_puts("[SWAPDIAG] virt=0x"); vga_put_hex(virt);
+    vga_puts(" phys=0x"); vga_put_hex(phys);
+    vga_puts(" pte=0x"); vga_put_hex(*pte);
+    vga_puts("\n");
+    pmm64_diag_dump_phys(phys);
+    vmm64_debug_scan_pml4(vmm64_get_kernel_pml4(), phys, -1);
+    user_process_debug_scan_phys(phys);
+    return 0;
+}

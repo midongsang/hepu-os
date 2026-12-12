@@ -280,6 +280,11 @@ int main(void)
             out(" qgot=0x");
             out_hex(g_bad_qgot);
             out("\n");
+            /* HEPU_SWAP_DEBUG 内核会打印该页物理地址、PMM 事件和全部映射；
+             * 正常内核返回 EINVAL，忽略即可。 */
+            (void)syscall3(SYS_MADVISE_L,
+                           (uint64_t)(big + (uint64_t)g_bad_page * PAGE_SZ),
+                           8, 0x5A17);
         }
         ok &= check("600 pages data intact", big_ok, 1);
         ok &= check("big mapping slots released", swap_used_pages(), 0);

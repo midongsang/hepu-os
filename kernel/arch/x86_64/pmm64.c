@@ -9,6 +9,9 @@
 #include "pmm64.h"
 #include "spinlock.h"
 
+extern void vga_puts(const char *s);
+extern void vga_put_hex(uint64_t v);
+
 /* 页面大小 */
 #define PAGE_SIZE 4096
 #define PAGE_SIZE_2M (2 * 1024 * 1024)
@@ -54,6 +57,80 @@ typedef struct {
 } pmm64_t;
 
 static pmm64_t pmm64;
+
+/* --------------------------------------------------------------------------
+ * HEPU_SWAP_DEBUG: 物理页 alloc/free 事件环。
+ * 不改变分配行为，只记录“谁在什么时候动过这一页”。swap_test 报坏页时，
+ * 用 MADV 诊断入口反查 q0 的物理页，打印它最近 64 次 alloc/free 及所有映射。
+ * -------------------------------------------------------------------------- */
+#ifdef HEPU_SWAP_DEBUG
+#define PMM_DIAG_EVENTS 16384
+enum {
+    PMM_EV_ALLOC = 1,
+    PMM_EV_FREE = 2,
+    PMM_EV_FREE_ALREADY_FREE = 3,
+};
+typedef struct {
+    uint64_t seq;
+    uint64_t phys;
+    uint32_t kind;
+    uint32_t caller;
+} pmm_diag_ev_t;
+
+static pmm_diag_ev_t g_pmm_diag[PMM_DIAG_EVENTS];
+static volatile uint32_t g_pmm_diag_head;
+static volatile uint64_t g_pmm_diag_seq;
+static volatile uint32_t g_pmm_diag_count;
+static volatile uint32_t g_pmm_diag_double_free;
+
+static void pmm64_diag_record(uint64_t phys, uint32_t kind, uint32_t caller)
+{
+    uint32_t idx = __sync_fetch_and_add(&g_pmm_diag_head, 1) % PMM_DIAG_EVENTS;
+    g_pmm_diag[idx].seq = __sync_fetch_and_add(&g_pmm_diag_seq, 1) + 1;
+    g_pmm_diag[idx].phys = phys & ~0xFFFULL;
+    g_pmm_diag[idx].kind = kind;
+    g_pmm_diag[idx].caller = caller;
+    __sync_fetch_and_add(&g_pmm_diag_count, 1);
+}
+
+static int pmm64_diag_is_used(uint64_t phys)
+{
+    uint64_t page = (phys & ~0xFFFULL) / PAGE_SIZE;
+    if (page >= pmm64.total_pages) return 0;
+    return (pmm64.bitmap[page / 8] >> (page % 8)) & 1;
+}
+
+void pmm64_diag_dump_phys(uint64_t phys)
+{
+    extern int cow_count(uint64_t phys);
+    phys &= ~0xFFFULL;
+    vga_puts("[PMMDIAG] phys=0x"); vga_put_hex(phys);
+    vga_puts(" state="); vga_puts(pmm64_diag_is_used(phys) ? "used" : "free");
+    vga_puts(" double_free="); vga_put_hex(g_pmm_diag_double_free);
+    vga_puts(" cow_ref="); vga_put_hex((uint64_t)cow_count(phys));
+    vga_puts("\n");
+
+    uint32_t total = g_pmm_diag_count;
+    if (total > PMM_DIAG_EVENTS) total = PMM_DIAG_EVENTS;
+    uint32_t start = (g_pmm_diag_head + PMM_DIAG_EVENTS - total) % PMM_DIAG_EVENTS;
+    int printed = 0;
+    for (uint32_t i = 0; i < total; i++) {
+        pmm_diag_ev_t *e = &g_pmm_diag[(start + i) % PMM_DIAG_EVENTS];
+        if ((e->phys & ~0xFFFULL) != phys) continue;
+        vga_puts("[PMMDIAG] seq="); vga_put_hex(e->seq);
+        vga_puts(" ev=");
+        if (e->kind == PMM_EV_ALLOC) vga_puts("ALLOC");
+        else if (e->kind == PMM_EV_FREE) vga_puts("FREE");
+        else vga_puts("FREE_ALREADY_FREE");
+        vga_puts(" caller=0x"); vga_put_hex(e->caller);
+        vga_puts("\n");
+        if (++printed >= 64) { vga_puts("[PMMDIAG] ...more...\n"); break; }
+    }
+    if (!printed) vga_puts("[PMMDIAG] no events for this phys\n");
+}
+#else
+void pmm64_diag_dump_phys(uint64_t phys) { (void)phys; }
+#endif
 
 /* COW引用计数：简单哈希表（物理页号 -> count） */
 #define COW_HASH_SIZE 1024
@@ -233,7 +310,7 @@ int pmm64_init(uint64_t memory_size, uint64_t bitmap_addr)
 /* 分配一个物理页面
  * 返回：物理地址，0表示失败
  */
-static uint64_t pmm64_alloc_page_nolock(void)
+static uint64_t pmm64_alloc_page_nolock(uint32_t caller)
 {
     if (pmm64.free_pages == 0) {
         return 0;
@@ -247,6 +324,9 @@ static uint64_t pmm64_alloc_page_nolock(void)
             pmm64.free_pages--;
             pmm64.alloc_count++;
             pmm64.next_free = i + 1;
+#ifdef HEPU_SWAP_DEBUG
+            pmm64_diag_record(i * PAGE_SIZE, PMM_EV_ALLOC, caller);
+#endif
             return i * PAGE_SIZE;
         }
     }
@@ -259,6 +339,9 @@ static uint64_t pmm64_alloc_page_nolock(void)
             pmm64.free_pages--;
             pmm64.alloc_count++;
             pmm64.next_free = i + 1;
+#ifdef HEPU_SWAP_DEBUG
+            pmm64_diag_record(i * PAGE_SIZE, PMM_EV_ALLOC, caller);
+#endif
             return i * PAGE_SIZE;
         }
     }
@@ -268,8 +351,9 @@ static uint64_t pmm64_alloc_page_nolock(void)
 
 uint64_t pmm64_alloc_page(void)
 {
+    uint32_t caller = (uint32_t)(uintptr_t)__builtin_return_address(0);
     uint64_t flags = spinlock_lock_irqsave(&g_pmm_lock);
-    uint64_t r = pmm64_alloc_page_nolock();
+    uint64_t r = pmm64_alloc_page_nolock(caller);
     spinlock_unlock_irqrestore(&g_pmm_lock, flags);
     return r;
 }
@@ -300,7 +384,7 @@ void pmm64_reserve_range(uint64_t base, uint64_t length)
 }
 
 /* 释放一个物理页面 */
-static void pmm64_free_page_nolock(uint64_t phys_addr)
+static void pmm64_free_page_nolock(uint64_t phys_addr, uint32_t caller)
 {
     /* 页表专用池的页永远不允许回到普通 PMM：一旦回去，就可能被分配成
      * 用户数据页，而页表仍引用它（swap 随机 qword 损坏的根因）。 */
@@ -313,10 +397,17 @@ static void pmm64_free_page_nolock(uint64_t phys_addr)
 
     /* 检查是否已经是空闲的（避免重复释放） */
     if (!(pmm64.bitmap[page / 8] & (1 << (page % 8)))) {
+#ifdef HEPU_SWAP_DEBUG
+        pmm64_diag_record(phys_addr, PMM_EV_FREE_ALREADY_FREE, caller);
+        __sync_fetch_and_add(&g_pmm_diag_double_free, 1);
+#endif
         return; /* 已经是空闲的 */
     }
 
     pmm64.bitmap[page / 8] &= ~(1 << (page % 8));
+#ifdef HEPU_SWAP_DEBUG
+    pmm64_diag_record(phys_addr, PMM_EV_FREE, caller);
+#endif
     pmm64.used_pages--;
     pmm64.free_pages++;
     pmm64.free_count++;
@@ -328,8 +419,9 @@ static void pmm64_free_page_nolock(uint64_t phys_addr)
 
 void pmm64_free_page(uint64_t phys_addr)
 {
+    uint32_t caller = (uint32_t)(uintptr_t)__builtin_return_address(0);
     uint64_t flags = spinlock_lock_irqsave(&g_pmm_lock);
-    pmm64_free_page_nolock(phys_addr);
+    pmm64_free_page_nolock(phys_addr, caller);
     spinlock_unlock_irqrestore(&g_pmm_lock, flags);
 }
 
@@ -376,9 +468,10 @@ uint64_t pmm64_alloc_pages(size_t count)
 void pmm64_free_pages(uint64_t phys_addr, size_t count)
 {
     if (count == 0) return;
+    uint32_t caller = (uint32_t)(uintptr_t)__builtin_return_address(0);
     uint64_t flags = spinlock_lock_irqsave(&g_pmm_lock);
     for (size_t i = 0; i < count; i++) {
-        pmm64_free_page_nolock(phys_addr + i * PAGE_SIZE);
+        pmm64_free_page_nolock(phys_addr + i * PAGE_SIZE, caller);
     }
     spinlock_unlock_irqrestore(&g_pmm_lock, flags);
 }
