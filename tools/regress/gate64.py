@@ -165,6 +165,17 @@ class Hmp:
             pass
 
 
+def short_sock(tag):
+    """AF_UNIX 路径上限约 108 字节；发布门禁的 workdir 往往在深目录下。
+    串口/监控 socket 统一放 /tmp，进程号保证同一时刻不撞名。"""
+    path = "/tmp/hepu64-%s-%d.sock" % (tag, os.getpid())
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    return path
+
+
 def qemu_cmd(img, smp, serial_arg, monitor, log):
     cmd = [QEMU]
     if DATADIR:
@@ -184,7 +195,7 @@ def qemu_cmd(img, smp, serial_arg, monitor, log):
 
 
 def boot_common(img, smp, workdir, serial_arg):
-    mon = os.path.join(workdir, "monitor.sock")
+    mon = short_sock("mon")
     log = open(os.path.join(workdir, "qemu.log"), "wb")
     cmd = qemu_cmd(img, smp, serial_arg, mon, log)
     proc = subprocess.Popen(cmd, stdout=log, stderr=log, env=os.environ.copy())
@@ -207,7 +218,7 @@ def fail(msg, serial=None, log_path=None):
 
 
 def run_shell(img, smp, workdir):
-    sockpath = os.path.join(workdir, "serial.sock")
+    sockpath = short_sock("ser")
     proc, mon, qlog = boot_common(img, smp, workdir,
                                   "unix:%s,server=on,wait=on" % sockpath)
     serial = None
@@ -463,7 +474,7 @@ def run_shell(img, smp, workdir):
 
 
 def run_desktop(img, smp, workdir):
-    sockpath = os.path.join(workdir, "desktop.sock")
+    sockpath = short_sock("ser")
     ser = os.path.join(workdir, "desktop.ser")
     proc, mon, qlog = boot_common(img, smp, workdir,
                                   "unix:%s,server=on,wait=on" % sockpath)
