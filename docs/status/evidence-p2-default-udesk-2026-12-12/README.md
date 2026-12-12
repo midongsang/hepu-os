@@ -92,6 +92,28 @@
   `target_end` / `clip_disable`，避免 hpdesk 首帧被上一个桌面的裁剪区
   或离屏目标截断。
 
+### 64 位桌面崩溃回退
+
+同一个测试桌面不调用 `SYS_EXIT`，取得前台后写非法地址 `0xDEAD0000`，
+在 `-smp 2` 下触发真实用户态 `#PF`：
+
+```text
+[UDESK] crash test: write bad address
+[EXCEPTION] vector=0xE error=0x6 rip=0x40000114
+[EXCEPTION] user-mode fault handled: process terminated, returning to kernel
+[DESKTOP64] Hepu Desktop started via desk_registry
+[DESKTOP64] Desktop running with mouse support
+[USER64] exec: /bin/resident.elf
+[PNG64] wallpaper 0 ok read=29667 512x288
+```
+
+截图 `64-crash-fallback.jpg` 显示 hpdesk 锁屏，不是黑屏或复位；串口见
+`64-crash-fallback-serial.txt`。
+
+异常路径不经过 `sys_exit`，此前不会释放前台 owner；hpdesk 回来时前台仍被
+已终止进程占着，首帧黑屏。现在 `user_process_release()` 统一做兜底释放，
+正常退出、异常终止和被 kill 都走同一条 owner 回收路径。
+
 回归：
 
 - 64 位正常镜像仍显示 `[UDESK] start: 64-bit user desktop`、
