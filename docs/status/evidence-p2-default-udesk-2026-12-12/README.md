@@ -63,6 +63,43 @@
 
 截图：`64-fallback.jpg`
 
+### 64 位桌面运行时退出回退
+
+用一个取得前台后立即 `SYS_EXIT` 的 64 位测试桌面（5136 字节）替换
+`/bin/udesk64.elf`，在 `-smp 2` 下启动。串口关键输出见
+`64-runtime-fallback-serial.txt`：
+
+```text
+[UDESK] runtime-exit test
+[UDESK] fb_acquire ok, owner=this pid
+[FB] owner released on exit
+[UPROC] exec path=/bin/udesk64.elf rc=100
+[DESKTOP64] Hepu Desktop started via desk_registry
+[DESKTOP64] Desktop running with mouse support
+[USER64] exec: /bin/resident.elf
+[PNG64] wallpaper 0 ok read=29667 512x288
+```
+
+截图：`64-runtime-fallback.jpg`，显示 hpdesk 锁屏，不是黑屏或复位。
+
+这条路径修了两个 64 位特有问题：
+
+- 桌面进程释放地址空间会连带拆掉 residentd 后面还要复用的共享页表；
+  SMP2 下 residentd 首个 `wallpaper` 拷贝就会踩空。回退时先保留这份
+  地址空间，优先保证系统能回到桌面；延迟回收留作后续清理项，不在
+  回退路径上冒险释放。
+- 用户桌面可能在 ring3 留下 target/clip 绘制状态；切 hpdesk 之前重新
+  `target_end` / `clip_disable`，避免 hpdesk 首帧被上一个桌面的裁剪区
+  或离屏目标截断。
+
+回归：
+
+- 64 位正常镜像仍显示 `[UDESK] start: 64-bit user desktop`、
+  `fb_acquire ok`、`main loop alive, input active`，没有回归。
+- 32 位标准镜像仍从 initrd 加载 `udesk.elf` 并进入主循环；带 ext2
+  rootfs 的镜像仍优先 `src=vfs`。
+- `tools/gate64.sh`：shell UP、shell SMP2、desktop SMP2 全部 PASS。
+
 ## 验证环境
 
 - QEMU：仓库内 `.toolchain/pkg` 提供的 `qemu-system-x86_64`
