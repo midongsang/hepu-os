@@ -40,7 +40,7 @@ fi
 rm -rf "$DIST"
 mkdir -p "$DIST/logs"
 
-echo "[1/5] build 32-bit kernel"
+echo "[1/6] build 32-bit kernel"
 make -j"$JOBS" > "$DIST/logs/build32.log" 2>&1 || {
     echo "RELEASE-BUILD: FAIL: 32-bit build; see $DIST/logs/build32.log"; exit 1;
 }
@@ -48,7 +48,7 @@ if grep -q "error:" "$DIST/logs/build32.log"; then
     echo "RELEASE-BUILD: FAIL: 32-bit build has errors"; exit 1;
 fi
 
-echo "[2/5] build 64-bit kernel + user programs"
+echo "[2/6] build 64-bit kernel + user programs"
 make -C kernel/arch/x86_64 -j"$JOBS" > "$DIST/logs/build64.log" 2>&1 || {
     echo "RELEASE-BUILD: FAIL: 64-bit build; see $DIST/logs/build64.log"; exit 1;
 }
@@ -56,27 +56,33 @@ make -C user -j"$JOBS" > "$DIST/logs/build-user.log" 2>&1 || {
     echo "RELEASE-BUILD: FAIL: user build; see $DIST/logs/build-user.log"; exit 1;
 }
 
-echo "[3/5] build Legacy single image"
+echo "[3/6] build Legacy single image"
 HEPU_IMG="$DIST/hepu64_single.img" \
 HEPU_BUILD_DIR="$DIST/build" \
 bash tools/make_single_img64.sh > "$DIST/logs/single-img.log" 2>&1 || {
     echo "RELEASE-BUILD: FAIL: single image; see $DIST/logs/single-img.log"; exit 1;
 }
 
-echo "[4/5] build UEFI image"
+echo "[4/6] build UEFI image"
 HEPU_BASE_IMG="$DIST/hepu64_single.img" \
 HEPU_UEFI_IMG="$DIST/hepu64_uefi.img" \
 python3 tools/make_uefi_img.py > "$DIST/logs/uefi-img.log" 2>&1 || {
     echo "RELEASE-BUILD: FAIL: UEFI image; see $DIST/logs/uefi-img.log"; exit 1;
 }
 
-echo "[5/5] manifest + SHA256"
-( cd "$DIST" && sha256sum hepu64_single.img hepu64_uefi.img > SHA256SUMS )
+echo "[5/6] build 32-bit ext2 rootfs image"
+HEPU_32BUILD_DIR="$DIST/build32" \
+bash tools/make_32bit_disk.sh "$DIST/hepu32_rootfs.img" > "$DIST/logs/rootfs32.log" 2>&1 || {
+    echo "RELEASE-BUILD: FAIL: 32-bit rootfs image; see $DIST/logs/rootfs32.log"; exit 1;
+}
+
+echo "[6/6] manifest + SHA256"
+( cd "$DIST" && sha256sum hepu64_single.img hepu64_uefi.img hepu32_rootfs.img > SHA256SUMS )
 python3 - "$DIST" "$VERSION" <<'PY'
 import hashlib, json, os, subprocess, sys, time
 dist, version = sys.argv[1], sys.argv[2]
 files = []
-for name in ("hepu64_single.img", "hepu64_uefi.img"):
+for name in ("hepu64_single.img", "hepu64_uefi.img", "hepu32_rootfs.img"):
     path = os.path.join(dist, name)
     h = hashlib.sha256()
     with open(path, "rb") as f:
