@@ -5,6 +5,16 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "spinlock.h"
+
+/* --------------------------------------------------------------------------
+ * SMP 存储总线锁：ATA PIO 是「写端口 -> 等 BSY/DRQ -> 读数据」的全局状态机，
+ * 两个核同时发命令会互相偷数据/偷状态。ext2 有 g_fs_lock，块缓存有
+ * g_cache_lock，但两者是两把不同的锁：ext2 直读 ide64 与缓存层写盘仍可
+ * 并发。所有路径最终都经过 ide64_read/write_sector(s)，在这里串行化。
+ * 内部 _locked 版本不再加锁，公共入口只加一次。
+ * -------------------------------------------------------------------------- */
+static spinlock_t g_ide_bus_lock;
 
 /* IDE端口 */
 #define IDE_PRIMARY_DATA    0x1F0
@@ -184,7 +194,7 @@ void ide64_init(void)
 }
 
 /* 读取一个扇区（512字节） */
-int ide64_read_sector(uint32_t lba, uint8_t *buffer)
+static int ide64_read_sector_locked(uint32_t lba, uint8_t *buffer)
 {
     /* 先选择磁盘（bit4=0 master / 1 slave，高 4 位放 LBA27-24） */
     outb(IDE_PRIMARY_DRIVE, (ide64_drive ? 0xF0 : 0xE0) | ((lba >> 24) & 0x0F));
@@ -221,7 +231,7 @@ int ide64_read_sector(uint32_t lba, uint8_t *buffer)
 }
 
 /* 写入一个扇区 */
-int ide64_write_sector(uint32_t lba, const uint8_t *buffer)
+static int ide64_write_sector_locked(uint32_t lba, const uint8_t *buffer)
 {
     /* 先选择磁盘 */
     outb(IDE_PRIMARY_DRIVE, (ide64_drive ? 0xF0 : 0xE0) | ((lba >> 24) & 0x0F));
@@ -278,16 +288,16 @@ static inline void ide_pio_outsw(uint16_t port, const void *buf, uint32_t words)
  * 原来逐扇区发 READ 命令，ext2 读一个文件要发几十上百条命令，每次还要
  * 等一轮 BSY/DRQ；改成一条命令连续读，命令数降为 1，加载明显变快。
  * 上限 255 扇区（寄存器 8 位，0 表示 256，这里不碰那个边界）。 */
-int ide64_read_sectors(uint32_t lba, uint8_t count, uint8_t *buffer)
+static int ide64_read_sectors_locked(uint32_t lba, uint8_t count, uint8_t *buffer)
 {
     if (count == 0) return 0;
-    if (count == 1) return ide64_read_sector(lba, buffer);
+    if (count == 1) return ide64_read_sector_locked(lba, buffer);
     /* SWAP-01 读侧对称修复：ext2 块现在是 4KB=8 扇区，多扇区 PIO 仍会
      * 偶发丢/串某个扇区。4KB 及以下全部拆成单扇区命令，用单扇区路径的
      * 完整 DRQ/完成等待兜住；安装器的大批量拷贝仍走多扇区快路径。 */
     if (count <= 8) {
         for (uint32_t s = 0; s < count; s++) {
-            if (ide64_read_sector(lba + s, buffer + (uint64_t)s * 512) != 0)
+            if (ide64_read_sector_locked(lba + s, buffer + (uint64_t)s * 512) != 0)
                 return -1;
         }
         return 0;
@@ -319,16 +329,16 @@ int ide64_read_sectors(uint32_t lba, uint8_t count, uint8_t *buffer)
 }
 
 /* 写入多个扇区（同样一条命令写完，写后 FLUSH CACHE） */
-int ide64_write_sectors(uint32_t lba, uint8_t count, const uint8_t *buffer)
+static int ide64_write_sectors_locked(uint32_t lba, uint8_t count, const uint8_t *buffer)
 {
     if (count == 0) return 0;
-    if (count == 1) return ide64_write_sector(lba, buffer);
+    if (count == 1) return ide64_write_sector_locked(lba, buffer);
     /* SWAP-01: ext2 4KB 块(8 扇区)的多扇区 PIO 偶发丢/串扇区。
      * 4KB 及以下全部逐扇区写，用单扇区路径的完整 DRQ/完成等待兜住；
      * 更大的批量写(安装器)仍走多扇区快路径。 */
     if (count <= 8) {
         for (uint32_t s = 0; s < count; s++) {
-            if (ide64_write_sector(lba + s, buffer + (uint64_t)s * 512) != 0)
+            if (ide64_write_sector_locked(lba + s, buffer + (uint64_t)s * 512) != 0)
                 return -1;
         }
         return 0;
@@ -358,6 +368,36 @@ int ide64_write_sectors(uint32_t lba, uint8_t count, const uint8_t *buffer)
     outb(IDE_PRIMARY_COMMAND, 0xE7);   /* FLUSH CACHE */
     if (ide_wait_not_busy() != 0) return -1;
     return 0;
+}
+
+/* 公共入口：所有 IDE 访问在这里串行化。 */
+int ide64_read_sector(uint32_t lba, uint8_t *buffer)
+{
+    uint64_t f = spinlock_lock_irqsave(&g_ide_bus_lock);
+    int r = ide64_read_sector_locked(lba, buffer);
+    spinlock_unlock_irqrestore(&g_ide_bus_lock, f);
+    return r;
+}
+int ide64_write_sector(uint32_t lba, const uint8_t *buffer)
+{
+    uint64_t f = spinlock_lock_irqsave(&g_ide_bus_lock);
+    int r = ide64_write_sector_locked(lba, buffer);
+    spinlock_unlock_irqrestore(&g_ide_bus_lock, f);
+    return r;
+}
+int ide64_read_sectors(uint32_t lba, uint8_t count, uint8_t *buffer)
+{
+    uint64_t f = spinlock_lock_irqsave(&g_ide_bus_lock);
+    int r = ide64_read_sectors_locked(lba, count, buffer);
+    spinlock_unlock_irqrestore(&g_ide_bus_lock, f);
+    return r;
+}
+int ide64_write_sectors(uint32_t lba, uint8_t count, const uint8_t *buffer)
+{
+    uint64_t f = spinlock_lock_irqsave(&g_ide_bus_lock);
+    int r = ide64_write_sectors_locked(lba, count, buffer);
+    spinlock_unlock_irqrestore(&g_ide_bus_lock, f);
+    return r;
 }
 
 /* 测试IDE */
