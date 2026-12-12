@@ -36,12 +36,12 @@ GATE: PASS
 
 ## 证据
 
-- `gate-full.log`：`tools/gate.sh` 完整输出，最后一行 `GATE: PASS`
+- `gate-full.txt`：`tools/gate.sh` 完整输出，最后一行 `GATE: PASS`
 - `smoke32-summary.txt`：32 位带盘冒烟判据
-- `smoke32-serial.log`：32 位带盘启动串口，含 `[KTEST] RESULT: ALL PASS`
+- `smoke32-serial.txt`：32 位带盘启动串口，含 `[KTEST] RESULT: ALL PASS`
   和 `p3-security` 2/2/0
 - `kunit_1-tail.txt`、`kunit_2-tail.txt`、`kunit_3-tail.txt`：三次连续启动结果
-- `gate64.log`：64 位 shell UP/SMP2 与 desktop SMP2 日志
+- `gate64.txt`：64 位 shell UP/SMP2 与 desktop SMP2 日志
 
 ## 边界
 
