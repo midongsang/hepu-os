@@ -44,6 +44,11 @@ static int check(const char *name, long got, long want)
     out(" (want "); out_dec(want); out(")\n");
     return got == want;
 }
+/* 600 页循环里的诊断不要只靠循环内 write：用户栈正好跨页时 write 的
+ * copy_from_user 可能失败，日志会只剩 “data intact = 0”。先把第一处
+ * 不一致记到 bss，循环结束再打，保证失败现场一定可见。 */
+static long g_bad_page = -1;
+static uint64_t g_bad_q0, g_bad_q511, g_bad_tag;
 static long sysinfo8(uint64_t *buf)
 {
     for (int i = 0; i < 8; i++) buf[i] = 0;
@@ -215,16 +220,24 @@ int main(void)
             if (!verify_page(big + i * PAGE_SZ, i + 1)) {
                 if (big_ok) {
                     volatile uint64_t *dbg = (volatile uint64_t *)(big + i * PAGE_SZ);
-                    out("[SWAP] first bad page ");
-                    out_dec((long)i);
-                    out(" q0=");
-                    out_dec((long)dbg[0]);
-                    out(" q511=");
-                    out_dec((long)dbg[511]);
-                    out("\n");
+                    g_bad_page = (long)i;
+                    g_bad_tag = i + 1;
+                    g_bad_q0 = dbg[0];
+                    g_bad_q511 = dbg[511];
                 }
                 big_ok = 0;
             }
+        }
+        if (g_bad_page >= 0) {
+            out("[SWAP] first bad page ");
+            out_dec(g_bad_page);
+            out(" tag=");
+            out_dec((long)g_bad_tag);
+            out(" q0=0x");
+            out_hex(g_bad_q0);
+            out(" q511=0x");
+            out_hex(g_bad_q511);
+            out("\n");
         }
         ok &= check("600 pages data intact", big_ok, 1);
         ok &= check("big mapping slots released", swap_used_pages(), 0);
