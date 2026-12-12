@@ -1,0 +1,26 @@
+debugfs 1.46.5 (30-Dec-2021)
+      2   40755 (2)      0      0    4096 12-Dec-2026 15:57 .
+      2   40755 (2)      0      0    4096 12-Dec-2026 15:57 ..
+     11   40700 (2)      0      0   16384 12-Dec-2026 15:57 lost+found
+     12   40755 (2)      0      0    4096 12-Dec-2026 15:57 bin
+     29   40755 (2)      0      0    4096 12-Dec-2026 15:57 etc
+     33   40755 (2)      0      0    4096 12-Dec-2026 15:57 fonts
+     41   40755 (2)      0      0    4096 12-Dec-2026 15:57 mnt
+     42   40755 (2)      0      0    4096 12-Dec-2026 15:57 usr
+
+debugfs 1.46.5 (30-Dec-2021)
+Inode: 26   Type: regular    Mode:  0755   Flags: 0x0
+Generation: 0    Version: 0x00000000:00000000
+User:     0   Group:     0   Project:     0   Size: 18448
+File ACL: 0
+Links: 1   Blockcount: 40
+Fragment:  Address: 0    Number: 0    Size: 0
+ ctime: 0x6b1cfe6e:00000000 -- Sat Dec 12 15:57:34 2026
+ atime: 0x6b1cfe6e:00000000 -- Sat Dec 12 15:57:34 2026
+ mtime: 0x6b1cfe6e:00000000 -- Sat Dec 12 15:57:34 2026
+crtime: 0x6b1cfe6e:00000000 -- Sat Dec 12 15:57:34 2026
+Size of extra inode fields: 32
+BLOCKS:
+(0-4):312-316
+TOTAL: 5
+
