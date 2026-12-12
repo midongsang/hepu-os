@@ -21,6 +21,24 @@ KERNEL32_LBA=4700      # 32位内核起始LBA（V0.57.0: 4.1MB；2026-12-01: 64�
 rm -f $IMG
 mkdir -p $TMPDIR
 
+# 校验 ext2 根目录关键项。fallback 路径曾出现“镜像已生成但根目录缺
+# bin/lib/lib64”的偶发问题；不能只看脚本退出码，必须在写入镜像前后各查一次。
+verify_ext2_root() {
+    local fs=$1
+    local out
+    out=$(debugfs -R 'ls -l /' "$fs" 2>/dev/null) || {
+        echo "[错误] debugfs 无法读取根目录: $fs" >&2
+        return 1
+    }
+    for d in bin lib lib64 fonts etc; do
+        if ! printf '%s\n' "$out" | awk -v d="$d" '$NF == d { found = 1 } END { exit !found }'; then
+            echo "[错误] ext2 根目录缺少 /$d: $fs" >&2
+            return 1
+        fi
+    done
+    return 0
+}
+
 # 1. 创建256MB镜像
 truncate -s ${SIZE_MB}M $IMG 2>/dev/null   # V0.13.55: 稀疏创建, 物理占用=实际数据
 echo "[1/6] 镜像创建完成（${SIZE_MB}MB）"
@@ -227,8 +245,17 @@ else
     # loop设备不可用，用dd方式创建ext2
     echo "[6/6] loop设备不可用，使用备用方式..."
     EXT2_SIZE_MB=$SYS_MB
-    truncate -s ${EXT2_SIZE_MB}M $TMPDIR/rootfs.ext2 2>/dev/null   # V0.13.55: 稀疏
-    mkfs.ext2 -F -L "HEPU_ROOT" $TMPDIR/rootfs.ext2 2>/dev/null
+    # 先删除旧文件：truncate 到相同大小不会清空旧文件系统；一旦 mkfs
+    # 失败，后面的 debugfs 会写进上一轮残留的 rootfs，产物不可复现。
+    rm -f $TMPDIR/rootfs.ext2
+    truncate -s ${EXT2_SIZE_MB}M $TMPDIR/rootfs.ext2 || {
+        echo "[错误] rootfs.ext2 创建失败" >&2
+        exit 1
+    }
+    if ! mkfs.ext2 -F -L "HEPU_ROOT" $TMPDIR/rootfs.ext2; then
+        echo "[错误] mkfs.ext2 失败，中止（避免复用残留 rootfs）" >&2
+        exit 1
+    fi
     # 使用debugfs写入字体文件和用户态程序
     if command -v debugfs &>/dev/null; then
         echo "mkdir /fonts" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
@@ -439,8 +466,25 @@ else
         else
             echo "[6/6] Font written via debugfs (user apps not built)"
         fi
+        verify_ext2_root "$TMPDIR/rootfs.ext2" || {
+            echo "[错误] 生成的 rootfs 根目录不完整，拒绝写入镜像" >&2
+            exit 1
+        }
     fi
-    dd if=$TMPDIR/rootfs.ext2 of=$IMG bs=512 seek=$EXT2_LBA conv=notrunc,sparse 2>/dev/null   # V0.13.55: 稀疏写(空洞跳过,数据保留)
+    # 不再用 conv=sparse：目标镜像是新 truncate 的，但 sparse 写入在
+    # 中途失败时只会留下部分数据，且 dd 的 stderr 还被丢弃。这里完整写入
+    # 并检查返回码，写后再从镜像里抽出分区复核一次根目录。
+    if ! dd if=$TMPDIR/rootfs.ext2 of=$IMG bs=512 seek=$EXT2_LBA conv=notrunc; then
+        echo "[错误] rootfs 写入镜像失败" >&2
+        exit 1
+    fi
+    rm -f "$TMPDIR/rootfs.verify.ext2"
+    dd if=$IMG of=$TMPDIR/rootfs.verify.ext2 bs=512 skip=$EXT2_LBA count=$SYS_SECTORS status=none 2>/dev/null
+    if ! verify_ext2_root "$TMPDIR/rootfs.verify.ext2"; then
+        echo "[错误] 镜像内 ext2 根目录不完整（LBA$EXT2_LBA）" >&2
+        exit 1
+    fi
+    rm -f "$TMPDIR/rootfs.verify.ext2"
     echo "[6/6] ext2根分区创建完成（备用方式，LBA$EXT2_LBA）"
 fi
 
