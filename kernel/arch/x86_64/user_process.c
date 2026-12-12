@@ -3118,6 +3118,12 @@ static void user_process_release(int idx)
 {
     extern void syscall_fd_table_reset(int slot);
     extern void seccomp64_reset(int slot);
+    extern int desk_udesk_exec_active(void);
+    /* 桌面回退：udesk 的页表/内核栈先不要还给 PMM。user_free_aspace 会释放
+     * 与内核共享的下层页表，紧接着 residentd 在 AP 上创建新页表时会复制到
+     * 已释放的映射，首个 wallpaper memcpy 就 #PF。回退是低频路径，先把这
+     * 一份地址空间留在原地，等回退稳定后再做延迟回收。 */
+    int keep_aspace = desk_udesk_exec_active();
     user_process_t *proc = &user_procs[idx];
     /* M67: 邮箱队列属于进程身份，退出即销毁；否则 PID 复用会把旧消息
      * 交给新进程，64 个队列槽也会被崩溃重启逐步耗尽。 */
@@ -3155,10 +3161,12 @@ static void user_process_release(int idx)
         g_clone_thr_n[idx] = 0;
         g_pt_ref[idx] = 0;
     }
-    user_free_aspace(idx);
-    if (proc->kernel_stack) {
-        pmm64_free_page((uint64_t)proc->kernel_stack);
-        proc->kernel_stack = 0;
+    if (!keep_aspace) {
+        user_free_aspace(idx);
+        if (proc->kernel_stack) {
+            pmm64_free_page((uint64_t)proc->kernel_stack);
+            proc->kernel_stack = 0;
+        }
     }
     /* 页表保留（内核共享PML4，后续复用由create重建） */
     {

@@ -466,15 +466,24 @@ def run_desktop(img, smp, workdir):
     ser = os.path.join(workdir, "desktop.ser")
     proc, mon, qlog = boot_common(img, smp, workdir, "file:%s" % ser)
     try:
-        # 桌面模式要等内核完成 VFS/ext2/桌面初始化；CI 上曾观测到 40s 边缘超时。
+        # P2 起默认桌面是 ring3 的 /bin/udesk64.elf，desk_start 会一直阻塞在
+        # hepu_exec，直到用户桌面退出才返回；因此不能再等 hpdesk 的
+        # “Desktop running” 标记。两种合法启动路径都接受：
+        #   1) 用户桌面：UDESK 取得前台并进入主循环；
+        #   2) hpdesk：用户桌面缺失/失败时回退，走旧标记。
+        # 两者都要求桌面初始化完成，避免只看内核启动成功就放行。
         deadline = time.time() + 90
         text = ""
+        udesk_ready = False
         while time.time() < deadline:
             try:
                 with open(ser, "r", errors="replace") as f:
                     text = f.read()
             except FileNotFoundError:
                 text = ""
+            if "[UDESK] main loop alive, input active" in text:
+                udesk_ready = True
+                break
             if "[DESKTOP64] Desktop running with mouse support" in text:
                 break
             time.sleep(0.2)
@@ -485,12 +494,23 @@ def run_desktop(img, smp, workdir):
                 text = f.read()
         except FileNotFoundError:
             pass
-        for needle in (
-            "[DESKTOP64] Desktop running with mouse support",
-            "[Hepu Desktop] booting to lock screen",
-            "[Hepu Desktop] Initialized",
-            "[SERVICES] gui active healthy",
-        ):
+        if "[UDESK] main loop alive, input active" in text:
+            udesk_ready = True
+        if udesk_ready:
+            needles = (
+                "[UDESK] start: 64-bit user desktop",
+                "[UDESK] fb_desc ok",
+                "[UDESK] fb_acquire ok, owner=this pid",
+                "[UDESK] main loop alive, input active",
+            )
+        else:
+            needles = (
+                "[DESKTOP64] Desktop running with mouse support",
+                "[Hepu Desktop] booting to lock screen",
+                "[Hepu Desktop] Initialized",
+                "[SERVICES] gui active healthy",
+            )
+        for needle in needles:
             if needle not in text:
                 print("GATE64: FAIL: desktop marker missing %r" % needle)
                 print(text[-4000:])

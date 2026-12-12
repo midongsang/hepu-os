@@ -111,6 +111,12 @@ int desk_start(uint32_t scale_pct)
          * 否则测试镜像里的 `run /bin/udesk.elf` 会再次拉起用户桌面。 */
         if (d != desk_hpdesk_backend() && desk_select("hpdesk") == 0) {
             d = desk_current();
+            /* 用户桌面退出时，它的 ring3 绘制目标/裁剪状态不能留给 hpdesk：
+             * udesk 可能已经 target_begin 到自己的地址空间，进程退出后这个
+             * 目标指针就失效了。切回 hpdesk 前把绘制状态归零，避免首帧被
+             * 上一个桌面的裁剪区或离屏目标截断。 */
+            g_surf.target_end(&g_surf);
+            g_surf.clip_disable(&g_surf);
             if (d && d->init && d->init(&g_surf) == 0)
                 return 0;
         }
