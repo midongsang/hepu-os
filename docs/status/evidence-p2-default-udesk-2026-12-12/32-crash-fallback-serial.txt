@@ -1,0 +1,14 @@
+[EDESKTOP] desk_start on 32-bit
+[UDESK] start: 32-bit user desktop
+[UDESK] fb_desc ok
+[UDESK] fb_acquire ok, owner=this pid
+[UDESK] crash test: write bad address
+[EDESKTOP] res=0x00000780x0x00000438 desk_start rc=0x00000000
+[HPD] wallpaper done
+[EDESKTOP] first frame via registry, cycles=0x000000000x0EFA56B2
+[EDESKTOP] fallback hpdesk, entering idle loop
+[HPD] wallpaper done
+[HPD] wallpaper done
+[HPD] wallpaper done
+[HPD] wallpaper done
+[HPD] wallpaper done
