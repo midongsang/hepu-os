@@ -673,6 +673,22 @@ gfx_boot_mode_done:
                     init_serial_puthex((uint32_t)(dt & 0xFFFFFFFFu));
                     serial_puts(0x3F8, "\n");
                 }
+                /* 用户桌面退出/崩溃后这里已经切到 hpdesk；若继续往下走，
+                 * init 序列会继续启动 KUnit、init/procb 和 shell，把刚回来
+                 * 的桌面盖掉。只在“尝试过用户桌面并回退”时进入内核桌面
+                 * 空闲环，正常用户桌面仍阻塞在 desk_start 里，不会走到这里。 */
+                {
+                    extern int desk_user_desktop_attempted(void);
+                    extern int desk_tick_if_due(void);
+                    if (rc == 0 && desk_user_desktop_attempted()) {
+                        serial_puts(0x3F8, "[EDESKTOP] fallback hpdesk, entering idle loop\n");
+                        __asm__ volatile("sti");
+                        for (;;) {
+                            desk_tick_if_due();
+                            __asm__ volatile("hlt");
+                        }
+                    }
+                }
             }
                 { extern void vga_dump_regs(void); vga_dump_regs(); }
             }

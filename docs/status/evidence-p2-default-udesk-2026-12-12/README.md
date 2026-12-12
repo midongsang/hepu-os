@@ -182,6 +182,24 @@ shell”的旧路径；回收进程后 `longjmp` 回 `hepu_exec` 返回点，`de
 
 截图：`32-runtime-fallback.jpg`
 
+### 32 位桌面崩溃回退
+
+同一测试桌面改成取得前台后写非法地址 `0xDEAD0000`，触发真实用户态
+`#PF`；异常回收后仍走 `desk_start()` 的 hpdesk 回退，但 32 位 init 序列
+原本会继续跑 KUnit/init/procb，把 hpdesk 首帧盖掉。现在只在“尝试过用户
+桌面并回退”时进入内核桌面空闲环，持续 `desk_tick_if_due()`：
+
+```text
+[UDESK] crash test: write bad address
+[EDESKTOP] res=0x00000780x0x00000438 desk_start rc=0x00000000
+[EDESKTOP] first frame via registry, cycles=...
+[EDESKTOP] fallback hpdesk, entering idle loop
+[HPD] wallpaper done
+```
+
+截图：`32-crash-fallback.jpg`，显示稳定的 hpdesk Settings，不是首帧后
+被后续 init 覆盖。串口见 `32-crash-fallback-serial.txt`。
+
 ## 未覆盖
 
 - 真机掉电/reset 不属于上述进程退出回退路径；仍需 P1 真机验证。
