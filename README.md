@@ -59,7 +59,7 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 - **桌面**：1920×1080、四档 UI 缩放、窗口阴影与圆角、Settings、Terminal、Files、
   Task Manager，以及可上屏的简体中文输入法。
 - **文件与进程**：ext2 读写、VFS、shell 内 `mount/umount`、`fsck` 基础检查与坏块指针报错；ELF 加载、
-  `clone` 单核共享地址空间线程、**114 个系统调用注册表项**（其中 75 项语义实现、36 项外部
+  `clone` 单核共享地址空间线程、**117 个系统调用注册表项**（其中 78 项语义实现、36 项外部
   接线、3 项明确 ENOSYS；注册≠可用，见 `docs/specs/SYSCALL_ABI.md`）。64 位 socket 组已接
   本机 loopback（socketpair、bind/listen/getsockname、connect/accept、sendto/recvfrom），
   UP/SMP2 均 `SYS-01: PASS`；`chdir/getcwd`、相对路径、`fcntl` 的 `FD_CLOEXEC/O_NONBLOCK`
@@ -96,6 +96,8 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 ## 当前状态
 
 **发布基线：v0.69.1**（2026-12-11，M70 收口：4K 缓冲与显示请求）。legacy stage2 与 UEFI 引导器枚举模式并读 EDID，内核与桌面共用一份模式表；能即时切就不重启，不能则写请求扇区重启生效。默认 UI 100%，仅 EDID 物理尺寸且 DPI>200 才自动 150%。
+
+- **开发候选（未发布）：v0.69.3**（2026-12-13，Android Limbo 桌面修复）。Dock 放大图标命中区、拖动窗口内容缺失、PS/2 逐字节组包、拖动脏区从“窗口 + 192px”缩到“窗口 + 16px”；本地 QEMU 与 1 轮 Legacy/UEFI 门禁已过，尚未跑正式 10/3 轮发布门禁。→ [修复与遗留](docs/status/ANDROID_LIMBO_0_69_3_2026-12-13.md)
 
 - **多分辨率与 EDID（M70）**：三条启动路径（Limbo/legacy、UEFI、QEMU dispi）共用引导期探测、统一模式表 `0x6100` 与 EDID 块 `0x6200`；Settings 显示 `Current`/`Firmware`/`Monitor preferred`/`Runtime`，有 dispi 时点击即切，无 dispi 时 `Saved for next boot`；32 位补齐 16/24bpp 扫描输出。M70-7 收口：64 位后台缓冲按需增长到 4K 33MB，运行中 1080p→4K 补 LFB 映射；32 位候选封顶 1080p；LBA32 与 `HEPBOOT.CFG` 的保存请求都能在 Display 页看到并清除。→ [模式探测](docs/status/evidence-m70-1-modes-2026-12-10/README.md) · [显示页](docs/status/evidence-m70-3-settings-2026-12-10/README.md) · [重启生效](docs/status/evidence-m70-2b-bootreq-2026-12-10/README.md) · [32 位](docs/status/evidence-m70-4-32bit-display-2026-12-10/README.md) · [EDID](docs/status/evidence-m70-5-edid-2026-12-11/README.md)
 - **16bpp 扫描输出（M69）**：`v0.68.0` 在 1024×768×16bpp 帧缓冲上桌面已初始化却不显示。现在渲染目标与扫描输出解耦：后台/窗口 surface 固定 32bpp XRGB，`present`/`present_region` 经 `gfx64_blit_rect32()` 写 RGB565/BGR888 且只转脏区，`fb_desc_t` 明确描述扫描格式并新增 `FB_DESC_FLAG_ACQUIRE_32BPP`。→ [证据](docs/status/evidence-m69-16bpp-2026-12-10/README.md)
@@ -160,7 +162,7 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 <p align="center">
   <a href="docs/assets/task-manager-0.69.1.jpg" title="点击查看原图"><img src="docs/assets/task-manager-0.69.1.jpg" width="720" alt="任务管理器"></a>
   <br>
-  <sub>任务管理器：进程、设备与实时负载（v0.69.1，当前界面为英文）</sub>
+  <sub>任务管理器：进程、设备与实时负载（v0.69.1，中文界面）</sub>
 </p>
 
 <p align="center">
