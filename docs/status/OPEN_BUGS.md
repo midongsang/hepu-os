@@ -65,13 +65,15 @@ source_of_truth: kernel/arch/x86_64/
 - `DOC-03` OVERVIEW 逐条证据挂接：`docs/status/DOC03_OVERVIEW_EVIDENCE_2026-12-02.md` 已把每个 ✅ 对到 64 位串口/截图/门禁/安装日志；无 64 位运行证据的自动扩展、三区制挂载、RTL8139、AHCI、AC97、EHCI、XHCI、USB HID、2.4G、SMEP、SMAP、brk NX、CSPRNG、PS/2 鼠标、系统设置（部分）、mbrtool、hello_linux 已降 ⚠️；同时修正 `3.1` DYN-04 过期 double fault 叙述与 `5.4` TLS “E2E 未保留” 过期叙述。64 位串口基线 `docs/status/evidence-doc03-overview-audit-2026-12-02/`。
 - `SYS-05` 32 位运行时/桌面回归：`tools/gate.sh` 整体 `GATE: PASS`（32/64 构建 0 error、VFS 跨启动、p3-security 2/2/0、KUnit 连续 3 次 ALL PASS）；`desktop32_direct.sh` 直启 1920×1080 全屏非黑 `2073600/2073600`，截图含正确日期与 UTC 时钟。证据 `docs/status/evidence-p04c-gate32-2026-12-02/`。锁屏未单独截图。
 
+> 2026-12-13 路线重排：执行顺序以 `ROADMAP.md` 的 `R0–R5` / `M0–M6` 为准；本表只保留开放边界，不按本表编号排序。
+
 ## P0 当前阻塞
 
 当前无 P0 阻塞。原 `P0-5` 蓝牙已于 2026-12-13 按用户决定降为 `P3-11`；`SWAP-01` 已于 2026-12-09 关闭。
 
 ## P1 功能 / 验证缺口
 
-> 2026-12-02 执行顺序已重排，见 [`docs/planning/P1_ROUTE_2026-12-02.md`](../planning/P1_ROUTE_2026-12-02.md)；本表保留逐项边界，不改变编号。
+> 2026-12-02 的历史执行顺序保留；2026-12-13 起以 `ROADMAP` 的 `R0–R5` 为准，本表只保留逐项边界，不按本表编号排序。
 
 | 编号 | 问题 | 现状 / 边界 | 下一步与证据 |
 |---|---|---|---|
