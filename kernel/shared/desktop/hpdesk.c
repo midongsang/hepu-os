@@ -5859,6 +5859,7 @@ static int g_power_menu_open = 0;  /* V0.62: 顶栏电源按钮弹出的菜单�
 static int g_battery_panel_open = 0; /* 顶栏电池图标展开的电量面板 */
 static void hs_top_bar_render(void);
 static int hs_text_width(const char *s, int size);
+static void hs_poweroff_begin(void);   /* 关机动画入口, 定义在帧循环前 */
 static const char *hs_app_display_name(const char *name);
 static void hs_dock_render(void);
 static void hs_sidebar_render(void);
@@ -9019,8 +9020,7 @@ void hpdesk_handle_click(int x, int y)
             }
             int po_x = kb_x + hs_sx(104);
             if (x >= po_x && x <= po_x + hs_sx(88) && y >= kb_y && y <= kb_y + hs_sy(34)) {
-                vga_puts("Shutting down (ACPI)...\n");
-                arch_poweroff();
+                hs_poweroff_begin();
             }
         }
         /* 用户名区域：点击切换账户（机主与 /users.conf 附加账户） */
@@ -10070,7 +10070,7 @@ void hpdesk_mouse_down(int x, int y)
                 } else if (idx == 1) {  /* 重启 */
                     arch_reboot();
                 } else {                /* 关机 */
-                    arch_poweroff();
+                    hs_poweroff_begin();
                 }
                 return;
             }
@@ -10574,12 +10574,13 @@ static void hs_cursor_apply_kind(int mx, int my)
 /* 提交一帧: 后台内容→前台, 再在前台叠加光标 */
 static void hs_present_with_cursor(int mx, int my)
 {
-    hs_present();
-    hs_set_target_front();
+    /* V0.69.4: 先把光标画进后台缓冲, 再整帧提交。
+     * 原顺序是"提交 -> 切前台 -> 画光标": 整帧提交要几毫秒到几十毫秒, 这段时间
+     * 前台已经被新内容覆盖、光标还没画上, 于是每帧光标都闪一下 —— 在这类软件
+     * 模拟环境里尤其明显(用户看到的就是"鼠标和调试框一闪一闪")。
+     * 画进后台的代价是光标被烘进这一帧; 走这条路径的都是整屏重绘, 下一帧会把
+     * 它盖掉, 不会留残影。 */
     hs_cursor_init_once();
-    { uint64_t k0 = hs_rdtsc();
-      hs_ctx_menu_render();     /* 菜单与光标同为前台叠加层 */
-      g_cyc_ctxmenu += hs_rdtsc() - k0; }
     {
         extern void cursor64_set_kind(int kind);
         extern void cursor64_set_theme(int t);
@@ -10588,9 +10589,135 @@ static void hs_present_with_cursor(int mx, int my)
         cursor64_set_scale(g_ui_scale_pct);
         hs_cursor_apply_kind(mx, my);
     }
+    cursor64_draw(mx, my);
+    hs_present();
+    hs_set_target_front();
     { uint64_t k0 = hs_rdtsc();
-      cursor64_draw(mx, my);
-      g_cyc_cursordraw += hs_rdtsc() - k0; }
+      hs_ctx_menu_render();     /* 菜单与光标同为前台叠加层 */
+      g_cyc_ctxmenu += hs_rdtsc() - k0; }
+}
+
+/* ---------- 关机流程 ----------
+ * 之前直接 arch_poweroff(): QEMU 只认 0x604(Q35), 在 i440fx/Limbo 上写不进去,
+ * 于是 hlt 死循环 —— 屏幕停在原地, 看起来就是"关机卡住", 也没有任何过渡。
+ * 现在分三段: 黑屏过渡 + 进度条(约 1.2s) -> 试多个 ACPI 端口 -> 若仍未断电,
+ * 画"可以安全断电"的停机屏, 不再假装还在关机。 */
+static int g_poweroff_stage;        /* 0=正常 1=关机动画 2=停机屏(可断电) */
+static int g_poweroff_last_pct = -1;
+
+extern uint64_t pit64_get_ms(void);   /* 32/64 位都提供 */
+extern int arch_poweroff_try(void);
+extern void serial_puts(uint16_t, const char*);
+
+static void hs_poweroff_begin(void)
+{
+    g_poweroff_stage = 1;
+    g_poweroff_last_pct = -1;
+    g_power_menu_open = 0;
+    g_cc_open = 0;
+    g_battery_panel_open = 0;
+    g_content_dirty = 1;
+    serial_puts(0x3F8, "[POWEROFF] stage1: animation\n");
+}
+
+/* 进度条区域(屏幕坐标): 只重画这一小块, 避免每帧整屏 fill */
+static void hs_poweroff_bar_geom(int *x, int *y, int *w, int *h)
+{
+    int bw = hs_sx(360), bh = hs_sy(6);
+    *x = (g_shell.screen_width - bw) / 2;
+    *y = g_shell.screen_height / 2 + hs_sy(40);
+    *w = bw; *h = bh;
+}
+
+static void hs_poweroff_bar_paint(int pct)
+{
+    int x, y, w, h;
+    hs_poweroff_bar_geom(&x, &y, &w, &h);
+    hs_fill_rect(x, y, w, h, 0x2A2A2A);
+    int fill = w * pct / 100;
+    if (fill > 0) hs_fill_rect(x, y, fill, h, 0xE8C47A);
+}
+
+static void hs_poweroff_frame(void)
+{
+    if (g_poweroff_stage == 2) return;      /* 停机屏已画好, 不再刷新 */
+
+    hs_set_target_back();
+    void *fb = hs_get_framebuffer();
+
+    switch (g_poweroff_last_pct) {
+    case -1:
+        /* 第一帧: 整屏黑 + 静态文字, 全屏提交一次 */
+        hs_fill_rect(0, 0, g_shell.screen_width, g_shell.screen_height, 0x0B0B0B);
+        {
+            int size = hs_s(20);
+            const char *t = "Shutting down";
+            int tw = hs_text_width(t, size);
+            hs_lock_text_alpha(fb, (g_shell.screen_width - tw) / 2,
+                               g_shell.screen_height / 2 - hs_sy(30),
+                               t, 0xEDE6D6, size, 255);
+            int ms = hs_s(12);
+            const char *m = "HEPU OS";
+            int mw = hs_text_width(m, ms);
+            hs_lock_text_alpha(fb, (g_shell.screen_width - mw) / 2,
+                               g_shell.screen_height / 2 + hs_sy(16),
+                               m, 0x8A8578, ms, 255);
+        }
+        hs_poweroff_bar_paint(0);
+        hs_present();
+        g_poweroff_last_pct = 0;
+        return;
+
+    case 0:
+        /* 进度条走一档, 让用户看到"在做事"而不是一张静止黑屏 */
+        hs_poweroff_bar_paint(45);
+        {
+            int x, y, w, h;
+            hs_poweroff_bar_geom(&x, &y, &w, &h);
+            hs_present_region(x - 2, y - 2, w + 4, h + 4);
+        }
+        g_poweroff_last_pct = 1;
+        return;
+
+    case 1:
+        /* 用 RTC 秒做"至少停顿": 这里 spin 直到秒数变化或 TSC 走满 ~1.2e9。
+         * 之前按帧数推进, 后续帧只重画一条进度条, 1ms 一帧, 动画在 20ms 内
+         * 就跑完了 —— 等于没有动画。时间是关机体验的关键, 必须真的停一下。 */
+        /* 第二帧起只推进进度条, 一直走到 100%。整条动画按"帧"推进:
+         * TCG 手机上一帧几十~一百多毫秒, 12 帧约 1~2 秒, 刚好是能看清的长度;
+         * 桌面帧由 tick 驱动, 不依赖鼠标移动, 所以不需要在 IRQ 里死等 ——
+         * 之前用自旋/时钟做过停顿, 直接把中断关死了(还会触发看门狗复位)。 */
+        {
+            int pct2 = g_poweroff_last_pct * 9;
+            if (pct2 > 100) pct2 = 100;
+            hs_poweroff_bar_paint(pct2);
+            int x, y, w, h;
+            hs_poweroff_bar_geom(&x, &y, &w, &h);
+            hs_present_region(x - 2, y - 2, w + 4, h + 4);
+            if (pct2 >= 100) { g_poweroff_last_pct = 2; return; }
+            g_poweroff_last_pct++;
+            return;
+        }
+
+    default:
+        break;
+    }
+
+    serial_puts(0x3F8, "[POWEROFF] stage1 done, trying ACPI ports\n");
+    arch_poweroff_try();                 /* 正常路径: 这里就断电, 不返回 */
+    /* 没断成: 画停机屏, 明确告诉用户现在可以手动断电 */
+    serial_puts(0x3F8, "[POWEROFF] ACPI ineffective, show safe screen\n");
+    g_poweroff_stage = 2;
+    hs_fill_rect(0, 0, g_shell.screen_width, g_shell.screen_height, 0x0B0B0B);
+    {
+        int size = hs_s(18);
+        const char *t = "It is now safe to power off";
+        int tw = hs_text_width(t, size);
+        hs_lock_text_alpha(fb, (g_shell.screen_width - tw) / 2,
+                           g_shell.screen_height / 2 - hs_sy(12),
+                           t, 0xEDE6D6, size, 255);
+    }
+    hs_present();
 }
 
 /* 拖动自测(V0.59.5 验证脏区局部路径用)。默认关闭; 需要复验时把 0 改成 1:
@@ -10750,6 +10877,9 @@ static void hpdesk_render_inner(void)
     }
     /* V0.13.11: 双缓冲原子帧 — 全部绘制到后台缓冲, 帧末一次性提交(消除撕裂/半帧) */
     g_frame_no++;
+
+    /* 关机动效: 接管整帧, 不再走桌面渲染 */
+    if (g_poweroff_stage) { hs_poweroff_frame(); return; }
 
     /* 几何探针: 只打印第一帧。布局问题一直靠看截图估算, 而截图与配置值经常对不上,
      * 这里把每个面板的真实几何 + 当前缩放吐到串口, 后续改造全部以这些数字为准。 */

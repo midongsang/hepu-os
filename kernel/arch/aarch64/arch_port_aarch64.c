@@ -30,6 +30,15 @@ void arch_console_puts(const char *s)
     while (s && *s) pl011_putc(*s++);
 }
 
+int arch_poweroff_try(void)
+{
+    __asm__ volatile(
+        "mov w0, #0x8\n"
+        "movk w0, #0x8400, lsl #16\n"
+        "hvc #0" : : : "x0");
+    return 0;   /* 能返回说明 PSCI 没接管 */
+}
+
 void arch_poweroff(void)
 {
     /* PSCI SYSTEM_OFF (0x8400_0008)：QEMU virt 走 hvc，真板可能 smc */
