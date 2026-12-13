@@ -109,8 +109,15 @@ pie: $(PIE_DEMO) $(PIE_PROBE)
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-$(BUILD_DIR)/%.o: $(USER_DIR)/%.c | $(BUILD_DIR)
+$(BUILD_DIR)/%.o: $(USER_DIR)/%.c $(USER_DIR)/ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
+
+# 关键门禁探针显式依赖共享 ulib.h：否则改 printf/puts 后 make 不会重编，
+# 门禁仍跑旧 ELF，出现“源码已修、串口仍旧”的假象。
+$(BUILD_DIR)/forktest.o: $(USER_DIR)/ulib.h
+$(BUILD_DIR)/clone_stress.o: $(USER_DIR)/ulib.h
+$(BUILD_DIR)/shell.o: $(USER_DIR)/ulib.h
+$(BUILD_DIR)/resident.o: $(USER_DIR)/ulib.h
 
 $(BUILD_DIR)/hello.elf: $(BUILD_DIR)/hello.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<

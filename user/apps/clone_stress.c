@@ -55,7 +55,12 @@ static int run_stress(const char *tag)
                 __sync_fetch_and_add(&g_sum, 1);
             __sync_fetch_and_add(&g_done, 1);
             thread_exit();
-            for (;;) sleep(10);
+            /* thread_exit 的正常语义是不返回；若内核找不到可切换的兄弟
+             * 线程而返回，绝不能落进 sleep() 的栈写入（实测 rsp 正好在
+             * 线程栈顶时会写栈外页触发 #PF，掩盖真正的调度问题）。
+             * 这里显式报错退出，让门禁看到可诊断的失败。 */
+            out("[CSTRESS] thread_exit returned\n");
+            exit(4);
         }
         if (r < 0) {
             out("[CSTRESS] "); out(tag); out(" clone fail at "); out_dec(i); out("\n");

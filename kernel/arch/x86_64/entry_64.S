@@ -146,18 +146,20 @@ syscall_entry_64:
     addq $8, %rsp          /* 丢弃 arg6 栈槽，恢复原 rsp */
 
     /* V0.57.8：线程退出重定向。
-     * wrap_thread_exit 会把当前线程摘掉并把 g_thr_redirect_flag 置 1；
+     * wrap_thread_exit 会把当前线程摘掉并把本核 GS:0x30 置 1；
      * 这里在**本线程的内核栈**上重建目标线程的返回帧，
      * 于是下面 popq 恢复出来的 rcx/r11/g_syscall_ustack_slot 都是目标线程的，
      * sysretq 直接落到目标线程，当前线程不再返回。 */
-    cmpq $0, g_thr_redirect_flag(%rip)
+    /* V0.69.4：重定向标志按核存放（GS:0x30）。全局标志在 SMP2 下会被
+     * 另一颗核的 syscall 返回抢先消费，导致本线程 thread_exit 普通返回。 */
+    cmpq $0, %gs:0x30
     jne  .Lthr_redirect
     jmp  .Lthr_no_redirect
 .Lthr_redirect:
     movq %rsp, %rdi
     call uthread_apply_redirect
     movq %rax, 112(%rsp)
-    movq $0, g_thr_redirect_flag(%rip)
+    movq $0, %gs:0x30
     jmp  .Lthr_redirect_done
 .Lthr_no_redirect:
 

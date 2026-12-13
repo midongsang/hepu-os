@@ -166,13 +166,13 @@ void mem_pressure_tick(void)
     mem_pressure_collect(&st);
     static int last_level = -1;
     if (st.pressure_level != last_level) {
-        extern void vga_puts(const char *s);
-        extern void vga_put_hex(uint64_t v);
-        vga_puts("[MEMPRESS] level=");
-        vga_put_hex((uint64_t)st.pressure_level);
-        vga_puts(" free=");
-        vga_put_hex(st.phys_free);
-        vga_puts("\n");
+        extern void vga_printf(const char *fmt, ...);
+        /* 一行必须整体原子：level= 和数值若分两次 vga_puts，
+         * 另一颗核的用户 stdout 会插进中间，实测门禁里出现
+         * `[MEMPRESS] level=P0x0` 把 forktest 的 PARENT 输出撕开。 */
+        vga_printf("[MEMPRESS] level=0x%llx free=0x%llx\n",
+                   (unsigned long long)st.pressure_level,
+                   (unsigned long long)st.phys_free);
         last_level = st.pressure_level;
     }
     if (st.pressure_level >= 1) {
@@ -182,15 +182,11 @@ void mem_pressure_tick(void)
         uint32_t max_pages = (st.pressure_level >= 2) ? 64u : 16u;
         int swapped = mem_pressure_reclaim_user_pages(max_pages);
         if (swapped > 0) {
-            extern void vga_puts(const char *s);
-            extern void vga_put_hex(uint64_t v);
-            vga_puts("[MEMPRESS] swapout=");
-            vga_put_hex((uint64_t)swapped);
-            vga_puts(" fail=");
-            vga_put_hex(g_swapout_fail_count);
-            vga_puts(" slotfull=");
-            vga_put_hex(g_swapout_slot_full_count);
-            vga_puts("\n");
+            extern void vga_printf(const char *fmt, ...);
+            vga_printf("[MEMPRESS] swapout=0x%llx fail=0x%llx slotfull=0x%llx\n",
+                       (unsigned long long)swapped,
+                       (unsigned long long)g_swapout_fail_count,
+                       (unsigned long long)g_swapout_slot_full_count);
             mem_pressure_collect(&st);
         }
     }

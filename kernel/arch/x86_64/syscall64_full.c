@@ -255,6 +255,33 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
 extern void vga_puts(const char *s);
 extern void vga_putchar(char c);
 extern void vga_put_hex(uint64_t val);
+
+/* 用户态 stdout/stderr 的串口镜像必须和内核 vga_puts 共用同一把打印锁，
+ * 否则 SMP 下 residentd 的 tick 会逐字节插进 shell 提示符，形成
+ * `hepu@os:[R~$ ESIDENT]`，让串口 harness 认不出提示符。按整块 write
+ * 持有锁，避免只锁单个字符时仍然逐字符交错。 */
+extern uint64_t print_lock_acquire(void);
+extern void print_lock_release(uint64_t flags);
+static void console_write_user_buf(const char *buf, uint32_t count)
+{
+    extern void syscall_serial_out(uint8_t c);
+    /* 大块 write 不能整段关中断做 VGA 渲染；按 256B 分段，每段仍完整
+     * 持有打印锁，足够保证跨核输出不会插进一段提示符/一行日志。 */
+    const uint32_t chunk = 256;
+    for (uint32_t off = 0; off < count; ) {
+        uint32_t n = count - off;
+        if (n > chunk) n = chunk;
+        uint64_t flags = print_lock_acquire();
+        for (uint32_t i = 0; i < n; i++) {
+            uint8_t ch = (uint8_t)buf[off + i];
+            vga_putchar((char)ch);
+            if (ch == '\n') syscall_serial_out('\r');
+            syscall_serial_out(ch);
+        }
+        print_lock_release(flags);
+        off += n;
+    }
+}
 extern int ext2_64_read_file(const char *path, uint8_t *buf, int max_size);
 extern int ext2_64_write_file(const char *path, const uint8_t *data, int size);
 extern int ext2_64_create_file(const char *path);
@@ -654,16 +681,7 @@ static int64_t sys_write(int fd, const char *buf, int count)
             kfree(kernel_buf);
             return -1;
         }
-        for (int i = 0; i < count; i++) {
-            uint8_t ch = kernel_buf[i];
-            vga_putchar(ch);
-            if (ch == '\n') {
-                extern void syscall_serial_out(uint8_t c);
-                syscall_serial_out('\r');
-            }
-            extern void syscall_serial_out(uint8_t c);
-            syscall_serial_out(ch);
-        }
+        console_write_user_buf((const char *)kernel_buf, (uint32_t)count);
         kfree(kernel_buf);
         return count;
     }
@@ -1927,13 +1945,8 @@ static int64_t sys_writev(int fd, uint64_t iov, int iovcnt) {
                 if (copy_from_user(kbuf, (const void *)(ubase + off), (size_t)n) != 0) {
                     return -1;
                 }
-                for (uint64_t j = 0; j < n; j++) {
-                    char c = (char)kbuf[j];
-                    if (fd == 1 || fd == 2) {
-                        vga_putchar(c);
-                        if (c == '\n') syscall_serial_out('\r');
-                        syscall_serial_out(c);
-                    }
+                if (fd == 1 || fd == 2) {
+                    console_write_user_buf((const char *)kbuf, (uint32_t)n);
                 }
                 off += n;
                 remain -= n;
