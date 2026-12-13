@@ -34,6 +34,17 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 | **R4** | 桌面成熟度 | `P2-3/4/5/6/7` + `DOC-01/02` | 桌面尾项收口 |
 | **R5** | 远期 | `P3` 其余项 | 按需启动 |
 
+### 2026-12-13 二次决定：R0 打磨冻结，转 R1
+
+- 关机（`SHTDWN-01`）与光标闪烁/残影（`CURSOR-01`）已修并进门禁（`33ee7c8`），
+  剩余桌面打磨项（拖动帧时间、脏区边带、壁纸逐像素缩放）**转入 R0 尾项 backlog，
+  不阻塞发布**，排到 R4 与性能专项一起做。
+- 下一阶段主线切到 **R1 / M1（Linux 用户态）**：先建"兼容层验收套件"（pthread /
+  dlopen / TLS / socket / `/proc` 五个真实 ELF 探针），把 M1 从"能跑 hello"推进到
+  "能跑带线程和动态库的程序"，这是 M2（SDL/GL）与 M5（Steam/CS）的前置。
+- `M0` 的 KVM/真机 10 次基线仍受本机限制（无 `/dev/kvm`、CPU 无 `vmx/svm`），
+  需要真机或支持嵌套虚拟化的机器，不占当前开发带宽。
+
 ### M0–M6 门槛
 
 | 编号 | 门槛 | 必须交付 | 验收 |
