@@ -1,7 +1,7 @@
 ---
 title: 当前未关闭问题清单
 status: active
-sys_version: 0.69.1
+sys_version: 0.69.3
 updated: 2026-12-13
 owner: status
 source_of_truth: kernel/arch/x86_64/
@@ -87,6 +87,13 @@ source_of_truth: kernel/arch/x86_64/
 | SEC-11 | **ext2 底层读失败静默吞掉（上层已修）** | 上层已修；底层未复现，`block_buf` 同址复用已改独立 `ind_buf`；仍需长观察窗与故障注入 | 保持备查；不要因未复现而标记彻底关闭；参考 `docs/security/AUDIT_64BIT_R2.md` |
 | GATE-FLAKE-01 | **gate64 SMP2 串口/线程抖动（2026-12-13 QEMU 10/10 已过；KVM/真机待跑）** | 用例本身已在串口打印 `[VERIFY]`/`RESULT: PASS`，但 `residentd` 的 `[RESIDENT] tick` 与 shell 提示符交织成 `hepu@os:[R~$ ESIDENT]`，`tools/regress/gate64.py` 的 `kcmd()` 认不出提示符，重复投递同一条命令，第二次运行等不到输出而超时。2026-12-10 发布 `v0.68.1` 时首轮 Legacy 第 10 轮命中；用已发布 `v0.68.0` 镜像做 4 次 `gate64 --mode shell --smp 2` 对照，同样 1 次失败（`sig_test timeout`），确认与 16bpp 改动无关。 | 2026-12-13 已修：用户态 stdout 镜像与内核共用 `print_lock`，`vga_printf` 整条原子化，`[MEMPRESS]` 行改为单次 `vga_printf`；`thread_exit` 重定向标志改为 per-CPU `GS:0x30`，消除 SMP2 下另一颗核消费标志的竞态；fork/exec 主线程登记真实 `rip/rsp`，线程当前槽按用户 RSP 同步；`clone_stress` 的 `thread_exit` 返回兜底改为显式失败；用户 `printf` 改为缓冲后单次 write。最终镜像 `gate64` 连续 10/10 PASS（UP/SMP2 shell + SMP2 desktop，每轮含 `PARENT: child pid=` 与 `CSTRESS PASS`）；0.69.3 发布资产 `96bb924` 已通过 Legacy 10/10 + UEFI 3/3 + `check_docs`。KVM/真机基线仍待跑；RSP 近邻识别仍有 64KB 启发式边界。证据 `docs/status/evidence-m0-gate-flake-2026-12-13/`、`docs/status/evidence-v0693-release-2026-12-13/`。2026-12-10 M70-4 后 `tools/gate.sh` 内嵌 desktop-SMP2 一次缺 `[DESKTOP64] Desktop running with mouse support`（早期初始化形态），同一镜像随后单跑 `gate64.sh` 3/3 PASS、再复跑 1 次 PASS，按同一抖动处理，不重复登记。 2026-12-11 M70-5b 后 `tools/gate.sh` 内嵌 gate64 又在 IDE 初始化后停住（无 `[DESKTOP64]`），同镜像单跑 `gate64.sh` 该轮 PASS、两轮复跑 1 PASS 1 同点 FAIL，仍按同一抖动处理。 |
 | N-1 | **2560×1600 壁纸缓存余量偏薄（风险已缓解）** | 缓存宽度封顶 1920 后 kheap 余量抬高；未做大分辨率写实壁纸/内存压力极限压测 | 补极限压测后再关闭；证据 `docs/status/evidence-membudget/` |
+
+## P1 图形 / 电源（2026-12-13 新开）
+
+| 编号 | 问题 | 现状 / 边界 | 下一步与证据 |
+|---|---|---|---|
+| SHTDWN-01 | **关机卡住、没有关机动画** | 旧实现直接 `arch_poweroff()`：只往 0x604 写 `outl 0x2000`，在 i440fx / Limbo 上写不通，然后 `hlt` 死循环，屏幕停在原处。已修：① UI 先走关机动画（黑屏 + `Shutting down` + 进度条，按帧推进，12 帧），② `arch_poweroff_try()` 依次试 0x604 / 0xB004 / 0x4004 三个 PM1a 端口 × SLP_TYP 0..7，且改用 `outw`（PM1_CNT 是 16 位寄存器），③ 仍未断电则画 `It is now safe to power off` 停机屏，不再假装还在关机。QEMU i440fx 实测：点锁屏 PWR / 顶栏菜单"关机" 均 `[POWEROFF] stage1: animation` → `stage1 done` → 虚拟机 1 秒内退出。代码在 `kernel/shared/desktop/hpdesk.c` 与 `kernel/arch/x86{,_64}/arch_port_*`。 |
+| CURSOR-01 | **整帧刷新时光标闪一下（软件模拟下明显）** | `hs_present_with_cursor` 旧顺序是"整帧 present → 切前台 → 画光标"：present 要几到几十毫秒，期间前台已被新内容覆盖、光标还没画，于是每帧闪一次。已修：光标先画进后台缓冲，再整帧提交；这条路径都是整屏重绘，下一帧会盖掉，不留残影。 | 真机复测：锁屏/登录/整帧刷新时光标应常亮；调试叠加层（`HEPU_PTR_DEBUG`）属于诊断镜像特性，正式镜像不带。 |
 
 ## P2 文档 / 代码卫生
 

@@ -30,6 +30,9 @@ void arch_console_puts(const char *s);
 /* 整机关机，不返回。
  * x86_64/x86: ACPI PM1a (0x604 <- 0x2000); ARM64: PSCI SYSTEM_OFF。 */
 void arch_poweroff(void) __attribute__((noreturn));
+/* 只尝试断电、不保证成功: 返回 0 表示机器还活着(ACPI 端口没生效)。
+ * 给"关机动画 -> 失败则画停机屏"的 UI 用。 */
+int arch_poweroff_try(void);
 void arch_reboot(void) __attribute__((noreturn));
 
 #endif /* HEPU_ARCH_PORT_H */
