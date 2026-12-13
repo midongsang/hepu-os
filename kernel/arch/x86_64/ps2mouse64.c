@@ -145,50 +145,70 @@ int ps2mouse_init(void)
     return 0;
 }
 
-/* 轮询读取3字节标准PS/2鼠标包 */
+/* 轮询读取 PS/2 鼠标包。
+ *
+ * 8042 的输出缓冲只有一个字节，鼠标包和键盘扫描码会交错出现；旧实现读完
+ * b0 后不检查 bit5（aux 数据）就直接读 b1/b2，键盘一插进来就会把扫描码
+ * 当成鼠标位移，表现为指针突然跳一下/错位。这里改成按字节取包：
+ *   - 每个字节都确认 bit5=1（aux），键盘字节留给键盘驱动，不消费；
+ *   - 包没收齐时保留中间状态，下一轮继续拼，不会丢掉半包；
+ *   - 4 字节滚轮模式严格等第 4 字节。
+ */
+static uint8_t ps2_pkt[4];
+static int ps2_pkt_state = 0;
+
+static int ps2_try_read_aux(uint8_t *out)
+{
+    for (int i = 0; i < 200; i++) {
+        uint8_t st = inb(PS2_STATUS_PORT);
+        if (!(st & 0x01)) continue;
+        if (!(st & 0x20)) return 0;   /* 键盘数据，留给键盘驱动 */
+        *out = inb(PS2_DATA_PORT);
+        return 1;
+    }
+    return 0;
+}
+
 int ps2mouse_poll(ps2_mouse_event_t *ev)
 {
     if (!ev) return 0;
 
-    /* 检查8042输出缓冲有辅助设备数据 */
-    uint8_t st = inb(PS2_STATUS_PORT);
-    if (!(st & 0x01)) return 0;        /* 输出缓冲空 */
-    if (!(st & 0x20)) return 0;        /* 不是辅助设备数据 */
+    int need = ps2_wheel_mode ? 4 : 3;
+    for (int guard = 0; guard < 8; guard++) {
+        uint8_t b;
+        if (!ps2_try_read_aux(&b)) return 0;
 
-    /* 读首字节 (含同步位 bit3=1) */
-    uint8_t b0 = inb(PS2_DATA_PORT);
-    if (!(b0 & 0x08)) return 0;        /* 丢包/未同步, 丢弃 */
-
-    /* 等待并读后续2字节 */
-    if (!ps2_wait_output()) return 0;
-    uint8_t b1 = inb(PS2_DATA_PORT);
-    if (!ps2_wait_output()) return 0;
-    uint8_t b2 = inb(PS2_DATA_PORT);
-
-    /* 带符号移动量 (9位补码) */
-    int dx = (int)(int8_t)b1;
-    int dy = (int)(int8_t)b2;
-    /* 溢出位 */
-    if (b0 & 0x40) dx = (dx > 0) ? 127 : -127;
-    if (b0 & 0x80) dy = (dy > 0) ? 127 : -127;
-
-    ev->dx = dx;
-    ev->dy = -dy;      /* PS/2 Y轴向上为正, 屏幕坐标需翻转 */
-    ev->left   = (b0 & 0x01) ? 1 : 0;
-    ev->right  = (b0 & 0x02) ? 1 : 0;
-    ev->middle = (b0 & 0x04) ? 1 : 0;
-    ev->wheel  = 0;
-    /* V0.13.9: 4字节包滚轮 (IntelliMouse; 第4字节有符号每格; 短超时防无滚轮设备卡顿) */
-    if (ps2_wheel_mode) {
-        int spins = 0;
-        while (spins++ < 200 && !(inb(PS2_STATUS_PORT) & 0x01)) {}
-        if (inb(PS2_STATUS_PORT) & 0x01) {
-            uint8_t b3 = inb(PS2_DATA_PORT);
-            ev->wheel = (int)(int8_t)b3;
+        if (ps2_pkt_state == 0) {
+            /* 首字节必须带同步位 bit3=1；否则是残包，丢掉继续找 */
+            if (!(b & 0x08)) continue;
+            ps2_pkt[0] = b;
+            ps2_pkt_state = 1;
+        } else {
+            ps2_pkt[ps2_pkt_state++] = b;
         }
+        if (ps2_pkt_state < need) continue;
+
+        uint8_t b0 = ps2_pkt[0];
+        uint8_t b1 = ps2_pkt[1];
+        uint8_t b2 = ps2_pkt[2];
+        ps2_pkt_state = 0;
+
+        /* 带符号移动量 (9位补码) */
+        int dx = (int)(int8_t)b1;
+        int dy = (int)(int8_t)b2;
+        if (b0 & 0x40) dx = (dx > 0) ? 127 : -127;
+        if (b0 & 0x80) dy = (dy > 0) ? 127 : -127;
+
+        ev->dx = dx;
+        ev->dy = -dy;      /* PS/2 Y轴向上为正, 屏幕坐标需翻转 */
+        ev->left   = (b0 & 0x01) ? 1 : 0;
+        ev->right  = (b0 & 0x02) ? 1 : 0;
+        ev->middle = (b0 & 0x04) ? 1 : 0;
+        ev->wheel  = ps2_wheel_mode ? (int)(int8_t)ps2_pkt[3] : 0;
+        ev->valid  = 1;
+        return 1;
     }
-    ev->valid  = 1;
-    return 1;
+    return 0;
 }
 
 /* 鼠标状态（用于桌面） */
