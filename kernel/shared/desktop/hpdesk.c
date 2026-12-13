@@ -10572,14 +10572,14 @@ static void hs_cursor_apply_kind(int mx, int my)
 }
 
 /* 提交一帧: 后台内容→前台, 再在前台叠加光标 */
+/* 整帧提交 + 光标。核心是"提交时绕开光标所在的方块":
+ *   - 直接把光标烘进后台再整帧提交, 下一帧后台没重画到的地方就会留下旧光标(残影);
+ *   - 先整帧提交再画光标, 提交那几十毫秒里前台上没有光标(闪烁)。
+ * 所以: 先把光标方块从后台刷一次(顺便擦掉上一位置的旧光标), 再把光标画到前台,
+ * 最后把整帧按"上/下/左/右"四条带提交, 中间那块不动 —— 光标整帧都在, 也不留残影。 */
+#define HSCUR_BOX 128
 static void hs_present_with_cursor(int mx, int my)
 {
-    /* V0.69.4: 先把光标画进后台缓冲, 再整帧提交。
-     * 原顺序是"提交 -> 切前台 -> 画光标": 整帧提交要几毫秒到几十毫秒, 这段时间
-     * 前台已经被新内容覆盖、光标还没画上, 于是每帧光标都闪一下 —— 在这类软件
-     * 模拟环境里尤其明显(用户看到的就是"鼠标和调试框一闪一闪")。
-     * 画进后台的代价是光标被烘进这一帧; 走这条路径的都是整屏重绘, 下一帧会把
-     * 它盖掉, 不会留残影。 */
     hs_cursor_init_once();
     {
         extern void cursor64_set_kind(int kind);
@@ -10589,9 +10589,26 @@ static void hs_present_with_cursor(int mx, int my)
         cursor64_set_scale(g_ui_scale_pct);
         hs_cursor_apply_kind(mx, my);
     }
-    cursor64_draw(mx, my);
-    hs_present();
+
+    int bx = mx - 16, by = my - 16;
+    /* 1) 光标方块用后台(不含光标)刷一次: 旧位置残留被清掉, 新位置底下也是最干净的一帧 */
+    hs_present_region(bx, by, HSCUR_BOX, HSCUR_BOX);
+
+    /* 2) 光标画到前台 */
     hs_set_target_front();
+    cursor64_draw(mx, my);
+
+    /* 3) 其余区域按四条带提交, 跳过光标方块 */
+    int sw = g_shell.screen_width, sh = g_shell.screen_height;
+    int ry0 = by < 0 ? 0 : by;
+    int ry1 = by + HSCUR_BOX > sh ? sh : by + HSCUR_BOX;
+    int rx0 = bx < 0 ? 0 : bx;
+    int rx1 = bx + HSCUR_BOX > sw ? sw : bx + HSCUR_BOX;
+    hs_present_region(0, 0, sw, ry0);                 /* 上 */
+    hs_present_region(0, ry1, sw, sh - ry1);          /* 下 */
+    hs_present_region(0, ry0, rx0, ry1 - ry0);        /* 左 */
+    hs_present_region(rx1, ry0, sw - rx1, ry1 - ry0); /* 右 */
+
     { uint64_t k0 = hs_rdtsc();
       hs_ctx_menu_render();     /* 菜单与光标同为前台叠加层 */
       g_cyc_ctxmenu += hs_rdtsc() - k0; }

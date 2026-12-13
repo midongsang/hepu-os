@@ -93,7 +93,7 @@ source_of_truth: kernel/arch/x86_64/
 | 编号 | 问题 | 现状 / 边界 | 下一步与证据 |
 |---|---|---|---|
 | SHTDWN-01 | **关机卡住、没有关机动画** | 旧实现直接 `arch_poweroff()`：只往 0x604 写 `outl 0x2000`，在 i440fx / Limbo 上写不通，然后 `hlt` 死循环，屏幕停在原处。已修：① UI 先走关机动画（黑屏 + `Shutting down` + 进度条，按帧推进，12 帧），② `arch_poweroff_try()` 依次试 0x604 / 0xB004 / 0x4004 三个 PM1a 端口 × SLP_TYP 0..7，且改用 `outw`（PM1_CNT 是 16 位寄存器），③ 仍未断电则画 `It is now safe to power off` 停机屏，不再假装还在关机。QEMU i440fx 实测：点锁屏 PWR / 顶栏菜单"关机" 均 `[POWEROFF] stage1: animation` → `stage1 done` → 虚拟机 1 秒内退出。代码在 `kernel/shared/desktop/hpdesk.c` 与 `kernel/arch/x86{,_64}/arch_port_*`。 |
-| CURSOR-01 | **整帧刷新时光标闪一下（软件模拟下明显）** | `hs_present_with_cursor` 旧顺序是"整帧 present → 切前台 → 画光标"：present 要几到几十毫秒，期间前台已被新内容覆盖、光标还没画，于是每帧闪一次。已修：光标先画进后台缓冲，再整帧提交；这条路径都是整屏重绘，下一帧会盖掉，不留残影。 | 真机复测：锁屏/登录/整帧刷新时光标应常亮；调试叠加层（`HEPU_PTR_DEBUG`）属于诊断镜像特性，正式镜像不带。 |
+| CURSOR-01 | **整帧刷新时光标闪一下（软件模拟下明显）** | `hs_present_with_cursor` 旧顺序是"整帧 present → 切前台 → 画光标"：present 要几到几十毫秒，期间前台已被新内容覆盖、光标还没画，于是每帧闪一次。已修：改成「光标方块先用后台刷一次（顺便擦掉上一位置）→ 光标画到前台 → 其余区域按上/下/左/右四条带提交，跳过光标方块」。光标整帧都在，也不会有残影。（中间试过把光标烘进后台再整帧提交，会留残影，已回退。） | 真机复测：锁屏/登录/整帧刷新时光标应常亮；调试叠加层（`HEPU_PTR_DEBUG`）属于诊断镜像特性，正式镜像不带。 |
 
 ## P2 文档 / 代码卫生
 
