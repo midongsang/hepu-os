@@ -191,7 +191,7 @@ PS/2 IRQ 增加 `OUTPUT_FULL` 检查（`b4d6df7`），并修 COM1 RX / 探针输
 - 默认版本：69
 - bug版本：1
 
-> **候选（未发布，不计入版本历史）**：`0.69.2` / `0.69.3` 是 Android Limbo 桌面修复候选，正式发版门禁（Legacy 10 轮 + UEFI 3 轮）尚未跑；修复与遗留见 `docs/status/ANDROID_LIMBO_0_69_3_2026-12-13.md`。`sys_version` 仍以正式版 `0.69.1` 为准。
+> **候选（未发布，不计入版本历史）**：`0.69.3` 已在提交 `96bb924` 上通过正式发版门禁（Legacy 10/10、UEFI 3/3、`check_docs` 0 error），资产见 `dist/v0.69.3/`，证据见 `docs/status/evidence-v0693-release-2026-12-13/`。尚未打 tag / 发 GitHub Release，待 Android Limbo 真机复测；`sys_version` 仍以正式版 `0.69.1` 为准。修复与遗留见 `docs/status/ANDROID_LIMBO_0_69_3_2026-12-13.md`。
 
 > 版本号以本文件 frontmatter `sys_version` 为唯一事实源。以下为历史迭代记录。
 
