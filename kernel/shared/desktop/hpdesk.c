@@ -12956,6 +12956,13 @@ void hs_window_drag_start(int x, int y)
     g_drag_offset_y = y - win->y;
     g_dragging = 1;
     hs_window_focus(win);
+
+    /* 拖动期间不再画投影，但开始拖动这一帧必须把原来已经画在屏幕上的
+     * 投影擦掉，否则会留一圈旧阴影。这里按旧的 96px 投影范围补一次大脏区；
+     * 后续移动只补窗口本体附近的窄边，避免每帧都重铺一大圈壁纸。 */
+    int spad = hs_s(96);
+    hs_dirty_add(win->x - spad, win->y - spad,
+                 win->width + spad * 2, win->height + spad * 2);
 }
 
 void hs_window_drag_move(int x, int y)
@@ -12974,8 +12981,10 @@ void hs_window_drag_move(int x, int y)
         new_y = g_shell.screen_height - HS_PANEL_HEIGHT - g_drag_window->height;
 
     if (new_x != g_drag_window->x || new_y != g_drag_window->y) {
-        /* P0 脏区: 旧位置 ∪ 新位置, 两处都要重铺(旧处恢复壁纸, 新处画窗口) */
-        int pad = hs_s(96);
+        /* P0 脏区: 旧位置 ∪ 新位置, 两处都要重铺(旧处恢复壁纸, 新处画窗口)。
+         * 拖动中不画投影/高光，8px 足够盖住圆角与边框；旧的 96px 会让
+         * 单矩形并集扩到窗口四周近 200px，单核 TCG 下每帧多铺一大圈壁纸。 */
+        int pad = hs_s(8);
         hs_dirty_add(g_drag_window->x - pad, g_drag_window->y - pad,
                      g_drag_window->width + pad * 2, g_drag_window->height + pad * 2);
         hs_dirty_add(new_x - pad, new_y - pad,
@@ -12987,6 +12996,12 @@ void hs_window_drag_move(int x, int y)
 
 void hs_window_drag_end(void)
 {
+    /* 松手后投影要回来：按最终位置补一次大脏区，重新走带投影的渲染。 */
+    if (g_drag_window) {
+        int pad = hs_s(96);
+        hs_dirty_add(g_drag_window->x - pad, g_drag_window->y - pad,
+                     g_drag_window->width + pad * 2, g_drag_window->height + pad * 2);
+    }
     g_dragging = 0;
     g_drag_window = NULL;
 }
