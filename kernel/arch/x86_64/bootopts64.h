@@ -7,6 +7,7 @@
  * 支持参数：
  *   hepu.nographics=1   禁用图形桌面，进入文本模式（强制，运行时不可反开）
  *   hepu.dev=1          开机进入开发者模式
+ *   hepu.desk=udesk     选择 ring3 最小桌面（默认 hpdesk 完整桌面）
  * ========================================================================== */
 
 #ifndef HEPU_BOOTOPTS64_H
@@ -33,5 +34,8 @@ int bootopts_svcprobe(void);
 
 /* 1=cmdline hepu.nosmp=1, 强制单核启动(不等 AP、不解析 MADT) */
 int bootopts_nosmp(void);
+
+/* "hepu.desk=<name>" 的桌面后端名；未指定返回空串(默认 hpdesk) */
+const char *bootopts_desk(void);
 
 #endif /* HEPU_BOOTOPTS64_H */

@@ -10,6 +10,7 @@
  *   hepu.nographics=1 旧名同义参数, 同样按强制文本模式处理
  *   hepu.dev=1       开发者模式
  *   hepu.lock=0      关闭开机锁屏(默认开启)
+ *   hepu.desk=udesk  选择 ring3 用户态桌面(默认 hpdesk 完整桌面)
  * ========================================================================== */
 
 #include <stdint.h>
@@ -53,6 +54,7 @@ static int s_nographics = 0;
 static int s_nographics_forced = 0;
 static int s_dev = 0;
 static int s_lock_disabled = 0;
+static char s_desk[16] = {0};
 static int s_svcprobe = 0;
 static int s_nosmp = 0;
 static const char *s_cmdline = 0;
@@ -86,6 +88,19 @@ void bootopts64_init(uint32_t magic, uint64_t mb_info_addr)
     }
     if (has_param(cmdline, "hepu.dev=1")) s_dev = 1;
     if (has_param(cmdline, "hepu.lock=0")) s_lock_disabled = 1;
+    {
+        const char *p = strstr(cmdline, "hepu.desk=");
+        if (p) {
+            p += 10;
+            unsigned i = 0;
+            while (p[i] && p[i] != ' ' && p[i] != '\t' &&
+                   i < sizeof(s_desk) - 1) {
+                s_desk[i] = p[i];
+                i++;
+            }
+            s_desk[i] = 0;
+        }
+    }
     if (has_param(cmdline, "hepu.svcprobe=1")) s_svcprobe = 1;
     if (has_param(cmdline, "hepu.nosmp=1")) s_nosmp = 1;
 
@@ -128,4 +143,10 @@ int bootopts_svcprobe(void)
 int bootopts_nosmp(void)
 {
     return s_nosmp;
+}
+
+/* "hepu.desk=<name>" 的桌面后端名；未指定返回空串。 */
+const char *bootopts_desk(void)
+{
+    return s_desk;
 }
