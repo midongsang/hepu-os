@@ -3681,6 +3681,9 @@ static void hs_stroke_round_blend(int x, int y, int w, int h, int r,
 static inline uint64_t hs_rdtsc(void);
 static uint64_t g_cyc_shadow, g_cyc_shadow_build, g_cyc_shadow_blit, g_cyc_title, g_cyc_border;
 
+static int hs_drag_band_enabled(void);
+int hs_window_is_dragging(void);
+
 static void hs_window_shadow(const hs_window_t *w)
 {
     if (w->width <= 0 || w->height <= 0) return;
@@ -3745,7 +3748,7 @@ static void hs_window_shadow(const hs_window_t *w)
         else { s_band = 1; s_dx = d; }
     }
     g_band_reason = s_reason;
-    if (s_band) {
+    if (s_band && hs_drag_band_enabled()) {
         if (s_dx > 0)
             hs_blend_image_sub(sh_argb, sh_mw, sh_mh, sh_mw - s_dx, 0,
                                   s_dx, sh_mh, mx0 + sh_mw - s_dx, my0, 255);
@@ -3895,6 +3898,17 @@ static void *hs_window_surface_ensure(hs_window_t *w)
     return p;
 }
 
+/* 拖动位移窄带贴图开关。
+ *
+ * 旧优化假设“窗口新位置背后的后台缓冲里还留着上一帧的窗口内容”，所以横向
+ * 拖动时只补窗口前沿 dx 像素宽的窄带，其余部分复用后台缓冲。但现在脏区
+ * 刷新路径（hpdesk_repaint_dirty）会先把整块脏区重铺成壁纸，窗口旧位置的
+ * 内容已经被壁纸覆盖；只补窄带就会把窗口大部分留成壁纸，表现就是拖动时
+ * 窗口内容缺一大块、松手全量重绘才恢复。
+ *
+ * 在脏区刷新改成“保留背景”之前，窄带路径必须关闭，统一整块贴 surface。 */
+static int hs_drag_band_enabled(void) { return 0; }
+
 void hs_window_render_all(void)
 {
     uint64_t __ra0 = hs_rdtsc();
@@ -3930,10 +3944,13 @@ void hs_window_render_all(void)
             }
         }
 
-        /* V0.57.0: 投影(仅普通浮动窗口; 最大化/全屏/面板不画) */
+        /* V0.57.0: 投影(仅普通浮动窗口; 最大化/全屏/面板不画)。
+         * 拖动中跳过投影和高光：它们每帧都要重新合成一大圈半透明像素，
+         * 是单核 TCG 下拖动卡顿的主要来源之一；拖动结束后的整帧重绘会补回。 */
         if (w->type == HS_WINDOW_FLOATING &&
             w->state != HS_WINDOW_STATE_MAXIMIZED &&
-            w->state != HS_WINDOW_STATE_FULLSCREEN) {
+            w->state != HS_WINDOW_STATE_FULLSCREEN &&
+            !hs_window_is_dragging()) {
             hs_window_shadow(w);
             hs_window_outer_highlight(w);
         }
@@ -3987,7 +4004,7 @@ void hs_window_render_all(void)
                   int ad = d < 0 ? -d : d;
                   if (ad > 0 && ad <= 64 && ad <= w->width) { w_band = 1; w_dx = d; }
               }
-              if (w_band) {
+              if (w_band && hs_drag_band_enabled()) {
                   if (w_dx > 0)
                       hs_blend_image_sub(tsurf, w->width, w->height,
                                             w->width - w_dx, 0, w_dx, w->height,
@@ -9551,23 +9568,54 @@ void hpdesk_handle_click(int x, int y)
         }
     }
 
-    /* Dock图标点击启动应用（Dock完全显示时才响应） */
+    /* Dock 图标点击启动应用。
+     *
+     * 命中区必须和 hs_dock_render() 的“放大态”一致：鼠标靠近 Dock 时图标会
+     * 向上放大，Dock 背景也会向上长高。旧实现只按未放大的 dock_y/icon_size
+     * 判定，点放大图标的上半部会落在 dock_y 之上，直接被当成桌面点击 ——
+     * 表现就是“Dock 看得见、点不动”。 */
     int dock_h = hs_sy(g_shell.ui.dock_height);
     int dock_w = hs_sx(g_shell.ui.dock_width);
     int dock_x = (g_shell.screen_width - dock_w) / 2;
-    int dock_y = g_shell.screen_height - dock_h - hs_sy(g_shell.ui.dock_margin_bottom);
-    int icon_size = hs_s(g_shell.ui.dock_icon_size);
-    int icon_count = 8;
-    int spacing = (dock_w - icon_count * icon_size) / (icon_count + 1);
-    if (y >= dock_y && y <= dock_y + dock_h) {
+    int hover_zone = hs_sy(100);
+    int dock_visible = (g_shell.mouse_y > g_shell.screen_height - hover_zone);
+    if (dock_visible && dock_w > 0) {
+        int icon_count = 8;
+        int base_size = hs_s(g_shell.ui.dock_icon_size);
+        int spacing = (dock_w - icon_count * base_size) / (icon_count + 1);
+        int range = hs_sx(110);
+        int max_extra = 0;
         for (int i = 0; i < icon_count; i++) {
-            int ix = dock_x + spacing + i * (icon_size + spacing);
-            if (x >= ix && x <= ix + icon_size) {
+            int slot_cx = dock_x + spacing + i * (base_size + spacing) + base_size / 2;
+            int d = x - slot_cx;
+            if (d < 0) d = -d;
+            int extra = (d < range) ? (range - d) * (base_size / 2) / range : 0;
+            if (extra > max_extra) max_extra = extra;
+        }
+        int dock_y = g_shell.screen_height - dock_h
+                     - hs_sy(g_shell.ui.dock_margin_bottom) - max_extra;
+        int hit_h = dock_h + max_extra;
+        if (y >= dock_y && y <= dock_y + hit_h) {
+            /* 以图标中心最近者为准；放大后图标会互相重叠，不能用先命中者。 */
+            int best = -1, best_dist = 0x7FFFFFFF;
+            for (int i = 0; i < icon_count; i++) {
+                int slot_cx = dock_x + spacing + i * (base_size + spacing) + base_size / 2;
+                int d = x - slot_cx;
+                if (d < 0) d = -d;
+                int extra = (d < range) ? (range - d) * (base_size / 2) / range : 0;
+                int sz = base_size + extra;
+                if (d <= sz / 2 && d < best_dist) {
+                    best = i;
+                    best_dist = d;
+                }
+            }
+            if (best >= 0) {
                 /* 图标映射：T=终端 F=文件 B=浏览器 S=设置 E=编辑器 C=计算器 N=记事本 A=关于 */
                 int app_map[] = {HS_APP_TERMINAL, HS_APP_FILES, HS_APP_BROWSER,
                                  HS_APP_SETTINGS, HS_APP_EDITOR, HS_APP_CALCULATOR,
                                  HS_APP_NOTES, HS_APP_ABOUT};
-                g_pending_app = app_map[i];
+                g_pending_app = app_map[best];
+                hpdesk_mark_dirty();
                 return;
             }
         }
