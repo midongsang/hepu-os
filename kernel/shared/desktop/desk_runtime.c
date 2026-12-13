@@ -66,8 +66,17 @@ int desk_start(uint32_t scale_pct)
     if (!d) {
         /* 注册表还是空的 —— 把内置的 hpdesk 注册进去再取一次。
          * 这样上层不必关心"谁先注册", 拿到的一定是能用的桌面。 */
-        /* 默认先注册 ring3 用户桌面，再注册内核 hpdesk 作为回退。
-         * 注册表第一个成为默认；用户桌面 init 失败时下面会显式切到 hpdesk。 */
+        /* 两套桌面都注册：64 位默认完整 hpdesk，32 位仍默认 ring3 udesk。
+         *
+         * 64 位默认之所以从 udesk 切回 hpdesk：udesk 的定位是“用户态能拿
+         * LFB、能收输入、能持续提交像素”的最小验证闭环，不是完整桌面。
+         * 发布镜像直接进 udesk 只会看到 HEPU USER DESKTOP 这个窗管壳，
+         * 壁纸/Dock/Settings/应用都不在。完整 hpdesk 已经能在 64 位跑，
+         * 就让它做默认；udesk 保留为 ring3 回归入口，用
+         * `hepu.desk=udesk` 启动参数显式选择。
+         *
+         * 32 位反之：用户态桌面是 32 位的主线，hpdesk 继续做回退。
+         */
         desk_register_udesk();
         desk_register_hpdesk();
 #ifdef HEPU_DESK_DEMO
@@ -76,7 +85,19 @@ int desk_start(uint32_t scale_pct)
         desk_select("demo");
         desk_register_hpdesk();
 #else
+#ifdef __x86_64__
+        {
+            extern const char *bootopts_desk(void);
+            const char *want = bootopts_desk();
+            if (!want || !want[0]) want = "hpdesk";
+            if (desk_select(want) != 0) {
+                /* 名字写错/后端缺失时回退完整桌面，保证仍能到桌面。 */
+                if (desk_select("hpdesk") != 0) desk_select("udesk");
+            }
+        }
+#else
         if (desk_select("udesk") != 0) desk_select("hpdesk");
+#endif
 #endif
         d = desk_current();
     }
