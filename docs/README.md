@@ -2,7 +2,7 @@
 title: 赫普OS 文档索引
 status: active
 sys_version: 0.69.1
-updated: 2026-12-09
+updated: 2026-12-13
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
 ---
@@ -50,7 +50,10 @@ source_of_truth: frontmatter of docs/*
 - [EXT2_METADATA_GUARD](design/EXT2_METADATA_GUARD.md)
 - [EXT2_MOUNT_TIMING](design/EXT2_MOUNT_TIMING.md)
 - [FS_CONTRACT](design/FS_CONTRACT.md)
+- [M67_OPEN06_IPC](design/M67_OPEN06_IPC.md)
+- [M67_OPEN08_FSCK_LOGIN](design/M67_OPEN08_FSCK_LOGIN.md)
 - [MOUNT_STRATEGY](design/MOUNT_STRATEGY.md)
+- [OPEN05_LOG_ATOMICITY_DECISION](design/OPEN05_LOG_ATOMICITY_DECISION.md)
 - [P1_STORAGE_RELIABILITY](design/P1_STORAGE_RELIABILITY.md)
 - [P2_MEMORY_BACKEND](design/P2_MEMORY_BACKEND.md)
 - [P3C_RESIDENT_LOGD_DECISION](design/P3C_RESIDENT_LOGD_DECISION.md)
@@ -92,6 +95,7 @@ source_of_truth: frontmatter of docs/*
 - [Hepu 完整开发路线图](planning/FULL_ROADMAP.md)
 - [赫普OS 中文输入法落地计划](planning/IME_PLAN_2026-11-28.md) `(active (M0-M3 done, M4 next))`
 - [内核优化与兼容预埋路线（KERNEL_OPT_PLAN）](planning/KERNEL_OPT_PLAN.md)
+- [M70 显示模式与分辨率方案（2026-12-10）](planning/M70_DISPLAY_MODES_PLAN_2026-12-10.md) `(in-progress)`
 - [模块化设计准则（MODULARITY）](planning/MODULARITY.md)
 - [MULTIARCH_PORT_EVALUATION](planning/MULTIARCH_PORT_EVALUATION.md)
 - [后续路线与优先级（2026-12-03）](planning/NEXT_ACTIONS_2026-12-03.md)
@@ -136,6 +140,7 @@ source_of_truth: frontmatter of docs/*
 
 - [Android Limbo 可用性修复记录（0.69.2 / 0.69.3）](status/ANDROID_LIMBO_0_69_3_2026-12-13.md)
 - [0.65.0 → 0.68.0 开发台账](status/DEVELOPMENT_LEDGER_0_65_TO_0_68.md)
+- [0.68.1 → 0.69.0 开发台账](status/DEVELOPMENT_LEDGER_0_68_TO_0_69.md)
 - [DOC03_OVERVIEW_EVIDENCE_2026-12-02](status/DOC03_OVERVIEW_EVIDENCE_2026-12-02.md)
 - [文档说法与代码事实校正（2026-12-02）](status/DOC_FACT_CORRECTION_2026-12-02.md)
 - [运行证据索引（2026-12-02）](status/EVIDENCE_INDEX_2026-12-02.md)
