@@ -2019,34 +2019,38 @@ int gfx64_init_from_bootloader(void)
     uint8_t bpp = 0;
     uint64_t fb = 0;
 
-    /* VISUAL_SPEC 目标 1920x1080。QEMU -vga std 的 VBE mode list 只到 1024x768，
-     * 所以先试 64 位自己的 bochs dispi；真机无此接口则回退 0x6000 的 VBE 信息。 */
+    /* 默认沿用固件/引导器已经设置好的显示模式，不再无条件强切 1920x1080。
+     * Limbo 的 Android SDL 表面在 QEMU 切到 1080p 后会连续报
+     * NO_BUFFER_AVAILABLE，画面变黑；同时 1024x768 面板被硬拉成 1080p
+     * 也只会多耗内存和合成时间。1080p 仍可在 Settings -> Display 里手动切。
+     * 只有固件模式缺失或低于 1024x768 时才用 bochs dispi 补到 1024x768。 */
     volatile uint16_t *vbe_info = (volatile uint16_t *)0x6000;
     int hold = (*(volatile uint32_t *)(0x6000 + 16) == 0x484C4459u);
-    if (hold) {
-        width  = vbe_info[0];
-        height = vbe_info[1];
-        pitch  = vbe_info[2];
-        bpp    = *(volatile uint8_t *)(0x6000 + 6);
-        fb     = (uint64_t)*(volatile uint32_t *)(0x6000 + 8)
-               | ((uint64_t)*(volatile uint32_t *)(0x6000 + 12) << 32);
-        if (width && height && fb) {
-            vga_puts("[GFX64] preserving bootloader mode ");
-            vga_put_hex(width); vga_puts("x"); vga_put_hex(height);
-            vga_puts(" (no mode set, loading screen stays)\n");
-        }
-    }
+    width  = vbe_info[0];
+    height = vbe_info[1];
+    pitch  = vbe_info[2];
+    bpp    = *(volatile uint8_t *)(0x6000 + 6);
+    fb     = (uint64_t)*(volatile uint32_t *)(0x6000 + 8)
+           | ((uint64_t)*(volatile uint32_t *)(0x6000 + 12) << 32);
+
     gfx64_load_boot_modes();
-    if (!hold || width == 0 || height == 0 || fb == 0) {
-        /* M70: 固件模式表存在时按它的首选档切 dispi，否则维持 1920x1080 */
-        /* dispi 是虚拟显示接口，能力不取决于固件 VBE 表：默认仍按
-         * VISUAL_SPEC 走 1920x1080；固件表只用于 UI 列可选档位。 */
-        if (gfx64_dispi_try_mode(1920, 1080, &width, &height, &bpp, &fb) == 0) {
+    if (hold && width && height && fb) {
+        vga_puts("[GFX64] preserving bootloader mode ");
+        vga_put_hex(width); vga_puts("x"); vga_put_hex(height);
+        vga_puts(" (no mode set, loading screen stays)\n");
+    } else if (width == 0 || height == 0 || fb == 0 ||
+               width < 1024 || height < 768 || bpp != 32) {
+        /* 固件没给可用模式，或模式太小：补到 1024x768 即可，不追 1080p。 */
+        if (gfx64_dispi_try_mode(1024, 768, &width, &height, &bpp, &fb) == 0) {
             pitch = (uint16_t)(width * 4u);
             vga_puts("[GFX64] bochs dispi ");
             vga_put_hex((uint64_t)width); vga_puts("x"); vga_put_hex((uint64_t)height);
             vga_puts("x32\n");
         }
+    } else {
+        vga_puts("[GFX64] keeping bootloader mode ");
+        vga_put_hex(width); vga_puts("x"); vga_put_hex(height);
+        vga_puts("\n");
     }
     if (width == 0 || height == 0 || fb == 0) {
         /* VBE/GOP信息存储在0x6000: w(2)h(2)pitch(2)bpp(1) + fb(4) + fb_hi(4) */
