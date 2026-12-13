@@ -1234,35 +1234,39 @@ int memcmp(const void *s1, const void *s2, size_t n)
     return shared_memcmp(s1, s2, n);
 }
 
-/* 极简 vga_printf：支持 %s %d %u %x %llu %% */
+/* 极简 vga_printf：支持 %s %d %u %x %llu %llx %% */
 void vga_printf(const char *fmt, ...)
 {
-    extern void vga_puts(const char *s);
+    extern void vga_puts_nolock(const char *s);
     extern char *shared_itoa(int value, char *str, int base);
     va_list ap;
     va_start(ap, fmt);
+    /* 整个格式化过程必须原子：原先每个 token 各调一次 vga_puts，
+     * 另一颗核可以在 token 之间插进用户 stdout，实测把 `[MEMPRESS] level=`
+     * 和 `0x0` 拆开、中间塞进 `PARENT` 的首字母。 */
+    uint64_t flags = print_lock_acquire();
     char buf[32];
     while (*fmt) {
         if (*fmt == '%') {
             fmt++;
             if (*fmt == 's') {
                 const char *s = va_arg(ap, const char *);
-                vga_puts(s ? s : "(null)");
+                vga_puts_nolock(s ? s : "(null)");
                 fmt++;
             } else if (*fmt == 'd') {
                 int v = va_arg(ap, int);
                 shared_itoa(v, buf, 10);
-                vga_puts(buf);
+                vga_puts_nolock(buf);
                 fmt++;
             } else if (*fmt == 'u') {
                 unsigned int v = va_arg(ap, unsigned int);
                 shared_itoa((int)v, buf, 10);
-                vga_puts(buf);
+                vga_puts_nolock(buf);
                 fmt++;
             } else if (*fmt == 'x') {
                 unsigned int v = va_arg(ap, unsigned int);
                 shared_itoa((int)v, buf, 16);
-                vga_puts(buf);
+                vga_puts_nolock(buf);
                 fmt++;
             } else if (*fmt == 'l') {
                 fmt++;
@@ -1270,30 +1274,40 @@ void vga_printf(const char *fmt, ...)
                     fmt++;
                     if (*fmt == 'u') {
                         unsigned long long v = va_arg(ap, unsigned long long);
-                        if (v == 0) { vga_puts("0"); }
+                        if (v == 0) { vga_puts_nolock("0"); }
                         else {
                             char tmp[24]; int i = 23; tmp[23] = '\0';
                             while (v) { tmp[--i] = '0' + (char)(v % 10); v /= 10; }
-                            vga_puts(&tmp[i]);
+                            vga_puts_nolock(&tmp[i]);
+                        }
+                        fmt++;
+                    } else if (*fmt == 'x') {
+                        unsigned long long v = va_arg(ap, unsigned long long);
+                        char tmp[17]; int i = 16; tmp[16] = '\0';
+                        if (v == 0) { vga_puts_nolock("0"); }
+                        else {
+                            while (v) { tmp[--i] = "0123456789ABCDEF"[v & 0xF]; v >>= 4; }
+                            vga_puts_nolock(&tmp[i]);
                         }
                         fmt++;
                     }
                 }
             } else if (*fmt == '%') {
-                vga_puts("%");
+                vga_puts_nolock("%");
                 fmt++;
             } else {
-                vga_puts("%");
+                vga_puts_nolock("%");
                 /* 不支持的格式直接跳过 */
                 fmt++;
             }
         } else {
             char c[2] = {*fmt, '\0'};
-            vga_puts(c);
+            vga_puts_nolock(c);
             fmt++;
         }
     }
     va_end(ap);
+    print_lock_release(flags);
 }
 
 /* ============================================================================

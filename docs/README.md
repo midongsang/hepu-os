@@ -98,10 +98,10 @@ source_of_truth: frontmatter of docs/*
 - [M70 显示模式与分辨率方案（2026-12-10）](planning/M70_DISPLAY_MODES_PLAN_2026-12-10.md) `(in-progress)`
 - [模块化设计准则（MODULARITY）](planning/MODULARITY.md)
 - [MULTIARCH_PORT_EVALUATION](planning/MULTIARCH_PORT_EVALUATION.md)
-- [后续路线与优先级（2026-12-03）](planning/NEXT_ACTIONS_2026-12-03.md)
+- [后续路线与优先级（2026-12-03）](planning/NEXT_ACTIONS_2026-12-03.md) `(historical)`
 - [赫普OS 下一阶段路线（度量 / 可靠性 / 架构收敛）](planning/NEXT_PHASE_PLAN.md) `(proposed)`
 - [HepuOS 下一阶段规划（2026-12-01）](planning/NEXT_PLAN_2026-12-01.md)
-- [P1 重排路线（2026-12-02）](planning/P1_ROUTE_2026-12-02.md)
+- [P1 重排路线（2026-12-02）](planning/P1_ROUTE_2026-12-02.md) `(historical)`
 - [P3_BLOCKERS](planning/P3_BLOCKERS.md)
 - [组合B：SMP 硬化包实施计划（PLAN_SMP_HARDENING_R5）](planning/PLAN_SMP_HARDENING_R5.md)
 - [REGRESS32_FIX_2026-11-18](planning/REGRESS32_FIX_2026-11-18.md)

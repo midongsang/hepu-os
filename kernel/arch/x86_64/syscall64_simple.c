@@ -40,7 +40,8 @@ typedef struct {
     uint64_t syscall_ret_rip;     /* GS:0x18 - 本核最近一次 syscall 的用户返回 RIP */
     uint64_t syscall_ret_rflags;  /* GS:0x20 - 本核最近一次 syscall 的用户 RFLAGS */
     uint64_t syscall_kernel_rsp;  /* GS:0x28 - 本核最近一次 syscall 的内核栈指针 */
-    uint64_t reserved[2];
+    uint64_t thread_redirect;     /* GS:0x30 - 本核 thread_exit 重定向标志 */
+    uint64_t reserved[1];
 } percpu_data_t;
 
 /* SB-17: per-CPU 存储。每个核一份, GS 段基址指向自己那份。
@@ -67,6 +68,15 @@ void syscall64_set_fork_snap(uint64_t addr);
 percpu_data_t *syscall64_pcpu(void)
 {
     return &percpu_data[syscall_current_cpu()];
+}
+
+/* V0.69.4: thread_exit 重定向标志必须按核存放。
+ * 全局单值时，CPU A 的线程刚置位，CPU B 的任意 syscall 返回就会看到
+ * 并消费掉它，把 B 的返回帧改写成 A 的目标线程；A 自己的 thread_exit
+ * 则普通返回，落进 clone_stress 的兜底路径。 */
+uint64_t *syscall64_thread_redirect_slot_ptr(void)
+{
+    return &syscall64_pcpu()->thread_redirect;
 }
 
 void syscall64_set_fork_snap(uint64_t addr)
@@ -276,11 +286,9 @@ void syscall64_init_for_cpu(int cpu, uint64_t kstack_top)
 
     percpu_data[cpu].kernel_stack = kstack_top;
     percpu_data[cpu].user_stack = 0;
-    /* reserved 是 5 项填充槽(0x18..0x38, 正好把 64 字节 per-cpu 槽补齐)。
-     * 旧循环上界写成 6: i=5 越界写到 reserved 之后 8 字节, 即下一个 CPU 槽的
-     * kernel_stack 字段 —— 初始化 N 核时把 N+1 核的内核栈槽清成 0, 属跨核踩内存
-     * ([-Waggressive-loop-optimizations] / [-Warray-bounds] 报的就是这一步)。
-     * 上界按数组长度推导, 以后加字段不会再错位。 */
+    percpu_data[cpu].thread_redirect = 0;
+    /* reserved 现在只剩 0x38 一项填充槽；0x30 的 thread_redirect 已单独清零。
+     * 上界按数组长度推导，以后加字段不会再越界踩到下一个 CPU 槽。 */
     int resv_n = (int)(sizeof(percpu_data[cpu].reserved) /
                        sizeof(percpu_data[cpu].reserved[0]));
     for (int i = 0; i < resv_n; i++) percpu_data[cpu].reserved[i] = 0;

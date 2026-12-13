@@ -51,6 +51,41 @@ static int ut_cpu(void)
     uint32_t c = smp_get_current_cpu();
     return c < MAX_CPUS ? (int)c : 0;
 }
+
+/* SMP2 下进程可能换核运行，g_ut_cur[c] 会保留上一颗核的线程索引。
+ * owner 相同并不代表索引就是当前线程（同一进程有多条 clone 线程），
+ * 直接把当前帧 ut_save() 进去会把别的线程的 RIP/RSP 写花。这里用
+ * 用户 RSP 找最近的线程槽：clone 栈彼此分开，主线程栈也在独立区间，
+ * 正常情况下误差远小于 64KB；找不到更近的就保留原索引，避免误切。 */
+static uint64_t ut_rsp_dist(uint64_t a, uint64_t b)
+{
+    return (a > b) ? (a - b) : (b - a);
+}
+
+static int ut_sync_current(int c, int owner, uint64_t rsp)
+{
+    if (c < 0 || c >= MAX_CPUS) return -1;
+    int cur = g_ut_cur[c];
+    if (cur >= 0 && g_ut[cur].used && g_ut[cur].owner == owner &&
+        g_ut[cur].rsp && rsp && ut_rsp_dist(g_ut[cur].rsp, rsp) <= 0x10000)
+        return cur;
+
+    int best = -1;
+    uint64_t bestd = ~0ULL;
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (!g_ut[i].used || g_ut[i].owner != owner || !g_ut[i].rsp) continue;
+        uint64_t d = ut_rsp_dist(g_ut[i].rsp, rsp);
+        if (d < bestd) { bestd = d; best = i; }
+    }
+    if (best < 0) return cur;
+
+    if (cur >= 0 && g_ut[cur].used && g_ut[cur].owner == owner && g_ut[cur].rsp) {
+        uint64_t curd = ut_rsp_dist(g_ut[cur].rsp, rsp);
+        if (curd <= bestd) return cur;
+    }
+    g_ut_cur[c] = best;
+    return best;
+}
 void uthread_note_exit_redirect(int from_tid, int to_tid);
 static int g_next_tid = 1000;
 
@@ -127,8 +162,12 @@ static void ut_restore(uthread_t *t, uint64_t *f)
                      "d"((uint32_t)(t->fsbase >> 32)));
 }
 
-/* 进程启动时登记主线程（上下文留空，首次 tick 自然填充） */
-int uthread_bind_main(int owner, int tid)
+/* 进程启动时登记主线程。上下文必须给有效值：SMP2 下子进程可能先被
+ * 搬到另一颗核，第一次 tick 会在 owner 不匹配的分支里按用户 RSP 找回
+ * 当前线程；若主线程 rsp=0，就会被误认成某条 clone 线程，把 clone 的
+ * 返回帧写进主线程槽（实测 clone_stress 子进程 #PF rip=0x40000310）。 */
+int uthread_bind_main_ctx(int owner, int tid, uint64_t rip, uint64_t rsp,
+                          uint64_t rflags)
 {
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (!g_ut[i].used) {
@@ -142,12 +181,23 @@ int uthread_bind_main(int owner, int tid)
                 g_ut[i].kstack_top = kp ? (kp + 4096) : 0;
             }
             for (int k = 0; k < 15; k++) g_ut[i].raw[k] = 0;
-            g_ut[i].rip = 0; g_ut[i].rsp = 0; g_ut[i].rflags = 0;
+            g_ut[i].raw[14] = 0;       /* fork/clone 子进程返回 0 */
+            g_ut[i].rip = rip;
+            g_ut[i].rsp = rsp;
+            g_ut[i].rflags = rflags;
+            g_ut[i].sret_rip = rip;
+            g_ut[i].sret_rflags = rflags;
+            g_ut[i].sustack = rsp;
             g_ut_cur[ut_cpu()] = i;
             return i;
         }
     }
     return -1;
+}
+
+int uthread_bind_main(int owner, int tid)
+{
+    return uthread_bind_main_ctx(owner, tid, 0, 0, 0);
 }
 
 /* clone：建一条新执行流，从 rip/rsp 开始，rax=0 */
@@ -233,7 +283,8 @@ void uthread_clear_owner(int owner)
  *
  * 找不到兄弟线程时返回 0 且不改变任何状态 —— 线程继续跑，
  * 绝不因为一次 thread_exit 把整个进程带走。 */
-int g_thr_redirect_flag = 0;
+/* 重定向标志已改为 per-CPU（GS:0x30），见 syscall64_thread_redirect_slot_ptr()。
+ * 旧的全局 g_thr_redirect_flag 已删除：SMP2 下会被另一颗核的 syscall 返回消费。 */
 
 int uthread_exit_current(void)
 {
@@ -242,10 +293,17 @@ int uthread_exit_current(void)
     vga_puts("\n");
 
     int c = ut_cpu();
+    int owner = user_process_current_slot();
+    if (owner < 0) return 0;
+    {
+        extern uint64_t *syscall64_ustack_slot_ptr(void);
+        int synced = ut_sync_current(c, owner, *syscall64_ustack_slot_ptr());
+        if (synced < 0) return 0;
+    }
     if (g_ut_cur[c] < 0 || !g_ut[g_ut_cur[c]].used) return 0;
 
     int cur = g_ut_cur[c];
-    int owner = g_ut[cur].owner;
+    if (g_ut[cur].owner != owner) return 0;
 
     /* 先看有没有可切换的兄弟；没有就原地不动 */
     int next = -1;
@@ -262,11 +320,14 @@ int uthread_exit_current(void)
         user_process_clone_untrack(owner, exiting_tid);
     }
     g_ut_cur[c] = next;
-    g_thr_redirect_flag = 1;
-    uthread_note_exit_redirect(g_ut[cur].tid, g_ut[next].tid);
+    {
+        extern uint64_t *syscall64_thread_redirect_slot_ptr(void);
+        *syscall64_thread_redirect_slot_ptr() = 1;
+    }
+    uthread_note_exit_redirect(exiting_tid, g_ut[next].tid);
 
     vga_puts("[UTHREAD] thread exit tid=");
-    vga_put_hex((uint64_t)g_ut[cur].tid);
+    vga_put_hex((uint64_t)exiting_tid);
     vga_puts(" -> switch to tid=");
     vga_put_hex((uint64_t)g_ut[next].tid);
     vga_puts("\n");
@@ -304,14 +365,9 @@ void uthread_timer_tick(uint64_t *f)
     if (owner < 0) return;
 
     int c = ut_cpu();
-    /* 当前线程若不是本 owner 的（例如刚 exec 完），先认领 */
-    if (g_ut_cur[c] < 0 || !g_ut[g_ut_cur[c]].used || g_ut[g_ut_cur[c]].owner != owner) {
-        g_ut_cur[c] = -1;
-        for (int i = 0; i < MAX_UTHREADS; i++) {
-            if (g_ut[i].used && g_ut[i].owner == owner) { g_ut_cur[c] = i; break; }
-        }
-        if (g_ut_cur[c] < 0) return;
-    }
+    /* 当前线程索引必须和实际在跑的线程对上：进程换核/同 owner 多线程时，
+     * g_ut_cur[c] 可能还是上一颗核或上一条线程的槽，不能直接 ut_save。 */
+    if (ut_sync_current(c, owner, f[22]) < 0) return;
 
     ut_save(&g_ut[g_ut_cur[c]], f);
 

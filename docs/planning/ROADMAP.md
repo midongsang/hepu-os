@@ -38,7 +38,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 | 编号 | 门槛 | 必须交付 | 验收 |
 |---|---|---|---|
-| **M0** | 门禁可靠性 | `GATE-FLAKE-01` 修复；KVM/真机基线；发布门禁可重复 | 同一镜像连续 10 次门禁无同点抖动 |
+| **M0** | 门禁可靠性 | `GATE-FLAKE-01` 修复（2026-12-13 QEMU 10/10 已过）；KVM/真机基线；发布门禁可重复 | 同一镜像连续 10 次门禁无同点抖动（QEMU 已达成；KVM/真机待跑） |
 | **M1** | Linux 用户态 | IA32 兼容层（64 位主线）、32 位 Linux ABI、`ld.so`、glibc、pthread、dlopen、TLS、Linux syscall、`/proc` | 32 位动态 hello、pthread、dlopen、socket 全过 |
 | **M2** | 图形/输入 | DRM/KMS、framebuffer、SDL 1.2/libGL 兼容层，随后补 X11/Wayland/GTK；鼠标键盘/全屏 | SDL/GL 三角形 30fps；浏览器窗口可开 |
 | **M3** | 音频/网络 | PulseAudio/ALSA、TCP/UDP/TLS、DNS/CA | 有声音；能连局域网服务器 |

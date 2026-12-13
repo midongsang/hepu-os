@@ -1277,7 +1277,14 @@ int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
      * fork 出来的子进程没有 owner 的“当前线程”，第一次 tick 会把它的
      * 第一条 clone 线程误当成主线程并把该线程的入口帧覆盖掉，导致这条
      * 线程永远不执行（实测 6 条 clone 只 started=5）。 */
-    { extern int uthread_bind_main(int, int); uthread_bind_main(idx, child_pid); }
+    { extern int uthread_bind_main_ctx(int, int, uint64_t, uint64_t, uint64_t);
+      extern uint64_t syscall64_pcpu_ret_rip(void);
+      /* 子进程主线程的用户栈和父进程是同一份 COW 映射；用 parent->rsp
+       * （exec 时的 USER_INIT_RSP）作主线程栈标识，不能拿 syscall 的
+       * per-CPU 槽兜底——SMP2 下该槽可能还留着上一条 clone 的 0x6Dxxxxxx，
+       * 后面按 RSP 认线程时会把主线程误认成 clone 线程。 */
+      uthread_bind_main_ctx(idx, child_pid, syscall64_pcpu_ret_rip(),
+                            parent->rsp, 0x202); }
     spinlock_unlock_irqrestore(&g_proc_table_lock, flags);
 
     vga_puts("[USER64] fork child user slot pid=");
@@ -1604,7 +1611,8 @@ int user_process_create_elf(const char *name, void *code_data, uint64_t code_siz
     proc->rsp = USER_INIT_RSP;
     proc->rflags = 0x202;  /* IF=1 */
     /* V0.57.4: 登记主线程，让用户态时钟中断有切换单元 */
-    { extern int uthread_bind_main(int, int); uthread_bind_main(idx, proc->pid); }
+    { extern int uthread_bind_main_ctx(int, int, uint64_t, uint64_t, uint64_t);
+      uthread_bind_main_ctx(idx, proc->pid, entry_vaddr, USER_INIT_RSP, 0x202); }
 
     /* 创建带代码段的用户页表 */
     proc->page_table = create_user_page_table_with_code(code_data, code_size, code_vaddr, raw_elf);

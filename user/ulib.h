@@ -354,7 +354,22 @@ static __attribute__((noinline, unused)) void printf(const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
+    /* 整条 printf 先拼进本地缓冲再一次 write：按 token 逐次 write 时，
+     * SMP 内核的 [MEMPRESS]/[SYSCALL] 调试行可以插进 "PARENT: child pid="
+     * 中间，门禁按子串匹配就会误报。缓冲满时再分段写出。 */
+    char out[256];
+    int olen = 0;
     char buf[32];
+#define PF_APPEND(p, n) do { \
+        const char *_p = (p); int _n = (int)(n); \
+        while (_n-- > 0) { \
+            if (olen == (int)sizeof(out)) { \
+                write(STDOUT_FILENO, out, (size_t)olen); \
+                olen = 0; \
+            } \
+            out[olen++] = *_p++; \
+        } \
+    } while (0)
     while (*fmt) {
         if (*fmt == '%') {
             fmt++;
@@ -362,44 +377,46 @@ static __attribute__((noinline, unused)) void printf(const char *fmt, ...)
                 case 'd': {
                     int val = va_arg(ap, int);
                     itoa(val, buf, 10);
-                    write(STDOUT_FILENO, buf, strlen(buf));
+                    PF_APPEND(buf, strlen(buf));
                     break;
                 }
                 case 'u': {
                     unsigned int val = va_arg(ap, unsigned int);
                     itoa((int)val, buf, 10);
-                    write(STDOUT_FILENO, buf, strlen(buf));
+                    PF_APPEND(buf, strlen(buf));
                     break;
                 }
                 case 'x': {
                     unsigned int val = va_arg(ap, unsigned int);
                     itoa((int)val, buf, 16);
-                    write(STDOUT_FILENO, buf, strlen(buf));
+                    PF_APPEND(buf, strlen(buf));
                     break;
                 }
                 case 's': {
                     const char *s = va_arg(ap, const char *);
-                    if (s) write(STDOUT_FILENO, s, strlen(s));
+                    if (s) PF_APPEND(s, strlen(s));
                     break;
                 }
                 case 'c': {
                     char c = (char)va_arg(ap, int);
-                    write(STDOUT_FILENO, &c, 1);
+                    PF_APPEND(&c, 1);
                     break;
                 }
                 case '%':
-                    write(STDOUT_FILENO, "%", 1);
+                    PF_APPEND("%", 1);
                     break;
                 default:
-                    write(STDOUT_FILENO, "%", 1);
-                    write(STDOUT_FILENO, fmt, 1);
+                    PF_APPEND("%", 1);
+                    PF_APPEND(fmt, 1);
                     break;
             }
         } else {
-            write(STDOUT_FILENO, fmt, 1);
+            PF_APPEND(fmt, 1);
         }
         fmt++;
     }
+    if (olen > 0) write(STDOUT_FILENO, out, (size_t)olen);
+#undef PF_APPEND
     va_end(ap);
 }
 
