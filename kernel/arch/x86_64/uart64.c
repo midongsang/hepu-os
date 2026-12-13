@@ -104,6 +104,17 @@ int uart64_init(int com)
     uart_device_t *dev = &uart_devices[com];
     uint16_t port = dev->port;
 
+    /* 先探测 UART 是否真的存在。QEMU/Limbo 的 `-serial none` 会把 0x3F8
+     * 整个撤掉；此时每次 outb 都落到未分配 I/O 口，QEMU 逐字符走慢路径，
+     * 串口日志一多就把主循环拖到 VGA 只刷新几十行（表现为桌面黑屏只剩顶部
+     * 一条渐变）。16550 的 scratch 寄存器能可靠区分“设备在”与“端口空”。
+     * 探测失败就直接把该口标记为不存在，后续 putc 立即返回，不再碰 I/O。 */
+    uart_outb(port + UART_SCR, 0xA5);
+    if (uart_inb(port + UART_SCR) != 0xA5) {
+        dev->initialized = 0;
+        return -1;
+    }
+
     /* 禁用中断 */
     uart_outb(port + UART_IER, 0x00);
 
