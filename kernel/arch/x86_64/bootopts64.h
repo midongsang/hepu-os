@@ -31,4 +31,7 @@ int bootopts_lock_disabled(void);
 /* 1=cmdline hepu.svcprobe=1, 注册 OPEN-06 验收探针夹具(默认关闭) */
 int bootopts_svcprobe(void);
 
+/* 1=cmdline hepu.nosmp=1, 强制单核启动(不等 AP、不解析 MADT) */
+int bootopts_nosmp(void);
+
 #endif /* HEPU_BOOTOPTS64_H */

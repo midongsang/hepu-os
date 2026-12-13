@@ -6,6 +6,7 @@
 #include "smp.h"
 #include "acpi.h"
 #include "ap_trampoline_data.h"
+#include "bootopts64.h"
 
 /* 外部函数 */
 extern void vga_puts(const char *str);
@@ -567,6 +568,35 @@ int smp_init(void)
     vga_puts("[SMP] Initializing multi-processor support...\n");
 
     bsp_cpu_id = apic64_get_id();
+
+    /* 单核快路径：CPUID 已经明确只有 1 个逻辑 CPU 时，不需要解析 MADT，
+     * 也不需要启动 AP。Android Limbo 这类模拟器给的 MADT 又大又不规范，
+     * 曾出现卡在 MADT 条目枚举、连 "Total CPUs found" 都打不出来的情况。
+     * 这里直接按 UP 完成 BSP 定时器初始化，既避开坏表，也缩短启动。
+     * hepu.nosmp=1 可在多核机器上强制走同一条路径。 */
+    {
+        uint32_t cpuid_cores = detect_cpu_count_cpuid();
+        if (bootopts_nosmp() || cpuid_cores <= 1) {
+            cpu_count = 1;
+            for (uint32_t i = 0; i < MAX_CPUS; i++) {
+                cpu_table[i].cpu_id = i;
+                cpu_table[i].online = (i == bsp_cpu_id) ? 1 : 0;
+                cpu_table[i].is_bsp = (i == bsp_cpu_id) ? 1 : 0;
+                cpu_table[i].stack_ptr = 0;
+            }
+            vga_puts("[SMP] single CPU (cpuid=");
+            vga_put_hex(cpuid_cores);
+            vga_puts(bootopts_nosmp() ? ", nosmp=1" : "");
+            vga_puts("), MADT skipped\n");
+            extern void apic64_init_timer(void);
+            apic64_init_timer();
+            per_cpu_current_proc[bsp_cpu_id] = 0;
+            per_cpu_timer_ticks[bsp_cpu_id] = 0;
+            vga_puts("[SMP] BSP APIC timer enabled (uniprocessor)\n");
+            vga_puts("[SMP] Initialization complete, 1 CPUs online\n");
+            return 0;
+        }
+    }
 
     /* 尝试ACPI MADT解析 */
     int acpi_result = acpi_init();
