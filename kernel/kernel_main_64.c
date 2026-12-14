@@ -1664,6 +1664,28 @@ void x86_64_kernel_main(void)
                 vga_puts("[INIT] serial shell exited, entering desktop\n");
             }
         }
+        /* M2-04b 取证旁路：根分区里有 /sdlinput_autorun 时，先进桌面初始化
+         * 之后、桌面主循环之前跑一次 SDL 输入探针。桌面主循环是阻塞的，
+         * 串口也只能在进桌面前抢一个窗口，靠敲命令跑探针太不稳（实测
+         * 冷启动一半概率串口窗口没抢到）。用一个标记文件把探针固定在
+         * 启动路径上，取证只看串口，不依赖时序。正常镜像没有这个文件。 */
+        {
+            extern int ext2_64_read_file(const char *path, uint8_t *buf, uint32_t max_size);
+            extern int hepu_exec(const char *path, int argc, const char *const argv[]);
+            uint8_t ar[4];
+            if (ext2_64_read_file("/sdlinput_autorun", ar, 4) > 0) {
+                static const char *const av[] = { "/bin/m1_sdlinput.elf" };
+                vga_puts("[SELFTEST] /sdlinput_autorun -> /bin/m1_sdlinput.elf\n");
+                int rr = hepu_exec("/bin/m1_sdlinput.elf", 1, av);
+                vga_puts("[SELFTEST] sdlinput returned ");
+                char nb[12]; int ni = 0, neg = (rr < 0);
+                unsigned v = neg ? (unsigned)(-rr) : (unsigned)rr;
+                do { nb[ni++] = (char)('0' + v % 10); v /= 10; } while (v && ni < 11);
+                if (neg) vga_puts("-");
+                while (ni > 0) { char c[2]; c[0] = nb[--ni]; c[1] = 0; vga_puts(c); }
+                vga_puts("\n");
+            }
+        }
         desktop64_run();
     } else {
         vga_puts("[INIT] Falling back to text shell\n");

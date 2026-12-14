@@ -53,6 +53,88 @@ if [ ! -f "$BUILD/Makefile" ]; then
     )
 fi
 
+# M2-04b：fbcon 后端把鼠标 fd 存在 this->hidden->mouse_fd 里，实测在这套
+# i386 静态 + raw libc 组合下会在 SetVideoMode 之后被清成 0，PumpEvents 于是
+# FD_SET(0) 去等 stdin，鼠标事件永远不读。用文件内静态变量记住真实 fd。
+# 说明见 tools/patches/sdl12-fbcon-mousefd.md。
+FB="$BUILD/src/video/fbcon/SDL_fbevents.c"
+if [ -f "$FB" ] && ! grep -q hepu_mouse_fd_cache "$FB"; then
+    python3 - "$FB" <<'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+s = s.replace("""#define NUM_VGAKEYMAPS	(1<<KG_CAPSSHIFT)""",
+"""#define NUM_VGAKEYMAPS	(1<<KG_CAPSSHIFT)
+/* HEPU M2-04b: 见 tools/patches/sdl12-fbcon-mousefd.md
+ * hidden->mouse_fd/keyboard_fd 在 SetVideoMode 之后会被清成 0，用文件内
+ * 静态变量记住真实 fd，PumpEvents 与 handle_* 一律用它。 */
+static int hepu_mouse_fd_cache = -1;
+static int hepu_kbd_fd_cache = -1;""", 1)
+s = s.replace("""	FB_vgainitkeymaps(keyboard_fd);""",
+"""	FB_vgainitkeymaps(keyboard_fd);
+	if (keyboard_fd >= 0) hepu_kbd_fd_cache = keyboard_fd;""", 1)
+s = s.replace("nread = read(keyboard_fd, keybuf, BUFSIZ);",
+              "nread = read(hepu_kbd_fd_cache >= 0 ? hepu_kbd_fd_cache : keyboard_fd, keybuf, BUFSIZ);", 1)
+s = s.replace("""		if ( keyboard_fd >= 0 ) {
+			FD_SET(keyboard_fd, &fdset);
+			if ( max_fd < keyboard_fd ) {
+				max_fd = keyboard_fd;
+			}
+		}""",
+"""		if ( hepu_kbd_fd_cache >= 0 ) {
+			FD_SET(hepu_kbd_fd_cache, &fdset);
+			if ( max_fd < hepu_kbd_fd_cache ) {
+				max_fd = hepu_kbd_fd_cache;
+			}
+		}""", 1)
+s = s.replace("""			if ( keyboard_fd >= 0 ) {
+				if ( FD_ISSET(keyboard_fd, &fdset) ) {
+					handle_keyboard(this);
+				}
+			}""",
+"""			if ( hepu_kbd_fd_cache >= 0 ) {
+				if ( FD_ISSET(hepu_kbd_fd_cache, &fdset) ) {
+					handle_keyboard(this);
+				}
+			}""", 1)
+s = s.replace("""	if ( mouse_fd < 0 ) {
+		mouse_drv = MOUSE_NONE;
+	}
+	return(mouse_fd);""",
+"""	if ( mouse_fd < 0 ) {
+		mouse_drv = MOUSE_NONE;
+	}
+	if (mouse_fd >= 0) hepu_mouse_fd_cache = mouse_fd;
+	return(mouse_fd);""", 1)
+s = s.replace("nread = read(mouse_fd, &mousebuf[start], BUFSIZ-start);",
+              "nread = read(hepu_mouse_fd_cache >= 0 ? hepu_mouse_fd_cache : mouse_fd, &mousebuf[start], BUFSIZ-start);", 1)
+s = s.replace("""		if ( mouse_fd >= 0 ) {
+			FD_SET(mouse_fd, &fdset);
+			if ( max_fd < mouse_fd ) {
+				max_fd = mouse_fd;
+			}
+		}""",
+"""		if ( hepu_mouse_fd_cache >= 0 ) {
+			FD_SET(hepu_mouse_fd_cache, &fdset);
+			if ( max_fd < hepu_mouse_fd_cache ) {
+				max_fd = hepu_mouse_fd_cache;
+			}
+		}""", 1)
+s = s.replace("""			if ( mouse_fd >= 0 ) {
+				if ( FD_ISSET(mouse_fd, &fdset) ) {
+					handle_mouse(this);
+				}
+			}""",
+"""			if ( hepu_mouse_fd_cache >= 0 ) {
+				if ( FD_ISSET(hepu_mouse_fd_cache, &fdset) ) {
+					handle_mouse(this);
+				}
+			}""", 1)
+open(p, "w").write(s)
+print("[sdl] fbcon mouse fd patch applied")
+PYEOF
+fi
+
 make -C "$BUILD" -j"${HEPU_SDL_JOBS:-4}" >/tmp/hepu_sdl_build.log 2>&1 || {
     echo "SDL 构建失败，日志：/tmp/hepu_sdl_build.log" >&2
     tail -30 /tmp/hepu_sdl_build.log >&2

@@ -1,0 +1,17 @@
+[SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+[SELFTEST] /sdlinput_autorun -> /bin/m1_sdlinput.elf
+[SDLI] init
+[SDLI] mode w=640 h=480 pitch=2560
+[SDLI] ready
+[SDLI] tty fd=6
+[SDLI] tty select r=1 bit=1
+[SDLI] tty read n=3
+[SDLI] spin=0 key=0 motion=0
+[SDLI] spin=1 key=0 motion=0
+[SDLI] KEYDOWN sym=97 scancode=30 mod=0
+[SDLI] spin=2 key=1 motion=0
+[SDLI] KEYDOWN sym=98 scancode=48 mod=0
+[SDLI] spin=3 key=1 motion=0
+[SDLI] MOUSEMOTION x=40 y=20 dx=40 dy=20
+[SDLI] RESULT: PASS
+[SELFTEST] sdlinput returned 100

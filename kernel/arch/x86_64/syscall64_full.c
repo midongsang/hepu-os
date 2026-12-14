@@ -1880,6 +1880,24 @@ static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
                 if (copy_to_user((void *)arg, &v, sizeof(v)) != 0) return HEPU_EFAULT;
                 return 0;
             }
+            if (req == 0x4B46 /* KDGKBENT */ || req == 0x4B47 /* KDSKBENT */) {
+                /* struct kbentry { u8 kb_table; u8 kb_index; u16 kb_value; } */
+                uint8_t ent[4];
+                extern int kbdmap64_get(int, int, uint16_t *);
+                extern int kbdmap64_set(int, int, uint16_t);
+                if (copy_from_user(ent, (const void *)arg, 4) != 0) return HEPU_EFAULT;
+                int table = ent[0], index = ent[1];
+                if (req == 0x4B46) {
+                    uint16_t v = 0;
+                    if (kbdmap64_get(table, index, &v) != 0) return HEPU_EINVAL;
+                    ent[2] = (uint8_t)(v & 0xFF);
+                    ent[3] = (uint8_t)(v >> 8);
+                    if (copy_to_user((void *)arg, ent, 4) != 0) return HEPU_EFAULT;
+                    return 0;
+                }
+                uint16_t nv = (uint16_t)(ent[2] | ((uint16_t)ent[3] << 8));
+                return (kbdmap64_set(table, index, nv) == 0) ? 0 : HEPU_EINVAL;
+            }
             if (req == 0x4B3B /* KDGETMODE */) {
                 int v = 1;  /* KD_GRAPHICS */
                 if (copy_to_user((void *)arg, &v, sizeof(v)) != 0) return HEPU_EFAULT;
