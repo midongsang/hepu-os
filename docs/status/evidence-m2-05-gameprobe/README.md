@@ -10,6 +10,19 @@
 | 进入 SDL 事件循环 | ✅ | 串口出现 `[SEL] nfds=0x6 r=0x20/0x30`，说明 `SDL_SetVideoMode` 之后在 select 上等事件 |
 | 屏幕画面取证 | ❌ | 18 秒时 screendump 抓到的是桌面锁屏，graywin 已退出/被覆盖 |
 
+## 第二轮：抓屏时机修正后的结果
+
+`game_run.py` 改成"看到 `[SEL]` 立刻抓一张，2 秒后再抓一张"。
+
+- 第一张（`screendump_early.png`）：全黑 —— SetVideoMode 刚清屏，还没画。
+- 第二张（`screendump_late.png`）：**已经是桌面锁屏**。
+
+也就是说 graywin 在 2 秒内就退出了，不是取证太晚的问题。
+
+`graywin.c` 的主循环是 `while (!done && SDL_WaitEvent(&event))`，退出条件里
+`SDL_WaitEvent` 返回 0 就会跳出。当前 fbcon 的 `SDL_WaitEvent` 很可能在
+没有事件时立即返回 0（而不是阻塞），程序于是"启动即退出"。
+
 ## 说明
 
 `[SEL]` 是内核 select 路径既有的调试输出，出现即代表用户态已经进到

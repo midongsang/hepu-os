@@ -318,9 +318,15 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   `hepu_kernel_sleep_ms()`；探针 `user/apps/linux_m1/nssleep.c` 实测
   50×10ms = 507ms。
 
-### OPEN-M2-05-05：现成 SDL 程序进得了事件循环，但抓不到画面
-- 现象：`graywin`（SDL 自带，非探针）能跑进 `FB_PumpEvents` 的 `select()`
-  （串口 `[SEL] nfds=0x6 r=0x20`），但 18 秒后 screendump 抓到的已经是桌面锁屏。
-- 判断：程序在 18 秒窗口内退出（或 `SDL_Quit` 后桌面接管），取证时机太晚。
-- 下一步：harness 改成"看到 `[SEL]` 立即 screendump"，并在 `SDL_Quit` 前
-  用 `write(1,...)` 打点确认退出时机。
+### OPEN-M2-05-05：现成 SDL 程序启动即退出（SDL_WaitEvent 立刻返回 0）
+- 现象：`graywin` 能进事件循环（串口 `[SEL] nfds=0x6`），但 2 秒后抓屏已是
+  桌面锁屏，说明进程早就退出。
+- 定位：`graywin.c` 的主循环是 `while (!done && SDL_WaitEvent(&event))`，
+  `SDL_WaitEvent` 返回 0 就跳出。当前 fbcon 的 `SDL_WaitEvent` 在没有事件时
+  很可能立即返回 0，而不是阻塞等待。
+- 下一步：读 `src/events/SDL_events.c` 的 `SDL_WaitEvent`，确认它依赖
+  `SDL_PollEvent` 的返回值约定（0=无事件，-1=错误），把 fbcon 侧
+  `FB_PumpEvents`/`SDL_PumpEvents` 的返回语义对齐。这条修完，现成程序才能
+  真正停在事件循环里，画面也才抓得到。
+
+
