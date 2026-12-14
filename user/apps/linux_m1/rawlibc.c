@@ -216,3 +216,121 @@ int __snprintf_chk(char *buf, size_t n, int flag, size_t sl, const char *fmt, ..
     if (n) buf[i]=0;
     return (int)i;
 }
+
+/* ---- M2-05：最小 stdio（stderr/stdout + fprintf/printf/snprintf） ----
+ * 现成 SDL 程序几乎都用 fprintf(stderr, ...) 打诊断，链接时还需要
+ * __fprintf_chk（glibc 的 _FORTIFY_SOURCE 变体）。这里把 FILE* 直接当
+ * fd 用：stderr=2、stdout=1、stdin=0，不做缓冲。 */
+void *stdin = (void *)0;
+void *stdout = (void *)1;
+void *stderr = (void *)2;
+
+static int hepu_fd_of(void *f) { return f ? (int)(long)f : 1; }
+
+static void hepu_emit(char **p, char *end, char c) {
+    if (*p < end) *(*p)++ = c;
+}
+
+static int hepu_utoa(unsigned v, unsigned base, int upper, char *tmp) {
+    const char *dig = upper ? "0123456789ABCDEF" : "0123456789abcdef";
+    int n = 0;
+    if (v == 0) { tmp[n++] = '0'; return n; }
+    while (v) { tmp[n++] = dig[v % base]; v /= base; }
+    return n;
+}
+
+static int hepu_vfmt(char *buf, unsigned cap, const char *fmt, __builtin_va_list ap) {
+    char *p = buf;
+    char *end = buf + (cap ? cap - 1 : 0);
+    char tmp[36];
+    while (*fmt) {
+        if (*fmt != '%') { hepu_emit(&p, end, *fmt++); continue; }
+        fmt++;
+        int zero = 0, width = 0, longmod = 0;
+        if (*fmt == '0') { zero = 1; fmt++; }
+        while (*fmt >= '0' && *fmt <= '9') { width = width * 10 + (*fmt - '0'); fmt++; }
+        if (*fmt == 'l') { longmod = 1; fmt++; }
+        if (!*fmt) break;
+        int n = 0, neg = 0, pad = ' ';
+        unsigned uv = 0;
+        const char *sv = 0;
+        switch (*fmt) {
+        case 'd': case 'i': {
+            int v = __builtin_va_arg(ap, int);
+            if (v < 0) { neg = 1; uv = (unsigned)(-v); } else uv = (unsigned)v;
+            n = hepu_utoa(uv, 10, 0, tmp);
+            break;
+        }
+        case 'u': uv = __builtin_va_arg(ap, unsigned); n = hepu_utoa(uv, 10, 0, tmp); break;
+        case 'x': uv = __builtin_va_arg(ap, unsigned); n = hepu_utoa(uv, 16, 0, tmp); break;
+        case 'X': uv = __builtin_va_arg(ap, unsigned); n = hepu_utoa(uv, 16, 1, tmp); break;
+        case 'p': uv = (unsigned)(long)__builtin_va_arg(ap, void *);
+                  hepu_emit(&p, end, '0'); hepu_emit(&p, end, 'x');
+                  n = hepu_utoa(uv, 16, 0, tmp); break;
+        case 'c': tmp[0] = (char)__builtin_va_arg(ap, int); n = 1; break;
+        case 's': sv = __builtin_va_arg(ap, const char *); if (!sv) sv = "(null)";
+                  n = (int)strlen(sv); break;
+        case '%': hepu_emit(&p, end, '%'); fmt++; continue;
+        default: hepu_emit(&p, end, '%'); hepu_emit(&p, end, *fmt); fmt++; continue;
+        }
+        if (n < 0) n = 0;
+        if (width > n) {
+            pad = zero && (sv == 0) ? '0' : ' ';
+            for (int i = 0; i < width - n - neg; i++) hepu_emit(&p, end, pad);
+        }
+        if (neg) hepu_emit(&p, end, '-');
+        if (sv) { for (int i = 0; i < n; i++) hepu_emit(&p, end, sv[i]); }
+        else { for (int i = n - 1; i >= 0; i--) hepu_emit(&p, end, tmp[i]); }
+        fmt++;
+    }
+    if (cap) *p = 0;
+    return (int)(p - buf);
+}
+
+int vsnprintf(char *buf, size_t n, const char *fmt, __builtin_va_list ap) {
+    return hepu_vfmt(buf, (unsigned)n, fmt, ap);
+}
+int snprintf(char *buf, size_t n, const char *fmt, ...) {
+    __builtin_va_list ap; __builtin_va_start(ap, fmt);
+    int r = hepu_vfmt(buf, (unsigned)n, fmt, ap);
+    __builtin_va_end(ap); return r;
+}
+int sprintf(char *buf, const char *fmt, ...) {
+    __builtin_va_list ap; __builtin_va_start(ap, fmt);
+    int r = hepu_vfmt(buf, 4096, fmt, ap);
+    __builtin_va_end(ap); return r;
+}
+static int hepu_vfdprintf(int fd, const char *fmt, __builtin_va_list ap) {
+    char line[512];
+    int n = hepu_vfmt(line, sizeof(line), fmt, ap);
+    if (n > 0) c_write(fd, line, (unsigned)(n < (int)sizeof(line) ? n : (int)sizeof(line) - 1));
+    return n;
+}
+int vfprintf(void *f, const char *fmt, __builtin_va_list ap) { return hepu_vfdprintf(hepu_fd_of(f), fmt, ap); }
+int fprintf(void *f, const char *fmt, ...) {
+    __builtin_va_list ap; __builtin_va_start(ap, fmt);
+    int r = hepu_vfdprintf(hepu_fd_of(f), fmt, ap);
+    __builtin_va_end(ap); return r;
+}
+int __fprintf_chk(void *f, int flag, const char *fmt, ...) {
+    (void)flag;
+    __builtin_va_list ap; __builtin_va_start(ap, fmt);
+    int r = hepu_vfdprintf(hepu_fd_of(f), fmt, ap);
+    __builtin_va_end(ap); return r;
+}
+int printf(const char *fmt, ...) {
+    __builtin_va_list ap; __builtin_va_start(ap, fmt);
+    int r = hepu_vfdprintf(1, fmt, ap);
+    __builtin_va_end(ap); return r;
+}
+int __printf_chk(int flag, const char *fmt, ...) {
+    (void)flag;
+    __builtin_va_list ap; __builtin_va_start(ap, fmt);
+    int r = hepu_vfdprintf(1, fmt, ap);
+    __builtin_va_end(ap); return r;
+}
+int fputs(const char *s, void *f) { int n = (int)strlen(s); c_write(hepu_fd_of(f), s, (unsigned)n); return n; }
+int puts(const char *s) { fputs(s, stdout); c_write(1, "\n", 1); return 0; }
+int fputc(int c, void *f) { char ch = (char)c; c_write(hepu_fd_of(f), &ch, 1); return c; }
+int putchar(int c) { return fputc(c, stdout); }
+int fflush(void *f) { (void)f; return 0; }
