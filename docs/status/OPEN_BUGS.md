@@ -76,13 +76,14 @@ source_of_truth: kernel/arch/x86_64/
   `mmap=0x64000000`；QEMU screendump 采样上半屏 `(255,0,0)`、下半屏 `(0,255,0)`。
   mmap 时取前台所有权，内核合成器停止提交；`FBIOPUT_VSCREENINFO`/`FBIOPAN_DISPLAY`
   当前为 no-op（后端不支持改分辨率）。
-- `M2-02` **SDL 1.2 fbcon（未过）**：i386 SDL 1.2 已拿到并解包；动态库因依赖
-  `libX11/libasound/libpulse/libcaca` 且 Debian 包带 verneed，在本内核 ld.so 上触发
-  `unsupported version 0 of Verneed record`。改为静态链 `libSDL.a`
-  （`--unresolved-symbols=ignore-all`）后能加载，但 `SDL_VideoInit("fbcon")` 在
-  进入驱动前就 `rip=0` 取指异常（`vector=0xE error=0x15`），尚未定位到具体空指针。
-  下一步：要么给 SDL 提供带版本符号的 X11/ALSA 桩库，要么裁掉 SDL 的 x11/audio
-  后端源码只留 fbcon，避免静态链接把无关驱动拉进来。
+- `M2-02` **SDL 1.2 fbcon（已关闭）**：动态库路线在本内核 ld.so 上不可行（verneed
+  版本记录 / `_dl_check_map_versions` 断言）；改为**不依赖 glibc 的 raw SDL**：源码重编
+  fbcon-only 静态 `libSDL.a`，`rawlibc.c` 提供 SDL 所需 libc 符号，`fb32_sys.S` 走裸
+  `int 0x80`。真实 QEMU 中 `SDL_VideoInit("fbcon")` 成功、`SDL_SetVideoMode(640,480,32)`
+  成功、`SDL_FillRect`+`SDL_Flip` 把 640×480 橙色帧写进 `/dev/fb0`；证据
+  `docs/status/evidence-m2-02-sdlfb/`。关键根因：`fb_fix_screeninfo.line_length` 的
+  i386 偏移是 44、x86_64 是 48，内核原按 52 写，SDL 读到 0 导致 video surface
+  `pitch=0`、`SDL_Flip` 只写左上角一个像素；改为同时写 44/48 后整帧落屏。
 
 ## 2026-12-11 关闭
 

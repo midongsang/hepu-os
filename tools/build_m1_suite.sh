@@ -37,6 +37,28 @@ if gcc -m32 -nostdlib -static -fno-pic -fno-stack-protector -fno-asynchronous-un
 else
     echo "  skip fb32.elf (no i686 toolchain)"
 fi
+# M2-02：SDL 1.2 fbcon 首帧探针。需要 i386 sysroot + fbcon-only libSDL.a，
+# 先跑 tools/build_sdl12_fbcon.sh 得到 $HEPU_SDL_STATIC。
+if [ -n "${HEPU_SDL_STATIC:-}" ] && [ -f "${HEPU_SDL_STATIC}" ] && \
+   [ -n "${HEPU_I386_SYSROOT:-}" ] && [ -d "${HEPU_I386_SYSROOT}" ] && \
+   [ -f "${HEPU_I386_SYSROOT}/usr/include/i386-linux-gnu/gnu/stubs-32.h" ]; then
+    GCCLIB=$(find "${HEPU_I386_SYSROOT}/usr/lib/gcc/i686-linux-gnu" -name libgcc.a 2>/dev/null | head -1)
+    if [ -n "$GCCLIB" ] && gcc -m32 --sysroot="${HEPU_I386_SYSROOT}" \
+       -B"$(dirname "$GCCLIB")/" \
+       -I"${HEPU_I386_SYSROOT}/usr/include" \
+       -I"${HEPU_I386_SYSROOT}/usr/include/i386-linux-gnu" \
+       -nostdlib -static -fno-builtin -fno-pic -fno-stack-protector \
+       -fno-asynchronous-unwind-tables -O2 \
+       -Wl,--build-id=none -Wl,-Ttext-segment=0x50000000 -Wl,-e,_start \
+       -o "$OUT/sdlfb.elf" "$SRC/sdlfb.c" "$SRC/rawlibc.c" "$SRC/fb32_sys.S" \
+       "$SRC/sdl_start.S" "${HEPU_SDL_STATIC}" "$GCCLIB" 2>/tmp/hepu_sdlfb_build.log; then
+        echo "  built sdlfb.elf (i386 raw SDL 1.2 fbcon probe)"
+    else
+        echo "  skip sdlfb.elf (link failed: /tmp/hepu_sdlfb_build.log)"
+    fi
+else
+    echo "  skip sdlfb.elf (set HEPU_I386_SYSROOT and HEPU_SDL_STATIC)"
+fi
 gcc -O2 -fPIC -shared -o "$OUT/libm1probe.so" "$SRC/libm1probe.c"
 echo "built libm1probe.so"
 ls -l "$OUT"

@@ -57,8 +57,23 @@ int64_t fs_do_open_kernel(const char *kpath, int flags, int mode)
         return pfd < 0 ? -1 : pfd;
     }
 
-    /* M2-01: Linux fbdev 字符设备。不是 ext2 文件，open 只分配 fd；
-     * 真正的显存映射在 sys_mmap 里按 "/dev/fb0" 分流，几何在 ioctl。 */
+    /* M2-01/02: Linux 字符设备：/dev/fb0、/dev/tty0。不是 ext2 文件，
+     * open 只分配 fd；显存映射在 sys_mmap 分流，tty ioctl 在 sys_ioctl。 */
+    {
+        const char *want = "/dev/tty0";
+        int same = 1;
+        for (int i = 0; want[i] || kpath[i]; i++)
+            if (want[i] != kpath[i]) { same = 0; break; }
+        if (!same) {
+            want = "/dev/tty"; same = 1;
+            for (int i = 0; want[i] || kpath[i]; i++)
+                if (want[i] != kpath[i]) { same = 0; break; }
+        }
+        if (same) {
+            int tfd = fs_fd_alloc(kpath, 0);
+            return tfd < 0 ? -1 : tfd;
+        }
+    }
     {
         const char *want = "/dev/fb0";
         int same = 1;
