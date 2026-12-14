@@ -274,6 +274,13 @@ uint64_t uaspace_fork_copy(uint64_t parent_pml4_phys)
         }
     }
 
+    /* M1-02: 父进程 PTE 刚被清 W 并打 COW，但父的 TLB 里还是旧的可写映射。
+       不刷的话父进程 fork 返回后继续写栈会直写共享物理页，把子进程的
+       fork 快照（返回地址、局部变量）覆盖掉。整表重载 CR3 最省事。 */
+    if (!failed) {
+        uint64_t cr3_now; __asm__ volatile("mov %%cr3, %0" : "=r"(cr3_now));
+        __asm__ volatile("mov %0, %%cr3" : : "r"(cr3_now) : "memory");
+    }
     if (!failed) cpdpt[UWIN_PDPT_INDEX] = child_pd_arr | UA_P | UA_W | UA_U;
 
     if (failed) {

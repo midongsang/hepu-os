@@ -1291,7 +1291,14 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
         ret = process64_waitpid(pid, &kstatus);
     }
     if (ret > 0 && status) {
-        copy_to_user(status, &kstatus, sizeof(int));
+        /* Linux wait(2) 语义：正常退出码放在高 8 位(status = code<<8)，
+         * 被信号杀死时低 7 位是信号号。此前直接把裸 exit_code 回填，
+         * glibc 的 WIFEXITED 永远为假（退出码 7 被当成“信号 7”）。
+         * 128+sig 是本系统 shell 的既有约定，>=128 的码保持原样，
+         * 避免动 kill 路径的老行为。 */
+        int st = kstatus;
+        if (st < 128) st = (st & 0xff) << 8;
+        copy_to_user(status, &st, sizeof(int));
     }
     return ret;
 }

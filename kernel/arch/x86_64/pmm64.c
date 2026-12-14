@@ -116,6 +116,10 @@ int cow_handle_fault(uint64_t cr2) {
        NX，COW 后用户页变可执行，构成 DEP 绕过；与 vmm64_try_cow 口径对齐。 */
     pt[si] = (old_pte & 0xFFF) | (old_pte & (1ULL << 63)) | new_page | 0x2;
     cow_unref(old_phys);
+    /* M1-02: PTE 改了必须刷 TLB，否则 CPU 继续用旧只读映射重放指令，
+       或在父进程侧用旧可写映射绕过 COW、直接改写共享页（子进程快照被父进程
+       覆盖，返回地址被冲掉 → ret 跳飞 → #GP）。 */
+    __asm__ volatile("invlpg (%0)" : : "r"(cr2 & ~0xFFFULL) : "memory");
     return 0;
 }
 
