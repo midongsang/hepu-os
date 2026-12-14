@@ -57,12 +57,16 @@ source_of_truth: kernel/arch/x86_64/
   算成了 `0xC0000000`。加载器在 ELF32 里预应用 `R_386_RELATIVE`，ld.so 启动时又按
   `l_addr` 加了一次，`0x60000000 + 0x60000000 = 0xC0000000`。修复：带
   `PT_INTERP` 的 ELF32 完全交给 ld.so 重定位，加载器不再提前加基址。
-  边界：i386 `statx(383)`、`clock_gettime(365/403)`、`getrandom(355)`、
-  `ugetrlimit(191)` 未映射，命中时返回 `ENOSYS` 由 glibc 回退；`aclose` 等少数
-  新号仍可能命中。
-- `M1-05` **阻塞 `accept` 未做**：`sys_accept` 直接返 `EAGAIN`，用户态轮询；
-  内核态 `sti;hlt;cli` 等待期间不能换线程（M1-01 的 tick 防护已覆盖该风险），
-  要做真正阻塞还需要让出/唤醒协议，而不是 hlt 忙等。
+  边界：i386 `statx(383)` 仍未实现（返 `ENOSYS`，glibc 回退 `fstatat64`）；
+  `clock_gettime`/`clock_gettime64`/`getrandom`/`ugetrlimit` 已在后续提交补齐。
+- `M1-05` **阻塞 `accept`（已关闭）**：`sys_accept` 不再直接返 `EAGAIN`。没有待接受
+  连接时把当前线程 `process64_yield()` 切走，等对端 `connect` 或同进程其他线程跑起来
+  再重试；不在内核态 `sti;hlt`，避免时钟 IRQ 在 syscall 栈存帧、多线程按内核 RSP 认错
+  线程（M1-01 的老问题）。`m1_sock_test.elf` 在 SMP2 实测 `unix=PASS tcp=PASS`。
+- 32 位补齐：i386 `ugetrlimit(191)`、`clock_gettime(265)`、`clock_gettime64(403)`、
+  `getrandom(355)` 已映射；`hello32` 复测只剩 `statx(383)` 未实现（回退 `fstatat64`，
+  不影响运行）。
+
 
 ## 2026-12-11 关闭
 

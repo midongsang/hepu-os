@@ -91,6 +91,31 @@ static void i386_set_tls_desc(int idx, uint32_t base, uint32_t limit,
     kernel_gdt64[idx] = d;
 }
 
+extern int copy_to_user(void *dst, const void *src, unsigned long n);
+extern uint64_t pit64_get_ticks(void);
+extern uint64_t rtc64_get_timestamp(void);
+extern int csprng_get_bytes(uint8_t *buffer, uint32_t n);
+
+/* i386 的 timespec 是 32 位 sec/nsec；clock_gettime64(403) 用 64 位。 */
+static int i386_clock_gettime(int clockid, uint64_t ts, int wide)
+{
+    uint64_t sec, nsec;
+    if (clockid == 0) { sec = rtc64_get_timestamp(); nsec = 0; }
+    else if (clockid == 1 || clockid == 4) {
+        uint64_t ticks = pit64_get_ticks();
+        sec = ticks / 1000; nsec = (ticks % 1000) * 1000000;
+    } else return -22;
+    if (wide) {
+        if (copy_to_user((void *)ts, &sec, 8) || copy_to_user((void *)(ts + 8), &nsec, 8))
+            return -14;
+    } else {
+        uint32_t s32 = (uint32_t)sec, n32 = (uint32_t)nsec;
+        if (copy_to_user((void *)ts, &s32, 4) || copy_to_user((void *)(ts + 4), &n32, 4))
+            return -14;
+    }
+    return 0;
+}
+
 uint64_t int80_dispatch_c(int80_frame_t *f)
 {
     int nr = (int)(f->rax & 0xFFFFFFFFu);
@@ -124,6 +149,25 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
                                        (int64_t)((uint64_t)a6 << 12));
         return (uint64_t)r;
     }
+    case 191: { /* ugetrlimit：i386 glibc 的 getrlimit 回退 */
+        uint32_t inf[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
+        if (copy_to_user((void *)(uintptr_t)a2, inf, sizeof(inf))) return (uint64_t)(int64_t)-14;
+        return 0;
+    }
+    case 265: /* clock_gettime */
+        return (uint64_t)(int64_t)i386_clock_gettime((int)a1, a2, 0);
+    case 355: { /* getrandom */
+        uint8_t tmp[256];
+        uint32_t n = (uint32_t)a2;
+        if ((int64_t)a2 < 0) return (uint64_t)(int64_t)-22;
+        if (n > sizeof(tmp)) n = sizeof(tmp);
+        if (!n) return 0;
+        if (csprng_get_bytes(tmp, n) != 0) return (uint64_t)(int64_t)-5;
+        if (copy_to_user((void *)(uintptr_t)a1, tmp, n)) return (uint64_t)(int64_t)-14;
+        return n;
+    }
+    case 403: /* clock_gettime64 */
+        return (uint64_t)(int64_t)i386_clock_gettime((int)a1, a2, 1);
     case 311: /* set_robust_list：单线程 glibc 启动路径，记录即可 */
         return 0;
     case 386: /* rseq：未实现，让 glibc 走回退路径 */

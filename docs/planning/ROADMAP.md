@@ -319,6 +319,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-14 | **M1-05 阻塞 accept + 32 位号表补齐**：`accept` 改为协作式阻塞（无连接时让出线程，不 `sti;hlt`），socket 探针 SMP2 `unix=PASS tcp=PASS`；i386 `ugetrlimit/clock_gettime/clock_gettime64/getrandom` 映射，`hello32` 复测仍 PASS，仅剩 `statx` 走 ENOSYS 回退。M1 门槛（32 位动态 hello + pthread + dlopen + socket）全部达成。 |
 | 2026-12-14 | **M1-06 IA32 兼容层打通**：32 位 i386 glibc 动态 ELF 真实 QEMU 跑通，`hello32` 输出 `Hello, 32-bit Linux! sizeof(long)=4` 并退出 0；`raw32`（无解释器）此前已 PASS。新增 ELF32 加载/兼容 GDT/`user_enter32`/`int 0x80` 门/i386 号表/32 位初始栈。关键坑：加载器预应用 `R_386_RELATIVE` 会被 ld.so 二次加基址（0x60000000→0xC0000000），带解释器的 ELF32 必须只由 ld.so 重定位；`set_thread_area` 写 `KERNEL_GS_BASE` + TLS 描述符补高位 base。 |
 | 2026-12-14 | **M1-32 探针落地（未过）**：装 i686 工具链，`hello32.elf` + i386 glibc 运行时进镜像；实测卡在加载器 `class=0x1 → Invalid ELF64`，需整套 IA32 兼容层（ELF32/compat 段/iret/int 0x80/32 位结构体）。 |
 | 2026-12-14 | **M1-04 未知 syscall 收口**：未知/未实现统一返 `ENOSYS` + 去重日志，不再假成功；glibc hello、六探针、`GATE64` 全过。 |
