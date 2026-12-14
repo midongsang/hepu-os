@@ -237,7 +237,6 @@ fork_trampoline_64:
     movq 0x90(%rax), %rbp
     movq 0x98(%rax), %rdi
     movq 0xa0(%rax), %rsi
-    movq 0xa8(%rax), %rdx
     movq 0xb8(%rax), %rbx
     /* 0x10 = child_rsp（GS 已由 helper 规范成用户态） */
     movq 0x10(%rax), %rsp
@@ -252,6 +251,9 @@ fork_trampoline_64:
     jz 3f
     andq $-513, %r11
 3:
+    /* rdx 必须在 if0 判断之后再恢复，否则用户态拿到的是快照槽/标志值
+     * （实测子进程 rdx=child_pml4 0x43E0000，glibc fork 返回路径直接 #GP） */
+    movq 0xa8(%rax), %rdx
     xorq %rax, %rax
     sysretq
 9:

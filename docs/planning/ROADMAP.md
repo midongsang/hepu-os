@@ -58,6 +58,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 | `dlopen` | ✅ PASS | `so=/lib/libm1probe.so calls=2`，`dlsym` 函数/全局 + `dlclose` 后不再引用 |
 | `socket` | ✅ PASS | AF_UNIX `socketpair` + TCP 127.0.0.1 `bind(0)/listen/connect/accept/echo` 全过 |
 | `/proc` | ✅ PASS | `cpuinfo`/`self/maps`/`self/stat`/`uptime` 四项可读（最小只读 procfs） |
+| `fork` | ✅ PASS | 子进程 `child alive`、父进程 `wait status=0x700`；UP/SMP2 双过（M1-02 收口） |
 
 本轮内核修复（均可复现验证）：
 
@@ -91,6 +92,22 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 已知未过：fork 出的子进程 `vector=0xD`（#GP）、阻塞 `accept` 未做、`/proc` 只有四个只读文件。
 
+
+### 2026-12-14 M1-02 fork 收口：COW 后必须刷 TLB
+
+`fork_test` 在 UP（1 核）与 SMP2 均为 `RESULT: PASS`：子进程 `[M1:fork] child alive`，
+父进程 `wait status=0x700`，`WIFEXITED/WEXITSTATUS` 正确。
+
+根因链：
+
+- 子进程确实从 `sys_fork()` 快照正确 sysret 回用户态，并在 glibc `_Fork` 子分支执行了
+  `set_robust_list(273)`；随后 `_Fork` 的 `ret` 弹出随机非规范地址触发 `vector=0xD`。
+- `uaspace_fork_copy()` 把父子 PTE 都清 `W` 并打 COW 标记，但**父进程 TLB 仍缓存旧的可写
+  映射**。fork 返回后父进程写栈不触发缺页，直接改写共享物理页，覆盖了子进程的 fork 快照。
+  `cow_handle_fault()` 更新 PTE 后同样没有 `invlpg`，CPU 会拿旧只读映射重放指令。
+- 修复：fork 复制完成后重载 CR3 刷整表；COW 处理完 `invlpg` 单页。
+- 配套：`sys_waitpid` 按 Linux `wait(2)` 回填 status（`code<<8`，`>=128` 保持 shell 信号码），
+  32 位 `forktest`/`wait4_test` 断言同步到新语义。
 ### M0–M6 门槛
 
 | 编号 | 门槛 | 必须交付 | 验收 |
@@ -302,6 +319,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-14 | **M1-02 fork 收口**：根因是 COW 后父进程 TLB 仍缓存可写映射，fork 返回后写穿共享页覆盖子进程快照；`_Fork` 的 `ret` 弹出非规范地址 → #GP。修 fork 复制后重载 CR3 + COW `invlpg`，`sys_waitpid` 改 Linux `wait(2)` 状态编码。`fork_test` UP/SMP2 PASS，六探针与 `GATE64` 全过。 |
 | 2026-12-14 | **M1 完成五个探针**：pthread/TLS/dlopen/socket/proc 全部真实 QEMU `RESULT: PASS`；socket TCP echo 的根因在探针缺回写、内核侧补内核态 tick 防护；新增最小只读 procfs（`proc64.c`）。内核补 clone3、子线程帧继承、线程退出/FS_BASE、futex 私有标志、`AT_EMPTY_PATH`、socket syscall 面。证据与限制见「2026-12-14 M1 第一轮」小节。 |
 | 2026-11-18 | **对齐 0.62.0 实况（A 段事实修正）**：front matter sys_version 0.58.0→0.62.0、updated→2026-11-18；P0-1 安装器标 QEMU 端到端闭环（0.60.7 OPEN-04，`NONBLACK=2073597`），真机双盘仍待验；P0-2 SEC-04 拆分——能力对象模型 + 拒绝审计环已建（`capability.c`/`capability64.c`，`bb5565b`/`95eed32`），uid/凭据主体绑定、per-process 凭据继承、高危闸改走 capability check 仍待解决；SEC-05 readdir 16KB 静态表已撤（0.60.7），残留全局锁串行；P0-3 补 0.60.7 驱动四域（xHCI/AHCI/E1000/HPET）实测闭环；P1-1 桩行号更新到 `syscall64_full.c:1255-1263` 并补 pselect6；P3-2 天气取数打通（BUG-59 `308e72b`）仍无 TLS；P2-7 Notes/Editor 部分落地；里程碑索引新增「多架构移植」小节（arch_port + ARM64 M0–M1d）。逐条依据见 `ROADMAP_AUDIT_2026-11-18.md`。 |
 | 2026-11-18 | **B 段：epoll/eventfd2/pselect6 桩改 v1 真实现**：`epoll_create/ctl/wait`、`eventfd2`、`pselect6` 由静默 `return 0` 改为最小 LT 实现（`epoll64.c`/`epoll64.h`，薄壳 `syscall64_full.c:1280-1296`，注册表在 `wrap_close` 回收）；探针 `user/apps/epolltest.c` 真实 QEMU 串口 23 项断言 `[EPOLL] RESULT: PASS`（create fd、pipe ADD/DEL、超时 0、就绪 1、EPOLLIN、eventfd 读写计数/读空 EAGAIN、pselect 位图）。v1 限制：仅 LT，EPOLLET→EINVAL，EFD_SEMAPHORE→EINVAL，EPOLLOUT 未分类，eventfd 读空 EAGAIN 不阻塞，pselect 仅读位图，注册表未按进程隔离；语义与接入点见 `specs/SYSCALL_ABI.md` 末尾手写小节。动态 glibchello 在 HEAD 基线与本内核上均复现 vector=0x8 PANIC（rip=0x1001C5），属既有 dyn 兼容问题、非本次改动引入；32 位 `regress32.sh` 在当前 HEAD 基线即链接失败（`hpdesk.c` 引用 `auth64_user_name/auth64_current_role/rtc64_get_timestamp`，定义方 `arch/x86_64/auth64.c`/`rtc64.c` 被 32 位 filter-out，引入提交 `3f0edb1`）；已 stash 本次改动复测基线同样失败，非 epoll 改动引入，属 32 位/桌面负责人待修。 |

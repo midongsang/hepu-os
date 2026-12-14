@@ -39,7 +39,7 @@ void _start(void)
             puts("FORK: OK - parent data untouched by child");
         else
             puts("FORK: BUG - parent g_shared corrupted!");
-        if (wpid == pid && status == 7)
+        if (wpid == pid && status == (7 << 8))  /* Linux wait(2): 退出码在高 8 位 */
             puts("WAITPID: OK - child exit code 7 received");
         else
             puts("WAITPID: BUG - wrong pid or exit code");

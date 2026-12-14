@@ -41,7 +41,7 @@ int main(void) {
     int ret = (int)syscall4(SYS_WAIT4, (uint64_t)child, (uint64_t)&status,
                             (uint64_t)0, (uint64_t)rusage);
     check("wait4 pid", ret, child);
-    check("wait4 status", status, 7);
+    check("wait4 status", status, 7 << 8);  /* Linux wait(2): 退出码在高 8 位 */
     int rusage_zero = 1;
     for (int i = 0; i < 144; i++) if (rusage[i] != 0) rusage_zero = 0;
     check("wait4 rusage zero", rusage_zero, 1);

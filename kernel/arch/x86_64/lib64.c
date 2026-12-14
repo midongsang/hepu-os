@@ -618,6 +618,8 @@ static void irq_handler_64_body(uint64_t *stack_frame)
         vga_put_hex(error);
         vga_puts(" rip=");
         vga_put_hex(rip);
+        vga_puts(" cs=");
+        vga_put_hex(stack_frame[20]);
         /* V0.20.78: dump CR2 and PTE */
         if (vector == 14) {
             uint64_t cr2;

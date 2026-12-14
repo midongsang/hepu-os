@@ -28,9 +28,16 @@ source_of_truth: kernel/arch/x86_64/
   `fs_do_open` 直接给伪文件分配 fd，`sys_read` 按 offset 生成内容。
   `[M1:proc] RESULT: PASS`。边界：没有 `/proc/<pid>/`、没有目录枚举、没有进程表；
   `self/maps` 只列当前线程 text/stack/heap 三段。
-- `M1-02` **fork 子进程 #GP**：glibc `fork()` 出的子进程 `vector=0xD`，`sys_clone` 无
-  `CLONE_VM` 已路由到 `sys_fork()`，但子进程用户态第一帧仍坏；socket 探针已改 pthread 绕开。
-  真实 `fork/exec`（shell 外部命令、Steam 启动器）依赖此项。
+- `M1-02` **fork 子进程 #GP**（已关闭）：根因不是 fork 快照，而是 **COW 后没刷 TLB**。
+  `uaspace_fork_copy()` 把父子 PTE 都清 `W` 并打 COW 标记，但父进程 TLB 里仍是旧的可写
+  映射；fork 返回后父进程继续写栈时直接写穿共享物理页，把子进程的 fork 快照（返回地址、
+  局部变量）覆盖掉。子进程在 `_Fork` 的 `ret` 处弹出随机非规范地址 → `vector=0xD`。
+  另一个缺口是 `cow_handle_fault()` 更新 PTE 后没有 `invlpg`，CPU 会用旧只读映射重放指令。
+  修复：fork 复制完重载 CR3 刷整表；COW 处理完 `invlpg` 单页。另外 `sys_waitpid` 回填
+  status 改为 Linux `wait(2)` 语义（正常退出码 `code<<8`，`>=128` 的 shell 信号码保持原样），
+  glibc 的 `WIFEXITED/WEXITSTATUS` 才能正确判断。证据：`fork_test` 在 UP 与 SMP2 均
+  `RESULT: PASS`（子进程 `child alive`、父进程 `wait status=0x700`），六探针与 `GATE64`
+  （serial shell UP/SMP2 + desktop SMP2）全过。`user/apps/linux_m1/fork_test.c` 已进打包列表。
 - `M1-04` **未知 syscall 静默返 0**：`compat_gate_lenient_unknown()` 对全部未知号返回 0，
   clone3 就是因此假成功炸栈。需分类：结构性未知返 `ENOSYS`，仅探测类返 0。
 - `M1-05` **阻塞 `accept` 未做**：`sys_accept` 直接返 `EAGAIN`，用户态轮询；
