@@ -318,15 +318,19 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   `hepu_kernel_sleep_ms()`；探针 `user/apps/linux_m1/nssleep.c` 实测
   50×10ms = 507ms。
 
-### OPEN-M2-05-05：现成 SDL 程序启动即退出（SDL_WaitEvent 立刻返回 0）
-- 现象：`graywin` 能进事件循环（串口 `[SEL] nfds=0x6`），但 2 秒后抓屏已是
-  桌面锁屏，说明进程早就退出。
-- 定位：`graywin.c` 的主循环是 `while (!done && SDL_WaitEvent(&event))`，
-  `SDL_WaitEvent` 返回 0 就跳出。当前 fbcon 的 `SDL_WaitEvent` 在没有事件时
-  很可能立即返回 0，而不是阻塞等待。
-- 下一步：读 `src/events/SDL_events.c` 的 `SDL_WaitEvent`，确认它依赖
-  `SDL_PollEvent` 的返回值约定（0=无事件，-1=错误），把 fbcon 侧
-  `FB_PumpEvents`/`SDL_PumpEvents` 的返回语义对齐。这条修完，现成程序才能
-  真正停在事件循环里，画面也才抓得到。
+### OPEN-M2-05-05：graywin 只显示黑/旧帧，8bpp 调色板模式可疑
+- **先纠正上一轮的判断**：`SDL_WaitEvent` 语义是对的。临时在
+  `SDL_WaitEvent` 里打点，连打 4 次都是 `[W]0`（0 = 没有事件，正常的
+  10ms 轮询分支），不是 `-1`（错误/退出）。程序并没有"启动即退出"：
+  串口里既没有 `sdlinput returned`，也没有 `Hepu Desktop booting`，
+  说明它还好好停在事件循环里，而桌面根本没启动。
+- 真正的问题在显示：`graywin` 用 `SDL_SetVideoMode(..., 8, ...)`（8bpp
+  调色板）。抓屏结果第一张全黑、第二张是上一次桌面留下的锁屏残影，
+  没有出现它该画的渐变。
+- 下一步：
+  1. 在 `FB_SetVideoMode` 里打点，确认 8bpp 请求到底是被降级成 32bpp
+     还是直接失败（SDL 会返回 NULL，graywin 会走错误分支）；
+  2. 换一个 32bpp 的现成程序（如 `test/testalpha.c`）对照，先确认
+     "非探针程序 + 32bpp" 这条主路能出画。
 
 

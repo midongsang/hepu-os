@@ -40,3 +40,17 @@ gcc -m32 --sysroot=~/hepu-cache/i386sys ... -o graywin.elf \
 # 镜像里 /bin/m1_sdlinput.elf 换成 graywin.elf，带 /sdlinput_autorun
 python3 tools/regress/testtimer_run.py ~/hepu-cache/m1f1.img /tmp/gw.log 18
 ```
+
+## 第三轮：纠正「启动即退出」
+
+临时在 `SDL_WaitEvent` 里打点，连续 4 次都是 `[W]0`：
+
+- `0` = 没有事件，走 `SDL_Delay(10)` 正常轮询；
+- 不是 `-1`（`SDL_EventQ.active == 0` 才会返回 -1 并让 WaitEvent 返回 0）。
+
+串口里同时没有 `sdlinput returned`、也没有 `Hepu Desktop booting`，说明
+graywin 一直停在事件循环里，桌面**没有**启动。所以上一轮"程序退出、桌面
+接管"的判断是错的。
+
+真正的问题变成：画面为什么不对。graywin 请求 8bpp 调色板模式，抓到的
+要么全黑、要么是旧帧残影。下一步先确认 `SD_SetVideoMode` 的 8bpp 分支。
