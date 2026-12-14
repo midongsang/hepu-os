@@ -1,0 +1,238 @@
+/* M1-06: i386 int 0x80 的 C 侧分发。
+ *
+ * 只做「i386 Linux 号 → Hepu 原生号」的显式映射，然后复用统一的
+ * syscall64_dispatch。这里不碰兼容层的 compat_gate：那条路径按
+ * ENV_LINUX_COMPAT 翻译 x86_64 Linux 号，和 i386 号表不是一套。
+ */
+#include <stdint.h>
+#include "syscall.h"
+
+/* 与 user_switch.S 的 int80_entry 栈布局严格对应：
+ *   S+0 rbp, +8 rdi, +16 rsi, +24 rdx, +32 rcx, +40 rbx, +48 rax
+ *   S+56 原始 compat 帧：eip, cs, eflags, esp, ss（各 4 字节） */
+typedef struct {
+    uint64_t rbp;
+    uint64_t rdi;
+    uint64_t rsi;
+    uint64_t rdx;
+    uint64_t rcx;
+    uint64_t rbx;
+    uint64_t rax;
+    /* 长模式下 compat 中断帧仍是 5 个 8 字节槽，低 32 位有效 */
+    uint64_t eip;
+    uint64_t cs;
+    uint64_t eflags;
+    uint64_t esp;
+    uint64_t ss;
+} int80_frame_t;
+
+extern int64_t syscall64_dispatch(int number, int64_t arg1, int64_t arg2,
+                                  int64_t arg3, int64_t arg4, int64_t arg5,
+                                  int64_t arg6);
+extern void vga_puts(const char *s);
+extern void vga_put_hex(uint64_t v);
+extern int copy_user_path(char *dst, int cap, const char *user_path);
+extern int copy_to_user(void *user_dst, const void *src, unsigned long n);
+extern int copy_str_from_user(char *dst, const char *src, unsigned long n);
+extern int sys_fd_path_copy(int fd, char *out, int cap);
+extern int64_t fs_do_open_kernel(const char *path, int flags, int mode);
+extern int ext2_64_stat_ino(const char *path, uint32_t *size, uint8_t *isdir,
+                            uint32_t *ino);
+
+static int i386_build_at_path(char *out, int cap, int dirfd, uint64_t uptr)
+{
+    char rel[256];
+    if (copy_str_from_user(rel, (const char *)(uintptr_t)uptr, sizeof(rel)) < 0)
+        return -1;
+    if (rel[0] == '/') {
+        int i = 0; while (rel[i] && i < cap - 1) { out[i] = rel[i]; i++; }
+        out[i] = 0; return 0;
+    }
+    char dir[256];
+    if (sys_fd_path_copy(dirfd, dir, sizeof(dir)) < 0) return -1;
+    int n = 0;
+    while (dir[n] && n < cap - 1) { out[n] = dir[n]; n++; }
+    if (n > 0 && out[n-1] != '/' && n < cap - 1) out[n++] = '/';
+    int i = 0;
+    while (rel[i] && n < cap - 1) { out[n++] = rel[i++]; }
+    out[n] = 0;
+    return 0;
+}
+
+extern uint64_t kernel_gdt64[];
+static void i386_wrmsr(uint32_t msr, uint64_t v)
+{
+    uint32_t lo = (uint32_t)v, hi = (uint32_t)(v >> 32);
+    __asm__ volatile("wrmsr" : : "c"(msr), "a"(lo), "d"(hi));
+}
+
+static uint64_t i386_rdmsr(uint32_t msr)
+{
+    uint32_t lo, hi;
+    __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(msr));
+    return ((uint64_t)hi << 32) | lo;
+}
+
+static void i386_set_tls_desc(int idx, uint32_t base, uint32_t limit,
+                              uint32_t seg_32bit, uint32_t limit_pages)
+{
+    uint64_t d = 0;
+    d |= (uint64_t)(limit & 0xFFFF);
+    d |= (uint64_t)(base & 0xFFFF) << 16;
+    d |= (uint64_t)((base >> 16) & 0xFF) << 32;
+    d |= (uint64_t)((base >> 24) & 0xFF) << 56;
+    d |= (uint64_t)0x2 << 40;          /* type = data, writable */
+    d |= (uint64_t)1 << 44;            /* S=1 */
+    d |= (uint64_t)3 << 45;            /* DPL=3 */
+    d |= (uint64_t)1 << 47;            /* P=1 */
+    d |= (uint64_t)((limit >> 16) & 0xF) << 48;
+    if (seg_32bit) d |= (uint64_t)1 << 54;  /* D/B=1 */
+    if (limit_pages) d |= (uint64_t)1 << 55; /* G=1 */
+    kernel_gdt64[idx] = d;
+}
+
+uint64_t int80_dispatch_c(int80_frame_t *f)
+{
+    int nr = (int)(f->rax & 0xFFFFFFFFu);
+    int64_t a1 = (int64_t)(uint32_t)f->rbx;
+    int64_t a2 = (int64_t)(uint32_t)f->rcx;
+    int64_t a3 = (int64_t)(uint32_t)f->rdx;
+    int64_t a4 = (int64_t)(uint32_t)f->rsi;
+    int64_t a5 = (int64_t)(uint32_t)f->rdi;
+    int64_t a6 = (int64_t)(uint32_t)f->rbp;
+
+    switch (nr) {
+    case 1:  /* exit */
+        syscall64_dispatch(SYS_EXIT, a1, 0, 0, 0, 0, 0);
+        return 0;                       /* 不会到达 */
+    case 3:  /* read */
+        return (uint64_t)syscall64_dispatch(SYS_READ, a1, a2, a3, 0, 0, 0);
+    case 4:  /* write */
+        return (uint64_t)syscall64_dispatch(SYS_WRITE, a1, a2, a3, 0, 0, 0);
+    case 5: { /* open */
+        return (uint64_t)syscall64_dispatch(SYS_OPEN, a1, a2, a3, 0, 0, 0);
+    }
+        return (uint64_t)syscall64_dispatch(SYS_OPEN, a1, a2, a3, 0, 0, 0);
+    case 33: /* access */
+        return (uint64_t)syscall64_dispatch(SYS_ACCESS, a1, a2, 0, 0, 0, 0);
+    case 91: /* munmap */
+        return (uint64_t)syscall64_dispatch(SYS_MUNMAP, a1, a2, 0, 0, 0, 0);
+    case 125: /* mprotect */
+        return (uint64_t)syscall64_dispatch(SYS_MPROTECT, a1, a2, a3, 0, 0, 0);
+    case 192: { /* mmap2：offset 以页为单位（pgoffset << 12） */
+        int64_t r = syscall64_dispatch(SYS_MMAP, a1, a2, a3, a4, a5,
+                                       (int64_t)((uint64_t)a6 << 12));
+        return (uint64_t)r;
+    }
+    case 311: /* set_robust_list：单线程 glibc 启动路径，记录即可 */
+        return 0;
+    case 386: /* rseq：未实现，让 glibc 走回退路径 */
+        return (uint64_t)(int64_t)-38;
+    case 243: { /* set_thread_area：把 user_desc 变成 GDT 里的 TLS 描述符 */
+        uint32_t ud[4];
+        if (copy_from_user(ud, (const void *)(uintptr_t)a1, sizeof(ud)) != 0)
+            return (uint64_t)(int64_t)-14;
+        vga_puts("[INT80] set_thread_area entry="); vga_put_hex(ud[0]);
+        vga_puts(" base="); vga_put_hex(ud[1]); vga_puts(" limit="); vga_put_hex(ud[2]);
+        vga_puts(" flags="); vga_put_hex(ud[3]);
+        vga_puts(" gs_before="); vga_put_hex(i386_rdmsr(0xC0000101)); vga_puts("\n");
+        uint32_t entry = ud[0];
+        if (entry == 0xFFFFFFFFu) entry = 39;
+        if (entry != 39 && entry != 40) return (uint64_t)(int64_t)-22;
+        /* user_desc: base=ud[1], limit=ud[2], flags=ud[3] 低 16 位打包 */
+        uint32_t flags = ud[3];
+        i386_set_tls_desc((int)entry, ud[1], ud[2],
+                          flags & 1, (flags >> 4) & 1);
+        /* 长模式兼容态实测 GS 基址走 MSR_GS_BASE（描述符基址不生效），
+         * 这里同步写 MSR；swapgs 返回用户态时才能拿到正确 TLS。 */
+        /* int80_entry 已 swapgs：当前 MSR_GS_BASE 是内核 per-CPU，
+         * 用户 TLS 必须写 MSR_KERNEL_GS_BASE（0xC0000102），
+         * 退出 swapgs 时才会交换回用户 GS。 */
+        i386_wrmsr(0xC0000102, (uint64_t)ud[1]);
+        vga_puts("[INT80] set_thread_area done gs_after=");
+        vga_put_hex(i386_rdmsr(0xC0000102)); vga_puts(" desc=");
+        vga_put_hex(kernel_gdt64[entry]); vga_puts("\n");
+        uint32_t out_entry = entry;
+        if (copy_to_user((void *)(uintptr_t)a1, &out_entry, 4) != 0)
+            return (uint64_t)(int64_t)-14;
+        return 0;
+    }
+    case 240: /* futex */
+        return (uint64_t)syscall64_dispatch(SYS_LNX64_FUTEX, a1, a2, a3, a4, a5, 0);
+    case 258: /* set_tid_address */
+        return (uint64_t)syscall64_dispatch(SYS_LNX64_SET_TID, a1, 0, 0, 0, 0, 0);
+    case 180: /* pread64：i386 的 offset 拆在 esi(pos_l)/edi(pos_h) */
+        return (uint64_t)syscall64_dispatch(SYS_LNX64_PREAD, a1, a2, a3,
+                                            (int64_t)((uint64_t)a4 | ((uint64_t)a5 << 32)),
+                                            0, 0);
+    case 6:  /* close */
+        return (uint64_t)syscall64_dispatch(SYS_CLOSE, a1, 0, 0, 0, 0, 0);
+    case 45: /* brk */
+        return (uint64_t)syscall64_dispatch(SYS_BRK, a1, 0, 0, 0, 0, 0);
+    case 122: /* uname */
+        return (uint64_t)syscall64_dispatch(SYS_LNX64_NEWUNAME, a1, 0, 0, 0, 0, 0);
+    case 146: { /* writev：i386 iovec 8 字节，内核按 16 字节处理，必须逐项转写 */
+        int fd = (int)a1, cnt = (int)a3;
+        if (cnt < 0 || cnt > 1024) return (uint64_t)(int64_t)-22;
+        int64_t total = 0;
+        for (int i = 0; i < cnt; i++) {
+            uint32_t ent[2];
+            if (copy_from_user(ent, (const void *)(uintptr_t)(a2 + (uint64_t)i * 8), 8) != 0)
+                return (uint64_t)(int64_t)-14;
+            int64_t r = syscall64_dispatch(SYS_WRITE, (uint64_t)fd,
+                                           (uint64_t)ent[0], (uint64_t)ent[1], 0, 0, 0);
+            if (r < 0) { if (total == 0) return (uint64_t)r; break; }
+            total += r;
+        }
+        return (uint64_t)total;
+    }
+    case 252: /* exit_group */
+        syscall64_dispatch(SYS_EXIT_GROUP, a1, 0, 0, 0, 0, 0);
+        return 0;
+    case 300: { /* fstatat64：i386 struct stat64 与内核 64 位 struct stat 布局不同，
+                   不能直接让 native 处理器写 144 字节（会越界且字段全错）。 */
+        char kpath[256];
+        if (i386_build_at_path(kpath, sizeof(kpath), (int)a1, (uint64_t)a2) < 0) {
+            vga_puts("[INT80] fstatat EFAULT path ptr="); vga_put_hex((uint64_t)a2);
+            vga_puts(" buf="); vga_put_hex((uint64_t)a3); vga_puts("\n");
+            return (uint64_t)(int64_t)-14;
+        }
+        uint32_t sz = 0, ino = 0; uint8_t isdir = 0;
+        if (ext2_64_stat_ino(kpath, &sz, &isdir, &ino) != 0) {
+            vga_puts("[INT80] fstatat miss: "); vga_puts(kpath); vga_puts("\n");
+            return (uint64_t)(int64_t)-2;
+        }
+        uint8_t st[96];
+        for (int i = 0; i < 96; i++) st[i] = 0;
+        *(uint32_t *)(st + 0)  = 1;                    /* st_dev */
+        *(uint32_t *)(st + 8)  = ino;                  /* __st_ino */
+        *(uint32_t *)(st + 12) = isdir ? 0040755 : 0100644; /* st_mode */
+        *(uint32_t *)(st + 16) = 1;                    /* st_nlink */
+        *(uint32_t *)(st + 20) = 0;                    /* st_uid */
+        *(uint32_t *)(st + 24) = 0;                    /* st_gid */
+        *(uint64_t *)(st + 36) = sz;                   /* st_size (off64) */
+        *(uint32_t *)(st + 44) = 4096;                 /* st_blksize */
+        *(uint64_t *)(st + 80) = ino;                  /* st_ino (64) */
+        if (copy_to_user((void *)(uintptr_t)a3, st, sizeof(st)) != 0) {
+            vga_puts("[INT80] fstatat EFAULT copyout buf="); vga_put_hex((uint64_t)a3); vga_puts("\n");
+            return (uint64_t)(int64_t)-14;
+        }
+        return 0;
+    }
+    case 295: { /* openat：dirfd + 相对名要自己拼绝对路径 */
+        char kp[256];
+        if (i386_build_at_path(kp, sizeof(kp), (int)a1, (uint64_t)a2) < 0)
+            return (uint64_t)(int64_t)-14;
+        return (uint64_t)fs_do_open_kernel(kp, (int)a3, (int)a4);
+    }
+    case 384: /* arch_prctl（i386 上后加的号，glibc 用来设 CPUID/GS 相关状态） */
+        return (uint64_t)syscall64_dispatch(SYS_LNX64_ARCH_PRCTL, a1, a2, 0, 0, 0, 0);
+    default:
+        vga_puts("[INT80] unhandled i386 syscall ");
+        vga_put_hex((uint64_t)nr);
+        vga_puts(" eip=");
+        vga_put_hex((uint64_t)f->eip);
+        vga_puts("\n");
+        return (uint64_t)(int64_t)-38;  /* -ENOSYS */
+    }
+}

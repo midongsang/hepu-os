@@ -192,7 +192,7 @@ void ap_c_entry(void)
      *     全核原本共用一份 kernel_tss64, rsp0 指向 BSP 的 64KB 内核栈。
      *     AP 现在只在内核态收中断(不切栈)所以还没出事, 但一旦 AP 上有用户态
      *     进程, 它的中断会用 tss.rsp0 切栈 —— 两个核写同一份栈就踩。
-     *     tss64_init() 已为每个核填好 TSS 与 GDT 描述符(核 i 选择子 = 0x28+i*16)。 */
+     *     tss64_init() 已为每个核填好 TSS 与 GDT 描述符(核 i 选择子 = 0x38+i*16)。 */
     {
         extern uint16_t kernel_gdt64_ptr[];
         extern void gdt64_load_asm(uint64_t gdt_ptr_addr);

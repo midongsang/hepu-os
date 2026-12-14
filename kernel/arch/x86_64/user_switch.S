@@ -55,6 +55,84 @@ user_enter:
     iretq              /* 中断返回，切换到用户态 */
 
 /*
+ * void user_enter32(uint32_t rip, uint32_t rsp, uint32_t rflags)
+ * M1-06: 首次进入 i386 兼容态。iretq 返回 compat 目标时用 32 位
+ * CS=0x2B / SS=0x33（GDT 新增的 0x28/0x30），RIP/RSP 只取低 32 位。
+ * 入参仍按 64 位寄存器传递（rdi/rsi/rdx），只是为了复用同一调用点。
+ */
+.global user_enter32
+user_enter32:
+    pushq $0x33        /* SS  = 0x30|RPL3 32 位用户数据段 */
+    pushq %rsi         /* 用户栈指针（低 32 位有效） */
+    pushq %rdx         /* RFLAGS */
+    pushq $0x2B        /* CS  = 0x28|RPL3 32 位用户代码段 */
+    pushq %rdi         /* 用户指令指针（低 32 位有效） */
+
+    xorq %rax, %rax
+    xorq %rbx, %rbx
+    xorq %rcx, %rcx
+    xorq %rdx, %rdx
+    xorq %rsi, %rsi
+    xorq %rdi, %rdi
+    xorq %rbp, %rbp
+    xorq %r8,  %r8
+    xorq %r9,  %r9
+    xorq %r10, %r10
+    xorq %r11, %r11
+    xorq %r12, %r12
+    xorq %r13, %r13
+    xorq %r14, %r14
+    xorq %r15, %r15
+    iretq
+
+/*
+ * M1-06: i386 int 0x80 入口。
+ *
+ * 从 compat 态进中断时 CPU 在 TSS.RSP0 栈上压的是 **20 字节** 32 位帧：
+ *   [rsp+0]=EIP [4]=CS [8]=EFLAGS [12]=ESP [16]=SS
+ * 而 iretq 在 64 位模式下要消费 **5 个 8 字节槽**（40 字节）。所以这里必须
+ * 把 20 字节帧扩成 40 字节，并且让 iretq 结束时内核栈指针回到原帧之后，
+ * 不能每次系统调用漏 20 字节。
+ *
+ * 布局（S = 压完 7 个通用寄存器后的 rsp）：
+ *   S+0  rbp   S+8  rdi   S+16 rsi   S+24 rdx
+ *   S+32 rcx   S+40 rbx   S+48 rax(nr)
+ *   S+56..95 原始 compat 中断帧（长模式下仍是 5 个 8 字节槽）
+ * iretq 消费完 40 字节后 rsp = S+96 = 原始帧之后，栈平衡。
+ */
+.global int80_entry
+int80_entry:
+    swapgs
+    pushq %rax
+    pushq %rbx
+    pushq %rcx
+    pushq %rdx
+    pushq %rsi
+    pushq %rdi
+    pushq %rbp
+
+    movq %rsp, %rdi
+    call int80_dispatch_c
+    movl %eax, %r10d              /* 保存返回值；r10 不在 i386 ABI 可见寄存器里 */
+
+    /* 先恢复会被 iret 帧覆盖的通用寄存器 */
+    movq 0(%rsp),  %rbp
+    movq 8(%rsp),  %rdi
+    movq 16(%rsp), %rsi
+    movq 24(%rsp), %rdx
+    movq 32(%rsp), %rcx
+    movq 40(%rsp), %rbx
+
+    /* 关键：长模式下即使从 compat 态进中断，CPU 压的也是 5 个 **8 字节**
+     * 槽（RIP/CS/RFLAGS/RSP/SS），不是 20 字节的 32 位帧。原先按 20 字节
+     * 读，CS 会读到 RIP 的高 32 位 0，iretq 直接 #GP。这里不再搬帧，恢复
+     * 通用寄存器后跳过 7 个寄存器槽即可，iretq 原样消费 CPU 的 40 字节帧。 */
+    movl %r10d, %eax
+    addq $56, %rsp                /* 跳过 7 个保存的通用寄存器 */
+    swapgs
+    iretq
+
+/*
  * void context_switch(uint64_t *old_rsp, uint64_t new_rsp)
  * 保存当前上下文并切换到新上下文
  */

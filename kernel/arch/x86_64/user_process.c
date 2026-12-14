@@ -1654,7 +1654,38 @@ int user_process_create_elf(const char *name, void *code_data, uint64_t code_siz
     /* V0.33: Linux ABI 兼容进程要带一套完整的初始栈（argc/argv/envp/auxv）。
      * Hepu 原生进程不用这套约定（ulib 体系不需要），栈保持空栈 —— 
      * 按 ABI 类型区分，不给所有进程都塞一套隐式语义。 */
-    if (env_type == ENV_LINUX_COMPAT) {
+    /* M1-06: i386 进程用 32 位 SysV 初始栈（argc/argv/envp/auxv 全是 4 字节槽）。
+     * 32 位 glibc 的 ld.so 必须从这里拿 AT_PHDR/AT_BASE/AT_ENTRY。 */
+    if (env_type == ENV_LINUX32) {
+        extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const char *path,
+                                                   uint64_t entry_va, uint64_t phdr_va,
+                                                   uint32_t phnum, uint32_t phent,
+                                                   uint64_t user_pml4,
+                                                   uint64_t at_entry_va, uint64_t interp_base,
+                                                   int argc, const char *const argv[]);
+        uint64_t phdr_va = 0;
+        uint32_t phnum = 0, phent = 0;
+        if (raw_elf && raw_elf != code_data) {
+            uint8_t *eh = (uint8_t *)raw_elf;
+            if (eh[0] == 0x7F && eh[1] == 'E' && eh[2] == 'L' && eh[3] == 'F' && eh[4] == 1) {
+                uint32_t e_phoff = *(uint32_t *)(eh + 0x1C);
+                phnum = *(uint16_t *)(eh + 0x2C);
+                phent = *(uint16_t *)(eh + 0x2A);
+                phdr_va = code_vaddr + e_phoff;
+            }
+        }
+        uint64_t rsp32 = hepu_build_initial_stack32(g_user_stack_phys, name,
+                                                    entry_vaddr, phdr_va, phnum, phent,
+                                                    proc->page_table,
+                                                    at_entry_va ? at_entry_va : entry_vaddr,
+                                                    interp_base, argc, argv);
+        if (!rsp32) {
+            vga_puts("[USER64] Failed to build 32-bit initial stack\n");
+            proc->active = 0;
+            return -1;
+        }
+        proc->rsp = rsp32;
+    } else if (env_type == ENV_LINUX_COMPAT) {
         extern uint64_t hepu_build_initial_stack(const uint64_t *stack_phys, const char *path,
                                                  uint64_t entry_va, uint64_t phdr_va,
                                                  uint32_t phnum, uint32_t phent,
@@ -2711,7 +2742,11 @@ int user_process_switch_impl(int pid, uint64_t saved_rsp)
         if (gsb != 0) __asm__ volatile("swapgs");
     }
 
-    /* 切换到用户态（IRETQ） */
+    /* 切换到用户态（IRETQ）。M1-06: i386 进程走 compat 段 0x2B/0x33。 */
+    if (proc->env_type == ENV_LINUX32) {
+        extern void user_enter32(uint32_t rip, uint32_t rsp, uint32_t rflags);
+        user_enter32((uint32_t)proc->rip, (uint32_t)proc->rsp, (uint32_t)proc->rflags);
+    }
     user_enter(proc->rip, proc->rsp, proc->rflags);
 
     /* 不会到达：user_enter 是 noreturn。退出路径见 user_return_trampoline。 */

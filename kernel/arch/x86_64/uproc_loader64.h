@@ -65,6 +65,10 @@ typedef struct {
 int uproc64_load_image(const char *path, int argc, const char *const argv[],
                        uproc_image_t *img);
 
+/* M1-06: ELF32（i386）加载路径。由 uproc64_load_image 在读到
+ * EI_CLASS=ELFCLASS32 时委派；接口/错误码/输出结构完全一致。 */
+int uproc64_load_image32(const char *path, uproc_image_t *img);
+
 /* 建槽失败时回滚 loader 预留的 PENDING VA（主程序 PIE 区间）。
  * 解释器区间沿用历史口径：建槽失败路径不在此释放（见 user_process.c 原实现）。 */
 void uproc64_image_release_pending(uproc_image_t *img);

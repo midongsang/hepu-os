@@ -44,14 +44,22 @@ source_of_truth: kernel/arch/x86_64/
   假成功后把 glibc 当成子线程、在父线程栈上跑 `start_thread` 炸栈）；ENOSYS 能让
   glibc 走自己的 fallback。当前启动路径实测没有命中任何 ENOSYS：glibc hello、
   六个 M1 探针、`GATE64`（serial shell UP/SMP2 + desktop SMP2）全过。
-- `M1-06` **32 位 Linux 动态 ELF 无法加载（新开）**：64 位主线加载器只认 ELF64。
-  已装 i686 工具链并编出 `hello32.elf`（i386 glibc PIE，解释器 `/lib/ld-linux.so.2`），
-  运行时打包 `/lib/ld-linux.so.2` + `/lib/i386-linux-gnu/libc.so.6` 进镜像；实测
-  `[ELF64] ERROR: Not a 64-bit ELF (class=0x1)` → `Invalid ELF64` → `rc=-3`。
-  要过这一关需要一整套 IA32 兼容层，不只是加载器：ELF32 解析/映射、GDT 增加
-  compat code/data 段、32 位用户态入口（iret 而非 sysret）、`int 0x80` IDT 门、
-  i386 syscall 号翻译与 32 位结构体（stat/sockaddr/iovec/timespec）、时钟 IRQ 的
-  compat 帧识别。现有 32 位内核 `kernel/arch/x86/linux_abi.c` 可作号表蓝本。
+- `M1-06` **32 位 Linux 动态 ELF（已关闭）**：IA32 兼容层打通，`hello32.elf`（i386
+  glibc PIE）真实 QEMU 运行输出 `[M1:hello32] Hello, 32-bit Linux! sizeof(long)=4`，
+  退出码 0。落地链路：ELF32 解析/偏置铺段（`elf32.c`/`uproc_loader32.c`）→ GDT
+  compat code/data（`0x28/0x30`，TSS 后移到 `0x38`）→ `user_enter32` 以 `iretq`
+  进 ring3 → IDT `0x80` DPL3 门 → `int80_entry` 按长模式 40 字节帧消费 → i386 号表
+  翻译（`int80_32.c`）→ 32 位 SysV 初始栈（`user_stack32.c`）。`set_thread_area`
+  必须写 `MSR_KERNEL_GS_BASE`（`int80_entry` 已 `swapgs`），TLS 描述符 base 要带
+  `base[31:24]<<56`，否则 `%gs:0x8` 取到 0x1048 触发 #PF。
+  **根因记录**：曾在 `set_thread_area` 后跳到 `0xC001C810`（未映射取指）。该地址
+  = `0xC0000000 + ld.so 的 __kernel_vsyscall 偏移 0x1C810`，即 ld.so 把自身基址
+  算成了 `0xC0000000`。加载器在 ELF32 里预应用 `R_386_RELATIVE`，ld.so 启动时又按
+  `l_addr` 加了一次，`0x60000000 + 0x60000000 = 0xC0000000`。修复：带
+  `PT_INTERP` 的 ELF32 完全交给 ld.so 重定位，加载器不再提前加基址。
+  边界：i386 `statx(383)`、`clock_gettime(365/403)`、`getrandom(355)`、
+  `ugetrlimit(191)` 未映射，命中时返回 `ENOSYS` 由 glibc 回退；`aclose` 等少数
+  新号仍可能命中。
 - `M1-05` **阻塞 `accept` 未做**：`sys_accept` 直接返 `EAGAIN`，用户态轮询；
   内核态 `sti;hlt;cli` 等待期间不能换线程（M1-01 的 tick 防护已覆盖该风险），
   要做真正阻塞还需要让出/唤醒协议，而不是 hlt 忙等。

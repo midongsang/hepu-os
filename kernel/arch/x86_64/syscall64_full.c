@@ -2270,6 +2270,19 @@ static int64_t sys_prlimit64(int pid, int resource, const void *newlim, void *ol
  * glibc 的 ld.so 全部走 openat(AT_FDCWD, "/lib/.../libc.so.6", O_RDONLY)：
  * 旧桩只返回一个从未打开过的 fd，后续 fstat/pread/mmap 全部落空，
  * 动态链接在第一步就失败。 */
+/* 供 IA32/int80 兼容层使用：取某个 fd 对应的绝对路径。
+ * 32 位 glibc 的 fstatat64/openat 会用 dirfd + 相对文件名，本内核的
+ * sys_openat 忽略 dirfd；兼容层必须自己把 dirfd 路径拼回去。 */
+int sys_fd_path_copy(int fd, char *out, int cap) {
+    if (fd < 3 || fd >= MAX_FILES || !sys_files[fd].used || sys_files[fd].is_pipe)
+        return -1;
+    if (cap <= 0) return -1;
+    int i = 0;
+    while (sys_files[fd].path[i] && i < cap - 1) { out[i] = sys_files[fd].path[i]; i++; }
+    out[i] = 0;
+    return 0;
+}
+
 static int64_t sys_openat(int dirfd, const char *path, int flags, int mode) {
     (void)dirfd;
     /* DYN-04 根因：这里曾调用 user_lib.c 的用户侧 sys_open()，

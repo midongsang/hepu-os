@@ -43,13 +43,12 @@
  * 这里只是把这条约定写下来, 免得下次有人"顺手改成从 0 开始"。 */
 /* FS_FD_STDIO_RESERVED 已提到 fs_sys.h（pipe 也要用同一条约定）。 */
 
-int64_t fs_do_open(const char *path, int flags, int mode)
+/* 内核内部已经持有绝对路径时走这个入口；fs_do_open 的 path 必须是用户指针。
+ * （IA32 兼容层把 dirfd+相对名拼成内核缓冲后需要直接打开。） */
+int64_t fs_do_open_kernel(const char *kpath, int flags, int mode)
 {
     (void)mode;
-    if (!path) return -1;
-
-    char kpath[256];
-    if (copy_user_path(kpath, sizeof(kpath), path) < 0) return -1;
+    if (!kpath) return -1;
 
     /* M1-03: 最小 procfs。伪文件不落在 ext2 上，直接分配 fd，
      * 内容由 sys_read 里的 proc64_read 按 offset 生成。 */
@@ -88,6 +87,13 @@ int64_t fs_do_open(const char *path, int flags, int mode)
         }
     }
     return fd;
+}
+
+int64_t fs_do_open(const char *path, int flags, int mode)
+{
+    char kpath[256];
+    if (copy_user_path(kpath, sizeof(kpath), path) < 0) return -1;
+    return fs_do_open_kernel(kpath, flags, mode);
 }
 
 int64_t fs_do_close(int fd)

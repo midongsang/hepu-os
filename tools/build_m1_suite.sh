@@ -24,6 +24,12 @@ if gcc -m32 -O2 -fPIE -pie -o "$OUT/hello32.elf" "$SRC/hello32.c" 2>/dev/null; t
 else
     echo "  skip hello32.elf (no i686 toolchain)"
 fi
+if gcc -m32 -nostdlib -fno-pic -c "$SRC/raw32.S" -o /tmp/raw32_m1.o 2>/dev/null && \
+   ld -m elf_i386 -pie --no-dynamic-linker -e _start -o "$OUT/raw32.elf" /tmp/raw32_m1.o 2>/dev/null; then
+    echo "  built raw32.elf (i386 static-pie, no libc)"
+else
+    echo "  skip raw32.elf (no i686 toolchain)"
+fi
 gcc -O2 -fPIC -shared -o "$OUT/libm1probe.so" "$SRC/libm1probe.c"
 echo "built libm1probe.so"
 ls -l "$OUT"
