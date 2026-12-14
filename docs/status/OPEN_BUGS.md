@@ -284,3 +284,11 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   这挡住了 M2-05「跑一个现成 SDL 1.2 游戏」的验收。
 - 下一步：给 rawlibc 补最小 `stderr`（当作 fd 2 的 FILE* 占位）+ `fprintf`
   的有限格式子集（`%s/%d/%u/%x/%c/%%`），必要时再补 `vfprintf`。
+
+### OPEN-M2-05-02：testtimer 在 QEMU 里用户态 page fault（rip 0x500023C6）
+- 现象：装上 SDL 自带 `testtimer` 后，`[EXCEPTION] vector=0xE`，
+  `CR2=0x5F316D2F`，`PDe=0x0`，进程被终止，串口没有任何 `Waiting 10 seconds`。
+- 范围：同一镜像里旧 sdlinput 探针仍 PASS，问题只出现在新增的
+  stdio/timers 路径。
+- 待查：符号表定位 0x500023C6；怀疑 `hepu_vfmt` 的 `%s` 或 `fprintf` 的
+  FILE* 处理解引用了坏指针。
