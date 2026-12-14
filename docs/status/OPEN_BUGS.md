@@ -276,3 +276,11 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   `tools/patches/sdl12-fbcon-mousefd.md`）。
 - 未查清：为什么 hidden 里这两个字段会被清 0（怀疑后续 `SDL_memset` 或
   某条 ioctl 写越界）。补丁只是绕开症状，根因仍待定。
+
+### OPEN-M2-05-01：rawlibc 缺 stdio 格式化，第三方 SDL 程序链接失败
+- 现象：编译 SDL 自带 `test/testtimer.c` 时链接报
+  `undefined reference to __fprintf_chk` / `stderr`。
+- 影响：凡是用 `fprintf(stderr, ...)` 做诊断的现成程序都进不来，
+  这挡住了 M2-05「跑一个现成 SDL 1.2 游戏」的验收。
+- 下一步：给 rawlibc 补最小 `stderr`（当作 fd 2 的 FILE* 占位）+ `fprintf`
+  的有限格式子集（`%s/%d/%u/%x/%c/%%`），必要时再补 `vfprintf`。

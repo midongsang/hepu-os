@@ -43,6 +43,8 @@ int access(const char *p, int m) { (void)m; return c_open(p) < 0 ? -1 : 0; }
 int getpagesize(void) { return 4096; }
 int geteuid(void) { return 0; }
 extern int c_nanosleep(const void *req, void *rem);
+extern int c_clock_gettime(int clk, void *ts);
+int clock_gettime(int clk, void *ts) { return c_clock_gettime(clk, ts); }
 int nanosleep(const void *req, void *rem) { return c_nanosleep(req, rem); }
 int usleep(unsigned usec) {
     struct { int sec, nsec; } ts;

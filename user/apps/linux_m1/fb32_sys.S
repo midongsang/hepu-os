@@ -151,3 +151,17 @@ c_nanosleep:
     pop %ebx
     pop %ebp
     ret
+
+/* clock_gettime(clk, timespec*) —— i386 syscall 265，配合内核 CLOCK_MONOTONIC
+ * (PIT uptime) 给 SDL_GetTicks 提供真时间。 */
+.globl c_clock_gettime
+c_clock_gettime:
+    push %ebp
+    push %ebx
+    mov 12(%esp), %ebx
+    mov 16(%esp), %ecx
+    mov $265, %eax
+    int $0x80
+    pop %ebx
+    pop %ebp
+    ret
