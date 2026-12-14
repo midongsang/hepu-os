@@ -10,7 +10,7 @@
 | **启动桩传 argc/argv** | ✅ 本轮关键修复 | 见下 |
 | **i386 `nanosleep` 恒返回 EINVAL** | ✅ 本轮修复 | 之前所有延时变忙等，见 `serial_nanosleep.txt` |
 | SDL 自带 `test/testtimer.c` 运行 | ✅ 不再崩 | 串口打出 `Waiting 10 seconds` |
-| `SDL_SetTimer` 回调真正被调用 | ❌ | 串口没有 `Timer 1000 : param = 0` |
+| `SDL_SetTimer` 回调真正被调用 | ✅ | `ticks != 0`，程序打印出 `actual` 行；回调体内的 `printf` 仍未见，见 OPEN-M2-05-04 |
 | `SDL_AddTimer` 多定时器 | ❌ | `This platform doesn't support multiple timers` |
 
 ## 本轮关键修复：启动桩从来没传 argv
@@ -72,14 +72,24 @@ Waiting 10 seconds
 这是"系统卡"的一条硬根因：用户态任何 `usleep/nanosleep/SDL_Delay` 以前都是
 忙等，CPU 打满、桌面掉帧。
 
-## 仍未通：回调不触发
+## 定时回调：已通
 
-`SDL_SetTimer` 的回调在 itimer 版里靠 `SIGALRM` 异步推进。我们的
-`SDL_SYS_StartTimer` 是空的，只在 `FB_PumpEvents` 里按帧检查
-`SDL_alarm_callback`。但 `testtimer` 等待时只调 `SDL_Delay()`，
-`SDL_Delay` 不碰事件循环 → `FB_PumpEvents` 根本不会被调用 → 回调永远不跑。
+`SDL_SetTimer` 的回调在 itimer 版里靠 `SIGALRM` 异步推进，本内核没有信号，
+所以改成软定时器：
 
-下一步：在 `SDL_Delay` 的 sleep 切片里加一个 timer pump hook。
+- `SDL_SYS_TimerInit` 返回 0、`StartTimer/StopTimer` 空实现；
+- 回调由 `HEPU_TimerPump()` 推进：`FB_PumpEvents` 每帧一次，`SDL_Delay`
+  按 <=10ms 切片每片一次；
+- `SDL_SYS_TimerInit` 必须**不**调 `SDL_SetTimerThreaded(1)`：threaded 模式
+  在 `--disable-threads` 下没有 mutex，`SDL_SetTimer` 会走 `SDL_AddTimer`
+  分支，`SDL_alarm_callback` 永远为空。
+
+证据：testtimer 打出 `Timer resolution: desired = 1 ms, actual = %f ms` ——
+这行只在 `ticks != 0`（回调真的跑过）时打印，随后程序正常退出
+（`Process exited with code 0`）。
+
+仍未通：`SDL_AddTimer`（多定时器）仍报 `doesn't support multiple timers`；
+回调体内的 `printf` 没出现在串口，见 OPEN-M2-05-04。
 
 ## 复现
 

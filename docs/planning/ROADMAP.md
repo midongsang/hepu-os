@@ -138,7 +138,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 | **2b** | ✅ `M2-04b` SDL 输入接线（2026-12-14 完成，见 `docs/status/evidence-m2-04b-sdlinput/`）：`/dev/tty0` 输出**原始扫描码**（含 0x80 断码位）、`select()` 对 tty/输入 fd 的就绪判定、去掉 `rawlibc` 里 `NOMO` 让 fbcon 跳过鼠标的旧绕法 | SDL 1.2 fbcon 的键盘不是 evdev 而是 tty 扫描码 + `select()` 门控；不接这段，游戏窗口收不到任何输入 | SDL 探针打出 `KEYDOWN` 与 `MOUSEMOTION`；鼠标位置随注入位移变化 | M |
 | ~~2c~~ | ~~`M2-04` 原条目~~ 拆成 2a/2b 两段，理由：内核设备层与 SDL 事件层是两套独立协议（evdev vs tty 扫描码） | — | — | — |
 | **2** | `M2-04` 输入设备节点：`/dev/input/event0/1`（键盘/鼠标，复用 `kernel/drivers/input.c` 已有队列）+ 兼容 `/dev/input/mice` 三字节包 + `EVIOCG*` 最小 ioctl + tty 键盘 `read` | 没有输入，窗口和游戏只能看不能玩；SDL 的 fbcon 鼠标路径已在，只差设备节点这一层 | SDL 探针打出 `KEYDOWN`/`MOUSEMOTION`；mice 包与 evdev 事件同源、坐标一致 | M |
-| **3** | 🚧 `M2-05` SDL 1.2 完整后端（timers 已通，第三方程序待接）（重开 timers；threads 保持关；音频先占位）+ 跑一个**现成**的 SDL 1.2 游戏 | 首帧是自绘探针，只有跑别人写的程序才算兼容层可用；这一步会暴露事件循环、定时器、退出路径的问题 | 现成 SDL 1.2 游戏全屏可玩 5 分钟不崩、能正常退出回桌面 | S/M |
+| **3** | 🚧 `M2-05` SDL 1.2 完整后端（timers/stdio/argv 已通，多定时器与现成游戏待接）（重开 timers；threads 保持关；音频先占位）+ 跑一个**现成**的 SDL 1.2 游戏 | 首帧是自绘探针，只有跑别人写的程序才算兼容层可用；这一步会暴露事件循环、定时器、退出路径的问题 | 现成 SDL 1.2 游戏全屏可玩 5 分钟不崩、能正常退出回桌面 | S/M |
 | **4** | `M2-06` 软件 OpenGL 1.x：Mesa 老版本 swrast/softpipe 静态化，先 OSMesa 后 GLX | CS 1.6 只走 OpenGL，GL 是 M5 的硬前置；它同时压测 pthread/futex/dlopen/TLS，等于把 M1 再验一遍 | 三角形 30fps + 一个 GL demo 全屏；`glxinfo` 在 X 下通过 | L/XL |
 | **5** | `M2-07` VT/tty 语义 + **真 Xorg**（`xf86-video-fbdev` + `evdev`） | Steam 是 X11 客户端，自研窗口系统接不进去；跑真 Xorg 比自己写一个 X server 便宜一个量级，且不是“绕过” | 真 Xorg 起在 fbdev 上，`xeyes`/`xclock` 可交互，键鼠可用 | XL |
 | **6** | `M2-08` GLX 接 Xorg（Mesa GLX，关 DRI，纯软件） | 把第 4 步的 GL 从 OSMesa 提升到 X 客户端能用的形态；CS 的 GL 初始化走这里 | `glxgears` 在 Xorg 里 30fps+ | L |
