@@ -132,6 +132,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 | 顺序 | 任务 | 为什么必须在这一位 | 完成标志 | 量级 |
 |---|---|---|---|---|
+| ~~1~~ ✅ | ~~`M2-03`~~ **已完成（2026-12-14）**：`FBIOPUT_VSCREENINFO` 走 bochs dispi 真切换；`FB_ACTIVATE_TEST` 只校验不切；切完补 LFB 页表；退出恢复原模式 | — | 640×480 全屏橙、退出回 1024×768，证据 `docs/status/evidence-m2-03-mode/` | — |
 | **1** | `M2-03` 运行时改模式：`FBIOPUT_VSCREENINFO` 接 `gfx64_dispi_try_mode()`，成功后更新 `gfx_width/height/pitch` 与 `gfx64_fb_desc()`；进程退出切回桌面原模式；无 dispi 时退“居中 + 黑边” | 全屏是后面每个程序的默认形态。现在 SDL 只能把 640×480 贴在 1024×768 左上角，任何验收都得先绕过这个缺陷 | 探针 640×480 占满全屏、无黑边；退出后桌面自动恢复 1024×768 且无残影 | S/M |
 | **2** | `M2-04` 输入设备节点：`/dev/input/event0/1`（键盘/鼠标，复用 `kernel/drivers/input.c` 已有队列）+ 兼容 `/dev/input/mice` 三字节包 + `EVIOCG*` 最小 ioctl + tty 键盘 `read` | 没有输入，窗口和游戏只能看不能玩；SDL 的 fbcon 鼠标路径已在，只差设备节点这一层 | SDL 探针打出 `KEYDOWN`/`MOUSEMOTION`；mice 包与 evdev 事件同源、坐标一致 | M |
 | **3** | `M2-05` SDL 1.2 完整后端（重开 timers；threads 保持关；音频先占位）+ 跑一个**现成**的 SDL 1.2 游戏 | 首帧是自绘探针，只有跑别人写的程序才算兼容层可用；这一步会暴露事件循环、定时器、退出路径的问题 | 现成 SDL 1.2 游戏全屏可玩 5 分钟不崩、能正常退出回桌面 | S/M |
@@ -357,6 +358,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 |------|------|
 | 2026-12-14 | **M2-02 SDL 1.2 起步（未过）**：i386 SDL 1.2 动态库因 X11/音频依赖版本记录在本内核 ld.so 上失败；静态链 `libSDL.a` 可加载，但 `SDL_VideoInit("fbcon")` 在驱动初始化前 `rip=0` 崩溃。探针 `user/apps/linux_m1/sdlfb.c` 与打包脚本保留，下一步裁后端或补桩库。 |
 | 2026-12-14 | **R1/M2 依赖顺序细化**：按“解锁下一个真实程序”排出 10 步（改模式 → 输入 → SDL 完整后端 → 软件 GL → 真 Xorg → GLX → 音频 → 网络 → Steam 依赖 → CS 1.6），标注不可交换顺序、可并行项、改道判据（真 Xorg 两周未通必须重新确认），总预估 8–12 周。 |
+| 2026-12-14 | **M2-03 fbdev 运行时改模式打通**：`FBIOPUT_VSCREENINFO` 接 bochs dispi 真切 640×480，screendump 整屏橙、无黑边；退出 `gfx64_fb_mode_restore()` 回 1024×768。顺带修三处：bpp 取错偏移（`want[2]`=`xres_virtual`）、`FB_ACTIVATE_TEST(2)` 被当真切换（SDL 探模式连切到 1600×1200 → 越 3MB LFB 映射 PANIC-0E）、切大模式没补 LFB 页表。证据 `docs/status/evidence-m2-03-mode/`。 |
 | 2026-12-14 | **M2-02 SDL 1.2 fbcon 首帧打通**：源码重编 fbcon-only 静态 `libSDL.a`，探针改用 `rawlibc.c` + `fb32_sys.S` 裸 `int 0x80`（不依赖 glibc）；`SDL_VideoInit("fbcon")` / `SDL_SetVideoMode(640,480,32)` / `SDL_FillRect` + `SDL_Flip` 在真实 QEMU 出 640×480 橙色帧。根因是 `fb_fix_screeninfo.line_length` 的 i386 偏移 44 / x86_64 偏移 48 被内核写成 52，SDL 读到 `pitch=0` 只写左上角一像素；同时写 44/48 后整帧落屏。证据 `docs/status/evidence-m2-02-sdlfb/`。 |
 | 2026-12-14 | **M2-01 Linux fbdev `/dev/fb0` 打通**：32 位 raw 程序直接走 Linux ABI——`open("/dev/fb0")` → `FBIOGET_VSCREENINFO(0x4600)`/`FBIOGET_FSCREENINFO(0x4602)` → `mmap2(MAP_SHARED)` 映射 LFB → 写像素。QEMU 实测返回 `1024x768 bpp=32 pitch=0x1000 smem=0xfd000000`，`mmap=0x64000000`；screendump 采样上半屏 `(255,0,0)`、下半屏 `(0,255,0)`。mmap 时取前台所有权，内核合成器停止提交。证据 `docs/status/evidence-m2-01-fbdev/`。 |
 | 2026-12-14 | **M1-05 阻塞 accept + 32 位号表补齐**：`accept` 改为协作式阻塞（无连接时让出线程，不 `sti;hlt`），socket 探针 SMP2 `unix=PASS tcp=PASS`；i386 `ugetrlimit/clock_gettime/clock_gettime64/getrandom` 映射，`hello32` 复测仍 PASS，仅剩 `statx` 走 ENOSYS 回退。M1 门槛（32 位动态 hello + pthread + dlopen + socket）全部达成。 |

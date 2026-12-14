@@ -49,7 +49,10 @@ desk_surface_t *desk_active_surface(void)
 static int g_fb_owner_pid = -1;
 
 int  desk_fb_owner_pid(void)        { return g_fb_owner_pid; }
-int  desk_fb_owner_acquire(int pid){ if (pid < 0) return -1; if (g_fb_owner_pid >= 0) return -1; g_fb_owner_pid = pid; return 0; }
+/* M2-03: 同一 pid 重复申请视为成功。SDL 的路径是先 FBIOPUT_VSCREENINFO
+ * 切模式（这里就要抢前台，防止合成器按旧几何写新屏），再 mmap 拿显存；
+ * 同一个进程两次 acquire 必须都成功，否则第二步会被自己挡成 EBUSY。 */
+int  desk_fb_owner_acquire(int pid){ if (pid < 0) return -1; if (g_fb_owner_pid == pid) return 0; if (g_fb_owner_pid >= 0) return -1; g_fb_owner_pid = pid; return 0; }
 void desk_fb_owner_release(int pid){ if (g_fb_owner_pid >= 0 && (pid < 0 || pid == g_fb_owner_pid)) g_fb_owner_pid = -1; }
 
 /* 启动当前选中的桌面。返回:

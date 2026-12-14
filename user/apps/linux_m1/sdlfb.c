@@ -45,5 +45,10 @@ int main(void)
         put("[SDL] FAIL flip: "); put(SDL_GetError()); put("\n"); c_exit(4);
     }
     put("[SDL] filled, holding\n");
+#ifndef SDLFB_EXIT_AFTER_FRAME
     for (;;) { }
+#else
+    /* M2-03：只出一帧就退出，用来验"退出后桌面模式恢复"。 */
+    c_exit(0);
+#endif
 }

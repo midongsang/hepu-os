@@ -28,6 +28,9 @@ static gfx_framebuffer_t gfx_fb_info = {0};
 /* KERNEL_SCOPE §5-4: framebuffer 契约描述。phys 是**物理**基址 —— gfx_fb_info
  * 里的 framebuffer 是内核映射后的虚拟地址，交出去对用户态没意义。 */
 static uint64_t g_fb_phys = 0;
+/* 内核页表里已经覆盖的 LFB 字节数（从 g_fb_phys 起算）。切到更大的模式时
+ * 必须把新增的显存页补进页表，否则写到旧 3MB 边界外就是 PTE=0 缺页。 */
+static uint64_t g_lfb_map_bytes = 0;
 static fb_desc_t g_fb_desc = {0};
 
 /* 兼容旧代码的宏（逐步迁移到gfx_fb_info） */
@@ -2013,6 +2016,110 @@ static int gfx64_dispi_try_mode(uint16_t w, uint16_t h,
     return 0;
 }
 
+/* ---- M2-03: 运行时改模式（给 Linux fbdev FBIOPUT_VSCREENINFO 用）----
+ *
+ * 只支持 32bpp：bochs dispi 的切换代码固定 32bpp，桌面与用户态的映射也按
+ * 32bpp 算；给 16/24bpp 留个"接受但不动"的假象只会在后面变成步长错乱。
+ *
+ * 只保留一层"切之前"的几何：fb 同一时刻只有一个前台 owner（§5-4 附），
+ * 多层栈没有意义。restore 成功后 valid 清零，重复调用是空操作。
+ */
+/* 把 [phys, phys+bytes) 补进内核页表（identity，可写）。已经映射过的不重做，
+ * 只追加 g_lfb_map_bytes 之后的部分。缩小模式不需要动页表。 */
+static void gfx64_lfb_map_cover(uint64_t phys, uint64_t bytes)
+{
+    extern int vmm64_map_page(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags);
+    uint64_t need = (bytes + 0xFFFULL) & ~0xFFFULL;
+    if (need <= g_lfb_map_bytes) return;
+    uint64_t pml4_addr;
+    asm volatile("mov %%cr3, %0" : "=r"(pml4_addr));
+    for (uint64_t off = g_lfb_map_bytes; off < need; off += 4096)
+        vmm64_map_page(pml4_addr, phys + off, phys + off, 0x1 | 0x2);
+    g_lfb_map_bytes = need;
+}
+
+static struct {
+    uint32_t w, h, pitch, bpp;
+    uint64_t phys;
+    int      valid;
+} g_fb_mode_saved;
+
+int gfx64_fb_mode_switched(void) { return g_fb_mode_saved.valid; }
+
+/* 清整屏。fb 已归用户态时也允许调用 —— 这是内核替它清场，不是"第二个写者"。 */
+void gfx64_fb_clear(uint32_t color)
+{
+    uint8_t *fb = front_buffer;
+    if (!fb || !gfx_pitch || !gfx_height) return;
+    if (gfx_bpp == 32) {
+        uint32_t *p = (uint32_t *)fb;
+        uint64_t n = (uint64_t)(gfx_pitch / 4u) * gfx_height;
+        for (uint64_t i = 0; i < n; i++) p[i] = color;
+    } else if (gfx_bpp == 16) {
+        uint16_t *p = (uint16_t *)fb;
+        uint64_t n = (uint64_t)(gfx_pitch / 2u) * gfx_height;
+        for (uint64_t i = 0; i < n; i++) p[i] = (uint16_t)color;
+    } else if (gfx_bpp == 24) {
+        uint64_t n = (uint64_t)gfx_pitch * gfx_height;
+        for (uint64_t i = 0; i < n; i += 3) {
+            fb[i] = (uint8_t)(color & 0xFF);
+            fb[i + 1] = (uint8_t)((color >> 8) & 0xFF);
+            fb[i + 2] = (uint8_t)((color >> 16) & 0xFF);
+        }
+    }
+}
+
+/* 返回值：0 = 已经是目标模式或切换成功；-1 = 该后端不支持（调用方回 EINVAL）。 */
+int gfx64_fb_mode_set(uint32_t w, uint32_t h, uint32_t bpp)
+{
+    if (bpp != 32 || gfx_bpp != 32) return -1;
+    if (w < 320 || w > 4096 || h < 200 || h > 2304) return -1;
+    if (w == gfx_width && h == gfx_height) return 0;
+
+    uint16_t ow = 0, oh = 0;
+    uint8_t  obpp = 0;
+    uint64_t ofb = 0;
+    if (gfx64_dispi_try_mode((uint16_t)w, (uint16_t)h, &ow, &oh, &obpp, &ofb) != 0)
+        return -1;
+
+    if (!g_fb_mode_saved.valid) {
+        g_fb_mode_saved.w     = gfx_width;
+        g_fb_mode_saved.h     = gfx_height;
+        g_fb_mode_saved.pitch = gfx_pitch;
+        g_fb_mode_saved.bpp   = gfx_bpp;
+        g_fb_mode_saved.phys  = g_fb_phys;
+        g_fb_mode_saved.valid = 1;
+    }
+    g_fb_phys = ofb;
+    gfx64_lfb_map_cover(ofb, (uint64_t)ow * oh * 4ULL);
+    gfx64_set_mode(ow, oh, (int)ow * 4, 32, (uint8_t *)(uintptr_t)ofb);
+    /* 新几何可能比原来的后备缓冲大；不重新 reserve 就会越界写。 */
+    gfx64_back_buffer_reserve(ow, oh);
+    gfx64_fb_clear(0);
+    return 0;
+}
+
+int gfx64_fb_mode_restore(void)
+{
+    if (!g_fb_mode_saved.valid) return 0;
+
+    uint16_t ow = 0, oh = 0;
+    uint8_t  obpp = 0;
+    uint64_t ofb = 0;
+    if (gfx64_dispi_try_mode((uint16_t)g_fb_mode_saved.w, (uint16_t)g_fb_mode_saved.h,
+                             &ow, &oh, &obpp, &ofb) != 0) {
+        /* 切不回去就保持 valid：下一次 owner 退出还会再试，别把原模式弄丢。 */
+        return -1;
+    }
+    g_fb_phys = ofb;
+    gfx64_lfb_map_cover(ofb, (uint64_t)ow * oh * 4ULL);
+    gfx64_set_mode(ow, oh, (int)ow * 4, 32, (uint8_t *)(uintptr_t)ofb);
+    gfx64_back_buffer_reserve(ow, oh);
+    gfx64_fb_clear(0);
+    g_fb_mode_saved.valid = 0;
+    return 0;
+}
+
 int gfx64_init_from_bootloader(void)
 {
     uint16_t width = 0, height = 0, pitch = 0;
@@ -2080,6 +2187,7 @@ int gfx64_init_from_bootloader(void)
         vmm64_map_page(pml4_addr, (uint64_t)fb + off, (uint64_t)fb + off,
                        PAGE_PRESENT | PAGE_WRITE);
     }
+    g_lfb_map_bytes = (fb_size + 0xFFFULL) & ~0xFFFULL;
 
     gfx64_set_mode(width, height, pitch, bpp, (uint8_t *)(uint64_t)fb);
     return gfx64_init();

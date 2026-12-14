@@ -1913,9 +1913,45 @@ static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
         }
         return 0;
     }
-    /* fbdev 模式设置/翻页：SDL fbcon 在 SETVIDEOMODE 时会尝试 PUT。
-     * 当前后端不支持改分辨率，返回 0 表示"按现状接受"，避免 SDL 直接失败。 */
-    if (req == 0x4601 /* FBIOPUT_VSCREENINFO */ || req == 0x4606 /* FBIOPAN_DISPLAY */)
+    /* M2-03: fbdev 改模式。真正的切换走 bochs dispi（gfx64_fb_mode_set），
+     * 切成功才返回 0；切不了（真机没有 dispi / 非 32bpp）返回 EINVAL，让 SDL
+     * 老实退回 shadow surface，而不是以为切成功了却按新几何写旧屏。
+     *
+     * 抢前台放在切模式之前：合成器一旦按旧几何往新分辨率的屏上提交就会画花，
+     * 而 SDL 的调用顺序是 PUT -> GET_FSCREENINFO -> mmap，中间没有同步点。 */
+    if (req == 0x4601 /* FBIOPUT_VSCREENINFO */) {
+        /* fb_var_screeninfo: xres@0 yres@4 xres_virtual@8 yres_virtual@12
+         * xoffset@16 yoffset@20 bits_per_pixel@24 grayscale@28，
+         * red/green/blue/transp 各 12 字节(32..79)，nonstd@80，activate@84。
+         * bpp 是第 7 个 u32，别按前 3 个取（want[2] 是 xres_virtual）。 */
+        uint32_t want[22] = {0};
+        if (copy_from_user(want, (void *)arg, sizeof(want)) != 0) return HEPU_EFAULT;
+        /* SDL 1.2 的 FB_CheckMode 用 FB_ACTIVATE_TEST(2) 探"这个模式行不行"，
+         * 它会连续试 320x240…1600x1200 一串尺寸。以前这里无视 activate 真去切，
+         * 最后停在 SDL 试的最后一个 1600x1200 上，越出 3MB LFB 映射直接 panic。 */
+        if (want[21] == 2 /* FB_ACTIVATE_TEST */) {
+            if (want[6] == 32 && want[0] >= 320 && want[0] <= 4096 &&
+                want[1] >= 200 && want[1] <= 2304) return 0;
+            return HEPU_EINVAL;
+        }
+        extern int gfx64_fb_mode_set(uint32_t w, uint32_t h, uint32_t bpp);
+        extern int desk_fb_owner_pid(void);
+        extern int desk_fb_owner_acquire(int);
+        extern void desk_fb_owner_release(int);
+        extern int user_process_get_current_pid(void);
+        int pid = user_process_get_current_pid();
+        if (pid <= 0) return HEPU_EPERM;
+        int already = (desk_fb_owner_pid() == pid);
+        if (!already && desk_fb_owner_acquire(pid) != 0) return HEPU_EBUSY;
+        if (gfx64_fb_mode_set(want[0], want[1], want[6]) != 0) {
+            /* 没切成就把刚抢到的前台还回去；否则屏幕会被一个从没画过一帧
+             * 的进程永久占着。 */
+            if (!already) desk_fb_owner_release(pid);
+            return HEPU_EINVAL;
+        }
+        return 0;
+    }
+    if (req == 0x4606 /* FBIOPAN_DISPLAY */)
         return 0;
     if (req == HEPU_TIOCGWINSZ) {
         /* 终端固定 80x24；像素宽高为 0（当前没有窗口系统反馈）。 */
@@ -2828,6 +2864,10 @@ static void sys_exit(int code)
       int _p = user_process_get_current_pid();
       if (_p >= 0 && desk_fb_owner_pid() == _p) {
           desk_fb_owner_release(_p);
+          /* M2-03: 用户态改过分辨率就先切回桌面模式再放前台，否则桌面会按
+           * 旧几何往新尺寸的屏上画。restore 内部自己判断有没有切过。 */
+          extern int gfx64_fb_mode_restore(void);
+          if (gfx64_fb_mode_restore() == 0) vga_puts("[FB] mode restored on exit\n");
           vga_puts("[FB] owner released on exit\n");
       } }
 
