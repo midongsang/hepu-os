@@ -3721,10 +3721,23 @@ int user_process_timeout_triggered(void)
 /* 当前用户进程PID */
 int user_process_current_pid(void)
 {
-    if (current_user_proc >= 0 && user_procs[current_user_proc].active) {
-        return user_procs[current_user_proc].pid;
+    int idx = user_process_current_slot();
+    if (idx >= 0 && idx < MAX_USER_PROCS && user_procs[idx].active) {
+        return user_procs[idx].pid;
     }
     return -1;
+}
+
+/* /proc/self/stat 需要进程名。返回 0 成功，-1 表示当前没有用户进程。 */
+int user_process_current_name(char *out, int cap)
+{
+    if (!out || cap <= 0) return -1;
+    int idx = user_process_current_slot();
+    if (idx < 0 || idx >= MAX_USER_PROCS || !user_procs[idx].active) return -1;
+    int i = 0;
+    while (i < cap - 1 && user_procs[idx].name[i]) { out[i] = user_procs[idx].name[i]; i++; }
+    out[i] = 0;
+    return 0;
 }
 
 /* V0.13.46 验证用: 64位死循环用户程序（看门狗强制结束测试） */

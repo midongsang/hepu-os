@@ -41,6 +41,9 @@ static void *server_thread(void *arg)
     if (afd < 0) { g_child_err = 2; return NULL; }
     ssize_t n = 0;
     for (int i = 0; i < 300 && n <= 0; i++) { n = read(afd, buf, sizeof(buf)); if (n <= 0) { for (volatile int k=0;k<300000;k++); } }
+    if (n <= 0) { g_child_err = 4; close(afd); return NULL; }
+    /* 回显：读到的 n 字节原样写回客户端，TCP echo 的最后一步 */
+    { ssize_t w = write(afd, buf, n); if (w != n) g_child_err = 3; }
     close(afd);
     return NULL;
 }

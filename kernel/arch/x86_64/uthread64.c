@@ -418,6 +418,14 @@ void uthread_timer_tick(uint64_t *f)
     int owner = user_process_current_slot();
     if (owner < 0) return;
 
+    /* M1-01：IRQ 来自内核态（cs 的 CPL=0，即卡在 syscall/hlt 等待里）时，
+     * 这条帧的 RIP/RSP 全是内核地址。如果照常 ut_save 进线程槽，
+     * 下次 ut_restore 会用 sysretq 跳进内核地址；而且拿内核栈 RSP 去和
+     * 用户栈做"最近距离"匹配必然认错线程（实测 socket 服务线程 recv 后
+     * 再也走不到 echo write）。这里直接返回：中断原路回到被中断的
+     * 内核代码，线程上下文一个字节都不动。 */
+    if ((f[20] & 3) == 0) return;
+
     int c = ut_cpu();
     /* 当前线程索引必须和实际在跑的线程对上：进程换核/同 owner 多线程时，
      * g_ut_cur[c] 可能还是上一颗核或上一条线程的槽，不能直接 ut_save。 */

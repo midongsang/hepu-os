@@ -806,6 +806,20 @@ static int64_t sys_read(int fd, char *buf, int count)
     fs_fd_info_t fi;
     if (fs_fd_snapshot(fd, &fi) != 0) return -1;
 
+    /* M1-03: /proc 伪文件（cpuinfo/self/maps/self/stat/uptime）。
+     * 内容按 offset 现算，读完推进 fd offset。 */
+    if (fi.path[0] == '/' && fi.path[1] == 'p' && fi.path[2] == 'r' &&
+        fi.path[3] == 'o' && fi.path[4] == 'c' && fi.path[5] == '/') {
+        extern int proc64_id(const char *path);
+        extern int proc64_read(const char *path, int offset, char *ubuf, int count);
+        if (proc64_id(fi.path) > 0) {
+            int poff = fi.offset < 0 ? 0 : (int)fi.offset;
+            int pn = proc64_read(fi.path, poff, buf, count);
+            if (pn > 0) fs_fd_set_offset(fd, poff + pn);
+            return pn;
+        }
+    }
+
     /* 管道读 —— 锁内搬到本地缓冲，copy_to_user 在锁外 */
     if (fi.is_pipe) {
         if (fi.pipe_buf < 0 || fi.pipe_buf >= MAX_PIPES) return -1;
