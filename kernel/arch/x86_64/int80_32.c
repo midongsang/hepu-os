@@ -213,6 +213,21 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
                                             0, 0);
     case 6:  /* close */
         return (uint64_t)syscall64_dispatch(SYS_CLOSE, a1, 0, 0, 0, 0, 0);
+    case 162: { /* nanosleep：转成 clock_nanosleep(CLOCK_REALTIME, 0=相对) */
+        return (uint64_t)syscall64_dispatch(SYS_LNX64_CLOCK_NANOSLEEP, 0, 0, a1, a2, 0, 0);
+    }
+    case 82: { /* old_select：ebx 指向 {nfds, in, out, ex, timeval*} */
+        uint32_t sel[5];
+        if (copy_from_user(sel, (const void *)(uintptr_t)a1, sizeof(sel)) != 0)
+            return (uint64_t)(int64_t)-14;
+        extern int64_t select64_compat32(int nfds, uint32_t r, uint32_t w,
+                                         uint32_t e, uint32_t tv);
+        { static int dbg; extern void vga_puts(const char*); extern void vga_put_hex(uint64_t);
+          if (dbg < 10) { dbg++; uint32_t rw = 0; copy_from_user(&rw, (const void *)(uintptr_t)sel[1], 4);
+            vga_puts("[SEL] nfds="); vga_put_hex(sel[0]); vga_puts(" r="); vga_put_hex(rw);
+            vga_puts(" tv="); vga_put_hex(sel[4]); vga_puts("\n"); } }
+        return (uint64_t)select64_compat32((int)sel[0], sel[1], sel[2], sel[3], sel[4]);
+    }
     case 55: /* fcntl：SDL 用 F_SETFL 把输入 fd 设成 O_NONBLOCK */
         return (uint64_t)syscall64_dispatch(SYS_FCNTL, a1, a2, a3, 0, 0, 0);
     case 45: /* brk */

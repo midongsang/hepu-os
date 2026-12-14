@@ -114,3 +114,40 @@ c_fcntl:
     pop %ebx
     pop %ebp
     ret
+
+.globl c_select
+c_select:
+    push %ebp
+    push %ebx
+    sub $20, %esp
+    /* 栈：ret(0), nfds(4) ... 经过 push ebp/push ebx/sub 20 之后各加 28，
+     * 参数实际在 32/36/40/44/48。早先按 28 起算把 nfds 当成了返回地址。 */
+    mov 32(%esp), %eax
+    mov %eax, 0(%esp)
+    mov 36(%esp), %eax
+    mov %eax, 4(%esp)
+    mov 40(%esp), %eax
+    mov %eax, 8(%esp)
+    mov 44(%esp), %eax
+    mov %eax, 12(%esp)
+    mov 48(%esp), %eax
+    mov %eax, 16(%esp)
+    mov %esp, %ebx
+    mov $82, %eax
+    int $0x80
+    add $20, %esp
+    pop %ebx
+    pop %ebp
+    ret
+
+.globl c_nanosleep
+c_nanosleep:
+    push %ebp
+    push %ebx
+    mov 12(%esp), %ebx
+    mov 16(%esp), %ecx
+    mov $162, %eax
+    int $0x80
+    pop %ebx
+    pop %ebp
+    ret

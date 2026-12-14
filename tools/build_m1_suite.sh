@@ -80,6 +80,16 @@ if [ -n "${HEPU_SDL_STATIC:-}" ] && [ -f "${HEPU_SDL_STATIC}" ] && \
            -o "$OUT/sdlfb_once.elf" "$SRC/sdlfb.c" "$SRC/rawlibc.c" "$SRC/fb32_sys.S" \
            "$SRC/sdl_start.S" "${HEPU_SDL_STATIC}" "$GCCLIB" 2>/dev/null \
            && echo "  built sdlfb_once.elf (one frame then exit)"
+        gcc -m32 --sysroot="${HEPU_I386_SYSROOT}" -B"$(dirname "$GCCLIB")/" \
+           -I"${HEPU_I386_SYSROOT}/usr/include" \
+           -I"${HEPU_I386_SYSROOT}/usr/include/i386-linux-gnu" \
+           -nostdlib -static -fno-builtin -fno-pic -fno-stack-protector \
+           -fno-asynchronous-unwind-tables -O2 \
+           -Wl,--build-id=none -Wl,-Ttext-segment=0x50000000 -Wl,-e,_start \
+           -o "$OUT/sdlinput.elf" "$SRC/sdlinput.c" "$SRC/rawlibc.c" "$SRC/fb32_sys.S" \
+           "$SRC/sdl_start.S" "${HEPU_SDL_STATIC}" "$GCCLIB" 2>/tmp/hepu_sdlinput_build.log \
+           && echo "  built sdlinput.elf (SDL keyboard/mouse probe)" \
+           || echo "  skip sdlinput.elf (link failed: /tmp/hepu_sdlinput_build.log)"
     else
         echo "  skip sdlfb.elf (link failed: /tmp/hepu_sdlfb_build.log)"
     fi

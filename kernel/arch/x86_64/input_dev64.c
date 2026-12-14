@@ -305,6 +305,20 @@ static void inputdev64_pump(int id)
     }
 }
 
+/* select/poll 用：这个设备还剩多少"完整可交付"的数据。
+ * 事件设备按条数判断（半条不算），mice 按 3 字节包判断。 */
+int inputdev64_pending(int id, int mice)
+{
+    if (!g_inited || id < 0 || id >= INDEV_COUNT) return 0;
+    uint64_t f = indev_irq_save();
+    indev_t *d = &g_dev[id];
+    int n;
+    if (mice) n = (d->pt - d->ph + INDEV_RING) & (INDEV_RING - 1);
+    else      n = (d->tail - d->head + INDEV_RING) & (INDEV_RING - 1);
+    indev_irq_restore(f);
+    return n;
+}
+
 int inputdev64_read(int id, char *ubuf, int count, int nonblock, int mice)
 {
     if (!g_inited || id < 0 || id >= INDEV_COUNT) return -1;
