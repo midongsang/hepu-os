@@ -44,7 +44,7 @@ if [ ! -f "$BUILD/Makefile" ]; then
         ./configure \
             --disable-shared --enable-static \
             --disable-audio --disable-joystick --disable-cdrom \
-            --disable-threads --disable-timers --disable-loadso \
+            --disable-threads --enable-timers --disable-loadso \
             --disable-video-x11 --disable-video-dga --disable-video-directfb \
             --disable-video-ps3 --enable-video-fbcon \
             --host=i686-linux-gnu --build=i686-linux-gnu \
@@ -144,3 +144,66 @@ make -C "$BUILD" -j"${HEPU_SDL_JOBS:-4}" >/tmp/hepu_sdl_build.log 2>&1 || {
 LIB="$BUILD/build/.libs/libSDL.a"
 [ -f "$LIB" ] || { echo "未找到 $LIB" >&2; exit 1; }
 echo "[sdl] $LIB"
+
+# M2-05：SDL 1.2 的 timer 在没有 pthread 时走 ITIMER_REAL + SIGALRM，本内核
+# 既没有 setitimer 也没有信号投递，SDL_Init(SDL_INIT_TIMER) 会失败、SDL_GetTicks
+# 恒 0。改成"软定时器"：SYS_* 全部空实现，回调由 FB_PumpEvents 每帧推进，
+# 计时走 clock_gettime(CLOCK_MONOTONIC)（内核实 PIT 时间，见 sys_clock_gettime）。
+# 说明见 tools/patches/sdl12-fbcon-timers.md。
+ST="$BUILD/src/timer/unix/SDL_systimer.c"
+if [ -f "$ST" ] && ! grep -q HEPU_SOFTTIMER "$ST"; then
+    python3 - "$ST" <<'PYEOF'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+
+def replace_func(src, name, body):
+    pat = re.compile(r'(\w[\w \*]*\b' + name + r'\s*\([^)]*\)\s*\{)', re.S)
+    m = pat.search(src)
+    assert m, name + " not found"
+    i = m.end() - 1
+    depth = 0
+    for k in range(i, len(src)):
+        if src[k] == '{': depth += 1
+        elif src[k] == '}':
+            depth -= 1
+            if depth == 0:
+                return src[:m.start()] + body + src[k+1:]
+    raise AssertionError("unbalanced")
+
+s = replace_func(s, 'SDL_SYS_TimerInit',
+  'int SDL_SYS_TimerInit(void)\n{\n\t/* HEPU_SOFTTIMER: 无信号、无 setitimer，回调由 PumpEvents 推进 */\n\treturn(0);\n}')
+s = replace_func(s, 'SDL_SYS_StartTimer',
+  'int SDL_SYS_StartTimer(void)\n{\n\t/* HEPU_SOFTTIMER: 由 PumpEvents 每帧推进 */\n\treturn(0);\n}')
+s = replace_func(s, 'SDL_SYS_StopTimer',
+  'void SDL_SYS_StopTimer(void)\n{\n\t/* HEPU_SOFTTIMER: 无 itimer 可停 */\n}')
+s = '/* HEPU_SOFTTIMER: 见 tools/patches/sdl12-fbcon-timers.md */\n' + s
+open(p,'w').write(s)
+print("[sdl] systimer patched")
+PYEOF
+fi
+
+FB2="$BUILD/src/video/fbcon/SDL_fbevents.c"
+if [ -f "$FB2" ] && ! grep -q HEPU_SOFTTIMER "$FB2"; then
+    python3 - "$FB2" <<'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+anchor = """void FB_PumpEvents(_THIS)
+{
+	fd_set fdset;"""
+assert anchor in s, "PumpEvents anchor missing"
+s = s.replace(anchor, """extern int SDL_timer_running;
+extern void SDL_ThreadedTimerCheck(void);
+
+void FB_PumpEvents(_THIS)
+{
+	fd_set fdset;
+	/* HEPU_SOFTTIMER: 每帧推进 SDL_AddTimer 的回调 */
+	if ( SDL_timer_running ) {
+		SDL_ThreadedTimerCheck();
+	}""", 1)
+open(p,'w').write(s)
+print("[sdl] fbevents timer pump patched")
+PYEOF
+fi
