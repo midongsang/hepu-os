@@ -37,6 +37,8 @@ typedef struct {
      * 被时钟中断切走、另一条线程再进 syscall, 全局就被覆盖, 原线程 sysretq
      * 拿着别人的 RIP/RFLAGS/RSP 返回。随线程上下文一起记账即可消除共享。 */
     uint64_t sret_rip, sret_rflags, sustack;
+    uint64_t clear_tid;   /* CLONE_CHILD_CLEARTID 的用户地址：退出时清零并唤醒 join */
+    int is_main;          /* 1=owner 的主线程（bind_main），0=clone 出来的线程 */
 } uthread_t;
 
 static uthread_t g_ut[MAX_UTHREADS];
@@ -136,6 +138,11 @@ static void ut_save(uthread_t *t, uint64_t *f)
     t->sret_rflags = g_syscall_ret_rflags;
     /* SB-17: 从本核的 per-CPU 槽取, 不再是全局单值 */
     t->sustack = *syscall64_ustack_slot_ptr();
+    /* 现场抓 FS_BASE：主线程的 TLS 是 arch_prctl 直接写 MSR 的，
+     * 不记进 uthread 槽的话，切回来会写成 0，主线程 TLS 全丢。 */
+    { uint32_t lo, hi;
+      __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000100));
+      t->fsbase = ((uint64_t)hi << 32) | lo; }
 }
 
 static void ut_restore(uthread_t *t, uint64_t *f)
@@ -175,6 +182,8 @@ int uthread_bind_main_ctx(int owner, int tid, uint64_t rip, uint64_t rsp,
             g_ut[i].owner = owner;
             g_ut[i].tid = tid;
             g_ut[i].state = UT_READY;
+            g_ut[i].is_main = 1;
+            g_ut[i].clear_tid = 0;
             g_ut[i].fsbase = 0;
             if (!g_ut[i].kstack_top) {
                 uint64_t kp = pmm64_alloc_page();
@@ -209,12 +218,24 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
             g_ut[i].owner = owner;
             g_ut[i].tid = g_next_tid++;
             g_ut[i].state = UT_READY;
+            g_ut[i].is_main = 0;
+            g_ut[i].clear_tid = 0;
             g_ut[i].fsbase = fsbase;
             if (!g_ut[i].kstack_top) {
                 uint64_t kp = pmm64_alloc_page();
                 g_ut[i].kstack_top = kp ? (kp + 4096) : 0;
             }
-            for (int k = 0; k < 15; k++) g_ut[i].raw[k] = 0;
+            /* clone 的语义是子线程**继承父线程寄存器现场**，只有 rax=0、
+             * rip/rsp 换掉。glibc 的 clone3 包装器把 fn/arg 放在 r12/r13
+             * 这类 callee-saved 寄存器里跨 syscall 传递，全清零会让子线程
+             * 直接 call 0（实测 #PF rip=0x0 rsp=stack_top-8）。 */
+            {
+                extern uint64_t syscall64_pcpu_kernel_rsp(void);
+                uint64_t *f = (uint64_t *)syscall64_pcpu_kernel_rsp();
+                /* syscall 帧没有压 ds/es（IRQ 帧才有 2 个槽的偏移），
+                 * f[0] 就是 r15，f[14]=rax。 */
+                for (int k = 0; k < 15; k++) g_ut[i].raw[k] = f[k];
+            }
             g_ut[i].raw[14] = 0;                /* rax = 0：子线程 clone 返回 0 */
             g_ut[i].rip = rip;
             g_ut[i].rsp = rsp;
@@ -231,8 +252,11 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
             /* V0.58.2: 新线程创建后把时间片置为"到点", 下一次时钟 tick 必定
              * 切到它 —— 否则要等满 10 个 tick(10ms), 而父线程可能在这之前
              * 就跑完计数进入等待, 子线程整轮轮不到（即 child never ran）。 */
+            /* 不在创建时强制切走：父线程还在 clone 返回路径上，
+             * 立刻切到子线程会把父的 sysret 上下文挤掉（实测父线程
+             * 永远回不到用户态）。交给正常 10ms 轮转。 */
             if (owner >= 0 && owner < MAX_UTHREAD_OWNERS)
-                g_ut_owner_slice[owner] = 10;
+                g_ut_owner_slice[owner] = 0;
             vga_puts("[UTHREAD] created tid=");
             vga_put_hex((uint64_t)g_ut[i].tid);
             vga_puts(" owner=");
@@ -259,6 +283,20 @@ int uthread_current_tid(void)
  * 栈上的 rcx（sysretq 的 RIP）被踩成 0 —— 实测正是收尾阶段
  * `vector=0xE error=0x15 rip=0x0` 的来源。
  * 改为：只清 used、保留 kstack_top，下次 bind/create 复用同一块页。 */
+int uthread_current_is_clone(void)
+{
+    int c = ut_cpu();
+    if (g_ut_cur[c] < 0 || !g_ut[g_ut_cur[c]].used) return 0;
+    return !g_ut[g_ut_cur[c]].is_main;
+}
+
+void uthread_set_clear_tid(int tid, uint64_t addr)
+{
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (g_ut[i].used && g_ut[i].tid == tid) { g_ut[i].clear_tid = addr; return; }
+    }
+}
+
 void uthread_clear_owner(int owner)
 {
     for (int i = 0; i < MAX_UTHREADS; i++) {
@@ -304,6 +342,17 @@ int uthread_exit_current(void)
 
     int cur = g_ut_cur[c];
     if (g_ut[cur].owner != owner) return 0;
+
+    /* Linux 线程退出语义：CLONE_CHILD_CLEARTID 的地址清零，
+     * 并唤醒在它上面 FUTEX_WAIT 的 pthread_join。 */
+    if (g_ut[cur].clear_tid) {
+        extern int copy_to_user(void *dst, const void *src, unsigned long size);
+        extern int hepu_futex_wake(uint64_t uaddr, int n);
+        int zero = 0;
+        copy_to_user((void *)g_ut[cur].clear_tid, &zero, sizeof(int));
+        hepu_futex_wake(g_ut[cur].clear_tid, 1);
+        g_ut[cur].clear_tid = 0;
+    }
 
     /* 先看有没有可切换的兄弟；没有就原地不动 */
     int next = -1;
@@ -354,6 +403,11 @@ uint64_t uthread_apply_redirect(uint64_t *f)
     /* SB-17: 只写本核的 per-CPU 槽; t->sustack 与 t->rsp 的统一见 OPEN_BUGS */
     *syscall64_ustack_slot_ptr() = t->rsp;
     if (t->kstack_top) *syscall64_kstack_slot_ptr() = t->kstack_top;
+    /* 线程退出后切到兄弟线程，FS_BASE 也必须跟着换，否则主线程会
+     * 读到刚退出线程的 TLS（实测 main __thread 变量被写成最后一个线程的 id）。 */
+    { uint32_t lo = (uint32_t)(t->fsbase & 0xFFFFFFFFULL);
+      uint32_t hi = (uint32_t)(t->fsbase >> 32);
+      __asm__ volatile("wrmsr" : : "c"(0xC0000100), "a"(lo), "d"(hi)); }
 
     return t->raw[14];          /* 作为返回值写进 rax 槽 */
 }

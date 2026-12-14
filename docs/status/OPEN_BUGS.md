@@ -1,8 +1,8 @@
 ---
 title: 当前未关闭问题清单
 status: active
-sys_version: 0.69.3
-updated: 2026-12-13
+sys_version: 0.69.1
+updated: 2026-12-14
 owner: status
 source_of_truth: kernel/arch/x86_64/
 ---
@@ -14,6 +14,27 @@ source_of_truth: kernel/arch/x86_64/
 > 状态口径同 `docs/status/DOC_FACT_CORRECTION_2026-12-02.md`：源码存在、编入构建、调用链可达、运行证据四层全过才算可用。
 > 0.65.0 → 0.68.0 开发期的功能/修复/硬化登记见
 > [`DEVELOPMENT_LEDGER_0_65_TO_0_68.md`](DEVELOPMENT_LEDGER_0_65_TO_0_68.md)；普通修复不 bump 版本。
+
+## 2026-12-14 新增（M1 第一轮）
+
+- `M1-01` **TCP 回环 echo 收不到**：`m1_sock_test` 的 AF_UNIX `socketpair` 已 PASS；
+  TCP `bind(0)/listen/getsockname/connect/accept` 全部通（`accept: listen=202 -> fd=204 peer=203`），
+  客户端 `write(203,"ping",5)` 已入服务端 204 的 rx（`recv fd=204 rx=0/5`），
+  但服务线程没有走到 echo `write`（无 `send fd=204`），客户端 `recv(203)` 恒 `0/0`。
+  已排除 stdio 锁（去掉全部诊断 fprintf 现象不变）。怀疑多线程下 tick 在 syscall 内
+  抢占时 `ut_sync_current` 按内核 RSP 认错线程，把服务线程上下文存坏；
+  曾试"内核态 IRQ 不换线程"，socket 未修好且 pthread 出现 futex 异常，已回退。
+  下一步：给 `ut_sync_current` 加"内核态帧直接归当前槽"的专用判据，或把 socket 收发
+  改成不依赖跨线程调度的同线程自测。验收要求：`[M1:sock] RESULT: PASS`。
+- `M1-02` **fork 子进程 #GP**：glibc `fork()` 出的子进程 `vector=0xD`，`sys_clone` 无
+  `CLONE_VM` 已路由到 `sys_fork()`，但子进程用户态第一帧仍坏；socket 探针已改 pthread 绕开。
+  真实 `fork/exec`（shell 外部命令、Steam 启动器）依赖此项。
+- `M1-03` **`/proc` 未建**：`cpuinfo`/`self/maps`/`self/stat`/`uptime` 四项全 FAIL。
+  至少需要只读 procfs 最小集，glibc/`ps`/`top`/Steam 运行库都会读。
+- `M1-04` **未知 syscall 静默返 0**：`compat_gate_lenient_unknown()` 对全部未知号返回 0，
+  clone3 就是因此假成功炸栈。需分类：结构性未知返 `ENOSYS`，仅探测类返 0。
+- `M1-05` **阻塞 `accept` 未做**：`sys_accept` 直接返 `EAGAIN`，用户态轮询；
+  根因是内核态 `sti;hlt;cli` 等待时时钟 IRQ 栈帧会让 `ut_sync_current` 认错线程（同 M1-01）。
 
 ## 2026-12-11 关闭
 

@@ -23,6 +23,7 @@ int socket64_shutdown(int fd, int how);
 int socket64_setsockopt(int fd, int level, int optname, const void *optval, int optlen);
 int socket64_getsockopt(int fd, int level, int optname, void *optval, int *optlen);
 int socket64_close(int fd);
+int socket64_is_socket(int fd);
 int socket64_get_count(void);
 
 #endif /* SOCKET64_H */

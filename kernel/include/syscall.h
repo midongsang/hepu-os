@@ -126,6 +126,7 @@
 #define SYS_LNX64_GETSOCKOPT   134
 #define SYS_LNX64_SOCKETPAIR   135
 #define SYS_LNX64_PREAD        136   /* pread64：动态链接器按偏移读 ELF 头/动态段 */
+#define SYS_LNX64_CLONE3       137   /* clone3：struct clone_args；glibc 2.34+ pthread_create 首选路径 */
 /* 赫普 OS 硬件层 syscall */
 #define SYS_DISK_READ       222   /* 磁盘读取（硬件层） */
 #define SYS_DISK_WRITE      223   /* 磁盘写入（硬件层） */

@@ -264,6 +264,7 @@ fail:
  int64_t sys_munmap(uint64_t addr, uint64_t length)
 {
     if (length == 0) return 0;
+
     if (length > USER_WIN_END - USER_WIN_BASE) return -1;
     extern uint64_t user_process_current_pml4(void);
     extern void vmm64_unmap_page(uint64_t pml4, uint64_t virt);

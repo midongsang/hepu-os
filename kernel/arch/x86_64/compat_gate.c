@@ -42,7 +42,7 @@ int compat_gate_detect_elf(void *elf_data, uint64_t size)
  * （如 [1]=1 = FP_VERIFY），Linux 的 read/write/open 全部翻错，
  * 静态 glibc 与动态链接器都跑不起来。这里按 kernel/include/syscall.h 的新编号重写。
  * 未列出的号 = 不支持，返回 0 由调用方保留原号。 */
-static const int linux_map[350] = {
+static const int linux_map[460] = {
     [0]=SYS_READ, [1]=SYS_WRITE, [2]=SYS_OPEN, [3]=SYS_CLOSE,
     [4]=SYS_STAT, [5]=SYS_FSTAT, [6]=SYS_STAT, [7]=SYS_POLL,
     [8]=SYS_LSEEK, [9]=SYS_MMAP, [10]=SYS_MPROTECT, [11]=SYS_MUNMAP,
@@ -57,7 +57,8 @@ static const int linux_map[350] = {
     [41]=SYS_SOCKET, [42]=SYS_CONNECT, [43]=SYS_ACCEPT,
     [44]=SYS_SEND, [45]=SYS_RECV,
     [49]=SYS_BIND, [50]=SYS_LISTEN,
-    [53]=SYS_LNX64_SOCKETPAIR, [54]=SYS_LNX64_SETSOCKOPT,
+    [51]=140 /* getsockname */, [52]=141 /* getpeername */,
+    [53]=SYS_LNX64_SOCKETPAIR, [54]=SYS_LNX64_SETSOCKOPT, [55]=SYS_LNX64_GETSOCKOPT,
     [55]=SYS_LNX64_GETSOCKOPT,
     [56]=SYS_CLONE, [57]=SYS_FORK, [58]=SYS_VFORK, [59]=SYS_EXECVE,
     [60]=SYS_EXIT, [61]=SYS_WAIT4, [62]=SYS_KILL,
@@ -82,6 +83,7 @@ static const int linux_map[350] = {
     [234]=SYS_LNX64_TGKILL,
     [257]=SYS_LNX64_OPENAT, [258]=SYS_MKDIR, [260]=SYS_FCHOWN,
     [262]=SYS_LNX64_NEWFSTATAT, [263]=SYS_UNLINK, [264]=SYS_RENAME,
+    [435]=SYS_LNX64_CLONE3,
     [265]=SYS_LINK, [267]=SYS_LNX64_READLINK, [268]=SYS_FCHMOD,
     [269]=SYS_ACCESS, [270]=SYS_LNX64_PSELECT6,
     [273]=SYS_LNX64_SET_ROBUST,
@@ -107,14 +109,14 @@ int compat_gate_lenient_unknown(void)
 
 int compat_gate_translate_nr(int nr)
 {
-    if (nr < 0 || nr >= 350) return 0;
+    if (nr < 0 || nr >= 460) return 0;
     return linux_map[nr];
 }
 
 int compat_gate_map_entries(void)
 {
     int n = 0;
-    for (int i = 0; i < 350; i++) if (linux_map[i]) n++;
+    for (int i = 0; i < 460; i++) if (linux_map[i]) n++;
     return n;
 }
 
@@ -133,7 +135,7 @@ int compat_gate_selftest(void)
         if (linux_map[cases[i].lnx] != cases[i].expect) bad++;
     }
     /* 未映射的号必须返回 0（调用方据此保留原号） */
-    if (linux_map[499] != 0) bad++;   /* 越界由 translate 挡住，这里只验表尾 */
+    if (linux_map[459] != 0) bad++;   /* 越界由 translate 挡住，这里只验表尾 */
     if (compat_gate_translate_nr(350) != 0) bad++;
     vga_puts("[COMPATG] linux_map selftest ");
     vga_puts(bad ? "BAD " : "PASS ");

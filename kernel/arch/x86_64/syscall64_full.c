@@ -223,6 +223,7 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
 #define SYSCALL_CLOCK_NANOSLEEP SYS_LNX64_CLOCK_NANOSLEEP
 #define SYSCALL_NEWFSTATAT    SYS_LNX64_NEWFSTATAT
 #define SYSCALL_PREAD         SYS_LNX64_PREAD
+#define SYSCALL_CLONE3        SYS_LNX64_CLONE3
 #define SYSCALL_PIPE2         159
 
 
@@ -686,6 +687,11 @@ static int64_t sys_write(int fd, const char *buf, int count)
         return count;
     }
 
+    /* socket fd：Linux 的 write() 对 socket 也合法，走内核 loopback 队列。 */
+    { extern int socket64_is_socket(int);
+      extern int socket64_send(int, const void *, int, int);
+      if (socket64_is_socket(fd)) return socket64_send(fd, buf, count, 0); }
+
     /* 一次快照: 分流判断(is_pipe)和随后的语义调用必须看同一份视图 */
     fs_fd_info_t fi;
     if (fs_fd_snapshot(fd, &fi) != 0) return -1;
@@ -790,6 +796,11 @@ static int64_t sys_read(int fd, char *buf, int count)
         }
         return read_count;
     }
+
+    /* socket fd：read() 从 loopback 收队列取数据。 */
+    { extern int socket64_is_socket(int);
+      extern int socket64_recv(int, void *, int, int);
+      if (socket64_is_socket(fd)) return socket64_recv(fd, buf, count, 0); }
 
     /* 一次快照：分流判断与语义调用看同一份视图 */
     fs_fd_info_t fi;
@@ -1412,6 +1423,9 @@ static int64_t sys_rt_sigreturn(void) {
     return 0;
 }
 static int64_t sys_accept(int s, uint64_t addr, uint64_t addrlen) {
+    /* TODO(M1+)：Linux 阻塞 accept 还没做——在内核态 hlt 会让时钟 IRQ
+     * 在 syscall 栈上保存帧，多线程时 ut_sync_current 会按内核 RSP 认错
+     * 线程。当前返回 EAGAIN，由调用方轮询（探针用 sched_yield 轮询）。 */
     return socket64_accept((int)s, (void *)(uintptr_t)addr, (int *)(uintptr_t)addrlen);
 }
 static int64_t sys_bind(int s, uint64_t addr, int addrlen) {
@@ -1478,6 +1492,8 @@ static int g_clone_threads_enabled = 1;
 #define CLONE_CHILD_CLEARTID 0x00200000
 #define CLONE_CHILD_SETTID   0x01000000
 
+static int64_t sys_fork(void);
+
 static int64_t sys_clone(int flags, uint64_t stack, uint64_t parent_tid,
                          uint64_t child_tid, uint64_t tls) {
     extern int copy_to_user(void *dst, const void *src, size_t size);
@@ -1502,7 +1518,8 @@ static int64_t sys_clone(int flags, uint64_t stack, uint64_t parent_tid,
      * 只要登记一条用户执行流，剩下的交给用户态时钟中断的轮转。
      */
     if (!g_clone_threads_enabled) return HEPU_ENOSYS;
-    if (!(flags & CLONE_VM)) return HEPU_ENOSYS;      /* 不共享地址空间不是线程 */
+    /* 不共享地址空间的 clone 就是 fork（glibc 的 fork() 走 clone(SIGCHLD)）。 */
+    if (!(flags & CLONE_VM)) return sys_fork();
     if (!user_process_current_pml4()) return HEPU_ENOSYS;
     if (!stack || stack < 0x40000000ULL || stack >= 0x80000000ULL) return HEPU_EINVAL;
 
@@ -1513,6 +1530,10 @@ static int64_t sys_clone(int flags, uint64_t stack, uint64_t parent_tid,
     uint64_t tls_base = (flags & CLONE_SETTLS) ? tls : user_process_get_fsbase();
     int tid = uthread_create(slot, ret_rip, stack, tls_base);
     if (tid < 0) return HEPU_EAGAIN;
+    if ((flags & CLONE_CHILD_CLEARTID) && child_tid) {
+        extern void uthread_set_clear_tid(int tid, uint64_t addr);
+        uthread_set_clear_tid(tid, child_tid);
+    }
 
     user_process_clone_track(tid);   /* 共享页表记账 */
 
@@ -1536,6 +1557,24 @@ static int64_t sys_clone(int flags, uint64_t stack, uint64_t parent_tid,
     vga_put_hex(stack);
     vga_puts(")\n");
     return tid;
+}
+
+/* clone3：glibc 2.34+ 的 pthread_create 首选 clone3；未实现时
+ * compat_gate_lenient_unknown 会把未知号**当成成功返回 0**，
+ * 于是 glibc 以为自己已经是子线程，在父线程栈上跑 start_thread，
+ * 触发 allocatestack 的 assert。这里按 struct clone_args 解析后
+ * 复用 clone 路径。 */
+static int64_t sys_clone3(uint64_t uargs, uint64_t size) {
+    extern int copy_from_user(void *kdst, const void *usrc, size_t n);
+    if (!uargs || size < 64) return HEPU_EINVAL;
+    uint64_t a[8];
+    if (copy_from_user(a, (const void *)uargs, 64) != 0) return HEPU_EFAULT;
+    uint64_t flags = a[0];
+    uint64_t child_tid = a[2], parent_tid = a[3], exit_signal = a[4];
+    uint64_t stack = a[5], stack_size = a[6], tls = a[7];
+    if (stack && stack_size) stack += stack_size;
+    flags |= (exit_signal & 0xFF);
+    return sys_clone((int)flags, stack, parent_tid, child_tid, tls);
 }
 static int64_t sys_creat(const char *path, int mode) {
     /* creat(2) = open(path, O_CREAT|O_WRONLY|O_TRUNC, mode)。
@@ -2014,11 +2053,16 @@ static int64_t sys_futex(uint64_t uaddr, int op, uint32_t val, uint64_t timeout,
     (void)timeout; (void)uaddr2; (void)val3;
     extern int hepu_futex_wait(uint64_t uaddr, uint32_t val);
     extern int hepu_futex_wake(uint64_t uaddr, int n);
-    if (op == 0) {  /* FUTEX_WAIT */
+    /* glibc 用的是 FUTEX_PRIVATE_FLAG(128) 变体，甚至 WAIT_BITSET(9)；
+     * 旧实现只认裸 op 0/1，join 等到 op=128 就直接 -EPERM，glibc 报
+     * "The futex facility returned an unexpected error code." 这里剥掉
+     * private/realtime 标志位，按基础命令分流。 */
+    int cmd = op & 0x7f;
+    if (cmd == 0 || cmd == 9) {  /* WAIT / WAIT_BITSET（timeout 暂忽略） */
         int r = hepu_futex_wait(uaddr, val);
         if (r < 0) return r;
         return 0;
-    } else if (op == 1) {  /* FUTEX_WAKE */
+    } else if (cmd == 1 || cmd == 10) {  /* WAKE / WAKE_BITSET */
         return hepu_futex_wake(uaddr, val);
     }
     return -1;
@@ -2371,10 +2415,15 @@ static int64_t sys_clock_nanosleep(int clockid, int flags, uint64_t rqtp, uint64
  *   修复：和其它所有路径类 syscall 一样，先 copy_user_path 到内核缓冲再传。
  */
 static int64_t sys_newfstatat(int dirfd, const char *path, uint64_t statbuf, int flags) {
-    (void)dirfd; (void)flags;
     extern int ext2_64_stat_ino(const char *path, uint32_t *size, uint8_t *isdir,
                                 uint32_t *ino);
+    extern int64_t sys_fstat(int fd, void *statbuf);
     if (statbuf < 0x40000000ULL || statbuf >= 0x80000000ULL) return HEPU_EFAULT;
+    /* AT_EMPTY_PATH(0x1000)：glibc 的 fstat 走 fstatat(fd, "", &st, AT_EMPTY_PATH)，
+     * 此时 path 是空串。copy_user_path 对空串返回失败（不是路径），
+     * 必须在拷路径**之前**分流，否则 ld.so 拿到的 errno 是 EFAULT(14)，
+     * 报 "cannot stat shared object: Error 14"。 */
+    if (flags & 0x1000) return sys_fstat(dirfd, (void *)statbuf);
     /* 安全：路径必须先从用户空间复制到内核缓冲（见上） */
     char kpath[256];
     if (copy_user_path(kpath, sizeof(kpath), path) < 0) return HEPU_EFAULT;
@@ -2625,6 +2674,15 @@ static void sys_exit(int code)
             while (1) { __asm__ volatile("hlt"); }
         }
     }
+
+    /* pthread 线程退出：Linux 里 clone 线程和主线程共用 exit(2)，
+     * 但内核只结束这条执行流。识别出 clone 线程后切到同进程的兄弟线程，
+     * 绝不把整个进程带走（否则 pthread_join 前进程就没了）。 */
+    { extern int uthread_current_is_clone(void);
+      extern int uthread_exit_current(void);
+      if (uthread_current_is_clone()) {
+          if (uthread_exit_current()) return;   /* sysret 重定向已在槽里设好 */
+      } }
 
     /* §5-4 附 第 3 条: owner 退出必须自动回收, 不依赖用户态主动 release。
      * 桌面/合成进程崩了如果不回收, 前台永远被一个已死的 pid 占着, 屏幕永久
@@ -3367,6 +3425,9 @@ static int64_t wrap_open(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t
 static int64_t wrap_close(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
     epoll64_on_close((int)a1);   /* 回收 epoll/eventfd 注册表条目 */
+    { extern int socket64_is_socket(int);
+      extern int socket64_close(int);
+      if (socket64_is_socket((int)a1)) return socket64_close((int)a1); }
     return fs_do_close((int)a1);
 }
 static int64_t wrap_exit(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
@@ -3566,7 +3627,10 @@ static int64_t wrap_socketpair(int64_t a1, int64_t a2, int64_t a3, int64_t a4, i
 static int64_t wrap_clone(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a6; return sys_clone((int)a1,(uint64_t)a2,(uint64_t)a3,(uint64_t)a4,(uint64_t)a5);
 }
-static int64_t wrap_creat(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+
+static int64_t wrap_clone3(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    (void)a3;(void)a4;(void)a5;(void)a6; return sys_clone3((uint64_t)a1,(uint64_t)a2);
+}static int64_t wrap_creat(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a3;(void)a4;(void)a5;(void)a6; return sys_creat((const char*)a1,(int)a2);
 }
 static int64_t wrap_link(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
@@ -4203,6 +4267,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_GETPEERNAME] = wrap_getpeername,
     [SYSCALL_SOCKETPAIR] = wrap_socketpair,
     [SYSCALL_CLONE]      = wrap_clone,
+    [SYSCALL_CLONE3]    = wrap_clone3,
     [SYSCALL_CREAT]      = wrap_creat,
     [SYSCALL_LINK]       = wrap_link,
     [SYSCALL_CHOWN]      = wrap_chown,

@@ -236,6 +236,16 @@ if [ -n "$LOOPDEV" ]; then
             cp "$DYN/hello_dyn.elf" /tmp/hepu_root_mnt/bin/glibchello.elf          2>/dev/null
             echo "  动态链接运行时已复制（glibc 动态 hello: /bin/glibchello.elf）"
         fi
+        # M1 验收套件：pthread/dlopen/TLS/socket/proc（动态 glibc 探针）
+        M1DIR=$PROJECT/user/build/linux_m1
+        if [ -d "$M1DIR" ]; then
+            mkdir -p /tmp/hepu_root_mnt/lib
+            cp "$M1DIR/libm1probe.so" /tmp/hepu_root_mnt/lib/libm1probe.so 2>/dev/null
+            for m1 in pthread_test dlopen_test tls_test sock_test proc_test; do
+                [ -f "$M1DIR/$m1.elf" ] && cp "$M1DIR/$m1.elf" /tmp/hepu_root_mnt/bin/m1_$m1.elf 2>/dev/null
+            done
+            echo "  M1 探针已复制（pthread/dlopen/tls/sock/proc）"
+        fi
         sync
         umount /tmp/hepu_root_mnt 2>/dev/null
     fi
@@ -441,6 +451,15 @@ else
                 echo "write $LIBC_SRC /lib/x86_64-linux-gnu/libc.so.6"     | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
                 echo "write $DYN/hello_dyn.elf /bin/glibchello.elf"        | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
                 echo "  动态链接运行时已写入 ext2（glibc 动态 hello: /bin/glibchello.elf）"
+            fi
+            # M1 验收套件（debugfs fallback）
+            M1DIR="$PROJECT/user/build/linux_m1"
+            if [ -d "$M1DIR" ]; then
+                echo "write $M1DIR/libm1probe.so /lib/libm1probe.so" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+                for m1 in pthread_test dlopen_test tls_test sock_test proc_test; do
+                    [ -f "$M1DIR/$m1.elf" ] && echo "write $M1DIR/$m1.elf /bin/m1_$m1.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+                done
+                echo "  M1 探针已写入 ext2（pthread/dlopen/tls/sock/proc）"
             fi
             # V0.13.43: 兼容层测试程序写入 /bin/ (ELF32/PE/Mach-O, 供 run 命令加载)
             for f in linuxhello.elf winhello.exe winargs.exe macho_demo; do
