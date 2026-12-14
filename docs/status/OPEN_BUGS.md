@@ -68,6 +68,22 @@ source_of_truth: kernel/arch/x86_64/
   不影响运行）。
 
 
+## 2026-12-14 M2 进行中
+
+- `M2-01` **Linux fbdev `/dev/fb0`（已关闭）**：32 位 raw 探针走 Linux ABI
+  `open("/dev/fb0") → FBIOGET_VSCREENINFO(0x4600)/FBIOGET_FSCREENINFO(0x4602)
+  → mmap2(MAP_SHARED)`，实测 `1024x768 bpp=32 pitch=0x1000 smem=0xfd000000`、
+  `mmap=0x64000000`；QEMU screendump 采样上半屏 `(255,0,0)`、下半屏 `(0,255,0)`。
+  mmap 时取前台所有权，内核合成器停止提交；`FBIOPUT_VSCREENINFO`/`FBIOPAN_DISPLAY`
+  当前为 no-op（后端不支持改分辨率）。
+- `M2-02` **SDL 1.2 fbcon（未过）**：i386 SDL 1.2 已拿到并解包；动态库因依赖
+  `libX11/libasound/libpulse/libcaca` 且 Debian 包带 verneed，在本内核 ld.so 上触发
+  `unsupported version 0 of Verneed record`。改为静态链 `libSDL.a`
+  （`--unresolved-symbols=ignore-all`）后能加载，但 `SDL_VideoInit("fbcon")` 在
+  进入驱动前就 `rip=0` 取指异常（`vector=0xE error=0x15`），尚未定位到具体空指针。
+  下一步：要么给 SDL 提供带版本符号的 X11/ALSA 桩库，要么裁掉 SDL 的 x11/audio
+  后端源码只留 fbcon，避免静态链接把无关驱动拉进来。
+
 ## 2026-12-11 关闭
 
 - `GFX32-BOOTMODE-DISPI` 32 位引导模式与 dispi 模式不一致（M70-5 过程中暴露）：`kernel.c` 只接受 32bpp 的 `0x6000` 引导模式，stage2 按 EDID/请求选中 24bpp（如 1024×768×24）时被整条丢掉，`vbe_*` 为空；`kernel_init.c` 的 dispi 却已把硬件切到 1920×1080×32，`init_sequence` 再走 `vga_gfx_init()` 的 320×200×8 分支（`vbe_fb` 为空），`present` 按错 stride 提交，表现为整屏重复条纹。修复：`kernel.c` 接受 16/24/32bpp 引导模式（M70-4 后 present 已支持 32/24/16/8）；`kernel_init.c` 在 dispi 成功后调用 `gfx_set_vbe_info()` 把引导模式记录同步成 dispi 实际模式。实测 32 位 std（stage2 EDID 选中 1024×768×24）启动后 `[GFX-INIT] mode=1920x1080@32bpp`，桌面正常；证据 `docs/status/evidence-m70-5-edid-2026-12-11/shots/std32_desktop_after_edid.png`。

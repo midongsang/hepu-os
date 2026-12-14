@@ -60,3 +60,7 @@ c_exit:
     mov $1, %eax
     int $0x80
     hlt
+
+.globl __stack_chk_fail_local
+__stack_chk_fail_local:
+    ret
