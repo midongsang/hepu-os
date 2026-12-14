@@ -318,19 +318,18 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   `hepu_kernel_sleep_ms()`；探针 `user/apps/linux_m1/nssleep.c` 实测
   50×10ms = 507ms。
 
-### OPEN-M2-05-05：graywin 只显示黑/旧帧，8bpp 调色板模式可疑
-- **先纠正上一轮的判断**：`SDL_WaitEvent` 语义是对的。临时在
-  `SDL_WaitEvent` 里打点，连打 4 次都是 `[W]0`（0 = 没有事件，正常的
-  10ms 轮询分支），不是 `-1`（错误/退出）。程序并没有"启动即退出"：
-  串口里既没有 `sdlinput returned`，也没有 `Hepu Desktop booting`，
-  说明它还好好停在事件循环里，而桌面根本没启动。
-- 真正的问题在显示：`graywin` 用 `SDL_SetVideoMode(..., 8, ...)`（8bpp
-  调色板）。抓屏结果第一张全黑、第二张是上一次桌面留下的锁屏残影，
-  没有出现它该画的渐变。
-- 下一步：
-  1. 在 `FB_SetVideoMode` 里打点，确认 8bpp 请求到底是被降级成 32bpp
-     还是直接失败（SDL 会返回 NULL，graywin 会走错误分支）；
-  2. 换一个 32bpp 的现成程序（如 `test/testalpha.c`）对照，先确认
-     "非探针程序 + 32bpp" 这条主路能出画。
+### OPEN-M2-05-05：fb 只支持 32bpp，8/16bpp 请求一律 EINVAL
+- 实测（`user/apps/linux_m1/fbmodes.c`）：
+  `try bpp=8 r=-22`、`try bpp=16 r=-22`、`try bpp=32 r=0`。
+- 影响：所有请求 8bpp 调色板或 16bpp 的现成 SDL 程序（graywin、
+  大量 90 年代移植作品）都会黑屏或直接 `SDL_SetVideoMode` 失败。
+- 修复方向（**选 2**）：
+  1. 内核 fb 加 8/16bpp + `FBIOPUTCMAP` 调色板 —— 工作量大，VBE 设备
+     对 8bpp 支持参差；
+  2. SDL fbcon 侧 shadow surface：硬件固定 32bpp，按请求 bpp 建影子
+     surface，`SDL_UpdateRects` 时转换。SDL 1.2 自带
+     `SDL_ShadowSurface`/`SDL_UpdateRect` 机制，不动内核。
+- 前置：先确认当前 `FB_SetVideoMode` 在 `FBIOPUT_VSCREENINFO` 失败时
+  是返回 NULL 还是继续用旧模式（`[SEL]` 出现过说明它至少没立刻死）。
 
 
