@@ -296,5 +296,17 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   一次都没有；`SDL_AddTimer` 报 `This platform doesn't support multiple timers`。
 - 根因：itimer 版靠 SIGALRM 异步推进；我们只在 `FB_PumpEvents` 里检查
   `SDL_alarm_callback`，而 `SDL_Delay` 期间不调 `SDL_PumpEvents`。
-- 待办：在 `SDL_Delay` 的 sleep 切片里加 timer pump hook（弱符号），
-  并复查 `SDL_SetTimerThreaded(1)` 是否被 `SDL_TimerInit` 覆盖回 0。
+- **试过的方案（已回退）**：把 `SDL_Delay` 改写成 <=10ms 切片、每片后调
+  `HEPU_TimerPump()`。结果程序在 `SDL_Delay(10000)` 里直接卡死，连
+  `Testing multiple timers...` 都走不到 —— `nanosleep` 在本内核上被切片
+  反复调用时不返回，具体是 `nanosleep` 返回值/剩余时间处理还是调度问题
+  尚未定位。已恢复原实现，回归到 `Waiting 10 seconds → Testing multiple timers`。
+- 下一步（按顺序）：
+  1. 先单独验 `nanosleep` 的切片行为（写一个 20 行探针，循环 50 次
+     `nanosleep(10ms)`，串口打点看是否卡）；
+  2. 卡点排除后再接 pump；或改用 `select(0,NULL,NULL,NULL,&tv)` 切片
+     （SDL 的 non-nanosleep 分支就是这么做的，我们的内核有 select）；
+  3. 复查 `SDL_SetTimerThreaded(1)` 是否被 `SDL_TimerInit` 覆盖回 0 —— 目前
+     `SDL_AddTimer` 仍报不支持多定时器，说明这个标志没生效。
+
+

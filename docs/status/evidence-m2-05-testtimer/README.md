@@ -37,6 +37,16 @@ SDL 的 `testtimer.c` 第一句就是 `if ( argv[1] ) desired = atoi(argv[1]);`�
 
 修法：按 Linux i386 ABI 从栈顶取 `[argc][argv...]` 压栈后再 `call main`。
 
+## 重复验证（回退后）
+
+```
+Waiting 10 seconds
+Testing multiple timers...
+Could not create timer 1: This platform doesn't support multiple timers
+...
+Waiting 10 seconds
+```
+
 ## 仍未通：回调不触发
 
 `SDL_SetTimer` 的回调在 itimer 版里靠 `SIGALRM` 异步推进。我们的
