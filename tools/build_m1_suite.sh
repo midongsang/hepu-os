@@ -30,6 +30,13 @@ if gcc -m32 -nostdlib -fno-pic -c "$SRC/raw32.S" -o /tmp/raw32_m1.o 2>/dev/null 
 else
     echo "  skip raw32.elf (no i686 toolchain)"
 fi
+if gcc -m32 -nostdlib -static -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables \
+   -Wl,--build-id=none -Wl,-Ttext-segment=0x50000000 -Wl,-e,_start \
+   -o "$OUT/fb32.elf" "$SRC/fb32.c" "$SRC/fb32_sys.S" 2>/dev/null; then
+    echo "  built fb32.elf (i386 raw fbdev probe)"
+else
+    echo "  skip fb32.elf (no i686 toolchain)"
+fi
 gcc -O2 -fPIC -shared -o "$OUT/libm1probe.so" "$SRC/libm1probe.c"
 echo "built libm1probe.so"
 ls -l "$OUT"

@@ -168,6 +168,8 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     }
     case 403: /* clock_gettime64 */
         return (uint64_t)(int64_t)i386_clock_gettime((int)a1, a2, 1);
+    case 54: /* ioctl */
+        return (uint64_t)syscall64_dispatch(SYS_IOCTL, a1, a2, a3, 0, 0, 0);
     case 311: /* set_robust_list：单线程 glibc 启动路径，记录即可 */
         return 0;
     case 386: /* rseq：未实现，让 glibc 走回退路径 */

@@ -22,6 +22,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "fs_sys.h"
+#include "display_backend.h"
 #include "include/vmm64_swap.h"
 
 /* P0-A: 用户虚拟地址窗口与分区契约。
@@ -165,6 +166,28 @@ int mm64_user_range_mapped(uint64_t addr, uint64_t len)
     uint32_t file_size = 0;
     if (!(flags & 0x20 /* MAP_ANONYMOUS */) && fd >= 0) {
         if (fs_fd_get_path(fd, fpath, sizeof(fpath)) == 0) {
+            /* M2-01: /dev/fb0 的 mmap 不是文件映射，而是把 LFB 物理区间
+             * 映射进用户态。复用 MAP_PHYS 路径；不 charge 物理页配额。
+             * 映射时取前台所有权，内核合成器停止提交，用户程序直写显存。 */
+            {
+                const char *fb0 = "/dev/fb0";
+                int same = 1;
+                for (int i = 0; fb0[i] || fpath[i]; i++)
+                    if (fb0[i] != fpath[i]) { same = 0; break; }
+                if (same) {
+                    extern const fb_desc_t *gfx64_fb_desc(void);
+                    extern int desk_fb_owner_acquire(int);
+                    extern int user_process_get_current_pid(void);
+                    const fb_desc_t *d = gfx64_fb_desc();
+                    if (!d || !d->phys || off < 0) return -1;
+                    uint64_t total = (uint64_t)d->pitch * d->height;
+                    if (length == 0 || length > total || (uint64_t)off >= total) return -1;
+                    int pid = user_process_get_current_pid();
+                    if (pid > 0 && desk_fb_owner_acquire(pid) != 0) return -16;
+                    return sys_mmap(d->phys + (uint64_t)off, length, prot,
+                                    flags | 0x1000 /* MAP_PHYS */, -1, 0);
+                }
+            }
             uint8_t isdir = 0;
             extern int ext2_64_stat(const char *path, uint32_t *size, uint8_t *isdir);
             extern int ext2_64_read_file_offset(const char *path, uint8_t *buffer,
