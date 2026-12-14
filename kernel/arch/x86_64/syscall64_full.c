@@ -3472,6 +3472,11 @@ static int64_t sys_sleep(uint64_t milliseconds)
     return 0;
 }
 
+/* i386 nanosleep 需要 32 位 timespec，64 位的 sys_clock_nanosleep 按 16 字节
+ * 读会把 sec/nsec 合并成垃圾（实测 ts[1] 越界 → EINVAL），所以给 32 位入口
+ * 单独一个只吃"毫秒数"的导出包装。 */
+int64_t hepu_kernel_sleep_ms(uint64_t ms) { return sys_sleep(ms); }
+
 /* sys_getppid - 获取父进程ID */
 static int64_t sys_getppid(void)
 {

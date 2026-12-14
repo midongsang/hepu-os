@@ -97,6 +97,23 @@ extern uint64_t rtc64_get_timestamp(void);
 extern int csprng_get_bytes(uint8_t *buffer, uint32_t n);
 
 /* i386 的 timespec 是 32 位 sec/nsec；clock_gettime64(403) 用 64 位。 */
+
+/* i386 的 struct timespec 是 4+4 字节；64 位的 sys_clock_nanosleep 按 16 字节
+ * 读（两个 uint64），会把 nsec 拼进 sec、再从栈上读一个越界的"nsec"，
+ * 结果恒返回 EINVAL(-22) —— 用户态所有 nanosleep/SDL_Delay 都变成忙等。
+ * 这里自己读 8 字节、换算成毫秒，走内核的 sleep。 */
+static int i386_nanosleep(uint32_t req, uint32_t rem)
+{
+    extern int64_t hepu_kernel_sleep_ms(uint64_t ms);
+    (void)rem;
+    if (req < 0x40000000u || req >= 0x80000000u) return -14; /* EFAULT */
+    uint32_t ts[2];
+    if (copy_from_user(ts, (const void *)(uintptr_t)req, sizeof(ts)) != 0) return -14;
+    if (ts[1] >= 1000000000u) return -22;                    /* EINVAL */
+    uint64_t ms = (uint64_t)ts[0] * 1000ULL + (ts[1] + 999999u) / 1000000u;
+    return (int)hepu_kernel_sleep_ms(ms);
+}
+
 static int i386_clock_gettime(int clockid, uint64_t ts, int wide)
 {
     uint64_t sec, nsec;
@@ -213,9 +230,8 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
                                             0, 0);
     case 6:  /* close */
         return (uint64_t)syscall64_dispatch(SYS_CLOSE, a1, 0, 0, 0, 0, 0);
-    case 162: { /* nanosleep：转成 clock_nanosleep(CLOCK_REALTIME, 0=相对) */
-        return (uint64_t)syscall64_dispatch(SYS_LNX64_CLOCK_NANOSLEEP, 0, 0, a1, a2, 0, 0);
-    }
+    case 162: /* nanosleep：i386 是 8 字节 timespec，必须走 32 位转换 */
+        return (uint64_t)(int64_t)i386_nanosleep((uint32_t)a1, (uint32_t)a2);
     case 82: { /* old_select：ebx 指向 {nfds, in, out, ex, timeval*} */
         uint32_t sel[5];
         if (copy_from_user(sel, (const void *)(uintptr_t)a1, sizeof(sel)) != 0)
