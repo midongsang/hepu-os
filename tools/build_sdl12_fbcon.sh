@@ -233,3 +233,7 @@ fi
 # 库还是带 setitimer 的旧对象，链接期才炸。
 (cd "$BUILD" && make -j"${HEPU_SDL_JOBS:-4}") || { echo "[sdl] make failed" >&2; exit 1; }
 [ -f "$BUILD/build/.libs/libSDL.a" ] && ls -l "$BUILD/build/.libs/libSDL.a"
+
+# M2-05：软定时器（帧边界 + SDL_Delay 切片驱动 SDL_SetTimer 回调）
+python3 "$ROOT/tools/patches/apply_sdl_timer_pump.py" "$BUILD"
+(cd "$BUILD" && make -j"${HEPU_SDL_JOBS:-4}") || { echo "[sdl] make failed" >&2; exit 1; }

@@ -291,21 +291,23 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
 - 修复：启动桩从栈顶取 `[argc][argv...]` 后压栈再 call；见 `sdl_start.S` 注释。
 - 教训：探针一律写 `main(void)`，把参数 ABI 的缺口藏了很久。
 
-### OPEN-M2-05-03：SDL 定时回调不触发（SDL_Delay 不 pump 事件）
-- 现象：`testtimer` 能打印 `Waiting 10 seconds`，但 `Timer 1000 : param = 0`
-  一次都没有；`SDL_AddTimer` 报 `This platform doesn't support multiple timers`。
-- 根因：itimer 版靠 SIGALRM 异步推进；我们只在 `FB_PumpEvents` 里检查
-  `SDL_alarm_callback`，而 `SDL_Delay` 期间不调 `SDL_PumpEvents`。
-- **已排除**：`SDL_Delay` 切片后"卡死"的根因不是切片，而是 i386
-  `nanosleep` 恒返回 `EINVAL`（见 `OPEN-KERNEL-01`，已修复）。修好后切片
-  不再卡，`SDL_Delay` 也第一次真正在睡。
-- 下一步（按顺序）：
-  1. 先单独验 `nanosleep` 的切片行为（写一个 20 行探针，循环 50 次
-     `nanosleep(10ms)`，串口打点看是否卡）；
-  2. 卡点排除后再接 pump；或改用 `select(0,NULL,NULL,NULL,&tv)` 切片
-     （SDL 的 non-nanosleep 分支就是这么做的，我们的内核有 select）；
-  3. 复查 `SDL_SetTimerThreaded(1)` 是否被 `SDL_TimerInit` 覆盖回 0 —— 目前
-     `SDL_AddTimer` 仍报不支持多定时器，说明这个标志没生效。
+### OPEN-M2-05-03：SDL 定时回调（单定时器已通，多定时器未通）
+- 已解决：`SDL_SetTimer` 的回调现在会被调用（`ticks != 0`，testtimer 打印
+  `Timer resolution ... actual` 那行）。做法是软定时器：`HEPU_TimerPump()`
+  由 `FB_PumpEvents` 每帧 + `SDL_Delay` 的 <=10ms 切片驱动。
+- 关键坑：`SDL_SYS_TimerInit` 里**不能**调 `SDL_SetTimerThreaded(1)`。
+  threaded 模式在 `--disable-threads` 下没有 mutex，`SDL_SetTimer` 会走
+  `SDL_AddTimer` 分支，`SDL_alarm_callback` 永远为空（实测 `[TP] cb=0 iv=0`）。
+- 仍未通：`SDL_AddTimer` 报 `This platform doesn't support multiple timers`。
+  下一步：给 `--disable-threads` 下的 `SDL_CreateMutex` 提供真实实现
+  （哪怕是无锁自旋），再把 threaded 打开，走多条定时器队列。
+
+### OPEN-M2-05-04：定时回调里的 printf 没出现在串口
+- 现象：`ticks` 递增证明 `ticktock()` 被执行，但它内部的
+  `printf("Timer %d : param = %d\n", ...)` 在串口日志里没有。
+- 可能：`%d` 之前的字符串里有 `%` 之外的解析分支出错，或 fd 1 在该进程里
+  与 stdout 不一致（SDL 切 KD_GRAPHICS 后 tty 状态变化）。
+- 待查：在 `ticktock` 里改成 `write(1, "T\n", 2)` 验证 fd 是否可写。
 
 ### OPEN-KERNEL-01：i386 nanosleep 恒返回 EINVAL（已修复）
 - 根因：`int80_32.c` 的 `case 162` 直接把 i386 的 8 字节 `timespec` 交给
