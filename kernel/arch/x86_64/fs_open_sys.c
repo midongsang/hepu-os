@@ -57,6 +57,20 @@ int64_t fs_do_open_kernel(const char *kpath, int flags, int mode)
         return pfd < 0 ? -1 : pfd;
     }
 
+    /* M2-01: Linux fbdev 字符设备。不是 ext2 文件，open 只分配 fd；
+     * 真正的显存映射在 sys_mmap 里按 "/dev/fb0" 分流，几何在 ioctl。 */
+    {
+        const char *want = "/dev/fb0";
+        int same = 1;
+        for (int i = 0; want[i] || kpath[i]; i++) {
+            if (want[i] != kpath[i]) { same = 0; break; }
+        }
+        if (same) {
+            int ffd = fs_fd_alloc(kpath, 0);
+            return ffd < 0 ? -1 : ffd;
+        }
+    }
+
     /* P3-3: 先查存在性。未命中且无 O_CREAT 返回 -ENOENT(-2)，不再先分配
      * fd 再失败；O_CREAT 且文件已存在时视为成功打开已有文件，不把 create
      * 的 EEXIST 误报成 open 失败。 */

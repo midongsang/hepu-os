@@ -1824,6 +1824,65 @@ static int64_t sys_sysinfo(uint64_t out) {
 #define HEPU_TIOCGWINSZ 0x5413
 #define HEPU_FIONREAD   0x541B
 static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
+    /* M2-01: Linux fbdev ioctl。i386 的结构是 32 位布局（unsigned long 4 字节），
+     * 64 位 Linux 程序是 8 字节；按当前进程 env_type 分开填。 */
+    if (req == 0x4600 /* FBIOGET_VSCREENINFO */ || req == 0x4602 /* FBIOGET_FSCREENINFO */) {
+        extern const fb_desc_t *gfx64_fb_desc(void);
+        extern int user_process_current_env_type(void);
+        const fb_desc_t *d = gfx64_fb_desc();
+        if (!d) return HEPU_ENOSYS;
+        uint8_t buf[160];
+        for (unsigned i = 0; i < sizeof(buf); i++) buf[i] = 0;
+        if (req == 0x4600) {
+            uint32_t *v = (uint32_t *)buf;
+            v[0] = d->width; v[1] = d->height; v[2] = d->width; v[3] = d->height;
+            v[4] = 0; v[5] = 0; v[6] = d->bpp;
+            /* rgba bitfield 偏移/长度：BGRX8888 / RGB565 */
+            if (d->format == 2 /* RGB565 */) {
+                v[8] = 11; v[9] = 5;   /* red   */
+                v[10] = 5; v[11] = 6;  /* green */
+                v[12] = 0; v[13] = 5;  /* blue  */
+            } else {
+                v[8] = 16; v[9] = 8; v[10] = 8; v[11] = 8; v[12] = 0; v[13] = 8;
+            }
+            v[16] = 0;  /* nonstd */
+            v[17] = 0;  /* activate */
+            v[18] = d->height; v[19] = d->width;  /* height/width mm */
+            v[20] = 0;  /* accel_flags */
+            v[21] = 0;  /* pixclock */
+            v[27] = 0;  /* vmode */
+            v[28] = 0;  /* rotate */
+            v[29] = 0;  /* colorspace */
+            if (copy_to_user((void *)arg, buf, sizeof(buf)) != 0) return HEPU_EFAULT;
+            return 0;
+        }
+        /* fb_fix_screeninfo：i386 68 字节 / x86_64 80 字节 */
+        const char *id = "hepu-fb0";
+        for (int i = 0; id[i] && i < 16; i++) buf[i] = (uint8_t)id[i];
+        int wide = (user_process_current_env_type() != 2 /* ENV_LINUX32 */);
+        uint64_t smem = d->phys;
+        uint32_t smem_len = d->pitch * d->height;
+        if (wide) {
+            *(uint64_t *)(buf + 16) = smem;              /* smem_start */
+            *(uint32_t *)(buf + 24) = smem_len;          /* smem_len */
+            *(uint32_t *)(buf + 28) = 0;                 /* type */
+            *(uint32_t *)(buf + 32) = 0;                 /* type_aux */
+            *(uint32_t *)(buf + 36) = 2;                 /* visual TRUECOLOR */
+            *(uint32_t *)(buf + 52) = d->pitch;          /* line_length */
+            *(uint32_t *)(buf + 68) = 0;                 /* accel */
+            if (copy_to_user((void *)arg, buf, 80) != 0) return HEPU_EFAULT;
+        } else {
+            *(uint32_t *)(buf + 16) = (uint32_t)smem;    /* smem_start */
+            *(uint32_t *)(buf + 20) = smem_len;
+            *(uint32_t *)(buf + 24) = 0;
+            *(uint32_t *)(buf + 28) = 0;
+            *(uint32_t *)(buf + 32) = 2;
+            *(uint32_t *)(buf + 48) = d->pitch;          /* line_length */
+            *(uint32_t *)(buf + 60) = 0;                 /* accel */
+            if (copy_to_user((void *)arg, buf, 68) != 0) return HEPU_EFAULT;
+        }
+        return 0;
+    }
     if (req == HEPU_TIOCGWINSZ) {
         /* 终端固定 80x24；像素宽高为 0（当前没有窗口系统反馈）。 */
         unsigned short ws[4] = { 24, 80, 0, 0 };
