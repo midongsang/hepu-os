@@ -237,3 +237,8 @@ fi
 # M2-05：软定时器（帧边界 + SDL_Delay 切片驱动 SDL_SetTimer 回调）
 python3 "$ROOT/tools/patches/apply_sdl_timer_pump.py" "$BUILD"
 (cd "$BUILD" && make -j"${HEPU_SDL_JOBS:-4}") || { echo "[sdl] make failed" >&2; exit 1; }
+
+# M2-05：fb 只认 32bpp —— 让 FB_SetVideoMode 退回「硬件原 bpp + 请求尺寸」，
+# bpp 转换交给 SDL core 的 shadow surface。
+python3 "$ROOT/tools/patches/apply_sdl_fb_bpp_fallback.py" "$BUILD" || exit 1
+(cd "$BUILD" && make -j"${HEPU_SDL_JOBS:-4}") || { echo "[sdl] make failed" >&2; exit 1; }

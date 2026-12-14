@@ -21,6 +21,14 @@
 #include <stdint.h>
 #include "vga.h"
 
+/* keyboard64.c 里的 inb 是 static inline，这里自己再来一份 */
+static inline uint8_t indev_inb(uint16_t port)
+{
+    uint8_t v;
+    asm volatile("inb %1, %0" : "=a"(v) : "Nd"(port));
+    return v;
+}
+
 #define INDEV_KEY      0
 #define INDEV_MOUSE    1
 #define INDEV_COUNT    2
@@ -92,6 +100,40 @@ void inputdev64_init(void)
     g_spin = 0;
     g_inited = 1;
     vga_puts("[INDEV] /dev/input/event0(event1) + mice ready\n");
+}
+
+/* 打开输入设备时丢掉打开之前积压的事件。
+ *
+ * 应用只关心「从它打开那一刻起」的输入。没有这一步，开机阶段留在环里的
+ * 事件（boot menu 读键、驱动初始化时 i8042 输出缓冲里的残字节）会在程序
+ * 刚进事件循环时被当成真实按键。实测：graywin 收到幽灵 KEYDOWN
+ * (sym=305/288) 后立刻退出 —— 它的 case SDL_KEYDOWN 落穿到 SDL_QUIT。
+ *
+ * 注意 mice 包队列同理由调用方一并清掉。
+ */
+void inputdev64_flush_backlog(int id)
+{
+    if (id < 0 || id >= INDEV_COUNT) return;
+    uint64_t f = indev_irq_save();
+    g_dev[id].head = g_dev[id].tail;
+    g_dev[id].ph   = g_dev[id].pt;
+    indev_irq_restore(f);
+
+    /* 软件环清干净还不够：8042 输出缓冲里可能还压着一个字节，等下一次
+     * keyboard64_poll 把它读出来，就变成「刚打开设备就收到一个按键」。
+     * 实测就是这条路把 0x61/0x41 送进了 SDL 的队列。这里一并抽干，
+     * 只读键盘字节（AUX 位为 0），碰到鼠标字节就停，别抢鼠标的数据。 */
+    if (id == INDEV_KEY) {
+        int n = 0;
+        for (int i = 0; i < 32; i++) {
+            uint8_t st = indev_inb(0x64);
+            if (!(st & 0x01)) break;
+            if (st & 0x20) break;          /* AUX：鼠标的字节，留给鼠标 */
+            (void)indev_inb(0x60);
+            n++;
+        }
+        if (n) vga_printf("[INDEV] open: drained %d stale kbd byte(s)\n", n);
+    }
 }
 
 /* 路径 → 设备号。返回 -1 表示不是输入节点。 */
