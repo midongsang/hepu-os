@@ -1883,6 +1883,10 @@ static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
         }
         return 0;
     }
+    /* fbdev 模式设置/翻页：SDL fbcon 在 SETVIDEOMODE 时会尝试 PUT。
+     * 当前后端不支持改分辨率，返回 0 表示"按现状接受"，避免 SDL 直接失败。 */
+    if (req == 0x4601 /* FBIOPUT_VSCREENINFO */ || req == 0x4606 /* FBIOPAN_DISPLAY */)
+        return 0;
     if (req == HEPU_TIOCGWINSZ) {
         /* 终端固定 80x24；像素宽高为 0（当前没有窗口系统反馈）。 */
         unsigned short ws[4] = { 24, 80, 0, 0 };

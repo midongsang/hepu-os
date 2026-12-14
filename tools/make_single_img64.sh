@@ -6,6 +6,7 @@ PROJECT=$(cd "$(dirname "$0")/.." && pwd)
 # i386 运行时定位点（CI 无 root 时指向解包 sysroot）
 I386_LD=${HEPU_I386_LD:-/lib/ld-linux.so.2}
 I386_LIBC=${HEPU_I386_LIBC:-/lib/i386-linux-gnu/libc.so.6}
+I386_SDL=${HEPU_I386_SDL:-}
 # 允许门禁/并行构建覆盖输出路径，避免固定 /tmp 路径互相踩踏。
 IMG=${HEPU_IMG:-/tmp/hepu64_single.img}
 TMPDIR=${HEPU_BUILD_DIR:-/tmp/hepu64_build}
@@ -244,7 +245,7 @@ if [ -n "$LOOPDEV" ]; then
         if [ -d "$M1DIR" ]; then
             mkdir -p /tmp/hepu_root_mnt/lib
             cp "$M1DIR/libm1probe.so" /tmp/hepu_root_mnt/lib/libm1probe.so 2>/dev/null
-            for m1 in pthread_test dlopen_test tls_test sock_test proc_test fork_test hello32 raw32 fb32; do
+            for m1 in pthread_test dlopen_test tls_test sock_test proc_test fork_test hello32 raw32 fb32 sdlfb; do
                 [ -f "$M1DIR/$m1.elf" ] && cp "$M1DIR/$m1.elf" /tmp/hepu_root_mnt/bin/m1_$m1.elf 2>/dev/null
             done
             # M1 32 位 Linux ABI：i386 glibc 运行时（宿主 libc6-dev:i386 提供）
@@ -252,6 +253,10 @@ if [ -n "$LOOPDEV" ]; then
                 mkdir -p /tmp/hepu_root_mnt/lib/i386-linux-gnu
                 cp "$I386_LD" /tmp/hepu_root_mnt/lib/ld-linux.so.2 2>/dev/null
                 cp "$I386_LIBC" /tmp/hepu_root_mnt/lib/i386-linux-gnu/libc.so.6 2>/dev/null
+                [ -n "$I386_SDL" ] && [ -f "$I386_SDL" ] && cp "$I386_SDL" /tmp/hepu_root_mnt/lib/i386-linux-gnu/libSDL-1.2.so.0 2>/dev/null
+                for lib in libm.so.6 libdl.so.2 libpthread.so.0; do
+                    [ -f "$(dirname "$I386_LIBC")/$lib" ] && cp "$(dirname "$I386_LIBC")/$lib" /tmp/hepu_root_mnt/lib/i386-linux-gnu/$lib 2>/dev/null
+                done
             fi
             echo "  M1 探针已复制（pthread/dlopen/tls/sock/proc/fork）"
         fi
@@ -465,13 +470,17 @@ else
             M1DIR="$PROJECT/user/build/linux_m1"
             if [ -d "$M1DIR" ]; then
                 echo "write $M1DIR/libm1probe.so /lib/libm1probe.so" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
-                for m1 in pthread_test dlopen_test tls_test sock_test proc_test fork_test hello32 raw32 fb32; do
+                for m1 in pthread_test dlopen_test tls_test sock_test proc_test fork_test hello32 raw32 fb32 sdlfb; do
                     [ -f "$M1DIR/$m1.elf" ] && echo "write $M1DIR/$m1.elf /bin/m1_$m1.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
                 done
                 if [ -f "$I386_LD" ] && [ -f "$I386_LIBC" ]; then
                     debugfs -w $TMPDIR/rootfs.ext2 -R "mkdir /lib/i386-linux-gnu" 2>/dev/null
                     echo "write $I386_LD /lib/ld-linux.so.2" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
                     echo "write $I386_LIBC /lib/i386-linux-gnu/libc.so.6" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+                    [ -n "$I386_SDL" ] && [ -f "$I386_SDL" ] && echo "write $I386_SDL /lib/i386-linux-gnu/libSDL-1.2.so.0" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+                    for lib in libm.so.6 libdl.so.2 libpthread.so.0; do
+                        [ -f "$(dirname "$I386_LIBC")/$lib" ] && echo "write $(dirname "$I386_LIBC")/$lib /lib/i386-linux-gnu/$lib" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+                    done
                 fi
                 echo "  M1 探针已写入 ext2（pthread/dlopen/tls/sock/proc/fork）"
             fi
