@@ -319,6 +319,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-14 | **M1-32 探针落地（未过）**：装 i686 工具链，`hello32.elf` + i386 glibc 运行时进镜像；实测卡在加载器 `class=0x1 → Invalid ELF64`，需整套 IA32 兼容层（ELF32/compat 段/iret/int 0x80/32 位结构体）。 |
 | 2026-12-14 | **M1-04 未知 syscall 收口**：未知/未实现统一返 `ENOSYS` + 去重日志，不再假成功；glibc hello、六探针、`GATE64` 全过。 |
 | 2026-12-14 | **M1-02 fork 收口**：根因是 COW 后父进程 TLB 仍缓存可写映射，fork 返回后写穿共享页覆盖子进程快照；`_Fork` 的 `ret` 弹出非规范地址 → #GP。修 fork 复制后重载 CR3 + COW `invlpg`，`sys_waitpid` 改 Linux `wait(2)` 状态编码。`fork_test` UP/SMP2 PASS，六探针与 `GATE64` 全过。 |
 | 2026-12-14 | **M1 完成五个探针**：pthread/TLS/dlopen/socket/proc 全部真实 QEMU `RESULT: PASS`；socket TCP echo 的根因在探针缺回写、内核侧补内核态 tick 防护；新增最小只读 procfs（`proc64.c`）。内核补 clone3、子线程帧继承、线程退出/FS_BASE、futex 私有标志、`AT_EMPTY_PATH`、socket syscall 面。证据与限制见「2026-12-14 M1 第一轮」小节。 |

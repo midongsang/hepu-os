@@ -19,6 +19,11 @@ build_one tls_test
 build_one sock_test
 build_one proc_test
 build_one fork_test
+if gcc -m32 -O2 -fPIE -pie -o "$OUT/hello32.elf" "$SRC/hello32.c" 2>/dev/null; then
+    echo "  built hello32.elf (i386 glibc)"
+else
+    echo "  skip hello32.elf (no i686 toolchain)"
+fi
 gcc -O2 -fPIC -shared -o "$OUT/libm1probe.so" "$SRC/libm1probe.c"
 echo "built libm1probe.so"
 ls -l "$OUT"
