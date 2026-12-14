@@ -14,6 +14,14 @@ extern int c_ioctl(int fd, unsigned req, void *arg);
 extern int c_write(int fd, const void *buf, unsigned len);
 extern void *c_mmap2(void *addr, u32 len, int prot, int flags, int fd, u32 pgoff);
 extern void c_exit(int code);
+extern int c_clock_gettime(int clk, void *ts);
+void exit(int code) { c_exit(code); }
+long time(long *t) { struct { int s, ns; } ts; int r = c_clock_gettime(0, &ts); long v = r ? 0 : (long)ts.s; if (t) *t = v; return v; }
+static unsigned long g_rand = 12345;
+void srand(unsigned seed) { g_rand = seed ? seed : 1; }
+int rand(void) { g_rand = g_rand * 1103515245UL + 12345UL; return (int)((g_rand >> 16) & 0x7fff); }
+void _exit(int code) { c_exit(code); }
+int atexit(void (*f)(void)) { (void)f; return 0; }
 
 int open(const char *p, int flags, ...) { (void)flags; return c_open(p); }
 int close(int fd) { return c_close(fd); }
