@@ -1444,10 +1444,17 @@ static int64_t sys_rt_sigreturn(void) {
     return 0;
 }
 static int64_t sys_accept(int s, uint64_t addr, uint64_t addrlen) {
-    /* TODO(M1+)：Linux 阻塞 accept 还没做——在内核态 hlt 会让时钟 IRQ
-     * 在 syscall 栈上保存帧，多线程时 ut_sync_current 会按内核 RSP 认错
-     * 线程。当前返回 EAGAIN，由调用方轮询（探针用 sched_yield 轮询）。 */
-    return socket64_accept((int)s, (void *)(uintptr_t)addr, (int *)(uintptr_t)addrlen);
+    /* M1-05：阻塞 accept。不能在内核态 sti;hlt——时钟 IRQ 会在 syscall 栈上
+     * 存帧，多线程时 ut_sync_current 按内核 RSP 认错线程（M1-01 的问题）。
+     * 这里改用协作式让出：没有待接受连接就把当前线程切走，等对端 connect
+     * 或同进程其他线程跑起来后再重试。socket64 侧仍是单机 loopback 队列。 */
+    extern void process64_yield(void);
+    for (;;) {
+        int64_t r = socket64_accept((int)s, (void *)(uintptr_t)addr,
+                                    (int *)(uintptr_t)addrlen);
+        if (r != -11 /* EAGAIN */) return r;
+        process64_yield();
+    }
 }
 static int64_t sys_bind(int s, uint64_t addr, int addrlen) {
     return socket64_bind((int)s, (const void *)(uintptr_t)addr, (int)addrlen);
