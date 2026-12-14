@@ -8,6 +8,7 @@
 | SDL 启用 timers（`--enable-timers`） | ✅ | `SDL_Init(SDL_INIT_TIMER)` 不再失败 |
 | `SDL_GetTicks` 走 `clock_gettime(CLOCK_MONOTONIC)` | ✅ | 内核 `i386_clock_gettime` 按 32 位 timespec 写入 |
 | **启动桩传 argc/argv** | ✅ 本轮关键修复 | 见下 |
+| **i386 `nanosleep` 恒返回 EINVAL** | ✅ 本轮修复 | 之前所有延时变忙等，见 `serial_nanosleep.txt` |
 | SDL 自带 `test/testtimer.c` 运行 | ✅ 不再崩 | 串口打出 `Waiting 10 seconds` |
 | `SDL_SetTimer` 回调真正被调用 | ❌ | 串口没有 `Timer 1000 : param = 0` |
 | `SDL_AddTimer` 多定时器 | ❌ | `This platform doesn't support multiple timers` |
@@ -46,6 +47,30 @@ Could not create timer 1: This platform doesn't support multiple timers
 ...
 Waiting 10 seconds
 ```
+
+## 本轮第二个关键修复：i386 nanosleep 恒 EINVAL
+
+`int80_32.c` 的 `case 162` 把 i386 的 `nanosleep` 直接转给 64 位的
+`sys_clock_nanosleep`，后者按 16 字节读 timespec（两个 uint64），而 i386 传的
+是 8 字节（4+4）：`ts[0]` 变成 `sec | (nsec<<32)` 的巨大值，`ts[1]` 从栈上多读
+8 字节垃圾，几乎必然 `>= 1e9` → 恒返回 `EINVAL(-22)`。
+
+修前探针（`serial_nanosleep.txt` 对照）：
+
+```
+[NS] i=0 r=-22
+[NS] done delta=5 ms        # 50 次 10ms 睡眠总共 5ms
+```
+
+修后：
+
+```
+[NS] i=0 r=0
+[NS] done delta=507 ms      # 真睡满
+```
+
+这是"系统卡"的一条硬根因：用户态任何 `usleep/nanosleep/SDL_Delay` 以前都是
+忙等，CPU 打满、桌面掉帧。
 
 ## 仍未通：回调不触发
 
