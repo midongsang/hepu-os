@@ -124,6 +124,42 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 ---
 
+### 2026-12-14 R1 细化：从 SDL 首帧到 CS 1.6 的依赖顺序
+
+> 排序原则只有一条：**按“解锁下一个真实程序”排，不按子系统清单排**。同一子系统内不可交换；
+> 不同子系统（图形 / 音频）可以穿插。每项的验收都必须是真实 QEMU 或真机证据，不接受宿主代跑、
+> 不接受桩库冒充能力。
+
+| 顺序 | 任务 | 为什么必须在这一位 | 完成标志 | 量级 |
+|---|---|---|---|---|
+| **1** | `M2-03` 运行时改模式：`FBIOPUT_VSCREENINFO` 接 `gfx64_dispi_try_mode()`，成功后更新 `gfx_width/height/pitch` 与 `gfx64_fb_desc()`；进程退出切回桌面原模式；无 dispi 时退“居中 + 黑边” | 全屏是后面每个程序的默认形态。现在 SDL 只能把 640×480 贴在 1024×768 左上角，任何验收都得先绕过这个缺陷 | 探针 640×480 占满全屏、无黑边；退出后桌面自动恢复 1024×768 且无残影 | S/M |
+| **2** | `M2-04` 输入设备节点：`/dev/input/event0/1`（键盘/鼠标，复用 `kernel/drivers/input.c` 已有队列）+ 兼容 `/dev/input/mice` 三字节包 + `EVIOCG*` 最小 ioctl + tty 键盘 `read` | 没有输入，窗口和游戏只能看不能玩；SDL 的 fbcon 鼠标路径已在，只差设备节点这一层 | SDL 探针打出 `KEYDOWN`/`MOUSEMOTION`；mice 包与 evdev 事件同源、坐标一致 | M |
+| **3** | `M2-05` SDL 1.2 完整后端（重开 timers；threads 保持关；音频先占位）+ 跑一个**现成**的 SDL 1.2 游戏 | 首帧是自绘探针，只有跑别人写的程序才算兼容层可用；这一步会暴露事件循环、定时器、退出路径的问题 | 现成 SDL 1.2 游戏全屏可玩 5 分钟不崩、能正常退出回桌面 | S/M |
+| **4** | `M2-06` 软件 OpenGL 1.x：Mesa 老版本 swrast/softpipe 静态化，先 OSMesa 后 GLX | CS 1.6 只走 OpenGL，GL 是 M5 的硬前置；它同时压测 pthread/futex/dlopen/TLS，等于把 M1 再验一遍 | 三角形 30fps + 一个 GL demo 全屏；`glxinfo` 在 X 下通过 | L/XL |
+| **5** | `M2-07` VT/tty 语义 + **真 Xorg**（`xf86-video-fbdev` + `evdev`） | Steam 是 X11 客户端，自研窗口系统接不进去；跑真 Xorg 比自己写一个 X server 便宜一个量级，且不是“绕过” | 真 Xorg 起在 fbdev 上，`xeyes`/`xclock` 可交互，键鼠可用 | XL |
+| **6** | `M2-08` GLX 接 Xorg（Mesa GLX，关 DRI，纯软件） | 把第 4 步的 GL 从 OSMesa 提升到 X 客户端能用的形态；CS 的 GL 初始化走这里 | `glxgears` 在 Xorg 里 30fps+ | L |
+| **7** | `M3-01` 音频：ALSA lib 静态链 + QEMU AC97/HDA 后端 | 没声音不影响“能玩”，所以排在图形后；与图形无依赖，可随时穿插 | SDL 播放 wav 出声 | M |
+| **8** | `M3-02` 网络收尾：DNS/时间/证书补齐，用户态 `libssl` 路径打通 | Steam 登录要 HTTPS + DNS + 正确墙钟；内核 TLS1.2 已有，但 Steam 用的是用户态 OpenSSL | 32 位 `curl` 拉到 https 页面 | M |
+| **9** | `M5-01` Steam 运行时依赖清单：32 位 glibc 2.17+、`libstdc++`、GTK2、NSS、`libGL`、X11 扩展 | 到这一步才谈得上 Steam。提前做只会在缺 X/GL 的环境里空转 | `steam.sh` 能起到登录界面 | XL |
+| **10** | `M5-02` Steam 登录 + CS 1.6 进服务器 | 最终验收 | 联机打完一局 | L |
+
+**不占当前带宽的项**
+
+- `M0` 真机/KVM 10 次基线：本机无 `/dev/kvm`、CPU 无 `vmx/svm`，等真机，不阻塞 R1。
+- `R0` 的 `0.69.3` tag/Release：等真机复测，不阻塞 R1。
+- 桌面打磨（拖动帧时间、脏区边带、壁纸逐像素缩放）：R4，明确不插队。
+
+**风险与改道判据**
+
+- 最大风险在 **M2-07 真 Xorg**：VT ioctl、输入注入、`/dev/tty` 语义任一处卡住都可能拖两周以上。
+  若超过两周没有可用 X 会话，改道路线必须重新跟用户确认（例如先做 X 客户端最小子集），
+  **不允许**悄悄退回“用宿主 X 显示”。
+- `M2-06` 刻意选老版本 Mesa：新版本拖 llvmpipe/LLVM/多线程，成本翻倍；这是按需降级，不是绕过内核 ABI。
+
+**量级口径**：单人、每天有效 4–6 小时，`M` ≈ 3–5 天，`L` ≈ 1–2 周，`XL` ≈ 2–4 周。到 CS 1.6 联机的总预估落在 **8–12 周**，其中 `M2-06` + `M2-07` 占一半以上，也是唯一可能推翻预估的两项。
+
+---
+
 ## P0 阻塞（不做就无法交付）
 
 > 2026-12-13 重排：P0 编号保留；当前短期发布收尾见 R0。
@@ -320,6 +356,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 | 日期 | 变更 |
 |------|------|
 | 2026-12-14 | **M2-02 SDL 1.2 起步（未过）**：i386 SDL 1.2 动态库因 X11/音频依赖版本记录在本内核 ld.so 上失败；静态链 `libSDL.a` 可加载，但 `SDL_VideoInit("fbcon")` 在驱动初始化前 `rip=0` 崩溃。探针 `user/apps/linux_m1/sdlfb.c` 与打包脚本保留，下一步裁后端或补桩库。 |
+| 2026-12-14 | **R1/M2 依赖顺序细化**：按“解锁下一个真实程序”排出 10 步（改模式 → 输入 → SDL 完整后端 → 软件 GL → 真 Xorg → GLX → 音频 → 网络 → Steam 依赖 → CS 1.6），标注不可交换顺序、可并行项、改道判据（真 Xorg 两周未通必须重新确认），总预估 8–12 周。 |
 | 2026-12-14 | **M2-02 SDL 1.2 fbcon 首帧打通**：源码重编 fbcon-only 静态 `libSDL.a`，探针改用 `rawlibc.c` + `fb32_sys.S` 裸 `int 0x80`（不依赖 glibc）；`SDL_VideoInit("fbcon")` / `SDL_SetVideoMode(640,480,32)` / `SDL_FillRect` + `SDL_Flip` 在真实 QEMU 出 640×480 橙色帧。根因是 `fb_fix_screeninfo.line_length` 的 i386 偏移 44 / x86_64 偏移 48 被内核写成 52，SDL 读到 `pitch=0` 只写左上角一像素；同时写 44/48 后整帧落屏。证据 `docs/status/evidence-m2-02-sdlfb/`。 |
 | 2026-12-14 | **M2-01 Linux fbdev `/dev/fb0` 打通**：32 位 raw 程序直接走 Linux ABI——`open("/dev/fb0")` → `FBIOGET_VSCREENINFO(0x4600)`/`FBIOGET_FSCREENINFO(0x4602)` → `mmap2(MAP_SHARED)` 映射 LFB → 写像素。QEMU 实测返回 `1024x768 bpp=32 pitch=0x1000 smem=0xfd000000`，`mmap=0x64000000`；screendump 采样上半屏 `(255,0,0)`、下半屏 `(0,255,0)`。mmap 时取前台所有权，内核合成器停止提交。证据 `docs/status/evidence-m2-01-fbdev/`。 |
 | 2026-12-14 | **M1-05 阻塞 accept + 32 位号表补齐**：`accept` 改为协作式阻塞（无连接时让出线程，不 `sti;hlt`），socket 探针 SMP2 `unix=PASS tcp=PASS`；i386 `ugetrlimit/clock_gettime/clock_gettime64/getrandom` 映射，`hello32` 复测仍 PASS，仅剩 `statx` 走 ENOSYS 回退。M1 门槛（32 位动态 hello + pthread + dlopen + socket）全部达成。 |
