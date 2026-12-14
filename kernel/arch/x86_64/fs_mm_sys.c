@@ -201,6 +201,22 @@ int mm64_user_range_mapped(uint64_t addr, uint64_t len)
     /* 默认 NX=1 (不可执行); PROT_EXEC 时清 NX */
     pte_flags |= (1ULL << 63);
     if (prot & 4) pte_flags &= ~(1ULL << 63);  /* PROT_EXEC */
+    /* 大文件先整段连续读入物理页，避免逐页 1KB PIO。 */
+    uint8_t *bulk = 0; uint64_t bulk_phys = 0; uint64_t bulk_pages = 0;
+    if (file_backed && file_size > 65536) {
+        extern int ext2_64_read_contig(const char *path, uint32_t offset,
+                                       uint32_t size, uint8_t *buffer);
+        uint64_t need = (file_size + 4095) / 4096;
+        uint64_t ph = pmm64_alloc_pages((size_t)need);
+        if (ph) {
+            uint8_t *kv = (uint8_t *)vmm64_phys_to_virt(ph);
+            if (ext2_64_read_contig(fpath, 0, file_size, kv) == (int)file_size) {
+                bulk = kv; bulk_phys = ph; bulk_pages = need;
+            } else {
+                for (uint64_t i = 0; i < need; i++) pmm64_free_page(ph + i * 4096);
+            }
+        }
+    }
     uint64_t mapped = aligned;
     for (uint64_t v = aligned; v < end; v += 4096) {
         uint64_t phys = pmm64_alloc_page();
@@ -220,7 +236,9 @@ int mm64_user_range_mapped(uint64_t addr, uint64_t len)
                 uint32_t want = 4096;
                 if ((uint64_t)file_off + want > file_size)
                     want = (uint32_t)(file_size - (uint64_t)file_off);
-                if (ext2_64_read_file_offset(fpath, kvirt, want,
+                if (bulk) {
+                    memcpy(kvirt, bulk + file_off, want);
+                } else if (ext2_64_read_file_offset(fpath, kvirt, want,
                                              (uint32_t)file_off) < 0) {
                     pmm64_free_page(phys);
                     goto fail;
@@ -236,6 +254,9 @@ int mm64_user_range_mapped(uint64_t addr, uint64_t len)
     /* arena 只向前推进：显式映射落在 arena 上方时，后续匿名映射从其后开始，
      * 避免与已显式映射的区间相撞；显式低地址映射不得把 arena 拉回代码区。
      * 显式映射越过 arena 上界时，直接把 arena 标记为耗尽（保守但确定）。 */
+    if (bulk) {
+        for (uint64_t i = 0; i < bulk_pages; i++) pmm64_free_page(bulk_phys + i * 4096);
+    }
     if (!addr) {
         mmap_heap = end;
     } else if (end > mmap_heap) {
@@ -244,6 +265,9 @@ int mm64_user_range_mapped(uint64_t addr, uint64_t len)
     return (int64_t)aligned;
 
 fail:
+    if (bulk) {
+        for (uint64_t i = 0; i < bulk_pages; i++) pmm64_free_page(bulk_phys + i * 4096);
+    }
     /* 部分失败时回收已映射页，避免"返回成功但只映射了一半" */
     {
         extern void vmm64_unmap_page(uint64_t pml4, uint64_t virt);

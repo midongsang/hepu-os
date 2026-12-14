@@ -91,6 +91,9 @@ C_SOURCES = \
     $(ARCH_DIR)/bootopts64.c \
     $(ARCH_DIR)/user_process.c \
     $(ARCH_DIR)/uproc_loader64.c \
+    $(ARCH_DIR)/uproc_loader32.c \
+    $(ARCH_DIR)/elf32.c \
+    $(ARCH_DIR)/int80_32.c \
     $(ARCH_DIR)/uthread64.c \
     $(ARCH_DIR)/user_aspace64.c \
     $(ARCH_DIR)/user_lib.c \
@@ -169,6 +172,7 @@ C_SOURCES = \
     $(ARCH_DIR)/partition64.c \
     $(ARCH_DIR)/user_access64.c \
     $(ARCH_DIR)/user_stack64.c \
+    $(ARCH_DIR)/user_stack32.c \
     $(ARCH_DIR)/pit64.c \
     $(ARCH_DIR)/apic64.c \
     $(ARCH_DIR)/x86_64.c \

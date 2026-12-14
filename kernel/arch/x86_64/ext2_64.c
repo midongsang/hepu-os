@@ -896,6 +896,71 @@ int ext2_64_read_file_offset_inner(const char *path, uint8_t *buffer, uint32_t m
     return buf_offset;
 }
 
+/* IA32 兼容层加速：大文件（libc.so.6）在镜像里通常是连续的。
+ * 逐 1KB 块走 IDE PIO 在 TCG 下要几分钟；这里先验证物理块连续，
+ * 再用 storage_hal_raw_read 一次读最多 255 个扇区。 */
+static int ext2_64_bmap(ext2_inode_t *inode, uint32_t idx, uint32_t *out)
+{
+    uint32_t ppb = ext2_block_size / 4;
+    if (idx < 12) { *out = inode->i_block[idx]; return 0; }
+    idx -= 12;
+    if (idx < ppb) {
+        uint32_t ind = inode->i_block[12];
+        if (!ind) { *out = 0; return 0; }
+        uint8_t ibuf[EXT2_MAX_BLOCK_SIZE];
+        if (ext2_read_block(ind, ibuf) != 0) return -1;
+        *out = ((uint32_t *)ibuf)[idx]; return 0;
+    }
+    idx -= ppb;
+    if (idx < ppb * ppb) {
+        uint32_t dind = inode->i_block[13];
+        if (!dind) { *out = 0; return 0; }
+        uint8_t dbuf[EXT2_MAX_BLOCK_SIZE];
+        if (ext2_read_block(dind, dbuf) != 0) return -1;
+        uint32_t ind = ((uint32_t *)dbuf)[idx / ppb];
+        if (!ind) { *out = 0; return 0; }
+        uint8_t ibuf[EXT2_MAX_BLOCK_SIZE];
+        if (ext2_read_block(ind, ibuf) != 0) return -1;
+        *out = ((uint32_t *)ibuf)[idx % ppb]; return 0;
+    }
+    return -1;
+}
+
+int ext2_64_read_contig(const char *path, uint32_t offset, uint32_t size, uint8_t *buffer)
+{
+    if (!ext2_mounted || !buffer || size == 0) return -1;
+    const char *rpath = ext2_64_resolve_path(path);
+    uint32_t ino;
+    if (ext2_lookup(rpath, &ino) != 0) return -1;
+    ext2_inode_t inode;
+    if (ext2_read_inode(ino, &inode) != 0) return -1;
+    if (offset >= inode.i_size) return 0;
+    uint32_t avail = inode.i_size - offset;
+    if (size > avail) size = avail;
+
+    uint32_t start_block = offset / ext2_block_size;
+    uint32_t end_block = (offset + size + ext2_block_size - 1) / ext2_block_size;
+    uint32_t first = 0, prev = 0;
+    for (uint32_t b = start_block; b < end_block; b++) {
+        uint32_t cur = 0;
+        if (ext2_64_bmap(&inode, b, &cur) != 0) return -1;
+        if (!cur) return -1;                 /* 空洞：交回慢路径 */
+        if (b == start_block) first = cur;
+        else if (cur != prev + 1) return -1; /* 不连续 */
+        prev = cur;
+    }
+
+    uint32_t lba = first * (ext2_block_size / 512) + (offset % ext2_block_size) / 512;
+    uint32_t sectors = (size + (offset % 512) + 511) / 512;
+    uint8_t *p = buffer;
+    while (sectors) {
+        uint8_t n = sectors > 255 ? 255 : (uint8_t)sectors;
+        if (storage_hal_raw_read(lba, n, p) != 0) return -1;
+        p += n * 512; lba += n; sectors -= n;
+    }
+    return (int)size;
+}
+
 /* SB-14: ext2_64_read_file_offset 事务级持锁（位图/目录项的「读-改-写」不能跨锁交错） */
 int ext2_64_read_file_offset(const char *path, uint8_t *buffer, uint32_t max_size, uint32_t offset)
 {

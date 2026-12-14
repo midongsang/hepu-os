@@ -32,7 +32,8 @@
  * env_type 按**进程**判定，不是全局开关 —— 全局开关会让原生程序被兼容层
  * 的号表翻译，原生 read(2) 会被当成 Linux open(2)。 */
 #define ENV_NATIVE       0   /* Hepu 原生 ABI */
-#define ENV_LINUX_COMPAT 1   /* Linux/GNU ABI 兼容层 */
+#define ENV_LINUX_COMPAT 1   /* Linux/GNU ABI 兼容层（ELF64） */
+#define ENV_LINUX32      2   /* Linux i386 ABI 兼容层（ELF32 + int 0x80） */
 
 /* ELF64头 */
 typedef struct {

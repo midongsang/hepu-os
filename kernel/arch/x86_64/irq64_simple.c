@@ -203,6 +203,13 @@ void irq64_init(void)
     idt64_set_gate(0x50, (uint64_t)irq_entry_80, 0x08, 0x8E, 0);
     vga_puts("[IRQ64] IPI vector 0x50 set\n");
 
+    /* M1-06: i386 Linux int 0x80。DPL=3 才允许 CPL3 的 int 指令进来；
+     * 0xEE = P|DPL3|32-bit trap gate。入口在 user_switch.S 里负责把
+     * 20 字节 compat 帧扩成 40 字节 iret 帧。 */
+    extern void int80_entry(void);
+    idt64_set_gate(0x80, (uint64_t)int80_entry, 0x08, 0xEE, 0);
+    vga_puts("[IRQ64] int 0x80 i386 gate set\n");
+
     /* 设置APIC spurious中断向量(0xFF)和错误向量(0xFE) */
     idt64_set_gate(0xFE, (uint64_t)irq_entry_47, 0x08, 0x8E, 0);
     idt64_set_gate(0xFF, (uint64_t)irq_entry_spurious, 0x08, 0x8E, 0);

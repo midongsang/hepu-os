@@ -53,7 +53,7 @@ typedef struct {
  * V0.58.5 / SB-18: 原来只有 7 项、一份全局 TSS。AP 一旦跑用户态进程,
  * 它的用户态中断会用 tss.rsp0 切栈 —— 而那是 BSP 的栈, 两核写同一份就踩栈。
  * 现在给每个核一个 64 位 TSS 描述符(占 2 个槽), 索引从 5 开始:
- *   核 i 的 TSS 选择子 = 0x28 + i*16
+ *   核 i 的 TSS 选择子 = 0x38 + i*16
  * 布局: [0]null [1]code [2]data [3]user_data [4]user_code [5..] TSS*MAX_CPUS */
 #define GDT_ENTRIES (5 + MAX_CPUS * 2)
 
@@ -76,7 +76,7 @@ static uint8_t per_cpu_kstack[MAX_CPUS][PER_CPU_KSTACK_SIZE] __attribute__((alig
 uint16_t gdt64_tss_selector_for_cpu(int cpu)
 {
     if (cpu < 0 || cpu >= MAX_CPUS) cpu = 0;
-    return (uint16_t)(0x28 + cpu * 16);
+    return (uint16_t)(0x38 + cpu * 16);
 }
 
 /* 本核内核栈顶(供 AP 初始化填 rsp0 用) */
@@ -288,7 +288,7 @@ void tss64_init(void)
         /* 写 GDT 描述符: 核 cpu 占 gdt64[5 + cpu*2] 与 [6 + cpu*2] */
         uint64_t tss_base = (uint64_t)tss;
         uint32_t tss_limit = 103;
-        int slot = 5 + cpu * 2;
+        int slot = 7 + cpu * 2;
 
         kernel_gdt64[slot] =
               (tss_base & 0xFFFFFF) << 16       /* base[23:0] */
@@ -305,6 +305,6 @@ void tss64_init(void)
     vga_puts(" cores)\n");
 
     /* 加载本核(=核0)的 TSS */
-    __asm__ volatile("ltr %%ax" : : "a"((uint16_t)0x28));
-    vga_puts("[OK] TSS loaded (0x28)\n");
+    __asm__ volatile("ltr %%ax" : : "a"((uint16_t)0x38));
+    vga_puts("[OK] TSS loaded (0x38)\n");
 }

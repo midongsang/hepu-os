@@ -54,6 +54,13 @@ int uproc64_load_image(const char *path, int argc, const char *const argv[],
         vga_puts("[USER64] exec ERROR: Cannot read file\n");
         return HEPU_E_NOENT;
     }
+    /* M1-06: 先按 e_ident 分流。ELF64 路径在下面继续；ELFCLASS32 交给
+     * 平行实现，避免在 64 位解析器里混用两套 ELF 头布局。 */
+    if (elf_hdr[0] == 0x7F && elf_hdr[1] == 'E' &&
+        elf_hdr[2] == 'L' && elf_hdr[3] == 'F' &&
+        elf_hdr[4] == 1 && elf_hdr[5] == 1) {
+        return uproc64_load_image32(path, img);
+    }
     /* 取文件真实大小（stat 拿不到就退回一个保守上限） */
     uint32_t file_size_hint = 0;
     {
