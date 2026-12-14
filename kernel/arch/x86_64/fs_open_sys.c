@@ -27,6 +27,7 @@
 #include <stddef.h>
 #include "fs_sys.h"
 #include "vfs64.h"
+#include "proc64.h"
 
 /* 与 syscall64_full.c 同一定义（不另起一套） */
 #define FS_MAX_FILES   16   /* 与 syscall64_full.c 的 MAX_FILES 一致 */
@@ -49,6 +50,13 @@ int64_t fs_do_open(const char *path, int flags, int mode)
 
     char kpath[256];
     if (copy_user_path(kpath, sizeof(kpath), path) < 0) return -1;
+
+    /* M1-03: 最小 procfs。伪文件不落在 ext2 上，直接分配 fd，
+     * 内容由 sys_read 里的 proc64_read 按 offset 生成。 */
+    if (proc64_id(kpath) > 0) {
+        int pfd = fs_fd_alloc(kpath, 0);
+        return pfd < 0 ? -1 : pfd;
+    }
 
     /* P3-3: 先查存在性。未命中且无 O_CREAT 返回 -ENOENT(-2)，不再先分配
      * fd 再失败；O_CREAT 且文件已存在时视为成功打开已有文件，不把 create

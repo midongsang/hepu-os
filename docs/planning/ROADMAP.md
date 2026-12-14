@@ -56,8 +56,8 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 | `pthread` | ✅ PASS | `counter=8000 tls=ok threads=4` ×4 线程 join 后 TLS 干净 |
 | `tls` | ✅ PASS | `main=99 threads=3`，`__thread` 4KB 数组线程间不串 |
 | `dlopen` | ✅ PASS | `so=/lib/libm1probe.so calls=2`，`dlsym` 函数/全局 + `dlclose` 后不再引用 |
-| `socket` | ⚠️ 部分 | AF_UNIX `socketpair` PASS；TCP bind/listen/connect/accept 通，echo 未回（见 `OPEN_BUGS` M1-01） |
-| `/proc` | ❌ FAIL | `cpuinfo`/`self/maps`/`self/stat`/`uptime` 四项全缺，procfs 未建（M1-03） |
+| `socket` | ✅ PASS | AF_UNIX `socketpair` + TCP 127.0.0.1 `bind(0)/listen/connect/accept/echo` 全过 |
+| `/proc` | ✅ PASS | `cpuinfo`/`self/maps`/`self/stat`/`uptime` 四项可读（最小只读 procfs） |
 
 本轮内核修复（均可复现验证）：
 
@@ -77,7 +77,19 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 - **socket syscall 面**：`getsockname/getpeername/getsockopt` 未映射，`write/read/close`
   对 socket fd 不合法，`bind(port=0)` 记录 0 端口；均已补齐。
 
-已知未过：fork 出的子进程 `vector=0xD`（#GP）、阻塞 `accept` 未做、procfs 未建。
+第二轮补齐：
+
+- **socket echo**：根因在探针——服务线程读完 `ping` 后没有回写（诊断打印删改时把 echo `write` 丢掉），
+  内核收发链路本身正常。补回 echo 后 TCP `unix=PASS tcp=PASS`。
+- **内核态 tick**：`uthread_timer_tick` 现在检测 IRQ 帧 `cs` 的 CPL，内核态（syscall/hlt 中）
+  一律不换线程——内核态的 RIP/RSP 存进线程槽后再 `ut_restore` 会 sysret 到内核地址，
+  且按内核栈 RSP 做"最近距离"匹配必然认错线程。
+- **最小 procfs**：新增 `proc64.c`（`proc64_id`/`proc64_read`），`fs_do_open` 对四个伪文件
+  直接分配 fd，`sys_read` 按 offset 生成内容；不改 ext2，不做 `/proc/<pid>/` 和目录枚举。
+  `/proc/self/stat` 需要进程名，`user_process_current_pid` 改为走按核槽位并新增
+  `user_process_current_name()`（旧实现读全局 `current_user_proc`，多核下会指到别的进程）。
+
+已知未过：fork 出的子进程 `vector=0xD`（#GP）、阻塞 `accept` 未做、`/proc` 只有四个只读文件。
 
 ### M0–M6 门槛
 
@@ -290,7 +302,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 | 日期 | 变更 |
 |------|------|
-| 2026-12-14 | **M1 第一轮**：pthread/TLS/dlopen 三个动态 ELF 探针真实 QEMU PASS；socket AF_UNIX PASS、TCP echo 未回；`/proc` 四项 FAIL。内核补 clone3、子线程帧继承、线程退出/FS_BASE、futex 私有标志、`AT_EMPTY_PATH`、socket syscall 面。证据与限制见「2026-12-14 M1 第一轮」小节。 |
+| 2026-12-14 | **M1 完成五个探针**：pthread/TLS/dlopen/socket/proc 全部真实 QEMU `RESULT: PASS`；socket TCP echo 的根因在探针缺回写、内核侧补内核态 tick 防护；新增最小只读 procfs（`proc64.c`）。内核补 clone3、子线程帧继承、线程退出/FS_BASE、futex 私有标志、`AT_EMPTY_PATH`、socket syscall 面。证据与限制见「2026-12-14 M1 第一轮」小节。 |
 | 2026-11-18 | **对齐 0.62.0 实况（A 段事实修正）**：front matter sys_version 0.58.0→0.62.0、updated→2026-11-18；P0-1 安装器标 QEMU 端到端闭环（0.60.7 OPEN-04，`NONBLACK=2073597`），真机双盘仍待验；P0-2 SEC-04 拆分——能力对象模型 + 拒绝审计环已建（`capability.c`/`capability64.c`，`bb5565b`/`95eed32`），uid/凭据主体绑定、per-process 凭据继承、高危闸改走 capability check 仍待解决；SEC-05 readdir 16KB 静态表已撤（0.60.7），残留全局锁串行；P0-3 补 0.60.7 驱动四域（xHCI/AHCI/E1000/HPET）实测闭环；P1-1 桩行号更新到 `syscall64_full.c:1255-1263` 并补 pselect6；P3-2 天气取数打通（BUG-59 `308e72b`）仍无 TLS；P2-7 Notes/Editor 部分落地；里程碑索引新增「多架构移植」小节（arch_port + ARM64 M0–M1d）。逐条依据见 `ROADMAP_AUDIT_2026-11-18.md`。 |
 | 2026-11-18 | **B 段：epoll/eventfd2/pselect6 桩改 v1 真实现**：`epoll_create/ctl/wait`、`eventfd2`、`pselect6` 由静默 `return 0` 改为最小 LT 实现（`epoll64.c`/`epoll64.h`，薄壳 `syscall64_full.c:1280-1296`，注册表在 `wrap_close` 回收）；探针 `user/apps/epolltest.c` 真实 QEMU 串口 23 项断言 `[EPOLL] RESULT: PASS`（create fd、pipe ADD/DEL、超时 0、就绪 1、EPOLLIN、eventfd 读写计数/读空 EAGAIN、pselect 位图）。v1 限制：仅 LT，EPOLLET→EINVAL，EFD_SEMAPHORE→EINVAL，EPOLLOUT 未分类，eventfd 读空 EAGAIN 不阻塞，pselect 仅读位图，注册表未按进程隔离；语义与接入点见 `specs/SYSCALL_ABI.md` 末尾手写小节。动态 glibchello 在 HEAD 基线与本内核上均复现 vector=0x8 PANIC（rip=0x1001C5），属既有 dyn 兼容问题、非本次改动引入；32 位 `regress32.sh` 在当前 HEAD 基线即链接失败（`hpdesk.c` 引用 `auth64_user_name/auth64_current_role/rtc64_get_timestamp`，定义方 `arch/x86_64/auth64.c`/`rtc64.c` 被 32 位 filter-out，引入提交 `3f0edb1`）；已 stash 本次改动复测基线同样失败，非 epoll 改动引入，属 32 位/桌面负责人待修。 |
 | 2026-11-11 | **跨文档对齐 OPEN_BUGS 台账**：P0-2 去掉"阶段 1+2 全部完成"口径，隔离主路径（SEC-01）标已完成并附 `Makefile:205`/`user_aspace64.c:76-77` 证据；fork/clone 地址空间复制/COW 降级为 SEC-02 部分（`vmm64.c:432-457`、`syscall64_full.c:931`）；补列 SEC-04/05/07/18 待解决项。P0-3：sendkey 标 QEMU 端到端已验证（PS/2 + USB HID 两链路），真机待验；控制器口径更正为先探 UHCI、无则 EHCI/XHCI 回退；USB 写路径待真机。里程碑索引：fork COW 改部分、epoll/eventfd2 标桩、PT_INTERP 改"解释器已落地"。 |
