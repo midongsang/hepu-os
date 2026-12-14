@@ -35,6 +35,14 @@ static int keyboard_buffer_head = 0;
 static int keyboard_buffer_tail = 0;
 static spinlock_t g_kbd_lock;
 
+/* M2-04b: 给 Linux tty 语义用的原始扫描码环。
+ * SDL 1.2 fbcon 的键盘不是 evdev，而是把 /dev/tty0 设成 K_MEDIUMRAW 后
+ * 直接读 set-1 扫描码（断码位 0x80）。这里保留字节原样，包括 E0 前缀。 */
+#define KBD_RAW_SIZE 256
+static uint8_t kbd_raw[KBD_RAW_SIZE];
+static int kbd_raw_head = 0;   /* 写 */
+static int kbd_raw_tail = 0;   /* 读 */
+
 /* 键盘状态 */
 static int shift_pressed = 0;
 static int caps_lock = 0;
@@ -181,6 +189,12 @@ static void keyboard64_handle_scancode(uint8_t scancode)
     /* M2-04: 先把原始扫描码镜像给 /dev/input/event0。必须放在所有 early
      * return 之前 —— 否则 shift/ctrl/方向键这些在下面被 return 掉的键，
      * Linux 程序永远收不到。pending_e0 表示上一字节是 E0 前缀。 */
+    /* M2-04b: 同一字节也进 tty 原始环。调用方已持 g_kbd_lock，这里只搬内存。 */
+    {
+        int nx = (kbd_raw_head + 1) % KBD_RAW_SIZE;
+        if (nx != kbd_raw_tail) { kbd_raw[kbd_raw_head] = scancode; kbd_raw_head = nx; }
+    }
+
     { extern void inputdev64_key_scancode(uint8_t sc, int e0);
       inputdev64_key_scancode(scancode, pending_e0); }
 
@@ -287,6 +301,29 @@ static void keyboard64_handle_scancode(uint8_t scancode)
         keyboard_buffer[keyboard_buffer_head] = scancode;
         keyboard_buffer_head = (keyboard_buffer_head + 1) % KEYBOARD_BUFFER_SIZE;
     }
+}
+
+/* M2-04b: tty 原始扫描码接口。read 语义模仿 K_MEDIUMRAW 终端：
+ * 有多少搬多少，空了返回 0；阻塞由调用方决定。 */
+int keyboard64_raw_read(char *buf, int count)
+{
+    if (!buf || count <= 0) return 0;
+    uint64_t flags = spinlock_lock_irqsave(&g_kbd_lock);
+    int n = 0;
+    while (n < count && kbd_raw_tail != kbd_raw_head) {
+        buf[n++] = (char)kbd_raw[kbd_raw_tail];
+        kbd_raw_tail = (kbd_raw_tail + 1) % KBD_RAW_SIZE;
+    }
+    spinlock_unlock_irqrestore(&g_kbd_lock, flags);
+    return n;
+}
+
+int keyboard64_raw_pending(void)
+{
+    uint64_t flags = spinlock_lock_irqsave(&g_kbd_lock);
+    int n = (kbd_raw_head - kbd_raw_tail + KBD_RAW_SIZE) % KBD_RAW_SIZE;
+    spinlock_unlock_irqrestore(&g_kbd_lock, flags);
+    return n;
 }
 
 /* 检查是否有字符可用 */

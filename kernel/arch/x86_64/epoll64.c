@@ -104,6 +104,32 @@ static uint32_t fd_readable_events(int tgt_fd)
     if (fi.is_pipe) {
         return syscall_pipe_bytes(fi.pipe_buf) > 0 ? EPOLLIN : 0;
     }
+    /* M2-04b: tty 原始扫描码（SDL fbcon 的键盘通道）。 */
+    {
+        const char *p = fi.path;
+        int is_tty = (p[0]=='/' && p[1]=='d' && p[2]=='e' && p[3]=='v' && p[4]=='/' &&
+                      p[5]=='t' && p[6]=='t' && p[7]=='y' &&
+                      (p[8] == 0 || (p[8] == '0' && p[9] == 0)));
+        if (is_tty) {
+            extern int keyboard64_raw_pending(void);
+            extern void keyboard64_poll(void);
+            /* IRQ1 在部分路径上会被 8042 吞掉，扫描码就躺在 0x60 里没人取。
+             * 判"可读"之前先主动收一次，否则 select 永远说没数据、SDL 永远
+             * 不去 read、raw 环永远是空的（死循环）。 */
+            keyboard64_poll();
+            return keyboard64_raw_pending() > 0 ? EPOLLIN : 0;
+        }
+    }
+    /* M2-04b: /dev/input/* —— 有完整事件/包才算可读，否则 select 永远就绪、
+     * 程序会在空 read 上空转。 */
+    {
+        extern int inputdev64_open_id(const char *path);
+        extern int inputdev64_is_mice(const char *path);
+        extern int inputdev64_pending(int id, int mice);
+        int iid = inputdev64_open_id(fi.path);
+        if (iid >= 0)
+            return inputdev64_pending(iid, inputdev64_is_mice(fi.path)) ? EPOLLIN : 0;
+    }
     /* 普通文件：v1 恒视为可读（Linux 常规文件 read 不阻塞，EOF 仍返回 0）。 */
     return EPOLLIN;
 }
@@ -346,7 +372,7 @@ void epoll64_on_close(int fd)
 /* -------------------------------------------------------------------------- */
 static int64_t pselect_core(int nfds, uint64_t readfds, uint64_t writefds,
                             uint64_t exceptfds, uint64_t timeout, uint64_t sigmask,
-                            int timeval_mode)
+                            int timeval_mode, int tv32)
 {
     (void)writefds; (void)exceptfds; (void)sigmask;  /* v1 忽略 */
 
@@ -357,14 +383,26 @@ static int64_t pselect_core(int nfds, uint64_t readfds, uint64_t writefds,
     uint64_t rw = 0;
     if (copy_from_user(&rw, (const void *)readfds, 8) != 0) return HEPU_EFAULT;
 
-    int infinite = (timeout == 0);  /* NULL 超时 = 无限等待 */
-    uint64_t deadline = 0;
-    if (!infinite) {
+    /* NULL 超时不再无限等：本内核历史上 select 是"立即返回"的桩，启动路径
+     * 里有调用方依赖这个语义（M2-04b 把 select 做成真等待后，桌面起来了但
+     * shell 不再出现，就是某处 select(NULL) 挂住了启动线程）。需要等的地方
+     * 一律传超时；NULL 按 0 处理。 */
+    int infinite = 0;
+    uint64_t deadline = pit64_get_ticks();
+    if (timeout) {
         int64_t tv_sec = 0;
         int64_t tv_sub = 0;
-        if (copy_from_user(&tv_sec, (const void *)timeout, 8) != 0) return HEPU_EFAULT;
-        if (copy_from_user(&tv_sub, (const void *)((const char *)timeout + 8), 8) != 0)
-            return HEPU_EFAULT;
+        if (tv32) {
+            /* i386 select 的 timeval 是 4+4 字节，不能按 8+8 读。 */
+            uint32_t t32[2] = {0, 0};
+            if (copy_from_user(t32, (const void *)timeout, 8) != 0) return HEPU_EFAULT;
+            tv_sec = (int32_t)t32[0];
+            tv_sub = (int32_t)t32[1];
+        } else {
+            if (copy_from_user(&tv_sec, (const void *)timeout, 8) != 0) return HEPU_EFAULT;
+            if (copy_from_user(&tv_sub, (const void *)((const char *)timeout + 8), 8) != 0)
+                return HEPU_EFAULT;
+        }
         int64_t ms;
         if (timeval_mode) {
             /* select 的 timeval：tv_usec，单位微秒 */
@@ -408,12 +446,20 @@ static int64_t pselect_core(int nfds, uint64_t readfds, uint64_t writefds,
 int64_t pselect64_impl(int nfds, uint64_t readfds, uint64_t writefds,
                        uint64_t exceptfds, uint64_t timeout, uint64_t sigmask)
 {
-    return pselect_core(nfds, readfds, writefds, exceptfds, timeout, sigmask, 0);
+    return pselect_core(nfds, readfds, writefds, exceptfds, timeout, sigmask, 0, 0);
+}
+
+/* i386 old_select(82)：nfds/fdset 指针/timeval 都在一个 32 位结构里，
+ * timeval 也是 32 位。SDL 1.2 fbcon 的整个事件泵靠这条。 */
+int64_t select64_compat32(int nfds, uint32_t readfds, uint32_t writefds,
+                          uint32_t exceptfds, uint32_t timeout)
+{
+    return pselect_core(nfds, readfds, writefds, exceptfds, timeout, 0, 1, 1);
 }
 
 /* select(2)：timeout 是 timeval，不是 pselect 的 timespec。 */
 int64_t select64_impl(int nfds, uint64_t readfds, uint64_t writefds,
                       uint64_t exceptfds, uint64_t timeout)
 {
-    return pselect_core(nfds, readfds, writefds, exceptfds, timeout, 0, 1);
+    return pselect_core(nfds, readfds, writefds, exceptfds, timeout, 0, 1, 0);
 }

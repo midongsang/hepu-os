@@ -820,6 +820,28 @@ static int64_t sys_read(int fd, char *buf, int count)
         }
     }
 
+    /* M2-04b: /dev/tty0 / /dev/tty —— 原始扫描码流（K_MEDIUMRAW 语义）。
+     * SDL 1.2 fbcon 不读 evdev，它把控制台设成 K_MEDIUMRAW 后直接 read(2)
+     * set-1 扫描码（断码位 0x80、E0 前缀原样）。没有这条，SDL 的键盘永远空。 */
+    {
+        extern void keyboard64_poll(void);
+        extern int keyboard64_raw_read(char *buf, int count);
+        const char *p = fi.path;
+        int is_tty = (p[0]=='/' && p[1]=='d' && p[2]=='e' && p[3]=='v' && p[4]=='/' &&
+                      p[5]=='t' && p[6]=='t' && p[7]=='y' &&
+                      (p[8] == 0 || (p[8] == '0' && p[9] == 0)));
+        if (is_tty) {
+            int nonblock = (sys_files_tbl[fd_table_index()][fd].status_flags & 0x800) ? 1 : 0;
+            for (;;) {
+                keyboard64_poll();
+                int n = keyboard64_raw_read(buf, count);
+                if (n > 0) return n;
+                if (nonblock) return 0;
+                asm volatile("sti; hlt; cli" ::: "memory");
+            }
+        }
+    }
+
     /* M2-04: /dev/input/* —— evdev 事件与 PS/2 mice 包。
      * 阻塞语义：没有数据时进 sti;hlt 等 IRQ（与 stdin 同一条路），
      * O_NONBLOCK 打开的直接返回 0，SDL 的事件泵靠这个不吃死主循环。 */

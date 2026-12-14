@@ -42,15 +42,19 @@ int munmap(void *addr, size_t len) { (void)addr; (void)len; return 0; }
 int access(const char *p, int m) { (void)m; return c_open(p) < 0 ? -1 : 0; }
 int getpagesize(void) { return 4096; }
 int geteuid(void) { return 0; }
-int nanosleep(const void *req, void *rem) { (void)req; (void)rem; return 0; }
+extern int c_nanosleep(const void *req, void *rem);
+int nanosleep(const void *req, void *rem) { return c_nanosleep(req, rem); }
+int usleep(unsigned usec) {
+    struct { int sec, nsec; } ts;
+    ts.sec = (int)(usec / 1000000u);
+    ts.nsec = (int)((usec % 1000000u) * 1000u);
+    return c_nanosleep(&ts, 0);
+}
 int gettimeofday(void *tv, void *tz) { (void)tz; if (tv) { ((u32*)tv)[0]=0; ((u32*)tv)[1]=0; } return 0; }
 char *getenv(const char *name) {
-    /* fbcon 默认要鼠标；Hepu 还没接 /dev/input/mice，直接让它跳过。 */
-    const char *n = name;
-    while (*n) {
-        if (n[0]=='N' && n[1]=='O' && n[2]=='M' && n[3]=='O') return "1";
-        n++;
-    }
+    /* M2-04b：/dev/input/mice 已经通了，fbcon 的鼠标不再需要 NOMO 绕法。
+     * 这里只保留一个空表：SDL 用 SDL_getenv 读 SDL_VIDEODRIVER 等配置。 */
+    (void)name;
     return 0;
 }
 int setenv(const char *n, const char *v, int o) { (void)n; (void)v; (void)o; return 0; }
@@ -181,7 +185,8 @@ int closedir(void *d) { (void)d; return 0; }
 void *readdir(void *d) { (void)d; return 0; }
 int dup(int fd) { (void)fd; return -1; }
 int __fdelt_chk(int fd) { (void)fd; return 0; }
-int select(int n, void *r, void *w, void *e, void *t) { (void)n;(void)r;(void)w;(void)e;(void)t; return 0; }
+extern int c_select(int nfds, void *r, void *w, void *e, void *t);
+int select(int n, void *r, void *w, void *e, void *t) { return c_select(n, r, w, e, t); }
 int tcgetattr(int fd, void *t) { (void)fd; if (t) { char *p=t; for(int i=0;i<64;i++) p[i]=0; } return 0; }
 int tcsetattr(int fd, int a, const void *t) { (void)fd;(void)a;(void)t; return 0; }
 int signal(int s, void *h) { (void)s;(void)h; return 0; }
