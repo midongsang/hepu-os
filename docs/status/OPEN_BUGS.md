@@ -74,8 +74,8 @@ source_of_truth: kernel/arch/x86_64/
   `open("/dev/fb0") → FBIOGET_VSCREENINFO(0x4600)/FBIOGET_FSCREENINFO(0x4602)
   → mmap2(MAP_SHARED)`，实测 `1024x768 bpp=32 pitch=0x1000 smem=0xfd000000`、
   `mmap=0x64000000`；QEMU screendump 采样上半屏 `(255,0,0)`、下半屏 `(0,255,0)`。
-  mmap 时取前台所有权，内核合成器停止提交；`FBIOPUT_VSCREENINFO`/`FBIOPAN_DISPLAY`
-  当前为 no-op（后端不支持改分辨率）。
+  mmap 时取前台所有权，内核合成器停止提交。当时 `FBIOPUT_VSCREENINFO` 是 no-op，
+  已在 `M2-03` 换成真切换；`FBIOPAN_DISPLAY` 仍是 no-op（单缓冲，不需要翻页）。
 - `M2-02` **SDL 1.2 fbcon（已关闭）**：动态库路线在本内核 ld.so 上不可行（verneed
   版本记录 / `_dl_check_map_versions` 断言）；改为**不依赖 glibc 的 raw SDL**：源码重编
   fbcon-only 静态 `libSDL.a`，`rawlibc.c` 提供 SDL 所需 libc 符号，`fb32_sys.S` 走裸
@@ -85,6 +85,30 @@ source_of_truth: kernel/arch/x86_64/
   i386 偏移是 44、x86_64 是 48，内核原按 52 写，SDL 读到 0 导致 video surface
   `pitch=0`、`SDL_Flip` 只写左上角一个像素；改为同时写 44/48 后整帧落屏。
 
+- `M2-03` **fbdev 运行时改模式（已关闭）**：`FBIOPUT_VSCREENINFO` 接
+  `gfx64_fb_mode_set()` → `gfx64_dispi_try_mode()` 真切换（32bpp，320–4096×200–2304），
+  成功后更新 `gfx_pitch/width/height` 与 `gfx64_fb_desc()`，退出时
+  `gfx64_fb_mode_restore()` 切回桌面模式。QEMU 实测 `[GFX64] Mode set: 0x280x0x1E0`，
+  screendump 640×480 整屏 `(255,128,0)` 无黑边；退出后回 1024×768。
+  过程中修掉三个真缺陷：
+  1. `bits_per_pixel` 偏移错：只拷 3 个 `u32` 时 `want[2]` 是 `xres_virtual`，
+     SDL 请求 640×480 被算成 bpp=640 → `EINVAL`。bpp 在偏移 24（第 7 个 u32）。
+  2. `FB_ACTIVATE_TEST` 被当真切换：SDL 1.2 的 `FB_CheckMode` 用
+     `activate=2` 连试 1600×1200…320×200 一串模式，内核每次都真切，最后停在
+     1600×1200，写 `0xFD300000` 越出 3MB LFB 映射 → PANIC-0E。`activate` 在
+     偏移 84，TEST 现在只校验参数。
+  3. 切到更大模式时 LFB 没补页表：新增 `gfx64_lfb_map_cover()` 按新几何追加
+     显存页（`g_lfb_map_bytes` 记已覆盖范围）。
+  另补：`mmap("/dev/fb0")` 首次接管与切模式后都整屏清黑，消掉上一帧桌面残影。
+  证据 `docs/status/evidence-m2-03-mode/`。
+- `OPEN-FB-01` **无 bochs dispi 时无法全屏**：真机没有 dispi，`gfx64_dispi_try_mode()`
+  返回 -1 → ioctl `EINVAL` → SDL 认为模式设置失败。路线里的“居中 + 黑边”兜底还没做。
+- `OPEN-FB-02` **退出全屏后桌面重绘未复测**：桌面 16ms 主循环无条件重画，设计上会
+  自愈；但 M2-03 的自动化会话停在 pre-desktop shell（桌面主循环未启动），截图只能是
+  黑屏。需要在桌面会话里跑一次 `m1_sdlfb_once.elf` 确认。
+- `OPEN-FB-03` **SMP 切模式竞态**：`g_gfx_lock` 只保护 `gfx64_set_mode` 内部，另一核
+  若正处在 `present` 中，可能往新几何的屏上写一帧。当前靠“先抢前台再切”把窗口压到
+  一帧内，没有加栅栏。
 ## 2026-12-11 关闭
 
 - `GFX32-BOOTMODE-DISPI` 32 位引导模式与 dispi 模式不一致（M70-5 过程中暴露）：`kernel.c` 只接受 32bpp 的 `0x6000` 引导模式，stage2 按 EDID/请求选中 24bpp（如 1024×768×24）时被整条丢掉，`vbe_*` 为空；`kernel_init.c` 的 dispi 却已把硬件切到 1920×1080×32，`init_sequence` 再走 `vga_gfx_init()` 的 320×200×8 分支（`vbe_fb` 为空），`present` 按错 stride 提交，表现为整屏重复条纹。修复：`kernel.c` 接受 16/24/32bpp 引导模式（M70-4 后 present 已支持 32/24/16/8）；`kernel_init.c` 在 dispi 成功后调用 `gfx_set_vbe_info()` 把引导模式记录同步成 dispi 实际模式。实测 32 位 std（stage2 EDID 选中 1024×768×24）启动后 `[GFX-INIT] mode=1920x1080@32bpp`，桌面正常；证据 `docs/status/evidence-m70-5-edid-2026-12-11/shots/std32_desktop_after_edid.png`。

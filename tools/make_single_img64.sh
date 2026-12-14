@@ -245,7 +245,7 @@ if [ -n "$LOOPDEV" ]; then
         if [ -d "$M1DIR" ]; then
             mkdir -p /tmp/hepu_root_mnt/lib
             cp "$M1DIR/libm1probe.so" /tmp/hepu_root_mnt/lib/libm1probe.so 2>/dev/null
-            for m1 in pthread_test dlopen_test tls_test sock_test proc_test fork_test hello32 raw32 fb32 sdlfb; do
+            for m1 in pthread_test dlopen_test tls_test sock_test proc_test fork_test hello32 raw32 fb32 sdlfb sdlfb_once; do
                 [ -f "$M1DIR/$m1.elf" ] && cp "$M1DIR/$m1.elf" /tmp/hepu_root_mnt/bin/m1_$m1.elf 2>/dev/null
             done
             # M1 32 位 Linux ABI：i386 glibc 运行时（宿主 libc6-dev:i386 提供）
@@ -470,7 +470,7 @@ else
             M1DIR="$PROJECT/user/build/linux_m1"
             if [ -d "$M1DIR" ]; then
                 echo "write $M1DIR/libm1probe.so /lib/libm1probe.so" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
-                for m1 in pthread_test dlopen_test tls_test sock_test proc_test fork_test hello32 raw32 fb32 sdlfb; do
+                for m1 in pthread_test dlopen_test tls_test sock_test proc_test fork_test hello32 raw32 fb32 sdlfb sdlfb_once; do
                     [ -f "$M1DIR/$m1.elf" ] && echo "write $M1DIR/$m1.elf /bin/m1_$m1.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
                 done
                 if [ -f "$I386_LD" ] && [ -f "$I386_LIBC" ]; then

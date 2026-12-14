@@ -177,13 +177,19 @@ int mm64_user_range_mapped(uint64_t addr, uint64_t len)
                 if (same) {
                     extern const fb_desc_t *gfx64_fb_desc(void);
                     extern int desk_fb_owner_acquire(int);
+                    extern int desk_fb_owner_pid(void);
                     extern int user_process_get_current_pid(void);
+                    extern void gfx64_fb_clear(uint32_t color);
                     const fb_desc_t *d = gfx64_fb_desc();
                     if (!d || !d->phys || off < 0) return -1;
                     uint64_t total = (uint64_t)d->pitch * d->height;
                     if (length == 0 || length > total || (uint64_t)off >= total) return -1;
                     int pid = user_process_get_current_pid();
+                    int first = (pid > 0 && desk_fb_owner_pid() != pid);
                     if (pid > 0 && desk_fb_owner_acquire(pid) != 0) return -16;
+                    /* M2-03: 第一次拿到前台的进程先看到一块黑屏。以前不清场，
+                     * 上一帧的桌面像素会留在没人重绘的区域（标题栏残影就是这么来的）。 */
+                    if (first) gfx64_fb_clear(0);
                     return sys_mmap(d->phys + (uint64_t)off, length, prot,
                                     flags | 0x1000 /* MAP_PHYS */, -1, 0);
                 }

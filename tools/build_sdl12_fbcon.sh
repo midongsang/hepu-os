@@ -48,6 +48,7 @@ if [ ! -f "$BUILD/Makefile" ]; then
             --disable-video-x11 --disable-video-dga --disable-video-directfb \
             --disable-video-ps3 --enable-video-fbcon \
             --host=i686-linux-gnu --build=i686-linux-gnu \
+            LDFLAGS="-static" \
             CC="gcc -m32 --sysroot=$SYSROOT -B$SYSROOT/usr/lib/gcc/i686-linux-gnu/11/"
     )
 fi
