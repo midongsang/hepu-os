@@ -106,6 +106,24 @@ source_of_truth: kernel/arch/x86_64/
 - `OPEN-FB-02` **退出全屏后桌面重绘未复测**：桌面 16ms 主循环无条件重画，设计上会
   自愈；但 M2-03 的自动化会话停在 pre-desktop shell（桌面主循环未启动），截图只能是
   黑屏。需要在桌面会话里跑一次 `m1_sdlfb_once.elf` 确认。
+- `M2-04` **`/dev/input/*` 设备节点（内核部分已通过）**：`event0`/`event1`/`mice` 三个节点
+  可用，`EVIOCGNAME`/`EVIOCGBIT(0)` 正确，`EV_KEY code=30`、`EV_REL value=40`、
+  `mice 包 0x28 0x28 0xE2` 全部取到，探针 `[IN] RESULT: PASS`。修掉两个真缺陷：
+  1. 鼠标是纯轮询驱动，`ps2mouse_poll()` 只在桌面主循环里被调 → 预桌面 shell 永远没鼠标
+     事件。改为读设备时自泵（`inputdev64_read()` 在锁外调 `keyboard64_poll()`/`ps2mouse_poll()`）。
+  2. raw 路径没有 `fcntl` 符号，探针链接失败；补 `c_fcntl` + `fcntl` 包装。
+  仍差 **SDL 层验收**（`KEYDOWN`/`MOUSEMOTION`）：SDL 1.2 fbcon 的键盘走 `keyboard_fd`
+  （`/dev/tty0`，要**原始扫描码**含 0x80 断码位）并用 `select()` 门控，鼠标走
+  `/dev/input/mice`；`/dev/tty0` 的扫描码流与 `select()` 就绪判定还没接。
+  证据 `docs/status/evidence-m2-04-input/`。
+- `OPEN-IN-01` **输入设备没有真正互斥**：`EVIOCGRAB` 直接返回成功不建锁，桌面和游戏同时
+  读 `event1` 会互相抢包（一个包只解一次，谁读谁得）。现在的取证场景没有并发读者，暂不阻塞；
+  `M2-07` 真 Xorg 之前必须做成“设备唯一读者 + 事件分发”。
+- `OPEN-IN-02` **开机残留字节变成幽灵按键**：8042 输出缓冲里的 `0x41` 会在开机阶段被当成
+  `KEY_F7` 进 `event0`（探针实测 `drained stale=2`）。旧代码注释里也记过同一字节把侧栏关掉。
+  需要在 `keyboard64_init()` 之后丢弃“首帧前”的输入事件，而不是让应用自己抽干。
+- `OPEN-IN-03` **HMP `mouse_move` 在 `-display none` 下无效**：headless 没有当前图形控制台，
+  必须用 QMP `input-send-event` 注入相对位移/按钮。属测试基建，记在这里避免下次再踩。
 - `OPEN-FB-03` **SMP 切模式竞态**：`g_gfx_lock` 只保护 `gfx64_set_mode` 内部，另一核
   若正处在 `present` 中，可能往新几何的屏上写一帧。当前靠“先抢前台再切”把窗口压到
   一帧内，没有加栅栏。

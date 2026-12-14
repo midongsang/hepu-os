@@ -206,6 +206,11 @@ int ps2mouse_poll(ps2_mouse_event_t *ev)
         ev->middle = (b0 & 0x04) ? 1 : 0;
         ev->wheel  = ps2_wheel_mode ? (int)(int8_t)ps2_pkt[3] : 0;
         ev->valid  = 1;
+        /* M2-04: 同一份解码结果投给 /dev/input/event1 与 /dev/input/mice。
+         * 放在解码处而不是 mouse64_update()：桌面和游戏可以各自消费，
+         * 但硬件包只解一次，不会因为谁先 poll 而丢事件。 */
+        { extern void inputdev64_mouse_motion(int dx, int dy, int l, int r, int m, int w);
+          inputdev64_mouse_motion(ev->dx, ev->dy, ev->left, ev->right, ev->middle, ev->wheel); }
         return 1;
     }
     return 0;

@@ -77,3 +77,40 @@ c_exit:
 .globl __stack_chk_fail_local
 __stack_chk_fail_local:
     ret
+
+.globl c_read
+c_read:
+    push %ebp
+    push %ebx
+    mov 12(%esp), %ebx
+    mov 16(%esp), %ecx
+    mov 20(%esp), %edx
+    mov $3, %eax
+    int $0x80
+    pop %ebx
+    pop %ebp
+    ret
+
+.globl c_close
+c_close:
+    push %ebp
+    push %ebx
+    mov 12(%esp), %ebx
+    mov $6, %eax
+    int $0x80
+    pop %ebx
+    pop %ebp
+    ret
+
+.globl c_fcntl
+c_fcntl:
+    push %ebp
+    push %ebx
+    mov 12(%esp), %ebx
+    mov 16(%esp), %ecx
+    mov 20(%esp), %edx
+    mov $55, %eax
+    int $0x80
+    pop %ebx
+    pop %ebp
+    ret

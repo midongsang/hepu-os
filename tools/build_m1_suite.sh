@@ -37,6 +37,24 @@ if gcc -m32 -nostdlib -static -fno-pic -fno-stack-protector -fno-asynchronous-un
 else
     echo "  skip fb32.elf (no i686 toolchain)"
 fi
+# M2-04：/dev/input/* 输入探针（evdev + mice 三字节包），不依赖 SDL。
+if [ -n "${HEPU_I386_SYSROOT:-}" ] && [ -d "${HEPU_I386_SYSROOT}" ]; then
+    GCCLIB2=$(find "${HEPU_I386_SYSROOT}/usr/lib/gcc/i686-linux-gnu" -name libgcc.a 2>/dev/null | head -1)
+    if gcc -m32 --sysroot="${HEPU_I386_SYSROOT}" -B"$(dirname "$GCCLIB2")/" \
+       -I"${HEPU_I386_SYSROOT}/usr/include" \
+       -I"${HEPU_I386_SYSROOT}/usr/include/i386-linux-gnu" \
+       -nostdlib -static -fno-builtin -fno-pic -fno-stack-protector \
+       -fno-asynchronous-unwind-tables -O2 \
+       -Wl,--build-id=none -Wl,-Ttext-segment=0x50000000 -Wl,-e,_start \
+       -o "$OUT/inputtest.elf" "$SRC/inputtest.c" "$SRC/rawlibc.c" \
+       "$SRC/fb32_sys.S" "$SRC/sdl_start.S" "$GCCLIB2" 2>/tmp/hepu_inputtest_build.log; then
+        echo "  built inputtest.elf (i386 evdev/mice probe)"
+    else
+        echo "  skip inputtest.elf (link failed: /tmp/hepu_inputtest_build.log)"
+    fi
+else
+    echo "  skip inputtest.elf (set HEPU_I386_SYSROOT)"
+fi
 # M2-02：SDL 1.2 fbcon 首帧探针。需要 i386 sysroot + fbcon-only libSDL.a，
 # 先跑 tools/build_sdl12_fbcon.sh 得到 $HEPU_SDL_STATIC。
 if [ -n "${HEPU_SDL_STATIC:-}" ] && [ -f "${HEPU_SDL_STATIC}" ] && \

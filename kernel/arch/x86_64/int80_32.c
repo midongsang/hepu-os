@@ -213,6 +213,8 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
                                             0, 0);
     case 6:  /* close */
         return (uint64_t)syscall64_dispatch(SYS_CLOSE, a1, 0, 0, 0, 0, 0);
+    case 55: /* fcntl：SDL 用 F_SETFL 把输入 fd 设成 O_NONBLOCK */
+        return (uint64_t)syscall64_dispatch(SYS_FCNTL, a1, a2, a3, 0, 0, 0);
     case 45: /* brk */
         return (uint64_t)syscall64_dispatch(SYS_BRK, a1, 0, 0, 0, 0, 0);
     case 122: /* uname */
