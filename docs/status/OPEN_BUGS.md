@@ -285,10 +285,16 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
 - 下一步：给 rawlibc 补最小 `stderr`（当作 fd 2 的 FILE* 占位）+ `fprintf`
   的有限格式子集（`%s/%d/%u/%x/%c/%%`），必要时再补 `vfprintf`。
 
-### OPEN-M2-05-02：testtimer 在 QEMU 里用户态 page fault（rip 0x500023C6）
-- 现象：装上 SDL 自带 `testtimer` 后，`[EXCEPTION] vector=0xE`，
-  `CR2=0x5F316D2F`，`PDe=0x0`，进程被终止，串口没有任何 `Waiting 10 seconds`。
-- 范围：同一镜像里旧 sdlinput 探针仍 PASS，问题只出现在新增的
-  stdio/timers 路径。
-- 待查：符号表定位 0x500023C6；怀疑 `hepu_vfmt` 的 `%s` 或 `fprintf` 的
-  FILE* 处理解引用了坏指针。
+### OPEN-M2-05-02：testtimer 在 QEMU 里用户态 page fault（已修复）
+- 根因：`sdl_start.S` 直接 `call main`，没按 Linux i386 ABI 传 argc/argv，
+  `argv[1]` 是野指针 `0x5F316D2F`（`"/m1_"` 的小端），`atoi→strtol` 解引用即崩。
+- 修复：启动桩从栈顶取 `[argc][argv...]` 后压栈再 call；见 `sdl_start.S` 注释。
+- 教训：探针一律写 `main(void)`，把参数 ABI 的缺口藏了很久。
+
+### OPEN-M2-05-03：SDL 定时回调不触发（SDL_Delay 不 pump 事件）
+- 现象：`testtimer` 能打印 `Waiting 10 seconds`，但 `Timer 1000 : param = 0`
+  一次都没有；`SDL_AddTimer` 报 `This platform doesn't support multiple timers`。
+- 根因：itimer 版靠 SIGALRM 异步推进；我们只在 `FB_PumpEvents` 里检查
+  `SDL_alarm_callback`，而 `SDL_Delay` 期间不调 `SDL_PumpEvents`。
+- 待办：在 `SDL_Delay` 的 sleep 切片里加 timer pump hook（弱符号），
+  并复查 `SDL_SetTimerThreaded(1)` 是否被 `SDL_TimerInit` 覆盖回 0。
