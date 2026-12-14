@@ -1380,6 +1380,34 @@ static uint64_t hepu_elf_vaddr_to_fileoff(const uint8_t *elf, uint64_t elf_size,
 }
 
 /* 通过用户页表把虚拟地址翻译成内核可写的指针；失败返回 0 */
+/* 2026-12-14 恢复：HEPU_TRACE_LINUX_SYSCALL 诊断构建用到（v0.55.1 清理时
+ * 误删了实现，普通构建因 #ifdef 不编诊断函数所以一直没暴露）。 */
+static void *hepu_user_ptr(uint64_t pml4_phys, uint64_t vaddr)
+{
+    if (vaddr < 0x40000000ULL || vaddr >= 0x80000000ULL) return 0;
+    uint64_t *l4 = (uint64_t *)vmm64_phys_to_virt(pml4_phys);
+    uint64_t e4 = l4[(vaddr >> 39) & 0x1FF];
+    if (!(e4 & 1) || !(e4 & 4)) return 0;
+    uint64_t *l3 = (uint64_t *)vmm64_phys_to_virt(e4 & 0x000FFFFFFFFFF000ULL);
+    uint64_t e3 = l3[(vaddr >> 30) & 0x1FF];
+    if (!(e3 & 1) || !(e3 & 4)) return 0;
+    if (e3 & 0x80) {
+        uint64_t phys = e3 & 0x000FFFFFE00000ULL;
+        return (uint8_t *)vmm64_phys_to_virt(phys) + (vaddr & 0x1FFFFF);
+    }
+    uint64_t *l2 = (uint64_t *)vmm64_phys_to_virt(e3 & 0x000FFFFFFFFFF000ULL);
+    uint64_t e2 = l2[(vaddr >> 21) & 0x1FF];
+    if (!(e2 & 1) || !(e2 & 4)) return 0;
+    if (e2 & 0x80) {
+        uint64_t phys = e2 & 0x000FFFFFFFE00000ULL;
+        return (uint8_t *)vmm64_phys_to_virt(phys) + (vaddr & 0x1FFFFF);
+    }
+    uint64_t *l1 = (uint64_t *)vmm64_phys_to_virt(e2 & 0x000FFFFFFFFFF000ULL);
+    uint64_t e1 = l1[(vaddr >> 12) & 0x1FF];
+    if (!(e1 & 1) || !(e1 & 4)) return 0;
+    uint64_t phys = e1 & 0x000FFFFFFFFFF000ULL;
+    return (uint8_t *)vmm64_phys_to_virt(phys) + (vaddr & 0xFFF);
+}
 
 /* V0.33.5: W^X 写保护版本 — 拒绝写到可执行页。
  * 内核写用户页时(GOT重定位等), 如果该页 NX=0(可执行), 拒绝写。 */

@@ -172,7 +172,7 @@ int socket64_bind(int fd, const void *addr, int addrlen)
     uint16_t port; uint32_t ip;
     int rc = read_addr(addr, addrlen, &port, &ip);
     if (rc != 0) return rc;
-    s->local_port = port;
+    s->local_port = port ? port : alloc_port();   /* Linux bind(0) 由内核分配临时端口 */
     s->local_ip = ip;
     s->state = 2;
     vga_printf("[SOCKET64] bind: fd=%d port=%u\n", fd, (unsigned)port);
@@ -399,6 +399,11 @@ int socket64_getsockopt(int fd, int level, int optname, void *optval, int *optle
         if (copy_to_user(optlen, &four, sizeof(int)) != 0) return SOCK64_EFAULT;
     }
     return 0;
+}
+
+int socket64_is_socket(int fd)
+{
+    return find_sock(fd) != NULL;
 }
 
 int socket64_close(int fd)

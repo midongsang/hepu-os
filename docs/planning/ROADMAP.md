@@ -2,7 +2,7 @@
 title: 赫普OS 开发路线图（唯一优先级来源）
 status: active
 sys_version: 0.69.1
-updated: 2026-12-13
+updated: 2026-12-14
 owner: planning
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN.md
@@ -44,6 +44,40 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
   "能跑带线程和动态库的程序"，这是 M2（SDL/GL）与 M5（Steam/CS）的前置。
 - `M0` 的 KVM/真机 10 次基线仍受本机限制（无 `/dev/kvm`、CPU 无 `vmx/svm`），
   需要真机或支持嵌套虚拟化的机器，不占当前开发带宽。
+
+### 2026-12-14 M1 第一轮：动态 glibc + 线程 + 动态库已过
+
+验收套件落地：`user/apps/linux_m1/` 五个真实动态 ELF 探针 + 共享库，
+`tools/build_m1_suite.sh` 用宿主 gcc 交叉编进镜像（`/bin/m1_*.elf`、`/lib/libm1probe.so`），
+真实 QEMU 串口取证，宿主只做编译不做运行。
+
+| 探针 | 结果 | 关键证据 |
+|---|---|---|
+| `pthread` | ✅ PASS | `counter=8000 tls=ok threads=4` ×4 线程 join 后 TLS 干净 |
+| `tls` | ✅ PASS | `main=99 threads=3`，`__thread` 4KB 数组线程间不串 |
+| `dlopen` | ✅ PASS | `so=/lib/libm1probe.so calls=2`，`dlsym` 函数/全局 + `dlclose` 后不再引用 |
+| `socket` | ⚠️ 部分 | AF_UNIX `socketpair` PASS；TCP bind/listen/connect/accept 通，echo 未回（见 `OPEN_BUGS` M1-01） |
+| `/proc` | ❌ FAIL | `cpuinfo`/`self/maps`/`self/stat`/`uptime` 四项全缺，procfs 未建（M1-03） |
+
+本轮内核修复（均可复现验证）：
+
+- **clone3（Linux 435）**：glibc 2.35 `pthread_create` 首选 clone3；旧兼容层对未知号静默返回 0，
+  glibc 误以为成功后在父线程栈上跑 `start_thread`，触发 `advise_stack_range` 断言。
+  已映射 `[435]=SYS_LNX64_CLONE3`、解析 `struct clone_args` 后转调 `sys_clone`。
+- **子线程初始帧**：clone3 汇编把 `func` 放 `%rdx`、`arg` 放 `%r8` 跨 syscall 传递，
+  子线程帧原来全清零导致 `rip=0`。改为从本核 syscall 帧复制父线程 15 个 GPR。
+- **线程退出语义**：glibc 线程退出也走 `exit(60)`，旧实现按整进程退。
+  已按 `CLONE_CHILD_CLEARTID` 登记 clear_tid，clone 线程退出只清 tid + futex 唤醒 +
+  切到兄弟线程，不杀进程；切换时保存/恢复 `FS_BASE`，修主线程 TLS 被覆盖。
+- **futex 私有标志**：glibc 用 `FUTEX_PRIVATE_FLAG(128)` / `WAIT_BITSET(9)`，
+  旧实现只认裸 0/1，join 直接 `-EPERM`，glibc 报 "The futex facility returned an
+  unexpected error code."。已剥标志位按基础命令分流。
+- **fstatat 空路径**：`AT_EMPTY_PATH` 原来先拷路径再判空串，ld.so 拿 `EFAULT` 报
+  "cannot stat shared object"；已提前分流到 `sys_fstat`。
+- **socket syscall 面**：`getsockname/getpeername/getsockopt` 未映射，`write/read/close`
+  对 socket fd 不合法，`bind(port=0)` 记录 0 端口；均已补齐。
+
+已知未过：fork 出的子进程 `vector=0xD`（#GP）、阻塞 `accept` 未做、procfs 未建。
 
 ### M0–M6 门槛
 
@@ -256,6 +290,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-14 | **M1 第一轮**：pthread/TLS/dlopen 三个动态 ELF 探针真实 QEMU PASS；socket AF_UNIX PASS、TCP echo 未回；`/proc` 四项 FAIL。内核补 clone3、子线程帧继承、线程退出/FS_BASE、futex 私有标志、`AT_EMPTY_PATH`、socket syscall 面。证据与限制见「2026-12-14 M1 第一轮」小节。 |
 | 2026-11-18 | **对齐 0.62.0 实况（A 段事实修正）**：front matter sys_version 0.58.0→0.62.0、updated→2026-11-18；P0-1 安装器标 QEMU 端到端闭环（0.60.7 OPEN-04，`NONBLACK=2073597`），真机双盘仍待验；P0-2 SEC-04 拆分——能力对象模型 + 拒绝审计环已建（`capability.c`/`capability64.c`，`bb5565b`/`95eed32`），uid/凭据主体绑定、per-process 凭据继承、高危闸改走 capability check 仍待解决；SEC-05 readdir 16KB 静态表已撤（0.60.7），残留全局锁串行；P0-3 补 0.60.7 驱动四域（xHCI/AHCI/E1000/HPET）实测闭环；P1-1 桩行号更新到 `syscall64_full.c:1255-1263` 并补 pselect6；P3-2 天气取数打通（BUG-59 `308e72b`）仍无 TLS；P2-7 Notes/Editor 部分落地；里程碑索引新增「多架构移植」小节（arch_port + ARM64 M0–M1d）。逐条依据见 `ROADMAP_AUDIT_2026-11-18.md`。 |
 | 2026-11-18 | **B 段：epoll/eventfd2/pselect6 桩改 v1 真实现**：`epoll_create/ctl/wait`、`eventfd2`、`pselect6` 由静默 `return 0` 改为最小 LT 实现（`epoll64.c`/`epoll64.h`，薄壳 `syscall64_full.c:1280-1296`，注册表在 `wrap_close` 回收）；探针 `user/apps/epolltest.c` 真实 QEMU 串口 23 项断言 `[EPOLL] RESULT: PASS`（create fd、pipe ADD/DEL、超时 0、就绪 1、EPOLLIN、eventfd 读写计数/读空 EAGAIN、pselect 位图）。v1 限制：仅 LT，EPOLLET→EINVAL，EFD_SEMAPHORE→EINVAL，EPOLLOUT 未分类，eventfd 读空 EAGAIN 不阻塞，pselect 仅读位图，注册表未按进程隔离；语义与接入点见 `specs/SYSCALL_ABI.md` 末尾手写小节。动态 glibchello 在 HEAD 基线与本内核上均复现 vector=0x8 PANIC（rip=0x1001C5），属既有 dyn 兼容问题、非本次改动引入；32 位 `regress32.sh` 在当前 HEAD 基线即链接失败（`hpdesk.c` 引用 `auth64_user_name/auth64_current_role/rtc64_get_timestamp`，定义方 `arch/x86_64/auth64.c`/`rtc64.c` 被 32 位 filter-out，引入提交 `3f0edb1`）；已 stash 本次改动复测基线同样失败，非 epoll 改动引入，属 32 位/桌面负责人待修。 |
 | 2026-11-11 | **跨文档对齐 OPEN_BUGS 台账**：P0-2 去掉"阶段 1+2 全部完成"口径，隔离主路径（SEC-01）标已完成并附 `Makefile:205`/`user_aspace64.c:76-77` 证据；fork/clone 地址空间复制/COW 降级为 SEC-02 部分（`vmm64.c:432-457`、`syscall64_full.c:931`）；补列 SEC-04/05/07/18 待解决项。P0-3：sendkey 标 QEMU 端到端已验证（PS/2 + USB HID 两链路），真机待验；控制器口径更正为先探 UHCI、无则 EHCI/XHCI 回退；USB 写路径待真机。里程碑索引：fork COW 改部分、epoll/eventfd2 标桩、PT_INTERP 改"解释器已落地"。 |
