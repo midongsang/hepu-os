@@ -319,6 +319,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-14 | **M1-04 未知 syscall 收口**：未知/未实现统一返 `ENOSYS` + 去重日志，不再假成功；glibc hello、六探针、`GATE64` 全过。 |
 | 2026-12-14 | **M1-02 fork 收口**：根因是 COW 后父进程 TLB 仍缓存可写映射，fork 返回后写穿共享页覆盖子进程快照；`_Fork` 的 `ret` 弹出非规范地址 → #GP。修 fork 复制后重载 CR3 + COW `invlpg`，`sys_waitpid` 改 Linux `wait(2)` 状态编码。`fork_test` UP/SMP2 PASS，六探针与 `GATE64` 全过。 |
 | 2026-12-14 | **M1 完成五个探针**：pthread/TLS/dlopen/socket/proc 全部真实 QEMU `RESULT: PASS`；socket TCP echo 的根因在探针缺回写、内核侧补内核态 tick 防护；新增最小只读 procfs（`proc64.c`）。内核补 clone3、子线程帧继承、线程退出/FS_BASE、futex 私有标志、`AT_EMPTY_PATH`、socket syscall 面。证据与限制见「2026-12-14 M1 第一轮」小节。 |
 | 2026-11-18 | **对齐 0.62.0 实况（A 段事实修正）**：front matter sys_version 0.58.0→0.62.0、updated→2026-11-18；P0-1 安装器标 QEMU 端到端闭环（0.60.7 OPEN-04，`NONBLACK=2073597`），真机双盘仍待验；P0-2 SEC-04 拆分——能力对象模型 + 拒绝审计环已建（`capability.c`/`capability64.c`，`bb5565b`/`95eed32`），uid/凭据主体绑定、per-process 凭据继承、高危闸改走 capability check 仍待解决；SEC-05 readdir 16KB 静态表已撤（0.60.7），残留全局锁串行；P0-3 补 0.60.7 驱动四域（xHCI/AHCI/E1000/HPET）实测闭环；P1-1 桩行号更新到 `syscall64_full.c:1255-1263` 并补 pselect6；P3-2 天气取数打通（BUG-59 `308e72b`）仍无 TLS；P2-7 Notes/Editor 部分落地；里程碑索引新增「多架构移植」小节（arch_port + ARM64 M0–M1d）。逐条依据见 `ROADMAP_AUDIT_2026-11-18.md`。 |

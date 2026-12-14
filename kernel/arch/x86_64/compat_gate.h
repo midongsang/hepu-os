@@ -39,7 +39,6 @@ int compat_gate_detect_elf(void *elf_data, uint64_t size);
  * 原生域返回 0 —— 那边要打日志 + 返回 -ENOSYS。
  * 这是 syscall 主干里唯一还需要知道的"兼容语义"，收在这里，
  * 主干不再直接问 env_type。 */
-int compat_gate_lenient_unknown(void);
 
 /* 翻译表规模（非零项数），供自检与文档统计使用。 */
 int compat_gate_map_entries(void);

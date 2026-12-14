@@ -38,8 +38,12 @@ source_of_truth: kernel/arch/x86_64/
   glibc 的 `WIFEXITED/WEXITSTATUS` 才能正确判断。证据：`fork_test` 在 UP 与 SMP2 均
   `RESULT: PASS`（子进程 `child alive`、父进程 `wait status=0x700`），六探针与 `GATE64`
   （serial shell UP/SMP2 + desktop SMP2）全过。`user/apps/linux_m1/fork_test.c` 已进打包列表。
-- `M1-04` **未知 syscall 静默返 0**：`compat_gate_lenient_unknown()` 对全部未知号返回 0，
-  clone3 就是因此假成功炸栈。需分类：结构性未知返 `ENOSYS`，仅探测类返 0。
+- `M1-04` **未知 syscall 静默返 0**（已关闭）：删除 `compat_gate_lenient_unknown()`
+  的“全部返回 0”策略，越界号与未实现表项统一返回 `-ENOSYS`，并做一次去重日志
+  `[SYSCALL64] ENOSYS: n`。理由：假成功对“创建/映射/打开”类调用是灾难（clone3 就是
+  假成功后把 glibc 当成子线程、在父线程栈上跑 `start_thread` 炸栈）；ENOSYS 能让
+  glibc 走自己的 fallback。当前启动路径实测没有命中任何 ENOSYS：glibc hello、
+  六个 M1 探针、`GATE64`（serial shell UP/SMP2 + desktop SMP2）全过。
 - `M1-05` **阻塞 `accept` 未做**：`sys_accept` 直接返 `EAGAIN`，用户态轮询；
   内核态 `sti;hlt;cli` 等待期间不能换线程（M1-01 的 tick 防护已覆盖该风险），
   要做真正阻塞还需要让出/唤醒协议，而不是 hlt 忙等。

@@ -1581,7 +1581,7 @@ static int64_t sys_clone(int flags, uint64_t stack, uint64_t parent_tid,
 }
 
 /* clone3：glibc 2.34+ 的 pthread_create 首选 clone3；未实现时
- * compat_gate_lenient_unknown 会把未知号**当成成功返回 0**，
+ * 旧兼容层曾把未知号**当成成功返回 0**，
  * 于是 glibc 以为自己已经是子线程，在父线程栈上跑 start_thread，
  * 触发 allocatestack 的 assert。这里按 struct clone_args 解析后
  * 复用 clone 路径。 */
@@ -4475,11 +4475,6 @@ int64_t syscall64_dispatch(int number, int64_t arg1, int64_t arg2,
 
     /* 边界检查 */
     if (number < 0 || number >= SYSCALL_MAX) {
-        extern int compat_gate_lenient_unknown(void);
-        if (compat_gate_lenient_unknown()) {
-            g_syscall64_handled[syscall_cpu_slot()] = 1;   /* 兼容层：已处理（按 0 返回，让 glibc 继续） */
-            return 0;
-        }
         vga_puts("[SYSCALL64] Unknown syscall: ");
         print_syscall_number(number);
         vga_puts("\n");
@@ -4489,14 +4484,19 @@ int64_t syscall64_dispatch(int number, int64_t arg1, int64_t arg2,
 
     /* 检查函数指针是否存在 */
     if (!syscall_table[number]) {
-        extern int compat_gate_lenient_unknown(void);
-        if (!compat_gate_lenient_unknown()) {
-            vga_puts("[SYSCALL64] Unimplemented syscall: ");
+        /* M1-04: 未知/未实现不能再假装成功。clone3 曾因 lenient 0 被 glibc
+         * 当成“已建成线程”，在父线程栈上跑 start_thread 炸栈。现在统一
+         * 返回 ENOSYS，让 glibc 走它自己的 fallback（老路径/探测降级）。
+         * 只打一行去重日志，避免 glibc 启动期几十个探测把串口冲干净。 */
+        static uint8_t seen[SYSCALL_MAX];
+        if (number >= 0 && number < SYSCALL_MAX && !seen[number]) {
+            seen[number] = 1;
+            vga_puts("[SYSCALL64] ENOSYS: ");
             print_syscall_number(number);
             vga_puts("\n");
         }
-        g_syscall64_handled[syscall_cpu_slot()] = 1;       /* 已判定为「未实现但按 0 返回」 */
-        return 0;  /* V0.21.1: 返回0而非-ENOSYS, 让glibc继续 */
+        g_syscall64_handled[syscall_cpu_slot()] = 1;
+        return -38;  /* -ENOSYS */
     }
 
     /* 查表调用 —— 这里命中表，返回值**就是** errno/结果，
