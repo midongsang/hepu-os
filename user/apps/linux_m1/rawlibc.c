@@ -7,13 +7,23 @@ typedef unsigned int u32;
 typedef unsigned long size_t;
 
 extern int c_open(const char *path);
+extern int c_read(int fd, void *buf, unsigned len);
+extern int c_close(int fd);
+extern int c_fcntl(int fd, int cmd, int arg);
 extern int c_ioctl(int fd, unsigned req, void *arg);
 extern int c_write(int fd, const void *buf, unsigned len);
 extern void *c_mmap2(void *addr, u32 len, int prot, int flags, int fd, u32 pgoff);
 extern void c_exit(int code);
 
 int open(const char *p, int flags, ...) { (void)flags; return c_open(p); }
-int close(int fd) { (void)fd; return 0; }
+int close(int fd) { return c_close(fd); }
+int fcntl(int fd, int cmd, ...) {
+    __builtin_va_list ap;
+    __builtin_va_start(ap, cmd);
+    int a = __builtin_va_arg(ap, int);
+    __builtin_va_end(ap);
+    return c_fcntl(fd, cmd, a);
+}
 int ioctl(int fd, unsigned long req, ...) {
     /* 只支持 SDL fbcon 真正用到的调用；参数从寄存器拿不到可变参数，
      * 用 __builtin_va_arg 取第三个参数。 */
@@ -24,7 +34,7 @@ int ioctl(int fd, unsigned long req, ...) {
     return c_ioctl(fd, (unsigned)req, arg);
 }
 int write(int fd, const void *buf, unsigned len) { return c_write(fd, buf, len); }
-int read(int fd, void *buf, unsigned len) { (void)fd; (void)buf; (void)len; return 0; }
+int read(int fd, void *buf, unsigned len) { return c_read(fd, buf, len); }
 void *mmap(void *addr, size_t len, int prot, int flags, int fd, long off) {
     return c_mmap2(addr, (u32)len, prot, flags, fd, (u32)(off >> 12));
 }

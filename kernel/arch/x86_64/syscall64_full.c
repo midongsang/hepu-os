@@ -820,6 +820,20 @@ static int64_t sys_read(int fd, char *buf, int count)
         }
     }
 
+    /* M2-04: /dev/input/* —— evdev 事件与 PS/2 mice 包。
+     * 阻塞语义：没有数据时进 sti;hlt 等 IRQ（与 stdin 同一条路），
+     * O_NONBLOCK 打开的直接返回 0，SDL 的事件泵靠这个不吃死主循环。 */
+    {
+        extern int inputdev64_open_id(const char *path);
+        extern int inputdev64_is_mice(const char *path);
+        extern int inputdev64_read(int id, char *ubuf, int count, int nonblock, int mice);
+        int iid = inputdev64_open_id(fi.path);
+        if (iid >= 0) {
+            int nonblock = (sys_files_tbl[fd_table_index()][fd].status_flags & 0x800) ? 1 : 0;
+            return inputdev64_read(iid, buf, count, nonblock, inputdev64_is_mice(fi.path));
+        }
+    }
+
     /* 管道读 —— 锁内搬到本地缓冲，copy_to_user 在锁外 */
     if (fi.is_pipe) {
         if (fi.pipe_buf < 0 || fi.pipe_buf >= MAX_PIPES) return -1;
@@ -1824,6 +1838,17 @@ static int64_t sys_sysinfo(uint64_t out) {
 #define HEPU_TIOCGWINSZ 0x5413
 #define HEPU_FIONREAD   0x541B
 static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
+    /* M2-04: /dev/input/* 的 EVIOCG*。SDL 1.2 靠 EVIOCGBIT 判断哪个
+     * eventN 是鼠标、哪个是键盘，所以这几个必须真答。 */
+    {
+        char ip[256];
+        extern int inputdev64_open_id(const char *path);
+        extern int inputdev64_ioctl(int id, unsigned long req, unsigned long arg);
+        if (fs_fd_get_path(fd, ip, sizeof(ip)) == 0) {
+            int iid = inputdev64_open_id(ip);
+            if (iid >= 0) return inputdev64_ioctl(iid, (unsigned long)req, (unsigned long)arg);
+        }
+    }
     {
         char tp[256];
         if (fs_fd_get_path(fd, tp, sizeof(tp)) == 0 && tp[0]=='/' && tp[1]=='d' &&

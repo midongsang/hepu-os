@@ -102,6 +102,8 @@ static void keyboard64_handle_scancode(uint8_t scancode);
 
 void keyboard64_init(void)
 {
+    /* M2-04: 输入设备节点在这里初始化，保证开机第一个按键就能进 event0。 */
+    { extern void inputdev64_init(void); inputdev64_init(); }
     vga_puts("[KEYBOARD64] Initializing PS/2 keyboard...\n");
 
     /* 清空缓冲区 */
@@ -176,6 +178,12 @@ void keyboard64_poll(void)
 
 static void keyboard64_handle_scancode(uint8_t scancode)
 {
+    /* M2-04: 先把原始扫描码镜像给 /dev/input/event0。必须放在所有 early
+     * return 之前 —— 否则 shift/ctrl/方向键这些在下面被 return 掉的键，
+     * Linux 程序永远收不到。pending_e0 表示上一字节是 E0 前缀。 */
+    { extern void inputdev64_key_scancode(uint8_t sc, int e0);
+      inputdev64_key_scancode(scancode, pending_e0); }
+
     /* V0.13.7 P4: 扩展键前缀 (0xE0 = 方向键/Home/End等) */
     if (scancode == 0xE0) {
         pending_e0 = 1;

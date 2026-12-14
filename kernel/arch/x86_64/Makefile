@@ -148,6 +148,7 @@ C_SOURCES = \
     $(KERNEL_DIR)/net/tls12_client.c \
     $(KERNEL_DIR)/net/tls12_e2e_selftest.c \
     $(ARCH_DIR)/ps2mouse64.c \
+    $(ARCH_DIR)/input_dev64.c \
     $(ARCH_DIR)/usb64.c \
     $(ARCH_DIR)/ehci64.c \
     $(ARCH_DIR)/xhci64.c \
