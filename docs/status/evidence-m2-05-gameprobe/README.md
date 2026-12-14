@@ -54,3 +54,30 @@ graywin 一直停在事件循环里，桌面**没有**启动。所以上一轮"�
 
 真正的问题变成：画面为什么不对。graywin 请求 8bpp 调色板模式，抓到的
 要么全黑、要么是旧帧残影。下一步先确认 `SD_SetVideoMode` 的 8bpp 分支。
+
+## 第四轮：fb 只认 32bpp —— graywin 黑屏的直接原因
+
+探针 `user/apps/linux_m1/fbmodes.c` 直接对 `/dev/fb0` 试三种 bpp：
+
+```
+[FB] cur 1024x768 bpp=32
+[FB] try bpp=8  r=-22 actual bpp=32 1024x768
+[FB] try bpp=16 r=-22 actual bpp=32 1024x768
+[FB] try bpp=32 r=0   actual bpp=32 640x480
+```
+
+- 8bpp / 16bpp 请求一律 `EINVAL(-22)`，模式不变；
+- 只有 32bpp 能真正切到 640x480。
+
+graywin 请求 8bpp 调色板模式，硬件根本给不了 ⇒ 画面出不来。
+这不是 SDL 事件循环的问题（`SDL_WaitEvent` 已验证正常）。
+
+**两条路**：
+1. 内核 fb 支持 8/16bpp（含调色板 `FBIOPUTCMAP`）—— 工作量大，且现代
+   VBE 设备对 8bpp 支持参差；
+2. **SDL 侧 shadow surface**：硬件固定 32bpp，SDL 按游戏请求的 bpp 建
+   影子 surface，`SDL_UpdateRects` 时做转换 —— SDL 1.2 本来就有
+   `SDL_ShadowSurface` / `SDL_UpdateRect` 这套机制，走这条不动内核，
+   任何 bpp 的游戏都能进来。
+
+建议走 2，把 1 作为以后真机兼容性的可选项。
