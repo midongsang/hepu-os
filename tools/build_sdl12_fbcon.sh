@@ -172,7 +172,7 @@ def replace_func(src, name, body):
     raise AssertionError("unbalanced")
 
 s = replace_func(s, 'SDL_SYS_TimerInit',
-  'int SDL_SYS_TimerInit(void)\n{\n\t/* HEPU_SOFTTIMER: 无信号、无 setitimer，回调由 PumpEvents 推进 */\n\treturn(0);\n}')
+  'int SDL_SYS_TimerInit(void)\n{\n\t/* HEPU_SOFTTIMER: 无信号、无 setitimer，回调由 PumpEvents 推进；\n\t * 必须声明「支持多个定时器」，否则 SDL_AddTimer 直接报错。 */\n\treturn SDL_SetTimerThreaded(1);\n}')
 s = replace_func(s, 'SDL_SYS_StartTimer',
   'int SDL_SYS_StartTimer(void)\n{\n\t/* HEPU_SOFTTIMER: 由 PumpEvents 每帧推进 */\n\treturn(0);\n}')
 s = replace_func(s, 'SDL_SYS_StopTimer',
@@ -195,6 +195,8 @@ anchor = """void FB_PumpEvents(_THIS)
 assert anchor in s, "PumpEvents anchor missing"
 s = s.replace(anchor, """extern int SDL_timer_running;
 extern void SDL_ThreadedTimerCheck(void);
+extern Uint32 SDL_alarm_interval;
+extern Uint32 (*SDL_alarm_callback)(Uint32);
 
 void FB_PumpEvents(_THIS)
 {
@@ -202,8 +204,32 @@ void FB_PumpEvents(_THIS)
 	/* HEPU_SOFTTIMER: 每帧推进 SDL_AddTimer 的回调 */
 	if ( SDL_timer_running ) {
 		SDL_ThreadedTimerCheck();
+	}
+	/* HEPU_SOFTTIMER: 单定时器（SDL_SetTimer）没有 SIGALRM 可用，按 interval
+	 * 在帧边界上推进，语义与 itimer 版一致（丢掉积压的 tick，不补跑）。 */
+	if ( SDL_alarm_callback && SDL_alarm_interval ) {
+		static Uint32 hepu_last_alarm = 0;
+		Uint32 hepu_now = SDL_GetTicks();
+		if ( hepu_now - hepu_last_alarm >= SDL_alarm_interval ) {
+			hepu_last_alarm = hepu_now;
+			SDL_alarm_callback(SDL_alarm_interval);
+		}
 	}""", 1)
 open(p,'w').write(s)
 print("[sdl] fbevents timer pump patched")
 PYEOF
 fi
+
+# HAVE_CLOCK_GETTIME 注入：configure 的探测在 --sysroot 下拿不到 clock_gettime
+# 声明（缺 _POSIX_C_SOURCE），不注入的话 SDL_GetTicks 会退回 rawlibc 里那个
+# 恒返回 0 的 gettimeofday，所有游戏的时间逻辑一起废掉。
+CFG="$BUILD/include/SDL_config.h"
+if [ -f "$CFG" ] && ! grep -q "^#define HAVE_CLOCK_GETTIME" "$CFG"; then
+    sed -i 's|/\* #undef HAVE_CLOCK_GETTIME \*/|#define HAVE_CLOCK_GETTIME 1|' "$CFG"
+    echo "[sdl] HAVE_CLOCK_GETTIME 注入"
+fi
+
+# 补丁必须在编译前生效，且改完源码要真的重编 —— 之前这一步漏了，重建出来的
+# 库还是带 setitimer 的旧对象，链接期才炸。
+(cd "$BUILD" && make -j"${HEPU_SDL_JOBS:-4}") || { echo "[sdl] make failed" >&2; exit 1; }
+[ -f "$BUILD/build/.libs/libSDL.a" ] && ls -l "$BUILD/build/.libs/libSDL.a"

@@ -1,40 +1,54 @@
-# M2-05 第一步取证：SDL timers + stdio（未通过）
+# M2-05 第一步取证：SDL timers + stdio（部分通过）
 
 ## 结论
 
-| 项 | 结果 | 证据 |
+| 项 | 结果 | 说明 |
 |---|---|---|
-| SDL 启用 timers 后重新编译 | ✅ 通过，`build/.libs/libSDL.a` 339 KB | `/tmp/sdl_make.log` |
-| `HAVE_CLOCK_GETTIME` + 内核 PIT 时间 | ✅ 编译期接通 | `SDL_config.h:138` |
-| rawlibc 补 `stderr/stdout` + `fprintf/__fprintf_chk/snprintf` | ✅ 编过 | `rawlibc.c` 末尾 |
-| SDL 自带 `test/testtimer.c` 链接 | ✅ 229912 字节 ELF | — |
-| testtimer 在 QEMU 里运行 | ❌ 用户态 page fault | `serial_run1.txt` |
+| rawlibc 补 `stderr/stdout` + `fprintf/__fprintf_chk/snprintf` | ✅ | 现成程序的诊断输出能链接、能写串口 |
+| SDL 启用 timers（`--enable-timers`） | ✅ | `SDL_Init(SDL_INIT_TIMER)` 不再失败 |
+| `SDL_GetTicks` 走 `clock_gettime(CLOCK_MONOTONIC)` | ✅ | 内核 `i386_clock_gettime` 按 32 位 timespec 写入 |
+| **启动桩传 argc/argv** | ✅ 本轮关键修复 | 见下 |
+| SDL 自带 `test/testtimer.c` 运行 | ✅ 不再崩 | 串口打出 `Waiting 10 seconds` |
+| `SDL_SetTimer` 回调真正被调用 | ❌ | 串口没有 `Timer 1000 : param = 0` |
+| `SDL_AddTimer` 多定时器 | ❌ | `This platform doesn't support multiple timers` |
 
-## 失败现场
+## 本轮关键修复：启动桩从来没传 argv
+
+`user/apps/linux_m1/sdl_start.S` 原来是：
+
+```asm
+_start:
+    call main
+```
+
+main 的 `argc/argv` 直接读栈上残留，`argv[1]` 于是是个野指针。之前所有探针
+都写 `main(void)`，没人读参数，所以这个缺陷一直没暴露。
+
+SDL 的 `testtimer.c` 第一句就是 `if ( argv[1] ) desired = atoi(argv[1]);`，
+一进来就 page fault：
 
 ```
-[SELFTEST] /sdlinput_autorun -> /bin/m1_sdlinput.elf   (此处换成 testtimer)
 [EXCEPTION] vector=0xE error=0x4 rip=0x500023C6 cs=0x2B
   CR2=0x5F316D2F
-  PML4e=0x3649027 PDPTe=0x364B027 PDe=0x0
-  user regs: rax=0x5F316D2F rcx=0x5F316D2F rdx=0x50002EF0 rsi=0x0 rdi=0x0
 ```
 
-- rip 在 `0x500023C6`，比 ELF entry `0x50002914` 更靠前，说明崩溃发生在
-  main 之前的初始化路径里。
-- `CR2` 与 `rax/rcx` 同值，是一个被当指针解引用的坏值（形如 ASCII 片段）。
-- 对比：同一镜像里旧的 `m1_sdlinput.elf` 能跑出 `RESULT: PASS`，所以崩溃
-  来自 testtimer 这一侧新增的路径（stdio 或 timers 初始化）。
+`0x5F316D2F` 正好是 `"/m1_"` 的小端读法 —— 一个字符串片段被当成了指针。
+`rip=0x500023C6` 用 map 定位到 `strtol+6`（GCC 把 `atoi` 内联成 `strtol`）。
+
+修法：按 Linux i386 ABI 从栈顶取 `[argc][argv...]` 压栈后再 `call main`。
+
+## 仍未通：回调不触发
+
+`SDL_SetTimer` 的回调在 itimer 版里靠 `SIGALRM` 异步推进。我们的
+`SDL_SYS_StartTimer` 是空的，只在 `FB_PumpEvents` 里按帧检查
+`SDL_alarm_callback`。但 `testtimer` 等待时只调 `SDL_Delay()`，
+`SDL_Delay` 不碰事件循环 → `FB_PumpEvents` 根本不会被调用 → 回调永远不跑。
+
+下一步：在 `SDL_Delay` 的 sleep 切片里加一个 timer pump hook。
 
 ## 复现
 
 ```
-# 镜像里 /bin/m1_sdlinput.elf 换成 testtimer.elf（内核 autorun 钩子路径固定）
-python3 tools/regress/testtimer_run.py /tmp/m1f1.img /tmp/testtimer.log 50
+python3 tools/regress/testtimer_run.py ~/hepu-cache/m1f1.img /tmp/tt.log 70
 ```
-
-## 下一步
-
-1. 用 `-Wl,-Map` 出符号表，把 `0x500023C6` 定位到具体函数（怀疑
-   `hepu_vfmt` 的 `%s` 分支或 `SDL_SYS_TimerInit` 之后的 `SDL_SetTimer`）。
-2. 把 `fprintf` 换成最小 `write(2, "A", 1)` 打点，二分定位。
+（镜像里 `/bin/m1_sdlinput.elf` 换成编好的 testtimer.elf，并带 `/sdlinput_autorun`）

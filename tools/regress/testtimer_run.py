@@ -74,7 +74,8 @@ def main():
     out = buf
     print("---- serial tail ----")
     print("\n".join(out.splitlines()[-25:]))
-    ok_timer = "Timer " in out
+    import re as _re
+    ok_timer = bool(_re.search(r"(?m)^Timer \d+ : param", out))
     ok_wait = "Waiting 10 seconds" in out
     print("\n[check] Waiting-line=%s Timer-callback=%s" % (ok_wait, ok_timer))
     print("[RESULT] %s" % ("PASS" if (ok_wait and ok_timer) else "FAIL"))
