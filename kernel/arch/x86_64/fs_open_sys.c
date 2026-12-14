@@ -71,15 +71,23 @@ int64_t fs_do_open_kernel(const char *kpath, int flags, int mode)
         }
         if (same) {
             int tfd = fs_fd_alloc(kpath, 0);
+            /* 新读者只关心打开之后的按键：清掉开机残留的扫描码 */
+            if (tfd >= 0) {
+                extern void keyboard64_flush_raw(void);
+                keyboard64_flush_raw();
+            }
             return tfd < 0 ? -1 : tfd;
         }
     }
     /* M2-04: Linux 输入设备节点。open 只分配 fd，事件在 sys_read 里取。 */
     {
         extern int inputdev64_open_id(const char *path);
+        extern void inputdev64_flush_backlog(int id);
         int iid = inputdev64_open_id(kpath);
         if (iid >= 0) {
             int ifd = fs_fd_alloc(kpath, 0);
+            /* 丢掉打开之前积压的事件，避免开机残键被当成真实输入 */
+            if (ifd >= 0) inputdev64_flush_backlog(iid);
             return ifd < 0 ? -1 : ifd;
         }
     }

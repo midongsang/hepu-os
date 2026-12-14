@@ -119,9 +119,12 @@ source_of_truth: kernel/arch/x86_64/
 - `OPEN-IN-01` **输入设备没有真正互斥**：`EVIOCGRAB` 直接返回成功不建锁，桌面和游戏同时
   读 `event1` 会互相抢包（一个包只解一次，谁读谁得）。现在的取证场景没有并发读者，暂不阻塞；
   `M2-07` 真 Xorg 之前必须做成“设备唯一读者 + 事件分发”。
-- `OPEN-IN-02` **开机残留字节变成幽灵按键**：8042 输出缓冲里的 `0x41` 会在开机阶段被当成
-  `KEY_F7` 进 `event0`（探针实测 `drained stale=2`）。旧代码注释里也记过同一字节把侧栏关掉。
-  需要在 `keyboard64_init()` 之后丢弃“首帧前”的输入事件，而不是让应用自己抽干。
+- ~~`OPEN-IN-02` **开机残留字节变成幽灵按键**~~ **（已解决 2026-12-15）**：根因是
+  `kbd_raw` 环里残留 `0x61 / 0xfa / 0x41` 三个字节（`0x41`=F7 make、`0x61`=右 Ctrl、
+  `0xfa`=键盘 ACK），而 SDL 1.2 fbcon 读的正是 `/dev/tty` 原始扫描码。修法：
+  `keyboard64_flush_raw()` 在 `/dev/tty` open 时清环，`inputdev64_flush_backlog()`
+  对 evdev 环做同样处理并抽干 8042 残留字节。证据
+  `evidence-m2-05-gameprobe/serial_ghostkey_{diag,fixed}.txt`。
 - `OPEN-IN-03` **HMP `mouse_move` 在 `-display none` 下无效**：headless 没有当前图形控制台，
   必须用 QMP `input-send-event` 注入相对位移/按钮。属测试基建，记在这里避免下次再踩。
 - `OPEN-FB-03` **SMP 切模式竞态**：`g_gfx_lock` 只保护 `gfx64_set_mode` 内部，另一核
@@ -318,18 +321,15 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   `hepu_kernel_sleep_ms()`；探针 `user/apps/linux_m1/nssleep.c` 实测
   50×10ms = 507ms。
 
-### OPEN-M2-05-05：fb 只支持 32bpp，8/16bpp 请求一律 EINVAL
-- 实测（`user/apps/linux_m1/fbmodes.c`）：
-  `try bpp=8 r=-22`、`try bpp=16 r=-22`、`try bpp=32 r=0`。
-- 影响：所有请求 8bpp 调色板或 16bpp 的现成 SDL 程序（graywin、
-  大量 90 年代移植作品）都会黑屏或直接 `SDL_SetVideoMode` 失败。
-- 修复方向（**选 2**）：
-  1. 内核 fb 加 8/16bpp + `FBIOPUTCMAP` 调色板 —— 工作量大，VBE 设备
-     对 8bpp 支持参差；
-  2. SDL fbcon 侧 shadow surface：硬件固定 32bpp，按请求 bpp 建影子
-     surface，`SDL_UpdateRects` 时转换。SDL 1.2 自带
-     `SDL_ShadowSurface`/`SDL_UpdateRect` 机制，不动内核。
-- 前置：先确认当前 `FB_SetVideoMode` 在 `FBIOPUT_VSCREENINFO` 失败时
-  是返回 NULL 还是继续用旧模式（`[SEL]` 出现过说明它至少没立刻死）。
+### OPEN-M2-05-05（已解决）：fb 只支持 32bpp，8/16bpp 请求一律 EINVAL
+- 实测：`try bpp=8 r=-22`、`try bpp=16 r=-22`、`try bpp=32 r=0`。
+- 修法（**不动内核**）：`tools/patches/apply_sdl_fb_bpp_fallback.py` 让
+  `FB_SetVideoMode` 在改模式失败后保住请求分辨率、bpp 退回硬件当前值；
+  SDL core 随之建 `SDL_ShadowSurface`（请求 bpp）并在 `SDL_UpdateRects`
+  做格式转换。
+- 证据：`evidence-m2-05-gameprobe/serial_sdl8bpp.txt`（`surface ok:
+  640x480 bpp=8 / is_shadow=1`）、`shot_sdl8bpp_bands.png`（三条色带
+  像素值与调色板逐项相等）。
+- 遗留：16bpp 请求走同一条路（未单独取证），真机若硬件给 16bpp 亦兼容。
 
 

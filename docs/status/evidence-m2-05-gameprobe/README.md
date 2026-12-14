@@ -81,3 +81,57 @@ graywin 请求 8bpp 调色板模式，硬件根本给不了 ⇒ 画面出不来�
    任何 bpp 的游戏都能进来。
 
 建议走 2，把 1 作为以后真机兼容性的可选项。
+
+## 第五轮：现成 SDL 程序真的出画了（M2-05 达成）
+
+前三轮失败的两个真因，这一轮全部落地修掉：
+
+### 1) bpp 降级：fb 只认 32bpp，SDL 自己造影子面
+
+补丁 `tools/patches/apply_sdl_fb_bpp_fallback.py`：`FB_SetVideoMode` 在
+`FBIOPUT_VSCREENINFO` 连续失败两次后，再试一次「保住请求的 640x480，
+bpp 换回硬件当前值」。这样 SDL core 的 `SDL_video.c` 就会走它自带的
+shadow surface 分支（`SDL_VideoSurface->bpp != bpp` 时建 `SDL_ShadowSurface`），
+`SDL_UpdateRects` 里做 8bpp→32bpp 转换。不动内核。
+
+探针 `user/apps/linux_m1/sdl8bpp.c` 直接验证：
+
+```
+[P] surface ok: 640x480 bpp=8 flags=0x20000020
+[P] is_shadow=1 palette=0x500362e0
+[P] palette 15=(0,109,255) 200=(219,73,0) 4=(0,36,0)
+```
+
+屏幕抓图 `shot_sdl8bpp_bands.png`：三条横带的像素值**逐个等于**调色板里
+的值 —— 影射面填的 8bpp 索引，真的经过转换落到了 32bpp 显存上。
+
+### 2) 幽灵按键：SDL 读的是 /dev/tty 原始扫描码，不是 event0
+
+`SDL_fbevents.c` 里键盘走 `open("/dev/tty")`（K_MEDIUMRAW 语义），
+不走 `/dev/input/event0`。开机阶段驱动初始化在 `kbd_raw` 环里留下三个
+字节 `0x61 / 0xfa / 0x41`（TEMP-DIAG 打点见 `serial_ghostkey_diag.txt`：
+`[K64] irq sc=0x61 st=0x1d n=1` / `0xfa n=2` / `0x41 n=3`）。
+
+- `0x41` = F7 make → 就是长期挂着的「开机幽灵 KEY_F7」（OPEN-IN-02）；
+- `0x61` = 右 Ctrl；
+- graywin 的 `case SDL_KEYDOWN` 落穿到 `case SDL_QUIT`，收到任意一个就退出。
+
+修法（两处，都是「新读者只关心打开之后」的语义）：
+
+- `keyboard64_flush_raw()`：把 `kbd_raw` 读游标追到写游标，`/dev/tty`
+  open 时调用；
+- `inputdev64_flush_backlog()`：evdev 环同样清空，并把 8042 输出缓冲里
+  残留的键盘字节抽干（碰到 AUX 位就停，不抢鼠标数据）。
+
+修后同一探针 `user/apps/linux_m1/sdl8ev.c` 连续等 6 秒**零事件**
+（`serial_ghostkey_fixed.txt`）。
+
+### 3) 验收：graywin 全屏出画 + 按键正常退出
+
+| 步骤 | 证据 | 结果 |
+|---|---|---|
+| `test/graywin.c` 编译运行 | `shot_graywin.png` | 640x480 全屏黑白渐变，鼠标指针在左上 |
+| 注入 `sendkey a` | `shot_keyquit_before.png` → `shot_keyquit_after.png` | 程序收到 `SDL_KEYDOWN` 退出，模式还原，桌面 1024x768 接管 |
+
+`tools/regress/marker_shot.py`（按标记抓屏，避免抓到刚清屏的黑帧）
+和 `tools/regress/key_quit_run.py`（注入键 + 前后各抓一张）是这轮的取证脚本。

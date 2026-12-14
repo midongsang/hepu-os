@@ -318,6 +318,20 @@ int keyboard64_raw_read(char *buf, int count)
     return n;
 }
 
+/* 打开 tty 时清掉打开之前积压的原始扫描码。
+ *
+ * SDL 1.2 fbcon 的键盘不是读 /dev/input/event0，而是读 /dev/tty 的原始
+ * 扫描码流（K_MEDIUMRAW 语义）。开机阶段驱动初始化会在环里留下几个字节
+ * （实测 0x61 / 0xfa / 0x41），新打开的程序一读就把它们当成真实按键：
+ * 0x41 = F7 make、0x61 = 右 Ctrl —— 正是「开机幽灵 KEY_F7」。
+ */
+void keyboard64_flush_raw(void)
+{
+    uint64_t flags = spinlock_lock_irqsave(&g_kbd_lock);
+    kbd_raw_tail = kbd_raw_head;
+    spinlock_unlock_irqrestore(&g_kbd_lock, flags);
+}
+
 int keyboard64_raw_pending(void)
 {
     uint64_t flags = spinlock_lock_irqsave(&g_kbd_lock);
