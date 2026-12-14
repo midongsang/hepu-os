@@ -175,6 +175,7 @@ C_SOURCES = \
     $(ARCH_DIR)/user_stack64.c \
     $(ARCH_DIR)/user_stack32.c \
     $(ARCH_DIR)/pit64.c \
+    $(ARCH_DIR)/kbdmap64.c \
     $(ARCH_DIR)/apic64.c \
     $(ARCH_DIR)/x86_64.c \
     $(ARCH_DIR)/spinlock.c \

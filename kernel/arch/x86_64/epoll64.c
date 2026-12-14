@@ -112,11 +112,9 @@ static uint32_t fd_readable_events(int tgt_fd)
                       (p[8] == 0 || (p[8] == '0' && p[9] == 0)));
         if (is_tty) {
             extern int keyboard64_raw_pending(void);
-            extern void keyboard64_poll(void);
-            /* IRQ1 在部分路径上会被 8042 吞掉，扫描码就躺在 0x60 里没人取。
-             * 判"可读"之前先主动收一次，否则 select 永远说没数据、SDL 永远
-             * 不去 read、raw 环永远是空的（死循环）。 */
-            keyboard64_poll();
+            /* 不在这里碰硬件：select 可能被高频调用，而 8042 轮询要拿键盘锁，
+             * 和中断/桌面主循环抢锁会把启动路径拖死（实测 shell 起不来）。
+             * 硬件字节由 pit tick 的后台泵统一收进 raw 环。 */
             return keyboard64_raw_pending() > 0 ? EPOLLIN : 0;
         }
     }
@@ -382,7 +380,6 @@ static int64_t pselect_core(int nfds, uint64_t readfds, uint64_t writefds,
 
     uint64_t rw = 0;
     if (copy_from_user(&rw, (const void *)readfds, 8) != 0) return HEPU_EFAULT;
-
     /* NULL 超时不再无限等：本内核历史上 select 是"立即返回"的桩，启动路径
      * 里有调用方依赖这个语义（M2-04b 把 select 做成真等待后，桌面起来了但
      * shell 不再出现，就是某处 select(NULL) 挂住了启动线程）。需要等的地方

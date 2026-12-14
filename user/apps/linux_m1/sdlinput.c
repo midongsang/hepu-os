@@ -12,9 +12,14 @@ typedef struct { int x, y, w, h; } Rect;
 typedef struct { u32 flags; void *format; int w, h; unsigned short pitch, pad; void *pixels; int offset; } Surf;
 /* SDL 1.2 的事件 type 是 Uint8，不是 int —— 早先按 int 读会把
  * which/state 拼进 type，永远匹配不上 SDL_KEYDOWN。 */
-typedef struct { unsigned char type, which, state; unsigned char pad1, pad2;
-                 unsigned short keysym_scancode; int sym; int mod; unsigned short unicode; } Keysym;
-typedef struct { unsigned char type, which, state, pad1, pad2;
+/* SDL 1.2 的 SDL_KeyboardEvent：type/which/state/pad1/pad2 共 5 字节，
+ * 后面的 SDL_keysym 按 4 字节对齐，所以 keysym 从偏移 8 开始 ——
+ * keysym 自己是 {Uint8 scancode; SDLKey sym(int); Uint16 mod; Uint32 unicode}。
+ * 早先按"scancode 紧跟 pad2"排（偏移 6）会全读到 0，看着像 SDL 没给键。 */
+typedef struct { unsigned char type, which, state, pad0;
+                 unsigned char keysym_scancode, kpad1, kpad2, kpad3;
+                 int sym; unsigned short mod, mpad; unsigned int unicode; } Keysym;
+typedef struct { unsigned char type, which, state, pad0;
                  unsigned short x, y, xrel, yrel; } MouseMotion;
 typedef union { unsigned char type; Keysym key; MouseMotion motion; unsigned char pad[64]; } Event;
 
@@ -64,8 +69,10 @@ int main(void)
     put("[SDLI] ready\n");
 
     /* 直接测一遍 tty 通道：SDL 若没接上，这里至少能分清是内核问题还是 SDL 问题。 */
+    int tfd_g = -1;
     {
         int tfd = open("/dev/tty", 2 /* O_RDWR */);
+        tfd_g = tfd;
         put("[SDLI] tty fd="); dec(tfd); put("\n");
         if (tfd >= 0) {
             unsigned char set[128], tv[8];
@@ -87,6 +94,19 @@ int main(void)
     int last_x = -1, last_y = -1;
     /* 主循环要轮转足够多圈让注入的 3~6 个事件都进来；大约 30 秒上限。 */
     for (long spin = 0; spin < 200000000L; spin++) {
+        /* 前 5 轮：先直接看 tty 有没有数据，分清"内核没收到键"和"SDL 没取走"。 */
+        if (spin < 5) {
+            unsigned char set2[128], tv2[8];
+            for (int i = 0; i < 128; i++) set2[i] = 0;
+            for (int i = 0; i < 8; i++) tv2[i] = 0;
+            set2[tfd_g / 8] = (unsigned char)(1u << (tfd_g % 8));
+            int r2 = select(tfd_g + 1, set2, 0, 0, tv2);
+            if (r2 > 0) {
+                unsigned char bb[16];
+                int n2 = read(tfd_g, bb, 16);
+                put("[SDLI] raw n="); dec(n2); put(" b0="); dec(n2 > 0 ? bb[0] : -1); put("\n");
+            }
+        }
         Event ev;
         SDL_PumpEvents();
         while (SDL_PollEvent(&ev)) {
@@ -96,8 +116,9 @@ int main(void)
                 put(" mod="); dec(ev.key.mod); put("\n");
                 if (!got_key) got_key = 1;
             } else if (ev.type == SDL_MOUSEMOTION) {
-                if (last_x < 0) { last_x = ev.motion.x; last_y = ev.motion.y; }
-                int dx = ev.motion.x - last_x, dy = ev.motion.y - last_y;
+                /* SDL 的 motion 事件自带 xrel/yrel，就是这一包的相对位移；
+                 * 不要再拿 x - last_x 算，第一次事件会被当成基准得出 0。 */
+                int dx = ev.motion.xrel, dy = ev.motion.yrel;
                 if (dx || dy) moved = 1;
                 put("[SDLI] MOUSEMOTION x="); dec(ev.motion.x);
                 put(" y="); dec(ev.motion.y);
@@ -107,10 +128,10 @@ int main(void)
             }
         }
         if (got_key && moved) break;
-        if ((spin % 200000L) == 0) {
+        if ((spin % 50000L) == 0) {
             /* 每 20 万圈报一次，确认事件泵真的在转 */
-            if (spin == 0 || spin == 200000L) {
-                put("[SDLI] spin="); dec((int)(spin / 200000L));
+            if (spin == 0 || spin == 50000L || spin == 100000L || spin == 150000L) {
+                put("[SDLI] spin="); dec((int)(spin / 50000L));
                 put(" key="); dec(got_key); put(" motion="); dec(got_motion); put("\n");
             }
         }

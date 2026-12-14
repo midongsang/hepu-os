@@ -267,3 +267,12 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
 实测：32 位内核 + cirrus 1280×1024×16 / 1024×768×24 / 800×600×24、std
 1920×1080×32 均正常进桌面；gate64 3/3 PASS。证据
 `docs/status/evidence-m70-4-32bit-display-2026-12-10/`。
+
+### OPEN-IN-04：SDL 1.2 fbcon 的 hidden->mouse_fd / keyboard_fd 被清成 0
+- 现象：`FB_OpenMouse()` 返回 5，进 `FB_PumpEvents()` 时 `this->hidden->mouse_fd`
+  已是 0，`FD_SET(0)` 变成等 stdin，鼠标事件永远不读；键盘同理会丢。
+- 现状：已在 `tools/build_sdl12_fbcon.sh` 里自动打补丁，用文件内静态变量
+  `hepu_mouse_fd_cache` / `hepu_kbd_fd_cache` 记住真实 fd（见
+  `tools/patches/sdl12-fbcon-mousefd.md`）。
+- 未查清：为什么 hidden 里这两个字段会被清 0（怀疑后续 `SDL_memset` 或
+  某条 ioctl 写越界）。补丁只是绕开症状，根因仍待定。

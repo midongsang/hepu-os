@@ -120,6 +120,20 @@ void pit64_interrupt(void)
     extern void net64_tcp_timer(void);
     net64_tcp_timer();
 
+    /* M2-04b: 后台泵一次 8042。IRQ1 在部分路径上不投递，而 select/read 又
+     * 不能自己进硬件（会和中断抢键盘锁，把启动拖死）。tick 里收一次，
+     * raw 扫描码环和 evdev 都能自然拿到数据。每 2ms 一次足够 100Hz 按键。 */
+    if ((pit_ticks & 1) == 0) {
+        extern void keyboard64_poll(void);
+        keyboard64_poll();
+    } else {
+        /* 鼠标包会在解码处投给 /dev/input/event1 与 /dev/input/mice，
+         * 这里只负责把 8042 里的 aux 字节读出来，事件不会丢。 */
+        extern int ps2mouse_poll(void *ev);
+        static unsigned char pkt[32] __attribute__((aligned(8)));
+        ps2mouse_poll(pkt);
+    }
+
     /* 接入调度器：时间片递减 */
     extern void process64_tick(void);
     process64_tick();
