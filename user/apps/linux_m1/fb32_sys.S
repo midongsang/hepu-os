@@ -1,24 +1,35 @@
-/* i386 raw syscall 垫片：只用 int 0x80，不依赖 glibc。 */
+/* i386 raw syscall 垫片：只用 int 0x80，不依赖 glibc。
+ * 必须保存 ebx/esi/edi/ebp —— 它们是 i386 C ABI 的 callee-saved 寄存器，
+ * 早期版本只 push ebp，调用 c_write 后调用方的 ebx 被改成 fd=1，
+ * 于是 open 的返回值在 put() 之后变成了 1。 */
 .text
 .globl c_open
 c_open:
     push %ebp
-    mov 8(%esp), %ebx
+    push %ebx
+    mov 12(%esp), %ebx
     xor %ecx, %ecx
     xor %edx, %edx
     mov $5, %eax
     int $0x80
+    pop %ebx
     pop %ebp
     ret
 
 .globl c_ioctl
 c_ioctl:
     push %ebp
-    mov 8(%esp), %ebx
-    mov 12(%esp), %ecx
-    mov 16(%esp), %edx
+    push %ebx
+    push %esi
+    push %edi
+    mov 20(%esp), %ebx
+    mov 24(%esp), %ecx
+    mov 28(%esp), %edx
     mov $54, %eax
     int $0x80
+    pop %edi
+    pop %esi
+    pop %ebx
     pop %ebp
     ret
 
@@ -45,11 +56,13 @@ c_mmap2:
 .globl c_write
 c_write:
     push %ebp
-    mov 8(%esp), %ebx
-    mov 12(%esp), %ecx
-    mov 16(%esp), %edx
+    push %ebx
+    mov 12(%esp), %ebx
+    mov 16(%esp), %ecx
+    mov 20(%esp), %edx
     mov $4, %eax
     int $0x80
+    pop %ebx
     pop %ebp
     ret
 

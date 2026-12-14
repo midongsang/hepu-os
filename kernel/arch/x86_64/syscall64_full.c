@@ -1824,6 +1824,28 @@ static int64_t sys_sysinfo(uint64_t out) {
 #define HEPU_TIOCGWINSZ 0x5413
 #define HEPU_FIONREAD   0x541B
 static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
+    {
+        char tp[256];
+        if (fs_fd_get_path(fd, tp, sizeof(tp)) == 0 && tp[0]=='/' && tp[1]=='d' &&
+            tp[2]=='e' && tp[3]=='v' && tp[4]=='/' && tp[5]=='t') {
+            if (req == 0x4B44 /* KDGKBMODE */ || req == 0x4B62 /* KDGKBMETA */) {
+                int v = (req == 0x4B44) ? 2 /* K_RAW */ : 0x40 /* K_KMETA */;
+                if (copy_to_user((void *)arg, &v, sizeof(v)) != 0) return HEPU_EFAULT;
+                return 0;
+            }
+            if (req == 0x4B3B /* KDGETMODE */) {
+                int v = 1;  /* KD_GRAPHICS */
+                if (copy_to_user((void *)arg, &v, sizeof(v)) != 0) return HEPU_EFAULT;
+                return 0;
+            }
+            if (req == 0x5603 /* VT_GETSTATE */) {
+                uint8_t st[6] = {0,0,0,0,0,0};
+                if (copy_to_user((void *)arg, st, sizeof(st)) != 0) return HEPU_EFAULT;
+                return 0;
+            }
+            return 0;   /* KDSKBMODE/KDSETMODE/VT_ACTIVATE 等一律接受 */
+        }
+    }
     /* M2-01: Linux fbdev ioctl。i386 的结构是 32 位布局（unsigned long 4 字节），
      * 64 位 Linux 程序是 8 字节；按当前进程 env_type 分开填。 */
     if (req == 0x4600 /* FBIOGET_VSCREENINFO */ || req == 0x4602 /* FBIOGET_FSCREENINFO */) {
@@ -1862,14 +1884,22 @@ static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
         int wide = (user_process_current_env_type() != 2 /* ENV_LINUX32 */);
         uint64_t smem = d->phys;
         uint32_t smem_len = d->pitch * d->height;
+        /* 32/64 位布局的 line_length 分别在 44/48；两个都写，避免
+         * env_type 判定偏差导致 SDL 这类按真实 Linux ABI 读的程序拿到 0。 */
+        *(uint32_t *)(buf + 44) = d->pitch;
+        *(uint32_t *)(buf + 48) = d->pitch;
+        *(uint32_t *)(buf + 20) = smem_len;
+        *(uint32_t *)(buf + 24) = smem_len;
+        *(uint32_t *)(buf + 32) = 2;
+        *(uint32_t *)(buf + 36) = 2;
         if (wide) {
             *(uint64_t *)(buf + 16) = smem;              /* smem_start */
             *(uint32_t *)(buf + 24) = smem_len;          /* smem_len */
             *(uint32_t *)(buf + 28) = 0;                 /* type */
             *(uint32_t *)(buf + 32) = 0;                 /* type_aux */
             *(uint32_t *)(buf + 36) = 2;                 /* visual TRUECOLOR */
-            *(uint32_t *)(buf + 52) = d->pitch;          /* line_length */
-            *(uint32_t *)(buf + 68) = 0;                 /* accel */
+            *(uint32_t *)(buf + 48) = d->pitch;          /* line_length */
+            *(uint32_t *)(buf + 64) = 0;                 /* accel */
             if (copy_to_user((void *)arg, buf, 80) != 0) return HEPU_EFAULT;
         } else {
             *(uint32_t *)(buf + 16) = (uint32_t)smem;    /* smem_start */
@@ -1877,8 +1907,8 @@ static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
             *(uint32_t *)(buf + 24) = 0;
             *(uint32_t *)(buf + 28) = 0;
             *(uint32_t *)(buf + 32) = 2;
-            *(uint32_t *)(buf + 48) = d->pitch;          /* line_length */
-            *(uint32_t *)(buf + 60) = 0;                 /* accel */
+            *(uint32_t *)(buf + 44) = d->pitch;          /* line_length */
+            *(uint32_t *)(buf + 56) = 0;                 /* accel */
             if (copy_to_user((void *)arg, buf, 68) != 0) return HEPU_EFAULT;
         }
         return 0;
