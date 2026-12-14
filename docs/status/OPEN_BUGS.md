@@ -296,11 +296,9 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   一次都没有；`SDL_AddTimer` 报 `This platform doesn't support multiple timers`。
 - 根因：itimer 版靠 SIGALRM 异步推进；我们只在 `FB_PumpEvents` 里检查
   `SDL_alarm_callback`，而 `SDL_Delay` 期间不调 `SDL_PumpEvents`。
-- **试过的方案（已回退）**：把 `SDL_Delay` 改写成 <=10ms 切片、每片后调
-  `HEPU_TimerPump()`。结果程序在 `SDL_Delay(10000)` 里直接卡死，连
-  `Testing multiple timers...` 都走不到 —— `nanosleep` 在本内核上被切片
-  反复调用时不返回，具体是 `nanosleep` 返回值/剩余时间处理还是调度问题
-  尚未定位。已恢复原实现，回归到 `Waiting 10 seconds → Testing multiple timers`。
+- **已排除**：`SDL_Delay` 切片后"卡死"的根因不是切片，而是 i386
+  `nanosleep` 恒返回 `EINVAL`（见 `OPEN-KERNEL-01`，已修复）。修好后切片
+  不再卡，`SDL_Delay` 也第一次真正在睡。
 - 下一步（按顺序）：
   1. 先单独验 `nanosleep` 的切片行为（写一个 20 行探针，循环 50 次
      `nanosleep(10ms)`，串口打点看是否卡）；
@@ -309,4 +307,11 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   3. 复查 `SDL_SetTimerThreaded(1)` 是否被 `SDL_TimerInit` 覆盖回 0 —— 目前
      `SDL_AddTimer` 仍报不支持多定时器，说明这个标志没生效。
 
-
+### OPEN-KERNEL-01：i386 nanosleep 恒返回 EINVAL（已修复）
+- 根因：`int80_32.c` 的 `case 162` 直接把 i386 的 8 字节 `timespec` 交给
+  64 位 `sys_clock_nanosleep`，后者按 16 字节读，`ts[1]` 越界成垃圾 → EINVAL。
+- 影响面很大：用户态任何 `usleep/nanosleep/SDL_Delay` 都变成忙等，CPU 空转、
+  桌面掉帧，是"系统感觉不流畅"的一条硬根因。
+- 修复：新增 `i386_nanosleep()` 按 8 字节解析并换算毫秒，走
+  `hepu_kernel_sleep_ms()`；探针 `user/apps/linux_m1/nssleep.c` 实测
+  50×10ms = 507ms。
