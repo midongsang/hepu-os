@@ -1,0 +1,20 @@
+ /bin/m1_sdlfb.elf[USER64] exec: /bin/m1_sdlfb.elf
+[ELF32] exec: /bin/m1_sdlfb.elf
+[ELF32] type=0x2 entry=0x50001FC0 link=0x50000000
+[ELF32] loaded, base=0x50000000 size=0xC59000 entry=0x50001FC0
+[ELF32] ready: code=0x50000000 entry=0x50001FC0 size=0xC59000
+[USER64] Mapped code: 3161 pages @ 0x0000000050000000
+[STACK32] rsp=0x6FFFFEF0 argc=0x1 phdr=0x50000034 base=0x0
+[USER64] Created ELF user process /bin/m1_sdlfb.elf (PID=101, entry=0x0000000050001FC0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/m1_sdlfb.elf (CR3=0x000000000375E000)
+[SDL] init video
+[SDL] driver=fbcon
+[SDL] mode=0x500369c0 w=0x00000280 h=0x000001e0 flags=0x00000020 pitch=0x00000a00
+[SDL] filled, holding
+[RESIDENT] tick 4
+[RESIDENT] tick 6
+[RESIDENT] tick 8
+[RESIDENT] tick 10
+[RESIDENT] tick 12
