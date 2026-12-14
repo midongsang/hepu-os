@@ -44,6 +44,14 @@ source_of_truth: kernel/arch/x86_64/
   假成功后把 glibc 当成子线程、在父线程栈上跑 `start_thread` 炸栈）；ENOSYS 能让
   glibc 走自己的 fallback。当前启动路径实测没有命中任何 ENOSYS：glibc hello、
   六个 M1 探针、`GATE64`（serial shell UP/SMP2 + desktop SMP2）全过。
+- `M1-06` **32 位 Linux 动态 ELF 无法加载（新开）**：64 位主线加载器只认 ELF64。
+  已装 i686 工具链并编出 `hello32.elf`（i386 glibc PIE，解释器 `/lib/ld-linux.so.2`），
+  运行时打包 `/lib/ld-linux.so.2` + `/lib/i386-linux-gnu/libc.so.6` 进镜像；实测
+  `[ELF64] ERROR: Not a 64-bit ELF (class=0x1)` → `Invalid ELF64` → `rc=-3`。
+  要过这一关需要一整套 IA32 兼容层，不只是加载器：ELF32 解析/映射、GDT 增加
+  compat code/data 段、32 位用户态入口（iret 而非 sysret）、`int 0x80` IDT 门、
+  i386 syscall 号翻译与 32 位结构体（stat/sockaddr/iovec/timespec）、时钟 IRQ 的
+  compat 帧识别。现有 32 位内核 `kernel/arch/x86/linux_abi.c` 可作号表蓝本。
 - `M1-05` **阻塞 `accept` 未做**：`sys_accept` 直接返 `EAGAIN`，用户态轮询；
   内核态 `sti;hlt;cli` 等待期间不能换线程（M1-01 的 tick 防护已覆盖该风险），
   要做真正阻塞还需要让出/唤醒协议，而不是 hlt 忙等。
