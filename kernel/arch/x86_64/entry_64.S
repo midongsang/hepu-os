@@ -310,6 +310,13 @@ fork_return_to_parent:
 .global irq_entry_\num
 irq_entry_\num:
     /* 此时CPU已压入SS, RSP, RFLAGS, CS, RIP */
+    /* 用户态进来必须 swapgs：内核约定「内核执行期 GS_BASE = 本核 percpu」，
+     * 否则内核里的 %gs:0x00（当前进程指针）会读到用户 TLS 区，直接跑飞。
+     * 入口处栈顶是 RIP，CS 在 8(%rsp)。 */
+    testb $3, 8(%rsp)
+    jz 8f
+    swapgs
+8:
     /* 如果没有错误码，压入0 */
     pushq $0
     pushq $\num
@@ -374,6 +381,12 @@ irq_entry_\num:
     /* 跳过错误码和中断号 */
     addq $16, %rsp
 
+    /* 入口为用户态时曾在入口 swapgs，回用户前必须换回去，让用户拿回自己的
+     * GS（TLS）。栈顶现在是 RIP，CS 在 8(%rsp)。 */
+    testb $3, 8(%rsp)
+    jz 7f
+    swapgs
+7:
     /* 从中断返回 */
     iretq
 .endm
@@ -383,6 +396,12 @@ irq_entry_\num:
 .global irq_entry_\num
 irq_entry_\num:
     /* 此时CPU已压入SS, RSP, RFLAGS, CS, RIP, Error Code */
+    /* 同 IRQ_ENTRY：用户态进来的异常要 swapgs 才能安全用 %gs 访问 percpu。
+     * 有错误码时栈顶是错误码，CS 在 16(%rsp)。 */
+    testb $3, 16(%rsp)
+    jz 8f
+    swapgs
+8:
     pushq $\num
 
     /* 保存通用寄存器 */
@@ -445,6 +464,12 @@ irq_entry_\num:
     /* 跳过中断号和错误码（CPU压入的错误码也需要跳过） */
     addq $16, %rsp
 
+    /* 入口为用户态时曾在入口 swapgs，回用户前必须换回去，让用户拿回自己的
+     * GS（TLS）。栈顶现在是 RIP，CS 在 8(%rsp)。 */
+    testb $3, 8(%rsp)
+    jz 7f
+    swapgs
+7:
     /* 从中断返回 */
     iretq
 .endm

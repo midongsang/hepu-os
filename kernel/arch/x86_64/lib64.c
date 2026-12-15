@@ -620,6 +620,17 @@ static void irq_handler_64_body(uint64_t *stack_frame)
         vga_put_hex(rip);
         vga_puts(" cs=");
         vga_put_hex(stack_frame[20]);
+        {   /* 诊断：用户态异常时把 GS/KERNEL_GS 基址一起打出来。
+             * 内核约定是"内核普通态 GS_BASE=0、syscall 入口 swapgs 后指向 percpu"，
+             * 用户 TLS 放在 KERNEL_GS_BASE。两者颠倒会让 %gs: 访问落到用户地址。 */
+            uint32_t lo, hi;
+            __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000101));
+            uint64_t gsv = ((uint64_t)hi << 32) | lo;
+            __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000102));
+            uint64_t kgsv = ((uint64_t)hi << 32) | lo;
+            vga_puts(" gs_base="); vga_put_hex(gsv);
+            vga_puts(" kgs_base="); vga_put_hex(kgsv);
+        }
         /* V0.20.78: dump CR2 and PTE */
         if (vector == 14) {
             uint64_t cr2;
@@ -682,6 +693,12 @@ static void irq_handler_64_body(uint64_t *stack_frame)
                     vga_puts("\n");
                     return;   /* iretq 重试触发缺页的指令 */
                 }
+            }
+            /* 32 位用户进程的致命异常：把最近 24 条 int80 调用打到串口，
+             * 好判断它死在哪个 API 之后（不需要再改一次代码重跑）。 */
+            if (stack_frame[20] & 3) {
+                extern void int80_dump_ring(void);
+                int80_dump_ring();
             }
             /* COW: 写错误码(bit1=write) + 页存在(bit0=present) → 写时复制 */
             if (vector == 14 && (stack_frame[18] & 2) && (stack_frame[18] & 1)) {
