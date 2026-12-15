@@ -2,7 +2,7 @@
 title: 当前未关闭问题清单
 status: active
 sys_version: 0.69.1
-updated: 2026-12-14
+updated: 2026-12-15
 owner: status
 source_of_truth: kernel/arch/x86_64/
 ---
@@ -350,6 +350,25 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   `l_versions` 索引在"多一个带 verdef 的 DSO"时如何错位；可对比官方
   `libsdl1.2debian_1.2.15+dfsg2-8_i386.deb` 里的 `.so` 是否同样触发。
 - 证据：`evidence-m2-05b-sopwith/serial_sopwith_debian_verneed_fail.txt`。
+
+### OPEN-M2-05b-03（已解决）：i386 的 `select()` 实际是 308 `pselect6`，被当成 `set_robust_list` 空实现
+- 现象：sopwith 标题页能出画，但键盘完全没反应。SDL fbcon 的 `FB_PumpEvents`
+  里 `select()` 恒返回 0，`handle_keyboard()` 从不被调用；而内核侧已确认扫描码
+  进了 raw 环、`/dev/tty` 打开成功（`keyboard_fd=4`）、`FD_SET` 置位（`rw=0x30`）。
+- 定位：在按键时刻 dump i386 int80 环形缓冲，看到游戏真实发出的序列是
+  `nr=0x134 a1=0x6 a2=0x6FFFFCB0` —— **308**，参数就是 `(nfds, fdset)`。
+- 根因：**i386 的 300+ 系统调用号和 x86_64 不同**：`fchmodat=306`、`faccessat=307`、
+  `pselect6=308`、`ppoll=309`、`set_robust_list=311`。我们按 x86_64 的记忆把 308 当
+  `set_robust_list` 写成 `return 0;`，于是 glibc 2.35 的 `select()`
+  （`__select` → `__select64` → `pselect6`）永远拿到"无事件"。
+- 修复：`case 308` 实现真 `pselect6`（32 位 timespec，4+4 字节）；`set_robust_list`
+  挪回 `case 311`；另补 `case 413 pselect6_time64`（time64 ABI，timespec 64+64）。
+  `pselect_core` 拆出 `pselect_loop(nfds, readfds, has_timeout, ms)`，82/308/413/64 位
+  四条入口共用同一等待循环。
+- 教训（写进判据）：**i386 ABI 的 syscall 号一律以 `~/hepu-cache/i386sys` 的头文件为准，
+  不许按 x86_64 记忆填**；新加号之前先 `grep __NR_<name>` 核对。
+- 证据：`evidence-m2-05b-sopwith/serial_sopwith_gameplay.txt`（按键后
+  `[kbd] fd=4 nread=2`、`[ev] type=0x2 sym=0x73`）、`shot_sopwith_gameplay_moved.png`。
 
 ### OPEN-M2-05b-02（已解决）：sopwith 起视频模式后跳到野地址崩（向量 0xE）
 - 现象：自编 sopwith 加载、`set_thread_area` 成功、打印 `swloadconf:

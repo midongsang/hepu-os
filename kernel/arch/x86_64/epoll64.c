@@ -368,53 +368,22 @@ void epoll64_on_close(int fd)
 /* -------------------------------------------------------------------------- */
 /* pselect6 最小实现                                                            */
 /* -------------------------------------------------------------------------- */
-static int64_t pselect_core(int nfds, uint64_t readfds, uint64_t writefds,
-                            uint64_t exceptfds, uint64_t timeout, uint64_t sigmask,
-                            int timeval_mode, int tv32)
+static int64_t pselect_loop(int nfds, uint64_t readfds, int has_timeout, int64_t ms)
 {
-    (void)writefds; (void)exceptfds; (void)sigmask;  /* v1 忽略 */
-
     if (nfds < 0) return HEPU_EINVAL;
     if (nfds > 16) nfds = 16;  /* MAX_FILES 上限 */
     if (!readfds) return HEPU_EINVAL;
 
     uint64_t rw = 0;
     if (copy_from_user(&rw, (const void *)readfds, 8) != 0) return HEPU_EFAULT;
-    /* NULL 超时不再无限等：本内核历史上 select 是"立即返回"的桩，启动路径
-     * 里有调用方依赖这个语义（M2-04b 把 select 做成真等待后，桌面起来了但
-     * shell 不再出现，就是某处 select(NULL) 挂住了启动线程）。需要等的地方
-     * 一律传超时；NULL 按 0 处理。 */
-    int infinite = 0;
+
     uint64_t deadline = pit64_get_ticks();
-    if (timeout) {
-        int64_t tv_sec = 0;
-        int64_t tv_sub = 0;
-        if (tv32) {
-            /* i386 select 的 timeval 是 4+4 字节，不能按 8+8 读。 */
-            uint32_t t32[2] = {0, 0};
-            if (copy_from_user(t32, (const void *)timeout, 8) != 0) return HEPU_EFAULT;
-            tv_sec = (int32_t)t32[0];
-            tv_sub = (int32_t)t32[1];
-        } else {
-            if (copy_from_user(&tv_sec, (const void *)timeout, 8) != 0) return HEPU_EFAULT;
-            if (copy_from_user(&tv_sub, (const void *)((const char *)timeout + 8), 8) != 0)
-                return HEPU_EFAULT;
-        }
-        int64_t ms;
-        if (timeval_mode) {
-            /* select 的 timeval：tv_usec，单位微秒 */
-            if (tv_sub < 0) tv_sub = 0;
-            ms = tv_sec * 1000 + tv_sub / 1000;
-        } else {
-            /* pselect 的 timespec：tv_nsec，单位纳秒 */
-            if (tv_sub < 0) tv_sub = 0;
-            ms = tv_sec * 1000 + tv_sub / 1000000;
-        }
+    if (has_timeout) {
         if (ms < 0) ms = 0;
-        deadline = pit64_get_ticks() + (uint64_t)ms;
+        deadline += (uint64_t)ms;
     }
 
-    /* 同 epoll_wait：syscall 入口 IF=0，定时等待前重新开中断让 tick 推进。 */
+    /* syscall 入口 IF=0，定时等待前重新开中断让 tick 推进。 */
     __asm__ volatile("sti");
 
     for (;;) {
@@ -430,7 +399,7 @@ static int64_t pselect_core(int nfds, uint64_t readfds, uint64_t writefds,
             return nready;
         }
 
-        if (!infinite && pit64_get_ticks() >= deadline) {
+        if (!has_timeout || pit64_get_ticks() >= deadline) {
             uint64_t zero = 0;
             copy_to_user((void *)readfds, &zero, 8);
             return 0;
@@ -439,6 +408,78 @@ static int64_t pselect_core(int nfds, uint64_t readfds, uint64_t writefds,
     }
 }
 
+static int64_t pselect_core(int nfds, uint64_t readfds, uint64_t writefds,
+                            uint64_t exceptfds, uint64_t timeout, uint64_t sigmask,
+                            int timeval_mode, int tv32)
+{
+    (void)writefds; (void)exceptfds; (void)sigmask;  /* v1 忽略 */
+
+    int has_timeout = 0;
+    int64_t ms = 0;
+    if (timeout) {
+        int64_t tv_sec = 0;
+        int64_t tv_sub = 0;
+        has_timeout = 1;
+        if (tv32) {
+            /* i386 select 的 timeval 是 4+4 字节，不能按 8+8 读。 */
+            uint32_t t32[2] = {0, 0};
+            if (copy_from_user(t32, (const void *)timeout, 8) != 0) return HEPU_EFAULT;
+            tv_sec = (int32_t)t32[0];
+            tv_sub = (int32_t)t32[1];
+        } else {
+            if (copy_from_user(&tv_sec, (const void *)timeout, 8) != 0) return HEPU_EFAULT;
+            if (copy_from_user(&tv_sub, (const void *)((const char *)timeout + 8), 8) != 0)
+                return HEPU_EFAULT;
+        }
+        if (timeval_mode) {
+            if (tv_sub < 0) tv_sub = 0;
+            ms = tv_sec * 1000 + tv_sub / 1000;
+        } else {
+            if (tv_sub < 0) tv_sub = 0;
+            ms = tv_sec * 1000 + tv_sub / 1000000;
+        }
+    }
+    return pselect_loop(nfds, readfds, has_timeout, ms);
+}
+
+/* i386 308 pselect6：32 位 timespec（4+4 字节）。glibc 2.35 的 select() 走这条。 */
+int64_t pselect6_32_impl(int nfds, uint64_t readfds, uint64_t writefds,
+                         uint64_t exceptfds, uint64_t ts)
+{
+    (void)writefds; (void)exceptfds;
+    int has_timeout = 0;
+    int64_t ms = 0;
+    if (ts) {
+        uint32_t t32[2] = {0, 0};
+        if (copy_from_user(t32, (const void *)ts, 8) != 0) return HEPU_EFAULT;
+        int64_t s = (int32_t)t32[0];
+        int64_t n = (int32_t)t32[1];
+        if (n < 0) n = 0;
+        ms = s * 1000 + n / 1000000;
+        has_timeout = 1;
+    }
+    return pselect_loop(nfds, readfds, has_timeout, ms);
+}
+
+/* i386 413 pselect6_time64：glibc 2.35 的 select() 实际走这条（32 位 time64
+ * ABI，timespec 是 64+64 位）。SDL 1.2 fbcon 的事件泵就是这里返回 0 的。 */
+int64_t pselect64_time64_impl(int nfds, uint64_t readfds, uint64_t writefds,
+                              uint64_t exceptfds, uint64_t ts)
+{
+    (void)writefds; (void)exceptfds;
+    int has_timeout = 0;
+    int64_t ms = 0;
+    if (ts) {
+        int64_t s = 0, n = 0;
+        if (copy_from_user(&s, (const void *)ts, 8) != 0) return HEPU_EFAULT;
+        if (copy_from_user(&n, (const void *)((const char *)ts + 8), 8) != 0)
+            return HEPU_EFAULT;
+        if (n < 0) n = 0;
+        ms = s * 1000 + n / 1000000;
+        has_timeout = 1;
+    }
+    return pselect_loop(nfds, readfds, has_timeout, ms);
+}
 
 int64_t pselect64_impl(int nfds, uint64_t readfds, uint64_t writefds,
                        uint64_t exceptfds, uint64_t timeout, uint64_t sigmask)
