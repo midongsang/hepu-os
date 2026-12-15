@@ -58,3 +58,12 @@ trampoline 实际写入 CR3 的值，再决定修 trampoline 还是走 64 位 Xo
 M2-07 验收不限定 Xorg 位数。64 位 fork 路径是本仓库既有、已验证的（shell fork_sig/wait4 门禁），
 而 i386 fork 是这次新踩的坑。**Plan A：换 amd64 版 Xorg + fbdev/evdev，直接复用 64 位 fork**；
 Plan B：继续修 i386 fork 的 CR3/页表克隆。两者都不改变「真 Xorg、不绕过」的验收口径。
+
+## 第三轮：切换 Plan A（amd64 Xorg，复用 64 位 fork）
+
+原因：i386 fork 的失败点集中在「子进程实际 CR3 与克隆页表不一致」，而 64 位 fork 是本仓库
+已验证路径（shell fork_sig/wait4 门禁）。M2-07 验收只要求「真 Xorg 起在 fbdev 上、键鼠可交互」，
+不限定 Xorg 位数。i386 fork 的修复降级为 Plan B（Steam 的 32 位游戏链最终仍需要它）。
+
+工具：`tools/fetch_xorg_amd64.py`（bookworm amd64，独立 Packages 索引，避免复用 i386 索引）。
+镜像里已有 amd64 运行时：`/lib64/ld-linux-x86-64.so.2`、`/lib/x86_64-linux-gnu/libc.so.6`。
