@@ -229,6 +229,14 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     g_i386_ring[g_i386_ring_pos].a2 = (uint32_t)a2;
     g_i386_ring_pos = (g_i386_ring_pos + 1) % 24;
 
+    { static int tr = -1; static int cnt;
+      extern int ext2_64_read_file(const char *, void *, int);
+      if (tr < 0) tr = 20000;
+      if (tr > 0) { tr--; cnt++;
+        if (nr != 3 && nr != 4 && nr != 192 && nr != 45 && nr != 91)
+            { extern void vga_printf(const char *, ...);
+              vga_printf("[T] nr=%u a1=%x a2=%x\n", (unsigned)nr, (unsigned)a1, (unsigned)a2); } } }
+
     switch (nr) {
     case 1:  /* exit */
         syscall64_dispatch(SYS_EXIT, a1, 0, 0, 0, 0, 0);
@@ -259,8 +267,24 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
             vga_puts(" -> "); vga_put_hex((uint64_t)r); vga_puts("\n"); } }
         return (uint64_t)r;
     }
-    case 191: { /* ugetrlimit：i386 glibc 的 getrlimit 回退 */
-        uint32_t inf[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
+    case 79: {  /* getrlimit：glibc 的 sysconf(_SC_OPEN_MAX) 就靠它。
+                 * 以前只接 191，glibc 2.35 走 79 拿到 ENOSYS → sysconf 返 -1，
+                 * Xorg 的 SocketOpen 里「fd >= _SC_OPEN_MAX」直接判失败。 */
+        uint32_t lim[2];
+        uint32_t res = (a1 == 7 /*RLIMIT_NOFILE*/) ? 1024u : 0xFFFFFFFFu;
+        lim[0] = res; lim[1] = res;
+        if (!a2 || copy_to_user((void *)(uintptr_t)a2, lim, sizeof(lim)))
+            return (uint64_t)(int64_t)-14;
+        return 0;
+    }
+    case 75:  /* setrlimit：不真限制，成功即可 */
+        return 0;
+    case 191: { /* ugetrlimit：i386 glibc 的 getrlimit 回退。
+                 * glibc 的 sysconf(_SC_OPEN_MAX) 走这里，看到 RLIM_INFINITY
+                 * 会直接返回 -1，于是 libXtrans 的「fd >= OPEN_MAX」把每个
+                 * 新建 socket 都判成非法。NOFILE 必须给有限值。 */
+        uint32_t v = (a1 == 7 /*RLIMIT_NOFILE*/) ? 1024u : 0xFFFFFFFFu;
+        uint32_t inf[2] = {v, v};
         if (copy_to_user((void *)(uintptr_t)a2, inf, sizeof(inf))) return (uint64_t)(int64_t)-14;
         return 0;
     }
@@ -472,7 +496,183 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         char kp[256];
         if (i386_build_at_path(kp, sizeof(kp), (int)a1, (uint64_t)a2) < 0)
             return (uint64_t)(int64_t)-14;
+        { static int oc; extern void vga_printf(const char *, ...);
+          oc++; if (oc > 120 && oc < 170) vga_printf("[OA2] %s\n", kp); }
         return (uint64_t)fs_do_open_kernel(kp, (int)a3, (int)a4);
+    }
+    case 85: { /* readlink。
+                 * fbdev 驱动（Xorg 的 fbdevhw）用 readlink("/sys/class/graphics/fb0")
+                 * 解析设备名，我们没有 sysfs，之前直接 ENOENT 导致
+                 * "No devices detected"。这里给这一条固定的 sysfs 链接即可。 */
+        static const char ksys[] = "/sys/class/graphics/fb0";
+        static const char ktgt[] = "../../devices/platform/hepu-fb/graphics/fb0";
+        char kp[64];
+        int i, same = 1;
+        for (i = 0; i < 40; i++) {
+            uint8_t c = 0;
+            if (copy_from_user(&c, (const uint8_t *)(uintptr_t)(a1 + i), 1) != 0) { same = 0; break; }
+            kp[i] = (char)c;
+            if (!c) break;
+        }
+        if (same) { kp[i < 39 ? i : 39] = 0; }
+        if (same) for (int k = 0; ; k++) {
+            if (ksys[k] != kp[k]) { same = 0; break; }
+            if (!ksys[k]) break;
+        }
+        if (same) {
+            int n = (int)sizeof(ktgt) - 1;
+            if (n > (int)a3) n = (int)a3;
+            if (copy_to_user((void *)(uintptr_t)a2, ktgt, (unsigned long)n) != 0)
+                return (uint64_t)(int64_t)-14;
+            return (uint64_t)n;
+        }
+        return (uint64_t)syscall64_dispatch(SYS_LNX64_READLINK, a1, a2, a3, 0, 0, 0);
+    }
+    case 163: /* mremap：glibc 堆收缩/扩张用，Xorg 的 malloc 大树会碰 */
+        return (uint64_t)syscall64_dispatch(SYS_LNX64_MREMAP, a1, a2, a3, a4, a5, 0);
+    case 114: /* wait4 */
+        return (uint64_t)syscall64_dispatch(SYS_WAIT4, a1, a2, a3, a4, 0, 0);
+    case 120: /* clone：glibc 2.35 的 fork() 实际走 clone(SIGCHLD, 0) */
+        if (a2 == 0) return (uint64_t)syscall64_dispatch(SYS_FORK, 0, 0, 0, 0, 0, 0);
+        return (uint64_t)-38; /* 线程式 clone 暂不支持 */
+    case 2:   /* fork：Xorg 起 xkbcomp 就靠它（fork + exec + 管道） */
+        return (uint64_t)syscall64_dispatch(SYS_FORK, 0, 0, 0, 0, 0, 0);
+    case 190: /* vfork：glibc 的 posix_spawn 会试这个 */
+        return (uint64_t)syscall64_dispatch(SYS_FORK, 0, 0, 0, 0, 0, 0);
+    case 64:  /* getppid：我们没有父进程概念，回 1 让 glibc 拿到非零值 */
+        return 1;
+    case 140: { /* _llseek：i386 老式 64 位定位 (fd, hi, lo, *result, whence) */
+        int64_t offv = ((int64_t)(int32_t)a2 << 32) | (uint64_t)(uint32_t)a3;
+        int64_t r = syscall64_dispatch(SYS_LSEEK, a1, (uint64_t)offv, a5, 0, 0, 0);
+        if (r >= 0 && a4) {
+            uint32_t out[2] = { (uint32_t)((uint64_t)r & 0xFFFFFFFFu),
+                                (uint32_t)((uint64_t)r >> 32) };
+            if (copy_to_user((void *)(uintptr_t)a4, out, sizeof(out))) return (uint64_t)(int64_t)-14;
+        }
+        return (uint64_t)r;
+    }
+    case 209: /* getdents（老格式） */
+    case 220: /* getdents64 */
+        return (uint64_t)syscall64_dispatch(SYS_LNX64_GETDENTS, a1, a2, a3, 0, 0, 0);
+    case 221: /* fcntl64：glibc 的 fcntl 在 i386 上走这个号 */
+        return (uint64_t)syscall64_dispatch(SYS_FCNTL, a1, a2, a3, 0, 0, 0);
+    case 254: /* epoll_create（老号，size 被忽略） */
+        return (uint64_t)syscall64_dispatch(SYS_LNX64_EPOLL_CREATE, 0, 0, 0, 0, 0, 0);
+    case 255: { /* epoll_ctl（老号） */
+        extern int64_t epoll64_ctl32(int epfd, int op, int fd, uint64_t user_event);
+        return (uint64_t)epoll64_ctl32((int)a1, (int)a2, (int)a3, (uint64_t)a4);
+    }
+    case 256: { /* epoll_wait（老号） */
+        extern int64_t epoll64_wait32(int epfd, uint64_t user_events, int maxevents, int timeout_ms);
+        return (uint64_t)epoll64_wait32((int)a1, (uint64_t)a2, (int)a3, (int)a4);
+    }
+    case 102: { /* socketcall：i386 把 socket/bind/listen/accept 全塞进这个号，
+                 * 参数是「一个指向 32 位参数数组的指针」。Xorg 监听 /tmp/.X11-unix
+                 * 走的就是它。映射到内核内部同一套 socket 实现。 */
+        uint32_t call = (uint32_t)a1;
+        uint32_t nw = 3;
+        if (call == 4 || call == 13) nw = 2;          /* listen / shutdown */
+        else if (call == 9 || call == 10) nw = 4;     /* send / recv（带 flags） */
+        else if (call == 11 || call == 12) nw = 6;    /* sendto / recvfrom */
+        else if (call == 14 || call == 15) nw = 5;    /* setsockopt / getsockopt */
+        uint32_t g[6] = {0, 0, 0, 0, 0, 0};
+        { extern void vga_printf(const char *, ...);
+          vga_printf("[INT80] socketcall call=%u a2=%x\n", (unsigned)call, (unsigned)(uintptr_t)a2); }
+        if (a2 && copy_from_user(g, (const void *)(uintptr_t)a2, nw * 4) != 0)
+            return (uint64_t)(int64_t)-14;
+        switch (call) {
+        case 1:  return (uint64_t)syscall64_dispatch(SYS_SOCKET, g[0], g[1], g[2], 0, 0, 0);
+        case 2:  return (uint64_t)syscall64_dispatch(SYS_BIND, g[0], g[1], g[2], 0, 0, 0);
+        case 3:  return (uint64_t)syscall64_dispatch(SYS_CONNECT, g[0], g[1], g[2], 0, 0, 0);
+        case 4:  return (uint64_t)syscall64_dispatch(SYS_LISTEN, g[0], g[1], 0, 0, 0, 0);
+        case 5:  return (uint64_t)syscall64_dispatch(SYS_ACCEPT, g[0], g[1], g[2], 0, 0, 0);
+        case 6:  return (uint64_t)syscall64_dispatch(140 /*getsockname*/, g[0], g[1], g[2], 0, 0, 0);
+        case 7:  return (uint64_t)syscall64_dispatch(141 /*getpeername*/, g[0], g[1], g[2], 0, 0, 0);
+        case 8:  return (uint64_t)syscall64_dispatch(SYS_LNX64_SOCKETPAIR, g[0], g[1], g[2], g[3], 0, 0);
+        case 9:  return (uint64_t)syscall64_dispatch(SYS_SEND, g[0], g[1], g[2], g[3], 0, 0);
+        case 10: return (uint64_t)syscall64_dispatch(SYS_RECV, g[0], g[1], g[2], g[3], 0, 0);
+        case 11: return (uint64_t)syscall64_dispatch(143 /*sendto*/, g[0], g[1], g[2], g[3], g[4], g[5]);
+        case 12: return (uint64_t)syscall64_dispatch(144 /*recvfrom*/, g[0], g[1], g[2], g[3], g[4], g[5]);
+        case 13: return (uint64_t)syscall64_dispatch(145 /*shutdown*/, g[0], g[1], 0, 0, 0, 0);
+        case 14: return (uint64_t)syscall64_dispatch(SYS_LNX64_SETSOCKOPT, g[0], g[1], g[2], g[3], g[4], 0);
+        case 15: return (uint64_t)syscall64_dispatch(SYS_LNX64_GETSOCKOPT, g[0], g[1], g[2], g[3], g[4], 0);
+        default: return (uint64_t)(int64_t)-38;      /* ENOSYS */
+        }
+    }
+    case 266:  /* clock_getres */
+    case 406:  /* clock_getres_time64 */
+        return (uint64_t)syscall64_dispatch(SYS_LNX64_CLOCK_GETRES, a1, a2, 0, 0, 0, 0);
+    case 20:  /* getpid */
+        return (uint64_t)syscall64_dispatch(SYS_GETPID, 0, 0, 0, 0, 0, 0);
+    case 65:  /* getpgrp：我们没有进程组概念，回 pid 即可 */
+        return (uint64_t)syscall64_dispatch(SYS_GETPID, 0, 0, 0, 0, 0, 0);
+    case 9:   /* link：Xorg 用它在 /tmp 里原子放置 .X0-lock */
+        return (uint64_t)syscall64_dispatch(SYS_LINK, a1, a2, 0, 0, 0, 0);
+    case 175: /* rt_sigprocmask：图形程序普遍只用来屏蔽/恢复，v1 不投递信号 */
+        return 0;
+    case 60:  /* umask：不影响后续行为（我们建文件固定 0644/0755），回旧值 022 */
+        return 022;
+    case 94: { /* ftruncate64(fd, len_lo, len_hi)：ext2 没有独立 truncate，
+                * 只支持「截到 0」（Xorg 建锁文件就是这个用法）—— 用
+                * open(path, O_TRUNC) 等价实现，长度非 0 明确拒绝。 */
+        extern int fs_fd_get_path(int fd, char *buf, int cap);
+        uint64_t len = ((uint64_t)(uint32_t)a3 << 32) | (uint32_t)a2;
+        if (len != 0) return (uint64_t)(int64_t)-22;
+        char path[256];
+        if (fs_fd_get_path((int)a1, path, sizeof(path)) != 0) return (uint64_t)(int64_t)-9;
+        int64_t nfd = syscall64_dispatch(SYS_OPEN, (uint64_t)(uintptr_t)path,
+                                         0x201 /* O_WRONLY|O_TRUNC */, 0, 0, 0, 0);
+        if (nfd < 0) return (uint64_t)nfd;
+        syscall64_dispatch(SYS_CLOSE, (uint64_t)nfd, 0, 0, 0, 0, 0);
+        return 0;
+    }
+    case 93:  /* ftruncate：同 94，长度只支持 0 */
+        return (uint64_t)(((uint32_t)a2 == 0) ? 0 : (int64_t)-22);
+    case 10:  /* unlink：Xorg 启动时清 /tmp/.X0-lock 之类的陈旧文件 */
+        return (uint64_t)syscall64_dispatch(SYS_UNLINK, a1, 0, 0, 0, 0, 0);
+    case 268: { /* statfs64：Xorg/glibc 查 /tmp 可用空间。填一个 ext2/4096 的
+                 * 最小可信值（f_type=EXT2_SUPER_MAGIC、f_bsize=4096），
+                 * 结构体按 i386 statfs64 布局 84 字节，其余字段留 0。 */
+        uint32_t st[21];
+        if (copy_to_user((void *)(uintptr_t)a2, st, sizeof(st)) == 0) {
+            uint32_t tmp[21] = {0};
+            tmp[0] = 0xEF53;      /* f_type */
+            tmp[1] = 4096;        /* f_bsize */
+            tmp[2] = 65536;       /* f_blocks（随便给个非 0 值） */
+            tmp[3] = 60000;       /* f_bfree */
+            tmp[4] = 60000;       /* f_bavail */
+            tmp[5] = 4096;        /* f_files */
+            tmp[6] = 4096;        /* f_ffree */
+            tmp[7] = 0x01021994;  /* f_fsid */
+            tmp[9] = 255;         /* f_namelen */
+            tmp[10] = 4096;       /* f_frsize */
+            copy_to_user((void *)(uintptr_t)a2, tmp, sizeof(tmp));
+        }
+        return 0;
+    }
+    case 329: { /* epoll_create1 */
+        extern int64_t epoll64_create(int flags);
+        return (uint64_t)epoll64_create((int)a1);
+    }
+    case 330: { /* epoll_ctl：i386 epoll_event 12 字节 */
+        extern int64_t epoll64_ctl32(int epfd, int op, int fd, uint64_t user_event);
+        return (uint64_t)epoll64_ctl32((int)a1, (int)a2, (int)a3, (uint64_t)a4);
+    }
+    case 331: { /* epoll_wait：i386 输出 12 字节事件 */
+        extern int64_t epoll64_wait32(int epfd, uint64_t user_events, int maxevents, int timeout_ms);
+        return (uint64_t)epoll64_wait32((int)a1, (uint64_t)a2, (int)a3, (int)a4);
+    }
+    case 172: { /* prctl：Xorg/glibc 启动早期会调 PR_SET_NAME、PR_SET_DUMPABLE、
+                 * PR_SET_PDEATHSIG 之类的自描述调用，语义上不影响功能。这里
+                 * 只认「可以安全假装成功」的几个选项，未知选项返回 EINVAL，
+                 * 避免把真正需要的语义（比如 PR_SET_SECCOMP）静默吃掉。 */
+        uint32_t opt = (uint32_t)a1;
+        if (opt == 15 /* PR_SET_NAME */ || opt == 16 /* PR_GET_NAME */ ||
+            opt == 4 /* PR_SET_DUMPABLE */ || opt == 3 /* PR_GET_DUMPABLE */ ||
+            opt == 1 /* PR_SET_PDEATHSIG */ || opt == 2 /* PR_GET_PDEATHSIG */ ||
+            opt == 24 /* PR_SET_TIMERSLACK */ || opt == 25 /* PR_GET_TIMERSLACK */)
+            return 0;
+        return (uint64_t)(int64_t)-22;
     }
     case 384: /* arch_prctl（i386 上后加的号，glibc 用来设 CPUID/GS 相关状态） */
         return (uint64_t)syscall64_dispatch(SYS_LNX64_ARCH_PRCTL, a1, a2, 0, 0, 0, 0);

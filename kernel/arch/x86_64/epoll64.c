@@ -159,7 +159,21 @@ int64_t epoll64_create(int flags)
 /* -------------------------------------------------------------------------- */
 /* epoll_ctl                                                                    */
 /* -------------------------------------------------------------------------- */
+/* i386 兼容：i386 的 struct epoll_event 是 12 字节（events u32 + data u64 紧排），
+ * x86_64 是 16 字节（中间 4 字节填充）。wide=0 时按 12 字节读用户结构再展开。 */
+static int epoll64_ctl_mode(int epfd, int op, int fd, uint64_t user_event, int wide);
+
+int64_t epoll64_ctl32(int epfd, int op, int fd, uint64_t user_event)
+{
+    return epoll64_ctl_mode(epfd, op, fd, user_event, 0);
+}
+
 int64_t epoll64_ctl(int epfd, int op, int fd, const void *user_event)
+{
+    return epoll64_ctl_mode(epfd, op, fd, (uint64_t)(uintptr_t)user_event, 1);
+}
+
+static int epoll64_ctl_mode(int epfd, int op, int fd, uint64_t user_event, int wide)
 {
     epoll_set_t *set = find_epoll(epfd);
     if (!set) return HEPU_EBADF;
@@ -186,7 +200,15 @@ int64_t epoll64_ctl(int epfd, int op, int fd, const void *user_event)
     /* ADD / MOD 需要读用户态 epoll_event。 */
     hepu_epoll_event_t ev;
     if (!user_event) return HEPU_EFAULT;
-    if (copy_from_user(&ev, user_event, sizeof(ev)) != 0) return HEPU_EFAULT;
+    if (wide) {
+        if (copy_from_user(&ev, (const void *)user_event, sizeof(ev)) != 0) return HEPU_EFAULT;
+    } else {
+        uint32_t raw[3];   /* events, data_lo, data_hi */
+        if (copy_from_user(raw, (const void *)user_event, sizeof(raw)) != 0) return HEPU_EFAULT;
+        ev.events = raw[0];
+        ev._pad = 0;
+        ev.data = ((uint64_t)raw[2] << 32) | (uint64_t)raw[1];
+    }
 
     /* v1 仅 LT：边沿触发直接拒绝。 */
     if (ev.events & EPOLLET) return HEPU_EINVAL;
@@ -222,7 +244,19 @@ int64_t epoll64_ctl(int epfd, int op, int fd, const void *user_event)
 /* -------------------------------------------------------------------------- */
 /* epoll_wait                                                                   */
 /* -------------------------------------------------------------------------- */
+static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int timeout_ms, int wide);
+
+int64_t epoll64_wait32(int epfd, uint64_t user_events, int maxevents, int timeout_ms)
+{
+    return epoll64_wait_mode(epfd, user_events, maxevents, timeout_ms, 0);
+}
+
 int64_t epoll64_wait(int epfd, void *user_events, int maxevents, int timeout_ms)
+{
+    return epoll64_wait_mode(epfd, (uint64_t)(uintptr_t)user_events, maxevents, timeout_ms, 1);
+}
+
+static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int timeout_ms, int wide)
 {
     epoll_set_t *set = find_epoll(epfd);
     if (!set) return HEPU_EBADF;
@@ -263,9 +297,21 @@ int64_t epoll64_wait(int epfd, void *user_events, int maxevents, int timeout_ms)
         }
 
         if (nready > 0) {
-            if (copy_to_user(user_events, local,
-                             (size_t)nready * sizeof(hepu_epoll_event_t)) != 0)
-                return HEPU_EFAULT;
+            if (wide) {
+                if (copy_to_user((void *)user_events, local,
+                                 (size_t)nready * sizeof(hepu_epoll_event_t)) != 0)
+                    return HEPU_EFAULT;
+            } else {
+                uint32_t raw[MAX_EVENTS_PER * 3];
+                for (int i = 0; i < nready; i++) {
+                    raw[i * 3 + 0] = local[i].events;
+                    raw[i * 3 + 1] = (uint32_t)(local[i].data & 0xFFFFFFFFu);
+                    raw[i * 3 + 2] = (uint32_t)(local[i].data >> 32);
+                }
+                if (copy_to_user((void *)user_events, raw,
+                                 (size_t)nready * 12) != 0)
+                    return HEPU_EFAULT;
+            }
             return nready;
         }
 

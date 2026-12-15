@@ -806,6 +806,28 @@ static int64_t sys_read(int fd, char *buf, int count)
     fs_fd_info_t fi;
     if (fs_fd_snapshot(fd, &fi) != 0) return -1;
 
+    /* M2-07 诊断：/dev/ttyS0、/dev/console 的写入直送 VGA+串口镜像。
+     * Xorg 的 -logfile 需要可写字符设备，ext2 文件写不落盘，拿不到日志。 */
+    {
+        const char *p = fi.path;
+        int is_ser = 0;
+        if (p[0]=='/'&&p[1]=='d'&&p[2]=='e'&&p[3]=='v'&&p[4]=='/') {
+            if (p[5]=='t'&&p[6]=='t'&&p[7]=='y'&&p[8]=='S'&&p[9]=='0'&&p[10]==0) is_ser = 1;
+            if (p[5]=='c'&&p[6]=='o'&&p[7]=='n'&&p[8]=='s'&&p[9]=='o'&&p[10]=='l'&&p[11]=='e'&&p[12]==0) is_ser = 1;
+        }
+        if (is_ser) {
+            extern void *kmalloc(uint32_t size);
+            extern void kfree(void *ptr);
+            extern void console_write_user_buf(const char *s, uint32_t n);
+            uint8_t *kb = (uint8_t *)kmalloc((uint32_t)count);
+            if (!kb) return -1;
+            if (copy_from_user(kb, buf, (size_t)count) != 0) { kfree(kb); return -1; }
+            console_write_user_buf((const char *)kb, (uint32_t)count);
+            kfree(kb);
+            return count;
+        }
+    }
+
     /* M1-03: /proc 伪文件（cpuinfo/self/maps/self/stat/uptime）。
      * 内容按 offset 现算，读完推进 fd offset。 */
     if (fi.path[0] == '/' && fi.path[1] == 'p' && fi.path[2] == 'r' &&
@@ -1913,6 +1935,14 @@ static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
     }
     /* M2-01: Linux fbdev ioctl。i386 的结构是 32 位布局（unsigned long 4 字节），
      * 64 位 Linux 程序是 8 字节；按当前进程 env_type 分开填。 */
+    /* fbdev 的写侧 ioctl：调色板/模式设置/等待垂直同步。
+     * 我们是固定 32bpp 无调色板，直接接受即可；FBIOBLANK 由上层忽略。 */
+    if (req == 0x4605 /* FBIOPUTCMAP */ || req == 0x4601 /* FBIOPUT_VSCREENINFO */ ||
+        req == 0x460A /* FBIOBLANK */     || req == 0x4611 /* FBIO_WAITFORVSYNC */ ||
+        req == 0x4606 /* FBIOPAN_DISPLAY */) {
+        if (req == 0x460A) return HEPU_ENOSYS;   /* 保持"不支持屏幕空白"的语义 */
+        return 0;
+    }
     if (req == 0x4600 /* FBIOGET_VSCREENINFO */ || req == 0x4602 /* FBIOGET_FSCREENINFO */) {
         extern const fb_desc_t *gfx64_fb_desc(void);
         extern int user_process_current_env_type(void);
@@ -1921,25 +1951,28 @@ static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
         uint8_t buf[160];
         for (unsigned i = 0; i < sizeof(buf); i++) buf[i] = 0;
         if (req == 0x4600) {
+            /* fb_var_screeninfo 的字段顺序：xres,yres,xres_virtual,yres_virtual,
+             * xoffset,yoffset,bits_per_pixel,grayscale, 然后 red/green/blue/transp
+             * 各占 {offset,length,msb_right} 三个 u32。旧实现把 green/blue 的
+             * length 写成了 0（偏移整体错位），驱动算颜色掩码会失败。 */
             uint32_t *v = (uint32_t *)buf;
             v[0] = d->width; v[1] = d->height; v[2] = d->width; v[3] = d->height;
-            v[4] = 0; v[5] = 0; v[6] = d->bpp;
-            /* rgba bitfield 偏移/长度：BGRX8888 / RGB565 */
+            v[4] = 0; v[5] = 0; v[6] = d->bpp; v[7] = 0;   /* grayscale */
             if (d->format == 2 /* RGB565 */) {
-                v[8] = 11; v[9] = 5;   /* red   */
-                v[10] = 5; v[11] = 6;  /* green */
-                v[12] = 0; v[13] = 5;  /* blue  */
+                v[8]  = 11; v[9]  = 5; v[10] = 0;   /* red   */
+                v[11] = 5;  v[12] = 6; v[13] = 0;   /* green */
+                v[14] = 0;  v[15] = 5; v[16] = 0;   /* blue  */
             } else {
-                v[8] = 16; v[9] = 8; v[10] = 8; v[11] = 8; v[12] = 0; v[13] = 8;
+                v[8]  = 16; v[9]  = 8; v[10] = 0;
+                v[11] = 8;  v[12] = 8; v[13] = 0;
+                v[14] = 0;  v[15] = 8; v[16] = 0;
             }
-            v[16] = 0;  /* nonstd */
-            v[17] = 0;  /* activate */
-            v[18] = d->height; v[19] = d->width;  /* height/width mm */
-            v[20] = 0;  /* accel_flags */
-            v[21] = 0;  /* pixclock */
-            v[27] = 0;  /* vmode */
-            v[28] = 0;  /* rotate */
-            v[29] = 0;  /* colorspace */
+            v[17] = 0; v[18] = 0; v[19] = 0;        /* transp */
+            v[20] = 0;                              /* nonstd */
+            v[21] = 0;                              /* activate */
+            v[22] = d->height; v[23] = d->width;    /* 物理尺寸 mm（占位） */
+            v[24] = 0;                              /* accel_flags */
+            v[25] = 0;                              /* pixclock */
             if (copy_to_user((void *)arg, buf, sizeof(buf)) != 0) return HEPU_EFAULT;
             return 0;
         }

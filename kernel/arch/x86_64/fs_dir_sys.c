@@ -47,7 +47,18 @@ int fs_do_getdents_kernel(int fd, uint8_t *kbuf, int count)
         return FS_EIO;
     }
 
-    for (int i = 0; i < n; i++) {
+    /* getdents 必须是「流」：glibc 的 readdir 循环靠返回 0 收尾。旧实现
+     * 每次都从第 0 条重新枚举，Xorg 扫目录直接死循环（串口里刷了几万条
+     * nr=220）。这里把 fd 游标当「已消费条目下标」，跳过后从断点继续，
+     * 全部发完返回 0。 */
+    fs_fd_info_t fi;
+    int start = 0;
+    if (fs_fd_snapshot(fd, &fi) == 0 && fi.offset > 0 && fi.offset < 0x7FFFFFFF)
+        start = (int)fi.offset;
+    if (start >= n) { kfree(de); return 0; }
+
+    int emitted = 0;
+    for (int i = start; i < n; i++) {
         int name_len = 0;
         int reclen;
         uint64_t d_ino;
@@ -68,8 +79,10 @@ int fs_do_getdents_kernel(int fd, uint8_t *kbuf, int count)
         kbuf[total + 18] = de[i].d_type;
         memcpy(kbuf + total + 19, de[i].d_name, (uint32_t)name_len);
         total += reclen;
+        emitted++;
     }
 
+    (void)fs_fd_set_offset(fd, (int64_t)(start + emitted));
     kfree(de);
     return total;
 }
