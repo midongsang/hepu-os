@@ -114,6 +114,61 @@ static int i386_nanosleep(uint32_t req, uint32_t rem)
     return (int)hepu_kernel_sleep_ms(ms);
 }
 
+/* clock_nanosleep（i386 267）：glibc 2.17 之后 nanosleep() 直接用这个号，
+ * 不再走 162。参数 (clockid, flags, req, rem)。这里只支持相对睡眠，
+ * TIMER_ABSTIME(1) 时用当前时钟减去目标算出剩余。 */
+static int i386_clock_nanosleep(uint32_t clk, uint32_t flags,
+                                uint32_t req, uint32_t rem)
+{
+    (void)rem;
+    if (req < 0x40000000u || req >= 0x80000000u) return -14;
+    uint32_t ts[2];
+    if (copy_from_user(ts, (const void *)(uintptr_t)req, sizeof(ts)) != 0) return -14;
+    if (ts[1] >= 1000000000u) return -22;
+    uint64_t sec = ts[0], nsec = ts[1];
+
+    if (flags & 1) { /* TIMER_ABSTIME */
+        uint64_t now_s, now_ns;
+        extern uint64_t rtc64_get_timestamp(void);
+        extern uint64_t pit64_get_ticks(void);
+        if (clk == 0) { now_s = rtc64_get_timestamp(); now_ns = 0; }
+        else { uint64_t t = pit64_get_ticks(); now_s = t / 1000; now_ns = (t % 1000) * 1000000ULL; }
+        if (sec < now_s) return 0;
+        if (sec == now_s) {
+            if (nsec <= now_ns) return 0;
+            nsec -= now_ns; sec = 0;
+        } else {
+            sec -= now_s;
+            if (nsec >= now_ns) nsec -= now_ns;
+            else { sec -= 1; nsec = 1000000000ULL + nsec - now_ns; }
+        }
+    }
+    uint64_t ms = sec * 1000ULL + (nsec + 999999u) / 1000000u;
+    extern int64_t hepu_kernel_sleep_ms(uint64_t ms2);
+    return (int)hepu_kernel_sleep_ms(ms);
+}
+
+/* rt_sigaction（i386 174）：只登记 handler/返回值，不做真实投递。
+ * 图形程序基本只挂 SIGINT/SIGTERM/SIGPIPE 的清理钩子，返回成功即可让
+ * glibc 初始化继续；把它记进表里，将来接信号时直接用。 */
+#define HEPU_I386_NSIG 64
+static uint32_t g_i386_sigaction_handler[HEPU_I386_NSIG];
+
+static int i386_rt_sigaction(uint32_t sig, uint32_t act, uint32_t old)
+{
+    if (sig == 0 || sig >= HEPU_I386_NSIG) return -22;
+    if (old) {
+        uint32_t a[4] = { g_i386_sigaction_handler[sig], 0, 0, 0 };
+        if (copy_to_user((void *)(uintptr_t)old, a, sizeof(a)) != 0) return -14;
+    }
+    if (act) {
+        uint32_t a[4];
+        if (copy_from_user(a, (const void *)(uintptr_t)act, sizeof(a)) != 0) return -14;
+        g_i386_sigaction_handler[sig] = a[0];
+    }
+    return 0;
+}
+
 static int i386_clock_gettime(int clockid, uint64_t ts, int wide)
 {
     uint64_t sec, nsec;
@@ -188,6 +243,23 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     case 54: /* ioctl */
         return (uint64_t)syscall64_dispatch(SYS_IOCTL, a1, a2, a3, 0, 0, 0);
     case 311: /* set_robust_list：单线程 glibc 启动路径，记录即可 */
+    case 308: /* i386 上 set_robust_list 是 308（x86_64 才是 311） */
+        return 0;
+    case 267: { /* clock_nanosleep：glibc 的 nanosleep 现在直接走这个号 */
+        /* (clockid, flags, req_timespec32, rem_timespec32) */
+        return (uint64_t)i386_clock_nanosleep((uint32_t)a1, (uint32_t)a2,
+                                              (uint32_t)a3, (uint32_t)a4);
+    }
+    case 174: { /* rt_sigaction：i386 的 struct sigaction 是
+                 * {handler, flags, restorer, mask(8 字节)} 16 字节。
+                 * 图形程序基本只为 SIGINT/SIGTERM 挂个退出钩子，这里
+                 * 记录 handler 并返回成功；真投递由内核信号路径负责。 */
+        return (uint64_t)i386_rt_sigaction((uint32_t)a1, (uint32_t)a2, (uint32_t)a3);
+    }
+    case 201: /* geteuid32 */
+    case 199: /* getuid32 */
+    case 200: /* getgid32 */
+    case 202: /* getegid32 */
         return 0;
     case 386: /* rseq：未实现，让 glibc 走回退路径 */
         return (uint64_t)(int64_t)-38;

@@ -333,3 +333,34 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
 - 遗留：16bpp 请求走同一条路（未单独取证），真机若硬件给 16bpp 亦兼容。
 
 
+
+### OPEN-M2-05b-01：第三方 .so 在场时，ld.so 把 GLIBC 版本需求算到该 .so 头上
+- 现象：Debian 预编译 `sopwith`（`NEEDED libSDL-1.2.so.0` + `libc.so.6`）
+  加载时先报 `symbol lookup error: undefined symbol: stdout, version
+  GLIBC_2.0`；给我方 `.so` 加上 `SDL_1.2` 版本脚本后，改报
+  `libSDL-1.2.so.0: version 'GLIBC_2.1/2.3/2.4/2.7/2.15/2.17/2.28/2.29/
+  2.34' not found (required by /bin/m1_sdlinput.elf)`。
+- 结论：`.so` 有没有 verdef 都失败，只是报错换了面貌 —— 这是**版本索引
+  与对象对不上**（verneed 的 `vna_other` 被拿去查了错误的 `link_map`），
+  不是符号本身缺失。单测 ET_EXEC/PIE 程序的 `R_386_COPY stdout@GLIBC_2.0`
+  重定位是好的（`evidence-…/cout.log`、`pie.log`）。
+- 绕开方式（已采用，不是终点）：游戏从源码重编，把 SDL 静态链进来，
+  `NEEDED` 只剩 `libc.so.6`（`tools/build_sopwith.sh`）。
+- 待办：核对 `_dl_check_map_versions` 依赖的 `l_info[DT_VERNEED]` /
+  `l_versions` 索引在"多一个带 verdef 的 DSO"时如何错位；可对比官方
+  `libsdl1.2debian_1.2.15+dfsg2-8_i386.deb` 里的 `.so` 是否同样触发。
+- 证据：`evidence-m2-05b-sopwith/serial_sopwith_debian_verneed_fail.txt`。
+
+### OPEN-M2-05b-02：sopwith 起视频模式后跳到野地址崩（向量 0xE）
+- 现象：自编 sopwith 加载、`set_thread_area` 成功、打印 `swloadconf:
+  cant open .sopwithrc: Bad address`、`[GFX64] Mode set: 0x280x0x190x0x20`
+  （= 640x480x32，**SDL 已经成功接管 fbdev**），随后
+  `[EXCEPTION] vector=0xE error=0x5 rip=0x640A45EA CR2=0x0` —— rip 落在
+  mmap 区（0x64000000 段），不是代码段，属**跳飞**。
+- 紧随其后内核态也 fault 一次：`vector=0xE error=0x0 rip=0x14D015 cs=0x8
+  CR2=0x640010C0`，CR2 恰好等于用户 `set_thread_area` 写下的 TLS 基址。
+  怀疑：用户 `%gs` 基址在进内核/回用户时没有正确切换（内核态走了用户 gs）。
+- 另注：`open` 返回 `EFAULT`（"Bad address"）说明有 i386 路径的用户指针
+  校验过严或 `errno` 读取路径异常，需一并查。
+- 证据：`evidence-m2-05b-sopwith/serial_sopwith_boot.txt`、
+  `shot_after_modeset.png`（模式切换成功但画面仍黑）。
