@@ -21,6 +21,7 @@
 #define SYS_LSEEK          14   /* 文件定位 */
 #define SYS_SLEEP          15   /* 睡眠(毫秒) */
 #define SYS_PIPE           16   /* 创建管道 */
+#define SYS_PIPE2          159  /* pipe2(fds, flags)：Linux 64 位 293 号翻译目标 */
 #define SYS_SHMGET         17   /* 获取共享内存 */
 #define SYS_SHMAT          18   /* 附加共享内存 */
 #define SYS_KILL           19   /* 发送信号 */

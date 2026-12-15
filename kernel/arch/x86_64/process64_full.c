@@ -50,6 +50,10 @@ typedef struct {
      * [200], 这里用 8 字节占位把 fx_area 推到 [208] (208 = 13*16)。 */
     uint64_t _fxpad;
     uint8_t fx_area[512];
+    /* M2-07: FS_BASE (offset 720)。FS_BASE 不是 iret/sysret 自动恢复的寄存器，
+     * 抢占切到另一个用户进程时若不在 context_switch 里换，回来的进程会带着
+     * 别人的 TLS 跑（实测 Xorg main 在 free() 里用 dash 的 TLS 缺页）。 */
+    uint64_t fsbase;
 } __attribute__((packed, aligned(16))) process_context_t;
 
 /* 汇编(entry_64.S 的 fxsave 208(%rdi) / fxrstor 208(%rsi))写死了 fx_area 的偏移,
@@ -1220,6 +1224,12 @@ void process64_enqueue_pid(int pid)
 
 /* SEC-02: fork 的父子进程各自记录用户 PML4，供 context_switch 在跨核
  * 切回父/子时恢复正确 CR3。普通进程切换仍走 user_process_switch 的显式加载。 */
+int process64_pid_at_index(int idx)
+{
+    if (idx < 0 || idx >= MAX_PROCESSES) return -1;
+    return processes[idx].pid;
+}
+
 int process64_set_context_cr3(int pid, uint64_t cr3)
 {
     for (int i = 0; i < MAX_PROCESSES; i++) {
@@ -1665,6 +1675,34 @@ int process64_waitpid(int pid, int *status)
         }
     }
     /* 没找到: 非阻塞返回 -ECHILD */
+    return -10;
+}
+
+/* M2-07: waitpid(-1) —— 等任意子进程。dash 的 waitforjob 用 waitpid(-1)，
+ * 以前 pid<=0 直接落到 process64_waitpid 的精确匹配返回 ECHILD，dash 以为
+ * 子进程都没了，立即以 255 退出。按 parent_pid == 当前用户 PID 找孩子。 */
+int process64_waitpid_any(int parent_key, int *status, int *running_pid)
+{
+    if (running_pid) *running_pid = -1;
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (processes[i].state == PROC_STATE_UNUSED) continue;
+        if (processes[i].pid <= 0) continue;
+        if (processes[i].parent_pid != parent_key) continue;
+        if (processes[i].state == PROC_STATE_ZOMBIE) {
+            if (processes[i].running_on >= 0) continue;
+            if (status) *status = processes[i].exit_code;
+            int found_pid = processes[i].pid;
+            if (processes[i].page_table) {
+                pmm64_free_page((uint64_t)processes[i].page_table);
+                processes[i].page_table = 0;
+            }
+            processes[i].state = PROC_STATE_UNUSED;
+            processes[i].pid = -1;
+            return found_pid;
+        }
+        if (running_pid && *running_pid < 0) *running_pid = processes[i].pid;
+    }
+    if (running_pid && *running_pid > 0) return -11;
     return -10;
 }
 

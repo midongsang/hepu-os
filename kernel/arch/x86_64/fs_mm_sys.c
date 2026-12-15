@@ -297,6 +297,17 @@ int mm64_user_range_mapped(uint64_t addr, uint64_t len)
         }
         mapped = v + 4096;
     }
+    if (addr) {
+        extern void vga_puts(const char *);
+        extern void vga_put_hex(uint64_t);
+        extern uint64_t vmm64_virt_to_phys(uint64_t, uint64_t);
+        vga_puts("[MMDBG] pml4="); vga_put_hex(pml4);
+        vga_puts(" a="); vga_put_hex(aligned);
+        vga_puts(" len="); vga_put_hex(bytes);
+        vga_puts(" p0="); vga_put_hex(vmm64_virt_to_phys(pml4, aligned));
+        vga_puts(" pL="); vga_put_hex(vmm64_virt_to_phys(pml4, end - 4096));
+        vga_puts("\n");
+    }
     /* arena 只向前推进：显式映射落在 arena 上方时，后续匿名映射从其后开始，
      * 避免与已显式映射的区间相撞；显式低地址映射不得把 arena 拉回代码区。
      * 显式映射越过 arena 上界时，直接把 arena 标记为耗尽（保守但确定）。 */

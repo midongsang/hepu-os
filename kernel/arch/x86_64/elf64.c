@@ -17,6 +17,7 @@ extern void kfree(void *ptr);
 /* 最近一次ELF加载的大小（用于user_process_exec） */
 uint64_t g_elf_last_load_size = 0;
 uint64_t g_elf_last_code_start = 0;
+uint64_t g_elf_last_origin = 0;   /* 镜像原点（code_start）：V 的用户地址 = map_at + (V - origin) */
 uint64_t g_elf_last_entry = 0;
 
 /* ============================================================================
@@ -546,6 +547,7 @@ void *elf64_load_biased(void *elf_data, uint64_t size, uint64_t map_base)
     vga_puts("[ELF64] ELF loaded successfully\n");
     g_elf_last_load_size = total_size;
     g_elf_last_code_start = map_at;                                   /* 映射基址 */
+    g_elf_last_origin = code_start;                                   /* 镜像原点 */
     g_elf_last_entry = map_at + (ehdr->e_entry - code_start);          /* 修正后的入口点 */
     (void)bias;
     return load_base;

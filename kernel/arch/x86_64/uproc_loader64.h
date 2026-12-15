@@ -39,6 +39,8 @@
 typedef struct {
     void     *loaded;            /* 主程序偏置加载缓冲（elf64_load_biased 返回） */
     uint64_t  code_vaddr;        /* 主程序镜像首字节对应的虚拟地址 */
+    uint64_t  image_origin;      /* 主程序镜像原点（ELF code_start）：
+                                  * 虚拟地址 V 落在 code_vaddr + (V - image_origin) */
     uint64_t  entry_vaddr;       /* CPU 实际入口（带解释器时 = 解释器入口） */
     uint64_t  exec_code_size;    /* 主程序映像大小（≠ 文件大小） */
     uint64_t  at_entry_vaddr;    /* AT_ENTRY：主程序 _start（动态程序仍指向主程序） */

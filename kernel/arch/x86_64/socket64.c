@@ -65,7 +65,7 @@ static void ensure_init(void)
 {
     if (g_inited) return;
     memset(g_socks, 0, sizeof(g_socks));
-    g_next_fd = 200;
+    g_next_fd = 1024;   /* 与文件 fd 区（3..255）分开，避免 fd 号相撞 */
     g_next_ephemeral = 40000;
     g_inited = 1;
 }
@@ -156,8 +156,13 @@ static int write_addr(void *uaddr, int *uaddrlen, uint16_t port, uint32_t ip)
 int socket64_socket(int domain, int type, int protocol)
 {
     if (domain != AF_INET_ && domain != AF_UNIX_) return SOCK64_EINVAL;
-    if (type != SOCK_STREAM_ && type != SOCK_DGRAM_) return SOCK64_EINVAL;
+    /* Linux 允许把 SOCK_NONBLOCK/SOCK_CLOEXEC 或进 type（glibc 默认这么干，
+     * Xorg 的 _XSERVTransSocketCreate 就是 socket(PF_LOCAL, SOCK_STREAM|SOCK_CLOEXEC)）。
+     * 必须先剥掉这两位再判类型，否则直接 EINVAL → "Unable to open socket"。 */
+    int base_type = type & 0xF;
+    if (base_type != SOCK_STREAM_ && base_type != SOCK_DGRAM_) return SOCK64_EINVAL;
     if (protocol != 0 && protocol != 6 && protocol != 17) return SOCK64_EINVAL;
+    type = base_type;
     socket64_t *s = alloc_sock(domain, type, protocol);
     if (!s) return SOCK64_EAGAIN;
     vga_printf("[SOCKET64] socket: fd=%d type=%d\n", s->fd, type);
@@ -167,10 +172,14 @@ int socket64_socket(int domain, int type, int protocol)
 int socket64_bind(int fd, const void *addr, int addrlen)
 {
     socket64_t *s = find_sock(fd);
+    vga_printf("[SOCK64] bind fd=%d len=%d\n", fd, addrlen);
     if (!s) return SOCK64_EBADF;
     if (s->state != 1) return SOCK64_EINVAL;
     uint16_t port; uint32_t ip;
     int rc = read_addr(addr, addrlen, &port, &ip);
+    { uint8_t fam = 0xFF; extern int copy_from_user(void*,const void*,unsigned long);
+      if (addr && addrlen > 0) copy_from_user(&fam, addr, 1);
+      vga_printf("[SOCKET64] bind: fd=%d len=%d fam=%u rc=%d\n", fd, addrlen, (unsigned)fam, rc); }
     if (rc != 0) return rc;
     s->local_port = port ? port : alloc_port();   /* Linux bind(0) 由内核分配临时端口 */
     s->local_ip = ip;
@@ -182,6 +191,7 @@ int socket64_bind(int fd, const void *addr, int addrlen)
 int socket64_listen(int fd, int backlog)
 {
     socket64_t *s = find_sock(fd);
+    vga_printf("[SOCK64] listen fd=%d\n", fd);
     if (!s) return SOCK64_EBADF;
     if (s->type != SOCK_STREAM_) return SOCK64_EINVAL;
     if (s->state != 1 && s->state != 2) return SOCK64_EINVAL;
@@ -383,6 +393,7 @@ int socket64_shutdown(int fd, int how)
 
 int socket64_setsockopt(int fd, int level, int optname, const void *optval, int optlen)
 {
+    vga_printf("[SOCK64] setsockopt fd=%d lvl=%d opt=%d\n", fd, level, optname);
     (void)level; (void)optname; (void)optval; (void)optlen;
     if (!find_sock(fd)) return SOCK64_EBADF;
     return 0;

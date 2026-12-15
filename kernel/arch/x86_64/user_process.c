@@ -509,7 +509,12 @@ int user_process_get_rlimit_current(int resource, uint64_t *cur, uint64_t *max)
     case 4:  /* RLIMIT_CORE  */ c = m = 0; break;               /* 不写 core */
     case 5:  /* RLIMIT_RSS   */ c = m = ~0ULL; break;
     case 6:  /* RLIMIT_NPROC */ c = m = (uint64_t)MAX_USER_PROCS; break;
-    case 7:  /* RLIMIT_NOFILE*/ c = m = 16; break;               /* MAX_FILES */
+    case 7:  /* RLIMIT_NOFILE*/
+        /* 必须覆盖真实 fd 号空间：文件 3..MAX_FILES-1，socket 从 1024 起。
+         * 之前填 16，而 socket fd 是 200 → Xtrans 的
+         *   ciptr->fd >= sysconf(_SC_OPEN_MAX)
+         * 判定「socket() 失败」，Xorg 四种传输全部当场放弃。 */
+        c = m = 2048; break;
     case 8:  /* RLIMIT_MEMLOCK*/ c = m = ~0ULL; break;            /* P1-4 未换出 */
     case 9:  /* RLIMIT_AS    */ {
         int pid = user_process_get_current_pid();
@@ -729,7 +734,32 @@ static void ua_fail(uint64_t pml4_phys, int isolated)
     }
 }
 
+/* AT_PHDR 的正确值：程序头表在用户空间的地址 =
+ *   映像基址（首个 PT_LOAD 的 map_at - 该段 p_vaddr）+ e_phoff。
+ * PIE 的 p_vaddr 常常从 0x40000 起（Xorg amd64 就是），直接用
+ * map_at + e_phoff 会整体偏移 0x40000，ld.so 据此算出的 l_addr 是错的，
+ * 解析 DT_* 时读到文件偏移量（实测 CR2=0x2A8）。 */
+static uint64_t hepu_image_base_from_ehdr(const uint8_t *eh)
+{
+    if (!eh || eh[0] != 0x7F || eh[1] != 'E' || eh[2] != 'L' || eh[3] != 'F') return 0;
+    int is64 = (eh[4] == 2);
+    uint64_t phoff = is64 ? *(const uint64_t *)(eh + 0x20) : *(const uint32_t *)(eh + 0x1C);
+    uint16_t phentsize = is64 ? *(const uint16_t *)(eh + 0x36) : *(const uint16_t *)(eh + 0x2A);
+    uint16_t phnum = is64 ? *(const uint16_t *)(eh + 0x38) : *(const uint16_t *)(eh + 0x2C);
+    uint64_t minv = ~0ULL;
+    for (int i = 0; i < phnum; i++) {
+        const uint8_t *ph = eh + phoff + (uint64_t)i * phentsize;
+        uint32_t type = *(const uint32_t *)ph;
+        if (type != 1) continue;                     /* PT_LOAD */
+        uint64_t vaddr = is64 ? *(const uint64_t *)(ph + 0x10) : *(const uint32_t *)(ph + 0x08);
+        if (vaddr < minv) minv = vaddr;
+    }
+    if (minv == ~0ULL) minv = 0;
+    return minv;
+}
+
 static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, uint64_t code_vaddr,
+                                          uint64_t image_origin,
                                           int want_isolation, int *isolated_out, void *raw_elf)
 {
     uint64_t kernel_pml4 = vmm64_get_pml4();
@@ -811,17 +841,49 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
     /* 映射用户代码段（按4KB页对齐） */
     if (code_data && code_size > 0) {
         /* V0.20.93: 如果code_vaddr不是页对齐到0x40000000, 补一页放ELF头 */
-        if (code_vaddr > 0x40000000ULL) {
-            uint64_t phys0 = pmm64_alloc_page();
-            if (phys0) {
+        if (code_vaddr > 0x40000000ULL && raw_elf) {
+            /* 镜像原点以下的 PT_LOAD 段（典型是 PIE 的 ELF 头 + .rodata/.dynstr
+             * 那一段，vaddr 从 0 起）不在 elf64_load_biased 的 code_data 里，
+             * 但它们必须可读：ld.so 解析 DT_STRTAB / AT_PHDR 都要读。
+             * 这里按文件内容整段补映射到 img_base + p_vaddr。 */
+            const uint8_t *eh0 = (const uint8_t *)raw_elf;
+            if (eh0[0] == 0x7F && eh0[1] == 'E' && eh0[2] == 'L' && eh0[3] == 'F') {
+                int is64 = (eh0[4] == 2);
+                uint64_t phoff = is64 ? *(const uint64_t *)(eh0 + 0x20)
+                                      : *(const uint32_t *)(eh0 + 0x1C);
+                uint16_t phent = is64 ? *(const uint16_t *)(eh0 + 0x36)
+                                      : *(const uint16_t *)(eh0 + 0x2A);
+                uint16_t phnum = is64 ? *(const uint16_t *)(eh0 + 0x38)
+                                      : *(const uint16_t *)(eh0 + 0x2C);
+                uint64_t img_base0 = code_vaddr - image_origin;
                 extern uint64_t vmm64_phys_to_virt(uint64_t phys);
-                uint8_t *dst0 = (uint8_t *)vmm64_phys_to_virt(phys0);
-                for (int z = 0; z < 4096; z++) dst0[z] = 0;
-                /* V0.21.2: 拷第一个LOAD段(ELF头+phdr+rela.plt)从raw_elf */
-                uint64_t copy0 = 4096;
-                for (uint64_t z = 0; z < copy0; z++) dst0[z] = ((uint8_t*)raw_elf)[z];
-                upc_map_page_new_aspace(user_pml4_phys, 0x40000000ULL, phys0,
-                               PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER);
+                for (int pi = 0; pi < phnum; pi++) {
+                    const uint8_t *ph = eh0 + phoff + (uint64_t)pi * phent;
+                    if (*(const uint32_t *)ph != 1) continue;            /* PT_LOAD */
+                    uint64_t pv   = is64 ? *(const uint64_t *)(ph + 0x10)
+                                         : *(const uint32_t *)(ph + 0x08);
+                    uint64_t poff = is64 ? *(const uint64_t *)(ph + 0x08)
+                                         : *(const uint32_t *)(ph + 0x04);
+                    uint64_t pfsz = is64 ? *(const uint64_t *)(ph + 0x20)
+                                         : *(const uint32_t *)(ph + 0x10);
+                    if (pv >= image_origin || pfsz == 0) continue;       /* 镜像内的段由 code_data 映射 */
+                    uint64_t vstart = img_base0 + pv;
+                    uint64_t vend   = vstart + pfsz;
+                    for (uint64_t va = vstart & ~0xFFFULL; va < vend; va += 4096) {
+                        uint64_t phys = pmm64_alloc_page();
+                        if (!phys) { ua_fail(user_pml4_phys, isolated); return 0; }
+                        uint8_t *dst = (uint8_t *)vmm64_phys_to_virt(phys);
+                        for (int z = 0; z < 4096; z++) dst[z] = 0;
+                        uint64_t lo = (va < vstart) ? (vstart - va) : 0;
+                        uint64_t hi = (vend - va < 4096) ? (vend - va) : 4096;
+                        for (uint64_t z = lo; z < hi; z++)
+                            dst[z] = eh0[poff + (va + z - vstart)];
+                        if (upc_map_page_new_aspace(user_pml4_phys, va, phys,
+                                       PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER) != 0) {
+                            ua_fail(user_pml4_phys, isolated); return 0;
+                        }
+                    }
+                }
             }
         }
         uint64_t code_pages = (code_size + 4095) / 4096;
@@ -883,10 +945,11 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
 }
 
 /* ELF 进程：按编译开关 HEPU_USER_ISOLATION 决定是否隔离 */
-static uint64_t create_user_page_table_with_code(void *code_data, uint64_t code_size, uint64_t code_vaddr, void *raw_elf)
+static uint64_t create_user_page_table_with_code(void *code_data, uint64_t code_size, uint64_t code_vaddr,
+                                                 uint64_t image_origin, void *raw_elf)
 {
     int iso = 0;
-    uint64_t p = create_user_page_table_ex(code_data, code_size, code_vaddr, HEPU_USER_ISOLATION, &iso, raw_elf);
+    uint64_t p = create_user_page_table_ex(code_data, code_size, code_vaddr, image_origin, HEPU_USER_ISOLATION, &iso, raw_elf);
     g_last_isolated = p ? iso : 0;
     return p;
 }
@@ -895,7 +958,7 @@ static uint64_t create_user_page_table_with_code(void *code_data, uint64_t code_
 static uint64_t create_user_page_table(void)
 {
     int iso = 0;
-    uint64_t p = create_user_page_table_ex(NULL, 0, 0, 0, &iso, NULL);
+    uint64_t p = create_user_page_table_ex(NULL, 0, 0, 0, 0, &iso, NULL);
     g_last_isolated = 0;
     return p;
 }
@@ -1600,7 +1663,7 @@ static int hepu_apply_irelative(user_process_t *proc, const uint8_t *elf, uint64
 }
 
 int user_process_create_elf(const char *name, void *code_data, uint64_t code_size,
-                            uint64_t code_vaddr, uint64_t entry_vaddr,
+                            uint64_t code_vaddr, uint64_t image_origin, uint64_t entry_vaddr,
                             void *raw_elf, uint64_t raw_elf_size,
                             int env_type, uint64_t at_entry_va, uint64_t interp_base,
                             int argc, const char *const argv[])
@@ -1643,7 +1706,7 @@ int user_process_create_elf(const char *name, void *code_data, uint64_t code_siz
       uthread_bind_main_ctx(idx, proc->pid, entry_vaddr, USER_INIT_RSP, 0x202); }
 
     /* 创建带代码段的用户页表 */
-    proc->page_table = create_user_page_table_with_code(code_data, code_size, code_vaddr, raw_elf);
+    proc->page_table = create_user_page_table_with_code(code_data, code_size, code_vaddr, image_origin, raw_elf);
     g_proc_isolated[idx] = proc->page_table ? (uint8_t)g_last_isolated : 0;
     if (!proc->page_table) {
         vga_puts("[USER64] Failed to create user page table with code\n");
@@ -1657,7 +1720,8 @@ int user_process_create_elf(const char *name, void *code_data, uint64_t code_siz
     /* M1-06: i386 进程用 32 位 SysV 初始栈（argc/argv/envp/auxv 全是 4 字节槽）。
      * 32 位 glibc 的 ld.so 必须从这里拿 AT_PHDR/AT_BASE/AT_ENTRY。 */
     if (env_type == ENV_LINUX32) {
-        extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const char *path,
+        
+extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const char *path,
                                                    uint64_t entry_va, uint64_t phdr_va,
                                                    uint32_t phnum, uint32_t phent,
                                                    uint64_t user_pml4,
@@ -1672,7 +1736,11 @@ int user_process_create_elf(const char *name, void *code_data, uint64_t code_siz
                 phnum = *(uint16_t *)(eh + 0x2C);
                 phent = *(uint16_t *)(eh + 0x2A);
                 { extern uint64_t g_elf_last_code_start;
-                    uint64_t img_base = g_elf_last_code_start ? g_elf_last_code_start : code_vaddr;
+                    /* 不能用 g_elf_last_code_start：加载解释器时会把它改成
+                     * 0x60000000（ld.so 的基址），主程序 phdr 就跑到 ld.so 里去了
+                     * （实测 phdr_va=0x60000040）。主程序的 code_vaddr 由参数给出。 */
+                    uint64_t minv = hepu_image_base_from_ehdr((const uint8_t *)raw_elf);
+                    uint64_t img_base = code_vaddr - minv;
                     phdr_va = img_base + e_phoff; }
             }
         }
@@ -1704,11 +1772,24 @@ int user_process_create_elf(const char *name, void *code_data, uint64_t code_siz
                 uint64_t e_phoff = *(uint64_t *)(eh + 0x20);
                 phnum = *(uint16_t *)(eh + 0x38);
                 phent = *(uint16_t *)(eh + 0x36);
-                { extern uint64_t g_elf_last_code_start;
-                    uint64_t img_base = g_elf_last_code_start ? g_elf_last_code_start : code_vaddr;
+                { uint64_t img_base = code_vaddr - image_origin;
                     phdr_va = img_base + e_phoff; }
             }
         }
+        { extern int copy_from_user(void *, const void *, unsigned long);
+          uint64_t ph0 = 0, ph1 = 0;
+          int ok = copy_from_user(&ph0, (const void *)phdr_va, 8) ? 0 : 1;
+          copy_from_user(&ph1, (const void *)(phdr_va + 8), 8);
+          vga_puts("[EXECDBG] phdr_va="); vga_put_hex(phdr_va);
+          vga_puts(" ok="); vga_put_hex((uint64_t)ok);
+          vga_puts(" ph0="); vga_put_hex(ph0);
+          vga_puts(" ph1="); vga_put_hex(ph1);
+          vga_puts(" interp="); vga_put_hex(interp_base);
+          vga_puts(" ent="); vga_put_hex(at_entry_va);
+          vga_puts(" phnum="); vga_put_hex(phnum);
+          vga_puts(" phent="); vga_put_hex(phent);
+          vga_puts(" rawm="); vga_put_hex(raw_elf?((uint8_t*)raw_elf)[0]:0);
+          vga_puts("\n"); }
         uint64_t rsp = hepu_build_initial_stack(g_user_stack_phys, name,
                                                 entry_vaddr, phdr_va, phnum, phent,
                                                 proc->page_table,
@@ -2697,6 +2778,27 @@ int user_process_switch_impl(int pid, uint64_t saved_rsp)
 
     uint32_t cpu = user_cpu_index();
     g_current_user_proc[cpu] = idx;
+    /* fork 子进程 exec 会新建一个 user_process 槽（新 pid/新页表），但它的
+     * process64 槽还指着 fork 时那个 fork_child 槽。user_process_current_slot()
+     * 优先查 process64 映射，于是 syscall 里 current_pml4 一直是 fork 拷贝的旧
+     * 页表：CR3 已是新镜像页表，mmap 却写进旧表 —— 第一次写 libc 的 BSS 就缺页。
+     * exec 切换时把当前 process64 槽重新绑到新槽。 */
+    {
+        extern int process64_current_index(void);
+        int pidx = process64_current_index();
+        if (pidx >= 0 && pidx < MAX_PROC64_SLOTS) {
+            int old = g_proc64_user_slot[pidx];
+            g_proc64_user_slot[pidx] = idx;
+            user_procs[idx].proc64_slot = pidx;
+            /* 旧的 fork_child 身份槽到此作废：exec 之后这个执行流叫新 PID、
+             * 用新页表。若留着 active，以后按 pid 再绑定时会把它翻出来，
+             * 把 exec 后的进程（dash）错绑回 fork 拷贝的陈旧槽。 */
+            if (old >= 0 && old < MAX_USER_PROCS && old != idx &&
+                user_procs[old].active && user_procs[old].proc64_slot == pidx) {
+                user_process_release(old);
+            }
+        }
+    }
     user_process_t *proc = &user_procs[idx];
     proc->owner_cpu = (int)cpu;
     extern uint64_t g_kernel_tick64;
@@ -2851,6 +2953,36 @@ void user_exit_to_kernel(void)
     /* 不会到达这里 */
 }
 
+/* M2-07: fork 子进程首次被调度时（syscall64_bind_fork_snap）把它的 process64 槽
+ * 绑定到对应的 user_process 槽。此前只有 user_process_switch（同步 exec/第一次进入）
+ * 会建映射，fork 出来的子进程在 syscall 里调 user_process_current_slot() 会拿到
+ * 过期的槽号（实测 dash 的 vfork 子进程 execve 时用错了地址空间）。 */
+void user_process_bind_proc64_pid(int pidx, int pid)
+{
+    if (pidx < 0 || pidx >= MAX_PROC64_SLOTS) return;
+    int cur = g_proc64_user_slot[pidx];
+    if (cur >= 0 && cur < MAX_USER_PROCS && user_procs[cur].active && user_procs[cur].pid == pid)
+        return;
+    for (int i = 0; i < MAX_USER_PROCS; i++) {
+        if (user_procs[i].active && user_procs[i].pid == pid && user_procs[i].proc64_slot == pidx) {
+            g_proc64_user_slot[pidx] = i;
+            return;
+        }
+    }
+}
+
+/* M2-07: exec 同步返回后恢复调用者的进程槽绑定（见 sys_execve）。
+ * 新进程在 switch 时被绑到当前 process64 槽；它退出后要把映射和 current
+ * 槽都换回 exec 调用者自己的槽。 */
+void user_process_exec_slot_restore(int old_slot, int pidx)
+{
+    if (old_slot < 0 || old_slot >= MAX_USER_PROCS) return;
+    if (!user_procs[old_slot].active) return;
+    if (pidx >= 0 && pidx < MAX_PROC64_SLOTS)
+        g_proc64_user_slot[pidx] = old_slot;
+    g_current_user_proc[user_cpu_index()] = old_slot;
+}
+
 /* 获取当前用户进程 */
 user_process_t *user_process_current(void)
 {
@@ -2940,7 +3072,7 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[])
     if (lrc < 0) return lrc;
 
     int pid = user_process_create_elf(path, img.loaded, img.exec_code_size,
-                                      img.code_vaddr, img.entry_vaddr,
+                                      img.code_vaddr, img.image_origin, img.entry_vaddr,
                                       img.elf_buffer, (uint64_t)img.file_size,
                                       img.env_type, img.at_entry_vaddr,
                                       img.has_interp ? img.interp_code_vaddr : 0,
@@ -3012,6 +3144,18 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[])
 
     /* 真实 pid 落到本核静态槽（早于进入用户态），返回时按槽回传。 */
     s_uproc_last_pid[cpu] = pid;
+
+    /* M2-07: 新镜像继承调用者的 fd 表（popen 的管道 / stdio 重定向）。 */
+    {
+        extern int user_process_current_slot(void);
+        extern void syscall_fd_table_copy(int, int);
+        int old_slot = user_process_current_slot();
+        int new_slot = -1;
+        for (int si = 0; si < MAX_USER_PROCS; si++)
+            if (user_procs[si].pid == pid && user_procs[si].active) { new_slot = si; break; }
+        if (old_slot >= 0 && new_slot >= 0 && old_slot != new_slot)
+            syscall_fd_table_copy(old_slot, new_slot);
+    }
 
     /* syscall 入口和内核 shell 都跑在每核共享的 kernel_stack 上。切到用户
      * 进程后，用户进程的 syscall 会复用同一块栈并踩掉这里的返回帧。

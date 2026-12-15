@@ -95,6 +95,8 @@ void syscall64_set_fork_snap(uint64_t addr)
  * 不能只靠 swapgs：BSP 在 fork 路径里已经是内核 GS，AP idle 还是用户 GS，
  * 两者状态相反；按核写 MSR 才是幂等的。 */
 extern void x86_64_write_msr(uint32_t msr, uint64_t value);
+extern void vga_put_hex(uint64_t v);
+extern void vga_puts(const char *s);
 /* QEMU 6.2 TCG 的 sysret->首指令定时器中断->iret 不稳定；仅 hypervisor 下
  * 让 fork 子进程首条用户指令以 IF=0 起步，首个 syscall 入口再恢复 IF。
  * 裸机保持 IF=1，不影响正常抢占。由 entry_64.S 的 g_fork_if0 读取。 */
@@ -131,6 +133,20 @@ uint64_t syscall64_fork_user_prepare(void)
     int cpu = syscall_current_cpu();
     if (cpu < 0 || cpu >= SYSCALL_MAX_CPUS) return 0;
     uint64_t snap = percpu_data[cpu].fork_snap;
+    {
+        extern int process64_current_index(void);
+        extern int process64_pid_at_index(int);
+        int ci = process64_current_index();
+        vga_puts("[FORKTRAMP] cpu="); vga_put_hex((uint64_t)cpu);
+        vga_puts(" idx="); vga_put_hex((uint64_t)ci);
+        vga_puts(" pid="); vga_put_hex((uint64_t)process64_pid_at_index(ci));
+        vga_puts("\n");
+    }
+    {
+        extern uint64_t syscall64_fork_snap_fsbase(uint64_t);
+        uint64_t fb = syscall64_fork_snap_fsbase(snap);
+        if (fb) x86_64_write_msr(0xC0000100ULL, fb);  /* IA32_FS_BASE：子进程继承父进程 TLS */
+    }
     x86_64_write_msr(0xC0000101ULL, 0);   /* IA32_GS_BASE */
     x86_64_write_msr(MSR_KERNEL_GS_BASE, (uint64_t)&percpu_data[cpu]);
     return snap;
