@@ -1674,9 +1674,12 @@ void x86_64_kernel_main(void)
             extern int hepu_exec(const char *path, int argc, const char *const argv[]);
             uint8_t ar[4];
             if (ext2_64_read_file("/sdlinput_autorun", ar, 4) > 0) {
-                static const char *const av[] = { "/bin/m1_sdlinput.elf" };
-                vga_puts("[SELFTEST] /sdlinput_autorun -> /bin/m1_sdlinput.elf\n");
-                int rr = hepu_exec("/bin/m1_sdlinput.elf", 1, av);
+                /* M2-05b：sopwith 用 -c（单人 vs 电脑）直接开局，跳过
+                 * 标题页的网络菜单 —— 那套菜单要 asyn/网络，跑不通。
+                 * argv 由本探针给，游戏本体保持原样不改。 */
+                static const char *const av[] = { "/bin/m1_sdlinput.elf", "-c" };
+                vga_puts("[SELFTEST] /sdlinput_autorun -> /bin/m1_sdlinput.elf -c\n");
+                int rr = hepu_exec("/bin/m1_sdlinput.elf", 2, av);
                 vga_puts("[SELFTEST] sdlinput returned ");
                 char nb[12]; int ni = 0, neg = (rr < 0);
                 unsigned v = neg ? (unsigned)(-rr) : (unsigned)rr;

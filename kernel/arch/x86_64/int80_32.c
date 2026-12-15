@@ -273,8 +273,14 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     case 54: /* ioctl */
         return (uint64_t)syscall64_dispatch(SYS_IOCTL, a1, a2, a3, 0, 0, 0);
     case 311: /* set_robust_list：单线程 glibc 启动路径，记录即可 */
-    case 308: /* i386 上 set_robust_list 是 308（x86_64 才是 311） */
         return 0;
+    case 308: { /* pselect6：i386 上就是 308（fchmodat=306/faccessat=307/ppoll=309）。
+                 * glibc 2.35 的 select() 真实入口 —— a5 是 timespec32 指针。 */
+        extern int64_t pselect6_32_impl(int nfds, uint64_t r, uint64_t w,
+                                        uint64_t e, uint64_t ts);
+        return (uint64_t)pselect6_32_impl((int)a1, (uint64_t)a2, (uint64_t)a3,
+                                          (uint64_t)a4, (uint64_t)a5);
+    }
     case 267: { /* clock_nanosleep：glibc 的 nanosleep 现在直接走这个号 */
         /* (clockid, flags, req_timespec32, rem_timespec32) */
         return (uint64_t)i386_clock_nanosleep((uint32_t)a1, (uint32_t)a2,
@@ -340,11 +346,13 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
             return (uint64_t)(int64_t)-14;
         extern int64_t select64_compat32(int nfds, uint32_t r, uint32_t w,
                                          uint32_t e, uint32_t tv);
-        { static int dbg; extern void vga_puts(const char*); extern void vga_put_hex(uint64_t);
-          if (dbg < 10) { dbg++; uint32_t rw = 0; copy_from_user(&rw, (const void *)(uintptr_t)sel[1], 4);
-            vga_puts("[SEL] nfds="); vga_put_hex(sel[0]); vga_puts(" r="); vga_put_hex(rw);
-            vga_puts(" tv="); vga_put_hex(sel[4]); vga_puts("\n"); } }
         return (uint64_t)select64_compat32((int)sel[0], sel[1], sel[2], sel[3], sel[4]);
+    }
+    case 413: { /* pselect6_time64：glibc 2.35 i386 的 select() 走这条 */
+        extern int64_t pselect64_time64_impl(int nfds, uint64_t r, uint64_t w,
+                                             uint64_t e, uint64_t ts);
+        return (uint64_t)pselect64_time64_impl((int)a1, (uint64_t)a2, (uint64_t)a3,
+                                               (uint64_t)a4, (uint64_t)a5);
     }
     case 55: /* fcntl：SDL 用 F_SETFL 把输入 fd 设成 O_NONBLOCK */
         return (uint64_t)syscall64_dispatch(SYS_FCNTL, a1, a2, a3, 0, 0, 0);
