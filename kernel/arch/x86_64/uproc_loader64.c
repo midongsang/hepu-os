@@ -205,6 +205,8 @@ int uproc64_load_image(const char *path, int argc, const char *const argv[],
     /* V0.20.80: elf_buffer保留到重定位完成后再free */
 
     /* V0.33: 偏置加载后 g_elf_last_* 已是修正后的主程序取值。 */
+    extern uint64_t g_elf_last_origin;
+    uint64_t main_origin = g_elf_last_origin;   /* 必须在装解释器之前取：解释器会覆盖 g_elf_last_* */
     uint64_t code_vaddr = g_elf_last_code_start;
     uint64_t entry_vaddr = g_elf_last_entry ? g_elf_last_entry : entry;
 
@@ -298,6 +300,7 @@ int uproc64_load_image(const char *path, int argc, const char *const argv[],
 
     img->loaded          = loaded;
     img->code_vaddr      = code_vaddr;
+    img->image_origin    = main_origin;
     img->entry_vaddr     = entry_vaddr;
     img->exec_code_size  = exec_code_size;
     img->at_entry_vaddr  = at_entry_vaddr;

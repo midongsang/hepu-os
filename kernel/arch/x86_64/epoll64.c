@@ -35,6 +35,7 @@ extern int syscall_pipe_bytes(int pipe_buf);
 
 typedef struct {
     int            used;
+    int            pid;        /* 所属进程：fd 号只在进程内唯一，全局表必须带 pid */
     int            tgt_fd;
     uint32_t       events;
     uint64_t       data;
@@ -42,12 +43,14 @@ typedef struct {
 
 typedef struct {
     int            used;
+    int            pid;        /* 所属进程（见 epoll_entry_t.pid 说明） */
     int            epfd;
     epoll_entry_t  ent[MAX_EVENTS_PER];
 } epoll_set_t;
 
 typedef struct {
     int            used;
+    int            pid;
     int            fd;
     uint64_t       count;
 } eventfd_t;
@@ -60,18 +63,27 @@ static spinlock_t  g_epoll_lock;
 /* 内部查找                                                                     */
 /* -------------------------------------------------------------------------- */
 
+extern int user_process_get_current_pid(void);
+
+/* 按 (pid, fd) 查找。fd 号是进程内编号：Xorg 曾占着 epoll fd=3，fork+exec 后
+ * 子进程（dash）新开 libc.so.6 也拿到 fd=3，只按 fd 查会把普通文件误判成
+ * epoll fd，read 直接返回 EINVAL。 */
 static epoll_set_t *find_epoll(int epfd)
 {
+    int pid = user_process_get_current_pid();
     for (int i = 0; i < MAX_EPOLL_SETS; i++) {
-        if (g_epolls[i].used && g_epolls[i].epfd == epfd) return &g_epolls[i];
+        if (g_epolls[i].used && g_epolls[i].pid == pid && g_epolls[i].epfd == epfd)
+            return &g_epolls[i];
     }
     return 0;
 }
 
 static eventfd_t *find_eventfd(int fd)
 {
+    int pid = user_process_get_current_pid();
     for (int i = 0; i < MAX_EVENTFDS; i++) {
-        if (g_eventfds[i].used && g_eventfds[i].fd == fd) return &g_eventfds[i];
+        if (g_eventfds[i].used && g_eventfds[i].pid == pid && g_eventfds[i].fd == fd)
+            return &g_eventfds[i];
     }
     return 0;
 }
@@ -150,6 +162,7 @@ int64_t epoll64_create(int flags)
     if (fd < 0) { spinlock_unlock_irqrestore(&g_epoll_lock, f); return HEPU_EMFILE; }
 
     set->used  = 1;
+    set->pid   = user_process_get_current_pid();
     set->epfd  = fd;
     for (int i = 0; i < MAX_EVENTS_PER; i++) set->ent[i].used = 0;
     spinlock_unlock_irqrestore(&g_epoll_lock, f);
@@ -341,6 +354,7 @@ int64_t eventfd64_create(int initval, int flags)
     if (fd < 0) { spinlock_unlock_irqrestore(&g_epoll_lock, f); return HEPU_EMFILE; }
 
     ev->used  = 1;
+    ev->pid   = user_process_get_current_pid();
     ev->fd    = fd;
     ev->count = (uint64_t)initval;
     spinlock_unlock_irqrestore(&g_epoll_lock, f);
@@ -400,9 +414,10 @@ void epoll64_on_close(int fd)
         for (int i = 0; i < MAX_EVENTS_PER; i++) set->ent[i].used = 0;
     }
 
-    /* 从其它 epoll 集合里摘掉对该 fd 的引用。 */
+    /* 从其它 epoll 集合里摘掉对该 fd 的引用（只动当前进程自己的集合）。 */
+    int cur_pid = user_process_get_current_pid();
     for (int i = 0; i < MAX_EPOLL_SETS; i++) {
-        if (!g_epolls[i].used) continue;
+        if (!g_epolls[i].used || g_epolls[i].pid != cur_pid) continue;
         for (int j = 0; j < MAX_EVENTS_PER; j++) {
             if (g_epolls[i].ent[j].used && g_epolls[i].ent[j].tgt_fd == fd)
                 g_epolls[i].ent[j].used = 0;

@@ -586,6 +586,12 @@ context_switch_64:
     testq %rdi, %rdi
     jz 9f
     fxsave 208(%rdi)
+    /* M2-07: 保存旧进程的 FS_BASE -> context[720] */
+    movl $0xC0000100, %ecx
+    rdmsr
+    shlq $32, %rdx
+    orq %rdx, %rax
+    movq %rax, 720(%rdi)
 9:
 
     /* 切换页表（CR3）- 实现用户空间隔离 */
@@ -596,6 +602,12 @@ context_switch_64:
 1:
     /* 恢复新进程的 SSE/FPU 状态(在加载 GPR 之前做, 不依赖任何 GPR) */
     fxrstor 208(%rsi)
+    /* M2-07: 恢复新进程的 FS_BASE(0 表示内核线程/未设置，写 0 无害) */
+    movq 720(%rsi), %rax
+    movq %rax, %rdx
+    shrq $32, %rdx
+    movl $0xC0000100, %ecx
+    wrmsr
 
     /* 加载新进程寄存器 */
     movq 56(%rsi), %rsp     /* 加载栈指针 */

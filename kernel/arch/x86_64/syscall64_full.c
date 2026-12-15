@@ -251,7 +251,7 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
 #define HEPU_ERANGE   (-34)
 #define HEPU_ENOSYS   (-38)
 
-#define MAX_FILES 16
+#define MAX_FILES 256
 
 extern void vga_puts(const char *s);
 extern void vga_putchar(char c);
@@ -312,7 +312,7 @@ typedef struct {
 } open_desc_t;
 
 /* V0.20.18: 简单管道缓冲 */
-#define MAX_PIPES 4
+#define MAX_PIPES 8
 #define PIPE_BUF_SIZE 4096
 typedef struct {
     int used;
@@ -458,6 +458,28 @@ void syscall_fd_table_reset(int slot)
     uint64_t cf = spinlock_lock_irqsave(&g_cwd_lock);
     g_cwd[slot][0] = '/';
     g_cwd[slot][1] = 0;
+    spinlock_unlock_irqrestore(&g_cwd_lock, cf);
+}
+
+/* M2-07: fork/exec 的 fd 继承。fd 表按用户槽位隔离后，子进程拿到的是一张空表，
+ * popen 传给 dash 的管道 fd、dash 传给 xkbcomp 的 stdin/stdout 全部丢失。
+ * 复制表项：非管道项对 open file description 加引用（共享 offset），管道项共享
+ * pipe_buf（沿用同一环形缓冲）。 */
+void syscall_fd_table_copy(int from_slot, int to_slot)
+{
+    if (from_slot < 0 || from_slot >= MAX_FD_TABLES - 1) return;
+    if (to_slot < 0 || to_slot >= MAX_FD_TABLES - 1) return;
+    if (from_slot == to_slot) return;
+    uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
+    for (int i = 0; i < MAX_FILES; i++) {
+        sys_files_tbl[to_slot][i] = sys_files_tbl[from_slot][i];
+        if (sys_files_tbl[to_slot][i].used && !sys_files_tbl[to_slot][i].is_pipe)
+            open_desc_get_locked(sys_files_tbl[to_slot][i].desc);
+    }
+    spinlock_unlock_irqrestore(&g_fd_lock, f);
+    uint64_t cf = spinlock_lock_irqsave(&g_cwd_lock);
+    for (int i = 0; i < 256; i++) g_cwd[to_slot][i] = g_cwd[from_slot][i];
+    g_cwd[to_slot][255] = 0;
     spinlock_unlock_irqrestore(&g_cwd_lock, cf);
 }
 
@@ -672,8 +694,9 @@ static int64_t sys_write(int fd, const char *buf, int count)
     if (kind == EPOLL_FD_KIND_EPOLL) return HEPU_EINVAL;
     if (kind == EPOLL_FD_KIND_EVENTFD) return eventfd64_write(fd, buf, count);
 
-    /* stdout/stderr: 逐字节镜像到 VGA 与串口（图形模式下 VGA 文本缓冲不可见） */
-    if (fd == 1 || fd == 2) {
+    /* stdout/stderr: 仅在 fd 表里没有重定向时逐字节镜像到 VGA 与串口。
+     * dup2 把 popen 管道接到 1/2 上以后必须走下面的管道分支。 */
+    if ((fd == 1 || fd == 2) && !sys_files_tbl[fd_table_index()][fd].used) {
         extern void *kmalloc(uint32_t size);
         extern void kfree(void *ptr);
         uint8_t *kernel_buf = (uint8_t *)kmalloc(count);
@@ -768,7 +791,9 @@ static int64_t sys_read(int fd, char *buf, int count)
     if (kind == EPOLL_FD_KIND_EPOLL) return HEPU_EINVAL;
     if (kind == EPOLL_FD_KIND_EVENTFD) return eventfd64_read(fd, buf, count);
 
-    if (fd == 0) {  /* stdin - 从键盘缓冲区读取 */
+    /* fd 0 只有在当前槽位 fd 表里没有占用时才当作“控制台 stdin”。dup2 把
+     * popen 管道接到 0 上以后，fd 0 是一个真实管道 fd，必须走表。 */
+    if (fd == 0 && !sys_files_tbl[fd_table_index()][0].used) {  /* stdin - 从键盘缓冲区读取 */
         extern void user_process_stdin_wait_begin(void);
         extern void user_process_stdin_wait_end(void);
         int read_count = 0;
@@ -1294,66 +1319,58 @@ static int64_t sys_gettimeofday(uint64_t tv) {
 #define HEPU_WNOHANG 1
 static int64_t sys_waitpid(int pid, int *status, int options) {
     extern int process64_waitpid(int pid, int *status);
+    extern int process64_waitpid_any(int parent_key, int *status, int *running_pid);
+    extern int user_process_get_current_pid(void);
     extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
     int kstatus = 0;
     int ret;
     int migrated = 0;
-    if (pid > 0 && (options & HEPU_WNOHANG) == 0) {
+    int any = (pid <= 0);
+    int self_key = any ? user_process_get_current_pid() : 0;
+    int spin_child = -1;
+    vga_puts("[WAIT] pid="); print_syscall_number((int64_t)pid);
+    vga_puts(" opt="); print_syscall_number((int64_t)options); vga_puts("\n");
+    if ((pid > 0 || any) && (options & HEPU_WNOHANG) == 0) {
         extern uint32_t smp_get_cpu_count(void);
         { extern void user_process_child_wait_begin(void); user_process_child_wait_begin(); }
-        while ((ret = process64_waitpid(pid, &kstatus)) == -11) {
-            /* wait4 是合法阻塞，不是用户态死循环；每次轮询刷新看门狗计时，
-             * 否则总等待超过 10 秒会被当作 unresponsive 强杀。 */
+        for (;;) {
+            ret = any ? process64_waitpid_any(self_key, &kstatus, &spin_child)
+                      : process64_waitpid(pid, &kstatus);
+            if (ret != -11) break;
             { extern void user_process_heartbeat(void); user_process_heartbeat(); }
-            /* SEC-02 跨核：子进程在 AP 上独立推进，父核不需要让出。
-             * 早期版本先调 process64_schedule()，BSP 会把父进程切走，
-             * 之后再没被选回来（父进程永远等不到 WAITPID 返回）。
-             * 这里保持父进程在 BSP 上自旋轮询，AP 子进程退出后下一轮
-             * 就能看到 ZOMBIE + running_on=-1。IF 保持 syscall 入口的关中断。
-             *
-             * UP：只有一个核，关中断自旋时子进程永远得不到调度。把父进程
-             * 内核栈复制到私有副本，直接切到 fork 子进程；子进程退出时
-             * 切回副本，回到本循环再查一次 waitpid。
-             *
-             * SMP2 同核：父进程在 idle 上下文，process64_schedule() 不会把
-             * 它重新入队，不能靠让出。父进程在 BSP 且子进程同核 READY 时，
-             * 复制父内核栈并把 gs:0x00 切到子进程栈后直接切过去；子进程
-             * 已在 AP 时把同核 READY 子进程迁到另一颗在线 CPU，父核轮询。 */
+            int wpid = any ? spin_child : pid;
+            if (wpid <= 0) {
+                __asm__ volatile("pause" ::: "memory");
+                continue;
+            }
             if (smp_get_cpu_count() <= 1) {
                 extern int process64_up_wait_switch(int child_pid);
-                if (process64_up_wait_switch(pid) < 0) {
-                    /* 子进程槽还没准备好：让出一次再查，避免死等。 */
+                if (process64_up_wait_switch(wpid) < 0) {
                     extern int process64_schedule(void);
                     __asm__ volatile("sti" ::: "memory");
                     process64_schedule();
                     __asm__ volatile("cli" ::: "memory");
                 }
             } else {
-                /* 父进程在 BSP 时，复制内核栈 + 切 gs:0x00 到子进程栈，
-                 * 直接切过去；父进程恢复后继续本循环。AP 上的父进程不能
-                 * 用这个路径，退回迁移/轮询。 */
                 extern int process64_up_wait_switch(int child_pid);
-                if (process64_up_wait_switch(pid) == 0) continue;
-
+                if (process64_up_wait_switch(wpid) == 0) continue;
                 if (!migrated) {
                     extern uint32_t smp_get_current_cpu(void);
                     extern int process64_migrate_same_core_child(int pid, uint32_t cur_cpu);
-                    if (process64_migrate_same_core_child(pid, smp_get_current_cpu()) == 0)
+                    if (process64_migrate_same_core_child(wpid, smp_get_current_cpu()) == 0)
                         migrated = 1;
                 }
                 __asm__ volatile("pause" ::: "memory");
             }
         }
         { extern void user_process_child_wait_end(void); user_process_child_wait_end(); }
+        vga_puts("[WAIT] ret="); print_syscall_number((int64_t)ret); vga_puts("\n");
+    } else if (any) {
+        ret = process64_waitpid_any(self_key, &kstatus, &spin_child);
     } else {
         ret = process64_waitpid(pid, &kstatus);
     }
     if (ret > 0 && status) {
-        /* Linux wait(2) 语义：正常退出码放在高 8 位(status = code<<8)，
-         * 被信号杀死时低 7 位是信号号。此前直接把裸 exit_code 回填，
-         * glibc 的 WIFEXITED 永远为假（退出码 7 被当成“信号 7”）。
-         * 128+sig 是本系统 shell 的既有约定，>=128 的码保持原样，
-         * 避免动 kill 路径的老行为。 */
         int st = kstatus;
         if (st < 128) st = (st & 0xff) << 8;
         copy_to_user(status, &st, sizeof(int));
@@ -1606,6 +1623,11 @@ static int64_t sys_clone(int flags, uint64_t stack, uint64_t parent_tid,
     if (!g_clone_threads_enabled) return HEPU_ENOSYS;
     /* 不共享地址空间的 clone 就是 fork（glibc 的 fork() 走 clone(SIGCHLD)）。 */
     if (!(flags & CLONE_VM)) return sys_fork();
+    /* glibc 的 vfork() 是 clone(CLONE_VM|CLONE_VFORK|SIGCHLD)：dash 起外部命令
+     * 走 vfork，以前落到下面被当成线程创建因 stack=0 返回 EINVAL → "Cannot fork"。
+     * HepuOS 的 fork 是 COW 私有副本，直接当 fork 用（语义上比 vfork 更保守，
+     * 父子不共享内存，只是少了一次 vfork 的父阻塞优化）。 */
+    if (flags & 0x00004000 /* CLONE_VFORK */) return sys_fork();
     if (!user_process_current_pml4()) return HEPU_ENOSYS;
     if (!stack || stack < 0x40000000ULL || stack >= 0x80000000ULL) return HEPU_EINVAL;
 
@@ -1708,9 +1730,11 @@ static int64_t sys_getpgrp(void) {
     return user_process_get_current_pid();
 }
 static int64_t sys_vfork(void) {
-    /* vfork 要求父进程阻塞且子进程共享地址空间；当前没有这套语义，
-     * 返回 0 会让调用方把父进程当成子进程继续跑。 */
-    return HEPU_ENOSYS;
+    /* dash 的 vfork@GLIBC 可能直接落到 vfork 系统调用。HepuOS 的 fork 是
+     * COW 私有副本，对 vfork 调用者同样安全（子进程拿到的就是独立地址空间，
+     * 父进程不会被共享内存影响），直接复用 fork。 */
+    extern int64_t sys_fork(void);
+    return sys_fork();
 }
 /* setuid/setgid：root 可切换任意用户；非 root 只能切换到当前 uid/gid */
 static int64_t sys_setuid(int uid) {
@@ -2524,6 +2548,10 @@ int sys_fd_path_copy(int fd, char *out, int cap) {
 
 static int64_t sys_openat(int dirfd, const char *path, int flags, int mode) {
     (void)dirfd;
+#ifdef HEPU_TRACE_LINUX_SYSCALL
+    { char tp[128]; if (path && copy_user_path(tp, sizeof(tp), path) >= 0)
+          vga_printf("[OPENAT] %s fl=%x\n", tp, (unsigned)flags); }
+#endif
     /* DYN-04 根因：这里曾调用 user_lib.c 的用户侧 sys_open()，
      * 它在 ring0 内执行 syscall 指令再次进入 syscall_entry_64，
      * swapgs 两次后 GS_BASE 变成 0，入口 push 到 BIOS IVT 的
@@ -2552,6 +2580,26 @@ static int64_t sys_readlink(const char *path, uint64_t buf, int64_t bufsiz) {
     if (bufsiz <= 0) return HEPU_EINVAL;
     char kpath[256];
     if (copy_user_path(kpath, sizeof(kpath), path) < 0) return HEPU_EFAULT;
+    /* 没有 sysfs，但 fbdev 驱动（fbdevhw）靠 readlink("/sys/class/graphics/fb0")
+     * 取设备名；32 位 int80 路径早就做了这条特判，64 位这里一直漏着 →
+     * amd64 Xorg 的 fbdev 探测拿不到名字，直接 "No devices detected."
+     * （实测 open("/dev/fb0") 成功拿到 fd=6，紧接着 readlink 返回 -2 就放弃）。 */
+    {
+        static const char ksys[] = "/sys/class/graphics/fb0";
+        static const char ktgt[] = "../../devices/platform/hepu-fb/graphics/fb0";
+        int same = 1;
+        for (int k = 0; ; k++) {
+            if (ksys[k] != kpath[k]) { same = 0; break; }
+            if (!ksys[k]) break;
+        }
+        if (same) {
+            int n = (int)sizeof(ktgt) - 1;
+            if (n > (int)bufsiz) n = (int)bufsiz;
+            if (copy_to_user((void *)(uintptr_t)buf, ktgt, (unsigned long)n) != 0)
+                return HEPU_EFAULT;
+            return n;
+        }
+    }
 
     char kbuf[256];
     int want = (bufsiz > (int64_t)sizeof(kbuf)) ? (int)sizeof(kbuf) : (int)bufsiz;
@@ -2897,12 +2945,30 @@ typedef char fork_snap_layout_check[(sizeof(fork_snap_t) == 208) ? 1 : -1];
 
 #define FORK_SNAP_SLOTS 32
 static fork_snap_t g_fork_snaps[FORK_SNAP_SLOTS];
+/* M2-07: fork 子进程的 FS_BASE（glibc TLS）。fork_trampoline 直接 sysret 进用户态，
+ * 不经过 user_process_switch 的 wrmsr 恢复，于是子进程带着 AP 上的残留 FS_BASE
+ * 跑 Xorg 代码，回来第一个 free() 就 #PF。这里按快照槽记一份，进用户态前写入 MSR。 */
+static uint64_t g_fork_snap_fsbase[FORK_SNAP_SLOTS];
+uint64_t syscall64_fork_snap_fsbase(uint64_t snap)
+{
+    uint64_t base = (uint64_t)(uintptr_t)&g_fork_snaps[0];
+    if (snap < base) return 0;
+    uint64_t idx = (snap - base) / sizeof(fork_snap_t);
+    if (idx >= FORK_SNAP_SLOTS) return 0;
+    return g_fork_snap_fsbase[idx];
+}
 
 /* 调度器切到某进程时调用：把该进程的快照槽挂到本核 per-CPU 的 %gs:0x10 */
 void syscall64_bind_fork_snap(int proc_idx)
 {
     /* SEC-04: 同步本 CPU 的 process64 槽，供凭据访问器选择 fork 子进程快照。 */
     user_process_cred_bind_proc64(proc_idx);
+    {
+        extern int process64_pid_at_index(int);
+        extern void user_process_bind_proc64_pid(int, int);
+        int bpid = process64_pid_at_index(proc_idx);
+        if (bpid > 0) user_process_bind_proc64_pid(proc_idx, bpid);
+    }
     if (proc_idx < 0 || proc_idx >= FORK_SNAP_SLOTS) proc_idx = 0;
     syscall64_set_fork_snap((uint64_t)&g_fork_snaps[proc_idx]);
 }
@@ -2934,8 +3000,14 @@ static void sys_exit(int code)
          * 用户 shell 等 owner 进程可能落在 idle 槽（idx=0），不能因为
          * g_fork_snaps[0] 有旧快照就被误判成 fork 子进程。 */
         if (_fci > 0 && _fsn && _fsn->child_pml4 && _fsn->parent_kstack) {
-            vga_puts("\n[SYSCALL64] Process exited with code ");
+            vga_puts("\n[SYSCALL64] fork-child exit pidx=");
+            print_syscall_number((int64_t)_fci);
+            vga_puts(" code=");
             print_syscall_number((int64_t)code);
+            vga_puts(" curidx=");
+            print_syscall_number((int64_t)process64_current_index());
+            { extern uint64_t syscall64_pcpu_ret_rip(void);
+              vga_puts(" retrip="); print_syscall_number((int64_t)syscall64_pcpu_ret_rip()); }
             vga_puts("\n");
             extern int process64_set_zombie_current(int code);
             extern void process64_fork_exit_to_scheduler(uint64_t child_pml4);
@@ -3275,7 +3347,7 @@ extern int process64_get_current_pid(void);
 extern void vga_put_hex(uint64_t val);
 
 /* sys_fork - 创建子进程（简化版：创建新内核线程） */
-static int64_t sys_fork(void)
+int64_t sys_fork(void)
 {
     /* 简化版：创建一个新的内核线程作为子进程
      * 完整实现需要：复制页表、复制文件描述符、设置返回值等
@@ -3352,11 +3424,19 @@ static int64_t sys_fork(void)
         /* SYS-06: 给子进程独立用户槽，复制 handler/restorer/凭据。
          * 必须在 enqueue 之前完成，否则子进程可能先跑起来却找不到自己的槽。 */
         int parent_uslot = user_process_current_slot();
-        if (user_process_fork_clone(parent_uslot, child_pid, child_pml4_v) < 0) {
+        int fork_child_uslot = user_process_fork_clone(parent_uslot, child_pid, child_pml4_v);
+        if (fork_child_uslot < 0) {
             vga_puts("[SYSCALL] fork: child runs without independent user identity\n");
+        } else {
+            extern void syscall_fd_table_copy(int, int);
+            syscall_fd_table_copy(parent_uslot, fork_child_uslot);
         }
     }
     fork_snap_t *sn = &g_fork_snaps[cslot];
+    {
+        extern uint64_t user_process_get_fsbase(void);
+        g_fork_snap_fsbase[cslot] = user_process_get_fsbase();
+    }
     /* SEC-04: 子进程继承父进程凭据副本；子进程 setuid 不会改到父进程。 */
     user_process_cred_fork_prepare(cslot);
     sn->child_pml4   = child_pml4_v;
@@ -3442,21 +3522,57 @@ extern void *elf64_load(void *elf_data, uint64_t size);
  * 跑起来；原地 exec 留给后续 ABI 收口。
  */
 static char g_exec_path[256];
-static const char *g_exec_argv[2];
+#define HEPU_EXEC_MAX_ARGC 16
+static char g_exec_argbuf[HEPU_EXEC_MAX_ARGC][256];
+static const char *g_exec_argv[HEPU_EXEC_MAX_ARGC + 1];
 static int64_t sys_execve(const char *path, char *const argv[], char *const envp[])
 {
-    (void)argv;
     (void)envp;
     if (copy_user_path(g_exec_path, sizeof(g_exec_path), path) < 0) {
         vga_puts("[SYSCALL] execve() ERROR: invalid user path\n");
         return -1;
     }
+    {
+        extern int process64_current_index(void);
+        extern int process64_pid_at_index(int);
+        extern int user_process_current_slot(void);
+        vga_puts("[EXECVE] enter path="); vga_puts(g_exec_path);
+        vga_puts(" pidx="); print_syscall_number((int64_t)process64_current_index());
+        vga_puts(" ppid="); print_syscall_number((int64_t)process64_pid_at_index(process64_current_index()));
+        vga_puts(" slot="); print_syscall_number((int64_t)user_process_current_slot());
+        vga_puts("\n");
+    }
+    /* M2-07: argv 必须真正传下去。此前 execve 完全忽略 argv，只给 argc=1，
+     * popen("/bin/sh -c ...") 里的 dash 看不到 -c 就转去读 stdin 永久阻塞。
+     * 把用户 argv[] 逐项拷进内核静态槽（hepu_exec 内部还会再拷进用户栈）。 */
+    int argc = 0;
+    g_exec_argv[0] = g_exec_path;
+    if (argv) {
+        for (int i = 0; i < HEPU_EXEC_MAX_ARGC; i++) {
+            uint64_t uptr = 0;
+            if (copy_from_user(&uptr, argv + i, sizeof(uptr)) != 0 || uptr == 0) break;
+            /* 不能用 copy_user_path：它按路径语义改写字符串（加 '/'、去目录）。
+             * argv 是普通字符串，逐字节从用户空间拷。 */
+            {
+                char *dst = g_exec_argbuf[argc];
+                int n = 0;
+                for (; n < 255; n++) {
+                    char c;
+                    if (copy_from_user(&c, (const char *)(uintptr_t)uptr + n, 1) != 0) break;
+                    dst[n] = c;
+                    if (!c) break;
+                }
+                dst[255] = 0;
+            }
+            g_exec_argv[argc] = g_exec_argbuf[argc];
+            argc++;
+        }
+    }
+    if (argc == 0) { g_exec_argv[0] = g_exec_path; argc = 1; }
+    g_exec_argv[argc] = 0;
     vga_puts("[SYSCALL] execve() -> hepu_exec: ");
     vga_puts(g_exec_path);
     vga_puts("\n");
-
-    g_exec_argv[0] = g_exec_path;
-    g_exec_argv[1] = 0;
     extern int hepu_exec(const char *path, int argc, const char *const argv[]);
 
     uint64_t shell_ustack;
@@ -3470,7 +3586,23 @@ static int64_t sys_execve(const char *path, char *const argv[], char *const envp
     uint64_t saved_rsp = user_process_current_saved_rsp();
     uint64_t saved_cr3 = user_process_current_saved_cr3();
     int saved_mode = user_process_in_user_mode();
-    int rc = hepu_exec(g_exec_path, 1, g_exec_argv);
+    /* 保存 exec 调用者的 FS_BASE（glibc TLS）与用户槽绑定：新进程会改掉
+     * FS_BASE MSR 和 current slot，退出后必须换回，否则调用者（Xorg 的
+     * fork 子进程）一回来就在 free() 里用错 TLS 基址缺页。 */
+    int old_slot = user_process_current_slot();
+    extern int process64_current_index(void);
+    int old_pidx = process64_current_index();
+    uint32_t fs_lo = 0, fs_hi = 0;
+    __asm__ volatile("rdmsr" : "=a"(fs_lo), "=d"(fs_hi) : "c"(0xC0000100));
+    uint64_t saved_fsbase = ((uint64_t)fs_hi << 32) | fs_lo;
+    int rc = hepu_exec(g_exec_path, argc, g_exec_argv);
+    vga_puts("[EXECVE] hepu_exec rc="); print_syscall_number((int64_t)rc); vga_puts("\n");
+    __asm__ volatile("wrmsr" : : "c"(0xC0000100),
+        "a"((uint32_t)saved_fsbase), "d"((uint32_t)(saved_fsbase >> 32)));
+    {
+        extern void user_process_exec_slot_restore(int old_slot, int pidx);
+        user_process_exec_slot_restore(old_slot, old_pidx);
+    }
     user_process_restore_return_ctx(saved_rsp, saved_cr3, saved_mode);
     /* 新用户进程的 syscall 会把本核的“用户栈”槽改写成它自己的栈；
      * 回到 shell 前必须换回 shell 的栈，否则 sysret 落在 hello 的栈上。 */
@@ -3840,6 +3972,12 @@ static int64_t wrap_waitpid(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int6
 static int64_t wrap_ps(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a3; (void)a4; (void)a5; (void)a6;
     return sys_ps((void*)a1, (int)a2);
+}
+static int64_t wrap_pipe2(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    (void)a2;(void)a3;(void)a4;(void)a5;(void)a6;
+    /* Linux pipe2(293)：flags 只影响 O_CLOEXEC/O_NONBLOCK，先按普通管道建；
+     * Xorg 调 xkbcomp 前先 pipe2 再 fork/exec。 */
+    return sys_pipe((int*)a1);
 }
 static int64_t wrap_pipe(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
@@ -4536,6 +4674,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_HEPU_PS] = wrap_ps,  /* V0.34.5 → V0.54.6: 统一 syscall 号 */
     [SYSCALL_HEPU_THREAD_EXIT] = wrap_thread_exit,  /* V0.57.8 */
     [SYSCALL_PIPE]     = wrap_pipe,
+    [SYSCALL_PIPE2]    = wrap_pipe2,
     [SYSCALL_GETUID]   = wrap_getuid,
     [SYSCALL_GETGID]   = wrap_getgid,
     [SYSCALL_GETEUID]  = wrap_geteuid,
