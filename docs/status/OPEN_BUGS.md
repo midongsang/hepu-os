@@ -351,7 +351,7 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   `libsdl1.2debian_1.2.15+dfsg2-8_i386.deb` 里的 `.so` 是否同样触发。
 - 证据：`evidence-m2-05b-sopwith/serial_sopwith_debian_verneed_fail.txt`。
 
-### OPEN-M2-05b-02：sopwith 起视频模式后跳到野地址崩（向量 0xE）
+### OPEN-M2-05b-02（内因已修）：sopwith 起视频模式后跳到野地址崩（向量 0xE）
 - 现象：自编 sopwith 加载、`set_thread_area` 成功、打印 `swloadconf:
   cant open .sopwithrc: Bad address`、`[GFX64] Mode set: 0x280x0x190x0x20`
   （= 640x480x32，**SDL 已经成功接管 fbdev**），随后
@@ -364,3 +364,37 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   校验过严或 `errno` 读取路径异常，需一并查。
 - 证据：`evidence-m2-05b-sopwith/serial_sopwith_boot.txt`、
   `shot_after_modeset.png`（模式切换成功但画面仍黑）。
+
+#### 2026-12-15 更新：GS 换错已修，真正的崩点还没找到
+- 用新增的诊断（异常现场打印 `gs_base`/`kgs_base` + 最近 24 条 int80 环形缓冲）
+  抓到实锤：32 位用户态发生异常时，**中断入口没有 swapgs**，内核带着用户的
+  GS（`0x640010C0`，glibc TLS）在跑；紧接着 `hepu_exec` 里
+  `mov %gs:0x0, %rsi`（取当前进程指针）就 #PF 到 `CR2=0x640010C0`。
+- 修法（`entry_64.S`）：`IRQ_ENTRY` / `IRQ_ENTRY_ERR` 两个宏，入口按压栈的
+  CS 判断来源，来自用户态就 `swapgs`；出口在 `iretq` 前再按 CS 换回去。
+  修后同一个异常现场：`gs_base=0x367A40`（percpu）、`kgs_base=0x640010C0`
+  （用户 TLS），内核**不再二次崩溃**，能正常回收进程并回桌面。
+- 这条修复对日常稳定性是通用收益：定时器中断打在用户态时，内核过去一直在用
+  用户的 GS 跑 tick（`smp_timer_tick` 读当前进程指针），鼠标抖动/窗口残影
+  一类问题的时钟源干扰也在这个范围内。
+- **仍未解决**：用户进程自己在 `rip=0x640A45EA`（mmap 区地址）上执行，
+  `CR2=0`（`error=0x5` 保护违规读）。崩溃前最后一条系统调用是
+  `mmap2(0, 0x3F000)`（SDL 在模式切换后分配影子面），所以怀疑是 mmap 返回后
+  SDL 通过某个函数指针跳飞，需继续在 SDL 侧打印。
+- 新增线索：`swloadconf: cant open .sopwithrc: Bad address`。同一个二进制在
+  宿主 Linux 上跑是 `No such file or directory` —— 说明**路径字符串的
+  `copy_from_user` 在我们这边失败**（返回 EFAULT）。见下一条。
+
+### OPEN-INT80-01：`copy_from_user` 只认"已落页"的用户地址，懒分配页一律 EFAULT
+- 现象：游戏把路径字符串放在 0x641BEEA7 这类 mmap 区里，`i386_build_at_path`
+  走 `copy_from_user` 直接判失败，内核打 `fstatat EFAULT path ptr=0x641BEEA7`。
+  同一个指针若指向栈（0x6FFF…）就正常。
+- 根因：`kernel/arch/x86/sys_mem.c` 的 `copy_from_user`/`copy_to_user` 先用
+  `user_ptr_valid()` 做页表校验，要求页**已经 present**；Linux 的语义是"访问
+  时缺页就现分配再重试"。我们的 mmap/brk 是懒分配，于是没被摸过的页在系统
+  调用里一律判非法。
+- 影响面：所有经 syscall 读用户缓冲的路径（open 路径名、stat、ioctl 参数、
+  write 缓冲…），只要缓冲在没摸过的懒页上就失败。
+- 修法方向：给 `copy_from_user` 加"缺页→分配→重试"，或复用已有的
+  `vmm64_swap_in` 那种按需映射钩子；实在不行在 `user_ptr_valid` 失败时主动
+  触发一次该地址的页分配再校验。

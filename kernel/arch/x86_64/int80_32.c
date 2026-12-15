@@ -188,6 +188,24 @@ static int i386_clock_gettime(int clockid, uint64_t ts, int wide)
     return 0;
 }
 
+/* 32 位系统调用环形缓冲：进程崩掉时把最后 24 条调用打到串口，
+ * 用来判断它死在"哪个 API 之后"。只记号与前两个参数，开销可忽略。 */
+static struct { uint32_t nr, a1, a2; } g_i386_ring[24];
+static uint32_t g_i386_ring_pos;
+void int80_dump_ring(void)
+{
+    extern void vga_puts(const char*); extern void vga_put_hex(uint64_t);
+    vga_puts("[I80RING] last syscalls (old->new):\n");
+    for (int i = 0; i < 24; i++) {
+        uint32_t k = (g_i386_ring_pos + i) % 24;
+        if (!g_i386_ring[k].nr) continue;
+        vga_puts("  nr="); vga_put_hex(g_i386_ring[k].nr);
+        vga_puts(" a1=");  vga_put_hex(g_i386_ring[k].a1);
+        vga_puts(" a2=");  vga_put_hex(g_i386_ring[k].a2);
+        vga_puts("\n");
+    }
+}
+
 uint64_t int80_dispatch_c(int80_frame_t *f)
 {
     int nr = (int)(f->rax & 0xFFFFFFFFu);
@@ -197,6 +215,11 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     int64_t a4 = (int64_t)(uint32_t)f->rsi;
     int64_t a5 = (int64_t)(uint32_t)f->rdi;
     int64_t a6 = (int64_t)(uint32_t)f->rbp;
+
+    g_i386_ring[g_i386_ring_pos].nr = (uint32_t)nr;
+    g_i386_ring[g_i386_ring_pos].a1 = (uint32_t)a1;
+    g_i386_ring[g_i386_ring_pos].a2 = (uint32_t)a2;
+    g_i386_ring_pos = (g_i386_ring_pos + 1) % 24;
 
     switch (nr) {
     case 1:  /* exit */
