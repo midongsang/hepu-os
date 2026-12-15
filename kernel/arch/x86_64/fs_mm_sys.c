@@ -40,6 +40,12 @@
                                          * 0x60000000-0x70000000、TLS 预留 0x67810000。
                                          * 上界收在 TLS 预留区之前。 */
 #define USER_MMAP_LIMIT 0x67800000ULL
+/* V0.70.x: 高位补充 arena —— 栈顶 0x70000000 到 vDSO 0x7FFF0000 之间这 256MB
+ * 一直是空的。低区只有 56MB，装不下 libLLVM-11（75MB）这类巨库，也装不下
+ * Xorg 那种一口气映射几十个模块的进程。策略：低区优先（保持既有布局稳定），
+ * 放不下时落到高区，两个 arena 各自单调向前。 */
+#define USER_MMAP_HI_BASE  0x70000000ULL
+#define USER_MMAP_HI_LIMIT 0x7FFF0000ULL
 #define USER_BRK_LO     0x68000000ULL   /* brk 堆 [0x68000000,0x6F000000) */
 #define USER_BRK_HI     0x6F000000ULL
 #define USER_STACK_LO   0x6FF00000ULL   /* 1MB 栈 [0x6FF00000,0x70000000) */
@@ -116,6 +122,7 @@ int mm64_user_range_mapped(uint64_t addr, uint64_t len)
     extern int user_process_mem_charge(uint64_t pages);
     extern void user_process_mem_uncharge(uint64_t pages);
     static uint64_t mmap_heap = USER_MMAP_BASE;
+    static uint64_t mmap_heap_hi = USER_MMAP_HI_BASE;
     uint64_t pml4 = user_process_current_pml4();
     if (!pml4) return -1;
 
@@ -128,7 +135,11 @@ int mm64_user_range_mapped(uint64_t addr, uint64_t len)
 
         uint64_t virt = mmap_heap;
         if (virt + bytes < virt) return -1;
-        if (virt + bytes > USER_MMAP_LIMIT) return -1;
+        if (virt + bytes > USER_MMAP_LIMIT) {
+            virt = mmap_heap_hi;
+            if (virt + bytes < virt) return -1;
+            if (virt + bytes > USER_MMAP_HI_LIMIT) return -1;
+        }
         if (!user_va_range_ok(virt, virt + bytes)) return -1;
         if (user_va_is_reserved(virt, virt + bytes)) return -1;
 
@@ -214,11 +225,17 @@ int mm64_user_range_mapped(uint64_t addr, uint64_t len)
         if (!user_va_range_ok(aligned, aligned + bytes)) return -1;
         if (user_va_is_reserved(aligned, aligned + bytes)) return -1;
     } else {
-        /* 内核分配的匿名区：只能从 arena 向 brk 方向增长 */
+        /* 内核分配的匿名区：低区优先，放不下换高位补充 arena。
+         * 两个 arena 都只向前推进，且都避开 brk/栈/vDSO/TLS 预留。 */
         aligned = mmap_heap;
+        if (aligned + bytes > USER_MMAP_LIMIT || bytes > USER_MMAP_LIMIT - USER_MMAP_BASE) {
+            aligned = mmap_heap_hi;
+            if (aligned + bytes > USER_MMAP_HI_LIMIT) return -1;
+            if (!user_va_range_ok(aligned, aligned + bytes)) return -1;
+        }
         map_addr = aligned;
         if (!user_va_range_ok(aligned, aligned + bytes)) return -1;
-        if (aligned + bytes > USER_MMAP_LIMIT) return -1;
+        if (aligned + bytes > USER_MMAP_HI_LIMIT) return -1;
     }
     end = aligned + bytes;
     /* P1: 先记入本域配额/水位检查，超限直接拒绝 */
@@ -287,7 +304,10 @@ int mm64_user_range_mapped(uint64_t addr, uint64_t len)
         for (uint64_t i = 0; i < bulk_pages; i++) pmm64_free_page(bulk_phys + i * 4096);
     }
     if (!addr) {
-        mmap_heap = end;
+        if (aligned >= USER_MMAP_HI_BASE && aligned < USER_MMAP_HI_LIMIT)
+            mmap_heap_hi = end;
+        else
+            mmap_heap = end;
     } else if (end > mmap_heap) {
         mmap_heap = (end <= USER_MMAP_LIMIT) ? end : USER_MMAP_LIMIT;
     }
