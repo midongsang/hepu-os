@@ -441,7 +441,7 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
 - 修法：`user_process_timeout_triggered()` 阈值 10000 → 60000 tick，
   真死循环仍有 60 秒兜底。
 
-### OPEN-M2-06-01（未解决）：mmap arena 只有 56 MB，巨库装不下
+### OPEN-M2-06-01（部分解决：arena 已扩到 256 MB 高区）：mmap arena 只有 56 MB，巨库装不下
 - 现象：加载 Debian bullseye 的 `libLLVM-11.so.1`（75 MB）失败：
   `error while loading shared libraries: libLLVM-11.so.1: failed to map segment from shared object`。
 - 根因：`fs_mm_sys.c` 的 `USER_MMAP_BASE 0x64000000` / `USER_MMAP_LIMIT 0x67800000`
@@ -449,6 +449,14 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   即便装得下也会极慢。
 - 影响：Steam 的 CEF 库比 LLVM 还大，M5 之前必须解决（扩 arena，或给文件映射做
   按需分页）。M2-06 用 classic swrast 绕过了它，但绕不过 M5。
+- 部分解决（2026-12-15）：新增**高位补充 arena** `0x70000000-0x7FFF0000`（256 MB，
+  栈顶到 vDSO 之间原本是空的），低区放不下就落高区，两个 arena 各自单调向前。
+  实测 `mmap` 96 MB → `0x70000000`、再 64 MB → `0x76000000`，每页写满回读校验
+  全对；32 MB 仍回低区 `0x64237000`（低区布局没变，老程序不受影响）。
+  证据：`evidence-m2-06-osmesa/serial_mmap_arena.txt`。
+- 仍缺：真要装下 75 MB 的 `libLLVM-11.so.1` 还得换测试镜像（现镜像 ext2 只剩
+  26 MB 空闲），而且 `sys_mmap` 是逐页 eager 分配 + 整文件直读，75 MB 会很慢 ——
+  惰性文件映射（按需从 ext2 取页）仍是 M5 前必须做的一步。
 - 规避（当前）：Mesa 选 Debian jessie 的 10.3.2 classic swrast，依赖只有
   libglapi/libc/libstdc++/libgcc。
 
