@@ -408,6 +408,33 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         }
         return 0;
     }
+    case 383: { /* statx：结构固定 256 字节（所有架构同一 ABI）。
+                 * 目前只填 BASIC_STATS，时间戳留 0 —— 与 fstatat64 的口径一致。 */
+        char kp[256];
+        if (i386_build_at_path(kp, sizeof(kp), (int)a1, (uint64_t)a2) < 0)
+            return (uint64_t)(int64_t)-14;
+        uint32_t sz = 0, ino = 0; uint8_t isdir = 0;
+        if (ext2_64_stat_ino(kp, &sz, &isdir, &ino) != 0)
+            return (uint64_t)(int64_t)-2;
+        uint8_t st[256];
+        for (int i = 0; i < 256; i++) st[i] = 0;
+        *(uint32_t *)(st + 0)   = 0x7ff;                      /* stx_mask */
+        *(uint32_t *)(st + 4)   = 4096;                       /* stx_blksize */
+        *(uint64_t *)(st + 8)   = 0;                          /* stx_attributes */
+        *(uint32_t *)(st + 16)  = 1;                          /* stx_nlink */
+        *(uint32_t *)(st + 20)  = 0;                          /* stx_uid */
+        *(uint32_t *)(st + 24)  = 0;                          /* stx_gid */
+        *(uint16_t *)(st + 28)  = (uint16_t)(isdir ? 0040755 : 0100644);
+        *(uint64_t *)(st + 32)  = ino;                        /* stx_ino */
+        *(uint64_t *)(st + 40)  = sz;                         /* stx_size */
+        *(uint64_t *)(st + 48)  = (sz + 511) / 512;           /* stx_blocks */
+        *(uint64_t *)(st + 56)  = 0;                          /* attributes_mask */
+        *(uint32_t *)(st + 136) = 8;                          /* stx_dev_major */
+        *(uint32_t *)(st + 140) = 0;                          /* stx_dev_minor */
+        if (copy_to_user((void *)(uintptr_t)a5, st, sizeof(st)) != 0)
+            return (uint64_t)(int64_t)-14;
+        return 0;
+    }
     case 295: { /* openat：dirfd + 相对名要自己拼绝对路径 */
         char kp[256];
         if (i386_build_at_path(kp, sizeof(kp), (int)a1, (uint64_t)a2) < 0)
