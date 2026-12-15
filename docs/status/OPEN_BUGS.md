@@ -440,3 +440,30 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   Blit1to4 要十几秒，10 秒阈值必然误杀。
 - 修法：`user_process_timeout_triggered()` 阈值 10000 → 60000 tick，
   真死循环仍有 60 秒兜底。
+
+### OPEN-M2-06-01（未解决）：mmap arena 只有 56 MB，巨库装不下
+- 现象：加载 Debian bullseye 的 `libLLVM-11.so.1`（75 MB）失败：
+  `error while loading shared libraries: libLLVM-11.so.1: failed to map segment from shared object`。
+- 根因：`fs_mm_sys.c` 的 `USER_MMAP_BASE 0x64000000` / `USER_MMAP_LIMIT 0x67800000`
+  只有 56 MB；且 `sys_mmap` 是逐页 eager 分配 + 逐页清零 + 整文件直读，大 DSO
+  即便装得下也会极慢。
+- 影响：Steam 的 CEF 库比 LLVM 还大，M5 之前必须解决（扩 arena，或给文件映射做
+  按需分页）。M2-06 用 classic swrast 绕过了它，但绕不过 M5。
+- 规避（当前）：Mesa 选 Debian jessie 的 10.3.2 classic swrast，依赖只有
+  libglapi/libc/libstdc++/libgcc。
+
+### OPEN-M2-06-02（已解决）：用户态计时链不可靠（gettimeofday 全 0 / sleep 不睡）
+- 现象：OSMesa 探针 `gettimeofday` 返回全 0（`12 frames in 0.0 ms`），
+  `sleep(25)` 立即返回；`time()` 返回 −1 或一个「开机秒数」。
+- 三层独立根因：
+  1. `int80_32.c` **从未实现** i386 `gettimeofday(78)` 和 `time(13)`，glibc 拿 ENOSYS。
+     已补：i386 `timeval` 是 4+4 字节（不能按 64 位写，否则踩 `tz` 指针）。
+  2. `CLOCK_REALTIME` 的 `tv_nsec` 恒为 0 —— 而 glibc 2.35 的 `gettimeofday()`
+     就是 `clock_gettime(CLOCK_REALTIME)` 填 timeval。已改为「秒取 RTC + 纳秒取毫秒 tick」。
+  3. 中断计数的 tick 在 TCG 下会丢：1 kHz LAPIC/HPET 周期中断被合并丢弃，
+     `sleep(10)` 实际过 10 s、内核只数到 ~5 s。已改为 **HPET 标定的 TSC** 时间基准
+     （`tsc64_get_ms()`，保留 HPET 直读与中断计数两级兜底）。
+  4. 附带：glibc `time()` 发的是 `clock_gettime64(CLOCK_REALTIME_COARSE=5)`，
+     以前只接 0/1/4 → `time()` 直接失败。已补 5/6/7。
+- 验收：`[gl] sleep(10): mono=10001 ms wall=10 s`，宿主机侧独立量到 10.0 s；
+  `t0=1797347341808`（真 Unix 毫秒）。证据 `evidence-m2-06-osmesa/serial_osmesa_timing.txt`。
