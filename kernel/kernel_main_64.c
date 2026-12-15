@@ -1673,7 +1673,51 @@ void x86_64_kernel_main(void)
             extern int ext2_64_read_file(const char *path, uint8_t *buf, uint32_t max_size);
             extern int hepu_exec(const char *path, int argc, const char *const argv[]);
             uint8_t ar[4];
-            if (ext2_64_read_file("/sdlinput_autorun", ar, 4) > 0) {
+            /* M2-07: 除固定探针外，支持用 /sdlinput_cmd 指定任意命令（空格分
+             * argv），这样跑 Xorg/steam 这类外部程序不用改内核、不用重编。
+             * 格式：`/usr/bin/Xorg -version -logfile /dev/stderr`
+             * 缺省仍走 /bin/m1_sdlinput.elf -c。 */
+            static uint8_t cmdline[256];
+            static char cmdbuf[256];
+            static const char *argp[16];
+            int nargs = 0;
+            int cmdlen = 0;
+            int have_cmd = 0;
+            if (ext2_64_read_file("/sdlinput_cmd", cmdline, sizeof(cmdline) - 1) > 0) {
+                cmdlen = 0;
+                for (int i = 0; i < (int)sizeof(cmdline) - 1; i++) {
+                    uint8_t c = cmdline[i];
+                    if (!c) break;
+                    if (c == '\r' || c == '\n') break;
+                    cmdbuf[cmdlen++] = (char)c;
+                }
+                cmdbuf[cmdlen] = 0;
+                have_cmd = (cmdlen > 0);
+            }
+            if (have_cmd) {
+                int i = 0;
+                while (i < cmdlen && nargs < 15) {
+                    while (i < cmdlen && cmdbuf[i] == ' ') i++;
+                    if (i >= cmdlen) break;
+                    argp[nargs++] = &cmdbuf[i];
+                    while (i < cmdlen && cmdbuf[i] != ' ') i++;
+                    if (i < cmdlen) cmdbuf[i++] = 0;
+                }
+                argp[nargs] = 0;
+            }
+            if (have_cmd && nargs > 0) {
+                vga_puts("[SELFTEST] /sdlinput_cmd -> ");
+                vga_puts(argp[0]);
+                vga_puts("\n");
+                int rr = hepu_exec(argp[0], nargs, argp);
+                vga_puts("[SELFTEST] cmd returned ");
+                char nb[12]; int ni = 0, neg = (rr < 0);
+                unsigned v = neg ? (unsigned)(-rr) : (unsigned)rr;
+                do { nb[ni++] = (char)('0' + v % 10); v /= 10; } while (v && ni < 11);
+                if (neg) vga_puts("-");
+                while (ni > 0) { char c[2]; c[0] = nb[--ni]; c[1] = 0; vga_puts(c); }
+                vga_puts("\n");
+            } else if (ext2_64_read_file("/sdlinput_autorun", ar, 4) > 0) {
                 /* M2-05b：sopwith 用 -c（单人 vs 电脑）直接开局，跳过
                  * 标题页的网络菜单 —— 那套菜单要 asyn/网络，跑不通。
                  * argv 由本探针给，游戏本体保持原样不改。 */

@@ -59,6 +59,9 @@ int64_t epoll64_create(int flags);
 /* epoll_ctl(epfd, op, fd, user_event)：ADD/MOD/DEL；user_event 为用户态
  * struct epoll_event 指针（DEL 时可空）。成功 0，失败负 errno。 */
 int64_t epoll64_ctl(int epfd, int op, int fd, const void *user_event);
+/* i386：epoll_event 是 12 字节（events u32 + data u64 紧排） */
+int64_t epoll64_ctl32(int epfd, int op, int fd, uint64_t user_event);
+int64_t epoll64_wait32(int epfd, uint64_t user_events, int maxevents, int timeout_ms);
 
 /* epoll_wait(epfd, user_events, maxevents, timeout_ms)：
  *   timeout < 0  无限等待；== 0 立即返回；> 0 毫秒超时。

@@ -33,7 +33,7 @@
 #define HEPU_E_NOMEM  (-5)  /* 内存 / 进程槽位不足 */
 
 /* 单条 hepu_exec 允许的最大 argv 个数（内核静态缓冲上限） */
-#define HEPU_EXEC_MAX_ARGC  8
+#define HEPU_EXEC_MAX_ARGC  24
 
 /* 加载并运行一个 ELF 用户程序。
  *

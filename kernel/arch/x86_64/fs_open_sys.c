@@ -79,6 +79,25 @@ int64_t fs_do_open_kernel(const char *kpath, int flags, int mode)
             return tfd < 0 ? -1 : tfd;
         }
     }
+    /* M2-07 诊断：/dev/ttyS0 与 /dev/console 直连串口（写=串口输出，
+     * 读=空）。Xorg 的 -logfile 需要一个可写的字符设备，ext2 上的文件
+     * 我们的写入路径不落盘，拿不到日志，所以给它一条串口通道。 */
+    {
+        const char *want = "/dev/ttyS0";
+        int same = 1;
+        for (int i = 0; want[i] || kpath[i]; i++)
+            if (want[i] != kpath[i]) { same = 0; break; }
+        if (!same) {
+            want = "/dev/console"; same = 1;
+            for (int i = 0; want[i] || kpath[i]; i++)
+                if (want[i] != kpath[i]) { same = 0; break; }
+        }
+        if (same) {
+            int sfd = fs_fd_alloc(kpath, 1);
+            return sfd < 0 ? -1 : sfd;
+        }
+    }
+
     /* M2-04: Linux 输入设备节点。open 只分配 fd，事件在 sys_read 里取。 */
     {
         extern int inputdev64_open_id(const char *path);
