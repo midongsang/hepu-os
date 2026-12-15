@@ -131,7 +131,7 @@ static int i386_clock_nanosleep(uint32_t clk, uint32_t flags,
         uint64_t now_s, now_ns;
         extern uint64_t rtc64_get_timestamp(void);
         extern uint64_t pit64_get_ticks(void);
-        if (clk == 0) { now_s = rtc64_get_timestamp(); now_ns = 0; }
+        if (clk == 0) { now_s = rtc64_get_timestamp(); now_ns = (pit64_get_ticks() % 1000) * 1000000ULL; }
         else { uint64_t t = pit64_get_ticks(); now_s = t / 1000; now_ns = (t % 1000) * 1000000ULL; }
         if (sec < now_s) return 0;
         if (sec == now_s) {
@@ -172,8 +172,16 @@ static int i386_rt_sigaction(uint32_t sig, uint32_t act, uint32_t old)
 static int i386_clock_gettime(int clockid, uint64_t ts, int wide)
 {
     uint64_t sec, nsec;
-    if (clockid == 0) { sec = rtc64_get_timestamp(); nsec = 0; }
-    else if (clockid == 1 || clockid == 4) {
+    /* CLOCK_REALTIME：秒来自 RTC，纳秒用 PIT/APIC 毫秒补齐。glibc 2.35 的
+     * gettimeofday 实际是按 clock_gettime(CLOCK_REALTIME) 实现的（32 位
+     * time_t 时代内核已不推荐 gettimeofday），所以这里不补 nsec 的话
+     * 用户态 gettimeofday 的 usec 恒为 0，计时/帧率测量全失真。 */
+    /* clockid：0=REALTIME 1=MONOTONIC 4=MONOTONIC_RAW 5=REALTIME_COARSE
+     * 6=MONOTONIC_COARSE 7=BOOTTIME。glibc 的 time() 实际发的是
+     * clock_gettime64(CLOCK_REALTIME_COARSE=5)，以前没接这个号所以 time()
+     * 直接失败返回 -1 —— 用户态一整类"取当前时间"的代码都在踩这个坑。 */
+    if (clockid == 0 || clockid == 5) { sec = rtc64_get_timestamp(); nsec = (pit64_get_ticks() % 1000) * 1000000ULL; }
+    else if (clockid == 1 || clockid == 4 || clockid == 6 || clockid == 7) {
         uint64_t ticks = pit64_get_ticks();
         sec = ticks / 1000; nsec = (ticks % 1000) * 1000000;
     } else return -22;
@@ -340,6 +348,31 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         return (uint64_t)syscall64_dispatch(SYS_CLOSE, a1, 0, 0, 0, 0, 0);
     case 162: /* nanosleep：i386 是 8 字节 timespec，必须走 32 位转换 */
         return (uint64_t)(int64_t)i386_nanosleep((uint32_t)a1, (uint32_t)a2);
+    case 78: { /* gettimeofday：i386 的 timeval 是 time_t(4) + suseconds_t(4)，
+                 * 不能按 64 位 timeval 写（会踩到后面的 tz 指针）。 */
+        extern uint64_t rtc64_get_timestamp(void);
+        if (a1) {
+            extern uint64_t pit64_get_ms(void);
+            uint32_t tv32[2];
+            tv32[0] = (uint32_t)rtc64_get_timestamp();
+            tv32[1] = (uint32_t)((pit64_get_ms() % 1000ULL) * 1000ULL);
+            if (copy_to_user((void *)(uintptr_t)a1, tv32, sizeof(tv32)) != 0)
+                return (uint64_t)(int64_t)-14;
+        }
+        if (a2) {
+            uint32_t tz32[2] = {0, 0};
+            if (copy_to_user((void *)(uintptr_t)a2, tz32, sizeof(tz32)) != 0)
+                return (uint64_t)(int64_t)-14;
+        }
+        return 0;
+    }
+    case 13: { /* time(tloc)：返回 Unix 秒 */
+        extern uint64_t rtc64_get_timestamp(void);
+        uint32_t now = (uint32_t)rtc64_get_timestamp();
+        if (a1 && copy_to_user((void *)(uintptr_t)a1, &now, 4) != 0)
+            return (uint64_t)(int64_t)-14;
+        return (uint64_t)now;
+    }
     case 82: { /* old_select：ebx 指向 {nfds, in, out, ex, timeval*} */
         uint32_t sel[5];
         if (copy_from_user(sel, (const void *)(uintptr_t)a1, sizeof(sel)) != 0)

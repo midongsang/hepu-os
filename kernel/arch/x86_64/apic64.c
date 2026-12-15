@@ -693,6 +693,42 @@ static uint64_t hpet_read_counter(void)
     return (uint64_t)lo | ((uint64_t)hi << 32);
 }
 
+/* 对外暴露 HPET 自由计数器换算的毫秒时钟。
+ *
+ * 为什么需要它：LAPIC/HPET 的周期中断在 TCG（无 KVM）下会丢 tick —— 中断
+ * 合并时 IRQ 不排队，handler 少跑几次，g_kernel_tick64 就比真实时间慢。
+ * 实测 1kHz 配置在 QEMU TCG 下只有 ~227Hz，sleep(10) 实际过了 22 秒。
+ * HPET 主计数器是纯 MMIO 自由计数器，读数不受中断投递影响，用它做时间基准
+ * 才和墙钟一致。 */
+static int hpet_calib_init(void);
+
+static uint64_t g_tsc_per_ms = 0;
+
+static inline uint64_t rdtsc64(void)
+{
+    uint32_t lo, hi;
+    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
+    return ((uint64_t)hi << 32) | lo;
+}
+
+/* TSC 时间源：启动时用 HPET 窗口标定 g_tsc_per_ms，之后纯 rdtsc 换算。
+ * 调用方（pit64_get_ticks）原本依赖中断计数，TCG 下会丢 tick；TSC 不会。 */
+uint64_t tsc64_get_ms(void)
+{
+    if (!g_tsc_per_ms) return 0;
+    return rdtsc64() / g_tsc_per_ms;
+}
+
+uint64_t hpet64_get_ms(void)
+{
+    static int ready = -1;
+    if (ready < 0) ready = (hpet_calib_init() == 0) ? 1 : 0;
+    if (!ready) return 0;
+    uint64_t c = hpet_read_counter();
+    uint64_t fs = c * g_hpet_period_fs;      /* 飞秒 */
+    return fs / 1000000000000ULL;            /* -> 毫秒 */
+}
+
 static int hpet_calib_init(void)
 {
     extern int acpi_hpet_present;
@@ -726,6 +762,7 @@ static int apic64_calibrate_via_hpet(uint64_t window_ms, uint64_t *hz_out)
     apic_write(APIC_TIMER_ICR, 0xFFFFFFFFu);
 
     uint64_t c0 = hpet_read_counter();
+    uint64_t tsc0 = rdtsc64();
     uint32_t ccr_start = apic_read(APIC_TIMER_CCR);
 
     /* 目标 tick 数：window_ms 毫秒换算成 fs（1ms = 1e12 fs），再除以每 tick 的 fs */
@@ -744,6 +781,13 @@ static int apic64_calibrate_via_hpet(uint64_t window_ms, uint64_t *hz_out)
         __asm__ volatile("pause" ::: "memory");
     }
 
+    uint64_t tsc1 = rdtsc64();
+    /* 同一窗口顺便标定 TSC：TSC 是 CPU 寄存器，任何 CR3 / 中断态都能读，
+     * 不像 HPET 需要内核页表里的 MMIO 映射。后面时间源就走 TSC。 */
+    if (tsc1 > tsc0 && window_ms) {
+        uint64_t per_ms = (tsc1 - tsc0) / window_ms;
+        if (per_ms > 1000ULL) g_tsc_per_ms = per_ms;
+    }
     uint32_t ccr_end = apic_read(APIC_TIMER_CCR);
     uint32_t ticks = ccr_start - ccr_end;
     if (ticks == 0) {

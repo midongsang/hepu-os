@@ -98,6 +98,19 @@ uint64_t pit64_get_ticks(void)
        这里用 APIC timer 的 1kHz 计数 g_kernel_tick64 兜底，两者取大：
        谁在走就用谁，单调不冻。校准成功时两者都是 1ms 粒度，取大不会有偏差。 */
     extern uint64_t g_kernel_tick64;
+    extern uint64_t tsc64_get_ms(void);
+    extern uint64_t hpet64_get_ms(void);
+    /* V0.70.x: 先试 TSC（用 HPET 标定过），再试 HPET 直读。中断计数的 tick
+     * 在 TCG 下会丢（实测 1kHz 只跑到 ~227Hz），导致 sleep 变长、帧节流失真、
+     * 看门狗误判；两个自由计数器都不受中断投递影响，谁可用就用谁。 */
+    {
+        uint64_t ts = tsc64_get_ms();
+        if (ts) return ts;
+    }
+    {
+        uint64_t hp = hpet64_get_ms();
+        if (hp) return hp;
+    }
     uint64_t apic_tick = g_kernel_tick64;
     return (apic_tick > pit_ticks) ? apic_tick : pit_ticks;
 }
