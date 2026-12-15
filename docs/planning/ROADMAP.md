@@ -147,6 +147,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 | **7** | `M3-01` 音频：ALSA lib 静态链 + QEMU AC97/HDA 后端 | 没声音不影响“能玩”，所以排在图形后；与图形无依赖，可随时穿插 | SDL 播放 wav 出声 | M |
 | **8** | `M3-02` 网络收尾：DNS/时间/证书补齐，用户态 `libssl` 路径打通 | Steam 登录要 HTTPS + DNS + 正确墙钟；内核 TLS1.2 已有，但 Steam 用的是用户态 OpenSSL | 32 位 `curl` 拉到 https 页面 | M |
 | **8b** | `M2-10` 启动 `net` 阶段 714M 周期（DHCP/链路探测超时重试） | 外部评估在 `-nic none` 下仍看到 net 占启动预算一半，仓库基线有 15–23 倍离群；修一个 bug 换一半启动时间 | 无网卡时 `net` 阶段 ≤100M 周期 | S/M |
+| **8c** | `M5-00` `steamcmd` 过渡取证：登录 + 拉 CS 1.6 资源（**不算 M5**） | Steam 客户端 GUI（CEF/GTK2/NSS）可以后置；库与游戏资源可达性与它解耦。注意：steamcmd 只是 32 位 CLI，仍要 32 位 glibc/libstdc++/自带 OpenSSL，且**不减少 X11+GL 依赖** | `steamcmd` 登录成功、`app_update 10` 完成；证据归档，口径见 `docs/planning/M5_SCOPE_DECISION.md` | M |
 | **9** | `M5-01` Steam 运行时依赖清单：32 位 glibc 2.17+、`libstdc++`、GTK2、NSS、`libGL`、X11 扩展 | 到这一步才谈得上 Steam。提前做只会在缺 X/GL 的环境里空转 | `steam.sh` 能起到登录界面 | XL |
 | **10** | `M5-02` Steam 登录 + CS 1.6 进服务器 | 最终验收 | 联机打完一局 | L |
 
