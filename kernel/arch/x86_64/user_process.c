@@ -1671,7 +1671,9 @@ int user_process_create_elf(const char *name, void *code_data, uint64_t code_siz
                 uint32_t e_phoff = *(uint32_t *)(eh + 0x1C);
                 phnum = *(uint16_t *)(eh + 0x2C);
                 phent = *(uint16_t *)(eh + 0x2A);
-                phdr_va = code_vaddr + e_phoff;
+                { extern uint64_t g_elf_last_code_start;
+                    uint64_t img_base = g_elf_last_code_start ? g_elf_last_code_start : code_vaddr;
+                    phdr_va = img_base + e_phoff; }
             }
         }
         uint64_t rsp32 = hepu_build_initial_stack32(g_user_stack_phys, name,
@@ -1702,7 +1704,9 @@ int user_process_create_elf(const char *name, void *code_data, uint64_t code_siz
                 uint64_t e_phoff = *(uint64_t *)(eh + 0x20);
                 phnum = *(uint16_t *)(eh + 0x38);
                 phent = *(uint16_t *)(eh + 0x36);
-                phdr_va = code_vaddr + e_phoff;
+                { extern uint64_t g_elf_last_code_start;
+                    uint64_t img_base = g_elf_last_code_start ? g_elf_last_code_start : code_vaddr;
+                    phdr_va = img_base + e_phoff; }
             }
         }
         uint64_t rsp = hepu_build_initial_stack(g_user_stack_phys, name,

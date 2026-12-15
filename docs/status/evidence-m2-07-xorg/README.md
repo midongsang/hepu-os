@@ -67,3 +67,20 @@ Plan B：继续修 i386 fork 的 CR3/页表克隆。两者都不改变「真 Xor
 
 工具：`tools/fetch_xorg_amd64.py`（bookworm amd64，独立 Packages 索引，避免复用 i386 索引）。
 镜像里已有 amd64 运行时：`/lib64/ld-linux-x86-64.so.2`、`/lib/x86_64-linux-gnu/libc.so.6`。
+
+## 第四轮：amd64 Xorg 已能进 ld.so（新卡点）
+
+- 铺入 amd64 Xorg 树（`xorg64amd64`）+ amd64 `xkbcomp`；镜像里已有 amd64 `ld-linux`/`libc`。
+- 第一次跑：`ld.so: rtld_setup_main_map: Assertion 'l_libname' failed`。
+  根因：`AT_PHDR` 用了「段虚拟地址 + e_phoff」而不是「映像映射基址 + e_phoff」。
+  已改为 `g_elf_last_code_start + e_phoff`（`user_process.c` 两处）。
+- 第二次跑：ld.so 已进入自身代码，在 `mov (%rdx),%eax`（rdx=0x2A8）缺页终止，
+  `rip=0x60008BD0`、`CR2=0x2A8`、`error=0x5`。这是 ld.so 解析动态段（DT_*）时
+  拿到了未重定位的偏移量，属于 **ELF 加载器对 PIE/动态段信息填充的下一处缺陷**。
+  证据：`serial_amd64_xorg_ldso.txt`。
+
+下一步：
+1. 核对 `AT_BASE`（解释器基址 0x60000000）、`AT_ENTRY`、`AT_PHDR`、`AT_PHNUM` 四个值在
+   栈上的实际内容，重点看 `DT_STRTAB/DT_SYMTAB` 的 `l_info` 是否落在 0x2A8 这种文件偏移上。
+2. 让 ld.so 自己吐错误：`LD_DEBUG=libs,reloc` 环境变量经 argv/envp 传入（内核已支持 envp 到 24 个）。
+3. 通过后再面对 fbdev 驱动加载（amd64 版 `fbdev_drv.so` 已在镜像里）。
