@@ -256,7 +256,27 @@ uint64_t uaspace_fork_copy(uint64_t parent_pml4_phys)
 
     for (int k = 0; k < 512 && !failed; k++) {
         uint64_t pd_entry = parent_pd_arr[k];
-        if (!(pd_entry & UA_P) || (pd_entry & UA_PS)) { cpd_arr[k] = 0; continue; }
+        if (!(pd_entry & UA_P)) { cpd_arr[k] = 0; continue; }
+        if (pd_entry & UA_PS) {
+            /* 父进程这段用 2MB 大页（ELF32 加载器/内核直接映射都可能这样）。
+             * 旧代码直接丢弃 → 子进程 fork 回来第一条指令就 P=0 缺页
+             * （实测 CR2=0x5002CAC2、PDe=0）。这里把它拆成 512 个 4KB 私有页。 */
+            uint64_t child_pt = alloc_zero_page();
+            if (!child_pt) { failed = 1; break; }
+            uint64_t *cpt_ps = (uint64_t *)vmm64_phys_to_virt(child_pt);
+            uint64_t base2m = pd_entry & 0x000FFFFFFFE00000ULL;
+            for (int m = 0; m < 512; m++) {
+                uint64_t dstp2 = pmm64_alloc_page();
+                if (!dstp2) { failed = 1; break; }
+                uint8_t *ssrc = (uint8_t *)vmm64_phys_to_virt(base2m + (uint64_t)m * 4096);
+                uint8_t *sdst = (uint8_t *)vmm64_phys_to_virt(dstp2);
+                for (int b = 0; b < 4096; b++) sdst[b] = ssrc[b];
+                cpt_ps[m] = dstp2 | (pd_entry & 0x8000000000000FFFULL) | UA_P | UA_W | UA_U;
+            }
+            if (failed) break;
+            cpd_arr[k] = (pd_entry & ~UA_ADDR & ~UA_PS) | child_pt;
+            continue;
+        }
         uint64_t *parent_pt = (uint64_t *)vmm64_phys_to_virt(pd_entry & UA_ADDR);
         uint64_t child_pt = alloc_zero_page();
         if (!child_pt) { failed = 1; break; }
@@ -265,12 +285,20 @@ uint64_t uaspace_fork_copy(uint64_t parent_pml4_phys)
         for (int m = 0; m < 512; m++) {
             uint64_t pte = parent_pt[m];
             if (!(pte & UA_P) || (pte & UA_PS)) { cpt[m] = 0; continue; }
-            /* COW: 共享物理页，清W位并打上软件 COW 标记，写时再复制 */
-            extern void cow_ref(uint64_t phys);
-            cow_ref(pte & UA_ADDR);
-            cpt[m] = (pte & ~UA_W) | UA_COW;  /* 子进程：清写位，标记 COW */
-            /* 父进程也清W位并标记 COW */
-            parent_pt[m] = (pte & ~UA_W) | UA_COW;
+            /* 深拷贝：子进程拿独立物理页，父子都不打 COW。
+             * 32 位 fork 子进程在 COW 恢复后跳到 ELF 头页的实测故障说明
+             * COW 路径对 32 位进程不可靠；这里先用最保守的全量复制换稳定，
+             * 每个 fork 多花父进程用户页等量的物理页（32 位探针约 1-2MB）。 */
+            uint64_t src = pte & UA_ADDR;
+            uint64_t dstp = pmm64_alloc_page();
+            if (!dstp) { failed = 1; break; }
+            {
+                uint8_t *ssrc = (uint8_t *)vmm64_phys_to_virt(src);
+                uint8_t *sdst = (uint8_t *)vmm64_phys_to_virt(dstp);
+                for (int b = 0; b < 4096; b++) sdst[b] = ssrc[b];
+            }
+            cpt[m] = (pte & ~UA_ADDR & ~UA_COW) | dstp;   /* 子进程：私有页，保留 W */
+            /* 父进程 PTE 不动 */
         }
     }
 
@@ -289,6 +317,15 @@ uint64_t uaspace_fork_copy(uint64_t parent_pml4_phys)
         return 0;
     }
 
-    vga_puts("[ASPACE] fork: user aspace copied\n");
+    vga_puts("[ASPACE] fork: user aspace copied pml4=");
+    vga_put_hex(child_pml4);
+    vga_puts(" pd1[128] parent=");
+    vga_put_hex(parent_pd_arr[128]);
+    vga_puts(" child=");
+    {
+        uint64_t *cp = (uint64_t *)vmm64_phys_to_virt(cpdpt[UWIN_PDPT_INDEX] & UA_ADDR);
+        vga_put_hex(cp ? cp[128] : 0);
+    }
+    vga_puts("\n");
     return child_pml4;
 }

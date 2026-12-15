@@ -143,6 +143,18 @@ uint64_t *syscall64_ustack_slot_ptr(void) { return &syscall64_pcpu()->user_stack
 
 /* SEC-02: 本核最近一次 syscall 的返回上下文。fork 快照必须用这份，
  * 不能用会被其它核覆盖的全局单值。 */
+/* int80 兼容层：i386 从 int 0x80 进来，没有 entry_64.S 的 syscall 入口去填
+ * 本核的返回上下文。fork 快照取的是这份 per-CPU 值，不填就会拿到上一条
+ * 64 位 syscall 的残留 rip（实测 fork 子进程直接跳到 0x40000394 送命）。 */
+void syscall64_set_pcpu_user_ctx(uint64_t rip, uint64_t rsp, uint64_t rflags)
+{
+    percpu_data_t *pc = syscall64_pcpu();
+    if (!pc) return;
+    pc->syscall_ret_rip = rip;
+    pc->user_stack = rsp;
+    pc->syscall_ret_rflags = rflags;
+}
+
 uint64_t syscall64_pcpu_ret_rip(void)    { return syscall64_pcpu()->syscall_ret_rip; }
 uint64_t syscall64_pcpu_ret_rflags(void) { return syscall64_pcpu()->syscall_ret_rflags; }
 uint64_t syscall64_pcpu_kernel_rsp(void)  { return syscall64_pcpu()->syscall_kernel_rsp; }

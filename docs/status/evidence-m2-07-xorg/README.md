@@ -36,3 +36,25 @@ cd ~/hepu-cache
 ./mkimg.sh "/usr/lib/xorg/Xorg :0 -config /etc/X11/xorg.conf -logfile /dev/ttyS0 -verbose 6 -extension GLX -noreset -novtswitch -nolisten tcp"
 ./runx.sh ~/hepu-cache/logs/xNN.log 60 115
 ```
+
+## 2026-12-15 第二轮：fork 已能创建子进程，仍差最后一步
+
+本轮把 fork 从「unhandled clone(120)」推进到「子进程能起跑」：
+
+| 修复 | 证据 |
+|---|---|
+| i386 `clone(120)`（stack==0 → fork）、`wait4(114)` | `serial_fork_child_fault.txt` 前身 |
+| int80 入口填本核返回上下文（`syscall64_set_pcpu_user_ctx`）——此前 fork 快照取到的是上一条 64 位 syscall 的残留 rip，子进程直接跳 `0x40000394` | fork5 日志消失该跳转 |
+| `uaspace_fork_copy` 改**全量深拷贝**（去 COW）：32 位子进程在 COW 恢复后跳 ELF 头页 | `serial_fork8_deepcopy.txt` |
+| 2MB 大页父映射拆成 512×4KB 私有页（旧代码遇到 PS 直接丢） | `pd1[128] parent=0x3751027 child=0x402D027` |
+
+**仍未过**：子进程第一条指令 `#PF P=0`（`rip=0x5002CAC2`、`CR2` 同址、`cr3=0x2B60000`）。
+同一份 pml4 在 fork 时读出 `PD[128]=0x3751027`（present），缺页转储却读到 `PDe=0`，
+说明**子进程实际跑的 CR3 与克隆出来的不是同一张**（fork_trampoline 里 `child_pml4`
+可能为 0，于是沿用父 CR3），或缺页转储的页表走查本身读错。下一步先打印
+trampoline 实际写入 CR3 的值，再决定修 trampoline 还是走 64 位 Xorg。
+
+## 计划调整（建议）
+M2-07 验收不限定 Xorg 位数。64 位 fork 路径是本仓库既有、已验证的（shell fork_sig/wait4 门禁），
+而 i386 fork 是这次新踩的坑。**Plan A：换 amd64 版 Xorg + fbdev/evdev，直接复用 64 位 fork**；
+Plan B：继续修 i386 fork 的 CR3/页表克隆。两者都不改变「真 Xorg、不绕过」的验收口径。

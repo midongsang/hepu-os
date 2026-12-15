@@ -3288,6 +3288,17 @@ static int64_t sys_fork(void)
     extern uint64_t user_process_current_pml4(void);
     uint64_t child_pml4_v = 0;
     uint64_t cur_pml4 = user_process_current_pml4();
+    { uint64_t cr3now; __asm__ volatile("mov %%cr3, %0" : "=r"(cr3now));
+      vga_puts("[FORKDBG] proc_pml4="); vga_put_hex(cur_pml4);
+      vga_puts(" cr3="); vga_put_hex(cr3now & 0xFFFFFFFFF000ULL);
+      vga_puts("\n");
+      /* 32 位 ELF 进程真正在用的 CR3 可能不是 proc->page_table（exec 建的
+       * 模板），克隆必须按当前 CR3，否则子进程拿到一张没映射代码的页表。 */
+      if ((cr3now & 0xFFFFFFFFF000ULL) &&
+          (cr3now & 0xFFFFFFFFF000ULL) != (cur_pml4 & 0xFFFFFFFFF000ULL)) {
+          cur_pml4 = cr3now & 0xFFFFFFFFF000ULL;
+      }
+    }
     if (cur_pml4) {
         uint64_t child_pml4 = uaspace_fork_copy(cur_pml4);
         if (child_pml4) {
