@@ -3737,7 +3737,11 @@ int user_process_timeout_triggered(void)
         return 0;
     }
     uint64_t run = g_kernel_tick64 - proc->start_tick;
-    if (run > 10000) {  /* 10秒 */
+    /* 阈值从 10 秒放到 60 秒：「长时间没进系统调用」不等于卡死。
+     * 实测 sopwith 在 640x480 上做 8bpp→32bpp 的整屏 blit（Blit1to4），
+     * QEMU TCG 下单帧就要十几秒，10 秒阈值会把它当 hung 杀掉，表现为
+     * "游戏刚初始化完就被杀"。真正的死循环还有 60 秒兜底。 */
+    if (run > 60000) {  /* 60秒 */
         if (!proc->kill_requested) {
             proc->kill_requested = 1;
             vga_puts("[USER64] WATCHDOG: PID ");

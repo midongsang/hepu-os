@@ -351,7 +351,7 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   `libsdl1.2debian_1.2.15+dfsg2-8_i386.deb` 里的 `.so` 是否同样触发。
 - 证据：`evidence-m2-05b-sopwith/serial_sopwith_debian_verneed_fail.txt`。
 
-### OPEN-M2-05b-02（内因已修）：sopwith 起视频模式后跳到野地址崩（向量 0xE）
+### OPEN-M2-05b-02（已解决）：sopwith 起视频模式后跳到野地址崩（向量 0xE）
 - 现象：自编 sopwith 加载、`set_thread_area` 成功、打印 `swloadconf:
   cant open .sopwithrc: Bad address`、`[GFX64] Mode set: 0x280x0x190x0x20`
   （= 640x480x32，**SDL 已经成功接管 fbdev**），随后
@@ -385,16 +385,39 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
   宿主 Linux 上跑是 `No such file or directory` —— 说明**路径字符串的
   `copy_from_user` 在我们这边失败**（返回 EFAULT）。见下一条。
 
-### OPEN-INT80-01：`copy_from_user` 只认"已落页"的用户地址，懒分配页一律 EFAULT
-- 现象：游戏把路径字符串放在 0x641BEEA7 这类 mmap 区里，`i386_build_at_path`
-  走 `copy_from_user` 直接判失败，内核打 `fstatat EFAULT path ptr=0x641BEEA7`。
-  同一个指针若指向栈（0x6FFF…）就正常。
-- 根因：`kernel/arch/x86/sys_mem.c` 的 `copy_from_user`/`copy_to_user` 先用
-  `user_ptr_valid()` 做页表校验，要求页**已经 present**；Linux 的语义是"访问
-  时缺页就现分配再重试"。我们的 mmap/brk 是懒分配，于是没被摸过的页在系统
-  调用里一律判非法。
-- 影响面：所有经 syscall 读用户缓冲的路径（open 路径名、stat、ioctl 参数、
-  write 缓冲…），只要缓冲在没摸过的懒页上就失败。
-- 修法方向：给 `copy_from_user` 加"缺页→分配→重试"，或复用已有的
-  `vmm64_swap_in` 那种按需映射钩子；实在不行在 `user_ptr_valid` 失败时主动
-  触发一次该地址的页分配再校验。
+### OPEN-INT80-01（已撤回，根因不是页表）：相对路径的 open/stat 一律 EFAULT
+- 原判断有误：`copy_from_user` 并不要求页已 present（64 位实现 `ua_page_ok`
+  只在写时要求 R/W，普通读仍按范围校验）。真正的 EFAULT 来自
+  `syscall64_full.c:sys_fd_path_copy()`：它对 `AT_FDCWD(-100)` 直接 `return -1`，
+  于是 `fstatat/openat(AT_FDCWD, "相对名")` 全部 EFAULT —— glibc 的
+  `fopen/stat` 默认就走这条，所以 `cant open .sopwithrc: Bad address`。
+- 修法：`sys_fd_path_copy()` 对 `fd == -100` 返回根目录 `/`（本内核没有
+  per-process cwd）。修后同一句变成 `No such file or directory`，与宿主 Linux 一致。
+- 教训：报错文字（Bad address）会牵着人往页表方向想，应该先看返回值来源。
+
+
+
+#### 2026-12-15 最终定位：`getenv("HOME")` 返回 NULL，不是"跳飞"
+- 之前把它当"跳到 mmap 数据区执行"，方向错了。加了页表读回 + 调用栈诊断后看清：
+  `rip` 落在 **libc 文本段**（libc 首段映射 R+X 从 `0x64022000` 起），
+  用户栈 `[rsp]` 是 `keysdown+0x30`、`Vid_SetMode+0x1dd` 的返回地址，
+  故障是 libc 内部读地址 0（`CR2=0`，`error=0x5`）。
+- 再往里走：把 sopwith 的 printf 改成 stderr（无缓冲），逐步打印得到
+  `initialised → enable_unicode → keysdown → wm_caption → setcolors ok`，
+  下一条就是 `Create_Custom_File()` —— 它用 `getenv("HOME")` 拼配置路径。
+- 根因：`user_stack32.c` 造初始栈时 `envp` 直接是 NULL，glibc 的 `getenv`
+  自然返回 NULL，随后在 libc 里对 NULL 做 strlen/strcpy。
+- 修法：初始栈补最小环境 `HOME=/`、`PATH=/bin`、`TERM=linux`（envp 非空）。
+- 结果：`vid_setmode done → atexit ok → lock ok`，接着渲染出 **sopwith 1.8.4
+  标题画面**（640×400，SDL 1.2、8bpp 影子面、真现成游戏）。
+  证据：`evidence-m2-05b-sopwith/shot_sopwith_title.png`、`serial_title_screen.txt`。
+- 仍未通：注入按键没被游戏收到（标题页"Press F1.."没反应），输入链是下一个
+  待办（见 M2-05b）。
+
+### OPEN-WD-01（已解决）：看门狗的 10 秒阈值会把整屏 blit 当 hung 杀掉
+- 现象：标题画面出来后进程被杀，`[WATCHDOG] stuck at RIP=0x50024350`
+  （`nm` 定位 = `Blit1to4+0x160`，SDL 的 8bpp→32bpp 整屏转换）。
+- 判定："长时间不进系统调用"不等于卡死；QEMU TCG 下单帧 640×400 的
+  Blit1to4 要十几秒，10 秒阈值必然误杀。
+- 修法：`user_process_timeout_triggered()` 阈值 10000 → 60000 tick，
+  真死循环仍有 60 秒兜底。

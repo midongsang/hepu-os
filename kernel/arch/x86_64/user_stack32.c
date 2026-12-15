@@ -78,14 +78,24 @@ uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const char *path
         uint32_t l = 0; while (s[l]) l++;
         argv_len[a] = l; argv_off[a] = strings; strings += l + 1;
     }
+    /* 最小环境变量。以前这里 envp 直接是 NULL，glibc 的 getenv("HOME")
+     * 就返回 NULL —— sopwith 的 Create_Custom_File() 拿 HOME 拼路径，
+     * 于是在 libc 里对 NULL 做 strlen 直接崩（CR2=0，rip 落在 libc 文本）。
+     * Linux 程序默认环境非空，这里补三个最基本的。 */
+    static const char *kenv[] = { "HOME=/", "PATH=/bin", "TERM=linux" };
+    uint32_t env_off[3], env_len[3];
+    for (int e = 0; e < 3; e++) {
+        uint32_t l = 0; while (kenv[e][l]) l++;
+        env_len[e] = l; env_off[e] = strings; strings += l + 1;
+    }
     const char *plat = "i686";
     uint32_t plat_off = strings; strings += 5;
     uint32_t rand_off = strings; strings += 16;
     uint32_t strings_len = (strings + 15) & ~15u;
     uint64_t str_base = HEPU32_STACK_TOP - strings_len;
 
-    /* argc + argv[] + NULL + envp NULL + auxv 17 项 */
-    uint64_t vec_len = 4ULL * (1 + (uint64_t)nargc + 1 + 1) + 17 * 8;
+    /* argc + argv[] + NULL + envp[3] + NULL + auxv 17 项 */
+    uint64_t vec_len = 4ULL * (1 + (uint64_t)nargc + 1 + 3 + 1) + 17 * 8;
     vec_len = (vec_len + 15) & ~15ULL;
     uint64_t rsp = str_base - vec_len - 64;
     rsp &= ~15ULL;
@@ -95,7 +105,8 @@ uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const char *path
     v[vi++] = (uint32_t)nargc;
     for (int a = 0; a < nargc; a++) v[vi++] = (uint32_t)(str_base + argv_off[a]);
     v[vi++] = 0;                       /* argv NULL */
-    v[vi++] = 0;                       /* envp NULL（无环境变量） */
+    for (int e = 0; e < 3; e++) v[vi++] = (uint32_t)(str_base + env_off[e]);
+    v[vi++] = 0;                       /* envp NULL 结尾 */
     v[vi++] = AT_PHDR;   v[vi++] = (uint32_t)phdr_va;
     v[vi++] = AT_PHENT;  v[vi++] = phent;
     v[vi++] = AT_PHNUM;  v[vi++] = phnum;
@@ -123,6 +134,9 @@ uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const char *path
         for (uint32_t i = 0; i <= argv_len[a]; i++)
             strbuf[off++] = (uint8_t)(i < argv_len[a] ? s[i] : 0);
     }
+    for (int e = 0; e < 3; e++)
+        for (uint32_t i = 0; i <= env_len[e]; i++)
+            strbuf[off++] = (uint8_t)(i < env_len[e] ? kenv[e][i] : 0);
     for (uint32_t i = 0; i < 5; i++) strbuf[off++] = (uint8_t)plat[i];
     {
         extern uint64_t g_kernel_tick64;
