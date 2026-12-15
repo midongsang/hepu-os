@@ -8,7 +8,7 @@
 | 路线 | 做法 | 结果 |
 | --- | --- | --- |
 | A. Debian 预编译二进制 | 直接装 `sopwith`，链系统里的 `libSDL-1.2.so.0` | **失败**：加载期版本需求错位（见 OPEN-M2-05b-01）。这个坑在方案 A 里堵死，不绕过 |
-| B. 源码重编 + 静态 SDL | `tools/build_sopwith.sh`，`NEEDED` 只剩 `libc.so.6` | **走到了视频模式**：`[GFX64] Mode set: 640x480x32`，即 SDL 真的在 fbdev 上申请到全屏；随后跳飞崩溃（OPEN-M2-05b-02） |
+| B. 源码重编 + 静态 SDL | `tools/build_sopwith.sh`，`NEEDED` 只剩 `libc.so.6` | **标题画面已出**：SDL 初始化 → 640x400 视频模式 → 8bpp 影子面 → `Blit1to4` 上屏，见 `shot_sopwith_title.png` |
 | C. 动态 glibc 探针 | 动态链接 `graywin`（ld.so + glibc 2.35） | **通过**：640x480 黑白渐变完整出画，证明动态 glibc 路线可用 |
 
 ## 关键日志
@@ -31,9 +31,22 @@ tools/build_sopwith.sh                           # 路线 B 的 ELF
 # 装进镜像 /bin/m1_sdlinput.elf（autorun 钩子固定跑这个路径）
 ```
 
-## 下一步（按优先级）
+## 本轮解决的四个根因
 
-1. 查 OPEN-M2-05b-02 的跳飞：先确认是否 `%gs` 基址在进出内核时没切换（内核态
-   `CR2` 正好是用户 TLS 基址，是最强线索）。
-2. 修好后重跑，抓到首帧（sopwith 是自带字体的标题画面，好判读）。
-3. 再谈 `statx`（383）与看门狗误杀（`SDL_CheckKeyRepeat` 处被判 unresponsive）。
+1. **中断入口没 swapgs**：32 位用户态异常后内核带着用户 TLS 的 GS 跑，
+   `hepu_exec` 的 `mov %gs:0x0` 缺页到 `CR2=0x640010C0`，内核二次崩溃。
+   修在 `entry_64.S` 两个宏的入口/出口。
+2. **`AT_FDCWD` 未处理**：`sys_fd_path_copy()` 对 `-100` 直接返回失败，
+   相对路径的 `open/stat` 一律 EFAULT（`cant open .sopwithrc: Bad address`）。
+3. **初始栈没有环境变量**：`getenv("HOME")` 返回 NULL，`Create_Custom_File()`
+   在 libc 里对 NULL 做 strlen 直接崩 —— 这才是"跳飞"的真身。
+4. **看门狗阈值太紧**：10 秒无系统调用就杀；整屏 `Blit1to4` 在 TCG 下单帧
+   就要十几秒，被误杀。
+
+## 现状与下一步
+
+- 已达成：真·现成游戏（sopwith 1.8.4，SDL 1.2、8bpp 影子面）在 HepuOS 上
+  渲染出完整标题画面，进程稳定存活。
+- 待办：① 键盘没被游戏收到（注入 `s` 无反应，标题页要求 F1/按键），排查
+  SDL fbcon 的 tty 键盘路径在这个程序里的状态；② 验收"可玩 5 分钟 + 正常退出"；
+  ③ `statx`(383) 仍未实现，走 fstatat64 回退。

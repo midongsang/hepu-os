@@ -242,6 +242,13 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     case 192: { /* mmap2：offset 以页为单位（pgoffset << 12） */
         int64_t r = syscall64_dispatch(SYS_MMAP, a1, a2, a3, a4, a5,
                                        (int64_t)((uint64_t)a6 << 12));
+        { static int dbg; extern void vga_puts(const char*); extern void vga_put_hex(uint64_t);
+          if (dbg < 12) { dbg++;
+            vga_puts("[MMAP2] addr="); vga_put_hex((uint64_t)a1);
+            vga_puts(" len="); vga_put_hex((uint64_t)a2);
+            vga_puts(" prot="); vga_put_hex((uint64_t)a3);
+            vga_puts(" flags="); vga_put_hex((uint64_t)a4);
+            vga_puts(" -> "); vga_put_hex((uint64_t)r); vga_puts("\n"); } }
         return (uint64_t)r;
     }
     case 191: { /* ugetrlimit：i386 glibc 的 getrlimit 回退 */

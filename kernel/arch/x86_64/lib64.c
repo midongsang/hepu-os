@@ -755,6 +755,49 @@ static void irq_handler_64_body(uint64_t *stack_frame)
                 user_process_dump_exit_list(pml4, stack_frame[3], fsb);
             }
 #endif
+            /* 诊断：把用户栈顶 8 个字 + 出错处前后 16 字节打出来。
+             * 跳飞类故障（rip 落在数据区）只有看到"是谁 ret 过来的"才判得下去。 */
+            {
+                extern uint64_t user_process_current_pml4(void);
+                uint64_t pml4 = user_process_current_pml4();
+                uint64_t rsp0 = stack_frame[22];
+                vga_puts("\n  ret-stack:");
+                for (int i = 0; i < 8; i++) {
+                    uint64_t va = rsp0 + (uint64_t)i * 4;
+                    uint64_t pe = 0; int ok = 0;
+                    uint64_t *t = (uint64_t *)(uintptr_t)(pml4 & 0x000FFFFFFFFFF000ULL);
+                    int lv;
+                    for (lv = 0; lv < 4; lv++) {
+                        pe = t[(va >> (39 - 9 * lv)) & 0x1FF];
+                        if (!(pe & 1)) break;
+                        if (lv >= 1 && (pe & 0x80)) { pe &= 0x000FFFFFFFE00000ULL;
+                                                      pe += va & 0x1FFFFF; ok = 1; break; }
+                        if (lv == 3) { pe &= 0x000FFFFFFFFFF000ULL; pe += va & 0xFFF; ok = 1; break; }
+                        t = (uint64_t *)(uintptr_t)(pe & 0x000FFFFFFFFFF000ULL);
+                    }
+                    vga_puts(" ");
+                    if (!ok) { vga_puts("????"); continue; }
+                    vga_put_hex(*(uint32_t *)(uintptr_t)pe);
+                }
+                vga_puts("\n  fault-bytes:");
+                uint64_t rip0 = stack_frame[19];
+                for (int i = -2; i < 3; i++) {
+                    uint64_t va = rip0 + (uint64_t)(i * 8);
+                    uint64_t pe = 0; int ok = 0;
+                    uint64_t *t = (uint64_t *)(uintptr_t)(pml4 & 0x000FFFFFFFFFF000ULL);
+                    for (int lv = 0; lv < 4; lv++) {
+                        pe = t[(va >> (39 - 9 * lv)) & 0x1FF];
+                        if (!(pe & 1)) break;
+                        if (lv >= 1 && (pe & 0x80)) { pe &= 0x000FFFFFFFE00000ULL; ok = 1; break; }
+                        if (lv == 3) { pe &= 0x000FFFFFFFFFF000ULL; ok = 1; break; }
+                        t = (uint64_t *)(uintptr_t)(pe & 0x000FFFFFFFFFF000ULL);
+                    }
+                    vga_puts(" ");
+                    if (!ok) { vga_puts("????????"); continue; }
+                    vga_put_hex(*(uint32_t *)(uintptr_t)pe);
+                }
+                vga_puts("\n");
+            }
             extern int user_process_fault_current(uint64_t vector);
             extern uint64_t user_process_current_saved_rsp(void);
             extern uint64_t user_process_current_saved_cr3(void);

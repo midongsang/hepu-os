@@ -2475,6 +2475,11 @@ static int64_t sys_prlimit64(int pid, int resource, const void *newlim, void *ol
  * 32 位 glibc 的 fstatat64/openat 会用 dirfd + 相对文件名，本内核的
  * sys_openat 忽略 dirfd；兼容层必须自己把 dirfd 路径拼回去。 */
 int sys_fd_path_copy(int fd, char *out, int cap) {
+    /* AT_FDCWD(-100)：32 位程序用 fstatat/openat(AT_FDCWD, "相对名") 是常态
+     * （glibc 的 fopen/stat 全走这条）。本内核没有 per-process cwd，按根目录
+     * 处理即可 —— 之前直接 return -1，导致相对路径的 open/stat 一律 EFAULT，
+     * 表现为 "cant open .sopwithrc: Bad address"，game 读不到数据文件。 */
+    if (fd == -100) { if (cap < 2) return -1; out[0] = '/'; out[1] = 0; return 0; }
     if (fd < 3 || fd >= MAX_FILES || !sys_files[fd].used || sys_files[fd].is_pipe)
         return -1;
     if (cap <= 0) return -1;
