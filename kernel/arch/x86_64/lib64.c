@@ -636,6 +636,7 @@ static void irq_handler_64_body(uint64_t *stack_frame)
             uint64_t cr2;
             __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
             vga_puts("\n  CR2="); vga_put_hex(cr2);
+            { uint64_t cr3x; __asm__ volatile("mov %%cr3, %0" : "=r"(cr3x)); vga_puts(" cr3="); vga_put_hex(cr3x & 0xFFFFFFFFF000ULL); }
             extern uint64_t vmm64_phys_to_virt(uint64_t);
             uint64_t cr3; __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
             uint64_t *pml4 = (uint64_t*)vmm64_phys_to_virt(cr3 & 0xFFFFFFFFF000ULL);

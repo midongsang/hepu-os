@@ -216,6 +216,8 @@ void int80_dump_ring(void)
 
 uint64_t int80_dispatch_c(int80_frame_t *f)
 {
+    { extern void syscall64_set_pcpu_user_ctx(uint64_t, uint64_t, uint64_t);
+      syscall64_set_pcpu_user_ctx(f->eip, f->esp, f->eflags); }
     int nr = (int)(f->rax & 0xFFFFFFFFu);
     int64_t a1 = (int64_t)(uint32_t)f->rbx;
     int64_t a2 = (int64_t)(uint32_t)f->rcx;
