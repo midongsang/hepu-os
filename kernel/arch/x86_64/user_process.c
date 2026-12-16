@@ -760,6 +760,29 @@ static uint64_t hepu_image_base_from_ehdr(const uint8_t *eh)
     return minv;
 }
 
+/* ELF 头所在的虚拟地址：包含文件偏移 0 的 PT_LOAD 的 p_vaddr。
+ * ET_EXEC 的镜像原点就是链接地址（如 0x50000000），不能把
+ * code_vaddr - minv 当基址，否则 AT_PHDR 会变成 0x34/0x40。 */
+static uint64_t hepu_ehdr_vaddr_from_ehdr(const uint8_t *eh)
+{
+    if (!eh || eh[0] != 0x7F || eh[1] != 'E' || eh[2] != 'L' || eh[3] != 'F') return 0;
+    int is64 = (eh[4] == 2);
+    uint64_t phoff = is64 ? *(const uint64_t *)(eh + 0x20) : *(const uint32_t *)(eh + 0x1C);
+    uint16_t phentsize = is64 ? *(const uint16_t *)(eh + 0x36) : *(const uint16_t *)(eh + 0x2A);
+    uint16_t phnum = is64 ? *(const uint16_t *)(eh + 0x38) : *(const uint16_t *)(eh + 0x2C);
+    uint64_t first = ~0ULL;
+    for (int i = 0; i < phnum; i++) {
+        const uint8_t *ph = eh + phoff + (uint64_t)i * phentsize;
+        uint32_t type = *(const uint32_t *)ph;
+        if (type != 1) continue;                     /* PT_LOAD */
+        uint64_t off = is64 ? *(const uint64_t *)(ph + 0x08) : *(const uint32_t *)(ph + 0x04);
+        uint64_t vaddr = is64 ? *(const uint64_t *)(ph + 0x10) : *(const uint32_t *)(ph + 0x08);
+        if (off == 0) return vaddr;
+        if (first == ~0ULL) first = vaddr;
+    }
+    return first == ~0ULL ? 0 : first;
+}
+
 static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, uint64_t code_vaddr,
                                           uint64_t image_origin,
                                           int want_isolation, int *isolated_out, void *raw_elf)
@@ -1743,9 +1766,8 @@ extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const cha
                     /* 不能用 g_elf_last_code_start：加载解释器时会把它改成
                      * 0x60000000（ld.so 的基址），主程序 phdr 就跑到 ld.so 里去了
                      * （实测 phdr_va=0x60000040）。主程序的 code_vaddr 由参数给出。 */
-                    uint64_t minv = hepu_image_base_from_ehdr((const uint8_t *)raw_elf);
-                    uint64_t img_base = code_vaddr - minv;
-                    phdr_va = img_base + e_phoff; }
+                    uint64_t ehdr_vaddr = hepu_ehdr_vaddr_from_ehdr((const uint8_t *)raw_elf);
+                    phdr_va = code_vaddr - image_origin + ehdr_vaddr + e_phoff; }
             }
         }
         uint64_t rsp32 = hepu_build_initial_stack32(g_user_stack_phys, name,
@@ -1776,8 +1798,8 @@ extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const cha
                 uint64_t e_phoff = *(uint64_t *)(eh + 0x20);
                 phnum = *(uint16_t *)(eh + 0x38);
                 phent = *(uint16_t *)(eh + 0x36);
-                { uint64_t img_base = code_vaddr - image_origin;
-                    phdr_va = img_base + e_phoff; }
+                { uint64_t ehdr_vaddr = hepu_ehdr_vaddr_from_ehdr((const uint8_t *)raw_elf);
+                    phdr_va = code_vaddr - image_origin + ehdr_vaddr + e_phoff; }
             }
         }
         { extern int copy_from_user(void *, const void *, unsigned long);
@@ -3094,9 +3116,12 @@ extern void user_program_syscall_test(void);
  * 不可靠（历史上成功建槽后外部 rc 被踩成 10/0/0x40000067）。故在建槽成功、
  * 进入用户态之前把 pid 落到本槽，hepu_exec 返回时按槽回传。 */
 static int s_uproc_last_pid[16];
-/* hepu_exec 的私有内核栈副本：每个 CPU 一份，避免 AP 常驻用户进程与
- * BSP 的 exec 互相覆盖返回帧。 */
-static uint8_t uproc_exec_stack[16][16384] __attribute__((aligned(16)));
+/* hepu_exec 的私有内核栈副本：每个 CPU 一份、支持嵌套 exec（内核 shell
+ * 启动的探针再 fork+exec 时，内层不能覆盖外层正在等待返回的栈副本）。
+ * 旧实现每核只有一份，嵌套 exec 会踩坏外层返回帧，最终 rip=canary。 */
+#define UPROC_EXEC_STACK_DEPTH 4
+static uint8_t uproc_exec_stack[16][UPROC_EXEC_STACK_DEPTH][16384] __attribute__((aligned(16)));
+static int uproc_exec_depth[16];
 static void uproc64_put_dec(int v);
 
 /* 从ext2加载ELF用户程序并执行。
@@ -3206,7 +3231,11 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[])
         __asm__ volatile("movq %%rsp, %0" : "=r"(cur_rsp));
         __asm__ volatile("movq %%rbp, %0" : "=r"(cur_rbp));
         uint64_t kstack_base = kstack_top - 16384;
-        uint8_t *exec_stack = uproc_exec_stack[cpu];
+        int depth = uproc_exec_depth[cpu];
+        if (depth < 0) depth = 0;
+        if (depth >= UPROC_EXEC_STACK_DEPTH) depth = UPROC_EXEC_STACK_DEPTH - 1;
+        uint8_t *exec_stack = uproc_exec_stack[cpu][depth];
+        uproc_exec_depth[cpu] = depth + 1;
         if (cur_rsp >= kstack_base && cur_rsp < kstack_top) {
             for (uint64_t i = 0; i < 16384; i++) exec_stack[i] = ((uint8_t *)kstack_base)[i];
             uint64_t new_rsp = (uint64_t)exec_stack + (cur_rsp - kstack_base);
@@ -3218,6 +3247,11 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[])
     }
     /* 切换到用户态 */
     user_process_switch(pid);
+    {
+        int c2 = (int)smp_get_current_cpu();
+        if (c2 < 0 || c2 >= 16) c2 = 0;
+        if (uproc_exec_depth[c2] > 0) uproc_exec_depth[c2]--;
+    }
 
     return s_uproc_last_pid[cpu];
 }

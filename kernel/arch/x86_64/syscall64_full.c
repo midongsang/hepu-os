@@ -3080,8 +3080,10 @@ typedef struct {
     uint64_t parent_kstack;     /* 0x48 */
     uint64_t parent_gprs[15];   /* 0x50 .. 0xc0 */
     uint64_t parent_detached;   /* 0xc8: 父进程已从 sys_fork 分离；保留字段，退出路径不再依赖 */
+    uint64_t child_compat;      /* 0xd0: 1 = i386 兼容态子进程（iretq 返回，不用 sysretq） */
+    uint64_t child_gsbase;      /* 0xd8: compat 子进程的 IA32_GS_BASE（user TLS） */
 } fork_snap_t;
-typedef char fork_snap_layout_check[(sizeof(fork_snap_t) == 208) ? 1 : -1];
+typedef char fork_snap_layout_check[(sizeof(fork_snap_t) == 224) ? 1 : -1];
 
 #define FORK_SNAP_SLOTS 32
 static fork_snap_t g_fork_snaps[FORK_SNAP_SLOTS];
@@ -3096,6 +3098,22 @@ uint64_t syscall64_fork_snap_fsbase(uint64_t snap)
     uint64_t idx = (snap - base) / sizeof(fork_snap_t);
     if (idx >= FORK_SNAP_SLOTS) return 0;
     return g_fork_snap_fsbase[idx];
+}
+uint64_t syscall64_fork_snap_compat(uint64_t snap)
+{
+    uint64_t base = (uint64_t)(uintptr_t)&g_fork_snaps[0];
+    if (snap < base) return 0;
+    uint64_t idx = (snap - base) / sizeof(fork_snap_t);
+    if (idx >= FORK_SNAP_SLOTS) return 0;
+    return g_fork_snaps[idx].child_compat;
+}
+uint64_t syscall64_fork_snap_gsbase(uint64_t snap)
+{
+    uint64_t base = (uint64_t)(uintptr_t)&g_fork_snaps[0];
+    if (snap < base) return 0;
+    uint64_t idx = (snap - base) / sizeof(fork_snap_t);
+    if (idx >= FORK_SNAP_SLOTS) return 0;
+    return g_fork_snaps[idx].child_gsbase;
 }
 
 /* 调度器切到某进程时调用：把该进程的快照槽挂到本核 per-CPU 的 %gs:0x10 */
@@ -3609,9 +3627,30 @@ int64_t sys_fork(void)
     sn->parent_kstack = my_kernel_rsp;
     sn->parent_ustack = *syscall64_ustack_slot_ptr();
     sn->parent_retval = (uint64_t)child_pid;
-    /* 拷贝父进程GPR快照到独立缓冲 (子进程syscall会覆盖内核栈) */
-    for (int i = 0; i < 15; i++)
-        sn->parent_gprs[i] = ((uint64_t *)my_kernel_rsp)[i];
+    /* 父进程 GPR 快照。i386 int80 的栈帧布局与 64 位 syscall 入口不同，
+     * 不能直接按 my_kernel_rsp 下标读；由 int80_32.c 在分发前捕获成
+     * 统一的 15 槽布局（r15..rax），这里只在 compat 路径取那份。 */
+    {
+        extern int user_process_current_env_type(void);
+        extern int int80_get_fork_gprs(uint64_t *out);
+        extern uint64_t int80_get_kernel_rsp(void);
+        int is32 = (user_process_current_env_type() == 2 /* ENV_LINUX32 */);
+        sn->child_compat = is32 ? 1 : 0;
+        if (is32) {
+            if (!int80_get_fork_gprs(sn->parent_gprs))
+                for (int i = 0; i < 15; i++) sn->parent_gprs[i] = 0;
+            if (!my_kernel_rsp) my_kernel_rsp = int80_get_kernel_rsp();
+            sn->parent_kstack = my_kernel_rsp;
+            /* int80_entry 已 swapgs：此时 GS_BASE=percpu，KERNEL_GS_BASE=用户 TLS */
+            uint32_t lo, hi;
+            __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000102u));
+            sn->child_gsbase = ((uint64_t)hi << 32) | lo;
+        } else {
+            for (int i = 0; i < 15; i++)
+                sn->parent_gprs[i] = ((uint64_t *)my_kernel_rsp)[i];
+            sn->child_gsbase = 0;
+        }
+    }
     /* SEC-02: 标记父进程已从 sys_fork 分离（保留字段，供后续审计/扩展）。
      * 子进程退出只置 ZOMBIE，不再把父上下文搬到子进程所在核恢复。 */
     sn->parent_detached = 1;
@@ -3685,7 +3724,7 @@ static char g_exec_path[256];
 #define HEPU_EXEC_MAX_ARGC 16
 static char g_exec_argbuf[HEPU_EXEC_MAX_ARGC][256];
 static const char *g_exec_argv[HEPU_EXEC_MAX_ARGC + 1];
-static int64_t sys_execve(const char *path, char *const argv[], char *const envp[])
+static int64_t sys_execve_common(const char *path, int is32, char *const argv[], char *const envp[])
 {
     (void)envp;
     if (copy_user_path(g_exec_path, sizeof(g_exec_path), path) < 0) {
@@ -3710,7 +3749,13 @@ static int64_t sys_execve(const char *path, char *const argv[], char *const envp
     if (argv) {
         for (int i = 0; i < HEPU_EXEC_MAX_ARGC; i++) {
             uint64_t uptr = 0;
-            if (copy_from_user(&uptr, argv + i, sizeof(uptr)) != 0 || uptr == 0) break;
+            if (is32) {
+                uint32_t p32 = 0;
+                if (copy_from_user(&p32, (const uint32_t *)argv + i, sizeof(p32)) != 0 || p32 == 0) break;
+                uptr = p32;
+            } else if (copy_from_user(&uptr, argv + i, sizeof(uptr)) != 0 || uptr == 0) {
+                break;
+            }
             /* 不能用 copy_user_path：它按路径语义改写字符串（加 '/'、去目录）。
              * argv 是普通字符串，逐字节从用户空间拷。 */
             {
@@ -3772,6 +3817,19 @@ static int64_t sys_execve(const char *path, char *const argv[], char *const envp
         return -1;
     }
     return 0;
+}
+
+static int64_t sys_execve(const char *path, char *const argv[], char *const envp[])
+{
+    return sys_execve_common(path, 0, argv, envp);
+}
+
+/* i386 int 0x80 execve：argv 是 32 位指针数组，与 64 位布局不同，必须单独读。 */
+int64_t syscall64_execve_i386(uint64_t path, uint64_t argv, uint64_t envp)
+{
+    return sys_execve_common((const char *)(uintptr_t)path, 1,
+                             (char *const *)(uintptr_t)argv,
+                             (char *const *)(uintptr_t)envp);
 }
 
 /* sys_sleep - 可唤醒睡眠（PIT/APIC tick 到期返回） */

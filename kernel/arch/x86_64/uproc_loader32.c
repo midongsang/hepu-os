@@ -182,6 +182,7 @@ int uproc64_load_image32(const char *path, uproc_image_t *img)
 
     img->loaded = loaded;
     img->code_vaddr = code_vaddr;
+    img->image_origin = link;
     img->entry_vaddr = has_interp ? interp_entry : entry_vaddr;
     img->exec_code_size = code_size;
     img->at_entry_vaddr = entry_vaddr;
