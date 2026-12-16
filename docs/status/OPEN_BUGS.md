@@ -486,3 +486,13 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
 
 待办：克隆用户页表/栈/堆或实现 COW；再补 `execve(11)`、`pipe(42)`、`pipe2(344)`；
 用 `rootsrc/bin/forkprobe.elf` 验收（期望 `child pid=..` / `parent got 4 status=1792` / `FORKPROBE DONE`）。
+
+
+### OPEN-M2-07-02（新，临时规避中）：64 位用户线程轮转破坏 sysretq 返回 RIP
+- 现象：Xorg 创建 input thread 后，多线程时间片轮转触发
+  `[EXCEPTION] vector=0xD error=0x0 rip=0x20020000006C6F cs=0x8` + `PANIC-0D`；
+  禁用轮转（`uthread_timer_tick` 在 `n >= 2` 时直接 return）后 Xorg 稳定运行、X11 客户端窗口动画通过。
+- 影响：64 位多线程用户程序目前不会跨线程时间片轮转；单线程行为不变。后续需修复线程上下文保存/恢复
+  （重点核对 `ut_save/ut_restore` 的 RIP/RSP/CR3 与内核栈帧布局）并恢复轮转。
+- 证据：`docs/status/evidence-m2-07-xorg/serial_xorg_xtest_x142.txt`（正常运行），临时规避位于
+  `kernel/arch/x86_64/uthread64.c`。

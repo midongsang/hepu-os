@@ -38,11 +38,11 @@
 
 #define EFD_SEMAPHORE  0x00000001u
 
-/* 用户态 struct epoll_event（Linux x86_64 布局，16 字节）：
- *   uint32_t events; uint32_t _pad; uint64_t data; */
-typedef struct {
+/* 用户态 struct epoll_event（Linux x86_64/i386 ABI 均为 packed 12 字节）：
+ *   uint32_t events; uint64_t data;   （data 紧跟在 offset 4，无 4 字节填充）
+ * Xorg ospoll 用 data.ptr 存回调结构指针；若按 16 字节解析会把指针读错成 0。 */
+typedef struct __attribute__((packed)) {
     uint32_t events;
-    uint32_t _pad;
     uint64_t data;
 } hepu_epoll_event_t;
 
@@ -67,6 +67,9 @@ int64_t epoll64_wait32(int epfd, uint64_t user_events, int maxevents, int timeou
  *   timeout < 0  无限等待；== 0 立即返回；> 0 毫秒超时。
  *   就绪 >0 填 events 并返回数量；超时返回 0；错误返回负 errno。 */
 int64_t epoll64_wait(int epfd, void *user_events, int maxevents, int timeout_ms);
+
+/* poll(2)：pollfd 数组（8 字节/项）由内核逐项判定就绪后写回 revents。 */
+int64_t poll64_impl(uint64_t fds_ptr, int nfds, int timeout_ms);
 
 /* eventfd2(initval, flags)：返回合法 fd；EFD_SEMAPHORE 不支持 -> -EINVAL。 */
 int64_t eventfd64_create(int initval, int flags);

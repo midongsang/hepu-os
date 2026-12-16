@@ -100,6 +100,20 @@ int epoll64_fd_kind(int fd)
 /* -------------------------------------------------------------------------- */
 static uint32_t fd_readable_events(int tgt_fd)
 {
+    /* socket64: listen 有连接 / connected 有数据或挂断 */
+    {
+        extern int socket64_is_socket(int fd);
+        extern int socket64_poll_events(int fd);
+        if (socket64_is_socket(tgt_fd)) {
+            int sev = socket64_poll_events(tgt_fd);
+            uint32_t r = 0;
+            if (sev & 1) r |= EPOLLIN;
+            if (sev & 4) r |= EPOLLOUT;
+            if (sev & 16) { r |= EPOLLIN; r |= 0x0010u; }
+            return r;
+        }
+    }
+
     /* eventfd：计数 > 0 即可读。 */
     eventfd_t *ev = find_eventfd(tgt_fd);
     if (ev) return ev->count > 0 ? EPOLLIN : 0;
@@ -194,9 +208,16 @@ static int epoll64_ctl_mode(int epfd, int op, int fd, uint64_t user_event, int w
     /* 不允许把 epoll fd 自己注册进另一个 epoll（v1 不处理环）。 */
     if (find_epoll(fd)) return HEPU_EINVAL;
 
-    /* 目标 fd 必须在当前 fd 表内存在。 */
-    fs_fd_info_t fi;
-    if (fs_fd_snapshot(fd, &fi) != 0) return HEPU_EBADF;
+    /* 目标 fd 必须在当前 fd 表内存在；socket64 fd 走独立号段(1024+)，
+     * 不在 fs fd 表里，必须单独放行，否则 Xorg epoll_ctl(listen_fd) 得到
+     * EBADF，监听 socket 永远注册不上、accept 永不触发。 */
+    {
+        extern int socket64_is_socket(int fd);
+        if (!socket64_is_socket(fd)) {
+            fs_fd_info_t fi;
+            if (fs_fd_snapshot(fd, &fi) != 0) return HEPU_EBADF;
+        }
+    }
 
     if (op == EPOLL_CTL_DEL) {
         uint64_t f = spinlock_lock_irqsave(&g_epoll_lock);
@@ -219,12 +240,10 @@ static int epoll64_ctl_mode(int epfd, int op, int fd, uint64_t user_event, int w
         uint32_t raw[3];   /* events, data_lo, data_hi */
         if (copy_from_user(raw, (const void *)user_event, sizeof(raw)) != 0) return HEPU_EFAULT;
         ev.events = raw[0];
-        ev._pad = 0;
         ev.data = ((uint64_t)raw[2] << 32) | (uint64_t)raw[1];
     }
 
-    /* v1 仅 LT：边沿触发直接拒绝。 */
-    if (ev.events & EPOLLET) return HEPU_EINVAL;
+    /* EPOLLET：按 LT 语义放行（事件只会多醒不会漏醒），不拒绝 Xorg 客户端注册。 */
 
     uint64_t f = spinlock_lock_irqsave(&g_epoll_lock);
 
@@ -301,9 +320,9 @@ static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int 
         int nready = 0;
         for (int i = 0; i < nent && nready < maxevents && nready < MAX_EVENTS_PER; i++) {
             uint32_t rev = fd_readable_events(snap[i].tgt_fd);
+            rev &= (uint32_t)snap[i].events | 0x0008u | 0x0010u;
             if (rev) {
                 local[nready].events = rev;
-                local[nready]._pad   = 0;
                 local[nready].data   = snap[i].data;
                 nready++;
             }
@@ -424,6 +443,81 @@ void epoll64_on_close(int fd)
         }
     }
     spinlock_unlock_irqrestore(&g_epoll_lock, f);
+}
+
+
+/* -------------------------------------------------------------------------- */
+/* poll(2) 实现（Xorg WaitForSomething 使用 poll 统一等 socket/evdev/pipe）      */
+/* -------------------------------------------------------------------------- */
+typedef struct {
+    int32_t fd;
+    int16_t events;
+    int16_t revents;
+} hepu_pollfd_t;
+
+int64_t poll64_impl(uint64_t fds_ptr, int nfds, int timeout_ms)
+{
+    if (nfds < 0) return HEPU_EINVAL;
+    if (nfds == 0) {
+        if (timeout_ms == 0) return 0;
+        __asm__ volatile("sti");
+        uint64_t dl = pit64_get_ticks() + (uint64_t)(timeout_ms < 0 ? 0 : timeout_ms);
+        for (;;) {
+            if (timeout_ms > 0 && pit64_get_ticks() >= dl) return 0;
+            if (timeout_ms < 0) { /* infinite: 至少让一次 */ }
+            process64_yield();
+            if (timeout_ms < 0) return 0; /* nfds==0 无限等待无意义, 直接返回 */
+        }
+    }
+    if (nfds > 64) return HEPU_EINVAL;   /* v1 上限，Xorg 典型 < 16 */
+
+    hepu_pollfd_t local[64];
+    if (copy_from_user(local, (const void *)fds_ptr,
+                       (size_t)nfds * sizeof(hepu_pollfd_t)) != 0)
+        return HEPU_EFAULT;
+
+    int infinite = (timeout_ms < 0);
+    uint64_t deadline = pit64_get_ticks();
+    if (!infinite) deadline += (uint64_t)timeout_ms;
+
+    __asm__ volatile("sti");
+
+    for (;;) {
+        int nready = 0;
+        for (int i = 0; i < nfds; i++) {
+            int fd = local[i].fd;
+            int16_t want = local[i].events;
+            int16_t rev = 0;
+            if (fd >= 0) {
+                int sev = 0;
+                extern int socket64_is_socket(int fd);
+                extern int socket64_poll_events(int fd);
+                if (socket64_is_socket(fd)) sev = socket64_poll_events(fd);
+                if (sev) {
+                    if ((sev & 1) && (want & 0x001)) rev |= 0x001;
+                    if ((sev & 4) && (want & 0x004)) rev |= 0x004;
+                    if (sev & 16) rev |= 0x010;
+                } else {
+                    uint32_t e = fd_readable_events(fd);
+                    if ((e & EPOLLIN) && (want & 0x001)) rev |= 0x001;
+                    if ((e & EPOLLIN) && (want & 0x004)) rev |= 0x004; /* 非 socket 写侧视为就绪 */
+                    if (e & 0x10) rev |= 0x010;
+                }
+                if (rev & 0x001) rev |= 0x001;
+            }
+            local[i].revents = rev;
+            if (rev) nready++;
+        }
+        if (nready > 0) {
+            if (copy_to_user((void *)fds_ptr, local,
+                             (size_t)nfds * sizeof(hepu_pollfd_t)) != 0)
+                return HEPU_EFAULT;
+            return nready;
+        }
+        if (timeout_ms == 0) return 0;
+        if (!infinite && pit64_get_ticks() >= deadline) return 0;
+        process64_yield();
+    }
 }
 
 /* -------------------------------------------------------------------------- */

@@ -416,6 +416,10 @@ int inputdev64_read(int id, char *ubuf, int count, int nonblock, int mice)
 #define IND_GET_KEY    0x18
 #define IND_GET_BIT    0x20
 #define IND_GRAB       0x90
+#define IND_GET_REP    0x03
+#define IND_GET_PROP   0x09
+#define IND_GET_LED    0x19
+#define IND_GET_SW     0x1B
 
 int inputdev64_ioctl(int id, unsigned long req, unsigned long arg)
 {
@@ -453,7 +457,10 @@ int inputdev64_ioctl(int id, unsigned long req, unsigned long arg)
     }
     if (nr >= IND_GET_BIT && nr <= IND_GET_BIT + 0x1F) {
         unsigned ev = nr - IND_GET_BIT;
-        uint8_t bits[8];
+        /* M2-07: KEY 位图要覆盖到 KEY_MAX=0x2ff（BTN_LEFT=0x110 起），
+         * libevdev 的 key_bits 就是 KEY_CNT/8=96 字节；原来 8 字节会在
+         * 鼠标 BTN_LEFT..BTN_MIDDLE 写入时踩坏内核栈。 */
+        uint8_t bits[96];
         for (unsigned i = 0; i < sizeof(bits); i++) bits[i] = 0;
         if (ev == 0) {
             bits[EV_SYN / 8] |= 1u << (EV_SYN % 8);
@@ -482,6 +489,25 @@ int inputdev64_ioctl(int id, unsigned long req, unsigned long arg)
         for (unsigned i = 0; i < sizeof(keys); i++) keys[i] = 0;
         unsigned n = size < sizeof(keys) ? size : (unsigned)sizeof(keys);
         return copy_to_user((void *)arg, keys, n) == 0 ? 0 : -14;
+    }
+    /* M2-07: libevdev_set_fd（xf86-input-evdev 依赖）会逐个查询这些，
+     * 少一个就返回 ENOTTY → "Unable to query fd"。按真实设备给合理值。 */
+    if (nr == IND_GET_PROP) {
+        uint8_t props[8];
+        for (unsigned i = 0; i < sizeof(props); i++) props[i] = 0;
+        unsigned n = size < sizeof(props) ? size : (unsigned)sizeof(props);
+        return copy_to_user((void *)arg, props, n) == 0 ? 0 : -14;
+    }
+    if (nr == IND_GET_LED || nr == IND_GET_SW) {
+        uint8_t v[16];
+        for (unsigned i = 0; i < sizeof(v); i++) v[i] = 0;
+        unsigned n = size < sizeof(v) ? size : (unsigned)sizeof(v);
+        return copy_to_user((void *)arg, v, n) == 0 ? 0 : -14;
+    }
+    if (nr == IND_GET_REP) {
+        int rep[2] = { 250, 33 };
+        unsigned n = size < sizeof(rep) ? size : (unsigned)sizeof(rep);
+        return copy_to_user((void *)arg, rep, n) == 0 ? 0 : -14;
     }
     if (nr == IND_GRAB) {
         /* 独占抓取对单进程游戏有意义，但当前只有一个前台 owner 的概念，

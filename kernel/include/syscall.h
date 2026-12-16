@@ -191,7 +191,15 @@
 #define SYS_GFX_3D_DEMO      221 /* 3D图形演示 (V0.9.0: P5-5硬件加速) */
 #define SYS_CAP_AUDIT     237   /* 读取能力授权审计环（拒绝记录） */
 #define SYS_CRASH_QUERY   238   /* 服务崩溃现场/结构化状态查询（UNIX_LESSONS §3） */
-#define SYS_MAX              244
+#define SYS_LNX64_STATFS   245   /* Linux 137 statfs -> 64 位 statfs 结构 */
+#define SYS_LNX64_FSTATFS  246   /* Linux 138 fstatfs */
+#define SYS_LNX64_PRCTL    247   /* Linux 157 prctl 子集 */
+#define SYS_LNX64_UMASK    248   /* Linux 95 umask */
+#define SYS_LNX64_PPOLL    249   /* Linux 271 ppoll */
+#define SYS_LNX64_SHUTDOWN 250   /* Linux 48 shutdown */
+#define SYS_LNX64_SENDMSG  251   /* Linux 46 sendmsg */
+#define SYS_LNX64_RECVMSG  252   /* Linux 47 recvmsg */
+#define SYS_MAX              253
 #endif
 
 /* 不受上面 ifndef 分支影响：保证号表两端一致 */

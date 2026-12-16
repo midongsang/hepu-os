@@ -2827,6 +2827,19 @@ int user_process_switch_impl(int pid, uint64_t saved_rsp)
 
     /* 切换到用户页表 */
     __asm__ volatile("mov %0, %%cr3" : : "r"(proc->page_table));
+    /* M2-07: exec 换成新页表后要同步 process64 context.cr3；否则该进程
+     * 被调度器切走再切回时，context_switch 会恢复 fork 时的旧 CR3，
+     * 用户代码在旧地址空间缺页。 */
+    {
+        extern int process64_get_current_pid(void);
+        extern int process64_set_context_cr3(int, uint64_t);
+        extern int process64_set_page_table(int, uint64_t);
+        int _p64 = process64_get_current_pid();
+        if (_p64 >= 0) {
+            process64_set_context_cr3(_p64, proc->page_table);
+            process64_set_page_table(_p64, proc->page_table);
+        }
+    }
 
     /* V0.21.2: 恢复FS_BASE (中断处理可能改了) */
     if (proc->fsbase) {
