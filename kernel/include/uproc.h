@@ -35,6 +35,9 @@
 /* 单条 hepu_exec 允许的最大 argv 个数（内核静态缓冲上限） */
 #define HEPU_EXEC_MAX_ARGC  24
 
+/* 单条 execve 允许传递的最大环境变量个数（内核静态缓冲上限） */
+#define HEPU_EXEC_MAX_ENVC  24
+
 /* 加载并运行一个 ELF 用户程序。
  *
  * path  : 用户程序路径（32 位走 initrd/VFS，64 位走 ext2）；不能为 NULL。

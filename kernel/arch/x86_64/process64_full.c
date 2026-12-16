@@ -1536,6 +1536,23 @@ int process64_up_wait_switch(int child_pid)
     return 0;
 }
 
+/* 顶层用户进程（/sdlinput_cmd 启动、没有 process64 槽、current_idx==0）
+ * 在管道 read 等资源时，找一个同核可运行的子进程切入；子进程退出时由
+ * process64_fork_exit_to_scheduler 沿 up_wait 栈切回这里。 */
+int process64_up_wait_switch_any_child(int parent_pid)
+{
+    if (parent_pid <= 0) return -1;
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        process_t *p = &processes[i];
+        if (p->pid <= 0 || p->parent_pid != parent_pid) continue;
+        if (p->state != PROC_STATE_READY && p->state != PROC_STATE_RUNNING) continue;
+        if (p->running_on >= 1) continue;
+        if (!p->context.rsp) continue;
+        return process64_up_wait_switch(p->pid);
+    }
+    return -1;
+}
+
 /* SMP2 waitpid：父进程阻塞时，如果 fork 子进程与父同核且还没跑，
  * 把它迁到另一颗在线 CPU。父核只轮询 ZOMBIE；直接切换路径只用于
  * BSP 上的同核 READY 子进程。

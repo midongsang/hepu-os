@@ -9,3 +9,6 @@ x227	serial_forkexecprobe_x227.txt	1	0	0	100
 x228	serial_forkexecprobe_x228.txt	1	0	0	100
 x229	serial_forkexecprobe_x229.txt	1	0	0	100
 x230	serial_forkexecprobe_x230.txt	1	0	0	100
+x252	serial_p04_probe_x252.txt	-	0	0	P0-4_PASS
+x253	serial_forkexecprobe_p04regress_x253.txt	1	0	0	100
+x254	serial_g1_p04regress_x254.txt	-	0	0	RUN_RC=0

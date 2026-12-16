@@ -1454,6 +1454,8 @@ void user_process_fork_release(int pid)
         /* V0.65.2: process64 的 fork 子进程退出路径直接调用本函数，
          * 不经过 user_process_release()。必须在这里摘掉该 owner 的
          * clone 线程，否则线程会带着已释放的 fork 地址空间继续跑。 */
+        extern void syscall_fd_table_reset(int slot);
+        syscall_fd_table_reset(found);   /* P0-4: 释放 fork 子进程继承的 fd/管道引用 */
         extern void uthread_clear_owner(int);
         uthread_clear_owner(found);
         g_clone_thr_n[found] = 0;
@@ -1771,7 +1773,8 @@ int user_process_create_elf(const char *name, void *code_data, uint64_t code_siz
                             uint64_t code_vaddr, uint64_t image_origin, uint64_t entry_vaddr,
                             void *raw_elf, uint64_t raw_elf_size,
                             int env_type, uint64_t at_entry_va, uint64_t interp_base,
-                            int argc, const char *const argv[])
+                            int argc, const char *const argv[],
+                            int envc, const char *const envp[])
 {
     if (!user_proc_initialized) return -1;
 
@@ -1831,7 +1834,8 @@ extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const cha
                                                    uint32_t phnum, uint32_t phent,
                                                    uint64_t user_pml4,
                                                    uint64_t at_entry_va, uint64_t interp_base,
-                                                   int argc, const char *const argv[]);
+                                                   int argc, const char *const argv[],
+                                                   int envc, const char *const envp[]);
         uint64_t phdr_va = 0;
         uint32_t phnum = 0, phent = 0;
         if (raw_elf && raw_elf != code_data) {
@@ -1852,7 +1856,7 @@ extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const cha
                                                     entry_vaddr, phdr_va, phnum, phent,
                                                     proc->page_table,
                                                     at_entry_va ? at_entry_va : entry_vaddr,
-                                                    interp_base, argc, argv);
+                                                    interp_base, argc, argv, envc, envp);
         if (!rsp32) {
             vga_puts("[USER64] Failed to build 32-bit initial stack\n");
             proc->active = 0;
@@ -1865,7 +1869,8 @@ extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const cha
                                                  uint32_t phnum, uint32_t phent,
                                                  uint64_t user_pml4,
                                                  uint64_t at_entry_va, uint64_t interp_base,
-                                                 int argc, const char *const argv[]);
+                                                 int argc, const char *const argv[],
+                                                 int envc, const char *const envp[]);
         uint64_t phdr_va = 0;
         uint32_t phnum = 0, phent = 0;
         if (raw_elf && raw_elf != code_data) {
@@ -1898,7 +1903,7 @@ extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const cha
                                                 entry_vaddr, phdr_va, phnum, phent,
                                                 proc->page_table,
                                                 at_entry_va ? at_entry_va : entry_vaddr,
-                                                interp_base, argc, argv);
+                                                interp_base, argc, argv, envc, envp);
         if (!rsp) {
             vga_puts("[USER64] Failed to build initial stack\n");
             proc->active = 0;
@@ -3227,7 +3232,8 @@ static void uproc64_put_dec(int v);
  * P3-6 §5-3 第一阶段：读文件 / 校验 / ABI 判定 / PT_INTERP / 偏置加载已下沉到
  * uproc_loader64.c；本路径只保留「建槽 → 解释器映射 → VA 移交 → 切态 →
  * pid 回传 → 错误映射」。函数签名与错误码口径与原实现一致。 */
-static int uproc_exec_impl(const char *path, int argc, const char *const argv[])
+static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
+                           int envc, const char *const envp[])
 {
     uint32_t cpu = user_cpu_index();
     uproc_image_t img;
@@ -3239,7 +3245,7 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[])
                                       img.elf_buffer, (uint64_t)img.file_size,
                                       img.env_type, img.at_entry_vaddr,
                                       img.has_interp ? img.interp_code_vaddr : 0,
-                                      argc, argv);
+                                      argc, argv, envc, envp);
     kfree(img.loaded);   /* 代码已复制进用户页；旧版每次 exec 泄漏最多 16MB 内核堆 */
     if (pid < 0) {
         vga_puts("[USER64] exec ERROR: Failed to create ELF process\n");
@@ -3379,7 +3385,8 @@ static void uproc64_put_dec(int v)
     vga_puts(buf);
 }
 
-int hepu_exec(const char *path, int argc, const char *const argv[])
+int hepu_exec_env(const char *path, int argc, const char *const argv[],
+                  int envc, const char *const envp[])
 {
     /* ---- 参数校验 ---- */
     if (!path || !path[0]) return HEPU_E_ARG;
@@ -3388,6 +3395,11 @@ int hepu_exec(const char *path, int argc, const char *const argv[])
     if (!argv) return HEPU_E_ARG;
     for (int i = 0; i < argc; i++) {
         if (!argv[i]) return HEPU_E_ARG;
+    }
+    if (envc < 0 || envc > HEPU_EXEC_MAX_ENVC) return HEPU_E_ARG;
+    if (envc > 0 && !envp) return HEPU_E_ARG;
+    for (int i = 0; i < envc; i++) {
+        if (!envp[i]) return HEPU_E_ARG;
     }
 
     /* 跨 switch 存活约束：user_process_switch 往返后，返回 trampoline
@@ -3399,7 +3411,7 @@ int hepu_exec(const char *path, int argc, const char *const argv[])
      * volatile 强制每次使用都从栈槽重读。 */
     const char * volatile path_stk = path;
 
-    int rc = uproc_exec_impl(path, argc, argv);
+    int rc = uproc_exec_impl(path, argc, argv, envc, envp);
 
     vga_puts("[UPROC] exec path=");
     vga_puts(path_stk);
@@ -3407,6 +3419,11 @@ int hepu_exec(const char *path, int argc, const char *const argv[])
     uproc64_put_dec(rc);
     vga_puts("\n");
     return rc;
+}
+
+int hepu_exec(const char *path, int argc, const char *const argv[])
+{
+    return hepu_exec_env(path, argc, argv, 0, 0);
 }
 
 /* 旧入口薄壳保留：无 argv 入参，argv[0]=path，失败口径由 hepu_exec 统一映射 */
