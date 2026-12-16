@@ -1,0 +1,9 @@
+{
+  "name": "use",
+  "type": "executable",
+  "sources": ["src/main.c"],
+  "include_dirs": ["../test_lib/include"],
+  "library_dirs": ["../test_lib/build"],
+  "libraries": ["add"],
+  "output": "build/use"
+}
