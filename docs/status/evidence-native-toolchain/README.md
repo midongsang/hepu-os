@@ -63,8 +63,16 @@ grep -aE 'FORKEXEC PASS|cmd returned|vector=0xD|PANIC' \
   /home/user/hepu-cache/logs/xNNN.log.serial.txt
 ```
 
+## P0-2：TCC bootstrap 启动摸底（已通过）
+
+- `tcc -v` 输出 `0.9.28rc`（x232）
+- `tcc -vv -static -Wl,-Ttext=0x40000000 -o /bin/hello_tcc /bin/hello_tcc.c`
+  完成 crt/头文件/libc.a/libtcc1.a 读取并写出产物（x235）
+- `tcc -run /bin/hello_tcc.c` 在系统内编译执行并打印 `HELLO-NATIVE-OK`（x236）
+- 详细报告：`P0-2_TCC_BOOTSTRAP_REPORT.md`
+
 ## 尚未归档的门禁
 
-- P0-2 TCC bootstrap 启动摸底
 - P0-3 `NATIVE_ABI.md` 与 `.hug` v2 字段定稿
 - P0-4 envp / 阻塞管道 / 进程回归探针
+- P1-1 输出 ELF 的持久化与新启动执行（Gate G1）
