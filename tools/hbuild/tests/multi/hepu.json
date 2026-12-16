@@ -1,0 +1,7 @@
+{
+  "name": "multi",
+  "type": "executable",
+  "sources": ["src/main.c", "src/util.c"],
+  "include_dirs": ["include"],
+  "output": "build/multi"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "add",
+  "type": "static_library",
+  "sources": ["src/add.c"],
+  "include_dirs": ["include"],
+  "output": "build/libadd.a"
+}

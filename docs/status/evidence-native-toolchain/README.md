@@ -104,6 +104,13 @@ grep -aE 'FORKEXEC PASS|cmd returned|vector=0xD|PANIC' \
 - x255 同一启动内 `hepu-cc` 编译 + 运行 hello 10 轮：`P12_C1..10=0`、`P12_R1..10=0`、`HELLO-NATIVE-OK` ×10，无 PANIC/ENOSYS。
 - 详细报告：`P1-2_SYSCALL_CLOSURE_REPORT.md`；原始日志：`serial_p12_repeat_x255.txt`。
 
+## P1-3 / Gate G2：原生 `hbuild` 构建器（已通过）
+
+- 单文件 C 原生构建器：`init/build/run/clean`、`hepu.json` 解析、多文件 C、`-I/-L/-l`、静态库（`hepu-cc -c` + `hepu-cc -ar rcs`）、构建指纹。
+- x259 系统内自编译 `hbuild` 后，`hbuild init hello && cd hello && hbuild build && hbuild run` 成功输出 `HELLO-NATIVE-OK`；3 次 clean/build 指纹一致（`11080 / d1a4cfbb6d15febc`）。
+- x258 补充验证多文件工程 `MULTI-OK 42` 与静态库链接 `USE-LIB-OK 42`。
+- 源码：`tools/hbuild/hbuild.c`；模板：`hug-sdk/examples/hello-cli/`；报告：`P1-3_GATE_G2_REPORT.md`。
+
 ## 尚未归档的门禁
 
-- 无（P0 与 P1-1 / P1-2 已完成）；下一阶段为 P1-3 / P1-4 / P1-5。
+- 无（P0 与 P1-1 / P1-2 / P1-3 已完成）；下一阶段为 P1-4 / P1-5。
