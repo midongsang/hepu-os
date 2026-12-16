@@ -1,0 +1,3386 @@
+[Stage2_64] Starting...
+[Stage2_64] DBG: LM capable=YES
+[Stage2_64] DBG: cfg sector absent
+[Stage2_64] Boot menu starting...
+[Stage2_64] Waiting for selection...
+[Stage2_64] Selected: 64-bit
+[Stage2_64] DBG: cfg sector written
+[Stage2_64] Setting VBE mode 1024x768x32...
+[M70] edid=0400x0300 mm=0104x00C3
+[M70] vbe candidates=0036
+[M70] edid picked=0400x0300x0018
+[Stage2_64] VBE mode set OK
+[Stage2_64] Loading kernel...
+[Stage2_64] Kernel loaded OK
+[Stage2_64] Entering protected mode...
+[Stage2_64] Protected mode OK
+[Stage2_64] Kernel copied to 0x100000
+[Stage2_64] CPU supports long mode
+[Stage2_64] Page tables built, enabling paging...
+LM>
+JMP>
+�-
+[UART] COM1 initialized at 115200 baud
+=== HepuOS 64-bit Kernel booting ===
+[SERVICES] service manager init done 
+[SERVICES] start boot service ...
+[SERVICES] registered: network (stub)
+[SERVICES] registered: audio (stub)
+[SERVICES] registered: wifi (stub)
+[SERVICES] registered: bluetooth (stub)
+[SERVICES] registered: gui (stub)
+[SERVICES] registered: residentd
+[SERVICES] start: network
+[SVC] net service start 
+[SERVICES] started: network (stub)
+[SERVICES] start: audio
+[SVC] audio service start (backend: hs_audio_init)
+[AUDIO] Service initialized (no AC97 device)
+[SERVICES] started: audio (stub)
+[SERVICES] start: wifi
+[SVC] WiFi service start 
+[SERVICES] started: wifi (stub)
+[SERVICES] start: gui
+[SVC] GUI service start 
+[SERVICES] started: gui (stub)
+[SERVICES] start: bluetooth
+[SVC] BT service start 
+[SERVICES] started: bluetooth (stub)
+[SERVICES] boot services started: 5/6
+========================================
+  HepuOS 64-bit Kernel v0.69.3
+  x86_64 Long Mode
+========================================
+
+[OK] Long mode active
+[INFO] CPU supports x86_64: [x86_64] CPU supports long mode (x86_64)
+Yes
+[INFO] MB magic: 0x2BADB002
+[INFO] MB info addr: 0x0
+[INIT] Enabling SCE (System Call Extensions)...
+[x86_64] SCE (System Call Extensions) enabled
+[INIT] Enabling NXE (No-Execute)...
+[x86_64] NXE (No-Execute Enable) enabled
+[INIT] Enabling FPU/SSE...
+[x86_64] FPU/SSE enabled
+[BOOT] cores cycles=0x25489F4
+[BOOT] cores
+[INIT] phase:  cores subsystem 
+[INIT] Initializing physical memory manager (2GB max)...
+[INFO] PMM physical memory: 0x3FF MB
+[PMM] reserved kernel stack: 0x238000 - 0x248000
+[OK] Physical memory manager initialized
+[BOOT] step1 done
+[DRV] Unified driver framework initialized
+[BOOT] step2 done (drv_init)
+[INFO] Memory: total=0x3FFMB used=0x2CMB free=0x3D3MB
+[INIT] Initializing kernel heap (32MB)...
+[KHEAP] kheap init: 0x20MB (0x0x2000000 bytes)
+[OK] Kernel heap initialized
+[INIT] Initializing crypto core...
+[AES] AES crypto module init 
+[AES] supports AES-128/192/256, ECB/CBC mode 
+[SHA] hash init 
+[SHA] supports: SHA1, SHA256, SHA512
+[HMAC] HMAC init 
+[HMAC] supports: SHA1/SHA256/SHA512
+[HKDF] KDF init 
+[HKDF] RFC 5869, based on HMAC-SHA1/SHA256/SHA512
+[CSPRNG] CSPRNG init (V7.75 multi-source entropy)
+[CSPRNG] algo: ChaCha20, reseed interval: 1000000
+[CSPRNG] entropy sources: RDRAND=0 RDTSC=1 MEM=1 STACK=1
+[OK] Crypto core initialized
+[INIT] Initializing user space access protection...
+[USERACC] User space access protection initialized
+[USERACC] User window: 0x40000000-0x7FFFFFFF (strict, pages must be mapped)
+[INIT] Initializing PIT timer...
+[PIT64] Programmable Interval Timer initialized
+[PIT64] Frequency: 1000 Hz (1ms tick)
+[OK] PIT timer initialized
+[INIT] Initializing 64-bit virtual memory (4-level paging)...
+[INFO] PML4 allocated at: 0x2CBD000
+[VMM64] Init start
+[VMM64] PML4 ptr set
+[VMM64] PML4 cleared
+[VMM64] Mapping low identity...
+[VMM64] Mapping high direct map...
+[VMM64] Mapping done
+[VMM64] Init complete
+[VMM64] CR3 loaded: 0x2CBD000
+[OK] Switched to kernel page tables
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x576460E
+[BOOT] hw_driver
+[INIT] phase:  HW driver 
+[INIT] Early IDT (crash-safe)...
+[IRQ64] Initializing 64-bit IDT...
+[IRQ64] IDT loaded (256 entries)
+[IRQ64] Initializing PIC (8259)...
+[IRQ64] PIC initialized (IRQ0 PIT + IRQ1 keyboard enabled)
+[IRQ64] IRQ entries 32-47 set
+[IRQ64] APIC timer vector 0x40 set
+[IRQ64] IPI vector 0x50 set
+[IRQ64] int 0x80 i386 gate set
+[IRQ64] APIC spurious/error vectors set (0xFE/0xFF, spurious has dedicated entry)
+[IRQ64] PIT+keyboard+UART handlers registered
+[IRQ64] Interrupts enabled (PIC mode)
+[OK] Early IDT installed
+[x86_64] SMEP not supported by CPU (not enabled)
+[x86_64] SMAP not supported by CPU (not enabled)
+[x86_64] SSE not supported by CPU (not enabled)
+[x86_64] hardware state: SMEP=off SMAP=off SSE=on
+[GFX64] early fb text mirror active: 0x400x0x300
+[INIT] Initializing APIC (step 1: Local APIC only)...
+[APIC64] Local APIC ID=0 Ver=0x14
+[APIC64] Local APIC initialized (PIC compatible mode)
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[IOAPIC] ID=0 Ver=0x20 MaxRedir=42
+[IOAPIC] Initialized
+[APIC] Switched to pure APIC mode
+[TSS64] Initializing per-CPU TSS...
+[TSS64] Per-CPU TSS descriptors set (0x10 cores)
+[OK] TSS loaded (0x38)
+[INIT] SMP init...
+[SMP] Initializing multi-processor support...
+[ACPI] Initializing ACPI...
+[ACPI] RSDP found at 0xF59E0
+[ACPI] RSDT physical address: 0x3FFE1959
+[ACPI] RSDT found, length=0x34
+[ACPI] MADT found, length=0x80
+[ACPI] Local APIC address: 0xFEE00000
+[ACPI] CPU: apic_id=0x0, proc_id=0x0
+[ACPI] CPU: apic_id=0x1, proc_id=0x1
+[ACPI] I/O APIC: id=0x0, addr=0xFEC00000
+[ACPI] IRQ override: ISA IRQ0x0 -> GSI0x2
+[ACPI] IRQ override: ISA IRQ0x5 -> GSI0x5
+[ACPI] IRQ override: ISA IRQ0x9 -> GSI0x9
+[ACPI] IRQ override: ISA IRQ0xA -> GSI0xA
+[ACPI] IRQ override: ISA IRQ0xB -> GSI0xB
+[ACPI] Total CPUs found: 0x2
+[ACPI] HPET table present at 0x3FFE18F9 len=0x38 base=0xFED00000
+[SMP] Using ACPI MADT, CPU count: 0x2[SMP] BSP APIC ID: 0x0[SMP] Copying trampoline...
+[SMP] trampoline_size=0x126[SMP] memcpy done
+[SMP] AP trampoline copied to 0x8000 (0x126 bytes)
+[APIC] timer calibrated: tick_hz=0x3BAC34E ICR=0xF46B src=HPET
+[HPET] primary tick armed: timers=0x3 period_ticks=0x186A0 gsi=0x10 route=0x10 intcap=0x4 vec=0x42 rc=0x0
+[SMP] BSP APIC timer enabled
+[SMP] Starting AP 0x1...
+[APIC] send INIT to CPU 0x1
+[APIC] INIT sent
+[APIC] send STARTUP vector=0x8 to CPU 0x1
+[APIC] STARTUP sent
+[x86_64] FPU/SSE enabled
+[SMP] AP 0x1 marks: 0x1/0x2/0x3/0x4/0x5/0x6/0x7/0x8/0x9/0xA/0xB
+[SB18] cpu=[SMP] All 0x1 APs ready (synced)
+0x000000000000[000SMP] Initialization complete, 10x2 CPUs online
+ tss_sel=0x0000000000000048 rsp0=0x000000000028a1f0 rsp_now=0x000000000284d8b0
+[SB17] cpu=0x0000000000000001 gs_percpu=0x000000000036ca80
+[SB19] cpu=0x0000000000000001 lapic_id=0x0000000000000001 ver=0x0000000000000014
+[APIC] timer calibrated: tick_hz=0x3BAC34E ICR=0xF46B src=HPET
+[SB21] ipi selftest sent=0x1 acked=0x1 ok
+[OK] SMP done
+[BOOT] step5 done (SMP)
+[INIT] 64-bit GDT/TSS verified (per-CPU TSS set before SMP)
+[INIT] 64-bit IDT ready (early install)
+[INIT] Initializing 64-bit syscall...
+[SYSCALL64] Initializing 64-bit syscall...
+[SYSCALL64] percpu=0x000000000036CA40 kstack=0x0000000000251950 msr_gsbase=000000000036CA40
+[SYSCALL64] Syscall initialized (STAR/LSTAR/CSTAR/SFMASK/GS)
+[SYSCALL64] Entry point: 0x00000000001001B
+����ﾭ�G#[COMPATG] linux_map selftest PASS entries=0x76 bad=0x0
+[SYSCALL64] Full syscall interface initialized
+[SYSCALL64] Testing syscall...
+[SYSCALL64] PID: 1
+[SYSCALL64] Test complete
+[BOOT] security cycles=0x4BE28800
+[BOOT] security
+[INIT] phase:  security encryption 
+[ELF64] ELF64 loader initialized
+[INIT] Initializing 64-bit IDE driver...
+[IDE64] Initializing IDE controller...
+[IDE64] Drive ready
+[IDE64] IDE controller initialized
+[INIT] Detecting IDE drive capacity...
+[IDE64] Drive master: 1030MB (LBA48)
+[IDE64] Drive slave: 0MB (LBA28)
+[INIT] Parsing MBR partition table...
+[INIT] Found Linux partition 1: LBA=13000 size=224MB
+[INIT] Using partition 1 as root (initrd recovery)
+[STORAGE] HAL initialized (direct IDE fallback)
+[INIT] Early AHCI/SATA init...
+[AHCI64] Initializing SATA host adapter...
+[AHCI64] No AHCI controller found
+[BOOT] fs cycles=0x5EDAD9C0
+[BOOT] fs
+[INIT] phase:  fs 
+[INIT] Initializing 64-bit ext2 filesystem...
+[EXT2_64] Initializing ext2 filesystem...
+[EXT2_64] Trying IDE master drive
+[EXT2_64] ext2 found on master drive
+[EXT2_64] Magic OK, block_size=0x400 groups=0x80 first_data_block=0x1
+[EXT2_64] GDT block=0x2
+[EXT2_64] GDT loaded, inodes_per_group=0x200
+[EXT2_64] Root inode OK, size=0x400
+[EXT2_64] Root directory contents:
+0x0 rec=0xC nlen=0x1
+  ./
+0xC rec=0xC nlen=0x2
+  ../
+0x18 rec=0x14 nlen=0xA
+  lost+found/
+0x2C rec=0xC nlen=0x3
+  bin/
+0x38 rec=0x10 nlen=0x7
+  drivers/
+0x48 rec=0xC nlen=0x3
+  etc/
+0x54 rec=0x10 nlen=0x5
+  fonts/
+0x64 rec=0xC nlen=0x3
+  lib/
+0x70 rec=0x10 nlen=0x5
+  lib64/
+0x80 rec=0xC nlen=0x3
+  mnt/
+0x8C rec=0xC nlen=0x3
+  opt/
+0x98 rec=0xC nlen=0x4
+  sbin/
+0xA4 rec=0x18 nlen=0x10
+  sdlinput_autorun
+0xBC rec=0x14 nlen=0xC
+  sdlinput_cmd
+0xD0 rec=0x18 nlen=0xE
+  sdlinput_trace
+0xE8 rec=0xC nlen=0x3
+  tmp/
+0xF4 rec=0xC nlen=0x3
+  usr/
+0x100 rec=0xC nlen=0x3
+  var/
+0x10C rec=0x10 nlen=0x7
+  xrun.sh
+0x11C rec=0x18 nlen=0x10
+  xrun.sh.glxprobe
+0x134 rec=0x2CC nlen=0x10
+  xrun_glxgears.sh
+[OK] ext2 filesystem mounted
+[EXT2_64] Failed to read /hello.txt
+[EXT2_64] Write /test_write.txt (0x21 bytes)
+[EXT2_64] Verify read: HepuOS 64-bit ext2 write test OK!
+[CONFORM64] read_c32=MISSING
+[CONFORM64] verify_c64=FROM_64BIT
+[EXT2_64] Shared ext2 algorithm initialized
+[BOOT] step6 done (ext2)
+[EVENT] early save to /hepu_events.log
+[EXTRESIZE] root=0x32C8 size=0x70000 rc=0xFFFFFFFFFFFFFFFE
+[PARTS] MBR scan rc=0x0
+[PARTS] P0x1 type=0x83 lba=0x32C8 sz=0x70000 ext2=0x1
+[SERVICES] config: defaults (no /cfg/services.conf)
+[S4] fs selftest begin
+[S4] mkdir PASS
+[S4] write-read PASS
+[S4] getdents-nonroot PASS
+[S4] fs selftest PASS
+[S4] result=0x1
+[MEMPRESS] Phys free=0x3D317000 KHEAP used=0xA5830/0x2000000 cache=0xC slots pressure=0x0
+[INIT] Initializing 64-bit RTL8139 network...
+[RTL8139] Initializing...
+[PCI64] enumerate count=0x5
+[PCI64] bus=0x0 dev=0x0 func=0x0 vend=0x8086 devid=0x1237 class=0x6/0x0/0x0 hdr=0x0 bar0=0x0
+[PCI64] bus=0x0 dev=0x1 func=0x0 vend=0x8086 devid=0x7000 class=0x6/0x1/0x0 hdr=0x80 bar0=0x0
+[PCI64] bus=0x0 dev=0x1 func=0x1 vend=0x8086 devid=0x7010 class=0x1/0x1/0x80 hdr=0x0 bar0=0x0
+[PCI64] bus=0x0 dev=0x1 func=0x3 vend=0x8086 devid=0x7113 class=0x6/0x80/0x0 hdr=0x0 bar0=0x0
+[PCI64] bus=0x0 dev=0x2 func=0x0 vend=0x1234 devid=0x1111 class=0x3/0x0/0x0 hdr=0x0 bar0=0xFD000000
+[RTL8139] Device not found
+[INIT] Initializing 64-bit graphics (VBE)...
+[GFX64] boot mode table: 0x6 entries
+[GFX64] bochs dispi 0x400x0x300x32
+[GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[TTF64] Font loaded: 0x89 glyphs, 0x800 units/em
+[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+[TTF64] CJK font loaded: 0x30C glyphs
+[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+[OK] Graphics initialized
+[INIT] TrueType font enabled for graphics
+[CSPRNG] CSPRNG init (V7.75 multi-source entropy)
+[CSPRNG] algo: ChaCha20, reseed interval: 1000000
+[CSPRNG] entropy sources: RDRAND=0 RDTSC=1 MEM=1 STACK=1
+[BOOT] net cycles=0xCDD4497A
+[BOOT] net
+[INIT] phase:  net proto 
+[INIT] Initializing 64-bit network stack...
+[NET64] Initializing network stack...
+[ETH64] Initializing ethernet driver...
+[ETH64] Using default MAC: 00:1A:36:5D:A7:C9
+[OK] Ethernet driver initialized
+[ARP64] ARP protocol initialized
+[IP64] IPv4 protocol initialized
+[ICMP64] ICMP protocol initialized
+[UDP64] UDP protocol initialized
+[TCP64] TCP protocol initialized
+[OK] Network stack initialized (ETH/ARP/IP/ICMP/UDP/TCP)
+[INIT] Initializing 64-bit DHCP client...
+[DHCP64] DHCP client initialized
+[INIT] Initializing 64-bit DNS resolver...
+[DNS64] DNS resolver initialized
+[INIT] Initializing 64-bit HTTP client...
+[HTTP64] HTTP client initialized
+[BOOT] sys_service cycles=0xCF08101A
+[BOOT] sys_service
+[INIT] phase:  system service 
+[INIT] Initializing 64-bit process manager...
+[DOMAIN] initialized (kernel/system/gui/linux-compat-0)
+[QoS] initialized
+[hepua] initialized (skeleton, rule-based diagnostics)
+[CAP64] Capability subsystem initialized
+[DEVFS64] device fs init: null, zero, console
+[SEC64] security layer init done (route C: MAC + cap, enforcing=1)
+  domains=7, types=9, rules=12, apps=5
+[SMP] per-CPU idle bound: 0x1
+[PROC64] Process manager initialized (32 procs, 5 priorities, idle=PID0)
+[PROC64] Created process: kbeat (pid=1, prio=0)
+[SERVICES] registered: heartbeat
+[SERVICES] start: heartbeat
+[SERVICES] started: heartbeat (healthy)
+[PROC64] Created process: khouse (pid=2, prio=2)
+[PROC64] Created process: kstat (pid=3, prio=3)
+[INIT] Initializing 64-bit user process support...
+[USER64] User process manager initialized
+[CRED] selftest: grant-path cap bind PASS
+[CRED] selftest: proc cap handle uid binding PASS
+[CRED] selftest PASS (per-process cred + cap uid binding)
+[USER64] isolation mode: skip built-in legacy hello self-test
+[SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+[INIT] Initializing 64-bit keyboard driver...
+[INDEV] /dev/input/event0(event1) + mice ready
+[KEYBOARD64] Initializing PS/2 keyboard...
+[KEYBOARD64] Keyboard initialized
+[INIT] Initializing 64-bit PS/2 mouse...
+[MOUSE64] read_config timeout, using raw polling mode
+[MOUSE64] IntelliMouse 4-byte wheel mode enabled
+[MOUSE64] PS/2 mouse ready (aux device, IRQ12)
+[MOUSE64] PS/2 mouse ready
+[INIT] Initializing 64-bit AHCI/SATA...
+[INIT] Initializing 16550 UART serial (COM1)...
+[UART] COM1 initialized at 115200 baud
+[INIT] Initializing AC'97 audio...
+[AC97] Initializing AC'97 audio controller...
+[AC97] No AC'97 audio device found
+[AUDIO] Service initialized (no AC97 device)
+[SERVICES] audio backend absent, keep stub
+[INIT] Initializing Hepu Desktop IPC...
+[HSIPC] Initialized, channels: 2
+[INIT] Initializing Hepu Desktop services...
+[PROC] Monitor initialized (snapshot-based)
+[FILEMON] Monitor initialized
+[SERVICES] desktop monitor components initialized
+[INIT] Initializing Hepu Desktop extras...
+[LOCK] Screen lock initialized
+[ANIM] Animation system initialized
+[THEME] Theme engine initialized, themes: 3
+[PLUGIN] Plugin system initialized
+[DRV] Registered: IDE (ID=0)
+[DRV] Registered: RTC (ID=1)
+[DRV] Registered: PIT (ID=2)
+[DRV] Registered: PS/2 Keyboard (ID=3)
+[DRV] Registered: PS/2 Mouse (ID=4)
+[DRV] Registered: PCI (ID=5)
+[DRV] No NIC present, network driver not registered
+[DRV] Registered: AHCI (ID=6)
+[DRV] Registered: USB (ID=7)
+[AC97] Initializing AC'97 audio controller...
+[AC97] No AC'97 audio device found
+[GPS64] GPS service initialized
+[L10N] language: en_US
+[OK] All drivers registered to unified framework
+[RTL8139] Initializing...
+[RTL8139] Device not found
+[E1000] Initializing...
+[E1000] Device not found
+[NET] No NIC found, network stack idle
+[SERVICES] network backend absent, keep stub
+[NET_HAL] Initializing network HAL...
+[NET_HAL] no NIC found, network HAL idle
+[SOCKET64] BSD socket loopback init, max=32
+[INIT] Initializing 64-bit font manager...
+[INIT] Initializing 64-bit window manager...
+[INIT] Initializing 64-bit file manager...
+[FM64] File manager initialized
+[INIT] Initializing 64-bit system settings...
+[SETTINGS] System settings initialized (30 items)
+[INIT] Initializing 64-bit notepad...
+[NOTES] Notepad initialized
+[INIT] Initializing 64-bit terminal enhancement...
+[TERM64] Terminal enhanced (10 new commands)
+[INIT] Initializing 64-bit app store...
+[APPSTORE] Initialized with 16 apps (4 preinstalled)
+[INIT] Initializing 64-bit RTC...
+[RTC64] Initializing Real Time Clock...
+[RTC64] RTC initialized
+[RTC64] Current time: 0x7EA-0xC-0x10 0x13:0x25:0x3
+[AUTH] No account yet (first boot)
+
+[HepuOS] First boot detected, setup wizard pending...
+
+
+[INFO] Kernel stack: 0x24D950 - 0x251950
+[INFO] EFER MSR: 0xD01
+
+========================================
+  64-bit Kernel Initialization Complete!
+  Starting Shell...
+========================================
+[BOOT] app_framework cycles=0xD8C96C3C
+[BOOT] app_framework
+[INIT] phase:  app framework 
+[GFX64] boot mode table: 0x6 entries
+[GFX64] bochs dispi 0x400x0x300x32
+[GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[TTF64] Font loaded: 0x89 glyphs, 0x800 units/em
+[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+[TTF64] CJK font loaded: 0x30C glyphs
+[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+[OK] Graphics initialized
+[DESKTOP64] Desktop initialized: 1024x768
+[INIT] Desktop environment ready
+[LUA64] selftest start
+hepu lua Lua 5.4
+sum(1..100)=5050
+sqrt2=1.414213
+table=1,4,9,16,25
+acc=66666.6666
+[LUA64] selftest result: ok
+[HPET] tick对账 kernel_tick=0x5D4 hpet_tick=0x1A
+[EVENT] saved to /hepu_events.log
+[RSA] sig verify init 
+[RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+[ECDHE] ECDHE init 
+[ECDHE] supports: secp256r1, secp384r1, secp521r1, X25519
+[X509] cert verify init 
+[X509] supports RSA/ECDSA, SHA1/SHA256/SHA384/SHA512
+[TLS] TLS/SSL encryption transport init 
+[TLS] supports TLS 1.2/1.3, AES-128/256-GCM
+[TLS-CRYPTO] initialized
+[TLS-HS] TLS handshake module init 
+[TLS-HS] integrated: ECDHE+RSA+HKDF+X.509
+[TLS-CLIENT] initialized (TLS 1.2)
+[TLS-REC] TLS 1.3 record layer initialized
+[OK] Crypto full + TLS ready
+[REG] user programs registered, starting autorun set...
+[REG] exec /bin/hello.elf[USER64] exec: /bin/hello.elf
+[USER64] exec: read 7520 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xB18, memsz=0xB18
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/hello.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/hello.elf (CR3=0x0000000002D09000)
+========================================
+  HepuOS 64-bit User Mode Application
+  Hello World from ELF64 user space!
+========================================
+
+This program runs in ring 3 (user mode).
+It uses syscall instruction to request
+kernel services.
+
+PID: 100
+System time: 1797449823
+
+System calls tested:
+  - write (fd=1, stdout)
+  - getpid
+  - time
+  - exit (code=0)
+
+User mode application completed.
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/hello.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+[USER64] exec: read 6712 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x7F0, memsz=0x7F0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/sec_test.elf (CR3=0x0000000002D09000)
+SEC-OK valid user write
+valid    write ret=24 (expect 24)
+[SECURITY] copy_from_user: invalid user address 0x...
+kernel   write ret=- (expect -1)
+[SECURITY] copy_from_user: invalid user address 0x...
+unmapped write ret=- (expect -1, no crash)
+SEC-TEST DONE
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/clone_test.elf rc=-2
+ -> not found
+[REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+[USER64] exec: read 6080 bytes
+[USER64] exec: entry=0x00000000400000F0
+[ELF64] Loading ELF64: entry=0x400000F0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x4B9, memsz=0x7A0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002D09000)
+PID PPID STATE PRI PAGES NAME
+0 0 RUN 0 0 idle
+901 0 RUN 0 0 idle1
+1 0 READY 0 4 kbeat
+2 0 READY 2 4 khouse
+3 0 READY 3 4 kstat
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 5744 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x3
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x400, memsz=0x400
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x40000120 phnum=0x3 phent=0x38 rawm=0x7F
+[STACK] phnum=0x3 phent=0x38 phdr_va=0x40000040
+[STACK] rsp=0x6FFFFC78 ptr=0x2D0CC78
+[STACK] 0x3 0x6FFFFFC0 0x6FFFFFD2 0x6FFFFFD9 0x0 0x0 0x3 0x40000040 
+[STACK] auxv 0x0 0x0 0x3 0x40000040 0x4 0x38 0x5 0x3 0x6 0x1000 
+[STACK] phys0=0x2D0C000 phys1=0x2D0F000 phys_last=0x2E0D000
+[UPROC] stack readback q=0x2D0CC78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[IREL0] code_vaddr=0x40000000 code_start=0x40000000 load_bias=0x0
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002D09000)
+[S7 a=0 b=0]
+ ret=100
+[S59 a=0 b=0]
+ ret=0
+[S60 a=0 b=0]
+ ret=0
+[S61 a=0 b=0]
+ ret=0
+[S62 a=0 b=0]
+ ret=0
+[S10 a=1 b=1073742758]
+pid= ret=4
+[S10 a=1 b=1879047200]
+100 ret=3
+[S10 a=1 b=1073742763]
+ uid= ret=5
+[S10 a=1 b=1073742756]
+0 ret=1
+[S10 a=1 b=1073742769]
+ euid= ret=6
+[S10 a=1 b=1073742756]
+0 ret=1
+[S10 a=1 b=1073742776]
+ gid= ret=5
+[S10 a=1 b=1073742756]
+0 ret=1
+[S10 a=1 b=1073742782]
+ egid= ret=6
+[S10 a=1 b=1073742756]
+0 ret=1
+[S10 a=1 b=1073742823]
+
+ ret=1
+[S118 a=0 b=1879047232]
+ ret=0
+[S10 a=1 b=1073742789]
+clock_gettime ret= ret=18
+[S10 a=1 b=1073742756]
+0 ret=1
+[S10 a=1 b=1073742808]
+ sec= ret=5
+[S10 a=1 b=1879047200]
+1797449824 ret=10
+[S10 a=1 b=1073742814]
+ nsec= ret=6
+[S10 a=1 b=1073742756]
+0 ret=1
+[S10 a=1 b=1073742823]
+
+ ret=1
+[S10 a=1 b=1073742821]
+OK
+ ret=3
+[S5 a=0 b=0]
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=000007E9 bytes=007E9000 w=00000400 h=00000300
+[GFXDB] backend equivalence PASS bpp=0x20 lfb=0x52F49DC5 exp=0x52F49DC5 mirror=0x52F49DC5
+[SELFTEST] /sdlinput_cmd -> /usr/bin/tcc
+[USER64] exec: /usr/bin/tcc
+[USER64] exec: read 432616 bytes
+[USER64] exec: entry=0x00000000400018FD
+[ELF64] Loading ELF64: entry=0x400018FD, phdr=0x7
+[ELF64] Total memory needed: 0x8A000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1E8, memsz=0x1E8
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x49DD4, memsz=0x49DD4
+[ELF64] Segment 0x2: vaddr=0x4004B000, filesz=0x12C58, memsz=0x12C58
+[ELF64] Segment 0x3: vaddr=0x4005F6B0, filesz=0xC98, memsz=0x2A6B0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 138 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x400018FD phnum=0x7 phent=0x38 rawm=0x7F
+[STACK] phnum=0x7 phent=0x38 phdr_va=0x40000040
+[STACK] rsp=0x6FFFFC28 ptr=0x37F5C28
+[STACK] 0x7 0x6FFFFF90 0x6FFFFF9D 0x6FFFFFA1 0x6FFFFFA9 0x6FFFFFBF 0x6FFFFFC2 0x6FFFFFD1 
+[STACK] auxv 0x6FFFFFA9 0x6FFFFFBF 0x6FFFFFC2 0x6FFFFFD1 0x0 0x0 0x3 0x40000040 0x4 0x38 
+[STACK] phys0=0x37F5000 phys1=0x37F8000 phys_last=0x38F6000
+[UPROC] stack readback q=0x37F5C28
+[UPROC] stack argc=0x7
+[UPROC] argv[0x0]=/usr/bin/tcc
+[UPROC] argv[0x1]=-vv
+[UPROC] argv[0x2]=-static
+[UPROC] argv[0x3]=-Wl,-Ttext=0x40000000
+[UPROC] argv[0x4]=-o
+[UPROC] argv[0x5]=/bin/hello_tcc
+[UPROC] argv[0x6]=/bin/hello_tcc.c
+[IREL0] code_vaddr=0x40000000 code_start=0x40000000 load_bias=0x0
+[USER64] initial stack: rsp=0x6FFFFC28 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/tcc (PID=100, entry=0x00000000400018FD)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /usr/bin/tcc (CR3=0x0000000002D09000)
+[S106 a=4098 b=1074305848]
+[PRCTL] code=4098 addr=0x40089B38
+[PRCTL] FS_BASE readback=0x40089B38
+ ret=0
+[S108 a=1074306160 b=1074305848]
+ ret=100
+[S64 a=0 b=1879048183]
+ ret=1744896000
+[S64 a=1744904192 b=1879048183]
+[BRK] grow 1744896000 -> 1744904192 start=0x68010000
+[BRK] map v=0x68010000 phys=0x418B000
+[BRK] map v=0x68011000 phys=0x418C000
+ ret=1744904192
+[S37 a=1744896000 b=4096]
+ ret=-1
+[S37 a=0 b=4096]
+ ret=1677721600
+[S36 a=1 b=21523]
+ ret=0
+[S112 a=1 b=1879046784]
+tcc version 0.9.28rc 2026-12-15 mob@6b8bc7f (x86_64 Linux)
+ ret=59
+[S37 a=0 b=4096]
+ ret=1677725696
+[S8 a=1879045840 b=32768]
+ ret=3
+[S112 a=1 b=1879044640]
+-> /usr/lib/x86_64-linux-gnu/crt1.o
+ ret=36
+[S9 a=3 b=1879045680]
+ ret=64
+[S9 a=3 b=1879045744]
+ ret=0
+[S14 a=3 b=0]
+ ret=0
+[S14 a=3 b=0]
+ ret=0
+[S9 a=3 b=1879045536]
+ ret=64
+[S9 a=3 b=1879045600]
+ ret=0
+[S14 a=3 b=800]
+ ret=800
+[S9 a=3 b=1677727792]
+ ret=832
+[S9 a=3 b=1677728624]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1677729792
+[S14 a=3 b=680]
+ ret=680
+[S9 a=3 b=1677729840]
+ ret=113
+[S9 a=3 b=1677729953]
+ ret=0
+[S14 a=3 b=208]
+ ret=208
+[S9 a=3 b=1677729152]
+ ret=240
+[S9 a=3 b=1677729392]
+ ret=0
+[S14 a=3 b=448]
+ ret=448
+[S9 a=3 b=1677726448]
+ ret=85
+[S9 a=3 b=1677726533]
+ ret=0
+[S14 a=3 b=64]
+ ret=64
+[S9 a=3 b=1677730864]
+ ret=22
+[S9 a=3 b=1677730886]
+ ret=0
+[S14 a=3 b=536]
+ ret=536
+[S9 a=3 b=1677726560]
+ ret=48
+[S9 a=3 b=1677726608]
+ ret=0
+[S14 a=3 b=86]
+ ret=86
+[S9 a=3 b=1677726656]
+ ret=39
+[S9 a=3 b=1677726695]
+ ret=0
+[S14 a=3 b=584]
+ ret=584
+[S9 a=3 b=1677732016]
+ ret=96
+[S9 a=3 b=1677732112]
+ ret=0
+[S14 a=3 b=125]
+ ret=125
+[S9 a=3 b=1677726272]
+ ret=46
+[S9 a=3 b=1677726318]
+ ret=0
+[S14 a=3 b=176]
+ ret=176
+[S9 a=3 b=1677730912]
+ ret=32
+[S9 a=3 b=1677730944]
+ ret=0
+[S11 a=3 b=0]
+ ret=0
+[S8 a=1879045856 b=32768]
+ ret=3
+[S112 a=1 b=1879044656]
+-> /usr/lib/x86_64-linux-gnu/crti.o
+ ret=36
+[S9 a=3 b=1879045696]
+ ret=64
+[S9 a=3 b=1879045760]
+ ret=0
+[S14 a=3 b=0]
+ ret=0
+[S14 a=3 b=0]
+ ret=0
+[S9 a=3 b=1879045552]
+ ret=64
+[S9 a=3 b=1879045616]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1677733888
+[S14 a=3 b=232]
+ ret=232
+[S9 a=3 b=1677733920]
+ ret=640
+[S9 a=3 b=1677734560]
+ ret=0
+[S14 a=3 b=157]
+ ret=157
+[S9 a=3 b=1677733584]
+ ret=72
+[S9 a=3 b=1677733656]
+ ret=0
+[S14 a=3 b=72]
+ ret=72
+[S9 a=3 b=1677733680]
+ ret=72
+[S9 a=3 b=1677733752]
+ ret=0
+[S14 a=3 b=144]
+ ret=144
+[S9 a=3 b=1677724112]
+ ret=13
+[S9 a=3 b=1677724125]
+ ret=0
+[S14 a=3 b=64]
+ ret=64
+[S9 a=3 b=1677724944]
+ ret=1
+[S9 a=3 b=1677724945]
+ ret=0
+[S14 a=3 b=65]
+ ret=65
+[S9 a=3 b=1677724960]
+ ret=1
+[S9 a=3 b=1677724961]
+ ret=0
+[S38 a=1677733888 b=4096]
+ ret=0
+[S11 a=3 b=0]
+ ret=0
+[S8 a=1677723793 b=32768]
+ ret=3
+[S112 a=1 b=1879045808]
+-> /bin/hello_tcc.c
+ ret=20
+[S37 a=0 b=28672]
+ ret=1677737984
+[S37 a=0 b=262196]
+ ret=1677766656
+[S37 a=0 b=262196]
+ ret=1678032896
+[S37 a=0 b=4096]
+ ret=1678299136
+[S37 a=0 b=16384]
+ ret=1678303232
+[S38 a=1678303232 b=16384]
+ ret=0
+[S37 a=0 b=16384]
+ ret=1678319616
+[S37 a=0 b=4096]
+ ret=1678336000
+[S38 a=1678336000 b=4096]
+ ret=0
+[S37 a=0 b=8192]
+ ret=1678340096
+[S37 a=0 b=4096]
+ ret=1678348288
+[S37 a=0 b=28672]
+ ret=1678352384
+[S38 a=1678340096 b=8192]
+ ret=0
+[S9 a=3 b=1677739116]
+ ret=81
+[S8 a=1879044208 b=32768]
+ ret=-2
+[S8 a=1879044208 b=32768]
+ ret=-2
+[S8 a=1879044208 b=32768]
+ ret=4
+[S112 a=1 b=1879042096]
+-> /usr/include/stdio.h
+ ret=24
+[S9 a=4 b=1678362876]
+ ret=4096
+[S8 a=1879044208 b=32768]
+ ret=-2
+[S8 a=1879044208 b=32768]
+ ret=-2
+[S8 a=1879044208 b=32768]
+ ret=5
+[S112 a=1 b=1879042096]
+->  /usr/include/features.h
+ ret=28
+[S9 a=5 b=1678372220]
+ ret=865
+[S9 a=5 b=1678372220]
+ ret=0
+[S11 a=5 b=0]
+ ret=0
+[S8 a=1879044208 b=32768]
+ ret=-2
+[S8 a=1879044208 b=32768]
+ ret=-2
+[S8 a=1879044208 b=32768]
+ ret=5
+[S112 a=1 b=1879042096]
+->  /usr/include/bits/alltypes.h
+ ret=33
+[S9 a=5 b=1678372188]
+ ret=4096
+[S9 a=5 b=1678372188]
+ ret=4096
+[S9 a=5 b=1678372188]
+ ret=3254
+[S9 a=5 b=1678372188]
+ ret=0
+[S11 a=5 b=0]
+ ret=0
+[S37 a=0 b=28672]
+ ret=1678381056
+[S9 a=4 b=1678362876]
+ ret=1767
+[S9 a=4 b=1678362876]
+ ret=0
+[S11 a=4 b=0]
+ ret=0
+[S9 a=3 b=1677739116]
+ ret=0
+[S38 a=1678352384 b=28672]
+ ret=0
+[S38 a=1678381056 b=28672]
+ ret=0
+[S11 a=3 b=0]
+ ret=0
+[S38 a=1677737984 b=28672]
+ ret=0
+[S38 a=1678319616 b=16384]
+ ret=0
+[S38 a=1678299136 b=4096]
+ ret=0
+[S38 a=1677766656 b=266240]
+ ret=0
+[S38 a=1678032896 b=266240]
+ ret=0
+[S8 a=1879045152 b=32768]
+ ret=-2
+[S8 a=1879045152 b=32768]
+ ret=3
+[S112 a=1 b=1879043952]
+-> /usr/lib/x86_64-linux-gnu/libc.a
+ ret=36
+[S9 a=3 b=1879044992]
+ ret=64
+[S9 a=3 b=1879045056]
+ ret=0
+[S14 a=3 b=0]
+ ret=0
+[S14 a=3 b=8]
+ ret=8
+[S9 a=3 b=1879044784]
+ ret=60
+[S9 a=3 b=1879044844]
+ ret=0
+[S37 a=0 b=32768]
+ ret=1678409728
+[S9 a=3 b=1678410000]
+ ret=4096
+[S9 a=3 b=1678414096]
+ ret=4096
+[S9 a=3 b=1678418192]
+ ret=4096
+[S9 a=3 b=1678422288]
+ ret=4096
+[S9 a=3 b=1678426384]
+ ret=4096
+[S9 a=3 b=1678430480]
+ ret=4096
+[S9 a=3 b=1678434576]
+ ret=4096
+[S9 a=3 b=1678438672]
+ ret=1700
+[S9 a=3 b=1678440372]
+ ret=0
+[S14 a=3 b=325642]
+ ret=325642
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> /112
+ ret=11
+[S14 a=3 b=325702]
+ ret=325702
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S14 a=3 b=328022]
+ ret=328022
+[S9 a=3 b=1677727744]
+ ret=1344
+[S9 a=3 b=1677729088]
+ ret=0
+[S14 a=3 b=327766]
+ ret=327766
+[S9 a=3 b=1678350688]
+ ret=253
+[S9 a=3 b=1678350941]
+ ret=0
+[S14 a=3 b=326446]
+ ret=326446
+[S9 a=3 b=1678349664]
+ ret=600
+[S9 a=3 b=1678350264]
+ ret=0
+[S14 a=3 b=327046]
+ ret=327046
+[S9 a=3 b=1678351008]
+ ret=262
+[S9 a=3 b=1678351270]
+ ret=0
+[S14 a=3 b=325766]
+ ret=325766
+[S9 a=3 b=1677725088]
+ ret=5
+[S9 a=3 b=1677725093]
+ ret=0
+[S14 a=3 b=325771]
+ ret=325771
+[S9 a=3 b=1677725104]
+ ret=5
+[S9 a=3 b=1677725109]
+ ret=0
+[S14 a=3 b=325776]
+ ret=325776
+[S9 a=3 b=1677723952]
+ ret=11
+[S9 a=3 b=1677723963]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678442496
+[S14 a=3 b=325787]
+ ret=325787
+[S9 a=3 b=1678442544]
+ ret=421
+[S9 a=3 b=1678442965]
+ ret=0
+[S14 a=3 b=327310]
+ ret=327310
+[S9 a=3 b=1678443216]
+ ret=288
+[S9 a=3 b=1678443504]
+ ret=0
+[S14 a=3 b=326208]
+ ret=326208
+[S9 a=3 b=1677733600]
+ ret=49
+[S9 a=3 b=1677733649]
+ ret=0
+[S14 a=3 b=327598]
+ ret=327598
+[S9 a=3 b=1677732160]
+ ret=72
+[S9 a=3 b=1677732232]
+ ret=0
+[S14 a=3 b=326257]
+ ret=326257
+[S9 a=3 b=1677733696]
+ ret=53
+[S9 a=3 b=1677733749]
+ ret=0
+[S14 a=3 b=327670]
+ ret=327670
+[S9 a=3 b=1677726544]
+ ret=48
+[S9 a=3 b=1677726592]
+ ret=0
+[S14 a=3 b=326310]
+ ret=326310
+[S9 a=3 b=1678445568]
+ ret=56
+[S9 a=3 b=1678445624]
+ ret=0
+[S14 a=3 b=327718]
+ ret=327718
+[S9 a=3 b=1678445648]
+ ret=48
+[S9 a=3 b=1678445696]
+ ret=0
+[S14 a=3 b=326366]
+ ret=326366
+[S9 a=3 b=1677732494]
+ ret=46
+[S9 a=3 b=1677732540]
+ ret=0
+[S14 a=3 b=326414]
+ ret=326414
+[S9 a=3 b=1678445760]
+ ret=32
+[S9 a=3 b=1678445792]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678446592
+[S37 a=0 b=4096]
+ ret=1678450688
+[S14 a=3 b=360910]
+ ret=360910
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> exit.lo/
+ ret=15
+[S14 a=3 b=360970]
+ ret=360970
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S14 a=3 b=361954]
+ ret=361954
+[S9 a=3 b=1678447632]
+ ret=960
+[S9 a=3 b=1678448592]
+ ret=0
+[S14 a=3 b=361810]
+ ret=361810
+[S9 a=3 b=1678348336]
+ ret=142
+[S9 a=3 b=1678348478]
+ ret=0
+[S14 a=3 b=361202]
+ ret=361202
+[S9 a=3 b=1678447280]
+ ret=312
+[S9 a=3 b=1678447592]
+ ret=0
+[S14 a=3 b=361514]
+ ret=361514
+[S9 a=3 b=1678349344]
+ ret=124
+[S9 a=3 b=1678349468]
+ ret=0
+[S14 a=3 b=361034]
+ ret=361034
+[S9 a=3 b=1677723861]
+ ret=5
+[S9 a=3 b=1677723866]
+ ret=0
+[S14 a=3 b=361039]
+ ret=361039
+[S9 a=3 b=1678445808]
+ ret=52
+[S9 a=3 b=1678445860]
+ ret=0
+[S14 a=3 b=361642]
+ ret=361642
+[S9 a=3 b=1677731872]
+ ret=72
+[S9 a=3 b=1677731944]
+ ret=0
+[S14 a=3 b=361091]
+ ret=361091
+[S9 a=3 b=1677724432]
+ ret=31
+[S9 a=3 b=1677724463]
+ ret=0
+[S14 a=3 b=361714]
+ ret=361714
+[S9 a=3 b=1677732304]
+ ret=96
+[S9 a=3 b=1677732400]
+ ret=0
+[S14 a=3 b=361122]
+ ret=361122
+[S9 a=3 b=1678350796]
+ ret=46
+[S9 a=3 b=1678350842]
+ ret=0
+[S14 a=3 b=361170]
+ ret=361170
+[S9 a=3 b=1677732512]
+ ret=32
+[S9 a=3 b=1677732544]
+ ret=0
+[S37 a=0 b=8192]
+ ret=1678454784
+[S38 a=1678450688 b=4096]
+ ret=0
+[S14 a=3 b=381634]
+ ret=381634
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> defsysinfo.lo/
+ ret=21
+[S14 a=3 b=381694]
+ ret=381694
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678462976
+[S14 a=3 b=382038]
+ ret=382038
+[S9 a=3 b=1678463072]
+ ret=704
+[S9 a=3 b=1678463776]
+ ret=0
+[S14 a=3 b=381934]
+ ret=381934
+[S9 a=3 b=1678448672]
+ ret=103
+[S9 a=3 b=1678448775]
+ ret=0
+[S14 a=3 b=381838]
+ ret=381838
+[S9 a=3 b=1678445888]
+ ret=72
+[S9 a=3 b=1678445960]
+ ret=0
+[S14 a=3 b=381910]
+ ret=381910
+[S9 a=3 b=1677723984]
+ ret=24
+[S9 a=3 b=1677724008]
+ ret=0
+[S14 a=3 b=381758]
+ ret=381758
+[S9 a=3 b=1678350842]
+ ret=46
+[S9 a=3 b=1678350888]
+ ret=0
+[S14 a=3 b=381806]
+ ret=381806
+[S9 a=3 b=1677732544]
+ ret=32
+[S9 a=3 b=1677732576]
+ ret=0
+[S38 a=1678462976 b=4096]
+ ret=0
+[S14 a=3 b=398114]
+ ret=398114
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> libc.lo/
+ ret=15
+[S14 a=3 b=398174]
+ ret=398174
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S14 a=3 b=398766]
+ ret=398766
+[S9 a=3 b=1678447648]
+ ret=896
+[S9 a=3 b=1678448544]
+ ret=0
+[S14 a=3 b=398614]
+ ret=398614
+[S9 a=3 b=1678349136]
+ ret=150
+[S9 a=3 b=1678349286]
+ ret=0
+[S14 a=3 b=398318]
+ ret=398318
+[S9 a=3 b=1678446320]
+ ret=192
+[S9 a=3 b=1678446512]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678467072
+[S14 a=3 b=398510]
+ ret=398510
+[S9 a=3 b=1678467120]
+ ret=104
+[S9 a=3 b=1678467224]
+ ret=0
+[S14 a=3 b=398238]
+ ret=398238
+[S9 a=3 b=1678350888]
+ ret=46
+[S9 a=3 b=1678350934]
+ ret=0
+[S14 a=3 b=398286]
+ ret=398286
+[S9 a=3 b=1678446816]
+ ret=32
+[S9 a=3 b=1678446848]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678471168
+[S38 a=1678467072 b=4096]
+ ret=0
+[S14 a=3 b=2070942]
+ ret=2070942
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> puts.lo/
+ ret=15
+[S14 a=3 b=2071002]
+ ret=2071002
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678475264
+[S14 a=3 b=2071946]
+ ret=2071946
+[S9 a=3 b=1678475280]
+ ret=768
+[S9 a=3 b=1678476048]
+ ret=0
+[S14 a=3 b=2071842]
+ ret=2071842
+[S9 a=3 b=1678448672]
+ ret=104
+[S9 a=3 b=1678448776]
+ ret=0
+[S14 a=3 b=2071322]
+ ret=2071322
+[S9 a=3 b=1678446336]
+ ret=192
+[S9 a=3 b=1678446528]
+ ret=0
+[S14 a=3 b=2071514]
+ ret=2071514
+[S9 a=3 b=1678445968]
+ ret=63
+[S9 a=3 b=1678446031]
+ ret=0
+[S14 a=3 b=2071066]
+ ret=2071066
+[S9 a=3 b=1678350368]
+ ret=178
+[S9 a=3 b=1678350546]
+ ret=0
+[S14 a=3 b=2071578]
+ ret=2071578
+[S9 a=3 b=1677729120]
+ ret=264
+[S9 a=3 b=1677729384]
+ ret=0
+[S14 a=3 b=2071244]
+ ret=2071244
+[S9 a=3 b=1678444166]
+ ret=46
+[S9 a=3 b=1678444212]
+ ret=0
+[S14 a=3 b=2071290]
+ ret=2071290
+[S9 a=3 b=1678446848]
+ ret=32
+[S9 a=3 b=1678446880]
+ ret=0
+[S38 a=1678475264 b=4096]
+ ret=0
+[S14 a=3 b=2095650]
+ ret=2095650
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> stdout.lo/
+ ret=17
+[S14 a=3 b=2095710]
+ ret=2095710
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S14 a=3 b=2096822]
+ ret=2096822
+[S9 a=3 b=1678472656]
+ ret=1088
+[S9 a=3 b=1678473744]
+ ret=0
+[S14 a=3 b=2096622]
+ ret=2096622
+[S9 a=3 b=1678446304]
+ ret=198
+[S9 a=3 b=1678446502]
+ ret=0
+[S14 a=3 b=2096142]
+ ret=2096142
+[S9 a=3 b=1678351040]
+ ret=240
+[S9 a=3 b=1678351280]
+ ret=0
+[S14 a=3 b=2096382]
+ ret=2096382
+[S9 a=3 b=1677733488]
+ ret=91
+[S9 a=3 b=1677733579]
+ ret=0
+[S14 a=3 b=2095774]
+ ret=2095774
+[S9 a=3 b=1677725136]
+ ret=8
+[S9 a=3 b=1677725144]
+ ret=0
+[S14 a=3 b=2096478]
+ ret=2096478
+[S9 a=3 b=1677730912]
+ ret=24
+[S9 a=3 b=1677730936]
+ ret=0
+[S14 a=3 b=2095782]
+ ret=2095782
+[S9 a=3 b=1677725152]
+ ret=8
+[S9 a=3 b=1677725160]
+ ret=0
+[S14 a=3 b=2096502]
+ ret=2096502
+[S9 a=3 b=1677730960]
+ ret=24
+[S9 a=3 b=1677730984]
+ ret=0
+[S14 a=3 b=2095806]
+ ret=2095806
+[S9 a=3 b=1678446960]
+ ret=232
+[S9 a=3 b=1678447192]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678479360
+[S14 a=3 b=2096526]
+ ret=2096526
+[S9 a=3 b=1677732448]
+ ret=96
+[S9 a=3 b=1677732544]
+ ret=0
+[S14 a=3 b=2096062]
+ ret=2096062
+[S9 a=3 b=1678444212]
+ ret=46
+[S9 a=3 b=1678444258]
+ ret=0
+[S14 a=3 b=2096110]
+ ret=2096110
+[S9 a=3 b=1678446880]
+ ret=32
+[S9 a=3 b=1678446912]
+ ret=0
+[S14 a=3 b=320642]
+ ret=320642
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> __environ.lo/
+ ret=20
+[S14 a=3 b=320702]
+ ret=320702
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678483456
+[S14 a=3 b=321118]
+ ret=321118
+[S9 a=3 b=1678483504]
+ ret=704
+[S9 a=3 b=1678484208]
+ ret=0
+[S14 a=3 b=321014]
+ ret=321014
+[S9 a=3 b=1678481440]
+ ret=103
+[S9 a=3 b=1678481543]
+ ret=0
+[S14 a=3 b=320846]
+ ret=320846
+[S9 a=3 b=1678349136]
+ ret=144
+[S9 a=3 b=1678349280]
+ ret=0
+[S14 a=3 b=320990]
+ ret=320990
+[S9 a=3 b=1677724016]
+ ret=24
+[S9 a=3 b=1677724040]
+ ret=0
+[S14 a=3 b=320766]
+ ret=320766
+[S9 a=3 b=1678444258]
+ ret=46
+[S9 a=3 b=1678444304]
+ ret=0
+[S14 a=3 b=320814]
+ ret=320814
+[S9 a=3 b=1678446912]
+ ret=32
+[S9 a=3 b=1678446944]
+ ret=0
+[S38 a=1678483456 b=4096]
+ ret=0
+[S14 a=3 b=321822]
+ ret=321822
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> __init_tls.lo/
+ ret=21
+[S14 a=3 b=321882]
+ ret=321882
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S14 a=3 b=324426]
+ ret=324426
+[S9 a=3 b=1678473904]
+ ret=1216
+[S9 a=3 b=1678475120]
+ ret=0
+[S14 a=3 b=324210]
+ ret=324210
+[S9 a=3 b=1678446320]
+ ret=213
+[S9 a=3 b=1678446533]
+ ret=0
+[S14 a=3 b=322762]
+ ret=322762
+[S9 a=3 b=1678449184]
+ ret=432
+[S9 a=3 b=1678449616]
+ ret=0
+[S14 a=3 b=323194]
+ ret=323194
+[S9 a=3 b=1678449696]
+ ret=195
+[S9 a=3 b=1678449891]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678487552
+[S14 a=3 b=321946]
+ ret=321946
+[S9 a=3 b=1678487584]
+ ret=111
+[S9 a=3 b=1678487695]
+ ret=0
+[S14 a=3 b=323394]
+ ret=323394
+[S9 a=3 b=1678487728]
+ ret=120
+[S9 a=3 b=1678487848]
+ ret=0
+[S14 a=3 b=322057]
+ ret=322057
+[S9 a=3 b=1678350720]
+ ret=131
+[S9 a=3 b=1678350851]
+ ret=0
+[S14 a=3 b=323514]
+ ret=323514
+[S9 a=3 b=1678487872]
+ ret=120
+[S9 a=3 b=1678487992]
+ ret=0
+[S14 a=3 b=322188]
+ ret=322188
+[S9 a=3 b=1678481440]
+ ret=470
+[S9 a=3 b=1678481910]
+ ret=0
+[S14 a=3 b=323634]
+ ret=323634
+[S9 a=3 b=1678472672]
+ ret=576
+[S9 a=3 b=1678473248]
+ ret=0
+[S14 a=3 b=322682]
+ ret=322682
+[S9 a=3 b=1678444304]
+ ret=46
+[S9 a=3 b=1678444350]
+ ret=0
+[S14 a=3 b=322730]
+ ret=322730
+[S9 a=3 b=1678482368]
+ ret=32
+[S9 a=3 b=1678482400]
+ ret=0
+[S14 a=3 b=349230]
+ ret=349230
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> _Exit.lo/
+ ret=16
+[S14 a=3 b=349290]
+ ret=349290
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678491648
+[S14 a=3 b=349650]
+ ret=349650
+[S9 a=3 b=1678491728]
+ ret=704
+[S9 a=3 b=1678492432]
+ ret=0
+[S14 a=3 b=349545]
+ ret=349545
+[S9 a=3 b=1678448672]
+ ret=100
+[S9 a=3 b=1678448772]
+ ret=0
+[S14 a=3 b=349458]
+ ret=349458
+[S9 a=3 b=1678445888]
+ ret=72
+[S9 a=3 b=1678445960]
+ ret=0
+[S14 a=3 b=349530]
+ ret=349530
+[S9 a=3 b=1677723984]
+ ret=15
+[S9 a=3 b=1677723999]
+ ret=0
+[S14 a=3 b=349354]
+ ret=349354
+[S9 a=3 b=1677731056]
+ ret=26
+[S9 a=3 b=1677731082]
+ ret=0
+[S14 a=3 b=349380]
+ ret=349380
+[S9 a=3 b=1678444350]
+ ret=46
+[S9 a=3 b=1678444396]
+ ret=0
+[S14 a=3 b=349426]
+ ret=349426
+[S9 a=3 b=1678482400]
+ ret=32
+[S9 a=3 b=1678482432]
+ ret=0
+[S38 a=1678491648 b=4096]
+ ret=0
+[S14 a=3 b=1947486]
+ ret=1947486
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> __lockfile.lo/
+ ret=21
+[S14 a=3 b=1947546]
+ ret=1947546
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678495744
+[S14 a=3 b=1948194]
+ ret=1948194
+[S9 a=3 b=1678495776]
+ ret=768
+[S9 a=3 b=1678496544]
+ ret=0
+[S14 a=3 b=1948064]
+ ret=1948064
+[S9 a=3 b=1678488592]
+ ret=124
+[S9 a=3 b=1678488716]
+ ret=0
+[S14 a=3 b=1947930]
+ ret=1947930
+[S9 a=3 b=1678448672]
+ ret=96
+[S9 a=3 b=1678448768]
+ ret=0
+[S14 a=3 b=1948026]
+ ret=1948026
+[S9 a=3 b=1677731104]
+ ret=38
+[S9 a=3 b=1677731142]
+ ret=0
+[S14 a=3 b=1947610]
+ ret=1947610
+[S9 a=3 b=1678447328]
+ ret=173
+[S9 a=3 b=1678447501]
+ ret=0
+[S14 a=3 b=1947783]
+ ret=1947783
+[S9 a=3 b=1678488016]
+ ret=67
+[S9 a=3 b=1678488083]
+ ret=0
+[S14 a=3 b=1947850]
+ ret=1947850
+[S9 a=3 b=1678444396]
+ ret=46
+[S9 a=3 b=1678444442]
+ ret=0
+[S14 a=3 b=1947898]
+ ret=1947898
+[S9 a=3 b=1678482432]
+ ret=32
+[S9 a=3 b=1678482464]
+ ret=0
+[S38 a=1678495744 b=4096]
+ ret=0
+[S14 a=3 b=1948962]
+ ret=1948962
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> __overflow.lo/
+ ret=21
+[S14 a=3 b=1949022]
+ ret=1949022
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678499840
+[S14 a=3 b=1949558]
+ ret=1949558
+[S9 a=3 b=1678499856]
+ ret=768
+[S9 a=3 b=1678500624]
+ ret=0
+[S14 a=3 b=1949446]
+ ret=1949446
+[S9 a=3 b=1678490608]
+ ret=110
+[S9 a=3 b=1678490718]
+ ret=0
+[S14 a=3 b=1949286]
+ ret=1949286
+[S9 a=3 b=1678448672]
+ ret=96
+[S9 a=3 b=1678448768]
+ ret=0
+[S14 a=3 b=1949382]
+ ret=1949382
+[S9 a=3 b=1677731152]
+ ret=35
+[S9 a=3 b=1677731187]
+ ret=0
+[S14 a=3 b=1949086]
+ ret=1949086
+[S9 a=3 b=1678488160]
+ ret=115
+[S9 a=3 b=1678488275]
+ ret=0
+[S14 a=3 b=1949422]
+ ret=1949422
+[S9 a=3 b=1677731200]
+ ret=24
+[S9 a=3 b=1677731224]
+ ret=0
+[S14 a=3 b=1949201]
+ ret=1949201
+[S9 a=3 b=1678474426]
+ ret=46
+[S9 a=3 b=1678474472]
+ ret=0
+[S14 a=3 b=1949254]
+ ret=1949254
+[S9 a=3 b=1678482464]
+ ret=32
+[S9 a=3 b=1678482496]
+ ret=0
+[S38 a=1678499840 b=4096]
+ ret=0
+[S14 a=3 b=1950326]
+ ret=1950326
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> /1994
+ ret=12
+[S14 a=3 b=1950386]
+ ret=1950386
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S14 a=3 b=1950962]
+ ret=1950962
+[S9 a=3 b=1678490640]
+ ret=832
+[S9 a=3 b=1678491472]
+ ret=0
+[S14 a=3 b=1950834]
+ ret=1950834
+[S9 a=3 b=1678488304]
+ ret=125
+[S9 a=3 b=1678488429]
+ ret=0
+[S14 a=3 b=1950578]
+ ret=1950578
+[S9 a=3 b=1678490080]
+ ret=144
+[S9 a=3 b=1678490224]
+ ret=0
+[S14 a=3 b=1950722]
+ ret=1950722
+[S9 a=3 b=1678445968]
+ ret=63
+[S9 a=3 b=1678446031]
+ ret=0
+[S14 a=3 b=1950450]
+ ret=1950450
+[S9 a=3 b=1677731258]
+ ret=7
+[S9 a=3 b=1677731265]
+ ret=0
+[S14 a=3 b=1950457]
+ ret=1950457
+[S9 a=3 b=1678445728]
+ ret=39
+[S9 a=3 b=1678445767]
+ ret=0
+[S14 a=3 b=1950786]
+ ret=1950786
+[S9 a=3 b=1678445888]
+ ret=48
+[S9 a=3 b=1678445936]
+ ret=0
+[S14 a=3 b=1950496]
+ ret=1950496
+[S9 a=3 b=1678474472]
+ ret=46
+[S9 a=3 b=1678474518]
+ ret=0
+[S14 a=3 b=1950546]
+ ret=1950546
+[S9 a=3 b=1678482496]
+ ret=32
+[S9 a=3 b=1678482528]
+ ret=0
+[S37 a=0 b=16384]
+ ret=1678503936
+[S38 a=1678454784 b=8192]
+ ret=0
+[S14 a=3 b=1955370]
+ ret=1955370
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> __stdio_seek.lo/
+ ret=23
+[S14 a=3 b=1955430]
+ ret=1955430
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678520320
+[S14 a=3 b=1955862]
+ ret=1955862
+[S9 a=3 b=1678520336]
+ ret=768
+[S9 a=3 b=1678521104]
+ ret=0
+[S14 a=3 b=1955750]
+ ret=1955750
+[S9 a=3 b=1678490608]
+ ret=112
+[S9 a=3 b=1678490720]
+ ret=0
+[S14 a=3 b=1955590]
+ ret=1955590
+[S9 a=3 b=1678448672]
+ ret=96
+[S9 a=3 b=1678448768]
+ ret=0
+[S14 a=3 b=1955686]
+ ret=1955686
+[S9 a=3 b=1677724576]
+ ret=37
+[S9 a=3 b=1677724613]
+ ret=0
+[S14 a=3 b=1955494]
+ ret=1955494
+[S9 a=3 b=1677723856]
+ ret=12
+[S9 a=3 b=1677723868]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678524416
+[S14 a=3 b=1955726]
+ ret=1955726
+[S9 a=3 b=1677730864]
+ ret=24
+[S9 a=3 b=1677730888]
+ ret=0
+[S14 a=3 b=1955506]
+ ret=1955506
+[S9 a=3 b=1678474518]
+ ret=46
+[S9 a=3 b=1678474564]
+ ret=0
+[S14 a=3 b=1955558]
+ ret=1955558
+[S9 a=3 b=1678482528]
+ ret=32
+[S9 a=3 b=1678482560]
+ ret=0
+[S38 a=1678520320 b=4096]
+ ret=0
+[S14 a=3 b=1958138]
+ ret=1958138
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> /2030
+ ret=12
+[S14 a=3 b=1958198]
+ ret=1958198
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678528512
+[S14 a=3 b=1958742]
+ ret=1958742
+[S9 a=3 b=1678528528]
+ ret=768
+[S9 a=3 b=1678529296]
+ ret=0
+[S14 a=3 b=1958622]
+ ret=1958622
+[S9 a=3 b=1678490608]
+ ret=114
+[S9 a=3 b=1678490722]
+ ret=0
+[S14 a=3 b=1958430]
+ ret=1958430
+[S9 a=3 b=1678448672]
+ ret=96
+[S9 a=3 b=1678448768]
+ ret=0
+[S14 a=3 b=1958526]
+ ret=1958526
+[S9 a=3 b=1678449168]
+ ret=47
+[S9 a=3 b=1678449215]
+ ret=0
+[S14 a=3 b=1958262]
+ ret=1958262
+[S9 a=3 b=1678488304]
+ ret=89
+[S9 a=3 b=1678488393]
+ ret=0
+[S14 a=3 b=1958574]
+ ret=1958574
+[S9 a=3 b=1678445968]
+ ret=48
+[S9 a=3 b=1678446016]
+ ret=0
+[S14 a=3 b=1958351]
+ ret=1958351
+[S9 a=3 b=1678474564]
+ ret=46
+[S9 a=3 b=1678474610]
+ ret=0
+[S14 a=3 b=1958398]
+ ret=1958398
+[S9 a=3 b=1678482560]
+ ret=32
+[S9 a=3 b=1678482592]
+ ret=0
+[S38 a=1678528512 b=4096]
+ ret=0
+[S14 a=3 b=1961026]
+ ret=1961026
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> __towrite.lo/
+ ret=20
+[S14 a=3 b=1961086]
+ ret=1961086
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S14 a=3 b=1961678]
+ ret=1961678
+[S9 a=3 b=1678490640]
+ ret=832
+[S9 a=3 b=1678491472]
+ ret=0
+[S14 a=3 b=1961534]
+ ret=1961534
+[S9 a=3 b=1678448656]
+ ret=142
+[S9 a=3 b=1678448798]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678532608
+[S14 a=3 b=1961318]
+ ret=1961318
+[S9 a=3 b=1678532640]
+ ret=120
+[S9 a=3 b=1678532760]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678536704
+[S14 a=3 b=1961438]
+ ret=1961438
+[S9 a=3 b=1678536752]
+ ret=70
+[S9 a=3 b=1678536822]
+ ret=0
+[S14 a=3 b=1961150]
+ ret=1961150
+[S9 a=3 b=1678533648]
+ ret=77
+[S9 a=3 b=1678533725]
+ ret=0
+[S14 a=3 b=1961227]
+ ret=1961227
+[S9 a=3 b=1677723984]
+ ret=9
+[S9 a=3 b=1677723993]
+ ret=0
+[S14 a=3 b=1961510]
+ ret=1961510
+[S9 a=3 b=1677731008]
+ ret=24
+[S9 a=3 b=1677731032]
+ ret=0
+[S14 a=3 b=1961236]
+ ret=1961236
+[S9 a=3 b=1678474610]
+ ret=46
+[S9 a=3 b=1678474656]
+ ret=0
+[S14 a=3 b=1961286]
+ ret=1961286
+[S9 a=3 b=1678482592]
+ ret=32
+[S9 a=3 b=1678482624]
+ ret=0
+[S37 a=0 b=8192]
+ ret=1678540800
+[S38 a=1678536704 b=4096]
+ ret=0
+[S14 a=3 b=2004506]
+ ret=2004506
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> fputs.lo/
+ ret=16
+[S14 a=3 b=2004566]
+ ret=2004566
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678548992
+[S14 a=3 b=2005118]
+ ret=2005118
+[S9 a=3 b=1678549008]
+ ret=768
+[S9 a=3 b=1678549776]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678553088
+[S14 a=3 b=2005006]
+ ret=2005006
+[S9 a=3 b=1678553136]
+ ret=105
+[S9 a=3 b=1678553241]
+ ret=0
+[S14 a=3 b=2004766]
+ ret=2004766
+[S9 a=3 b=1678448976]
+ ret=144
+[S9 a=3 b=1678449120]
+ ret=0
+[S14 a=3 b=2004910]
+ ret=2004910
+[S9 a=3 b=1677731104]
+ ret=44
+[S9 a=3 b=1677731148]
+ ret=0
+[S14 a=3 b=2004630]
+ ret=2004630
+[S9 a=3 b=1678553632]
+ ret=57
+[S9 a=3 b=1678553689]
+ ret=0
+[S14 a=3 b=2004958]
+ ret=2004958
+[S9 a=3 b=1678553712]
+ ret=48
+[S9 a=3 b=1678553760]
+ ret=0
+[S14 a=3 b=2004687]
+ ret=2004687
+[S9 a=3 b=1678474656]
+ ret=46
+[S9 a=3 b=1678474702]
+ ret=0
+[S14 a=3 b=2004734]
+ ret=2004734
+[S9 a=3 b=1678526400]
+ ret=32
+[S9 a=3 b=1678526432]
+ ret=0
+[S38 a=1678548992 b=4096]
+ ret=0
+[S14 a=3 b=2026806]
+ ret=2026806
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> fwrite.lo/
+ ret=17
+[S14 a=3 b=2026866]
+ ret=2026866
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S14 a=3 b=2027922]
+ ret=2027922
+[S9 a=3 b=1678535648]
+ ret=896
+[S9 a=3 b=1678536544]
+ ret=0
+[S14 a=3 b=2027794]
+ ret=2027794
+[S9 a=3 b=1678533792]
+ ret=127
+[S9 a=3 b=1678533919]
+ ret=0
+[S14 a=3 b=2027346]
+ ret=2027346
+[S9 a=3 b=1678446304]
+ ret=216
+[S9 a=3 b=1678446520]
+ ret=0
+[S14 a=3 b=2027562]
+ ret=2027562
+[S9 a=3 b=1677733776]
+ ret=84
+[S9 a=3 b=1677733860]
+ ret=0
+[S14 a=3 b=2026930]
+ ret=2026930
+[S9 a=3 b=1678351024]
+ ret=190
+[S9 a=3 b=1678351214]
+ ret=0
+[S14 a=3 b=2027650]
+ ret=2027650
+[S9 a=3 b=1678553792]
+ ret=48
+[S9 a=3 b=1678553840]
+ ret=0
+[S14 a=3 b=2027120]
+ ret=2027120
+[S9 a=3 b=1678446656]
+ ret=144
+[S9 a=3 b=1678446800]
+ ret=0
+[S14 a=3 b=2027698]
+ ret=2027698
+[S9 a=3 b=1678533936]
+ ret=96
+[S9 a=3 b=1678534032]
+ ret=0
+[S14 a=3 b=2027264]
+ ret=2027264
+[S9 a=3 b=1678474702]
+ ret=46
+[S9 a=3 b=1678474748]
+ ret=0
+[S14 a=3 b=2027314]
+ ret=2027314
+[S9 a=3 b=1678526432]
+ ret=32
+[S9 a=3 b=1678526464]
+ ret=0
+[S14 a=3 b=2244886]
+ ret=2244886
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> strlen.lo/
+ ret=17
+[S14 a=3 b=2244946]
+ ret=2244946
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678557184
+[S14 a=3 b=2245362]
+ ret=2245362
+[S9 a=3 b=1678557200]
+ ret=704
+[S9 a=3 b=1678557904]
+ ret=0
+[S14 a=3 b=2245259]
+ ret=2245259
+[S9 a=3 b=1678554128]
+ ret=101
+[S9 a=3 b=1678554229]
+ ret=0
+[S14 a=3 b=2245170]
+ ret=2245170
+[S9 a=3 b=1678553872]
+ ret=72
+[S9 a=3 b=1678553944]
+ ret=0
+[S14 a=3 b=2245242]
+ ret=2245242
+[S9 a=3 b=1677724016]
+ ret=17
+[S9 a=3 b=1677724033]
+ ret=0
+[S14 a=3 b=2245010]
+ ret=2245010
+[S9 a=3 b=1678534080]
+ ret=81
+[S9 a=3 b=1678534161]
+ ret=0
+[S14 a=3 b=2245091]
+ ret=2245091
+[S9 a=3 b=1678474748]
+ ret=46
+[S9 a=3 b=1678474794]
+ ret=0
+[S14 a=3 b=2245138]
+ ret=2245138
+[S9 a=3 b=1678526464]
+ ret=32
+[S9 a=3 b=1678526496]
+ ret=0
+[S38 a=1678557184 b=4096]
+ ret=0
+[S14 a=3 b=2305458]
+ ret=2305458
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> memcpy.lo/
+ ret=17
+[S14 a=3 b=2305518]
+ ret=2305518
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S14 a=3 b=2305798]
+ ret=2305798
+[S9 a=3 b=1678482896]
+ ret=512
+[S9 a=3 b=1678483408]
+ ret=0
+[S14 a=3 b=2305731]
+ ret=2305731
+[S9 a=3 b=1678554624]
+ ret=60
+[S9 a=3 b=1678554684]
+ ret=0
+[S14 a=3 b=2305638]
+ ret=2305638
+[S9 a=3 b=1678553952]
+ ret=72
+[S9 a=3 b=1678554024]
+ ret=0
+[S14 a=3 b=2305710]
+ ret=2305710
+[S9 a=3 b=1677724016]
+ ret=21
+[S9 a=3 b=1677724037]
+ ret=0
+[S14 a=3 b=2305582]
+ ret=2305582
+[S9 a=3 b=1678534279]
+ ret=50
+[S9 a=3 b=1678534329]
+ ret=0
+[S14 a=3 b=2350882]
+ ret=2350882
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> default_attr.lo/
+ ret=23
+[S14 a=3 b=2350942]
+ ret=2350942
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678561280
+[S14 a=3 b=2351390]
+ ret=2351390
+[S9 a=3 b=1678561312]
+ ret=768
+[S9 a=3 b=1678562080]
+ ret=0
+[S14 a=3 b=2351246]
+ ret=2351246
+[S9 a=3 b=1678534368]
+ ret=140
+[S9 a=3 b=1678534508]
+ ret=0
+[S14 a=3 b=2351094]
+ ret=2351094
+[S9 a=3 b=1678553136]
+ ret=96
+[S9 a=3 b=1678553232]
+ ret=0
+[S14 a=3 b=2351190]
+ ret=2351190
+[S9 a=3 b=1678554128]
+ ret=56
+[S9 a=3 b=1678554184]
+ ret=0
+[S14 a=3 b=2351006]
+ ret=2351006
+[S9 a=3 b=1677724768]
+ ret=4
+[S9 a=3 b=1677724772]
+ ret=0
+[S14 a=3 b=2351010]
+ ret=2351010
+[S9 a=3 b=1677724784]
+ ret=4
+[S9 a=3 b=1677724788]
+ ret=0
+[S14 a=3 b=2351014]
+ ret=2351014
+[S9 a=3 b=1678474794]
+ ret=46
+[S9 a=3 b=1678474840]
+ ret=0
+[S14 a=3 b=2351062]
+ ret=2351062
+[S9 a=3 b=1678526496]
+ ret=32
+[S9 a=3 b=1678526528]
+ ret=0
+[S38 a=1678561280 b=4096]
+ ret=0
+[S14 a=3 b=2533130]
+ ret=2533130
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> /4475
+ ret=12
+[S14 a=3 b=2533190]
+ ret=2533190
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S14 a=3 b=2533398]
+ ret=2533398
+[S9 a=3 b=1678443952]
+ ret=512
+[S9 a=3 b=1678444464]
+ ret=0
+[S14 a=3 b=2533337]
+ ret=2533337
+[S9 a=3 b=1678554624]
+ ret=60
+[S9 a=3 b=1678554684]
+ ret=0
+[S14 a=3 b=2533270]
+ ret=2533270
+[S9 a=3 b=1678554688]
+ ret=48
+[S9 a=3 b=1678554736]
+ ret=0
+[S14 a=3 b=2533318]
+ ret=2533318
+[S9 a=3 b=1677724016]
+ ret=19
+[S9 a=3 b=1677724035]
+ ret=0
+[S14 a=3 b=2533254]
+ ret=2533254
+[S9 a=3 b=1678534329]
+ ret=16
+[S9 a=3 b=1678534345]
+ ret=0
+[S14 a=3 b=2670686]
+ ret=2670686
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> lseek.lo/
+ ret=16
+[S14 a=3 b=2670746]
+ ret=2670746
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678565376
+[S14 a=3 b=2671202]
+ ret=2671202
+[S9 a=3 b=1678565392]
+ ret=768
+[S9 a=3 b=1678566160]
+ ret=0
+[S14 a=3 b=2671090]
+ ret=2671090
+[S9 a=3 b=1678553136]
+ ret=107
+[S9 a=3 b=1678553243]
+ ret=0
+[S14 a=3 b=2670914]
+ ret=2670914
+[S9 a=3 b=1678490608]
+ ret=120
+[S9 a=3 b=1678490728]
+ ret=0
+[S14 a=3 b=2671034]
+ ret=2671034
+[S9 a=3 b=1677724576]
+ ret=31
+[S9 a=3 b=1677724607]
+ ret=0
+[S14 a=3 b=2670810]
+ ret=2670810
+[S9 a=3 b=1677731104]
+ ret=25
+[S9 a=3 b=1677731129]
+ ret=0
+[S14 a=3 b=2671066]
+ ret=2671066
+[S9 a=3 b=1677731152]
+ ret=24
+[S9 a=3 b=1677731176]
+ ret=0
+[S14 a=3 b=2670835]
+ ret=2670835
+[S9 a=3 b=1678474840]
+ ret=46
+[S9 a=3 b=1678474886]
+ ret=0
+[S14 a=3 b=2670882]
+ ret=2670882
+[S9 a=3 b=1678526528]
+ ret=32
+[S9 a=3 b=1678526560]
+ ret=0
+[S38 a=1678565376 b=4096]
+ ret=0
+[S14 a=3 b=402742]
+ ret=402742
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> syscall_ret.lo/
+ ret=22
+[S14 a=3 b=402802]
+ ret=402802
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678569472
+[S14 a=3 b=403290]
+ ret=403290
+[S9 a=3 b=1678569504]
+ ret=768
+[S9 a=3 b=1678570272]
+ ret=0
+[S14 a=3 b=403170]
+ ret=403170
+[S9 a=3 b=1678535664]
+ ret=113
+[S9 a=3 b=1678535777]
+ ret=0
+[S14 a=3 b=403002]
+ ret=403002
+[S9 a=3 b=1678554128]
+ ret=96
+[S9 a=3 b=1678554224]
+ ret=0
+[S14 a=3 b=403098]
+ ret=403098
+[S9 a=3 b=1678554624]
+ ret=47
+[S9 a=3 b=1678554671]
+ ret=0
+[S14 a=3 b=402866]
+ ret=402866
+[S9 a=3 b=1678554032]
+ ret=52
+[S9 a=3 b=1678554084]
+ ret=0
+[S14 a=3 b=403146]
+ ret=403146
+[S9 a=3 b=1677724576]
+ ret=24
+[S9 a=3 b=1677724600]
+ ret=0
+[S14 a=3 b=402918]
+ ret=402918
+[S9 a=3 b=1678474886]
+ ret=46
+[S9 a=3 b=1678474932]
+ ret=0
+[S14 a=3 b=402970]
+ ret=402970
+[S9 a=3 b=1678526560]
+ ret=32
+[S9 a=3 b=1678526592]
+ ret=0
+[S38 a=1678569472 b=4096]
+ ret=0
+[S14 a=3 b=1951794]
+ ret=1951794
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> __stdio_exit.lo/
+ ret=23
+[S14 a=3 b=1951854]
+ ret=1951854
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S14 a=3 b=1952942]
+ ret=1952942
+[S9 a=3 b=1678490624]
+ ret=960
+[S9 a=3 b=1678491584]
+ ret=0
+[S14 a=3 b=1952790]
+ ret=1952790
+[S9 a=3 b=1678448976]
+ ret=150
+[S9 a=3 b=1678449126]
+ ret=0
+[S14 a=3 b=1952150]
+ ret=1952150
+[S9 a=3 b=1678532656]
+ ret=288
+[S9 a=3 b=1678532944]
+ ret=0
+[S14 a=3 b=1952438]
+ ret=1952438
+[S9 a=3 b=1678533792]
+ ret=134
+[S9 a=3 b=1678533926]
+ ret=0
+[S37 a=0 b=8192]
+ ret=1678573568
+[S14 a=3 b=1951918]
+ ret=1951918
+[S9 a=3 b=1678534368]
+ ret=80
+[S9 a=3 b=1678534448]
+ ret=0
+[S14 a=3 b=1952574]
+ ret=1952574
+[S9 a=3 b=1678553136]
+ ret=24
+[S9 a=3 b=1678553160]
+ ret=0
+[S14 a=3 b=1951998]
+ ret=1951998
+[S9 a=3 b=1678535664]
+ ret=69
+[S9 a=3 b=1678535733]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678581760
+[S14 a=3 b=1952598]
+ ret=1952598
+[S9 a=3 b=1678532976]
+ ret=192
+[S9 a=3 b=1678533168]
+ ret=0
+[S14 a=3 b=1952070]
+ ret=1952070
+[S9 a=3 b=1678544596]
+ ret=46
+[S9 a=3 b=1678544642]
+ ret=0
+[S14 a=3 b=1952118]
+ ret=1952118
+[S9 a=3 b=1678526592]
+ ret=32
+[S9 a=3 b=1678526624]
+ ret=0
+[S14 a=3 b=1956630]
+ ret=1956630
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> /2012
+ ret=12
+[S14 a=3 b=1956690]
+ ret=1956690
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678585856
+[S14 a=3 b=1957370]
+ ret=1957370
+[S9 a=3 b=1678585872]
+ ret=768
+[S9 a=3 b=1678586640]
+ ret=0
+[S14 a=3 b=1957250]
+ ret=1957250
+[S9 a=3 b=1678582800]
+ ret=113
+[S9 a=3 b=1678582913]
+ ret=0
+[S14 a=3 b=1957082]
+ ret=1957082
+[S9 a=3 b=1678554624]
+ ret=96
+[S9 a=3 b=1678554720]
+ ret=0
+[S14 a=3 b=1957178]
+ ret=1957178
+[S9 a=3 b=1678554128]
+ ret=45
+[S9 a=3 b=1678554173]
+ ret=0
+[S14 a=3 b=1956754]
+ ret=1956754
+[S9 a=3 b=1678532672]
+ ret=247
+[S9 a=3 b=1678532919]
+ ret=0
+[S14 a=3 b=1957226]
+ ret=1957226
+[S9 a=3 b=1678553184]
+ ret=24
+[S9 a=3 b=1678553208]
+ ret=0
+[S14 a=3 b=1957001]
+ ret=1957001
+[S9 a=3 b=1678544642]
+ ret=46
+[S9 a=3 b=1678544688]
+ ret=0
+[S14 a=3 b=1957050]
+ ret=1957050
+[S9 a=3 b=1678526624]
+ ret=32
+[S9 a=3 b=1678526656]
+ ret=0
+[S38 a=1678585856 b=4096]
+ ret=0
+[S14 a=3 b=2046342]
+ ret=2046342
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> ofl.lo/
+ ret=14
+[S14 a=3 b=2046402]
+ ret=2046402
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S14 a=3 b=2047298]
+ ret=2047298
+[S9 a=3 b=1678471248]
+ ret=1152
+[S9 a=3 b=1678472400]
+ ret=0
+[S14 a=3 b=2047090]
+ ret=2047090
+[S9 a=3 b=1678446320]
+ ret=206
+[S9 a=3 b=1678446526]
+ ret=0
+[S14 a=3 b=2046602]
+ ret=2046602
+[S9 a=3 b=1678533296]
+ ret=264
+[S9 a=3 b=1678533560]
+ ret=0
+[S14 a=3 b=2046866]
+ ret=2046866
+[S9 a=3 b=1678553872]
+ ret=76
+[S9 a=3 b=1678553948]
+ ret=0
+[S14 a=3 b=2046466]
+ ret=2046466
+[S9 a=3 b=1678553232]
+ ret=32
+[S9 a=3 b=1678553264]
+ ret=0
+[S14 a=3 b=2046946]
+ ret=2046946
+[S9 a=3 b=1678535808]
+ ret=72
+[S9 a=3 b=1678535880]
+ ret=0
+[S14 a=3 b=2046498]
+ ret=2046498
+[S9 a=3 b=1677724016]
+ ret=16
+[S9 a=3 b=1677724032]
+ ret=0
+[S14 a=3 b=2047018]
+ ret=2047018
+[S9 a=3 b=1678553952]
+ ret=48
+[S9 a=3 b=1678554000]
+ ret=0
+[S14 a=3 b=2046514]
+ ret=2046514
+[S9 a=3 b=1677724816]
+ ret=8
+[S9 a=3 b=1677724824]
+ ret=0
+[S14 a=3 b=2047066]
+ ret=2047066
+[S9 a=3 b=1678553280]
+ ret=24
+[S9 a=3 b=1678553304]
+ ret=0
+[S14 a=3 b=2046522]
+ ret=2046522
+[S9 a=3 b=1678544688]
+ ret=46
+[S9 a=3 b=1678544734]
+ ret=0
+[S14 a=3 b=2046570]
+ ret=2046570
+[S9 a=3 b=1678526656]
+ ret=32
+[S9 a=3 b=1678526688]
+ ret=0
+[S14 a=3 b=2334594]
+ ret=2334594
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> __lock.lo/
+ ret=17
+[S14 a=3 b=2334654]
+ ret=2334654
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S14 a=3 b=2335398]
+ ret=2335398
+[S9 a=3 b=1678584848]
+ ret=832
+[S9 a=3 b=1678585680]
+ ret=0
+[S14 a=3 b=2335270]
+ ret=2335270
+[S9 a=3 b=1678490608]
+ ret=121
+[S9 a=3 b=1678490729]
+ ret=0
+[S14 a=3 b=2335062]
+ ret=2335062
+[S9 a=3 b=1678490736]
+ ret=120
+[S9 a=3 b=1678490856]
+ ret=0
+[S14 a=3 b=2335182]
+ ret=2335182
+[S9 a=3 b=1678553376]
+ ret=33
+[S9 a=3 b=1678553409]
+ ret=0
+[S14 a=3 b=2334718]
+ ret=2334718
+[S9 a=3 b=1678582816]
+ ret=198
+[S9 a=3 b=1678583014]
+ ret=0
+[S14 a=3 b=2335222]
+ ret=2335222
+[S9 a=3 b=1678553872]
+ ret=48
+[S9 a=3 b=1678553920]
+ ret=0
+[S14 a=3 b=2334916]
+ ret=2334916
+[S9 a=3 b=1678554624]
+ ret=64
+[S9 a=3 b=1678554688]
+ ret=0
+[S14 a=3 b=2334980]
+ ret=2334980
+[S9 a=3 b=1678544734]
+ ret=46
+[S9 a=3 b=1678544780]
+ ret=0
+[S14 a=3 b=2335030]
+ ret=2335030
+[S9 a=3 b=1678526688]
+ ret=32
+[S9 a=3 b=1678526720]
+ ret=0
+[S14 a=3 b=343966]
+ ret=343966
+[S9 a=3 b=1879044624]
+ ret=60
+[S9 a=3 b=1879044684]
+ ret=0
+[S112 a=1 b=1879043552]
+   -> /173
+ ret=11
+[S14 a=3 b=344026]
+ ret=344026
+[S9 a=3 b=1879044416]
+ ret=64
+[S9 a=3 b=1879044480]
+ ret=0
+[S37 a=0 b=4096]
+ ret=1678589952
+[S14 a=3 b=344434]
+ ret=344434
+[S9 a=3 b=1678589984]
+ ret=704
+[S9 a=3 b=1678590688]
+ ret=0
+[S14 a=3 b=344320]
+ ret=344320
+[S9 a=3 b=1678490608]
+ ret=111
+[S9 a=3 b=1678490719]
+ ret=0
+[S14 a=3 b=344186]
+ ret=344186
+[S9 a=3 b=1678554128]
+ ret=96
+[S9 a=3 b=1678554224]
+ ret=0
+[S14 a=3 b=344282]
+ ret=344282
+[S9 a=3 b=1678553424]
+ ret=38
+[S9 a=3 b=1678553462]
+ ret=0
+[S14 a=3 b=344090]
+ ret=344090
+[S9 a=3 b=1678553472]
+ ret=18
+[S9 a=3 b=1678553490]
+ ret=0
+[S14 a=3 b=344108]
+ ret=344108
+[S9 a=3 b=1678544780]
+ ret=46
+[S9 a=3 b=1678544826]
+ ret=0
+[S14 a=3 b=344154]
+ ret=344154
+[S9 a=3 b=1678526720]
+ ret=32
+[S9 a=3 b=1678526752]
+ ret=0
+[S38 a=1678589952 b=4096]
+ ret=0
+[S38 a=1678409728 b=32768]
+ ret=0
+[S11 a=3 b=0]
+ ret=0
+[S8 a=1879045200 b=32768]
+ ret=3
+[S112 a=1 b=1879044000]
+-> /usr/lib/tcc/libtcc1.a
+ ret=26
+[S9 a=3 b=1879045040]
+ ret=64
+[S9 a=3 b=1879045104]
+ ret=0
+[S14 a=3 b=0]
+ ret=0
+[S14 a=3 b=8]
+ ret=8
+[S9 a=3 b=1879044832]
+ ret=60
+[S9 a=3 b=1879044892]
+ ret=0
+[S9 a=3 b=1678546272]
+ ret=2504
+[S9 a=3 b=1678548776]
+ ret=0
+[S11 a=3 b=0]
+ ret=0
+[S8 a=1879045216 b=32768]
+ ret=3
+[S112 a=1 b=1879044016]
+-> /usr/lib/x86_64-linux-gnu/crtn.o
+ ret=36
+[S9 a=3 b=1879045056]
+ ret=64
+[S9 a=3 b=1879045120]
+ ret=0
+[S14 a=3 b=0]
+ ret=0
+[S14 a=3 b=0]
+ ret=0
+[S9 a=3 b=1879044912]
+ ret=64
+[S9 a=3 b=1879044976]
+ ret=0
+[S14 a=3 b=128]
+ ret=128
+[S9 a=3 b=1677727792]
+ ret=512
+[S9 a=3 b=1677728304]
+ ret=0
+[S14 a=3 b=68]
+ ret=68
+[S9 a=3 b=1678554128]
+ ret=56
+[S9 a=3 b=1678554184]
+ ret=0
+[S14 a=3 b=64]
+ ret=64
+[S9 a=3 b=1677724945]
+ ret=2
+[S9 a=3 b=1677724947]
+ ret=0
+[S14 a=3 b=66]
+ ret=66
+[S9 a=3 b=1677724961]
+ ret=2
+[S9 a=3 b=1677724963]
+ ret=0
+[S11 a=3 b=0]
+ ret=0
+[S27 a=1677723760 b=1677723760]
+ ret=-1
+[S8 a=1677723760 b=33345]
+ ret=3
+[S36 a=3 b=21523]
+ ret=0
+[S112 a=1 b=1879045232]
+<- /bin/hello_tcc
+ ret=18
+[S37 a=0 b=4096]
+ ret=1678594048
+[S38 a=1678594048 b=4096]
+ ret=0
+[S112 a=3 b=1879045840]
+ ret=1088
+[S112 a=3 b=1879045840]
+ ret=1088
+[S112 a=3 b=1879045840]
+ ret=1088
+[S112 a=3 b=1879045840]
+ ret=1088
+[S112 a=3 b=1879045840]
+ ret=1376
+[S112 a=3 b=1879045792]
+ ret=404
+[S112 a=3 b=1879045792]
+ ret=595
+[S112 a=3 b=1879045840]
+ ret=1122
+[S112 a=3 b=1879045792]
+ ret=428
+[S112 a=3 b=1879045792]
+ ret=376
+[S112 a=3 b=1879045792]
+ ret=462
+[S112 a=3 b=1879045792]
+ ret=662
+[S112 a=3 b=1879045840]
+ ret=1303
+[S11 a=3 b=0]
+ ret=0
+[S38 a=1678524416 b=4096]
+ ret=0
+[S38 a=1678471168 b=4096]
+ ret=0
+[S38 a=1678553088 b=4096]
+ ret=0
+[S38 a=1678540800 b=8192]
+ ret=0
+[S38 a=1677725696 b=4096]
+ ret=0
+[S38 a=1678348288 b=4096]
+ ret=0
+[S38 a=1678479360 b=4096]
+ ret=0
+[S38 a=1678487552 b=4096]
+ ret=0
+[S38 a=1678446592 b=4096]
+ ret=0
+[S38 a=1678532608 b=4096]
+ ret=0
+[S38 a=1678581760 b=4096]
+ ret=0
+[S38 a=1678573568 b=8192]
+ ret=0
+[S38 a=1677729792 b=4096]
+ ret=0
+[S38 a=1678442496 b=4096]
+ ret=0
+[S38 a=1678503936 b=16384]
+ ret=0
+[S38 a=1677721600 b=4096]
+ ret=0
+[S228 a=0 b=0]
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/usr/bin/tcc rc=100
+[SELFTEST] cmd returned 100
+[DESKOWN] owner slot=0x0 (dirty+zorder+focus armed)
+[WM] create owner-probe 320x200
+[DESKOWN] zorder/focus selftest PASS pass=0x3 reject=0x0 create_probe=0x1 fail_code=0x0
+[DESKOWN] selftest PASS pass=00000003 reject=00000000 create_probe=00000001 fail_code=00000000
+[USB64] No UHCI controller found
+[EHCI64] No EHCI controller found
+[XHCI] Controller not found
+[WALLPAPER] layout loaded=Fill
+[DISPLAY] runtime modes available: 1600x1200 1280x1024 1152x864 1024x768
+[DISP] list cw=00000400 ch=00000300 live=00000001 m0=00000640x000004B0 m1=00000500x00000400
+[Hepu Desktop] config: 3 sections, background=0xf0ebe0
+[SCALE] edid dpi=00000064 -> 00000064%
+[DISPLAY] auto scale=100% (screen 1024x768)
+[SCALE] pct=00000064 bar_h=00000020 island=00000078 accent=00C9A96E theme=00000000
+[NOTIFY] Welcome to Hepu OS: Hepu Desktop loaded
+[SB22] tlb shootdowns=0x17B0
+[WM] create Settings 600x560
+[WM] layout Settings min=480x440
+[BAT] smbios=0x1 chassis=0x2 form=other
+[BAT] acpi=0x1 fadt=0x1 dsdt=0x1 ssdt=0x0 battery=absent
+[BAT] state=absent form_factor=other acpi_battery=absent reason=no-acpi-battery
+[AML] tables=0x1 nodes=0x0 degraded=0x0
+[BAT] aml: PNP0C0A device not found in namespace
+[TTF64] Terminal font loaded: 0x3FBD glyphs, 0xE tables
+[FONT64] full OpenMono Nerd loaded from /fonts (0x329A88 bytes)
+[Hepu Desktop] booting to lock screen
+[Hepu Desktop] Initialized (1024x768)
+[DESKTOP64] Hepu Desktop started via desk_registry
+[DESKTOP64] Desktop running with mouse support
+[SERVICES] gui active healthy
+[DHCP64] Sending Discover...
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[SERVICES] start late boot service ...
+[SERVICES] start: residentd
+[PROC64] Created process: residentd (pid=4, prio=2)
+[RESIDENT] spawn pid=0x4 cpu=0x1
+[RESIDENT] launching user ELF on AP
+[USER64] exec: /bin/resident.elf
+[USER64] exec: read 11408 bytes
+[USER64] exec: entry=0x0000000040001230
+[ELF64] Loading ELF64: entry=0x40001230, phdr=0x2
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1837, memsz=0x195C
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/resident.elf (PID=100, entry=0x0000000040001230)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/resident.elf (CR3=0x0000000002D09000)
+[RESIDENT] start
+[SERVICES] started: residentd (healthy)
+[SERVICES] late boot services started: 1
+[BOOT] desktop_frame1
+[GEOM] pct=100 screen=1024x768 logical=1024x768 | sidebar x=10 y=50 w=280 h=500 | cc x=654 y=48 w=360 h=390 | gap_x=364
+[GEOM] theme accent=0xc9a96e panel_bg=0xe8dfd0 panel_fg=0x5c4a32 tab=0
+[GEOM] sidebar clamped: w=280 h=500 right=290 bottom=550 (caps 409/702)
+[PNG64] read n=8022 sig=137,80,78,71
+[RESIDENT] data link ready
+[RESIDENT] ipc mailbox ready pid=100
+[PNG64] decoded 128x128 px0=6,6,4,0
+[PNG64] wallpaper 0 ok read=29667 512x288
+[CURSOR] load arrow=0 link=0 text=0 move=0 resize=0/0/0 wait=0 no=0 want=24 ready=1 nominal=24 hot=(1,0)
+[CURSOR] kind=1 at 512,384
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003A49000)
+[LOGD] consumed=16 wrote=/var/log/hepu/20261216.log bytes=1352 last_seq=16 read=0 recover=0 remote=0/0
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[MEMPRESS] level=0x0 free=0x3C596000
+[P0] island t=8
+[P0] island t=16
+[P0] island t=24
+[P0] island t=32
+[P0] island t=40
+[P0] island t=48
+[P0] island t=56
+[P0] island t=64
+[P0] island t=72
+[P0] island t=80
+[P0] island t=88
+[RESIDENT] tick 2
+[P0] island t=96
+[P0] island t=100
+[RESIDENT] tick 4
+[P0] island t=92
+[P0] island t=84
+[P0] island t=76
+[P0] island t=68
+[P0] island t=60
+[P0] island t=52
+[P0] island t=44
+[P0] island t=36
+[P0] island t=28
+[P0] island t=20
+[P0] island t=12
+[P0] island t=4
+[P0] island t=0
+[RESIDENT] tick 6
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003A49000)
+[LOGD] consumed=6 wrote=/var/log/hepu/20261216.log bytes=1867 last_seq=22 read=16 recover=0 remote=0/0
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 8
+[RESIDENT] tick 10
+[RESIDENT] tick 12
+[PERF] intervalK=00019D83 renderK=0001949B presentK=00009A94 ratio=00000061 p99K=0001DCDA maxK=00057B42
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003A49000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 14
+[RESIDENT] tick 16
+[RESIDENT] tick 18
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003A49000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 20
+[RESIDENT] tick 22
+[RESIDENT] tick 24
+[PERF] intervalK=000199F9 renderK=0001924D presentK=00009EEA ratio=00000062 p99K=00048F1B maxK=000756FB
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003A49000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 26
+[RESIDENT] tick 28
+[RESIDENT] tick 30
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003A49000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 32
+[RESIDENT] tick 34
+[RESIDENT] tick 36
+[PERF] intervalK=0001934F renderK=00018B4E presentK=00009D19 ratio=00000062 p99K=0001CCBD maxK=00041291
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003A49000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 38
+[RESIDENT] tick 40
+[RESIDENT] tick 42
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003A49000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 44
+[RESIDENT] tick 46
+[PERF] intervalK=00018F13 renderK=00018767 presentK=00009B64 ratio=00000062 p99K=0001FBAF maxK=00041C40
+[RESIDENT] tick 48
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003A49000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 50
+[RESIDENT] tick 52
