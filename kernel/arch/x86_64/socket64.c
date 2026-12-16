@@ -20,7 +20,7 @@ extern void *memcpy(void *dst, const void *src, size_t n);
 extern void *memset(void *dst, int c, size_t n);
 
 #define SOCK64_MAX       32
-#define SOCK64_BUF_SIZE  4096
+#define SOCK64_BUF_SIZE  524288
 #define AF_INET_        2
 #define AF_UNIX_        1
 #define SOCK_STREAM_    1
@@ -54,6 +54,7 @@ typedef struct socket64 {
     int accepted;
     int rx_closed;
     int tx_closed;
+    int nonblock;
 } socket64_t;
 
 static socket64_t g_socks[SOCK64_MAX];
@@ -92,8 +93,7 @@ static socket64_t *alloc_sock(int domain, int type, int protocol)
     for (int i = 0; i < SOCK64_MAX; i++) {
         if (g_socks[i].used) continue;
         memset(&g_socks[i], 0, sizeof(g_socks[i]));
-        g_socks[i].rx = (uint8_t *)kmalloc(SOCK64_BUF_SIZE);
-        if (!g_socks[i].rx) return NULL;
+        /* 接收环按需分配（见 send）：监听/未收发 socket 不占 512KB。 */
         g_socks[i].used = 1;
         g_socks[i].fd = g_next_fd++;
         g_socks[i].domain = domain;
@@ -108,7 +108,11 @@ static socket64_t *alloc_sock(int domain, int type, int protocol)
 static void free_sock(socket64_t *s)
 {
     if (!s) return;
-    if (s->peer && s->peer->peer == s) s->peer->peer = NULL;
+    if (s->peer && s->peer->peer == s) {
+        s->peer->peer = NULL;
+        /* 对端关闭：让还活着的一端看到 EOF/HUP，而不是在 poll 里永久睡死。 */
+        s->peer->rx_closed = 1;
+    }
     if (s->rx) kfree(s->rx);
     memset(s, 0, sizeof(*s));
 }
@@ -280,6 +284,10 @@ int socket64_send(int fd, const void *buf, int len, int flags)
     if (!s->peer) return SOCK64_ENOTCONN;
     socket64_t *peer = s->peer;
     if (peer->rx_closed) return SOCK64_EBADF;
+    if (!peer->rx) {
+        peer->rx = (uint8_t *)kmalloc(SOCK64_BUF_SIZE);
+        if (!peer->rx) return SOCK64_EAGAIN;
+    }
     if (peer->rx_len >= SOCK64_BUF_SIZE) return SOCK64_EAGAIN;
     uint32_t space = SOCK64_BUF_SIZE - peer->rx_len;
     uint32_t copy = (uint32_t)len < space ? (uint32_t)len : space;
@@ -300,6 +308,10 @@ int socket64_send_kbuf(int fd, const void *buf, int len)
     if (!s->peer) return SOCK64_ENOTCONN;
     socket64_t *peer = s->peer;
     if (peer->rx_closed) return SOCK64_EBADF;
+    if (!peer->rx) {
+        peer->rx = (uint8_t *)kmalloc(SOCK64_BUF_SIZE);
+        if (!peer->rx) return SOCK64_EAGAIN;
+    }
     if (peer->rx_len >= SOCK64_BUF_SIZE) return SOCK64_EAGAIN;
     uint32_t space = SOCK64_BUF_SIZE - peer->rx_len;
     uint32_t copy = (uint32_t)len < space ? (uint32_t)len : space;
@@ -308,19 +320,26 @@ int socket64_send_kbuf(int fd, const void *buf, int len)
     return (int)copy;
 }
 
-int socket64_recv(int fd, void *buf, int len, int flags)
+static int socket64_recv_impl(int fd, void *buf, int len, int flags, int force_block)
 {
-    (void)flags;
     socket64_t *s = find_sock(fd);
     if (!s) return SOCK64_EBADF;
     if (len <= 0) return 0;
-    if (s->rx_pos >= s->rx_len) {
+    for (;;) {
+        if (s->rx_pos < s->rx_len) break;
         s->rx_len = 0;
         s->rx_pos = 0;
-        /* 没有数据时不能返回 0：Linux 里 0 是 EOF，libxcb 会当场判定对端
-         * 关闭并销毁连接。对端还活着时返回 -EAGAIN，让调用方等 poll/重试。 */
-        if (s->rx_closed || !s->peer) return 0;
-        return SOCK64_EAGAIN;
+        /* 没有数据时不能返回 0：Linux 里 0 是 EOF。对端已关闭才算 EOF；
+         * 非阻塞 fd 返回 -EAGAIN 让调用方等 poll，阻塞 fd（Xorg 的
+         * 大请求读取）则让出/等待数据，绝不能把 EAGAIN 当断开。 */
+        if (s->rx_closed || !s->peer || s->peer->tx_closed) return 0;
+        if (!force_block && (s->nonblock || (flags & 0x40)))
+            return SOCK64_EAGAIN;
+        extern void process64_yield(void);
+        __asm__ volatile("sti" ::: "memory");
+        process64_yield();
+        s = find_sock(fd);
+        if (!s) return SOCK64_EBADF;
     }
     uint32_t available = s->rx_len - s->rx_pos;
     uint32_t copy = (uint32_t)len < available ? (uint32_t)len : available;
@@ -332,6 +351,19 @@ int socket64_recv(int fd, void *buf, int len, int flags)
         s->rx_pos = 0;
     }
     return (int)copy;
+}
+
+int socket64_recv(int fd, void *buf, int len, int flags)
+{
+    return socket64_recv_impl(fd, buf, len, flags, 0);
+}
+
+/* read(2) on a socket: Xorg 的 Xtrans 用 read 读大请求（XPutImage 258KB），
+ * 即使 fd 设了 O_NONBLOCK，它在请求中途遇到 EAGAIN 会把客户端直接关掉。
+ * read() 必须等数据到齐/EOF；libxcb 的 recvmsg 仍走非阻塞路径。 */
+int socket64_recv_block(int fd, void *buf, int len, int flags)
+{
+    return socket64_recv_impl(fd, buf, len, flags, 1);
 }
 
 int socket64_sendto(int fd, const void *buf, int len, int flags,
@@ -439,6 +471,20 @@ int socket64_is_socket(int fd)
     return find_sock(fd) != NULL;
 }
 
+int socket64_get_nonblock(int fd)
+{
+    socket64_t *s = find_sock(fd);
+    return s ? s->nonblock : 0;
+}
+
+int socket64_set_nonblock(int fd, int nb)
+{
+    socket64_t *s = find_sock(fd);
+    if (!s) return SOCK64_EBADF;
+    s->nonblock = nb ? 1 : 0;
+    return 0;
+}
+
 int socket64_close(int fd)
 {
     socket64_t *s = find_sock(fd);
@@ -466,8 +512,14 @@ int socket64_poll_events(int fd)
     if (s->state == 4) {
         int rev = 0;
         if (s->rx_pos < s->rx_len) rev |= 1;
-        if (s->rx_closed) rev |= 16;
-        else rev |= 4;   /* 环形缓冲未满时视为可写（v1 粗粒度） */
+        if (s->rx_closed || !s->peer || s->peer->tx_closed) rev |= 16;
+        /* 只有对端接收环真的有空间才报可写。以前无条件报 POLLOUT：
+         * glXSwapBuffers 发送大帧时环满，libxcb 每次 poll 都立刻返回可写，
+         * 然后 write 又 EAGAIN，客户端在用户态/系统调用间空转，Xorg 永远
+         * 得不到机会 drain，首帧 swap 卡死（x176）。 */
+        if (!s->tx_closed && s->peer && !s->peer->rx_closed &&
+            s->peer->rx_len < SOCK64_BUF_SIZE)
+            rev |= 4;
         return rev;
     }
     return 0;

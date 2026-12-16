@@ -136,9 +136,13 @@ int copy_from_user(void *kernel_dst, const void *user_src, size_t size)
     uint8_t *dst = (uint8_t*)kernel_dst;
     const uint8_t *src = (const uint8_t*)user_src;
     int ac_prev = hepu_user_access_enter();
-    for (size_t i = 0; i < size; i++) {
-        dst[i] = src[i];
+    size_t i = 0;
+    for (; i + 8 <= size; i += 8) {
+        uint64_t v;
+        __builtin_memcpy(&v, src + i, 8);
+        __builtin_memcpy(dst + i, &v, 8);
     }
+    for (; i < size; i++) dst[i] = src[i];
     hepu_user_access_exit(ac_prev);
 
     return 0;
@@ -176,9 +180,13 @@ int copy_to_user(void *user_dst, const void *kernel_src, size_t size)
     uint8_t *dst = (uint8_t*)user_dst;
     const uint8_t *src = (const uint8_t*)kernel_src;
     int ac_prev = hepu_user_access_enter();
-    for (size_t i = 0; i < size; i++) {
-        dst[i] = src[i];
+    size_t i = 0;
+    for (; i + 8 <= size; i += 8) {
+        uint64_t v;
+        __builtin_memcpy(&v, src + i, 8);
+        __builtin_memcpy(dst + i, &v, 8);
     }
+    for (; i < size; i++) dst[i] = src[i];
     hepu_user_access_exit(ac_prev);
 
     return 0;

@@ -143,6 +143,8 @@ typedef struct {
     int tls_reserved;    /* V0.33: TLS 预留区是否已为本进程映射好 */
     uint64_t mem_pages;       /* P1: 本域已计入的物理页（mmap/brk/模块） */
     uint64_t mem_limit_pages; /* P1: 本域内存配额（页），0=不限制 */
+    uint64_t mmap_heap;       /* M2-08: 每进程低区匿名映射游标（0x64000000 起） */
+    uint64_t mmap_heap_hi;    /* M2-08: 每进程高位补充游标（0x70000000 起） */
     proc_cred_t cred;         /* SEC-04: 本进程凭据（fork 子进程另见快照表） */
     /* P0-4b: 64 位信号状态。信号只对 ELF 用户进程有意义；内核调度器的
      * process_t 是另一张表，不能拿它存用户进程的 handler。 */
@@ -1318,6 +1320,8 @@ int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
     proc->domain_id = parent->domain_id;
     proc->mem_pages = parent->mem_pages;
     proc->mem_limit_pages = parent->mem_limit_pages;
+    proc->mmap_heap = parent->mmap_heap;
+    proc->mmap_heap_hi = parent->mmap_heap_hi;
     proc->cred = parent->cred;
     proc->cred.active = 1;
     for (int s = 0; s < 32; s++) {
@@ -2077,6 +2081,28 @@ static void user_process_mem_init(int slot)
     }
     user_procs[slot].mem_pages = 0;
     user_procs[slot].mem_limit_pages = limit;
+    user_procs[slot].mmap_heap = 0x64000000ULL;
+    user_procs[slot].mmap_heap_hi = 0x70000000ULL;
+}
+
+/* M2-08: mmap 游标按进程隔离。旧实现是 fs_mm_sys.c 里的文件级 static，
+ * 多个进程共享同一条单调推进的游标：Xorg/glxprobe/xkbcomp 的库映射互相
+ * 挤占，fork 子进程还继承父进程的地图，最终把 256MB 高位补充 arena 耗尽，
+ * exec 加载 libc/libXdmcp 时 mmap 失败（x172）。 */
+uint64_t user_process_mmap_heap(int hi)
+{
+    int slot = user_process_current_slot();
+    if (slot < 0 || slot >= MAX_USER_PROCS || !user_procs[slot].active)
+        return hi ? 0x70000000ULL : 0x64000000ULL;
+    return hi ? user_procs[slot].mmap_heap_hi : user_procs[slot].mmap_heap;
+}
+
+void user_process_set_mmap_heap(int hi, uint64_t v)
+{
+    int slot = user_process_current_slot();
+    if (slot < 0 || slot >= MAX_USER_PROCS || !user_procs[slot].active) return;
+    if (hi) user_procs[slot].mmap_heap_hi = v;
+    else user_procs[slot].mmap_heap = v;
 }
 
 /* 记入 pages 页；成功返回 0，超配额或系统水位不足返回 -1（不修改计数）。 */

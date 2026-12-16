@@ -829,8 +829,8 @@ static int64_t sys_read(int fd, char *buf, int count)
 
     /* socket fd：read() 从 loopback 收队列取数据。 */
     { extern int socket64_is_socket(int);
-      extern int socket64_recv(int, void *, int, int);
-      if (socket64_is_socket(fd)) return socket64_recv(fd, buf, count, 0); }
+      extern int socket64_recv_block(int, void *, int, int);
+      if (socket64_is_socket(fd)) return socket64_recv_block(fd, buf, count, 0); }
 
     /* 一次快照：分流判断与语义调用看同一份视图 */
     fs_fd_info_t fi;
@@ -1512,7 +1512,7 @@ static int64_t sys_recvmsg64(int fd, uint64_t msg, int flags) {
         while (remain > 0) {
             int want = remain > 65536 ? 65536 : (int)remain;
             int r = socket64_recv((int)fd, (void *)(uintptr_t)base, want, flags);
-            if (r < 0) { if (total > 0) { total = -1; break; } total = r; break; }
+            if (r < 0) { if (total > 0) break; total = r; break; }
             if (r == 0) break;
             total += r;
             base += (uint32_t)r; remain -= (uint32_t)r;
@@ -2349,6 +2349,23 @@ static int64_t sys_writev(int fd, uint64_t iov, int iovcnt) {
             if ((uint64_t)total + remain > WRITEV_MAX_TOTAL) {
                 remain = WRITEV_MAX_TOTAL - (uint64_t)total;
             }
+            /* socket 路径直接按 iovec 送入内核 ring：以前每 512B 调一次
+             * copy_from_user+send_kbuf，XPutImage 每帧 3MB 要循环 6000+ 次，
+             * 在 QEMU TCG 下 swap 光这一项就吃掉 ~150ms/帧。 */
+            { extern int socket64_is_socket(int);
+              extern int socket64_send(int, const void *, int, int);
+              if (socket64_is_socket(fd)) {
+                if (remain > (uint64_t)(WRITEV_MAX_TOTAL - total))
+                    remain = (uint64_t)(WRITEV_MAX_TOTAL - total);
+                if (remain == 0) return total;
+                int src = socket64_send(fd, (const void *)(uintptr_t)ubase,
+                                        (int)remain, 0);
+                if (src < 0) return total > 0 ? total : src;
+                total += src;
+                if ((uint64_t)src < remain) return total;
+                continue;
+              }
+            }
             uint64_t off = 0;
             while (remain > 0) {
                 uint64_t n = remain;
@@ -2358,15 +2375,6 @@ static int64_t sys_writev(int fd, uint64_t iov, int iovcnt) {
                 }
                 if (fd == 1 || fd == 2) {
                     console_write_user_buf((const char *)kbuf, (uint32_t)n);
-                } else {
-                    /* Xorg/libxcb 用 writev 发 X11 协议包（含 socket）；
-                     * 旧实现静默丢弃非 stdout 数据，X 客户端永远收不到握手回复。 */
-                    extern int socket64_is_socket(int);
-                    extern int socket64_send_kbuf(int, const void *, int);
-                    if (socket64_is_socket(fd)) {
-                        int src = socket64_send_kbuf(fd, kbuf, (int)n);
-                        if (src < 0) return src;
-                    }
                 }
                 off += n;
                 remain -= n;
@@ -2743,9 +2751,16 @@ static int64_t sys_fcntl(int fd, int cmd, int64_t arg) {
      * 连接后会 fcntl(F_GETFL/F_SETFL) 设置 O_NONBLOCK，若这里直接 EBADF，
      * 客户端会当场销毁刚建立好的 X11 连接。 */
     { extern int socket64_is_socket(int);
+      extern int socket64_get_nonblock(int);
+      extern int socket64_set_nonblock(int, int);
       if (socket64_is_socket(fd)) {
-        if (cmd == 1 || cmd == 2 || cmd == 4) return 0;  /* GETFD/SETFD/SETFL */
-        if (cmd == 3) return 2 | 00004000;               /* O_RDWR|O_NONBLOCK */
+        if (cmd == 1 || cmd == 2) return 0;              /* GETFD/SETFD */
+        if (cmd == 3) return 2 | (socket64_get_nonblock(fd) ? 00004000 : 0);
+        if (cmd == 4) {                                  /* F_SETFL */
+            /* Xorg 用 F_SETFL 清/设 O_NONBLOCK；libxcb 设 O_NONBLOCK。
+             * 其他 status 位（如 O_RDWR=2）忽略，只维护 nonblock 语义。 */
+            return socket64_set_nonblock(fd, (arg & 00004000) ? 1 : 0);
+        }
         return HEPU_EINVAL;
       } }
     if (fd < 0 || fd >= MAX_FILES) return HEPU_EBADF;

@@ -2,7 +2,7 @@
 title: 当前未关闭问题清单
 status: active
 sys_version: 0.69.1
-updated: 2026-12-15
+updated: 2026-12-16
 owner: status
 source_of_truth: kernel/arch/x86_64/
 ---
@@ -496,3 +496,26 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
 - 验证：x157 键鼠链路与 `KeyPress` 47 条、x160 鼠标 `Motion/ButtonPress` 46 次，均无 panic。
 - 证据：`docs/status/evidence-m2-07-xorg/serial_xorg_xtest_key_x157.txt`、
   `serial_xorg_mouse_x160.txt`。
+
+
+## 2026-12-16 新增（M2-08 收口后遗留）
+
+### OPEN-M2-08-01（新）：`glxprobe` 退出时用户态 vector=0，随后 Xorg 退出触发 PANIC-0D
+
+- 现象：`glxprobe` 完成 60 帧 `glXSwapBuffers` 后，进程退出路径仍出现用户态
+  `vector=0`（`rip=0x6425D76D`）；Xorg 随后退出时内核打印 `PANIC-0D`（#GP）。
+- 影响：不影响 M2-08 `glxgears` 35–37 FPS 验收，但影响 X 客户端正常退出与
+  Xorg 清理路径的可靠性；M5 跑 Steam/CS 前必须定位。
+- 证据：`docs/status/evidence-m2-08-glx/serial_glxgears_x205.txt` 尾部及
+  x188/x189 `glxprobe` 日志；待专项复现确认是 GLX 资源清理、用户栈返回还是
+  uthread 退出上下文问题。
+
+### OPEN-M2-08-02（新）：重建镜像后偶发 `/bin/dash` 加载 libc 失败
+
+- 现象：同一镜像（`m2f1.img`）部分启动中 `/bin/dash /xrun.sh` 报
+  `libc.so.6: failed to map segment from shared object`，`[SELFTEST] cmd returned 100`，
+  串口紧邻处出现 `ext2_64 ... lba=... ret=0xFFFFFFFFFFFFFFFF`（块读重试 3 次后失败）。
+- 复现：x201/x203/x206 失败；x202/x204/x207 正常。重跑默认 M2-07 回归 x207
+  通过（`docs/status/evidence-m2-08-glx/serial_xorg_xtest_regress_x207.txt`）。
+- 判断：更像 ext2 块读取/存储层偶发失败导致动态库段读取失败，而非 mmap 游标本身；
+  待下一步抓失败时的 ATA/storage_hal 返回码与 QEMU 侧状态确认。
