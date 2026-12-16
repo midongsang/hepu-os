@@ -2925,7 +2925,13 @@ int user_process_switch_impl(int pid, uint64_t saved_rsp)
              * 用新页表。若留着 active，以后按 pid 再绑定时会把它翻出来，
              * 把 exec 后的进程（dash）错绑回 fork 拷贝的陈旧槽。 */
             if (old >= 0 && old < MAX_USER_PROCS && old != idx &&
-                user_procs[old].active && user_procs[old].proc64_slot == pidx) {
+                user_procs[old].active && user_procs[old].fork_child &&
+                user_procs[old].proc64_slot == pidx) {
+                /* 只有 fork 子进程的身份槽是 exec 后作废的陈旧槽。
+                 * owner 进程直接 exec（shell 的 exec builtin）时，old 是
+                 * sys_execve 要恢复的调用者本体，不能在这里释放：否则它
+                 * 变成 active=0，崩溃/退出返回后 exec_slot_restore 失败，
+                 * 调用者以兼容层状态丢失的姿态恢复并二次 #GP（x267）。 */
                 user_process_release(old);
             }
         }

@@ -132,6 +132,12 @@ grep -aE 'FORKEXEC PASS|cmd returned|vector=0xD|PANIC' \
 - x265：`tcc.stage2` 重新编译 `hug 0.2.0` 与 `hbuild 0.1.0` 到 `/usr/bin`；`hbuild init/build/run/pack`、`hug verify/install`、安装启动输出 `HELLO-NATIVE-OK` 全通过。
 - 报告：`P3-2_SELFHOST_REPORT.md`；日志：`serial_p32_selfhost_x265.txt`；脚本：`tools/probes/p32_gate.sh`。
 
+## P3-3：最小调试能力（已完成）
+
+- x268 仅编译、x270 编译后直接 exec 崩溃：串口 `[EXCEPTION] vector=0xE ... rip=0x50003017`；guest 编译产物经 `tools/hepu-addr2line.py` 精确映射 `crash_here` / `p33_crash_demo.c:5`；崩溃后系统保持可用，无 PANIC/ENOSYS/UNMAPPED。
+- 同步修复 owner 直接 `exec` 被误当作陈旧 fork 槽释放导致的二次 `#GP` / `PANIC-0D`。
+- 报告：`P3-3_GATE_REPORT.md`；日志：`serial_p33_compile_x268.txt`、`serial_p33_crash_x270.txt`；脚本：`tools/probes/p33_gate.sh`、`tools/probes/p33_compile.sh`；gdbstub 文档：`docs/guides/QEMU_GDBSTUB.md`。
+
 ## 尚未归档的门禁
 
-- P2 的 Gate G4（GUI SDK / hello-gui）尚未完成；P3-3 调试能力待做。
+- P2 的 Gate G4（GUI SDK / hello-gui）尚未完成。
