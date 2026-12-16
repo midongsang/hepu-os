@@ -113,10 +113,11 @@ hug install hello.hug
 | P1 ✅ | P1-4 | 原生 `hug` v2 + 安装启动 | Gate G3 |
 | P2 | P2-1~P2-4 | 用户态 GUI SDK + 真实应用迁移 | Gate G4 |
 | P3 ✅ | P3-1~P3-3 | TCC 自举 + 调试 | Gate G5 + P3-3 映射取证 |
+| OPS ✅ | OPS-1 | CI 真实 QEMU 启动冒烟 | Actions run `49865098477` 通过，serial.log artifact 含桌面启动标记（见 `docs/status/evidence-native-toolchain/OPS-1_CI_SMOKE_REPORT.md`） |
 
 ## 7. 下一步立即执行顺序
 
-P0、P1、P3 全部完成（Gate G0 / G1 / G2 / G3 / G5 与 P3-3 调试映射均已取证并归档）。下一步按路线裁决推进：
+P0、P1、P3 与 OPS-1（CI 真实 QEMU 启动冒烟）全部完成。下一步按路线裁决推进：
 
 1. **A 主线优先**：若 A3 32 位硬化 / steamcmd 等有明确可推进步骤，先推进 A 主线。
 2. **P2-1~P2-4 / Gate G4**：与桌面窗口子系统改造对齐用户态窗口/输入 API，为 `hello-gui` 铺路，并迁移一个真实系统应用。
