@@ -79,8 +79,17 @@ grep -aE 'FORKEXEC PASS|cmd returned|vector=0xD|PANIC' \
 - snapshot=off 两次启动：首次编译运行成功（x245），二次启动直接运行持久化 `/bin/hello_tcc` 输出 `HELLO-NATIVE-OK`（x246）。
 - 详细报告：`P1-1_GATE_G1_REPORT.md`；原始串口日志：`serial_g1_compile_run_x244.txt`、`serial_g1_persist_boot1_x245.txt`、`serial_g1_persist_boot2_x246.txt`。
 
+## P0-3：原生 ABI 与 HUG v2 契约（已定稿）
+
+- `docs/specs/NATIVE_ABI.md`：64 位原生 ELF 判定、用户 VA 区间、入口状态、系统调用 ABI、sysroot 布局与当前 G1 `ENV_LINUX_COMPAT` 落地口径。
+- `docs/specs/HUG_FORMAT.md` §9：HUG2 头部字段/偏移、manifest、独立 ELF64 段、resources 记录与 zlib、Ed25519 签名范围、HUG0/HUG1/HUG2 双读顺序。
+
+## P0-5：证据目录与门禁脚本（已入库）
+
+- 统一脚本：`tools/regress/run_native_toolchain_gate.sh <img> <log> [shot_sec] [total_sec] [marker]`。
+- `tools/regress/probe_shot.py` 支持 `HEPU_SNAPSHOT=off`，用于持久化跨启动门禁；默认仍为 `snapshot=on`。
+- x247 用统一脚本在 `snapshot=off` 镜像副本上确认 `PERSIST-EXISTS` + `HELLO-NATIVE-OK`。
+
 ## 尚未归档的门禁
 
-- P0-3 `NATIVE_ABI.md` 与 `.hug` v2 字段定稿
 - P0-4 envp / 阻塞管道 / 进程回归探针
-- P0-5 工具链证据目录与重复启动门禁脚本入库
