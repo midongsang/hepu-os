@@ -58,7 +58,7 @@ hug install hello.hug
 | ID | 任务 | 具体动作 | 验收 / DoD | 依赖 | 预估 |
 |---|---|---|---|---|---|
 | **P1-1** ✅ | 系统内 `hepu-cc` 编译 hello | 把 bootstrap `tcc` 固化进 rootfs：`/usr/bin/tcc`、`/usr/bin/hepu-cc`；准备 musl 静态 `crt1.o` / `libc.a` / 头文件 + `hepu/` 扩展头；`hepu-cc` 默认注入 `--sysroot` 与静态链接参数；跑通单文件 `hello.c` → 可执行 ELF64 → 运行 | **Gate G1**：HepuOS 控制台内 `hepu-cc /data/dev/hello.c -o /data/dev/hello && /data/dev/hello` 输出 `HELLO-NATIVE-OK`；不调用宿主，不依赖宿主 X/glibc；串口原始日志 + ELF `file`/`readelf` 信息归档（2026-12-16 完成：修复 `waitpid(-1)` 丢失顶层父栈与 `writev` 未写文件；x244 系统内编译出 11080 字节 ELF64 并输出 `HELLO-NATIVE-OK`，x245/x246 两次启动验证持久化执行；见 `docs/status/evidence-native-toolchain/P1-1_GATE_G1_REPORT.md`） | P0-1、P0-2、P0-3 | 3–5 天 |
-| **P1-2** | 按实测补齐 tcc/mini-libc 依赖 | 只按 P0-2 + P1-1 的真实 syscall trace 补缺口（如 stat/rename/mmap/brk/ioctl/termios/时间/随机数等），不做无证据大补全；若某功能不是 hello 必需，登记到 P1 backlog 不阻塞 MVP | syscall trace 中阻塞项清零或明确有工作区替代；`hello` 编译通过且 10 次重复不失败 | P0-2、P1-1 | 1–3 天（按 trace 浮动） |
+| **P1-2** ✅ | 按实测补齐 tcc/mini-libc 依赖 | 只按 P0-2 + P1-1 的真实 syscall trace 补缺口（如 stat/rename/mmap/brk/ioctl/termios/时间/随机数等），不做无证据大补全；若某功能不是 hello 必需，登记到 P1 backlog 不阻塞 MVP | syscall trace 中阻塞项清零或明确有工作区替代；`hello` 编译通过且 10 次重复不失败（2026-12-16 完成：P0-2 trace 无 ENOSYS/UNMAPPED；P1-1 修 waitpid/writev；P0-4 修 envp/管道阻塞；x255 连续 10 轮编译+运行全 0 退出码、`HELLO-NATIVE-OK` ×10；见 `P1-2_SYSCALL_CLOSURE_REPORT.md`） | P0-2、P1-1 | 1–3 天（按 trace 浮动） |
 | **P1-3** | `hbuild` v0.1 原生构建器 | 实现 `hepu.json` 解析、`init / build / run / clean`；支持单文件与多文件 C 工程、简单静态库、`-I/-L/-l` 基础字段；提供 `hello-cli` 模板；先用系统内 `hepu-cc` 编译 `hbuild` 自身 | **Gate G2**：系统内 `hbuild init hello && cd hello && hbuild build && hbuild run` 成功；干净目录连续 build 3 次一致；日志归档 | P1-1 | 2–3 天 |
 | **P1-4** | 原生 `hug` 工具与 `.hug` v2 | 实现原生 C 版 `hug pack / unpack / info / verify`；按 P0-3 的 v2 字段打包 manifest + ELF64 + 资源；支持 `hug install app.hug` 到 `/data/apps` 并可从 shell 启动；保留旧 HUG0/HUG1 读取回归 | **Gate G3**：系统内 `hbuild pack` 生成 `.hug`，`hug install` 后启动 hello 应用并输出标记；旧 `.hug` 测试仍可运行；日志归档 | P0-3、P1-1、P1-3 | 2–4 天 |
 | **P1-5** | 文档与模板收口 | 新增 `docs/guides/NATIVE_SDK.md`（从创建工程到打包安装）；`hug-sdk/examples` 增加可构建模板；更新 `docs/guides/BUILD.md` 标明宿主构建 vs 系统内构建 | 新人只按一篇指南能在系统内构建 hello；文档不引用宿主代跑验收 | P1-1~P1-4 | 1 天 |
@@ -108,7 +108,7 @@ hug install hello.hug
 | P0 ✅ | P0-3 | 定稿原生 ABI 与 `.hug` v2 | `NATIVE_ABI.md`、`HUG_FORMAT.md` 更新 |
 | P0 ✅ | P0-4 | envp / 管道阻塞 / 进程回归 | 原生探针通过 |
 | P1 ✅ | P1-1 | 系统内 `hepu-cc hello.c` | Gate G1 串口证据 |
-| P1 | P1-2 | 按 trace 补 syscall | 阻塞项清零 |
+| P1 ✅ | P1-2 | 按 trace 补 syscall | 阻塞项清零 |
 | P1 | P1-3 | 原生 `hbuild` | Gate G2 |
 | P1 | P1-4 | 原生 `hug` v2 + 安装启动 | Gate G3 |
 | P2 | P2-1~P2-4 | 用户态 GUI SDK + 真实应用迁移 | Gate G4 |
@@ -116,9 +116,8 @@ hug install hello.hug
 
 ## 7. 下一步立即执行顺序
 
-P0 全部与 P1-1（Gate G1）已完成。下一步按序推进：
+P0 全部、P1-1（Gate G1）与 P1-2（syscall 收口）已完成。下一步按序推进：
 
-1. **P1-2**：按 TCC/mini-libc 的真实 syscall trace 补齐阻塞项（只补有证据的缺口）。
-2. **P1-3**：实现原生 `hbuild`（`init/build/run/clean`），争取 Gate G2。
-3. **P1-4**：实现原生 `hug` v2 与 `.hug` 安装启动，争取 Gate G3。
-4. **P1-5**：收口 `NATIVE_SDK.md` 与示例模板，闭合 P1 出口门禁。
+1. **P1-3**：实现原生 `hbuild`（`init/build/run/clean`），争取 Gate G2。
+2. **P1-4**：实现原生 `hug` v2 与 `.hug` 安装启动，争取 Gate G3。
+3. **P1-5**：收口 `NATIVE_SDK.md` 与示例模板，闭合 P1 出口门禁。

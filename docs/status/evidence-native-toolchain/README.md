@@ -98,6 +98,12 @@ grep -aE 'FORKEXEC PASS|cmd returned|vector=0xD|PANIC' \
 - x253 `forkexecprobe` 通过；x254 Gate G1 复验通过。
 - 详细报告：`P0-4_RUNTIME_PREREQ_REPORT.md`；探针源码：`tools/probes/env_printer.c`、`tools/probes/rtprobe_p04.c`。
 
+## P1-2：TCC / mini-libc syscall 依赖收口（已通过）
+
+- P0-2 trace 无 `ENOSYS` / `[UNMAPPED-LNX]`；P1-1 修复 `waitpid(-1)` 与 `writev`；P0-4 修复 `envp` 与阻塞管道读。
+- x255 同一启动内 `hepu-cc` 编译 + 运行 hello 10 轮：`P12_C1..10=0`、`P12_R1..10=0`、`HELLO-NATIVE-OK` ×10，无 PANIC/ENOSYS。
+- 详细报告：`P1-2_SYSCALL_CLOSURE_REPORT.md`；原始日志：`serial_p12_repeat_x255.txt`。
+
 ## 尚未归档的门禁
 
-- 无（P0 全部完成）；下一阶段为 P1-2 / P1-3 / P1-4 / P1-5。
+- 无（P0 与 P1-1 / P1-2 已完成）；下一阶段为 P1-3 / P1-4 / P1-5。

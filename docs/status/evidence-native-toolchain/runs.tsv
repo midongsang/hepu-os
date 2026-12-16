@@ -12,3 +12,4 @@ x230	serial_forkexecprobe_x230.txt	1	0	0	100
 x252	serial_p04_probe_x252.txt	-	0	0	P0-4_PASS
 x253	serial_forkexecprobe_p04regress_x253.txt	1	0	0	100
 x254	serial_g1_p04regress_x254.txt	-	0	0	RUN_RC=0
+x255	serial_p12_repeat_x255.txt	-	0	0	P12_10x_PASS
