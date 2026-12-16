@@ -71,8 +71,16 @@ grep -aE 'FORKEXEC PASS|cmd returned|vector=0xD|PANIC' \
 - `tcc -run /bin/hello_tcc.c` 在系统内编译执行并打印 `HELLO-NATIVE-OK`（x236）
 - 详细报告：`P0-2_TCC_BOOTSTRAP_REPORT.md`
 
+## P1-1：系统内 hepu-cc 编译 hello（Gate G1，已通过）
+
+- 修复 `waitpid(-1)` 的 any-child 等待路径：顶层 dash 必须走 `process64_up_wait_switch()`，不能直接 `process64_schedule()`。
+- 修复 `sys_writev()` 非 socket 路径未真正写 fd 的问题（TCC/musl stdio `fclose` 缓冲刷新走 writev，导致输出 ELF 为 0 字节）。
+- 系统内 `hepu-cc /bin/hello_tcc.c -o /bin/hello_tcc` 成功产出 11080 字节 ELF64 并运行输出 `HELLO-NATIVE-OK`（x244）。
+- snapshot=off 两次启动：首次编译运行成功（x245），二次启动直接运行持久化 `/bin/hello_tcc` 输出 `HELLO-NATIVE-OK`（x246）。
+- 详细报告：`P1-1_GATE_G1_REPORT.md`；原始串口日志：`serial_g1_compile_run_x244.txt`、`serial_g1_persist_boot1_x245.txt`、`serial_g1_persist_boot2_x246.txt`。
+
 ## 尚未归档的门禁
 
 - P0-3 `NATIVE_ABI.md` 与 `.hug` v2 字段定稿
 - P0-4 envp / 阻塞管道 / 进程回归探针
-- P1-1 输出 ELF 的持久化与新启动执行（Gate G1）
+- P0-5 工具链证据目录与重复启动门禁脚本入库
