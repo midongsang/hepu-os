@@ -18,3 +18,5 @@ x259	serial_g2_hbuild_x259.txt	-	0	0	G2_PASS
 x261	serial_g3_hug_x261.txt	-	0	0	G3_PASS
 x264	serial_g5_tcc_stage2_x264.txt	-	0	0	G5_PASS
 x265	serial_p32_selfhost_x265.txt	-	0	0	P32_PASS
+x268	serial_p33_compile_x268.txt	-	0	0	P33_COMPILE_RC=0
+x270	serial_p33_crash_x270.txt	-	0	0	P33_ADDR2LINE_0x50003017=crash_here:p33_crash_demo.c:5

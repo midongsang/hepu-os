@@ -86,7 +86,7 @@ hug install hello.hug
 |---|---|---|---|---|---|
 | **P3-1** ✅ | TCC 系统内自举 | 在 HepuOS 内用 `hepu-cc` 编译 tcc 源码得到 `tcc.stage2`，再用 stage2 编译 hello 并运行；对比行为/产物 | **Gate G5**：stage2 可独立编译并运行 hello；日志归档；记录与 bootstrap tcc 的版本/行为差异（2026-12-17 完成：x264 系统内 `hepu-cc -I/usr/src/tcc tcc.c` 生成 510739 字节 `/tmp/tcc.stage2`，`tcc.stage2 -v` 显示 0.9.28rc，stage2 编译 `stage2_hello.c` 并运行输出 `STAGE2-HELLO-OK`；无 PANIC/ENOSYS/UNMAPPED；见 `P3-1_GATE_G5_REPORT.md`） | P1 稳定、P0-4 | 3–5 天 |
 | **P3-2** ✅ | `hbuild` / `hug` 自编译 | 系统内重新编译 `hbuild` 与 `hug` 源码并替换自身运行验证 | 两个工具都能在系统内完成一次自编译并正常执行 `--version`/构建 hello（2026-12-17 完成：x265 用 `tcc.stage2` 编译 `hug 0.2.0` 与 `hbuild 0.1.0` 到 `/usr/bin`，`hbuild init/build/run/pack`、`hug verify/install`、安装启动输出 `HELLO-NATIVE-OK` 全通过；见 `P3-2_SELFHOST_REPORT.md`） | P3-1、P1-3、P1-4 | 1–2 天 |
-| **P3-3** | 最小调试能力 | 编译 `-g` 符号表保留；提供 `hepu-addr2line` 或等价的崩溃地址映射；串口打印可控符号；可选 QEMU gdbstub 流程文档 | 程序故意崩溃时能从串口 RIP 映射到源文件:行；不要求系统内完整 gdb | P1-1 | 2–4 天 |
+| **P3-3** ✅ | 最小调试能力 | 编译 `-g` 符号表保留；提供 `hepu-addr2line` 或等价的崩溃地址映射；串口打印可控符号；可选 QEMU gdbstub 流程文档 | 程序故意崩溃时能从串口 RIP 映射到源文件:行；不要求系统内完整 gdb（2026-12-17 完成：x270 系统内 `hepu-cc -g` 编译崩溃探针并 exec 运行，`#PF` RIP `0x50003017` 经 guest ELF + `hepu-addr2line.py` 精确映射 `crash_here` / `p33_crash_demo.c:5`；崩溃后系统保持可用、无 PANIC/ENOSYS；同时修复 owner 直接 exec 被误释放槽位的二次异常缺陷；见 `P3-3_GATE_REPORT.md`） | P1-1 | 2–4 天 |
 | **P3-4** | 兼容与扩展 | 评估简单 Makefile 兼容层、`pkg-config` 替代、Ed25519 签名验签与安装权限执行；Rust/脚本语言只做独立评估 | 每项单独立项、单独验收；不阻塞 P1/P2 | P1–P3 | 按项评估 |
 
 ---
@@ -112,12 +112,12 @@ hug install hello.hug
 | P1 ✅ | P1-3 | 原生 `hbuild` | Gate G2 |
 | P1 ✅ | P1-4 | 原生 `hug` v2 + 安装启动 | Gate G3 |
 | P2 | P2-1~P2-4 | 用户态 GUI SDK + 真实应用迁移 | Gate G4 |
-| P3 | P3-1~P3-3 | TCC 自举 + 调试 | Gate G5 |
+| P3 ✅ | P3-1~P3-3 | TCC 自举 + 调试 | Gate G5 + P3-3 映射取证 |
 
 ## 7. 下一步立即执行顺序
 
-P0、P1 全部完成（Gate G0 / G1 / G2 / G3 均已取证并归档）。下一步按路线裁决推进：
+P0、P1、P3 全部完成（Gate G0 / G1 / G2 / G3 / G5 与 P3-3 调试映射均已取证并归档）。下一步按路线裁决推进：
 
 1. **A 主线优先**：若 A3 32 位硬化 / steamcmd 等有明确可推进步骤，先推进 A 主线。
-2. **P2-1**：与桌面窗口子系统改造对齐用户态窗口/输入 API，为 `hello-gui`（Gate G4）铺路。
-3. **P3-1**：在 P1 稳定后可并行评估 TCC 自举（Gate G5），不与 P2 强绑定。
+2. **P2-1~P2-4 / Gate G4**：与桌面窗口子系统改造对齐用户态窗口/输入 API，为 `hello-gui` 铺路，并迁移一个真实系统应用。
+3. **P3-4 按项评估**：Makefile 兼容层、pkg-config 替代、Ed25519 验签等只单独立项，不阻塞 P2。
