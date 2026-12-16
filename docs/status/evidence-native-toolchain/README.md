@@ -1,0 +1,70 @@
+# 原生工具链证据目录
+
+> 2026-12-16 建立。本目录归档原生工具链（TinyCC 路线）各门禁的真实 QEMU 串口证据。
+> 口径：宿主只用于生成 bootstrap 工具；G1–G5 必须在 HepuOS 内运行，不接受宿主代跑。
+
+## P0-1：嵌套 exec 返回现场修复（已通过）
+
+### 现象（修复前 x217）
+
+`forkexecprobe.elf` 打印 `FORKEXEC PASS` 后，主探针退出时触发 `PANIC-0D`，
+`rip=0xDEADBEEFCAFEBABE`，缺少 `[SELFTEST] cmd returned ...`。
+
+### 根因
+
+1. 每个 CPU 只有一份 `g_user_saved_rsp / g_user_saved_cr3 / g_user_in_user_mode`。
+   外层探针在栈 S0 保存返回现场后，fork 子进程执行 `exec` 创建新用户槽并做内层
+   `user_process_switch`，把同核的 `g_user_saved_rsp` 覆盖为 S1；子进程以
+   `_exit(42)` 从 fork-child 路径直退调度器，内层 `sys_execve` 返回恢复永远不执行；
+   父探针随后退出时沿 S1 恢复外层栈，栈保护值 `0xDEADBEEFCAFEBABE` 被当成返回地址。
+2. 新 exec 用户槽（pid=102）绑定到 fork 子进程的 process64 槽后，原按
+   `pid=4 && fork_child=1` 查找的 `user_process_fork_release()` 找不到它，
+   槽位与 fork 退出栈层长期泄漏；`s_uproc_last_pid` 也被内层 exec 覆盖，
+   导致外层 `uproc_exec` 返回 102 而不是自身 pid 100。
+
+### 修复
+
+- `kernel/arch/x86_64/user_process.c`
+  - `user_process_t` 增加 `saved_rsp / saved_cr3 / in_user_mode`，按用户槽位保存
+    内核返回现场；`user_process_current_saved_* / restore_return_ctx / switch_impl /
+    user_return_cleanup / user_exit_to_kernel` 优先使用当前槽位，保留每 CPU 镜像作兜底。
+  - `uproc_exec_impl` 返回本次调用的局部 `pid`，不再读取会被嵌套 exec 覆盖的
+    `s_uproc_last_pid`。
+  - 新增 `user_process_release_proc64_slot()`：fork-child 退出按 process64 槽位释放
+    当前绑定的用户槽（支持 exec 后 pid 变化），并归还被占用的 `exec_stack` 层。
+  - `exec_level_active / exec_level_cpu` 标记用户槽由 `uproc_exec_impl` 占用一层，
+    仅 fork-child 直退时归还，正常进程仍由原调用帧自行递减。
+- `kernel/arch/x86_64/process64_full.c`
+  - `process64_fork_exit_to_scheduler()` 在销毁子进程调度槽前调用
+    `user_process_release_proc64_slot(idx)`。
+
+### 回归结果
+
+最终内核连续 10 次启动（x221–x230）全部满足：
+
+- `FORKEXEC PASS` 出现 1 次
+- `[SELFTEST] cmd returned 100` 出现且返回值为 100
+- 无 `PANIC`、无 `vector=0xD`、无 `rip=0xDEADBEEFCAFEBABE`
+- 随后 residentd 正常启动，槽位 0/1 复用正常
+
+明细见 `runs.tsv`，原始串口日志见 `serial_forkexecprobe_x221.txt` … `x230.txt`。
+
+### 复现
+
+```sh
+cd /home/user/Doubao/chats/38452875115179010/hepu-os
+make -C kernel/arch/x86_64 -j4
+cd /home/user/hepu-cache
+./ink.sh                      # 将新内核替换进 m2f1.img
+./mkimg.sh "/bin/forkexecprobe.elf"   # 如 rootfs 镜像已失效时重建
+rm -f /tmp/hepu64-*.sock
+./runx.sh /home/user/hepu-cache/logs/xNNN.log 25 40
+grep -aE 'FORKEXEC PASS|cmd returned|vector=0xD|PANIC' \
+  /home/user/hepu-cache/logs/xNNN.log.serial.txt
+```
+
+## 尚未归档的门禁
+
+- P0-2 TCC bootstrap 启动摸底
+- P0-3 `NATIVE_ABI.md` 与 `.hug` v2 字段定稿
+- P0-4 envp / 阻塞管道 / 进程回归探针
