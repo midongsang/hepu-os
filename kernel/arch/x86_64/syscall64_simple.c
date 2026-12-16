@@ -147,8 +147,19 @@ uint64_t syscall64_fork_user_prepare(void)
         uint64_t fb = syscall64_fork_snap_fsbase(snap);
         if (fb) x86_64_write_msr(0xC0000100ULL, fb);  /* IA32_FS_BASE：子进程继承父进程 TLS */
     }
-    x86_64_write_msr(0xC0000101ULL, 0);   /* IA32_GS_BASE */
-    x86_64_write_msr(MSR_KERNEL_GS_BASE, (uint64_t)&percpu_data[cpu]);
+    {
+        extern uint64_t syscall64_fork_snap_compat(uint64_t);
+        extern uint64_t syscall64_fork_snap_gsbase(uint64_t);
+        if (syscall64_fork_snap_compat(snap)) {
+            /* i386 compat 子进程走 iretq（不 swapgs）：用户态 GS_BASE 必须
+             * 直接是父进程的 TLS 基址，KERNEL_GS_BASE 留给下次 int80 的 swapgs。 */
+            x86_64_write_msr(0xC0000101ULL, syscall64_fork_snap_gsbase(snap));
+            x86_64_write_msr(MSR_KERNEL_GS_BASE, (uint64_t)&percpu_data[cpu]);
+        } else {
+            x86_64_write_msr(0xC0000101ULL, 0);   /* IA32_GS_BASE */
+            x86_64_write_msr(MSR_KERNEL_GS_BASE, (uint64_t)&percpu_data[cpu]);
+        }
+    }
     return snap;
 }
 

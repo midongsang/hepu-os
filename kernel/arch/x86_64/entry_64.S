@@ -223,6 +223,10 @@ fork_trampoline_64:
     jz 1f
     movq %rdx, %cr3
 1:
+    /* 0xd0 = child_compat：i386 fork 子进程必须用 iretq 回到 CS=0x2B/SS=0x33
+     * （sysretq 固定在 64 位用户段 0x23，会把 32 位 ELF 解成错误的指令/栈）。 */
+    cmpq $0, 0xd0(%rax)
+    jne .Lfork_compat_iret
     /* 0x50.. = parent_gprs[15]
      * [0]r15 [1]r14 [2]r13 [3]r12 [4]r11 [5]r10 [6]r9 [7]r8
      * [8]rbp [9]rdi [10]rsi [11]rdx [12]rcx [13]rbx [14]rax
@@ -256,6 +260,37 @@ fork_trampoline_64:
     movq 0xa8(%rax), %rdx
     xorq %rax, %rax
     sysretq
+
+.Lfork_compat_iret:
+    /* iretq 帧（从高到低压）：SS(0x33) / RSP / RFLAGS / CS(0x2B) / RIP */
+    pushq $0x33
+    pushq 0x10(%rax)              /* child_rsp（低 32 位有效） */
+    movq 0x18(%rax), %rdx         /* child_rflags */
+    movq g_fork_if0(%rip), %r10
+    testq %r10, %r10
+    jz 4f
+    andq $-513, %rdx              /* 仅 hypervisor：首条用户指令窗口关 IF */
+4:
+    pushq %rdx
+    pushq $0x2B                   /* CS = 0x28|RPL3 compat 32 位代码段 */
+    pushq 0x08(%rax)              /* child_rip */
+    /* 恢复 int80 父进程 GPR（低 32 位）；r8-r15 在 compat 态不可见，清零 */
+    movq 0x90(%rax), %rbp
+    movq 0x98(%rax), %rdi
+    movq 0xa0(%rax), %rsi
+    movq 0xb0(%rax), %rcx
+    movq 0xb8(%rax), %rbx
+    movq 0xa8(%rax), %rdx
+    xorq %r8, %r8
+    xorq %r9, %r9
+    xorq %r10, %r10
+    xorq %r11, %r11
+    xorq %r12, %r12
+    xorq %r13, %r13
+    xorq %r14, %r14
+    xorq %r15, %r15
+    xorq %rax, %rax               /* fork 子进程返回 0 */
+    iretq
 9:
     /* 快照槽为空说明调度器没绑定，这时候 sysret 出去是跳野地址，宁可停机 */
     cli

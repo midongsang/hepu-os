@@ -214,10 +214,49 @@ void int80_dump_ring(void)
     }
 }
 
+/* sys_fork 需要父进程的完整 GPR 快照；int80_entry 压栈布局（rbp,rdi,rsi,
+ * rdx,rcx,rbx,rax,...）与 64 位 syscall_entry 的 15 槽不同。这里在分发前
+ * 捕获成统一布局：r15..r8 置 0，rbp/rdi/rsi/rdx/rcx/rbx/rax 取低 32 位。 */
+static uint64_t g_int80_gprs[16][15];
+static uint64_t g_int80_kstack[16];
+static void int80_capture_gprs(const int80_frame_t *f)
+{
+    extern int smp_get_current_cpu(void);
+    int cpu = smp_get_current_cpu();
+    if (cpu < 0 || cpu >= 16) cpu = 0;
+    uint64_t *g = g_int80_gprs[cpu];
+    for (int i = 0; i < 15; i++) g[i] = 0;
+    g[8]  = (uint32_t)f->rbp;
+    g[9]  = (uint32_t)f->rdi;
+    g[10] = (uint32_t)f->rsi;
+    g[11] = (uint32_t)f->rdx;
+    g[12] = (uint32_t)f->rcx;
+    g[13] = (uint32_t)f->rbx;
+    g[14] = (uint32_t)f->rax;
+    g_int80_kstack[cpu] = (uint64_t)(uintptr_t)f;
+}
+int int80_get_fork_gprs(uint64_t *out)
+{
+    extern int smp_get_current_cpu(void);
+    int cpu = smp_get_current_cpu();
+    if (cpu < 0 || cpu >= 16) cpu = 0;
+    if (!out) return 0;
+    for (int i = 0; i < 15; i++) out[i] = g_int80_gprs[cpu][i];
+    return 1;
+}
+uint64_t int80_get_kernel_rsp(void)
+{
+    extern int smp_get_current_cpu(void);
+    int cpu = smp_get_current_cpu();
+    if (cpu < 0 || cpu >= 16) cpu = 0;
+    return g_int80_kstack[cpu];
+}
+
 uint64_t int80_dispatch_c(int80_frame_t *f)
 {
     { extern void syscall64_set_pcpu_user_ctx(uint64_t, uint64_t, uint64_t);
       syscall64_set_pcpu_user_ctx(f->eip, f->esp, f->eflags); }
+    int80_capture_gprs(f);
     int nr = (int)(f->rax & 0xFFFFFFFFu);
     int64_t a1 = (int64_t)(uint32_t)f->rbx;
     int64_t a2 = (int64_t)(uint32_t)f->rcx;
@@ -249,6 +288,10 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         return (uint64_t)syscall64_dispatch(SYS_WRITE, a1, a2, a3, 0, 0, 0);
     case 5: { /* open */
         return (uint64_t)syscall64_dispatch(SYS_OPEN, a1, a2, a3, 0, 0, 0);
+    }
+    case 11: { /* execve：i386 argv 是 32 位指针数组，交给 compat 读取器 */
+        extern int64_t syscall64_execve_i386(uint64_t path, uint64_t argv, uint64_t envp);
+        return (uint64_t)syscall64_execve_i386((uint32_t)a1, (uint32_t)a2, (uint32_t)a3);
     }
         return (uint64_t)syscall64_dispatch(SYS_OPEN, a1, a2, a3, 0, 0, 0);
     case 33: /* access */
@@ -660,10 +703,9 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         extern int64_t epoll64_ctl32(int epfd, int op, int fd, uint64_t user_event);
         return (uint64_t)epoll64_ctl32((int)a1, (int)a2, (int)a3, (uint64_t)a4);
     }
-    case 331: { /* epoll_wait：i386 输出 12 字节事件 */
-        extern int64_t epoll64_wait32(int epfd, uint64_t user_events, int maxevents, int timeout_ms);
-        return (uint64_t)epoll64_wait32((int)a1, (uint64_t)a2, (int)a3, (int)a4);
-    }
+    case 42:  /* pipe：旧式不带 flags 的管道 */
+    case 331: /* pipe2：i386 号；之前误标成 epoll_wait，glibc 2.35 的 pipe() 走这里 */
+        return (uint64_t)syscall64_dispatch(SYS_PIPE2, a1, a2, 0, 0, 0, 0);
     case 172: { /* prctl：Xorg/glibc 启动早期会调 PR_SET_NAME、PR_SET_DUMPABLE、
                  * PR_SET_PDEATHSIG 之类的自描述调用，语义上不影响功能。这里
                  * 只认「可以安全假装成功」的几个选项，未知选项返回 EINVAL，
