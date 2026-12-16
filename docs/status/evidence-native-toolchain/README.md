@@ -141,3 +141,7 @@ grep -aE 'FORKEXEC PASS|cmd returned|vector=0xD|PANIC' \
 ## 尚未归档的门禁
 
 - P2 的 Gate G4（GUI SDK / hello-gui）尚未完成。
+
+## OPS-1 CI 启动冒烟
+- 报告：`OPS-1_CI_SMOKE_REPORT.md`
+- 状态：GitHub Actions `49865098477` 通过，`serial.log` artifact 含 `[DESKTOP64] Hepu Desktop started via desk_registry`。
