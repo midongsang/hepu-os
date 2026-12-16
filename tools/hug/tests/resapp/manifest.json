@@ -1,0 +1,13 @@
+{
+  "app_id": "com.hepu.resdemo",
+  "app_name": "resdemo",
+  "version": "0.1.0",
+  "version_code": 1,
+  "abi": "hepu-elf64",
+  "entry": "bin/hello",
+  "resources": ["res/msg.txt"],
+  "min_os_version": "0.69.1",
+  "target_arch": ["x86_64"],
+  "permissions": [],
+  "sandbox": {"network": "deny", "filesystem": "isolated", "ipc": "none"}
+}

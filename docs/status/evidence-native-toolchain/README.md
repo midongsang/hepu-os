@@ -111,6 +111,15 @@ grep -aE 'FORKEXEC PASS|cmd returned|vector=0xD|PANIC' \
 - x258 补充验证多文件工程 `MULTI-OK 42` 与静态库链接 `USE-LIB-OK 42`。
 - 源码：`tools/hbuild/hbuild.c`；模板：`hug-sdk/examples/hello-cli/`；报告：`P1-3_GATE_G2_REPORT.md`。
 
+## P1-4 / Gate G3：原生 `hug` v2 与安装启动（已通过）
+
+- 单文件 C 工具 `tools/hug/hug.c`：`pack/unpack/info/verify/install`，HUG2 头部/manifest CRC32/独立 ELF64/资源记录/install 到 `/data/apps/<app_id>/`；内置 RFC1951 inflate 兼容读取 HUG1。
+- `hbuild pack` 接通 `/usr/bin/hug pack`，生成 HUG2 `build/hello.hug`（manifest_crc32 `e6058db3`）。
+- x261：系统内编译 `hug`/`hbuild`，`hbuild init hello → build → pack → hug verify/info/install → /data/apps/com.hepu.hello/bin/hello` 输出 `HELLO-NATIVE-OK`；`hug unpack` 后运行同样通过。
+- 旧 HUG0/HUG1 读取回归：`verify/info` 通过，HUG1 `unpack` 还原 manifest 与 payload。
+- HUG2 资源区：打包/校验/解包/安装 `res/msg.txt` 全通过（`RES-UNPACK-OK`、`RES-INSTALL-OK`）。
+- 报告：`P1-4_GATE_G3_REPORT.md`；日志：`serial_g3_hug_x261.txt`；脚本：`tools/probes/p14_gate.sh`；资源 fixture：`tools/hug/tests/resapp/`。
+
 ## 尚未归档的门禁
 
-- 无（P0 与 P1-1 / P1-2 / P1-3 已完成）；下一阶段为 P1-4 / P1-5。
+- 无（P0 与 P1-1~P1-4 已完成）；下一阶段为 P1-5 文档收口。

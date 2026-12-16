@@ -15,3 +15,4 @@ x254	serial_g1_p04regress_x254.txt	-	0	0	RUN_RC=0
 x255	serial_p12_repeat_x255.txt	-	0	0	P12_10x_PASS
 x258	serial_p13_multilib_x258.txt	-	0	0	P13_MULTILIB_PASS
 x259	serial_g2_hbuild_x259.txt	-	0	0	G2_PASS
+x261	serial_g3_hug_x261.txt	-	0	0	G3_PASS
