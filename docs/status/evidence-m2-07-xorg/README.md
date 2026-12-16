@@ -102,3 +102,28 @@ Plan B：继续修 i386 fork 的 CR3/页表克隆。两者都不改变「真 Xor
 - 已知限制：`uthread_timer_tick` 仍临时禁用多线程轮转（`if (n >= 2) return;`），
   否则 Xorg input thread 的 `sysretq` RIP 被破坏；已登记 OPEN-M2-07-02，后续必须修复后再恢复轮转。
 - 剩余：X11 键鼠事件交互（evdev 输入 → Xorg → 客户端）尚未实测，作为 M2-07 收尾项。
+
+## 第六轮：键鼠交互与 uthread 轮转收口（2026-12-16）
+
+- **恢复 64 位多线程用户态轮转**（关闭 `OPEN-M2-07-02` 的临时规避）：
+  - 根因 1：uthread 内核栈只有 4KB，Xorg syscall + 定时器中断帧把栈踩穿，canary 变成
+    `0xDEADBEEFCAFEBABE`（x146 `PANIC-0D`）。改为 `pmm64_alloc_pages(16)`（64KB，与
+    process64 内核栈同级）。
+  - 根因 2：Xorg main/input 两条线程的 `epoll_wait` 在内核循环忙等；CPL0 下定时器 tick
+    不切换 uthread，导致同 owner 兄弟线程饿死（x148 卡在 `[CLONE] thread` 之后）。改为
+    多线程 owner 的 `epoll_wait` 无事件时 `process64_yield()` 后返回 0（虚假唤醒），
+    调用方重试，时间片回用户态生效（x152–x154 逐步跑通 Xorg 主循环与 input thread）。
+- **X11 键盘实测通过**：QEMU monitor 注入 47 次 `sendkey a`，`xtest64` 收到
+  `[XTEST] KeyPress keycode=38` 共 47 条，无 `Read error`、无 panic
+  （`serial_xorg_xtest_key_x157.txt`）。
+- **X11 鼠标实测通过**：`mouseprobe`（真实 libX11 客户端）收到 `Motion` 与
+  `ButtonPress/ButtonRelease`（按钮 1/3/4 共 46 次），无 panic
+  （`serial_xorg_mouse_x160.txt`）。
+- 为让 amd64 Xorg 正确读 evdev，修两处 `/dev/input/*` 语义：
+  - `struct input_event` 在 x86_64 是 24 字节（64 位 timeval），i386 是 16 字节；
+    此前固定按 16 字节输出，libevdev 判 EINVAL 并刷 `HepuKeyboard: Read error: Invalid argument`。
+    现按当前进程 env_type 分别打包。
+  - `O_NONBLOCK` 下无数据应返回 `-EAGAIN`（不是 0/EOF）。
+- 口径：本轮用真实 libX11 客户端 `xtest64` / `mouseprobe` 验证同一 X11 输入链路；
+  镜像未铺 `xeyes`/`xclock`。键鼠事件从 QEMU PS/2 → 内核 evdev → Xorg input thread →
+  X11 客户端全链路成立。

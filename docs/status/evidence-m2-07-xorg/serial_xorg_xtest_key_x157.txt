@@ -1,0 +1,1472 @@
+[Stage2_64] Starting...
+[Stage2_64] DBG: LM capable=YES
+[Stage2_64] DBG: cfg sector absent
+[Stage2_64] Boot menu starting...
+[Stage2_64] Waiting for selection...
+[Stage2_64] Selected: 64-bit
+[Stage2_64] DBG: cfg sector written
+[Stage2_64] Setting VBE mode 1024x768x32...
+[M70] edid=0400x0300 mm=0104x00C3
+[M70] vbe candidates=0036
+[M70] edid picked=0400x0300x0018
+[Stage2_64] VBE mode set OK
+[Stage2_64] Loading kernel...
+[Stage2_64] Kernel loaded OK
+[Stage2_64] Entering protected mode...
+[Stage2_64] Protected mode OK
+[Stage2_64] Kernel copied to 0x100000
+[Stage2_64] CPU supports long mode
+[Stage2_64] Page tables built, enabling paging...
+LM>
+JMP>
+�-
+[UART] COM1 initialized at 115200 baud
+=== HepuOS 64-bit Kernel booting ===
+[SERVICES] service manager init done 
+[SERVICES] start boot service ...
+[SERVICES] registered: network (stub)
+[SERVICES] registered: audio (stub)
+[SERVICES] registered: wifi (stub)
+[SERVICES] registered: bluetooth (stub)
+[SERVICES] registered: gui (stub)
+[SERVICES] registered: residentd
+[SERVICES] start: network
+[SVC] net service start 
+[SERVICES] started: network (stub)
+[SERVICES] start: audio
+[SVC] audio service start (backend: hs_audio_init)
+[AUDIO] Service initialized (no AC97 device)
+[SERVICES] started: audio (stub)
+[SERVICES] start: wifi
+[SVC] WiFi service start 
+[SERVICES] started: wifi (stub)
+[SERVICES] start: gui
+[SVC] GUI service start 
+[SERVICES] started: gui (stub)
+[SERVICES] start: bluetooth
+[SVC] BT service start 
+[SERVICES] started: bluetooth (stub)
+[SERVICES] boot services started: 5/6
+========================================
+  HepuOS 64-bit Kernel v0.69.3
+  x86_64 Long Mode
+========================================
+
+[OK] Long mode active
+[INFO] CPU supports x86_64: [x86_64] CPU supports long mode (x86_64)
+Yes
+[INFO] MB magic: 0x2BADB002
+[INFO] MB info addr: 0x0
+[INIT] Enabling SCE (System Call Extensions)...
+[x86_64] SCE (System Call Extensions) enabled
+[INIT] Enabling NXE (No-Execute)...
+[x86_64] NXE (No-Execute Enable) enabled
+[INIT] Enabling FPU/SSE...
+[x86_64] FPU/SSE enabled
+[BOOT] cores cycles=0x19E7EB2
+[BOOT] cores
+[INIT] phase:  cores subsystem 
+[INIT] Initializing physical memory manager (2GB max)...
+[INFO] PMM physical memory: 0x3FF MB
+[PMM] reserved kernel stack: 0x236000 - 0x246000
+[OK] Physical memory manager initialized
+[BOOT] step1 done
+[DRV] Unified driver framework initialized
+[BOOT] step2 done (drv_init)
+[INFO] Memory: total=0x3FFMB used=0x2BMB free=0x3D3MB
+[INIT] Initializing kernel heap (32MB)...
+[KHEAP] kheap init: 0x20MB (0x0x2000000 bytes)
+[OK] Kernel heap initialized
+[INIT] Initializing crypto core...
+[AES] AES crypto module init 
+[AES] supports AES-128/192/256, ECB/CBC mode 
+[SHA] hash init 
+[SHA] supports: SHA1, SHA256, SHA512
+[HMAC] HMAC init 
+[HMAC] supports: SHA1/SHA256/SHA512
+[HKDF] KDF init 
+[HKDF] RFC 5869, based on HMAC-SHA1/SHA256/SHA512
+[CSPRNG] CSPRNG init (V7.75 multi-source entropy)
+[CSPRNG] algo: ChaCha20, reseed interval: 1000000
+[CSPRNG] entropy sources: RDRAND=0 RDTSC=1 MEM=1 STACK=1
+[OK] Crypto core initialized
+[INIT] Initializing user space access protection...
+[USERACC] User space access protection initialized
+[USERACC] User window: 0x40000000-0x7FFFFFFF (strict, pages must be mapped)
+[INIT] Initializing PIT timer...
+[PIT64] Programmable Interval Timer initialized
+[PIT64] Frequency: 1000 Hz (1ms tick)
+[OK] PIT timer initialized
+[INIT] Initializing 64-bit virtual memory (4-level paging)...
+[INFO] PML4 allocated at: 0x2BFA000
+[VMM64] Init start
+[VMM64] PML4 ptr set
+[VMM64] PML4 cleared
+[VMM64] Mapping low identity...
+[VMM64] Mapping high direct map...
+[VMM64] Mapping done
+[VMM64] Init complete
+[VMM64] CR3 loaded: 0x2BFA000
+[OK] Switched to kernel page tables
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x41EEA14
+[BOOT] hw_driver
+[INIT] phase:  HW driver 
+[INIT] Early IDT (crash-safe)...
+[IRQ64] Initializing 64-bit IDT...
+[IRQ64] IDT loaded (256 entries)
+[IRQ64] Initializing PIC (8259)...
+[IRQ64] PIC initialized (IRQ0 PIT + IRQ1 keyboard enabled)
+[IRQ64] IRQ entries 32-47 set
+[IRQ64] APIC timer vector 0x40 set
+[IRQ64] IPI vector 0x50 set
+[IRQ64] int 0x80 i386 gate set
+[IRQ64] APIC spurious/error vectors set (0xFE/0xFF, spurious has dedicated entry)
+[IRQ64] PIT+keyboard+UART handlers registered
+[IRQ64] Interrupts enabled (PIC mode)
+[OK] Early IDT installed
+[x86_64] SMEP not supported by CPU (not enabled)
+[x86_64] SMAP not supported by CPU (not enabled)
+[x86_64] SSE not supported by CPU (not enabled)
+[x86_64] hardware state: SMEP=off SMAP=off SSE=on
+[GFX64] early fb text mirror active: 0x400x0x300
+[INIT] Initializing APIC (step 1: Local APIC only)...
+[APIC64] Local APIC ID=0 Ver=0x14
+[APIC64] Local APIC initialized (PIC compatible mode)
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[IOAPIC] ID=0 Ver=0x20 MaxRedir=42
+[IOAPIC] Initialized
+[APIC] Switched to pure APIC mode
+[TSS64] Initializing per-CPU TSS...
+[TSS64] Per-CPU TSS descriptors set (0x10 cores)
+[OK] TSS loaded (0x38)
+[INIT] SMP init...
+[SMP] Initializing multi-processor support...
+[ACPI] Initializing ACPI...
+[ACPI] RSDP found at 0xF59E0
+[ACPI] RSDT physical address: 0x3FFE1959
+[ACPI] RSDT found, length=0x34
+[ACPI] MADT found, length=0x80
+[ACPI] Local APIC address: 0xFEE00000
+[ACPI] CPU: apic_id=0x0, proc_id=0x0
+[ACPI] CPU: apic_id=0x1, proc_id=0x1
+[ACPI] I/O APIC: id=0x0, addr=0xFEC00000
+[ACPI] IRQ override: ISA IRQ0x0 -> GSI0x2
+[ACPI] IRQ override: ISA IRQ0x5 -> GSI0x5
+[ACPI] IRQ override: ISA IRQ0x9 -> GSI0x9
+[ACPI] IRQ override: ISA IRQ0xA -> GSI0xA
+[ACPI] IRQ override: ISA IRQ0xB -> GSI0xB
+[ACPI] Total CPUs found: 0x2
+[ACPI] HPET table present at 0x3FFE18F9 len=0x38 base=0xFED00000
+[SMP] Using ACPI MADT, CPU count: 0x2[SMP] BSP APIC ID: 0x0[SMP] Copying trampoline...
+[SMP] trampoline_size=0x126[SMP] memcpy done
+[SMP] AP trampoline copied to 0x8000 (0x126 bytes)
+[APIC] timer calibrated: tick_hz=0x3B9D8BC ICR=0xF42F src=HPET
+[HPET] primary tick armed: timers=0x3 period_ticks=0x186A0 gsi=0x10 route=0x10 intcap=0x4 vec=0x42 rc=0x0
+[SMP] BSP APIC timer enabled
+[SMP] Starting AP 0x1...
+[APIC] send INIT to CPU 0x1
+[APIC] INIT sent
+[APIC] send STARTUP vector=0x8 to CPU 0x1
+[APIC] STARTUP sent
+[x86_64] FPU/SSE enabled
+[SMP] AP 0x1 marks: 0x1/0x2/0x3/0x4/0x5/0x6/0x7/0x8/0x9/0xA/0xB
+[SB18] cpu=[SMP] All 0x0x1 APs ready (synced)
+0000000000000001 tss_sel=0x0000000000000048 rsp0=0x00000000002881[SMP] Initialization complete, f0 rsp_now=0x2 CPUs online
+0x000000000278a8b0
+[SB17] cpu=0x0000000000000001 gs_percpu=0x000000000036aa80
+[SB19] cpu=0x0000000000000001 lapic_id=0x0000000000000001 ver=0x0000000000000014
+[APIC] timer calibrated: tick_hz=0x3B9D8BC ICR=0xF42F src=HPET
+[SB21] ipi selftest sent=0x1 acked=0x1 ok
+[OK] SMP done
+[BOOT] step5 done (SMP)
+[INIT] 64-bit GDT/TSS verified (per-CPU TSS set before SMP)
+[INIT] 64-bit IDT ready (early install)
+[INIT] Initializing 64-bit syscall...
+[SYSCALL64] Initializing 64-bit syscall...
+[SYSCALL64] percpu=0x000000000036AA40 kstack=0x000000000024F950 msr_gsbase=000000000036AA40
+[SYSCALL64] Syscall initialized (STAR/LSTAR/CSTAR/SFMASK/GS)
+[SYSCALL64] Entry point: 0x00000000001001B
+��������#[COMPATG] linux_map selftest PASS entries=0x76 bad=0x0
+[SYSCALL64] Full syscall interface initialized
+[SYSCALL64] Testing syscall...
+[SYSCALL64] PID: 1
+[SYSCALL64] Test complete
+[BOOT] security cycles=0x4614880C
+[BOOT] security
+[INIT] phase:  security encryption 
+[ELF64] ELF64 loader initialized
+[INIT] Initializing 64-bit IDE driver...
+[IDE64] Initializing IDE controller...
+[IDE64] Drive ready
+[IDE64] IDE controller initialized
+[INIT] Detecting IDE drive capacity...
+[IDE64] Drive master: 1030MB (LBA48)
+[IDE64] Drive slave: 0MB (LBA28)
+[INIT] Parsing MBR partition table...
+[INIT] Found Linux partition 1: LBA=13000 size=224MB
+[INIT] Using partition 1 as root (initrd recovery)
+[STORAGE] HAL initialized (direct IDE fallback)
+[INIT] Early AHCI/SATA init...
+[AHCI64] Initializing SATA host adapter...
+[AHCI64] No AHCI controller found
+[BOOT] fs cycles=0x571A210E
+[BOOT] fs
+[INIT] phase:  fs 
+[INIT] Initializing 64-bit ext2 filesystem...
+[EXT2_64] Initializing ext2 filesystem...
+[EXT2_64] Trying IDE master drive
+[EXT2_64] ext2 found on master drive
+[EXT2_64] Magic OK, block_size=0x400 groups=0x80 first_data_block=0x1
+[EXT2_64] GDT block=0x2
+[EXT2_64] GDT loaded, inodes_per_group=0x200
+[EXT2_64] Root inode OK, size=0x400
+[EXT2_64] Root directory contents:
+0x0 rec=0xC nlen=0x1
+  ./
+0xC rec=0xC nlen=0x2
+  ../
+0x18 rec=0x14 nlen=0xA
+  lost+found/
+0x2C rec=0xC nlen=0x3
+  bin/
+0x38 rec=0x10 nlen=0x7
+  drivers/
+0x48 rec=0xC nlen=0x3
+  etc/
+0x54 rec=0x10 nlen=0x5
+  fonts/
+0x64 rec=0xC nlen=0x3
+  lib/
+0x70 rec=0x10 nlen=0x5
+  lib64/
+0x80 rec=0xC nlen=0x3
+  mnt/
+0x8C rec=0xC nlen=0x4
+  sbin/
+0x98 rec=0x18 nlen=0x10
+  sdlinput_autorun
+0xB0 rec=0x14 nlen=0xC
+  sdlinput_cmd
+0xC4 rec=0x18 nlen=0xE
+  sdlinput_trace
+0xDC rec=0xC nlen=0x3
+  tmp/
+0xE8 rec=0xC nlen=0x3
+  usr/
+0xF4 rec=0xC nlen=0x3
+  var/
+0x100 rec=0x300 nlen=0x7
+  xrun.sh
+[OK] ext2 filesystem mounted
+[EXT2_64] Failed to read /hello.txt
+[EXT2_64] Write /test_write.txt (0x21 bytes)
+[EXT2_64] Verify read: HepuOS 64-bit ext2 write test OK!
+[CONFORM64] read_c32=MISSING
+[CONFORM64] verify_c64=FROM_64BIT
+[EXT2_64] Shared ext2 algorithm initialized
+[BOOT] step6 done (ext2)
+[EVENT] early save to /hepu_events.log
+[EXTRESIZE] root=0x32C8 size=0x70000 rc=0xFFFFFFFFFFFFFFFE
+[PARTS] MBR scan rc=0x0
+[PARTS] P0x1 type=0x83 lba=0x32C8 sz=0x70000 ext2=0x1
+[SERVICES] config: defaults (no /cfg/services.conf)
+[S4] fs selftest begin
+[S4] mkdir PASS
+[S4] write-read PASS
+[S4] getdents-nonroot PASS
+[S4] fs selftest PASS
+[S4] result=0x1
+[MEMPRESS] Phys free=0x3D3DA000 KHEAP used=0xA5830/0x2000000 cache=0xF slots pressure=0x0
+[INIT] Initializing 64-bit RTL8139 network...
+[RTL8139] Initializing...
+[PCI64] enumerate count=0x5
+[PCI64] bus=0x0 dev=0x0 func=0x0 vend=0x8086 devid=0x1237 class=0x6/0x0/0x0 hdr=0x0 bar0=0x0
+[PCI64] bus=0x0 dev=0x1 func=0x0 vend=0x8086 devid=0x7000 class=0x6/0x1/0x0 hdr=0x80 bar0=0x0
+[PCI64] bus=0x0 dev=0x1 func=0x1 vend=0x8086 devid=0x7010 class=0x1/0x1/0x80 hdr=0x0 bar0=0x0
+[PCI64] bus=0x0 dev=0x1 func=0x3 vend=0x8086 devid=0x7113 class=0x6/0x80/0x0 hdr=0x0 bar0=0x0
+[PCI64] bus=0x0 dev=0x2 func=0x0 vend=0x1234 devid=0x1111 class=0x3/0x0/0x0 hdr=0x0 bar0=0xFD000000
+[RTL8139] Device not found
+[INIT] Initializing 64-bit graphics (VBE)...
+[GFX64] boot mode table: 0x6 entries
+[GFX64] bochs dispi 0x400x0x300x32
+[GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[TTF64] Font loaded: 0x89 glyphs, 0x800 units/em
+[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+[TTF64] CJK font loaded: 0x30C glyphs
+[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+[OK] Graphics initialized
+[INIT] TrueType font enabled for graphics
+[CSPRNG] CSPRNG init (V7.75 multi-source entropy)
+[CSPRNG] algo: ChaCha20, reseed interval: 1000000
+[CSPRNG] entropy sources: RDRAND=0 RDTSC=1 MEM=1 STACK=1
+[BOOT] net cycles=0xB28E7A28
+[BOOT] net
+[INIT] phase:  net proto 
+[INIT] Initializing 64-bit network stack...
+[NET64] Initializing network stack...
+[ETH64] Initializing ethernet driver...
+[ETH64] Using default MAC: 00:1A:36:5D:A7:C9
+[OK] Ethernet driver initialized
+[ARP64] ARP protocol initialized
+[IP64] IPv4 protocol initialized
+[ICMP64] ICMP protocol initialized
+[UDP64] UDP protocol initialized
+[TCP64] TCP protocol initialized
+[OK] Network stack initialized (ETH/ARP/IP/ICMP/UDP/TCP)
+[INIT] Initializing 64-bit DHCP client...
+[DHCP64] DHCP client initialized
+[INIT] Initializing 64-bit DNS resolver...
+[DNS64] DNS resolver initialized
+[INIT] Initializing 64-bit HTTP client...
+[HTTP64] HTTP client initialized
+[BOOT] sys_service cycles=0xB367400E
+[BOOT] sys_service
+[INIT] phase:  system service 
+[INIT] Initializing 64-bit process manager...
+[DOMAIN] initialized (kernel/system/gui/linux-compat-0)
+[QoS] initialized
+[hepua] initialized (skeleton, rule-based diagnostics)
+[CAP64] Capability subsystem initialized
+[DEVFS64] device fs init: null, zero, console
+[SEC64] security layer init done (route C: MAC + cap, enforcing=1)
+  domains=7, types=9, rules=12, apps=5
+[SMP] per-CPU idle bound: 0x1
+[PROC64] Process manager initialized (32 procs, 5 priorities, idle=PID0)
+[PROC64] Created process: kbeat (pid=1, prio=0)
+[SERVICES] registered: heartbeat
+[SERVICES] start: heartbeat
+[SERVICES] started: heartbeat (healthy)
+[PROC64] Created process: khouse (pid=2, prio=2)
+[PROC64] Created process: kstat (pid=3, prio=3)
+[INIT] Initializing 64-bit user process support...
+[USER64] User process manager initialized
+[CRED] selftest: grant-path cap bind PASS
+[CRED] selftest: proc cap handle uid binding PASS
+[CRED] selftest PASS (per-process cred + cap uid binding)
+[USER64] isolation mode: skip built-in legacy hello self-test
+[SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+[INIT] Initializing 64-bit keyboard driver...
+[INDEV] /dev/input/event0(event1) + mice ready
+[KEYBOARD64] Initializing PS/2 keyboard...
+[KEYBOARD64] Keyboard initialized
+[INIT] Initializing 64-bit PS/2 mouse...
+[MOUSE64] read_config timeout, using raw polling mode
+[MOUSE64] IntelliMouse 4-byte wheel mode enabled
+[MOUSE64] PS/2 mouse ready (aux device, IRQ12)
+[MOUSE64] PS/2 mouse ready
+[INIT] Initializing 64-bit AHCI/SATA...
+[INIT] Initializing 16550 UART serial (COM1)...
+[UART] COM1 initialized at 115200 baud
+[INIT] Initializing AC'97 audio...
+[AC97] Initializing AC'97 audio controller...
+[AC97] No AC'97 audio device found
+[AUDIO] Service initialized (no AC97 device)
+[SERVICES] audio backend absent, keep stub
+[INIT] Initializing Hepu Desktop IPC...
+[HSIPC] Initialized, channels: 2
+[INIT] Initializing Hepu Desktop services...
+[PROC] Monitor initialized (snapshot-based)
+[FILEMON] Monitor initialized
+[SERVICES] desktop monitor components initialized
+[INIT] Initializing Hepu Desktop extras...
+[LOCK] Screen lock initialized
+[ANIM] Animation system initialized
+[THEME] Theme engine initialized, themes: 3
+[PLUGIN] Plugin system initialized
+[DRV] Registered: IDE (ID=0)
+[DRV] Registered: RTC (ID=1)
+[DRV] Registered: PIT (ID=2)
+[DRV] Registered: PS/2 Keyboard (ID=3)
+[DRV] Registered: PS/2 Mouse (ID=4)
+[DRV] Registered: PCI (ID=5)
+[DRV] No NIC present, network driver not registered
+[DRV] Registered: AHCI (ID=6)
+[DRV] Registered: USB (ID=7)
+[AC97] Initializing AC'97 audio controller...
+[AC97] No AC'97 audio device found
+[GPS64] GPS service initialized
+[L10N] language: en_US
+[OK] All drivers registered to unified framework
+[RTL8139] Initializing...
+[RTL8139] Device not found
+[E1000] Initializing...
+[E1000] Device not found
+[NET] No NIC found, network stack idle
+[SERVICES] network backend absent, keep stub
+[NET_HAL] Initializing network HAL...
+[NET_HAL] no NIC found, network HAL idle
+[SOCKET64] BSD socket loopback init, max=32
+[INIT] Initializing 64-bit font manager...
+[INIT] Initializing 64-bit window manager...
+[INIT] Initializing 64-bit file manager...
+[FM64] File manager initialized
+[INIT] Initializing 64-bit system settings...
+[SETTINGS] System settings initialized (30 items)
+[INIT] Initializing 64-bit notepad...
+[NOTES] Notepad initialized
+[INIT] Initializing 64-bit terminal enhancement...
+[TERM64] Terminal enhanced (10 new commands)
+[INIT] Initializing 64-bit app store...
+[APPSTORE] Initialized with 16 apps (4 preinstalled)
+[INIT] Initializing 64-bit RTC...
+[RTC64] Initializing Real Time Clock...
+[RTC64] RTC initialized
+[RTC64] Current time: 0x7EA-0xC-0x10 0xC:0x8:0x33
+[AUTH] No account yet (first boot)
+
+[HepuOS] First boot detected, setup wizard pending...
+
+
+[INFO] Kernel stack: 0x24B950 - 0x24F950
+[INFO] EFER MSR: 0xD01
+
+========================================
+  64-bit Kernel Initialization Complete!
+  Starting Shell...
+========================================
+[BOOT] app_framework cycles=0xBA7EBC60
+[BOOT] app_framework
+[INIT] phase:  app framework 
+[GFX64] boot mode table: 0x6 entries
+[GFX64] bochs dispi 0x400x0x300x32
+[GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[TTF64] Font loaded: 0x89 glyphs, 0x800 units/em
+[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+[TTF64] CJK font loaded: 0x30C glyphs
+[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+[OK] Graphics initialized
+[DESKTOP64] Desktop initialized: 1024x768
+[INIT] Desktop environment ready
+[LUA64] selftest start
+hepu lua Lua 5.4
+sum(1..100)=5050
+sqrt2=1.414213
+table=1,4,9,16,25
+acc=66666.6666
+[LUA64] selftest result: ok
+[HPET] tick对账 kernel_tick=0x4E5 hpet_tick=0x16
+[EVENT] saved to /hepu_events.log
+[RSA] sig verify init 
+[RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+[ECDHE] ECDHE init 
+[ECDHE] supports: secp256r1, secp384r1, secp521r1, X25519
+[X509] cert verify init 
+[X509] supports RSA/ECDSA, SHA1/SHA256/SHA384/SHA512
+[TLS] TLS/SSL encryption transport init 
+[TLS] supports TLS 1.2/1.3, AES-128/256-GCM
+[TLS-CRYPTO] initialized
+[TLS-HS] TLS handshake module init 
+[TLS-HS] integrated: ECDHE+RSA+HKDF+X.509
+[TLS-CLIENT] initialized (TLS 1.2)
+[TLS-REC] TLS 1.3 record layer initialized
+[OK] Crypto full + TLS ready
+[REG] user programs registered, starting autorun set...
+[REG] exec /bin/hello.elf[USER64] exec: /bin/hello.elf
+[USER64] exec: read 7520 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xB18, memsz=0xB18
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/hello.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/hello.elf (CR3=0x0000000002C46000)
+========================================
+  HepuOS 64-bit User Mode Application
+  Hello World from ELF64 user space!
+========================================
+
+This program runs in ring 3 (user mode).
+It uses syscall instruction to request
+kernel services.
+
+PID: 100
+System time: 1797422931
+
+System calls tested:
+  - write (fd=1, stdout)
+  - getpid
+  - time
+  - exit (code=0)
+
+User mode application completed.
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/hello.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+[USER64] exec: read 6712 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x7F0, memsz=0x7F0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/sec_test.elf (CR3=0x0000000002C46000)
+SEC-OK valid user write
+valid    write ret=24 (expect 24)
+[SECURITY] copy_from_user: invalid user address 0x...
+kernel   write ret=- (expect -1)
+[SECURITY] copy_from_user: invalid user address 0x...
+unmapped write ret=- (expect -1, no crash)
+SEC-TEST DONE
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/clone_test.elf rc=-2
+ -> not found
+[REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+[USER64] exec: read 6080 bytes
+[USER64] exec: entry=0x00000000400000F0
+[ELF64] Loading ELF64: entry=0x400000F0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x4B9, memsz=0x7A0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002C46000)
+PID PPID STATE PRI PAGES NAME
+0 0 RUN 0 0 idle
+901 0 RUN 0 0 idle1
+1 0 READY 0 4 kbeat
+2 0 READY 2 4 khouse
+3 0 READY 3 4 kstat
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 5744 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x3
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x400, memsz=0x400
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x40000120 phnum=0x3 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x2C49C78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002C46000)
+pid=100 uid=0 euid=0 gid=0 egid=0
+clock_gettime ret=0 sec=1797422931 nsec=0
+OK
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=000007E9 bytes=007E9000 w=00000400 h=00000300
+[GFXDB] backend equivalence PASS bpp=0x20 lfb=0x52F49DC5 exp=0x52F49DC5 mirror=0x52F49DC5
+[SELFTEST] /sdlinput_cmd -> /bin/dash
+[USER64] exec: /bin/dash
+[USER64] exec: read 125640 bytes
+[USER64] exec: entry=0x0000000000004760
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x22000
+[ELF64] Loading ELF64: entry=0x4760, phdr=0xD
+[ELF64] Total memory needed: 0x22000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x36D8, memsz=0x36D8
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x12BB9, memsz=0x12BB9
+[ELF64] Segment 0x4: vaddr=0x17000, filesz=0x5864, memsz=0x5864
+[ELF64] Segment 0x5: vaddr=0x1DE30, filesz=0x1410, memsz=0x4140
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 34 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x50004760 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3732C90
+[UPROC] stack argc=0x2
+[UPROC] argv[0x0]=/bin/dash
+[UPROC] argv[0x1]=/xrun.sh
+[USER64] initial stack: rsp=0x6FFFFC90 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/dash (PID=100, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/dash (CR3=0x0000000002C46000)
+[UNAME buf=0x1879045808]
+[MMDBG] pml4=0x2C46000 a=0x64028000 len=0x195000 p0=0x42C8000 pL=0x445C000
+[MMDBG] pml4=0x2C46000 a=0x641BD000 len=0x58000 p0=0x445D000 pL=0x44B4000
+[MMDBG] pml4=0x2C46000 a=0x64216000 len=0x6000 p0=0x44B5000 pL=0x44BA000
+[MMDBG] pml4=0x2C46000 a=0x6421C000 len=0xD000 p0=0x44BB000 pL=0x44C7000
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x36AA40 retrip=0x640EAA97 ursp=0x6FFFF8E8 w0x0=0x640EA65F w0x1=0x6003B0C8 w0x2=0x6003B0C8 w0x3=0x6003B0D8 w0x4=0x6003B0D8 w0x5=0x0 w0x6=0xB0 w0x7=0x50018EA1
+[FORKDBG] proc_pml4=0x2C46000 cr3=0x2C46000
+[ASPACE] fork: user aspace copied pml4=0x44EB000 pd1[128] parent=0x3835027 child=0x44EE027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=4, prio=2)
+[USER64] fork child user slot pid=0x4 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 4
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x36AA40 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68011568 w0x2=0x50021818 w0x3=0x50021860 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2C46000 cr3=0x2C46000
+[ASPACE] fork: user aspace copied pml4=0x50C4000 pd1[128] parent=0x3835027 child=0x50C7027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=5, prio=2)
+[USER64] fork child user slot pid=0x5 slot=0x2 proc64=0x6
+[SYSCALL] fork() created child pid: 5
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x6 pid=0x5
+[EXECVE] enter path=/bin/xtest64 pidx=6 ppid=5 slot=2
+[SYSCALL] execve() -> hepu_exec: /bin/xtest64
+[USER64] exec: /bin/xtest64
+[USER64] exec: read 16584 bytes
+[USER64] exec: entry=0x00000000000015B0
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x5000
+[ELF64] Loading ELF64: entry=0x15B0, phdr=0xD
+[ELF64] Total memory needed: 0x5000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0xA08, memsz=0xA08
+[ELF64] Segment 0x3: vaddr=0x1000, filesz=0x6C9, memsz=0x6C9
+[ELF64] Segment 0x4: vaddr=0x2000, filesz=0x224, memsz=0x224
+[ELF64] Segment 0x5: vaddr=0x3D30, filesz=0x2E0, memsz=0x2E8
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 5 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x60000000 ent=0x500015B0 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x5CAFCA0
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/xtest64
+[USER64] initial stack: rsp=0x6FFFFCA0 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/xtest64 (PID=103, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=103)
+[UPROC] pid=103 slot=3 active=1
+[USER64] Switching to user process /bin/xtest64 (CR3=0x0000000005CAD000)
+[UNAME buf=0x1879045824]
+[MMDBG] pml4=0x5CAD000 a=0x64247000 len=0x8B000 p0=0x6740000 pL=0x67CA000
+[MMDBG] pml4=0x5CAD000 a=0x642D2000 len=0x95000 p0=0x67CB000 pL=0x685F000
+[MMDBG] pml4=0x5CAD000 a=0x64367000 len=0x6000 p0=0x6860000 pL=0x6865000
+[MMDBG] pml4=0x5CAD000 a=0x64397000 len=0x195000 p0=0x6A92000 pL=0x6C26000
+[MMDBG] pml4=0x5CAD000 a=0x6452C000 len=0x58000 p0=0x6C27000 pL=0x6C7E000
+[MMDBG] pml4=0x5CAD000 a=0x64585000 len=0x6000 p0=0x6C7F000 pL=0x6C84000
+[MMDBG] pml4=0x5CAD000 a=0x6458B000 len=0xD000 p0=0x6C85000 pL=0x6C91000
+[MMDBG] pml4=0x5CAD000 a=0x645A4000 len=0x13000 p0=0x6CBC000 pL=0x6CCE000
+[MMDBG] pml4=0x5CAD000 a=0x645B7000 len=0x9000 p0=0x6CCF000 pL=0x6CD7000
+[MMDBG] pml4=0x5CAD000 a=0x645C0000 len=0x2000 p0=0x6CD8000 pL=0x6CD9000
+[MMDBG] pml4=0x5CAD000 a=0x645C3000 len=0x1000 p0=0x6CDF000 pL=0x6CDF000
+[MMDBG] pml4=0x5CAD000 a=0x645C4000 len=0x1000 p0=0x6CE0000 pL=0x6CE0000
+[MMDBG] pml4=0x5CAD000 a=0x645C5000 len=0x2000 p0=0x6CE1000 pL=0x6CE2000
+[MMDBG] pml4=0x5CAD000 a=0x64600000 len=0x206000 p0=0x70EB000 pL=0x72F0000
+[MMDBG] pml4=0x5CAD000 a=0x64804000 len=0x2000 p0=0x6CE3000 pL=0x6CE4000
+[MMDBG] pml4=0x5CAD000 a=0x649D1000 len=0xD000 p0=0x6CFD000 pL=0x6D09000
+[MMDBG] pml4=0x5CAD000 a=0x649DE000 len=0x3000 p0=0x6D0A000 pL=0x6D0C000
+[MMDBG] pml4=0x5CAD000 a=0x649E2000 len=0x2000 p0=0x6D0D000 pL=0x6D0E000
+[MMDBG] pml4=0x5CAD000 a=0x649E4000 len=0x1000 p0=0x6D0F000 pL=0x6D0F000
+[MMDBG] pml4=0x5CAD000 a=0x649E7000 len=0x7000 p0=0x6F25000 pL=0x6F2B000
+[MMDBG] pml4=0x5CAD000 a=0x649EE000 len=0x2000 p0=0x6F2C000 pL=0x6F2D000
+[MMDBG] pml4=0x5CAD000 a=0x649F0000 len=0x2000 p0=0x6F2E000 pL=0x6F2F000
+[XTEST] start
+[SOCKET64] socket: fd=1024 type=1
+[SOCK64] setsockopt fd=1024 lvl=6 opt=1
+[SOCK64] setsockopt fd=1024 lvl=1 opt=9
+[SOCKET64] connect: no listener on port=6000
+[SOCKET64] close: fd=1024
+[FORKTRAMP] cpu=0x0 idx=0x5 pid=0x4
+[EXECVE] enter path=/usr/lib/xorg/Xorg pidx=5 ppid=4 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/lib/xorg/Xorg
+[USER64] exec: /usr/lib/xorg/Xorg
+[USER64] exec: read 2531136 bytes
+[USER64] exec: entry=0x000000000004CB50
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x268000
+[ELF64] Loading ELF64: entry=0x4CB50, phdr=0xD
+[ELF64] Total memory needed: 0x268000 bytes (code_start=0x40000, map_at=0x50000000)
+[ELF64] Segment 0x3: vaddr=0x40000, filesz=0x1A2CA9, memsz=0x1A2CA9
+[ELF64] Segment 0x4: vaddr=0x1E3000, filesz=0x77F74, memsz=0x77F74
+[ELF64] Segment 0x5: vaddr=0x25B070, filesz=0xE5F8, memsz=0x4C578
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 616 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x4FFC0040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x5000CB50 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x6F58BA0
+[UPROC] stack argc=0x10
+[UPROC] argv[0x0]=/usr/lib/xorg/Xorg
+[UPROC] argv[0x1]=-ac
+[UPROC] argv[0x2]=:0
+[UPROC] argv[0x3]=-config
+[UPROC] argv[0x4]=/etc/X11/xorg.conf
+[UPROC] argv[0x5]=-logfile
+[UPROC] argv[0x6]=/dev/ttyS0
+[UPROC] argv[0x7]=-verbose
+[UPROC] argv[0x8]=3
+[UPROC] argv[0x9]=-extension
+[UPROC] argv[0xA]=GLX
+[UPROC] argv[0xB]=-noreset
+[UPROC] argv[0xC]=-novtswitch
+[UPROC] argv[0xD]=-listen
+[UPROC] argv[0xE]=tcp
+[UPROC] argv[0xF]=-nolisten
+[USER64] initial stack: rsp=0x6FFFFBA0 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/lib/xorg/Xorg (PID=102, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/lib/xorg/Xorg (CR3=0x0000000006F56000)
+[UNAME buf=0x1879045568]
+[MMDBG] pml4=0x6F56000 a=0x64A02000 len=0x2E000 p0=0x7DA1000 pL=0x7DCE000
+[MMDBG] pml4=0x6F56000 a=0x64A30000 len=0x12000 p0=0x7DCF000 pL=0x7DE0000
+[MMDBG] pml4=0x6F56000 a=0x64A43000 len=0x2000 p0=0x7DE1000 pL=0x7DE2000
+[MMDBG] pml4=0x6F56000 a=0x64A4C000 len=0x1C000 p0=0x7E13000 pL=0x7E2E000
+[MMDBG] pml4=0x6F56000 a=0x64A68000 len=0xB000 p0=0x7E2F000 pL=0x7E39000
+[MMDBG] pml4=0x6F56000 a=0x64A73000 len=0x2000 p0=0x7E3A000 pL=0x7E3B000
+[MMDBG] pml4=0x6F56000 a=0x64A7B000 len=0x1A000 p0=0x7E68000 pL=0x7E81000
+[MMDBG] pml4=0x6F56000 a=0x64A95000 len=0x7000 p0=0x7E82000 pL=0x7E88000
+[MMDBG] pml4=0x6F56000 a=0x64A9D000 len=0x2000 p0=0x7E89000 pL=0x7E8A000
+[MMDBG] pml4=0x6F56000 a=0x64A9F000 len=0x2000 p0=0x7E8B000 pL=0x7E8C000
+[MMDBG] pml4=0x6F56000 a=0x64AB0000 len=0xEA000 p0=0x7FD4000 pL=0x80BD000
+[MMDBG] pml4=0x6F56000 a=0x64B9A000 len=0x44000 p0=0x80BE000 pL=0x8101000
+[MMDBG] pml4=0x6F56000 a=0x64BDE000 len=0x9000 p0=0x8102000 pL=0x810A000
+[MMDBG] pml4=0x6F56000 a=0x64BE7000 len=0x1000 p0=0x810B000 pL=0x810B000
+[MMDBG] pml4=0x6F56000 a=0x64BEB000 len=0xA000 p0=0x8129000 pL=0x8132000
+[MMDBG] pml4=0x6F56000 a=0x64BF5000 len=0x3000 p0=0x8133000 pL=0x8135000
+[MMDBG] pml4=0x6F56000 a=0x64BF8000 len=0x2000 p0=0x8136000 pL=0x8137000
+[MMDBG] pml4=0x6F56000 a=0x64BFA000 len=0xA000 p0=0x8138000 pL=0x8141000
+[MMDBG] pml4=0x6F56000 a=0x64C05000 len=0x1000 p0=0x8147000 pL=0x8147000
+[MMDBG] pml4=0x6F56000 a=0x64C06000 len=0x1000 p0=0x8148000 pL=0x8148000
+[MMDBG] pml4=0x6F56000 a=0x64C07000 len=0x2000 p0=0x8149000 pL=0x814A000
+[MMDBG] pml4=0x6F56000 a=0x64C0B000 len=0x5000 p0=0x8156000 pL=0x815A000
+[MMDBG] pml4=0x6F56000 a=0x64C10000 len=0x2000 p0=0x815B000 pL=0x815C000
+[MMDBG] pml4=0x6F56000 a=0x64C12000 len=0x2000 p0=0x815D000 pL=0x815E000
+[MMDBG] pml4=0x6F56000 a=0x64C1B000 len=0xB000 p0=0x8177000 pL=0x8181000
+[MMDBG] pml4=0x6F56000 a=0x64C26000 len=0x4000 p0=0x8182000 pL=0x8185000
+[MMDBG] pml4=0x6F56000 a=0x64C2A000 len=0x2000 p0=0x8186000 pL=0x8187000
+[MMDBG] pml4=0x6F56000 a=0x64C37000 len=0x85000 p0=0x8233000 pL=0x82B7000
+[MMDBG] pml4=0x6F56000 a=0x64CBC000 len=0x12000 p0=0x82B8000 pL=0x82C9000
+[MMDBG] pml4=0x6F56000 a=0x64CCE000 len=0x9000 p0=0x82CA000 pL=0x82D2000
+[MMDBG] pml4=0x6F56000 a=0x64CDB000 len=0x1F000 p0=0x8302000 pL=0x8320000
+[MMDBG] pml4=0x6F56000 a=0x64CFA000 len=0x9000 p0=0x8321000 pL=0x8329000
+[MMDBG] pml4=0x6F56000 a=0x64D03000 len=0x2000 p0=0x832A000 pL=0x832B000
+[MMDBG] pml4=0x6F56000 a=0x64D05000 len=0x1000 p0=0x832C000 pL=0x832C000
+[MMDBG] pml4=0x6F56000 a=0x64D07000 len=0x1000 p0=0x8332000 pL=0x8332000
+[MMDBG] pml4=0x6F56000 a=0x64D08000 len=0x1000 p0=0x8333000 pL=0x8333000
+[MMDBG] pml4=0x6F56000 a=0x64D09000 len=0x2000 p0=0x8334000 pL=0x8335000
+[MMDBG] pml4=0x6F56000 a=0x64D21000 len=0x7F000 p0=0x8406000 pL=0x8484000
+[MMDBG] pml4=0x6F56000 a=0x64DA0000 len=0x2E000 p0=0x8485000 pL=0x84B2000
+[MMDBG] pml4=0x6F56000 a=0x64DCE000 len=0xC000 p0=0x84B3000 pL=0x84BE000
+[MMDBG] pml4=0x6F56000 a=0x64DDA000 len=0x1000 p0=0x84BF000 pL=0x84BF000
+[MMDBG] pml4=0x6F56000 a=0x64E00000 len=0x202000 p0=0x88C4000 pL=0x8AC5000
+[MMDBG] pml4=0x6F56000 a=0x65000000 len=0x2000 p0=0x84C0000 pL=0x84C1000
+[MMDBG] pml4=0x6F56000 a=0x65200000 len=0x206000 p0=0x8CD2000 pL=0x8ED7000
+[MMDBG] pml4=0x6F56000 a=0x65404000 len=0x2000 p0=0x84C4000 pL=0x84C5000
+[MMDBG] pml4=0x6F56000 a=0x655E8000 len=0x8000 p0=0x8B03000 pL=0x8B0A000
+[MMDBG] pml4=0x6F56000 a=0x655F0000 len=0x15000 p0=0x8B0B000 pL=0x8B1F000
+[MMDBG] pml4=0x6F56000 a=0x65605000 len=0x2000 p0=0x8B20000 pL=0x8B21000
+[MMDBG] pml4=0x6F56000 a=0x65607000 len=0xC000 p0=0x8B22000 pL=0x8B2D000
+[MMDBG] pml4=0x6F56000 a=0x65621000 len=0x7C000 p0=0x8C15000 pL=0x8C90000
+[MMDBG] pml4=0x6F56000 a=0x6569D000 len=0x5B000 p0=0x8C91000 pL=0x8EF1000
+[MMDBG] pml4=0x6F56000 a=0x656F8000 len=0x2000 p0=0x8EF2000 pL=0x8EF3000
+[MMDBG] pml4=0x6F56000 a=0x656FE000 len=0xD000 p0=0x8F0C000 pL=0x8F18000
+[MMDBG] pml4=0x6F56000 a=0x6570B000 len=0x3000 p0=0x8F19000 pL=0x8F1B000
+[MMDBG] pml4=0x6F56000 a=0x6570F000 len=0x2000 p0=0x8F1C000 pL=0x8F1D000
+[MMDBG] pml4=0x6F56000 a=0x65711000 len=0x1000 p0=0x8F1E000 pL=0x8F1E000
+[MMDBG] pml4=0x6F56000 a=0x6573A000 len=0x195000 p0=0x9149000 pL=0x92DD000
+[MMDBG] pml4=0x6F56000 a=0x658CF000 len=0x58000 p0=0x92DE000 pL=0x9335000
+[MMDBG] pml4=0x6F56000 a=0x65928000 len=0x6000 p0=0x9336000 pL=0x933B000
+[MMDBG] pml4=0x6F56000 a=0x6592E000 len=0xD000 p0=0x933C000 pL=0x9348000
+[MMDBG] pml4=0x6F56000 a=0x6593D000 len=0x6B000 p0=0x93E3000 pL=0x944D000
+[MMDBG] pml4=0x6F56000 a=0x659A8000 len=0x2B000 p0=0x944E000 pL=0x9478000
+[MMDBG] pml4=0x6F56000 a=0x659D3000 len=0x2000 p0=0x9479000 pL=0x947A000
+[MMDBG] pml4=0x6F56000 a=0x659DB000 len=0x16000 p0=0x94A3000 pL=0x94B8000
+[MMDBG] pml4=0x6F56000 a=0x659F1000 len=0xA000 p0=0x94B9000 pL=0x94C2000
+[MMDBG] pml4=0x6F56000 a=0x659FB000 len=0x2000 p0=0x94C3000 pL=0x94C4000
+[MMDBG] pml4=0x6F56000 a=0x65A00000 len=0x1B000 p0=0x94F1000 pL=0x950B000
+[MMDBG] pml4=0x6F56000 a=0x65A1B000 len=0xB000 p0=0x950C000 pL=0x9516000
+[MMDBG] pml4=0x6F56000 a=0x65A26000 len=0x2000 p0=0x9517000 pL=0x9518000
+[MMDBG] pml4=0x6F56000 a=0x65A2A000 len=0x11000 p0=0x9535000 pL=0x9545000
+[MMDBG] pml4=0x6F56000 a=0x65A3B000 len=0x6000 p0=0x9546000 pL=0x954B000
+[MMDBG] pml4=0x6F56000 a=0x65A42000 len=0x2000 p0=0x954C000 pL=0x954D000
+[MMDBG] pml4=0x6F56000 a=0x65A46000 len=0xD000 p0=0x9561000 pL=0x956D000
+[MMDBG] pml4=0x6F56000 a=0x65A53000 len=0x2000 p0=0x956E000 pL=0x956F000
+[MMDBG] pml4=0x6F56000 a=0x65A55000 len=0x2000 p0=0x9570000 pL=0x9571000
+[MMDBG] pml4=0x6F56000 a=0x65A59000 len=0x3000 p0=0x957C000 pL=0x957E000
+[MMDBG] pml4=0x6F56000 a=0x65A5C000 len=0x2000 p0=0x957F000 pL=0x9580000
+[MMDBG] pml4=0x6F56000 a=0x65A5E000 len=0x2000 p0=0x9581000 pL=0x9582000
+[MMDBG] pml4=0x6F56000 a=0x65A60000 len=0x1000 p0=0x9583000 pL=0x9583000
+[MMDBG] pml4=0x6F56000 a=0x65A6E000 len=0x89000 p0=0x964E000 pL=0x96D6000
+[MMDBG] pml4=0x6F56000 a=0x65AF7000 len=0x2B000 p0=0x96D7000 pL=0x9701000
+[MMDBG] pml4=0x6F56000 a=0x65B22000 len=0x9000 p0=0x9702000 pL=0x970A000
+[MMDBG] pml4=0x6F56000 a=0x65B30000 len=0x4000 p0=0x9718000 pL=0x971B000
+[MMDBG] pml4=0x6F56000 a=0x65B34000 len=0x2000 p0=0x971C000 pL=0x971D000
+[MMDBG] pml4=0x6F56000 a=0x65B36000 len=0x2000 p0=0x971E000 pL=0x971F000
+[MMDBG] pml4=0x6F56000 a=0x65B3D000 len=0xA1000 p0=0x97DC000 pL=0x987C000
+[MMDBG] pml4=0x6F56000 a=0x65BDE000 len=0x14000 p0=0x987D000 pL=0x9890000
+[MMDBG] pml4=0x6F56000 a=0x65BF2000 len=0x2000 p0=0x9891000 pL=0x9892000
+[MMDBG] pml4=0x6F56000 a=0x65BF7000 len=0x1E000 p0=0x98BA000 pL=0x98D7000
+[MMDBG] pml4=0x6F56000 a=0x65C15000 len=0x3000 p0=0x98D8000 pL=0x98DA000
+[MMDBG] pml4=0x6F56000 a=0x65C18000 len=0x2000 p0=0x98DB000 pL=0x98DC000
+[MMDBG] pml4=0x6F56000 a=0x65C1C000 len=0x3000 p0=0x98E5000 pL=0x98E7000
+[MMDBG] pml4=0x6F56000 a=0x65C1F000 len=0x1000 p0=0x98E8000 pL=0x98E8000
+[MMDBG] pml4=0x6F56000 a=0x65C20000 len=0x2000 p0=0x98E9000 pL=0x98EA000
+[MMDBG] pml4=0x6F56000 a=0x65C24000 len=0x7000 p0=0x98F8000 pL=0x98FE000
+[MMDBG] pml4=0x6F56000 a=0x65C2B000 len=0x2000 p0=0x98FF000 pL=0x9900000
+[MMDBG] pml4=0x6F56000 a=0x65C2D000 len=0x2000 p0=0x9901000 pL=0x9902000
+[MMDBG] pml4=0x6F56000 a=0x65C36000 len=0x24000 p0=0x993B000 pL=0x995E000
+[MMDBG] pml4=0x6F56000 a=0x65C5A000 len=0xB000 p0=0x995F000 pL=0x9969000
+[MMDBG] pml4=0x6F56000 a=0x65C65000 len=0x2000 p0=0x996A000 pL=0x996B000
+[MMDBG] pml4=0x6F56000 a=0x65C68000 len=0x7000 p0=0x9979000 pL=0x997F000
+[MMDBG] pml4=0x6F56000 a=0x65C6F000 len=0x3000 p0=0x9980000 pL=0x9982000
+[MMDBG] pml4=0x6F56000 a=0x65C72000 len=0x2000 p0=0x9983000 pL=0x9984000
+[MMDBG] pml4=0x6F56000 a=0x65C75000 len=0x1000 p0=0x99A8000 pL=0x99A8000
+[MMDBG] pml4=0x6F56000 a=0x65C76000 len=0x1F000 p0=0x99A9000 pL=0x99C7000
+[MMDBG] pml4=0x6F56000 a=0x65C95000 len=0x2000 p0=0x99C8000 pL=0x99C9000
+use: X [:<display>] [option]
+-a #                   default pointer acceleration (factor)
+-ac                    disable access control restrictions
+-audit int             set audit trail level
+-auth file             select authorization file
+-br                    create root window with black background
++bs                    enable any backing store support
+-bs                    disable any backing store support
+-c                     turns off key-click
+c #                    key-click volume (0-100)
+-cc int                default color visual class
+-nocursor              disable the cursor
+-core                  generate core dump on fatal error
+-displayfd fd          file descriptor to write display number to when ready to connect
+-dpi int               screen resolution in dots per inch
+-dpms                  disables VESA DPMS monitor control
+-deferglyphs [none|all|16] defer loading of [no|all|16-bit] glyphs
+-f #                   bell base (0-100)
+-fakescreenfps #       fake screen default fps (1-600)
+-fp string             default font path
+-help                  prints message with these options
++iglx                  Allow creating indirect GLX contexts
+-iglx                  Prohibit creating indirect GLX contexts (default)
+-I                     ignore all remaining arguments
+-ld int                limit data space to N Kb
+-lf int                limit number of open files to N
+-ls int                limit stack space to N Kb
+-nolock                disable the locking mechanism
+-maxclients n          set maximum number of clients (power of two)
+-nolisten string       don't listen on protocol
+-listen string         listen on protocol
+-noreset               don't reset after last client exists
+-background [none]     create root window with no background
+-reset                 reset after last client exists
+-p #                   screen-saver pattern duration (minutes)
+-pn                    accept failure to listen on all ports
+-nopn                  reject failure to listen on all ports
+-r                     turns off auto-repeat
+r                      turns on auto-repeat 
+-render [default|mono|gray|color] set render color alloc policy
+-retro                 start with classic stipple and cursor
+-s #                   screen-saver timeout (minutes)
+-seat string           seat to run on
+-t #                   default pointer threshold (pixels/t)
+-terminate [delay]     terminate at server reset (optional delay in sec)
+-tst                   disable testing extensions
+ttyxx                  server started from init on /dev/ttyxx
+v                      video blanking for screen-saver
+-v                     screen-saver without video blanking
+-wr                    create root window with white background
+-maxbigreqsize         set maximal bigrequest size 
++xinerama              Enable XINERAMA extension
+-xinerama              Disable XINERAMA extension
+-dumbSched             Disable smart scheduling and threaded input, enable old behavior
+-schedInterval int     Set scheduler interval in msec
+-sigstop               Enable SIGSTOP based startup
++extension name        Enable extension
+-extension name        Disable extension
+ Only the following extensions can be run-time enabled/disabled:
+	Generic Event Extension
+	MIT-SHM
+	XTEST
+	SECURITY
+	XINERAMA
+	XFIXES
+	RENDER
+	RANDR
+	COMPOSITE
+	DAMAGE
+	MIT-SCREEN-SAVER
+	DOUBLE-BUFFER
+	RECORD
+	DPMS
+	X-Resource
+	XVideo
+	XVideo-MotionCompensation
+	SELinux
+	GLX
+-query host-name       contact named host for XDMCP
+-broadcast             broadcast for XDMCP
+-multicast [addr [hops]] IPv6 multicast for XDMCP
+-indirect host-name    contact named host for indirect XDMCP
+-port port-num         UDP port number to send messages to
+-from local-address    specify the local address to connect from
+-once                  Terminate server after one session
+-class display-class   specify display class to send in manage
+-cookie xdm-auth-bits  specify the magic cookie for XDMCP
+-displayID display-id  manufacturer display ID for request
+[+-]accessx [ timeout [ timeout_mask [ feedback [ options_mask] ] ] ]
+                       enable/disable accessx key sequences
+-ardelay               set XKB autorepeat delay
+-arinterval            set XKB autorepeat interval
+
+
+Device Dependent Usage
+-modulepath paths      specify the module search path
+-logfile file          specify a log file name
+-configure             probe for devices and write an xorg.conf
+-showopts              print available options for all installed drivers
+-config file           specify a configuration file, relative to the
+                       xorg.conf search path, only root can use absolute
+-configdir dir         specify a configuration directory, relative to the
+                       xorg.conf.d search path, only root can use absolute
+-verbose [n]           verbose startup messages
+-logverbose [n]        verbose log messages
+-quiet                 minimal startup messages
+-fbbpp n               set bpp for the framebuffer. Default: 8
+-depth n               set colour depth. Default: 8
+-gamma f               set gamma value (0.1 < f < 10.0) Default: 1.0
+-rgamma f              set gamma value for red phase
+-ggamma f              set gamma value for green phase
+-bgamma f              set gamma value for blue phase
+-weight nnn            set RGB weighting at 16 bpp.  Default: 565
+-layout name           specify the ServerLayout section name
+-screen name           specify the Screen section name
+-keyboard name         specify the core keyboard InputDevice name
+-pointer name          specify the core pointer InputDevice name
+-nosilk                disable Silken Mouse
+-disableVidMode        disable mode adjustments with xvidtune
+-allowNonLocalXvidtune allow xvidtune to be run as a non-local client
+-allowMouseOpenFail    start server even if the mouse can't be initialized
+-ignoreABI             make module ABI mismatches non-fatal
+-isolateDevice bus_id  restrict device resets to bus_id (PCI only)
+-version               show the server version
+-showDefaultModulePath show the server default module path
+-showDefaultLibPath    show the server default library path
+-novtswitch            don't automatically switch VT at reset & exit
+-sharevts              share VTs with another X server
+vtXX                   use the specified VT number
+-keeptty               don't detach controlling tty (for debugging only)
+-masterfd <fd>         use the specified fd as the DRM master fd (not if setuid/gid)
+
+[UNMAPPED-LNX] 27
+[UNMAPPED-LNX] 26
+[UNMAPPED-LNX] 111
+[EXT2-64] hardlink: /tmp/.X0-lock -> /tmp/.tX0-lock
+sigaction: Operation not permitted
+[UNMAPPED-LNX] 74
+[UNAME buf=0x1879045184]
+_XSERVTransSocketOpenCOTSServer: Unable to open socket for inet6
+_XSERVTransOpen: transport open failed for inet6/localhost:0
+_XSERVTransMakeAllCOTSServerListeners: failed to open listener for inet6
+[UNAME buf=0x1879045184]
+[SOCKET64] socket: fd=1025 type=1
+[SOCK64] setsockopt fd=1025 lvl=6 opt=1
+[SOCK64] setsockopt fd=1025 lvl=1 opt=2
+[SOCK64] bind fd=1025 len=16
+[SOCKET64] bind: fd=1025 len=16 fam=2 rc=0
+[SOCKET64] bind: fd=1025 port=6000
+[SOCK64] setsockopt fd=1025 lvl=1 opt=13
+[SOCK64] listen fd=1025
+[SOCKET64] listen: fd=1025 backlog=4096
+[UNAME buf=0x1879045184]
+[SOCKET64] socket: fd=1026 type=1
+[SOCK64] setsockopt fd=1026 lvl=1 opt=7
+[SOCK64] bind fd=1026 len=20
+[SOCKET64] bind: fd=1026 len=20 fam=1 rc=0
+[SOCKET64] bind: fd=1026 port=47
+[SOCK64] listen fd=1026
+[SOCKET64] listen: fd=1026 backlog=4096
+[UNAME buf=0x1879045184]
+[SOCKET64] socket: fd=1027 type=1
+[SOCK64] setsockopt fd=1027 lvl=1 opt=7
+[SOCK64] bind fd=1027 len=19
+[SOCKET64] bind: fd=1027 len=19 fam=1 rc=0
+[SOCKET64] bind: fd=1027 port=12148
+[SOCK64] listen fd=1027
+[SOCKET64] listen: fd=1027 backlog=4096
+Warning: getifaddrs returns Invalid argument
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+[UNMAPPED-LNX] 332
+[config] failed to pre-init udev
+
+X.Org X Server 1.21.1.7
+X Protocol Version 11, Revision 0
+[UNAME buf=0x1879046016]
+Current Operating System: Linux localhost 6.0.0 1 x86_64
+xorg-server 2:21.1.7-3+deb12u12 (https://www.debian.org/support) 
+Current version of pixman: 0.42.2
+	Before reporting problems, check http://wiki.x.org
+	to make sure that you have the latest version.
+Markers: (--) probed, (**) from config file, (==) default setting,
+	(++) from command line, (!!) notice, (II) informational,
+	(WW) warning, (EE) error, (NI) not implemented, (??) unknown.
+[UNMAPPED-LNX] 201
+(++) Log file: "/dev/ttyS0", Time: Wed Dec 31 23:59:59 1969
+(++) Using config file: "/etc/X11/xorg.conf"
+(==) Using system config directory "/usr/share/X11/xorg.conf.d"
+(==) ServerLayout "HepuLayout"
+(**) |-->Screen "HepuScreen" (0)
+(**) |   |-->Monitor "HepuMonitor"
+(**) |   |-->Device "HepuFB"
+(**) |-->Input Device "HepuKeyboard"
+(**) |-->Input Device "HepuMouse"
+(==) Automatically adding devices
+(==) Automatically enabling devices
+(==) Automatically adding GPU devices
+(==) Automatically binding GPU devices
+(==) Max clients allowed: 256, resource mask: 0x1fffff
+(WW) `fonts.dir' not found (or not valid) in "/usr/share/fonts/X11/misc".
+	Entry deleted from font path.
+	(Run 'mkfontdir' on "/usr/share/fonts/X11/misc").
+(WW) The directory "/usr/share/fonts/X11/cyrillic" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/100dpi/" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/75dpi/" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/Type1" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/100dpi" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/75dpi" does not exist.
+	Entry deleted from font path.
+(==) FontPath set to:
+	built-ins
+(==) ModulePath set to "/usr/lib/xorg/modules"
+(II) Loader magic: 0x5021ef00
+(II) Module ABI versions:
+	X.Org ANSI C Emulation: 0.4
+	X.Org Video Driver: 25.2
+	X.Org XInput driver : 24.4
+	X.Org Server Extension : 10.0
+[UNMAPPED-LNX] 118
+[SOCKET64] socket: fd=1028 type=1
+[SOCKET64] connect: no listener on port=12146
+[SOCKET64] close: fd=1028
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+(II) no primary bus or device found
+(II) LoadModule: "glx"
+(II) Loading /usr/lib/xorg/modules/extensions/libglx.so
+[MMDBG] pml4=0x6F56000 a=0x65D38000 len=0x25000 p0=0x9AE7000 pL=0x9B0B000
+[MMDBG] pml4=0x6F56000 a=0x65D5D000 len=0x12000 p0=0x9B0C000 pL=0x9B1D000
+[MMDBG] pml4=0x6F56000 a=0x65D6F000 len=0x5000 p0=0x9B1E000 pL=0x9B22000
+[MMDBG] pml4=0x6F56000 a=0x65DB7000 len=0x1F000 p0=0x9BAA000 pL=0x9BC8000
+[MMDBG] pml4=0x6F56000 a=0x65DD6000 len=0x15000 p0=0x9BC9000 pL=0x9BDD000
+[MMDBG] pml4=0x6F56000 a=0x65DEB000 len=0xF000 p0=0x9BDE000 pL=0x9BEC000
+[MMDBG] pml4=0x6F56000 a=0x65DFA000 len=0x1000 p0=0x9BED000 pL=0x9BED000
+[MMDBG] pml4=0x6F56000 a=0x65E3C000 len=0x3F000 p0=0x9CA8000 pL=0x9CE6000
+[MMDBG] pml4=0x6F56000 a=0x65E7B000 len=0x14000 p0=0x9CE7000 pL=0x9CFA000
+[MMDBG] pml4=0x6F56000 a=0x65E8F000 len=0x1D000 p0=0x9CFB000 pL=0x9D17000
+[MMDBG] pml4=0x6F56000 a=0x65EAC000 len=0x8000 p0=0x9D18000 pL=0x9D1F000
+[MMDBG] pml4=0x6F56000 a=0x65EB7000 len=0x1B000 p0=0x9D54000 pL=0x9D6E000
+[MMDBG] pml4=0x6F56000 a=0x65ED2000 len=0x4000 p0=0x9D6F000 pL=0x9D72000
+[MMDBG] pml4=0x6F56000 a=0x65ED6000 len=0x2000 p0=0x9D73000 pL=0x9D74000
+[MMDBG] pml4=0x6F56000 a=0x65ED8000 len=0x10000 p0=0x9D75000 pL=0x9D84000
+[MMDBG] pml4=0x6F56000 a=0x65F04000 len=0x8B000 p0=0x9EC8000 pL=0x9F52000
+[MMDBG] pml4=0x6F56000 a=0x65F8F000 len=0x95000 p0=0x9F53000 pL=0x9FE7000
+[MMDBG] pml4=0x6F56000 a=0x66024000 len=0x6000 p0=0x9FE8000 pL=0x9FED000
+[MMDBG] pml4=0x6F56000 a=0x66036000 len=0x13000 p0=0xA018000 pL=0xA02A000
+[MMDBG] pml4=0x6F56000 a=0x66049000 len=0x9000 p0=0xA02B000 pL=0xA033000
+[MMDBG] pml4=0x6F56000 a=0x66052000 len=0x2000 p0=0xA034000 pL=0xA035000
+(II) Module glx: vendor="X.Org Foundation"
+	compiled for 1.21.1.7, module version = 1.0.0
+	ABI class: X.Org Server Extension, version 10.0
+(II) LoadModule: "fbdev"
+(II) Loading /usr/lib/xorg/modules/drivers/fbdev_drv.so
+[MMDBG] pml4=0x6F56000 a=0x66056000 len=0x2000 p0=0xA03D000 pL=0xA03E000
+[MMDBG] pml4=0x6F56000 a=0x66058000 len=0x1000 p0=0xA03F000 pL=0xA03F000
+[MMDBG] pml4=0x6F56000 a=0x66059000 len=0x2000 p0=0xA040000 pL=0xA041000
+(II) Module fbdev: vendor="X.Org Foundation"
+	compiled for 1.21.1.3, module version = 0.5.0
+	Module class: X.Org Video Driver
+	ABI class: X.Org Video Driver, version 25.2
+(II) LoadModule: "evdev"
+(II) Loading /usr/lib/xorg/modules/input/evdev_drv.so
+[MMDBG] pml4=0x6F56000 a=0x6605F000 len=0x9000 p0=0xA055000 pL=0xA05D000
+[MMDBG] pml4=0x6F56000 a=0x66068000 len=0x3000 p0=0xA05E000 pL=0xA060000
+[MMDBG] pml4=0x6F56000 a=0x6606C000 len=0x2000 p0=0xA061000 pL=0xA062000
+[MMDBG] pml4=0x6F56000 a=0x6606F000 len=0x3000 p0=0xA06A000 pL=0xA06C000
+[MMDBG] pml4=0x6F56000 a=0x66072000 len=0x1000 p0=0xA06D000 pL=0xA06D000
+[MMDBG] pml4=0x6F56000 a=0x66073000 len=0x2000 p0=0xA06E000 pL=0xA06F000
+[MMDBG] pml4=0x6F56000 a=0x66081000 len=0x6000 p0=0xA08E000 pL=0xA093000
+[MMDBG] pml4=0x6F56000 a=0x66087000 len=0x5000 p0=0xA094000 pL=0xA098000
+[MMDBG] pml4=0x6F56000 a=0x6608C000 len=0x7000 p0=0xA099000 pL=0xA09F000
+(II) Module evdev: vendor="X.Org Foundation"
+	compiled for 1.21.1.3, module version = 2.10.6
+	Module class: X.Org XInput Driver
+	ABI class: X.Org XInput driver, version 24.4
+(II) FBDEV: driver for framebuffer: fbdev
+(WW) Falling back to old probe method for fbdev
+(II) Loading sub module "fbdevhw"
+(II) LoadModule: "fbdevhw"
+(II) Loading /usr/lib/xorg/modules/fbdevhw.so
+[MMDBG] pml4=0x6F56000 a=0x66095000 len=0x2000 p0=0xA0A7000 pL=0xA0A8000
+[MMDBG] pml4=0x6F56000 a=0x66097000 len=0x1000 p0=0xA0A9000 pL=0xA0A9000
+[MMDBG] pml4=0x6F56000 a=0x66098000 len=0x2000 p0=0xA0AA000 pL=0xA0AB000
+(II) Module fbdevhw: vendor="X.Org Foundation"
+	compiled for 1.21.1.7, module version = 0.0.2
+	ABI class: X.Org Video Driver, version 25.2
+(II) FBDEV(0): using /dev/fb0
+(WW) VGA arbiter: cannot open kernel arbiter, no multi-card support
+(**) FBDEV(0): Depth 24, (--) framebuffer bpp 32
+(==) FBDEV(0): RGB weight 888
+(==) FBDEV(0): Default visual is TrueColor
+(==) FBDEV(0): Using gamma correction (1.0, 1.0, 1.0)
+(II) FBDEV(0): hardware: hepu-fb0 (video memory: 3072kB)
+(DB) xf86MergeOutputClassOptions unsupported bus type 0
+(**) FBDEV(0): Option "ShadowFB" "true"
+(**) FBDEV(0): Option "fbdev" "/dev/fb0"
+(II) FBDEV(0): checking modes against framebuffer device...
+(II) FBDEV(0): 	mode "1024x768" ok
+(II) FBDEV(0): checking modes against monitor...
+(II) FBDEV(0): Virtual size is 1024x768 (pitch 1024)
+(**) FBDEV(0):  Default mode "1024x768": 65.0 MHz (scaled from 0.0 MHz), 48.4 kHz, 60.0 Hz
+(II) FBDEV(0): Modeline "1024x768"x0.0   65.00  1024 1048 1184 1344  768 771 777 806 -hsync -vsync (48.4 kHz d)
+(==) FBDEV(0): DPI set to (96, 96)
+(II) Loading sub module "fb"
+(II) LoadModule: "fb"
+(II) Module "fb" already built-in
+(**) FBDEV(0): using shadow framebuffer
+(II) Loading sub module "shadow"
+(II) LoadModule: "shadow"
+(II) Loading /usr/lib/xorg/modules/libshadow.so
+[MMDBG] pml4=0x6F56000 a=0x6609B000 len=0x6000 p0=0xA0CD000 pL=0xA0D2000
+[MMDBG] pml4=0x6F56000 a=0x660A1000 len=0x2000 p0=0xA0D3000 pL=0xA0D4000
+[MMDBG] pml4=0x6F56000 a=0x660A3000 len=0x2000 p0=0xA0D5000 pL=0xA0D6000
+(II) Module shadow: vendor="X.Org Foundation"
+	compiled for 1.21.1.7, module version = 1.1.0
+	ABI class: X.Org ANSI C Emulation, version 0.4
+(==) FBDEV(0): Backing store enabled
+(II) Initializing extension Generic Event Extension
+(II) Initializing extension SHAPE
+(II) Initializing extension MIT-SHM
+(II) Initializing extension XInputExtension
+(II) Initializing extension XTEST
+(II) Initializing extension BIG-REQUESTS
+(II) Initializing extension SYNC
+(II) Initializing extension XKEYBOARD
+(II) Initializing extension XC-MISC
+(II) Initializing extension SECURITY
+(II) Initializing extension XFIXES
+(II) Initializing extension RENDER
+(II) Initializing extension RANDR
+(II) Initializing extension COMPOSITE
+(II) Initializing extension DAMAGE
+(II) Initializing extension MIT-SCREEN-SAVER
+(II) Initializing extension DOUBLE-BUFFER
+(II) Initializing extension RECORD
+(II) Initializing extension DPMS
+(II) Initializing extension Present
+(II) Initializing extension DRI3
+(II) Initializing extension X-Resource
+(II) Initializing extension XVideo
+(II) Initializing extension XVideo-MotionCompensation
+(II) Initializing extension SELinux
+(II) SELinux: Disabled on system
+(II) Initializing extension XFree86-VidModeExtension
+(II) Initializing extension XFree86-DGA
+(II) Initializing extension XFree86-DRI
+(II) Initializing extension DRI2
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x36AA40 retrip=0x657FCA97 ursp=0x6FFFC0C8 w0x0=0x657FC65F w0x1=0x6003B0C8 w0x2=0x6003B0C8 w0x3=0x6003B0D8 w0x4=0x6003B0D8 w0x5=0x0 w0x6=0x0 w0x7=0xFF
+[FORKDBG] proc_pml4=0x6F56000 cr3=0x6F56000
+[ASPACE] fork: user aspace copied pml4=0xA497000 pd1[128] parent=0x709C027 child=0xA4DB027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=6, prio=2)
+[USER64] fork child user slot pid=0x6 slot=0x1 proc64=0x7
+[SYSCALL] fork() created child pid: 6
+[WAIT] pid=6 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x7 pid=0x6
+[EXECVE] enter path=/bin/sh pidx=7 ppid=6 slot=1
+[SYSCALL] execve() -> hepu_exec: /bin/sh
+[USER64] exec: /bin/sh
+[USER64] exec: read 125640 bytes
+[USER64] exec: entry=0x0000000000004760
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x22000
+[ELF64] Loading ELF64: entry=0x4760, phdr=0xD
+[ELF64] Total memory needed: 0x22000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x36D8, memsz=0x36D8
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x12BB9, memsz=0x12BB9
+[ELF64] Segment 0x4: vaddr=0x17000, filesz=0x5864, memsz=0x5864
+[ELF64] Segment 0x5: vaddr=0x1DE30, filesz=0x1410, memsz=0x4140
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 34 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x1680021DFC225FF ph1=0xFFFFFFD0E9000000 interp=0x60000000 ent=0x50004760 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0xCA7DBD0
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=sh
+[UPROC] argv[0x1]=-c
+[UPROC] argv[0x2]="/usr/bin/xkbcomp" -w 1 "-R/usr/share/X11/xkb" -xkm "-" -em1 "The XKEYBOARD keymap compiler (xkbcomp) reports:" -emp "> " -eml "Errors from xkbcomp are not fatal to the X server" "/var/lib/xkb/server-0.xkm"
+[USER64] initial stack: rsp=0x6FFFFBD0 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/sh (PID=104, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/sh (CR3=0x000000000CA7B000)
+[UNAME buf=0x1879045616]
+[MMDBG] pml4=0xCA7B000 a=0x6671A000 len=0x195000 p0=0xD613000 pL=0xD7A7000
+[MMDBG] pml4=0xCA7B000 a=0x668AF000 len=0x58000 p0=0xD7A8000 pL=0xD7FF000
+[MMDBG] pml4=0xCA7B000 a=0x66908000 len=0x6000 p0=0xD800000 pL=0xD805000
+[MMDBG] pml4=0xCA7B000 a=0x6690E000 len=0xD000 p0=0xD806000 pL=0xD812000
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x36AA40 retrip=0x667DCB0C ursp=0x6FFFF8A0 w0x0=0x78 w0x1=0x68011A10 w0x2=0x68011558 w0x3=0x68011810 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0xCA7B000 cr3=0xCA7B000
+[ASPACE] fork: user aspace copied pml4=0xD836000 pd1[128] parent=0xCB80027 child=0xD839027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=7, prio=2)
+[USER64] fork child user slot pid=0x7 slot=0x1 proc64=0x8
+[SYSCALL] fork() created child pid: 7
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x8 pid=0x7
+[EXECVE] enter path=/usr/bin/xkbcomp pidx=8 ppid=7 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/xkbcomp
+[USER64] exec: /usr/bin/xkbcomp
+[USER64] exec: read 222144 bytes
+[USER64] exec: entry=0x0000000000006210
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x39000
+[ELF64] Loading ELF64: entry=0x6210, phdr=0xD
+[ELF64] Total memory needed: 0x39000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x34E0, memsz=0x34E0
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x210CD, memsz=0x210CD
+[ELF64] Segment 0x4: vaddr=0x26000, filesz=0xD480, memsz=0xD480
+[ELF64] Segment 0x5: vaddr=0x349F0, filesz=0x2058, memsz=0x3D58
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 57 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x60000000 ent=0x50006210 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0xE411B90
+[UPROC] stack argc=0xD
+[UPROC] argv[0x0]=/usr/bin/xkbcomp
+[UPROC] argv[0x1]=-w
+[UPROC] argv[0x2]=1
+[UPROC] argv[0x3]=-R/usr/share/X11/xkb
+[UPROC] argv[0x4]=-xkm
+[UPROC] argv[0x5]=-
+[UPROC] argv[0x6]=-em1
+[UPROC] argv[0x7]=The XKEYBOARD keymap compiler (xkbcomp) reports:
+[UPROC] argv[0x8]=-emp
+[UPROC] argv[0x9]=> 
+[UPROC] argv[0xA]=-eml
+[UPROC] argv[0xB]=Errors from xkbcomp are not fatal to the X server
+[UPROC] argv[0xC]=/var/lib/xkb/server-0.xkm
+[USER64] initial stack: rsp=0x6FFFFB90 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/xkbcomp (PID=105, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=105)
+[UPROC] pid=105 slot=5 active=1
+[USER64] Switching to user process /usr/bin/xkbcomp (CR3=0x000000000E40F000)
+[UNAME buf=0x1879045552]
+[MMDBG] pml4=0xE40F000 a=0x66939000 len=0x8B000 p0=0xEED7000 pL=0xEF61000
+[MMDBG] pml4=0xE40F000 a=0x669C4000 len=0x95000 p0=0xEF62000 pL=0xEFF6000
+[MMDBG] pml4=0xE40F000 a=0x66A59000 len=0x6000 p0=0xEFF7000 pL=0xEFFC000
+[MMDBG] pml4=0xE40F000 a=0x66A66000 len=0x19000 p0=0xF026000 pL=0xF03E000
+[MMDBG] pml4=0xE40F000 a=0x66A7F000 len=0x7000 p0=0xF03F000 pL=0xF045000
+[MMDBG] pml4=0xE40F000 a=0x66A86000 len=0x2000 p0=0xF046000 pL=0xF047000
+[MMDBG] pml4=0xE40F000 a=0x66AB0000 len=0x195000 p0=0xF272000 pL=0xF406000
+[MMDBG] pml4=0xE40F000 a=0x66C45000 len=0x58000 p0=0xF407000 pL=0xF45E000
+[MMDBG] pml4=0xE40F000 a=0x66C9E000 len=0x6000 p0=0xF45F000 pL=0xF464000
+[MMDBG] pml4=0xE40F000 a=0x66CA4000 len=0xD000 p0=0xF465000 pL=0xF471000
+[MMDBG] pml4=0xE40F000 a=0x66CBD000 len=0x13000 p0=0xF49C000 pL=0xF4AE000
+[MMDBG] pml4=0xE40F000 a=0x66CD0000 len=0x9000 p0=0xF4AF000 pL=0xF4B7000
+[MMDBG] pml4=0xE40F000 a=0x66CD9000 len=0x2000 p0=0xF4B8000 pL=0xF4B9000
+[MMDBG] pml4=0xE40F000 a=0x66CDC000 len=0x1000 p0=0xF4BF000 pL=0xF4BF000
+[MMDBG] pml4=0xE40F000 a=0x66CDD000 len=0x1000 p0=0xF4C0000 pL=0xF4C0000
+[MMDBG] pml4=0xE40F000 a=0x66CDE000 len=0x2000 p0=0xF4C1000 pL=0xF4C2000
+[MMDBG] pml4=0xE40F000 a=0x66E00000 len=0x206000 p0=0xF8CB000 pL=0xFAD0000
+[MMDBG] pml4=0xE40F000 a=0x67004000 len=0x2000 p0=0xF4C3000 pL=0xF4C4000
+[MMDBG] pml4=0xE40F000 a=0x670EA000 len=0xD000 p0=0xF4DD000 pL=0xF4E9000
+[MMDBG] pml4=0xE40F000 a=0x670F7000 len=0x3000 p0=0xF4EA000 pL=0xF4EC000
+[MMDBG] pml4=0xE40F000 a=0x670FB000 len=0x2000 p0=0xF4ED000 pL=0xF4EE000
+[MMDBG] pml4=0xE40F000 a=0x670FD000 len=0x1000 p0=0xF4EF000 pL=0xF4EF000
+[MMDBG] pml4=0xE40F000 a=0x67102000 len=0x7000 p0=0xF4FF000 pL=0xF505000
+[MMDBG] pml4=0xE40F000 a=0x67109000 len=0x2000 p0=0xF506000 pL=0xF507000
+[MMDBG] pml4=0xE40F000 a=0x6710B000 len=0x2000 p0=0xF508000 pL=0xF509000
+
+[SYSCALL64] fork-child exit pidx=8 code=0 curidx=8 retrip=1723280241
+[WAIT] ret=7
+[WAIT] pid=-1 opt=1
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1719520113
+[WAIT] ret=6
+(II) Using input driver 'evdev' for 'HepuKeyboard'
+(**) Option "CoreKeyboard"
+(**) HepuKeyboard: always reports core events
+(**) evdev: HepuKeyboard: Device: "/dev/input/event0"
+(EE) evdev: HepuKeyboard: stat failed (No such file or directory). cannot check for duplicates.
+(--) evdev: HepuKeyboard: Vendor 0x1 Product 0x1
+(--) evdev: HepuKeyboard: Found keys
+(II) evdev: HepuKeyboard: Configuring as keyboard
+(II) XINPUT: Adding extended input device "HepuKeyboard" (type: KEYBOARD, id 6)
+(**) Option "xkb_rules" "evdev"
+(EE) evdev: HepuKeyboard: Failed to set keyboard controls: Operation not permitted
+(**) Option "AutoRepeat" "500 30"
+(**) AutoRepeat: 500 30
+(EE) evdev: HepuKeyboard: stat failed (No such file or directory). cannot check for duplicates.
+(II) Using input driver 'evdev' for 'HepuMouse'
+(**) Option "CorePointer"
+(**) HepuMouse: always reports core events
+(**) evdev: HepuMouse: Device: "/dev/input/event1"
+(EE) evdev: HepuMouse: stat failed (No such file or directory). cannot check for duplicates.
+(--) evdev: HepuMouse: Vendor 0x2 Product 0x1
+(--) evdev: HepuMouse: Found 3 mouse buttons
+(--) evdev: HepuMouse: Found scroll wheel(s)
+(--) evdev: HepuMouse: Found relative axes
+(--) evdev: HepuMouse: Found x and y relative axes
+(II) evdev: HepuMouse: Configuring as mouse
+(II) evdev: HepuMouse: Adding scrollwheel support
+(**) evdev: HepuMouse: YAxisMapping: buttons 4 and 5
+(**) evdev: HepuMouse: EmulateWheelButton: 4, EmulateWheelInertia: 10, EmulateWheelTimeout: 200
+(II) XINPUT: Adding extended input device "HepuMouse" (type: MOUSE, id 7)
+(II) evdev: HepuMouse: initialized for relative axes.
+(**) HepuMouse: (accel) keeping acceleration scheme 1
+(**) HepuMouse: (accel) acceleration profile 0
+(**) HepuMouse: (accel) acceleration factor: 2.000
+(**) HepuMouse: (accel) acceleration threshold: 4
+(EE) evdev: HepuMouse: stat failed (No such file or directory). cannot check for duplicates.
+[UTHREAD] created tid=0x3E8 owner=0x2
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3E8 (shared pml4, entry=0x0x6583884D, stack=0x0x6720FBC0)
+[SOCKET64] socket: fd=1029 type=1
+[SOCKET64] connect: no listener on port=12146
+[SOCKET64] close: fd=1029
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+[MEMPRESS] level=0x0 free=0x2F3A0000
+[SOCKET64] socket: fd=1030 type=1
+[SOCK64] setsockopt fd=1030 lvl=6 opt=1
+[SOCK64] setsockopt fd=1030 lvl=1 opt=9
+[SOCKET64] connect: client=1030 -> server=1031 listen=1025 port=6000
+[SOCKET64] accept: listen=1025 -> fd=1031 peer=1030
+[SOCK64] setsockopt fd=1031 lvl=6 opt=1
+[UNMAPPED-LNX] 38
+[XTEST] opened display 1024x768 depth=24
+[XTEST] frame 0 x=40
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] frame 5 x=190
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] frame 10 x=40
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] frame 15 x=190
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] frame 20 x=40
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[SOCKET64] socket: fd=1032 type=1
+[SOCKET64] connect: no listener on port=12146
+[SOCKET64] close: fd=1032
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] frame 25 x=190
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] frame 30 x=40
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] KeyPress keycode=38
+[XTEST] frame 35 x=190
