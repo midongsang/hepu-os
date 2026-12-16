@@ -122,4 +122,4 @@ grep -aE 'FORKEXEC PASS|cmd returned|vector=0xD|PANIC' \
 
 ## 尚未归档的门禁
 
-- 无（P0 与 P1-1~P1-4 已完成）；下一阶段为 P1-5 文档收口。
+- 无（P0 与 P1-1~P1-5 均已完成）；下一阶段见路线图 P2。

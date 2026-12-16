@@ -61,9 +61,9 @@ hug install hello.hug
 | **P1-2** ✅ | 按实测补齐 tcc/mini-libc 依赖 | 只按 P0-2 + P1-1 的真实 syscall trace 补缺口（如 stat/rename/mmap/brk/ioctl/termios/时间/随机数等），不做无证据大补全；若某功能不是 hello 必需，登记到 P1 backlog 不阻塞 MVP | syscall trace 中阻塞项清零或明确有工作区替代；`hello` 编译通过且 10 次重复不失败（2026-12-16 完成：P0-2 trace 无 ENOSYS/UNMAPPED；P1-1 修 waitpid/writev；P0-4 修 envp/管道阻塞；x255 连续 10 轮编译+运行全 0 退出码、`HELLO-NATIVE-OK` ×10；见 `P1-2_SYSCALL_CLOSURE_REPORT.md`） | P0-2、P1-1 | 1–3 天（按 trace 浮动） |
 | **P1-3** ✅ | `hbuild` v0.1 原生构建器 | 实现 `hepu.json` 解析、`init / build / run / clean`；支持单文件与多文件 C 工程、简单静态库、`-I/-L/-l` 基础字段；提供 `hello-cli` 模板；先用系统内 `hepu-cc` 编译 `hbuild` 自身 | **Gate G2**：系统内 `hbuild init hello && cd hello && hbuild build && hbuild run` 成功；干净目录连续 build 3 次一致；日志归档（2026-12-16 完成：x259 系统内自编译 `hbuild` 后 G2 全流程通过，`HELLO-NATIVE-OK`，3 次构建 `size=11080 fnv1a64=d1a4cfbb6d15febc` 一致；x258 多文件 `MULTI-OK 42` 与静态库链接 `USE-LIB-OK 42`；见 `P1-3_GATE_G2_REPORT.md`） | P1-1 | 2–3 天 |
 | **P1-4** ✅ | 原生 `hug` 工具与 `.hug` v2 | 实现原生 C 版 `hug pack / unpack / info / verify`；按 P0-3 的 v2 字段打包 manifest + ELF64 + 资源；支持 `hug install app.hug` 到 `/data/apps` 并可从 shell 启动；保留旧 HUG0/HUG1 读取回归 | **Gate G3**：系统内 `hbuild pack` 生成 `.hug`，`hug install` 后启动 hello 应用并输出标记；旧 `.hug` 测试仍可运行；日志归档（2026-12-16 完成：`tools/hug/hug.c` + `hbuild pack`；x261 `hbuild pack` 生成 `build/hello.hug`，`hug verify/info/install` 通过，`/data/apps/com.hepu.hello/bin/hello` 输出 `HELLO-NATIVE-OK`；HUG0/HUG1 读取回归与 HUG2 资源区打包/安装均通过；见 `P1-4_GATE_G3_REPORT.md`） | P0-3、P1-1、P1-3 | 2–4 天 |
-| **P1-5** | 文档与模板收口 | 新增 `docs/guides/NATIVE_SDK.md`（从创建工程到打包安装）；`hug-sdk/examples` 增加可构建模板；更新 `docs/guides/BUILD.md` 标明宿主构建 vs 系统内构建 | 新人只按一篇指南能在系统内构建 hello；文档不引用宿主代跑验收 | P1-1~P1-4 | 1 天 |
+| **P1-5** ✅ | 文档与模板收口 | 新增 `docs/guides/NATIVE_SDK.md`（从创建工程到打包安装）；`hug-sdk/examples` 增加可构建模板；更新 `docs/guides/BUILD.md` 标明宿主构建 vs 系统内构建 | 新人只按一篇指南能在系统内构建 hello；文档不引用宿主代跑验收（2026-12-16 完成：`docs/guides/NATIVE_SDK.md`、`hug-sdk/examples/hello-cli/README.md`，`BUILD.md` 增加宿主/系统内边界说明；流程与 x261 Gate G3 证据一致） | P1-1~P1-4 | 1 天 |
 
-**P1 出口门禁（G3）**：系统内完成「源码 → ELF64 → 运行 → `.hug` → 安装启动」，全程有 QEMU 串口证据；这标志 MVP 工具链成立。
+**P1 出口门禁（G3）** ✅：系统内完成「源码 → ELF64 → 运行 → `.hug` → 安装启动」，全程有 QEMU 串口证据（x261，见 `P1-4_GATE_G3_REPORT.md`）；这标志 MVP 工具链成立。
 
 ---
 
@@ -116,7 +116,8 @@ hug install hello.hug
 
 ## 7. 下一步立即执行顺序
 
-P0 全部、P1-1（Gate G1）、P1-2 与 P1-3（Gate G2）已完成。下一步按序推进：
+P0、P1 全部完成（Gate G0 / G1 / G2 / G3 均已取证并归档）。下一步按路线裁决推进：
 
-1. **P1-4**：实现原生 `hug` v2 与 `.hug` 安装启动，争取 Gate G3（含 `hbuild pack` 接通）。
-2. **P1-5**：收口 `NATIVE_SDK.md` 与示例模板，闭合 P1 出口门禁。
+1. **A 主线优先**：若 A3 32 位硬化 / steamcmd 等有明确可推进步骤，先推进 A 主线。
+2. **P2-1**：与桌面窗口子系统改造对齐用户态窗口/输入 API，为 `hello-gui`（Gate G4）铺路。
+3. **P3-1**：在 P1 稳定后可并行评估 TCC 自举（Gate G5），不与 P2 强绑定。

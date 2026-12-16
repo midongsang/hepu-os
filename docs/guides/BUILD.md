@@ -2,13 +2,15 @@
 title: BUILD
 status: active
 sys_version: 0.69.1
-updated: 2026-11-01
+updated: 2026-12-16
 owner: guides
 source_of_truth: null
 supersedes: null
 ---
 
 > ⚠️ **版本说明**：sys_version 已对齐 0.62.1；正文部分章节仍保留历史设计稿口径，源码事实请以 `kernel/arch/x86_64/Makefile` 实际编入为准。
+>
+> **原生工具链（2026-12-16）**：系统内“源码 → ELF64 → 运行 → HUG2 `.hug` → 安装启动”的步骤以 [`NATIVE_SDK.md`](NATIVE_SDK.md) 为准。本文件其余章节主要说明**宿主侧**构建 HepuOS 内核/rootfs/QEMU 的流程；宿主代跑不能作为系统内验收证据。
 
 
 # 赫普OS 开发者指南
