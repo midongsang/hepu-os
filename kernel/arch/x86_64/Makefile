@@ -396,7 +396,7 @@ LUA_CORE = lapi lcode lctype ldebug ldo ldump lfunc lgc llex lmem lobject \
            lopcodes lparser lstate lstring ltable ltm lundump lvm lzio \
            lauxlib lbaselib lcorolib lmathlib lstrlib ltablib lutf8lib
 
-LUA_CFLAGS = -m64 -mcmodel=small -mno-red-zone -msse2 \
+LUA_CFLAGS = -m64 -march=x86-64 -mtune=generic -mcmodel=small -mno-red-zone -msse2 \
              -ffreestanding -fno-stack-protector -fno-pic -fno-pie \
              -fcf-protection=none -fno-strict-aliasing -fwrapv -Os \
              -ffunction-sections -fdata-sections \
