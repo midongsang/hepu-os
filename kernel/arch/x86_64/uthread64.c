@@ -442,6 +442,7 @@ void uthread_timer_tick(uint64_t *f)
     }
 
     if (n >= 2) g_ut_n2_ticks++;
+    if (n >= 2) return; /* TEMP-DEBUG: 禁止用户线程轮转，验证 Xorg epoll 崩溃是否来自 uthread 切换 */
     if (n < 2) return;                  /* 单线程：行为完全不变 */
 
     /* 时间片：每 10 个本 owner 的 tick（约 10ms）才真正切一次。

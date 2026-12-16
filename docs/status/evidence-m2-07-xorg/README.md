@@ -1,4 +1,4 @@
-# M2-07 真 Xorg on fbdev — 进行中（未收口）
+# M2-07 真 Xorg on fbdev — X11 客户端窗口链路已通（2026-12-16）
 
 ## 已打通（实测）
 - Xorg 21.1.7 (bookworm i386) 在 `/dev/fb0` 上完成 fbdev 探测：
@@ -84,3 +84,21 @@ Plan B：继续修 i386 fork 的 CR3/页表克隆。两者都不改变「真 Xor
    栈上的实际内容，重点看 `DT_STRTAB/DT_SYMTAB` 的 `l_info` 是否落在 0x2A8 这种文件偏移上。
 2. 让 ld.so 自己吐错误：`LD_DEBUG=libs,reloc` 环境变量经 argv/envp 传入（内核已支持 envp 到 24 个）。
 3. 通过后再面对 fbdev 驱动加载（amd64 版 `fbdev_drv.so` 已在镜像里）。
+
+
+## 第五轮：amd64 Xorg + XTEST 客户端窗口贯通（2026-12-16）
+
+- 切换 amd64 Xorg 21.1.7，补齐 Linux x86_64 兼容路径：`socketpair(53)`、`shutdown(48)`、
+  `epoll_create(213)/epoll_ctl(233)/epoll_wait(232)`、`ppoll(271)`、`sendmsg(46)/recvmsg(47)`。
+- `epoll_event` 改为 Linux packed 12 字节布局（events u32 + data u64）；放行 socket fd 的
+  `epoll_ctl/fcntl`；Xorg 客户端 fd 的 `EPOLLET` 按 LT 语义放行。
+- 修正 Linux `sendto(44)/recvfrom(45)` 映射到 64 位表实际槽位（`SENDTO=143`、`RECVFROM=144`）；
+  旧映射落到 64 位表空槽导致 `[SYSCALL64] ENOSYS: 53`。
+- 补 `sendmsg/recvmsg` 兼容实现：Xorg 的 XTrans 用 `recvmsg` 读 12 字节 setup；
+  `writev/sendmsg` 走 `socket64_send_kbuf`，libxcb 读侧收到 setup 响应（8B+64B）。
+- Xorg 启动参数加 `-ac` 并放在内核 argv 16 项上限以内（原命令第 17 项被截断），
+  XTEST 客户端成功 `XOpenDisplay`（1024x768 depth=24），创建窗口并逐帧移动绿色条（x=40↔190），
+  抓屏可见蓝底窗口、绿色条、橙色方块（`shot_xorg_xtest_x142.png`，原始日志 `serial_xorg_xtest_x142.txt`）。
+- 已知限制：`uthread_timer_tick` 仍临时禁用多线程轮转（`if (n >= 2) return;`），
+  否则 Xorg input thread 的 `sysretq` RIP 被破坏；已登记 OPEN-M2-07-02，后续必须修复后再恢复轮转。
+- 剩余：X11 键鼠事件交互（evdev 输入 → Xorg → 客户端）尚未实测，作为 M2-07 收尾项。

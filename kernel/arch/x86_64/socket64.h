@@ -11,6 +11,7 @@ int socket64_listen(int fd, int backlog);
 int socket64_accept(int fd, void *addr, int *addrlen);
 int socket64_connect(int fd, const void *addr, int addrlen);
 int socket64_send(int fd, const void *buf, int len, int flags);
+int socket64_send_kbuf(int fd, const void *buf, int len);
 int socket64_recv(int fd, void *buf, int len, int flags);
 int socket64_sendto(int fd, const void *buf, int len, int flags,
                     const void *dest, int destlen);
@@ -25,5 +26,6 @@ int socket64_getsockopt(int fd, int level, int optname, void *optval, int *optle
 int socket64_close(int fd);
 int socket64_is_socket(int fd);
 int socket64_get_count(void);
+int socket64_poll_events(int fd);
 
 #endif /* SOCKET64_H */

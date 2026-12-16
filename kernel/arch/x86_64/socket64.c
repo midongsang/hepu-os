@@ -289,6 +289,25 @@ int socket64_send(int fd, const void *buf, int len, int flags)
     return (int)copy;
 }
 
+
+/* 内核缓冲区版本：writev 已经 copy_from_user 到 kbuf，不能再按用户指针拷贝。 */
+int socket64_send_kbuf(int fd, const void *buf, int len)
+{
+    socket64_t *s = find_sock(fd);
+    if (!s) return SOCK64_EBADF;
+    if (len <= 0) return 0;
+    if (s->tx_closed) return SOCK64_EBADF;
+    if (!s->peer) return SOCK64_ENOTCONN;
+    socket64_t *peer = s->peer;
+    if (peer->rx_closed) return SOCK64_EBADF;
+    if (peer->rx_len >= SOCK64_BUF_SIZE) return SOCK64_EAGAIN;
+    uint32_t space = SOCK64_BUF_SIZE - peer->rx_len;
+    uint32_t copy = (uint32_t)len < space ? (uint32_t)len : space;
+    memcpy(peer->rx + peer->rx_len, buf, (size_t)copy);
+    peer->rx_len += copy;
+    return (int)copy;
+}
+
 int socket64_recv(int fd, void *buf, int len, int flags)
 {
     (void)flags;
@@ -298,7 +317,10 @@ int socket64_recv(int fd, void *buf, int len, int flags)
     if (s->rx_pos >= s->rx_len) {
         s->rx_len = 0;
         s->rx_pos = 0;
-        return 0;
+        /* 没有数据时不能返回 0：Linux 里 0 是 EOF，libxcb 会当场判定对端
+         * 关闭并销毁连接。对端还活着时返回 -EAGAIN，让调用方等 poll/重试。 */
+        if (s->rx_closed || !s->peer) return 0;
+        return SOCK64_EAGAIN;
     }
     uint32_t available = s->rx_len - s->rx_pos;
     uint32_t copy = (uint32_t)len < available ? (uint32_t)len : available;
@@ -423,6 +445,31 @@ int socket64_close(int fd)
     if (!s) return SOCK64_EBADF;
     vga_printf("[SOCKET64] close: fd=%d\n", fd);
     free_sock(s);
+    return 0;
+}
+
+
+/* poll/epoll 就绪位：bit0=可读 bit2=可写 bit4=挂断。 */
+int socket64_poll_events(int fd)
+{
+    socket64_t *s = find_sock(fd);
+    if (!s) return 0;
+    if (s->state == 3) {
+        /* listening: 有未 accept 的 server-side 连接即 POLLIN */
+        for (int i = 0; i < SOCK64_MAX; i++) {
+            socket64_t *c = &g_socks[i];
+            if (c->used && c->is_server_side && !c->accepted && c->listen_fd == s->fd)
+                return 1;
+        }
+        return 0;
+    }
+    if (s->state == 4) {
+        int rev = 0;
+        if (s->rx_pos < s->rx_len) rev |= 1;
+        if (s->rx_closed) rev |= 16;
+        else rev |= 4;   /* 环形缓冲未满时视为可写（v1 粗粒度） */
+        return rev;
+    }
     return 0;
 }
 

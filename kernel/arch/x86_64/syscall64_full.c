@@ -719,6 +719,11 @@ static int64_t sys_write(int fd, const char *buf, int count)
     fs_fd_info_t fi;
     if (fs_fd_snapshot(fd, &fi) != 0) return -1;
 
+    /* M2-07: /dev/null 丢弃写 */
+    if (fi.path[0]=='/' && fi.path[1]=='d' && fi.path[2]=='e' && fi.path[3]=='v' &&
+        fi.path[4]=='/' && fi.path[5]=='n' && fi.path[6]=='u' && fi.path[7]=='l' &&
+        fi.path[8]=='l' && fi.path[9]==0) return count;
+
     /* 管道写（锁只保护 head/tail 与缓冲搬运） */
     if (fi.is_pipe) {
         if (fi.pipe_buf < 0 || fi.pipe_buf >= MAX_PIPES) return -1;
@@ -830,6 +835,11 @@ static int64_t sys_read(int fd, char *buf, int count)
     /* 一次快照：分流判断与语义调用看同一份视图 */
     fs_fd_info_t fi;
     if (fs_fd_snapshot(fd, &fi) != 0) return -1;
+
+    /* M2-07: /dev/null 读永远 EOF */
+    if (fi.path[0]=='/' && fi.path[1]=='d' && fi.path[2]=='e' && fi.path[3]=='v' &&
+        fi.path[4]=='/' && fi.path[5]=='n' && fi.path[6]=='u' && fi.path[7]=='l' &&
+        fi.path[8]=='l' && fi.path[9]==0) return 0;
 
     /* M2-07 诊断：/dev/ttyS0、/dev/console 的写入直送 VGA+串口镜像。
      * Xorg 的 -logfile 需要可写字符设备，ext2 文件写不落盘，拿不到日志。 */
@@ -1343,6 +1353,18 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
                 __asm__ volatile("pause" ::: "memory");
                 continue;
             }
+            /* M2-07: waitpid(-1) 不能钉死在某一个仍在运行的子进程上
+             * （dash 后台作业 Xorg + 前台 xtest64 两个子进程：旧逻辑直接
+             * 切到先找到的 Xorg 等它退出，前台子进程永远得不到调度）。
+             * 通用等待就让出调度器，由它轮转所有就绪子进程，直到任一
+             * 子进程变僵尸被 process64_waitpid_any 回收。 */
+            if (any) {
+                extern int process64_schedule(void);
+                __asm__ volatile("sti" ::: "memory");
+                process64_schedule();
+                __asm__ volatile("cli" ::: "memory");
+                continue;
+            }
             if (smp_get_cpu_count() <= 1) {
                 extern int process64_up_wait_switch(int child_pid);
                 if (process64_up_wait_switch(wpid) < 0) {
@@ -1449,6 +1471,59 @@ static int64_t sys_recvfrom(int fd, uint64_t buf, int len, int flags, uint64_t s
                              (void *)(uintptr_t)src, srclen);
 }
 static int64_t sys_shutdown(int fd, int how) { return socket64_shutdown((int)fd, (int)how); }
+/* Linux x86_64 struct msghdr: name(8) namelen(4)+pad(4) iov(8) iovlen(8)
+ * control(8) controllen(8) flags(4)+pad(4) = 56 bytes. iovec = {base,len}. */
+static int64_t sys_sendmsg64(int fd, uint64_t msg, int flags) {
+    (void)flags;
+    uint64_t h[7];
+    if (!msg || copy_from_user(h, (const void *)(uintptr_t)msg, 56) != 0) return HEPU_EFAULT;
+    uint64_t iovp = h[2], iovn = h[3];
+    if (iovn == 0) return 0;
+    if (iovn > 64) iovn = 64;
+    int total = 0;
+    uint8_t kbuf[512];
+    for (uint64_t i = 0; i < iovn; i++) {
+        uint64_t iv[2];
+        if (copy_from_user(iv, (const void *)(uintptr_t)(iovp + i*16), 16) != 0) return HEPU_EFAULT;
+        uint64_t base = iv[0], remain = iv[1];
+        while (remain > 0) {
+            uint32_t n = remain > sizeof(kbuf) ? (uint32_t)sizeof(kbuf) : (uint32_t)remain;
+            if (copy_from_user(kbuf, (const void *)(uintptr_t)base, n) != 0) return HEPU_EFAULT;
+            int r = socket64_send_kbuf((int)fd, kbuf, (int)n);
+            if (r < 0) return total > 0 ? total : r;
+            if (r == 0) return total;
+            total += r;
+            if ((uint32_t)r < n) return total;
+            base += (uint32_t)r; remain -= (uint32_t)r;
+        }
+    }
+    return total;
+}
+static int64_t sys_recvmsg64(int fd, uint64_t msg, int flags) {
+    uint64_t h[7];
+    if (!msg || copy_from_user(h, (const void *)(uintptr_t)msg, 56) != 0) return HEPU_EFAULT;
+    uint64_t iovp = h[2], iovn = h[3];
+    if (iovn > 64) iovn = 64;
+    int total = 0;
+    for (uint64_t i = 0; i < iovn; i++) {
+        uint64_t iv[2];
+        if (copy_from_user(iv, (const void *)(uintptr_t)(iovp + i*16), 16) != 0) return HEPU_EFAULT;
+        uint64_t base = iv[0], remain = iv[1];
+        while (remain > 0) {
+            int want = remain > 65536 ? 65536 : (int)remain;
+            int r = socket64_recv((int)fd, (void *)(uintptr_t)base, want, flags);
+            if (r < 0) { if (total > 0) { total = -1; break; } total = r; break; }
+            if (r == 0) break;
+            total += r;
+            base += (uint32_t)r; remain -= (uint32_t)r;
+            if (r < want) break;
+        }
+        if (total < 0 || (iovn > 1 && total > 0)) break;
+        if (total > 0) break; /* 一次只取当前可用的一段，与 recvfrom 一致 */
+    }
+    if (total >= 0) { int z = 0; copy_to_user((void *)(uintptr_t)(msg + 48), &z, 4); } /* msg_flags=0 */
+    return total;
+}
 static int64_t sys_setsockopt(int fd, int level, int optname, uint64_t optval, int optlen) {
     return socket64_setsockopt((int)fd, (int)level, (int)optname,
                                (const void *)(uintptr_t)optval, (int)optlen);
@@ -1831,6 +1906,24 @@ static int64_t sys_dup3(int oldfd, int newfd, int flags) {
 }
 static int64_t sys_select(int nfds, uint64_t readfds, uint64_t writefds, uint64_t exceptfds, uint64_t timeout) {
     return select64_impl(nfds, readfds, writefds, exceptfds, timeout);
+}
+static int64_t sys_poll64(uint64_t fds, int nfds, int timeout_ms) {
+    return poll64_impl(fds, nfds, timeout_ms);
+}
+static int64_t sys_ppoll64(uint64_t fds, int nfds, uint64_t tsp, uint64_t sigmask, uint64_t sigsetsize) {
+    (void)sigmask; (void)sigsetsize;
+    int ms = -1;
+    if (tsp) {
+        int64_t sec = 0, nsec = 0;
+        if (copy_from_user(&sec, (const void *)tsp, 8) != 0) return HEPU_EFAULT;
+        if (copy_from_user(&nsec, (const void *)(tsp + 8), 8) != 0) return HEPU_EFAULT;
+        if (sec < 0) sec = 0;
+        if (nsec < 0) nsec = 0;
+        int64_t v = sec * 1000 + (nsec + 999999) / 1000000;
+        if (v > 0x7fffffff) v = 0x7fffffff;
+        ms = (int)v;
+    }
+    return poll64_impl(fds, nfds, ms);
 }
 
 /* V0.20.73: ppoll 真实桩 — glibc 启动会调 */
@@ -2265,6 +2358,15 @@ static int64_t sys_writev(int fd, uint64_t iov, int iovcnt) {
                 }
                 if (fd == 1 || fd == 2) {
                     console_write_user_buf((const char *)kbuf, (uint32_t)n);
+                } else {
+                    /* Xorg/libxcb 用 writev 发 X11 协议包（含 socket）；
+                     * 旧实现静默丢弃非 stdout 数据，X 客户端永远收不到握手回复。 */
+                    extern int socket64_is_socket(int);
+                    extern int socket64_send_kbuf(int, const void *, int);
+                    if (socket64_is_socket(fd)) {
+                        int src = socket64_send_kbuf(fd, kbuf, (int)n);
+                        if (src < 0) return src;
+                    }
                 }
                 off += n;
                 remain -= n;
@@ -2546,6 +2648,20 @@ int sys_fd_path_copy(int fd, char *out, int cap) {
     return 0;
 }
 
+/* M2-07: open(O_NONBLOCK) 的 status flag 要落到 fd 表项上，否则 sys_read
+ * 的 nonblock 判定永远为 0 —— Xorg evdev 用 O_RDWR|O_NONBLOCK 打开
+ * /dev/input/event0，随后 read 会阻塞在 hlt 上把整个服务器挂死。 */
+static int64_t sys_openat_finish(int64_t fd, int flags) {
+    if (fd >= 0 && (flags & 0x800)) {
+        uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
+        int ti = fd_table_index();
+        if (fd < MAX_FILES && sys_files_tbl[ti][fd].used)
+            sys_files_tbl[ti][fd].status_flags |= 0x800;
+        spinlock_unlock_irqrestore(&g_fd_lock, f);
+    }
+    return fd;
+}
+
 static int64_t sys_openat(int dirfd, const char *path, int flags, int mode) {
     (void)dirfd;
 #ifdef HEPU_TRACE_LINUX_SYSCALL
@@ -2569,10 +2685,10 @@ static int64_t sys_openat(int dirfd, const char *path, int flags, int mode) {
             int i = 0;
             while (kpath[i] && i < 254) { full[i + 1] = kpath[i]; i++; }
             full[i + 1] = 0;
-            return fs_do_open(full, flags, mode);
+            return sys_openat_finish(fs_do_open(full, flags, mode), flags);
         }
     }
-    return fs_do_open(path, flags, mode);
+    return sys_openat_finish(fs_do_open(path, flags, mode), flags);
 }
 static int64_t sys_readlink(const char *path, uint64_t buf, int64_t bufsiz) {
     /* SYS-04b: 读 ext2 快速符号链接。内核先拷到 256 字节栈缓冲，再按实际
@@ -2623,6 +2739,15 @@ static int64_t sys_readlink(const char *path, uint64_t buf, int64_t bufsiz) {
  * 因此 FD_CLOEXEC 的“执行时关闭”动作没有实际可关闭对象；这里只保证
  * set/get 语义和 dup 清位，不伪造 exec 关闭日志。 */
 static int64_t sys_fcntl(int fd, int cmd, int64_t arg) {
+    /* socket64 fd 号段在 1024+，不在 sys_files_tbl 的 256 槽里；Xorg/libxcb
+     * 连接后会 fcntl(F_GETFL/F_SETFL) 设置 O_NONBLOCK，若这里直接 EBADF，
+     * 客户端会当场销毁刚建立好的 X11 连接。 */
+    { extern int socket64_is_socket(int);
+      if (socket64_is_socket(fd)) {
+        if (cmd == 1 || cmd == 2 || cmd == 4) return 0;  /* GETFD/SETFD/SETFL */
+        if (cmd == 3) return 2 | 00004000;               /* O_RDWR|O_NONBLOCK */
+        return HEPU_EINVAL;
+      } }
     if (fd < 0 || fd >= MAX_FILES) return HEPU_EBADF;
     fs_fd_info_t fi;
 
@@ -3354,6 +3479,26 @@ int64_t sys_fork(void)
      * 当前版本：创建新进程，父进程返回子PID，子进程返回0
      */
     vga_puts("[SYSCALL] fork() called\n");
+    {
+        extern uint64_t syscall64_pcpu_ret_rip(void);
+        extern uint64_t *syscall64_ustack_slot_ptr(void);
+        extern uint32_t smp_get_current_cpu(void);
+        uint64_t _rr = syscall64_pcpu_ret_rip();
+        vga_puts("[FORKDBG] cpu="); vga_put_hex((uint64_t)smp_get_current_cpu());
+        vga_puts(" pcpu="); { extern void *syscall64_pcpu(void); vga_put_hex((uint64_t)syscall64_pcpu()); }
+        vga_puts(" retrip="); vga_put_hex(_rr);
+        { uint64_t _ur = *syscall64_ustack_slot_ptr();
+          vga_puts(" ursp="); vga_put_hex(_ur);
+          for (int _i = 0; _i < 8; _i++) {
+              uint64_t _w = 0;
+              extern int copy_from_user(void*, const void*, unsigned long);
+              if (copy_from_user(&_w, (const void*)(_ur + (uint64_t)_i*8), 8) == 0) {
+                  vga_puts(" w"); vga_put_hex((uint64_t)_i); vga_puts("="); vga_put_hex(_w);
+              }
+          }
+        }
+        vga_puts("\n");
+    }
 
     /* 若当前是隔离模式 ELF 进程，克隆其用户地址空间作为子进程页表 */
     extern uint64_t uaspace_fork_copy(uint64_t parent_pml4);
@@ -3624,8 +3769,12 @@ static int64_t sys_sleep(uint64_t milliseconds)
     uint64_t start = pit64_get_ms();
     uint64_t last_pressure = start;
     while ((pit64_get_ms() - start) < milliseconds) {
-        /* syscall 入口已 cli；这里显式开中断后 hlt，让 tick 把 CPU 唤醒，
-         * 返回时恢复关中断，保持 syscall 上下文不变量。 */
+        /* syscall 入口已 cli；这里显式开中断，先让调度器有机会切到其它
+         * 就绪进程（M2-07：xtest64 在 usleep 期间若只 hlt 不让出，CPU0
+         * 上后台 Xorg 永远得不到调度，connect 一直 ECONNREFUSED），再
+         * hlt 等 tick，恢复关中断保持 syscall 上下文不变量。 */
+        asm volatile("sti" ::: "memory");
+        { extern int process64_schedule(void); process64_schedule(); }
         asm volatile("sti; hlt; cli" ::: "memory");
 
         /* 跨核 stop 的 kill_requested 只在用户态 IRQ 截获点检查；
@@ -3957,6 +4106,63 @@ static int64_t wrap_dup(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t 
     (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
     return sys_dup((int)a1);
 }
+static int64_t sys_lnx64_fill_statfs(uint64_t ubuf) {
+    if (!ubuf || ubuf < 0x40000000ULL || ubuf >= 0x80000000ULL) return HEPU_EFAULT;
+    uint8_t sbuf[120];
+    for (int i = 0; i < 120; i++) sbuf[i] = 0;
+    *(uint64_t *)(sbuf + 0)  = 0xEF53ULL;   /* f_type = EXT2_SUPER_MAGIC */
+    *(uint64_t *)(sbuf + 8)  = 1024ULL;     /* f_bsize */
+    *(uint64_t *)(sbuf + 16) = 1048576ULL;  /* f_blocks */
+    *(uint64_t *)(sbuf + 24) = 900000ULL;   /* f_bfree */
+    *(uint64_t *)(sbuf + 32) = 900000ULL;   /* f_bavail */
+    *(uint64_t *)(sbuf + 40) = 262144ULL;   /* f_files */
+    *(uint64_t *)(sbuf + 48) = 250000ULL;   /* f_ffree */
+    *(uint64_t *)(sbuf + 56) = 0x01021994ULL; /* f_fsid */
+    *(uint64_t *)(sbuf + 64) = 255ULL;      /* f_namelen */
+    *(uint64_t *)(sbuf + 72) = 1024ULL;     /* f_frsize */
+    *(uint64_t *)(sbuf + 80) = 0ULL;        /* f_flags */
+    if (copy_to_user((void *)ubuf, sbuf, sizeof(sbuf)) != 0) return HEPU_EFAULT;
+    return 0;
+}
+static int64_t sys_lnx64_statfs(const char *path, uint64_t buf) {
+    char kpath[256];
+    if (copy_user_path(kpath, sizeof(kpath), path) < 0) return HEPU_EFAULT;
+    return sys_lnx64_fill_statfs(buf);
+}
+static int64_t sys_lnx64_fstatfs(int fd, uint64_t buf) {
+    if (fd < 0) return HEPU_EBADF;
+    return sys_lnx64_fill_statfs(buf);
+}
+static int64_t sys_lnx64_prctl(uint64_t option, uint64_t a2, uint64_t a3,
+                               uint64_t a4, uint64_t a5, uint64_t a6) {
+    (void)a3;(void)a4;(void)a5;(void)a6;
+    switch ((int)option) {
+    case 15: /* PR_SET_NAME */ return 0;
+    case 16: { /* PR_GET_NAME */
+        static const char nm[] = "xorg";
+        if (!a2) return HEPU_EFAULT;
+        if (copy_to_user((void *)a2, nm, sizeof(nm)) != 0) return HEPU_EFAULT;
+        return 0;
+    }
+    case 23: /* PR_CAPBSET_READ */
+        return (a2 <= 40) ? 1 : HEPU_EINVAL;
+    case 1:  /* PR_SET_PDEATHSIG */ return 0;
+    case 2:  /* PR_GET_PDEATHSIG */ if (a2) { int z = 0; copy_to_user((void *)a2, &z, 4); } return 0;
+    case 3:  /* PR_GET_DUMPABLE */ return 1;
+    case 4:  /* PR_SET_DUMPABLE */ return 0;
+    case 21: /* PR_GET_SECCOMP */ return 0;
+    default: return HEPU_ENOSYS;
+    }
+}
+static int64_t wrap_lnx64_statfs(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    (void)a3;(void)a4;(void)a5;(void)a6; return sys_lnx64_statfs((const char*)a1, (uint64_t)a2);
+}
+static int64_t wrap_lnx64_fstatfs(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    (void)a3;(void)a4;(void)a5;(void)a6; return sys_lnx64_fstatfs((int)a1, (uint64_t)a2);
+}
+static int64_t wrap_lnx64_prctl(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    return sys_lnx64_prctl((uint64_t)a1, (uint64_t)a2, (uint64_t)a3, (uint64_t)a4, (uint64_t)a5, (uint64_t)a6);
+}
 static int64_t wrap_umask(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
     return sys_umask((int)a1);
@@ -4009,6 +4215,12 @@ static int64_t wrap_sendto(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64
 }
 static int64_t wrap_recvfrom(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     return sys_recvfrom((int)a1,(uint64_t)a2,(int)a3,(int)a4,(uint64_t)a5,(int*)a6);
+}
+static int64_t wrap_sendmsg(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    (void)a4;(void)a5;(void)a6; return sys_sendmsg64((int)a1, (uint64_t)a2, (int)a3);
+}
+static int64_t wrap_recvmsg(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    (void)a4;(void)a5;(void)a6; return sys_recvmsg64((int)a1, (uint64_t)a2, (int)a3);
 }
 static int64_t wrap_shutdown(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a3;(void)a4;(void)a5;(void)a6; return sys_shutdown((int)a1,(int)a2);
@@ -4097,6 +4309,15 @@ static int64_t wrap_dup3(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t
 }
 static int64_t wrap_select(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a6; return sys_select((int)a1,(uint64_t)a2,(uint64_t)a3,(uint64_t)a4,(uint64_t)a5);
+}
+static int64_t wrap_poll64(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    (void)a4;(void)a5;(void)a6; return sys_poll64((uint64_t)a1,(int)a2,(int)a3);
+}
+static int64_t wrap_ppoll64(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    return sys_ppoll64((uint64_t)a1,(int)a2,(uint64_t)a3,(uint64_t)a4,(uint64_t)a5);
+}
+static int64_t wrap_shutdown64(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    (void)a3;(void)a4;(void)a5;(void)a6; return sys_shutdown((int)a1,(int)a2);
 }
 static int64_t wrap_mlock(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a3;(void)a4;(void)a5;(void)a6; return sys_mlock((uint64_t)a1,(uint64_t)a2);
@@ -4669,6 +4890,10 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_UMOUNT]   = wrap_umount,
     [SYSCALL_DUP]      = wrap_dup,
     [SYSCALL_UMASK]    = wrap_umask,
+    [SYS_LNX64_UMASK]  = wrap_umask,
+    [SYS_LNX64_STATFS] = wrap_lnx64_statfs,
+    [SYS_LNX64_FSTATFS]= wrap_lnx64_fstatfs,
+    [SYS_LNX64_PRCTL]  = wrap_lnx64_prctl,
     [SYSCALL_GETTIMEOFDAY] = wrap_gettimeofday,
     [SYSCALL_WAITPID]  = wrap_waitpid,
     [SYSCALL_HEPU_PS] = wrap_ps,  /* V0.34.5 → V0.54.6: 统一 syscall 号 */
@@ -4684,6 +4909,8 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_CONNECT]   = wrap_connect,
     [SYSCALL_SENDTO]    = wrap_sendto,
     [SYSCALL_RECVFROM]  = wrap_recvfrom,
+    [SYS_LNX64_SENDMSG] = wrap_sendmsg,
+    [SYS_LNX64_RECVMSG] = wrap_recvmsg,
     [SYSCALL_SHUTDOWN]  = wrap_shutdown,
     [SYSCALL_SETSOCKOPT] = wrap_setsockopt,
     [SYSCALL_GETSOCKOPT] = wrap_getsockopt,
@@ -4712,6 +4939,9 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_SECCOMP]    = wrap_seccomp,
     [SYSCALL_DUP3]       = wrap_dup3,
     [SYSCALL_SELECT]     = wrap_select,
+    [SYS_POLL]           = wrap_poll64,
+    [SYS_LNX64_PPOLL]    = wrap_ppoll64,
+    [SYS_LNX64_SHUTDOWN] = wrap_shutdown64,
     [SYSCALL_MLOCK]      = wrap_mlock,
     [SYSCALL_MADVISE]    = wrap_madvise,
     [SYSCALL_SYSINFO]  = wrap_sysinfo,
@@ -4842,7 +5072,26 @@ int64_t syscall64_dispatch(int number, int64_t arg1, int64_t arg2,
         extern int compat_gate_translate_nr(int nr);
         if (compat_gate_active()) {
             int mapped = compat_gate_translate_nr(number);
-            if (mapped) number = mapped;
+            if (mapped) {
+                number = mapped;
+            } else {
+                /* 关键：未映射的 Linux 号绝不能落到原生号表 —— 号空间不同，
+                 * 例如 Linux statfs(137) 撞上原生 SYS_LNX64_CLONE3(137)，
+                 * Xorg 的 statfs 被当成 clone3 调 fork 出一堆孤儿进程。
+                 * 未支持就是 ENOSYS，这是兼容层唯一诚实的回答。 */
+#ifdef HEPU_TRACE_LINUX_SYSCALL
+                vga_puts("[UNMAPPED-LINUX-NR] ");
+                print_syscall_number(number);
+                vga_puts("\n");
+#endif
+                { static uint8_t unm_seen[512]; static int unm_n;
+                  if (number >= 0 && number < 512 && !unm_seen[number] && unm_n < 40) {
+                      unm_seen[number] = 1; unm_n++;
+                      vga_puts("[UNMAPPED-LNX] "); print_syscall_number(number); vga_puts("\n");
+                  } }
+                g_syscall64_handled[syscall_cpu_slot()] = 1;
+                return HEPU_ENOSYS;
+            }
         }
     }
 
