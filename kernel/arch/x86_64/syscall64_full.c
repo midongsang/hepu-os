@@ -1359,10 +1359,23 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
              * 通用等待就让出调度器，由它轮转所有就绪子进程，直到任一
              * 子进程变僵尸被 process64_waitpid_any 回收。 */
             if (any) {
-                extern int process64_schedule(void);
-                __asm__ volatile("sti" ::: "memory");
-                process64_schedule();
-                __asm__ volatile("cli" ::: "memory");
+                /* waitpid(-1) / dash 串行命令：当前优先等待的 spin_child
+                 * 仍是 RUNNING 时，必须走 up_wait_switch 保存父内核栈并切到
+                 * 该子进程；直接 process64_schedule 会把没有 process64 槽的
+                 * 顶层用户进程（/sdlinput_cmd 启动的 dash）丢掉，父进程永远
+                 * 醒不来。子进程退出时由 fork_exit_to_scheduler 的 wait 槽
+                 * 唤醒返回。 */
+                extern int process64_up_wait_switch(int child_pid);
+                if (wpid > 0) {
+                    if (process64_up_wait_switch(wpid) == 0) continue;
+                    if (smp_get_cpu_count() > 1 && !migrated) {
+                        extern uint32_t smp_get_current_cpu(void);
+                        extern int process64_migrate_same_core_child(int pid, uint32_t cur_cpu);
+                        if (process64_migrate_same_core_child(wpid, smp_get_current_cpu()) == 0)
+                            migrated = 1;
+                    }
+                }
+                __asm__ volatile("pause" ::: "memory");
                 continue;
             }
             if (smp_get_cpu_count() <= 1) {
@@ -2366,19 +2379,21 @@ static int64_t sys_writev(int fd, uint64_t iov, int iovcnt) {
                 continue;
               }
             }
+            /* 非 socket：不能只把字节计入 total 而不落盘。musl stdio 的
+             * fclose 缓冲刷新会走 writev（TinyCC 输出 ELF 正踩在这里：
+             * open 后 fwrite 缓冲、fclose writev 返回成功但 ext2 文件保持
+             * 0 字节）。逐块委托 sys_write，让 fd 表/管道/ext2 统一处理。 */
             uint64_t off = 0;
             while (remain > 0) {
                 uint64_t n = remain;
                 if (n > WRITEV_BUF_CHUNK) n = WRITEV_BUF_CHUNK;
-                if (copy_from_user(kbuf, (const void *)(ubase + off), (size_t)n) != 0) {
-                    return -1;
-                }
-                if (fd == 1 || fd == 2) {
-                    console_write_user_buf((const char *)kbuf, (uint32_t)n);
-                }
-                off += n;
-                remain -= n;
-                total += (int)n;
+                int w = (int)sys_write(fd, (const char *)(uintptr_t)(ubase + off), (int)n);
+                if (w < 0) return total > 0 ? total : w;
+                if (w == 0) return total;
+                off += (uint64_t)w;
+                remain -= (uint64_t)w;
+                total += w;
+                if ((uint64_t)w < n) return total;
                 if (total >= WRITEV_MAX_TOTAL) return total;
             }
         }
