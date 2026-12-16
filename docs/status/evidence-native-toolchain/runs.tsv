@@ -17,3 +17,4 @@ x258	serial_p13_multilib_x258.txt	-	0	0	P13_MULTILIB_PASS
 x259	serial_g2_hbuild_x259.txt	-	0	0	G2_PASS
 x261	serial_g3_hug_x261.txt	-	0	0	G3_PASS
 x264	serial_g5_tcc_stage2_x264.txt	-	0	0	G5_PASS
+x265	serial_p32_selfhost_x265.txt	-	0	0	P32_PASS

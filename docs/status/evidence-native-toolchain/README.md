@@ -127,4 +127,11 @@ grep -aE 'FORKEXEC PASS|cmd returned|vector=0xD|PANIC' \
 
 ## 尚未归档的门禁
 
-- P2 的 Gate G4（GUI SDK / hello-gui）尚未完成；P3-2 之后继续。
+## P3-2：`hbuild` / `hug` 自编译（已完成）
+
+- x265：`tcc.stage2` 重新编译 `hug 0.2.0` 与 `hbuild 0.1.0` 到 `/usr/bin`；`hbuild init/build/run/pack`、`hug verify/install`、安装启动输出 `HELLO-NATIVE-OK` 全通过。
+- 报告：`P3-2_SELFHOST_REPORT.md`；日志：`serial_p32_selfhost_x265.txt`；脚本：`tools/probes/p32_gate.sh`。
+
+## 尚未归档的门禁
+
+- P2 的 Gate G4（GUI SDK / hello-gui）尚未完成；P3-3 调试能力待做。
