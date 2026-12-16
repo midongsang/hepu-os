@@ -41,6 +41,9 @@ def main():
     sock, mon, qmp = short_sock("ps"), short_sock("pm"), short_sock("pq")
     lf = open(log, "w")
     cmd = qemu_cmd(img, "2", "unix:%s,server=on,wait=on" % sock, mon, log)
+    # P0-5: 持久化门禁需要写盘时设置 HEPU_SNAPSHOT=off；其余门禁默认保持 snapshot=on。
+    if os.environ.get("HEPU_SNAPSHOT", "on") == "off":
+        cmd = [c.replace("snapshot=on", "snapshot=off") for c in cmd]
     cmd += ["-qmp", "unix:%s,server=on,wait=off" % qmp]
     p = subprocess.Popen(cmd, stdout=lf, stderr=subprocess.STDOUT,
                          env=dict(os.environ, QEMU_AUDIO_DRV="none"))
