@@ -555,6 +555,112 @@ static int do_run(const hb_config_t *cfg, int argc, char **argv)
     return 1;
 }
 
+
+static int copy_file_mode(const char *src, const char *dst, mode_t mode)
+{
+    int in = open(src, O_RDONLY);
+    if (in < 0) return -1;
+    int out = open(dst, O_WRONLY | O_CREAT | O_TRUNC, mode);
+    if (out < 0) { close(in); return -1; }
+    char buf[4096];
+    int rc = 0;
+    for (;;) {
+        ssize_t r = read(in, buf, sizeof(buf));
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            rc = -1; break;
+        }
+        if (r == 0) break;
+        size_t off = 0;
+        while (off < (size_t)r) {
+            ssize_t w = write(out, buf + off, (size_t)r - off);
+            if (w < 0) {
+                if (errno == EINTR) continue;
+                rc = -1; break;
+            }
+            if (w == 0) { rc = -1; break; }
+            off += (size_t)w;
+        }
+        if (rc < 0) break;
+    }
+    close(in);
+    close(out);
+    if (rc == 0) chmod(dst, mode);
+    return rc;
+}
+
+static int do_pack(const hb_config_t *cfg, const char *out_arg)
+{
+    if (strcmp(cfg->type, "executable")) {
+        fprintf(stderr, "hbuild: pack currently requires an executable project\n");
+        return 1;
+    }
+    if (do_build(cfg) != 0) return 1;
+
+    char outpath[HB_MAX_PATH];
+    if (out_arg && out_arg[0]) snprintf(outpath, sizeof(outpath), "%s", out_arg);
+    else snprintf(outpath, sizeof(outpath), "build/%s.hug", cfg->name);
+    if (ensure_parent_dirs(outpath) < 0) {
+        fprintf(stderr, "hbuild: cannot create output directory for %s\n", outpath);
+        return 1;
+    }
+
+    const char *stage = ".hbuild_pack";
+    if (mkdir(stage, 0755) < 0 && errno != EEXIST) {
+        fprintf(stderr, "hbuild: cannot create %s: %s\n", stage, strerror(errno));
+        return 1;
+    }
+    char bindir[HB_MAX_PATH], elfpath[HB_MAX_PATH], mpath[HB_MAX_PATH];
+    snprintf(bindir, sizeof(bindir), "%s/bin", stage);
+    if (mkdir(bindir, 0755) < 0 && errno != EEXIST) {
+        fprintf(stderr, "hbuild: cannot create %s: %s\n", bindir, strerror(errno));
+        return 1;
+    }
+    snprintf(elfpath, sizeof(elfpath), "%s/bin/%s", stage, cfg->name);
+    snprintf(mpath, sizeof(mpath), "%s/manifest.json", stage);
+    if (copy_file_mode(cfg->output, elfpath, 0755) < 0) {
+        fprintf(stderr, "hbuild: copy ELF to staging failed: %s\n", strerror(errno));
+        return 1;
+    }
+    char manifest[2048];
+    snprintf(manifest, sizeof(manifest),
+        "{\n"
+        "  \"app_id\": \"com.hepu.%s\",\n"
+        "  \"app_name\": \"%s\",\n"
+        "  \"version\": \"%s\",\n"
+        "  \"version_code\": 1,\n"
+        "  \"abi\": \"hepu-elf64\",\n"
+        "  \"entry\": \"bin/%s\",\n"
+        "  \"min_os_version\": \"0.69.1\",\n"
+        "  \"target_arch\": [\"x86_64\"],\n"
+        "  \"permissions\": [],\n"
+        "  \"sandbox\": {\"network\": \"deny\", \"filesystem\": \"isolated\", \"ipc\": \"none\"}\n"
+        "}\n", cfg->name, cfg->name, cfg->version, cfg->name);
+    if (write_file(mpath, manifest) < 0) {
+        fprintf(stderr, "hbuild: write staging manifest failed: %s\n", strerror(errno));
+        return 1;
+    }
+    char *av[8];
+    int ac = 0;
+    av[ac++] = "/usr/bin/hug";
+    av[ac++] = "pack";
+    av[ac++] = (char *)stage;
+    av[ac++] = outpath;
+    av[ac] = NULL;
+    printf("[hbuild] hug pack %s -> %s\n", stage, outpath);
+    int rc = run_process(av);
+    unlink(mpath);
+    unlink(elfpath);
+    rmdir(bindir);
+    rmdir(stage);
+    if (rc != 0) {
+        fprintf(stderr, "hbuild: hug pack failed: rc=%d\n", rc);
+        return 1;
+    }
+    printf("[hbuild] packed %s\n", outpath);
+    return 0;
+}
+
 static int do_clean(const hb_config_t *cfg)
 {
     if (!strcmp(cfg->type, "static_library")) {
@@ -595,8 +701,7 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "run")) return do_run(&cfg, argc, argv);
     if (!strcmp(argv[1], "clean")) return do_clean(&cfg);
     if (!strcmp(argv[1], "pack")) {
-        fprintf(stderr, "hbuild: 'pack' will be enabled with hug v2 in P1-4\n");
-        return 2;
+        return do_pack(&cfg, argc >= 3 ? argv[2] : NULL);
     }
     fprintf(stderr, "hbuild: unknown command '%s'\n", argv[1]);
     hb_usage();
