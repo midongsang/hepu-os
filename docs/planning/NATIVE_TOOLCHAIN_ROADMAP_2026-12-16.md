@@ -84,7 +84,7 @@ hug install hello.hug
 
 | ID | 任务 | 具体动作 | 验收 / DoD | 依赖 | 预估 |
 |---|---|---|---|---|---|
-| **P3-1** | TCC 系统内自举 | 在 HepuOS 内用 `hepu-cc` 编译 tcc 源码得到 `tcc.stage2`，再用 stage2 编译 hello 并运行；对比行为/产物 | **Gate G5**：stage2 可独立编译并运行 hello；日志归档；记录与 bootstrap tcc 的版本/行为差异 | P1 稳定、P0-4 | 3–5 天 |
+| **P3-1** ✅ | TCC 系统内自举 | 在 HepuOS 内用 `hepu-cc` 编译 tcc 源码得到 `tcc.stage2`，再用 stage2 编译 hello 并运行；对比行为/产物 | **Gate G5**：stage2 可独立编译并运行 hello；日志归档；记录与 bootstrap tcc 的版本/行为差异（2026-12-17 完成：x264 系统内 `hepu-cc -I/usr/src/tcc tcc.c` 生成 510739 字节 `/tmp/tcc.stage2`，`tcc.stage2 -v` 显示 0.9.28rc，stage2 编译 `stage2_hello.c` 并运行输出 `STAGE2-HELLO-OK`；无 PANIC/ENOSYS/UNMAPPED；见 `P3-1_GATE_G5_REPORT.md`） | P1 稳定、P0-4 | 3–5 天 |
 | **P3-2** | `hbuild` / `hug` 自编译 | 系统内重新编译 `hbuild` 与 `hug` 源码并替换自身运行验证 | 两个工具都能在系统内完成一次自编译并正常执行 `--version`/构建 hello | P3-1、P1-3、P1-4 | 1–2 天 |
 | **P3-3** | 最小调试能力 | 编译 `-g` 符号表保留；提供 `hepu-addr2line` 或等价的崩溃地址映射；串口打印可控符号；可选 QEMU gdbstub 流程文档 | 程序故意崩溃时能从串口 RIP 映射到源文件:行；不要求系统内完整 gdb | P1-1 | 2–4 天 |
 | **P3-4** | 兼容与扩展 | 评估简单 Makefile 兼容层、`pkg-config` 替代、Ed25519 签名验签与安装权限执行；Rust/脚本语言只做独立评估 | 每项单独立项、单独验收；不阻塞 P1/P2 | P1–P3 | 按项评估 |

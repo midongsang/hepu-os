@@ -120,6 +120,11 @@ grep -aE 'FORKEXEC PASS|cmd returned|vector=0xD|PANIC' \
 - HUG2 资源区：打包/校验/解包/安装 `res/msg.txt` 全通过（`RES-UNPACK-OK`、`RES-INSTALL-OK`）。
 - 报告：`P1-4_GATE_G3_REPORT.md`；日志：`serial_g3_hug_x261.txt`；脚本：`tools/probes/p14_gate.sh`；资源 fixture：`tools/hug/tests/resapp/`。
 
+## P3-1 / Gate G5：TCC 系统内自举（已通过）
+
+- 系统内 bootstrap `hepu-cc` 编译 TCC 0.9.28rc 单源 `tcc.c` 得到 `/tmp/tcc.stage2`（510739 B）；`tcc.stage2 -v` 正常；stage2 独立编译 `stage2_hello.c` 并运行输出 `STAGE2-HELLO-OK`，退出码 0。
+- 报告：`P3-1_GATE_G5_REPORT.md`；日志：`serial_g5_tcc_stage2_x264.txt`；脚本：`tools/probes/p31_gate.sh`；源夹具：`tools/probes/p31_stage2_hello.c`。
+
 ## 尚未归档的门禁
 
-- 无（P0 与 P1-1~P1-5 均已完成）；下一阶段见路线图 P2。
+- P2 的 Gate G4（GUI SDK / hello-gui）尚未完成；P3-2 之后继续。
