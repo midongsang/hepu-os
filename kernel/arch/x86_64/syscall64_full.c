@@ -359,6 +359,26 @@ static spinlock_t g_pipe_lock;
 static spinlock_t g_disk_lock;
 static volatile int g_fd_lock_holder = -1;   /* 诊断：持锁时的 fd 表下标 */
 
+/* P0-4: 管道 fd 引用计数。fd 表复制/dup 时加一，close/槽位 reset 时减一；
+ * readers/writers 同时归零才回收管道槽。调用方不得持有 g_pipe_lock。 */
+static void pipe_ref_locked(int pipe_buf, int mode, int delta)
+{
+    if (pipe_buf < 0 || pipe_buf >= MAX_PIPES) return;
+    uint64_t pf = spinlock_lock_irqsave(&g_pipe_lock);
+    pipe_t *p = &g_pipes[pipe_buf];
+    if (p->used) {
+        if (mode == 0) p->readers += delta;
+        else p->writers += delta;
+        if (p->readers < 0) p->readers = 0;
+        if (p->writers < 0) p->writers = 0;
+        if (p->readers <= 0 && p->writers <= 0) {
+            p->used = 0;
+            p->head = p->tail = 0;
+        }
+    }
+    spinlock_unlock_irqrestore(&g_pipe_lock, pf);
+}
+
 /* SYS-04a: open file description 的分配 / 释放。调用方必须已持有 g_fd_lock。 */
 static int open_desc_alloc_locked(void)
 {
@@ -413,6 +433,11 @@ static int fd_offset_set_locked(int ti, int fd, int off)
 static void fd_release_desc_locked(int ti, int fd)
 {
     if (fd < 0 || fd >= MAX_FILES) return;
+    if (sys_files_tbl[ti][fd].is_pipe) {
+        pipe_ref_locked(sys_files_tbl[ti][fd].pipe_buf, sys_files_tbl[ti][fd].mode, -1);
+        sys_files_tbl[ti][fd].is_pipe = 0;
+        sys_files_tbl[ti][fd].pipe_buf = -1;
+    }
     open_desc_put_locked(sys_files_tbl[ti][fd].desc);
     sys_files_tbl[ti][fd].desc = -1;
 }
@@ -450,6 +475,8 @@ void syscall_fd_table_reset(int slot)
     for (int i = 0; i < MAX_FILES; i++) {
         fd_release_desc_locked(slot, i);
         sys_files_tbl[slot][i].used = 0;
+        sys_files_tbl[slot][i].is_pipe = 0;
+        sys_files_tbl[slot][i].pipe_buf = -1;
         sys_files_tbl[slot][i].fd_flags = 0;
         sys_files_tbl[slot][i].status_flags = 0;
     }
@@ -472,9 +499,16 @@ void syscall_fd_table_copy(int from_slot, int to_slot)
     if (from_slot == to_slot) return;
     uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
     for (int i = 0; i < MAX_FILES; i++) {
+        if (sys_files_tbl[to_slot][i].used && sys_files_tbl[to_slot][i].is_pipe) {
+            pipe_ref_locked(sys_files_tbl[to_slot][i].pipe_buf, sys_files_tbl[to_slot][i].mode, -1);
+        }
         sys_files_tbl[to_slot][i] = sys_files_tbl[from_slot][i];
-        if (sys_files_tbl[to_slot][i].used && !sys_files_tbl[to_slot][i].is_pipe)
-            open_desc_get_locked(sys_files_tbl[to_slot][i].desc);
+        if (sys_files_tbl[to_slot][i].used) {
+            if (sys_files_tbl[to_slot][i].is_pipe)
+                pipe_ref_locked(sys_files_tbl[to_slot][i].pipe_buf, sys_files_tbl[to_slot][i].mode, +1);
+            else
+                open_desc_get_locked(sys_files_tbl[to_slot][i].desc);
+        }
     }
     spinlock_unlock_irqrestore(&g_fd_lock, f);
     uint64_t cf = spinlock_lock_irqsave(&g_cwd_lock);
@@ -913,24 +947,60 @@ static int64_t sys_read(int fd, char *buf, int count)
         }
     }
 
-    /* 管道读 —— 锁内搬到本地缓冲，copy_to_user 在锁外 */
+    /* 管道读 —— 锁内搬到本地缓冲，copy_to_user 在锁外。
+     * P0-4: Linux 语义：空管道有写端时阻塞等待（O_NONBLOCK 返回 0），
+     * 写端全部关闭后返回 EOF 0。 */
     if (fi.is_pipe) {
         if (fi.pipe_buf < 0 || fi.pipe_buf >= MAX_PIPES) return -1;
+        int nonblock = (sys_files_tbl[fd_table_index()][fd].status_flags & 0x800) ? 1 : 0;
         extern void *kmalloc(uint32_t size);
         extern void kfree(void *ptr);
         uint8_t *tmp = (uint8_t *)kmalloc((uint32_t)count);
         if (!tmp) return -1;
         pipe_t *p = &g_pipes[fi.pipe_buf];
-        uint64_t pf = spinlock_lock_irqsave(&g_pipe_lock);
-        int n = 0;
-        while (n < count && p->head != p->tail) {
-            tmp[n++] = p->data[p->head];
-            p->head = (p->head + 1) % PIPE_BUF_SIZE;
+        for (;;) {
+            uint64_t pf = spinlock_lock_irqsave(&g_pipe_lock);
+            if (!p->used) {
+                spinlock_unlock_irqrestore(&g_pipe_lock, pf);
+                kfree(tmp);
+                return 0;
+            }
+            int n = 0;
+            while (n < count && p->head != p->tail) {
+                tmp[n++] = p->data[p->head];
+                p->head = (p->head + 1) % PIPE_BUF_SIZE;
+            }
+            int writers = p->writers;
+            spinlock_unlock_irqrestore(&g_pipe_lock, pf);
+            if (n > 0) {
+                int copied = (copy_to_user(buf, tmp, n) == 0) ? n : -1;
+                kfree(tmp);
+                return copied;
+            }
+            if (writers <= 0) { kfree(tmp); return 0; }
+            if (nonblock) { kfree(tmp); return 0; }
+            /* 让同核上的 fork 写者有机会运行：fork 子进程有 process64 槽，
+             * 可走普通调度保存/恢复本 syscall 上下文；顶层 idle 背书的进程
+             * current_index==0，此时只 hlt 等中断，避免把 idle 上下文切丢。 */
+            {
+                extern int process64_current_index(void);
+                extern int process64_schedule(void);
+                if (process64_current_index() > 0) {
+                    __asm__ volatile("sti" ::: "memory");
+                    process64_schedule();
+                    __asm__ volatile("cli" ::: "memory");
+                } else {
+                    extern int process64_up_wait_switch_any_child(int);
+                    extern int user_process_get_current_pid(void);
+                    int ppid = user_process_get_current_pid();
+                    if (process64_up_wait_switch_any_child(ppid) < 0) {
+                        __asm__ volatile("sti; hlt; cli" ::: "memory");
+                    } else {
+                        __asm__ volatile("cli" ::: "memory");
+                    }
+                }
+            }
         }
-        spinlock_unlock_irqrestore(&g_pipe_lock, pf);
-        int copied = (n > 0 && copy_to_user(buf, tmp, n) == 0) ? n : -1;
-        kfree(tmp);
-        return copied;
     }
 
     /* 真文件 —— 语义在 fs_rw_sys.c */
@@ -1053,7 +1123,10 @@ static int fd_dup_to(int oldfd, int newfd)
                 fd_release_desc_locked(ti, newfd);
                 sys_files_tbl[ti][newfd] = sys_files_tbl[ti][oldfd];
                 sys_files_tbl[ti][newfd].used = 1;
-                open_desc_get_locked(sys_files_tbl[ti][newfd].desc);
+                if (sys_files_tbl[ti][newfd].is_pipe)
+                    pipe_ref_locked(sys_files_tbl[ti][newfd].pipe_buf, sys_files_tbl[ti][newfd].mode, +1);
+                else
+                    open_desc_get_locked(sys_files_tbl[ti][newfd].desc);
                 /* POSIX: dup/dup2/F_DUPFD 生成的新 fd 清 FD_CLOEXEC。 */
                 sys_files_tbl[ti][newfd].fd_flags = 0;
             }
@@ -3737,11 +3810,13 @@ extern void *elf64_load(void *elf_data, uint64_t size);
  */
 static char g_exec_path[256];
 #define HEPU_EXEC_MAX_ARGC 16
+#define HEPU_EXEC_MAX_ENVC 24
 static char g_exec_argbuf[HEPU_EXEC_MAX_ARGC][256];
 static const char *g_exec_argv[HEPU_EXEC_MAX_ARGC + 1];
+static char g_exec_envbuf[HEPU_EXEC_MAX_ENVC][256];
+static const char *g_exec_envp[HEPU_EXEC_MAX_ENVC + 1];
 static int64_t sys_execve_common(const char *path, int is32, char *const argv[], char *const envp[])
 {
-    (void)envp;
     if (copy_user_path(g_exec_path, sizeof(g_exec_path), path) < 0) {
         vga_puts("[SYSCALL] execve() ERROR: invalid user path\n");
         return -1;
@@ -3790,10 +3865,41 @@ static int64_t sys_execve_common(const char *path, int is32, char *const argv[],
     }
     if (argc == 0) { g_exec_argv[0] = g_exec_path; argc = 1; }
     g_exec_argv[argc] = 0;
+    /* P0-4: envp 与 argv 同样逐项拷进内核静态槽，供新进程初始栈使用。 */
+    int envc = 0;
+    if (envp) {
+        for (int i = 0; i < HEPU_EXEC_MAX_ENVC; i++) {
+            uint64_t uptr = 0;
+            if (is32) {
+                uint32_t p32 = 0;
+                if (copy_from_user(&p32, (const uint32_t *)envp + i, sizeof(p32)) != 0 || p32 == 0) break;
+                uptr = p32;
+            } else if (copy_from_user(&uptr, envp + i, sizeof(uptr)) != 0 || uptr == 0) {
+                break;
+            }
+            {
+                char *dst = g_exec_envbuf[envc];
+                int n = 0;
+                for (; n < 255; n++) {
+                    char c;
+                    if (copy_from_user(&c, (const char *)(uintptr_t)uptr + n, 1) != 0) break;
+                    dst[n] = c;
+                    if (!c) break;
+                }
+                dst[255] = 0;
+            }
+            g_exec_envp[envc] = g_exec_envbuf[envc];
+            envc++;
+        }
+    }
+    g_exec_envp[envc] = 0;
     vga_puts("[SYSCALL] execve() -> hepu_exec: ");
     vga_puts(g_exec_path);
+    vga_puts(" envc=");
+    print_syscall_number((int64_t)envc);
     vga_puts("\n");
-    extern int hepu_exec(const char *path, int argc, const char *const argv[]);
+    extern int hepu_exec_env(const char *path, int argc, const char *const argv[],
+                             int envc, const char *const envp[]);
 
     uint64_t shell_ustack;
     __asm__ volatile("movq %%gs:0x08, %0" : "=r"(shell_ustack));
@@ -3815,7 +3921,7 @@ static int64_t sys_execve_common(const char *path, int is32, char *const argv[],
     uint32_t fs_lo = 0, fs_hi = 0;
     __asm__ volatile("rdmsr" : "=a"(fs_lo), "=d"(fs_hi) : "c"(0xC0000100));
     uint64_t saved_fsbase = ((uint64_t)fs_hi << 32) | fs_lo;
-    int rc = hepu_exec(g_exec_path, argc, g_exec_argv);
+    int rc = hepu_exec_env(g_exec_path, argc, g_exec_argv, envc, g_exec_envp);
     vga_puts("[EXECVE] hepu_exec rc="); print_syscall_number((int64_t)rc); vga_puts("\n");
     __asm__ volatile("wrmsr" : : "c"(0xC0000100),
         "a"((uint32_t)saved_fsbase), "d"((uint32_t)(saved_fsbase >> 32)));

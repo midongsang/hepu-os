@@ -90,6 +90,14 @@ grep -aE 'FORKEXEC PASS|cmd returned|vector=0xD|PANIC' \
 - `tools/regress/probe_shot.py` 支持 `HEPU_SNAPSHOT=off`，用于持久化跨启动门禁；默认仍为 `snapshot=on`。
 - x247 用统一脚本在 `snapshot=off` 镜像副本上确认 `PERSIST-EXISTS` + `HELLO-NATIVE-OK`。
 
+## P0-4：envp、阻塞管道与进程回归（已通过）
+
+- `sys_execve` 传递 `envp` 到 Linux 兼容初始栈（含 32/64 位栈构造与 envp 串区偏移修正）。
+- 管道 readers/writers 引用计数 + fork fd 表复制/释放 + `read()` 空管道阻塞；普通进程走 `process64_schedule()`，顶层 `/sdlinput_cmd` 走 `process64_up_wait_switch_any_child()`。
+- x252 独立 C 探针：`ENVP PASS`、`PIPE_READ n=8 data=PIPEDATA`、`PIPE_EOF n=0`、`PIPE_WAIT st=0x700`、`P0-4 PROBE PASS`。
+- x253 `forkexecprobe` 通过；x254 Gate G1 复验通过。
+- 详细报告：`P0-4_RUNTIME_PREREQ_REPORT.md`；探针源码：`tools/probes/env_printer.c`、`tools/probes/rtprobe_p04.c`。
+
 ## 尚未归档的门禁
 
-- P0-4 envp / 阻塞管道 / 进程回归探针
+- 无（P0 全部完成）；下一阶段为 P1-2 / P1-3 / P1-4 / P1-5。

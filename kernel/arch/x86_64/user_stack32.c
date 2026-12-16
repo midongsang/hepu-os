@@ -56,7 +56,8 @@ uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const char *path
                                     uint32_t phnum, uint32_t phent,
                                     uint64_t user_pml4,
                                     uint64_t at_entry_va, uint64_t interp_base,
-                                    int argc, const char *const argv[])
+                                    int argc, const char *const argv[],
+                                    int envc, const char *const envp[])
 {
     if (!stack_phys || !stack_phys[0]) return 0;
     (void)entry_va;
@@ -68,7 +69,7 @@ uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const char *path
     const char *p0 = path ? path : "/bin/hello32";
 
     static uint8_t buf[4096];
-    static uint8_t strbuf[512];
+    static uint8_t strbuf[2048];
 
     uint32_t argv_off[HEPU_EXEC_MAX_ARGC], argv_len[HEPU_EXEC_MAX_ARGC];
     uint32_t strings = 0;
@@ -78,14 +79,22 @@ uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const char *path
         uint32_t l = 0; while (s[l]) l++;
         argv_len[a] = l; argv_off[a] = strings; strings += l + 1;
     }
-    /* 最小环境变量。以前这里 envp 直接是 NULL，glibc 的 getenv("HOME")
-     * 就返回 NULL —— sopwith 的 Create_Custom_File() 拿 HOME 拼路径，
-     * 于是在 libc 里对 NULL 做 strlen 直接崩（CR2=0，rip 落在 libc 文本）。
-     * Linux 程序默认环境非空，这里补三个最基本的。 */
+    /* P0-4: 优先使用 execve 传入的 envp；若调用方没给（envp==NULL/0 条），
+     * 保留旧兼容兜底 HOME/PATH/TERM，避免老 32 位 glibc 程序在 getenv 处崩。 */
     static const char *kenv[] = { "HOME=/", "PATH=/bin", "TERM=linux" };
-    uint32_t env_off[3], env_len[3];
-    for (int e = 0; e < 3; e++) {
-        uint32_t l = 0; while (kenv[e][l]) l++;
+    const char *elist[HEPU_EXEC_MAX_ENVC];
+    int nenv = 0;
+    if (envp && envc > 0) {
+        nenv = envc;
+        if (nenv > HEPU_EXEC_MAX_ENVC) nenv = HEPU_EXEC_MAX_ENVC;
+        for (int e = 0; e < nenv; e++) elist[e] = envp[e] ? envp[e] : "";
+    } else {
+        nenv = 3;
+        for (int e = 0; e < nenv; e++) elist[e] = kenv[e];
+    }
+    uint32_t env_off[HEPU_EXEC_MAX_ENVC], env_len[HEPU_EXEC_MAX_ENVC];
+    for (int e = 0; e < nenv; e++) {
+        uint32_t l = 0; while (elist[e][l]) l++;
         env_len[e] = l; env_off[e] = strings; strings += l + 1;
     }
     const char *plat = "i686";
@@ -94,8 +103,8 @@ uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const char *path
     uint32_t strings_len = (strings + 15) & ~15u;
     uint64_t str_base = HEPU32_STACK_TOP - strings_len;
 
-    /* argc + argv[] + NULL + envp[3] + NULL + auxv 17 项 */
-    uint64_t vec_len = 4ULL * (1 + (uint64_t)nargc + 1 + 3 + 1) + 17 * 8;
+    /* argc + argv[] + NULL + envp[] + NULL + auxv 17 项 */
+    uint64_t vec_len = 4ULL * (1 + (uint64_t)nargc + 1 + (uint64_t)nenv + 1) + 17 * 8;
     vec_len = (vec_len + 15) & ~15ULL;
     uint64_t rsp = str_base - vec_len - 64;
     rsp &= ~15ULL;
@@ -105,7 +114,7 @@ uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const char *path
     v[vi++] = (uint32_t)nargc;
     for (int a = 0; a < nargc; a++) v[vi++] = (uint32_t)(str_base + argv_off[a]);
     v[vi++] = 0;                       /* argv NULL */
-    for (int e = 0; e < 3; e++) v[vi++] = (uint32_t)(str_base + env_off[e]);
+    for (int e = 0; e < nenv; e++) v[vi++] = (uint32_t)(str_base + env_off[e]);
     v[vi++] = 0;                       /* envp NULL 结尾 */
     v[vi++] = AT_PHDR;   v[vi++] = (uint32_t)phdr_va;
     v[vi++] = AT_PHENT;  v[vi++] = phent;
@@ -134,9 +143,9 @@ uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const char *path
         for (uint32_t i = 0; i <= argv_len[a]; i++)
             strbuf[off++] = (uint8_t)(i < argv_len[a] ? s[i] : 0);
     }
-    for (int e = 0; e < 3; e++)
+    for (int e = 0; e < nenv; e++)
         for (uint32_t i = 0; i <= env_len[e]; i++)
-            strbuf[off++] = (uint8_t)(i < env_len[e] ? kenv[e][i] : 0);
+            strbuf[off++] = (uint8_t)(i < env_len[e] ? elist[e][i] : 0);
     for (uint32_t i = 0; i < 5; i++) strbuf[off++] = (uint8_t)plat[i];
     {
         extern uint64_t g_kernel_tick64;

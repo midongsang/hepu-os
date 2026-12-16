@@ -101,7 +101,8 @@ uint64_t hepu_build_initial_stack(const uint64_t *stack_phys, const char *path,
                                    uint32_t phnum, uint32_t phent,
                                    uint64_t user_pml4,
                                    uint64_t at_entry_va, uint64_t interp_base,
-                                   int argc, const char *const argv[])
+                                   int argc, const char *const argv[],
+                                   int envc, const char *const envp[])
 {
     (void)entry_va;
     if (!stack_phys || !stack_phys[0]) return 0;
@@ -139,30 +140,41 @@ uint64_t hepu_build_initial_stack(const uint64_t *stack_phys, const char *path,
         argv_off[a] = argv_strings;
         argv_strings += l + 1;
     }
+    /* P0-4: execve 传入的 envp 真正落到新进程初始栈。 */
+    int henvc = envc;
+    const char *const *henvp = envp;
+    if (henvc < 0) henvc = 0;
+    if (!henvp) henvc = 0;
+    if (henvc > HEPU_EXEC_MAX_ENVC) henvc = HEPU_EXEC_MAX_ENVC;
+    uint32_t env_len[HEPU_EXEC_MAX_ENVC];
+    uint32_t env_off[HEPU_EXEC_MAX_ENVC];
+    uint32_t env_strings = 0;
+    for (int e = 0; e < henvc; e++) {
+        const char *s = henvp[e] ? henvp[e] : "";
+        uint32_t l = 0;
+        while (s[l]) l++;
+        env_len[e] = l;
+        env_off[e] = env_strings;
+        env_strings += l + 1;
+    }
     const char *plat = "Hepu";
     uint32_t len_plat = 5;
     uint32_t rand_len = 16;
-    /* 动态链接进程默认不带环境变量（LD_DEBUG 等调试开关只在上一步排查时
-     * 临时注入，正式内核保持 envp 为空，避免污染正常输出）。 */
-    const char *denv = 0;
-    uint32_t len_denv = 0;
-    if (denv) { while (denv[len_denv]) len_denv++; }
 
-    uint32_t plat_off = argv_strings;
+    uint32_t plat_off = argv_strings + env_strings;
     uint32_t rand_off = plat_off + len_plat;
-    uint32_t denv_off = rand_off + rand_len;
 
-    uint32_t strings_len = argv_strings + len_plat + rand_len + (len_denv ? len_denv + 1 : 0);
+    uint32_t strings_len = argv_strings + env_strings + len_plat + rand_len;
     /* 16 字节对齐 */
     strings_len = (strings_len + 15) & ~15u;
     uint64_t str_base = HEPU_USER_STACK_TOP - strings_len;
 
-    /* 向量区大小：argc + argv[0..argc-1] + NULL + envp NULL + auxv 对 + AT_NULL */
+    /* 向量区大小：argc + argv[0..argc-1] + NULL + envp[0..envc-1] + NULL + auxv 对 + AT_NULL */
     /* auxv 项数：PHDR,PHENT,PHNUM,PAGESZ,BASE,FLAGS,ENTRY,UID,EUID,GID,EGID,
      *             HWCAP,CLKTCK,SECURE,RANDOM,EXECFN,NULL = 17 项 */
     uint64_t auxv_count = 17;
     uint64_t vec_len = 8 * (1 + (uint64_t)hepu_argc + 1)  /* argc, argv[], NULL */
-                    + (denv ? 16 : 8) /* envp[0] + envp NULL / envp NULL */
+                    + 8 * ((uint64_t)henvc + 1)           /* envp[], NULL */
                     + auxv_count * 16;
     vec_len = (vec_len + 15) & ~15ULL;
 
@@ -206,13 +218,9 @@ uint64_t hepu_build_initial_stack(const uint64_t *stack_phys, const char *path,
         vec[vi++] = str_base + argv_off[a];          /* argv[a] → 参数字符串 */
     }
     vec[vi++] = 0;                                   /* argv NULL */
-    uint64_t envp0_va = str_base + denv_off;
-    if (denv) {
-        vec[vi++] = envp0_va;                        /* envp[0] → LD_DEBUG=libs */
-        vec[vi++] = 0;                               /* envp NULL */
-    } else {
-        vec[vi++] = 0;                               /* envp NULL（无环境变量） */
-    }
+    for (int e = 0; e < henvc; e++)
+        vec[vi++] = str_base + argv_strings + env_off[e]; /* envp[e] → 调用方环境串 */
+    vec[vi++] = 0;                                   /* envp NULL */
 
     vec[vi++] = AT_PHDR;   vec[vi++] = phdr_va;
     vec[vi++] = AT_PHENT;  vec[vi++] = phent;
@@ -254,7 +262,7 @@ uint64_t hepu_build_initial_stack(const uint64_t *stack_phys, const char *path,
     }
 
     /* 字符串区内容 */
-    static uint8_t strbuf[512];
+    static uint8_t strbuf[4096];
     /* V0.54.12(R4 MM-02): 长 p0 路径（>~480 字符）会让字符串区越过 512B
        strbuf 造成内核 BSS 越界写。strings_len 已在上方按真实写入量计算，
        超界直接拒绝，不静默截断。 */
@@ -268,6 +276,11 @@ uint64_t hepu_build_initial_stack(const uint64_t *stack_phys, const char *path,
         if (!s) s = p0;
         for (uint32_t i = 0; i <= argv_len[a]; i++) strbuf[off++] = (uint8_t)(i < argv_len[a] ? s[i] : 0);
     }
+    for (int e = 0; e < henvc; e++) {
+        const char *s = henvp[e] ? henvp[e] : "";
+        for (uint32_t i = 0; i <= env_len[e]; i++)
+            strbuf[off++] = (uint8_t)(i < env_len[e] ? s[i] : 0);
+    }
     for (uint32_t i = 0; i < len_plat; i++) strbuf[off++] = (uint8_t)plat[i];
     /* AT_RANDOM 的 16 字节：栈保护随机数。这里用内核 tick 派生，
      * 目的是让「每次启动不同」，不是密码学用途（内核目前没有 CSPRNG 接入）。 */
@@ -278,10 +291,6 @@ uint64_t hepu_build_initial_stack(const uint64_t *stack_phys, const char *path,
             seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
             strbuf[off++] = (uint8_t)(seed >> 33);
         }
-    }
-    if (denv) {
-        for (uint32_t i = 0; i <= len_denv; i++)
-            strbuf[off++] = (uint8_t)(i < len_denv ? denv[i] : 0);
     }
 
     /* 写入：向量区从 rsp 开始，字符串区从 str_base 开始 */
