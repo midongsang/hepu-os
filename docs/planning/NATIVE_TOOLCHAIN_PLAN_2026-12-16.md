@@ -131,4 +131,6 @@ myapp/
 
 ---
 
+*优先级执行清单：`docs/planning/NATIVE_TOOLCHAIN_ROADMAP_2026-12-16.md`。
+
 *相关文档：`docs/planning/ROADMAP.md`、`docs/planning/EXEC_PLAN_2026-12-15.md`、`docs/specs/HUG_FORMAT.md`、`docs/specs/SYSCALL_ABI.md`、`hug-sdk/tools/hugtool.py`。*
