@@ -43,10 +43,7 @@ jobs:
           LD_SRC_FALLBACK: 1
 
       - name: Smoke-test with QEMU (headless boot)
-        run: |
-          # V0.54.8: temporarily skipped - kernel has no COM1 serial output,
-          # headless CI cannot boot-test a GUI OS build chain alone
-          echo "SKIP: kernel needs COM1 printk before headless QEMU smoke test can work"
+        run: python3 tools/ci/qemu_smoke.py /tmp/hepu64_single.img /tmp/serial.log --timeout 180
 
       - name: Upload artifacts
         if: always()
@@ -56,6 +53,7 @@ jobs:
           path: |
             /tmp/hepu64_single.img
             /tmp/serial.log
+            /tmp/serial.log.qemu.txt
             build_x86_64/hepu-kernel64.bin
             build_x86_64/hepu-kernel64.elf
           retention-days: 7
