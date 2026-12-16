@@ -1307,6 +1307,8 @@ void process64_fork_exit_to_scheduler(uint64_t child_pml4)
     }
     if (exiting_pid > 0) {
         extern void user_process_fork_release(int pid);
+        extern void user_process_release_proc64_slot(int proc64_slot);
+        user_process_release_proc64_slot(idx);
         user_process_fork_release(exiting_pid);
     }
     extern uint32_t smp_get_current_cpu(void);
