@@ -239,8 +239,12 @@ vpath %.S $(ARCH_DIR)
 #      -Os 相比 -O2 约省 78KB (V0.55 P3-GUI 新增向导后仍留有安全余量)
 # C23 把 bool/true/false 变成关键字，与 types.h 的 typedef bool 冲突；
 # 固定 gnu11，避免 GCC 14+ 默认 gnu23 改变内核语义。
+# 显式锁定 x86-64 基线：新版 GCC 在默认目标下可能为变量移位生成 BMI2
+# shlx 等扩展指令，QEMU qemu64 CPU 不支持，会在 PMM 初始化时触发重启循环。
 CFLAGS = \
     -m64 \
+    -march=x86-64 \
+    -mtune=generic \
     -std=gnu11 \
     -mcmodel=small \
     -mno-red-zone \

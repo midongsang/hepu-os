@@ -18,7 +18,7 @@ LD := ld
 OBJCOPY := objcopy
 
 # 编译选项（用户态ELF64）
-CFLAGS := -m64 -ffreestanding -fcf-protection=none -fno-pic -fno-pie -fno-stack-protector \
+CFLAGS := -m64 -march=x86-64 -mtune=generic -ffreestanding -fcf-protection=none -fno-pic -fno-pie -fno-stack-protector \
           -fno-builtin -nostdlib -nodefaultlibs -O2 -Wall -Wextra \
           -I$(USER_DIR)../kernel/include
 ifeq ($(LOGD64_PROBE),1)

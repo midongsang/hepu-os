@@ -86,6 +86,8 @@ def main() -> int:
                     if bad in s:
                         bad_seen = bad
                         break
+            if not bad_seen and s.count("[Stage2_64] Starting...") >= 3:
+                bad_seen = "boot loop (stage2 restarted >=3 times)"
             if not marker_seen and args.marker in s:
                 marker_seen = True
                 settle_end = time.time() + args.settle
