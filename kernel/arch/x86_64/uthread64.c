@@ -112,6 +112,7 @@ extern void vga_puts(const char *s);
 extern void vga_put_hex(uint64_t v);
 extern int user_process_current_slot(void);
 extern uint64_t pmm64_alloc_page(void);
+extern uint64_t pmm64_alloc_pages(unsigned long count);
 
 /* 帧布局（entry_64.S IRQ_ENTRY）：ds/es 是在 15 个 GPR 之后压的，
  * 所以它们在**最低地址**：
@@ -186,8 +187,10 @@ int uthread_bind_main_ctx(int owner, int tid, uint64_t rip, uint64_t rsp,
             g_ut[i].clear_tid = 0;
             g_ut[i].fsbase = 0;
             if (!g_ut[i].kstack_top) {
-                uint64_t kp = pmm64_alloc_page();
-                g_ut[i].kstack_top = kp ? (kp + 4096) : 0;
+                /* 64KB，与 process64 内核栈同级：Xorg 的 syscall 路径 + 定时器中断
+                 * 帧在 4KB 单页栈上会溢出，canary 被踩后 RIP 变成 DEADBEEFCAFEBABE。 */
+                uint64_t kp = pmm64_alloc_pages(16);
+                g_ut[i].kstack_top = kp ? (kp + 65536) : 0;
             }
             for (int k = 0; k < 15; k++) g_ut[i].raw[k] = 0;
             g_ut[i].raw[14] = 0;       /* fork/clone 子进程返回 0 */
@@ -222,8 +225,10 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
             g_ut[i].clear_tid = 0;
             g_ut[i].fsbase = fsbase;
             if (!g_ut[i].kstack_top) {
-                uint64_t kp = pmm64_alloc_page();
-                g_ut[i].kstack_top = kp ? (kp + 4096) : 0;
+                /* 64KB，与 process64 内核栈同级：Xorg 的 syscall 路径 + 定时器中断
+                 * 帧在 4KB 单页栈上会溢出，canary 被踩后 RIP 变成 DEADBEEFCAFEBABE。 */
+                uint64_t kp = pmm64_alloc_pages(16);
+                g_ut[i].kstack_top = kp ? (kp + 65536) : 0;
             }
             /* clone 的语义是子线程**继承父线程寄存器现场**，只有 rax=0、
              * rip/rsp 换掉。glibc 的 clone3 包装器把 fn/arg 放在 r12/r13
@@ -442,7 +447,6 @@ void uthread_timer_tick(uint64_t *f)
     }
 
     if (n >= 2) g_ut_n2_ticks++;
-    if (n >= 2) return; /* TEMP-DEBUG: 禁止用户线程轮转，验证 Xorg epoll 崩溃是否来自 uthread 切换 */
     if (n < 2) return;                  /* 单线程：行为完全不变 */
 
     /* 时间片：每 10 个本 owner 的 tick（约 10ms）才真正切一次。
@@ -457,6 +461,20 @@ void uthread_timer_tick(uint64_t *f)
     g_ut_cur[c] = next_i;
     g_ut_switches++;
     ut_restore(&g_ut[next_i], f);
+}
+
+
+/* 当前进程是否有多条用户线程。内核里长时间忙等的系统调用（如 epoll_wait）
+ * 在缺页/阻塞期间收不到"用户态 tick"，无法轮转到兄弟线程；调用方据此
+ * 缩短等待并返回用户态，让出时间片。 */
+int uthread_has_siblings(void)
+{
+    int owner = user_process_current_slot();
+    if (owner < 0) return 0;
+    int n = 0;
+    for (int i = 0; i < MAX_UTHREADS; i++)
+        if (g_ut[i].used && g_ut[i].owner == owner) n++;
+    return n > 1;
 }
 
 /* ============================================================================

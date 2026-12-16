@@ -350,6 +350,10 @@ static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int 
         if (timeout_ms == 0) return 0;
         if (!infinite && pit64_get_ticks() >= deadline) return 0;
 
+        /* 多线程进程：内核忙等时用户态 tick 进不来，兄弟线程会被饿死。
+         * 直接返回用户态（0 事件 = 虚假唤醒），由 Xorg 等的调用方重试。 */
+        { extern int uthread_has_siblings(void);
+          if (uthread_has_siblings()) { process64_yield(); return 0; } }
         /* 让出 CPU，由调度器轮转；不关中断忙等。 */
         process64_yield();
     }

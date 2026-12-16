@@ -366,8 +366,12 @@ int inputdev64_read(int id, char *ubuf, int count, int nonblock, int mice)
     if (!g_inited || id < 0 || id >= INDEV_COUNT) return -1;
     extern int copy_to_user(void *dst, const void *src, unsigned long n);
 
-    uint8_t tmp[INDEV_RING * 3];
+    uint8_t tmp[INDEV_RING * 24];
     int n = 0;
+    /* Linux input_event：x86_64 是 24 字节（64 位 timeval），i386 是 16 字节。
+     * Xorg 是 amd64 进程，按 24 字节解析；给 16 字节会被 libevdev 判 EINVAL。 */
+    extern int user_process_current_env_type(void);
+    int wide = (user_process_current_env_type() != 2 /* ENV_LINUX32 */);
 
     for (;;) {
         inputdev64_pump(id);
@@ -384,17 +388,32 @@ int inputdev64_read(int id, char *ubuf, int count, int nonblock, int mice)
             }
         } else {
             n = 0;
-            while (n + (int)sizeof(indev_event_t) <= count && d->head != d->tail) {
+            int esz = wide ? 24 : 16;
+            while (n + esz <= count && d->head != d->tail) {
                 indev_event_t *e = &d->ev[d->head];
-                __builtin_memcpy(tmp + n, e, sizeof(*e));
-                n += (int)sizeof(*e);
+                if (wide) {
+                    uint8_t *q = tmp + n;
+                    for (int i = 0; i < 24; i++) q[i] = 0;
+                    uint64_t sec = e->sec, usec = e->usec;
+                    __builtin_memcpy(q, &sec, 8);
+                    __builtin_memcpy(q + 8, &usec, 8);
+                    __builtin_memcpy(q + 16, &e->type, 2);
+                    __builtin_memcpy(q + 18, &e->code, 2);
+                    __builtin_memcpy(q + 20, &e->value, 4);
+                    n += 24;
+                } else {
+                    __builtin_memcpy(tmp + n, e, sizeof(*e));
+                    n += (int)sizeof(*e);
+                }
                 d->head = (d->head + 1) & (INDEV_RING - 1);
             }
         }
         indev_irq_restore(f);
 
         if (n > 0) break;
-        if (nonblock) return 0;
+        /* Linux evdev：O_NONBLOCK 下无数据是 -EAGAIN，不是 0（0 是 EOF）。
+         * Xorg libevdev 把 0 当成异常，会刷 "Read error: Invalid argument"。 */
+        if (nonblock) return -11;
 
         /* 阻塞：开中断等下一次 IRQ。syscall 入口是 cli，直接 hlt 会睡死。 */
         asm volatile("sti; hlt; cli" ::: "memory");
