@@ -2,7 +2,7 @@
 title: 赫普OS 文档索引
 status: active
 sys_version: 0.69.1
-updated: 2026-12-13
+updated: 2026-12-17
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
 ---
@@ -76,6 +76,7 @@ source_of_truth: frontmatter of docs/*
 - [赫普OS 驱动操作接口（DRIVER_OPS）](specs/DRIVER_OPS.md)
 - [DYNAMIC_LINKING](specs/DYNAMIC_LINKING.md)
 - [HUG_FORMAT](specs/HUG_FORMAT.md)
+- [NATIVE_ABI](specs/NATIVE_ABI.md)
 - [赫普OS 系统调用 ABI（源码自动生成）](specs/SYSCALL_ABI.md)
 
 ## guides
@@ -83,6 +84,8 @@ source_of_truth: frontmatter of docs/*
 - [BUILD](guides/BUILD.md)
 - [ENVIRONMENT](guides/ENVIRONMENT.md)
 - [INSTALL](guides/INSTALL.md)
+- [NATIVE_SDK](guides/NATIVE_SDK.md)
+- [QEMU_GDBSTUB](guides/QEMU_GDBSTUB.md)
 - [REAL_HARDWARE_TEST](guides/REAL_HARDWARE_TEST.md)
 
 ## planning
@@ -92,12 +95,16 @@ source_of_truth: frontmatter of docs/*
 - [COMPATIBILITY_LAYER](planning/COMPATIBILITY_LAYER.md)
 - [兼容层落地路线（COMPAT_ROADMAP）](planning/COMPAT_ROADMAP.md)
 - [EPOLL_REGRESSION_2026-11-18](planning/EPOLL_REGRESSION_2026-11-18.md)
+- [EXEC_PLAN_2026-12-15](planning/EXEC_PLAN_2026-12-15.md)
 - [Hepu 完整开发路线图](planning/FULL_ROADMAP.md)
 - [赫普OS 中文输入法落地计划](planning/IME_PLAN_2026-11-28.md) `(active (M0-M3 done, M4 next))`
 - [内核优化与兼容预埋路线（KERNEL_OPT_PLAN）](planning/KERNEL_OPT_PLAN.md)
+- [M5_SCOPE_DECISION](planning/M5_SCOPE_DECISION.md)
 - [M70 显示模式与分辨率方案（2026-12-10）](planning/M70_DISPLAY_MODES_PLAN_2026-12-10.md) `(in-progress)`
 - [模块化设计准则（MODULARITY）](planning/MODULARITY.md)
 - [MULTIARCH_PORT_EVALUATION](planning/MULTIARCH_PORT_EVALUATION.md)
+- [NATIVE_TOOLCHAIN_PLAN_2026-12-16](planning/NATIVE_TOOLCHAIN_PLAN_2026-12-16.md)
+- [NATIVE_TOOLCHAIN_ROADMAP_2026-12-16](planning/NATIVE_TOOLCHAIN_ROADMAP_2026-12-16.md)
 - [后续路线与优先级（2026-12-03）](planning/NEXT_ACTIONS_2026-12-03.md) `(historical)`
 - [赫普OS 下一阶段路线（度量 / 可靠性 / 架构收敛）](planning/NEXT_PHASE_PLAN.md) `(proposed)`
 - [HepuOS 下一阶段规划（2026-12-01）](planning/NEXT_PLAN_2026-12-01.md)
@@ -149,7 +156,10 @@ source_of_truth: frontmatter of docs/*
 - [2026-12-05 归档分支独有提交整合评审](status/INTEGRATION_2026-12-05.md)
 - [当前未关闭问题清单](status/OPEN_BUGS.md)
 - [PERF_BASELINE_2026-11-18](status/PERF_BASELINE_2026-11-18.md)
+- [PERF_BASELINE_2026-12-15](status/PERF_BASELINE_2026-12-15.md)
+- [PERF_EVAL_REVIEW_2026-12-15](status/PERF_EVAL_REVIEW_2026-12-15.md)
 - [本轮收尾状态（P1 存储 / P3 门禁 / OPEN-02 边界 / SB-25 方案）](status/ROUND_2026-11-26_P1_P3_OPEN02.md)
+- [SYSTEM_ASSESSMENT_2026-12-17](status/SYSTEM_ASSESSMENT_2026-12-17.md)
 - [SYSTEM_TOOLS](status/SYSTEM_TOOLS.md)
 - [VERSIONING](status/VERSIONING.md)
 - [VM_INSTANCES](status/VM_INSTANCES.md)
