@@ -296,24 +296,26 @@ void vga_put_hex(uint64_t val)
     vga_puts(buf + start);
 }
 
-/* 内存设置 */
+/* 内存设置：用 rep stosb 交给 TCG 的字符串指令快路径。
+ * 逐字节 C 循环在 TCG 下每字节都要走一次软 MMU 存取，整屏清 3MB
+ * 会吃掉数千万到上亿 cycles；rep stosb 由 QEMU helper 成块写入。 */
 void *memset(void *dst, int val, size_t n)
 {
     uint8_t *d = (uint8_t *)dst;
-    while (n--) {
-        *d++ = (uint8_t)val;
-    }
+    size_t cnt = n;
+    __asm__ volatile("cld; rep stosb" : "+D"(d), "+c"(cnt)
+                     : "a"((uint8_t)val) : "memory");
     return dst;
 }
 
-/* 内存复制 */
+/* 内存复制：同上，rep movsb 避免逐字节软 MMU 循环。 */
 void *memcpy(void *dst, const void *src, size_t n)
 {
     uint8_t *d = (uint8_t *)dst;
     const uint8_t *s = (const uint8_t *)src;
-    while (n--) {
-        *d++ = *s++;
-    }
+    size_t cnt = n;
+    __asm__ volatile("cld; rep movsb" : "+D"(d), "+S"(s), "+c"(cnt)
+                     : : "memory");
     return dst;
 }
 

@@ -1019,12 +1019,15 @@ void gfx64_fill_rect(int x, int y, int w, int h, uint32_t color)
     int pitch = gfx64_target_pitch_bytes();
 
     if (bpp == 32) {
+        /* 32bpp 整行填充走 rep stosl：TCG 下逐像素存储大块填充很慢。 */
         uint32_t *base = (uint32_t *)dst;
         int pitch32 = pitch / 4;
         for (int j = y0; j < y1; j++) {
             uint32_t *row = base + j * pitch32 + x0;
-            uint32_t *end = row + (x1 - x0);
-            while (row < end) *row++ = color;
+            size_t cnt = (size_t)(x1 - x0);
+            uint32_t v = color;
+            __asm__ volatile("cld; rep stosl" : "+D"(row), "+c"(cnt)
+                             : "a"(v) : "memory");
         }
     } else if (bpp == 24) {
         uint8_t *base = dst;
@@ -2126,6 +2129,13 @@ int gfx64_init_from_bootloader(void)
     uint8_t bpp = 0;
     uint64_t fb = 0;
 
+    /* M2-10: 内核 boot 已初始化过图形子系统时, desktop64 二次调用直接复用。
+     * 重复 init 会重新映射 LFB、重读两个字体文件并重新解析 TTF。 */
+    if (gfx_initialized && gfx_fb_info.width && gfx_fb_info.height &&
+        gfx_fb_info.framebuffer) {
+        return 0;
+    }
+
     /* 默认沿用固件/引导器已经设置好的显示模式，不再无条件强切 1920x1080。
      * Limbo 的 Android SDL 表面在 QEMU 切到 1080p 后会连续报
      * NO_BUFFER_AVAILABLE，画面变黑；同时 1024x768 面板被硬拉成 1080p
@@ -2180,13 +2190,21 @@ int gfx64_init_from_bootloader(void)
     uint64_t fb_size = (uint64_t)height * pitch;
     uint64_t pml4_addr;
     asm volatile("mov %%cr3, %0" : "=r"(pml4_addr));
-    extern int vmm64_map_page(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags);
+    extern int vmm64_map_page_local(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags);
+    extern void vmm64_flush_tlb_others(uint64_t virt);
     #define PAGE_PRESENT 0x1
     #define PAGE_WRITE   0x2
+    /* 连续映射整块 LFB: 逐页 vmm64_map_page 会每页发一次跨核 TLB shootdown
+     * IPI（768 页 = 768 次同步 IPI，TCG 2 vCPU 下实测能吃掉数亿 cycles）。
+     * 这里先用 local 版本建 PTE，最后统一一次全表 shootdown。 */
     for (uint64_t off = 0; off < fb_size; off += 4096) {
-        vmm64_map_page(pml4_addr, (uint64_t)fb + off, (uint64_t)fb + off,
-                       PAGE_PRESENT | PAGE_WRITE);
+        if (vmm64_map_page_local(pml4_addr, (uint64_t)fb + off, (uint64_t)fb + off,
+                                 PAGE_PRESENT | PAGE_WRITE) != 0) {
+            vga_puts("[GFX64] LFB page map failed\n");
+            break;
+        }
     }
+    vmm64_flush_tlb_others(0);
     g_lfb_map_bytes = (fb_size + 0xFFFULL) & ~0xFFFULL;
 
     gfx64_set_mode(width, height, pitch, bpp, (uint8_t *)(uint64_t)fb);

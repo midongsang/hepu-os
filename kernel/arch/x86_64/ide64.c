@@ -225,6 +225,9 @@ static void ide64_soft_reset_locked(void)
     ide_delay_400ns();
 }
 
+static inline void ide_pio_insw(uint16_t port, void *buf, uint32_t words);
+static inline void ide_pio_outsw(uint16_t port, const void *buf, uint32_t words);
+
 /* 读取一个扇区（512字节） */
 static int ide64_read_sector_locked(uint32_t lba, uint8_t *buffer)
 {
@@ -261,10 +264,8 @@ static int ide64_read_sector_locked(uint32_t lba, uint8_t *buffer)
         return -1;
     }
 
-    /* 读取数据（256个16位字 = 512字节） */
-    for (int i = 0; i < 256; i++) {
-        ((uint16_t *)buffer)[i] = inw(IDE_PRIMARY_DATA);
-    }
+    /* 读取数据（256个16位字 = 512字节）：rep insw 批量搬运 */
+    ide_pio_insw(IDE_PRIMARY_DATA, buffer, 256);
 
     if (ide_wait_data_complete() != 0) {
         uint8_t st = inb(IDE_PRIMARY_STATUS);
@@ -302,10 +303,8 @@ static int ide64_write_sector_locked(uint32_t lba, const uint8_t *buffer)
     /* 等 BSY=0 且 DRQ=1 */
     if (ide_wait_drq() != 0) return -1;
 
-    /* 写入数据 */
-    for (int i = 0; i < 256; i++) {
-        outw(IDE_PRIMARY_DATA, ((const uint16_t *)buffer)[i]);
-    }
+    /* 写入数据：rep outsw 批量搬运 */
+    ide_pio_outsw(IDE_PRIMARY_DATA, buffer, 256);
 
     if (ide_wait_data_complete() != 0) return -1;
 
