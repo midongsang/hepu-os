@@ -1,0 +1,24 @@
+M2-09 TCG host CPU sampling (NOT real-hardware CPU)
+Environment: QEMU pure TCG, -smp 2, 1024x768, 1GB, -nic none, snapshot=on
+Method: sample /proc/<qemu-pid>/stat utime+stime and per-thread stats once per second
+from second 50 onward of a 100s run (after boot settles).
+
+run 1 (lock screen static, fix1 kernel before data_tick gating):
+  QEMU total host CPU: avg 30.7%  min 26.0%  max 42.0%  (n=43 samples)
+
+run 2 (unlocked static desktop, fix2 kernel):
+  QEMU total host CPU: avg 36.9%  (host had other load; samples noisy)
+  vCPU thread 5433: avg 19.3% max 21.0%
+  vCPU thread 5444: avg 21.2% max 25.0%
+  IO/other thread 5445: avg 3.7% max 5.0%
+
+run 3 (unlocked static desktop, final kernel):
+  QEMU total host CPU: avg 44.9%  min 39.0%  max 54.0%  (n=43 samples)
+
+Interpretation / boundary:
+- Render ratio is 1% with 299/300 frames skipped; residual host CPU is dominated by
+  TCG emulation of 1 kHz PIT/APIC ticks on 2 vCPUs and by polling each tick, not by
+  desktop redraw. It is NOT a real-hardware CPU measurement.
+- Real-machine/KVM 10x baseline is still pending (M0), and 1080p was not measured here.
+- The external review itself says TCG frame-rate/host numbers must not be used as
+  hardware conclusions; structural metrics (ratio / skip / full-vs-dirty) are used.

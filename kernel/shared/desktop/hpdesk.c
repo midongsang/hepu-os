@@ -378,6 +378,8 @@ hpdesk_t g_shell;
 
 /* 渲染帧计数 (动画时基, 桌面循环约 60fps) */
 static uint32_t g_frame_no;
+/* PERF 诊断: 每帧实际走哪条路径 (delta 由 [PERF] 每 300 帧输出) */
+static uint32_t g_pd_full, g_pd_full_dirty, g_pd_full_anim, g_pd_dirty, g_pd_cursor, g_pd_skip;
 
 /* 前向声明（定义在后面） */
 static int g_sidebar_tab;
@@ -10287,6 +10289,22 @@ void hpdesk_deskstate_drain(void)
     }
 }
 
+/* M2-09: 周期性状态刷新的门控 —— 只有真的在显示动态 CPU/MEM 数值的
+ * UI（展开的灵动岛、可见的任务管理器）才需要低频标脏。之前 desktop64
+ * 无条件 0.5s 标一次，锁屏/静态桌面也被拖进全屏重绘。 */
+int hpdesk_periodic_refresh_needed(void)
+{
+    if (g_locked != 0) return 0;
+    if (g_island_expanded || g_island_t > 0) return 1;
+    for (int i = 0; i < g_wm.window_count; i++) {
+        hs_window_t *w = &g_wm.windows[i];
+        if (w->visible && w->workspace == g_shell.current_workspace &&
+            w->app_id == HS_APP_TASK)
+            return 1;
+    }
+    return 0;
+}
+
 void hpdesk_mark_dirty(void)
 {
     if (!hpdesk_is_owner()) {
@@ -10551,9 +10569,22 @@ static int hs_anim_active(void)
     if (g_shell.workspaces[g_shell.current_workspace].layout == HS_LAYOUT_COLUMNS &&
         g_col_scroll[g_shell.current_workspace] != g_col_scroll_target[g_shell.current_workspace])
         return 1;
-    for (int i = 0; i < g_wm.window_count; i++) {
-        hs_window_t *w = &g_wm.windows[i];
-        if (w->visible && w->anim_dur) return 1;
+    /* M2-09: 只统计"这一帧真的会画出来"的窗口动画。
+     * 旧实现不看锁屏态/工作区/窗口类型也不看 elapsed，锁屏期间设置窗口的
+     * anim_dur 永远没机会被 hs_window_render_all 清零 → 每帧都判 animating，
+     * 静态桌面/锁屏 ratio 恒为 97%。 */
+    if (g_locked != 1 && g_locked != 2) {
+        for (int i = 0; i < g_wm.window_count; i++) {
+            hs_window_t *w = &g_wm.windows[i];
+            if (!w->visible || !w->anim_dur) continue;
+            if (w->type == HS_WINDOW_PANEL) continue;
+            if (w->workspace != g_shell.current_workspace) continue;
+            if ((uint32_t)(g_frame_no - (uint32_t)w->anim_start) >= w->anim_dur) {
+                w->anim_dur = 0;
+                continue;
+            }
+            return 1;
+        }
     }
     return 0;
 }
@@ -10951,6 +10982,16 @@ static void hpdesk_render_inner(void)
 
     int mx = g_shell.mouse_x, my = g_shell.mouse_y;
     int mouse_moved = (mx != g_last_mx || my != g_last_my);
+    /* M2-09: 锁屏/登录时钟只显示到分钟，空闲 hlt 后不再每帧重绘；
+     * 分钟变化时标一次脏，保留时钟/日期刷新。 */
+    if (g_locked == 1 || g_locked == 2) {
+        extern uint64_t rtc64_get_timestamp(void);
+        static uint64_t lock_last_min = (uint64_t)-1;
+        uint64_t m = rtc64_get_timestamp() / 60;
+        if (lock_last_min != (uint64_t)-1 && m != lock_last_min)
+            g_content_dirty = 1;
+        lock_last_min = m;
+    }
     int animating = hs_anim_active();
     /* L6: 内容全屏的 OVERLAY 由应用层按时间判定，但光标快速路径会绕过
      * 应用重绘。鼠标在上缘/OVERLAY 计时内强制标记脏，才能显示并在 3 秒后隐藏。 */
@@ -10983,6 +11024,7 @@ static void hpdesk_render_inner(void)
 
     /* 有脏矩形时不能跳帧(否则局部路径永远轮不到) */
     if (!g_content_dirty && !animating && !mouse_moved && g_dirty_x1 < 0) {
+        g_pd_skip++;
         g_skip_frames++;
         if (g_redraw_frames + g_skip_frames >= 1800) {
             vga_printf("[P0] frames: redraw=%d skip=%d skip_pct=%d\n",
@@ -11006,6 +11048,7 @@ static void hpdesk_render_inner(void)
      * 前提: 无内容变化、无动画、右键菜单未展开(g_ctx.open 时菜单在 as 前台叠加层, 不能只刷光标)。
      * 光标最大 64x64(CUR_MAX_DIM), 150% 缩放约 96, 取 128 留余量。 */
     if (!g_content_dirty && !animating && mouse_moved && !g_ctx.open) {
+        g_pd_cursor++;
         const int curb = 128, cboff = 16;
         int ox = g_last_mx - cboff, oy = g_last_my - cboff;
         int nx = mx - cboff, ny = my - cboff;
@@ -11037,6 +11080,7 @@ static void hpdesk_render_inner(void)
     {
         int dx_ = 0, dy_ = 0, dw_ = 0, dh_ = 0;
         if (!g_content_dirty && !animating && hs_dirty_rect(&dx_, &dy_, &dw_, &dh_)) {
+            g_pd_dirty++;
             hs_set_target_back();
             g_in_partial_frame = 1; g_partial_frames++;
             g_last_dirty[0] = dx_; g_last_dirty[1] = dy_; g_last_dirty[2] = dw_; g_last_dirty[3] = dh_;
@@ -11084,6 +11128,9 @@ static void hpdesk_render_inner(void)
     hs_dirty_reset();   /* 走全量路径时脏区已被整屏覆盖, 清掉避免累积 */
 
     if (g_content_dirty || animating) {
+    g_pd_full++;
+    if (g_content_dirty) g_pd_full_dirty++;
+    if (animating) g_pd_full_anim++;
     g_full_frames++;
     hs_png_selfcheck();
     hs_set_target_back();
@@ -11348,6 +11395,7 @@ void hpdesk_render(void)
         serial_puts(0x3F8, " presentK=");        serial_puthex(0x3F8, presentK);
         serial_puts(0x3F8, " ratio=");           serial_puthex(0x3F8, intervalK ? (renderK * 100 / intervalK) : 0);
 
+
         /* A-2: P99 帧间隔。样本环做一次插入排序(256 项, 每 300 帧才排一次,
          * 开销可忽略), 取 99% 分位, 用来抓"偶发卡顿"而不是平均值。 */
         {
@@ -11364,6 +11412,15 @@ void hpdesk_render(void)
             serial_puts(0x3F8, " maxK="); serial_puthex(0x3F8, (uint32_t)(n ? srt[n - 1] / 1000u : 0u));
         }
         serial_puts(0x3F8, "\n");
+        {
+            static uint32_t lf, lfd, lfa, ld, lc, ls;
+            vga_printf("[PERF2] full=%d fd=%d fa=%d dirty=%d cursor=%d skip=%d\n",
+                       (int)(g_pd_full - lf), (int)(g_pd_full_dirty - lfd),
+                       (int)(g_pd_full_anim - lfa), (int)(g_pd_dirty - ld),
+                       (int)(g_pd_cursor - lc), (int)(g_pd_skip - ls));
+            lf = g_pd_full; lfd = g_pd_full_dirty; lfa = g_pd_full_anim;
+            ld = g_pd_dirty; lc = g_pd_cursor; ls = g_pd_skip;
+        }
 
         pf_t_first = t0;
         pf_n = 0; pf_render_sum = 0; pf_pres_sum = 0;
