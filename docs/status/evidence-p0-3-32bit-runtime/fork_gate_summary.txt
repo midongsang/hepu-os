@@ -1,0 +1,64 @@
+### P0-3 fork gate 10x (single QEMU boot)
+child pid=5 ppid=1
+parent got 5 status=1792
+FORKPROBE DONE
+FORKEXEC before fork
+FORKEXEC PASS
+[P03-GATE] iter 1 forkprobe_rc=0 forkexecprobe_rc=0
+child pid=9 ppid=1
+parent got 9 status=1792
+FORKPROBE DONE
+FORKEXEC before fork
+FORKEXEC PASS
+[P03-GATE] iter 2 forkprobe_rc=0 forkexecprobe_rc=0
+child pid=13 ppid=1
+parent got 13 status=1792
+FORKPROBE DONE
+FORKEXEC before fork
+FORKEXEC PASS
+[P03-GATE] iter 3 forkprobe_rc=0 forkexecprobe_rc=0
+child pid=17 ppid=1
+parent got 17 status=1792
+FORKPROBE DONE
+FORKEXEC before fork
+FORKEXEC PASS
+[P03-GATE] iter 4 forkprobe_rc=0 forkexecprobe_rc=0
+child pid=21 ppid=1
+parent got 21 status=1792
+FORKPROBE DONE
+FORKEXEC before fork
+FORKEXEC PASS
+[P03-GATE] iter 5 forkprobe_rc=0 forkexecprobe_rc=0
+child pid=25 ppid=1
+parent got 25 status=1792
+FORKPROBE DONE
+FORKEXEC before fork
+FORKEXEC PASS
+[P03-GATE] iter 6 forkprobe_rc=0 forkexecprobe_rc=0
+child pid=29 ppid=1
+parent got 29 status=1792
+FORKPROBE DONE
+FORKEXEC before fork
+FORKEXEC PASS
+[P03-GATE] iter 7 forkprobe_rc=0 forkexecprobe_rc=0
+child pid=33 ppid=1
+parent got 33 status=1792
+FORKPROBE DONE
+FORKEXEC before fork
+FORKEXEC PASS
+[P03-GATE] iter 8 forkprobe_rc=0 forkexecprobe_rc=0
+child pid=37 ppid=1
+parent got 37 status=1792
+FORKPROBE DONE
+FORKEXEC before fork
+FORKEXEC PASS
+[P03-GATE] iter 9 forkprobe_rc=0 forkexecprobe_rc=0
+child pid=41 ppid=1
+parent got 41 status=1792
+FORKPROBE DONE
+FORKEXEC before fork
+FORKEXEC PASS
+[P03-GATE] iter 10 forkprobe_rc=0 forkexecprobe_rc=0
+[P03-GATE] 10x both done
+
+counts: iter=10 both_rc0=10 forkprobe_done=10 forkexec_pass=10 exceptions=0 panics=0 vector0d=0 vector0=0

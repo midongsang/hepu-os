@@ -480,7 +480,7 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
 - 验收：`[gl] sleep(10): mono=10001 ms wall=10 s`，宿主机侧独立量到 10.0 s；
   `t0=1797347341808`（真 Unix 毫秒）。证据 `evidence-m2-06-osmesa/serial_osmesa_timing.txt`。
 
-### OPEN-M2-07-01（新）：fork 子进程首条指令 page fault（vector=0xE）
+### OPEN-M2-07-01（已关闭 2026-12-17）：fork 子进程首条指令 page fault（vector=0xE）
 
 现象：i386 `fork()`（glibc 走 clone(120)）返回成功、子进程被创建（pid=4），但子进程立刻
 `terminated by exception, vector=0xE`，父进程 `wait4` 取不到状态。证据
@@ -490,6 +490,12 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
 
 待办：克隆用户页表/栈/堆或实现 COW；再补 `execve(11)`、`pipe(42)`、`pipe2(344)`；
 用 `rootsrc/bin/forkprobe.elf` 验收（期望 `child pid=..` / `parent got 4 status=1792` / `FORKPROBE DONE`）。
+- 结论（2026-12-17）：已由 `b55e66e`（A3 i386 fork/exec/pipe2）、`7d7f527`（每槽返回上下文 +
+  fork-child exec 槽清理）、`2a348ce`（P0-4 envp/阻塞 pipe/fork fd）修复；P0-3 单次 QEMU 启动内
+  `forkprobe.elf` + `forkexecprobe.elf` 各连续 10 次 PASS（`P03-GATE` 10/10，status=1792，
+  `FORKPROBE DONE` ×10、`FORKEXEC PASS` ×10，无 PANIC/vector=0xD）；真实 i386 动态程序
+  `udevadm --version/--help`、`systemd-hwdb --version` rc=0 无 ENOSYS。证据
+  `docs/status/evidence-p0-3-32bit-runtime/`。
 
 
 ### OPEN-M2-07-02（已关闭）：64 位用户线程轮转破坏 sysretq 返回 RIP
