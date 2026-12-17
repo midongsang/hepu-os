@@ -114,11 +114,13 @@ supersedes: null
    `kernel/arch/x86_64/bootopts64.c:68-92`）。识别：
    - `hepu.graphics=0` / `hepu.nographics=1`：强制文本模式（`hepu_nographics=1`，运行时不可反开）；
    - `hepu.dev=1`：开发者模式；
-   - `hepu.lock=0`：关闭开机锁屏。
+   - `hepu.lock=0`：关闭开机锁屏；
+   - `hepu.verbose=1`：启动/系统日志全量（默认 quiet，只输出 `[BOOT]`/`[INIT] phase:`/`[OK]`/错误与回归标记）。
 2. **早期 fb 镜像**：`early_fb_text_init_from_bootloader()`（`kernel_main_64.c:377`），
    按 HLDY 魔数决定是否保留引导加载屏（见 3.1）。2026-12-17 起早期 fb 只镜像里程碑行
    （`[BOOT]`/`[INIT] phase:`/`[OK]`/`[WARN]`/`[ERROR]`/`[FATAL]`/`[PANIC]`），
-   不再整屏拷贝滚屏；其余日志只进串口，避免每 25 行 ~3MB LFB 拷贝吃掉 >2G cycles。
+   不再整屏拷贝滚屏；默认 quiet 下非关键行连串口/VGA 都不写；`app_framework` 前恢复全量日志。
+   `fs_s4_selftest()` 只在 `S4_SELFTEST=1` 回归构建运行，正常启动跳过。
 3. **初始化阶段**（`[INIT] phase:` 标签，`kernel_main_64.c`）：
    `cores subsystem`（物理内存）→ `HW driver`（早 IDT）→ `security encryption`（CSPRNG）
    → `fs`（ext2）→ `net proto`（net64）→ `system service`（process64）→ `app framework`（desktop64）。

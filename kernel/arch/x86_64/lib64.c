@@ -33,6 +33,17 @@ static int g_efb_enabled = 0;
 static int g_efb_mirror_line = 0;   /* 当前行是否允许画到早期 fb */
 static int g_efb_frozen = 0;        /* 文本区已满：停画 fb，绝不整屏搬像素 */
 
+/* M2-10c: 启动日志分级。默认 quiet（只输出 [BOOT]/错误/测试关键标记），
+ * hepu.verbose=1 或测试构建自动 verbose；app_framework 之前恢复全量日志。 */
+static int g_console_verbose = 1;   /* bootopts64_init 会按 cmdline/构建宏重设 */
+static int g_line_start = 1;        /* 当前位于逻辑行首（跨多次 vga_puts 拼接） */
+static int g_line_emit = 0;         /* 当前行在 quiet 模式下是否输出 */
+
+void console_set_boot_verbose(int verbose)
+{
+    g_console_verbose = verbose ? 1 : 0;
+}
+
 /* 激活早期帧缓冲文本镜像（内核早期调用, fb 需已映射）
  * M2-10b: 早期 fb 镜像只画启动里程碑行，其余日志仍完整进串口（不占 VGA 文本区）。
  * 旧实现把每一行都逐字符画到 LFB，并在 25 行满屏时逐字节 memcpy 整块 ~3MB
@@ -46,6 +57,8 @@ void early_fb_text_init(uint8_t *fb, int w, int h, int pitch, int bpp)
     g_efb_enabled = (fb != 0 && w > 0 && h > 0);
     g_efb_mirror_line = 0;
     g_efb_frozen = 0;
+    g_line_start = 1;
+    g_line_emit = 0;
     if (g_efb_enabled) {
         uint16_t *buf = (uint16_t *)VGA_BUFFER;
         for (int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++)
@@ -106,6 +119,37 @@ static int efb_line_allowed(const char *s)
     for (int i = 0; i < 40 && s[i]; i++) {
         if (s[i] == 'P') {
             const char *t = "PANIC";
+            int k = 0;
+            while (t[k] && s[i + k] == t[k]) k++;
+            if (!t[k]) return 1;
+        }
+    }
+    return 0;
+}
+
+/* quiet 启动模式：关键行/错误行/回归测试依赖标记仍输出（串口+屏幕），
+ * 其余调试日志仅在 hepu.verbose=1 或测试构建时输出。
+ * 检查只看当前行首片段（调用方按逻辑行首传入）。 */
+static int console_line_allowed(const char *s)
+{
+    if (!s) return 0;
+    static const char *const prefixes[] = {
+        "[BOOT] ", "[INIT] phase:", "[OK] ", "[WARN] ",
+        "[ERROR]", "[FATAL]", "[PANIC]",
+        /* 回归/验收脚本依赖的关键标记 */
+        "[CONFORM64]", "[PROTECT]", "[GFX64]", "[SELFTEST]"
+    };
+    for (unsigned k = 0; k < sizeof(prefixes) / sizeof(prefixes[0]); k++) {
+        const char *p = prefixes[k], *q = s;
+        while (*p && *q == *p) { p++; q++; }
+        if (!*p) return 1;
+    }
+    static const char *const words[] = {
+        "PANIC", "ERROR", "FATAL", "EXCEPTION", "ASSERT", "FAIL", "WARN"
+    };
+    for (int i = 0; i < 160 && s[i]; i++) {
+        for (unsigned w = 0; w < sizeof(words) / sizeof(words[0]); w++) {
+            const char *t = words[w];
             int k = 0;
             while (t[k] && s[i + k] == t[k]) k++;
             if (!t[k]) return 1;
@@ -177,6 +221,8 @@ void vga_clear(void)
     }
     vga_x = 0;
     vga_y = 0;
+    g_line_start = 1;
+    g_line_emit = 0;
 }
 
 /* 输出单个字符 */
@@ -253,31 +299,46 @@ static spinlock_t print_lock = { 0, 0, 0 };
 /* 无锁版: 内部实现 + panic 等不可加锁的场景直接用 */
 void vga_puts_nolock(const char *str)
 {
-    serial_puts_local(str);
-
-    /* 输出重定向到钩子 */
+    /* 输出重定向到钩子（桌面图形终端运行期；此时 quiet 已结束） */
     if (g_output_hook_active && g_output_hook) {
+        serial_puts_local(str);
         int len = 0;
         while (str[len]) len++;
         g_output_hook(str, len);
         return;
     }
 
-    if (g_efb_enabled) {
-        const char *p = str;
-        if (vga_x == 0) g_efb_mirror_line = efb_line_allowed(p);
-        while (*p) {
-            char c = *p++;
-            /* 不允许上屏的日志只走串口，不占 VGA 文本行/不推进光标，
-             * 否则几十行调试日志会把 80x25 文本区撑满并触发冻结。 */
-            if (g_efb_mirror_line) vga_putchar(c);
-            if (c == '\n')
-                g_efb_mirror_line = *p ? efb_line_allowed(p) : 0;
+    /* 快速路径：全量日志且无早期 fb 镜像时保持原行为（整串串口+VGA） */
+    if (g_console_verbose && !g_efb_enabled) {
+        serial_puts_local(str);
+        while (*str) {
+            vga_putchar(*str++);
         }
         return;
     }
-    while (*str) {
-        vga_putchar(*str++);
+
+    /* 行感知路径：同时处理 quiet 分级（串口）与早期 fb 里程碑过滤（屏幕）。
+     * 逻辑行可能由多次 vga_puts 拼接，状态跨调用保留。
+     * 注意：verbose 早启动时非里程碑行仍只进串口、不调用 vga_putchar，
+     * 既保持旧行为速度，也避免几十行日志撑满 80x25 文本区触发 efb 冻结。 */
+    const char *p = str;
+    while (*p) {
+        if (g_line_start) {
+            g_line_emit = g_console_verbose || console_line_allowed(p);
+            g_efb_mirror_line = g_efb_enabled ? efb_line_allowed(p) : g_line_emit;
+            g_line_start = 0;
+        }
+        char c = *p++;
+        if (g_line_emit) {
+            if (c == '\n') serial_putchar('\r');
+            serial_putchar(c);
+        }
+        if (g_efb_mirror_line) vga_putchar(c);
+        if (c == '\n') {
+            g_line_start = 1;
+            g_line_emit = 0;
+            g_efb_mirror_line = 0;
+        }
     }
 }
 
