@@ -2,7 +2,7 @@
 title: 当前未关闭问题清单
 status: active
 sys_version: 0.69.1
-updated: 2026-12-16
+updated: 2026-12-17
 owner: status
 source_of_truth: kernel/arch/x86_64/
 ---
@@ -14,6 +14,10 @@ source_of_truth: kernel/arch/x86_64/
 > 状态口径同 `docs/status/DOC_FACT_CORRECTION_2026-12-02.md`：源码存在、编入构建、调用链可达、运行证据四层全过才算可用。
 > 0.65.0 → 0.68.0 开发期的功能/修复/硬化登记见
 > [`DEVELOPMENT_LEDGER_0_65_TO_0_68.md`](DEVELOPMENT_LEDGER_0_65_TO_0_68.md)；普通修复不 bump 版本。
+
+## 2026-12-17 关闭
+
+- `OPEN-M2-08-02` **ATA PIO 错误锁存导致重建镜像后偶发 `/bin/dash` 加载 libc 失败**：x201/x203/x206 的 `ret=0xFFFFFFFFFFFFFFFF` 连锁根因是 `ide_wait_idle()` 在新命令前看到锁存的 ERR/DF 就返回 `-2`，从不写 Command 寄存器刷新错误位，一次瞬态错误把后续所有块读永久卡死。修复：`ide_wait_idle()` 只等 BSY/DRQ，读/写失败打印 `step/st/err` 并做 SRST 软复位、读路径自动重试一次；端口 I/O 补 `"memory"` clobber。确定性自检 `st=0x41 err=0x4 → 软复位 rc=0 → 锁存 ERR 后公共读 rc=0 pass=1`；20/20 冷启动通过（均完成事件写盘与 Xorg exec，无 IDE 错误）。证据 `docs/status/evidence-p0-1-ide-recovery/`。边界：原始首次瞬态错误未再复现；若再现，串口保留 `[IDE64] read fail` 与 reset retry 行。
 
 ## 2026-12-14 新增（M1 第二轮）
 
@@ -509,13 +513,3 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
 - 证据：`docs/status/evidence-m2-08-glx/serial_glxgears_x205.txt` 尾部及
   x188/x189 `glxprobe` 日志；待专项复现确认是 GLX 资源清理、用户栈返回还是
   uthread 退出上下文问题。
-
-### OPEN-M2-08-02（新）：重建镜像后偶发 `/bin/dash` 加载 libc 失败
-
-- 现象：同一镜像（`m2f1.img`）部分启动中 `/bin/dash /xrun.sh` 报
-  `libc.so.6: failed to map segment from shared object`，`[SELFTEST] cmd returned 100`，
-  串口紧邻处出现 `ext2_64 ... lba=... ret=0xFFFFFFFFFFFFFFFF`（块读重试 3 次后失败）。
-- 复现：x201/x203/x206 失败；x202/x204/x207 正常。重跑默认 M2-07 回归 x207
-  通过（`docs/status/evidence-m2-08-glx/serial_xorg_xtest_regress_x207.txt`）。
-- 判断：更像 ext2 块读取/存储层偶发失败导致动态库段读取失败，而非 mmap 游标本身；
-  待下一步抓失败时的 ATA/storage_hal 返回码与 QEMU 侧状态确认。

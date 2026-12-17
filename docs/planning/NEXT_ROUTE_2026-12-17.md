@@ -7,6 +7,7 @@
 ## 1. 当前起点
 
 已完成：
+- P0-1 / OPEN-M2-08-02：ATA PIO 错误锁存修复，20/20 冷启动通过。
 - M2-07 真 Xorg on fbdev（X11 客户端窗口动画/键鼠交互通过）。
 - M2-08 GLX on Xorg（Mesa swrast，`glxgears` 34.6–37.8 FPS）。
 - 64 位 glibc 运行时、32 位 IA32 动态 ELF、A3 的 i386 fork/exec/pipe2 兼容路径已提交。
@@ -14,7 +15,7 @@
 - OPS-1 CI headless QEMU 启动冒烟通过。
 
 当前真正挡路的三件事：
-1. 退出/冷启动可靠性：`OPEN-M2-08-01`（GLX/Xorg 退出 PANIC-0D）、`OPEN-M2-08-02`（偶发 ext2 块读失败）。
+1. 退出/冷启动可靠性：`OPEN-M2-08-01`（GLX/Xorg 退出 PANIC-0D）仍未闭环；`OPEN-M2-08-02` 已于 2026-12-17 关闭。
 2. 32 位运行时：i386 fork/exec 长尾与 `OPEN-M2-07-01` 尚未正式收口；Steam/steamcmd/CS 都是 32 位。
 3. 真实资源与游戏：还没有 `steamcmd` 拉取 CS 1.6 资源，也没有 xash3d 实跑证据。
 
@@ -22,7 +23,7 @@
 
 | 顺序 | 任务 | 产出 / 验收（DoD） | 预估 |
 |---|---|---|---|
-| **P0-1** | 修 `OPEN-M2-08-02` 偶发 ext2 块读失败 | 抓失败时 ATA/storage_hal 返回码与重试/竞态；连续 20 次冷启动无 `libc.so.6: failed to map segment` | 1–2 天 |
+| **P0-1 ✅** | 修 `OPEN-M2-08-02` 偶发 ext2 块读失败 | 已关闭：ATA PIO 错误锁存修复（`ide_wait_idle` + SRST 重试）；自检 pass=1，20/20 冷启动 PASS（`docs/status/evidence-p0-1-ide-recovery/`） | 已完成 2026-12-17 |
 | **P0-2** | 修 `OPEN-M2-08-01` Xorg/GLX 退出崩溃 | `glxprobe` / `glxgears` 连续 10 次正常退出回桌面，无用户态 vector=0、无 PANIC-0D；最小复现入回归脚本 | 1–2 天 |
 | **P0-3** | 32 位运行时正式收口（A3 长尾） | `forkprobe` / `forkexecprobe` 连续 10 次 PASS、无 PANIC；`OPEN-M2-07-01` 状态更新；补齐真实程序触发的 32 位 syscall/ioctl | 2–4 天 |
 | **A4** | `M5-00` steamcmd 过渡取证 | 可复现 rootfs 放齐 32 位 glibc/libstdc++/OpenSSL/CA/DNS/墙钟；`steamcmd +login` 成功、`app_update 10` 完成，资源落盘并归档串口证据（**不算 M5**） | 3–5 天 |

@@ -1,5 +1,8 @@
 # 赫普OS 系统评估与复盘（2026-12-17）
 
+> **2026-12-17 更新**：`OPEN-M2-08-02` 已关闭（ATA PIO 错误锁存修复，自检 pass=1，20/20 冷启动通过，证据 `docs/status/evidence-p0-1-ide-recovery/`）。下文相关条目保留为当日评估历史。
+
+
 > 评估基线：`main` @ `1674364`；最近一条完整 CI 为 Actions `49865471056`（success）。
 > 依据：仓库源码与构建产物、`docs/planning/ROADMAP.md`、`NATIVE_TOOLCHAIN_ROADMAP_2026-12-16.md`、`docs/status/OPEN_BUGS.md`、`PERF_BASELINE_2026-12-15.md`、M1/M2/M5 与 native-toolchain 取证目录。
 > 口径：不把“源码存在”当“可用”；不把宿主代跑/桩库/静态重编当验收。

@@ -64,25 +64,25 @@ extern void *memcpy(void *dst, const void *src, size_t n);
 static inline uint8_t inb(uint16_t port)
 {
     uint8_t val;
-    __asm__ volatile("inb %1, %0" : "=a"(val) : "Nd"(port));
+    __asm__ volatile("inb %1, %0" : "=a"(val) : "Nd"(port) : "memory");
     return val;
 }
 
 static inline void outb(uint16_t port, uint8_t val)
 {
-    __asm__ volatile("outb %0, %1" : : "a"(val), "Nd"(port));
+    __asm__ volatile("outb %0, %1" : : "a"(val), "Nd"(port) : "memory");
 }
 
 static inline uint16_t inw(uint16_t port)
 {
     uint16_t val;
-    __asm__ volatile("inw %1, %0" : "=a"(val) : "Nd"(port));
+    __asm__ volatile("inw %1, %0" : "=a"(val) : "Nd"(port) : "memory");
     return val;
 }
 
 static inline void outw(uint16_t port, uint16_t val)
 {
-    __asm__ volatile("outw %0, %1" : : "a"(val), "Nd"(port));
+    __asm__ volatile("outw %0, %1" : : "a"(val), "Nd"(port) : "memory");
 }
 
 /* BUG-13 修复（v0.59.1）：ATA PIO 等待逻辑整体重写。
@@ -132,7 +132,12 @@ static int ide_wait_idle(void)
 {
     for (int i = 0; i < 200000; i++) {
         uint8_t status = inb(IDE_PRIMARY_STATUS);
-        if (ide_status_error(status) != 0) return -2;
+        /* OPEN-M2-08-02: ERR/DF 是上一条命令的锁存状态，不能让它挡住
+         * 下一条命令。ATA 规定写 Command 寄存器即开始新命令并刷新错误位；
+         * 旧实现一看到 ERR 就返回 -2，且从未发新命令，于是一次瞬态错误
+         * 会把后续所有块读永久卡死（x201/x203/x206 的 ret=-1 连锁）。
+         * 这里只等 BSY=0 且 DRQ=0；真正的命令级错误由 DRQ/完成阶段判定，
+         * 失败后 public 入口会做一次软复位再重试。 */
         if (!(status & IDE_STATUS_BSY) && !(status & IDE_STATUS_DRQ)) return 0;
         __asm__ volatile("pause" ::: "memory");
     }
@@ -193,6 +198,33 @@ void ide64_init(void)
     vga_puts("[IDE64] IDE controller initialized\n");
 }
 
+/* OPEN-M2-08-02 取证：PIO 读失败时把步骤/状态/错误寄存器打到串口，
+ * 便于区分“进入命令前已脏”“等 DRQ 超时”“数据完成超时”。 */
+static void ide64_diag_read_fail(uint32_t lba, int step, uint8_t status, uint8_t err)
+{
+    vga_puts("[IDE64] read fail lba="); vga_put_hex(lba);
+    vga_puts(" step="); vga_put_hex((uint64_t)step);
+    vga_puts(" st="); vga_put_hex(status);
+    vga_puts(" err="); vga_put_hex(err);
+    vga_puts("\n");
+}
+
+/* OPEN-M2-08-02: 软复位 ATA 总线，清掉锁存的 ERR/DF/残留 DRQ/BSY。
+ * SRST 会复位主/从设备；复位后重新选盘。调用方必须已持有 g_ide_bus_lock。 */
+static void ide64_soft_reset_locked(void)
+{
+    outb(IDE_PRIMARY_CONTROL, 0x04);   /* SRST=1 */
+    for (volatile int d = 0; d < 5000; d++) { }
+    outb(IDE_PRIMARY_CONTROL, 0x00);   /* SRST=0 */
+    for (int i = 0; i < 1000000; i++) {
+        uint8_t st = inb(IDE_PRIMARY_STATUS);
+        if (!(st & IDE_STATUS_BSY)) break;
+        __asm__ volatile("pause" ::: "memory");
+    }
+    outb(IDE_PRIMARY_DRIVE, (ide64_drive ? 0xF0 : 0xE0));
+    ide_delay_400ns();
+}
+
 /* 读取一个扇区（512字节） */
 static int ide64_read_sector_locked(uint32_t lba, uint8_t *buffer)
 {
@@ -202,6 +234,9 @@ static int ide64_read_sector_locked(uint32_t lba, uint8_t *buffer)
 
     /* 等待所选磁盘真正空闲（BSY=0 且 DRQ=0），避免把数据写进上一条命令 */
     if (ide_wait_idle() != 0) {
+        uint8_t st = inb(IDE_PRIMARY_STATUS);
+        uint8_t er = inb(IDE_PRIMARY_ERROR);
+        ide64_diag_read_fail(lba, 1, st, er);
         return -1;
     }
 
@@ -219,14 +254,24 @@ static int ide64_read_sector_locked(uint32_t lba, uint8_t *buffer)
     ide_delay_400ns();
 
     /* 等 BSY=0 且 DRQ=1（合法的过渡态不再被误判为失败） */
-    if (ide_wait_drq() != 0) return -1;
+    if (ide_wait_drq() != 0) {
+        uint8_t st = inb(IDE_PRIMARY_STATUS);
+        uint8_t er = inb(IDE_PRIMARY_ERROR);
+        ide64_diag_read_fail(lba, 2, st, er);
+        return -1;
+    }
 
     /* 读取数据（256个16位字 = 512字节） */
     for (int i = 0; i < 256; i++) {
         ((uint16_t *)buffer)[i] = inw(IDE_PRIMARY_DATA);
     }
 
-    if (ide_wait_data_complete() != 0) return -1;
+    if (ide_wait_data_complete() != 0) {
+        uint8_t st = inb(IDE_PRIMARY_STATUS);
+        uint8_t er = inb(IDE_PRIMARY_ERROR);
+        ide64_diag_read_fail(lba, 3, st, er);
+        return -1;
+    }
     return 0;
 }
 
@@ -370,11 +415,19 @@ static int ide64_write_sectors_locked(uint32_t lba, uint8_t count, const uint8_t
     return 0;
 }
 
-/* 公共入口：所有 IDE 访问在这里串行化。 */
+/* 公共入口：所有 IDE 访问在这里串行化。
+ * OPEN-M2-08-02: 读失败先软复位再重试一次。瞬态超时/错误锁存时，
+ * ext2 的三次重试此前会因为 ERR 永远挡住新命令而全部失败；
+ * 现在先复位清状态，读路径可以在同一次调用内恢复。 */
 int ide64_read_sector(uint32_t lba, uint8_t *buffer)
 {
     uint64_t f = spinlock_lock_irqsave(&g_ide_bus_lock);
     int r = ide64_read_sector_locked(lba, buffer);
+    if (r != 0) {
+        vga_puts("[IDE64] read-sector reset retry lba="); vga_put_hex(lba); vga_puts("\n");
+        ide64_soft_reset_locked();
+        r = ide64_read_sector_locked(lba, buffer);
+    }
     spinlock_unlock_irqrestore(&g_ide_bus_lock, f);
     return r;
 }
@@ -382,6 +435,7 @@ int ide64_write_sector(uint32_t lba, const uint8_t *buffer)
 {
     uint64_t f = spinlock_lock_irqsave(&g_ide_bus_lock);
     int r = ide64_write_sector_locked(lba, buffer);
+    if (r != 0) ide64_soft_reset_locked();
     spinlock_unlock_irqrestore(&g_ide_bus_lock, f);
     return r;
 }
@@ -389,6 +443,11 @@ int ide64_read_sectors(uint32_t lba, uint8_t count, uint8_t *buffer)
 {
     uint64_t f = spinlock_lock_irqsave(&g_ide_bus_lock);
     int r = ide64_read_sectors_locked(lba, count, buffer);
+    if (r != 0) {
+        vga_puts("[IDE64] read-sectors reset retry lba="); vga_put_hex(lba); vga_puts("\n");
+        ide64_soft_reset_locked();
+        r = ide64_read_sectors_locked(lba, count, buffer);
+    }
     spinlock_unlock_irqrestore(&g_ide_bus_lock, f);
     return r;
 }
@@ -396,6 +455,7 @@ int ide64_write_sectors(uint32_t lba, uint8_t count, const uint8_t *buffer)
 {
     uint64_t f = spinlock_lock_irqsave(&g_ide_bus_lock);
     int r = ide64_write_sectors_locked(lba, count, buffer);
+    if (r != 0) ide64_soft_reset_locked();
     spinlock_unlock_irqrestore(&g_ide_bus_lock, f);
     return r;
 }
