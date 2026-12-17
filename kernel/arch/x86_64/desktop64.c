@@ -401,15 +401,17 @@ void desktop64_run(void)
             mem_pressure_tick();
         }
 
-        /* V0.57.0: 数据面板节拍 —— 每 ~500ms 请求一次重绘。
-         * 按需合成只在"脏"时重绘, 而 CPU/内存占用、进程数这类数值会自己变,
-         * 没有任何交互去标脏 → 面板上的百分比会一直冻在打开那一刻的数字,
-         * 看起来就像"占用不显示/不刷新"。这里给一个低频心跳, 代价是每秒两次重绘。 */
+        /* V0.57.0 / M2-09: 数据面板节拍 —— 每 ~500 轮检查一次。
+         * 只有当动态数值真的在屏上（展开的灵动岛 / 可见任务管理器）才标脏；
+         * 旧实现无条件 hpdesk_mark_dirty()，锁屏与静态桌面也被每 ~0.2s 全屏重绘，
+         * 把空闲 hlt 和脏区快速路径的收益全部吃掉。 */
         {
             static int data_tick = 0;
-            if (++data_tick >= 500) {   /* 主循环一轮约 1ms(PIT 1kHz), 500 轮≈0.5s */
+            if (++data_tick >= 500) {
                 data_tick = 0;
-                hpdesk_mark_dirty();
+                extern int hpdesk_periodic_refresh_needed(void);
+                if (hpdesk_periodic_refresh_needed())
+                    hpdesk_mark_dirty();
             }
         }
 
