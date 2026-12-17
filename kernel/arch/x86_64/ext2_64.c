@@ -636,16 +636,16 @@ int ext2_64_init(void)
         vga_put_hex(root.i_size);
         vga_puts("\n");
 
-        /* 列出根目录内容 */
+#ifdef EXT2_DEBUG_DUMP_ENTRIES
+        /* 调试: 逐项列出根目录（编译加 -DEXT2_DEBUG_DUMP_ENTRIES 开启）。
+         * 默认关闭：TCG 下这组逐项日志+校验实测占启动约 1G cycles。 */
         uint8_t dir_buf[EXT2_MAX_BLOCK_SIZE];
         uint32_t blocks = (root.i_size + ext2_block_size - 1) / ext2_block_size;
         vga_puts("[EXT2_64] Root directory contents:\n");
-
         for (uint32_t b = 0; b < blocks && b < 1; b++) {
             if (ext2_read_data_block(&root, b, dir_buf) != 0) continue;
             uint32_t offset = 0;
             while (offset < ext2_block_size) {
-                /* 安全修复：根目录来自磁盘，校验目录项边界防越界读栈 */
                 if (offset + 8 > ext2_block_size) break;
                 ext2_dir_entry_t *entry = (ext2_dir_entry_t *)(dir_buf + offset);
                 if (entry->rec_len < 8) break;
@@ -653,17 +653,14 @@ int ext2_64_init(void)
                 if (entry->name_len > 0 &&
                     8 + (uint32_t)entry->name_len <= entry->rec_len) {
                     vga_put_hex(offset);
-                    vga_puts(" rec=");
-                    vga_put_hex(entry->rec_len);
-                    vga_puts(" nlen=");
-                    vga_put_hex(entry->name_len);
-                    vga_puts("\n");
+                    vga_puts(" rec="); vga_put_hex(entry->rec_len);
+                    vga_puts(" nlen="); vga_put_hex(entry->name_len);
+                    vga_puts("\n  ");
                     char namebuf[256];
                     int nlen = entry->name_len;
                     if (nlen > 255) nlen = 255;
                     for (int i = 0; i < nlen; i++) namebuf[i] = entry->name[i];
                     namebuf[nlen] = '\0';
-                    vga_puts("  ");
                     vga_puts(namebuf);
                     vga_puts(entry->file_type == 2 ? "/" : "");
                     vga_puts("\n");
@@ -671,11 +668,15 @@ int ext2_64_init(void)
                 offset += entry->rec_len;
             }
         }
+#endif
     }
 
     ext2_mounted = 1;
     vga_puts("[OK] ext2 filesystem mounted\n");
 
+    /* 调试自检默认不跑（编译加 -DEXT2_BOOT_SELFTEST 开启）；
+     * S4 自检与 CONFORM64 跨架构契约仍保留。 */
+#ifdef EXT2_BOOT_SELFTEST
     /* 测试：读取/hello.txt */
     uint8_t filebuf[256];
     int fsize = ext2_64_read_file("/hello.txt", filebuf, sizeof(filebuf) - 1);
@@ -689,6 +690,7 @@ int ext2_64_init(void)
     } else {
         vga_puts("[EXT2_64] Failed to read /hello.txt\n");
     }
+#endif
 
     /* 初始化共享算法上下文（统一源码树P0-2）
      * 必须放在任何写操作自检之前: 旧本地实现只更新内存中的 GDT/超级块计数,
@@ -699,6 +701,7 @@ int ext2_64_init(void)
     ext2_ctx.group_count = ext2_groups_count;
     ext2_use_shared_algo = 1;
 
+#ifdef EXT2_BOOT_SELFTEST
     /* 测试：写入新文件/test_write.txt */
     const char *test_data = "HepuOS 64-bit ext2 write test OK!";
     int wsize = ext2_64_write_file("/test_write.txt", (const uint8_t *)test_data, strlen(test_data));
@@ -719,6 +722,7 @@ int ext2_64_init(void)
     } else {
         vga_puts("[EXT2_64] Write test failed (note: file not added to dir yet)\n");
     }
+#endif
 
     /* D2 跨架构契约：读 32 位写的 /c32.txt，并写 /c64.txt 回读 */
     {

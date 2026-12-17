@@ -291,6 +291,7 @@ static void pci64_dump(void)
     vga_puts("[PCI64] enumerate count=");
     vga_put_hex((uint64_t)g_pci_dev_count);
     vga_puts("\n");
+#ifdef PCI64_VERBOSE_ENUM
     for (int i = 0; i < g_pci_dev_count; i++) {
         pci64_dev_t *d = &g_pci_devs[i];
         vga_puts("[PCI64] bus=");   vga_put_hex(d->bus);
@@ -305,6 +306,7 @@ static void pci64_dump(void)
         vga_puts(" bar0=");         vga_put_hex(d->bar_addr[0]);
         vga_puts("\n");
     }
+#endif
 }
 
 /* 枚举入口 (幂等) */
