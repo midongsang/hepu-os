@@ -248,11 +248,6 @@ int e1000_send(const uint8_t *data, uint32_t length)
 
     /* 拷数据 */
     for (uint32_t k = 0; k < length; k++) e1000_tx_data[i][k] = data[k];
-    for (int hh = 0; hh < 8 && hh < (int)length; hh++) {
-        vga_put_hex((uint64_t)data[hh]); vga_puts(" ");
-    }
-    vga_puts("\n");
-
     e1000_tx_desc[i].length = length;
     e1000_tx_desc[i].cmd = E1000_TXD_CMD_EOP | E1000_TXD_CMD_IFCS | E1000_TXD_CMD_RS;
     e1000_tx_desc[i].status = 0;

@@ -510,6 +510,23 @@ void irq64_register_handler(int irq, irq_handler_t handler)
    现在扩到 16 槽并去掉 & 7, 越界时明确报错而不是踩邻槽。 */
 #define FPU_SAVE_MAX_CPUS 16
 static uint8_t fpu_save_area[FPU_SAVE_MAX_CPUS][512] __attribute__((aligned(64)));
+/* M5-00: 中断入口的 fxsave/fxrstor 包装与上下文切换的交互。
+ * 如果 IRQ 处理过程中发生了线程切换（uthread_timer_tick -> ut_restore）
+ * 或进程切换（context_switch_64），新执行流自己的 FPU/SSE 现场已经由
+ * ut_fx_restore / fxrstor 208(%rsi) 恢复；此时若 irq_handler_64 在返回前
+ * 再 fxrstor 被中断旧线程的 fpu_save_area，就会把新线程的 XMM 覆盖回旧线程，
+ * 表现为 steamcmd Ed25519 验签偶发失败。用每 CPU 代际计数检测是否发生过切换。 */
+volatile uint32_t g_irq_ctx_switch_gen[16];
+void irq_ctx_switch_note(void)
+{
+    extern uint32_t smp_get_current_cpu(void);
+    uint32_t c = smp_get_current_cpu();
+    if (c < 16) g_irq_ctx_switch_gen[c]++;
+}
+uint32_t irq_ctx_switch_gen_snapshot(uint32_t cpu)
+{
+    return cpu < 16 ? g_irq_ctx_switch_gen[cpu] : 0;
+}
 
 /* SB-08 验收探针: 用 SSE 做一段结果可预测的浮点计算。
  * 1000 次 +1.0 在 double 下必须精确等于 1000.0 —— 只要中途有一次中断
@@ -820,6 +837,17 @@ static void irq_handler_64_body(uint64_t *stack_frame)
             }
             /* V0.33: 打印用户寄存器 —— 定位「为什么飞」的第一手材料。
              * 帧布局：[2..16] = r15,r14,...,rax；[19]=rip [20]=cs */
+            {
+                uint64_t cr2 = 0, cr3v = 0;
+                __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
+                __asm__ volatile("mov %%cr3, %0" : "=r"(cr3v));
+                vga_puts("\n  EXCINFO vec="); vga_put_hex((uint64_t)vector);
+                vga_puts(" err="); vga_put_hex(stack_frame[18]);
+                vga_puts(" rip="); vga_put_hex(stack_frame[19]);
+                vga_puts(" cr2="); vga_put_hex(cr2);
+                vga_puts(" cr3="); vga_put_hex(cr3v);
+                vga_puts("\n");
+            }
             vga_puts("\n  user regs:");
             {
                 static const char *rn[15] = {
@@ -1353,6 +1381,7 @@ void irq_handler_64(uint64_t *stack_frame)
         while (1) { __asm__ volatile("cli; hlt"); }
     }
     uint8_t *area = fpu_save_area[cpu];
+    uint32_t switch_gen0 = irq_ctx_switch_gen_snapshot(cpu);
 
     /* 保存被中断者的FPU/x87/SSE状态 */
     __asm__ volatile("fxsave (%0)" : : "r"(area) : "memory");
@@ -1360,8 +1389,11 @@ void irq_handler_64(uint64_t *stack_frame)
     /* 处理中断 */
     irq_handler_64_body(stack_frame);
 
-    /* 恢复被中断者的FPU状态 */
-    __asm__ volatile("fxrstor (%0)" : : "r"(area) : "memory");
+    /* M5-00: 只有没发生线程/进程切换时才恢复本缓冲区；发生了切换就跳过，
+     * 此时 CPU 上的 FPU/SSE 已经是新执行流通过 ut_fx_restore / context_switch
+     * 恢复好的现场，再 fxrstor area 会把旧线程的 XMM 覆盖上去。 */
+    if (irq_ctx_switch_gen_snapshot(cpu) == switch_gen0)
+        __asm__ volatile("fxrstor (%0)" : : "r"(area) : "memory");
 }
 
 /* 进程退出 */

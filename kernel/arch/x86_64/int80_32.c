@@ -431,6 +431,11 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
             return (uint64_t)(int64_t)-2;
         return 0;
     }
+    case 270: /* tgkill(tgid, tid, sig)：glibc pthread_kill / vprof 存活探测 */
+        return (uint64_t)syscall64_dispatch(SYS_LNX64_TGKILL, a1, a2, a3, 0, 0, 0);
+    case 158: /* sched_yield：只返回用户态让 PIT tick 轮转 uthread；
+                 不能在内核里调用 process64_yield 切换整个进程（实测死锁）。 */
+        return 0;
     case 224: { /* gettid */
         extern int uthread_current_tid(void);
         int tid = uthread_current_tid();

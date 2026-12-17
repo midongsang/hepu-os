@@ -54,6 +54,12 @@ typedef struct {
      * 抢占切到另一个用户进程时若不在 context_switch 里换，回来的进程会带着
      * 别人的 TLS 跑（实测 Xorg main 在 free() 里用 dash 的 TLS 缺页）。 */
     uint64_t fsbase;
+    /* M5-00: i386 compat 用户态 GS base（TLS）。
+     * 32 位进程进入内核后 swapgs 把用户 TLS 放到 MSR_KERNEL_GS_BASE；进程被抢占
+     * 切到 64 位进程时，64 位进程的 sysret 会把它改成 percpu，切回来时如果
+     * 不恢复，steamcmd 的 %gs TLS 就变成 percpu，表现为偶发 manifest 验签失败。
+     * 必须与 fsbase 一起在 context_switch_64 里保存/恢复。 */
+    uint64_t kernel_gsbase;
 } __attribute__((packed, aligned(16))) process_context_t;
 
 /* 汇编(entry_64.S 的 fxsave 208(%rdi) / fxrstor 208(%rsi))写死了 fx_area 的偏移,
@@ -62,6 +68,10 @@ _Static_assert(__builtin_offsetof(process_context_t, fx_area) == 208,
                "fx_area 必须在 context 偏移 208, 与 entry_64.S 的 fxsave/fxrstor 一致");
 _Static_assert((__builtin_offsetof(process_context_t, fx_area) % 16) == 0,
                "FXSAVE 缓冲必须 16 字节对齐");
+_Static_assert(__builtin_offsetof(process_context_t, fsbase) == 720,
+               "fsbase 必须在 context 偏移 720，与 entry_64.S 一致");
+_Static_assert(__builtin_offsetof(process_context_t, kernel_gsbase) == 728,
+               "kernel_gsbase 必须在 context 偏移 728，与 entry_64.S 一致");
 
 /* 进程控制块 */
 typedef struct {
@@ -1120,6 +1130,7 @@ int process64_schedule(void)
             process64_set_syscall_stack(idx);
             process64_switch_user_stack(old, idx);
             if (old) {
+                { extern void irq_ctx_switch_note(void); irq_ctx_switch_note(); }
                 context_switch_64((uint64_t *)&old->context, (uint64_t *)&processes[idx].context);
             }
             return ret_pid;
@@ -1174,6 +1185,7 @@ int process64_schedule(void)
                 process64_set_syscall_stack(idx);
                 process64_switch_user_stack(old, idx);
                 if (old) {
+                    { extern void irq_ctx_switch_note(void); irq_ctx_switch_note(); }
                     context_switch_64((uint64_t *)&old->context, (uint64_t *)&processes[idx].context);
                 }
                 return ret_pid;
@@ -1219,6 +1231,7 @@ int process64_schedule(void)
              * 当前 IF=0，若直接 ret 进 hlt 会永久停机，之后 IPI 和定时器
              * 都进不来。切 idle 前显式开中断，让 idle 继续可被唤醒。 */
             __asm__ volatile("sti" ::: "memory");
+            { extern void irq_ctx_switch_note(void); irq_ctx_switch_note(); }
             context_switch_64((uint64_t *)&old->context, (uint64_t *)&ip->context);
             return ret_pid;
         }
@@ -1342,6 +1355,7 @@ void process64_fork_exit_to_scheduler(uint64_t child_pml4)
                 per_cpu_current_pid[curcpu] = g_up_wait_parent_pid[t];
             }
             extern void context_switch_64(uint64_t *old_ctx, uint64_t *new_ctx);
+            { extern void irq_ctx_switch_note(void); irq_ctx_switch_note(); }
             context_switch_64((uint64_t *)&old->context, (uint64_t *)&g_up_wait_ctx[t]);
             while (1) { __asm__ volatile("hlt"); }
         }
@@ -1533,6 +1547,7 @@ static int process64_up_wait_switch_ex(int child_pid, int any_parent_key)
     }
     { extern void context_switch_64(uint64_t *old_ctx, uint64_t *new_ctx);
       __asm__ volatile("movq %0, %%rsp\n\tmovq %1, %%rbp" :: "r"(new_rsp), "r"(new_rbp) : "memory");
+      { extern void irq_ctx_switch_note(void); irq_ctx_switch_note(); }
       context_switch_64((uint64_t *)&g_up_wait_ctx[slot], (uint64_t *)&child->context); }
     /* 子进程退出把执行流切回这里（在本层栈副本上继续）。收尾并弹出本层。 */
     if (g_up_wait_parent_kstack[slot]) {
