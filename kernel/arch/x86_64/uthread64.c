@@ -64,6 +64,20 @@ static uint64_t ut_rsp_dist(uint64_t a, uint64_t b)
     return (a > b) ? (a - b) : (b - a);
 }
 
+/* OPEN-M2-08-03：线程的保存 RIP 若已不在当前进程页表里（dlclose/munmap
+ * 回收了库代码页，例如 llvmpipe worker 清理竞态），绝不能再把它恢复到
+ * 用户态执行，否则下一次定时器 tick 就是用户态 #PF。这里在轮转前检查，
+ * 已失效的线程槽直接摘掉（等价于内核终止该线程），让进程其余线程继续。 */
+static int ut_rip_mapped(uint64_t rip)
+{
+    if (!rip) return 0;
+    extern uint64_t user_process_current_pml4(void);
+    extern int vmm64_page_present(uint64_t pml4, uint64_t virt);
+    uint64_t pml4 = user_process_current_pml4();
+    if (!pml4) return 1;   /* 无隔离页表信息时不做判断，保持原行为 */
+    return vmm64_page_present(pml4, rip & ~0xFFFULL);
+}
+
 static int ut_sync_current(int c, int owner, uint64_t rsp)
 {
     if (c < 0 || c >= MAX_CPUS) return -1;
@@ -398,6 +412,33 @@ uint64_t uthread_apply_redirect(uint64_t *f)
 {
     int c = ut_cpu();
     if (g_ut_cur[c] < 0 || !g_ut[g_ut_cur[c]].used) return 0;
+    /* OPEN-M2-08-03：目标线程 RIP 所在页已被 unmap 时不要恢复它，
+     * 摘掉后从同 owner 的 READY 线程里另选一个。 */
+    int guard = 0;
+    while (guard++ < MAX_UTHREADS) {
+        int ti = g_ut_cur[c];
+        if (ti < 0 || !g_ut[ti].used) return 0;
+        if (ut_rip_mapped(g_ut[ti].rip)) break;
+        { static int skip_log_n;
+          if (skip_log_n < 4) {
+              skip_log_n++;
+              vga_puts("[UTHREAD] drop unmapped tid=");
+              vga_put_hex((uint64_t)g_ut[ti].tid);
+              vga_puts(" rip=");
+              vga_put_hex(g_ut[ti].rip);
+              vga_puts("\n");
+          } }
+        { int owner = g_ut[ti].owner, next = -1;
+          g_ut[ti].used = 0;
+          for (int i = 0; i < MAX_UTHREADS; i++) {
+              if (g_ut[i].used && g_ut[i].owner == owner &&
+                  g_ut[i].state == UT_READY && ut_rip_mapped(g_ut[i].rip)) {
+                  next = i; break;
+              }
+          }
+          if (next < 0) return 0;
+          g_ut_cur[c] = next; }
+    }
     uthread_t *t = &g_ut[g_ut_cur[c]];
 
     for (int i = 0; i < 15; i++) f[i] = t->raw[i];
@@ -442,6 +483,19 @@ void uthread_timer_tick(uint64_t *f)
     int idx[MAX_UTHREADS], n = 0, pos = -1;
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (!g_ut[i].used || g_ut[i].owner != owner) continue;
+        if (i != g_ut_cur[c] && !ut_rip_mapped(g_ut[i].rip)) {
+            static int skip_log_n;
+            if (skip_log_n < 4) {
+                skip_log_n++;
+                vga_puts("[UTHREAD] drop unmapped tid=");
+                vga_put_hex((uint64_t)g_ut[i].tid);
+                vga_puts(" rip=");
+                vga_put_hex(g_ut[i].rip);
+                vga_puts("\n");
+            }
+            g_ut[i].used = 0;
+            continue;
+        }
         if (i == g_ut_cur[c]) pos = n;
         idx[n++] = i;
     }
