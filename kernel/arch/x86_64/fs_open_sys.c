@@ -108,6 +108,17 @@ int64_t fs_do_open_kernel(const char *kpath, int flags, int mode)
         }
     }
 
+    /* OpenSSL / glibc 取熵：/dev/urandom、/dev/random、/dev/srandom
+     * 与 /dev/null 一样只分配 fd，读时在 sys_read 里用内核 CSPRNG 填充。 */
+    {
+        static const char *rngs[3] = { "/dev/urandom", "/dev/random", "/dev/srandom" };
+        for (int ri = 0; ri < 3; ri++) {
+            const char *w = rngs[ri], *b = kpath; int same = 1;
+            while (*w || *b) { if (*w != *b) { same = 0; break; } w++; b++; }
+            if (same) { int rfd = fs_fd_alloc(kpath, 0); return rfd < 0 ? -1 : rfd; }
+        }
+    }
+
     /* M2-04: Linux 输入设备节点。open 只分配 fd，事件在 sys_read 里取。 */
     {
         extern int inputdev64_open_id(const char *path);

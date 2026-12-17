@@ -1017,6 +1017,12 @@ static void process64_switch_user_stack(process_t *old, int new_idx)
     }
 }
 
+int process64_current_is_idle(void)
+{
+    process_t *cur = process64_get_current();
+    return (!cur || proc_is_cpu_idle(cur)) ? 1 : 0;
+}
+
 int process64_schedule(void)
 {
     if (!process_initialized) return -1;
@@ -1473,10 +1479,12 @@ static int process64_up_wait_switch_ex(int child_pid, int any_parent_key)
     if (smp_get_cpu_count() > 1 &&
         (child->cpu_id != (int)wait_cpu ||
          (child->running_on >= 0 && child->running_on != (int)wait_cpu))) return -1;
-    int slot = g_up_wait_depth;
+    /* 切栈后代码在栈副本上继续执行，上下文切换会还原子进程的调用者
+     * 保存寄存器；slot/cpu 必须从栈副本重读，不能留在易失寄存器里。 */
+    volatile int slot = g_up_wait_depth;
     if (slot < 0 || slot >= UP_WAIT_MAX) return -1;
 
-    uint32_t cpu = wait_cpu;
+    volatile uint32_t cpu = wait_cpu;
     uint64_t cr3;
     __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
     g_up_wait_ctx[slot].cr3 = cr3;   /* 子进程退出切回时恢复父页表 */

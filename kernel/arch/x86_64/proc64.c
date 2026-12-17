@@ -51,10 +51,11 @@ static int p_append_hex(int pos, uint64_t v)
 int proc64_id(const char *path)
 {
     if (!path) return 0;
-    static const char *names[4] = {
-        "/proc/cpuinfo", "/proc/self/maps", "/proc/self/stat", "/proc/uptime"
+    static const char *names[5] = {
+        "/proc/cpuinfo", "/proc/self/maps", "/proc/self/stat", "/proc/uptime",
+        "/proc/self/cmdline"
     };
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         const char *q = names[i];
         const char *p = path;
         int k = 0;
@@ -147,6 +148,14 @@ static int build_uptime(void)
     return pos;
 }
 
+static int build_cmdline(void)
+{
+    extern int user_process_current_cmdline(char *out, int cap);
+    int n = user_process_current_cmdline(g_proc_buf, PROC_BUF);
+    if (n < 0) return 0;
+    return n;
+}
+
 int proc64_read(const char *path, int offset, char *ubuf, int count)
 {
     extern int copy_to_user(void *dst, const void *src, unsigned long size);
@@ -159,6 +168,7 @@ int proc64_read(const char *path, int offset, char *ubuf, int count)
     case 2: len = build_maps(); break;
     case 3: len = build_stat(); break;
     case 4: len = build_uptime(); break;
+    case 5: len = build_cmdline(); break;
     default: return -1;
     }
     if (offset < 0) offset = 0;

@@ -200,6 +200,31 @@ int udp64_recv(int sock, uint8_t *buffer, int max_len,
     return r;
 }
 
+/* BSD socket 桥接：查询是否有待读数据报（不消费）。 */
+int udp64_pending(int sock)
+{
+    if (!udp_initialized || sock < 0 || sock >= UDP_MAX_PORTS) return 0;
+    uint64_t f = spinlock_lock_irqsave(&g_udp_lock);
+    int r = udp_sockets[sock].used && udp_sockets[sock].length > 0;
+    spinlock_unlock_irqrestore(&g_udp_lock, f);
+    return r;
+}
+
+/* BSD socket 桥接：释放槽位（close 时调用）。 */
+int udp64_unbind(int sock)
+{
+    if (!udp_initialized || sock < 0 || sock >= UDP_MAX_PORTS) return -1;
+    uint64_t f = spinlock_lock_irqsave(&g_udp_lock);
+    int ok = 0;
+    if (udp_sockets[sock].used) {
+        udp_sockets[sock].used = 0;
+        udp_sockets[sock].length = 0;
+        ok = 1;
+    }
+    spinlock_unlock_irqrestore(&g_udp_lock, f);
+    return ok ? 0 : -1;
+}
+
 void udp64_handle(const uint8_t *packet, int length, uint32_t src_ip, uint32_t dst_ip)
 {
     spinlock_lock(&g_udp_lock);        /* 中断上下文：plain lock */

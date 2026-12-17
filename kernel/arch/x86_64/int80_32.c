@@ -30,6 +30,7 @@ extern int64_t syscall64_dispatch(int number, int64_t arg1, int64_t arg2,
                                   int64_t arg3, int64_t arg4, int64_t arg5,
                                   int64_t arg6);
 extern void vga_puts(const char *s);
+extern void vga_printf(const char *fmt, ...);
 extern void vga_put_hex(uint64_t v);
 extern int copy_user_path(char *dst, int cap, const char *user_path);
 extern int copy_to_user(void *user_dst, const void *src, unsigned long n);
@@ -57,6 +58,67 @@ static int i386_build_at_path(char *out, int cap, int dirfd, uint64_t uptr)
     while (rel[i] && n < cap - 1) { out[n++] = rel[i++]; }
     out[n] = 0;
     return 0;
+}
+
+/* i386 sendmsg/recvmsg：msghdr 28 字节、iovec 8 字节，与 x86_64 布局不同。 */
+static int64_t i386_sendmsg(int fd, uint32_t msg, int flags)
+{
+    uint32_t h[7];
+    if (!msg || copy_from_user(h, (const void *)(uintptr_t)msg, sizeof(h)) != 0)
+        return -14;
+    uint32_t iovp = h[2], iovn = h[3];
+    if (iovn > 64) iovn = 64;
+    int64_t total = 0;
+    uint8_t kbuf[512];
+    for (uint32_t i = 0; i < iovn; i++) {
+        uint32_t iv[2];
+        if (copy_from_user(iv, (const void *)(uintptr_t)(iovp + i * 8), sizeof(iv)) != 0)
+            return -14;
+        uint32_t base = iv[0], remain = iv[1];
+        while (remain > 0) {
+            uint32_t n = remain > sizeof(kbuf) ? sizeof(kbuf) : remain;
+            if (copy_from_user(kbuf, (const void *)(uintptr_t)base, n) != 0) return -14;
+            extern int socket64_send(int, const void *, int, int);
+            int r = socket64_send(fd, kbuf, (int)n, flags);
+            if (r < 0) return total > 0 ? total : r;
+            total += r;
+            if ((uint32_t)r < n) return total;
+            base += (uint32_t)r; remain -= (uint32_t)r;
+        }
+    }
+    return total;
+}
+
+static int64_t i386_recvmsg(int fd, uint32_t msg, int flags)
+{
+    uint32_t h[7];
+    if (!msg || copy_from_user(h, (const void *)(uintptr_t)msg, sizeof(h)) != 0)
+        return -14;
+    uint32_t iovp = h[2], iovn = h[3];
+    if (iovn > 64) iovn = 64;
+    int64_t total = 0;
+    for (uint32_t i = 0; i < iovn; i++) {
+        uint32_t iv[2];
+        if (copy_from_user(iv, (const void *)(uintptr_t)(iovp + i * 8), sizeof(iv)) != 0)
+            return -14;
+        uint32_t base = iv[0], remain = iv[1];
+        while (remain > 0) {
+            int want = remain > 65536 ? 65536 : (int)remain;
+            extern int socket64_recv(int, void *, int, int);
+            int r = socket64_recv(fd, (void *)(uintptr_t)base, want, flags);
+            if (r < 0) { if (total > 0) break; total = r; break; }
+            if (r == 0) break;
+            total += r;
+            base += (uint32_t)r; remain -= (uint32_t)r;
+            if (r < want) break;
+        }
+        if (total < 0 || total > 0) break;
+    }
+    if (total >= 0) {
+        uint32_t z = 0;
+        copy_to_user((void *)(uintptr_t)(msg + 24), &z, 4);
+    }
+    return total;
 }
 
 extern uint64_t kernel_gdt64[];
@@ -252,6 +314,34 @@ uint64_t int80_get_kernel_rsp(void)
     return g_int80_kstack[cpu];
 }
 
+static void i386_fill_stat64(uint8_t st[96], uint32_t sz, uint8_t isdir, uint32_t ino)
+{
+    for (int i = 0; i < 96; i++) st[i] = 0;
+    *(uint64_t *)(st + 0)  = 1;                         /* st_dev */
+    *(uint32_t *)(st + 12) = ino;                       /* __st_ino */
+    *(uint32_t *)(st + 16) = isdir ? 0040755u : 0100644u; /* st_mode */
+    *(uint32_t *)(st + 20) = isdir ? 2u : 1u;           /* st_nlink */
+    *(uint32_t *)(st + 24) = 0;                         /* st_uid */
+    *(uint32_t *)(st + 28) = 0;                         /* st_gid */
+    *(uint64_t *)(st + 44) = sz;                        /* st_size */
+    *(uint32_t *)(st + 52) = 4096;                      /* st_blksize */
+    *(uint64_t *)(st + 56) = (sz + 511u) / 512u;        /* st_blocks */
+    *(uint64_t *)(st + 88) = ino;                       /* st_ino */
+}
+
+static int i386_stat64_path(int dirfd, uint64_t uptr, uint64_t ubuf)
+{
+    char kpath[256];
+    if (i386_build_at_path(kpath, sizeof(kpath), dirfd, uptr) < 0)
+        return -14;
+    uint32_t sz = 0, ino = 0; uint8_t isdir = 0;
+    if (ext2_64_stat_ino(kpath, &sz, &isdir, &ino) != 0) return -2;
+    uint8_t st[96];
+    i386_fill_stat64(st, sz, isdir, ino);
+    if (copy_to_user((void *)(uintptr_t)ubuf, st, sizeof(st)) != 0) return -14;
+    return 0;
+}
+
 uint64_t int80_dispatch_c(int80_frame_t *f)
 {
     { extern void syscall64_set_pcpu_user_ctx(uint64_t, uint64_t, uint64_t);
@@ -270,16 +360,15 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     g_i386_ring[g_i386_ring_pos].a2 = (uint32_t)a2;
     g_i386_ring_pos = (g_i386_ring_pos + 1) % 24;
 
-    { static int tr = -1; static int cnt;
-      extern int ext2_64_read_file(const char *, void *, int);
-      if (tr < 0) tr = 20000;
-      if (tr > 0) { tr--; cnt++;
-        if (nr != 3 && nr != 4 && nr != 192 && nr != 45 && nr != 91)
-            { extern void vga_printf(const char *, ...);
-              vga_printf("[T] nr=%u a1=%x a2=%x\n", (unsigned)nr, (unsigned)a1, (unsigned)a2); } } }
 
     switch (nr) {
     case 1:  /* exit */
+        { extern int uthread_current_is_clone(void);
+          extern int uthread_exit_current32(uint64_t *, uint64_t *);
+          if (uthread_current_is_clone()) {
+              uint64_t rr = 0;
+              if (uthread_exit_current32((uint64_t *)f, &rr)) return rr;
+          } }
         syscall64_dispatch(SYS_EXIT, a1, 0, 0, 0, 0, 0);
         return 0;                       /* 不会到达 */
     case 3:  /* read */
@@ -324,6 +413,45 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     }
     case 75:  /* setrlimit：不真限制，成功即可 */
         return 0;
+    case 340: /* prlimit64：i386 glibc 2.35 的 setrlimit/getrlimit 走这里 */
+        return (uint64_t)syscall64_dispatch(SYS_LNX64_PRLIMIT, a1, a2, a3, a4, 0, 0);
+    case 12: /* chdir：steamcmd 启动后要切到自身所在目录 */
+        return (uint64_t)syscall64_dispatch(SYS_CHDIR, a1, 0, 0, 0, 0, 0);
+    case 183: /* getcwd */
+        return (uint64_t)syscall64_dispatch(SYS_GETCWD, a1, a2, 0, 0, 0, 0);
+    case 39: /* mkdir：steamcmd 创建 steamapps/logs 等目录 */
+        return (uint64_t)syscall64_dispatch(SYS_MKDIR, a1, a2, 0, 0, 0, 0);
+    case 15: /* chmod：权限位本内核不参与访问控制；文件存在则成功 */
+    {
+        char kp[256];
+        if (i386_build_at_path(kp, sizeof(kp), -100, (uint64_t)a1) < 0)
+            return (uint64_t)(int64_t)-14;
+        uint32_t sz = 0, ino = 0; uint8_t isdir = 0;
+        if (ext2_64_stat_ino(kp, &sz, &isdir, &ino) != 0)
+            return (uint64_t)(int64_t)-2;
+        return 0;
+    }
+    case 224: { /* gettid */
+        extern int uthread_current_tid(void);
+        int tid = uthread_current_tid();
+        if (tid > 0) return (uint64_t)(int64_t)tid;
+        return (uint64_t)syscall64_dispatch(SYS_GETPID, 0, 0, 0, 0, 0, 0);
+    }
+    case 126: /* old sigprocmask：与 rt_sigprocmask 一样按成功处理 */
+        return 0;
+    case 208: /* setresuid32(-1,0,-1)：steamcmd 以 root 运行时是空操作 */
+    case 210: /* setresgid32 */
+    case 213: /* setuid32 */
+    case 214: /* setgid32 */
+        return 0;
+    case 186: { /* sigaltstack：当前不投递需要 altstack 的信号；查询返回 SS_DISABLE */
+        if (a2) {
+            uint32_t ss[3] = {0, 2 /* SS_DISABLE */, 0};
+            if (copy_to_user((void *)(uintptr_t)a2, ss, sizeof(ss)) != 0)
+                return (uint64_t)(int64_t)-14;
+        }
+        return 0;
+    }
     case 191: { /* ugetrlimit：i386 glibc 的 getrlimit 回退。
                  * glibc 的 sysconf(_SC_OPEN_MAX) 走这里，看到 RLIM_INFINITY
                  * 会直接返回 -1，于是 libXtrans 的「fd >= OPEN_MAX」把每个
@@ -480,34 +608,50 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     case 252: /* exit_group */
         syscall64_dispatch(SYS_EXIT_GROUP, a1, 0, 0, 0, 0, 0);
         return 0;
-    case 300: { /* fstatat64：i386 struct stat64 与内核 64 位 struct stat 布局不同，
-                   不能直接让 native 处理器写 144 字节（会越界且字段全错）。 */
-        char kpath[256];
-        if (i386_build_at_path(kpath, sizeof(kpath), (int)a1, (uint64_t)a2) < 0) {
-            vga_puts("[INT80] fstatat EFAULT path ptr="); vga_put_hex((uint64_t)a2);
-            vga_puts(" buf="); vga_put_hex((uint64_t)a3); vga_puts("\n");
-            return (uint64_t)(int64_t)-14;
+    case 300: { /* fstatat64：使用 i386 struct stat64 真实布局 */
+        int r = i386_stat64_path((int)a1, (uint64_t)a2, (uint64_t)a3);
+        return (uint64_t)(int64_t)r;
+    }
+    case 195: /* stat64 */
+    case 196: { /* lstat64 */
+        int r = i386_stat64_path(-100, (uint64_t)a1, (uint64_t)a2);
+        return (uint64_t)(int64_t)r;
+    }
+    case 168: { /* poll：OpenSSL RAND_poll() 对 /dev/urandom fd 做 poll(POLLIN) 检查；
+                 * 之前未处理返回 -ENOSYS，导致熵源被弃用，爆 "not enough entropy"。
+                 * i386 struct pollfd 与 64 位同为 {int32 fd; int16 events; int16 revents} (8B) */
+        extern int64_t poll64_impl(uint64_t fds_ptr, int nfds, int timeout_ms);
+        return (uint64_t)poll64_impl(a1, (int)a2, (int)a3);
+    }
+    case 197: { /* fstat64 */
+        char kp[256];
+        if (fs_fd_get_path((int)a1, kp, sizeof(kp)) != 0) return (uint64_t)(int64_t)-9;
+        /* 设备节点没有 ext2 inode：给 S_IFCHR 的 stat64 结果。
+         * OpenSSL RAND_poll() 会对 /dev/urandom 做 fstat 检查 S_ISCHR，
+         * 之前这里走 ext2_64_stat_ino 返回 -ENOENT，导致它放弃读熵。 */
+        {
+            static const char *devs[3] = { "/dev/urandom", "/dev/random", "/dev/srandom" };
+            for (int di = 0; di < 3; di++) {
+                const char *w = devs[di], *b = kp; int same = 1;
+                while (*w || *b) { if (*w != *b) { same = 0; break; } w++; b++; }
+                if (same) {
+                    uint8_t st[96];
+                    i386_fill_stat64(st, 0, 0, 0x109u + (uint32_t)di);
+                    *(uint32_t *)(st + 16) = 020666u;  /* S_IFCHR | 0666 */
+                    *(uint32_t *)(st + 20) = 1u;
+                    *(uint64_t *)(st + 32) = 0x109u + (uint64_t)di; /* st_rdev */
+                    if (copy_to_user((void *)(uintptr_t)a2, st, sizeof(st)) != 0)
+                        return (uint64_t)(int64_t)-14;
+                    return 0;
+                }
+            }
         }
         uint32_t sz = 0, ino = 0; uint8_t isdir = 0;
-        if (ext2_64_stat_ino(kpath, &sz, &isdir, &ino) != 0) {
-            vga_puts("[INT80] fstatat miss: "); vga_puts(kpath); vga_puts("\n");
-            return (uint64_t)(int64_t)-2;
-        }
+        if (ext2_64_stat_ino(kp, &sz, &isdir, &ino) != 0) return (uint64_t)(int64_t)-2;
         uint8_t st[96];
-        for (int i = 0; i < 96; i++) st[i] = 0;
-        *(uint32_t *)(st + 0)  = 1;                    /* st_dev */
-        *(uint32_t *)(st + 8)  = ino;                  /* __st_ino */
-        *(uint32_t *)(st + 12) = isdir ? 0040755 : 0100644; /* st_mode */
-        *(uint32_t *)(st + 16) = 1;                    /* st_nlink */
-        *(uint32_t *)(st + 20) = 0;                    /* st_uid */
-        *(uint32_t *)(st + 24) = 0;                    /* st_gid */
-        *(uint64_t *)(st + 36) = sz;                   /* st_size (off64) */
-        *(uint32_t *)(st + 44) = 4096;                 /* st_blksize */
-        *(uint64_t *)(st + 80) = ino;                  /* st_ino (64) */
-        if (copy_to_user((void *)(uintptr_t)a3, st, sizeof(st)) != 0) {
-            vga_puts("[INT80] fstatat EFAULT copyout buf="); vga_put_hex((uint64_t)a3); vga_puts("\n");
+        i386_fill_stat64(st, sz, isdir, ino);
+        if (copy_to_user((void *)(uintptr_t)a2, st, sizeof(st)) != 0)
             return (uint64_t)(int64_t)-14;
-        }
         return 0;
     }
     case 383: { /* statx：结构固定 256 字节（所有架构同一 ABI）。
@@ -541,8 +685,6 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         char kp[256];
         if (i386_build_at_path(kp, sizeof(kp), (int)a1, (uint64_t)a2) < 0)
             return (uint64_t)(int64_t)-14;
-        { static int oc; extern void vga_printf(const char *, ...);
-          oc++; if (oc > 120 && oc < 170) vga_printf("[OA2] %s\n", kp); }
         return (uint64_t)fs_do_open_kernel(kp, (int)a3, (int)a4);
     }
     case 85: { /* readlink。
@@ -575,11 +717,63 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     }
     case 163: /* mremap：glibc 堆收缩/扩张用，Xorg 的 malloc 大树会碰 */
         return (uint64_t)syscall64_dispatch(SYS_LNX64_MREMAP, a1, a2, a3, a4, a5, 0);
+    case 7:   /* waitpid(pid, status, options) */
+        return (uint64_t)syscall64_dispatch(SYS_WAIT4, a1, a2, a3, 0, 0, 0);
     case 114: /* wait4 */
         return (uint64_t)syscall64_dispatch(SYS_WAIT4, a1, a2, a3, a4, 0, 0);
-    case 120: /* clone：glibc 2.35 的 fork() 实际走 clone(SIGCHLD, 0) */
-        if (a2 == 0) return (uint64_t)syscall64_dispatch(SYS_FORK, 0, 0, 0, 0, 0, 0);
-        return (uint64_t)-38; /* 线程式 clone 暂不支持 */
+    case 37:  /* kill(pid, sig) */
+        return (uint64_t)syscall64_dispatch(SYS_KILL, a1, a2, 0, 0, 0, 0);
+    case 120: { /* clone：CLONE_VM 才是 pthread 线程；否则是 fork 类子进程 */
+        int cflags = (int)a1;
+        if (a2 == 0 || !(cflags & 0x100 /* CLONE_VM */)) {
+            extern void syscall64_set_pcpu_user_ctx(uint64_t, uint64_t, uint64_t);
+            uint64_t old_esp = (uint64_t)(uint32_t)f->esp;
+            uint64_t cstack = (uint64_t)(uint32_t)a2;
+            if (cstack) syscall64_set_pcpu_user_ctx(f->eip, cstack, f->eflags);
+            uint64_t cr = (uint64_t)syscall64_dispatch(SYS_FORK, 0, 0, 0, 0, 0, 0);
+            if (cstack) syscall64_set_pcpu_user_ctx(f->eip, old_esp, f->eflags);
+            return cr;
+        }
+        extern int uthread_create32(int, uint64_t, uint64_t, uint64_t,
+                                    uint64_t, uint64_t, uint64_t, uint64_t,
+                                    uint64_t, uint64_t, uint64_t, uint64_t);
+        extern int user_process_clone_track(int);
+        extern int user_process_current_slot(void);
+        extern void uthread_set_clear_tid(int, uint64_t);
+        extern uint64_t syscall64_pcpu_ret_rip(void);
+        extern int copy_to_user(void *, const void *, unsigned long);
+        int flags = (int)a1;
+        uint64_t stack = (uint64_t)(uint32_t)a2;
+        uint64_t gsbase = 0;
+        if (flags & 0x00080000 /* CLONE_SETTLS */) {
+            uint32_t ud[4];
+            if (a4 && copy_from_user(ud, (const void *)(uintptr_t)a4, sizeof(ud)) == 0)
+                gsbase = ud[1];
+        } else {
+            uint32_t lo, hi;
+            __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000102));
+            gsbase = ((uint64_t)hi << 32) | lo;
+        }
+        int slot = user_process_current_slot();
+        /* i386 clone 的返回点就是 int 0x80 的下一条指令（f->eip）；per-CPU
+         * 的 syscall_ret_rip 只服务 64 位 syscall 入口，这里取到的是旧值。 */
+        int tid = uthread_create32(slot, (uint64_t)(uint32_t)f->eip, stack, gsbase,
+                                   f->rbp, f->rdi, f->rsi, f->rdx, f->rcx, f->rbx,
+                                   f->cs, f->ss);
+        if (tid < 0) return (uint64_t)(int64_t)-11; /* EAGAIN */
+        if ((flags & 0x00200000 /* CLONE_CHILD_CLEARTID */) && a5)
+            uthread_set_clear_tid(tid, (uint64_t)(uint32_t)a5);
+        user_process_clone_track(tid);
+        if ((flags & 0x00100000 /* CLONE_PARENT_SETTID */) && a3) {
+            int v = tid;
+            copy_to_user((void *)(uintptr_t)(uint32_t)a3, &v, sizeof(int));
+        }
+        if ((flags & 0x01000000 /* CLONE_CHILD_SETTID */) && a5) {
+            int v = tid;
+            copy_to_user((void *)(uintptr_t)(uint32_t)a5, &v, sizeof(int));
+        }
+        return (uint64_t)(int64_t)tid;
+    }
     case 2:   /* fork：Xorg 起 xkbcomp 就靠它（fork + exec + 管道） */
         return (uint64_t)syscall64_dispatch(SYS_FORK, 0, 0, 0, 0, 0, 0);
     case 190: /* vfork：glibc 的 posix_spawn 会试这个 */
@@ -621,12 +815,13 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         else if (call == 11 || call == 12) nw = 6;    /* sendto / recvfrom */
         else if (call == 14 || call == 15) nw = 5;    /* setsockopt / getsockopt */
         uint32_t g[6] = {0, 0, 0, 0, 0, 0};
-        { extern void vga_printf(const char *, ...);
-          vga_printf("[INT80] socketcall call=%u a2=%x\n", (unsigned)call, (unsigned)(uintptr_t)a2); }
         if (a2 && copy_from_user(g, (const void *)(uintptr_t)a2, nw * 4) != 0)
             return (uint64_t)(int64_t)-14;
         switch (call) {
-        case 1:  return (uint64_t)syscall64_dispatch(SYS_SOCKET, g[0], g[1], g[2], 0, 0, 0);
+        case 1: {
+            int64_t rr = syscall64_dispatch(SYS_SOCKET, g[0], g[1], g[2], 0, 0, 0);
+            return (uint64_t)rr;
+        }
         case 2:  return (uint64_t)syscall64_dispatch(SYS_BIND, g[0], g[1], g[2], 0, 0, 0);
         case 3:  return (uint64_t)syscall64_dispatch(SYS_CONNECT, g[0], g[1], g[2], 0, 0, 0);
         case 4:  return (uint64_t)syscall64_dispatch(SYS_LISTEN, g[0], g[1], 0, 0, 0, 0);
@@ -634,8 +829,11 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         case 6:  return (uint64_t)syscall64_dispatch(140 /*getsockname*/, g[0], g[1], g[2], 0, 0, 0);
         case 7:  return (uint64_t)syscall64_dispatch(141 /*getpeername*/, g[0], g[1], g[2], 0, 0, 0);
         case 8:  return (uint64_t)syscall64_dispatch(SYS_LNX64_SOCKETPAIR, g[0], g[1], g[2], g[3], 0, 0);
-        case 9:  return (uint64_t)syscall64_dispatch(SYS_SEND, g[0], g[1], g[2], g[3], 0, 0);
-        case 10: return (uint64_t)syscall64_dispatch(SYS_RECV, g[0], g[1], g[2], g[3], 0, 0);
+        /* Linux socketcall 9/10 = send/recv；映射到 64 位表的 sendto/recvfrom。
+         * 旧代码走 SYS_SEND=52 / SYS_RECV=53，这两个内部号在分发表里是空的，
+         * 结果 glibc DNS 发送直接 ENOSYS，解析必然失败。 */
+        case 9:  return (uint64_t)syscall64_dispatch(143 /* sendto */, g[0], g[1], g[2], g[3], 0, 0);
+        case 10: return (uint64_t)syscall64_dispatch(144 /* recvfrom */, g[0], g[1], g[2], g[3], 0, 0);
         case 11: return (uint64_t)syscall64_dispatch(143 /*sendto*/, g[0], g[1], g[2], g[3], g[4], g[5]);
         case 12: return (uint64_t)syscall64_dispatch(144 /*recvfrom*/, g[0], g[1], g[2], g[3], g[4], g[5]);
         case 13: return (uint64_t)syscall64_dispatch(145 /*shutdown*/, g[0], g[1], 0, 0, 0, 0);
@@ -678,21 +876,20 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     case 268: { /* statfs64：Xorg/glibc 查 /tmp 可用空间。填一个 ext2/4096 的
                  * 最小可信值（f_type=EXT2_SUPER_MAGIC、f_bsize=4096），
                  * 结构体按 i386 statfs64 布局 84 字节，其余字段留 0。 */
-        uint32_t st[21];
-        if (copy_to_user((void *)(uintptr_t)a2, st, sizeof(st)) == 0) {
-            uint32_t tmp[21] = {0};
-            tmp[0] = 0xEF53;      /* f_type */
-            tmp[1] = 4096;        /* f_bsize */
-            tmp[2] = 65536;       /* f_blocks（随便给个非 0 值） */
-            tmp[3] = 60000;       /* f_bfree */
-            tmp[4] = 60000;       /* f_bavail */
-            tmp[5] = 4096;        /* f_files */
-            tmp[6] = 4096;        /* f_ffree */
-            tmp[7] = 0x01021994;  /* f_fsid */
-            tmp[9] = 255;         /* f_namelen */
-            tmp[10] = 4096;       /* f_frsize */
-            copy_to_user((void *)(uintptr_t)a2, tmp, sizeof(tmp));
-        }
+        uint32_t tmp[21] = {0};
+        (void)a1; (void)a2;
+        tmp[0] = 0xEF53;      /* f_type */
+        tmp[1] = 4096;        /* f_bsize */
+        tmp[2] = 65536;       /* f_blocks（随便给个非 0 值） */
+        tmp[3] = 60000;       /* f_bfree */
+        tmp[4] = 60000;       /* f_bavail */
+        tmp[5] = 4096;        /* f_files */
+        tmp[6] = 4096;        /* f_ffree */
+        tmp[7] = 0x01021994;  /* f_fsid */
+        tmp[9] = 255;         /* f_namelen */
+        tmp[10] = 4096;       /* f_frsize */
+        /* i386 statfs64(path, sz, buf)：输出缓冲在 a3，a2 是结构体大小（84）。 */
+        if (copy_to_user((void *)(uintptr_t)a3, tmp, ((uint64_t)a2 < 84 ? (uint64_t)a2 : 84)) != 0) return -14;
         return 0;
     }
     case 329: { /* epoll_create1 */
@@ -720,6 +917,23 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     }
     case 384: /* arch_prctl（i386 上后加的号，glibc 用来设 CPUID/GS 相关状态） */
         return (uint64_t)syscall64_dispatch(SYS_LNX64_ARCH_PRCTL, a1, a2, 0, 0, 0, 0);
+    /* i386 自 Linux 4.3 起的直连网络 syscall（359..373），glibc 2.35 的
+     * socket()/bind() 等可能绕过 socketcall(102) 直接走这些号。 */
+    case 359: return (uint64_t)syscall64_dispatch(SYS_SOCKET, a1, a2, a3, 0, 0, 0);
+    case 360: return (uint64_t)syscall64_dispatch(SYS_LNX64_SOCKETPAIR, a1, a2, a3, a4, 0, 0);
+    case 361: return (uint64_t)syscall64_dispatch(SYS_BIND, a1, a2, a3, 0, 0, 0);
+    case 362: return (uint64_t)syscall64_dispatch(SYS_CONNECT, a1, a2, a3, 0, 0, 0);
+    case 363: return (uint64_t)syscall64_dispatch(SYS_LISTEN, a1, a2, 0, 0, 0, 0);
+    case 364: return (uint64_t)syscall64_dispatch(SYS_ACCEPT, a1, a2, a3, 0, 0, 0);
+    case 365: return (uint64_t)syscall64_dispatch(SYS_LNX64_GETSOCKOPT, a1, a2, a3, a4, a5, 0);
+    case 366: return (uint64_t)syscall64_dispatch(SYS_LNX64_SETSOCKOPT, a1, a2, a3, a4, a5, 0);
+    case 367: return (uint64_t)syscall64_dispatch(140, a1, a2, a3, 0, 0, 0);
+    case 368: return (uint64_t)syscall64_dispatch(141, a1, a2, a3, 0, 0, 0);
+    case 369: return (uint64_t)syscall64_dispatch(143, a1, a2, a3, a4, a5, a6);
+    case 370: return (uint64_t)i386_sendmsg((int)a1, (uint32_t)a2, (int)a3);
+    case 371: return (uint64_t)syscall64_dispatch(144, a1, a2, a3, a4, a5, a6);
+    case 372: return (uint64_t)i386_recvmsg((int)a1, (uint32_t)a2, (int)a3);
+    case 373: return (uint64_t)syscall64_dispatch(145, a1, a2, 0, 0, 0, 0);
     default:
         vga_puts("[INT80] unhandled i386 syscall ");
         vga_put_hex((uint64_t)nr);

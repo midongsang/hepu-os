@@ -8,11 +8,11 @@
 #include <stddef.h>
 
 #define TCP_MAX_CONNECTIONS 8
-#define TCP_RX_BUF_SIZE 4096
+#define TCP_RX_BUF_SIZE 65536
 #define TCP_TX_BUF_SIZE 4096
-#define TCP_WINDOW_SIZE 4096
+#define TCP_WINDOW_SIZE 65535
 #define TCP_RTO_MS 1000       /* 初始重传超时 1s */
-#define TCP_MAX_RETRIES 5     /* 最大重传次数 */
+#define TCP_MAX_RETRIES 12    /* 最大重传次数 */
 #define TCP_CWND_INIT 1       /* 初始拥塞窗口 1 MSS */
 #define TCP_SSTHRESH_INIT 65535  /* 初始慢启动阈值 */
 
@@ -68,6 +68,12 @@ typedef struct {
     int cwnd;                  /* 拥塞窗口(MSS数) */
     int ssthresh;              /* 慢启动阈值 */
     int rtt_est;               /* RTT估计(ms) */
+    /* 最近一个未确认数据段的重传副本（简化版单段重传）。 */
+    uint8_t tx_pend[1480];
+    int tx_pend_len;
+    uint8_t tx_pend_flags;
+    uint32_t tx_pend_seq;
+    int tx_pend_valid;
 } tcp_connection_t;
 
 static tcp_connection_t tcp_conns[TCP_MAX_CONNECTIONS];
@@ -119,9 +125,10 @@ static uint16_t tcp_checksum(uint32_t src_ip, uint32_t dst_ip,
     return (uint16_t)(~sum);
 }
 
-/* 发送TCP包 */
-static int tcp_send_packet(tcp_connection_t *conn, uint8_t flags,
-                           const uint8_t *data, int data_len)
+/* 发送TCP包。seq/ack 取参数，成功后由调用方决定是否推进 seq_num。 */
+static int tcp_send_seg(tcp_connection_t *conn, uint8_t flags,
+                        uint32_t seq, uint32_t ack,
+                        const uint8_t *data, int data_len)
 {
     uint8_t packet[1500];
     tcp_header_t *tcp = (tcp_header_t *)packet;
@@ -129,32 +136,26 @@ static int tcp_send_packet(tcp_connection_t *conn, uint8_t flags,
 
     if (tcp_len > 1500) return -1;
 
+    int win = TCP_RX_BUF_SIZE - conn->rx_len;
+    if (win < 0) win = 0;
+    if (win > 65535) win = 65535;
+
     tcp->src_port = htons16(conn->local_port);
     tcp->dst_port = htons16(conn->remote_port);
-    tcp->seq = htonl32(conn->seq_num);
-    tcp->ack = htonl32(conn->ack_num);
+    tcp->seq = htonl32(seq);
+    tcp->ack = htonl32(ack);
     tcp->data_offset = 0x50;  /* 20字节头 */
     tcp->flags = flags;
-    tcp->window = htons16(TCP_WINDOW_SIZE);
+    tcp->window = htons16((uint16_t)win);
     tcp->checksum = 0;
     tcp->urgent_ptr = 0;
 
     if (data && data_len > 0) tcp_memcpy(packet + 20, data, data_len);
-
-    /* V0.57.0: 校验和字段必须按网络字节序写入, 否则 TCP 握手永远得不到回应 */
-    /* V0.57.0: 伪头部 IP 用主机序 (同 UDP, 传字节交换过的值会算出错校验和) */
     tcp->checksum = htons16(tcp_checksum(eth64_get_ip(), conn->remote_ip, packet, tcp_len));
 
     int sret = ip64_send(conn->remote_ip, 6, packet, tcp_len);
 
-    /* 记录发送时间用于RTT估计 */
-    if (flags & TCP_PSH) {
-        extern uint64_t pit64_get_ms(void);
-        conn->last_send_ms = pit64_get_ms();
-        conn->unacked_seq = conn->seq_num;
-    }
-
-    /* V0.13.65: SYN 被 ARP 未解析阻塞(-2)时, 泵网络收 ARP 应答后重发至多 40 次 */
+    /* SYN 被 ARP 未解析阻塞(-2)时, 泵网络收 ARP 应答后重发至多 40 次 */
     if (sret == -2 && (flags & TCP_SYN)) {
         extern void net64_poll(void);
         for (int r = 0; r < 40 && sret == -2; r++) {
@@ -162,13 +163,30 @@ static int tcp_send_packet(tcp_connection_t *conn, uint8_t flags,
             sret = ip64_send(conn->remote_ip, 6, packet, tcp_len);
         }
     }
+    return sret;
+}
 
-    /* V0.13.9: 发送成功后才推进序列号 (原先加后发, ARP 未解析时序列错位)。
-       V0.54.12(R4 NET-01): ip64_send 成功返回正字节数（eth64_send 透传），
-       旧判据 sret==0 恒假，导致序列号永不推进、后续数据全乱序；改为 >0。 */
+static int tcp_send_packet(tcp_connection_t *conn, uint8_t flags,
+                           const uint8_t *data, int data_len)
+{
+    uint32_t seq0 = conn->seq_num;
+    int sret = tcp_send_seg(conn, flags, seq0, conn->ack_num, data, data_len);
     if (sret > 0) {
         if (flags & (TCP_SYN | TCP_FIN)) conn->seq_num++;
         conn->seq_num += data_len;
+        if (data_len > 0) {
+            extern uint64_t pit64_get_ms(void);
+            int copy = data_len;
+            if (copy > (int)sizeof(conn->tx_pend)) copy = (int)sizeof(conn->tx_pend);
+            if (copy > 0) tcp_memcpy(conn->tx_pend, data, copy);
+            conn->tx_pend_len = copy;
+            conn->tx_pend_flags = flags;
+            conn->tx_pend_seq = seq0;
+            conn->tx_pend_valid = (copy == data_len);
+            conn->unacked_seq = seq0;
+            conn->last_send_ms = pit64_get_ms();
+            conn->retries = 0;
+        }
     }
     return sret;
 }
@@ -201,6 +219,14 @@ static int tcp64_connect_inner(uint32_t remote_ip, uint16_t remote_port, uint16_
             tcp_conns[i].ack_num = 0;
             tcp_conns[i].rx_len = 0;
             tcp_conns[i].rx_read = 0;
+            tcp_conns[i].unacked_seq = 0;
+            tcp_conns[i].retries = 0;
+            tcp_conns[i].last_send_ms = 0;
+            tcp_conns[i].cwnd = TCP_CWND_INIT;
+            tcp_conns[i].ssthresh = TCP_SSTHRESH_INIT;
+            tcp_conns[i].rtt_est = 0;
+            tcp_conns[i].tx_pend_valid = 0;
+            tcp_conns[i].tx_pend_len = 0;
 
             tcp_send_packet(&tcp_conns[i], TCP_SYN, NULL, 0);
             return i;
@@ -263,6 +289,10 @@ static int tcp64_recv_inner(int sock, uint8_t *buffer, int max_len)
         conn->rx_len = remain;
         conn->rx_read = 0;
     }
+    /* 应用读走数据后立即通告新的接收窗口，否则对端在 64KB 打满后
+       永远等不到窗口更新而停发（41MB 更新卡在 5KB 的直接原因）。 */
+    if (conn->used && conn->state == TCP_ESTABLISHED)
+        tcp_send_packet(conn, TCP_ACK, NULL, 0);
     return avail;
 }
 
@@ -288,14 +318,16 @@ static int tcp64_close_inner(int sock)
  * 下不匹配任何分支，导致 unacked_seq 不清除、RTT 不更新、拥塞窗口不增长。 */
 static void tcp_process_ack(tcp_connection_t *conn, uint32_t ack)
 {
-    if (conn->unacked_seq && ack >= conn->unacked_seq) {
+    if (conn->unacked_seq && (int32_t)(ack - conn->unacked_seq) >= 0) {
         extern uint64_t pit64_get_ms(void);
         uint64_t now = pit64_get_ms();
         int rtt = (int)(now - conn->last_send_ms);
+        if (rtt < 0) rtt = 0;
         if (conn->rtt_est == 0) conn->rtt_est = rtt;
         else conn->rtt_est = (conn->rtt_est * 7 + rtt) / 8;
         conn->unacked_seq = 0;
         conn->retries = 0;
+        conn->tx_pend_valid = 0;
         if (conn->cwnd < conn->ssthresh) conn->cwnd++;
     }
 }
@@ -365,30 +397,51 @@ static void tcp64_handle_inner(const uint8_t *packet, int length, uint32_t src_i
             }
             break;
 
-        case TCP_ESTABLISHED:
-            /* 同一段可能同时带数据和 FIN；先收数据再处理 FIN，
-               否则 close 前的最后一段正文会被整体丢掉。 */
+        case TCP_ESTABLISHED: {
+            if (tcp->flags & TCP_RST) {
+                conn->used = 0;
+                conn->state = TCP_CLOSED;
+                break;
+            }
             if (data_len > 0) {
-                if (conn->rx_len + data_len <= TCP_RX_BUF_SIZE) {
-                    tcp_memcpy(conn->rx_buf + conn->rx_len, data, data_len);
-                    conn->rx_len += data_len;
+                int32_t off = (int32_t)(seq - conn->ack_num);
+                if (off > 0) {
+                    /* 乱序/缺口段：丢弃并立即回重复 ACK，触发对端快速重传。 */
+                    tcp_send_packet(conn, TCP_ACK, NULL, 0);
+                } else {
+                    int skip = -off;
+                    if (skip >= data_len) {
+                        /* 完整重复段：只回 ACK，不重复入队、不倒退 ack_num。 */
+                        tcp_send_packet(conn, TCP_ACK, NULL, 0);
+                    } else {
+                        data += skip;
+                        data_len -= skip;
+                        seq += (uint32_t)skip;
+                        int space = TCP_RX_BUF_SIZE - conn->rx_len;
+                        int take = data_len < space ? data_len : space;
+                        if (take > 0) {
+                            tcp_memcpy(conn->rx_buf + conn->rx_len, data, take);
+                            conn->rx_len += take;
+                            conn->ack_num += (uint32_t)take;
+                        }
+                        tcp_send_packet(conn, TCP_ACK, NULL, 0);
+                    }
                 }
-                conn->ack_num = seq + data_len;
             }
             if (tcp->flags & TCP_FIN) {
-                conn->state = TCP_CLOSE_WAIT;
-                conn->ack_num = seq + data_len + 1;
-                tcp_send_packet(conn, TCP_ACK, NULL, 0);
-                conn->state = TCP_LAST_ACK;
-                tcp_send_packet(conn, TCP_FIN | TCP_ACK, NULL, 0);
-            } else if (data_len > 0) {
-                tcp_send_packet(conn, TCP_ACK, NULL, 0);
-            } else if (tcp->flags & TCP_ACK) {
-                /* V0.54.12(R4 NET-02): 纯 ACK 分支——只确认我方数据，
-                   不存数据、不回 ACK；旧实现此处静默丢弃。 */
+                uint32_t fin_seq = seq + (uint32_t)data_len;
+                if (fin_seq == conn->ack_num) {
+                    conn->ack_num++;
+                    conn->state = TCP_CLOSE_WAIT;
+                    tcp_send_packet(conn, TCP_ACK, NULL, 0);
+                    conn->state = TCP_LAST_ACK;
+                    tcp_send_packet(conn, TCP_FIN | TCP_ACK, NULL, 0);
+                }
+                /* 乱序 FIN 等缺口补齐后由对端重传再处理 */
             }
-            tcp_process_ack(conn, ack);
+            if (tcp->flags & TCP_ACK) tcp_process_ack(conn, ack);
             break;
+        }
 
         case TCP_FIN_WAIT1:
             if (tcp->flags & TCP_ACK) {
@@ -415,6 +468,18 @@ static void tcp64_handle_inner(const uint8_t *packet, int length, uint32_t src_i
     }
 }
 
+/* BSD socket 桥接：查询接收缓冲里是否有未读字节（不消费）。 */
+int tcp64_pending(int sock)
+{
+    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return 0;
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    int r = 0;
+    if (tcp_conns[sock].used && tcp_conns[sock].rx_len > tcp_conns[sock].rx_read)
+        r = tcp_conns[sock].rx_len - tcp_conns[sock].rx_read;
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    return r;
+}
+
 /* 获取连接状态 */
 int tcp64_get_state(int sock)
 {
@@ -431,16 +496,18 @@ void net64_tcp_timer(void) {
     for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
         if (!tcp_conns[i].used) continue;
         if (tcp_conns[i].state != TCP_ESTABLISHED) continue;
-        /* 检查是否超时未确认 */
-        if (tcp_conns[i].unacked_seq && (now - tcp_conns[i].last_send_ms) > TCP_RTO_MS) {
+        if (tcp_conns[i].tx_pend_valid && (now - tcp_conns[i].last_send_ms) > TCP_RTO_MS) {
             tcp_conns[i].retries++;
             if (tcp_conns[i].retries > TCP_MAX_RETRIES) {
-                /* 重传次数过多，关闭连接 */
                 tcp_conns[i].state = TCP_CLOSED;
                 tcp_conns[i].used = 0;
                 continue;
             }
-            /* 超时 → 拥塞窗口减半，进入拥塞避免 */
+            /* 真实重传最近未确认段（旧实现只调计数不重发）。 */
+            tcp_send_seg(&tcp_conns[i], tcp_conns[i].tx_pend_flags,
+                         tcp_conns[i].tx_pend_seq, tcp_conns[i].ack_num,
+                         tcp_conns[i].tx_pend, tcp_conns[i].tx_pend_len);
+            tcp_conns[i].last_send_ms = now;
             tcp_conns[i].ssthresh = tcp_conns[i].cwnd / 2;
             if (tcp_conns[i].ssthresh < 2) tcp_conns[i].ssthresh = 2;
             tcp_conns[i].cwnd = 1;

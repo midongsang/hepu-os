@@ -127,6 +127,12 @@ typedef struct {
     uint8_t *kernel_stack;
     uint64_t kernel_rsp;
     char name[32];
+    char exe_path[160];  /* /proc/self/exe：完整可执行文件路径 */
+    char cmdline[512];   /* /proc/self/cmdline：argv 以 NUL 分隔（含末尾 NUL） */
+    int cmdline_len;
+    uint64_t nofile_cur; /* RLIMIT_NOFILE：真实可写并参与 fd 分配校验 */
+    uint64_t nofile_max;
+    int nofile_set;
     int kill_requested;   /* V0.13.46: 进程终止请求（未响应强制结束） */
     uint64_t start_tick;  /* V0.13.46: 切换运行时的tick（未响应看门狗） */
     int stdin_waiting;    /* 阻塞在 SYS_READ(0) 等键盘：合法空闲，不算未响应 */
@@ -549,7 +555,13 @@ int user_process_get_rlimit_current(int resource, uint64_t *cur, uint64_t *max)
          * 之前填 16，而 socket fd 是 200 → Xtrans 的
          *   ciptr->fd >= sysconf(_SC_OPEN_MAX)
          * 判定「socket() 失败」，Xorg 四种传输全部当场放弃。 */
-        c = m = 2048; break;
+        {
+            int pid = user_process_get_current_pid();
+            user_process_t *p = user_process_find(pid);
+            if (p && p->nofile_set) { c = p->nofile_cur; m = p->nofile_max; }
+            else { c = m = 2048; }
+        }
+        break;
     case 8:  /* RLIMIT_MEMLOCK*/ c = m = ~0ULL; break;            /* P1-4 未换出 */
     case 9:  /* RLIMIT_AS    */ {
         int pid = user_process_get_current_pid();
@@ -569,6 +581,29 @@ int user_process_get_rlimit_current(int resource, uint64_t *cur, uint64_t *max)
     *cur = c;
     *max = m;
     return 0;
+}
+
+/* RLIMIT_NOFILE 可写子集：限制值真实保存，并在 fd 分配时校验。
+ * 其他资源仍保持只读快照（写回 EPERM），避免制造未执行的限制。 */
+int user_process_set_nofile_limit(uint64_t cur, uint64_t max)
+{
+    if (cur > max) return -22;            /* EINVAL */
+    if (max > 2048) return -1;            /* EPERM：不能超过内核实际容量 */
+    int pid = user_process_get_current_pid();
+    user_process_t *p = user_process_find(pid);
+    if (!p) return -1;
+    p->nofile_cur = cur;
+    p->nofile_max = max;
+    p->nofile_set = 1;
+    return 0;
+}
+
+uint64_t user_process_nofile_cur(void)
+{
+    int pid = user_process_get_current_pid();
+    user_process_t *p = user_process_find(pid);
+    if (p && p->nofile_set) return p->nofile_cur;
+    return 2048;
 }
 
 int user_process_pid_exists(int pid)
@@ -1305,7 +1340,6 @@ int user_process_create(const char *name, void (*entry)(void))
         }
         proc->name[i] = 0;
     }
-
     vga_puts("[USER64] Created user process ");
     vga_puts(proc->name);
     vga_puts(" (PID=");
@@ -1380,6 +1414,12 @@ int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
     proc->mmap_heap_hi = parent->mmap_heap_hi;
     proc->cred = parent->cred;
     proc->cred.active = 1;
+    for (int k = 0; k < (int)sizeof(proc->exe_path); k++) proc->exe_path[k] = parent->exe_path[k];
+    for (int k = 0; k < (int)sizeof(proc->cmdline); k++) proc->cmdline[k] = parent->cmdline[k];
+    proc->cmdline_len = parent->cmdline_len;
+    proc->nofile_cur = parent->nofile_cur;
+    proc->nofile_max = parent->nofile_max;
+    proc->nofile_set = parent->nofile_set;
     for (int s = 0; s < 32; s++) {
         proc->signal_handlers[s] = parent->signal_handlers[s];
         proc->signal_restorers[s] = parent->signal_restorers[s];
@@ -2019,6 +2059,34 @@ extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const cha
         }
         proc->name[i] = 0;
     }
+    /* /proc/self/exe 与 /proc/self/cmdline：steamcmd 启动要读回自己的
+     * 可执行路径来定位 steam 根目录；cmdline 也用于错误报告进程识别。 */
+    proc->exe_path[0] = 0;
+    if (name) {
+        int i = 0;
+        while (name[i] && i < (int)sizeof(proc->exe_path) - 1) {
+            proc->exe_path[i] = name[i];
+            i++;
+        }
+        proc->exe_path[i] = 0;
+    }
+    proc->cmdline_len = 0;
+    if (argc > 0 && argv) {
+        for (int a = 0; a < argc && proc->cmdline_len < (int)sizeof(proc->cmdline) - 1; a++) {
+            const char *q = argv[a] ? argv[a] : "";
+            while (*q && proc->cmdline_len < (int)sizeof(proc->cmdline) - 1)
+                proc->cmdline[proc->cmdline_len++] = *q++;
+            proc->cmdline[proc->cmdline_len++] = 0;
+        }
+    } else if (name) {
+        int i = 0;
+        while (name[i] && proc->cmdline_len < (int)sizeof(proc->cmdline) - 1)
+            proc->cmdline[proc->cmdline_len++] = name[i++];
+        proc->cmdline[proc->cmdline_len++] = 0;
+    }
+    proc->nofile_cur = 2048;
+    proc->nofile_max = 2048;
+    proc->nofile_set = 1;
 
     vga_puts("[USER64] Created ELF user process ");
     vga_puts(proc->name);
@@ -4119,6 +4187,29 @@ int user_process_current_name(char *out, int cap)
     while (i < cap - 1 && user_procs[idx].name[i]) { out[i] = user_procs[idx].name[i]; i++; }
     out[i] = 0;
     return 0;
+}
+
+int user_process_current_exe(char *out, int cap)
+{
+    if (!out || cap <= 0) return -1;
+    int idx = user_process_current_slot();
+    if (idx < 0 || idx >= MAX_USER_PROCS || !user_procs[idx].active) return -1;
+    if (!user_procs[idx].exe_path[0]) return -1;
+    int i = 0;
+    while (i < cap - 1 && user_procs[idx].exe_path[i]) { out[i] = user_procs[idx].exe_path[i]; i++; }
+    out[i] = 0;
+    return i;
+}
+
+int user_process_current_cmdline(char *out, int cap)
+{
+    if (!out || cap <= 0) return -1;
+    int idx = user_process_current_slot();
+    if (idx < 0 || idx >= MAX_USER_PROCS || !user_procs[idx].active) return -1;
+    int n = user_procs[idx].cmdline_len;
+    if (n > cap) n = cap;
+    for (int i = 0; i < n; i++) out[i] = user_procs[idx].cmdline[i];
+    return n;
 }
 
 /* V0.13.46 验证用: 64位死循环用户程序（看门狗强制结束测试） */

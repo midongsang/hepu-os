@@ -39,6 +39,9 @@ typedef struct {
     uint64_t sret_rip, sret_rflags, sustack;
     uint64_t clear_tid;   /* CLONE_CHILD_CLEARTID 的用户地址：退出时清零并唤醒 join */
     int is_main;          /* 1=owner 的主线程（bind_main），0=clone 出来的线程 */
+    uint64_t cs, ss;      /* 32 位兼容线程必须恢复 compat 代码/栈段 */
+    uint64_t gsbase;      /* i386 compat 的 TLS 基址（MSR_KERNEL_GS_BASE） */
+    int compat32;
 } uthread_t;
 
 static uthread_t g_ut[MAX_UTHREADS];
@@ -153,11 +156,22 @@ static void ut_save(uthread_t *t, uint64_t *f)
     t->sret_rflags = g_syscall_ret_rflags;
     /* SB-17: 从本核的 per-CPU 槽取, 不再是全局单值 */
     t->sustack = *syscall64_ustack_slot_ptr();
-    /* 现场抓 FS_BASE：主线程的 TLS 是 arch_prctl 直接写 MSR 的，
-     * 不记进 uthread 槽的话，切回来会写成 0，主线程 TLS 全丢。 */
-    { uint32_t lo, hi;
-      __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000100));
-      t->fsbase = ((uint64_t)hi << 32) | lo; }
+    /* 现场抓 TLS 基址：64 位主线程的 TLS 是 arch_prctl 写 FS_BASE，
+     * i386 compat 线程的 TLS 在 swapgs 语义下位于 MSR_KERNEL_GS_BASE。
+     * 不记进 uthread 槽的话，切换回来 TLS 全丢。 */
+    t->cs = f[20];
+    t->ss = f[23];
+    if ((f[20] & 0xFFFFULL) == 0x2BULL) {
+        t->compat32 = 1;
+        uint32_t lo, hi;
+        __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000102));
+        t->gsbase = ((uint64_t)hi << 32) | lo;
+    } else {
+        t->compat32 = 0;
+        uint32_t lo, hi;
+        __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000100));
+        t->fsbase = ((uint64_t)hi << 32) | lo;
+    }
 }
 
 static void ut_restore(uthread_t *t, uint64_t *f)
@@ -175,13 +189,22 @@ static void ut_restore(uthread_t *t, uint64_t *f)
     g_syscall_ret_rflags = t->sret_rflags;
     *syscall64_ustack_slot_ptr() = t->sustack;
     f[19] = t->rip;
+    if (t->cs) f[20] = t->cs;
     f[21] = t->rflags;
     f[22] = t->rsp;
-    /* FS_BASE 不是 sysret/iret 恢复的寄存器，必须显式写 MSR */
-    __asm__ volatile("wrmsr" : :
-                     "c"(0xC0000100),
-                     "a"((uint32_t)(t->fsbase & 0xFFFFFFFFULL)),
-                     "d"((uint32_t)(t->fsbase >> 32)));
+    if (t->ss) f[23] = t->ss;
+    /* TLS 基址不是 iret 恢复的寄存器，必须显式写对应 MSR。 */
+    if (t->compat32) {
+        __asm__ volatile("wrmsr" : :
+                         "c"(0xC0000102),
+                         "a"((uint32_t)(t->gsbase & 0xFFFFFFFFULL)),
+                         "d"((uint32_t)(t->gsbase >> 32)));
+    } else {
+        __asm__ volatile("wrmsr" : :
+                         "c"(0xC0000100),
+                         "a"((uint32_t)(t->fsbase & 0xFFFFFFFFULL)),
+                         "d"((uint32_t)(t->fsbase >> 32)));
+    }
 }
 
 /* 进程启动时登记主线程。上下文必须给有效值：SMP2 下子进程可能先被
@@ -200,6 +223,10 @@ int uthread_bind_main_ctx(int owner, int tid, uint64_t rip, uint64_t rsp,
             g_ut[i].is_main = 1;
             g_ut[i].clear_tid = 0;
             g_ut[i].fsbase = 0;
+            g_ut[i].gsbase = 0;
+            g_ut[i].cs = 0;
+            g_ut[i].ss = 0;
+            g_ut[i].compat32 = 0;
             if (!g_ut[i].kstack_top) {
                 /* 64KB，与 process64 内核栈同级：Xorg 的 syscall 路径 + 定时器中断
                  * 帧在 4KB 单页栈上会溢出，canary 被踩后 RIP 变成 DEADBEEFCAFEBABE。 */
@@ -238,6 +265,10 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
             g_ut[i].is_main = 0;
             g_ut[i].clear_tid = 0;
             g_ut[i].fsbase = fsbase;
+            g_ut[i].gsbase = 0;
+            g_ut[i].cs = 0;
+            g_ut[i].ss = 0;
+            g_ut[i].compat32 = 0;
             if (!g_ut[i].kstack_top) {
                 /* 64KB，与 process64 内核栈同级：Xorg 的 syscall 路径 + 定时器中断
                  * 帧在 4KB 单页栈上会溢出，canary 被踩后 RIP 变成 DEADBEEFCAFEBABE。 */
@@ -283,6 +314,54 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
             vga_puts("\n");
             return g_ut[i].tid;
         }
+    }
+    return -1;
+}
+
+/* i386 compat 线程创建：从 int80 帧继承 GP 寄存器（raw 布局对应 IRQ_ENTRY），
+ * eax=0 作为 clone 子线程返回值；TLS 基址走 MSR_KERNEL_GS_BASE。 */
+int uthread_create32(int owner, uint64_t rip, uint64_t rsp, uint64_t gsbase,
+                     uint64_t rbp, uint64_t rdi, uint64_t rsi, uint64_t rdx,
+                     uint64_t rcx, uint64_t rbx, uint64_t cs, uint64_t ss)
+{
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (g_ut[i].used) continue;
+        g_ut[i].used = 1;
+        g_ut[i].owner = owner;
+        g_ut[i].tid = g_next_tid++;
+        g_ut[i].state = UT_READY;
+        g_ut[i].is_main = 0;
+        g_ut[i].clear_tid = 0;
+        g_ut[i].fsbase = 0;
+        g_ut[i].gsbase = gsbase;
+        g_ut[i].cs = cs;
+        g_ut[i].ss = ss;
+        g_ut[i].compat32 = 1;
+        if (!g_ut[i].kstack_top) {
+            uint64_t kp = pmm64_alloc_pages(16);
+            g_ut[i].kstack_top = kp ? (kp + 65536) : 0;
+        }
+        for (int k = 0; k < 15; k++) g_ut[i].raw[k] = 0;
+        g_ut[i].raw[8]  = rbp & 0xFFFFFFFFULL;
+        g_ut[i].raw[9]  = rdi & 0xFFFFFFFFULL;
+        g_ut[i].raw[10] = rsi & 0xFFFFFFFFULL;
+        g_ut[i].raw[11] = rdx & 0xFFFFFFFFULL;
+        g_ut[i].raw[12] = rcx & 0xFFFFFFFFULL;
+        g_ut[i].raw[13] = rbx & 0xFFFFFFFFULL;
+        g_ut[i].raw[14] = 0;
+        g_ut[i].rip = rip;
+        g_ut[i].rsp = rsp;
+        g_ut[i].rflags = 0x202;
+        g_ut[i].sret_rip = rip;
+        g_ut[i].sret_rflags = 0x202;
+        g_ut[i].sustack = rsp;
+        g_ut_total_created++;
+        int cc = ut_cpu();
+        g_ut_last_parent_tid = (g_ut_cur[cc] >= 0 && g_ut[g_ut_cur[cc]].used)
+                             ? g_ut[g_ut_cur[cc]].tid : 0;
+        g_ut_last_child_tid = g_ut[i].tid;
+        if (owner >= 0 && owner < MAX_UTHREAD_OWNERS) g_ut_owner_slice[owner] = 0;
+        return g_ut[i].tid;
     }
     return -1;
 }
@@ -399,6 +478,63 @@ int uthread_exit_current(void)
     vga_puts(" -> switch to tid=");
     vga_put_hex((uint64_t)g_ut[next].tid);
     vga_puts("\n");
+    return 1;
+}
+
+/* i386 compat 线程 exit(1)：int80 返回路径没有 64 位 sysret 的重定向逻辑，
+ * 必须在 int80_frame_t 上直接重建兄弟线程的 iret 现场，并返回它的 eax。
+ * f 槽位：0=rbp 1=rdi 2=rsi 3=rdx 4=rcx 5=rbx 6=rax 7=eip 8=cs 9=eflags 10=esp 11=ss */
+int uthread_exit_current32(uint64_t *f, uint64_t *out_rax)
+{
+    int c = ut_cpu();
+    int owner = user_process_current_slot();
+    if (owner < 0) return 0;
+    {
+        extern uint64_t *syscall64_ustack_slot_ptr(void);
+        int synced = ut_sync_current(c, owner, *syscall64_ustack_slot_ptr());
+        if (synced < 0) return 0;
+    }
+    if (g_ut_cur[c] < 0 || !g_ut[g_ut_cur[c]].used) return 0;
+    int cur = g_ut_cur[c];
+    if (g_ut[cur].owner != owner || !g_ut[cur].compat32) return 0;
+    if (g_ut[cur].clear_tid) {
+        extern int copy_to_user(void *dst, const void *src, unsigned long size);
+        extern int hepu_futex_wake(uint64_t uaddr, int n);
+        int zero = 0;
+        copy_to_user((void *)g_ut[cur].clear_tid, &zero, sizeof(int));
+        hepu_futex_wake(g_ut[cur].clear_tid, 1);
+        g_ut[cur].clear_tid = 0;
+    }
+    int next = -1;
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (i != cur && g_ut[i].used && g_ut[i].owner == owner && g_ut[i].compat32) { next = i; break; }
+    }
+    if (next < 0) return 0;
+    int exiting_tid = g_ut[cur].tid;
+    g_ut[cur].used = 0;
+    { extern int user_process_clone_untrack(int owner, int thread_pid);
+      user_process_clone_untrack(owner, exiting_tid); }
+    g_ut_cur[c] = next;
+    uthread_t *t = &g_ut[next];
+    { extern uint64_t *syscall64_kstack_slot_ptr(void);
+      extern uint64_t *syscall64_ustack_slot_ptr(void);
+      if (t->kstack_top) *syscall64_kstack_slot_ptr() = t->kstack_top;
+      *syscall64_ustack_slot_ptr() = t->sustack;
+      extern uint64_t g_syscall_ret_rip, g_syscall_ret_rflags;
+      g_syscall_ret_rip = t->sret_rip;
+      g_syscall_ret_rflags = t->sret_rflags; }
+    f[0] = t->raw[8];  f[1] = t->raw[9];  f[2] = t->raw[10];
+    f[3] = t->raw[11]; f[4] = t->raw[12]; f[5] = t->raw[13];
+    f[6] = t->raw[14];
+    f[7] = t->rip;
+    f[8] = t->cs ? t->cs : 0x2B;
+    f[9] = t->rflags;
+    f[10] = t->rsp;
+    f[11] = t->ss ? t->ss : 0x33;
+    __asm__ volatile("wrmsr" : : "c"(0xC0000102),
+                     "a"((uint32_t)(t->gsbase & 0xFFFFFFFFULL)),
+                     "d"((uint32_t)(t->gsbase >> 32)));
+    *out_rax = t->raw[14];
     return 1;
 }
 
