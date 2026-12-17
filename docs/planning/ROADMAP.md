@@ -2,7 +2,7 @@
 title: 赫普OS 开发路线图（唯一优先级来源）
 status: active
 sys_version: 0.69.1
-updated: 2026-12-14
+updated: 2026-12-17
 owner: planning
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN.md
@@ -40,6 +40,18 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 - **B 体感**：桌面渲染余量（ratio 97%→≤70%）、磁盘多扇区 PIO、启动 `security`/`net` 慢路径；只在 A 卡住或等构建时插入，单项 ≤2 天。
 - **C 日常化**：音频、用户态 TLS、电源/硬件、30 天长跑；A 到 `M5-01` 前不启动。
 - 规则：A 优先；A 卡住 2 小时切 B；每项必须有 QEMU 证据；不绕过红线。
+
+### 2026-12-17 当前执行队列（详见 `NEXT_ROUTE_2026-12-17.md`）
+
+M2-07/M2-08 已完成，当前从“图形前置”转到“可靠性 + 32 位运行时 + 真实游戏资源”：
+
+1. **P0 可靠性**：修 `OPEN-M2-08-02` 偶发 ext2 块读失败、`OPEN-M2-08-01` Xorg/GLX 退出 PANIC-0D（各 1–2 天，先让冷启动/退出可重复）。
+2. **P0 32 位运行时**：`forkprobe`/`forkexecprobe` 连续 10 次 PASS，正式收口 `OPEN-M2-07-01`；补真实程序触发的 32 位 syscall/ioctl。
+3. **A4 `M5-00`**：可复现 rootfs + 32 位 glibc/libstdc++/OpenSSL/CA；`steamcmd +login` + `app_update 10` 拉取 CS 1.6 资源（不算 M5）。
+4. **A5 `xash3d`**：在 Xorg/GLX 下跑通 CS 1.6 主菜单→开局→键鼠→正常退出（首个可玩里程碑）。
+5. **A6 `M5-01`**：Steam 客户端 GUI 依赖专项（GTK2/NSS/CEF 等），排在 A5 后。
+6. **插入项**：A 卡住 >2 小时才做 `M2-09` 桌面脏区/`hlt` 或 `M2-10` 启动慢路径，单项 ≤2 天。
+7. **冻结**：ARM64、蓝牙、NVMe、Secure Boot、Rust、完整浏览器，直到 A5 完成。
 
 ### 2026-12-13 二次决定：R0 打磨冻结，转 R1
 
