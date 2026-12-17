@@ -627,6 +627,14 @@ context_switch_64:
     shlq $32, %rdx
     orq %rdx, %rax
     movq %rax, 720(%rdi)
+    /* M5-00: 保存旧进程在内核里的 MSR_KERNEL_GS_BASE -> context[728]。
+     * 对 32 位 compat 进程这里放的是它的用户 TLS（swapgs 后约定），
+     * 必须在进程切换时恢复，否则切到 64 位进程再回来 TLS 会丢。 */
+    movl $0xC0000102, %ecx
+    rdmsr
+    shlq $32, %rdx
+    orq %rdx, %rax
+    movq %rax, 728(%rdi)
 9:
 
     /* 切换页表（CR3）- 实现用户空间隔离 */
@@ -642,6 +650,12 @@ context_switch_64:
     movq %rax, %rdx
     shrq $32, %rdx
     movl $0xC0000100, %ecx
+    wrmsr
+    /* M5-00: 恢复新进程的 KERNEL_GS_BASE -> context[728]（32 位进程用户 TLS） */
+    movq 728(%rsi), %rax
+    movq %rax, %rdx
+    shrq $32, %rdx
+    movl $0xC0000102, %ecx
     wrmsr
 
     /* 加载新进程寄存器 */

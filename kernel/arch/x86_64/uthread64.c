@@ -42,6 +42,10 @@ typedef struct {
     uint64_t cs, ss;      /* 32 位兼容线程必须恢复 compat 代码/栈段 */
     uint64_t gsbase;      /* i386 compat 的 TLS 基址（MSR_KERNEL_GS_BASE） */
     int compat32;
+    /* SSE/FPU 现场：同进程线程在用户态 tick 直接切换，不经过进程切换的
+     * context_switch_64；不按线程保存 xmm/ST 会让两条线程互相污染，
+     * 表现为 steamcmd 偶发 manifest 校验失败等"偶发数字错误"。 */
+    uint8_t fx_area[512] __attribute__((aligned(16)));
 } uthread_t;
 
 static uthread_t g_ut[MAX_UTHREADS];
@@ -143,8 +147,27 @@ extern uint64_t pmm64_alloc_pages(unsigned long count);
  * 0x400000bb 的 g_parent_count 循环里）。 */
 #define UT_FRAME_GPR_BASE 2
 
+static void ut_fx_init(uthread_t *t)
+{
+    uint8_t *fx = t->fx_area;
+    for (int i = 0; i < 512; i++) fx[i] = 0;
+    *(uint16_t *)(fx + 0)  = 0x037F;   /* FCW: 64 位精度, 异常屏蔽 */
+    *(uint32_t *)(fx + 24) = 0x1F80;   /* MXCSR: 异常屏蔽 + round-to-nearest */
+}
+
+static void ut_fx_save(uthread_t *t)
+{
+    __asm__ volatile("fxsave (%0)" : : "r"(t->fx_area) : "memory");
+}
+
+static void ut_fx_restore(uthread_t *t)
+{
+    __asm__ volatile("fxrstor (%0)" : : "r"(t->fx_area) : "memory");
+}
+
 static void ut_save(uthread_t *t, uint64_t *f)
 {
+    ut_fx_save(t);
     for (int i = 0; i < 15; i++) t->raw[i] = f[UT_FRAME_GPR_BASE + i];
     t->rip = f[19];
     t->rflags = f[21];
@@ -176,6 +199,7 @@ static void ut_save(uthread_t *t, uint64_t *f)
 
 static void ut_restore(uthread_t *t, uint64_t *f)
 {
+    ut_fx_restore(t);
     for (int i = 0; i < 15; i++) f[UT_FRAME_GPR_BASE + i] = t->raw[i];
     extern uint64_t *syscall64_kstack_slot_ptr(void);
     extern uint64_t *syscall64_ustack_slot_ptr(void);
@@ -227,6 +251,7 @@ int uthread_bind_main_ctx(int owner, int tid, uint64_t rip, uint64_t rsp,
             g_ut[i].cs = 0;
             g_ut[i].ss = 0;
             g_ut[i].compat32 = 0;
+            ut_fx_init(&g_ut[i]);
             if (!g_ut[i].kstack_top) {
                 /* 64KB，与 process64 内核栈同级：Xorg 的 syscall 路径 + 定时器中断
                  * 帧在 4KB 单页栈上会溢出，canary 被踩后 RIP 变成 DEADBEEFCAFEBABE。 */
@@ -269,6 +294,7 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
             g_ut[i].cs = 0;
             g_ut[i].ss = 0;
             g_ut[i].compat32 = 0;
+            ut_fx_init(&g_ut[i]);
             if (!g_ut[i].kstack_top) {
                 /* 64KB，与 process64 内核栈同级：Xorg 的 syscall 路径 + 定时器中断
                  * 帧在 4KB 单页栈上会溢出，canary 被踩后 RIP 变成 DEADBEEFCAFEBABE。 */
@@ -337,6 +363,7 @@ int uthread_create32(int owner, uint64_t rip, uint64_t rsp, uint64_t gsbase,
         g_ut[i].cs = cs;
         g_ut[i].ss = ss;
         g_ut[i].compat32 = 1;
+        ut_fx_init(&g_ut[i]);
         if (!g_ut[i].kstack_top) {
             uint64_t kp = pmm64_alloc_pages(16);
             g_ut[i].kstack_top = kp ? (kp + 65536) : 0;
@@ -364,6 +391,15 @@ int uthread_create32(int owner, uint64_t rip, uint64_t rsp, uint64_t gsbase,
         return g_ut[i].tid;
     }
     return -1;
+}
+
+int uthread_tid_exists_in_owner(int owner, int tid)
+{
+    if (owner < 0) return 0;
+    for (int i = 0; i < MAX_UTHREADS; i++)
+        if (g_ut[i].used && g_ut[i].owner == owner && g_ut[i].tid == tid)
+            return 1;
+    return 0;
 }
 
 int uthread_current_tid(void)
@@ -534,6 +570,7 @@ int uthread_exit_current32(uint64_t *f, uint64_t *out_rax)
     __asm__ volatile("wrmsr" : : "c"(0xC0000102),
                      "a"((uint32_t)(t->gsbase & 0xFFFFFFFFULL)),
                      "d"((uint32_t)(t->gsbase >> 32)));
+    ut_fx_restore(t);
     *out_rax = t->raw[14];
     return 1;
 }
@@ -591,6 +628,7 @@ uint64_t uthread_apply_redirect(uint64_t *f)
       uint32_t hi = (uint32_t)(t->fsbase >> 32);
       __asm__ volatile("wrmsr" : : "c"(0xC0000100), "a"(lo), "d"(hi)); }
 
+    ut_fx_restore(t);
     return t->raw[14];          /* 作为返回值写进 rax 槽 */
 }
 
@@ -651,6 +689,7 @@ void uthread_timer_tick(uint64_t *f)
     g_ut_cur[c] = next_i;
     g_ut_switches++;
     ut_restore(&g_ut[next_i], f);
+    { extern void irq_ctx_switch_note(void); irq_ctx_switch_note(); }
 }
 
 

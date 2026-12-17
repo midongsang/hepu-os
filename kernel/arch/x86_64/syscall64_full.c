@@ -2696,12 +2696,26 @@ static int64_t sys_tgkill(int tgid, int tid, int sig) {
     extern int user_process_kill(int pid);
     extern int user_process_get_current_pid(void);
     extern int process64_is_child(int pid, int parent);
+    extern int user_process_current_slot(void);
+    extern int uthread_tid_exists_in_owner(int owner, int tid);
     int self = user_process_get_current_pid();
-    (void)tid;(void)sig;
-    if (tgid <= 0) return -1;
-    if (tgid == self) return user_process_kill(tgid);
-    if (process64_is_child(tgid, self)) return user_process_kill(tgid);
-    return -1;
+    if (tgid <= 0 || tid <= 0 || sig < 0 || sig > 64) return -22; /* EINVAL */
+    if (tgid == self) {
+        int owner = user_process_current_slot();
+        /* Linux: sig==0 仅做存在性检查，不能杀进程。glibc 的 pthread_kill
+         * 和 Steam vprof 清理死线程都靠 tgkill(pid, tid, 0) 的返回值判断线程存活。 */
+        int exists = (tid == self) || uthread_tid_exists_in_owner(owner, tid);
+        if (!exists) return -3; /* ESRCH */
+        if (sig == 0) return 0;
+        /* 尚无逐线程信号投递：致命信号按进程终止，其余视为已接受。 */
+        if (sig == 9 || sig == 15) return user_process_kill(tgid);
+        return 0;
+    }
+    if (process64_is_child(tgid, self)) {
+        if (sig == 0) return 0;
+        return user_process_kill(tgid);
+    }
+    return -3; /* ESRCH */
 }
 
 /* kill(pid, sig) = tgkill(-1, pid, sig) */
