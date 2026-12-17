@@ -28,6 +28,20 @@ extern uint64_t pit64_get_ticks(void);
 extern void process64_yield(void);
 /* 管道当前可读字节数（syscall64_full.c 提供，锁内取 head/tail）。 */
 extern int syscall_pipe_bytes(int pipe_buf);
+extern void net64_poll(void);
+
+/* 等待一拍：普通进程让出调度；若当前是 boot/idle 上下文（pid 0 不进 ready
+ * 队列），调用 process64_yield 会一去不回，改为 sti;hlt;cli 等下一个 tick。 */
+static void net_wait_sched(void)
+{
+    extern int process64_current_is_idle(void);
+    if (process64_current_is_idle()) {
+        __asm__ volatile("sti; hlt; cli" ::: "memory");
+    } else {
+        __asm__ volatile("sti" ::: "memory");
+        process64_yield();
+    }
+}
 
 #define MAX_EPOLL_SETS    8
 #define MAX_EVENTS_PER    16
@@ -308,6 +322,9 @@ static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int 
     hepu_epoll_event_t local[MAX_EVENTS_PER];
 
     for (;;) {
+        /* 网卡 RX 环由本内核主动泵 net64_poll() 进协议栈；Steam 等
+         * 多线程程序走 epoll_wait 等网络数据时必须在这里收包。 */
+        { extern void net64_poll(void); for (int pi = 0; pi < 8; pi++) net64_poll(); }
         /* 锁内取一份条目快照，就绪判定在锁外做（避免跨子系统持锁）。 */
         epoll_entry_t snap[MAX_EVENTS_PER];
         int nent = 0;
@@ -461,6 +478,7 @@ typedef struct {
 
 int64_t poll64_impl(uint64_t fds_ptr, int nfds, int timeout_ms)
 {
+    extern void net64_poll(void);
     if (nfds < 0) return HEPU_EINVAL;
     if (nfds == 0) {
         if (timeout_ms == 0) return 0;
@@ -469,7 +487,7 @@ int64_t poll64_impl(uint64_t fds_ptr, int nfds, int timeout_ms)
         for (;;) {
             if (timeout_ms > 0 && pit64_get_ticks() >= dl) return 0;
             if (timeout_ms < 0) { /* infinite: 至少让一次 */ }
-            process64_yield();
+            net_wait_sched();
             if (timeout_ms < 0) return 0; /* nfds==0 无限等待无意义, 直接返回 */
         }
     }
@@ -487,6 +505,9 @@ int64_t poll64_impl(uint64_t fds_ptr, int nfds, int timeout_ms)
     __asm__ volatile("sti");
 
     for (;;) {
+        /* 网卡收包在本内核里靠泵 net64_poll() 进协议栈（e1000/rtl8139 环），
+         * poll 等 DNS/HTTP 响应时必须主动收包，否则永远看不到 POLLIN。 */
+        for (int pi = 0; pi < 8; pi++) net64_poll();
         int nready = 0;
         for (int i = 0; i < nfds; i++) {
             int fd = local[i].fd;
@@ -520,7 +541,7 @@ int64_t poll64_impl(uint64_t fds_ptr, int nfds, int timeout_ms)
         }
         if (timeout_ms == 0) return 0;
         if (!infinite && pit64_get_ticks() >= deadline) return 0;
-        process64_yield();
+        net_wait_sched();
     }
 }
 
@@ -546,6 +567,7 @@ static int64_t pselect_loop(int nfds, uint64_t readfds, int has_timeout, int64_t
     __asm__ volatile("sti");
 
     for (;;) {
+        for (int pi = 0; pi < 8; pi++) net64_poll();
         uint64_t ready = 0;
         int nready = 0;
         for (int fd = 0; fd < nfds; fd++) {
@@ -563,7 +585,7 @@ static int64_t pselect_loop(int nfds, uint64_t readfds, int has_timeout, int64_t
             copy_to_user((void *)readfds, &zero, 8);
             return 0;
         }
-        process64_yield();
+        net_wait_sched();
     }
 }
 

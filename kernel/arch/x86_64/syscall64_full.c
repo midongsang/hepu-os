@@ -875,6 +875,26 @@ static int64_t sys_read(int fd, char *buf, int count)
         fi.path[4]=='/' && fi.path[5]=='n' && fi.path[6]=='u' && fi.path[7]=='l' &&
         fi.path[8]=='l' && fi.path[9]==0) return 0;
 
+    /* /dev/urandom、/dev/random、/dev/srandom：内核 CSPRNG 填充（OpenSSL 初始化用） */
+    {
+        static const char *rngs[3] = { "/dev/urandom", "/dev/random", "/dev/srandom" };
+        int is_rng = 0;
+        for (int ri = 0; ri < 3 && !is_rng; ri++) {
+            const char *w = rngs[ri], *p2 = fi.path; int same = 1;
+            while (*w || *p2) { if (*w != *p2) { same = 0; break; } w++; p2++; }
+            if (same) is_rng = 1;
+        }
+        if (is_rng) {
+            extern int csprng_get_bytes(uint8_t *buffer, uint32_t n);
+            uint8_t kb[512];
+            int want = count > (int)sizeof(kb) ? (int)sizeof(kb) : count;
+            if (want <= 0) return 0;
+            if (csprng_get_bytes(kb, (uint32_t)want) != 0) return -1;
+            if (copy_to_user((void *)buf, kb, (size_t)want) != 0) return -1;
+            return want;
+        }
+    }
+
     /* M2-07 诊断：/dev/ttyS0、/dev/console 的写入直送 VGA+串口镜像。
      * Xorg 的 -logfile 需要可写字符设备，ext2 文件写不落盘，拿不到日志。 */
     {
@@ -1046,7 +1066,11 @@ int fs_fd_alloc(const char *kpath, int mode)
     uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
     int ti = fd_table_index();
     g_fd_lock_holder = ti;
-    for (int i = FS_FD_ALLOC_START; i < MAX_FILES; i++) {
+    int max_i = MAX_FILES;
+    { extern uint64_t user_process_nofile_cur(void);
+      uint64_t nl = user_process_nofile_cur();
+      if (nl < (uint64_t)max_i) max_i = (int)nl; }
+    for (int i = FS_FD_ALLOC_START; i < max_i; i++) {
         if (!sys_files_tbl[ti][i].used) {
             int desc = open_desc_alloc_locked();
             if (desc < 0) break;   /* desc 池满：明确失败，不伪造独立 offset */
@@ -2084,6 +2108,7 @@ static int64_t sys_sysinfo(uint64_t out) {
 /* V0.20.26: ioctl - 只实现有真实语义的两个请求，其余明确 ENOSYS。 */
 #define HEPU_TIOCGWINSZ 0x5413
 #define HEPU_FIONREAD   0x541B
+#define HEPU_FIONBIO    0x5421
 static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
     /* M2-04: /dev/input/* 的 EVIOCG*。SDL 1.2 靠 EVIOCGBIT 判断哪个
      * eventN 是鼠标、哪个是键盘，所以这几个必须真答。 */
@@ -2254,6 +2279,19 @@ static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
     }
     if (req == 0x4606 /* FBIOPAN_DISPLAY */)
         return 0;
+    if (req == HEPU_FIONBIO) {
+        /* Steam 的 socket 包装层创建 fd 后立即 ioctl(fd, FIONBIO, &one)；
+         * 以前返回 ENOSYS(38)，导致 CreateBoundSocket 直接放弃。 */
+        int nb = 0;
+        if (!arg || copy_from_user(&nb, (const void *)arg, sizeof(nb)) != 0)
+            return HEPU_EFAULT;
+        extern int socket64_is_socket(int fd);
+        if (socket64_is_socket(fd)) {
+            extern int socket64_set_nonblock(int fd, int nb);
+            return socket64_set_nonblock(fd, nb ? 1 : 0);
+        }
+        return 0;
+    }
     if (req == HEPU_TIOCGWINSZ) {
         /* 终端固定 80x24；像素宽高为 0（当前没有窗口系统反馈）。 */
         unsigned short ws[4] = { 24, 80, 0, 0 };
@@ -2267,9 +2305,15 @@ static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
             n = keyboard64_haschar() ? 1 : 0;
         } else {
             fs_fd_info_t fi;
-            if (fs_fd_snapshot(fd, &fi) != 0) return HEPU_EBADF;
-            if (!fi.is_pipe) return HEPU_EINVAL;  /* 普通文件字节数暂未暴露 */
-            n = syscall_pipe_bytes(fi.pipe_buf);
+            extern int socket64_is_socket(int fd);
+            extern int socket64_poll_events(int fd);
+            if (socket64_is_socket(fd)) {
+                n = (socket64_poll_events(fd) & 1) ? 1 : 0;
+            } else if (fs_fd_snapshot(fd, &fi) == 0 && fi.is_pipe) {
+                n = syscall_pipe_bytes(fi.pipe_buf);
+            } else {
+                return HEPU_EINVAL;
+            }
         }
         if (copy_to_user((void*)arg, &n, sizeof(n)) != 0) return HEPU_EFAULT;
         return 0;
@@ -2707,17 +2751,25 @@ static int64_t sys_prlimit64(int pid, int resource, const void *newlim, void *ol
         return HEPU_EPERM;  /* 没有跨进程改限的权限 */
     }
 
-    if (newlim) {
-        uint64_t pair[2];
-        if (copy_from_user(pair, newlim, sizeof(pair)) != 0) return HEPU_EFAULT;
-        return HEPU_EPERM;  /* 只读查询，不做假成功 */
-    }
-
     uint64_t cur = 0, max = 0;
     if (user_process_get_rlimit_current(resource, &cur, &max) != 0)
         return HEPU_EINVAL;
-    uint64_t pair[2] = { cur, max };
-    if (copy_to_user(oldlim, pair, sizeof(pair)) != 0) return HEPU_EFAULT;
+
+    if (newlim) {
+        uint64_t pair[2];
+        if (copy_from_user(pair, newlim, sizeof(pair)) != 0) return HEPU_EFAULT;
+        /* 目前只实现 RLIMIT_NOFILE 的可写语义：限制真实保存并在 fd 分配时
+         * 校验；其余资源保持只读，避免 setrlimit 成功但限制不生效。 */
+        if (resource != 7) return HEPU_EPERM;
+        extern int user_process_set_nofile_limit(uint64_t, uint64_t);
+        int sr = user_process_set_nofile_limit(pair[0], pair[1]);
+        if (sr != 0) return sr;
+    }
+
+    if (oldlim) {
+        uint64_t pair[2] = { cur, max };
+        if (copy_to_user(oldlim, pair, sizeof(pair)) != 0) return HEPU_EFAULT;
+    }
     return 0;
 }
 
@@ -2731,10 +2783,19 @@ static int64_t sys_prlimit64(int pid, int resource, const void *newlim, void *ol
  * sys_openat 忽略 dirfd；兼容层必须自己把 dirfd 路径拼回去。 */
 int sys_fd_path_copy(int fd, char *out, int cap) {
     /* AT_FDCWD(-100)：32 位程序用 fstatat/openat(AT_FDCWD, "相对名") 是常态
-     * （glibc 的 fopen/stat 全走这条）。本内核没有 per-process cwd，按根目录
-     * 处理即可 —— 之前直接 return -1，导致相对路径的 open/stat 一律 EFAULT，
-     * 表现为 "cant open .sopwithrc: Bad address"，game 读不到数据文件。 */
-    if (fd == -100) { if (cap < 2) return -1; out[0] = '/'; out[1] = 0; return 0; }
+     * （glibc 的 fopen/stat 全走这条）。返回当前进程槽位的真实 cwd。 */
+    if (fd == -100) {
+        if (cap < 2) return -1;
+        int ti = fd_table_index();
+        uint64_t cf = spinlock_lock_irqsave(&g_cwd_lock);
+        int i = 0;
+        while (g_cwd[ti][i] && i < cap - 1) { out[i] = g_cwd[ti][i]; i++; }
+        g_cwd[ti][255] = 0;
+        out[i] = 0;
+        spinlock_unlock_irqrestore(&g_cwd_lock, cf);
+        if (out[0] != '/') { out[0] = '/'; out[1] = 0; }
+        return 0;
+    }
     if (fd < 3 || fd >= MAX_FILES || !sys_files[fd].used || sys_files[fd].is_pipe)
         return -1;
     if (cap <= 0) return -1;
@@ -2808,6 +2869,26 @@ static int64_t sys_readlink(const char *path, uint64_t buf, int64_t bufsiz) {
             int n = (int)sizeof(ktgt) - 1;
             if (n > (int)bufsiz) n = (int)bufsiz;
             if (copy_to_user((void *)(uintptr_t)buf, ktgt, (unsigned long)n) != 0)
+                return HEPU_EFAULT;
+            return n;
+        }
+    }
+    /* /proc/self/exe：steamcmd 的 Plat_GetExecutablePath 靠 readlink 取回
+     * 自身绝对路径；没有它会在 main.cpp 断言退出。 */
+    {
+        static const char kexe[] = "/proc/self/exe";
+        int same = 1;
+        for (int k = 0; ; k++) {
+            if (kexe[k] != kpath[k]) { same = 0; break; }
+            if (!kexe[k]) break;
+        }
+        if (same) {
+            extern int user_process_current_exe(char *out, int cap);
+            char ep[160];
+            int n = user_process_current_exe(ep, sizeof(ep));
+            if (n <= 0) return HEPU_ENOENT;
+            if (n > (int)bufsiz) n = (int)bufsiz;
+            if (copy_to_user((void *)(uintptr_t)buf, ep, (unsigned long)n) != 0)
                 return HEPU_EFAULT;
             return n;
         }
@@ -3976,6 +4057,11 @@ static int64_t sys_sleep(uint64_t milliseconds)
     extern void mem_pressure_tick(void);
     extern void user_process_heartbeat(void);
     if (!milliseconds) return 0;
+    /* 同进程还有 clone 线程时不能在内核 hlt 里独占 CPU：时钟中断只会在
+     * 用户态触发 uthread 轮转，睡在 syscall 里会把兄弟线程饿死。这里直接
+     * 让出本次 sleep（用户态会重试），把时间片交回用户态轮转。 */
+    { extern int uthread_has_siblings(void);
+      if (uthread_has_siblings()) return 0; }
     uint64_t start = pit64_get_ms();
     uint64_t last_pressure = start;
     while ((pit64_get_ms() - start) < milliseconds) {
@@ -3983,9 +4069,19 @@ static int64_t sys_sleep(uint64_t milliseconds)
          * 就绪进程（M2-07：xtest64 在 usleep 期间若只 hlt 不让出，CPU0
          * 上后台 Xorg 永远得不到调度，connect 一直 ECONNREFUSED），再
          * hlt 等 tick，恢复关中断保持 syscall 上下文不变量。 */
-        asm volatile("sti" ::: "memory");
-        { extern int process64_schedule(void); process64_schedule(); }
-        asm volatile("sti; hlt; cli" ::: "memory");
+        /* 内核启动早期/自检里的用户程序跑在 idle 上下文（pid 0）上。
+         * 这时若调用 process64_schedule()，idle 不入就绪队列，切到 ksvc 后
+         * 后者 yield 时只会在队列空时返回原上下文，idle 的睡眠上下文永远
+         * 回不来（steamcmd 最后一段 clock_nanosleep 卡死即此）。idle 上下文
+         * 直接 hlt 等 tick 即可，其他 CPU 上的调度器照常工作。 */
+        { extern int process64_current_is_idle(void);
+          if (process64_current_is_idle()) {
+              asm volatile("sti; hlt; cli" ::: "memory");
+          } else {
+              asm volatile("sti" ::: "memory");
+              { extern int process64_schedule(void); process64_schedule(); }
+              asm volatile("sti; hlt; cli" ::: "memory");
+          } }
 
         /* 跨核 stop 的 kill_requested 只在用户态 IRQ 截获点检查；
          * 常驻 daemon 的 sleep 是 syscall 内核态，用户态 IRQ 可能一直
@@ -4181,7 +4277,10 @@ static int64_t sys_getcwd(char *buf, size_t size)
     }
     if (size < (size_t)n + 1) return HEPU_ERANGE;
     if (copy_to_user(buf, cwd, (size_t)n + 1) != 0) return HEPU_EFAULT;
-    return (int64_t)(uintptr_t)buf;
+    /* Linux getcwd(2) 返回写入的字节数（含结尾 NUL），不是 buf 指针。
+     * 32 位 glibc 的 getcwd(NULL,0) 把返回值当路径长度，返回指针会导致
+     * realloc((void*)buf 大小) → 巨量 realloc 失败并连带线程退出。 */
+    return (int64_t)n + 1;
 }
 
 /* 系统调用函数指针类型（统一6参数） */

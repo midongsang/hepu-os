@@ -76,7 +76,7 @@ typedef struct {
     uint16_t special;
 } e1000_desc_t;
 
-#define E1000_RING_SZ  8
+#define E1000_RING_SZ  128
 static e1000_desc_t e1000_tx_desc[E1000_RING_SZ] __attribute__((aligned(16)));
 static e1000_desc_t e1000_rx_desc[E1000_RING_SZ] __attribute__((aligned(16)));
 static uint8_t e1000_tx_data[E1000_RING_SZ][2048] __attribute__((aligned(16)));
@@ -280,12 +280,6 @@ int e1000_recv(uint8_t *data, uint32_t max_len)
 
     int i = e1000_rx_next;
     if (!(e1000_rx_desc[i].status & E1000_RXD_STAT_DD)) return -1;
-    vga_puts("[E1000] RX got frame len=");
-    vga_put_hex(e1000_rx_desc[i].length);
-    vga_puts(" hdr: ");
-    for (int hh = 0; hh < 8; hh++) { vga_put_hex((uint64_t)e1000_rx_data[i][hh]); vga_puts(" "); }
-    vga_puts("\n");
-
     uint32_t len = e1000_rx_desc[i].length;
     if (len > max_len) len = max_len;
     for (uint32_t k = 0; k < len; k++) data[k] = e1000_rx_data[i][k];
