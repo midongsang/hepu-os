@@ -30,13 +30,29 @@ extern const uint8_t font8x16[128][16];   /* 定义在 gfx64.c */
 static uint8_t *g_efb = 0;
 static int g_efb_w = 0, g_efb_h = 0, g_efb_pitch = 0, g_efb_bpp = 0;
 static int g_efb_enabled = 0;
+static int g_efb_mirror_line = 0;   /* 当前行是否允许画到早期 fb */
+static int g_efb_frozen = 0;        /* 文本区已满：停画 fb，绝不整屏搬像素 */
 
-/* 激活早期帧缓冲文本镜像（内核早期调用, fb 需已映射） */
+/* 激活早期帧缓冲文本镜像（内核早期调用, fb 需已映射）
+ * M2-10b: 早期 fb 镜像只画启动里程碑行，其余日志仍完整进串口（不占 VGA 文本区）。
+ * 旧实现把每一行都逐字符画到 LFB，并在 25 行满屏时逐字节 memcpy 整块 ~3MB
+ * 帧缓冲（QEMU TCG 一次滚屏约 28M cycles，整个启动可吃掉 >2G cycles）。
+ * 这里启屏时清空 VGA 文本缓冲并从左上角重新开始；只镜像白名单前缀行，
+ * 且文本区满后冻结 fb 绘制，不再做整屏像素拷贝。 */
 void early_fb_text_init(uint8_t *fb, int w, int h, int pitch, int bpp)
 {
     g_efb = fb; g_efb_w = w; g_efb_h = h;
     g_efb_pitch = pitch; g_efb_bpp = bpp;
     g_efb_enabled = (fb != 0 && w > 0 && h > 0);
+    g_efb_mirror_line = 0;
+    g_efb_frozen = 0;
+    if (g_efb_enabled) {
+        uint16_t *buf = (uint16_t *)VGA_BUFFER;
+        for (int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++)
+            buf[i] = (VGA_COLOR << 8) | ' ';
+        vga_x = 0;
+        vga_y = 0;
+    }
 }
 
 /* 关闭（图形桌面接管后） */
@@ -72,16 +88,30 @@ static void efb_draw_char(int ch, int col, int row)
     }
 }
 
-/* fb 文本滚动（16 行上移, 清末行） */
-static void efb_scroll(void)
+/* 早期 fb 只显示里程碑行；完整日志在串口。
+ * 允许：[BOOT]/[INIT] phase/[OK]/[WARN]/[ERROR]/[FATAL]/[PANIC] 前缀，
+ * 以及含 PANIC 的崩溃标题（例如 "*** HEPU PANIC ***"）。 */
+static int efb_line_allowed(const char *s)
 {
-    if (g_efb_h < 32) return;
-    for (int y = 0; y < g_efb_h - 16; y++) {
-        __builtin_memcpy(g_efb + y * g_efb_pitch, g_efb + (y + 16) * g_efb_pitch, g_efb_pitch);
+    if (!s) return 0;
+    static const char *const prefixes[] = {
+        "[BOOT] ", "[INIT] phase:", "[OK] ", "[WARN] ",
+        "[ERROR]", "[FATAL]", "[PANIC]"
+    };
+    for (unsigned k = 0; k < sizeof(prefixes) / sizeof(prefixes[0]); k++) {
+        const char *p = prefixes[k], *q = s;
+        while (*p && *q == *p) { p++; q++; }
+        if (!*p) return 1;
     }
-    for (int y = g_efb_h - 16; y < g_efb_h; y++) {
-        __builtin_memset(g_efb + y * g_efb_pitch, 0, g_efb_pitch);
+    for (int i = 0; i < 40 && s[i]; i++) {
+        if (s[i] == 'P') {
+            const char *t = "PANIC";
+            int k = 0;
+            while (t[k] && s[i + k] == t[k]) k++;
+            if (!t[k]) return 1;
+        }
     }
+    return 0;
 }
 
 void set_output_hook(void (*hook)(const char *s, int len)) {
@@ -187,11 +217,12 @@ void vga_putchar(char c)
             buf[i] = (VGA_COLOR << 8) | ' ';
         }
         vga_y = VGA_HEIGHT - 1;
-        if (g_efb_enabled) efb_scroll();
+        /* 文本区满后冻结早期 fb 镜像；VGA 文本缓冲继续滚动，串口日志不受影响 */
+        if (g_efb_enabled) g_efb_frozen = 1;
     }
 
-    /* 双路: 早期帧缓冲镜像（UEFI GOP 下可见） */
-    if (g_efb_enabled) {
+    /* 双路: 早期帧缓冲镜像（UEFI GOP 下可见，仅里程碑行） */
+    if (g_efb_enabled && !g_efb_frozen && g_efb_mirror_line) {
         if (c == '\n' || c == '\r' || c == '\t') {
             /* 光标已在文本模式维护, fb 镜像仅需重绘当前行区域 */
         } else {
@@ -232,6 +263,19 @@ void vga_puts_nolock(const char *str)
         return;
     }
 
+    if (g_efb_enabled) {
+        const char *p = str;
+        if (vga_x == 0) g_efb_mirror_line = efb_line_allowed(p);
+        while (*p) {
+            char c = *p++;
+            /* 不允许上屏的日志只走串口，不占 VGA 文本行/不推进光标，
+             * 否则几十行调试日志会把 80x25 文本区撑满并触发冻结。 */
+            if (g_efb_mirror_line) vga_putchar(c);
+            if (c == '\n')
+                g_efb_mirror_line = *p ? efb_line_allowed(p) : 0;
+        }
+        return;
+    }
     while (*str) {
         vga_putchar(*str++);
     }

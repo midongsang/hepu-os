@@ -459,7 +459,7 @@ sync
 
 1. **目的**：确认真机 UEFI 路径下内核能否拿到帧缓冲并出画面。
    - **操作**：UEFI 模式从 U 盘启动，观察屏幕是否出现桌面/启动日志。
-   - **预期屏幕现象**：深蓝底桌面或启动日志文本可见，分辨率与引导器所选 GOP 一致。
+   - **预期屏幕现象**：深蓝底桌面，或桌面接管前左上角可见启动里程碑文本（`[BOOT]`/`[INIT] phase:`/`[OK]` 等；2026-12-17 起早期 fb 只镜像里程碑行，其余日志在串口），分辨率与引导器所选 GOP 一致。
    - **预期串口输出（源码真实字符串）**：`[GFX64] early fb text mirror active: `（`gfx64.c:777`）、`[GFX64] Mode set: `（`gfx64.c:248`）；拿不到信息时 `[GFX64] No VBE info from bootloader`（`gfx64.c:796`）、`[GFX64] early fb: no info`（`gfx64.c:761`）。
    - **通过判据**：串口出现 Mode set 行且宽高/bpp/pitch 与真机屏幕一致，画面颜色与形状正常。
    - **失败判据**：黑屏，串口停在 `[GFX64] No VBE info from bootloader`，或 early fb 未激活。
