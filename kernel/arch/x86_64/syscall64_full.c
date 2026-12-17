@@ -1438,9 +1438,9 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
                  * 顶层用户进程（/sdlinput_cmd 启动的 dash）丢掉，父进程永远
                  * 醒不来。子进程退出时由 fork_exit_to_scheduler 的 wait 槽
                  * 唤醒返回。 */
-                extern int process64_up_wait_switch(int child_pid);
+                extern int process64_up_wait_switch_any(int child_pid, int parent_key);
                 if (wpid > 0) {
-                    if (process64_up_wait_switch(wpid) == 0) continue;
+                    if (process64_up_wait_switch_any(wpid, self_key) == 0) continue;
                     if (smp_get_cpu_count() > 1 && !migrated) {
                         extern uint32_t smp_get_current_cpu(void);
                         extern int process64_migrate_same_core_child(int pid, uint32_t cur_cpu);
@@ -3230,6 +3230,40 @@ uint64_t g_fork_parent_retval = 0;
 /* V0.33.10: 父进程GPR快照 (独立于内核栈, 被子进程syscall覆盖) */
 uint64_t g_fork_parent_gprs[15];
 
+/* 把当前执行流按 fork 子进程结束：置 ZOMBIE、销毁子地址空间并切回父进程
+ * waitpid 的上下文。正常 fork 子进程 exit(2) 和 exec 目标异常终止后
+ * sys_execve 的返回路径都走这里。返回 0 表示当前不是 fork 子进程。 */
+static int sys_fork_child_exit_now(int code)
+{
+    extern int process64_current_index(void);
+    int _fci = process64_current_index();
+    fork_snap_t *_fsn = (_fci >= 0 && _fci < FORK_SNAP_SLOTS)
+                        ? &g_fork_snaps[_fci] : (fork_snap_t *)0;
+    /* 只有真正的 fork 子进程才走这条路径：它占用一个 >0 的调度槽。
+     * 用户 shell 等 owner 进程可能落在 idle 槽（idx=0），不能因为
+     * g_fork_snaps[0] 有旧快照就被误判成 fork 子进程。 */
+    if (!(_fci > 0 && _fsn && _fsn->child_pml4 && _fsn->parent_kstack))
+        return 0;
+    vga_puts("\n[SYSCALL64] fork-child exit pidx=");
+    print_syscall_number((int64_t)_fci);
+    vga_puts(" code=");
+    print_syscall_number((int64_t)code);
+    vga_puts(" curidx=");
+    print_syscall_number((int64_t)process64_current_index());
+    { extern uint64_t syscall64_pcpu_ret_rip(void);
+      vga_puts(" retrip="); print_syscall_number((int64_t)syscall64_pcpu_ret_rip()); }
+    vga_puts("\n");
+    extern int process64_set_zombie_current(int code);
+    extern void process64_fork_exit_to_scheduler(uint64_t child_pml4);
+    process64_set_zombie_current(code);
+    uint64_t child_pml4 = _fsn->child_pml4;
+    _fsn->child_pml4 = 0;
+    user_process_cred_fork_leave(_fci);
+    process64_fork_exit_to_scheduler(child_pml4);
+    while (1) { __asm__ volatile("hlt"); }
+    return 1;
+}
+
 /* sys_exit */
 static void sys_exit(int code)
 {
@@ -3237,34 +3271,7 @@ static void sys_exit(int code)
      * 因此绝对不能走下面的 owner/uthread 清理或 user_exit_to_kernel：
      * 那会释放父进程的槽、把全局用户状态清掉。子进程只置 ZOMBIE、销毁
      * 自己的用户地址空间，然后让调度器把当前核切走。 */
-    {
-        extern int process64_current_index(void);
-        int _fci = process64_current_index();
-        fork_snap_t *_fsn = (_fci >= 0 && _fci < FORK_SNAP_SLOTS)
-                            ? &g_fork_snaps[_fci] : (fork_snap_t *)0;
-        /* 只有真正的 fork 子进程才走这条路径：它占用一个 >0 的调度槽。
-         * 用户 shell 等 owner 进程可能落在 idle 槽（idx=0），不能因为
-         * g_fork_snaps[0] 有旧快照就被误判成 fork 子进程。 */
-        if (_fci > 0 && _fsn && _fsn->child_pml4 && _fsn->parent_kstack) {
-            vga_puts("\n[SYSCALL64] fork-child exit pidx=");
-            print_syscall_number((int64_t)_fci);
-            vga_puts(" code=");
-            print_syscall_number((int64_t)code);
-            vga_puts(" curidx=");
-            print_syscall_number((int64_t)process64_current_index());
-            { extern uint64_t syscall64_pcpu_ret_rip(void);
-              vga_puts(" retrip="); print_syscall_number((int64_t)syscall64_pcpu_ret_rip()); }
-            vga_puts("\n");
-            extern int process64_set_zombie_current(int code);
-            extern void process64_fork_exit_to_scheduler(uint64_t child_pml4);
-            process64_set_zombie_current(code);
-            uint64_t child_pml4 = _fsn->child_pml4;
-            _fsn->child_pml4 = 0;
-            user_process_cred_fork_leave(_fci);
-            process64_fork_exit_to_scheduler(child_pml4);
-            while (1) { __asm__ volatile("hlt"); }
-        }
-    }
+    if (sys_fork_child_exit_now(code)) { while (1) { __asm__ volatile("hlt"); } }
 
     /* pthread 线程退出：Linux 里 clone 线程和主线程共用 exit(2)，
      * 但内核只结束这条执行流。识别出 clone 线程后切到同进程的兄弟线程，
@@ -3926,8 +3933,17 @@ static int64_t sys_execve_common(const char *path, int is32, char *const argv[],
     __asm__ volatile("wrmsr" : : "c"(0xC0000100),
         "a"((uint32_t)saved_fsbase), "d"((uint32_t)(saved_fsbase >> 32)));
     {
-        extern void user_process_exec_slot_restore(int old_slot, int pidx);
-        user_process_exec_slot_restore(old_slot, old_pidx);
+        extern int user_process_exec_slot_restore(int old_slot, int pidx);
+        int restored = user_process_exec_slot_restore(old_slot, old_pidx);
+        if (!restored) {
+            /* fork 子进程 exec 的目标异常终止（如用户态 #DE）时，
+             * user_return_cleanup 已释放目标槽，fork_child 身份槽也在
+             * exec 切换时作废；此时不能回到 fork 子进程的 dash 错误路径
+             * （当前槽无效 → Linux 兼容翻译丢失 → hlt #GP）。按 fork 子进程
+             * 结束处理，让父 waitpid 拿到非零退出码并继续。 */
+            vga_puts("[EXECVE] caller slot released (exec target aborted), finishing fork child\n");
+            if (sys_fork_child_exit_now(136)) { while (1) { __asm__ volatile("hlt"); } }
+        }
     }
     user_process_restore_return_ctx(saved_rsp, saved_cr3, saved_mode);
     /* 新用户进程的 syscall 会把本核的“用户栈”槽改写成它自己的栈；

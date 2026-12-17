@@ -1,0 +1,48 @@
+### serial_gate10c_4x.txt
+[GLX] 60 frames in 9835 ms -> 6.1 fps
+[GLX] done
+[GEARS] done
+[GLX-GATE] iter 1 glxprobe_rc=0 glxgears_rc=0
+[GLX] 60 frames in 10462 ms -> 5.7 fps
+[GLX] done
+[GEARS] done
+[GLX-GATE] iter 2 glxprobe_rc=0 glxgears_rc=0
+[GLX] 60 frames in 10073 ms -> 6.0 fps
+[GLX] done
+[GEARS] done
+[GLX-GATE] iter 3 glxprobe_rc=0 glxgears_rc=0
+[GLX] 60 frames in 9982 ms -> 6.0 fps
+[GLX] done
+[GEARS] done
+[GLX-GATE] iter 4 glxprobe_rc=0 glxgears_rc=0
+[GLX] 60 frames in 10289 ms -> 5.8 fps
+[GLX] done
+
+### serial_gate10d_6x.txt
+[GLX] 60 frames in 9757 ms -> 6.1 fps
+[GLX] done
+[GEARS] done
+[GLX-GATE] iter 1 glxprobe_rc=0 glxgears_rc=0
+[GLX] 60 frames in 10245 ms -> 5.9 fps
+[GLX] done
+[GEARS] done
+[GLX-GATE] iter 2 glxprobe_rc=0 glxgears_rc=0
+[GLX] 60 frames in 10025 ms -> 6.0 fps
+[GLX] done
+[GEARS] done
+[GLX-GATE] iter 3 glxprobe_rc=0 glxgears_rc=0
+[GLX] 60 frames in 9865 ms -> 6.1 fps
+[GLX] done
+[GEARS] done
+[GLX-GATE] iter 4 glxprobe_rc=0 glxgears_rc=0
+[GLX] 60 frames in 9543 ms -> 6.3 fps
+[GLX] done
+[GEARS] done
+[GLX-GATE] iter 5 glxprobe_rc=0 glxgears_rc=0
+[GLX] 60 frames in 10003 ms -> 6.0 fps
+[GLX] done
+[GEARS] done
+[GLX-GATE] iter 6 glxprobe_rc=0 glxgears_rc=0
+[GLX] 60 frames in 9393 ms -> 6.4 fps
+[GLX] done
+

@@ -253,6 +253,10 @@ static int g_up_wait_owner_cpu[UP_WAIT_MAX] = {-1,-1,-1,-1};
 static int g_up_wait_child_pid[UP_WAIT_MAX] = {-1,-1,-1,-1};
 static int g_up_wait_parent_idx[UP_WAIT_MAX];
 static int g_up_wait_parent_pid[UP_WAIT_MAX];
+/* waitpid(-1) 等待的是“任意一个孩子”：记录父进程的 user PID，
+ * 任意 parent_pid 匹配的子进程退出都应切回父进程，而不是只等
+ * 第一个被切进去的 spin_child。0 表示精确等待 child_pid。 */
+static int g_up_wait_any_parent_key[UP_WAIT_MAX];
 static uint8_t g_up_wait_stack[UP_WAIT_MAX][65536] __attribute__((aligned(16)));
 
 static void proc_memset(void *dst, uint8_t val, int n) {
@@ -1316,8 +1320,12 @@ void process64_fork_exit_to_scheduler(uint64_t child_pml4)
         idx >= 0 && idx < MAX_PROCESSES) {
         int t = g_up_wait_depth - 1;
         uint32_t curcpu = smp_get_current_cpu();
+        int wait_match = (processes[idx].pid == g_up_wait_child_pid[t]);
+        if (!wait_match && g_up_wait_any_parent_key[t] > 0 &&
+            processes[idx].parent_pid == g_up_wait_any_parent_key[t])
+            wait_match = 1;
         if ((g_up_wait_owner_cpu[t] < 0 || g_up_wait_owner_cpu[t] == (int)curcpu) &&
-            processes[idx].pid == g_up_wait_child_pid[t]) {
+            wait_match) {
             process_t *old = &processes[idx];
             if (g_up_wait_parent_kstack[t]) {
                 __asm__ volatile("movq %0, %%gs:0x00" :: "r"(g_up_wait_parent_kstack[t]) : "memory");
@@ -1451,7 +1459,7 @@ int process64_wakeup(int pid)
 /* UP waitpid：父进程直接切到 fork 子进程，子进程退出时切回保存的
  * g_up_wait_ctx。父进程不是 process64 调度槽（跑在 idle 上下文），
  * 不能用 ready queue/wakeup 的常规路径。 */
-int process64_up_wait_switch(int child_pid)
+static int process64_up_wait_switch_ex(int child_pid, int any_parent_key)
 {
     extern uint32_t smp_get_cpu_count(void);
     extern uint32_t smp_get_current_cpu(void);
@@ -1505,6 +1513,7 @@ int process64_up_wait_switch(int child_pid)
 
     g_up_wait_owner_cpu[slot] = (smp_get_cpu_count() > 1) ? (int)cpu : -1;
     g_up_wait_child_pid[slot] = child_pid;
+    g_up_wait_any_parent_key[slot] = any_parent_key;
     g_up_wait_depth = slot + 1;
     {
         uint64_t child_top = (uint64_t)child->stack + child->stack_size;
@@ -1526,6 +1535,7 @@ int process64_up_wait_switch(int child_pid)
     }
     g_up_wait_owner_cpu[slot] = -1;
     g_up_wait_child_pid[slot] = -1;
+    g_up_wait_any_parent_key[slot] = 0;
     if (g_up_wait_parent_idx[slot] >= 0) {
         per_cpu_current_idx[cpu] = g_up_wait_parent_idx[slot];
         per_cpu_current_pid[cpu] = g_up_wait_parent_pid[slot];
@@ -1534,6 +1544,16 @@ int process64_up_wait_switch(int child_pid)
     }
     g_up_wait_depth = slot;
     return 0;
+}
+
+int process64_up_wait_switch(int child_pid)
+{
+    return process64_up_wait_switch_ex(child_pid, 0);
+}
+
+int process64_up_wait_switch_any(int child_pid, int parent_key)
+{
+    return process64_up_wait_switch_ex(child_pid, parent_key > 0 ? parent_key : 0);
 }
 
 /* 顶层用户进程（/sdlinput_cmd 启动、没有 process64 槽、current_idx==0）

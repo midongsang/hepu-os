@@ -504,7 +504,7 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
 
 ## 2026-12-16 新增（M2-08 收口后遗留）
 
-### OPEN-M2-08-01（新）：`glxprobe` 退出时用户态 vector=0，随后 Xorg 退出触发 PANIC-0D
+### OPEN-M2-08-01（已关闭 2026-12-17）：`glxprobe` 退出时用户态 vector=0，随后 Xorg 退出触发 PANIC-0D
 
 - 现象：`glxprobe` 完成 60 帧 `glXSwapBuffers` 后，进程退出路径仍出现用户态
   `vector=0`（`rip=0x6425D76D`）；Xorg 随后退出时内核打印 `PANIC-0D`（#GP）。
@@ -513,3 +513,23 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
 - 证据：`docs/status/evidence-m2-08-glx/serial_glxgears_x205.txt` 尾部及
   x188/x189 `glxprobe` 日志；待专项复现确认是 GLX 资源清理、用户栈返回还是
   uthread 退出上下文问题。
+- 结论与修复：首因是 Mesa 10.3.2 llvmpipe `LP_NUM_THREADS=0` 的 barrier count=0 除零
+  （第三方库 bug，宿主可复现）；内核放大链为 exec 目标异常退出后调用者槽恢复失败 +
+  `lib64.c` 诊断页表空指针二次 #GP → PANIC-0D，另有 exec 目标槽资源泄漏与 waitpid(-1)
+  只等首个子进程。内核链路已修（见 `docs/status/evidence-p0-2-glx-exit/README.md`），
+  QEMU 两轮共 10/10 轮 glxprobe+glxgears rc=0、无 vector=0/EXCEPTION/PANIC。
+- 边界：探针以 LP=0 + cleanup1-3 后 `_exit(0)` 规避 Mesa `XCloseDisplay` bug；带 worker
+  线程的 LP=1 清理竞态另见 OPEN-M2-08-03。
+
+
+## 2026-12-17 新增（P0-2 边界）
+
+### OPEN-M2-08-03（新）：llvmpipe worker 线程清理竞态（LP_NUM_THREADS=1 偶发 #PF）
+
+- 现象：gate10b 第 2 轮 glxprobe 完成 60 帧后的清理阶段出现一次用户态
+  `vector=0xE error=0x14 rip=0x65DC03B3`（位于 `swrast_dri.so`，运行在 0x7292xxxx 的
+  worker 线程栈）；内核查到该页 PTE 为 0（`CR2=0x65DC03B3`, `PTe=0x0`）。
+- 当前行为：内核异常路径正确终止该子进程（父 shell 收到 136 并继续跑下一轮 glxgears），
+  无 vector=0、无 PANIC；属于用户态库/线程清理竞态，不影响 LP=0 探针门禁。
+- 待办：A5 真实游戏（xash3d）若使用多线程 llvmpipe，退出路径需复核；可在 rootfs 侧
+  固定 `LP_NUM_THREADS=0` 并避开 `XCloseDisplay`，或后续升级/修补 Mesa。

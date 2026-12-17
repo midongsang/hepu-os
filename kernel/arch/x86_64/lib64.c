@@ -766,9 +766,9 @@ static void irq_handler_64_body(uint64_t *stack_frame)
                 for (int i = 0; i < 8; i++) {
                     uint64_t va = rsp0 + (uint64_t)i * 4;
                     uint64_t pe = 0; int ok = 0;
-                    uint64_t *t = (uint64_t *)(uintptr_t)(pml4 & 0x000FFFFFFFFFF000ULL);
+                    uint64_t *t = pml4 ? (uint64_t *)(uintptr_t)(pml4 & 0x000FFFFFFFFFF000ULL) : (uint64_t *)0;
                     int lv;
-                    for (lv = 0; lv < 4; lv++) {
+                    for (lv = 0; t && lv < 4; lv++) {
                         pe = t[(va >> (39 - 9 * lv)) & 0x1FF];
                         if (!(pe & 1)) break;
                         if (lv >= 1 && (pe & 0x80)) { pe &= 0x000FFFFFFFE00000ULL;
@@ -777,7 +777,7 @@ static void irq_handler_64_body(uint64_t *stack_frame)
                         t = (uint64_t *)(uintptr_t)(pe & 0x000FFFFFFFFFF000ULL);
                     }
                     vga_puts(" ");
-                    if (!ok) { vga_puts("????"); continue; }
+                    if (!ok || !pe) { vga_puts("????"); continue; }
                     vga_put_hex(*(uint32_t *)(uintptr_t)pe);
                 }
                 vga_puts("\n  fault-bytes:");
@@ -785,8 +785,8 @@ static void irq_handler_64_body(uint64_t *stack_frame)
                 for (int i = -2; i < 3; i++) {
                     uint64_t va = rip0 + (uint64_t)(i * 8);
                     uint64_t pe = 0; int ok = 0;
-                    uint64_t *t = (uint64_t *)(uintptr_t)(pml4 & 0x000FFFFFFFFFF000ULL);
-                    for (int lv = 0; lv < 4; lv++) {
+                    uint64_t *t = pml4 ? (uint64_t *)(uintptr_t)(pml4 & 0x000FFFFFFFFFF000ULL) : (uint64_t *)0;
+                    for (int lv = 0; t && lv < 4; lv++) {
                         pe = t[(va >> (39 - 9 * lv)) & 0x1FF];
                         if (!(pe & 1)) break;
                         if (lv >= 1 && (pe & 0x80)) { pe &= 0x000FFFFFFFE00000ULL; ok = 1; break; }
@@ -794,7 +794,7 @@ static void irq_handler_64_body(uint64_t *stack_frame)
                         t = (uint64_t *)(uintptr_t)(pe & 0x000FFFFFFFFFF000ULL);
                     }
                     vga_puts(" ");
-                    if (!ok) { vga_puts("????????"); continue; }
+                    if (!ok || !pe) { vga_puts("????????"); continue; }
                     vga_put_hex(*(uint32_t *)(uintptr_t)pe);
                 }
                 vga_puts("\n");
