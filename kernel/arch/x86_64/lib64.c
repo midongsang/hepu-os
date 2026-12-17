@@ -136,8 +136,8 @@ static int console_line_allowed(const char *s)
     static const char *const prefixes[] = {
         "[BOOT] ", "[INIT] phase:", "[OK] ", "[WARN] ",
         "[ERROR]", "[FATAL]", "[PANIC]",
-        /* 回归/验收脚本依赖的关键标记 */
-        "[CONFORM64]", "[PROTECT]", "[GFX64]", "[SELFTEST]"
+        /* 回归/验收脚本依赖的关键标记（[APIC] timer calibrated 为真机硬判据） */
+        "[CONFORM64]", "[PROTECT]", "[GFX64]", "[SELFTEST]", "[APIC]"
     };
     for (unsigned k = 0; k < sizeof(prefixes) / sizeof(prefixes[0]); k++) {
         const char *p = prefixes[k], *q = s;

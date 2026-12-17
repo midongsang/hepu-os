@@ -933,6 +933,8 @@ static int ext2_64_bmap(ext2_inode_t *inode, uint32_t idx, uint32_t *out)
 int ext2_64_read_contig(const char *path, uint32_t offset, uint32_t size, uint8_t *buffer)
 {
     if (!ext2_mounted || !buffer || size == 0) return -1;
+    /* 仅支持块对齐偏移（现有调用方均为 offset=0）；其余交回慢路径。 */
+    if (offset % ext2_block_size) return -1;
     const char *rpath = ext2_64_resolve_path(path);
     uint32_t ino;
     if (ext2_lookup(rpath, &ino) != 0) return -1;
@@ -942,25 +944,40 @@ int ext2_64_read_contig(const char *path, uint32_t offset, uint32_t size, uint8_
     uint32_t avail = inode.i_size - offset;
     if (size > avail) size = avail;
 
-    uint32_t start_block = offset / ext2_block_size;
-    uint32_t end_block = (offset + size + ext2_block_size - 1) / ext2_block_size;
-    uint32_t first = 0, prev = 0;
-    for (uint32_t b = start_block; b < end_block; b++) {
-        uint32_t cur = 0;
-        if (ext2_64_bmap(&inode, b, &cur) != 0) return -1;
-        if (!cur) return -1;                 /* 空洞：交回慢路径 */
-        if (b == start_block) first = cur;
-        else if (cur != prev + 1) return -1; /* 不连续 */
-        prev = cur;
-    }
-
-    uint32_t lba = first * (ext2_block_size / 512) + (offset % ext2_block_size) / 512;
-    uint32_t sectors = (size + (offset % 512) + 511) / 512;
+    /* M2-10d: 逐段合并连续数据块批量读。ext2 每 12 个直接块会插一个间接块，
+     * 因此小文件也常被拆成两段连续区；此前要求整个文件单段连续，导致字体
+     * 读取总是回退到逐块 PIO。所有块必须非空洞，否则交回慢路径。 */
+    uint32_t remaining = size;
+    uint32_t file_off = offset;
     uint8_t *p = buffer;
-    while (sectors) {
-        uint8_t n = sectors > 255 ? 255 : (uint8_t)sectors;
-        if (storage_hal_raw_read(lba, n, p) != 0) return -1;
-        p += n * 512; lba += n; sectors -= n;
+    uint32_t block_sectors = ext2_block_size / 512;
+    while (remaining) {
+        uint32_t sb = file_off / ext2_block_size;
+        uint32_t first = 0;
+        if (ext2_64_bmap(&inode, sb, &first) != 0 || !first) return -1;
+        uint32_t max_blocks = (remaining + ext2_block_size - 1) / ext2_block_size;
+        uint32_t run_blocks = 1;
+        uint32_t prev = first;
+        while (run_blocks < max_blocks) {
+            uint32_t cur = 0;
+            if (ext2_64_bmap(&inode, sb + run_blocks, &cur) != 0 ||
+                !cur || cur != prev + 1) break;
+            prev = cur;
+            run_blocks++;
+        }
+        uint32_t run_bytes = run_blocks * ext2_block_size;
+        if (run_bytes > remaining) run_bytes = remaining;
+        uint32_t lba = first * block_sectors + ext2_partition_offset;
+        uint32_t sectors = (run_bytes + 511) / 512;
+        while (sectors) {
+            uint8_t n = (uint8_t)(sectors > 255 ? 255 : sectors);
+            if (storage_hal_raw_read(lba, n, p) != 0) return -1;
+            p += (uint32_t)n * 512;
+            lba += n;
+            sectors -= n;
+        }
+        file_off += run_bytes;
+        remaining -= run_bytes;
     }
     return (int)size;
 }
