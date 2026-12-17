@@ -530,12 +530,22 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
 
 ## 2026-12-17 新增（P0-2 边界）
 
-### OPEN-M2-08-03（新）：llvmpipe worker 线程清理竞态（LP_NUM_THREADS=1 偶发 #PF）
+### OPEN-M2-08-03（已关闭 2026-12-17）：llvmpipe worker 线程清理竞态（LP_NUM_THREADS=1 偶发 #PF）
 
 - 现象：gate10b 第 2 轮 glxprobe 完成 60 帧后的清理阶段出现一次用户态
   `vector=0xE error=0x14 rip=0x65DC03B3`（位于 `swrast_dri.so`，运行在 0x7292xxxx 的
   worker 线程栈）；内核查到该页 PTE 为 0（`CR2=0x65DC03B3`, `PTe=0x0`）。
-- 当前行为：内核异常路径正确终止该子进程（父 shell 收到 136 并继续跑下一轮 glxgears），
-  无 vector=0、无 PANIC；属于用户态库/线程清理竞态，不影响 LP=0 探针门禁。
-- 待办：A5 真实游戏（xash3d）若使用多线程 llvmpipe，退出路径需复核；可在 rootfs 侧
-  固定 `LP_NUM_THREADS=0` 并避开 `XCloseDisplay`，或后续升级/修补 Mesa。
+- 根因：worker 线程的保存 RIP 所在代码页被 `dlclose/munmap` 回收后，定时器轮转
+  仍把该线程上下文恢复到用户态执行。
+- 修复（P0-4，2026-12-17）：`kernel/arch/x86_64/uthread64.c` 新增
+  `ut_rip_mapped()`（`user_process_current_pml4` + `vmm64_page_present`）；
+  `uthread_timer_tick()` 与 `uthread_apply_redirect()` 在恢复/切换线程前校验
+  保存 RIP 页是否仍映射，失效则摘除线程槽（`[UTHREAD] drop unmapped ...`），
+  不再恢复已解除映射的 RIP。
+- 验收：真实 QEMU，Xorg + `LP_NUM_THREADS=1 /bin/glxprobe_lp1` 4/4 轮 rc=0，
+  `[LP1-GATE] 4x done`；无 `terminated by exception`、无 PANIC、无
+  `vector=0xE error=0x14`；证据 `docs/status/evidence-p04-uthread-unmapped/`。
+- 边界：原 #PF 偶发，4 连未触发；本修复是机制层防护（失效 RIP 永不恢复）。
+  曾尝试 FUTEX_WAIT 真阻塞方案，在 SMP2 Xorg 出现动态链接器崩溃，已回退未提交。
+  `LP_NUM_THREADS=1` + `XCloseDisplay` 仍会触发 Mesa 10.3.2 barrier 除零（已知边界，
+  探针用 `_exit(0)` 跳过）。
