@@ -11,6 +11,7 @@
  *   hepu.dev=1       开发者模式
  *   hepu.lock=0      关闭开机锁屏(默认开启)
  *   hepu.desk=udesk  选择 ring3 用户态桌面(默认 hpdesk 完整桌面)
+ *   hepu.verbose=1   启动/系统日志全量（默认只保留 [BOOT]/错误等关键行）
  * ========================================================================== */
 
 #include <stdint.h>
@@ -57,6 +58,7 @@ static int s_lock_disabled = 0;
 static char s_desk[16] = {0};
 static int s_svcprobe = 0;
 static int s_nosmp = 0;
+static int s_verbose = 0;
 static const char *s_cmdline = 0;
 
 /* desktop64.c 中定义的全局文本模式标志 */
@@ -73,36 +75,52 @@ void bootopts64_init(uint32_t magic, uint64_t mb_info_addr)
 {
     (void)magic;
     const mb_info64_t *mb = (const mb_info64_t *)(uintptr_t)mb_info_addr;
-    if (!mb_info_addr) return;
-    if (!(mb->flags & (1u << 2))) return;   /* bit2 = cmdline 有效 */
-
-    const char *cmdline = (const char *)(uintptr_t)mb->cmdline;
-    if (!cmdline || !cmdline[0]) return;
-    s_cmdline = cmdline;
-
-    if (has_param(cmdline, "hepu.graphics=0") ||
-        has_param(cmdline, "hepu.nographics=1")) {
-        s_nographics = 1;
-        s_nographics_forced = 1;
-        hepu_nographics = 1;
+    const char *cmdline = 0;
+    if (mb_info_addr && (mb->flags & (1u << 2))) {   /* bit2 = cmdline 有效 */
+        cmdline = (const char *)(uintptr_t)mb->cmdline;
     }
-    if (has_param(cmdline, "hepu.dev=1")) s_dev = 1;
-    if (has_param(cmdline, "hepu.lock=0")) s_lock_disabled = 1;
-    {
-        const char *p = strstr(cmdline, "hepu.desk=");
-        if (p) {
-            p += 10;
-            unsigned i = 0;
-            while (p[i] && p[i] != ' ' && p[i] != '\t' &&
-                   i < sizeof(s_desk) - 1) {
-                s_desk[i] = p[i];
-                i++;
-            }
-            s_desk[i] = 0;
+    if (cmdline && cmdline[0]) {
+        s_cmdline = cmdline;
+        if (has_param(cmdline, "hepu.graphics=0") ||
+            has_param(cmdline, "hepu.nographics=1")) {
+            s_nographics = 1;
+            s_nographics_forced = 1;
+            hepu_nographics = 1;
         }
+        if (has_param(cmdline, "hepu.dev=1")) s_dev = 1;
+        if (has_param(cmdline, "hepu.lock=0")) s_lock_disabled = 1;
+        if (has_param(cmdline, "hepu.verbose=1")) s_verbose = 1;
+        {
+            const char *p = strstr(cmdline, "hepu.desk=");
+            if (p) {
+                p += 10;
+                unsigned i = 0;
+                while (p[i] && p[i] != ' ' && p[i] != '\t' &&
+                       i < sizeof(s_desk) - 1) {
+                    s_desk[i] = p[i];
+                    i++;
+                }
+                s_desk[i] = 0;
+            }
+        }
+        if (has_param(cmdline, "hepu.svcprobe=1")) s_svcprobe = 1;
+        if (has_param(cmdline, "hepu.nosmp=1")) s_nosmp = 1;
     }
-    if (has_param(cmdline, "hepu.svcprobe=1")) s_svcprobe = 1;
-    if (has_param(cmdline, "hepu.nosmp=1")) s_nosmp = 1;
+
+    /* 默认安静启动；hepu.verbose=1 或测试构建(-DHEPU_*_SELFTEST)保留全量日志。
+     * 注意 cmdline 为空时也必须设置，否则正常启动会漏设 quiet。 */
+    int verbose = s_verbose;
+#if defined(HEPU_S4_SELFTEST) && HEPU_S4_SELFTEST
+    verbose = 1;
+#endif
+#if defined(HEPU_BOOT_SELFTEST) && HEPU_BOOT_SELFTEST
+    verbose = 1;
+#endif
+#if defined(HEPU_TLS_E2E_SELFTEST) && HEPU_TLS_E2E_SELFTEST
+    verbose = 1;
+#endif
+    extern void console_set_boot_verbose(int verbose);
+    console_set_boot_verbose(verbose);
 
     /* 保护模式标记: 只在 graphics=0 时输出, 正常模式不新增任何日志 */
     if (s_nographics) {
@@ -149,4 +167,9 @@ int bootopts_nosmp(void)
 const char *bootopts_desk(void)
 {
     return s_desk;
+}
+
+int bootopts_verbose(void)
+{
+    return s_verbose;
 }

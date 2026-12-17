@@ -38,4 +38,7 @@ int bootopts_nosmp(void);
 /* "hepu.desk=<name>" 的桌面后端名；未指定返回空串(默认 hpdesk) */
 const char *bootopts_desk(void);
 
+/* 1=hepu.verbose=1：启动/系统日志全量（默认安静，只保留 [BOOT]/错误等关键行） */
+int bootopts_verbose(void);
+
 #endif /* HEPU_BOOTOPTS64_H */

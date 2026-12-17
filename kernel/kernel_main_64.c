@@ -894,8 +894,10 @@ void x86_64_kernel_main(void)
 
 
 
+#if defined(HEPU_S4_SELFTEST) && HEPU_S4_SELFTEST
     /* P4/S4: 64 位文件系统一致性自检（非根目录 getdents / 写回读）。
-     * 失败只打印 FAIL，不阻断启动；回归脚本以串口断言判定。 */
+     * 失败只打印 FAIL，不阻断启动；回归脚本以串口断言判定。
+     * M2-10c: 仅 S4_SELFTEST=1 回归构建运行，正常启动不跑（省 ~150M cycles）。 */
     {
         extern int fs_s4_selftest(void);
         int s4rc = fs_s4_selftest();
@@ -903,6 +905,7 @@ void x86_64_kernel_main(void)
         vga_put_hex((uint64_t)(s4rc == 0 ? 1 : 0));
         vga_puts("\n");
     }
+#endif
 
     /* V0.13.51: 内存压力管理初始化 + 启动内存状态 */
     {
@@ -1483,6 +1486,9 @@ void x86_64_kernel_main(void)
     vga_puts("  64-bit Kernel Initialization Complete!\n");
     vga_puts("  Starting Shell...\n");
     vga_puts("========================================\n");
+
+    /* M2-10c: 启动阶段结束，恢复正常全量日志（桌面/用户态/测试输出原样保留） */
+    { extern void console_set_boot_verbose(int verbose); console_set_boot_verbose(1); }
 
     /* 尝试启动桌面环境，失败则启动Shell */
     { boot_mark("app_framework"); vga_puts("[INIT] phase:  app framework \n"); }
