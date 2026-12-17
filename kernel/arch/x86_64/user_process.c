@@ -1470,36 +1470,25 @@ void user_process_release_proc64_slot(int proc64_slot)
 {
     if (!user_proc_initialized) return;
     if (proc64_slot < 0 || proc64_slot >= MAX_PROC64_SLOTS) return;
-    int released = -1, dec_cpu = -1, released_pid = -1;
+    int released = -1, dec_cpu = -1;
     uint64_t flags = spinlock_lock_irqsave(&g_proc_table_lock);
     int i = g_proc64_user_slot[proc64_slot];
     if (i >= 0 && i < MAX_USER_PROCS && user_procs[i].active &&
         user_procs[i].proc64_slot == proc64_slot) {
         released = i;
-        released_pid = user_procs[i].pid;
         if (user_procs[i].exec_level_active)
             dec_cpu = user_procs[i].exec_level_cpu;
         g_proc64_user_slot[proc64_slot] = -1;
-        user_procs[i].active = 0;
-        user_procs[i].fork_child = 0;
         user_procs[i].proc64_slot = -1;
-        user_procs[i].parent_user_slot = -1;
-        user_procs[i].saved_rsp = 0;
-        user_procs[i].saved_cr3 = 0;
-        user_procs[i].in_user_mode = 0;
-        user_procs[i].exec_level_active = 0;
-        user_procs[i].exec_level_cpu = -1;
-        g_proc_isolated[i] = 0;
     }
     spinlock_unlock_irqrestore(&g_proc_table_lock, flags);
     if (released >= 0) {
+        /* 走统一 release：exec 目标是非 fork_child 槽，必须释放页表/内核栈/
+         * fd 表/VA 账本。旧实现只清元数据，连续 exec 几次就把 ext2 打开
+         * 文件状态和地址空间耗光（10 连退出第 3 轮起 swrast/libX11 打开失败）。 */
+        user_process_release(released);
         if (dec_cpu >= 0 && dec_cpu < 16 && uproc_exec_depth[dec_cpu] > 0)
             uproc_exec_depth[dec_cpu]--;
-        { extern int ipc64_queue_destroy(uint32_t);
-          if (released_pid > 0) ipc64_queue_destroy((uint32_t)released_pid); }
-        { extern void uthread_clear_owner(int); uthread_clear_owner(released); }
-        g_clone_thr_n[released] = 0;
-        g_pt_ref[released] = 0;
     }
 }
 
@@ -3146,13 +3135,16 @@ void user_process_bind_proc64_pid(int pidx, int pid)
 /* M2-07: exec 同步返回后恢复调用者的进程槽绑定（见 sys_execve）。
  * 新进程在 switch 时被绑到当前 process64 槽；它退出后要把映射和 current
  * 槽都换回 exec 调用者自己的槽。 */
-void user_process_exec_slot_restore(int old_slot, int pidx)
+int user_process_exec_slot_restore(int old_slot, int pidx)
 {
-    if (old_slot < 0 || old_slot >= MAX_USER_PROCS) return;
-    if (!user_procs[old_slot].active) return;
-    if (pidx >= 0 && pidx < MAX_PROC64_SLOTS)
+    if (old_slot < 0 || old_slot >= MAX_USER_PROCS) return 0;
+    if (!user_procs[old_slot].active) return 0;
+    if (pidx >= 0 && pidx < MAX_PROC64_SLOTS) {
         g_proc64_user_slot[pidx] = old_slot;
+        user_procs[old_slot].proc64_slot = pidx;
+    }
     g_current_user_proc[user_cpu_index()] = old_slot;
+    return 1;
 }
 
 /* 获取当前用户进程 */

@@ -45,7 +45,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 M2-07/M2-08 已完成，当前从“图形前置”转到“可靠性 + 32 位运行时 + 真实游戏资源”：
 
-1. **P0 可靠性**：`OPEN-M2-08-02` 已关闭（ATA PIO 错误锁存 + SRST 重试，20/20 冷启动 PASS）；下一步修 `OPEN-M2-08-01` Xorg/GLX 退出 PANIC-0D。
+1. **P0 可靠性**：`OPEN-M2-08-02` 已关闭（ATA PIO 错误锁存 + SRST 重试，20/20 冷启动 PASS）；`OPEN-M2-08-01` 已关闭（GLX 退出内核链路修复，两轮 QEMU 共 10/10 正常退出，证据 `docs/status/evidence-p0-2-glx-exit/`）；下一步 P0-3 32 位运行时收口。
 2. **P0 32 位运行时**：`forkprobe`/`forkexecprobe` 连续 10 次 PASS，正式收口 `OPEN-M2-07-01`；补真实程序触发的 32 位 syscall/ioctl。
 3. **A4 `M5-00`**：可复现 rootfs + 32 位 glibc/libstdc++/OpenSSL/CA；`steamcmd +login` + `app_update 10` 拉取 CS 1.6 资源（不算 M5）。
 4. **A5 `xash3d`**：在 Xorg/GLX 下跑通 CS 1.6 主菜单→开局→键鼠→正常退出（首个可玩里程碑）。

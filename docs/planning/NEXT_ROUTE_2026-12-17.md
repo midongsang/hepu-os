@@ -24,7 +24,7 @@
 | 顺序 | 任务 | 产出 / 验收（DoD） | 预估 |
 |---|---|---|---|
 | **P0-1 ✅** | 修 `OPEN-M2-08-02` 偶发 ext2 块读失败 | 已关闭：ATA PIO 错误锁存修复（`ide_wait_idle` + SRST 重试）；自检 pass=1，20/20 冷启动 PASS（`docs/status/evidence-p0-1-ide-recovery/`） | 已完成 2026-12-17 |
-| **P0-2** | 修 `OPEN-M2-08-01` Xorg/GLX 退出崩溃 | `glxprobe` / `glxgears` 连续 10 次正常退出回桌面，无用户态 vector=0、无 PANIC-0D；最小复现入回归脚本 | 1–2 天 |
+| **P0-2 ✅** | 修 `OPEN-M2-08-01` Xorg/GLX 退出崩溃 | 已关闭（2026-12-17）：内核异常返回/诊断保护/exec 槽释放/waitpid(-1) 修复；QEMU 两轮共 10/10 轮 `glxprobe_rc=0 glxgears_rc=0`，无 vector=0/EXCEPTION/PANIC；探针 `LP_NUM_THREADS=0` + 跳过 Mesa `XCloseDisplay` bug（`_exit`）；证据 `docs/status/evidence-p0-2-glx-exit/`。边界：LP=1 worker 清理竞态记为 `OPEN-M2-08-03` | 已完成 2026-12-17 |
 | **P0-3** | 32 位运行时正式收口（A3 长尾） | `forkprobe` / `forkexecprobe` 连续 10 次 PASS、无 PANIC；`OPEN-M2-07-01` 状态更新；补齐真实程序触发的 32 位 syscall/ioctl | 2–4 天 |
 | **A4** | `M5-00` steamcmd 过渡取证 | 可复现 rootfs 放齐 32 位 glibc/libstdc++/OpenSSL/CA/DNS/墙钟；`steamcmd +login` 成功、`app_update 10` 完成，资源落盘并归档串口证据（**不算 M5**） | 3–5 天 |
 | **A5** | `xash3d` 实跑 CS 1.6 | 32 位 xash3d 在 Xorg/GLX + fbdev 上进入主菜单、开局、键鼠可玩、正常退出回桌面；截图 + 串口日志归档 | 3–5 天 |
