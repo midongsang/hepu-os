@@ -926,8 +926,10 @@ static int apic64_calibrate_timer_inner(void)
        偏差超过 20% 说明轮询/读数不可信，宁可退回下一级也不拿错频率配置调度 tick。 */
     {
         uint64_t hz_a = 0, hz_b = 0;
-        if (apic64_calibrate_via_hpet(10ULL, &hz_a) == 0 &&
-            apic64_calibrate_via_hpet(30ULL, &hz_b) == 0) {
+        /* M2-10d: 两个窗口从 10/30ms 缩到 5/10ms：40ms 忙等约 106M cycles，
+         * 缩短后仍保留双窗口交叉校验与 20% 一致性门限。 */
+        if (apic64_calibrate_via_hpet(5ULL, &hz_a) == 0 &&
+            apic64_calibrate_via_hpet(10ULL, &hz_b) == 0) {
             uint64_t lo = hz_a < hz_b ? hz_a : hz_b;
             uint64_t hi = hz_a < hz_b ? hz_b : hz_a;
             if (hi * 10ULL <= lo * 12ULL) {      /* 两次相差不超过 20% */

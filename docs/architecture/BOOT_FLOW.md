@@ -115,7 +115,7 @@ supersedes: null
    - `hepu.graphics=0` / `hepu.nographics=1`：强制文本模式（`hepu_nographics=1`，运行时不可反开）；
    - `hepu.dev=1`：开发者模式；
    - `hepu.lock=0`：关闭开机锁屏；
-   - `hepu.verbose=1`：启动/系统日志全量（默认 quiet，只输出 `[BOOT]`/`[INIT] phase:`/`[OK]`/错误与回归标记）。
+   - `hepu.verbose=1`：启动/系统日志全量（默认 quiet，只输出 `[BOOT]`/`[INIT] phase:`/`[OK]`/错误与回归标记，以及真机验收依赖的 `[APIC]` 行）。
 2. **早期 fb 镜像**：`early_fb_text_init_from_bootloader()`（`kernel_main_64.c:377`），
    按 HLDY 魔数决定是否保留引导加载屏（见 3.1）。2026-12-17 起早期 fb 只镜像里程碑行
    （`[BOOT]`/`[INIT] phase:`/`[OK]`/`[WARN]`/`[ERROR]`/`[FATAL]`/`[PANIC]`），
@@ -125,7 +125,8 @@ supersedes: null
    `cores subsystem`（物理内存）→ `HW driver`（早 IDT）→ `security encryption`（CSPRNG）
    → `fs`（ext2）→ `net proto`（net64）→ `system service`（process64）→ `app framework`（desktop64）。
 4. **图形子系统**（`kernel_main_64.c:777-789`）：保护模式跳过 `gfx64_init_from_bootloader()`；
-   正常模式初始化 VBE/GOP 图形后端并加载 TrueType 字体。
+   正常模式初始化 VBE/GOP 图形后端并加载 TrueType 字体。M2-10d 起两行启动自检标题用 8×16 位图快速路径，
+   字体文件优先走 `ext2_64_read_contig()` 批量连续读（失败回退逐块读）。
 5. **收尾分支**（`kernel_main_64.c:1383-1406`）：
    - 正常模式：显示后端等价性自检后 `desktop64_run()` 进图形桌面；
    - 保护/文本兜底：独立 `usb64_init()` 枚举 USB HID 键盘（桌面路径里的 `usb64_init()`

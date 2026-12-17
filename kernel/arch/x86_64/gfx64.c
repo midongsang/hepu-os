@@ -2233,8 +2233,16 @@ int gfx64_init(void)
     extern int ttf64_init(const uint8_t *data, uint32_t size);
     extern int ttf64_init_cjk(const uint8_t *data, uint32_t size);
 
-    int n = ext2_64_read_file("/fonts/DejaVuSans-Subset.ttf",
+    extern int ext2_64_read_contig(const char *path, uint32_t offset,
+                                   uint32_t size, uint8_t *buffer);
+    /* M2-10d: 字体文件在 rootfs 里通常物理连续；用批量 PIO 整段读（失败回退
+     * 逐块读）。启动期字体 43KB+119KB，逐 1KB 块 PIO 合计约 54M cycles。 */
+    int n = ext2_64_read_contig("/fonts/DejaVuSans-Subset.ttf", 0,
+                                (uint32_t)sizeof(font_default_buf), font_default_buf);
+    if (n <= 0) {
+        n = ext2_64_read_file("/fonts/DejaVuSans-Subset.ttf",
                               font_default_buf, sizeof(font_default_buf));
+    }
     if (n > 0 && ttf64_init(font_default_buf, (uint32_t)n) == 0) {
         vga_puts("[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf\n");
         gfx_use_ttf = 1;
@@ -2243,8 +2251,12 @@ int gfx64_init(void)
         gfx_use_ttf = 0;
     }
 
-    n = ext2_64_read_file("/fonts/DroidSansFallback-Subset.ttf",
-                          font_cjk_buf, sizeof(font_cjk_buf));
+    n = ext2_64_read_contig("/fonts/DroidSansFallback-Subset.ttf", 0,
+                            (uint32_t)sizeof(font_cjk_buf), font_cjk_buf);
+    if (n <= 0) {
+        n = ext2_64_read_file("/fonts/DroidSansFallback-Subset.ttf",
+                              font_cjk_buf, sizeof(font_cjk_buf));
+    }
     if (n <= 0) {
         vga_puts("[GFX64] CJK font missing (read failed)\n");
     } else if (ttf64_init_cjk(font_cjk_buf, (uint32_t)n) != 0) {
@@ -2263,9 +2275,14 @@ int gfx64_init(void)
         /* 清屏为深蓝色 */
         gfx64_clear(0x000080);
 
-        /* 绘制标题 */
+        /* 绘制标题（M2-10d: 这两行只是启动自检提示，强制用 8x16 位图绘制；
+         * 此时 TTF 字号未设置且冷缓存逐字光栅化，两行在 TCG 下实测 ~70M cycles）。
+         * 桌面初始化前仅短暂可见，不改变桌面字体。 */
+        int ttf_save = gfx_use_ttf;
+        gfx_use_ttf = 0;
         gfx64_put_string(10, 10, "HepuOS 64-bit Graphics", 0xFFFFFF);
         gfx64_put_string(10, 30, "VBE Linear Framebuffer", 0x00FF00);
+        gfx_use_ttf = ttf_save;
     }
 
     vga_puts("[OK] Graphics initialized\n");
