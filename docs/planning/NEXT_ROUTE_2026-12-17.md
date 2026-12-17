@@ -15,9 +15,9 @@
 - OPS-1 CI headless QEMU 启动冒烟通过。
 
 当前真正挡路的三件事：
-1. 退出/冷启动可靠性：`OPEN-M2-08-01`（GLX/Xorg 退出 PANIC-0D）仍未闭环；`OPEN-M2-08-02` 已于 2026-12-17 关闭。
-2. 32 位运行时：i386 fork/exec 长尾与 `OPEN-M2-07-01` 尚未正式收口；Steam/steamcmd/CS 都是 32 位。
-3. 真实资源与游戏：还没有 `steamcmd` 拉取 CS 1.6 资源，也没有 xash3d 实跑证据。
+1. 退出/冷启动可靠性：`OPEN-M2-08-02`、`OPEN-M2-08-01` 已于 2026-12-17 关闭（P0-1 / P0-2 完成）。
+2. 32 位运行时：`OPEN-M2-07-01` 已关闭（P0-3 完成：forkprobe/forkexecprobe 单启动 10 连 PASS，真实 i386 动态程序冒烟通过）；Steam/steamcmd/CS 都是 32 位。
+3. 真实资源与游戏：还没有 `steamcmd` 拉取 CS 1.6 资源，也没有 xash3d 实跑证据——下一主线 **A4 `M5-00`**。
 
 ## 2. 执行路线（按顺序）
 
@@ -25,7 +25,7 @@
 |---|---|---|---|
 | **P0-1 ✅** | 修 `OPEN-M2-08-02` 偶发 ext2 块读失败 | 已关闭：ATA PIO 错误锁存修复（`ide_wait_idle` + SRST 重试）；自检 pass=1，20/20 冷启动 PASS（`docs/status/evidence-p0-1-ide-recovery/`） | 已完成 2026-12-17 |
 | **P0-2 ✅** | 修 `OPEN-M2-08-01` Xorg/GLX 退出崩溃 | 已关闭（2026-12-17）：内核异常返回/诊断保护/exec 槽释放/waitpid(-1) 修复；QEMU 两轮共 10/10 轮 `glxprobe_rc=0 glxgears_rc=0`，无 vector=0/EXCEPTION/PANIC；探针 `LP_NUM_THREADS=0` + 跳过 Mesa `XCloseDisplay` bug（`_exit`）；证据 `docs/status/evidence-p0-2-glx-exit/`。边界：LP=1 worker 清理竞态记为 `OPEN-M2-08-03` | 已完成 2026-12-17 |
-| **P0-3** | 32 位运行时正式收口（A3 长尾） | `forkprobe` / `forkexecprobe` 连续 10 次 PASS、无 PANIC；`OPEN-M2-07-01` 状态更新；补齐真实程序触发的 32 位 syscall/ioctl | 2–4 天 |
+| **P0-3 ✅** | 32 位运行时正式收口（A3 长尾） | 已关闭（2026-12-17）：单次 QEMU 启动内 `forkprobe` / `forkexecprobe` 10/10 轮 rc=0（`FORKPROBE DONE` ×10、`FORKEXEC PASS` ×10），无 PANIC/vector；`udevadm --version/--help`、`systemd-hwdb --version` rc=0 无 ENOSYS；`OPEN-M2-07-01` 关闭；证据 `docs/status/evidence-p0-3-32bit-runtime/` | 已完成 2026-12-17 |
 | **A4** | `M5-00` steamcmd 过渡取证 | 可复现 rootfs 放齐 32 位 glibc/libstdc++/OpenSSL/CA/DNS/墙钟；`steamcmd +login` 成功、`app_update 10` 完成，资源落盘并归档串口证据（**不算 M5**） | 3–5 天 |
 | **A5** | `xash3d` 实跑 CS 1.6 | 32 位 xash3d 在 Xorg/GLX + fbdev 上进入主菜单、开局、键鼠可玩、正常退出回桌面；截图 + 串口日志归档 | 3–5 天 |
 | **A6** | Steam 客户端 GUI 依赖专项 | `M5-01`：盘点并跑通 `steam.sh` 到登录界面所需的 32 位 GTK2/NSS/CEF/OpenSSL 等依赖；按缺口拆成独立子项，不一次性豪赌 | 1.5–3 个月 |

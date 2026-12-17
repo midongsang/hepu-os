@@ -1,0 +1,11 @@
+### real i386 dynamic binaries
+[P03-REAL] start
+[ELF32] exec: /bin/udevadm
+[P03-REAL] udevadm_version_rc=0
+[ELF32] exec: /bin/systemd-hwdb
+[P03-REAL] systemd_hwdb_version_rc=0
+[ELF32] exec: /bin/udevadm
+[P03-REAL] udevadm_help_rc=0
+[P03-REAL] done
+
+counts: enosys=0 exceptions_panics=0
