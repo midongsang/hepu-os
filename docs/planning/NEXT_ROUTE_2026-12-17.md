@@ -1,0 +1,57 @@
+# 赫普OS 下一步路线与优先级（2026-12-17）
+
+> 输入：`docs/status/SYSTEM_ASSESSMENT_2026-12-17.md`、`docs/planning/ROADMAP.md`、`docs/planning/EXEC_PLAN_2026-12-15.md`、`docs/status/OPEN_BUGS.md`。
+> 目标不变：**先在 HepuOS 里跑通可玩的 CS 1.6（xash3d），再评估 Steam 客户端 GUI，最后才谈日常主力系统**。
+> 原则：A 主线（真实游戏链路）永远优先；不绕过红线；每项必须有真实 QEMU 串口/截图证据。
+
+## 1. 当前起点
+
+已完成：
+- M2-07 真 Xorg on fbdev（X11 客户端窗口动画/键鼠交互通过）。
+- M2-08 GLX on Xorg（Mesa swrast，`glxgears` 34.6–37.8 FPS）。
+- 64 位 glibc 运行时、32 位 IA32 动态 ELF、A3 的 i386 fork/exec/pipe2 兼容路径已提交。
+- 原生工具链 P0–P3（TCC 自举、hbuild/hug、Gate G1–G3/G5）完成。
+- OPS-1 CI headless QEMU 启动冒烟通过。
+
+当前真正挡路的三件事：
+1. 退出/冷启动可靠性：`OPEN-M2-08-01`（GLX/Xorg 退出 PANIC-0D）、`OPEN-M2-08-02`（偶发 ext2 块读失败）。
+2. 32 位运行时：i386 fork/exec 长尾与 `OPEN-M2-07-01` 尚未正式收口；Steam/steamcmd/CS 都是 32 位。
+3. 真实资源与游戏：还没有 `steamcmd` 拉取 CS 1.6 资源，也没有 xash3d 实跑证据。
+
+## 2. 执行路线（按顺序）
+
+| 顺序 | 任务 | 产出 / 验收（DoD） | 预估 |
+|---|---|---|---|
+| **P0-1** | 修 `OPEN-M2-08-02` 偶发 ext2 块读失败 | 抓失败时 ATA/storage_hal 返回码与重试/竞态；连续 20 次冷启动无 `libc.so.6: failed to map segment` | 1–2 天 |
+| **P0-2** | 修 `OPEN-M2-08-01` Xorg/GLX 退出崩溃 | `glxprobe` / `glxgears` 连续 10 次正常退出回桌面，无用户态 vector=0、无 PANIC-0D；最小复现入回归脚本 | 1–2 天 |
+| **P0-3** | 32 位运行时正式收口（A3 长尾） | `forkprobe` / `forkexecprobe` 连续 10 次 PASS、无 PANIC；`OPEN-M2-07-01` 状态更新；补齐真实程序触发的 32 位 syscall/ioctl | 2–4 天 |
+| **A4** | `M5-00` steamcmd 过渡取证 | 可复现 rootfs 放齐 32 位 glibc/libstdc++/OpenSSL/CA/DNS/墙钟；`steamcmd +login` 成功、`app_update 10` 完成，资源落盘并归档串口证据（**不算 M5**） | 3–5 天 |
+| **A5** | `xash3d` 实跑 CS 1.6 | 32 位 xash3d 在 Xorg/GLX + fbdev 上进入主菜单、开局、键鼠可玩、正常退出回桌面；截图 + 串口日志归档 | 3–5 天 |
+| **A6** | Steam 客户端 GUI 依赖专项 | `M5-01`：盘点并跑通 `steam.sh` 到登录界面所需的 32 位 GTK2/NSS/CEF/OpenSSL 等依赖；按缺口拆成独立子项，不一次性豪赌 | 1.5–3 个月 |
+| **B1** | 主线卡住时的插入项 | `M2-09` 桌面脏区 + 空闲 `hlt`（目标 ratio ≤70%、静止 CPU 明显下降）或 `M2-10` 启动 `net`/`security` 慢路径；单项 ≤2 天 | 按需 |
+| **C1** | 日常化（A5 后再启动） | M3-01 音频、M3-02 用户态 TLS/证书收尾、真机/KVM 基线、包管理/更新回滚、30 天 dogfood | A5 后 |
+
+## 3. 并行工程护栏（不抢主线时间）
+
+- **可复现 rootfs**：把 Xorg/Mesa/32 位运行库/`hepu-cc` 等镜像依赖从本地 `~/hepu-cache` 收敛为仓库内脚本或固定制品；至少让 `xash3d` 验收镜像可一键重建。
+- **CI 第二阶段**：在现有启动冒烟基础上，先加“Linux 探针在 QEMU 内跑通”，再逐步接 `G1`/最小 Xorg 探针；不要求一次把 `GATE64` 全搬进 Actions。
+- **文档单一状态入口**：ROADMAP 只保留当前队列；历史计划只链接，不再各自复制“最新状态”。
+
+## 4. 里程碑与时间预估
+
+按 2026-12-17 起算，单人有效开发：
+
+- **12/20 前**：P0-1、P0-2 收口，冷启动与退出稳定。
+- **12/24 前**：P0-3 32 位运行时收口，开始 `steamcmd` 取证。
+- **12/31 前**：`steamcmd` 登录并拉下 CS 1.6 资源。
+- **1/5 前**：`xash3d` 在 HepuOS 里跑通 CS 1.6（主菜单→开局→正常退出）。
+- **之后 1.5–3 个月**：Steam 客户端 GUI 依赖（GTK2/NSS/CEF），再谈 M5-02 联机。
+- **日常主力系统**：仍需 4–8 个月，必须先过真机、音频、包管理/更新、电源与 30 天长跑。
+
+## 5. 改道判据
+
+1. P0 可靠性项若 2 天无定位进展：保留证据，先切 A4 的 rootfs/依赖准备，不空转。
+2. `steamcmd` 若卡在用户态 TLS/证书：先做最小 `curl`/OpenSSL 探针隔离，不改用宿主代跑。
+3. `xash3d` 若卡在 GLX/SDL 边角：先最小化到 SDL/GL 测试程序定位，仍须在 HepuOS 内验收。
+4. 任何“宿主跑 Steam、HepuOS 当客户端”的结果只作对照，不计入 M5。
+5. ARM64、蓝牙、NVMe、Secure Boot、Rust、完整浏览器继续冻结，直到 A5 完成。
