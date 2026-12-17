@@ -1,0 +1,21 @@
+run=01 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=738
+run=02 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=738
+run=03 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=738
+run=04 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=737
+run=05 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=692
+run=06 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=738
+run=07 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=738
+run=08 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=738
+run=09 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=737
+run=10 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=738
+run=11 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=738
+run=12 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=738
+run=13 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=737
+run=14 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=738
+run=15 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=738
+run=16 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=738
+run=17 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=711
+run=18 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=738
+run=19 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=737
+run=20 status=PASS event_saved=1 xorg_exec=1 ide_err_lines=0 lines=738
+TOTAL pass=20/20
