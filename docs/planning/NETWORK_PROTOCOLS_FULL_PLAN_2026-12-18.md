@@ -27,6 +27,7 @@
 | P0-2 ✅ | BSD socket API 补全 | `shutdown`、`setsockopt/getsockopt`（SO_REUSEADDR、SO_ERROR、SO_RCVTIMEO/SNDTIMEO、TCP_NODELAY、SO_KEEPALIVE、SO_LINGER）、非阻塞 `connect` EINPROGRESS、`accept4`、`getsockname/getpeername` | 64 位探针逐项 PASS，errno 与 Linux 一致（2026-12-19 完成：sockopt_test64 UP/SMP2 + nbconn 真实 e1000 PASS，见 `docs/status/SOCKOPT_API_FIX_2026-12-19.md`） |
 | P0-3 ✅ | TCP/UDP 健壮性 | 重传 RTO/RTT 估算、快速重传、TIME_WAIT、RST/半关闭、ICMP 错误回传、Nagle/延迟 ACK、校验和与窗口边界；去掉 `g_tcp_lock` 内重入网络发送风险 | 丢包/乱序/对端 RST 注入测试 PASS；连续回归无锁死（2026-12-19 完成：tcp_robust 11 场景连续 3 次 PASS + nbconn 回归 + gate64 全量 PASS，见 `docs/status/TCP_UDP_ROBUSTNESS_P0_3_2026-12-19.md`） |
 | P0-4 ✅ | 配置与诊断一致性 | 修 `ifconfig` 显示地址与 DHCP 不一致；补 `route`/`ifconfig` 查询；把 socket 失败错误码映射到 Linux errno | QEMU shell 显示与 DHCP 租约一致；错误码探针 PASS（2026-12-19 完成：netdiag 门禁 `ifconfig`/`route`/`netstat` 与 DHCP 租约一致 + errno 探针 35 项 PASS + nbconn/tcp_robust/gate64 回归 PASS，见 `docs/status/NET_DIAG_ERRNO_P0_4_2026-12-19.md`） |
+| P0-5 ✅ | DNS 抗投毒基线 | `dns64_init` 接线修复；CSPRNG 随机事务 ID + 每次查询随机 UDP 源端口；源 IP/端口/ID/QR/opcode/问题区严格校验；answer owner/CNAME 链归属校验与环拒绝；清洗后缓存（TTL=0 不缓存、去 additional）；仅使用 DHCP DNS；DHCP DNS 变化清缓存；`dns` shell 诊断 | QEMU e1000 二层 DHCP/ARP/DNS 注入门禁 `dns_poison_qemu.py` 38 条断言 PASS（投毒/畸形响应全部拒绝，合法响应/CNAME 链/缓存/flush/随机化通过；2026-12-19 完成：netdiag/nbconn/tcp_robust/ipv6_full/gate64 回归 PASS，见 `docs/status/DNS_ANTI_POISON_P0_5_2026-12-19.md`） |
 
 ### P1 — 网络层与基础服务补全（预计 5–7 天）
 
@@ -35,7 +36,7 @@
 | P1-1 ✅ | IPv6 协议完整性 | DAD（链路本地/全局地址冲突检测，失败标记 tentative/duplicate）、MLDv2 report/query 响应、ICMPv6 Redirect 处理、IPv6 分片重组提升到 64KB、RA 前缀有效期/首选期与 RDNSS | QEMU e1000 二层注入门禁 `ipv6_full_qemu.py` 三模式 PASS（2026-12-19 完成：DAD/MLDv2/Redirect/64KB 重组/RA 寿命+RDNSS 共 58 条断言；同时修复纯 APIC 下业务毫秒时钟冻结；netdiag/nbconn/tcp_robust/gate64 回归 PASS，见 `docs/status/IPV6_FULL_P1_1_2026-12-19.md`） |
 | P1-2 | DHCPv6 | 有状态 SARR（Solicit/Advertise/Request/Reply）+ Renew/Rebind/Release + 无状态信息请求（DNS/域）；与 SLAAC 并存策略 | 本地 DHCPv6 测试服务端或双 QEMU 线路拿到地址/DNS，续租成功 |
 | P1-3 | DHCPv4 生命周期 | 实测 T1 续租、T2 重绑、NAK 回退、RELEASE 接入关机；租约保存/重启恢复 | QEMU 中完成获取→续租→重绑→释放全流程日志 |
-| P1-4 | DNS 客户端补全 | A/AAAA/CNAME/PTR/TXT/MX/NS/SRV、CNAME 链追踪、EDNS0、TCP fallback、TTL 正/负缓存、多服务器超时切换、按 `resolv.conf` 搜索域 | 本地测试 DNS 服务逐记录类型 PASS；外网 AAAA/CNAME 实测 |
+| P1-4 | DNS 客户端补全（抗投毒基线已由 P0-5 完成，其余待做） | A/AAAA/CNAME/PTR/TXT/MX/NS/SRV 全类型验收、CNAME 链追踪、EDNS0、TCP fallback、TTL 正/负缓存、多服务器超时切换、按 `resolv.conf` 搜索域；DNSSEC/DoT/DoH 按 P3-3 分级另行推进 | 本地测试 DNS 服务逐记录类型 PASS；外网 AAAA/CNAME 实测（P0-5 仅验收 A/CNAME 链/抗投毒/清洗缓存） |
 | P1-5 | NTP/SNTP 客户端 | SNTP v4 查询、偏移/延迟计算、步进/平滑校时接口、与 RTC 墙钟同步；供 TLS 证书有效期校验和 Steam 登录使用 | 对本地/QEMU 上游 NTP 校时后 `date`/证书校验 PASS |
 
 ### P2 — TLS 现代化与 HTTPS 完整化（预计 6–10 天）

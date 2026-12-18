@@ -599,7 +599,8 @@ static void shell_cmd_help(int argc, char **argv)
 
     vga_puts("--- Network ---\n");
     vga_puts("  ifconfig [eth0|-a]  显示接口地址/掩码/网关/MAC/统计\n");
-    vga_puts("  route [-n]          显示 IPv4 路由表（DHCP 生成）\n\n");
+    vga_puts("  route [-n]          显示 IPv4 路由表（DHCP 生成）\n");
+    vga_puts("  dns <host>|stats|flush  DNS 查询/统计/清缓存（仅 DHCP DNS）\n\n");
 
     vga_puts("--- Applications ---\n");
     vga_puts("  settings taskmgr notes history\n");
@@ -3961,6 +3962,43 @@ static void shell_net_wait_dhcp(void)
     }
 }
 
+static void shell_cmd_dns(int argc, char **argv)
+{
+    extern int dns64_resolve_a(const char *host, uint32_t *out, int max);
+    extern void dns64_flush_cache(void);
+    extern void dns64_get_stats(uint32_t *queries, uint32_t *answers,
+                                uint32_t *rejected, uint32_t *cache_hits,
+                                int *cache_entries);
+    if (argc < 2) {
+        vga_puts("usage: dns <host> | dns stats | dns flush\n");
+        return;
+    }
+    if (strcmp(argv[1], "flush") == 0) {
+        dns64_flush_cache();
+        vga_puts("dns: cache flushed\n");
+        return;
+    }
+    if (strcmp(argv[1], "stats") == 0) {
+        uint32_t q = 0, a = 0, r = 0, h = 0; int e = 0;
+        dns64_get_stats(&q, &a, &r, &h, &e);
+        vga_printf("dns: queries=%u answers=%u rejected=%u hits=%u entries=%d strict=1\n",
+                   q, a, r, h, e);
+        return;
+    }
+    shell_net_wait_dhcp();
+    uint32_t ips[8];
+    int n = dns64_resolve_a(argv[1], ips, 8);
+    if (n <= 0) {
+        vga_printf("dns: resolve failed: %s\n", argv[1]);
+        return;
+    }
+    for (int i = 0; i < n; i++) {
+        char b[16];
+        shell_fmt_ipv4(ips[i], b);
+        vga_printf("dns: A %s -> %s\n", argv[1], b);
+    }
+}
+
 static void shell_cmd_https(int argc, char **argv)
 {
     extern int http64_get_timeout(const char *url, uint8_t *response,
@@ -4150,6 +4188,7 @@ static shell_command_t shell_commands[] = {
     {"tls12", shell_cmd_tls12},
     {"ipv6", shell_cmd_ipv6},
     {"ping6", shell_cmd_ping6},
+    {"dns", shell_cmd_dns},
     {"https", shell_cmd_https},
     {"httppost", shell_cmd_httppost},
     {"httphead", shell_cmd_httphead},
