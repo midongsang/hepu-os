@@ -87,7 +87,11 @@ static int run_client(int id, int target)
         }
 
         int got = 0;
-        for (int spin = 0; spin < 300; spin++) {
+        /* 用户态 sleep(10) 是忙等（ulib.h），300 轮约 0.3~0.5s，而
+         * residentd 每 1s 才 poll 一次邮箱，等待窗口必须长于其睡眠周期，
+         * 否则第 8 条后 residentd 回去 sleep 会被误判超时。发现时刻
+         * 有回复会立即 break，所以正常轮次不会多等。 */
+        for (int spin = 0; spin < 3000; spin++) {
             ipc64_message_t *msg = &g_recv_msg;
             int rc = (int)syscall1(SYS_IPC_RECV, (uint64_t)msg);
             if (rc == 1) {

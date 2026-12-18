@@ -11,12 +11,17 @@
 | `serial-45s.log` | 上图的完整串口日志，含 `[DILLO-GATE] xwait rc=0`。 |
 | `dillo_gate.sh` | rootfs init 脚本：启动 Xorg :0 → `xwait` → `/usr/bin/dillo /www/browser_test.html`。 |
 | `netpoll-smp1.txt` | gate64 UP 下 `netpoll_test64.elf` 输出（socketpair fd=257,258；TCP fd=259,260,261；select/poll 可写/可读全部 PASS）。 |
+| `gate64-shell-up.txt` | 全量 `gate64.sh` 的 shell UP 原始串口日志（含 `[NETPOLL] RESULT: PASS`、`[SELECT] RESULT: PASS`、KUnit 48/48）。 |
+| `gate64-shell-smp2.txt` | 全量 `gate64.sh` 的 shell SMP2 原始串口日志（含 `[IPC] RESULT: PASS`、`[NETPOLL] RESULT: PASS`、KUnit 48/48）。 |
+| `gate64-desktop-smp2.txt` | 全量 `gate64.sh` 的 desktop SMP2 原始串口日志。 |
+| `gate64-run.log` | `HEPU_GATE_*` 默认路径跑 `bash tools/gate64.sh` 的汇总输出（`GATE64: PASS`）。 |
 | `sha256.txt` | 以上文件校验和。 |
 
-## 已知状态（2026-12-18）
+## 最终状态（2026-12-19 补录）
 
-- P0-1 的 socket select/poll 修复、Dillo 渲染和 UP 门禁已有真实 QEMU 证据。
-- `gate64 shell-smp2` 仍有预存调度/IPC 回归：修复 fork 子进程 `in_user_mode` 漏设后不再出现 `STACK SMASHING`，但 `ipc_client` 仍超时失败（client 1 r=8 / client 2 r=15）；因此 `gate64.sh` 全量尚未 PASS，本目录未收录全量 PASS 日志。
+- P0-1 的 socket select/poll 修复、Dillo 渲染和全部三段 64 位门禁均有真实 QEMU 证据。
+- `gate64 shell-smp2` 预存回归已收口：除 fork 子进程 `in_user_mode` 漏设（`STACK SMASHING`）外，`ipc_client` 超时根因是 `residentd` 每 tick 最多 poll 8 条 IPC 而客户端单轮等待约 0.4s（用户态 `sleep(10)` 是忙等）。把 `poll_ipc` 上限 8→64、`ipc_client` 等待 300→3000 轮后，`[IPC] RESULT: PASS`。
+- 全量结果：`GATE64: PASS`（shell UP / shell SMP2 / desktop SMP2 全部 PASS，日志已归档并计入 sha256）。
 
 ## 复跑方式
 
