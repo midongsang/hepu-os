@@ -199,7 +199,8 @@
 #define SYS_LNX64_SHUTDOWN 250   /* Linux 48 shutdown */
 #define SYS_LNX64_SENDMSG  251   /* Linux 46 sendmsg */
 #define SYS_LNX64_RECVMSG  252   /* Linux 47 recvmsg */
-#define SYS_MAX              253
+#define SYS_ACCEPT4        253   /* accept4(fd, addr, len, flags)：Linux 64 位 288 号翻译目标 */
+#define SYS_MAX              254
 #endif
 
 /* 不受上面 ifndef 分支影响：保证号表两端一致 */

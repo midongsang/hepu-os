@@ -135,6 +135,7 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
 #define SYSCALL_SOCKET  SYS_SOCKET
 #define SYSCALL_CONNECT SYS_CONNECT
 #define SYSCALL_ACCEPT  SYS_ACCEPT
+#define SYSCALL_ACCEPT4 SYS_ACCEPT4
 #define SYSCALL_BIND    SYS_BIND
 #define SYSCALL_LISTEN  SYS_LISTEN
 #define SYSCALL_IOCTL   SYS_IOCTL
@@ -1706,16 +1707,31 @@ static int64_t sys_rt_sigreturn(void) {
 
     return 0;
 }
+static int64_t sys_accept4(int s, uint64_t addr, uint64_t addrlen, int flags) {
+    extern void process64_yield(void);
+    extern int socket64_get_nonblock(int fd);
+    for (;;) {
+        int64_t r = socket64_accept4((int)s, (void *)(uintptr_t)addr,
+                                     (int *)(uintptr_t)addrlen, flags);
+        if (r != -11 /* EAGAIN */) return r;
+        /* 监听 fd 自身设为非阻塞时，accept/accept4 必须把 EAGAIN 返回用户，
+         * 不能在这里协作式重试（否则 accept4(非阻塞监听) 永久卡死）。 */
+        if (socket64_get_nonblock((int)s)) return r;
+        process64_yield();
+    }
+}
 static int64_t sys_accept(int s, uint64_t addr, uint64_t addrlen) {
     /* M1-05：阻塞 accept。不能在内核态 sti;hlt——时钟 IRQ 会在 syscall 栈上
      * 存帧，多线程时 ut_sync_current 按内核 RSP 认错线程（M1-01 的问题）。
      * 这里改用协作式让出：没有待接受连接就把当前线程切走，等对端 connect
      * 或同进程其他线程跑起来后再重试。socket64 侧仍是单机 loopback 队列。 */
     extern void process64_yield(void);
+    extern int socket64_get_nonblock(int fd);
     for (;;) {
         int64_t r = socket64_accept((int)s, (void *)(uintptr_t)addr,
                                     (int *)(uintptr_t)addrlen);
         if (r != -11 /* EAGAIN */) return r;
+        if (socket64_get_nonblock((int)s)) return r;
         process64_yield();
     }
 }
@@ -2941,7 +2957,15 @@ static int64_t sys_fcntl(int fd, int cmd, int64_t arg) {
       extern int socket64_get_nonblock(int);
       extern int socket64_set_nonblock(int, int);
       if (socket64_is_socket(fd)) {
-        if (cmd == 1 || cmd == 2) return 0;              /* GETFD/SETFD */
+        if (cmd == 1) {                                  /* F_GETFD */
+            extern int socket64_get_cloexec(int);
+            return socket64_get_cloexec(fd) ? 1 : 0;
+        }
+        if (cmd == 2) {                                  /* F_SETFD */
+            extern int socket64_set_cloexec(int, int);
+            if (arg & ~1LL) return HEPU_EINVAL;
+            return socket64_set_cloexec(fd, (arg & 1) ? 1 : 0);
+        }
         if (cmd == 3) return 2 | (socket64_get_nonblock(fd) ? 00004000 : 0);
         if (cmd == 4) {                                  /* F_SETFL */
             /* Xorg 用 F_SETFL 清/设 O_NONBLOCK；libxcb 设 O_NONBLOCK。
@@ -4581,6 +4605,9 @@ static int64_t wrap_rt_sigreturn(int64_t a1, int64_t a2, int64_t a3, int64_t a4,
 static int64_t wrap_accept(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a4;(void)a5;(void)a6; return sys_accept((int)a1,(uint64_t)a2,(uint64_t)a3);
 }
+static int64_t wrap_accept4(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    (void)a5;(void)a6; return sys_accept4((int)a1,(uint64_t)a2,(uint64_t)a3,(int)a4);
+}
 static int64_t wrap_bind(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a4;(void)a5;(void)a6; return sys_bind((int)a1,(uint64_t)a2,(int)a3);
 }
@@ -5249,6 +5276,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_FCHMOD]     = wrap_fchmod,
     [SYSCALL_RT_SIGRETURN] = wrap_rt_sigreturn,
     [SYSCALL_ACCEPT]     = wrap_accept,
+    [SYSCALL_ACCEPT4]    = wrap_accept4,
     [SYSCALL_BIND]       = wrap_bind,
     [SYSCALL_LISTEN]     = wrap_listen,
     [SYSCALL_GETSOCKNAME] = wrap_getsockname,

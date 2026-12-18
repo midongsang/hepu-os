@@ -59,6 +59,8 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/install64.elf \
            $(BUILD_DIR)/socket_test64.elf \
            $(BUILD_DIR)/netpoll_test64.elf \
+           $(BUILD_DIR)/sockopt_test64.elf \
+           $(BUILD_DIR)/nbconn_test64.elf \
            $(BUILD_DIR)/vfs_test64.elf \
            $(BUILD_DIR)/p15_mount_test.elf \
            $(BUILD_DIR)/logd.elf \
@@ -337,6 +339,22 @@ $(BUILD_DIR)/socket_test64.elf: $(BUILD_DIR)/socket_test64.o $(LDSCRIPT)
 $(BUILD_DIR)/netpoll_test64.o: $(USER_DIR)apps/netpoll_test64.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD_DIR)/netpoll_test64.elf: $(BUILD_DIR)/netpoll_test64.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+	@ls -lh $@
+
+# P0-2: 64 位 BSD socket API 补全探针（shutdown/sockopt/accept4/getsockname）
+$(BUILD_DIR)/sockopt_test64.o: $(USER_DIR)apps/sockopt_test64.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/sockopt_test64.elf: $(BUILD_DIR)/sockopt_test64.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+	@ls -lh $@
+
+# P0-2: 非阻塞 connect 探针（真实 e1000/slirp；需宿主 10.0.2.2:18082 服务）
+$(BUILD_DIR)/nbconn_test64.o: $(USER_DIR)apps/nbconn_test64.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/nbconn_test64.elf: $(BUILD_DIR)/nbconn_test64.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 	@ls -lh $@

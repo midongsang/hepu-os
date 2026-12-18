@@ -123,6 +123,7 @@ static uint32_t fd_readable_events(int tgt_fd)
             uint32_t r = 0;
             if (sev & 1) r |= EPOLLIN;
             if (sev & 4) r |= EPOLLOUT;
+            if (sev & 8) r |= 0x0008u;          /* POLLERR */
             if (sev & 16) { r |= EPOLLIN; r |= 0x0010u; }
             return r;
         }
@@ -521,6 +522,7 @@ int64_t poll64_impl(uint64_t fds_ptr, int nfds, int timeout_ms)
                 if (sev) {
                     if ((sev & 1) && (want & 0x001)) rev |= 0x001;
                     if ((sev & 4) && (want & 0x004)) rev |= 0x004;
+                    if (sev & 8) rev |= 0x008;
                     if (sev & 16) rev |= 0x010;
                 } else {
                     uint32_t e = fd_readable_events(fd);
@@ -593,12 +595,12 @@ static int64_t pselect_loop(int nfds, uint64_t readfds, uint64_t writefds,
             extern int socket64_poll_events(int);
             if (socket64_is_socket(fd)) sev = socket64_poll_events(fd);
             if (want_r) {
-                if (sev ? (sev & (1 | 16)) != 0 : (fd_readable_events(fd) != 0))
+                if (sev ? (sev & (1 | 8 | 16)) != 0 : (fd_readable_events(fd) != 0))
                     { out_r[wi] |= (1ULL << wb); rdy = 1; }
             }
             if (want_w) {
                 int wok;
-                if (sev || socket64_is_socket(fd)) wok = (sev & 4) != 0;
+                if (sev || socket64_is_socket(fd)) wok = (sev & (4 | 8)) != 0;
                 else {
                     fs_fd_info_t fi;
                     wok = (fs_fd_snapshot(fd, &fi) == 0);

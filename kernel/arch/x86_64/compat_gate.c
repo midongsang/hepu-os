@@ -97,6 +97,7 @@ static const int linux_map[460] = {
     [292]=SYS_LNX64_DUP3,
     [302]=SYS_LNX64_PRLIMIT, [318]=SYS_LNX64_GETRANDOM,
     [334]=SYS_LNX64_RSEQ,
+    [288]=SYS_ACCEPT4,
 };
 
 int compat_gate_active(void)
