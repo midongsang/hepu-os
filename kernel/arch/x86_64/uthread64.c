@@ -21,6 +21,7 @@
 #define MAX_UTHREADS 16
 #define UT_FREE    0
 #define UT_READY   1
+#define UT_BLOCKED 2
 
 typedef struct {
     int used;
@@ -42,6 +43,7 @@ typedef struct {
     uint64_t cs, ss;      /* 32 位兼容线程必须恢复 compat 代码/栈段 */
     uint64_t gsbase;      /* i386 compat 的 TLS 基址（MSR_KERNEL_GS_BASE） */
     int compat32;
+    uint64_t futex_addr; /* UT_BLOCKED: 等待的 futex 用户地址；0=非 futex */
     /* SSE/FPU 现场：同进程线程在用户态 tick 直接切换，不经过进程切换的
      * context_switch_64；不按线程保存 xmm/ST 会让两条线程互相污染，
      * 表现为 steamcmd 偶发 manifest 校验失败等"偶发数字错误"。 */
@@ -244,6 +246,7 @@ int uthread_bind_main_ctx(int owner, int tid, uint64_t rip, uint64_t rsp,
             g_ut[i].owner = owner;
             g_ut[i].tid = tid;
             g_ut[i].state = UT_READY;
+            g_ut[i].futex_addr = 0;
             g_ut[i].is_main = 1;
             g_ut[i].clear_tid = 0;
             g_ut[i].fsbase = 0;
@@ -287,6 +290,7 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
             g_ut[i].owner = owner;
             g_ut[i].tid = g_next_tid++;
             g_ut[i].state = UT_READY;
+            g_ut[i].futex_addr = 0;
             g_ut[i].is_main = 0;
             g_ut[i].clear_tid = 0;
             g_ut[i].fsbase = fsbase;
@@ -356,6 +360,7 @@ int uthread_create32(int owner, uint64_t rip, uint64_t rsp, uint64_t gsbase,
         g_ut[i].owner = owner;
         g_ut[i].tid = g_next_tid++;
         g_ut[i].state = UT_READY;
+        g_ut[i].futex_addr = 0;
         g_ut[i].is_main = 0;
         g_ut[i].clear_tid = 0;
         g_ut[i].fsbase = 0;
@@ -517,6 +522,103 @@ int uthread_exit_current(void)
     return 1;
 }
 
+/* 32 位 int80 帧：0=rbp 1=rdi 2=rsi 3=rdx 4=rcx 5=rbx 6=rax 7=eip 8=cs 9=eflags 10=esp 11=ss。
+ * 保存当前线程并切换到同 owner 的下一条 READY 线程；用于 futex 等待时真正让出 CPU
+ * （旧实现把整个进程标 blocked 却没人消费该标志，等待线程只能反复忙等）。 */
+static void ut_save32_frame(uthread_t *t, uint64_t *f)
+{
+    ut_fx_save(t);
+    t->raw[8]  = f[0];  t->raw[9]  = f[1];  t->raw[10] = f[2];
+    t->raw[11] = f[3];  t->raw[12] = f[4];  t->raw[13] = f[5];
+    t->raw[14] = 0;     /* futex 返回值为 0；原 rax=240 不能带回用户态 */
+    t->rip = f[7];
+    t->cs = f[8];
+    t->rflags = f[9];
+    t->rsp = f[10];
+    t->ss = f[11];
+    t->sret_rip = t->rip;
+    t->sret_rflags = t->rflags;
+    t->sustack = t->rsp;
+    t->compat32 = 1;
+    uint32_t lo, hi;
+    __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000102));
+    t->gsbase = ((uint64_t)hi << 32) | lo;
+}
+
+static void ut_restore32_frame(uthread_t *t, uint64_t *f, uint64_t *out_rax)
+{
+    f[0] = t->raw[8];  f[1] = t->raw[9];  f[2] = t->raw[10];
+    f[3] = t->raw[11]; f[4] = t->raw[12]; f[5] = t->raw[13];
+    f[6] = t->raw[14];
+    f[7] = t->rip;
+    f[8] = t->cs ? t->cs : 0x2B;
+    f[9] = t->rflags;
+    f[10] = t->rsp;
+    f[11] = t->ss ? t->ss : 0x33;
+    __asm__ volatile("wrmsr" : :
+                     "c"(0xC0000102),
+                     "a"((uint32_t)(t->gsbase & 0xFFFFFFFFULL)),
+                     "d"((uint32_t)(t->gsbase >> 32)));
+    ut_fx_restore(t);
+    if (out_rax) *out_rax = t->raw[14];
+}
+
+/* 返回 1 表示已切到另一条线程（out_rax 为新线程 eax）；0 表示未切换。 */
+int uthread_futex_wait_current32(uint64_t *f, uint64_t uaddr, uint64_t *out_rax)
+{
+    int c = ut_cpu();
+    int owner = user_process_current_slot();
+    if (owner < 0) return 0;
+    {
+        extern uint64_t *syscall64_ustack_slot_ptr(void);
+        int synced = ut_sync_current(c, owner, *syscall64_ustack_slot_ptr());
+        if (synced < 0) return 0;
+    }
+    if (g_ut_cur[c] < 0 || !g_ut[g_ut_cur[c]].used) return 0;
+    int cur = g_ut_cur[c];
+    if (g_ut[cur].owner != owner || !g_ut[cur].compat32) return 0;
+    int next = -1;
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (i != cur && g_ut[i].used && g_ut[i].owner == owner &&
+            g_ut[i].compat32 && g_ut[i].state == UT_READY &&
+            ut_rip_mapped(g_ut[i].rip)) {
+            next = i;
+            break;
+        }
+    }
+    if (next < 0) return 0;          /* 没有可运行的同进程线程：不阻塞，退回让用户重试 */
+    ut_save32_frame(&g_ut[cur], f);
+    g_ut[cur].state = UT_BLOCKED;
+    g_ut[cur].futex_addr = uaddr;
+    g_ut_cur[c] = next;
+    uthread_t *t = &g_ut[next];
+    { extern uint64_t *syscall64_kstack_slot_ptr(void);
+      extern uint64_t *syscall64_ustack_slot_ptr(void);
+      if (t->kstack_top) *syscall64_kstack_slot_ptr() = t->kstack_top;
+      *syscall64_ustack_slot_ptr() = t->sustack;
+      extern uint64_t g_syscall_ret_rip, g_syscall_ret_rflags;
+      g_syscall_ret_rip = t->sret_rip;
+      g_syscall_ret_rflags = t->sret_rflags; }
+    ut_restore32_frame(t, f, out_rax);
+    return 1;
+}
+
+int uthread_futex_wake(uint64_t uaddr, int n)
+{
+    int owner = user_process_current_slot();
+    int woke = 0;
+    if (n <= 0) n = 1;
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (g_ut[i].used && g_ut[i].owner == owner &&
+            g_ut[i].state == UT_BLOCKED && g_ut[i].futex_addr == uaddr) {
+            g_ut[i].state = UT_READY;
+            g_ut[i].futex_addr = 0;
+            if (++woke >= n) break;
+        }
+    }
+    return woke;
+}
+
 /* i386 compat 线程 exit(1)：int80 返回路径没有 64 位 sysret 的重定向逻辑，
  * 必须在 int80_frame_t 上直接重建兄弟线程的 iret 现场，并返回它的 eax。
  * f 槽位：0=rbp 1=rdi 2=rsi 3=rdx 4=rcx 5=rbx 6=rax 7=eip 8=cs 9=eflags 10=esp 11=ss */
@@ -543,7 +645,8 @@ int uthread_exit_current32(uint64_t *f, uint64_t *out_rax)
     }
     int next = -1;
     for (int i = 0; i < MAX_UTHREADS; i++) {
-        if (i != cur && g_ut[i].used && g_ut[i].owner == owner && g_ut[i].compat32) { next = i; break; }
+        if (i != cur && g_ut[i].used && g_ut[i].owner == owner &&
+            g_ut[i].compat32 && g_ut[i].state == UT_READY) { next = i; break; }
     }
     if (next < 0) return 0;
     int exiting_tid = g_ut[cur].tid;
@@ -657,6 +760,7 @@ void uthread_timer_tick(uint64_t *f)
     int idx[MAX_UTHREADS], n = 0, pos = -1;
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (!g_ut[i].used || g_ut[i].owner != owner) continue;
+        if (g_ut[i].state != UT_READY) continue;
         if (i != g_ut_cur[c] && !ut_rip_mapped(g_ut[i].rip)) {
             static int skip_log_n;
             if (skip_log_n < 4) {
