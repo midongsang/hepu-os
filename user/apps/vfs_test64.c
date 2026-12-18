@@ -90,7 +90,8 @@ int main(void)
 
     char cwd[32] = {0};
     ok &= check("chdir /mnt", (long)syscall1(SYS_CHDIR, (uint64_t)"/mnt"), 0);
-    ok &= check("getcwd /mnt", (long)syscall2(SYS_GETCWD, (uint64_t)cwd, sizeof(cwd)), (long)cwd);
+    /* Linux getcwd(2) 返回写入字节数（含结尾 NUL）："/mnt" = 5 字节。 */
+    ok &= check("getcwd /mnt", (long)syscall2(SYS_GETCWD, (uint64_t)cwd, sizeof(cwd)), 5);
     ok &= check("cwd is /mnt", streq(cwd, "/mnt") ? 1 : 0, 1);
     int rfd = open("bin/hello.elf", 0);
     ok &= check("open relative through mount", rfd >= 3 ? 1 : 0, 1);

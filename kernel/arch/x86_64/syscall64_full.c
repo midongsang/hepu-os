@@ -202,6 +202,8 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
 #define SYSCALL_SET_ROBUST    SYS_LNX64_SET_ROBUST
 #define SYSCALL_RSEQ          SYS_LNX64_RSEQ
 #define SYSCALL_READV         SYS_LNX64_READV
+static int g_dbg_syscall_trace = 0;
+static int g_dbg_syscall_budget = 0;
 #define SYSCALL_WRITEV        SYS_LNX64_WRITEV
 #define SYSCALL_PSELECT6      SYS_LNX64_PSELECT6
 #define SYSCALL_EPOLL_CREATE  SYS_LNX64_EPOLL_CREATE
@@ -861,10 +863,11 @@ static int64_t sys_read(int fd, char *buf, int count)
         return read_count;
     }
 
-    /* socket fd：read() 从 loopback 收队列取数据。 */
+    /* socket fd：read() 从收队列取数据。尊重 O_NONBLOCK：Dpip 等用户态
+     * 协议栈会先设非阻塞做 drain，若这里强制阻塞会在读完一帧后卡死。 */
     { extern int socket64_is_socket(int);
-      extern int socket64_recv_block(int, void *, int, int);
-      if (socket64_is_socket(fd)) return socket64_recv_block(fd, buf, count, 0); }
+      extern int socket64_recv(int, void *, int, int);
+      if (socket64_is_socket(fd)) return socket64_recv(fd, buf, count, 0); }
 
     /* 一次快照：分流判断与语义调用看同一份视图 */
     fs_fd_info_t fi;
@@ -2323,6 +2326,7 @@ static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
 
 /* V0.20.75: arch_prctl — 真实现 ARCH_SET_FS (TLS) */
 static int64_t sys_arch_prctl(int code, uint64_t addr) {
+    if (code == 0x7777) { g_dbg_syscall_trace = (int)addr; g_dbg_syscall_budget = 400; return 0; }
 #ifdef HEPU_TRACE_LINUX_SYSCALL
     vga_puts("[PRCTL] code="); print_syscall_number(code);
     vga_puts(" addr="); vga_put_hex(addr);
@@ -2930,7 +2934,7 @@ static int64_t sys_readlink(const char *path, uint64_t buf, int64_t bufsiz) {
  * 因此 FD_CLOEXEC 的“执行时关闭”动作没有实际可关闭对象；这里只保证
  * set/get 语义和 dup 清位，不伪造 exec 关闭日志。 */
 static int64_t sys_fcntl(int fd, int cmd, int64_t arg) {
-    /* socket64 fd 号段在 1024+，不在 sys_files_tbl 的 256 槽里；Xorg/libxcb
+    /* socket64 fd 号段在 256..1023，不在 sys_files_tbl 的 256 槽里；Xorg/libxcb
      * 连接后会 fcntl(F_GETFL/F_SETFL) 设置 O_NONBLOCK，若这里直接 EBADF，
      * 客户端会当场销毁刚建立好的 X11 连接。 */
     { extern int socket64_is_socket(int);
@@ -2941,7 +2945,9 @@ static int64_t sys_fcntl(int fd, int cmd, int64_t arg) {
         if (cmd == 3) return 2 | (socket64_get_nonblock(fd) ? 00004000 : 0);
         if (cmd == 4) {                                  /* F_SETFL */
             /* Xorg 用 F_SETFL 清/设 O_NONBLOCK；libxcb 设 O_NONBLOCK。
-             * 其他 status 位（如 O_RDWR=2）忽略，只维护 nonblock 语义。 */
+             * Dpip 传的是 O_NONBLOCK | O_RDWR（old_flags 含访问模式位）。
+             * 访问模式位在 F_SETFL 中按 Linux 语义忽略，只维护 nonblock。 */
+            if (arg & ~(00004000LL | 3LL)) return HEPU_EINVAL;
             return socket64_set_nonblock(fd, (arg & 00004000) ? 1 : 0);
         }
         return HEPU_EINVAL;
@@ -2990,9 +2996,9 @@ static int64_t sys_fcntl(int fd, int cmd, int64_t arg) {
         }
     case 4: /* F_SETFL */
         {
-            /* 只接 O_NONBLOCK（00004000）；其余 status 位没有运行时语义，
-             * 明确 EINVAL，避免“设置成功但行为不变”的假象。 */
-            if (arg & ~00004000LL) return HEPU_EINVAL;
+            /* O_NONBLOCK 真实生效；O_ACCMODE(3) 按 Linux 语义忽略，
+             * 允许调用方传 old_flags|O_NONBLOCK。其余未知位 EINVAL。 */
+            if (arg & ~(00004000LL | 3LL)) return HEPU_EINVAL;
             uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
             int ti = fd_table_index();
             int64_t out = HEPU_EBADF;
@@ -5485,7 +5491,17 @@ int64_t syscall64_dispatch(int number, int64_t arg1, int64_t arg2,
     /* 查表调用 —— 这里命中表，返回值**就是** errno/结果，
      * 哪怕是 -1 也必须原样返回给用户态，不能被上层当成「未处理」。 */
     g_syscall64_handled[syscall_cpu_slot()] = 1;
+    int dbg_on = (g_dbg_syscall_trace && g_dbg_syscall_budget > 0);
+    if (dbg_on) {
+        g_dbg_syscall_budget--;
+        vga_puts("[TR] n="); print_syscall_number(number);
+        vga_puts(" a="); print_syscall_number(arg1);
+        vga_puts(" b="); print_syscall_number(arg2);
+        vga_puts(" c="); print_syscall_number(arg3);
+        vga_puts("\n");
+    }
     int64_t ret = syscall_table[number](arg1, arg2, arg3, arg4, arg5, arg6);
+    if (dbg_on) { vga_puts("[TR] ret="); print_syscall_number(ret); vga_puts("\n"); }
 #ifdef HEPU_TRACE_LINUX_SYSCALL
     {
         extern int compat_gate_active(void);

@@ -419,6 +419,9 @@ else
             if [ -f "$PROJECT/user/build/socket_test64.elf" ]; then
                 echo "write $PROJECT/user/build/socket_test64.elf /bin/socket_test64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
+            if [ -f "$PROJECT/user/build/netpoll_test64.elf" ]; then
+                echo "write $PROJECT/user/build/netpoll_test64.elf /bin/netpoll_test64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
             if [ -f "$PROJECT/user/build/vfs_test64.elf" ]; then
                 echo "write $PROJECT/user/build/vfs_test64.elf /bin/vfs_test64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi

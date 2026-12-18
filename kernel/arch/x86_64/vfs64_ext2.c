@@ -177,7 +177,7 @@ static int ext2_iterate(const char *path, struct vfs_dirent *out, int max)
         (void)pl;
 
         uint32_t ino = ext2_64_lookup(child);
-        uint16_t reclen = (uint16_t)((19 + nl + 7) & ~7);
+        uint16_t reclen = (uint16_t)((19 + nl + 1 + 7) & ~7);
 
         memset(&out[i], 0, sizeof(out[i]));
         out[i].d_ino    = ino;

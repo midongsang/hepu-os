@@ -66,5 +66,9 @@ int fs_dirent64_reclen(int name_len)
 {
     if (name_len < 0) name_len = 0;
     if (name_len > 255) name_len = 255;
-    return (19 + name_len + 7) & ~7;
+    /* +1 给 d_name 的 NUL 终止符留字节；Linux DIR_REC_LEN 同样计入。
+     * 旧公式在 19+name_len 恰好 8 对齐时会丢 NUL（如 "hello"：24 字节
+     * 记录里 name 占满尾部，NUL 被挤进下一条记录的 d_ino，readdir 读到
+     * "helloy\x06"）。 */
+    return (19 + name_len + 1 + 7) & ~7;
 }

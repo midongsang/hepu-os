@@ -68,14 +68,15 @@ int main(void)
     /* SYS-04a: chdir + 进程级 cwd + 相对路径。 */
     char cwd[32] = {0};
     ok &= check("chdir /bin", (long)syscall1(SYS_CHDIR, (uint64_t)"/bin"), 0);
-    ok &= check("getcwd rc", (long)syscall2(SYS_GETCWD, (uint64_t)cwd, sizeof(cwd)), (long)cwd);
+    /* Linux getcwd(2) 返回写入字节数（含结尾 NUL）："/bin" = 5 字节。 */
+    ok &= check("getcwd rc", (long)syscall2(SYS_GETCWD, (uint64_t)cwd, sizeof(cwd)), 5);
     ok &= check("getcwd /bin", streq(cwd, "/bin") ? 1 : 0, 1);
     int rel = open("hello.elf", 0);
     ok &= check("open relative from /bin", rel >= 3 ? 1 : 0, 1);
     if (rel >= 0) close(rel);
     ok &= check("chdir ..", (long)syscall1(SYS_CHDIR, (uint64_t)".."), 0);
     cwd[0] = 0;
-    ok &= check("getcwd / after ..", (long)syscall2(SYS_GETCWD, (uint64_t)cwd, sizeof(cwd)), (long)cwd);
+    ok &= check("getcwd / after ..", (long)syscall2(SYS_GETCWD, (uint64_t)cwd, sizeof(cwd)), 2);
     ok &= check("getcwd /", streq(cwd, "/") ? 1 : 0, 1);
     ok &= check("chdir file ENOTDIR", (long)syscall1(SYS_CHDIR, (uint64_t)"/bin/hello.elf"), -20);
     ok &= check("chdir missing ENOENT", (long)syscall1(SYS_CHDIR, (uint64_t)"/no_such_dir"), -2);
@@ -105,7 +106,14 @@ int main(void)
     (void)syscall1(SYS_UNLINK, (uint64_t)"/p0_link.txt");
     ok &= check("link wired", (long)syscall2(SYS_LINK, (uint64_t)"/p0_creat.txt", (uint64_t)"/p0_link.txt"), 0);
     ok &= check("readlink regular EINVAL", (long)syscall3(SYS_LNX64_READLINK, (uint64_t)"/p0_creat.txt", (uint64_t)ws, 8), -22);
-    ok &= check("vfork still ENOSYS", (long)syscall0(SYS_VFORK), -38);
+    /* m5-00 起 vfork 复用 fork（COW 隔离）；子进程立即退出，父进程应拿到子 pid 并回收。 */
+    {
+        long vf = (long)syscall0(SYS_VFORK);
+        if (vf == 0) exit(0);
+        int vst = 0;
+        int vwr = (vf > 0) ? waitpid((int)vf, &vst, 0) : -1;
+        ok &= check("vfork forks child", (vf > 0 && vwr == (int)vf) ? 1 : 0, 1);
+    }
     ok &= check("mlock mapped", (long)syscall2(SYS_LNX64_MLOCK, (uint64_t)ws, 8), 0);
     ok &= check("madvise NORMAL", (long)syscall3(SYS_LNX64_MADVISE, (uint64_t)ws, 8, 0), 0);
 
