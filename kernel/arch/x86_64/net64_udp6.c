@@ -180,6 +180,9 @@ static void u6_deliver_local(udp6_socket_t *dst, const uint8_t *src, uint16_t sp
     if (!dst || !dst->q) return;
     if (dst->peer_set && (dst->peer_port != sport || !u6_eq(dst->peer_ip, src))) return;
     udp6_dgram_t *d = &dst->q[dst->tail];
+    /* 当前 UDPv6 接收队列每槽固定 1460B：超长（如 64KB 分片重组后的 UDP）
+     * 安全截断，避免越界；IPv6 层仍完整重组与校验。 */
+    if (len > UDP6_DGRAM_MAX) len = UDP6_DGRAM_MAX;
     d->length = len;
     u6_memcpy(d->src, src, 16); u6_memcpy(d->dst, dstaddr, 16);
     d->src_port = sport; d->dst_port = dport;

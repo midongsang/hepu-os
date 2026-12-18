@@ -32,7 +32,7 @@
 
 | ID | 项目 | 内容 | 验收 |
 |---|---|---|---|
-| P1-1 | IPv6 协议完整性 | DAD（链路本地/全局地址冲突检测，失败标记 tentative/duplicate）、MLDv2 report/query 响应、ICMPv6 Redirect 处理、IPv6 分片重组提升到 64KB、RA 前缀有效期/首选期与 RDNSS | 双 QEMU e1000 注入 RA/Redirect/分片/重复地址场景 PASS |
+| P1-1 ✅ | IPv6 协议完整性 | DAD（链路本地/全局地址冲突检测，失败标记 tentative/duplicate）、MLDv2 report/query 响应、ICMPv6 Redirect 处理、IPv6 分片重组提升到 64KB、RA 前缀有效期/首选期与 RDNSS | QEMU e1000 二层注入门禁 `ipv6_full_qemu.py` 三模式 PASS（2026-12-19 完成：DAD/MLDv2/Redirect/64KB 重组/RA 寿命+RDNSS 共 58 条断言；同时修复纯 APIC 下业务毫秒时钟冻结；netdiag/nbconn/tcp_robust/gate64 回归 PASS，见 `docs/status/IPV6_FULL_P1_1_2026-12-19.md`） |
 | P1-2 | DHCPv6 | 有状态 SARR（Solicit/Advertise/Request/Reply）+ Renew/Rebind/Release + 无状态信息请求（DNS/域）；与 SLAAC 并存策略 | 本地 DHCPv6 测试服务端或双 QEMU 线路拿到地址/DNS，续租成功 |
 | P1-3 | DHCPv4 生命周期 | 实测 T1 续租、T2 重绑、NAK 回退、RELEASE 接入关机；租约保存/重启恢复 | QEMU 中完成获取→续租→重绑→释放全流程日志 |
 | P1-4 | DNS 客户端补全 | A/AAAA/CNAME/PTR/TXT/MX/NS/SRV、CNAME 链追踪、EDNS0、TCP fallback、TTL 正/负缓存、多服务器超时切换、按 `resolv.conf` 搜索域 | 本地测试 DNS 服务逐记录类型 PASS；外网 AAAA/CNAME 实测 |

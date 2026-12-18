@@ -1,0 +1,1 @@
+IPV6-FULL-GATE: PASS (success,dup-ll,dup-global)

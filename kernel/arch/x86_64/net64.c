@@ -133,9 +133,20 @@ void net64_poll(void)
 {
     if (!net_initialized) return;
 
-    /* 进程上下文兜底驱动一次 TCP 定时器（PIT IRQ0 在 TCG 下可能丢中断，
-     * 不能只靠中断推进 RTO/重传/延迟 ACK），再排空出站队列，再收一帧。 */
+    /* 进程上下文兜底驱动一次 TCP/IPv6 定时器（PIT/APIC 定时中断在 TCG
+     * 或纯 APIC 模式下可能不投递，不能只靠中断推进 DAD/前缀寿命/RTO），
+     * 再排空出站队列，再收一帧。 */
     { extern void net64_tcp_timer(void); net64_tcp_timer(); }
+    {
+        static uint64_t last_ipv6_ms = 0;
+        extern uint64_t pit64_get_ms(void);
+        uint64_t now = pit64_get_ms();
+        if (last_ipv6_ms == 0 || now - last_ipv6_ms >= 50ULL) {
+            last_ipv6_ms = now ? now : 1;
+            extern void ipv6_timer(void);
+            ipv6_timer();
+        }
+    }
     { extern void tcp64_tx_drain(void); tcp64_tx_drain(); }
 
     uint8_t buffer[1514];

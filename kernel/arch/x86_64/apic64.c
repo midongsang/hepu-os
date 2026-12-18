@@ -713,9 +713,50 @@ static inline uint64_t rdtsc64(void)
 
 /* TSC 时间源：启动时用 HPET 窗口标定 g_tsc_per_ms，之后纯 rdtsc 换算。
  * 调用方（pit64_get_ticks）原本依赖中断计数，TCG 下会丢 tick；TSC 不会。 */
+/* PIT ch2 是无中断依赖的门控基准：HPET 校准不可用时用 20ms 窗口标定 TSC，
+ * 保证 pit64_get_ms() 在纯 APIC + 无 HPET/中断不投递的 QEMU 配置下仍有单调时钟。 */
+static uint16_t pit2_read_count(void);
+static void tsc64_calibrate_via_pit2_once(void)
+{
+    const uint64_t window_ms = 20ULL;
+    uint64_t count = (PIT_BASE_HZ * window_ms) / 1000ULL;
+    if (count > 65535ULL) count = 65535ULL;
+    if (count < 4ULL) count = 4ULL;
+    uint8_t p61;
+    __asm__ volatile("inb $0x61, %0" : "=a"(p61));
+    __asm__ volatile("outb %0, $0x61" :: "a"((uint8_t)((p61 & (uint8_t)~0x02) | 0x01)));
+    __asm__ volatile("outb %0, $0x43" :: "a"((uint8_t)0xB0));
+    __asm__ volatile("outb %0, $0x42" :: "a"((uint8_t)(count & 0xFFULL)));
+    __asm__ volatile("outb %0, $0x42" :: "a"((uint8_t)((count >> 8) & 0xFFULL)));
+    for (int i = 0; i < 8; i++) { uint8_t d; __asm__ volatile("inb $0x61, %0" : "=a"(d)); }
+    uint64_t t0 = rdtsc64();
+    uint16_t prev = pit2_read_count();
+    uint64_t spin = 0;
+    for (;;) {
+        uint16_t cur = pit2_read_count();
+        if (cur == 0 || cur > prev) break;
+        prev = cur;
+        if (++spin > 4000000ULL) { __asm__ volatile("outb %0, $0x61" :: "a"(p61)); return; }
+        __asm__ volatile("pause" ::: "memory");
+    }
+    uint64_t t1 = rdtsc64();
+    __asm__ volatile("outb %0, $0x61" :: "a"(p61));
+    if (t1 > t0) {
+        uint64_t per_ms = (t1 - t0) / window_ms;
+        if (per_ms > 1000ULL && per_ms < 1000000000ULL) g_tsc_per_ms = per_ms;
+    }
+}
+
 uint64_t tsc64_get_ms(void)
 {
-    if (!g_tsc_per_ms) return 0;
+    if (!g_tsc_per_ms) {
+        static volatile int tried = 0;
+        if (!tried) {
+            tried = 1;
+            tsc64_calibrate_via_pit2_once();
+        }
+        if (!g_tsc_per_ms) return 0;
+    }
     return rdtsc64() / g_tsc_per_ms;
 }
 
