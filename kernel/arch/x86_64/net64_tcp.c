@@ -1,23 +1,27 @@
 /* ============================================================================
- * 赫普OS 64位 - TCP协议（传输控制协议）
- * 简化版：支持三次握手、数据传输、四次挥手
+ * 赫普OS 64位 - TCP（RFC 793/1122/6298 核心子集）
+ * 三次握手、真实监听/accept、发送缓冲+累计 ACK、单段/快速重传、
+ * 乱序重组、窗口通告、半关闭、FIN 状态机、TIME_WAIT、ICMP 错误。
  * ========================================================================== */
 
 #include <stdint.h>
 #include "spinlock.h"
 #include <stddef.h>
 
-#define TCP_MAX_CONNECTIONS 8
+#define TCP_MAX_CONNECTIONS 16
 #define TCP_RX_BUF_SIZE (256 * 1024)
+#define TCP_TX_BUF_SIZE (32 * 1024)
+#define TCP_OOO_SLOTS 4
+#define TCP_MSS_DEFAULT 1460
+#define TCP_MSS_MIN 536
 #define TCP_RCV_WSCALE 2
-#define TCP_TX_BUF_SIZE 4096
-#define TCP_WINDOW_SIZE 65535
-#define TCP_RTO_MS 1000       /* 初始重传超时 1s */
-#define TCP_MAX_RETRIES 12    /* 最大重传次数 */
-#define TCP_CWND_INIT 1       /* 初始拥塞窗口 1 MSS */
-#define TCP_SSTHRESH_INIT 65535  /* 初始慢启动阈值 */
+#define TCP_RTO_INIT_MS 1000
+#define TCP_RTO_MAX_MS 30000
+#define TCP_MAX_RETRIES 8
+#define TCP_TIME_WAIT_MS 4000
+#define TCP_CWND_INIT 10
+#define TCP_SSTHRESH_INIT 65535
 
-/* TCP状态 */
 #define TCP_CLOSED      0
 #define TCP_LISTEN      1
 #define TCP_SYN_SENT    2
@@ -28,8 +32,8 @@
 #define TCP_CLOSE_WAIT  7
 #define TCP_LAST_ACK    8
 #define TCP_TIME_WAIT   9
+#define TCP_CLOSING     10
 
-/* TCP标志 */
 #define TCP_FIN 0x01
 #define TCP_SYN 0x02
 #define TCP_RST 0x04
@@ -37,79 +41,133 @@
 #define TCP_ACK 0x10
 #define TCP_URG 0x20
 
-/* TCP头 */
+#define TCP_EAGAIN 11
+#define TCP_ECONNRESET 104
+#define TCP_ECONNREFUSED 111
+#define TCP_ETIMEDOUT 110
+#define TCP_ENETUNREACH 101
+#define TCP_EHOSTUNREACH 113
+
+#define MSG_PEEK 0x02
+#define MSG_DONTWAIT 0x40
+#define MSG_WAITALL 0x100
+
 typedef struct {
     uint16_t src_port;
     uint16_t dst_port;
     uint32_t seq;
     uint32_t ack;
-    uint8_t  data_offset;  /* 高4位=数据偏移, 低4位=保留 */
+    uint8_t  data_offset;
     uint8_t  flags;
     uint16_t window;
     uint16_t checksum;
     uint16_t urgent_ptr;
 } __attribute__((packed)) tcp_header_t;
 
-/* TCP连接 */
+typedef struct {
+    int used;
+    uint32_t seq;
+    int len;
+    uint8_t data[TCP_MSS_DEFAULT];
+} tcp_ooo_t;
+
+typedef struct {
+    uint8_t rx[TCP_RX_BUF_SIZE];
+    uint8_t tx[TCP_TX_BUF_SIZE];
+    tcp_ooo_t ooo[TCP_OOO_SLOTS];
+} tcp_mem_t;
+
 typedef struct {
     int used;
     int state;
     uint32_t remote_ip;
+    int is_v6;
+    uint8_t remote_ip6[16];
+    uint8_t local_ip6[16];
     uint16_t remote_port;
     uint16_t local_port;
-    uint32_t seq_num;
-    uint32_t ack_num;
-    uint8_t *rx_buf;           /* kmalloc(TCP_RX_BUF_SIZE)，避免撑爆静态 BSS/页表区 */
+    uint32_t isn;              /* 本端初始序列号（SYN 的 seq） */
+    uint32_t snd_una;          /* 最早未确认字节序号 */
+    uint32_t rcv_nxt;          /* 期望收到的下一字节序号 */
+    int is_listener;
+    int parent;                /* 子连接所属的监听槽 */
+    int accept_pending;        /* 已完成握手，等待 accept */
+    int app_closed;
+    int rx_shutdown;
+    int fin_pending;
+    int fin_sent;
+    int fin_acked;
+    uint32_t fin_seq;
+    uint64_t fin_sent_ms;
+    int fin_retries;
+    int rx_eof;
+    int fin_seen;              /* 乱序 FIN：数据补齐后再消费 */
+    uint32_t fin_recv_seq;
+    tcp_mem_t *mem;
     int rx_len;
     int rx_read;
-    uint8_t rcv_wscale;        /* 本端通告窗口的缩放因子（SYN 中协商） */
-    /* 重传 & 拥塞控制 */
-    uint32_t unacked_seq;      /* 未确认的最早序列号 */
-    int retries;               /* 当前重传次数 */
-    uint64_t last_send_ms;     /* 最后发送时间(ms) */
-    int cwnd;                  /* 拥塞窗口(MSS数) */
-    int ssthresh;              /* 慢启动阈值 */
-    int rtt_est;               /* RTT估计(ms) */
-    /* 最近一个未确认数据段的重传副本（简化版单段重传）。 */
-    uint8_t tx_pend[1480];
-    int tx_pend_len;
-    uint8_t tx_pend_flags;
-    uint32_t tx_pend_seq;
-    int tx_pend_valid;
+    uint8_t rcv_wscale;
+    uint8_t peer_wscale;
+    int peer_ws_ok;
+    int peer_mss;
+    int tx_len;                /* [snd_una, snd_una+tx_len) 在 tx 缓冲中 */
+    int tx_sent;               /* 已发出但未确认的字节数（<=tx_len） */
+    uint32_t snd_wnd;          /* 对端最近通告的接收窗口（字节） */
+    int cwnd;                  /* 拥塞窗口（MSS 段数） */
+    int ssthresh;
+    int dup_acks;
+    int rto_ms;
+    int retries;
+    int rtt_est;
+    uint64_t unacked_since_ms;
+    uint64_t syn_sent_ms;
+    uint64_t last_send_ms;
+    uint64_t time_wait_ms;
+    int err;                   /* 正 errno，等待上层读取 */
+    int ooo_count;
 } tcp_connection_t;
 
 static tcp_connection_t tcp_conns[TCP_MAX_CONNECTIONS];
 static int tcp_initialized = 0;
-static uint32_t tcp_isn = 0x12345678;  /* 初始序列号 */
-
-/* SB-12: TCP 连接表锁（表级）。
- * 网卡收包走中断上下文 → 锁必须能在中断态获取；对外 API 用 irqsave
- * （普通上下文持锁时关中断，避免"拿着锁被本核收包中断再抢同一把锁"自死锁），
- * tcp64_handle 本身已在中断里，用 plain lock/unlock。
- * 锁粒度：先全表一把，后续可按连接细分。 */
+static uint32_t tcp_isn = 0x12345678;
 static spinlock_t g_tcp_lock;
-static volatile uint32_t g_tcp_lock_contend;   /* 诊断：等待次数 */
 
 extern void vga_puts(const char *s);
 extern void *kmalloc(uint64_t size);
 extern void kfree(void *ptr);
 extern int ip64_send(uint32_t dst_ip, uint8_t protocol, const uint8_t *data, int data_len);
 extern uint32_t eth64_get_ip(void);
+extern int ipv6_send_ex(const uint8_t *src, const uint8_t *dst, uint8_t next_hdr,
+                        const uint8_t *payload, int payload_len, uint8_t hop_limit);
+extern uint32_t ipv6_pseudo_sum(const uint8_t *src, const uint8_t *dst,
+                                uint8_t proto, uint32_t len);
+extern uint16_t ipv6_checksum_finish(uint32_t sum);
+extern void ipv6_get_linklocal(uint8_t out[16]);
+extern int ipv6_get_global(uint8_t out[16]);
+extern int ipv6_addr_is_loopback(const uint8_t *a);
+extern int ipv6_addr_is_multicast(const uint8_t *a);
+extern int ipv6_addr_is_linklocal(const uint8_t *a);
+extern void net64_tcp_timer(void);
+extern uint64_t pit64_get_ms(void);
+extern void net64_poll(void);
 
 static void tcp_memcpy(void *dst, const void *src, int n) {
     uint8_t *d = (uint8_t*)dst;
     const uint8_t *s = (const uint8_t*)src;
     for (int i = 0; i < n; i++) d[i] = s[i];
 }
+static void tcp_memset(void *dst, uint8_t v, int n) {
+    uint8_t *d = (uint8_t*)dst;
+    for (int i = 0; i < n; i++) d[i] = v;
+}
 
-static uint16_t htons16(uint16_t v) { return (v >> 8) | (v << 8); }
+static uint16_t htons16(uint16_t v) { return (uint16_t)((v >> 8) | (v << 8)); }
 static uint32_t htonl32(uint32_t v) {
     return ((v & 0xFF) << 24) | ((v & 0xFF00) << 8) |
            ((v & 0xFF0000) >> 8) | ((v & 0xFF000000) >> 24);
 }
 static uint32_t ntohl32(uint32_t v) { return htonl32(v); }
 
-/* TCP校验和（含伪头部） */
 static uint16_t tcp_checksum(uint32_t src_ip, uint32_t dst_ip,
                               const uint8_t *tcp_data, int tcp_len)
 {
@@ -118,10 +176,10 @@ static uint16_t tcp_checksum(uint32_t src_ip, uint32_t dst_ip,
     sum += src_ip & 0xFFFF;
     sum += (dst_ip >> 16) & 0xFFFF;
     sum += dst_ip & 0xFFFF;
-    sum += 6;  /* TCP协议号 */
-    sum += tcp_len;
+    sum += 6;
+    sum += (uint32_t)tcp_len;
     for (int i = 0; i < tcp_len; i += 2) {
-        uint16_t word = tcp_data[i] << 8;
+        uint16_t word = (uint16_t)tcp_data[i] << 8;
         if (i + 1 < tcp_len) word |= tcp_data[i + 1];
         sum += word;
     }
@@ -129,459 +187,405 @@ static uint16_t tcp_checksum(uint32_t src_ip, uint32_t dst_ip,
     return (uint16_t)(~sum);
 }
 
-/* 发送TCP包。seq/ack 取参数，成功后由调用方决定是否推进 seq_num。 */
-static int tcp_send_seg(tcp_connection_t *conn, uint8_t flags,
-                        uint32_t seq, uint32_t ack,
-                        const uint8_t *data, int data_len)
+static uint16_t tcp_checksum6(const uint8_t *src6, const uint8_t *dst6,
+                               const uint8_t *tcp_data, int tcp_len)
 {
-    uint8_t packet[1500];
-    tcp_header_t *tcp = (tcp_header_t *)packet;
-    /* 主动 SYN 带 MSS + Window Scale 选项；其余报文仍在 20 字节基本头。 */
-    int opt_len = ((flags & (TCP_SYN | TCP_ACK)) == TCP_SYN) ? 8 : 0;
-    int tcp_len = 20 + opt_len + data_len;
-
-    if (tcp_len > 1500) return -1;
-
-    int used = conn->rx_len - conn->rx_read;
-    int win = TCP_RX_BUF_SIZE - used;
-    if (win < 0) win = 0;
-    /* SYN 的窗口字段不缩放；后续段按协商的 rcv_wscale 右移通告。 */
-    if (!(flags & TCP_SYN) && conn->rcv_wscale) win >>= conn->rcv_wscale;
-    if (win > 65535) win = 65535;
-
-    tcp->src_port = htons16(conn->local_port);
-    tcp->dst_port = htons16(conn->remote_port);
-    tcp->seq = htonl32(seq);
-    tcp->ack = htonl32(ack);
-    tcp->data_offset = (uint8_t)(((20 + opt_len) >> 2) << 4);
-    tcp->flags = flags;
-    tcp->window = htons16((uint16_t)win);
-    tcp->checksum = 0;
-    tcp->urgent_ptr = 0;
-    if (opt_len == 8) {
-        packet[20] = 2; packet[21] = 4; packet[22] = 0x05; packet[23] = 0xB4; /* MSS 1460 */
-        packet[24] = 1; packet[25] = 3; packet[26] = 3; packet[27] = TCP_RCV_WSCALE; /* NOP+WS */
+    uint32_t sum = ipv6_pseudo_sum(src6, dst6, 6, (uint32_t)tcp_len);
+    for (int i = 0; i < tcp_len; i += 2) {
+        uint16_t word = (uint16_t)tcp_data[i] << 8;
+        if (i + 1 < tcp_len) word |= tcp_data[i + 1];
+        sum += word;
     }
-
-    if (data && data_len > 0) tcp_memcpy(packet + 20 + opt_len, data, data_len);
-    tcp->checksum = htons16(tcp_checksum(eth64_get_ip(), conn->remote_ip, packet, tcp_len));
-
-    int sret = ip64_send(conn->remote_ip, 6, packet, tcp_len);
-
-    /* SYN 被 ARP 未解析阻塞(-2)时, 泵网络收 ARP 应答后重发至多 40 次 */
-    if (sret == -2 && (flags & TCP_SYN)) {
-        extern void net64_poll(void);
-        for (int r = 0; r < 40 && sret == -2; r++) {
-            for (int pp = 0; pp < 50; pp++) net64_poll();
-            sret = ip64_send(conn->remote_ip, 6, packet, tcp_len);
-        }
-    }
-    return sret;
+    return ipv6_checksum_finish(sum);
 }
 
-static int tcp_send_packet(tcp_connection_t *conn, uint8_t flags,
-                           const uint8_t *data, int data_len)
-{
-    uint32_t seq0 = conn->seq_num;
-    int sret = tcp_send_seg(conn, flags, seq0, conn->ack_num, data, data_len);
-    if (sret > 0) {
-        if (flags & (TCP_SYN | TCP_FIN)) conn->seq_num++;
-        conn->seq_num += data_len;
-        if (data_len > 0) {
-            extern uint64_t pit64_get_ms(void);
-            int copy = data_len;
-            if (copy > (int)sizeof(conn->tx_pend)) copy = (int)sizeof(conn->tx_pend);
-            if (copy > 0) tcp_memcpy(conn->tx_pend, data, copy);
-            conn->tx_pend_len = copy;
-            conn->tx_pend_flags = flags;
-            conn->tx_pend_seq = seq0;
-            conn->tx_pend_valid = (copy == data_len);
-            conn->unacked_seq = seq0;
-            conn->last_send_ms = pit64_get_ms();
-            conn->retries = 0;
-        }
-    }
-    return sret;
+static int tcp6_addr_is_zero(const uint8_t *a) {
+    for (int i = 0; i < 16; i++) if (a[i]) return 0;
+    return 1;
+}
+static int tcp6_addr_eq(const uint8_t *a, const uint8_t *b) {
+    for (int i = 0; i < 16; i++) if (a[i] != b[i]) return 0;
+    return 1;
+}
+static void tcp6_copy_addr(uint8_t *d, const uint8_t *s) {
+    for (int i = 0; i < 16; i++) d[i] = s[i];
 }
 
+static void tcp_free_mem(tcp_connection_t *c)
+{
+    if (c->mem) { kfree(c->mem); c->mem = NULL; }
+    c->rx_len = c->rx_read = 0;
+    c->tx_len = c->tx_sent = 0;
+    c->ooo_count = 0;
+}
+
+/* 释放槽位（适合强制回收/监听槽）；TIME_WAIT 等正常关闭由定时器回收。 */
 static void tcp_drop_slot(tcp_connection_t *c)
 {
-    if (c->rx_buf) {
-        kfree(c->rx_buf);
-        c->rx_buf = NULL;
-    }
+    tcp_free_mem(c);
     c->used = 0;
     c->state = TCP_CLOSED;
-    c->rx_len = 0;
-    c->rx_read = 0;
+    c->is_listener = 0;
+    c->parent = -1;
+    c->accept_pending = 0;
+    c->app_closed = 0;
+    c->err = 0;
+    c->fin_sent = c->fin_acked = c->fin_pending = 0;
+    c->rx_eof = c->fin_seen = 0;
 }
 
-/* 初始化TCP */
 void tcp64_init(void)
 {
     spinlock_init(&g_tcp_lock);
     for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
-        tcp_conns[i].rx_buf = NULL;
         tcp_conns[i].used = 0;
         tcp_conns[i].state = TCP_CLOSED;
+        tcp_conns[i].mem = NULL;
+        tcp_conns[i].is_listener = 0;
     }
     tcp_initialized = 1;
-    vga_puts("[TCP64] TCP protocol initialized\n");
+    vga_puts("[TCP64] TCP initialized (14 states/listen/retrans/ooo)\n");
 }
 
-/* 主动连接 */
-static int tcp64_connect_inner(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port)
+/* 分配新连接槽。优先空槽；不够时回收 TIME_WAIT/已关闭无错误槽。 */
+static int tcp_alloc_slot(void)
 {
-    if (!tcp_initialized) return -1;
-
-    for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
-        if (!tcp_conns[i].used) {
-            uint8_t *rxb = (uint8_t *)kmalloc(TCP_RX_BUF_SIZE);
-            if (!rxb) return -1;
-            tcp_conns[i].rx_buf = rxb;
-            tcp_conns[i].used = 1;
-            tcp_conns[i].state = TCP_SYN_SENT;
-            tcp_conns[i].remote_ip = remote_ip;
-            tcp_conns[i].remote_port = remote_port;
-            tcp_conns[i].local_port = local_port;
-            tcp_conns[i].seq_num = __sync_fetch_and_add(&tcp_isn, 1);
-            tcp_conns[i].ack_num = 0;
-            tcp_conns[i].rx_len = 0;
-            tcp_conns[i].rx_read = 0;
-            tcp_conns[i].rcv_wscale = TCP_RCV_WSCALE;
-            tcp_conns[i].unacked_seq = 0;
-            tcp_conns[i].retries = 0;
-            tcp_conns[i].last_send_ms = 0;
-            tcp_conns[i].cwnd = TCP_CWND_INIT;
-            tcp_conns[i].ssthresh = TCP_SSTHRESH_INIT;
-            tcp_conns[i].rtt_est = 0;
-            tcp_conns[i].tx_pend_valid = 0;
-            tcp_conns[i].tx_pend_len = 0;
-
-            tcp_send_packet(&tcp_conns[i], TCP_SYN, NULL, 0);
-            return i;
-        }
-    }
-    return -1;
-}
-
-/* 监听端口 */
-static int tcp64_listen_inner(uint16_t port)
-{
-    if (!tcp_initialized) return -1;
-    for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
-        if (!tcp_conns[i].used) {
-            uint8_t *rxb = (uint8_t *)kmalloc(TCP_RX_BUF_SIZE);
-            if (!rxb) return -1;
-            tcp_conns[i].rx_buf = rxb;
-            tcp_conns[i].used = 1;
-            tcp_conns[i].state = TCP_LISTEN;
-            tcp_conns[i].local_port = port;
-            tcp_conns[i].remote_ip = 0;
-            tcp_conns[i].remote_port = 0;
-            tcp_conns[i].rcv_wscale = 0;
-            return i;
-        }
-    }
-    return -1;
-}
-
-/* 发送数据 */
-static int tcp64_send_inner(int sock, const uint8_t *data, int length)
-{
-    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return -1;
-    if (!tcp_conns[sock].used || tcp_conns[sock].state != TCP_ESTABLISHED) return -1;
-
-    return tcp_send_packet(&tcp_conns[sock], TCP_PSH | TCP_ACK, data, length);
-}
-
-/* 接收数据 */
-static int tcp64_recv_inner(int sock, uint8_t *buffer, int max_len)
-{
-    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return -1;
-
-    tcp_connection_t *conn = &tcp_conns[sock];
-    /* 对端 FIN 后连接可能已标记 closed，但接收缓冲里仍可能有未读正文；
-       先交付缓冲数据，再报告连接已关闭。 */
-    if (conn->rx_read >= conn->rx_len) {
-        return conn->used ? 0 : -1;
-    }
-
-    int avail = conn->rx_len - conn->rx_read;
-    if (avail > max_len) avail = max_len;
-    tcp_memcpy(buffer, conn->rx_buf + conn->rx_read, avail);
-    conn->rx_read += avail;
-    /* V0.54.12(R4 NET-05): 旧实现只推进 rx_read，rx_len 永不回落，缓冲
-       填满一次后新数据在接收分支静默丢弃。取尽则复位，部分取走则把剩余
-       未读数据压缩到缓冲头部，腾出接收空间。 */
-    if (conn->rx_read >= conn->rx_len) {
-        conn->rx_len = 0;
-        conn->rx_read = 0;
-    }
-    /* 注意：这里不再每次把剩余数据搬到缓冲头部。旧逻辑在 4KB 读+大缓冲
-       下会对几乎满的接收缓冲反复 memmove（O(n^2)），实测把 40006 从
-       380KB/s 拖到 100KB/s。改为移动 rx_read 指针，仅在尾部空间不够时
-       在收包路径整理一次。 */
-    /* 应用读走数据后立即通告新的接收窗口，否则对端在 64KB 打满后
-       永远等不到窗口更新而停发（41MB 更新卡在 5KB 的直接原因）。 */
-    if (conn->used && conn->state == TCP_ESTABLISHED)
-        tcp_send_packet(conn, TCP_ACK, NULL, 0);
-    return avail;
-}
-
-/* 关闭连接 */
-static int tcp64_close_inner(int sock)
-{
-    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return -1;
-    if (!tcp_conns[sock].used) return -1;
-
-    tcp_connection_t *conn = &tcp_conns[sock];
-    if (conn->state == TCP_ESTABLISHED) {
-        conn->state = TCP_FIN_WAIT1;
-        tcp_send_packet(conn, TCP_FIN | TCP_ACK, NULL, 0);
-    } else {
-        tcp_drop_slot(conn);
-    }
-    return 0;
-}
-
-/* V0.54.12(R4 NET-02): 处理对我方已发数据的确认（RTT/拥塞窗口/重传记账）。
- * 旧代码把这段逻辑嵌在 data_len>0 分支里，纯 ACK（无数据）在 ESTABLISHED
- * 下不匹配任何分支，导致 unacked_seq 不清除、RTT 不更新、拥塞窗口不增长。 */
-static void tcp_process_ack(tcp_connection_t *conn, uint32_t ack)
-{
-    if (conn->unacked_seq && (int32_t)(ack - conn->unacked_seq) >= 0) {
-        extern uint64_t pit64_get_ms(void);
-        uint64_t now = pit64_get_ms();
-        int rtt = (int)(now - conn->last_send_ms);
-        if (rtt < 0) rtt = 0;
-        if (conn->rtt_est == 0) conn->rtt_est = rtt;
-        else conn->rtt_est = (conn->rtt_est * 7 + rtt) / 8;
-        conn->unacked_seq = 0;
-        conn->retries = 0;
-        conn->tx_pend_valid = 0;
-        if (conn->cwnd < conn->ssthresh) conn->cwnd++;
-    }
-}
-
-/* 处理收到的TCP包 */
-static void tcp64_handle_inner(const uint8_t *packet, int length, uint32_t src_ip, uint32_t dst_ip)
-{
-    (void)dst_ip;
-    if (length < 20) return;
-
-    tcp_header_t *tcp = (tcp_header_t *)packet;
-    uint16_t src_port = htons16(tcp->src_port);
-    uint16_t dst_port = htons16(tcp->dst_port);
-    uint32_t seq = ntohl32(tcp->seq);
-    uint32_t ack = ntohl32(tcp->ack);
-    int data_offset = (tcp->data_offset >> 4) * 4;
-    /* 安全：数据偏移必须是合法 TCP 头长度（最小 20，最大 60）且不超过
-     * 报文长度。旧实现不校验，畸形包会得到负 data_len 或把头部当数据，
-     * 并据此错误确认序列号。非法报文直接丢弃。 */
-    if (data_offset < 20 || data_offset > length) return;
-    int data_len = length - data_offset;
-    const uint8_t *data = packet + data_offset;
-
-    /* 查找匹配的连接 */
-    tcp_connection_t *conn = NULL;
+    for (int i = 0; i < TCP_MAX_CONNECTIONS; i++)
+        if (!tcp_conns[i].used) return i;
     for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
         if (tcp_conns[i].used &&
-            tcp_conns[i].local_port == dst_port &&
-            (tcp_conns[i].state == TCP_LISTEN ||
-             (tcp_conns[i].remote_ip == src_ip &&
-              tcp_conns[i].remote_port == src_port))) {
-            conn = &tcp_conns[i];
-            break;
+            (tcp_conns[i].state == TCP_TIME_WAIT ||
+             (tcp_conns[i].state == TCP_CLOSED && !tcp_conns[i].is_listener))) {
+            tcp_drop_slot(&tcp_conns[i]);
+            return i;
         }
     }
-
-    if (!conn) return;
-
-    switch (conn->state) {
-        case TCP_LISTEN:
-            if (tcp->flags & TCP_SYN) {
-                /* 收到SYN，发送SYN+ACK */
-                conn->state = TCP_SYN_RCVD;
-                conn->remote_ip = src_ip;
-                conn->remote_port = src_port;
-                conn->seq_num = __sync_fetch_and_add(&tcp_isn, 1);
-                conn->ack_num = seq + 1;
-                tcp_send_packet(conn, TCP_SYN | TCP_ACK, NULL, 0);
-            }
-            break;
-
-        case TCP_SYN_SENT:
-            if ((tcp->flags & (TCP_SYN | TCP_ACK)) == (TCP_SYN | TCP_ACK)) {
-                /* 只有对端 SYN-ACK 也带 WS 选项时才启用窗口缩放；QEMU slirp 等
-                 * 中间栈不应答 WS，此时必须按未缩放窗口通告。 */
-                int peer_ws = 0;
-                int oi = 20;
-                while (oi + 1 < data_offset) {
-                    uint8_t kind = packet[oi];
-                    if (kind == 0) break;
-                    if (kind == 1) { oi++; continue; }
-                    uint8_t olen = packet[oi + 1];
-                    if (olen < 2 || oi + olen > data_offset) break;
-                    if (kind == 3 && olen == 3) { peer_ws = 1; break; }
-                    oi += olen;
-                }
-                if (!peer_ws) conn->rcv_wscale = 0;
-                /* 收到SYN+ACK，发送ACK */
-                conn->state = TCP_ESTABLISHED;
-                conn->ack_num = seq + 1;
-                conn->seq_num = ack;
-                tcp_send_packet(conn, TCP_ACK, NULL, 0);
-                vga_puts("[TCP64] Connection established\n");
-            }
-            break;
-
-        case TCP_SYN_RCVD:
-            if (tcp->flags & TCP_ACK) {
-                conn->state = TCP_ESTABLISHED;
-                vga_puts("[TCP64] Connection accepted\n");
-            }
-            break;
-
-        case TCP_ESTABLISHED: {
-            if (tcp->flags & TCP_RST) {
-                tcp_drop_slot(conn);
-                break;
-            }
-            if (data_len > 0) {
-                int32_t off = (int32_t)(seq - conn->ack_num);
-                if (off > 0) {
-                    /* 乱序/缺口段：丢弃并立即回重复 ACK，触发对端快速重传。 */
-                    tcp_send_packet(conn, TCP_ACK, NULL, 0);
-                } else {
-                    int skip = -off;
-                    if (skip >= data_len) {
-                        /* 完整重复段：只回 ACK，不重复入队、不倒退 ack_num。 */
-                        tcp_send_packet(conn, TCP_ACK, NULL, 0);
-                    } else {
-                        data += skip;
-                        data_len -= skip;
-                        seq += (uint32_t)skip;
-                        int used = conn->rx_len - conn->rx_read;
-                        int space = TCP_RX_BUF_SIZE - used;
-                        int take = data_len < space ? data_len : space;
-                        if (take > 0) {
-                            /* 尾部放不下时把 [rx_read,rx_len) 压到头部，只整理一次。 */
-                            if (conn->rx_len + take > TCP_RX_BUF_SIZE) {
-                                if (used > 0)
-                                    tcp_memcpy(conn->rx_buf, conn->rx_buf + conn->rx_read, used);
-                                conn->rx_len = used;
-                                conn->rx_read = 0;
-                            }
-                            tcp_memcpy(conn->rx_buf + conn->rx_len, data, take);
-                            conn->rx_len += take;
-                            conn->ack_num += (uint32_t)take;
-                        }
-                        tcp_send_packet(conn, TCP_ACK, NULL, 0);
-                    }
-                }
-            }
-            if (tcp->flags & TCP_FIN) {
-                uint32_t fin_seq = seq + (uint32_t)data_len;
-                if (fin_seq == conn->ack_num) {
-                    conn->ack_num++;
-                    conn->state = TCP_CLOSE_WAIT;
-                    tcp_send_packet(conn, TCP_ACK, NULL, 0);
-                    conn->state = TCP_LAST_ACK;
-                    tcp_send_packet(conn, TCP_FIN | TCP_ACK, NULL, 0);
-                }
-                /* 乱序 FIN 等缺口补齐后由对端重传再处理 */
-            }
-            if (tcp->flags & TCP_ACK) tcp_process_ack(conn, ack);
-            break;
-        }
-
-        case TCP_FIN_WAIT1:
-            if (tcp->flags & TCP_ACK) {
-                conn->state = TCP_FIN_WAIT2;
-            }
-            break;
-
-        case TCP_FIN_WAIT2:
-            if (tcp->flags & TCP_FIN) {
-                conn->state = TCP_TIME_WAIT;
-                conn->ack_num = seq + 1;
-                tcp_send_packet(conn, TCP_ACK, NULL, 0);
-                tcp_drop_slot(conn);
-            }
-            break;
-
-        case TCP_LAST_ACK:
-            if (tcp->flags & TCP_ACK) {
-                tcp_drop_slot(conn);
-            }
-            break;
-    }
+    return -1;
 }
 
-/* BSD socket 桥接：查询接收缓冲里是否有未读字节（不消费）。 */
-int tcp64_pending(int sock)
+/* 通用 TCP 段发送：IPv4 / IPv6 共用状态机与选项逻辑。 */
+static int tcp_xmit(int is_v6, uint32_t remote_ip, const uint8_t *remote6,
+                    const uint8_t *local6, uint16_t local_port, uint16_t remote_port,
+                    uint8_t flags, uint32_t seq, uint32_t ack,
+                    uint16_t window, const uint8_t *data, int data_len,
+                    int opt_mss, int opt_ws)
 {
-    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return 0;
-    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
-    int r = 0;
-    if (tcp_conns[sock].used && tcp_conns[sock].rx_len > tcp_conns[sock].rx_read)
-        r = tcp_conns[sock].rx_len - tcp_conns[sock].rx_read;
-    spinlock_unlock_irqrestore(&g_tcp_lock, f);
-    return r;
-}
+    uint8_t packet[1500];
+    tcp_header_t *tcp = (tcp_header_t *)packet;
+    int opt_len = 0;
+    if (opt_mss) opt_len += 4;
+    if (opt_ws >= 0 && (flags & TCP_SYN)) opt_len += 4;
+    int tcp_len = 20 + opt_len + data_len;
+    if (data_len < 0 || tcp_len > 1500 || tcp_len > (int)sizeof(packet)) return -1;
+    if (is_v6 && tcp_len > 1460) return -90;
 
-/* 获取连接状态 */
-int tcp64_get_state(int sock)
-{
-    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return -1;
-    if (!tcp_conns[sock].used) return TCP_CLOSED;
-    return tcp_conns[sock].state;
-}
+    tcp->src_port = htons16(local_port);
+    tcp->dst_port = htons16(remote_port);
+    tcp->seq = htonl32(seq);
+    tcp->ack = htonl32(ack);
+    tcp->data_offset = (uint8_t)(((20 + opt_len) >> 2) << 4);
+    tcp->flags = flags;
+    tcp->window = htons16(window);
+    tcp->checksum = 0;
+    tcp->urgent_ptr = 0;
 
-/* TCP定时器：每ms调用一次，检查重传 */
-void net64_tcp_timer(void) {
-    if (!tcp_initialized) return;
-    extern uint64_t pit64_get_ms(void);
-    uint64_t now = pit64_get_ms();
-    for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
-        if (!tcp_conns[i].used) continue;
-        if (tcp_conns[i].state != TCP_ESTABLISHED) continue;
-        if (tcp_conns[i].tx_pend_valid && (now - tcp_conns[i].last_send_ms) > TCP_RTO_MS) {
-            tcp_conns[i].retries++;
-            if (tcp_conns[i].retries > TCP_MAX_RETRIES) {
-                tcp_drop_slot(&tcp_conns[i]);
-                continue;
+    int oi = 20;
+    if (opt_mss) {
+        int mss = is_v6 ? 1440 : TCP_MSS_DEFAULT;
+        packet[oi++] = 2; packet[oi++] = 4;
+        packet[oi++] = (uint8_t)(mss >> 8); packet[oi++] = (uint8_t)(mss & 0xFF);
+    }
+    if (opt_ws >= 0 && (flags & TCP_SYN)) {
+        packet[oi++] = 3; packet[oi++] = 3; packet[oi++] = (uint8_t)opt_ws; packet[oi++] = 1;
+    }
+    if (data && data_len > 0) tcp_memcpy(packet + 20 + opt_len, data, data_len);
+    if (is_v6) {
+        tcp->checksum = htons16(tcp_checksum6(local6, remote6, packet, tcp_len));
+        int sret = ipv6_send_ex(local6, remote6, 6, packet, tcp_len, 64);
+        if (sret == -2 && (flags & TCP_SYN)) {
+            for (int r = 0; r < 40 && sret == -2; r++) {
+                for (int pp = 0; pp < 50; pp++) net64_poll();
+                sret = ipv6_send_ex(local6, remote6, 6, packet, tcp_len, 64);
             }
-            /* 真实重传最近未确认段（旧实现只调计数不重发）。 */
-            tcp_send_seg(&tcp_conns[i], tcp_conns[i].tx_pend_flags,
-                         tcp_conns[i].tx_pend_seq, tcp_conns[i].ack_num,
-                         tcp_conns[i].tx_pend, tcp_conns[i].tx_pend_len);
-            tcp_conns[i].last_send_ms = now;
-            tcp_conns[i].ssthresh = tcp_conns[i].cwnd / 2;
-            if (tcp_conns[i].ssthresh < 2) tcp_conns[i].ssthresh = 2;
-            tcp_conns[i].cwnd = 1;
         }
+        if (sret == -90) return -90;
+        return sret;
+    }
+    tcp->checksum = htons16(tcp_checksum(eth64_get_ip(), remote_ip, packet, tcp_len));
+    int sret = ip64_send(remote_ip, 6, packet, tcp_len);
+    if (sret == -2 && (flags & TCP_SYN)) {
+        for (int r = 0; r < 40 && sret == -2; r++) {
+            for (int pp = 0; pp < 50; pp++) net64_poll();
+            sret = ip64_send(remote_ip, 6, packet, tcp_len);
+        }
+    }
+    return sret;
+}
+
+static int tcp_send_seg_raw(uint32_t remote_ip, uint16_t local_port, uint16_t remote_port,
+                            uint8_t flags, uint32_t seq, uint32_t ack,
+                            uint16_t window, const uint8_t *data, int data_len,
+                            int opt_mss, int opt_ws)
+{
+    return tcp_xmit(0, remote_ip, 0, 0, local_port, remote_port, flags, seq, ack,
+                    window, data, data_len, opt_mss, opt_ws);
+}
+
+static int tcp_send_seg_conn(tcp_connection_t *c,
+                             uint8_t flags, uint32_t seq, uint32_t ack,
+                             uint16_t window, const uint8_t *data, int data_len,
+                             int opt_mss, int opt_ws)
+{
+    if (c->is_v6)
+        return tcp_xmit(1, 0, c->remote_ip6, c->local_ip6, c->local_port, c->remote_port,
+                        flags, seq, ack, window, data, data_len, opt_mss, opt_ws);
+    return tcp_xmit(0, c->remote_ip, 0, 0, c->local_port, c->remote_port,
+                    flags, seq, ack, window, data, data_len, opt_mss, opt_ws);
+}
+
+static uint16_t tcp_advertised_window(tcp_connection_t *c, int is_syn)
+{
+    int used = c->rx_len - c->rx_read;
+    int win = TCP_RX_BUF_SIZE - used;
+    if (win < 0) win = 0;
+    if (!is_syn) {
+        if (c->rcv_wscale > 0) win >>= c->rcv_wscale;
+        else if (win > 65535) win = 65535;
+    }
+    if (win > 65535) win = 65535;
+    return (uint16_t)win;
+}
+
+static int tcp_send_ack(tcp_connection_t *c)
+{
+    return tcp_send_seg_conn(c,
+                            TCP_ACK, c->snd_una + c->tx_sent, c->rcv_nxt,
+                            tcp_advertised_window(c, 0), NULL, 0, 0, -1);
+}
+
+static void tcp_shift_tx(tcp_connection_t *c, int n)
+{
+    if (n <= 0) return;
+    if (n > c->tx_len) n = c->tx_len;
+    int remain = c->tx_len - n;
+    if (remain > 0) tcp_memcpy(c->mem->tx, c->mem->tx + n, remain);
+    c->tx_len = remain;
+    if (n > c->tx_sent) c->tx_sent = 0;
+    else c->tx_sent -= n;
+    c->snd_una += (uint32_t)n;
+}
+
+static void tcp_start_fin(tcp_connection_t *c, uint64_t now);
+
+static void tcp_flush(tcp_connection_t *c, uint64_t now)
+{
+    if (!c->mem || (c->state != TCP_ESTABLISHED && c->state != TCP_CLOSE_WAIT)) return;
+    int mss = c->peer_mss;
+    if (mss < TCP_MSS_MIN) mss = TCP_MSS_MIN;
+    if (mss > TCP_MSS_DEFAULT) mss = TCP_MSS_DEFAULT;
+    uint32_t limit = c->snd_wnd;
+    uint32_t cwnd_bytes = (uint32_t)c->cwnd * (uint32_t)mss;
+    if (cwnd_bytes < limit) limit = cwnd_bytes;
+    if (limit == 0) return;   /* 零窗口由定时器发 1 字节探针恢复 */
+
+    int sent_loops = 0;
+    while (c->tx_sent < c->tx_len && sent_loops < 16) {
+        if ((uint32_t)c->tx_sent >= limit) break;
+        int n = c->tx_len - c->tx_sent;
+        if (n > mss) n = mss;
+        if ((uint32_t)(c->tx_sent + n) > limit)
+            n = (int)(limit - (uint32_t)c->tx_sent);
+        if (n <= 0) break;
+        uint8_t flags = TCP_PSH | TCP_ACK;
+        int r = tcp_send_seg_conn(c,
+                                 flags, c->snd_una + (uint32_t)c->tx_sent, c->rcv_nxt,
+                                 tcp_advertised_window(c, 0),
+                                 c->mem->tx + c->tx_sent, n, 0, -1);
+        if (r <= 0) break;
+        if (c->tx_sent == 0) {
+            c->unacked_since_ms = now;
+            c->last_send_ms = now;
+        }
+        c->tx_sent += n;
+        c->last_send_ms = now;
+        sent_loops++;
+    }
+    if (c->tx_sent > 0 && c->unacked_since_ms == 0) c->unacked_since_ms = now;
+
+    if (c->fin_pending && c->tx_sent == c->tx_len &&
+        (c->state == TCP_ESTABLISHED || c->state == TCP_CLOSE_WAIT)) {
+        tcp_start_fin(c, now);
     }
 }
 
-/* SB-12: 对外入口统一持表锁。
- * 收包路径（tcp64_handle）在中断上下文调用，此处用 plain lock ——
- * 中断门已关中断，普通上下文一侧的 irqsave 保证它不会打断持锁代码。 */
+static void tcp_start_fin(tcp_connection_t *c, uint64_t now)
+{
+    if (!c->mem || c->fin_sent || c->state == TCP_TIME_WAIT || c->state == TCP_CLOSED)
+        return;
+    c->fin_pending = 0;
+    c->fin_seq = c->snd_una + (uint32_t)c->tx_len;
+    c->fin_sent = 1;
+    c->fin_acked = 0;
+    c->fin_sent_ms = now;
+    c->fin_retries = 0;
+    if (c->state == TCP_ESTABLISHED) c->state = TCP_FIN_WAIT1;
+    else if (c->state == TCP_CLOSE_WAIT) c->state = TCP_LAST_ACK;
+    int r = tcp_send_seg_conn(c,
+                             TCP_FIN | TCP_ACK, c->fin_seq, c->rcv_nxt,
+                             tcp_advertised_window(c, 0), NULL, 0, 0, -1);
+    (void)r;
+    c->last_send_ms = now;
+}
+
+static int tcp_start_syn(int slot, uint64_t now)
+{
+    tcp_connection_t *c = &tcp_conns[slot];
+    c->isn = __sync_fetch_and_add(&tcp_isn, 1);
+    c->snd_una = c->isn;
+    c->rcv_nxt = 0;
+    c->state = TCP_SYN_SENT;
+    c->syn_sent_ms = now;
+    c->last_send_ms = now;
+    c->retries = 0;
+    c->rto_ms = TCP_RTO_INIT_MS;
+    return tcp_send_seg_conn(c,
+                            TCP_SYN, c->isn, 0, tcp_advertised_window(c, 1), NULL, 0,
+                            1, TCP_RCV_WSCALE);
+}
+
 int tcp64_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port)
 {
+    if (!tcp_initialized || remote_ip == 0 || remote_port == 0) return -1;
     uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
-    int r = tcp64_connect_inner(remote_ip, remote_port, local_port);
+    int slot = tcp_alloc_slot();
+    if (slot < 0) { spinlock_unlock_irqrestore(&g_tcp_lock, f); return -1; }
+    tcp_connection_t *c = &tcp_conns[slot];
+    tcp_memset(c, 0, sizeof(*c));
+    c->used = 1;
+    c->mem = (tcp_mem_t *)kmalloc(sizeof(tcp_mem_t));
+    if (!c->mem) { spinlock_unlock_irqrestore(&g_tcp_lock, f); return -1; }
+    c->local_port = local_port;
+    c->is_v6 = 0;
+    c->remote_ip = remote_ip;
+    c->remote_port = remote_port;
+    c->parent = -1;
+    c->peer_mss = TCP_MSS_DEFAULT;
+    c->peer_wscale = 0;
+    c->rcv_wscale = TCP_RCV_WSCALE;
+    c->snd_wnd = 65535;
+    c->cwnd = TCP_CWND_INIT;
+    c->ssthresh = TCP_SSTHRESH_INIT;
+    c->rto_ms = TCP_RTO_INIT_MS;
+    if (tcp_start_syn(slot, pit64_get_ms()) < 0) {
+        tcp_drop_slot(c);
+        spinlock_unlock_irqrestore(&g_tcp_lock, f);
+        return -1;
+    }
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
-    return r;
+    return slot;
 }
 
 int tcp64_listen(uint16_t port)
 {
+    if (!tcp_initialized || port == 0) return -1;
     uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
-    int r = tcp64_listen_inner(port);
+    for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
+        if (tcp_conns[i].used && tcp_conns[i].state == TCP_LISTEN &&
+            !tcp_conns[i].is_v6 && tcp_conns[i].local_port == port) {
+            spinlock_unlock_irqrestore(&g_tcp_lock, f);
+            return i;
+        }
+    }
+    int slot = tcp_alloc_slot();
+    if (slot < 0) { spinlock_unlock_irqrestore(&g_tcp_lock, f); return -1; }
+    tcp_connection_t *c = &tcp_conns[slot];
+    tcp_memset(c, 0, sizeof(*c));
+    c->used = 1;
+    c->state = TCP_LISTEN;
+    c->is_listener = 1;
+    c->parent = -1;
+    c->local_port = port;
+    c->peer_mss = TCP_MSS_DEFAULT;
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
-    return r;
+    return slot;
+}
+
+/* 取出已完成握手的子连接；无连接返回 -TCP_EAGAIN。 */
+int tcp64_accept(int listen_sock)
+{
+    if (!tcp_initialized || listen_sock < 0 || listen_sock >= TCP_MAX_CONNECTIONS)
+        return -TCP_ECONNREFUSED;
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    tcp_connection_t *l = &tcp_conns[listen_sock];
+    if (!l->used || l->state != TCP_LISTEN) {
+        spinlock_unlock_irqrestore(&g_tcp_lock, f);
+        return -TCP_ECONNREFUSED;
+    }
+    for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
+        tcp_connection_t *c = &tcp_conns[i];
+        if (c->used && c->parent == listen_sock && c->accept_pending &&
+            c->state == TCP_ESTABLISHED) {
+            c->accept_pending = 0;
+            c->parent = -1;
+            spinlock_unlock_irqrestore(&g_tcp_lock, f);
+            return i;
+        }
+    }
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    return -TCP_EAGAIN;
+}
+
+int tcp64_listener_pending(int listen_sock)
+{
+    if (!tcp_initialized || listen_sock < 0 || listen_sock >= TCP_MAX_CONNECTIONS)
+        return 0;
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    int n = 0;
+    for (int i = 0; i < TCP_MAX_CONNECTIONS; i++)
+        if (tcp_conns[i].used && tcp_conns[i].parent == listen_sock &&
+            tcp_conns[i].accept_pending && tcp_conns[i].state == TCP_ESTABLISHED) n++;
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    return n;
+}
+
+static int tcp64_send_inner(int sock, const uint8_t *data, int length)
+{
+    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return -1;
+    tcp_connection_t *c = &tcp_conns[sock];
+    if (!c->used || !c->mem ||
+        (c->state != TCP_ESTABLISHED && c->state != TCP_CLOSE_WAIT)) return -1;
+    if (length <= 0) return 0;
+    if (!data) return -1;
+    if (c->err) return -c->err;
+    int space = TCP_TX_BUF_SIZE - c->tx_len;
+    if (space <= 0) return -TCP_EAGAIN;
+    int n = length < space ? length : space;
+    tcp_memcpy(c->mem->tx + c->tx_len, data, n);
+    c->tx_len += n;
+    tcp_flush(c, pit64_get_ms());
+    return n;
+}
+
+static int tcp64_recv_inner(int sock, uint8_t *buffer, int max_len, int flags)
+{
+    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return -1;
+    tcp_connection_t *c = &tcp_conns[sock];
+    if (!c->used) return -1;
+    if (c->err) { int e = c->err; c->err = 0; return -e; }
+    if (!c->mem) return 0;
+    int avail = c->rx_len - c->rx_read;
+    if (avail <= 0) return 0;
+    int n = avail < max_len ? avail : max_len;
+    if (buffer && n > 0) tcp_memcpy(buffer, c->mem->rx + c->rx_read, n);
+    if (!(flags & MSG_PEEK)) {
+        c->rx_read += n;
+        if (c->rx_read >= c->rx_len) {
+            c->rx_len = 0; c->rx_read = 0;
+        }
+        if (c->state == TCP_ESTABLISHED)
+            tcp_send_ack(c);
+    }
+    return n;
 }
 
 int tcp64_send(int sock, const uint8_t *data, int length)
@@ -595,21 +599,688 @@ int tcp64_send(int sock, const uint8_t *data, int length)
 int tcp64_recv(int sock, uint8_t *buffer, int max_len)
 {
     uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
-    int r = tcp64_recv_inner(sock, buffer, max_len);
+    int r = tcp64_recv_inner(sock, buffer, max_len, 0);
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    if (r < 0) return -1;
+    return r;
+}
+
+int tcp64_recv_ex(int sock, uint8_t *buffer, int max_len, int flags)
+{
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    int r = tcp64_recv_inner(sock, buffer, max_len, flags);
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
     return r;
+}
+
+static void tcp_init_child(tcp_connection_t *c, int listen_slot, tcp_connection_t *l,
+                           uint32_t src_ip, const uint8_t *src6, const uint8_t *local6,
+                           int is_v6, uint16_t src_port, uint32_t seq,
+                           int opt_mss, int opt_ws)
+{
+    tcp_memset(c, 0, sizeof(*c));
+    c->used = 1;
+    c->mem = (tcp_mem_t *)kmalloc(sizeof(tcp_mem_t));
+    c->local_port = l->local_port;
+    c->is_v6 = is_v6;
+    c->remote_ip = src_ip;
+    if (is_v6 && src6) tcp6_copy_addr(c->remote_ip6, src6);
+    if (is_v6 && local6) tcp6_copy_addr(c->local_ip6, local6);
+    c->remote_port = src_port;
+    c->parent = listen_slot;
+    c->isn = __sync_fetch_and_add(&tcp_isn, 1);
+    c->snd_una = c->isn;
+    c->rcv_nxt = seq + 1;
+    int mss_cap = is_v6 ? 1440 : TCP_MSS_DEFAULT;
+    c->peer_mss = opt_mss > 0 ? opt_mss : (is_v6 ? 1220 : 536);
+    if (c->peer_mss < TCP_MSS_MIN) c->peer_mss = TCP_MSS_MIN;
+    if (c->peer_mss > mss_cap) c->peer_mss = mss_cap;
+    c->peer_ws_ok = opt_ws >= 0;
+    c->peer_wscale = (opt_ws >= 0) ? (uint8_t)opt_ws : 0;
+    if (c->peer_wscale > 14) c->peer_wscale = 14;
+    c->rcv_wscale = c->peer_ws_ok ? TCP_RCV_WSCALE : 0;
+    c->snd_wnd = 65535;
+    c->cwnd = TCP_CWND_INIT;
+    c->ssthresh = TCP_SSTHRESH_INIT;
+    c->rto_ms = TCP_RTO_INIT_MS;
+    c->state = TCP_SYN_RCVD;
+    c->last_send_ms = pit64_get_ms();
+    c->syn_sent_ms = c->last_send_ms;
+    tcp_send_seg_conn(c,
+                     TCP_SYN | TCP_ACK, c->isn, c->rcv_nxt,
+                     tcp_advertised_window(c, 1), NULL, 0,
+                     1, c->peer_ws_ok ? TCP_RCV_WSCALE : -1);
+}
+
+static int tcp_parse_options(const uint8_t *packet, int data_offset, int *mss, int *ws)
+{
+    *mss = 0;
+    *ws = -1;
+    int i = 20;
+    while (i < data_offset) {
+        uint8_t kind = packet[i];
+        if (kind == 0) break;
+        if (kind == 1) { i++; continue; }
+        if (i + 1 >= data_offset) break;
+        int olen = packet[i + 1];
+        if (olen < 2 || i + olen > data_offset) break;
+        if (kind == 2 && olen == 4) {
+            *mss = ((int)packet[i + 2] << 8) | packet[i + 3];
+        } else if (kind == 3 && olen == 3) {
+            int v = packet[i + 2];
+            if (v <= 14) *ws = v;
+        }
+        i += olen;
+    }
+    return 0;
+}
+
+static void tcp_queue_data(tcp_connection_t *c, const uint8_t *data, int len)
+{
+    if (!c->mem || len <= 0) return;
+    int used = c->rx_len - c->rx_read;
+    int space = TCP_RX_BUF_SIZE - used;
+    int take = len < space ? len : space;
+    if (take <= 0) return;
+    if (c->rx_len + take > TCP_RX_BUF_SIZE) {
+        if (used > 0) tcp_memcpy(c->mem->rx, c->mem->rx + c->rx_read, used);
+        c->rx_len = used;
+        c->rx_read = 0;
+    }
+    tcp_memcpy(c->mem->rx + c->rx_len, data, take);
+    c->rx_len += take;
+}
+
+static void tcp_ooo_insert(tcp_connection_t *c, uint32_t seq, const uint8_t *data, int len)
+{
+    if (!c->mem || len <= 0 || len > TCP_MSS_DEFAULT) return;
+    if (c->ooo_count >= TCP_OOO_SLOTS) return;
+    tcp_ooo_t *o = &c->mem->ooo[c->ooo_count++];
+    o->used = 1;
+    o->seq = seq;
+    o->len = len;
+    tcp_memcpy(o->data, data, len);
+}
+
+/* 把已到达的乱序段按序拼到接收缓冲。 */
+static void tcp_ooo_drain(tcp_connection_t *c)
+{
+    if (!c->mem) return;
+    int progress = 1;
+    while (progress) {
+        progress = 0;
+        for (int i = 0; i < c->ooo_count; ) {
+            tcp_ooo_t *o = &c->mem->ooo[i];
+            int32_t diff = (int32_t)(c->rcv_nxt - o->seq);
+            if (diff >= o->len) {
+                /* 完全重复 */
+                c->mem->ooo[i] = c->mem->ooo[c->ooo_count - 1];
+                c->ooo_count--;
+                continue;
+            }
+            if (diff >= 0) {
+                int skip = (int)diff;
+                int take = o->len - skip;
+                int used = c->rx_len - c->rx_read;
+                int space = TCP_RX_BUF_SIZE - used;
+                if (space <= 0) return;   /* 窗口满，保留段等应用读走 */
+                if (take > space) take = space;
+                tcp_queue_data(c, o->data + skip, take);
+                c->rcv_nxt += (uint32_t)take;
+                if (take < o->len - skip) {
+                    /* 未完全入队：推进该段起点 */
+                    o->seq += (uint32_t)(skip + take);
+                    o->len -= skip + take;
+                    tcp_memcpy(o->data, o->data + skip + take, o->len);
+                    return;
+                }
+                c->mem->ooo[i] = c->mem->ooo[c->ooo_count - 1];
+                c->ooo_count--;
+                progress = 1;
+            } else {
+                i++;
+            }
+        }
+    }
+}
+
+static void tcp_handle_fin(tcp_connection_t *c)
+{
+    if (c->rx_eof) { tcp_send_ack(c); return; }
+    c->rx_eof = 1;
+    c->rcv_nxt++;
+    switch (c->state) {
+        case TCP_ESTABLISHED:
+            c->state = TCP_CLOSE_WAIT;
+            break;
+        case TCP_FIN_WAIT1:
+            c->state = (c->fin_acked) ? TCP_TIME_WAIT : TCP_CLOSING;
+            if (c->state == TCP_TIME_WAIT) c->time_wait_ms = pit64_get_ms();
+            break;
+        case TCP_FIN_WAIT2:
+            c->state = TCP_TIME_WAIT;
+            c->time_wait_ms = pit64_get_ms();
+            break;
+        default:
+            break;
+    }
+    tcp_send_ack(c);
+}
+
+static void tcp_process_ack(tcp_connection_t *c, uint32_t ack, int win_field,
+                            int is_syn_seg, int data_len)
+{
+    uint64_t now = pit64_get_ms();
+    uint32_t new_wnd;
+    if (is_syn_seg) new_wnd = (uint32_t)win_field;
+    else {
+        new_wnd = (uint32_t)win_field;
+        if (c->peer_ws_ok) new_wnd <<= c->peer_wscale;
+    }
+    if (new_wnd > (1u << 20)) new_wnd = (1u << 20);
+    c->snd_wnd = new_wnd;
+
+    uint32_t max_ack = c->snd_una + (uint32_t)c->tx_sent;
+    if (c->fin_sent && !c->fin_acked) max_ack = c->fin_seq + 1;
+    if ((int32_t)(ack - c->snd_una) > 0 && (int32_t)(ack - max_ack) <= 0) {
+        uint32_t acked_data = ack - c->snd_una;
+        if (c->fin_sent && (int32_t)(ack - c->fin_seq) >= 1) {
+            uint32_t data_ack_num = c->fin_seq - c->snd_una;
+            if (acked_data > data_ack_num) acked_data = data_ack_num;
+        }
+        if (acked_data > (uint32_t)c->tx_sent) acked_data = (uint32_t)c->tx_sent;
+        if (acked_data > 0) {
+            uint64_t rtt = now - c->unacked_since_ms;
+            if (rtt > 0 && rtt < 60000) {
+                if (c->rtt_est == 0) c->rtt_est = (int)rtt;
+                else c->rtt_est = (c->rtt_est * 7 + (int)rtt) / 8;
+            }
+            tcp_shift_tx(c, (int)acked_data);
+            c->dup_acks = 0;
+            c->retries = 0;
+            c->rto_ms = TCP_RTO_INIT_MS;
+            c->unacked_since_ms = c->tx_sent > 0 ? now : 0;
+            if (c->cwnd < c->ssthresh) c->cwnd++;
+            else if (c->cwnd < 1024) c->cwnd += c->cwnd > 0 ? 1 : 0;
+        }
+        if (c->fin_sent && !c->fin_acked && ack == c->fin_seq + 1) {
+            c->fin_acked = 1;
+            if (c->state == TCP_FIN_WAIT1)
+                c->state = c->rx_eof ? TCP_TIME_WAIT : TCP_FIN_WAIT2;
+            else if (c->state == TCP_CLOSING)
+                c->state = TCP_TIME_WAIT;
+            else if (c->state == TCP_LAST_ACK) {
+                tcp_drop_slot(c);
+                return;
+            }
+            if (c->state == TCP_TIME_WAIT) c->time_wait_ms = now;
+        }
+    } else if (ack == c->snd_una && c->tx_sent > 0 && data_len == 0) {
+        c->dup_acks++;
+        if (c->dup_acks == 3) {
+            int mss = c->peer_mss;
+            int n = c->tx_sent < mss ? c->tx_sent : mss;
+            if (n > 0 && c->mem) {
+                tcp_send_seg_conn(c,
+                                 TCP_PSH | TCP_ACK, c->snd_una, c->rcv_nxt,
+                                 tcp_advertised_window(c, 0),
+                                 c->mem->tx, n, 0, -1);
+                c->ssthresh = c->cwnd / 2;
+                if (c->ssthresh < 2) c->ssthresh = 2;
+                c->cwnd = c->ssthresh + 3;
+                c->unacked_since_ms = now;
+                c->last_send_ms = now;
+            }
+        } else if (c->dup_acks > 3 && c->cwnd < 1024) {
+            c->cwnd++;
+        }
+    }
+    tcp_flush(c, now);
+}
+
+/* 发送 RST：收到发往无监听端口的段时回 RST，避免对端重试到超时。 */
+static void tcp_send_rst_reply(int is_v6, uint32_t src_ip, const uint8_t *src6,
+                               const uint8_t *dst6, uint16_t src_port, uint16_t dst_port,
+                               uint32_t seq, uint32_t ack, int flags, int data_len)
+{
+    if (flags & TCP_ACK) {
+        if (is_v6) tcp_xmit(1, 0, src6, dst6, dst_port, src_port, TCP_RST, ack, 0, 0, NULL, 0, 0, -1);
+        else tcp_send_seg_raw(src_ip, dst_port, src_port, TCP_RST, ack, 0, 0, NULL, 0, 0, -1);
+    } else {
+        uint32_t rseq = seq + (uint32_t)data_len + ((flags & TCP_SYN) ? 1u : 0u) +
+                        ((flags & TCP_FIN) ? 1u : 0u);
+        if (is_v6) tcp_xmit(1, 0, src6, dst6, dst_port, src_port, TCP_RST | TCP_ACK, 0, rseq, 0, NULL, 0, 0, -1);
+        else tcp_send_seg_raw(src_ip, dst_port, src_port, TCP_RST | TCP_ACK, 0, rseq, 0, NULL, 0, 0, -1);
+    }
+}
+
+static void tcp64_handle_inner(const uint8_t *packet, int length,
+                               uint32_t src_ip, uint32_t dst_ip,
+                               int is_v6, const uint8_t *src6, const uint8_t *dst6)
+{
+    if (length < 20) return;
+    tcp_header_t *tcp = (tcp_header_t *)packet;
+    int data_offset = (tcp->data_offset >> 4) * 4;
+    if (data_offset < 20 || data_offset > length) return;
+    if (is_v6) {
+        if (tcp_checksum6(src6, dst6, packet, length) != 0) return;
+    } else {
+        if (tcp_checksum(src_ip, dst_ip, packet, length) != 0) return;
+    }
+
+    uint16_t src_port = htons16(tcp->src_port);
+    uint16_t dst_port = htons16(tcp->dst_port);
+    uint32_t seq = ntohl32(tcp->seq);
+    uint32_t ack = ntohl32(tcp->ack);
+    int flags = tcp->flags;
+    int window = htons16(tcp->window);
+    int data_len = length - data_offset;
+    const uint8_t *data = packet + data_offset;
+    int opt_mss = 0, opt_ws = -1;
+    tcp_parse_options(packet, data_offset, &opt_mss, &opt_ws);
+
+    tcp_connection_t *c = NULL;
+    tcp_connection_t *listener = NULL;
+    for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
+        tcp_connection_t *t = &tcp_conns[i];
+        if (!t->used || t->state == TCP_LISTEN) continue;
+        if (t->is_v6 != is_v6) continue;
+        if (t->local_port != dst_port || t->remote_port != src_port) continue;
+        if (is_v6) {
+            if (tcp6_addr_eq(t->remote_ip6, src6)) { c = t; break; }
+        } else if (t->remote_ip == src_ip) { c = t; break; }
+    }
+    if (!c) {
+        for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
+            tcp_connection_t *t = &tcp_conns[i];
+            if (t->used && t->state == TCP_LISTEN && t->local_port == dst_port &&
+                t->is_v6 == is_v6) {
+                listener = t; break;
+            }
+        }
+    }
+
+    if (!c && !listener) {
+        if (!(flags & TCP_RST))
+            tcp_send_rst_reply(is_v6, src_ip, src6, dst6, src_port, dst_port, seq, ack, flags, data_len);
+        return;
+    }
+
+    if (!c && listener) {
+        if (flags & TCP_RST) return;
+        if ((flags & TCP_SYN) && !(flags & TCP_ACK)) {
+            int slot = tcp_alloc_slot();
+            if (slot < 0) return;
+            tcp_connection_t *ch = &tcp_conns[slot];
+            tcp_init_child(ch, (int)(listener - tcp_conns), listener,
+                           src_ip, src6, dst6, is_v6, src_port, seq, opt_mss, opt_ws);
+            if (!ch->mem) tcp_drop_slot(ch);
+            return;
+        }
+        tcp_send_rst_reply(is_v6, src_ip, src6, dst6, src_port, dst_port, seq, ack, flags, data_len);
+        return;
+    }
+
+    uint32_t seg_end = seq + (uint32_t)data_len;
+
+    switch (c->state) {
+        case TCP_SYN_SENT:
+            if (flags & TCP_RST) {
+                c->err = (flags & TCP_ACK) ? TCP_ECONNREFUSED : TCP_ECONNRESET;
+                c->state = TCP_CLOSED;
+                tcp_free_mem(c);
+                return;
+            }
+            if ((flags & (TCP_SYN | TCP_ACK)) == (TCP_SYN | TCP_ACK) &&
+                ack == c->isn + 1) {
+                if (opt_mss > 0) {
+                    c->peer_mss = opt_mss;
+                    if (c->peer_mss < TCP_MSS_MIN) c->peer_mss = TCP_MSS_MIN;
+                    int cap = c->is_v6 ? 1440 : TCP_MSS_DEFAULT;
+                    if (c->peer_mss > cap) c->peer_mss = cap;
+                }
+                c->peer_ws_ok = opt_ws >= 0;
+                c->peer_wscale = opt_ws >= 0 ? (uint8_t)opt_ws : 0;
+                if (c->peer_wscale > 14) c->peer_wscale = 14;
+                c->rcv_wscale = c->peer_ws_ok ? TCP_RCV_WSCALE : 0;
+                c->snd_una = c->isn + 1;
+                c->rcv_nxt = seq + 1;
+                c->snd_wnd = (uint32_t)window;
+                c->state = TCP_ESTABLISHED;
+                c->retries = 0;
+                c->rto_ms = TCP_RTO_INIT_MS;
+                c->unacked_since_ms = 0;
+                tcp_send_ack(c);
+                vga_puts("[TCP64] Connection established\n");
+            }
+            return;
+
+        case TCP_SYN_RCVD:
+            if (flags & TCP_RST) { tcp_drop_slot(c); return; }
+            if ((flags & TCP_SYN) && seq + 1 == c->rcv_nxt) {
+                /* 对端重传 SYN：重发 SYN-ACK */
+                tcp_send_seg_conn(c,
+                                 TCP_SYN | TCP_ACK, c->isn, c->rcv_nxt,
+                                 tcp_advertised_window(c, 1), NULL, 0,
+                                 1, c->peer_ws_ok ? TCP_RCV_WSCALE : -1);
+                return;
+            }
+            if ((flags & TCP_ACK) && ack == c->isn + 1) {
+                c->snd_una = c->isn + 1;
+                c->snd_wnd = (uint32_t)window;
+                c->state = TCP_ESTABLISHED;
+                c->accept_pending = 1;
+                c->retries = 0;
+                c->rto_ms = TCP_RTO_INIT_MS;
+                c->unacked_since_ms = 0;
+                vga_puts("[TCP64] Connection accepted\n");
+                /* 不 return：同一段里可能带数据/FIN */
+            } else {
+                return;
+            }
+            break;
+
+        case TCP_CLOSED:
+            if (flags & TCP_RST) return;
+            tcp_send_rst_reply(is_v6, src_ip, src6, dst6, src_port, dst_port, seq, ack, flags, data_len);
+            return;
+
+        default:
+            break;
+    }
+
+    if (c->state == TCP_CLOSED) return;
+
+    if (flags & TCP_RST) {
+        /* 仅接受序列号大致落在窗口内的 RST，避免盲目重置 */
+        if ((int32_t)(seq - c->rcv_nxt) >= 0 && (int32_t)(seq - c->rcv_nxt) < TCP_RX_BUF_SIZE) {
+            c->err = TCP_ECONNRESET;
+            c->state = TCP_CLOSED;
+            c->rx_eof = 0;
+            tcp_free_mem(c);
+        }
+        return;
+    }
+
+    int is_syn = (flags & TCP_SYN) != 0;
+    if (flags & TCP_ACK) {
+        tcp_process_ack(c, ack, window, is_syn, data_len);
+        if (c->state == TCP_CLOSED) return;
+    }
+
+    /* 接收数据：ESTABLISHED/FIN_WAIT1/FIN_WAIT2 可以继续收；CLOSE_WAIT 也收重传 */
+    if ((c->state == TCP_ESTABLISHED || c->state == TCP_FIN_WAIT1 ||
+         c->state == TCP_FIN_WAIT2 || c->state == TCP_CLOSE_WAIT) &&
+        data_len > 0 && !c->rx_shutdown && c->mem) {
+        const uint8_t *d = data;
+        int dlen = data_len;
+        uint32_t dseq = seq;
+        int32_t off = (int32_t)(dseq - c->rcv_nxt);
+        if (off <= 0) {
+            int skip = -off;
+            if (skip >= dlen) {
+                /* 完全重复数据 */
+            } else {
+                d += skip; dlen -= skip; dseq += (uint32_t)skip;
+                int used = c->rx_len - c->rx_read;
+                int space = TCP_RX_BUF_SIZE - used;
+                int take = dlen < space ? dlen : space;
+                if (take > 0) {
+                    tcp_queue_data(c, d, take);
+                    c->rcv_nxt += (uint32_t)take;
+                }
+                tcp_ooo_drain(c);
+            }
+        } else {
+            /* 乱序段：收到窗口内才缓存 */
+            if (off > 0 && off < TCP_RX_BUF_SIZE) {
+                if (dlen > TCP_MSS_DEFAULT) dlen = TCP_MSS_DEFAULT;
+                tcp_ooo_insert(c, dseq, d, dlen);
+            }
+        }
+        /* 之前乱序缓存的 FIN 可能已补齐 */
+        if (c->fin_seen && (int32_t)(c->rcv_nxt - c->fin_recv_seq) >= 0) {
+            c->fin_seen = 0;
+            tcp_handle_fin(c);
+        } else {
+            tcp_send_ack(c);
+        }
+    }
+
+    if ((flags & TCP_FIN) && c->state != TCP_TIME_WAIT) {
+        if (seg_end == c->rcv_nxt) {
+            tcp_handle_fin(c);
+        } else if ((int32_t)(seg_end - c->rcv_nxt) > 0) {
+            c->fin_seen = 1;
+            c->fin_recv_seq = seg_end;
+        } else {
+            tcp_send_ack(c);
+        }
+    } else if (c->state == TCP_TIME_WAIT && (flags & TCP_FIN)) {
+        tcp_send_ack(c);
+    }
+}
+
+int tcp6_connect(const uint8_t remote[16], uint16_t remote_port, uint16_t local_port)
+{
+    if (!tcp_initialized || !remote || remote_port == 0) return -1;
+    if (tcp6_addr_is_zero(remote) || ipv6_addr_is_loopback(remote) ||
+        ipv6_addr_is_multicast(remote)) return -1;
+    uint8_t local6[16];
+    if (ipv6_addr_is_linklocal(remote)) {
+        ipv6_get_linklocal(local6);
+    } else if (ipv6_get_global(local6) != 0) {
+        return -101;
+    }
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    int slot = tcp_alloc_slot();
+    if (slot < 0) { spinlock_unlock_irqrestore(&g_tcp_lock, f); return -1; }
+    tcp_connection_t *c = &tcp_conns[slot];
+    tcp_memset(c, 0, sizeof(*c));
+    c->used = 1;
+    c->is_v6 = 1;
+    tcp6_copy_addr(c->remote_ip6, remote);
+    tcp6_copy_addr(c->local_ip6, local6);
+    c->mem = (tcp_mem_t *)kmalloc(sizeof(tcp_mem_t));
+    if (!c->mem) { spinlock_unlock_irqrestore(&g_tcp_lock, f); return -1; }
+    c->local_port = local_port;
+    c->remote_port = remote_port;
+    c->parent = -1;
+    c->peer_mss = 1440;
+    c->peer_wscale = 0;
+    c->rcv_wscale = TCP_RCV_WSCALE;
+    c->snd_wnd = 65535;
+    c->cwnd = TCP_CWND_INIT;
+    c->ssthresh = TCP_SSTHRESH_INIT;
+    c->rto_ms = TCP_RTO_INIT_MS;
+    if (tcp_start_syn(slot, pit64_get_ms()) < 0) {
+        tcp_drop_slot(c);
+        spinlock_unlock_irqrestore(&g_tcp_lock, f);
+        return -1;
+    }
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    return slot;
+}
+
+int tcp6_listen(uint16_t port)
+{
+    if (!tcp_initialized || port == 0) return -1;
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
+        if (tcp_conns[i].used && tcp_conns[i].state == TCP_LISTEN &&
+            tcp_conns[i].is_v6 && tcp_conns[i].local_port == port) {
+            spinlock_unlock_irqrestore(&g_tcp_lock, f);
+            return i;
+        }
+    }
+    int slot = tcp_alloc_slot();
+    if (slot < 0) { spinlock_unlock_irqrestore(&g_tcp_lock, f); return -1; }
+    tcp_connection_t *c = &tcp_conns[slot];
+    tcp_memset(c, 0, sizeof(*c));
+    c->used = 1;
+    c->state = TCP_LISTEN;
+    c->is_listener = 1;
+    c->is_v6 = 1;
+    c->parent = -1;
+    c->local_port = port;
+    c->peer_mss = 1440;
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    return slot;
+}
+
+int tcp6_get_peer(int sock, uint8_t ip[16], uint16_t *port, uint16_t *lport)
+{
+    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return -1;
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    tcp_connection_t *c = &tcp_conns[sock];
+    int ok = c->used && !c->is_listener && c->is_v6;
+    if (ok) {
+        if (ip) tcp6_copy_addr(ip, c->remote_ip6);
+        if (port) *port = c->remote_port;
+        if (lport) *lport = c->local_port;
+    }
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    return ok ? 0 : -1;
+}
+
+int tcp6_get_local(int sock, uint8_t ip[16], uint16_t *lport)
+{
+    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return -1;
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    tcp_connection_t *c = &tcp_conns[sock];
+    int ok = c->used && c->is_v6;
+    if (ok) {
+        if (ip) tcp6_copy_addr(ip, c->local_ip6);
+        if (lport) *lport = c->local_port;
+    }
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    return ok ? 0 : -1;
+}
+
+void tcp6_icmp_error(const uint8_t *src, const uint8_t *dst,
+                     const uint8_t *upper, int upper_len)
+{
+    if (!tcp_initialized || upper_len < 4) return;
+    uint16_t lport = (uint16_t)((upper[0] << 8) | upper[1]);
+    uint16_t rport = (uint16_t)((upper[2] << 8) | upper[3]);
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
+        tcp_connection_t *c = &tcp_conns[i];
+        if (!c->used || c->is_listener || !c->is_v6) continue;
+        if (c->local_port != lport || c->remote_port != rport) continue;
+        if (!tcp6_addr_eq(c->remote_ip6, dst)) continue;
+        c->err = TCP_ENETUNREACH;
+        if (c->state == TCP_SYN_SENT) { c->state = TCP_CLOSED; tcp_free_mem(c); }
+    }
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    (void)src;
+}
+
+void tcp6_timer(void) { net64_tcp_timer(); }
+
+int tcp64_get_state(int sock)
+{
+    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return -1;
+    if (!tcp_conns[sock].used) return 0;
+    return tcp_conns[sock].state;
+}
+
+int tcp64_can_send(int sock)
+{
+    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return 0;
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    tcp_connection_t *c = &tcp_conns[sock];
+    int ok = c->used && c->mem &&
+             (c->state == TCP_ESTABLISHED || c->state == TCP_CLOSE_WAIT) &&
+             c->tx_len < TCP_TX_BUF_SIZE;
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    return ok;
+}
+
+int tcp64_pending(int sock)
+{
+    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return 0;
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    int r = 0;
+    tcp_connection_t *c = &tcp_conns[sock];
+    if (c->used && c->mem && c->rx_len > c->rx_read)
+        r = c->rx_len - c->rx_read;
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    return r;
+}
+
+int tcp64_take_error(int sock)
+{
+    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return 0;
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    int e = tcp_conns[sock].used ? tcp_conns[sock].err : 0;
+    if (e) tcp_conns[sock].err = 0;
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    return e;
+}
+
+int tcp64_get_peer(int sock, uint32_t *ip, uint16_t *port, uint16_t *lport)
+{
+    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return -1;
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    tcp_connection_t *c = &tcp_conns[sock];
+    int ok = c->used && !c->is_listener;
+    if (ok) {
+        if (ip) *ip = c->remote_ip;
+        if (port) *port = c->remote_port;
+        if (lport) *lport = c->local_port;
+    }
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    return ok ? 0 : -1;
+}
+
+int tcp64_shutdown(int sock, int how)
+{
+    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return -1;
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    tcp_connection_t *c = &tcp_conns[sock];
+    if (!c->used || c->is_listener) {
+        spinlock_unlock_irqrestore(&g_tcp_lock, f);
+        return -1;
+    }
+    if (how == 0 || how == 2) {
+        c->rx_shutdown = 1;
+        c->rx_len = c->rx_read = 0;
+    }
+    if (how == 1 || how == 2) {
+        if ((c->state == TCP_ESTABLISHED) &&
+            c->tx_sent == c->tx_len) {
+            tcp_start_fin(c, pit64_get_ms());
+        } else if (c->state == TCP_ESTABLISHED || c->state == TCP_CLOSE_WAIT) {
+            c->fin_pending = 1;
+            if (c->tx_sent == c->tx_len) tcp_start_fin(c, pit64_get_ms());
+            else tcp_flush(c, pit64_get_ms());
+        }
+    }
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    return 0;
 }
 
 int tcp64_close(int sock)
 {
+    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return -1;
     uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
-    int r = tcp64_close_inner(sock);
+    tcp_connection_t *c = &tcp_conns[sock];
+    if (!c->used) { spinlock_unlock_irqrestore(&g_tcp_lock, f); return -1; }
+    if (c->is_listener) { tcp_drop_slot(c); spinlock_unlock_irqrestore(&g_tcp_lock, f); return 0; }
+    c->app_closed = 1;
+    uint64_t now = pit64_get_ms();
+    if (c->state == TCP_ESTABLISHED || c->state == TCP_CLOSE_WAIT) {
+        if (c->tx_sent == c->tx_len) tcp_start_fin(c, now);
+        else { c->fin_pending = 1; tcp_flush(c, now); }
+    } else if (c->state == TCP_SYN_SENT || c->state == TCP_SYN_RCVD ||
+               c->state == TCP_CLOSED) {
+        tcp_drop_slot(c);
+    }
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
-    return r;
+    return 0;
 }
 
-/* 一次性短连接释放：已建立时先发 FIN，再立即回收连接槽。
- * 不保留 TIME_WAIT；logd 每条事件一个短连接，不能占满 8 个槽。 */
 int tcp64_release(int sock)
 {
     uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
@@ -617,17 +1288,156 @@ int tcp64_release(int sock)
         spinlock_unlock_irqrestore(&g_tcp_lock, f);
         return -1;
     }
-    if (tcp_conns[sock].state == TCP_ESTABLISHED) {
-        tcp_send_packet(&tcp_conns[sock], TCP_FIN | TCP_ACK, NULL, 0);
+    tcp_connection_t *c = &tcp_conns[sock];
+    if (c->state == TCP_ESTABLISHED || c->state == TCP_CLOSE_WAIT) {
+        uint32_t fseq = c->snd_una + (uint32_t)c->tx_len;
+        tcp_send_seg_conn(c,
+                         TCP_FIN | TCP_ACK, fseq, c->rcv_nxt,
+                         tcp_advertised_window(c, 0), NULL, 0, 0, -1);
     }
-    tcp_drop_slot(&tcp_conns[sock]);
+    tcp_drop_slot(c);
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
     return 0;
 }
 
+/* 连接级重传/状态定时器（PIT IRQ 内调用）。 */
+void net64_tcp_timer(void)
+{
+    if (!tcp_initialized) return;
+    uint64_t now = pit64_get_ms();
+    spinlock_lock(&g_tcp_lock);
+    for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
+        tcp_connection_t *c = &tcp_conns[i];
+        if (!c->used) continue;
+        if (c->state == TCP_LISTEN) continue;
+        if (c->state == TCP_TIME_WAIT) {
+            if (now - c->time_wait_ms >= TCP_TIME_WAIT_MS)
+                tcp_drop_slot(c);
+            continue;
+        }
+        if (c->state == TCP_SYN_SENT) {
+            if (now - c->syn_sent_ms >= (uint64_t)c->rto_ms) {
+                c->retries++;
+                if (c->retries > TCP_MAX_RETRIES) {
+                    c->err = TCP_ETIMEDOUT;
+                    c->state = TCP_CLOSED;
+                    tcp_free_mem(c);
+                    continue;
+                }
+                tcp_send_seg_conn(c,
+                                 TCP_SYN, c->isn, 0, tcp_advertised_window(c, 1), NULL, 0,
+                                 1, TCP_RCV_WSCALE);
+                c->syn_sent_ms = now;
+                c->rto_ms *= 2;
+                if (c->rto_ms > TCP_RTO_MAX_MS) c->rto_ms = TCP_RTO_MAX_MS;
+            }
+            continue;
+        }
+        if (c->state == TCP_SYN_RCVD) {
+            if (now - c->syn_sent_ms >= (uint64_t)c->rto_ms) {
+                c->retries++;
+                if (c->retries > TCP_MAX_RETRIES) { tcp_drop_slot(c); continue; }
+                tcp_send_seg_conn(c,
+                                 TCP_SYN | TCP_ACK, c->isn, c->rcv_nxt,
+                                 tcp_advertised_window(c, 1), NULL, 0,
+                                 1, c->peer_ws_ok ? TCP_RCV_WSCALE : -1);
+                c->syn_sent_ms = now;
+                c->rto_ms *= 2;
+                if (c->rto_ms > TCP_RTO_MAX_MS) c->rto_ms = TCP_RTO_MAX_MS;
+            }
+            continue;
+        }
+        if (c->state == TCP_CLOSED) continue;
+        if (c->state == TCP_FIN_WAIT2 && c->app_closed) {
+            /* 对端长时间不发 FIN：按最大重试时间回收，防止槽泄漏 */
+            if (now - c->fin_sent_ms > 60000ULL)
+                tcp_drop_slot(c);
+            continue;
+        }
+        if (c->tx_sent > 0 && c->unacked_since_ms &&
+            now - c->unacked_since_ms >= (uint64_t)c->rto_ms) {
+            c->retries++;
+            if (c->retries > TCP_MAX_RETRIES) {
+                c->err = TCP_ETIMEDOUT;
+                c->state = TCP_CLOSED;
+                tcp_free_mem(c);
+                continue;
+            }
+            int mss = c->peer_mss;
+            int n = c->tx_sent < mss ? c->tx_sent : mss;
+            if (c->mem && n > 0)
+                tcp_send_seg_conn(c,
+                                 TCP_PSH | TCP_ACK, c->snd_una, c->rcv_nxt,
+                                 tcp_advertised_window(c, 0),
+                                 c->mem->tx, n, 0, -1);
+            c->ssthresh = c->cwnd / 2;
+            if (c->ssthresh < 2) c->ssthresh = 2;
+            c->cwnd = 1;
+            c->rto_ms *= 2;
+            if (c->rto_ms > TCP_RTO_MAX_MS) c->rto_ms = TCP_RTO_MAX_MS;
+            c->unacked_since_ms = now;
+            c->last_send_ms = now;
+        } else if (c->fin_sent && !c->fin_acked &&
+                   now - c->fin_sent_ms >= (uint64_t)c->rto_ms) {
+            c->fin_retries++;
+            if (c->fin_retries > TCP_MAX_RETRIES) {
+                if (c->state == TCP_LAST_ACK) tcp_drop_slot(c);
+                else { c->err = TCP_ETIMEDOUT; c->state = TCP_CLOSED; tcp_free_mem(c); }
+                continue;
+            }
+            tcp_send_seg_conn(c,
+                             TCP_FIN | TCP_ACK, c->fin_seq, c->rcv_nxt,
+                             tcp_advertised_window(c, 0), NULL, 0, 0, -1);
+            c->fin_sent_ms = now;
+        } else if (c->tx_len > 0 && c->tx_sent == 0 && c->snd_wnd == 0 &&
+                   now - c->last_send_ms >= (uint64_t)c->rto_ms) {
+            /* 零窗口探测：发 1 字节，对端会回带新窗口的 ACK */
+            if (c->mem)
+                tcp_send_seg_conn(c,
+                                 TCP_ACK, c->snd_una - 1, c->rcv_nxt,
+                                 tcp_advertised_window(c, 0),
+                                 c->mem->tx, 1, 0, -1);
+            c->last_send_ms = now;
+        }
+    }
+    spinlock_unlock(&g_tcp_lock);
+}
+
+void tcp64_icmp_error(uint32_t local_ip, uint32_t remote_ip,
+                      uint16_t local_port, uint16_t remote_port, uint8_t code)
+{
+    if (!tcp_initialized) return;
+    int err = TCP_EHOSTUNREACH;
+    if (code == 0) err = TCP_ENETUNREACH;
+    else if (code == 3) err = TCP_ECONNREFUSED;
+    else if (code == 1 || code == 2) err = TCP_EHOSTUNREACH;
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
+        tcp_connection_t *c = &tcp_conns[i];
+        if (!c->used || c->is_listener) continue;
+        if (c->local_port != local_port || c->remote_port != remote_port ||
+            c->remote_ip != remote_ip) continue;
+        (void)local_ip;
+        c->err = err;
+        if (c->state == TCP_SYN_SENT) {
+            c->state = TCP_CLOSED;
+            tcp_free_mem(c);
+        }
+    }
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+}
+
 void tcp64_handle(const uint8_t *packet, int length, uint32_t src_ip, uint32_t dst_ip)
 {
-    spinlock_lock(&g_tcp_lock);       /* 中断上下文：中断已关，plain lock */
-    tcp64_handle_inner(packet, length, src_ip, dst_ip);
+    spinlock_lock(&g_tcp_lock);
+    tcp64_handle_inner(packet, length, src_ip, dst_ip, 0, 0, 0);
+    spinlock_unlock(&g_tcp_lock);
+}
+
+void tcp6_handle(const uint8_t *src, const uint8_t *dst,
+                 const uint8_t *payload, int len)
+{
+    spinlock_lock(&g_tcp_lock);
+    tcp64_handle_inner(payload, len, 0, 0, 1, src, dst);
     spinlock_unlock(&g_tcp_lock);
 }

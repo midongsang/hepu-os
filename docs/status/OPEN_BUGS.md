@@ -2,7 +2,7 @@
 title: 当前未关闭问题清单
 status: active
 sys_version: 0.69.1
-updated: 2026-12-17
+updated: 2026-12-18
 owner: status
 source_of_truth: kernel/arch/x86_64/
 ---
@@ -14,6 +14,14 @@ source_of_truth: kernel/arch/x86_64/
 > 状态口径同 `docs/status/DOC_FACT_CORRECTION_2026-12-02.md`：源码存在、编入构建、调用链可达、运行证据四层全过才算可用。
 > 0.65.0 → 0.68.0 开发期的功能/修复/硬化登记见
 > [`DEVELOPMENT_LEDGER_0_65_TO_0_68.md`](DEVELOPMENT_LEDGER_0_65_TO_0_68.md)；普通修复不 bump 版本。
+
+## 2026-12-18 网络栈已知边界（不阻塞当前主线，见 `NET64_STACK_2026-12-18.md`）
+
+- IPv6 未实现 DHCPv6 / DAD / MLDv2 report / ICMPv6 Redirect / IPsec ESP；分片重组上限 1600 字节（IPv4 为 1500）。
+- DNS 仅 IPv4 UDP 的 A 记录；AAAA/CNAME/PTR/TXT/MX/NS/SRV、TCP fallback、TTL 缓存未实现。
+- HTTPS 仍为 TLS1.2 RSA-AES128-GCM GET；无 TLS1.3/ECDHE/ECDSA/ChaCha20/ALPN/会话恢复，HTTPS POST/HEAD 不支持。
+- DHCPv4 仅实测首次获取；T1/T2/REBIND/到期/RELEASE 未做运行验收，RELEASE 未接关机流程。
+- `g_tcp_lock` 内调用 `ipv6_send_ex/net64_poll` 有理论重入风险；`ifconfig` 显示 `15.2.0.10` 与实际 DHCP `10.0.2.15` 不一致未查。
 
 ## 2026-12-17 关闭
 

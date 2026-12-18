@@ -148,24 +148,30 @@ void arp64_handle(const uint8_t *packet, int length)
     if (arp->hlen != 6 || arp->plen != 4) return;
 
     uint32_t my_ip = eth64_get_ip();
-    vga_puts("[ARP64] rx oper="); vga_put_hex(arp->oper);
-    vga_puts(" spa="); vga_put_hex(arp_htonl(arp->spa)); vga_puts("\n");
+    uint32_t spa = arp_htonl(arp->spa);
+    uint32_t tpa = arp_htonl(arp->tpa);
+    uint16_t oper = (uint16_t)((arp->oper >> 8) | (arp->oper << 8));
+    if (oper != 1 && oper != 2) return;
+    if (spa == 0 || (arp->sha[0] & 0x01)) return;   /* 拒绝非法源地址/组播 MAC */
+    if (oper == 2 && arp->tha[0] == 0xFF) return;
 
-    /* 添加发送者到ARP表 (spa 是网络序, 转主机序) */
-    arp64_add(arp_htonl(arp->spa), arp->sha);
-
-    /* 解析结果取证: 学到的 SPA -> SHA 映射 */
-    vga_puts("[ARP64] resolved ");
-    vga_put_hex(arp_htonl(arp->spa));
-    vga_puts(" -> ");
-    for (int m = 0; m < 6; m++) {
-        vga_put_hex(arp->sha[m]);
-        if (m < 5) vga_puts(":");
+    /* 只学习发往本机的请求、应答，或已在表中的既有邻居（避免随意投毒）。 */
+    uint8_t oldmac[6];
+    int known = (arp64_lookup(spa, oldmac) == 0);
+    if (tpa == my_ip || known || (oper == 2 && spa == tpa)) {
+        arp64_add(spa, arp->sha);
+        vga_puts("[ARP64] resolved ");
+        vga_put_hex(spa);
+        vga_puts(" -> ");
+        for (int m = 0; m < 6; m++) {
+            vga_put_hex(arp->sha[m]);
+            if (m < 5) vga_puts(":");
+        }
+        vga_puts("\n");
     }
-    vga_puts("\n");
 
     /* 如果是请求且目标是我，发送应答 */
-    if (arp->oper == 0x0100 && arp->tpa == arp_htonl(my_ip)) {
+    if (oper == 1 && tpa == my_ip && my_ip != 0) {
         uint8_t frame[42];
         uint8_t my_mac[6];
         eth64_get_mac(my_mac);

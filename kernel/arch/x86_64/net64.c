@@ -9,6 +9,7 @@
 /* 以太网类型 */
 #define ETH_TYPE_IP   0x0800
 #define ETH_TYPE_ARP  0x0806
+#define ETH_TYPE_IPV6 0x86DD
 
 /* 以太网头 */
 typedef struct {
@@ -32,6 +33,9 @@ extern void ip64_init(void);
 extern void icmp64_init(void);
 extern void udp64_init(void);
 extern void tcp64_init(void);
+extern void udp6_init(void);
+extern int ipv6_init(void);
+extern void ipv6_handle(const uint8_t *frame, int length);
 
 static uint16_t ntohs16(uint16_t v) { return (v >> 8) | (v << 8); }
 
@@ -117,9 +121,11 @@ void net64_init(void)
     icmp64_init();
     udp64_init();
     tcp64_init();
+    udp6_init();
+    ipv6_init();
 
     net_initialized = 1;
-    vga_puts("[OK] Network stack initialized (ETH/ARP/IP/ICMP/UDP/TCP)\n");
+    vga_puts("[OK] Network stack initialized (ETH/ARP/IP/IPv6/ICMP/ICMPv6/UDP/TCP)\n");
 }
 
 /* 网络轮询（处理接收数据包） */
@@ -145,6 +151,9 @@ void net64_poll(void)
             break;
         case ETH_TYPE_IP:
             ip64_handle(buffer, len);
+            break;
+        case ETH_TYPE_IPV6:
+            ipv6_handle(buffer, len);
             break;
     }
 }

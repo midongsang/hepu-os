@@ -4,6 +4,8 @@
 > 目标不变：**先在 HepuOS 里跑通可玩的 CS 1.6（xash3d），再评估 Steam 客户端 GUI，最后才谈日常主力系统**。
 > 原则：A 主线（真实游戏链路）永远优先；不绕过红线；每项必须有真实 QEMU 串口/截图证据。
 
+> **2026-12-18 更新**：用户插单要求的“64 位内核网络协议栈补齐”已主体收口，见 `docs/status/NET64_STACK_2026-12-18.md` 与证据 `docs/status/evidence-net64-stack-2026-12-18/`。已完成 IPv4 全套 + IPv6 基本栈（ICMPv6/NDP/SLAAC/UDPv6/TCPv6）、双栈 socket64、DHCPv4、DNS(A)、HTTP/1.1（GET/POST/HEAD/302/chunked），真实 QEMU 回归 PASS；未收口项（DHCPv6/DAD/MLDv2/Redirect/TLS1.3/HTTPS POST 等）明确列为边界。**当前主线回 A4 `M5-00` steamcmd。**
+
 ## 1. 当前起点
 
 已完成：

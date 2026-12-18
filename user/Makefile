@@ -61,7 +61,10 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/vfs_test64.elf \
            $(BUILD_DIR)/p15_mount_test.elf \
            $(BUILD_DIR)/logd.elf \
-           $(BUILD_DIR)/resident.elf
+           $(BUILD_DIR)/resident.elf \
+           $(BUILD_DIR)/net6_test64.elf \
+           $(BUILD_DIR)/net6_wire_srv64.elf \
+           $(BUILD_DIR)/net6_wire_cli64.elf
 
 # 全量构建目标：原生用户程序 + Linux 兼容层 PIE 测试程序 + 历史测试程序（SEC-12）
 # 注意：真正的 all 目标在**文件末尾**定义 —— GNU Make 在**读取规则时**就展开
@@ -328,6 +331,25 @@ $(BUILD_DIR)/socket_test64.elf: $(BUILD_DIR)/socket_test64.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 	@ls -lh $@
+
+# 64 位 IPv6 socket 探针（::1 本机 UDPv6/TCPv6）
+$(BUILD_DIR)/net6_test64.o: $(USER_DIR)apps/net6_test64.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/net6_test64.elf: $(BUILD_DIR)/net6_test64.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+
+# 双机真实以太网 IPv6 线路线路探针（UDPv6 + TCPv6，配对 QEMU -netdev socket）
+$(BUILD_DIR)/net6_wire_srv64.o: $(USER_DIR)apps/net6_wire64.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DROLE_SERVER -c $< -o $@
+$(BUILD_DIR)/net6_wire_srv64.elf: $(BUILD_DIR)/net6_wire_srv64.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+$(BUILD_DIR)/net6_wire_cli64.o: $(USER_DIR)apps/net6_wire64.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/net6_wire_cli64.elf: $(BUILD_DIR)/net6_wire_cli64.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
 
 # OPEN-06 常驻用户态调度 spike 探针（永不退出，仅测试 AP 上用户态常驻）
 $(BUILD_DIR)/resident.o: $(USER_DIR)apps/resident/resident.c | $(BUILD_DIR)
