@@ -344,6 +344,9 @@ static int i386_stat64_path(int dirfd, uint64_t uptr, uint64_t ubuf)
 
 uint64_t int80_dispatch_c(int80_frame_t *f)
 {
+    /* 看门狗按「多久没刷新心跳」判死循环；64 位 syscall 入口会刷新，
+     * 32 位 int80 原来没刷新，steamcmd 跑满 60 秒就被当成 hung 杀掉。 */
+    { extern void user_process_heartbeat(void); user_process_heartbeat(); }
     { extern void syscall64_set_pcpu_user_ctx(uint64_t, uint64_t, uint64_t);
       syscall64_set_pcpu_user_ctx(f->eip, f->esp, f->eflags); }
     int80_capture_gprs(f);
@@ -538,8 +541,27 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
             return (uint64_t)(int64_t)-14;
         return 0;
     }
-    case 240: /* futex */
+    case 240: { /* futex：WAIT 走按 uthread 的真实阻塞，避免工作线程忙等拖垮主线程 */
+        int cmd = (int)a2 & 0x7f;
+        if (cmd == 0 || cmd == 9) {
+            uint32_t uv = 0;
+            if (!a1 || copy_from_user(&uv, (const void *)(uintptr_t)a1, sizeof(uv)) != 0)
+                return (uint64_t)(int64_t)-14;
+            if (uv != (uint32_t)a3) return (uint64_t)(int64_t)-11; /* EAGAIN */
+            extern int uthread_futex_wait_current32(uint64_t *, uint64_t, uint64_t *);
+            uint64_t out_rax = 0;
+            if (uthread_futex_wait_current32((uint64_t *)f, (uint64_t)(uint32_t)a1, &out_rax))
+                return out_rax;
+            return 0;   /* 无可切换线程：当作成功返回，让 glibc 重查条件 */
+        }
+        if (cmd == 1 || cmd == 10) {
+            extern int uthread_futex_wake(uint64_t, int);
+            int w = uthread_futex_wake((uint64_t)(uint32_t)a1, (int)a3);
+            if (w > 0) return (uint64_t)w;
+            return (uint64_t)syscall64_dispatch(SYS_LNX64_FUTEX, a1, a2, a3, a4, a5, 0);
+        }
         return (uint64_t)syscall64_dispatch(SYS_LNX64_FUTEX, a1, a2, a3, a4, a5, 0);
+    }
     case 258: /* set_tid_address */
         return (uint64_t)syscall64_dispatch(SYS_LNX64_SET_TID, a1, 0, 0, 0, 0, 0);
     case 180: /* pread64：i386 的 offset 拆在 esi(pos_l)/edi(pos_h) */

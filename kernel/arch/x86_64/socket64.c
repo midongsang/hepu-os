@@ -348,34 +348,43 @@ static int sock64_tcp_send_buf(socket64_t *s, const void *buf, int len, int from
 static int sock64_tcp_recv_buf(socket64_t *s, void *ubuf, int len, int flags, int force_block)
 {
     if (len <= 0) return 0;
-    if (len > 4096) len = 4096;
-    uint8_t kb[4096];
+    /* steamcmd 等程序传入 64KB 级接收缓冲；旧实现硬截成 4KB，导致每个
+     * 4KB 就返回用户态一轮（收包/窗口更新/应用循环开销放大 16 倍）。
+     * 内核栈只有 64KB，改用 kmalloc 临时缓冲，上限 64KB。 */
+    if (len > 65536) len = 65536;
+    uint8_t *kb = (uint8_t *)kmalloc((size_t)len);
+    if (!kb) return SOCK64_EAGAIN;
     uint64_t start = pit64_get_ms();
+    int ret = SOCK64_EAGAIN;
     for (;;) {
         sock64_net_pump();
         int r = tcp64_recv(s->net_slot, kb, len);
         if (r > 0) {
-            if (copy_to_user(ubuf, kb, (size_t)r) != 0) return SOCK64_EFAULT;
-            return r;
+            if (copy_to_user(ubuf, kb, (size_t)r) != 0) ret = SOCK64_EFAULT;
+            else ret = r;
+            break;
         }
-        if (r < 0) return 0;
+        if (r < 0) { ret = 0; break; }
         int st = tcp64_get_state(s->net_slot);
         if (st != 4 && st != 2) {
             /* 状态机已离开 ESTABLISHED（对端 FIN/超时释放）；再查一次缓冲
              * 防止 FIN 与最后一段数据同包到达时丢正文。 */
             r = tcp64_recv(s->net_slot, kb, len);
             if (r > 0) {
-                if (copy_to_user(ubuf, kb, (size_t)r) != 0) return SOCK64_EFAULT;
-                return r;
-            }
-            return 0;
+                if (copy_to_user(ubuf, kb, (size_t)r) != 0) ret = SOCK64_EFAULT;
+                else ret = r;
+            } else ret = 0;
+            break;
         }
         int should_block = force_block || (!s->nonblock && !(flags & 0x40));
-        if (!should_block) return SOCK64_EAGAIN;
-        if (!force_block && (uint64_t)(pit64_get_ms() - start) > 15000u)
-            return SOCK64_EAGAIN;
+        if (!should_block) { ret = SOCK64_EAGAIN; break; }
+        if (!force_block && (uint64_t)(pit64_get_ms() - start) > 15000u) {
+            ret = SOCK64_EAGAIN; break;
+        }
         sock64_wait_sched();
     }
+    kfree(kb);
+    return ret;
 }
 
 int socket64_socket(int domain, int type, int protocol)

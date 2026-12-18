@@ -251,19 +251,12 @@ int e1000_send(const uint8_t *data, uint32_t length)
     e1000_tx_desc[i].length = length;
     e1000_tx_desc[i].cmd = E1000_TXD_CMD_EOP | E1000_TXD_CMD_IFCS | E1000_TXD_CMD_RS;
     e1000_tx_desc[i].status = 0;
-    uint32_t tdh_before = e1000_read(E1000_TDH);
+    /* 异步入队：TDT 推进后立即返回，不再在这里自旋等待 DD。
+     * 旧实现每发一个 ACK 都死等 TX 完成（最多 3M 次 MMIO 读）；steamcmd
+     * 下载时每 1440 字节收包要 ACK、每次 4KB 读又要窗口更新 ACK，单包
+     * 等待把吞吐压到 ~100KB/s。DD 状态仍用于下一轮描述符复用前的检查
+     * （上面的等待描述符可用循环），不会覆盖在途数据。 */
     e1000_write(E1000_TDT, (uint32_t)((i + 1) % E1000_RING_SZ));
-
-    /* 等待发送完成: TDH 推进 或 描述符 DD */
-    int sent = 0;
-    for (int w = 0; w < 3000000; w++) {
-        if (e1000_read(E1000_TDH) != tdh_before) { sent = 1; break; }
-        if (e1000_tx_desc[i].status & E1000_TXD_STAT_DD) { sent = 1; break; }
-    }
-    if (!sent) {
-        e1000_tx_next = (i + 1) % E1000_RING_SZ;
-        return -1;
-    }
     e1000_tx_bytes += (uint64_t)length;
     e1000_tx_next = (i + 1) % E1000_RING_SZ;
     return (int)length;
