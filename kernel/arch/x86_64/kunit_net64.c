@@ -37,9 +37,10 @@ static kunit_result_t test_socket_bad_args(void)
 {
     int fd = socket64_socket(2, 1, 0);
     KUNIT_ASSERT(fd >= 0, "socket create");
-    KUNIT_ASSERT_EQ(socket64_bind(fd, 0, 0), -22 /* EINVAL */,
+    /* P0-4: Linux 语义：空用户指针是 EFAULT，不是 EINVAL */
+    KUNIT_ASSERT_EQ(socket64_bind(fd, 0, 0), -14 /* EFAULT */,
                     "bind NULL rejected");
-    KUNIT_ASSERT_EQ(socket64_getsockname(fd, 0, 0), -22,
+    KUNIT_ASSERT_EQ(socket64_getsockname(fd, 0, 0), -14,
                     "getsockname NULL rejected");
     KUNIT_ASSERT_EQ(socket64_close(fd), 0, "cleanup");
     return KUNIT_PASS;

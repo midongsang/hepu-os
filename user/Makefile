@@ -62,6 +62,7 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/sockopt_test64.elf \
            $(BUILD_DIR)/nbconn_test64.elf \
            $(BUILD_DIR)/tcp_robust_test64.elf \
+           $(BUILD_DIR)/errno_test64.elf \
            $(BUILD_DIR)/vfs_test64.elf \
            $(BUILD_DIR)/p15_mount_test.elf \
            $(BUILD_DIR)/logd.elf \
@@ -356,6 +357,14 @@ $(BUILD_DIR)/sockopt_test64.elf: $(BUILD_DIR)/sockopt_test64.o $(LDSCRIPT)
 $(BUILD_DIR)/nbconn_test64.o: $(USER_DIR)apps/nbconn_test64.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD_DIR)/nbconn_test64.elf: $(BUILD_DIR)/nbconn_test64.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+	@ls -lh $@
+
+# P0-4: socket 失败错误码 Linux errno 映射探针
+$(BUILD_DIR)/errno_test64.o: $(USER_DIR)apps/errno_test64.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/errno_test64.elf: $(BUILD_DIR)/errno_test64.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 	@ls -lh $@

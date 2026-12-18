@@ -90,6 +90,7 @@ extern uint64_t pit64_get_ms(void);
 #define SOCK64_ENOTCONN (-107)
 #define SOCK64_EAGAIN   (-11)
 #define SOCK64_ECONNREFUSED (-111)
+#define SOCK64_ECONNRESET (-104)
 #define SOCK64_ETIMEDOUT (-110)
 #define SOCK64_EPIPE    (-32)
 #define SOCK64_EADDRINUSE (-98)
@@ -100,6 +101,9 @@ extern uint64_t pit64_get_ms(void);
 #define SOCK64_EALREADY (-114)
 #define SOCK64_EINPROGRESS (-115)
 #define SOCK64_ENOPROTOOPT (-92)
+#define SOCK64_EAFNOSUPPORT (-97)
+#define SOCK64_EOPNOTSUPP (-95)
+#define SOCK64_EPROTONOSUPPORT (-93)
 
 typedef struct socket64 {
     int used;
@@ -253,11 +257,12 @@ static uint16_t alloc_port(void)
 static int read_addr(const void *uaddr, int addrlen, uint16_t *port, uint32_t *ip)
 {
     uint8_t a[16];
-    if (!uaddr || addrlen < 8) return SOCK64_EINVAL;
+    if (!uaddr) return SOCK64_EFAULT;
+    if (addrlen < 8) return SOCK64_EINVAL;
     int n = addrlen > 16 ? 16 : addrlen;
     memset(a, 0, sizeof(a));
     if (copy_from_user(a, uaddr, (size_t)n) != 0) return SOCK64_EFAULT;
-    if (a[0] != AF_INET_ && a[0] != AF_UNIX_) return SOCK64_EINVAL;
+    if (a[0] != AF_INET_ && a[0] != AF_UNIX_) return SOCK64_EAFNOSUPPORT;
     *port = (uint16_t)(((uint16_t)a[2] << 8) | a[3]);
     *ip = ((uint32_t)a[4] << 24) | ((uint32_t)a[5] << 16) |
           ((uint32_t)a[6] << 8) | a[7];
@@ -279,7 +284,7 @@ static int write_addr(void *uaddr, int *uaddrlen, uint16_t port, uint32_t ip)
 {
     uint8_t a[16];
     int len = 16;
-    if (!uaddr || !uaddrlen) return SOCK64_EINVAL;
+    if (!uaddr || !uaddrlen) return SOCK64_EFAULT;
     memset(a, 0, sizeof(a));
     a[0] = AF_INET_;
     a[1] = 0;
@@ -295,11 +300,13 @@ static int write_addr(void *uaddr, int *uaddrlen, uint16_t port, uint32_t ip)
 static int read_addr6(const void *uaddr, int addrlen, uint16_t *port, uint8_t ip6[16])
 {
     uint8_t a[28];
-    if (!uaddr || addrlen < 24 || !ip6) return SOCK64_EINVAL;
+    if (!ip6) return SOCK64_EINVAL;
+    if (!uaddr) return SOCK64_EFAULT;
+    if (addrlen < 24) return SOCK64_EINVAL;
     int n = addrlen > 28 ? 28 : addrlen;
     memset(a, 0, sizeof(a));
     if (copy_from_user(a, uaddr, (size_t)n) != 0) return SOCK64_EFAULT;
-    if (a[0] != AF_INET6_ || a[1] != 0) return SOCK64_EINVAL;
+    if (a[0] != AF_INET6_ || a[1] != 0) return SOCK64_EAFNOSUPPORT;
     *port = (uint16_t)(((uint16_t)a[2] << 8) | a[3]);
     memcpy(ip6, a + 8, 16);
     return 0;
@@ -309,7 +316,7 @@ static int write_addr6(void *uaddr, int *uaddrlen, uint16_t port, const uint8_t 
 {
     uint8_t a[28];
     int len = 28;
-    if (!uaddr || !uaddrlen) return SOCK64_EINVAL;
+    if (!uaddr || !uaddrlen) return SOCK64_EFAULT;
     memset(a, 0, sizeof(a));
     a[0] = AF_INET6_; a[1] = 0;
     a[2] = (uint8_t)(port >> 8);
@@ -601,8 +608,8 @@ static int sock64_tcp_send_buf(socket64_t *s, const void *buf, int len,
             sock64_wait_sched();
             continue;
         }
-        if (r < 0) return sent > 0 ? sent : r;
-        return sent > 0 ? sent : -5;
+        if (r < 0) return sent > 0 ? sent : (r == -1 ? SOCK64_ECONNRESET : r);
+        return sent > 0 ? sent : SOCK64_ECONNRESET;
     }
     return sent;
 }
@@ -629,7 +636,7 @@ static int sock64_tcp_recv_buf(socket64_t *s, void *ubuf, int len, int flags, in
             if (peek || !waitall || total >= len) { ret = total; break; }
             /* MSG_WAITALL：还差一部分，继续等 */
         } else if (r < 0) {
-            ret = total > 0 ? total : r;
+            ret = total > 0 ? total : (r == -1 ? SOCK64_ECONNRESET : r);
             break;
         } else {
             int st = tcp64_get_state(s->net_slot);
@@ -666,13 +673,15 @@ static int sock64_tcp_recv_buf(socket64_t *s, void *ubuf, int len, int flags, in
 
 int socket64_socket(int domain, int type, int protocol)
 {
-    if (domain != AF_INET_ && domain != AF_INET6_ && domain != AF_UNIX_) return SOCK64_EINVAL;
+    if (domain != AF_INET_ && domain != AF_INET6_ && domain != AF_UNIX_) return SOCK64_EAFNOSUPPORT;
     /* Linux 允许把 SOCK_NONBLOCK/SOCK_CLOEXEC 或进 type（glibc 默认这么干，
      * Xorg 的 _XSERVTransSocketCreate 就是 socket(PF_LOCAL, SOCK_STREAM|SOCK_CLOEXEC)）。
      * 必须先剥掉这两位再判类型，否则直接 EINVAL → "Unable to open socket"。 */
     int base_type = type & 0xF;
     if (base_type != SOCK_STREAM_ && base_type != SOCK_DGRAM_) return SOCK64_EINVAL;
-    if (protocol != 0 && protocol != 6 && protocol != 17) return SOCK64_EINVAL;
+    if (protocol != 0 && protocol != 6 && protocol != 17) return SOCK64_EPROTONOSUPPORT;
+    if (base_type == SOCK_STREAM_ && protocol == 17) return SOCK64_EPROTONOSUPPORT;
+    if (base_type == SOCK_DGRAM_ && protocol == 6) return SOCK64_EPROTONOSUPPORT;
     int sflags = type & ~0xF;
     if (sflags & ~(0x800 | 0x80000)) return SOCK64_EINVAL;
     type = base_type;
@@ -736,7 +745,7 @@ int socket64_listen(int fd, int backlog)
 {
     socket64_t *s = find_sock(fd);
     if (!s) return SOCK64_EBADF;
-    if (s->type != SOCK_STREAM_) return SOCK64_EINVAL;
+    if (s->type != SOCK_STREAM_) return SOCK64_EOPNOTSUPP;
     if (s->state != 1 && s->state != 2) return SOCK64_EINVAL;
     if (s->local_port == 0) s->local_port = alloc_port();
     s->backlog = backlog > 0 ? backlog : 1;
@@ -1020,7 +1029,7 @@ int socket64_send(int fd, const void *buf, int len, int flags)
     }
     if (!s->peer) return SOCK64_ENOTCONN;
     socket64_t *peer = s->peer;
-    if (peer->rx_closed) return SOCK64_EBADF;
+    if (peer->rx_closed) return SOCK64_EPIPE;
     if (!peer->rx) {
         peer->rx = (uint8_t *)kmalloc(SOCK64_BUF_SIZE);
         if (!peer->rx) return SOCK64_EAGAIN;
@@ -1050,7 +1059,9 @@ int socket64_send_kbuf(int fd, const void *buf, int len)
         if (rc6 != 0) return rc6;
         int r6 = udp6_sendto_sock(s->net_slot, s->remote_ip6, s->remote_port,
                                   (const uint8_t *)buf, len);
-        return r6 < 0 ? r6 : len;
+        if (r6 < 0) return r6 == -101 ? SOCK64_ENETUNREACH :
+                         (r6 == -111 ? SOCK64_ECONNREFUSED : SOCK64_ENETUNREACH);
+        return len;
     }
     if (s->domain == AF_INET_ && s->type == SOCK_DGRAM_) {
         if (s->state != 4 || s->remote_ip == 0) return SOCK64_EDESTADDRREQ;
@@ -1059,11 +1070,11 @@ int socket64_send_kbuf(int fd, const void *buf, int len)
         if (rc != 0) return rc;
         int r = udp64_send(s->remote_ip, s->local_port, s->remote_port,
                            (const uint8_t *)buf, len);
-        return r < 0 ? -5 : len;
+        return r < 0 ? SOCK64_ENETUNREACH : len;
     }
     if (!s->peer) return SOCK64_ENOTCONN;
     socket64_t *peer = s->peer;
-    if (peer->rx_closed) return SOCK64_EBADF;
+    if (peer->rx_closed) return SOCK64_EPIPE;
     if (!peer->rx) {
         peer->rx = (uint8_t *)kmalloc(SOCK64_BUF_SIZE);
         if (!peer->rx) return SOCK64_EAGAIN;
@@ -1087,6 +1098,9 @@ static int socket64_recv_impl(int fd, void *buf, int len, int flags, int force_b
         return sock64_udp6_recv_from(s, buf, len, flags, force_block, NULL, NULL);
     if (s->domain == AF_INET_ && s->type == SOCK_DGRAM_)
         return sock64_udp_recv_from(s, buf, len, flags, force_block, NULL, NULL);
+    if (s->type == SOCK_STREAM_ && !s->peer &&
+        (s->domain == AF_INET_ || s->domain == AF_INET6_))
+        return SOCK64_ENOTCONN;
     uint64_t to_start = pit64_get_ms();
     for (;;) {
         if (s->rx_pos < s->rx_len) break;
@@ -1191,7 +1205,7 @@ int socket64_getsockname(int fd, void *addr, int *addrlen)
 {
     socket64_t *s = find_sock(fd);
     if (!s) return SOCK64_EBADF;
-    if (!addr || !addrlen) return SOCK64_EINVAL;
+    if (!addr || !addrlen) return SOCK64_EFAULT;
     if (s->is_v6 || s->domain == AF_INET6_) {
         uint8_t lip6[16]; memcpy(lip6, s->local_ip6, 16);
         uint16_t lp6 = s->local_port;
@@ -1209,7 +1223,7 @@ int socket64_getpeername(int fd, void *addr, int *addrlen)
     if (!s) return SOCK64_EBADF;
     if (s->is_v6 || s->domain == AF_INET6_) {
         if (s->net_kind == 1 && s->net_slot >= 0 && s->state == 4) {
-            if (!addr || !addrlen) return SOCK64_EINVAL;
+            if (!addr || !addrlen) return SOCK64_EFAULT;
             uint8_t rip6[16]; uint16_t rp = 0, dummy = 0;
             memcpy(rip6, s->remote_ip6, 16);
             tcp6_get_peer(s->net_slot, rip6, &rp, &dummy);
@@ -1217,15 +1231,15 @@ int socket64_getpeername(int fd, void *addr, int *addrlen)
             return write_addr6(addr, addrlen, rp, rip6);
         }
         if (!s->peer) return SOCK64_ENOTCONN;
-        if (!addr || !addrlen) return SOCK64_EINVAL;
+        if (!addr || !addrlen) return SOCK64_EFAULT;
         return write_addr6(addr, addrlen, s->peer->local_port, s->peer->local_ip6);
     }
     if (s->net_kind != 0 && s->state == 4) {
-        if (!addr || !addrlen) return SOCK64_EINVAL;
+        if (!addr || !addrlen) return SOCK64_EFAULT;
         return write_addr(addr, addrlen, s->remote_port, s->remote_ip);
     }
     if (!s->peer) return SOCK64_ENOTCONN;
-    if (!addr || !addrlen) return SOCK64_EINVAL;
+    if (!addr || !addrlen) return SOCK64_EFAULT;
     return write_addr(addr, addrlen, s->peer->local_port, s->peer->local_ip);
 }
 
@@ -1265,6 +1279,7 @@ int socket64_shutdown(int fd, int how)
     socket64_t *s = find_sock(fd);
     if (!s) return SOCK64_EBADF;
     if (how < 0 || how > 2) return SOCK64_EINVAL;
+    if (s->state != 4) return SOCK64_ENOTCONN;
     if (how == 0 || how == 2) s->rx_closed = 1;
     if (how == 1 || how == 2) s->tx_closed = 1;
     if (s->net_kind == 1 && s->net_slot >= 0)
