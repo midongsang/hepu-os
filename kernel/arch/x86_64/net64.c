@@ -121,6 +121,7 @@ void net64_init(void)
     icmp64_init();
     udp64_init();
     tcp64_init();
+    { extern void dns64_init(void); dns64_init(); }
     udp6_init();
     ipv6_init();
 

@@ -1,0 +1,39 @@
+  PASS serial shell prompt reached
+  PASS QEMU guest obtained DHCP lease from test responder
+  PASS guest IPv4 lease is 10.0.2.15
+  PASS initial dns stats zero and strict=1
+  PASS valid answer accepted after poison burst
+  PASS captured upstream DNS query for poison.test
+  PASS query transaction ID non-zero
+  PASS query source port in ephemeral range
+  PASS query sent to DHCP-provided DNS server
+  PASS DNS query resolved server MAC via ARP
+  PASS stats after poison test: 1 query / 1 valid answer / 1 cache entry
+  PASS all poison/malformed responses counted as rejected
+  PASS cached answer reused
+  PASS cache hit did not emit DNS query
+  PASS cache hit stat incremented
+  PASS dns flush command works
+  PASS cache empty after flush
+  PASS fresh query after flush returns new answer
+  PASS post-flush query has fresh random ID and source port
+  PASS compressed CNAME chain resolved
+  PASS out-of-chain answer record rejected, valid answer accepted
+  PASS CNAME loop rejected, valid answer accepted
+  PASS TTL=0 answer returned
+  PASS TTL=0 answer was not cached
+  PASS additional poison did not affect victim.test
+  PASS victim.test queried upstream (not poisoned cache)
+  PASS randomization query rand0.test resolved
+  PASS randomization query rand1.test resolved
+  PASS randomization query rand2.test resolved
+  PASS randomization query rand3.test resolved
+  PASS randomization query rand4.test resolved
+  PASS randomization query rand5.test resolved
+  PASS one upstream query per uncached name
+  PASS transaction IDs randomized (distinct, non-zero)
+  PASS UDP source ports randomized in ephemeral range
+  PASS transaction IDs are not a predictable +1 sequence
+  PASS all queries go only to DHCP DNS server / server MAC
+  PASS final stats show cache entries and rejects
+DNS-POISON-GATE: PASS
