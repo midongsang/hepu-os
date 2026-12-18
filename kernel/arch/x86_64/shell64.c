@@ -209,7 +209,7 @@ static int shell_read_line(char *buf, int max)
                 }
             } else if (c == '\t') { /* Tab 补全 */
                 /* 简单补全：匹配常用命令 */
-                static const char *cmds[] = {"help","hepu","ls","cat","pwd","echo","ps","cd","mkdir","rm","clear","date","uname","reboot","sleep","exec","browser","scrapling","ifconfig","version","meminfo","free","top","mem","dev","sandbox","info","dmesg","journal","log","service","ktest","sync","chmod","chown","chgrp","mount","umount","fsck","mkfs","useradd","userdel","groupadd","groupdel","users","groups","usercheck","vmstat","pstree","id","who","w","lsblk","blkid","timedatectl","lscpu","lspci","lsusb","ss","htop","kill","killall","renice","taskset",0};
+                static const char *cmds[] = {"help","hepu","ls","cat","pwd","echo","ps","cd","mkdir","rm","clear","date","uname","reboot","sleep","exec","browser","scrapling","ifconfig","route","version","meminfo","free","top","mem","dev","sandbox","info","dmesg","journal","log","service","ktest","sync","chmod","chown","chgrp","mount","umount","fsck","mkfs","useradd","userdel","groupadd","groupdel","users","groups","usercheck","vmstat","pstree","id","who","w","lsblk","blkid","timedatectl","lscpu","lspci","lsusb","ss","htop","kill","killall","renice","taskset",0};
                 char prefix[64]; int plen = 0;
                 int i = pos - 1;
                 while (i >= 0 && buf[i] != ' ') { i--; }
@@ -598,7 +598,8 @@ static void shell_cmd_help(int argc, char **argv)
     vga_puts("  yes tty logname xargs\n\n");
 
     vga_puts("--- Network ---\n");
-    vga_puts("  ifconfig\n\n");
+    vga_puts("  ifconfig [eth0|-a]  显示接口地址/掩码/网关/MAC/统计\n");
+    vga_puts("  route [-n]          显示 IPv4 路由表（DHCP 生成）\n\n");
 
     vga_puts("--- Applications ---\n");
     vga_puts("  settings taskmgr notes history\n");
@@ -634,7 +635,7 @@ static void shell_cmd_history(int argc, char **argv) {
 /* V0.20.67: which 命令 */
 static void shell_cmd_which(int argc, char **argv) {
     if (argc < 2) { vga_puts("usage: which <command>\n"); return; }
-    static const char *cmds[] = {"help","hepu","ls","cat","pwd","echo","ps","cd","mkdir","rm","clear","date","uname","reboot","sleep","exec","browser","scrapling","ifconfig","version","meminfo","free","history","which","dmesg","journal","log","service","ktest","sync","chmod","chown","chgrp","mount","umount","fsck","mkfs","useradd","userdel","groupadd","groupdel","users","groups","usercheck","vmstat","pstree","id","who","w","lsblk","blkid","timedatectl","lscpu","lspci","lsusb","ss","htop",0};
+    static const char *cmds[] = {"help","hepu","ls","cat","pwd","echo","ps","cd","mkdir","rm","clear","date","uname","reboot","sleep","exec","browser","scrapling","ifconfig","route","version","meminfo","free","history","which","dmesg","journal","log","service","ktest","sync","chmod","chown","chgrp","mount","umount","fsck","mkfs","useradd","userdel","groupadd","groupdel","users","groups","usercheck","vmstat","pstree","id","who","w","lsblk","blkid","timedatectl","lscpu","lspci","lsusb","ss","htop",0};
     for (int i = 0; cmds[i]; i++) {
         if (strcmp(cmds[i], argv[1]) == 0) {
             vga_puts(argv[1]);
@@ -1244,27 +1245,156 @@ static void shell_cmd_ps(int argc, char **argv)
     }
 }
 
+/* 点分十进制格式化：eth64_get_ip()/dhcp64_get_ip() 返回主机序（0x0A00020F
+ * 表示 10.0.2.15），必须从高字节到低字节打印。旧实现按小端内存字节打印，
+ * 得到 15.2.0.10，与 DHCP 租约和 ping/TCP 实际使用的地址不一致。 */
+static void shell_fmt_ipv4(uint32_t ip, char *out)
+{
+    int pos = 0;
+    for (int i = 3; i >= 0; i--) {
+        uint32_t v = (ip >> (i * 8)) & 0xFFu;
+        if (v >= 100) out[pos++] = (char)('0' + v / 100);
+        if (v >= 10) out[pos++] = (char)('0' + (v / 10) % 10);
+        out[pos++] = (char)('0' + v % 10);
+        if (i > 0) out[pos++] = '.';
+    }
+    out[pos] = 0;
+}
+
+static void shell_print_ipv4(uint32_t ip)
+{
+    char b[16];
+    shell_fmt_ipv4(ip, b);
+    vga_puts(b);
+}
+
+static void shell_print_ipv4_pad(uint32_t ip, int width)
+{
+    char b[24];
+    shell_fmt_ipv4(ip, b);
+    int len = 0;
+    while (b[len]) len++;
+    while (len < width && len < 23) b[len++] = ' ';
+    b[len] = 0;
+    vga_puts(b);
+}
+
+static void shell_print_mac(const uint8_t mac[6])
+{
+    static const char hex[] = "0123456789abcdef";
+    char out[18];
+    int pos = 0;
+    for (int i = 0; i < 6; i++) {
+        out[pos++] = hex[(mac[i] >> 4) & 0xF];
+        out[pos++] = hex[mac[i] & 0xF];
+        if (i < 5) out[pos++] = ':';
+    }
+    out[pos] = 0;
+    vga_puts(out);
+}
+
+static void shell_print_u64(uint64_t v)
+{
+    char rev[24];
+    char out[24];
+    int i = 0, o = 0;
+    if (v == 0) rev[i++] = '0';
+    while (v > 0 && i < 23) { rev[i++] = (char)('0' + v % 10); v /= 10; }
+    while (i > 0) out[o++] = rev[--i];
+    out[o] = 0;
+    vga_puts(out);
+}
+
 static void shell_cmd_ifconfig(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    uint32_t ip = eth64_get_ip();
-    vga_puts("eth0: ");
-    if (ip == 0) {
-        vga_puts("No IP assigned (DHCP pending)\n");
-    } else {
-        char ipstr[16];
-        uint8_t *ipb = (uint8_t*)&ip;
-        int pos = 0;
-        for (int i = 0; i < 4; i++) {
-            if (ipb[i] >= 100) ipstr[pos++] = '0' + ipb[i]/100;
-            if (ipb[i] >= 10) ipstr[pos++] = '0' + (ipb[i]/10)%10;
-            ipstr[pos++] = '0' + ipb[i]%10;
-            if (i < 3) ipstr[pos++] = '.';
-        }
-        ipstr[pos] = 0;
-        vga_puts(ipstr);
-        vga_puts("\n");
+    if (argc >= 2 && strcmp(argv[1], "-a") != 0 && strcmp(argv[1], "eth0") != 0) {
+        vga_puts(argv[1]);
+        vga_puts(": error fetching interface information: Device not found\n");
+        return;
     }
+    extern uint32_t eth64_get_ip(void);
+    extern uint32_t eth64_get_netmask(void);
+    extern uint32_t eth64_get_gateway(void);
+    extern int eth64_get_mac(uint8_t *mac);
+    extern int eth64_get_bytes(uint64_t *rx, uint64_t *tx);
+    extern int eth64_get_packet_stats(uint64_t *rx_packets, uint64_t *tx_packets);
+
+    uint32_t ip = eth64_get_ip();
+    uint32_t mask = eth64_get_netmask();
+    uint32_t gw = eth64_get_gateway();
+    uint8_t mac[6];
+    int have_mac = eth64_get_mac(mac) == 0;
+    uint64_t rx = 0, tx = 0;
+    eth64_get_bytes(&rx, &tx);
+    if (!mask) mask = 0xFFFFFF00u;
+
+    vga_puts("eth0: flags=");
+    if (ip != 0)
+        vga_puts("4163<UP,BROADCAST,RUNNING,MULTICAST>");
+    else
+        vga_puts("4098<BROADCAST,MULTICAST>");
+    vga_puts("  mtu 1500\n");
+
+    vga_puts("        inet ");
+    shell_print_ipv4(ip);
+    vga_puts("  netmask ");
+    shell_print_ipv4(ip ? mask : 0);
+    if (ip != 0) {
+        vga_puts("  broadcast ");
+        shell_print_ipv4(ip | (~mask));
+    }
+    vga_puts("\n");
+    vga_puts("        gateway ");
+    shell_print_ipv4(gw);
+    vga_puts("\n");
+    vga_puts("        ether ");
+    if (have_mac) shell_print_mac(mac); else vga_puts("unknown");
+    vga_puts("\n");
+
+    uint64_t rx_pkt = 0, tx_pkt = 0;
+    eth64_get_packet_stats(&rx_pkt, &tx_pkt);
+    vga_puts("        RX packets ");
+    shell_print_u64(rx_pkt);
+    vga_puts("  bytes ");
+    shell_print_u64(rx);
+    vga_puts("\n        TX packets ");
+    shell_print_u64(tx_pkt);
+    vga_puts("  bytes ");
+    shell_print_u64(tx);
+    vga_puts("\n");
+}
+
+static void shell_cmd_route(int argc, char **argv)
+{
+    if (argc >= 2 && strcmp(argv[1], "-n") != 0 &&
+        strcmp(argv[1], "show") != 0 && strcmp(argv[1], "list") != 0) {
+        vga_puts("usage: route [-n]\n");
+        return;
+    }
+    extern uint32_t eth64_get_ip(void);
+    extern uint32_t eth64_get_netmask(void);
+    extern uint32_t eth64_get_gateway(void);
+    uint32_t ip = eth64_get_ip();
+    uint32_t mask = eth64_get_netmask();
+    uint32_t gw = eth64_get_gateway();
+    if (!mask) mask = 0xFFFFFF00u;
+
+    vga_puts("Kernel IP routing table\n");
+    vga_puts("Destination     Gateway         Genmask         Flags Metric Ref    Use Iface\n");
+    if (ip == 0) {
+        vga_puts("(no route: DHCP pending)\n");
+        return;
+    }
+    if (gw != 0) {
+        shell_print_ipv4_pad(0, 16);
+        shell_print_ipv4_pad(gw, 16);
+        shell_print_ipv4_pad(0, 16);
+        vga_puts("UG    0      0        0 eth0\n");
+    }
+    shell_print_ipv4_pad(ip & mask, 16);
+    shell_print_ipv4_pad(0, 16);
+    shell_print_ipv4_pad(mask, 16);
+    vga_puts("U     0      0        0 eth0\n");
 }
 
 static void shell_cmd_clear(int argc, char **argv)
@@ -3305,16 +3435,17 @@ static void shell_cmd_netstat(int argc, char **argv)
         vga_puts("\n");
     }
 
-    /* IPaddress */
+    /* IPaddress（主机序，必须高字节优先） */
+    extern uint32_t eth64_get_netmask(void);
+    extern uint32_t eth64_get_gateway(void);
     uint32_t ip = eth64_get_ip();
-    uint8_t *ip_bytes = (uint8_t*)&ip;
-    vga_puts("  IP:  ");
     char num[16];
-    for (int i = 0; i < 4; i++) {
-        shell_itoa(ip_bytes[i], num);
-        vga_puts(num);
-        if (i < 3) vga_puts(".");
-    }
+    vga_puts("  IP:      ");
+    shell_print_ipv4(ip);
+    vga_puts("\n  Netmask: ");
+    shell_print_ipv4(ip ? eth64_get_netmask() : 0);
+    vga_puts("\n  Gateway: ");
+    shell_print_ipv4(eth64_get_gateway());
     vga_puts("\n");
 
     /* 收发统计 */
@@ -4019,7 +4150,6 @@ static shell_command_t shell_commands[] = {
     {"version", shell_cmd_version},
     {"uname", shell_cmd_uname},
     {"ps", shell_cmd_ps},
-    {"ifconfig", shell_cmd_ifconfig},
     {"mkdir", shell_cmd_mkdir},
     {"touch", shell_cmd_touch},
     {"rm", shell_cmd_rm},
@@ -4089,6 +4219,8 @@ static shell_command_t shell_commands[] = {
     {"lscpu", shell_cmd_cpuinfo},
     {"lspci", shell_cmd_pci},
     {"lsusb", shell_cmd_usb},
+    {"ifconfig", shell_cmd_ifconfig},
+    {"route", shell_cmd_route},
     {"ss", shell_cmd_netstat},
     {"htop", (void*)term64_cmd_top},
     {"cpuinfo", shell_cmd_cpuinfo},

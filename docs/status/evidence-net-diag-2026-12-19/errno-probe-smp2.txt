@@ -1,0 +1,55 @@
+ exec /bin/errno_test64.elf[EXEC] Loading /bin/errno_test64.elf
+[USER64] exec: /bin/errno_test64.elf
+[USER64] exec: read 8440 bytes
+[USER64] exec: entry=0x00000000400001A0
+[ELF64] Loading ELF64: entry=0x400001A0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xE0C, memsz=0xE10
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/errno_test64.elf (PID=101, entry=0x00000000400001A0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/errno_test64.elf (CR3=0x00000000039B4000)
+[ERRNO] ok   socket(bad domain) -> EAFNOSUPPORT = -97 (want -97)
+[ERRNO] ok   socket(bad protocol) -> EPROTONOSUPPORT = -93 (want -93)
+[ERRNO] ok   socket(TCP type, UDP proto) -> EPROTONOSUPPORT = -93 (want -93)
+[ERRNO] ok   socket(UDP type, TCP proto) -> EPROTONOSUPPORT = -93 (want -93)
+[ERRNO] ok   socket(TCP) = 1 (want 1)
+[ERRNO] ok   connect(NULL, 16) -> EFAULT = -14 (want -14)
+[ERRNO] ok   bind(NULL, 16) -> EFAULT = -14 (want -14)
+[ERRNO] ok   connect(AF_INET6 addr on AF_INET) -> EAFNOSUPPORT = -97 (want -97)
+[ERRNO] ok   bind(AF_INET6 addr on AF_INET) -> EAFNOSUPPORT = -97 (want -97)
+[ERRNO] ok   getsockname(NULL addr) -> EFAULT = -14 (want -14)
+[ERRNO] ok   getsockname(NULL addrlen) -> EFAULT = -14 (want -14)
+[ERRNO] ok   shutdown(unconnected TCP) -> ENOTCONN = -107 (want -107)
+[ERRNO] ok   recv(unconnected TCP) -> ENOTCONN = -107 (want -107)
+[ERRNO] ok   send(unconnected TCP) -> ENOTCONN = -107 (want -107)
+[ERRNO] ok   socket(UDP) = 1 (want 1)
+[ERRNO] ok   listen(UDP) -> EOPNOTSUPP = -95 (want -95)
+[ERRNO] ok   send(unconnected UDP) -> EDESTADDRREQ = -89 (want -89)
+[ERRNO] ok   bind first = 0 (want 0)
+[ERRNO] ok   bind duplicate port -> EADDRINUSE = -98 (want -98)
+[ERRNO] ok   connect(-1) -> EBADF = -9 (want -9)
+[ERRNO] ok   getsockname(-1) -> EBADF = -9 (want -9)
+[ERRNO] ok   listen(-1) -> EBADF = -9 (want -9)
+[ERRNO] ok   shutdown(-1) -> EBADF = -9 (want -9)
+[ERRNO] ok   bind loopback = 0 (want 0)
+[ERRNO] ok   listen loopback = 0 (want 0)
+[ERRNO] ok   connect loopback = 0 (want 0)
+[ERRNO] ok   accept loopback = 1 (want 1)
+[ERRNO] ok   getpeername(NULL addr) -> EFAULT = -14 (want -14)
+[ERRNO] ok   getpeername(NULL addrlen) -> EFAULT = -14 (want -14)
+[ERRNO] ok   shutdown(bad how) -> EINVAL = -22 (want -22)
+[ERRNO] ok   send(cli,'x') = 1 (want 1)
+[ERRNO] ok   recv(NULL buf) -> EFAULT = -14 (want -14)
+[ERRNO] ok   shutdown(acc, SHUT_RD) = 0 (want 0)
+[ERRNO] ok   send to SHUT_RD peer -> EPIPE = -32 (want -32)
+[ERRNO] ok   shutdown(cli, SHUT_WR) = 0 (want 0)
+[ERRNO] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/errno_test64.elf rc=101
+hepu@os:~$ 

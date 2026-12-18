@@ -193,6 +193,15 @@ int eth64_get_bytes(uint64_t *rx, uint64_t *tx)
     return 0;
 }
 
+/* 获取收发包计数（ifconfig 诊断用） */
+int eth64_get_packet_stats(uint64_t *rx_packets, uint64_t *tx_packets)
+{
+    if (!rx_packets || !tx_packets || !eth_initialized) return -1;
+    *rx_packets = eth_devices[0].rx_packets;
+    *tx_packets = eth_devices[0].tx_packets;
+    return 0;
+}
+
 /* 获取MAC地址 */
 int eth64_get_mac(uint8_t *mac)
 {

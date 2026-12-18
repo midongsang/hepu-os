@@ -1,0 +1,2 @@
+qemu-system-x86_64: -serial unix:/tmp/hepu64-ndser-16857.sock,server=on,wait=on: info: QEMU waiting for connection on: disconnected:unix:/tmp/hepu64-ndser-16857.sock,server=on
+qemu-system-x86_64: terminating on signal 15 from pid 16857 (python3)

@@ -408,6 +408,16 @@ def run_shell(img, smp, workdir):
                   encoding="utf-8") as olog:
             olog.write(out)
 
+        # P0-4: socket 失败路径 Linux errno 映射
+        out = kcmd("exec /bin/errno_test64.elf", 30)
+        if out is None:
+            return fail("errno_test64 timeout", serial, qlog.name)
+        if "[ERRNO] RESULT: PASS" not in out:
+            return fail("errno_test64 failed", serial, qlog.name)
+        with open(os.path.join(workdir, "errno-smp%d.txt" % smp), "w",
+                  encoding="utf-8") as elog:
+            elog.write(out)
+
         # P1-5: 64 位 KUnit 放在既有功能探针之后，避免 KUnit 的 socket/heap
         # 活动改变 swap_test 的页扫描前提。四组硬要求：
         # syscall / fs(VFS) / time & timer / socket，每组 >=3 用例；
