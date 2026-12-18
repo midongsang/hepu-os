@@ -218,7 +218,7 @@ int rtl8139_available(void) { return rtl_initialized; }
 /* 发送数据包 */
 int rtl8139_send(const uint8_t *data, uint32_t length)
 {
-    if (!rtl_initialized || length == 0 || length > 1500) return -1;
+    if (!rtl_initialized || length == 0 || length > 1514) return -1;
 
     /* V0.13.9: 拷贝到内部对齐缓冲 (原调用方栈缓冲可能未对齐, DMA 读错) */
     {

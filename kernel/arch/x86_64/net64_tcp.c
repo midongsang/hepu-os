@@ -16,7 +16,10 @@
 #define TCP_MSS_MIN 536
 #define TCP_RCV_WSCALE 2
 #define TCP_RTO_INIT_MS 1000
+#define TCP_RTO_MIN_MS 200
 #define TCP_RTO_MAX_MS 30000
+#define TCP_DELAYED_ACK_MS 40
+#define TCP_TXQ_SLOTS 32
 #define TCP_MAX_RETRIES 8
 #define TCP_TIME_WAIT_MS 4000
 #define TCP_CWND_INIT 10
@@ -118,7 +121,20 @@ typedef struct {
     int dup_acks;
     int rto_ms;
     int retries;
-    int rtt_est;
+    int rtt_est;               /* SRTT (ms，RFC 6298) */
+    int rttvar_ms;             /* RTTVAR (ms) */
+    int rtt_active;            /* 有进行中的 RTT 采样 */
+    uint32_t rtt_seq;          /* 采样段末尾序号 */
+    uint64_t rtt_start_ms;
+    int in_fast_recovery;
+    uint32_t recover_seq;
+    int cwnd_acc;
+    uint32_t snd_wl1;          /* 最近更新发送窗口的段 seq/ack */
+    uint32_t snd_wl2;
+    int ack_pending;           /* 延迟 ACK 待发 */
+    uint64_t ack_deadline_ms;
+    int nodelay;               /* TCP_NODELAY */
+    int syn_retransmitted;
     uint64_t unacked_since_ms;
     uint64_t syn_sent_ms;
     uint64_t last_send_ms;
@@ -131,6 +147,9 @@ static tcp_connection_t tcp_conns[TCP_MAX_CONNECTIONS];
 static int tcp_initialized = 0;
 static uint32_t tcp_isn = 0x12345678;
 static spinlock_t g_tcp_lock;
+static spinlock_t g_tcp_txq_lock;
+static int g_tcp_txq_head, g_tcp_txq_tail, g_tcp_txq_count;
+static volatile int g_tcp_txq_draining;
 
 extern void vga_puts(const char *s);
 extern void *kmalloc(uint64_t size);
@@ -237,6 +256,9 @@ static void tcp_drop_slot(tcp_connection_t *c)
 void tcp64_init(void)
 {
     spinlock_init(&g_tcp_lock);
+    spinlock_init(&g_tcp_txq_lock);
+    g_tcp_txq_head = g_tcp_txq_tail = g_tcp_txq_count = 0;
+    g_tcp_txq_draining = 0;
     for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
         tcp_conns[i].used = 0;
         tcp_conns[i].state = TCP_CLOSED;
@@ -261,6 +283,100 @@ static int tcp_alloc_slot(void)
         }
     }
     return -1;
+}
+
+/* ============================================================================
+ * P0-3：TCP 出站段延迟队列。
+ *
+ * 旧实现允许在持有 g_tcp_lock（甚至 PIT 中断定时器）时直接调用
+ * ip64_send/ipv6_send_ex；ARP 未命中时 ip64_send 会进入 net64_poll() 轮询，
+ * 收到 TCP 段后再次 tcp64_handle()->spinlock_lock(&g_tcp_lock) 递归进入同一
+ * 临界区，状态机在迭代途中被重入、发送缓冲区被 ACK 移位，属于真实隐患。
+ *
+ * 现在所有 TCP 发段都只做“构包+算校验和+入队”，绝不调用网络栈；
+ * 公共入口在释放 g_tcp_lock 之后、进程上下文里调用 tcp64_tx_drain() 真正
+ * 发送（PIT 中断里只入队，不排空）。队列本身由独立自旋锁保护。
+ * ========================================================================== */
+typedef struct {
+    uint8_t  is_v6;
+    uint32_t remote_ip;        /* 主机序，仅 IPv4 使用 */
+    uint8_t  dst6[16];
+    uint8_t  src6[16];
+    uint16_t len;
+    uint8_t  seg[1500];
+} tcp_txq_item_t;
+
+static tcp_txq_item_t g_tcp_txq[TCP_TXQ_SLOTS];
+static tcp_txq_item_t g_tcp_txq_drain_item;
+
+static int tcp_txq_push(int is_v6, uint32_t remote_ip,
+                        const uint8_t *src6, const uint8_t *dst6,
+                        const uint8_t *seg, int len)
+{
+    if (len <= 0 || len > (int)sizeof(((tcp_txq_item_t *)0)->seg)) return -1;
+    uint64_t fl = spinlock_lock_irqsave(&g_tcp_txq_lock);
+    if (g_tcp_txq_count >= TCP_TXQ_SLOTS) {
+        spinlock_unlock_irqrestore(&g_tcp_txq_lock, fl);
+        return -1;
+    }
+    tcp_txq_item_t *it = &g_tcp_txq[g_tcp_txq_tail];
+    it->is_v6 = (uint8_t)is_v6;
+    it->remote_ip = remote_ip;
+    it->len = (uint16_t)len;
+    if (is_v6 && src6 && dst6) {
+        for (int i = 0; i < 16; i++) { it->src6[i] = src6[i]; it->dst6[i] = dst6[i]; }
+    }
+    for (int i = 0; i < len; i++) it->seg[i] = seg[i];
+    g_tcp_txq_tail = (g_tcp_txq_tail + 1) % TCP_TXQ_SLOTS;
+    g_tcp_txq_count++;
+    spinlock_unlock_irqrestore(&g_tcp_txq_lock, fl);
+    return 0;
+}
+
+/* 在 g_tcp_lock 之外调用；可重入保护：若已在排空（例如 ip64_send 的 ARP
+ * 等待里嵌套 net64_poll 又触发 tcp64_handle），内层直接返回，外层循环会
+ * 继续把新入队的段发出去。 */
+void tcp64_tx_drain(void)
+{
+    if (!tcp_initialized) return;
+    if (__sync_lock_test_and_set(&g_tcp_txq_draining, 1)) return;
+    for (;;) {
+        uint64_t fl = spinlock_lock_irqsave(&g_tcp_txq_lock);
+        if (g_tcp_txq_count == 0) {
+            spinlock_unlock_irqrestore(&g_tcp_txq_lock, fl);
+            break;
+        }
+        g_tcp_txq_drain_item = g_tcp_txq[g_tcp_txq_head];
+        g_tcp_txq_head = (g_tcp_txq_head + 1) % TCP_TXQ_SLOTS;
+        g_tcp_txq_count--;
+        spinlock_unlock_irqrestore(&g_tcp_txq_lock, fl);
+        tcp_txq_item_t *it = &g_tcp_txq_drain_item;
+        if (it->is_v6)
+            (void)ipv6_send_ex(it->src6, it->dst6, 6, it->seg, it->len, 64);
+        else
+            (void)ip64_send(it->remote_ip, 6, it->seg, it->len);
+    }
+    __sync_lock_release(&g_tcp_txq_draining);
+}
+
+/* RFC 6298 RTT/RTO 更新。sample 为毫秒。 */
+static void tcp_rtt_update(tcp_connection_t *c, int sample)
+{
+    if (sample < 0) sample = 0;
+    if (sample > 60000) sample = 60000;
+    if (c->rtt_est == 0) {
+        c->rtt_est = sample ? sample : 1;
+        c->rttvar_ms = c->rtt_est / 2;
+    } else {
+        int diff = c->rtt_est - sample;
+        if (diff < 0) diff = -diff;
+        c->rttvar_ms = (3 * c->rttvar_ms + diff) / 4;
+        c->rtt_est = (7 * c->rtt_est + sample) / 8;
+    }
+    int rto = c->rtt_est + 4 * c->rttvar_ms;
+    if (rto < TCP_RTO_MIN_MS) rto = TCP_RTO_MIN_MS;
+    if (rto > TCP_RTO_MAX_MS) rto = TCP_RTO_MAX_MS;
+    c->rto_ms = rto;
 }
 
 /* 通用 TCP 段发送：IPv4 / IPv6 共用状态机与选项逻辑。 */
@@ -301,25 +417,12 @@ static int tcp_xmit(int is_v6, uint32_t remote_ip, const uint8_t *remote6,
     if (data && data_len > 0) tcp_memcpy(packet + 20 + opt_len, data, data_len);
     if (is_v6) {
         tcp->checksum = htons16(tcp_checksum6(local6, remote6, packet, tcp_len));
-        int sret = ipv6_send_ex(local6, remote6, 6, packet, tcp_len, 64);
-        if (sret == -2 && (flags & TCP_SYN)) {
-            for (int r = 0; r < 40 && sret == -2; r++) {
-                for (int pp = 0; pp < 50; pp++) net64_poll();
-                sret = ipv6_send_ex(local6, remote6, 6, packet, tcp_len, 64);
-            }
-        }
-        if (sret == -90) return -90;
-        return sret;
+        if (tcp_txq_push(1, 0, local6, remote6, packet, tcp_len) != 0) return -1;
+        return 14 + 40 + tcp_len;
     }
     tcp->checksum = htons16(tcp_checksum(eth64_get_ip(), remote_ip, packet, tcp_len));
-    int sret = ip64_send(remote_ip, 6, packet, tcp_len);
-    if (sret == -2 && (flags & TCP_SYN)) {
-        for (int r = 0; r < 40 && sret == -2; r++) {
-            for (int pp = 0; pp < 50; pp++) net64_poll();
-            sret = ip64_send(remote_ip, 6, packet, tcp_len);
-        }
-    }
-    return sret;
+    if (tcp_txq_push(0, remote_ip, 0, 0, packet, tcp_len) != 0) return -1;
+    return 14 + 20 + tcp_len;
 }
 
 static int tcp_send_seg_raw(uint32_t remote_ip, uint16_t local_port, uint16_t remote_port,
@@ -358,6 +461,7 @@ static uint16_t tcp_advertised_window(tcp_connection_t *c, int is_syn)
 
 static int tcp_send_ack(tcp_connection_t *c)
 {
+    c->ack_pending = 0;
     return tcp_send_seg_conn(c,
                             TCP_ACK, c->snd_una + c->tx_sent, c->rcv_nxt,
                             tcp_advertised_window(c, 0), NULL, 0, 0, -1);
@@ -396,6 +500,10 @@ static void tcp_flush(tcp_connection_t *c, uint64_t now)
         if ((uint32_t)(c->tx_sent + n) > limit)
             n = (int)(limit - (uint32_t)c->tx_sent);
         if (n <= 0) break;
+        /* Nagle：有未确认数据在途时，小于 MSS 的尾段先攒着，等 ACK 或攒满
+         * 一个 MSS 再发；TCP_NODELAY 时绕过。 */
+        if (!c->nodelay && c->tx_sent > 0 && (c->tx_len - c->tx_sent) < mss)
+            break;
         uint8_t flags = TCP_PSH | TCP_ACK;
         int r = tcp_send_seg_conn(c,
                                  flags, c->snd_una + (uint32_t)c->tx_sent, c->rcv_nxt,
@@ -406,10 +514,16 @@ static void tcp_flush(tcp_connection_t *c, uint64_t now)
             c->unacked_since_ms = now;
             c->last_send_ms = now;
         }
+        if (!c->rtt_active) {
+            c->rtt_active = 1;
+            c->rtt_seq = c->snd_una + (uint32_t)(c->tx_sent + n);
+            c->rtt_start_ms = now;
+        }
         c->tx_sent += n;
         c->last_send_ms = now;
         sent_loops++;
     }
+    if (sent_loops > 0) c->ack_pending = 0;   /* 数据段携带 ACK，捎带确认 */
     if (c->tx_sent > 0 && c->unacked_since_ms == 0) c->unacked_since_ms = now;
 
     if (c->fin_pending && c->tx_sent == c->tx_len &&
@@ -423,6 +537,7 @@ static void tcp_start_fin(tcp_connection_t *c, uint64_t now)
     if (!c->mem || c->fin_sent || c->state == TCP_TIME_WAIT || c->state == TCP_CLOSED)
         return;
     c->fin_pending = 0;
+    c->ack_pending = 0;
     c->fin_seq = c->snd_una + (uint32_t)c->tx_len;
     c->fin_sent = 1;
     c->fin_acked = 0;
@@ -448,6 +563,8 @@ static int tcp_start_syn(int slot, uint64_t now)
     c->last_send_ms = now;
     c->retries = 0;
     c->rto_ms = TCP_RTO_INIT_MS;
+    c->rtt_active = 0;
+    c->syn_retransmitted = 0;
     return tcp_send_seg_conn(c,
                             TCP_SYN, c->isn, 0, tcp_advertised_window(c, 1), NULL, 0,
                             1, TCP_RCV_WSCALE);
@@ -458,12 +575,14 @@ int tcp64_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port)
     if (!tcp_initialized || remote_ip == 0 || remote_port == 0) return -1;
     uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
     int slot = tcp_alloc_slot();
-    if (slot < 0) { spinlock_unlock_irqrestore(&g_tcp_lock, f); return -1; }
+    if (slot < 0) { spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain(); return -1; }
     tcp_connection_t *c = &tcp_conns[slot];
     tcp_memset(c, 0, sizeof(*c));
     c->used = 1;
     c->mem = (tcp_mem_t *)kmalloc(sizeof(tcp_mem_t));
-    if (!c->mem) { spinlock_unlock_irqrestore(&g_tcp_lock, f); return -1; }
+    if (!c->mem) { spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain(); return -1; }
     c->local_port = local_port;
     c->is_v6 = 0;
     c->remote_ip = remote_ip;
@@ -479,9 +598,11 @@ int tcp64_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port)
     if (tcp_start_syn(slot, pit64_get_ms()) < 0) {
         tcp_drop_slot(c);
         spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
         return -1;
     }
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return slot;
 }
 
@@ -493,11 +614,13 @@ int tcp64_listen(uint16_t port)
         if (tcp_conns[i].used && tcp_conns[i].state == TCP_LISTEN &&
             !tcp_conns[i].is_v6 && tcp_conns[i].local_port == port) {
             spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
             return i;
         }
     }
     int slot = tcp_alloc_slot();
-    if (slot < 0) { spinlock_unlock_irqrestore(&g_tcp_lock, f); return -1; }
+    if (slot < 0) { spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain(); return -1; }
     tcp_connection_t *c = &tcp_conns[slot];
     tcp_memset(c, 0, sizeof(*c));
     c->used = 1;
@@ -507,6 +630,7 @@ int tcp64_listen(uint16_t port)
     c->local_port = port;
     c->peer_mss = TCP_MSS_DEFAULT;
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return slot;
 }
 
@@ -519,6 +643,7 @@ int tcp64_accept(int listen_sock)
     tcp_connection_t *l = &tcp_conns[listen_sock];
     if (!l->used || l->state != TCP_LISTEN) {
         spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
         return -TCP_ECONNREFUSED;
     }
     for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
@@ -528,10 +653,12 @@ int tcp64_accept(int listen_sock)
             c->accept_pending = 0;
             c->parent = -1;
             spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
             return i;
         }
     }
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return -TCP_EAGAIN;
 }
 
@@ -545,6 +672,7 @@ int tcp64_listener_pending(int listen_sock)
         if (tcp_conns[i].used && tcp_conns[i].parent == listen_sock &&
             tcp_conns[i].accept_pending && tcp_conns[i].state == TCP_ESTABLISHED) n++;
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return n;
 }
 
@@ -593,6 +721,7 @@ int tcp64_send(int sock, const uint8_t *data, int length)
     uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
     int r = tcp64_send_inner(sock, data, length);
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return r;
 }
 
@@ -601,6 +730,7 @@ int tcp64_recv(int sock, uint8_t *buffer, int max_len)
     uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
     int r = tcp64_recv_inner(sock, buffer, max_len, 0);
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     if (r < 0) return -1;
     return r;
 }
@@ -610,6 +740,7 @@ int tcp64_recv_ex(int sock, uint8_t *buffer, int max_len, int flags)
     uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
     int r = tcp64_recv_inner(sock, buffer, max_len, flags);
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return r;
 }
 
@@ -768,7 +899,7 @@ static void tcp_handle_fin(tcp_connection_t *c)
 }
 
 static void tcp_process_ack(tcp_connection_t *c, uint32_t ack, int win_field,
-                            int is_syn_seg, int data_len)
+                            int is_syn_seg, int data_len, uint32_t seg_seq)
 {
     uint64_t now = pit64_get_ms();
     uint32_t new_wnd;
@@ -778,7 +909,21 @@ static void tcp_process_ack(tcp_connection_t *c, uint32_t ack, int win_field,
         if (c->peer_ws_ok) new_wnd <<= c->peer_wscale;
     }
     if (new_wnd > (1u << 20)) new_wnd = (1u << 20);
-    c->snd_wnd = new_wnd;
+    /* 窗口更新只接受不旧于上次的段（RFC 793 snd.wl1/snd.wl2），避免乱序
+     * 旧 ACK 把发送窗口缩回去。 */
+    int update_wnd = 0;
+    if (is_syn_seg || (c->snd_wl1 == 0 && c->snd_wl2 == 0)) update_wnd = 1;
+    else if ((int32_t)(seg_seq - c->snd_wl1) > 0) update_wnd = 1;
+    else if (seg_seq == c->snd_wl1 && (int32_t)(ack - c->snd_wl2) >= 0) update_wnd = 1;
+    if (update_wnd) {
+        c->snd_wnd = new_wnd;
+        c->snd_wl1 = seg_seq;
+        c->snd_wl2 = ack;
+    }
+
+    int mss = c->peer_mss;
+    if (mss < TCP_MSS_MIN) mss = TCP_MSS_MIN;
+    if (mss > TCP_MSS_DEFAULT) mss = TCP_MSS_DEFAULT;
 
     uint32_t max_ack = c->snd_una + (uint32_t)c->tx_sent;
     if (c->fin_sent && !c->fin_acked) max_ack = c->fin_seq + 1;
@@ -790,21 +935,58 @@ static void tcp_process_ack(tcp_connection_t *c, uint32_t ack, int win_field,
         }
         if (acked_data > (uint32_t)c->tx_sent) acked_data = (uint32_t)c->tx_sent;
         if (acked_data > 0) {
-            uint64_t rtt = now - c->unacked_since_ms;
-            if (rtt > 0 && rtt < 60000) {
-                if (c->rtt_est == 0) c->rtt_est = (int)rtt;
-                else c->rtt_est = (c->rtt_est * 7 + (int)rtt) / 8;
+            /* RFC 6298/Karn：只对未重传过的采样段计时，收到覆盖它的 ACK 后更新 */
+            if (c->rtt_active && (int32_t)(ack - c->rtt_seq) >= 0) {
+                int sample = (int)(now - c->rtt_start_ms);
+                c->rtt_active = 0;
+                tcp_rtt_update(c, sample);
             }
+            int was_recovery = c->in_fast_recovery;
             tcp_shift_tx(c, (int)acked_data);
             c->dup_acks = 0;
             c->retries = 0;
-            c->rto_ms = TCP_RTO_INIT_MS;
+            /* 不再把 rto_ms 重置成 1000：RTO 由 RTT 估算/超时退避维护 */
             c->unacked_since_ms = c->tx_sent > 0 ? now : 0;
-            if (c->cwnd < c->ssthresh) c->cwnd++;
-            else if (c->cwnd < 1024) c->cwnd += c->cwnd > 0 ? 1 : 0;
+            if (was_recovery) {
+                if ((int32_t)(ack - c->recover_seq) >= 0) {
+                    /* 全部恢复：退出快速恢复，窗口回落到 ssthresh */
+                    c->in_fast_recovery = 0;
+                    c->cwnd = c->ssthresh > 0 ? c->ssthresh : 2;
+                    c->cwnd_acc = 0;
+                } else {
+                    /* NewReno 部分 ACK：立刻重传新的队首未确认段，保持在恢复态 */
+                    int n = c->tx_sent < mss ? c->tx_sent : mss;
+                    if (n > 0 && c->mem) {
+                        tcp_send_seg_conn(c,
+                                         TCP_PSH | TCP_ACK, c->snd_una, c->rcv_nxt,
+                                         tcp_advertised_window(c, 0),
+                                         c->mem->tx, n, 0, -1);
+                        c->rtt_active = 0;
+                        c->cwnd = c->ssthresh + 3;
+                        if (c->cwnd < 3) c->cwnd = 3;
+                        c->unacked_since_ms = now;
+                        c->last_send_ms = now;
+                    }
+                }
+            } else if (c->cwnd < c->ssthresh) {
+                int inc = (int)(acked_data / (uint32_t)mss);
+                if (inc < 1) inc = 1;
+                c->cwnd += inc;
+                if (c->cwnd > 1024) c->cwnd = 1024;
+            } else {
+                c->cwnd_acc += (int)acked_data;
+                int target = c->cwnd * mss;
+                if (target < mss) target = mss;
+                while (c->cwnd_acc >= target && c->cwnd < 1024) {
+                    c->cwnd_acc -= target;
+                    c->cwnd++;
+                    target = c->cwnd * mss;
+                }
+            }
         }
         if (c->fin_sent && !c->fin_acked && ack == c->fin_seq + 1) {
             c->fin_acked = 1;
+            c->in_fast_recovery = 0;
             if (c->state == TCP_FIN_WAIT1)
                 c->state = c->rx_eof ? TCP_TIME_WAIT : TCP_FIN_WAIT2;
             else if (c->state == TCP_CLOSING)
@@ -817,22 +999,25 @@ static void tcp_process_ack(tcp_connection_t *c, uint32_t ack, int win_field,
         }
     } else if (ack == c->snd_una && c->tx_sent > 0 && data_len == 0) {
         c->dup_acks++;
-        if (c->dup_acks == 3) {
-            int mss = c->peer_mss;
+        if (c->dup_acks == 3 && !c->in_fast_recovery) {
+            /* 快速重传：3 个重复 ACK，不等 RTO 立刻重发队首段 */
             int n = c->tx_sent < mss ? c->tx_sent : mss;
             if (n > 0 && c->mem) {
-                tcp_send_seg_conn(c,
+                (void)tcp_send_seg_conn(c,
                                  TCP_PSH | TCP_ACK, c->snd_una, c->rcv_nxt,
                                  tcp_advertised_window(c, 0),
                                  c->mem->tx, n, 0, -1);
+                c->recover_seq = c->snd_una + (uint32_t)c->tx_len;
                 c->ssthresh = c->cwnd / 2;
                 if (c->ssthresh < 2) c->ssthresh = 2;
                 c->cwnd = c->ssthresh + 3;
+                c->in_fast_recovery = 1;
+                c->rtt_active = 0;   /* Karn：重传后本次采样作废 */
                 c->unacked_since_ms = now;
                 c->last_send_ms = now;
             }
-        } else if (c->dup_acks > 3 && c->cwnd < 1024) {
-            c->cwnd++;
+        } else if (c->dup_acks > 3 && c->in_fast_recovery) {
+            if (c->cwnd < 1024) c->cwnd++;
         }
     }
     tcp_flush(c, now);
@@ -946,10 +1131,19 @@ static void tcp64_handle_inner(const uint8_t *packet, int length,
                 c->snd_una = c->isn + 1;
                 c->rcv_nxt = seq + 1;
                 c->snd_wnd = (uint32_t)window;
+                c->snd_wl1 = seq;
+                c->snd_wl2 = ack;
                 c->state = TCP_ESTABLISHED;
                 c->retries = 0;
-                c->rto_ms = TCP_RTO_INIT_MS;
+                if (!c->syn_retransmitted && c->syn_sent_ms &&
+                    pit64_get_ms() >= c->syn_sent_ms) {
+                    int sample = (int)(pit64_get_ms() - c->syn_sent_ms);
+                    if (sample >= 0 && sample < 60000) tcp_rtt_update(c, sample);
+                } else {
+                    c->rto_ms = TCP_RTO_INIT_MS;
+                }
                 c->unacked_since_ms = 0;
+                c->rtt_active = 0;
                 tcp_send_ack(c);
                 vga_puts("[TCP64] Connection established\n");
             }
@@ -992,19 +1186,24 @@ static void tcp64_handle_inner(const uint8_t *packet, int length,
     if (c->state == TCP_CLOSED) return;
 
     if (flags & TCP_RST) {
-        /* 仅接受序列号大致落在窗口内的 RST，避免盲目重置 */
-        if ((int32_t)(seq - c->rcv_nxt) >= 0 && (int32_t)(seq - c->rcv_nxt) < TCP_RX_BUF_SIZE) {
+        /* RFC 5961：seq 恰好等于 rcv_nxt 才重置；落在接收窗口内的错序 RST
+         * 视为攻击/乱序，回一个 challenge ACK 并忽略。 */
+        if (seq == c->rcv_nxt) {
             c->err = TCP_ECONNRESET;
             c->state = TCP_CLOSED;
             c->rx_eof = 0;
+            c->ack_pending = 0;
             tcp_free_mem(c);
+        } else if ((int32_t)(seq - c->rcv_nxt) > 0 &&
+                   (int32_t)(seq - c->rcv_nxt) < TCP_RX_BUF_SIZE) {
+            tcp_send_ack(c);
         }
         return;
     }
 
     int is_syn = (flags & TCP_SYN) != 0;
     if (flags & TCP_ACK) {
-        tcp_process_ack(c, ack, window, is_syn, data_len);
+        tcp_process_ack(c, ack, window, is_syn, data_len, seq);
         if (c->state == TCP_CLOSED) return;
     }
 
@@ -1015,24 +1214,34 @@ static void tcp64_handle_inner(const uint8_t *packet, int length,
         const uint8_t *d = data;
         int dlen = data_len;
         uint32_t dseq = seq;
+        uint64_t now_ms = pit64_get_ms();
+        int need_imm_ack = 0;
         int32_t off = (int32_t)(dseq - c->rcv_nxt);
         if (off <= 0) {
             int skip = -off;
             if (skip >= dlen) {
-                /* 完全重复数据 */
+                /* 完全重复数据：立即 ACK（让对端停止重传） */
+                need_imm_ack = 1;
             } else {
                 d += skip; dlen -= skip; dseq += (uint32_t)skip;
                 int used = c->rx_len - c->rx_read;
                 int space = TCP_RX_BUF_SIZE - used;
                 int take = dlen < space ? dlen : space;
+                uint32_t nxt_before = c->rcv_nxt;
                 if (take > 0) {
                     tcp_queue_data(c, d, take);
                     c->rcv_nxt += (uint32_t)take;
                 }
+                int ooo_before = c->ooo_count;
                 tcp_ooo_drain(c);
+                /* 刚补齐了乱序段：立即 ACK，帮助对端尽快推进窗口/退出恢复 */
+                if ((int32_t)(c->rcv_nxt - (nxt_before + (uint32_t)take)) > 0 ||
+                    (ooo_before > 0 && c->ooo_count < ooo_before))
+                    need_imm_ack = 1;
             }
         } else {
-            /* 乱序段：收到窗口内才缓存 */
+            /* 乱序段：收到窗口内才缓存，并立即回重复 ACK */
+            need_imm_ack = 1;
             if (off > 0 && off < TCP_RX_BUF_SIZE) {
                 if (dlen > TCP_MSS_DEFAULT) dlen = TCP_MSS_DEFAULT;
                 tcp_ooo_insert(c, dseq, d, dlen);
@@ -1042,8 +1251,14 @@ static void tcp64_handle_inner(const uint8_t *packet, int length,
         if (c->fin_seen && (int32_t)(c->rcv_nxt - c->fin_recv_seq) >= 0) {
             c->fin_seen = 0;
             tcp_handle_fin(c);
-        } else {
+        } else if (need_imm_ack) {
             tcp_send_ack(c);
+        } else if (c->ack_pending) {
+            /* 每收到第二个数据段立即 ACK（RFC 1122 4.2.3.2） */
+            tcp_send_ack(c);
+        } else {
+            c->ack_pending = 1;
+            c->ack_deadline_ms = now_ms + TCP_DELAYED_ACK_MS;
         }
     }
 
@@ -1074,7 +1289,8 @@ int tcp6_connect(const uint8_t remote[16], uint16_t remote_port, uint16_t local_
     }
     uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
     int slot = tcp_alloc_slot();
-    if (slot < 0) { spinlock_unlock_irqrestore(&g_tcp_lock, f); return -1; }
+    if (slot < 0) { spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain(); return -1; }
     tcp_connection_t *c = &tcp_conns[slot];
     tcp_memset(c, 0, sizeof(*c));
     c->used = 1;
@@ -1082,7 +1298,8 @@ int tcp6_connect(const uint8_t remote[16], uint16_t remote_port, uint16_t local_
     tcp6_copy_addr(c->remote_ip6, remote);
     tcp6_copy_addr(c->local_ip6, local6);
     c->mem = (tcp_mem_t *)kmalloc(sizeof(tcp_mem_t));
-    if (!c->mem) { spinlock_unlock_irqrestore(&g_tcp_lock, f); return -1; }
+    if (!c->mem) { spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain(); return -1; }
     c->local_port = local_port;
     c->remote_port = remote_port;
     c->parent = -1;
@@ -1096,9 +1313,11 @@ int tcp6_connect(const uint8_t remote[16], uint16_t remote_port, uint16_t local_
     if (tcp_start_syn(slot, pit64_get_ms()) < 0) {
         tcp_drop_slot(c);
         spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
         return -1;
     }
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return slot;
 }
 
@@ -1110,11 +1329,13 @@ int tcp6_listen(uint16_t port)
         if (tcp_conns[i].used && tcp_conns[i].state == TCP_LISTEN &&
             tcp_conns[i].is_v6 && tcp_conns[i].local_port == port) {
             spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
             return i;
         }
     }
     int slot = tcp_alloc_slot();
-    if (slot < 0) { spinlock_unlock_irqrestore(&g_tcp_lock, f); return -1; }
+    if (slot < 0) { spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain(); return -1; }
     tcp_connection_t *c = &tcp_conns[slot];
     tcp_memset(c, 0, sizeof(*c));
     c->used = 1;
@@ -1125,6 +1346,7 @@ int tcp6_listen(uint16_t port)
     c->local_port = port;
     c->peer_mss = 1440;
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return slot;
 }
 
@@ -1140,6 +1362,7 @@ int tcp6_get_peer(int sock, uint8_t ip[16], uint16_t *port, uint16_t *lport)
         if (lport) *lport = c->local_port;
     }
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return ok ? 0 : -1;
 }
 
@@ -1154,6 +1377,7 @@ int tcp6_get_local(int sock, uint8_t ip[16], uint16_t *lport)
         if (lport) *lport = c->local_port;
     }
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return ok ? 0 : -1;
 }
 
@@ -1173,6 +1397,7 @@ void tcp6_icmp_error(const uint8_t *src, const uint8_t *dst,
         if (c->state == TCP_SYN_SENT) { c->state = TCP_CLOSED; tcp_free_mem(c); }
     }
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     (void)src;
 }
 
@@ -1194,6 +1419,7 @@ int tcp64_can_send(int sock)
              (c->state == TCP_ESTABLISHED || c->state == TCP_CLOSE_WAIT) &&
              c->tx_len < TCP_TX_BUF_SIZE;
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return ok;
 }
 
@@ -1206,6 +1432,7 @@ int tcp64_pending(int sock)
     if (c->used && c->mem && c->rx_len > c->rx_read)
         r = c->rx_len - c->rx_read;
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return r;
 }
 
@@ -1216,7 +1443,17 @@ int tcp64_take_error(int sock)
     int e = tcp_conns[sock].used ? tcp_conns[sock].err : 0;
     if (e) tcp_conns[sock].err = 0;
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return e;
+}
+
+void tcp64_set_nodelay(int sock, int on)
+{
+    if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return;
+    uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
+    if (tcp_conns[sock].used) tcp_conns[sock].nodelay = on ? 1 : 0;
+    spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
 }
 
 int tcp64_get_peer(int sock, uint32_t *ip, uint16_t *port, uint16_t *lport)
@@ -1231,6 +1468,7 @@ int tcp64_get_peer(int sock, uint32_t *ip, uint16_t *port, uint16_t *lport)
         if (lport) *lport = c->local_port;
     }
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return ok ? 0 : -1;
 }
 
@@ -1241,6 +1479,7 @@ int tcp64_shutdown(int sock, int how)
     tcp_connection_t *c = &tcp_conns[sock];
     if (!c->used || c->is_listener) {
         spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
         return -1;
     }
     if (how == 0 || how == 2) {
@@ -1258,6 +1497,7 @@ int tcp64_shutdown(int sock, int how)
         }
     }
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return 0;
 }
 
@@ -1266,8 +1506,10 @@ int tcp64_close(int sock)
     if (!tcp_initialized || sock < 0 || sock >= TCP_MAX_CONNECTIONS) return -1;
     uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
     tcp_connection_t *c = &tcp_conns[sock];
-    if (!c->used) { spinlock_unlock_irqrestore(&g_tcp_lock, f); return -1; }
-    if (c->is_listener) { tcp_drop_slot(c); spinlock_unlock_irqrestore(&g_tcp_lock, f); return 0; }
+    if (!c->used) { spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain(); return -1; }
+    if (c->is_listener) { tcp_drop_slot(c); spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain(); return 0; }
     c->app_closed = 1;
     uint64_t now = pit64_get_ms();
     if (c->state == TCP_ESTABLISHED || c->state == TCP_CLOSE_WAIT) {
@@ -1278,6 +1520,7 @@ int tcp64_close(int sock)
         tcp_drop_slot(c);
     }
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return 0;
 }
 
@@ -1286,6 +1529,7 @@ int tcp64_release(int sock)
     uint64_t f = spinlock_lock_irqsave(&g_tcp_lock);
     if (sock < 0 || sock >= TCP_MAX_CONNECTIONS || !tcp_conns[sock].used) {
         spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
         return -1;
     }
     tcp_connection_t *c = &tcp_conns[sock];
@@ -1297,6 +1541,7 @@ int tcp64_release(int sock)
     }
     tcp_drop_slot(c);
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
     return 0;
 }
 
@@ -1305,7 +1550,7 @@ void net64_tcp_timer(void)
 {
     if (!tcp_initialized) return;
     uint64_t now = pit64_get_ms();
-    spinlock_lock(&g_tcp_lock);
+    uint64_t tf = spinlock_lock_irqsave(&g_tcp_lock);
     for (int i = 0; i < TCP_MAX_CONNECTIONS; i++) {
         tcp_connection_t *c = &tcp_conns[i];
         if (!c->used) continue;
@@ -1324,6 +1569,8 @@ void net64_tcp_timer(void)
                     tcp_free_mem(c);
                     continue;
                 }
+                c->syn_retransmitted = 1;
+                c->rtt_active = 0;
                 tcp_send_seg_conn(c,
                                  TCP_SYN, c->isn, 0, tcp_advertised_window(c, 1), NULL, 0,
                                  1, TCP_RCV_WSCALE);
@@ -1337,6 +1584,7 @@ void net64_tcp_timer(void)
             if (now - c->syn_sent_ms >= (uint64_t)c->rto_ms) {
                 c->retries++;
                 if (c->retries > TCP_MAX_RETRIES) { tcp_drop_slot(c); continue; }
+                c->syn_retransmitted = 1;
                 tcp_send_seg_conn(c,
                                  TCP_SYN | TCP_ACK, c->isn, c->rcv_nxt,
                                  tcp_advertised_window(c, 1), NULL, 0,
@@ -1354,16 +1602,21 @@ void net64_tcp_timer(void)
                 tcp_drop_slot(c);
             continue;
         }
+        if (c->ack_pending && now >= c->ack_deadline_ms) {
+            tcp_send_ack(c);
+        }
         if (c->tx_sent > 0 && c->unacked_since_ms &&
             now - c->unacked_since_ms >= (uint64_t)c->rto_ms) {
             c->retries++;
             if (c->retries > TCP_MAX_RETRIES) {
                 c->err = TCP_ETIMEDOUT;
                 c->state = TCP_CLOSED;
+                c->ack_pending = 0;
                 tcp_free_mem(c);
                 continue;
             }
             int mss = c->peer_mss;
+            if (mss < TCP_MSS_MIN) mss = TCP_MSS_MIN;
             int n = c->tx_sent < mss ? c->tx_sent : mss;
             if (c->mem && n > 0)
                 tcp_send_seg_conn(c,
@@ -1373,7 +1626,11 @@ void net64_tcp_timer(void)
             c->ssthresh = c->cwnd / 2;
             if (c->ssthresh < 2) c->ssthresh = 2;
             c->cwnd = 1;
-            c->rto_ms *= 2;
+            c->cwnd_acc = 0;
+            c->dup_acks = 0;
+            c->in_fast_recovery = 0;
+            c->rtt_active = 0;      /* Karn：重传段不计 RTT */
+            c->rto_ms *= 2;         /* 指数退避 */
             if (c->rto_ms > TCP_RTO_MAX_MS) c->rto_ms = TCP_RTO_MAX_MS;
             c->unacked_since_ms = now;
             c->last_send_ms = now;
@@ -1400,7 +1657,7 @@ void net64_tcp_timer(void)
             c->last_send_ms = now;
         }
     }
-    spinlock_unlock(&g_tcp_lock);
+    spinlock_unlock_irqrestore(&g_tcp_lock, tf);
 }
 
 void tcp64_icmp_error(uint32_t local_ip, uint32_t remote_ip,
@@ -1425,6 +1682,7 @@ void tcp64_icmp_error(uint32_t local_ip, uint32_t remote_ip,
         }
     }
     spinlock_unlock_irqrestore(&g_tcp_lock, f);
+    tcp64_tx_drain();
 }
 
 void tcp64_handle(const uint8_t *packet, int length, uint32_t src_ip, uint32_t dst_ip)

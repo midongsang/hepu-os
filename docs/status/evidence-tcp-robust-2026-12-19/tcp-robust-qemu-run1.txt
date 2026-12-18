@@ -1,0 +1,1 @@
+qemu-system-x86_64: -serial unix:/tmp/hepu64-trser-12024.sock,server=on,wait=on: info: QEMU waiting for connection on: disconnected:unix:/tmp/hepu64-trser-12024.sock,server=on

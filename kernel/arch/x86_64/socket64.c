@@ -36,6 +36,7 @@ extern int tcp64_get_state(int sock);
 extern int tcp64_pending(int sock);
 extern int tcp64_can_send(int sock);
 extern int tcp64_take_error(int sock);
+extern void tcp64_set_nodelay(int sock, int on);
 extern int udp64_bind(uint16_t port);
 extern int udp64_bind_ex(uint16_t port, uint32_t bound_ip, int reuse);
 extern int udp64_get_port(int sock);
@@ -490,6 +491,7 @@ static int sock64_tcp6_connect_real(socket64_t *s, const uint8_t ip6[16], uint16
     s->remote_port = port;
     memcpy(s->remote_ip6, ip6, 16);
     s->connect_errno = 0;
+    tcp64_set_nodelay(slot, s->nodelay);
     if (s->nonblock) {
         s->connecting = 1;
         return SOCK64_EINPROGRESS;
@@ -537,6 +539,7 @@ static int sock64_tcp_connect_real(socket64_t *s, uint32_t ip, uint16_t port)
     s->remote_ip = ip;
     s->remote_port = port;
     s->connect_errno = 0;
+    tcp64_set_nodelay(slot, s->nodelay);
     if (s->nonblock) {
         s->connecting = 1;
         return SOCK64_EINPROGRESS;
@@ -1358,6 +1361,8 @@ int socket64_setsockopt(int fd, int level, int optname, const void *optval, int 
             orc = sock64_get_int_opt(optval, optlen, &v);
             if (orc != 0) return orc;
             s->nodelay = v ? 1 : 0;
+            if (s->net_kind == 1 && s->net_slot >= 0)
+                tcp64_set_nodelay(s->net_slot, s->nodelay);
             return 0;
         }
         if (optname == 2 /* TCP_MAXSEG */) {

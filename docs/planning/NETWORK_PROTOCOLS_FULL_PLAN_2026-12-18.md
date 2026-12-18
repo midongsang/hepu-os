@@ -25,7 +25,7 @@
 |---|---|---|---|
 | P0-1 ✅ | `poll/select/epoll` 可写事件修复 | 定位并修复 Dillo X11 连接 `poll(POLLIN\|POLLOUT)` 永不返回可写；核对 TCP loopback 与真实 e1000 的 `socket64_poll_events()` | Dillo 进入 `Fl::wait()` 并出首帧；独立 socket poll 探针 PASS（2026-12-19 完成：Dillo 渲染 + gate64 三段全 PASS，见 `docs/status/NET_POLL_FIX_2026-12-18.md`） |
 | P0-2 ✅ | BSD socket API 补全 | `shutdown`、`setsockopt/getsockopt`（SO_REUSEADDR、SO_ERROR、SO_RCVTIMEO/SNDTIMEO、TCP_NODELAY、SO_KEEPALIVE、SO_LINGER）、非阻塞 `connect` EINPROGRESS、`accept4`、`getsockname/getpeername` | 64 位探针逐项 PASS，errno 与 Linux 一致（2026-12-19 完成：sockopt_test64 UP/SMP2 + nbconn 真实 e1000 PASS，见 `docs/status/SOCKOPT_API_FIX_2026-12-19.md`） |
-| P0-3 | TCP/UDP 健壮性 | 重传 RTO/RTT 估算、快速重传、TIME_WAIT、RST/半关闭、ICMP 错误回传、Nagle/延迟 ACK、校验和与窗口边界；去掉 `g_tcp_lock` 内重入网络发送风险 | 丢包/乱序/对端 RST 注入测试 PASS；连续回归无锁死 |
+| P0-3 ✅ | TCP/UDP 健壮性 | 重传 RTO/RTT 估算、快速重传、TIME_WAIT、RST/半关闭、ICMP 错误回传、Nagle/延迟 ACK、校验和与窗口边界；去掉 `g_tcp_lock` 内重入网络发送风险 | 丢包/乱序/对端 RST 注入测试 PASS；连续回归无锁死（2026-12-19 完成：tcp_robust 11 场景连续 3 次 PASS + nbconn 回归 + gate64 全量 PASS，见 `docs/status/TCP_UDP_ROBUSTNESS_P0_3_2026-12-19.md`） |
 | P0-4 | 配置与诊断一致性 | 修 `ifconfig` 显示地址与 DHCP 不一致；补 `route`/`ifconfig` 查询；把 socket 失败错误码映射到 Linux errno | QEMU shell 显示与 DHCP 租约一致；错误码探针 PASS |
 
 ### P1 — 网络层与基础服务补全（预计 5–7 天）
