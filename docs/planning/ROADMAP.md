@@ -50,6 +50,8 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 - 边界（未实现/未验收，不计完成）：DHCPv6、DAD、MLDv2、ICMPv6 Redirect、IPsec ESP、IPv6 大于 1600B 重组、DNS 除 A 外的记录类型（含 AAAA）与 TCP fallback、TLS1.3/ECDHE/ECDSA、HTTPS POST/HEAD、DHCPv4 续租/重绑/RELEASE 实测；`g_tcp_lock` 理论重入风险与 `ifconfig` 显示地址不一致待查。详见状态文档第 4 节。
 - **网络项收口，立即回 A 主线 `M5-00`。**
 
+> 2026-12-18 追加规划（未启动）：轻量浏览器选定上游 Dillo（FLTK 1.3 + X11），路线与 P0/P1 门禁见 `docs/planning/BROWSER_DILLO_PLAN_2026-12-18.md`。作为 B 线插入项，优先级低于 A4/A5，不改变当前主线队列。
+
 ### 2026-12-17 当前执行队列（详见 `NEXT_ROUTE_2026-12-17.md`）
 
 M2-07/M2-08 已完成，当前从“图形前置”转到“可靠性 + 32 位运行时 + 真实游戏资源”：
