@@ -551,7 +551,7 @@ int user_process_get_rlimit_current(int resource, uint64_t *cur, uint64_t *max)
     case 5:  /* RLIMIT_RSS   */ c = m = ~0ULL; break;
     case 6:  /* RLIMIT_NPROC */ c = m = (uint64_t)MAX_USER_PROCS; break;
     case 7:  /* RLIMIT_NOFILE*/
-        /* 必须覆盖真实 fd 号空间：文件 3..MAX_FILES-1，socket 从 1024 起。
+        /* 必须覆盖真实 fd 号空间：文件 3..MAX_FILES-1，socket 从 256 起。
          * 之前填 16，而 socket fd 是 200 → Xtrans 的
          *   ciptr->fd >= sysconf(_SC_OPEN_MAX)
          * 判定「socket() 失败」，Xorg 四种传输全部当场放弃。 */
@@ -1396,6 +1396,12 @@ int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
     proc->pid = child_pid;
     proc->active = 1;
     proc->fork_child = 1;
+    /* 子进程由 fork_trampoline_64 直接 sysret 进用户态，不经过
+     * user_process_switch()，此前漏设 in_user_mode 让 PIT tick 误判
+     * 子进程在内核态，从 TSS 共享 kernel_stack 上调用 process64_schedule()
+     * 把中断栈切走，后续中断覆盖同一块栈导致 canary 被踩、
+     * ipc_client 超时（SMP2 shell 门禁）。子进程槽位从诞生起就是用户态。 */
+    proc->in_user_mode = 1;
     proc->parent_user_slot = parent_slot;
     proc->proc64_slot = cslot;
     proc->page_table = child_pml4 ? child_pml4 : parent->page_table;

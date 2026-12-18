@@ -99,6 +99,8 @@ extern uint64_t pit64_get_ms(void);
 typedef struct socket64 {
     int used;
     int fd;
+    int owner_pid;          /* 创建该 socket 的用户态 PID（无则调度 PID） */
+    int owner_proc;         /* 创建该 socket 的调度器 PID，fork 继承判定用 */
     int domain;
     int type;
     int protocol;
@@ -145,7 +147,7 @@ static void ensure_init(void)
 {
     if (g_inited) return;
     memset(g_socks, 0, sizeof(g_socks));
-    g_next_fd = 1024;   /* 与文件 fd 区（3..255）分开，避免 fd 号相撞 */
+    g_next_fd = 256;   /* 与文件 fd 区（3..255）分开，且全部低于 FD_SETSIZE=1024 */
     g_next_ephemeral = 40000;
     g_inited = 1;
 }
@@ -156,24 +158,36 @@ int socket64_init(void)
     return 0;
 }
 
+static int sock_current_pid(void)
+{
+    extern int process64_get_current_pid(void);
+    extern int user_process_get_current_pid(void);
+    int up = user_process_get_current_pid();
+    if (up > 0) return up;
+    return process64_get_current_pid();
+}
+
 static socket64_t *find_sock(int fd)
 {
     ensure_init();
     for (int i = 0; i < SOCK64_MAX; i++) {
-        if (g_socks[i].used && g_socks[i].fd == fd) return &g_socks[i];
+        socket64_t *s = &g_socks[i];
+        if (s->used && s->fd == fd) return s;
     }
     return NULL;
 }
 
+
 static socket64_t *alloc_sock(int domain, int type, int protocol)
 {
     ensure_init();
-    /* fd 号在 1024..2047 之间找空号复用；g_next_fd 只增不减会在长时间
-     * 运行（桌面/登录/steamcmd 多次 fork）后越过 RLIMIT_NOFILE 上限，
-     * 导致后续 socket() 全部 EAGAIN。 */
+    /* fd 号在 256..1023 之间找空号复用；必须低于 glibc FD_SETSIZE=1024，
+     * 否则 Fl::add_fd 等 select/FD_SET 客户端会触发 __fdelt_chk abort
+     * （Dillo/FLTK 实测 X 连接 fd=1027 直接 buffer overflow detected）。
+     * 用循环取模而不是掩码，确保范围严格落在 256..1023。 */
     int newfd = -1;
-    for (int try = 0; try < 1024; try++) {
-        int cand = 1024 + ((g_next_fd - 1024 + try) & 1023);
+    for (int try = 0; try < 768; try++) {
+        int cand = 256 + ((g_next_fd - 256 + try) % 768);
         int used = 0;
         for (int j = 0; j < SOCK64_MAX; j++)
             if (g_socks[j].used && g_socks[j].fd == cand) { used = 1; break; }
@@ -186,6 +200,12 @@ static socket64_t *alloc_sock(int domain, int type, int protocol)
         /* 接收环按需分配（见 send）：监听/未收发 socket 不占 512KB。 */
         g_socks[i].used = 1;
         g_socks[i].fd = newfd;
+        {
+            extern int process64_get_current_pid(void);
+            int up = user_process_get_current_pid();
+            g_socks[i].owner_pid = up > 0 ? up : process64_get_current_pid();
+            g_socks[i].owner_proc = process64_get_current_pid();
+        }
         g_socks[i].domain = domain;
         g_socks[i].type = type;
         g_socks[i].protocol = protocol;
@@ -664,7 +684,18 @@ int socket64_bind(int fd, const void *addr, int addrlen)
         s->state = 2;
         return 0;
     }
-    s->local_port = port ? port : alloc_port();   /* Linux bind(0) 由内核分配临时端口 */
+    int bport = port ? port : alloc_port();   /* Linux bind(0) 由内核分配临时端口 */
+    if (port) {
+        for (int i = 0; i < SOCK64_MAX; i++) {
+            socket64_t *o = &g_socks[i];
+            if (!o->used || o == s || o->domain != AF_INET_ ||
+                o->type != SOCK_STREAM_ || o->local_port != port) continue;
+            if (o->state != 2 && o->state != 3) continue;
+            if (o->local_ip == ip || o->local_ip == 0 || ip == 0)
+                return SOCK64_EADDRINUSE;
+        }
+    }
+    s->local_port = bport;
     s->local_ip = ip;
     s->state = 2;
     return 0;
@@ -793,6 +824,10 @@ int socket64_connect(int fd, const void *addr, int addrlen)
 
     socket64_t *server = alloc_sock(s->domain, s->type, s->protocol);
     if (!server) return SOCK64_EAGAIN;
+    /* loopback 服务端端点属于监听者（accept 方）的 fd 命名空间，
+     * 不是发起 connect 的客户端进程。 */
+    server->owner_pid = listener->owner_pid;
+    server->owner_proc = listener->owner_proc;
     server->state = 4;
     server->local_port = listener->local_port;
     server->local_ip = listener->local_ip;
@@ -972,7 +1007,9 @@ static int socket64_recv_impl(int fd, void *buf, int len, int flags, int force_b
         /* 没有数据时不能返回 0：Linux 里 0 是 EOF。对端已关闭才算 EOF；
          * 非阻塞 fd 返回 -EAGAIN 让调用方等 poll，阻塞 fd（Xorg 的
          * 大请求读取）则让出/等待数据，绝不能把 EAGAIN 当断开。 */
-        if (s->rx_closed || !s->peer || s->peer->tx_closed) return 0;
+        if (s->rx_closed || !s->peer || s->peer->tx_closed) {
+            return 0;
+        }
         if (!force_block && (s->nonblock || (flags & 0x40)))
             return SOCK64_EAGAIN;
         sock64_wait_sched();

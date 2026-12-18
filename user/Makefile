@@ -58,6 +58,7 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/fbsyn.elf \
            $(BUILD_DIR)/install64.elf \
            $(BUILD_DIR)/socket_test64.elf \
+           $(BUILD_DIR)/netpoll_test64.elf \
            $(BUILD_DIR)/vfs_test64.elf \
            $(BUILD_DIR)/p15_mount_test.elf \
            $(BUILD_DIR)/logd.elf \
@@ -328,6 +329,14 @@ $(BUILD_DIR)/pipe_test.elf: $(BUILD_DIR)/pipe_test.o $(LDSCRIPT)
 $(BUILD_DIR)/socket_test64.o: $(USER_DIR)apps/socket_test64.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD_DIR)/socket_test64.elf: $(BUILD_DIR)/socket_test64.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+	@ls -lh $@
+
+# P0-1: 64 位 socket select/poll 可读写事件探针（fd 高段 256..1023）
+$(BUILD_DIR)/netpoll_test64.o: $(USER_DIR)apps/netpoll_test64.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/netpoll_test64.elf: $(BUILD_DIR)/netpoll_test64.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 	@ls -lh $@

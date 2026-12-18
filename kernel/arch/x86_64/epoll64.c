@@ -222,7 +222,7 @@ static int epoll64_ctl_mode(int epfd, int op, int fd, uint64_t user_event, int w
     /* 不允许把 epoll fd 自己注册进另一个 epoll（v1 不处理环）。 */
     if (find_epoll(fd)) return HEPU_EINVAL;
 
-    /* 目标 fd 必须在当前 fd 表内存在；socket64 fd 走独立号段(1024+)，
+    /* 目标 fd 必须在当前 fd 表内存在；socket64 fd 走独立号段(256..1023)，
      * 不在 fs fd 表里，必须单独放行，否则 Xorg epoll_ctl(listen_fd) 得到
      * EBADF，监听 socket 永远注册不上、accept 永不触发。 */
     {
@@ -548,14 +548,25 @@ int64_t poll64_impl(uint64_t fds_ptr, int nfds, int timeout_ms)
 /* -------------------------------------------------------------------------- */
 /* pselect6 最小实现                                                            */
 /* -------------------------------------------------------------------------- */
-static int64_t pselect_loop(int nfds, uint64_t readfds, int has_timeout, int64_t ms)
+/* glibc 的 fd_set 是 1024 位 / 128 字节。旧实现只拷 8 字节并截到 16 个 fd，
+ * dpid 的 socket fd 在 256..1023 段时 select 永远看不到；且旧实现丢弃 writefds，
+ * FLTK 的 IOWrite watch（Dillo 的 dpi 请求发送）永远不会触发。 */
+#define PSELECT_MAX_FDS 1024
+#define PSELECT_FDSET_BYTES (PSELECT_MAX_FDS / 8)
+#define PSELECT_FDSET_WORDS (PSELECT_FDSET_BYTES / 8)
+static int64_t pselect_loop(int nfds, uint64_t readfds, uint64_t writefds,
+                            uint64_t exceptfds, int has_timeout, int64_t ms)
 {
     if (nfds < 0) return HEPU_EINVAL;
-    if (nfds > 16) nfds = 16;  /* MAX_FILES 上限 */
-    if (!readfds) return HEPU_EINVAL;
+    if (nfds > PSELECT_MAX_FDS) nfds = PSELECT_MAX_FDS;
+    if (!readfds && !writefds && !exceptfds) return HEPU_EINVAL;
 
-    uint64_t rw = 0;
-    if (copy_from_user(&rw, (const void *)readfds, 8) != 0) return HEPU_EFAULT;
+    uint64_t in_r[PSELECT_FDSET_WORDS], in_w[PSELECT_FDSET_WORDS];
+    for (int i = 0; i < PSELECT_FDSET_WORDS; i++) { in_r[i] = 0; in_w[i] = 0; }
+    if (readfds && copy_from_user(in_r, (const void *)readfds, PSELECT_FDSET_BYTES) != 0)
+        return HEPU_EFAULT;
+    if (writefds && copy_from_user(in_w, (const void *)writefds, PSELECT_FDSET_BYTES) != 0)
+        return HEPU_EFAULT;
 
     uint64_t deadline = pit64_get_ticks();
     if (has_timeout) {
@@ -568,32 +579,66 @@ static int64_t pselect_loop(int nfds, uint64_t readfds, int has_timeout, int64_t
 
     for (;;) {
         for (int pi = 0; pi < 8; pi++) net64_poll();
-        uint64_t ready = 0;
+        uint64_t out_r[PSELECT_FDSET_WORDS], out_w[PSELECT_FDSET_WORDS];
+        for (int i = 0; i < PSELECT_FDSET_WORDS; i++) { out_r[i] = 0; out_w[i] = 0; }
         int nready = 0;
         for (int fd = 0; fd < nfds; fd++) {
-            if (!(rw & (1UL << fd))) continue;
-            if (fd_readable_events(fd)) { ready |= (1UL << fd); nready++; }
+            int wi = fd >> 6, wb = fd & 63;
+            int want_r = readfds && ((in_r[wi] >> wb) & 1ULL);
+            int want_w = writefds && ((in_w[wi] >> wb) & 1ULL);
+            if (!want_r && !want_w) continue;
+            int rdy = 0;
+            int sev = 0;
+            extern int socket64_is_socket(int);
+            extern int socket64_poll_events(int);
+            if (socket64_is_socket(fd)) sev = socket64_poll_events(fd);
+            if (want_r) {
+                if (sev ? (sev & (1 | 16)) != 0 : (fd_readable_events(fd) != 0))
+                    { out_r[wi] |= (1ULL << wb); rdy = 1; }
+            }
+            if (want_w) {
+                int wok;
+                if (sev || socket64_is_socket(fd)) wok = (sev & 4) != 0;
+                else {
+                    fs_fd_info_t fi;
+                    wok = (fs_fd_snapshot(fd, &fi) == 0);
+                }
+                if (wok) { out_w[wi] |= (1ULL << wb); rdy = 1; }
+            }
+            if (rdy) nready++;
         }
 
         if (nready > 0) {
-            if (copy_to_user((void *)readfds, &ready, 8) != 0) return HEPU_EFAULT;
+            if (readfds && copy_to_user((void *)readfds, out_r, PSELECT_FDSET_BYTES) != 0)
+                return HEPU_EFAULT;
+            if (writefds && copy_to_user((void *)writefds, out_w, PSELECT_FDSET_BYTES) != 0)
+                return HEPU_EFAULT;
+            if (exceptfds) {
+                uint64_t z[PSELECT_FDSET_WORDS];
+                for (int i = 0; i < PSELECT_FDSET_WORDS; i++) z[i] = 0;
+                copy_to_user((void *)exceptfds, z, PSELECT_FDSET_BYTES);
+            }
             return nready;
         }
 
-        if (!has_timeout || pit64_get_ticks() >= deadline) {
-            uint64_t zero = 0;
-            copy_to_user((void *)readfds, &zero, 8);
+        if (has_timeout && pit64_get_ticks() >= deadline) {
+            if (readfds) copy_to_user((void *)readfds, out_r, PSELECT_FDSET_BYTES);
+            if (writefds) copy_to_user((void *)writefds, out_w, PSELECT_FDSET_BYTES);
+            if (exceptfds) {
+                uint64_t z[PSELECT_FDSET_WORDS];
+                for (int i = 0; i < PSELECT_FDSET_WORDS; i++) z[i] = 0;
+                copy_to_user((void *)exceptfds, z, PSELECT_FDSET_BYTES);
+            }
             return 0;
         }
         net_wait_sched();
     }
 }
-
 static int64_t pselect_core(int nfds, uint64_t readfds, uint64_t writefds,
                             uint64_t exceptfds, uint64_t timeout, uint64_t sigmask,
                             int timeval_mode, int tv32)
 {
-    (void)writefds; (void)exceptfds; (void)sigmask;  /* v1 忽略 */
+    (void)sigmask;  /* v1 忽略 */
 
     int has_timeout = 0;
     int64_t ms = 0;
@@ -612,22 +657,26 @@ static int64_t pselect_core(int nfds, uint64_t readfds, uint64_t writefds,
             if (copy_from_user(&tv_sub, (const void *)((const char *)timeout + 8), 8) != 0)
                 return HEPU_EFAULT;
         }
-        if (timeval_mode) {
-            if (tv_sub < 0) tv_sub = 0;
+        /* 饱和到 ~24 天：FLTK 用 1e20 秒表示无限等待，直接乘 1000 会
+         * 溢出成负数，随后被 pselect_loop 当作“立即超时”，导致忙等。 */
+        if (tv_sec < 0) tv_sec = 0;
+        if (tv_sub < 0) tv_sub = 0;
+        if (tv_sec > 2147483) {
+            ms = 0x7fffffffLL;
+        } else if (timeval_mode) {
             ms = tv_sec * 1000 + tv_sub / 1000;
         } else {
-            if (tv_sub < 0) tv_sub = 0;
             ms = tv_sec * 1000 + tv_sub / 1000000;
         }
+        if (ms > 0x7fffffffLL) ms = 0x7fffffffLL;
     }
-    return pselect_loop(nfds, readfds, has_timeout, ms);
+    return pselect_loop(nfds, readfds, writefds, exceptfds, has_timeout, ms);
 }
 
 /* i386 308 pselect6：32 位 timespec（4+4 字节）。glibc 2.35 的 select() 走这条。 */
 int64_t pselect6_32_impl(int nfds, uint64_t readfds, uint64_t writefds,
                          uint64_t exceptfds, uint64_t ts)
 {
-    (void)writefds; (void)exceptfds;
     int has_timeout = 0;
     int64_t ms = 0;
     if (ts) {
@@ -639,7 +688,7 @@ int64_t pselect6_32_impl(int nfds, uint64_t readfds, uint64_t writefds,
         ms = s * 1000 + n / 1000000;
         has_timeout = 1;
     }
-    return pselect_loop(nfds, readfds, has_timeout, ms);
+    return pselect_loop(nfds, readfds, writefds, exceptfds, has_timeout, ms);
 }
 
 /* i386 413 pselect6_time64：glibc 2.35 的 select() 实际走这条（32 位 time64
@@ -647,7 +696,6 @@ int64_t pselect6_32_impl(int nfds, uint64_t readfds, uint64_t writefds,
 int64_t pselect64_time64_impl(int nfds, uint64_t readfds, uint64_t writefds,
                               uint64_t exceptfds, uint64_t ts)
 {
-    (void)writefds; (void)exceptfds;
     int has_timeout = 0;
     int64_t ms = 0;
     if (ts) {
@@ -659,7 +707,7 @@ int64_t pselect64_time64_impl(int nfds, uint64_t readfds, uint64_t writefds,
         ms = s * 1000 + n / 1000000;
         has_timeout = 1;
     }
-    return pselect_loop(nfds, readfds, has_timeout, ms);
+    return pselect_loop(nfds, readfds, writefds, exceptfds, has_timeout, ms);
 }
 
 int64_t pselect64_impl(int nfds, uint64_t readfds, uint64_t writefds,

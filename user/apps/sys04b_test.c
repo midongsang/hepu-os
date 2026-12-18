@@ -227,7 +227,8 @@ int main(void)
     lim[0] = lim[1] = 0;
     ok &= check("prlimit nofile", (long)syscall4(SYS_LNX64_PRLIMIT,
         0, RLIMIT_NOFILE_, 0, (uint64_t)lim), 0);
-    ok &= check("nofile max 16", (long)lim[1], 16);
+    /* m5-00 起默认 RLIMIT_NOFILE 提升为 2048（socket fd 高段 + 更多文件）。 */
+    ok &= check("nofile max 2048", (long)lim[1], 2048);
 
     lim[0] = lim[1] = 0;
     ok &= check("prlimit AS", (long)syscall4(SYS_LNX64_PRLIMIT,
@@ -281,8 +282,14 @@ int main(void)
     ok &= check("mremap unmapped EFAULT", (long)syscall5(SYS_LNX64_MREMAP,
         (uint64_t)0x67FFF000ULL, 4096, 8192, MREMAP_MAYMOVE, 0), -14);
 
-    /* 其余三项仍没有真实语义，必须继续 ENOSYS，不能 return 0。 */
-    ok &= check("vfork still ENOSYS", (long)syscall0(SYS_VFORK), -38);
+    /* m5-00 起 vfork 复用 fork（dash 需要），不再是 ENOSYS；子进程立即退出并回收。 */
+    {
+        long vf = (long)syscall0(SYS_VFORK);
+        if (vf == 0) exit(0);
+        int vst = 0;
+        int vwr = (vf > 0) ? waitpid((int)vf, &vst, 0) : -1;
+        ok &= check("vfork forks child", (vf > 0 && vwr == (int)vf) ? 1 : 0, 1);
+    }
 
     out(ok ? "[SYS04B] RESULT: PASS\n" : "[SYS04B] RESULT: FAIL\n");
     return ok ? 0 : 1;

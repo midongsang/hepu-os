@@ -1713,6 +1713,15 @@ void process64_set_parent_pid(int pid, int parent_pid)
     }
 }
 
+int process64_get_parent_pid(int pid)
+{
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (processes[i].pid == pid && processes[i].state != PROC_STATE_UNUSED)
+            return processes[i].parent_pid;
+    }
+    return 0;
+}
+
 /* V0.20.19: 判断 pid 是否是 parent 的子进程 */
 int process64_is_child(int pid, int parent)
 {
