@@ -59,16 +59,19 @@ typedef struct {
 #define DHCP_STATE_REQUESTING 2
 #define DHCP_STATE_BOUND      3
 #define DHCP_STATE_RENEWING   4
+#define DHCP_STATE_REBINDING  5
 
 extern void vga_puts(const char *s);
 extern void vga_put_hex(uint64_t val);
 extern int udp64_send(uint32_t dst_ip, uint16_t src_port, uint16_t dst_port,
                        const uint8_t *data, int data_len);
 extern int udp64_bind(uint16_t port);
+extern void net64_poll(void);
 extern int udp64_recv(int sock, uint8_t *buffer, int max_len,
                       uint32_t *src_ip, uint16_t *src_port);
 extern int eth64_get_mac(uint8_t *mac);
 extern int eth64_set_ip(uint32_t ip, uint32_t netmask, uint32_t gateway);
+extern uint32_t eth64_get_ip(void);
 
 static void dhcp_memcpy(void *dst, const void *src, int n) {
     uint8_t *d = (uint8_t*)dst;
@@ -114,7 +117,10 @@ static int dhcp_udp_sock = -1;
  * 内核毫秒 tick（g_kernel_tick64）。T1 未下发时按租约一半计（DHCP 规范）。 */
 static uint32_t dhcp_lease_time = 0;
 static uint32_t dhcp_t1 = 0;
+static uint32_t dhcp_t2 = 0;
 static uint64_t dhcp_bound_tick = 0;
+static uint64_t dhcp_state_tick = 0;
+static int dhcp_retries = 0;
 
 /* 初始化DHCP */
 void dhcp64_init(void)
@@ -147,10 +153,13 @@ static int dhcp_send_discover(void)
     dhcp->options[opt_idx++] = DHCP_DISCOVER;
     /* 参数请求列表 */
     dhcp->options[opt_idx++] = DHCP_OPT_PARAM_LIST;
-    dhcp->options[opt_idx++] = 3;
+    dhcp->options[opt_idx++] = 6;
     dhcp->options[opt_idx++] = DHCP_OPT_SUBNET_MASK;
     dhcp->options[opt_idx++] = DHCP_OPT_ROUTER;
     dhcp->options[opt_idx++] = DHCP_OPT_DNS;
+    dhcp->options[opt_idx++] = DHCP_OPT_LEASE_TIME;
+    dhcp->options[opt_idx++] = DHCP_OPT_RENEWAL;
+    dhcp->options[opt_idx++] = DHCP_OPT_REBINDING;
     /* 结束 */
     dhcp->options[opt_idx++] = DHCP_OPT_END;
 
@@ -242,6 +251,63 @@ static int dhcp_send_renew(void)
     return rc2;
 }
 
+
+/* T2 到点：广播 REQUEST（ciaddr 已填，不带 Server ID）进入 REBINDING */
+static int dhcp_send_rebind(void)
+{
+    uint8_t packet[sizeof(dhcp_packet_t)];
+    dhcp_packet_t *dhcp = (dhcp_packet_t *)packet;
+    dhcp_memset(packet, 0, sizeof(packet));
+    dhcp->op = 1;
+    dhcp->htype = 1;
+    dhcp->hlen = 6;
+    dhcp_xid++;
+    dhcp->xid = htonl32(dhcp_xid);
+    dhcp->flags = htonl32(0x8000) >> 16;
+    dhcp->ciaddr = htonl32(dhcp_offered_ip);
+    eth64_get_mac(dhcp->chaddr);
+    dhcp->magic = htonl32(0x63825363);
+    int oi = 0;
+    dhcp->options[oi++] = DHCP_OPT_DHCP_MSG;
+    dhcp->options[oi++] = 1;
+    dhcp->options[oi++] = DHCP_REQUEST;
+    dhcp->options[oi++] = DHCP_OPT_END;
+    return udp64_send(0xFFFFFFFF, DHCP_CLIENT_PORT, DHCP_SERVER_PORT, packet, 240 + oi);
+}
+
+/* 显式释放租约（关机/断开服务时可调用） */
+int dhcp64_release(void)
+{
+    if (dhcp_state != DHCP_STATE_BOUND && dhcp_state != DHCP_STATE_RENEWING &&
+        dhcp_state != DHCP_STATE_REBINDING) return -1;
+    uint8_t packet[sizeof(dhcp_packet_t)];
+    dhcp_packet_t *dhcp = (dhcp_packet_t *)packet;
+    dhcp_memset(packet, 0, sizeof(packet));
+    dhcp->op = 1; dhcp->htype = 1; dhcp->hlen = 6;
+    dhcp_xid++;
+    dhcp->xid = htonl32(dhcp_xid);
+    dhcp->ciaddr = htonl32(dhcp_offered_ip);
+    eth64_get_mac(dhcp->chaddr);
+    dhcp->magic = htonl32(0x63825363);
+    int oi = 0;
+    dhcp->options[oi++] = DHCP_OPT_DHCP_MSG;
+    dhcp->options[oi++] = 1;
+    dhcp->options[oi++] = DHCP_RELEASE;
+    dhcp->options[oi++] = DHCP_OPT_SERVER_ID;
+    dhcp->options[oi++] = 4;
+    uint32_t sip = htonl32(dhcp_server_ip);
+    dhcp_memcpy(&dhcp->options[oi], &sip, 4);
+    oi += 4;
+    dhcp->options[oi++] = DHCP_OPT_END;
+    udp64_send(dhcp_server_ip ? dhcp_server_ip : 0xFFFFFFFF,
+               DHCP_CLIENT_PORT, DHCP_SERVER_PORT, packet, 240 + oi);
+    eth64_set_ip(0, 0, 0);
+    dhcp_offered_ip = 0;
+    dhcp_state = DHCP_STATE_INIT;
+    dhcp_state_tick = 0;
+    return 0;
+}
+
 /* 解析DHCP选项 */
 static void dhcp_parse_options(const uint8_t *options, int len)
 {
@@ -286,6 +352,12 @@ static void dhcp_parse_options(const uint8_t *options, int len)
                 if (opt_len == 4) {
                     dhcp_memcpy(&dhcp_t1, &options[i + 2], 4);
                     dhcp_t1 = ntohl32(dhcp_t1);
+                }
+                break;
+            case DHCP_OPT_REBINDING:
+                if (opt_len == 4) {
+                    dhcp_memcpy(&dhcp_t2, &options[i + 2], 4);
+                    dhcp_t2 = ntohl32(dhcp_t2);
                 }
                 break;
         }
@@ -347,13 +419,24 @@ static int dhcp_handle_ack(const uint8_t *packet, int len)
     if (ntohl32(dhcp->xid) != dhcp_xid) return -1;
 
     uint32_t assigned_ip = ntohl32(dhcp->yiaddr);
-    dhcp_parse_options(dhcp->options, len - 240);
+    if (assigned_ip == 0) return -1;
+    dhcp_offered_ip = assigned_ip;
+    dhcp_t1 = 0;
+    dhcp_t2 = 0;
+    dhcp_lease_time = 0;
+    int optlen = len - 240;
+    if (optlen > (int)sizeof(dhcp->options)) optlen = (int)sizeof(dhcp->options);
+    dhcp_parse_options(dhcp->options, optlen);
 
-    /* T1 未下发时按租约一半计（DHCP 规范 RENEWING 起点）。 */
+    /* T1 未下发时按租约一半计，T2 未下发时按 7/8 计（DHCP 规范）。 */
     if (dhcp_t1 == 0 && dhcp_lease_time > 0) dhcp_t1 = dhcp_lease_time / 2;
+    if (dhcp_t2 == 0 && dhcp_lease_time > 0) dhcp_t2 = (dhcp_lease_time * 7) / 8;
+    if (dhcp_t2 <= dhcp_t1 && dhcp_lease_time > 0) dhcp_t2 = dhcp_t1 + (dhcp_lease_time - dhcp_t1) / 2;
     {
         extern uint64_t g_kernel_tick64;
         dhcp_bound_tick = g_kernel_tick64;
+        dhcp_state_tick = g_kernel_tick64;
+        dhcp_retries = 0;
     }
 
     /* 设置网络配置 */
@@ -422,14 +505,27 @@ int dhcp64_poll(void)
     uint32_t src_ip;
     uint16_t src_port;
 
+    extern uint64_t g_kernel_tick64;
+    uint64_t now = g_kernel_tick64;
+    if (now == 0) now = 1;
+
     switch (dhcp_state) {
         case DHCP_STATE_INIT:
             vga_puts("[DHCP64] Sending Discover...\n");
+            dhcp_xid++;
             dhcp_send_discover();
             dhcp_state = DHCP_STATE_SELECTING;
+            dhcp_state_tick = now;
+            dhcp_retries = 0;
             break;
 
         case DHCP_STATE_SELECTING: {
+            if (dhcp_retries < 5 && now - dhcp_state_tick > 2000ULL) {
+                dhcp_retries++;
+                vga_puts("[DHCP64] Discover timeout, retry\n");
+                dhcp_send_discover();
+                dhcp_state_tick = now;
+            }
             int len = udp64_recv(dhcp_udp_sock, buffer, sizeof(buffer), &src_ip, &src_port);
             if (len > 0 && src_port == DHCP_SERVER_PORT) {
                 /* 检查消息类型 */
@@ -448,6 +544,8 @@ int dhcp64_poll(void)
                                 dhcp_handle_offer(buffer, len);
                                 dhcp_send_request(dhcp_offered_ip, dhcp_server_ip);
                                 dhcp_state = DHCP_STATE_REQUESTING;
+                                dhcp_state_tick = now;
+                                dhcp_retries = 0;
                                 vga_puts("[DHCP64] Sending Request...\n");
                             }
                             break;
@@ -460,6 +558,12 @@ int dhcp64_poll(void)
         }
 
         case DHCP_STATE_REQUESTING: {
+            if (dhcp_retries < 5 && now - dhcp_state_tick > 2000ULL) {
+                dhcp_retries++;
+                vga_puts("[DHCP64] Request timeout, retry\n");
+                dhcp_send_request(dhcp_offered_ip, dhcp_server_ip);
+                dhcp_state_tick = now;
+            }
             int len = udp64_recv(dhcp_udp_sock, buffer, sizeof(buffer), &src_ip, &src_port);
             if (len > 0 && src_port == DHCP_SERVER_PORT) {
                 dhcp_packet_t *dhcp = (dhcp_packet_t *)buffer;
@@ -494,20 +598,41 @@ int dhcp64_poll(void)
                 extern void net64_postup_probe(void);
                 net64_postup_probe();
             }
+            /* 租约到期：释放地址回到 INIT */
+            if (dhcp_lease_time > 0 &&
+                now - dhcp_bound_tick >= (uint64_t)dhcp_lease_time * 1000ULL) {
+                vga_puts("[DHCP64] lease expired\n");
+                eth64_set_ip(0, 0, 0);
+                dhcp_offered_ip = 0;
+                dhcp_state = DHCP_STATE_INIT;
+                return 0;
+            }
             /* T1 到点 → 进入 RENEWING，单播续租。 */
-            extern uint64_t g_kernel_tick64;
             if (dhcp_t1 > 0) {
-                uint64_t elapsed_ms = g_kernel_tick64 - dhcp_bound_tick;
+                uint64_t elapsed_ms = now - dhcp_bound_tick;
                 if (elapsed_ms >= (uint64_t)dhcp_t1 * 1000ULL) {
                     vga_puts("[DHCP64] T1 reached, renewing (unicast)...\n");
                     dhcp_send_renew();
                     dhcp_state = DHCP_STATE_RENEWING;
+                    dhcp_state_tick = now;
+                    dhcp_retries = 0;
                 }
             }
             return 1;  /* 已绑定 */
         }
 
         case DHCP_STATE_RENEWING: {
+            if (dhcp_t2 > 0 && now - dhcp_bound_tick >= (uint64_t)dhcp_t2 * 1000ULL) {
+                vga_puts("[DHCP64] T2 reached, rebinding (broadcast)...\n");
+                dhcp_send_rebind();
+                dhcp_state = DHCP_STATE_REBINDING;
+                dhcp_state_tick = now;
+                dhcp_retries = 0;
+            } else if (dhcp_retries < 4 && now - dhcp_state_tick > 3000ULL) {
+                dhcp_retries++;
+                dhcp_send_renew();
+                dhcp_state_tick = now;
+            }
             int len = udp64_recv(dhcp_udp_sock, buffer, sizeof(buffer), &src_ip, &src_port);
             if (len > 0 && src_port == DHCP_SERVER_PORT) {
                 dhcp_packet_t *dhcp = (dhcp_packet_t *)buffer;
@@ -531,6 +656,53 @@ int dhcp64_poll(void)
                             break;
                         }
                         i += 2 + opts[i+1];
+                    }
+                }
+            }
+            break;
+        }
+
+        case DHCP_STATE_REBINDING: {
+            if (dhcp_lease_time > 0 &&
+                now - dhcp_bound_tick >= (uint64_t)dhcp_lease_time * 1000ULL) {
+                vga_puts("[DHCP64] lease expired during rebinding\n");
+                eth64_set_ip(0, 0, 0);
+                dhcp_offered_ip = 0;
+                dhcp_state = DHCP_STATE_INIT;
+                break;
+            }
+            if (dhcp_retries < 4 && now - dhcp_state_tick > 3000ULL) {
+                dhcp_retries++;
+                dhcp_send_rebind();
+                dhcp_state_tick = now;
+            }
+            int len = udp64_recv(dhcp_udp_sock, buffer, sizeof(buffer), &src_ip, &src_port);
+            if (len > 0 && src_port == DHCP_SERVER_PORT) {
+                dhcp_packet_t *dhcp = (dhcp_packet_t *)buffer;
+                if (len >= 240 && ntohl32(dhcp->xid) == dhcp_xid) {
+                    int optmax = len - 240;
+                    if (optmax > (int)sizeof(dhcp->options)) optmax = (int)sizeof(dhcp->options);
+                    const uint8_t *opts = dhcp->options;
+                    int i = 0;
+                    while (i + 2 <= optmax) {
+                        if (opts[i] == DHCP_OPT_END) break;
+                        if (opts[i] == DHCP_OPT_PAD) { i++; continue; }
+                        int olen = opts[i + 1];
+                        if (i + 2 + olen > optmax) break;
+                        if (opts[i] == DHCP_OPT_DHCP_MSG && olen == 1) {
+                            if (opts[i + 2] == DHCP_ACK) {
+                                vga_puts("[DHCP64] rebind ACK, lease refreshed\n");
+                                dhcp_handle_ack(buffer, len);
+                                return 1;
+                            } else if (opts[i + 2] == DHCP_NAK) {
+                                vga_puts("[DHCP64] rebind NAK, restarting\n");
+                                eth64_set_ip(0, 0, 0);
+                                dhcp_offered_ip = 0;
+                                dhcp_state = DHCP_STATE_INIT;
+                            }
+                            break;
+                        }
+                        i += 2 + olen;
                     }
                 }
             }

@@ -61,6 +61,10 @@ void eth64_update_mac(void)
         if (!valid) return;
     }
     for (int i = 0; i < 6; i++) eth_devices[0].mac[i] = mac[i];
+    {
+        extern void ipv6_update_mac(const uint8_t *mac);
+        ipv6_update_mac(mac);
+    }
     vga_puts("[ETH64] MAC updated: ");
     for (int i = 0; i < 6; i++) { vga_put_hex(mac[i]); if (i < 5) vga_puts(":"); }
     vga_puts("\n");

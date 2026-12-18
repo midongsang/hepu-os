@@ -124,6 +124,11 @@ void pit64_interrupt(void)
     pit_ticks++;
     if (pit_ticks % 1000 == 0) {
         pit_seconds++;
+        /* ARP 表老化（1Hz）此前从未被调用，静态表只增不减。 */
+        extern void arp64_tick(void);
+        arp64_tick();
+        extern void ipv6_timer(void);
+        ipv6_timer();
     }
 
     /* V0.55.2: 删除 V0.20.99 遗留的调试栈转储 —— 它在 tick 5001~5009 无条件

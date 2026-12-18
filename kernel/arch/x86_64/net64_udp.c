@@ -1,15 +1,17 @@
 /* ============================================================================
- * 赫普OS 64位 - UDP协议（用户数据报协议）
+ * 赫普OS 64位 - UDP（RFC 768）
+ * 端口表、每槽 8 深度数据报队列、校验和验证、绑定地址过滤、
+ * connect 对端过滤、广播/组播、ICMP 错误上送。
  * ========================================================================== */
 
 #include <stdint.h>
 #include "spinlock.h"
 #include <stddef.h>
 
-#define UDP_MAX_PORTS 16
-#define UDP_RX_BUF_SIZE 1500
+#define UDP_MAX_PORTS 64
+#define UDP_DGRAMS 8
+#define UDP_DGRAM_MAX 1500
 
-/* UDP头 */
 typedef struct {
     uint16_t src_port;
     uint16_t dst_port;
@@ -17,28 +19,39 @@ typedef struct {
     uint16_t checksum;
 } __attribute__((packed)) udp_header_t;
 
-/* UDP接收缓冲区 */
 typedef struct {
     int used;
-    uint16_t port;
-    uint8_t buffer[UDP_RX_BUF_SIZE];
     int length;
     uint32_t src_ip;
     uint16_t src_port;
+    uint32_t dst_ip;
+    uint16_t dst_port;
+    uint8_t data[UDP_DGRAM_MAX];
+} udp_dgram_t;
+
+typedef struct {
+    int used;
+    uint16_t port;
+    uint32_t bound_ip;       /* 0 = INADDR_ANY */
+    uint32_t peer_ip;        /* 0 = unconnected */
+    uint16_t peer_port;
+    int reuse;
+    int error;               /* 待读取的异步错误（正 errno） */
+    int head, tail, count;
+    udp_dgram_t *q;          /* kmalloc(UDP_DGRAMS * sizeof) */
 } udp_socket_t;
 
 static udp_socket_t udp_sockets[UDP_MAX_PORTS];
 static int udp_initialized = 0;
-
-/* SB-13: UDP 端口表锁（表级，irqsave）。
- * 旧 bind 是「先查端口占用、再查空槽」两趟循环，两核同时 bind 同一个端口
- * 都能过第一趟，随后各占一个槽 —— 端口重复绑定；收包路径还会往刚被
- * close 的槽写数据。判断与置位必须在同一临界区。 */
 static spinlock_t g_udp_lock;
+static uint16_t g_udp_ephemeral = 49152;
 
 extern void vga_puts(const char *s);
-extern int ip64_send(uint32_t dst_ip, uint8_t protocol, const uint8_t *data, int data_len);
+extern int ip64_send_ex(uint32_t dst_ip, uint8_t protocol, const uint8_t *data,
+                        int data_len, uint8_t ttl);
 extern uint32_t eth64_get_ip(void);
+extern void *kmalloc(uint64_t size);
+extern void kfree(void *ptr);
 
 static void udp_memcpy(void *dst, const void *src, int n) {
     uint8_t *d = (uint8_t*)dst;
@@ -46,188 +59,318 @@ static void udp_memcpy(void *dst, const void *src, int n) {
     for (int i = 0; i < n; i++) d[i] = s[i];
 }
 
-static uint16_t htons16(uint16_t v) { return (v >> 8) | (v << 8); }
+static uint16_t htons16(uint16_t v) { return (uint16_t)((v >> 8) | (v << 8)); }
 
-/* UDP校验和（含伪头部） */
-static uint16_t udp_checksum(uint32_t src_ip, uint32_t dst_ip,
-                              const uint8_t *udp_data, int udp_len)
+static uint16_t udp_checksum_raw(uint32_t src_ip, uint32_t dst_ip,
+                                 const uint8_t *udp_data, int udp_len)
 {
     uint32_t sum = 0;
-
-    /* 伪头部 */
     sum += (src_ip >> 16) & 0xFFFF;
     sum += src_ip & 0xFFFF;
     sum += (dst_ip >> 16) & 0xFFFF;
     sum += dst_ip & 0xFFFF;
-    sum += 17;  /* UDP协议号 */
-    sum += udp_len;
-
-    /* UDP数据 */
+    sum += 17;
+    sum += (uint32_t)udp_len;
     for (int i = 0; i < udp_len; i += 2) {
-        uint16_t word = udp_data[i] << 8;
+        uint16_t word = (uint16_t)udp_data[i] << 8;
         if (i + 1 < udp_len) word |= udp_data[i + 1];
         sum += word;
     }
-
     while (sum >> 16) sum = (sum & 0xFFFF) + (sum >> 16);
-    uint16_t result = (uint16_t)(~sum);
-    return result ? result : 0xFFFF;  /* 0表示无校验和 */
+    return (uint16_t)sum;
 }
 
-/* 初始化UDP */
+static uint16_t udp_checksum(uint32_t src_ip, uint32_t dst_ip,
+                              const uint8_t *udp_data, int udp_len)
+{
+    uint16_t s = (uint16_t)~udp_checksum_raw(src_ip, dst_ip, udp_data, udp_len);
+    return s ? s : 0xFFFF;
+}
+
+static int udp_checksum_ok(uint32_t src_ip, uint32_t dst_ip,
+                           const uint8_t *udp_data, int udp_len)
+{
+    return udp_checksum_raw(src_ip, dst_ip, udp_data, udp_len) == 0xFFFF;
+}
+
 void udp64_init(void)
 {
     spinlock_init(&g_udp_lock);
     for (int i = 0; i < UDP_MAX_PORTS; i++) {
         udp_sockets[i].used = 0;
+        udp_sockets[i].q = NULL;
     }
     udp_initialized = 1;
-    vga_puts("[UDP64] UDP protocol initialized\n");
+    vga_puts("[UDP64] UDP initialized (queues/checksum/filter)\n");
 }
 
-/* 绑定UDP端口 */
-int udp64_bind(uint16_t port)
+static int udp_port_in_use_locked(uint16_t port, uint32_t ip, int reuse)
+{
+    for (int i = 0; i < UDP_MAX_PORTS; i++) {
+        if (!udp_sockets[i].used || udp_sockets[i].port != port) continue;
+        if (reuse && udp_sockets[i].reuse) continue;
+        if (ip != 0 && udp_sockets[i].bound_ip != 0 && udp_sockets[i].bound_ip != ip) continue;
+        return 1;
+    }
+    return 0;
+}
+
+int udp64_bind_ex(uint16_t port, uint32_t bound_ip, int reuse)
 {
     if (!udp_initialized) return -1;
-
-    uint64_t f = spinlock_lock_irqsave(&g_udp_lock);
-    int out = -1;
-    /* 端口判重与占槽在同一个临界区：分两趟查的旧写法下，两核 bind 同一
-     * 端口都能过判重，随后各占一个槽，端口就重复绑定了。 */
-    int dup = 0;
-    for (int i = 0; i < UDP_MAX_PORTS; i++) {
-        if (udp_sockets[i].used && udp_sockets[i].port == port) { dup = 1; break; }
-    }
-    if (!dup) {
-        for (int i = 0; i < UDP_MAX_PORTS; i++) {
-            if (!udp_sockets[i].used) {
-                udp_sockets[i].used = 1;
-                udp_sockets[i].port = port;
-                udp_sockets[i].length = 0;
-                out = i;
-                break;
-            }
+    if (port == 0) {
+        for (int k = 0; k < 16384; k++) {
+            uint16_t cand = g_udp_ephemeral++;
+            if (g_udp_ephemeral < 49152) g_udp_ephemeral = 49152;
+            if (!udp_port_in_use_locked(cand, bound_ip, reuse)) { port = cand; break; }
         }
+        if (port == 0) return -1;
     }
+    uint64_t f = spinlock_lock_irqsave(&g_udp_lock);
+    if (udp_port_in_use_locked(port, bound_ip, reuse)) {
+        spinlock_unlock_irqrestore(&g_udp_lock, f);
+        return -1;
+    }
+    int slot = -1;
+    for (int i = 0; i < UDP_MAX_PORTS; i++) {
+        if (!udp_sockets[i].used) { slot = i; break; }
+    }
+    if (slot < 0) {
+        spinlock_unlock_irqrestore(&g_udp_lock, f);
+        return -1;
+    }
+    udp_dgram_t *q = (udp_dgram_t *)kmalloc((uint64_t)UDP_DGRAMS * sizeof(udp_dgram_t));
+    if (!q) {
+        spinlock_unlock_irqrestore(&g_udp_lock, f);
+        return -1;
+    }
+    udp_sockets[slot].used = 1;
+    udp_sockets[slot].port = port;
+    udp_sockets[slot].bound_ip = bound_ip;
+    udp_sockets[slot].peer_ip = 0;
+    udp_sockets[slot].peer_port = 0;
+    udp_sockets[slot].reuse = reuse ? 1 : 0;
+    udp_sockets[slot].error = 0;
+    udp_sockets[slot].head = udp_sockets[slot].tail = udp_sockets[slot].count = 0;
+    udp_sockets[slot].q = q;
     spinlock_unlock_irqrestore(&g_udp_lock, f);
-    return out;
+    return slot;
 }
 
-/* 发送UDP数据报 */
-int udp64_send(uint32_t dst_ip, uint16_t src_port, uint16_t dst_port,
-               const uint8_t *data, int data_len)
+int udp64_bind(uint16_t port)
 {
-    if (!udp_initialized || !data || data_len <= 0) return -1;
+    return udp64_bind_ex(port, 0, 0);
+}
 
-    uint8_t packet[1500];
+int udp64_set_peer(int sock, uint32_t peer_ip, uint16_t peer_port)
+{
+    if (!udp_initialized || sock < 0 || sock >= UDP_MAX_PORTS) return -1;
+    uint64_t f = spinlock_lock_irqsave(&g_udp_lock);
+    if (!udp_sockets[sock].used) {
+        spinlock_unlock_irqrestore(&g_udp_lock, f);
+        return -1;
+    }
+    udp_sockets[sock].peer_ip = peer_ip;
+    udp_sockets[sock].peer_port = peer_port;
+    udp_sockets[sock].error = 0;
+    spinlock_unlock_irqrestore(&g_udp_lock, f);
+    return 0;
+}
+
+int udp64_get_port(int sock)
+{
+    if (!udp_initialized || sock < 0 || sock >= UDP_MAX_PORTS) return -1;
+    return (int)udp_sockets[sock].port;
+}
+
+int udp64_send_ex(uint32_t dst_ip, uint16_t src_port, uint16_t dst_port,
+                  const uint8_t *data, int data_len, uint8_t ttl)
+{
+    if (!udp_initialized || (!data && data_len > 0) || data_len < 0) return -1;
+
+    uint16_t udp_len = (uint16_t)(8 + data_len);
+    if (udp_len < 8 || data_len > 65507) return -1;
+    int pkt_len = udp_len;
+
+    /* 栈上最多 1600 字节；大报文走 kmalloc（发送端 socket 限制 <=1472） */
+    uint8_t stack_pkt[1600];
+    uint8_t *packet = stack_pkt;
+    int allocated = 0;
+    if (pkt_len > (int)sizeof(stack_pkt)) {
+        packet = (uint8_t *)kmalloc((uint64_t)pkt_len);
+        if (!packet) return -1;
+        allocated = 1;
+    }
     udp_header_t *udp = (udp_header_t *)packet;
-    int udp_len = 8 + data_len;
-
-    if (udp_len > 1500) { vga_puts("[UDP] fail:too-long\n"); return -1; }
-
     udp->src_port = htons16(src_port);
     udp->dst_port = htons16(dst_port);
     udp->length = htons16(udp_len);
     udp->checksum = 0;
+    if (data_len > 0) udp_memcpy(packet + 8, data, data_len);
 
-    udp_memcpy(packet + 8, data, data_len);
-
-    /* 计算校验和 */
-    /* V0.57.0: 同上, 校验和字段必须按网络字节序写入, 否则对端直接丢包 */
-    /* V0.57.0: 伪头部的 IP 必须以"主机序"传入 —— udp_checksum 内部按
-     * (ip>>16)&0xFFFF / ip&0xFFFF 拆成两个 16 位字, 这里先 htonl32 过一遍
-     * 等于把两个字的字节再交换一次, 算出来的校验和是错的(实测相差 0x5FA 量级),
-     * 对端校验失败后整个数据报被静默丢弃。 */
-    udp->checksum = htons16(udp_checksum(eth64_get_ip(), dst_ip, packet, udp_len));
-
-    return ip64_send(dst_ip, 17, packet, udp_len);
+    uint32_t src_ip = eth64_get_ip();
+    if (src_ip != 0) {
+        udp->checksum = htons16(udp_checksum(src_ip, dst_ip, packet, pkt_len));
+    }
+    int r = ip64_send_ex(dst_ip, 17, packet, pkt_len, ttl ? ttl : 64);
+    if (allocated) kfree(packet);
+    return r;
 }
 
-/* 接收UDP数据 */
+int udp64_send(uint32_t dst_ip, uint16_t src_port, uint16_t dst_port,
+               const uint8_t *data, int data_len)
+{
+    return udp64_send_ex(dst_ip, src_port, dst_port, data, data_len, 64);
+}
+
 static int udp64_recv_inner(int sock, uint8_t *buffer, int max_len,
-                            uint32_t *src_ip, uint16_t *src_port)
+                            uint32_t *src_ip, uint16_t *src_port,
+                            uint32_t *dst_ip, uint16_t *dst_port, int peek)
 {
     if (!udp_initialized || sock < 0 || sock >= UDP_MAX_PORTS) return -1;
-    if (!udp_sockets[sock].used) return -1;
+    udp_socket_t *u = &udp_sockets[sock];
+    if (!u->used || !u->q) return -1;
+    if (u->count == 0) return 0;
 
-    if (udp_sockets[sock].length == 0) return 0;
-
-    int len = udp_sockets[sock].length;
+    udp_dgram_t *d = &u->q[u->head];
+    int len = d->length;
     if (len > max_len) len = max_len;
+    if (buffer && len > 0) udp_memcpy(buffer, d->data, len);
+    if (src_ip) *src_ip = d->src_ip;
+    if (src_port) *src_port = d->src_port;
+    if (dst_ip) *dst_ip = d->dst_ip;
+    if (dst_port) *dst_port = d->dst_port;
 
-    udp_memcpy(buffer, udp_sockets[sock].buffer, len);
-    if (src_ip) *src_ip = udp_sockets[sock].src_ip;
-    if (src_port) *src_port = udp_sockets[sock].src_port;
-
-    udp_sockets[sock].length = 0;
+    if (!peek) {
+        u->head = (u->head + 1) % UDP_DGRAMS;
+        u->count--;
+    }
     return len;
 }
 
-/* 处理收到的UDP包 */
-static void udp64_handle_inner(const uint8_t *packet, int length, uint32_t src_ip, uint32_t dst_ip)
-{
-    (void)dst_ip;
-    if (length < 8) return;
-
-    udp_header_t *udp = (udp_header_t *)packet;
-    uint16_t dst_port = htons16(udp->dst_port);
-    uint16_t src_port = htons16(udp->src_port);
-    int data_len = htons16(udp->length) - 8;
-
-    if (data_len < 0 || data_len > length - 8) return;
-
-    /* 查找匹配的socket */
-    for (int i = 0; i < UDP_MAX_PORTS; i++) {
-        if (udp_sockets[i].used && udp_sockets[i].port == dst_port) {
-            if (data_len > UDP_RX_BUF_SIZE) data_len = UDP_RX_BUF_SIZE;
-            udp_memcpy(udp_sockets[i].buffer, packet + 8, data_len);
-            udp_sockets[i].length = data_len;
-            udp_sockets[i].src_ip = src_ip;
-            udp_sockets[i].src_port = src_port;
-            return;
-        }
-    }
-}
-
-/* SB-13: 对外入口持表锁。recv 会清 length，与收包路径写缓冲互斥，
- * 否则读方可能读到被新包覆盖一半的缓冲（撕裂）。 */
 int udp64_recv(int sock, uint8_t *buffer, int max_len,
                uint32_t *src_ip, uint16_t *src_port)
 {
     uint64_t f = spinlock_lock_irqsave(&g_udp_lock);
-    int r = udp64_recv_inner(sock, buffer, max_len, src_ip, src_port);
+    int r = udp64_recv_inner(sock, buffer, max_len, src_ip, src_port, 0, 0, 0);
     spinlock_unlock_irqrestore(&g_udp_lock, f);
     return r;
 }
 
-/* BSD socket 桥接：查询是否有待读数据报（不消费）。 */
+int udp64_recv_ex(int sock, uint8_t *buffer, int max_len,
+                  uint32_t *src_ip, uint16_t *src_port,
+                  uint32_t *dst_ip, uint16_t *dst_port, int peek)
+{
+    uint64_t f = spinlock_lock_irqsave(&g_udp_lock);
+    int r = udp64_recv_inner(sock, buffer, max_len, src_ip, src_port,
+                             dst_ip, dst_port, peek);
+    spinlock_unlock_irqrestore(&g_udp_lock, f);
+    return r;
+}
+
 int udp64_pending(int sock)
 {
     if (!udp_initialized || sock < 0 || sock >= UDP_MAX_PORTS) return 0;
     uint64_t f = spinlock_lock_irqsave(&g_udp_lock);
-    int r = udp_sockets[sock].used && udp_sockets[sock].length > 0;
+    int r = udp_sockets[sock].used && udp_sockets[sock].count > 0;
     spinlock_unlock_irqrestore(&g_udp_lock, f);
     return r;
 }
 
-/* BSD socket 桥接：释放槽位（close 时调用）。 */
+int udp64_take_error(int sock)
+{
+    if (!udp_initialized || sock < 0 || sock >= UDP_MAX_PORTS) return 0;
+    uint64_t f = spinlock_lock_irqsave(&g_udp_lock);
+    int e = 0;
+    if (udp_sockets[sock].used) {
+        e = udp_sockets[sock].error;
+        udp_sockets[sock].error = 0;
+    }
+    spinlock_unlock_irqrestore(&g_udp_lock, f);
+    return e;
+}
+
 int udp64_unbind(int sock)
 {
     if (!udp_initialized || sock < 0 || sock >= UDP_MAX_PORTS) return -1;
     uint64_t f = spinlock_lock_irqsave(&g_udp_lock);
     int ok = 0;
+    udp_dgram_t *q = NULL;
     if (udp_sockets[sock].used) {
+        q = udp_sockets[sock].q;
+        udp_sockets[sock].q = NULL;
         udp_sockets[sock].used = 0;
-        udp_sockets[sock].length = 0;
+        udp_sockets[sock].count = 0;
         ok = 1;
     }
     spinlock_unlock_irqrestore(&g_udp_lock, f);
+    if (q) kfree(q);
     return ok ? 0 : -1;
 }
 
-void udp64_handle(const uint8_t *packet, int length, uint32_t src_ip, uint32_t dst_ip)
+static int udp64_handle_inner(const uint8_t *packet, int length, uint32_t src_ip, uint32_t dst_ip)
 {
-    spinlock_lock(&g_udp_lock);        /* 中断上下文：plain lock */
-    udp64_handle_inner(packet, length, src_ip, dst_ip);
+    if (length < 8) return 0;
+    udp_header_t *udp = (udp_header_t *)packet;
+    uint16_t dst_port = htons16(udp->dst_port);
+    uint16_t src_port = htons16(udp->src_port);
+    int udp_len = htons16(udp->length);
+    if (udp_len < 8 || udp_len > length) return 0;
+    if (udp->checksum != 0 && !udp_checksum_ok(src_ip, dst_ip, packet, udp_len))
+        return 0;
+    int data_len = udp_len - 8;
+    if (data_len > UDP_DGRAM_MAX) return 0;
+
+    int chosen = -1;
+    for (int i = 0; i < UDP_MAX_PORTS; i++) {
+        udp_socket_t *u = &udp_sockets[i];
+        if (!u->used || u->port != dst_port) continue;
+        if (u->bound_ip != 0 && u->bound_ip != dst_ip) continue;
+        if (u->peer_ip != 0 && (u->peer_ip != src_ip || u->peer_port != src_port)) continue;
+        /* 优先选择已 connect 的精确匹配槽 */
+        if (u->peer_ip != 0) { chosen = i; break; }
+        if (chosen < 0) chosen = i;
+    }
+    if (chosen < 0) return 0;
+
+    udp_socket_t *u = &udp_sockets[chosen];
+    if (u->count >= UDP_DGRAMS) return 1;   /* 队列满丢弃新包，不覆盖旧数据 */
+    udp_dgram_t *d = &u->q[u->tail];
+    d->length = data_len;
+    d->src_ip = src_ip;
+    d->src_port = src_port;
+    d->dst_ip = dst_ip;
+    d->dst_port = dst_port;
+    if (data_len > 0) udp_memcpy(d->data, packet + 8, data_len);
+    u->tail = (u->tail + 1) % UDP_DGRAMS;
+    u->count++;
+    return 1;
+}
+
+/* 处理收到的 UDP 包；返回 1 表示已有匹配端口，0 表示可回 ICMP 端口不可达。 */
+int udp64_handle(const uint8_t *packet, int length, uint32_t src_ip, uint32_t dst_ip)
+{
+    spinlock_lock(&g_udp_lock);
+    int r = udp64_handle_inner(packet, length, src_ip, dst_ip);
     spinlock_unlock(&g_udp_lock);
+    return r;
+}
+
+void udp64_icmp_error(uint32_t local_ip, uint32_t remote_ip,
+                      uint16_t local_port, uint16_t remote_port, uint8_t code)
+{
+    if (!udp_initialized) return;
+    int err = 111;   /* ECONNREFUSED */
+    if (code == 0) err = 101;      /* ENETUNREACH */
+    else if (code == 1) err = 113; /* EHOSTUNREACH */
+    uint64_t f = spinlock_lock_irqsave(&g_udp_lock);
+    for (int i = 0; i < UDP_MAX_PORTS; i++) {
+        udp_socket_t *u = &udp_sockets[i];
+        if (!u->used || u->port != local_port) continue;
+        if (u->bound_ip != 0 && local_ip != 0 && u->bound_ip != local_ip) continue;
+        if (u->peer_ip != 0 &&
+            (u->peer_ip != remote_ip || u->peer_port != remote_port)) continue;
+        u->error = err;
+    }
+    spinlock_unlock_irqrestore(&g_udp_lock, f);
 }

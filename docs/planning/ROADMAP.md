@@ -2,7 +2,7 @@
 title: 赫普OS 开发路线图（唯一优先级来源）
 status: active
 sys_version: 0.69.1
-updated: 2026-12-17
+updated: 2026-12-18
 owner: planning
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN.md
@@ -40,6 +40,15 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 - **B 体感**：桌面渲染余量（ratio 97%→≤70%）、磁盘多扇区 PIO、启动 `security`/`net` 慢路径；只在 A 卡住或等构建时插入，单项 ≤2 天。
 - **C 日常化**：音频、用户态 TLS、电源/硬件、30 天长跑；A 到 `M5-01` 前不启动。
 - 规则：A 优先；A 卡住 2 小时切 B；每项必须有 QEMU 证据；不绕过红线。
+
+### 2026-12-18 插入项收口：64 位网络协议栈
+
+用户把“补齐系统所需的网络协议”提为优先项，本轮主体已完成并归档证据 `docs/status/NET64_STACK_2026-12-18.md` / `docs/status/evidence-net64-stack-2026-12-18/`：
+
+- IPv4 全套 + IPv6 基本栈（ICMPv6/NDP/SLAAC/UDPv6/TCPv6）+ 双栈 socket64 + DHCPv4 + DNS(A) + HTTP/1.1(GET/POST/HEAD/302/chunked)，并保持既有 TLS1.2 HTTPS GET。
+- 真实 QEMU 验收：KUnit 48/48、socket64 loopback、IPv6 loopback、`ping6 ::1`、双 QEMU e1000 二层直连 UDPv6/TCPv6、RA(SLAAC 单播+all-nodes 组播)、HTTP/1.1 全套、DHCP+DNS+HTTP 天气 2041 字节。
+- 边界（未实现/未验收，不计完成）：DHCPv6、DAD、MLDv2、ICMPv6 Redirect、IPsec ESP、IPv6 大于 1600B 重组、DNS 除 A 外的记录类型（含 AAAA）与 TCP fallback、TLS1.3/ECDHE/ECDSA、HTTPS POST/HEAD、DHCPv4 续租/重绑/RELEASE 实测；`g_tcp_lock` 理论重入风险与 `ifconfig` 显示地址不一致待查。详见状态文档第 4 节。
+- **网络项收口，立即回 A 主线 `M5-00`。**
 
 ### 2026-12-17 当前执行队列（详见 `NEXT_ROUTE_2026-12-17.md`）
 
@@ -272,7 +281,7 @@ M2-07/M2-08 已完成，当前从“图形前置”转到“可靠性 + 32 位�
 | P3-7 | NVMe / virtio-gpu 驱动 | NVMe：`kernel/drivers/nvme.c`（32 位遗留）；virtio-gpu 无源码 | ❌ **不在 64 位 Makefile**：64 位树无 `nvme64.c`/virtio-gpu 驱动 |
 | P3-8 | Secure Boot 签名验证 | 引导器待建 | ❌ **源码不存在** |
 | P3-9 | IPC 原语（信号量/共享内存/消息队列/互斥锁） | `kernel/ipc/ipc_sem.c`/`ipc_mutex.c`/`ipc_fifo.c`（32 位遗留） | ❌ **64 位未实现**：64 位 syscall 表无 shmget/semget/msgget；V0.54 阶段不走微内核路线 |
-| P3-10 | IPv6 网络栈 | 待建 | ❌ **源码不存在** |
+| P3-10 | IPv6 网络栈 | `net64_ipv6.c` / `net64_udp6.c` / `net64_tcp.c` / `socket64.c` | ✅ **基本栈（2026-12-18）**：0x86DD、ICMPv6/NDP(NS/NA/RS/RA/Echo)、SLAAC、UDPv6、TCPv6、双栈 socket；双 QEMU e1000 与 RA 注入实测 PASS；DHCPv6/DAD/MLDv2/Redirect/完整分片为明确边界，见 `docs/status/NET64_STACK_2026-12-18.md` |
 | P3-11 | 蓝牙输入栈（原 P0-5；USB BT 适配器 HCI/L2CAP/HID-over-GATT） | `kernel/arch/x86_64/usb64_bt.c`（待建） | ❌ **未开始（2026-12-13 从 P0-5 降为 P3 远期）**：2.4G HID 已支持；蓝牙鼠标/键盘需要 HCI/L2CAP/HID-over-GATT，当前 0.69.x 发布门禁不包含。需要 USB BT 适配器、fuzz 与签名校验，等硬件/需求明确后再排期 |
 
 ---
@@ -312,9 +321,10 @@ M2-07/M2-08 已完成，当前从“图形前置”转到“可靠性 + 32 位�
 | ARP / IPv4 / ICMP / UDP / TCP | v0.13+ | `net64_*.c` |
 | DHCP 自动联网（桌面主循环 poll） | v0.13.65 | `net64_dhcp.c` |
 | DNS 解析 | v0.13.65 | `net64_dns.c` |
-| HTTP/1.0 明文客户端 | v0.13+ | `net64_http.c` |
-| TCP 重传定时器接线 | v0.54.6 | `net64_tcp.c` |
-| Socket API（BSD 兼容）代码 + TCP 重传恢复 | v0.54.6 | `socket64.c`；64 位 syscall 组已接（SYS-01）；本机 loopback 已验收，e1000/TCP 网卡路径未接 |
+| HTTP/1.1 客户端（GET/POST/HEAD/302/chunked） | 2026-12-18 | `net64_http.c`；证据 `evidence-net64-stack-2026-12-18/` |
+| IPv6 / ICMPv6 / NDP / SLAAC / UDPv6 / TCPv6 | 2026-12-18 | `net64_ipv6.c` / `net64_udp6.c` / `net64_tcp.c`；双 QEMU e1000 线路 UDPv6/TCPv6 + RA SLAAC 实测 PASS；边界见 `NET64_STACK_2026-12-18.md` |
+| TCP 重传定时器接线 | v0.54.6 | `net64_tcp.c`，v4/v6 共享表，由 PIT 统一驱动 |
+| Socket API（BSD 兼容） | 2026-12-18 | `socket64.c`；64 位 syscall 接 AF_INET/AF_INET6 UDP/TCP，loopback 与双机 e1000 线路均实测 PASS；边界见状态文档 |
 
 ### 输入 / USB
 | 里程碑 | 版本 | 源码落点 |
@@ -344,7 +354,7 @@ M2-07/M2-08 已完成，当前从“图形前置”转到“可靠性 + 32 位�
 | fork / execve / exit / waitpid / wait4 | ⚠️ | `syscall64_full.c`：fork/waitpid/wait4 已接；execve 为 **spawn 语义**（新进程，不保持 PID/fd）；SMP2 同核 wait4 已收口（BSP 直切 + AP 迁移/轮询） |
 | mmap / munmap / mprotect / stat / readdir / select / creat / dup / fcntl / readv | ✅ | `syscall64_full.c` + `epoll64.c`；select 复用 pselect 核心，creat/ioctl 接 VFS/终端，探针 `user/apps/{dup,select}_test.c` |
 | pipe / ioctl / kill / sigaction | ✅ | `syscall64_full.c`：ioctl 支持 TIOCGWINSZ/FIONREAD，其余 ENOSYS |
-| socketpair / socket / connect / accept / bind / listen / sendto / recvfrom | ✅ 本机 loopback 已验收 | `socket64.c` 已接 64 位 syscall；`socket_test64` UP/SMP2 `SYS-01: PASS`（`docs/status/evidence-sys01-socket64-2026-12-02/`）；仅 32 槽 loopback，不是 e1000/TCP 栈；`shutdown/setsockopt/getsockopt` 仅接线未独立验收 |
+| socketpair / socket / connect / accept / bind / listen / sendto / recvfrom | ✅ loopback + e1000 线路已验收 | `socket64.c` 接 64 位 syscall（AF_INET/AF_INET6，UDP/TCP）；`socket_test64` `SYS-01: PASS`，`net6_test64` UDPv6/TCPv6 loopback PASS，双 QEMU e1000 UDPv6/TCPv6 线路 PASS（`docs/status/evidence-net64-stack-2026-12-18/`）；`shutdown/setsockopt/getsockopt` 未独立验收 |
 | futex / clock_gettime / clock_nanosleep / epoll/eventfd2/pselect6 v1 LT 真实现 | ✅ | `epoll64.c`、`syscall64_full.c`；探针 `epolltest.c`、`time_test.c`；time 为 Unix epoch，nanosleep 真睡 |
 | Linux 兼容翻译表（350 项，按进程 env_type 判定） | v0.33.0 | `syscall64_full.c linux_map[350]` |
 | PIE/ET_DYN 装载 + glibc static-PIE 端到端 | v0.33.0 | `elf64.c` + `syscall64_full.c` |

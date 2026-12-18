@@ -68,6 +68,8 @@ C_SOURCES = \
     $(ARCH_DIR)/net64_icmp.c \
     $(ARCH_DIR)/net64_udp.c \
     $(ARCH_DIR)/net64_tcp.c \
+    $(ARCH_DIR)/net64_ipv6.c \
+    $(ARCH_DIR)/net64_udp6.c \
     $(ARCH_DIR)/net64_dhcp.c \
     $(ARCH_DIR)/net64_dns.c \
     $(ARCH_DIR)/net64_http.c \

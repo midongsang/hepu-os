@@ -3816,6 +3816,20 @@ static void shell_cmd_tls12(int argc, char **argv)
 
 /* HTTPS GET —— 用法: https <url>
  * 走 net64_http 的 https:// 路由（内部接 tls12_client_run），打印状态码/正文。 */
+static void shell_net_wait_dhcp(void)
+{
+    extern int dhcp64_is_bound(void);
+    extern int dhcp64_poll(void);
+    extern void net64_poll(void);
+    extern uint64_t pit64_get_ms(void);
+    uint64_t t0 = pit64_get_ms();
+    while (!dhcp64_is_bound() && pit64_get_ms() - t0 < 8000ULL) {
+        net64_poll();
+        dhcp64_poll();
+        for (volatile int d = 0; d < 20000; d++);
+    }
+}
+
 static void shell_cmd_https(int argc, char **argv)
 {
     extern int http64_get_timeout(const char *url, uint8_t *response,
@@ -3827,7 +3841,7 @@ static void shell_cmd_https(int argc, char **argv)
         vga_puts("usage: https <https://host[:port]/path>\n");
         return;
     }
-
+    shell_net_wait_dhcp();
     uint8_t resp[2048];
     int len = http64_get_timeout(argv[1], resp, sizeof(resp) - 1, 15);
     if (len <= 0) {
@@ -3845,6 +3859,87 @@ static void shell_cmd_https(int argc, char **argv)
         vga_puts((const char *)body);
         if (body[blen - 1] != '\n') vga_puts("\n");
     }
+}
+
+static void shell_cmd_httppost(int argc, char **argv)
+{
+    extern int http64_post(const char *url, const char *content_type,
+                           const uint8_t *body, int body_len,
+                           uint8_t *response, int max_response);
+    extern int http64_get_status(const uint8_t *response);
+    extern int http64_get_body(const uint8_t *response, int response_len,
+                               uint8_t *body, int max_body);
+    if (argc < 3) {
+        vga_puts("usage: httppost <http://host[:port]/path> <body>\n");
+        return;
+    }
+    shell_net_wait_dhcp();
+    uint8_t resp[2048];
+    const char *body = argv[2];
+    int blen = 0; while (body[blen] && blen < 900) blen++;
+    int len = http64_post(argv[1], "text/plain", (const uint8_t *)body, blen,
+                          resp, sizeof(resp) - 1);
+    if (len <= 0) { vga_puts("httppost: failed\n"); return; }
+    int status = http64_get_status(resp);
+    vga_printf("httppost: HTTP %d, %d bytes\n", status, len);
+    if (status != 200) return;
+    uint8_t out[1024];
+    int n = http64_get_body(resp, len, out, sizeof(out) - 1);
+    if (n > 0) { out[n] = 0; vga_puts((const char *)out); if (out[n - 1] != '\n') vga_puts("\n"); }
+}
+
+static void shell_cmd_httphead(int argc, char **argv)
+{
+    extern int http64_head(const char *url, uint8_t *response,
+                           int max_response, int timeout_s);
+    extern int http64_get_status(const uint8_t *response);
+    if (argc < 2) {
+        vga_puts("usage: httphead <http://host[:port]/path>\n");
+        return;
+    }
+    shell_net_wait_dhcp();
+    uint8_t resp[2048];
+    int len = http64_head(argv[1], resp, sizeof(resp) - 1, 15);
+    if (len <= 0) { vga_puts("httphead: failed\n"); return; }
+    int status = http64_get_status(resp);
+    vga_printf("httphead: HTTP %d, %d bytes\n", status, len);
+}
+
+static void shell_cmd_ipv6(int argc, char **argv)
+{
+    extern void ipv6_get_stats(uint8_t out_ll[16], uint8_t out_global[16], int *has_global,
+                               uint8_t out_router[16], int *has_router);
+    extern void ipv6_format_addr(const uint8_t *a, char *out);
+    uint8_t ll[16], gl[16], rt[16]; int hg = 0, hr = 0;
+    ipv6_get_stats(ll, gl, &hg, rt, &hr);
+    char b[64];
+    ipv6_format_addr(ll, b);
+    vga_puts("ipv6 link-local: "); vga_puts(b); vga_puts("/64\n");
+    if (hg) {
+        ipv6_format_addr(gl, b);
+        vga_puts("ipv6 global:     "); vga_puts(b); vga_puts("/64\n");
+    } else vga_puts("ipv6 global:     (none / waiting RA)\n");
+    if (hr) {
+        ipv6_format_addr(rt, b);
+        vga_puts("ipv6 router:     "); vga_puts(b); vga_puts("\n");
+    } else vga_puts("ipv6 router:     (none)\n");
+    (void)argc; (void)argv;
+}
+
+static void shell_cmd_ping6(int argc, char **argv)
+{
+    extern int ipv6_parse_addr(const char *str, uint8_t out[16]);
+    extern int icmp6_ping_wait(const uint8_t *dst, uint16_t id, uint16_t seq, int timeout_ms);
+    extern void ipv6_format_addr(const uint8_t *a, char *out);
+    if (argc < 2) { vga_puts("usage: ping6 <ipv6-addr>\n"); return; }
+    uint8_t dst[16];
+    if (ipv6_parse_addr(argv[1], dst) != 0) { vga_puts("ping6: bad address\n"); return; }
+    char b[64]; ipv6_format_addr(dst, b);
+    vga_puts("ping6 "); vga_puts(b); vga_puts(" ...\n");
+    int r = icmp6_ping_wait(dst, 0x4845, 1, 3000);
+    if (r == 0) vga_puts("ping6: reply received\n");
+    else if (r == -2) vga_puts("ping6: timeout\n");
+    else vga_puts("ping6: send failed\n");
 }
 
 static void shell_cmd_sysprof(int argc, char **argv)
@@ -3885,7 +3980,11 @@ static shell_command_t shell_commands[] = {
 
 
     {"tls12", shell_cmd_tls12},
+    {"ipv6", shell_cmd_ipv6},
+    {"ping6", shell_cmd_ping6},
     {"https", shell_cmd_https},
+    {"httppost", shell_cmd_httppost},
+    {"httphead", shell_cmd_httphead},
     {"sysprof", shell_cmd_sysprof},
     {"help", shell_cmd_help},
     {"hepu", shell_cmd_hepu},

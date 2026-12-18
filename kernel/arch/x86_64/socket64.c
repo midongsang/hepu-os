@@ -22,25 +22,63 @@ extern void *memset(void *dst, int c, size_t n);
 /* 真实网卡协议栈（net64）桥接入口。AF_INET 客户端 socket 走这里；
  * AF_UNIX 与本地监听端口仍走本文件的 loopback 实现。 */
 extern int tcp64_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port);
+extern int tcp64_listen(uint16_t port);
+extern int tcp64_accept(int listen_sock);
+extern int tcp64_listener_pending(int listen_sock);
+extern int tcp64_get_peer(int sock, uint32_t *ip, uint16_t *port, uint16_t *lport);
 extern int tcp64_send(int sock, const uint8_t *data, int length);
 extern int tcp64_recv(int sock, uint8_t *buffer, int max_len);
+extern int tcp64_recv_ex(int sock, uint8_t *buffer, int max_len, int flags);
 extern int tcp64_release(int sock);
+extern int tcp64_close(int sock);
+extern int tcp64_shutdown(int sock, int how);
 extern int tcp64_get_state(int sock);
 extern int tcp64_pending(int sock);
+extern int tcp64_can_send(int sock);
+extern int tcp64_take_error(int sock);
 extern int udp64_bind(uint16_t port);
+extern int udp64_bind_ex(uint16_t port, uint32_t bound_ip, int reuse);
+extern int udp64_get_port(int sock);
+extern int udp64_set_peer(int sock, uint32_t peer_ip, uint16_t peer_port);
 extern int udp64_unbind(int sock);
+extern int udp64_send_ex(uint32_t dst_ip, uint16_t src_port, uint16_t dst_port,
+                         const uint8_t *data, int data_len, uint8_t ttl);
 extern int udp64_send(uint32_t dst_ip, uint16_t src_port, uint16_t dst_port,
                       const uint8_t *data, int data_len);
 extern int udp64_recv(int sock, uint8_t *buffer, int max_len,
                       uint32_t *src_ip, uint16_t *src_port);
+extern int udp64_recv_ex(int sock, uint8_t *buffer, int max_len,
+                         uint32_t *src_ip, uint16_t *src_port,
+                         uint32_t *dst_ip, uint16_t *dst_port, int peek);
 extern int udp64_pending(int sock);
+extern int udp64_take_error(int sock);
 extern void net64_poll(void);
 extern uint32_t eth64_get_ip(void);
+extern int udp6_bind(uint16_t port, int reuse);
+extern int udp6_unbind(int sock);
+extern int udp6_get_port(int sock);
+extern int udp6_set_peer(int sock, const uint8_t peer[16], uint16_t port);
+extern int udp6_set_bound_ip(int sock, const uint8_t ip[16]);
+extern int udp6_sendto_sock(int sock, const uint8_t dst[16], uint16_t dst_port,
+                            const uint8_t *data, int len);
+extern int udp6_recvfrom(int sock, uint8_t *buf, int max_len,
+                         uint8_t src_out[16], uint16_t *sport_out,
+                         uint8_t dst_out[16], uint16_t *dport_out, int peek);
+extern int udp6_pending(int sock);
+extern int udp6_take_error(int sock);
+extern int tcp6_connect(const uint8_t remote[16], uint16_t remote_port, uint16_t local_port);
+extern int tcp6_listen(uint16_t port);
+extern int tcp6_get_peer(int sock, uint8_t ip[16], uint16_t *port, uint16_t *lport);
+extern int tcp6_get_local(int sock, uint8_t ip[16], uint16_t *lport);
+extern int ipv6_addr_is_any(const uint8_t *a);
+extern int ipv6_addr_is_loopback(const uint8_t *a);
+extern int ipv6_addr_is_multicast(const uint8_t *a);
 extern uint64_t pit64_get_ms(void);
 
-#define SOCK64_MAX       32
+#define SOCK64_MAX       64
 #define SOCK64_BUF_SIZE  524288
 #define AF_INET_        2
+#define AF_INET6_       10
 #define AF_UNIX_        1
 #define SOCK_STREAM_    1
 #define SOCK_DGRAM_     2
@@ -69,6 +107,9 @@ typedef struct socket64 {
     uint32_t local_ip;
     uint16_t remote_port;
     uint32_t remote_ip;
+    int is_v6;
+    uint8_t local_ip6[16];
+    uint8_t remote_ip6[16];
     uint8_t *rx;
     uint32_t rx_len;
     uint32_t rx_pos;
@@ -80,8 +121,19 @@ typedef struct socket64 {
     int rx_closed;
     int tx_closed;
     int nonblock;
-    int net_kind;           /* 0=loopback 1=TCP(net64) 2=UDP(net64) */
+    int net_kind;           /* 0=loopback 1=TCP(net64) 2=UDP(net64) 3=TCP listener */
     int net_slot;           /* tcp64 连接下标 / udp64 槽位 */
+    /* 套接字选项（常用子集） */
+    int reuseaddr;
+    int broadcast;
+    int keepalive;
+    int nodelay;
+    int rcvtimeo_ms;
+    int sndtimeo_ms;
+    int linger_onoff;
+    int linger_sec;
+    int sndbuf;
+    int rcvbuf;
 } socket64_t;
 
 static socket64_t g_socks[SOCK64_MAX];
@@ -148,8 +200,12 @@ static socket64_t *alloc_sock(int domain, int type, int protocol)
 static void free_sock(socket64_t *s)
 {
     if (!s) return;
-    if (s->net_kind == 1 && s->net_slot >= 0) tcp64_release(s->net_slot);
-    else if (s->net_kind == 2 && s->net_slot >= 0) udp64_unbind(s->net_slot);
+    if ((s->net_kind == 1 || s->net_kind == 3) && s->net_slot >= 0)
+        tcp64_close(s->net_slot);       /* 正常关闭：发 FIN，由协议栈进入 FIN_WAIT/TIME_WAIT */
+    else if (s->net_kind == 2 && s->net_slot >= 0) {
+        if (s->is_v6) udp6_unbind(s->net_slot);
+        else udp64_unbind(s->net_slot);
+    }
     if (s->peer && s->peer->peer == s) {
         s->peer->peer = NULL;
         /* 对端关闭：让还活着的一端看到 EOF/HUP，而不是在 poll 里永久睡死。 */
@@ -199,6 +255,34 @@ static int write_addr(void *uaddr, int *uaddrlen, uint16_t port, uint32_t ip)
     return 0;
 }
 
+static int read_addr6(const void *uaddr, int addrlen, uint16_t *port, uint8_t ip6[16])
+{
+    uint8_t a[28];
+    if (!uaddr || addrlen < 24 || !ip6) return SOCK64_EINVAL;
+    int n = addrlen > 28 ? 28 : addrlen;
+    memset(a, 0, sizeof(a));
+    if (copy_from_user(a, uaddr, (size_t)n) != 0) return SOCK64_EFAULT;
+    if (a[0] != AF_INET6_ || a[1] != 0) return SOCK64_EINVAL;
+    *port = (uint16_t)(((uint16_t)a[2] << 8) | a[3]);
+    memcpy(ip6, a + 8, 16);
+    return 0;
+}
+
+static int write_addr6(void *uaddr, int *uaddrlen, uint16_t port, const uint8_t ip6[16])
+{
+    uint8_t a[28];
+    int len = 28;
+    if (!uaddr || !uaddrlen) return SOCK64_EINVAL;
+    memset(a, 0, sizeof(a));
+    a[0] = AF_INET6_; a[1] = 0;
+    a[2] = (uint8_t)(port >> 8);
+    a[3] = (uint8_t)port;
+    if (ip6) memcpy(a + 8, ip6, 16);
+    if (copy_to_user(uaddr, a, sizeof(a)) != 0) return SOCK64_EFAULT;
+    if (copy_to_user(uaddrlen, &len, sizeof(int)) != 0) return SOCK64_EFAULT;
+    return 0;
+}
+
 /* ---------------- net64 真实协议栈桥接辅助 ---------------- */
 
 static void sock64_wait_sched(void)
@@ -222,19 +306,21 @@ static int sock64_udp_ensure_bound(socket64_t *s)
 {
     if (s->net_kind == 2 && s->net_slot >= 0) return 0;
     uint16_t fixed = s->local_port;
-    for (int attempt = 0; attempt < 128; attempt++) {
-        uint16_t p = (attempt == 0 && fixed != 0) ? fixed : alloc_port();
-        int slot = udp64_bind(p);
-        if (slot >= 0) {
-            s->local_port = p;
-            s->local_ip = eth64_get_ip();
-            s->net_slot = slot;
-            s->net_kind = 2;
-            return 0;
-        }
-        if (attempt == 0 && fixed != 0) return SOCK64_EADDRINUSE;
+    uint32_t bind_ip = s->local_ip;
+    int slot = udp64_bind_ex(fixed, bind_ip, s->reuseaddr);
+    if (slot < 0 && fixed != 0 && s->reuseaddr) {
+        /* 有些游戏服务端重复 bind 同一端口：带 reuse 重试 */
+        slot = udp64_bind_ex(fixed, 0, 1);
     }
-    return SOCK64_EAGAIN;
+    if (slot < 0) return (fixed != 0) ? SOCK64_EADDRINUSE : SOCK64_EAGAIN;
+    int p = udp64_get_port(slot);
+    if (p < 0) { udp64_unbind(slot); return SOCK64_EAGAIN; }
+    s->local_port = (uint16_t)p;
+    s->net_slot = slot;
+    s->net_kind = 2;
+    if (s->state == 4 && s->remote_ip != 0)
+        udp64_set_peer(slot, s->remote_ip, s->remote_port);
+    return 0;
 }
 
 static int sock64_udp_send_to(socket64_t *s, const void *ubuf, int len,
@@ -248,8 +334,8 @@ static int sock64_udp_send_to(socket64_t *s, const void *ubuf, int len,
     if (rc != 0) return rc;
     uint8_t kb[1472];
     if (copy_from_user(kb, ubuf, (size_t)len) != 0) return SOCK64_EFAULT;
-    int r = udp64_send(dst_ip, s->local_port, dst_port, kb, len);
-    if (r < 0) return -5;                    /* EIO */
+    int r = udp64_send_ex(dst_ip, s->local_port, dst_port, kb, len, 64);
+    if (r < 0) return SOCK64_ENETUNREACH;
     return len;
 }
 
@@ -262,10 +348,16 @@ static int sock64_udp_recv_from(socket64_t *s, void *ubuf, int len, int flags,
     if (len > 1500) len = 1500;
     uint8_t kb[1500];
     uint64_t start = pit64_get_ms();
+    int wait_ms = s->rcvtimeo_ms > 0 ? s->rcvtimeo_ms : 10000;
+    int peek = (flags & 0x02) != 0;   /* MSG_PEEK */
     for (;;) {
         sock64_net_pump();
+        int ue = udp64_take_error(s->net_slot);
+        if (ue) return -ue;
         uint32_t sip = 0; uint16_t sport = 0;
-        int r = udp64_recv(s->net_slot, kb, len, &sip, &sport);
+        uint32_t dip = 0; uint16_t dport = 0;
+        int r = udp64_recv_ex(s->net_slot, kb, len, &sip, &sport,
+                              &dip, &dport, peek);
         if (r > 0) {
             if (copy_to_user(ubuf, kb, (size_t)r) != 0) return SOCK64_EFAULT;
             if (src && srclen) {
@@ -279,7 +371,115 @@ static int sock64_udp_recv_from(socket64_t *s, void *ubuf, int len, int flags,
         if (r < 0) return SOCK64_EAGAIN;
         int should_block = force_block || (!s->nonblock && !(flags & 0x40));
         if (!should_block) return SOCK64_EAGAIN;
-        if ((uint64_t)(pit64_get_ms() - start) > 10000u) return SOCK64_EAGAIN;
+        if ((uint64_t)(pit64_get_ms() - start) > (uint64_t)wait_ms) return SOCK64_EAGAIN;
+        sock64_wait_sched();
+    }
+}
+
+static int sock64_udp6_ensure_bound(socket64_t *s)
+{
+    if (s->net_kind == 2 && s->net_slot >= 0) return 0;
+    uint16_t fixed = s->local_port;
+    int slot = udp6_bind(fixed, s->reuseaddr);
+    if (slot < 0) return fixed ? SOCK64_EADDRINUSE : SOCK64_EAGAIN;
+    int p = udp6_get_port(slot);
+    if (p < 0) { udp6_unbind(slot); return SOCK64_EAGAIN; }
+    s->local_port = (uint16_t)p;
+    s->net_slot = slot;
+    s->net_kind = 2;
+    if (!ipv6_addr_is_any(s->local_ip6)) udp6_set_bound_ip(slot, s->local_ip6);
+    if (s->state == 4) udp6_set_peer(slot, s->remote_ip6, s->remote_port);
+    return 0;
+}
+
+static int sock64_udp6_send_to(socket64_t *s, const void *ubuf, int len,
+                               const uint8_t dst_ip6[16], uint16_t dst_port)
+{
+    if (len < 0) return SOCK64_EINVAL;
+    if (len == 0) return 0;
+    if (len > 1452) return SOCK64_EMSGSIZE;
+    if (ipv6_addr_is_any(dst_ip6) || dst_port == 0) return SOCK64_EDESTADDRREQ;
+    int rc = sock64_udp6_ensure_bound(s);
+    if (rc != 0) return rc;
+    uint8_t kb[1452];
+    if (copy_from_user(kb, ubuf, (size_t)len) != 0) return SOCK64_EFAULT;
+    int r = udp6_sendto_sock(s->net_slot, dst_ip6, dst_port, kb, len);
+    if (r < 0) return r;
+    return len;
+}
+
+static int sock64_udp6_recv_from(socket64_t *s, void *ubuf, int len, int flags,
+                                 int force_block, void *src, int *srclen)
+{
+    if (len <= 0) return 0;
+    int rc = sock64_udp6_ensure_bound(s);
+    if (rc != 0) return rc;
+    if (len > 1460) len = 1460;
+    uint8_t kb[1460];
+    uint64_t start = pit64_get_ms();
+    int wait_ms = s->rcvtimeo_ms > 0 ? s->rcvtimeo_ms : 10000;
+    int peek = (flags & 0x02) != 0;
+    for (;;) {
+        sock64_net_pump();
+        int ue = udp6_take_error(s->net_slot);
+        if (ue) return -ue;
+        uint8_t sip[16] = {0}, dip[16] = {0};
+        uint16_t sport = 0, dport = 0;
+        int r = udp6_recvfrom(s->net_slot, kb, len, sip, &sport, dip, &dport, peek);
+        if (r > 0) {
+            if (copy_to_user(ubuf, kb, (size_t)r) != 0) return SOCK64_EFAULT;
+            if (src && srclen) {
+                if (ipv6_addr_is_any(sip)) memcpy(sip, s->remote_ip6, 16);
+                if (!sport) sport = s->remote_port;
+                int wrc = write_addr6(src, srclen, sport, sip);
+                if (wrc != 0) return wrc;
+            }
+            return r;
+        }
+        if (r < 0) return SOCK64_EAGAIN;
+        int should_block = force_block || (!s->nonblock && !(flags & 0x40));
+        if (!should_block) return SOCK64_EAGAIN;
+        if ((uint64_t)(pit64_get_ms() - start) > (uint64_t)wait_ms) return SOCK64_EAGAIN;
+        sock64_wait_sched();
+    }
+}
+
+static int sock64_tcp6_connect_real(socket64_t *s, const uint8_t ip6[16], uint16_t port)
+{
+    uint16_t lport = s->local_port ? s->local_port : alloc_port();
+    int slot = tcp6_connect(ip6, port, lport);
+    if (slot < 0) return slot == -101 ? SOCK64_ENETUNREACH : SOCK64_EAGAIN;
+    s->is_v6 = 1;
+    s->net_kind = 1;
+    s->net_slot = slot;
+    s->local_port = lport;
+    s->remote_port = port;
+    memcpy(s->remote_ip6, ip6, 16);
+
+    uint64_t start = pit64_get_ms();
+    __asm__ volatile("sti" ::: "memory");
+    for (;;) {
+        sock64_net_pump();
+        int st = tcp64_get_state(slot);
+        if (st == 4) {
+            s->state = 4;
+            uint8_t lip[16]; uint16_t lp = lport;
+            if (tcp6_get_local(slot, lip, &lp) == 0) memcpy(s->local_ip6, lip, 16);
+            return 0;
+        }
+        if (st == 0 || st < 0) {
+            int err = tcp64_take_error(slot);
+            tcp64_release(slot);
+            s->net_kind = 0; s->net_slot = -1;
+            if (err == 101 || err == 113) return SOCK64_ENETUNREACH;
+            if (err == 110) return SOCK64_ETIMEDOUT;
+            return SOCK64_ECONNREFUSED;
+        }
+        if ((uint64_t)(pit64_get_ms() - start) > 10000u) {
+            tcp64_release(slot);
+            s->net_kind = 0; s->net_slot = -1;
+            return SOCK64_ETIMEDOUT;
+        }
         sock64_wait_sched();
     }
 }
@@ -304,9 +504,13 @@ static int sock64_tcp_connect_real(socket64_t *s, uint32_t ip, uint16_t port)
         sock64_net_pump();
         int st = tcp64_get_state(slot);
         if (st == 4) { s->state = 4; return 0; }
-        if (st == 0) {
+        if (st == 0 || st < 0) {
+            int err = tcp64_take_error(slot);
             tcp64_release(slot);
             s->net_kind = 0; s->net_slot = -1;
+            if (err == 101) return SOCK64_ENETUNREACH;
+            if (err == 113) return SOCK64_ENETUNREACH;
+            if (err == 110) return SOCK64_ETIMEDOUT;
             return SOCK64_ECONNREFUSED;
         }
         if ((uint64_t)(pit64_get_ms() - start) > 10000u) {
@@ -320,15 +524,19 @@ static int sock64_tcp_connect_real(socket64_t *s, uint32_t ip, uint16_t port)
 
 /* 真实 TCP 发送：协议栈单包最多 1500 字节，这里按 1200 分片发送。
  * from_user=1 时接用户指针；0 时 buf 已是内核缓冲（sendmsg/writev 路径）。 */
-static int sock64_tcp_send_buf(socket64_t *s, const void *buf, int len, int from_user)
+static int sock64_tcp_send_buf(socket64_t *s, const void *buf, int len,
+                               int from_user, int flags)
 {
     if (len <= 0) return 0;
     uint8_t kb[1200];
     int sent = 0;
+    uint64_t start = pit64_get_ms();
+    int wait_ms = s->sndtimeo_ms > 0 ? s->sndtimeo_ms : 15000;
     while (sent < len) {
         int n = len - sent;
         if (n > 1200) n = 1200;
-        if (tcp64_get_state(s->net_slot) != 4) return sent > 0 ? sent : SOCK64_EPIPE;
+        int st = tcp64_get_state(s->net_slot);
+        if (st != 4 && st != 7) return sent > 0 ? sent : SOCK64_EPIPE;
         if (from_user) {
             if (copy_from_user(kb, (const uint8_t *)buf + sent, (size_t)n) != 0)
                 return SOCK64_EFAULT;
@@ -336,52 +544,74 @@ static int sock64_tcp_send_buf(socket64_t *s, const void *buf, int len, int from
             memcpy(kb, (const uint8_t *)buf + sent, (size_t)n);
         }
         int r = tcp64_send(s->net_slot, kb, n);
-        if (r <= 0) return sent > 0 ? sent : -5;
-        sent += n;
-        sock64_net_pump();
+        if (r > 0) { sent += r; sock64_net_pump(); continue; }
+        if (r == -11) {
+            /* 发送缓冲满（EAGAIN）：非阻塞直接返回，阻塞等待 ACK 腾空间 */
+            if (s->nonblock || (flags & 0x40)) return sent > 0 ? sent : SOCK64_EAGAIN;
+            if ((uint64_t)(pit64_get_ms() - start) > (uint64_t)wait_ms)
+                return sent > 0 ? sent : SOCK64_EAGAIN;
+            sock64_net_pump();
+            sock64_wait_sched();
+            continue;
+        }
+        if (r < 0) return sent > 0 ? sent : r;
+        return sent > 0 ? sent : -5;
     }
     return sent;
 }
 
-/* 真实 TCP 接收。先取 tcp64 接收环；为空时阻塞（或非阻塞返回 EAGAIN）
- * 并持续泵网卡。对端 FIN 且缓冲取尽后返回 0（EOF）。 */
+/* 真实 TCP 接收：支持 MSG_PEEK / MSG_DONTWAIT / MSG_WAITALL；
+ * 对端 FIN 且缓冲取尽后返回 0（EOF），RST/超时通过 errno 返回。 */
 static int sock64_tcp_recv_buf(socket64_t *s, void *ubuf, int len, int flags, int force_block)
 {
     if (len <= 0) return 0;
-    /* steamcmd 等程序传入 64KB 级接收缓冲；旧实现硬截成 4KB，导致每个
-     * 4KB 就返回用户态一轮（收包/窗口更新/应用循环开销放大 16 倍）。
-     * 内核栈只有 64KB，改用 kmalloc 临时缓冲，上限 64KB。 */
     if (len > 65536) len = 65536;
     uint8_t *kb = (uint8_t *)kmalloc((size_t)len);
     if (!kb) return SOCK64_EAGAIN;
     uint64_t start = pit64_get_ms();
+    int wait_ms = s->rcvtimeo_ms > 0 ? s->rcvtimeo_ms : 15000;
     int ret = SOCK64_EAGAIN;
+    int total = 0;
+    int waitall = (flags & 0x100) != 0 && (flags & 0x02) == 0;
+    int peek = (flags & 0x02) != 0;
     for (;;) {
         sock64_net_pump();
-        int r = tcp64_recv(s->net_slot, kb, len);
+        int r = tcp64_recv_ex(s->net_slot, kb + total, len - total, flags);
         if (r > 0) {
-            if (copy_to_user(ubuf, kb, (size_t)r) != 0) ret = SOCK64_EFAULT;
-            else ret = r;
+            total += r;
+            if (peek || !waitall || total >= len) { ret = total; break; }
+            /* MSG_WAITALL：还差一部分，继续等 */
+        } else if (r < 0) {
+            ret = total > 0 ? total : r;
             break;
-        }
-        if (r < 0) { ret = 0; break; }
-        int st = tcp64_get_state(s->net_slot);
-        if (st != 4 && st != 2) {
-            /* 状态机已离开 ESTABLISHED（对端 FIN/超时释放）；再查一次缓冲
-             * 防止 FIN 与最后一段数据同包到达时丢正文。 */
-            r = tcp64_recv(s->net_slot, kb, len);
-            if (r > 0) {
-                if (copy_to_user(ubuf, kb, (size_t)r) != 0) ret = SOCK64_EFAULT;
-                else ret = r;
-            } else ret = 0;
-            break;
+        } else {
+            int st = tcp64_get_state(s->net_slot);
+            if (total > 0) { ret = total; break; }
+            if (st != 4 && st != 2 && st != 7 && st != 5 && st != 6) {
+                int err = tcp64_take_error(s->net_slot);
+                ret = err ? -err : 0;   /* 0 = EOF */
+                break;
+            }
+            if (st == 7) {
+                /* CLOSE_WAIT 且接收缓冲已空 = EOF */
+                ret = 0;
+                break;
+            }
+            int should_block = force_block || (!s->nonblock && !(flags & 0x40));
+            if (!should_block) { ret = SOCK64_EAGAIN; break; }
+            if (!force_block && (uint64_t)(pit64_get_ms() - start) > (uint64_t)wait_ms) {
+                ret = SOCK64_EAGAIN; break;
+            }
+            sock64_wait_sched();
+            continue;
         }
         int should_block = force_block || (!s->nonblock && !(flags & 0x40));
-        if (!should_block) { ret = SOCK64_EAGAIN; break; }
-        if (!force_block && (uint64_t)(pit64_get_ms() - start) > 15000u) {
-            ret = SOCK64_EAGAIN; break;
-        }
+        if (!should_block) { ret = total; break; }
+        if ((uint64_t)(pit64_get_ms() - start) > (uint64_t)wait_ms) { ret = total; break; }
         sock64_wait_sched();
+    }
+    if (ret > 0) {
+        if (copy_to_user(ubuf, kb, (size_t)ret) != 0) ret = SOCK64_EFAULT;
     }
     kfree(kb);
     return ret;
@@ -389,7 +619,7 @@ static int sock64_tcp_recv_buf(socket64_t *s, void *ubuf, int len, int flags, in
 
 int socket64_socket(int domain, int type, int protocol)
 {
-    if (domain != AF_INET_ && domain != AF_UNIX_) return SOCK64_EINVAL;
+    if (domain != AF_INET_ && domain != AF_INET6_ && domain != AF_UNIX_) return SOCK64_EINVAL;
     /* Linux 允许把 SOCK_NONBLOCK/SOCK_CLOEXEC 或进 type（glibc 默认这么干，
      * Xorg 的 _XSERVTransSocketCreate 就是 socket(PF_LOCAL, SOCK_STREAM|SOCK_CLOEXEC)）。
      * 必须先剥掉这两位再判类型，否则直接 EINVAL → "Unable to open socket"。 */
@@ -407,6 +637,20 @@ int socket64_bind(int fd, const void *addr, int addrlen)
     socket64_t *s = find_sock(fd);
     if (!s) return SOCK64_EBADF;
     if (s->state != 1) return SOCK64_EINVAL;
+    if (s->domain == AF_INET6_) {
+        uint16_t port6 = 0; uint8_t ip6[16];
+        int rc6 = read_addr6(addr, addrlen, &port6, ip6);
+        if (rc6 != 0) return rc6;
+        s->is_v6 = 1;
+        s->local_port = port6 ? port6 : alloc_port();
+        memcpy(s->local_ip6, ip6, 16);
+        s->state = 2;
+        if (s->type == SOCK_DGRAM_) {
+            int brc = sock64_udp6_ensure_bound(s);
+            if (brc != 0) { s->state = 1; return brc; }
+        }
+        return 0;
+    }
     uint16_t port; uint32_t ip;
     int rc = read_addr(addr, addrlen, &port, &ip);
     { uint8_t fam = 0xFF; extern int copy_from_user(void*,const void*,unsigned long);
@@ -432,8 +676,24 @@ int socket64_listen(int fd, int backlog)
     if (!s) return SOCK64_EBADF;
     if (s->type != SOCK_STREAM_) return SOCK64_EINVAL;
     if (s->state != 1 && s->state != 2) return SOCK64_EINVAL;
+    if (s->local_port == 0) s->local_port = alloc_port();
     s->backlog = backlog > 0 ? backlog : 1;
     s->state = 3;
+    if (s->domain == AF_INET6_) {
+        int lo6 = ipv6_addr_is_loopback(s->local_ip6);
+        if (!lo6) {
+            int slot6 = tcp6_listen(s->local_port);
+            if (slot6 >= 0) { s->is_v6 = 1; s->net_kind = 3; s->net_slot = slot6; }
+        }
+        return 0;
+    }
+    /* AF_INET 且非纯 loopback 地址：同时挂到真实 net64 TCP 监听表 */
+    if (s->domain == AF_INET_ && s->local_ip != 0x7F000001u) {
+        if (eth64_get_ip() != 0 || s->local_ip == 0) {
+            int slot = tcp64_listen(s->local_port);
+            if (slot >= 0) { s->net_kind = 3; s->net_slot = slot; }
+        }
+    }
     return 0;
 }
 
@@ -442,32 +702,91 @@ int socket64_connect(int fd, const void *addr, int addrlen)
     socket64_t *s = find_sock(fd);
     if (!s) return SOCK64_EBADF;
     if (s->state != 1 && s->state != 2) return SOCK64_EINVAL;
+    if (s->domain == AF_INET6_) {
+        uint16_t port6 = 0; uint8_t ip6[16];
+        int rc6 = read_addr6(addr, addrlen, &port6, ip6);
+        if (rc6 != 0) return rc6;
+        if (port6 == 0) return SOCK64_EINVAL;
+        s->is_v6 = 1;
+        if (s->type == SOCK_DGRAM_) {
+            memcpy(s->remote_ip6, ip6, 16);
+            s->remote_port = port6;
+            int brc = sock64_udp6_ensure_bound(s);
+            if (brc != 0) return brc;
+            udp6_set_peer(s->net_slot, ip6, port6);
+            s->state = 4;
+            return 0;
+        }
+        int lo6 = ipv6_addr_is_loopback(ip6);
+        socket64_t *l6 = NULL;
+        if (lo6) {
+            for (int i = 0; i < SOCK64_MAX; i++) {
+                socket64_t *l = &g_socks[i];
+                if (!l->used || l->state != 3 || l->local_port != port6 ||
+                    l->domain != AF_INET6_) continue;
+                if (!ipv6_addr_is_any(l->local_ip6) && !ipv6_addr_is_loopback(l->local_ip6)) continue;
+                l6 = l; break;
+            }
+            if (!l6) return SOCK64_ECONNREFUSED;
+        } else {
+            return sock64_tcp6_connect_real(s, ip6, port6);
+        }
+        /* ::1 loopback：走本机内存队列 */
+        socket64_t *server6 = alloc_sock(AF_INET6_, s->type, s->protocol);
+        if (!server6) return SOCK64_EAGAIN;
+        server6->is_v6 = 1;
+        server6->state = 4;
+        server6->local_port = l6->local_port;
+        memcpy(server6->local_ip6, l6->local_ip6, 16);
+        if (ipv6_addr_is_any(server6->local_ip6)) {
+            uint8_t loop[16] = {0}; loop[15] = 1;
+            memcpy(server6->local_ip6, loop, 16);
+        }
+        server6->remote_port = alloc_port();
+        server6->peer = s;
+        server6->is_server_side = 1;
+        server6->listen_fd = l6->fd;
+        s->local_port = server6->remote_port;
+        s->remote_port = port6;
+        memcpy(s->remote_ip6, ip6, 16);
+        uint8_t loop[16] = {0}; loop[15] = 1;
+        memcpy(s->local_ip6, loop, 16);
+        s->peer = server6;
+        s->state = 4;
+        return 0;
+    }
     uint16_t port; uint32_t ip;
     int rc = read_addr(addr, addrlen, &port, &ip);
     if (rc != 0) return rc;
+    if (port == 0) return SOCK64_EINVAL;
 
     /* AF_INET SOCK_DGRAM：直接走 net64 UDP（glibc DNS 解析走这里）。 */
     if (s->domain == AF_INET_ && s->type == SOCK_DGRAM_) {
-        if (port == 0) return SOCK64_EINVAL;
         s->remote_ip = ip;
         s->remote_port = port;
         int brc = sock64_udp_ensure_bound(s);
         if (brc != 0) return brc;
+        udp64_set_peer(s->net_slot, ip, port);
         s->state = 4;
         return 0;
     }
 
+    /* 仅目标为 127/8 时才走本机 loopback 监听队列；外部地址走真实协议栈。 */
+    int target_loopback = (s->domain == AF_INET_) && ((ip >> 24) == 127u);
     socket64_t *listener = NULL;
-    for (int i = 0; i < SOCK64_MAX; i++) {
-        if (g_socks[i].used && g_socks[i].state == 3 &&
-            g_socks[i].local_port == port &&
-            g_socks[i].domain == s->domain) {
-            listener = &g_socks[i];
+    if (s->domain == AF_UNIX_ || target_loopback) {
+        for (int i = 0; i < SOCK64_MAX; i++) {
+            socket64_t *l = &g_socks[i];
+            if (!l->used || l->state != 3 || l->local_port != port ||
+                l->domain != s->domain) continue;
+            if (s->domain == AF_INET_ && l->local_ip != 0 &&
+                (l->local_ip >> 24) != 127u) continue;
+            listener = l;
             break;
         }
     }
     if (!listener) {
-        if (s->domain == AF_INET_)
+        if (s->domain == AF_INET_ && !target_loopback)
             return sock64_tcp_connect_real(s, ip, port);
         return SOCK64_ECONNREFUSED;
     }
@@ -499,28 +818,80 @@ int socket64_accept(int fd, void *addr, int *addrlen)
     if (!listener) return SOCK64_EBADF;
     if (listener->state != 3) return SOCK64_EINVAL;
 
-    for (int i = 0; i < SOCK64_MAX; i++) {
-        socket64_t *s = &g_socks[i];
-        if (!s->used || !s->is_server_side || s->accepted) continue;
-        if (s->listen_fd != listener->fd) continue;
-        s->accepted = 1;
-        if (addr && addrlen) {
-            int rc = write_addr(addr, addrlen, s->remote_port, s->remote_ip);
-            if (rc != 0) return rc;
+    uint64_t start = pit64_get_ms();
+    for (;;) {
+        if (!find_sock(fd)) return SOCK64_EBADF;
+        for (int i = 0; i < SOCK64_MAX; i++) {
+            socket64_t *s = &g_socks[i];
+            if (!s->used || !s->is_server_side || s->accepted) continue;
+            if (s->listen_fd != listener->fd) continue;
+            s->accepted = 1;
+            if (addr && addrlen) {
+                int rc;
+                if (s->is_v6) rc = write_addr6(addr, addrlen, s->remote_port, s->remote_ip6);
+                else rc = write_addr(addr, addrlen, s->remote_port, s->remote_ip);
+                if (rc != 0) return rc;
+            }
+            return s->fd;
         }
-        return s->fd;
+        if (listener->net_kind == 3 && listener->net_slot >= 0) {
+            sock64_net_pump();
+            int child = tcp64_accept(listener->net_slot);
+            if (child >= 0) {
+                socket64_t *ns = alloc_sock(listener->domain, SOCK_STREAM_, 6);
+                if (!ns) { tcp64_close(child); return SOCK64_EAGAIN; }
+                uint32_t rip = 0; uint16_t rport = 0, lport = listener->local_port;
+                uint8_t rip6[16] = {0}, lip6[16] = {0};
+                if (listener->is_v6) {
+                    tcp6_get_peer(child, rip6, &rport, &lport);
+                    tcp6_get_local(child, lip6, &lport);
+                } else {
+                    tcp64_get_peer(child, &rip, &rport, &lport);
+                }
+                ns->state = 4;
+                ns->net_kind = 1;
+                ns->net_slot = child;
+                ns->is_v6 = listener->is_v6;
+                ns->local_port = lport;
+                if (ns->is_v6) {
+                    memcpy(ns->local_ip6, lip6, 16);
+                    memcpy(ns->remote_ip6, rip6, 16);
+                } else {
+                    ns->local_ip = listener->local_ip ? listener->local_ip : eth64_get_ip();
+                    ns->remote_ip = rip;
+                }
+                ns->remote_port = rport;
+                ns->is_server_side = 1;
+                ns->listen_fd = listener->fd;
+                ns->accepted = 1;
+                if (addr && addrlen) {
+                    int wrc = ns->is_v6 ?
+                        write_addr6(addr, addrlen, rport, rip6) :
+                        write_addr(addr, addrlen, rport, rip);
+                    if (wrc != 0) { free_sock(ns); return wrc; }
+                }
+                return ns->fd;
+            } else if (child != -11) {
+                return SOCK64_EAGAIN;
+            }
+        }
+        if (listener->nonblock) return SOCK64_EAGAIN;
+        if ((uint64_t)(pit64_get_ms() - start) > 120000u) return SOCK64_EAGAIN;
+        sock64_wait_sched();
     }
-    return SOCK64_EAGAIN;
 }
 
 int socket64_send(int fd, const void *buf, int len, int flags)
 {
-    (void)flags;
     socket64_t *s = find_sock(fd);
     if (!s) return SOCK64_EBADF;
     if (len <= 0) return 0;
-    if (s->tx_closed) return SOCK64_EBADF;
-    if (s->net_kind == 1) return sock64_tcp_send_buf(s, buf, len, 1);
+    if (s->tx_closed) return SOCK64_EPIPE;
+    if (s->net_kind == 1) return sock64_tcp_send_buf(s, buf, len, 1, flags);
+    if (s->domain == AF_INET6_ && s->type == SOCK_DGRAM_) {
+        if (s->state != 4) return SOCK64_EDESTADDRREQ;
+        return sock64_udp6_send_to(s, buf, len, s->remote_ip6, s->remote_port);
+    }
     if (s->domain == AF_INET_ && s->type == SOCK_DGRAM_) {
         if (s->state != 4 || s->remote_ip == 0) return SOCK64_EDESTADDRREQ;
         return sock64_udp_send_to(s, buf, len, s->remote_ip, s->remote_port);
@@ -548,8 +919,17 @@ int socket64_send_kbuf(int fd, const void *buf, int len)
     socket64_t *s = find_sock(fd);
     if (!s) return SOCK64_EBADF;
     if (len <= 0) return 0;
-    if (s->tx_closed) return SOCK64_EBADF;
-    if (s->net_kind == 1) return sock64_tcp_send_buf(s, buf, len, 0);
+    if (s->tx_closed) return SOCK64_EPIPE;
+    if (s->net_kind == 1) return sock64_tcp_send_buf(s, buf, len, 0, 0);
+    if (s->domain == AF_INET6_ && s->type == SOCK_DGRAM_) {
+        if (s->state != 4) return SOCK64_EDESTADDRREQ;
+        if (len > 1452) return SOCK64_EMSGSIZE;
+        int rc6 = sock64_udp6_ensure_bound(s);
+        if (rc6 != 0) return rc6;
+        int r6 = udp6_sendto_sock(s->net_slot, s->remote_ip6, s->remote_port,
+                                  (const uint8_t *)buf, len);
+        return r6 < 0 ? r6 : len;
+    }
     if (s->domain == AF_INET_ && s->type == SOCK_DGRAM_) {
         if (s->state != 4 || s->remote_ip == 0) return SOCK64_EDESTADDRREQ;
         if (len > 1472) return SOCK64_EMSGSIZE;
@@ -581,6 +961,8 @@ static int socket64_recv_impl(int fd, void *buf, int len, int flags, int force_b
     if (len <= 0) return 0;
     if (s->net_kind == 1)
         return sock64_tcp_recv_buf(s, buf, len, flags, force_block);
+    if (s->domain == AF_INET6_ && s->type == SOCK_DGRAM_)
+        return sock64_udp6_recv_from(s, buf, len, flags, force_block, NULL, NULL);
     if (s->domain == AF_INET_ && s->type == SOCK_DGRAM_)
         return sock64_udp_recv_from(s, buf, len, flags, force_block, NULL, NULL);
     for (;;) {
@@ -627,6 +1009,18 @@ int socket64_sendto(int fd, const void *buf, int len, int flags,
 {
     socket64_t *s = find_sock(fd);
     if (!s) return SOCK64_EBADF;
+    if (s->domain == AF_INET6_ && s->type == SOCK_DGRAM_) {
+        uint8_t dip6[16] = {0}; uint16_t dport6 = 0;
+        if (dest && destlen > 0) {
+            int rc6 = read_addr6(dest, destlen, &dport6, dip6);
+            if (rc6 != 0) return rc6;
+        } else if (s->state == 4) {
+            memcpy(dip6, s->remote_ip6, 16); dport6 = s->remote_port;
+        } else {
+            return SOCK64_EDESTADDRREQ;
+        }
+        return sock64_udp6_send_to(s, buf, len, dip6, dport6);
+    }
     if (s->domain == AF_INET_ && s->type == SOCK_DGRAM_) {
         uint32_t dip = 0; uint16_t dport = 0;
         if (dest && destlen > 0) {
@@ -648,13 +1042,17 @@ int socket64_recvfrom(int fd, void *buf, int len, int flags,
 {
     socket64_t *rs = find_sock(fd);
     if (!rs) return SOCK64_EBADF;
+    if (rs->domain == AF_INET6_ && rs->type == SOCK_DGRAM_)
+        return sock64_udp6_recv_from(rs, buf, len, flags, 0, src, srclen);
     if (rs->domain == AF_INET_ && rs->type == SOCK_DGRAM_)
         return sock64_udp_recv_from(rs, buf, len, flags, 0, src, srclen);
     int rc = socket64_recv(fd, buf, len, flags);
     if (rc > 0 && src && srclen) {
         socket64_t *s = find_sock(fd);
         if (s && s->peer) {
-            int wrc = write_addr(src, srclen, s->peer->local_port, s->peer->local_ip);
+            int wrc = s->is_v6 ?
+                write_addr6(src, srclen, s->peer->local_port, s->peer->local_ip6) :
+                write_addr(src, srclen, s->peer->local_port, s->peer->local_ip);
             if (wrc != 0) return wrc;
         }
     }
@@ -666,6 +1064,12 @@ int socket64_getsockname(int fd, void *addr, int *addrlen)
     socket64_t *s = find_sock(fd);
     if (!s) return SOCK64_EBADF;
     if (!addr || !addrlen) return SOCK64_EINVAL;
+    if (s->is_v6 || s->domain == AF_INET6_) {
+        uint8_t lip6[16]; memcpy(lip6, s->local_ip6, 16);
+        uint16_t lp6 = s->local_port;
+        if (s->net_kind == 1 && s->net_slot >= 0) tcp6_get_local(s->net_slot, lip6, &lp6);
+        return write_addr6(addr, addrlen, lp6, lip6);
+    }
     uint32_t lip = s->local_ip;
     if (s->net_kind != 0 && lip == 0) lip = eth64_get_ip();
     return write_addr(addr, addrlen, s->local_port, lip);
@@ -675,6 +1079,19 @@ int socket64_getpeername(int fd, void *addr, int *addrlen)
 {
     socket64_t *s = find_sock(fd);
     if (!s) return SOCK64_EBADF;
+    if (s->is_v6 || s->domain == AF_INET6_) {
+        if (s->net_kind == 1 && s->net_slot >= 0 && s->state == 4) {
+            if (!addr || !addrlen) return SOCK64_EINVAL;
+            uint8_t rip6[16]; uint16_t rp = 0, dummy = 0;
+            memcpy(rip6, s->remote_ip6, 16);
+            tcp6_get_peer(s->net_slot, rip6, &rp, &dummy);
+            if (!rp) rp = s->remote_port;
+            return write_addr6(addr, addrlen, rp, rip6);
+        }
+        if (!s->peer) return SOCK64_ENOTCONN;
+        if (!addr || !addrlen) return SOCK64_EINVAL;
+        return write_addr6(addr, addrlen, s->peer->local_port, s->peer->local_ip6);
+    }
     if (s->net_kind != 0 && s->state == 4) {
         if (!addr || !addrlen) return SOCK64_EINVAL;
         return write_addr(addr, addrlen, s->remote_port, s->remote_ip);
@@ -719,28 +1136,155 @@ int socket64_shutdown(int fd, int how)
 {
     socket64_t *s = find_sock(fd);
     if (!s) return SOCK64_EBADF;
+    if (how < 0 || how > 2) return SOCK64_EINVAL;
     if (how == 0 || how == 2) s->rx_closed = 1;
     if (how == 1 || how == 2) s->tx_closed = 1;
+    if (s->net_kind == 1 && s->net_slot >= 0)
+        tcp64_shutdown(s->net_slot, how);
+    return 0;
+}
+
+static int sock64_get_int_opt(const void *optval, int optlen, int *out)
+{
+    if (!optval || optlen < (int)sizeof(int)) return SOCK64_EINVAL;
+    if (copy_from_user(out, optval, sizeof(int)) != 0) return SOCK64_EFAULT;
     return 0;
 }
 
 int socket64_setsockopt(int fd, int level, int optname, const void *optval, int optlen)
 {
-    (void)level; (void)optname; (void)optval; (void)optlen;
-    if (!find_sock(fd)) return SOCK64_EBADF;
+    socket64_t *s = find_sock(fd);
+    if (!s) return SOCK64_EBADF;
+    int v = 0;
+    if (level == 1 /* SOL_SOCKET */) {
+        switch (optname) {
+            case 2:  /* SO_REUSEADDR */
+            case 15: /* SO_REUSEPORT */
+                if (sock64_get_int_opt(optval, optlen, &v) != 0) return SOCK64_EINVAL;
+                s->reuseaddr = v ? 1 : 0;
+                return 0;
+            case 6:  /* SO_BROADCAST */
+                if (sock64_get_int_opt(optval, optlen, &v) != 0) return SOCK64_EINVAL;
+                s->broadcast = v ? 1 : 0;
+                return 0;
+            case 9:  /* SO_KEEPALIVE */
+                if (sock64_get_int_opt(optval, optlen, &v) != 0) return SOCK64_EINVAL;
+                s->keepalive = v ? 1 : 0;
+                return 0;
+            case 7:  /* SO_SNDBUF */
+                if (sock64_get_int_opt(optval, optlen, &v) != 0) return SOCK64_EINVAL;
+                s->sndbuf = v > 0 ? v : 32768;
+                return 0;
+            case 8:  /* SO_RCVBUF */
+                if (sock64_get_int_opt(optval, optlen, &v) != 0) return SOCK64_EINVAL;
+                s->rcvbuf = v > 0 ? v : 65536;
+                return 0;
+            case 20: /* SO_RCVTIMEO */
+            case 21: /* SO_SNDTIMEO */ {
+                if (!optval || optlen < 8) return SOCK64_EINVAL;
+                int64_t tv[2] = {0, 0};
+                int n = optlen >= 16 ? 16 : 8;
+                if (copy_from_user(tv, optval, (size_t)n) != 0) return SOCK64_EFAULT;
+                int64_t ms = tv[0] * 1000 + tv[1] / 1000;
+                if (ms < 0) ms = 0;
+                if (ms > 600000) ms = 600000;
+                if (optname == 20) s->rcvtimeo_ms = (int)ms;
+                else s->sndtimeo_ms = (int)ms;
+                return 0;
+            }
+            case 13: { /* SO_LINGER */
+                if (!optval || optlen < 8) return SOCK64_EINVAL;
+                int lv[2] = {0, 0};
+                if (copy_from_user(lv, optval, 8) != 0) return SOCK64_EFAULT;
+                s->linger_onoff = lv[0] ? 1 : 0;
+                s->linger_sec = lv[1];
+                return 0;
+            }
+            case 4: /* SO_ERROR (clear) */ {
+                if (s->net_kind == 1 && s->net_slot >= 0) (void)tcp64_take_error(s->net_slot);
+                else if (s->net_kind == 2 && s->net_slot >= 0) {
+                    if (s->is_v6) (void)udp6_take_error(s->net_slot);
+                    else (void)udp64_take_error(s->net_slot);
+                }
+                return 0;
+            }
+            default:
+                return 0;   /* 宽容处理未实现选项，避免 cur/Steam 初始化失败 */
+        }
+    }
+    if (level == 6 /* IPPROTO_TCP */) {
+        if (optname == 1 /* TCP_NODELAY */) {
+            if (sock64_get_int_opt(optval, optlen, &v) != 0) return SOCK64_EINVAL;
+            s->nodelay = v ? 1 : 0;
+            return 0;
+        }
+        if (optname == 2 /* TCP_MAXSEG */) {
+            if (sock64_get_int_opt(optval, optlen, &v) != 0) return SOCK64_EINVAL;
+            return 0;
+        }
+        return 0;   /* keepalive 参数等作为可调参数接受 */
+    }
+    /* IPPROTO_IP: TTL/TOS/ADD_MEMBERSHIP 等：接受并忽略/记录 */
     return 0;
 }
 
 int socket64_getsockopt(int fd, int level, int optname, void *optval, int *optlen)
 {
-    (void)level; (void)optname;
-    if (!find_sock(fd)) return SOCK64_EBADF;
-    if (optval && optlen) {
-        int zero = 0;
-        if (copy_to_user(optval, &zero, sizeof(int)) != 0) return SOCK64_EFAULT;
-        int four = 4;
-        if (copy_to_user(optlen, &four, sizeof(int)) != 0) return SOCK64_EFAULT;
+    socket64_t *s = find_sock(fd);
+    if (!s) return SOCK64_EBADF;
+    if (!optval || !optlen) return SOCK64_EINVAL;
+    int val = 0;
+    int len = 4;
+    if (level == 1) {
+        switch (optname) {
+            case 2:  val = s->reuseaddr; break;
+            case 3:  val = s->type; break;
+            case 4:  /* SO_ERROR */
+                if (s->net_kind == 1 && s->net_slot >= 0) val = tcp64_take_error(s->net_slot);
+                else if (s->net_kind == 2 && s->net_slot >= 0) {
+                    if (s->is_v6) val = udp6_take_error(s->net_slot);
+                    else val = udp64_take_error(s->net_slot);
+                }
+                break;
+            case 6:  val = s->broadcast; break;
+            case 7:  val = s->sndbuf > 0 ? s->sndbuf : 32768; break;
+            case 8:  val = s->rcvbuf > 0 ? s->rcvbuf : 65536; break;
+            case 9:  val = s->keepalive; break;
+            case 13: {
+                int lv[2];
+                lv[0] = s->linger_onoff; lv[1] = s->linger_sec;
+                if (copy_to_user(optval, lv, 8) != 0) return SOCK64_EFAULT;
+                int eight = 8;
+                return copy_to_user(optlen, &eight, sizeof(int)) == 0 ? 0 : SOCK64_EFAULT;
+            }
+            case 20: {
+                int64_t tv[2];
+                tv[0] = s->rcvtimeo_ms / 1000; tv[1] = (s->rcvtimeo_ms % 1000) * 1000;
+                if (copy_to_user(optval, tv, 16) != 0) return SOCK64_EFAULT;
+                int sixteen = 16;
+                return copy_to_user(optlen, &sixteen, sizeof(int)) == 0 ? 0 : SOCK64_EFAULT;
+            }
+            case 21: {
+                int64_t tv[2];
+                tv[0] = s->sndtimeo_ms / 1000; tv[1] = (s->sndtimeo_ms % 1000) * 1000;
+                if (copy_to_user(optval, tv, 16) != 0) return SOCK64_EFAULT;
+                int sixteen = 16;
+                return copy_to_user(optlen, &sixteen, sizeof(int)) == 0 ? 0 : SOCK64_EFAULT;
+            }
+            case 30: val = (s->state == 3) ? 1 : 0; break;  /* SO_ACCEPTCONN */
+            case 38: val = s->protocol ? s->protocol : (s->type == SOCK_DGRAM_ ? 17 : 6); break;
+            case 39: val = s->domain; break;
+            default: val = 0; break;
+        }
+    } else if (level == 6) {
+        if (optname == 1) val = s->nodelay;
+        else if (optname == 2) val = 1460;
+        else val = 0;
+    } else {
+        val = 64; /* IP_TTL */
     }
+    if (copy_to_user(optval, &val, sizeof(int)) != 0) return SOCK64_EFAULT;
+    if (copy_to_user(optlen, &len, sizeof(int)) != 0) return SOCK64_EFAULT;
     return 0;
 }
 
@@ -777,27 +1321,35 @@ int socket64_poll_events(int fd)
 {
     socket64_t *s = find_sock(fd);
     if (!s) return 0;
+    if (s->net_kind == 1 || s->net_kind == 2 || s->net_kind == 3)
+        sock64_net_pump();
     if (s->net_kind == 1) {
         int st = tcp64_get_state(s->net_slot);
         int rev = 0;
         if (tcp64_pending(s->net_slot) > 0) rev |= 1;
-        if (st == 4) rev |= 4;
-        if (st != 4 && st != 2) rev |= 1 | 16;
+        if ((st == 4 || st == 7) && !s->tx_closed && tcp64_can_send(s->net_slot)) rev |= 4;
+        if (st == 7 || st == 5 || st == 6 || st == 8 || st == 9 || st == 10)
+            rev |= 1 | 16;
+        if (st == 0) rev |= 1 | 16;
         return rev;
     }
-    if (s->domain == AF_INET_ && s->type == SOCK_DGRAM_) {
+    if ((s->domain == AF_INET_ || s->domain == AF_INET6_) && s->type == SOCK_DGRAM_) {
         int rev = 4;   /* UDP 默认可写 */
-        if (s->net_kind == 2 && s->net_slot >= 0 && udp64_pending(s->net_slot) > 0)
-            rev |= 1;
+        if (s->net_kind == 2 && s->net_slot >= 0) {
+            int pend = s->is_v6 ? udp6_pending(s->net_slot) : udp64_pending(s->net_slot);
+            if (pend > 0) rev |= 1;
+        }
         return rev;
     }
     if (s->state == 3) {
-        /* listening: 有未 accept 的 server-side 连接即 POLLIN */
+        /* listening: 本机 loopback 队列或真实协议栈 accept 队列非空即 POLLIN */
         for (int i = 0; i < SOCK64_MAX; i++) {
             socket64_t *c = &g_socks[i];
             if (c->used && c->is_server_side && !c->accepted && c->listen_fd == s->fd)
                 return 1;
         }
+        if (s->net_kind == 3 && s->net_slot >= 0 && tcp64_listener_pending(s->net_slot) > 0)
+            return 1;
         return 0;
     }
     if (s->state == 4) {
