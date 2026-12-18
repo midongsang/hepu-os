@@ -356,12 +356,14 @@ static int ipc_setup(int data_ready)
 
 static void handle_request(const char *req, uint32_t tick, int data_ready);
 
-/* 每 tick 最多取 8 条，避免一个客户端刷满队列时饿死心跳/日志。
+/* 每 tick 最多取 64 条：一轮门禁两个客户端共 40 条 ping，若上限过小，
+ * 一次唤醒处理完 8 条后就回去 sleep 1s，而客户端单轮超时窗口更短，
+ * 会把（正常的）等待误判成超时。设上限仍可避免刷满队列饿死心跳。
  * SYS_IPC_RECV 是非阻塞的：1=有消息，0=空，-1=错误。 */
 static void poll_ipc(uint32_t tick, int data_ready)
 {
     static ipc64_message_t msg __attribute__((aligned(64)));
-    for (int k = 0; k < 8; k++) {
+    for (int k = 0; k < 64; k++) {
         long rc = sc6(SYS_IPC_RECV, (long)&msg, 0, 0, 0, 0, 0);
         if (rc <= 0) break;
         if (msg.sender_pid == 0 || msg.length > IPC_DATA_MAX) continue;
