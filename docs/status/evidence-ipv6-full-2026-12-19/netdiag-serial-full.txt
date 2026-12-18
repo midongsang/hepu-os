@@ -1,0 +1,369 @@
+[Stage2_64] Starting...
+[Stage2_64] DBG: LM capable=YES
+[Stage2_64] DBG: cfg sector absent
+[Stage2_64] Boot menu starting...
+[Stage2_64] Waiting for selection...
+[Stage2_64] Selected: 64-bit
+[Stage2_64] DBG: cfg sector written
+[Stage2_64] Setting VBE mode 1024x768x32...
+[M70] edid=0400x0300 mm=0104x00C3
+[M70] vbe candidates=0036
+[M70] edid picked=0400x0300x0018
+[Stage2_64] VBE mode set OK
+[Stage2_64] Loading kernel...
+[Stage2_64] Kernel loaded OK
+[Stage2_64] Entering protected mode...
+[Stage2_64] Protected mode OK
+[Stage2_64] Kernel copied to 0x100000
+[Stage2_64] CPU supports long mode
+[Stage2_64] Page tables built, enabling paging...
+LM>
+JMP>
+�-
+[UART] COM1 initialized at 115200 baud
+=== HepuOS 64-bit Kernel booting ===
+[OK] Long mode active
+[BOOT] cores cycles=0x41E6A2C
+[BOOT] cores
+[INIT] phase:  cores subsystem 
+[OK] Physical memory manager initialized
+[BOOT] step1 done
+[BOOT] step2 done (drv_init)
+[OK] Kernel heap initialized
+[OK] Crypto core initialized
+[OK] PIT timer initialized
+[OK] Switched to kernel page tables
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x53E91F0
+[BOOT] hw_driver
+[INIT] phase:  HW driver 
+[OK] Early IDT installed
+[GFX64] early fb text mirror active: 0x400x0x300
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[APIC] Switched to pure APIC mode
+[OK] TSS loaded (0x38)
+[APIC] timer calibrated: tick_hz=0x3B9EDDC ICR=0xF434 src=ch2
+[OK] SMP done
+[BOOT] step5 done (SMP)
+000000000037DA400000000000262950000000000037DA40[BOOT] security cycles=0xA773728
+[BOOT] security
+[INIT] phase:  security encryption 
+[BOOT] fs cycles=0xC4BEBF6
+[BOOT] fs
+[INIT] phase:  fs 
+[OK] ext2 filesystem mounted
+[CONFORM64] read_c32=MISSING
+[CONFORM64] verify_c64=FROM_64BIT
+[BOOT] step6 done (ext2)
+[EVENT] early save to /hepu_events.log
+[GFX64] boot mode table: 0x6 entries
+[GFX64] bochs dispi 0x400x0x300x32
+[GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+[OK] Graphics initialized
+[BOOT] net cycles=0x178E3306
+[BOOT] net
+[INIT] phase:  net proto 
+[OK] Ethernet driver initialized
+[OK] Network stack initialized (ETH/ARP/IP/IPv6/ICMP/ICMPv6/UDP/TCP)
+[BOOT] sys_service cycles=0x17FC5A94
+[BOOT] sys_service
+[INIT] phase:  system service 
+[SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+[UART] COM1 initialized at 115200 baud
+[OK] All drivers registered to unified framework
+[OK] E1000 initialized
+[OK] Network up (E1000 + TCP/IP, static 10.0.2.15)
+[BOOT] app_framework cycles=0x1B98F75C
+[BOOT] app_framework
+[INIT] phase:  app framework 
+[DESKTOP64] Desktop initialized: 1024x768
+[INIT] Desktop environment ready
+[LUA64] selftest start
+hepu lua Lua 5.4
+sum(1..100)=5050
+sqrt2=1.414213
+table=1,4,9,16,25
+acc=66666.6666
+[LUA64] selftest result: ok
+[HPET] tick���账 kernel_tick=0x73 hpet_tick=0x0
+[EVENT] saved to /hepu_events.log
+[RSA] sig verify init 
+[RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+[ECDHE] ECDHE init 
+[ECDHE] supports: secp256r1, secp384r1, secp521r1, X25519
+[X509] cert verify init 
+[X509] supports RSA/ECDSA, SHA1/SHA256/SHA384/SHA512
+[TLS] TLS/SSL encryption transport init 
+[TLS] supports TLS 1.2/1.3, AES-128/256-GCM
+[TLS-CRYPTO] initialized
+[TLS-HS] TLS handshake module init 
+[TLS-HS] integrated: ECDHE+RSA+HKDF+X.509
+[TLS-CLIENT] initialized (TLS 1.2)
+[TLS-REC] TLS 1.3 record layer initialized
+[OK] Crypto full + TLS ready
+[REG] user programs registered, starting autorun set...
+[REG] exec /bin/hello.elf[USER64] exec: /bin/hello.elf
+[USER64] exec: read 7520 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xB18, memsz=0xB18
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/hello.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/hello.elf (CR3=0x0000000002DA1000)
+========================================
+  HepuOS 64-bit User Mode Application
+  Hello World from ELF64 user space!
+========================================
+
+This program runs in ring 3 (user mode).
+It uses syscall instruction to request
+kernel services.
+
+PID: 100
+System time: 1797645919
+
+System calls tested:
+  - write (fd=1, stdout)
+  - getpid
+  - time
+  - exit (code=0)
+
+User mode application completed.
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/hello.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+[USER64] exec: read 6712 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x7F0, memsz=0x7F0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/sec_test.elf (CR3=0x0000000002DA1000)
+SEC-OK valid user write
+valid    write ret=24 (expect 24)
+[SECURITY] copy_from_user: invalid user address 0x...
+kernel   write ret=- (expect -1)
+[SECURITY] copy_from_user: invalid user address 0x...
+unmapped write ret=- (expect -1, no crash)
+SEC-TEST DONE
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/clone_test.elf rc=-2
+ -> not found
+[REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+[USER64] exec: read 6080 bytes
+[USER64] exec: entry=0x00000000400000F0
+[ELF64] Loading ELF64: entry=0x400000F0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x4B9, memsz=0x7A0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002DA1000)
+PID PPID STATE PRI PAGES NAME
+0 0 RUN 0 0 idle
+1 0 READY 0 4 kbeat
+2 0 READY 2 4 khouse
+3 0 READY 3 4 kstat
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 5744 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x3
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x400, memsz=0x400
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x40000120 phnum=0x3 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x2DA4C78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002DA1000)
+pid=100 uid=0 euid=0 gid=0 egid=0
+clock_gettime ret=0 sec=1797645919 nsec=0
+OK
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=000007E9 bytes=007E9000 w=00000400 h=00000300
+[GFXDB] backend equivalence PASS bpp=0x20 lfb=0x52F49DC5 exp=0x52F49DC5 mirror=0x52F49DC5
+[INIT] serial shell (pre-desktop) entered
+
+HepuOS 64-bit Shell v1.0
+Type 'help' for commands.
+[DBG] kbd_irq=0x3
+[SERVICES] start late boot service ...
+[SERVICES] late boot skipped: single CPU
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ [DHCP64] Sending Discover...
+[DHCP64] discover rc=0x126
+hepu@os:~$ hepu@os:~$ hepu@os:~$  ifconfigeth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        inet 10.0.2.15  netmask 255.255.255.0  broadcast 10.0.2.255
+        gateway 10.0.2.2
+        ether 52:54:00:12:34:56
+        RX packets 0  bytes 0
+        TX packets 3  bytes 442
+hepu@os:~$  https http://10.0.2.2:18086/[IPV6] default router fe80:0:0:0:0:0:0:2
+[IPV6] SLAAC tentative fec0:0:0:0:5054:ff:fe12:3456/64
+[IPV6] DAD probe fec0:0:0:0:5054:ff:fe12:3456 (global)
+[DHCP64] Offer received, IP: 10.0.2.15
+[DHCP64] discover rc=0x12A
+[DHCP64] Sending Request...
+[DHCP64] IP assigned: 10.0.2.15
+[DHCP64] netmask: 255.255.255.0
+[DHCP64] gateway: 10.0.2.2
+[DHCP64] DNS: 10.0.2.3
+[DHCP64] lease: 0x15180s T1: 0xA8C0s
+[NOTIFY] Network connected: IP: 10.0.2.15
+[HTTP64] GET http://10.0.2.2:18086/
+[ARP64] resolved 0xA000202 -> 0x52:0x55:0xA:0x0:0x2:0x2
+[TCP64] Connection established
+[HTTP64] Received 59 bytes
+https: HTTP 200, 59 bytes
+OK
+hepu@os:~$ [IPV6] DAD valid fe80:0:0:0:5054:ff:fe12:3456 (link-local)
+[IPV6] MLDv2 report groups=2
+ ifconfigeth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        inet 10.0.2.15  netmask 255.255.255.0  broadcast 10.0.2.255
+        gateway 10.0.2.2
+        ether 52:54:00:12:34:56
+        RX packets 9  bytes 1195
+        TX packets 13  bytes 1406
+hepu@os:~$  ifconfig eth0eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        inet 10.0.2.15  netmask 255.255.255.0  broadcast 10.0.2.255
+        gateway 10.0.2.2
+        ether 52:54:00:12:34:56
+        RX packets 9  bytes 1195
+        TX packets 13  bytes 1406
+hepu@os:~$  ifconfig -aeth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        inet 10.0.2.15  netmask 255.255.255.0  broadcast 10.0.2.255
+        gateway 10.0.2.2
+        ether 52:54:00:12:34:56
+        RX packets 9  bytes 1195
+        TX packets 13  bytes 1406
+hepu@os:~$  ifconfig wlan9wlan9: error fetching interface information: Device not found
+hepu@os:~$  routeKernel IP routing table
+Destination     Gateway         Genmask         Flags Metric Ref    Use Iface
+0.0.0.0         10.0.2.2        0.0.0.0         UG    0      0        0 eth0
+10.0.2.0        0.0.0.0         255.255.255.0   U     0      0        0 eth0
+hepu@os:~$  route -nKernel IP routing table
+Destination     Gateway         Genmask         Flags Metric Ref    Use Iface
+0.0.0.0         10.0.2.2        0.0.0.0         UG    0      0        0 eth0
+10.0.2.0        0.0.0.0         255.255.255.0   U     0      0        0 eth0
+[NET64] Probe: ICMP echo to gateway 10.0.2.2
+[NET64] Probe: TCP connect to 10.0.2.2:8081
+[NET64] Probe: TCP connect sock=0x0
+[ICMP64] echo reply from 10.0.2.2 id=0x1234 seq=0x0
+[TCP64] Connection established
+[NET64] Probe: TCP state=0x4
+hepu@os:~$  netstat=== Network Status ===
+  MAC: 52:54:00:12:34:56
+  IP:      10.0.2.15
+  Netmask: 255.255.255.0
+  Gateway: 10.0.2.2
+  RX packets: 13
+  TX packets: 0
+  Protocols: ETH/ARP/IP/ICMP/UDP/TCP
+  DHCP: Enabled
+======================
+hepu@os:~$  exec /bin/errno_test64.elf[EXEC] Loading /bin/errno_test64.elf
+[USER64] exec: /bin/errno_test64.elf
+[USER64] exec: read 8440 bytes
+[USER64] exec: entry=0x00000000400001A0
+[ELF64] Loading ELF64: entry=0x400001A0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xE0C, memsz=0xE10
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/errno_test64.elf (PID=100, entry=0x00000000400001A0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/errno_test64.elf (CR3=0x0000000002DA1000)
+[ERRNO] ok   socket(bad domain) -> EAFNOSUPPORT = -97 (want -97)
+[ERRNO] ok   socket(bad protocol) -> EPROTONOSUPPORT = -93 (want -93)
+[ERRNO] ok   socket(TCP type, UDP proto) -> EPROTONOSUPPORT = -93 (want -93)
+[ERRNO] ok   socket(UDP type, TCP proto) -> EPROTONOSUPPORT = -93 (want -93)
+[ERRNO] ok   socket(TCP) = 1 (want 1)
+[ERRNO] ok   connect(NULL, 16) -> EFAULT = -14 (want -14)
+[ERRNO] ok   bind(NULL, 16) -> EFAULT = -14 (want -14)
+[ERRNO] ok   connect(AF_INET6 addr on AF_INET) -> EAFNOSUPPORT = -97 (want -97)
+[ERRNO] ok   bind(AF_INET6 addr on AF_INET) -> EAFNOSUPPORT = -97 (want -97)
+[ERRNO] ok   getsockname(NULL addr) -> EFAULT = -14 (want -14)
+[ERRNO] ok   getsockname(NULL addrlen) -> EFAULT = -14 (want -14)
+[ERRNO] ok   shutdown(unconnected TCP) -> ENOTCONN = -107 (want -107)
+[ERRNO] ok   recv(unconnected TCP) -> ENOTCONN = -107 (want -107)
+[ERRNO] ok   send(unconnected TCP) -> ENOTCONN = -107 (want -107)
+[ERRNO] ok   socket(UDP) = 1 (want 1)
+[ERRNO] ok   listen(UDP) -> EOPNOTSUPP = -95 (want -95)
+[ERRNO] ok   send(unconnected UDP) -> EDESTADDRREQ = -89 (want -89)
+[ERRNO] ok   bind first = 0 (want 0)
+[ERRNO] ok   bind duplicate port -> EADDRINUSE = -98 (want -98)
+[ERRNO] ok   connect(-1) -> EBADF = -9 (want -9)
+[ERRNO] ok   getsockname(-1) -> EBADF = -9 (want -9)
+[ERRNO] ok   listen(-1) -> EBADF = -9 (want -9)
+[ERRNO] ok   shutdown(-1) -> EBADF = -9 (want -9)
+[ERRNO] ok   bind loopback = 0 (want 0)
+[ERRNO] ok   listen loopback = 0 (want 0)
+[ERRNO] ok   connect loopback = 0 (want 0)
+[ERRNO] ok   accept loopback = 1 (want 1)
+[ERRNO] ok   getpeername(NULL addr) -> EFAULT = -14 (want -14)
+[ERRNO] ok   getpeername(NULL addrlen) -> EFAULT = -14 (want -14)
+[ERRNO] ok   shutdown(bad how) -> EINVAL = -22 (want -22)
+[ERRNO] ok   send(cli,'x') = 1 (want 1)
+[ERRNO] ok   recv(NULL buf) -> EFAULT = -14 (want -14)
+[ERRNO] ok   shutdown(acc, SHUT_RD) = 0 (want 0)
+[ERRNO] ok   send to SHUT_RD peer -> EPIPE = -32 (want -32)
+[ERRNO] ok   shutdown(cli, SHUT_WR) = 0 (want 0)
+[ERRNO] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/errno_test64.elf rc=100
+hepu@os:~$ 

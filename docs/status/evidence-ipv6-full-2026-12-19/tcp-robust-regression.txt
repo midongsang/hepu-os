@@ -1,0 +1,153 @@
+---- serial (probe) ----
+ exec /bin/tcp_robust_test64.elf[EXEC] Loading /bin/tcp_robust_test64.elf
+[USER64] exec: /bin/tcp_robust_test64.elf
+[USER64] exec: read 11016 bytes
+[USER64] exec: entry=0x0000000040000320
+[ELF64] Loading ELF64: entry=0x40000320, phdr=0x2
+[ELF64] Total memory needed: 0x4000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1760, memsz=0x3FDC
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 4 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/tcp_robust_test64.elf (PID=100, entry=0x0000000040000320)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/tcp_robust_test64.elf (CR3=0x0000000002DA1000)
+[TCPROBUST] start (e1000 + injectable wire simulator)
+[TCPROBUST] -- 7001 timeout retransmit + backoff
+[ARP64] resolved 0xA000203 -> 0x2:0x0:0x0:0x0:0x0:0x3
+[TCP64] Connection established
+[TCPROBUST] ok   7001 write 200 = 200 (want 200)
+[TCPROBUST] ok   7001 read OK1 = 4 (want 4)
+[TCPROBUST] ok   7001 payload OK1 = 1 (want 1)
+[TCPROBUST] -- 7002 fast retransmit (3 dup ACKs)
+[TCP64] Connection established
+[TCPROBUST] ok   7002 write 8760 = 8760 (want 8760)
+[TCPROBUST] ok   7002 read OK2 = 4 (want 4)
+[TCPROBUST] ok   7002 payload OK2 = 1 (want 1)
+[TCPROBUST] -- 7003 out-of-order + bad checksum
+[TCP64] Connection established
+[TCPROBUST] ok   7003 read 1600 = 1600 (want 1600)
+[TCPROBUST] ok   7003 reassembled in order = 1 (want 1)
+[TCPROBUST] -- 7004 wrong-seq RST ignored
+[TCP64] Connection established
+[TCPROBUST] ok   7004 write ping = 4 (want 4)
+[TCPROBUST] ok   7004 read PONG after wrong RST = 4 (want 4)
+[TCPROBUST] ok   7004 PONG = 1 (want 1)
+[TCPROBUST] ok   7004 write ping2 = 5 (want 5)
+[TCPROBUST] ok   7004 read PONG2 = 5 (want 5)
+[TCPROBUST] ok   7004 PONG2 = 1 (want 1)
+[TCPROBUST] -- 7005 valid RST -> ECONNRESET
+[TCP64] Connection established
+[TCPROBUST] ok   7005 write boom = 4 (want 4)
+[TCPROBUST] ok   7005 read -> ECONNRESET(-104) = -104 (want -104)
+[TCPROBUST] -- 7006 half-close BYE+FIN
+[TCP64] Connection established
+[TCPROBUST] ok   7006 read BYE = 3 (want 3)
+[TCPROBUST] ok   7006 BYE = 1 (want 1)
+[TCPROBUST] ok   7006 EOF after FIN = 0 (want 0)
+[TCPROBUST] ok   7006 shutdown WR = 0 (want 0)
+[TCPROBUST] -- 7007 ICMP port unreachable on SYN
+[TCPROBUST] ok   7007 connect -> ECONNREFUSED(-111) = -111 (want -111)
+[TCPROBUST] -- 7008 Nagle hold second small write
+[TCP64] Connection established
+[TCPROBUST] ok   7008 write AAAA = 4 (want 4)
+[TCPROBUST] ok   7008 write BBBB = 4 (want 4)
+[TCPROBUST] ok   7008 read NAG1 = 4 (want 4)
+[TCPROBUST] ok   7008 NAG1 = 1 (want 1)
+[TCPROBUST] -- 7009 TCP_NODELAY sends both small writes
+[TCPROBUST] ok   7009 set TCP_NODELAY = 0 (want 0)
+[TCP64] Connection established
+[TCPROBUST] ok   7009 write CCCC = 4 (want 4)
+[TCPROBUST] ok   7009 write DDDD = 4 (want 4)
+[TCPROBUST] ok   7009 read NAG2 = 4 (want 4)
+[TCPROBUST] ok   7009 NAG2 = 1 (want 1)
+[TCPROBUST] -- 7010 delayed ACK on single segment
+[TCP64] Connection established
+[TCPROBUST] ok   7010 poll readable = 1 (want 1)
+[TCPROBUST] ok   7010 read 16 = 16 (want 16)
+[TCPROBUST] ok   7010 payload = 1 (want 1)
+[TCPROBUST] -- 7011 UDP ICMP port unreachable -> ECONNREFUSED
+[TCPROBUST] ok   7011 socket dgram = 0 (want 0)
+[TCPROBUST] ok   7011 connect = 0 (want 0)
+[TCPROBUST] ok   7011 sendto 1 = 1 (want 1)
+[TCPROBUST] ok   7011 recv -> ECONNREFUSED(-111) = -111 (want -111)
+[TCPROBUST] fails = 0
+[TCPROBUST] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/tcp_robust_test64.elf rc=100
+hepu@os:~$ 
+---- simulator log ----
+[SIM +    0.2ms] LISTENING port=18540
+[SIM +  183.0ms] QEMU_CONNECTED from ('127.0.0.1', 51344)
+[SIM + 2554.4ms] DHCP_BOUND ip=10.0.2.15
+[SIM + 3349.6ms] ARP reply who-has 10.0.2.3
+[SIM + 3352.5ms] 7001 SYN sport=40000 iss=8919 -> SYN-ACK
+[SIM + 3356.0ms] 7001 ESTAB sport=40000
+[SIM + 3357.5ms] 7001 DROP1 seq=305419897 len=200
+[SIM + 3558.0ms] 7001 RETX1 dt_ms=200.5 (dropped again)
+[SIM + 3957.5ms] 7001 RETX2 dt_ms=399.5 first_dt_ms=200.5 RTO_BACKOFF_OK
+[SIM + 3957.6ms] 7001 SENT_OK1
+[SIM + 4001.3ms] 7001 got client FIN seq=305420097
+[SIM + 4002.2ms] 7002 SYN sport=40001 iss=16838 -> SYN-ACK
+[SIM + 4002.8ms] 7002 ESTAB sport=40001
+[SIM + 4003.4ms] 7002 SEG1_ACKED seq=305419898 len=1200 rcv=305421098
+[SIM + 4003.5ms] 7002 DROP_SEG2 seq=305421098 len=1200
+[SIM + 4003.6ms] 7002 DUPACK #1 ack=305421098 (ooo seq=305422298 len=1200)
+[SIM + 4003.7ms] 7002 DUPACK #2 ack=305421098 (ooo seq=305423498 len=496)
+[SIM + 4003.8ms] 7002 DUPACK #3 ack=305421098 (ooo seq=305423994 len=1200)
+[SIM + 4003.8ms] 7002 DUPACK3_SENT
+[SIM + 4004.0ms] 7002 DUPACK #4 ack=305421098 (ooo seq=305425194 len=1200)
+[SIM + 4004.1ms] 7002 DUPACK #5 ack=305421098 (ooo seq=305426394 len=1200)
+[SIM + 4004.2ms] 7002 DUPACK #6 ack=305421098 (ooo seq=305427594 len=496)
+[SIM + 4004.2ms] 7002 DUPACK #7 ack=305421098 (ooo seq=305428090 len=568)
+[SIM + 4006.9ms] 7002 FAST_RETX_DT_MS=2.5 FAST_RETX_OK
+[SIM + 4006.9ms] 7002 AFTER_RETX_ACK ack=305428658 contig=8760
+[SIM + 4007.4ms] 7002 PAYLOAD_OK total=8760 contig=8760
+[SIM + 4007.4ms] 7002 SENT_OK2
+[SIM + 4049.2ms] 7002 got client FIN seq=305428658
+[SIM + 4049.8ms] 7003 SYN sport=40002 iss=24757 -> SYN-ACK
+[SIM + 4050.7ms] 7003 ESTAB sport=40002
+[SIM + 4101.8ms] 7003 SENT_OOO_AND_BAD_CSUM base=24758
+[SIM + 4184.5ms] 7003 SENT_REAL_SEG2
+[SIM + 4187.3ms] 7003 got client FIN seq=305419899
+[SIM + 4187.9ms] 7004 SYN sport=40003 iss=32676 -> SYN-ACK
+[SIM + 4188.6ms] 7004 ESTAB sport=40003
+[SIM + 4188.8ms] 7004 WRONG_RST_SENT seq=37677 (expected peer rcv_nxt=32677)
+[SIM + 4209.2ms] 7004 SENT_PONG_AFTER_WRONG_RST
+[SIM + 4231.4ms] 7004 ALIVE_AFTER_WRONG_RST
+[SIM + 4274.0ms] 7004 got client FIN seq=305419909
+[SIM + 4274.7ms] 7005 SYN sport=40004 iss=40595 -> SYN-ACK
+[SIM + 4275.5ms] 7005 ESTAB sport=40004
+[SIM + 4275.8ms] 7005 VALID_RST_SENT seq=40596 ack=305419905
+[SIM + 4318.4ms] 7006 SYN sport=40005 iss=48514 -> SYN-ACK
+[SIM + 4319.5ms] 7006 ESTAB sport=40005
+[SIM + 4350.2ms] 7006 SENT_BYE
+[SIM + 4381.3ms] 7006 SENT_FIN
+[SIM + 4383.4ms] 7006 got client FIN seq=305419902
+[SIM + 4383.4ms] HALF_CLOSE_FIN=1
+[SIM + 4465.7ms] 7007 GOT_SYN -> send ICMP type3 code3 port unreachable
+[SIM + 4465.7ms] ICMP_SENT
+[SIM + 4468.5ms] 7008 SYN sport=40007 iss=56433 -> SYN-ACK
+[SIM + 4469.6ms] 7008 ESTAB sport=40007
+[SIM + 4469.7ms] 7008 AAAA received seq=305419904
+[SIM + 4592.4ms] 7008 ACK_FOR_AAAA_SENT
+[SIM + 4593.4ms] 7008 BBBB received; NAGLE_HELD_MS=123.6 NAGLE_OK
+[SIM + 4635.6ms] 7008 got client FIN seq=305419912
+[SIM + 4637.0ms] 7009 SYN sport=40008 iss=64352 -> SYN-ACK
+[SIM + 4637.6ms] 7009 ESTAB sport=40008
+[SIM + 4637.7ms] 7009 CCCC received seq=305419905
+[SIM + 4638.5ms] 7009 DDDD received; NODELAY_GAP_MS=0.7 NODELAY_OK
+[SIM + 4680.8ms] 7009 got client FIN seq=305419913
+[SIM + 4681.4ms] 7010 SYN sport=40009 iss=72271 -> SYN-ACK
+[SIM + 4682.1ms] 7010 ESTAB sport=40009
+[SIM + 4834.8ms] 7010 SENT_DELAYED_DATA
+[SIM + 4906.8ms] 7010 ACK_DELAY_MS=72.1 DACK_DELAYED_OK
+[SIM + 4908.3ms] 7010 got client FIN seq=305419906
+[SIM + 4911.0ms] 7011 UDP received sport=49152 -> ICMP port unreachable
+[SIM + 4911.1ms] UDP_ICMP_SENT
+
+probe_pass=True missing_sim_tokens=[]
+TCPROBUST-GATE: PASS

@@ -671,6 +671,15 @@ static void irq_handler_64_body(uint64_t *stack_frame)
         /* APIC定时器(0x40) / HPET 主 tick(0x42) 中断（1000Hz=1ms），调度主体共用 */
         extern uint64_t g_kernel_tick64;
         atomic_inc64(&g_kernel_tick64);
+        /* IPv6 定时器：DAD/前缀/RDNSS/路由器寿命/重组 GC。必须挂在真正
+         * 投递的 APIC/HPET 主 tick 上（IRQ0 PIT 在 APIC/HPET 模式下不投递）。 */
+        if ((g_kernel_tick64 % 100ULL) == 0ULL) {
+            extern uint32_t smp_get_current_cpu(void);
+            if (smp_get_current_cpu() == 0U) {
+                extern void ipv6_timer(void);
+                ipv6_timer();
+            }
+        }
         /* V0.13.46: 用户态强制终止截获（kill请求 或 未响应超时看门狗） */
         extern int user_process_kill_pending(void);
         extern int user_process_timeout_triggered(void);

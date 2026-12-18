@@ -4036,24 +4036,61 @@ static void shell_cmd_httphead(int argc, char **argv)
     vga_printf("httphead: HTTP %d, %d bytes\n", status, len);
 }
 
+static const char *shell_ipv6_state_name(int st)
+{
+    switch (st) {
+    case 1: return "tentative";
+    case 2: return "valid";
+    case 3: return "duplicate";
+    case 4: return "deprecated";
+    default: return "none";
+    }
+}
+
 static void shell_cmd_ipv6(int argc, char **argv)
 {
     extern void ipv6_get_stats(uint8_t out_ll[16], uint8_t out_global[16], int *has_global,
                                uint8_t out_router[16], int *has_router);
     extern void ipv6_format_addr(const uint8_t *a, char *out);
+    extern int ipv6_get_addr_state(int which);
+    extern int ipv6_get_lifetimes(uint32_t *valid_left, uint32_t *pref_left);
+    extern int ipv6_get_rdnss(uint8_t out[16], uint32_t *life_left);
+    extern int ipv6_get_redirect(uint8_t dst_out[16], uint8_t target_out[16]);
+    extern void ipv6_get_reasm_stats(uint32_t *ok, uint32_t *fail, uint32_t *last_len);
     uint8_t ll[16], gl[16], rt[16]; int hg = 0, hr = 0;
     ipv6_get_stats(ll, gl, &hg, rt, &hr);
-    char b[64];
+    int llst = ipv6_get_addr_state(0);
+    int glst = ipv6_get_addr_state(1);
+    char b[64], c[64];
     ipv6_format_addr(ll, b);
-    vga_puts("ipv6 link-local: "); vga_puts(b); vga_puts("/64\n");
-    if (hg) {
+    vga_printf("ipv6 link-local: %s/64 [%s]\n", b, shell_ipv6_state_name(llst));
+    if (glst != 0) {
         ipv6_format_addr(gl, b);
-        vga_puts("ipv6 global:     "); vga_puts(b); vga_puts("/64\n");
-    } else vga_puts("ipv6 global:     (none / waiting RA)\n");
+        vga_printf("ipv6 global:     %s/64 [%s]\n", b, shell_ipv6_state_name(glst));
+        uint32_t vl = 0, pl = 0;
+        ipv6_get_lifetimes(&vl, &pl);
+        vga_printf("ipv6 lifetimes:  valid=%d preferred=%d\n", (int)vl, (int)pl);
+    } else {
+        vga_puts("ipv6 global:     (none / waiting RA)\n");
+    }
     if (hr) {
         ipv6_format_addr(rt, b);
-        vga_puts("ipv6 router:     "); vga_puts(b); vga_puts("\n");
+        vga_printf("ipv6 router:     %s\n", b);
     } else vga_puts("ipv6 router:     (none)\n");
+    uint8_t dns[16]; uint32_t dns_life = 0;
+    if (ipv6_get_rdnss(dns, &dns_life) == 0) {
+        ipv6_format_addr(dns, b);
+        vga_printf("ipv6 dns:        %s (lifetime=%d)\n", b, (int)dns_life);
+    } else vga_puts("ipv6 dns:        (none)\n");
+    uint8_t rdst[16], rtgt[16];
+    if (ipv6_get_redirect(rdst, rtgt) == 0) {
+        ipv6_format_addr(rdst, b);
+        ipv6_format_addr(rtgt, c);
+        vga_printf("ipv6 redirect:   %s via %s\n", b, c);
+    } else vga_puts("ipv6 redirect:   (none)\n");
+    uint32_t rok = 0, rfail = 0, rlast = 0;
+    ipv6_get_reasm_stats(&rok, &rfail, &rlast);
+    vga_printf("ipv6 reasm:      ok=%d fail=%d last=%d\n", (int)rok, (int)rfail, (int)rlast);
     (void)argc; (void)argv;
 }
 

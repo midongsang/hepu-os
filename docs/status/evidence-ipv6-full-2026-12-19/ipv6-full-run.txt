@@ -1,0 +1,62 @@
+[mode success]
+  PASS serial shell prompt reached
+  PASS link-local DAD valid shown
+  PASS initial reasm stats zero
+  PASS captured DAD NS src=:: target=link-local
+  PASS captured RS src=:: to ff02::2
+  PASS unsolicited MLDv2 report after LL DAD valid
+  PASS MLDv2 report to ff02::16 carries HBH Router Alert
+  PASS serial log DAD valid link-local
+  PASS MLDv2 general query answered with all-nodes+solicited group
+  PASS serial log MLDv2 report groups=2
+  PASS MLDv2 group-specific query answered with one record
+  PASS MLDv2 unjoined group query silent
+  PASS RA triggers DAD NS src=:: target=global
+  PASS global address valid after DAD
+  PASS RDNSS shown
+  PASS default router shown
+  PASS RA prefix valid/preferred lifetimes counted down
+  PASS RDNSS lifetime countdown
+  PASS serial log SLAAC tentative
+  PASS serial log DAD probe global
+  PASS serial log DAD valid global
+  PASS serial log SLAAC valid
+  PASS serial log RDNSS option parsed
+  PASS redirect from non-router ignored
+  PASS no redirect log for rogue source
+  PASS valid redirect cached and shown
+  PASS serial log valid redirect
+  PASS ping6 off-link waits timeout (no reply injected)
+  PASS ping6 next-hop MAC follows redirect target
+  PASS 64KB fragmented ICMPv6 reassembled (ok=1 last=65512)
+  PASS serial log 64KB reasm complete
+  PASS echo reply emitted after 64KB reassembly (checksum verified)
+  PASS overlapping fragments rejected (fail=1)
+  PASS RDNSS lifetime 0 removed
+  PASS serial log RDNSS removed
+  PASS short lifetimes reflected in shell
+  PASS preferred lifetime expiry -> deprecated
+  PASS serial log address deprecated
+  PASS valid lifetime expiry -> address removed
+  PASS router lifetime expiry -> router removed
+  PASS router expiry clears redirect cache
+  PASS serial log address expired
+  PASS serial log router expired
+[mode dup-ll]
+  PASS serial shell prompt reached
+  PASS observed LL DAD probe and injected conflict NA
+  PASS link-local marked duplicate
+  PASS no global address after LL conflict
+  PASS serial log DAD duplicate link-local
+  PASS no DAD valid after LL conflict
+  PASS MLDv2 suppressed when LL address duplicate
+[mode dup-global]
+  PASS serial shell prompt reached
+  PASS LL valid before global DAD test
+  PASS observed global DAD probe and injected conflict NA
+  PASS global marked duplicate
+  PASS link-local remains valid
+  PASS serial log DAD duplicate global
+  PASS no SLAAC valid after global conflict
+  PASS ping6 refuses to use duplicate global
+IPV6-FULL-GATE: PASS (success,dup-ll,dup-global)
