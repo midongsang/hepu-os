@@ -237,7 +237,7 @@ int e1000_init(void)
 
 int e1000_send(const uint8_t *data, uint32_t length)
 {
-    if (!e1000_initialized || length == 0 || length > 1500) return -1;
+    if (!e1000_initialized || length == 0 || length > 1514) return -1;
 
     int i = e1000_tx_next;
     /* 等待描述符可用 */

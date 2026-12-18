@@ -133,6 +133,11 @@ void net64_poll(void)
 {
     if (!net_initialized) return;
 
+    /* 进程上下文兜底驱动一次 TCP 定时器（PIT IRQ0 在 TCG 下可能丢中断，
+     * 不能只靠中断推进 RTO/重传/延迟 ACK），再排空出站队列，再收一帧。 */
+    { extern void net64_tcp_timer(void); net64_tcp_timer(); }
+    { extern void tcp64_tx_drain(void); tcp64_tx_drain(); }
+
     uint8_t buffer[1514];
     int len = eth64_recv(buffer, sizeof(buffer));
 
@@ -155,6 +160,11 @@ void net64_poll(void)
         case ETH_TYPE_IPV6:
             ipv6_handle(buffer, len);
             break;
+    }
+    /* P0-3：TCP 在锁内只入队，出站段统一在进程上下文由网络泵排空 */
+    {
+        extern void tcp64_tx_drain(void);
+        tcp64_tx_drain();
     }
 }
 

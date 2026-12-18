@@ -428,6 +428,9 @@ else
             if [ -f "$PROJECT/user/build/nbconn_test64.elf" ]; then
                 echo "write $PROJECT/user/build/nbconn_test64.elf /bin/nbconn_test64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
+            if [ -f "$PROJECT/user/build/tcp_robust_test64.elf" ]; then
+                echo "write $PROJECT/user/build/tcp_robust_test64.elf /bin/tcp_robust_test64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
             if [ -f "$PROJECT/user/build/vfs_test64.elf" ]; then
                 echo "write $PROJECT/user/build/vfs_test64.elf /bin/vfs_test64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
