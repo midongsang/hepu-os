@@ -2,7 +2,7 @@
 title: 赫普OS 开发路线图（唯一优先级来源）
 status: active
 sys_version: 0.69.1
-updated: 2026-12-18
+updated: 2026-12-20
 owner: planning
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN.md
@@ -52,7 +52,21 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 > 2026-12-18 追加规划（未启动）：轻量浏览器选定上游 Dillo（FLTK 1.3 + X11），路线与 P0/P1 门禁见 `docs/planning/BROWSER_DILLO_PLAN_2026-12-18.md`。作为 B 线插入项，优先级低于 A4/A5，不改变当前主线队列。
 
-### 2026-12-17 当前执行队列（详见 `NEXT_ROUTE_2026-12-17.md`）
+### 2026-12-20 当前执行队列（路线重排，详见 `NEXT_ROUTE_2026-12-20.md`）
+
+> 依据：2026-12-20 底层能力缺口复盘 + `steamcmd` app 90 已推进到 `downloading` 的实跑结果；`a0ea1df` 已提交 rename 覆盖、目录墓碑复用、mmap 空洞复用、32 位 fd/线程限制修复。**本队列取代 2026-12-17 队列的当前顺序。**
+
+| 顺序 | 阶段 | 内容 | 验收 |
+|---|---|---|---|
+| **S0（1–2 周）** | 收口 M5-00 过渡取证 | 查清 `downloading` 新线程 `RIP=0`；修退出 `PANIC-0D`；`app 90` 下载完成并接 `xash3d`；加最小 32 位 clone/TLS、mmap、rename 门禁 | 同一流程重复 3 次完整通过，串口/pcap/脏盘证据归档；**不算 M5 完成** |
+| **S1（4–6 周，P0）** | 内存与任务骨架 | VMA + 按需分页 + 页缓存 MVP；动态 task/thread-group、`clone3`、TLS、robust futex、信号、退出清理；去固定 64 线程等上限 | `PROT_NONE` 预留几乎不占物理页；512 线程创建/回收压测通过；Xorg/`steamcmd` 回归 10 次无 panic |
+| **S2（3–5 周，P0/P1）** | VFS 与 IPC 兼容面 | VFS MVP（原子 rename/fsync/文件锁/页缓存）；`tmpfs`/`/dev/shm`/`shm_open`/`memfd`；`AF_UNIX`/`SCM_RIGHTS`/eventfd/timerfd/signalfd；最小 `/proc` 集合 | `/dev/shm` 与 fd 传递可用；X11 MIT-SHM 通过；Steam 同步对象正常 |
+| **S3（3–4 周，P1）** | 回 M5 应用主线 | 软件 GL/GLX 与 Xorg 收尾；32 位 GTK2/NSS 等依赖（M5-01）；基础音频；Steam 客户端登录尝试 + `xash3d` | CS 1.6 本地图稳定可玩；Steam 到登录界面；M5-02 仍按原口径 |
+| **S4（4–8 周，P1/P2）** | 可靠性与日常化 | 块层/写回/日志或 CoW 文件系统/断电注入；TCP/IPv6/DNS 加固；安全隔离；设备/电源/HAL；更新回滚 | 断电注入 + fsck 通过；7 天 → 30 天长跑；再排 GPU 加速/浏览器/无线 |
+
+**冻结项**：不在 VMA/任务模型前继续堆新网络协议；不把 TLS 下沉内核；不上 CEF/Chromium、不做全量微内核重写、不重写自有 libc、不追真机全驱动。改道判据见 `NEXT_ROUTE_2026-12-20.md` 第 5 节。
+
+### 2026-12-17 执行队列（历史，已被 2026-12-20 队列取代）
 
 M2-07/M2-08 已完成，当前从“图形前置”转到“可靠性 + 32 位运行时 + 真实游戏资源”：
 
