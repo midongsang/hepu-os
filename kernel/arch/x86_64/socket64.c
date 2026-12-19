@@ -1504,7 +1504,7 @@ int socket64_poll_events(int fd)
     if (s->net_kind == 1) {
         int st = tcp64_get_state(s->net_slot);
         static int sd=0;
-        if (sd < 8) { sd++;
+        if (0 && sd < 8) { sd++;
             vga_printf("[SOCKDBG] fd=%d conn=%d st=%d slot=%d tst=%d pend=%d can=%d err=%d\n", fd, s->connecting, s->state, s->net_slot, st, tcp64_pending(s->net_slot), tcp64_can_send(s->net_slot), s->connect_errno);
         }
         int rev = 0;

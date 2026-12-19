@@ -1245,6 +1245,12 @@ static int64_t do_chmod_path(const char *kpath, int mode)
     return 0;
 }
 
+/* 供 IA32 int80 层调用：kpath 为已按 cwd/dirfd 解析好的内核绝对路径 */
+int64_t syscall64_chmod_kpath(const char *kpath, int mode)
+{
+    return do_chmod_path(kpath, mode);
+}
+
 /* 内核路径版 chown（owner/group 为 -1 表示不修改） */
 static int64_t do_chown_path(const char *kpath, int owner, int group)
 {
@@ -4126,7 +4132,7 @@ static int64_t sys_sleep(uint64_t milliseconds)
     static uint32_t sd_n;
     if ((++sd_n & 0x1FFFu) == 1) {
         extern int uthread_has_runnable_sibling(void);
-        vga_printf("[SLPDBG] n=%u ms=%u runnable=%d\n", sd_n,
+        if (0) vga_printf("[SLPDBG] n=%u ms=%u runnable=%d\n", sd_n,
                    (unsigned)milliseconds, uthread_has_runnable_sibling());
     }
     if (!milliseconds) return 0;
@@ -4179,7 +4185,7 @@ static int64_t sys_sleep(uint64_t milliseconds)
         }
     }
     if ((sd_n & 0x1FFFu) <= 32)
-        vga_printf("[SLPDONE] n=%u elapsed=%u\n", sd_n, (unsigned)(pit64_get_ms() - start));
+        if (0) vga_printf("[SLPDONE] n=%u elapsed=%u\n", sd_n, (unsigned)(pit64_get_ms() - start));
     return 0;
 }
 
