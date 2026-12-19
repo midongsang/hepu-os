@@ -245,28 +245,52 @@ int64_t mm64_alloc_user_va(uint64_t length)
     uint64_t aligned;
     uint64_t end;
     uint64_t map_addr;
+    int from_hole = 0;
     if (addr) {
         aligned = addr & ~0xFFFULL;
         map_addr = addr;               /* 保留未对齐的原始地址，文件偏移要用它换算 */
         if (!user_va_range_ok(aligned, aligned + bytes)) return -1;
         if (user_va_is_reserved(aligned, aligned + bytes)) return -1;
     } else {
-        /* 内核分配的匿名区：低区优先，放不下换高位补充 arena。
-         * 两个 arena 都只向前推进，且都避开 brk/栈/vDSO/TLS 预留。 */
-        aligned = mmap_heap;
-        if (aligned + bytes > USER_MMAP_LIMIT || bytes > USER_MMAP_LIMIT - USER_MMAP_BASE) {
-            aligned = mmap_heap_hi;
-            if (aligned + bytes > USER_MMAP_HI_LIMIT) return -1;
-            if (!user_va_range_ok(aligned, aligned + bytes)) return -1;
+        /* 内核分配的匿名区：先复用 munmap 回收的空洞（M5-00），
+         * 没有合适空洞再低区优先、放不下换高位补充 arena，两个游标只向前推进。 */
+        extern uint64_t user_process_mmap_hole_take(uint64_t, int *);
+        extern void user_process_mmap_hole_add(uint64_t, uint64_t);
+        aligned = user_process_mmap_hole_take(bytes, 0);
+        if (aligned) {
+            from_hole = 1;
+        } else {
+            aligned = mmap_heap;
+            if (aligned + bytes > USER_MMAP_LIMIT || bytes > USER_MMAP_LIMIT - USER_MMAP_BASE) {
+                aligned = mmap_heap_hi;
+                if (aligned + bytes > USER_MMAP_HI_LIMIT) {
+                    extern void vga_printf(const char *, ...);
+                    static int dbga; if (dbga++ < 12)
+                        vga_printf("[MMAP-FAIL] arena exhausted len=%x lo=%x hi=%x\n",
+                                   (unsigned)bytes, (unsigned)mmap_heap, (unsigned)mmap_heap_hi);
+                    return -12; /* ENOMEM */
+                }
+                if (!user_va_range_ok(aligned, aligned + bytes)) return -12;
+            }
         }
         map_addr = aligned;
-        if (!user_va_range_ok(aligned, aligned + bytes)) return -1;
-        if (aligned + bytes > USER_MMAP_HI_LIMIT) return -1;
+        if (!user_va_range_ok(aligned, aligned + bytes)) return -12;
+        if (aligned + bytes > USER_MMAP_HI_LIMIT) return -12;
     }
     end = aligned + bytes;
+    if (addr) {
+        /* 显式映射占用了某段虚拟区间：从空闲空洞表里切走，避免被复用覆盖 */
+        extern void user_process_mmap_hole_remove(uint64_t, uint64_t);
+        user_process_mmap_hole_remove(aligned, end);
+    }
     /* P1: 先记入本域配额/水位检查，超限直接拒绝 */
     uint64_t mem_pages = bytes / 4096;
-    if (user_process_mem_charge(mem_pages) != 0) return -1;
+    if (user_process_mem_charge(mem_pages) != 0) {
+        extern void vga_printf(const char *, ...);
+        static int dbgm; if (dbgm++ < 12)
+            vga_printf("[MMAP-FAIL] mem quota bytes=%x pages=%x\n", (unsigned)bytes, (unsigned)mem_pages);
+        return -12; /* ENOMEM */
+    }
     /* PTE flags: PRESENT=1, USER=4, WRITABLE=2; NX=bit63 */
     uint64_t pte_flags = 0x001 | 0x004;  /* PRESENT | USER */
     if (prot & 2) pte_flags |= 0x002;    /* PROT_WRITE */
@@ -329,7 +353,7 @@ int64_t mm64_alloc_user_va(uint64_t length)
     if (bulk) {
         for (uint64_t i = 0; i < bulk_pages; i++) pmm64_free_page(bulk_phys + i * 4096);
     }
-    if (!addr) {
+    if (!addr && !from_hole) {
         if (aligned >= USER_MMAP_HI_BASE && aligned < USER_MMAP_HI_LIMIT)
             user_process_set_mmap_heap(1, end);
         else
@@ -353,9 +377,13 @@ fail:
             if (phys) pmm64_free_page(phys & ~0xFFFULL);
         }
         user_process_mem_uncharge(mem_pages);
+        if (from_hole) {
+            extern void user_process_mmap_hole_add(uint64_t, uint64_t);
+            user_process_mmap_hole_add(aligned, end);
+        }
         __asm__ volatile("mov %%cr3, %%rax; mov %%rax, %%cr3" ::: "rax", "memory");
     }
-    return -1;
+    return -12;
 }
 
 /* V0.20.90: munmap 真实回收
@@ -384,6 +412,11 @@ fail:
         if (phys) { pmm64_free_page(phys & ~0xFFFULL); freed++; }
     }
     if (freed) user_process_mem_uncharge(freed);
+    /* M5-00: 归还虚拟区间，供后续匿名 mmap 复用（否则单调游标最终耗尽） */
+    {
+        extern void user_process_mmap_hole_add(uint64_t, uint64_t);
+        user_process_mmap_hole_add(start, end);
+    }
     /* TLB flush: reload CR3 */
     __asm__ volatile("mov %%cr3, %%rax; mov %%rax, %%cr3" ::: "rax", "memory");
     return 0;

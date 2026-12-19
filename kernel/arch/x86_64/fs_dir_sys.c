@@ -131,7 +131,10 @@ int64_t sys_mkdir(const char *path, int mode)
     int rc = vfs64_mkdir(kpath, mode);
     if (rc >= 0) return rc;
     extern int ext2_64_create_dir(const char *path);
-    return ext2_64_create_dir(kpath);
+    int rr = ext2_64_create_dir(kpath);
+    if (rr < 0) { static int dbg; extern void vga_printf(const char *, ...);
+        if (dbg++ < 32) vga_printf("[MKD-FAIL] path=%s vfs=%d ext2=%d\n", kpath, rc, rr); }
+    return rr;
 }
 
 int64_t sys_rmdir(const char *path)

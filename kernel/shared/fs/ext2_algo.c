@@ -888,6 +888,21 @@ int ext2_algo_add_dir_entry(ext2_context_t *ctx, uint32_t dir_ino, const char *n
         int actual_len = 8 + entry->name_len;
         int aligned_len = ((actual_len + 3) / 4) * 4;
 
+        /* M5-00: 已删除槽位（inode==0，如 rename 留下的旧名墓碑）直接复用，
+         * 不再永远膨胀目录；Steam 的 tmp->正式名 模式每天会留大量墓碑。 */
+        if (entry->inode == 0 && entry->rec_len >= entry_size) {
+            uint32_t blk = algo_map_block(ctx, &dir_inode, block_idx, 0);
+            if (blk == 0) return -5;
+            entry->inode = ino;
+            entry->name_len = name_len;
+            entry->file_type = file_type;
+            memcpy(entry->name, name, name_len);
+            if (ctx->write_block(blk, algo_dir_buf) != 0) return -5;
+            if (file_type == 2) dir_inode.i_links_count++;
+            ext2_algo_write_inode(ctx, dir_ino, &dir_inode);
+            return 0;
+        }
+
         if (entry->rec_len >= aligned_len + entry_size) {
             /* 可以分割 */
             uint16_t old_rec_len = entry->rec_len;

@@ -76,7 +76,7 @@ extern int ipv6_addr_is_loopback(const uint8_t *a);
 extern int ipv6_addr_is_multicast(const uint8_t *a);
 extern uint64_t pit64_get_ms(void);
 
-#define SOCK64_MAX       64
+#define SOCK64_MAX       128
 #define SOCK64_BUF_SIZE  524288
 #define AF_INET_        2
 #define AF_INET6_       10
@@ -340,7 +340,7 @@ static void sock64_wait_sched(void)
 
 static void sock64_net_pump(void)
 {
-    for (int i = 0; i < 8; i++) net64_poll();
+    net64_poll();
 }
 
 /* 保证 UDP socket 已在 udp64 端口表里绑定（首次 connect/send/recv 时懒绑定）。 */
@@ -1044,14 +1044,14 @@ int socket64_send(int fd, const void *buf, int len, int flags)
 }
 
 
-/* 内核缓冲区版本：writev 已经 copy_from_user 到 kbuf，不能再按用户指针拷贝。 */
-int socket64_send_kbuf(int fd, const void *buf, int len)
+/* 内核缓冲区版本：writev/sendmsg 已经 copy_from_user 到 kbuf，不能再按用户指针拷贝。 */
+int socket64_send_kbuf_flags(int fd, const void *buf, int len, int flags)
 {
     socket64_t *s = find_sock(fd);
     if (!s) return SOCK64_EBADF;
     if (len <= 0) return 0;
     if (s->tx_closed) return SOCK64_EPIPE;
-    if (s->net_kind == 1) return sock64_tcp_send_buf(s, buf, len, 0, 0);
+    if (s->net_kind == 1) return sock64_tcp_send_buf(s, buf, len, 0, flags);
     if (s->domain == AF_INET6_ && s->type == SOCK_DGRAM_) {
         if (s->state != 4) return SOCK64_EDESTADDRREQ;
         if (len > 1452) return SOCK64_EMSGSIZE;
@@ -1085,6 +1085,11 @@ int socket64_send_kbuf(int fd, const void *buf, int len)
     memcpy(peer->rx + peer->rx_len, buf, (size_t)copy);
     peer->rx_len += copy;
     return (int)copy;
+}
+
+int socket64_send_kbuf(int fd, const void *buf, int len)
+{
+    return socket64_send_kbuf_flags(fd, buf, len, 0);
 }
 
 static int socket64_recv_impl(int fd, void *buf, int len, int flags, int force_block)
