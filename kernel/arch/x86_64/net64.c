@@ -133,6 +133,15 @@ void net64_init(void)
 void net64_poll(void)
 {
     if (!net_initialized) return;
+    {
+        static uint64_t dbg_last_ms = 0; static uint32_t dbg_calls = 0;
+        extern uint64_t pit64_get_ms(void); extern int vga_printf(const char *, ...);
+        uint64_t dn = pit64_get_ms(); dbg_calls++;
+        if (dn - dbg_last_ms >= 2000ULL) {
+            dbg_last_ms = dn;
+            vga_printf("[NETDBG] poll t=%u calls=%u rxpkts=%u\n", (unsigned)dn, (unsigned)dbg_calls, (unsigned)net_rx_packets);
+        }
+    }
 
     /* 进程上下文兜底驱动一次 TCP/IPv6 定时器（PIT/APIC 定时中断在 TCG
      * 或纯 APIC 模式下可能不投递，不能只靠中断推进 DAD/前缀寿命/RTO），

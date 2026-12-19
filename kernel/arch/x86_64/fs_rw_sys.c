@@ -39,9 +39,9 @@ extern int  ext2_64_read_file_offset(const char *path, uint8_t *buf,
 extern int  ext2_64_write_file_offset(const char *path, const uint8_t *buf,
                                        uint32_t size, uint32_t offset);
 
-/* 单次调用最多搬这么多: 与 sys_read/sys_write 原有的 4096 上限一致。
- * 放大它要同时确认 ext2 侧的块缓冲够不够，不是纯数字调整。 */
-#define FS_RW_MAX_XFER   4096
+/* M5-00: 单次最多搬 64KB（与套接字路径同量级）。ext2 写路径按块循环，
+ * 块缓冲固定 4KB 不随此值变化；放大后只是减少路径查找/事务加锁次数。 */
+#define FS_RW_MAX_XFER   65536
 
 int64_t fs_do_write(int fd, const fs_fd_info_t *fi, const char *ubuf, int count)
 {

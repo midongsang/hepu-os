@@ -27,6 +27,20 @@ typedef struct {
     uint32_t (*alloc_block)(void *ctx);
     void (*free_block)(void *ctx, uint32_t block);
     void *policy_ctx;
+    /* 块分配批处理缓存（M5-00 性能）：一次 write 内位图/GDT/超级块只在
+     * begin/end 边界刷新，避免每 1KB 块写 6+ 次元数据；alloc_hint 让扫描
+     * 从上次位置继续，不再每次从第 0 位重扫。 */
+    int alloc_batch;
+    int alloc_cache_valid;
+    int alloc_cache_dirty;
+    uint32_t alloc_hint_group;
+    uint32_t alloc_hint_bit;
+    uint32_t alloc_cache_group;
+    uint32_t alloc_cache_gd_block;
+    uint32_t alloc_cache_gd_off;
+    uint32_t alloc_cache_bbm;
+    uint32_t alloc_cache_free;
+    uint8_t alloc_cache_bitmap[4096];
 } ext2_context_t;
 
 /* 核心算法函数 */
@@ -43,6 +57,8 @@ int ext2_algo_write_data_block(ext2_context_t *ctx, ext2_inode_t *inode, uint32_
 int ext2_algo_find_in_dir(ext2_context_t *ctx, const ext2_inode_t *dir_inode, const char *name, uint32_t *found_ino);
 int ext2_algo_lookup(ext2_context_t *ctx, const char *path, uint32_t *ino);
 uint32_t ext2_algo_alloc_block(ext2_context_t *ctx);
+int ext2_algo_alloc_begin(ext2_context_t *ctx);
+int ext2_algo_alloc_end(ext2_context_t *ctx);
 int ext2_algo_free_block(ext2_context_t *ctx, uint32_t block_num);
 uint32_t ext2_algo_alloc_inode(ext2_context_t *ctx);
 int ext2_algo_free_inode(ext2_context_t *ctx, uint32_t ino);

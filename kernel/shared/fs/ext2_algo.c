@@ -92,6 +92,16 @@ int ext2_algo_init(ext2_context_t *ctx, ext2_read_block_fn read_fn, ext2_write_b
     ctx->block_size = 1024u << ctx->sb.s_log_block_size;
     ctx->group_count = ctx->sb.s_blocks_count / ctx->sb.s_blocks_per_group +
                        (ctx->sb.s_blocks_count % ctx->sb.s_blocks_per_group != 0);
+    ctx->alloc_batch = 0;
+    ctx->alloc_cache_valid = 0;
+    ctx->alloc_cache_dirty = 0;
+    ctx->alloc_hint_group = 0;
+    ctx->alloc_hint_bit = 0;
+    ctx->alloc_cache_group = 0;
+    ctx->alloc_cache_gd_block = 0;
+    ctx->alloc_cache_gd_off = 0;
+    ctx->alloc_cache_bbm = 0;
+    ctx->alloc_cache_free = 0;
 
     return 0;
 }
@@ -475,62 +485,133 @@ void ext2_algo_sync_sb(ext2_context_t *ctx)
     }
 }
 
-/* 分配块 */
-uint32_t ext2_algo_alloc_block(ext2_context_t *ctx) {
-    for (uint32_t group = 0; group < ctx->group_count; group++) {
-        uint32_t gd_block = ctx->sb.s_first_data_block + 1 + (group * sizeof(ext2_group_desc_t)) / ctx->block_size;
-        uint32_t gd_offset = (group * sizeof(ext2_group_desc_t)) % ctx->block_size;
+/* 分配块（M5-00 性能修复）
+ *
+ * 旧实现每次 1KB 块分配都：从第 0 位重扫位图（几十万位）→ 写位图 →
+ * 写后校验 GDT → 同步超级块。steamcmd 落盘 40MB 时触发数亿次位扫描和
+ * 数万次元数据写。新实现：
+ *   1) alloc_hint 从上一次分配的组/位继续扫描；
+ *   2) 批处理期间在 alloc_cache_bitmap 里修改位图、在内存里累计 GDT/SB 计数，
+ *      只在 ext2_algo_alloc_end() 时各写一次。
+ * 不在批处理内的单次分配也复用 hint（begin/end 包一层），账本保持一致。 */
+static int algo_alloc_flush(ext2_context_t *ctx)
+{
+    if (!ctx->alloc_cache_valid || !ctx->alloc_cache_dirty) return 0;
 
-        if (ctx->read_block(gd_block, ctx->block_buf) != 0) continue;
-        ext2_group_desc_t *gd = (ext2_group_desc_t *)(ctx->block_buf + gd_offset);
+    if (ctx->write_block(ctx->alloc_cache_bbm, ctx->alloc_cache_bitmap) != 0) return -1;
 
-        if (gd->bg_free_blocks_count == 0) continue;
+    uint8_t gdt_buf[4096];
+    if (ctx->read_block(ctx->alloc_cache_gd_block, gdt_buf) != 0) return -1;
+    ext2_group_desc_t *gd2 = (ext2_group_desc_t *)(gdt_buf + ctx->alloc_cache_gd_off);
+    gd2->bg_free_blocks_count = (uint16_t)ctx->alloc_cache_free;
+    if (algo_write_verify(ctx, ctx->alloc_cache_gd_block, gdt_buf,
+                          ctx->alloc_cache_gd_off, 0xFFFFu) != 0) return -1;
 
-        /* 位图块号必须先保存: 读位图会覆盖 ctx->block_buf (含 GDT) */
-        uint32_t bbm = gd->bg_block_bitmap;
+    ext2_algo_sync_sb(ctx);
+    ctx->alloc_cache_dirty = 0;
+    return 0;
+}
 
-        /* 读取块位图（安全修复：位图块号来自磁盘，需检查范围） */
-        if (algo_read_checked(ctx, bbm, ctx->block_buf) != 0) continue;
-        for (uint32_t bit = 0; bit < ctx->sb.s_blocks_per_group; bit++) {
-            uint32_t byte_idx = bit / 8;
-            uint8_t bit_mask = 1 << (bit % 8);
-            if (!(ctx->block_buf[byte_idx] & bit_mask)) {
-                /* 找到空闲块；安全修复：结果块号必须 < s_blocks_count（最后一组位图尾部可能未置位） */
-                uint64_t cand = (uint64_t)group * ctx->sb.s_blocks_per_group + bit + ctx->sb.s_first_data_block;
-                if (cand >= ctx->sb.s_blocks_count) break;
-                ctx->block_buf[byte_idx] |= bit_mask;
-                if (ctx->write_block(bbm, ctx->block_buf) != 0) continue;
+int ext2_algo_alloc_begin(ext2_context_t *ctx)
+{
+    if (ctx->alloc_batch) return 0;
+    if (ctx->alloc_cache_valid && ctx->alloc_cache_dirty) {
+        if (algo_alloc_flush(ctx) != 0) return -1;
+    }
+    ctx->alloc_cache_valid = 0;
+    ctx->alloc_batch = 1;
+    return 0;
+}
 
-                uint32_t block_num = group * ctx->sb.s_blocks_per_group + bit + ctx->sb.s_first_data_block;
+int ext2_algo_alloc_end(ext2_context_t *ctx)
+{
+    int r = 0;
+    if (ctx->alloc_cache_valid && ctx->alloc_cache_dirty) {
+        if (algo_alloc_flush(ctx) != 0) r = -1;
+    }
+    ctx->alloc_cache_valid = 0;
+    ctx->alloc_cache_dirty = 0;
+    ctx->alloc_batch = 0;
+    return r;
+}
 
-                /* V0.13.41: GDT 更新用独立缓冲+写后校验
-                 * 失败时撤销位图置位, 否则块被标记已用但计数没减 → e2fsck 报不一致 */
-                {
-                    uint8_t gdt_buf[4096];
-                    int ok = 1;
-                    if (ctx->read_block(gd_block, gdt_buf) != 0) ok = 0;
-                    else {
-                        ext2_group_desc_t *gd2 = (ext2_group_desc_t *)(gdt_buf + gd_offset);
-                        gd2->bg_free_blocks_count--;
-                        if (algo_write_verify(ctx, gd_block, gdt_buf,
-                                              gd_offset, 0xFFFFu) != 0) ok = 0;
-                    }
-                    if (!ok) {
-                        ctx->block_buf[byte_idx] &= ~bit_mask;
-                        ctx->write_block(bbm, ctx->block_buf);
-                        return 0;
-                    }
+static int algo_alloc_one_cached(ext2_context_t *ctx, uint32_t *out)
+{
+    if (ctx->group_count == 0) return -1;
+    uint32_t hint_g = ctx->alloc_hint_group % ctx->group_count;
+    uint32_t hint_b = ctx->alloc_hint_bit;
+    uint32_t bpg = ctx->sb.s_blocks_per_group;
+    if (hint_b >= bpg) hint_b = 0;
+
+    for (int pass = 0; pass < 2; pass++) {
+        uint32_t g_first = (pass == 0) ? hint_g : 0;
+        uint32_t g_end   = (pass == 0) ? ctx->group_count : hint_g + 1;
+        for (uint32_t g = g_first; g < g_end; g++) {
+            /* 第一遍已从 hint_b 扫到 hint_g 组尾；第二遍只需补扫组头 */
+            if (pass == 1 && g == hint_g && hint_b == 0) continue;
+            uint32_t bit0 = (g == hint_g && pass == 0) ? hint_b : 0;
+
+            if (ctx->alloc_cache_valid && ctx->alloc_cache_group != g) {
+                if (algo_alloc_flush(ctx) != 0) return -1;
+                ctx->alloc_cache_valid = 0;
+            }
+            if (!ctx->alloc_cache_valid) {
+                uint32_t gd_block = ctx->sb.s_first_data_block + 1 +
+                    (g * (uint32_t)sizeof(ext2_group_desc_t)) / ctx->block_size;
+                uint32_t gd_off = (g * (uint32_t)sizeof(ext2_group_desc_t)) % ctx->block_size;
+                uint8_t gdt_buf[4096];
+                if (ctx->read_block(gd_block, gdt_buf) != 0) continue;
+                ext2_group_desc_t *gd = (ext2_group_desc_t *)(gdt_buf + gd_off);
+                if (gd->bg_free_blocks_count == 0) continue;
+                uint32_t bbm = gd->bg_block_bitmap;
+                if (algo_read_checked(ctx, bbm, ctx->alloc_cache_bitmap) != 0) continue;
+                ctx->alloc_cache_group = g;
+                ctx->alloc_cache_gd_block = gd_block;
+                ctx->alloc_cache_gd_off = gd_off;
+                ctx->alloc_cache_bbm = bbm;
+                ctx->alloc_cache_free = gd->bg_free_blocks_count;
+                ctx->alloc_cache_valid = 1;
+                ctx->alloc_cache_dirty = 0;
+            }
+            if (ctx->alloc_cache_free == 0) continue;
+            if (bit0 >= bpg) bit0 = 0;
+
+            for (uint32_t bit = bit0; bit < bpg; bit++) {
+                uint32_t byte_idx = bit >> 3;
+                uint8_t mask = (uint8_t)(1u << (bit & 7));
+                if ((ctx->alloc_cache_bitmap[byte_idx] & mask) != 0) continue;
+                uint64_t cand = (uint64_t)g * bpg + bit + ctx->sb.s_first_data_block;
+                if (cand >= ctx->sb.s_blocks_count) break; /* 最后一组位图尾部未置位 */
+                ctx->alloc_cache_bitmap[byte_idx] |= mask;
+                if (ctx->alloc_cache_free > 0) ctx->alloc_cache_free--;
+                if (ctx->sb.s_free_blocks_count > 0) ctx->sb.s_free_blocks_count--;
+                ctx->alloc_cache_dirty = 1;
+                if (bit + 1 >= bpg) {
+                    ctx->alloc_hint_group = g + 1;
+                    ctx->alloc_hint_bit = 0;
+                } else {
+                    ctx->alloc_hint_group = g;
+                    ctx->alloc_hint_bit = bit + 1;
                 }
-
-                /* 更新超级块 */
-                ctx->sb.s_free_blocks_count--;
-                ext2_algo_sync_sb(ctx);
-
-                return block_num;
+                *out = (uint32_t)cand;
+                return 0;
             }
         }
     }
-    return 0;
+    return -1;
+}
+
+uint32_t ext2_algo_alloc_block(ext2_context_t *ctx) {
+    int own_batch = !ctx->alloc_batch;
+    if (own_batch) {
+        if (ext2_algo_alloc_begin(ctx) != 0) return 0;
+    }
+    uint32_t b = 0;
+    if (algo_alloc_one_cached(ctx, &b) != 0) b = 0;
+    if (own_batch) {
+        if (ext2_algo_alloc_end(ctx) != 0) return 0;
+    }
+    return b;
 }
 
 /* 释放块 */

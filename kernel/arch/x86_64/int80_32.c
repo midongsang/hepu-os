@@ -164,40 +164,35 @@ extern int csprng_get_bytes(uint8_t *buffer, uint32_t n);
  * 读（两个 uint64），会把 nsec 拼进 sec、再从栈上读一个越界的"nsec"，
  * 结果恒返回 EINVAL(-22) —— 用户态所有 nanosleep/SDL_Delay 都变成忙等。
  * 这里自己读 8 字节、换算成毫秒，走内核的 sleep。 */
-static int i386_nanosleep(uint32_t req, uint32_t rem)
+static int i386_timespec_ms(uint32_t req, uint64_t *ms_out)
 {
-    extern int64_t hepu_kernel_sleep_ms(uint64_t ms);
-    (void)rem;
     if (req < 0x40000000u || req >= 0x80000000u) return -14; /* EFAULT */
     uint32_t ts[2];
     if (copy_from_user(ts, (const void *)(uintptr_t)req, sizeof(ts)) != 0) return -14;
     if (ts[1] >= 1000000000u) return -22;                    /* EINVAL */
-    uint64_t ms = (uint64_t)ts[0] * 1000ULL + (ts[1] + 999999u) / 1000000u;
-    return (int)hepu_kernel_sleep_ms(ms);
+    *ms_out = (uint64_t)ts[0] * 1000ULL + (ts[1] + 999999u) / 1000000u;
+    return 0;
 }
 
-/* clock_nanosleep（i386 267）：glibc 2.17 之后 nanosleep() 直接用这个号，
- * 不再走 162。参数 (clockid, flags, req, rem)。这里只支持相对睡眠，
- * TIMER_ABSTIME(1) 时用当前时钟减去目标算出剩余。 */
-static int i386_clock_nanosleep(uint32_t clk, uint32_t flags,
-                                uint32_t req, uint32_t rem)
+/* clock_nanosleep（i386 267）：参数 (clockid, flags, req, rem)。
+ * TIMER_ABSTIME(1) 时用当前时钟减目标得到剩余毫秒。 */
+static int i386_clock_nanosleep_ms(uint32_t clk, uint32_t flags,
+                                   uint32_t req, uint64_t *ms_out)
 {
-    (void)rem;
     if (req < 0x40000000u || req >= 0x80000000u) return -14;
     uint32_t ts[2];
     if (copy_from_user(ts, (const void *)(uintptr_t)req, sizeof(ts)) != 0) return -14;
     if (ts[1] >= 1000000000u) return -22;
     uint64_t sec = ts[0], nsec = ts[1];
-
     if (flags & 1) { /* TIMER_ABSTIME */
         uint64_t now_s, now_ns;
         extern uint64_t rtc64_get_timestamp(void);
         extern uint64_t pit64_get_ticks(void);
         if (clk == 0) { now_s = rtc64_get_timestamp(); now_ns = (pit64_get_ticks() % 1000) * 1000000ULL; }
         else { uint64_t t = pit64_get_ticks(); now_s = t / 1000; now_ns = (t % 1000) * 1000000ULL; }
-        if (sec < now_s) return 0;
+        if (sec < now_s) { *ms_out = 0; return 0; }
         if (sec == now_s) {
-            if (nsec <= now_ns) return 0;
+            if (nsec <= now_ns) { *ms_out = 0; return 0; }
             nsec -= now_ns; sec = 0;
         } else {
             sec -= now_s;
@@ -205,9 +200,8 @@ static int i386_clock_nanosleep(uint32_t clk, uint32_t flags,
             else { sec -= 1; nsec = 1000000000ULL + nsec - now_ns; }
         }
     }
-    uint64_t ms = sec * 1000ULL + (nsec + 999999u) / 1000000u;
-    extern int64_t hepu_kernel_sleep_ms(uint64_t ms2);
-    return (int)hepu_kernel_sleep_ms(ms);
+    *ms_out = sec * 1000ULL + (nsec + 999999u) / 1000000u;
+    return 0;
 }
 
 /* rt_sigaction（i386 174）：只登记 handler/返回值，不做真实投递。
@@ -342,6 +336,7 @@ static int i386_stat64_path(int dirfd, uint64_t uptr, uint64_t ubuf)
     return 0;
 }
 
+static volatile uint32_t g_dbg_polls = 0;
 uint64_t int80_dispatch_c(int80_frame_t *f)
 {
     /* 看门狗按「多久没刷新心跳」判死循环；64 位 syscall 入口会刷新，
@@ -350,6 +345,7 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     { extern void syscall64_set_pcpu_user_ctx(uint64_t, uint64_t, uint64_t);
       syscall64_set_pcpu_user_ctx(f->eip, f->esp, f->eflags); }
     int80_capture_gprs(f);
+    { extern void uthread_wake_expired(void); uthread_wake_expired(); }
     int nr = (int)(f->rax & 0xFFFFFFFFu);
     int64_t a1 = (int64_t)(uint32_t)f->rbx;
     int64_t a2 = (int64_t)(uint32_t)f->rcx;
@@ -358,6 +354,39 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     int64_t a5 = (int64_t)(uint32_t)f->rdi;
     int64_t a6 = (int64_t)(uint32_t)f->rbp;
 
+    { extern int uthread_current_tid(void); static int t2n;
+      if (uthread_current_tid() == 1002 && t2n < 180) {
+        t2n++;
+        vga_printf("[T2] nr=%x a1=%x a2=%x a3=%x a4=%x a5=%x\n", (unsigned)nr,
+                   (unsigned)a1,(unsigned)a2,(unsigned)a3,(unsigned)a4,(unsigned)a5);
+        if (nr == 0xc0 || nr == 0x5b || nr == 0x7d) {
+          uint32_t sw[1024]; uint32_t base=(uint32_t)f->esp & ~0xfffu; int printed=0;
+          vga_printf("[T2M] nr=%x esp=%x",(unsigned)nr,(unsigned)f->esp);
+          for (int pg=0; pg<2; pg++) {
+            if (copy_from_user(sw,(const void*)(uintptr_t)(base+(uint32_t)pg*0x1000u),sizeof(sw))==0)
+              for(int k=0;k<1024 && printed<12;k++) { uint32_t v=sw[k];
+                if (v>=0x50000000u && v<0x50400000u) { vga_printf(" %x",(unsigned)v); printed++; } }
+          }
+          vga_printf("\n");
+        }
+        if (nr == 0x127) {
+          char pbuf[200]; int i;
+          for (i = 0; i < 190; i++) { char c = 0; if (copy_from_user(&c, (const void *)(uintptr_t)(a2 + i), 1)) break; pbuf[i] = c; if (!c) break; }
+          pbuf[i] = 0; vga_printf("[T2OPEN] %s\n", pbuf);
+          { static uint32_t sw[1024]; uint32_t base0=(uint32_t)f->esp & ~0xfffu;
+            vga_printf("[T2CODE] esp=%x",(unsigned)f->esp);
+            for (int pg=0; pg<4; pg++) {
+              uint32_t base=base0 + (uint32_t)pg*0x1000u;
+              if (copy_from_user(sw,(const void*)(uintptr_t)base,sizeof(sw))==0) {
+                for(int k=0;k<1024;k++) { uint32_t v=sw[k];
+                  if (v>=0x50000000u && v<0x51000000u) vga_printf(" %x",(unsigned)v); }
+              }
+            }
+            vga_printf("\n");
+          }
+        }
+      }
+    }
     g_i386_ring[g_i386_ring_pos].nr = (uint32_t)nr;
     g_i386_ring[g_i386_ring_pos].a1 = (uint32_t)a1;
     g_i386_ring[g_i386_ring_pos].a2 = (uint32_t)a2;
@@ -367,6 +396,11 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     switch (nr) {
     case 1:  /* exit */
         { extern int uthread_current_is_clone(void);
+          if (!uthread_current_is_clone()) {
+              extern void int80_dump_ring(void);
+              vga_printf("[EXITDBG] main exit code=%d\n", (int)a1);
+              int80_dump_ring();
+          }
           extern int uthread_exit_current32(uint64_t *, uint64_t *);
           if (uthread_current_is_clone()) {
               uint64_t rr = 0;
@@ -434,6 +468,28 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
             return (uint64_t)(int64_t)-2;
         return 0;
     }
+    case 320: { /* utimensat(dirfd, path, times, flags)：steamcmd 更新文件时间戳 */
+        char kp[256];
+        if (!a2) return (uint64_t)(int64_t)-14;
+        if (i386_build_at_path(kp, sizeof(kp), (int)a1, (uint64_t)a2) < 0)
+            return (uint64_t)(int64_t)-14;
+        uint32_t sz = 0, ino = 0; uint8_t isdir = 0;
+        if (ext2_64_stat_ino(kp, &sz, &isdir, &ino) != 0)
+            return (uint64_t)(int64_t)-2;
+        return 0;
+    }
+    case 219: /* madvise：接受并当作提示，无需实际操作 */
+        return 0;
+    case 242: { /* sched_getaffinity(pid, cpusetsize, mask)：报告 2 个可用 CPU */
+        uint8_t m[16];
+        uint32_t n = (a2 > 16) ? 16u : (uint32_t)a2;
+        if (n == 0 || !a3) return (uint64_t)(int64_t)-14;
+        for (uint32_t i = 0; i < 16; i++) m[i] = 0;
+        m[0] = 0x3;
+        if (copy_to_user((void *)(uintptr_t)a3, m, n) != 0)
+            return (uint64_t)(int64_t)-14;
+        return (int64_t)n;
+    }
     case 270: /* tgkill(tgid, tid, sig)：glibc pthread_kill / vprof 存活探测 */
         return (uint64_t)syscall64_dispatch(SYS_LNX64_TGKILL, a1, a2, a3, 0, 0, 0);
     case 158: /* sched_yield：只返回用户态让 PIT tick 轮转 uthread；
@@ -481,8 +537,41 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         if (copy_to_user((void *)(uintptr_t)a1, tmp, n)) return (uint64_t)(int64_t)-14;
         return n;
     }
-    case 403: /* clock_gettime64 */
-        return (uint64_t)(int64_t)i386_clock_gettime((int)a1, a2, 1);
+    case 403: { /* clock_gettime64 */
+        static uint32_t dbg403;
+        int rr = i386_clock_gettime((int)a1, a2, 1);
+        dbg403++;
+        if ((dbg403 & 0xFFFu) == 1) {
+            extern uint64_t pit64_get_ticks(void);
+            extern int uthread_get_stats(int *, int *, int *, int *);
+            extern int uthread_current_tid(void);
+            extern int uthread_snapshot(int, int *, int *, int *, uint64_t *);
+            int tot=0, act=0, lp=-1, lc=-1;
+            uthread_get_stats(&tot, &act, &lp, &lc);
+            { extern volatile uint32_t g_slp_cnt32;
+              vga_printf("[403S] slp=%u polls=%u\n", (unsigned)g_slp_cnt32, (unsigned)g_dbg_polls); }
+            vga_printf("[403DBG] n=%u eip=%x ts=%x clk=%d rr=%d ticks=%u tid=%d stats=%d/%d/%d/%d\n",
+                       (unsigned)dbg403, (unsigned)f->eip, (unsigned)a2, (int)a1, rr,
+                       (unsigned)pit64_get_ticks(), uthread_current_tid(), tot, act, lp, lc);
+            for (int si = 0; si < 8; si++) {
+                int tid=0, own=0, st=0; uint64_t rip=0;
+                if (!uthread_snapshot(si, &tid, &own, &st, &rip)) break;
+                vga_printf("  [UT] tid=%d own=%d st=%d rip=%x\n", tid, own, st, (unsigned)rip);
+            }
+            if (dbg403 == 4097) { extern void int80_dump_ring(void); int80_dump_ring(); }
+            if (dbg403 > 100000 && dbg403 < 200000) {
+                extern int copy_from_user(void *, const void *, unsigned long);
+                uint32_t uw[64];
+                if (copy_from_user(uw, (const void *)(uintptr_t)f->esp, sizeof(uw)) == 0) {
+                    vga_printf("[403STK] esp=%x\n", (unsigned)f->esp);
+                    for (int wi = 0; wi < 64; wi++) {
+                        vga_printf("%x%c", uw[wi], (wi % 8 == 7) ? '\n' : ' ');
+                    }
+                }
+            }
+        }
+        return (uint64_t)(int64_t)rr;
+    }
     case 54: /* ioctl */
         return (uint64_t)syscall64_dispatch(SYS_IOCTL, a1, a2, a3, 0, 0, 0);
     case 311: /* set_robust_list：单线程 glibc 启动路径，记录即可 */
@@ -495,9 +584,28 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
                                           (uint64_t)a4, (uint64_t)a5);
     }
     case 267: { /* clock_nanosleep：glibc 的 nanosleep 现在直接走这个号 */
-        /* (clockid, flags, req_timespec32, rem_timespec32) */
-        return (uint64_t)i386_clock_nanosleep((uint32_t)a1, (uint32_t)a2,
-                                              (uint32_t)a3, (uint32_t)a4);
+        static uint32_t d267;
+        uint64_t ms = 0;
+        int e = i386_clock_nanosleep_ms((uint32_t)a1, (uint32_t)a2,
+                                        (uint32_t)a3, &ms);
+        uint32_t rawts[2] = {0,0};
+        copy_from_user(rawts, (const void *)(uintptr_t)(uint32_t)a3, 8);
+        if (e < 0) return (uint64_t)(int64_t)e;
+        if (ms == 0) {
+            if ((++d267 & 0xFFu) == 1)
+                vga_printf("[267Z] n=%u clk=%u fl=%u ts=%u/%u ticks=%u\n", d267, (unsigned)a1,(unsigned)a2,(unsigned)rawts[0],(unsigned)rawts[1],(unsigned)pit64_get_ticks());
+            return 0;
+        }
+        extern int uthread_sleep_current32(uint64_t *, uint64_t, uint64_t *);
+        uint64_t out_rax = 0;
+        int sw = uthread_sleep_current32((uint64_t *)f, ms, &out_rax);
+        if ((++d267 & 0x3FFu) == 1)
+            vga_printf("[267DBG] n=%u clk=%u fl=%u ts=%u/%u ms=%u sw=%d ticks=%u\n",
+                       d267, (unsigned)a1, (unsigned)a2, (unsigned)rawts[0], (unsigned)rawts[1],
+                       (unsigned)ms, sw, (unsigned)pit64_get_ticks());
+        if (sw) return out_rax;
+        extern int64_t hepu_kernel_sleep_ms(uint64_t);
+        return (uint64_t)hepu_kernel_sleep_ms(ms);
     }
     case 174: { /* rt_sigaction：i386 的 struct sigaction 是
                  * {handler, flags, restorer, mask(8 字节)} 16 字节。
@@ -570,8 +678,21 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
                                             0, 0);
     case 6:  /* close */
         return (uint64_t)syscall64_dispatch(SYS_CLOSE, a1, 0, 0, 0, 0, 0);
-    case 162: /* nanosleep：i386 是 8 字节 timespec，必须走 32 位转换 */
-        return (uint64_t)(int64_t)i386_nanosleep((uint32_t)a1, (uint32_t)a2);
+    case 162: { /* nanosleep：i386 是 8 字节 timespec，必须走 32 位转换 */
+        uint64_t ms = 0;
+        int e = i386_timespec_ms((uint32_t)a1, &ms);
+        if (e < 0) return (uint64_t)(int64_t)e;
+        if (ms == 0) return 0;
+        { extern volatile uint32_t g_slp_cnt32; static uint32_t s162c=0; s162c++;
+          if ((s162c & 0xFFu) == 1) vga_printf("[162DBG] n=%u slpcnt=%u ms=%u\n", (unsigned)s162c, (unsigned)g_slp_cnt32, (unsigned)ms);
+        }
+        extern int uthread_sleep_current32(uint64_t *, uint64_t, uint64_t *);
+        uint64_t out_rax = 0;
+        if (uthread_sleep_current32((uint64_t *)f, ms, &out_rax))
+            return out_rax;
+        extern int64_t hepu_kernel_sleep_ms(uint64_t);
+        return (uint64_t)hepu_kernel_sleep_ms(ms);
+    }
     case 78: { /* gettimeofday：i386 的 timeval 是 time_t(4) + suseconds_t(4)，
                  * 不能按 64 位 timeval 写（会踩到后面的 tz 指针）。 */
         extern uint64_t rtc64_get_timestamp(void);
@@ -633,6 +754,9 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         return (uint64_t)total;
     }
     case 252: /* exit_group */
+        { extern void int80_dump_ring(void);
+          vga_printf("[EXITDBG] exit_group code=%d\n", (int)a1);
+          int80_dump_ring(); }
         syscall64_dispatch(SYS_EXIT_GROUP, a1, 0, 0, 0, 0, 0);
         return 0;
     case 300: { /* fstatat64：使用 i386 struct stat64 真实布局 */
@@ -648,7 +772,27 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
                  * 之前未处理返回 -ENOSYS，导致熵源被弃用，爆 "not enough entropy"。
                  * i386 struct pollfd 与 64 位同为 {int32 fd; int16 events; int16 revents} (8B) */
         extern int64_t poll64_impl(uint64_t fds_ptr, int nfds, int timeout_ms);
-        return (uint64_t)poll64_impl(a1, (int)a2, (int)a3);
+        g_dbg_polls++;
+        int64_t pr = poll64_impl(a1, (int)a2, (int)a3);
+        static int pd=0;
+        if (pd < 30) { pd++;
+            int fdv=-1, ev=0, rev=0; char pp[64]; pp[0]=0;
+            copy_from_user(&fdv, (const void*)a1, 4); copy_from_user(&ev, (const void*)(a1+4), 2); copy_from_user(&rev, (const void*)(a1+6), 2);
+            fs_fd_get_path(fdv, pp, sizeof(pp));
+            vga_printf("[POLLDBG] nfds=%d tmo=%d ret=%d fd=%d ev=%x rev=%x path=%s\n", (int)a2, (int)a3, (int)pr, fdv, ev, rev, pp);
+            if (pd == 20) {
+                uint32_t obj[8]={0}, arrp=0;
+                copy_from_user(obj, (const void*)0x5041F5A0u, sizeof(obj));
+                arrp = obj[1];
+                vga_printf("[LST] obj: %x %x %x %x %x %x %x %x arrp=%x\n", obj[0],obj[1],obj[2],obj[3],obj[4],obj[5],obj[6],obj[7], arrp);
+                if (arrp) {
+                    uint32_t el[32]={0}; copy_from_user(el, (const void*)(uintptr_t)arrp, sizeof(el));
+                    for (int ei=0; ei<8; ei++)
+                        vga_printf("[LST] e%d: v=%x a=%x b=%x\n", ei, el[ei*3], el[ei*3+1], el[ei*3+2]);
+                }
+            }
+        }
+        return (uint64_t)pr;
     }
     case 197: { /* fstat64 */
         char kp[256];
@@ -772,6 +916,13 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         int flags = (int)a1;
         uint64_t stack = (uint64_t)(uint32_t)a2;
         uint64_t gsbase = 0;
+        { uint32_t u4[4]={0}, u5[4]={0};
+          if (a4) copy_from_user(u4, (const void*)(uintptr_t)a4, sizeof(u4));
+          if (a5) copy_from_user(u5, (const void*)(uintptr_t)a5, sizeof(u5));
+          vga_printf("[CLDBG] fl=%x a3=%x a4=%x u4=%x,%x,%x,%x a5=%x u5=%x,%x,%x,%x\n",
+                     (unsigned)flags, (unsigned)a3, (unsigned)a4, u4[0],u4[1],u4[2],u4[3], (unsigned)a5, u5[0],u5[1],u5[2],u5[3]);
+          { uint32_t cw[4]={0}; copy_from_user(cw,(const void*)(uintptr_t)a2,sizeof(cw));
+            vga_printf("[CLDBG2] stk=%x w=%x,%x,%x,%x\n",(unsigned)a2,cw[0],cw[1],cw[2],cw[3]); } }
         if (flags & 0x00080000 /* CLONE_SETTLS */) {
             uint32_t ud[4];
             if (a4 && copy_from_user(ud, (const void *)(uintptr_t)a4, sizeof(ud)) == 0)
