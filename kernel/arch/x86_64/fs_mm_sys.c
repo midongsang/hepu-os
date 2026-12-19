@@ -106,6 +106,30 @@ int mm64_user_range_mapped(uint64_t addr, uint64_t len)
     return 1;
 }
 
+/* K0: 为共享内存段从 mmap arena 划一段未映射 VA。
+ * 与 sys_mmap 相同的低区优先/高区补充策略；调用方负责逐页建 PTE。
+ * 返回 0 对齐 VA，失败返回 -1。 */
+int64_t mm64_alloc_user_va(uint64_t length)
+{
+    extern uint64_t user_process_mmap_heap(int hi);
+    extern void user_process_set_mmap_heap(int hi, uint64_t v);
+    if (length == 0 || length > USER_WIN_END - USER_WIN_BASE) return -1;
+    uint64_t bytes = (length + 0xFFFULL) & ~0xFFFULL;
+    if (bytes == 0 || bytes > USER_WIN_END - USER_WIN_BASE) return -1;
+    uint64_t va = user_process_mmap_heap(0);
+    int hi = 0;
+    if (va + bytes < va || va + bytes > USER_MMAP_LIMIT ||
+        bytes > USER_MMAP_LIMIT - USER_MMAP_BASE) {
+        va = user_process_mmap_heap(1);
+        hi = 1;
+        if (va + bytes < va || va + bytes > USER_MMAP_HI_LIMIT) return -1;
+    }
+    if (!user_va_range_ok(va, va + bytes)) return -1;
+    if (user_va_is_reserved(va, va + bytes)) return -1;
+    user_process_set_mmap_heap(hi, va + bytes);
+    return (int64_t)va;
+}
+
 /* sys_mmap: 匿名页分配, 尊重 prot 权限
  * prot: PROT_READ=1, PROT_WRITE=2, PROT_EXEC=4
  */

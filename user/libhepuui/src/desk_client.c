@@ -1,0 +1,197 @@
+/* ============================================================================
+ * HepuOS K0/K1 — libhepuui 客户端实现（64 位用户态）
+ *
+ * 客户端流程:
+ *   IPC_QUEUE_CREATE -> 读 /desk.pid -> 发送 CONNECT(宽,高,标题)
+ *   -> 等 WELCOME(win_id, shm_id, 尺寸) -> SYS_SHM_ATTACH 映射共享表面
+ *   -> 本地绘制 -> COMMIT -> 轮询 EVENT(键鼠，窗口本地坐标)
+ * ========================================================================== */
+#include "ulib.h"
+#include "hepu/desk.h"
+
+static hdesk_ipc_msg_t g_rx __attribute__((aligned(4096)));
+
+static void msleep(uint32_t ms)
+{
+    syscall1(SYS_SLEEP, (uint64_t)ms);
+}
+
+static int read_desk_pid(void)
+{
+    for (int attempt = 0; attempt < 300; attempt++) {
+        int fd = open(HDESK_PATH_PID, 0);
+        if (fd < 0) fd = open(HDESK_PATH_PID_DATA, 0);
+        if (fd >= 0) {
+            char buf[32];
+            int n = read(fd, buf, sizeof(buf) - 1);
+            close(fd);
+            if (n > 0) {
+                buf[n] = 0;
+                int pid = 0;
+                int seen = 0;
+                for (int i = 0; i < n; i++) {
+                    if (buf[i] >= '0' && buf[i] <= '9') {
+                        pid = pid * 10 + (buf[i] - '0');
+                        seen = 1;
+                    } else if (seen) {
+                        break;
+                    }
+                }
+                if (pid > 0) return pid;
+            }
+        }
+        msleep(10);
+    }
+    return -1;
+}
+
+static int send_wire(int target, const hdesk_wire_t *w)
+{
+    int rc = (int)syscall4(SYS_IPC_SEND, (uint64_t)target, (uint64_t)w->type,
+                           (uint64_t)(uintptr_t)w, sizeof(hdesk_wire_t));
+    if (rc == 0) return 0;
+    for (int i = 0; i < 40; i++) {
+        msleep(5);
+        rc = (int)syscall4(SYS_IPC_SEND, (uint64_t)target, (uint64_t)w->type,
+                           (uint64_t)(uintptr_t)w, sizeof(hdesk_wire_t));
+        if (rc == 0) return 0;
+    }
+    return -1;
+}
+
+int hdesk_connect(hdesk_t *d, int width, int height, const char *title)
+{
+    if (!d || width <= 0 || height <= 0) return -1;
+    memset(d, 0, sizeof(*d));
+    d->pid = getpid();
+    if ((int)syscall0(SYS_IPC_QUEUE_CREATE) < 0) {
+        printf("[HEPUUI] FAIL ipc queue create\n");
+        return -1;
+    }
+    int desk_pid = read_desk_pid();
+    if (desk_pid <= 0) {
+        printf("[HEPUUI] FAIL desk.pid not found\n");
+        return -1;
+    }
+    d->desk_pid = desk_pid;
+
+    hdesk_wire_t req;
+    memset(&req, 0, sizeof(req));
+    req.type = HDESK_MSG_CONNECT;
+    req.width = (uint32_t)width;
+    req.height = (uint32_t)height;
+    req.stride = (uint32_t)width;
+    if (title) strncpy(req.title, title, sizeof(req.title) - 1);
+    if (send_wire(desk_pid, &req) != 0) {
+        printf("[HEPUUI] FAIL connect send desk_pid=%d\n", desk_pid);
+        return -1;
+    }
+
+    int got_welcome = 0;
+    for (int attempt = 0; attempt < 600 && !got_welcome; attempt++) {
+        int rc = (int)syscall1(SYS_IPC_RECV, (uint64_t)(uintptr_t)&g_rx);
+        if (rc == 1) {
+            if (g_rx.type == HDESK_MSG_WELCOME &&
+                g_rx.sender_pid == (uint32_t)desk_pid &&
+                g_rx.length >= sizeof(hdesk_wire_t)) {
+                hdesk_wire_t w;
+                memcpy(&w, g_rx.data, sizeof(w));
+                if (w.width && w.height && w.shm_id) {
+                    d->win_id = (int)w.win_id;
+                    d->shm_id = (int)w.shm_id;
+                    uint64_t va = syscall1(SYS_SHM_ATTACH, (uint64_t)w.shm_id);
+                    if ((int64_t)va <= 0 || va > 0x00007FFFFFFFFFFFULL) {
+                        printf("[HEPUUI] FAIL shm_attach id=%d rc=%x\n", w.shm_id,
+                               (unsigned int)(uint32_t)va);
+                        return -1;
+                    }
+                    d->surf.px = (uint32_t *)(uintptr_t)va;
+                    d->surf.w = (int)w.width;
+                    d->surf.h = (int)w.height;
+                    d->surf.stride = (int)(w.stride ? w.stride : w.width);
+                    d->connected = 1;
+                    got_welcome = 1;
+                }
+            }
+        } else if (rc < 0) {
+            break;
+        }
+        if (!got_welcome) msleep(10);
+    }
+    if (!d->connected) {
+        printf("[HEPUUI] FAIL timeout waiting WELCOME\n");
+        return -1;
+    }
+    printf("[HEPUUI] CONNECTED pid=%d win=%d shm=%d surface=%dx%d\n",
+           d->pid, d->win_id, d->shm_id, d->surf.w, d->surf.h);
+    return 0;
+}
+
+int hdesk_poll_event(hdesk_t *d, int *kind, int *code, int *x, int *y, int *buttons)
+{
+    if (!d || !d->connected) return 0;
+    for (int i = 0; i < 32; i++) {
+        int rc = (int)syscall1(SYS_IPC_RECV, (uint64_t)(uintptr_t)&g_rx);
+        if (rc != 1) return 0;
+        if (g_rx.type != HDESK_MSG_EVENT || g_rx.length < sizeof(hdesk_wire_t))
+            continue;
+        hdesk_wire_t w;
+        memcpy(&w, g_rx.data, sizeof(w));
+        if ((int)w.win_id != d->win_id) continue;
+        if (kind) *kind = (int)w.a;
+        if (code) *code = (int)w.b;
+        if (x) *x = (int)w.c;
+        if (y) *y = (int)w.d;
+        if (buttons) *buttons = (int)w.e;
+        return 1;
+    }
+    return 0;
+}
+
+int hdesk_commit(hdesk_t *d)
+{
+    if (!d || !d->connected) return -1;
+    hdesk_wire_t w;
+    memset(&w, 0, sizeof(w));
+    w.type = HDESK_MSG_COMMIT;
+    w.win_id = (uint32_t)d->win_id;
+    w.a = 0;
+    w.b = 0;
+    w.c = d->surf.w;
+    w.d = d->surf.h;
+    w.width = (uint32_t)d->surf.w;
+    w.height = (uint32_t)d->surf.h;
+    return send_wire(d->desk_pid, &w);
+}
+
+int hdesk_close(hdesk_t *d)
+{
+    if (!d || !d->connected) return -1;
+    hdesk_wire_t w;
+    memset(&w, 0, sizeof(w));
+    w.type = HDESK_MSG_CLOSE;
+    w.win_id = (uint32_t)d->win_id;
+    int rc = send_wire(d->desk_pid, &w);
+    d->connected = 0;
+    return rc;
+}
+
+void hdesk_fill_rect(hdesk_t *d, int x, int y, int w, int h, uint32_t color)
+{
+    if (d) hui_fill_rect(&d->surf, x, y, w, h, color);
+}
+
+void hdesk_draw_text(hdesk_t *d, int x, int y, const char *text, int scale, uint32_t color)
+{
+    if (d) hui_draw_text(&d->surf, x, y, text, scale, color);
+}
+
+void hdesk_draw_frame(hdesk_t *d, int x, int y, int w, int h, int t, uint32_t color)
+{
+    if (d) hui_draw_frame(&d->surf, x, y, w, h, t, color);
+}
+
+int hdesk_hit(int x, int y, int rx, int ry, int rw, int rh)
+{
+    return x >= rx && y >= ry && x < rx + rw && y < ry + rh;
+}

@@ -341,7 +341,14 @@ void syscall64_init_for_cpu(int cpu, uint64_t kstack_top)
      * EFER.SCE=0 时 sysretq 按非法指令处理，AP 上第一次 fork 返回就 #UD/#DF。 */
     {
         uint64_t efer = x86_64_read_msr(0xC0000080ULL);
-        if (!(efer & 1ULL)) x86_64_write_msr(0xC0000080ULL, efer | 1ULL);
+        uint64_t want = 1ULL; /* EFER.SCE */
+        /* K0/K1: NXE 与 SCE 一样是每核 MSR。BSP 在 kernel_main 开了 NXE，
+         * AP trampoline 只置 LME；AP 上带 PTE.NX 的共享内存页会触发
+         * #PF RSVD(error=0xF) 无限 COW。AP 也按 CPUID 能力置 NXE。 */
+        uint32_t _a = 0x80000001u, _b = 0, _c = 0, _d = 0;
+        __asm__ volatile("cpuid" : "+a"(_a), "=b"(_b), "+c"(_c), "=d"(_d));
+        if (_d & (1u << 20)) want |= (1ULL << 11); /* EFER.NXE */
+        if ((efer & want) != want) x86_64_write_msr(0xC0000080ULL, efer | want);
     }
     uint64_t star = (0x08ULL << 32) | (0x10ULL << 48);
     x86_64_write_msr(MSR_STAR, star);

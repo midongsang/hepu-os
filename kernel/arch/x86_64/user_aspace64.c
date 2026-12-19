@@ -39,6 +39,8 @@ extern void *memcpy(void *dst, const void *src, size_t n);
 #define UA_ADDR  0x000FFFFFFFFFF000ULL
 /* PTE 软件位（bit9，CPL 不可见）：标记写时复制共享页 */
 #define UA_COW   0x200ULL
+/* K0: 软件位 bit10 标记跨进程共享内存段页；销毁地址空间时不能释放。 */
+#define UA_SHM   0x400ULL
 #define UWIN_PDPT_INDEX 1   /* 用户窗口 [0x40000000,0x80000000) */
 
 static uint64_t alloc_zero_page(void)
@@ -147,7 +149,9 @@ int uaspace_free_isolated(uint64_t pml4_phys, uint64_t cur_cr3)
                 if (!(de & UA_P) || !(de & UA_U) || (de & UA_PS)) continue;
                 uint64_t *pt = (uint64_t *)(de & UA_ADDR);
                 for (int m = 0; m < 512; m++) {
-                    if (pt[m] & UA_P) pmm64_free_page(pt[m] & UA_ADDR);
+                    if (!(pt[m] & UA_P)) continue;
+                    if (pt[m] & UA_SHM) continue;   /* K0: 共享段页归 shm64 段表回收 */
+                    pmm64_free_page(pt[m] & UA_ADDR);
                 }
                 pmm64_free_page((uint64_t)pt);
             }
@@ -191,6 +195,7 @@ int uaspace_fork_destroy(uint64_t pml4_phys, uint64_t cur_cr3)
                     uint64_t pte = pt[m];
                     if (!(pte & UA_P)) continue;
                     if (pte & UA_COW) continue;   /* 与父进程共享，不能释放 */
+                    if (pte & UA_SHM) continue;   /* K0: 共享段页归 shm64 段表回收 */
                     pmm64_free_page(pte & UA_ADDR);
                 }
                 pmm64_free_page((uint64_t)pt);
@@ -285,6 +290,7 @@ uint64_t uaspace_fork_copy(uint64_t parent_pml4_phys)
         for (int m = 0; m < 512; m++) {
             uint64_t pte = parent_pt[m];
             if (!(pte & UA_P) || (pte & UA_PS)) { cpt[m] = 0; continue; }
+            if (pte & UA_SHM) { cpt[m] = pte; continue; } /* K0: fork 继承共享映射，不深拷贝 */
             /* 深拷贝：子进程拿独立物理页，父子都不打 COW。
              * 32 位 fork 子进程在 COW 恢复后跳到 ELF 头页的实测故障说明
              * COW 路径对 32 位进程不可靠；这里先用最保守的全量复制换稳定，

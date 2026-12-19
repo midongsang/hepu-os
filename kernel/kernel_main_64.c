@@ -292,6 +292,7 @@ void x86_64_kernel_main(void)
         extern void bootopts64_init(uint32_t, uint64_t);
         bootopts64_init(g_mb_magic, g_mb_info_addr);
         { extern void ipc64_init(void); ipc64_init(); }
+        { extern void shm64_init(void); shm64_init(); }
         services_init();
         services_start_boot();
     }

@@ -16,11 +16,12 @@ BUILD_DIR := $(USER_DIR)build
 CC := gcc
 LD := ld
 OBJCOPY := objcopy
+AR := ar
 
 # 编译选项（用户态ELF64）
 CFLAGS := -m64 -march=x86-64 -mtune=generic -ffreestanding -fcf-protection=none -fno-pic -fno-pie -fno-stack-protector \
           -fno-builtin -nostdlib -nodefaultlibs -O2 -Wall -Wextra \
-          -I$(USER_DIR)../kernel/include
+          -I$(USER_DIR)../kernel/include -I$(USER_DIR) -I$(USER_DIR)libhepuui/include
 ifeq ($(LOGD64_PROBE),1)
 CFLAGS += -DHEPU_LOGD64_PROBE
 endif
@@ -38,6 +39,10 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/ps.elf \
            $(BUILD_DIR)/clone_test.elf $(BUILD_DIR)/clone_stress.elf $(BUILD_DIR)/ipc_client.elf $(BUILD_DIR)/fbdesc.elf \
            $(BUILD_DIR)/udesk64.elf \
+           $(BUILD_DIR)/libhepuui.a \
+           $(BUILD_DIR)/desk_compositor.elf \
+           $(BUILD_DIR)/hello-gui.elf \
+           $(BUILD_DIR)/calculator_gui.elf \
            $(BUILD_DIR)/statprobe.elf \
            $(BUILD_DIR)/dup_test.elf \
            $(BUILD_DIR)/sys04b_test.elf \
@@ -562,6 +567,42 @@ $(LEGACY_BUILD)/dynhello.elf: $(LEGACY_DIR)/dynhello.c $(LEGACY_BUILD)/libtest.s
 $(LEGACY_BUILD)/dynhello2.elf: $(LEGACY_DIR)/dynhello2.c $(LEGACY_BUILD)/libtest2.so | $(LEGACY_BUILD)
 	$(CC) -O2 -nostartfiles -L$(LEGACY_BUILD) -Wl,-rpath,$(LEGACY_BUILD) -o $@ $< -l:libtest2.so
 	@echo "Built legacy ELF: $@"
+
+
+# ---------------------------------------------------------------------------
+# K0/K1: libhepuui + 用户态合成器 + hello-gui + calculator_gui
+# ---------------------------------------------------------------------------
+LIBHEPUUI_DIR := $(USER_DIR)libhepuui
+$(BUILD_DIR)/libhepuui.a: $(LIBHEPUUI_DIR)/src/desk_client.c $(LIBHEPUUI_DIR)/src/ui_draw.c \
+                          $(LIBHEPUUI_DIR)/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $(LIBHEPUUI_DIR)/src/desk_client.c -o $(BUILD_DIR)/desk_client.o
+	$(CC) $(CFLAGS) -c $(LIBHEPUUI_DIR)/src/ui_draw.c -o $(BUILD_DIR)/ui_draw.o
+	$(AR) rcs $@ $(BUILD_DIR)/desk_client.o $(BUILD_DIR)/ui_draw.o
+	@echo "Built static lib: $@"
+
+$(BUILD_DIR)/desk_compositor.o: $(USER_DIR)apps/desk_compositor/desk_compositor.c \
+                                $(LIBHEPUUI_DIR)/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/desk_compositor.elf: $(BUILD_DIR)/desk_compositor.o $(BUILD_DIR)/libhepuui.a $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $(BUILD_DIR)/desk_compositor.o $(BUILD_DIR)/libhepuui.a
+	@echo "Built user ELF: $@"
+
+$(BUILD_DIR)/hello_gui.o: $(USER_DIR)apps/hello_gui/hello_gui.c \
+                          $(LIBHEPUUI_DIR)/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/hello-gui.elf: $(BUILD_DIR)/hello_gui.o $(BUILD_DIR)/libhepuui.a $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $(BUILD_DIR)/hello_gui.o $(BUILD_DIR)/libhepuui.a
+	@echo "Built user ELF: $@"
+
+$(BUILD_DIR)/calculator_gui.o: $(USER_DIR)apps/calculator_gui/calculator_gui.c \
+                               $(LIBHEPUUI_DIR)/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/calculator_gui.elf: $(BUILD_DIR)/calculator_gui.o $(BUILD_DIR)/libhepuui.a $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $(BUILD_DIR)/calculator_gui.o $(BUILD_DIR)/libhepuui.a
+	@echo "Built user ELF: $@"
 
 LEGACY_TARGETS := $(LEGACY_FREESTANDING) $(LEGACY_GLIBC) $(LEGACY_SHARED) $(LEGACY_DYNAMIC)
 

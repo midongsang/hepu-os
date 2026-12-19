@@ -1471,6 +1471,7 @@ void user_process_fork_release(int pid)
 {
     if (!user_proc_initialized) return;
     { extern int ipc64_queue_destroy(uint32_t); ipc64_queue_destroy((uint32_t)pid); }
+    { extern void shm64_release_pid(int); shm64_release_pid(pid); }
     int found = -1;
     uint64_t flags = spinlock_lock_irqsave(&g_proc_table_lock);
     for (int i = 0; i < MAX_USER_PROCS; i++) {
@@ -3674,6 +3675,7 @@ static void user_process_release(int idx)
     /* M67: 邮箱队列属于进程身份，退出即销毁；否则 PID 复用会把旧消息
      * 交给新进程，64 个队列槽也会被崩溃重启逐步耗尽。 */
     { extern int ipc64_queue_destroy(uint32_t); ipc64_queue_destroy((uint32_t)proc->pid); }
+    { extern void shm64_release_pid(int); shm64_release_pid((int)proc->pid); }
     /* SYS-06: fork 子进程的页表由 process64 的 fork 退出路径释放；
      * 这里只摘用户身份槽，避免把父/子共用的地址空间提前 free。 */
     if (proc->fork_child) {

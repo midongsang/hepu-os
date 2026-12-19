@@ -8,6 +8,8 @@
 
 # 工具链
 CC = gcc
+# K0/K1 测试构建：默认桌面后端（发布默认 hpdesk；验证用户合成器用 DESK_DEFAULT=udesk）
+DESK_DEFAULT ?= hpdesk
 LD = ld
 AS = gcc
 OBJCOPY = objcopy
@@ -200,6 +202,7 @@ C_SOURCES = \
     $(ARCH_DIR)/arch_port_x86_64.c \
     $(ARCH_DIR)/epoll64.c \
     $(ARCH_DIR)/ipc64.c \
+    $(ARCH_DIR)/shm64.c \
     $(ARCH_DIR)/icons_win_data.c \
     $(KERNEL_DIR)/shared/desktop/hsqml.c \
     $(KERNEL_DIR)/shared/desktop/hs_ui.c \
@@ -275,7 +278,8 @@ CFLAGS = \
     -I$(KERNEL_DIR)/shared/lib \
     -I$(KERNEL_DIR)/shared/debug \
     -D__x86_64__ \
-    -DHEPU_KERNEL_64
+    -DHEPU_KERNEL_64 \
+    -DHEPU_DESK_DEFAULT=\"$(DESK_DEFAULT)\"
 
 # 可选：启动时自动运行 sec_test 自检电池（含 /bin/sec_test.elf 等用户程序）。
 # 默认关闭：本 ifeq 不成立时不定义 HEPU_BOOT_SELFTEST，源码侧
