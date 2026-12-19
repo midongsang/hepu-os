@@ -47,7 +47,6 @@
  * （IA32 兼容层把 dirfd+相对名拼成内核缓冲后需要直接打开。） */
 int64_t fs_do_open_kernel(const char *kpath, int flags, int mode)
 {
-    (void)mode;
     if (!kpath) return -1;
 
     /* M1-03: 最小 procfs。伪文件不落在 ext2 上，直接分配 fd，
@@ -170,6 +169,15 @@ int64_t fs_do_open_kernel(const char *kpath, int flags, int mode)
                 fs_fd_release(fd);
                 return -5;  /* EIO */
             }
+        }
+        /* M5-00: open(O_CREAT, mode) 的 mode 之前被完全忽略，所有新文件固定 0644。
+         * steamcmd 更新器解包时用 open(..., 0755) 创建可执行文件，结果更新完
+         * 的 linux32/steamcmd 等全停在 0644，重启 exec 失败。这里在创建后按
+         * mode（套默认 umask 022）写回 inode 权限位。 */
+        int cm = mode & 0777 & ~022;
+        if (cm) {
+            extern int64_t syscall64_chmod_kpath(const char *, int);
+            (void)syscall64_chmod_kpath(kpath, cm);
         }
     }
     return fd;

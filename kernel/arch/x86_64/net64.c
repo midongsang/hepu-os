@@ -139,7 +139,7 @@ void net64_poll(void)
         uint64_t dn = pit64_get_ms(); dbg_calls++;
         if (dn - dbg_last_ms >= 2000ULL) {
             dbg_last_ms = dn;
-            vga_printf("[NETDBG] poll t=%u calls=%u rxpkts=%u\n", (unsigned)dn, (unsigned)dbg_calls, (unsigned)net_rx_packets);
+            if (0) vga_printf("[NETDBG] poll t=%u calls=%u rxpkts=%u\n", (unsigned)dn, (unsigned)dbg_calls, (unsigned)net_rx_packets);
         }
     }
 

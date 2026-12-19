@@ -45,6 +45,7 @@ typedef struct {
     uint64_t gsbase;      /* i386 compat 的 TLS 基址（MSR_KERNEL_GS_BASE） */
     int compat32;
     uint64_t futex_addr; /* UT_BLOCKED: 等待的 futex 用户地址；0=非 futex */
+    uint64_t futex_until; /* UT_BLOCKED: futex 绝对超时毫秒（0=无限） */
     uint64_t sleep_until; /* UT_SLEEPING: 到期毫秒时间戳（pit64_get_ms 基准） */
     /* SSE/FPU 现场：同进程线程在用户态 tick 直接切换，不经过进程切换的
      * context_switch_64；不按线程保存 xmm/ST 会让两条线程互相污染，
@@ -577,8 +578,20 @@ static void ut_restore32_frame(uthread_t *t, uint64_t *f, uint64_t *out_rax)
     if (out_rax) *out_rax = t->raw[14];
 }
 
-/* 返回 1 表示已切到另一条线程（out_rax 为新线程 eax）；0 表示未切换。 */
-int uthread_futex_wait_current32(uint64_t *f, uint64_t uaddr, uint64_t *out_rax)
+static int ut_find_ready32(int owner, int cur)
+{
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (i != cur && g_ut[i].used && g_ut[i].owner == owner &&
+            g_ut[i].compat32 && g_ut[i].state == UT_READY &&
+            ut_rip_mapped(g_ut[i].rip))
+            return i;
+    }
+    return -1;
+}
+
+/* 返回 0=未阻塞（退回用户重试），1=已切到兄弟线程，2=原地等待后醒来（out_rax 为返回值）。
+ * deadline_ms 是 pit64_get_ms() 基准的绝对毫秒（0=无限等）。 */
+int uthread_futex_wait_current32(uint64_t *f, uint64_t uaddr, uint64_t deadline_ms, uint64_t *out_rax)
 {
     int c = ut_cpu();
     int owner = user_process_current_slot();
@@ -591,37 +604,39 @@ int uthread_futex_wait_current32(uint64_t *f, uint64_t uaddr, uint64_t *out_rax)
     if (g_ut_cur[c] < 0 || !g_ut[g_ut_cur[c]].used) return 0;
     int cur = g_ut_cur[c];
     if (g_ut[cur].owner != owner || !g_ut[cur].compat32) return 0;
-    int next = -1;
-    for (int i = 0; i < MAX_UTHREADS; i++) {
-        if (i != cur && g_ut[i].used && g_ut[i].owner == owner &&
-            g_ut[i].compat32 && g_ut[i].state == UT_READY &&
-            ut_rip_mapped(g_ut[i].rip)) {
-            next = i;
-            break;
-        }
-    }
-    if (next < 0) return 0;          /* 没有可运行的同进程线程：不阻塞，退回让用户重试 */
     ut_save32_frame(&g_ut[cur], f);
+    g_ut[cur].raw[14] = 0;
     g_ut[cur].state = UT_BLOCKED;
     g_ut[cur].futex_addr = uaddr;
-    { static int fw=0; if (fw < 20) { fw++; extern int vga_printf(const char*,...);
-        vga_printf("[FUTEX] wait tid=%d addr=%x next_tid=%d esp=%x\n", g_ut[cur].tid, (unsigned)uaddr, g_ut[next].tid, (unsigned)f[10]); }
-      if (uaddr == 0x64af1b28ULL || uaddr == 0x6804b764ULL) {
-        static int sw=0; if (sw < 2) { sw++;
-          extern int copy_from_user(void*, const void*, unsigned long);
-          extern int vga_printf(const char*,...);
-          uint32_t uw[96];
-          if (copy_from_user(uw, (const void *)(uintptr_t)f[10], sizeof(uw)) == 0) {
-            vga_printf("[FSTK] wait addr=%x", (unsigned)uaddr);
-            for (int i=0;i<96;i++) {
-              uint32_t v=uw[i];
-              if ((v>=0x50000000u && v<0x51000000u) || (v>=0x64000000u && v<0x65000000u))
-                vga_printf(" %x", v);
+    g_ut[cur].futex_until = deadline_ms;
+    int next = ut_find_ready32(owner, cur);
+    if (next < 0) {
+        for (;;) {
+            uthread_wake_expired();
+            if (g_ut[cur].state == UT_READY) {
+                uint64_t rv = g_ut[cur].raw[14];
+                g_ut[cur].futex_addr = 0;
+                g_ut[cur].futex_until = 0;
+                g_ut_cur[c] = cur;
+                if (out_rax) *out_rax = rv;
+                return 2;
             }
-            vga_printf("\n");
-          }
+            next = ut_find_ready32(owner, cur);
+            if (next >= 0) break;
+            {
+                int others = 0;
+                for (int i = 0; i < MAX_UTHREADS; i++)
+                    if (g_ut[i].used && g_ut[i].owner == owner) others++;
+                if (!others) {
+                    g_ut[cur].state = UT_READY;
+                    g_ut[cur].futex_addr = 0;
+                    g_ut[cur].futex_until = 0;
+                    return 0;
+                }
+            }
+            __asm__ volatile("sti; hlt; cli" ::: "memory");
         }
-      } }
+    }
     g_ut_cur[c] = next;
     uthread_t *t = &g_ut[next];
     { extern uint64_t *syscall64_kstack_slot_ptr(void);
@@ -645,6 +660,15 @@ void uthread_wake_expired(void)
             g_ut[i].sleep_until && (int64_t)(now - g_ut[i].sleep_until) >= 0) {
             g_ut[i].state = UT_READY;
             g_ut[i].sleep_until = 0;
+        }
+        if (g_ut[i].used && g_ut[i].state == UT_BLOCKED &&
+            g_ut[i].futex_addr && g_ut[i].futex_until &&
+            (int64_t)(now - g_ut[i].futex_until) >= 0) {
+            g_ut[i].state = UT_READY;
+            g_ut[i].futex_addr = 0;
+            g_ut[i].futex_until = 0;
+            if (g_ut[i].compat32)
+                g_ut[i].raw[14] = (uint64_t)(int64_t)-110; /* ETIMEDOUT */
         }
     }
 }
@@ -706,11 +730,13 @@ int uthread_futex_wake(uint64_t uaddr, int n)
             g_ut[i].state == UT_BLOCKED && g_ut[i].futex_addr == uaddr) {
             g_ut[i].state = UT_READY;
             g_ut[i].futex_addr = 0;
+            g_ut[i].futex_until = 0;
+            if (g_ut[i].compat32) g_ut[i].raw[14] = 0;
             if (++woke >= n) break;
         }
     }
     { static int fww=0; if (fww < 40) { fww++; extern int vga_printf(const char*,...);
-        vga_printf("[FUTEX] wake addr=%x n=%d woke=%d tid=%d\n", (unsigned)uaddr, n, woke, uthread_current_tid()); } }
+        if (0) vga_printf("[FUTEX] wake addr=%x n=%d woke=%d tid=%d\n", (unsigned)uaddr, n, woke, uthread_current_tid()); } }
     return woke;
 }
 

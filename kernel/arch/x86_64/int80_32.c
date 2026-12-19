@@ -354,39 +354,6 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     int64_t a5 = (int64_t)(uint32_t)f->rdi;
     int64_t a6 = (int64_t)(uint32_t)f->rbp;
 
-    { extern int uthread_current_tid(void); static int t2n;
-      if (uthread_current_tid() == 1002 && t2n < 180) {
-        t2n++;
-        vga_printf("[T2] nr=%x a1=%x a2=%x a3=%x a4=%x a5=%x\n", (unsigned)nr,
-                   (unsigned)a1,(unsigned)a2,(unsigned)a3,(unsigned)a4,(unsigned)a5);
-        if (nr == 0xc0 || nr == 0x5b || nr == 0x7d) {
-          uint32_t sw[1024]; uint32_t base=(uint32_t)f->esp & ~0xfffu; int printed=0;
-          vga_printf("[T2M] nr=%x esp=%x",(unsigned)nr,(unsigned)f->esp);
-          for (int pg=0; pg<2; pg++) {
-            if (copy_from_user(sw,(const void*)(uintptr_t)(base+(uint32_t)pg*0x1000u),sizeof(sw))==0)
-              for(int k=0;k<1024 && printed<12;k++) { uint32_t v=sw[k];
-                if (v>=0x50000000u && v<0x50400000u) { vga_printf(" %x",(unsigned)v); printed++; } }
-          }
-          vga_printf("\n");
-        }
-        if (nr == 0x127) {
-          char pbuf[200]; int i;
-          for (i = 0; i < 190; i++) { char c = 0; if (copy_from_user(&c, (const void *)(uintptr_t)(a2 + i), 1)) break; pbuf[i] = c; if (!c) break; }
-          pbuf[i] = 0; vga_printf("[T2OPEN] %s\n", pbuf);
-          { static uint32_t sw[1024]; uint32_t base0=(uint32_t)f->esp & ~0xfffu;
-            vga_printf("[T2CODE] esp=%x",(unsigned)f->esp);
-            for (int pg=0; pg<4; pg++) {
-              uint32_t base=base0 + (uint32_t)pg*0x1000u;
-              if (copy_from_user(sw,(const void*)(uintptr_t)base,sizeof(sw))==0) {
-                for(int k=0;k<1024;k++) { uint32_t v=sw[k];
-                  if (v>=0x50000000u && v<0x51000000u) vga_printf(" %x",(unsigned)v); }
-              }
-            }
-            vga_printf("\n");
-          }
-        }
-      }
-    }
     g_i386_ring[g_i386_ring_pos].nr = (uint32_t)nr;
     g_i386_ring[g_i386_ring_pos].a1 = (uint32_t)a1;
     g_i386_ring[g_i386_ring_pos].a2 = (uint32_t)a2;
@@ -456,17 +423,30 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         return (uint64_t)syscall64_dispatch(SYS_CHDIR, a1, 0, 0, 0, 0, 0);
     case 183: /* getcwd */
         return (uint64_t)syscall64_dispatch(SYS_GETCWD, a1, a2, 0, 0, 0, 0);
+    case 38: { /* rename：steamcmd 更新安装 BCommitUpdatedFiles 把旧文件
+                * 改名成 .old 再换入新文件；此前未接返回 -ENOSYS(38)，更新在
+                * 第一个文件 rename 就失败回滚。 */
+        int64_t rr = syscall64_dispatch(SYS_RENAME, a1, a2, 0, 0, 0, 0);
+        return (uint64_t)(rr == 0 ? 0 : (int64_t)-1);
+    }
     case 39: /* mkdir：steamcmd 创建 steamapps/logs 等目录 */
         return (uint64_t)syscall64_dispatch(SYS_MKDIR, a1, a2, 0, 0, 0, 0);
-    case 15: /* chmod：权限位本内核不参与访问控制；文件存在则成功 */
-    {
+    case 15: { /* chmod：steamcmd 解包后把可执行文件设为 0755；
+                * 旧实现是空操作，更新后的 steamcmd 全部停在 0644 导致无法重启。 */
         char kp[256];
         if (i386_build_at_path(kp, sizeof(kp), -100, (uint64_t)a1) < 0)
             return (uint64_t)(int64_t)-14;
-        uint32_t sz = 0, ino = 0; uint8_t isdir = 0;
-        if (ext2_64_stat_ino(kp, &sz, &isdir, &ino) != 0)
-            return (uint64_t)(int64_t)-2;
-        return 0;
+        extern int64_t syscall64_chmod_kpath(const char *, int);
+        int64_t cr = syscall64_chmod_kpath(kp, (int)a2);
+        return (uint64_t)(cr < 0 ? (int64_t)-1 : 0);
+    }
+    case 306: { /* fchmodat(dirfd, path, mode, flags)：glibc 包装 chmod 的另一入口 */
+        char kp[256];
+        if (i386_build_at_path(kp, sizeof(kp), (int)a1, (uint64_t)a2) < 0)
+            return (uint64_t)(int64_t)-14;
+        extern int64_t syscall64_chmod_kpath(const char *, int);
+        int64_t cr = syscall64_chmod_kpath(kp, (int)a3);
+        return (uint64_t)(cr < 0 ? (int64_t)-1 : 0);
     }
     case 320: { /* utimensat(dirfd, path, times, flags)：steamcmd 更新文件时间戳 */
         char kp[256];
@@ -656,11 +636,30 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
             if (!a1 || copy_from_user(&uv, (const void *)(uintptr_t)a1, sizeof(uv)) != 0)
                 return (uint64_t)(int64_t)-14;
             if (uv != (uint32_t)a3) return (uint64_t)(int64_t)-11; /* EAGAIN */
-            extern int uthread_futex_wait_current32(uint64_t *, uint64_t, uint64_t *);
+            extern uint64_t pit64_get_ticks(void);
+            uint64_t deadline = 0;
+            if (a4) {
+                /* i386 futex syscall ABI 的 timeout 是 classic 32 位 timespec：
+                 * 8 字节 {int32 sec; int32 nsec}，即使调用方是时间64的 glibc
+                 * 也会在 futex 边界转回 32 位布局。cmd==9 时是 CLOCK_MONOTONIC 绝对时间。 */
+                uint32_t ts[2];
+                if (copy_from_user(ts, (const void *)(uintptr_t)a4, sizeof(ts)) != 0)
+                    return (uint64_t)(int64_t)-14;
+                int64_t sec = (int32_t)ts[0];
+                uint32_t nsec = ts[1];
+                if (sec < 0) return (uint64_t)(int64_t)-22;
+                if (nsec >= 1000000000U) return (uint64_t)(int64_t)-22;
+                uint64_t rel = (uint64_t)sec * 1000ULL + ((uint64_t)nsec + 999999ULL) / 1000000ULL;
+                if (cmd == 9) deadline = rel;
+                else deadline = pit64_get_ticks() + rel;
+            }
+            if (deadline && (int64_t)(pit64_get_ticks() - deadline) >= 0)
+                return (uint64_t)(int64_t)-110;
+            extern int uthread_futex_wait_current32(uint64_t *, uint64_t, uint64_t, uint64_t *);
             uint64_t out_rax = 0;
-            if (uthread_futex_wait_current32((uint64_t *)f, (uint64_t)(uint32_t)a1, &out_rax))
-                return out_rax;
-            return 0;   /* 无可切换线程：当作成功返回，让 glibc 重查条件 */
+            int wr = uthread_futex_wait_current32((uint64_t *)f, (uint64_t)(uint32_t)a1, deadline, &out_rax);
+            if (wr == 1 || wr == 2) return out_rax;
+            return 0;   /* 无可切换线程：退回用户重查条件 */
         }
         if (cmd == 1 || cmd == 10) {
             extern int uthread_futex_wake(uint64_t, int);
@@ -774,24 +773,6 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         extern int64_t poll64_impl(uint64_t fds_ptr, int nfds, int timeout_ms);
         g_dbg_polls++;
         int64_t pr = poll64_impl(a1, (int)a2, (int)a3);
-        static int pd=0;
-        if (pd < 30) { pd++;
-            int fdv=-1, ev=0, rev=0; char pp[64]; pp[0]=0;
-            copy_from_user(&fdv, (const void*)a1, 4); copy_from_user(&ev, (const void*)(a1+4), 2); copy_from_user(&rev, (const void*)(a1+6), 2);
-            fs_fd_get_path(fdv, pp, sizeof(pp));
-            vga_printf("[POLLDBG] nfds=%d tmo=%d ret=%d fd=%d ev=%x rev=%x path=%s\n", (int)a2, (int)a3, (int)pr, fdv, ev, rev, pp);
-            if (pd == 20) {
-                uint32_t obj[8]={0}, arrp=0;
-                copy_from_user(obj, (const void*)0x5041F5A0u, sizeof(obj));
-                arrp = obj[1];
-                vga_printf("[LST] obj: %x %x %x %x %x %x %x %x arrp=%x\n", obj[0],obj[1],obj[2],obj[3],obj[4],obj[5],obj[6],obj[7], arrp);
-                if (arrp) {
-                    uint32_t el[32]={0}; copy_from_user(el, (const void*)(uintptr_t)arrp, sizeof(el));
-                    for (int ei=0; ei<8; ei++)
-                        vga_printf("[LST] e%d: v=%x a=%x b=%x\n", ei, el[ei*3], el[ei*3+1], el[ei*3+2]);
-                }
-            }
-        }
         return (uint64_t)pr;
     }
     case 197: { /* fstat64 */
@@ -896,7 +877,13 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         return (uint64_t)syscall64_dispatch(SYS_KILL, a1, a2, 0, 0, 0, 0);
     case 120: { /* clone：CLONE_VM 才是 pthread 线程；否则是 fork 类子进程 */
         int cflags = (int)a1;
-        if (a2 == 0 || !(cflags & 0x100 /* CLONE_VM */)) {
+        /* 只有带 CLONE_THREAD 的 clone(CLONE_VM) 才是 pthread 线程。
+         * glibc 2.35 的 posix_spawn/vfork 走 clone(CLONE_VM|CLONE_VFORK|SIGCHLD)
+         * （flags=0x4111，不带 CLONE_THREAD）：子进程在新栈上跑 __spawni 后
+         * execve，父进程会立刻 munmap 这段临时栈。把这种 clone 当 uthread
+         * 会让子线程踩进已 unmap 的栈（实测 #PF CR2=栈顶）——按 fork 类
+         * 子进程处理：复制地址空间，子进程在新栈上返回 0 继续执行 clone 包装器。 */
+        if (a2 == 0 || !(cflags & 0x10000 /* CLONE_THREAD */)) {
             extern void syscall64_set_pcpu_user_ctx(uint64_t, uint64_t, uint64_t);
             uint64_t old_esp = (uint64_t)(uint32_t)f->esp;
             uint64_t cstack = (uint64_t)(uint32_t)a2;
@@ -916,13 +903,6 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         int flags = (int)a1;
         uint64_t stack = (uint64_t)(uint32_t)a2;
         uint64_t gsbase = 0;
-        { uint32_t u4[4]={0}, u5[4]={0};
-          if (a4) copy_from_user(u4, (const void*)(uintptr_t)a4, sizeof(u4));
-          if (a5) copy_from_user(u5, (const void*)(uintptr_t)a5, sizeof(u5));
-          vga_printf("[CLDBG] fl=%x a3=%x a4=%x u4=%x,%x,%x,%x a5=%x u5=%x,%x,%x,%x\n",
-                     (unsigned)flags, (unsigned)a3, (unsigned)a4, u4[0],u4[1],u4[2],u4[3], (unsigned)a5, u5[0],u5[1],u5[2],u5[3]);
-          { uint32_t cw[4]={0}; copy_from_user(cw,(const void*)(uintptr_t)a2,sizeof(cw));
-            vga_printf("[CLDBG2] stk=%x w=%x,%x,%x,%x\n",(unsigned)a2,cw[0],cw[1],cw[2],cw[3]); } }
         if (flags & 0x00080000 /* CLONE_SETTLS */) {
             uint32_t ud[4];
             if (a4 && copy_from_user(ud, (const void *)(uintptr_t)a4, sizeof(ud)) == 0)
@@ -1033,42 +1013,134 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         return 0;
     case 60:  /* umask：不影响后续行为（我们建文件固定 0644/0755），回旧值 022 */
         return 022;
-    case 94: { /* ftruncate64(fd, len_lo, len_hi)：ext2 没有独立 truncate，
-                * 只支持「截到 0」（Xorg 建锁文件就是这个用法）—— 用
-                * open(path, O_TRUNC) 等价实现，长度非 0 明确拒绝。 */
+    case 94: { /* fchmod(fd, mode)：i386 号 94 不是 ftruncate64，而是 fchmod。
+                * 以前误把它当 ftruncate64 且非 0 长度直接 -EINVAL，steamcmd
+                * 给新解包文件 fchmod(0755) 静默失败，更新完的可执行文件全是 0644。 */
         extern int fs_fd_get_path(int fd, char *buf, int cap);
-        uint64_t len = ((uint64_t)(uint32_t)a3 << 32) | (uint32_t)a2;
-        if (len != 0) return (uint64_t)(int64_t)-22;
+        extern int64_t syscall64_chmod_kpath(const char *, int);
         char path[256];
-        if (fs_fd_get_path((int)a1, path, sizeof(path)) != 0) return (uint64_t)(int64_t)-9;
-        int64_t nfd = syscall64_dispatch(SYS_OPEN, (uint64_t)(uintptr_t)path,
-                                         0x201 /* O_WRONLY|O_TRUNC */, 0, 0, 0, 0);
-        if (nfd < 0) return (uint64_t)nfd;
-        syscall64_dispatch(SYS_CLOSE, (uint64_t)nfd, 0, 0, 0, 0, 0);
-        return 0;
+        if (fs_fd_get_path((int)a1, path, sizeof(path)) != 0)
+            return (uint64_t)(int64_t)-9;
+        int64_t cr = syscall64_chmod_kpath(path, (int)a2);
+        return (uint64_t)(cr < 0 ? (int64_t)-1 : 0);
     }
-    case 93:  /* ftruncate：同 94，长度只支持 0 */
+    case 93:  /* ftruncate(fd, len)：目前仅支持 len=0 视为成功（ext2 无独立 truncate） */
         return (uint64_t)(((uint32_t)a2 == 0) ? 0 : (int64_t)-22);
+    case 194: { /* ftruncate64(fd, len_lo, len_hi)：仅支持截到 0 */
+        uint64_t len = ((uint64_t)(uint32_t)a3 << 32) | (uint32_t)a2;
+        return (uint64_t)((len == 0) ? 0 : (int64_t)-22);
+    }
     case 10:  /* unlink：Xorg 启动时清 /tmp/.X0-lock 之类的陈旧文件 */
         return (uint64_t)syscall64_dispatch(SYS_UNLINK, a1, 0, 0, 0, 0, 0);
-    case 268: { /* statfs64：Xorg/glibc 查 /tmp 可用空间。填一个 ext2/4096 的
-                 * 最小可信值（f_type=EXT2_SUPER_MAGIC、f_bsize=4096），
-                 * 结构体按 i386 statfs64 布局 84 字节，其余字段留 0。 */
-        uint32_t tmp[21] = {0};
-        (void)a1; (void)a2;
-        tmp[0] = 0xEF53;      /* f_type */
-        tmp[1] = 4096;        /* f_bsize */
-        tmp[2] = 65536;       /* f_blocks（随便给个非 0 值） */
-        tmp[3] = 60000;       /* f_bfree */
-        tmp[4] = 60000;       /* f_bavail */
-        tmp[5] = 4096;        /* f_files */
-        tmp[6] = 4096;        /* f_ffree */
-        tmp[7] = 0x01021994;  /* f_fsid */
-        tmp[9] = 255;         /* f_namelen */
-        tmp[10] = 4096;       /* f_frsize */
-        /* i386 statfs64(path, sz, buf)：输出缓冲在 a3，a2 是结构体大小（84）。 */
-        if (copy_to_user((void *)(uintptr_t)a3, tmp, ((uint64_t)a2 < 84 ? (uint64_t)a2 : 84)) != 0) return -14;
+    case 268: { /* statfs64：i386 struct statfs64 是 84 字节：
+                 * u32 f_type@0, u32 f_bsize@4, u64 f_blocks@8, u64 f_bfree@16,
+                 * u64 f_bavail@24, u64 f_files@32, u64 f_ffree@40,
+                 * fsid@48(u64), u32 f_namelen@56, u32 f_frsize@60,
+                 * u32 f_flags@64, u32 f_spare[4]@68..84。
+                 * 旧实现把 64 位字段按 32 位偏移写，f_blocks 变成 0xEA60_00010000
+                 * 的垃圾，steamcmd 新版 statvfs 溢出并误判「剩余空间不足 250MB」。 */
+        uint8_t tmp[84];
+        for (int i = 0; i < 84; i++) tmp[i] = 0;
+        *(uint32_t *)(tmp + 0)  = 0xEF53u;          /* f_type */
+        *(uint32_t *)(tmp + 4)  = 4096u;            /* f_bsize */
+        *(uint64_t *)(tmp + 8)  = 262144ULL;        /* f_blocks: 1 GiB */
+        *(uint64_t *)(tmp + 16) = 131072ULL;        /* f_bfree: 512 MiB */
+        *(uint64_t *)(tmp + 24) = 131072ULL;        /* f_bavail */
+        *(uint64_t *)(tmp + 32) = 65536ULL;         /* f_files */
+        *(uint64_t *)(tmp + 40) = 60000ULL;         /* f_ffree */
+        *(uint64_t *)(tmp + 48) = 0x01021994ULL;    /* f_fsid */
+        *(uint32_t *)(tmp + 56) = 255u;             /* f_namelen */
+        *(uint32_t *)(tmp + 60) = 4096u;            /* f_frsize */
+        /* i386 statfs64(path, sz, buf)：输出缓冲在 a3，a2 是结构体大小。 */
+        uint64_t n = ((uint64_t)a2 < 84 ? (uint64_t)a2 : 84);
+        if (copy_to_user((void *)(uintptr_t)a3, tmp, n) != 0) return -14;
         return 0;
+    }
+    case 99: { /* statfs（旧 32 位布局，64 字节）：按 statfs64 的 32 位截断版填。
+                 * 部分程序（statvfs32 回退路径）会走这里。 */
+        uint8_t tmp[64];
+        for (int i = 0; i < 64; i++) tmp[i] = 0;
+        *(uint32_t *)(tmp + 0)  = 0xEF53u;
+        *(uint32_t *)(tmp + 4)  = 4096u;
+        *(uint32_t *)(tmp + 8)  = 262144u;
+        *(uint32_t *)(tmp + 12) = 131072u;
+        *(uint32_t *)(tmp + 16) = 131072u;
+        *(uint32_t *)(tmp + 20) = 65536u;
+        *(uint32_t *)(tmp + 24) = 60000u;
+        *(uint32_t *)(tmp + 28) = 0x01021994u;
+        *(uint32_t *)(tmp + 36) = 255u;
+        *(uint32_t *)(tmp + 40) = 4096u;
+        if (copy_to_user((void *)(uintptr_t)a2, tmp, sizeof(tmp)) != 0) return -14;
+        return 0;
+    }
+    case 269: { /* fstatfs64(fd, sz, buf)：与 statfs64 输出一致 */
+        uint8_t tmp[84];
+        for (int i = 0; i < 84; i++) tmp[i] = 0;
+        *(uint32_t *)(tmp + 0)  = 0xEF53u;
+        *(uint32_t *)(tmp + 4)  = 4096u;
+        *(uint64_t *)(tmp + 8)  = 262144ULL;
+        *(uint64_t *)(tmp + 16) = 131072ULL;
+        *(uint64_t *)(tmp + 24) = 131072ULL;
+        *(uint64_t *)(tmp + 32) = 65536ULL;
+        *(uint64_t *)(tmp + 40) = 60000ULL;
+        *(uint64_t *)(tmp + 48) = 0x01021994ULL;
+        *(uint32_t *)(tmp + 56) = 255u;
+        *(uint32_t *)(tmp + 60) = 4096u;
+        uint64_t n = ((uint64_t)a2 < 84 ? (uint64_t)a2 : 84);
+        if (copy_to_user((void *)(uintptr_t)a3, tmp, n) != 0) return -14;
+        return 0;
+    }
+    case 40:  /* rmdir：steamcmd 清理 /tmp/dumpsNN 旧崩溃目录 */
+        return (uint64_t)syscall64_dispatch(SYS_RMDIR, a1, 0, 0, 0, 0, 0);
+    case 63:  /* dup2：posix_spawn 子进程把 stdout/stderr 重定向到 /logs/stderr.txt */
+        return (uint64_t)syscall64_dispatch(SYS_DUP2, a1, a2, 0, 0, 0, 0);
+    case 41:  /* dup */
+        return (uint64_t)syscall64_dispatch(SYS_DUP, a1, 0, 0, 0, 0, 0);
+    case 143: /* flock：advisory 文件锁，单进程/弱并发下直接成功即可 */
+        return 0;
+    case 148: /* fdatasync：根文件系统无脏页缓存，等价成功 */
+        return 0;
+    case 116: { /* sysinfo：steamcmd 启动探测内存；填 32 位 sysinfo 结构 */
+        uint32_t si[16]; int i; for (i=0;i<16;i++) si[i]=0;
+        extern uint64_t pit64_get_ticks(void);
+        si[0] = (uint32_t)(pit64_get_ticks()/100); /* uptime 秒 */
+        si[2] = 1024u*1024u*1024u/4096u; si[3] = 768u*1024u*1024u/4096u; /* total/free in mem_unit */
+        si[9] = 8; /* procs */
+        si[11] = 1024u*1024u*1024u/4096u; si[12] = 768u*1024u*1024u/4096u;
+        si[13] = 4096; /* mem_unit */
+        if (copy_to_user((void*)(uintptr_t)a1, si, sizeof(si)) != 0) return (uint64_t)(int64_t)-14;
+        return 0;
+    }
+    case 117: { /* ipc：Steam 只用 SysV semget/semctl/semop 做普通信号量，最小实现 */
+        uint32_t cmd = (uint32_t)a1;
+        static int sem_ok = 0;
+        if (cmd == 2) { /* semget(key, nsems, semflg) */
+            sem_ok = 1;
+            return 1;
+        }
+        if (cmd == 3) { /* semctl(semid, semnum, cmd, arg) */
+            return 0;
+        }
+        if (cmd == 1) { /* semop(semid, sops, nsops) */
+            return 0;
+        }
+        return (uint64_t)(int64_t)-38;
+    }
+    case 323: { /* eventfd(initval) */
+        extern int64_t eventfd64_create(int initval, int flags);
+        return (uint64_t)eventfd64_create((int)a1, 0);
+    }
+    case 328: { /* eventfd2(initval, flags)：Steam completionportmanager_posix
+                 * 用 eventfd 作为异步 I/O 完成端口 m_nPostFd；缺它直接
+                 * ENOSYS -> m_nPostFd=-1 -> HTTP 完成回调永远不派发，
+                 * 表现为 TLS 握手完成却报 needs to be online。 */
+        extern int64_t eventfd64_create(int initval, int flags);
+        return (uint64_t)eventfd64_create((int)a1, (int)a2);
+    }
+    case 439: { /* faccessat2(dirfd, path, mode, flags)：glibc 2.35 的 access() */
+        char kp[256];
+        if (i386_build_at_path(kp, sizeof(kp), (int)a1, a2) < 0) return (uint64_t)(int64_t)-14;
+        return (uint64_t)syscall64_dispatch(SYS_ACCESS, (uint64_t)(uintptr_t)kp, a3, 0, 0, 0, 0);
     }
     case 329: { /* epoll_create1 */
         extern int64_t epoll64_create(int flags);
@@ -1121,3 +1193,4 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         return (uint64_t)(int64_t)-38;  /* -ENOSYS */
     }
 }
+

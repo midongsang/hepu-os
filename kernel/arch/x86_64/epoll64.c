@@ -66,6 +66,7 @@ typedef struct {
     int            used;
     int            pid;
     int            fd;
+    int            semaphore;  /* EFD_SEMAPHORE：read 每次取 1 并递减 */
     uint64_t       count;
 } eventfd_t;
 
@@ -382,7 +383,7 @@ static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int 
 /* -------------------------------------------------------------------------- */
 int64_t eventfd64_create(int initval, int flags)
 {
-    if (flags & EFD_SEMAPHORE) return HEPU_EINVAL;  /* 信号量模式 v1 不支持 */
+    int sem = (flags & EFD_SEMAPHORE) ? 1 : 0;
 
     uint64_t f = spinlock_lock_irqsave(&g_epoll_lock);
     eventfd_t *ev = 0;
@@ -397,6 +398,7 @@ int64_t eventfd64_create(int initval, int flags)
     ev->used  = 1;
     ev->pid   = user_process_get_current_pid();
     ev->fd    = fd;
+    ev->semaphore = sem;
     ev->count = (uint64_t)initval;
     spinlock_unlock_irqrestore(&g_epoll_lock, f);
     return fd;
@@ -414,8 +416,13 @@ int64_t eventfd64_read(int fd, char *ubuf, int count)
         spinlock_unlock_irqrestore(&g_epoll_lock, f);
         return HEPU_EAGAIN;  /* v1 不阻塞读空 eventfd */
     }
-    val = ev->count;
-    ev->count = 0;           /* Linux 非信号量语义：取走并清零 */
+    if (ev->semaphore) {
+        val = 1;             /* EFD_SEMAPHORE：每次读返回 1 并递减计数 */
+        ev->count -= 1;
+    } else {
+        val = ev->count;
+        ev->count = 0;       /* Linux 非信号量语义：取走并清零 */
+    }
     spinlock_unlock_irqrestore(&g_epoll_lock, f);
 
     if (copy_to_user(ubuf, &val, 8) != 0) return HEPU_EFAULT;
