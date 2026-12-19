@@ -1691,6 +1691,13 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
     ext2_inode_t inode;
     if (ext2_read_inode(ino, &inode) != 0) return -1;
 
+    /* M5-00: 一次 write 内批量分配，位图/GDT/超级块只在结束时各刷一次 */
+    int alloc_batched = 0;
+    if (ext2_use_shared_algo) {
+        if (ext2_algo_alloc_begin(&ext2_ctx) != 0) return -1;
+        alloc_batched = 1;
+    }
+
     uint32_t bs = ext2_block_size;
     uint32_t start_block = offset / bs;
     uint32_t start_off = offset % bs;
@@ -1855,9 +1862,16 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
         if (ext2_write_block(block_num, block_buf) != 0) {
             /* 块没落盘：不能把这次写当成成功，否则调用方（swap）会释放
              * 仍只存在于内存的页。保留 inode 大小不变，交由调用方重试。 */
+            if (alloc_batched) ext2_algo_alloc_end(&ext2_ctx);
             return -1;
         }
         blocks_written++;
+    }
+
+    if (alloc_batched) {
+        int ar = ext2_algo_alloc_end(&ext2_ctx);
+        alloc_batched = 0;
+        if (ar != 0) return -1;
     }
 
     if (blocks_written != blocks_needed) {

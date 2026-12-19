@@ -636,6 +636,7 @@ static void irq_handler_64_body(uint64_t *stack_frame)
         /* V0.57.4: 用户线程轮转。
          * PIT 走的是 IRQ0（vector 32），不是 APIC 定时器的 0x40 —— 用户态
          * 时钟实际落在这里，线程切换必须接在这一条路径上。 */
+        if (irq == 0) { extern void uthread_wake_expired(void); uthread_wake_expired(); }
         if (irq == 0 && (stack_frame[20] & 3) == 3) {
             extern void uthread_timer_tick(uint64_t *frame);
             extern int user_process_kill_pending(void);
@@ -671,6 +672,7 @@ static void irq_handler_64_body(uint64_t *stack_frame)
         /* APIC定时器(0x40) / HPET 主 tick(0x42) 中断（1000Hz=1ms），调度主体共用 */
         extern uint64_t g_kernel_tick64;
         atomic_inc64(&g_kernel_tick64);
+        { extern void uthread_wake_expired(void); uthread_wake_expired(); }
         /* IPv6 定时器：DAD/前缀/RDNSS/路由器寿命/重组 GC。必须挂在真正
          * 投递的 APIC/HPET 主 tick 上（IRQ0 PIT 在 APIC/HPET 模式下不投递）。 */
         if ((g_kernel_tick64 % 100ULL) == 0ULL) {

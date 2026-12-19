@@ -4116,17 +4116,25 @@ int64_t syscall64_execve_i386(uint64_t path, uint64_t argv, uint64_t envp)
 }
 
 /* sys_sleep - 可唤醒睡眠（PIT/APIC tick 到期返回） */
+volatile uint32_t g_slp_cnt32 = 0;
 static int64_t sys_sleep(uint64_t milliseconds)
 {
+    g_slp_cnt32++;
     extern uint64_t pit64_get_ms(void);
     extern void mem_pressure_tick(void);
     extern void user_process_heartbeat(void);
+    static uint32_t sd_n;
+    if ((++sd_n & 0x1FFFu) == 1) {
+        extern int uthread_has_runnable_sibling(void);
+        vga_printf("[SLPDBG] n=%u ms=%u runnable=%d\n", sd_n,
+                   (unsigned)milliseconds, uthread_has_runnable_sibling());
+    }
     if (!milliseconds) return 0;
     /* 同进程还有 clone 线程时不能在内核 hlt 里独占 CPU：时钟中断只会在
      * 用户态触发 uthread 轮转，睡在 syscall 里会把兄弟线程饿死。这里直接
      * 让出本次 sleep（用户态会重试），把时间片交回用户态轮转。 */
-    { extern int uthread_has_siblings(void);
-      if (uthread_has_siblings()) return 0; }
+    { extern int uthread_has_runnable_sibling(void);
+      if (uthread_has_runnable_sibling()) return 0; }
     uint64_t start = pit64_get_ms();
     uint64_t last_pressure = start;
     while ((pit64_get_ms() - start) < milliseconds) {
@@ -4170,6 +4178,8 @@ static int64_t sys_sleep(uint64_t milliseconds)
             user_process_heartbeat();   /* tick 可能换出几十页，耗时超过 watchdog 窗口 */
         }
     }
+    if ((sd_n & 0x1FFFu) <= 32)
+        vga_printf("[SLPDONE] n=%u elapsed=%u\n", sd_n, (unsigned)(pit64_get_ms() - start));
     return 0;
 }
 

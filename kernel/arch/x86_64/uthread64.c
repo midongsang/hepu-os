@@ -19,9 +19,10 @@
 #include "smp.h"
 
 #define MAX_UTHREADS 16
-#define UT_FREE    0
-#define UT_READY   1
-#define UT_BLOCKED 2
+#define UT_FREE     0
+#define UT_READY    1
+#define UT_BLOCKED  2
+#define UT_SLEEPING 3
 
 typedef struct {
     int used;
@@ -44,6 +45,7 @@ typedef struct {
     uint64_t gsbase;      /* i386 compat 的 TLS 基址（MSR_KERNEL_GS_BASE） */
     int compat32;
     uint64_t futex_addr; /* UT_BLOCKED: 等待的 futex 用户地址；0=非 futex */
+    uint64_t sleep_until; /* UT_SLEEPING: 到期毫秒时间戳（pit64_get_ms 基准） */
     /* SSE/FPU 现场：同进程线程在用户态 tick 直接切换，不经过进程切换的
      * context_switch_64；不按线程保存 xmm/ST 会让两条线程互相污染，
      * 表现为 steamcmd 偶发 manifest 校验失败等"偶发数字错误"。 */
@@ -436,6 +438,7 @@ void uthread_set_clear_tid(int tid, uint64_t addr)
     }
 }
 
+int uthread_futex_wake(uint64_t uaddr, int n);
 void uthread_clear_owner(int owner)
 {
     for (int i = 0; i < MAX_UTHREADS; i++) {
@@ -490,22 +493,33 @@ int uthread_exit_current(void)
         int zero = 0;
         copy_to_user((void *)g_ut[cur].clear_tid, &zero, sizeof(int));
         hepu_futex_wake(g_ut[cur].clear_tid, 1);
+        uthread_futex_wake(g_ut[cur].clear_tid, 1);
         g_ut[cur].clear_tid = 0;
     }
-
-    /* 先看有没有可切换的兄弟；没有就原地不动 */
-    int next = -1;
-    for (int i = 0; i < MAX_UTHREADS; i++) {
-        if (i != cur && g_ut[i].used && g_ut[i].owner == owner &&
-            g_ut[i].state == UT_READY) { next = i; break; }
-    }
-    if (next < 0) return 0;
 
     int exiting_tid = g_ut[cur].tid;
     g_ut[cur].used = 0;        /* kstack_top 保留，槽位复用 */
     {
         extern int user_process_clone_untrack(int owner, int thread_pid);
         user_process_clone_untrack(owner, exiting_tid);
+    }
+
+    /* 找同 owner 下一个 READY 线程；兄弟可能正在 UT_SLEEPING/UT_BLOCKED，
+     * 直接返回 0 会被 sys_exit 当作"整进程退出"把主线程一起带走
+     * （M5-00 steamcmd 更新线程退出 → 进程 rc=0 提前结束就是这个）。 */
+    int next = -1;
+    for (;;) {
+        uthread_wake_expired();
+        for (int i = 0; i < MAX_UTHREADS; i++) {
+            if (g_ut[i].used && g_ut[i].owner == owner &&
+                g_ut[i].state == UT_READY) { next = i; break; }
+        }
+        if (next >= 0) break;
+        int others = 0;
+        for (int i = 0; i < MAX_UTHREADS; i++)
+            if (g_ut[i].used && g_ut[i].owner == owner) others++;
+        if (!others) return 0;   /* 真是最后一条线程：交给 sys_exit 结束进程 */
+        __asm__ volatile("sti; hlt; cli" ::: "memory");
     }
     g_ut_cur[c] = next;
     {
@@ -590,6 +604,85 @@ int uthread_futex_wait_current32(uint64_t *f, uint64_t uaddr, uint64_t *out_rax)
     ut_save32_frame(&g_ut[cur], f);
     g_ut[cur].state = UT_BLOCKED;
     g_ut[cur].futex_addr = uaddr;
+    { static int fw=0; if (fw < 20) { fw++; extern int vga_printf(const char*,...);
+        vga_printf("[FUTEX] wait tid=%d addr=%x next_tid=%d esp=%x\n", g_ut[cur].tid, (unsigned)uaddr, g_ut[next].tid, (unsigned)f[10]); }
+      if (uaddr == 0x64af1b28ULL || uaddr == 0x6804b764ULL) {
+        static int sw=0; if (sw < 2) { sw++;
+          extern int copy_from_user(void*, const void*, unsigned long);
+          extern int vga_printf(const char*,...);
+          uint32_t uw[96];
+          if (copy_from_user(uw, (const void *)(uintptr_t)f[10], sizeof(uw)) == 0) {
+            vga_printf("[FSTK] wait addr=%x", (unsigned)uaddr);
+            for (int i=0;i<96;i++) {
+              uint32_t v=uw[i];
+              if ((v>=0x50000000u && v<0x51000000u) || (v>=0x64000000u && v<0x65000000u))
+                vga_printf(" %x", v);
+            }
+            vga_printf("\n");
+          }
+        }
+      } }
+    g_ut_cur[c] = next;
+    uthread_t *t = &g_ut[next];
+    { extern uint64_t *syscall64_kstack_slot_ptr(void);
+      extern uint64_t *syscall64_ustack_slot_ptr(void);
+      if (t->kstack_top) *syscall64_kstack_slot_ptr() = t->kstack_top;
+      *syscall64_ustack_slot_ptr() = t->sustack;
+      extern uint64_t g_syscall_ret_rip, g_syscall_ret_rflags;
+      g_syscall_ret_rip = t->sret_rip;
+      g_syscall_ret_rflags = t->sret_rflags; }
+    ut_restore32_frame(t, f, out_rax);
+    return 1;
+}
+
+/* 唤醒到期的 UT_SLEEPING 线程。timer tick（CPL3）和 syscall 入口都会调用。 */
+void uthread_wake_expired(void)
+{
+    extern uint64_t pit64_get_ms(void);
+    uint64_t now = pit64_get_ms();
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (g_ut[i].used && g_ut[i].state == UT_SLEEPING &&
+            g_ut[i].sleep_until && (int64_t)(now - g_ut[i].sleep_until) >= 0) {
+            g_ut[i].state = UT_READY;
+            g_ut[i].sleep_until = 0;
+        }
+    }
+}
+
+/* 32 位 compat 线程的 sleep：把当前线程标成 UT_SLEEPING 并切到同 owner 的
+ * READY 兄弟线程，而不是在内核里返回 0 让用户态空转。被切走的线程到期后
+ * 由 uthread_wake_expired() 置回 READY，tick 轮转回来时从原帧继续（nanosleep
+ * 返回 0）。返回 1 表示已切换（out_rax 为新线程 eax）；0 表示没有可切换
+ * 的兄弟线程，调用方应走普通阻塞睡眠。 */
+int uthread_sleep_current32(uint64_t *f, uint64_t ms, uint64_t *out_rax)
+{
+    int c = ut_cpu();
+    int owner = user_process_current_slot();
+    if (owner < 0 || ms == 0) return 0;
+    {
+        extern uint64_t *syscall64_ustack_slot_ptr(void);
+        int synced = ut_sync_current(c, owner, *syscall64_ustack_slot_ptr());
+        if (synced < 0) return 0;
+    }
+    if (g_ut_cur[c] < 0 || !g_ut[g_ut_cur[c]].used) return 0;
+    int cur = g_ut_cur[c];
+    if (g_ut[cur].owner != owner || !g_ut[cur].compat32) return 0;
+    int next = -1;
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (i != cur && g_ut[i].used && g_ut[i].owner == owner &&
+            g_ut[i].compat32 && g_ut[i].state == UT_READY &&
+            ut_rip_mapped(g_ut[i].rip)) {
+            next = i;
+            break;
+        }
+    }
+    if (next < 0) return 0;
+    extern uint64_t pit64_get_ms(void);
+    ut_save32_frame(&g_ut[cur], f);
+    g_ut[cur].raw[14] = 0;          /* 被唤醒后 nanosleep 返回 0 */
+    g_ut[cur].state = UT_SLEEPING;
+    g_ut[cur].futex_addr = 0;
+    g_ut[cur].sleep_until = pit64_get_ms() + ms;
     g_ut_cur[c] = next;
     uthread_t *t = &g_ut[next];
     { extern uint64_t *syscall64_kstack_slot_ptr(void);
@@ -616,6 +709,8 @@ int uthread_futex_wake(uint64_t uaddr, int n)
             if (++woke >= n) break;
         }
     }
+    { static int fww=0; if (fww < 40) { fww++; extern int vga_printf(const char*,...);
+        vga_printf("[FUTEX] wake addr=%x n=%d woke=%d tid=%d\n", (unsigned)uaddr, n, woke, uthread_current_tid()); } }
     return woke;
 }
 
@@ -641,18 +736,31 @@ int uthread_exit_current32(uint64_t *f, uint64_t *out_rax)
         int zero = 0;
         copy_to_user((void *)g_ut[cur].clear_tid, &zero, sizeof(int));
         hepu_futex_wake(g_ut[cur].clear_tid, 1);
+        uthread_futex_wake(g_ut[cur].clear_tid, 1);
         g_ut[cur].clear_tid = 0;
     }
-    int next = -1;
-    for (int i = 0; i < MAX_UTHREADS; i++) {
-        if (i != cur && g_ut[i].used && g_ut[i].owner == owner &&
-            g_ut[i].compat32 && g_ut[i].state == UT_READY) { next = i; break; }
-    }
-    if (next < 0) return 0;
     int exiting_tid = g_ut[cur].tid;
     g_ut[cur].used = 0;
     { extern int user_process_clone_untrack(int owner, int thread_pid);
       user_process_clone_untrack(owner, exiting_tid); }
+
+    /* 同 uthread_exit_current：等一个 READY 兄弟（主线程可能正睡在
+     * UT_SLEEPING 里），绝不能无兄弟时回落成整进程退出。 */
+    int next = -1;
+    for (;;) {
+        uthread_wake_expired();
+        for (int i = 0; i < MAX_UTHREADS; i++) {
+            if (g_ut[i].used && g_ut[i].owner == owner &&
+                g_ut[i].compat32 && g_ut[i].state == UT_READY &&
+                ut_rip_mapped(g_ut[i].rip)) { next = i; break; }
+        }
+        if (next >= 0) break;
+        int others = 0;
+        for (int i = 0; i < MAX_UTHREADS; i++)
+            if (g_ut[i].used && g_ut[i].owner == owner) others++;
+        if (!others) return 0;
+        __asm__ volatile("sti; hlt; cli" ::: "memory");
+    }
     g_ut_cur[c] = next;
     uthread_t *t = &g_ut[next];
     { extern uint64_t *syscall64_kstack_slot_ptr(void);
@@ -662,19 +770,7 @@ int uthread_exit_current32(uint64_t *f, uint64_t *out_rax)
       extern uint64_t g_syscall_ret_rip, g_syscall_ret_rflags;
       g_syscall_ret_rip = t->sret_rip;
       g_syscall_ret_rflags = t->sret_rflags; }
-    f[0] = t->raw[8];  f[1] = t->raw[9];  f[2] = t->raw[10];
-    f[3] = t->raw[11]; f[4] = t->raw[12]; f[5] = t->raw[13];
-    f[6] = t->raw[14];
-    f[7] = t->rip;
-    f[8] = t->cs ? t->cs : 0x2B;
-    f[9] = t->rflags;
-    f[10] = t->rsp;
-    f[11] = t->ss ? t->ss : 0x33;
-    __asm__ volatile("wrmsr" : : "c"(0xC0000102),
-                     "a"((uint32_t)(t->gsbase & 0xFFFFFFFFULL)),
-                     "d"((uint32_t)(t->gsbase >> 32)));
-    ut_fx_restore(t);
-    *out_rax = t->raw[14];
+    ut_restore32_frame(t, f, out_rax);
     return 1;
 }
 
@@ -738,6 +834,7 @@ uint64_t uthread_apply_redirect(uint64_t *f)
 /* 用户态时钟中断：保存当前线程，轮转同 owner 的下一个 */
 void uthread_timer_tick(uint64_t *f)
 {
+    uthread_wake_expired();
     int owner = user_process_current_slot();
     if (owner < 0) return;
 
@@ -808,6 +905,24 @@ int uthread_has_siblings(void)
     for (int i = 0; i < MAX_UTHREADS; i++)
         if (g_ut[i].used && g_ut[i].owner == owner) n++;
     return n > 1;
+}
+
+/* 是否存在「当前可运行」的兄弟线程（不包括自己）。
+ * 阻塞在 futex 的兄弟不会被内核 hlt 睡眠饿死；若把 BLOCKED 也算进来，
+ * sys_sleep 会永远返回 0，steamcmd 的帧循环就把 nanosleep 变成百万次/秒
+ * 的 clock_gettime 忙等（M5-00 自更新收尾阶段实测）。 */
+int uthread_has_runnable_sibling(void)
+{
+    int owner = user_process_current_slot();
+    if (owner < 0) return 0;
+    int cur_tid = uthread_current_tid();
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (!g_ut[i].used || g_ut[i].owner != owner) continue;
+        if (g_ut[i].state != UT_READY) continue;
+        if (g_ut[i].tid == cur_tid) continue;
+        return 1;
+    }
+    return 0;
 }
 
 /* ============================================================================
