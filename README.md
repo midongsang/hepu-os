@@ -2,15 +2,16 @@
 
 <h1>赫普OS</h1>
 
-<p><strong>从零编写的 32/64 位 x86 操作系统</strong><br>
-不基于 Linux · UEFI 双内核 · 同一套桌面 · ext2 · TCP/IP</p>
+<p><strong>从固件开始写的 32/64 位 x86 操作系统</strong><br>
+不基于 Linux · UEFI/Legacy 引导 · ext2 · 双栈 TCP/IP · Linux ABI 兼容层 · Xorg + Mesa GLX</p>
 
-<p><a href="docs/assets/hepu-demo-0.69.1.gif" title="点击查看 8 秒实拍"><img src="docs/assets/hepu-demo-0.69.1.gif" width="860" alt="赫普OS 64 位桌面演示"></a></p>
+<p><a href="docs/assets/hepu-demo-0.69.3-2026-12-19.gif" title="点击查看 8 秒 GIF"><img src="docs/assets/hepu-demo-0.69.3-2026-12-19.gif" width="760" alt="赫普OS 64 位桌面演示"></a></p>
 
-<p><sub>v0.69.1 · 1920×1080 · QEMU 实拍：进桌面 → 终端 → 中文输入 → 任务管理器（8 秒 GIF，900×506，3.9 MB）</sub></p>
+<p><sub>开发主线 0.69.3 候选界面 · 1024×768 · QEMU 截屏关键帧：锁屏 → 登录 → 桌面 → 侧栏 → 终端 → 设置 → 任务管理器（8 秒 GIF，900×675）</sub></p>
 
 <p>
-<a href="docs/status/VERSIONING.md"><img src="https://img.shields.io/badge/version-v0.69.1-2ea44f" alt="Version"></a>
+<a href="docs/status/VERSIONING.md"><img src="https://img.shields.io/badge/release-v0.69.1-2ea44f" alt="Release"></a>
+<a href="docs/status/ANDROID_LIMBO_0_69_3_2026-12-13.md"><img src="https://img.shields.io/badge/candidate-v0.69.3-blue" alt="Candidate"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License"></a>
 <a href="#当前状态"><img src="https://img.shields.io/badge/tested-QEMU-2ea44f" alt="QEMU"></a>
 </p>
@@ -25,9 +26,10 @@
 
 </div>
 
-赫普OS 是一个从固件开始写的 32/64 位 x86 操作系统：自带 UEFI 引导器、内核、图形桌面、
-ext2 文件系统和 TCP/IP 协议栈，不基于 Linux。32 位与 64 位各自启动，共用同一套桌面
-注册表与绘制路径。
+赫普OS 是一个从引导器、内核、图形桌面、ext2 文件系统到 TCP/IP 协议栈都自研的
+32/64 位 x86 操作系统，不基于 Linux。64 位主线现已打通 Linux 用户态兼容层、
+fbdev/SDL 1.2、真 Xorg + Mesa 软件 GLX、IPv4/IPv6 双栈网络与 DNS 抗投毒基线；
+32 位保留并行内核与 ring3 窗口合成器。
 
 ## 先看桌面
 
@@ -47,84 +49,101 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 需要 `qemu-system-x86` 和 `ovmf`；缺依赖时脚本会打印安装命令。没有 OVMF 时：
 `bash tools/demo.sh --img hepu64_single.img --legacy`。
 
-- **双内核，一套桌面。** 32 位 i386 与 64 位 x86_64 分别进入内核，但窗口、Settings、
-  终端和中文输入走同一套桌面代码。
-- **从固件到桌面。** 引导菜单、加载屏、锁屏、桌面四段连续可见，中间没有黑屏空档。
-- **不是只跑个壳。** ext2 读写、TCP/IP、ELF 加载、SMP 和 64 位门禁都有可复现的
-  QEMU 证据；TLS 1.2 客户端已有完整握手与加密 GET 证据，并支持 `/cfg/tls-ca.der`
-  运行期信任锚。动态 glibc 基础路径已恢复（DYN-04），复杂 `DT_NEEDED`/多库依赖未逐项验收。
+- **从固件到桌面。** 引导菜单、加载屏、锁屏、登录、桌面连续可见；连续失败 3 次自动落到
+  80×25 保护模式文本屏。默认 64 位桌面使用完整 `hpdesk`。
+- **不是只跑个壳。** 已经跑通过真实 SDL 1.2 游戏 sopwith 1.8.4、真 Xorg + Mesa GLX
+  `glxgears`（34.6–37.8 FPS）、系统内 TCC 自举、32 位 `steamcmd` 自更新下载，以及
+  真实 QEMU e1000 上的 IPv6/DNS 投毒门禁；每一步都有串口日志或截屏证据。
+- **不把“源码存在”当“可用”。** 验收口径是真实 QEMU/真机运行结果；宿主只用于编译和对照。
 
 ## 现在能做什么
 
-- **桌面**：1920×1080、四档 UI 缩放、窗口阴影与圆角、Settings、Terminal、Files、
-  Task Manager，以及可上屏的简体中文输入法。
-- **文件与进程**：ext2 读写、VFS、shell 内 `mount/umount`、`fsck` 基础检查与坏块指针报错；ELF 加载、
-  `clone` 单核共享地址空间线程、**117 个系统调用注册表项**（其中 78 项语义实现、36 项外部
-  接线、3 项明确 ENOSYS；注册≠可用，见 `docs/specs/SYSCALL_ABI.md`）。64 位 socket 组已接
-  本机 loopback（socketpair、bind/listen/getsockname、connect/accept、sendto/recvfrom），
-  UP/SMP2 均 `SYS-01: PASS`；`chdir/getcwd`、相对路径、`fcntl` 的 `FD_CLOEXEC/O_NONBLOCK`
-  与 `dup` 共享 offset 已在 SYS-04a 接通（`docs/status/evidence-sys04a-posix-2026-12-02/`）；
-  64 位 dispatch 已接 `SYS_MOUNT/SYS_UMOUNT`，当前只支持把 boot ext2 以别名挂到空目录
-  （单实例边界，证据 `docs/status/evidence-vfs-open-mount-2026-12-02/`）。
-- **网络**：e1000 上的 DHCP / ARP / ICMP / TCP / DNS / HTTP 端到端链路；TLS 1.2 客户端
-  已编入，2026-12-02 QEMU e1000 + slirp 对 `openssl s_server` 完成完整握手，并通过
-  `net64_http` 的 `https://` 路由解出 `[HTTP-E2E] status=200 bytes=1690`；
-  shell `https https://10.0.2.2:4433/` 也返回 `HTTP 200, 1644 bytes`
-  （`docs/status/evidence-p1-https-2026-12-02/`）。HTTPS 默认端口 443、仅 TLS1.2
-  RSA-GCM；编译期默认为空锚，可用 `/cfg/tls-ca.der` 补一张运行期 CA，未放 CA 时失败关闭，
-  公开站点证书链尚未逐站验证；HTTPS POST 未支持。64 位 `logd` 已可把 RFC5424
-  报文按 `tls` 配置发到远程 syslog（`docs/status/evidence-open05-tls-syslog-2026-12-09/`）。
-  64 位 socket syscall 已接本机 loopback（`docs/status/evidence-sys01-socket64-2026-12-02/`），
-  但不等同于 e1000/TCP 网卡栈已打通。
-- **兼容性**：用户态 `ulib` C 库；通过 `PT_INTERP` 启动 glibc `ld-linux` 的路径已打通，
-  `/bin/glibchello.elf` 在 64 位 QEMU 连续 3 次输出 `Hello, World!` 且退出码 0
-  （DYN-04，证据 `docs/status/evidence-p1-dyn04-glibc-2026-12-02/`）；静态 PIE/Linux ELF 也可运行。
+- **桌面与会话（64 位 `hpdesk`）**：解锁/登录、锁屏、快速控制中心、左侧应用栏、
+  Settings（Appearance / Panels / System / About / Display / Accounts / Battery / Input）、
+  Terminal、Files、Task Manager（进程与设备页）、Calculator、Notes、About；支持 4K 后台缓冲、
+  运行中分辨率切换与 EDID 探测；静态桌面渲染 ratio 已降到 1%（1024×768 TCG），
+  启动累计周期从 4.57G 降到 0.31G（-93%）。
+- **Linux 用户态与图形兼容**：64 位动态 glibc ELF、pthread、TLS、dlopen、socket、fork、
+  最小 `/proc`；32 位 i386 动态 ELF、fork/exec/pipe2、socketcall 与 pthread 已接通。
+  Linux fbdev `/dev/fb0`、SDL 1.2 fbcon 完整后端（真实游戏 sopwith 1.8.4 全屏可玩）、
+  真 Xorg on fbdev、Mesa 10.3.2 classic swrast/llvmpipe GLX（`glxgears` 34.6–37.8 FPS）；
+  OSMesa 三角形 142 FPS。
+- **网络**：e1000 / RTL8139 真实网卡；Ethernet/ARP/IPv4/ICMP；IPv6、ICMPv6、NDP、
+  RS/RA、SLAAC、DAD、MLDv2、ICMPv6 Redirect、64KB 入站分片重组、RA 生命周期与 RDNSS；
+  DHCPv4 首次获取；UDP/TCP（RTO/NewReno/RST/Nagle/延迟 ACK/TXQ 等健壮性收口）；
+  64 位 BSD socket API 与 `ifconfig`/`route`/`netstat` 诊断；HTTP/1.1
+  GET/POST/HEAD/302/chunked；HTTPS TLS 1.2 RSA-AES128-GCM GET；远程 syslog
+  UDP/TCP/TLS。DNS 抗投毒基线：CSPRNG 随机事务 ID 与每次查询随机 UDP 源端口、
+  严格源/ID/问题区校验、answer owner/CNAME 链归属与环拒绝、清洗后缓存、仅使用 DHCP DNS、
+  `dns <host>|stats|flush` 诊断。
+- **文件、进程与系统服务**：ext2 读写、VFS、多分区挂载、`mkfs`、`fsck` 安全子集；
+  64 位 COW fork、clone 线程、SMP2、swap 压力闭环；residentd 用户态服务与
+  UDP/TCP/TLS syslog。
+- **原生工具链**：系统内 TCC 编译并运行 hello、`hbuild` 打包、`hug` 安装启动、
+  TCC stage2 自举、崩溃地址 `addr2line` 映射（Gate G1/G2/G3/G5）。
 - **构建**：本机 `gcc -m32/-m64` 直接编译，不需要交叉工具链；最终由
   `tools/build_uefi_dual.py` 产出 256 MB UEFI 双内核镜像。
 
 ## 32 位与 64 位
 
 **64 位主线**  
-`x86_64` · UEFI · PS/2 + USB HID · e1000 · 1 GB 起
+`x86_64` · UEFI / Legacy stage2 · PS/2 + USB HID · e1000 / RTL8139 · 1 GB 起 ·
+默认完整 `hpdesk` 桌面。
 
 **32 位并行内核**  
-`i386` · multiboot / GRUB · PS/2 · e1000 / RTL8139 · 256 MB 起
+`i386` · MBR stage2 / multiboot · PS/2 · e1000 / RTL8139 · 256 MB 起 ·
+默认 ring3 `udesk` 窗口合成器（`hpdesk` 作为回退）。
 
-两支内核共用同一套桌面源码；差异主要停留在架构入口、设备后端和内存管理。
-当前所有硬件结论都来自 QEMU，真机只做过有限验证。
+两支内核共用桌面注册表与绘制路径，但默认启用的桌面后端不同：完整桌面能力目前以
+64 位 `hpdesk` 为准，32 位保留 ring3 合成器闭环。所有硬件结论仍以 QEMU 为主，
+真机只做过有限验证。
 
 ## 当前状态
 
-**发布基线：v0.69.1**（2026-12-11，M70 收口：4K 缓冲与显示请求）。legacy stage2 与 UEFI 引导器枚举模式并读 EDID，内核与桌面共用一份模式表；能即时切就不重启，不能则写请求扇区重启生效。默认 UI 100%，仅 EDID 物理尺寸且 DPI>200 才自动 150%。
+**发布基线：v0.69.1**（2026-12-11，M70：多分辨率与 EDID，4K 后台缓冲按需增长）。
+**发布候选：v0.69.3**（2026-12-13，Android Limbo 桌面修复、Dock 命中区、拖动脏区与
+M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真机复测后打 tag/Release。
+当前 `main` 已继续推进到 2026-12-19，以下内容属于 0.69.3 候选之后的开发主线工作。
 
-- **发布候选：v0.69.3**（2026-12-13，Android Limbo 桌面修复）。Dock 放大图标命中区、拖动窗口内容缺失、PS/2 逐字节组包、拖动脏区从“窗口 + 192px”缩到“窗口 + 16px”，并包含 M0 门禁稳定性修复。正式门禁 Legacy 10/10 + UEFI 3/3 已过；待真机复测后 tag/Release。→ [修复与遗留](docs/status/ANDROID_LIMBO_0_69_3_2026-12-13.md)
-
-- **多分辨率与 EDID（M70）**：三条启动路径（Limbo/legacy、UEFI、QEMU dispi）共用引导期探测、统一模式表 `0x6100` 与 EDID 块 `0x6200`；Settings 显示 `Current`/`Firmware`/`Monitor preferred`/`Runtime`，有 dispi 时点击即切，无 dispi 时 `Saved for next boot`；32 位补齐 16/24bpp 扫描输出。M70-7 收口：64 位后台缓冲按需增长到 4K 33MB，运行中 1080p→4K 补 LFB 映射；32 位候选封顶 1080p；LBA32 与 `HEPBOOT.CFG` 的保存请求都能在 Display 页看到并清除。→ [模式探测](docs/status/evidence-m70-1-modes-2026-12-10/README.md) · [显示页](docs/status/evidence-m70-3-settings-2026-12-10/README.md) · [重启生效](docs/status/evidence-m70-2b-bootreq-2026-12-10/README.md) · [32 位](docs/status/evidence-m70-4-32bit-display-2026-12-10/README.md) · [EDID](docs/status/evidence-m70-5-edid-2026-12-11/README.md)
-- **16bpp 扫描输出（M69）**：`v0.68.0` 在 1024×768×16bpp 帧缓冲上桌面已初始化却不显示。现在渲染目标与扫描输出解耦：后台/窗口 surface 固定 32bpp XRGB，`present`/`present_region` 经 `gfx64_blit_rect32()` 写 RGB565/BGR888 且只转脏区，`fb_desc_t` 明确描述扫描格式并新增 `FB_DESC_FLAG_ACQUIRE_32BPP`。→ [证据](docs/status/evidence-m69-16bpp-2026-12-10/README.md)
-- **桌面与系统管理（M68）**：任务管理器进程行选中 / 结束任务二次确认、Files F9 粘贴、Settings 单实例、Calculator / Notes / About 真实应用、任务管理器中文界面、壁纸切换只淡化壁纸层的 16 帧 Crossfade。→ [P2-3](docs/status/evidence-m68-p23-2026-12-10/README.md) · [P2-4](docs/status/evidence-m68-p24-files-2026-12-10/README.md) · [P2-5](docs/status/evidence-m68-p25-settings-2026-12-10/README.md) · [P2-7](docs/status/evidence-m68-p27-apps-2026-12-10/README.md) · [P1-6](docs/status/evidence-m68-p16-visual-2026-12-10/README.md) · [P2-6](docs/status/evidence-m68-p26-i18n-2026-12-10/README.md)
-- **服务与存储（M67）**：64 位 IPC 邮箱与 residentd 服务化、`fsck --fix` 目录/inode 安全修复、图形登录附加账户、安装器重装保留 `/cfg`。→ [IPC](docs/status/evidence-m67-ipc-2026-12-09/README.md) · [OPEN-08](docs/status/evidence-m67-open08-2026-12-09/README.md)
-- **稳定化（M66）**：SWAP-01 IDE PIO/块缓存/输入竞态修复、日志两阶段提交与重复窗口结论、SMP2 父子并发 clone 压力 6/6 线程。→ [SWAP-01](docs/status/evidence-v0651-2026-12-09/README.md)
-- **门禁**：同一批次提交 32/64 全量 `gate.sh` PASS；正式双镜像再跑 Legacy 10/10、UEFI 3/3、`check_docs` 0 error，上传后回读 digest。
-
-- **SWAP-01 热修复**：IDE PIO 发命令前等 `BSY=0 && DRQ=0`、命令后补 400ns、1KB 块**读写都拆单扇区**；块缓存读/写/失效/flush/stats 加同一把 irqsave 锁；PS/2 IRQ 只处理 `OUTPUT_FULL && !AUX` 的字节。修复镜像 Legacy 10/10，发布构建同一份字节再跑 10/10、UEFI 3/3、32/64 gate PASS。→ [证据](docs/status/evidence-v0651-2026-12-09/README.md)
-- **OPEN-05 传输层**：32/64 位 logd 远程 syslog（UDP/TCP）、持久重试队列、按日日志、
-  RFC5424/RFC6587；64 位新增 `SYS_SYSLOG_TLS_SEND(242)`，`logd` 配置第三段可写 `tls`，
-  每条事件一条 TLS 1.2 短会话，信任锚走 `/cfg/tls-ca.der`。→ [证据](docs/status/evidence-open05-tls-syslog-2026-12-09/README.md)
-- **OPEN-06 常驻服务**：residentd 用户态 daemon 生命周期、自启/崩溃重启/孤儿回收、
-  `/cfg` 策略持久化与日志轮转。→ [证据](docs/status/evidence-open06-residentd-2026-12-06/README.md)
-- **32 位登录与改密闭环**：锁屏、错误口令拒绝、正确口令解锁、Accounts 改密落盘，
-  重启后旧口令失效。→ [证据](docs/status/auth32-2026-11-30/README.md)
-- **32 位 kheap 主链审计**：移除从未使用的 24 MB `kf_pool` 兜底；1 GB / 256 MB 两档
-  回归主链 `bad=0`，当前没有可复现的结构损坏。→ [证据](docs/status/kheap32-2026-11-30/README.md)
-- **32 位桌面层池**：约 8 万帧压力回归 `[HPD32-POOL] full=0`；System 页显示真实
-  内存、核心数和驱动数。→ [证据](docs/status/desk32-pool-2026-11-30/README.md)
+- **网络（2026-12-18 → 12-19）**：P0-1/P0-2 socket 与 select/poll 收口；P0-3 TCP/UDP
+  健壮性；P0-4 网络诊断与 Linux errno 映射；P0-5 DNS 抗投毒基线（含 38 条断言的真实
+  QEMU e1000 注入门禁）；P1-1 IPv6 补全（DAD/MLDv2/Redirect/64KB 重组/RA 生命周期/RDNSS）。
+  → [网络栈现状](docs/status/NET64_STACK_2026-12-18.md) · [IPv6 补全](docs/status/IPV6_FULL_P1_1_2026-12-19.md) · [DNS 抗投毒](docs/status/DNS_ANTI_POISON_P0_5_2026-12-19.md)
+- **M5 过渡取证（2026-12-18）**：32 位 `steamcmd` 已能通过 32 位 ABI 启动、完成 manifest
+  验签并进入自更新下载（长跑最高到约 74% 后卡在 30728 / 41429 KB），**尚未完成自更新、
+  登录、CS 1.6 资源拉取或 xash3d 实跑，不计 M5 完成**。
+  → [M5-00 状态](docs/status/M5_00_STEAMCMD_ABI_2026-12-18.md)
+- **图形与性能（2026-12-16 → 12-17）**：真 Xorg on fbdev、Mesa GLX 与 OSMesa 已通；
+  M2-09 桌面动画/心跳修复把静态渲染 ratio 从 97% 降到 1%；M2-10 系列把启动周期从
+  4.57G 压到 0.31G（-93%）。1080p/KVM/真机 CPU 占用尚未实测。
+  → [系统评估与复盘](docs/status/SYSTEM_ASSESSMENT_2026-12-17.md) · [性能 M2-10](docs/status/PERF_M2_10_2026-12-17.md)
+- **Linux 兼容与门禁**：M1 六探针（pthread/TLS/dlopen/socket/proc/fork）、M2-01..08
+  （fbdev/SDL/输入/Xorg/GLX）已通过真实 QEMU 验收；P0 可靠性项（ATA PIO 错误恢复、
+  GLX 退出链、32 位 fork 门禁、unmapped 用户线程清理）已收口；最新完整 `gate64`
+  含 KUnit 48/48 PASS。
+- **发布版本内容（0.69.1）**：M70 多分辨率/EDID 与显示模式表；M69 16bpp 扫描输出；
+  M68 任务管理器/Files/Settings/Calculator/Notes/About 与壁纸交叉淡化；M67 IPC 邮箱、
+  `fsck --fix`、图形登录多账户与安装器保留 `/cfg`；M66 SWAP-01 存储/缓存/输入修复。
+  → [版本记录](docs/status/VERSIONING.md) · [M70 模式探测](docs/status/evidence-m70-1-modes-2026-12-10/README.md)
 
 **边界要看清：**
 
-- 换机器最可能踩 VBE 模式号与显存起始、PCI 多级桥下的 BAR 落点、AHCI 厂商差异。
-- 明确未对接：NVMe、WiFi（无协议栈）、GPU 硬件加速、音频 / 摄像头 / GPS。
-- 仍在收口：64 位 AP 每核队列与迁移、Dock 的 Browser 仍是占位页、安装器真机双盘、
-  USB 写盘与高 LBA 真机；图标字体全量管线与设计令牌留到 `0.70.0`。
+- **真机与虚拟化**：主要证据来自 QEMU TCG；KVM/真机 10 次基线未跑。换机器最可能踩
+  VBE 模式号与显存起始、PCI 多级桥 BAR 落点、AHCI 厂商差异。
+- **M5 尚未完成**：`steamcmd` 自更新尚未完成，Steam 客户端 GUI、xash3d、CS 1.6 实测未开始；
+  `Steam 跑宿主 + HepuOS 当客户端` 只作对照，不算 M5。浏览器 Dillo 仍只是规划文档。
+- **网络边界**：未实现 DHCPv6、出站 IPv6 分片、IPsec ESP；RDNSS 未接入 DNS 解析器；
+  DNS 仅实测 A 与 CNAME 链，未做 DNSSEC/DoT/DoH、EDNS0、负缓存、`resolv.conf` 搜索域；
+  TLS 仍为 1.2 RSA-AES128-GCM GET，不支持 TLS 1.3/ECDHE/ECDSA、HTTPS POST/HEAD；
+  DHCPv4 续租/重绑/RELEASE 未做运行验收；`ifconfig` 显示地址不一致与 `g_tcp_lock`
+  理论重入风险待查。以上边界均已列明，不计作完成。
+- **硬件与日常化**：WiFi、GPU 硬件加速、音频 codec（无“SDL 播放 wav 出声”验收）、
+  摄像头、GPS、NVMe、Secure Boot 未对接；包管理/更新回滚/恢复、30 天不依赖宿主的长跑未做；
+  安装器真机双盘、USB 写盘与高 LBA 真机、图标字体全量管线仍待收口。
+- **32 位**：默认 `udesk` 是最小 ring3 窗口合成器，不等于 64 位 `hpdesk` 的完整桌面；
+  `/proc` 目前只有 4 个只读文件，复杂 Linux 程序长尾 syscall 仍需按真实程序补齐。
+- **工程与工具链**：CI 目前只覆盖构建 + QEMU 启动冒烟；完整 `gate64`/G1/G4 仍依赖本地
+  构建缓存与脚本；原生 GUI SDK 与从零复现全工具链的门禁尚未完成。
 
 详细未关闭项见 [`OPEN_BUGS.md`](docs/status/OPEN_BUGS.md)，优先级见
 [`ROADMAP.md`](docs/planning/ROADMAP.md)。
@@ -132,49 +151,67 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 ## 界面
 
 <p align="center">
-  <a href="docs/assets/desktop-32-0.63.0.jpg" title="点击查看原图"><img src="docs/assets/desktop-32-0.63.0.jpg" width="860" alt="赫普OS 32 位桌面"></a>
+  <a href="docs/assets/desktop-0.69.3-2026-12-19.png" title="点击查看原图"><img src="docs/assets/desktop-0.69.3-2026-12-19.png" width="860" alt="赫普OS 64 位桌面"></a>
   <br>
-  <sub>32 位桌面 · 与 64 位共用同一套桌面代码 · 点击图片查看原图</sub>
+  <sub>64 位桌面（hpdesk）· 开发主线 0.69.3 候选 · 1024×768 QEMU 实拍（截图时 `-nic none`，Weather 显示 No network）· 点击图片查看原图</sub>
 </p>
 
 <details>
-<summary><b>更多实拍：64 位桌面 / 启动菜单 / 锁屏 / 任务管理器 / 保护模式</b></summary>
+<summary><b>更多实拍：应用栏 / 终端 / Settings / 任务管理器 / 锁屏 / 32 位合成器</b></summary>
 <br>
 
 <p align="center">
-  <a href="docs/assets/desktop-0.69.1.jpg" title="点击查看原图"><img src="docs/assets/desktop-0.69.1.jpg" width="720" alt="赫普OS 64 位桌面"></a>
+  <a href="docs/assets/sidebar-apps-0.69.3-2026-12-19.png" title="点击查看原图"><img src="docs/assets/sidebar-apps-0.69.3-2026-12-19.png" width="640" alt="应用栏"></a>
   <br>
-  <sub>64 位桌面 · v0.69.1 · 1920×1080</sub>
+  <sub>应用栏：Terminal / Files / Browser / Settings / Editor / Calculator / Notes / Task Manager / App Store / About / Device Manager / Disk Manager</sub>
 </p>
 
 <p align="center">
-  <a href="docs/assets/boot-menu-0.63.0.jpg" title="点击查看原图"><img src="docs/assets/boot-menu-0.63.0.jpg" width="720" alt="引导菜单"></a>
+  <a href="docs/assets/terminal-sysinfo-0.69.3-2026-12-19.png" title="点击查看原图"><img src="docs/assets/terminal-sysinfo-0.69.3-2026-12-19.png" width="640" alt="终端"></a>
   <br>
-  <sub>引导菜单：64 位、32 位、保护模式，连续失败 3 次自动落到保护模式</sub>
+  <sub>终端：`uname -a`、`mem`、`ps` 输出（HepuOS 64-bit Kernel v0.69.3）</sub>
 </p>
 
 <p align="center">
-  <a href="docs/assets/lock-screen-0.69.1.jpg" title="点击查看原图"><img src="docs/assets/lock-screen-0.69.1.jpg" width="720" alt="锁屏"></a>
+  <a href="docs/assets/settings-display-0.69.3-2026-12-19.png" title="点击查看原图"><img src="docs/assets/settings-display-0.69.3-2026-12-19.png" width="640" alt="Settings 显示页"></a>
   <br>
-  <sub>锁屏：大时钟、日期与解锁提示（v0.69.1）</sub>
+  <sub>Settings → Display：当前 1024×768、显示器首选模式、运行时支持模式与 UI 缩放</sub>
 </p>
 
 <p align="center">
-  <a href="docs/assets/task-manager-0.69.1.jpg" title="点击查看原图"><img src="docs/assets/task-manager-0.69.1.jpg" width="720" alt="任务管理器"></a>
+  <a href="docs/assets/settings-appearance-0.69.3-2026-12-19.png" title="点击查看原图"><img src="docs/assets/settings-appearance-0.69.3-2026-12-19.png" width="640" alt="Settings 外观页"></a>
   <br>
-  <sub>任务管理器：进程、设备与实时负载（v0.69.1，中文界面）</sub>
+  <sub>Settings → Appearance：主题、8 个强调色、字体、时钟大小、壁纸与 UI 缩放</sub>
 </p>
 
 <p align="center">
-  <a href="docs/assets/text-mode-0.69.1.png" title="点击查看原图"><img src="docs/assets/text-mode-0.69.1.png" width="720" alt="保护模式文本输出"></a>
+  <a href="docs/assets/task-manager-0.69.3-2026-12-19.png" title="点击查看原图"><img src="docs/assets/task-manager-0.69.3-2026-12-19.png" width="640" alt="任务管理器"></a>
   <br>
-  <sub>保护模式：关闭图形栈后仍能启动到 80×25 文本输出；引导连续失败 3 次会自动落到这里，不会变砖</sub>
+  <sub>任务管理器：HEPU OS v0.69.3 · 64-bit SMP · 2 cores · 1023 MB · 进程与实时负载</sub>
 </p>
 
 <p align="center">
-  <a href="docs/status/evidence-p1-boot-evidence-2026-12-11/raw/text-mode-badvbe.png" title="点击查看原图"><img src="docs/assets/boot-evidence-text-0.69.1.png" width="720" alt="图形初始化失败的启动取证屏"></a>
+  <a href="docs/assets/task-manager-devices-0.69.3-2026-12-19.png" title="点击查看原图"><img src="docs/assets/task-manager-devices-0.69.3-2026-12-19.png" width="640" alt="任务管理器设备页"></a>
   <br>
-  <sub>图形初始化失败：最后 20 条启动事件打到 80×25 文本屏；32 位早期完整日志走 COM1，64 位正常启动追加 <code>/data/boot.log</code></sub>
+  <sub>任务管理器 → Devices：IDE / RTC / PIT / PS2 Keyboard / PS2 Mouse / PCI / AHCI / USB 驱动状态</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/login-screen-0.69.3-2026-12-19.png" title="点击查看原图"><img src="docs/assets/login-screen-0.69.3-2026-12-19.png" width="520" alt="登录界面"></a>
+  <br>
+  <sub>锁屏账户解锁：头像、密码框、虚拟键盘 / 电源按钮与版本号</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/lock-screen-0.69.3-2026-12-19.png" title="点击查看原图"><img src="docs/assets/lock-screen-0.69.3-2026-12-19.png" width="520" alt="锁屏"></a>
+  <br>
+  <sub>锁屏：大时钟、日期、解锁提示与 HEPU OS 0.69.3 版本号</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/desktop-32-udesk-0.69.3-2026-12-19.png" title="点击查看原图"><img src="docs/assets/desktop-32-udesk-0.69.3-2026-12-19.png" width="640" alt="32 位 ring3 窗口合成器"></a>
+  <br>
+  <sub>32 位默认路径：ring3 `udesk` 窗口合成器（窗口列表、Z 序、拖动/关闭、Dock 恢复）</sub>
 </p>
 
 </details>
@@ -222,6 +259,9 @@ qemu-system-x86_64 \
 - [系统设计](docs/architecture/DESIGN.md)：从引导、内存、进程到桌面的整体结构。
 - [构建指南](docs/guides/BUILD.md)：从源码到双内核 UEFI 镜像。
 - [路线图](docs/planning/ROADMAP.md)：现在做到哪、下一步做什么。
+- [网络协议栈现状](docs/status/NET64_STACK_2026-12-18.md) 与 [IPv6 补全](docs/status/IPV6_FULL_P1_1_2026-12-19.md)：双栈协议范围与边界。
+- [DNS 抗投毒基线](docs/status/DNS_ANTI_POISON_P0_5_2026-12-19.md) 与 [网络协议补齐计划](docs/planning/NETWORK_PROTOCOLS_FULL_PLAN_2026-12-18.md)。
+- [系统评估与复盘](docs/status/SYSTEM_ASSESSMENT_2026-12-17.md)：成熟度、短板与路线判断。
 - [未关闭问题](docs/status/OPEN_BUGS.md)：仍然开放的内核、驱动与桌面缺口。
 - [版本记录](docs/status/VERSIONING.md)：版本号与发布历史。
 - [系统调用 ABI](docs/specs/SYSCALL_ABI.md)：32/64 位系统调用契约。
