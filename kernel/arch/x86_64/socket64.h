@@ -15,6 +15,7 @@ int socket64_set_cloexec(int fd, int v);
 int socket64_connect(int fd, const void *addr, int addrlen);
 int socket64_send(int fd, const void *buf, int len, int flags);
 int socket64_send_kbuf(int fd, const void *buf, int len);
+int socket64_send_kbuf_flags(int fd, const void *buf, int len, int flags);
 int socket64_recv(int fd, void *buf, int len, int flags);
 int socket64_sendto(int fd, const void *buf, int len, int flags,
                     const void *dest, int destlen);

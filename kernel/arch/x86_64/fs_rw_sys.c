@@ -38,6 +38,7 @@ extern int  ext2_64_read_file_offset(const char *path, uint8_t *buf,
                                      uint32_t size, uint32_t offset);
 extern int  ext2_64_write_file_offset(const char *path, const uint8_t *buf,
                                        uint32_t size, uint32_t offset);
+extern void vga_printf(const char *fmt, ...);
 
 /* M5-00: 单次最多搬 64KB（与套接字路径同量级）。ext2 写路径按块循环，
  * 块缓冲固定 4KB 不随此值变化；放大后只是减少路径查找/事务加锁次数。 */
@@ -68,6 +69,8 @@ int64_t fs_do_write(int fd, const fs_fd_info_t *fi, const char *ubuf, int count)
             (void)fs_fd_set_offset(fd, fi->offset + (int64_t)done);
             return (int64_t)done;
         }
+        { static int dbg; if (dbg++ < 32)
+            vga_printf("[FSW-FAIL] vfs path=%s off=%u n=%u\n", fi->path, (unsigned)fi->offset, (unsigned)n); }
         return -1;
     }
 
@@ -87,7 +90,11 @@ int64_t fs_do_write(int fd, const fs_fd_info_t *fi, const char *ubuf, int count)
                                         (uint32_t)fi->offset);
     kfree(kbuf);
 
-    if (wr < 0) return -1;
+    if (wr < 0) {
+        static int dbg2; if (dbg2++ < 32)
+            vga_printf("[FSW-FAIL] ext2 path=%s off=%u n=%u wr=%d\n", fi->path, (unsigned)fi->offset, (unsigned)n, wr);
+        return -1;
+    }
 
     /* 读位置回写。写完之后 offset 前进 n, 与旧实现一致。
      * 失败(比如并发 close 掉了这个 fd)不算错误 —— 数据已经写进文件了,
@@ -95,6 +102,21 @@ int64_t fs_do_write(int fd, const fs_fd_info_t *fi, const char *ubuf, int count)
     (void)fs_fd_set_offset(fd, fi->offset + (int64_t)n);
 
     return wr;
+}
+
+int64_t fs_do_ftruncate(int fd, uint64_t len)
+{
+    fs_fd_info_t fi;
+    if (fs_fd_snapshot(fd, &fi) != 0) return -9;   /* EBADF */
+    if (fi.is_pipe) return -22;                    /* EINVAL */
+    if (fi.mode == 0) return -9;                   /* 只读 fd 不可截断 */
+    extern int ext2_64_truncate_file(const char *path, uint64_t new_size);
+    if (ext2_64_truncate_file(fi.path, len) != 0) {
+        { static int dbg; if (dbg++ < 32)
+            vga_printf("[FST-FAIL] path=%s len=%u\n", fi.path, (unsigned)len); }
+        return -5; /* EIO */
+    }
+    return 0;
 }
 
 int64_t fs_do_pread(int fd, const fs_fd_info_t *fi, char *ubuf, int count,

@@ -1891,6 +1891,55 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
     return size;
 }
 
+/* M5-00: ftruncate 支持。增长只改 i_size（写路径按偏移分配块，天然稀疏）；
+ * 缩到 0 复用 delete+create 彻底回收；非零缩短清零尾块并改 i_size。
+ * 调用方须持有 fs 锁（通过下方 ext2_64_truncate_file 包装进入）。 */
+static int ext2_64_truncate_file_inner(const char *path, uint64_t new_size)
+{
+    const char *rpath = ext2_64_resolve_path(path);
+    if (!ext2_mounted || !rpath) return -1;
+    if (new_size > 0x7FFFFFFFULL) return -1;
+
+    uint32_t ino;
+    if (ext2_lookup(rpath, &ino) != 0) return -1;
+    ext2_inode_t inode;
+    if (ext2_read_inode(ino, &inode) != 0) return -1;
+
+    uint32_t sz = (uint32_t)new_size;
+    if (sz == inode.i_size) return 0;
+
+    if (sz == 0) {
+        /* 回收全部数据/间接块、目录项和 inode，再原地重建空文件 */
+        if (ext2_64_delete_file_inner(rpath) != 0) return -1;
+        int nino = ext2_create_file(rpath, 0x81A4);
+        return nino > 0 ? 0 : -1;
+    }
+
+    if (sz < inode.i_size) {
+        uint32_t bs = ext2_block_size;
+        uint32_t last_idx = sz / bs;
+        uint32_t off = sz % bs;
+        if (off) {
+            uint8_t blk[EXT2_MAX_BLOCK_SIZE];
+            if (ext2_read_data_block(&inode, last_idx, blk) == 0) {
+                memset(blk + off, 0, bs - off);
+                (void)ext2_write_data_block(&inode, last_idx, blk);
+            }
+        }
+    }
+
+    inode.i_size = sz;
+    return ext2_write_inode(ino, &inode) == 0 ? 0 : -1;
+}
+
+int ext2_64_truncate_file(const char *path, uint64_t new_size)
+{
+    uint64_t fs_f = fs_lock_enter();
+    int r = ext2_64_truncate_file_inner(path, new_size);
+    fs_lock_exit(fs_f);
+    return r;
+}
+
 /* SB-14: 写偏移事务级持锁 */
 int ext2_64_write_file_offset(const char *path, const uint8_t *data,
                               uint32_t size, uint32_t offset)
@@ -2490,15 +2539,26 @@ int ext2_64_rename_inner(const char *oldpath, const char *newpath)
     uint32_t new_dir_ino;
     if (ext2_lookup(new_dir, &new_dir_ino) != 0) return -1;
 
-    /* 新名冲突检查(同一inode重命名自己除外) */
+    /* M5-00: POSIX rename 覆盖已存在目标（Steam 先写 appmanifest.tmp 再
+     * rename 覆盖正式 appmanifest_90.acf，旧实现返回冲突导致 Disk write failure）。
+     * 同一 inode 重命名自己除外；目录目标直接拒绝（未实现目录替换）。 */
     {
+        uint32_t old_dir_ino;
+        if (ext2_lookup(old_dir, &old_dir_ino) != 0) return -1;
         ext2_inode_t ndi;
-        uint32_t ex;
+        uint32_t ex = 0;
         if (ext2_read_inode(new_dir_ino, &ndi) == 0 &&
-            ext2_find_in_dir(&ndi, new_name, &ex) == 0 && ex != ino) return -2;
+            ext2_find_in_dir(&ndi, new_name, &ex) == 0 && ex != ino) {
+            ext2_inode_t dst;
+            if (ext2_read_inode(ex, &dst) != 0) return -1;
+            if ((dst.i_mode & 0xF000) == 0x4000) return -2;  /* 不替换目录 */
+            if (ext2_64_delete_file_inner(rp_new) != 0) return -1;
+        }
     }
 
-    /* 清除旧目录项(置 inode=0, 保留rec_len槽) */
+    /* 清除旧目录项(置 inode=0, 保留rec_len槽)；M5-00: 走完整间接块映射，
+     * 旧实现只扫前 12 个直接块，大类目录（Steam appcache >12KB）里的
+     * tmp 条目位于间接块，rename 永远 -3。 */
     {
         uint32_t old_dir_ino;
         if (ext2_lookup(old_dir, &old_dir_ino) != 0) return -1;
@@ -2508,20 +2568,19 @@ int ext2_64_rename_inner(const char *oldpath, const char *newpath)
         uint8_t dbuf[EXT2_MAX_BLOCK_SIZE];
         uint32_t old_nlen = (uint32_t)strlen(old_name);
         int found = 0;
-        for (uint32_t b = 0; b < blocks && b < 12 && !found; b++) {
-            if (oi.i_block[b] == 0) continue;
-            if (ext2_read_block(oi.i_block[b], dbuf) != 0) continue;
+        for (uint32_t b = 0; b < blocks && !found; b++) {
+            if (ext2_read_data_block(&oi, b, dbuf) != 0) continue;
             uint32_t off = 0;
             while (off < ext2_block_size) {
                 ext2_dir_entry_t *e = (ext2_dir_entry_t *)(dbuf + off);
-                if (e->rec_len == 0) break;
+                if (e->rec_len < 8 || e->rec_len > ext2_block_size - off) break;
                 if (e->inode != 0 && (uint32_t)e->name_len == old_nlen) {
                     int eq = 1;
                     for (uint32_t k = 0; k < old_nlen; k++)
                         if (e->name[k] != old_name[k]) { eq = 0; break; }
                     if (eq) {
                         e->inode = 0;
-                        ext2_write_block(oi.i_block[b], dbuf);
+                        if (ext2_write_data_block(&oi, b, dbuf) != 0) return -5;
                         found = 1;
                         break;
                     }

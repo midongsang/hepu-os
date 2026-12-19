@@ -8,7 +8,7 @@
 #include "spinlock.h"
 #include <stddef.h>
 
-#define TCP_MAX_CONNECTIONS 16
+#define TCP_MAX_CONNECTIONS 64
 #define TCP_RX_BUF_SIZE (256 * 1024)
 #define TCP_TX_BUF_SIZE (32 * 1024)
 #define TCP_OOO_SLOTS 4

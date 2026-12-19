@@ -117,6 +117,7 @@ int fs_do_getdents_kernel(int fd, uint8_t *kbuf, int count);
  * (is_pipe?) 和语义调用要用**同一份**快照, 各取一次会缝合。
  */
 int64_t fs_do_read(int fd, const fs_fd_info_t *fi, char *ubuf, int count);
+int64_t fs_do_ftruncate(int fd, uint64_t len);
 int64_t fs_do_write(int fd, const fs_fd_info_t *fi, const char *ubuf, int count);
 
 /* pread: 按指定偏移读、**不改** fd 的读位置。

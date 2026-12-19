@@ -29,8 +29,11 @@
 #include "vfs64.h"
 #include "proc64.h"
 
-/* 与 syscall64_full.c 同一定义（不另起一套） */
-#define FS_MAX_FILES   16   /* 与 syscall64_full.c 的 MAX_FILES 一致 */
+/* 与 syscall64_full.c 同一定义（不另起一套）
+ * M5-00: MAX_FILES 早已扩到 256（fd 表宽），这里仍停在 16，导致 close(fd>=16)
+ * 被判越界返回 -1：Steam 校验/打开几十个文件后 fd 槽位全部泄漏，随后所有
+ * open(O_CREAT) 失败，表现为 appcache 245 个 shard 全部写盘失败。 */
+#define FS_MAX_FILES   256
 
 /* O_CREAT: 老代码用的是 0x40 这个字面量，这里沿用同一个数值，不改语义。 */
 #define FS_O_CREAT     0x40
@@ -158,7 +161,11 @@ int64_t fs_do_open_kernel(const char *kpath, int flags, int mode)
     }
 
     int fd = fs_fd_alloc(kpath, flags & 3);
-    if (fd < 0) return -1;
+    if (fd < 0) {
+        extern void vga_printf(const char *, ...);
+        static int dbg; if (dbg++ < 16) vga_printf("[OPEN-FAIL] fd table full path=%s flags=%x\n", kpath, flags);
+        return -1;
+    }
 
     /* O_CREAT 的 ext2 调用放在锁外：create 先走 VFS 后端分派，未挂载/
      * 后端无 create 时回退 ext2 直调。 */

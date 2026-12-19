@@ -8,7 +8,7 @@
 #include "spinlock.h"
 #include <stddef.h>
 
-#define UDP_MAX_PORTS 64
+#define UDP_MAX_PORTS 128
 #define UDP_DGRAMS 8
 #define UDP_DGRAM_MAX 1500
 

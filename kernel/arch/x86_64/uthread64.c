@@ -18,7 +18,7 @@
 #include <stdint.h>
 #include "smp.h"
 
-#define MAX_UTHREADS 16
+#define MAX_UTHREADS 64
 #define UT_FREE     0
 #define UT_READY    1
 #define UT_BLOCKED  2

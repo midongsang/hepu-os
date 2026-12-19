@@ -151,6 +151,11 @@ typedef struct {
     uint64_t mem_limit_pages; /* P1: 本域内存配额（页），0=不限制 */
     uint64_t mmap_heap;       /* M2-08: 每进程低区匿名映射游标（0x64000000 起） */
     uint64_t mmap_heap_hi;    /* M2-08: 每进程高位补充游标（0x70000000 起） */
+    /* M5-00: munmap 回收的匿名映射虚拟区间（按进程隔离，首适配复用）。
+     * 旧实现只有单调游标，Steam 反复创建/销毁线程与 malloc arena 会把
+     * 312MB 的匿名 arena 推尽；虚拟地址不回收与实际物理内存无关。 */
+    struct { uint64_t start, end; } mmap_holes[64];
+    int mmap_hole_count;
     proc_cred_t cred;         /* SEC-04: 本进程凭据（fork 子进程另见快照表） */
     /* P0-4b: 64 位信号状态。信号只对 ELF 用户进程有意义；内核调度器的
      * process_t 是另一张表，不能拿它存用户进程的 handler。 */
@@ -1418,6 +1423,9 @@ int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
     proc->mem_limit_pages = parent->mem_limit_pages;
     proc->mmap_heap = parent->mmap_heap;
     proc->mmap_heap_hi = parent->mmap_heap_hi;
+    proc->mmap_hole_count = parent->mmap_hole_count;
+    for (int hi = 0; hi < parent->mmap_hole_count; hi++)
+        proc->mmap_holes[hi] = parent->mmap_holes[hi];
     proc->cred = parent->cred;
     proc->cred.active = 1;
     for (int k = 0; k < (int)sizeof(proc->exe_path); k++) proc->exe_path[k] = parent->exe_path[k];
@@ -2252,6 +2260,7 @@ static void user_process_mem_init(int slot)
     user_procs[slot].mem_limit_pages = limit;
     user_procs[slot].mmap_heap = 0x64000000ULL;
     user_procs[slot].mmap_heap_hi = 0x70000000ULL;
+    user_procs[slot].mmap_hole_count = 0;
 }
 
 /* M2-08: mmap 游标按进程隔离。旧实现是 fs_mm_sys.c 里的文件级 static，
@@ -2272,6 +2281,92 @@ void user_process_set_mmap_heap(int hi, uint64_t v)
     if (slot < 0 || slot >= MAX_USER_PROCS || !user_procs[slot].active) return;
     if (hi) user_procs[slot].mmap_heap_hi = v;
     else user_procs[slot].mmap_heap = v;
+}
+
+/* M5-00: 从 munmap 留下的空洞里首适配取 bytes；低区优先，再高区。
+ * 空洞一定在对应游标之下，复用不会与后续单调推进相撞。 */
+uint64_t user_process_mmap_hole_take(uint64_t bytes, int *is_hi)
+{
+    int slot = user_process_current_slot();
+    if (slot < 0 || slot >= MAX_USER_PROCS || !user_procs[slot].active || !bytes) return 0;
+    user_process_t *p = &user_procs[slot];
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < p->mmap_hole_count; i++) {
+            uint64_t s = p->mmap_holes[i].start, e = p->mmap_holes[i].end;
+            int hi = (pass == 1);
+            if (!hi && !(s >= 0x64000000ULL && e <= 0x67800000ULL)) continue;
+            if (hi && !(s >= 0x70000000ULL && e <= 0x7FFF0000ULL)) continue;
+            if (e - s < bytes) continue;
+            uint64_t va = s;
+            if (bytes == e - s) {
+                p->mmap_holes[i] = p->mmap_holes[p->mmap_hole_count - 1];
+                p->mmap_hole_count--;
+            } else {
+                p->mmap_holes[i].start = s + bytes;
+            }
+            if (is_hi) *is_hi = hi;
+            return va;
+        }
+    }
+    return 0;
+}
+
+/* 显式地址映射落进空洞区时，把该区间从空洞表里切走，防止后续匿名
+ * mmap 复用同一段 VA 覆盖活映射。 */
+void user_process_mmap_hole_remove(uint64_t start, uint64_t end)
+{
+    int slot = user_process_current_slot();
+    if (slot < 0 || slot >= MAX_USER_PROCS || !user_procs[slot].active) return;
+    if (start >= end) return;
+    user_process_t *p = &user_procs[slot];
+    for (int i = 0; i < p->mmap_hole_count; i++) {
+        uint64_t s = p->mmap_holes[i].start, e = p->mmap_holes[i].end;
+        if (end <= s || start >= e) continue;
+        if (start <= s && end >= e) {
+            p->mmap_holes[i] = p->mmap_holes[p->mmap_hole_count - 1];
+            p->mmap_hole_count--;
+            i--;
+        } else if (start <= s) {
+            p->mmap_holes[i].start = end;
+        } else if (end >= e) {
+            p->mmap_holes[i].end = start;
+        } else {
+            /* 中间被占：前段留下，后段另开一项（表满则丢后段，只损失复用机会） */
+            p->mmap_holes[i].end = start;
+            if (p->mmap_hole_count < 64) {
+                int n = p->mmap_hole_count++;
+                p->mmap_holes[n].start = end;
+                p->mmap_holes[n].end = e;
+                i++;
+            }
+        }
+    }
+}
+
+/* 把一段已 munmap 的匿名区间记入空洞表并合并相邻/重叠项。 */
+void user_process_mmap_hole_add(uint64_t start, uint64_t end)
+{
+    int slot = user_process_current_slot();
+    if (slot < 0 || slot >= MAX_USER_PROCS || !user_procs[slot].active) return;
+    if (start >= end) return;
+    int in_lo = start >= 0x64000000ULL && end <= 0x67800000ULL;
+    int in_hi = start >= 0x70000000ULL && end <= 0x7FFF0000ULL;
+    if (!in_lo && !in_hi) return;
+    user_process_t *p = &user_procs[slot];
+    for (int i = 0; i < p->mmap_hole_count; i++) {
+        uint64_t s = p->mmap_holes[i].start, e = p->mmap_holes[i].end;
+        if (end < s || start > e) continue;   /* 不邻接也不重叠 */
+        if (s < start) start = s;
+        if (e > end) end = e;
+        p->mmap_holes[i] = p->mmap_holes[p->mmap_hole_count - 1];
+        p->mmap_hole_count--;
+        i = -1;
+    }
+    if (p->mmap_hole_count < 64) {
+        int n = p->mmap_hole_count++;
+        p->mmap_holes[n].start = start;
+        p->mmap_holes[n].end = end;
+    }
 }
 
 /* 记入 pages 页；成功返回 0，超配额或系统水位不足返回 -1（不修改计数）。 */

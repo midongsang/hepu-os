@@ -43,15 +43,17 @@ static void net_wait_sched(void)
     }
 }
 
-#define MAX_EPOLL_SETS    8
-#define MAX_EVENTS_PER    16
-#define MAX_EVENTFDS      8
+#define MAX_EPOLL_SETS    32
+#define MAX_EVENTS_PER    128
+#define MAX_EVENTFDS      32
+#define EPOLL_WAIT_BATCH  32
 
 typedef struct {
     int            used;
     int            pid;        /* 所属进程：fd 号只在进程内唯一，全局表必须带 pid */
     int            tgt_fd;
     uint32_t       events;
+    int            armed;      /* EPOLLONESHOT：交付一次后置 0，EPOLL_CTL_MOD 重新 arm */
     uint64_t       data;
 } epoll_entry_t;
 
@@ -194,7 +196,7 @@ int64_t epoll64_create(int flags)
     set->used  = 1;
     set->pid   = user_process_get_current_pid();
     set->epfd  = fd;
-    for (int i = 0; i < MAX_EVENTS_PER; i++) set->ent[i].used = 0;
+    for (int i = 0; i < MAX_EVENTS_PER; i++) { set->ent[i].used = 0; set->ent[i].armed = 0; }
     spinlock_unlock_irqrestore(&g_epoll_lock, f);
     return fd;
 }
@@ -284,6 +286,7 @@ static int epoll64_ctl_mode(int epfd, int op, int fd, uint64_t user_event, int w
     set->ent[slot].used    = 1;
     set->ent[slot].tgt_fd  = fd;
     set->ent[slot].events  = ev.events;
+    set->ent[slot].armed   = 1;
     set->ent[slot].data    = ev.data;
     spinlock_unlock_irqrestore(&g_epoll_lock, f);
     return 0;
@@ -321,39 +324,46 @@ static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int 
      * syscall 返回帧恢复，无需在此 cli。 */
     __asm__ volatile("sti");
 
-    hepu_epoll_event_t local[MAX_EVENTS_PER];
+    /* 内核栈只有 8KiB：按 32 条一批扫描，避免按 MAX_EVENTS_PER 开栈上大数组。 */
+    hepu_epoll_event_t local[EPOLL_WAIT_BATCH];
+    int local_fd[EPOLL_WAIT_BATCH];
+    int local_oneshot[EPOLL_WAIT_BATCH];
+    uint32_t raw[EPOLL_WAIT_BATCH * 3];
 
     for (;;) {
         /* 网卡 RX 环由本内核主动泵 net64_poll() 进协议栈；Steam 等
          * 多线程程序走 epoll_wait 等网络数据时必须在这里收包。 */
-        { extern void net64_poll(void); for (int pi = 0; pi < 8; pi++) net64_poll(); }
-        /* 锁内取一份条目快照，就绪判定在锁外做（避免跨子系统持锁）。 */
-        epoll_entry_t snap[MAX_EVENTS_PER];
-        int nent = 0;
-        uint64_t f = spinlock_lock_irqsave(&g_epoll_lock);
-        for (int i = 0; i < MAX_EVENTS_PER; i++) {
-            if (set->ent[i].used) snap[nent++] = set->ent[i];
-        }
-        spinlock_unlock_irqrestore(&g_epoll_lock, f);
-
+        { extern void net64_poll(void); net64_poll(); }
+        int cap = maxevents < EPOLL_WAIT_BATCH ? maxevents : EPOLL_WAIT_BATCH;
         int nready = 0;
-        for (int i = 0; i < nent && nready < maxevents && nready < MAX_EVENTS_PER; i++) {
-            uint32_t rev = fd_readable_events(snap[i].tgt_fd);
-            rev &= (uint32_t)snap[i].events | 0x0008u | 0x0010u;
-            if (rev) {
-                local[nready].events = rev;
-                local[nready].data   = snap[i].data;
-                nready++;
+        for (int base = 0; base < MAX_EVENTS_PER && nready < cap; base += EPOLL_WAIT_BATCH) {
+            /* 锁内取一批条目快照，就绪判定在锁外做（避免跨子系统持锁）。 */
+            epoll_entry_t snap[EPOLL_WAIT_BATCH];
+            int nent = 0;
+            uint64_t f = spinlock_lock_irqsave(&g_epoll_lock);
+            for (int i = 0; i < EPOLL_WAIT_BATCH && base + i < MAX_EVENTS_PER; i++) {
+                if (set->ent[base + i].used && set->ent[base + i].armed)
+                    snap[nent++] = set->ent[base + i];
+            }
+            spinlock_unlock_irqrestore(&g_epoll_lock, f);
+            for (int i = 0; i < nent && nready < cap; i++) {
+                uint32_t rev = fd_readable_events(snap[i].tgt_fd);
+                rev &= (uint32_t)snap[i].events | 0x0008u | 0x0010u;
+                if (rev) {
+                    local[nready].events = rev;
+                    local[nready].data   = snap[i].data;
+                    local_fd[nready] = snap[i].tgt_fd;
+                    local_oneshot[nready] = (snap[i].events & 0x40000000u) != 0;
+                    nready++;
+                }
             }
         }
-
         if (nready > 0) {
             if (wide) {
                 if (copy_to_user((void *)user_events, local,
                                  (size_t)nready * sizeof(hepu_epoll_event_t)) != 0)
                     return HEPU_EFAULT;
             } else {
-                uint32_t raw[MAX_EVENTS_PER * 3];
                 for (int i = 0; i < nready; i++) {
                     raw[i * 3 + 0] = local[i].events;
                     raw[i * 3 + 1] = (uint32_t)(local[i].data & 0xFFFFFFFFu);
@@ -363,6 +373,12 @@ static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int 
                                  (size_t)nready * 12) != 0)
                     return HEPU_EFAULT;
             }
+            for (int di = 0; di < nready; di++) if (local_oneshot[di]) {
+                uint64_t lf = spinlock_lock_irqsave(&g_epoll_lock);
+                for (int ei = 0; ei < MAX_EVENTS_PER; ei++)
+                    if (set->ent[ei].used && set->ent[ei].tgt_fd == local_fd[di]) set->ent[ei].armed = 0;
+                spinlock_unlock_irqrestore(&g_epoll_lock, lf);
+            }
             return nready;
         }
 
@@ -370,11 +386,14 @@ static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int 
         if (!infinite && pit64_get_ticks() >= deadline) return 0;
 
         /* 多线程进程：内核忙等时用户态 tick 进不来，兄弟线程会被饿死。
-         * 直接返回用户态（0 事件 = 虚假唤醒），由 Xorg 等的调用方重试。 */
+         * 直接返回用户态（0 事件 = 虚假唤醒），由 Xorg/steamcmd 等调用方重试。
+         * 不能在这里调 process64_yield：BSP 上的用户进程（含 hepu_exec 的
+         * 32 位程序）跑在 idle 上下文，idle 不在 ready queue，yield 后
+         * CPU0 会被内核线程永久占走，再也回不到本 syscall。 */
         { extern int uthread_has_siblings(void);
-          if (uthread_has_siblings()) { process64_yield(); return 0; } }
-        /* 让出 CPU，由调度器轮转；不关中断忙等。 */
-        process64_yield();
+          if (uthread_has_siblings()) return 0; }
+        /* 单线程等待：让出/等一拍；net_wait_sched 已区分 idle 上下文。 */
+        net_wait_sched();
     }
 }
 
@@ -459,7 +478,7 @@ void epoll64_on_close(int fd)
     epoll_set_t *set = find_epoll(fd);
     if (set) {
         set->used = 0;
-        for (int i = 0; i < MAX_EVENTS_PER; i++) set->ent[i].used = 0;
+        for (int i = 0; i < MAX_EVENTS_PER; i++) { set->ent[i].used = 0; set->ent[i].armed = 0; }
     }
 
     /* 从其它 epoll 集合里摘掉对该 fd 的引用（只动当前进程自己的集合）。 */

@@ -1810,6 +1810,29 @@ int process64_waitpid_any(int parent_key, int *status, int *running_pid)
     return -10;
 }
 
+/* M5-00: i386 compat waitid 需要先窥视子进程状态（支持 WNOHANG / WNOWAIT）。 */
+int process64_peek_child(int parent_key, int which, int id,
+                         int *pid_out, int *status_out, int *code_out)
+{
+    int running = 0;
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (processes[i].state == PROC_STATE_UNUSED) continue;
+        if (processes[i].pid <= 0) continue;
+        if (which == 1 /* P_PID */ && processes[i].pid != id) continue;
+        if (which != 0 && which != 1 && which != 2) return -10;
+        if (processes[i].parent_pid != parent_key) continue;
+        if (processes[i].state == PROC_STATE_ZOMBIE) {
+            if (processes[i].running_on >= 0) { running = 1; continue; }
+            if (pid_out) *pid_out = processes[i].pid;
+            if (status_out) *status_out = processes[i].exit_code;
+            if (code_out) *code_out = 1;
+            return 1;
+        }
+        running = 1;
+    }
+    return running ? 0 : -10;
+}
+
 /* SEC-02: 只查询状态，不回收。fork 父进程在返回用户态前用它等子进程退出；
  * 不能用 process64_waitpid()，那会把 ZOMBIE 立刻回收成 UNUSED，
  * 随后子进程的 fork_return_to_parent 还在用同一份快照，父进程再 waitpid 就 ECHILD。 */

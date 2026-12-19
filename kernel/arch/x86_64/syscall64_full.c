@@ -850,6 +850,14 @@ static int64_t sys_read(int fd, char *buf, int count)
         int c;
         user_process_stdin_wait_begin();
         while ((c = stdin_poll_getchar()) < 0) {
+            /* M5-00: 32 位多线程进程（Steam 控制台线程）无输入时若在 CPU0 上
+             * sti;hlt 死等，会独占内核上下文饿死同进程所有 32 位线程。
+             * 无交互终端时按 EOF 返回，让该控制台线程自行退出。 */
+            extern int uthread_has_siblings(void);
+            if (uthread_has_siblings()) {
+                user_process_stdin_wait_end();
+                return 0;
+            }
             asm volatile("sti; hlt; cli" ::: "memory");
         }
         user_process_stdin_wait_end();
@@ -1106,8 +1114,7 @@ int fs_fd_alloc(const char *kpath, int mode)
 
 int fs_fd_release(int fd)
 {
-    /* fs_do_close() 在 fs_open_sys.c 里按旧的 FS_MAX_FILES=64 做前置检查，
-     * 但真实表宽是 MAX_FILES=16；这里必须再挡一次，避免 close(63) 越界。 */
+    /* 表宽以本文件 MAX_FILES=256 为准；fs_open_sys.c 的 FS_MAX_FILES 已同步。 */
     if (fd < 0 || fd >= MAX_FILES) return -1;
     uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
     int ti = fd_table_index();
@@ -1665,6 +1672,53 @@ static int64_t sys_getrusage(int who, uint64_t usage) {
     for (int i = 0; i < 144; i++) copy_to_user((void*)(usage+i), &buf[i], 1);
     return 0;
 }
+/* M5-00: 32 位 waitid（Steam CheckForZombies 使用） */
+int64_t sys_waitid32(int which, int id, uint64_t infop, int options)
+{
+    extern int process64_peek_child(int parent_key, int which, int id,
+                                    int *pid_out, int *status_out, int *code_out);
+    extern int process64_waitpid(int pid, int *status);
+    extern int user_process_get_current_pid(void);
+    int self = user_process_get_current_pid();
+    int nohang = (options & 1) != 0;
+    int nowait = (options & 0x01000000) != 0;
+    int pid = 0, st = 0, code = 1;
+    for (;;) {
+        int r = process64_peek_child(self, which, id, &pid, &st, &code);
+        if (r == 1) break;
+        if (r < 0) return -10;
+        if (nohang) {
+            uint8_t z[128];
+            for (int i = 0; i < 128; i++) z[i] = 0;
+            if (infop) if (copy_to_user((void *)infop, z, 128) != 0) return HEPU_EFAULT;
+            return 0;
+        }
+        int raw = 0;
+        int64_t wr = sys_waitpid(which == 1 ? id : -1, &raw, 0);
+        if (wr < 0) return wr;
+        pid = (int)wr;
+        st = (raw >> 8) & 0xff;
+        code = 1;
+        nowait = 0;
+        break;
+    }
+    if (!nowait) { int raw2 = 0; (void)process64_waitpid(pid, &raw2); }
+    if (infop) {
+        uint8_t si[128];
+        for (int i = 0; i < 128; i++) si[i] = 0;
+        int signo = 17;
+        int status = st & 0xff;
+        for (int i = 0; i < 4; i++) {
+            si[0+i] = (uint8_t)(signo >> (8*i));
+            si[8+i] = (uint8_t)(code >> (8*i));
+            si[12+i] = (uint8_t)(pid >> (8*i));
+            si[20+i] = (uint8_t)(status >> (8*i));
+        }
+        if (copy_to_user((void *)infop, si, 128) != 0) return HEPU_EFAULT;
+    }
+    return 0;
+}
+
 static int64_t sys_wait4(int pid, uint64_t status, int options, uint64_t rusage) {
     int64_t ret = sys_waitpid(pid, (int*)status, options);
     if (ret > 0 && rusage) {
@@ -4499,17 +4553,23 @@ static int64_t wrap_dup(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t 
 static int64_t sys_lnx64_fill_statfs(uint64_t ubuf) {
     if (!ubuf || ubuf < 0x40000000ULL || ubuf >= 0x80000000ULL) return HEPU_EFAULT;
     uint8_t sbuf[120];
+    extern int ext2_64_get_fs_info_ex(uint64_t *, uint64_t *, uint32_t *,
+                                      uint64_t *, uint64_t *, uint32_t *, char *);
+    uint64_t tb = 0, fb = 0, ti = 0, fi = 0; uint32_t bs = 1024, ng = 0; char vn[16];
+    if (ext2_64_get_fs_info_ex(&tb, &fb, &bs, &ti, &fi, &ng, vn) != 0) {
+        tb = 1048576ULL; fb = 900000ULL; ti = 262144ULL; fi = 250000ULL; bs = 1024;
+    }
     for (int i = 0; i < 120; i++) sbuf[i] = 0;
     *(uint64_t *)(sbuf + 0)  = 0xEF53ULL;   /* f_type = EXT2_SUPER_MAGIC */
-    *(uint64_t *)(sbuf + 8)  = 1024ULL;     /* f_bsize */
-    *(uint64_t *)(sbuf + 16) = 1048576ULL;  /* f_blocks */
-    *(uint64_t *)(sbuf + 24) = 900000ULL;   /* f_bfree */
-    *(uint64_t *)(sbuf + 32) = 900000ULL;   /* f_bavail */
-    *(uint64_t *)(sbuf + 40) = 262144ULL;   /* f_files */
-    *(uint64_t *)(sbuf + 48) = 250000ULL;   /* f_ffree */
+    *(uint64_t *)(sbuf + 8)  = bs;          /* f_bsize */
+    *(uint64_t *)(sbuf + 16) = tb;          /* f_blocks */
+    *(uint64_t *)(sbuf + 24) = fb;          /* f_bfree */
+    *(uint64_t *)(sbuf + 32) = fb;          /* f_bavail */
+    *(uint64_t *)(sbuf + 40) = ti;          /* f_files */
+    *(uint64_t *)(sbuf + 48) = fi;          /* f_ffree */
     *(uint64_t *)(sbuf + 56) = 0x01021994ULL; /* f_fsid */
     *(uint64_t *)(sbuf + 64) = 255ULL;      /* f_namelen */
-    *(uint64_t *)(sbuf + 72) = 1024ULL;     /* f_frsize */
+    *(uint64_t *)(sbuf + 72) = bs;          /* f_frsize */
     *(uint64_t *)(sbuf + 80) = 0ULL;        /* f_flags */
     if (copy_to_user((void *)ubuf, sbuf, sizeof(sbuf)) != 0) return HEPU_EFAULT;
     return 0;

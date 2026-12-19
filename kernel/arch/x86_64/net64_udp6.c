@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include "spinlock.h"
 
-#define UDP6_MAX_PORTS 32
+#define UDP6_MAX_PORTS 64
 #define UDP6_DGRAMS 4
 #define UDP6_DGRAM_MAX 1460
 #define UDP6_PAYLOAD_MAX 1452
