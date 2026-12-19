@@ -98,3 +98,52 @@ run66 之后把 `steamcmd` 从“能进下载”推进到“长时间下载不�
 3. **Xorg/GLX + xash3d 实跑 CS 1.6**：尚未开始。
 4. **网络协议补齐**：IPv6 / ICMPv6 / DHCPv6 / SLAAC、raw socket、TCP 完整乱序重组/多段重传等尚未开始。
 5. 排查剩余 4 次 `copy_from_user: invalid user address` 的来源，确认是否影响后续登录/asset 下载。
+
+## 续轮：自更新安装完成 + 新 steamcmd 启动进入 Steam Console Client（2026-12-19/20）
+
+> 口径不变：以下仍是 steamcmd 过渡取证，**不算 M5 正式完成**；所有验证都在 QEMU TCG 2 vCPU / 1GB / e1000 user net 的测试镜像里完成。
+
+### 1. 环境层根因（仅当前沙箱 harness，不进发布 rootfs）
+
+- 早期 `http error 0` 不是内核 TLS/TCP 缺陷：沙箱出网 HTTPS 被透明代理 MITM，代理根为自签 `CN=volcengine alb-outbound-gateway CA`；guest 原 `/etc/ssl/certs/ca-certificates.crt` 不含该根，Valve 客户端在发完 TLS Finished 后因证书校验失败不发 HTTP，超时后报 `http error 0`。用自写 TLS1.3 测试服务器做过受信 CA（HTTP 200）/不受信 CA（74B Finished 后静默）对照。
+- 测试镜像 `img65full.img` 的 rootfs 临时追加了该环境代理根 CA，**只是沙箱测试 harness，不能进入发布 rootfs**。
+- 测试镜像中的 `steamcmd_bins_steamrt64.zip.vz`（29,657,367B，sha1 `55821c96979b3f4509fdab0e519590c8fbfe0d37`）由 host 下载并注入，用于排除当时 guest 下载的该包 `Corrupt package file` 干扰；其余包由 guest 自己下载。不能把 host 注入包当作 guest 下载能力的完整取证。
+- 测试 rootfs 的 `/xrun_steam.sh` 直接 `exec /opt/steamcmd/linux32/steamcmd "$@"`，没有 Valve 官方 `steamcmd.sh` 对退出码 42 的重启循环（`MAGIC_RESTART_EXITCODE=42`）；因此每次自更新/修复后 `exit_group code=42` 都需要重启 QEMU 继续。
+
+### 2. 已落地内核修复（commit `f3c85e2`）
+
+- i386 `rename`（syscall 38）补齐：此前 steamcmd 安装提交阶段 `rename ./linux32/crashhandler.so -> .old` 报 `error 38` 并回滚；补上后能完成 4 个更新包解包与提交。
+- i386 `fchmod`/`chmod`/`fchmodat`（94/15/306）：旧实现把 94 错写成 `ftruncate64`，`chmod` 是空操作；补齐后权限调用语义正确（但真正阻塞权限的是下一条）。
+- `open(O_CREAT, mode)` 创建路径真正应用 mode：`fs_do_open_kernel()` 原来直接忽略 mode，新文件全部 0644；修复后解包临时文件出现 100755，最终 `linux32/steamcmd` 为 100755 / 13,239,000B。
+
+### 3. QEMU 实测时间线（真实串口与持久盘快照）
+
+1. **旧版 steamcmd 完成安装提交**（`run65.py` 长跑，`new65_update_complete.log` / `new65_update_complete.out`）：
+   - 23:52:17 `Installing update...` → 23:53:58 `Cleaning up...` → 23:54:46 `Update complete, launching Steamcmd...` / `Shutdown`；
+   - 随后 `[EXITDBG] exit_group code=42`（正常自更新重启退出码；`rc=101` 是 hepu_exec 返回的 PID，不是错误码）。
+   - 盘上新文件：`/opt/steamcmd/linux32/steamcmd` inode 6047、mode 100755、大小 13,239,000B；全部 linux32/linux64 文件 100755。
+2. **重启新二进制（13.2MB，`[ELF32] loaded base=0x50000000 size=0xCE3000 entry=0x5033D000`）**（`new65_reboot2_repair.log`）：
+   - 00:14 前一轮：23:57:24 检查更新，`Download skipped ... installed version 1797452023` → `Nothing to do` → `Verifying installation...` → 4 分钟后查出 `BVerifyInstalledFiles: siteserverui/js/chunk~ff7d7748af.js is -1 bytes, expected 516175`，触发重新下载 manifest（命中本地包）→ 00:01:53 `Extracting package...` → 00:09:09 `Installing update...` → 00:12:43 `Cleaning up...` → 00:12:44 `Update complete, launching Steamcmd...` / `Shutdown` → 再次 `exit_group code=42`；
+   - 修复后该文件存在：`chunk~ff7d7748af.js` inode 6071、100755、516,175B；`siteserverui/js` 活跃条目 132 个、无重名活跃条目（早期快照的 193/603 计数是安装中或 inode=0 墓碑项）。
+3. **再次重启验证通过并进入 Steam Console Client**（`new65_steamapi_hang.log` / `run65_reboot3_steamapi.out`；rootfs 快照 `.m5work/part67_steamapi.img`）：
+   - 00:14:35 新 steamcmd 启动，00:14:36–37 manifest 请求完成、Download skipped、`Nothing to do`；00:14:37 `Verifying installation...` → 00:19:21 `Verification complete`（全量 executable checksums 约 4 分 44 秒）；
+   - 随后串口出现：
+     - `Steam Console Client (c) Valve Corporation - version 1797452023`
+     - `-- type 'quit' to exit --`
+     - `Loading Steam API...`
+   - 期间 i386 `clone3(0x1B3)` 未实现打印 6 次并返回 `-ENOSYS`，glibc 回退 `clone` 成功（`[CLONE] thread registered, pt_ref=0x5`，新 uthread tid=1004）；之后只余 `[KSVC] beat alive`。
+   - **当前停滞点**：`Loading Steam API...` 之后 >6.5 分钟无新输出；`net65.pcap` 停在 13,917B（最后仍是 manifest/update 连接，Steam API 尚未发 DNS/TCP）；QEMU 进程 CPU 约 110–117%，`/proc/<qemu>/io` rchar 停在 ~907.5MB（+7KB），无盘 I/O。说明停在新线程创建后的本地等待/空转（futex/epoll/线程调度候选），尚未进入登录或 CS 1.6 下载。
+
+### 4. 本轮新增待办 / 下一轮入口
+
+1. **定位 `Loading Steam API...` 停滞**：新 thread 1004 由 clone3→clone 回退创建后主线程不再调用 clock_gettime64/无网络；下一轮在测试内核里加按 uthread 的周期性状态/最后 syscall dump（或对 futex/epoll/clone 路径加条件日志），不要仅凭 QEMU CPU 猜测。重点核对 clone 回退子线程入口现场、futex wait/wake、epoll_wait 兄弟线程虚假唤醒循环、pthread_join 路径。
+2. **测试 harness**：若要多次跨 exit 42 重启，建议在测试 rootfs 的 `/xrun_steam.sh` 里按 `steamcmd.sh` 语义循环 `rc==42`（注意此前观察过 dash 在子进程退出后被 watchdog 卡死，需同时确认父进程 wait/调度）；或继续手工重启 + 保存 rootfs 快照。
+3. **后续阶段仍未开始**：`+login` 账号凭证方案、`app_update 10` 拉 CS 1.6、xash3d 运行 CS 1.6；以及 `ext2_64_rename_inner` 目标存在应覆盖（当前返回 -2）等 POSIX 语义补齐。
+4. 性能观察：全量 checksum 验证 ~4m44s、重新解包安装 ~7m15s、清理 ~1m30s，后续可优化 ext2 目录墓碑/重复项与元数据刷盘开销（不阻塞当前取证）。
+
+### 5. 本轮证据文件（host 工作目录 `.m5work/`，不在仓库内）
+
+- `.m5work/part65.img`：旧版完成安装后的 1GiB rootfs 快照（23:56）。
+- `.m5work/part66.img`：新二进制完成修复安装后的 rootfs 快照（00:13，含 `chunk~ff7d7748af.js`）。
+- `.m5work/part67_steamapi.img`：校验通过并启动到 `Loading Steam API...` 的最终 rootfs 快照（00:26）；后续续跑建议以此镜像为基线。
+- 日志：`new65_update_complete.log/.out`、`new65_reboot2_repair.log/.out`、`new65_steamapi_hang.log`、`run65_reboot3_steamapi.out`；`img65_after_extract.img`、`root_bak.img`、`bins.vz` 为可重建干净 pre-update 镜像的基线材料。
