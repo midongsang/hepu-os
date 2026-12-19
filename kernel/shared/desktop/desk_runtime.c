@@ -15,6 +15,11 @@
 
 #include "desk_api.h"
 
+#ifndef HEPU_DESK_DEFAULT
+#define HEPU_DESK_DEFAULT "hpdesk"
+#endif
+
+
 extern int desk_surface_get(desk_surface_t *s, uint32_t scale_pct);
 extern int desk_register_hpdesk(void);
 extern desk_backend_t *desk_hpdesk_backend(void);
@@ -92,7 +97,7 @@ int desk_start(uint32_t scale_pct)
         {
             extern const char *bootopts_desk(void);
             const char *want = bootopts_desk();
-            if (!want || !want[0]) want = "hpdesk";
+            if (!want || !want[0]) want = HEPU_DESK_DEFAULT;
             if (desk_select(want) != 0) {
                 /* 名字写错/后端缺失时回退完整桌面，保证仍能到桌面。 */
                 if (desk_select("hpdesk") != 0) desk_select("udesk");

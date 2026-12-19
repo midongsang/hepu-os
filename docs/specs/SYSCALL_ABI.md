@@ -17,12 +17,12 @@ source_of_truth: kernel/include/syscall.h + kernel/arch/x86_64/syscall64_full.c
 
 ## 已注册（运行时可达）
 
-共 120 项已注册：
-- ✅ 语义实现 83 项
-- ⚠️ 已接线（外部实现，本文件无法验证） 34 项
+共 122 项已注册：
+- ✅ 语义实现 85 项
+- ⚠️ 已接线（外部实现，本文件无法验证） 35 项
 - ❌ 纯桩（stub） 0 项（其中假成功 0 项）
 - ⛔ 明确 ENOSYS 2 项
-- ❌ 未找到处理器 1 项
+- ❌ 未找到处理器 0 项
 
 | 号 | 名称 | 处理器 / 实现链 | 实现状态 | 号来源 | 宏 |
 |----|------|----------------|----------|--------|-----|
@@ -86,7 +86,7 @@ source_of_truth: kernel/include/syscall.h + kernel/arch/x86_64/syscall64_full.c
 | 73 | SETGID | `wrap_setgid` → `sys_setgid` → `user_process_cred_setgid` | ⚠️ 已接线（外部实现，未验证） | 原生 SYS_SETGID | `SYSCALL_SETGID` |
 | 74 | GETRUSAGE | `wrap_getrusage` → `sys_getrusage` | ✅ 语义实现 | 原生 SYS_GETRUSAGE | `SYSCALL_GETRUSAGE` |
 | 75 | RT_SIGRETURN | `wrap_rt_sigreturn` → `sys_rt_sigreturn` | ✅ 语义实现 | 原生 SYS_RT_SIGRETURN | `SYSCALL_RT_SIGRETURN` |
-| 76 | CREAT | `wrap_creat` | ❌ 未找到处理器 | 原生 SYS_CREAT | `SYSCALL_CREAT` |
+| 76 | CREAT | `wrap_creat` → `sys_creat` → `fs_do_open` | ⚠️ 已接线（外部实现，未验证） | 原生 SYS_CREAT | `SYSCALL_CREAT` |
 | 77 | LINK | `wrap_link` → `sys_link` | ✅ 语义实现 | 原生 SYS_LINK | `SYSCALL_LINK` |
 | 100 | SECCOMP | `wrap_seccomp` → `sys_seccomp` | ✅ 语义实现 | 原生 SYS_LNX64_SECCOMP | `SYSCALL_SECCOMP` |
 | 101 | DUP3 | `wrap_dup3` → `sys_dup3` | ✅ 语义实现 | 原生 SYS_LNX64_DUP3 | `SYSCALL_DUP3` |
@@ -146,6 +146,8 @@ source_of_truth: kernel/include/syscall.h + kernel/arch/x86_64/syscall64_full.c
 | 242 | SYSLOG_TLS_SEND | `wrap_syslog_tls_send` | ✅ 语义实现 | 原生 SYS_SYSLOG_TLS_SEND | `SYSCALL_SYSLOG_TLS_SEND` |
 | 243 | IPC_QUEUE_CREATE | `wrap_ipc_queue_create` → `sys_ipc_queue_create` | ✅ 语义实现 | 原生 SYS_IPC_QUEUE_CREATE | `SYSCALL_IPC_QUEUE_CREATE` |
 | 253 | ACCEPT4 | `wrap_accept4` → `sys_accept4` | ✅ 语义实现 | 原生 SYS_ACCEPT4 | `SYSCALL_ACCEPT4` |
+| 254 | SHM_CREATE | `wrap_shm_create` | ✅ 语义实现 | 原生 SYS_SHM_CREATE | `SYSCALL_SHM_CREATE` |
+| 255 | SHM_ATTACH | `wrap_shm_attach` | ✅ 语义实现 | 原生 SYS_SHM_ATTACH | `SYSCALL_SHM_ATTACH` |
 
 ## 明确 ENOSYS
 
@@ -153,47 +155,48 @@ source_of_truth: kernel/include/syscall.h + kernel/arch/x86_64/syscall64_full.c
 
 | 号 | 名称 | 处理器 | 行 |
 |----|------|--------|----|
-| 109 | SET_ROBUST | `wrap_set_robust` | 4699 |
-| 110 | RSEQ | `wrap_rseq` | 4702 |
+| 109 | SET_ROBUST | `wrap_set_robust` | 4721 |
+| 110 | RSEQ | `wrap_rseq` | 4724 |
 
 ## 外部实现接线（本文件无法验证语义）
 
 | 号 | 名称 | 处理器 / 外部符号 | 行 |
 |----|------|-------------------|----|
-| 8 | OPEN | wrap_open → fs_do_open | 4348 |
-| 24 | STAT | wrap_stat → sys_stat | 4430 |
-| 25 | FSTAT | wrap_fstat → sys_fstat | 4892 |
-| 27 | UNLINK | wrap_unlink → sys_unlink | 4410 |
-| 29 | MKDIR | wrap_mkdir → sys_mkdir | 4414 |
-| 30 | RMDIR | wrap_rmdir → sys_rmdir | 4418 |
-| 37 | MMAP | wrap_mmap → sys_mmap | 4434 |
-| 38 | MUNMAP | wrap_munmap → sys_munmap | 4437 |
-| 39 | MPROTECT | wrap_mprotect → sys_mprotect | 4441 |
-| 47 | SOCKET | wrap_socket → sys_socket → socket64_socket | 4560 |
-| 48 | BIND | wrap_bind → sys_bind → socket64_bind | 4611 |
-| 49 | LISTEN | wrap_listen → sys_listen → socket64_listen | 4614 |
-| 51 | CONNECT | wrap_connect → sys_connect → socket64_connect | 4563 |
-| 59 | GETUID | wrap_getuid → sys_getuid → user_process_cred_get_uid | 4545 |
-| 60 | GETEUID | wrap_geteuid → sys_geteuid → user_process_cred_get_euid | 4551 |
-| 61 | GETGID | wrap_getgid → sys_getgid → user_process_cred_get_gid | 4548 |
-| 62 | GETEGID | wrap_getegid → sys_getegid → user_process_cred_get_egid | 4554 |
-| 72 | SETUID | wrap_setuid → sys_setuid → user_process_cred_setuid | 4653 |
-| 73 | SETGID | wrap_setgid → sys_setgid → user_process_cred_setgid | 4656 |
-| 102 | SELECT | wrap_select → sys_select → select64_impl | 4666 |
-| 113 | PSELECT6 | wrap_pselect6 → sys_pselect6 → pselect64_impl | 4711 |
-| 114 | EPOLL_CREATE | wrap_epoll_create → sys_epoll_create → epoll64_create | 4715 |
-| 115 | EPOLL_CTL | wrap_epoll_ctl → sys_epoll_ctl → epoll64_ctl | 4718 |
-| 116 | EPOLL_WAIT | wrap_epoll_wait → sys_epoll_wait → epoll64_wait | 4721 |
-| 117 | EVENTFD2 | wrap_eventfd2 → sys_eventfd2 → eventfd64_create | 4724 |
-| 133 | SETSOCKOPT | wrap_setsockopt → sys_setsockopt → socket64_setsockopt | 4581 |
-| 134 | GETSOCKOPT | wrap_getsockopt → sys_getsockopt → socket64_getsockopt | 4585 |
-| 135 | SOCKETPAIR | wrap_socketpair → sys_socketpair → socket64_socketpair | 4623 |
-| 140 | GETSOCKNAME | wrap_getsockname → sys_getsockname → socket64_getsockname | 4617 |
-| 141 | GETPEERNAME | wrap_getpeername → sys_getpeername → socket64_getpeername | 4620 |
-| 143 | SENDTO | wrap_sendto → sys_sendto → socket64_sendto | 4566 |
-| 144 | RECVFROM | wrap_recvfrom → sys_recvfrom → socket64_recvfrom | 4569 |
-| 145 | SHUTDOWN | wrap_shutdown → sys_shutdown → socket64_shutdown | 4578 |
-| 209 | UMASK | wrap_umask → sys_umask → user_process_cred_setumask | 4519 |
+| 8 | OPEN | wrap_open → fs_do_open | 4369 |
+| 24 | STAT | wrap_stat → sys_stat | 4451 |
+| 25 | FSTAT | wrap_fstat → sys_fstat | 4914 |
+| 27 | UNLINK | wrap_unlink → sys_unlink | 4431 |
+| 29 | MKDIR | wrap_mkdir → sys_mkdir | 4435 |
+| 30 | RMDIR | wrap_rmdir → sys_rmdir | 4439 |
+| 37 | MMAP | wrap_mmap → sys_mmap | 4455 |
+| 38 | MUNMAP | wrap_munmap → sys_munmap | 4458 |
+| 39 | MPROTECT | wrap_mprotect → sys_mprotect | 4462 |
+| 47 | SOCKET | wrap_socket → sys_socket → socket64_socket | 4581 |
+| 48 | BIND | wrap_bind → sys_bind → socket64_bind | 4632 |
+| 49 | LISTEN | wrap_listen → sys_listen → socket64_listen | 4635 |
+| 51 | CONNECT | wrap_connect → sys_connect → socket64_connect | 4584 |
+| 59 | GETUID | wrap_getuid → sys_getuid → user_process_cred_get_uid | 4566 |
+| 60 | GETEUID | wrap_geteuid → sys_geteuid → user_process_cred_get_euid | 4572 |
+| 61 | GETGID | wrap_getgid → sys_getgid → user_process_cred_get_gid | 4569 |
+| 62 | GETEGID | wrap_getegid → sys_getegid → user_process_cred_get_egid | 4575 |
+| 72 | SETUID | wrap_setuid → sys_setuid → user_process_cred_setuid | 4675 |
+| 73 | SETGID | wrap_setgid → sys_setgid → user_process_cred_setgid | 4678 |
+| 76 | CREAT | wrap_creat → sys_creat → fs_do_open | 4654 |
+| 102 | SELECT | wrap_select → sys_select → select64_impl | 4688 |
+| 113 | PSELECT6 | wrap_pselect6 → sys_pselect6 → pselect64_impl | 4733 |
+| 114 | EPOLL_CREATE | wrap_epoll_create → sys_epoll_create → epoll64_create | 4737 |
+| 115 | EPOLL_CTL | wrap_epoll_ctl → sys_epoll_ctl → epoll64_ctl | 4740 |
+| 116 | EPOLL_WAIT | wrap_epoll_wait → sys_epoll_wait → epoll64_wait | 4743 |
+| 117 | EVENTFD2 | wrap_eventfd2 → sys_eventfd2 → eventfd64_create | 4746 |
+| 133 | SETSOCKOPT | wrap_setsockopt → sys_setsockopt → socket64_setsockopt | 4602 |
+| 134 | GETSOCKOPT | wrap_getsockopt → sys_getsockopt → socket64_getsockopt | 4606 |
+| 135 | SOCKETPAIR | wrap_socketpair → sys_socketpair → socket64_socketpair | 4644 |
+| 140 | GETSOCKNAME | wrap_getsockname → sys_getsockname → socket64_getsockname | 4638 |
+| 141 | GETPEERNAME | wrap_getpeername → sys_getpeername → socket64_getpeername | 4641 |
+| 143 | SENDTO | wrap_sendto → sys_sendto → socket64_sendto | 4587 |
+| 144 | RECVFROM | wrap_recvfrom → sys_recvfrom → socket64_recvfrom | 4590 |
+| 145 | SHUTDOWN | wrap_shutdown → sys_shutdown → socket64_shutdown | 4599 |
+| 209 | UMASK | wrap_umask → sys_umask → user_process_cred_setumask | 4540 |
 
 ## 生成器自检
 

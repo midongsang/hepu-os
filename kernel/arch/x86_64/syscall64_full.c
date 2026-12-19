@@ -27,6 +27,7 @@
 #include "user_cred.h"
 #include "socket64.h"   /* SYS-01: socket 组接内核 loopback 实现 */
 #include "ipc64.h"      /* M67: 64 位用户态邮箱队列 */
+#include "shm64.h"      /* K0: 64 位共享内存段 */
 
 int g_running_linux_elf = 0;  /* V0.20.70: 当前是否在运行Linux ABI ELF */
 
@@ -105,6 +106,8 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
 #define SYSCALL_IPC_SEND SYS_IPC_SEND
 #define SYSCALL_IPC_RECV SYS_IPC_RECV
 #define SYSCALL_IPC_QUEUE_CREATE SYS_IPC_QUEUE_CREATE
+#define SYSCALL_SHM_CREATE SYS_SHM_CREATE
+#define SYSCALL_SHM_ATTACH SYS_SHM_ATTACH
 #define SYSCALL_GETPPID SYS_GETPPID
 #define SYSCALL_UNLINK  SYS_UNLINK
 #define SYSCALL_MKDIR   SYS_MKDIR
@@ -3517,6 +3520,24 @@ static int64_t wrap_ipc_recv(int64_t a1, int64_t a2, int64_t a3,
     return sys_ipc_recv((uint64_t)a1);
 }
 
+/* K0: 64 位共享内存段 syscall。create 只分配物理页并返回段 id；
+ * attach 把段映射到当前进程地址空间，返回用户 VA（失败 -1）。 */
+static int64_t wrap_shm_create(int64_t a1, int64_t a2, int64_t a3,
+                               int64_t a4, int64_t a5, int64_t a6)
+{
+    (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
+    extern int user_process_get_current_pid(void);
+    return (int64_t)shm64_create((uint64_t)a1, user_process_get_current_pid());
+}
+
+static int64_t wrap_shm_attach(int64_t a1, int64_t a2, int64_t a3,
+                               int64_t a4, int64_t a5, int64_t a6)
+{
+    (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
+    extern int user_process_get_current_pid(void);
+    return shm64_attach((int)a1, user_process_get_current_pid());
+}
+
 /* sys_getpid */
 static int64_t sys_getpid(void)
 {
@@ -4629,7 +4650,8 @@ static int64_t wrap_clone(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_
 
 static int64_t wrap_clone3(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a3;(void)a4;(void)a5;(void)a6; return sys_clone3((uint64_t)a1,(uint64_t)a2);
-}static int64_t wrap_creat(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+}
+static int64_t wrap_creat(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a3;(void)a4;(void)a5;(void)a6; return sys_creat((const char*)a1,(int)a2);
 }
 static int64_t wrap_link(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
@@ -5220,6 +5242,8 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_IPC_QUEUE_CREATE] = wrap_ipc_queue_create,
     [SYSCALL_IPC_SEND] = wrap_ipc_send,
     [SYSCALL_IPC_RECV] = wrap_ipc_recv,
+    [SYSCALL_SHM_CREATE] = wrap_shm_create,
+    [SYSCALL_SHM_ATTACH] = wrap_shm_attach,
     /* 新增系统调用 */
     [SYSCALL_GETPPID] = wrap_getppid,
     [SYSCALL_UNLINK]  = wrap_unlink,

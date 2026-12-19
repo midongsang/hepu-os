@@ -1257,7 +1257,28 @@ void process64_enqueue_pid(int pid)
          * 普通进程仍保留原有 cpu_id 分配，不能被这里一并改掉。 */
         if (processes[idx].parent_pid > 0) {
             extern uint32_t smp_get_current_cpu(void);
-            processes[idx].cpu_id = (int)smp_get_current_cpu();
+            int __target = (int)smp_get_current_cpu();
+            /* K0/K1: BSP 上由启动路径 hepu_exec 拉起的用户态桌面合成器运行在
+             * idle 上下文里；它 fork 出的应用若仍绑到 BSP，idle 上下文不会进入
+             * process64_schedule，子进程永远得不到调度。此类子进程改绑到在线 AP，
+             * 让 AP 调度器运行它，BSP 合成器与 AP 应用通过 IPC/SHM 协作。 */
+            {
+                extern int process64_current_is_idle(void);
+                extern uint32_t smp_get_cpu_count(void);
+                extern int smp_cpu_is_online(uint32_t cpu_id);
+                extern int process64_ap_sched_ready(void);
+                extern int desk_udesk_exec_active(void);
+                /* 只在用户态桌面（udesk64）运行期间做这次改绑；普通 shell
+                 * 里 exec/fork（如 ipc_client）的 fork 子进程必须留在父核，
+                 * 否则 AP 上的 fork 返回路径会崩。 */
+                if (desk_udesk_exec_active() && process64_current_is_idle() && process64_ap_sched_ready()) {
+                    uint32_t __cnt = smp_get_cpu_count();
+                    for (uint32_t __c = 1; __c < __cnt && __c < 16; __c++) {
+                        if (smp_cpu_is_online(__c)) { __target = (int)__c; break; }
+                    }
+                }
+            }
+            processes[idx].cpu_id = __target;
         }
         add_to_ready_queue(idx);
         /* 子进程若被分配到另一颗核，必须主动叫醒那颗核；否则 AP 可能

@@ -200,7 +200,9 @@
 #define SYS_LNX64_SENDMSG  251   /* Linux 46 sendmsg */
 #define SYS_LNX64_RECVMSG  252   /* Linux 47 recvmsg */
 #define SYS_ACCEPT4        253   /* accept4(fd, addr, len, flags)：Linux 64 位 288 号翻译目标 */
-#define SYS_MAX              254
+#define SYS_SHM_CREATE     254   /* K0: 64 位共享内存段创建，返回段 id */
+#define SYS_SHM_ATTACH     255   /* K0: 64 位共享内存段映射到当前进程，返回虚拟地址 */
+#define SYS_MAX              256
 #endif
 
 /* 不受上面 ifndef 分支影响：保证号表两端一致 */

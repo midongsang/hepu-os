@@ -314,7 +314,10 @@ static inline char *itoa(int value, char *str, int base)
     char *low;
     if (base < 2 || base > 36) { *str = '\0'; return str; }
     rc = ptr = str;
-    if (value < 0 && base == 10) { *ptr++ = '-'; }
+    if (value < 0 && base == 10) {
+        *ptr++ = '-';
+        value = -value;   /* K1: 修负数取模索引负下标（计算器/printf %d 都需要） */
+    }
     low = ptr;
     do {
         *ptr++ = "0123456789abcdefghijklmnopqrstuvwxyz"[value % base];
