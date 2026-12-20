@@ -139,6 +139,7 @@ extern void vga_put_hex(uint64_t v);
 extern int user_process_current_slot(void);
 extern uint64_t pmm64_alloc_page(void);
 extern uint64_t pmm64_alloc_pages(unsigned long count);
+void uthread_wake_expired(void);
 
 /* 帧布局（entry_64.S IRQ_ENTRY）：ds/es 是在 15 个 GPR 之后压的，
  * 所以它们在**最低地址**：
@@ -718,6 +719,101 @@ int uthread_sleep_current32(uint64_t *f, uint64_t ms, uint64_t *out_rax)
       g_syscall_ret_rflags = t->sret_rflags; }
     ut_restore32_frame(t, f, out_rax);
     return 1;
+}
+
+/* SysV 信号量阻塞（i386 int80）：调用者持有 sem_lock 时把当前线程登记为
+ * UT_BLOCKED，并把保存的返回地址回退到 int $0x80 指令、eax=117。解锁后
+ * 用 uthread_sem_switch_blocked32 切走/等待；被 semop(+1) 唤醒并再次被
+ * 调度时，会从 int $0x80 重入内核重试同一组 sembuf（相当于自动重启）。 */
+int uthread_sem_prepare_block32(uint64_t *f, uint64_t token)
+{
+    extern int copy_from_user(void *dst, const void *src, unsigned long size);
+    int c = ut_cpu();
+    int owner = user_process_current_slot();
+    if (owner < 0) return -1;
+    {
+        extern uint64_t *syscall64_ustack_slot_ptr(void);
+        int synced = ut_sync_current(c, owner, *syscall64_ustack_slot_ptr());
+        if (synced < 0) return -1;
+    }
+    if (g_ut_cur[c] < 0 || !g_ut[g_ut_cur[c]].used) return -1;
+    int cur = g_ut_cur[c];
+    if (g_ut[cur].owner != owner || !g_ut[cur].compat32) return -1;
+    uint64_t retip = f[7];
+    if (retip < 2) return -1;
+    uint8_t op[2];
+    if (copy_from_user(op, (const void *)(uintptr_t)(retip - 2), 2) != 0 ||
+        op[0] != 0xcd || op[1] != 0x80)
+        return -1;  /* 不是 int80 返回点，不能安全重入 */
+    ut_save32_frame(&g_ut[cur], f);
+    g_ut[cur].rip = retip - 2;
+    g_ut[cur].sret_rip = g_ut[cur].rip;
+    g_ut[cur].raw[14] = 117;   /* 重入 int80 时 eax=__NR_ipc */
+    g_ut[cur].state = UT_BLOCKED;
+    g_ut[cur].futex_addr = token;
+    g_ut[cur].futex_until = 0;
+    return cur;
+}
+
+/* 返回 1=已切到兄弟线程（f/out_rax 已换成新线程现场），2=原地醒来可重试，
+ * 0=无其它线程可切换（已恢复 READY，调用方按 EAGAIN 退回）。 */
+int uthread_sem_switch_blocked32(uint64_t *f, int cur, uint64_t *out_rax)
+{
+    int c = ut_cpu();
+    if (cur < 0 || cur >= MAX_UTHREADS || !g_ut[cur].used) return 0;
+    if (g_ut[cur].state == UT_READY) {
+        g_ut[cur].futex_addr = 0; g_ut[cur].futex_until = 0;
+        g_ut[cur].rip = f[7]; g_ut[cur].sret_rip = f[7]; g_ut[cur].raw[14] = 0;
+        g_ut_cur[c] = cur;
+        return 2;
+    }
+    int owner = g_ut[cur].owner;
+    int next = -1;
+    for (;;) {
+        uthread_wake_expired();
+        if (g_ut[cur].state == UT_READY) {
+            g_ut[cur].futex_addr = 0; g_ut[cur].futex_until = 0;
+            g_ut[cur].rip = f[7]; g_ut[cur].sret_rip = f[7]; g_ut[cur].raw[14] = 0;
+            g_ut_cur[c] = cur;
+            return 2;
+        }
+        next = ut_find_ready32(owner, cur);
+        if (next >= 0) break;
+        int others = 0;
+        for (int i = 0; i < MAX_UTHREADS; i++)
+            if (i != cur && g_ut[i].used && g_ut[i].owner == owner) others++;
+        if (!others) {
+            g_ut[cur].state = UT_READY;
+            g_ut[cur].futex_addr = 0; g_ut[cur].futex_until = 0;
+            g_ut[cur].rip = f[7]; g_ut[cur].sret_rip = f[7]; g_ut[cur].raw[14] = 0;
+            g_ut_cur[c] = cur;
+            return 0;
+        }
+        __asm__ volatile("sti; hlt; cli" ::: "memory");
+    }
+    g_ut_cur[c] = next;
+    uthread_t *t = &g_ut[next];
+    { extern uint64_t *syscall64_kstack_slot_ptr(void);
+      extern uint64_t *syscall64_ustack_slot_ptr(void);
+      if (t->kstack_top) *syscall64_kstack_slot_ptr() = t->kstack_top;
+      *syscall64_ustack_slot_ptr() = t->sustack;
+      extern uint64_t g_syscall_ret_rip, g_syscall_ret_rflags;
+      g_syscall_ret_rip = t->sret_rip;
+      g_syscall_ret_rflags = t->sret_rflags; }
+    ut_restore32_frame(t, f, out_rax);
+    return 1;
+}
+
+void uthread_sem_wake_waiters(uint64_t token)
+{
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (g_ut[i].used && g_ut[i].state == UT_BLOCKED &&
+            g_ut[i].futex_addr == token) {
+            g_ut[i].state = UT_READY;
+            g_ut[i].futex_addr = 0;
+            g_ut[i].futex_until = 0;
+        }
+    }
 }
 
 int uthread_futex_wake(uint64_t uaddr, int n)

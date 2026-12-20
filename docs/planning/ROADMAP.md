@@ -409,6 +409,7 @@ M2-07/M2-08 已完成，当前从“图形前置”转到“可靠性 + 32 位�
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-21 | **M5-01 xash3d de_dust 首帧**：修复 getdents64 目录分页（原 64 项截断导致 `models/` 后段模型被 Xash 判为磁盘不存在），`map de_dust` 模型/精灵加载 0 失败并抓到场景首帧；2048MB 通过，1GB 仍 OOM（mmap 逐页预分配）。证据 `docs/status/M5_01_XASH_DE_DUST_2026-12-21.md`。 |
 | 2026-12-14 | **M2-02 SDL 1.2 起步（未过）**：i386 SDL 1.2 动态库因 X11/音频依赖版本记录在本内核 ld.so 上失败；静态链 `libSDL.a` 可加载，但 `SDL_VideoInit("fbcon")` 在驱动初始化前 `rip=0` 崩溃。探针 `user/apps/linux_m1/sdlfb.c` 与打包脚本保留，下一步裁后端或补桩库。 |
 | 2026-12-14 | **R1/M2 依赖顺序细化**：按“解锁下一个真实程序”排出 10 步（改模式 → 输入 → SDL 完整后端 → 软件 GL → 真 Xorg → GLX → 音频 → 网络 → Steam 依赖 → CS 1.6），标注不可交换顺序、可并行项、改道判据（真 Xorg 两周未通必须重新确认），总预估 8–12 周。 |
 | 2026-12-14 | **M2-04a 内核输入节点打通**：`/dev/input/event0`(键盘)/`event1`(鼠标)/`mice` 三节点可用，`EVIOCGNAME`/`EVIOCGBIT(0)` 正确；探针实测 `EV_KEY code=30 (KEY_A)`、`EV_REL code=0 value=40`、`mice 包 0x28 0x28 0xE2`（X+40、Y-30），`[IN] RESULT: PASS`。修两处：鼠标纯轮询导致预桌面 shell 没事件（读设备时自泵）、raw 路径缺 `fcntl`（补 `c_fcntl` + 包装）。取证坑：headless 下 HMP `mouse_move` 无效，必须 QMP `input-send-event`；开机残留 `0x41` 会变幽灵 `KEY_F7`。证据 `docs/status/evidence-m2-04-input/`。 |

@@ -55,53 +55,58 @@ int64_t fs_do_write(int fd, const fs_fd_info_t *fi, const char *ubuf, int count)
        fd 表是共享状态, 别的路径写坏它时不该由这里来崩。 */
     if (fi->offset < 0 || fi->offset > 0x7FFFFFFF) return -1;
 
-    int n = count;
-    if (n > FS_RW_MAX_XFER) n = FS_RW_MAX_XFER;
-
-    /* P3-6: 先走 VFS 抽象层（路径 -> lookup -> ops->write）。未命中挂载后端时
-     * 回退下面的 ext2 直调；已走/未走清单见 docs/design/VFS64.md。 */
+    /* M5 修复：Linux 的 write(2) 对普通文件应返回整个 count（除非出错/磁盘满）。
+     * 原先单次截到 64KB 会让大块 write 变成短写；这里按 64KB 分块搬完。 */
     struct vfs_node vnode;
-    if (vfs64_lookup(fi->path, &vnode) == 0) {
-        uint64_t done = 0;
-        long vr = vfs64_write_path(fi->path, (uint64_t)fi->offset,
-                                     ubuf, (uint64_t)n, &done);
-        if (vr >= 0) {
-            (void)fs_fd_set_offset(fd, fi->offset + (int64_t)done);
-            return (int64_t)done;
+    int use_vfs = (vfs64_lookup(fi->path, &vnode) == 0);
+    int64_t total = 0;
+    while (total < count) {
+        int n = count - (int)total;
+        if (n > FS_RW_MAX_XFER) n = FS_RW_MAX_XFER;
+        int64_t off = fi->offset + total;
+        if (off < 0 || off > 0x7FFFFFFF) break;
+
+        int64_t done = 0;
+        if (use_vfs) {
+            /* P3-6: 先走 VFS 抽象层（路径 -> lookup -> ops->write）。 */
+            uint64_t d = 0;
+            long vr = vfs64_write_path(fi->path, (uint64_t)off,
+                                       ubuf + total, (uint64_t)n, &d);
+            if (vr < 0) {
+                { static int dbg; if (dbg++ < 32)
+                    vga_printf("[FSW-FAIL] vfs path=%s off=%u n=%u\n", fi->path, (unsigned)off, (unsigned)n); }
+                if (total > 0) break;
+                return -1;
+            }
+            done = (int64_t)d;
+        } else {
+            uint8_t *kbuf = (uint8_t *)kmalloc((uint32_t)n);
+            if (!kbuf) { if (total > 0) break; return -1; }
+            if (copy_from_user(kbuf, ubuf + total, (size_t)n) != 0) {
+                kfree(kbuf);
+                if (total > 0) break;
+                return -1;
+            }
+            /* P3-12: 按 fd 当前 offset 定位写，保留首/尾块已有内容。 */
+            int wr = ext2_64_write_file_offset(fi->path, kbuf, (uint32_t)n,
+                                                (uint32_t)off);
+            kfree(kbuf);
+            if (wr < 0) {
+                { static int dbg2; if (dbg2++ < 32)
+                    vga_printf("[FSW-FAIL] ext2 path=%s off=%u n=%u wr=%d\n", fi->path, (unsigned)off, (unsigned)n, wr); }
+                if (total > 0) break;
+                return -1;
+            }
+            done = wr;
         }
-        { static int dbg; if (dbg++ < 32)
-            vga_printf("[FSW-FAIL] vfs path=%s off=%u n=%u\n", fi->path, (unsigned)fi->offset, (unsigned)n); }
-        return -1;
+        if (done <= 0) break;
+        total += done;
+        if (done < n) break;
     }
 
-    uint8_t *kbuf = (uint8_t *)kmalloc((uint32_t)n);
-    if (!kbuf) return -1;
-    if (copy_from_user(kbuf, ubuf, (size_t)n) != 0) {
-        kfree(kbuf);
-        return -1;
-    }
-
-    /* P3-12: 按 fd 当前 offset 定位写。旧实现调整文件覆写入口
-     * ext2_64_write_file, offset 被完全丢弃 —— VFS 把 offset 前进了 n,
-     * 数据却落回块 0, 大文件分段写再读回必然对不上。这里改走
-     * ext2_64_write_file_offset: 首/尾块读改写保留既有内容, 中间块整块覆写。
-     * 整文件覆写入口仍留给按路径直写的内核调用方(配置/注册表等)。 */
-    int wr = ext2_64_write_file_offset(fi->path, kbuf, (uint32_t)n,
-                                        (uint32_t)fi->offset);
-    kfree(kbuf);
-
-    if (wr < 0) {
-        static int dbg2; if (dbg2++ < 32)
-            vga_printf("[FSW-FAIL] ext2 path=%s off=%u n=%u wr=%d\n", fi->path, (unsigned)fi->offset, (unsigned)n, wr);
-        return -1;
-    }
-
-    /* 读位置回写。写完之后 offset 前进 n, 与旧实现一致。
-     * 失败(比如并发 close 掉了这个 fd)不算错误 —— 数据已经写进文件了,
-     * 返回 -1 会让调用方以为没写成功而重试, 反而写出两份。 */
-    (void)fs_fd_set_offset(fd, fi->offset + (int64_t)n);
-
-    return wr;
+    /* 读位置回写。写完之后 offset 前进实际写入字节数。 */
+    if (total > 0) (void)fs_fd_set_offset(fd, fi->offset + total);
+    return total;
 }
 
 int64_t fs_do_ftruncate(int fd, uint64_t len)
@@ -128,35 +133,42 @@ int64_t fs_do_pread(int fd, const fs_fd_info_t *fi, char *ubuf, int count,
     if (offset < 0) return -1;
     if (offset > 0x7FFFFFFF) return -1;
 
-    int n = count;
-    if (n > FS_RW_MAX_XFER) n = FS_RW_MAX_XFER;
-
-    /* P3-6: pread 同样先走 VFS；不回写 fd 游标（与本函数原有语义一致）。 */
+    /* M5 修复：按 Linux 语义读满 count（直到 EOF）。分块 64KB 控制 kmalloc。 */
     struct vfs_node vnode;
-    if (vfs64_lookup(fi->path, &vnode) == 0) {
-        uint64_t done = 0;
-        long vr = vfs64_read_path(fi->path, (uint64_t)offset,
-                                   ubuf, (uint64_t)n, &done);
-        return vr >= 0 ? (int64_t)done : 0;
+    int use_vfs = (vfs64_lookup(fi->path, &vnode) == 0);
+    int64_t total = 0;
+    while (total < count) {
+        int n = count - (int)total;
+        if (n > FS_RW_MAX_XFER) n = FS_RW_MAX_XFER;
+        int64_t off = offset + total;
+        if (off < 0 || off > 0x7FFFFFFF) break;
+
+        int64_t got = 0;
+        if (use_vfs) {
+            uint64_t d = 0;
+            long vr = vfs64_read_path(fi->path, (uint64_t)off,
+                                       ubuf + total, (uint64_t)n, &d);
+            if (vr < 0) { if (total > 0) break; return 0; }
+            got = (int64_t)d;
+        } else {
+            uint8_t *kbuf = (uint8_t *)kmalloc((uint32_t)n);
+            if (!kbuf) { if (total > 0) break; return -1; }
+            int len = ext2_64_read_file_offset(fi->path, kbuf, (uint32_t)n,
+                                               (uint32_t)off);
+            if (len <= 0) { kfree(kbuf); break; }
+            if (copy_to_user(ubuf + total, kbuf, (size_t)len) != 0) {
+                kfree(kbuf);
+                if (total > 0) break;
+                return -1;
+            }
+            kfree(kbuf);
+            got = len;
+        }
+        if (got <= 0) break;
+        total += got;
+        if (got < n) break;   /* 到 EOF */
     }
-
-    uint8_t *kbuf = (uint8_t *)kmalloc((uint32_t)n);
-    if (!kbuf) return -1;
-
-    int len = ext2_64_read_file_offset(fi->path, kbuf, (uint32_t)n,
-                                       (uint32_t)offset);
-    if (len <= 0) {
-        kfree(kbuf);
-        return 0;      /* EOF / 读失败都是 0 字节, 与旧实现一致 */
-    }
-
-    if (copy_to_user(ubuf, kbuf, (size_t)len) != 0) {
-        kfree(kbuf);
-        return -1;
-    }
-    kfree(kbuf);
-
-    return len;   /* 关键差别: 这里**没有** fs_fd_set_offset */
+    return total;   /* 关键差别: 这里**没有** fs_fd_set_offset */
 }
 
 int64_t fs_do_read(int fd, const fs_fd_info_t *fi, char *ubuf, int count)
@@ -169,45 +181,48 @@ int64_t fs_do_read(int fd, const fs_fd_info_t *fi, char *ubuf, int count)
     /* 负 offset 会让 ext2 侧算出越界块号。防御性检查: 这个值按理进不来
      * (fs_fd_set_offset 和 sys_lseek 都拦了), 但 fd 表是共享状态, 别的路径
      * 写坏它时不该由这里来崩。 */
-    if (fi->offset < 0) return -1;
+    if (fi->offset < 0 || fi->offset > 0x7FFFFFFF) return -1;
 
-    int n = count;
-    if (n > FS_RW_MAX_XFER) n = FS_RW_MAX_XFER;
-
-    /* P3-6: 先走 VFS 抽象层（路径 -> lookup -> ops->read）。未命中挂载后端时
-     * 回退下面的 ext2 直调；已走/未走清单见 docs/design/VFS64.md。 */
+    /* M5 修复：Linux 的 read(2) 对普通文件会一直读到 count 或 EOF；xash 的
+     * FS_LoadZIPFile 等调用正是按这个语义单次 read 整个资源。旧实现一次只回
+     * 最多 64KB（syscall 入口还先截成 4KB），导致 ZIP/WAD/字体全部短读报
+     * "size doesn't match"。这里分块搬完，单块仍不超过 64KB 以控 kmalloc。 */
     struct vfs_node vnode;
-    if (vfs64_lookup(fi->path, &vnode) == 0) {
-        uint64_t done = 0;
-        long vr = vfs64_read_path(fi->path, (uint64_t)fi->offset,
-                                   ubuf, (uint64_t)n, &done);
-        if (vr >= 0) {
-            (void)fs_fd_set_offset(fd, fi->offset + (int64_t)done);
-            return (int64_t)done;
+    int use_vfs = (vfs64_lookup(fi->path, &vnode) == 0);
+    int64_t total = 0;
+    while (total < count) {
+        int n = count - (int)total;
+        if (n > FS_RW_MAX_XFER) n = FS_RW_MAX_XFER;
+        int64_t off = fi->offset + total;
+        if (off < 0 || off > 0x7FFFFFFF) break;
+
+        int64_t got = 0;
+        if (use_vfs) {
+            uint64_t d = 0;
+            long vr = vfs64_read_path(fi->path, (uint64_t)off,
+                                       ubuf + total, (uint64_t)n, &d);
+            if (vr < 0) { if (total > 0) break; return 0; }
+            got = (int64_t)d;
+        } else {
+            uint8_t *kbuf = (uint8_t *)kmalloc((uint32_t)n);
+            if (!kbuf) { if (total > 0) break; return -1; }
+            /* 按文件内偏移读 —— 旧实现只读前 4KB, 导致大文件后半段读不到。 */
+            int len = ext2_64_read_file_offset(fi->path, kbuf, (uint32_t)n,
+                                               (uint32_t)off);
+            if (len <= 0) { kfree(kbuf); break; }
+            if (copy_to_user(ubuf + total, kbuf, (size_t)len) != 0) {
+                kfree(kbuf);
+                if (total > 0) break;
+                return -1;
+            }
+            kfree(kbuf);
+            got = len;
         }
-        /* 后端 IO 失败：与旧实现同口径，按 0 字节返回（EOF/失败不分）。 */
-        return 0;
+        if (got <= 0) break;
+        total += got;
+        if (got < n) break;   /* 到 EOF */
     }
 
-    uint8_t *kbuf = (uint8_t *)kmalloc((uint32_t)n);
-    if (!kbuf) return -1;
-
-    /* 按文件内偏移读 —— 旧实现只读前 4KB, 导致大文件的后半段永远读不到。 */
-    int len = ext2_64_read_file_offset(fi->path, kbuf, (uint32_t)n,
-                                       (uint32_t)fi->offset);
-    if (len <= 0) {
-        kfree(kbuf);
-        return 0;      /* EOF 或读失败都是 0 字节: 与旧实现一致 */
-    }
-
-    if (copy_to_user(ubuf, kbuf, (size_t)len) != 0) {
-        kfree(kbuf);
-        return -1;
-    }
-    kfree(kbuf);
-
-    /* 读位置前进。失败同上不计为错误。 */
-    (void)fs_fd_set_offset(fd, fi->offset + (int64_t)len);
-
-    return len;
+    if (total > 0) (void)fs_fd_set_offset(fd, fi->offset + total);
+    return total;
 }

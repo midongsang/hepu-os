@@ -41,24 +41,23 @@ int fs_do_getdents_kernel(int fd, uint8_t *kbuf, int count)
         FS_GETDENTS_MAX_ENTRIES * sizeof(struct vfs_dirent));
     if (!de) return FS_ENOMEM;
 
-    n = vfs64_iterate(path, de, FS_GETDENTS_MAX_ENTRIES);
-    if (n < 0) {
-        kfree(de);
-        return FS_EIO;
-    }
-
     /* getdents 必须是「流」：glibc 的 readdir 循环靠返回 0 收尾。旧实现
-     * 每次都从第 0 条重新枚举，Xorg 扫目录直接死循环（串口里刷了几万条
-     * nr=220）。这里把 fd 游标当「已消费条目下标」，跳过后从断点继续，
-     * 全部发完返回 0。 */
+     * 每次都从第 0 条重新枚举，且一次只枚举 64 条，导致 /root/hlds2/cstrike/models
+     * 这类 400+ 条目的目录只暴露前 64 个文件（CS 模型加载报 from disk）。
+     * 这里把 fd 游标当「已消费条目下标」，后端按 skip 跳过已发条目。 */
     fs_fd_info_t fi;
     int start = 0;
     if (fs_fd_snapshot(fd, &fi) == 0 && fi.offset > 0 && fi.offset < 0x7FFFFFFF)
         start = (int)fi.offset;
-    if (start >= n) { kfree(de); return 0; }
+    n = vfs64_iterate_from(path, de, FS_GETDENTS_MAX_ENTRIES, start);
+    if (n < 0) {
+        kfree(de);
+        return FS_EIO;
+    }
+    if (n == 0) { kfree(de); return 0; }
 
     int emitted = 0;
-    for (int i = start; i < n; i++) {
+    for (int i = 0; i < n; i++) {
         int name_len = 0;
         int reclen;
         uint64_t d_ino;

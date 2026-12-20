@@ -391,7 +391,7 @@ static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int 
          * 32 位程序）跑在 idle 上下文，idle 不在 ready queue，yield 后
          * CPU0 会被内核线程永久占走，再也回不到本 syscall。 */
         { extern int uthread_has_siblings(void);
-          if (uthread_has_siblings()) return 0; }
+          if (uthread_has_siblings()) { net_wait_sched(); return 0; } }
         /* 单线程等待：让出/等一拍；net_wait_sched 已区分 idle 上下文。 */
         net_wait_sched();
     }

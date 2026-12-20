@@ -36,6 +36,9 @@ extern int      ext2_64_write_file_offset(const char *path, const uint8_t *buf,
 extern int      ext2_64_list_dir_entries_ex(const char *path, char names[][256],
                                              uint8_t *types, uint32_t *sizes,
                                              int max_entries);
+extern int      ext2_64_list_dir_entries_range(const char *path, char names[][256],
+                                               uint8_t *types, uint32_t *sizes,
+                                               int max_entries, int skip);
 extern int      ext2_64_delete_file(const char *path);
 extern int      ext2_64_create_dir(const char *path);
 extern int      ext2_64_delete_dir(const char *path);
@@ -146,19 +149,19 @@ static int ext2_create(const char *path, uint32_t flags)
 
 /* S5：枚举目录项。names/types 走 kmalloc（64×256=16KB，不能压栈）。
  * d_ino 通过对子路径再 lookup 取得；list_ex 本身不回传 inode。 */
-static int ext2_iterate(const char *path, struct vfs_dirent *out, int max)
+static int ext2_iterate_from(const char *path, struct vfs_dirent *out, int max, int skip)
 {
     if (!ext2_64_is_mounted()) return -1;
     if (max > EXT2_ITER_MAX) max = EXT2_ITER_MAX;
+    if (max <= 0 || skip < 0) return -1;
 
     char (*names)[256] = (char (*)[256])kmalloc(EXT2_ITER_MAX * 256);
     uint8_t  *types  = (uint8_t  *)kmalloc(EXT2_ITER_MAX);
     uint32_t *sizes  = (uint32_t *)kmalloc(EXT2_ITER_MAX * 4);
     if (!names || !types || !sizes) { kfree(names); kfree(types); kfree(sizes); return -1; }
 
-    int n = ext2_64_list_dir_entries_ex(path, names, types, sizes, EXT2_ITER_MAX);
+    int n = ext2_64_list_dir_entries_range(path, names, types, sizes, max, skip);
     if (n < 0) { kfree(names); kfree(types); kfree(sizes); return -1; }
-    if (n > max) n = max;
 
     uint64_t off = 0;
     for (int i = 0; i < n; i++) {
@@ -190,6 +193,11 @@ static int ext2_iterate(const char *path, struct vfs_dirent *out, int max)
 
     kfree(names); kfree(types); kfree(sizes);
     return n;
+}
+
+static int ext2_iterate(const char *path, struct vfs_dirent *out, int max)
+{
+    return ext2_iterate_from(path, out, max, 0);
 }
 
 /* S6：目录变更三件套。返回 ext2 原始错误码透传：0 成功；-1 未命中/非目录等；
@@ -225,6 +233,7 @@ struct vfs_backend vfs64_be_ext2 = {
     .lookup   = ext2_lookup,
     .create   = ext2_create,
     .iterate  = ext2_iterate,
+    .iterate_from = ext2_iterate_from,
     .unlink   = ext2_unlink,
     .mkdir    = ext2_mkdir,
     .rmdir    = ext2_rmdir,
