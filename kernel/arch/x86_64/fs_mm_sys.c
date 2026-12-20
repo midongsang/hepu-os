@@ -24,6 +24,7 @@
 #include "fs_sys.h"
 #include "display_backend.h"
 #include "include/vmm64_swap.h"
+#include "spinlock.h"
 
 /* P0-A: 用户虚拟地址窗口与分区契约。
  * 与 user_process.c（UWIN_START/UWIN_END）、sys_brk、vDSO 映射保持一致。
@@ -46,6 +47,13 @@
  * 放不下时落到高区，两个 arena 各自单调向前。 */
 #define USER_MMAP_HI_BASE  0x70000000ULL
 #define USER_MMAP_HI_LIMIT 0x7FFF0000ULL
+/* M5-00: ENV_LINUX32 第三 arena。原生程序区 [0x40000000,0x50000000) 只被
+ * Hepu 原生 ELF 按链接地址映射，32 位 Linux 进程（steamcmd 等）的 PIE 在
+ * 兼容区 [0x50000000,0x60000000)、库在 [0x60000000,...)，这 256MB 完全闲置。
+ * Steam 下载时线程/malloc arena 把 56MB 低区 + 256MB 高区推尽（run85 在
+ * 41.6% OOM），把该空闲区并入 compat 的匿名 arena，总可用 VA 312→568MB。 */
+#define USER_MMAP_NAT_BASE 0x40000000ULL
+#define USER_MMAP_NAT_LIMIT 0x50000000ULL
 #define USER_BRK_LO     0x68000000ULL   /* brk 堆 [0x68000000,0x6F000000) */
 #define USER_BRK_HI     0x6F000000ULL
 #define USER_STACK_LO   0x6FF00000ULL   /* 1MB 栈 [0x6FF00000,0x70000000) */
@@ -62,6 +70,13 @@
  * 物理页配额**(否则会把 MMIO 算成进程内存, 逼进程提前 OOM), 只建页表。
  */
 #define MAP_PHYS        0x1000ULL
+/* Linux mmap flags（与 i386/x86_64 同值）。glibc 2.35 的线程 arena
+ * new_heap() 用 MAP_FIXED_NOREPLACE 在已 munmap 的对齐地址上预留（32 位 glibc 2.35 实测 HEAP_MAX_SIZE=1MB，预留 2MB）：
+ * 若目标已被别的线程 mmap 占住，内核必须返回 EEXIST，绝不能覆盖。
+ * 旧实现把任何非零 addr 都当 MAP_FIXED 盲目覆盖 PTE，导致并发建
+ * arena 时把另一线程的活映射/线程栈换掉（实测 free() 报 heap 损坏）。 */
+#define MAP_FIXED_          0x10ULL
+#define MAP_FIXED_NOREPLACE_ 0x100000ULL
 
 /* 区间 [start,end) 必须非空且完整落在用户窗口内 */
 static int user_va_range_ok(uint64_t start, uint64_t end)
@@ -106,28 +121,133 @@ int mm64_user_range_mapped(uint64_t addr, uint64_t len)
     return 1;
 }
 
+/* M5-00 / S0-1: mmap VA 分配与 munmap 空洞表共用一把锁。
+ *
+ * 之前 sys_mmap 在入口读 mmap_heap、结束再写回，既没有锁，读取与写回
+ * 也隔着一整轮页表映射。两个线程同时 mmap 会拿到同一个地址、给同一段
+ * VA 装两套物理页（后到者清零），这正是 app90 downloading 阶段新线程
+ * 运行后 RIP=0 / 栈全零的直接可疑源。空洞表（take/remove/add）和两个
+ * arena 游标必须作为一个整体串行化。锁只在选 VA / 改表时持有，不压在
+ * 物理页分配、文件读和跨核 TLB shootdown 上，避免长临界区与 IPI 死锁。 */
+static spinlock_t g_mmap_lock;
+
+void fs_mm_sys_init(void)
+{
+    spinlock_init(&g_mmap_lock);
+}
+
+/* 调用方必须已持 g_mmap_lock。从单调 arena 划 bytes；成功即推进游标。 */
+static uint64_t mm64_reserve_bump_locked(uint64_t bytes, int *is_hi_out)
+{
+    extern uint64_t user_process_mmap_heap(int hi);
+    extern void user_process_set_mmap_heap(int hi, uint64_t v);
+    uint64_t lo = user_process_mmap_heap(0);
+    uint64_t hi = user_process_mmap_heap(1);
+    uint64_t nat = user_process_mmap_heap(2);
+    if (lo && lo + bytes > lo && lo + bytes <= USER_MMAP_LIMIT) {
+        user_process_set_mmap_heap(0, lo + bytes);
+        if (is_hi_out) *is_hi_out = 0;
+        return lo;
+    }
+    if (hi && hi + bytes > hi && hi + bytes <= USER_MMAP_HI_LIMIT) {
+        user_process_set_mmap_heap(1, hi + bytes);
+        if (is_hi_out) *is_hi_out = 1;
+        return hi;
+    }
+    if (nat && nat + bytes > nat && nat + bytes <= USER_MMAP_NAT_LIMIT) {
+        user_process_set_mmap_heap(2, nat + bytes);
+        if (is_hi_out) *is_hi_out = 2;
+        return nat;
+    }
+    return 0;
+}
+
+/* 调用方必须已持 g_mmap_lock。优先复用空洞；空洞候选若其实仍有活 PTE
+ * （旧竞态留下的坏账），丢弃该洞并继续找，不能把活映射当空闲发出去。 */
+static uint64_t mm64_reserve_va_locked(uint64_t bytes, int *from_hole, int *is_hi_out)
+{
+    extern uint64_t user_process_mmap_hole_take(uint64_t, int *);
+    extern uint64_t user_process_current_pml4(void);
+    extern uint64_t vmm64_virt_to_phys(uint64_t pml4, uint64_t virt);
+    uint64_t pml4 = user_process_current_pml4();
+    for (int tries = 0; tries < 64; tries++) {
+        int hi = 0;
+        uint64_t va = user_process_mmap_hole_take(bytes, &hi);
+        if (!va) break;
+        int live = 0;
+        if (pml4) {
+            for (uint64_t v = va; v < va + bytes; v += 4096) {
+                if (vmm64_virt_to_phys(pml4, v)) { live = 1; break; }
+            }
+        }
+        if (!live) {
+            *from_hole = 1;
+            *is_hi_out = hi;
+            return va;
+        }
+    }
+    *from_hole = 0;
+    return mm64_reserve_bump_locked(bytes, is_hi_out);
+}
+
+static void mm64_note_explicit_map(uint64_t start, uint64_t end)
+{
+    extern uint64_t user_process_mmap_heap(int hi);
+    extern void user_process_set_mmap_heap(int hi, uint64_t v);
+    extern void user_process_mmap_hole_remove(uint64_t, uint64_t);
+    uint64_t flags = spinlock_lock_irqsave(&g_mmap_lock);
+    user_process_mmap_hole_remove(start, end);
+    uint64_t lo = user_process_mmap_heap(0);
+    if (end > lo) {
+        uint64_t nv = (end <= USER_MMAP_LIMIT) ? end : USER_MMAP_LIMIT;
+        if (nv > lo) user_process_set_mmap_heap(0, nv);
+    }
+    if (start >= USER_MMAP_HI_BASE && start < USER_MMAP_HI_LIMIT) {
+        uint64_t hi = user_process_mmap_heap(1);
+        if (end > hi) {
+            uint64_t nv = (end <= USER_MMAP_HI_LIMIT) ? end : USER_MMAP_HI_LIMIT;
+            if (nv > hi) user_process_set_mmap_heap(1, nv);
+        }
+    }
+    uint64_t nat = user_process_mmap_heap(2);
+    if (nat && start >= USER_MMAP_NAT_BASE && start < USER_MMAP_NAT_LIMIT) {
+        if (end > nat) {
+            uint64_t nv = (end <= USER_MMAP_NAT_LIMIT) ? end : USER_MMAP_NAT_LIMIT;
+            if (nv > nat) user_process_set_mmap_heap(2, nv);
+        }
+    }
+    spinlock_unlock_irqrestore(&g_mmap_lock, flags);
+}
+
+static void mm64_release_va_range(uint64_t start, uint64_t end)
+{
+    extern void user_process_mmap_hole_add(uint64_t, uint64_t);
+    if (start >= end) return;
+    uint64_t flags = spinlock_lock_irqsave(&g_mmap_lock);
+    user_process_mmap_hole_add(start, end);
+    spinlock_unlock_irqrestore(&g_mmap_lock, flags);
+}
+
+/* SysV shm shmdt 归还段 VA 区间（与 mmap/munmap 共用空洞管理）。 */
+void mm64_free_user_va(uint64_t start, uint64_t end)
+{
+    mm64_release_va_range(start, end);
+}
+
 /* K0: 为共享内存段从 mmap arena 划一段未映射 VA。
  * 与 sys_mmap 相同的低区优先/高区补充策略；调用方负责逐页建 PTE。
  * 返回 0 对齐 VA，失败返回 -1。 */
 int64_t mm64_alloc_user_va(uint64_t length)
 {
-    extern uint64_t user_process_mmap_heap(int hi);
-    extern void user_process_set_mmap_heap(int hi, uint64_t v);
     if (length == 0 || length > USER_WIN_END - USER_WIN_BASE) return -1;
     uint64_t bytes = (length + 0xFFFULL) & ~0xFFFULL;
     if (bytes == 0 || bytes > USER_WIN_END - USER_WIN_BASE) return -1;
-    uint64_t va = user_process_mmap_heap(0);
+    uint64_t flags = spinlock_lock_irqsave(&g_mmap_lock);
     int hi = 0;
-    if (va + bytes < va || va + bytes > USER_MMAP_LIMIT ||
-        bytes > USER_MMAP_LIMIT - USER_MMAP_BASE) {
-        va = user_process_mmap_heap(1);
-        hi = 1;
-        if (va + bytes < va || va + bytes > USER_MMAP_HI_LIMIT) return -1;
-    }
-    if (!user_va_range_ok(va, va + bytes)) return -1;
-    if (user_va_is_reserved(va, va + bytes)) return -1;
-    user_process_set_mmap_heap(hi, va + bytes);
-    return (int64_t)va;
+    uint64_t va = mm64_reserve_bump_locked(bytes, &hi);
+    if (va && (!user_va_range_ok(va, va + bytes) || user_va_is_reserved(va, va + bytes))) va = 0;
+    spinlock_unlock_irqrestore(&g_mmap_lock, flags);
+    return va ? (int64_t)va : -1;
 }
 
 /* sys_mmap: 匿名页分配, 尊重 prot 权限
@@ -143,12 +263,11 @@ int64_t mm64_alloc_user_va(uint64_t length)
     extern uint64_t pmm64_alloc_page(void);
     extern void pmm64_free_page(uint64_t phys);
     extern uint64_t vmm64_phys_to_virt(uint64_t phys);
-    extern int user_process_mem_charge(uint64_t pages);
+    extern uint64_t vmm64_virt_to_phys(uint64_t pml4, uint64_t virt);
+    extern uint64_t user_process_mem_charge(uint64_t pages);
     extern void user_process_mem_uncharge(uint64_t pages);
     extern uint64_t user_process_mmap_heap(int hi);
     extern void user_process_set_mmap_heap(int hi, uint64_t v);
-    uint64_t mmap_heap = user_process_mmap_heap(0);
-    uint64_t mmap_heap_hi = user_process_mmap_heap(1);
     uint64_t pml4 = user_process_current_pml4();
     if (!pml4) return -1;
 
@@ -159,15 +278,19 @@ int64_t mm64_alloc_user_va(uint64_t length)
         if (bytes == 0 || bytes > USER_MMAP_LIMIT - USER_MMAP_BASE) return -1;
         if (phys + bytes < phys) return -1;          /* 物理地址回绕 */
 
-        uint64_t virt = mmap_heap;
-        if (virt + bytes < virt) return -1;
-        if (virt + bytes > USER_MMAP_LIMIT) {
-            virt = mmap_heap_hi;
-            if (virt + bytes < virt) return -1;
-            if (virt + bytes > USER_MMAP_HI_LIMIT) return -1;
+        int hi_arena = 0;
+        uint64_t lkflags = spinlock_lock_irqsave(&g_mmap_lock);
+        uint64_t virt = mm64_reserve_bump_locked(bytes, &hi_arena);
+        spinlock_unlock_irqrestore(&g_mmap_lock, lkflags);
+        if (!virt) return -1;
+        if (!user_va_range_ok(virt, virt + bytes)) {
+            mm64_release_va_range(virt, virt + bytes);
+            return -1;
         }
-        if (!user_va_range_ok(virt, virt + bytes)) return -1;
-        if (user_va_is_reserved(virt, virt + bytes)) return -1;
+        if (user_va_is_reserved(virt, virt + bytes)) {
+            mm64_release_va_range(virt, virt + bytes);
+            return -1;
+        }
 
         /* 权限: 只按 prot 给 READ/WRITE; MMIO 必须 NX(不可执行),
          * 即使调用方传 PROT_EXEC 也不清 NX —— 可执行 MMIO 没有任何正当用途,
@@ -184,10 +307,10 @@ int64_t mm64_alloc_user_va(uint64_t length)
                     extern void vmm64_unmap_page(uint64_t pml4, uint64_t virt);
                     vmm64_unmap_page(pml4, virt + back);
                 }
+                mm64_release_va_range(virt, virt + bytes);
                 return -1;
             }
         }
-        user_process_set_mmap_heap(0, virt + bytes);
         return (int64_t)virt;
     }
 
@@ -242,53 +365,76 @@ int64_t mm64_alloc_user_va(uint64_t length)
     }
 
     uint64_t bytes = (length + 0xFFFULL) & ~0xFFFULL;
-    uint64_t aligned;
+    uint64_t aligned = 0;
     uint64_t end;
     uint64_t map_addr;
     int from_hole = 0;
+    int auto_va = 0;
+    int fixed_req = (flags & MAP_FIXED_) != 0;
+    int noreplace = (flags & MAP_FIXED_NOREPLACE_) != 0;
     if (addr) {
         aligned = addr & ~0xFFFULL;
         map_addr = addr;               /* 保留未对齐的原始地址，文件偏移要用它换算 */
-        if (!user_va_range_ok(aligned, aligned + bytes)) return -1;
-        if (user_va_is_reserved(aligned, aligned + bytes)) return -1;
-    } else {
-        /* 内核分配的匿名区：先复用 munmap 回收的空洞（M5-00），
-         * 没有合适空洞再低区优先、放不下换高位补充 arena，两个游标只向前推进。 */
-        extern uint64_t user_process_mmap_hole_take(uint64_t, int *);
-        extern void user_process_mmap_hole_add(uint64_t, uint64_t);
-        aligned = user_process_mmap_hole_take(bytes, 0);
-        if (aligned) {
-            from_hole = 1;
-        } else {
-            aligned = mmap_heap;
-            if (aligned + bytes > USER_MMAP_LIMIT || bytes > USER_MMAP_LIMIT - USER_MMAP_BASE) {
-                aligned = mmap_heap_hi;
-                if (aligned + bytes > USER_MMAP_HI_LIMIT) {
-                    extern void vga_printf(const char *, ...);
-                    static int dbga; if (dbga++ < 12)
-                        vga_printf("[MMAP-FAIL] arena exhausted len=%x lo=%x hi=%x\n",
-                                   (unsigned)bytes, (unsigned)mmap_heap, (unsigned)mmap_heap_hi);
-                    return -12; /* ENOMEM */
-                }
-                if (!user_va_range_ok(aligned, aligned + bytes)) return -12;
-            }
+        if (aligned + bytes < aligned ||
+            !user_va_range_ok(aligned, aligned + bytes) ||
+            user_va_is_reserved(aligned, aligned + bytes)) {
+            if (fixed_req || noreplace) return -1;
+            addr = 0;                  /* 纯 hint 落在保留/越界区：忽略 hint */
         }
+    }
+    if (addr) {
+        /* H2: 先看目标区间有没有活 PTE。
+         *  - MAP_FIXED_NOREPLACE 撞上活映射 → EEXIST，一个字节都不能动；
+         *  - 普通 addr 只是提示，撞上就忽略提示走自动分配；
+         *  - MAP_FIXED 才是真替换，必须逐页回收旧物理页并解除旧映射。 */
+        int live = 0;
+        for (uint64_t v = aligned; v < aligned + bytes; v += 4096) {
+            if (vmm64_virt_to_phys(pml4, v)) { live = 1; break; }
+        }
+        if (noreplace && live)
+            return -17;                                 /* EEXIST */
+        if (!fixed_req && !noreplace && live)
+            addr = 0;
+        if (addr && fixed_req && !noreplace) {
+            uint64_t old_freed = 0;
+            extern void vmm64_unmap_page(uint64_t pml4, uint64_t virt);
+            for (uint64_t v = aligned; v < aligned + bytes; v += 4096) {
+                uint64_t oldp = vmm64_virt_to_phys(pml4, v);
+                if (!oldp) continue;
+                vmm64_unmap_page(pml4, v);
+                pmm64_free_page(oldp & ~0xFFFULL);
+                old_freed++;
+            }
+            if (old_freed) user_process_mem_uncharge(old_freed);
+        }
+    }
+    if (!addr) {
+        /* 内核分配的匿名区：先复用 munmap 回收的空洞（M5-00），
+         * 没有合适空洞再低区优先、放不下换高位补充 arena，两个游标只向前推进。
+         * 选地址 + 改空洞/游标在同一临界区里完成，防止并发 mmap 拿到同一段 VA。 */
+        int is_hi = 0;
+        uint64_t lkflags = spinlock_lock_irqsave(&g_mmap_lock);
+        aligned = mm64_reserve_va_locked(bytes, &from_hole, &is_hi);
+        spinlock_unlock_irqrestore(&g_mmap_lock, lkflags);
+        if (!aligned) return -12; /* ENOMEM */
         map_addr = aligned;
-        if (!user_va_range_ok(aligned, aligned + bytes)) return -12;
-        if (aligned + bytes > USER_MMAP_HI_LIMIT) return -12;
+        auto_va = 1;
+        if (!user_va_range_ok(aligned, aligned + bytes) ||
+            aligned + bytes > USER_MMAP_HI_LIMIT) {
+            mm64_release_va_range(aligned, aligned + bytes);
+            return -12;
+        }
     }
     end = aligned + bytes;
-    if (addr) {
-        /* 显式映射占用了某段虚拟区间：从空闲空洞表里切走，避免被复用覆盖 */
-        extern void user_process_mmap_hole_remove(uint64_t, uint64_t);
-        user_process_mmap_hole_remove(aligned, end);
+    if (!auto_va) {
+        /* 显式映射占用了某段虚拟区间：切走空洞并推进对应 arena 游标，
+         * 避免后续匿名 mmap 复用覆盖。已在锁内完成。 */
+        mm64_note_explicit_map(aligned, end);
     }
     /* P1: 先记入本域配额/水位检查，超限直接拒绝 */
     uint64_t mem_pages = bytes / 4096;
     if (user_process_mem_charge(mem_pages) != 0) {
-        extern void vga_printf(const char *, ...);
-        static int dbgm; if (dbgm++ < 12)
-            vga_printf("[MMAP-FAIL] mem quota bytes=%x pages=%x\n", (unsigned)bytes, (unsigned)mem_pages);
+        if (auto_va) mm64_release_va_range(aligned, end);
         return -12; /* ENOMEM */
     }
     /* PTE flags: PRESENT=1, USER=4, WRITABLE=2; NX=bit63 */
@@ -297,29 +443,29 @@ int64_t mm64_alloc_user_va(uint64_t length)
     /* 默认 NX=1 (不可执行); PROT_EXEC 时清 NX */
     pte_flags |= (1ULL << 63);
     if (prot & 4) pte_flags &= ~(1ULL << 63);  /* PROT_EXEC */
-    /* 大文件先整段连续读入物理页，避免逐页 1KB PIO。 */
-    uint8_t *bulk = 0; uint64_t bulk_phys = 0; uint64_t bulk_pages = 0;
+    /* M5-00: 文件映射改为 1MB 窗口分块读 + 批量建 PTE。
+     * 旧实现为整个文件申请连续物理内存（libLLVM 需要 128MB），再逐页分配、
+     * 逐字节清零、逐页 vmm64_map_page —— 每页一次跨核 IPI shootdown，
+     * 32 位 xash 映射 libLLVM-15 时单个 mmap 耗时超过 watchdog 窗口。
+     * 现在复用 1MB 缓冲分块读取；页面用 vmm64_map_page_local 建 PTE，
+     * 循环结束后统一 reload CR3 + 一次跨核全刷。 */
+    #define MMAP_FILE_CHUNK_BYTES (1024u * 1024u)
+    extern int ext2_64_read_contig(const char *path, uint32_t offset,
+                                   uint32_t size, uint8_t *buffer);
+    extern int vmm64_map_page_local(uint64_t pml4_addr, uint64_t virt,
+                                    uint64_t phys, uint64_t flags);
+    uint8_t *cbuf = 0; uint64_t cbuf_phys = 0;
+    uint64_t cbuf_start = 0; uint32_t cbuf_len = 0;
     if (file_backed && file_size > 65536) {
-        extern int ext2_64_read_contig(const char *path, uint32_t offset,
-                                       uint32_t size, uint8_t *buffer);
-        uint64_t need = (file_size + 4095) / 4096;
-        uint64_t ph = pmm64_alloc_pages((size_t)need);
-        if (ph) {
-            uint8_t *kv = (uint8_t *)vmm64_phys_to_virt(ph);
-            if (ext2_64_read_contig(fpath, 0, file_size, kv) == (int)file_size) {
-                bulk = kv; bulk_phys = ph; bulk_pages = need;
-            } else {
-                for (uint64_t i = 0; i < need; i++) pmm64_free_page(ph + i * 4096);
-            }
-        }
+        uint64_t ph = pmm64_alloc_pages(MMAP_FILE_CHUNK_BYTES / 4096);
+        if (ph) { cbuf = (uint8_t *)vmm64_phys_to_virt(ph); cbuf_phys = ph; }
     }
     uint64_t mapped = aligned;
     for (uint64_t v = aligned; v < end; v += 4096) {
         uint64_t phys = pmm64_alloc_page();
         if (!phys) goto fail;
-        /* V0.20.86: 清零匿名页 (malloc需要) */
         uint8_t *kvirt = (uint8_t *)vmm64_phys_to_virt(phys);
-        for (int z = 0; z < 4096; z++) kvirt[z] = 0;
+        int page_filled = 0;
         if (file_backed) {
             /* 关键：addr/off 的低 12 位相同但**不一定是 0**（glibc 映射
              * libc 的第 4 个 LOAD 时 addr=...+0xC60、off=...+0xC60）。
@@ -332,40 +478,68 @@ int64_t mm64_alloc_user_va(uint64_t length)
                 uint32_t want = 4096;
                 if ((uint64_t)file_off + want > file_size)
                     want = (uint32_t)(file_size - (uint64_t)file_off);
-                if (bulk) {
-                    memcpy(kvirt, bulk + file_off, want);
-                } else if (ext2_64_read_file_offset(fpath, kvirt, want,
-                                             (uint32_t)file_off) < 0) {
-                    pmm64_free_page(phys);
-                    goto fail;
+                uint32_t copied = 0;
+                if (cbuf) {
+                    while (copied < want) {
+                        uint64_t fo = (uint64_t)file_off + copied;
+                        uint64_t base = fo & ~(uint64_t)(MMAP_FILE_CHUNK_BYTES - 1);
+                        if (cbuf_len == 0 || cbuf_start != base) {
+                            uint32_t rlen = file_size - (uint32_t)base;
+                            if (rlen > MMAP_FILE_CHUNK_BYTES) rlen = MMAP_FILE_CHUNK_BYTES;
+                            if (ext2_64_read_contig(fpath, (uint32_t)base, rlen, cbuf)
+                                != (int)rlen) {
+                                cbuf_len = 0;
+                                break;
+                            }
+                            cbuf_start = base;
+                            cbuf_len = rlen;
+                        }
+                        uint32_t in_off = (uint32_t)(fo - cbuf_start);
+                        if (in_off >= cbuf_len) { cbuf_len = 0; break; }
+                        uint32_t n = cbuf_len - in_off;
+                        if (n > want - copied) n = want - copied;
+                        memcpy(kvirt + copied, cbuf + in_off, n);
+                        copied += n;
+                    }
                 }
+                if (copied < want) {
+                    if (ext2_64_read_file_offset(fpath, kvirt + copied,
+                                                 want - copied,
+                                                 (uint32_t)(file_off + copied)) < 0) {
+                        pmm64_free_page(phys);
+                        goto fail;
+                    }
+                    copied = want;
+                }
+                if (want < 4096) memset(kvirt + want, 0, 4096 - want);
+                page_filled = 1;
             }
         }
-        if (vmm64_map_page(pml4, v, phys, pte_flags) != 0) {
+        if (!page_filled) {
+            /* 匿名页 / 文件洞 / 文件末尾后的 bss 页：整页清零 */
+            memset(kvirt, 0, 4096);
+        }
+        if (vmm64_map_page_local(pml4, v, phys, pte_flags) != 0) {
             pmm64_free_page(phys);
             goto fail;
         }
         mapped = v + 4096;
     }
-    /* arena 只向前推进：显式映射落在 arena 上方时，后续匿名映射从其后开始，
-     * 避免与已显式映射的区间相撞；显式低地址映射不得把 arena 拉回代码区。
-     * 显式映射越过 arena 上界时，直接把 arena 标记为耗尽（保守但确定）。 */
-    if (bulk) {
-        for (uint64_t i = 0; i < bulk_pages; i++) pmm64_free_page(bulk_phys + i * 4096);
+    /* 游标在选地址时已经推进（空洞也在锁内切走），这里不再回写游标：
+     * 旧代码在锁外用入口处读到的旧 mmap_heap 比较/回写，并发时会把
+     * 低区游标倒回旧值，之后新映射就会压到已加载的库/线程栈上。 */
+    if (cbuf) {
+        for (uint64_t i = 0; i < MMAP_FILE_CHUNK_BYTES / 4096; i++)
+            pmm64_free_page(cbuf_phys + i * 4096);
     }
-    if (!addr && !from_hole) {
-        if (aligned >= USER_MMAP_HI_BASE && aligned < USER_MMAP_HI_LIMIT)
-            user_process_set_mmap_heap(1, end);
-        else
-            user_process_set_mmap_heap(0, end);
-    } else if (end > mmap_heap) {
-        user_process_set_mmap_heap(0, (end <= USER_MMAP_LIMIT) ? end : USER_MMAP_LIMIT);
-    }
+    __asm__ volatile("mov %%cr3, %%rax; mov %%rax, %%cr3" ::: "rax", "memory");
+    { extern void user_process_heartbeat(void); user_process_heartbeat(); }
     return (int64_t)aligned;
 
 fail:
-    if (bulk) {
-        for (uint64_t i = 0; i < bulk_pages; i++) pmm64_free_page(bulk_phys + i * 4096);
+    if (cbuf) {
+        for (uint64_t i = 0; i < MMAP_FILE_CHUNK_BYTES / 4096; i++)
+            pmm64_free_page(cbuf_phys + i * 4096);
     }
     /* 部分失败时回收已映射页，避免"返回成功但只映射了一半" */
     {
@@ -377,9 +551,8 @@ fail:
             if (phys) pmm64_free_page(phys & ~0xFFFULL);
         }
         user_process_mem_uncharge(mem_pages);
-        if (from_hole) {
-            extern void user_process_mmap_hole_add(uint64_t, uint64_t);
-            user_process_mmap_hole_add(aligned, end);
+        if (auto_va) {
+            mm64_release_va_range(aligned, end);
         }
         __asm__ volatile("mov %%cr3, %%rax; mov %%rax, %%cr3" ::: "rax", "memory");
     }
@@ -412,10 +585,13 @@ fail:
         if (phys) { pmm64_free_page(phys & ~0xFFFULL); freed++; }
     }
     if (freed) user_process_mem_uncharge(freed);
-    /* M5-00: 归还虚拟区间，供后续匿名 mmap 复用（否则单调游标最终耗尽） */
+    /* M5-00: 归还虚拟区间，供后续匿名 mmap 复用（否则单调游标最终耗尽）
+     * 与 mmap 选地址/切洞共用同一把锁，避免空洞表并发读写。 */
     {
         extern void user_process_mmap_hole_add(uint64_t, uint64_t);
+        uint64_t lkflags = spinlock_lock_irqsave(&g_mmap_lock);
         user_process_mmap_hole_add(start, end);
+        spinlock_unlock_irqrestore(&g_mmap_lock, lkflags);
     }
     /* TLB flush: reload CR3 */
     __asm__ volatile("mov %%cr3, %%rax; mov %%rax, %%cr3" ::: "rax", "memory");
@@ -487,6 +663,11 @@ int64_t mm64_mremap(uint64_t old_addr, uint64_t old_size,
             if (phys) { pmm64_free_page(phys & ~0xFFFULL); freed++; }
         }
         if (freed) user_process_mem_uncharge(freed);
+        /* 收缩释放出来的尾部 VA 必须归还空洞表：以前只 unmap 不记账，
+         * 大量 realloc 收缩会在 bump arena 中间留下不可复用的 VA 洞，
+         * 最终 255MB 高位 arena 耗尽、pthread_create 报 ENOMEM(0xc)。 */
+        if (old_addr + new_bytes < old_addr + old_bytes)
+            mm64_release_va_range(old_addr + new_bytes, old_addr + old_bytes);
         __asm__ volatile("mov %%cr3, %%rax; mov %%rax, %%cr3" ::: "rax", "memory");
         return (int64_t)old_addr;
     }

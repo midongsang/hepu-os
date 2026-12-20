@@ -116,6 +116,7 @@ typedef struct {
     int cap_handles[3]; /* 每项能力对应的进程句柄，-1=未派生 */
 } proc_cred_t;
 
+#define USER_MMAP_HOLES 512
 /* 用户进程结构 */
 typedef struct {
     int pid;
@@ -151,10 +152,14 @@ typedef struct {
     uint64_t mem_limit_pages; /* P1: 本域内存配额（页），0=不限制 */
     uint64_t mmap_heap;       /* M2-08: 每进程低区匿名映射游标（0x64000000 起） */
     uint64_t mmap_heap_hi;    /* M2-08: 每进程高位补充游标（0x70000000 起） */
+    uint64_t mmap_heap_nat;   /* M5-00: ENV_LINUX32 专用第三 arena 游标
+                                 [0x40000000,0x50000000) —— 该区间是原生程序区，
+                                 32 位 Linux 进程不用它；回收给 compat 的 mmap
+                                 把可用 VA 从 312MB 扩到 568MB */
     /* M5-00: munmap 回收的匿名映射虚拟区间（按进程隔离，首适配复用）。
      * 旧实现只有单调游标，Steam 反复创建/销毁线程与 malloc arena 会把
      * 312MB 的匿名 arena 推尽；虚拟地址不回收与实际物理内存无关。 */
-    struct { uint64_t start, end; } mmap_holes[64];
+    struct { uint64_t start, end; } mmap_holes[USER_MMAP_HOLES];
     int mmap_hole_count;
     proc_cred_t cred;         /* SEC-04: 本进程凭据（fork 子进程另见快照表） */
     /* P0-4b: 64 位信号状态。信号只对 ELF 用户进程有意义；内核调度器的
@@ -1064,7 +1069,9 @@ static uint64_t create_user_page_table(void)
 /* 初始化用户态进程管理 */
 void user_process_init(void)
 {
+    extern void fs_mm_sys_init(void);
     spinlock_init(&g_proc_table_lock);
+    fs_mm_sys_init();
     for (int i = 0; i < MAX_USER_PROCS; i++) {
         user_procs[i].active = 0;
         user_procs[i].pid = -1;
@@ -1423,6 +1430,7 @@ int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
     proc->mem_limit_pages = parent->mem_limit_pages;
     proc->mmap_heap = parent->mmap_heap;
     proc->mmap_heap_hi = parent->mmap_heap_hi;
+    proc->mmap_heap_nat = parent->mmap_heap_nat;
     proc->mmap_hole_count = parent->mmap_hole_count;
     for (int hi = 0; hi < parent->mmap_hole_count; hi++)
         proc->mmap_holes[hi] = parent->mmap_holes[hi];
@@ -1480,6 +1488,7 @@ void user_process_fork_release(int pid)
     if (!user_proc_initialized) return;
     { extern int ipc64_queue_destroy(uint32_t); ipc64_queue_destroy((uint32_t)pid); }
     { extern void shm64_release_pid(int); shm64_release_pid(pid); }
+    { extern void sysv_shm_release_pid(int); sysv_shm_release_pid(pid); }
     int found = -1;
     uint64_t flags = spinlock_lock_irqsave(&g_proc_table_lock);
     for (int i = 0; i < MAX_USER_PROCS; i++) {
@@ -2260,6 +2269,7 @@ static void user_process_mem_init(int slot)
     user_procs[slot].mem_limit_pages = limit;
     user_procs[slot].mmap_heap = 0x64000000ULL;
     user_procs[slot].mmap_heap_hi = 0x70000000ULL;
+    user_procs[slot].mmap_heap_nat = 0x40000000ULL;
     user_procs[slot].mmap_hole_count = 0;
 }
 
@@ -2271,7 +2281,11 @@ uint64_t user_process_mmap_heap(int hi)
 {
     int slot = user_process_current_slot();
     if (slot < 0 || slot >= MAX_USER_PROCS || !user_procs[slot].active)
-        return hi ? 0x70000000ULL : 0x64000000ULL;
+        return hi == 0 ? 0x64000000ULL : (hi == 1 ? 0x70000000ULL : 0);
+    if (hi == 2) {
+        if (user_procs[slot].env_type != ENV_LINUX32) return 0;
+        return user_procs[slot].mmap_heap_nat;
+    }
     return hi ? user_procs[slot].mmap_heap_hi : user_procs[slot].mmap_heap;
 }
 
@@ -2279,6 +2293,10 @@ void user_process_set_mmap_heap(int hi, uint64_t v)
 {
     int slot = user_process_current_slot();
     if (slot < 0 || slot >= MAX_USER_PROCS || !user_procs[slot].active) return;
+    if (hi == 2) {
+        if (user_procs[slot].env_type == ENV_LINUX32) user_procs[slot].mmap_heap_nat = v;
+        return;
+    }
     if (hi) user_procs[slot].mmap_heap_hi = v;
     else user_procs[slot].mmap_heap = v;
 }
@@ -2290,12 +2308,14 @@ uint64_t user_process_mmap_hole_take(uint64_t bytes, int *is_hi)
     int slot = user_process_current_slot();
     if (slot < 0 || slot >= MAX_USER_PROCS || !user_procs[slot].active || !bytes) return 0;
     user_process_t *p = &user_procs[slot];
-    for (int pass = 0; pass < 2; pass++) {
+    int allow_nat = (p->env_type == ENV_LINUX32);
+    for (int pass = 0; pass < (allow_nat ? 3 : 2); pass++) {
         for (int i = 0; i < p->mmap_hole_count; i++) {
             uint64_t s = p->mmap_holes[i].start, e = p->mmap_holes[i].end;
-            int hi = (pass == 1);
-            if (!hi && !(s >= 0x64000000ULL && e <= 0x67800000ULL)) continue;
-            if (hi && !(s >= 0x70000000ULL && e <= 0x7FFF0000ULL)) continue;
+            int arena = pass;
+            if (pass == 0 && !(s >= 0x64000000ULL && e <= 0x67800000ULL)) continue;
+            if (pass == 1 && !(s >= 0x70000000ULL && e <= 0x7FFF0000ULL)) continue;
+            if (pass == 2 && !(s >= 0x40000000ULL && e <= 0x50000000ULL)) continue;
             if (e - s < bytes) continue;
             uint64_t va = s;
             if (bytes == e - s) {
@@ -2304,7 +2324,7 @@ uint64_t user_process_mmap_hole_take(uint64_t bytes, int *is_hi)
             } else {
                 p->mmap_holes[i].start = s + bytes;
             }
-            if (is_hi) *is_hi = hi;
+            if (is_hi) *is_hi = arena;
             return va;
         }
     }
@@ -2333,7 +2353,7 @@ void user_process_mmap_hole_remove(uint64_t start, uint64_t end)
         } else {
             /* 中间被占：前段留下，后段另开一项（表满则丢后段，只损失复用机会） */
             p->mmap_holes[i].end = start;
-            if (p->mmap_hole_count < 64) {
+            if (p->mmap_hole_count < USER_MMAP_HOLES) {
                 int n = p->mmap_hole_count++;
                 p->mmap_holes[n].start = end;
                 p->mmap_holes[n].end = e;
@@ -2349,10 +2369,12 @@ void user_process_mmap_hole_add(uint64_t start, uint64_t end)
     int slot = user_process_current_slot();
     if (slot < 0 || slot >= MAX_USER_PROCS || !user_procs[slot].active) return;
     if (start >= end) return;
+    user_process_t *p = &user_procs[slot];
     int in_lo = start >= 0x64000000ULL && end <= 0x67800000ULL;
     int in_hi = start >= 0x70000000ULL && end <= 0x7FFF0000ULL;
-    if (!in_lo && !in_hi) return;
-    user_process_t *p = &user_procs[slot];
+    int in_nat = p->env_type == ENV_LINUX32 &&
+                 start >= 0x40000000ULL && end <= 0x50000000ULL;
+    if (!in_lo && !in_hi && !in_nat) return;
     for (int i = 0; i < p->mmap_hole_count; i++) {
         uint64_t s = p->mmap_holes[i].start, e = p->mmap_holes[i].end;
         if (end < s || start > e) continue;   /* 不邻接也不重叠 */
@@ -2362,10 +2384,22 @@ void user_process_mmap_hole_add(uint64_t start, uint64_t end)
         p->mmap_hole_count--;
         i = -1;
     }
-    if (p->mmap_hole_count < 64) {
+    if (p->mmap_hole_count < USER_MMAP_HOLES) {
         int n = p->mmap_hole_count++;
         p->mmap_holes[n].start = start;
         p->mmap_holes[n].end = end;
+    } else {
+        /* 表满：丢掉最小的一块为新区间腾位（此前直接丢弃新项，实测被丢的
+         * 正是 mremap/munmap 归还的大块 VA，导致 312MB arena 耗尽）。 */
+        int mi = -1; uint64_t msz = ~0ULL;
+        for (int i = 0; i < p->mmap_hole_count; i++) {
+            uint64_t sz = p->mmap_holes[i].end - p->mmap_holes[i].start;
+            if (sz < msz) { msz = sz; mi = i; }
+        }
+        if (mi >= 0 && msz < end - start) {
+            p->mmap_holes[mi].start = start;
+            p->mmap_holes[mi].end = end;
+        }
     }
 }
 
@@ -3393,6 +3427,11 @@ static int s_uproc_last_pid[16];
  * 启动的探针再 fork+exec 时，内层不能覆盖外层正在等待返回的栈副本）。
  * 旧实现每核只有一份，嵌套 exec 会踩坏外层返回帧，最终 rip=canary。 */
 #define UPROC_EXEC_STACK_DEPTH 4
+/* 每层 16KB 栈副本（总 1MB，保持 __kernel_end 在 stage2 的 48MB 映射内）。
+ * 旧实现直接读 %gs:0x00 取栈顶并在越界时静默跳过：内核普通态 GS_BASE=0
+ * 时 %gs:0x00 读到线性地址 0 的垃圾，late boot 服务调 hepu_exec 实际没有
+ * 切栈，用户 syscall 复用同一内核栈踩掉调用者返回地址（实测
+ * rip=canary 0xDEADBEEFCAFEBABE PANIC-0D）。现在改走可信栈顶探测。 */
 static uint8_t uproc_exec_stack[16][UPROC_EXEC_STACK_DEPTH][16384] __attribute__((aligned(16)));
 static void uproc64_put_dec(int v);
 
@@ -3506,23 +3545,55 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
      * 把当前内核栈复制到私有副本，在副本上调用 user_process_switch；
      * 用户退出后 trampoline 恢复到副本，原栈被踩也不影响。 */
     {
-        uint64_t kstack_top, cur_rsp, cur_rbp;
-        __asm__ volatile("movq %%gs:0x00, %0" : "=r"(kstack_top));
+        extern uint8_t *kernel_stack_top;
+        extern uint64_t *syscall64_kstack_slot_ptr(void);
+        uint64_t cur_rsp, cur_rbp;
         __asm__ volatile("movq %%rsp, %0" : "=r"(cur_rsp));
         __asm__ volatile("movq %%rbp, %0" : "=r"(cur_rbp));
-        uint64_t kstack_base = kstack_top - 16384;
+        /* GS_BASE!=0 才是 syscall 上下文，此时 %gs:0x00 才是本核栈顶；
+         * 内核普通态（内核线程 / late boot 服务）GS_BASE=0，直接读 %gs:0x00
+         * 会读到线性地址 0 的垃圾，导致下面区间判断失败、静默不切栈。 */
+        uint64_t kstack_top = 0;
+        {
+            uint32_t lo, hi; uint64_t gsb;
+            __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000101));
+            gsb = ((uint64_t)hi << 32) | lo;
+            if (gsb != 0) {
+                __asm__ volatile("movq %%gs:0x00, %0" : "=r"(kstack_top));
+                if (!(cur_rsp < kstack_top && cur_rsp >= kstack_top - 16384)) kstack_top = 0;
+            }
+        }
+        if (!kstack_top) {
+            uint64_t t = *syscall64_kstack_slot_ptr();
+            if (t && cur_rsp < t && cur_rsp >= t - 16384) kstack_top = t;
+        }
+        if (!kstack_top) {
+            uint64_t t = (uint64_t)kernel_stack_top;
+            if (t && cur_rsp < t && cur_rsp >= t - 16384) kstack_top = t;
+        }
+        if (!kstack_top) {
+            /* entry_64.S 真正跑 boot/late-boot 路径的 64KB 内核栈。 */
+            extern uint8_t hepu_kstack_bottom[], hepu_kstack_top[];
+            uint64_t t = (uint64_t)hepu_kstack_top;
+            if (t && cur_rsp < t && cur_rsp >= t - 16384) kstack_top = t;
+        }
         int depth = uproc_exec_depth[cpu];
         if (depth < 0) depth = 0;
         if (depth >= UPROC_EXEC_STACK_DEPTH) depth = UPROC_EXEC_STACK_DEPTH - 1;
         uint8_t *exec_stack = uproc_exec_stack[cpu][depth];
         uproc_exec_depth[cpu] = depth + 1;
-        if (cur_rsp >= kstack_base && cur_rsp < kstack_top) {
+        if (kstack_top) {
+            uint64_t kstack_base = kstack_top - 16384;
             for (uint64_t i = 0; i < 16384; i++) exec_stack[i] = ((uint8_t *)kstack_base)[i];
             uint64_t new_rsp = (uint64_t)exec_stack + (cur_rsp - kstack_base);
             uint64_t new_rbp = cur_rbp;
             if (cur_rbp >= kstack_base && cur_rbp < kstack_top)
                 new_rbp = (uint64_t)exec_stack + (cur_rbp - kstack_base);
             __asm__ volatile("movq %0, %%rsp\n\tmovq %1, %%rbp" :: "r"(new_rsp), "r"(new_rbp) : "memory");
+        } else {
+            vga_puts("[UPROC-EXEC] no owned stack range for rsp=");
+            { char h[19]; char hex[]="0123456789ABCDEF"; uint64_t a=cur_rsp; h[0]='0';h[1]='x'; for(int i=0;i<16;i++){h[17-i]=hex[a&0xF];a>>=4;} h[18]=0; vga_puts(h); }
+            vga_puts(" (exec stack copy skipped)\n");
         }
     }
     /* 切换到用户态 */
@@ -3771,6 +3842,7 @@ static void user_process_release(int idx)
      * 交给新进程，64 个队列槽也会被崩溃重启逐步耗尽。 */
     { extern int ipc64_queue_destroy(uint32_t); ipc64_queue_destroy((uint32_t)proc->pid); }
     { extern void shm64_release_pid(int); shm64_release_pid((int)proc->pid); }
+    { extern void sysv_shm_release_pid(int); sysv_shm_release_pid((int)proc->pid); }
     /* SYS-06: fork 子进程的页表由 process64 的 fork 退出路径释放；
      * 这里只摘用户身份槽，避免把父/子共用的地址空间提前 free。 */
     if (proc->fork_child) {
@@ -4250,11 +4322,12 @@ int user_process_timeout_triggered(void)
         return 0;
     }
     uint64_t run = g_kernel_tick64 - proc->start_tick;
-    /* 阈值从 10 秒放到 60 秒：「长时间没进系统调用」不等于卡死。
-     * 实测 sopwith 在 640x480 上做 8bpp→32bpp 的整屏 blit（Blit1to4），
-     * QEMU TCG 下单帧就要十几秒，10 秒阈值会把它当 hung 杀掉，表现为
-     * "游戏刚初始化完就被杀"。真正的死循环还有 60 秒兜底。 */
-    if (run > 60000) {  /* 60秒 */
+    /* 阈值从 10 秒放到 60 秒，再放到 300 秒（M5-00）：
+     * TCG 下 32 位 xash3d 加载 libLLVM-15（128MB）后，动态链接器在用户态
+     * 做重定位可连续执行远超 60 秒且中间没有系统调用；60 秒阈值会把正常
+     * 加载误杀。放宽到 300 秒兜底真正死循环；长系统调用返回前应调用
+     * user_process_heartbeat() 刷新计时（见 sys_mmap）。 */
+    if (run > 300000) {  /* 300秒 */
         if (!proc->kill_requested) {
             proc->kill_requested = 1;
             vga_puts("[USER64] WATCHDOG: PID ");

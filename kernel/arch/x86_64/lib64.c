@@ -673,6 +673,20 @@ static void irq_handler_64_body(uint64_t *stack_frame)
         extern uint64_t g_kernel_tick64;
         atomic_inc64(&g_kernel_tick64);
         { extern void uthread_wake_expired(void); uthread_wake_expired(); }
+        /* 输入设备泵：APIC/HPET 模式下 PIT IRQ0 不投递，而 evdev 的就绪
+         * 判定只看环状态、不自行读 8042；不在这里泵的话 Xorg 的 epoll
+         * 永远等不到键盘/鼠标事件（ring 永远为空）。只在 BSP 泵，避免
+         * 两个核同时碰 8042 / ps2mouse_poll 的静态组包状态。 */
+        {
+            extern uint32_t smp_get_current_cpu(void);
+            if (smp_get_current_cpu() == 0U) {
+                extern void keyboard64_poll(void);
+                extern int ps2mouse_poll(void *ev);
+                static uint8_t ind_pkt[32] __attribute__((aligned(8)));
+                if ((g_kernel_tick64 & 1ULL) == 0ULL) keyboard64_poll();
+                else ps2mouse_poll(ind_pkt);
+            }
+        }
         /* IPv6 定时器：DAD/前缀/RDNSS/路由器寿命/重组 GC。必须挂在真正
          * 投递的 APIC/HPET 主 tick 上（IRQ0 PIT 在 APIC/HPET 模式下不投递）。 */
         if ((g_kernel_tick64 % 100ULL) == 0ULL) {

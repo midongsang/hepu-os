@@ -102,21 +102,30 @@ static int64_t i386_recvmsg(int fd, uint32_t msg, int flags)
         if (copy_from_user(iv, (const void *)(uintptr_t)(iovp + i * 8), sizeof(iv)) != 0)
             return -14;
         uint32_t base = iv[0], remain = iv[1];
+        int stop = 0;
         while (remain > 0) {
             int want = remain > 65536 ? 65536 : (int)remain;
+            /* 第一次按调用方 flags 等待数据；已经拿到部分数据后，后续 iovec
+             * 不能再次阻塞等待（recvmsg 应返回当前可用字节），用 MSG_DONTWAIT。 */
+            int rflags = flags | (total > 0 ? 0x40 : 0);
             extern int socket64_recv(int, void *, int, int);
-            int r = socket64_recv(fd, (void *)(uintptr_t)base, want, flags);
-            if (r < 0) { if (total > 0) break; total = r; break; }
-            if (r == 0) break;
+            int r = socket64_recv(fd, (void *)(uintptr_t)base, want, rflags);
+            if (r < 0) { if (total == 0) total = r; stop = 1; break; }
+            if (r == 0) { stop = 1; break; }
             total += r;
             base += (uint32_t)r; remain -= (uint32_t)r;
-            if (r < want) break;
+            if ((uint32_t)r < (uint32_t)want) { stop = 1; break; }
         }
-        if (total < 0 || total > 0) break;
+        if (stop) break;
     }
+    /* 输出字段必须写回：libxcb 的 _xcb_in_read() 传入非空 msg_control 并检查
+     * msg_controllen / msg_flags；若不清零，它会按栈上残留的 msg_controllen
+     * 遍历未初始化的 cmsgbuf，误判 SCM_RIGHTS 并破坏连接状态。 */
     if (total >= 0) {
         uint32_t z = 0;
-        copy_to_user((void *)(uintptr_t)(msg + 24), &z, 4);
+        copy_to_user((void *)(uintptr_t)(msg + 4), &z, 4);   /* msg_namelen */
+        copy_to_user((void *)(uintptr_t)(msg + 20), &z, 4);  /* msg_controllen */
+        copy_to_user((void *)(uintptr_t)(msg + 24), &z, 4);  /* msg_flags */
     }
     return total;
 }
@@ -393,18 +402,9 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         return (uint64_t)syscall64_dispatch(SYS_MUNMAP, a1, a2, 0, 0, 0, 0);
     case 125: /* mprotect */
         return (uint64_t)syscall64_dispatch(SYS_MPROTECT, a1, a2, a3, 0, 0, 0);
-    case 192: { /* mmap2：offset 以页为单位（pgoffset << 12） */
-        int64_t r = syscall64_dispatch(SYS_MMAP, a1, a2, a3, a4, a5,
-                                       (int64_t)((uint64_t)a6 << 12));
-        { static int dbg; extern void vga_puts(const char*); extern void vga_put_hex(uint64_t);
-          if (dbg < 12) { dbg++;
-            vga_puts("[MMAP2] addr="); vga_put_hex((uint64_t)a1);
-            vga_puts(" len="); vga_put_hex((uint64_t)a2);
-            vga_puts(" prot="); vga_put_hex((uint64_t)a3);
-            vga_puts(" flags="); vga_put_hex((uint64_t)a4);
-            vga_puts(" -> "); vga_put_hex((uint64_t)r); vga_puts("\n"); } }
-        return (uint64_t)r;
-    }
+    case 192: /* mmap2：offset 以页为单位（pgoffset << 12） */
+        return (uint64_t)syscall64_dispatch(SYS_MMAP, a1, a2, a3, a4, a5,
+                                            (int64_t)((uint64_t)a6 << 12));
     case 79: {  /* getrlimit：glibc 的 sysconf(_SC_OPEN_MAX) 就靠它。
                  * 以前只接 191，glibc 2.35 走 79 拿到 ENOSYS → sysconf 返 -1，
                  * Xorg 的 SocketOpen 里「fd >= _SC_OPEN_MAX」直接判失败。 */
@@ -460,6 +460,9 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     }
     case 219: /* madvise：接受并当作提示，无需实际操作 */
         return 0;
+    case 250: /* fadvise64(fd, off_lo, off_hi, len, advice)：页缓存提示，空操作 */
+    case 272: /* fadvise64_64(fd, off_lo, off_hi, len_lo, len_hi, advice) */
+        return 0;
     case 242: { /* sched_getaffinity(pid, cpusetsize, mask)：报告 2 个可用 CPU */
         uint8_t m[16];
         uint32_t n = (a2 > 16) ? 16u : (uint32_t)a2;
@@ -470,8 +473,16 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
             return (uint64_t)(int64_t)-14;
         return (int64_t)n;
     }
-    case 270: /* tgkill(tgid, tid, sig)：glibc pthread_kill / vprof 存活探测 */
-        return (uint64_t)syscall64_dispatch(SYS_LNX64_TGKILL, a1, a2, a3, 0, 0, 0);
+    case 270: { /* tgkill(tgid, tid, sig)：glibc pthread_kill / vprof 存活探测。
+                   * S0-2: 致命信号（如 abort 的 SIGABRT）置 kill_requested 后
+                   * 不能原路返回用户态——abort 下一条就是 hlt，会抢在定时器
+                   * IRQ 截获之前触发 32 位 #GP。这里立即走受控退出路径。 */
+        uint64_t rr270 = (uint64_t)syscall64_dispatch(SYS_LNX64_TGKILL, a1, a2, a3, 0, 0, 0);
+        extern int user_process_kill_pending(void);
+        extern void user_exit_to_kernel(void);
+        if (user_process_kill_pending()) user_exit_to_kernel();
+        return rr270;
+    }
     case 158: /* sched_yield：只返回用户态让 PIT tick 轮转 uthread；
                  不能在内核里调用 process64_yield 切换整个进程（实测死锁）。 */
         return 0;
@@ -1140,20 +1151,24 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         if (copy_to_user((void*)(uintptr_t)a1, si, sizeof(si)) != 0) return (uint64_t)(int64_t)-14;
         return 0;
     }
-    case 117: { /* ipc：Steam 只用 SysV semget/semctl/semop 做普通信号量，最小实现 */
-        uint32_t cmd = (uint32_t)a1;
-        static int sem_ok = 0;
-        if (cmd == 2) { /* semget(key, nsems, semflg) */
-            sem_ok = 1;
-            return 1;
-        }
-        if (cmd == 3) { /* semctl(semid, semnum, cmd, arg) */
-            return 0;
-        }
-        if (cmd == 1) { /* semop(semid, sops, nsops) */
-            return 0;
-        }
-        return (uint64_t)(int64_t)-38;
+    case 117: { /* ipc：i386 SysV 信号量，实现在 sysv_sem.c
+                 * call=2 semget / 3 semctl / 4 semtimedop / 1 semop。
+                 * 旧空桩让 semop 永远成功或 -ENOSYS，Steam 工作线程
+                 * 在 std::function 赋值前就继续执行 -> bad_function_call。
+                 * 阻塞 semop 会挂起当前 32 位线程并切到兄弟线程，唤醒后
+                 * 从保存的 int80 帧重入重试。 */
+        extern int64_t sysv_sem_ipc(uint32_t call, uint32_t first,
+                                    uint32_t second, uint32_t third,
+                                    uint64_t ptr, uint64_t fifth,
+                                    uint64_t *frame, uint64_t *out_rax,
+                                    int *switched);
+        uint64_t out_rax = 0;
+        int switched = 0;
+        int64_t rv = sysv_sem_ipc((uint32_t)a1, (uint32_t)a2,
+                                  (uint32_t)a3, (uint32_t)a4, a5, a6,
+                                  (uint64_t *)f, &out_rax, &switched);
+        if (switched) return out_rax;
+        return (uint64_t)rv;
     }
     case 323: { /* eventfd(initval) */
         extern int64_t eventfd64_create(int initval, int flags);

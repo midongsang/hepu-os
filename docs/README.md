@@ -2,7 +2,7 @@
 title: 赫普OS 文档索引
 status: active
 sys_version: 0.69.1
-updated: 2026-12-17
+updated: 2026-12-21
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
 ---
@@ -50,6 +50,7 @@ source_of_truth: frontmatter of docs/*
 - [EXT2_METADATA_GUARD](design/EXT2_METADATA_GUARD.md)
 - [EXT2_MOUNT_TIMING](design/EXT2_MOUNT_TIMING.md)
 - [FS_CONTRACT](design/FS_CONTRACT.md)
+- [K0_USER_DESKTOP_PROTOCOL](design/K0_USER_DESKTOP_PROTOCOL.md)
 - [M67_OPEN06_IPC](design/M67_OPEN06_IPC.md)
 - [M67_OPEN08_FSCK_LOGIN](design/M67_OPEN08_FSCK_LOGIN.md)
 - [MOUNT_STRATEGY](design/MOUNT_STRATEGY.md)
@@ -92,6 +93,7 @@ source_of_truth: frontmatter of docs/*
 
 - [Android HAL 移植方案（ANDROID_HAL_PORTING）](planning/ANDROID_HAL_PORTING.md)
 - [BATTERY_STATUS_PLAN_2026-11-27](planning/BATTERY_STATUS_PLAN_2026-11-27.md)
+- [BROWSER_DILLO_PLAN_2026-12-18](planning/BROWSER_DILLO_PLAN_2026-12-18.md)
 - [COMPATIBILITY_LAYER](planning/COMPATIBILITY_LAYER.md)
 - [兼容层落地路线（COMPAT_ROADMAP）](planning/COMPAT_ROADMAP.md)
 - [EPOLL_REGRESSION_2026-11-18](planning/EPOLL_REGRESSION_2026-11-18.md)
@@ -105,10 +107,12 @@ source_of_truth: frontmatter of docs/*
 - [MULTIARCH_PORT_EVALUATION](planning/MULTIARCH_PORT_EVALUATION.md)
 - [NATIVE_TOOLCHAIN_PLAN_2026-12-16](planning/NATIVE_TOOLCHAIN_PLAN_2026-12-16.md)
 - [NATIVE_TOOLCHAIN_ROADMAP_2026-12-16](planning/NATIVE_TOOLCHAIN_ROADMAP_2026-12-16.md)
+- [NETWORK_PROTOCOLS_FULL_PLAN_2026-12-18](planning/NETWORK_PROTOCOLS_FULL_PLAN_2026-12-18.md)
 - [后续路线与优先级（2026-12-03）](planning/NEXT_ACTIONS_2026-12-03.md) `(historical)`
 - [赫普OS 下一阶段路线（度量 / 可靠性 / 架构收敛）](planning/NEXT_PHASE_PLAN.md) `(proposed)`
 - [HepuOS 下一阶段规划（2026-12-01）](planning/NEXT_PLAN_2026-12-01.md)
 - [NEXT_ROUTE_2026-12-17](planning/NEXT_ROUTE_2026-12-17.md)
+- [NEXT_ROUTE_2026-12-20](planning/NEXT_ROUTE_2026-12-20.md)
 - [P1 重排路线（2026-12-02）](planning/P1_ROUTE_2026-12-02.md) `(historical)`
 - [P3_BLOCKERS](planning/P3_BLOCKERS.md)
 - [组合B：SMP 硬化包实施计划（PLAN_SMP_HARDENING_R5）](planning/PLAN_SMP_HARDENING_R5.md)
@@ -149,19 +153,34 @@ source_of_truth: frontmatter of docs/*
 - [Android Limbo 可用性修复记录（0.69.2 / 0.69.3）](status/ANDROID_LIMBO_0_69_3_2026-12-13.md)
 - [0.65.0 → 0.68.0 开发台账](status/DEVELOPMENT_LEDGER_0_65_TO_0_68.md)
 - [0.68.1 → 0.69.0 开发台账](status/DEVELOPMENT_LEDGER_0_68_TO_0_69.md)
+- [DNS_ANTI_POISON_P0_5_2026-12-19](status/DNS_ANTI_POISON_P0_5_2026-12-19.md)
 - [DOC03_OVERVIEW_EVIDENCE_2026-12-02](status/DOC03_OVERVIEW_EVIDENCE_2026-12-02.md)
 - [文档说法与代码事实校正（2026-12-02）](status/DOC_FACT_CORRECTION_2026-12-02.md)
 - [运行证据索引（2026-12-02）](status/EVIDENCE_INDEX_2026-12-02.md)
 - [HepuOS 全仓现状审计（2026-12-01）](status/FULL_AUDIT_2026-12-01.md)
 - [2026-11-18 四条并行任务的集成交付记录](status/INTEGRATION_2026-11-18.md)
 - [2026-12-05 归档分支独有提交整合评审](status/INTEGRATION_2026-12-05.md)
+- [IPV6_FULL_P1_1_2026-12-19](status/IPV6_FULL_P1_1_2026-12-19.md)
+- [K0_K1_USER_DESKTOP_2026-12-19](status/K0_K1_USER_DESKTOP_2026-12-19.md)
+- [M5_00_STEAMCMD_ABI_2026-12-18](status/M5_00_STEAMCMD_ABI_2026-12-18.md)
+- [M5_01_XASH_DE_DUST_2026-12-21](status/M5_01_XASH_DE_DUST_2026-12-21.md)
+- [NET64_STACK_2026-12-18](status/NET64_STACK_2026-12-18.md)
+- [NET_DIAG_ERRNO_P0_4_2026-12-19](status/NET_DIAG_ERRNO_P0_4_2026-12-19.md)
+- [NET_POLL_FIX_2026-12-18](status/NET_POLL_FIX_2026-12-18.md)
 - [当前未关闭问题清单](status/OPEN_BUGS.md)
 - [PERF_BASELINE_2026-11-18](status/PERF_BASELINE_2026-11-18.md)
 - [PERF_BASELINE_2026-12-15](status/PERF_BASELINE_2026-12-15.md)
 - [PERF_EVAL_REVIEW_2026-12-15](status/PERF_EVAL_REVIEW_2026-12-15.md)
+- [PERF_M2_09_2026-12-17](status/PERF_M2_09_2026-12-17.md)
+- [PERF_M2_10B_2026-12-17](status/PERF_M2_10B_2026-12-17.md)
+- [PERF_M2_10C_2026-12-17](status/PERF_M2_10C_2026-12-17.md)
+- [PERF_M2_10D_2026-12-17](status/PERF_M2_10D_2026-12-17.md)
+- [PERF_M2_10_2026-12-17](status/PERF_M2_10_2026-12-17.md)
 - [本轮收尾状态（P1 存储 / P3 门禁 / OPEN-02 边界 / SB-25 方案）](status/ROUND_2026-11-26_P1_P3_OPEN02.md)
+- [SOCKOPT_API_FIX_2026-12-19](status/SOCKOPT_API_FIX_2026-12-19.md)
 - [SYSTEM_ASSESSMENT_2026-12-17](status/SYSTEM_ASSESSMENT_2026-12-17.md)
 - [SYSTEM_TOOLS](status/SYSTEM_TOOLS.md)
+- [TCP_UDP_ROBUSTNESS_P0_3_2026-12-19](status/TCP_UDP_ROBUSTNESS_P0_3_2026-12-19.md)
 - [VERSIONING](status/VERSIONING.md)
 - [VM_INSTANCES](status/VM_INSTANCES.md)
 

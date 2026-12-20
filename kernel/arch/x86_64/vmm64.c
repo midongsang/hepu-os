@@ -183,8 +183,27 @@ void vmm64_init(uint64_t pml4_addr)
 }
 
 /* 获取或创建页表 */
+/* M5-00 / S0-1: 并发建中间页表页的短锁。
+ *
+ * 两个用户线程同时 mmap 到同一个尚未建 PT 的 2MB 区段时，旧代码会各自
+ * pmm64_alloc_page 一张 PT、先后写同一个 parent[index]：先写进去的 PT
+ * 变成孤儿，第一个线程随后把 PTE 写进孤儿页，用户页表里却看不到这段映射。
+ * 这里只保护「检查 -> 分配清零 -> 发布表项」这几步，不覆盖 map 后续的
+ * TLB shootdown，避免持自旋锁等 IPI ACK。启动早期也安全：不依赖 LAPIC。 */
+static volatile uint32_t g_pt_create_lock;
+static inline void vmm64_pt_create_lock(void)
+{
+    while (__sync_lock_test_and_set(&g_pt_create_lock, 1))
+        __asm__ volatile("pause" ::: "memory");
+}
+static inline void vmm64_pt_create_unlock(void)
+{
+    __sync_lock_release(&g_pt_create_lock);
+}
+
 static pte_t *vmm64_get_or_create_table(pte_t *parent, int index, uint64_t flags)
 {
+    vmm64_pt_create_lock();
     /* SEC-19 修复②: 大页防护。
      * 大页 PDE 同样是 present，原来会顺着 `parent[index] & PAGE_MASK` 把
      * 那 2MB 数据的物理基址当成页表基址返回，调用方接着往里面写 PTE ——
@@ -195,12 +214,14 @@ static pte_t *vmm64_get_or_create_table(pte_t *parent, int index, uint64_t flags
         vga_puts("[VMM64] ERROR: huge page used as table, index=");
         vga_put_hex((uint64_t)index);
         vga_puts("\n");
+        vmm64_pt_create_unlock();
         return 0;
     }
     if (!(parent[index] & PAGE_PRESENT)) {
         uint64_t new_table = pmm64_alloc_page();
         if (!new_table) {
             vga_puts("[VMM64] ERROR: pmm64_alloc_page failed\n");
+            vmm64_pt_create_unlock();
             return 0;
         }
         /* 清零新页表（用简单循环；新表页可能在>=1GB，走高半区直接映射访问） */
@@ -210,7 +231,9 @@ static pte_t *vmm64_get_or_create_table(pte_t *parent, int index, uint64_t flags
         }
         parent[index] = new_table | flags;
     }
-    return (pte_t *)vmm64_phys_to_virt(parent[index] & PAGE_MASK);
+    pte_t *table = (pte_t *)vmm64_phys_to_virt(parent[index] & PAGE_MASK);
+    vmm64_pt_create_unlock();
+    return table;
 }
 
 /* V0.33: 2MB 大页拆分

@@ -954,7 +954,27 @@ int ext2_64_read_contig(const char *path, uint32_t offset, uint32_t size, uint8_
     while (remaining) {
         uint32_t sb = file_off / ext2_block_size;
         uint32_t first = 0;
-        if (ext2_64_bmap(&inode, sb, &first) != 0 || !first) return -1;
+        if (ext2_64_bmap(&inode, sb, &first) != 0) return -1;
+        if (!first) {
+            /* 稀疏文件洞：按 POSIX 语义补零继续读，不能把整个文件判失败。
+             * 根分区里部分系统库（含 64 位 libc）有洞；旧代码一见洞就
+             * return -1，迫使 mmap 退化成逐页 ext2 查找（TCG 下极慢）。 */
+            uint32_t max_blocks = (remaining + ext2_block_size - 1) / ext2_block_size;
+            uint32_t hole_blocks = 1;
+            while (hole_blocks < max_blocks) {
+                uint32_t cur = 0;
+                if (ext2_64_bmap(&inode, sb + hole_blocks, &cur) != 0 || cur)
+                    break;
+                hole_blocks++;
+            }
+            uint32_t hole_bytes = hole_blocks * ext2_block_size;
+            if (hole_bytes > remaining) hole_bytes = remaining;
+            memset(p, 0, hole_bytes);
+            p += hole_bytes;
+            file_off += hole_bytes;
+            remaining -= hole_bytes;
+            continue;
+        }
         uint32_t max_blocks = (remaining + ext2_block_size - 1) / ext2_block_size;
         uint32_t run_blocks = 1;
         uint32_t prev = first;
@@ -2386,6 +2406,7 @@ typedef struct {
     uint32_t *sizes;
     int n;
     int max;
+    int skip;
 } ext2_64_list_ctx_t;
 
 static int ext2_64_list_read_block(void *vctx, uint32_t block_index, uint8_t *buf)
@@ -2400,6 +2421,7 @@ static int ext2_64_list_emit(void *vctx, const ext2_dir_entry_t *entry, uint32_t
     int nlen = entry->name_len;
 
     (void)abs_off;
+    if (ctx->skip > 0) { ctx->skip--; return 0; }
     if (ctx->n >= ctx->max) return 1;
     if (nlen > 255) nlen = 255;
     for (int i = 0; i < nlen; i++) ctx->names[ctx->n][i] = entry->name[i];
@@ -2421,8 +2443,8 @@ static int ext2_64_list_emit(void *vctx, const ext2_dir_entry_t *entry, uint32_t
     return 0;
 }
 
-int ext2_64_list_dir_entries_ex(const char *path, char names[][256], uint8_t *types,
-                                uint32_t *sizes, int max_entries)
+int ext2_64_list_dir_entries_range(const char *path, char names[][256], uint8_t *types,
+                                   uint32_t *sizes, int max_entries, int skip)
 {
     const char *rpath = ext2_64_resolve_path(path);
 
@@ -2440,12 +2462,19 @@ int ext2_64_list_dir_entries_ex(const char *path, char names[][256], uint8_t *ty
     ctx.sizes = sizes;
     ctx.n = 0;
     ctx.max = max_entries;
+    ctx.skip = skip > 0 ? skip : 0;
 
     int r = ext2_dir_walk(&inode, ext2_block_size, dir_buf,
                           ext2_64_list_read_block, &ctx,
                           ext2_64_list_emit, &ctx);
     if (r < 0) return -1;
     return ctx.n;
+}
+
+int ext2_64_list_dir_entries_ex(const char *path, char names[][256], uint8_t *types,
+                                uint32_t *sizes, int max_entries)
+{
+    return ext2_64_list_dir_entries_range(path, names, types, sizes, max_entries, 0);
 }
 
 /* 创建文件（公开接口） */

@@ -29,6 +29,8 @@
 #include "ipc64.h"      /* M67: 64 位用户态邮箱队列 */
 #include "shm64.h"      /* K0: 64 位共享内存段 */
 
+extern int vga_printf(const char *fmt, ...);
+
 int g_running_linux_elf = 0;  /* V0.20.70: 当前是否在运行Linux ABI ELF */
 
 /* 用户空间访问安全 */
@@ -108,6 +110,9 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
 #define SYSCALL_IPC_QUEUE_CREATE SYS_IPC_QUEUE_CREATE
 #define SYSCALL_SHM_CREATE SYS_SHM_CREATE
 #define SYSCALL_SHM_ATTACH SYS_SHM_ATTACH
+#define SYSCALL_LNX64_SHMGET SYS_LNX64_SHMGET
+#define SYSCALL_LNX64_SHMAT  SYS_LNX64_SHMAT
+#define SYSCALL_LNX64_SHMCTL SYS_LNX64_SHMCTL
 #define SYSCALL_GETPPID SYS_GETPPID
 #define SYSCALL_UNLINK  SYS_UNLINK
 #define SYSCALL_MKDIR   SYS_MKDIR
@@ -727,7 +732,8 @@ void syscall64_full_init(void)
 static int64_t sys_write(int fd, const char *buf, int count)
 {
     if (count <= 0) return 0;
-    if (count > 4096) count = 4096;  /* 限制单次写入大小 */
+    /* 不在入口截断 count：普通文件的 write 语义由 fs_do_write 分块写满；
+     * 终端/管道等字符路径各自在分支内限制单次搬运缓冲。 */
 
     /* epoll/eventfd 分流：epfd 不允许 write（误用返回 EINVAL）；eventfd 走计数器。 */
     int kind = epoll64_fd_kind(fd);
@@ -739,14 +745,20 @@ static int64_t sys_write(int fd, const char *buf, int count)
     if ((fd == 1 || fd == 2) && !sys_files_tbl[fd_table_index()][fd].used) {
         extern void *kmalloc(uint32_t size);
         extern void kfree(void *ptr);
-        uint8_t *kernel_buf = (uint8_t *)kmalloc(count);
-        if (!kernel_buf) return -1;
-        if (copy_from_user(kernel_buf, buf, count) != 0) {
+        int off = 0;
+        while (off < count) {
+            int n = count - off;
+            if (n > 4096) n = 4096;
+            uint8_t *kernel_buf = (uint8_t *)kmalloc((uint32_t)n);
+            if (!kernel_buf) return off > 0 ? off : -1;
+            if (copy_from_user(kernel_buf, buf + off, (size_t)n) != 0) {
+                kfree(kernel_buf);
+                return off > 0 ? off : -1;
+            }
+            console_write_user_buf((const char *)kernel_buf, (uint32_t)n);
             kfree(kernel_buf);
-            return -1;
+            off += n;
         }
-        console_write_user_buf((const char *)kernel_buf, (uint32_t)count);
-        kfree(kernel_buf);
         return count;
     }
 
@@ -769,16 +781,17 @@ static int64_t sys_write(int fd, const char *buf, int count)
         if (fi.pipe_buf < 0 || fi.pipe_buf >= MAX_PIPES) return -1;
         extern void *kmalloc(uint32_t size);
         extern void kfree(void *ptr);
-        uint8_t *kernel_buf = (uint8_t *)kmalloc(count);
+        int want = count > PIPE_BUF_SIZE ? PIPE_BUF_SIZE : count;
+        uint8_t *kernel_buf = (uint8_t *)kmalloc((uint32_t)want);
         if (!kernel_buf) return -1;
-        if (copy_from_user(kernel_buf, buf, count) != 0) {
+        if (copy_from_user(kernel_buf, buf, (size_t)want) != 0) {
             kfree(kernel_buf);
             return -1;
         }
         pipe_t *p = &g_pipes[fi.pipe_buf];
         uint64_t pf = spinlock_lock_irqsave(&g_pipe_lock);
         int written = 0;
-        for (int i = 0; i < count; i++) {
+        for (int i = 0; i < want; i++) {
             int next = (p->tail + 1) % PIPE_BUF_SIZE;
             if (next == p->head) break;  /* 满 */
             p->data[p->tail] = kernel_buf[i];
@@ -829,7 +842,8 @@ static int stdin_poll_getchar(void)
 static int64_t sys_read(int fd, char *buf, int count)
 {
     if (count <= 0) return 0;
-    if (count > 4096) count = 4096;
+    /* 不在入口截断 count：普通文件由 fs_do_read 分块读满；
+     * 字符/管道/伪文件分支各自限制单次缓冲。 */
 
     /* epoll/eventfd 分流：epfd 不允许 read（误用返回 EINVAL）；eventfd 走计数器。 */
     int kind = epoll64_fd_kind(fd);
@@ -923,11 +937,17 @@ static int64_t sys_read(int fd, char *buf, int count)
             extern void *kmalloc(uint32_t size);
             extern void kfree(void *ptr);
             extern void console_write_user_buf(const char *s, uint32_t n);
-            uint8_t *kb = (uint8_t *)kmalloc((uint32_t)count);
-            if (!kb) return -1;
-            if (copy_from_user(kb, buf, (size_t)count) != 0) { kfree(kb); return -1; }
-            console_write_user_buf((const char *)kb, (uint32_t)count);
-            kfree(kb);
+            int off = 0;
+            while (off < count) {
+                int n = count - off;
+                if (n > 4096) n = 4096;
+                uint8_t *kb = (uint8_t *)kmalloc((uint32_t)n);
+                if (!kb) return off > 0 ? off : -1;
+                if (copy_from_user(kb, buf + off, (size_t)n) != 0) { kfree(kb); return off > 0 ? off : -1; }
+                console_write_user_buf((const char *)kb, (uint32_t)n);
+                kfree(kb);
+                off += n;
+            }
             return count;
         }
     }
@@ -990,7 +1010,8 @@ static int64_t sys_read(int fd, char *buf, int count)
         int nonblock = (sys_files_tbl[fd_table_index()][fd].status_flags & 0x800) ? 1 : 0;
         extern void *kmalloc(uint32_t size);
         extern void kfree(void *ptr);
-        uint8_t *tmp = (uint8_t *)kmalloc((uint32_t)count);
+        int want = count > PIPE_BUF_SIZE ? PIPE_BUF_SIZE : count;
+        uint8_t *tmp = (uint8_t *)kmalloc((uint32_t)want);
         if (!tmp) return -1;
         pipe_t *p = &g_pipes[fi.pipe_buf];
         for (;;) {
@@ -1001,7 +1022,7 @@ static int64_t sys_read(int fd, char *buf, int count)
                 return 0;
             }
             int n = 0;
-            while (n < count && p->head != p->tail) {
+            while (n < want && p->head != p->tail) {
                 tmp[n++] = p->data[p->head];
                 p->head = (p->head + 1) % PIPE_BUF_SIZE;
             }
@@ -1053,7 +1074,7 @@ static int64_t sys_read(int fd, char *buf, int count)
 static int64_t sys_pread(int fd, char *buf, int count, int64_t offset)
 {
     if (count <= 0) return 0;
-    if (count > 4096) count = 4096;
+    /* 不在入口截断：pread 普通文件同样应读满 count（fs_do_pread 分块）。 */
 
     fs_fd_info_t fi;
     if (fs_fd_snapshot(fd, &fi) != 0) return -1;
@@ -2790,8 +2811,11 @@ static int64_t sys_tgkill(int tgid, int tid, int sig) {
         int exists = (tid == self) || uthread_tid_exists_in_owner(owner, tid);
         if (!exists) return -3; /* ESRCH */
         if (sig == 0) return 0;
-        /* 尚无逐线程信号投递：致命信号按进程终止，其余视为已接受。 */
-        if (sig == 9 || sig == 15) return user_process_kill(tgid);
+        /* 尚无逐线程信号投递：致命信号按进程终止，其余视为已接受。
+         * S0-2: 漏掉 SIGABRT 会让 glibc abort() 的 raise() 返回 0，
+         * abort 随后执行 hlt 指令触发 32 位 #GP 并把整机带进 PANIC-0D。 */
+        if (sig == 6 || sig == 8 || sig == 9 || sig == 11 || sig == 15)
+            return user_process_kill(tgid);
         return 0;
     }
     if (process64_is_child(tgid, self)) {
@@ -2809,8 +2833,8 @@ static int64_t sys_kill(int pid, int sig) {
     extern void process64_send_signal(int pid, int signum);
     int self = user_process_get_current_pid();
     if (pid <= 0) return -1;
-    /* SIGKILL(9) 或 SIGTERM(15) → 直接终止 */
-    if (sig == 9 || sig == 15) {
+    /* 致命信号（ABRT/FPE/KILL/SEGV/TERM）→ 终止进程 */
+    if (sig == 6 || sig == 8 || sig == 9 || sig == 11 || sig == 15) {
         if (pid == self) return user_process_kill(pid);
         if (process64_is_child(pid, self)) return user_process_kill(pid);
         return -1;
@@ -5282,6 +5306,29 @@ static int64_t wrap_fsync(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_
     return ide_ext2_sync();
 }
 
+/* SysV 共享内存 64 位 Linux ABI（Linux 29/30/31，经 compat_gate 翻译）。
+ * 32 位 glibc 走 int80 ipc(117)，见 sysv_shm.c。 */
+static int64_t wrap_sysv_shmget(int64_t a1, int64_t a2, int64_t a3,
+                                int64_t a4, int64_t a5, int64_t a6) {
+    (void)a4; (void)a5; (void)a6;
+    extern int64_t sysv_shmget64(int64_t key, int64_t size, int64_t shmflg);
+    return sysv_shmget64(a1, a2, a3);
+}
+
+static int64_t wrap_sysv_shmat(int64_t a1, int64_t a2, int64_t a3,
+                               int64_t a4, int64_t a5, int64_t a6) {
+    (void)a4; (void)a5; (void)a6;
+    extern int64_t sysv_shmat64(int64_t shmid, int64_t shmaddr, int64_t shmflg);
+    return sysv_shmat64(a1, a2, a3);
+}
+
+static int64_t wrap_sysv_shmctl(int64_t a1, int64_t a2, int64_t a3,
+                                 int64_t a4, int64_t a5, int64_t a6) {
+    (void)a4; (void)a5; (void)a6;
+    extern int64_t sysv_shmctl64(int64_t shmid, int64_t cmd, int64_t buf);
+    return sysv_shmctl64(a1, a2, a3);
+}
+
 /* 读取能力授权审计环（只返回拒绝记录）。a1=用户缓冲(cap_audit_rec_t[]) a2=最多条数 */
 static int64_t wrap_cap_audit(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a3;(void)a4;(void)a5;(void)a6;
@@ -5320,6 +5367,9 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_IPC_RECV] = wrap_ipc_recv,
     [SYSCALL_SHM_CREATE] = wrap_shm_create,
     [SYSCALL_SHM_ATTACH] = wrap_shm_attach,
+    [SYSCALL_LNX64_SHMGET] = wrap_sysv_shmget,
+    [SYSCALL_LNX64_SHMAT]  = wrap_sysv_shmat,
+    [SYSCALL_LNX64_SHMCTL] = wrap_sysv_shmctl,
     /* 新增系统调用 */
     [SYSCALL_GETPPID] = wrap_getppid,
     [SYSCALL_UNLINK]  = wrap_unlink,

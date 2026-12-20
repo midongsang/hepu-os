@@ -203,15 +203,23 @@ int vfs64_create(const char *kpath, uint32_t flags)
     return m.be->create(local, flags);
 }
 
-int vfs64_iterate(const char *kpath, struct vfs_dirent *out, int max)
+int vfs64_iterate_from(const char *kpath, struct vfs_dirent *out, int max, int skip)
 {
-    if (!kpath || !out || max <= 0) return -1;
+    if (!kpath || !out || max <= 0 || skip < 0) return -1;
     struct vfs_mount m;
-    if (!find_mount_copy(kpath, &m) || !m.be->iterate) return -1;
+    if (!find_mount_copy(kpath, &m)) return -1;
+    if (!m.be->iterate && !m.be->iterate_from) return -1;
 
     char local[256];
     if (mount_local_path(&m, kpath, local, sizeof(local)) < 0) return -1;
+    if (m.be->iterate_from) return m.be->iterate_from(local, out, max, skip);
+    if (skip != 0) return -1;
     return m.be->iterate(local, out, max);
+}
+
+int vfs64_iterate(const char *kpath, struct vfs_dirent *out, int max)
+{
+    return vfs64_iterate_from(kpath, out, max, 0);
 }
 
 int vfs64_unlink(const char *kpath)

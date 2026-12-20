@@ -103,6 +103,32 @@ user_enter32:
 .global int80_entry
 int80_entry:
     swapgs
+    /* M5-00: 32 位 int80 必须使用当前进程自己的内核栈。
+     * 此前直接从 TSS.RSP0 的 BSP 公共 kernel_stack 运行，调度器在
+     * xash 的 int80 里保存的帧会被 idle / 其他 int80 入口从栈顶覆盖，
+     * 实测表现为 process64_schedule 的 canary 被踩成返回地址并触发
+     * STACK SMASHING DETECTED。CPU 已在旧栈压好 5 槽硬件帧，这里把
+     * 40 字节原样搬到 %gs:0x00 指向的进程内核栈顶再继续。
+     * r10/r11 不是 i386 ABI 寄存器，后续也不会恢复给用户，可作暂存。 */
+    movq %rsp, %r10
+    movq %gs:0x00, %rsp
+    testq %rsp, %rsp
+    jz 1f
+    subq $40, %rsp
+    movq 0(%r10), %r11
+    movq %r11, 0(%rsp)
+    movq 8(%r10), %r11
+    movq %r11, 8(%rsp)
+    movq 16(%r10), %r11
+    movq %r11, 16(%rsp)
+    movq 24(%r10), %r11
+    movq %r11, 24(%rsp)
+    movq 32(%r10), %r11
+    movq %r11, 32(%rsp)
+    jmp 2f
+1:
+    movq %r10, %rsp
+2:
     pushq %rax
     pushq %rbx
     pushq %rcx
