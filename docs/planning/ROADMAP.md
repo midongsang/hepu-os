@@ -411,6 +411,7 @@ M2-07/M2-08 已完成，当前从“图形前置”转到“可靠性 + 32 位�
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-21 | **S1-1 匿名 VMA + 按需分页第一阶段**：64 位匿名 `mmap`/`brk`/8MB TLS 预留区改为每进程 VMA 登记 + #PF/uaccess 按需分配清零页；`mprotect/mremap/munmap/mlock/fork/swap` 适配；顺带修复 fork 子进程退出前 `child_pml4` 被快照清理清零导致页表/swap 槽泄漏。验证：64 位清洁构建、32 位 KUnit 629 通过、UP/SMP2/desktop 门禁、P1-5 与 QEMU 冒烟全绿。边界：文件映射页缓存、空洞表/VMA 动态化未做。见 `docs/status/S1_1_ANON_VMA_LAZY_PAGING_2026-12-21.md`。 |
 | 2026-12-21 | **M5-01 xash3d de_dust 首帧**：修复 getdents64 目录分页（原 64 项截断导致 `models/` 后段模型被 Xash 判为磁盘不存在），`map de_dust` 模型/精灵加载 0 失败并抓到场景首帧；2048MB 通过，1GB 仍 OOM（mmap 逐页预分配）。证据 `docs/status/M5_01_XASH_DE_DUST_2026-12-21.md`。 |
 | 2026-12-14 | **M2-02 SDL 1.2 起步（未过）**：i386 SDL 1.2 动态库因 X11/音频依赖版本记录在本内核 ld.so 上失败；静态链 `libSDL.a` 可加载，但 `SDL_VideoInit("fbcon")` 在驱动初始化前 `rip=0` 崩溃。探针 `user/apps/linux_m1/sdlfb.c` 与打包脚本保留，下一步裁后端或补桩库。 |
 | 2026-12-14 | **R1/M2 依赖顺序细化**：按“解锁下一个真实程序”排出 10 步（改模式 → 输入 → SDL 完整后端 → 软件 GL → 真 Xorg → GLX → 音频 → 网络 → Steam 依赖 → CS 1.6），标注不可交换顺序、可并行项、改道判据（真 Xorg 两周未通必须重新确认），总预估 8–12 周。 |

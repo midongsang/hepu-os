@@ -76,6 +76,16 @@ static inline uint64_t ua_read_cr3(void)
 
 static int ua_page_ok(uint64_t addr, int write)
 {
+#ifndef HEPU_UACCESS_HOST_TEST
+    /* S1: 匿名 VMA 按需分页——内核 copy_to/from_user 遇到尚未 touch 的页，
+     * 先按 VMA 权限分配清零页（或把已换出页换入），再走原来的页表核对。 */
+    {
+        extern int mm64_ensure_user_page(uint64_t pml4, uint64_t va, int write);
+        uint64_t cr3 = UA_READ_CR3();
+        if ((cr3 & PTE_ADDR) != 0)
+            (void)mm64_ensure_user_page(cr3 & PTE_ADDR, addr & ~0xFFFULL, write);
+    }
+#endif
     uint64_t *tbl = UA_PHYS_PTR(UA_READ_CR3() & PTE_ADDR);
     for (int lvl = 0; lvl < 4; lvl++) {
         uint64_t e = tbl[(addr >> (39 - 9 * lvl)) & 0x1FF];

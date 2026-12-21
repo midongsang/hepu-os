@@ -16,6 +16,10 @@ supersedes: null
 > 远期微内核形态的设想"，具体实现以 `kernel/arch/x86_64/Makefile` 编入源码为准。
 > 现役内存事实：PMM/VMM + 每进程私有 PML4（`user_aspace64.c`）、8MB 内核堆（`kheap64.c`）、
 > 块缓存 256×512B（`blk_cache64.c`）、swap 原语与内存压力触发路径已接通（`swap64.c` + `memory_pressure.c`；P1-4）。
+> **2026-12-21 更新**：64 位内核已加入每进程匿名 VMA 表与按需零页分页（`fs_mm_sys.c`，8 槽 × 128 项）：
+> 匿名 `mmap`/`brk`/glibc 8MB TLS 预留区仅登记 VMA，首次访问在 #PF 或内核 uaccess 中按 4KB 分配清零页；
+> 文件映射与 `MAP_PHYS` 仍是急切映射，`mmap_holes[64]` 空洞表与 VMA 固定容量尚未替换，32 位内存模型未改。
+> 详见 `docs/status/S1_1_ANON_VMA_LAZY_PAGING_2026-12-21.md`。
 
 好问题！内存、显存和储存是操作系统的三大核心资源管理。让我结合赫普OS的**目标微内核形态**（当前实现为单体内核），深入讲解这三者是如何协同工作的。
 

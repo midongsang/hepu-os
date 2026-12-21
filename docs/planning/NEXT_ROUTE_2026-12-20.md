@@ -3,6 +3,7 @@
 > 输入：`docs/planning/ROADMAP.md`、`docs/planning/NEXT_ROUTE_2026-12-17.md`、`docs/status/M5_00_STEAMCMD_ABI_2026-12-18.md`、`a0ea1df` 及 2026-12-20 的 `steamcmd` app 90 实跑证据。
 > **2026-12-20 修订说明**：本版对上一版逐条做了代码核查。上一版把“从故障推出来的猜测”写成了现状事实（如“缺 VFS/缺 seccomp/缺 clone3/缺 AF_UNIX”），本版改为只写有文件行号或实测日志支撑的内容，其余标“未核实/待验证”。
 > 目标顺序不变：**M5-00 过渡取证 → xash3d 可玩（A5）→ Steam 客户端 GUI（M5-01）→ 日常主力系统**；`steamcmd` 取证不算 M5 完成。
+> **2026-12-21 进展**：S1 第 1 项第一阶段（64 位匿名 VMA 表 + 按需零页分页，覆盖匿名 `mmap`/`brk`/glibc TLS 预留区）已完成并验证，结果与边界见 `docs/status/S1_1_ANON_VMA_LAZY_PAGING_2026-12-21.md`。下文第 0/1 节关于“无 VMA/匿名 mmap 逐页预分配”的描述保留为 2026-12-20 基线；文件映射页缓存、VA 空洞表/VMA 固定上限、任务模型仍按 S1 后续子项推进。
 > 原则：真实 QEMU 串口/抓包/脏盘证据；结构性重构不得脱离 M5 主线空转。
 
 ## 0. 一句话判断（已核查部分）
@@ -54,10 +55,10 @@
 顺序不能反：**先 VMA，后任务模型**。
 
 1. **VMA + 按需分页 + 页缓存 MVP**
-   - 每进程 VMA 区间：`start/end/prot/flags/file/offset`；统一 `mmap/munmap/mprotect/mremap/brk`。
-   - `mmap` 只登记，物理页缺页时分配；零页、COW、guard page、栈增长、按 VMA 计配额。
-   - 文件映射接入页缓存，支持 `MAP_PRIVATE` COW；共享写回列 P1 子项。
-   - 去掉“64 个空洞”等临时约束。
+   - [x] **匿名 VMA + 按需分页（第一阶段，2026-12-21）**：64 位匿名 `mmap`/`brk`/8MB TLS 预留区只登记 VMA（8 槽 × 128 项，含 `start/end/prot`），首次访问 #PF 或内核 uaccess 时按 4KB 分配清零页；`mprotect/mremap/munmap/mlock/fork/swap` 已适配。见 `docs/status/S1_1_ANON_VMA_LAZY_PAGING_2026-12-21.md`（证据 `docs/status/evidence-s1-1-vma-2026-12-21/`）。
+   - [ ] **页缓存与文件映射**：文件映射接入页缓存，支持 `MAP_PRIVATE` COW；共享写回列 P1 子项；文件映射目前仍急切映射。
+   - [ ] **VA/VMA 动态化**：去掉 `mmap_holes[64]` 与固定 8×128 VMA 槽，统一 `mmap/munmap/mprotect/mremap/brk`；补 guard page/栈增长/按 VMA 配额验收探针与 1GB Xash 复测。
+   - [ ] COW/零页共享优化与压力验证（当前 fork 深拷贝路径未改）。
 2. **任务/线程模型**
    - 动态 task/thread-group 对象、引用计数与退出清理；64/32 位 `clone`/`clone3`/fork/vfork 语义；TLS、robust futex、`clear_tid`、基本信号、`exit_group`。
    - 去掉 64 线程固定上限；理顺唤醒、调度、SMP TLB 刷新；修 `PANIC-0D` 根因。

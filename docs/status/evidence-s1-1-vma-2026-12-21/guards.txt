@@ -1,0 +1,6 @@
+sha256: c0db90ea3cb0bb545bb264dd47282cf16e21459cb86234f034a25f74f118dae1  build_x86_64/hepu-kernel64.bin
+boot_layout: [BOOT-LAYOUT] OK: kernel=1381504/1441792 bytes (95.82%), margin=60288
+syscall_guard: [SYSCALL-GUARD] OK: native=173 aliases=125 unique
+undefined_symbols_count: 0
+build64_errors: 0
+build64_implicit_declarations: 0

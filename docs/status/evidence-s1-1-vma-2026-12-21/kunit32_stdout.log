@@ -1,0 +1,13 @@
+KUNIT32: PASS
+  [KUNIT] result: 0x0000000D passed, 0x00000000 failed, 0x00000000 skipped
+  [KUNIT] result: 0x0000000A passed, 0x00000000 failed, 0x00000000 skipped
+  [KUNIT] result: 0x0000000E passed, 0x00000000 failed, 0x00000000 skipped
+  [KUNIT] result: 0x0000000F passed, 0x00000000 failed, 0x00000000 skipped
+  [KUNIT] result: 0x0000000D passed, 0x00000000 failed, 0x00000000 skipped
+  [KUNIT] result: 0x00000009 passed, 0x00000000 failed, 0x00000000 skipped
+  [KUNIT] result: 0x0000000D passed, 0x00000000 failed, 0x00000000 skipped
+  [KUNIT] result: 0x00000012 passed, 0x00000000 failed, 0x00000000 skipped
+  [KUNIT] result: 0x00000012 passed, 0x00000000 failed, 0x00000000 skipped
+  [KUNIT] result: 0x00000014 passed, 0x00000000 failed, 0x00000000 skipped
+  [KUNIT] result: 0x0000000C passed, 0x00000000 failed, 0x00000000 skipped
+  [KTEST] RESULT: ALL PASS
