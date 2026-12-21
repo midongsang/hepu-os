@@ -120,7 +120,7 @@ void oobe64_save_system_conf(int lang, int tz_min)
     buf[p++] = lang_s[0];
     buf[p++] = lang_s[1];
     buf[p++] = '\n';
-    const char *t = "tz_min=";
+    const char *t = "utc_offset_min=";
     for (int i = 0; t[i]; i++) buf[p++] = t[i];
     /* 整数转十进制 */
     int v = tz_min, dv = 100000, started = 0;
@@ -135,6 +135,10 @@ void oobe64_save_system_conf(int lang, int tz_min)
     buf[p++] = '\n';
     buf[p] = '\0';
     auth64_write_config(SYS_PATH, buf, p);
+    {
+        extern void rtc64_set_utc_offset_min(int minutes);
+        rtc64_set_utc_offset_min(tz_min);
+    }
     /* 语言独立文件，方便 l10n 模块读取 */
     char lb[4] = { lang_s[0], lang_s[1], '\n', '\0' };
     auth64_write_config(LANG_PATH, lb, 3);

@@ -77,3 +77,15 @@ P0-2（提交 G1 现状）→ P0-1（LBA/体积护栏）→ P0-3（修 kunit 红
 `docs/security/OPEN_SOURCE_POLICY.md` 修正仓库 URL、生效日期、真实组件/原型状态与商业授权表述；
 同步代码文案、架构文档与 `tools/check_docs.py` 路径/许可证检查。验证与限制详见
 `docs/status/P1_4_LICENSE_POLICY_2026-12-21.md`。
+
+## 6. P1-5 执行结果（2026-12-21）
+
+已完成：`system.conf` 增 `utc_offset_min=480`（默认 +8，兼容 `tz_min`）；新增 `hepu_localtime.h`
+与 `rtc64_local_*()` 32/64 位本地时间 API，内部时间戳/日志/TLS/HTTP 保持 UTC，仅桌面、锁屏、
+通知、灵动岛 UI 展示换算；锁屏无账户首启单击/按键直达桌面，已配置账户仍进登录页并改为
+`Click to sign in`（中文“点击登录”；无密码中文“点击进入桌面”）；`tools/ci/test_localtime.c`
+与 `tools/ci/p1_5_timezone_smoke.py` 两个测试已接入 CI。本地验证：64 位构建与布局检查通过、
+32 位 KUnit 629 通过 0 失败、host 自测 4/4、P1-5 冒烟两场景 PASS、既有 QEMU 冒烟 PASS，
+截图/串口证据见 `docs/status/evidence-p1-5-2026-12-21/`，状态文档见
+`docs/status/P1_5_TIMEZONE_LOCK_2026-12-21.md`。限制：中文 UI 未截图验证（仅确认点阵字形
+覆盖）；CI 新步骤尚未在 GitHub Actions 实际运行；需提交推送后在线确认。

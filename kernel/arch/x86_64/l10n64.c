@@ -26,7 +26,7 @@ static const char *g_str[2][L10N_STR_COUNT] = {
     {
         "\xe6\xac\xa2\xe8\xbf\x8e\xe4\xbd\xbf\xe7\x94\xa8 Hepu OS",              /* 欢迎使用 Hepu OS */
         "\xe8\xaf\xb7\xe8\xbe\x93\xe5\x85\xa5\xe5\xaf\x86\xe7\xa0\x81",          /* 请输入密码 */
-        "\xe7\x82\xb9\xe5\x87\xbb\xe4\xbb\xbb\xe6\x84\x8f\xe5\x8a\xa8\xe4\xbd\x9c\xe8\xa7\xa3\xe9\x94\x81", /* 点击任意动作解锁 */
+        "\xe7\x82\xb9\xe5\x87\xbb\xe7\x99\xbb\xe5\xbd\x95",                      /* 点击登录 */
         "\xe5\x85\xb3\xe6\x9c\xba",                                              /* 关机 */
         "\xe7\xbd\x91\xe7\xbb\x9c",                                              /* 网络 */
         "\xe9\x9f\xb3\xe9\x87\x8f",                                              /* 音量 */
@@ -40,12 +40,13 @@ static const char *g_str[2][L10N_STR_COUNT] = {
         "%02d:%02d %04d-%02d-%02d",                                              /* 时钟格式 */
         "\xe5\xaf\x86\xe7\xa0\x81\xe9\x94\x99\xe8\xaf\xaf\xef\xbc\x8c\xe8\xaf\xb7\xe9\x87\x8d\xe6\x96\xb0\xe8\xbe\x93\xe5\x85\xa5", /* 密码错误，请重新输入 */
         "\xe9\x94\xae\xe7\x9b\x98",                                              /* 键盘 */
+        "\xe7\x82\xb9\xe5\x87\xbb\xe8\xbf\x9b\xe5\x85\xa5\xe6\xa1\x8c\xe9\x9d\xa2", /* 点击进入桌面 */
     },
     /* en_US */
     {
         "Welcome to Hepu OS",
         "Enter password",
-        "Click any action to unlock",
+        "Click to sign in",
         "Shut down",
         "Network",
         "Volume",
@@ -59,6 +60,7 @@ static const char *g_str[2][L10N_STR_COUNT] = {
         "%02d:%02d %04d-%02d-%02d",
         "Wrong password, please try again",
         "VKB",
+        "Click to enter desktop",
     }
 };
 

@@ -1,0 +1,5 @@
+[P1-5] clock utc=2026-12-21 03:45:01 local=2026-12-21 11:45:01 wd=2 offset=480 hint=enter-desktop
+[P1-5] no-password: click -> desktop PASS
+[P1-5] clock utc=2026-12-21 03:45:01 local=2026-12-21 11:45:01 wd=2 offset=480 hint=signin
+[P1-5] account: click -> login (no bypass) PASS
+P1-5 TIMEZONE SMOKE: PASS
