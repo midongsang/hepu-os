@@ -50,3 +50,8 @@
 3. **G3**：`tools/gate_xash_desktop.sh` 门禁脚本未写。
 4. **I2 剩余**：CS 资源仍在 `/root/xash` + `/root/hlds2`，`/data/apps/cs16` 只有 manifest，未迁 `/data/apps/cs16`；`hepu-runapp.sh` 未写；HUG3/I3–I6 未开始。
 5. 外部复查中 P0/P1 项尚未动：LBA 常量收敛与内核大小护栏、32 位 kunit 过期断言与 CI 接线、LICENSE/政策、锁屏时区/文案、32 位桩模块标注。
+## 2026-12-22 更新：G2 主路径与退出恢复复测
+
+- **后续发现（已修复并完成复测）**：G1 修复后仍存在“退出后打印 `desktop restored` 却黑屏”的第二次调度劫持：桌面主循环回到 BSP idle(pid 0) 后，定时 tick 可被残留 `fork_child`/`kbeat` 切走并永不返回。提交 `987c0d8` 增加 `g_desktop64_bsp_pin`：桌面主循环 pin 住 pid 0，外部会话期间释放 pin。本轮完整复测见 `docs/status/G2_XASH_PLAYABLE_QUIT_2026-12-22.md` 与 `docs/status/evidence-g2-2026-12-22/`。
+- **G2 HUD/viewmodel 结论**：不是 hud.txt 截断或渲染缺陷；Xash 本地监听服务器默认 `maxplayers=1` 导致选队 team full、无法选职业生成。使用 `+maxplayers 8 +map de_dust` 后选 CT/职业生成，HUD/枪模/准星出现。仓库 `rootfs/usr/bin/xash-session.sh` 默认参数已同步为精简 16 argv 以内的版本。
+- 本文件“未完成 1”中“正常退出后键鼠不串桌面”已在本轮覆盖（退出后桌面重绘、鼠标移动/点击、空格打开启动器）；连续 3 次、攻击/视角量化与 G3 门禁仍待完成。

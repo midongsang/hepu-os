@@ -75,5 +75,5 @@
 - **G0 已完成并实测到主菜单**：`rootfs/usr/bin/xash-session.sh`；QEMU 2GB 通过 `/bin/dash` 启动到 Xash 主菜单（llvmpipe/X11、UI_LoadProgs），证据见 `docs/status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md`。退出清理/残留锁已被 G1 后续实测覆盖。
 - **G0b 部分完成**：默认镜像构建 `tools/make_single_img64.sh` 已预置 `/usr/bin/xash-session.sh`、`/usr/bin/hepu-rm`、`/usr/bin/hug`、`/usr/bin/hepkg`；独立 3GB 游戏镜像构建脚本尚未写。
 - **G1 已完成（主路径）**：hpdesk 读 `/data/apps/registry.tsv` 出现 `[G] CS 1.6`；启动器点击进入 `xash-session.sh` → Xorg → Xash 主菜单；控制台 `quit` 后清理残留 Xorg/fb owner，桌面恢复并持续 `desk_tick/render/present`；证据见 `docs/status/G1_XASH_DESKTOP_LAUNCH_2026-12-21.md` 与 `docs/status/evidence-xash-desktop-2026-12-21/`。连续 3 次与 G3 门禁脚本尚未做。
-- **G2 未完成**：鼠标视角、New Game 点击、`map de_dust` 首帧（桌面会话路径）、退出后键鼠不串桌面未测；1GB OOM 未修。
-- **G3 未开始**：`tools/gate_xash_desktop.sh` 尚未创建。
+- **G2 主路径已人工跑通（2026-12-22）**：桌面启动器 → de_dust 选队/职业 → 生成（HUD/枪模/准星）→ F10/Quit 确认 → `desktop restored` + `desk_tick/PERF` → 桌面键鼠可用；HUD 缺失根因是 `maxplayers=1` 队伍满，已用 `+maxplayers 8 +map de_dust` 解决；退出黑屏根因是 BSP 桌面主循环被调度到 `kbeat`（提交 `987c0d8` BSP pin 修复）。仓库 `rootfs/usr/bin/xash-session.sh` 默认参数已同步为 16 argv 以内版本。详见 `docs/status/G2_XASH_PLAYABLE_QUIT_2026-12-22.md`。1GB OOM 未修。
+- **G3 未开始**：`tools/gate_xash_desktop.sh` 尚未创建；连续 3 次复跑、攻击/移动/视角量化、日志错误关键字门禁与证据归档脚本待补。
