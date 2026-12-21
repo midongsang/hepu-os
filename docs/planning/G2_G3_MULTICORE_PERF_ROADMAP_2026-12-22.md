@@ -1,0 +1,37 @@
+# 赫普OS G2 收尾、多核与性能优先级路线（2026-12-22）
+
+> 输入：`docs/planning/XASH_DESKTOP_LAUNCH_PLAN_2026-12-21.md` 的 G2/G3 验收口径、`docs/status/S1_1_ANON_VMA_LAZY_PAGING_2026-12-21.md`、2026-12-21/22 的 QEMU G2 实测日志与截图。
+> 原则：先让 CS 1.6 桌面会话完整跑通并可回归；再用数据定位性能瓶颈；多核排在 GPU/显存大工程之前。只写有日志或代码支撑的事实，推测项明确标注。
+
+## 0. 当前事实基线（2026-12-22）
+
+| 项目 | 已确认事实 |
+|---|---|
+| 内核内存 | 每进程 VMA 表上限 `MM_VMA_MAX` 已从 128 提到 1024；VMA 表碎片耗尽导致的 `LLVM ERROR: Unable to allocate section memory!` 在干净内核复测中未再出现；临时 `[MMDBG]` 日志已清理 |
+| 驱动管理器 | 定位到 `drv_mgr_update()` 把 HTTP 404 完整响应当仓库索引、未初始化字段触发 GPF（`RIP=0x169F17`）；已增加 2xx 状态检查、正文起点定位和残缺行丢弃；已编译进干净内核，长时间复测与回归待补 |
+| Xash 会话 | 全屏 1024×768 主菜单首帧 107.22 s；`map de_dust` 加载 71.69 s；`client connected at 24.15 s`；干净内核实测无 LLVM ERROR/panic |
+| 输入 | 鼠标右转后画面变化 78.5%；按 W 前进后画面变化 51.6% |
+| 未完成 | HUD 与第一人称武器模型缺失；日志有 `unexpected end of sprites/hud.txt (215 should be 190)`；攻击键无可靠视觉证据（按住左键 38 s 像素变化为 0）；修复 `drv_mgr` 后的正常退出/桌面恢复/键鼠隔离未重跑 |
+| 多核现状 | QEMU 2 vCPU 下曾观察到 vCPU0 ≈ 90%、vCPU1 ≈ 3%；当前测试未启用 KVM，图形为 llvmpipe（LLVM 15.0.6, 128 bits）软件渲染；`xash-session.sh` 设置了 `LP_NUM_THREADS=0`，其实际线程效果待实测 |
+
+## 1. 修订后的优先级
+
+| 优先级 | 路线 | 任务 | 验收标准 |
+|---|---|---|---|
+| **P0** | G2 收尾 | 1. 定位 `sprites/hud.txt` 条目数/格式不匹配，核对 `client.so`/`menu.so` 加载与 HUD 初始化；恢复 HUD 和第一人称武器模型<br>2. 在模型恢复后验证左键攻击：按住跨至少 2 帧（当前约 10–20 s/帧）并辅以控制台 `+attack`<br>3. 用当前干净内核重跑 `quit`：`rc=0` → `desktop restored` → `desk_tick` 重绘 → 退出后桌面键鼠输入正常、不串回游戏<br>4. 确认 `drv_mgr_update()` 遇到 HTTP 404 后长时间不 panic | HUD/枪模出现、攻击有视觉证据、退出后桌面不冻结不串键、串口无 `LLVM ERROR`/GPF |
+| **P1** | G3 门禁与基线 | 1. 编写 `tools/gate_xash_desktop.sh`（桌面→启动器→CS→主菜单→`de_dust`→视角/移动→退出→桌面恢复）<br>2. 固定检查项和超时，不依赖人工目测<br>3. 跑 64/32 位构建、KUnit、gate64 shell/desktop、QEMU 冒烟<br>4. 归档证据、同步状态文档、提交推送 | 一条命令可复现 G2 验收；回归通过；仓库无本轮未提交改动 |
+| **P2** | 多核利用专项 | 1. 采集每 vCPU 占用、Xash/Xorg/llvmpipe 线程数、上下文切换、缺页、TLB shootdown<br>2. 对比 `-smp 1` 与 `-smp 2`，解释 vCPU0 高、vCPU1 空闲的原因<br>3. 实测 `LP_NUM_THREADS` 取值，确认 llvmpipe 工作线程是否启动<br>4. 检查调度器负载均衡、迁移与优先级；必要时做 Xash/Xorg 亲和性实验<br>5. 定位 mmap/VMA、页分配、TLB shootdown、串口/日志中的全局锁与串行点 | 能解释 CPU 时间分布；至少一项改动使帧间隔下降或 vCPU1 利用率明显上升；SMP1/SMP2 功能一致 |
+| **P3** | 性能基线与系统小步优化 | 1. 建 `PERF_BASELINE`：启动到桌面、菜单首帧、地图加载、单帧耗时、缺页/syscall 数据<br>2. 清理可观测噪声：Xorg 周期性 dbus 报错、logd 反复执行、串口刷屏<br>3. 评估 llvmpipe 线程数、Xorg ShadowFB、分辨率/合成路径<br>4. 检查宿主是否支持 `/dev/kvm`；可用则做 TCG/KVM 对比测试（仅测试加速，不冒充真机性能）<br>5. 按 profiling 结果优化：VMA 查表（有序/二分/哈希）、前台调度优先、页缓存/顺序预读 | 每项优化有前后数字；帧间隔或输入延迟可量化改善；无功能回归 |
+| **P4** | GPU 硬件加速与显存管理 | 1. DRM/KMS 基础框架 + virtio-gpu 2D 显示<br>2. 再评估 virgl/3D 加速<br>3. 显存管理按 GEM/TTM 思路设计分配、回收、映射和同步<br>4. 最后评估真实 Intel/AMD GPU 驱动与多队列 | 虚拟 GPU 可显示并显著降低 CPU 渲染占用；显存分配/回收稳定；Xorg/GLX 路径可切换 |
+| **P5** | 长期系统能力 | 更完整文件系统缓存/异步 I/O、调度器公平性与实时性、内存回收压力、更多硬件驱动 | 以实际负载指标驱动，不做无数据支撑的大改 |
+
+## 2. 与旧路线的关系
+
+- `XASH_DESKTOP_LAUNCH_PLAN_2026-12-21.md` 的 G2/G3 验收口径继续有效；本文件不改变 M5 完成口径（CS 资源仍为过渡取证，不等同 Steam 客户端 GUI）。
+- 本版新增并提前了 **多核利用专项（P2）**，排在性能基线细化（P3）和 GPU/显存（P4）之前。
+- 文件系统、内存管理、CPU 调度不再笼统打包：多核/调度在 P2，VMA/页缓存/渲染路径优化在 P3，显存管理随 P4 的 DRM/GEM 路线推进。
+
+## 3. 眼下第一步与暂不做项
+
+1. **立刻做 P0-1**：核对 `sprites/hud.txt` 的条目数与 Xash 期望，确认 `client.so`/`menu.so` 加载和 HUD 初始化；恢复 HUD/第一人称武器模型。
+2. **暂不做**：在 HUD/攻击/退出验证完成前，不先重写文件系统、不做完整真实 GPU 驱动、不先造脱离 DRM/GEM 的“显存”抽象层。

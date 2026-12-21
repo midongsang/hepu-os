@@ -2,7 +2,7 @@
 title: 赫普OS 文档索引
 status: active
 sys_version: 0.69.1
-updated: 2026-12-21
+updated: 2026-12-22
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
 ---
@@ -100,6 +100,7 @@ source_of_truth: frontmatter of docs/*
 - [EXEC_PLAN_2026-12-15](planning/EXEC_PLAN_2026-12-15.md)
 - [EXTERNAL_REVIEW_REMEDIATION_2026-12-21](planning/EXTERNAL_REVIEW_REMEDIATION_2026-12-21.md)
 - [Hepu 完整开发路线图](planning/FULL_ROADMAP.md)
+- [G2_G3_MULTICORE_PERF_ROADMAP_2026-12-22](planning/G2_G3_MULTICORE_PERF_ROADMAP_2026-12-22.md)
 - [赫普OS 中文输入法落地计划](planning/IME_PLAN_2026-11-28.md) `(active (M0-M3 done, M4 next))`
 - [内核优化与兼容预埋路线（KERNEL_OPT_PLAN）](planning/KERNEL_OPT_PLAN.md)
 - [LINUX_SOFTWARE_INSTALL_PLAN_2026-12-21](planning/LINUX_SOFTWARE_INSTALL_PLAN_2026-12-21.md)
