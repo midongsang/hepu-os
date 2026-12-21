@@ -467,6 +467,7 @@ int process64_create(const char *name, void (*entry)(void), int priority)
     }
 
     /* 初始化PCB */
+    { extern void syscall64_clear_fork_snap(int); syscall64_clear_fork_snap(idx); }
     proc_memset(&processes[idx], 0, sizeof(process_t));
     proc_init_fx(&processes[idx]);
     processes[idx].pid = next_pid++;
@@ -774,6 +775,44 @@ int process64_index_of_pid(int pid)
         if (processes[i].pid == pid && processes[i].state != PROC_STATE_UNUSED) return i;
     }
     return -1;
+}
+
+/* 内核态同步 hepu_exec（桌面/Shell）执行期间，把本核调度槽临时切到本核 idle。
+ * 游戏会话里 BSP 可能被调度到 fork 子进程槽(如 slot 6)，会话返回后 BSP
+ * 继续跑桌面主循环，但 per_cpu_current_idx 仍是那个子进程槽；随后 hepu_exec
+ * 拉起 logd 时会被绑到该槽，退出时被残留 fork 快照误判为 fork 子进程并永久 hlt。
+ * enter/leave 保存并恢复调用前的槽位，使同步 exec 不继承历史调度槽身份。 */
+static int g_kexec_saved_idx[16];
+static int g_kexec_saved_pid[16];
+static int g_kexec_depth[16];
+
+void process64_kernel_exec_enter(void)
+{
+    extern uint32_t smp_get_current_cpu(void);
+    uint32_t c = smp_get_current_cpu();
+    if (c >= 16) return;
+    if (g_kexec_depth[c] == 0) {
+        g_kexec_saved_idx[c] = per_cpu_current_idx[c];
+        g_kexec_saved_pid[c] = per_cpu_current_pid[c];
+        int target = (g_cpu_idle_idx[c] >= 0 && g_cpu_idle_idx[c] < MAX_PROCESSES)
+                     ? g_cpu_idle_idx[c] : 0;
+        per_cpu_current_idx[c] = target;
+        per_cpu_current_pid[c] = processes[target].pid;
+        { extern void syscall64_clear_fork_snap(int); syscall64_clear_fork_snap(target); }
+    }
+    g_kexec_depth[c]++;
+}
+
+void process64_kernel_exec_leave(void)
+{
+    extern uint32_t smp_get_current_cpu(void);
+    uint32_t c = smp_get_current_cpu();
+    if (c >= 16 || g_kexec_depth[c] <= 0) return;
+    g_kexec_depth[c]--;
+    if (g_kexec_depth[c] == 0) {
+        per_cpu_current_idx[c] = g_kexec_saved_idx[c];
+        per_cpu_current_pid[c] = g_kexec_saved_pid[c];
+    }
 }
 
 /* 当前 CPU 上正在运行的进程槽索引（无有效值时 -1）。
@@ -1699,6 +1738,7 @@ int process64_set_zombie_current(int code)
          * 因此 fork 子进程的 running_on 延迟到 process64_fork_exit_to_scheduler
          * 切到内核 CR3、销毁用户地址空间之后再置 -1。 */
         int is_fork_child = processes[idx].parent_pid > 0;
+        { extern void syscall64_clear_fork_snap(int); syscall64_clear_fork_snap(idx); }
         processes[idx].state = PROC_STATE_ZOMBIE;
         processes[idx].exit_code = code;
         if (!is_fork_child) {
@@ -1770,6 +1810,7 @@ int process64_waitpid(int pid, int *status)
                     pmm64_free_page((uint64_t)processes[i].page_table);
                     processes[i].page_table = 0;
                 }
+                { extern void syscall64_clear_fork_snap(int); syscall64_clear_fork_snap(i); }
                 processes[i].state = PROC_STATE_UNUSED;
                 processes[i].pid = -1;
                 return found_pid;
@@ -1800,6 +1841,7 @@ int process64_waitpid_any(int parent_key, int *status, int *running_pid)
                 pmm64_free_page((uint64_t)processes[i].page_table);
                 processes[i].page_table = 0;
             }
+            { extern void syscall64_clear_fork_snap(int); syscall64_clear_fork_snap(i); }
             processes[i].state = PROC_STATE_UNUSED;
             processes[i].pid = -1;
             return found_pid;

@@ -30,6 +30,7 @@ extern void vga_printf(const char *fmt, ...);
 /* 启动器/标题栏早于实现位置使用，统一在文件顶部声明。 */
 static int hs_text_width(const char *s, int size);
 static const char *hs_app_display_name(const char *name);
+static void hs_launch_app_index(int idx);   /* I2: 启动器/侧栏统一启动 */
 
 /* 内核堆释放: 文件内壁纸回滚路径先于局部 extern 声明调用, 顶部前置原型消除隐式声明 */
 extern void kfree(void *ptr);
@@ -378,6 +379,8 @@ hpdesk_t g_shell;
 
 /* 渲染帧计数 (动画时基, 桌面循环约 60fps) */
 static uint32_t g_frame_no;
+int g_hpdesk_trace_frames = 0;
+static int g_trace_this_frame = 0;
 /* PERF 诊断: 每帧实际走哪条路径 (delta 由 [PERF] 每 300 帧输出) */
 static uint32_t g_pd_full, g_pd_full_dirty, g_pd_full_anim, g_pd_dirty, g_pd_cursor, g_pd_skip;
 
@@ -2469,21 +2472,8 @@ void hs_launcher_handle_key(int key)
         return;
     }
     if (key == '\n' || key == '\r') {  /* Enter */
-        /* 启动选中的应用 */
-        if (g_shell.selected_app < g_shell.app_count) {
-            vga_puts("[Launcher] Starting: ");
-            vga_puts(g_shell.apps[g_shell.selected_app].name);
-            vga_puts("\n");
-            /* 映射到g_pending_app，由desktop64主循环启动 */
-            static const int app_map[HS_MAX_APPS] = {
-                HS_APP_TERMINAL, HS_APP_FILES, HS_APP_BROWSER,
-                HS_APP_SETTINGS, HS_APP_EDITOR, HS_APP_CALCULATOR,
-                HS_APP_NOTES, HS_APP_TASK, HS_APP_ABOUT, HS_APP_ABOUT,
-                HS_APP_DEVMGR, HS_APP_DISKMGR, HS_APP_LOGVIEW
-            };
-            g_pending_app = (g_shell.selected_app < 13) ?
-                            app_map[g_shell.selected_app] : HS_APP_ABOUT;
-        }
+        /* 启动选中的应用 (内置 -> 窗口; 外部 -> HS_APP_GAME 会话) */
+        hs_launch_app_index(g_shell.selected_app);
         g_shell.launcher_visible = 0;
         return;
     }
@@ -2507,6 +2497,8 @@ void hs_launcher_handle_key(int key)
 
 void hpdesk_toggle_launcher(void)
 {
+    /* 打开/关闭时重读安装注册表: hepkg 刚安装/卸载的应用能立即出现/消失 */
+    hpdesk_registry_reload();
     g_shell.launcher_visible = !g_shell.launcher_visible;
     g_shell.launcher_input[0] = 0;
     g_shell.launcher_cursor = 0;
@@ -5850,6 +5842,207 @@ void hpdesk_add_app(const char *name, const char *command, const char *icon)
     strcpy_hs(app->command, command);
     strcpy_hs(app->icon, icon);
     g_shell.app_count++;
+}
+
+/* ============================================================================
+ * I2: 外部应用注册 (/data/apps/registry.tsv -> 启动器/侧栏)
+ * 内置应用仍固定在前 g_builtin_app_count 项; registry 行追加在其后.
+ * ========================================================================== */
+#define HS_MAX_EXT_APPS 16
+#define HS_REG_MAX_BYTES 8192
+typedef struct {
+    char app_id[32];
+    char entry[160];
+    char runtime[24];
+} hs_ext_app_t;
+
+static hs_ext_app_t g_ext_apps[HS_MAX_EXT_APPS];
+static int g_ext_app_count = 0;
+static int g_builtin_app_count = 0;
+static int g_registry_ready = 0;
+static char g_ext_reg_buf[HS_REG_MAX_BYTES];
+static char g_pending_ext_id[32];
+static int g_launch_req_pending = 0;
+static char g_launch_req_id[32];
+static char g_launch_req_entry[160];
+static char g_launch_req_runtime[24];
+
+/* UTF-8 安全截断复制: 不把一个多字节字符切成半截 */
+static void hs_copy_trunc(char *dst, int cap, const char *src)
+{
+    if (!dst || cap <= 0) return;
+    if (!src) { dst[0] = 0; return; }
+    int n = 0;
+    while (src[n] && n < cap - 1) n++;
+    while (n > 0 && ((unsigned char)src[n] & 0xC0) == 0x80) n--;
+    for (int i = 0; i < n; i++) dst[i] = src[i];
+    dst[n] = 0;
+}
+
+static int hs_id_len(const char *s)
+{
+    int n = 0; if (!s) return 0; while (s[n]) n++; return n;
+}
+
+static int hs_app_id_safe(const char *s)
+{
+    int n = hs_id_len(s);
+    if (n < 1 || n >= 32) return 0;
+    if (!((s[0] >= 'a' && s[0] <= 'z') || (s[0] >= '0' && s[0] <= '9'))) return 0;
+    for (int i = 0; i < n; i++) {
+        char c = s[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+              c == '.' || c == '_' || c == '-')) return 0;
+    }
+    return 1;
+}
+
+void hpdesk_registry_reload(void)
+{
+    if (!g_registry_ready || g_builtin_app_count <= 0) return;
+#ifdef __x86_64__
+    if (g_shell.app_count > g_builtin_app_count)
+        g_shell.app_count = g_builtin_app_count;
+    g_ext_app_count = 0;
+    if (g_shell.selected_app >= g_shell.app_count) g_shell.selected_app = 0;
+
+    extern int ext2_64_read_file(const char *path, uint8_t *buffer, uint32_t max_size);
+    int n = ext2_64_read_file("/data/apps/registry.tsv",
+                              (uint8_t *)g_ext_reg_buf, sizeof(g_ext_reg_buf) - 1);
+    if (n <= 0) {
+        vga_puts("[DESKTOP] external apps: registry absent/empty\n");
+        return;
+    }
+    g_ext_reg_buf[n] = 0;
+    int pos = 0;
+    while (pos < n) {
+        int end = pos;
+        while (end < n && g_ext_reg_buf[end] != '\n') end++;
+        g_ext_reg_buf[end] = 0;
+        if (end > pos && g_ext_reg_buf[end - 1] == '\r') g_ext_reg_buf[end - 1] = 0;
+        char *line = &g_ext_reg_buf[pos];
+        pos = end + 1;
+        if (!line[0] || line[0] == '#') continue;
+
+        /* 8 列: app_id name category runtime session entry icon min_memory_mb */
+        char *f[8];
+        int nf = 0;
+        f[nf++] = line;
+        for (char *q = line; *q && nf < 8; q++) {
+            if (*q == '\t') { *q = 0; f[nf++] = q + 1; }
+        }
+        if (nf < 6) continue;
+        char *app_id = f[0], *name = f[1], *category = f[2];
+        char *runtime = f[3], *entry = f[5];
+        if (!hs_app_id_safe(app_id) || !entry || entry[0] != '/') continue;
+        int elen = hs_id_len(entry), rlen = hs_id_len(runtime);
+        if (elen < 2 || elen >= 160 || rlen < 1 || rlen >= 24) continue;
+        if (g_shell.app_count >= HS_MAX_APPS || g_ext_app_count >= HS_MAX_EXT_APPS) break;
+        int dup = 0;
+        for (int e = 0; e < g_ext_app_count; e++) {
+            if (strcmp(g_ext_apps[e].app_id, app_id) == 0) { dup = 1; break; }
+        }
+        if (dup) continue;
+
+        const char *icon = "[A]";
+        if (strcmp(category, "game") == 0) icon = "[G]";
+        else if (strcmp(category, "tool") == 0) icon = "[T]";
+        char nbuf[32];
+        hs_copy_trunc(nbuf, sizeof(nbuf), (name && name[0]) ? name : app_id);
+        int before = g_shell.app_count;
+        hpdesk_add_app(nbuf, app_id, icon);
+        if (g_shell.app_count != before + 1) break;
+        hs_ext_app_t *ex = &g_ext_apps[g_ext_app_count];
+        hs_copy_trunc(ex->app_id, sizeof(ex->app_id), app_id);
+        hs_copy_trunc(ex->entry, sizeof(ex->entry), entry);
+        hs_copy_trunc(ex->runtime, sizeof(ex->runtime), runtime);
+        g_ext_app_count++;
+        vga_puts("[DESKTOP] ext app ");
+        vga_puts(ex->app_id);
+        vga_puts(" name=");
+        vga_puts(nbuf);
+        vga_puts(" runtime=");
+        vga_puts(ex->runtime);
+        vga_puts("\n");
+    }
+    vga_puts("[DESKTOP] external apps registered=");
+    { char nb[8]; int k = 0, t = g_ext_app_count;
+      if (t == 0) nb[k++] = '0';
+      while (t > 0 && k < 7) { nb[k++] = (char)('0' + t % 10); t /= 10; }
+      for (int i = 0; i < k / 2; i++) { char c = nb[i]; nb[i] = nb[k-1-i]; nb[k-1-i] = c; }
+      nb[k] = 0; vga_puts(nb); }
+    vga_puts("\n");
+#else
+    (void)g_ext_app_count;
+#endif
+}
+
+int hpdesk_take_external_launch(char *app_id, int app_id_cap,
+                                char *entry, int entry_cap,
+                                char *runtime, int runtime_cap)
+{
+    if (!g_launch_req_pending) return 0;
+    g_launch_req_pending = 0;
+    hs_copy_trunc(app_id, app_id_cap, g_launch_req_id);
+    hs_copy_trunc(entry, entry_cap, g_launch_req_entry);
+    hs_copy_trunc(runtime, runtime_cap, g_launch_req_runtime);
+    return 1;
+}
+
+/* 桌面进入全屏外部会话前: 关闭启动器/清待启动请求, 画面标脏待返回重绘 */
+void hpdesk_external_session_begin(void)
+{
+    g_shell.launcher_visible = 0;
+    g_pending_app = 0;
+    g_launch_req_pending = 0;
+    hpdesk_mark_dirty();
+}
+
+/* 外部会话退出后: 重新读 registry (期间可能 hepkg 安装/卸载), 强制全屏重绘 */
+void hpdesk_external_session_end(void)
+{
+    g_shell.launcher_visible = 0;
+    g_pending_app = 0;
+    g_pending_ext_id[0] = 0;
+    g_launch_req_pending = 0;
+    hpdesk_registry_reload();
+    hpdesk_mark_dirty();
+    g_hpdesk_trace_frames = 3;
+}
+
+/* 内置应用 command -> HS_APP_* 统一映射 (替代启动器/侧栏各自的硬编码表) */
+static int hs_app_internal_id(const hs_app_t *a)
+{
+    const char *c = a ? a->command : "";
+    if (strcmp(c, "terminal") == 0) return HS_APP_TERMINAL;
+    if (strcmp(c, "files") == 0) return HS_APP_FILES;
+    if (strcmp(c, "browser") == 0) return HS_APP_BROWSER;
+    if (strcmp(c, "settings") == 0) return HS_APP_SETTINGS;
+    if (strcmp(c, "editor") == 0) return HS_APP_EDITOR;
+    if (strcmp(c, "calc") == 0) return HS_APP_CALCULATOR;
+    if (strcmp(c, "notes") == 0) return HS_APP_NOTES;
+    if (strcmp(c, "taskmgr") == 0) return HS_APP_TASK;
+    if (strcmp(c, "devmgr") == 0) return HS_APP_DEVMGR;
+    if (strcmp(c, "diskmgr") == 0) return HS_APP_DISKMGR;
+    if (strcmp(c, "logview") == 0) return HS_APP_LOGVIEW;
+    return HS_APP_ABOUT;  /* store / about 保持旧行为: 打开 About 占位 */
+}
+
+/* 启动器/侧栏共用: 选中的网格项 -> 内置应用窗口或外部应用会话 */
+static void hs_launch_app_index(int idx)
+{
+    if (idx < 0 || idx >= g_shell.app_count) return;
+    vga_puts("[Launcher] Starting: ");
+    vga_puts(g_shell.apps[idx].name);
+    vga_puts("\n");
+    if (idx < g_builtin_app_count) {
+        g_pending_app = hs_app_internal_id(&g_shell.apps[idx]);
+        return;
+    }
+    int e = idx - g_builtin_app_count;
+    if (e < 0 || e >= g_ext_app_count) return;
+    hs_copy_trunc(g_pending_ext_id, sizeof(g_pending_ext_id), g_ext_apps[e].app_id);
+    g_pending_app = HS_APP_GAME;
 }
 
 /* ============================================================================
@@ -9558,12 +9751,7 @@ void hpdesk_handle_click(int x, int y)
             if (!hs_apps_cell_pos(i, &ax, &ay)) continue;
             if (x >= ax - hs_sx(4) && x <= ax + hs_s(48) + hs_sx(4) &&
                 y >= ay - hs_sy(4) && y <= ay + hs_sy(70)) {
-                static const int app_map[13] = {
-                    HS_APP_TERMINAL, HS_APP_FILES, HS_APP_BROWSER, HS_APP_SETTINGS,
-                    HS_APP_EDITOR, HS_APP_CALCULATOR, HS_APP_NOTES, HS_APP_TASK,
-                    HS_APP_ABOUT, HS_APP_ABOUT, HS_APP_DEVMGR, HS_APP_DISKMGR, HS_APP_LOGVIEW
-                };
-                g_pending_app = (i < 13) ? app_map[i] : HS_APP_ABOUT;
+                hs_launch_app_index(i);
                 hpdesk_mark_dirty();
                 return;
             }
@@ -11279,7 +11467,9 @@ static void hpdesk_render_inner(void)
     /* 提交: 后台内容→前台, 光标单独叠加在前台, 不污染后台缓冲 */
     g_seg_mid += hs_rdtsc() - __rs0;
     hs_ime_render();
+    if (g_trace_this_frame) { vga_puts("[GAME] before present fbowner="); vga_put_hex((uint64_t)(int64_t)desk_fb_owner_pid()); vga_puts("\n"); }
     hs_present_with_cursor(mx, my);
+    if (g_trace_this_frame) vga_puts("[GAME] after present\n");
     g_content_dirty = 0;
     g_last_mx = mx;
     g_last_my = my;
@@ -11360,7 +11550,21 @@ void hpdesk_render(void)
 
     uint64_t t0 = hs_rdtsc();
     uint64_t p0 = gfx64_prof_present;
+    int __tr = 0;
+    if (g_hpdesk_trace_frames > 0) {
+        __tr = g_hpdesk_trace_frames--;
+        g_trace_this_frame = 1;
+        vga_puts("[GAME] render enter dirty="); vga_put_hex((uint64_t)g_content_dirty);
+        vga_puts(" frame="); vga_put_hex((uint64_t)g_frame_no);
+        vga_puts(" fbowner="); vga_put_hex((uint64_t)(int64_t)desk_fb_owner_pid());
+        vga_puts("\n");
+    }
     hpdesk_render_inner();
+    if (__tr) {
+        g_trace_this_frame = 0;
+        vga_puts("[GAME] render done dirty="); vga_put_hex((uint64_t)g_content_dirty);
+        vga_puts("\n");
+    }
 
     uint64_t t1 = hs_rdtsc();
     uint64_t p1 = gfx64_prof_present;
@@ -11879,6 +12083,11 @@ int hpdesk_init(int width, int height)
     hpdesk_add_app("Device Manager", "devmgr", "[D]");
     hpdesk_add_app("Disk Manager", "diskmgr", "[S]");
     hpdesk_add_app("Log Viewer", "logview", "[L]");
+
+    /* I2: 固定内置应用数, 随后从 /data/apps/registry.tsv 追加已安装外部应用 */
+    g_builtin_app_count = g_shell.app_count;
+    g_registry_ready = 1;
+    hpdesk_registry_reload();
 
     g_shell.initialized = 1;
 
@@ -13695,6 +13904,34 @@ static void hs_app_placeholder_render(hs_window_t *w)
 void hpdesk_handle_pending_app(int app)
 {
     if (app == HS_APP_NONE) return;
+
+    /* I2: 外部应用/游戏不建 hpdesk 窗口; 登记一次性会话启动请求,
+     * 由 desktop64 主循环在挂起桌面渲染后 hepu_exec 同步运行并等待返回. */
+    if (app == HS_APP_GAME) {
+        int found = -1;
+        for (int e = 0; e < g_ext_app_count; e++) {
+            if (strcmp(g_ext_apps[e].app_id, g_pending_ext_id) == 0) { found = e; break; }
+        }
+        if (found < 0) {
+            vga_puts("[DESKTOP] external launch: app not found id=");
+            vga_puts(g_pending_ext_id);
+            vga_puts("\n");
+            return;
+        }
+        hs_ext_app_t *ex = &g_ext_apps[found];
+        hs_copy_trunc(g_launch_req_id, sizeof(g_launch_req_id), ex->app_id);
+        hs_copy_trunc(g_launch_req_entry, sizeof(g_launch_req_entry), ex->entry);
+        hs_copy_trunc(g_launch_req_runtime, sizeof(g_launch_req_runtime), ex->runtime);
+        g_launch_req_pending = 1;
+        vga_puts("[DESKTOP] external launch queued id=");
+        vga_puts(ex->app_id);
+        vga_puts(" entry=");
+        vga_puts(ex->entry);
+        vga_puts(" runtime=");
+        vga_puts(ex->runtime);
+        vga_puts("\n");
+        return;
+    }
 
     const char *title = "App";
     switch (app) {

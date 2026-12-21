@@ -98,6 +98,7 @@ source_of_truth: frontmatter of docs/*
 - [兼容层落地路线（COMPAT_ROADMAP）](planning/COMPAT_ROADMAP.md)
 - [EPOLL_REGRESSION_2026-11-18](planning/EPOLL_REGRESSION_2026-11-18.md)
 - [EXEC_PLAN_2026-12-15](planning/EXEC_PLAN_2026-12-15.md)
+- [EXTERNAL_REVIEW_REMEDIATION_2026-12-21](planning/EXTERNAL_REVIEW_REMEDIATION_2026-12-21.md)
 - [Hepu 完整开发路线图](planning/FULL_ROADMAP.md)
 - [赫普OS 中文输入法落地计划](planning/IME_PLAN_2026-11-28.md) `(active (M0-M3 done, M4 next))`
 - [内核优化与兼容预埋路线（KERNEL_OPT_PLAN）](planning/KERNEL_OPT_PLAN.md)
@@ -161,6 +162,7 @@ source_of_truth: frontmatter of docs/*
 - [运行证据索引（2026-12-02）](status/EVIDENCE_INDEX_2026-12-02.md)
 - [HepuOS 全仓现状审计（2026-12-01）](status/FULL_AUDIT_2026-12-01.md)
 - [G0_I1_XASH_SESSION_HEPKG_2026-12-21](status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md)
+- [G1_XASH_DESKTOP_LAUNCH_2026-12-21](status/G1_XASH_DESKTOP_LAUNCH_2026-12-21.md)
 - [2026-11-18 四条并行任务的集成交付记录](status/INTEGRATION_2026-11-18.md)
 - [2026-12-05 归档分支独有提交整合评审](status/INTEGRATION_2026-12-05.md)
 - [IPV6_FULL_P1_1_2026-12-19](status/IPV6_FULL_P1_1_2026-12-19.md)

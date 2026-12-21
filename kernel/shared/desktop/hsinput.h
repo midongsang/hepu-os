@@ -26,6 +26,9 @@ typedef struct {
 /* 初始化 (屏幕尺寸用于坐标钳位) */
 void hs_input_init(int screen_width, int screen_height);
 
+/* G1: 全屏外部会话 (Xorg/xash) 退出后清残留按键前缀/滚轮累加/按钮边沿 */
+void hs_input_reset_after_session(void);
+
 /* 轮询所有输入源并分发到桌面 (USB 优先, PS/2 兜底) */
 void hs_input_poll(void);
 

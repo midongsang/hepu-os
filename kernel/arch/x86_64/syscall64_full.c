@@ -3416,6 +3416,27 @@ uint64_t syscall64_fork_snap_gsbase(uint64_t snap)
     return g_fork_snaps[idx].child_gsbase;
 }
 
+/* 进程槽复用/退出时清掉该槽的 fork 快照。否则槽被普通进程（如桌面每 6 秒
+ * 拉起的 logd）再次使用时，sys_fork_child_exit_now() 会把残留的 child_pml4
+ * 误认成本进程是 fork 子进程，把当前核切走并永久 hlt（G1 恢复桌面卡死根因）。 */
+void syscall64_clear_fork_snap(int proc_idx)
+{
+    if (proc_idx < 0 || proc_idx >= FORK_SNAP_SLOTS) return;
+    g_fork_snaps[proc_idx].child_pml4 = 0;
+    g_fork_snaps[proc_idx].child_rip = 0;
+    g_fork_snaps[proc_idx].child_rsp = 0;
+    g_fork_snaps[proc_idx].child_rflags = 0;
+    g_fork_snaps[proc_idx].parent_cr3 = 0;
+    g_fork_snaps[proc_idx].parent_rip = 0;
+    g_fork_snaps[proc_idx].parent_rflags = 0;
+    g_fork_snaps[proc_idx].parent_kstack = 0;
+    g_fork_snaps[proc_idx].parent_ustack = 0;
+    g_fork_snaps[proc_idx].parent_retval = 0;
+    g_fork_snaps[proc_idx].child_compat = 0;
+    g_fork_snaps[proc_idx].child_gsbase = 0;
+    g_fork_snap_fsbase[proc_idx] = 0;
+}
+
 /* 调度器切到某进程时调用：把该进程的快照槽挂到本核 per-CPU 的 %gs:0x10 */
 void syscall64_bind_fork_snap(int proc_idx)
 {

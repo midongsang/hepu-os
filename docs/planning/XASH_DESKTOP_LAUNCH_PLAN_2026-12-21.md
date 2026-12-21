@@ -72,6 +72,8 @@
 
 ## 7. 实施状态（2026-12-21）
 
-- **G0 已完成并实测到主菜单**：`rootfs/usr/bin/xash-session.sh`；QEMU 2GB 通过 `/bin/dash` 启动到 Xash 主菜单（llvmpipe/X11、UI_LoadProgs），证据见 `docs/status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md`。退出清理/重复 2 次尚未实测（未发送 quit）。
-- **G0b 部分完成**：默认镜像构建 `tools/make_single_img64.sh` 已预置 `/usr/bin/xash-session.sh`；独立 3GB 游戏镜像构建脚本尚未写。
-- **G1/G2/G3 未开始**：桌面图标/会话切换、输入/退出验证、门禁脚本均待做。
+- **G0 已完成并实测到主菜单**：`rootfs/usr/bin/xash-session.sh`；QEMU 2GB 通过 `/bin/dash` 启动到 Xash 主菜单（llvmpipe/X11、UI_LoadProgs），证据见 `docs/status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md`。退出清理/残留锁已被 G1 后续实测覆盖。
+- **G0b 部分完成**：默认镜像构建 `tools/make_single_img64.sh` 已预置 `/usr/bin/xash-session.sh`、`/usr/bin/hepu-rm`、`/usr/bin/hug`、`/usr/bin/hepkg`；独立 3GB 游戏镜像构建脚本尚未写。
+- **G1 已完成（主路径）**：hpdesk 读 `/data/apps/registry.tsv` 出现 `[G] CS 1.6`；启动器点击进入 `xash-session.sh` → Xorg → Xash 主菜单；控制台 `quit` 后清理残留 Xorg/fb owner，桌面恢复并持续 `desk_tick/render/present`；证据见 `docs/status/G1_XASH_DESKTOP_LAUNCH_2026-12-21.md` 与 `docs/status/evidence-xash-desktop-2026-12-21/`。连续 3 次与 G3 门禁脚本尚未做。
+- **G2 未完成**：鼠标视角、New Game 点击、`map de_dust` 首帧（桌面会话路径）、退出后键鼠不串桌面未测；1GB OOM 未修。
+- **G3 未开始**：`tools/gate_xash_desktop.sh` 尚未创建。
