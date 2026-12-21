@@ -129,6 +129,7 @@ source_of_truth: frontmatter of docs/*
 - [TECH_ROADMAP](planning/TECH_ROADMAP.md)
 - [双视图交互方案（VIEW_SWITCH）](planning/VIEW_SWITCH.md)
 - [窗口布局开发路线与优先级（2026-12-03）](planning/WINDOW_LAYOUT_ROADMAP_2026-12-03.md)
+- [XASH_DESKTOP_LAUNCH_PLAN_2026-12-21](planning/XASH_DESKTOP_LAUNCH_PLAN_2026-12-21.md)
 
 ## boot
 
