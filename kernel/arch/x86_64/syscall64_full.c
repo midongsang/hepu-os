@@ -3494,9 +3494,12 @@ static int sys_fork_child_exit_now(int code)
     vga_puts("\n");
     extern int process64_set_zombie_current(int code);
     extern void process64_fork_exit_to_scheduler(uint64_t child_pml4);
-    process64_set_zombie_current(code);
+    /* SEC-02: process64_set_zombie_current() 会调用 syscall64_clear_fork_snap()
+     * 清零本槽快照（含 child_pml4），因此必须在置 ZOMBIE 之前取出子进程页表；
+     * 否则传给退出路径的是 0，子进程地址空间和 swap 槽永远不会被销毁。 */
     uint64_t child_pml4 = _fsn->child_pml4;
     _fsn->child_pml4 = 0;
+    process64_set_zombie_current(code);
     user_process_cred_fork_leave(_fci);
     process64_fork_exit_to_scheduler(child_pml4);
     while (1) { __asm__ volatile("hlt"); }
@@ -3729,112 +3732,48 @@ static int64_t sys_brk(uint64_t addr)
     if (!pml4) { program_break = addr; user_process_set_brk(addr); return program_break; }
 
     if (addr > program_break) {
-        /* P1: 按最坏情况（含 TLS 预留）先记入本域配额，超限则不扩堆 */
-        extern int user_process_mem_charge(uint64_t pages);
-        extern void user_process_mem_uncharge(uint64_t pages);
+        /* S1 内存模型优化：brk 增长与 8MB TLS 预留不再预分配物理页/预扣配额，
+         * 只登记匿名 RW/NX VMA；首次访问在 #PF 里清零分配，配额逐页 charge。 */
         extern int user_process_tls_reserve_done(void);
-        uint64_t grow_bytes = addr - program_break;
-        uint64_t charge_pages = (grow_bytes + BRK_PAGE_SIZE - 1) / BRK_PAGE_SIZE;
+        extern void user_process_tls_reserve_mark(void);
+        extern int mm64_vma_register_range(uint64_t start, uint64_t end, uint32_t prot);
         if (!user_process_tls_reserve_done()) {
-            uint64_t tlo = (program_break > USER_TLS_RESERVE) ? (program_break - USER_TLS_RESERVE) : USER_BRK_BASE;
-            /* BRK_PAGE_MASK 本身已是「清低 12 位」的掩码；再取 ~ 会把
-             * tlo 截成低 12 位（通常是 0），导致配额按绝对 brk 地址
-             * 而不是增长长度计算，112MB 扩堆被误判成 1.7GB。 */
+            uint64_t tlo = (program_break > USER_TLS_RESERVE)
+                               ? (program_break - USER_TLS_RESERVE) : USER_BRK_BASE;
             tlo &= BRK_PAGE_MASK;
-            charge_pages += (program_break - tlo) / BRK_PAGE_SIZE;
+            uint64_t thi = (program_break + BRK_PAGE_SIZE - 1) & BRK_PAGE_MASK;
+            if (thi > tlo && mm64_vma_register_range(tlo, thi, 3) != 0)
+                return program_break;
+            user_process_tls_reserve_mark();
         }
-        if (user_process_mem_charge(charge_pages) != 0) return program_break;
-        uint64_t mapped_pages = 0;
-        /* 增长：映射 [program_break 向上取整, addr] 的页 */
-        /* 同时把 break 下方的 TLS 预留区一次性映射好（glibc static-PIE 需要） */
-        {
-            extern int user_process_tls_reserve_done(void);
-            extern void user_process_tls_reserve_mark(void);
-            if (!user_process_tls_reserve_done()) {
-                uint64_t lo = (program_break > USER_TLS_RESERVE) ? (program_break - USER_TLS_RESERVE) : USER_BRK_BASE;
-                lo &= BRK_PAGE_MASK;
-                for (uint64_t v = lo; v < program_break; v += BRK_PAGE_SIZE) {
-                    uint64_t phys = pmm64_alloc_page();
-                    if (!phys) break;
-                    if (vmm64_map_page(pml4, v, phys, BRK_P | BRK_W | BRK_U | BRK_NX) != 0) {
-                        pmm64_free_page(phys);
-                        break;
-                    }
-                    mapped_pages++;
-                }
-                user_process_tls_reserve_mark();
-            }
-        }
-        /* V0.33 修复：起点必须**向下**取整到 break 所在的那一页。
-         *
-         * 原来这里是向上取整（(break + 4095) & ~4095）：break 落在页中间时
-         * （glibc 的 malloc 正是这样：brk(0) 拿当前断点，再 brk(断点+N) 扩展），
-         * 断点所在的那一页永远不会被映射 —— 但 glibc 会往
-         * [break, break+N) 里写数据，于是 #PF。
-         * 实测崩溃点 CR2=0x680103D0 = 初始 break(0x68010000) + 0x3D0，
-         * 正好落在这块「没被映射的半页」里。
-         *
-         * V0.33 修复 2：**已经映射过的页不能重新映射。**
-         * 重新映射 = 换一块新的物理页 = 页里的内容全丢。
-         * 而堆的第一页里正躺着 glibc 的 TCB（线程控制块），
-         * 栈保护 canary 就在 %fs:0x28（= TCB + 0x28）。
-         * 第二次 brk 扩展时把这一页重新映射一遍 → canary 变成垃圾 →
-         * glibc 报「stack smashing detected」。
-         * 所以：断点所在页**已经映射**就从下一页开始，只补真正缺的页。
-         */
-        uint64_t start = program_break & BRK_PAGE_MASK;
-        {
-            extern uint64_t vmm64_virt_to_phys(uint64_t pml4, uint64_t virt);
-            if (vmm64_virt_to_phys(pml4, start) != 0) {
-                /* 这一页已经在用（里面可能有 TCB/堆数据），别动它 */
-                start = (program_break + BRK_PAGE_SIZE - 1) & BRK_PAGE_MASK;
-            }
-        }
+        /* 向下取整到 break 所在页：断点所在页可能已有 TCB/堆数据，VMA 扩展只登记
+         * 元数据、不动已 present 页，因此不会像旧实现那样覆盖重建丢内容。 */
+        uint64_t reg_start = program_break & BRK_PAGE_MASK;
+        uint64_t reg_end = (addr + BRK_PAGE_SIZE - 1) & BRK_PAGE_MASK;
+        if (reg_end <= reg_start) reg_end = reg_start + BRK_PAGE_SIZE;
+        if (mm64_vma_register_range(reg_start, reg_end, 3) != 0)
+            return program_break;
 #ifdef HEPU_TRACE_LINUX_SYSCALL
-        vga_puts("[BRK] grow ");
+        vga_puts("[BRK] lazy grow ");
         print_syscall_number(program_break);
         vga_puts(" -> ");
         print_syscall_number(addr);
-        vga_puts(" start=");
-        vga_put_hex(start);
+        vga_puts(" vma=");
+        vga_put_hex(reg_start);
+        vga_puts("-");
+        vga_put_hex(reg_end);
         vga_puts("\n");
 #endif
-        for (uint64_t v = start; v < addr; v += BRK_PAGE_SIZE) {
-            uint64_t phys = pmm64_alloc_page();
-            if (!phys) break;   /* 内存不足，停在能映射到的位置 */
-#ifdef HEPU_TRACE_LINUX_SYSCALL
-            vga_puts("[BRK] map v=");
-            vga_put_hex(v);
-            vga_puts(" phys=");
-            vga_put_hex(phys);
-            vga_puts("\n");
-#endif
-            if (vmm64_map_page(pml4, v, phys, BRK_P | BRK_W | BRK_U | BRK_NX) != 0) {
-                pmm64_free_page(phys);
-                break;
-            }
-            /* 新页清零：堆页必须是零页（glibc 的 malloc 元数据、
-             * TCB 周边都假定是干净的）。跟 Linux 的匿名页语义一致。
-             * V0.33 注意：只能通过**用户自己的页表**拿到这一页的物理帧，
-             * 再用内核的身份映射去写 —— 不能拿内核堆缓冲区的指针乱写。 */
-            {
-                extern uint64_t vmm64_phys_to_virt(uint64_t phys);
-                uint8_t *dst = (uint8_t *)vmm64_phys_to_virt(phys);
-                if (dst) {
-                    for (int z = 0; z < 4096; z++) dst[z] = 0;
-                }
-            }
-            mapped_pages++;
-        }
-        /* 未能映射的页退还配额 */
-        if (charge_pages > mapped_pages)
-            user_process_mem_uncharge(charge_pages - mapped_pages);
         program_break = addr;
         user_process_set_brk(addr);
     } else if (addr < program_break) {
         /* 收缩：释放 [addr 向上取整, program_break) 的页
          * （断点所在的那一页保留 —— 它仍属于堆的一部分） */
         uint64_t start = (addr + BRK_PAGE_SIZE - 1) & BRK_PAGE_MASK;
+        uint64_t old_top = (program_break + BRK_PAGE_SIZE - 1) & BRK_PAGE_MASK;
+        extern int mm64_vma_trim_range(uint64_t start, uint64_t end);
+        if (old_top > start && mm64_vma_trim_range(start, old_top) != 0)
+            return program_break;
         uint64_t freed = 0;
         extern void user_process_mem_uncharge(uint64_t pages);
         for (uint64_t v = start; v < program_break; v += BRK_PAGE_SIZE) {

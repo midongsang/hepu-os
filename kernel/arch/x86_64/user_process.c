@@ -1437,6 +1437,9 @@ int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
     proc->mmap_hole_count = parent->mmap_hole_count;
     for (int hi = 0; hi < parent->mmap_hole_count; hi++)
         proc->mmap_holes[hi] = parent->mmap_holes[hi];
+    /* S1: 子进程继承父进程的匿名 VMA 表（未 present 的页在子进程首访时独立分配）。 */
+    { extern int mm64_vma_copy_slot(int src_slot, int dst_slot);
+      (void)mm64_vma_copy_slot(parent_slot, idx); }
     proc->cred = parent->cred;
     proc->cred.active = 1;
     for (int k = 0; k < (int)sizeof(proc->exe_path); k++) proc->exe_path[k] = parent->exe_path[k];
@@ -1973,50 +1976,25 @@ extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const cha
          * 通过 PT_TLS 预留的；Hepu 没有这个机制 → glibc 往没人映射的地址
          * 写 → #PF（CR2 落在堆起点下方）。
          *
-         * 做法（确定性优先）：进程一建好就把这段地址一次性映射掉 ——
-         * 落在用户窗口的私有分区（0x67810000-0x68010000），不碰内核页表。
-         * 放在建进程时做（而不是等 brk 增长时），是因为 glibc 的 TLS 初始化
-         * 可能一个 brk 都不发就写 TLS 块。
-         */
+         * S1 内存模型优化：这段 8MB 预留区和初始 brk 页以前在进程创建时
+         * 逐页分配清零物理帧 —— 每个 ELF64 compat 进程白吃 8MB 物理内存。
+         * 现在只登记匿名 VMA（RW/NX），glibc 真正写 TLS/堆时在 #PF 里按需
+         * 分配零页；语义（可读写、零初始化）不变。 */
         {
-            extern uint64_t pmm64_alloc_page(void);
-            extern int vmm64_map_page(uint64_t pml4, uint64_t virt, uint64_t phys, uint64_t flags);
+            extern int mm64_vma_add_range_slot(int slot, uint64_t start,
+                                               uint64_t end, uint32_t prot);
             #define HEPU_TLS_RESERVE_LO 0x67810000ULL
             #define HEPU_TLS_RESERVE_HI 0x68010000ULL
-            #define HEPU_TLS_PAGE_FLAGS   (0x001ULL | 0x002ULL | 0x004ULL | (1ULL << 63)) /* P|W|U|NX */
-            for (uint64_t v = HEPU_TLS_RESERVE_LO; v < HEPU_TLS_RESERVE_HI; v += 4096) {
-                uint64_t phys = pmm64_alloc_page();
-                if (!phys) break;
-                if (vmm64_map_page(proc->page_table, v, phys, HEPU_TLS_PAGE_FLAGS) != 0) {
-                    pmm64_free_page(phys);
-                    break;
-                }
+            #define HEPU_BRK_INIT_PAGE  0x68010000ULL
+            if (mm64_vma_add_range_slot(idx, HEPU_TLS_RESERVE_LO,
+                                        HEPU_TLS_RESERVE_HI, 3) != 0 ||
+                mm64_vma_add_range_slot(idx, HEPU_BRK_INIT_PAGE,
+                                        HEPU_BRK_INIT_PAGE + 0x1000ULL, 3) != 0) {
+                vga_puts("[USER64] Failed to register TLS/brk lazy VMA\n");
+                proc->active = 0;
+                return -1;
             }
             proc->tls_reserved = 1;
-
-            /* V0.33: 初始 break 所在的那一页也要映射。
-             * brk(0) 返回 0x68010000，但这一页在进程建立时并不存在 ——
-             * glibc 的 malloc 会在调用 brk 之前就往 [break, break+N) 里写，
-             * 于是 #PF（实测 CR2 落在初始 break + 0x3D0）。
-             * 堆页是可写+用户+NX（数据页不可执行，W^X）。 */
-            {
-                extern uint64_t pmm64_alloc_page(void);
-                extern int vmm64_map_page(uint64_t pml4, uint64_t virt, uint64_t phys, uint64_t flags);
-                #define HEPU_BRK_INIT 0x68010000ULL
-                #define HEPU_DATA_FLAGS (0x001ULL | 0x002ULL | 0x004ULL | (1ULL << 63))
-                uint64_t bp = HEPU_BRK_INIT & ~0xFFFULL;
-                uint64_t bphys = pmm64_alloc_page();
-                if (bphys) {
-                    if (vmm64_map_page(proc->page_table, bp, bphys, HEPU_DATA_FLAGS) == 0) {
-                        /* 页内容清零：malloc 的元数据不能是垃圾 */
-                        extern uint64_t vmm64_phys_to_virt(uint64_t phys);
-                        uint8_t *bdst = (uint8_t *)vmm64_phys_to_virt(bphys);
-                        for (int z = 0; z < 4096; z++) bdst[z] = 0;
-                    } else {
-                        pmm64_free_page(bphys);
-                    }
-                }
-            }
         }
 
         /* V0.33: IRELATIVE 重定位 —— static-PIE 的 glibc 自己不做这个，
@@ -2274,6 +2252,8 @@ static void user_process_mem_init(int slot)
     user_procs[slot].mmap_heap_hi = 0x70000000ULL;
     user_procs[slot].mmap_heap_nat = 0x40000000ULL;
     user_procs[slot].mmap_hole_count = 0;
+    /* S1: 复用槽位前清掉上一进程的匿名 VMA 账本。 */
+    { extern void mm64_vma_clear_slot(int); mm64_vma_clear_slot(slot); }
 }
 
 /* M2-08: mmap 游标按进程隔离。旧实现是 fs_mm_sys.c 里的文件级 static，
@@ -2441,6 +2421,20 @@ static void user_process_mem_uncharge_slot(int slot, uint64_t pages)
 int user_process_mem_charge(uint64_t pages)
 {
     return user_process_mem_charge_slot(current_user_proc, pages);
+}
+
+/* S1: #PF 按需分页专用配额记账——只看本域上限，不在异常上下文里调用
+ * ext2 缓存回写/内存压力回收（pmm64_alloc_page 自己会在无页时失败）。 */
+int user_process_mem_charge_fault(uint64_t pages)
+{
+    if (pages == 0) return 0;
+    int slot = current_user_proc;
+    if (slot < 0 || slot >= MAX_USER_PROCS) return 0;
+    user_process_t *proc = &user_procs[slot];
+    if (!proc->active || !proc->mem_limit_pages) return 0;
+    if (proc->mem_pages + pages > proc->mem_limit_pages) return -1;
+    proc->mem_pages += pages;
+    return 0;
 }
 
 void user_process_mem_uncharge(uint64_t pages)
@@ -3837,6 +3831,8 @@ static void user_process_release(int idx)
      * 回收；正常进程退出仍走原来的立即释放路径。 */
     int keep_aspace = desk_udesk_exec_active();
     user_process_t *proc = &user_procs[idx];
+    /* S1: 进程身份释放即清匿名 VMA（fork_child 也走这里，必须先于提前 return）。 */
+    { extern void mm64_vma_clear_slot(int); mm64_vma_clear_slot(idx); }
     /* 前台 owner 必须跟随进程一起释放：正常 SYS_EXIT 在 syscall 层release，
      * 但 #PF 等异常走 user_return_cleanup，不经过 sys_exit；若这里不兜底，
      * 崩溃回退后 hpdesk 会看到前台仍被已死进程占用，首帧黑屏。 */

@@ -843,6 +843,12 @@ static void irq_handler_64_body(uint64_t *stack_frame)
                     vga_puts("\n");
                     return;   /* iretq 重试触发缺页的指令 */
                 }
+                /* S1: 匿名 VMA 按需分页（字节尚未 touch / brk/TLS 预留页）。
+                 * 必须在 COW 与“用户异常终止”之前；失败仍走原终止路径。 */
+                extern int mm64_handle_user_fault(uint64_t pml4, uint64_t cr2, uint64_t err);
+                if (mm64_handle_user_fault(cr3, cr2, stack_frame[18]) == 0) {
+                    return;   /* iretq 重试触发缺页的指令 */
+                }
             }
             /* 32 位用户进程的致命异常：把最近 24 条 int80 调用打到串口，
              * 好判断它死在哪个 API 之后（不需要再改一次代码重跑）。 */

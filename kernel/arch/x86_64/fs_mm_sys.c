@@ -103,29 +103,6 @@ static int user_va_is_reserved(uint64_t start, uint64_t end)
            user_va_range_hits(start, end, USER_VDSO_LO, USER_VDSO_HI);
 }
 
-/* SYS-04b: 供 mlock/madvise 判断“这段用户地址是否真的已映射”。
- * 不能只看窗口范围：brk 区里未分配的部分也在窗口内，mlock 返回 0 会
- * 把“锁定未映射页”说成成功。逐页走页表，任何一页不存在即返回 0。 */
-int mm64_user_range_mapped(uint64_t addr, uint64_t len)
-{
-    extern uint64_t user_process_current_pml4(void);
-    extern uint64_t vmm64_virt_to_phys(uint64_t pml4, uint64_t virt);
-
-    if (len == 0) return 0;
-    if (len > USER_WIN_END - USER_WIN_BASE) return 0;
-    uint64_t start = addr & ~0xFFFULL;
-    uint64_t bytes = (len + 0xFFFULL) & ~0xFFFULL;
-    if (bytes == 0 || start + bytes < start) return 0;
-    if (!user_va_range_ok(start, start + bytes)) return 0;
-
-    uint64_t pml4 = user_process_current_pml4();
-    if (!pml4) return 0;
-    for (uint64_t v = start; v < start + bytes; v += 0x1000) {
-        if (!vmm64_virt_to_phys(pml4, v)) return 0;
-    }
-    return 1;
-}
-
 /* M5-00 / S0-1: mmap VA 分配与 munmap 空洞表共用一把锁。
  *
  * 之前 sys_mmap 在入口读 mmap_heap、结束再写回，既没有锁，读取与写回
@@ -139,6 +116,452 @@ static spinlock_t g_mmap_lock;
 void fs_mm_sys_init(void)
 {
     spinlock_init(&g_mmap_lock);
+}
+
+/* S1: 每进程匿名 VMA 表（只登记可按需分页的匿名/堆/TLS 区间）。
+ *
+ * 旧模型只有页表：mmap 时一次性把整个区间逐页分配物理帧并清零。
+ * 8MB 线程栈、glibc 8MB TLS 预留、只 touch 一页的大 mmap 都会占满物理内存。
+ * 现在先把区间登记为 VMA，首次访问在 #PF 里分配清零页；文件映射和 MAP_PHYS
+ * 仍保持原来的急切映射（文件页缓存留到下一步）。表规模与 MAX_USER_PROCS=8 对齐，
+ * 128 项足以容纳一个进程同时存在的匿名区；沟槽清理由进程释放/fork 生命周期驱动。 */
+#define MM_VMA_PROC_SLOTS 8
+#define MM_VMA_MAX        128
+typedef struct {
+    uint64_t start;
+    uint64_t end;
+    uint32_t prot;       /* PROT_READ=1 / PROT_WRITE=2 / PROT_EXEC=4 */
+    uint32_t used;
+} mm_vma_t;
+static mm_vma_t g_mm_vmas[MM_VMA_PROC_SLOTS][MM_VMA_MAX];
+
+static int mm_vma_slot_ok(int slot)
+{
+    return slot >= 0 && slot < MM_VMA_PROC_SLOTS;
+}
+
+static int mm_vma_find_free_locked(int slot)
+{
+    for (int i = 0; i < MM_VMA_MAX; i++)
+        if (!g_mm_vmas[slot][i].used) return i;
+    return -1;
+}
+
+static int mm_vma_find_containing_locked(int slot, uint64_t addr, uint32_t *prot_out)
+{
+    for (int i = 0; i < MM_VMA_MAX; i++) {
+        mm_vma_t *e = &g_mm_vmas[slot][i];
+        if (e->used && addr >= e->start && addr < e->end) {
+            if (prot_out) *prot_out = e->prot;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int mm_vma_overlaps_locked(int slot, uint64_t start, uint64_t end)
+{
+    for (int i = 0; i < MM_VMA_MAX; i++) {
+        mm_vma_t *e = &g_mm_vmas[slot][i];
+        if (e->used && start < e->end && end > e->start) return 1;
+    }
+    return 0;
+}
+
+static int mm_vma_covers_locked(int slot, uint64_t start, uint64_t end)
+{
+    if (start >= end) return 0;
+    uint64_t cur = start;
+    int guard = 0;
+    while (cur < end && guard++ < MM_VMA_MAX * 2) {
+        uint64_t best_end = 0;
+        int best = -1;
+        for (int i = 0; i < MM_VMA_MAX; i++) {
+            mm_vma_t *e = &g_mm_vmas[slot][i];
+            if (!e->used || e->start > cur || e->end <= cur) continue;
+            if (e->end > best_end) { best_end = e->end; best = i; }
+        }
+        if (best < 0) return 0;
+        cur = best_end;
+    }
+    return cur >= end;
+}
+
+/* 合并相邻且权限相同的项，避免 munmap 分裂/mprotect 反复产生碎片耗尽 128 项。 */
+static void mm_vma_merge_locked(int slot)
+{
+    int again = 1;
+    while (again) {
+        again = 0;
+        for (int i = 0; i < MM_VMA_MAX && !again; i++) {
+            mm_vma_t *a = &g_mm_vmas[slot][i];
+            if (!a->used) continue;
+            for (int j = i + 1; j < MM_VMA_MAX; j++) {
+                mm_vma_t *b = &g_mm_vmas[slot][j];
+                if (!b->used || a->prot != b->prot) continue;
+                if (a->end == b->start) {
+                    a->end = b->end; b->used = 0; again = 1; break;
+                }
+                if (b->end == a->start) {
+                    a->start = b->start; b->used = 0; again = 1; break;
+                }
+            }
+        }
+    }
+}
+
+static int mm_vma_add_locked(int slot, uint64_t start, uint64_t end, uint32_t prot)
+{
+    if (start >= end) return -1;
+    if (mm_vma_overlaps_locked(slot, start, end)) return -1;
+    int idx = mm_vma_find_free_locked(slot);
+    if (idx < 0) return -1;
+    g_mm_vmas[slot][idx].start = start;
+    g_mm_vmas[slot][idx].end = end;
+    g_mm_vmas[slot][idx].prot = prot;
+    g_mm_vmas[slot][idx].used = 1;
+    mm_vma_merge_locked(slot);
+    return 0;
+}
+
+/* 删除/切分 [start,end)。严格落在某项内部时需要 1 个空槽；先原子预检失败则不改表。 */
+static int mm_vma_remove_locked(int slot, uint64_t start, uint64_t end)
+{
+    if (start >= end) return 0;
+    int need_split = 0, active = 0;
+    for (int i = 0; i < MM_VMA_MAX; i++) {
+        mm_vma_t *e = &g_mm_vmas[slot][i];
+        if (!e->used) continue;
+        active++;
+        if (e->start < start && e->end > end) need_split = 1;
+    }
+    if (need_split && MM_VMA_MAX - active < 1) return -1;
+
+    for (int i = 0; i < MM_VMA_MAX; i++) {
+        mm_vma_t *e = &g_mm_vmas[slot][i];
+        if (!e->used) continue;
+        if (e->end <= start || e->start >= end) continue;
+        if (start <= e->start && end >= e->end) {
+            e->used = 0;
+        } else if (start <= e->start) {
+            e->start = end;
+        } else if (end >= e->end) {
+            e->end = start;
+        } else {
+            int f = mm_vma_find_free_locked(slot);
+            if (f < 0) return -1;   /* 预检通过后不应发生 */
+            uint64_t old_end = e->end;
+            uint32_t old_prot = e->prot;
+            e->end = start;
+            g_mm_vmas[slot][f].start = end;
+            g_mm_vmas[slot][f].end = old_end;
+            g_mm_vmas[slot][f].prot = old_prot;
+            g_mm_vmas[slot][f].used = 1;
+        }
+    }
+    mm_vma_merge_locked(slot);
+    return 0;
+}
+
+/* 用一项 [start,end,prot) 替换范围内已有 VMA（MAP_FIXED/brk 扩展/TLS 登记）。 */
+static int mm_vma_replace_locked(int slot, uint64_t start, uint64_t end, uint32_t prot)
+{
+    if (start >= end) return -1;
+    int active = 0, full = 0, split = 0, overlap = 0;
+    for (int i = 0; i < MM_VMA_MAX; i++) {
+        mm_vma_t *e = &g_mm_vmas[slot][i];
+        if (!e->used) continue;
+        active++;
+        if (e->end <= start || e->start >= end) continue;
+        overlap = 1;
+        if (start <= e->start && end >= e->end) full++;
+        if (start > e->start && end < e->end) split = 1;
+    }
+    int free_now = MM_VMA_MAX - active;
+    if (split && free_now < 1) return -1;
+    int after_remove = active - full + split;
+    if (after_remove + 1 > MM_VMA_MAX) return -1;
+
+    if (overlap) {
+        if (mm_vma_remove_locked(slot, start, end) != 0) return -1;
+    }
+    return mm_vma_add_locked(slot, start, end, prot);
+}
+
+/* 只修改已有 VMA 与 [start,end) 重叠的部分，绝不把范围里的空洞/文件映射吞进来。 */
+static int mm_vma_mprotect_locked(int slot, uint64_t start, uint64_t end, uint32_t prot)
+{
+    if (start >= end) return 0;
+    int active = 0, extra = 0, overlap = 0;
+    for (int i = 0; i < MM_VMA_MAX; i++) {
+        mm_vma_t *e = &g_mm_vmas[slot][i];
+        if (!e->used) continue;
+        active++;
+        if (e->end <= start || e->start >= end) continue;
+        overlap = 1;
+        if (e->start < start && e->end > end) extra += 2;
+        else if (e->start < start || e->end > end) extra += 1;
+    }
+    if (!overlap) return 0;
+    if (MM_VMA_MAX - active < extra) return -1;
+
+    for (int i = 0; i < MM_VMA_MAX; i++) {
+        mm_vma_t *e = &g_mm_vmas[slot][i];
+        if (!e->used) continue;
+        if (e->end <= start || e->start >= end) continue;
+        uint64_t os = e->start, oe = e->end;
+        uint32_t op = e->prot;
+        if (start <= os && oe <= end) {
+            e->prot = prot;
+        } else if (os < start && oe > end) {
+            int f1 = mm_vma_find_free_locked(slot);
+            g_mm_vmas[slot][f1].used = 1;
+            g_mm_vmas[slot][f1].start = start;
+            g_mm_vmas[slot][f1].end = end;
+            g_mm_vmas[slot][f1].prot = prot;
+            int f2 = mm_vma_find_free_locked(slot);
+            g_mm_vmas[slot][f2].used = 1;
+            g_mm_vmas[slot][f2].start = end;
+            g_mm_vmas[slot][f2].end = oe;
+            g_mm_vmas[slot][f2].prot = op;
+            e->end = start;
+        } else if (os < start) {
+            int f = mm_vma_find_free_locked(slot);
+            g_mm_vmas[slot][f].used = 1;
+            g_mm_vmas[slot][f].start = start;
+            g_mm_vmas[slot][f].end = oe;
+            g_mm_vmas[slot][f].prot = prot;
+            e->end = start;
+        } else {
+            int f = mm_vma_find_free_locked(slot);
+            g_mm_vmas[slot][f].used = 1;
+            g_mm_vmas[slot][f].start = os;
+            g_mm_vmas[slot][f].end = end;
+            g_mm_vmas[slot][f].prot = prot;
+            e->start = end;
+        }
+        mm_vma_merge_locked(slot);
+    }
+    return 0;
+}
+
+static int mm64_cur_slot(void)
+{
+    extern int user_process_get_current_slot(void);
+    return user_process_get_current_slot();
+}
+
+/* 供进程创建（当前槽不是 idx）登记初始 TLS/堆 VMA。 */
+int mm64_vma_add_range_slot(int slot, uint64_t start, uint64_t end, uint32_t prot)
+{
+    if (!mm_vma_slot_ok(slot)) return -1;
+    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+    int rc = mm_vma_replace_locked(slot, start, end, prot);
+    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+    return rc;
+}
+
+void mm64_vma_clear_slot(int slot)
+{
+    if (!mm_vma_slot_ok(slot)) return;
+    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+    for (int i = 0; i < MM_VMA_MAX; i++) g_mm_vmas[slot][i].used = 0;
+    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+}
+
+int mm64_vma_copy_slot(int src_slot, int dst_slot)
+{
+    if (!mm_vma_slot_ok(src_slot) || !mm_vma_slot_ok(dst_slot)) return -1;
+    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+    if (src_slot != dst_slot) {
+        for (int i = 0; i < MM_VMA_MAX; i++) {
+            g_mm_vmas[dst_slot][i] = g_mm_vmas[src_slot][i];
+        }
+    }
+    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+    return 0;
+}
+
+/* 当前进程登记/替换一个匿名惰性区间；mmap 与 brk 扩展共用。 */
+int mm64_vma_register_range(uint64_t start, uint64_t end, uint32_t prot)
+{
+    int slot = mm64_cur_slot();
+    if (!mm_vma_slot_ok(slot)) return -1;
+    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+    int rc = mm_vma_replace_locked(slot, start, end, prot);
+    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+    return rc;
+}
+
+/* munmap/mremap 收缩/brk 收缩：只移除懒 VMA 范围；文件/物理映射没有 VMA 时无操作。 */
+int mm64_vma_trim_range(uint64_t start, uint64_t end)
+{
+    int slot = mm64_cur_slot();
+    if (!mm_vma_slot_ok(slot) || start >= end) return 0;
+    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+    int rc = mm_vma_remove_locked(slot, start, end);
+    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+    return rc;
+}
+
+int mm64_vma_protect_range(uint64_t start, uint64_t end, uint32_t prot)
+{
+    int slot = mm64_cur_slot();
+    if (!mm_vma_slot_ok(slot) || start >= end) return 0;
+    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+    int rc = mm_vma_mprotect_locked(slot, start, end, prot);
+    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+    return rc;
+}
+
+/* 查当前进程区间是否带 lazy VMA，并给出权限（mremap 在首页未 present 时取 prot）。 */
+int mm64_vma_query_range(uint64_t start, uint64_t end, uint32_t *prot_out)
+{
+    int slot = mm64_cur_slot();
+    if (!mm_vma_slot_ok(slot)) return 0;
+    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+    int covered = mm_vma_covers_locked(slot, start, end);
+    uint32_t p = 0;
+    if (covered) (void)mm_vma_find_containing_locked(slot, start, &p);
+    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+    if (covered && prot_out) *prot_out = p;
+    return covered;
+}
+
+int mm64_vma_overlaps_current(uint64_t start, uint64_t end)
+{
+    int slot = mm64_cur_slot();
+    if (!mm_vma_slot_ok(slot)) return 0;
+    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+    int ov = mm_vma_overlaps_locked(slot, start, end);
+    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+    return ov;
+}
+
+int mm64_vma_covers_current(uint64_t start, uint64_t end)
+{
+    int slot = mm64_cur_slot();
+    if (!mm_vma_slot_ok(slot)) return 0;
+    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+    int cov = mm_vma_covers_locked(slot, start, end);
+    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+    return cov;
+}
+
+/* SYS-04b: 供 mlock/madvise/mremap 判断“这段用户地址是否真的已映射”。
+ * 不能只看窗口范围：brk 区里未分配的部分也在窗口内，mlock 返回 0 会
+ * 把“锁定未映射页”说成成功。S1 起未 touch 的匿名 VMA 页也算已映射，
+ * 已换出页同样属于合法映射；文件/物理映射仍逐页走页表核对。 */
+int mm64_user_range_mapped(uint64_t addr, uint64_t len)
+{
+    extern uint64_t user_process_current_pml4(void);
+    extern uint64_t vmm64_virt_to_phys(uint64_t pml4, uint64_t virt);
+    extern int vmm64_is_swapped(uint64_t pml4_addr, uint64_t virt);
+
+    if (len == 0) return 0;
+    if (len > USER_WIN_END - USER_WIN_BASE) return 0;
+    uint64_t start = addr & ~0xFFFULL;
+    uint64_t bytes = (len + 0xFFFULL) & ~0xFFFULL;
+    if (bytes == 0 || start + bytes < start) return 0;
+    if (!user_va_range_ok(start, start + bytes)) return 0;
+
+    uint64_t pml4 = user_process_current_pml4();
+    if (!pml4) return 0;
+    int slot = mm64_cur_slot();
+    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+    for (uint64_t v = start; v < start + bytes; v += 0x1000) {
+        if (vmm64_virt_to_phys(pml4, v) || vmm64_is_swapped(pml4, v)) continue;
+        if (mm_vma_slot_ok(slot) && mm_vma_find_containing_locked(slot, v, 0)) continue;
+        spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+        return 0;
+    }
+    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+    return 1;
+}
+
+/* S1: 给一个未 present 的匿名 VMA 页分配清零物理页并映射。
+ * 页面权限来自 VMA；调用方已完成写/执行权限校验。配额按“实际驻留页”扣，
+ * 用 fault 专用入口，避免在 #PF 异常上下文里触发缓存回写/换出路径。 */
+static int mm64_lazy_alloc_page(uint64_t pml4, uint64_t page, uint32_t prot)
+{
+    extern int vmm64_map_page(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags);
+    extern uint64_t pmm64_alloc_page(void);
+    extern void pmm64_free_page(uint64_t phys);
+    extern uint64_t vmm64_phys_to_virt(uint64_t phys);
+    extern uint64_t vmm64_virt_to_phys(uint64_t pml4_addr, uint64_t virt);
+    extern void *memset(void *dst, int val, size_t n);
+    extern int user_process_mem_charge_fault(uint64_t pages);
+    extern void user_process_mem_uncharge(uint64_t pages);
+
+    if (prot == 0) return -1;
+    if (vmm64_virt_to_phys(pml4, page)) return 0;
+    if (user_process_mem_charge_fault(1) != 0) return -1;
+    uint64_t phys = pmm64_alloc_page();
+    if (!phys) {
+        user_process_mem_uncharge(1);
+        return -1;
+    }
+    memset((void *)vmm64_phys_to_virt(phys), 0, 4096);
+    if (vmm64_virt_to_phys(pml4, page)) {   /* 与另一线程并发缺页：让给先到者 */
+        pmm64_free_page(phys);
+        user_process_mem_uncharge(1);
+        return 0;
+    }
+    uint64_t flags = 0x001ULL | 0x004ULL;   /* PRESENT | USER */
+    if (prot & 2) flags |= 0x002ULL;        /* WRITABLE */
+    if (!(prot & 4)) flags |= (1ULL << 63); /* NX */
+    if (vmm64_map_page(pml4, page, phys, flags) != 0) {
+        pmm64_free_page(phys);
+        user_process_mem_uncharge(1);
+        return -1;
+    }
+    return 0;
+}
+
+/* 用户态 #PF 入口（lib64.c）：只有非 present 的用户窗口地址才尝试匿名按需分配。
+ * 已换出页由调用方先走 swap-in；present 写故障走 COW；其余返回 -1 交由原终止路径。 */
+int mm64_handle_user_fault(uint64_t pml4, uint64_t cr2, uint64_t err)
+{
+    if (!pml4 || (err & 1)) return -1;
+    uint64_t page = cr2 & ~0xFFFULL;
+    if (page < USER_WIN_BASE || page >= USER_WIN_END) return -1;
+
+    int slot = mm64_cur_slot();
+    if (!mm_vma_slot_ok(slot)) return -1;
+    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+    uint32_t prot = 0;
+    int found = mm_vma_find_containing_locked(slot, page, &prot);
+    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+    if (!found || prot == 0) return -1;
+    if ((err & 2) && !(prot & 2)) return -1;    /* 写只读 VMA */
+    if ((err & 16) && !(prot & 4)) return -1;   /* 取指无 PROT_EXEC */
+    return mm64_lazy_alloc_page(pml4, page, prot);
+}
+
+/* 内核访问用户内存前调用（user_access64.c / mlock）：确保该页 present。
+ * 若页已换出则换入；若是未 touch 的匿名 VMA 则分配零页；其余仍按原路径失败。 */
+int mm64_ensure_user_page(uint64_t pml4, uint64_t va, int write)
+{
+    extern uint64_t vmm64_virt_to_phys(uint64_t pml4_addr, uint64_t virt);
+    extern int vmm64_is_swapped(uint64_t pml4_addr, uint64_t virt);
+    extern int vmm64_swap_in(uint64_t pml4_addr, uint64_t virt);
+
+    if (!pml4) return -1;
+    uint64_t page = va & ~0xFFFULL;
+    if (page < USER_WIN_BASE || page >= USER_WIN_END) return -1;
+    if (vmm64_virt_to_phys(pml4, page)) return 0;
+    if (vmm64_is_swapped(pml4, page))
+        return vmm64_swap_in(pml4, page) == 0 ? 0 : -1;
+
+    int slot = mm64_cur_slot();
+    if (!mm_vma_slot_ok(slot)) return -1;
+    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+    uint32_t prot = 0;
+    int found = mm_vma_find_containing_locked(slot, page, &prot);
+    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+    if (!found || prot == 0) return -1;
+    if (write && !(prot & 2)) return -1;
+    return mm64_lazy_alloc_page(pml4, page, prot);
 }
 
 /* 调用方必须已持 g_mmap_lock。从单调 arena 划 bytes；成功即推进游标。 */
@@ -175,6 +598,7 @@ static uint64_t mm64_reserve_va_locked(uint64_t bytes, int *from_hole, int *is_h
     extern uint64_t user_process_current_pml4(void);
     extern uint64_t vmm64_virt_to_phys(uint64_t pml4, uint64_t virt);
     uint64_t pml4 = user_process_current_pml4();
+    int slot = mm64_cur_slot();
     for (int tries = 0; tries < 64; tries++) {
         int hi = 0;
         uint64_t va = user_process_mmap_hole_take(bytes, &hi);
@@ -185,6 +609,8 @@ static uint64_t mm64_reserve_va_locked(uint64_t bytes, int *from_hole, int *is_h
                 if (vmm64_virt_to_phys(pml4, v)) { live = 1; break; }
             }
         }
+        if (!live && mm_vma_slot_ok(slot) &&
+            mm_vma_overlaps_locked(slot, va, va + bytes)) live = 1;
         if (!live) {
             *from_hole = 1;
             *is_hi_out = hi;
@@ -370,6 +796,7 @@ int64_t mm64_alloc_user_va(uint64_t length)
     }
 
     uint64_t bytes = (length + 0xFFFULL) & ~0xFFFULL;
+    int lazy_anon = !file_backed;   /* MAP_PHYS 已提前返回；匿名区间按需分页 */
     uint64_t aligned = 0;
     uint64_t end;
     uint64_t map_addr;
@@ -392,9 +819,11 @@ int64_t mm64_alloc_user_va(uint64_t length)
          *  - MAP_FIXED_NOREPLACE 撞上活映射 → EEXIST，一个字节都不能动；
          *  - 普通 addr 只是提示，撞上就忽略提示走自动分配；
          *  - MAP_FIXED 才是真替换，必须逐页回收旧物理页并解除旧映射。 */
-        int live = 0;
-        for (uint64_t v = aligned; v < aligned + bytes; v += 4096) {
-            if (vmm64_virt_to_phys(pml4, v)) { live = 1; break; }
+        int live = mm64_vma_overlaps_current(aligned, aligned + bytes);
+        if (!live) {
+            for (uint64_t v = aligned; v < aligned + bytes; v += 4096) {
+                if (vmm64_virt_to_phys(pml4, v)) { live = 1; break; }
+            }
         }
         if (noreplace && live)
             return -17;                                 /* EEXIST */
@@ -431,16 +860,27 @@ int64_t mm64_alloc_user_va(uint64_t length)
         }
     }
     end = aligned + bytes;
+    /* S1: 匿名区间只登记 VMA，不预分配物理页；首次读/写/取指在 #PF 里清零分配。 */
+    if (lazy_anon) {
+        if (mm64_vma_register_range(aligned, end, (uint32_t)(prot & 7)) != 0) {
+            if (auto_va) mm64_release_va_range(aligned, end);
+            return -12;
+        }
+    }
     if (!auto_va) {
         /* 显式映射占用了某段虚拟区间：切走空洞并推进对应 arena 游标，
          * 避免后续匿名 mmap 复用覆盖。已在锁内完成。 */
         mm64_note_explicit_map(aligned, end);
     }
-    /* P1: 先记入本域配额/水位检查，超限直接拒绝 */
-    uint64_t mem_pages = bytes / 4096;
-    if (user_process_mem_charge(mem_pages) != 0) {
+    /* P1: 文件映射仍按最大页数预记配额；匿名映射按实际缺页逐页 charge。 */
+    uint64_t mem_pages = lazy_anon ? 0 : (bytes / 4096);
+    if (!lazy_anon && user_process_mem_charge(mem_pages) != 0) {
         if (auto_va) mm64_release_va_range(aligned, end);
         return -12; /* ENOMEM */
+    }
+    if (lazy_anon) {
+        { extern void user_process_heartbeat(void); user_process_heartbeat(); }
+        return (int64_t)aligned;
     }
     /* PTE flags: PRESENT=1, USER=4, WRITABLE=2; NX=bit63 */
     uint64_t pte_flags = 0x001 | 0x004;  /* PRESENT | USER */
@@ -582,6 +1022,8 @@ fail:
     uint64_t bytes = (length + 0xFFFULL) & ~0xFFFULL;
     if (!user_va_range_ok(start, start + bytes)) return -1;
     uint64_t end = start + bytes;
+    /* S1: 先移除/切分匿名 VMA；表满导致失败时不破坏任何页表。 */
+    if (mm64_vma_trim_range(start, end) != 0) return -12;
     uint64_t freed = 0;
     for (uint64_t v = start; v < end; v += 4096) {
         /* P1: 真实回收物理页，并同步域内存计数 */
@@ -653,14 +1095,22 @@ int64_t mm64_mremap(uint64_t old_addr, uint64_t old_size,
     if (!pml4) return -14;
 
     uint64_t old_flags = 0;
-    if (vmm64_get_page_flags(pml4, old_addr, &old_flags) != 0) return -14;
     int prot = 1;                         /* PROT_READ */
-    if (old_flags & 0x002) prot |= 2;     /* PAGE_WRITABLE */
-    if (!(old_flags & (1ULL << 63))) prot |= 4;  /* 可执行 */
+    if (vmm64_get_page_flags(pml4, old_addr, &old_flags) == 0) {
+        if (old_flags & 0x002) prot |= 2;     /* PAGE_WRITABLE */
+        if (!(old_flags & (1ULL << 63))) prot |= 4;  /* 可执行 */
+    } else {
+        uint32_t vp = 0;
+        if (!mm64_vma_query_range(old_addr, old_addr + 0x1000, &vp)) return -14;
+        prot = (int)(vp & 7);
+    }
 
     /* 原地收缩，或等长原地返回。 */
     if (new_bytes <= old_bytes &&
         (!(flags & MREMAP_FIXED) || new_addr == old_addr)) {
+        if (new_bytes < old_bytes &&
+            mm64_vma_trim_range(old_addr + new_bytes, old_addr + old_bytes) != 0)
+            return -12;
         uint64_t freed = 0;
         for (uint64_t v = old_addr + new_bytes; v < old_addr + old_bytes; v += 0x1000) {
             uint64_t phys = vmm64_virt_to_phys(pml4, v);
@@ -723,6 +1173,7 @@ int64_t mm64_mremap(uint64_t old_addr, uint64_t old_size,
  */
  int64_t sys_mprotect(uint64_t addr, uint64_t len, int prot) {
     extern int vmm64_protect_page(uint64_t pml4, uint64_t virt, uint64_t prot);
+    extern uint64_t vmm64_virt_to_phys(uint64_t pml4, uint64_t virt);
     extern uint64_t user_process_current_pml4(void);
     if (len == 0) return 0;
     /* 长度上限：整个用户窗口最多 1GB；同时避免 len+4095 溢出 */
@@ -734,8 +1185,18 @@ int64_t mm64_mremap(uint64_t old_addr, uint64_t old_size,
     /* start 向下取整后仍须落在窗口内，end 不得越出窗口 */
     if (!user_va_range_ok(start, start + bytes)) return -1;
     uint64_t end = start + bytes;
+    /* S1: 整个范围必须已映射（已 present 或由匿名 VMA 覆盖）；未映射仍拒绝。 */
+    if (!mm64_user_range_mapped(start, bytes)) return -1;
+    if (mm64_vma_protect_range(start, end, (uint32_t)prot & 7) != 0) return -12;
     for (uint64_t v = start; v < end; v += 0x1000) {
-        if (vmm64_protect_page(pml4, v, (uint64_t)prot) != 0) return -1;
+        uint64_t phys = vmm64_virt_to_phys(pml4, v);
+        if (phys) {
+            if (vmm64_protect_page(pml4, v, (uint64_t)prot) != 0) return -1;
+        } else {
+            /* 未 touch 的匿名页没有 PTE，权限已记在 VMA，缺页时按新 prot 建表。 */
+            uint32_t vp = 0;
+            if (!mm64_vma_query_range(v, v + 0x1000, &vp)) return -1;
+        }
     }
     return 0;
 }
@@ -756,9 +1217,13 @@ int mm64_mlock_range(uint64_t addr, uint64_t len, int locked)
     if (!user_va_range_ok(start, start + bytes)) return -22;
     uint64_t pml4 = user_process_current_pml4();
     if (!pml4) return -22;
+    if (!mm64_user_range_mapped(start, bytes)) return -12;
 
     for (uint64_t v = start; v < start + bytes; v += 0x1000) {
-        if (!vmm64_page_present(pml4, v)) return -12;
+        if (!vmm64_page_present(pml4, v)) {
+            /* S1: mlock 语义要求页面驻留，未 touch 的匿名页先按需分配。 */
+            if (mm64_ensure_user_page(pml4, v, 0) != 0) return -12;
+        }
         if (vmm64_set_page_locked(pml4, v, locked) != 0) return -12;
     }
     return 0;
