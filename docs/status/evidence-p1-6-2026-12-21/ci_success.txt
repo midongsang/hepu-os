@@ -1,0 +1,20 @@
+GitHub Actions run 50770062793 (head fd3d2a1) — success
+https://github.com/midongsang/hepu-os/actions/runs/50770062793
+
+job: Build kernel + image -> success
+  1. Set up job -> success
+  2. Run actions/checkout@v4 -> success
+  3. Install toolchain -> success
+  4. Build bootloader (stage2) -> success
+  5. Build 64-bit kernel -> success
+  6. Check boot layout constants and 64-bit kernel size -> success
+  7. Build user apps (ulib + static ELFs) -> success
+  8. Build 32-bit kernel (KUnit target) -> success
+  9. Run 32-bit KUnit (headless, fail on any failed case) -> success
+  10. Package single-IMG (ext2 + MBR + kernels) -> success
+  11. Smoke-test with QEMU (headless boot) -> success
+  12. P1-5 localtime conversion selftest -> success
+  13. P1-5 timezone and lock-screen smoke -> success
+  14. Upload artifacts -> success
+  28. Post Run actions/checkout@v4 -> success
+  29. Complete job -> success

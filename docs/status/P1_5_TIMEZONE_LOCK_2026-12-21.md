@@ -68,3 +68,6 @@
 - 冒烟脚本的 debugfs 注入在改分区后必须重新读 `part` 再写回镜像；已修正，避免配置丢失。
 - `tools/check_docs.py` 现有版本规则仍为 `sys_version 0.69.1`（`kernel/include/version.h` 实际
   0.69.3），本轮不擅改版本基线。
+- 后续修复 32 位 CI 基线后，在线 GitHub Actions run `50770062793`（head `fd3d2a1`）已实际
+  通过 P1-5 的 `test_localtime` 自测与 `p1_5_timezone_smoke.py` 两步（见
+  `docs/status/evidence-p1-6-2026-12-21/ci_success.txt`）。

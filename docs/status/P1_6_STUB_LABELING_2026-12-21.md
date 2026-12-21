@@ -67,7 +67,11 @@
   `gfx/gfx_virtio.c` 的 `inl`/`outl` 端口操作数统一改为 `"d"((uint16_t)(port))`
   （x86 端口指令固定用 16 位 dx）。干净副本重新 `make -j8` 成功并生成 `kernel.elf`，
   本地 32 位 KUnit 重新通过（56 套件 / 629 通过 / 0 失败 / 6 跳过，`kunit32.log` 已更新）。
-- 以上本地验证均未冒充 GitHub Actions 结果，最终以在线 CI 为准。
+- 以上本地验证均未冒充 GitHub Actions 结果。修复全部推送后，在线 CI run `50770062793`
+  （head `fd3d2a1`）为 `completed / success`，包括 32 位构建、32 位 KUnit、单盘镜像打包、
+  64 位 QEMU 冒烟及 P1-5 的 host 自测与时区/锁屏冒烟两步，全部通过（`ci_success.txt`）。
+  过程中共修复 3 类 CI 基线问题：32 位并行构建目录/默认目标、GCC 默认标准差异、
+  `inl`/`outl` 端口内联汇编约束。
 
 ## 限制
 

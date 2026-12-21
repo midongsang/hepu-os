@@ -90,7 +90,7 @@ P0-2（提交 G1 现状）→ P0-1（LBA/体积护栏）→ P0-3（修 kunit 红
 32 位 KUnit 629 通过 0 失败、host 自测 4/4、P1-5 冒烟两场景 PASS、既有 QEMU 冒烟 PASS，
 截图/串口证据见 `docs/status/evidence-p1-5-2026-12-21/`，状态文档见
 `docs/status/P1_5_TIMEZONE_LOCK_2026-12-21.md`。限制：中文 UI 未截图验证（仅确认点阵字形
-覆盖）；CI 新步骤尚未在 GitHub Actions 实际运行；需提交推送后在线确认。
+覆盖）；CI 新步骤后续已在在线 run `50770062793`（head `fd3d2a1`）实际通过。
 
 
 ## 7. P1-6 执行结果（2026-12-21）
@@ -101,3 +101,5 @@ P0-2（提交 G1 现状）→ P0-1（LBA/体积护栏）→ P0-3（修 kunit 红
 `model_count` / `node_count` / `ready_nodes` 保持 0；调用方未改。验证：32 位 `make -j2` 成功、
 正常启动串口实测 STUB 日志、32 位 KUnit 56 套件 / 629 通过 / 0 失败 / 6 跳过。证据见
 `docs/status/evidence-p1-6-2026-12-21/`，状态文档见 `docs/status/P1_6_STUB_LABELING_2026-12-21.md`。
+顺带修复 32 位干净 CI 构建的三类基线问题（并行目录/默认目标、`-std=gnu11`、`inl`/`outl`
+端口 `dx` 约束）；在线 CI run `50770062793`（head `fd3d2a1`）全部步骤 success。
