@@ -11,6 +11,8 @@
  */
 
 #include <stdint.h>
+#include "rtc64_api.h"
+#include "hepu_localtime.h"
 
 /* ---- 已有的 32 位实现 ---- */
 extern uint32_t pit_get_ticks(void);
@@ -51,14 +53,100 @@ static void read_ymd(int *y, int *mo, int *d)
 uint8_t rtc64_get_day(void)   { int y, mo, d; read_ymd(&y, &mo, &d); return (uint8_t)d; }
 uint8_t rtc64_get_month(void) { int y, mo, d; read_ymd(&y, &mo, &d); return (uint8_t)mo; }
 uint16_t rtc64_get_year(void) { int y, mo, d; read_ymd(&y, &mo, &d); return (uint16_t)y; }
+static uint8_t rtc64_weekday_from_ymd(int y, int mo, int d)
+{
+    if (mo < 3) { mo += 12; y -= 1; }
+    int k = y % 100, j = y / 100;
+    int hh = (d + (13 * (mo + 1)) / 5 + k + k / 4 + j / 4 + 5 * j) % 7;  /* 0=Saturday */
+    if (hh < 0) hh += 7;
+    return (uint8_t)(((hh + 6) % 7) + 1);                                /* -> 1=Sunday */
+}
 uint8_t rtc64_get_weekday(void)
 {
     int y, mo, d;
     read_ymd(&y, &mo, &d);
-    if (mo < 3) { mo += 12; y -= 1; }
-    int k = y % 100, j = y / 100;
-    int hh = (d + (13 * (mo + 1)) / 5 + k + k / 4 + j / 4 + 5 * j) % 7;  /* 0=Saturday */
-    return (uint8_t)(((hh + 6) % 7) + 1);                                /* -> 1=Sunday */
+    return rtc64_weekday_from_ymd(y, mo, d);
+}
+
+/* P1-5: 32/64 同口径的本地时间展示层；原 rtc64_get_* 保持 UTC。 */
+static int g_utc_offset_min = 480;
+
+void rtc64_set_utc_offset_min(int minutes)
+{
+    if (minutes < -720 || minutes > 840) minutes = 480;
+    g_utc_offset_min = minutes;
+}
+
+int rtc64_get_utc_offset_min(void)
+{
+    return g_utc_offset_min;
+}
+
+void rtc64_local_get_time(rtc64_local_time_t *out)
+{
+    if (!out) return;
+    int h = 0, m = 0, s = 0, d = 1, mo = 1, y = 2000;
+    rtc_get_time(&h, &m, &s, &d, &mo, &y);
+    int wd = (int)rtc64_weekday_from_ymd(y, mo, d);
+    int ly = 2000, lmo = 1, ld = 1, lh = 0, lmi = 0, ls = 0, lwd = 1;
+    hepu_lt_from_utc(y, mo, d, h, m, s, wd, g_utc_offset_min,
+                     &ly, &lmo, &ld, &lh, &lmi, &ls, &lwd);
+    out->year = (uint16_t)ly;
+    out->month = (uint8_t)lmo;
+    out->day = (uint8_t)ld;
+    out->hour = (uint8_t)lh;
+    out->minute = (uint8_t)lmi;
+    out->second = (uint8_t)ls;
+    out->weekday = (uint8_t)lwd;
+}
+
+uint8_t rtc64_local_get_hours(void)
+{
+    rtc64_local_time_t t;
+    rtc64_local_get_time(&t);
+    return t.hour;
+}
+
+uint8_t rtc64_local_get_minutes(void)
+{
+    rtc64_local_time_t t;
+    rtc64_local_get_time(&t);
+    return t.minute;
+}
+
+uint8_t rtc64_local_get_seconds(void)
+{
+    rtc64_local_time_t t;
+    rtc64_local_get_time(&t);
+    return t.second;
+}
+
+uint8_t rtc64_local_get_day(void)
+{
+    rtc64_local_time_t t;
+    rtc64_local_get_time(&t);
+    return t.day;
+}
+
+uint8_t rtc64_local_get_month(void)
+{
+    rtc64_local_time_t t;
+    rtc64_local_get_time(&t);
+    return t.month;
+}
+
+uint16_t rtc64_local_get_year(void)
+{
+    rtc64_local_time_t t;
+    rtc64_local_get_time(&t);
+    return t.year;
+}
+
+uint8_t rtc64_local_get_weekday(void)
+{
+    rtc64_local_time_t t;
+    rtc64_local_get_time(&t);
+    return t.weekday;
 }
 
 /* Unix 时间戳：接 32 位 rtc_get_time 读 CMOS 折算（口径同 64 位 rtc64.c：

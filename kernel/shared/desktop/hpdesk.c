@@ -19,6 +19,7 @@
 
 extern void vga_printf(const char *fmt, ...);
 #include "l10n64.h"
+#include "rtc64_api.h"
 #include "hsqml.h"
 #include "hs_apps.h"
 #include "hs_simple_apps.h"
@@ -267,17 +268,104 @@ extern char *strcpy(char *dst, const char *src);
 #define str_cmp strcmp
 #define str_cpy strcpy
 
-/* RTC */
+/* RTC 原始 UTC 接口（仅诊断日志用；界面展示统一走 rtc64_api.h 的本地时间）。 */
 extern uint8_t rtc64_get_seconds(void);
 extern uint8_t rtc64_get_minutes(void);
 extern uint8_t rtc64_get_hours(void);
 extern uint8_t rtc64_get_day(void);
 extern uint8_t rtc64_get_month(void);
 extern uint16_t rtc64_get_year(void);
-extern uint8_t rtc64_get_weekday(void);   /* 1=Sunday .. 7=Saturday */
 
-/* 桌面上的日期标签原来是写死的字面量 "October 15, Thursday" —— 时间走 RTC 是真的,
- * 日期却是常量, 32/64 都一样。这里按 RTC 实值拼 "November 16, Sunday"。
+/* 解析 system.conf 里的整数键：匹配行首 "key="，允许前后空白与负号。 */
+static int hs_conf_parse_int(const char *buf, int len, const char *key, int *out)
+{
+    int klen = 0;
+    while (key[klen]) klen++;
+    int i = 0;
+    while (i < len) {
+        int ls = i;
+        while (i < len && buf[i] != '\n' && buf[i] != '\r') i++;
+        int le = i;
+        while (i < len && (buf[i] == '\n' || buf[i] == '\r')) i++;
+        while (ls < le && (buf[ls] == ' ' || buf[ls] == '\t')) ls++;
+        if (le - ls <= klen) continue;
+        int match = 1;
+        for (int k = 0; k < klen; k++) {
+            if (buf[ls + k] != key[k]) { match = 0; break; }
+        }
+        if (!match) continue;
+        int p = ls + klen;
+        while (p < le && (buf[p] == ' ' || buf[p] == '\t')) p++;
+        if (p >= le || buf[p] != '=') continue;
+        p++;
+        while (p < le && (buf[p] == ' ' || buf[p] == '\t')) p++;
+        int neg = 0;
+        if (p < le && (buf[p] == '-' || buf[p] == '+')) {
+            neg = (buf[p] == '-');
+            p++;
+        }
+        if (p >= le || buf[p] < '0' || buf[p] > '9') continue;
+        int v = 0;
+        while (p < le && buf[p] >= '0' && buf[p] <= '9') {
+            v = v * 10 + (buf[p] - '0');
+            p++;
+        }
+        *out = neg ? -v : v;
+        return 1;
+    }
+    return 0;
+}
+
+/* 诊断日志用：手写日期时间串，避开 64 位 vga_printf 不支持 %0Nd 宽度。 */
+static void hs_dt_text(char *out, int y, int mo, int d, int h, int mi, int s)
+{
+    int n = 0;
+    out[n++] = (char)('0' + (y / 1000) % 10);
+    out[n++] = (char)('0' + (y / 100) % 10);
+    out[n++] = (char)('0' + (y / 10) % 10);
+    out[n++] = (char)('0' + y % 10);
+    out[n++] = '-';
+    out[n++] = (char)('0' + (mo / 10) % 10);
+    out[n++] = (char)('0' + mo % 10);
+    out[n++] = '-';
+    out[n++] = (char)('0' + (d / 10) % 10);
+    out[n++] = (char)('0' + d % 10);
+    out[n++] = ' ';
+    out[n++] = (char)('0' + (h / 10) % 10);
+    out[n++] = (char)('0' + h % 10);
+    out[n++] = ':';
+    out[n++] = (char)('0' + (mi / 10) % 10);
+    out[n++] = (char)('0' + mi % 10);
+    out[n++] = ':';
+    out[n++] = (char)('0' + (s / 10) % 10);
+    out[n++] = (char)('0' + s % 10);
+    out[n] = 0;
+}
+
+/* P1-5: 从 /system.conf 读取 utc_offset_min（旧键 tz_min 兼容），缺省 +480。 */
+static void hs_tz_init(void)
+{
+    char buf[256];
+    int n = ext2_64_read_file("/system.conf", (uint8_t *)buf, (uint32_t)sizeof(buf) - 1);
+    if (n < 0) n = 0;
+    buf[n] = 0;
+    int off = 480;
+    const char *src = "default";
+    int v = 0;
+    if (n > 0 && hs_conf_parse_int(buf, n, "utc_offset_min", &v)) {
+        off = v;
+        src = "system.conf";
+    } else if (n > 0 && hs_conf_parse_int(buf, n, "tz_min", &v)) {
+        off = v;
+        src = "system.conf(tz_min legacy)";
+    }
+    rtc64_set_utc_offset_min(off);
+    vga_printf("[TZ] utc_offset_min=%d source=%s\n",
+               rtc64_get_utc_offset_min(), src);
+}
+
+/* 桌面上的日期标签原来写死字面量 "October 15, Thursday" —— 时间走 RTC 是真的,
+ * 日期却是常量, 32/64 都一样。这里按本地 RTC 实值拼 "November 16, Sunday"。
  * 手写拼接而不用 snprintf: 32 位兼容层没有格式化输出。 */
 static void hs_date_label(char *out, int max)
 {
@@ -301,7 +389,9 @@ static void hs_date_label(char *out, int max)
     };
     extern int l10n64_get_lang(void);
     int zh = (l10n64_get_lang() == 0);
-    int mo = (int)rtc64_get_month(), d = (int)rtc64_get_day(), w = (int)rtc64_get_weekday();
+    rtc64_local_time_t lt;
+    rtc64_local_get_time(&lt);
+    int mo = (int)lt.month, d = (int)lt.day, w = (int)lt.weekday;
     if (mo < 1 || mo > 12) mo = 1;
     if (d < 1 || d > 31) d = 1;
     if (w < 1 || w > 7) w = 1;
@@ -2024,9 +2114,11 @@ static void hs_wp_set_layout(int layout)
 void hs_widget_clock_render(hs_widget_t *w, int x, int y)
 {
     (void)w;
-    uint8_t h = rtc64_get_hours();
-    uint8_t m = rtc64_get_minutes();
-    uint8_t s = rtc64_get_seconds();
+    rtc64_local_time_t lt;
+    rtc64_local_get_time(&lt);
+    uint8_t h = lt.hour;
+    uint8_t m = lt.minute;
+    uint8_t s = lt.second;
 
     char time[32];
     time[0] = '0' + h / 10; time[1] = '0' + h % 10; time[2] = ':';
@@ -6399,8 +6491,10 @@ static void hs_dynamic_island_render(void)
     hs_draw_rounded_rect(island_x, island_y, island_w, island_h, hs_s(15),
                             g_shell.colors.border);
 
-    uint8_t h = rtc64_get_hours();
-    uint8_t m = rtc64_get_minutes();
+    rtc64_local_time_t lt;
+    rtc64_local_get_time(&lt);
+    uint8_t h = lt.hour;
+    uint8_t m = lt.minute;
     char time[16];
     time[0] = '0' + h / 10; time[1] = '0' + h % 10; time[2] = ':';
     time[3] = '0' + m / 10; time[4] = '0' + m % 10; time[5] = 0;
@@ -7142,8 +7236,10 @@ static void hs_desktop_clock_render(void)
         if (clock_x < hs_sx(20)) clock_x = hs_sx(20);
     }
 
-    uint8_t h = rtc64_get_hours();
-    uint8_t m = rtc64_get_minutes();
+    rtc64_local_time_t lt;
+    rtc64_local_get_time(&lt);
+    uint8_t h = lt.hour;
+    uint8_t m = lt.minute;
     static char time[16];
     time[0] = '0' + h / 10; time[1] = '0' + h % 10; time[2] = ':';
     time[3] = '0' + m / 10; time[4] = '0' + m % 10; time[5] = 0;
@@ -7462,6 +7558,38 @@ static void hs_login_reject(void)
     g_login_err = 1;
 }
 
+/* 是否需要登录口令：已配置账户才走登录页；首启无账户（无密码）时
+ * 锁屏单击/任意键直接淡出到桌面，避免“点击解锁”后还要空回车。 */
+static int hs_lock_needs_login(void)
+{
+#ifdef __x86_64__
+    return hs_login_account_count() > 0;
+#else
+    extern int auth64_is_configured(void);
+    return auth64_is_configured() != 0;
+#endif
+}
+
+/* 锁屏态的统一入口：点击/按键共用，保证文案、日志和无密码路径一致。 */
+static void hs_lock_begin_login(const char *via)
+{
+    if (!hs_lock_needs_login()) {
+        vga_printf("[LOCK] state: lock -> unlocking (no password, %s)\n",
+                   via ? via : "click");
+        if (hs_login_submit()) {
+            hs_login_unlock();
+            return;
+        }
+    }
+    g_locked = 2;
+    hs_lock_anim_begin(0, 100);
+    g_password_len = 0;
+    g_password[0] = 0;
+    g_login_err = 0;
+    g_content_dirty = 1;
+    vga_printf("[LOCK] state: lock -> login (%s)\n", via ? via : "click");
+}
+
 /* 锁屏界面：模糊背景+大时钟 */
 /* 文本宽度: 64 位用 TTF advance, 32 位回退到 font64 的 8x16 度量。 */
 static int hs_text_width(const char *s, int size)
@@ -7756,8 +7884,24 @@ static void hs_lock_clock_render(int alpha)
     if (alpha <= 0) return;
     void *fb = hs_get_framebuffer();
 
-    uint8_t hh = rtc64_get_hours();
-    uint8_t mm = rtc64_get_minutes();
+    rtc64_local_time_t lt;
+    rtc64_local_get_time(&lt);
+    uint8_t hh = lt.hour;
+    uint8_t mm = lt.minute;
+    static int lock_clock_logged;
+    if (!lock_clock_logged) {
+        lock_clock_logged = 1;
+        char utcs[24], locs[24];
+        hs_dt_text(utcs, (int)rtc64_get_year(), (int)rtc64_get_month(),
+                   (int)rtc64_get_day(), (int)rtc64_get_hours(),
+                   (int)rtc64_get_minutes(), (int)rtc64_get_seconds());
+        hs_dt_text(locs, (int)lt.year, (int)lt.month, (int)lt.day,
+                   (int)lt.hour, (int)lt.minute, (int)lt.second);
+        int need_login = hs_lock_needs_login();
+        vga_printf("[TZ] lock clock utc=%s local=%s wd=%d offset=%d hint=%s\n",
+                   utcs, locs, (int)lt.weekday, rtc64_get_utc_offset_min(),
+                   need_login ? "signin" : "enter-desktop");
+    }
     char time[16];
     time[0] = '0' + hh / 10; time[1] = '0' + hh % 10; time[2] = ':';
     time[3] = '0' + mm / 10; time[4] = '0' + mm % 10; time[5] = 0;
@@ -7785,7 +7929,8 @@ static void hs_lock_clock_render(int alpha)
                        clock_y + clock_size + hs_sy(22), date, 0xC9A96E, date_size, alpha);
 
     extern const char *l10n64_tr(int id);
-    const char *hint = l10n64_tr(L10N_STR_LOCK_HINT);
+    const char *hint = l10n64_tr(hs_lock_needs_login() ? L10N_STR_LOCK_HINT
+                                                        : L10N_STR_LOCK_HINT_NOPASS);
     int hint_size = hs_s(14);
     int hint_w = hs_text_width(hint, hint_size);
     hs_lock_text_alpha(fb, (g_shell.screen_width - hint_w) / 2,
@@ -9108,13 +9253,7 @@ void hpdesk_handle_click(int x, int y)
     /* 锁屏: 点击任意位置进入登录页(鼠标解锁路径), 不落到桌面窗口交互。
      * 优先级: 锁屏/登录态优先于 OOBE —— 向导在这两层既不渲染也不抢点击。 */
     if (g_locked == 1) {
-        g_locked = 2;
-        hs_lock_anim_begin(0, 100);
-        g_password_len = 0;
-        g_password[0] = 0;
-        g_login_err = 0;
-        g_content_dirty = 1;
-        vga_puts("[LOCK] state: lock -> login (click)\n");
+        hs_lock_begin_login("click");
         return;
     }
 
@@ -10097,13 +10236,7 @@ int hpdesk32_lock_key(int key)
         return 0;   /* 本键继续交给桌面（例如 F12） */
     }
     if (g_locked == 1) {
-        g_locked = 2;
-        hs_lock_anim_begin(0, 100);
-        g_password_len = 0;
-        g_password[0] = 0;
-        g_login_err = 0;
-        g_content_dirty = 1;
-        vga_puts("[LOCK32] state: lock -> login (key)\n");
+        hs_lock_begin_login("key");
         return 1;
     }
     /* g_locked == 2: 登录页 */
@@ -11689,13 +11822,7 @@ void hpdesk_handle_key(int key)
      * 优先级: 锁屏/登录态优先于 OOBE —— 向导在这两层不抢按键, 否则解锁键被
      * 向导吞掉, 锁屏进不去登录页, 向导自己也画不出来, 两层互相抵消。 */
     if (g_locked == 1) {
-        g_locked = 2;
-        hs_lock_anim_begin(0, 100);
-        g_password_len = 0;
-        g_password[0] = 0;
-        g_login_err = 0;
-        g_content_dirty = 1;
-        vga_puts("[LOCK] state: lock -> login (key)\n");
+        hs_lock_begin_login("key");
         return;
     }
 
@@ -11965,6 +12092,7 @@ int hpdesk_init(int width, int height)
         hs_ime_init();
     }
 #endif
+    hs_tz_init();
     /* 自适应缩放因子（横向基准 1024 / 纵向预算 720，与 hs_display_auto_scale 同源） */
     g_shell.scale_x = (float)width / 1024.0f;
     g_shell.scale_y = (float)height / 768.0f;
@@ -12570,10 +12698,12 @@ void hs_notification_render(void)
         font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
                            tx, y + hs_sy(30), tb, g_shell.colors.panel_fg, hs_s(10));
 
-        /* 时间戳 (RTC 真实时间), 卡片右上角 */
+        /* 时间戳 (本地 RTC 时间), 卡片右上角 */
         {
-            uint8_t th = rtc64_get_hours();
-            uint8_t tm = rtc64_get_minutes();
+            rtc64_local_time_t lt;
+            rtc64_local_get_time(&lt);
+            uint8_t th = lt.hour;
+            uint8_t tm = lt.minute;
             char ts[8];
             ts[0] = '0' + th / 10; ts[1] = '0' + th % 10; ts[2] = ':';
             ts[3] = '0' + tm / 10; ts[4] = '0' + tm % 10; ts[5] = 0;

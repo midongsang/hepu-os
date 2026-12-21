@@ -5,6 +5,8 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "rtc64_api.h"
+#include "hepu_localtime.h"
 
 /* RTC端口 */
 #define RTC_ADDRESS_PORT 0x70
@@ -168,6 +170,89 @@ uint8_t rtc64_get_weekday(void)
 {
     rtc_time_t t;
     rtc64_get_time(&t);
+    return t.weekday;
+}
+
+/* P1-5: 本地时间展示层。内部 RTC 读数/时间戳/日志/TLS/HTTP 仍是 UTC，
+ * 只有桌面 UI 调 rtc64_local_*() 做 UTC+偏移换算。 */
+static int g_utc_offset_min = 480;   /* 默认 UTC+8，与 system.conf 缺省一致 */
+
+void rtc64_set_utc_offset_min(int minutes)
+{
+    if (minutes < -720 || minutes > 840) minutes = 480;
+    g_utc_offset_min = minutes;
+}
+
+int rtc64_get_utc_offset_min(void)
+{
+    return g_utc_offset_min;
+}
+
+void rtc64_local_get_time(rtc64_local_time_t *out)
+{
+    if (!out) return;
+    rtc_time_t t;
+    rtc64_get_time(&t);
+    int y = 2000, mo = 1, d = 1, h = 0, mi = 0, s = 0, wd = 1;
+    hepu_lt_from_utc((int)t.year, (int)t.month, (int)t.day,
+                     (int)t.hour, (int)t.minute, (int)t.second,
+                     (int)t.weekday, g_utc_offset_min,
+                     &y, &mo, &d, &h, &mi, &s, &wd);
+    out->year = (uint16_t)y;
+    out->month = (uint8_t)mo;
+    out->day = (uint8_t)d;
+    out->hour = (uint8_t)h;
+    out->minute = (uint8_t)mi;
+    out->second = (uint8_t)s;
+    out->weekday = (uint8_t)wd;
+}
+
+uint8_t rtc64_local_get_hours(void)
+{
+    rtc64_local_time_t t;
+    rtc64_local_get_time(&t);
+    return t.hour;
+}
+
+uint8_t rtc64_local_get_minutes(void)
+{
+    rtc64_local_time_t t;
+    rtc64_local_get_time(&t);
+    return t.minute;
+}
+
+uint8_t rtc64_local_get_seconds(void)
+{
+    rtc64_local_time_t t;
+    rtc64_local_get_time(&t);
+    return t.second;
+}
+
+uint8_t rtc64_local_get_day(void)
+{
+    rtc64_local_time_t t;
+    rtc64_local_get_time(&t);
+    return t.day;
+}
+
+uint8_t rtc64_local_get_month(void)
+{
+    rtc64_local_time_t t;
+    rtc64_local_get_time(&t);
+    return t.month;
+}
+
+uint16_t rtc64_local_get_year(void)
+{
+    rtc64_local_time_t t;
+    rtc64_local_get_time(&t);
+    return t.year;
+}
+
+uint8_t rtc64_local_get_weekday(void)
+{
+    rtc64_local_time_t t;
+    rtc64_local_get_time(&t);
     return t.weekday;
 }
 

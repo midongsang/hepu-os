@@ -54,6 +54,12 @@ jobs:
       - name: Smoke-test with QEMU (headless boot)
         run: python3 tools/ci/qemu_smoke.py /tmp/hepu64_single.img /tmp/serial.log --timeout 180
 
+      - name: P1-5 localtime conversion selftest
+        run: gcc -Wall -Wextra -I kernel/include tools/ci/test_localtime.c -o /tmp/test_localtime && /tmp/test_localtime
+
+      - name: P1-5 timezone and lock-screen smoke
+        run: python3 tools/ci/p1_5_timezone_smoke.py /tmp/hepu64_single.img
+
       - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@v4
