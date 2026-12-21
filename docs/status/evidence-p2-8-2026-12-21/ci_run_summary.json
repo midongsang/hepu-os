@@ -1,0 +1,113 @@
+{
+  "run_id": 50785146411,
+  "name": "Build",
+  "head_sha": "15c814f1a0c28945717cd1fba9e5c3a550762a79",
+  "status": "completed",
+  "conclusion": "success",
+  "created_at": "2026-12-21T10:56:25Z",
+  "updated_at": "2026-12-21T10:58:12Z",
+  "html_url": "https://github.com/midongsang/hepu-os/actions/runs/50785146411",
+  "job": {
+    "name": "Build kernel + image",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+      {
+        "number": 1,
+        "name": "Set up job",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 2,
+        "name": "Run actions/checkout@v4",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 3,
+        "name": "Install toolchain",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 4,
+        "name": "Build bootloader (stage2)",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 5,
+        "name": "Build 64-bit kernel",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 6,
+        "name": "Check boot layout constants and 64-bit kernel size",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 7,
+        "name": "Build user apps (ulib + static ELFs)",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 8,
+        "name": "Build 32-bit kernel (KUnit target)",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 9,
+        "name": "Run 32-bit KUnit (headless, fail on any failed case)",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 10,
+        "name": "Package single-IMG (ext2 + MBR + kernels)",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 11,
+        "name": "Smoke-test with QEMU (headless boot)",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 12,
+        "name": "P1-5 localtime conversion selftest",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 13,
+        "name": "P1-5 timezone and lock-screen smoke",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 14,
+        "name": "Upload artifacts",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 28,
+        "name": "Post Run actions/checkout@v4",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 29,
+        "name": "Complete job",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  }
+}
