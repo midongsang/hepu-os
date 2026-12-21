@@ -101,6 +101,7 @@ source_of_truth: frontmatter of docs/*
 - [Hepu 完整开发路线图](planning/FULL_ROADMAP.md)
 - [赫普OS 中文输入法落地计划](planning/IME_PLAN_2026-11-28.md) `(active (M0-M3 done, M4 next))`
 - [内核优化与兼容预埋路线（KERNEL_OPT_PLAN）](planning/KERNEL_OPT_PLAN.md)
+- [LINUX_SOFTWARE_INSTALL_PLAN_2026-12-21](planning/LINUX_SOFTWARE_INSTALL_PLAN_2026-12-21.md)
 - [M5_SCOPE_DECISION](planning/M5_SCOPE_DECISION.md)
 - [M70 显示模式与分辨率方案（2026-12-10）](planning/M70_DISPLAY_MODES_PLAN_2026-12-10.md) `(in-progress)`
 - [模块化设计准则（MODULARITY）](planning/MODULARITY.md)
