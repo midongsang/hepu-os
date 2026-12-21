@@ -3,8 +3,9 @@
 > 来源：外部 AI《赫普OS 评估与提意见·总册》（基准 `1e80cda`，12-21 12:29）。
 > 复查基准：当前工作树 `80db1ff` + 未提交 G1 恢复修复（`hpdesk.c` / `desktop64.c` / `process64_full.c` / `syscall64_full.c` 等）。
 > 结论：五条 Issue 的核心技术判断大多成立，但有 2 处事实/数据过期或错误；不能整册照单全收。
-> 执行更新（2026-12-21 晚）：P0-2 已提交 `6c2a23f`；P0-1 / P0-3 本批完成，结果与证据见
-> `docs/status/P0_GUARDRAILS_2026-12-21.md`、`docs/status/evidence-p0-2026-12-21/`。
+> 执行更新（2026-12-21）：P0-2 已提交 `6c2a23f`；P0-1 / P0-3 完成，结果与证据见
+> `docs/status/P0_GUARDRAILS_2026-12-21.md`、`docs/status/evidence-p0-2026-12-21/`；
+> P1-4 完成，结果见 `docs/status/P1_4_LICENSE_POLICY_2026-12-21.md`。
 
 ## 1. 逐条复查
 
@@ -69,3 +70,10 @@
 ## 3. 建议执行顺序
 
 P0-2（提交 G1 现状）→ P0-1（LBA/体积护栏）→ P0-3（修 kunit 红 + CI 接线）→ P1-4（LICENSE/政策）→ P1-5（锁屏）→ P1-6（32 位桩标注）→ P2-7/8。主线 G2（鼠标视角、New Game/de_dust 首帧、退出键鼠不串桌面）与 I2（CS 迁 `/data/apps/cs16`）仍排在功能开发首位，上述护栏项每次只插一个小边界，不并行开大重构。
+
+## 5. P1-4 执行结果（2026-12-21）
+
+已完成：`LICENSE` 换标准 GPLv3 全文；附加条款拆分为 `TRADEMARK.md` / `NOTICE` 并去除许可限制；
+`docs/security/OPEN_SOURCE_POLICY.md` 修正仓库 URL、生效日期、真实组件/原型状态与商业授权表述；
+同步代码文案、架构文档与 `tools/check_docs.py` 路径/许可证检查。验证与限制详见
+`docs/status/P1_4_LICENSE_POLICY_2026-12-21.md`。

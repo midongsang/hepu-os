@@ -68,7 +68,7 @@ static diag_item_t diagnostics[] = {
     {"内存管理",     0, "分页+虚拟内存+堆分配"},
     {"中断系统",     0, "IDT/PIC/PIT/IRQ完整"},
     {"系统调用",     0, "63个POSIX兼容调用"},
-    {"版权指纹",     0, "GPLv3+HEPU附加条款, 不可移除"},
+    {"版权指纹",     0, "GPLv3 开源许可证, 见 LICENSE"},
     /* 文件系统 */
     {"VFS虚拟文件系统", 0, "initrd/devfs/ext2支持"},
     {".hug应用加载器",  0, "HUG0格式, 64字节头部"},

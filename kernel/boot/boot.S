@@ -53,11 +53,18 @@ hepu_fingerprint:
     .long HEPU_FP_VERSION        /* fp_version */
     .long 0x00000001             /* kernel_version V0.0.1 */
     .long 0x00000001             /* flags: bit0=GPLv3 */
-    .long 0x20260821             /* build_date */
+    .long 0x20261221             /* build_date */
+fp_name:
     .asciz "HEPU Hyper Evolve OS"
-    .asciz "GPLv3 + HEPU Additional Terms"
-    .asciz "https://github.com/hepu-os/hepu-os"
-    .fill 64, 1, 0               /* padding */
+    .zero 32 - (. - fp_name)     /* name[32] */
+fp_license:
+    .asciz "GPLv3"
+    .zero 48 - (. - fp_license)  /* license[48] */
+fp_source:
+    .asciz "https://github.com/midongsang/hepu-os"
+    .zero 64 - (. - fp_source)   /* source[64] */
+    .fill 64, 1, 0               /* padding[64] */
+.size hepu_fingerprint, . - hepu_fingerprint
 
 #ifdef HEPU_BOOT_DEBUG
 /* 内核启动日志字符串(V2.05): KLOG宏显示到VGA指定行, 屏幕日志主通道 */
