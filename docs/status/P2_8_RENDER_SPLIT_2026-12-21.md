@@ -80,6 +80,7 @@ hover_rel 更新、surface ensure 与计时、依次调用 helper、恢复 `x/y`
 | 64 位 QEMU 冒烟 | `python3 tools/ci/qemu_smoke.py /tmp/p28_single.img /tmp/p28_smoke64_final.log --timeout 90` | `SMOKE PASS`，见到 `[DESKTOP64] Hepu Desktop started via desk_registry` |
 | 64 位锁屏/桌面交互冒烟 | `python3 tools/ci/p1_5_timezone_smoke.py /tmp/p28_single.img` | `P1-5 TIMEZONE SMOKE: PASS`（无密码直达桌面 / 有账户进入登录页两场景） |
 | 桌面视觉抽查 | 从最终镜像启动、单击锁屏进入桌面后经 QMP `screendump` 抓取 `desktop_1024x768.png` | 1024×768 截图中顶栏、时间/天气胶囊、Settings 窗口（标题栏/按钮/边框/投影/侧栏/内容）、左下侧天气卡与底部 Dock 均正常绘制；未出现黑屏或窗口缺失 |
+| 在线 GitHub Actions | run `50785146411`（head `15c814f`） | `completed/success`；14 个功能步骤 + 收尾步骤全部 success（含 64 位构建、布局检查、32 位构建与 KUnit、打包、QEMU 冒烟、P1-5 两项）；见 `ci_success.txt` / `ci_run_summary.json` |
 
 证据目录：`docs/status/evidence-p2-8-2026-12-21/`。
 

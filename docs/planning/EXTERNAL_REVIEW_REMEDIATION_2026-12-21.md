@@ -136,6 +136,7 @@ PASS。限制：未跑 64 位全量 KUnit、未在 QEMU 内实际注册 65 套�
 629 通过 / 0 失败 / 6 跳过；64 位镜像打包 + QEMU 冒烟 + P1-5 锁屏/桌面冒烟 PASS；
 最终桌面 1024×768 截图抽查顶栏/胶囊/Settings 窗口/天气卡/Dock 均正常。限制：未做拆分前后
 逐像素截图 diff（仅源码对照 + 构建/KUnit/QEMU 冒烟 + 截图抽查）；未跑 64 位全量 KUnit；
-32 位未做图形截图回归；既有 `hs_sidebar_render` 约 204 行未在本项动。证据见
+32 位未做图形截图回归；既有 `hs_sidebar_render` 约 204 行未在本项动。推送后在线 CI run `50785146411`
+（head `15c814f`）为 `completed/success`（14 个功能步骤 + 收尾步骤全部成功）。证据见
 `docs/status/evidence-p2-8-2026-12-21/`，状态文档见
 `docs/status/P2_8_RENDER_SPLIT_2026-12-21.md`。后续第 9 条桌面出核另立计划。

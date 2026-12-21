@@ -14,6 +14,7 @@
 | `qemu_smoke64.log` / `qemu_smoke64_stdout.log` | `python3 tools/ci/qemu_smoke.py /tmp/p28_single.img ... --timeout 90` | `SMOKE PASS`，见到桌面启动标记 |
 | `p1_5_smoke.log` | `python3 tools/ci/p1_5_timezone_smoke.py /tmp/p28_single.img` | `P1-5 TIMEZONE SMOKE: PASS` |
 | `desktop_1024x768.png` | 最终镜像启动 → 锁屏单击 → 桌面（QMP `screendump`） | 截图为 1024×768；顶栏、时间/天气胶囊、Settings 窗口、天气卡、Dock 均可见 |
+| `ci_success.txt` / `ci_run_summary.json` | GitHub Actions run `50785146411`（head `15c814f`） | `completed/success`；14 个功能步骤 + 收尾步骤全部 success，0 跳过 |
 
 说明：
 
