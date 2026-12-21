@@ -64,11 +64,11 @@ static kunit_result_t test_syscall_table_complete(void)
 {
     /* 通过实际调用验证关键系统调用存在且不崩溃 */
     uint32_t pid = sys_getpid(0, 0, 0, 0);
-    KUNIT_ASSERT(pid >= 0, "getpid works");
+    KUNIT_ASSERT(pid < 128, "getpid < max processes");
     uint32_t t = sys_time(0, 0, 0, 0);
     KUNIT_ASSERT(t > 0, "time works");
     uint32_t uid = sys_getuid(0, 0, 0, 0);
-    KUNIT_ASSERT(uid >= 0, "getuid works");
+    KUNIT_ASSERT(uid < 65536, "getuid in range");
     return KUNIT_PASS;
 }
 
@@ -84,7 +84,6 @@ static kunit_result_t test_syscall_max_range(void)
 static kunit_result_t test_syscall_getpid(void)
 {
     uint32_t pid = sys_getpid(0, 0, 0, 0);
-    KUNIT_ASSERT(pid >= 0, "getpid returns >= 0");
     KUNIT_ASSERT(pid < 128, "getpid < max processes");
     return KUNIT_PASS;
 }
@@ -93,7 +92,7 @@ static kunit_result_t test_syscall_getpid(void)
 static kunit_result_t test_syscall_getuid(void)
 {
     uint32_t uid = sys_getuid(0, 0, 0, 0);
-    KUNIT_ASSERT(uid >= 0, "getuid returns >= 0");
+    KUNIT_ASSERT(uid < 65536, "getuid returns in range");
     return KUNIT_PASS;
 }
 
@@ -101,7 +100,7 @@ static kunit_result_t test_syscall_getuid(void)
 static kunit_result_t test_syscall_getgid(void)
 {
     uint32_t gid = sys_getgid(0, 0, 0, 0);
-    KUNIT_ASSERT(gid >= 0, "getgid returns >= 0");
+    KUNIT_ASSERT(gid < 65536, "getgid returns in range");
     return KUNIT_PASS;
 }
 
@@ -110,7 +109,7 @@ static kunit_result_t test_syscall_time(void)
 {
     uint32_t t = sys_time(0, 0, 0, 0);
     /* 内核环境下time返回启动后秒数，不是Unix时间戳 */
-    KUNIT_ASSERT(t >= 0, "time returns >= 0");
+    KUNIT_ASSERT(t > 0 && t < 315360000u, "time returns sane boot seconds");
     return KUNIT_PASS;
 }
 
@@ -119,10 +118,11 @@ static kunit_result_t test_syscall_brk(void)
 {
     uint32_t old_brk = sys_brk(0, 0, 0, 0);
     /* 内核环境下current可能为NULL，brk返回0是可接受的 */
-    KUNIT_ASSERT(old_brk >= 0, "brk(0) returns >= 0");
+    KUNIT_ASSERT(old_brk == 0 || old_brk >= 0x100000u, "brk(0) returns 0 or heap addr");
     /* 尝试增加brk，不崩溃即可 */
     uint32_t new_brk = sys_brk(old_brk + 4096, 0, 0, 0);
-    KUNIT_ASSERT(new_brk >= 0, "brk increase returns >= 0");
+    KUNIT_ASSERT(old_brk == 0 || new_brk == 0 || new_brk >= old_brk,
+                 "brk increase does not shrink");
     return KUNIT_PASS;
 }
 
@@ -149,7 +149,7 @@ static kunit_result_t test_syscall_write_basic(void)
     const char *msg = "test";
     uint32_t ret = sys_write(1, (uint32_t)msg, 4, 0);
     /* 内核环境下write到stdout可能返回错误，不崩溃即可 */
-    KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "write returns valid");
+    KUNIT_ASSERT(ret <= 4 || ret >= 0xFFFFFF00u, "write returns count or errno");
     return KUNIT_PASS;
 }
 
@@ -222,7 +222,7 @@ static kunit_result_t test_syscall_chdir_null(void)
 {
     uint32_t ret = sys_chdir(0, 0, 0, 0);
     /* chdir可能未实现，返回0或负数都可接受，不崩溃即可 */
-    KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "chdir returns valid");
+    KUNIT_ASSERT(ret == 0 || ret >= 0xFFFFFF00u, "chdir returns 0 or errno");
     return KUNIT_PASS;
 }
 
@@ -313,7 +313,7 @@ static kunit_result_t test_syscall_ioctl_invalid(void)
 {
     uint32_t ret = sys_ioctl(999, 0, 0, 0);
     /* ioctl可能未实现，返回0或负数都可接受 */
-    KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "ioctl returns valid");
+    KUNIT_ASSERT(ret == 0 || ret >= 0xFFFFFF00u, "ioctl returns 0 or errno");
     return KUNIT_PASS;
 }
 
@@ -322,7 +322,7 @@ static kunit_result_t test_syscall_fcntl_invalid(void)
 {
     uint32_t ret = sys_fcntl(999, 0, 0, 0);
     /* fcntl可能未实现，返回0或负数都可接受 */
-    KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "fcntl returns valid");
+    KUNIT_ASSERT(ret == 0 || ret >= 0xFFFFFF00u, "fcntl returns 0 or errno");
     return KUNIT_PASS;
 }
 
@@ -331,7 +331,7 @@ static kunit_result_t test_syscall_select_invalid(void)
 {
     uint32_t ret = sys_select(-1, 0, 0, 0);
     /* select可能未实现，返回0或负数都可接受 */
-    KUNIT_ASSERT(ret >= 0 || (int32_t)ret < 0, "select returns valid");
+    KUNIT_ASSERT(ret == 0 || ret >= 0xFFFFFF00u, "select returns 0 or errno");
     return KUNIT_PASS;
 }
 
@@ -411,7 +411,7 @@ static kunit_result_t test_syscall_max_boundary(void)
 static kunit_result_t test_syscall_fork_basic(void)
 {
     uint32_t ret = sys_fork(0, 0, 0, 0);
-    KUNIT_ASSERT((int32_t)ret >= 0 || (int32_t)ret < 0, "fork returns valid result");
+    KUNIT_ASSERT(ret < 128 || ret >= 0xFFFFFF00u, "fork returns pid or errno");
     return KUNIT_PASS;
 }
 
@@ -419,7 +419,7 @@ static kunit_result_t test_syscall_fork_basic(void)
 static kunit_result_t test_syscall_signal_basic(void)
 {
     uint32_t ret = sys_signal(15, 0, 0, 0);
-    KUNIT_ASSERT((int32_t)ret >= 0 || (int32_t)ret < 0, "signal returns valid");
+    KUNIT_ASSERT(ret == 0 || ret >= 0xFFFFFF00u, "signal returns 0 or errno");
     return KUNIT_PASS;
 }
 
@@ -470,13 +470,13 @@ static kunit_result_t test_syscall_table_key_items(void)
 {
     /* 验证关键系统调用可正常调用 */
     uint32_t t = sys_time(0, 0, 0, 0);
-    KUNIT_ASSERT(t >= 0, "time works");
+    KUNIT_ASSERT(t > 0, "time works");
     uint32_t pid = sys_getpid(0, 0, 0, 0);
-    KUNIT_ASSERT(pid >= 0, "getpid works");
+    KUNIT_ASSERT(pid < 128, "getpid works");
     uint32_t uid = sys_getuid(0, 0, 0, 0);
-    KUNIT_ASSERT(uid >= 0, "getuid works");
+    KUNIT_ASSERT(uid < 65536, "getuid works");
     uint32_t gid = sys_getgid(0, 0, 0, 0);
-    KUNIT_ASSERT(gid >= 0, "getgid works");
+    KUNIT_ASSERT(gid < 65536, "getgid works");
     return KUNIT_PASS;
 }
 

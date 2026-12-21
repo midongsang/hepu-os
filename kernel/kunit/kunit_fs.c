@@ -7,6 +7,7 @@
 #include "kunit.h"
 #include "vga.h"
 #include "string.h"
+#include "../shared/fs/ext2_dir_algo.h"
 
 /* === 路径解析测试 === */
 static void path_split(const char *path, char *dirname, char *basename)
@@ -283,6 +284,90 @@ static kunit_result_t test_perm_check(void)
     return KUNIT_PASS;
 }
 
+/* === 目录遍历 >64 条边界（跨块目录） === */
+#define DIR_TEST_BLK 4096
+static uint8_t dir_test_blocks[2][DIR_TEST_BLK];
+static uint8_t dir_test_work[DIR_TEST_BLK];
+static int dir_test_seen;
+static int dir_test_stop_at;
+static int dir_test_saw_dot;
+
+static int dir_test_read_block(void *ctx, uint32_t block_index, uint8_t *out)
+{
+    (void)ctx;
+    if (block_index >= 2) return -1;
+    memcpy(out, dir_test_blocks[block_index], DIR_TEST_BLK);
+    return 0;
+}
+
+static int dir_test_on_entry(void *ctx, const ext2_dir_entry_t *entry, uint32_t off)
+{
+    (void)ctx; (void)off;
+    dir_test_seen++;
+    if ((entry->name_len == 1 && entry->name[0] == '.') ||
+        (entry->name_len == 2 && entry->name[0] == '.' && entry->name[1] == '.'))
+        dir_test_saw_dot = 1;
+    if (dir_test_stop_at > 0 && dir_test_seen >= dir_test_stop_at) return 1;
+    return 0;
+}
+
+static void dir_test_put(uint8_t *blk, uint32_t off, uint32_t ino,
+                         const char *name, uint8_t nlen, uint16_t rec_len)
+{
+    ext2_dir_entry_t *e = (ext2_dir_entry_t *)(blk + off);
+    e->inode = ino;
+    e->rec_len = rec_len;
+    e->name_len = nlen;
+    e->file_type = EXT2_FT_REG_FILE;
+    memcpy(e->name, name, nlen);
+}
+
+static kunit_result_t test_ext2_dir_walk_over_64(void)
+{
+    ext2_inode_t dir;
+    uint32_t off;
+    int n;
+
+    memset(dir_test_blocks, 0, sizeof(dir_test_blocks));
+    memset(&dir, 0, sizeof(dir));
+    dir.i_mode = EXT2_S_IFDIR | 0755;
+    dir.i_size = 2 * DIR_TEST_BLK;
+    dir.i_block[0] = 1;
+    dir.i_block[1] = 2;
+
+    /* 块0: . (12B) + .. (12B) + 63 个有效项(每项64B) = 4096 内 */
+    dir_test_put(dir_test_blocks[0], 0, 1, ".", 1, 12);
+    dir_test_put(dir_test_blocks[0], 12, 1, "..", 2, 12);
+    off = 24;
+    for (uint32_t i = 0; i < 63; i++) {
+        char name[8];
+        for (int j = 0; j < 8; j++) name[j] = 'a' + (int)((i + (uint32_t)j) % 26);
+        dir_test_put(dir_test_blocks[0], off, 100 + i, name, 8, 64);
+        off += 64;
+    }
+    /* 块1: 7 个有效项 -> 总计 70 > 64，跨越两个目录块 */
+    for (uint32_t i = 0; i < 7; i++) {
+        char name[8];
+        for (int j = 0; j < 8; j++) name[j] = 'A' + (int)((i + (uint32_t)j) % 26);
+        dir_test_put(dir_test_blocks[1], i * 64, 200 + i, name, 8, 64);
+    }
+
+    dir_test_seen = 0; dir_test_stop_at = 0; dir_test_saw_dot = 0;
+    n = ext2_dir_walk(&dir, DIR_TEST_BLK, dir_test_work,
+                      dir_test_read_block, NULL, dir_test_on_entry, NULL);
+    KUNIT_ASSERT_EQ(n, 70, " dir walk 70 条");
+    KUNIT_ASSERT_EQ(dir_test_seen, 70, " see 70 条");
+    KUNIT_ASSERT_EQ(dir_test_saw_dot, 0, " 过滤 . 和 ..");
+
+    /* 回调在第 66 条返回 >0：必须提前停并返回已消费条数，不能继续跑完 70。 */
+    dir_test_seen = 0; dir_test_stop_at = 66;
+    n = ext2_dir_walk(&dir, DIR_TEST_BLK, dir_test_work,
+                      dir_test_read_block, NULL, dir_test_on_entry, NULL);
+    KUNIT_ASSERT_EQ(n, 66, " early-stop 计数");
+    KUNIT_ASSERT_EQ(dir_test_seen, 66, " early-stop 不再回调");
+    return KUNIT_PASS;
+}
+
 /* === 测试套件注册 === */
 static const kunit_test_t fs_tests[] = {
     {" path 分割 ", test_path_split, "fs"},
@@ -292,13 +377,14 @@ static const kunit_test_t fs_tests[] = {
     {"VFS fd alloc ", test_vfs_fd_alloc, "fs"},
     {"VFS fd 耗尽 ", test_vfs_fd_exhaust, "fs"},
     {" perm check ", test_perm_check, "fs"},
+    {"ext2 dir walk >64 ", test_ext2_dir_walk_over_64, "fs"},
 };
 static const kunit_suite_t kunit_fs_suite = {
-    " fs ", fs_tests, 7
+    " fs ", fs_tests, 8
 };
 
 void kunit_fs_register(void)
 {
     kunit_register_suite(&kunit_fs_suite);
-    vga_puts("[KUNIT] fs test suite registered(7 cases)\n");
+    vga_puts("[KUNIT] fs test suite registered(8 cases)\n");
 }

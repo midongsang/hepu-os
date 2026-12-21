@@ -172,7 +172,7 @@ static kunit_result_t test_perf_process_count(void)
     extern uint32_t sys_getpid(uint32_t, uint32_t, uint32_t, uint32_t);
     uint32_t pid = sys_getpid(0, 0, 0, 0);
     vga_printf("[PERF] current pid: %u\n", pid);
-    KUNIT_ASSERT(pid >= 0, " pid valid ");
+    KUNIT_ASSERT(pid < 128, " pid in range ");
     return KUNIT_PASS;
 }
 

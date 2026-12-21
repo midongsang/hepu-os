@@ -15,11 +15,9 @@ SYS_MB=${HEPU_SYS_MB:-224}          # V0.13.53: 系统分区(ext2), 适配256MB�
 # V0.13.52: 配置/自由分区不在出厂镜像预分配(镜像=整盘拷贝, 预分配会让镜像膨胀)
 # 分区大小只在安装向导(install64)写目标硬盘时分配: P1可增大/ P2默认512MB / P3剩余, 只受硬盘容量限制
 
-# 布局常量
-EXT2_LBA=13000         # ext2分区起始LBA（V0.54.6: 32位内核占至LBA11631，故后移）
+# 布局常量：单一真源 tools/boot_layout.env（与 Stage2 硬编码由 check_boot_layout.py 校验）
+source "$PROJECT/tools/boot_layout.env"
 SYS_SECTORS=$((SYS_MB * 2048))      # 系统分区扇区数（三区制 P1）
-KERNEL64_LBA=1800      # 64位内核起始LBA（M68: 前移给44块加载区留空间）
-KERNEL32_LBA=4700      # 32位内核起始LBA（V0.57.0: 4.1MB；2026-12-01: 64位加载区扩到1.25MB后从4400后移）
 
 # G0/I1: 预置 xash 会话脚本与 hug/hepkg（有 musl-gcc 时自动构建；缺失则跳过但打印提示）
 HEPKG_BIN=${HEPU_HEPKG_BIN:-$PROJECT/build_x86_64/hug}
@@ -124,10 +122,11 @@ if ! make -C "$PROJECT/tools/hepboot/x86_64" >/tmp/hepu_stage2_build.log 2>&1; t
     cat /tmp/hepu_stage2_build.log
     exit 1
 fi
-dd if=$PROJECT/tools/hepboot/x86_64/stage2_64.bin of=$IMG bs=512 seek=34 count=64 conv=notrunc 2>/dev/null
+dd if=$PROJECT/tools/hepboot/x86_64/stage2_64.bin of=$IMG bs=512 seek=$STAGE2_LBA count=$STAGE2_SECTORS conv=notrunc 2>/dev/null
 echo "[4/6] Stage2写入完成（32KB）"
 
-# 5. 写入64位内核（LBA100+）
+# 5. 写入64位内核（LBA 由 boot_layout.env 定义；44×32KB 上限硬护栏）
+python3 "$PROJECT/tools/check_boot_layout.py" --kernel "$PROJECT/build_x86_64/hepu-kernel64.bin" || exit 1
 KERNEL64_SIZE=$(stat -c%s $PROJECT/build_x86_64/hepu-kernel64.bin)
 dd if=$PROJECT/build_x86_64/hepu-kernel64.bin of=$IMG bs=512 seek=$KERNEL64_LBA conv=notrunc
 echo "[5/6] 64位内核写入完成（LBA$KERNEL64_LBA，${KERNEL64_SIZE}字节）"

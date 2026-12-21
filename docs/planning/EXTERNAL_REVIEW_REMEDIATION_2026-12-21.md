@@ -3,6 +3,8 @@
 > 来源：外部 AI《赫普OS 评估与提意见·总册》（基准 `1e80cda`，12-21 12:29）。
 > 复查基准：当前工作树 `80db1ff` + 未提交 G1 恢复修复（`hpdesk.c` / `desktop64.c` / `process64_full.c` / `syscall64_full.c` 等）。
 > 结论：五条 Issue 的核心技术判断大多成立，但有 2 处事实/数据过期或错误；不能整册照单全收。
+> 执行更新（2026-12-21 晚）：P0-2 已提交 `6c2a23f`；P0-1 / P0-3 本批完成，结果与证据见
+> `docs/status/P0_GUARDRAILS_2026-12-21.md`、`docs/status/evidence-p0-2026-12-21/`。
 
 ## 1. 逐条复查
 
@@ -11,9 +13,11 @@
 | Issue 1 锁屏 UTC +「点击解锁」文案两步 | **成立** | `hpdesk.c` 五处直接调 `rtc64_get_hours()`，`rtc64.c` 无时区；`l10n64.c:29,48` 文案为 `Click any action to unlock`；`hpdesk.c:9110-9117` 点击只做 `lock -> login`，还需 `Unlock` 按钮（:9251）或回车（:11698） |
 | Issue 2 32 位 `ai/enterprise/distributed` 假成功 | **成立（仅 32 位）** | `kernel/sched/ai.c:67` 打 `AI subsystem init done`，`ai_load_model` 丢弃 `path` 直接置 `loaded=1`（:74-88）；`enterprise.c:31` 只置本地策略/标志；`distributed.c:27-30` 直接 join 四个不存在节点，`status=NODE_STATUS_READY` |
 | Issue 3 LICENSE / 开源政策 | **核心成立，部分论据错误** | `LICENSE` 仅 62 行、无 GPLv3 全文；四条附加条款与「见 `docs/OPEN_SOURCE_POLICY.md`」路径错误（实际 `docs/security/`）；政策 URL 写 `hepu-os/hepu-os`、日期 `2026-08-21` 早于首提交。**但**外部 AI 称 `kernel/hal/`、`services/privacy-vault/`、`services/graphics-server/`、`hug-sdk/`「多数不存在」不实：四个目录均在，合计约 2,394 行；闭源服务端/模型权重无法由仓库核实 |
-| Issue 4 测试未接门禁 | **主体成立，但「634/0 失败」已不成立** | 59 个 kunit 文件、51 个 `_register()`；64 位 Makefile 只编 6 个、`shell64.c` 只注册 4 个；CI 无 `kunit`/`ktest`，`qemu_smoke.py` 只拦 `PANIC-`/`System halted`；`make -C user ... || true` 仍在。实跑现成 32 位 `build_v250/kernel.elf`（`hepu.kunit=1`）：**56 套件 / 634 用例，627 通过、1 失败、6 跳过，`[KTEST] RESULT: FAIL`**，失败项为 `kunit_syscall.c:35` 的 `SYS_MAX <= 256` 过期断言（`syscall.h:209` 已是 `SYS_MAX 259`）。恒真断言样本已确认（如 `kunit_syscall_deep.c:66-71`） |
+| Issue 4 测试未接门禁 | **主体成立，但「634/0 失败」已不成立** | 59 个 kunit 文件、51 个 `_register()`；64 位 Makefile 只编 6 个、`shell64.c` 只注册 4 个；CI 原无 `kunit`/`ktest`，`qemu_smoke.py` 只拦 `PANIC-`/`System halted`；`make -C user ... || true` 原仍在。复查基线实跑 32 位 `build_v250/kernel.elf`（`hepu.kunit=1`）：**56 套件 / 634 用例，627 通过、1 失败、6 跳过，`[KTEST] RESULT: FAIL`**，失败项为 `kunit_syscall.c:35` 的 `SYS_MAX <= 256` 过期断言（`syscall.h:209` 已是 `SYS_MAX 259`）。恒真断言样本已确认（如 `kunit_syscall_deep.c:66-71`）。**P0-3 执行后**：修复过期/恒真断言后复跑 **629 通过 / 0 失败 / 6 跳过 / ALL PASS**，已接 CI 32 位 KUnit 步骤（见执行结果文档） |
 | Issue 5a LBA 漂移 / 内核体积无护栏 | **成立，且体积更紧** | `make_hybrid_img.sh:13` 写 `KERNEL64_LBA=2000`，Stage2 硬盘分支读 `1800`；`build_hybrid_iso.py:29-30` 写 `100/500`，Stage2 CD 分支读 `500/1200`；`stage2_64.S:1941` 日志化石 `LBA 500`；`make_single_img64.sh` 对 64 位内核无大小校验。当前内核 `1,373,440` / 上限 `1,441,792` = **95.26%**，余量 **68,352 字节**（比外部评估时的 94.3% / 81,792 更紧） |
-| Issue 5b 证据日志缺失 | **已解决/不成立** | `docs/status/evidence-m5-xash-2026-12-21/serial_xash_de_dust_2g.log` 已在仓库，109,690 字节（108K），`M5_01` 引用有效；只需保留 `check_docs.py` 的引用存在性检查 |
+| Issue 5b 证据日志缺失 | **不成立（但复查表述曾出错）** | `docs/status/evidence-m5-xash-2026-12-21/serial_xash_de_dust_2g.log` 本地存在 109,690 字节（108K），`M5_01` 引用有效；**但此前被 `.gitignore:72 *.log` 忽略，`git ls-files` 无记录**，本计划最初写成「已在仓库」不准确。本轮已 `git add -f` 纳入版本库，并保留 `check_docs.py` 引用存在性检查 |
+
+> P0-1 执行补充：除布局常量与体积护栏外，实际修复了 CD 启动三处问题（El Torito `boot_load_size` 32→64、CD 模式跳过硬盘专用 LBA32/LBA33 配置读、ISO 内核按 2048B 扇区写入），并发现 hybrid 镜像原 `ESP_START_MB=2` 覆盖 64/32 位内核尾部（改为 6MiB 并加不重叠断言）。hybrid BIOS 启动现已到达桌面；ISO CD 启动可进入 64 位内核，但 ISO 未内置 ext2，仅算引导链验证。
 
 **另：外部评估的进度预判已过期。** `80db1ff` 已落 G0 会话脚本与真实 `hepkg`（`tools/hug/hug.c`，旧 `user/apps/hpkg/hpkg.c` 已删除）；G1「桌面启动器 → CS 1.6 主菜单 → 退出 → 桌面恢复」已实测通过（trace + 恢复截图 768/768 采样非黑）。
 

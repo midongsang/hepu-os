@@ -78,7 +78,7 @@ static kunit_result_t test_switch_counter(void)
 {
     extern uint32_t sched_switch_count(void);
     uint32_t c1 = sched_switch_count();
-    KUNIT_ASSERT(c1 >= 0, " counter non-negative ");
+    KUNIT_ASSERT(sched_switch_count() >= c1, " switch counter monotonic ");
     return KUNIT_PASS;
 }
 

@@ -1,0 +1,111 @@
+[Stage2_64] Starting...
+[Stage2_64] DBG: LM capable=YES
+[Stage2_64] Boot menu starting...
+[Stage2_64] Waiting for selection...
+[Stage2_64] Selected: 64-bit
+[Stage2_64] Setting VBE mode 1024x768x32...
+[M70] edid=0400x0300 mm=0104x00C3
+[M70] vbe candidates=0036
+[M70] edid picked=0400x0300x0018
+[Stage2_64] VBE mode set OK
+[Stage2_64] Loading kernel...
+[Stage2_64] Kernel loaded OK
+[Stage2_64] Entering protected mode...
+[Stage2_64] Protected mode OK
+[Stage2_64] Kernel copied to 0x100000
+[Stage2_64] CPU supports long mode
+[Stage2_64] Page tables built, enabling paging...
+LM>
+JMP>
+¿-
+[UART] COM1 initialized at 115200 baud
+=== HepuOS 64-bit Kernel booting ===
+[OK] Long mode active
+[BOOT] cores cycles=0x41DBD5C
+[BOOT] cores
+[INIT] phase:  cores subsystem 
+[OK] Physical memory manager initialized
+[BOOT] step1 done
+[BOOT] step2 done (drv_init)
+[OK] Kernel heap initialized
+[OK] Crypto core initialized
+[OK] PIT timer initialized
+[OK] Switched to kernel page tables
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x51EAE22
+[BOOT] hw_driver
+[INIT] phase:  HW driver 
+[OK] Early IDT installed
+[GFX64] early fb text mirror active: 0x400x0x300
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[APIC] Switched to pure APIC mode
+[OK] TSS loaded (0x38)
+[APIC] timer calibrated: tick_hz=0x3BCDECA ICR=0xF4F5 src=ch2
+[OK] SMP done
+[BOOT] step5 done (SMP)
+0000000000387A4000000000002699500000000000387A40[BOOT] security cycles=0xA8FBB2C
+[BOOT] security
+[INIT] phase:  security encryption 
+[BOOT] fs cycles=0x21CC7576
+[BOOT] fs
+[INIT] phase:  fs 
+[EXT2_64] ERROR: No ext2 filesystem found
+[BOOT] step6 done (ext2)
+[EVENT] early save skipped (no ext2)
+[GFX64] boot mode table: 0x6 entries
+[GFX64] bochs dispi 0x400x0x300x32
+[GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[GFX64] TrueType font missing, using bitmap
+[GFX64] CJK font missing (read failed)
+[OK] Graphics initialized
+[BOOT] net cycles=0xD1FABAE2
+[BOOT] net
+[INIT] phase:  net proto 
+[OK] Ethernet driver initialized
+[OK] Network stack initialized (ETH/ARP/IP/IPv6/ICMP/ICMPv6/UDP/TCP)
+[BOOT] sys_service cycles=0xD27EACD8
+[BOOT] sys_service
+[INIT] phase:  system service 
+[SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+[UART] COM1 initialized at 115200 baud
+[OK] All drivers registered to unified framework
+[OK] E1000 initialized
+[OK] Network up (E1000 + TCP/IP, static 10.0.2.15)
+[BOOT] app_framework cycles=0xE93628C6
+[BOOT] app_framework
+[INIT] phase:  app framework 
+[DESKTOP64] Desktop initialized: 1024x768
+[INIT] Desktop environment ready
+[IDE64] read fail lba=0x2 step=0x2 st=0x0 err=0x0
+[IDE64] read-sectors reset retry lba=0x2
+[IDE64] read fail lba=0x2 step=0x2 st=0x0 err=0x0
+[IDE64] read fail lba=0x2 step=0x2 st=0x0 err=0x0
+[IDE64] read-sectors reset retry lba=0x2
+[IDE64] read fail lba=0x2 step=0x2 st=0x0 err=0x0
+
+[EXCEPTION] vector=0x0 error=0x0 rip=0x11BB94 cs=0x8 gs_base=0x0 kgs_base=0x387A40
+
+=== HEPU OS - DIAGNOSTIC REPORT (64-bit kernel) ===
+STOP: 0x00000000
+PANIC-00
+Exception: Divide Error
+Hint: divide error: divide by zero or quotient overflow
+
+  vector=0x0000000000000000 error=0x0000000000000000
+  rip=0x000000000011BB94 cs=0x0000000000000008 rflags=0x0000000000000046 rsp=0x000000000025B0B0
+Stack trace (rbp chain, approximate):
+  (rbp chain unavailable; kernel built without frame pointers)
+  raw rbp=0x00000000001F2E01
+  raw stack at fault rsp:
+   +0000000000000000 0x0000000000000000
+   +0000000000000008 0x0000000000000000
+   +0000000000000010 0x0000000000000000
+   +0000000000000018 0x0000000000000000
+   +0000000000000020 0x0000000000000000
+   +0000000000000028 0x0000000000000000
+   +0000000000000030 0x0000000000000000
+   +0000000000000038 0x0000000000000000
+System halted (kernel fault, cannot isolate).
