@@ -46,9 +46,9 @@ int main(void)
 {
     struct {
         void (*handler)(int);
-        uint64_t mask[16];
-        int flags;
+        uint64_t flags;
         void (*restorer)(void);
+        uint64_t mask;
     } sa;
 
     for (unsigned i = 0; i < sizeof(sa); i++) ((unsigned char *)&sa)[i] = 0;

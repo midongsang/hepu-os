@@ -150,9 +150,9 @@ int main(void)
     /* ---- sigprocmask：屏蔽 -> pending 不投递 -> 解除后 handler ---- */
     struct {
         void (*handler)(int);
-        uint64_t mask[16];
-        int flags;
+        uint64_t flags;
         void (*restorer)(void);
+        uint64_t mask;
     } sa;
     for (unsigned i = 0; i < sizeof(sa); i++) ((unsigned char *)&sa)[i] = 0;
     sa.handler = on_sig;
@@ -189,11 +189,11 @@ int main(void)
     ok &= check("sigprocmask NULL old zero", (long)oldmask, 0);
 
     /* ---- sa_mask：handler 期间屏蔽 sa_mask + 当前信号，返回后恢复 ---- */
-    sa.mask[0] = 0;
+    sa.mask = 0;
     ok &= check("sigaction USR2", (long)syscall3(SYS_LNX64_SIGACTION,
         SIGUSR2_, (uint64_t)&sa, 0), 0);
 
-    sa.mask[0] = 1ULL << (SIGUSR2_ - 1);
+    sa.mask = 1ULL << (SIGUSR2_ - 1);
     ok &= check("sigaction USR1 sa_mask", (long)syscall3(SYS_LNX64_SIGACTION,
         SIGUSR1_, (uint64_t)&sa, 0), 0);
 
@@ -215,7 +215,7 @@ int main(void)
     ok &= check("sa_mask restored after return", (long)syscall3(SYS_LNX64_SIGPROCMASK,
         99, 0, (uint64_t)&oldmask), 0);
     ok &= check("sa_mask old mask zero", (long)oldmask, 0);
-    sa.mask[0] = 0;
+    sa.mask = 0;
 
     /* ---- prlimit64：只读快照 + 写限制明确 EPERM ---- */
     uint64_t lim[2] = {0, 0};

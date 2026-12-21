@@ -12,7 +12,7 @@ APP_ROOT="${1:-/data/apps/cs16}"
 XORG_BIN="${XORG_BIN:-/usr/lib/xorg/Xorg}"
 XORG_CONF="${XORG_CONF:-/etc/X11/xorg.conf}"
 XORG_DISPLAY="${XORG_DISPLAY:-:0}"
-XASH_ARGS="${XASH_ARGS:--noenginejoy -game cstrike -console -windowed -width 640 -height 480 -nosound -dev 2}"
+XASH_ARGS="${XASH_ARGS:--noenginejoy -game cstrike -console -fullscreen -width 1024 -height 768 -nosound -dev 2}"
 
 # 兼容：初始 G0 尚未迁移到 /data/apps/cs16 时，使用旧测试根下的路径。
 if [ -d "$APP_ROOT/xash" ]; then
