@@ -1,9 +1,5 @@
-$ make -j8   # clean copy without build_v250; Makefile with -std=gnu11
 
 === 赫普OS 内核编译完成 ===
--rwxr-xr-x 1 user user 1.9M Dec 21 17:08 build_v250/hepu-kernel.bin
+-rwxr-xr-x 1 user user 1.9M Dec 21 17:15 build_v250/hepu-kernel.bin
 
-
-$ ls -l build_v250/kernel.elf build_v250/hepu-kernel.bin
-1945612 /tmp/p16_ci_sim/build_v250/hepu-kernel.bin
-2143632 /tmp/p16_ci_sim/build_v250/kernel.elf
+build_v250/kernel.elf 2143632 bytes; build_v250/hepu-kernel.bin 1945612 bytes

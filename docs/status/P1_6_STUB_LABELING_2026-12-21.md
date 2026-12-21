@@ -59,6 +59,11 @@
   `error: two or more data types in declaration specifiers`（本地 GCC 11 默认 gnu17 不报）。
   修复：32 位 `CFLAGS` 显式加 `-std=gnu11`（与 64 位内核一致）。已在干净副本重跑
   `make -j8` 成功（`clean_parallel_build_check.txt`）。
+- 在线 CI 再次越过编译标准后，又暴露第三处新版 GCC 行为差异：`kernel/gfx/bochs_dispi.c`
+  的 `bd_outl` / `bd_inl` 用 `"Nd"(uint32_t port)`，新版 GCC 选到非 `dx` 寄存器，汇编报
+  `operand type mismatch for 'out'/'in'`。修复：端口操作数显式改为 `"d"((uint16_t)port)`
+  （x86 端口指令固定用 16 位 dx）。干净副本重新 `make -j8` 成功并生成 `kernel.elf`
+  （`clean_parallel_build_check.txt`）。
 - 以上本地验证均未冒充 GitHub Actions 结果，最终以在线 CI 为准。
 
 ## 限制
