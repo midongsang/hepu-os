@@ -10,6 +10,7 @@
 #include "aes.h"
 #include "vga.h"
 #include "string.h"
+#include "csprng.h"
 
 static int tls_initialized = 0;
 

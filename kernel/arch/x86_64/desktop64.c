@@ -16,6 +16,7 @@ extern int hpdesk_init(int width, int height);
 extern void hpdesk_render(void);
 extern void hpdesk_handle_key(int key);
 extern void hpdesk_update_mouse(int x, int y);
+extern void hpdesk_handle_pending_app(int app);
 int g_dbg_after_game_frames = 0;
 extern void hpdesk_mark_dirty(void);
 extern void hpdesk_claim_owner(void);

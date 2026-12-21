@@ -19,6 +19,11 @@
 /* 外部图形/系统接口 */
 extern void gfx64_fill_rect(int x, int y, int w, int h, uint32_t color);
 extern void gfx64_fill_rounded_rect(int x, int y, int w, int h, int radius, uint32_t color);
+extern void gfx64_draw_rect(int x, int y, int w, int h, uint32_t color);
+extern void gfx64_blit_rgba(int x, int y, int w, int h,
+                            const uint8_t *rgba, int sw, int sh);
+extern uint32_t font64_get_string_width(const char *str, uint16_t size);
+extern int process64_get_count(void);
 /* 文件内先由菜单动作入口调用、后定义, 前置原型消除隐式声明 */
 void hs_files_do_action(int action);
 /* 桌面缩放入口(见 hpdesk.c), 窗口创建尺寸必须与桌面同一套 DPI 语义 */

@@ -6,6 +6,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
+extern void vga_put_hex(uint64_t val);
+
 #define ICMP_TYPE_ECHO_REPLY   0
 #define ICMP_TYPE_DEST_UNREACH 3
 #define ICMP_TYPE_ECHO_REQUEST 8

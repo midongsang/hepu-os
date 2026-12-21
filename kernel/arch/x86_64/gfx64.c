@@ -15,6 +15,8 @@
 #include "vg64.h"   /* P19.2: 图元统一到矢量管线 */
 #include "cjk16.h"  /* M0: TTF 缺字时的 16x16 点阵兜底 */
 
+int gfx64_init(void);
+
 /* V0.55.1: 以下两个函数在文件内先被调用、后定义, 在此提前原型以消除隐式声明 */
 void gfx64_blit_background(uint8_t *bg, int x, int y, int w, int h);
 void gfx64_blit_to(uint8_t *dstfb, uint8_t *bg, int x, int y, int w, int h);

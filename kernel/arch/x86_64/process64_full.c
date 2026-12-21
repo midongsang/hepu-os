@@ -12,6 +12,11 @@
 #include "devfs64.h"
 #include "security64.h"
 
+int process64_get_count(void);
+int process64_create_suspended(const char *name, void (*entry)(void), int priority);
+int process64_set_affinity(int pid, int cpu);
+int process64_ap_sched_ready(void);
+
 #define MAX_PROCESSES PROCESS64_MAX_SLOTS
 #define PROCESS_STACK_SIZE 8192
 #define USER_CODE_BASE 0x400000

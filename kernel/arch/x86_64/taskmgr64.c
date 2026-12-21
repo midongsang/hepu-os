@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
 #include "process64.h"
 
 extern void vga_puts(const char *s);

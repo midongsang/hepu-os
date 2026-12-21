@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
+extern void vga_put_hex(uint64_t val);
+
 #define ARP_TABLE_SIZE 16
 #define ARP_TIMEOUT 300  /* 5分钟（以秒为单位，简化为计数器） */
 

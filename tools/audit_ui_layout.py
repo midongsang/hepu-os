@@ -52,6 +52,33 @@ APP_DEF_RE = re.compile(r"^#define\s+(HS_APP_[A-Z0-9_]+)\s+([0-9]+)", re.M)
 CREATE_RE = re.compile(r"hs_window_create_app\s*\(\s*(HS_APP_[A-Z0-9_]+)")
 
 
+def parse_app_list_entries():
+    """P2-7: 解析 hpdesk.h 的 HEPU_APP_LIST(X) 单一应用清单。
+
+    每行一条 X(...)，字段:
+      id, command, title, glyph, icon_bmp, dw, dh, mw, mh,
+      fullscreen_bits, maximizable, launcher_rank, dock_rank
+    """
+    text = read(HP_H)
+    lines = text.splitlines()
+    start = next((i for i, l in enumerate(lines) if "#define HEPU_APP_LIST(X)" in l), None)
+    if start is None:
+        return []
+    joined = []
+    for l in lines[start:]:
+        joined.append(l.rstrip().removesuffix("\\"))
+        if not l.rstrip().endswith("\\"):
+            break
+    body = "\n".join(joined)
+    entries = []
+    for m in re.finditer(r"\bX\s*\(([^)]*)\)", body):
+        parts = [p.strip() for p in m.group(1).split(",")]
+        if len(parts) != 13:
+            continue
+        entries.append(parts)
+    return entries
+
+
 def read(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace")
 
@@ -75,9 +102,33 @@ def iter_app_sources():
 
 
 def parse_specs():
-    src = read(HP_C)
-    block = src[src.find("g_app_layout_specs[]") :]
+    # P2-7: 策略表由 HEPU_APP_LIST(X) 生成；同时兼容旧字面量表格式。
+    entries = parse_app_list_entries()
     specs = {}
+    for p in entries:
+        app, title = p[0], p[2]
+        try:
+            dw, dh, mw, mh = int(p[5]), int(p[6]), int(p[7]), int(p[8])
+            maximizable = int(p[10])
+        except ValueError:
+            continue
+        specs[app] = {
+            "app": app,
+            "title": title,
+            "default_w": dw,
+            "default_h": dh,
+            "min_w": mw,
+            "min_h": mh,
+            "fullscreen_expr": p[9].strip(),
+            "maximizable": maximizable,
+        }
+    if specs:
+        return specs
+    src = read(HP_C)
+    pos = src.find("g_app_layout_specs[]")
+    if pos < 0:
+        return {}
+    block = src[pos:]
     for m in SPEC_RE.finditer(block):
         app, title, dw, dh, mw, mh, fs_expr, maximizable = m.groups()
         specs[app] = {
@@ -94,7 +145,12 @@ def parse_specs():
 
 
 def parse_app_ids():
-    ids = {}
+    ids = {"HS_APP_NONE": 0}
+    entries = parse_app_list_entries()
+    if entries:
+        for idx, p in enumerate(entries, start=1):
+            ids[p[0]] = idx
+        return ids
     for m in APP_DEF_RE.finditer(read(HP_H)):
         ids[m.group(1)] = int(m.group(2))
     return ids

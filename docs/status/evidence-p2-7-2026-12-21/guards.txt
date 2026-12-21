@@ -1,0 +1,19 @@
+=== 64位全量构建（make -C kernel/arch/x86_64 -B -j4）===
+flags: -Werror=implicit-function-declaration -Werror=override-init
+implicit_declaration_count=0
+error_count=0
+undefined_symbols_after_link:
+(none)
+[BOOT-LAYOUT] OK: kernel=1377216/1441792 bytes (95.52%), margin=64576
+build_size=1377216
+
+=== syscall 清单同步校验 ===
+[SYSCALL-GUARD] OK: native=173 aliases=125 unique
+
+=== 护栏负向验证（故意制造撞号/隐式声明，必须非0）===
+duplicate syscall injection (SYS_FORK -> SYS_FREE in temp check header):
+/tmp/p27_guard/dup_check.h:55:18: error: initialized field overwritten [-Werror=override-init]
+duplicate_rc=1
+missing prototype test:
+<stdin>:1:24: error: implicit declaration of function ‘nonexistent_proto’ [-Werror=implicit-function-declaration]
+implicit_rc=1

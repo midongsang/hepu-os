@@ -23,6 +23,8 @@ extern void vga_put_hex(uint64_t val);   /* V0.55.1: 提前原型, 消除隐式�
 #define SHELL_MAX_ARGS 8
 
 extern void vga_puts(const char *s);
+extern int ext2_64_read_file_offset(const char *path, uint8_t *buffer,
+                                    uint32_t max_size, uint32_t offset);
 extern void vga_printf(const char *fmt, ...);
 extern void vga_putchar(char c);
 extern char keyboard64_getchar(void);
