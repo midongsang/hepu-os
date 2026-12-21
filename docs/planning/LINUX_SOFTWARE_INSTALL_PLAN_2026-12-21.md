@@ -134,3 +134,8 @@
 2. I2/I3 若 CS 包安装后因启动会话/输入切回失败，按 `XASH_DESKTOP_LAUNCH_PLAN_2026-12-21.md` 的改道判据处理，不把问题藏在安装器里。
 3. I4 若在 hpdesk 内核窗口里做文件选择/复杂布局代价过大，先做“固定下载目录 + 路径输入/最近文件列表”的极简窗口，不为此重启整套 GUI 框架。
 4. 任何“安装成功”必须有：串口日志、`registry.tsv`/`hepkg list` 输出、安装目录 `ls`、程序启动输出/截图；缺任一不算完成。
+
+## 8. 实施状态（2026-12-21）
+
+- **I1 已完成并 QEMU 实测**：真 `hepkg`（`tools/hug/hug.c`）支持 install/list/info/remove/doctor、staging+原子替换+注册表+保留 `/cfg`；`tools/build_hepkg.sh` 构建，`tools/make_single_img64.sh` 已写入 `/usr/bin/hug`、`/usr/bin/hepkg`；旧假桩 `user/apps/hpkg/hpkg.c` 已删除。证据见 `docs/status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md`。
+- **未做**：manifest `package_sha256` 校验 / min_memory 提示、HUG3（I3）、桌面读 registry（I2）、软件窗口（I4）、`.deb` 导入（I5）、签名/在线源（I6）；当前仅支持 HUG2 安装。

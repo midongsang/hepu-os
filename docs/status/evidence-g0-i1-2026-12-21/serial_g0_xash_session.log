@@ -1,0 +1,1546 @@
+[Stage2_64] Starting...
+[Stage2_64] DBG: LM capable=YES
+[Stage2_64] DBG: cfg sector valid
+[Stage2_64] Boot menu starting...
+[Stage2_64] Saved boot choice found (ESC=menu, 2s)
+[Stage2_64] Setting VBE mode 1024x768x32...
+[M70] edid=0400x0300 mm=0104x00C3
+[M70] vbe candidates=0036
+[M70] edid picked=0400x0300x0018
+[Stage2_64] VBE mode set OK
+[Stage2_64] Loading kernel...
+[Stage2_64] Kernel loaded OK
+[Stage2_64] Entering protected mode...
+[Stage2_64] Protected mode OK
+[Stage2_64] Kernel copied to 0x100000
+[Stage2_64] CPU supports long mode
+[Stage2_64] Page tables built, enabling paging...
+LM>
+JMP>
+�-
+[UART] COM1 initialized at 115200 baud
+=== HepuOS 64-bit Kernel booting ===
+[OK] Long mode active
+[BOOT] cores cycles=0x44B0A62
+[BOOT] cores
+[INIT] phase:  cores subsystem 
+[OK] Physical memory manager initialized
+[BOOT] step1 done
+[BOOT] step2 done (drv_init)
+[OK] Kernel heap initialized
+[OK] Crypto core initialized
+[OK] PIT timer initialized
+[OK] Switched to kernel page tables
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x6162B2E
+[BOOT] hw_driver
+[INIT] phase:  HW driver 
+[OK] Early IDT installed
+[GFX64] early fb text mirror active: 0x400x0x300
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[APIC] Switched to pure APIC mode
+[OK] TSS loaded (0x38)
+[APIC] timer calibrated: tick_hz=0x3B9CC99 ICR=0xF42C src=HPET
+[APIC] send INIT to CPU 0x1
+[APIC] INIT sent
+[APIC] send STARTUP vector=0x8 to CPU 0x1
+[SB18] cpu=0x0000000000000001[APIC] STARTUP sent
+ tss_sel=0x0000000000000048 rsp0=0x00000000002a21f0 rsp_now=0x0000000002929cd0
+[SB17] cpu=0x0000000000000001 gs_percpu=0x0000000000384a80
+[SB19] cpu=0x0000000000000001 lapic_id=0x0000000000000001 ver=0x0000000000000014
+[APIC] timer calibrated: tick_hz=0x3B9CC99 ICR=0xF42C src=HPET
+[OK] SMP done
+[BOOT] step5 done (SMP)
+0000000000384A4000000000002699500000000000384A40[BOOT] security cycles=0xCB08810
+[BOOT] security
+[INIT] phase:  security encryption 
+[BOOT] fs cycles=0xF338DCC
+[BOOT] fs
+[INIT] phase:  fs 
+[OK] ext2 filesystem mounted
+[CONFORM64] read_c32=MISSING
+[CONFORM64] verify_c64=FROM_64BIT
+[BOOT] step6 done (ext2)
+[EVENT] early save to /hepu_events.log
+[GFX64] boot mode table: 0x6 entries
+[GFX64] bochs dispi 0x400x0x300x32
+[GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+[OK] Graphics initialized
+[BOOT] net cycles=0x213F962C
+[BOOT] net
+[INIT] phase:  net proto 
+[OK] Ethernet driver initialized
+[OK] Network stack initialized (ETH/ARP/IP/IPv6/ICMP/ICMPv6/UDP/TCP)
+[BOOT] sys_service cycles=0x21E1780E
+[BOOT] sys_service
+[INIT] phase:  system service 
+[SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+[UART] COM1 initialized at 115200 baud
+[OK] All drivers registered to unified framework
+[OK] E1000 initialized
+[OK] Network up (E1000 + TCP/IP, static 10.0.2.15)
+[BOOT] app_framework cycles=0x260A5E9A
+[BOOT] app_framework
+[INIT] phase:  app framework 
+[DESKTOP64] Desktop initialized: 1024x768
+[INIT] Desktop environment ready
+[LUA64] selftest start
+hepu lua Lua 5.4
+sum(1..100)=5050
+sqrt2=1.414213
+table=1,4,9,16,25
+acc=66666.6666
+[LUA64] selftest result: ok
+[HPET] tick对账 kernel_tick=0x183 hpet_tick=0xF
+[EVENT] saved to /hepu_events.log
+[RSA] sig verify init 
+[RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+[ECDHE] ECDHE init 
+[ECDHE] supports: secp256r1, secp384r1, secp521r1, X25519
+[X509] cert verify init 
+[X509] supports RSA/ECDSA, SHA1/SHA256/SHA384/SHA512
+[TLS] TLS/SSL encryption transport init 
+[TLS] supports TLS 1.2/1.3, AES-128/256-GCM
+[TLS-CRYPTO] initialized
+[TLS-HS] TLS handshake module init 
+[TLS-HS] integrated: ECDHE+RSA+HKDF+X.509
+[TLS-CLIENT] initialized (TLS 1.2)
+[TLS-REC] TLS 1.3 record layer initialized
+[OK] Crypto full + TLS ready
+[REG] user programs registered, starting autorun set...
+[REG] exec /bin/hello.elf[USER64] exec: /bin/hello.elf
+[USER64] exec: read 7520 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xB18, memsz=0xB18
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/hello.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/hello.elf (CR3=0x0000000002E0E000)
+========================================
+  HepuOS 64-bit User Mode Application
+  Hello World from ELF64 user space!
+========================================
+
+This program runs in ring 3 (user mode).
+It uses syscall instruction to request
+kernel services.
+
+PID: 100
+System time: 1797857289
+
+System calls tested:
+  - write (fd=1, stdout)
+  - getpid
+  - time
+  - exit (code=0)
+
+User mode application completed.
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/hello.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+[USER64] exec: read 6712 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x7F0, memsz=0x7F0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766440 (exec stack copy skipped)
+[USER64] Switching to user process /bin/sec_test.elf (CR3=0x0000000002E0E000)
+SEC-OK valid user write
+valid    write ret=24 (expect 24)
+[SECURITY] copy_from_user: invalid user address 0x...
+kernel   write ret=- (expect -1)
+[SECURITY] copy_from_user: invalid user address 0x...
+unmapped write ret=- (expect -1, no crash)
+SEC-TEST DONE
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/clone_test.elf rc=-2
+ -> not found
+[REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+[USER64] exec: read 6080 bytes
+[USER64] exec: entry=0x00000000400000F0
+[ELF64] Loading ELF64: entry=0x400000F0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x4B9, memsz=0x7A0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766440 (exec stack copy skipped)
+[USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002E0E000)
+PID PPID STATE PRI PAGES NAME
+0 0 RUN 0 0 idle
+901 0 RUN 0 0 idle1
+1 0 READY 0 4 kbeat
+2 0 READY 2 4 khouse
+3 0 READY 3 4 kstat
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 5744 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x3
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x400, memsz=0x400
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x40000120 phnum=0x3 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x2E11C78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766440 (exec stack copy skipped)
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002E0E000)
+pid=100 uid=0 euid=0 gid=0 egid=0
+clock_gettime ret=0 sec=1797857289 nsec=0
+OK
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=000007E9 bytes=007E9000 w=00000400 h=00000300
+[GFXDB] backend equivalence PASS bpp=0x20 lfb=0x52F49DC5 exp=0x52F49DC5 mirror=0x52F49DC5
+[SELFTEST] /sdlinput_cmd -> /bin/dash
+[USER64] exec: /bin/dash
+[USER64] exec: read 125640 bytes
+[USER64] exec: entry=0x0000000000004760
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x22000
+[ELF64] Loading ELF64: entry=0x4760, phdr=0xD
+[ELF64] Total memory needed: 0x22000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x36D8, memsz=0x36D8
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x12BB9, memsz=0x12BB9
+[ELF64] Segment 0x4: vaddr=0x17000, filesz=0x5864, memsz=0x5864
+[ELF64] Segment 0x5: vaddr=0x1DE30, filesz=0x1410, memsz=0x4140
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 34 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x50004760 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x38FAC80
+[UPROC] stack argc=0x2
+[UPROC] argv[0x0]=/bin/dash
+[UPROC] argv[0x1]=/usr/bin/xash-session.sh
+[USER64] initial stack: rsp=0x6FFFFC80 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/dash (PID=100, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766440 (exec stack copy skipped)
+[USER64] Switching to user process /bin/dash (CR3=0x0000000002E0E000)
+[UNAME buf=0x1879045792]
+[IPV6] DAD valid fe80:0:0:0:5054:ff:fe12:3456 (link-local)
+[IPV6] MLDv2 report groups=2
+[XASH-SESSION] legacy app layout /root/xash (app_dir=/data/apps/cs16 missing)
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x640EAB0C ursp=0x6FFFF640 w0x0=0x68010DD0 w0x1=0x68013CE0 w0x2=0x680130D0 w0x3=0x68010648 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2E0E000 cr3=0x2E0E000
+[ASPACE] fork: user aspace copied pml4=0x4295000 pd1[128] parent=0x39FD027 child=0x4298027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=4, prio=2)
+[USER64] fork child user slot pid=0x4 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 4
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x5 pid=0x4
+[EXECVE] enter path=/bin/busybox pidx=5 ppid=4 slot=1
+[SYSCALL] execve() -> hepu_exec: /bin/busybox envc=1
+[USER64] exec: /bin/busybox
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/busybox rc=-2
+[EXECVE] hepu_exec rc=-2
+[SYSCALL] execve() ERROR: hepu_exec failed
+
+[SYSCALL64] fork-child exit pidx=5 code=126 curidx=5 retrip=1678682993
+[WAIT] ret=4
+[WAIT] pid=-1 opt=1
+[XASH-SESSION] start display=:0 xash=/root/xash/xash3d basedir=/root/hlds2
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x640EAA97 ursp=0x6FFFF8D8 w0x0=0x640EA65F w0x1=0x6003B0C8 w0x2=0x6003B0C8 w0x3=0x6003B0D8 w0x4=0x6003B0D8 w0x5=0x0 w0x6=0x0 w0x7=0x50018EA1
+[FORKDBG] proc_pml4=0x2E0E000 cr3=0x2E0E000
+[ASPACE] fork: user aspace copied pml4=0x4295000 pd1[128] parent=0x39FD027 child=0x4298027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=5, prio=2)
+[USER64] fork child user slot pid=0x5 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 5
+[XASH-SESSION] xorg pid=5
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x640EAB0C ursp=0x6FFFF850 w0x0=0x0 w0x1=0x68013D08 w0x2=0x50021910 w0x3=0x68014B10 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2E0E000 cr3=0x2E0E000
+[ASPACE] fork: user aspace copied pml4=0x509C000 pd1[128] parent=0x39FD027 child=0x509F027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=6, prio=2)
+[USER64] fork child user slot pid=0x6 slot=0x2 proc64=0x6
+[SYSCALL] fork() created child pid: 6
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x5 pid=0x5
+[EXECVE] enter path=/usr/lib/xorg/Xorg pidx=5 ppid=5 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/lib/xorg/Xorg envc=3
+[USER64] exec: /usr/lib/xorg/Xorg
+[USER64] exec: read 2590200 bytes
+[USER64] exec: entry=0x000000000004CB50
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x277000
+[ELF64] Loading ELF64: entry=0x4CB50, phdr=0xF
+[ELF64] Total memory needed: 0x277000 bytes (code_start=0x40000, map_at=0x50000000)
+[ELF64] Segment 0x4: vaddr=0x40000, filesz=0x1A2CA9, memsz=0x1A2CA9
+[ELF64] Segment 0x5: vaddr=0x1E3000, filesz=0x77F74, memsz=0x77F74
+[ELF64] Segment 0x7: vaddr=0x25B070, filesz=0xE5F8, memsz=0x4C578
+[ELF64] Segment 0xA: vaddr=0x2A8000, filesz=0xE5F8, memsz=0xE5F8
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 631 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x4FFC0040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x5000CB50 phnum=0xF phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x5C87B80
+[UPROC] stack argc=0xF
+[UPROC] argv[0x0]=/usr/lib/xorg/Xorg
+[UPROC] argv[0x1]=-ac
+[UPROC] argv[0x2]=:0
+[UPROC] argv[0x3]=-config
+[UPROC] argv[0x4]=/etc/X11/xorg.conf
+[UPROC] argv[0x5]=-logfile
+[UPROC] argv[0x6]=/dev/ttyS0
+[UPROC] argv[0x7]=-verbose
+[UPROC] argv[0x8]=3
+[UPROC] argv[0x9]=-noreset
+[UPROC] argv[0xA]=-novtswitch
+[UPROC] argv[0xB]=-listen
+[UPROC] argv[0xC]=tcp
+[UPROC] argv[0xD]=-nolisten
+[UPROC] argv[0xE]=local
+[USER64] initial stack: rsp=0x6FFFFB80 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/lib/xorg/Xorg (PID=103, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=103)
+[UPROC] pid=103 slot=3 active=1
+[USER64] Switching to user process /usr/lib/xorg/Xorg (CR3=0x0000000005C85000)
+[UNAME buf=0x1879045536]
+failed to install signal handler for signal 11: Operation not permitted
+failed to install signal handler for signal 3: Operation not permitted
+failed to install signal handler for signal 4: Operation not permitted
+failed to install signal handler for signal 8: Operation not permitted
+failed to install signal handler for signal 7: Operation not permitted
+failed to install signal handler for signal 6: Operation not permitted
+failed to install signal handler for signal 31: Operation not permitted
+failed to install signal handler for signal 24: Operation not permitted
+failed to install signal handler for signal 25: Operation not permitted
+[UNMAPPED-LNX] 27
+[UNMAPPED-LNX] 26
+[UNMAPPED-LNX] 111
+[EXT2-64] hardlink: /tmp/.X0-lock -> /tmp/.tX0-lock
+sigaction: Operation not permitted
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=643 wr=-1
+[UNMAPPED-LNX] 74
+[UNAME buf=0x1879045152]
+[UNAME buf=0x1879045152]
+[UNAME buf=0x1879045152]
+Warning: getifaddrs returns Address family not supported by protocol
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=69 wr=-1
+Warning: getifaddrs returns Address family not supported by protocol
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=69 wr=-1
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+[UNMAPPED-LNX] 332
+[config] failed to pre-init udev
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=33 wr=-1
+
+X.Org X Server 1.21.1[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=22 wr=-1
+.7[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=2 wr=-1
+
+X Protocol Version 11, Revision 0
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=35 wr=-1
+[UNAME buf=0x1879045984]
+Current Operating System: Linux localhost 6.0.0 1 x86_64
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=57 wr=-1
+xorg-server 2:21.1.7-3+deb12u12 (https://www.debian.org/support) 
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=66 wr=-1
+Current version of pixman: 0.42.2
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=34 wr=-1
+	Before reporting problems, check http://wiki.x.org
+	to make sure that you have the latest version.
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=100 wr=-1
+Markers: [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=9 wr=-1
+(--) probed, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+(**) from config file, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=23 wr=-1
+(==) default setting,
+	[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=23 wr=-1
+(++) from command line, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=24 wr=-1
+(!!) notice, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+(II) informational,
+	[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=21 wr=-1
+(WW) warning, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=14 wr=-1
+(EE) error, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=12 wr=-1
+(NI) not implemented, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=22 wr=-1
+(??) unknown.
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=14 wr=-1
+[UNMAPPED-LNX] 201
+(++) Log file: "/dev/ttyS0", Time: Wed Dec 31 23:59:59 1969
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+(++) Using config file: "/etc/X11/xorg.conf"
+(==) Using system config directory "/usr/share/X11/xorg.conf.d"
+(==) ServerLayout "HepuLayout"
+(**) |-->Screen "HepuScreen" (0)
+(**) |   |-->Monitor "HepuMonitor"
+(**) |   |-->Device "HepuFB"
+(**) |-->Input Device "HepuKeyboard"
+(**) |-->Input Device "HepuMouse"
+(==) Automatically adding devices
+(==) Automatically enabling devices
+(==) Automatically adding GPU devices
+(==) Automatically binding GPU devices
+(==) Max clients allowed: 256, resource mask: 0x1fffff
+(WW) `fonts.dir' not found (or not valid) in "/usr/share/fonts/X11/misc".
+	Entry deleted from font path.
+	(Run 'mkfontdir' on "/usr/share/fonts/X11/misc").
+(WW) The directory "/usr/share/fonts/X11/cyrillic" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/100dpi/" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/75dpi/" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/Type1" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/100dpi" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/75dpi" does not exist.
+	Entry deleted from font path.
+(==) FontPath set to:
+	built-ins
+(==) ModulePath set to "/usr/lib/xorg/modules"
+(II) Loader magic: 0x5021ef00
+(II) Module ABI versions:
+	X.Org ANSI C Emulation: 0.4
+	X.Org Video Driver: 25.2
+	X.Org XInput driver : 24.4
+	X.Org Server Extension : 10.0
+[UNMAPPED-LNX] 118
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+(II) no primary bus or device found
+(II) LoadModule: "glx"
+(II) Loading /usr/lib/xorg/modules/extensions/libglx.so
+(II) Module glx: vendor="X.Org Foundation"
+	compiled for 1.21.1.7, module version = 1.0.0
+	ABI class: X.Org Server Extension, version 10.0
+(II) LoadModule: "fbdev"
+(II) Loading /usr/lib/xorg/modules/drivers/fbdev_drv.so
+(II) Module fbdev: vendor="X.Org Foundation"
+	compiled for 1.21.1.3, module version = 0.5.0
+	Module class: X.Org Video Driver
+	ABI class: X.Org Video Driver, version 25.2
+(II) LoadModule: "evdev"
+(II) Loading /usr/lib/xorg/modules/input/evdev_drv.so
+(II) Module evdev: vendor="X.Org Foundation"
+	compiled for 1.21.1.3, module version = 2.10.6
+	Module class: X.Org XInput Driver
+	ABI class: X.Org XInput driver, version 24.4
+(II) FBDEV: driver for framebuffer: fbdev
+(WW) Falling back to old probe method for fbdev
+(II) Loading sub module "fbdevhw"
+(II) LoadModule: "fbdevhw"
+(II) Loading /usr/lib/xorg/modules/fbdevhw.so
+(II) Module fbdevhw: vendor="X.Org Foundation"
+	compiled for 1.21.1.7, module version = 0.0.2
+	ABI class: X.Org Video Driver, version 25.2
+(II) FBDEV(0): using /dev/fb0
+(WW) VGA arbiter: cannot open kernel arbiter, no multi-card support
+(**) FBDEV(0): Depth 24, (--) framebuffer bpp 32
+(==) FBDEV(0): RGB weight 888
+(==) FBDEV(0): Default visual is TrueColor
+(==) FBDEV(0): Using gamma correction (1.0, 1.0, 1.0)
+(II) FBDEV(0): hardware: hepu-fb0 (video memory: 3072kB)
+(DB) xf86MergeOutputClassOptions unsupported bus type 0
+(**) FBDEV(0): Option "ShadowFB" "true"
+(**) FBDEV(0): Option "fbdev" "/dev/fb0"
+(II) FBDEV(0): checking modes against framebuffer device...
+(II) FBDEV(0): 	mode "1024x768" ok
+(II) FBDEV(0): checking modes against monitor...
+(II) FBDEV(0): Virtual size is 1024x768 (pitch 1024)
+(**) FBDEV(0):  Default mode "1024x768": 65.0 MHz (scaled from 0.0 MHz), 48.4 kHz, 60.0 Hz
+(II) FBDEV(0): Modeline "1024x768"x0.0   65.00  1024 1048 1184 1344  768 771 777 806 -hsync -vsync (48.4 kHz d)
+(==) FBDEV(0): DPI set to (96, 96)
+(II) Loading sub module "fb"
+(II) LoadModule: "fb"
+(II) Module "fb" already built-in
+(**) FBDEV(0): using shadow framebuffer
+(II) Loading sub module "shadow"
+(II) LoadModule: "shadow"
+(II) Loading /usr/lib/xorg/modules/libshadow.so
+(II) Module shadow: vendor="X.Org Foundation"
+	compiled for 1.21.1.7, module version = 1.1.0
+	ABI class: X.Org ANSI C Emulation, version 0.4
+(==) FBDEV(0): Backing store enabled
+(II) Initializing extension Generic Event Extension
+(II) Initializing extension SHAPE
+(II) Initializing extension MIT-SHM
+(II) Initializing extension XInputExtension
+(II) Initializing extension XTEST
+(II) Initializing extension BIG-REQUESTS
+(II) Initializing extension SYNC
+(II) Initializing extension XKEYBOARD
+(II) Initializing extension XC-MISC
+(II) Initializing extension SECURITY
+(II) Initializing extension XFIXES
+(II) Initializing extension RENDER
+(II) Initializing extension RANDR
+(II) Initializing extension COMPOSITE
+(II) Initializing extension DAMAGE
+(II) Initializing extension MIT-SCREEN-SAVER
+(II) Initializing extension DOUBLE-BUFFER
+(II) Initializing extension RECORD
+(II) Initializing extension DPMS
+(II) Initializing extension Present
+(II) Initializing extension DRI3
+(II) Initializing extension X-Resource
+(II) Initializing extension XVideo
+(II) Initializing extension XVideo-MotionCompensation
+(II) Initializing extension SELinux
+(II) SELinux: Disabled on system
+(II) Initializing extension GLX
+(II) AIGLX: Screen 0 is not DRI2 capable
+[UNMAPPED-LNX] 204
+[UTHREAD] created tid=0x3E8 owner=0x3
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3E8 (shared pml4, entry=0x0x64F3F84D, stack=0x0x72308B80)
+[UTHREAD] created tid=0x3E9 owner=0x3
+[CLONE] thread registered, pt_ref=0x2
+[CLONE] thread tid=0x3E9 (shared pml4, entry=0x0x64F3F84D, stack=0x0x72728B80)
+[MMAP-FAIL] arena exhausted len=8000000 lo=67800000 hi=7a782000 nat=0
+[HOLE-DBG] slot=3 n=8 total=430b000 max=2782000 big1M=2
+[HOLE-DBG]   [64e16000,64e19000) sz=3000
+[HOLE-DBG]   [647ff000,64800000) sz=1000
+[HOLE-DBG]   [65bf6000,65c00000) sz=a000
+[HOLE-DBG]   [667e6000,668e5000) sz=ff000
+[HOLE-DBG]   [71f50000,72000000) sz=b0000
+[HOLE-DBG]   [7230a000,72400000) sz=f6000
+[HOLE-DBG] add=13 ok=13 badslot=0 oor=0 full=0 evict=0 take=82 hit=49 badslot=0
+[MMAP-FAIL] arena exhausted len=8000000 lo=67800000 hi=7e782000 nat=0
+[HOLE-DBG] slot=3 n=8 total=830b000 max=6782000 big1M=2
+[HOLE-DBG]   [64e16000,64e19000) sz=3000
+[HOLE-DBG]   [647ff000,64800000) sz=1000
+[HOLE-DBG]   [65bf6000,65c00000) sz=a000
+[HOLE-DBG]   [667e6000,668e5000) sz=ff000
+[HOLE-DBG]   [71f50000,72000000) sz=b0000
+[HOLE-DBG]   [7230a000,72400000) sz=f6000
+[HOLE-DBG] add=14 ok=14 badslot=0 oor=0 full=0 evict=0 take=84 hit=49 badslot=0
+(II) IGLX: Loaded and initialized swrast
+(II) GLX: Initialized DRISWRAST GL provider for screen 0
+(II) Initializing extension XFree86-VidModeExtension
+(II) Initializing extension XFree86-DGA
+(II) Initializing extension XFree86-DRI
+(II) Initializing extension DRI2
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x64F03A97 ursp=0x6FFFC0A8 w0x0=0x64F038CC w0x1=0x6003B0C8 w0x2=0x6003B0C8 w0x3=0x6003B0D8 w0x4=0x6003B0D8 w0x5=0x0 w0x6=0x0 w0x7=0xFF
+[FORKDBG] proc_pml4=0x5C85000 cr3=0x5C85000
+[ASPACE] fork: user aspace copied pml4=0x1347F000 pd1[128] parent=0x5DCB027 child=0x134C3027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=7, prio=2)
+[USER64] fork child user slot pid=0x7 slot=0x1 proc64=0x7
+[SYSCALL] fork() created child pid: 7
+[WAIT] pid=7 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x7 pid=0x7
+[EXECVE] enter path=/bin/sh pidx=7 ppid=7 slot=1
+[SYSCALL] execve() -> hepu_exec: /bin/sh envc=3
+[USER64] exec: /bin/sh
+[USER64] exec: read 125640 bytes
+[USER64] exec: entry=0x0000000000004760
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x22000
+[ELF64] Loading ELF64: entry=0x4760, phdr=0xD
+[ELF64] Total memory needed: 0x22000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x36D8, memsz=0x36D8
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x12BB9, memsz=0x12BB9
+[ELF64] Segment 0x4: vaddr=0x17000, filesz=0x5864, memsz=0x5864
+[ELF64] Segment 0x5: vaddr=0x1DE30, filesz=0x1410, memsz=0x4140
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 34 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x1680021DFC225FF ph1=0xFFFFFFD0E9000000 interp=0x60000000 ent=0x50004760 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x20F99B90
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=sh
+[UPROC] argv[0x1]=-c
+[UPROC] argv[0x2]="/usr/bin/xkbcomp" -w 1 "-R/usr/share/X11/xkb" -xkm "-" -em1 "The XKEYBOARD keymap compiler (xkbcomp) reports:" -emp "> " -eml "Errors from xkbcomp are not fatal to the X server" "/var/lib/xkb/server-0.xkm"
+[USER64] initial stack: rsp=0x6FFFFB90 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/sh (PID=104, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/sh (CR3=0x0000000020F97000)
+[UNAME buf=0x1879045552]
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x640EAB0C ursp=0x6FFFF860 w0x0=0x78 w0x1=0x68010A80 w0x2=0x680105C8 w0x3=0x68010880 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x20F97000 cr3=0x20F97000
+[ASPACE] fork: user aspace copied pml4=0x21934000 pd1[128] parent=0x2109C027 child=0x21937027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=8, prio=2)
+[USER64] fork child user slot pid=0x8 slot=0x1 proc64=0x8
+[SYSCALL] fork() created child pid: 8
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x8 pid=0x8
+[EXECVE] enter path=/usr/bin/xkbcomp pidx=8 ppid=8 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/xkbcomp envc=3
+[USER64] exec: /usr/bin/xkbcomp
+[USER64] exec: read 222144 bytes
+[USER64] exec: entry=0x0000000000006210
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x39000
+[ELF64] Loading ELF64: entry=0x6210, phdr=0xD
+[ELF64] Total memory needed: 0x39000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x34E0, memsz=0x34E0
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x210CD, memsz=0x210CD
+[ELF64] Segment 0x4: vaddr=0x26000, filesz=0xD480, memsz=0xD480
+[ELF64] Segment 0x5: vaddr=0x349F0, filesz=0x2058, memsz=0x3D58
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 57 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x60000000 ent=0x50006210 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x2272DB50
+[UPROC] stack argc=0xD
+[UPROC] argv[0x0]=/usr/bin/xkbcomp
+[UPROC] argv[0x1]=-w
+[UPROC] argv[0x2]=1
+[UPROC] argv[0x3]=-R/usr/share/X11/xkb
+[UPROC] argv[0x4]=-xkm
+[UPROC] argv[0x5]=-
+[UPROC] argv[0x6]=-em1
+[UPROC] argv[0x7]=The XKEYBOARD keymap compiler (xkbcomp) reports:
+[UPROC] argv[0x8]=-emp
+[UPROC] argv[0x9]=> 
+[UPROC] argv[0xA]=-eml
+[UPROC] argv[0xB]=Errors from xkbcomp are not fatal to the X server
+[UPROC] argv[0xC]=/var/lib/xkb/server-0.xkm
+[USER64] initial stack: rsp=0x6FFFFB50 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/xkbcomp (PID=105, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=105)
+[UPROC] pid=105 slot=5 active=1
+[USER64] Switching to user process /usr/bin/xkbcomp (CR3=0x000000002272B000)
+[UNAME buf=0x1879045488]
+
+[SYSCALL64] fork-child exit pidx=8 code=0 curidx=8 retrip=1680169841
+[WAIT] ret=8
+[WAIT] pid=-1 opt=1
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1678682993
+[WAIT] ret=7
+(II) Using input driver 'evdev' for 'HepuKeyboard'
+(**) Option "CoreKeyboard"
+(**) HepuKeyboard: always reports core events
+(**) evdev: HepuKeyboard: Device: "/dev/input/event0"
+(EE) evdev: HepuKeyboard: stat failed (No such file or directory). cannot check for duplicates.
+(--) evdev: HepuKeyboard: Vendor 0x1 Product 0x1
+(--) evdev: HepuKeyboard: Found keys
+(II) evdev: HepuKeyboard: Configuring as keyboard
+(II) XINPUT: Adding extended input device "HepuKeyboard" (type: KEYBOARD, id 6)
+(**) Option "xkb_rules" "evdev"
+(EE) evdev: HepuKeyboard: Failed to set keyboard controls: Operation not permitted
+(**) Option "AutoRepeat" "500 30"
+(**) AutoRepeat: 500 30
+[INDEV] syscall-read fd=15 iid=0 count=6144 nb=1 pid=103
+[INDEV] enter id=0 count=6144 nb=1 mice=0
+[INDEV] syscall-read fd=15 iid=0 count=6144 nb=1 pid=103
+[INDEV] enter id=0 count=6144 nb=1 mice=0
+(EE) evdev: HepuKeyboard: stat failed (No such file or directory). cannot check for duplicates.
+[IPV6] default router fe80:0:0:0:0:0:0:2
+[IPV6] SLAAC tentative fec0:0:0:0:5054:ff:fe12:3456/64
+[IPV6] DAD probe fec0:0:0:0:5054:ff:fe12:3456 (global)
+(II) Using input driver 'evdev' for 'HepuMouse'
+(**) Option "CorePointer"
+(**) HepuMouse: always reports core events
+(**) evdev: HepuMouse: Device: "/dev/input/event1"
+(EE) evdev: HepuMouse: stat failed (No such file or directory). cannot check for duplicates.
+(--) evdev: HepuMouse: Vendor 0x2 Product 0x1
+(--) evdev: HepuMouse: Found 3 mouse buttons
+(--) evdev: HepuMouse: Found scroll wheel(s)
+(--) evdev: HepuMouse: Found relative axes
+(--) evdev: HepuMouse: Found x and y relative axes
+(II) evdev: HepuMouse: Configuring as mouse
+(II) evdev: HepuMouse: Adding scrollwheel support
+(**) evdev: HepuMouse: YAxisMapping: buttons 4 and 5
+(**) evdev: HepuMouse: EmulateWheelButton: 4, EmulateWheelInertia: 10, EmulateWheelTimeout: 200
+(II) XINPUT: Adding extended input device "HepuMouse" (type: MOUSE, id 7)
+(II) evdev: HepuMouse: initialized for relative axes.
+(**) HepuMouse: (accel) keeping acceleration scheme 1
+(**) HepuMouse: (accel) acceleration profile 0
+(**) HepuMouse: (accel) acceleration factor: 2.000
+(**) HepuMouse: (accel) acceleration threshold: 4
+[INDEV] syscall-read fd=16 iid=1 count=6144 nb=1 pid=103
+[INDEV] enter id=1 count=6144 nb=1 mice=0
+[INDEV] syscall-read fd=16 iid=1 count=6144 nb=1 pid=103
+[INDEV] enter id=1 count=6144 nb=1 mice=0
+(EE) evdev: HepuMouse: stat failed (No such file or directory). cannot check for duplicates.
+[UTHREAD] created tid=0x3EA owner=0x3
+[CLONE] thread registered, pt_ref=0x3
+[CLONE] thread tid=0x3EA (shared pml4, entry=0x0x64F3F84D, stack=0x0x72829B80)
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+[MMAP-FAIL] arena exhausted len=8000000 lo=67800000 hi=7e782000 nat=0
+[HOLE-DBG] slot=3 n=8 total=420a000 max=2782000 big1M=2
+[HOLE-DBG]   [64e16000,64e19000) sz=3000
+[HOLE-DBG]   [647ff000,64800000) sz=1000
+[HOLE-DBG]   [65bf6000,65c00000) sz=a000
+[HOLE-DBG]   [667e6000,668e5000) sz=ff000
+[HOLE-DBG]   [71f50000,72000000) sz=b0000
+[HOLE-DBG]   [7230a000,72400000) sz=f6000
+[HOLE-DBG] add=16 ok=16 badslot=0 oor=0 full=0 evict=0 take=100 hit=55 badslot=0
+[FORKTRAMP] cpu=0x0 idx=0x6 pid=0x6
+[EXECVE] enter path=/bin/xwait pidx=6 ppid=6 slot=2
+[SYSCALL] execve() -> hepu_exec: /bin/xwait envc=3
+[USER64] exec: /bin/xwait
+[USER64] exec: read 16040 bytes
+[USER64] exec: entry=0x0000000000001100
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x5000
+[ELF64] Loading ELF64: entry=0x1100, phdr=0xD
+[ELF64] Total memory needed: 0x5000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x6B0, memsz=0x6B0
+[ELF64] Segment 0x3: vaddr=0x1000, filesz=0x1F9, memsz=0x1F9
+[ELF64] Segment 0x4: vaddr=0x2000, filesz=0xF8, memsz=0xF8
+[ELF64] Segment 0x5: vaddr=0x3D98, filesz=0x278, memsz=0x280
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 5 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x60000000 ent=0x50001100 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x136FBC70
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/xwait
+[USER64] initial stack: rsp=0x6FFFFC70 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/xwait (PID=101, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/xwait (CR3=0x00000000136F9000)
+[UNAME buf=0x1879045776]
+[IPV6] DAD valid fec0:0:0:0:5054:ff:fe12:3456 (global)
+[IPV6] SLAAC address valid fec0:0:0:0:5054:ff:fe12:3456/64
+[IPV6] MLDv2 report groups=2
+[UNMAPPED-LNX] 38
+
+[SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1680010097
+[WAIT] ret=6
+[WAIT] pid=-1 opt=1
+[XASH-SESSION] x ready
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x640EAB0C ursp=0x6FFFF500 w0x0=0x0 w0x1=0x68013D08 w0x2=0x68013828 w0x3=0x680107A0 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2E0E000 cr3=0x2E0E000
+[ASPACE] fork: user aspace copied pml4=0x509C000 pd1[128] parent=0x39FD027 child=0x509F027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=9, prio=2)
+[USER64] fork child user slot pid=0x9 slot=0x1 proc64=0x6
+[SYSCALL] fork() created child pid: 9
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x6 pid=0x9
+[EXECVE] enter path=/bin/busybox pidx=6 ppid=9 slot=1
+[SYSCALL] execve() -> hepu_exec: /bin/busybox envc=3
+[USER64] exec: /bin/busybox
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/busybox rc=-2
+[EXECVE] hepu_exec rc=-2
+[SYSCALL] execve() ERROR: hepu_exec failed
+
+[SYSCALL64] fork-child exit pidx=6 code=126 curidx=6 retrip=1678682993
+[WAIT] ret=9
+[WAIT] pid=-1 opt=1
+[XASH-SESSION] launching xash3d args=-noenginejoy -game cstrike -console -windowed -width 640 -height 480 -nosound -dev 2
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x640EAB0C ursp=0x6FFFF940 w0x0=0x0 w0x1=0x68013D08 w0x2=0x500218C8 w0x3=0x680106A0 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2E0E000 cr3=0x2E0E000
+[ASPACE] fork: user aspace copied pml4=0x509C000 pd1[128] parent=0x39FD027 child=0x509F027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=10, prio=2)
+[USER64] fork child user slot pid=0xA slot=0x1 proc64=0x6
+[SYSCALL] fork() created child pid: 10
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x6 pid=0xA
+[EXECVE] enter path=/root/xash/xash3d pidx=6 ppid=10 slot=1
+[SYSCALL] execve() -> hepu_exec: /root/xash/xash3d envc=12
+[USER64] exec: /root/xash/xash3d
+[ELF32] exec: /root/xash/xash3d
+[ELF32] type=0x3 entry=0x11B0 link=0x0
+[ELF32] loaded, base=0x50000000 size=0x9000 entry=0x500011B0
+[ELF32] interpreter=/lib/ld-linux.so.2
+[ELF32] loaded, base=0x60000000 size=0x35000 entry=0x6001B5C0
+[ELF32] ready: code=0x50000000 entry=0x6001B5C0 size=0x9000
+[USER64] Mapped code: 9 pages @ 0x0000000050000000
+[STACK32] rsp=0x6FFFFCE0 argc=0x10 phdr=0x50000034 base=0x60000000
+[USER64] Created ELF user process /root/xash/xash3d (PID=102, entry=0x000000006001B5C0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /root/xash/xash3d (CR3=0x0000000013719000)
+[MMAP2] 1 addr=0 len=2000 prot=3 flags=22 fd=-1 off=0 -> 64000000 
+[MMAP2] 2 addr=0 len=21f5f0 prot=1 flags=802 fd=3 off=0 -> 64002000 /usr/lib/i386-linux-gnu/libstdc++.so.6
+[MMAP2] 3 addr=6407a000 len=117000 prot=5 flags=812 fd=3 off=78000 -> 6407a000 /usr/lib/i386-linux-gnu/libstdc++.so.6
+[MMAP2] 4 addr=64191000 len=87000 prot=1 flags=812 fd=3 off=18f000 -> 64191000 /usr/lib/i386-linux-gnu/libstdc++.so.6
+[MMAP2] 5 addr=64218000 len=8000 prot=3 flags=812 fd=3 off=215000 -> 64218000 /usr/lib/i386-linux-gnu/libstdc++.so.6
+[MMAP2] 6 addr=64220000 len=15f0 prot=3 flags=32 fd=-1 off=0 -> 64220000 
+[MMAP2] 7 addr=0 len=10405c prot=1 flags=802 fd=3 off=0 -> 64222000 /lib/i386-linux-gnu/libm.so.6
+[MMAP2] 8 addr=6422f000 len=c0000 prot=5 flags=812 fd=3 off=d000 -> 6422f000 /lib/i386-linux-gnu/libm.so.6
+[MMAP2] 9 addr=642ef000 len=36000 prot=1 flags=812 fd=3 off=cd000 -> 642ef000 /lib/i386-linux-gnu/libm.so.6
+[MMAP2] 10 addr=64325000 len=2000 prot=3 flags=812 fd=3 off=103000 -> 64325000 /lib/i386-linux-gnu/libm.so.6
+[MMAP2] 11 addr=0 len=26158 prot=1 flags=802 fd=3 off=0 -> 64327000 /lib/i386-linux-gnu/libgcc_s.so.1
+[MMAP2] 12 addr=6432a000 len=1d000 prot=5 flags=812 fd=3 off=3000 -> 6432a000 /lib/i386-linux-gnu/libgcc_s.so.1
+[MMAP2] 13 addr=64347000 len=5000 prot=1 flags=812 fd=3 off=20000 -> 64347000 /lib/i386-linux-gnu/libgcc_s.so.1
+[MMAP2] 14 addr=6434c000 len=2000 prot=3 flags=812 fd=3 off=24000 -> 6434c000 /lib/i386-linux-gnu/libgcc_s.so.1
+[MMAP2] 15 addr=0 len=22791c prot=1 flags=802 fd=3 off=0 -> 6434e000 /lib/i386-linux-gnu/libc.so.6
+[MMAP2] 16 addr=64370000 len=179000 prot=5 flags=812 fd=3 off=22000 -> 64370000 /lib/i386-linux-gnu/libc.so.6
+[MMAP2] 17 addr=644e9000 len=80000 prot=1 flags=812 fd=3 off=19b000 -> 644e9000 /lib/i386-linux-gnu/libc.so.6
+[MMAP2] 18 addr=64569000 len=3000 prot=3 flags=812 fd=3 off=21b000 -> 64569000 /lib/i386-linux-gnu/libc.so.6
+[MMAP2] 19 addr=6456c000 len=991c prot=3 flags=32 fd=-1 off=0 -> 6456c000 
+[MMAP2] 20 addr=0 len=2000 prot=3 flags=22 fd=-1 off=0 -> 64576000 
+[INT80] set_thread_area entry=0xFFFFFFFF base=0x64576700 limit=0xFFFFF flags=0x51 gs_before=0x384A40
+[INT80] set_thread_area done gs_after=0x64576700 desc=0x64CFF2576700FFFF
+[MMAP2] 21 addr=0 len=1025140 prot=1 flags=802 fd=3 off=0 -> 64578000 /root/xash/libxash.so
+[MMAP2] 22 addr=64585000 len=28c000 prot=5 flags=812 fd=3 off=d000 -> 64585000 /root/xash/libxash.so
+[MMAP2] 23 addr=64811000 len=c4000 prot=1 flags=812 fd=3 off=299000 -> 64811000 /root/xash/libxash.so
+[MMAP2] 24 addr=648d6000 len=a000 prot=3 flags=812 fd=3 off=35d000 -> 648d6000 /root/xash/libxash.so
+[MMAP2] 25 addr=648e0000 len=cbd140 prot=3 flags=32 fd=-1 off=0 -> 648e0000 
+[MMAP2] 26 addr=0 len=1d12bc prot=1 flags=802 fd=3 off=0 -> 6559e000 /root/xash/libSDL2-2.0.so.0
+[MMAP2] 27 addr=655af000 len=129000 prot=5 flags=812 fd=3 off=11000 -> 655af000 /root/xash/libSDL2-2.0.so.0
+[MMAP2] 28 addr=656d8000 len=8b000 prot=1 flags=812 fd=3 off=13a000 -> 656d8000 /root/xash/libSDL2-2.0.so.0
+[MMAP2] 29 addr=65763000 len=9000 prot=3 flags=812 fd=3 off=1c4000 -> 65763000 /root/xash/libSDL2-2.0.so.0
+[MMAP2] 30 addr=6576c000 len=32bc prot=3 flags=32 fd=-1 off=0 -> 6576c000 
+[MMAP2] 31 addr=0 len=101000 prot=3 flags=22 fd=-1 off=0 -> 65770000 
+[MMAP2] 32 addr=0 len=51000 prot=3 flags=22 fd=-1 off=0 -> 65871000 
+[12:49:04] Console initialized.
+[0m[MMAP2] 33 addr=0 len=1000 prot=3 flags=22 fd=-1 off=0 -> 658c2000 
+[SIGACT] sig=6 handler=6462fdc0 flags=c000004 restorer=643871d0 mask=0
+[MMAP2] 34 addr=0 len=201000 prot=0 flags=20022 fd=-1 off=0 -> 658c3000 
+[INT80] unhandled i386 syscall 0x1B3 eip=0x644718A0
+[120DBG] flags=3d0f00 stack=65ac3424 a3=65ac3ba8 a4=6fffd33c a5=65ac3ba8 eip=6446f644
+[120CL] tid=1003 rip=6446f644 rsp=65ac3424 w=3d0f00,0,643d6190,65ac3b40 pd234=0 pd238=0 t10=6001b5a0 t14=521a1500
+[CLONE] thread registered, pt_ref=0x1
+[MMAP2] 35 addr=0 len=151b14 prot=1 flags=802 fd=4 off=0 -> 65ac4000 /usr/lib/i386-linux-gnu/libX11.so.6
+[MMAP2] 36 addr=65ad6000 len=8f000 prot=5 flags=812 fd=4 off=12000 -> 65ad6000 /usr/lib/i386-linux-gnu/libX11.so.6
+[MMAP2] 37 addr=65b65000 len=ad000 prot=1 flags=812 fd=4 off=a1000 -> 65b65000 /usr/lib/i386-linux-gnu/libX11.so.6
+[MMAP2] 38 addr=65c12000 len=4000 prot=3 flags=812 fd=4 off=14e000 -> 65c12000 /usr/lib/i386-linux-gnu/libX11.so.6
+[MMAP2] 39 addr=0 len=2d21c prot=1 flags=802 fd=4 off=0 -> 65c16000 /usr/lib/i386-linux-gnu/libxcb.so.1
+[MMAP2] 40 addr=65c20000 len=16000 prot=5 flags=812 fd=4 off=a000 -> 65c20000 /usr/lib/i386-linux-gnu/libxcb.so.1
+[MMAP2] 41 addr=65c36000 len=c000 prot=1 flags=812 fd=4 off=20000 -> 65c36000 /usr/lib/i386-linux-gnu/libxcb.so.1
+[MMAP2] 42 addr=65c42000 len=2000 prot=3 flags=812 fd=4 off=2b000 -> 65c42000 /usr/lib/i386-linux-gnu/libxcb.so.1
+[MMAP2] 43 addr=0 len=4090 prot=1 flags=802 fd=4 off=0 -> 65c44000 /usr/lib/i386-linux-gnu/libXau.so.6
+[MMAP2] 44 addr=65c45000 len=1000 prot=5 flags=812 fd=4 off=1000 -> 65c45000 /usr/lib/i386-linux-gnu/libXau.so.6
+[MMAP2] 45 addr=65c46000 len=1000 prot=1 flags=812 fd=4 off=2000 -> 65c46000 /usr/lib/i386-linux-gnu/libXau.so.6
+[MMAP2] 46 addr=65c47000 len=2000 prot=3 flags=812 fd=4 off=2000 -> 65c47000 /usr/lib/i386-linux-gnu/libXau.so.6
+[MMAP2] 47 addr=0 len=6078 prot=5 flags=802 fd=4 off=0 -> 65c49000 /usr/lib/i386-linux-gnu/libXdmcp.so.6
+[MMAP2] 48 addr=65c4e000 len=2000 prot=3 flags=812 fd=4 off=4000 -> 65c4e000 /usr/lib/i386-linux-gnu/libXdmcp.so.6
+[MMAP2] 49 addr=0 len=16d44 prot=1 flags=802 fd=4 off=0 -> 65c50000 /usr/lib/i386-linux-gnu/libbsd.so.0
+[MMAP2] 50 addr=65c53000 len=d000 prot=5 flags=812 fd=4 off=3000 -> 65c53000 /usr/lib/i386-linux-gnu/libbsd.so.0
+[MMAP2] 51 addr=65c60000 len=5000 prot=1 flags=812 fd=4 off=10000 -> 65c60000 /usr/lib/i386-linux-gnu/libbsd.so.0
+[MMAP2] 52 addr=65c65000 len=2000 prot=3 flags=812 fd=4 off=14000 -> 65c65000 /usr/lib/i386-linux-gnu/libbsd.so.0
+[MMAP2] 53 addr=0 len=e0e4 prot=1 flags=802 fd=4 off=0 -> 65c67000 /usr/lib/i386-linux-gnu/libmd.so.0
+[MMAP2] 54 addr=65c69000 len=8000 prot=5 flags=812 fd=4 off=2000 -> 65c69000 /usr/lib/i386-linux-gnu/libmd.so.0
+[MMAP2] 55 addr=65c71000 len=3000 prot=1 flags=812 fd=4 off=a000 -> 65c71000 /usr/lib/i386-linux-gnu/libmd.so.0
+[MMAP2] 56 addr=65c74000 len=2000 prot=3 flags=812 fd=4 off=c000 -> 65c74000 /usr/lib/i386-linux-gnu/libmd.so.0
+[MMAP2] 57 addr=0 len=1554c prot=1 flags=802 fd=4 off=0 -> 65c76000 /usr/lib/i386-linux-gnu/libXext.so.6
+[MMAP2] 58 addr=65c79000 len=b000 prot=5 flags=812 fd=4 off=3000 -> 65c79000 /usr/lib/i386-linux-gnu/libXext.so.6
+[MMAP2] 59 addr=65c84000 len=6000 prot=1 flags=812 fd=4 off=e000 -> 65c84000 /usr/lib/i386-linux-gnu/libXext.so.6
+[MMAP2] 60 addr=65c8a000 len=2000 prot=3 flags=812 fd=4 off=13000 -> 65c8a000 /usr/lib/i386-linux-gnu/libXext.so.6
+[MMAP2] 61 addr=0 len=c0e8 prot=1 flags=802 fd=4 off=0 -> 65c8c000 /usr/lib/i386-linux-gnu/libXcursor.so.1
+[MMAP2] 62 addr=65c8e000 len=6000 prot=5 flags=812 fd=4 off=2000 -> 65c8e000 /usr/lib/i386-linux-gnu/libXcursor.so.1
+[MMAP2] 63 addr=65c94000 len=3000 prot=1 flags=812 fd=4 off=8000 -> 65c94000 /usr/lib/i386-linux-gnu/libXcursor.so.1
+[MMAP2] 64 addr=65c97000 len=2000 prot=3 flags=812 fd=4 off=a000 -> 65c97000 /usr/lib/i386-linux-gnu/libXcursor.so.1
+[MMAP2] 65 addr=0 len=d190 prot=1 flags=802 fd=4 off=0 -> 65c99000 /usr/lib/i386-linux-gnu/libXrender.so.1
+[MMAP2] 66 addr=65c9b000 len=7000 prot=5 flags=812 fd=4 off=2000 -> 65c9b000 /usr/lib/i386-linux-gnu/libXrender.so.1
+[MMAP2] 67 addr=65ca2000 len=3000 prot=1 flags=812 fd=4 off=9000 -> 65ca2000 /usr/lib/i386-linux-gnu/libXrender.so.1
+[MMAP2] 68 addr=65ca5000 len=2000 prot=3 flags=812 fd=4 off=b000 -> 65ca5000 /usr/lib/i386-linux-gnu/libXrender.so.1
+[MMAP2] 69 addr=0 len=7074 prot=1 flags=802 fd=4 off=0 -> 65ca7000 /usr/lib/i386-linux-gnu/libXfixes.so.3
+[MMAP2] 70 addr=65ca8000 len=3000 prot=5 flags=812 fd=4 off=1000 -> 65ca8000 /usr/lib/i386-linux-gnu/libXfixes.so.3
+[MMAP2] 71 addr=65cab000 len=2000 prot=1 flags=812 fd=4 off=4000 -> 65cab000 /usr/lib/i386-linux-gnu/libXfixes.so.3
+[MMAP2] 72 addr=65cad000 len=2000 prot=3 flags=812 fd=4 off=5000 -> 65cad000 /usr/lib/i386-linux-gnu/libXfixes.so.3
+[MMAP2] 73 addr=0 len=150f4 prot=1 flags=802 fd=4 off=0 -> 65caf000 /usr/lib/i386-linux-gnu/libXi.so.6
+[MMAP2] 74 addr=65cb1000 len=d000 prot=5 flags=812 fd=4 off=2000 -> 65cb1000 /usr/lib/i386-linux-gnu/libXi.so.6
+[MMAP2] 75 addr=65cbe000 len=5000 prot=1 flags=812 fd=4 off=f000 -> 65cbe000 /usr/lib/i386-linux-gnu/libXi.so.6
+[MMAP2] 76 addr=65cc3000 len=2000 prot=3 flags=812 fd=4 off=13000 -> 65cc3000 /usr/lib/i386-linux-gnu/libXi.so.6
+[MMAP2] 77 addr=0 len=e0dc prot=1 flags=802 fd=4 off=0 -> 65cc5000 /usr/lib/i386-linux-gnu/libXrandr.so.2
+[MMAP2] 78 addr=65cc7000 len=7000 prot=5 flags=812 fd=4 off=2000 -> 65cc7000 /usr/lib/i386-linux-gnu/libXrandr.so.2
+[MMAP2] 79 addr=65cce000 len=4000 prot=1 flags=812 fd=4 off=9000 -> 65cce000 /usr/lib/i386-linux-gnu/libXrandr.so.2
+[MMAP2] 80 addr=65cd2000 len=2000 prot=3 flags=812 fd=4 off=c000 -> 65cd2000 /usr/lib/i386-linux-gnu/libXrandr.so.2
+[12:49:06] [1;34mSDL[0m: [Error] Failed loading libXss.so.1: libXss.so.1: cannot open shared object file: No such file or directory
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XMissingExtension: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XMissingExtension
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XFixesCreatePointerBarrier: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XFixesCreatePointerBarrier
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XFixesCreatePointerBarrier: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XFixesCreatePointerBarrier
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XFixesDestroyPointerBarrier: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XFixesDestroyPointerBarrier
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XFixesDestroyPointerBarrier: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XFixesDestroyPointerBarrier
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XIBarrierReleasePointer: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIBarrierReleasePointer
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XIBarrierReleasePointer: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIBarrierReleasePointer
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XIBarrierReleasePointer: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIBarrierReleasePointer
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XFixesQueryVersion: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XFixesQueryVersion
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XFixesQueryVersion: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XFixesQueryVersion
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XFixesSelectSelectionInput: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XFixesSelectSelectionInput
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XFixesSelectSelectionInput: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XFixesSelectSelectionInput
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XShmAttach: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XShmAttach
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XShmDetach: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XShmDetach
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XShmPutImage: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XShmPutImage
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XShmCreateImage: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XShmCreateImage
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XShmCreatePixmap: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XShmCreatePixmap
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XShmQueryExtension: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XShmQueryExtension
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XcursorImageCreate: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XcursorImageCreate
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XcursorImageCreate: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XcursorImageCreate
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XcursorImageDestroy: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XcursorImageDestroy
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XcursorImageDestroy: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XcursorImageDestroy
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XcursorImageLoadCursor: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XcursorImageLoadCursor
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XcursorImageLoadCursor: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XcursorImageLoadCursor
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XcursorLibraryLoadCursor: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XcursorLibraryLoadCursor
+[0m[12:49:06] [1;34mSDL[0m: [Error] Failed loading XcursorLibraryLoadCursor: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XcursorLibraryLoadCursor
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XdbeQueryExtension: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeQueryExtension
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XdbeAllocateBackBufferName: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeAllocateBackBufferName
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XdbeDeallocateBackBufferName: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeDeallocateBackBufferName
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XdbeSwapBuffers: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeSwapBuffers
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XdbeBeginIdiom: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeBeginIdiom
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XdbeEndIdiom: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeEndIdiom
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XdbeGetVisualInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeGetVisualInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XdbeFreeVisualInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeFreeVisualInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XdbeGetBackBufferAttributes: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeGetBackBufferAttributes
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIQueryDevice: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIQueryDevice
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIQueryDevice: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIQueryDevice
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIQueryDevice: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIQueryDevice
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIFreeDeviceInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIFreeDeviceInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIFreeDeviceInfo: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIFreeDeviceInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIFreeDeviceInfo: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIFreeDeviceInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XISelectEvents: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XISelectEvents
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XISelectEvents: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XISelectEvents
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XISelectEvents: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XISelectEvents
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIGrabTouchBegin: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIGrabTouchBegin
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIGrabTouchBegin: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIGrabTouchBegin
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIGrabTouchBegin: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIGrabTouchBegin
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIUngrabTouchBegin: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIUngrabTouchBegin
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIUngrabTouchBegin: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIUngrabTouchBegin
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIUngrabTouchBegin: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIUngrabTouchBegin
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIQueryVersion: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIQueryVersion
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIQueryVersion: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIQueryVersion
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIQueryVersion: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIQueryVersion
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIGetSelectedEvents: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIGetSelectedEvents
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIGetSelectedEvents: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIGetSelectedEvents
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIGetSelectedEvents: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIGetSelectedEvents
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIGetClientPointer: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIGetClientPointer
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIGetClientPointer: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIGetClientPointer
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIGetClientPointer: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIGetClientPointer
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIWarpPointer: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIWarpPointer
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIWarpPointer: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIWarpPointer
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XIWarpPointer: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIWarpPointer
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryVersion: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRQueryVersion
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryVersion: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRQueryVersion
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryVersion: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRQueryVersion
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryVersion: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRQueryVersion
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryVersion: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRQueryVersion
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryExtension: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRQueryExtension
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryExtension: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRQueryExtension
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryExtension: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRQueryExtension
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryExtension: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRQueryExtension
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryExtension: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRQueryExtension
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetScreenInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenInfo: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetScreenInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenInfo: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetScreenInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenInfo: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetScreenInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenInfo: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetScreenInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentConfiguration: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRConfigCurrentConfiguration
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentConfiguration: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRConfigCurrentConfiguration
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentConfiguration: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRConfigCurrentConfiguration
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentConfiguration: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRConfigCurrentConfiguration
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentConfiguration: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRConfigCurrentConfiguration
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentRate: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRConfigCurrentRate
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentRate: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRConfigCurrentRate
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentRate: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRConfigCurrentRate
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentRate: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRConfigCurrentRate
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentRate: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRConfigCurrentRate
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigRates: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRConfigRates
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigRates: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRConfigRates
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigRates: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRConfigRates
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigRates: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRConfigRates
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigRates: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRConfigRates
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigSizes: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRConfigSizes
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigSizes: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRConfigSizes
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigSizes: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRConfigSizes
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigSizes: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRConfigSizes
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRConfigSizes: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRConfigSizes
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenConfigAndRate: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRSetScreenConfigAndRate
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenConfigAndRate: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRSetScreenConfigAndRate
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenConfigAndRate: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRSetScreenConfigAndRate
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenConfigAndRate: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRSetScreenConfigAndRate
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenConfigAndRate: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRSetScreenConfigAndRate
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenConfigInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRFreeScreenConfigInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenConfigInfo: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRFreeScreenConfigInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenConfigInfo: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRFreeScreenConfigInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenConfigInfo: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRFreeScreenConfigInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenConfigInfo: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRFreeScreenConfigInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenSize: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRSetScreenSize
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenSize: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRSetScreenSize
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenSize: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRSetScreenSize
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenSize: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRSetScreenSize
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenSize: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRSetScreenSize
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenSizeRange: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetScreenSizeRange
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenSizeRange: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetScreenSizeRange
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenSizeRange: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetScreenSizeRange
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenSizeRange: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetScreenSizeRange
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenSizeRange: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetScreenSizeRange
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResources: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetScreenResources
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResources: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetScreenResources
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResources: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetScreenResources
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResources: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetScreenResources
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResources: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetScreenResources
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResourcesCurrent: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetScreenResourcesCurrent
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResourcesCurrent: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetScreenResourcesCurrent
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResourcesCurrent: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetScreenResourcesCurrent
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResourcesCurrent: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetScreenResourcesCurrent
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResourcesCurrent: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetScreenResourcesCurrent
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenResources: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRFreeScreenResources
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenResources: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRFreeScreenResources
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenResources: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRFreeScreenResources
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenResources: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRFreeScreenResources
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenResources: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRFreeScreenResources
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetOutputInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputInfo: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetOutputInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputInfo: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetOutputInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputInfo: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetOutputInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputInfo: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetOutputInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeOutputInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRFreeOutputInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeOutputInfo: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRFreeOutputInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeOutputInfo: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRFreeOutputInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeOutputInfo: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRFreeOutputInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeOutputInfo: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRFreeOutputInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetCrtcInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetCrtcInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetCrtcInfo: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetCrtcInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetCrtcInfo: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetCrtcInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetCrtcInfo: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetCrtcInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetCrtcInfo: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetCrtcInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeCrtcInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRFreeCrtcInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeCrtcInfo: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRFreeCrtcInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeCrtcInfo: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRFreeCrtcInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeCrtcInfo: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRFreeCrtcInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRFreeCrtcInfo: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRFreeCrtcInfo
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetCrtcConfig: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRSetCrtcConfig
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetCrtcConfig: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRSetCrtcConfig
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetCrtcConfig: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRSetCrtcConfig
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetCrtcConfig: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRSetCrtcConfig
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRSetCrtcConfig: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRSetCrtcConfig
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRListOutputProperties: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRListOutputProperties
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRListOutputProperties: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRListOutputProperties
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRListOutputProperties: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRListOutputProperties
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRListOutputProperties: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRListOutputProperties
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRListOutputProperties: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRListOutputProperties
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryOutputProperty: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRQueryOutputProperty
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryOutputProperty: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRQueryOutputProperty
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryOutputProperty: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRQueryOutputProperty
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryOutputProperty: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRQueryOutputProperty
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRQueryOutputProperty: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRQueryOutputProperty
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputProperty: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetOutputProperty
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputProperty: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetOutputProperty
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputProperty: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetOutputProperty
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputProperty: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetOutputProperty
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputProperty: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetOutputProperty
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputPrimary: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetOutputPrimary
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputPrimary: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetOutputPrimary
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputPrimary: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetOutputPrimary
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputPrimary: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetOutputPrimary
+[0m[12:49:07] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputPrimary: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetOutputPrimary
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XRRSelectInput: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRSelectInput
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XRRSelectInput: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRSelectInput
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XRRSelectInput: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRSelectInput
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XRRSelectInput: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRSelectInput
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XRRSelectInput: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRSelectInput
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryExtension: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XScreenSaverQueryExtension
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryExtension: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XScreenSaverQueryExtension
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryExtension: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XScreenSaverQueryExtension
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryExtension: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XScreenSaverQueryExtension
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryExtension: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XScreenSaverQueryExtension
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryExtension: /usr/lib/i386-linux-gnu/libXrandr.so.2: undefined symbol: _XScreenSaverQueryExtension
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryVersion: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XScreenSaverQueryVersion
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryVersion: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XScreenSaverQueryVersion
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryVersion: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XScreenSaverQueryVersion
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryVersion: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XScreenSaverQueryVersion
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryVersion: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XScreenSaverQueryVersion
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryVersion: /usr/lib/i386-linux-gnu/libXrandr.so.2: undefined symbol: _XScreenSaverQueryVersion
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverSuspend: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XScreenSaverSuspend
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverSuspend: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XScreenSaverSuspend
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverSuspend: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XScreenSaverSuspend
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverSuspend: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XScreenSaverSuspend
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverSuspend: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XScreenSaverSuspend
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XScreenSaverSuspend: /usr/lib/i386-linux-gnu/libXrandr.so.2: undefined symbol: _XScreenSaverSuspend
+[0m[12:49:08] [1;34mSDL[0m: [Error] Failed loading XShapeCombineMask: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XShapeCombineMask
+[0m(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+[UNAME buf=0x1879032326]
+[UNAME buf=0x1879032326]
+[UNAME buf=0x1879032326]
+[UNAME buf=0x1879032326]
+[UNAME buf=0x1879032326]
+[UNAME buf=0x1879032326]
+[UNAME buf=0x1879032326]
+[MMAP2] 81 addr=0 len=250e4 prot=1 flags=802 fd=4 off=0 -> 65cd4000 /root/xash/filesystem_stdio.so
+[MMAP2] 82 addr=65cd6000 len=17000 prot=5 flags=812 fd=4 off=2000 -> 65cd6000 /root/xash/filesystem_stdio.so
+[MMAP2] 83 addr=65ced000 len=8000 prot=1 flags=812 fd=4 off=19000 -> 65ced000 /root/xash/filesystem_stdio.so
+[MMAP2] 84 addr=65cf6000 len=2000 prot=3 flags=812 fd=4 off=21000 -> 65cf6000 /root/xash/filesystem_stdio.so
+[MMAP2] 85 addr=65cf8000 len=10e4 prot=3 flags=32 fd=-1 off=0 -> 65cf8000 
+[12:49:09] filesystem_stdio: custom pool allocation functions found
+[0m[12:49:09] filesystem_stdio: custom memory allocation functions found
+[0m[12:49:09] filesystem_stdio: custom platform-specific functions found
+[0m[12:49:09] FS_LoadProgs: filesystem_stdio successfully loaded
+[0m[12:49:09] /root/hlds2 is working directory now
+[0m[12:49:09] Adding directory: ./
+[0m[12:49:09] FS_InitStdio: done
+[0m[12:49:10] Program args: [1;33m[0m/root/xash/xash3d [0m-noenginejoy [0m-game [0mcstrike [0m-console [0m-windowed [0m-width [0m640 [0m-height [0m480 [0m-nosound [0m-dev [0m2 [0m-log [0m/tmp/xash_engine.log [0m2 [0m[0m
+[0m[12:49:10] Developer level: [1;33m2[0m
+[0m[12:49:10] execing [1;32mcstrike/vfs.cfg[0m
+[0m[12:49:10] couldn't exec cstrike/vfs.cfg
+[0m[12:49:10] FS_LoadGameInfo( cstrike, 0x0, english )
+[0m[12:49:10] FS_Rescan( Counter-Strike, 0x0, english )
+[0m[MMAP2] 86 addr=0 len=28000 prot=3 flags=22 fd=-1 off=0 -> 65cfa000 
+[12:49:10] Adding ZIP: /root/xash/valve/extras.pk3 (152 files)
+[0m[12:49:10] FS_AddGameHierarchy( valve )
+[0m[12:49:10] Adding WAD: valve/cached.wad (2 files)
+[0m[12:49:10] Adding WAD: valve/decals.wad (222 files)
+[0m[12:49:10] Adding WAD: valve/fonts.wad (3 files)
+[0m[12:49:10] Adding WAD: valve/gfx.wad (7 files)
+[0m[12:49:10] Adding WAD: valve/halflife.wad (3116 files)
+[0m[12:49:10] Adding WAD: valve/liquids.wad (32 files)
+[0m[12:49:10] Adding WAD: valve/spraypaint.wad (14 files)
+[0m[12:49:10] Adding WAD: valve/xeno.wad (264 files)
+[0m[12:49:11] Adding directory: valve/
+[0m[12:49:11] FS_AddGameHierarchy( cstrike )
+[0m[12:49:11] Adding directory: cstrike_downloads/
+[0m[MMAP2] 87 addr=0 len=c1000 prot=3 flags=22 fd=-1 off=0 -> 65d22000 
+[12:49:14] Adding ZIP: cstrike/extras.pk3 (747 files)
+[0m[12:49:15] Adding WAD: cstrike/ajawad.wad (1 files)
+[0m[12:49:15] Adding WAD: cstrike/cached.wad (2 files)
+[0m[12:49:15] Adding WAD: cstrike/chateau.wad (136 files)
+[0m[12:49:15] Adding WAD: cstrike/cs_747.wad (143 files)
+[0m[12:49:15] Adding WAD: cstrike/cs_assault.wad (22 files)
+[0m[12:49:15] Adding WAD: cstrike/cs_bdog.wad (132 files)
+[0m[12:49:15] Adding WAD: cstrike/cs_cbble.wad (61 files)
+[0m[12:49:15] Adding WAD: cstrike/cs_dust.wad (28 files)
+[0m[12:49:15] Adding WAD: cstrike/cs_havana.wad (122 files)
+[0m[12:49:15] Adding WAD: cstrike/cs_office.wad (102 files)
+[0m[12:49:15] Adding WAD: cstrike/cstraining.wad (24 files)
+[0m[12:49:15] Adding WAD: cstrike/cstrike.wad (123 files)
+[0m[12:49:15] Adding WAD: cstrike/de_airstrip.wad (69 files)
+[0m[12:49:15] Adding WAD: cstrike/de_aztec.wad (24 files)
+[0m[12:49:15] Adding WAD: cstrike/de_piranesi.wad (160 files)
+[0m[12:49:15] Adding WAD: cstrike/de_storm.wad (74 files)
+[0m[12:49:15] Adding WAD: cstrike/de_vertigo.wad (19 files)
+[0m[12:49:15] Adding WAD: cstrike/decals.wad (225 files)
+[0m[12:49:15] Adding WAD: cstrike/itsitaly.wad (99 files)
+[0m[12:49:15] Adding WAD: cstrike/n0th1ng.wad (8 files)
+[0m[12:49:15] Adding WAD: cstrike/prodigy.wad (2 files)
+[0m[12:49:15] Adding WAD: cstrike/torntextures.wad (162 files)
+[0m[12:49:15] Adding WAD: cstrike/tswad.wad (29 files)
+[0m[12:49:15] Adding directory: cstrike/
+[0m[12:49:15] Adding directory: cstrike/custom/
+[0m[12:49:15] Host_InitDecals: 225 decals
+[0m[12:49:15] Touch_Init()
+[0m[12:49:15] Base networking initialized.
+[0m[12:49:16] Cannot load xashcomm.lst
+[0m[MMAP2] 88 addr=0 len=30b0f0 prot=1 flags=802 fd=38 off=0 -> 65de3000 /root/hlds2/cstrike/dlls/cs.so
+[MMAP2] 89 addr=65eb5000 len=128000 prot=5 flags=812 fd=38 off=d2000 -> 65eb5000 /root/hlds2/cstrike/dlls/cs.so
+[MMAP2] 90 addr=65fdd000 len=94000 prot=1 flags=812 fd=38 off=1fa000 -> 65fdd000 /root/hlds2/cstrike/dlls/cs.so
+[MMAP2] 91 addr=66071000 len=26000 prot=3 flags=812 fd=38 off=28d000 -> 66071000 /root/hlds2/cstrike/dlls/cs.so
+[MMAP2] 92 addr=66097000 len=570f0 prot=3 flags=32 fd=-1 off=0 -> 66097000 
+[MMAP2] 93 addr=0 len=250e4 prot=1 flags=802 fd=38 off=0 -> 660ef000 /root/hlds2/filesystem_stdio.so
+[MMAP2] 94 addr=660f1000 len=17000 prot=5 flags=812 fd=38 off=2000 -> 660f1000 /root/hlds2/filesystem_stdio.so
+[MMAP2] 95 addr=66108000 len=8000 prot=1 flags=812 fd=38 off=19000 -> 66108000 /root/hlds2/filesystem_stdio.so
+[MMAP2] 96 addr=66111000 len=2000 prot=3 flags=812 fd=38 off=21000 -> 66111000 /root/hlds2/filesystem_stdio.so
+[MMAP2] 97 addr=66113000 len=10e4 prot=3 flags=32 fd=-1 off=0 -> 66113000 
+[12:49:18] SV_LoadProgs: [1;32minitailized legacy EntityAPI [0mver. 140
+[0m[12:49:18] Mod_InitStudioAPI: [1;32minitailized Server Blending interface [0mver. 1
+[0m[12:49:18] [1;33mEXT:[0m MOVETYPE_STEP Position History Based Lerping is enabled
+[0m[MMAP2] 98 addr=0 len=162000 prot=3 flags=22 fd=-1 off=0 -> 66115000 
+[MMAP2] 99 addr=0 len=102000 prot=3 flags=22 fd=-1 off=0 -> 66277000 
+[MMAP2] 100 addr=0 len=96000 prot=3 flags=22 fd=-1 off=0 -> 66379000 
+[12:49:18] Dll loaded for game [1;32m"Counter-Strike"
+[0m[12:49:18] ReGameDLL version: 5.30.0.1-dev
+[0m[12:49:19] execing [1;32mgame_init.cfg[0m
+[0m[12:49:19] couldn't exec game_init.cfg
+[0m[12:49:19] [1;33mWarning: [0mSV_CvarGetPointer: server tried to get non-existent cvar "voice_serverdebug"
+[0m[12:49:19] SV: hull0, player_mins: -16 -16 -36, player_maxs: 16 16 36
+[0m[12:49:19] SV: hull1, player_mins: -16 -16 -18, player_maxs: 16 16 32
+[0m[12:49:19] SV: hull2, player_mins: 0 0 0, player_maxs: 0 0 0
+[0m[12:49:19] execing [1;32mvideo.cfg[0m
+[0m[12:49:19] couldn't exec video.cfg
+[0m[12:49:19] Loading renderer: gl -> libref_gl.so
+[0m[MMAP2] 101 addr=0 len=19f24c4 prot=1 flags=802 fd=38 off=0 -> 70000000 /root/xash/libref_gl.so
+[MMAP2] 102 addr=70003000 len=42000 prot=5 flags=812 fd=38 off=3000 -> 70003000 /root/xash/libref_gl.so
+[MMAP2] 103 addr=70045000 len=14000 prot=1 flags=812 fd=38 off=45000 -> 70045000 /root/xash/libref_gl.so
+[MMAP2] 104 addr=70059000 len=2000 prot=3 flags=812 fd=38 off=58000 -> 70059000 /root/xash/libref_gl.so
+[MMAP2] 105 addr=7005b000 len=19974c4 prot=3 flags=32 fd=-1 off=0 -> 7005b000 
+[12:49:21] execing [1;32mopengl.cfg[0m
+[0m[12:49:21] couldn't exec opengl.cfg
+[0m[12:49:21] Trying safe opengl mode 0
+[0m[12:49:21] bpp 24
+[0m[MMAP2] 106 addr=0 len=6badc prot=1 flags=802 fd=38 off=0 -> 719f3000 /usr/lib/i386-linux-gnu/libGL.so.1
+[MMAP2] 107 addr=71a22000 len=20000 prot=5 flags=812 fd=38 off=2f000 -> 71a22000 /usr/lib/i386-linux-gnu/libGL.so.1
+[MMAP2] 108 addr=71a42000 len=15000 prot=1 flags=812 fd=38 off=4f000 -> 71a42000 /usr/lib/i386-linux-gnu/libGL.so.1
+[MMAP2] 109 addr=71a57000 len=8000 prot=3 flags=812 fd=38 off=64000 -> 71a57000 /usr/lib/i386-linux-gnu/libGL.so.1
+[MMAP2] 110 addr=0 len=7b1f4 prot=1 flags=802 fd=38 off=0 -> 71a5f000 /usr/lib/i386-linux-gnu/libGLdispatch.so.0
+[MMAP2] 111 addr=71a75000 len=3f000 prot=5 flags=812 fd=38 off=16000 -> 71a75000 /usr/lib/i386-linux-gnu/libGLdispatch.so.0
+[MMAP2] 112 addr=71ab4000 len=14000 prot=1 flags=812 fd=38 off=55000 -> 71ab4000 /usr/lib/i386-linux-gnu/libGLdispatch.so.0
+[MMAP2] 113 addr=71ac8000 len=f000 prot=3 flags=812 fd=38 off=69000 -> 71ac8000 /usr/lib/i386-linux-gnu/libGLdispatch.so.0
+[MMAP2] 114 addr=71ad7000 len=31f4 prot=3 flags=32 fd=-1 off=0 -> 71ad7000 
+[MMAP2] 115 addr=0 len=3b2c0 prot=1 flags=802 fd=38 off=0 -> 71adb000 /usr/lib/i386-linux-gnu/libGLX.so.0
+[MMAP2] 116 addr=71add000 len=2b000 prot=5 flags=812 fd=38 off=2000 -> 71add000 /usr/lib/i386-linux-gnu/libGLX.so.0
+[MMAP2] 117 addr=71b08000 len=5000 prot=1 flags=812 fd=38 off=2d000 -> 71b08000 /usr/lib/i386-linux-gnu/libGLX.so.0
+[MMAP2] 118 addr=71b0d000 len=2000 prot=3 flags=812 fd=38 off=31000 -> 71b0d000 /usr/lib/i386-linux-gnu/libGLX.so.0
+[MMAP2] 119 addr=71b0f000 len=72c0 prot=3 flags=32 fd=-1 off=0 -> 71b0f000 
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+[MMAP2] 120 addr=0 len=77a0c prot=1 flags=802 fd=38 off=0 -> 71b17000 /usr/lib/i386-linux-gnu/libGLX_mesa.so.0
+[MMAP2] 121 addr=71b2a000 len=39000 prot=5 flags=812 fd=38 off=13000 -> 71b2a000 /usr/lib/i386-linux-gnu/libGLX_mesa.so.0
+[MMAP2] 122 addr=71b63000 len=21000 prot=1 flags=812 fd=38 off=4c000 -> 71b63000 /usr/lib/i386-linux-gnu/libGLX_mesa.so.0
+[MMAP2] 123 addr=71b84000 len=b000 prot=7 flags=812 fd=38 off=6d000 -> 71b84000 /usr/lib/i386-linux-gnu/libGLX_mesa.so.0
+[MMAP2] 124 addr=0 len=27d3c prot=1 flags=802 fd=38 off=0 -> 71b8f000 /usr/lib/i386-linux-gnu/libglapi.so.0
+[MMAP2] 125 addr=71b94000 len=1000 prot=5 flags=812 fd=38 off=5000 -> 71b94000 /usr/lib/i386-linux-gnu/libglapi.so.0
+[MMAP2] 126 addr=71b95000 len=12000 prot=1 flags=812 fd=38 off=6000 -> 71b95000 /usr/lib/i386-linux-gnu/libglapi.so.0
+[MMAP2] 127 addr=71ba7000 len=10000 prot=7 flags=812 fd=38 off=18000 -> 71ba7000 /usr/lib/i386-linux-gnu/libglapi.so.0
+[MMAP2] 128 addr=0 len=186e8 prot=1 flags=802 fd=38 off=0 -> 71bb7000 /usr/lib/i386-linux-gnu/libdrm.so.2
+[MMAP2] 129 addr=71bbb000 len=c000 prot=5 flags=812 fd=38 off=4000 -> 71bbb000 /usr/lib/i386-linux-gnu/libdrm.so.2
+[MMAP2] 130 addr=71bc7000 len=7000 prot=1 flags=812 fd=38 off=10000 -> 71bc7000 /usr/lib/i386-linux-gnu/libdrm.so.2
+[MMAP2] 131 addr=71bce000 len=2000 prot=3 flags=812 fd=38 off=16000 -> 71bce000 /usr/lib/i386-linux-gnu/libdrm.so.2
+[MMAP2] 132 addr=0 len=1c02c prot=1 flags=802 fd=38 off=0 -> 71bd0000 /usr/lib/i386-linux-gnu/libxcb-glx.so.0
+[MMAP2] 133 addr=71bd9000 len=b000 prot=5 flags=812 fd=38 off=9000 -> 71bd9000 /usr/lib/i386-linux-gnu/libxcb-glx.so.0
+[MMAP2] 134 addr=71be4000 len=7000 prot=1 flags=812 fd=38 off=14000 -> 71be4000 /usr/lib/i386-linux-gnu/libxcb-glx.so.0
+[MMAP2] 135 addr=71beb000 len=2000 prot=3 flags=812 fd=38 off=1b000 -> 71beb000 /usr/lib/i386-linux-gnu/libxcb-glx.so.0
+[MMAP2] 136 addr=0 len=4008 prot=1 flags=802 fd=38 off=0 -> 71bed000 /usr/lib/i386-linux-gnu/libX11-xcb.so.1
+[MMAP2] 137 addr=71bee000 len=1000 prot=5 flags=812 fd=38 off=1000 -> 71bee000 /usr/lib/i386-linux-gnu/libX11-xcb.so.1
+[MMAP2] 138 addr=71bef000 len=1000 prot=1 flags=812 fd=38 off=2000 -> 71bef000 /usr/lib/i386-linux-gnu/libX11-xcb.so.1
+[MMAP2] 139 addr=71bf0000 len=2000 prot=3 flags=812 fd=38 off=2000 -> 71bf0000 /usr/lib/i386-linux-gnu/libX11-xcb.so.1
+[MMAP2] 140 addr=0 len=6024 prot=1 flags=802 fd=38 off=0 -> 71bf2000 /usr/lib/i386-linux-gnu/libxcb-dri2.so.0
+[MMAP2] 141 addr=71bf4000 len=2000 prot=5 flags=812 fd=38 off=2000 -> 71bf4000 /usr/lib/i386-linux-gnu/libxcb-dri2.so.0
+[MMAP2] 142 addr=71bf6000 len=1000 prot=1 flags=812 fd=38 off=4000 -> 71bf6000 /usr/lib/i386-linux-gnu/libxcb-dri2.so.0
+[MMAP2] 143 addr=71bf7000 len=2000 prot=3 flags=812 fd=38 off=4000 -> 71bf7000 /usr/lib/i386-linux-gnu/libxcb-dri2.so.0
+[MMAP2] 144 addr=0 len=60c0 prot=5 flags=802 fd=38 off=0 -> 71bf9000 /usr/lib/i386-linux-gnu/libXxf86vm.so.1
+[MMAP2] 145 addr=71bfe000 len=2000 prot=3 flags=812 fd=38 off=4000 -> 71bfe000 /usr/lib/i386-linux-gnu/libXxf86vm.so.1
+[MMAP2] 146 addr=0 len=4024 prot=1 flags=802 fd=38 off=0 -> 71c00000 /usr/lib/i386-linux-gnu/libxcb-shm.so.0
+[MMAP2] 147 addr=71c01000 len=1000 prot=5 flags=812 fd=38 off=1000 -> 71c01000 /usr/lib/i386-linux-gnu/libxcb-shm.so.0
+[MMAP2] 148 addr=71c02000 len=1000 prot=1 flags=812 fd=38 off=2000 -> 71c02000 /usr/lib/i386-linux-gnu/libxcb-shm.so.0
+[MMAP2] 149 addr=71c03000 len=2000 prot=3 flags=812 fd=38 off=2000 -> 71c03000 /usr/lib/i386-linux-gnu/libxcb-shm.so.0
+[MMAP2] 150 addr=0 len=2b048 prot=1 flags=802 fd=38 off=0 -> 71c05000 /lib/i386-linux-gnu/libexpat.so.1
+[MMAP2] 151 addr=71c07000 len=1c000 prot=5 flags=812 fd=38 off=2000 -> 71c07000 /lib/i386-linux-gnu/libexpat.so.1
+[MMAP2] 152 addr=71c23000 len=b000 prot=1 flags=812 fd=38 off=1e000 -> 71c23000 /lib/i386-linux-gnu/libexpat.so.1
+[MMAP2] 153 addr=71c2e000 len=3000 prot=3 flags=812 fd=38 off=28000 -> 71c2e000 /lib/i386-linux-gnu/libexpat.so.1
+[MMAP2] 154 addr=0 len=203c prot=5 flags=802 fd=38 off=0 -> 71c31000 /usr/lib/i386-linux-gnu/libxshmfence.so.1
+[MMAP2] 155 addr=71c32000 len=2000 prot=3 flags=812 fd=38 off=0 -> 71c32000 /usr/lib/i386-linux-gnu/libxshmfence.so.1
+[MMAP2] 156 addr=0 len=6030 prot=1 flags=802 fd=38 off=0 -> 71c34000 /usr/lib/i386-linux-gnu/libxcb-dri3.so.0
+[MMAP2] 157 addr=71c36000 len=2000 prot=5 flags=812 fd=38 off=2000 -> 71c36000 /usr/lib/i386-linux-gnu/libxcb-dri3.so.0
+[MMAP2] 158 addr=71c38000 len=1000 prot=1 flags=812 fd=38 off=4000 -> 71c38000 /usr/lib/i386-linux-gnu/libxcb-dri3.so.0
+[MMAP2] 159 addr=71c39000 len=2000 prot=3 flags=812 fd=38 off=4000 -> 71c39000 /usr/lib/i386-linux-gnu/libxcb-dri3.so.0
+[MMAP2] 160 addr=0 len=401c prot=1 flags=802 fd=38 off=0 -> 71c3b000 /usr/lib/i386-linux-gnu/libxcb-present.so.0
+[MMAP2] 161 addr=71c3c000 len=1000 prot=5 flags=812 fd=38 off=1000 -> 71c3c000 /usr/lib/i386-linux-gnu/libxcb-present.so.0
+[MMAP2] 162 addr=71c3d000 len=1000 prot=1 flags=812 fd=38 off=2000 -> 71c3d000 /usr/lib/i386-linux-gnu/libxcb-present.so.0
+[MMAP2] 163 addr=71c3e000 len=2000 prot=3 flags=812 fd=38 off=2000 -> 71c3e000 /usr/lib/i386-linux-gnu/libxcb-present.so.0
+[MMAP2] 164 addr=0 len=8048 prot=1 flags=802 fd=38 off=0 -> 71c40000 /usr/lib/i386-linux-gnu/libxcb-sync.so.1
+[MMAP2] 165 addr=71c42000 len=3000 prot=5 flags=812 fd=38 off=2000 -> 71c42000 /usr/lib/i386-linux-gnu/libxcb-sync.so.1
+[MMAP2] 166 addr=71c45000 len=2000 prot=1 flags=812 fd=38 off=5000 -> 71c45000 /usr/lib/i386-linux-gnu/libxcb-sync.so.1
+[MMAP2] 167 addr=71c47000 len=2000 prot=3 flags=812 fd=38 off=6000 -> 71c47000 /usr/lib/i386-linux-gnu/libxcb-sync.so.1
+[MMAP2] 168 addr=0 len=a020 prot=1 flags=802 fd=38 off=0 -> 71c49000 /usr/lib/i386-linux-gnu/libxcb-xfixes.so.0
+[MMAP2] 169 addr=71c4c000 len=4000 prot=5 flags=812 fd=38 off=3000 -> 71c4c000 /usr/lib/i386-linux-gnu/libxcb-xfixes.so.0
+[MMAP2] 170 addr=71c50000 len=2000 prot=1 flags=812 fd=38 off=7000 -> 71c50000 /usr/lib/i386-linux-gnu/libxcb-xfixes.so.0
+[MMAP2] 171 addr=71c52000 len=2000 prot=3 flags=812 fd=38 off=8000 -> 71c52000 /usr/lib/i386-linux-gnu/libxcb-xfixes.so.0
+[MMAP2] 172 addr=0 len=12098 prot=1 flags=802 fd=38 off=0 -> 71c54000 /usr/lib/i386-linux-gnu/libxcb-randr.so.0
+[MMAP2] 173 addr=71c5a000 len=7000 prot=5 flags=812 fd=38 off=6000 -> 71c5a000 /usr/lib/i386-linux-gnu/libxcb-randr.so.0
+[MMAP2] 174 addr=71c61000 len=4000 prot=1 flags=812 fd=38 off=d000 -> 71c61000 /usr/lib/i386-linux-gnu/libxcb-randr.so.0
+[MMAP2] 175 addr=71c65000 len=2000 prot=3 flags=812 fd=38 off=11000 -> 71c65000 /usr/lib/i386-linux-gnu/libxcb-randr.so.0
+[MMAP2] 176 addr=0 len=1be6828 prot=1 flags=802 fd=38 off=0 -> 71c67000 /usr/lib/i386-linux-gnu/dri/swrast_dri.so
+[MMAP2] 177 addr=71c9b000 len=1061000 prot=5 flags=812 fd=38 off=34000 -> 71c9b000 /usr/lib/i386-linux-gnu/dri/swrast_dri.so
+[MMAP2] 178 addr=72cfc000 len=946000 prot=1 flags=812 fd=38 off=1095000 -> 72cfc000 /usr/lib/i386-linux-gnu/dri/swrast_dri.so
+[MMAP2] 179 addr=73642000 len=52000 prot=3 flags=812 fd=38 off=19db000 -> 73642000 /usr/lib/i386-linux-gnu/dri/swrast_dri.so
+[MMAP2] 180 addr=73694000 len=1b9828 prot=3 flags=32 fd=-1 off=0 -> 73694000 
+[MMAP2] 181 addr=0 len=7a41b49 prot=5 flags=802 fd=38 off=0 -> 7384e000 /usr/lib/i386-linux-gnu/libLLVM-15.so.1
+[MMAP2] 182 addr=7ac12000 len=634000 prot=3 flags=812 fd=38 off=73c3000 -> 7ac12000 /usr/lib/i386-linux-gnu/libLLVM-15.so.1
+[MMAP2] 183 addr=7b246000 len=49b49 prot=3 flags=32 fd=-1 off=0 -> 7b246000 
+[MMAP2] 184 addr=0 len=1c0c8 prot=1 flags=802 fd=38 off=0 -> 7b290000 /lib/i386-linux-gnu/libz.so.1
+[MMAP2] 185 addr=7b292000 len=12000 prot=5 flags=812 fd=38 off=2000 -> 7b292000 /lib/i386-linux-gnu/libz.so.1
+[MMAP2] 186 addr=7b2a4000 len=7000 prot=1 flags=812 fd=38 off=14000 -> 7b2a4000 /lib/i386-linux-gnu/libz.so.1
+[MMAP2] 187 addr=7b2ab000 len=2000 prot=3 flags=812 fd=38 off=1a000 -> 7b2ab000 /lib/i386-linux-gnu/libz.so.1
+[MMAP2] 188 addr=0 len=b7024 prot=1 flags=802 fd=38 off=0 -> 7b2ad000 /usr/lib/i386-linux-gnu/libzstd.so.1
+[MMAP2] 189 addr=7b2b0000 len=97000 prot=5 flags=812 fd=38 off=3000 -> 7b2b0000 /usr/lib/i386-linux-gnu/libzstd.so.1
+[MMAP2] 190 addr=7b347000 len=1c000 prot=1 flags=812 fd=38 off=9a000 -> 7b347000 /usr/lib/i386-linux-gnu/libzstd.so.1
+[MMAP2] 191 addr=7b363000 len=2000 prot=3 flags=812 fd=38 off=b5000 -> 7b363000 /usr/lib/i386-linux-gnu/libzstd.so.1
+[MMAP2] 192 addr=0 len=10348 prot=1 flags=802 fd=38 off=0 -> 7b365000 /usr/lib/i386-linux-gnu/libsensors.so.5
+[MMAP2] 193 addr=7b367000 len=7000 prot=5 flags=812 fd=38 off=2000 -> 7b367000 /usr/lib/i386-linux-gnu/libsensors.so.5
+[MMAP2] 194 addr=7b36e000 len=6000 prot=1 flags=812 fd=38 off=9000 -> 7b36e000 /usr/lib/i386-linux-gnu/libsensors.so.5
+[MMAP2] 195 addr=7b374000 len=2000 prot=3 flags=812 fd=38 off=e000 -> 7b374000 /usr/lib/i386-linux-gnu/libsensors.so.5
+[MMAP2] 196 addr=0 len=e080 prot=1 flags=802 fd=38 off=0 -> 7b376000 /usr/lib/i386-linux-gnu/libdrm_radeon.so.1
+[MMAP2] 197 addr=7b377000 len=7000 prot=5 flags=812 fd=38 off=1000 -> 7b377000 /usr/lib/i386-linux-gnu/libdrm_radeon.so.1
+[MMAP2] 198 addr=7b37e000 len=5000 prot=1 flags=812 fd=38 off=8000 -> 7b37e000 /usr/lib/i386-linux-gnu/libdrm_radeon.so.1
+[MMAP2] 199 addr=7b383000 len=2000 prot=3 flags=812 fd=38 off=c000 -> 7b383000 /usr/lib/i386-linux-gnu/libdrm_radeon.so.1
+[MMAP2] 200 addr=0 len=1d0e0 prot=1 flags=802 fd=38 off=0 -> 7b385000 /usr/lib/i386-linux-gnu/libelf.so.1
+[MMAP2] 201 addr=7b387000 len=13000 prot=5 flags=812 fd=38 off=2000 -> 7b387000 /usr/lib/i386-linux-gnu/libelf.so.1
+[MMAP2] 202 addr=7b39a000 len=7000 prot=1 flags=812 fd=38 off=15000 -> 7b39a000 /usr/lib/i386-linux-gnu/libelf.so.1
+[MMAP2] 203 addr=7b3a1000 len=2000 prot=3 flags=812 fd=38 off=1b000 -> 7b3a1000 /usr/lib/i386-linux-gnu/libelf.so.1
+[MMAP2] 204 addr=0 len=c120 prot=1 flags=802 fd=38 off=0 -> 7b3a3000 /usr/lib/i386-linux-gnu/libdrm_amdgpu.so.1
+[MMAP2] 205 addr=7b3a5000 len=6000 prot=5 flags=812 fd=38 off=2000 -> 7b3a5000 /usr/lib/i386-linux-gnu/libdrm_amdgpu.so.1
+[MMAP2] 206 addr=7b3ab000 len=3000 prot=1 flags=812 fd=38 off=8000 -> 7b3ab000 /usr/lib/i386-linux-gnu/libdrm_amdgpu.so.1
+[MMAP2] 207 addr=7b3ae000 len=2000 prot=3 flags=812 fd=38 off=a000 -> 7b3ae000 /usr/lib/i386-linux-gnu/libdrm_amdgpu.so.1
+[MMAP2] 208 addr=0 len=a0d8 prot=1 flags=802 fd=38 off=0 -> 7b3b0000 /usr/lib/i386-linux-gnu/libdrm_nouveau.so.2
+[MMAP2] 209 addr=7b3b2000 len=5000 prot=5 flags=812 fd=38 off=2000 -> 7b3b2000 /usr/lib/i386-linux-gnu/libdrm_nouveau.so.2
+[MMAP2] 210 addr=7b3b7000 len=2000 prot=1 flags=812 fd=38 off=7000 -> 7b3b7000 /usr/lib/i386-linux-gnu/libdrm_nouveau.so.2
+[MMAP2] 211 addr=7b3b9000 len=2000 prot=3 flags=812 fd=38 off=8000 -> 7b3b9000 /usr/lib/i386-linux-gnu/libdrm_nouveau.so.2
+[MMAP2] 212 addr=0 len=285b4 prot=1 flags=802 fd=38 off=0 -> 7b3bb000 /usr/lib/i386-linux-gnu/libdrm_intel.so.1
+[MMAP2] 213 addr=7b3bd000 len=17000 prot=5 flags=812 fd=38 off=2000 -> 7b3bd000 /usr/lib/i386-linux-gnu/libdrm_intel.so.1
+[MMAP2] 214 addr=7b3d4000 len=e000 prot=1 flags=812 fd=38 off=19000 -> 7b3d4000 /usr/lib/i386-linux-gnu/libdrm_intel.so.1
+[MMAP2] 215 addr=7b3e2000 len=2000 prot=3 flags=812 fd=38 off=26000 -> 7b3e2000 /usr/lib/i386-linux-gnu/libdrm_intel.so.1
+[MMAP2] 216 addr=0 len=7040 prot=1 flags=802 fd=38 off=0 -> 7b3e4000 /usr/lib/i386-linux-gnu/libatomic.so.1
+[MMAP2] 217 addr=7b3e6000 len=2000 prot=5 flags=812 fd=38 off=2000 -> 7b3e6000 /usr/lib/i386-linux-gnu/libatomic.so.1
+[MMAP2] 218 addr=7b3e8000 len=1000 prot=1 flags=812 fd=38 off=4000 -> 7b3e8000 /usr/lib/i386-linux-gnu/libatomic.so.1
+[MMAP2] 219 addr=7b3e9000 len=2000 prot=3 flags=812 fd=38 off=5000 -> 7b3e9000 /usr/lib/i386-linux-gnu/libatomic.so.1
+[MMAP2] 220 addr=7b3eb000 len=40 prot=3 flags=32 fd=-1 off=0 -> 7b3eb000 
+[MMAP2] 221 addr=0 len=9330 prot=1 flags=802 fd=38 off=0 -> 7b3ec000 /usr/lib/i386-linux-gnu/libffi.so.8
+[MMAP2] 222 addr=7b3ed000 len=5000 prot=5 flags=812 fd=38 off=1000 -> 7b3ed000 /usr/lib/i386-linux-gnu/libffi.so.8
+[MMAP2] 223 addr=7b3f2000 len=2000 prot=1 flags=812 fd=38 off=6000 -> 7b3f2000 /usr/lib/i386-linux-gnu/libffi.so.8
+[MMAP2] 224 addr=7b3f4000 len=2000 prot=3 flags=812 fd=38 off=7000 -> 7b3f4000 /usr/lib/i386-linux-gnu/libffi.so.8
+[MMAP2] 225 addr=0 len=3718c prot=1 flags=802 fd=38 off=0 -> 7b3f6000 /usr/lib/i386-linux-gnu/libedit.so.2
+[MMAP2] 226 addr=7b3fb000 len=1c000 prot=5 flags=812 fd=38 off=5000 -> 7b3fb000 /usr/lib/i386-linux-gnu/libedit.so.2
+[MMAP2] 227 addr=7b417000 len=13000 prot=1 flags=812 fd=38 off=21000 -> 7b417000 /usr/lib/i386-linux-gnu/libedit.so.2
+[MMAP2] 228 addr=7b42a000 len=2000 prot=3 flags=812 fd=38 off=34000 -> 7b42a000 /usr/lib/i386-linux-gnu/libedit.so.2
+[MMAP2] 229 addr=7b42c000 len=118c prot=3 flags=32 fd=-1 off=0 -> 7b42c000 
+[MMAP2] 230 addr=0 len=1813188 prot=1 flags=802 fd=38 off=0 -> 7b42e000 /usr/lib/i386-linux-gnu/libz3.so.4
+[MMAP2] 231 addr=7b465000 len=1384000 prot=5 flags=812 fd=38 off=37000 -> 7b465000 /usr/lib/i386-linux-gnu/libz3.so.4
+[MMAP2] 232 addr=7c7e9000 len=441000 prot=1 flags=812 fd=38 off=13bb000 -> 7c7e9000 /usr/lib/i386-linux-gnu/libz3.so.4
+[MMAP2] 233 addr=7cc2a000 len=17000 prot=3 flags=812 fd=38 off=17fc000 -> 7cc2a000 /usr/lib/i386-linux-gnu/libz3.so.4
+[MMAP2] 234 addr=7cc41000 len=188 prot=3 flags=32 fd=-1 off=0 -> 7cc41000 
+[MMAP2] 235 addr=0 len=2a6b4 prot=1 flags=802 fd=38 off=0 -> 7cc42000 /lib/i386-linux-gnu/libtinfo.so.6
+[MMAP2] 236 addr=7cc49000 len=11000 prot=5 flags=812 fd=38 off=7000 -> 7cc49000 /lib/i386-linux-gnu/libtinfo.so.6
+[MMAP2] 237 addr=7cc5a000 len=10000 prot=1 flags=812 fd=38 off=18000 -> 7cc5a000 /lib/i386-linux-gnu/libtinfo.so.6
+[MMAP2] 238 addr=7cc6a000 len=3000 prot=3 flags=812 fd=38 off=28000 -> 7cc6a000 /lib/i386-linux-gnu/libtinfo.so.6
+[MMAP2] 239 addr=0 len=1ce3dc prot=1 flags=802 fd=38 off=0 -> 7cc6d000 /usr/lib/i386-linux-gnu/libxml2.so.2
+[MMAP2] 240 addr=7cc8a000 len=120000 prot=5 flags=812 fd=38 off=1d000 -> 7cc8a000 /usr/lib/i386-linux-gnu/libxml2.so.2
+[MMAP2] 241 addr=7cdaa000 len=8b000 prot=1 flags=812 fd=38 off=13d000 -> 7cdaa000 /usr/lib/i386-linux-gnu/libxml2.so.2
+[MMAP2] 242 addr=7ce35000 len=6000 prot=3 flags=812 fd=38 off=1c7000 -> 7ce35000 /usr/lib/i386-linux-gnu/libxml2.so.2
+[MMAP2] 243 addr=7ce3b000 len=3dc prot=3 flags=32 fd=-1 off=0 -> 7ce3b000 
+[MMAP2] 244 addr=0 len=c0f4 prot=1 flags=802 fd=38 off=0 -> 7ce3c000 /usr/lib/i386-linux-gnu/libpciaccess.so.0
+[MMAP2] 245 addr=7ce3e000 len=6000 prot=5 flags=812 fd=38 off=2000 -> 7ce3e000 /usr/lib/i386-linux-gnu/libpciaccess.so.0
+[MMAP2] 246 addr=7ce44000 len=3000 prot=1 flags=812 fd=38 off=8000 -> 7ce44000 /usr/lib/i386-linux-gnu/libpciaccess.so.0
+[MMAP2] 247 addr=7ce47000 len=2000 prot=3 flags=812 fd=38 off=a000 -> 7ce47000 /usr/lib/i386-linux-gnu/libpciaccess.so.0
+[MMAP2] 248 addr=0 len=207cd0 prot=1 flags=802 fd=38 off=0 -> 7ce49000 /usr/lib/i386-linux-gnu/libicuuc.so.72
+[MMAP2] 249 addr=7ce94000 len=10a000 prot=5 flags=812 fd=38 off=4b000 -> 7ce94000 /usr/lib/i386-linux-gnu/libicuuc.so.72
+[MMAP2] 250 addr=7cf9e000 len=a6000 prot=1 flags=812 fd=38 off=155000 -> 7cf9e000 /usr/lib/i386-linux-gnu/libicuuc.so.72
+[MMAP2] 251 addr=7d044000 len=c000 prot=3 flags=812 fd=38 off=1fa000 -> 7d044000 /usr/lib/i386-linux-gnu/libicuuc.so.72
+[MMAP2] 252 addr=7d050000 len=cd0 prot=3 flags=32 fd=-1 off=0 -> 7d050000 
+[MMAP2] 253 addr=0 len=35008 prot=1 flags=802 fd=38 off=0 -> 7d051000 /lib/i386-linux-gnu/liblzma.so.5
+[MMAP2] 254 addr=7d054000 len=21000 prot=5 flags=812 fd=38 off=3000 -> 7d054000 /lib/i386-linux-gnu/liblzma.so.5
+[MMAP2] 255 addr=7d075000 len=10000 prot=1 flags=812 fd=38 off=24000 -> 7d075000 /lib/i386-linux-gnu/liblzma.so.5
+[MMAP2] 256 addr=7d085000 len=2000 prot=3 flags=812 fd=38 off=34000 -> 7d085000 /lib/i386-linux-gnu/liblzma.so.5
+[MMAP2] 257 addr=0 len=1dd1008 prot=1 flags=802 fd=38 off=0 -> 7d087000 /usr/lib/i386-linux-gnu/libicudata.so.72
+[MMAP2] 258 addr=7d088000 len=1000 prot=5 flags=812 fd=38 off=1000 -> 7d088000 /usr/lib/i386-linux-gnu/libicudata.so.72
+[MMAP2] 259 addr=7d089000 len=1dce000 prot=1 flags=812 fd=38 off=2000 -> 7d089000 /usr/lib/i386-linux-gnu/libicudata.so.72
+[MMAP2] 260 addr=7ee57000 len=2000 prot=3 flags=812 fd=38 off=1dcf000 -> 7ee57000 /usr/lib/i386-linux-gnu/libicudata.so.72
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+Cannot use /root/.cache for shader cache (not a directory)---disabling.
+[MMAP2] 261 addr=0 len=41000 prot=3 flags=22 fd=-1 off=0 -> 7ee59000 
+[MMAP2] 262 addr=0 len=24000 prot=3 flags=22 fd=-1 off=0 -> 7ee9a000 
+[MMAP2] 263 addr=0 len=37000 prot=3 flags=22 fd=-1 off=0 -> 7eebe000 
+[MMAP2] 264 addr=0 len=1000 prot=7 flags=22 fd=-1 off=0 -> 7ee9a000 
+[SVSHM] get id=0x1 pages=0x4 key=0x0
+[SVSHM] attach id=0x1 pid=0x66 va=0x7EEF5000 pages=0x4
+[SVSHM] rmid id=0x1 deferred
+[UNAME buf=0x1879033894]
+[SVSHM] get id=0x2 pages=0x140 key=0x0
+[SVSHM] attach id=0x2 pid=0x66 va=0x7EEF9000 pages=0x140
+[SVSHM] rmid id=0x2 deferred
+[MMAP2] 265 addr=0 len=12d000 prot=3 flags=22 fd=-1 off=0 -> 7f039000 
+[12:51:26] Video: [1;32mSDL[0m
+[0m[12:51:26] Video driver: [1;32mx11[0m
+[0m[12:51:26] Window size: [1;32m640x480[0m ([1;33mreal 640x480[0m)
+[0m[12:51:26] Window position: [1;32m192x144[0m
+[0m[12:51:26] Window mode: [1;36mwindowed[0m
+[0m[12:51:26] Window bordered: [1;32mtrue[0m
+[0m[12:51:26] Window resizable: [1;32mtrue[0m
+[0m[12:51:26] Window maximized: [1;31mfalse[0m
+[0m[12:51:26] Window display index: [1;32m0[0m
+[0m[12:51:26] Window display mode: [1;32m1024x768@60[0m
+[0m[12:51:26] GL_CheckExtension: OpenGL 1.1.0 [0m- [1;32menabled
+[0m[12:51:26] [1;33mVideo[0m: llvmpipe (LLVM 15.0.6, 128 bits)
+[0m[12:51:26] GL_CheckExtension: GL_ARB_multitexture [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_EXT_texture3D [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_EXT_texture_array [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_texture_cube_map [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_seamless_cube_map [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_texture_non_power_of_two [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_texture_compression [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_EXT_texture_edge_clamp [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_EXT_texture_filter_anisotropic [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_EXT_texture_lod_bias [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_texture_border_clamp [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_depth_texture [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_texture_float [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_depth_buffer_float [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_EXT_gpu_shader4 [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_vertex_buffer_object [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_texture_multisample [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_texture_compression_bptc [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_shader_objects [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_vertex_array_object [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_buffer_storage [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_map_buffer_range [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_draw_elements_base_vertex [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_framebuffer_object [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_shading_language_100 [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: GL_ARB_texture_rectangle [0m- [1;32menabled
+[0m[12:51:26] GL_CheckExtension: glDrawRangeElements [0m- [1;32menabled
+[0m[12:51:26] 
+[0m[12:51:26] GL_VENDOR: Mesa/X.org
+[0m[12:51:26] GL_RENDERER: llvmpipe (LLVM 15.0.6, 128 bits)
+[0m[12:51:26] GL_VERSION: 4.5 (Compatibility Profile) Mesa 22.3.6
+[0m[12:51:26] GL_EXTENSIONS: GL_ARB_multisample GL_EXT_abgr GL_EXT_bgra GL_EXT_blend_color GL_EXT_blend_minmax GL_EXT_blend_subtract GL_EXT_copy_texture GL_EXT_subtexture GL_EXT_texture_object GL_EXT_vertex_array GL_EXT_compiled_vertex_array GL_EXT_texture GL_EXT_texture3D GL_IBM_rasterpos_clip GL_ARB_point_parameters GL_EXT_draw_range_elements GL_EXT_packed_pixels GL_EXT_point_parameters GL_EXT_rescale_normal GL_EXT_separate_specular_color GL_EXT_texture_edge_clamp GL_SGIS_generate_mipmap GL_SGIS_texture_border_clamp GL_SGIS_texture_edge_clamp GL_SGIS_texture_lod GL_ARB_framebuffer_sRGB GL_ARB_multitexture GL_EXT_framebuffer_sRGB GL_IBM_multimode_draw_arrays GL_IBM_texture_mirrored_repeat GL_3DFX_texture_compression_FXT1 GL_ARB_texture_cube_map GL_ARB_texture_env_add GL_ARB_transpose_matrix GL_EXT_blend_func_separate GL_EXT_fog_coord GL_EXT_multi_draw_arrays GL_EXT_secondary_color GL_EXT_texture_env_add GL_EXT_texture_filter_anisotropic GL_EXT_texture_lod_bias GL_INGR_blend_func_separate GL_NV_blend_square GL_NV_light_max_exponent GL_NV_texgen_reflection GL_NV_texture_env_combine4 GL_S3_s3tc GL_SUN_multi_draw_arrays GL_ARB_texture_border_clamp GL_ARB_texture_compression GL_EXT_framebuffer_object GL_EXT_texture_compression_s3tc GL_EXT_texture_env_combine GL_EXT_texture_env_dot3 GL_MESA_window_pos GL_NV_packed_depth_stencil GL_NV_texture_rectangle GL_ARB_depth_texture GL_ARB_occlusion_query GL_ARB_shadow GL_ARB_texture_env_combine GL_ARB_texture_env_crossbar GL_ARB_texture_env_dot3 GL_ARB_texture_mirrored_repeat GL_ARB_window_pos GL_ATI_fragment_shader GL_EXT_stencil_two_side GL_EXT_texture_cube_map GL_NV_copy_depth_to_color GL_NV_depth_clamp GL_NV_fog_distance GL_NV_half_float GL_APPLE_packed_pixels GL_ARB_draw_buffers GL_ARB_fragment_program GL_ARB_fragment_shader GL_ARB_shader_objects GL_ARB_vertex_program GL_ARB_vertex_shader GL_ATI_draw_buffers GL_ATI_texture_env_combine3 GL_ATI_texture_float GL_EXT_shadow_funcs GL_EXT_stencil_wrap GL_MESA_pack_invert GL_MESA_ycbcr_texture GL_NV_primitive_restart GL_ARB_depth_clamp GL_ARB_fragment_program_shadow GL_ARB_half_float_pixel GL_ARB_occlusion_query2 GL_ARB_point_sprite GL_ARB_shading_language_100 GL_ARB_sync GL_ARB_texture_non_power_of_two GL_ARB_vertex_buffer_object GL_ATI_blend_equation_separate GL_EXT_blend_equation_separate GL_OES_read_format GL_ARB_color_buffer_float GL_ARB_pixel_buffer_object GL_ARB_texture_compression_rgtc GL_ARB_texture_float GL_ARB_texture_rectangle GL_ATI_texture_compression_3dc GL_EXT_packed_float GL_EXT_pixel_buffer_object GL_EXT_texture_compression_dxt1 GL_EXT_texture_compression_rgtc GL_EXT_texture_mirror_clamp GL_EXT_texture_rectangle GL_EXT_texture_sRGB GL_EXT_texture_shared_exponent GL_ARB_framebuffer_object GL_EXT_framebuffer_blit GL_EXT_framebuffer_multisample GL_EXT_packed_depth_stencil GL_ARB_vertex_array_object GL_ATI_separate_stencil GL_ATI_texture_mirror_once GL_EXT_draw_buffers2 GL_EXT_draw_instanced GL_EXT_gpu_program_parameters GL_EXT_gpu_shader4 GL_EXT_texture_array GL_EXT_texture_compression_latc GL_EXT_texture_integer GL_EXT_texture_sRGB_decode GL_EXT_timer_query GL_OES_EGL_image GL_EXT_texture_buffer_object GL_AMD_texture_texture4 GL_ARB_copy_buffer GL_ARB_depth_buffer_float GL_ARB_draw_instanced GL_ARB_half_float_vertex GL_ARB_instanced_arrays GL_ARB_map_buffer_range GL_ARB_texture_buffer_object GL_ARB_texture_rg GL_ARB_texture_swizzle GL_ARB_vertex_array_bgra GL_EXT_texture_swizzle GL_EXT_vertex_array_bgra GL_NV_conditional_render GL_AMD_conservative_depth GL_AMD_draw_buffers_blend GL_AMD_seamless_cubemap_per_texture GL_AMD_shader_stencil_export GL_ARB_ES2_compatibility GL_ARB_blend_func_extended GL_ARB_compatibility GL_ARB_debug_output GL_ARB_draw_buffers_blend GL_ARB_draw_elements_base_vertex GL_ARB_explicit_attrib_location GL_ARB_fragment_coord_conventions GL_ARB_provoking_vertex GL_ARB_sample_shading GL_ARB_sampler_objects GL_ARB_seamless_cube_map GL_ARB_shader_stencil_export GL_ARB_shader_texture_lod GL_ARB_tessellation_shader GL_ARB_texture_buffer_object_rgb32 GL_ARB_texture_cube_map_array GL_ARB_texture_gather GL_ARB_texture_multisample GL_ARB_texture_query_lod GL_ARB_texture_rgb10_a2ui GL_ARB_uniform_buffer_object GL_ARB_vertex_type_2_10_10_10_rev GL_EXT_provoking_vertex GL_EXT_texture_snorm GL_MESA_texture_signed_rgba GL_NV_copy_image GL_NV_texture_barrier GL_ARB_draw_indirect GL_ARB_get_program_binary GL_ARB_gpu_shader5 GL_ARB_gpu_shader_fp64 GL_ARB_robustness GL_ARB_separate_shader_objects GL_ARB_shader_bit_encoding GL_ARB_shader_precision GL_ARB_shader_subroutine GL_ARB_texture_compression_bptc GL_ARB_timer_query GL_ARB_transform_feedback2 GL_ARB_transform_feedback3 GL_ARB_vertex_attrib_64bit GL_ARB_viewport_array GL_EXT_direct_state_access GL_EXT_vertex_attrib_64bit GL_AMD_multi_draw_indirect GL_ANGLE_texture_compression_dxt3 GL_ANGLE_texture_compression_dxt5 GL_ARB_base_instance GL_ARB_compressed_texture_pixel_storage GL_ARB_conservative_depth GL_ARB_internalformat_query GL_ARB_map_buffer_alignment GL_ARB_shader_atomic_counters GL_ARB_shader_image_load_store GL_ARB_shading_language_420pack GL_ARB_shading_language_packing GL_ARB_texture_storage GL_ARB_transform_feedback_instanced GL_EXT_framebuffer_multisample_blit_scaled GL_EXT_transform_feedback GL_AMD_query_buffer_object GL_AMD_shader_trinary_minmax GL_AMD_vertex_shader_layer GL_AMD_vertex_shader_viewport_index GL_ARB_ES3_compatibility GL_ARB_arrays_of_arrays GL_ARB_clear_buffer_object GL_ARB_compute_shader GL_ARB_copy_image GL_ARB_explicit_uniform_location GL_ARB_fragment_layer_viewport GL_ARB_framebuffer_no_attachments GL_ARB_invalidate_subdata GL_ARB_multi_draw_indirect GL_ARB_program_interface_query GL_ARB_robust_buffer_access_behavior GL_ARB_shader_image_size GL_ARB_shader_storage_buffer_object GL_ARB_stencil_texturing GL_ARB_texture_buffer_range GL_ARB_texture_query_levels GL_ARB_texture_storage_multisample GL_ARB_texture_view GL_ARB_vertex_attrib_binding GL_KHR_debug GL_KHR_robustness GL_KHR_texture_compression_astc_ldr GL_NV_shader_atomic_float GL_AMD_pinned_memory GL_ARB_buffer_storage GL_ARB_clear_texture GL_ARB_enhanced_layouts GL_ARB_indirect_parameters GL_ARB_internalformat_query2 GL_ARB_multi_bind GL_ARB_query_buffer_object GL_ARB_seamless_cubemap_per_texture GL_ARB_shader_draw_parameters GL_ARB_shader_group_vote GL_ARB_shading_language_include GL_ARB_texture_mirror_clamp_to_edge GL_ARB_texture_stencil8 GL_ARB_vertex_type_10f_11f_11f_rev GL_EXT_debug_label GL_EXT_shader_framebuffer_fetch GL_EXT_shader_integer_mix GL_ARB_ES3_1_compatibility GL_ARB_clip_control GL_ARB_conditional_render_inverted GL_ARB_cull_distance GL_ARB_derivative_control GL_ARB_direct_state_access GL_ARB_get_texture_sub_image GL_ARB_pipeline_statistics_query GL_ARB_shader_texture_image_samples GL_ARB_texture_barrier GL_ARB_transform_feedback_overflow_query GL_ARM_shader_framebuffer_fetch_depth_stencil GL_EXT_polygon_offset_clamp GL_KHR_blend_equation_advanced GL_KHR_blend_equation_advanced_coherent GL_KHR_context_flush_control GL_KHR_robust_buffer_access_behavior GL_ARB_ES3_2_compatibility GL_ARB_gpu_shader_int64 GL_ARB_parallel_shader_compile GL_ARB_post_depth_coverage GL_ARB_shader_atomic_counter_ops GL_ARB_shader_ballot GL_ARB_shader_clock GL_ARB_shader_viewport_layer_array GL_ARB_texture_filter_minmax GL_EXT_texture_filter_minmax GL_EXT_texture_sRGB_R8 GL_EXT_texture_sRGB_RG8 GL_KHR_no_error GL_KHR_texture_compression_astc_sliced_3d GL_ARB_gl_spirv GL_ARB_spirv_extensions GL_MESA_shader_integer_functions GL_ARB_polygon_offset_clamp GL_ARB_texture_filter_anisotropic GL_EXT_memory_object GL_EXT_memory_object_fd GL_KHR_parallel_shader_compile GL_EXT_EGL_image_storage GL_EXT_shader_framebuffer_fetch_non_coherent GL_EXT_texture_shadow_lod GL_INTEL_shader_atomic_float_minmax GL_MESA_framebuffer_flip_y GL_EXT_EGL_sync GL_NV_ES1_1_compatibility 
+[0m[12:51:26] GL_MAX_TEXTURE_SIZE: 16384
+[0m[12:51:26] GL_MAX_TEXTURE_UNITS_ARB: 8
+[0m[12:51:26] GL_MAX_CUBE_MAP_TEXTURE_SIZE_ARB: 16384
+[0m[12:51:26] GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT: 16.0
+[0m[12:51:26] GL_MAX_RECTANGLE_TEXTURE_SIZE: 16384
+[0m[12:51:26] GL_MAX_ARRAY_TEXTURE_LAYERS_EXT: 2048
+[0m[12:51:26] GL_MAX_TEXTURE_COORDS_ARB: 8
+[0m[12:51:26] GL_MAX_TEXTURE_IMAGE_UNITS_ARB: 32
+[0m[12:51:26] GL_MAX_VERTEX_UNIFORM_COMPONENTS_ARB: 16384
+[0m[12:51:26] GL_MAX_VERTEX_ATTRIBS_ARB: 16
+[0m[12:51:26] 
+[0m[12:51:26] MODE: 640x480
+[0m[12:51:26] 
+[0m[12:51:26] Color 24 bits, Alpha 8 bits, Depth 24 bits, Stencil 8 bits
+[0m[MMAP2] 266 addr=0 len=82000 prot=3 flags=22 fd=-1 off=0 -> 7f166000 
+[12:51:26] Renderer libref_gl.so initialized
+[0m[MMAP2] 267 addr=0 len=115b5c prot=1 flags=802 fd=38 off=0 -> 7f1e8000 /root/hlds2/cstrike/cl_dlls/menu.so
+[MMAP2] 268 addr=7f213000 len=70000 prot=5 flags=812 fd=38 off=2b000 -> 7f213000 /root/hlds2/cstrike/cl_dlls/menu.so
+[MMAP2] 269 addr=7f283000 len=39000 prot=1 flags=812 fd=38 off=9b000 -> 7f283000 /root/hlds2/cstrike/cl_dlls/menu.so
+[MMAP2] 270 addr=7f2bc000 len=7000 prot=3 flags=812 fd=38 off=d3000 -> 7f2bc000 /root/hlds2/cstrike/cl_dlls/menu.so
+[MMAP2] 271 addr=7f2c3000 len=3ab5c prot=3 flags=32 fd=-1 off=0 -> 7f2c3000 
+[MMAP2] 272 addr=0 len=ce008 prot=1 flags=802 fd=38 off=0 -> 7f2fe000 /usr/lib/i386-linux-gnu/libfreetype.so.6
+[MMAP2] 273 addr=7f305000 len=86000 prot=5 flags=812 fd=38 off=7000 -> 7f305000 /usr/lib/i386-linux-gnu/libfreetype.so.6
+[MMAP2] 274 addr=7f38b000 len=3c000 prot=1 flags=812 fd=38 off=8d000 -> 7f38b000 /usr/lib/i386-linux-gnu/libfreetype.so.6
+[MMAP2] 275 addr=7f3c7000 len=6000 prot=3 flags=812 fd=38 off=c8000 -> 7f3c7000 /usr/lib/i386-linux-gnu/libfreetype.so.6
+[MMAP2] 276 addr=0 len=3c008 prot=1 flags=802 fd=38 off=0 -> 7ee59000 /usr/lib/i386-linux-gnu/libpng16.so.16
+[MMAP2] 277 addr=7ee5d000 len=26000 prot=5 flags=812 fd=38 off=4000 -> 7ee5d000 /usr/lib/i386-linux-gnu/libpng16.so.16
+[MMAP2] 278 addr=7ee83000 len=11000 prot=1 flags=812 fd=38 off=2a000 -> 7ee83000 /usr/lib/i386-linux-gnu/libpng16.so.16
+[MMAP2] 279 addr=7ee94000 len=2000 prot=3 flags=812 fd=38 off=3a000 -> 7ee94000 /usr/lib/i386-linux-gnu/libpng16.so.16
+[MMAP2] 280 addr=0 len=d034 prot=1 flags=802 fd=38 off=0 -> 7ee9b000 /usr/lib/i386-linux-gnu/libbrotlidec.so.1
+[MMAP2] 281 addr=7ee9c000 len=8000 prot=5 flags=812 fd=38 off=1000 -> 7ee9c000 /usr/lib/i386-linux-gnu/libbrotlidec.so.1
+[MMAP2] 282 addr=7eea4000 len=3000 prot=1 flags=812 fd=38 off=9000 -> 7eea4000 /usr/lib/i386-linux-gnu/libbrotlidec.so.1
+[MMAP2] 283 addr=7eea7000 len=2000 prot=3 flags=812 fd=38 off=b000 -> 7eea7000 /usr/lib/i386-linux-gnu/libbrotlidec.so.1
+[MMAP2] 284 addr=0 len=22010 prot=1 flags=802 fd=38 off=0 -> 7eea9000 /usr/lib/i386-linux-gnu/libbrotlicommon.so.1
+[MMAP2] 285 addr=7eeaa000 len=1000 prot=5 flags=812 fd=38 off=1000 -> 7eeaa000 /usr/lib/i386-linux-gnu/libbrotlicommon.so.1
+[MMAP2] 286 addr=7eeab000 len=1f000 prot=1 flags=812 fd=38 off=2000 -> 7eeab000 /usr/lib/i386-linux-gnu/libbrotlicommon.so.1
+[MMAP2] 287 addr=7eeca000 len=2000 prot=3 flags=812 fd=38 off=20000 -> 7eeca000 /usr/lib/i386-linux-gnu/libbrotlicommon.so.1
+[12:51:28] UI_LoadProgs: extended Menu API found
+[0m[12:51:28] UI_LoadProgs: extended Menu API initialized
+[0m[12:51:28] UI_ApplyCustomColors: colors.lst not found
+[0m[MMAP2] 288 addr=0 len=e2000 prot=3 flags=22 fd=-1 off=0 -> 7f3cd000 
+[MMAP2] 289 addr=0 len=12d000 prot=3 flags=22 fd=-1 off=0 -> 7f4af000 
+[MMAP2] 290 addr=0 len=12d000 prot=3 flags=22 fd=-1 off=0 -> 7f5dc000 
+[MMAP2] 291 addr=0 len=d4000 prot=3 flags=22 fd=-1 off=0 -> 7f3cd000 
+[MMAP2] 292 addr=0 len=101000 prot=3 flags=22 fd=-1 off=0 -> 7f4a1000 
+[MMAP2] 293 addr=0 len=401000 prot=3 flags=22 fd=-1 off=0 -> 7f709000 
+[MMAP2] 294 addr=0 len=401000 prot=3 flags=22 fd=-1 off=0 -> 7fb0a000 
+[12:51:30] GL_UploadTexture: gfx/shell/cb_empty s&3 [19 x 19]
+[0m[12:51:30] GL_UploadTexture: gfx/shell/cb_over s&3 [19 x 19]
+[0m[12:51:31] GL_UploadTexture: gfx/shell/cb_down s&3 [19 x 19]
+[0m[12:51:31] GL_UploadTexture: gfx/shell/cb_checked s&3 [19 x 19]
+[0m[12:51:31] GL_UploadTexture: gfx/shell/cb_disabled s&3 [19 x 19]
+[0m[MMAP2] 295 addr=0 len=6c000 prot=3 flags=22 fd=-1 off=0 -> 7f709000 
+[MMAP2] 296 addr=0 len=84000 prot=3 flags=22 fd=-1 off=0 -> 7f775000 
+[MMAP2] 297 addr=0 len=81000 prot=3 flags=22 fd=-1 off=0 -> 7f7f9000 
+[12:51:31] Rendering Trebuchet MS(16, 500) took 0.249000 seconds
+[0m[MMAP2] 298 addr=0 len=44000 prot=3 flags=22 fd=-1 off=0 -> 7f3cd000 
+[12:51:31] Rendering Trebuchet MS(12, 500) took 0.075000 seconds
+[0m[12:51:32] Rendering Trebuchet MS(10, 500) took 0.093000 seconds
+[0m[12:51:32] Rendering Trebuchet MS(7, 500) took 0.091000 seconds
+[0m[MMAP2] 299 addr=0 len=104000 prot=3 flags=22 fd=-1 off=0 -> 7f775000 
+[MMAP2] 300 addr=0 len=101000 prot=3 flags=22 fd=-1 off=0 -> 7f879000 
+[12:51:32] Rendering Trebuchet MS(25, 500) took 0.364000 seconds
+[0m[MMAP2] 301 addr=0 len=84000 prot=3 flags=22 fd=-1 off=0 -> 7f3cd000 
+[MMAP2] 302 addr=0 len=81000 prot=3 flags=22 fd=-1 off=0 -> 7f451000 
+[12:51:32] Rendering Trebuchet MS(16, 1000) took 0.346000 seconds
+[0m[MMAP2] 303 addr=0 len=84000 prot=3 flags=22 fd=-1 off=0 -> 7f775000 
+[MMAP2] 304 addr=0 len=81000 prot=3 flags=22 fd=-1 off=0 -> 7f7f9000 
+[12:51:33] Rendering Trebuchet MS(16, 500) took 0.184000 seconds
+[0m[MMAP2] 305 addr=0 len=104000 prot=3 flags=22 fd=-1 off=0 -> 7f3cd000 
+[MMAP2] 306 addr=0 len=101000 prot=3 flags=22 fd=-1 off=0 -> 7f4d1000 
+[MMAP2] 307 addr=0 len=81000 prot=3 flags=22 fd=-1 off=0 -> 7f775000 
+[12:51:33] Rendering Trebuchet MS(16, 500) took 0.260000 seconds
+[0m[12:51:33] Rendering Tahoma(11, 500) took 0.128000 seconds
+[0m[12:51:36] Sys_LoadLibrary: Loading libavutil.so.61[0m - failed
+[0m[12:51:36] [1;31mError: [0mSys_LoadLibrary: couldn't load libavutil.so.61
+[0m[12:51:36] Audio: Disabled
+[0m[MMAP2] 308 addr=0 len=769a4 prot=1 flags=802 fd=38 off=0 -> 7f7f6000 /root/hlds2/./vgui.so

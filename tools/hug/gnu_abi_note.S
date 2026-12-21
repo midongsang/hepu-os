@@ -1,0 +1,10 @@
+.section .note.ABI-tag,"a",@note
+.align 4
+.long 4
+.long 16
+.long 1
+.asciz "GNU"
+.long 0
+.long 3
+.long 2
+.long 0

@@ -21,6 +21,13 @@ SYS_SECTORS=$((SYS_MB * 2048))      # 系统分区扇区数（三区制 P1）
 KERNEL64_LBA=1800      # 64位内核起始LBA（M68: 前移给44块加载区留空间）
 KERNEL32_LBA=4700      # 32位内核起始LBA（V0.57.0: 4.1MB；2026-12-01: 64位加载区扩到1.25MB后从4400后移）
 
+# G0/I1: 预置 xash 会话脚本与 hug/hepkg（有 musl-gcc 时自动构建；缺失则跳过但打印提示）
+HEPKG_BIN=${HEPU_HEPKG_BIN:-$PROJECT/build_x86_64/hug}
+if [ ! -f "$HEPKG_BIN" ] && [ -x "$PROJECT/tools/build_hepkg.sh" ]; then
+    "$PROJECT/tools/build_hepkg.sh" >/tmp/hepu_hepkg_build.log 2>&1 || true
+fi
+XASH_SESSION_SH="$PROJECT/rootfs/usr/bin/xash-session.sh"
+
 # 清理
 rm -f $IMG
 mkdir -p $TMPDIR
@@ -164,6 +171,22 @@ if [ -n "$LOOPDEV" ]; then
         # 终端字体配置（font-family 文件路径）
         mkdir -p /tmp/hepu_root_mnt/etc
         cp ${PROJECT}/rootfs/etc/terminal.conf /tmp/hepu_root_mnt/etc/terminal.conf 2>/dev/null
+        # G0/I1: 预置 xash 会话脚本、hug/hepkg 与安装规范目录
+        mkdir -p /tmp/hepu_root_mnt/usr/bin /tmp/hepu_root_mnt/usr/src/hug \
+                 /tmp/hepu_root_mnt/data/apps /tmp/hepu_root_mnt/data/Packages /tmp/hepu_root_mnt/cfg
+        if [ -f "$XASH_SESSION_SH" ]; then
+            cp "$XASH_SESSION_SH" /tmp/hepu_root_mnt/usr/bin/xash-session.sh
+            chmod 755 /tmp/hepu_root_mnt/usr/bin/xash-session.sh
+        fi
+        if [ -f "$HEPKG_BIN" ]; then
+            cp "$HEPKG_BIN" /tmp/hepu_root_mnt/usr/bin/hug
+            cp "$HEPKG_BIN" /tmp/hepu_root_mnt/usr/bin/hepkg
+            chmod 755 /tmp/hepu_root_mnt/usr/bin/hug /tmp/hepu_root_mnt/usr/bin/hepkg
+            echo "  hepkg/hug 已复制到 ext2 (/usr/bin/hepkg)"
+        else
+            echo "  [WARN] 未找到 hepkg 二进制（运行 tools/build_hepkg.sh 生成 build_x86_64/hug）"
+        fi
+        cp "$PROJECT/tools/hug/hug.c" /tmp/hepu_root_mnt/usr/src/hug/hug.c 2>/dev/null
         # P4: S4 用户态 getdents 探针（loop 分支与 debugfs 分支保持一致）
         mkdir -p /tmp/hepu_root_mnt/bin
         mkdir -p /tmp/hepu_root_mnt/mnt
@@ -519,6 +542,24 @@ else
             if [ -f "$INSTALL64" ]; then
                 echo "write $INSTALL64 /bin/install64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
+            # G0/I1: 预置 xash 会话脚本、hug/hepkg 与安装规范目录（debugfs fallback）
+            for d in /usr /usr/bin /usr/src /usr/src/hug /data /data/apps /data/Packages /cfg; do
+                echo "mkdir $d" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
+            done
+            if [ -f "$XASH_SESSION_SH" ]; then
+                echo "write $XASH_SESSION_SH /usr/bin/xash-session.sh" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
+                echo "set_inode_field /usr/bin/xash-session.sh mode 0100755" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
+            fi
+            if [ -f "$HEPKG_BIN" ]; then
+                echo "write $HEPKG_BIN /usr/bin/hug" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
+                echo "write $HEPKG_BIN /usr/bin/hepkg" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
+                echo "set_inode_field /usr/bin/hug mode 0100755" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
+                echo "set_inode_field /usr/bin/hepkg mode 0100755" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
+                echo "  hepkg/hug 已写入 ext2 (/usr/bin/hepkg)"
+            else
+                echo "  [WARN] 未找到 hepkg 二进制（运行 tools/build_hepkg.sh 生成 build_x86_64/hug）"
+            fi
+            echo "write $PROJECT/tools/hug/hug.c /usr/src/hug/hug.c" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
             echo "[6/6] Font + user apps written via debugfs"
         else
             echo "[6/6] Font written via debugfs (user apps not built)"
