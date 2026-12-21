@@ -47,12 +47,12 @@ static inline void usb_outw(uint16_t port, uint16_t val)
 static inline uint32_t usb_inl(uint16_t port)
 {
     uint32_t ret;
-    __asm__ volatile("inl %1, %0" : "=a"(ret) : "Nd"(port));
+    __asm__ volatile("inl %1, %0" : "=a"(ret) : "d"((uint16_t)(port)));
     return ret;
 }
 static inline void usb_outl(uint16_t port, uint32_t val)
 {
-    __asm__ volatile("outl %0, %1" : : "a"(val), "Nd"(port));
+    __asm__ volatile("outl %0, %1" : : "a"(val), "d"((uint16_t)(port)));
 }
 
 /* V4.48-E93: PCI 配置空间写 (0xCF8/0xCFC) */

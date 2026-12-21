@@ -13,13 +13,13 @@ int pci_device_count = 0;
 static inline uint32_t inl(uint16_t port)
 {
     uint32_t ret;
-    __asm__ volatile ("inl %1, %0" : "=a"(ret) : "Nd"(port));
+    __asm__ volatile ("inl %1, %0" : "=a"(ret) : "d"((uint16_t)(port)));
     return ret;
 }
 
 static inline void outl(uint16_t port, uint32_t val)
 {
-    __asm__ volatile ("outl %0, %1" : : "a"(val), "Nd"(port));
+    __asm__ volatile ("outl %0, %1" : : "a"(val), "d"((uint16_t)(port)));
 }
 
 /* 读 PCI 配置空间: 构造配置地址(bit31=1 + bus:dev:func + 寄存器偏移) */

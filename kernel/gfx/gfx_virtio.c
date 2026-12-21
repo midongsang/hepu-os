@@ -209,7 +209,7 @@ static inline uint16_t virtio_inw(uint16_t port) {
 
 static inline uint32_t virtio_inl(uint16_t port) {
     uint32_t val;
-    __asm__ volatile ("inl %1, %0" : "=a"(val) : "Nd"(port));
+    __asm__ volatile ("inl %1, %0" : "=a"(val) : "d"((uint16_t)(port)));
     return val;
 }
 
@@ -222,7 +222,7 @@ static inline void virtio_outw(uint16_t port, uint16_t val) {
 }
 
 static inline void virtio_outl(uint16_t port, uint32_t val) {
-    __asm__ volatile ("outl %0, %1" : : "a"(val), "Nd"(port));
+    __asm__ volatile ("outl %0, %1" : : "a"(val), "d"((uint16_t)(port)));
 }
 
 /* 读取PCI配置空间 */

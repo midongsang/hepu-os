@@ -35,8 +35,8 @@ static inline uint32_t pci_read_config(uint8_t bus, uint8_t dev,
                     | ((uint32_t)func << 8)
                     | (offset & 0xFC);
     uint32_t val;
-    __asm__ volatile("outl %0, %1" : : "a"(addr), "Nd"(PCI_CONFIG_ADDRESS));
-    __asm__ volatile("inl %1, %0" : "=a"(val) : "Nd"(PCI_CONFIG_DATA));
+    __asm__ volatile("outl %0, %1" : : "a"(addr), "d"((uint16_t)(PCI_CONFIG_ADDRESS)));
+    __asm__ volatile("inl %1, %0" : "=a"(val) : "d"((uint16_t)(PCI_CONFIG_DATA)));
     return val;
 }
 
@@ -53,7 +53,7 @@ static inline void dma_outb(uint16_t port, uint8_t val)
 }
 static inline void dma_outl(uint16_t port, uint32_t val)
 {
-    __asm__ volatile("outl %0, %1" : : "a"(val), "Nd"(port));
+    __asm__ volatile("outl %0, %1" : : "a"(val), "d"((uint16_t)(port)));
 }
 
 /* ---- DMA 静态缓冲(页对齐, identity 映射内, 虚拟=物理) ---- */
