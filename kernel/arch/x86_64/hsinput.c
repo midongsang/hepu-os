@@ -13,6 +13,7 @@ static int g_sh = 768;
 static int g_wheel_acc = 0;
 static int last_left = 0;
 static int last_right __attribute__((unused)) = 0;
+static int g_hs_pending_e0 = 0;   /* 0xE0 扩展键前缀跨轮状态 */
 
 /* ---- 外部依赖 (USB/PS2 驱动与桌面回调) ---- */
 extern void usb64_poll(void);
@@ -168,6 +169,13 @@ void hs_input_init(int screen_width, int screen_height)
     g_sh = screen_height;
 }
 
+void hs_input_reset_after_session(void)
+{
+    g_hs_pending_e0 = 0;   /* 丢掉会话切换瞬间残留的 0xE0 扩展前缀 */
+    g_wheel_acc = 0;
+    last_left = 0;
+}
+
 /* P2: 真实分辨率切换后同步输入边界；鼠标下一次采样会按新 g_sw/g_sh 夹紧。 */
 void hs_input_set_screen(int screen_width, int screen_height)
 {
@@ -187,7 +195,6 @@ int hs_input_get_mod(void)
 }
 
 /* V0.13.8 P5: 0xE0 扩展键前缀 → 内部码归一化 (USB HID 与 PS/2 统一) */
-static int g_hs_pending_e0 = 0;
 static int hs_normalize_ext(int key);
 /* USB HID 功能键用 0xA0-0xAB 内部码, PS/2 用 Set1 0x3B-0x44/0x57/0x58。
  * hpdesk 按 Set1 判断 F2-F8/F11/F12, 不归一化会导致 USB 键盘上所有功能键失效。 */

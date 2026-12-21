@@ -455,11 +455,21 @@ void hpdesk_pinch_resize(int dir);  /* V0.13.8 P5: 触摸捏合缩放 */
 #define HS_APP_LOGVIEW 12  /* V0.55: 日志查看器 */
 #define HS_APP_IMAGE 13    /* 图片查看器 */
 #define HS_APP_VIEWER 14   /* 文本查看器 */
+#define HS_APP_GAME 15     /* 外部应用/游戏入口 (/data/apps/registry.tsv) */
 extern int g_pending_app;
 void hpdesk_set_theme(hs_theme_t theme);
 void hpdesk_add_widget(hs_panel_pos_t panel, hs_widget_type_t type);
 void hpdesk_add_app(const char *name, const char *command, const char *icon);
 void hpdesk_toggle_launcher(void);
+/* 外部应用 (I2): 读取 /data/apps/registry.tsv 追加到启动器/侧栏.
+ * hpdesk_take_external_launch: 取走一次由 HS_APP_GAME 发起的启动请求,
+ * 返回 1 并填充 app_id/entry/runtime; 无请求返回 0. */
+void hpdesk_registry_reload(void);
+int  hpdesk_take_external_launch(char *app_id, int app_id_cap,
+                                 char *entry, int entry_cap,
+                                 char *runtime, int runtime_cap);
+void hpdesk_external_session_begin(void);
+void hpdesk_external_session_end(void);
 void hpdesk_show_desktop(void);
 void hpdesk_switch_workspace(int ws);
 int hpdesk_reload(void);  /* 重新加载配置 */

@@ -16,6 +16,7 @@ extern int hpdesk_init(int width, int height);
 extern void hpdesk_render(void);
 extern void hpdesk_handle_key(int key);
 extern void hpdesk_update_mouse(int x, int y);
+int g_dbg_after_game_frames = 0;
 extern void hpdesk_mark_dirty(void);
 extern void hpdesk_claim_owner(void);
 extern void hpdesk_deskstate_drain(void);
@@ -23,6 +24,11 @@ extern void hpdesk_mouse_down(int x, int y);
 extern void hpdesk_mouse_up(int x, int y);
 extern void hpdesk_handle_click(int x, int y);
 extern void hpdesk_handle_right_click(int x, int y);
+extern int hpdesk_take_external_launch(char *app_id, int app_id_cap,
+                                       char *entry, int entry_cap,
+                                       char *runtime, int runtime_cap);
+extern void hpdesk_external_session_begin(void);
+extern void hpdesk_external_session_end(void);
 
 /* 输入 */
 extern int keyboard64_haschar(void);
@@ -64,6 +70,103 @@ int desktop64_gui_ready(void)
 }
 int hepu_nographics = 0;  /* hepu.nographics: 默认图形模式，要文本改1 */
 /* P3: hepu_dev_mode 全局变量已移除，改为 per-process 会话级（hepu_is_dev） */
+
+static int desktop64_streq(const char *a, const char *b)
+{
+    while (*a && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+
+/* G1/I2: 桌面全屏外部应用会话.
+ * 主循环在 hepu_exec 中同步阻塞 => 桌面不再渲染/消费输入; Xorg 以 fbdev mmap
+ * 取得前台所有权并绘制; 脚本/Xash 退出后 sys_exit 自动释放 owner 并恢复模式,
+ * 这里兜底 restore + 清残留键鼠 + 刷新 registry + 整屏重绘回到桌面. */
+static void desktop64_run_external_session(const char *app_id,
+                                           const char *entry,
+                                           const char *runtime)
+{
+    extern void vga_put_hex(uint64_t);
+    extern void keyboard64_flush(void);
+    extern void usb64_kbd_flush(void);
+    extern int gfx64_fb_mode_restore(void);
+    extern int gfx64_fb_mode_switched(void);
+
+    vga_puts("[GAME] session begin id=");
+    vga_puts(app_id);
+    vga_puts(" runtime=");
+    vga_puts(runtime);
+    vga_puts(" entry=");
+    vga_puts(entry);
+    vga_puts("\n");
+    hpdesk_external_session_begin();
+    keyboard64_flush();
+    usb64_kbd_flush();
+    hs_input_reset_after_session();
+
+    int rc;
+    { extern void process64_kernel_exec_enter(void);
+      extern void process64_kernel_exec_leave(void);
+    process64_kernel_exec_enter();
+    if (desktop64_streq(runtime, "session-x11")) {
+        const char *argv[3];
+        argv[0] = "/bin/dash";
+        argv[1] = entry;
+        argv[2] = 0;
+        vga_puts("[GAME] hepu_exec /bin/dash ");
+        vga_puts(entry);
+        vga_puts("\n");
+        rc = hepu_exec("/bin/dash", 2, argv);
+    } else {
+        const char *argv[2];
+        argv[0] = entry;
+        argv[1] = 0;
+        vga_puts("[GAME] hepu_exec ");
+        vga_puts(entry);
+        vga_puts("\n");
+        rc = hepu_exec(entry, 1, argv);
+    }
+    process64_kernel_exec_leave();
+    }
+    vga_puts("[GAME] session return rc=");
+    vga_put_hex((uint64_t)(int64_t)rc);
+    vga_puts("\n");
+    /* G2: Xorg 异常残留兜底。HepuOS 的 exec 会换用户槽 PID，dash 的 `$!`
+     * 仍指向 fork 子 pid，脚本 cleanup 里的 kill "$X_PID" 找不到 Xorg；
+     * 而 Xorg 还占着 desk_fb_owner，hpdesk 的 present 会全部被跳过（黑屏 +
+     * 残留光标）。session-x11 约定同一时刻只能有一个前台会话，桌面返回后
+     * 仍占 fb owner 的进程必然是遗留 Xorg：直接终止并释放前台。 */
+    if (desktop64_streq(runtime, "session-x11")) {
+        extern int desk_fb_owner_pid(void);
+        extern int user_process_kill(int pid);
+        extern void desk_fb_owner_release(int pid);
+        int stale_owner = desk_fb_owner_pid();
+        if (stale_owner >= 0) {
+            vga_puts("[GAME] leftover fb owner pid=");
+            vga_put_hex((uint64_t)stale_owner);
+            vga_puts(" -> terminating\n");
+            int krc = user_process_kill(stale_owner);
+            vga_puts("[GAME] leftover kill rc=");
+            vga_put_hex((uint64_t)(int64_t)krc);
+            vga_puts("\n");
+            desk_fb_owner_release(stale_owner);
+            vga_puts("[GAME] fb owner after release=");
+            vga_put_hex((uint64_t)(int64_t)desk_fb_owner_pid());
+            vga_puts("\n");
+        }
+    }
+    if (gfx64_fb_mode_switched()) {
+        int rr = gfx64_fb_mode_restore();
+        vga_puts("[GAME] fb mode restore rc=");
+        vga_put_hex((uint64_t)(int64_t)rr);
+        vga_puts("\n");
+    }
+    keyboard64_flush();
+    usb64_kbd_flush();
+    hs_input_reset_after_session();
+    hpdesk_external_session_end();
+    vga_puts("[GAME] desktop restored\n");
+    g_dbg_after_game_frames = 3;
+}
 
 /* 图形模式初始化（读取bootloader传递的VBE信息） */
 int desktop64_init(void)
@@ -423,7 +526,20 @@ void desktop64_run(void)
             /* 取帧走注册表: desk_tick() 内部调当前桌面的 frame。
              * 现在注册的就是 hpdesk, frame 等价于 hpdesk_render();
              * 换成别的桌面时这里不需要改。 */
-            { extern int desk_tick(void); desk_tick(); }
+            { extern int desk_tick(void);
+              extern int g_dbg_after_game_frames;
+              extern void vga_put_hex(uint64_t);
+              if (g_dbg_after_game_frames > 0) {
+                  g_dbg_after_game_frames--;
+                  vga_puts("[GAME] desk_tick enter\n");
+                  int drc = desk_tick();
+                  vga_puts("[GAME] desk_tick done rc=");
+                  vga_put_hex((uint64_t)(int64_t)drc);
+                  vga_puts("\n");
+              } else {
+                  desk_tick();
+              }
+            }
             g_cyc_render_call += desktop64_rdtsc() - __t;
         }
 
@@ -439,6 +555,16 @@ void desktop64_run(void)
                  * 启动请求会被静默丢弃。 */
                 hpdesk_handle_pending_app(pend);
                 vga_puts("[DESKTOP64] Pending app request handled by Hepu Desktop\n");
+                /* I2: 外部应用/游戏请求 -> 阻塞运行会话, 退出后恢复桌面 */
+                {
+                    char xid[32], xentry[160], xruntime[24];
+                    if (hpdesk_take_external_launch(xid, sizeof(xid),
+                                                    xentry, sizeof(xentry),
+                                                    xruntime, sizeof(xruntime))) {
+                        desktop64_run_external_session(xid, xentry, xruntime);
+                        last_render_ms = 0;  /* 返回后立即重绘桌面 */
+                    }
+                }
             }
         }
 

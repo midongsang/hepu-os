@@ -1,0 +1,2125 @@
+[Stage2_64] Starting...
+[Stage2_64] DBG: LM capable=YES
+[Stage2_64] DBG: cfg sector valid
+[Stage2_64] Boot menu starting...
+[Stage2_64] Saved boot choice found (ESC=menu, 2s)
+[Stage2_64] Setting VBE mode 1024x768x32...
+[M70] edid=0400x0300 mm=0104x00C3
+[M70] vbe candidates=0036
+[M70] edid picked=0400x0300x0018
+[Stage2_64] VBE mode set OK
+[Stage2_64] Loading kernel...
+[Stage2_64] Kernel loaded OK
+[Stage2_64] Entering protected mode...
+[Stage2_64] Protected mode OK
+[Stage2_64] Kernel copied to 0x100000
+[Stage2_64] CPU supports long mode
+[Stage2_64] Page tables built, enabling paging...
+LM>
+JMP>
+�-
+[UART] COM1 initialized at 115200 baud
+=== HepuOS 64-bit Kernel booting ===
+[OK] Long mode active
+[BOOT] cores cycles=0x4175022
+[BOOT] cores
+[INIT] phase:  cores subsystem 
+[OK] Physical memory manager initialized
+[BOOT] step1 done
+[BOOT] step2 done (drv_init)
+[OK] Kernel heap initialized
+[OK] Crypto core initialized
+[OK] PIT timer initialized
+[OK] Switched to kernel page tables
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x5B26B92
+[BOOT] hw_driver
+[INIT] phase:  HW driver 
+[OK] Early IDT installed
+[GFX64] early fb text mirror active: 0x400x0x300
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[APIC] Switched to pure APIC mode
+[OK] TSS loaded (0x38)
+[APIC] timer calibrated: tick_hz=0x3B8EB62 ICR=0xF3F2 src=HPET
+[APIC] send INIT to CPU 0x1
+[APIC] INIT sent
+[APIC] send STARTUP vector=0x8 to CPU 0x1
+[APIC] STARTUP sent
+[SB18] cpu=0x0000000000000001 tss_sel=0x0000000000000048 rsp0=0x00000000002a21f0 rsp_now=0x0000000002929cd0
+[SB17] cpu=0x0000000000000001 gs_percpu=0x0000000000384a80
+[SB19] cpu=0x0000000000000001 lapic_id=0x0000000000000001 ver=0x0000000000000014
+[APIC] timer calibrated: tick_hz=0x3B8EB62 ICR=0xF3F2 src=HPET
+[OK] SMP done
+[BOOT] step5 done (SMP)
+0000000000384A4000000000002699500000000000384A40[BOOT] security cycles=0xB4E1742
+[BOOT] security
+[INIT] phase:  security encryption 
+[BOOT] fs cycles=0xDB6523C
+[BOOT] fs
+[INIT] phase:  fs 
+[OK] ext2 filesystem mounted
+[CONFORM64] read_c32=MISSING
+[CONFORM64] verify_c64=FROM_64BIT
+[BOOT] step6 done (ext2)
+[EVENT] early save to /hepu_events.log
+[GFX64] boot mode table: 0x6 entries
+[GFX64] bochs dispi 0x400x0x300x32
+[GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+[OK] Graphics initialized
+[BOOT] net cycles=0x1B759B92
+[BOOT] net
+[INIT] phase:  net proto 
+[OK] Ethernet driver initialized
+[OK] Network stack initialized (ETH/ARP/IP/IPv6/ICMP/ICMPv6/UDP/TCP)
+[BOOT] sys_service cycles=0x1BDEA7D0
+[BOOT] sys_service
+[INIT] phase:  system service 
+[SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+[UART] COM1 initialized at 115200 baud
+[OK] All drivers registered to unified framework
+[OK] E1000 initialized
+[OK] Network up (E1000 + TCP/IP, static 10.0.2.15)
+[BOOT] app_framework cycles=0x1ECD9422
+[BOOT] app_framework
+[INIT] phase:  app framework 
+[DESKTOP64] Desktop initialized: 1024x768
+[INIT] Desktop environment ready
+[LUA64] selftest start
+hepu lua Lua 5.4
+sum(1..100)=5050
+sqrt2=1.414213
+table=1,4,9,16,25
+acc=66666.6666
+[LUA64] selftest result: ok
+[HPET] tick对账 kernel_tick=0x14A hpet_tick=0xE
+[EVENT] saved to /hepu_events.log
+[RSA] sig verify init 
+[RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+[ECDHE] ECDHE init 
+[ECDHE] supports: secp256r1, secp384r1, secp521r1, X25519
+[X509] cert verify init 
+[X509] supports RSA/ECDSA, SHA1/SHA256/SHA384/SHA512
+[TLS] TLS/SSL encryption transport init 
+[TLS] supports TLS 1.2/1.3, AES-128/256-GCM
+[TLS-CRYPTO] initialized
+[TLS-HS] TLS handshake module init 
+[TLS-HS] integrated: ECDHE+RSA+HKDF+X.509
+[TLS-CLIENT] initialized (TLS 1.2)
+[TLS-REC] TLS 1.3 record layer initialized
+[OK] Crypto full + TLS ready
+[REG] user programs registered, starting autorun set...
+[REG] exec /bin/hello.elf[USER64] exec: /bin/hello.elf
+[USER64] exec: read 7520 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xB18, memsz=0xB18
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/hello.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/hello.elf (CR3=0x0000000002E10000)
+========================================
+  HepuOS 64-bit User Mode Application
+  Hello World from ELF64 user space!
+========================================
+
+This program runs in ring 3 (user mode).
+It uses syscall instruction to request
+kernel services.
+
+PID: 100
+System time: 1797864648
+
+System calls tested:
+  - write (fd=1, stdout)
+  - getpid
+  - time
+  - exit (code=0)
+
+User mode application completed.
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/hello.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+[USER64] exec: read 6712 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x7F0, memsz=0x7F0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x00000000007664A0 (exec stack copy skipped)
+[USER64] Switching to user process /bin/sec_test.elf (CR3=0x0000000002E10000)
+SEC-OK valid user write
+valid    write ret=24 (expect 24)
+[SECURITY] copy_from_user: invalid user address 0x...
+kernel   write ret=- (expect -1)
+[SECURITY] copy_from_user: invalid user address 0x...
+unmapped write ret=- (expect -1, no crash)
+SEC-TEST DONE
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/clone_test.elf rc=-2
+ -> not found
+[REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+[USER64] exec: read 6080 bytes
+[USER64] exec: entry=0x00000000400000F0
+[ELF64] Loading ELF64: entry=0x400000F0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x4B9, memsz=0x7A0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x00000000007664A0 (exec stack copy skipped)
+[USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002E10000)
+PID PPID STATE PRI PAGES NAME
+0 0 RUN 0 0 idle
+901 0 RUN 0 0 idle1
+1 0 READY 0 4 kbeat
+2 0 READY 2 4 khouse
+3 0 READY 3 4 kstat
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 5744 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x3
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x400, memsz=0x400
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x40000120 phnum=0x3 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x2E13C78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x00000000007664A0 (exec stack copy skipped)
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002E10000)
+pid=100 uid=0 euid=0 gid=0 egid=0
+clock_gettime ret=0 sec=1797864648 nsec=0
+OK
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=000007E9 bytes=007E9000 w=00000400 h=00000300
+[GFXDB] backend equivalence PASS bpp=0x20 lfb=0x52F49DC5 exp=0x52F49DC5 mirror=0x52F49DC5
+[SELFTEST] /sdlinput_autorun -> /bin/m1_sdlinput.elf -c
+[USER64] exec: /bin/m1_sdlinput.elf
+[ELF32] exec: /bin/m1_sdlinput.elf
+[ELF32] type=0x2 entry=0x50001120 link=0x50000000
+[ELF32] loaded, base=0x50000000 size=0x5000 entry=0x50001120
+[ELF32] interpreter=/lib/ld-linux.so.2
+[ELF32] loaded, base=0x60000000 size=0x35000 entry=0x6001B5C0
+[ELF32] ready: code=0x50000000 entry=0x6001B5C0 size=0x5000
+[USER64] Mapped code: 5 pages @ 0x0000000050000000
+[STACK32] rsp=0x6FFFFEC0 argc=0x2 phdr=0x50000034 base=0x60000000
+[USER64] Created ELF user process /bin/m1_sdlinput.elf (PID=100, entry=0x000000006001B5C0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x00000000007664A0 (exec stack copy skipped)
+[USER64] Switching to user process /bin/m1_sdlinput.elf (CR3=0x0000000002E10000)
+[IDE64] read-sectors reset retry lba=0xC22B
+[INT80] set_thread_area entry=0xFFFFFFFF base=0x64001080 limit=0xFFFFF flags=0x51 gs_before=0x384A40
+[INT80] set_thread_area done gs_after=0x64001080 desc=0x64CFF2001080FFFF
+[big] start
+[big] 96 MB ok at 0x70000000 (bad=0)
+[IPV6] DAD valid fe80:0:0:0:5054:ff:fe12:3456 (link-local)
+[IPV6] MLDv2 report groups=2
+[big] 64 MB ok at 0x70000000 (bad=0)
+[big] 32 MB ok at 0x70000000 (bad=0)
+[big] done
+[EXITDBG] exit_group code=0
+[I80RING] last syscalls (old->new):
+  nr=0xC0 a1=0x6419D000 a2=0x80000
+  nr=0xC0 a1=0x6421D000 a2=0x3000
+  nr=0xC0 a1=0x64220000 a2=0x991C
+  nr=0x6 a1=0x3 a2=0x0
+  nr=0xF3 a1=0x6FFFFAF0 a2=0x64000740
+  nr=0x102 a1=0x640010E8 a2=0x60034940
+  nr=0x137 a1=0x640010EC a2=0xC
+  nr=0x182 a1=0x64001520 a2=0x20
+  nr=0x7D a1=0x6421D000 a2=0x2000
+  nr=0x7D a1=0x50003000 a2=0x1000
+  nr=0x7D a1=0x60032000 a2=0x2000
+  nr=0xBF a1=0x3 a2=0x6FFFFAD4
+  nr=0x4 a1=0x2 a2=0x50002023
+  nr=0xC0 a1=0x0 a2=0x6000000
+  nr=0x4 a1=0x2 a2=0x6FFFDD6C
+  nr=0x5B a1=0x70000000 a2=0x6000000
+  nr=0xC0 a1=0x0 a2=0x4000000
+  nr=0x4 a1=0x2 a2=0x6FFFDD7C
+  nr=0x5B a1=0x70000000 a2=0x4000000
+  nr=0xC0 a1=0x0 a2=0x2000000
+  nr=0x4 a1=0x2 a2=0x6FFFDD7C
+  nr=0x5B a1=0x70000000 a2=0x2000000
+  nr=0x4 a1=0x2 a2=0x50002030
+  nr=0xFC a1=0x0 a2=0xFC
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/m1_sdlinput.elf rc=100
+[SELFTEST] sdlinput returned 100
+[DESKOWN] owner slot=0x0 (dirty+zorder+focus armed)
+[WM] create owner-probe 320x200
+[DESKOWN] zorder/focus selftest PASS pass=0x3 reject=0x0 create_probe=0x1 fail_code=0x0
+[DESKOWN] selftest PASS pass=00000003 reject=00000000 create_probe=00000001 fail_code=00000000
+[USB64] No UHCI controller found
+[EHCI64] No EHCI controller found
+[XHCI] Controller not found
+[WALLPAPER] layout loaded=Fill
+[DISPLAY] runtime modes available: 1600x1200 1280x1024 1152x864 1024x768
+[DISP] list cw=00000400 ch=00000300 live=00000001 m0=00000640x000004B0 m1=00000500x00000400
+[Hepu Desktop] config: 3 sections, background=0xf0ebe0
+[SCALE] edid dpi=00000064 -> 00000064%
+[DISPLAY] auto scale=100% (screen 1024x768)
+[SCALE] pct=00000064 bar_h=00000020 island=00000078 accent=00C9A96E theme=00000000
+[NOTIFY] Welcome to Hepu OS: Hepu Desktop loaded
+[SB22] tlb shootdowns=0xCA82
+[WM] create Settings 600x560
+[WM] layout Settings min=480x440
+[BAT] smbios=0x1 chassis=0x2 form=other
+[BAT] acpi=0x1 fadt=0x1 dsdt=0x1 ssdt=0x0 battery=absent
+[BAT] state=absent form_factor=other acpi_battery=absent reason=no-acpi-battery
+[AML] tables=0x1 nodes=0x0 degraded=0x0
+[BAT] aml: PNP0C0A device not found in namespace
+[DESKTOP] ext app cs16 name=CS 1.6 runtime=session-x11
+[DESKTOP] external apps registered=1
+[TTF64] Terminal font loaded: 0x3FBD glyphs, 0xE tables
+[FONT64] full OpenMono Nerd loaded from /fonts (0x329A88 bytes)
+[Hepu Desktop] Initialized (1024x768)
+[DESKTOP64] Hepu Desktop started via desk_registry
+[DESKTOP64] Desktop running with mouse support
+[SERVICES] gui active healthy
+[IPV6] default router fe80:0:0:0:0:0:0:2
+[IPV6] SLAAC tentative fec0:0:0:0:5054:ff:fe12:3456/64
+[IPV6] DAD probe fec0:0:0:0:5054:ff:fe12:3456 (global)
+[DHCP64] Sending Discover...
+[DHCP64] discover rc=0x126
+[SERVICES] start late boot service ...
+[SERVICES] start: residentd
+[PROC64] Created process: residentd (pid=4, prio=2)
+[RESIDENT] spawn pid=0x4 cpu=0x1
+[RESIDENT] launching user ELF on AP
+[USER64] exec: /bin/resident.elf
+[USER64] exec: read 11408 bytes
+[USER64] exec: entry=0x0000000040001230
+[ELF64] Loading ELF64: entry=0x40001230, phdr=0x2
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1837, memsz=0x195C
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/resident.elf (PID=100, entry=0x0000000040001230)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x000000000390AEE8 (exec stack copy skipped)
+[USER64] Switching to user process /bin/resident.elf (CR3=0x0000000002E10000)
+[SERVICES] started: residentd (healthy)
+[SERVICES] late boot services started: 1
+[RESIDENT] start
+[RESIDENT] start
+[BOOT] desktop_frame1
+[GEOM] pct=100 screen=1024x768 logical=1024x768 | sidebar x=10 y=50 w=280 h=500 | cc x=654 y=48 w=360 h=390 | gap_x=364
+[GEOM] theme accent=0xc9a96e panel_bg=0xe8dfd0 panel_fg=0x5c4a32 tab=0
+[GEOM] sidebar clamped: w=280 h=500 right=290 bottom=550 (caps 409/702)
+[PNG64] read n=8022 sig=137,80,78,71
+[RESIDENT] data link ready
+[RESIDENT] ipc mailbox ready pid=100
+[PNG64] decoded 128x128 px0=6,6,4,0
+[PNG64] wallpaper 0 ok read=29667 512x288
+[HSUI] nav hit selftest PASS items=0x8
+[HSUI] swatch hit selftest PASS items=0x8
+[CURSOR] load arrow=0 link=0 text=0 move=0 resize=0/0/0 wait=0 no=0 want=24 ready=1 nominal=24 hot=(1,0)
+[CURSOR] kind=1 at 512,384
+[DHCP64] Offer received, IP: 10.0.2.15
+[DHCP64] discover rc=0x12A
+[DHCP64] Sending Request...
+[DHCP64] IP assigned: 10.0.2.15
+[DHCP64] netmask: 255.255.255.0
+[DHCP64] gateway: 10.0.2.2
+[DHCP64] DNS: 10.0.2.3
+[DHCP64] lease: 0x15180s T1: 0xA8C0s
+[NOTIFY] Network connected: IP: 10.0.2.15
+[NET64] Probe: ICMP echo to gateway 10.0.2.2
+[ARP64] resolved 0xA000202 -> 0x52:0x55:0xA:0x0:0x2:0x2
+[NET64] Probe: TCP connect to 10.0.2.2:8081
+[NET64] Probe: TCP connect sock=0x0
+[ICMP64] echo reply from 10.0.2.2 id=0x1234 seq=0x0
+[TCP64] Connection established
+[NET64] Probe: TCP state=0x4
+[IPV6] DAD valid fec0:0:0:0:5054:ff:fe12:3456 (global)
+[IPV6] SLAAC address valid fec0:0:0:0:5054:ff:fe12:3456/64
+[IPV6] MLDv2 report groups=2
+[MEMPRESS] level=0x0 free=0x7C4A0000
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+[LOGD] consumed=16 wrote=/var/log/hepu/20261221.log bytes=1352 last_seq=16 read=0 recover=0 remote=0/0
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[P0] island t=8
+[P0] island t=16
+[P0] island t=24
+[P0] island t=32
+[P0] island t=40
+[P0] island t=48
+[P0] island t=56
+[P0] island t=64
+[P0] island t=72
+[RESIDENT] tick 2
+[P0] island t=80
+[P0] island t=88
+[P0] island t=96
+[P0] island t=100
+[P0] island t=92
+[P0] island t=84
+[P0] island t=76
+[P0] island t=68
+[P0] island t=60
+[P0] island t=52
+[P0] island t=44
+[RESIDENT] tick 4
+[P0] island t=36
+[P0] island t=28
+[P0] island t=20
+[P0] island t=12
+[P0] island t=4
+[P0] island t=0
+[RESIDENT] tick 6
+[PERF] intervalK=0000EE55 renderK=00005F50 presentK=00000AC4 ratio=00000027 p99K=0002E53F maxK=000303E0
+[PERF2] full=39 fd=5 fa=35 dirty=0 cursor=0 skip=261
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+[LOGD] consumed=7 wrote=/var/log/hepu/20261221.log bytes=1957 last_seq=23 read=16 recover=0 remote=0/0
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[HTTP64] GET http://t.weather.itboy.net/api/weather/city/101250601
+[ARP64] resolved 0xA000203 -> 0x52:0x55:0xA:0x0:0x2:0x3
+[TCP64] Connection established
+[HTTP64] Received 4466 bytes
+[WX] weather fetched temp=5 desc=晴
+[RESIDENT] tick 8
+[RESIDENT] tick 10
+[DESKTOP] ext app cs16 name=CS 1.6 runtime=session-x11
+[DESKTOP] external apps registered=1
+[RESIDENT] tick 12
+[PERF] intervalK=0000B72D renderK=00000F24 presentK=0000016A ratio=00000008 p99K=000390D2 maxK=0004DBEF
+[PERF2] full=5 fd=5 fa=0 dirty=0 cursor=0 skip=295
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 14
+[Launcher] Starting: CS 1.6
+[DESKTOP] external launch queued id=cs16 entry=/usr/bin/xash-session.sh runtime=session-x11
+[DESKTOP64] Pending app request handled by Hepu Desktop
+[GAME] session begin id=cs16 runtime=session-x11 entry=/usr/bin/xash-session.sh
+[GAME] hepu_exec /bin/dash /usr/bin/xash-session.sh
+[USER64] exec: /bin/dash
+[USER64] exec: read 125640 bytes
+[USER64] exec: entry=0x0000000000004760
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x22000
+[ELF64] Loading ELF64: entry=0x4760, phdr=0xD
+[ELF64] Total memory needed: 0x22000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x36D8, memsz=0x36D8
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x12BB9, memsz=0x12BB9
+[ELF64] Segment 0x4: vaddr=0x17000, filesz=0x5864, memsz=0x5864
+[ELF64] Segment 0x5: vaddr=0x1DE30, filesz=0x1410, memsz=0x4140
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 34 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x50004760 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3B52C80
+[UPROC] stack argc=0x2
+[UPROC] argv[0x0]=/bin/dash
+[UPROC] argv[0x1]=/usr/bin/xash-session.sh
+[USER64] initial stack: rsp=0x6FFFFC80 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/dash (PID=101, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/dash (CR3=0x0000000003B50000)
+[UNAME buf=0x1879045792]
+[RESIDENT] tick 16
+[XASH-SESSION] legacy app layout /root/xash (app_dir=/data/apps/cs16 missing)
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x640EAB0C ursp=0x6FFFF690 w0x0=0x68010DD0 w0x1=0x68013E60 w0x2=0x68013350 w0x3=0x68010638 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x3B50000 cr3=0x3B50000
+[ASPACE] fork: user aspace copied pml4=0x44ED000 pd1[128] parent=0x3C55027 child=0x44F0027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=5, prio=2)
+[USER64] fork child user slot pid=0x5 slot=0x2 proc64=0x6
+[SYSCALL] fork() created child pid: 5
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x6 pid=0x5
+[EXECVE] enter path=/usr/bin/hepu-rm pidx=6 ppid=5 slot=2
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hepu-rm envc=1
+[USER64] exec: /usr/bin/hepu-rm
+[USER64] exec: read 42688 bytes
+[USER64] exec: entry=0x000000004000113F
+[ELF64] Loading ELF64: entry=0x4000113F, phdr=0x7
+[ELF64] Total memory needed: 0xA000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1E8, memsz=0x1E8
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x5824, memsz=0x5824
+[ELF64] Segment 0x2: vaddr=0x40007000, filesz=0xE64, memsz=0xE64
+[ELF64] Segment 0x3: vaddr=0x40008FD0, filesz=0x160, memsz=0x7C0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 10 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x4000113F phnum=0x7 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x52F6C58
+[UPROC] stack argc=0x4
+[UPROC] argv[0x0]=/usr/bin/hepu-rm
+[UPROC] argv[0x1]=-rf
+[UPROC] argv[0x2]=/tmp/.X0-lock
+[UPROC] argv[0x3]=/tmp/.X11-unix/X0
+[USER64] initial stack: rsp=0x6FFFFC58 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hepu-rm (PID=103, entry=0x000000004000113F)
+[USER64] exec: process created (PID=103)
+[UPROC] pid=103 slot=3 active=1
+[USER64] Switching to user process /usr/bin/hepu-rm (CR3=0x00000000052F4000)
+
+[SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073766237
+[WAIT] ret=5
+[WAIT] pid=-1 opt=1
+[XASH-SESSION] start display=:0 xash=/root/xash/xash3d basedir=/root/hlds2
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x640EAA97 ursp=0x6FFFF8D8 w0x0=0x640EA65F w0x1=0x6003B0C8 w0x2=0x6003B0C8 w0x3=0x6003B0D8 w0x4=0x6003B0D8 w0x5=0x0 w0x6=0x0 w0x7=0x50018EA1
+[FORKDBG] proc_pml4=0x3B50000 cr3=0x3B50000
+[ASPACE] fork: user aspace copied pml4=0x52F4000 pd1[128] parent=0x3C55027 child=0x52F7027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=6, prio=2)
+[USER64] fork child user slot pid=0x6 slot=0x2 proc64=0x6
+[SYSCALL] fork() created child pid: 6
+[XASH-SESSION] xorg pid=6
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x640EAB0C ursp=0x6FFFF850 w0x0=0x0 w0x1=0x68013E88 w0x2=0x50021910 w0x3=0x68014C90 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x3B50000 cr3=0x3B50000
+[ASPACE] fork: user aspace copied pml4=0x5EBD000 pd1[128] parent=0x3C55027 child=0x5EC0027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=7, prio=2)
+[USER64] fork child user slot pid=0x7 slot=0x3 proc64=0x7
+[SYSCALL] fork() created child pid: 7
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x6 pid=0x6
+[EXECVE] enter path=/usr/lib/xorg/Xorg pidx=6 ppid=6 slot=2
+[SYSCALL] execve() -> hepu_exec: /usr/lib/xorg/Xorg envc=3
+[USER64] exec: /usr/lib/xorg/Xorg
+[USER64] exec: read 2590200 bytes
+[USER64] exec: entry=0x000000000004CB50
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x277000
+[ELF64] Loading ELF64: entry=0x4CB50, phdr=0xF
+[ELF64] Total memory needed: 0x277000 bytes (code_start=0x40000, map_at=0x50000000)
+[ELF64] Segment 0x4: vaddr=0x40000, filesz=0x1A2CA9, memsz=0x1A2CA9
+[ELF64] Segment 0x5: vaddr=0x1E3000, filesz=0x77F74, memsz=0x77F74
+[ELF64] Segment 0x7: vaddr=0x25B070, filesz=0xE5F8, memsz=0x4C578
+[ELF64] Segment 0xA: vaddr=0x2A8000, filesz=0xE5F8, memsz=0xE5F8
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 631 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x4FFC0040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x5000CB50 phnum=0xF phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x6A98B80
+[UPROC] stack argc=0xF
+[UPROC] argv[0x0]=/usr/lib/xorg/Xorg
+[UPROC] argv[0x1]=-ac
+[UPROC] argv[0x2]=:0
+[UPROC] argv[0x3]=-config
+[UPROC] argv[0x4]=/etc/X11/xorg.conf
+[UPROC] argv[0x5]=-logfile
+[UPROC] argv[0x6]=/dev/ttyS0
+[UPROC] argv[0x7]=-verbose
+[UPROC] argv[0x8]=3
+[UPROC] argv[0x9]=-noreset
+[UPROC] argv[0xA]=-novtswitch
+[UPROC] argv[0xB]=-listen
+[UPROC] argv[0xC]=tcp
+[UPROC] argv[0xD]=-nolisten
+[UPROC] argv[0xE]=local
+[RESIDENT] tick 18
+[USER64] initial stack: rsp=0x6FFFFB80 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/lib/xorg/Xorg (PID=104, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /usr/lib/xorg/Xorg (CR3=0x0000000006A96000)
+[UNAME buf=0x1879045536]
+[RESIDENT] tick 20
+[RESIDENT] tick 22
+[RESIDENT] tick 24
+failed to install signal handler for signal 11: Operation not permitted
+failed to install signal handler for signal 3: Operation not permitted
+failed to install signal handler for signal 4: Operation not permitted
+failed to install signal handler for signal 8: Operation not permitted
+failed to install signal handler for signal 7: Operation not permitted
+failed to install signal handler for signal 6: Operation not permitted
+failed to install signal handler for signal 31: Operation not permitted
+failed to install signal handler for signal 24: Operation not permitted
+failed to install signal handler for signal 25: Operation not permitted
+[UNMAPPED-LNX] 27
+[UNMAPPED-LNX] 26
+[UNMAPPED-LNX] 111
+[EXT2-64] hardlink: /tmp/.X0-lock -> /tmp/.tX0-lock
+sigaction: Operation not permitted
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=643 wr=-1
+[UNMAPPED-LNX] 74
+[UNAME buf=0x1879045152]
+[UNAME buf=0x1879045152]
+[UNAME buf=0x1879045152]
+Warning: getifaddrs returns Address family not supported by protocol
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=69 wr=-1
+Warning: getifaddrs returns Address family not supported by protocol
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=69 wr=-1
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+sigaction: Operation not permitted
+[UNMAPPED-LNX] 332
+[config] failed to pre-init udev
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=33 wr=-1
+
+X.Org X Server 1.21.1[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=22 wr=-1
+.7[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=2 wr=-1
+
+X Protocol Version 11, Revision 0
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=35 wr=-1
+[UNAME buf=0x1879045984]
+Current Operating System: Linux localhost 6.0.0 1 x86_64
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=57 wr=-1
+xorg-server 2:21.1.7-3+deb12u12 (https://www.debian.org/support) 
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=66 wr=-1
+Current version of pixman: 0.42.2
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=34 wr=-1
+	Before reporting problems, check http://wiki.x.org
+	to make sure that you have the latest version.
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=100 wr=-1
+Markers: [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=9 wr=-1
+(--) probed, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+(**) from config file, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=23 wr=-1
+(==) default setting,
+	[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=23 wr=-1
+(++) from command line, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=24 wr=-1
+(!!) notice, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+(II) informational,
+	[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=21 wr=-1
+(WW) warning, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=14 wr=-1
+(EE) error, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=12 wr=-1
+(NI) not implemented, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=22 wr=-1
+(??) unknown.
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=14 wr=-1
+[UNMAPPED-LNX] 201
+(++) Log file: "/dev/ttyS0", Time: Wed Dec 31 23:59:59 1969
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+(++) Using config file: "/etc/X11/xorg.conf"
+(==) Using system config directory "/usr/share/X11/xorg.conf.d"
+(==) ServerLayout "HepuLayout"
+(**) |-->Screen "HepuScreen" (0)
+(**) |   |-->Monitor "HepuMonitor"
+(**) |   |-->Device "HepuFB"
+(**) |-->Input Device "HepuKeyboard"
+(**) |-->Input Device "HepuMouse"
+(==) Automatically adding devices
+(==) Automatically enabling devices
+(==) Automatically adding GPU devices
+(==) Automatically binding GPU devices
+(==) Max clients allowed: 256, resource mask: 0x1fffff
+(WW) `fonts.dir' not found (or not valid) in "/usr/share/fonts/X11/misc".
+	Entry deleted from font path.
+	(Run 'mkfontdir' on "/usr/share/fonts/X11/misc").
+(WW) The directory "/usr/share/fonts/X11/cyrillic" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/100dpi/" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/75dpi/" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/Type1" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/100dpi" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/75dpi" does not exist.
+	Entry deleted from font path.
+(==) FontPath set to:
+	built-ins
+(==) ModulePath set to "/usr/lib/xorg/modules"
+(II) Loader magic: 0x5021ef00
+(II) Module ABI versions:
+	X.Org ANSI C Emulation: 0.4
+	X.Org Video Driver: 25.2
+	X.Org XInput driver : 24.4
+	X.Org Server Extension : 10.0
+[UNMAPPED-LNX] 118
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+(II) no primary bus or device found
+(II) LoadModule: "glx"
+(II) Loading /usr/lib/xorg/modules/extensions/libglx.so
+[RESIDENT] tick 26
+(II) Module glx: vendor="X.Org Foundation"
+	compiled for 1.21.1.7, module version = 1.0.0
+	ABI class: X.Org Server Extension, version 10.0
+(II) LoadModule: "fbdev"
+(II) Loading /usr/lib/xorg/modules/drivers/fbdev_drv.so
+(II) Module fbdev: vendor="X.Org Foundation"
+	compiled for 1.21.1.3, module version = 0.5.0
+	Module class: X.Org Video Driver
+	ABI class: X.Org Video Driver, version 25.2
+(II) LoadModule: "evdev"
+(II) Loading /usr/lib/xorg/modules/input/evdev_drv.so
+(II) Module evdev: vendor="X.Org Foundation"
+	compiled for 1.21.1.3, module version = 2.10.6
+	Module class: X.Org XInput Driver
+	ABI class: X.Org XInput driver, version 24.4
+(II) FBDEV: driver for framebuffer: fbdev
+(WW) Falling back to old probe method for fbdev
+(II) Loading sub module "fbdevhw"
+(II) LoadModule: "fbdevhw"
+(II) Loading /usr/lib/xorg/modules/fbdevhw.so
+(II) Module fbdevhw: vendor="X.Org Foundation"
+	compiled for 1.21.1.7, module version = 0.0.2
+	ABI class: X.Org Video Driver, version 25.2
+(II) FBDEV(0): using /dev/fb0
+(WW) VGA arbiter: cannot open kernel arbiter, no multi-card support
+(**) FBDEV(0): Depth 24, (--) framebuffer bpp 32
+(==) FBDEV(0): RGB weight 888
+(==) FBDEV(0): Default visual is TrueColor
+(==) FBDEV(0): Using gamma correction (1.0, 1.0, 1.0)
+(II) FBDEV(0): hardware: hepu-fb0 (video memory: 3072kB)
+(DB) xf86MergeOutputClassOptions unsupported bus type 0
+(**) FBDEV(0): Option "ShadowFB" "true"
+(**) FBDEV(0): Option "fbdev" "/dev/fb0"
+(II) FBDEV(0): checking modes against framebuffer device...
+(II) FBDEV(0): 	mode "1024x768" ok
+(II) FBDEV(0): checking modes against monitor...
+(II) FBDEV(0): Virtual size is 1024x768 (pitch 1024)
+(**) FBDEV(0):  Default mode "1024x768": 65.0 MHz (scaled from 0.0 MHz), 48.4 kHz, 60.0 Hz
+(II) FBDEV(0): Modeline "1024x768"x0.0   65.00  1024 1048 1184 1344  768 771 777 806 -hsync -vsync (48.4 kHz d)
+(==) FBDEV(0): DPI set to (96, 96)
+(II) Loading sub module "fb"
+(II) LoadModule: "fb"
+(II) Module "fb" already built-in
+(**) FBDEV(0): using shadow framebuffer
+(II) Loading sub module "shadow"
+(II) LoadModule: "shadow"
+(II) Loading /usr/lib/xorg/modules/libshadow.so
+(II) Module shadow: vendor="X.Org Foundation"
+	compiled for 1.21.1.7, module version = 1.1.0
+	ABI class: X.Org ANSI C Emulation, version 0.4
+(==) FBDEV(0): Backing store enabled
+(II) Initializing extension Generic Event Extension
+(II) Initializing extension SHAPE
+(II) Initializing extension MIT-SHM
+(II) Initializing extension XInputExtension
+(II) Initializing extension XTEST
+(II) Initializing extension BIG-REQUESTS
+(II) Initializing extension SYNC
+(II) Initializing extension XKEYBOARD
+(II) Initializing extension XC-MISC
+(II) Initializing extension SECURITY
+(II) Initializing extension XFIXES
+(II) Initializing extension RENDER
+(II) Initializing extension RANDR
+(II) Initializing extension COMPOSITE
+(II) Initializing extension DAMAGE
+(II) Initializing extension MIT-SCREEN-SAVER
+(II) Initializing extension DOUBLE-BUFFER
+(II) Initializing extension RECORD
+(II) Initializing extension DPMS
+(II) Initializing extension Present
+(II) Initializing extension DRI3
+(II) Initializing extension X-Resource
+(II) Initializing extension XVideo
+(II) Initializing extension XVideo-MotionCompensation
+(II) Initializing extension SELinux
+(II) SELinux: Disabled on system
+(II) Initializing extension GLX
+(II) AIGLX: Screen 0 is not DRI2 capable
+[RESIDENT] tick 28
+[RESIDENT] tick 30
+[RESIDENT] tick 32
+[RESIDENT] tick 34
+[RESIDENT] tick 36
+[UNMAPPED-LNX] 204
+[UTHREAD] created tid=0x3E8 owner=0x4
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3E8 (shared pml4, entry=0x0x64F3F84D, stack=0x0x72308B80)
+[UTHREAD] created tid=0x3E9 owner=0x4
+[CLONE] thread registered, pt_ref=0x2
+[CLONE] thread tid=0x3E9 (shared pml4, entry=0x0x64F3F84D, stack=0x0x72728B80)
+(II) IGLX: Loaded and initialized swrast
+(II) GLX: Initialized DRISWRAST GL provider for screen 0
+(II) Initializing extension XFree86-VidModeExtension
+(II) Initializing extension XFree86-DGA
+(II) Initializing extension XFree86-DRI
+(II) Initializing extension DRI2
+[RESIDENT] tick 38
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x64F03A97 ursp=0x6FFFC0A8 w0x0=0x64F038CC w0x1=0x6003B0C8 w0x2=0x6003B0C8 w0x3=0x6003B0D8 w0x4=0x6003B0D8 w0x5=0x0 w0x6=0x0 w0x7=0xFF
+[FORKDBG] proc_pml4=0x6A96000 cr3=0x6A96000
+[ASPACE] fork: user aspace copied pml4=0x14290000 pd1[128] parent=0x6BDC027 child=0x142D4027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=8, prio=2)
+[USER64] fork child user slot pid=0x8 slot=0x2 proc64=0x8
+[SYSCALL] fork() created child pid: 8
+[WAIT] pid=8 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x8 pid=0x8
+[EXECVE] enter path=/bin/sh pidx=8 ppid=8 slot=2
+[SYSCALL] execve() -> hepu_exec: /bin/sh envc=3
+[USER64] exec: /bin/sh
+[USER64] exec: read 125640 bytes
+[USER64] exec: entry=0x0000000000004760
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x22000
+[ELF64] Loading ELF64: entry=0x4760, phdr=0xD
+[ELF64] Total memory needed: 0x22000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x36D8, memsz=0x36D8
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x12BB9, memsz=0x12BB9
+[ELF64] Segment 0x4: vaddr=0x17000, filesz=0x5864, memsz=0x5864
+[ELF64] Segment 0x5: vaddr=0x1DE30, filesz=0x1410, memsz=0x4140
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 34 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x1680021DFC225FF ph1=0xFFFFFFD0E9000000 interp=0x60000000 ent=0x50004760 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x21DAAB90
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=sh
+[UPROC] argv[0x1]=-c
+[UPROC] argv[0x2]="/usr/bin/xkbcomp" -w 1 "-R/usr/share/X11/xkb" -xkm "-" -em1 "The XKEYBOARD keymap compiler (xkbcomp) reports:" -emp "> " -eml "Errors from xkbcomp are not fatal to the X server" "/var/lib/xkb/server-0.xkm"
+[USER64] initial stack: rsp=0x6FFFFB90 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/sh (PID=105, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=105)
+[UPROC] pid=105 slot=5 active=1
+[USER64] Switching to user process /bin/sh (CR3=0x0000000021DA8000)
+[UNAME buf=0x1879045552]
+[RESIDENT] tick 40
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x640EAB0C ursp=0x6FFFF860 w0x0=0x78 w0x1=0x68010A80 w0x2=0x680105C8 w0x3=0x68010880 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x21DA8000 cr3=0x21DA8000
+[ASPACE] fork: user aspace copied pml4=0x22745000 pd1[128] parent=0x21EAD027 child=0x22748027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=9, prio=2)
+[USER64] fork child user slot pid=0x9 slot=0x2 proc64=0x9
+[SYSCALL] fork() created child pid: 9
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x9 pid=0x9
+[EXECVE] enter path=/usr/bin/xkbcomp pidx=9 ppid=9 slot=2
+[SYSCALL] execve() -> hepu_exec: /usr/bin/xkbcomp envc=3
+[USER64] exec: /usr/bin/xkbcomp
+[USER64] exec: read 222144 bytes
+[USER64] exec: entry=0x0000000000006210
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x39000
+[ELF64] Loading ELF64: entry=0x6210, phdr=0xD
+[ELF64] Total memory needed: 0x39000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x34E0, memsz=0x34E0
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x210CD, memsz=0x210CD
+[ELF64] Segment 0x4: vaddr=0x26000, filesz=0xD480, memsz=0xD480
+[ELF64] Segment 0x5: vaddr=0x349F0, filesz=0x2058, memsz=0x3D58
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 57 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x60000000 ent=0x50006210 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x2353EB50
+[UPROC] stack argc=0xD
+[UPROC] argv[0x0]=/usr/bin/xkbcomp
+[UPROC] argv[0x1]=-w
+[UPROC] argv[0x2]=1
+[UPROC] argv[0x3]=-R/usr/share/X11/xkb
+[UPROC] argv[0x4]=-xkm
+[UPROC] argv[0x5]=-
+[UPROC] argv[0x6]=-em1
+[UPROC] argv[0x7]=The XKEYBOARD keymap compiler (xkbcomp) reports:
+[UPROC] argv[0x8]=-emp
+[UPROC] argv[0x9]=> 
+[UPROC] argv[0xA]=-eml
+[UPROC] argv[0xB]=Errors from xkbcomp are not fatal to the X server
+[UPROC] argv[0xC]=/var/lib/xkb/server-0.xkm
+[USER64] initial stack: rsp=0x6FFFFB50 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/xkbcomp (PID=106, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=106)
+[UPROC] pid=106 slot=6 active=1
+[USER64] Switching to user process /usr/bin/xkbcomp (CR3=0x000000002353C000)
+[UNAME buf=0x1879045488]
+[RESIDENT] tick 42
+
+[SYSCALL64] fork-child exit pidx=9 code=0 curidx=9 retrip=1680169841
+[WAIT] ret=9
+[WAIT] pid=-1 opt=1
+
+[SYSCALL64] fork-child exit pidx=8 code=0 curidx=8 retrip=1678682993
+[WAIT] ret=8
+[RESIDENT] tick 44
+(II) Using input driver 'evdev' for 'HepuKeyboard'
+(**) Option "CoreKeyboard"
+(**) HepuKeyboard: always reports core events
+(**) evdev: HepuKeyboard: Device: "/dev/input/event0"
+(EE) evdev: HepuKeyboard: stat failed (No such file or directory). cannot check for duplicates.
+(--) evdev: HepuKeyboard: Vendor 0x1 Product 0x1
+(--) evdev: HepuKeyboard: Found keys
+(II) evdev: HepuKeyboard: Configuring as keyboard
+(II) XINPUT: Adding extended input device "HepuKeyboard" (type: KEYBOARD, id 6)
+(**) Option "xkb_rules" "evdev"
+(EE) evdev: HepuKeyboard: Failed to set keyboard controls: Operation not permitted
+(**) Option "AutoRepeat" "60000 1000"
+(**) AutoRepeat: 60000 1000
+(EE) evdev: HepuKeyboard: stat failed (No such file or directory). cannot check for duplicates.
+(II) Using input driver 'evdev' for 'HepuMouse'
+(**) Option "CorePointer"
+(**) HepuMouse: always reports core events
+(**) evdev: HepuMouse: Device: "/dev/input/event1"
+(EE) evdev: HepuMouse: stat failed (No such file or directory). cannot check for duplicates.
+(--) evdev: HepuMouse: Vendor 0x2 Product 0x1
+(--) evdev: HepuMouse: Found 3 mouse buttons
+(--) evdev: HepuMouse: Found scroll wheel(s)
+(--) evdev: HepuMouse: Found relative axes
+(--) evdev: HepuMouse: Found x and y relative axes
+(II) evdev: HepuMouse: Configuring as mouse
+(II) evdev: HepuMouse: Adding scrollwheel support
+(**) evdev: HepuMouse: YAxisMapping: buttons 4 and 5
+(**) evdev: HepuMouse: EmulateWheelButton: 4, EmulateWheelInertia: 10, EmulateWheelTimeout: 200
+(II) XINPUT: Adding extended input device "HepuMouse" (type: MOUSE, id 7)
+(II) evdev: HepuMouse: initialized for relative axes.
+(**) HepuMouse: (accel) keeping acceleration scheme 1
+(**) HepuMouse: (accel) acceleration profile 0
+(**) HepuMouse: (accel) acceleration factor: 2.000
+(**) HepuMouse: (accel) acceleration threshold: 4
+(EE) evdev: HepuMouse: stat failed (No such file or directory). cannot check for duplicates.
+[UTHREAD] created tid=0x3EA owner=0x4
+[CLONE] thread registered, pt_ref=0x3
+[CLONE] thread tid=0x3EA (shared pml4, entry=0x0x64F3F84D, stack=0x0x72829B80)
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+[FORKTRAMP] cpu=0x0 idx=0x7 pid=0x7
+[EXECVE] enter path=/bin/xwait pidx=7 ppid=7 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/xwait envc=3
+[USER64] exec: /bin/xwait
+[USER64] exec: read 16040 bytes
+[USER64] exec: entry=0x0000000000001100
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x5000
+[ELF64] Loading ELF64: entry=0x1100, phdr=0xD
+[ELF64] Total memory needed: 0x5000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x6B0, memsz=0x6B0
+[ELF64] Segment 0x3: vaddr=0x1000, filesz=0x1F9, memsz=0x1F9
+[ELF64] Segment 0x4: vaddr=0x2000, filesz=0xF8, memsz=0xF8
+[ELF64] Segment 0x5: vaddr=0x3D98, filesz=0x278, memsz=0x280
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 5 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x60000000 ent=0x50001100 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x22024C70
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/xwait
+[USER64] initial stack: rsp=0x6FFFFC70 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/xwait (PID=102, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /bin/xwait (CR3=0x0000000022022000)
+[UNAME buf=0x1879045776]
+[RESIDENT] tick 46
+[UNMAPPED-LNX] 38
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1680010097
+[WAIT] ret=7
+[WAIT] pid=-1 opt=1
+[XASH-SESSION] x ready
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x640EAB0C ursp=0x6FFFF500 w0x0=0x0 w0x1=0x68013E88 w0x2=0x680139A8 w0x3=0x680107A0 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x3B50000 cr3=0x3B50000
+[ASPACE] fork: user aspace copied pml4=0x22022000 pd1[128] parent=0x3C55027 child=0x22025027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=10, prio=2)
+[USER64] fork child user slot pid=0xA slot=0x2 proc64=0x7
+[SYSCALL] fork() created child pid: 10
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x7 pid=0xA
+[EXECVE] enter path=/bin/busybox pidx=7 ppid=10 slot=2
+[SYSCALL] execve() -> hepu_exec: /bin/busybox envc=3
+[USER64] exec: /bin/busybox
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/busybox rc=-2
+[EXECVE] hepu_exec rc=-2
+[SYSCALL] execve() ERROR: hepu_exec failed
+
+[SYSCALL64] fork-child exit pidx=7 code=126 curidx=7 retrip=1678682993
+[WAIT] ret=10
+[WAIT] pid=-1 opt=1
+[XASH-SESSION] launching xash3d args=-noenginejoy -game cstrike -console -windowed -width 640 -height 480 -nosound -dev 2
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x640EAB0C ursp=0x6FFFF940 w0x0=0x0 w0x1=0x68013E88 w0x2=0x500218C8 w0x3=0x680106A0 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x3B50000 cr3=0x3B50000
+[ASPACE] fork: user aspace copied pml4=0x2382D000 pd1[128] parent=0x3C55027 child=0x23830027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=11, prio=2)
+[USER64] fork child user slot pid=0xB slot=0x2 proc64=0x7
+[SYSCALL] fork() created child pid: 11
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x7 pid=0xB
+[EXECVE] enter path=/root/xash/xash3d pidx=7 ppid=11 slot=2
+[SYSCALL] execve() -> hepu_exec: /root/xash/xash3d envc=12
+[USER64] exec: /root/xash/xash3d
+[ELF32] exec: /root/xash/xash3d
+[ELF32] type=0x3 entry=0x11B0 link=0x0
+[ELF32] loaded, base=0x50000000 size=0x9000 entry=0x500011B0
+[ELF32] interpreter=/lib/ld-linux.so.2
+[ELF32] loaded, base=0x60000000 size=0x35000 entry=0x6001B5C0
+[ELF32] ready: code=0x50000000 entry=0x6001B5C0 size=0x9000
+[USER64] Mapped code: 9 pages @ 0x0000000050000000
+[STACK32] rsp=0x6FFFFCE0 argc=0x10 phdr=0x50000034 base=0x60000000
+[USER64] Created ELF user process /root/xash/xash3d (PID=103, entry=0x000000006001B5C0)
+[USER64] exec: process created (PID=103)
+[UPROC] pid=103 slot=3 active=1
+[USER64] Switching to user process /root/xash/xash3d (CR3=0x00000000243F7000)
+[RESIDENT] tick 48
+[RESIDENT] tick 50
+[INT80] set_thread_area entry=0xFFFFFFFF base=0x64576700 limit=0xFFFFF flags=0x51 gs_before=0x384A40
+[INT80] set_thread_area done gs_after=0x64576700 desc=0x64CFF2576700FFFF
+[RESIDENT] tick 52
+[RESIDENT] tick 54
+[14:51:50] Console initialized.
+[0m[INT80] unhandled i386 syscall 0x1B3 eip=0x644718A0
+[120DBG] flags=3d0f00 stack=65ac3424 a3=65ac3ba8 a4=6fffd33c a5=65ac3ba8 eip=6446f644
+[120CL] tid=1003 rip=6446f644 rsp=65ac3424 w=3d0f00,0,643d6190,65ac3b40 pd234=0 pd238=0 t10=6001b5a0 t14=a9f20c00
+[CLONE] thread registered, pt_ref=0x1
+[RESIDENT] tick 56
+[14:51:51] [1;34mSDL[0m: [Error] Failed loading libXss.so.1: libXss.so.1: cannot open shared object file: No such file or directory
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XMissingExtension: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XMissingExtension
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XFixesCreatePointerBarrier: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XFixesCreatePointerBarrier
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XFixesCreatePointerBarrier: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XFixesCreatePointerBarrier
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XFixesDestroyPointerBarrier: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XFixesDestroyPointerBarrier
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XFixesDestroyPointerBarrier: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XFixesDestroyPointerBarrier
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XIBarrierReleasePointer: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIBarrierReleasePointer
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XIBarrierReleasePointer: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIBarrierReleasePointer
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XIBarrierReleasePointer: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIBarrierReleasePointer
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XFixesQueryVersion: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XFixesQueryVersion
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XFixesQueryVersion: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XFixesQueryVersion
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XFixesSelectSelectionInput: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XFixesSelectSelectionInput
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XFixesSelectSelectionInput: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XFixesSelectSelectionInput
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XShmAttach: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XShmAttach
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XShmDetach: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XShmDetach
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XShmPutImage: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XShmPutImage
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XShmCreateImage: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XShmCreateImage
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XShmCreatePixmap: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XShmCreatePixmap
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XShmQueryExtension: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XShmQueryExtension
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XcursorImageCreate: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XcursorImageCreate
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XcursorImageCreate: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XcursorImageCreate
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XcursorImageDestroy: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XcursorImageDestroy
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XcursorImageDestroy: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XcursorImageDestroy
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XcursorImageLoadCursor: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XcursorImageLoadCursor
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XcursorImageLoadCursor: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XcursorImageLoadCursor
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XcursorLibraryLoadCursor: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XcursorLibraryLoadCursor
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XcursorLibraryLoadCursor: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XcursorLibraryLoadCursor
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XdbeQueryExtension: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeQueryExtension
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XdbeAllocateBackBufferName: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeAllocateBackBufferName
+[0m[14:51:51] [1;34mSDL[0m: [Error] Failed loading XdbeDeallocateBackBufferName: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeDeallocateBackBufferName
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XdbeSwapBuffers: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeSwapBuffers
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XdbeBeginIdiom: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeBeginIdiom
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XdbeEndIdiom: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeEndIdiom
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XdbeGetVisualInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeGetVisualInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XdbeFreeVisualInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeFreeVisualInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XdbeGetBackBufferAttributes: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XdbeGetBackBufferAttributes
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIQueryDevice: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIQueryDevice
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIQueryDevice: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIQueryDevice
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIQueryDevice: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIQueryDevice
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIFreeDeviceInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIFreeDeviceInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIFreeDeviceInfo: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIFreeDeviceInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIFreeDeviceInfo: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIFreeDeviceInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XISelectEvents: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XISelectEvents
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XISelectEvents: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XISelectEvents
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XISelectEvents: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XISelectEvents
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIGrabTouchBegin: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIGrabTouchBegin
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIGrabTouchBegin: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIGrabTouchBegin
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIGrabTouchBegin: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIGrabTouchBegin
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIUngrabTouchBegin: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIUngrabTouchBegin
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIUngrabTouchBegin: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIUngrabTouchBegin
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIUngrabTouchBegin: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIUngrabTouchBegin
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIQueryVersion: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIQueryVersion
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIQueryVersion: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIQueryVersion
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIQueryVersion: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIQueryVersion
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIGetSelectedEvents: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIGetSelectedEvents
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIGetSelectedEvents: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIGetSelectedEvents
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIGetSelectedEvents: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIGetSelectedEvents
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIGetClientPointer: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIGetClientPointer
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIGetClientPointer: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIGetClientPointer
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIGetClientPointer: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIGetClientPointer
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIWarpPointer: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XIWarpPointer
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIWarpPointer: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XIWarpPointer
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XIWarpPointer: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XIWarpPointer
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryVersion: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRQueryVersion
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryVersion: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRQueryVersion
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryVersion: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRQueryVersion
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryVersion: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRQueryVersion
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryVersion: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRQueryVersion
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryExtension: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRQueryExtension
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryExtension: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRQueryExtension
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryExtension: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRQueryExtension
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryExtension: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRQueryExtension
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryExtension: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRQueryExtension
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetScreenInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenInfo: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetScreenInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenInfo: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetScreenInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenInfo: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetScreenInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenInfo: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetScreenInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentConfiguration: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRConfigCurrentConfiguration
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentConfiguration: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRConfigCurrentConfiguration
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentConfiguration: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRConfigCurrentConfiguration
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentConfiguration: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRConfigCurrentConfiguration
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentConfiguration: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRConfigCurrentConfiguration
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentRate: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRConfigCurrentRate
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentRate: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRConfigCurrentRate
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentRate: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRConfigCurrentRate
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentRate: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRConfigCurrentRate
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigCurrentRate: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRConfigCurrentRate
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigRates: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRConfigRates
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigRates: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRConfigRates
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigRates: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRConfigRates
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigRates: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRConfigRates
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigRates: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRConfigRates
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigSizes: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRConfigSizes
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigSizes: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRConfigSizes
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigSizes: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRConfigSizes
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigSizes: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRConfigSizes
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRConfigSizes: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRConfigSizes
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenConfigAndRate: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRSetScreenConfigAndRate
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenConfigAndRate: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRSetScreenConfigAndRate
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenConfigAndRate: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRSetScreenConfigAndRate
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenConfigAndRate: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRSetScreenConfigAndRate
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenConfigAndRate: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRSetScreenConfigAndRate
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenConfigInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRFreeScreenConfigInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenConfigInfo: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRFreeScreenConfigInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenConfigInfo: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRFreeScreenConfigInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenConfigInfo: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRFreeScreenConfigInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenConfigInfo: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRFreeScreenConfigInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenSize: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRSetScreenSize
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenSize: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRSetScreenSize
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenSize: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRSetScreenSize
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenSize: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRSetScreenSize
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetScreenSize: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRSetScreenSize
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenSizeRange: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetScreenSizeRange
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenSizeRange: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetScreenSizeRange
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenSizeRange: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetScreenSizeRange
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenSizeRange: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetScreenSizeRange
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenSizeRange: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetScreenSizeRange
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResources: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetScreenResources
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResources: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetScreenResources
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResources: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetScreenResources
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResources: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetScreenResources
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResources: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetScreenResources
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResourcesCurrent: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetScreenResourcesCurrent
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResourcesCurrent: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetScreenResourcesCurrent
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResourcesCurrent: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetScreenResourcesCurrent
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResourcesCurrent: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetScreenResourcesCurrent
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetScreenResourcesCurrent: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetScreenResourcesCurrent
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenResources: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRFreeScreenResources
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenResources: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRFreeScreenResources
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenResources: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRFreeScreenResources
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenResources: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRFreeScreenResources
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeScreenResources: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRFreeScreenResources
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetOutputInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputInfo: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetOutputInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputInfo: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetOutputInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputInfo: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetOutputInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputInfo: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetOutputInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeOutputInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRFreeOutputInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeOutputInfo: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRFreeOutputInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeOutputInfo: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRFreeOutputInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeOutputInfo: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRFreeOutputInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeOutputInfo: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRFreeOutputInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetCrtcInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetCrtcInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetCrtcInfo: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetCrtcInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetCrtcInfo: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetCrtcInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetCrtcInfo: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetCrtcInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetCrtcInfo: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetCrtcInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeCrtcInfo: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRFreeCrtcInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeCrtcInfo: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRFreeCrtcInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeCrtcInfo: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRFreeCrtcInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeCrtcInfo: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRFreeCrtcInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRFreeCrtcInfo: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRFreeCrtcInfo
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetCrtcConfig: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRSetCrtcConfig
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetCrtcConfig: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRSetCrtcConfig
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetCrtcConfig: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRSetCrtcConfig
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetCrtcConfig: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRSetCrtcConfig
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSetCrtcConfig: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRSetCrtcConfig
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRListOutputProperties: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRListOutputProperties
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRListOutputProperties: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRListOutputProperties
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRListOutputProperties: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRListOutputProperties
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRListOutputProperties: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRListOutputProperties
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRListOutputProperties: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRListOutputProperties
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryOutputProperty: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRQueryOutputProperty
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryOutputProperty: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRQueryOutputProperty
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryOutputProperty: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRQueryOutputProperty
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryOutputProperty: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRQueryOutputProperty
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRQueryOutputProperty: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRQueryOutputProperty
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputProperty: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetOutputProperty
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputProperty: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetOutputProperty
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputProperty: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetOutputProperty
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputProperty: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetOutputProperty
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputProperty: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetOutputProperty
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputPrimary: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRGetOutputPrimary
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputPrimary: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRGetOutputPrimary
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputPrimary: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRGetOutputPrimary
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputPrimary: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRGetOutputPrimary
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRGetOutputPrimary: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRGetOutputPrimary
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSelectInput: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XRRSelectInput
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSelectInput: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XRRSelectInput
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSelectInput: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XRRSelectInput
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSelectInput: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XRRSelectInput
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XRRSelectInput: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XRRSelectInput
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryExtension: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XScreenSaverQueryExtension
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryExtension: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XScreenSaverQueryExtension
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryExtension: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XScreenSaverQueryExtension
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryExtension: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XScreenSaverQueryExtension
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryExtension: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XScreenSaverQueryExtension
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryExtension: /usr/lib/i386-linux-gnu/libXrandr.so.2: undefined symbol: _XScreenSaverQueryExtension
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryVersion: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XScreenSaverQueryVersion
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryVersion: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XScreenSaverQueryVersion
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryVersion: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XScreenSaverQueryVersion
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryVersion: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XScreenSaverQueryVersion
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryVersion: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XScreenSaverQueryVersion
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverQueryVersion: /usr/lib/i386-linux-gnu/libXrandr.so.2: undefined symbol: _XScreenSaverQueryVersion
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverSuspend: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XScreenSaverSuspend
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverSuspend: /usr/lib/i386-linux-gnu/libXext.so.6: undefined symbol: _XScreenSaverSuspend
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverSuspend: /usr/lib/i386-linux-gnu/libXcursor.so.1: undefined symbol: _XScreenSaverSuspend
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverSuspend: /usr/lib/i386-linux-gnu/libXi.so.6: undefined symbol: _XScreenSaverSuspend
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverSuspend: /usr/lib/i386-linux-gnu/libXfixes.so.3: undefined symbol: _XScreenSaverSuspend
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XScreenSaverSuspend: /usr/lib/i386-linux-gnu/libXrandr.so.2: undefined symbol: _XScreenSaverSuspend
+[0m[14:51:52] [1;34mSDL[0m: [Error] Failed loading XShapeCombineMask: /usr/lib/i386-linux-gnu/libX11.so.6: undefined symbol: _XShapeCombineMask
+[0m[RESIDENT] tick 58
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+[UNAME buf=0x1879032326]
+[UNAME buf=0x1879032326]
+[UNAME buf=0x1879032326]
+[UNAME buf=0x1879032326]
+[UNAME buf=0x1879032326]
+[UNAME buf=0x1879032326]
+[UNAME buf=0x1879032326]
+[14:51:53] filesystem_stdio: custom pool allocation functions found
+[0m[14:51:53] filesystem_stdio: custom memory allocation functions found
+[0m[14:51:53] filesystem_stdio: custom platform-specific functions found
+[0m[14:51:53] FS_LoadProgs: filesystem_stdio successfully loaded
+[0m[14:51:53] /root/hlds2 is working directory now
+[0m[14:51:53] Adding directory: ./
+[0m[14:51:54] FS_InitStdio: done
+[0m[14:51:54] Program args: [1;33m[0m/root/xash/xash3d [0m-noenginejoy [0m-game [0mcstrike [0m-console [0m-windowed [0m-width [0m640 [0m-height [0m480 [0m-nosound [0m-dev [0m2 [0m-log [0m/tmp/xash_engine.log [0m2 [0m[0m
+[0m[14:51:54] Developer level: [1;33m2[0m
+[0m[14:51:54] execing [1;32mcstrike/vfs.cfg[0m
+[0m[14:51:54] couldn't exec cstrike/vfs.cfg
+[0m[14:51:54] FS_LoadGameInfo( cstrike, 0x0, english )
+[0m[14:51:54] FS_Rescan( Counter-Strike, 0x0, english )
+[0m[14:51:54] Adding ZIP: /root/xash/valve/extras.pk3 (152 files)
+[0m[14:51:54] FS_AddGameHierarchy( valve )
+[0m[14:51:54] Adding WAD: valve/cached.wad (2 files)
+[0m[14:51:54] Adding WAD: valve/decals.wad (222 files)
+[0m[14:51:54] Adding WAD: valve/fonts.wad (3 files)
+[0m[14:51:54] Adding WAD: valve/gfx.wad (7 files)
+[0m[14:51:54] Adding WAD: valve/halflife.wad (3116 files)
+[0m[14:51:54] Adding WAD: valve/liquids.wad (32 files)
+[0m[14:51:54] Adding WAD: valve/spraypaint.wad (14 files)
+[0m[14:51:54] Adding WAD: valve/xeno.wad (264 files)
+[0m[14:51:54] Adding directory: valve/
+[0m[14:51:54] FS_AddGameHierarchy( cstrike )
+[0m[14:51:54] Adding directory: cstrike_downloads/
+[0m[RESIDENT] tick 60
+[RESIDENT] tick 62
+[14:51:57] Adding ZIP: cstrike/extras.pk3 (747 files)
+[0m[14:51:57] Adding WAD: cstrike/ajawad.wad (1 files)
+[0m[14:51:57] Adding WAD: cstrike/cached.wad (2 files)
+[0m[14:51:57] Adding WAD: cstrike/chateau.wad (136 files)
+[0m[14:51:57] Adding WAD: cstrike/cs_747.wad (143 files)
+[0m[14:51:57] Adding WAD: cstrike/cs_assault.wad (22 files)
+[0m[14:51:57] Adding WAD: cstrike/cs_bdog.wad (132 files)
+[0m[14:51:57] Adding WAD: cstrike/cs_cbble.wad (61 files)
+[0m[14:51:57] Adding WAD: cstrike/cs_dust.wad (28 files)
+[0m[14:51:57] Adding WAD: cstrike/cs_havana.wad (122 files)
+[0m[14:51:57] Adding WAD: cstrike/cs_office.wad (102 files)
+[0m[14:51:57] Adding WAD: cstrike/cstraining.wad (24 files)
+[0m[14:51:57] Adding WAD: cstrike/cstrike.wad (123 files)
+[0m[14:51:57] Adding WAD: cstrike/de_airstrip.wad (69 files)
+[0m[14:51:57] Adding WAD: cstrike/de_aztec.wad (24 files)
+[0m[14:51:58] Adding WAD: cstrike/de_piranesi.wad (160 files)
+[0m[14:51:58] Adding WAD: cstrike/de_storm.wad (74 files)
+[0m[14:51:58] Adding WAD: cstrike/de_vertigo.wad (19 files)
+[0m[14:51:58] Adding WAD: cstrike/decals.wad (225 files)
+[0m[14:51:58] Adding WAD: cstrike/itsitaly.wad (99 files)
+[0m[14:51:58] Adding WAD: cstrike/n0th1ng.wad (8 files)
+[0m[14:51:58] Adding WAD: cstrike/prodigy.wad (2 files)
+[0m[14:51:58] Adding WAD: cstrike/torntextures.wad (162 files)
+[0m[14:51:58] Adding WAD: cstrike/tswad.wad (29 files)
+[0m[14:51:58] Adding directory: cstrike/
+[0m[14:51:58] Adding directory: cstrike/custom/
+[0m[14:51:58] Host_InitDecals: 225 decals
+[0m[14:51:58] Touch_Init()
+[0m[14:51:58] Base networking initialized.
+[0m[14:51:58] Cannot load xashcomm.lst
+[0m[RESIDENT] tick 64
+[14:52:00] SV_LoadProgs: [1;32minitailized legacy EntityAPI [0mver. 140
+[0m[14:52:00] Mod_InitStudioAPI: [1;32minitailized Server Blending interface [0mver. 1
+[0m[14:52:00] [1;33mEXT:[0m MOVETYPE_STEP Position History Based Lerping is enabled
+[0m[14:52:00] Dll loaded for game [1;32m"Counter-Strike"
+[0m[14:52:00] ReGameDLL version: 5.30.0.1-dev
+[0m[14:52:00] execing [1;32mgame_init.cfg[0m
+[0m[14:52:00] couldn't exec game_init.cfg
+[0m[14:52:00] [1;33mWarning: [0mSV_CvarGetPointer: server tried to get non-existent cvar "voice_serverdebug"
+[0m[14:52:00] SV: hull0, player_mins: -16 -16 -36, player_maxs: 16 16 36
+[0m[14:52:00] SV: hull1, player_mins: -16 -16 -18, player_maxs: 16 16 32
+[0m[14:52:00] SV: hull2, player_mins: 0 0 0, player_maxs: 0 0 0
+[0m[14:52:00] execing [1;32mvideo.cfg[0m
+[0m[14:52:00] couldn't exec video.cfg
+[0m[14:52:00] Loading renderer: gl -> libref_gl.so
+[0m[RESIDENT] tick 66
+[14:52:02] execing [1;32mopengl.cfg[0m
+[0m[14:52:02] couldn't exec opengl.cfg
+[0m[14:52:02] Trying safe opengl mode 0
+[0m[14:52:02] bpp 24
+[0m[RESIDENT] tick 68
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+[RESIDENT] tick 70
+[RESIDENT] tick 72
+[RESIDENT] tick 74
+[RESIDENT] tick 76
+[RESIDENT] tick 78
+[RESIDENT] tick 80
+[RESIDENT] tick 82
+[RESIDENT] tick 84
+[RESIDENT] tick 86
+[RESIDENT] tick 88
+[RESIDENT] tick 90
+[RESIDENT] tick 92
+[RESIDENT] tick 94
+[RESIDENT] tick 96
+[RESIDENT] tick 98
+[RESIDENT] tick 100
+[RESIDENT] tick 102
+[RESIDENT] tick 104
+[RESIDENT] tick 106
+[RESIDENT] tick 108
+[RESIDENT] tick 110
+[RESIDENT] tick 112
+[RESIDENT] tick 114
+[RESIDENT] tick 116
+[RESIDENT] tick 118
+[RESIDENT] tick 120
+[RESIDENT] tick 122
+[RESIDENT] tick 124
+[RESIDENT] tick 126
+[RESIDENT] tick 128
+[RESIDENT] tick 130
+[RESIDENT] tick 132
+[RESIDENT] tick 134
+[RESIDENT] tick 136
+[RESIDENT] tick 138
+[RESIDENT] tick 140
+[RESIDENT] tick 142
+[RESIDENT] tick 144
+[RESIDENT] tick 146
+[RESIDENT] tick 148
+[RESIDENT] tick 150
+[RESIDENT] tick 152
+[RESIDENT] tick 154
+[RESIDENT] tick 156
+[RESIDENT] tick 158
+[RESIDENT] tick 160
+[RESIDENT] tick 162
+[RESIDENT] tick 164
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+Cannot use /root/.cache for shader cache (not a directory)---disabling.
+[UNAME buf=0x1879033894]
+[14:53:45] Video: [1;32mSDL[0m
+[0m[14:53:45] Video driver: [1;32mx11[0m
+[0m[14:53:45] Window size: [1;32m640x480[0m ([1;33mreal 640x480[0m)
+[0m[14:53:45] Window position: [1;32m192x144[0m
+[0m[14:53:45] Window mode: [1;36mwindowed[0m
+[0m[14:53:45] Window bordered: [1;32mtrue[0m
+[0m[14:53:45] Window resizable: [1;32mtrue[0m
+[0m[14:53:45] Window maximized: [1;31mfalse[0m
+[0m[14:53:45] Window display index: [1;32m0[0m
+[0m[RESIDENT] tick 166
+[14:53:45] Window display mode: [1;32m1024x768@60[0m
+[0m[14:53:45] GL_CheckExtension: OpenGL 1.1.0 [0m- [1;32menabled
+[0m[14:53:45] [1;33mVideo[0m: llvmpipe (LLVM 15.0.6, 128 bits)
+[0m[14:53:45] GL_CheckExtension: GL_ARB_multitexture [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_EXT_texture3D [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_EXT_texture_array [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_texture_cube_map [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_seamless_cube_map [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_texture_non_power_of_two [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_texture_compression [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_EXT_texture_edge_clamp [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_EXT_texture_filter_anisotropic [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_EXT_texture_lod_bias [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_texture_border_clamp [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_depth_texture [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_texture_float [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_depth_buffer_float [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_EXT_gpu_shader4 [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_vertex_buffer_object [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_texture_multisample [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_texture_compression_bptc [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_shader_objects [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_vertex_array_object [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_buffer_storage [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_map_buffer_range [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_draw_elements_base_vertex [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_framebuffer_object [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_shading_language_100 [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: GL_ARB_texture_rectangle [0m- [1;32menabled
+[0m[14:53:45] GL_CheckExtension: glDrawRangeElements [0m- [1;32menabled
+[0m[14:53:46] 
+[0m[14:53:46] GL_VENDOR: Mesa/X.org
+[0m[14:53:46] GL_RENDERER: llvmpipe (LLVM 15.0.6, 128 bits)
+[0m[14:53:46] GL_VERSION: 4.5 (Compatibility Profile) Mesa 22.3.6
+[0m[14:53:46] GL_EXTENSIONS: GL_ARB_multisample GL_EXT_abgr GL_EXT_bgra GL_EXT_blend_color GL_EXT_blend_minmax GL_EXT_blend_subtract GL_EXT_copy_texture GL_EXT_subtexture GL_EXT_texture_object GL_EXT_vertex_array GL_EXT_compiled_vertex_array GL_EXT_texture GL_EXT_texture3D GL_IBM_rasterpos_clip GL_ARB_point_parameters GL_EXT_draw_range_elements GL_EXT_packed_pixels GL_EXT_point_parameters GL_EXT_rescale_normal GL_EXT_separate_specular_color GL_EXT_texture_edge_clamp GL_SGIS_generate_mipmap GL_SGIS_texture_border_clamp GL_SGIS_texture_edge_clamp GL_SGIS_texture_lod GL_ARB_framebuffer_sRGB GL_ARB_multitexture GL_EXT_framebuffer_sRGB GL_IBM_multimode_draw_arrays GL_IBM_texture_mirrored_repeat GL_3DFX_texture_compression_FXT1 GL_ARB_texture_cube_map GL_ARB_texture_env_add GL_ARB_transpose_matrix GL_EXT_blend_func_separate GL_EXT_fog_coord GL_EXT_multi_draw_arrays GL_EXT_secondary_color GL_EXT_texture_env_add GL_EXT_texture_filter_anisotropic GL_EXT_texture_lod_bias GL_INGR_blend_func_separate GL_NV_blend_square GL_NV_light_max_exponent GL_NV_texgen_reflection GL_NV_texture_env_combine4 GL_S3_s3tc GL_SUN_multi_draw_arrays GL_ARB_texture_border_clamp GL_ARB_texture_compression GL_EXT_framebuffer_object GL_EXT_texture_compression_s3tc GL_EXT_texture_env_combine GL_EXT_texture_env_dot3 GL_MESA_window_pos GL_NV_packed_depth_stencil GL_NV_texture_rectangle GL_ARB_depth_texture GL_ARB_occlusion_query GL_ARB_shadow GL_ARB_texture_env_combine GL_ARB_texture_env_crossbar GL_ARB_texture_env_dot3 GL_ARB_texture_mirrored_repeat GL_ARB_window_pos GL_ATI_fragment_shader GL_EXT_stencil_two_side GL_EXT_texture_cube_map GL_NV_copy_depth_to_color GL_NV_depth_clamp GL_NV_fog_distance GL_NV_half_float GL_APPLE_packed_pixels GL_ARB_draw_buffers GL_ARB_fragment_program GL_ARB_fragment_shader GL_ARB_shader_objects GL_ARB_vertex_program GL_ARB_vertex_shader GL_ATI_draw_buffers GL_ATI_texture_env_combine3 GL_ATI_texture_float GL_EXT_shadow_funcs GL_EXT_stencil_wrap GL_MESA_pack_invert GL_MESA_ycbcr_texture GL_NV_primitive_restart GL_ARB_depth_clamp GL_ARB_fragment_program_shadow GL_ARB_half_float_pixel GL_ARB_occlusion_query2 GL_ARB_point_sprite GL_ARB_shading_language_100 GL_ARB_sync GL_ARB_texture_non_power_of_two GL_ARB_vertex_buffer_object GL_ATI_blend_equation_separate GL_EXT_blend_equation_separate GL_OES_read_format GL_ARB_color_buffer_float GL_ARB_pixel_buffer_object GL_ARB_texture_compression_rgtc GL_ARB_texture_float GL_ARB_texture_rectangle GL_ATI_texture_compression_3dc GL_EXT_packed_float GL_EXT_pixel_buffer_object GL_EXT_texture_compression_dxt1 GL_EXT_texture_compression_rgtc GL_EXT_texture_mirror_clamp GL_EXT_texture_rectangle GL_EXT_texture_sRGB GL_EXT_texture_shared_exponent GL_ARB_framebuffer_object GL_EXT_framebuffer_blit GL_EXT_framebuffer_multisample GL_EXT_packed_depth_stencil GL_ARB_vertex_array_object GL_ATI_separate_stencil GL_ATI_texture_mirror_once GL_EXT_draw_buffers2 GL_EXT_draw_instanced GL_EXT_gpu_program_parameters GL_EXT_gpu_shader4 GL_EXT_texture_array GL_EXT_texture_compression_latc GL_EXT_texture_integer GL_EXT_texture_sRGB_decode GL_EXT_timer_query GL_OES_EGL_image GL_EXT_texture_buffer_object GL_AMD_texture_texture4 GL_ARB_copy_buffer GL_ARB_depth_buffer_float GL_ARB_draw_instanced GL_ARB_half_float_vertex GL_ARB_instanced_arrays GL_ARB_map_buffer_range GL_ARB_texture_buffer_object GL_ARB_texture_rg GL_ARB_texture_swizzle GL_ARB_vertex_array_bgra GL_EXT_texture_swizzle GL_EXT_vertex_array_bgra GL_NV_conditional_render GL_AMD_conservative_depth GL_AMD_draw_buffers_blend GL_AMD_seamless_cubemap_per_texture GL_AMD_shader_stencil_export GL_ARB_ES2_compatibility GL_ARB_blend_func_extended GL_ARB_compatibility GL_ARB_debug_output GL_ARB_draw_buffers_blend GL_ARB_draw_elements_base_vertex GL_ARB_explicit_attrib_location GL_ARB_fragment_coord_conventions GL_ARB_provoking_vertex GL_ARB_sample_shading GL_ARB_sampler_objects GL_ARB_seamless_cube_map GL_ARB_shader_stencil_export GL_ARB_shader_texture_lod GL_ARB_tessellation_shader GL_ARB_texture_buffer_object_rgb32 GL_ARB_texture_cube_map_array GL_ARB_texture_gather GL_ARB_texture_multisample GL_ARB_texture_query_lod GL_ARB_texture_rgb10_a2ui GL_ARB_uniform_buffer_object GL_ARB_vertex_type_2_10_10_10_rev GL_EXT_provoking_vertex GL_EXT_texture_snorm GL_MESA_texture_signed_rgba GL_NV_copy_image GL_NV_texture_barrier GL_ARB_draw_indirect GL_ARB_get_program_binary GL_ARB_gpu_shader5 GL_ARB_gpu_shader_fp64 GL_ARB_robustness GL_ARB_separate_shader_objects GL_ARB_shader_bit_encoding GL_ARB_shader_precision GL_ARB_shader_subroutine GL_ARB_texture_compression_bptc GL_ARB_timer_query GL_ARB_transform_feedback2 GL_ARB_transform_feedback3 GL_ARB_vertex_attrib_64bit GL_ARB_viewport_array GL_EXT_direct_state_access GL_EXT_vertex_attrib_64bit GL_AMD_multi_draw_indirect GL_ANGLE_texture_compression_dxt3 GL_ANGLE_texture_compression_dxt5 GL_ARB_base_instance GL_ARB_compressed_texture_pixel_storage GL_ARB_conservative_depth GL_ARB_internalformat_query GL_ARB_map_buffer_alignment GL_ARB_shader_atomic_counters GL_ARB_shader_image_load_store GL_ARB_shading_language_420pack GL_ARB_shading_language_packing GL_ARB_texture_storage GL_ARB_transform_feedback_instanced GL_EXT_framebuffer_multisample_blit_scaled GL_EXT_transform_feedback GL_AMD_query_buffer_object GL_AMD_shader_trinary_minmax GL_AMD_vertex_shader_layer GL_AMD_vertex_shader_viewport_index GL_ARB_ES3_compatibility GL_ARB_arrays_of_arrays GL_ARB_clear_buffer_object GL_ARB_compute_shader GL_ARB_copy_image GL_ARB_explicit_uniform_location GL_ARB_fragment_layer_viewport GL_ARB_framebuffer_no_attachments GL_ARB_invalidate_subdata GL_ARB_multi_draw_indirect GL_ARB_program_interface_query GL_ARB_robust_buffer_access_behavior GL_ARB_shader_image_size GL_ARB_shader_storage_buffer_object GL_ARB_stencil_texturing GL_ARB_texture_buffer_range GL_ARB_texture_query_levels GL_ARB_texture_storage_multisample GL_ARB_texture_view GL_ARB_vertex_attrib_binding GL_KHR_debug GL_KHR_robustness GL_KHR_texture_compression_astc_ldr GL_NV_shader_atomic_float GL_AMD_pinned_memory GL_ARB_buffer_storage GL_ARB_clear_texture GL_ARB_enhanced_layouts GL_ARB_indirect_parameters GL_ARB_internalformat_query2 GL_ARB_multi_bind GL_ARB_query_buffer_object GL_ARB_seamless_cubemap_per_texture GL_ARB_shader_draw_parameters GL_ARB_shader_group_vote GL_ARB_shading_language_include GL_ARB_texture_mirror_clamp_to_edge GL_ARB_texture_stencil8 GL_ARB_vertex_type_10f_11f_11f_rev GL_EXT_debug_label GL_EXT_shader_framebuffer_fetch GL_EXT_shader_integer_mix GL_ARB_ES3_1_compatibility GL_ARB_clip_control GL_ARB_conditional_render_inverted GL_ARB_cull_distance GL_ARB_derivative_control GL_ARB_direct_state_access GL_ARB_get_texture_sub_image GL_ARB_pipeline_statistics_query GL_ARB_shader_texture_image_samples GL_ARB_texture_barrier GL_ARB_transform_feedback_overflow_query GL_ARM_shader_framebuffer_fetch_depth_stencil GL_EXT_polygon_offset_clamp GL_KHR_blend_equation_advanced GL_KHR_blend_equation_advanced_coherent GL_KHR_context_flush_control GL_KHR_robust_buffer_access_behavior GL_ARB_ES3_2_compatibility GL_ARB_gpu_shader_int64 GL_ARB_parallel_shader_compile GL_ARB_post_depth_coverage GL_ARB_shader_atomic_counter_ops GL_ARB_shader_ballot GL_ARB_shader_clock GL_ARB_shader_viewport_layer_array GL_ARB_texture_filter_minmax GL_EXT_texture_filter_minmax GL_EXT_texture_sRGB_R8 GL_EXT_texture_sRGB_RG8 GL_KHR_no_error GL_KHR_texture_compression_astc_sliced_3d GL_ARB_gl_spirv GL_ARB_spirv_extensions GL_MESA_shader_integer_functions GL_ARB_polygon_offset_clamp GL_ARB_texture_filter_anisotropic GL_EXT_memory_object GL_EXT_memory_object_fd GL_KHR_parallel_shader_compile GL_EXT_EGL_image_storage GL_EXT_shader_framebuffer_fetch_non_coherent GL_EXT_texture_shadow_lod GL_INTEL_shader_atomic_float_minmax GL_MESA_framebuffer_flip_y GL_EXT_EGL_sync GL_NV_ES1_1_compatibility 
+[0m[14:53:46] GL_MAX_TEXTURE_SIZE: 16384
+[0m[14:53:46] GL_MAX_TEXTURE_UNITS_ARB: 8
+[0m[14:53:46] GL_MAX_CUBE_MAP_TEXTURE_SIZE_ARB: 16384
+[0m[14:53:46] GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT: 16.0
+[0m[14:53:46] GL_MAX_RECTANGLE_TEXTURE_SIZE: 16384
+[0m[14:53:46] GL_MAX_ARRAY_TEXTURE_LAYERS_EXT: 2048
+[0m[14:53:46] GL_MAX_TEXTURE_COORDS_ARB: 8
+[0m[14:53:46] GL_MAX_TEXTURE_IMAGE_UNITS_ARB: 32
+[0m[14:53:46] GL_MAX_VERTEX_UNIFORM_COMPONENTS_ARB: 16384
+[0m[14:53:46] GL_MAX_VERTEX_ATTRIBS_ARB: 16
+[0m[14:53:46] 
+[0m[14:53:46] MODE: 640x480
+[0m[14:53:46] 
+[0m[14:53:46] Color 24 bits, Alpha 8 bits, Depth 24 bits, Stencil 8 bits
+[0m[14:53:46] Renderer libref_gl.so initialized
+[0m[RESIDENT] tick 168
+[14:53:47] UI_LoadProgs: extended Menu API found
+[0m[14:53:47] UI_LoadProgs: extended Menu API initialized
+[0m[14:53:47] UI_ApplyCustomColors: colors.lst not found
+[0m[14:53:49] GL_UploadTexture: gfx/shell/cb_empty s&3 [19 x 19]
+[0m[14:53:49] GL_UploadTexture: gfx/shell/cb_over s&3 [19 x 19]
+[0m[14:53:49] GL_UploadTexture: gfx/shell/cb_down s&3 [19 x 19]
+[0m[14:53:49] GL_UploadTexture: gfx/shell/cb_checked s&3 [19 x 19]
+[0m[RESIDENT] tick 170
+[14:53:49] GL_UploadTexture: gfx/shell/cb_disabled s&3 [19 x 19]
+[0m[14:53:50] Rendering Trebuchet MS(16, 500) took 0.231000 seconds
+[0m[14:53:50] Rendering Trebuchet MS(12, 500) took 0.072000 seconds
+[0m[14:53:50] Rendering Trebuchet MS(10, 500) took 0.079000 seconds
+[0m[14:53:50] Rendering Trebuchet MS(7, 500) took 0.073000 seconds
+[0m[14:53:50] Rendering Trebuchet MS(25, 500) took 0.244000 seconds
+[0m[14:53:50] Rendering Trebuchet MS(16, 1000) took 0.141000 seconds
+[0m[14:53:51] Rendering Trebuchet MS(16, 500) took 0.133000 seconds
+[0m[14:53:51] Rendering Trebuchet MS(16, 500) took 0.262000 seconds
+[0m[14:53:51] Rendering Tahoma(11, 500) took 0.119000 seconds
+[0m[RESIDENT] tick 172
+[14:53:53] Sys_LoadLibrary: Loading libavutil.so.61[0m - failed
+[0m[14:53:53] [1;31mError: [0mSys_LoadLibrary: couldn't load libavutil.so.61
+[0m[14:53:53] Audio: Disabled
+[0m[RESIDENT] tick 174
+[14:53:54] VGui_ProbeNewAPI: initialized API version 1 in support module
+[0m[14:53:55] CL_LoadProgs: found single callback export (secured client dlls)
+[0m[14:53:55] [1;33mWarning: [0mCL_LoadProgs: failed to get address of HUD_ClipMoveToEntity proc
+[0m[14:53:55] [1;33mWarning: [0mCL_LoadProgs: failed to get address of IN_ClientTouchEvent proc
+[0m[14:53:55] [1;33mWarning: [0mCL_LoadProgs: failed to get address of HUD_GetSoundInterface proc
+[0m[14:53:55] [1;33mWarning: [0mCL_LoadProgs: failed to get address of Voice_StartChannel proc
+[0m[14:53:55] CL_TextMessageParse: parsed 353 text messages
+[0m[RESIDENT] tick 176
+[14:53:56] R_InitRenderAPI: [1;32minitailized extended RenderAPI [0mver. 37
+[0m[14:53:56] Mobile_Init: [1;32minitailized extended MobilityAPI [0mver. 2
+[0m[14:53:56] CL: hull0, player_mins: -16 -16 -36, player_maxs: 16 16 36
+[0m[14:53:56] CL: hull1, player_mins: -16 -16 -18, player_maxs: 16 16 18
+[0m[14:53:56] CL: hull2, player_mins: 0 0 0, player_maxs: 0 0 0
+[0m[14:53:56] [1;33mWarning: [0mCL_CvarGetPointer: client tried to get non-existent cvar "evdev_grab"
+[0m[14:53:57] Init: [1;32mCS16Client[0m ver. 4065 initialized.
+[0m[14:53:57] [1;33mWarning: [0mTLS: 4 certificate(s) in 'cacert.pem' failed to parse
+[0m[14:53:57] BouncePlayerShell	[1;36mRange[0m player/pl_shell%d.wav [1; 3]
+[0m[14:53:57] BounceWeaponShell	[1;36mRange[0m weapons/sshell%d.wav [1; 3]
+[0m[14:53:57] BounceConcrete  	[1;36mRange[0m debris/concrete%d.wav [1; 3]
+[0m[14:53:57] BounceGlass     	[1;36mRange[0m debris/glass%d.wav [1; 4]
+[0m[14:53:57] BounceMetal     	[1;36mRange[0m debris/metal%d.wav [1; 6]
+[0m[14:53:57] BounceFlesh     	[1;36mRange[0m debris/flesh%d.wav [1; 7]
+[0m[14:53:57] BounceWood      	[1;36mRange[0m debris/wood%d.wav [1; 4]
+[0m[14:53:57] Ricochet        	[1;36mRange[0m weapons/ric%d.wav [1; 5]
+[0m[14:53:57] Explode         	[1;36mRange[0m weapons/explode%d.wav [3; 5]
+[0m[14:53:57] PlayerWaterEnter	[1;35mList[0m [[0mplayer/pl_wade1.wav[0m]
+[0m[14:53:57] PlayerWaterExit 	[1;35mList[0m [[0mplayer/pl_wade2.wav[0m]
+[0m[14:53:57] EntityWaterEnter	[1;36mRange[0m player/pl_wade%d.wav [1; 4]
+[0m[14:53:57] EntityWaterExit 	[1;36mRange[0m player/pl_wade%d.wav [1; 4]
+[0m[14:53:57] execing [1;32mvalve.rc[0m
+[0m[14:53:57] [1;33mWarning: [0mUnknown command "s_refgain"
+[0m[14:53:57] [1;33mWarning: [0mUnknown command "s_refdelay"
+[0m[14:53:57] [1;33mWarning: [0mUnknown command "s_occfactor"
+[0m[14:53:57] [1;33mWarning: [0mUnknown command "s_verbwet"
+[0m[14:53:57] [1;33mWarning: [0mUnknown command "s_distance"
+[0m[14:53:57] execing [1;32mlanguage.cfg[0m
+[0m[RESIDENT] tick 178
+[14:53:57] [1;33mWarning: [0mUnknown command "sv_language"
+[0m[14:53:57] execing [1;32mjoystick.cfg[0m
+[0m[14:53:57] couldn't exec joystick.cfg
+[0m[14:53:57] execing [1;32mcontroller.cfg[0m
+[0m[14:53:57] [1;33mWarning: [0mUnknown command "joyadvanced"
+[0m[14:53:57] [1;33mWarning: [0mUnknown command "joyadvaxisx"
+[0m[14:53:57] [1;33mWarning: [0mUnknown command "joyadvaxisy"
+[0m[14:53:57] [1;33mWarning: [0mUnknown command "joyadvaxisr"
+[0m[14:53:57] [1;33mWarning: [0mUnknown command "joyadvaxisz"
+[0m[14:53:57] [1;33mWarning: [0mUnknown command "joysidesensitivity"
+[0m[14:53:57] [1;33mWarning: [0mUnknown command "joyadvancedupdate"
+[0m[14:53:57] execing [1;32mautoexec.cfg[0m
+[0m[14:53:58] execing [1;32mviolence.cfg[0m
+[0m[14:53:58] execing [1;32mcontroller.cfg[0m
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "joyadvanced"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "joyadvaxisx"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "joyadvaxisy"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "joyadvaxisr"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "joyadvaxisz"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "joysidesensitivity"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "joyadvancedupdate"
+[0m[14:53:58] execing [1;32mconfig.cfg[0m
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "ati_npatch"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "bgmvolume"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "cl_mousegrab"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "console"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "gl_dither"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "gl_flipmatrix"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "gl_monolights"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "hisound"
+[0m[14:53:58] [1;31mError: [0mhpk_maxsize is deprecated, use hpk_max_size
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "hud_capturemouse"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "hud_takesshots"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "m_customaccel"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "m_customaccel_exponent"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "m_customaccel_max"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "m_customaccel_scale"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "m_filter"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "m_mousethread_sleep"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "spec_mode_internal"
+[0m[14:53:58] [1;33mWarning: [0mUnknown command "voice_forcemicrecord"
+[0m[14:53:58] execing [1;32muserconfig.cfg[0m
+[0m[14:53:58] couldn't exec userconfig.cfg
+[0m[14:53:58] execing [1;32muserconfig.d/touch_defalias.cfg[0m
+[0m[14:53:58] execing [1;32muserconfig.d/userconfig.cfg[0m
+[0m(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+[14:53:58] Time to first frame: 128.426 seconds
+[0m[14:53:58] [1;34mSDL[0m: [Error] That operation is not supported
+[0m[14:53:58] [1;31mError: [0mSDL_GL_SetSwapInterval: That operation is not supported
+[0m[RESIDENT] tick 180
+[14:54:00] LoadBackground: found steam background in game directory
+[0m[14:54:00] LoadBackground: found won background in game directory
+[0m[14:54:00] execing [1;32mmainui.cfg[0m
+[0m[14:54:00] couldn't exec mainui.cfg
+[0m[14:54:01] Localize_AddToDict( resource/mainui_english.txt ): couldn't open file. Some strings will not be localized!.
+[0m[14:54:01] Reading config script file settings.scr
+[0m[14:54:01] Reading config script file user.scr
+[0m[14:54:01] GL_UploadTexture: gfx/shell/cls_n s&3 [19 x 19]
+[0m[14:54:01] GL_UploadTexture: gfx/shell/cls_f s&3 [19 x 19]
+[0m[14:54:01] GL_UploadTexture: gfx/shell/cls_d s&3 [19 x 19]
+[0m[14:54:01] GL_UploadTexture: gfx/shell/min_n s&3 [19 x 19]
+[0m[14:54:01] GL_UploadTexture: gfx/shell/min_f s&3 [19 x 19]
+[0m[14:54:01] GL_UploadTexture: gfx/shell/min_d s&3 [19 x 19]
+[0m[RESIDENT] tick 182
+[RESIDENT] tick 184
+[RESIDENT] tick 186
+[RESIDENT] tick 188
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+[14:54:09] execing [1;32mmainui.cfg[0m
+[0m[14:54:09] couldn't exec mainui.cfg
+[0m[RESIDENT] tick 190
+[RESIDENT] tick 192
+[RESIDENT] tick 194
+[RESIDENT] tick 196
+[RESIDENT] tick 198
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+[RESIDENT] tick 200
+[RESIDENT] tick 202
+[14:54:22] >quit
+[0m[14:54:23] [1;32mNote: [0mIssuing host shutdown due to reason "command"
+[0m[14:54:23] Host_WriteConfig()
+[0m[RESIDENT] tick 204
+[14:54:24] FS_Delete: failed to delete file cstrike/config.cfg.bak (config.cfg.bak): Operation not permitted
+[0m[14:54:24] FS_SaveVFSConfig()
+[0m[14:54:24] FS_Delete: failed to delete file cstrike/vfs.cfg.bak (vfs.cfg.bak): Operation not permitted
+[0m[14:54:24] unlink 162 cvars
+[0m[14:54:24] unlink 3 commands
+[0m[14:54:24] CL_Shutdown()
+[0m[14:54:24] Host_WriteOpenGLConfig()
+[0m[14:54:24] FS_Delete: failed to delete file cstrike/opengl.cfg.bak (opengl.cfg.bak): Operation not permitted
+[0m[14:54:25] Host_WriteVideoConfig()
+[0m[14:54:25] FS_Delete: failed to delete file cstrike/video.cfg.bak (video.cfg.bak): Operation not permitted
+[0m[14:54:25] unlink 0 commands
+[0m[14:54:25] unlink 118 commands
+[0m[UNMAPPED-LNX] 67
+[14:54:25] unlink 76 cvars
+[0m[14:54:25] unlink 0 commands
+[0m[RESIDENT] tick 206
+[EXITDBG] exit_group code=0
+[I80RING] last syscalls (old->new):
+  nr=0x6 a1=0x10D a2=0x64576700
+  nr=0x5B a1=0x65CAF000 a2=0x150F4
+  nr=0x5B a1=0x65CC5000 a2=0xE0DC
+  nr=0xAE a1=0x2 a2=0x0
+  nr=0xAE a1=0xF a2=0x0
+  nr=0xF0 a1=0x68018A30 a2=0x81
+  nr=0xF0 a1=0x65AC3BA8 a2=0x109
+  nr=0xAF a1=0x0 a2=0x65AC3FB4
+  nr=0xDB a1=0x658C3000 a2=0x1FC000
+  nr=0x1 a1=0x0 a2=0x1FC000
+  nr=0xAE a1=0x2 a2=0x0
+  nr=0xAE a1=0xF a2=0x0
+  nr=0xAE a1=0xB a2=0x6FFFBBA4
+  nr=0xAE a1=0x6 a2=0x6FFFBBA4
+  nr=0xAE a1=0x7 a2=0x6FFFBBA4
+  nr=0xAE a1=0x4 a2=0x6FFFBBA4
+  nr=0x193 a1=0x5 a2=0x6FFFBC7C
+  nr=0x127 a1=0xFFFFFF9C a2=0x64505390
+  nr=0x4 a1=0x3 a2=0x68016D90
+  nr=0x6 a1=0x3 a2=0x6C0
+  nr=0x5B a1=0x64578000 a2=0x1025140
+  nr=0x5B a1=0x6559E000 a2=0x1D12BC
+  nr=0x14 a1=0x71B0DFF4 a2=0x6FFFFAB0
+  nr=0xFC a1=0x0 a2=0xFC
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1610724770
+[WAIT] ret=11
+[WAIT] pid=-1 opt=1
+[XASH-SESSION] xash exited rc=0
+[WAIT] pid=-1 opt=1
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x384A40 retrip=0x640EAB0C ursp=0x6FFFF220 w0x0=0x680147C0 w0x1=0x68013E88 w0x2=0x68013350 w0x3=0x68010678 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x3B50000 cr3=0x3B50000
+[ASPACE] fork: user aspace copied pml4=0x243F7000 pd1[128] parent=0x3C55027 child=0x243FA027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=12, prio=2)
+[USER64] fork child user slot pid=0xC slot=0x2 proc64=0x7
+[SYSCALL] fork() created child pid: 12
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x7 pid=0xC
+[EXECVE] enter path=/usr/bin/hepu-rm pidx=7 ppid=12 slot=2
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hepu-rm envc=12
+[USER64] exec: /usr/bin/hepu-rm
+[USER64] exec: read 42688 bytes
+[USER64] exec: entry=0x000000004000113F
+[ELF64] Loading ELF64: entry=0x4000113F, phdr=0x7
+[ELF64] Total memory needed: 0xA000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1E8, memsz=0x1E8
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x5824, memsz=0x5824
+[ELF64] Segment 0x2: vaddr=0x40007000, filesz=0xE64, memsz=0xE64
+[ELF64] Segment 0x3: vaddr=0x40008FD0, filesz=0x160, memsz=0x7C0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 10 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x4000113F phnum=0x7 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x24FC2AC8
+[UPROC] stack argc=0x4
+[UPROC] argv[0x0]=/usr/bin/hepu-rm
+[UPROC] argv[0x1]=-rf
+[UPROC] argv[0x2]=/tmp/.X0-lock
+[UPROC] argv[0x3]=/tmp/.X11-unix/X0
+[USER64] initial stack: rsp=0x6FFFFAC8 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hepu-rm (PID=103, entry=0x000000004000113F)
+[USER64] exec: process created (PID=103)
+[UPROC] pid=103 slot=3 active=1
+[USER64] Switching to user process /usr/bin/hepu-rm (CR3=0x0000000024FC0000)
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1073766237
+[WAIT] ret=12
+[WAIT] pid=-1 opt=1
+[XASH-SESSION] cleanup done
+[XASH-SESSION] exit rc=0
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/dash rc=101
+[GAME] session return rc=0x65
+[GAME] leftover fb owner pid=0x68 -> terminating
+[CLONE] release with live refs, clear+free: ref=0x3
+[USER64] Process PID 0x68 terminated
+[GAME] leftover kill rc=0x0
+[GAME] fb owner after release=0xFFFFFFFFFFFFFFFF
+[DESKTOP] ext app cs16 name=CS 1.6 runtime=session-x11
+[DESKTOP] external apps registered=1
+[GAME] desktop restored
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[GAME] desk_tick enter
+[GAME] render enter dirty=0x1 frame=0x326 fbowner=0xFFFFFFFFFFFFFFFF
+[GAME] before present fbowner=0xFFFFFFFFFFFFFFFF
+[GAME] after present
+[GAME] render done dirty=0x0
+[GAME] desk_tick done rc=0x0
+[GAME] desk_tick enter
+[GAME] render enter dirty=0x0 frame=0x327 fbowner=0xFFFFFFFFFFFFFFFF
+[GAME] render done dirty=0x0
+[GAME] desk_tick done rc=0x0
+[GAME] desk_tick enter
+[GAME] render enter dirty=0x0 frame=0x328 fbowner=0xFFFFFFFFFFFFFFFF
+[GAME] render done dirty=0x0
+[GAME] desk_tick done rc=0x0
+[RESIDENT] tick 208
+[PERF] intervalK=001AE481 renderK=0000040C presentK=00000090 ratio=00000000 p99K=0002D353 maxK=0006D29F
+[PERF2] full=2 fd=2 fa=0 dirty=0 cursor=0 skip=298
+[RESIDENT] tick 210
+[RESIDENT] tick 212
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[PERF] intervalK=0000A58D renderK=000001B4 presentK=0000004C ratio=00000001 p99K=0000AC73 maxK=0002E6C7
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[RESIDENT] tick 214
+[RESIDENT] tick 216
+[RESIDENT] tick 218
+[PERF] intervalK=0000A3B0 renderK=00000195 presentK=00000047 ratio=00000000 p99K=0000AC71 maxK=0000ACA0
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 220
+[RESIDENT] tick 222
+[PERF] intervalK=0000A699 renderK=000001A3 presentK=00000048 ratio=00000000 p99K=0000AC74 maxK=0000AC9E
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[P0] frames: redraw=49 skip=1752 skip_pct=97
+[P0] cursor-only frames=0
+[P0] dirty-region frames=0
+[RESIDENT] tick 224
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 226
+[RESIDENT] tick 228
+[DRVMGR] Fetching repo index...
+[HTTP64] GET http://10.0.2.2:8081/drivers/index.txt
+[TCP64] Connection established
+[HTTP64] Received 321 bytes
+HTTP/1.1 404 Not Found]
+Server: nginx/1.18.0 (Ubuntu)]
+Date: Mon, 21 Dec 2026 06:54:48 GMT]
+Content-Type: text/html]
+Content-Length: 162]
+[DRVMGR] Repo updated
+[NOTIFY] System Update: Found 14 driver updates
+[PERF] intervalK=0000A50B renderK=000001F4 presentK=00000047 ratio=00000001 p99K=0000AC9B maxK=000240D1
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[RESIDENT] tick 230
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 232
+[PERF] intervalK=0000A559 renderK=000001A9 presentK=00000049 ratio=00000001 p99K=0000AC6A maxK=0002E4D8
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[RESIDENT] tick 234
+[RESIDENT] tick 236
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[PERF] intervalK=0000A573 renderK=000001B1 presentK=00000049 ratio=00000001 p99K=0000AC6F maxK=00029E48
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[RESIDENT] tick 238
+[RESIDENT] tick 240
+[RESIDENT] tick 242
+[PERF] intervalK=0000A418 renderK=000001B2 presentK=00000052 ratio=00000001 p99K=0000ACB2 maxK=0000FACF
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 244
+[RESIDENT] tick 246
+[PERF] intervalK=0000A628 renderK=0000019F presentK=00000047 ratio=00000000 p99K=0000AC0C maxK=0000AC68
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[RESIDENT] tick 248
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 250
+[RESIDENT] tick 252
+[PERF] intervalK=0000A9FB renderK=000001BA presentK=0000004C ratio=00000001 p99K=0001323B maxK=00040D87
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[P0] frames: redraw=6 skip=1794 skip_pct=99
+[P0] cursor-only frames=0
+[P0] dirty-region frames=0
+[RESIDENT] tick 254
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 256
+[PERF] intervalK=0000A5B8 renderK=000001B5 presentK=0000004D ratio=00000001 p99K=0000AC81 maxK=000300BE
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[RESIDENT] tick 258
+[RESIDENT] tick 260
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 262
+[PERF] intervalK=0000A58C renderK=000001B0 presentK=00000048 ratio=00000001 p99K=0000AC73 maxK=0002C56E
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[RESIDENT] tick 264
+[RESIDENT] tick 266
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[PERF] intervalK=0000A59E renderK=000001AF presentK=0000004B ratio=00000001 p99K=0000AC8C maxK=0002E5CF
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[RESIDENT] tick 268
+[RESIDENT] tick 270
+[PERF] intervalK=0000A418 renderK=000001A7 presentK=00000048 ratio=00000001 p99K=0000AC63 maxK=000110E9
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[RESIDENT] tick 272
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 274
+[RESIDENT] tick 276
+[PERF] intervalK=0000A573 renderK=000001AA presentK=0000004A ratio=00000001 p99K=0000AC5C maxK=0002BF70
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[RESIDENT] tick 278
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 280
+[PERF] intervalK=0000A547 renderK=0000019A presentK=00000048 ratio=00000000 p99K=0000AC73 maxK=0002724F
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[P0] frames: redraw=6 skip=1794 skip_pct=99
+[P0] cursor-only frames=0
+[P0] dirty-region frames=0
+[RESIDENT] tick 282
+[RESIDENT] tick 284
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 16976 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x2
+[ELF64] Total memory needed: 0x14000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2BC0, memsz=0x13B40
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 20 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=101, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000766370 (exec stack copy skipped)
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000003B50000)
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=101
+[RESIDENT] tick 286
+[PERF] intervalK=0000A59E renderK=000001AD presentK=00000048 ratio=00000001 p99K=0000AC7B maxK=0002C98D
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[RESIDENT] tick 288

@@ -48,7 +48,11 @@ if [ ! -f "$XORG_CONF" ]; then
 fi
 
 bb_rm() {
-    if [ -f /bin/rm ]; then /bin/rm -rf "$@"
+    # 首选 hepu-rm：测试根分区没有 /bin/rm，且 /bin/busybox 当前无法被 HepuOS exec。
+    # 之前只剩 busybox 回退，rm 静默失败，导致 /tmp/.X0-lock 残留、下次启动
+    # Xorg 报 "Server is already active for display 0"。
+    if [ -f /usr/bin/hepu-rm ]; then /usr/bin/hepu-rm -rf "$@"
+    elif [ -f /bin/rm ]; then /bin/rm -rf "$@"
     elif [ -f /bin/busybox ]; then /bin/busybox rm -rf "$@"
     fi
 }
@@ -86,6 +90,11 @@ trap cleanup EXIT INT TERM HUP
 export DISPLAY="$XORG_DISPLAY"
 export HOME=/tmp
 echo "$LOG_PREFIX start display=$XORG_DISPLAY xash=$XASH_BIN basedir=$BASE_DIR"
+# G2 注意: HepuOS exec 会换用户槽 PID, dash 的 $! (fork 子 pid) 与 Xorg
+# 实际占 fb owner 的 PID 不一致, cleanup 的 kill "$X_PID" 在 QEMU 2GB 实测
+# 找不到 Xorg(加 -terminate 也未触发退出)。桌面会话的兜底在 desktop64.c:
+# hepu_exec 返回后若仍有 fb owner, 终止该遗留进程并释放前台。独立 shell
+# 调用本脚本时的 Xorg 残留清理仍是缺口, 见状态文档。
 "$XORG_BIN" -ac "$XORG_DISPLAY" -config "$XORG_CONF" -logfile /dev/ttyS0 \
     -verbose 3 -noreset -novtswitch -listen tcp -nolisten local &
 X_PID=$!

@@ -26,6 +26,10 @@ HEPKG_BIN=${HEPU_HEPKG_BIN:-$PROJECT/build_x86_64/hug}
 if [ ! -f "$HEPKG_BIN" ] && [ -x "$PROJECT/tools/build_hepkg.sh" ]; then
     "$PROJECT/tools/build_hepkg.sh" >/tmp/hepu_hepkg_build.log 2>&1 || true
 fi
+RM_BIN=${HEPU_RM_BIN:-$PROJECT/build_x86_64/hepu-rm}
+if [ ! -f "$RM_BIN" ] && [ -x "$PROJECT/tools/build_rm.sh" ]; then
+    "$PROJECT/tools/build_rm.sh" >/tmp/hepu_rm_build.log 2>&1 || true
+fi
 XASH_SESSION_SH="$PROJECT/rootfs/usr/bin/xash-session.sh"
 
 # 清理
@@ -185,6 +189,13 @@ if [ -n "$LOOPDEV" ]; then
             echo "  hepkg/hug 已复制到 ext2 (/usr/bin/hepkg)"
         else
             echo "  [WARN] 未找到 hepkg 二进制（运行 tools/build_hepkg.sh 生成 build_x86_64/hug）"
+        fi
+        if [ -f "$RM_BIN" ]; then
+            cp "$RM_BIN" /tmp/hepu_root_mnt/usr/bin/hepu-rm
+            chmod 755 /tmp/hepu_root_mnt/usr/bin/hepu-rm
+            echo "  hepu-rm 已复制到 ext2 (/usr/bin/hepu-rm)"
+        else
+            echo "  [WARN] 未找到 hepu-rm 二进制（运行 tools/build_rm.sh 生成 build_x86_64/hepu-rm）"
         fi
         cp "$PROJECT/tools/hug/hug.c" /tmp/hepu_root_mnt/usr/src/hug/hug.c 2>/dev/null
         # P4: S4 用户态 getdents 探针（loop 分支与 debugfs 分支保持一致）
@@ -558,6 +569,13 @@ else
                 echo "  hepkg/hug 已写入 ext2 (/usr/bin/hepkg)"
             else
                 echo "  [WARN] 未找到 hepkg 二进制（运行 tools/build_hepkg.sh 生成 build_x86_64/hug）"
+            fi
+            if [ -f "$RM_BIN" ]; then
+                echo "write $RM_BIN /usr/bin/hepu-rm" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
+                echo "set_inode_field /usr/bin/hepu-rm mode 0100755" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
+                echo "  hepu-rm 已写入 ext2 (/usr/bin/hepu-rm)"
+            else
+                echo "  [WARN] 未找到 hepu-rm 二进制（运行 tools/build_rm.sh 生成 build_x86_64/hepu-rm）"
             fi
             echo "write $PROJECT/tools/hug/hug.c /usr/src/hug/hug.c" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
             echo "[6/6] Font + user apps written via debugfs"
