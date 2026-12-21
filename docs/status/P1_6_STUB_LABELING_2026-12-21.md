@@ -46,9 +46,15 @@
   `Build 32-bit kernel (KUnit target)`：`Fatal error: can't create build_v250/arch/x86/interrupt.o:
   No such file or directory`。根因是根 `Makefile` 的 `all: dirs $(KERNEL_BIN)` 在 `make -j`
   下不保证 `dirs` 先于目标文件编译；本地因 `build_v250/` 早已存在而没暴露。
-- 修复：`Makefile` 增加 `$(OBJS): | dirs`（仅顺序依赖，不触发重编）。
-- 验证：`make BUILD_DIR=/tmp/p16_clean_build -j8` 在全新目录一次成功（`clean_parallel_build_tail.txt`）。
-  未在本地伪造 GitHub Actions 结果，修复后需推送并在线确认。
+- 第一次修复只加了 `$(OBJS): | dirs`，但该规则写在 `all:` 之前，GNU make 把
+  `$(OBJS)` 的第一个目标当成默认目标，CI 只编了 `boot.o` 就退出（仍失败）；
+  随即补 `.DEFAULT_GOAL := all`。
+- 最终修复：`Makefile` 增加 `$(OBJS): | dirs`（仅顺序依赖）并显式设置 `.DEFAULT_GOAL := all`。
+- 验证：用 `git archive HEAD | tar -x` 在 `/tmp/p16_ci_sim` 建立无构建目录的干净副本，
+  覆盖工作树 `Makefile` 后执行 `make -j8`：一次构建成功，生成
+  `build_v250/kernel.elf`（2,143,632 B）与 `build_v250/hepu-kernel.bin`（1,945,612 B），
+  0 个 Error（`clean_parallel_build_check.txt`）。未在本地伪造 GitHub Actions 结果，
+  修复后需推送并在线确认。
 
 ## 限制
 

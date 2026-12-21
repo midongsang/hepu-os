@@ -136,6 +136,7 @@ KERNEL_BIN = $(BUILD_DIR)/hepu-kernel.bin
 KERNEL_ELF = $(BUILD_DIR)/kernel.elf
 ISO        = $(BUILD_DIR)/hepu-os.iso
 
+.DEFAULT_GOAL := all
 .PHONY: all clean run iso dirs hug-demo debug check check-vfs
 
 all: dirs $(KERNEL_BIN)

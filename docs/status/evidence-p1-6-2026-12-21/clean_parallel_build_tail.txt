@@ -1,3 +1,0 @@
-  AS  kernel/boot/boot.S
-kernel/boot/boot.S: Assembler messages:
-kernel/boot/boot.S:41: Warning: .space repeat count is zero, ignored
