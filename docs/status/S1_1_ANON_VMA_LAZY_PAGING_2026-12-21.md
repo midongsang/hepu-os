@@ -61,6 +61,7 @@
 | 64 位 desktop 门禁 | `gate64.py --mode desktop --smp 1 …` | `GATE64-DESKTOP smp=1: PASS`；见 `gate64_desktop.out` |
 | 64 位 QEMU 冒烟 | `python3 tools/ci/qemu_smoke.py … --timeout 120` | `SMOKE PASS: marker seen: [DESKTOP64] Hepu Desktop started via desk_registry`；见 `qemu_smoke64.out` |
 | P1-5 锁屏/时区冒烟 | `python3 tools/ci/p1_5_timezone_smoke.py /tmp/mm_fix.img` | `P1-5 TIMEZONE SMOKE: PASS`（无密码直达桌面、有账户进登录页两场景）；见 `p1_5_smoke.log` |
+| 在线 GitHub Actions | run `50814052651`（head `9e98fe0`） | `completed/success`；15 个步骤全部 success（含 64 位构建、布局检查、32 位构建与 KUnit、打包、QEMU 冒烟、P1-5 两项）；见 `ci_success.txt` / `ci_run_summary.json` |
 
 证据目录：`docs/status/evidence-s1-1-vma-2026-12-21/`。
 

@@ -1,0 +1,79 @@
+{
+  "run_id": 50814052651,
+  "head_sha": "9e98fe0e2a6ca3291ff601779d67cac2abd7806e",
+  "status": "completed",
+  "conclusion": "success",
+  "html_url": "https://github.com/midongsang/hepu-os/actions/runs/50814052651",
+  "jobs": [
+    {
+      "name": "Build kernel + image",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install toolchain",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build bootloader (stage2)",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build 64-bit kernel",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check boot layout constants and 64-bit kernel size",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build user apps (ulib + static ELFs)",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build 32-bit kernel (KUnit target)",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run 32-bit KUnit (headless, fail on any failed case)",
+          "conclusion": "success"
+        },
+        {
+          "name": "Package single-IMG (ext2 + MBR + kernels)",
+          "conclusion": "success"
+        },
+        {
+          "name": "Smoke-test with QEMU (headless boot)",
+          "conclusion": "success"
+        },
+        {
+          "name": "P1-5 localtime conversion selftest",
+          "conclusion": "success"
+        },
+        {
+          "name": "P1-5 timezone and lock-screen smoke",
+          "conclusion": "success"
+        },
+        {
+          "name": "Upload artifacts",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ]
+}

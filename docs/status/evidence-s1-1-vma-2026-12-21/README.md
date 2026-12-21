@@ -15,6 +15,7 @@
 | `gate64_desktop.out` | `gate64.py --mode desktop --smp 1 --img /tmp/mm_fix.img` | `GATE64-DESKTOP smp=1: PASS` |
 | `qemu_smoke64.out` | `python3 tools/ci/qemu_smoke.py /tmp/mm_fix.img … --timeout 120` | `SMOKE PASS`，见到 `[DESKTOP64] Hepu Desktop started via desk_registry` |
 | `p1_5_smoke.log` | `python3 tools/ci/p1_5_timezone_smoke.py /tmp/mm_fix.img` | `P1-5 TIMEZONE SMOKE: PASS` |
+| `ci_success.txt` / `ci_run_summary.json` | GitHub Actions run `50814052651`（head `9e98fe0`） | `completed/success`；15 个步骤全部 success |
 
 说明：
 
