@@ -14,6 +14,14 @@
 | 未完成 | HUD 与第一人称武器模型缺失；日志有 `unexpected end of sprites/hud.txt (215 should be 190)`；攻击键无可靠视觉证据（按住左键 38 s 像素变化为 0）；修复 `drv_mgr` 后的正常退出/桌面恢复/键鼠隔离未重跑 |
 | 多核现状 | QEMU 2 vCPU 下曾观察到 vCPU0 ≈ 90%、vCPU1 ≈ 3%；当前测试未启用 KVM，图形为 llvmpipe（LLVM 15.0.6, 128 bits）软件渲染；`xash-session.sh` 设置了 `LP_NUM_THREADS=0`，其实际线程效果待实测 |
 
+## 0.1 2026-12-22 更新（P0 收尾进展）
+
+- **P0-1 已确认并解决**：`hud.txt` 与 stock sha256 一致；根因是本地监听服务器默认 `maxplayers=1` 导致 team full、未选职业生成。改用 `+maxplayers 8 +map de_dust`，已见 HUD/手枪 viewmodel/准星。
+- **P0-2**：前序会话已见开火枪口闪光与弹药 `12→11`、画面变化；本轮干净复跑未重复采集该独立证据，纳入 G3 门禁。
+- **P0-3 已修复并复测**：提交 `987c0d8` 增加 BSP pin，修复桌面主循环被定时 tick 切到 `kbeat`；本轮实测 `F10 → Quit → OK → [XASH-SESSION] xash exited rc=0 → [GAME] desktop restored → desk_tick/PERF 持续 → 桌面键鼠可用`，日志 0 PANIC/#PF/#GP/Host_Error/Could not load model；证据 `docs/status/evidence-g2-2026-12-22/`，状态文档 `docs/status/G2_XASH_PLAYABLE_QUIT_2026-12-22.md`。
+- **P0-4**：本轮完整会话串口无 `LLVM ERROR`/GPF/panic，驱动管理器 404 回归未复现；长时间浸泡仍属 G3/后续。
+- **剩余**：`HEPU_EXEC_MAX_ARGC=16` 静默丢参未改（仓库/测试盘脚本已收敛为 16 argv 以内）；残留 fork_child/kbeat 进程表项未清理；G3 门禁脚本未写。
+
 ## 1. 修订后的优先级
 
 | 优先级 | 路线 | 任务 | 验收标准 |

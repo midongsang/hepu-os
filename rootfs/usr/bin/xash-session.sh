@@ -12,7 +12,10 @@ APP_ROOT="${1:-/data/apps/cs16}"
 XORG_BIN="${XORG_BIN:-/usr/lib/xorg/Xorg}"
 XORG_CONF="${XORG_CONF:-/etc/X11/xorg.conf}"
 XORG_DISPLAY="${XORG_DISPLAY:-:0}"
-XASH_ARGS="${XASH_ARGS:--noenginejoy -game cstrike -console -fullscreen -width 1024 -height 768 -nosound -dev 2}"
+# 默认参数须保持在 HEPU_EXEC_MAX_ARGC=16 以内（含 argv0 与末尾 -log <path> 2）。
+# +maxplayers 8 是 G2 关键：Xash 本地监听服务器默认 maxplayers=1，会导致队伍
+# 容量为 0、无法选队/职业，进而看不到 HUD 与第一人称武器模型。
+XASH_ARGS="${XASH_ARGS:--game cstrike -fullscreen -width 1024 -height 768 -nosound +maxplayers 8 +map de_dust}"
 
 # 兼容：初始 G0 尚未迁移到 /data/apps/cs16 时，使用旧测试根下的路径。
 if [ -d "$APP_ROOT/xash" ]; then
