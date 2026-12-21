@@ -4049,6 +4049,249 @@ static void *hs_window_surface_ensure(hs_window_t *w)
  * 在脏区刷新改成“保留背景”之前，窄带路径必须关闭，统一整块贴 surface。 */
 static int hs_drag_band_enabled(void) { return 0; }
 
+/* P2-8: 窗口区拆分为可独立定位的子阶段 (保持原调用顺序与脏区语义不变)。 */
+
+/* 内容没变: 直接贴上一帧的 surface, 跳过 memset + 全部绘制。返回 1 表示已复用并应 continue。 */
+static int hs_window_render_reuse_surface(hs_window_t *w, void *tsurf)
+{
+    if (!tsurf || w->content_dirty) return 0;
+    { uint64_t b0 = hs_rdtsc();
+      /* V0.59.24 位移拷贝: 拖动中横向连续移动时, 窗口内容整体平移,
+       * 与上一帧重叠的部分已经在后台缓冲里, 只需刷前沿那条 dx 宽窄带
+       * (宽度 dx 而非整个 w, 高度 h 不变)。 */
+      int w_band = 0, w_dx = 0;
+      if (g_dragging && g_wn_ok && g_wn_id == w->id &&
+          g_wn_w == w->width && g_wn_h == w->height && g_wn_y == w->y &&
+          hs_no_other_window_overlap(w, 0)) {
+          int d = w->x - g_wn_x;
+          int ad = d < 0 ? -d : d;
+          if (ad > 0 && ad <= 64 && ad <= w->width) { w_band = 1; w_dx = d; }
+      }
+      if (w_band && hs_drag_band_enabled()) {
+          if (w_dx > 0)
+              hs_blend_image_sub(tsurf, w->width, w->height,
+                                    w->width - w_dx, 0, w_dx, w->height,
+                                    w->x + w->width - w_dx, w->y, 255);
+          else
+              hs_blend_image_sub(tsurf, w->width, w->height,
+                                    0, 0, -w_dx, w->height,
+                                    w->x, w->y, 255);
+          g_band_blits++;
+          /* 补画: 窗口本体与上层图元(控制中心/通知卡)相交的那一小块。
+           * 那块在本帧之前显示的是上层图元, 窗口移走后若已离开图元范围, 就该
+           * 露出窗口内容; 只刷前沿条的话这里会缺一块。交集通常只有几十像素宽,
+           * 比整块 445K 像素便宜得多。 */
+          int ox0 = 0, oy0 = 0, ox1 = 0, oy1 = 0;
+          if (hs_upper_overlap_rect(w, &ox0, &oy0, &ox1, &oy1)) {
+              int rx0 = w->x > g_wn_x ? w->x : g_wn_x;
+              int rx1 = (w->x + w->width) < (g_wn_x + w->width)
+                        ? (w->x + w->width) : (g_wn_x + w->width);
+              int bx0 = ox0 > rx0 ? ox0 : rx0;
+              int bx1 = ox1 < rx1 ? ox1 : rx1;
+              if (bx1 > bx0) {
+                  int by0 = oy0 > w->y ? oy0 : w->y;
+                  int by1 = oy1 < (w->y + w->height) ? oy1 : (w->y + w->height);
+                  if (by1 > by0)
+                      hs_blend_image_sub(tsurf, w->width, w->height,
+                                            bx0 - w->x, by0 - w->y,
+                                            bx1 - bx0, by1 - by0,
+                                            bx0, by0, 255);
+              }
+          }
+      } else {
+          hs_blend_image(tsurf, w->width, w->height, w->x, w->y, 255);
+      }
+      g_wn_ok = 1; g_wn_id = w->id; g_wn_x = w->x; g_wn_y = w->y;
+      g_wn_w = w->width; g_wn_h = w->height;
+      g_cyc_blend += hs_rdtsc() - b0; }
+    g_surf_reuse++;
+    return 1;
+}
+
+static void hs_window_begin_surface(hs_window_t *w, void *tsurf, int wrc)
+{
+    if (tsurf) {
+        { uint64_t m0 = hs_rdtsc();
+          memset(tsurf, 0, (size_t)w->width * w->height * 4);
+          g_cyc_memset += hs_rdtsc() - m0; }
+        { uint64_t b0 = hs_rdtsc();
+          hs_fill_round_rect_argb(tsurf, w->width, w->height, 0, 0,
+                                   w->width, w->height, wrc, w->bg_color, 15);
+          g_cyc_bgfill += hs_rdtsc() - b0; }
+        hs_target_begin(tsurf, w->width, w->height, w->x, w->y);
+    } else {
+        /* L6: 直绘主缓冲时必须先清掉上一阶段(壁纸脏区/面板)遗留的裁剪区,
+         * 否则全屏窗口的背景会被裁成一小块甚至完全画不出来。 */
+        hs_clip_disable();
+        if (wrc > 0) hs_fill_round_rect_aa(w->x, w->y, w->width, w->height, wrc, w->bg_color);
+        else hs_fill_rect(w->x, w->y, w->width, w->height, w->bg_color);
+    }
+}
+
+static void hs_window_draw_titlebar(hs_window_t *w, void *tsurf, int wrc)
+{
+    /* 标题栏（普通/最大化浮动窗口；全屏不画标题栏） */
+    uint64_t tt0 = hs_rdtsc();
+    if (w->type == HS_WINDOW_FLOATING && w->state != HS_WINDOW_STATE_FULLSCREEN) {
+        /* 标题栏高度跟随 DPI: 内容已按窗口尺寸放大, 标题栏若留 24 物理像素,
+         * 125% 下相对就变窄, 标题与按钮会挤到一起。 */
+        int th = hs_sy(24);
+        /* OBS-03: 标题栏顶部两角跟随窗口圆角，底部两角保持直角（贴内容区） */
+        if (wrc > 0) {
+            int trc = wrc < th ? wrc : th;
+            if (tsurf) {
+                /* 只圆顶部两角(1|2=3), 底部贴内容区保持直角 */
+                hs_fill_round_rect_argb(tsurf, w->width, w->height, 0, 0,
+                                           w->width, th, trc,
+                                           g_shell.colors.titlebar_bg, 3);
+            } else {
+                hs_fill_round_rect_aa(w->x, w->y, w->width, th, trc,
+                                         g_shell.colors.titlebar_bg);
+                if (th > trc)
+                    hs_fill_rect(w->x, w->y + trc, w->width, th - trc,
+                                    g_shell.colors.titlebar_bg);
+            }
+        } else {
+            hs_fill_rect(w->x, w->y, w->width, th,
+                            g_shell.colors.titlebar_bg);
+        }
+        /* V0.55: 标题栏前景跟随主题, 深色主题下不再不可见 */
+        uint32_t tb_fg = g_shell.colors.window_fg;
+        int by = w->y + hs_sy(5);
+        int bw24 = hs_sx(24), bh20 = hs_sy(20);
+        int cfs = w->x + w->width - hs_sx(92);
+        int cmin = w->x + w->width - hs_sx(68);
+        int cmax = w->x + w->width - hs_sx(44);
+        int cclo = w->x + w->width - hs_sx(20);
+        int can_fs = (w->layout_spec && w->layout_spec->fullscreen_modes != 0);
+        int mx = g_shell.mouse_x, my = g_shell.mouse_y;
+        int hov_fs = can_fs && (my >= w->y && my < w->y + th &&
+                       mx >= cfs && mx < cfs + bw24);
+        int hov_min = (my >= w->y && my < w->y + th &&
+                       mx >= cmin && mx < cmin + bw24);
+        int hov_max = (my >= w->y && my < w->y + th &&
+                       mx >= cmax && mx < cmax + bw24);
+        int hov_clo = (my >= w->y && my < w->y + th &&
+                       mx >= cclo && mx < cclo + bw24);
+        /* 悬停底色(关闭键红色) */
+        if (hov_fs)
+            hs_fill_rounded_rect(cfs, w->y + hs_sy(2), bw24, bh20, hs_sx(4),
+                                    g_shell.colors.panel_bg);
+        if (hov_min)
+            hs_fill_rounded_rect(cmin, w->y + hs_sy(2), bw24, bh20, hs_sx(4),
+                                    g_shell.colors.panel_bg);
+        if (hov_max)
+            hs_fill_rounded_rect(cmax, w->y + hs_sy(2), bw24, bh20, hs_sx(4),
+                                    g_shell.colors.panel_bg);
+        if (hov_clo)
+            hs_fill_rounded_rect(cclo, w->y + hs_sy(2), bw24, bh20, hs_sx(4), 0xE5484D);
+        uint32_t btnc = hov_clo ? 0xFFFFFF : tb_fg;
+        /* 全屏: 四角括号 */
+        if (can_fs) {
+            int fx = cfs + hs_sx(6), fy = by + hs_sy(2);
+            int fl = hs_sx(5), ft = hs_sy(1);
+            hs_fill_rect(fx, fy, fl, ft, btnc);
+            hs_fill_rect(fx, fy, ft, fl, btnc);
+            hs_fill_rect(fx + hs_sx(6) - fl, fy, fl, ft, btnc);
+            hs_fill_rect(fx + hs_sx(6) - ft, fy, ft, fl, btnc);
+            hs_fill_rect(fx, fy + hs_sy(10) - ft, fl, ft, btnc);
+            hs_fill_rect(fx, fy + hs_sy(10) - fl, ft, fl, btnc);
+            hs_fill_rect(fx + hs_sx(6) - fl, fy + hs_sy(10) - ft, fl, ft, btnc);
+            hs_fill_rect(fx + hs_sx(6) - ft, fy + hs_sy(10) - fl, ft, fl, btnc);
+        }
+        /* 最小化: 水平粗线 */
+        hs_fill_rect(cmin + hs_sx(6), by + hs_sy(6), hs_sx(11), hs_sy(2), btnc);
+        /* 最大化: 方框; 已最大化时画双层表示还原 */
+        hs_draw_rect(cmax + hs_sx(6), by + hs_sy(2), hs_sx(10), hs_sy(10), btnc);
+        if (w->state == HS_WINDOW_STATE_MAXIMIZED) {
+            hs_draw_rect(cmax + hs_sx(8), by + hs_sy(4), hs_sx(10), hs_sy(10), btnc);
+            hs_draw_rect(cmax + hs_sx(10), by + hs_sy(6), hs_sx(6), hs_sy(6), btnc);
+        }
+        /* 关闭: ×(硬边对角线, 逐像素) */
+        {
+            int xsz = hs_sx(10);
+            for (int i = 0; i <= xsz; i++) {
+                hs_put_pixel(cclo + hs_sx(4) + i, by + hs_sy(2) + i, btnc);
+                hs_put_pixel(cclo + hs_sx(14) - i, by + hs_sy(2) + i, btnc);
+            }
+        }
+    }
+    g_cyc_title += hs_rdtsc() - tt0;
+}
+
+static void hs_window_draw_border(hs_window_t *w, int wrc)
+{
+    /* 边框（全屏不画，避免屏幕四周出现 1px 边框） */
+    { uint64_t bd0 = hs_rdtsc();
+    if (w->state != HS_WINDOW_STATE_FULLSCREEN) {
+        uint32_t border = w->focus ?
+                          g_shell.colors.accent : w->border_color;
+        if (wrc > 0)
+            hs_stroke_round(w->x, w->y, w->width, w->height, wrc, border);
+        else
+            hs_draw_rect(w->x, w->y, w->width, w->height, border);
+    }
+    g_cyc_border += hs_rdtsc() - bd0; }
+}
+
+static void hs_window_draw_title(hs_window_t *w)
+{
+    /* 标题（跟随主题前景色；全屏不画标题） */
+    uint64_t tt2 = hs_rdtsc();
+    if (w->state != HS_WINDOW_STATE_FULLSCREEN &&
+        (w->type != HS_WINDOW_POPUP || w->title[0])) {
+        void *fb = hs_get_framebuffer();
+        uint32_t tc = g_shell.colors.window_fg;
+        int tx = w->x + 8;
+        /* 浮动窗口标题栏左侧应用图标：与侧边栏应用抽屉共用用户图标位图集。 */
+        if (w->type == HS_WINDOW_FLOATING) {
+            hs_icon_bmp(w->x + hs_sx(4), w->y + hs_sy(3), hs_s(18),
+                        tc, hs_window_icon_bits(w->title));
+            tx = w->x + hs_sx(26);
+        }
+        /* 标题过长时截断, 避免压住右侧窗口按钮 */
+        char tbuf[40];
+        const char *tdisp = hs_app_display_name(w->title);
+        int maxc = (w->width - hs_sx(150)) / hs_s(7);   /* 7 = 半角字符宽 */
+        if (maxc < 4) maxc = 4;                          /* 4 = 字符列下限 */
+        int n = 0;
+        while (tdisp[n] && n < maxc && n < 39) { tbuf[n] = tdisp[n]; n++; }
+        if (tdisp[n] && n > 1) { tbuf[n - 1] = '.'; tbuf[n] = '.'; n++; }
+        tbuf[n] = 0;
+        font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
+                           tx, w->y + hs_sy(6), tbuf,
+                           tc, hs_s(12));
+    }
+    g_cyc_title += hs_rdtsc() - tt2;
+}
+
+static void hs_window_draw_content(hs_window_t *w, void *tsurf)
+{
+    /* 自定义渲染回调 */
+    if (w->render) {
+        /* V0.59.8: 窗口内容统一裁剪到窗口矩形。终端/列表这类"内容比窗口高"的
+         * 界面以前会画到窗口外(覆盖下面的壁纸/别的窗口), 现在被裁在这里。 */
+        hs_clip_set(w->x, w->y, w->width, w->height);
+        { uint64_t c0 = hs_rdtsc();
+          w->render(w);
+          g_cyc_content += hs_rdtsc() - c0; }
+        hs_clip_disable();
+    }
+
+    /* 合成: surface 贴到屏幕。整体 opacity 255, 透明度由每像素 alpha 决定 */
+    if (tsurf) {
+        hs_target_end();
+        { uint64_t b0 = hs_rdtsc();
+          hs_blend_image(tsurf, w->width, w->height, w->x, w->y, 255);
+          /* 刚重画了整块 surface, 这一帧是整块贴上去的, 记录位置供下一帧做带 */
+          g_wn_ok = 1; g_wn_id = w->id; g_wn_x = w->x; g_wn_y = w->y;
+          g_wn_w = w->width; g_wn_h = w->height;
+          g_cyc_blend += hs_rdtsc() - b0; }
+        w->content_dirty = 0;
+        g_surf_repaint++;
+    }
+}
+
 void hs_window_render_all(void)
 {
     uint64_t __ra0 = hs_rdtsc();
@@ -4130,228 +4373,12 @@ void hs_window_render_all(void)
         void *tsurf = (w->state == HS_WINDOW_STATE_FULLSCREEN)
                       ? 0 : hs_window_surface_ensure(w);
         g_cyc_surfens += hs_rdtsc() - se0;
-        if (tsurf && !w->content_dirty) {
-            /* 内容没变: 直接贴上一帧的 surface, 跳过 memset + 全部绘制 */
-            { uint64_t b0 = hs_rdtsc();
-              /* V0.59.24 位移拷贝: 拖动中横向连续移动时, 窗口内容整体平移,
-               * 与上一帧重叠的部分已经在后台缓冲里, 只需刷前沿那条 dx 宽窄带
-               * (宽度 dx 而非整个 w, 高度 h 不变)。 */
-              int w_band = 0, w_dx = 0;
-              if (g_dragging && g_wn_ok && g_wn_id == w->id &&
-                  g_wn_w == w->width && g_wn_h == w->height && g_wn_y == w->y &&
-                  hs_no_other_window_overlap(w, 0)) {
-                  int d = w->x - g_wn_x;
-                  int ad = d < 0 ? -d : d;
-                  if (ad > 0 && ad <= 64 && ad <= w->width) { w_band = 1; w_dx = d; }
-              }
-              if (w_band && hs_drag_band_enabled()) {
-                  if (w_dx > 0)
-                      hs_blend_image_sub(tsurf, w->width, w->height,
-                                            w->width - w_dx, 0, w_dx, w->height,
-                                            w->x + w->width - w_dx, w->y, 255);
-                  else
-                      hs_blend_image_sub(tsurf, w->width, w->height,
-                                            0, 0, -w_dx, w->height,
-                                            w->x, w->y, 255);
-                  g_band_blits++;
-                  /* 补画: 窗口本体与上层图元(控制中心/通知卡)相交的那一小块。
-                   * 那块在本帧之前显示的是上层图元, 窗口移走后若已离开图元范围, 就该
-                   * 露出窗口内容; 只刷前沿条的话这里会缺一块。交集通常只有几十像素宽,
-                   * 比整块 445K 像素便宜得多。 */
-                  int ox0 = 0, oy0 = 0, ox1 = 0, oy1 = 0;
-                  if (hs_upper_overlap_rect(w, &ox0, &oy0, &ox1, &oy1)) {
-                      int rx0 = w->x > g_wn_x ? w->x : g_wn_x;
-                      int rx1 = (w->x + w->width) < (g_wn_x + w->width)
-                                ? (w->x + w->width) : (g_wn_x + w->width);
-                      int bx0 = ox0 > rx0 ? ox0 : rx0;
-                      int bx1 = ox1 < rx1 ? ox1 : rx1;
-                      if (bx1 > bx0) {
-                          int by0 = oy0 > w->y ? oy0 : w->y;
-                          int by1 = oy1 < (w->y + w->height) ? oy1 : (w->y + w->height);
-                          if (by1 > by0)
-                              hs_blend_image_sub(tsurf, w->width, w->height,
-                                                    bx0 - w->x, by0 - w->y,
-                                                    bx1 - bx0, by1 - by0,
-                                                    bx0, by0, 255);
-                      }
-                  }
-              } else {
-                  hs_blend_image(tsurf, w->width, w->height, w->x, w->y, 255);
-              }
-              g_wn_ok = 1; g_wn_id = w->id; g_wn_x = w->x; g_wn_y = w->y;
-              g_wn_w = w->width; g_wn_h = w->height;
-              g_cyc_blend += hs_rdtsc() - b0; }
-            g_surf_reuse++;
-            continue;
-        }
-        if (tsurf) {
-            { uint64_t m0 = hs_rdtsc();
-              memset(tsurf, 0, (size_t)w->width * w->height * 4);
-              g_cyc_memset += hs_rdtsc() - m0; }
-            { uint64_t b0 = hs_rdtsc();
-              hs_fill_round_rect_argb(tsurf, w->width, w->height, 0, 0,
-                                       w->width, w->height, wrc, w->bg_color, 15);
-              g_cyc_bgfill += hs_rdtsc() - b0; }
-            hs_target_begin(tsurf, w->width, w->height, w->x, w->y);
-        } else {
-            /* L6: 直绘主缓冲时必须先清掉上一阶段(壁纸脏区/面板)遗留的裁剪区,
-             * 否则全屏窗口的背景会被裁成一小块甚至完全画不出来。 */
-            hs_clip_disable();
-            if (wrc > 0) hs_fill_round_rect_aa(w->x, w->y, w->width, w->height, wrc, w->bg_color);
-            else hs_fill_rect(w->x, w->y, w->width, w->height, w->bg_color);
-        }
-
-        /* 标题栏（普通/最大化浮动窗口；全屏不画标题栏） */
-        uint64_t tt0 = hs_rdtsc();
-        if (w->type == HS_WINDOW_FLOATING && w->state != HS_WINDOW_STATE_FULLSCREEN) {
-            /* 标题栏高度跟随 DPI: 内容已按窗口尺寸放大, 标题栏若留 24 物理像素,
-             * 125% 下相对就变窄, 标题与按钮会挤到一起。 */
-            int th = hs_sy(24);
-            /* OBS-03: 标题栏顶部两角跟随窗口圆角，底部两角保持直角（贴内容区） */
-            if (wrc > 0) {
-                int trc = wrc < th ? wrc : th;
-                if (tsurf) {
-                    /* 只圆顶部两角(1|2=3), 底部贴内容区保持直角 */
-                    hs_fill_round_rect_argb(tsurf, w->width, w->height, 0, 0,
-                                               w->width, th, trc,
-                                               g_shell.colors.titlebar_bg, 3);
-                } else {
-                    hs_fill_round_rect_aa(w->x, w->y, w->width, th, trc,
-                                             g_shell.colors.titlebar_bg);
-                    if (th > trc)
-                        hs_fill_rect(w->x, w->y + trc, w->width, th - trc,
-                                        g_shell.colors.titlebar_bg);
-                }
-            } else {
-                hs_fill_rect(w->x, w->y, w->width, th,
-                                g_shell.colors.titlebar_bg);
-            }
-            /* V0.55: 标题栏前景跟随主题, 深色主题下不再不可见 */
-            uint32_t tb_fg = g_shell.colors.window_fg;
-            int by = w->y + hs_sy(5);
-            int bw24 = hs_sx(24), bh20 = hs_sy(20);
-            int cfs = w->x + w->width - hs_sx(92);
-            int cmin = w->x + w->width - hs_sx(68);
-            int cmax = w->x + w->width - hs_sx(44);
-            int cclo = w->x + w->width - hs_sx(20);
-            int can_fs = (w->layout_spec && w->layout_spec->fullscreen_modes != 0);
-            int mx = g_shell.mouse_x, my = g_shell.mouse_y;
-            int hov_fs = can_fs && (my >= w->y && my < w->y + th &&
-                           mx >= cfs && mx < cfs + bw24);
-            int hov_min = (my >= w->y && my < w->y + th &&
-                           mx >= cmin && mx < cmin + bw24);
-            int hov_max = (my >= w->y && my < w->y + th &&
-                           mx >= cmax && mx < cmax + bw24);
-            int hov_clo = (my >= w->y && my < w->y + th &&
-                           mx >= cclo && mx < cclo + bw24);
-            /* 悬停底色(关闭键红色) */
-            if (hov_fs)
-                hs_fill_rounded_rect(cfs, w->y + hs_sy(2), bw24, bh20, hs_sx(4),
-                                        g_shell.colors.panel_bg);
-            if (hov_min)
-                hs_fill_rounded_rect(cmin, w->y + hs_sy(2), bw24, bh20, hs_sx(4),
-                                        g_shell.colors.panel_bg);
-            if (hov_max)
-                hs_fill_rounded_rect(cmax, w->y + hs_sy(2), bw24, bh20, hs_sx(4),
-                                        g_shell.colors.panel_bg);
-            if (hov_clo)
-                hs_fill_rounded_rect(cclo, w->y + hs_sy(2), bw24, bh20, hs_sx(4), 0xE5484D);
-            uint32_t btnc = hov_clo ? 0xFFFFFF : tb_fg;
-            /* 全屏: 四角括号 */
-            if (can_fs) {
-                int fx = cfs + hs_sx(6), fy = by + hs_sy(2);
-                int fl = hs_sx(5), ft = hs_sy(1);
-                hs_fill_rect(fx, fy, fl, ft, btnc);
-                hs_fill_rect(fx, fy, ft, fl, btnc);
-                hs_fill_rect(fx + hs_sx(6) - fl, fy, fl, ft, btnc);
-                hs_fill_rect(fx + hs_sx(6) - ft, fy, ft, fl, btnc);
-                hs_fill_rect(fx, fy + hs_sy(10) - ft, fl, ft, btnc);
-                hs_fill_rect(fx, fy + hs_sy(10) - fl, ft, fl, btnc);
-                hs_fill_rect(fx + hs_sx(6) - fl, fy + hs_sy(10) - ft, fl, ft, btnc);
-                hs_fill_rect(fx + hs_sx(6) - ft, fy + hs_sy(10) - fl, ft, fl, btnc);
-            }
-            /* 最小化: 水平粗线 */
-            hs_fill_rect(cmin + hs_sx(6), by + hs_sy(6), hs_sx(11), hs_sy(2), btnc);
-            /* 最大化: 方框; 已最大化时画双层表示还原 */
-            hs_draw_rect(cmax + hs_sx(6), by + hs_sy(2), hs_sx(10), hs_sy(10), btnc);
-            if (w->state == HS_WINDOW_STATE_MAXIMIZED) {
-                hs_draw_rect(cmax + hs_sx(8), by + hs_sy(4), hs_sx(10), hs_sy(10), btnc);
-                hs_draw_rect(cmax + hs_sx(10), by + hs_sy(6), hs_sx(6), hs_sy(6), btnc);
-            }
-            /* 关闭: ×(硬边对角线, 逐像素) */
-            {
-                int xsz = hs_sx(10);
-                for (int i = 0; i <= xsz; i++) {
-                    hs_put_pixel(cclo + hs_sx(4) + i, by + hs_sy(2) + i, btnc);
-                    hs_put_pixel(cclo + hs_sx(14) - i, by + hs_sy(2) + i, btnc);
-                }
-            }
-        }
-        g_cyc_title += hs_rdtsc() - tt0;
-
-        /* 边框（全屏不画，避免屏幕四周出现 1px 边框） */
-        { uint64_t bd0 = hs_rdtsc();
-        if (w->state != HS_WINDOW_STATE_FULLSCREEN) {
-            uint32_t border = w->focus ?
-                              g_shell.colors.accent : w->border_color;
-            if (wrc > 0)
-                hs_stroke_round(w->x, w->y, w->width, w->height, wrc, border);
-            else
-                hs_draw_rect(w->x, w->y, w->width, w->height, border);
-        }
-        g_cyc_border += hs_rdtsc() - bd0; }
-
-        /* 标题（跟随主题前景色；全屏不画标题） */
-        uint64_t tt2 = hs_rdtsc();
-        if (w->state != HS_WINDOW_STATE_FULLSCREEN &&
-            (w->type != HS_WINDOW_POPUP || w->title[0])) {
-            void *fb = hs_get_framebuffer();
-            uint32_t tc = g_shell.colors.window_fg;
-            int tx = w->x + 8;
-            /* 浮动窗口标题栏左侧应用图标：与侧边栏应用抽屉共用用户图标位图集。 */
-            if (w->type == HS_WINDOW_FLOATING) {
-                hs_icon_bmp(w->x + hs_sx(4), w->y + hs_sy(3), hs_s(18),
-                            tc, hs_window_icon_bits(w->title));
-                tx = w->x + hs_sx(26);
-            }
-            /* 标题过长时截断, 避免压住右侧窗口按钮 */
-            char tbuf[40];
-            const char *tdisp = hs_app_display_name(w->title);
-            int maxc = (w->width - hs_sx(150)) / hs_s(7);   /* 7 = 半角字符宽 */
-            if (maxc < 4) maxc = 4;                          /* 4 = 字符列下限 */
-            int n = 0;
-            while (tdisp[n] && n < maxc && n < 39) { tbuf[n] = tdisp[n]; n++; }
-            if (tdisp[n] && n > 1) { tbuf[n - 1] = '.'; tbuf[n] = '.'; n++; }
-            tbuf[n] = 0;
-            font64_draw_string(fb, g_shell.screen_width, g_shell.screen_height,
-                               tx, w->y + hs_sy(6), tbuf,
-                               tc, hs_s(12));
-        }
-        g_cyc_title += hs_rdtsc() - tt2;
-
-        /* 自定义渲染回调 */
-        if (w->render) {
-            /* V0.59.8: 窗口内容统一裁剪到窗口矩形。终端/列表这类"内容比窗口高"的
-             * 界面以前会画到窗口外(覆盖下面的壁纸/别的窗口), 现在被裁在这里。 */
-            hs_clip_set(w->x, w->y, w->width, w->height);
-            { uint64_t c0 = hs_rdtsc();
-              w->render(w);
-              g_cyc_content += hs_rdtsc() - c0; }
-            hs_clip_disable();
-        }
-
-        /* 合成: surface 贴到屏幕。整体 opacity 255, 透明度由每像素 alpha 决定 */
-        if (tsurf) {
-            hs_target_end();
-            { uint64_t b0 = hs_rdtsc();
-              hs_blend_image(tsurf, w->width, w->height, w->x, w->y, 255);
-              /* 刚重画了整块 surface, 这一帧是整块贴上去的, 记录位置供下一帧做带 */
-              g_wn_ok = 1; g_wn_id = w->id; g_wn_x = w->x; g_wn_y = w->y;
-              g_wn_w = w->width; g_wn_h = w->height;
-              g_cyc_blend += hs_rdtsc() - b0; }
-            w->content_dirty = 0;
-            g_surf_repaint++;
-        }
+        if (hs_window_render_reuse_surface(w, tsurf)) continue;
+        hs_window_begin_surface(w, tsurf, wrc);
+        hs_window_draw_titlebar(w, tsurf, wrc);
+        hs_window_draw_border(w, wrc);
+        hs_window_draw_title(w);
+        hs_window_draw_content(w, tsurf);
 
         /* 还原动画临时偏移, 保证命中测试用持久坐标 */
         w->x = save_x;
@@ -11248,7 +11275,13 @@ void hs_drag_selftest(void)
 }
 #endif
 
-static void hpdesk_render_inner(void)
+/* ============================================================================
+ * P2-8: hpdesk_render 分阶段拆分
+ * 按视觉区/帧阶段拆成独立子函数，主入口只做编排与调用顺序；
+ * 代码搬移不改判定条件与渲染顺序，作为后续桌面迁出 ring0 的前置。
+ * ========================================================================== */
+
+static void hs_render_bg_clear_once(void)
 {
 #if defined(__i386__)
     /* P1-4: dispi 切到 1920x1080 后, LFB 最上面几行还留着上一次 VGA 文本模式的
@@ -11268,49 +11301,46 @@ static void hpdesk_render_inner(void)
         }
     }
 #endif
+}
 
-    uint64_t __rs0 = hs_rdtsc();
-    {
-    }
-    /* V0.13.11: 双缓冲原子帧 — 全部绘制到后台缓冲, 帧末一次性提交(消除撕裂/半帧) */
-    g_frame_no++;
-
-    /* 关机动效: 接管整帧, 不再走桌面渲染 */
-    if (g_poweroff_stage) { hs_poweroff_frame(); return; }
-
+static void hs_render_first_frame_geom(void)
+{
+    if (g_frame_no != 1) return;
     /* 几何探针: 只打印第一帧。布局问题一直靠看截图估算, 而截图与配置值经常对不上,
      * 这里把每个面板的真实几何 + 当前缩放吐到串口, 后续改造全部以这些数字为准。 */
-    if (g_frame_no == 1) {
-        /* A-1 启动基准: 桌面第一帧到达标记（时间基准 t0 在内核入口
-         * kernel_main_64.c 的 g_boot_tsc0，两者间隔即"内核入口→桌面可绘制"） */
-        { extern void serial_puts(uint16_t, const char*);
-          serial_puts(0x3F8, "[BOOT] desktop_frame1\n"); }
-        /* 真实逻辑画布 = 物理尺寸 ÷ 缩放因子(Windows DIP 语义)。
-         * 旧实现按 "1024*100/pct" 算, 把 1024 基准当成物理宽, 打印出来是 819x614,
-         * 而 1920x1080@125% 的实际逻辑画布是 1536x864 —— 这个误导曾导致
-         * "逻辑宽装不下双栏"的错误结论(见 §1.51)。 */
-        int lw = g_shell.screen_width * 100 / (g_ui_scale_pct > 0 ? g_ui_scale_pct : 100);
-        int lh = g_shell.screen_height * 100 / (g_ui_scale_pct > 0 ? g_ui_scale_pct : 100);
-        int sxs = hs_sx(g_shell.ui.sidebar_x), sys_ = hs_sy(g_shell.ui.sidebar_y);
-        int sws = hs_sx(g_shell.ui.sidebar_width), shs = hs_sy(g_shell.ui.sidebar_height);
-        int ccx = 0, ccy = 0, ccw = 0, cch = 0;
-        cc_geometry(&ccx, &ccy, &ccw, &cch);
-        vga_printf("[GEOM] pct=%d screen=%dx%d logical=%dx%d | sidebar x=%d y=%d w=%d h=%d | "
-                   "cc x=%d y=%d w=%d h=%d | gap_x=%d\n",
-                   g_ui_scale_pct, g_shell.screen_width, g_shell.screen_height, lw, lh,
-                   sxs, sys_, sws, shs, ccx, ccy, ccw, cch, ccx - (sxs + sws));
-        {
-            int cap_w = g_shell.screen_width * 2 / 5;
-            int cap_h = g_shell.screen_height - sys_ - hs_sy(16);
-            vga_printf("[GEOM] theme accent=0x%x panel_bg=0x%x panel_fg=0x%x tab=%d\n",
-                       g_shell.colors.accent, g_shell.colors.panel_bg,
-                       g_shell.colors.panel_fg, g_sidebar_tab);
-            vga_printf("[GEOM] sidebar clamped: w=%d h=%d right=%d bottom=%d (caps %d/%d)\n",
-                       sws > cap_w ? cap_w : sws, shs > cap_h ? cap_h : shs,
-                       sxs + (sws > cap_w ? cap_w : sws), sys_ + (shs > cap_h ? cap_h : shs),
-                       cap_w, cap_h);
-        }
+    /* A-1 启动基准: 桌面第一帧到达标记（时间基准 t0 在内核入口
+     * kernel_main_64.c 的 g_boot_tsc0，两者间隔即"内核入口→桌面可绘制"） */
+    { extern void serial_puts(uint16_t, const char*);
+      serial_puts(0x3F8, "[BOOT] desktop_frame1\n"); }
+    /* 真实逻辑画布 = 物理尺寸 ÷ 缩放因子(Windows DIP 语义)。
+     * 旧实现按 "1024*100/pct" 算, 把 1024 基准当成物理宽, 打印出来是 819x614,
+     * 而 1920x1080@125% 的实际逻辑画布是 1536x864 —— 这个误导曾导致
+     * "逻辑宽装不下双栏"的错误结论(见 §1.51)。 */
+    int lw = g_shell.screen_width * 100 / (g_ui_scale_pct > 0 ? g_ui_scale_pct : 100);
+    int lh = g_shell.screen_height * 100 / (g_ui_scale_pct > 0 ? g_ui_scale_pct : 100);
+    int sxs = hs_sx(g_shell.ui.sidebar_x), sys_ = hs_sy(g_shell.ui.sidebar_y);
+    int sws = hs_sx(g_shell.ui.sidebar_width), shs = hs_sy(g_shell.ui.sidebar_height);
+    int ccx = 0, ccy = 0, ccw = 0, cch = 0;
+    cc_geometry(&ccx, &ccy, &ccw, &cch);
+    vga_printf("[GEOM] pct=%d screen=%dx%d logical=%dx%d | sidebar x=%d y=%d w=%d h=%d | "
+               "cc x=%d y=%d w=%d h=%d | gap_x=%d\n",
+               g_ui_scale_pct, g_shell.screen_width, g_shell.screen_height, lw, lh,
+               sxs, sys_, sws, shs, ccx, ccy, ccw, cch, ccx - (sxs + sws));
+    {
+        int cap_w = g_shell.screen_width * 2 / 5;
+        int cap_h = g_shell.screen_height - sys_ - hs_sy(16);
+        vga_printf("[GEOM] theme accent=0x%x panel_bg=0x%x panel_fg=0x%x tab=%d\n",
+                   g_shell.colors.accent, g_shell.colors.panel_bg,
+                   g_shell.colors.panel_fg, g_sidebar_tab);
+        vga_printf("[GEOM] sidebar clamped: w=%d h=%d right=%d bottom=%d (caps %d/%d)\n",
+                   sws > cap_w ? cap_w : sws, shs > cap_h ? cap_h : shs,
+                   sxs + (sws > cap_w ? cap_w : sws), sys_ + (shs > cap_h ? cap_h : shs),
+                   cap_w, cap_h);
     }
+}
+
+static void hs_render_ui_tick(void)
+{
     /* P0 演示: 启动第 30 帧起展开灵动岛, 第 120 帧收回 (展示 ease-out 缓动) */
     if (g_welcome_frame >= 0) {
         g_welcome_frame++;
@@ -11328,9 +11358,10 @@ static void hpdesk_render_inner(void)
         hs_columns_tick()) {
         hs_layout_columns();
     }
+}
 
-    int mx = g_shell.mouse_x, my = g_shell.mouse_y;
-    int mouse_moved = (mx != g_last_mx || my != g_last_my);
+static void hs_render_lock_minute_dirty(void)
+{
     /* M2-09: 锁屏/登录时钟只显示到分钟，空闲 hlt 后不再每帧重绘；
      * 分钟变化时标一次脏，保留时钟/日期刷新。 */
     if (g_locked == 1 || g_locked == 2) {
@@ -11341,36 +11372,27 @@ static void hpdesk_render_inner(void)
             g_content_dirty = 1;
         lock_last_min = m;
     }
-    int animating = hs_anim_active();
+}
+
+static void hs_render_fullscreen_overlay_dirty(int mouse_moved, int my)
+{
     /* L6: 内容全屏的 OVERLAY 由应用层按时间判定，但光标快速路径会绕过
      * 应用重绘。鼠标在上缘/OVERLAY 计时内强制标记脏，才能显示并在 3 秒后隐藏。 */
-    {
-        static int fs_overlay_was_active;
-        hs_window_t *fs_win = hs_window_get_fullscreen();
-        int fs_overlay_now = 0;
-        if (fs_win && fs_win->fullscreen_mode == HS_FS_CONTENT) {
-            fs_overlay_now = hs_viewer_overlay_active();
-            if (fs_overlay_now || fs_overlay_was_active ||
-                (mouse_moved && my < hs_sy(60)))
-                g_content_dirty = 1;
-        }
-        fs_overlay_was_active = fs_overlay_now;
+    static int fs_overlay_was_active;
+    hs_window_t *fs_win = hs_window_get_fullscreen();
+    int fs_overlay_now = 0;
+    if (fs_win && fs_win->fullscreen_mode == HS_FS_CONTENT) {
+        fs_overlay_now = hs_viewer_overlay_active();
+        if (fs_overlay_now || fs_overlay_was_active ||
+            (mouse_moved && my < hs_sy(60)))
+            g_content_dirty = 1;
     }
-    /* 兜底: 强制全量一次, 防止漏标 dirty 造成画面停更。
-     * V0.62.x: 从 30 帧放宽到 300 帧 —— 原来的 30 帧让 g_content_dirty 每半秒
-     * 就被置 1, 光标脏区快速路径(要求 !g_content_dirty)几乎永远进不去,
-     * 实测 [P0] cursor-only frames 恒为 0。300 帧(约 5s@60fps)既保留兜底作用,
-     * 又给局部刷新留出足够窗口。 */
-    if ((g_frame_no % 300) == 0) g_content_dirty = 1;
+    fs_overlay_was_active = fs_overlay_now;
+}
 
+static int hs_render_skip_frame(int animating, int mouse_moved)
+{
     /* 完全静止: 不重绘、不提交、不画光标 */
-#if 0   /* 必须在跳帧判断之前 —— 静止桌面每帧 return, 放后面则永远轮不到它产生第一个脏区 */
-    {
-        extern void hs_drag_selftest(void);
-        hs_drag_selftest();
-    }
-#endif
-
     /* 有脏矩形时不能跳帧(否则局部路径永远轮不到) */
     if (!g_content_dirty && !animating && !mouse_moved && g_dirty_x1 < 0) {
         g_pd_skip++;
@@ -11386,8 +11408,27 @@ static void hpdesk_render_inner(void)
             g_cursor_frames = 0;
             g_redraw_frames = g_skip_frames = 0;
         }
-        return;
+        return 1;
     }
+    return 0;
+}
+
+static void hs_cursor_draw_for(int mx, int my)
+{
+    hs_cursor_init_once();
+    {
+        extern void cursor64_set_kind(int kind);
+        extern void cursor64_set_theme(int t);
+        extern void cursor64_set_scale(int pct);
+        cursor64_set_theme(g_shell.ui.cursor_theme);
+        cursor64_set_scale(g_ui_scale_pct);
+        hs_cursor_apply_kind(mx, my);
+    }
+    cursor64_draw(mx, my);
+}
+
+static int hs_render_cursor_only(int mx, int my, int animating, int mouse_moved)
+{
     /* P0 脏区: 光标局部刷新快速路径。
      * 鼠标每移动一次都会进重绘, 原实现要重画壁纸+全部窗口+面板, 再整帧拷 8MB(1920x1080x4),
      * 目的只是把一个 64x64 的光标挪个位置。这里只做三件事:
@@ -11405,110 +11446,80 @@ static void hpdesk_render_inner(void)
             hs_present_region(ox, oy, curb, curb);   /* 擦旧光标 */
         hs_present_region(nx, ny, curb, curb);       /* 铺新背景 */
         hs_set_target_front();
-        hs_cursor_init_once();
-        {
-            extern void cursor64_set_kind(int kind);
-            extern void cursor64_set_theme(int t);
-            extern void cursor64_set_scale(int pct);
-            cursor64_set_theme(g_shell.ui.cursor_theme);
-            cursor64_set_scale(g_ui_scale_pct);
-            hs_cursor_apply_kind(mx, my);
-        }
-        cursor64_draw(mx, my);
+        hs_cursor_draw_for(mx, my);
         g_last_mx = mx; g_last_my = my;
         g_cursor_frames++;
         if (g_cursor_frames == 1)
             vga_printf("[P0] cursor-only fast path active (x=%d y=%d)\n", mx, my);
-        return;
+        return 1;
     }
-    g_redraw_frames++;
+    return 0;
+}
 
+static int hs_render_partial_frame(int mx, int my, int animating, uint64_t rs0)
+{
     /* P0 脏区局部路径: 无内容变化、无动画, 但有脏矩形(典型=拖动窗口) ——
      * 只重铺脏区壁纸 + 重画面板/窗口(与脏区不相交的窗口内部会跳过), present 只提脏区。
      * 前提是脏区外的后台缓冲与前台一致(上一次提交是全量或同样只提脏区, 保持成立)。 */
-    {
-        int dx_ = 0, dy_ = 0, dw_ = 0, dh_ = 0;
-        if (!g_content_dirty && !animating && hs_dirty_rect(&dx_, &dy_, &dw_, &dh_)) {
-            g_pd_dirty++;
-            hs_set_target_back();
-            g_in_partial_frame = 1; g_partial_frames++;
-            g_last_dirty[0] = dx_; g_last_dirty[1] = dy_; g_last_dirty[2] = dw_; g_last_dirty[3] = dh_;
-            g_ts1 = hs_rdtsc() - __rs0;
-            hs_wallpaper_render_rect(dx_, dy_, dw_, dh_);
-            g_ts2 = hs_rdtsc() - __rs0;
-            hs_panel_render_all();
-            g_ts3 = hs_rdtsc() - __rs0;
-            hs_window_render_all();
-            g_ts4 = hs_rdtsc() - __rs0;
-            if (g_shell.panel_registry[HS_PANEL_CONTROL_CENTER].enabled && g_cc_open) {
-                int ccx = 0, ccy = 0, ccw = 0, cch = 0;
-                cc_geometry(&ccx, &ccy, &ccw, &cch);
-                hs_cc_shadow_paint();   /* 阴影先落到主 fb, 随后这层把它盖住中间 */
-                hs_layer_draw(&g_ly_cc, ccx, ccy, ccw, cch, hs_control_center_render,
-                              !(g_in_partial_frame && g_ly_cc.valid));
-            }
-            {
-                int nw = hs_sx(460), nh = hs_sy(300);
-                hs_layer_draw(&g_ly_notify, g_shell.screen_width - nw, 0, nw, nh,
-                              hs_notification_render, !(g_in_partial_frame && g_ly_notify.valid));
-            }
-            if (g_battery_panel_open) hs_battery_panel_render();
-            g_ts5 = hs_rdtsc() - __rs0;
-            hs_present_region(dx_, dy_, dw_, dh_);
-            g_ts6 = hs_rdtsc() - __rs0;
-            hs_set_target_front();
-            hs_cursor_init_once();
-            {
-                extern void cursor64_set_kind(int kind);
-                extern void cursor64_set_theme(int t);
-                extern void cursor64_set_scale(int pct);
-                cursor64_set_theme(g_shell.ui.cursor_theme);
-                cursor64_set_scale(g_ui_scale_pct);
-                hs_cursor_apply_kind(mx, my);
-            }
-            cursor64_draw(mx, my);
-            g_last_mx = mx; g_last_my = my;
-            hs_dirty_reset();
-            g_in_partial_frame = 0;
-            g_dirty_frames++;
-            return;
-        }
-    }
-    hs_dirty_reset();   /* 走全量路径时脏区已被整屏覆盖, 清掉避免累积 */
-
-    if (g_content_dirty || animating) {
-    g_pd_full++;
-    if (g_content_dirty) g_pd_full_dirty++;
-    if (animating) g_pd_full_anim++;
-    g_full_frames++;
-    hs_png_selfcheck();
+    int dx_ = 0, dy_ = 0, dw_ = 0, dh_ = 0;
+    if (g_content_dirty || animating) return 0;
+    if (!hs_dirty_rect(&dx_, &dy_, &dw_, &dh_)) return 0;
+    g_pd_dirty++;
     hs_set_target_back();
-
-    /* 检测g_shell是否被野指针写入破坏 */
-    if (g_shell.canary_start != 0xDEADBEEF || g_shell.canary_end != 0xCAFEBABE) {
-        extern void vga_puts(const char *s);
-        vga_puts("[HPDESK] g_shell corruption detected! reinit\n");
-        hpdesk_init(g_shell.screen_width, g_shell.screen_height);
+    g_in_partial_frame = 1; g_partial_frames++;
+    g_last_dirty[0] = dx_; g_last_dirty[1] = dy_; g_last_dirty[2] = dw_; g_last_dirty[3] = dh_;
+    g_ts1 = hs_rdtsc() - rs0;
+    hs_wallpaper_render_rect(dx_, dy_, dw_, dh_);
+    g_ts2 = hs_rdtsc() - rs0;
+    hs_panel_render_all();
+    g_ts3 = hs_rdtsc() - rs0;
+    hs_window_render_all();
+    g_ts4 = hs_rdtsc() - rs0;
+    if (g_shell.panel_registry[HS_PANEL_CONTROL_CENTER].enabled && g_cc_open) {
+        int ccx = 0, ccy = 0, ccw = 0, cch = 0;
+        cc_geometry(&ccx, &ccy, &ccw, &cch);
+        hs_cc_shadow_paint();   /* 阴影先落到主 fb, 随后这层把它盖住中间 */
+        hs_layer_draw(&g_ly_cc, ccx, ccy, ccw, cch, hs_control_center_render,
+                      !(g_in_partial_frame && g_ly_cc.valid));
     }
+    {
+        int nw = hs_sx(460), nh = hs_sy(300);
+        hs_layer_draw(&g_ly_notify, g_shell.screen_width - nw, 0, nw, nh,
+                      hs_notification_render, !(g_in_partial_frame && g_ly_notify.valid));
+    }
+    if (g_battery_panel_open) hs_battery_panel_render();
+    g_ts5 = hs_rdtsc() - rs0;
+    hs_present_region(dx_, dy_, dw_, dh_);
+    g_ts6 = hs_rdtsc() - rs0;
+    hs_set_target_front();
+    hs_cursor_draw_for(mx, my);
+    g_last_mx = mx; g_last_my = my;
+    hs_dirty_reset();
+    g_in_partial_frame = 0;
+    g_dirty_frames++;
+    return 1;
+}
 
-    /* 每帧重新初始化面板注册表，防止野指针破坏render函数指针 */
-    hs_panel_registry_init();
-
+static int hs_render_locked_frame(int mx, int my)
+{
     /* 锁屏/登录界面优先 */
     if (g_locked == 1) {
         hs_lock_screen_render();
         hs_present_with_cursor(mx, my);
         g_content_dirty = 0; g_last_mx = mx; g_last_my = my;
-        return;
+        return 1;
     }
     if (g_locked == 2) {
         hs_login_screen_render();
         hs_present_with_cursor(mx, my);
         g_content_dirty = 0; g_last_mx = mx; g_last_my = my;
-        return;
+        return 1;
     }
+    return 0;
+}
 
-    g_seg_pre += hs_rdtsc() - __rs0;
+static void hs_render_wallpaper_phase(void)
+{
     { uint64_t w0 = hs_rdtsc();
       hs_wallpaper_render();
       g_cyc_wall += hs_rdtsc() - w0; }
@@ -11519,15 +11530,25 @@ static void hpdesk_render_inner(void)
         hs_wallpaper_sample_theme();
     }
     hs_panel_glass_invalidate();   /* 背景换了, 毛玻璃底板作废 */
+}
 
-    /* 通过面板注册表渲染所有启用的面板 */
+static void hs_render_panels_phase(void)
+{
+    /* 通过面板注册表渲染所有启用的面板（含顶栏/灵动岛/Dock/时钟/天气/侧栏） */
     { uint64_t p0 = hs_rdtsc();
       hs_panel_render_all();
       g_cyc_panels += hs_rdtsc() - p0; }
     HPD_TRACE("[HPD] panels done\n");
+}
 
+static void hs_render_windows_phase(void)
+{
     hs_window_render_all();
     HPD_TRACE("[HPD] windows done\n");
+}
+
+static void hs_render_control_center_phase(void)
+{
     /* 控制中心绘制在窗口之上，避免被最大化窗口遮挡 */
     if (g_shell.panel_registry[HS_PANEL_CONTROL_CENTER].enabled && g_cc_open) {
         uint64_t cc0 = hs_rdtsc();
@@ -11535,65 +11556,75 @@ static void hpdesk_render_inner(void)
         hs_control_center_render();
         g_cyc_cc += hs_rdtsc() - cc0;
     }
+}
+
+static void hs_poll_usb_storage(void)
+{
     /* V0.13.40: USB存储自动挂载(启动检测 + 热插拔事件) */
-    {
-        extern int usb64_hotplug_pending(void);
-        extern int usb64_storage_present(void);
-        extern int usb64_mount_usb(void);
-        extern int usb64_umount_usb(void);
-        static int auto_done = 0;
-        if (!auto_done && usb64_storage_present()) {
-            auto_done = 1;
-            if (usb64_mount_usb() == 0)
-                hs_notification_send("USB Storage", "USB auto-mounted", 0, 5000);
-        }
-        if (usb64_hotplug_pending()) {
-            if (usb64_storage_present())
-                hs_notification_send("USB", "USB connected (use usb mount)", 0, 4000);
-            else
-                hs_notification_send("USB", "USB removed", 0, 4000);
+    extern int usb64_hotplug_pending(void);
+    extern int usb64_storage_present(void);
+    extern int usb64_mount_usb(void);
+    extern int usb64_umount_usb(void);
+    static int auto_done = 0;
+    if (!auto_done && usb64_storage_present()) {
+        auto_done = 1;
+        if (usb64_mount_usb() == 0)
+            hs_notification_send("USB Storage", "USB auto-mounted", 0, 5000);
+    }
+    if (usb64_hotplug_pending()) {
+        if (usb64_storage_present())
+            hs_notification_send("USB", "USB connected (use usb mount)", 0, 4000);
+        else
+            hs_notification_send("USB", "USB removed", 0, 4000);
+    }
+}
+
+static void hs_poll_status_500ms(void)
+{
+    /* P0: CPU/内存/USB 等状态数值 0.5s 采样一次。
+     * OBS-09: 旧实现每次采样都无条件置 g_content_dirty=1，等于每 30 帧
+     * 强制一次全屏重绘，光标脏区快速路径和拖动脏矩形路径都会被反复打断。
+     * 状态栏真正可见的只有网络图标；仅在连通状态变化时标顶栏矩形，
+     * CPU/内存数值供控制中心按需读取，不参与每帧合成。 */
+    static uint32_t last_status_frame = 0;
+    if (g_frame_no - last_status_frame >= 30) {
+        last_status_frame = g_frame_no;
+        int old_net = g_shell.status.network_connected;
+        hs_status_update();
+        if (old_net != g_shell.status.network_connected) {
+            int bar_h = hs_sy(g_shell.ui.bar_height) + hs_sy(16);
+            hs_dirty_add(0, 0, g_shell.screen_width, bar_h);
         }
     }
-    {
-        /* P0: CPU/内存/USB 等状态数值 0.5s 采样一次。
-         * OBS-09: 旧实现每次采样都无条件置 g_content_dirty=1，等于每 30 帧
-         * 强制一次全屏重绘，光标脏区快速路径和拖动脏矩形路径都会被反复打断。
-         * 状态栏真正可见的只有网络图标；仅在连通状态变化时标顶栏矩形，
-         * CPU/内存数值供控制中心按需读取，不参与每帧合成。 */
-        static uint32_t last_status_frame = 0;
-        if (g_frame_no - last_status_frame >= 30) {
-            last_status_frame = g_frame_no;
-            int old_net = g_shell.status.network_connected;
-            hs_status_update();
-            if (old_net != g_shell.status.network_connected) {
-                int bar_h = hs_sy(g_shell.ui.bar_height) + hs_sy(16);
-                hs_dirty_add(0, 0, g_shell.screen_width, bar_h);
-            }
-        }
-    }
-    hs_notification_render();
+}
+
+static void hs_check_driver_update_once(void)
+{
     /* V0.13.39: 网络就绪后自动检查驱动仓库(系统更新通知) */
-    {
-        extern int dhcp64_is_bound(void);
-        static int up_checked = 0;
-        /* V0.59.15: 这里在渲染路径里做同步网络 I/O —— 启动期一旦网络就绪, 这一帧
-         * 就被卡住(原 15 秒)。两处改动: 挪到启动 30 秒之后(错开桌面首屏), 超时降 3 秒
-         * (见 drv_mgr_update)。彻底异步需要把 HTTP 拆成状态机, 留到后面做。 */
-        if (!up_checked && dhcp64_is_bound() && g_frame_no > 1800) {
-            up_checked = 1;
-            extern int drv_mgr_update(void);
-            int dn = drv_mgr_update();
-            if (dn > 0) {
-                char nb[64];
-                strcpy(nb, "Found ");
-                hs_itoa(dn, nb + strlen(nb));
-                strcpy(nb + strlen(nb), " driver updates");
-                hs_notification_send("System Update", nb, 1, 7000);
-            } else {
-                hs_notification_send("System Update", "Driver store unreachable (network required)", 0, 5000);
-            }
+    extern int dhcp64_is_bound(void);
+    static int up_checked = 0;
+    /* V0.59.15: 这里在渲染路径里做同步网络 I/O —— 启动期一旦网络就绪, 这一帧
+     * 就被卡住(原 15 秒)。两处改动: 挪到启动 30 秒之后(错开桌面首屏), 超时降 3 秒
+     * (见 drv_mgr_update)。彻底异步需要把 HTTP 拆成状态机, 留到后面做。 */
+    if (!up_checked && dhcp64_is_bound() && g_frame_no > 1800) {
+        up_checked = 1;
+        extern int drv_mgr_update(void);
+        int dn = drv_mgr_update();
+        if (dn > 0) {
+            char nb[64];
+            strcpy(nb, "Found ");
+            hs_itoa(dn, nb + strlen(nb));
+            strcpy(nb + strlen(nb), " driver updates");
+            hs_notification_send("System Update", nb, 1, 7000);
+        } else {
+            hs_notification_send("System Update", "Driver store unreachable (network required)", 0, 5000);
         }
-    }    hs_launcher_render();
+    }
+}
+
+static void hs_render_desktop_overlays_phase(void)
+{
+    hs_launcher_render();
 
     /* V0.55.0: 桌面配色面板 */
     hs_color_panel_render();
@@ -11622,11 +11653,46 @@ static void hpdesk_render_inner(void)
     /* 解锁淡出: 桌面已经完整画在下面, 最后把登录层按 alpha 盖上去。
      * 覆盖所有桌面浮层, 避免通知/电池面板从登录层下面漏出来。 */
     if (g_locked == 3) hs_unlock_overlay_render();
+}
 
-    } /* end of: 内容层重绘 (dirty/动画时) */
+static int hs_render_full_content_frame(int mx, int my, int animating, uint64_t rs0)
+{
+    g_pd_full++;
+    if (g_content_dirty) g_pd_full_dirty++;
+    if (animating) g_pd_full_anim++;
+    g_full_frames++;
+    hs_png_selfcheck();
+    hs_set_target_back();
 
+    /* 检测g_shell是否被野指针写入破坏 */
+    if (g_shell.canary_start != 0xDEADBEEF || g_shell.canary_end != 0xCAFEBABE) {
+        extern void vga_puts(const char *s);
+        vga_puts("[HPDESK] g_shell corruption detected! reinit\n");
+        hpdesk_init(g_shell.screen_width, g_shell.screen_height);
+    }
+
+    /* 每帧重新初始化面板注册表，防止野指针破坏render函数指针 */
+    hs_panel_registry_init();
+
+    if (hs_render_locked_frame(mx, my)) return 1;
+
+    g_seg_pre += hs_rdtsc() - rs0;
+    hs_render_wallpaper_phase();
+    hs_render_panels_phase();
+    hs_render_windows_phase();
+    hs_render_control_center_phase();
+    hs_poll_usb_storage();
+    hs_poll_status_500ms();
+    hs_notification_render();
+    hs_check_driver_update_once();
+    hs_render_desktop_overlays_phase();
+    return 0;
+}
+
+static void hs_render_present_frame(int mx, int my, uint64_t rs0)
+{
     /* 提交: 后台内容→前台, 光标单独叠加在前台, 不污染后台缓冲 */
-    g_seg_mid += hs_rdtsc() - __rs0;
+    g_seg_mid += hs_rdtsc() - rs0;
     hs_ime_render();
     if (g_trace_this_frame) { vga_puts("[GAME] before present fbowner="); vga_put_hex((uint64_t)(int64_t)desk_fb_owner_pid()); vga_puts("\n"); }
     hs_present_with_cursor(mx, my);
@@ -11634,12 +11700,49 @@ static void hpdesk_render_inner(void)
     g_content_dirty = 0;
     g_last_mx = mx;
     g_last_my = my;
-    g_seg_post += hs_rdtsc() - __rs0;
+    g_seg_post += hs_rdtsc() - rs0;
 }
 
-/* V0.59.13 分段计时包装: 整帧 / render_all / blend / present 各自 cycles。
- * 每 60 帧打印一次(单位: 千周期), 用于定位到底哪一段在吃时间。 */
-void hpdesk_render(void)
+static void hpdesk_render_inner(void)
+{
+    hs_render_bg_clear_once();
+
+    uint64_t __rs0 = hs_rdtsc();
+    /* V0.13.11: 双缓冲原子帧 — 全部绘制到后台缓冲, 帧末一次性提交(消除撕裂/半帧) */
+    g_frame_no++;
+
+    /* 关机动效: 接管整帧, 不再走桌面渲染 */
+    if (g_poweroff_stage) { hs_poweroff_frame(); return; }
+
+    hs_render_first_frame_geom();
+    hs_render_ui_tick();
+
+    int mx = g_shell.mouse_x, my = g_shell.mouse_y;
+    int mouse_moved = (mx != g_last_mx || my != g_last_my);
+    hs_render_lock_minute_dirty();
+    int animating = hs_anim_active();
+    hs_render_fullscreen_overlay_dirty(mouse_moved, my);
+    /* 兜底: 强制全量一次, 防止漏标 dirty 造成画面停更。
+     * V0.62.x: 从 30 帧放宽到 300 帧 —— 原来的 30 帧让 g_content_dirty 每半秒
+     * 就被置 1, 光标脏区快速路径(要求 !g_content_dirty)几乎永远进不去,
+     * 实测 [P0] cursor-only frames 恒为 0。300 帧(约 5s@60fps)既保留兜底作用,
+     * 又给局部刷新留出足够窗口。 */
+    if ((g_frame_no % 300) == 0) g_content_dirty = 1;
+
+    /* 完全静止: 不重绘、不提交、不画光标 (脏矩形时不能跳帧) */
+    if (hs_render_skip_frame(animating, mouse_moved)) return;
+    g_redraw_frames++;
+    if (hs_render_cursor_only(mx, my, animating, mouse_moved)) return;
+    if (hs_render_partial_frame(mx, my, animating, __rs0)) return;
+    hs_dirty_reset();   /* 走全量路径时脏区已被整屏覆盖, 清掉避免累积 */
+
+    if (g_content_dirty || animating) {
+        if (hs_render_full_content_frame(mx, my, animating, __rs0)) return;
+    }
+    hs_render_present_frame(mx, my, __rs0);
+}
+
+static void hs_render_32bit_prepare(void)
 {
 #ifndef __x86_64__
     /* 32 位曾出现 gfx_width/height/bpp 还停在 320x200@8bpp, 而桌面实际
@@ -11661,6 +11764,10 @@ void hpdesk_render(void)
      * g_content_dirty; 不在这里 drain, 新窗口要等 300 帧兜底才可能上屏。 */
     hpdesk_deskstate_drain();
 #endif
+}
+
+static int hs_render_screensaver_frame(void)
+{
     /* V0.62: 屏保 —— 空闲超过设定分钟数则整屏黑, 任意输入唤醒 */
     if (g_screensaver_min > 0) {
         extern uint64_t rtc64_get_timestamp(void);
@@ -11675,67 +11782,80 @@ void hpdesk_render(void)
             void *fb = hs_get_framebuffer();
             int fw = g_shell.screen_width, fh = g_shell.screen_height;
             if (fb) hs_fill_rect(0, 0, fw, fh, 0x00000000);
-            return;
+            return 1;
         }
     }
-    /* 常驻性能探针: 每 300 帧往串口打一行。
-     *
-     * 三个数各自口径不同, 不能混着看:
-     *   intervalK — 相邻两帧**开始**的间隔, 含主循环等待, 反映实际刷新节奏;
-     *   renderK   — 单帧纯渲染耗时(hpdesk_render_inner 全程);
-     *   presentK  — 其中提交(拷 framebuffer)占的部分。
-     * 只有 renderK 逼近 intervalK 时, 才说明"渲染本身拖累了刷新率";
-     * 否则瓶颈在主循环的节流上, 那是刻意留出的让出时间。
-     * 单位: 千个 TSC 周期。TSC 频率不在这里换算 —— QEMU 的 TSC 不代表真机,
-     * 拿它算绝对 fps 会得出误导性结论(之前就吃过一次亏)。 */
-    static uint64_t pf_t_first;
-    static uint64_t pf_render_sum, pf_pres_sum;
-    static uint32_t pf_n;
-    extern uint64_t gfx64_prof_present;
+    return 0;
+}
 
+/* 常驻性能探针: 每 300 帧往串口打一行。
+ *
+ * 三个数各自口径不同, 不能混着看:
+ *   intervalK — 相邻两帧**开始**的间隔, 含主循环等待, 反映实际刷新节奏;
+ *   renderK   — 单帧纯渲染耗时(hpdesk_render_inner 全程);
+ *   presentK  — 其中提交(拷 framebuffer)占的部分。
+ * 只有 renderK 逼近 intervalK 时, 才说明"渲染本身拖累了刷新率";
+ * 否则瓶颈在主循环的节流上, 那是刻意留出的让出时间。
+ * 单位: 千个 TSC 周期。TSC 频率不在这里换算 —— QEMU 的 TSC 不代表真机,
+ * 拿它算绝对 fps 会得出误导性结论(之前就吃过一次亏)。 */
+typedef struct {
+    uint64_t pf_t_first;
+    uint64_t pf_render_sum, pf_pres_sum;
+    uint32_t pf_n;
+    uint32_t a2_dt[256];
+    uint32_t a2_dt_n;
+    uint32_t a2_dt_wi;
+    uint32_t pf_lines32;
+} hs_render_perf_t;
+static hs_render_perf_t g_render_perf;
+
+static void hs_render_profile_record_interval(void)
+{
     /* A-2 帧率基准: 记录相邻两帧的 TSC 间隔, 供 P99 卡顿统计。
      * 只看平均 fps 会把"偶发掉帧"抹平, 而用户感知到的恰恰是那几帧。 */
-    static uint32_t a2_dt[256];
-    static uint32_t a2_dt_n;
-    static uint32_t a2_dt_wi;
-    {
-        static uint64_t a2_last_ts;
-        uint64_t now_ts = hs_rdtsc();
-        if (a2_last_ts) {
-            a2_dt[a2_dt_wi] = (uint32_t)(now_ts - a2_last_ts);
-            a2_dt_wi = (a2_dt_wi + 1u) & 255u;
-            if (a2_dt_n < 256u) a2_dt_n++;
-        }
-        a2_last_ts = now_ts;
+    static uint64_t a2_last_ts;
+    uint64_t now_ts = hs_rdtsc();
+    if (a2_last_ts) {
+        g_render_perf.a2_dt[g_render_perf.a2_dt_wi] = (uint32_t)(now_ts - a2_last_ts);
+        g_render_perf.a2_dt_wi = (g_render_perf.a2_dt_wi + 1u) & 255u;
+        if (g_render_perf.a2_dt_n < 256u) g_render_perf.a2_dt_n++;
     }
+    a2_last_ts = now_ts;
+}
 
-    uint64_t t0 = hs_rdtsc();
-    uint64_t p0 = gfx64_prof_present;
-    int __tr = 0;
+static int hs_render_trace_enter(void)
+{
+    int tr = 0;
     if (g_hpdesk_trace_frames > 0) {
-        __tr = g_hpdesk_trace_frames--;
+        tr = g_hpdesk_trace_frames--;
         g_trace_this_frame = 1;
         vga_puts("[GAME] render enter dirty="); vga_put_hex((uint64_t)g_content_dirty);
         vga_puts(" frame="); vga_put_hex((uint64_t)g_frame_no);
         vga_puts(" fbowner="); vga_put_hex((uint64_t)(int64_t)desk_fb_owner_pid());
         vga_puts("\n");
     }
-    hpdesk_render_inner();
-    if (__tr) {
+    return tr;
+}
+
+static void hs_render_trace_exit(int tr)
+{
+    if (tr) {
         g_trace_this_frame = 0;
         vga_puts("[GAME] render done dirty="); vga_put_hex((uint64_t)g_content_dirty);
         vga_puts("\n");
     }
+}
 
-    uint64_t t1 = hs_rdtsc();
-    uint64_t p1 = gfx64_prof_present;
+static void hs_render_profile_accumulate(uint64_t t0, uint64_t t1, uint64_t p0, uint64_t p1)
+{
+    hs_render_perf_t *pf = &g_render_perf;
     g_cyc_panel += t1 - t0;
     g_prof_frames++;
 
-    if (!pf_t_first) pf_t_first = t0;
-    pf_render_sum += (t1 - t0);
-    pf_pres_sum   += (p1 - p0);
-    pf_n++;
+    if (!pf->pf_t_first) pf->pf_t_first = t0;
+    pf->pf_render_sum += (t1 - t0);
+    pf->pf_pres_sum   += (p1 - p0);
+    pf->pf_n++;
 
     /* 32 位桌面挂在 keyboard_getchar 的空等循环里, 大部分时间被自检/命令行占着,
      * 采样窗口要短一些才抓得到; 64 位每 16ms 一帧, 300 帧约 5 秒一行不至于刷屏。 */
@@ -11743,15 +11863,14 @@ void hpdesk_render(void)
     /* 32 位去掉 hlt 之后帧率不再是 60fps 量级(主循环一转就能画一帧),
      * 原来 60 帧一行会把串口刷成两万多行的洪水, 反过来拖慢系统。
      * 改成 2000 帧一行 + 总共最多 20 行: 够看清稳态, 又不会淹没日志。 */
-    static uint32_t pf_lines32;
-    if (pf_n >= 2000 && pf_lines32 < 20) { pf_lines32++;
+    if (pf->pf_n >= 2000 && pf->pf_lines32 < 20) { pf->pf_lines32++;
 #else
-    if (pf_n >= 300) {
+    if (pf->pf_n >= 300) {
 #endif
-        uint64_t span = t0 - pf_t_first;
-        uint32_t intervalK = (uint32_t)(span / pf_n / 1000);
-        uint32_t renderK   = (uint32_t)(pf_render_sum / pf_n / 1000);
-        uint32_t presentK  = (uint32_t)(pf_pres_sum / pf_n / 1000);
+        uint64_t span = t0 - pf->pf_t_first;
+        uint32_t intervalK = (uint32_t)(span / pf->pf_n / 1000);
+        uint32_t renderK   = (uint32_t)(pf->pf_render_sum / pf->pf_n / 1000);
+        uint32_t presentK  = (uint32_t)(pf->pf_pres_sum / pf->pf_n / 1000);
         extern void serial_puts(uint16_t, const char*);
         extern void serial_puthex(uint16_t, uint32_t);
 
@@ -11765,8 +11884,8 @@ void hpdesk_render(void)
          * 开销可忽略), 取 99% 分位, 用来抓"偶发卡顿"而不是平均值。 */
         {
             uint32_t srt[256];
-            uint32_t n = a2_dt_n;
-            for (uint32_t i = 0; i < n; i++) srt[i] = a2_dt[i];
+            uint32_t n = pf->a2_dt_n;
+            for (uint32_t i = 0; i < n; i++) srt[i] = pf->a2_dt[i];
             for (uint32_t i = 1; i < n; i++) {
                 uint32_t v = srt[i], j = i;
                 while (j > 0 && srt[j - 1] > v) { srt[j] = srt[j - 1]; j--; }
@@ -11787,9 +11906,30 @@ void hpdesk_render(void)
             ld = g_pd_dirty; lc = g_pd_cursor; ls = g_pd_skip;
         }
 
-        pf_t_first = t0;
-        pf_n = 0; pf_render_sum = 0; pf_pres_sum = 0;
+        pf->pf_t_first = t0;
+        pf->pf_n = 0; pf->pf_render_sum = 0; pf->pf_pres_sum = 0;
     }
+}
+
+/* V0.59.13 分段计时包装: 整帧 / render_all / blend / present 各自 cycles。
+ * 每 60 帧打印一次(单位: 千周期), 用于定位到底哪一段在吃时间。 */
+void hpdesk_render(void)
+{
+    hs_render_32bit_prepare();
+    if (hs_render_screensaver_frame()) return;
+
+    extern uint64_t gfx64_prof_present;
+    hs_render_profile_record_interval();
+
+    uint64_t t0 = hs_rdtsc();
+    uint64_t p0 = gfx64_prof_present;
+    int tr = hs_render_trace_enter();
+    hpdesk_render_inner();
+    hs_render_trace_exit(tr);
+
+    uint64_t t1 = hs_rdtsc();
+    uint64_t p1 = gfx64_prof_present;
+    hs_render_profile_accumulate(t0, t1, p0, p1);
 }
 
 

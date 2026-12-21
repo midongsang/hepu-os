@@ -9,6 +9,7 @@
 > P1-5 完成（提交 `4985fbe`），结果见 `docs/status/P1_5_TIMEZONE_LOCK_2026-12-21.md`。
 > P1-6 完成，结果见 `docs/status/P1_6_STUB_LABELING_2026-12-21.md`。
 > P2-7 完成，结果见 `docs/status/P2_7_COMPILE_GUARDS_2026-12-21.md`。
+> P2-8 完成，结果见 `docs/status/P2_8_RENDER_SPLIT_2026-12-21.md`。
 
 ## 1. 逐条复查
 
@@ -121,3 +122,20 @@ PASS。限制：未跑 64 位全量 KUnit、未在 QEMU 内实际注册 65 套�
 （head `08f31d5`）为 `completed/success`（16/16 步骤成功）。证据见
 `docs/status/evidence-p2-7-2026-12-21/`，状态文档见
 `docs/status/P2_7_COMPILE_GUARDS_2026-12-21.md`。
+
+## 9. P2-8 执行结果（2026-12-21）
+
+已完成：`kernel/shared/desktop/hpdesk.c` 按帧阶段/窗口视觉区做纯代码搬移拆分：
+`hpdesk_render_inner` 388→38 行（拆出首帧/UI tick/锁屏分钟/全屏 overlay/跳帧/光标局部/脏区局部/
+锁屏登录/壁纸/面板/窗口/控制中心/USB/状态采样/驱动检查/桌面浮层/全量内容/present 等 helper）；
+`hpdesk_render` 152→18 行（拆出 32 位准备、屏保早退、帧间隔环、trace enter/exit、性能累计与报告）；
+`hs_window_render_all` 310→94 行（拆出 surface 复用/起始/标题栏/边框/标题/内容合成 helper）。
+调用顺序、脏区规则、计时口径与日志格式保持不变；`g_render_perf` 仅把原函数内静态变量收进文件内结构体。
+验证：64 位 `make -C kernel/arch/x86_64 -B -j4` 0 error/0 implicit、无 `U` 符号、布局 OK
+（1,377,280/1,441,792 字节，95.53%，余量 64,512）；32 位 `make -B -j2` 成功、KUnit 56 套件 /
+629 通过 / 0 失败 / 6 跳过；64 位镜像打包 + QEMU 冒烟 + P1-5 锁屏/桌面冒烟 PASS；
+最终桌面 1024×768 截图抽查顶栏/胶囊/Settings 窗口/天气卡/Dock 均正常。限制：未做拆分前后
+逐像素截图 diff（仅源码对照 + 构建/KUnit/QEMU 冒烟 + 截图抽查）；未跑 64 位全量 KUnit；
+32 位未做图形截图回归；既有 `hs_sidebar_render` 约 204 行未在本项动。证据见
+`docs/status/evidence-p2-8-2026-12-21/`，状态文档见
+`docs/status/P2_8_RENDER_SPLIT_2026-12-21.md`。后续第 9 条桌面出核另立计划。

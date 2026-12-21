@@ -1,0 +1,10 @@
+=== 64位全量构建（make -C kernel/arch/x86_64 -B -j4）===
+implicit_declaration_count=0
+error_count=0
+undefined_symbols_after_link:
+(none)
+[BOOT-LAYOUT] OK: kernel=1377280/1441792 bytes (95.53%), margin=64512
+
+=== 32位全量构建（make -B -j2）===
+error_count=0
+-rwxr-xr-x 1 user user 1950450 Dec 21 18:48 build_v250/hepu-kernel.bin
