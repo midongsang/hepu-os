@@ -31,8 +31,8 @@ static kunit_result_t test_syscall_numbers(void)
 static kunit_result_t test_syscall_range(void)
 {
     /* 系统调用号范围检查 */
-    KUNIT_ASSERT(SYS_HEPU_INFO >= 0, " min call nums >=0");
-    KUNIT_ASSERT(SYS_MAX <= 256, " max call nums <=256");
+    KUNIT_ASSERT(SYS_HEPU_INFO == 0 && SYS_HEPU_INFO < SYS_MAX, " min call num in range");
+    KUNIT_ASSERT(SYS_MAX > 200 && SYS_MAX <= 512, " max call nums in sane range");
 
     /* 验证系统调用号连续性（关键调用） */
     KUNIT_ASSERT_EQ(SYS_READ, SYS_OPEN + 1, "READ=OPEN+1");

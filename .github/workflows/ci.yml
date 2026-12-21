@@ -22,7 +22,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq \
-            build-essential gcc make binutils nasm \
+            build-essential gcc gcc-multilib make binutils nasm \
             e2fsprogs qemu-system-x86 qemu-utils \
             python3 python3-pip python3-xattr \
             mtools unzip wget
@@ -34,8 +34,17 @@ jobs:
       - name: Build 64-bit kernel
         run: make -C kernel/arch/x86_64 -j$(nproc)
 
+      - name: Check boot layout constants and 64-bit kernel size
+        run: python3 tools/check_boot_layout.py --kernel build_x86_64/hepu-kernel64.bin
+
       - name: Build user apps (ulib + static ELFs)
-        run: make -C user -j$(nproc) || true
+        run: make -C user -j$(nproc)
+
+      - name: Build 32-bit kernel (KUnit target)
+        run: make -j$(nproc)
+
+      - name: Run 32-bit KUnit (headless, fail on any failed case)
+        run: python3 tools/ci/kunit32.py build_v250/kernel.elf /tmp/kunit32.log --timeout 120
 
       - name: Package single-IMG (ext2 + MBR + kernels)
         run: bash tools/make_single_img64.sh
@@ -54,6 +63,7 @@ jobs:
             /tmp/hepu64_single.img
             /tmp/serial.log
             /tmp/serial.log.qemu.txt
+            /tmp/kunit32.log
             build_x86_64/hepu-kernel64.bin
             build_x86_64/hepu-kernel64.elf
           retention-days: 7

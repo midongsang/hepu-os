@@ -55,9 +55,14 @@ stage2_entry:
     /* 串口输出：Stage2启动 */
     SERIAL_PUTS msg_start
 
-    /* V0.55 P1: 检测CPU长模式能力（菜单灰显用）+ 读取持久化启动配置 */
+    /* V0.55 P1: 检测CPU长模式能力（菜单灰显用）+ 读取持久化启动配置。
+     * LBA33 持久配置是硬盘布局概念；El Torito CD（DL>=0xE0）不调用 INT13
+     * 扩展读，避免部分 BIOS 的 CD 读失败路径破坏栈/段寄存器导致卡死。 */
     call detect_lm_cap
+    cmpb $0xE0, boot_drive
+    jae stage2_skip_cfg_read
     call load_boot_config
+stage2_skip_cfg_read:
 
     /* VGA输出 "64" */
     movw $0xB800, %ax
@@ -369,6 +374,18 @@ load64_read_ok:
     popl %ecx
     popl %ebx
 
+    /* 首块校验 64 位内核入口魔数（mov $0x2badb002, %edi）：LBA 写错/文件为空时
+     * 在 Stage2 就明确报错停住，不能把垃圾字节拷到 1MB 再乱跳。只查首块。 */
+    cmpb $0, load64_verified
+    jne load64_sig_ok
+    movl $0x10000, %esi
+    cmpb $0xbf, (%esi)
+    jne load64_bad_sig
+    cmpl $0x2badb002, 1(%esi)
+    jne load64_bad_sig
+    movb $1, load64_verified
+load64_sig_ok:
+
     /* 复制 32KB: 0x10000 -> EDI (FS 隐藏段 = 4GB 平坦) */
     pushl %ebx
     pushl %ecx
@@ -400,7 +417,21 @@ load64_copy_loop:
 
     jmp load_64bit_done
 
+load64_bad_sig:
+    SERIAL_PUTS msg_bad_kernel_sig
+    movw $0xB800, %ax
+    movw %ax, %es
+    movw $160*2 + 4, %di
+    movw $0x4F45, %ax
+    stosw
+    movw $0x4F52, %ax
+    stosw
+1:
+    hlt
+    jmp 1b
+
 load64_retry: .byte 0
+load64_verified: .byte 0
 
 load_64bit_done:
     SERIAL_PUTS msg_load_ok
@@ -1373,6 +1404,12 @@ dlm_done:
 /* load_display_req: 读 LBA32 → 'HPDM' + w/h（桌面写的"下次启动分辨率"）
  * 失败静默：vbe_req_w=0 表示没有请求。 */
 load_display_req:
+    cmpb $0xE0, boot_drive
+    jb ldr_disk
+    movw $0, vbe_req_w
+    movw $0, vbe_req_h
+    ret
+ldr_disk:
     pushw %si
     pushw %ax
     movw $0x7B00, %si          /* EDD 读包 */
@@ -1415,9 +1452,15 @@ load_boot_config:
     movw $0, %ds:6(%si)
     movl $33, %ds:8(%si)       /* LBA 33 */
     movl $0, %ds:12(%si)
+    /* El Torito/CD-ROM 的 INT13 扩展读可能不改 DS/ES；保存并恢复，避免
+     * 后续用 DS:SI 输出字符串或 DS:0x7900 校验时读错段。 */
+    pushw %ds
+    pushw %es
     movb boot_drive, %dl
     movb $0x42, %ah
     int $0x13
+    popw %es
+    popw %ds
     jc lbc_fail                /* 读失败（如 CD-ROM）→ 无保存 */
     cmpl $0x46435048, %ds:0x7900   /* 'HPCF' */
     jne lbc_fail
@@ -1473,9 +1516,13 @@ sbc_fill:
     movw $0, %ds:6(%si)
     movl $33, %ds:8(%si)
     movl $0, %ds:12(%si)
+    pushw %ds
+    pushw %es
     movb boot_drive, %dl
     movb $0x43, %ah            /* EDD 写扇区 */
     int $0x13
+    popw %es
+    popw %ds
     jnc sbc_wr_ok
     SERIAL_PUTS msg_dbg_cfg_wrfail
     jmp sbc_done
@@ -1938,7 +1985,8 @@ msg_paging:     .asciz "[Stage2_64] Page tables built, enabling paging...\r\n"
 msg_lm_ok:      .asciz "[Stage2_64] LONG MODE OK!\r\n"
 msg_jump:       .asciz "[Stage2_64] Jumping to kernel @ 0x103f40...\r\n"
 msg_32bit_unsupported: .asciz "[Stage2_64] 32-bit kernel not supported yet, using 64-bit\r\n"
-msg_load_32bit: .asciz "[Stage2_64] Loading 32-bit kernel from LBA 500...\r\n"
+msg_load_32bit: .asciz "[Stage2_64] Loading 32-bit kernel...\r\n"
+msg_bad_kernel_sig: .asciz "[Stage2_64] ERROR: bad kernel signature (LBA/layout mismatch)\r\n"
 msg_unreal_ok:  .asciz "[Stage2_64] Unreal mode enabled, accessing 4GB memory\r\n"
 msg_debug_read: .asciz "[Stage2_64] DEBUG: About to read disk...\r\n"
 msg_debug_after_read: .asciz "[Stage2_64] DEBUG: Disk read returned\r\n"

@@ -96,9 +96,9 @@
 #define COM1_PORT           0x3F8       /* COM1端口 */
 
 /* === 系统调用 === */
-/* D-8: 与 syscall.h 统一为 236。两处曾一个 222 一个 236, 32 位表按 222 开,
- * SYS_FB_DESC(229) 直接越界编译失败。 */
-#define SYS_MAX             256          /* 最大系统调用号, 与 syscall.h 一致（254=shm_create, 255=shm_attach） */
+/* SYS_MAX / SYS_* 只有 syscall.h 一份真源（当前 259，含 256-258 XShm 翻译）。
+ * 旧副本写死 256，曾让只 include constants.h 的测试看到过期上限。 */
+#include "syscall.h"
 
 /* === 网络 === */
 #define MAX_SOCKETS         128         /* V6.77: 最大socket数(原64) */

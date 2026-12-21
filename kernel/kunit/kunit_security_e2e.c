@@ -103,7 +103,7 @@ static kunit_result_t test_permission_uid_nonzero(void)
     /* UID检查 */
     extern uint32_t sys_getuid(uint32_t, uint32_t, uint32_t, uint32_t);
     uint32_t uid = sys_getuid(0, 0, 0, 0);
-    KUNIT_ASSERT(uid >= 0, " uid valid ");
+    KUNIT_ASSERT(uid < 65536, " uid in range ");
     return KUNIT_PASS;
 }
 
@@ -112,7 +112,7 @@ static kunit_result_t test_permission_gid_nonzero(void)
     /* GID检查 */
     extern uint32_t sys_getgid(uint32_t, uint32_t, uint32_t, uint32_t);
     uint32_t gid = sys_getgid(0, 0, 0, 0);
-    KUNIT_ASSERT(gid >= 0, " gid valid ");
+    KUNIT_ASSERT(gid < 65536, " gid in range ");
     return KUNIT_PASS;
 }
 

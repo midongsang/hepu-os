@@ -47,7 +47,7 @@ static kunit_result_t test_scenario_user_auth(void)
     /* 场景：用户认证 */
     extern uint32_t sys_getuid(uint32_t, uint32_t, uint32_t, uint32_t);
     uint32_t uid = sys_getuid(0, 0, 0, 0);
-    KUNIT_ASSERT(uid >= 0, " user authenticated ");
+    KUNIT_ASSERT(uid < 65536, " user id in range ");
     return KUNIT_PASS;
 }
 
@@ -56,7 +56,7 @@ static kunit_result_t test_scenario_process_running(void)
     /* 场景：进程正在运行 */
     extern uint32_t sys_getpid(uint32_t, uint32_t, uint32_t, uint32_t);
     uint32_t pid = sys_getpid(0, 0, 0, 0);
-    KUNIT_ASSERT(pid >= 0, " process running ");
+    KUNIT_ASSERT(pid < 128, " process pid in range ");
     return KUNIT_PASS;
 }
 

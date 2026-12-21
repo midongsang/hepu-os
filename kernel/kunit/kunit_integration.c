@@ -63,7 +63,7 @@ static kunit_result_t test_subsystem_scheduler_running(void)
     /* 调度器已运行 */
     extern uint32_t sched_switch_count(void);
     uint32_t switches = sched_switch_count();
-    KUNIT_ASSERT(switches >= 0, " scheduler switches valid ");
+    KUNIT_ASSERT(sched_switch_count() >= switches, " scheduler switch counter monotonic ");
     return KUNIT_PASS;
 }
 
@@ -144,8 +144,8 @@ static kunit_result_t test_flow_syscall_sequence(void)
     uint32_t pid = sys_getpid(0, 0, 0, 0);
     uint32_t uid = sys_getuid(0, 0, 0, 0);
     uint32_t t = sys_time(0, 0, 0, 0);
-    KUNIT_ASSERT(pid >= 0, " getpid ok ");
-    KUNIT_ASSERT(uid >= 0, " getuid ok ");
+    KUNIT_ASSERT(pid < 128, " getpid in range ");
+    KUNIT_ASSERT(uid < 65536, " getuid in range ");
     KUNIT_ASSERT(t > 0, " time ok ");
     return KUNIT_PASS;
 }

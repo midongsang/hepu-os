@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-HepuOS 混合ISO构建器
-生成ISO 9660文件系统后，在固定LBA位置写入MBR+stage2+内核，
-使ISO可同时作为CD-ROM（El Torito）和硬盘（MBR）引导。
+HepuOS CD-ROM ISO 构建器（历史文件名保留为 build_hybrid_iso.py）
+生成 ISO 9660 + El Torito 可引导镜像，在固定 2048B LBA 位置写入 64/32 位内核。
+注意：本脚本当前只实现 CD-ROM(El Torito) 路径，不写 MBR，不能作为硬盘镜像启动；
+硬盘镜像请用 tools/make_single_img64.sh 或 tools/make_hybrid_img.sh。
 """
 import os
 import struct
@@ -24,10 +25,23 @@ from stage2_builder import ensure_stage2
 OUTPUT = "/tmp/hepu64.iso"
 TMP_ISO = "/tmp/hepu64_tmp.iso"
 
-# 布局常量（与硬盘镜像一致）
-STAGE2_LBA = 34
-KERNEL64_LBA = 100
-KERNEL32_LBA = 500
+# 布局常量：来自 tools/boot_layout.env，禁止与 Stage2 各自漂移
+def _load_layout():
+    out = {}
+    with open(os.path.join(PROJECT, "tools", "boot_layout.env"), encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                out[k.strip()] = int(v.strip(), 0)
+    return out
+
+_LAYOUT = _load_layout()
+STAGE2_LBA = _LAYOUT["STAGE2_LBA"]
+KERNEL64_LBA = _LAYOUT["ISO_KERNEL64_LBA"]
+KERNEL32_LBA = _LAYOUT["ISO_KERNEL32_LBA"]
+KERNEL64_MAX_BYTES = _LAYOUT["KERNEL64_MAX_BYTES"]
+KERNEL64_BLOCK_BYTES = _LAYOUT["KERNEL64_BLOCK_BYTES"]
 
 def main():
     print("[1/4] 创建ISO文件系统...")
@@ -52,6 +66,14 @@ def main():
     kernel64_path = f"{PROJECT}/build_x86_64/hepu-kernel64.bin"
     if os.path.exists(kernel64_path):
         kernel64_size = os.path.getsize(kernel64_path)
+        if kernel64_size > KERNEL64_MAX_BYTES:
+            sys.stderr.write("[HYBRID-ISO] 64 位内核 %d > %d 字节，拒绝生成会被截断的 ISO\n" %
+                             (kernel64_size, KERNEL64_MAX_BYTES))
+            sys.exit(1)
+        check = subprocess.run([sys.executable, os.path.join(PROJECT, "tools", "check_boot_layout.py"),
+                                "--kernel", kernel64_path])
+        if check.returncode != 0:
+            sys.exit(1)
         iso.add_fp(open(kernel64_path, 'rb'), kernel64_size,
                    '/KERNEL64.BIN;1',
                    rr_name='kernel64.bin',
@@ -65,11 +87,14 @@ def main():
                    rr_name='kernel32.bin',
                    joliet_path='/kernel32.bin')
 
-    # El Torito引导记录（无模拟模式，加载到0x8000）
+    # El Torito引导记录（无模拟模式，加载到0x8000）。
+    # boot_load_size 的单位是 512 字节虚拟扇区；stage2 是 32KB，必须传 64，
+    # 旧值 32 只加载前 16KB，CD 启动会在 Stage2 中段跳飞/卡死。
+    stage2_load_sectors = (stage2_size + 511) // 512
     iso.add_eltorito('/STAGE2.SYS;1',
                      media_name='noemul',
                      boot_load_seg=0x0800,
-                     boot_load_size=32,
+                     boot_load_size=stage2_load_sectors,
                      platform_id=0)
 
     # 写入临时ISO
@@ -78,20 +103,21 @@ def main():
     print(f"  临时ISO: {os.path.getsize(TMP_ISO)} 字节")
 
     # 只写入内核到固定LBA位置（stage2保持El Torito原始位置，避免破坏ISO结构）
-    # CD-ROM引导时，El Torito加载stage2文件，stage2从LBA 100读取内核
+    # CD-ROM引导时，El Torito加载stage2文件，stage2从 ISO_KERNEL64_LBA 读取内核
     print("[3/4] 写入内核到固定LBA位置...")
 
     with open(TMP_ISO, 'r+b') as f:
-        # 写入64位内核（LBA 100）- CD-ROM和硬盘模式都从这里读取
+        # CD-ROM 逻辑扇区 2048B；Stage2 的 CD 路径按 2048B LBA 读取内核，
+        # 因此固定写入偏移必须是 ISO_KERNEL64_LBA * 2048（不是 512）。
         if os.path.exists(kernel64_path):
-            f.seek(KERNEL64_LBA * 512)
+            f.seek(KERNEL64_LBA * 2048)
             with open(kernel64_path, 'rb') as k_f:
                 f.write(k_f.read())
             print(f"  64位内核写入完成（LBA {KERNEL64_LBA}，{kernel64_size}字节）")
 
-        # 写入32位内核（LBA 500）
+        # 写入32位内核（ISO_KERNEL32_LBA）
         if os.path.exists(kernel32_path):
-            f.seek(KERNEL32_LBA * 512)
+            f.seek(KERNEL32_LBA * 2048)
             with open(kernel32_path, 'rb') as k_f:
                 f.write(k_f.read())
             print(f"  32位内核写入完成（LBA {KERNEL32_LBA}，{kernel32_size}字节）")
@@ -102,9 +128,8 @@ def main():
     iso_size = os.path.getsize(OUTPUT)
     print(f"\n[4/4] 混合ISO创建完成: {OUTPUT}")
     print(f"  大小: {iso_size} 字节 ({iso_size/1024/1024:.1f} MB)")
-    print(f"  格式: ISO 9660 + El Torito + MBR混合引导")
-    print(f"  引导: CD-ROM(El Torito) + 硬盘(MBR) 双模式")
-    print(f"  布局: MBR@LBA0, stage2@LBA{STAGE2_LBA}, kernel64@LBA{KERNEL64_LBA}, kernel32@LBA{KERNEL32_LBA}")
+    print(f"  格式: ISO 9660 + El Torito（仅 CD-ROM 引导；不含 MBR 硬盘引导）")
+    print(f"  布局: stage2(El Torito), kernel64@2048B-LBA{KERNEL64_LBA}, kernel32@2048B-LBA{KERNEL32_LBA}")
 
 if __name__ == '__main__':
     main()

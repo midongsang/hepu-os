@@ -8,13 +8,41 @@ PROJECT="$(cd "$(dirname "$0")/.." && pwd)"
 IMG=/tmp/hepu64_hybrid.img
 TMPDIR=/tmp/hepu64_hybrid_build
 
-# 布局常量（与BIOS引导兼容，内核放在固定LBA）
-STAGE2_LBA=34        # Stage2起始LBA（GPT分区表占LBA1-33）
-KERNEL64_LBA=2000    # 64位内核起始LBA
-KERNEL32_LBA=4700    # 32位内核起始LBA（避开 64 位 1.25MB 加载区）
-ESP_START_MB=2       # ESP分区起始（MB）
+# 布局常量：单一真源 tools/boot_layout.env（与 Stage2 硬编码由 check_boot_layout.py 校验）
+source "$PROJECT/tools/boot_layout.env"
+# （GPT分区表占LBA1-33，Stage2 从 LBA34 开始）
+# 布局顺序：GPT(1-33) -> Stage2(34-97) -> 64位内核加载区(1800-4615)
+# -> 32位内核(4700+) -> ESP -> ext2。ESP 原来从 2MiB 开始，会覆盖
+# 64位内核尾部(2.0-2.25MiB)和32位内核(2.30-4.15MiB)，导致 BIOS 启动在
+# TSS 初始化后崩掉；ESP 必须放在两个内核之后、ext2 之前。
+ESP_START_MB=6       # ESP分区起始（MB）
 ESP_SIZE_MB=50       # ESP分区大小（MB）
 EXT2_START_MB=60     # ext2分区起始（MB）
+
+# 布局护栏：ESP/ext2 不得压到 64/32 位内核固定 LBA 区
+ESP_START_LBA=$((ESP_START_MB * 2048))
+EXT2_START_LBA=$((EXT2_START_MB * 2048))
+KERNEL64_END_LBA=$((KERNEL64_LBA + KERNEL64_LOAD_BLOCKS * KERNEL64_HDD_SECTORS_PER_BLOCK))
+if [ $KERNEL64_END_LBA -gt $KERNEL32_LBA ]; then
+    echo "[HYBRID] ERROR: 64位内核加载区结束 LBA$KERNEL64_END_LBA 越过 32位内核 LBA$KERNEL32_LBA" >&2
+    exit 1
+fi
+if [ $ESP_START_LBA -le $KERNEL32_LBA ]; then
+    echo "[HYBRID] ERROR: ESP 起始 LBA$ESP_START_LBA 覆盖 32/64 位内核区（KERNEL32_LBA=$KERNEL32_LBA）" >&2
+    exit 1
+fi
+if [ -f "$PROJECT/build_v250/hepu-kernel.bin" ]; then
+    K32_SIZE=$(stat -c%s "$PROJECT/build_v250/hepu-kernel.bin")
+    K32_END_LBA=$((KERNEL32_LBA + (K32_SIZE + 511) / 512))
+    if [ $K32_END_LBA -gt $ESP_START_LBA ]; then
+        echo "[HYBRID] ERROR: 32位内核结束 LBA$K32_END_LBA 压到 ESP 起始 LBA$ESP_START_LBA" >&2
+        exit 1
+    fi
+fi
+if [ $((ESP_START_MB + ESP_SIZE_MB)) -gt $EXT2_START_MB ]; then
+    echo "[HYBRID] ERROR: ESP(${ESP_START_MB}+${ESP_SIZE_MB}MB) 越过 ext2 起始 ${EXT2_START_MB}MB" >&2
+    exit 1
+fi
 
 # 清理
 rm -f $IMG
@@ -70,7 +98,8 @@ echo "[3/8] 保护性MBR引导代码写入完成"
 dd if=$PROJECT/tools/hepboot/x86_64/stage2_64.bin of=$IMG bs=512 seek=$STAGE2_LBA count=64 conv=notrunc 2>/dev/null
 echo "[4/8] Stage2写入完成（LBA$STAGE2_LBA，32KB）"
 
-# 5. 写入64位内核
+# 5. 写入64位内核（44×32KB 上限硬护栏）
+python3 "$PROJECT/tools/check_boot_layout.py" --kernel "$PROJECT/build_x86_64/hepu-kernel64.bin" || exit 1
 KERNEL64_SIZE=$(stat -c%s $PROJECT/build_x86_64/hepu-kernel64.bin)
 dd if=$PROJECT/build_x86_64/hepu-kernel64.bin of=$IMG bs=512 seek=$KERNEL64_LBA conv=notrunc
 echo "[5/8] 64位内核写入完成（LBA$KERNEL64_LBA，${KERNEL64_SIZE}字节）"
