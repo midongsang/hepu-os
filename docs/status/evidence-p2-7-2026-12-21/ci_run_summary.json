@@ -1,0 +1,169 @@
+{
+  "run": {
+    "id": 50778350217,
+    "head_sha": "08f31d5090b98093a52a1293265064c82ab7406e",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/midongsang/hepu-os/actions/runs/50778350217",
+    "created_at": "2026-12-21T10:15:51Z",
+    "updated_at": "2026-12-21T10:17:43Z"
+  },
+  "jobs": [
+    {
+      "id": 156698049888,
+      "run_id": 50778350217,
+      "workflow_name": "Build",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/midongsang/hepu-os/actions/runs/50778350217",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOVNI50M8AAAAke-59YA",
+      "head_sha": "08f31d5090b98093a52a1293265064c82ab7406e",
+      "url": "https://api.github.com/repos/midongsang/hepu-os/actions/jobs/156698049888",
+      "html_url": "https://github.com/midongsang/hepu-os/actions/runs/50778350217/job/156698049888",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-21T10:15:52Z",
+      "started_at": "2026-12-21T10:15:59Z",
+      "completed_at": "2026-12-21T10:17:42Z",
+      "name": "Build kernel + image",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-21T10:15:59Z",
+          "completed_at": "2026-12-21T10:16:00Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-21T10:16:00Z",
+          "completed_at": "2026-12-21T10:16:05Z"
+        },
+        {
+          "name": "Install toolchain",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-21T10:16:05Z",
+          "completed_at": "2026-12-21T10:16:25Z"
+        },
+        {
+          "name": "Build bootloader (stage2)",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-21T10:16:25Z",
+          "completed_at": "2026-12-21T10:16:26Z"
+        },
+        {
+          "name": "Build 64-bit kernel",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-21T10:16:26Z",
+          "completed_at": "2026-12-21T10:16:40Z"
+        },
+        {
+          "name": "Check boot layout constants and 64-bit kernel size",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-21T10:16:40Z",
+          "completed_at": "2026-12-21T10:16:40Z"
+        },
+        {
+          "name": "Build user apps (ulib + static ELFs)",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-21T10:16:40Z",
+          "completed_at": "2026-12-21T10:16:48Z"
+        },
+        {
+          "name": "Build 32-bit kernel (KUnit target)",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-21T10:16:48Z",
+          "completed_at": "2026-12-21T10:17:13Z"
+        },
+        {
+          "name": "Run 32-bit KUnit (headless, fail on any failed case)",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-21T10:17:13Z",
+          "completed_at": "2026-12-21T10:17:18Z"
+        },
+        {
+          "name": "Package single-IMG (ext2 + MBR + kernels)",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-21T10:17:18Z",
+          "completed_at": "2026-12-21T10:17:21Z"
+        },
+        {
+          "name": "Smoke-test with QEMU (headless boot)",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-21T10:17:21Z",
+          "completed_at": "2026-12-21T10:17:26Z"
+        },
+        {
+          "name": "P1-5 localtime conversion selftest",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-21T10:17:26Z",
+          "completed_at": "2026-12-21T10:17:26Z"
+        },
+        {
+          "name": "P1-5 timezone and lock-screen smoke",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-21T10:17:26Z",
+          "completed_at": "2026-12-21T10:17:37Z"
+        },
+        {
+          "name": "Upload artifacts",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-21T10:17:37Z",
+          "completed_at": "2026-12-21T10:17:40Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 28,
+          "started_at": "2026-12-21T10:17:40Z",
+          "completed_at": "2026-12-21T10:17:40Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 29,
+          "started_at": "2026-12-21T10:17:40Z",
+          "completed_at": "2026-12-21T10:17:40Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/midongsang/hepu-os/check-runs/156698049888",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000000924,
+      "runner_name": "GitHub Actions 1000000924",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    }
+  ]
+}

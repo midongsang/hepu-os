@@ -75,6 +75,7 @@
 | 64 位镜像打包 | `HEPU_IMG=/tmp/p27_single.img HEPU_BUILD_DIR=/tmp/p27_build bash tools/make_single_img64.sh` | RC=0，生成 256M 镜像 |
 | 64 位 QEMU 冒烟 | `python3 tools/ci/qemu_smoke.py /tmp/p27_single.img /tmp/p27_smoke64.log --timeout 90` | `SMOKE PASS`，见到 `[DESKTOP64] Hepu Desktop started via desk_registry` |
 | 64 位锁屏/桌面交互冒烟 | `python3 tools/ci/p1_5_timezone_smoke.py /tmp/p27_single.img` | `P1-5 TIMEZONE SMOKE: PASS`（无密码/有账户两场景） |
+| 在线 GitHub Actions | run `50778350217`（head `08f31d5`） | `completed/success`；16 个步骤全部 success（含 64 位构建、布局/体积检查、32 位构建与 KUnit、打包、QEMU 冒烟、P1-5 两个步骤）；见 `ci_success.txt` / `ci_run_summary.json` |
 
 证据目录：`docs/status/evidence-p2-7-2026-12-21/`。
 
@@ -89,4 +90,5 @@
   逐像素截图对比，视觉差异需在后续桌面验收中确认。
 - 32 位根 `Makefile` 仍保留 `-Wno-implicit-function-declaration`，且既有
   `unused-function/unused-variable` 告警未在本项清理。
-- 未执行在线 GitHub Actions；推送后的在线结果另记，不以本地日志代替 CI 结果。
+- 推送后的在线 GitHub Actions run `50778350217`（head `08f31d5`）已完成且 conclusion=`success`，
+  16/16 步骤成功、无跳过；未以本地日志代替 CI 结果。

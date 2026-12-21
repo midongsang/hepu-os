@@ -117,6 +117,7 @@ P0-2（提交 G1 现状）→ P0-1（LBA/体积护栏）→ P0-3（修 kunit 红
 无 `U` 符号、布局 OK（余量 64,576 字节）；32 位 `make -j2` 成功、KUnit 56 套件 / 629 通过 /
 0 失败 / 6 跳过；宿主桩 65 套件溢出返回 `-1`；64 位镜像打包 + QEMU 冒烟 + P1-5 锁屏/桌面冒烟
 PASS。限制：未跑 64 位全量 KUnit、未在 QEMU 内实际注册 65 套件，`store` 仍为独立占位窗口
-（不再打开 About），About 图标统一为 `hs_ico_person` 未做逐像素截图对比；在线 CI 未在此项
-执行前宣称通过。证据见 `docs/status/evidence-p2-7-2026-12-21/`，状态文档见
+（不再打开 About），About 图标统一为 `hs_ico_person` 未做逐像素截图对比；推送后在线 CI run `50778350217`
+（head `08f31d5`）为 `completed/success`（16/16 步骤成功）。证据见
+`docs/status/evidence-p2-7-2026-12-21/`，状态文档见
 `docs/status/P2_7_COMPILE_GUARDS_2026-12-21.md`。
