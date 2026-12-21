@@ -7,7 +7,7 @@
 |---|---|---|
 | `build32_tail.txt` | `make -j2` | 32 位内核构建成功，生成 `build_v250/hepu-kernel.bin` |
 | `stub_serial.txt` | QEMU i386 正常启动 `build_v250/kernel.elf`（`-m 256 -smp 1 -display none -no-reboot`，25s 截断）后过滤 `[AI]/[ENT]/[DIST] STUB` | 3 次 AI 模型加载拒绝 + STUB init；1 次 ENT STUB init；4 次 DIST 节点加入拒绝 + STUB init |
-| `clean_parallel_build_check.txt` | `git archive HEAD` 干净副本覆盖工作树 `Makefile` 后 `make -j8`（复现 CI 无 `build_v250/` 环境） | 构建成功，生成 `kernel.elf` 与 `hepu-kernel.bin`，0 Error；验证 `$(OBJS): | dirs` + `.DEFAULT_GOAL := all` 修复 |
+| `clean_parallel_build_check.txt` | `git archive HEAD` 干净副本覆盖最终 `Makefile`（含 `$(OBJS): | dirs`、`.DEFAULT_GOAL := all`、`-std=gnu11`）后 `make -j8`（复现 CI 无 `build_v250/` 环境） | 构建成功，生成 `kernel.elf` 与 `hepu-kernel.bin`，0 Error |
 | `kunit32.log` | `python3 tools/ci/kunit32.py build_v250/kernel.elf /tmp/kunit32_p16.log --timeout 90` | 56 套件 / 629 通过 / 0 失败 / 6 跳过，`[KTEST] RESULT: ALL PASS` |
 
 说明：

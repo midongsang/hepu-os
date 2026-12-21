@@ -53,8 +53,13 @@
 - 验证：用 `git archive HEAD | tar -x` 在 `/tmp/p16_ci_sim` 建立无构建目录的干净副本，
   覆盖工作树 `Makefile` 后执行 `make -j8`：一次构建成功，生成
   `build_v250/kernel.elf`（2,143,632 B）与 `build_v250/hepu-kernel.bin`（1,945,612 B），
-  0 个 Error（`clean_parallel_build_check.txt`）。未在本地伪造 GitHub Actions 结果，
-  修复后需推送并在线确认。
+  0 个 Error。
+- 随后在线 CI 越过目录问题，但暴露第二处基线差异：CI 的新版 GCC 默认 C23 下
+  `kernel/include/types.h` 的 `typedef uint8_t bool;` 报
+  `error: two or more data types in declaration specifiers`（本地 GCC 11 默认 gnu17 不报）。
+  修复：32 位 `CFLAGS` 显式加 `-std=gnu11`（与 64 位内核一致）。已在干净副本重跑
+  `make -j8` 成功（`clean_parallel_build_check.txt`）。
+- 以上本地验证均未冒充 GitHub Actions 结果，最终以在线 CI 为准。
 
 ## 限制
 

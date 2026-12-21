@@ -1,8 +1,7 @@
-$ git archive HEAD | tar -x -C /tmp/p16_ci_sim && cp Makefile /tmp/p16_ci_sim/Makefile
-$ make -j8
+$ make -j8   # clean copy without build_v250; Makefile with -std=gnu11
 
 === 赫普OS 内核编译完成 ===
--rwxr-xr-x 1 user user 1.9M Dec 21 17:01 build_v250/hepu-kernel.bin
+-rwxr-xr-x 1 user user 1.9M Dec 21 17:08 build_v250/hepu-kernel.bin
 
 
 $ ls -l build_v250/kernel.elf build_v250/hepu-kernel.bin

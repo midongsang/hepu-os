@@ -14,7 +14,7 @@ OBJCOPY = objcopy
 # gcc 14 默认把 implicit-function-declaration / int-conversion / incompatible-pointer-types
 # 都升级为 error。32-bit legacy 内核源码风格是传统 K&R 风（缺 include、参数类型不严格）。
 # 本地 gcc 13 只 warning，CI gcc 14 直接 error。TODO(V0.55): 给 32-bit 内核补头文件。
-CFLAGS  = -m32 \
+CFLAGS  = -m32 -std=gnu11 \
           -Wno-implicit-function-declaration \
           -Wno-int-conversion \
           -Wno-incompatible-pointer-types \
