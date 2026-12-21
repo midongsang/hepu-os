@@ -177,7 +177,7 @@ void cmd_version(void)
 {
     vga_printf(" Hepu OS(HEPU Hyper Evolve OS) v%s\n", hepu_system_version);
     vga_printf(" Kernel v%s | arch: x86(i686) microkernel\n", hepu_kernel_version);
-    vga_puts(" License: GPLv3 + HEPU Additional Terms\n");
+    vga_puts(" License: GPLv3 (full text in LICENSE)\n");
 }
 
 void cmd_about(void)

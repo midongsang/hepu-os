@@ -68,6 +68,30 @@ for dirpath, _, files in os.walk(DOCS):
         # 规则4: 待实现标记
         if st == 'active' and re.search(r'待实现|⬜', s):
             warns.append(f'[TODO-SRC] {rel}: 含待实现标记(需核对对应源码是否已实现)')
+        # 规则5: 开源政策中的仓库路径、仓库地址与 LICENSE 状态必须与仓库一致
+        if rel == 'security/OPEN_SOURCE_POLICY.md':
+            for pm in re.finditer(r'`([^`\s]+)`', s):
+                tok = pm.group(1)
+                is_path = ('/' in tok and re.fullmatch(r'[A-Za-z0-9_.\-/]+', tok)) or tok in ('LICENSE', 'NOTICE', 'TRADEMARK.md')
+                if is_path and not os.path.exists(os.path.normpath(os.path.join(ROOT, tok.rstrip('/')))):
+                    errors.append(f'[POLICY-PATH] {rel}: {tok} 不存在')
+            if 'github.com/hepu-os/hepu-os' in s:
+                errors.append(f'[POLICY-URL] {rel}: 仍引用不存在的旧仓库地址 hepu-os/hepu-os')
+            if 'github.com/midongsang/hepu-os' not in s:
+                errors.append(f'[POLICY-URL] {rel}: 缺少真实仓库地址 midongsang/hepu-os')
+
+lic_path = os.path.join(ROOT, 'LICENSE')
+try:
+    lic = open(lic_path, errors='replace').read()
+    if 'GNU GENERAL PUBLIC LICENSE' not in lic or 'Version 3, 29 June 2007' not in lic:
+        errors.append('[LICENSE] LICENSE 不是 GPLv3 全文')
+    if 'HEPU OS ADDITIONAL TERMS' in lic:
+        errors.append('[LICENSE] LICENSE 仍含已移除的 HEPU OS ADDITIONAL TERMS')
+except OSError:
+    errors.append('[LICENSE] 缺少根目录 LICENSE')
+for req in ('NOTICE', 'TRADEMARK.md'):
+    if not os.path.exists(os.path.join(ROOT, req)):
+        errors.append(f'[LICENSE] 缺少根目录 {req}')
 
 print('=== docs CI 检查 ===')
 print(f'当前版本: {ver}')

@@ -1,0 +1,46 @@
+HepuOS (赫普OS)
+Copyright (C) 2026 HEPU OS Project contributors
+
+License
+-------
+The source code in this repository is licensed under the GNU General Public
+License, version 3. The complete, unmodified license text is in the root
+`LICENSE` file. No additional terms under GPLv3 section 7 are asserted.
+SPDX-License-Identifier: GPL-3.0-only
+
+Source repository
+-----------------
+https://github.com/midongsang/hepu-os
+
+Attribution request (not a license condition)
+---------------------------------------------
+We welcome, but do not legally require, downstream distributors to:
+  - keep the copyright and license notices intact (required by GPLv3);
+  - link back to the source repository in documentation and About pages;
+  - for official commercial partners, display the kernel attribution in the
+    "About device" page, download/documentation page, and boot notice. That
+    three-place display is a brand/partner guideline, not an extra restriction
+    on GPLv3 rights.
+
+The kernel binary contains a `hepu_fingerprint` metadata record (magic
+0x48455055) for source provenance and startup diagnostics. It is a technical
+audit aid, not a license enforcement mechanism; removing or modifying it is
+not itself a GPLv3 violation.
+
+Third-party components
+----------------------
+Third-party files retain their own licenses; see their file headers and
+license texts. Known components include:
+  - `third_party/stb/stb_image.h` v2.30 — MIT License or Public Domain
+    (dual-licensed; see the end of that file).
+  - Fonts under `kernel/fonts/`: DejaVu Sans subsets, OpenMonoNerd (SIL Open
+    Font License 1.1, full text at `kernel/fonts/OpenMonoNerd-OFL.txt` and
+    `kernel/fonts/OpenMonoNerd-licenses/`), Noto Sans CJK subset, Droid Sans
+    Fallback subset, and project-generated subset fonts. Upstream font terms
+    apply; subset files retain their source font's license.
+  - `tools/ime-data/` pinyin data — MIT License, see
+    `tools/ime-data/LICENSE-pinyin-data.txt`.
+  - Vendored `tools/gnu-efi/` and `tools/include/` retain their upstream
+    terms (see file headers and `tools/gnu-efi/README.efilib`).
+  - Brand assets in `assets/brand/` — see `TRADEMARK.md`; they are not
+    covered by the GPLv3 trademark grant.

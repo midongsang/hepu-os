@@ -42,7 +42,7 @@ int main(int argc, char **argv)
     printf("  支持: WiFi/蓝牙/Web引擎\n\n");
 
     printf("[安全]\n");
-    printf("  版权指纹: GPLv3+HEPU附加条款\n");
+    printf("  版权指纹: GPLv3 (LICENSE)\n");
     printf("  沙盒: 应用隔离\n");
     printf("  权限: 精细化权限管理\n\n");
 

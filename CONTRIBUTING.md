@@ -76,7 +76,7 @@
 # Fork项目到您的账户
 git clone https://github.com/<your-username>/hepu-os.git
 cd hepu-os
-git remote add upstream https://github.com/hepu-os/hepu-os.git
+git remote add upstream https://github.com/midongsang/hepu-os.git
 ```
 
 ### 2. 创建分支

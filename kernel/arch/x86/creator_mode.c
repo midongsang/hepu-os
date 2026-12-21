@@ -29,7 +29,7 @@ void creator_mode_init(void)
         {"/kernel", " kernel 镜像 , 修改可能导致 cannot start "},
         {"/system/bin/init", " system init process "},
         {"/system/lib/libc.so", " system C 库 "},
-        {"/system/etc/fingerprint", " kernel fingerprint (GPLv3 要求 not 可 remove )"},
+        {"/system/etc/fingerprint", " kernel fingerprint (source metadata, not a GPL condition)"},
         {"/boot", " start 引导 partition "},
     };
     for (int i = 0; i < 5; i++) {
