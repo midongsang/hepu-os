@@ -1,12 +1,17 @@
 /* ============================================================================
- * 赫普OS - 企业功能
- * MDM设备管理 + VPN + 工作资料隔离 + 证书策略 + 合规检查 + 远程管理
+ * 赫普OS - 企业功能（STUB / 桩模块，仅 32 位内核编译）
+ *
+ * STUB: MDM / VPN / 工作资料隔离 / 证书策略 / 合规检查 / 远程管理均为占位实现，
+ * 仅维护内存配置状态，不连接管理服务器、不建立 VPN、不执行真实策略或合规检查。
+ * 64 位内核不编译本文件。init 日志会明确标注 STUB，不再宣称 init done。
  * ========================================================================== */
 
 #include <stdint.h>
 #include "enterprise.h"
 #include "vga.h"
 #include "string.h"
+
+extern void serial_puts(uint16_t port, const char *s);
 
 static enterprise_t ent;
 
@@ -28,7 +33,8 @@ void enterprise_init(void)
     ent.work_profile.enabled = 0;
     ent.work_profile.isolation_level = 1;
 
-    vga_puts("[ENT] enterprise features init done \n");
+    vga_puts("[ENT] STUB: enterprise features not implemented (local simulation state only) \n");
+    serial_puts(0x3F8, "[ENT] STUB: enterprise features not implemented (local simulation state only)\n");
     vga_printf(" policy: %d, MDM state: %d\n", ent.policy_count, ent.mdm_state);
 }
 

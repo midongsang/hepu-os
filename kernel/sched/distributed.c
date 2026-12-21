@@ -1,12 +1,18 @@
 /* ============================================================================
- * 赫普OS - 分布式系统
- * 集群 + 分布式文件系统 + 容器编排
+ * 赫普OS - 分布式系统（STUB / 桩模块，仅 32 位内核编译）
+ *
+ * STUB: 集群 / 分布式文件系统 / 容器编排均为占位实现，不进行网络发现、
+ * 不连接任何节点或 API server、不调度容器、不提供真实 DFS。
+ * dist_cluster_join() 返回 ENOTSUP 且不会把节点标为 READY。
+ * 64 位内核不编译本文件。init 日志会明确标注 STUB，不再宣称 init done。
  * ========================================================================== */
 
 #include <stdint.h>
 #include "distributed.h"
 #include "vga.h"
 #include "string.h"
+
+extern void serial_puts(uint16_t port, const char *s);
 
 distributed_t dist;
 
@@ -46,7 +52,8 @@ void distributed_init(void)
     dist.cluster_cpu_used = 16;
     dist.cluster_memory_used = 64ULL * 1024 * 1024 * 1024;
 
-    vga_puts("[DIST] distributed system init done \n");
+    vga_puts("[DIST] STUB: distributed system not implemented (simulation state only, no nodes joined) \n");
+    serial_puts(0x3F8, "[DIST] STUB: distributed system not implemented (simulation state only, no nodes joined)\n");
     vga_printf(" cluster: %s, node: %d, service: %d, Pod: %d, DFS: %llu TB\n",
                dist.cluster_name, dist.node_count, dist.service_count, dist.pod_count,
                (unsigned long long)(dist.dfs.total_space / (1024ULL*1024*1024*1024)));
@@ -55,28 +62,12 @@ void distributed_init(void)
 /* 集群管理 */
 int dist_cluster_join(const char *name, const char *ip, node_role_t role)
 {
-    for (int i = 0; i < DIST_MAX_NODES; i++) {
-        if (!dist.nodes[i].used) {
-            memset(&dist.nodes[i], 0, sizeof(cluster_node_t));
-            dist.nodes[i].used = 1;
-            dist.nodes[i].id = i;
-            if (name) strncpy(dist.nodes[i].name, name, 63);
-            if (name) strncpy(dist.nodes[i].hostname, name, 127);
-            if (ip) strncpy(dist.nodes[i].ip_address, ip, 31);
-            dist.nodes[i].status = NODE_STATUS_READY;
-            dist.nodes[i].role = role;
-            dist.nodes[i].cpu_cores = 16;
-            dist.nodes[i].memory_total = 64 * 1024ULL * 1024 * 1024;
-            dist.nodes[i].disk_total = 1024 * 1024ULL * 1024 * 1024;
-            strncpy(dist.nodes[i].os_version, "HEPU 0.24", 31);
-            strncpy(dist.nodes[i].kernel_version, "hepu-0.24", 31);
-            strncpy(dist.nodes[i].container_runtime, "hepu-runc", 31);
-            dist.node_count++;
-            dist.ready_nodes++;
-            return i;
-        }
-    }
-    return -1;
+    /* STUB: 没有真实节点/网络，直接返回 ENOTSUP，不创建节点，也不置 READY。 */
+    (void)ip;
+    (void)role;
+    vga_printf("[DIST] STUB: join rejected (ENOTSUP): %s\n", name ? name : "(null)");
+    serial_puts(0x3F8, "[DIST] STUB: join rejected (ENOTSUP)\n");
+    return -95;   /* -ENOTSUP（Linux 错误码 95；内核 freestanding 无 errno.h） */
 }
 
 int dist_cluster_leave(int node_id)

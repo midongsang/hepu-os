@@ -5,7 +5,9 @@
 > 结论：五条 Issue 的核心技术判断大多成立，但有 2 处事实/数据过期或错误；不能整册照单全收。
 > 执行更新（2026-12-21）：P0-2 已提交 `6c2a23f`；P0-1 / P0-3 完成，结果与证据见
 > `docs/status/P0_GUARDRAILS_2026-12-21.md`、`docs/status/evidence-p0-2026-12-21/`；
-> P1-4 完成，结果见 `docs/status/P1_4_LICENSE_POLICY_2026-12-21.md`。
+> P1-4 完成，结果见 `docs/status/P1_4_LICENSE_POLICY_2026-12-21.md`；
+> P1-5 完成（提交 `4985fbe`），结果见 `docs/status/P1_5_TIMEZONE_LOCK_2026-12-21.md`。
+> P1-6 完成，结果见 `docs/status/P1_6_STUB_LABELING_2026-12-21.md`。
 
 ## 1. 逐条复查
 
@@ -89,3 +91,13 @@ P0-2（提交 G1 现状）→ P0-1（LBA/体积护栏）→ P0-3（修 kunit 红
 截图/串口证据见 `docs/status/evidence-p1-5-2026-12-21/`，状态文档见
 `docs/status/P1_5_TIMEZONE_LOCK_2026-12-21.md`。限制：中文 UI 未截图验证（仅确认点阵字形
 覆盖）；CI 新步骤尚未在 GitHub Actions 实际运行；需提交推送后在线确认。
+
+
+## 7. P1-6 执行结果（2026-12-21）
+
+已完成：`kernel/sched/ai.c`、`enterprise.c`、`distributed.c` 文件头加 `STUB / 桩模块（仅 32 位）`
+标注；三个 init 日志改为 `STUB: ... not implemented`（同时输出 COM1 串口）；`ai_load_model()`
+与 `dist_cluster_join()` 返回 `-95`（`-ENOTSUP`），不再伪造 `loaded=1` 或 `NODE_STATUS_READY`，
+`model_count` / `node_count` / `ready_nodes` 保持 0；调用方未改。验证：32 位 `make -j2` 成功、
+正常启动串口实测 STUB 日志、32 位 KUnit 56 套件 / 629 通过 / 0 失败 / 6 跳过。证据见
+`docs/status/evidence-p1-6-2026-12-21/`，状态文档见 `docs/status/P1_6_STUB_LABELING_2026-12-21.md`。
