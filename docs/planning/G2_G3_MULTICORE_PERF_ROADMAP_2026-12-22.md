@@ -22,6 +22,12 @@
 - **P0-4**：本轮完整会话串口无 `LLVM ERROR`/GPF/panic，驱动管理器 404 回归未复现；长时间浸泡仍属 G3/后续。
 - **剩余**：`HEPU_EXEC_MAX_ARGC=16` 静默丢参未改（仓库/测试盘脚本已收敛为 16 argv 以内）；残留 fork_child/kbeat 进程表项未清理；G3 门禁脚本未写。
 
+## 0.2 2026-12-22 更新（P1 G3 门禁完成）
+
+- **G3 门禁已落地**：新增 `tools/gate_xash_desktop.sh` / `tools/gate_xash_desktop.py`，自动执行「桌面→启动器输入 cs→Xorg/Xash→de_dust 选队→CT/AUTO-SELECT 生成→鼠标视角→键盘槽位 3 响应→F10 退出→desktop restored/PERF/desk_tick→恢复后空格启动器→串口卫生」，最终脚本口径**连续 3 次 PASS**（run5 437.6 s / run6 426.2 s / run7 451.8 s），禁用关键字全 0；状态文档 `docs/status/G3_XASH_DESKTOP_GATE_2026-12-22.md`，证据 `docs/status/evidence-g3-2026-12-22/`。
+- **诚实边界**：W 移动在单队 warmup 可能冻结，仅记录；键盘硬判定是按 3 后武器槽 HUD 响应（不声称刀模已切出）；攻击像素变化仅记录，不冒充自动开火证明；门禁依赖 3.1 GB 含版权资源测试镜像，默认 CI 不跑。
+- **P1 剩余/下一项**：G0b 独立 3 GB 游戏镜像构建脚本仍未写；P0 遗留 `HEPU_EXEC_MAX_ARGC=16`、`fork_child/kbeat` 槽清理、1 GB OOM、Xorg dbus 噪声仍在。按原优先级，**下一步进入 P2 多核利用专项**（采集每 vCPU/线程/上下文切换/缺页、SMP1 vs SMP2、LP_NUM_THREADS 实测）。
+
 ## 1. 修订后的优先级
 
 | 优先级 | 路线 | 任务 | 验收标准 |

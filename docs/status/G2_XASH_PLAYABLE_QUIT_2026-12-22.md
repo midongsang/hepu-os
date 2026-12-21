@@ -82,3 +82,7 @@ G2 主路径本轮在干净启动的同一台 QEMU 会话中人工跑通：
 | `06_desktop_restored.png` | 退出后桌面恢复重绘（非黑屏） |
 | `07_desktop_launcher_keyboard_after_restore.png` | 恢复后按空格打开启动器搜索面板（键盘可用） |
 | `serial_g2_2026-12-22.log` | QEMU 完整串口日志（含 Xorg/Xash 启动、选队生成、退出、desktop restored、PERF/PERF2、logd） |
+## 6. 2026-12-22 后续更新（G3 门禁收口）
+
+- 第 4 节列出的 G2 单次通过/重复稳定性/门禁缺口已由 G3 门禁补齐：`tools/gate_xash_desktop.sh` 最终脚本口径连续 3 次 PASS（run5–run7），覆盖桌面→启动器→de_dust→生成 HUD→鼠标视角→键盘槽位 3 响应→F10 正常退出→桌面恢复→恢复后空格打开启动器→串口卫生（PANIC/#PF/#GP/Host_Error/Could not load model/LLVM ERROR 全 0）。
+- 仍未做/仍未解决：G0b 独立 3 GB 游戏镜像构建脚本、1 GB OOM、`HEPU_EXEC_MAX_ARGC=16` 静默丢参、`fork_child`/`kbeat` 残留槽清理、Xorg dbus 噪声、KVM/真机基线；W 移动硬验收与开火强断言未纳入自动门禁（原因与口径见 `docs/status/G3_XASH_DESKTOP_GATE_2026-12-22.md` 第 3 节）。
