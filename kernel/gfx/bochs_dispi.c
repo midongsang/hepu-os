@@ -37,12 +37,13 @@ static inline uint16_t bd_inw(uint16_t port)
 }
 static inline void bd_outl(uint32_t port, uint32_t val)
 {
-    __asm__ volatile ("outl %0, %1" : : "a"(val), "Nd"(port));
+    /* 端口操作数必须是 16 位 dx；新版 GCC 在 "Nd" 下可能选 32 位寄存器导致汇编失败 */
+    __asm__ volatile ("outl %0, %1" : : "a"(val), "d"((uint16_t)port));
 }
 static inline uint32_t bd_inl(uint32_t port)
 {
     uint32_t v;
-    __asm__ volatile ("inl %1, %0" : "=a"(v) : "Nd"(port));
+    __asm__ volatile ("inl %1, %0" : "=a"(v) : "d"((uint16_t)port));
     return v;
 }
 
