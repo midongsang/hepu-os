@@ -40,6 +40,16 @@
   （`kunit32.log`）。
 - 无新增编译告警；`kernel/arch/x86_64/Makefile` 未引用这三个文件，64 位不受影响。
 
+## 顺带修复：CI 32 位干净构建并行竞态
+
+- 推送后查询 GitHub Actions 发现本条及前一条提交（含未改 32 位构建的 `9c07612`）均卡在
+  `Build 32-bit kernel (KUnit target)`：`Fatal error: can't create build_v250/arch/x86/interrupt.o:
+  No such file or directory`。根因是根 `Makefile` 的 `all: dirs $(KERNEL_BIN)` 在 `make -j`
+  下不保证 `dirs` 先于目标文件编译；本地因 `build_v250/` 早已存在而没暴露。
+- 修复：`Makefile` 增加 `$(OBJS): | dirs`（仅顺序依赖，不触发重编）。
+- 验证：`make BUILD_DIR=/tmp/p16_clean_build -j8` 在全新目录一次成功（`clean_parallel_build_tail.txt`）。
+  未在本地伪造 GitHub Actions 结果，修复后需推送并在线确认。
+
 ## 限制
 
 - 三个模块仍保留占位 API 函数与内存结构（供现有 32 位菜单/界面枚举），本轮只做诚实标注
