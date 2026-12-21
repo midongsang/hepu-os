@@ -1486,6 +1486,14 @@ void process64_tick(void)
          * 用户线程由 uthread64.c 的轮转负责，这里直接让路。 */
         extern int user_process_in_user_mode(void);
         if (user_process_in_user_mode()) return;
+        /* G2 修复: 桌面主循环跑在 BSP idle(pid 0) 上下文里, 不是可恢复的调度线程。
+         * 若 timer tick 在此把 BSP 切到 kbeat/fork_child, 桌面上下文会被永久挂起
+         * (实测 quit 退出后 logd 周期任务时被切到 kbeat, 屏幕黑屏且 CPU 空转)。
+         * 外部 X11 会话期间 pin=0, 照常让 Xorg/Xash 子进程参与调度。 */
+        {
+            extern volatile int g_desktop64_bsp_pin;
+            if (g_desktop64_bsp_pin && curr->pid == 0) return;
+        }
         /* 直接调用调度器（当前只有内核线程，上下文切换安全） */
         if (ready_queue_count[PRIORITY_NORMAL] > 0 ||
             ready_queue_count[PRIORITY_LOW] > 0 ||

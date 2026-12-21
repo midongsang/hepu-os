@@ -18,6 +18,9 @@ extern void hpdesk_handle_key(int key);
 extern void hpdesk_update_mouse(int x, int y);
 extern void hpdesk_handle_pending_app(int app);
 int g_dbg_after_game_frames = 0;
+/* G2 修复: 桌面主循环跑在 BSP idle 上下文里, 不能被 process64 定时调度切走。
+ * 外部 X11 会话期间置 0，允许调度器运行 Xorg/Xash 子进程；会话返回后置 1。 */
+volatile int g_desktop64_bsp_pin = 0;
 extern void hpdesk_mark_dirty(void);
 extern void hpdesk_claim_owner(void);
 extern void hpdesk_deskstate_drain(void);
@@ -99,6 +102,7 @@ static void desktop64_run_external_session(const char *app_id,
     vga_puts(" entry=");
     vga_puts(entry);
     vga_puts("\n");
+    g_desktop64_bsp_pin = 0;
     hpdesk_external_session_begin();
     keyboard64_flush();
     usb64_kbd_flush();
@@ -167,6 +171,7 @@ static void desktop64_run_external_session(const char *app_id,
     hpdesk_external_session_end();
     vga_puts("[GAME] desktop restored\n");
     g_dbg_after_game_frames = 3;
+    g_desktop64_bsp_pin = 1;
 }
 
 /* 图形模式初始化（读取bootloader传递的VBE信息） */
@@ -399,6 +404,7 @@ void desktop64_run(void)
      * services_start_boot 早于桌面初始化，启动期 gui 只能是 STUB。 */
     g_gui64_running = 1;
     g_gui64_heartbeat = 1;
+    g_desktop64_bsp_pin = 1;
     {
         extern void services_gui_refresh(void);
         services_gui_refresh();
