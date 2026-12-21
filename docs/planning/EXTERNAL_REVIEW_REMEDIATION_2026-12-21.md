@@ -1,0 +1,67 @@
+# 外部评估复查与整改路线（2026-12-21）
+
+> 来源：外部 AI《赫普OS 评估与提意见·总册》（基准 `1e80cda`，12-21 12:29）。
+> 复查基准：当前工作树 `80db1ff` + 未提交 G1 恢复修复（`hpdesk.c` / `desktop64.c` / `process64_full.c` / `syscall64_full.c` 等）。
+> 结论：五条 Issue 的核心技术判断大多成立，但有 2 处事实/数据过期或错误；不能整册照单全收。
+
+## 1. 逐条复查
+
+| 条目 | 结论 | 复查证据 |
+|---|---|---|
+| Issue 1 锁屏 UTC +「点击解锁」文案两步 | **成立** | `hpdesk.c` 五处直接调 `rtc64_get_hours()`，`rtc64.c` 无时区；`l10n64.c:29,48` 文案为 `Click any action to unlock`；`hpdesk.c:9110-9117` 点击只做 `lock -> login`，还需 `Unlock` 按钮（:9251）或回车（:11698） |
+| Issue 2 32 位 `ai/enterprise/distributed` 假成功 | **成立（仅 32 位）** | `kernel/sched/ai.c:67` 打 `AI subsystem init done`，`ai_load_model` 丢弃 `path` 直接置 `loaded=1`（:74-88）；`enterprise.c:31` 只置本地策略/标志；`distributed.c:27-30` 直接 join 四个不存在节点，`status=NODE_STATUS_READY` |
+| Issue 3 LICENSE / 开源政策 | **核心成立，部分论据错误** | `LICENSE` 仅 62 行、无 GPLv3 全文；四条附加条款与「见 `docs/OPEN_SOURCE_POLICY.md`」路径错误（实际 `docs/security/`）；政策 URL 写 `hepu-os/hepu-os`、日期 `2026-08-21` 早于首提交。**但**外部 AI 称 `kernel/hal/`、`services/privacy-vault/`、`services/graphics-server/`、`hug-sdk/`「多数不存在」不实：四个目录均在，合计约 2,394 行；闭源服务端/模型权重无法由仓库核实 |
+| Issue 4 测试未接门禁 | **主体成立，但「634/0 失败」已不成立** | 59 个 kunit 文件、51 个 `_register()`；64 位 Makefile 只编 6 个、`shell64.c` 只注册 4 个；CI 无 `kunit`/`ktest`，`qemu_smoke.py` 只拦 `PANIC-`/`System halted`；`make -C user ... || true` 仍在。实跑现成 32 位 `build_v250/kernel.elf`（`hepu.kunit=1`）：**56 套件 / 634 用例，627 通过、1 失败、6 跳过，`[KTEST] RESULT: FAIL`**，失败项为 `kunit_syscall.c:35` 的 `SYS_MAX <= 256` 过期断言（`syscall.h:209` 已是 `SYS_MAX 259`）。恒真断言样本已确认（如 `kunit_syscall_deep.c:66-71`） |
+| Issue 5a LBA 漂移 / 内核体积无护栏 | **成立，且体积更紧** | `make_hybrid_img.sh:13` 写 `KERNEL64_LBA=2000`，Stage2 硬盘分支读 `1800`；`build_hybrid_iso.py:29-30` 写 `100/500`，Stage2 CD 分支读 `500/1200`；`stage2_64.S:1941` 日志化石 `LBA 500`；`make_single_img64.sh` 对 64 位内核无大小校验。当前内核 `1,373,440` / 上限 `1,441,792` = **95.26%**，余量 **68,352 字节**（比外部评估时的 94.3% / 81,792 更紧） |
+| Issue 5b 证据日志缺失 | **已解决/不成立** | `docs/status/evidence-m5-xash-2026-12-21/serial_xash_de_dust_2g.log` 已在仓库，109,690 字节（108K），`M5_01` 引用有效；只需保留 `check_docs.py` 的引用存在性检查 |
+
+**另：外部评估的进度预判已过期。** `80db1ff` 已落 G0 会话脚本与真实 `hepkg`（`tools/hug/hug.c`，旧 `user/apps/hpkg/hpkg.c` 已删除）；G1「桌面启动器 → CS 1.6 主菜单 → 退出 → 桌面恢复」已实测通过（trace + 恢复截图 768/768 采样非黑）。
+
+## 2. 整改路线（按性价比，不打断主功能线）
+
+### 第一批 P0：立刻做，避免踩坑/回退（约 1 天）
+
+1. **打包常量收敛 + 内核大小护栏**
+   - `make_hybrid_img.sh` 的 `KERNEL64_LBA` 改 1800；`build_hybrid_iso.py` 的 CD 常量改 500/1200（或先标未验证并退出）。
+   - 新增一个唯一布局来源（`tools/boot_layout.env` 或从 Stage2 源码校验），打包脚本启动时断言一致。
+   - Stage2 读入首块后检查内核头签名，失败打印 `[Stage2] no kernel at LBAx` 并停住；修正 `msg_load_32bit` 的 `LBA 500` 日志。
+   - `make_single_img64.sh` 增加 64 位内核 `<= 44*64*512` 硬失败；`make_hybrid_img.sh` 同样加。
+   - DoD：错误 LBA 脚本被断言拦下；`make_single_img64.sh` 正常产物冒烟通过；hybrid 镜像能过 `LM>` 进入内核日志。
+
+2. **冻结当前 G1 修复并补状态文档**
+   - 先把未提交的 G1 会话恢复修复、`hepu-rm`、脚本改动整理成一次提交（状态文档 + 证据目录），再动打包/测试。
+
+3. **测试基线先修红，再接 CI**
+   - 修 `kunit_syscall.c:35`：改成与 `syscall.h` 一致的不变式（如 `SYS_MAX >= 200 && SYS_MAX < 512`），避免固定 FAIL。
+   - 清理 26 条 `uint32_t >= 0` 恒真断言（改用 `!= 0xFFFFFFFF` / errno 或删除）。
+   - CI 增加 32 位 kunit 步骤（`qemu-system-i386 -kernel build_v250/kernel.elf -m 256 -smp 1 -append "hepu.kunit=1" -serial file:...`，grep `RESULT: ALL PASS`），并把 `KUNIT-FAIL` / `cases_failed=` 非 0 纳入 `qemu_smoke.py` 失败条件。
+   - 之后再做 64 位套件扩容（59→6→4 的注册表），不在本次一步到位；可先加 `readdir` 200 项目录用例。
+   - 去掉 `make -C user ... || true`（先确认干净工作树 0 error）。
+
+### 第二批 P1：半天到一天，对外与首屏
+
+4. **LICENSE 与政策文档对齐（约 1 小时）**
+   - `LICENSE` 换标准 GPLv3 全文；附加条款移出（商标→`TRADEMARK.md`；来源标注→`NOTICE`/请求措辞；「不得移除隐私沙盒」改为技术措施或删除，不能写成使用限制）。
+   - 修 `docs/security/OPEN_SOURCE_POLICY.md` 的仓库 URL、生效日期，并把已存在的组件与「规划中」分开标注；保留 `kernel/hal` 等真实路径，不要按外部 AI 的错误说法删。
+   - 保留/扩展 `tools/check_docs.py` 的路径存在性检查。
+
+5. **锁屏时区与文案**
+   - `system.conf` 增 `utc_offset_min=480`（默认 +8），封装 `rtc64_local_*()`；内部时间戳/日志/HTTP 保持 UTC，仅 UI 展示换算。
+   - 首启无密码时单击直接解锁，或把文案改为 `Click to sign in`（二选一，先做文案零风险方案再评估体验）。
+   - 加冒烟断言：锁屏时间 == UTC+偏移；无密码首启点击后到达桌面。
+
+### 第二批 P1/P2：账本诚实
+
+6. **32 位桩模块标注**
+   - `kernel/sched/ai.c`、`enterprise.c`、`distributed.c` 文件头加 `STUB`，`init done` 改 `STUB ... not implemented`；`ai_load_model`/`dist_cluster_join` 返回 `ENOTSUP` 或明确不置 `READY`（选最小改动：先只改日志+文件头，不碰调用方）。
+   - 只影响 32 位内核，64 位不编这三个文件。
+
+### 第三批 P2：结构债（主线稳定后再做）
+
+7. **编译护栏**：打开 `-Wimplicit-function-declaration`（先修 64 位约 14 处）；syscall 号唯一性编译期断言；`KUNIT_MAX_SUITES` 溢出硬失败；应用映射三张表收成一张 X-macro。
+8. **`hpdesk_render` 拆分**：按顶栏/窗口区/Dock/通知/壁纸/光标拆成子函数，保持行为不变；作为后续桌面迁出 ring0 的前置，不改变当前 G1/G2 主线。
+9. **桌面出核**：长期方向，待 I2/I3 安装链路稳定后另立计划，不在本批动。
+
+## 3. 建议执行顺序
+
+P0-2（提交 G1 现状）→ P0-1（LBA/体积护栏）→ P0-3（修 kunit 红 + CI 接线）→ P1-4（LICENSE/政策）→ P1-5（锁屏）→ P1-6（32 位桩标注）→ P2-7/8。主线 G2（鼠标视角、New Game/de_dust 首帧、退出键鼠不串桌面）与 I2（CS 迁 `/data/apps/cs16`）仍排在功能开发首位，上述护栏项每次只插一个小边界，不并行开大重构。
