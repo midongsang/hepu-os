@@ -1,0 +1,19 @@
+run 50778350217 head=08f31d5 status=completed conclusion=success url=https://github.com/midongsang/hepu-os/actions/runs/50778350217
+JOB Build kernel + image completed/success
+  STEP Set up job: completed/success
+  STEP Run actions/checkout@v4: completed/success
+  STEP Install toolchain: completed/success
+  STEP Build bootloader (stage2): completed/success
+  STEP Build 64-bit kernel: completed/success
+  STEP Check boot layout constants and 64-bit kernel size: completed/success
+  STEP Build user apps (ulib + static ELFs): completed/success
+  STEP Build 32-bit kernel (KUnit target): completed/success
+  STEP Run 32-bit KUnit (headless, fail on any failed case): completed/success
+  STEP Package single-IMG (ext2 + MBR + kernels): completed/success
+  STEP Smoke-test with QEMU (headless boot): completed/success
+  STEP P1-5 localtime conversion selftest: completed/success
+  STEP P1-5 timezone and lock-screen smoke: completed/success
+  STEP Upload artifacts: completed/success
+  STEP Post Run actions/checkout@v4: completed/success
+  STEP Complete job: completed/success
+SUMMARY success_steps=16 skipped_steps=0 bad_steps=0

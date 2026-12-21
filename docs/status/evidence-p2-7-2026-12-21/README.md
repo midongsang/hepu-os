@@ -14,10 +14,11 @@
 | `build_image.log` | `HEPU_IMG=/tmp/p27_single.img HEPU_BUILD_DIR=/tmp/p27_build bash tools/make_single_img64.sh` | 镜像生成成功（256M） |
 | `qemu_smoke64.log` | `python3 tools/ci/qemu_smoke.py /tmp/p27_single.img ... --timeout 90` | `SMOKE PASS`，见到桌面启动标记 |
 | `p1_5_smoke.log` | `python3 tools/ci/p1_5_timezone_smoke.py /tmp/p27_single.img` | `P1-5 TIMEZONE SMOKE: PASS` |
+| `ci_success.txt` / `ci_run_summary.json` | GitHub Actions run `50778350217`（head `08f31d5`） | `completed/success`；16 个步骤全部 success，0 跳过 |
 
 说明：
 
 - `guards.txt` 中的撞号负向验证是把仓库检查头临时复制到 `/tmp` 并故意改出一项重复，
   编译 `syscall64_full.c` 副本触发 `-Werror=override-init`；隐式声明负向验证使用临时
   测试文件。两者均不修改仓库源码。
-- 本轮未伪造在线 CI 结果；若后续推送，需另行查询 Actions 并更新记录。
+- 在线 CI 结果来自 GitHub API 实际查询的 run `50778350217`，未伪造。
