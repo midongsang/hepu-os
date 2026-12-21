@@ -105,9 +105,19 @@ static int write_file_mode(const char *path, const void *data, size_t len, mode_
     int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, mode);
     if (fd < 0) return -1;
     int rc = write_all(fd, data, len);
+    if (rc == 0) {
+        if (fsync(fd) < 0 && errno != EINVAL && errno != ENOSYS && errno != EROFS) rc = -1;
+    }
     close(fd);
     if (rc == 0) chmod(path, mode);
     return rc;
+}
+
+/* Best-effort directory fsync: ext2 on HepuOS may not support fsync on dirs. */
+static void sync_dir_path(const char *path)
+{
+    int fd = open(path, O_RDONLY);
+    if (fd >= 0) { fsync(fd); close(fd); }
 }
 
 static int mkdir_p(const char *path)
@@ -878,13 +888,121 @@ fail2:
     return 1;
 }
 
+/* ---------- hepkg install/list/info/remove/doctor (I1) ---------- */
+
+static const char *hepkg_data_root(void)
+{
+    const char *v = getenv("HEPKG_DATA_ROOT");
+    return (v && v[0]) ? v : "/data";
+}
+
+static const char *hepkg_cfg_root(void)
+{
+    const char *v = getenv("HEPKG_CFG_ROOT");
+    return (v && v[0]) ? v : "/cfg";
+}
+
+static void clean_field(char *s)
+{
+    for (char *p = s; *p; p++) {
+        if (*p == '\t' || *p == '\n' || *p == '\r') *p = ' ';
+    }
+}
+
+static int json_find_uint(const char *json, size_t json_len, const char *key, unsigned long *out)
+{
+    char pat[128];
+    if (strlen(key) + 3 >= sizeof(pat)) return -1;
+    snprintf(pat, sizeof(pat), "\"%s\"", key);
+    size_t patlen = strlen(pat), i = 0;
+    while (i + patlen <= json_len) {
+        if (!memcmp(json + i, pat, patlen)) {
+            size_t p = i + patlen;
+            while (p < json_len && (json[p] == ' ' || json[p] == '\t' || json[p] == '\r' || json[p] == '\n')) p++;
+            if (p >= json_len || json[p] != ':') { i++; continue; }
+            p++;
+            while (p < json_len && (json[p] == ' ' || json[p] == '\t' || json[p] == '\r' || json[p] == '\n')) p++;
+            if (p >= json_len || json[p] < '0' || json[p] > '9') { i++; continue; }
+            unsigned long v = 0;
+            while (p < json_len && json[p] >= '0' && json[p] <= '9') {
+                v = v * 10 + (unsigned long)(json[p] - '0');
+                p++;
+            }
+            *out = v;
+            return 0;
+        }
+        i++;
+    }
+    return -1;
+}
+
+static int rm_rf(const char *path)
+{
+    struct stat st;
+    if (lstat(path, &st) < 0) return errno == ENOENT ? 0 : -1;
+    if (S_ISDIR(st.st_mode)) {
+        DIR *d = opendir(path);
+        if (!d) return -1;
+        struct dirent *e;
+        while ((e = readdir(d))) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+            char child[1024];
+            if (snprintf(child, sizeof(child), "%s/%s", path, e->d_name) >= (int)sizeof(child)) {
+                closedir(d); return -1;
+            }
+            if (rm_rf(child) < 0) { closedir(d); return -1; }
+        }
+        closedir(d);
+        return rmdir(path);
+    }
+    return unlink(path);
+}
+
+static int registry_update(const char *app_id, const char *newline, int remove_entry)
+{
+    const char *data = hepkg_data_root();
+    char reg[768], tmp[768];
+    snprintf(reg, sizeof(reg), "%s/apps/registry.tsv", data);
+    snprintf(tmp, sizeof(tmp), "%s/apps/.registry.tsv.tmp.%ld", data, (long)getpid());
+    FILE *fi = fopen(reg, "r");
+    FILE *fo = fopen(tmp, "w");
+    if (!fo) { if (fi) fclose(fi); return -1; }
+    int wrote_new = 0;
+    if (fi) {
+        char line[2048];
+        while (fgets(line, sizeof(line), fi)) {
+            if (!strncmp(line, app_id, strlen(app_id)) && line[strlen(app_id)] == '\t') {
+                if (!remove_entry && newline && !wrote_new) { fputs(newline, fo); wrote_new = 1; }
+                continue;
+            }
+            fputs(line, fo);
+        }
+        fclose(fi);
+    }
+    if (!remove_entry && newline && !wrote_new) fputs(newline, fo);
+    fflush(fo);
+    fsync(fileno(fo));
+    fclose(fo);
+    if (rename(tmp, reg) < 0) { unlink(tmp); return -1; }
+    char appsdir[700];
+    snprintf(appsdir, sizeof(appsdir), "%s/apps", data);
+    sync_dir_path(appsdir);
+    return 0;
+}
+
 static int cmd_install(const char *path)
 {
+    const char *data = hepkg_data_root();
+    struct stat dst;
+    if (stat(data, &dst) < 0 || !S_ISDIR(dst.st_mode)) {
+        fprintf(stderr, "hepkg: data partition not found: %s (mount/create /data first)\n", data);
+        return 1;
+    }
     size_t sz = 0;
     uint8_t *d = load_file(path, &sz);
-    if (!d) { fprintf(stderr, "hug: cannot read %s: %s\n", path, strerror(errno)); return 1; }
+    if (!d) { fprintf(stderr, "hepkg: cannot read %s: %s\n", path, strerror(errno)); return 1; }
     if (sz < 4 || memcmp(d, "HUG2", 4)) {
-        fprintf(stderr, "hug: install currently accepts HUG2 packages only\n");
+        fprintf(stderr, "hepkg: install currently accepts HUG2 packages only\n");
         free(d); return 1;
     }
     hug2_hdr_t h;
@@ -894,40 +1012,215 @@ static int cmd_install(const char *path)
     uint32_t res_raw_len = 0;
     if (verify_hug2(d, sz, &h, 0, &res_raw, &res_raw_len, recs, 128, &nrecs) < 0) { free(d); return 1; }
     const uint8_t *mf = d + h.manifest_offset;
-    char app_id[256], entry[256] = "";
+    char app_id[256], entry[256] = "", name[256], category[64] = "app", runtime[64] = "native64";
+    char session[64] = "none", icon[256] = "";
+    unsigned long min_mem = 0;
     if (json_find_string((const char *)mf, h.manifest_size, "app_id", app_id, sizeof(app_id)) < 0 ||
         !safe_app_id(app_id)) {
-        fprintf(stderr, "hug: invalid app_id\n"); goto fail;
+        fprintf(stderr, "hepkg: invalid app_id\n"); goto fail;
     }
     if (h.elf_size && (json_find_string((const char *)mf, h.manifest_size, "entry", entry, sizeof(entry)) < 0 ||
                        !safe_relpath(entry))) {
-        fprintf(stderr, "hug: invalid entry\n"); goto fail;
+        fprintf(stderr, "hepkg: invalid entry\n"); goto fail;
     }
-    char root[512];
-    snprintf(root, sizeof(root), "/data/apps/%s", app_id);
-    if (mkdir_p(root) < 0) { fprintf(stderr, "hug: cannot create %s: %s\n", root, strerror(errno)); goto fail; }
-    if (write_manifest_to(root, mf, h.manifest_size) < 0) goto fail;
-    if (write_records_to(root, recs, nrecs) < 0) goto fail;
-    char entry_path[768] = "";
+    if (json_find_string((const char *)mf, h.manifest_size, "name_zh", name, sizeof(name)) < 0 &&
+        json_find_string((const char *)mf, h.manifest_size, "name", name, sizeof(name)) < 0 &&
+        json_find_string((const char *)mf, h.manifest_size, "app_name", name, sizeof(name)) < 0) {
+        snprintf(name, sizeof(name), "%s", app_id);
+    }
+    json_find_string((const char *)mf, h.manifest_size, "category", category, sizeof(category));
+    json_find_string((const char *)mf, h.manifest_size, "runtime", runtime, sizeof(runtime));
+    json_find_string((const char *)mf, h.manifest_size, "session", session, sizeof(session));
+    json_find_string((const char *)mf, h.manifest_size, "icon", icon, sizeof(icon));
+    json_find_uint((const char *)mf, h.manifest_size, "min_memory_mb", &min_mem);
+
+    char apps[512], staging_base[768], staging[1024], final[768], old[768];
+    snprintf(apps, sizeof(apps), "%s/apps", data);
+    snprintf(staging_base, sizeof(staging_base), "%s/apps/.staging", data);
+    if (mkdir_p(apps) < 0) { fprintf(stderr, "hepkg: cannot create %s: %s\n", apps, strerror(errno)); goto fail; }
+    if (mkdir_p(staging_base) < 0) { fprintf(stderr, "hepkg: cannot create %s: %s\n", staging_base, strerror(errno)); goto fail; }
+    snprintf(staging, sizeof(staging), "%s/%s.%ld", staging_base, app_id, (long)getpid());
+    snprintf(final, sizeof(final), "%s/%s", apps, app_id);
+    snprintf(old, sizeof(old), "%s/.old.%s.%ld", apps, app_id, (long)getpid());
+    rm_rf(staging);
+    if (mkdir_p(staging) < 0) { fprintf(stderr, "hepkg: cannot create staging: %s\n", strerror(errno)); goto fail; }
+
+    if (write_manifest_to(staging, mf, h.manifest_size) < 0) { fprintf(stderr, "hepkg: write manifest failed\n"); goto fail_stage; }
+    if (write_records_to(staging, recs, nrecs) < 0) { fprintf(stderr, "hepkg: write resources failed\n"); goto fail_stage; }
+    char staged_entry[1024] = "", final_entry[1024] = "";
     if (h.elf_size) {
-        snprintf(entry_path, sizeof(entry_path), "%s/%s", root, entry);
-        if (path_parent_mkdir(entry_path) < 0 ||
-            write_file_mode(entry_path, d + h.elf_offset, h.elf_size, 0755) < 0) {
-            fprintf(stderr, "hug: write ELF %s failed: %s\n", entry_path, strerror(errno)); goto fail;
+        snprintf(staged_entry, sizeof(staged_entry), "%s/%s", staging, entry);
+        if (path_parent_mkdir(staged_entry) < 0 ||
+            write_file_mode(staged_entry, d + h.elf_offset, h.elf_size, 0755) < 0) {
+            fprintf(stderr, "hepkg: write ELF %s failed: %s\n", staged_entry, strerror(errno)); goto fail_stage;
         }
     }
+    sync_dir_path(staging);
+
+    /* Atomic swap: old -> .old, staging -> final; rollback on failure. */
+    rm_rf(old);
+    int had_old = (rename(final, old) == 0);
+    if (rename(staging, final) < 0) {
+        int e = errno;
+        if (had_old) rename(old, final);
+        rm_rf(staging);
+        fprintf(stderr, "hepkg: atomic swap failed: %s\n", strerror(e));
+        goto fail;
+    }
+    sync_dir_path(apps);
+    if (had_old) { rm_rf(old); sync_dir_path(apps); }
+
+    if (entry[0]) snprintf(final_entry, sizeof(final_entry), "%s/%s", final, entry);
+    clean_field(name); clean_field(category); clean_field(runtime); clean_field(session);
+    char icon_abs[1024] = "";
+    if (icon[0] && safe_relpath(icon)) snprintf(icon_abs, sizeof(icon_abs), "%s/%s", final, icon);
+    char line[2048];
+    snprintf(line, sizeof(line), "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%lu\n",
+             app_id, name, category, runtime, session, final_entry, icon_abs, min_mem);
+    if (registry_update(app_id, line, 0) < 0) {
+        fprintf(stderr, "hepkg: installed files but registry update failed\n");
+        /* Keep files; doctor will show orphan. */
+    }
     printf("HUG2 INSTALL OK app_id=%s\n", app_id);
-    printf("  root: %s\n", root);
-    printf("  manifest: %s/manifest.json\n", root);
-    if (entry_path[0]) printf("  entry: %s\n", entry_path);
+    printf("  root: %s\n", final);
+    printf("  manifest: %s/manifest.json\n", final);
+    if (final_entry[0]) printf("  entry: %s\n", final_entry);
     printf("  resources: %d\n", nrecs);
+    printf("  registry: %s/apps/registry.tsv\n", data);
     if (h.flags2 & 1u) free(res_raw);
     free(d);
     return 0;
+fail_stage:
+    rm_rf(staging);
 fail:
     if (h.flags2 & 1u) free(res_raw);
     free(d);
     return 1;
+}
+
+static int cmd_list(void)
+{
+    const char *data = hepkg_data_root();
+    char reg[768];
+    snprintf(reg, sizeof(reg), "%s/apps/registry.tsv", data);
+    FILE *f = fopen(reg, "r");
+    if (!f) { printf("(no packages installed)\n"); return 0; }
+    char line[2048];
+    int n = 0;
+    while (fgets(line, sizeof(line), f)) {
+        if (line[0] == '\n' || line[0] == 0) continue;
+        if (n == 0) printf("APP_ID\tNAME\tCATEGORY\tRUNTIME\tSESSION\tENTRY\tMIN_MEM_MB\n");
+        char *cols[8] = {0};
+        char *p = line;
+        for (int i = 0; i < 8; i++) {
+            cols[i] = p;
+            char *tab = strchr(p, '\t');
+            if (tab) { *tab = 0; p = tab + 1; } else { p = p + strlen(p); if (i < 7) cols[i + 1] = p; }
+        }
+        char *nl = strchr(cols[7] ? cols[7] : "", '\n'); if (nl) *nl = 0;
+        nl = strchr(cols[6] ? cols[6] : "", '\n'); if (nl) *nl = 0;
+        printf("%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+               cols[0], cols[1] ? cols[1] : "", cols[2] ? cols[2] : "",
+               cols[3] ? cols[3] : "", cols[4] ? cols[4] : "",
+               cols[5] ? cols[5] : "", cols[7] ? cols[7] : "");
+        n++;
+    }
+    fclose(f);
+    if (n == 0) printf("(no packages installed)\n");
+    return 0;
+}
+
+static int cmd_info_app(const char *app_id)
+{
+    if (!safe_app_id(app_id)) { fprintf(stderr, "hepkg: invalid app_id\n"); return 1; }
+    char p[1024];
+    snprintf(p, sizeof(p), "%s/apps/%s/manifest.json", hepkg_data_root(), app_id);
+    size_t sz = 0;
+    uint8_t *d = load_file(p, &sz);
+    if (!d) { fprintf(stderr, "hepkg: package not installed: %s\n", app_id); return 1; }
+    printf("Package: %s\n", app_id);
+    fwrite(d, 1, sz, stdout);
+    if (sz == 0 || d[sz - 1] != '\n') printf("\n");
+    free(d);
+    return 0;
+}
+
+static int cmd_remove_app(const char *app_id, int purge)
+{
+    if (!safe_app_id(app_id)) { fprintf(stderr, "hepkg: invalid app_id\n"); return 1; }
+    const char *data = hepkg_data_root();
+    char final[768], cfg[768];
+    snprintf(final, sizeof(final), "%s/apps/%s", data, app_id);
+    snprintf(cfg, sizeof(cfg), "%s/%s", hepkg_cfg_root(), app_id);
+    struct stat st;
+    int existed = (lstat(final, &st) == 0);
+    if (existed && rm_rf(final) < 0) {
+        fprintf(stderr, "hepkg: remove %s failed: %s\n", final, strerror(errno));
+        return 1;
+    }
+    if (registry_update(app_id, NULL, 1) < 0) {
+        fprintf(stderr, "hepkg: registry update failed\n");
+        return 1;
+    }
+    if (purge) rm_rf(cfg);
+    printf("REMOVED app_id=%s purge=%d keep_cfg=%s\n", app_id, purge, purge ? "no" : "yes");
+    return existed ? 0 : 1;
+}
+
+static int cmd_doctor(void)
+{
+    const char *data = hepkg_data_root();
+    char apps[768], reg[768], stg[768];
+    snprintf(apps, sizeof(apps), "%s/apps", data);
+    snprintf(reg, sizeof(reg), "%s/apps/registry.tsv", data);
+    snprintf(stg, sizeof(stg), "%s/apps/.staging", data);
+    struct stat st;
+    int ok = 1;
+    if (stat(data, &st) < 0 || !S_ISDIR(st.st_mode)) {
+        printf("[FAIL] data_root %s: not found\n", data); ok = 0;
+    } else if (access(data, W_OK) < 0) {
+        printf("[FAIL] data_root %s: not writable\n", data); ok = 0;
+    } else printf("[OK] data_root %s writable\n", data);
+    if (stat(apps, &st) == 0 && S_ISDIR(st.st_mode)) printf("[OK] apps_dir %s\n", apps);
+    else printf("[WARN] apps_dir %s missing (no packages yet)\n", apps);
+    FILE *f = stat(reg, &st) == 0 ? fopen(reg, "r") : NULL;
+    printf("[%s] registry %s\n", f ? "OK" : "WARN", reg);
+    int entries = 0, missing = 0;
+    if (f) {
+        char line[2048];
+        while (fgets(line, sizeof(line), f)) {
+            char *tab = strchr(line, '\t');
+            if (!tab) continue;
+            *tab = 0;
+            entries++;
+            /* entry column is field 6; simple parse */
+            char *p = tab + 1; int fld = 1; char *entry = NULL;
+            while (p && *p) {
+                char *t = strchr(p, '\t');
+                if (t) *t = 0;
+                fld++;
+                if (fld == 6) { entry = p; break; }
+                p = t ? t + 1 : NULL;
+            }
+            (void)entry;
+            char dir[1024];
+            snprintf(dir, sizeof(dir), "%s/%s", apps, line);
+            if (stat(dir, &st) < 0 || !S_ISDIR(st.st_mode)) {
+                printf("[WARN] registry entry missing dir: %s\n", line); missing++;
+            }
+        }
+        fclose(f);
+    }
+    int leftover = 0;
+    DIR *d = opendir(stg);
+    if (d) {
+        struct dirent *e;
+        while ((e = readdir(d))) if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..")) leftover++;
+        closedir(d);
+    }
+    printf("[%s] staging leftovers: %d\n", leftover ? "WARN" : "OK", leftover);
+    printf("SUMMARY entries=%d missing=%d staging=%d %s\n", entries, missing, leftover, ok ? "OK" : "FAIL");
+    return ok ? 0 : 1;
 }
 
 /* ---------- pack HUG2 ---------- */
@@ -1102,14 +1395,17 @@ static int cmd_pack(const char *dir, const char *outpath)
 int main(int argc, char **argv)
 {
     if (argc < 2) {
-        printf("hug %s - HepuOS .hug package tool\n", HUG_VERSION_STR);
+        printf("hug/hepkg %s - HepuOS package tool\n", HUG_VERSION_STR);
         printf("usage:\n");
-        printf("  hug pack <dir> <out.hug>\n");
-        printf("  hug unpack <file.hug> <dir>\n");
-        printf("  hug info <file.hug>\n");
-        printf("  hug verify <file.hug>\n");
-        printf("  hug install <file.hug>\n");
-        printf("  hug --version\n");
+        printf("  hepkg install <file.hug>        install HUG2 package to /data/apps/<app_id>\n");
+        printf("  hepkg list                      list installed packages\n");
+        printf("  hepkg info <app_id>             show installed manifest\n");
+        printf("  hepkg remove <app_id> [--purge] remove app (keep /cfg/<app_id> unless --purge)\n");
+        printf("  hepkg doctor                    check /data, registry, staging\n");
+        printf("  hug pack <dir> <out.hug>        pack HUG2 native app\n");
+        printf("  hug unpack <file.hug> <dir>     unpack HUG2/HUG1/HUG0\n");
+        printf("  hug info/verify <file.hug>      inspect/verify package\n");
+        printf("  hepkg --version\n");
         return 1;
     }
     if (!strcmp(argv[1], "--version") || !strcmp(argv[1], "-v")) {
@@ -1117,8 +1413,11 @@ int main(int argc, char **argv)
         return 0;
     }
     if (!strcmp(argv[1], "info")) {
-        if (argc < 3) { fprintf(stderr, "hug: info needs <file.hug>\n"); return 1; }
-        return cmd_info(argv[2]);
+        if (argc < 3) { fprintf(stderr, "hepkg: info needs <app_id|file.hug>\n"); return 1; }
+        const char *a = argv[2];
+        size_t al = strlen(a);
+        if (al > 4 && !strcmp(a + al - 4, ".hug")) return cmd_info(a);
+        return cmd_info_app(a);
     }
     if (!strcmp(argv[1], "verify")) {
         if (argc < 3) { fprintf(stderr, "hug: verify needs <file.hug>\n"); return 1; }
@@ -1129,8 +1428,19 @@ int main(int argc, char **argv)
         return cmd_unpack(argv[2], argv[3]);
     }
     if (!strcmp(argv[1], "install")) {
-        if (argc < 3) { fprintf(stderr, "hug: install needs <file.hug>\n"); return 1; }
+        if (argc < 3) { fprintf(stderr, "hepkg: install needs <file.hug>\n"); return 1; }
         return cmd_install(argv[2]);
+    }
+    if (!strcmp(argv[1], "list")) {
+        return cmd_list();
+    }
+    if (!strcmp(argv[1], "remove") || !strcmp(argv[1], "uninstall")) {
+        if (argc < 3) { fprintf(stderr, "hepkg: remove needs <app_id> [--purge]\n"); return 1; }
+        int purge = (argc >= 4 && !strcmp(argv[3], "--purge"));
+        return cmd_remove_app(argv[2], purge);
+    }
+    if (!strcmp(argv[1], "doctor")) {
+        return cmd_doctor();
     }
     if (!strcmp(argv[1], "pack")) {
         if (argc < 4) { fprintf(stderr, "hug: pack needs <dir> <out.hug>\n"); return 1; }

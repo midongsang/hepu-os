@@ -69,3 +69,9 @@
 2. G1 输入验证若发现桌面与 Xorg 抢占事件队列且不能在 1–2 天内靠停/清队列解决，再评估加内核输入多路分发或 Xorg 独占会话模式，不硬贴图标。
 3. 回桌面恢复失败或整机卡死超过 1 天，退回“先 shell 启动脚本 + 强制重启”的过渡，不把半坏的桌面切换合入 main。
 4. 任何“完成”必须附串口/截图证据与未测清单；没有截图与日志不算完成。
+
+## 7. 实施状态（2026-12-21）
+
+- **G0 已完成并实测到主菜单**：`rootfs/usr/bin/xash-session.sh`；QEMU 2GB 通过 `/bin/dash` 启动到 Xash 主菜单（llvmpipe/X11、UI_LoadProgs），证据见 `docs/status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md`。退出清理/重复 2 次尚未实测（未发送 quit）。
+- **G0b 部分完成**：默认镜像构建 `tools/make_single_img64.sh` 已预置 `/usr/bin/xash-session.sh`；独立 3GB 游戏镜像构建脚本尚未写。
+- **G1/G2/G3 未开始**：桌面图标/会话切换、输入/退出验证、门禁脚本均待做。

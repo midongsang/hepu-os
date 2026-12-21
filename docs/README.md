@@ -160,6 +160,7 @@ source_of_truth: frontmatter of docs/*
 - [文档说法与代码事实校正（2026-12-02）](status/DOC_FACT_CORRECTION_2026-12-02.md)
 - [运行证据索引（2026-12-02）](status/EVIDENCE_INDEX_2026-12-02.md)
 - [HepuOS 全仓现状审计（2026-12-01）](status/FULL_AUDIT_2026-12-01.md)
+- [G0_I1_XASH_SESSION_HEPKG_2026-12-21](status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md)
 - [2026-11-18 四条并行任务的集成交付记录](status/INTEGRATION_2026-11-18.md)
 - [2026-12-05 归档分支独有提交整合评审](status/INTEGRATION_2026-12-05.md)
 - [IPV6_FULL_P1_1_2026-12-19](status/IPV6_FULL_P1_1_2026-12-19.md)
