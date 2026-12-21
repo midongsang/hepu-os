@@ -26,11 +26,11 @@ static inline void     ac97_outw(uint16_t port, uint16_t val) {
 }
 static inline uint32_t ac97_inl(uint16_t port) {
     uint32_t ret;
-    __asm__ volatile("inl %1, %0" : "=a"(ret) : "Nd"(port));
+    __asm__ volatile("inl %1, %0" : "=a"(ret) : "d"((uint16_t)(port)));
     return ret;
 }
 static inline void     ac97_outl(uint16_t port, uint32_t val) {
-    __asm__ volatile("outl %0, %1" : : "a"(val), "Nd"(port));
+    __asm__ volatile("outl %0, %1" : : "a"(val), "d"((uint16_t)(port)));
 }
 
 /* 内存分配 */

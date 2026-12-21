@@ -144,7 +144,7 @@ static inline uint16_t rtl_inw(uint16_t port) {
 
 static inline uint32_t rtl_inl(uint16_t port) {
     uint32_t ret;
-    __asm__ volatile ("inl %1, %0" : "=a"(ret) : "Nd"(port));
+    __asm__ volatile ("inl %1, %0" : "=a"(ret) : "d"((uint16_t)(port)));
     return ret;
 }
 
@@ -157,7 +157,7 @@ static inline void rtl_outw(uint16_t port, uint16_t val) {
 }
 
 static inline void rtl_outl(uint16_t port, uint32_t val) {
-    __asm__ volatile ("outl %0, %1" : : "a"(val), "Nd"(port));
+    __asm__ volatile ("outl %0, %1" : : "a"(val), "d"((uint16_t)(port)));
 }
 
 /* 初始化RTL8139 */
