@@ -87,6 +87,28 @@ static void drvm_put_hex(uint32_t v)
 }
 
 /* ---------- 1. 仓库索引更新 ---------- */
+/* 校验 HTTP 响应状态行并定位正文起点。
+ * http64_get_timeout 返回的是完整响应（状态行+头+正文）；非 2xx 的响应体
+ * （例如 404 页面）必须拒绝，否则会把错误页当仓库索引解析。 */
+static int drvm_http_body_offset(const uint8_t *buf, int len)
+{
+    if (len < 12) return -1;
+    if (drvm_strncmp((const char *)buf, "HTTP/", 5) != 0) return -1;
+    int i = 5;
+    while (i < len && buf[i] != ' ' && buf[i] != '\r' && buf[i] != '\n') i++;
+    if (i >= len || buf[i] != ' ') return -1;
+    while (i < len && buf[i] == ' ') i++;
+    if (i + 2 >= len) return -1;
+    if (buf[i] != '2' || buf[i + 1] < '0' || buf[i + 1] > '9' || buf[i + 2] != ' ')
+        return -1;
+    for (int j = i; j + 3 < len; j++) {
+        if (buf[j] == '\r' && buf[j + 1] == '\n' &&
+            buf[j + 2] == '\r' && buf[j + 3] == '\n')
+            return j + 4;
+    }
+    return len;   /* 只有头、没有正文 */
+}
+
 int drv_mgr_update(void)
 {
     static uint8_t buf[DRV_FETCH_MAX];
@@ -104,22 +126,28 @@ int drv_mgr_update(void)
     }
     buf[len] = 0;
 
+    int pos = drvm_http_body_offset(buf, len);
+    if (pos < 0) {
+        vga_puts("[DRVMGR] Repo HTTP error (non-2xx or bad response)\n");
+        return -1;
+    }
+
     /* 逐行解析: name|category|chipset|desc|size */
     int line = 0;
-    int pos = 0;
     while (line < DRV_REPO_MAX_ENTRY && pos < len) {
         char row[220];
         int rp = 0;
         while (pos < len && buf[pos] != '\n' && rp < 219) row[rp++] = (char)buf[pos++];
         if (pos < len) pos++;   /* 跳过 \n */
         if (rp == 0) continue;
+        if (row[rp - 1] == '\r') rp--;
         row[rp] = 0;
 
         /* 跳过空行与 # 注释 */
         if (row[0] == 0 || row[0] == '#') continue;
 
         drv_repo_entry_t *e = &g_repo[line];
-        char *fields[5];
+        char *fields[5] = { "", "", "", "", "" };
         int fc = 0;
         char *cur = row;
         while (fc < 5) {
@@ -129,10 +157,12 @@ int drv_mgr_update(void)
             if (*sep) { *sep = 0; cur = sep + 1; }
             else break;
         }
+        if (fc < 5) continue;   /* 字段不足的响应/垃圾行直接丢弃 */
 
         if (line < 5) {
+            vga_puts("[DRVMGR] entry ");
             vga_puts(fields[0]);
-            vga_puts("]\n");
+            vga_puts("\n");
         }
         int nl = strlen(fields[0]);
         if (nl >= DRV_NAME_MAX) nl = DRV_NAME_MAX - 1;

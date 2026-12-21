@@ -759,7 +759,24 @@ static void irq_handler_64_body(uint64_t *stack_frame)
         apic64_timer_eoi();  /* 发送EOI到Local APIC */
         smp_ipi_handler();
     } else {
-        /* 异常处理 */
+        /* S1: 用户态非 present #PF 的快速路径（交换页换入 / 匿名 VMA 按需分页）
+         * 命中时静默 iretq 重试，不能打印整段异常诊断——Xash/glibc 一次 mmap
+         * 数百 MB 会产生数万次合法缺页，逐页打日志会把串口淹没并拖垮启动。 */
+        if (vector == 14 && (stack_frame[20] & 3) == 3 && !(stack_frame[18] & 1)) {
+            uint64_t cr2;
+            __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
+            uint64_t cr3;
+            __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
+            cr3 &= 0xFFFFFFFFF000ULL;
+            extern int vmm64_is_swapped(uint64_t pml4_addr, uint64_t virt);
+            extern int vmm64_swap_in(uint64_t pml4_addr, uint64_t virt);
+            if (vmm64_is_swapped(cr3, cr2) && vmm64_swap_in(cr3, cr2) == 0)
+                return;   /* iretq 重试触发缺页的指令 */
+            extern int mm64_handle_user_fault(uint64_t pml4, uint64_t cr2, uint64_t err);
+            if (mm64_handle_user_fault(cr3, cr2, stack_frame[18]) == 0)
+                return;   /* 匿名 VMA 按需分配清零页，iretq 重试 */
+        }
+        /* 异常处理（仅真正未处理的异常/内核异常才打印现场） */
         vga_puts("\n[EXCEPTION] vector=");
         extern void vga_put_hex(uint64_t);
         vga_put_hex(vector);
@@ -826,30 +843,9 @@ static void irq_handler_64_body(uint64_t *stack_frame)
          * 内核态异常维持原样（hlt 停机）—— 内核自己出异常没法「只杀一个进程」。
          * ------------------------------------------------------------------ */
         if ((stack_frame[20] & 3) == 3) {   /* CS.RPL == 3 → 用户态 */
-            /* P1-4: 用户页被换出后 PTE 非 present。先按当前 CR3 从 swap
-             * 换回，再重试触发缺页的指令；不能让它落到下面的用户异常终止。 */
-            if (vector == 14 && !(stack_frame[18] & 1)) {
-                uint64_t cr2;
-                __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
-                uint64_t cr3;
-                __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
-                cr3 &= 0xFFFFFFFFF000ULL;
-                extern int vmm64_is_swapped(uint64_t pml4_addr, uint64_t virt);
-                extern int vmm64_swap_in(uint64_t pml4_addr, uint64_t virt);
-                if (vmm64_is_swapped(cr3, cr2) &&
-                    vmm64_swap_in(cr3, cr2) == 0) {
-                    vga_puts("[SWAP] swap-in page at ");
-                    vga_put_hex(cr2);
-                    vga_puts("\n");
-                    return;   /* iretq 重试触发缺页的指令 */
-                }
-                /* S1: 匿名 VMA 按需分页（字节尚未 touch / brk/TLS 预留页）。
-                 * 必须在 COW 与“用户异常终止”之前；失败仍走原终止路径。 */
-                extern int mm64_handle_user_fault(uint64_t pml4, uint64_t cr2, uint64_t err);
-                if (mm64_handle_user_fault(cr3, cr2, stack_frame[18]) == 0) {
-                    return;   /* iretq 重试触发缺页的指令 */
-                }
-            }
+            /* P1-4/S1: 非 present 用户缺页（swap-in / 匿名 VMA）已在异常入口
+             * 的快速路径静默处理并 iretq 重试；走到这里说明换入/按需分页失败，
+             * 落入下面的 COW 与异常终止路径。 */
             /* 32 位用户进程的致命异常：把最近 24 条 int80 调用打到串口，
              * 好判断它死在哪个 API 之后（不需要再改一次代码重跑）。 */
             if (stack_frame[20] & 3) {
