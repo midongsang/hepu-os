@@ -1,6 +1,9 @@
 /* ============================================================================
- * 赫普OS - AI 子系统
- * ML推理 + NNAPI + 语音识别/TTS + NLP + 智能建议
+ * 赫普OS - AI 子系统（STUB / 桩模块，仅 32 位内核编译）
+ *
+ * STUB: 这里不是真实 AI 实现，只维护内存中的状态/配置与占位运算，
+ * 不加载模型文件、不做真实推理，也不提供 NNAPI/语音后端。
+ * 64 位内核不编译本文件。init 日志会明确标注 STUB，不再宣称 init done。
  * ========================================================================== */
 
 #include <stdint.h>
@@ -8,6 +11,8 @@
 #include "vga.h"
 #include "string.h"
 #include "kheap.h"
+
+extern void serial_puts(uint16_t port, const char *s);
 
 
 static ai_engine_t ai;
@@ -53,7 +58,7 @@ void ai_init(void)
     memset(&ai, 0, sizeof(ai_engine_t));
     ai.initialized = 1;
     ai.npu_available = 0;
-    ai.gpu_acceleration = 1;
+    ai.gpu_acceleration = 0;   /* STUB: 无真实 GPU 加速后端 */
     ai.thread_count = 1;
     ai.voice_assistant_active = 0;
     ai.always_listening = 0;
@@ -64,31 +69,21 @@ void ai_init(void)
     ai_load_model("SpeechRec", AI_MODEL_SPEECH_RECOGNITION, NULL);
     ai_load_model("NLP", AI_MODEL_NLP, NULL);
 
-    vga_puts("[AI] AI subsystem init done \n");
+    vga_puts("[AI] STUB: AI subsystem not implemented (simulation state only, no models loaded) \n");
+    serial_puts(0x3F8, "[AI] STUB: AI subsystem not implemented (simulation state only, no models loaded)\n");
     vga_printf(" model: %d, GPU accel: %s, wakeword: %s\n",
                ai.model_count, ai.gpu_acceleration ? " on " : " close ", ai.wake_word);
 }
 
 int ai_load_model(const char *name, ai_model_type_t type, const char *path)
 {
+    /* STUB: 不读取 path、不校验模型格式，直接返回 ENOTSUP，不把模型标成已加载。 */
     (void)path;
-    if (!name || !ai.initialized) return -1;
-    for (int i = 0; i < AI_MAX_MODELS; i++) {
-        if (!ai.models[i].used) {
-            memset(&ai.models[i], 0, sizeof(ai_model_t));
-            ai.models[i].used = 1;
-            ai.models[i].id = i;
-            strncpy(ai.models[i].name, name, AI_MODEL_NAME_LEN - 1);
-            ai.models[i].type = type;
-            ai.models[i].version = 1;
-            ai.models[i].loaded = 1;
-            ai.models[i].accelerated = ai.gpu_acceleration;
-            ai.model_count++;
-            vga_printf("[AI] load model: %s(type=%d)\n", name, type);
-            return i;
-        }
-    }
-    return -1;
+    (void)type;
+    if (!name) return -1;
+    vga_printf("[AI] STUB: load model rejected (ENOTSUP): %s\n", name);
+    serial_puts(0x3F8, "[AI] STUB: load model rejected (ENOTSUP)\n");
+    return -95;   /* -ENOTSUP（Linux 错误码 95；内核 freestanding 无 errno.h） */
 }
 
 int ai_unload_model(int model_id)
