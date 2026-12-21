@@ -17,6 +17,9 @@
 #include "hepu_sig64.h"
 #include "ipc64.h"        /* M67: 进程退出销毁邮箱队列 */
 
+extern void vga_putchar(char c);
+int user_process_current_slot(void);
+
 /* V0.13.43: 与 GDT Linux 标准布局一致 (0x18=用户数据, 0x20=用户代码) */
 #define USER_CS 0x20  /* 用户代码段选择子 */
 #define USER_DS 0x18  /* 用户数据段选择子 */

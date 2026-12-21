@@ -439,23 +439,41 @@ void hpdesk_close_focused_window(void);
 void hpdesk_handle_pending_app(int app);
 void hpdesk_pinch_resize(int dir);  /* V0.13.8 P5: 触摸捏合缩放 */
 
-/* 应用启动请求（Dock图标点击时设置，desktop64主循环检测并启动） */
-#define HS_APP_NONE 0
-#define HS_APP_TERMINAL 1
-#define HS_APP_FILES 2
-#define HS_APP_BROWSER 3
-#define HS_APP_SETTINGS 4
-#define HS_APP_EDITOR 5
-#define HS_APP_CALCULATOR 6
-#define HS_APP_NOTES 7
-#define HS_APP_ABOUT 8
-#define HS_APP_TASK 9    /* V0.13.9: 任务管理器 */
-#define HS_APP_DEVMGR 10   /* V0.55: 设备管理器 */
-#define HS_APP_DISKMGR 11  /* V0.55: 磁盘管理 */
-#define HS_APP_LOGVIEW 12  /* V0.55: 日志查看器 */
-#define HS_APP_IMAGE 13    /* 图片查看器 */
-#define HS_APP_VIEWER 14   /* 文本查看器 */
-#define HS_APP_GAME 15     /* 外部应用/游戏入口 (/data/apps/registry.tsv) */
+/* 应用启动请求（Dock图标点击时设置，desktop64主循环检测并启动）。
+ *
+ * P2-7: 唯一应用清单（X-macro）。枚举值、启动器登记、Dock 映射、布局策略、
+ * 标题/图标/显示名全部从这一张表展开，不再各自维护一份 `app_map`。
+ * 字段顺序（C 宏和 tools/audit_ui_layout.py 共用）:
+ *   id, command, title, glyph, icon_bmp, default_w, default_h,
+ *   min_w, min_h, fullscreen_bits, maximizable, launcher_rank, dock_rank
+ * launcher_rank / dock_rank 为 0 表示不出现；rank 从 1 连续递增。
+ * 枚举顺序必须保持与旧 ABI 一致：1..15 不变，新增项只追加在末尾。 */
+#define HEPU_APP_LIST(X) \
+    X(HS_APP_TERMINAL,   "terminal", "Terminal",       "[>]", hs_ico_menu_bar,  720, 460, 480, 300, HS_FS_BIT_IMMERSIVE,                 1, 1,  1) \
+    X(HS_APP_FILES,      "files",    "Files",          "[/]", hs_ico_home_v2,   780, 500, 560, 360, HS_FS_BIT_IMMERSIVE,                 1, 2,  2) \
+    X(HS_APP_BROWSER,    "browser",  "Browser",        "[@]", hs_ico_search,    800, 560, 560, 360, HS_FS_BIT_IMMERSIVE,                 1, 3,  3) \
+    X(HS_APP_SETTINGS,   "settings", "Settings",       "[*]", hs_ico_settings,  600, 560, 480, 440, 0,                                    1, 4,  4) \
+    X(HS_APP_EDITOR,     "editor",   "Editor",         "[~]", hs_ico_mail,      820, 560, 600, 400, HS_FS_BIT_IMMERSIVE,                 1, 5,  5) \
+    X(HS_APP_CALCULATOR, "calc",     "Calculator",     "[=]", hs_ico_add,       340, 440, 300, 380, 0,                                    1, 6,  6) \
+    X(HS_APP_NOTES,      "notes",    "Notes",          "[#]", hs_ico_doc_list,  560, 460, 400, 320, HS_FS_BIT_IMMERSIVE,                 1, 7,  7) \
+    X(HS_APP_ABOUT,      "about",    "About",          "[?]", hs_ico_person,    620, 440, 440, 320, 0,                                    1, 10, 8) \
+    X(HS_APP_TASK,       "taskmgr",  "Task Manager",   "[!]", hs_ico_clock,     680, 480, 560, 360, 0,                                    1, 8,  0) \
+    X(HS_APP_DEVMGR,     "devmgr",   "Device Manager", "[D]", hs_ico_sliders,   720, 520, 600, 400, 0,                                    1, 11, 0) \
+    X(HS_APP_DISKMGR,    "diskmgr",  "Disk Manager",   "[S]", hs_ico_download,  720, 540, 600, 400, 0,                                    1, 12, 0) \
+    X(HS_APP_LOGVIEW,    "logview",  "Log Viewer",     "[L]", hs_ico_read,      780, 540, 600, 400, HS_FS_BIT_IMMERSIVE,                 1, 13, 0) \
+    X(HS_APP_IMAGE,      "image",    "Image",          "[I]", hs_ico_photo,     680, 520, 400, 300, HS_FS_BIT_CONTENT,                   1, 0,  0) \
+    X(HS_APP_VIEWER,     "viewer",   "Viewer",         "[V]", hs_ico_photo,     600, 480, 420, 320, HS_FS_BIT_IMMERSIVE,                 1, 0,  0) \
+    X(HS_APP_GAME,       "game",     "Game",           "[G]", hs_ico_grid_all,  640, 480, 320, 200, 0,                                    1, 0,  0) \
+    X(HS_APP_STORE,      "store",    "App Store",      "[$]", hs_ico_grid_all,  760, 520, 560, 360, HS_FS_BIT_IMMERSIVE,                 1, 9,  0)
+
+#define HEPU_APP_ENUM_ROW(id, cmd, title, glyph, icon, dw, dh, mw, mh, fs, mx, lr, dr) id,
+enum {
+    HS_APP_NONE = 0,
+    HEPU_APP_LIST(HEPU_APP_ENUM_ROW)
+    HEPU_APP_COUNT
+};
+#undef HEPU_APP_ENUM_ROW
+
 extern int g_pending_app;
 void hpdesk_set_theme(hs_theme_t theme);
 void hpdesk_add_widget(hs_panel_pos_t panel, hs_widget_type_t type);

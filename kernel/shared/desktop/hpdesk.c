@@ -6,6 +6,7 @@
 
 #include "hs_ui.h"
 #include "hpdesk.h"
+#include <string.h>
 #include "spinlock.h"
 #include "arch_port.h"
 #include "hs_icons_data.h"   /* V0.57.0: 系统图标位图集(32x32 1bit) */
@@ -35,6 +36,10 @@ static void hs_launch_app_index(int idx);   /* I2: 启动器/侧栏统一启动 
 
 /* 内核堆释放: 文件内壁纸回滚路径先于局部 extern 声明调用, 顶部前置原型消除隐式声明 */
 extern void kfree(void *ptr);
+extern int ext2_64_read_file(const char *path, uint8_t *buffer, uint32_t max_size);
+extern int auth64_verify_password(const char *pass);
+int hs_display_load(void);
+int hs_display_auto_scale(void);
 
 /* ----------------------------------------------------------------------------
  * 桌面视觉 token（1024x768 逻辑坐标）
@@ -90,28 +95,83 @@ void hs_icon_file(int x, int y, int size, uint32_t color);
 static void hs_icon_bmp(int x, int y, int size, uint32_t color, const uint32_t *bits);
 void hs_scrollbar_draw(int x, int track_y, int track_h, int offset, int max_scroll);
 
+/* P2-7: 应用元数据只从 HEPU_APP_LIST 展开一次。
+ * 枚举、启动器登记、Dock 顺序、布局策略、命令分发、显示名/图标都投影自这里。 */
+typedef struct {
+    int id;
+    const char *command;
+    const char *title;
+    const char *glyph;
+    const uint32_t *icon_bmp;
+    int default_w, default_h, min_w, min_h;
+    unsigned fs_flags;
+    int maximizable;
+    int launcher_rank;
+    int dock_rank;
+} hs_app_meta_t;
+
+#define HS_APP_META_ROW(id, cmd, title, glyph, icon, dw, dh, mw, mh, fs, mx, lr, dr) \
+    { id, cmd, title, glyph, icon, dw, dh, mw, mh, fs, mx, lr, dr },
+static const hs_app_meta_t g_app_meta[] = {
+    HEPU_APP_LIST(HS_APP_META_ROW)
+};
+#undef HS_APP_META_ROW
+#define HS_APP_META_COUNT ((int)(sizeof(g_app_meta) / sizeof(g_app_meta[0])))
+
+static const hs_app_meta_t *hs_app_meta_by_id(int id)
+{
+    for (int i = 0; i < HS_APP_META_COUNT; i++)
+        if (g_app_meta[i].id == id) return &g_app_meta[i];
+    return 0;
+}
+
+static const hs_app_meta_t *hs_app_meta_by_title(const char *title)
+{
+    if (!title) return 0;
+    for (int i = 0; i < HS_APP_META_COUNT; i++)
+        if (strcmp(g_app_meta[i].title, title) == 0) return &g_app_meta[i];
+    return 0;
+}
+
+static const hs_app_meta_t *hs_app_meta_by_command(const char *command)
+{
+    if (!command) return 0;
+    for (int i = 0; i < HS_APP_META_COUNT; i++)
+        if (g_app_meta[i].command && strcmp(g_app_meta[i].command, command) == 0)
+            return &g_app_meta[i];
+    return 0;
+}
+
+static const hs_app_meta_t *hs_app_meta_by_launcher(int rank)
+{
+    for (int i = 0; i < HS_APP_META_COUNT; i++)
+        if (g_app_meta[i].launcher_rank == rank) return &g_app_meta[i];
+    return 0;
+}
+
+/* Dock 顺序/数量也从元数据派生，不再有第二个 icon_count/app_map 字面量。 */
+static int hs_dock_app_count(void)
+{
+    int n = 0;
+    for (int i = 0; i < HS_APP_META_COUNT; i++)
+        if (g_app_meta[i].dock_rank > 0) n++;
+    return n;
+}
+
+static const hs_app_meta_t *hs_dock_app_at(int slot)
+{
+    int rank = slot + 1;
+    for (int i = 0; i < HS_APP_META_COUNT; i++)
+        if (g_app_meta[i].dock_rank == rank) return &g_app_meta[i];
+    return 0;
+}
+
 /* 窗口标题栏图标：统一使用用户提供的 32x32 线性图标位图集（hs_icons_data.h）。
- * 之前标题栏走一套自绘矢量图标，和侧边栏的应用抽屉不是同一套造型，用户能直接
- * 看出不一致。这里按应用标题映射到同一套图标，尺寸缩小到标题栏的 18px。 */
+ * 按应用标题查统一元数据，找不到（如外部应用）才回退默认图标。 */
 static const uint32_t *hs_window_icon_bits(const char *title)
 {
-    if (!title) return hs_ico_menu;
-    if (strcmp(title, "Terminal") == 0)       return hs_ico_menu_bar;
-    if (strcmp(title, "Files") == 0)          return hs_ico_home_v2;
-    if (strcmp(title, "Browser") == 0)        return hs_ico_search;
-    if (strcmp(title, "Settings") == 0)       return hs_ico_settings;
-    if (strcmp(title, "Editor") == 0)         return hs_ico_mail;
-    if (strcmp(title, "Calculator") == 0)     return hs_ico_add;
-    if (strcmp(title, "Notes") == 0)          return hs_ico_doc_list;
-    if (strcmp(title, "Task Manager") == 0)   return hs_ico_clock;
-    if (strcmp(title, "App Store") == 0)      return hs_ico_grid_all;
-    if (strcmp(title, "Device Manager") == 0) return hs_ico_sliders;
-    if (strcmp(title, "Disk Manager") == 0)   return hs_ico_download;
-    if (strcmp(title, "Log Viewer") == 0)     return hs_ico_read;
-    if (strcmp(title, "Image") == 0)          return hs_ico_photo;
-    if (strcmp(title, "Viewer") == 0)         return hs_ico_photo;
-    if (strcmp(title, "About") == 0)          return hs_ico_person;
-    return hs_ico_menu;
+    const hs_app_meta_t *m = hs_app_meta_by_title(title);
+    return m ? m->icon_bmp : hs_ico_menu;
 }
 
 /* V0.13.10: 天气数据 (真实网络拉取, 渲染层消费) */
@@ -2811,21 +2871,15 @@ static void hs_window_auto_pos(int *x, int *y, int w, int h)
     g_wm.cascade_index = 0;
 }
 
-/* 应用窗口策略表：DIP 值。所有应用窗口的默认/最小尺寸从这里取，
- * 不再在 hs_apps.c / hs_systools64.c / hpdesk.c 各写一组常数。 */
+/* 应用窗口策略表：从 HEPU_APP_LIST 展开（P2-7 单一来源）。
+ * 仅 HS_APP_NONE 作为未匹配 app_id 的 Generic 兜底单列一项。 */
+#define HS_APP_SPEC_ROW(id, cmd, title, glyph, icon, dw, dh, mw, mh, fs, mx, lr, dr) \
+    { id, title, dw, dh, mw, mh, fs, mx },
 static const hs_app_layout_spec_t g_app_layout_specs[] = {
-    { HS_APP_NONE,     "Generic",        640, 480, 320, 200, HS_FS_BIT_IMMERSIVE | HS_FS_BIT_CONTENT, 1 },
-    { HS_APP_SETTINGS, "Settings",       600, 560, 480, 440, 0,                                      1 },
-    { HS_APP_FILES,    "Files",          780, 500, 560, 360, HS_FS_BIT_IMMERSIVE,                   1 },
-    { HS_APP_TERMINAL, "Terminal",       720, 460, 480, 300, HS_FS_BIT_IMMERSIVE,                   1 },
-    { HS_APP_EDITOR,   "Editor",         820, 560, 600, 400, HS_FS_BIT_IMMERSIVE,                   1 },
-    { HS_APP_TASK,     "Task Manager",   680, 480, 560, 360, 0,                                      1 },
-    { HS_APP_IMAGE,    "Image",          680, 520, 400, 300, HS_FS_BIT_CONTENT,                     1 },
-    { HS_APP_VIEWER,   "Viewer",         600, 480, 420, 320, HS_FS_BIT_IMMERSIVE,                  1 },
-    { HS_APP_DEVMGR,   "Device Manager", 720, 520, 600, 400, 0,                                      1 },
-    { HS_APP_DISKMGR,  "Disk Manager",   720, 540, 600, 400, 0,                                      1 },
-    { HS_APP_LOGVIEW,  "Log Viewer",     780, 540, 600, 400, HS_FS_BIT_IMMERSIVE,                   1 },
+    { HS_APP_NONE, "Generic", 640, 480, 320, 200, HS_FS_BIT_IMMERSIVE | HS_FS_BIT_CONTENT, 1 },
+    HEPU_APP_LIST(HS_APP_SPEC_ROW)
 };
+#undef HS_APP_SPEC_ROW
 
 const hs_app_layout_spec_t *hs_app_layout_spec_get(int app_id)
 {
@@ -6102,22 +6156,15 @@ void hpdesk_external_session_end(void)
     g_hpdesk_trace_frames = 3;
 }
 
-/* 内置应用 command -> HS_APP_* 统一映射 (替代启动器/侧栏各自的硬编码表) */
+/* 内置应用 command -> HS_APP_* 统一映射（查 HEPU_APP_LIST 元数据，不再手写 if 链） */
 static int hs_app_internal_id(const hs_app_t *a)
 {
-    const char *c = a ? a->command : "";
-    if (strcmp(c, "terminal") == 0) return HS_APP_TERMINAL;
-    if (strcmp(c, "files") == 0) return HS_APP_FILES;
-    if (strcmp(c, "browser") == 0) return HS_APP_BROWSER;
-    if (strcmp(c, "settings") == 0) return HS_APP_SETTINGS;
-    if (strcmp(c, "editor") == 0) return HS_APP_EDITOR;
-    if (strcmp(c, "calc") == 0) return HS_APP_CALCULATOR;
-    if (strcmp(c, "notes") == 0) return HS_APP_NOTES;
-    if (strcmp(c, "taskmgr") == 0) return HS_APP_TASK;
-    if (strcmp(c, "devmgr") == 0) return HS_APP_DEVMGR;
-    if (strcmp(c, "diskmgr") == 0) return HS_APP_DISKMGR;
-    if (strcmp(c, "logview") == 0) return HS_APP_LOGVIEW;
-    return HS_APP_ABOUT;  /* store / about 保持旧行为: 打开 About 占位 */
+    if (!a || a->command[0] == 0) return HS_APP_NONE;
+    for (int i = 0; i < HS_APP_META_COUNT; i++) {
+        if (g_app_meta[i].launcher_rank <= 0) continue;
+        if (strcmp(g_app_meta[i].command, a->command) == 0) return g_app_meta[i].id;
+    }
+    return HS_APP_NONE;
 }
 
 /* 启动器/侧栏共用: 选中的网格项 -> 内置应用窗口或外部应用会话 */
@@ -8172,14 +8219,13 @@ static int hs_sidebar_handle_wheel(int wheel)
  * 中文短名已控制在 4–5 字内，避免侧栏 48px 图标 tile 下压字。 */
 static const char *hs_app_display_name(const char *name)
 {
-    static const char *names[] = {
-        "Terminal", "Files", "Browser", "Settings", "Editor",
-        "Calculator", "Notes", "Task Manager", "App Store", "About",
-        "Device Manager", "Disk Manager", "Log Viewer"
-    };
     if (!name) return "";
-    for (int i = 0; i < 13; i++) {
-        if (strcmp(name, names[i]) == 0) return l10n64_ui(L10N_UI_APP_TERMINAL + i);
+    for (int i = 0; i < HS_APP_META_COUNT; i++) {
+        if (strcmp(name, g_app_meta[i].title) != 0) continue;
+        int rank = g_app_meta[i].launcher_rank;
+        if (rank >= 1 && rank <= (L10N_UI_APP_LOG_VIEWER - L10N_UI_APP_TERMINAL + 1))
+            return l10n64_ui(L10N_UI_APP_TERMINAL + rank - 1);
+        return g_app_meta[i].title;
     }
     return name;
 }
@@ -8377,22 +8423,8 @@ static void hs_sidebar_render(void)
              * 映射按语义尽量贴近, 注释写在每行后面 —— 有错配的地方是"造型可用但语义近似",
              * 不是照着应用名字硬配的。 */
             {
-                const uint32_t *ico = hs_ico_menu;
-                switch (i) {
-                    case 0:  ico = hs_ico_menu_bar; break;  /* Terminal: 命令行横幅 */
-                    case 1:  ico = hs_ico_home_v2;  break;  /* Files: 主目录 */
-                    case 2:  ico = hs_ico_search;   break;  /* Browser: 检索 */
-                    case 3:  ico = hs_ico_settings; break;  /* Settings: 齿轮 */
-                    case 4:  ico = hs_ico_mail;     break;  /* Editor: 文档/信件 */
-                    case 5:  ico = hs_ico_add;      break;  /* Calculator: 运算 */
-                    case 6:  ico = hs_ico_doc_list; break;  /* Notes: 带字文档 */
-                    case 7:  ico = hs_ico_clock;    break;  /* Task Manager: 性能时钟 */
-                    case 8:  ico = hs_ico_grid_all; break;  /* Store: 应用网格 */
-                    case 9:  ico = hs_ico_sliders;  break;  /* Info: 参数面板 */
-                    case 10: ico = hs_ico_settings; break;
-                    case 11: ico = hs_ico_download; break;  /* Disk Manager: 存储 */
-                    default: ico = hs_ico_menu;     break;
-                }
+                const hs_app_meta_t *am = hs_app_meta_by_command(g_shell.apps[i].command);
+                const uint32_t *ico = am ? am->icon_bmp : hs_ico_menu;
                 hs_icon_bmp(ax + hs_s(8), ay + hs_s(8), hs_s(32), ic, ico);
             }
             hs_app_label_draw(ax, ay, g_shell.apps[i].name);
@@ -9909,7 +9941,7 @@ void hpdesk_handle_click(int x, int y)
     int hover_zone = hs_sy(100);
     int dock_visible = (g_shell.mouse_y > g_shell.screen_height - hover_zone);
     if (dock_visible && dock_w > 0) {
-        int icon_count = 8;
+        int icon_count = hs_dock_app_count();
         int base_size = hs_s(g_shell.ui.dock_icon_size);
         int spacing = (dock_w - icon_count * base_size) / (icon_count + 1);
         int range = hs_sx(110);
@@ -9939,11 +9971,9 @@ void hpdesk_handle_click(int x, int y)
                 }
             }
             if (best >= 0) {
-                /* 图标映射：T=终端 F=文件 B=浏览器 S=设置 E=编辑器 C=计算器 N=记事本 A=关于 */
-                int app_map[] = {HS_APP_TERMINAL, HS_APP_FILES, HS_APP_BROWSER,
-                                 HS_APP_SETTINGS, HS_APP_EDITOR, HS_APP_CALCULATOR,
-                                 HS_APP_NOTES, HS_APP_ABOUT};
-                g_pending_app = app_map[best];
+                /* Dock 映射来自 HEPU_APP_LIST（dock_rank 排序），不再维护本地 app_map[] */
+                const hs_app_meta_t *da = hs_dock_app_at(best);
+                if (da) g_pending_app = da->id;
                 hpdesk_mark_dirty();
                 return;
             }
@@ -9978,7 +10008,7 @@ static void hs_dock_render(void)
     }
 
     /* Dock背景（毛玻璃效果; 悬停放大时同步变高, 对齐 Clavis bandThickness） */
-    int icon_count = 8;
+    int icon_count = hs_dock_app_count();
     int base_size = hs_s(g_shell.ui.dock_icon_size);
     int spacing = (dock_w - icon_count * base_size) / (icon_count + 1);
     int range = hs_sx(110);
@@ -10006,14 +10036,12 @@ static void hs_dock_render(void)
     }
 
     /* 应用图标 (对齐 Clavis DockSurface: 悬停放大, 线性衰减, 底边对齐)。
-     * 图标与应用抽屉同一套语义映射，禁止再用字母占位。 */
-    const uint32_t *icons[] = {
-        hs_ico_menu_bar, hs_ico_home_v2, hs_ico_search, hs_ico_settings,
-        hs_ico_mail, hs_ico_add, hs_ico_doc_list, hs_ico_grid_all
-    };
+     * 图标与应用抽屉同一张 HEPU_APP_LIST，禁止再用字母占位或第二份数组。 */
     int baseline = dock_y + dock_h - hs_sy(8);
 
     for (int i = 0; i < icon_count; i++) {
+        const hs_app_meta_t *da = hs_dock_app_at(i);
+        const uint32_t *ico = da ? da->icon_bmp : hs_ico_menu;
         int slot_cx = dock_x + spacing + i * (base_size + spacing) + base_size / 2;
         int d = g_shell.mouse_x - slot_cx;
         if (d < 0) d = -d;
@@ -10027,7 +10055,7 @@ static void hs_dock_render(void)
 
         int icon_sz = sz * 3 / 4;
         hs_icon_bmp(ix + (sz - icon_sz) / 2, iy + (sz - icon_sz) / 2,
-                    icon_sz, hs_on_accent(), icons[i]);
+                    icon_sz, hs_on_accent(), ico);
     }
 }
 
@@ -12196,21 +12224,12 @@ int hpdesk_init(int width, int height)
     hs_media_init();
     hs_status_init();
 
-    /* 注册默认应用 */
-    hpdesk_add_app("Terminal", "terminal", "[>]");
-    hpdesk_add_app("Files", "files", "[/]");
-    hpdesk_add_app("Browser", "browser", "[@]");
-    hpdesk_add_app("Settings", "settings", "[*]");
-    hpdesk_add_app("Editor", "editor", "[~]");
-    hpdesk_add_app("Calculator", "calc", "[=]");
-    hpdesk_add_app("Notes", "notes", "[#]");
-    hpdesk_add_app("Task Manager", "taskmgr", "[!]");
-    hpdesk_add_app("App Store", "store", "[$]");
-    hpdesk_add_app("About", "about", "[?]");
-    /* V0.55: 系统工具 */
-    hpdesk_add_app("Device Manager", "devmgr", "[D]");
-    hpdesk_add_app("Disk Manager", "diskmgr", "[S]");
-    hpdesk_add_app("Log Viewer", "logview", "[L]");
+    /* 注册默认应用：顺序/元数据唯一来源是 HEPU_APP_LIST。 */
+    for (int rank = 1; ; rank++) {
+        const hs_app_meta_t *m = hs_app_meta_by_launcher(rank);
+        if (!m) break;
+        hpdesk_add_app(m->title, m->command, m->glyph);
+    }
 
     /* I2: 固定内置应用数, 随后从 /data/apps/registry.tsv 追加已安装外部应用 */
     g_builtin_app_count = g_shell.app_count;
@@ -14063,22 +14082,9 @@ void hpdesk_handle_pending_app(int app)
         return;
     }
 
-    const char *title = "App";
-    switch (app) {
-        case HS_APP_TERMINAL: title = "Terminal"; break;
-        case HS_APP_FILES: title = "Files"; break;
-        case HS_APP_BROWSER: title = "Browser"; break;
-        case HS_APP_SETTINGS: title = "Settings"; break;
-        case HS_APP_EDITOR: title = "Editor"; break;
-        case HS_APP_CALCULATOR: title = "Calculator"; break;
-        case HS_APP_NOTES: title = "Notes"; break;
-        case HS_APP_ABOUT: title = "About"; break;
-        case HS_APP_TASK: title = "Task Manager"; break;
-        case HS_APP_DEVMGR: title = "Device Manager"; break;
-        case HS_APP_DISKMGR: title = "Disk Manager"; break;
-        case HS_APP_LOGVIEW: title = "Log Viewer"; break;
-        default: return;
-    }
+    const hs_app_meta_t *app_meta = hs_app_meta_by_id(app);
+    if (!app_meta) return;
+    const char *title = app_meta->title;
     /* V0.13.16: Dock/启动器点击 → 若该应用已有最小化/隐藏窗口则恢复, 否则新建 */
     for (int i = 0; i < g_wm.window_count; i++) {
         hs_window_t *e = &g_wm.windows[i];
@@ -14111,7 +14117,6 @@ void hpdesk_handle_pending_app(int app)
     if (app == HS_APP_DISKMGR) { hs_diskmgr_create(); return; }
     if (app == HS_APP_LOGVIEW) { hs_logview_create(); return; }
     if (app == HS_APP_EDITOR) { hs_editor_create(); return; }
-    hs_window_t *w = hs_window_create(HS_WINDOW_FLOATING, title,
-                                      -1, -1, hs_sx(640), hs_sy(480));
+    hs_window_t *w = hs_window_create_app(app, title);
     if (w) w->render = hs_app_placeholder_render;
 }

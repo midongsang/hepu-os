@@ -18,6 +18,7 @@ extern int copy_from_user(void *kernel_dst, const void *user_src, size_t size);
 extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
 extern void *memcpy(void *dst, const void *src, size_t n);
 extern void *memset(void *dst, int c, size_t n);
+extern int user_process_get_current_pid(void);
 
 /* 真实网卡协议栈（net64）桥接入口。AF_INET 客户端 socket 走这里；
  * AF_UNIX 与本地监听端口仍走本文件的 loopback 实现。 */

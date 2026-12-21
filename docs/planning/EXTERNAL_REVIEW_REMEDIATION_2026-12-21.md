@@ -8,6 +8,7 @@
 > P1-4 完成，结果见 `docs/status/P1_4_LICENSE_POLICY_2026-12-21.md`；
 > P1-5 完成（提交 `4985fbe`），结果见 `docs/status/P1_5_TIMEZONE_LOCK_2026-12-21.md`。
 > P1-6 完成，结果见 `docs/status/P1_6_STUB_LABELING_2026-12-21.md`。
+> P2-7 完成，结果见 `docs/status/P2_7_COMPILE_GUARDS_2026-12-21.md`。
 
 ## 1. 逐条复查
 
@@ -103,3 +104,19 @@ P0-2（提交 G1 现状）→ P0-1（LBA/体积护栏）→ P0-3（修 kunit 红
 `docs/status/evidence-p1-6-2026-12-21/`，状态文档见 `docs/status/P1_6_STUB_LABELING_2026-12-21.md`。
 顺带修复 32 位干净 CI 构建的三类基线问题（并行目录/默认目标、`-std=gnu11`、`inl`/`outl`
 端口 `dx` 约束）；在线 CI run `50770062793`（head `fd3d2a1`）全部步骤 success。
+
+## 8. P2-7 执行结果（2026-12-21）
+
+已完成：64 位内核启用 `-Werror=implicit-function-declaration` 与 `-Werror=override-init`，
+清零 50 条隐式声明告警，并修复 `tls_handshake.c` 调用不存在的 `hmac()` 导致的未定义符号
+（改为 `hmac_compute()` 并校验 Finished 长度）；新增 `syscall_num_check.h` 编译期指定初始化
+唯一性断言（173 native + 125 别名）与 `tools/check_syscall_unique.py` 同步闸门，顺带清理
+`compat_gate.c` 的 `linux_map[55]`/`[53]` 重复表项；`KUNIT_MAX_SUITES` 溢出改为计数 +
+双路日志 + `kunit_run_all()` 返回 `-1`；`hpdesk.h` 以 `HEPU_APP_LIST(X)` 收拢应用枚举/元数据/
+布局/Dock/图标/标题，`audit_ui_layout.py` 改解析 X-macro。验证：64 位全量重建 0 error、
+无 `U` 符号、布局 OK（余量 64,576 字节）；32 位 `make -j2` 成功、KUnit 56 套件 / 629 通过 /
+0 失败 / 6 跳过；宿主桩 65 套件溢出返回 `-1`；64 位镜像打包 + QEMU 冒烟 + P1-5 锁屏/桌面冒烟
+PASS。限制：未跑 64 位全量 KUnit、未在 QEMU 内实际注册 65 套件，`store` 仍为独立占位窗口
+（不再打开 About），About 图标统一为 `hs_ico_person` 未做逐像素截图对比；在线 CI 未在此项
+执行前宣称通过。证据见 `docs/status/evidence-p2-7-2026-12-21/`，状态文档见
+`docs/status/P2_7_COMPILE_GUARDS_2026-12-21.md`。

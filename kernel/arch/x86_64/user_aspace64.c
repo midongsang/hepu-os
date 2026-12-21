@@ -26,6 +26,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
+extern void vga_put_hex(uint64_t val);
+
 extern void vga_puts(const char *s);
 extern uint64_t pmm64_alloc_page(void);
 extern void pmm64_free_page(uint64_t addr);

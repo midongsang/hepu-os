@@ -14,6 +14,7 @@ extern void vga_put_hex(uint64_t val);
 extern uint32_t apic64_get_id(void);
 extern void apic64_send_init(uint32_t apic_id);
 extern void apic64_send_startup(uint32_t apic_id, uint8_t vector);
+extern void apic64_send_ipi(uint32_t apic_id, uint8_t vector);
 extern void *memcpy(void *dst, const void *src, unsigned long n);
 extern void *memset(void *dst, int c, unsigned long n);
 

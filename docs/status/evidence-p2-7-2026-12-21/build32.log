@@ -1,0 +1,70 @@
+  CC  kernel/arch/x86/s1_terminal32.c
+  CC  kernel/kunit/kunit.c
+  CC  kernel/net/tls.c
+  CC  kernel/net/tls_handshake.c
+  CC  kernel/shared/desktop/hpdesk.c
+  CC  kernel/shared/desktop/hs_apps.c
+kernel/shared/desktop/hpdesk.c:8624:13: warning: ‘hs_audio_set_volume’ defined but not used [-Wunused-function]
+ 8624 | static void hs_audio_set_volume(int vol) { (void)vol; }
+      |             ^~~~~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:8623:12: warning: ‘hs_audio_is_ready’ defined but not used [-Wunused-function]
+ 8623 | static int hs_audio_is_ready(void) { return 0; }
+      |            ^~~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:7524:12: warning: ‘hs_login_is_owner’ defined but not used [-Wunused-function]
+ 7524 | static int hs_login_is_owner(int idx) { (void)idx; return 1; }
+      |            ^~~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6930:13: warning: ‘hs_icon_info’ defined but not used [-Wunused-function]
+ 6930 | static void hs_icon_info(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6921:13: warning: ‘hs_icon_store’ defined but not used [-Wunused-function]
+ 6921 | static void hs_icon_store(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6910:13: warning: ‘hs_icon_calc’ defined but not used [-Wunused-function]
+ 6910 | static void hs_icon_calc(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6902:13: warning: ‘hs_icon_editor’ defined but not used [-Wunused-function]
+ 6902 | static void hs_icon_editor(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6892:13: warning: ‘hs_icon_browser’ defined but not used [-Wunused-function]
+ 6892 | static void hs_icon_browser(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6881:13: warning: ‘hs_icon_task’ defined but not used [-Wunused-function]
+ 6881 | static void hs_icon_task(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6872:13: warning: ‘hs_icon_terminal’ defined but not used [-Wunused-function]
+ 6872 | static void hs_icon_terminal(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6824:13: warning: ‘hs_icon_settings’ defined but not used [-Wunused-function]
+ 6824 | static void hs_icon_settings(int x, int y, int size, uint32_t color)
+      |             ^~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6033:12: warning: ‘hs_app_id_safe’ defined but not used [-Wunused-function]
+ 6033 | static int hs_app_id_safe(const char *s)
+      |            ^~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:6009:13: warning: ‘g_ext_reg_buf’ defined but not used [-Wunused-variable]
+ 6009 | static char g_ext_reg_buf[HS_REG_MAX_BYTES];
+      |             ^~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:4009:46: warning: ‘g_cyc_cursordraw’ defined but not used [-Wunused-variable]
+ 4009 | static uint64_t g_cyc_bgfill, g_cyc_surfens, g_cyc_cursordraw, g_cyc_ctxmenu, g_cyc_loophdr __attribute__((unused));
+      |                                              ^~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:1461:12: warning: ‘hs_display_cfg_clear’ defined but not used [-Wunused-function]
+ 1461 | static int hs_display_cfg_clear(void) { return -1; }
+      |            ^~~~~~~~~~~~~~~~~~~~
+kernel/shared/desktop/hpdesk.c:1460:12: warning: ‘hs_display_cfg_req_read’ defined but not used [-Wunused-function]
+ 1460 | static int hs_display_cfg_req_read(int *w, int *h) { (void)w; (void)h; return -1; }
+      |            ^~~~~~~~~~~~~~~~~~~~~~~
+  CC  kernel/shared/desktop/hs_simple_apps.c
+kernel/shared/desktop/hs_simple_apps.c: In function ‘calc_render’:
+kernel/shared/desktop/hs_simple_apps.c:312:39: warning: unused variable ‘ih’ [-Wunused-variable]
+  312 |     int iw = w->width - hs_ui_sx(24), ih = w->height - hs_ui_sx(30) - hs_ui_sx(12);
+      |                                       ^~
+At top level:
+kernel/shared/desktop/hs_simple_apps.c:41:12: warning: ‘sapp_prefix’ defined but not used [-Wunused-function]
+   41 | static int sapp_prefix(const char *s, const char *p)
+      |            ^~~~~~~~~~~
+  CC  kernel/arch/x86_64/hs_ime.c
+  LD  build_v250/kernel.elf
+  BIN build_v250/hepu-kernel.bin
+
+=== 赫普OS 内核编译完成 ===
+-rwxr-xr-x 1 user user 1.9M Dec 21 18:10 build_v250/hepu-kernel.bin
+

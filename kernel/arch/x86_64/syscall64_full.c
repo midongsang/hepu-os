@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include "shared/capability/hepu_cap.h"
 #include <stddef.h>
+#include <string.h>
 #include "hepu_smap.h"
 #include "elf64.h"
 #include "ext2_shared.h"
@@ -30,6 +31,8 @@
 #include "shm64.h"      /* K0: 64 位共享内存段 */
 
 extern int vga_printf(const char *fmt, ...);
+extern int user_process_current_slot(void);
+extern void syscall64_set_fork_snap(uint64_t addr);
 
 int g_running_linux_elf = 0;  /* V0.20.70: 当前是否在运行Linux ABI ELF */
 
@@ -236,6 +239,9 @@ static int g_dbg_syscall_budget = 0;
 #define SYSCALL_PREAD         SYS_LNX64_PREAD
 #define SYSCALL_CLONE3        SYS_LNX64_CLONE3
 #define SYSCALL_PIPE2         159
+
+/* P2-7: 撞号在编译期失败（见头文件；Makefile 开启 -Werror=override-init）。 */
+#include "syscall_num_check.h"
 
 
 /* V0.20.45: Linux 兼容 errno 常量 (集中定义, 不散落) */

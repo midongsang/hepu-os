@@ -5,6 +5,7 @@
  * ENV_LINUX_COMPAT 翻译 x86_64 Linux 号，和 i386 号表不是一套。
  */
 #include <stdint.h>
+#include <stddef.h>
 #include "syscall.h"
 
 /* 与 user_switch.S 的 int80_entry 栈布局严格对应：
@@ -33,6 +34,8 @@ extern void vga_puts(const char *s);
 extern void vga_printf(const char *fmt, ...);
 extern void vga_put_hex(uint64_t v);
 extern int copy_user_path(char *dst, int cap, const char *user_path);
+extern int copy_from_user(void *kernel_dst, const void *user_src, size_t size);
+extern int fs_fd_get_path(int fd, char *out, size_t outsz);
 extern int copy_to_user(void *user_dst, const void *src, unsigned long n);
 extern int copy_str_from_user(char *dst, const char *src, unsigned long n);
 extern int sys_fd_path_copy(int fd, char *out, int cap);
@@ -1038,7 +1041,6 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
     case 94: { /* fchmod(fd, mode)：i386 号 94 不是 ftruncate64，而是 fchmod。
                 * 以前误把它当 ftruncate64 且非 0 长度直接 -EINVAL，steamcmd
                 * 给新解包文件 fchmod(0755) 静默失败，更新完的可执行文件全是 0644。 */
-        extern int fs_fd_get_path(int fd, char *buf, int cap);
         extern int64_t syscall64_chmod_kpath(const char *, int);
         char path[256];
         if (fs_fd_get_path((int)a1, path, sizeof(path)) != 0)

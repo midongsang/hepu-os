@@ -30,6 +30,10 @@ extern void kheap64_get_stats(uint64_t *total, uint64_t *used,
 extern void ext2_cache_get_stats(uint32_t *hits, uint32_t *misses);
 extern void ext2_cache_flush_all(void);
 
+int mem_pressure_reclaim_user_range_stats(uint64_t pml4, uint64_t start,
+                                          uint64_t end, uint32_t max_pages,
+                                          vmm64_swap_stats_t *out);
+
 static uint64_t g_reclaim_count = 0;
 static uint64_t g_swapout_count = 0;
 static uint64_t g_swapout_fail_count = 0;

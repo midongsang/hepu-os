@@ -6,6 +6,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
+extern void vga_put_hex(uint64_t val);
+
 #define ETH_MAC_LEN 6
 #define ETH_FRAME_MAX 1514
 #define ETH_MAX_DEVICES 2

@@ -11,6 +11,8 @@
 #include "klog64.h"
 #include "../../shared/drivers/driver_framework.h"
 
+extern int hs_ui_sx(int v);
+
 /* 外部图形/系统接口 */
 extern void gfx64_fill_rect(int x, int y, int w, int h, uint32_t color);
 extern void gfx64_fill_rounded_rect(int x, int y, int w, int h, int radius, uint32_t color);

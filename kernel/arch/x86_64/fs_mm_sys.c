@@ -21,10 +21,15 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
 #include "fs_sys.h"
 #include "display_backend.h"
 #include "include/vmm64_swap.h"
+#include "include/pmm64.h"
 #include "spinlock.h"
+
+extern int ext2_64_read_file_offset(const char *path, uint8_t *buffer,
+                                    uint32_t max_size, uint32_t offset);
 
 /* P0-A: 用户虚拟地址窗口与分区契约。
  * 与 user_process.c（UWIN_START/UWIN_END）、sys_brk、vDSO 映射保持一致。

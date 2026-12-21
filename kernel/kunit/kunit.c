@@ -20,6 +20,7 @@
 
 static const kunit_suite_t *suites[KUNIT_MAX_SUITES];
 static u32 suite_count = 0;
+static u32 suite_overflow_count = 0;
 static kunit_stats_t global_stats;
 static int kunit_initialized = 0;
 
@@ -27,6 +28,7 @@ void kunit_init(void)
 {
     memset(&global_stats, 0, sizeof(global_stats));
     suite_count = 0;
+    suite_overflow_count = 0;
     kunit_initialized = 1;
     vga_puts("[KUNIT] unit test framework init \n");
     kunit_register_suite(&kunit_string_suite);
@@ -37,7 +39,18 @@ void kunit_init(void)
 void kunit_register_suite(const kunit_suite_t *suite)
 {
     if (!kunit_initialized || !suite) return;
-    if (suite_count >= KUNIT_MAX_SUITES) return;
+    if (suite_count >= KUNIT_MAX_SUITES) {
+        /* P2-7: 曾经静默 return 丢弃套件，测试数悄悄缩水却仍报 PASS。
+         * 现在明确记账 + 双路日志，kunit_run_all() 直接判失败。 */
+        suite_overflow_count++;
+        vga_printf("[KUNIT] FATAL: suite table full (%u), suite '%s' dropped\n",
+                   (unsigned)KUNIT_MAX_SUITES, suite->name ? suite->name : "?");
+        extern void serial_puts(uint16_t, const char *);
+        serial_puts(0x3F8, "[KUNIT] FATAL: suite table full (");
+        serial_puts(0x3F8, suite->name ? suite->name : "?");
+        serial_puts(0x3F8, ") dropped\n");
+        return;
+    }
     suites[suite_count++] = suite;
     vga_printf("[KUNIT] registered suite: %s(%u test)\n",
                suite->name, suite->test_count);
@@ -107,6 +120,12 @@ int kunit_run_all(void)
     extern void serial_puthex(uint16_t, uint32_t);
     if (!kunit_initialized) {
         serial_puts(0x3F8, "[KTEST] NOT initialized -> -1\n");
+        return -1;
+    }
+    if (suite_overflow_count > 0) {
+        serial_puts(0x3F8, "[KTEST] FATAL: suite table overflowed, refusing PASS\n");
+        vga_printf("[KUNIT] FATAL: %u suite(s) dropped; test run marked failed\n",
+                   suite_overflow_count);
         return -1;
     }
     vga_puts("\n=== Hepu OS kernel unit tests ===\n");

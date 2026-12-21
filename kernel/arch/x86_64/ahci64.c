@@ -49,6 +49,9 @@ typedef struct {
     uint32_t vendor[4];
 } __attribute__((packed)) ahci_port_t;
 
+int ahci64_read_sectors(ahci_port_t *port, uint64_t lba, uint8_t *buffer, uint32_t count);
+int ahci64_write_sectors(ahci_port_t *port, uint64_t lba, const uint8_t *buffer, uint32_t count);
+
 /* AHCI命令头 */
 typedef struct {
     uint8_t  cfl:5;

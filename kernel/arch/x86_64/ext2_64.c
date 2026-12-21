@@ -8,6 +8,13 @@
 #include "spinlock.h"
 #include <stddef.h>
 #include <string.h>
+#include "blk_cache64.h"
+
+/* 跨事务包装函数在文件后半定义, 前半的测试入口会先调用到它们。 */
+int ext2_64_read_file(const char *path, uint8_t *buffer, uint32_t max_size);
+int ext2_64_read_file_offset(const char *path, uint8_t *buffer, uint32_t max_size, uint32_t offset);
+int ext2_64_write_file(const char *path, const uint8_t *data, uint32_t size);
+int ext2_64_delete_file_inner(const char *path);
 
 /* 共享ext2数据结构（架构无关） */
 #include "../../shared/fs/ext2_shared.h"

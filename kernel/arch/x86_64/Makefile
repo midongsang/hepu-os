@@ -270,6 +270,8 @@ CFLAGS = \
     -ffunction-sections     -fdata-sections \
     -Wall \
     -Wextra \
+    -Werror=implicit-function-declaration \
+    -Werror=override-init \
     -I$(KERNEL_DIR)/include \
     -I$(KERNEL_DIR) \
     -I$(ARCH_DIR) \
@@ -363,10 +365,6 @@ ifneq ($(USER_ISOLATION),0)
 CFLAGS += -DHEPU_USER_ISOLATION=1
 endif
 
-# V0.54.8: kernel_main_64.c 的 implicit declaration 已补全 (tss64_init, ide64_read_sector),
-# 但其他模块 (syscall64_full.c, ext2_64.c, gfx64.c 等) 仍有隐式声明 — CI gcc 14 默认当 error.
-# 先加回 -Wno-implicit-function-declaration, TODO(V0.55) 逐个模块彻底补头文件.
-CFLAGS += -Wno-implicit-function-declaration
 
 ASFLAGS = \
     -m64 \
@@ -433,6 +431,14 @@ $(BUILD_DIR):
 $(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 	@echo "  [CC] $<"
+
+# P2-7: syscall 号清单与真实宏定义同步性检查（编译期唯一性数组之外的第二个闸门）。
+SYSCALL_GUARD_STAMP = $(BUILD_DIR)/syscall_num_check.stamp
+$(SYSCALL_GUARD_STAMP): $(KERNEL_DIR)/include/syscall.h $(ARCH_DIR)/syscall64_full.c $(ARCH_DIR)/syscall_num_check.h $(PROJECT_ROOT)/tools/check_syscall_unique.py | $(BUILD_DIR)
+	python3 $(PROJECT_ROOT)/tools/check_syscall_unique.py
+	@touch $@
+
+$(BUILD_DIR)/syscall64_full.o: $(SYSCALL_GUARD_STAMP)
 
 # 点阵字库是生成头文件；普通规则不跟踪头依赖，改字库后必须重编这个对象，
 # 否则镜像会继续使用旧点阵（候选生僻字仍空白）。

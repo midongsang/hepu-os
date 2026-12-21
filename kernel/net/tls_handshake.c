@@ -8,6 +8,7 @@
 #include "csprng.h"
 #include "hkdf.h"
 #include "sha.h"
+#include "hmac.h"
 #include "vga.h"
 #include "string.h"
 
@@ -383,23 +384,28 @@ int tls_handshake_process(hepu_tls_hs_ctx_t *ctx, const uint8_t *data,
              * 使用恒定时间比较防止时序侧信道 */
             if (ctx->server_finished_len > 0) {
                 uint8_t expected_verify[32];
-                hmac(SHA_ALG_SHA256, ctx->finished_key, 32,
-                     ctx->transcript_hash, ctx->transcript_len,
-                     expected_verify);
-                /* 恒定时间比较 */
-                uint8_t diff = 0;
-                uint32_t verify_len = ctx->server_finished_len;
-                if (verify_len > 32) verify_len = 32;
-                for (uint32_t i = 0; i < verify_len; i++) {
-                    diff |= expected_verify[i] ^ ctx->server_finished_verify[i];
-                }
-                if (diff == 0) {
-                    ctx->finished_verified = 1;
-                    vga_puts("[TLS-HS] Finished verify_data OK\n");
-                } else {
+                uint32_t mac_len = 0;
+                if (hmac_compute(SHA_ALG_SHA256, ctx->finished_key, 32,
+                                 ctx->transcript_hash, ctx->transcript_len,
+                                 expected_verify, &mac_len) != 0 || mac_len != 32) {
                     ctx->finished_verified = 0;
-                    vga_puts("[TLS-HS] WARNING: Finished verify_data mismatch\n");
-                    /* 不失败，继续（模拟环境下可能不匹配） */
+                    vga_puts("[TLS-HS] WARNING: Finished verify_data HMAC failed\n");
+                } else {
+                    /* 恒定时间比较 */
+                    uint8_t diff = 0;
+                    uint32_t verify_len = ctx->server_finished_len;
+                    if (verify_len > 32) verify_len = 32;
+                    for (uint32_t i = 0; i < verify_len; i++) {
+                        diff |= expected_verify[i] ^ ctx->server_finished_verify[i];
+                    }
+                    if (diff == 0 && ctx->server_finished_len == 32) {
+                        ctx->finished_verified = 1;
+                        vga_puts("[TLS-HS] Finished verify_data OK\n");
+                    } else {
+                        ctx->finished_verified = 0;
+                        vga_puts("[TLS-HS] WARNING: Finished verify_data mismatch\n");
+                        /* 不失败，继续（模拟环境下可能不匹配） */
+                    }
                 }
             }
 
