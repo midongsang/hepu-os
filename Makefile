@@ -125,6 +125,10 @@ C_OBJS   = $(patsubst $(KERNEL_DIR)/%.c,$(BUILD_DIR)/%.o,$(C_SRCS))
 OBJS     = $(ASM_OBJS) $(C_OBJS) $(COMPAT_OBJS) $(USER_INIT_OBJ) $(USER_PROCB_OBJ) \
            $(USER_SCHA_OBJ) $(USER_SCHB_OBJ) $(INITRD_OBJ)
 
+# 并行 make -j 时 all: dirs $(KERNEL_BIN) 不能保证 dirs 先完成；
+# 干净工作树（CI）会因 build_v250/arch/x86 等目录不存在而编译失败。
+$(OBJS): | dirs
+
 # 输出
 KERNEL_BIN = $(BUILD_DIR)/hepu-kernel.bin
 # V2.25: FUSE沙箱对 build/hepu-kernel.elf 路径有写白障(Operation not permitted),
