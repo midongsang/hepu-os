@@ -182,6 +182,7 @@ source_of_truth: frontmatter of docs/*
 - [P3-1 状态：可观测噪声清理（2026-12-22）](status/P3_1_NOISE_CLEANUP_2026-12-22.md)
 - [P3-2 状态：渲染路径 A/B（2026-12-22）](status/P3_2_RENDER_AB_2026-12-22.md)
 - [性能基线：Xash3D 帧间隔、Swap 耗时与阶段耗时（2026-12-22，P3-0）](status/PERF_BASELINE_2026-12-22.md)
+- [仓库分支归档与快照标签索引（2026-12-23）](status/REPO_ARCHIVE_SNAPSHOTS_2026-12-23.md)
 - [S1-1 第一阶段：匿名 VMA 表与按需分页（2026-12-21）](status/S1_1_ANON_VMA_LAZY_PAGING_2026-12-21.md)
 - [系统工具台账（CLI）](status/SYSTEM_TOOLS.md)
 - [VERSIONING](status/VERSIONING.md)
