@@ -109,6 +109,7 @@ source_of_truth: frontmatter of docs/*
 - [P3 性能基线与系统小步优化计划（2026-12-22）](planning/P3_PERF_BASELINE_PLAN_2026-12-22.md)
 - [赫普OS 开发路线图（唯一优先级来源）](planning/ROADMAP.md)
 - [RUST](planning/RUST.md)
+- [64 位内核安全实测核验与整改路线（2026-12-22）](planning/SECURITY_HARDENING_ROADMAP_2026-12-22.md)
 - [窗口布局开发路线与优先级（2026-12-03）](planning/WINDOW_LAYOUT_ROADMAP_2026-12-03.md)
 
 **历史 / 参考 / 冻结（29）**
