@@ -63,6 +63,7 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/sec_h0_probe.elf \
            $(BUILD_DIR)/sec_h0_stack.elf \
            $(BUILD_DIR)/sec_h0_data.elf \
+           $(BUILD_DIR)/sec_h3_textwrite.elf \
            $(BUILD_DIR)/fbsyn.elf \
            $(BUILD_DIR)/install64.elf \
            $(BUILD_DIR)/socket_test64.elf \
@@ -472,6 +473,12 @@ $(BUILD_DIR)/sec_h0_stack.elf: $(BUILD_DIR)/sec_h0_stack.o $(LDSCRIPT)
 $(BUILD_DIR)/sec_h0_data.o: $(USER_DIR)apps/sec_h0_probe.c $(USER_DIR)ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -DH0_MODE_DATA -c $< -o $@
 $(BUILD_DIR)/sec_h0_data.elf: $(BUILD_DIR)/sec_h0_data.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+
+$(BUILD_DIR)/sec_h3_textwrite.o: $(USER_DIR)apps/sec_h0_probe.c $(USER_DIR)ulib.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DH0_MODE_TEXTWRITE -c $< -o $@
+$(BUILD_DIR)/sec_h3_textwrite.elf: $(BUILD_DIR)/sec_h3_textwrite.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 

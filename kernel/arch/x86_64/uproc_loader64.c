@@ -153,6 +153,8 @@ int uproc64_load_image(const char *path, int argc, const char *const argv[],
     const char *interp_path = NULL;
     void *interp_loaded = NULL;
     uint64_t interp_load_size = 0, interp_code_vaddr = 0, interp_entry_vaddr = 0;
+    uint64_t interp_origin = 0, interp_page_count = 0;
+    uint8_t *interp_page_prot = NULL;
     if (has_interp) {
         interp_path = elf64_find_interp(elf_buffer, file_size);
         if (!interp_path || interp_path[0] != '/') {
@@ -292,7 +294,39 @@ int uproc64_load_image(const char *path, int argc, const char *const argv[],
             return HEPU_E_LOAD;
         }
         interp_load_size = g_elf_last_load_size;
+        interp_origin = g_elf_last_origin;
         interp_entry_vaddr = g_elf_last_entry;
+        /* H3：在释放原始解释器 ELF 前生成逐页权限位图。 */
+        interp_page_count = (interp_load_size + 4095) / 4096;
+        if (interp_page_count == 0 || interp_page_count > 4096) {
+            vga_puts("[USER64] exec ERROR: bad interpreter image size\n");
+            uproc_va_free_pending(interp_code_vaddr);
+            kfree(interp_loaded);
+            kfree(ibuf);
+            if (map_base) uproc_va_free_pending(map_base);
+            kfree(loaded);
+            kfree(elf_buffer);
+            return HEPU_E_LOAD;
+        }
+        interp_page_prot = (uint8_t *)kmalloc((uint32_t)interp_page_count);
+        if (!interp_page_prot) {
+            vga_puts("[USER64] exec ERROR: OOM interpreter prot map\n");
+            uproc_va_free_pending(interp_code_vaddr);
+            kfree(interp_loaded);
+            kfree(ibuf);
+            if (map_base) uproc_va_free_pending(map_base);
+            kfree(loaded);
+            kfree(elf_buffer);
+            return HEPU_E_NOMEM;
+        }
+        for (uint64_t pg = 0; pg < interp_page_count; pg++) {
+            uint8_t pp = ELF_PROT_READ;
+            if (elf_image_page_prot(ibuf, (uint64_t)got, interp_origin,
+                                    interp_code_vaddr,
+                                    interp_code_vaddr + pg * 4096, &pp) != 1 || !pp)
+                pp = ELF_PROT_READ;
+            interp_page_prot[pg] = pp;
+        }
         kfree(ibuf);
         if (!uproc_exec_log_quiet()) {
             vga_puts("[USER64] interpreter loaded at ");
@@ -321,6 +355,8 @@ int uproc64_load_image(const char *path, int argc, const char *const argv[],
     img->interp_loaded   = interp_loaded;
     img->interp_load_size= interp_load_size;
     img->interp_code_vaddr = interp_code_vaddr;
+    img->interp_page_prot = interp_page_prot;
+    img->interp_page_count = interp_page_count;
     img->map_base        = map_base;
     img->elf_buffer      = elf_buffer;
     img->file_size       = (uint64_t)file_size;

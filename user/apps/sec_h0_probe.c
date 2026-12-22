@@ -64,6 +64,24 @@ int main(void)
            r, r == 42 ? "VULN" : "UNEXPECTED");
     return r == 42 ? 0 : 1;
 }
+#elif defined(H0_MODE_TEXTWRITE)
+/* H3 W^X 另一半：.text 应为 RX（可执行、不可写）。
+ * 这里对自身函数首字节做一次“读回再写回”的 volatile 写；若页仍可写，
+ * 写成功并打印 VULN；若正确映射为只读可执行，触发写保护 #PF(error=0x7)。 */
+static int __attribute__((noinline, used)) h0_text_target(void)
+{
+    return 7;
+}
+int main(void)
+{
+    printf("[H0] probe=runner mode=textwrite uid=%d\n", (int)syscall0(SYS_GETUID));
+    volatile unsigned char *p =
+        (volatile unsigned char *)(uintptr_t)h0_text_target;
+    unsigned char old = *p;
+    *p = (unsigned char)(old ^ 0x00);
+    printf("[H0] probe=write_text rc=0 verdict=%s\n", "VULN");
+    return 0;
+}
 #else
 
 static int g_vuln;

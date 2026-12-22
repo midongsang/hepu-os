@@ -115,6 +115,8 @@ int uproc64_load_image32(const char *path, uproc_image_t *img)
     int has_interp = elf32_has_interp(buf, (uint64_t)got);
     void *interp_loaded = NULL;
     uint64_t interp_size = 0, interp_base = 0, interp_entry = 0;
+    uint64_t interp_page_count = 0;
+    uint8_t *interp_page_prot = NULL;
     const char *ipath = NULL;
     if (has_interp) {
         ipath = elf32_find_interp(buf, (uint64_t)got);
@@ -177,6 +179,35 @@ int uproc64_load_image32(const char *path, uproc_image_t *img)
         }
         interp_size = g_elf_last_load_size;
         interp_entry = g_elf_last_entry;
+        /* H3：32 位解释器同样按 PT_LOAD p_flags 生成逐页权限位图。 */
+        interp_page_count = (interp_size + 4095) / 4096;
+        if (interp_page_count == 0 || interp_page_count > 4096) {
+            puts32("[ELF32] ERROR: bad interpreter image size\n");
+            uproc_va_free_pending(interp_base);
+            kfree(interp_loaded);
+            kfree(ibuf);
+            if (map_base) uproc_va_free_pending(map_base);
+            kfree(loaded); kfree(buf);
+            return HEPU_E_LOAD;
+        }
+        interp_page_prot = (uint8_t *)kmalloc((uint32_t)interp_page_count);
+        if (!interp_page_prot) {
+            puts32("[ELF32] ERROR: OOM interpreter prot map\n");
+            uproc_va_free_pending(interp_base);
+            kfree(interp_loaded);
+            kfree(ibuf);
+            if (map_base) uproc_va_free_pending(map_base);
+            kfree(loaded); kfree(buf);
+            return HEPU_E_NOMEM;
+        }
+        uint64_t iorigin = elf32_link_base(ibuf, (uint64_t)igot);
+        for (uint64_t pg = 0; pg < interp_page_count; pg++) {
+            uint8_t pp = ELF_PROT_READ;
+            if (elf_image_page_prot(ibuf, (uint64_t)igot, iorigin, interp_base,
+                                    interp_base + pg * 4096, &pp) != 1 || !pp)
+                pp = ELF_PROT_READ;
+            interp_page_prot[pg] = pp;
+        }
         kfree(ibuf);
     }
 
@@ -191,6 +222,8 @@ int uproc64_load_image32(const char *path, uproc_image_t *img)
     img->interp_loaded = interp_loaded;
     img->interp_load_size = interp_size;
     img->interp_code_vaddr = interp_base;
+    img->interp_page_prot = interp_page_prot;
+    img->interp_page_count = interp_page_count;
     img->map_base = map_base;
     img->elf_buffer = buf;
     img->file_size = (uint64_t)got;

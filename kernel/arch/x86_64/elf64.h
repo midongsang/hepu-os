@@ -227,6 +227,17 @@ int elf64_is_linux_abi(void *elf_data, uint64_t size);
 uint16_t elf64_get_type(void *elf_data);
 /* 取链接基址（最小 PT_LOAD 的 p_vaddr），失败返回 0 */
 uint64_t elf64_link_base(void *elf_data, uint64_t size);
+
+/* H3 W^X：计算 ELF 映像某一页的权限（与 mmap PROT_* 同编码：
+ * bit0=R, bit1=W, bit2=X）。image_origin 是镜像原点（code_start，页对齐），
+ * map_base 是原点对应的用户 VA；支持 ELF64 与 ELF32。
+ * 返回 1=该页有 PT_LOAD 覆盖（*prot_out 为按 p_flags 合并后的权限）；0=无覆盖；
+ * -1=ELF 头/程序头表非法。 */
+#define ELF_PROT_READ  1u
+#define ELF_PROT_WRITE 2u
+#define ELF_PROT_EXEC  4u
+int elf_image_page_prot(const void *elf, uint64_t size, uint64_t image_origin,
+                        uint64_t map_base, uint64_t va, uint8_t *prot_out);
 /* V0.33 SEC-15: 是否带 PT_INTERP（动态链接器）。
  * HepuOS 不实现动态链接器加载 ⇒ 带 PT_INTERP 的程序应在 exec 阶段被明确拒绝。
  * 判据必须来自 ELF 本身，**不能**用「文件名含 dyn」之类的启发式。 */

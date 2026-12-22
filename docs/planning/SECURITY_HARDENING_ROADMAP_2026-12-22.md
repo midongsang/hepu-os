@@ -1,7 +1,7 @@
 ---
 title: "64 位内核安全实测核验与整改路线（2026-12-22）"
 status: active
-updated: 2026-12-22
+updated: 2026-12-23
 owner: planning
 ---
 
@@ -33,14 +33,14 @@ owner: planning
 
 ## 2. 整改路线与优先级
 
-安全整改作为独立 `H` 轨道插入当前主线：**H0–H3 排在 C1（64 位 futex）和 C2（多核）之前**，因为都是确定性的权限/隔离缺口、改动集中在少数入口、失败可回退；H2b（32 位遗留 `MAP_PHYS`，P1）与 H4/H5 在 H3 后接续，再回到 C1→C2→C3→C4。P3-2 只保留已跑出的 LP 线程 A/B 数据，`ShadowFB=false` 与 `640×480` 两项降为 P2 可选，不阻挡安全整改。
+安全整改作为独立 `H` 轨道插入当前主线：**H0–H3 已完成并排在 C1（64 位 futex）和 C2（多核）之前**，因为都是确定性的权限/隔离缺口、改动集中在少数入口、失败可回退；H2b（32 位遗留 `MAP_PHYS`，P1）与 H4/H5 在 H3 后接续，再回到 C1→C2→C3→C4。P3-2 只保留已跑出的 LP 线程 A/B 数据，`ShadowFB=false` 与 `640×480` 两项降为 P2 可选，不阻挡安全整改。
 
 | 顺序 | 编号 | 优先级 | 任务 | 做法与范围 | 验收（DoD） | 粗估 |
 |---|---|---|---|---|---|---|
 | 0 | **H0** | **P0 前置** | 安全负向探针与门禁基线 ✅ **已完成（2026-12-22）** | 新增 ring3 探针：① 尝试执行栈/堆地址；② 以 uid=1000 对 root 属主文件执行 `open(O_WRONLY\|O_TRUNC)` / `unlink` / `mkdir` / `rename` / `access(W_OK)`；③ 用户态传自定义 `MAP_PHYS`；④ 畸形 RSA 签名（尾部多余字节/短 FF 填充）。先在当前 HEAD 跑出“按预期失败”的基线并归档串口/摘要，再修代码把同一探针翻绿 | 四个探针在未修基线可复现问题；接入 64 位门禁脚本（可独立跑，不阻塞现有 G3 默认流程）；证据保留。落地见 [H0 状态](../status/H0_SECURITY_BASELINE_2026-12-22.md) | 0.5 天 |
 | 1 | **H1** | **P0** | 64 位文件权限统一闸门 ✅ **已完成（2026-12-23）** | 在 VFS/ext2 上收口一个中央 `fs_permission_check(path, need)`（按 euid/egid、属主/组、st_mode、目录搜索/写位，root 与既有 capability 可越权；粘滞位用于 unlink/rename）；接入 `fs_do_open_kernel`（含 `O_TRUNC` 先检查写权限再删除）、`fs_rw_sys` 的访问模式、`fs_dir_sys` 的 unlink/mkdir/rmdir、`sys_rename`、`sys_access`（按 mode 返回）、`fs_stat_sys` 填充 `st_uid/st_gid`；创建文件/目录时写入调用者 euid/egid 与 mode；保留现有 `chmod/chown` 属主/root 语义。避免把权限判断散落各模块 | uid=1000 对 root 属主 0644/0755 文件的写、截断、删除、建目录、重命名全部被拒；`O_TRUNC` 返回 `EACCES` 且原文件仍在；自己的可写目录可正常读写；root 与既有安装器/系统服务不回归；G3/Xash 门禁 PASS。落地见 [H1 状态](../status/H1_FILE_PERMISSIONS_2026-12-23.md) | 1–2 天 |
 | 2 | **H2** | **P0** | `MAP_PHYS` 用户闸门 ✅ **已完成（2026-12-23）** | 用户态 `SYS_MMAP` 传自定义 `MAP_PHYS` 一律返回 `HEPU_EPERM(-7)` 并记录能力审计 `CAP_DENY_RAW_MEM=5`；把 `/dev/fb0` mmap 与 `SYS_FB_ACQUIRE` 改为显式内部 helper `mm64_map_phys_internal`（保留 NX/借用页/VA 范围/配额语义并收紧 fb0 页对齐与 `off+length` 范围）；不新增用户可用 RAW_MEM capability，保留 raw disk/mkfs/reboot 原闸门。落地见 [H2 状态](../status/H2_MAP_PHYS_GATE_2026-12-23.md) | 普通用户传自定义 `MAP_PHYS` 返回 `EPERM`；Xorg/`/dev/fb0` 映射、CS 桌面启动与退出 G3 PASS；能力审计环记录拒绝事件。已达成 `H0-GATE: PASS (h2)`、`GATE64: PASS`、`GATE_XASH: PASS`（13/13） | 0.5 天 |
-| 3 | **H3** | **P0** | 用户态 NX/W^X | 先给 `upc_map_page_*` 增加显式 `prot`/NX 版本：栈页立即可 NX，模块页按 RX/RW 映射；再让 `elf64_scan_segments` 输出每段 `p_flags`，ELF 加载按 `PF_R/PF_W/PF_X` 映射（代码 RX、只读数据 R、数据 RW NX）；处理 `hepu_user_write_ptr` 与 IRELATIVE/GOT 重定位的“先可写后封权”顺序，避免加载器回归；保留 `mmap`/`mprotect` 既有 NX 实现 | 执行栈/堆触发用户态 `#PF` 且只终止该进程；ELF `.text` 为 RX、`.data` 为 RW NX；Xorg/llvmpipe（JIT 走 `mmap PROT_EXEC`）、Xash、G3 门禁 PASS；IRELATIVE 重定位测试不回退 | 1–2 天 |
+| 3 | **H3** | **P0** | 用户态 NX/W^X ✅ **已完成（2026-12-23）** | 先给 `upc_map_page_*` 增加显式 `prot`/NX 版本：栈页立即可 NX，模块页按 RX/RW 映射；再让 `elf64_scan_segments` 输出每段 `p_flags`，ELF 加载按 `PF_R/PF_W/PF_X` 映射（代码 RX、只读数据 R、数据 RW NX）；处理 `hepu_user_write_ptr` 与 IRELATIVE/GOT 重定位的“先可写后封权”顺序，避免加载器回归；保留 `mmap`/`mprotect` 既有 NX 实现。落地见 [H3 状态](../status/H3_NX_WX_GATE_2026-12-23.md) | 执行栈/堆触发用户态 `#PF` 且只终止该进程；ELF `.text` 为 RX、`.data` 为 RW NX；Xorg/llvmpipe（JIT 走 `mmap PROT_EXEC`）、Xash、G3 门禁 PASS；IRELATIVE 重定位测试不回退。已达成 `H0-GATE: PASS (h3)`（栈/数据 `#PF error=0x15`、`.text` 写 `#PF error=0x7`、六项 SECURE）、`GATE64: PASS`、`GATE_XASH: PASS`（12/12，476.9s）；期间发现并修复 `OPEN-WX-COW-01`（#PF 无条件 COW 绕过 W^X） | 1–2 天 |
 | 3b | **H2b** | **P1** | 32 位遗留内核 `MAP_PHYS` 闸门（`OPEN-32-MAPPHYS-01`） | 与 H2 同口径收口 `kernel/arch/x86/sys_mem.c` 的用户 `MAP_PHYS` 分支（拒绝并返回 `EPERM`）；把 `kernel/arch/x86/sys_fb.c` 的 `sys_fb_acquire` 与 `kernel/arch/x86/sys_mem.c` 的 `sys_mmap_selftest` 改为内部映射 helper，不再复用用户可见 `0x1000` flag；补 32 位负向探针或可复现验证路径 | 用户态传 `MAP_PHYS` 被拒且不建 PTE；帧缓冲获取/自测与既有 32 位构建、启动回归通过；证据归档。已登记 [OPEN_BUGS](../status/OPEN_BUGS.md) `OPEN-32-MAPPHYS-01` | 0.5 天 |
 | 4 | **H4** | **P1** | RSA/TLS 严格化 | `rsa_verify_signature` 增加 `idx + digest_len != key_bytes` 拒绝，并校验 PKCS#1 v1.5 `0xFF` 填充长度不少于 8；`rsa_encrypt` 用内核 CSPRNG 生成非零随机填充；补畸形签名与 TLS 1.2 RSA 握手回归 | 尾部多余字节、短填充签名被拒；正常 X509/模块验签通过；TLS 1.2 RSA-GCM 握手和 HTTPS 天气/测试服务仍通过 | 0.5 天 |
 | 5 | **H5** | **P1/P2** | SysV SHM/SEM 属主与权限 | 给 `sysv_shm_seg_t`/`sysv_sem_set_t` 增加 uid/gid/mode；实现 `IPC_CREAT/IPC_EXCL` 语义、读/写/控制权限校验、只允许属主/root 做 `IPC_RMID`/改权限；`shmat/semop` 校验凭据；与 X11 MIT-SHM 同用户路径对齐 | uid=1000 不能读写或销毁另一 uid 的 shm/sem；同用户 X11 MIT-SHM 与 G3 门禁 PASS | 1 天 |
@@ -48,9 +48,9 @@ owner: planning
 
 ### 2.1 为什么这样排
 
-1. **H1/H2 已收口，H3 接续最高**：H1 已用统一入口闸门堵住 uid=1000 通过 `open(O_TRUNC)`/`unlink`/`mkdir`/`rename` 越权改 root 文件；H2 已封死 64 位用户态 `MAP_PHYS` 任意物理映射并保住 `/dev/fb0` 内部显示路径。下一个 P0 是 H3 纵深防御（NX/W^X）。
+1. **H1/H2/H3 已收口，H4 接续最高**：H1 已用统一入口闸门堵住 uid=1000 通过 `open(O_TRUNC)`/`unlink`/`mkdir`/`rename` 越权改 root 文件；H2 已封死 64 位用户态 `MAP_PHYS` 任意物理映射并保住 `/dev/fb0` 内部显示路径；H3 已让 64 位栈/ELF 段/模块/解释器按 NX/W^X 映射并修复 `#PF` 无条件 COW 绕过。下一个 P1 是 H4 RSA/TLS 严格化（同时保留 H2b 32 位遗留闸门排期）。
 2. **H2b 只针对 32 位遗留内核**：`OPEN-32-MAPPHYS-01` 与 64 位 H2 是同一根因，但不在默认 64 位主线；作为 P1 按同口径收口并补 32 位验证，不把 64 位 H2 PASS 写成 32 位也已修复。
-3. **H3 是纵深防御主项**：ELF/栈/模块全部可执行会让 ROP/栈溢出利用难度大幅降低；先做栈与模块 NX 的最小版本，再按 `p_flags` 完整映射，避免一次改动扯动加载器重定位。
+3. **H3 是纵深防御主项（已完成）**：ELF/栈/模块全部可执行会让 ROP/栈溢出利用难度大幅降低；本轮已按完整页权限落地并通过独立门禁、Gate64 与 G3，后续修改不得回退到 RWX 或把只读页交给无条件 COW。
 4. **H4 小而立即可验**：验签定长断言和随机填充改动局部，且有 TLS/X509/kmod 现成回归路径；不修会让签名消息可延展、TLS RSA 填充不合规范。
 5. **H5 依赖多用户边界成熟度**：当前桌面多为同一会话，SysV IPC 权限的现实影响低于前四项，但在多用户/浏览器/外部应用接入前必须补；放在主功能线后面不阻塞。
 6. **不先做 H6 大扫除**：未覆盖模块体积大，先把已知 P0 修掉并建立探针，再按证据排下一批，避免把审计范围变成拖延交付的理由。
@@ -59,7 +59,7 @@ owner: planning
 
 - 不把本报告当作“全内核已审计”：仅 44/192 文件、23% 覆盖，未测模块继续按未测处理。
 - 不把 `copy_from_user` 0 命中直接写成“运行时不存在用户指针问题”；需静态分析或负向探针补证。
-- 不在 H3 前把 NX 简化成“给所有 `PAGE_USER` 位或 `1ULL << 63`”了事：必须先核对 ELF 段权限、栈、模块、mmap/mprotect、COW/fork 和 `hepu_user_write_ptr` 的写入时序，否则会把加载器/IRELATIVE 或 Xorg JIT 打坏。
+- 不在 H3 中把 NX 简化成“给所有 `PAGE_USER` 位或 `1ULL << 63`”了事：H3 已核对并落地 ELF 段权限、栈、模块、mmap/mprotect、COW/fork 和 `hepu_user_write_ptr` 的写入时序；后续改动不得回退到 RWX 或让无条件 COW 覆盖只读页。
 - 不加“看起来很安全”但无调用的权限钩子；H1/H2/H5 都必须有 ring3 负向探针和 G3/Gate64 回归双重验证。
 - 不因安全整改中断已完成的 P3-1 证据与 P3-2 已采数据；P3-2 的 `ShadowFB` / `640×480` 未跑项不写成已完成，也不阻塞 H0–H3。
 
@@ -76,3 +76,4 @@ owner: planning
 - **2026-12-22：H0 ✅ 完成**。`bash tools/h0_security_gate.sh` 与 `HEPU_GATE_H0=1 bash tools/gate64.sh` 在当前 `HEAD` `9ecc186` 上均得到按预期失败的基线：ring3 文件权限 5 项 + `MAP_PHYS` 全 `VULN`，栈/`.data` 执行 `rc=42 verdict=VULN`，RSA 畸形签名 `VULN count=2`；G3 三段门禁仍全 PASS。证据与边界见 [H0 状态](../status/H0_SECURITY_BASELINE_2026-12-22.md)。下一步按本表进入 **H1 64 位文件权限统一闸门**；H0 期间观察到的同 boot 连续 `exec` 复位（`OPEN-EXEC-01`）已定位为 `MAP_PHYS` 借用页被误归还 PMM，并以 `PAGE_BORROWED/UA_BORROWED` 修复，门禁改为同 boot 顺序执行并加入 `seq_exec_no_reset` 回归（证据 `docs/status/evidence-h0-2026-12-22/fix-exec01/`）。
 - **2026-12-23：H1 ✅ 完成**。新增 `fs_perm64` 统一闸门并接入 open/creat、unlink/rmdir/mkdir、rename/link、access、chdir、execve、stat 属主/模式读取及创建路径属主写入；独立 H1 门禁 `H0-GATE: PASS (h1)`（H0 五项文件越权全部翻 `SECURE`，H1 五项正向/属性全 PASS，MAP_PHYS/NX/RSA 按路线仍为待修项）。`gate64.sh` + H1 钩子 `GATE64: PASS`，G3 桌面/Xash 回归 PASS。期间定位并修复 64 位启动隐患 `OPEN-BOOT-PT-01`（PMM 未保留 Stage2 真实页表 `0x2E00000..0x2E07FFF`）与 VFS 伪设备无 `stat` 导致 `/dev/vfsdemo` 被 H1 闸门误拒；元数据父目录 X 检查低危缺口 `OPEN-FS-STAT-TRAVERSE` 已登记，归 H6。证据与边界见 [H1 状态](../status/H1_FILE_PERMISSIONS_2026-12-23.md)。下一步进入 **H2 `MAP_PHYS` 用户闸门**。
 - **2026-12-23：H2 ✅ 完成**。用户态 `SYS_MMAP` 传自定义 `MAP_PHYS` 一律返回 `HEPU_EPERM(-7)` 并写入能力审计环 `CAP_DENY_RAW_MEM=5`；`/dev/fb0` mmap 与 `SYS_FB_ACQUIRE` 改走内核内部 helper `mm64_map_phys_internal`（保留 NX、`PTE_BORROWED`、VA 范围/配额语义），并额外收紧 `/dev/fb0` offset 页对齐与 `[off, off+length)` 区间校验。独立门禁 `H0-GATE: PASS (h2)`（六项全 `SECURE`，`map_phys child_rc=-7`，审计 `records=1 hits=1`），`gate64.sh` + H2 钩子 `GATE64: PASS`，G3 `GATE_XASH: PASS`（13/13，412.4s）。发现 32 位遗留内核同类缺口并登记 `OPEN-32-MAPPHYS-01`，排入 **H2b（P1）**；未修改 32 位代码。证据与边界见 [H2 状态](../status/H2_MAP_PHYS_GATE_2026-12-23.md)。下一步进入 **H3 用户态 NX/W^X**（H2b 并行排期）。
+- **2026-12-23：H3 ✅ 完成**。新增 `elf_image_page_prot()` 按 ELF64/ELF32 `PT_LOAD` 的 `p_flags` 合并逐页权限；`user_process.c` 以 `PAGE_NX`/`prot_to_pte_flags()` 将栈立即可 NX、主镜像/低段/PIE、解释器、模块与扩展映射按 RX/R/NX 映射；`uproc_loader64/32.c` 为解释器生成逐页权限位图并在失败路径清理；`user.ld` 段间页对齐使全部 50 个用户 ELF 无 RWX LOAD。新增 `.text` 写探针 `sec_h3_textwrite.elf` 时暴露并修复 `OPEN-WX-COW-01`：`lib64.c` 用户写只读页不再无条件走 `cow_handle_fault()`，改调只处理 `PAGE_COW` 的 `vmm64_cow_break()` 并保留 NX，`pmm64.c` 增加 bit9 防护。独立门禁 `H0-GATE: PASS (h3)`（六项 SECURE，栈/数据 `#PF error=0x15`，`.text` 写 `#PF error=0x7`，`VULN count=0 errors=0 total=6`，`seq_exec=True`），`gate64.sh` + H3 钩子 `GATE64: PASS`，最终内核 G3 `GATE_XASH: PASS`（12/12，476.9s，`xash/session rc=0`，串口禁词 0）。内核 `1,388,032 B`、sha256 `526a9cdc45ec4e9d6c5d4563b60719e013b49d31a459eadfb0325468fac91552`，boot-layout 余量 53,760 B；G3 测试镜像内核切片哈希一致。边界：仅 64 位主线；`hepu_module_load` 段权限路径已编译审查但本轮未单列模块专项探针；32 位 `OPEN-32-MAPPHYS-01` 仍留 H2b（P1）。证据与边界见 [H3 状态](../status/H3_NX_WX_GATE_2026-12-23.md)。下一步进入 **H4 RSA/TLS 严格化**。

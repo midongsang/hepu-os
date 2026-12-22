@@ -860,12 +860,16 @@ static void irq_handler_64_body(uint64_t *stack_frame)
                 extern void int80_dump_ring(void);
                 int80_dump_ring();
             }
-            /* COW: 写错误码(bit1=write) + 页存在(bit0=present) → 写时复制 */
+            /* COW: 写错误码(bit1=write) + 页存在(bit0=present) → 写时复制。
+             * H3 修复：旧代码调用 cow_handle_fault() 无差别复制“任何 present
+             * 只读页”，导致 ELF .text / 只读数据页的写保护 #PF 被当成 COW
+             * 悄悄改成可写页（W^X 绕过）。必须只处理带 PAGE_COW 标记的共享页；
+             * 普通只读代码页由 vmm64_cow_break() 返回 -1，落入下面的异常终止。 */
             if (vector == 14 && (stack_frame[18] & 2) && (stack_frame[18] & 1)) {
                 uint64_t cr2;
                 __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
-                extern int cow_handle_fault(uint64_t cr2);
-                if (cow_handle_fault(cr2) == 0) {
+                extern int vmm64_cow_break(uint64_t addr);
+                if (vmm64_cow_break(cr2) == 0) {
                     g_perf_cow_pf++;
                     vga_puts("[COW] page copied, resuming\n");
                     return;  /* 成功，恢复执行 */
