@@ -1,0 +1,26 @@
+P3-1 两轮运行后校验（2026-12-22）
+
+1) 注入文件（从 run1.img / run2.img 根分区 slice 用 debugfs dump 复核）
+   /bin/resident.elf         sha256 93d64f4d...f923cde  两轮均与仓库/fresh 构建一致
+   /bin/logd.elf             sha256 4bd6c9cd...64e7558  两轮均一致（本轮未改 logd.c）
+   /usr/bin/xash-session.sh  sha256 dfff9fba...e35f072  两轮均一致
+   /usr/lib/xash-frame-probe.so sha256 c43cb272...e2538007 两轮均一致（F0 探针未被覆盖）
+
+2) 两轮 rootfs e2fsck -fn（提取根分区 slice 只读检查）
+   run1 rc=4：仅 Entry 'xorg.log' in /tmp (1325) has deleted/unused inode 8354 + incorrect filetype (was 1, should be 0)。
+   run2 rc=4：同样仅 /tmp/xorg.log 失效目录项（8354）。
+   说明：这是 guest 侧新建/关闭日志文件后残留的失效目录项边界（与 F0 的 /root/hlds2/engine.log 同类）；注入文件 inode/内容未被覆盖，门禁两轮均 PASS。
+
+3) 串口/门禁检查
+   run1: result=PASS duration=600.7s checks_pass=True forbidden={'PANIC': 0, '#PF': 0, '#GP': 0, 'Host_Error': 0, 'Server was killed': 0, 'Could not load model': 0, 'LLVM ERROR': 0}
+      frame_probe_loaded=True invalid_elf=False
+      ticks=21 dbus=0 logd_consumed=2 framestat=29 xash_session=9
+   run2: result=PASS duration=582.0s checks_pass=True forbidden={'PANIC': 0, '#PF': 0, '#GP': 0, 'Host_Error': 0, 'Server was killed': 0, 'Could not load model': 0, 'LLVM ERROR': 0}
+      frame_probe_loaded=True invalid_elf=False
+      ticks=20 dbus=0 logd_consumed=2 framestat=29 xash_session=9
+   注：gate report notes 中“restore 后未见 logd rc=101（可能延迟）”为非阻断提示：周期 logd 已走 quiet exec，不再打印逐行 [USER64]/[UPROC] exec 行；logd 自身 [LOGD] consumed= 两轮各 2 条保留。
+
+4) 旧 resident Sched 探针基线对照（非 P3-1 引入）
+   F0 干净基线镜像运行 tools/regress/resident_sched_probe.py（legacy gate64.mem=1024）：resident 启动打印 [RESIDENT] start 后 #GP(0xD) rip=0xA / PANIC-0D，探针报 resident ticks < 2。
+   P3-1 镜像在同一探针同一位置出现完全相同的 #GP；说明该 legacy 1GB 手工启动路径问题是基线既有边界，不是本轮噪声清理回归。
+   本轮仍同步更新了该探针及 resident_service_probe.py 对 30s 低频心跳 / quiet logd 的等待口径（脚本语法检查通过）。

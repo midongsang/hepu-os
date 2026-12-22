@@ -1,0 +1,21 @@
+P3-1 可观测噪声清理构建与注入记录（2026-12-22）
+
+构建命令：
+  make -C kernel/arch/x86_64 -j$(nproc)
+  make -C user -j$(nproc) $PWD/user/build/resident.elf $PWD/user/build/logd.elf
+  make -j$(nproc)   # 32 位内核兼容构建通过
+  dash -n rootfs/usr/bin/xash-session.sh
+  python3 -m py_compile tools/regress/resident_sched_probe.py tools/regress/resident_service_probe.py
+
+基线镜像：.m5work/f0/hepu-g2-clean.img（sha256 4dc973ce…，未改写）
+P3-1 注入方式：复制 F0 rootfs-final.ext2 → debugfs 替换 /usr/bin/xash-session.sh、/bin/resident.elf、/bin/logd.elf → 覆盖到 F0 干净镜像根分区 + LBA1800 内核区
+根分区偏移：6656000 B；内核偏移：921600 B (LBA 1800)；根分区大小：3221225472 B
+内核布局检查：BOOT-LAYOUT OK kernel=1383232/1441792 bytes (95.94%), margin=58560
+
+hepu-p31.img (pristine): size=3227881472 sha256=a92e3c3551626885fd1c8bca09d83838d61021d155840ca3042f3ba4ad2b6887
+rootfs-p31.ext2: size=3221225472 sha256=d0603dd0ba6065ae1d257fc0caa9de6bcfac85a28b5d42dc4fd221ae3b48ee5e
+hepu-kernel64.bin: size=1383232 sha256=dc0a5288a906ae3d391e8b5153d37b3fcbdab749b3febac25a4bb06a03cc9cfb
+resident.elf: size=11416 sha256=93d64f4db598e93546d675c04a13de49ea4da4743765e0dbc81b11685f923cde
+logd.elf: size=16976 sha256=4bd6c9cd48efcbf124122ba1f1cce094763c0a9aa933851347fc5989964e7558
+xash-session.sh: size=6839 sha256=dfff9fba20d6d17ff17ec05bb4f855c2e42c2f4445ea331d88efb4378e35f072
+xash-frame-probe.so (F0 沿用): size=13744 sha256=c43cb272b67e3073f8474cd91dedb85f9a2501709cf8720413f837f9e2538007

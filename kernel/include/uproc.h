@@ -53,6 +53,12 @@
  */
 int hepu_exec(const char *path, int argc, const char *const argv[]);
 
+/* P3-1 可观测噪声：周期短命 worker（如 logd）使用安静 exec。
+ * 成功路径不打印 [USER64]/[ELF64]/[UPROC] 逐行加载/退出日志；加载错误、
+ * 非零退出码和用户程序自身 stdout（如 [LOGD] consumed=...）仍照常输出。 */
+int hepu_exec_quiet(const char *path, int argc, const char *const argv[]);
+int uproc_exec_log_quiet(void);
+
 /* 旁路：加载无 ELF 文件的内置静态程序（入口是内核镜像内的函数地址）。
  * 不塞进 hepu_exec 做路径特殊判断。返回口径同上。
  * name  : 进程名（用于进程表记录）；entry : 用户态入口函数。

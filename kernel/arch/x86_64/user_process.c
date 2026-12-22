@@ -20,6 +20,14 @@
 extern void vga_putchar(char c);
 int user_process_current_slot(void);
 
+/* P3-1：周期短命 worker（logd）的安静 exec 计数；>0 时只抑制成功路径的
+ * 逐行加载/退出诊断，不抑制错误与用户 stdout。 */
+static int g_uproc_exec_log_quiet = 0;
+int uproc_exec_log_quiet(void)
+{
+    return g_uproc_exec_log_quiet > 0;
+}
+
 /* V0.13.43: 与 GDT Linux 标准布局一致 (0x18=用户数据, 0x20=用户代码) */
 #define USER_CS 0x20  /* 用户代码段选择子 */
 #define USER_DS 0x18  /* 用户数据段选择子 */
@@ -1008,24 +1016,26 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
             upc_map_page_new_aspace(user_pml4_phys, virt, phys,
                            PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER);
         }
-        vga_puts("[USER64] Mapped code: ");
-        char buf[16];
-        int n = code_pages, i = 0;
-        char tmp[16];
-        do { tmp[i++] = n % 10 + '0'; } while ((n /= 10) > 0);
-        int j = 0;
-        while (i > 0) buf[j++] = tmp[--i];
-        buf[j] = 0;
-        vga_puts(buf);
-        vga_puts(" pages @ ");
-        char hex[] = "0123456789ABCDEF";
-        char hbuf[19];
-        uint64_t addr = code_vaddr;
-        hbuf[0]='0'; hbuf[1]='x';
-        for (int i = 0; i < 16; i++) { hbuf[17-i] = hex[addr & 0xF]; addr >>= 4; }
-        hbuf[18] = 0;
-        vga_puts(hbuf);
-        vga_puts("\n");
+        if (!uproc_exec_log_quiet()) {
+            vga_puts("[USER64] Mapped code: ");
+            char buf[16];
+            int n = code_pages, i = 0;
+            char tmp[16];
+            do { tmp[i++] = n % 10 + '0'; } while ((n /= 10) > 0);
+            int j = 0;
+            while (i > 0) buf[j++] = tmp[--i];
+            buf[j] = 0;
+            vga_puts(buf);
+            vga_puts(" pages @ ");
+            char hex[] = "0123456789ABCDEF";
+            char hbuf[19];
+            uint64_t addr = code_vaddr;
+            hbuf[0]='0'; hbuf[1]='x';
+            for (int i = 0; i < 16; i++) { hbuf[17-i] = hex[addr & 0xF]; addr >>= 4; }
+            hbuf[18] = 0;
+            vga_puts(hbuf);
+            vga_puts("\n");
+        }
     }
 
     /* V0.20.58: vDSO 页 - 映射到用户空间固定地址 0x7FFF0000 */
@@ -2093,26 +2103,28 @@ extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const cha
     proc->nofile_max = 2048;
     proc->nofile_set = 1;
 
-    vga_puts("[USER64] Created ELF user process ");
-    vga_puts(proc->name);
-    vga_puts(" (PID=");
-    char pidstr[8];
-    int n = proc->pid, i = 0;
-    char tmp[8];
-    do { tmp[i++] = n % 10 + '0'; } while ((n /= 10) > 0);
-    int j = 0;
-    while (i > 0) pidstr[j++] = tmp[--i];
-    pidstr[j] = 0;
-    vga_puts(pidstr);
-    vga_puts(", entry=");
-    char hex[] = "0123456789ABCDEF";
-    char hbuf[19];
-    uint64_t addr = entry_vaddr;
-    hbuf[0]='0'; hbuf[1]='x';
-    for (int i = 0; i < 16; i++) { hbuf[17-i] = hex[addr & 0xF]; addr >>= 4; }
-    hbuf[18] = 0;
-    vga_puts(hbuf);
-    vga_puts(")\n");
+    if (!uproc_exec_log_quiet()) {
+        vga_puts("[USER64] Created ELF user process ");
+        vga_puts(proc->name);
+        vga_puts(" (PID=");
+        char pidstr[8];
+        int n = proc->pid, i = 0;
+        char tmp[8];
+        do { tmp[i++] = n % 10 + '0'; } while ((n /= 10) > 0);
+        int j = 0;
+        while (i > 0) pidstr[j++] = tmp[--i];
+        pidstr[j] = 0;
+        vga_puts(pidstr);
+        vga_puts(", entry=");
+        char hex[] = "0123456789ABCDEF";
+        char hbuf[19];
+        uint64_t addr = entry_vaddr;
+        hbuf[0]='0'; hbuf[1]='x';
+        for (int i = 0; i < 16; i++) { hbuf[17-i] = hex[addr & 0xF]; addr >>= 4; }
+        hbuf[18] = 0;
+        vga_puts(hbuf);
+        vga_puts(")\n");
+    }
 
     /* V0.33: 旧的「按文件名含 gli 就走专用 auxv/IRELATIVE 路径」已删除。
      *
@@ -3131,17 +3143,19 @@ int user_process_switch_impl(int pid, uint64_t saved_rsp)
     extern uint64_t g_kernel_tick64;
     proc->start_tick = g_kernel_tick64;
 
-    vga_puts("[USER64] Switching to user process ");
-    vga_puts(proc->name);
-    vga_puts(" (CR3=");
-    char hex[] = "0123456789ABCDEF";
-    char buf[19];
-    uint64_t addr = proc->page_table;
-    buf[0]='0'; buf[1]='x';
-    for (int i = 0; i < 16; i++) { buf[17-i] = hex[addr & 0xF]; addr >>= 4; }
-    buf[18] = 0;
-    vga_puts(buf);
-    vga_puts(")\n");
+    if (!uproc_exec_log_quiet()) {
+        vga_puts("[USER64] Switching to user process ");
+        vga_puts(proc->name);
+        vga_puts(" (CR3=");
+        char hex[] = "0123456789ABCDEF";
+        char buf[19];
+        uint64_t addr = proc->page_table;
+        buf[0]='0'; buf[1]='x';
+        for (int i = 0; i < 16; i++) { buf[17-i] = hex[addr & 0xF]; addr >>= 4; }
+        buf[18] = 0;
+        vga_puts(buf);
+        vga_puts(")\n");
+    }
 
     /* 保存返回上下文：用户态退出后，由全局汇编 user_return_trampoline 恢复栈并
      * 调用 user_return_cleanup，再返回本函数的调用者。
@@ -3280,7 +3294,8 @@ int user_return_cleanup(void)
      * 修复 SEC-09：此前只回收地址空间却保留 active=1，连续跑满 MAX_USER_PROCS(8) 个程序后
      * 无空闲槽，无法再启动新程序。任务管理器只列 active 进程，退出后即从列表移除（符合常见 OS 行为）。 */
     if (current_user_proc >= 0 && current_user_proc < MAX_USER_PROCS) user_process_release(current_user_proc);
-    vga_puts("[USER64] Returned to kernel from user mode\n");
+    if (!uproc_exec_log_quiet())
+        vga_puts("[USER64] Returned to kernel from user mode\n");
     return 0;
 }
 
@@ -3303,7 +3318,8 @@ void user_exit_to_kernel(void)
         return;  /* 不在用户态，直接返回 */
     }
 
-    vga_puts("[USER64] User process exiting, returning to kernel...\n");
+    if (!uproc_exec_log_quiet())
+        vga_puts("[USER64] User process exiting, returning to kernel...\n");
 
     /* 恢复本核内核页表 */
     __asm__ volatile("mov %0, %%cr3" : : "r"(saved_cr3));
@@ -3485,16 +3501,18 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
         uproc_va_adopt_pending(pid);
     }
 
-    vga_puts("[USER64] exec: process created (PID=");
-    char pidstr[8];
-    int n = pid, i = 0;
-    char tmp[8];
-    do { tmp[i++] = n % 10 + '0'; } while ((n /= 10) > 0);
-    int j = 0;
-    while (i > 0) pidstr[j++] = tmp[--i];
-    pidstr[j] = 0;
-    vga_puts(pidstr);
-    vga_puts(")\n");
+    if (!uproc_exec_log_quiet()) {
+        vga_puts("[USER64] exec: process created (PID=");
+        char pidstr[8];
+        int n = pid, i = 0;
+        char tmp[8];
+        do { tmp[i++] = n % 10 + '0'; } while ((n /= 10) > 0);
+        int j = 0;
+        while (i > 0) pidstr[j++] = tmp[--i];
+        pidstr[j] = 0;
+        vga_puts(pidstr);
+        vga_puts(")\n");
+    }
 
     /* 原始 ELF 缓冲：建槽/重定位已完成，释放（V0.33 补漏口径不变）。 */
     kfree(img.elf_buffer);
@@ -3506,13 +3524,15 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
         for (int si = 0; si < MAX_USER_PROCS; si++) {
             if (user_procs[si].pid == pid) { slot = si; break; }
         }
-        vga_puts("[UPROC] pid=");
-        uproc64_put_dec(pid);
-        vga_puts(" slot=");
-        uproc64_put_dec(slot);
-        vga_puts(" active=");
-        uproc64_put_dec(slot >= 0 ? (int)user_procs[slot].active : -1);
-        vga_puts("\n");
+        if (!uproc_exec_log_quiet()) {
+            vga_puts("[UPROC] pid=");
+            uproc64_put_dec(pid);
+            vga_puts(" slot=");
+            uproc64_put_dec(slot);
+            vga_puts(" active=");
+            uproc64_put_dec(slot >= 0 ? (int)user_procs[slot].active : -1);
+            vga_puts("\n");
+        }
     }
 
     /* 真实 pid 按嵌套深度落到本核静态槽（早于进入用户态），返回时按槽回传。
@@ -3587,7 +3607,7 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
             if (cur_rbp >= kstack_base && cur_rbp < kstack_top)
                 new_rbp = (uint64_t)exec_stack + (cur_rbp - kstack_base);
             __asm__ volatile("movq %0, %%rsp\n\tmovq %1, %%rbp" :: "r"(new_rsp), "r"(new_rbp) : "memory");
-        } else {
+        } else if (!uproc_exec_log_quiet()) {
             vga_puts("[UPROC-EXEC] no owned stack range for rsp=");
             { char h[19]; char hex[]="0123456789ABCDEF"; uint64_t a=cur_rsp; h[0]='0';h[1]='x'; for(int i=0;i<16;i++){h[17-i]=hex[a&0xF];a>>=4;} h[18]=0; vga_puts(h); }
             vga_puts(" (exec stack copy skipped)\n");
@@ -3649,17 +3669,27 @@ int hepu_exec_env(const char *path, int argc, const char *const argv[],
 
     int rc = uproc_exec_impl(path, argc, argv, envc, envp);
 
-    vga_puts("[UPROC] exec path=");
-    vga_puts(path_stk);
-    vga_puts(" rc=");
-    uproc64_put_dec(rc);
-    vga_puts("\n");
+    if (!uproc_exec_log_quiet() || rc < 0) {
+        vga_puts("[UPROC] exec path=");
+        vga_puts(path_stk);
+        vga_puts(" rc=");
+        uproc64_put_dec(rc);
+        vga_puts("\n");
+    }
     return rc;
 }
 
 int hepu_exec(const char *path, int argc, const char *const argv[])
 {
     return hepu_exec_env(path, argc, argv, 0, 0);
+}
+
+int hepu_exec_quiet(const char *path, int argc, const char *const argv[])
+{
+    g_uproc_exec_log_quiet++;
+    int rc = hepu_exec(path, argc, argv);
+    g_uproc_exec_log_quiet--;
+    return rc;
 }
 
 /* 旧入口薄壳保留：无 argv 入参，argv[0]=path，失败口径由 hepu_exec 统一映射 */

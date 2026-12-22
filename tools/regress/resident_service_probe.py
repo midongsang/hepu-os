@@ -347,18 +347,23 @@ def main():
         if not desk:
             raise RuntimeError("desktop did not start while residentd runs")
 
-        end = time.time() + 7
+        # P3-1：desktop 周期 logd 走 quiet exec（不再打逐行 ELF 加载/退出日志），
+        # 无法再用 kernel spawn/Returned 行判活；以 logd 自身 consumed 行和
+        # resident 30s 低频心跳为准。
+        desk_mark = serial.mark()
+        end = time.time() + 35
+        tick_after = ""
         while time.time() < end:
-            time.sleep(0.1)
+            body = serial.since(m)
+            tick_after = serial.since(desk_mark)
+            if "[LOGD] consumed=" in body and "[RESIDENT] tick" in tick_after:
+                break
+            time.sleep(0.2)
         body = serial.since(m)
-        if "[LOGD] spawn /bin/logd.elf" not in body:
-            raise RuntimeError("desktop logd did not spawn")
         if "[LOGD] consumed=" not in body:
             raise RuntimeError("desktop logd did not write events")
-        if "[USER64] Returned to kernel from user mode" not in body:
-            raise RuntimeError("desktop logd did not exit cleanly")
-        if body.count("[RESIDENT] tick") < 2:
-            raise RuntimeError("resident stopped during desktop/logd")
+        if "[RESIDENT] tick" not in tick_after:
+            raise RuntimeError("resident stopped during desktop/logd (no 30s heartbeat within 35s)")
         if "[SERVICES] gui active healthy" not in serial.text:
             raise RuntimeError("gui service did not upgrade to healthy")
         with open(os.path.join(args.workdir, "service-desktop.txt"), "w",

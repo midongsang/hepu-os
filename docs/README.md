@@ -177,6 +177,7 @@ source_of_truth: frontmatter of docs/*
 - [P2-7 执行结果：编译护栏与桌面应用映射统一（2026-12-21）](status/P2_7_COMPILE_GUARDS_2026-12-21.md)
 - [P2-8 执行结果：桌面渲染入口拆分（2026-12-21）](status/P2_8_RENDER_SPLIT_2026-12-21.md)
 - [P2 状态：多核基线、Xorg/llvmpipe 单核瓶颈与 TLB shootdown 收敛（2026-12-22）](status/P2_MULTICORE_PERF_2026-12-22.md)
+- [P3-1 状态：可观测噪声清理（2026-12-22）](status/P3_1_NOISE_CLEANUP_2026-12-22.md)
 - [性能基线：Xash3D 帧间隔、Swap 耗时与阶段耗时（2026-12-22，P3-0）](status/PERF_BASELINE_2026-12-22.md)
 - [S1-1 第一阶段：匿名 VMA 表与按需分页（2026-12-21）](status/S1_1_ANON_VMA_LAZY_PAGING_2026-12-21.md)
 - [系统工具台账（CLI）](status/SYSTEM_TOOLS.md)

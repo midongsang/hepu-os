@@ -7,7 +7,7 @@ owner: planning
 # P3 性能基线与系统小步优化计划（2026-12-22）
 
 > 来源：`docs/planning/G2_G3_MULTICORE_PERF_ROADMAP_2026-12-22.md` 的 **P3** 与 `docs/status/P2_MULTICORE_PERF_2026-12-22.md` 的 P2 实测结论。
-> 状态：**P3-0 已完成（2 轮 SMP2 基线见 `docs/status/PERF_BASELINE_2026-12-22.md`）；F0 干净基线镜像已完成（见 `docs/status/F0_CLEAN_BASELINE_2026-12-22.md`）；P3-1 待开工**。本文件只定范围、优先级、验收口径；开始实施后每项把前后数字、证据路径和结论补回本文件或新建状态文档。
+> 状态：**P3-0 已完成（2 轮 SMP2 基线见 `docs/status/PERF_BASELINE_2026-12-22.md`）；F0 干净基线镜像已完成（见 `docs/status/F0_CLEAN_BASELINE_2026-12-22.md`）；P3-1 已完成（见 `docs/status/P3_1_NOISE_CLEANUP_2026-12-22.md`）；下一步 P3-2**。本文件只定范围、优先级、验收口径；开始实施后每项把前后数字、证据路径和结论补回本文件或新建状态文档。
 > 边界：仍是 QEMU TCG + 3.1 GB 含版权资源测试镜像的 xash3d/CS 1.6 桌面门禁；不等同于 Steam 客户端 GUI / M5 完成，不把 TCG 数字当真机性能。
 
 ## 0. 已确认的起点事实（P2 结束）
@@ -60,5 +60,6 @@ owner: planning
 
 - **P3-0 完成（2026-12-22）**：新增 `tools/frame_probe.c` / `build_frame_probe.sh`（32 位 `LD_PRELOAD` 拦截 `SDL_GL_SwapWindow`，输出 `[FRAMESTAT] n t_ms period_ms swap_ms` 到串口）；`xash-session.sh` 仅对 xash3d 条件预加载；`perf_smp_probe.py` 新增 `framestat` 解析。两轮 SMP2 门禁均 PASS：总耗时 413.5 s / 453.8 s，`gameplay` 21 帧、帧间隔 p50 4663 / 4670 ms、swap p50 4518 / 4508 ms（swap 占帧间隔约 96.5–96.9%）。基线详见 `docs/status/PERF_BASELINE_2026-12-22.md`，证据 `docs/status/evidence-p3-2026-12-22/`。
 - **F0 完成（2026-12-22）**：原始 `hepu-g2.img` 未改写；对副本先 `unlink` 坏日志 `/var/log/hepu/20261220.log` 保住 `/usr/lib/i386-linux-gnu/dri/swrast_dri.so`，再 `e2fsck -fy` 清除损坏的 inode 13（busybox）与元数据；另扫描修复 4 组 `e2fsck` 不报的异常普通文件硬链接（保留合法 perl 硬链接），注入当前 `xash-session.sh` 与重建的 32 位帧探针。最终 rootfs `e2fsck -fn` 0 错误；同一镜像不重新烧根分区连续两轮 SMP2 门禁 PASS（613.1 s / 566.4 s，35 / 29 帧，探针 inode 12165 / sha256 两轮后不变，0 次 `invalid ELF header` / `cannot be preloaded`）。干净镜像在 `.m5work/f0/hepu-g2-clean.img`（sha256 `4dc973ce…`），详见 `docs/status/F0_CLEAN_BASELINE_2026-12-22.md` 与 `docs/status/evidence-f0-2026-12-22/`。
-- **下一步（P3-1）**：清理 Xorg dbus 噪声与 `residentd tick` 串口刷屏；随后 P3-2 用 `gameplay` 帧间隔/swap p50/p95 做 llvmpipe/ShadowFB/分辨率 A/B。P3-0 测试镜像根因已由 F0 收口：原始 `hepu-g2.img` 根分区 ext2 元数据既有损坏 + 异常硬链接 + 旧 `/tmp/hepu_rootfs.ext2` 副本分配冲突，导致旧探针 inode/块与 `.cursor`/日志重叠；后续 A/B 从 F0 干净镜像复制件启动，不复用旧副本。
+- **P3-1 完成（2026-12-22）**：三项噪声清理落地——`xash-session.sh` 将 Xorg 日志/stdio 从 `/dev/ttyS0` 移到 `/tmp/xorg.log`+`/dev/null`（消除无 dbus daemon 时每 10s 重连的 `(EE) dbus-core`）；`resident.c` 保留启动前两次 tick 后降为 30 tick（约 30s）串口心跳；新增 `hepu_exec_quiet()` 让 `desktop64.c` 周期 logd 成功路径不再打印逐行 ELF 加载/退出日志，同时保留加载错误、非零退出与 `[LOGD] consumed=`。从 F0 镜像复制件注入后两轮 SMP2 门禁 PASS（600.7 s / 582.0 s，29 / 29 帧，`serial_hygiene` 0）；串口行数 1515/1481→932/929、原始字节 66558/65020→43122/42943，`[RESIDENT] tick` 300/276→21/20，Xorg dbus 报错 24/20→0，logd exec 日志 4+4→0，关键检查点 `[XASH-SESSION]` 9/9、`[FRAMESTAT]` 29/29、`[LOGD] consumed=` 2/2 保留。详见 [P3-1 状态](../status/P3_1_NOISE_CLEANUP_2026-12-22.md) 与 `docs/status/evidence-p3-1-2026-12-22/`；墙钟落在 TCG 波动范围内，不作性能收益宣称。
+- **下一步（P3-2）**：以 P3-1 pristine 镜像（`.m5work/p3_1/hepu-p31.img`，sha256 `a92e3c35…`）或 F0 镜像复制件为起点，用 `gameplay` 帧间隔/`swap_ms` p50/p95 依次做 `LP_NUM_THREADS=1/2/default`、`ShadowFB=true/false`、1024×768 vs 640×480 小步 A/B；每项至少 2 轮同镜像，记录阶段耗时与门禁结果，无收益也记录并回退。
 - **路线衔接（2026-12-22）**：外部能力提案核验与排序见 [CAPABILITY_ROADMAP_2026-12-22](CAPABILITY_ROADMAP_2026-12-22.md)。其中 P3-4 展开为 C2（先做 1 天跨核用户线程 spike 再决定是否投入 5–10 天，不再按“纯 CPU0 软件渲染就只转 GPU”直接跳 P4）；P3-3 并入 C4（文件映射共享语义 + 页缓存 + VMA/页缓存采样），排在 C2 之后，若 P3-2 显示加载/缺页成为相对主项则提前。P3-1/P3-2 顺序不变，另加 F0 干净基线镜像前置。

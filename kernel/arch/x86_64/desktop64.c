@@ -475,7 +475,7 @@ void desktop64_run(void)
             if (now - logd_last_ms >= 6000) {
                 logd_last_ms = now;
                 static const char *const logd_argv[] = { "/bin/logd.elf" };
-                int pr = hepu_exec("/bin/logd.elf", 1, logd_argv);
+                int pr = hepu_exec_quiet("/bin/logd.elf", 1, logd_argv);
                 if (pr < 0) vga_puts("[LOGD] spawn -> not found\n");
             }
         }
