@@ -61,6 +61,19 @@ def check_stage2(env):
     # 首块魔数校验必须存在
     require("cmpl $0x2badb002, 1(%esi)" in src and "cmpb $0xbf, (%esi)" in src,
             "Stage2 缺少 64 位内核首块魔数校验")
+    # Stage2 4 级页表必须固定在声明的物理区，且 pmm64_init 必须保留同一区间，
+    # 否则内核 BSS 增长后 pmm 分配会覆盖正在使用的 stage2 页表并触发复位。
+    pt_base = env["STAGE2_PT_BASE"]
+    pt_bytes = env["STAGE2_PT_BYTES"]
+    require(".equ PT_BASE, 0x%X" % pt_base in src or
+            ".equ PT_BASE, 0x%x" % pt_base in src,
+            "Stage2 PT_BASE 与 boot_layout.env 不一致")
+    pmm_src = open(os.path.join(ROOT, "kernel", "arch", "x86_64", "pmm64.c"),
+                   encoding="utf-8").read()
+    require("stage2_pt_start = 0x%XULL" % pt_base in pmm_src and
+            "stage2_pt_end = stage2_pt_start + 0x%XULL" % pt_bytes in pmm_src,
+            "pmm64_init 未保留 Stage2 页表物理区 0x%X..0x%X" %
+            (pt_base, pt_base + pt_bytes))
     # 打包脚本必须 source 单一真源，且不能再出现旧 hybrid 错误 LBA 2000
     for rel in ("tools/make_single_img64.sh", "tools/make_hybrid_img.sh"):
         txt = open(os.path.join(ROOT, rel), encoding="utf-8").read()

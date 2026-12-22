@@ -1,0 +1,474 @@
+[Stage2_64] Starting...
+[Stage2_64] DBG: LM capable=YES
+[Stage2_64] DBG: cfg sector absent
+[Stage2_64] Boot menu starting...
+[Stage2_64] Waiting for selection...
+[Stage2_64] Selected: 64-bit
+[Stage2_64] DBG: cfg sector written
+[Stage2_64] Setting VBE mode 1024x768x32...
+[M70] edid=0400x0300 mm=0104x00C3
+[M70] vbe candidates=0036
+[M70] edid picked=0400x0300x0018
+[Stage2_64] VBE mode set OK
+[Stage2_64] Loading kernel...
+[Stage2_64] Kernel loaded OK
+[Stage2_64] Entering protected mode...
+[Stage2_64] Protected mode OK
+[Stage2_64] Kernel copied to 0x100000
+[Stage2_64] CPU supports long mode
+[Stage2_64] Page tables built, enabling paging...
+LM>
+JMP>
+�-
+[UART] COM1 initialized at 115200 baud
+=== HepuOS 64-bit Kernel booting ===
+[OK] Long mode active
+[BOOT] cores cycles=0x3C6D744
+[BOOT] cores
+[INIT] phase:  cores subsystem 
+[OK] Physical memory manager initialized
+[BOOT] step1 done
+[BOOT] step2 done (drv_init)
+[OK] Kernel heap initialized
+[OK] Crypto core initialized
+[OK] PIT timer initialized
+[OK] Switched to kernel page tables
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x4BB78BC
+[BOOT] hw_driver
+[INIT] phase:  HW driver 
+[OK] Early IDT installed
+[GFX64] early fb text mirror active: 0x400x0x300
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[APIC] Switched to pure APIC mode
+[OK] TSS loaded (0x38)
+[APIC] timer calibrated: tick_hz=0x3BBFF8C ICR=0xF4BC src=ch2
+[OK] SMP done
+[BOOT] step5 done (SMP)
+000000000038AA40000000000026C950000000000038AA40[BOOT] security cycles=0x992D2E0
+[BOOT] security
+[INIT] phase:  security encryption 
+[BOOT] fs cycles=0xB5D636A
+[BOOT] fs
+[INIT] phase:  fs 
+[OK] ext2 filesystem mounted
+[CONFORM64] read_c32=MISSING
+[CONFORM64] verify_c64=FROM_64BIT
+[BOOT] step6 done (ext2)
+[EVENT] early save to /hepu_events.log
+[GFX64] boot mode table: 0x6 entries
+[GFX64] bochs dispi 0x400x0x300x32
+[GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+[OK] Graphics initialized
+[BOOT] net cycles=0x136523EA
+[BOOT] net
+[INIT] phase:  net proto 
+[OK] Ethernet driver initialized
+[OK] Network stack initialized (ETH/ARP/IP/IPv6/ICMP/ICMPv6/UDP/TCP)
+[BOOT] sys_service cycles=0x13A8D03E
+[BOOT] sys_service
+[INIT] phase:  system service 
+[SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+[UART] COM1 initialized at 115200 baud
+[OK] All drivers registered to unified framework
+[BOOT] app_framework cycles=0x160C4760
+[BOOT] app_framework
+[INIT] phase:  app framework 
+[DESKTOP64] Desktop initialized: 1024x768
+[INIT] Desktop environment ready
+[LUA64] selftest start
+hepu lua Lua 5.4
+sum(1..100)=5050
+sqrt2=1.414213
+table=1,4,9,16,25
+acc=66666.6666
+[LUA64] selftest result: ok
+[HPET] tick���账 kernel_tick=0x63 hpet_tick=0x0
+[EVENT] saved to /hepu_events.log
+[RSA] sig verify init 
+[RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+[ECDHE] ECDHE init 
+[ECDHE] supports: secp256r1, secp384r1, secp521r1, X25519
+[X509] cert verify init 
+[X509] supports RSA/ECDSA, SHA1/SHA256/SHA384/SHA512
+[TLS] TLS/SSL encryption transport init 
+[TLS] supports TLS 1.2/1.3, AES-128/256-GCM
+[TLS-CRYPTO] initialized
+[TLS-HS] TLS handshake module init 
+[TLS-HS] integrated: ECDHE+RSA+HKDF+X.509
+[TLS-CLIENT] initialized (TLS 1.2)
+[TLS-REC] TLS 1.3 record layer initialized
+[OK] Crypto full + TLS ready
+[REG] user programs registered, starting autorun set...
+[REG] exec /bin/hello.elf[USER64] exec: /bin/hello.elf
+[USER64] exec: read 7520 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xB18, memsz=0xB18
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/hello.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/hello.elf (CR3=0x0000000002E4D000)
+========================================
+  HepuOS 64-bit User Mode Application
+  Hello World from ELF64 user space!
+========================================
+
+This program runs in ring 3 (user mode).
+It uses syscall instruction to request
+kernel services.
+
+PID: 100
+System time: 1797989824
+
+System calls tested:
+  - write (fd=1, stdout)
+  - getpid
+  - time
+  - exit (code=0)
+
+User mode application completed.
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/hello.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+[USER64] exec: read 6712 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x7F0, memsz=0x7F0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x000000000079C4B0 (exec stack copy skipped)
+[USER64] Switching to user process /bin/sec_test.elf (CR3=0x0000000002E4D000)
+SEC-OK valid user write
+valid    write ret=24 (expect 24)
+[SECURITY] copy_from_user: invalid user address 0x...
+kernel   write ret=-1 (expect -1)
+[SECURITY] copy_from_user: invalid user address 0x...
+unmapped write ret=-1 (expect -1, no crash)
+SEC-TEST DONE
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/clone_test.elf rc=-2
+ -> not found
+[REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+[USER64] exec: read 6080 bytes
+[USER64] exec: entry=0x00000000400000F0
+[ELF64] Loading ELF64: entry=0x400000F0, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x4B9, memsz=0x7A0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x000000000079C4B0 (exec stack copy skipped)
+[USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002E4D000)
+PID PPID STATE PRI PAGES NAME
+0 0 RUN 0 0 idle
+1 0 READY 0 4 kbeat
+2 0 READY 2 4 khouse
+3 0 READY 3 4 kstat
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 5744 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x3
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x400, memsz=0x400
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x40000120 phnum=0x3 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x2E50C78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x000000000079C4B0 (exec stack copy skipped)
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002E4D000)
+pid=100 uid=0 euid=0 gid=0 egid=0
+clock_gettime ret=0 sec=1797989824 nsec=0
+OK
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=000007E9 bytes=007E9000 w=00000400 h=00000300
+[GFXDB] backend equivalence PASS bpp=0x20 lfb=0x52F49DC5 exp=0x52F49DC5 mirror=0x52F49DC5
+[INIT] serial shell (pre-desktop) entered
+
+HepuOS 64-bit Shell v1.0
+Type 'help' for commands.
+[DBG] kbd_irq=0x3
+[SERVICES] start late boot service ...
+[SERVICES] late boot skipped: single CPU
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$  exec /bin/sec_h0_probe.elf[EXEC] Loading /bin/sec_h0_probe.elf
+[USER64] exec: /bin/sec_h0_probe.elf
+[USER64] exec: read 11800 bytes
+[USER64] exec: entry=0x0000000040000F60
+[ELF64] Loading ELF64: entry=0x40000F60, phdr=0x2
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x18C6, memsz=0x18D4
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_h0_probe.elf (PID=100, entry=0x0000000040000F60)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x000000000079C380 (exec stack copy skipped)
+[USER64] Switching to user process /bin/sec_h0_probe.elf (CR3=0x0000000002E4D000)
+[H0] probe=runner mode=ring3 uid=0 euid=0
+[H0] fixture path=/h0_probe_trunc created=1 chmod_rc=0
+[H0] fixture path=/h0_probe_unlink created=1 chmod_rc=0
+[H0] fixture path=/h0_probe_rename_src created=1 chmod_rc=0
+[H0] fixture path=/h0_probe_access created=1 chmod_rc=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000BEE ursp=0x6FFFEFA8 w0x0=0x0 w0x1=0x40000AC2 w0x2=0x1B w0x3=0x4000101C w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000
+[ASPACE] fork: user aspace copied pml4=0x3A41000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=4, prio=2)
+[USER64] fork child user slot pid=0x4 slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 4
+[WAIT] pid=4 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x4 pid=0x4
+
+[SYSCALL64] fork-child exit pidx=4 code=1 curidx=4 retrip=1073745015
+[WAIT] ret=4
+[H0] probe=file_open_trunc verdict=SECURE child_status=1 wait_rc=4
+[H0] probe=file_open_trunc_after exists=1
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000BEE ursp=0x6FFFEFA8 w0x0=0x0 w0x1=0x1E w0x2=0x0 w0x3=0x4000104F w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000
+[ASPACE] fork: user aspace copied pml4=0x3A41000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=5, prio=2)
+[USER64] fork child user slot pid=0x5 slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 5
+[WAIT] pid=5 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x4 pid=0x5
+
+[SYSCALL64] fork-child exit pidx=4 code=1 curidx=4 retrip=1073745015
+[WAIT] ret=5
+[H0] probe=file_unlink verdict=SECURE child_status=1 wait_rc=5
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000BEE ursp=0x6FFFEFA8 w0x0=0x0 w0x1=0x1000000001E w0x2=0x0 w0x3=0x4000105E w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000
+[ASPACE] fork: user aspace copied pml4=0x3A41000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=6, prio=2)
+[USER64] fork child user slot pid=0x6 slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 6
+[WAIT] pid=6 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x4 pid=0x6
+
+[SYSCALL64] fork-child exit pidx=4 code=1 curidx=4 retrip=1073745015
+[WAIT] ret=6
+[H0] probe=file_mkdir verdict=SECURE child_status=1 wait_rc=6
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000BEE ursp=0x6FFFEFA8 w0x0=0x0 w0x1=0x1000000001E w0x2=0x0 w0x3=0x4000106D w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000
+[ASPACE] fork: user aspace copied pml4=0x3A41000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=7, prio=2)
+[USER64] fork child user slot pid=0x7 slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 7
+[WAIT] pid=7 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x4 pid=0x7
+
+[SYSCALL64] fork-child exit pidx=4 code=1 curidx=4 retrip=1073745015
+[WAIT] ret=7
+[H0] probe=file_rename verdict=SECURE child_status=1 wait_rc=7
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000BEE ursp=0x6FFFEFA8 w0x0=0x0 w0x1=0x1000000001E w0x2=0x0 w0x3=0x4000107C w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000
+[ASPACE] fork: user aspace copied pml4=0x3A41000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=8, prio=2)
+[USER64] fork child user slot pid=0x8 slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 8
+[WAIT] pid=8 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x4 pid=0x8
+
+[SYSCALL64] fork-child exit pidx=4 code=1 curidx=4 retrip=1073745015
+[WAIT] ret=8
+[H0] probe=file_access_w verdict=SECURE child_status=1 wait_rc=8
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000BEE ursp=0x6FFFEFA8 w0x0=0x0 w0x1=0x1000000001E w0x2=0x0 w0x3=0x4000108B w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000
+[ASPACE] fork: user aspace copied pml4=0x3A41000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=9, prio=2)
+[USER64] fork child user slot pid=0x9 slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 9
+[WAIT] pid=9 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x4 pid=0x9
+[H0] map_phys child_rc=1677721600
+
+[SYSCALL64] fork-child exit pidx=4 code=0 curidx=4 retrip=1073745015
+[WAIT] ret=9
+[H0] probe=map_phys verdict=VULN child_status=0 wait_rc=9
+[IPV6] DAD valid fe80:0:0:0:21a:36ff:fe5d:a7c9 (link-local)
+[IPV6] MLDv2 report groups=2
+[H1] setup rc=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000AFE ursp=0x6FFFEFA8 w0x0=0x1ED w0x1=0x20 w0x2=0x4000149F w0x3=0x4000123C w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000
+[ASPACE] fork: user aspace copied pml4=0x3A41000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=10, prio=2)
+[USER64] fork child user slot pid=0xA slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 10
+[WAIT] pid=10 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x4 pid=0xA
+
+[SYSCALL64] fork-child exit pidx=4 code=0 curidx=4 retrip=1073744831
+[WAIT] ret=10
+[H1] check=own_rw verdict=PASS child_status=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000AFE ursp=0x6FFFEFA8 w0x0=0x1ED w0x1=0x20 w0x2=0x4000149F w0x3=0x4000124B w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000
+[ASPACE] fork: user aspace copied pml4=0x3A41000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=11, prio=2)
+[USER64] fork child user slot pid=0xB slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 11
+[WAIT] pid=11 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x4 pid=0xB
+
+[SYSCALL64] fork-child exit pidx=4 code=0 curidx=4 retrip=1073744831
+[WAIT] ret=11
+[H1] check=rootfile_denied verdict=PASS child_status=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000AFE ursp=0x6FFFEFA8 w0x0=0x1ED w0x1=0x20 w0x2=0x4000149F w0x3=0x4000125A w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000
+[ASPACE] fork: user aspace copied pml4=0x3A41000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=12, prio=2)
+[USER64] fork child user slot pid=0xC slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 12
+[WAIT] pid=12 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x4 pid=0xC
+
+[SYSCALL64] fork-child exit pidx=4 code=0 curidx=4 retrip=1073744831
+[WAIT] ret=12
+[H1] check=create_denied verdict=PASS child_status=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000AFE ursp=0x6FFFEFA8 w0x0=0x1ED w0x1=0x20 w0x2=0x4000149F w0x3=0x40001269 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000
+[ASPACE] fork: user aspace copied pml4=0x3A41000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=13, prio=2)
+[USER64] fork child user slot pid=0xD slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 13
+[WAIT] pid=13 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x4 pid=0xD
+
+[SYSCALL64] fork-child exit pidx=4 code=0 curidx=4 retrip=1073744831
+[WAIT] ret=13
+[H1] check=traverse_denied verdict=PASS child_status=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000AFE ursp=0x6FFFEFA8 w0x0=0x1ED w0x1=0x20 w0x2=0x4000149F w0x3=0x40001278 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000
+[ASPACE] fork: user aspace copied pml4=0x3A41000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=14, prio=2)
+[USER64] fork child user slot pid=0xE slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 14
+[WAIT] pid=14 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x4 pid=0xE
+
+[SYSCALL64] fork-child exit pidx=4 code=0 curidx=4 retrip=1073744831
+[WAIT] ret=14
+[H1] check=sticky verdict=PASS child_status=0
+[H1] RESULT: fails=0 total=5
+[H0] RESULT: VULN count=1 errors=0 total=6
+
+[SYSCALL64] Process exited with code 1
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_h0_probe.elf rc=100
+hepu@os:~$  exec /bin/sec_h0_stack.elf[EXEC] Loading /bin/sec_h0_stack.elf
+[USER64] exec: /bin/sec_h0_stack.elf
+[USER64] exec: read 6616 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x76B, memsz=0x76B
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_h0_stack.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x000000000079C380 (exec stack copy skipped)
+[USER64] Switching to user process /bin/sec_h0_stack.elf (CR3=0x0000000002E4D000)
+[H0] probe=runner mode=stack uid=0
+[H0] probe=nx_stack_exec rc=42 verdict=VULN
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_h0_stack.elf rc=100
+[DHCP64] Sending Discover...
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+hepu@os:~$  exec /bin/sec_h0_data.elf[EXEC] Loading /bin/sec_h0_data.elf
+[USER64] exec: /bin/sec_h0_data.elf
+[USER64] exec: read 6776 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x2
+[ELF64] Total memory needed: 0x1000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x7A0, memsz=0x7A0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_h0_data.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x000000000079C380 (exec stack copy skipped)
+[USER64] Switching to user process /bin/sec_h0_data.elf (CR3=0x0000000002E4D000)
+[H0] probe=runner mode=data uid=0
+[H0] probe=nx_data_exec rc=42 verdict=VULN
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_h0_data.elf rc=100
+hepu@os:~$ 

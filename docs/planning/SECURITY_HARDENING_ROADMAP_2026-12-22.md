@@ -38,7 +38,7 @@ owner: planning
 | 顺序 | 编号 | 优先级 | 任务 | 做法与范围 | 验收（DoD） | 粗估 |
 |---|---|---|---|---|---|---|
 | 0 | **H0** | **P0 前置** | 安全负向探针与门禁基线 ✅ **已完成（2026-12-22）** | 新增 ring3 探针：① 尝试执行栈/堆地址；② 以 uid=1000 对 root 属主文件执行 `open(O_WRONLY\|O_TRUNC)` / `unlink` / `mkdir` / `rename` / `access(W_OK)`；③ 用户态传自定义 `MAP_PHYS`；④ 畸形 RSA 签名（尾部多余字节/短 FF 填充）。先在当前 HEAD 跑出“按预期失败”的基线并归档串口/摘要，再修代码把同一探针翻绿 | 四个探针在未修基线可复现问题；接入 64 位门禁脚本（可独立跑，不阻塞现有 G3 默认流程）；证据保留。落地见 [H0 状态](../status/H0_SECURITY_BASELINE_2026-12-22.md) | 0.5 天 |
-| 1 | **H1** | **P0** | 64 位文件权限统一闸门 | 在 VFS/ext2 上收口一个中央 `fs_permission_check(path, need)`（按 euid/egid、属主/组、st_mode、目录搜索/写位，root 与既有 capability 可越权；粘滞位用于 unlink/rename）；接入 `fs_do_open_kernel`（含 `O_TRUNC` 先检查写权限再删除）、`fs_rw_sys` 的访问模式、`fs_dir_sys` 的 unlink/mkdir/rmdir、`sys_rename`、`sys_access`（按 mode 返回）、`fs_stat_sys` 填充 `st_uid/st_gid`；创建文件/目录时写入调用者 euid/egid 与 mode；保留现有 `chmod/chown` 属主/root 语义。避免把权限判断散落各模块 | uid=1000 对 root 属主 0644/0755 文件的写、截断、删除、建目录、重命名全部被拒；`O_TRUNC` 返回 `EACCES` 且原文件仍在；自己的可写目录可正常读写；root 与既有安装器/系统服务不回归；G3/Xash 门禁 PASS | 1–2 天 |
+| 1 | **H1** | **P0** | 64 位文件权限统一闸门 ✅ **已完成（2026-12-23）** | 在 VFS/ext2 上收口一个中央 `fs_permission_check(path, need)`（按 euid/egid、属主/组、st_mode、目录搜索/写位，root 与既有 capability 可越权；粘滞位用于 unlink/rename）；接入 `fs_do_open_kernel`（含 `O_TRUNC` 先检查写权限再删除）、`fs_rw_sys` 的访问模式、`fs_dir_sys` 的 unlink/mkdir/rmdir、`sys_rename`、`sys_access`（按 mode 返回）、`fs_stat_sys` 填充 `st_uid/st_gid`；创建文件/目录时写入调用者 euid/egid 与 mode；保留现有 `chmod/chown` 属主/root 语义。避免把权限判断散落各模块 | uid=1000 对 root 属主 0644/0755 文件的写、截断、删除、建目录、重命名全部被拒；`O_TRUNC` 返回 `EACCES` 且原文件仍在；自己的可写目录可正常读写；root 与既有安装器/系统服务不回归；G3/Xash 门禁 PASS。落地见 [H1 状态](../status/H1_FILE_PERMISSIONS_2026-12-23.md) | 1–2 天 |
 | 2 | **H2** | **P0** | `MAP_PHYS` 用户闸门 | 新增内存型 capability（如 `HEPU_PROC_CAP_RAW_MEM`）或对用户传入 `MAP_PHYS` 一律返回 `EPERM`；把 `/dev/fb0` mmap 改为显式内部 helper（传入帧缓冲物理区间、仍做 NX/范围校验），不再让用户态 flag 与内部 `0x1000` 混用；保留 raw disk/mkfs/reboot 原闸门 | 普通用户传自定义 `MAP_PHYS` 返回 `EPERM`；Xorg/`/dev/fb0` 映射、CS 桌面启动与退出 G3 PASS；能力审计环记录拒绝事件 | 0.5 天 |
 | 3 | **H3** | **P0** | 用户态 NX/W^X | 先给 `upc_map_page_*` 增加显式 `prot`/NX 版本：栈页立即可 NX，模块页按 RX/RW 映射；再让 `elf64_scan_segments` 输出每段 `p_flags`，ELF 加载按 `PF_R/PF_W/PF_X` 映射（代码 RX、只读数据 R、数据 RW NX）；处理 `hepu_user_write_ptr` 与 IRELATIVE/GOT 重定位的“先可写后封权”顺序，避免加载器回归；保留 `mmap`/`mprotect` 既有 NX 实现 | 执行栈/堆触发用户态 `#PF` 且只终止该进程；ELF `.text` 为 RX、`.data` 为 RW NX；Xorg/llvmpipe（JIT 走 `mmap PROT_EXEC`）、Xash、G3 门禁 PASS；IRELATIVE 重定位测试不回退 | 1–2 天 |
 | 4 | **H4** | **P1** | RSA/TLS 严格化 | `rsa_verify_signature` 增加 `idx + digest_len != key_bytes` 拒绝，并校验 PKCS#1 v1.5 `0xFF` 填充长度不少于 8；`rsa_encrypt` 用内核 CSPRNG 生成非零随机填充；补畸形签名与 TLS 1.2 RSA 握手回归 | 尾部多余字节、短填充签名被拒；正常 X509/模块验签通过；TLS 1.2 RSA-GCM 握手和 HTTPS 天气/测试服务仍通过 | 0.5 天 |
@@ -47,8 +47,8 @@ owner: planning
 
 ### 2.1 为什么这样排
 
-1. **H1 最高**：任何 uid=1000 的浏览器/游戏/导入程序都能通过 `open(O_TRUNC)` 或 `unlink` 清掉 root 属主系统文件，这是当前最直接的可利用权限漏洞，且修法是统一入口的判断题，不需要重构。
-2. **H2 次之且最便宜**：`MAP_PHYS` 能把任意物理页映射进用户态，绕过现有地址空间隔离；半天可收口，同时必须保住 `/dev/fb0` 这条真实显示路径。
+1. **H1 已收口，H2 接续最高**：H1 已用统一入口闸门堵住 uid=1000 通过 `open(O_TRUNC)`/`unlink`/`mkdir`/`rename` 越权改 root 文件；下一个直接可利用缺口是 `MAP_PHYS` 把任意物理页映射进用户态，绕过地址空间隔离，且半天可收口。
+2. **H2 必须保住真实显示路径**：收口用户传入 `MAP_PHYS` 的同时，`/dev/fb0` 需要走显式内部 helper，Xorg/CS 桌面 G3 是硬验收。
 3. **H3 是纵深防御主项**：ELF/栈/模块全部可执行会让 ROP/栈溢出利用难度大幅降低；先做栈与模块 NX 的最小版本，再按 `p_flags` 完整映射，避免一次改动扯动加载器重定位。
 4. **H4 小而立即可验**：验签定长断言和随机填充改动局部，且有 TLS/X509/kmod 现成回归路径；不修会让签名消息可延展、TLS RSA 填充不合规范。
 5. **H5 依赖多用户边界成熟度**：当前桌面多为同一会话，SysV IPC 权限的现实影响低于前四项，但在多用户/浏览器/外部应用接入前必须补；放在主功能线后面不阻塞。
@@ -73,3 +73,4 @@ owner: planning
 ## 5. 执行进展
 
 - **2026-12-22：H0 ✅ 完成**。`bash tools/h0_security_gate.sh` 与 `HEPU_GATE_H0=1 bash tools/gate64.sh` 在当前 `HEAD` `9ecc186` 上均得到按预期失败的基线：ring3 文件权限 5 项 + `MAP_PHYS` 全 `VULN`，栈/`.data` 执行 `rc=42 verdict=VULN`，RSA 畸形签名 `VULN count=2`；G3 三段门禁仍全 PASS。证据与边界见 [H0 状态](../status/H0_SECURITY_BASELINE_2026-12-22.md)。下一步按本表进入 **H1 64 位文件权限统一闸门**；H0 期间观察到的同 boot 连续 `exec` 复位（`OPEN-EXEC-01`）已定位为 `MAP_PHYS` 借用页被误归还 PMM，并以 `PAGE_BORROWED/UA_BORROWED` 修复，门禁改为同 boot 顺序执行并加入 `seq_exec_no_reset` 回归（证据 `docs/status/evidence-h0-2026-12-22/fix-exec01/`）。
+- **2026-12-23：H1 ✅ 完成**。新增 `fs_perm64` 统一闸门并接入 open/creat、unlink/rmdir/mkdir、rename/link、access、chdir、execve、stat 属主/模式读取及创建路径属主写入；独立 H1 门禁 `H0-GATE: PASS (h1)`（H0 五项文件越权全部翻 `SECURE`，H1 五项正向/属性全 PASS，MAP_PHYS/NX/RSA 按路线仍为待修项）。`gate64.sh` + H1 钩子 `GATE64: PASS`，G3 桌面/Xash 回归 PASS。期间定位并修复 64 位启动隐患 `OPEN-BOOT-PT-01`（PMM 未保留 Stage2 真实页表 `0x2E00000..0x2E07FFF`）与 VFS 伪设备无 `stat` 导致 `/dev/vfsdemo` 被 H1 闸门误拒；元数据父目录 X 检查低危缺口 `OPEN-FS-STAT-TRAVERSE` 已登记，归 H6。证据与边界见 [H1 状态](../status/H1_FILE_PERMISSIONS_2026-12-23.md)。下一步进入 **H2 `MAP_PHYS` 用户闸门**。

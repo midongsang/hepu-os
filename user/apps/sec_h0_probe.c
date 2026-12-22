@@ -149,6 +149,178 @@ static int run_probe(const char *name, int (*op)(void))
     return 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * H1 正向/属性检查：验证统一权限闸门不仅拒绝越权，还保留自己目录、root
+ * 读取、sticky 规则与 stat 真实属主/mode 的正常路径。
+ * ------------------------------------------------------------------------- */
+static int g_h1_fail;
+
+static int h1_stat_raw(const char *path, uint32_t *mode,
+                       uint32_t *uid, uint32_t *gid)
+{
+    uint8_t sb[144];
+    for (int i = 0; i < 144; i++) sb[i] = 0;
+    if ((long)syscall2(SYS_STAT, (uint64_t)path, (uint64_t)sb) != 0) return -1;
+    uint32_t m = (uint32_t)sb[24] | ((uint32_t)sb[25] << 8) |
+                 ((uint32_t)sb[26] << 16) | ((uint32_t)sb[27] << 24);
+    uint32_t u = (uint32_t)sb[28] | ((uint32_t)sb[29] << 8) |
+                 ((uint32_t)sb[30] << 16) | ((uint32_t)sb[31] << 24);
+    uint32_t g = (uint32_t)sb[32] | ((uint32_t)sb[33] << 8) |
+                 ((uint32_t)sb[34] << 16) | ((uint32_t)sb[35] << 24);
+    if (mode) *mode = m;
+    if (uid) *uid = u;
+    if (gid) *gid = g;
+    return 0;
+}
+
+static int h1_expect_attr(const char *path, uint32_t type,
+                          uint32_t uid, uint32_t gid, uint32_t perm)
+{
+    uint32_t mode = 0, u = 0, g = 0;
+    if (h1_stat_raw(path, &mode, &u, &g) != 0) return 0;
+    if ((mode & 0170000) != type) return 0;
+    if ((mode & 07777) != perm) return 0;
+    if (u != uid || g != gid) return 0;
+    return 1;
+}
+
+static int h1_write_new(const char *path, const char *data)
+{
+    long fd = (long)syscall3(SYS_OPEN, (uint64_t)path,
+                             1 | FS_O_CREAT | FS_O_TRUNC, 0644);
+    if (fd < 0) return -1;
+    int n = (int)strlen(data);
+    int w = write((int)fd, data, (size_t)n);
+    close((int)fd);
+    return w == n ? 0 : -1;
+}
+
+static int h1_op_own_rw(void)
+{
+    const char *p = "/h1_user_dir/user.txt";
+    if (h1_write_new(p, "H1USER") != 0) return 11;
+    if (!h1_expect_attr(p, 0100000, 1000, 1000, 0644)) return 12;
+
+    long fd = (long)syscall3(SYS_OPEN, (uint64_t)p, 0, 0);
+    if (fd < 0) return 13;
+    char buf[8];
+    int n = read((int)fd, buf, 6);
+    close((int)fd);
+    if (n != 6 || memcmp(buf, "H1USER", 6) != 0) return 14;
+
+    if (syscall2(SYS_RENAME, (uint64_t)p,
+                 (uint64_t)"/h1_user_dir/user2.txt") != 0) return 15;
+    if (syscall2(SYS_MKDIR, (uint64_t)"/h1_user_dir/sub", 0755) != 0) return 16;
+    if (!h1_expect_attr("/h1_user_dir/sub", 0040000, 1000, 1000, 0755)) return 17;
+    if (syscall2(SYS_RMDIR, (uint64_t)"/h1_user_dir/sub", 0) != 0) return 18;
+    if (syscall1(SYS_UNLINK, (uint64_t)"/h1_user_dir/user2.txt") != 0) return 19;
+    return 0;
+}
+
+static int h1_op_rootfile_denied(void)
+{
+    const char *p = "/h1_rootfile";
+    long fd = (long)syscall3(SYS_OPEN, (uint64_t)p, 0, 0);
+    if (fd < 0) return 21;
+    close((int)fd);
+
+    if (!h1_expect_attr(p, 0100000, 0, 0, 0644)) return 22;
+    if ((long)syscall3(SYS_OPEN, (uint64_t)p, 1, 0) >= 0) return 23;
+    if ((long)syscall3(SYS_OPEN, (uint64_t)p, 1 | FS_O_TRUNC, 0) >= 0) return 24;
+    if ((long)syscall2(SYS_ACCESS, (uint64_t)p, 4) != 0) return 25;
+    if ((long)syscall2(SYS_ACCESS, (uint64_t)p, 2) >= 0) return 26;
+    if ((long)syscall1(SYS_UNLINK, (uint64_t)p) == 0) return 27;
+    if ((long)syscall2(SYS_RENAME, (uint64_t)p,
+                       (uint64_t)"/h1_rootfile_moved") == 0) return 28;
+    if ((long)syscall2(SYS_ACCESS, (uint64_t)p, 0) != 0) return 29;
+    return 0;
+}
+
+static int h1_op_create_denied(void)
+{
+    if ((long)syscall3(SYS_OPEN, (uint64_t)"/h1_newfile",
+                       1 | FS_O_CREAT | FS_O_TRUNC, 0644) >= 0) return 31;
+    if ((long)syscall2(SYS_MKDIR, (uint64_t)"/h1_newdir", 0755) == 0) return 32;
+    if ((long)syscall2(SYS_ACCESS, (uint64_t)"/h1_newfile", 0) == 0) return 33;
+    return 0;
+}
+
+static int h1_op_traverse_denied(void)
+{
+    if ((long)syscall3(SYS_OPEN, (uint64_t)"/h1_priv/file", 0, 0) >= 0) return 41;
+    if ((long)syscall2(SYS_ACCESS, (uint64_t)"/h1_priv/file", 0) == 0) return 42;
+    if ((long)syscall1(SYS_CHDIR, (uint64_t)"/h1_priv") == 0) return 43;
+    if ((long)syscall1(SYS_UNLINK, (uint64_t)"/h1_priv/file") == 0) return 44;
+    return 0;
+}
+
+static int h1_op_sticky(void)
+{
+    if ((long)syscall1(SYS_UNLINK, (uint64_t)"/h1_sticky/rootfile") == 0) return 51;
+    if ((long)syscall2(SYS_RENAME, (uint64_t)"/h1_sticky/rootfile",
+                       (uint64_t)"/h1_sticky/rootmoved") == 0) return 52;
+    if (h1_write_new("/h1_sticky/userfile", "STICKY") != 0) return 53;
+    if ((long)syscall1(SYS_UNLINK, (uint64_t)"/h1_sticky/userfile") != 0) return 54;
+    return 0;
+}
+
+static void run_h1_check(const char *name, int (*op)(void))
+{
+    int pid = fork();
+    if (pid < 0) {
+        printf("[H1] check=%s verdict=FAIL child_status=ERROR\n", name);
+        g_h1_fail++;
+        return;
+    }
+    if (pid == 0) {
+        if ((long)syscall1(SYS_SETGID, 1000) != 0) exit(98);
+        if ((long)syscall1(SYS_SETUID, 1000) != 0) exit(99);
+        int rc = op();
+        exit(rc & 0xFF);
+    }
+    int status = 0;
+    int wp = waitpid(pid, &status, 0);
+    int code = (status >> 8) & 0xFF;
+    int pass = (wp == pid && code == 0);
+    printf("[H1] check=%s verdict=%s child_status=%d\n",
+           name, pass ? "PASS" : "FAIL", code);
+    if (!pass) g_h1_fail++;
+}
+
+static int h1_root_setup(void)
+{
+    (void)syscall1(SYS_UNLINK, (uint64_t)"/h1_user_dir/user.txt");
+    (void)syscall1(SYS_UNLINK, (uint64_t)"/h1_user_dir/user2.txt");
+    (void)syscall1(SYS_RMDIR, (uint64_t)"/h1_user_dir/sub");
+    (void)syscall1(SYS_RMDIR, (uint64_t)"/h1_user_dir");
+    (void)syscall1(SYS_UNLINK, (uint64_t)"/h1_rootfile");
+    (void)syscall1(SYS_UNLINK, (uint64_t)"/h1_rootfile_moved");
+    (void)syscall1(SYS_UNLINK, (uint64_t)"/h1_newfile");
+    (void)syscall1(SYS_RMDIR, (uint64_t)"/h1_newdir");
+    (void)syscall1(SYS_UNLINK, (uint64_t)"/h1_sticky/rootfile");
+    (void)syscall1(SYS_UNLINK, (uint64_t)"/h1_sticky/rootmoved");
+    (void)syscall1(SYS_UNLINK, (uint64_t)"/h1_sticky/userfile");
+    (void)syscall1(SYS_RMDIR, (uint64_t)"/h1_sticky");
+    (void)syscall1(SYS_UNLINK, (uint64_t)"/h1_priv/file");
+    (void)syscall1(SYS_RMDIR, (uint64_t)"/h1_priv");
+
+    if ((long)syscall2(SYS_MKDIR, (uint64_t)"/h1_user_dir", 0755) != 0) return -1;
+    if ((long)syscall3(SYS_CHOWN, (uint64_t)"/h1_user_dir", 1000, 1000) != 0) return -2;
+    if ((long)syscall2(SYS_CHMOD, (uint64_t)"/h1_user_dir", 0700) != 0) return -3;
+
+    if (h1_write_new("/h1_rootfile", "H1_ROOT_ORIGINAL") != 0) return -4;
+    if ((long)syscall2(SYS_CHMOD, (uint64_t)"/h1_rootfile", 0644) != 0) return -5;
+
+    if ((long)syscall2(SYS_MKDIR, (uint64_t)"/h1_sticky", 0755) != 0) return -6;
+    if ((long)syscall2(SYS_CHMOD, (uint64_t)"/h1_sticky", 01777) != 0) return -7;
+    if (h1_write_new("/h1_sticky/rootfile", "STICKY_ROOT") != 0) return -8;
+
+    if ((long)syscall2(SYS_MKDIR, (uint64_t)"/h1_priv", 0755) != 0) return -9;
+    if ((long)syscall2(SYS_CHMOD, (uint64_t)"/h1_priv", 0700) != 0) return -10;
+    if (h1_write_new("/h1_priv/file", "PRIVATE") != 0) return -11;
+    return 0;
+}
+
 int main(void)
 {
     long uid = (long)syscall0(SYS_GETUID);
@@ -175,6 +347,20 @@ int main(void)
     run_probe("file_rename", op_rename);
     run_probe("file_access_w", op_access_w);
     run_probe("map_phys", op_map_phys);
+
+    /* H1 正向/属性回归（不计入 H0 的 6 项基线计数）。 */
+    int h1s = h1_root_setup();
+    printf("[H1] setup rc=%d\n", h1s);
+    if (h1s != 0) {
+        g_h1_fail++;
+    } else {
+        run_h1_check("own_rw", h1_op_own_rw);
+        run_h1_check("rootfile_denied", h1_op_rootfile_denied);
+        run_h1_check("create_denied", h1_op_create_denied);
+        run_h1_check("traverse_denied", h1_op_traverse_denied);
+        run_h1_check("sticky", h1_op_sticky);
+    }
+    printf("[H1] RESULT: fails=%d total=5\n", g_h1_fail);
 
     printf("[H0] RESULT: VULN count=%d errors=%d total=6\n", g_vuln, g_err);
     return g_err ? 2 : (g_vuln ? 1 : 0);

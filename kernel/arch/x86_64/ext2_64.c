@@ -9,6 +9,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "blk_cache64.h"
+#include "user_cred.h"
 
 /* 跨事务包装函数在文件后半定义, 前半的测试入口会先调用到它们。 */
 int ext2_64_read_file(const char *path, uint8_t *buffer, uint32_t max_size);
@@ -1357,7 +1358,8 @@ static void ext2_update_used_dirs(uint32_t ino, int delta)
     if (group < ext2_groups_count) ext2_gdt[group].bg_used_dirs_count = gd->bg_used_dirs_count;
 }
 
-static int ext2_create_file(const char *path, uint16_t mode)
+static int ext2_create_file_owner(const char *path, uint16_t mode,
+                                  uint16_t uid, uint16_t gid)
 {
     /* 分离目录路径和文件名 */
     const char *slash = strrchr(path, '/');
@@ -1393,8 +1395,8 @@ static int ext2_create_file(const char *path, uint16_t mode)
     ext2_inode_t new_inode;
     memset(&new_inode, 0, sizeof(new_inode));
     new_inode.i_mode = mode;
-    new_inode.i_uid = 0;
-    new_inode.i_gid = 0;
+    new_inode.i_uid = uid;
+    new_inode.i_gid = gid;
     new_inode.i_size = 0;
     new_inode.i_links_count = 1;
     new_inode.i_blocks = 0;
@@ -1501,7 +1503,9 @@ int ext2_64_write_file_inner(const char *path, const uint8_t *data, uint32_t siz
 
     uint32_t ino;
     if (ext2_lookup(rpath, &ino) != 0) {
-        ino = ext2_create_file(rpath, 0x81A4);
+        ino = ext2_create_file_owner(rpath, 0x81A4,
+                                     (uint16_t)user_process_cred_get_euid(),
+                                     (uint16_t)user_process_cred_get_egid());
         if (ino <= 0) return -1;
     }
 
@@ -1514,8 +1518,13 @@ int ext2_64_write_file_inner(const char *path, const uint8_t *data, uint32_t siz
      * 这里走「删掉重建」回收：delete 内部会释放直接/间接块、inode 与目录项，
      * 随后 create 拿到的新 inode 从零块开始。同一把 fs 锁内完成，不留窗口。 */
     if (inode.i_size > size) {
+        /* 重建空文件时保留原属主/权限，避免非 root 写完缩短文件后变成 root 0644。 */
+        uint16_t keep_mode = (uint16_t)(inode.i_mode & 07777);
+        uint16_t keep_uid = inode.i_uid;
+        uint16_t keep_gid = inode.i_gid;
         ext2_64_delete_file_inner(rpath);
-        ino = ext2_create_file(rpath, 0x81A4);
+        ino = ext2_create_file_owner(rpath, (uint16_t)(0x81A4 | keep_mode),
+                                     keep_uid, keep_gid);
         if (ino <= 0) return -1;
         if (ext2_read_inode(ino, &inode) != 0) return -1;
     }
@@ -1711,7 +1720,9 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
 
     uint32_t ino;
     if (ext2_lookup(rpath, &ino) != 0) {
-        ino = ext2_create_file(rpath, 0x81A4);
+        ino = ext2_create_file_owner(rpath, 0x81A4,
+                                     (uint16_t)user_process_cred_get_euid(),
+                                     (uint16_t)user_process_cred_get_egid());
         if (ino <= 0) return -1;
     }
 
@@ -1936,9 +1947,15 @@ static int ext2_64_truncate_file_inner(const char *path, uint64_t new_size)
     if (sz == inode.i_size) return 0;
 
     if (sz == 0) {
-        /* 回收全部数据/间接块、目录项和 inode，再原地重建空文件 */
+        /* 回收全部数据/间接块、目录项和 inode，再原地重建空文件。
+         * 必须保留原属主/权限，否则 truncate 会把用户文件变成 root 0644。 */
+        uint16_t keep_mode = (uint16_t)(inode.i_mode & 07777);
+        uint16_t keep_uid = inode.i_uid;
+        uint16_t keep_gid = inode.i_gid;
         if (ext2_64_delete_file_inner(rpath) != 0) return -1;
-        int nino = ext2_create_file(rpath, 0x81A4);
+        int nino = ext2_create_file_owner(rpath,
+                                          (uint16_t)(0x81A4 | keep_mode),
+                                          keep_uid, keep_gid);
         return nino > 0 ? 0 : -1;
     }
 
@@ -2491,7 +2508,9 @@ int ext2_64_create_file_inner(const char *path)
     const char *rpath = ext2_64_resolve_path(path);
 
     if (!rpath || !rpath[0]) return -1;
-    return ext2_create_file(rpath, 0x81A4) > 0 ? 0 : -1;  /* 普通文件，rw-r--r-- */
+    return ext2_create_file_owner(rpath, 0x81A4,
+                                  (uint16_t)user_process_cred_get_euid(),
+                                  (uint16_t)user_process_cred_get_egid()) > 0 ? 0 : -1;
 }
 
 /* SB-14: ext2_64_create_file 事务级持锁（位图/目录项的「读-改-写」不能跨锁交错） */
@@ -2510,7 +2529,9 @@ int ext2_64_create_dir_inner(const char *path)
     const char *rpath = ext2_64_resolve_path(path);
 
     if (!rpath || !rpath[0]) return -1;
-    return ext2_create_file(rpath, 0x41ED) > 0 ? 0 : -1;  /* 目录，rwxr-xr-x */
+    return ext2_create_file_owner(rpath, 0x41ED,
+                                  (uint16_t)user_process_cred_get_euid(),
+                                  (uint16_t)user_process_cred_get_egid()) > 0 ? 0 : -1;
 }
 
 /* SB-14: ext2_64_create_dir 事务级持锁（位图/目录项的「读-改-写」不能跨锁交错） */
@@ -3374,8 +3395,10 @@ const char *ext2_64_resolve_path(const char *path)
  * 旧 fstat 两者恒为 0，于是加载 libc.so.6 时被误判为主程序已加载对象，
  * 拿到主程序的 link_map → 版本检查报 "no version information available"，
  * 符号查找报 undefined symbol: __libc_start_main。 */
-static int ext2_64_stat_ino_inner(const char *path, uint32_t *size, uint8_t *isdir,
-                                 uint32_t *ino_out)
+static int ext2_64_stat_attrs_inner(const char *path, uint32_t *size,
+                                    uint8_t *isdir, uint32_t *ino_out,
+                                    uint32_t *mode_out, uint32_t *uid_out,
+                                    uint32_t *gid_out)
 {
     const char *rpath = ext2_64_resolve_path(path);
     uint32_t ino = 0;
@@ -3385,7 +3408,16 @@ static int ext2_64_stat_ino_inner(const char *path, uint32_t *size, uint8_t *isd
     if (size) *size = inode.i_size;
     if (isdir) *isdir = (inode.i_mode & 0x4000) ? 1 : 0;
     if (ino_out) *ino_out = ino;
+    if (mode_out) *mode_out = inode.i_mode;
+    if (uid_out) *uid_out = inode.i_uid;
+    if (gid_out) *gid_out = inode.i_gid;
     return 0;
+}
+
+static int ext2_64_stat_ino_inner(const char *path, uint32_t *size, uint8_t *isdir,
+                                 uint32_t *ino_out)
+{
+    return ext2_64_stat_attrs_inner(path, size, isdir, ino_out, 0, 0, 0);
 }
 
 /* SB-14: stat 也是 lookup -> read_inode 两段读，必须与 create/delete/rename
@@ -3396,6 +3428,17 @@ int ext2_64_stat_ino(const char *path, uint32_t *size, uint8_t *isdir,
 {
     uint64_t fs_f = fs_lock_enter();
     int r = ext2_64_stat_ino_inner(path, size, isdir, ino_out);
+    fs_lock_exit(fs_f);
+    return r;
+}
+
+int ext2_64_stat_attrs(const char *path, uint32_t *size, uint8_t *isdir,
+                       uint32_t *ino_out, uint32_t *mode_out,
+                       uint32_t *uid_out, uint32_t *gid_out)
+{
+    uint64_t fs_f = fs_lock_enter();
+    int r = ext2_64_stat_attrs_inner(path, size, isdir, ino_out,
+                                     mode_out, uid_out, gid_out);
     fs_lock_exit(fs_f);
     return r;
 }

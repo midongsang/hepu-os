@@ -6,8 +6,11 @@
 #   2) QEMU serial shell 内 ring3 文件权限 / MAP_PHYS / 栈与 .data 执行探针
 #
 # 用法：
-#   bash tools/h0_security_gate.sh                    # 当前 HEAD 期望 VULN 基线
-#   HEPU_H0_EXPECT=secure bash tools/h0_security_gate.sh  # 修复后期望全部 SECURE
+#   bash tools/h0_security_gate.sh                    # VULN 基线（H0 原始未修复 HEAD）
+#   HEPU_H0_EXPECT=h1 bash tools/h0_security_gate.sh  # H1 文件权限闸门验收：
+#                                                     #   H0 文件权限项拒绝、MAP_PHYS 仍 VULN，
+#                                                     #   H1 正向/属性 5 项全 PASS
+#   HEPU_H0_EXPECT=secure bash tools/h0_security_gate.sh  # H1–H4 全修复后期望全部 SECURE
 set -u
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

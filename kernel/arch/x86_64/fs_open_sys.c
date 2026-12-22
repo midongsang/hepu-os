@@ -28,6 +28,7 @@
 #include "fs_sys.h"
 #include "vfs64.h"
 #include "proc64.h"
+#include "fs_perm64.h"
 
 /* 与 syscall64_full.c 同一定义（不另起一套）
  * M5-00: MAX_FILES 早已扩到 256（fd 表宽），这里仍停在 16，导致 close(fd>=16)
@@ -152,12 +153,27 @@ int64_t fs_do_open_kernel(const char *kpath, int flags, int mode)
     int exists = (vfs64_lookup(kpath, &probe) == 0);
     if (!exists && !(flags & FS_O_CREAT)) return -2;
 
-    /* O_TRUNC: 先删除旧 inode 再走 create。64 位 ext2 没有独立 truncate，
-     * 这是整文件重写（logd 日志/游标）唯一能清掉旧尾巴的方式。 */
+    /* H1: 统一权限闸门。已有文件按 open 访问模式检查 r/w；O_TRUNC 需要
+     * 写权限且必须在截断前拒绝；新建文件检查父目录 W+X。 */
+    int want = 0;
+    int acc = flags & 3;
+    if (acc == 0) want = FS_PERM_R;
+    else if (acc == 1) want = FS_PERM_W;
+    else if (acc == 2) want = FS_PERM_R | FS_PERM_W;
+    if (flags & FS_O_TRUNC) want |= FS_PERM_W;
+    if (exists) {
+        int prc = fs_perm_check_path(kpath, want);
+        if (prc != 0) return prc;
+    } else if (flags & FS_O_CREAT) {
+        int prc = fs_perm_check_parent_write(kpath);
+        if (prc != 0) return prc;
+    }
+
+    /* O_TRUNC: 原地截断为空文件，保留 inode 属主/权限；旧实现先 delete
+     * 再 create，既丢属主/权限，又在无 O_CREAT 时让路径消失。 */
     if (exists && (flags & FS_O_TRUNC)) {
-        extern int ext2_64_delete_file(const char *);
-        if (ext2_64_delete_file(kpath) != 0) return -5;
-        exists = 0;
+        extern int ext2_64_truncate_file(const char *, uint64_t);
+        if (ext2_64_truncate_file(kpath, 0) != 0) return -5;
     }
 
     int fd = fs_fd_alloc(kpath, flags & 3);
@@ -177,11 +193,10 @@ int64_t fs_do_open_kernel(const char *kpath, int flags, int mode)
                 return -5;  /* EIO */
             }
         }
-        /* M5-00: open(O_CREAT, mode) 的 mode 之前被完全忽略，所有新文件固定 0644。
-         * steamcmd 更新器解包时用 open(..., 0755) 创建可执行文件，结果更新完
-         * 的 linux32/steamcmd 等全停在 0644，重启 exec 失败。这里在创建后按
-         * mode（套默认 umask 022）写回 inode 权限位。 */
-        int cm = mode & 0777 & ~022;
+        /* M5-00: open(O_CREAT, mode) 的 mode 不能忽略。创建时 ext2 已写入
+         * 调用者 euid/egid；这里按调用者 umask 应用最终权限位（mode=0
+         * 保留旧调用默认 0644）。 */
+        int cm = fs_perm_file_mode(mode);
         if (cm) {
             extern int64_t syscall64_chmod_kpath(const char *, int);
             (void)syscall64_chmod_kpath(kpath, cm);

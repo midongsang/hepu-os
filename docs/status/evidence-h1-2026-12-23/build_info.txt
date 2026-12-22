@@ -1,0 +1,6 @@
+H1 build info (2026-12-23)
+kernel64 bytes: 1386432
+kernel64 sha256: eb12e77f1f83519acea693e38ee1b3636f3c2a00ac5aeb9d1e5b946b4a18cdec
+sec_h0_probe.elf sha256: bfe4fe6052caa5ddc7cc5e3781eca319db9f5bac623a3cd458eea25d6f5c4be6
+h0_rsa_probe sha256: fb485ec059f87f756e61d2583461e2d08639daa09c2e10f0c58a9678ee878c24
+boot layout: [BOOT-LAYOUT] OK: kernel=1386432/1441792 bytes (96.16%), margin=55360

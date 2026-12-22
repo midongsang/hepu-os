@@ -29,6 +29,9 @@ extern uint32_t ext2_64_lookup(const char *path);
 extern int      ext2_64_create_file(const char *path);
 extern int      ext2_64_stat_ino(const char *path, uint32_t *size,
                                  uint8_t *isdir, uint32_t *ino);
+extern int      ext2_64_stat_attrs(const char *path, uint32_t *size,
+                                   uint8_t *isdir, uint32_t *ino,
+                                   uint32_t *mode, uint32_t *uid, uint32_t *gid);
 extern int      ext2_64_read_file_offset(const char *path, uint8_t *buf,
                                         uint32_t size, uint32_t offset);
 extern int      ext2_64_write_file_offset(const char *path, const uint8_t *buf,
@@ -91,17 +94,17 @@ static long ext2_ioctl(struct vfs_file *f, uint64_t cmd, void *uarg)
 
 static int ext2_stat(struct vfs_node *v, struct vfs_stat *out)
 {
-    uint32_t sz = 0;
+    uint32_t sz = 0, ino = 0, mode = 0, uid = 0, gid = 0;
     uint8_t  isdir = 0;
-    uint32_t ino = 0;
-    if (ext2_64_stat_ino(v->path, &sz, &isdir, &ino) != 0) return -1;
+    if (ext2_64_stat_attrs(v->path, &sz, &isdir, &ino,
+                           &mode, &uid, &gid) != 0) return -1;
 
     out->dev     = 1;
     out->ino     = ino;
     out->nlink   = 1;
-    out->mode    = isdir ? 0x41ED : 0x81A4;   /* 0755 dir / 0644 file */
-    out->uid     = 0;
-    out->gid     = 0;
+    out->mode    = mode;
+    out->uid     = uid;
+    out->gid     = gid;
     out->size    = sz;
     out->blksize = 4096;
     out->blocks  = (sz + 511) / 512;

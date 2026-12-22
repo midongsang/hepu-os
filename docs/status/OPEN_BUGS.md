@@ -2,7 +2,7 @@
 title: 当前未关闭问题清单
 status: active
 sys_version: 0.69.1
-updated: 2026-12-22
+updated: 2026-12-23
 owner: status
 source_of_truth: kernel/arch/x86_64/
 ---
@@ -14,6 +14,14 @@ source_of_truth: kernel/arch/x86_64/
 > 状态口径同 `docs/status/DOC_FACT_CORRECTION_2026-12-02.md`：源码存在、编入构建、调用链可达、运行证据四层全过才算可用。
 > 0.65.0 → 0.68.0 开发期的功能/修复/硬化登记见
 > [`DEVELOPMENT_LEDGER_0_65_TO_0_68.md`](DEVELOPMENT_LEDGER_0_65_TO_0_68.md)；普通修复不 bump 版本。
+
+## 2026-12-23 已关闭
+
+- `OPEN-BOOT-PT-01` **内核 BSS 增长后 `vmm64_init` 复位（已修复）**：现象为启动停在 `[OK] PIT timer initialized`，随后 Stage2 反复重启。根因判断：`pmm64_init` 把 Stage2 页表保留区写成旧地址 `0x200000..0x206FFF`，但 Stage2 实际 `PT_BASE=0x2E00000`（`PT_BASE..PT_BASE+0x7FFF` 8 页）；旧内核 `_end=0x2DF7F40` 时距页表仅余 8 页，H1 新增代码使 `.bss` 起点后移一页到 `0x253000`、`_end=0x2DF8F40`，剩余 7 页被 `vmm64_init` 分配完并清零正在使用的 Stage2 PML4，返回取指 `#PF`（CR2=RIP=0x102199，CR3=0x2E00000）并 triple fault。影响范围：64 位启动路径（新增任一使镜像跨 4KB 的代码即可触发）。复现证据：`docs/status/evidence-h1-2026-12-23/pre_fix_reset_gate.log`（修复前 PIT 后复位串口）与 `qemu_boot_pt_debug.log`（QEMU `-d int,cpu_reset,guest_errors` 显示返回取指 `#PF`、CR2=RIP=0x102199、CR3=0x2E00000）。修复：`pmm64.c` 按真实 `0x2E00000..0x2E07FFF` 保留 Stage2 页表，`tools/boot_layout.env` + `tools/check_boot_layout.py` 增加单一真源与源码一致性护栏；H1 门禁 `PASS`。
+
+## 2026-12-23 开放（H1 后续边界）
+
+- `OPEN-FS-STAT-TRAVERSE` **`stat/lstat` 路径解析尚未检查父目录 search(X) 权限**：现象：非 root 对 `0700` 无权限目录内文件执行 `stat/lstat` 仍可取得 `st_mode/st_uid/st_gid/st_size/st_ino`（文件内容读写与 `open/access/chdir/unlink` 已由 H1 闸门拒绝）。根因判断：`sys_stat` → `resolve_stat` → `vfs64_stat/ext2_64_stat_attrs` 未调用 `fs_perm_check_path(kp, 0)` 的目录穿越判定。影响范围：元数据可见性（低危），不影响写入隔离；`chmod/chown` 同路径也依赖 lookup 而未做父目录 search 检查，但均要求属主/root。复现证据：源码路径 `kernel/arch/x86_64/fs_stat_sys.c` 的 `sys_stat/resolve_stat`（无 `fs_perm` 调用）与 `user/apps/sec_h0_probe.c` 的 `/h1_priv` 0700 夹具。下一步：在 H6 审计中给 `sys_stat/sys_newfstatat` 路径分支接入仅目录穿越判定，并补 uid=1000 的 `stat(/h1_priv/file)` 负向探针。
 
 ## 2026-12-22 已关闭
 

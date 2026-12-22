@@ -28,8 +28,9 @@
 
 #define STAT_BYTES 144
 
-extern int ext2_64_stat_ino(const char *path, uint32_t *size, uint8_t *isdir,
-                            uint32_t *ino);
+extern int ext2_64_stat_attrs(const char *path, uint32_t *size, uint8_t *isdir,
+                              uint32_t *ino, uint32_t *mode,
+                              uint32_t *uid, uint32_t *gid);
 
 /* Linux x86_64 struct stat 布局（这份注释是**唯一**权威，stat 与 fstat 共用）:
  *   0 st_dev(8)      | 8 st_ino(8)    | 16 st_nlink(8)  | 24 st_mode(4)
@@ -47,15 +48,16 @@ extern int ext2_64_stat_ino(const char *path, uint32_t *size, uint8_t *isdir,
  * st_ino 必须是**真实** inode：ld.so 用 (st_dev, st_ino) 判断"两个路径是不是
  * 同一个已加载对象"。全 0 会让所有文件看起来是同一个。
  */
-static void fill_stat(uint8_t *sb, uint32_t sz, uint8_t isdir, uint32_t ino)
+static void fill_stat(uint8_t *sb, uint32_t sz, uint32_t mode,
+                      uint32_t uid, uint32_t gid, uint32_t ino)
 {
     for (int i = 0; i < STAT_BYTES; i++) sb[i] = 0;
     *(uint64_t *)(sb + 0)  = 1;                       /* st_dev */
     *(uint64_t *)(sb + 8)  = ino;                     /* st_ino (真实) */
     *(uint64_t *)(sb + 16) = 1;                       /* st_nlink */
-    *(uint32_t *)(sb + 24) = isdir ? 0x41ED : 0x81A4;  /* 0755 dir / 0644 file */
-    *(uint32_t *)(sb + 28) = 0;                       /* st_uid (系统没有 uid 概念) */
-    *(uint32_t *)(sb + 32) = 0;                       /* st_gid */
+    *(uint32_t *)(sb + 24) = mode;                    /* st_mode（真实 inode） */
+    *(uint32_t *)(sb + 28) = uid;                     /* st_uid（真实 inode） */
+    *(uint32_t *)(sb + 32) = gid;                     /* st_gid（真实 inode） */
     *(uint64_t *)(sb + 40) = 0;                       /* st_rdev */
     *(uint64_t *)(sb + 48) = sz;                      /* st_size */
     *(uint64_t *)(sb + 56) = 4096;                    /* st_blksize */
@@ -68,16 +70,20 @@ static void fill_stat(uint8_t *sb, uint32_t sz, uint8_t isdir, uint32_t ino)
 
 /* P3-6: 属性解析先走 VFS（后端 -> vfs_stat）；未命中挂载后端时回退
  * ext2_64_stat_ino 直调。已走/未走清单见 docs/design/VFS64.md。 */
-static int resolve_stat(const char *kp, uint32_t *sz, uint8_t *isdir, uint32_t *ino)
+static int resolve_stat(const char *kp, uint32_t *sz, uint32_t *mode,
+                        uint32_t *uid, uint32_t *gid, uint32_t *ino)
 {
     struct vfs_stat vs;
     if (vfs64_stat(kp, &vs) == 0) {
-        *sz     = (uint32_t)vs.size;
-        *isdir  = (vs.mode & 0x4000) ? 1 : 0;
-        *ino    = (uint32_t)vs.ino;
+        *sz   = (uint32_t)vs.size;
+        *mode = vs.mode;
+        *uid  = vs.uid;
+        *gid  = vs.gid;
+        *ino  = (uint32_t)vs.ino;
         return 0;
     }
-    return ext2_64_stat_ino(kp, sz, isdir, ino);
+    uint8_t isdir = 0;
+    return ext2_64_stat_attrs(kp, sz, &isdir, ino, mode, uid, gid);
 }
 
 int64_t sys_stat(const char *path, void *statbuf)
@@ -86,11 +92,11 @@ int64_t sys_stat(const char *path, void *statbuf)
     char kp[256];
     if (copy_user_path(kp, sizeof(kp), path) < 0) return -1;
 
-    uint32_t sz = 0; uint8_t id = 0; uint32_t ino = 0;
-    if (resolve_stat(kp, &sz, &id, &ino) != 0) return -1;
+    uint32_t sz = 0, mode = 0, uid = 0, gid = 0, ino = 0;
+    if (resolve_stat(kp, &sz, &mode, &uid, &gid, &ino) != 0) return -1;
 
     uint8_t sb[STAT_BYTES];
-    fill_stat(sb, sz, id, ino);
+    fill_stat(sb, sz, mode, uid, gid, ino);
     if (statbuf && copy_to_user(statbuf, sb, STAT_BYTES) != 0) return FS_EFAULT;
     return 0;
 }
@@ -102,11 +108,11 @@ int64_t sys_fstat(int fd, void *statbuf)
     char kp[256];
     if (fs_fd_get_path(fd, kp, sizeof(kp)) != 0) return -1;
 
-    uint32_t sz = 0; uint8_t id = 0; uint32_t ino = 0;
-    if (resolve_stat(kp, &sz, &id, &ino) != 0) return FS_ENOENT;
+    uint32_t sz = 0, mode = 0, uid = 0, gid = 0, ino = 0;
+    if (resolve_stat(kp, &sz, &mode, &uid, &gid, &ino) != 0) return FS_ENOENT;
 
     uint8_t sb[STAT_BYTES];
-    fill_stat(sb, sz, id, ino);
+    fill_stat(sb, sz, mode, uid, gid, ino);
     if (copy_to_user(statbuf, sb, STAT_BYTES) != 0) return FS_EFAULT;
     return 0;
 }
