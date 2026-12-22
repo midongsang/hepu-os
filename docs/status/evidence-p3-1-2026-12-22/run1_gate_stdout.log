@@ -1,0 +1,26 @@
+[    0.0s] 镜像: /home/user/Doubao/chats/38452875115179010/.m5work/p3_1/run1.img (3227881472 bytes), mem=2048 smp=2
+[    0.0s] 启动 QEMU: /home/user/Doubao/chats/38452875115179010/.toolchain/pkg/root2/usr/bin/qemu-system-x86_64 -L /home/user/Doubao/chats/38452875115179010/.toolchain/pkg/datadir -rtc base=localtime -drive format=raw,file=/home/user/Doubao/chats/38452875115179010/.m5work/p3_1/run1.img,file.locking=off -m 2048 -smp 2 -display none -vga std -serial file:/home/user/Doubao/chats/38452875115179010/.m5work/p3_1/run1/serial.log -no-reboot -monitor unix:/home/user/Doubao/chats/38452875115179010/.m5work/p3_1/run1/monitor.sock,server,nowait -qmp unix:/home/user/Doubao/chats/38452875115179010/.m5work/p3_1/run1/qmp.sock,server=on,wait=off
+[    4.3s] serial marker desktop frame1 at +3.0s
+[    9.6s] PASS desktop_ready: luma=141.1
+[   18.1s] serial marker game session begin at +0.0s
+[   18.1s] PASS launcher_start_cs: session begin received
+[   50.3s] serial marker xorg ready at +32.2s
+[   50.3s] serial marker xash launching at +0.0s
+[   50.3s] PASS xorg_xash_launched: xash3d exec
+[  479.7s] PASS de_dust_select_team: screenshot=poll_map_36.png
+[  526.3s] PASS spawned_with_hud: serial scoring marker + screenshot luma=129.2
+[  538.6s] mouse look diff pixels=146786
+[  538.6s] PASS mouse_look: diff=146786
+[  545.7s] keyboard W hold diff pixels=182531 (informational; warmup may freeze)
+[  558.2s] keyboard slot3 try1 diff pixels=699634
+[  558.2s] PASS keyboard_input: 按 3 武器槽切换画面响应 diff=699634
+[  583.9s] attack click diff pixels=12082 (informational)
+[  594.0s] PASS quit_direct_via_f10: F10 quit prompt 直接正常退出 (desktop restored 已出现)
+[  594.0s] serial marker desktop restored at +0.0s
+[  594.0s] PASS desktop_restored: serial marker received
+[  595.2s] PASS desktop_restore_redraw: luma=140.8, PERF/desk_tick present
+[  599.0s] PASS desktop_input_after_restore: diff=141932
+[  600.4s] PASS serial_hygiene: PANIC/#PF/#GP/Host_Error/Could not load model/LLVM ERROR = 0
+[  600.4s] PASS xash_clean_exit: xash/session rc=0
+[  600.4s] GATE_XASH: PASS (total 600.4s)
+[GATE_XASH] workdir=/home/user/Doubao/chats/38452875115179010/.m5work/p3_1/run1 result=PASS serial=/home/user/Doubao/chats/38452875115179010/.m5work/p3_1/run1/serial.log

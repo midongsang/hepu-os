@@ -17,6 +17,7 @@ export GALLIUM_DRIVER=llvmpipe
 APP_ROOT="${1:-/data/apps/cs16}"
 XORG_BIN="${XORG_BIN:-/usr/lib/xorg/Xorg}"
 XORG_CONF="${XORG_CONF:-/etc/X11/xorg.conf}"
+XORG_LOG="${XORG_LOG:-/tmp/xorg.log}"
 XORG_DISPLAY="${XORG_DISPLAY:-:0}"
 # 默认参数须保持在 HEPU_EXEC_MAX_ARGC=16 以内（含 argv0 与末尾 -log <path> 2）。
 # +maxplayers 8 是 G2 关键：Xash 本地监听服务器默认 maxplayers=1，会导致队伍
@@ -77,7 +78,7 @@ bb_mkdir_p() {
 }
 
 # 清掉上次异常退出留下的锁/socket（旧测试盘曾因 .X0-lock 导致 Xorg 直接退出）。
-bb_rm /tmp/.X0-lock /tmp/.X11-unix/X0 2>/dev/null
+bb_rm /tmp/.X0-lock /tmp/.X11-unix/X0 "$XORG_LOG" 2>/dev/null
 
 X_PID=""
 cleanup() {
@@ -104,8 +105,12 @@ echo "$LOG_PREFIX start display=$XORG_DISPLAY xash=$XASH_BIN basedir=$BASE_DIR"
 # 找不到 Xorg(加 -terminate 也未触发退出)。桌面会话的兜底在 desktop64.c:
 # hepu_exec 返回后若仍有 fb owner, 终止该遗留进程并释放前台。独立 shell
 # 调用本脚本时的 Xorg 残留清理仍是缺口, 见状态文档。
-"$XORG_BIN" -ac "$XORG_DISPLAY" -config "$XORG_CONF" -logfile /dev/ttyS0 \
-    -verbose 3 -noreset -novtswitch -listen tcp -nolisten local &
+# P3-1：Xorg 的 dbus-core 在无 system bus 时每 10s 重连并打一条 (EE)；
+# HepuOS 没有 dbus daemon，把 Xorg 日志/stdio 移到 /tmp/xorg.log 而不是
+# /dev/ttyS0，避免周期性噪声污染串口。Xorg 启动失败仍保留日志路径供排查。
+"$XORG_BIN" -ac "$XORG_DISPLAY" -config "$XORG_CONF" -logfile "$XORG_LOG" \
+    -verbose 3 -noreset -novtswitch -listen tcp -nolisten local \
+    >/dev/null 2>&1 &
 X_PID=$!
 echo "$LOG_PREFIX xorg pid=$X_PID"
 
@@ -114,7 +119,7 @@ if [ -f /bin/xwait ]; then
     /bin/xwait
     wrc=$?
     if [ "$wrc" -ne 0 ]; then
-        echo "$LOG_PREFIX ERROR: xwait rc=$wrc (Xorg pid=$X_PID)"
+        echo "$LOG_PREFIX ERROR: xwait rc=$wrc (Xorg pid=$X_PID log=$XORG_LOG)"
         exit 7
     fi
 else

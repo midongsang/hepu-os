@@ -1,0 +1,22 @@
+debugfs 1.46.5 (30-Dec-2021)
+debugfs: rm /usr/bin/xash-session.sh
+
+debugfs: write /home/user/Doubao/chats/38452875115179010/hepu-os/rootfs/usr/bin/xash-session.sh /usr/bin/xash-session.sh
+Allocated inode: 1322
+debugfs: set_inode_field /usr/bin/xash-session.sh mode 0100755
+debugfs: set_inode_field /usr/bin/xash-session.sh uid 0
+debugfs: set_inode_field /usr/bin/xash-session.sh gid 0
+debugfs: rm /bin/resident.elf
+
+debugfs: write /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/resident.elf /bin/resident.elf
+Allocated inode: 13
+debugfs: set_inode_field /bin/resident.elf mode 0100755
+debugfs: set_inode_field /bin/resident.elf uid 0
+debugfs: set_inode_field /bin/resident.elf gid 0
+debugfs: rm /bin/logd.elf
+
+debugfs: write /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/logd.elf /bin/logd.elf
+Allocated inode: 50
+debugfs: set_inode_field /bin/logd.elf mode 0100755
+debugfs: set_inode_field /bin/logd.elf uid 0
+debugfs: set_inode_field /bin/logd.elf gid 0

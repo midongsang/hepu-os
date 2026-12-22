@@ -33,9 +33,11 @@ int uproc64_load_image(const char *path, int argc, const char *const argv[],
     for (unsigned int i = 0; i < sizeof(*img); i++) ((uint8_t *)img)[i] = 0;
     (void)argc; (void)argv;   /* 初始栈构造仍在进程模块，第二阶段下沉 */
 
-    vga_puts("[USER64] exec: ");
-    vga_puts(path);
-    vga_puts("\n");
+    if (!uproc_exec_log_quiet()) {
+        vga_puts("[USER64] exec: ");
+        vga_puts(path);
+        vga_puts("\n");
+    }
 
     /* 1. 从ext2读取ELF文件 - V0.20.15: 动态分配, 支持大ELF
      *
@@ -85,16 +87,18 @@ int uproc64_load_image(const char *path, int argc, const char *const argv[],
         return HEPU_E_NOENT;
     }
 
-    vga_puts("[USER64] exec: read ");
-    char buf[16];
-    int n = file_size, i = 0;
-    char tmp[16];
-    do { tmp[i++] = n % 10 + '0'; } while ((n /= 10) > 0);
-    int j = 0;
-    while (i > 0) buf[j++] = tmp[--i];
-    buf[j] = 0;
-    vga_puts(buf);
-    vga_puts(" bytes\n");
+    if (!uproc_exec_log_quiet()) {
+        vga_puts("[USER64] exec: read ");
+        char buf[16];
+        int n = file_size, i = 0;
+        char tmp[16];
+        do { tmp[i++] = n % 10 + '0'; } while ((n /= 10) > 0);
+        int j = 0;
+        while (i > 0) buf[j++] = tmp[--i];
+        buf[j] = 0;
+        vga_puts(buf);
+        vga_puts(" bytes\n");
+    }
 
     /* 2. 验证ELF64 */
     if (elf64_verify(elf_buffer) != 0) {
@@ -105,15 +109,17 @@ int uproc64_load_image(const char *path, int argc, const char *const argv[],
 
     /* 3. 获取入口点 */
     uint64_t entry = elf64_get_entry(elf_buffer);
-    vga_puts("[USER64] exec: entry=");
-    char hex[] = "0123456789ABCDEF";
-    char hbuf[19];
-    uint64_t addr = entry;
-    hbuf[0]='0'; hbuf[1]='x';
-    for (int i = 0; i < 16; i++) { hbuf[17-i] = hex[addr & 0xF]; addr >>= 4; }
-    hbuf[18] = 0;
-    vga_puts(hbuf);
-    vga_puts("\n");
+    if (!uproc_exec_log_quiet()) {
+        vga_puts("[USER64] exec: entry=");
+        char hex[] = "0123456789ABCDEF";
+        char hbuf[19];
+        uint64_t addr = entry;
+        hbuf[0]='0'; hbuf[1]='x';
+        for (int i = 0; i < 16; i++) { hbuf[17-i] = hex[addr & 0xF]; addr >>= 4; }
+        hbuf[18] = 0;
+        vga_puts(hbuf);
+        vga_puts("\n");
+    }
 
     /* 4. 判定 ABI 并选择映射基址（V0.33）
      *
@@ -154,9 +160,11 @@ int uproc64_load_image(const char *path, int argc, const char *const argv[],
             kfree(elf_buffer);
             return HEPU_E_LOAD;
         }
-        vga_puts("[USER64] exec: dynamic ELF, interpreter=");
-        vga_puts(interp_path);
-        vga_puts("\n");
+        if (!uproc_exec_log_quiet()) {
+            vga_puts("[USER64] exec: dynamic ELF, interpreter=");
+            vga_puts(interp_path);
+            vga_puts("\n");
+        }
     }
 
     if (is_linux_abi && link_base && link_base < UWIN_START) {
@@ -187,11 +195,13 @@ int uproc64_load_image(const char *path, int argc, const char *const argv[],
             kfree(elf_buffer);
             return HEPU_E_NOMEM;
         }
-        vga_puts("[USER64] PIE load bias: base=");
-        vga_put_hex(map_base);
-        vga_puts(" size=");
-        vga_put_hex(need);
-        vga_puts("\n");
+        if (!uproc_exec_log_quiet()) {
+            vga_puts("[USER64] PIE load bias: base=");
+            vga_put_hex(map_base);
+            vga_puts(" size=");
+            vga_put_hex(need);
+            vga_puts("\n");
+        }
     }
 
     /* 加载ELF到内核内存（带偏置） */
@@ -284,11 +294,13 @@ int uproc64_load_image(const char *path, int argc, const char *const argv[],
         interp_load_size = g_elf_last_load_size;
         interp_entry_vaddr = g_elf_last_entry;
         kfree(ibuf);
-        vga_puts("[USER64] interpreter loaded at ");
-        vga_put_hex(interp_code_vaddr);
-        vga_puts(", entry=");
-        vga_put_hex(interp_entry_vaddr);
-        vga_puts("\n");
+        if (!uproc_exec_log_quiet()) {
+            vga_puts("[USER64] interpreter loaded at ");
+            vga_put_hex(interp_code_vaddr);
+            vga_puts(", entry=");
+            vga_put_hex(interp_entry_vaddr);
+            vga_puts("\n");
+        }
     }
 
     /* 动态程序：CPU 从解释器入口开始跑；AT_ENTRY 仍指向主程序 _start。 */

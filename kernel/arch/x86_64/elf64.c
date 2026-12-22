@@ -13,6 +13,7 @@ extern void vga_puts(const char *s);
 extern void vga_put_hex(uint64_t val);
 extern void *kmalloc(uint64_t size);
 extern void kfree(void *ptr);
+extern int uproc_exec_log_quiet(void);
 
 /* 最近一次ELF加载的大小（用于user_process_exec） */
 uint64_t g_elf_last_load_size = 0;
@@ -387,11 +388,13 @@ void *elf64_load_biased(void *elf_data, uint64_t size, uint64_t map_base)
         return NULL;
     }
 
-    vga_puts("[ELF64] Loading ELF64: entry=");
-    vga_put_hex(ehdr->e_entry);
-    vga_puts(", phdr=");
-    vga_put_hex(ehdr->e_phnum);
-    vga_puts("\n");
+    if (!uproc_exec_log_quiet()) {
+        vga_puts("[ELF64] Loading ELF64: entry=");
+        vga_put_hex(ehdr->e_entry);
+        vga_puts(", phdr=");
+        vga_put_hex(ehdr->e_phnum);
+        vga_puts("\n");
+    }
 
     /* 段扫描：算出镜像原点与大小（与 elf64_image_size 共用同一套算法） */
     uint64_t code_start = 0, total_size = 0;
@@ -405,13 +408,15 @@ void *elf64_load_biased(void *elf_data, uint64_t size, uint64_t map_base)
     uint64_t map_at = map_base ? map_base : code_start;
     uint64_t bias = map_at - code_start;   /* 虚拟地址修正量 */
 
-    vga_puts("[ELF64] Total memory needed: ");
-    vga_put_hex(total_size);
-    vga_puts(" bytes (code_start=");
-    vga_put_hex(code_start);
-    vga_puts(", map_at=");
-    vga_put_hex(map_at);
-    vga_puts(")\n");
+    if (!uproc_exec_log_quiet()) {
+        vga_puts("[ELF64] Total memory needed: ");
+        vga_put_hex(total_size);
+        vga_puts(" bytes (code_start=");
+        vga_put_hex(code_start);
+        vga_puts(", map_at=");
+        vga_put_hex(map_at);
+        vga_puts(")\n");
+    }
 
     /* 分配内存 */
     void *load_base = kmalloc(total_size);
@@ -426,15 +431,17 @@ void *elf64_load_biased(void *elf_data, uint64_t size, uint64_t map_base)
         if (phdr[i].p_type != PT_LOAD) continue;
         if (phdr[i].p_vaddr < code_start) continue;  /* 头部段等, 用户态不需要 */
 
-        vga_puts("[ELF64] Segment ");
-        vga_put_hex(i);
-        vga_puts(": vaddr=");
-        vga_put_hex(phdr[i].p_vaddr);
-        vga_puts(", filesz=");
-        vga_put_hex(phdr[i].p_filesz);
-        vga_puts(", memsz=");
-        vga_put_hex(phdr[i].p_memsz);
-        vga_puts("\n");
+        if (!uproc_exec_log_quiet()) {
+            vga_puts("[ELF64] Segment ");
+            vga_put_hex(i);
+            vga_puts(": vaddr=");
+            vga_put_hex(phdr[i].p_vaddr);
+            vga_puts(", filesz=");
+            vga_put_hex(phdr[i].p_filesz);
+            vga_puts(", memsz=");
+            vga_put_hex(phdr[i].p_memsz);
+            vga_puts("\n");
+        }
 
         /* 复制文件内容到虚拟地址（相对于code_start） */
         if (phdr[i].p_filesz > 0) {
@@ -515,7 +522,7 @@ void *elf64_load_biased(void *elf_data, uint64_t size, uint64_t map_base)
                     *loc = map_at + (uint64_t)r_addend - code_start;
                     applied++;
                 }
-                if (applied) {
+                if (applied && !uproc_exec_log_quiet()) {
                     vga_puts("[ELF64] RELATIVE relocs applied: ");
                     vga_put_hex(applied);
                     vga_puts("\n");
@@ -544,7 +551,8 @@ void *elf64_load_biased(void *elf_data, uint64_t size, uint64_t map_base)
         mod->strtab_size = 0;
     }
 
-    vga_puts("[ELF64] ELF loaded successfully\n");
+    if (!uproc_exec_log_quiet())
+        vga_puts("[ELF64] ELF loaded successfully\n");
     g_elf_last_load_size = total_size;
     g_elf_last_code_start = map_at;                                   /* 映射基址 */
     g_elf_last_origin = code_start;                                   /* 镜像原点 */
@@ -578,9 +586,11 @@ int elf64_load_library(const char *name, void *data, uint64_t size)
             mod->base = data;
             mod->size = size;
             mod->ehdr = (elf64_header_t*)data;
-            vga_puts("[ELF64] Loaded library: ");
-            vga_puts(name);
-            vga_puts("\n");
+            if (!uproc_exec_log_quiet()) {
+                vga_puts("[ELF64] Loaded library: ");
+                vga_puts(name);
+                vga_puts("\n");
+            }
             return i;
         }
     }
@@ -812,8 +822,10 @@ int elf64_relocate(elf64_loaded_t *mod)
         }
     }
 
-    vga_puts("[ELF64] Relocation done: ");
-    vga_put_hex(rel_count);
-    vga_puts(" entries\n");
+    if (!uproc_exec_log_quiet()) {
+        vga_puts("[ELF64] Relocation done: ");
+        vga_put_hex(rel_count);
+        vga_puts(" entries\n");
+    }
     return rel_count;
 }

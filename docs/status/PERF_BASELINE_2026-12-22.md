@@ -88,7 +88,7 @@ python3 tools/perf_smp_probe.py --img /tmp/hepu-perf.img --smp 2 \
 - **旧故障链**：P3-0 原使用的 `/tmp/hepu_rootfs.ext2` 是 P2 遗留的已改写副本。旧记录显示注入后探针 inode 为 `12157`，数据块含 `648811、648815、648816、1494192、1494193、2699924`；对照原始根分区，`12157` 是 `/var/log/hepu/.cursor`，`648815/648816/1494192/1494193/2699924` 属于 `/var/log/hepu/20261222.log`，`648811` 是原 `xash-session.sh` 的旧块。在该不一致文件系统上执行 `rm/write`，`debugfs` 把探针分配到了仍然被引用的 inode/块；客机 `logd` 追加启动日志覆盖探针，第二轮 `ld.so` 报 `LD_PRELOAD ... invalid ELF header`。
 - **新注入复验**：从原始镜像 fresh extract 根分区（不复用旧副本）后重新注入仓库脚本与探针；新探针 inode `12165`、块 `1696441–1696444、2700231–2700233`，与脚本/日志块无重叠（`icheck` 唯一归属）。同一镜像**启动前不重新 dd 根分区，连续两轮** SMP2 门禁均 PASS：562.8 s / 612.8 s，30 / 32 行 `[FRAMESTAT]`，串口均出现 `frame probe=/usr/lib/xash-frame-probe.so`，无 `cannot be preloaded` / `invalid ELF header`；两轮结束后探针 inode/ELF 头均保持。证据 `fixcheck1_*`、`fixcheck2_*`。该复验只验证注入与跨启动存活，不作为新性能基线。
 - **未修复边界（已由 F0 收口，2026-12-22）**：原始 `hepu-g2.img` 的 ext2 元数据损坏仍在（未改写原镜像）；F0 已在副本上修复并验证：`unlink` 坏日志保 DRI、`e2fsck -fy` 清损坏 busybox、清除异常普通文件硬链接、注入当前脚本与重建探针，最终 rootfs `e2fsck -fn` 0 错误，同一镜像两轮 SMP2 门禁 PASS（35 / 29 帧），探针 inode/hash 两轮后不变。详见 `docs/status/F0_CLEAN_BASELINE_2026-12-22.md` 与 `docs/status/evidence-f0-2026-12-22/`。
-- 本轮只做仪表与基线，尚未改任何渲染/调度配置；`P3-1` 噪声清理、`P3-2` 渲染 A/B 仍用本基线 `gameplay` p50/p95 与 swap p50/p95 对比。
+- 本轮只做仪表与基线，尚未改任何渲染/调度配置；`P3-2` 渲染 A/B 用本基线 `gameplay` p50/p95 与 swap p50/p95 对比；`P3-1` 日志/串口噪声清理已完成，见 [P3-1 状态](P3_1_NOISE_CLEANUP_2026-12-22.md)（可观测性清理，不改变本基线性能结论）。
 - TCG 单机两轮、每轮仅 21 个 gameplay 帧；分位数样本小，绝对 FPS 不代表 KVM/真机。
 
 ## 6. 证据清单（`docs/status/evidence-p3-2026-12-22/`）

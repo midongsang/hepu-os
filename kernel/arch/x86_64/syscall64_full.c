@@ -32,6 +32,7 @@
 
 extern int vga_printf(const char *fmt, ...);
 extern int user_process_current_slot(void);
+extern int uproc_exec_log_quiet(void);
 extern void syscall64_set_fork_snap(uint64_t addr);
 
 int g_running_linux_elf = 0;  /* V0.20.70: 当前是否在运行Linux ABI ELF */
@@ -3551,9 +3552,11 @@ static void sys_exit(int code)
       int sl = user_process_current_slot();
       if (sl >= 0) uthread_clear_owner(sl); }
 
-    vga_puts("\n[SYSCALL64] Process exited with code ");
-    print_syscall_number((int64_t)code);
-    vga_puts("\n");
+    if (!uproc_exec_log_quiet() || (int64_t)code != 0) {
+        vga_puts("\n[SYSCALL64] Process exited with code ");
+        print_syscall_number((int64_t)code);
+        vga_puts("\n");
+    }
 
     /* 普通（非 fork）用户进程退出：回收自己的 user_process 槽并返回 Shell。 */
     extern void user_exit_to_kernel(void);

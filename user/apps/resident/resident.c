@@ -516,7 +516,9 @@ int main(void)
         sc6(SYS_SLEEP, 1000, 0, 0, 0, 0, 0);
         tick++;
 
-        if ((tick % 2) == 0) {
+        /* P3-1：内部 tick 仍是 1s 心跳；串口只保留启动前两次（探针判活）
+         * 和每 30 tick（约 30s）一次低频心跳，避免常驻日志刷屏。 */
+        if (tick == 2 || tick == 4 || (tick % 30) == 0) {
             puts("[RESIDENT] tick ");
             put_dec(tick);
             puts("\n");

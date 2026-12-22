@@ -1,0 +1,20 @@
+P3-1 串口噪声前后对比（SMP2, 2048 MB, G3 门禁，原始 serial.log 计数）
+
+指标                                   F0 run1   F0 run2  P3-1 run1  P3-1 run2
+raw bytes                              66558     65020      43122      42943
+chars (CR stripped)                    64469     62999      42102      41926
+lines                                   1515      1481        932        929
+[RESIDENT] tick                          300       276         21         20
+dbus-core: error connecting               24        20          0          0
+Connection refused                        24        20          0          0
+(II)                                      74        74          0          0
+(EE)                                      30        26          0          0
+[USER64] exec: /bin/logd.elf               4         4          0          0
+[UPROC] exec path=/bin/logd.elf            4         4          0          0
+[LOGD] consumed=                           2         2          2          2
+[FRAMESTAT]                               35        29         29         29
+[XASH-SESSION]                             9         9          9          9
+
+门禁结果：P3-1 run1 PASS 600.7s / 29 帧；run2 PASS 582.0s / 29 帧；两轮 serial_hygiene 均 0。
+确定性变化：resident tick 300/276 → 21/20；Xorg dbus 错 24/20 → 0；Xorg (II)/(EE) 74/30 与 74/26 → 0（日志移出串口）；logd 周期 exec 日志 4/4 → 0，[LOGD] consumed= 仍为 2/2。
+墙钟 600.7/582.0s 相对 F0 613.1/566.4s 属 TCG 波动，P3-1 不宣称性能收益。

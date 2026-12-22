@@ -115,13 +115,19 @@ def main():
         if not desk:
             raise RuntimeError("desktop did not start while resident runs")
 
-        # 桌面启动后等待 6 秒，要求 resident 仍在推进且 gui 服务升级。
-        end = time.time() + 6
+        # P3-1：串口 tick 降为每 30s 一次低频心跳；桌面启动后最多等 35s
+        # 要求出现至少一次新 tick，确认 AP 上 resident 仍在推进。
+        desk_mark = serial.mark()
+        end = time.time() + 35
+        tick_after = ""
         while time.time() < end:
-            time.sleep(0.1)
+            tick_after = serial.since(desk_mark)
+            if "[RESIDENT] tick" in tick_after:
+                break
+            time.sleep(0.2)
         body = serial.since(m)
-        if body.count("[RESIDENT] tick") < 2:
-            raise RuntimeError("resident stopped after desktop started")
+        if "[RESIDENT] tick" not in tick_after:
+            raise RuntimeError("resident stopped after desktop started (no 30s heartbeat within 35s)")
         if "[SERVICES] gui active healthy" not in serial.text:
             raise RuntimeError("gui service did not upgrade to healthy")
 
