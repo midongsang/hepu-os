@@ -37,6 +37,12 @@
 - **诚实边界**：未直接测帧间隔，vCPU1 利用率未上升（未改调度器/未卸载到 GPU），按原验收字面“帧间隔或 CPU1”仅部分满足；TLB skip 的确定性收益是 IPI 计数，未证明单独墙钟收益。状态文档 `docs/status/P2_MULTICORE_PERF_2026-12-22.md`，证据 `docs/status/evidence-p2-2026-12-22/`。
 - **下一步**：进入 P3 性能基线细化（直接帧计时、VMA/页缓存/渲染路径、可观测噪声清理），详细任务与验收已记录在 `docs/planning/P3_PERF_BASELINE_PLAN_2026-12-22.md`；或在 P2 余项做多核用户线程调度实验；P0 遗留 `HEPU_EXEC_MAX_ARGC=16`、`fork_child/kbeat` 槽、1 GB OOM、Xorg dbus 噪声、G0b 脚本仍在。
 
+## 0.4 2026-12-22 更新（P3-0 帧级基线完成）
+
+- **帧探针落地**：`tools/frame_probe.c` + `tools/build_frame_probe.sh`（32 位 `LD_PRELOAD` 拦截 `SDL_GL_SwapWindow`），`rootfs/usr/bin/xash-session.sh` 仅对 xash3d 条件预加载，`tools/perf_smp_probe.py` 解析串口 `[FRAMESTAT]` 输出 `framestat`。
+- **两轮 SMP2 基线 PASS**：总耗时 413.5 s / 453.8 s；`gameplay` 各 21 帧（96.1 / 96.8 s），帧间隔 p50 4663 / 4670 ms、p95 5792 / 5449 ms，swap p50 4518 / 4508 ms、p95 4860 / 4945 ms——**swap 占帧间隔 p50 约 96.5–96.9%**，稳态约 0.21 FPS。`map_load` 是加载画面/菜单/IP 长停顿混合阶段，不单独当稳态指标。
+- **下一步**：按 `docs/planning/P3_PERF_BASELINE_PLAN_2026-12-22.md` 进入 P3-1（日志噪声清理），再用 `gameplay` p50/p95 做 P3-2 渲染 A/B。基线见 `docs/status/PERF_BASELINE_2026-12-22.md`，证据 `docs/status/evidence-p3-2026-12-22/`。遗留：测试镜像离线新增数据块被客机运行写入覆盖（见基线第 5 节）。
+
 ## 1. 修订后的优先级
 
 | 优先级 | 路线 | 任务 | 验收标准 |

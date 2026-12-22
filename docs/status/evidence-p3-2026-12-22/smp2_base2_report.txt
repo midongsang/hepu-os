@@ -1,0 +1,17 @@
+result=PASS
+PASS desktop_ready: luma=141.1
+PASS launcher_start_cs: session begin received
+PASS xorg_xash_launched: xash3d exec
+PASS de_dust_select_team: screenshot=poll_map_23.png
+PASS spawned_with_hud: serial scoring marker + screenshot luma=126.1
+PASS mouse_look: diff=692713
+PASS keyboard_input: 按 3 武器槽切换画面响应 diff=31335
+PASS quit_direct_via_f10: F10 quit prompt 直接正常退出 (desktop restored 已出现)
+PASS desktop_restored: serial marker received
+PASS desktop_restore_redraw: luma=140.9, PERF/desk_tick present
+PASS desktop_input_after_restore: diff=141932
+PASS serial_hygiene: PANIC/#PF/#GP/Host_Error/Could not load model/LLVM ERROR = 0
+PASS xash_clean_exit: xash/session rc=0
+notes:
+move_w_diff_pixels=1606 仅记录；单队 warmup 可能冻结移动
+attack_diff_pixels=17529 仅记录，需人工复核枪口闪光/弹药变化

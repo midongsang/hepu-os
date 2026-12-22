@@ -244,6 +244,63 @@ def main():
         "forkdbg_cpu_counts": fork_cpus,
     }
 
+    # P3-0：解析 Xash 帧探针（tools/frame_probe.c）写入串口的 [FRAMESTAT] 行。
+    # period_ms 是相邻两次 SDL_GL_SwapWindow 入口间隔，swap_ms 是本次 swap 耗时。
+    def _ms_stats(vals):
+        if not vals:
+            return {"count": 0}
+        s = sorted(vals)
+        n = len(s)
+        hi = lambda p: s[min(n - 1, max(0, (p * n + 99) // 100 - 1))]
+        return {
+            "count": n,
+            "min_ms": s[0],
+            "p50_ms": hi(50),
+            "p95_ms": hi(95),
+            "max_ms": s[-1],
+            "mean_ms": round(sum(s) / n, 1),
+        }
+
+    frame_re = re.compile(r"\[FRAMESTAT\]\s+n=(\d+)\s+t_ms=(\d+)\s+period_ms=(\d+)\s+swap_ms=(\d+)")
+    frame_rows = []
+    score_pos = serial_text.find("Scoring will not start")
+    exit_pos = serial_text.find("xash exited rc=0")
+    for fm in frame_re.finditer(serial_text):
+        n_, t_, p_, s_ = (int(x) for x in fm.groups())
+        pos = fm.start()
+        if score_pos != -1 and pos > score_pos:
+            phase = "gameplay" if (exit_pos == -1 or pos < exit_pos) else "other"
+        else:
+            phase = "map_load"
+        frame_rows.append({"n": n_, "t_ms": t_, "period_ms": p_,
+                           "swap_ms": s_, "phase": phase})
+    framestat = {"frames": len(frame_rows)}
+    if frame_rows:
+        per_all = [r["period_ms"] for r in frame_rows[1:]]
+        sw_all = [r["swap_ms"] for r in frame_rows]
+        span_ms = frame_rows[-1]["t_ms"] - frame_rows[0]["t_ms"]
+        framestat.update({
+            "span_ms": span_ms,
+            "fps_mean": round(1000.0 * (len(frame_rows) - 1) / span_ms, 3) if span_ms > 0 else None,
+            "period_ms": _ms_stats(per_all),
+            "swap_ms": _ms_stats(sw_all),
+        })
+        by_phase = {}
+        for ph in ("map_load", "gameplay"):
+            rs = [r for r in frame_rows if r["phase"] == ph]
+            if not rs:
+                continue
+            sp_m = rs[-1]["t_ms"] - rs[0]["t_ms"]
+            by_phase[ph] = {
+                "frames": len(rs),
+                "span_ms": sp_m,
+                "fps_mean": round(1000.0 * (len(rs) - 1) / sp_m, 3) if sp_m > 0 else None,
+                # 阶段首帧的 period 跨阶段（含等待/切阶段），不计入阶段帧间隔。
+                "period_ms": _ms_stats([r["period_ms"] for r in rs[1:]]),
+                "swap_ms": _ms_stats([r["swap_ms"] for r in rs]),
+            }
+        framestat["by_phase"] = by_phase
+
     result = {
         "gate_result": summary.get("result", "UNKNOWN"),
         "gate_rc": gate_rc,
@@ -256,6 +313,7 @@ def main():
         "phases": phase_stats,
         "guest_smpstat": guest_smpstat,
         "thread_summary": thread_summary,
+        "framestat": framestat,
         "gate_metrics": summary.get("metrics", {}),
         "gate_checks": summary.get("checks", []),
         "csv": str(csv_path),
@@ -275,6 +333,21 @@ def main():
         print("[PERF_SMP] guest " + " ".join(f"{k}={v}" for k, v in guest_smpstat.items()))
     print(f"[PERF_SMP] uthread_created={thread_summary['uthread_created']} "
           f"forkdbg_cpu={fork_cpus}")
+    if framestat.get("frames"):
+        fp = framestat["period_ms"]
+        fs = framestat["swap_ms"]
+        print(f"[PERF_SMP] frames={framestat['frames']} span={framestat['span_ms']/1000.0:.1f}s "
+              f"fps_mean={framestat['fps_mean']} period_p50={fp.get('p50_ms')}ms "
+              f"period_p95={fp.get('p95_ms')}ms swap_p50={fs.get('p50_ms')}ms "
+              f"swap_p95={fs.get('p95_ms')}ms")
+        for ph, v in framestat.get("by_phase", {}).items():
+            print(f"  frames[{ph}] n={v['frames']} span={v['span_ms']/1000.0:.1f}s "
+                  f"period_p50={v['period_ms'].get('p50_ms')}ms "
+                  f"period_p95={v['period_ms'].get('p95_ms')}ms "
+                  f"swap_p50={v['swap_ms'].get('p50_ms')}ms "
+                  f"swap_p95={v['swap_ms'].get('p95_ms')}ms")
+    else:
+        print("[PERF_SMP] frames=0 (no [FRAMESTAT] lines; frame probe not loaded?)")
     return 0 if gate_rc == 0 else 1
 
 
