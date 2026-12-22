@@ -2,7 +2,7 @@
 title: 赫普OS 开发路线图（唯一优先级来源）
 status: active
 sys_version: 0.69.1
-updated: 2026-12-22
+updated: 2026-12-23
 owner: planning
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN.md
@@ -22,6 +22,8 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 ## 2026-12-22 当前执行入口
 
 > 总优先级仍以本文件为唯一来源；下列是当前生效的专项计划。旧专项计划已在各自 frontmatter 标为 `historical` / `completed` / `frozen`，索引把它们排在“历史 / 参考 / 冻结”段，不再代表当前执行顺序。
+
+- **问题处理原则**：开发和修 Bug 时发现的问题，能顺手定位的直接修并补回归证据；当前范围修不完、无法可靠定位或需要更大改动的，登记到 [`OPEN_BUGS.md`](../status/OPEN_BUGS.md)（现象、根因判断、影响范围、复现证据、下一步），影响主次顺序的同步排入本路线，不静默跳过、不把未完成写成已完成。
 
 - **当前主线（先做）**：F0 干净基线镜像 ✅（见 [F0 状态](../status/F0_CLEAN_BASELINE_2026-12-22.md)）→ P3-1 日志降噪 ✅（见 [P3-1 状态](../status/P3_1_NOISE_CLEANUP_2026-12-22.md)）→ **安全整改 H1 当前**（H0 ✅ 见 [H0 状态](../status/H0_SECURITY_BASELINE_2026-12-22.md)，H0–H3 插队 P0，见 [SECURITY_HARDENING_ROADMAP_2026-12-22.md](SECURITY_HARDENING_ROADMAP_2026-12-22.md)）→ C1 64 位 futex 按线程阻塞 → C2 多核用户线程 spike（1 天，成再投 5–10 天）→ C3 音频 OSS → C4 文件 mmap 共享/页缓存 → C5 32 位版本归属定位 → C6 桌面接口；详见 [CAPABILITY_ROADMAP_2026-12-22.md](CAPABILITY_ROADMAP_2026-12-22.md)，P3 当前阶段见 [P3_PERF_BASELINE_PLAN_2026-12-22.md](P3_PERF_BASELINE_PLAN_2026-12-22.md)。P3-2 的 LP 线程 A/B 已完成并采用 `LP_NUM_THREADS=2`（见 [P3-2 状态](../status/P3_2_RENDER_AB_2026-12-22.md)），`ShadowFB=false` 与 `640×480` 未跑项暂缓，不阻挡 H0–H3。
 - **安全整改（P0 插队）**：[SECURITY_HARDENING_ROADMAP_2026-12-22.md](SECURITY_HARDENING_ROADMAP_2026-12-22.md)（H0 ✅ 负向探针基线 → **H1 64 位文件权限闸门（当前）** → H2 `MAP_PHYS` 能力闸门 → H3 ELF/栈/模块 NX/W^X；H4 RSA 严格化、H5 SysV IPC 属主后置）。
