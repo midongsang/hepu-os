@@ -1,0 +1,7 @@
+label,run,result,duration_s,checks_ok,forbidden_sum,frames_total,gameplay_frames,gameplay_period_p50,gameplay_period_p95,gameplay_swap_p50,gameplay_swap_p95,gameplay_span_s,desktop_to_xorg_s,map_load_s,gameplay_s,vcpu0_overall_pct,vcpu1_overall_pct,vcpu0_gameplay_pct,vcpu1_gameplay_pct,uthreads_serial,serial_lines,serial_bytes_raw,xash_args,error
+control_lp1_fresh,1,PASS,574.3,True,0,30,13,6392,9088,6134,7223,80.7,44.1,422.9,88.2,82.3,4.6,93.2,3.3,2,930,41989,-game cstrike -fullscreen -width 1024 -height 768 -nosound +maxplayers 8 +map de_dust,
+control_lp1_fresh,2,PASS,567.8,True,0,30,13,6368,8880,6096,7013,80.38,40.1,418.9,88.2,82.6,4.5,93.7,3.2,2,932,42144,-game cstrike -fullscreen -width 1024 -height 768 -nosound +maxplayers 8 +map de_dust,
+lp2,1,PASS,442.0,True,0,39,20,4714,6472,4563,5008,92.7,28.1,296.5,98.2,88.9,2.3,97.4,2.0,3,948,43308,-game cstrike -fullscreen -width 1024 -height 768 -nosound +maxplayers 8 +map de_dust,
+lp2,2,PASS,594.1,True,0,34,13,6067,8641,5859,6914,77.47,40.1,450.9,86.2,82.6,4.7,93.3,3.4,3,946,42971,-game cstrike -fullscreen -width 1024 -height 768 -nosound +maxplayers 8 +map de_dust,
+auto,1,PASS,564.5,True,0,28,13,6462,9400,6213,7393,82.27,40.1,417.0,90.2,81.9,5.4,92.8,4.0,3,939,42613,-game cstrike -fullscreen -width 1024 -height 768 -nosound +maxplayers 8 +map de_dust,
+auto,2,PASS,639.8,True,0,37,15,6020,8759,5826,6750,89.52,46.1,475.0,98.3,81.5,4.9,92.6,3.2,3,952,43318,-game cstrike -fullscreen -width 1024 -height 768 -nosound +maxplayers 8 +map de_dust,

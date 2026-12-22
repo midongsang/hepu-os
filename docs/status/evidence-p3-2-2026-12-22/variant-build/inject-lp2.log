@@ -1,0 +1,8 @@
+debugfs 1.46.5 (30-Dec-2021)
+debugfs: rm /usr/bin/xash-session.sh
+
+debugfs: write /home/user/Doubao/chats/38452875115179010/.m5work/p3_2/files/lp2/xash-session.sh /usr/bin/xash-session.sh
+Allocated inode: 1322
+debugfs: set_inode_field /usr/bin/xash-session.sh mode 0100755
+debugfs: set_inode_field /usr/bin/xash-session.sh uid 0
+debugfs: set_inode_field /usr/bin/xash-session.sh gid 0

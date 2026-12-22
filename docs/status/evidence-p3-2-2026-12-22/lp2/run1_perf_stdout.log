@@ -1,0 +1,11 @@
+[PERF_SMP] workdir=/home/user/Doubao/chats/38452875115179010/.m5work/p3_2/runs/lp2/run1 gate=PASS duration=442.0s sampled=432.7s
+  desktop_to_xorg      28.1s  cpu0=59.0%, cpu1=2.6%
+  map_load            296.5s  cpu0=91.6%, cpu1=2.4%
+  gameplay             98.2s  cpu0=97.4%, cpu1=2.0%
+  after_restore        10.0s  cpu0=11.2%, cpu1=1.7%
+  overall             432.7s  cpu0=88.9%, cpu1=2.3%
+[PERF_SMP] guest ticks0=273574 ticks1=425314 ipi_ack0=0 ipi_ack1=389 ipi_drop=0 tlb_sd=386 tlb_skip=259061 ctx_sw=5528 ut_created=9 ut_active=1 pf_demand=92818 pf_cow=0
+[PERF_SMP] uthread_created=3 forkdbg_cpu={'0': 7}
+[PERF_SMP] frames=39 span=319.2s fps_mean=0.119 period_p50=4813ms period_p95=65028ms swap_p50=4584ms swap_p95=6794ms
+  frames[map_load] n=19 span=220.1s period_p50=6092ms period_p95=69818ms swap_p50=5859ms swap_p95=8384ms
+  frames[gameplay] n=20 span=92.7s period_p50=4714ms period_p95=6472ms swap_p50=4563ms swap_p95=5008ms

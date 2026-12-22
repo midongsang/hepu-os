@@ -1,0 +1,98 @@
+{
+  "result": "PASS",
+  "error": "",
+  "image": "/home/user/Doubao/chats/38452875115179010/.m5work/p3_2/runs/lp2/run2/run.img",
+  "qemu": "/home/user/Doubao/chats/38452875115179010/.toolchain/pkg/root2/usr/bin/qemu-system-x86_64",
+  "mem": 2048,
+  "smp": 2,
+  "checks": [
+    {
+      "name": "desktop_ready",
+      "pass": true,
+      "detail": "luma=143.9"
+    },
+    {
+      "name": "launcher_start_cs",
+      "pass": true,
+      "detail": "session begin received"
+    },
+    {
+      "name": "xorg_xash_launched",
+      "pass": true,
+      "detail": "xash3d exec"
+    },
+    {
+      "name": "de_dust_select_team",
+      "pass": true,
+      "detail": "screenshot=poll_map_34.png"
+    },
+    {
+      "name": "spawned_with_hud",
+      "pass": true,
+      "detail": "serial scoring marker + screenshot luma=129.3"
+    },
+    {
+      "name": "mouse_look",
+      "pass": true,
+      "detail": "diff=131157"
+    },
+    {
+      "name": "keyboard_input",
+      "pass": true,
+      "detail": "按 3 武器槽切换画面响应 diff=699042"
+    },
+    {
+      "name": "quit_direct_via_f10",
+      "pass": true,
+      "detail": "F10 quit prompt 直接正常退出 (desktop restored 已出现)"
+    },
+    {
+      "name": "desktop_restored",
+      "pass": true,
+      "detail": "serial marker received"
+    },
+    {
+      "name": "desktop_restore_redraw",
+      "pass": true,
+      "detail": "luma=140.9, PERF/desk_tick present"
+    },
+    {
+      "name": "desktop_input_after_restore",
+      "pass": true,
+      "detail": "diff=141932"
+    },
+    {
+      "name": "serial_hygiene",
+      "pass": true,
+      "detail": "PANIC/#PF/#GP/Host_Error/Could not load model/LLVM ERROR = 0"
+    },
+    {
+      "name": "xash_clean_exit",
+      "pass": true,
+      "detail": "xash/session rc=0"
+    }
+  ],
+  "metrics": {
+    "look_diff_pixels": 131157,
+    "move_diff_pixels": 182524,
+    "keyboard_switch_diff_pixels": 699042,
+    "attack_diff_pixels": 11571,
+    "forbidden_counts": {
+      "PANIC": 0,
+      "#PF": 0,
+      "#GP": 0,
+      "Host_Error": 0,
+      "Server was killed": 0,
+      "Could not load model": 0,
+      "LLVM ERROR": 0
+    },
+    "total_seconds": 593.9
+  },
+  "notes": [
+    "move_w_diff_pixels=182524 仅记录；单队 warmup 可能冻结移动",
+    "attack_diff_pixels=11571 仅记录，需人工复核枪口闪光/弹药变化",
+    "restore 后未见 logd rc=101（可能延迟）"
+  ],
+  "serial_log": "/home/user/Doubao/chats/38452875115179010/.m5work/p3_2/runs/lp2/run2/serial.log",
+  "duration_seconds": 594.1
+}

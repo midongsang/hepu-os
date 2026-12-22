@@ -1,0 +1,5 @@
+rm /usr/bin/xash-session.sh
+write /home/user/Doubao/chats/38452875115179010/.m5work/p3_2/files/lp2/xash-session.sh /usr/bin/xash-session.sh
+set_inode_field /usr/bin/xash-session.sh mode 0100755
+set_inode_field /usr/bin/xash-session.sh uid 0
+set_inode_field /usr/bin/xash-session.sh gid 0
