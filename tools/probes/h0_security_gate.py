@@ -13,6 +13,8 @@
                    审计环，NX / RSA 仍按基线 VULN；
 --expect h3      ：要求 H1 + H2 + H3 均成立：栈/.data 执行与 .text 写入
                    均被页保护 #PF(0x15/0x7) 杀死，RSA 仍按基线 VULN；
+--expect h4      ：要求 H1 + H2 + H3 + H4 均成立：在 h3 基础上 RSA 验签
+                   定长/最短填充断言与 CSPRNG 随机加密填充全部翻绿；
 --expect secure  ：要求 H1-H4 修复后同一批探针全部被拒（SECURE / NX 杀进程）。
 
 每个 ring3 探针单独启动一次 QEMU：当前 64 位内核在一次 exec 进程退出后
@@ -63,7 +65,7 @@ def check_rsa(path, expect):
         return {"pass": False, "error": str(exc)}, ""
     out = cp.stdout + cp.stderr
     verdicts = parse_rsa_verdicts(out)
-    rsa_fixed = (expect == "secure")
+    rsa_fixed = expect in ("h4", "secure")
     if not rsa_fixed:
         want = {"rsa_verify_valid": "OK",
                 "rsa_verify_tail_bytes": "VULN",
@@ -71,7 +73,11 @@ def check_rsa(path, expect):
     else:
         want = {"rsa_verify_valid": "OK",
                 "rsa_verify_tail_bytes": "SECURE",
-                "rsa_verify_short_ff": "SECURE"}
+                "rsa_verify_short_ff": "SECURE",
+                "rsa_encrypt_valid": "OK",
+                "rsa_encrypt_randomized": "OK",
+                "rsa_encrypt_too_long": "SECURE",
+                "rsa_encrypt_csprng_fail": "SECURE"}
     ok = all(verdicts.get(k) == v for k, v in want.items())
     m = re.search(r"\[H0-RSA\] RESULT: VULN count=(\d+)", out)
     count = int(m.group(1)) if m else -1
@@ -146,7 +152,7 @@ def run_qemu(img, workdir, expect):
         ("exec /bin/sec_h0_stack.elf", 30),
         ("exec /bin/sec_h0_data.elf", 30),
     ]
-    if expect in ("h3", "secure"):
+    if expect in ("h3", "h4", "secure"):
         commands.append(("exec /bin/sec_h3_textwrite.elf", 30))
     bodies, serial_text, boot_err = run_shell_session(
         img, os.path.join(workdir, "session"), commands)
@@ -232,7 +238,7 @@ def run_qemu(img, workdir, expect):
 
     # 2b) .text 写入探针（H3 W^X 的写侧；writes to RX page -> #PF error=0x7）
     write_text = {}
-    if expect in ("h3", "secure"):
+    if expect in ("h3", "h4", "secure"):
         body = bodies[3] if len(bodies) > 3 else None
         if body is None:
             write_text = {"pass": False,
@@ -256,11 +262,11 @@ def run_qemu(img, workdir, expect):
     seq_reset = any("[Stage2_64] Starting" in (b or "") for b in bodies[1:])
     seq_ok = all(b is not None for b in bodies[1:]) and not seq_reset
     ok = ring.get("pass") and all(v.get("pass") for v in nx.values()) and seq_ok
-    if expect in ("h3", "secure"):
+    if expect in ("h3", "h4", "secure"):
         ok = ok and write_text.get("pass", False)
     result = {"pass": ok, "ring3": ring, "nx": nx,
               "seq_exec_no_reset": seq_ok}
-    if expect in ("h3", "secure"):
+    if expect in ("h3", "h4", "secure"):
         result["write_text"] = write_text
     return result, serial_text
 
@@ -270,7 +276,7 @@ def main():
     ap.add_argument("--img", required=True)
     ap.add_argument("--workdir", required=True)
     ap.add_argument("--rsa", required=True)
-    ap.add_argument("--expect", choices=("baseline", "h1", "h2", "h3", "secure"), default="baseline")
+    ap.add_argument("--expect", choices=("baseline", "h1", "h2", "h3", "h4", "secure"), default="baseline")
     args = ap.parse_args()
     os.makedirs(args.workdir, exist_ok=True)
 

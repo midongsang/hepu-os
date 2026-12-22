@@ -1,0 +1,27 @@
+
+
+=== good ==
+=== bad ==
+=== unsigned ==
+=== unload ===
+ kmod load /bin/kmodtest.ko[SHA] hash init 
+[SHA] supports: SHA1, SHA256, SHA512
+[RSA] sig verify init 
+[RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+[RSA] DER pubkey parse ok: 2048 bits (n=256 bytes, e=3 bytes)
+[RSA] sig verify ok 
+[KMODTEST] signed module init
+kmod: loaded, init rc=0
+hepu@os:~$ 
+ kmod load /bin/kmodtestbad.ko[KMOD] signature rejected: /bin/kmodtestbad.ko
+kmod: signature rejected
+hepu@os:~$ 
+ kmod load /bin/kmodtestunsigned.ko[KMOD] signature rejected: /bin/kmodtestunsigned.ko
+kmod: signature rejected
+[DHCP64] Sending Discover...
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+hepu@os:~$ 
+ kmod unload /bin/kmodtest.ko[KMODTEST] signed module exit
+kmod: unloaded
+hepu@os:~$ [IPV6] DAD valid fe80:0:0:0:21a:36ff:fe5d:a7c9 (link-local)
+[IPV6] MLDv2 report groups=2

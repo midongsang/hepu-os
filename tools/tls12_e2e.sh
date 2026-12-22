@@ -30,10 +30,14 @@ rm -f "$TESTHDR"
 
 cleanup() {
     rm -f "$TESTHDR"
-    # 测试构建把 TLS_E2E_SELFTEST 编进这两个对象；删掉它们，下一次默认 make
-    # 会按无宏配置重编，避免默认门禁/内核误带开机自检。
+    # -B 会用 -DHEPU_TLS_E2E_SELFTEST 重编所有对象；源码中读取该宏的对象
+    # 不止开机自检两处（bootopts64 与 tls12_client 也受宏控制）。只删其中
+    # 两个会让默认构建残留测试 CA/verbose 等测试代码，因此全部删掉，下一次
+    # 默认 make 按无宏配置重编。
     rm -f "$ROOT/build_x86_64/tls12_e2e_selftest.o"
     rm -f "$ROOT/build_x86_64/kernel_main_64.o"
+    rm -f "$ROOT/build_x86_64/bootopts64.o"
+    rm -f "$ROOT/build_x86_64/tls12_client.o"
     if [ -n "${SERVER_PID:-}" ]; then kill "$SERVER_PID" 2>/dev/null || true; fi
     if [ -n "${QEMU_PID:-}" ]; then kill "$QEMU_PID" 2>/dev/null || true; fi
 }

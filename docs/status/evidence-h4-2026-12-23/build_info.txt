@@ -1,0 +1,9 @@
+# H4 构建与镜像核对（2026-12-23）
+
+- 最终默认内核（仓库 `build_x86_64/hepu-kernel64.bin`）：`1388416` bytes
+- sha256：`7223f1b97d80f829009869d27f18e58640b501398ffcc29a283f525e3b020ce3`
+- boot-layout：`[BOOT-LAYOUT] OK: kernel=1388416/1441792 bytes (96.30%), margin=53376`
+- 独立 H4 门禁与 `gate64.sh` 使用的镜像：`/tmp/hepu_h4.img`，偏移 `1800*512`（LBA1800）处内核切片与最终默认内核逐字节一致（sha256 均为 `7223f1b97d80f829009869d27f18e58640b501398ffcc29a283f525e3b020ce3`；切片比对 result=`True`）。
+- TLS E2E 测试镜像：`/tmp/hepu_h4_tls12/hepu64_tls_e2e.img`，由 `make -B TLS_E2E_SELFTEST=1` 构建，带临时测试 CA 与开机自检；仅用于握手/HTTPS 联调，不代表默认内核哈希；镜像哈希见 `tls12-image.sha256`。
+- 构建清理修复：`tools/tls12_e2e.sh` 的 `cleanup()` 原来只删除 `tls12_e2e_selftest.o`、`kernel_main_64.o`，但 `-B` 会用 `-DHEPU_TLS_E2E_SELFTEST` 重编全部对象，且 `bootopts64.c`（verbose）与 `tls12_client.c`（测试 CA 头）也读取该宏，导致默认构建残留测试代码（内核变为 `1390208` B，sha256 偏离）。已改为同时删除 `bootopts64.o`、`tls12_client.o`，重建后内核回到 `1388416` B / `7223f1b97d80f829009869d27f18e58640b501398ffcc29a283f525e3b020ce3`，与 H4 门禁镜像一致。
+- G3 桌面/Xash 回归本轮未重跑：H4 仅修改 RSA 校验/加密与 TLS 回归脚本，不改图形、调度或用户态加载；最终内核的 shell/desktop SMP2 由 `gate64.sh` 覆盖，G3 仍以 H3 最终内核结果为准（见 `H3_NX_WX_GATE_2026-12-23.md`）。

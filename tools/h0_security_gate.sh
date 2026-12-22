@@ -16,6 +16,8 @@
 #   HEPU_H0_EXPECT=h3 bash tools/h0_security_gate.sh  # H1 + H2 + H3 验收：
 #                                                     #   栈/.data 取指与 .text 写入均被
 #                                                     #   页保护 #PF(0x15/0x7) 杀死
+#   HEPU_H0_EXPECT=h4 bash tools/h0_security_gate.sh  # H1–H4 验收（RSA 定长/最短
+#                                                     #   填充断言 + CSPRNG 加密填充）
 #   HEPU_H0_EXPECT=secure bash tools/h0_security_gate.sh  # H1–H4 全修复后期望全部 SECURE
 set -u
 
