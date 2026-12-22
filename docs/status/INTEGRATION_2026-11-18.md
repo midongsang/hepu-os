@@ -1,6 +1,6 @@
 ---
 title: 2026-11-18 四条并行任务的集成交付记录
-status: active
+status: frozen
 updated: 2026-11-18
 ---
 

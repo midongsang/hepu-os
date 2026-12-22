@@ -1,3 +1,9 @@
+---
+title: "P2 状态：多核基线、Xorg/llvmpipe 单核瓶颈与 TLB shootdown 收敛（2026-12-22）"
+status: active
+updated: 2026-12-22
+owner: status
+---
 # P2 状态：多核基线、Xorg/llvmpipe 单核瓶颈与 TLB shootdown 收敛（2026-12-22）
 
 > 范围：`docs/planning/G2_G3_MULTICORE_PERF_ROADMAP_2026-12-22.md` 的 **P2 多核利用专项**。

@@ -1,3 +1,9 @@
+---
+title: "DOC-03：OVERVIEW 运行证据逐条对照（2026-12-02）"
+status: frozen
+updated: 2026-12-02
+owner: status
+---
 # DOC-03：OVERVIEW 运行证据逐条对照（2026-12-02）
 
 本表把 `docs/architecture/OVERVIEW.md` 中所有 ✅ 条目逐条落到运行证据入口；找不到 64 位运行证据的，在 OVERVIEW 中降为 ⚠️ 并写明边界。

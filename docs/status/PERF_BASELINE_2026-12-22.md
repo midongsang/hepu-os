@@ -1,3 +1,9 @@
+---
+title: "性能基线：Xash3D 帧间隔、Swap 耗时与阶段耗时（2026-12-22，P3-0）"
+status: active
+updated: 2026-12-22
+owner: status
+---
 # 性能基线：Xash3D 帧间隔、Swap 耗时与阶段耗时（2026-12-22，P3-0）
 
 > 范围：`docs/planning/P3_PERF_BASELINE_PLAN_2026-12-22.md` 的 **P3-0 帧级与阶段仪表**。

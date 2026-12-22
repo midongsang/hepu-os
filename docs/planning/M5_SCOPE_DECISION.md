@@ -1,3 +1,9 @@
+---
+title: "M5 范围决定（steamcmd 过渡路线）"
+status: active
+updated: 2026-12-15
+owner: planning
+---
 # M5 范围决定（steamcmd 过渡路线）
 
 日期：2026-12-15　状态：生效

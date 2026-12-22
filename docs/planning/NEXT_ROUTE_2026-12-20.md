@@ -1,3 +1,10 @@
+---
+title: "赫普OS 底层能力缺口与执行路线（2026-12-20）"
+status: historical
+updated: 2026-12-20
+owner: planning
+superseded_by: ["ROADMAP.md", "CAPABILITY_ROADMAP_2026-12-22.md"]
+---
 # 赫普OS 底层能力缺口与执行路线（2026-12-20）
 
 > 输入：`docs/planning/ROADMAP.md`、`docs/planning/NEXT_ROUTE_2026-12-17.md`、`docs/status/M5_00_STEAMCMD_ABI_2026-12-18.md`、`a0ea1df` 及 2026-12-20 的 `steamcmd` app 90 实跑证据。

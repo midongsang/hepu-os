@@ -1,3 +1,9 @@
+---
+title: "P0-1 socket select/poll 修复状态（2026-12-18，2026-12-19 收口）"
+status: frozen
+updated: 2026-12-18
+owner: status
+---
 # P0-1 socket select/poll 修复状态（2026-12-18，2026-12-19 收口）
 
 基线计划：`docs/planning/NETWORK_PROTOCOLS_FULL_PLAN_2026-12-18.md`（P0-1）

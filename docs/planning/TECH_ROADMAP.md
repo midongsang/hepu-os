@@ -1,6 +1,6 @@
 ---
 title: TECH_ROADMAP
-status: active
+status: historical
 sys_version: 0.69.1
 updated: 2026-11-12
 owner: planning

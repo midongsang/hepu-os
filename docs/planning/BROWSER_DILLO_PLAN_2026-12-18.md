@@ -1,3 +1,9 @@
+---
+title: "轻量浏览器 Dillo 支持路线与优先级（2026-12-18）"
+status: active
+updated: 2026-12-18
+owner: planning
+---
 # 轻量浏览器 Dillo 支持路线与优先级（2026-12-18）
 
 > 状态：规划，未启动执行。主线仍为 `M5-00 steamcmd` → `xash3d CS 1.6`。

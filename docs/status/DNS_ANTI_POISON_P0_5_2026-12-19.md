@@ -1,3 +1,9 @@
+---
+title: "P0-5 DNS 抗投毒基线（2026-12-19）"
+status: frozen
+updated: 2026-12-19
+owner: status
+---
 # P0-5 DNS 抗投毒基线（2026-12-19）
 
 基线计划：`docs/planning/NETWORK_PROTOCOLS_FULL_PLAN_2026-12-18.md`（P0-5）

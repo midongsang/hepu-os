@@ -1,3 +1,9 @@
+---
+title: "P0 整改执行结果：引导布局护栏与 32 位测试基线（2026-12-21）"
+status: active
+updated: 2026-12-21
+owner: status
+---
 # P0 整改执行结果：引导布局护栏与 32 位测试基线（2026-12-21）
 
 来源：`docs/planning/EXTERNAL_REVIEW_REMEDIATION_2026-12-21.md` 第一批 P0。

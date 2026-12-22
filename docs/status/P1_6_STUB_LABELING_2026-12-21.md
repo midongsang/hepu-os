@@ -1,3 +1,9 @@
+---
+title: "P1-6 执行结果：32 位桩模块诚实标注（2026-12-21）"
+status: active
+updated: 2026-12-21
+owner: status
+---
 # P1-6 执行结果：32 位桩模块诚实标注（2026-12-21）
 
 对应整改项：`docs/planning/EXTERNAL_REVIEW_REMEDIATION_2026-12-21.md` 第 6 条（P1-6）。

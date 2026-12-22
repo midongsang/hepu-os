@@ -1,3 +1,11 @@
+---
+title: "CS 1.6 桌面启动与会话切换路线（2026-12-21）"
+status: completed
+updated: 2026-12-21
+owner: planning
+completed: 2026-12-22
+residual: G0b 独立 3GB 游戏镜像脚本未做
+---
 # CS 1.6 桌面启动与会话切换路线（2026-12-21）
 
 > 目标：在 HepuOS 默认桌面 `hpdesk` 上点游戏图标，直接进入 Xash3D/CS 1.6；退出后回到桌面，不重启、不敲命令。

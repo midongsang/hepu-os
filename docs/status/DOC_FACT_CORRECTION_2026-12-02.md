@@ -1,6 +1,6 @@
 ---
 title: 文档说法与代码事实校正（2026-12-02）
-status: active
+status: frozen
 sys_version: 0.69.1
 updated: 2026-12-02
 owner: status

@@ -1,3 +1,9 @@
+---
+title: "G1 / I2 部分状态：桌面启动器进入 CS 1.6 并恢复桌面（2026-12-21）"
+status: active
+updated: 2026-12-21
+owner: status
+---
 # G1 / I2 部分状态：桌面启动器进入 CS 1.6 并恢复桌面（2026-12-21）
 
 > 范围：`XASH_DESKTOP_LAUNCH_PLAN_2026-12-21.md` 的 **G1**（桌面入口 + 会话切换 + 退出恢复桌面）；`LINUX_SOFTWARE_INSTALL_PLAN_2026-12-21.md` 的 **I2 部分**（桌面读 `registry.tsv` 外部应用）。不包含 G2 输入/可玩全流程、G3 门禁、I2 的 CS 迁 `/data/apps/cs16`、HUG3。

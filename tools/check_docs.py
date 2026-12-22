@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""docs 防腐 CI 检查（4 条硬规则，失败即阻断）
+"""docs 防腐 CI 检查（失败即阻断）
 1. sys_version 必须等于 VERSIONING.md 当前版本
 2. 相对链接可解析
 3. 无 NUL；status=active 文档不得含 V\\d+\\.\\d+ 自称版本号
 4. 文中出现 待实现/⬜ 且对应源码文件存在 -> 告警
+5. 开源政策中的仓库路径/地址/LICENSE 必须与仓库一致
+6. planning 与 status 顶层 md 必须有 frontmatter（title/status）
+7. docs 下禁止原始 .ppm；非归档单文件不得超过 5 MB
 """
 import os, re, sys
 
@@ -42,6 +45,11 @@ for dirpath, _, files in os.walk(DOCS):
         if '\x00' in s:
             errors.append(f'[NUL] {rel}')
         fm = fm_of(p)
+        if os.path.dirname(rel) in ('planning', 'status'):
+            if not fm:
+                errors.append(f'[FM] {rel}: 缺少 frontmatter')
+            elif not (re.search(r'^title:', fm, re.M) and re.search(r'^status:', fm, re.M)):
+                errors.append(f'[FM] {rel}: frontmatter 缺少 title/status')
         status = re.search(r'^status:\s*(\S+)', fm, re.M)
         st = status.group(1) if status else 'active'
         # 规则1: sys_version（history 为冻结快照，不参与现行版本一致性检查）
@@ -79,6 +87,18 @@ for dirpath, _, files in os.walk(DOCS):
                 errors.append(f'[POLICY-URL] {rel}: 仍引用不存在的旧仓库地址 hepu-os/hepu-os')
             if 'github.com/midongsang/hepu-os' not in s:
                 errors.append(f'[POLICY-URL] {rel}: 缺少真实仓库地址 midongsang/hepu-os')
+
+# 规则7: docs 体积/格式门禁（归档快照豁免）
+for dirpath, _, files in os.walk(DOCS):
+    for fn in files:
+        p = os.path.join(dirpath, fn)
+        rel = os.path.relpath(p, DOCS)
+        if '/archive/' in rel:
+            continue
+        if fn.lower().endswith('.ppm'):
+            errors.append(f'[MEDIA] {rel}: docs 下禁止原始 .ppm（转 PNG 或放临时盘）')
+        if os.path.isfile(p) and os.path.getsize(p) > 5 * 1024 * 1024:
+            errors.append(f'[SIZE] {rel}: {os.path.getsize(p)} 字节超过 5 MB 上限')
 
 lic_path = os.path.join(ROOT, 'LICENSE')
 try:

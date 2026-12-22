@@ -1,3 +1,9 @@
+---
+title: "赫普OS 系统评估与复盘（2026-12-17）"
+status: frozen
+updated: 2026-12-17
+owner: status
+---
 # 赫普OS 系统评估与复盘（2026-12-17）
 
 > **2026-12-17 更新**：`OPEN-M2-08-02` 已关闭（ATA PIO 错误锁存修复，自检 pass=1，20/20 冷启动通过，证据 `docs/status/evidence-p0-1-ide-recovery/`）。下文相关条目保留为当日评估历史。

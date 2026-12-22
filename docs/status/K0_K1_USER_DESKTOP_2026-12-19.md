@@ -1,3 +1,9 @@
+---
+title: "K0/K1 状态：64 位用户态桌面协议 + `libhepuui` + 计算器/hello-gui 迁移"
+status: frozen
+updated: 2026-12-19
+owner: status
+---
 # K0/K1 状态：64 位用户态桌面协议 + `libhepuui` + 计算器/hello-gui 迁移
 
 日期：2026-12-19

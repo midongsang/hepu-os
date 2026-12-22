@@ -1,6 +1,6 @@
 ---
 title: 运行证据索引（2026-12-02）
-status: active
+status: frozen
 sys_version: 0.69.1
 updated: 2026-12-05
 owner: status

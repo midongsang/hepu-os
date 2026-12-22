@@ -1,3 +1,9 @@
+---
+title: "epoll / eventfd2 / pselect6 v1 回归结论（2026-11-18）"
+status: historical
+updated: 2026-11-18
+owner: planning
+---
 # epoll / eventfd2 / pselect6 v1 回归结论（2026-11-18）
 
 > 范围：仅记录 B 段 v1 LT 实现（提交 `a1308bd`，实现落点 `kernel/arch/x86_64/epoll64.c` /

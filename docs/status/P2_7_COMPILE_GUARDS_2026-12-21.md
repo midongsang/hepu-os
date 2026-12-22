@@ -1,3 +1,9 @@
+---
+title: "P2-7 执行结果：编译护栏与桌面应用映射统一（2026-12-21）"
+status: active
+updated: 2026-12-21
+owner: status
+---
 # P2-7 执行结果：编译护栏与桌面应用映射统一（2026-12-21）
 
 对应整改项：`docs/planning/EXTERNAL_REVIEW_REMEDIATION_2026-12-21.md` 第 7 条（P2-7）。

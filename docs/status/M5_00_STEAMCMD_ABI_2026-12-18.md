@@ -1,3 +1,9 @@
+---
+title: "M5-00 过渡取证：steamcmd 32 位 ABI 与真实 net64 桥接（2026-12-18）"
+status: frozen
+updated: 2026-12-18
+owner: status
+---
 # M5-00 过渡取证：steamcmd 32 位 ABI 与真实 net64 桥接（2026-12-18）
 
 > 状态：M5-00 仍在进行中，**不算 M5 完成**（口径见 `docs/planning/M5_SCOPE_DECISION.md`）。

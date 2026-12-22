@@ -1,3 +1,9 @@
+---
+title: "QEMU 实例隔离与并发规范"
+status: active
+updated: 2026-11-18
+owner: status
+---
 # QEMU 实例隔离与并发规范
 
 > 2026-11-17 引入。起因：多个 agent 同时验证时，全部抢同一把 `device.lock`，

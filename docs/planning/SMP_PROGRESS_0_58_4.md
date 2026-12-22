@@ -1,6 +1,6 @@
 ---
 title: SMP 硬化包进度对齐与阶段 5（SB-25）前置设计
-status: active
+status: historical
 sys_version: 0.69.1
 updated: 2026-11-13
 owner: kernel

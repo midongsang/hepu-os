@@ -1,6 +1,6 @@
 ---
 title: 2026-12-05 归档分支独有提交整合评审
-status: active
+status: frozen
 updated: 2026-12-05
 ---
 

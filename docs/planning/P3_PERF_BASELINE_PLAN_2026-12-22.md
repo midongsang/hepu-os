@@ -1,3 +1,9 @@
+---
+title: "P3 性能基线与系统小步优化计划（2026-12-22）"
+status: active
+updated: 2026-12-22
+owner: planning
+---
 # P3 性能基线与系统小步优化计划（2026-12-22）
 
 > 来源：`docs/planning/G2_G3_MULTICORE_PERF_ROADMAP_2026-12-22.md` 的 **P3** 与 `docs/status/P2_MULTICORE_PERF_2026-12-22.md` 的 P2 实测结论。

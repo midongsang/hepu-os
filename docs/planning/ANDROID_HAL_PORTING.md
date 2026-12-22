@@ -1,6 +1,6 @@
 ---
 title: Android HAL 移植方案（ANDROID_HAL_PORTING）
-status: active
+status: historical
 sys_version: 0.69.1
 updated: 2026-11-02
 owner: planning

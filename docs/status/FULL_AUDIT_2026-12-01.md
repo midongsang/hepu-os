@@ -1,6 +1,6 @@
 ---
 title: HepuOS 全仓现状审计（2026-12-01）
-status: active
+status: frozen
 sys_version: 0.69.1
 updated: 2026-12-01
 owner: status

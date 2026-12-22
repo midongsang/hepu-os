@@ -1,6 +1,6 @@
 ---
 title: 0.68.1 → 0.69.0 开发台账
-status: active
+status: frozen
 sys_version: 0.69.1
 updated: 2026-12-11
 owner: status

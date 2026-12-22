@@ -1,6 +1,6 @@
 ---
 title: SYSTEM_VERIFICATION
-status: active
+status: historical
 sys_version: 0.69.1
 updated: 2026-11-01
 owner: planning
