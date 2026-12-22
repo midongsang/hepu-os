@@ -118,6 +118,7 @@ source_of_truth: frontmatter of docs/*
 - [NEXT_ROUTE_2026-12-20](planning/NEXT_ROUTE_2026-12-20.md)
 - [P1 重排路线（2026-12-02）](planning/P1_ROUTE_2026-12-02.md) `(historical)`
 - [P3_BLOCKERS](planning/P3_BLOCKERS.md)
+- [P3_PERF_BASELINE_PLAN_2026-12-22](planning/P3_PERF_BASELINE_PLAN_2026-12-22.md)
 - [组合B：SMP 硬化包实施计划（PLAN_SMP_HARDENING_R5）](planning/PLAN_SMP_HARDENING_R5.md)
 - [REGRESS32_FIX_2026-11-18](planning/REGRESS32_FIX_2026-11-18.md)
 - [赫普OS 开发路线图（唯一优先级来源）](planning/ROADMAP.md)
