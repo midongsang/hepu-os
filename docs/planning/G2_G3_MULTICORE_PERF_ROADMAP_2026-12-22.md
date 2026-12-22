@@ -41,7 +41,7 @@
 
 - **帧探针落地**：`tools/frame_probe.c` + `tools/build_frame_probe.sh`（32 位 `LD_PRELOAD` 拦截 `SDL_GL_SwapWindow`），`rootfs/usr/bin/xash-session.sh` 仅对 xash3d 条件预加载，`tools/perf_smp_probe.py` 解析串口 `[FRAMESTAT]` 输出 `framestat`。
 - **两轮 SMP2 基线 PASS**：总耗时 413.5 s / 453.8 s；`gameplay` 各 21 帧（96.1 / 96.8 s），帧间隔 p50 4663 / 4670 ms、p95 5792 / 5449 ms，swap p50 4518 / 4508 ms、p95 4860 / 4945 ms——**swap 占帧间隔 p50 约 96.5–96.9%**，稳态约 0.21 FPS。`map_load` 是加载画面/菜单/IP 长停顿混合阶段，不单独当稳态指标。
-- **下一步**：按 `docs/planning/P3_PERF_BASELINE_PLAN_2026-12-22.md` 进入 P3-1（日志噪声清理），再用 `gameplay` p50/p95 做 P3-2 渲染 A/B。基线见 `docs/status/PERF_BASELINE_2026-12-22.md`，证据 `docs/status/evidence-p3-2026-12-22/`。遗留：测试镜像离线新增数据块被客机运行写入覆盖（见基线第 5 节）。
+- **下一步**：按 `docs/planning/P3_PERF_BASELINE_PLAN_2026-12-22.md` 进入 P3-1（日志噪声清理），再用 `gameplay` p50/p95 做 P3-2 渲染 A/B。基线见 `docs/status/PERF_BASELINE_2026-12-22.md`，证据 `docs/status/evidence-p3-2026-12-22/`。P3-0 测试镜像探针覆盖问题已定位为原始根分区 ext2 元数据损坏 + 旧副本分配冲突，fresh extract 重注入后同镜像两连跑 PASS（基线第 5 节、`rootfs_e2fsck_summary.txt`）；后续需重建干净基线镜像或单独立项修复。
 
 ## 1. 修订后的优先级
 

@@ -1,0 +1,26 @@
+[    0.0s] 镜像: /tmp/hepu-perf.img (3227881472 bytes), mem=2048 smp=2
+[    0.0s] 启动 QEMU: /home/user/Doubao/chats/38452875115179010/.toolchain/pkg/root2/usr/bin/qemu-system-x86_64 -L /home/user/Doubao/chats/38452875115179010/.toolchain/pkg/datadir -rtc base=localtime -drive format=raw,file=/tmp/hepu-perf.img,file.locking=off -m 2048 -smp 2 -display none -vga std -serial file:/tmp/hepu_p3_fixcheck1/serial.log -no-reboot -monitor unix:/tmp/hepu_p3_fixcheck1/monitor.sock,server,nowait -qmp unix:/tmp/hepu_p3_fixcheck1/qmp.sock,server=on,wait=off
+[    2.6s] serial marker desktop frame1 at +2.0s
+[    7.8s] PASS desktop_ready: luma=141.8
+[   16.3s] serial marker game session begin at +0.0s
+[   16.3s] PASS launcher_start_cs: session begin received
+[   44.3s] serial marker xorg ready at +28.0s
+[   45.3s] serial marker xash launching at +1.0s
+[   45.3s] PASS xorg_xash_launched: xash3d exec
+[  450.3s] PASS de_dust_select_team: screenshot=poll_map_34.png
+[  488.7s] PASS spawned_with_hud: serial scoring marker + screenshot luma=133.7
+[  501.0s] mouse look diff pixels=87852
+[  501.0s] PASS mouse_look: diff=87852
+[  508.1s] keyboard W hold diff pixels=693251 (informational; warmup may freeze)
+[  520.5s] keyboard slot3 try1 diff pixels=192295
+[  520.5s] PASS keyboard_input: 按 3 武器槽切换画面响应 diff=192295
+[  546.0s] attack click diff pixels=7419 (informational)
+[  556.3s] PASS quit_direct_via_f10: F10 quit prompt 直接正常退出 (desktop restored 已出现)
+[  556.3s] serial marker desktop restored at +0.0s
+[  556.3s] PASS desktop_restored: serial marker received
+[  557.5s] PASS desktop_restore_redraw: luma=140.8, PERF/desk_tick present
+[  561.1s] PASS desktop_input_after_restore: diff=141932
+[  562.6s] PASS serial_hygiene: PANIC/#PF/#GP/Host_Error/Could not load model/LLVM ERROR = 0
+[  562.6s] PASS xash_clean_exit: xash/session rc=0
+[  562.6s] GATE_XASH: PASS (total 562.6s)
+[GATE_XASH] workdir=/tmp/hepu_p3_fixcheck1 result=PASS serial=/tmp/hepu_p3_fixcheck1/serial.log

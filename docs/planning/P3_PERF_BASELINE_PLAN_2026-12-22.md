@@ -53,4 +53,4 @@
 ## 5. 执行记录
 
 - **P3-0 完成（2026-12-22）**：新增 `tools/frame_probe.c` / `build_frame_probe.sh`（32 位 `LD_PRELOAD` 拦截 `SDL_GL_SwapWindow`，输出 `[FRAMESTAT] n t_ms period_ms swap_ms` 到串口）；`xash-session.sh` 仅对 xash3d 条件预加载；`perf_smp_probe.py` 新增 `framestat` 解析。两轮 SMP2 门禁均 PASS：总耗时 413.5 s / 453.8 s，`gameplay` 21 帧、帧间隔 p50 4663 / 4670 ms、swap p50 4518 / 4508 ms（swap 占帧间隔约 96.5–96.9%）。基线详见 `docs/status/PERF_BASELINE_2026-12-22.md`，证据 `docs/status/evidence-p3-2026-12-22/`。
-- **下一步（P3-1）**：清理 Xorg dbus 噪声与 `residentd tick` 串口刷屏；随后 P3-2 用 `gameplay` 帧间隔/swap p50/p95 做 llvmpipe/ShadowFB/分辨率 A/B。测试镜像离线注入块被客机写入覆盖的现象记在基线文档第 5 节遗留，待查。
+- **下一步（P3-1）**：清理 Xorg dbus 噪声与 `residentd tick` 串口刷屏；随后 P3-2 用 `gameplay` 帧间隔/swap p50/p95 做 llvmpipe/ShadowFB/分辨率 A/B。P3-0 测试镜像待查问题已定位：原始 `hepu-g2.img` 根分区 ext2 元数据既有损坏 + 旧 `/tmp/hepu_rootfs.ext2` 副本分配冲突，导致旧探针 inode/块与 `.cursor`/日志重叠；fresh extract 重注入后同镜像两连跑 PASS（30 / 32 帧，证据 `fixcheck1_*`/`fixcheck2_*`），根因与边界见 `docs/status/PERF_BASELINE_2026-12-22.md` 第 5 节。后续基线镜像需从干净 rootfs 重建或单独立项修复，勿复用旧副本。
