@@ -41,6 +41,7 @@ C_SOURCES = \
     $(ARCH_DIR)/sys_input64.c \
     $(ARCH_DIR)/compat_gate.c \
     $(ARCH_DIR)/fs_dir_sys.c \
+    $(ARCH_DIR)/fs_perm64.c \
     $(ARCH_DIR)/fs_s4_selftest.c \
     $(ARCH_DIR)/fs_stat_sys.c \
     $(ARCH_DIR)/fs_open_sys.c \

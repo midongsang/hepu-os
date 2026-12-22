@@ -199,18 +199,26 @@ int pmm64_init(uint64_t memory_size, uint64_t bitmap_addr)
     /* 区域2: 内核结束到内存结束 - 可用
        FIX: free_start 必须向上对齐到页边界，否则内核 _end 所在页（可能包含
        stage2 页表/PML4 等引导数据结构）会被整页误标空闲，随后被分配清零，
-       造成内核页表被覆盖（TLB 缓存掩盖到首个未缓存地址才崩溃）。 */
+       造成内核页表被覆盖（TLB 缓存掩盖到首个未缓存地址才崩溃）。
+
+       H1 发现: stage2 的 4 级页表实际位于 0x2E00000..0x2E07FFF
+       （tools/hepboot/x86_64/stage2_64.S 的 PT_BASE，PT_BASE+0x1000 为
+       PML4 项指向的 PDPT 等 8 页）。旧代码只保留 0x200000..0x206FFF，
+       随着内核 BSS 增长，pmm 分配越过 0x2E00000 并在切换 CR3 前清零
+       stage2 正在使用的 PML4，导致 vmm64_init 返回时取指 #PF/复位。
+       这里按真实布局保留整段 stage2 页表，不能再依赖内核体积余量。 */
     uint64_t free_start = (kernel_end + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1);
     uint64_t free_end = memory_size;
-    if (free_end > 0x207000) free_end = free_end; /* stage2页表在0x200000-0x206FFF */
+    uint64_t stage2_pt_start = 0x2E00000ULL;
+    uint64_t stage2_pt_end = stage2_pt_start + 0x8000ULL;
 
     /* 标记可用区域 */
     uint64_t free_start_page = free_start / PAGE_SIZE;
     uint64_t free_end_page = free_end / PAGE_SIZE;
     for (uint64_t i = free_start_page; i < free_end_page && i < pmm64.total_pages; i++) {
-        /* 跳过stage2页表区域 */
+        /* 跳过 stage2 页表区域 */
         uint64_t addr = i * PAGE_SIZE;
-        if (addr >= 0x200000 && addr < 0x207000) continue;
+        if (addr >= stage2_pt_start && addr < stage2_pt_end) continue;
         pmm64.bitmap[i / 8] &= ~(1 << (i % 8));
         pmm64.reserved_pages--;
         pmm64.free_pages++;
@@ -219,7 +227,8 @@ int pmm64_init(uint64_t memory_size, uint64_t bitmap_addr)
     /* 记录内存区域 */
     pmm64_add_region(0, 0x100000, MEM_REGION_RESERVED); /* 低1MB */
     pmm64_add_region(kernel_start, kernel_end - kernel_start, MEM_REGION_KERNEL);
-    pmm64_add_region(0x200000, 0x7000, MEM_REGION_RESERVED); /* stage2页表 */
+    pmm64_add_region(stage2_pt_start, stage2_pt_end - stage2_pt_start,
+                     MEM_REGION_RESERVED); /* stage2 4级页表 */
     pmm64_add_region(free_start, free_end - free_start, MEM_REGION_FREE);
 
     /* 查找第一个空闲页面 */

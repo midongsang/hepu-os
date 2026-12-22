@@ -7,7 +7,9 @@
  *   /dev/nullread  read 恒返回 EOF（*done = 0）
  *   /dev/vfsdemo   read 返回固定内容 "HEPU-VFS-DEMO\n"
  *
- * write / ioctl / stat 置 NULL：v1 不提供，上层走 VFS 空指针保护。
+ * write / ioctl 置 NULL：v1 不提供，上层走 VFS 空指针保护。
+ * stat 提供最小只读属性（S_IFCHR|0444, uid=0），供 H1 统一权限闸门
+ * 判定这类不落在 ext2 上的 VFS 伪设备；不伪造 mtime。
  *
  * 注意：这是 vfs64 自己的伪设备层，与旧 devfs64.c（uint32 offset/void* buf
  * 的旧签名、未接进 open 路径）互不替代；旧 devfs64 的迁移是 deferred 项。
@@ -51,14 +53,31 @@ static long dev_read(struct vfs_file *f, void *ubuf, uint64_t len, uint64_t *don
     return 0;
 }
 
-/* 编译期常量 ops 表（铁律 4）：只填 open/read/close，其余留空。 */
+static int dev_stat(struct vfs_node *v, struct vfs_stat *out)
+{
+    if (!v || !out) return -1;
+    memset(out, 0, sizeof(*out));
+    out->dev     = 1;
+    out->ino     = (uint64_t)(intptr_t)v->priv + 1;
+    out->nlink   = 1;
+    out->mode    = 0020444;   /* S_IFCHR | r--r--r--：伪设备只读 */
+    out->uid     = 0;
+    out->gid     = 0;
+    out->size    = v->size;
+    out->blksize = 4096;
+    out->blocks  = 0;
+    out->mtime   = 0;
+    return 0;
+}
+
+/* 编译期常量 ops 表（铁律 4）：只填只读设备所需 open/read/close/stat。 */
 static const struct vfs_file_ops vfs64_dev_ops = {
     .open  = dev_open,
     .close = dev_close,
     .read  = dev_read,
     .write = 0,
     .ioctl = 0,
-    .stat  = 0,
+    .stat  = dev_stat,
 };
 
 static int dev_lookup(const char *path, struct vfs_node *out)

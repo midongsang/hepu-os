@@ -170,6 +170,7 @@ source_of_truth: frontmatter of docs/*
 - [G2 状态：CS 1.6 桌面会话可玩主路径与正常退出恢复（2026-12-22）](status/G2_XASH_PLAYABLE_QUIT_2026-12-22.md)
 - [G3 状态：Xash 桌面会话自动门禁连续三次通过（2026-12-22）](status/G3_XASH_DESKTOP_GATE_2026-12-22.md)
 - [H0 状态：安全负向探针与门禁基线（2026-12-22）](status/H0_SECURITY_BASELINE_2026-12-22.md)
+- [H1 状态：64 位文件权限统一闸门（2026-12-23）](status/H1_FILE_PERMISSIONS_2026-12-23.md)
 - [M5-01 过渡验证：xash3d 在 HepuOS 上加载 de_dust 首帧（2026-12-21）](status/M5_01_XASH_DE_DUST_2026-12-21.md)
 - [当前未关闭问题清单](status/OPEN_BUGS.md)
 - [P0 整改执行结果：引导布局护栏与 32 位测试基线（2026-12-21）](status/P0_GUARDRAILS_2026-12-21.md)

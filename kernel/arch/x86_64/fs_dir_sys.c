@@ -12,6 +12,7 @@
 #include <string.h>
 #include "fs_sys.h"
 #include "vfs64.h"
+#include "fs_perm64.h"
 #include "../../shared/fs/fs_errno.h"
 #include "../../shared/fs/fs_path.h"
 
@@ -112,6 +113,10 @@ int64_t sys_unlink(const char *path)
     char kpath[256];
     if (copy_user_path(kpath, sizeof(kpath), path) < 0) return -1;
 
+    /* H1: 删除前检查父目录 W+X 与 sticky 位。 */
+    int prc = fs_perm_check_delete(kpath);
+    if (prc != 0) return prc;
+
     /* S6: 先走 VFS 后端 unlink；未挂载/后端不支持回退 ext2 直调。
      * 返回码口径不变：0 成功，-1 未命中/失败。 */
     int rc = vfs64_unlink(kpath);
@@ -126,14 +131,28 @@ int64_t sys_mkdir(const char *path, int mode)
     char kpath[256];
     if (copy_user_path(kpath, sizeof(kpath), path) < 0) return -1;
 
-    /* S6: 先走 VFS 后端 mkdir；mode 与旧口径一致，v1 忽略。回退 ext2 直调。 */
+    /* H1: 新建目录前检查父目录 W+X。 */
+    int prc = fs_perm_check_parent_write(kpath);
+    if (prc != 0) return prc;
+
+    /* S6: 先走 VFS 后端 mkdir；回退 ext2 直调。目录 inode 创建时写入调用者
+     * euid/egid，成功后再按 mode/umask 落权限位（v1 后端 mkdir 不接 mode）。 */
     int rc = vfs64_mkdir(kpath, mode);
-    if (rc >= 0) return rc;
-    extern int ext2_64_create_dir(const char *path);
-    int rr = ext2_64_create_dir(kpath);
-    if (rr < 0) { static int dbg; extern void vga_printf(const char *, ...);
-        if (dbg++ < 32) vga_printf("[MKD-FAIL] path=%s vfs=%d ext2=%d\n", kpath, rc, rr); }
-    return rr;
+    if (rc < 0) {
+        extern int ext2_64_create_dir(const char *path);
+        int rr = ext2_64_create_dir(kpath);
+        if (rr < 0) { static int dbg; extern void vga_printf(const char *, ...);
+            if (dbg++ < 32) vga_printf("[MKD-FAIL] path=%s vfs=%d ext2=%d\n", kpath, rc, rr); }
+        rc = rr;
+    }
+    if (rc == 0) {
+        int cm = fs_perm_dir_mode(mode);
+        if (cm) {
+            extern int64_t syscall64_chmod_kpath(const char *, int);
+            (void)syscall64_chmod_kpath(kpath, cm);
+        }
+    }
+    return rc;
 }
 
 int64_t sys_rmdir(const char *path)
@@ -141,6 +160,10 @@ int64_t sys_rmdir(const char *path)
     if (!path) return -1;
     char kpath[256];
     if (copy_user_path(kpath, sizeof(kpath), path) < 0) return -1;
+
+    /* H1: 删除目录前检查父目录 W+X 与 sticky 位。 */
+    int prc = fs_perm_check_delete(kpath);
+    if (prc != 0) return prc;
 
     /* S6: 先走 VFS 后端 rmdir；回退 ext2 直调。非空目录仍返回 -2（透传 ext2 口径）。 */
     int rc = vfs64_rmdir(kpath);

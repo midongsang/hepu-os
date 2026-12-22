@@ -26,6 +26,7 @@
 #include "event_log.h"        /* OPEN-05: 事件环用户态游标拉取接口 */
 #include "tls12_client.h"     /* OPEN-05: 远程 syslog TLS1.2 短会话 */
 #include "user_cred.h"
+#include "fs_perm64.h"
 #include "socket64.h"   /* SYS-01: socket 组接内核 loopback 实现 */
 #include "ipc64.h"      /* M67: 64 位用户态邮箱队列 */
 #include "shm64.h"      /* K0: 64 位共享内存段 */
@@ -1334,6 +1335,8 @@ static int64_t sys_chdir(const char *path) {
         }
     }
     if (!is_dir) return HEPU_ENOENT;
+    int prc = fs_perm_check_path(kpath, FS_PERM_X);
+    if (prc != 0) return prc;
 
     int ti = fd_table_index();
     uint64_t cf = spinlock_lock_irqsave(&g_cwd_lock);
@@ -1981,9 +1984,8 @@ static int64_t sys_clone3(uint64_t uargs, uint64_t size) {
 }
 static int64_t sys_creat(const char *path, int mode) {
     /* creat(2) = open(path, O_CREAT|O_WRONLY|O_TRUNC, mode)。
-     * 当前 VFS 只有 O_CREAT（0x40），没有 truncate；这里不假装支持截断，
-     * 先完成“新建并返回真实 fd”，已有文件按 open 成功处理。 */
-    return fs_do_open(path, 0x40 /* FS_O_CREAT */, mode);
+     * H1 起 open 已能原地截断并做权限检查，这里按 POSIX 语义接入。 */
+    return fs_do_open(path, 0x40 | 0x200 | 1, mode);
 }
 static int64_t sys_link(const char *oldp, const char *newp) {
     /* SYS-04b: ext2_64 已支持硬链接；这里只做用户路径拷贝、VFS 分派和
@@ -1991,6 +1993,8 @@ static int64_t sys_link(const char *oldp, const char *newp) {
     char oldk[256], newk[256];
     if (copy_user_path(oldk, sizeof(oldk), oldp) < 0) return HEPU_EFAULT;
     if (copy_user_path(newk, sizeof(newk), newp) < 0) return HEPU_EFAULT;
+    int prc = fs_perm_check_link(oldk, newk);
+    if (prc != 0) return prc;
 
     int r = vfs64_link(oldk, newk);
     switch (r) {
@@ -3185,33 +3189,17 @@ static int64_t sys_clock_nanosleep(int clockid, int flags, uint64_t rqtp, uint64
  *   修复：和其它所有路径类 syscall 一样，先 copy_user_path 到内核缓冲再传。
  */
 static int64_t sys_newfstatat(int dirfd, const char *path, uint64_t statbuf, int flags) {
-    extern int ext2_64_stat_ino(const char *path, uint32_t *size, uint8_t *isdir,
-                                uint32_t *ino);
+    extern int64_t sys_stat(const char *path, void *statbuf);
     extern int64_t sys_fstat(int fd, void *statbuf);
     if (statbuf < 0x40000000ULL || statbuf >= 0x80000000ULL) return HEPU_EFAULT;
     /* AT_EMPTY_PATH(0x1000)：glibc 的 fstat 走 fstatat(fd, "", &st, AT_EMPTY_PATH)，
      * 此时 path 是空串。copy_user_path 对空串返回失败（不是路径），
      * 必须在拷路径**之前**分流，否则 ld.so 拿到的 errno 是 EFAULT(14)，
      * 报 "cannot stat shared object: Error 14"。 */
-    if (flags & 0x1000) return sys_fstat(dirfd, (void *)statbuf);
-    /* 安全：路径必须先从用户空间复制到内核缓冲（见上） */
-    char kpath[256];
-    if (copy_user_path(kpath, sizeof(kpath), path) < 0) return HEPU_EFAULT;
-    uint32_t sz = 0; uint8_t isdir = 0; uint32_t ino = 0;
-    int r = ext2_64_stat_ino(kpath, &sz, &isdir, &ino);
-    if (r != 0) return HEPU_ENOENT;
-    /* Linux stat: st_mode(4) st_size(8) ... 简化填关键字段 */
-    uint8_t sbuf[144];
-    for (int i = 0; i < 144; i++) sbuf[i] = 0;
-    *(uint64_t *)(sbuf + 0) = 1;                        /* st_dev */
-    *(uint64_t *)(sbuf + 8) = ino;                      /* st_ino */
-    *(uint64_t *)(sbuf + 16) = 1;                       /* st_nlink */
-    uint32_t mode = isdir ? 0x41ED : 0x81A4; /* 0755 dir / 0644 file */
-    sbuf[24] = mode & 0xFF; sbuf[25] = (mode>>8)&0xFF;
-    /* st_size at offset 48 */
-    sbuf[48] = sz & 0xFF; sbuf[49] = (sz>>8)&0xFF; sbuf[50] = (sz>>16)&0xFF; sbuf[51] = (sz>>24)&0xFF;
-    for (int i = 0; i < 144; i++) copy_to_user((void*)(statbuf+i), &sbuf[i], 1);
-    return 0;
+    if (flags & 0x1000) return sys_fstat(dirfd, (void *)(uintptr_t)statbuf);
+    /* H1: 统一走 sys_stat，返回真实 inode mode/uid/gid，避免旧简化填充
+     * 恒报 0644 root 文件、破坏用户态权限判断。 */
+    return sys_stat(path, (void *)(uintptr_t)statbuf);
 }
 
 /* sys_pipe: 创建管道, fds[0]=读端 fds[1]=写端 */
@@ -4030,6 +4018,13 @@ static int64_t sys_execve_common(const char *path, int is32, char *const argv[],
         return -1;
     }
     {
+        int prc = fs_perm_check_path(g_exec_path, FS_PERM_X);
+        if (prc != 0) {
+            vga_puts("[SYSCALL] execve() ERROR: permission denied\n");
+            return prc;
+        }
+    }
+    {
         extern int process64_current_index(void);
         extern int process64_pid_at_index(int);
         extern int user_process_current_slot(void);
@@ -4359,18 +4354,14 @@ static int64_t sys_lseek(int fd, int64_t offset, int whence)
     return newpos;
 }
 
-/* sys_access - 检查文件访问权限 */
+/* sys_access - 检查文件访问权限（H1：按 euid/egid + mode 位真实判断） */
 static int64_t sys_access(const char *path, int mode)
 {
     if (!path) return -1;
-    (void)mode;
+    if (mode & ~7) return HEPU_EINVAL;
     char kpath[256];
     if (copy_user_path(kpath, sizeof(kpath), path) < 0) return -1;
-    /* 简化：检查文件是否存在 */
-    extern int ext2_64_read_file(const char *path, uint8_t *buf, int max_size);
-    uint8_t tmp[1];
-    int ret = ext2_64_read_file(kpath, tmp, 1);
-    return (ret >= 0) ? 0 : -1;
+    return fs_perm_check_path(kpath, mode);
 }
 
 /* sys_rename - 重命名文件
@@ -4386,6 +4377,8 @@ static int64_t sys_rename(const char *oldpath, const char *newpath)
     if (copy_user_path(newk, sizeof(newk), newpath) < 0) return -1;
     if (fs_resolve_user_path(olda, sizeof(olda), oldk) < 0) return -1;
     if (fs_resolve_user_path(newa, sizeof(newa), newk) < 0) return -1;
+    int prc = fs_perm_check_rename(olda, newa);
+    if (prc != 0) return prc;
     return ext2_64_rename(olda, newa) == 0 ? 0 : -1;
 }
 
