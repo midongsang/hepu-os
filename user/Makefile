@@ -60,6 +60,9 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/vfsprobe.elf \
            $(BUILD_DIR)/s4getdents.elf \
            $(BUILD_DIR)/credtest.elf \
+           $(BUILD_DIR)/sec_h0_probe.elf \
+           $(BUILD_DIR)/sec_h0_stack.elf \
+           $(BUILD_DIR)/sec_h0_data.elf \
            $(BUILD_DIR)/fbsyn.elf \
            $(BUILD_DIR)/install64.elf \
            $(BUILD_DIR)/socket_test64.elf \
@@ -450,6 +453,25 @@ $(BUILD_DIR)/s4getdents.elf: $(BUILD_DIR)/s4getdents.o $(LDSCRIPT)
 $(BUILD_DIR)/credtest.o: $(USER_DIR)apps/credtest.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD_DIR)/credtest.elf: $(BUILD_DIR)/credtest.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+
+# H0：安全基线负向探针（文件权限 / MAP_PHYS / 栈与 .data 执行）
+$(BUILD_DIR)/sec_h0_probe.o: $(USER_DIR)apps/sec_h0_probe.c $(USER_DIR)ulib.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/sec_h0_probe.elf: $(BUILD_DIR)/sec_h0_probe.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+
+$(BUILD_DIR)/sec_h0_stack.o: $(USER_DIR)apps/sec_h0_probe.c $(USER_DIR)ulib.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DH0_MODE_STACK -c $< -o $@
+$(BUILD_DIR)/sec_h0_stack.elf: $(BUILD_DIR)/sec_h0_stack.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+
+$(BUILD_DIR)/sec_h0_data.o: $(USER_DIR)apps/sec_h0_probe.c $(USER_DIR)ulib.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DH0_MODE_DATA -c $< -o $@
+$(BUILD_DIR)/sec_h0_data.elf: $(BUILD_DIR)/sec_h0_data.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 

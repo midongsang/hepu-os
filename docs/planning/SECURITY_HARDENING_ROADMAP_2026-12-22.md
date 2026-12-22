@@ -37,7 +37,7 @@ owner: planning
 
 | 顺序 | 编号 | 优先级 | 任务 | 做法与范围 | 验收（DoD） | 粗估 |
 |---|---|---|---|---|---|---|
-| 0 | **H0** | **P0 前置** | 安全负向探针与门禁基线 | 新增 ring3 探针：① 尝试执行栈/堆地址；② 以 uid=1000 对 root 属主文件执行 `open(O_WRONLY\|O_TRUNC)` / `unlink` / `mkdir` / `rename` / `access(W_OK)`；③ 用户态传自定义 `MAP_PHYS`；④ 畸形 RSA 签名（尾部多余字节/短 FF 填充）。先在当前 HEAD 跑出“按预期失败”的基线并归档串口/摘要，再修代码把同一探针翻绿 | 四个探针在未修基线可复现问题；接入 64 位门禁脚本（可独立跑，不阻塞现有 G3 默认流程）；证据保留 | 0.5 天 |
+| 0 | **H0** | **P0 前置** | 安全负向探针与门禁基线 ✅ **已完成（2026-12-22）** | 新增 ring3 探针：① 尝试执行栈/堆地址；② 以 uid=1000 对 root 属主文件执行 `open(O_WRONLY\|O_TRUNC)` / `unlink` / `mkdir` / `rename` / `access(W_OK)`；③ 用户态传自定义 `MAP_PHYS`；④ 畸形 RSA 签名（尾部多余字节/短 FF 填充）。先在当前 HEAD 跑出“按预期失败”的基线并归档串口/摘要，再修代码把同一探针翻绿 | 四个探针在未修基线可复现问题；接入 64 位门禁脚本（可独立跑，不阻塞现有 G3 默认流程）；证据保留。落地见 [H0 状态](../status/H0_SECURITY_BASELINE_2026-12-22.md) | 0.5 天 |
 | 1 | **H1** | **P0** | 64 位文件权限统一闸门 | 在 VFS/ext2 上收口一个中央 `fs_permission_check(path, need)`（按 euid/egid、属主/组、st_mode、目录搜索/写位，root 与既有 capability 可越权；粘滞位用于 unlink/rename）；接入 `fs_do_open_kernel`（含 `O_TRUNC` 先检查写权限再删除）、`fs_rw_sys` 的访问模式、`fs_dir_sys` 的 unlink/mkdir/rmdir、`sys_rename`、`sys_access`（按 mode 返回）、`fs_stat_sys` 填充 `st_uid/st_gid`；创建文件/目录时写入调用者 euid/egid 与 mode；保留现有 `chmod/chown` 属主/root 语义。避免把权限判断散落各模块 | uid=1000 对 root 属主 0644/0755 文件的写、截断、删除、建目录、重命名全部被拒；`O_TRUNC` 返回 `EACCES` 且原文件仍在；自己的可写目录可正常读写；root 与既有安装器/系统服务不回归；G3/Xash 门禁 PASS | 1–2 天 |
 | 2 | **H2** | **P0** | `MAP_PHYS` 用户闸门 | 新增内存型 capability（如 `HEPU_PROC_CAP_RAW_MEM`）或对用户传入 `MAP_PHYS` 一律返回 `EPERM`；把 `/dev/fb0` mmap 改为显式内部 helper（传入帧缓冲物理区间、仍做 NX/范围校验），不再让用户态 flag 与内部 `0x1000` 混用；保留 raw disk/mkfs/reboot 原闸门 | 普通用户传自定义 `MAP_PHYS` 返回 `EPERM`；Xorg/`/dev/fb0` 映射、CS 桌面启动与退出 G3 PASS；能力审计环记录拒绝事件 | 0.5 天 |
 | 3 | **H3** | **P0** | 用户态 NX/W^X | 先给 `upc_map_page_*` 增加显式 `prot`/NX 版本：栈页立即可 NX，模块页按 RX/RW 映射；再让 `elf64_scan_segments` 输出每段 `p_flags`，ELF 加载按 `PF_R/PF_W/PF_X` 映射（代码 RX、只读数据 R、数据 RW NX）；处理 `hepu_user_write_ptr` 与 IRELATIVE/GOT 重定位的“先可写后封权”顺序，避免加载器回归；保留 `mmap`/`mprotect` 既有 NX 实现 | 执行栈/堆触发用户态 `#PF` 且只终止该进程；ELF `.text` 为 RX、`.data` 为 RW NX；Xorg/llvmpipe（JIT 走 `mmap PROT_EXEC`）、Xash、G3 门禁 PASS；IRELATIVE 重定位测试不回退 | 1–2 天 |
@@ -69,3 +69,7 @@ owner: planning
 - [P3 性能基线与系统小步优化计划（2026-12-22）](P3_PERF_BASELINE_PLAN_2026-12-22.md)
 - [64 位审计（历史基线）](../security/AUDIT_64BIT.md)
 - [当前未关闭问题清单](../status/OPEN_BUGS.md)
+
+## 5. 执行进展
+
+- **2026-12-22：H0 ✅ 完成**。`bash tools/h0_security_gate.sh` 与 `HEPU_GATE_H0=1 bash tools/gate64.sh` 在当前 `HEAD` `9ecc186` 上均得到按预期失败的基线：ring3 文件权限 5 项 + `MAP_PHYS` 全 `VULN`，栈/`.data` 执行 `rc=42 verdict=VULN`，RSA 畸形签名 `VULN count=2`；G3 三段门禁仍全 PASS。证据与边界见 [H0 状态](../status/H0_SECURITY_BASELINE_2026-12-22.md)。下一步按本表进入 **H1 64 位文件权限统一闸门**；H0 期间观察到的同 boot 连续 exec 复位另记 `OPEN-EXEC-01`，不阻塞 H1。
