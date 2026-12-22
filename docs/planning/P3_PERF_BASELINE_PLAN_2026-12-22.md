@@ -1,7 +1,7 @@
 # P3 性能基线与系统小步优化计划（2026-12-22）
 
 > 来源：`docs/planning/G2_G3_MULTICORE_PERF_ROADMAP_2026-12-22.md` 的 **P3** 与 `docs/status/P2_MULTICORE_PERF_2026-12-22.md` 的 P2 实测结论。
-> 状态：**记录/待开工**。本文件只定范围、优先级、验收口径；开始实施后每项把前后数字、证据路径和结论补回本文件或新建状态文档。
+> 状态：**P3-0 已完成（2 轮 SMP2 基线见 `docs/status/PERF_BASELINE_2026-12-22.md`）；P3-1 待开工**。本文件只定范围、优先级、验收口径；开始实施后每项把前后数字、证据路径和结论补回本文件或新建状态文档。
 > 边界：仍是 QEMU TCG + 3.1 GB 含版权资源测试镜像的 xash3d/CS 1.6 桌面门禁；不等同于 Steam 客户端 GUI / M5 完成，不把 TCG 数字当真机性能。
 
 ## 0. 已确认的起点事实（P2 结束）
@@ -49,3 +49,8 @@
 - 每项改动前先落一行基线数据，改动后至少 2 轮同镜像门禁；保留 `perf_probe.json`、`summary.json`、`report.txt`、`serial.log` 到 `docs/status/evidence-p3-2026-12-22/`（或对应日期目录）。
 - 每完成一项：更新本文件状态列/结果行 → 写/更新状态文档 → `python3 tools/gen_docs_index.py && python3 tools/check_docs.py` → 64/32 位构建与相关 host tests（按改动范围）→ commit + push。
 - 结果口径：区分“确定性计数收益”（如 TLB/IPI、日志行数）与“墙钟/帧间隔方向性收益”（受 TCG 噪声影响）；没有直接测量的指标不写“已提升”。
+
+## 5. 执行记录
+
+- **P3-0 完成（2026-12-22）**：新增 `tools/frame_probe.c` / `build_frame_probe.sh`（32 位 `LD_PRELOAD` 拦截 `SDL_GL_SwapWindow`，输出 `[FRAMESTAT] n t_ms period_ms swap_ms` 到串口）；`xash-session.sh` 仅对 xash3d 条件预加载；`perf_smp_probe.py` 新增 `framestat` 解析。两轮 SMP2 门禁均 PASS：总耗时 413.5 s / 453.8 s，`gameplay` 21 帧、帧间隔 p50 4663 / 4670 ms、swap p50 4518 / 4508 ms（swap 占帧间隔约 96.5–96.9%）。基线详见 `docs/status/PERF_BASELINE_2026-12-22.md`，证据 `docs/status/evidence-p3-2026-12-22/`。
+- **下一步（P3-1）**：清理 Xorg dbus 噪声与 `residentd tick` 串口刷屏；随后 P3-2 用 `gameplay` 帧间隔/swap p50/p95 做 llvmpipe/ShadowFB/分辨率 A/B。测试镜像离线注入块被客机写入覆盖的现象记在基线文档第 5 节遗留，待查。

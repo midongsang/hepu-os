@@ -1,0 +1,86 @@
+# 性能基线：Xash3D 帧间隔、Swap 耗时与阶段耗时（2026-12-22，P3-0）
+
+> 范围：`docs/planning/P3_PERF_BASELINE_PLAN_2026-12-22.md` 的 **P3-0 帧级与阶段仪表**。
+> 环境：QEMU 6.2.0 TCG、宿主 `nproc=2`、无 `/dev/kvm`、客机 SMP2 / 2048 MB；测试镜像 `/tmp/hepu-perf.img`（3,227,881,472 bytes）；内核为 P2 最终构建 `build_x86_64/hepu-kernel64.bin`（1,382,912 bytes，sha256 `24935d34a2fd33b5…`）；rootfs 脚本为 LP=1 版并加载 32 位帧探针 `/usr/lib/xash-frame-probe.so`（13,744 bytes，sha256 `c43cb272b67e3073…`）。
+> 边界：xash3d + 本地 CS 1.6 桌面门禁，不等同 Steam 客户端 GUI / M5 完成；TCG 的绝对 FPS 不代表真机/KVM 性能。
+
+## 结论
+
+- **两轮 SMP2 完整门禁均 PASS**（13 项检查全部通过，串口禁用关键字全 0）；两轮 `gameplay` 阶段帧分布高度一致：21 帧 / 96.1–96.8 s，帧间隔 p50 **4663 / 4670 ms**、p95 **5792 / 5449 ms**，`SDL_GL_SwapWindow` 耗时 p50 **4518 / 4508 ms**、p95 **4860 / 4945 ms**，稳态约 **0.21 FPS（约 4.6–4.7 s/帧）**。
+- **Swap 是帧间隔的绝对大头**：`gameplay` 中 swap p50 占帧间隔 p50 的 **96.5–96.9%**，帧间空档中位数仅约 **150–162 ms**。后续优化应盯 `SDL_GL_SwapWindow` 内部（llvmpipe 光栅化 + GLX/Xorg 呈现），而不是先改游戏主循环或调度空档。
+- **`map_load` 是混合阶段，不能只看阶段均值**：前 8 帧是加载/启动画面，swap 仅 28–406 ms；进入地图菜单/加载后 swap 跳到约 5.8–7.6 s；中间还有两次约 60–66 s 的大停顿（run1：66.1 s、59.9 s；run2：63.3 s、60.5 s）。两轮 `map_load` 266.1 s vs 304.1 s 的差异主要来自这一段，而 `gameplay` 阶段固定为 102.0 s（含门禁脚本的固定等待）。
+- **宿主 vCPU 分布与 P2 一致**：两轮 overall vCPU0 88.8% / 89.2%，vCPU1 2.3% / 2.3%；`gameplay` 阶段 vCPU0 97.3%，vCPU1 1.9%。软件渲染仍在 CPU0 单核内。
+- **探针开销未见异常**：每帧只多一行串口 `[FRAMESTAT]`（36 / 41 行），未单独做无探针 A/B；帧数、swap 分布与阶段耗时量级与 P2 最终轮一致。
+
+## 1. 帧探针实现与口径
+
+- `tools/frame_probe.c`：32 位 `LD_PRELOAD` 共享库（`gcc -m32 -nostdlib -shared`，不依赖宿主 32 位 libc 开发包），拦截 `libxash.so` 通过 PLT 调用的 `SDL_GL_SwapWindow`；用客机 32 位 glibc 的 `clock_gettime(CLOCK_MONOTONIC)` 取时间，通过 `dlsym(RTLD_NEXT, "SDL_GL_SwapWindow")` 找回真实函数（失败时回退 `dlopen("libSDL2-2.0.so.0")`）；每次调用向 stderr（继承到串口）输出一行：
+  `[FRAMESTAT] n=<序号> t_ms=<距首帧入口> period_ms=<距上一次 swap 入口> swap_ms=<本次真实 swap 耗时>`。
+- 口径：`period_ms` 是本次 `SDL_GL_SwapWindow` 入口到上一次入口的时间（包含上一帧 swap、日志与游戏逻辑）；`swap_ms` 是本次进入真实 `SDL_GL_SwapWindow` 到返回的耗时（不含本行串口输出）；`t_ms` 相对第一帧入口。第一帧 `period_ms=0` 不计入统计。
+- 构建：`bash tools/build_frame_probe.sh /tmp/xash-frame-probe.so`；`tools/build_frame_probe.sh` 输出会校验 ELF32/Intel 80386。
+- 启动接线：`rootfs/usr/bin/xash-session.sh` 在启动 Xorg 前设置 `LP_NUM_THREADS=1` 等 P2 变量；启动 `xash3d` 时若存在 `${XASH_FRAME_PROBE:-/usr/lib/xash-frame-probe.so}` 则仅对 xash3d 进程设置 `LD_PRELOAD`，缺失时走原启动路径。
+- 解析：`tools/perf_smp_probe.py` 从门禁 `serial.log` 解析 `[FRAMESTAT]` 写入 `perf_probe.json.framestat`；分位数用 nearest-rank：排序后取第 `ceil(p*n)-1` 项（1 起算）；按串口 `Scoring will not start` 与 `xash exited rc=0` 把帧切成 `map_load` 与 `gameplay`，各阶段首帧的 `period_ms` 跨阶段故不计入阶段帧间隔、其 `swap_ms` 仍计入。
+
+## 2. 两轮基线结果
+
+| 指标 | 第 1 轮 | 第 2 轮 |
+|---|---:|---:|
+| 门禁结果 | PASS | PASS |
+| 总耗时 / s | 413.5 | 453.8 |
+| `desktop_to_xorg` / s（cpu0/cpu1） | 26.0 (56.4% / 2.5%) | 28.0 (57.8% / 2.8%) |
+| `map_load` / s（cpu0/cpu1） | 266.1 (91.6% / 2.4%) | 304.1 (92.0% / 2.4%) |
+| `gameplay` / s（cpu0/cpu1） | 102.0 (97.3% / 1.9%) | 102.0 (97.3% / 1.9%) |
+| overall vCPU0 / vCPU1 | 88.8% / 2.3% | 89.2% / 2.3% |
+| 总帧数（`[FRAMESTAT]` 行） | 36 | 41 |
+| 首帧到末帧 span / s | 286.4 | 321.0 |
+| 全程 mean FPS（含加载停顿） | 0.122 | 0.125 |
+| 全程帧间隔 p50 / p95 / max | 4705 / 59877 / 66131 ms | 5086 / 10580 / 63255 ms |
+| 全程 swap p50 / p95 / max | 4510 / 6726 / 7627 ms | 4538 / 6378 / 8170 ms |
+| `map_load` 帧数 / span | 15 / 183.9 s | 20 / 217.7 s |
+| `map_load` 帧间隔 p50 / p95 | 6056 / 66131 ms | 6075 / 63255 ms |
+| `map_load` swap p50 / p95 | 406 / 7627 ms | 5868 / 6588 ms |
+| `gameplay` 帧数 / span | 21 / 96.1 s | 21 / 96.8 s |
+| `gameplay` mean FPS | 0.208 | 0.207 |
+| `gameplay` 帧间隔 p50 / p95 / max | **4663 / 5792 / 6435 ms** | **4670 / 5449 / 6521 ms** |
+| `gameplay` swap p50 / p95 / max | **4518 / 4860 / 5251 ms** | **4508 / 4945 / 5306 ms** |
+| 门禁检查点：select_team / spawned / quit / total | 285.6 / 320.0 / 403.2 / 413.5 s | 300.4 / 364.7 / 443.5 / 453.8 s |
+
+补充：两轮客机 `[SMPSTAT]` 均正常输出（`tlb_sd=386`、`ipi_ack1=389`、`pf_demand` 92,768 / 92,864、`pf_cow=0`、`ctx_sw` 5,128 / 5,796），与 P2 最终配置一致；`thread_summary.uthread_created=2`、`forkdbg_cpu={'0': 8}`。
+
+## 3. 帧序列观察
+
+- 两轮都是 **第 1–8 帧** 处于启动/加载画面：`swap_ms` 仅 28–406 ms，但帧间隔夹杂 63–66 s 与 60–61 s 的两次长停顿（首帧加载资源/切场景）。
+- **第 9 帧起** 进入菜单/地图加载：swap 跃升到约 5.8–7.6 s，帧间隔约 6.0–7.4 s，持续到生成前。
+- **`gameplay` 阶段**（`Scoring will not start` 之后）连续 21 帧稳定：帧间隔约 4.54–4.67 s，swap 约 4.38–4.57 s；两轮 p50 差异仅 7 ms（帧间隔）/ 10 ms（swap），是本轮最稳定的可比指标。
+- 全程 p50/p95 被 `map_load` 的长停顿和两种帧类型混合拉扯（run1 p95 59.9 s vs run2 10.6 s），**后续验收只看 `gameplay` 阶段 p50/p95 及 swap p50/p95**，全程指标仅作门禁总时间参考。
+
+## 4. 复现
+
+```bash
+cd /home/user/Doubao/chats/38452875115179010/hepu-os
+bash tools/build_frame_probe.sh /tmp/xash-frame-probe.so
+
+# 测试镜像（一次性准备）：把脚本和探针写入提取的 /tmp/hepu_rootfs.ext2
+#   /usr/bin/xash-session.sh（mode 0755）
+#   /usr/lib/xash-frame-probe.so（mode 0644）
+# 然后覆盖到 /tmp/hepu-perf.img 的根分区（bs=512 seek=13000）。
+# 本轮观察到客机一次运行会写覆盖离线新增的数据块，故每轮前从干净的
+# /tmp/hepu_rootfs.ext2 重新 dd 根分区再启动（详见第 5 节遗留）。
+
+python3 tools/perf_smp_probe.py --img /tmp/hepu-perf.img --smp 2 \
+  --workdir /tmp/hepu_p3_base1 --interval 2 --timeout 900
+```
+
+输出：`workdir/perf_probe.json` 的 `framestat`、`phases`、`guest_smpstat`，以及 `serial.log` 中原始 `[FRAMESTAT]` 行。
+
+## 5. 遗留与下一步
+
+- **重要测试镜像现象（待查）**：用 `debugfs` 离线新增的 `/usr/lib/xash-frame-probe.so` 在首轮可正常加载，但首轮客机运行后其数据块被写入了以 `# boot 2026-12-22 01:38:02` 开头的启动日志，第二轮启动报 `LD_PRELOAD ... invalid ELF header: ignored`；重新 `dd` 根分区后可复现加载。疑似客机 ext2 写入/块分配与离线注入块冲突，未定位根因；本轮未把它当作已修复问题，后续需查（与 P3 性能本身无直接关系，但影响测试镜像注入方式）。
+- 本轮只做仪表与基线，尚未改任何渲染/调度配置；`P3-1` 噪声清理、`P3-2` 渲染 A/B 用本基线 `gameplay` p50/p95 与 swap p50/p95 对比。
+- TCG 单机两轮、每轮仅 21 个 gameplay 帧；分位数样本小，绝对 FPS 不代表 KVM/真机。
+
+## 6. 证据清单（`docs/status/evidence-p3-2026-12-22/`）
+
+| 文件前缀 | 内容 |
+|---|---|
+| `smp2_base1_*`、`smp2_base2_*` | `report.txt`、`summary.json`、`perf_probe.json`、`perf_probe.csv`、`gate_stdout.log`、`serial.log`（含 `[FRAMESTAT]` 原始 36 / 41 行） |

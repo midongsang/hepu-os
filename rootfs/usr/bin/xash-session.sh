@@ -157,9 +157,17 @@ export SDL_HIDAPI_JOYSTICK_DISABLE_UDEV=1
 
 cd "$XASH_DIR" || exit 8
 XASH_LOG="${XASH_LOG:-$XASH_HOME/xash_engine.log}"
+# P3-0：若镜像内置 32 位帧探针，则仅对 xash3d 进程预加载；缺失时保持原启动路径。
+FRAME_PROBE="${XASH_FRAME_PROBE:-/usr/lib/xash-frame-probe.so}"
 echo "$LOG_PREFIX launching xash3d args=$XASH_ARGS"
 # shellcheck disable=SC2086
-"$XASH_BIN" $XASH_ARGS -log "$XASH_LOG" 2
+if [ -f "$FRAME_PROBE" ]; then
+    echo "$LOG_PREFIX frame probe=$FRAME_PROBE"
+    LD_PRELOAD="$FRAME_PROBE${LD_PRELOAD:+:$LD_PRELOAD}" \
+        "$XASH_BIN" $XASH_ARGS -log "$XASH_LOG" 2
+else
+    "$XASH_BIN" $XASH_ARGS -log "$XASH_LOG" 2
+fi
 xrc=$?
 echo "$LOG_PREFIX xash exited rc=$xrc"
 exit "$xrc"
