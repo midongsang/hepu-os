@@ -180,6 +180,7 @@ int main(int argc, char **argv)
                     case 2: why = "权利不足"; break;
                     case 3: why = "超出能力上限"; break;
                     case 4: why = "域号越界"; break;
+                    case 5: why = "原始物理内存映射被拒(H2)"; break;
                     default: why = "未知"; break;
                 }
                 printf("  %-6d %-6d 0x%-8x %s\n",

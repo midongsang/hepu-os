@@ -1,0 +1,9 @@
+H2 build info (2026-12-23)
+kernel64 bytes: 1386624
+kernel64 sha256: e1419ac85549661f8f82b4c248969162c2542eb7fcc24dcedc3ba58a208c3820
+sec_h0_probe.elf sha256: b58e14e91ee046711e20d44a124e8d123543b747851b8dd4ea586c0d56fcacba
+h0_rsa_probe sha256: fb485ec059f87f756e61d2583461e2d08639daa09c2e10f0c58a9678ee878c24
+boot layout: [BOOT-LAYOUT] OK: kernel=1386624/1441792 bytes (96.17%), margin=55168
+[G3 最终结果]
+workdir=/tmp/hepu_h2_g3_run result=PASS rc=0 duration_seconds=412.5
+镜像: /home/user/Doubao/chats/38452875115179010/.m5work/h2/hepu-g2-h2.img (from f0 clean + 最终 H2 内核)

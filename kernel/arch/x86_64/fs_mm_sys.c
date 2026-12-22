@@ -27,6 +27,7 @@
 #include "include/vmm64_swap.h"
 #include "include/pmm64.h"
 #include "spinlock.h"
+#include "shared/capability/hepu_cap.h"
 
 extern int ext2_64_read_file_offset(const char *path, uint8_t *buffer,
                                     uint32_t max_size, uint32_t offset);
@@ -688,13 +689,83 @@ int64_t mm64_alloc_user_va(uint64_t length)
 /* sys_mmap: 匿名页分配, 尊重 prot 权限
  * prot: PROT_READ=1, PROT_WRITE=2, PROT_EXEC=4
  */
+/* H2: 内核内部专用物理区间映射 helper。
+ *
+ * 用户态永远不能通过 SYS_MMAP 的 MAP_PHYS 进入这里；只有内核自己确认过的
+ * 设备区间（/dev/fb0 的 LFB、SYS_FB_ACQUIRE 的后台缓冲/显存）才能调用。
+ * 保留原 MAP_PHYS 的边界：字节数上限、物理地址回绕、用户 VA 窗口与保留区
+ * 检查、PTE NX 恒置、借用页标记（退出/munmap 不归还 PMM）、不 charge 配额。 */
+int64_t mm64_map_phys_internal(uint64_t phys_addr, uint64_t length, int prot)
+{
+    extern uint64_t user_process_current_pml4(void);
+    extern int vmm64_map_page(uint64_t pml4, uint64_t virt, uint64_t phys, uint64_t flags);
+    extern void vmm64_unmap_page(uint64_t pml4, uint64_t virt);
+
+    uint64_t pml4 = user_process_current_pml4();
+    if (!pml4) return -1;
+    uint64_t phys = phys_addr & ~0xFFFULL;
+    uint64_t bytes = (length + 0xFFFULL) & ~0xFFFULL;
+    if (bytes == 0 || bytes > USER_MMAP_LIMIT - USER_MMAP_BASE) return -1;
+    if (phys + bytes < phys) return -1;              /* 物理地址回绕 */
+
+    int hi_arena = 0;
+    uint64_t lkflags = spinlock_lock_irqsave(&g_mmap_lock);
+    uint64_t virt = mm64_reserve_bump_locked(bytes, &hi_arena);
+    spinlock_unlock_irqrestore(&g_mmap_lock, lkflags);
+    if (!virt) return -1;
+    if (!user_va_range_ok(virt, virt + bytes)) {
+        mm64_release_va_range(virt, virt + bytes);
+        return -1;
+    }
+    if (user_va_is_reserved(virt, virt + bytes)) {
+        mm64_release_va_range(virt, virt + bytes);
+        return -1;
+    }
+
+    /* 权限: 只按 prot 给 READ/WRITE; MMIO 必须 NX(不可执行),
+     * 即使调用方传 PROT_EXEC 也不清 NX —— 可执行 MMIO 没有任何正当用途,
+     * 只会把设备窗口变成跳转目标。 */
+    uint64_t pte_flags = 0x001 | 0x004;  /* PRESENT | USER */
+    if (prot & 2) pte_flags |= 0x002;
+    pte_flags |= (1ULL << 63);           /* NX 恒置 */
+    /* 借用物理页标记：这些页帧不属于本地址空间；munmap/进程退出/换出只拆 PTE，
+     * 绝不能归还 PMM。 */
+    pte_flags |= 0x800ULL;               /* PTE_BORROWED (bit11) */
+
+    uint64_t done = 0;
+    for (; done < bytes; done += 4096) {
+        if (vmm64_map_page(pml4, virt + done, phys + done, pte_flags) != 0) {
+            /* 半途失败: 撤掉已建的那几页, 不留半个映射 */
+            for (uint64_t back = 0; back < done; back += 4096)
+                vmm64_unmap_page(pml4, virt + back);
+            mm64_release_va_range(virt, virt + bytes);
+            return -1;
+        }
+    }
+    return (int64_t)virt;
+}
+
  int64_t sys_mmap(uint64_t addr, uint64_t length, int prot, int flags, int fd, int64_t off)
 {
     if (length == 0) return 0;
     /* 长度上限：整个窗口最多 1GB；同时避免 length+4095 溢出 */
     if (length > USER_WIN_END - USER_WIN_BASE) return -1;
+
+    /* H2: 用户态传自定义 MAP_PHYS 一律拒绝并记能力审计。任意物理页映射会
+     * 直接绕过地址空间隔离；合法显示路径必须走 /dev/fb0 或 SYS_FB_ACQUIRE
+     * 内部 helper（mm64_map_phys_internal），不再复用用户可见 flag。 */
+    if (flags & MAP_PHYS) {
+        extern void cap_audit_record(int domain_id, int handle_idx,
+                                     uint32_t required_rights, uint8_t reason);
+        extern int user_process_get_current_pid(void);
+        int pid = user_process_get_current_pid();
+        cap_audit_record(pid > 0 ? pid : 0, -1,
+                         CAP_RIGHT_READ | CAP_RIGHT_WRITE,
+                         CAP_DENY_RAW_MEM);
+        return -7;                                   /* HEPU_EPERM */
+    }
+
     extern uint64_t user_process_current_pml4(void);
-    extern int vmm64_map_page(uint64_t pml4, uint64_t virt, uint64_t phys, uint64_t flags);
     extern uint64_t pmm64_alloc_page(void);
     extern void pmm64_free_page(uint64_t phys);
     extern uint64_t vmm64_phys_to_virt(uint64_t phys);
@@ -705,52 +776,6 @@ int64_t mm64_alloc_user_va(uint64_t length)
     extern void user_process_set_mmap_heap(int hi, uint64_t v);
     uint64_t pml4 = user_process_current_pml4();
     if (!pml4) return -1;
-
-    /* ---- MAP_PHYS: 把一段**已存在的**物理区间映射进当前进程 ---- */
-    if (flags & MAP_PHYS) {
-        uint64_t phys = addr & ~0xFFFULL;
-        uint64_t bytes = (length + 0xFFFULL) & ~0xFFFULL;
-        if (bytes == 0 || bytes > USER_MMAP_LIMIT - USER_MMAP_BASE) return -1;
-        if (phys + bytes < phys) return -1;          /* 物理地址回绕 */
-
-        int hi_arena = 0;
-        uint64_t lkflags = spinlock_lock_irqsave(&g_mmap_lock);
-        uint64_t virt = mm64_reserve_bump_locked(bytes, &hi_arena);
-        spinlock_unlock_irqrestore(&g_mmap_lock, lkflags);
-        if (!virt) return -1;
-        if (!user_va_range_ok(virt, virt + bytes)) {
-            mm64_release_va_range(virt, virt + bytes);
-            return -1;
-        }
-        if (user_va_is_reserved(virt, virt + bytes)) {
-            mm64_release_va_range(virt, virt + bytes);
-            return -1;
-        }
-
-        /* 权限: 只按 prot 给 READ/WRITE; MMIO 必须 NX(不可执行),
-         * 即使调用方传 PROT_EXEC 也不清 NX —— 可执行 MMIO 没有任何正当用途,
-         * 只会把设备窗口变成跳转目标。 */
-        uint64_t pte_flags = 0x001 | 0x004;  /* PRESENT | USER */
-        if (prot & 2) pte_flags |= 0x002;
-        pte_flags |= (1ULL << 63);           /* NX 恒置 */
-        /* H2 前置：借用物理页标记。MAP_PHYS（含 /dev/fb0 内部复用）映射的页帧
-         * 不属于本地址空间；munmap/进程退出/换出只拆 PTE，绝不能归还 PMM。 */
-        pte_flags |= 0x800ULL;               /* PTE_BORROWED (bit11) */
-
-        uint64_t done = 0;
-        for (; done < bytes; done += 4096) {
-            if (vmm64_map_page(pml4, virt + done, phys + done, pte_flags) != 0) {
-                /* 半途失败: 撤掉已建的那几页, 不留半个映射 */
-                for (uint64_t back = 0; back < done; back += 4096) {
-                    extern void vmm64_unmap_page(uint64_t pml4, uint64_t virt);
-                    vmm64_unmap_page(pml4, virt + back);
-                }
-                mm64_release_va_range(virt, virt + bytes);
-                return -1;
-            }
-        }
-        return (int64_t)virt;
-    }
 
     /* 文件映射：glibc 的 ld.so 用 mmap(fd, offset, MAP_PRIVATE|MAP_FIXED)
      * 把 .so 的每个 PT_LOAD 段映射进用户空间。旧实现无条件当作匿名映射，
@@ -765,8 +790,9 @@ int64_t mm64_alloc_user_va(uint64_t length)
     if (!(flags & 0x20 /* MAP_ANONYMOUS */) && fd >= 0) {
         if (fs_fd_get_path(fd, fpath, sizeof(fpath)) == 0) {
             /* M2-01: /dev/fb0 的 mmap 不是文件映射，而是把 LFB 物理区间
-             * 映射进用户态。复用 MAP_PHYS 路径；不 charge 物理页配额。
-             * 映射时取前台所有权，内核合成器停止提交，用户程序直写显存。 */
+             * 映射进用户态。H2 起走显式内部 helper（不再复用用户态 MAP_PHYS
+             * flag）；不 charge 物理页配额。映射时取前台所有权，内核合成器
+             * 停止提交，用户程序直写显存。 */
             {
                 const char *fb0 = "/dev/fb0";
                 int same = 1;
@@ -781,15 +807,20 @@ int64_t mm64_alloc_user_va(uint64_t length)
                     const fb_desc_t *d = gfx64_fb_desc();
                     if (!d || !d->phys || off < 0) return -1;
                     uint64_t total = (uint64_t)d->pitch * d->height;
-                    if (length == 0 || length > total || (uint64_t)off >= total) return -1;
+                    /* H2 范围校验：offset 必须页对齐且 [off, off+length) 完整落在
+                     * 帧缓冲区间内，不能借 /dev/fb0 越界映射到相邻物理页。 */
+                    if (off < 0 || length == 0 || length > total ||
+                        ((uint64_t)off & 0xFFFULL) || (uint64_t)off >= total ||
+                        (uint64_t)off > total - length)
+                        return -1;
                     int pid = user_process_get_current_pid();
                     int first = (pid > 0 && desk_fb_owner_pid() != pid);
                     if (pid > 0 && desk_fb_owner_acquire(pid) != 0) return -16;
                     /* M2-03: 第一次拿到前台的进程先看到一块黑屏。以前不清场，
                      * 上一帧的桌面像素会留在没人重绘的区域（标题栏残影就是这么来的）。 */
                     if (first) gfx64_fb_clear(0);
-                    return sys_mmap(d->phys + (uint64_t)off, length, prot,
-                                    flags | 0x1000 /* MAP_PHYS */, -1, 0);
+                    return mm64_map_phys_internal(d->phys + (uint64_t)off,
+                                                  length, prot);
                 }
             }
             uint8_t isdir = 0;
@@ -803,7 +834,7 @@ int64_t mm64_alloc_user_va(uint64_t length)
     }
 
     uint64_t bytes = (length + 0xFFFULL) & ~0xFFFULL;
-    int lazy_anon = !file_backed;   /* MAP_PHYS 已提前返回；匿名区间按需分页 */
+    int lazy_anon = !file_backed;   /* 物理/文件映射已提前返回；匿名区间按需分页 */
     uint64_t aligned = 0;
     uint64_t end;
     uint64_t map_addr;
