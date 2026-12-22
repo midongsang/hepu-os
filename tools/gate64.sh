@@ -61,6 +61,30 @@ run_case shell 1 shell-up
 run_case shell 2 shell-smp2
 run_case desktop 2 desktop-smp2
 
+# H0 安全基线门禁（默认关闭，不改变既有 G3 流程）。
+# HEPU_GATE_H0=1 时追加：主机 RSA 畸形签名探针 + ring3 负向探针。
+if [ "${HEPU_GATE_H0:-0}" = "1" ]; then
+    rsa_bin="$ROOT/build_x86_64/h0_rsa_probe"
+    if [ ! -x "$rsa_bin" ]; then
+        mkdir -p "$ROOT/build_x86_64"
+        if ! gcc -O2 -Wall -Wextra \
+            -I "$ROOT/tools/probes/h0_rsa_stubs" -I "$ROOT/kernel/include" \
+            "$ROOT/tools/probes/h0_rsa_probe.c" "$ROOT/kernel/crypto/rsa.c" \
+            -o "$rsa_bin"; then
+            echo "GATE64: H0 FAIL: RSA probe build"
+            rc=1
+        fi
+    fi
+    if [ -x "$rsa_bin" ]; then
+        echo "[gate64] H0 security (expect=${HEPU_GATE_H0_EXPECT:-baseline})"
+        if ! python3 "$ROOT/tools/probes/h0_security_gate.py" \
+            --img "$IMG" --workdir "$RUNDIR/h0-security" --rsa "$rsa_bin" \
+            --expect "${HEPU_GATE_H0_EXPECT:-baseline}"; then
+            rc=1
+        fi
+    fi
+fi
+
 if [ "$rc" -eq 0 ]; then
     echo "GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)"
 else

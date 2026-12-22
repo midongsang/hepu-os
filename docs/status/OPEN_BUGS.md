@@ -2,7 +2,7 @@
 title: 当前未关闭问题清单
 status: active
 sys_version: 0.69.1
-updated: 2026-12-18
+updated: 2026-12-22
 owner: status
 source_of_truth: kernel/arch/x86_64/
 ---
@@ -14,6 +14,10 @@ source_of_truth: kernel/arch/x86_64/
 > 状态口径同 `docs/status/DOC_FACT_CORRECTION_2026-12-02.md`：源码存在、编入构建、调用链可达、运行证据四层全过才算可用。
 > 0.65.0 → 0.68.0 开发期的功能/修复/硬化登记见
 > [`DEVELOPMENT_LEDGER_0_65_TO_0_68.md`](DEVELOPMENT_LEDGER_0_65_TO_0_68.md)；普通修复不 bump 版本。
+
+## 2026-12-22 H0 期间观察（待单列排查）
+
+- `OPEN-EXEC-01` **64 位 pre-desktop serial shell 连续两次 `exec` 用户程序时第二次复位**：H0 基线索取时，先 `exec /bin/sec_h0_probe.elf`（正常退出回 shell），再 `exec /bin/sec_h0_stack.elf`，串口在第二个进程切换处打印 `Switching to user process /bin/sec_h0_stack.elf (CR3=0x0000000000100000)`，紧接着重走 `[Stage2_64] Starting...`，第二个探针没有输出。首个探针自身及独立启动下的栈/`.data`/`MAP_PHYS` 探针均正常。尚未归因（当前只确认与同一 boot 内再次 exec、页表物理地址 `0x100000` 相关）；H0 门禁改为每个 ring3 探针独立 QEMU 启动以隔离该问题。证据：`docs/status/evidence-h0-2026-12-22/serial-first-sequential-exec-reset.txt`（第 356–370 行）。待单独复现并检查 `user_free_aspace`/页表分配路径。
 
 ## 2026-12-18 网络栈已知边界（不阻塞当前主线，见 `NET64_STACK_2026-12-18.md`）
 

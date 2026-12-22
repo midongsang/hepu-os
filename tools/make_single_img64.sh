@@ -228,6 +228,12 @@ if [ -n "$LOOPDEV" ]; then
             cp ${PROJECT}/user/build/credtest.elf /tmp/hepu_root_mnt/bin/credtest.elf 2>/dev/null
             echo "  SEC-04 用户态凭据探针已复制到 ext2 (/bin/credtest.elf)"
         fi
+        for h0 in sec_h0_probe sec_h0_stack sec_h0_data; do
+            if [ -f ${PROJECT}/user/build/$h0.elf ]; then
+                cp ${PROJECT}/user/build/$h0.elf /tmp/hepu_root_mnt/bin/$h0.elf 2>/dev/null
+                echo "  H0 安全基线探针已复制到 ext2 (/bin/$h0.elf)"
+            fi
+        done
         if [ -f ${PROJECT}/user/build/resident.elf ]; then
             cp ${PROJECT}/user/build/resident.elf /tmp/hepu_root_mnt/bin/resident.elf 2>/dev/null
             echo "  OPEN-06 常驻用户态探针已复制到 ext2 (/bin/resident.elf)"
@@ -379,6 +385,11 @@ else
             if [ -f "$PROJECT/user/build/credtest.elf" ]; then
                 echo "write $PROJECT/user/build/credtest.elf /bin/credtest.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
+            for h0 in sec_h0_probe sec_h0_stack sec_h0_data; do
+                if [ -f "$PROJECT/user/build/$h0.elf" ]; then
+                    echo "write $PROJECT/user/build/$h0.elf /bin/$h0.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+                fi
+            done
             if [ -f "$PROJECT/user/build/resident.elf" ]; then
                 echo "write $PROJECT/user/build/resident.elf /bin/resident.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
