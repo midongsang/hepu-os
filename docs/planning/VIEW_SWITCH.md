@@ -1,6 +1,6 @@
 ---
 title: 双视图交互方案（VIEW_SWITCH）
-status: active
+status: historical
 sys_version: 0.69.1
 updated: 2026-11-02
 owner: planning

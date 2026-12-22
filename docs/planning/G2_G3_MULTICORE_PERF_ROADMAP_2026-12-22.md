@@ -1,3 +1,10 @@
+---
+title: "赫普OS G2 收尾、多核与性能优先级路线（2026-12-22）"
+status: historical
+updated: 2026-12-22
+owner: planning
+superseded_by: ["P3_PERF_BASELINE_PLAN_2026-12-22.md", "CAPABILITY_ROADMAP_2026-12-22.md"]
+---
 # 赫普OS G2 收尾、多核与性能优先级路线（2026-12-22）
 
 > 输入：`docs/planning/XASH_DESKTOP_LAUNCH_PLAN_2026-12-21.md` 的 G2/G3 验收口径、`docs/status/S1_1_ANON_VMA_LAZY_PAGING_2026-12-21.md`、2026-12-21/22 的 QEMU G2 实测日志与截图。

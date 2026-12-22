@@ -1,3 +1,9 @@
+---
+title: "G0 / I1 状态：Xash 会话脚本与真 hepkg（2026-12-21）"
+status: active
+updated: 2026-12-21
+owner: status
+---
 # G0 / I1 状态：Xash 会话脚本与真 hepkg（2026-12-21）
 
 > 范围：`XASH_DESKTOP_LAUNCH_PLAN_2026-12-21.md` 的 **G0**（启动脚本固化）与 `LINUX_SOFTWARE_INSTALL_PLAN_2026-12-21.md` 的 **I1**（真 `hepkg` 安装器 CLI）。不包含 G1 桌面入口、G2 可玩输入/退出、I2 桌面注册、I3 HUG3。

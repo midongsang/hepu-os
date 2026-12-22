@@ -1,6 +1,6 @@
 ---
 title: 组合B：SMP 硬化包实施计划（PLAN_SMP_HARDENING_R5）
-status: active
+status: historical
 sys_version: 0.69.1
 updated: 2026-11-13
 owner: kernel

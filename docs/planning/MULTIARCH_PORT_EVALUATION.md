@@ -1,3 +1,9 @@
+---
+title: "多架构移植可行性评估"
+status: historical
+updated: 2026-11-18
+owner: planning
+---
 # 多架构移植可行性评估
 
 登记日期：2026-11-18

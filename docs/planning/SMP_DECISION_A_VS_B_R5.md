@@ -1,6 +1,6 @@
 ---
 title: SMP 决策对比：选项 A 完整硬化 vs 选项 B 显式单核声明（R5）
-status: active
+status: historical
 sys_version: 0.69.1
 updated: 2026-11-11
 owner: kernel

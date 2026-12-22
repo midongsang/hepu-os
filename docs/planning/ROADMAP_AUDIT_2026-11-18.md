@@ -1,9 +1,11 @@
 ---
 title: ROADMAP 事实核对审计（2026-11-18，A 段）
-status: active
+status: historical
 date: 2026-11-18
 owner: planning
 source_of_truth: kernel/arch/x86_64/Makefile + syscall64_full.c dispatch 表 + git log
+updated: 2026-11-18
+superseded_by: ["ROADMAP.md"]
 ---
 
 # ROADMAP 事实核对审计 · 2026-11-18（A 段）

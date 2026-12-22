@@ -1,3 +1,9 @@
+---
+title: "赫普OS 原生工具链开发路线与优先级（TinyCC 路线）"
+status: active
+updated: 2026-12-16
+owner: planning
+---
 # 赫普OS 原生工具链开发路线与优先级（TinyCC 路线）
 
 > 日期：2026-12-16　｜　状态：执行计划（active）

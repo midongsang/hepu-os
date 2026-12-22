@@ -1,6 +1,6 @@
 ---
 title: 兼容层落地路线（COMPAT_ROADMAP）
-status: active
+status: historical
 sys_version: 0.69.1
 updated: 2026-11-12
 owner: planning

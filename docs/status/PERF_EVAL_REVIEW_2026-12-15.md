@@ -1,3 +1,9 @@
+---
+title: "外部性能评估复核（2026-12-15）"
+status: frozen
+updated: 2026-12-15
+owner: status
+---
 # 外部性能评估复核（2026-12-15）
 
 评估对象：`hepu-os` v0.69.x 发布镜像，QEMU TCG、2 vCPU、1080p、无网卡。

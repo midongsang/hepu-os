@@ -1,3 +1,9 @@
+---
+title: "G3 状态：Xash 桌面会话自动门禁连续三次通过（2026-12-22）"
+status: active
+updated: 2026-12-22
+owner: status
+---
 # G3 状态：Xash 桌面会话自动门禁连续三次通过（2026-12-22）
 
 > 范围：`docs/planning/G2_G3_MULTICORE_PERF_ROADMAP_2026-12-22.md` 的 **P1 G3 门禁与基线**，以及 `docs/planning/XASH_DESKTOP_LAUNCH_PLAN_2026-12-21.md` 的 **G3**。

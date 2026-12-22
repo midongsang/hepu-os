@@ -1,3 +1,9 @@
+---
+title: "P1-4 执行结果：LICENSE 与开源/分发政策对齐（2026-12-21）"
+status: active
+updated: 2026-12-21
+owner: status
+---
 # P1-4 执行结果：LICENSE 与开源/分发政策对齐（2026-12-21）
 
 对应整改项：`docs/planning/EXTERNAL_REVIEW_REMEDIATION_2026-12-21.md` 第 4 条（P1-4）。

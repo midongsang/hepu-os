@@ -1,11 +1,12 @@
 ---
 title: Hepu 完整开发路线图
-status: active
+status: historical
 sys_version: 0.69.1
 updated: 2026-11-03
 owner: planning
 source_of_truth: null
 supersedes: null
+superseded_by: ["ROADMAP.md"]
 ---
 
 # Hepu 完整开发路线图 (xiulihe 原话记录)

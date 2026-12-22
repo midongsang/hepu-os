@@ -1,3 +1,9 @@
+---
+title: "P0-4 网络配置/诊断一致性与 socket errno 映射（2026-12-19）"
+status: frozen
+updated: 2026-12-19
+owner: status
+---
 # P0-4 网络配置/诊断一致性与 socket errno 映射（2026-12-19）
 
 基线计划：`docs/planning/NETWORK_PROTOCOLS_FULL_PLAN_2026-12-18.md`（P0-4）

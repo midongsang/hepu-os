@@ -1,3 +1,9 @@
+---
+title: "S1-1 第一阶段：匿名 VMA 表与按需分页（2026-12-21）"
+status: active
+updated: 2026-12-21
+owner: status
+---
 # S1-1 第一阶段：匿名 VMA 表与按需分页（2026-12-21）
 
 对应路线：`docs/planning/NEXT_ROUTE_2026-12-20.md` S1 第 1 项（VMA + 按需分页 + 页缓存 MVP）的第一阶段。

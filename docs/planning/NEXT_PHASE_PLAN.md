@@ -1,6 +1,6 @@
 ---
 title: 赫普OS 下一阶段路线（度量 / 可靠性 / 架构收敛）
-status: proposed
+status: historical
 updated: 2026-11-18
 owner: planning
 related: ROADMAP.md, P3_BLOCKERS.md

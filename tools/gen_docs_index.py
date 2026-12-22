@@ -25,11 +25,16 @@ def read_fm(p):
         fm = m.group(1)
         tm = re.search(r'^title:\s*(.+)$', fm, re.M)
         sm = re.search(r'^status:\s*(.+)$', fm, re.M)
-        if tm: title = tm.group(1).strip()
+        if tm: title = tm.group(1).strip().strip('"\'')
         if sm: status = sm.group(1).strip()
     if not title:
         title = os.path.basename(p)[:-3]
     return title, status
+
+
+def is_live(status):
+    """当前生效的文档：active（含 active (...)）与 in-progress；其余按历史/参考/冻结分组。"""
+    return status == 'active' or status.startswith('active') or status == 'in-progress'
 
 def main():
     root = 'docs'
@@ -60,15 +65,23 @@ source_of_truth: frontmatter of docs/*
 
 > 本文件由 `tools/gen_docs_index.py` 自动生成，禁止手写。文档分区：`现在是什么`(architecture) / `契约是什么`(specs) / `怎么做`(guides) / `下一步做什么`(planning) / `启动与固件`(boot) / `安全策略与审计`(security) / `现在到哪了`(status) / `过去发生了什么`(history) / `截图`(screenshots) / `架构图`(diagrams)。
 > 唯一事实源：VERSIONING.md(版本)、ROADMAP.md(优先级)、SYSCALL_ABI.md(系统调用，源码生成)。
+> 每组先列“当前生效”；`historical` / `completed` / `frozen` / `reference` 折叠在组尾的“历史 / 参考 / 冻结”段。
 
 ''']
     for g in order:
         if g not in groups: continue
         name = {'': '根目录'}.get(g, g)
         lines.append(f'## {name}\n')
-        for rel, title, status in groups[g]:
+        live = [x for x in groups[g] if is_live(x[2])]
+        rest = [x for x in groups[g] if not is_live(x[2])]
+        for rel, title, status in live:
             badge = '' if status == 'active' else f' `({status})`'
             lines.append(f'- [{title}]({rel}){badge}')
+        if rest:
+            if live:
+                lines.append(f'\n**历史 / 参考 / 冻结（{len(rest)}）**\n')
+            for rel, title, status in rest:
+                lines.append(f'- [{title}]({rel}) `({status})`')
         lines.append('')
     # 归档
     arch = []

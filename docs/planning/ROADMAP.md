@@ -2,7 +2,7 @@
 title: 赫普OS 开发路线图（唯一优先级来源）
 status: active
 sys_version: 0.69.1
-updated: 2026-12-20
+updated: 2026-12-22
 owner: planning
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN.md
@@ -16,6 +16,17 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 > 上次全面修订：2026-11-18（对齐 0.62.0 实况；逐条依据见 `docs/planning/ROADMAP_AUDIT_2026-11-18.md`）。
 > 2026-11-25：版本号统一到 0.62.1，路线条目与优先级未变。
 > 2026-12-13：按“主力系统优先”新增 `R0–R5` 与 `M0–M6`，旧 P 编号保留但不再直接代表执行顺序。
+
+---
+
+## 2026-12-22 当前执行入口
+
+> 总优先级仍以本文件为唯一来源；下列是当前生效的专项计划。旧专项计划已在各自 frontmatter 标为 `historical` / `completed` / `frozen`，索引把它们排在“历史 / 参考 / 冻结”段，不再代表当前执行顺序。
+
+- **当前主线（先做）**：F0 干净基线镜像 → P3-1 日志降噪 → P3-2 帧计时渲染 A/B → C1 64 位 futex 按线程阻塞 → C2 多核用户线程 spike（1 天，成再投 5–10 天）→ C3 音频 OSS → C4 文件 mmap 共享/页缓存 → C5 32 位版本归属定位 → C6 桌面接口；详见 [CAPABILITY_ROADMAP_2026-12-22.md](CAPABILITY_ROADMAP_2026-12-22.md)，P3 当前阶段见 [P3_PERF_BASELINE_PLAN_2026-12-22.md](P3_PERF_BASELINE_PLAN_2026-12-22.md)。
+- **安装与桌面**：[LINUX_SOFTWARE_INSTALL_PLAN_2026-12-21.md](LINUX_SOFTWARE_INSTALL_PLAN_2026-12-21.md)（I1 已实测；I2 部分、I3–I6 未做）；[XASH_DESKTOP_LAUNCH_PLAN_2026-12-21.md](XASH_DESKTOP_LAUNCH_PLAN_2026-12-21.md) 主路径 G0–G3 已完成，仅余 G0b 独立 3GB 游戏镜像脚本。
+- **仍活跃的专项**：[IME_PLAN_2026-11-28.md](IME_PLAN_2026-11-28.md)（M4 输入法待做）、[NATIVE_TOOLCHAIN_ROADMAP_2026-12-16.md](NATIVE_TOOLCHAIN_ROADMAP_2026-12-16.md)（P2-1~P2-4 / Gate G4）、[EXTERNAL_REVIEW_REMEDIATION_2026-12-21.md](EXTERNAL_REVIEW_REMEDIATION_2026-12-21.md)（尾项）、[BROWSER_DILLO_PLAN_2026-12-18.md](BROWSER_DILLO_PLAN_2026-12-18.md)（未启动插入项）、[NETWORK_PROTOCOLS_FULL_PLAN_2026-12-18.md](NETWORK_PROTOCOLS_FULL_PLAN_2026-12-18.md)（P2/P3 边界）、[M70_DISPLAY_MODES_PLAN_2026-12-10.md](M70_DISPLAY_MODES_PLAN_2026-12-10.md)（M70-2 部分/M70-3 未开始）、[WINDOW_LAYOUT_ROADMAP_2026-12-03.md](WINDOW_LAYOUT_ROADMAP_2026-12-03.md)（P1-6 尾项）、[M5_SCOPE_DECISION.md](M5_SCOPE_DECISION.md)。
+- **历史计划**：`G2_G3_MULTICORE_PERF_ROADMAP_2026-12-22.md`、`NEXT_ROUTE_2026-12-20.md`、`NEXT_ROUTE_2026-12-17.md`、`EXEC_PLAN_2026-12-15.md`、`FULL_ROADMAP.md` 等只作决策记录，当前顺序以本节和上述活跃专项为准。
 
 ---
 
@@ -52,7 +63,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 > 2026-12-18 追加规划（未启动）：轻量浏览器选定上游 Dillo（FLTK 1.3 + X11），路线与 P0/P1 门禁见 `docs/planning/BROWSER_DILLO_PLAN_2026-12-18.md`。作为 B 线插入项，优先级低于 A4/A5，不改变当前主线队列。
 
-### 2026-12-20 当前执行队列（路线重排，详见 `NEXT_ROUTE_2026-12-20.md`）
+### 2026-12-20 执行队列（历史，已被 2026-12-22 当前入口取代，详见 `NEXT_ROUTE_2026-12-20.md`）
 
 > 依据：2026-12-20 底层能力缺口复盘 + `steamcmd` app 90 已推进到 `downloading` 的实跑结果；`a0ea1df` 已提交 rename 覆盖、目录墓碑复用、mmap 空洞复用、32 位 fd/线程限制修复。**本队列取代 2026-12-17 队列的当前顺序。** 能力现状已按代码核查修订（VFS64 v1、shm64、seccomp64、64 位 clone3、eventfd2、TCP 重传/窗口缩放均已存在，缺口按 `NEXT_ROUTE_2026-12-20.md` 第 1 节为准）。
 

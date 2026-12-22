@@ -1,3 +1,9 @@
+---
+title: "G2 状态：CS 1.6 桌面会话可玩主路径与正常退出恢复（2026-12-22）"
+status: active
+updated: 2026-12-22
+owner: status
+---
 # G2 状态：CS 1.6 桌面会话可玩主路径与正常退出恢复（2026-12-22）
 
 > 范围：`docs/planning/G2_G3_MULTICORE_PERF_ROADMAP_2026-12-22.md` 的 **P0 G2 收尾** 与 `XASH_DESKTOP_LAUNCH_PLAN_2026-12-21.md` 的 **G2**。

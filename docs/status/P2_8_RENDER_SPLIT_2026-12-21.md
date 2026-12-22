@@ -1,3 +1,9 @@
+---
+title: "P2-8 执行结果：桌面渲染入口拆分（2026-12-21）"
+status: active
+updated: 2026-12-21
+owner: status
+---
 # P2-8 执行结果：桌面渲染入口拆分（2026-12-21）
 
 对应整改项：`docs/planning/EXTERNAL_REVIEW_REMEDIATION_2026-12-21.md` 第 8 条（P2-8）。

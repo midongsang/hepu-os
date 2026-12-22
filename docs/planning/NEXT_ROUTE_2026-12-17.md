@@ -1,3 +1,10 @@
+---
+title: "赫普OS 下一步路线与优先级（2026-12-17）"
+status: historical
+updated: 2026-12-17
+owner: planning
+superseded_by: ["ROADMAP.md"]
+---
 # 赫普OS 下一步路线与优先级（2026-12-17）
 
 > 输入：`docs/status/SYSTEM_ASSESSMENT_2026-12-17.md`、`docs/planning/ROADMAP.md`、`docs/planning/EXEC_PLAN_2026-12-15.md`、`docs/status/OPEN_BUGS.md`。
