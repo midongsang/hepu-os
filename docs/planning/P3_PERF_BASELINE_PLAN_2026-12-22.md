@@ -7,7 +7,7 @@ owner: planning
 # P3 性能基线与系统小步优化计划（2026-12-22）
 
 > 来源：`docs/planning/G2_G3_MULTICORE_PERF_ROADMAP_2026-12-22.md` 的 **P3** 与 `docs/status/P2_MULTICORE_PERF_2026-12-22.md` 的 P2 实测结论。
-> 状态：**P3-0 已完成（2 轮 SMP2 基线见 `docs/status/PERF_BASELINE_2026-12-22.md`）；P3-1 待开工**。本文件只定范围、优先级、验收口径；开始实施后每项把前后数字、证据路径和结论补回本文件或新建状态文档。
+> 状态：**P3-0 已完成（2 轮 SMP2 基线见 `docs/status/PERF_BASELINE_2026-12-22.md`）；F0 干净基线镜像已完成（见 `docs/status/F0_CLEAN_BASELINE_2026-12-22.md`）；P3-1 待开工**。本文件只定范围、优先级、验收口径；开始实施后每项把前后数字、证据路径和结论补回本文件或新建状态文档。
 > 边界：仍是 QEMU TCG + 3.1 GB 含版权资源测试镜像的 xash3d/CS 1.6 桌面门禁；不等同于 Steam 客户端 GUI / M5 完成，不把 TCG 数字当真机性能。
 
 ## 0. 已确认的起点事实（P2 结束）
@@ -59,5 +59,6 @@ owner: planning
 ## 5. 执行记录
 
 - **P3-0 完成（2026-12-22）**：新增 `tools/frame_probe.c` / `build_frame_probe.sh`（32 位 `LD_PRELOAD` 拦截 `SDL_GL_SwapWindow`，输出 `[FRAMESTAT] n t_ms period_ms swap_ms` 到串口）；`xash-session.sh` 仅对 xash3d 条件预加载；`perf_smp_probe.py` 新增 `framestat` 解析。两轮 SMP2 门禁均 PASS：总耗时 413.5 s / 453.8 s，`gameplay` 21 帧、帧间隔 p50 4663 / 4670 ms、swap p50 4518 / 4508 ms（swap 占帧间隔约 96.5–96.9%）。基线详见 `docs/status/PERF_BASELINE_2026-12-22.md`，证据 `docs/status/evidence-p3-2026-12-22/`。
-- **下一步（P3-1）**：清理 Xorg dbus 噪声与 `residentd tick` 串口刷屏；随后 P3-2 用 `gameplay` 帧间隔/swap p50/p95 做 llvmpipe/ShadowFB/分辨率 A/B。P3-0 测试镜像待查问题已定位：原始 `hepu-g2.img` 根分区 ext2 元数据既有损坏 + 旧 `/tmp/hepu_rootfs.ext2` 副本分配冲突，导致旧探针 inode/块与 `.cursor`/日志重叠；fresh extract 重注入后同镜像两连跑 PASS（30 / 32 帧，证据 `fixcheck1_*`/`fixcheck2_*`），根因与边界见 `docs/status/PERF_BASELINE_2026-12-22.md` 第 5 节。后续基线镜像需从干净 rootfs 重建或单独立项修复，勿复用旧副本。
+- **F0 完成（2026-12-22）**：原始 `hepu-g2.img` 未改写；对副本先 `unlink` 坏日志 `/var/log/hepu/20261220.log` 保住 `/usr/lib/i386-linux-gnu/dri/swrast_dri.so`，再 `e2fsck -fy` 清除损坏的 inode 13（busybox）与元数据；另扫描修复 4 组 `e2fsck` 不报的异常普通文件硬链接（保留合法 perl 硬链接），注入当前 `xash-session.sh` 与重建的 32 位帧探针。最终 rootfs `e2fsck -fn` 0 错误；同一镜像不重新烧根分区连续两轮 SMP2 门禁 PASS（613.1 s / 566.4 s，35 / 29 帧，探针 inode 12165 / sha256 两轮后不变，0 次 `invalid ELF header` / `cannot be preloaded`）。干净镜像在 `.m5work/f0/hepu-g2-clean.img`（sha256 `4dc973ce…`），详见 `docs/status/F0_CLEAN_BASELINE_2026-12-22.md` 与 `docs/status/evidence-f0-2026-12-22/`。
+- **下一步（P3-1）**：清理 Xorg dbus 噪声与 `residentd tick` 串口刷屏；随后 P3-2 用 `gameplay` 帧间隔/swap p50/p95 做 llvmpipe/ShadowFB/分辨率 A/B。P3-0 测试镜像根因已由 F0 收口：原始 `hepu-g2.img` 根分区 ext2 元数据既有损坏 + 异常硬链接 + 旧 `/tmp/hepu_rootfs.ext2` 副本分配冲突，导致旧探针 inode/块与 `.cursor`/日志重叠；后续 A/B 从 F0 干净镜像复制件启动，不复用旧副本。
 - **路线衔接（2026-12-22）**：外部能力提案核验与排序见 [CAPABILITY_ROADMAP_2026-12-22](CAPABILITY_ROADMAP_2026-12-22.md)。其中 P3-4 展开为 C2（先做 1 天跨核用户线程 spike 再决定是否投入 5–10 天，不再按“纯 CPU0 软件渲染就只转 GPU”直接跳 P4）；P3-3 并入 C4（文件映射共享语义 + 页缓存 + VMA/页缓存采样），排在 C2 之后，若 P3-2 显示加载/缺页成为相对主项则提前。P3-1/P3-2 顺序不变，另加 F0 干净基线镜像前置。

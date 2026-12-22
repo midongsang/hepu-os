@@ -1,0 +1,62 @@
+e2fsck 1.46.5 (30-Dec-2021)
+Pass 1: Checking inodes, blocks, and sizes
+Inode 13 has illegal block(s).  Clear? yes
+
+Illegal block #524 (139496776) in inode 13.  CLEARED.
+Illegal block #525 (609519944) in inode 13.  CLEARED.
+Illegal block #526 (948652048) in inode 13.  CLEARED.
+Illegal block #527 (268404040) in inode 13.  CLEARED.
+Illegal block #529 (505069312) in inode 13.  CLEARED.
+Illegal block #530 (2011758623) in inode 13.  CLEARED.
+Illegal block #531 (1006632961) in inode 13.  CLEARED.
+Illegal block #532 (1006924900) in inode 13.  CLEARED.
+Illegal block #533 (2335077749) in inode 13.  CLEARED.
+Illegal block #534 (2198348884) in inode 13.  CLEARED.
+Illegal block #535 (276246522) in inode 13.  CLEARED.
+Too many illegal blocks in inode 13.
+Clear inode? yes
+
+Restarting e2fsck from the beginning...
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Entry 'busybox' in /bin (12) has deleted/unused inode 13.  Clear? yes
+
+Entry '.cache' in /root (5729) has an incorrect filetype (was 2, should be 1).
+Fix? yes
+
+Pass 3: Checking directory connectivity
+Pass 3A: Optimizing directories
+Pass 4: Checking reference counts
+Inode 5675 ref count is 1, should be 2.  Fix? yes
+
+Inode 6428 ref count is 1, should be 2.  Fix? yes
+
+Inode 12157 ref count is 1, should be 2.  Fix? yes
+
+Inode 12161 ref count is 1, should be 2.  Fix? yes
+
+Pass 5: Checking group summary information
+Block bitmap differences:  -(407--2346)
+Fix? yes
+
+Free blocks count wrong for group #0 (0, counted=1940).
+Fix? yes
+
+Free blocks count wrong for group #103 (3, counted=0).
+Fix? yes
+
+Free blocks count wrong (235359, counted=237294).
+Fix? yes
+
+Inode bitmap differences:  -13
+Fix? yes
+
+Free inodes count wrong for group #0 (0, counted=1).
+Fix? yes
+
+Free inodes count wrong (178921, counted=178922).
+Fix? yes
+
+
+test_unlink.ext2: ***** FILE SYSTEM WAS MODIFIED *****
+test_unlink.ext2: 17686/196608 files (39.2% non-contiguous), 2908434/3145728 blocks

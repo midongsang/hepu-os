@@ -1,0 +1,26 @@
+[    0.0s] 镜像: /home/user/Doubao/chats/38452875115179010/.m5work/f0/hepu-g2-clean.img (3227881472 bytes), mem=2048 smp=2
+[    0.0s] 启动 QEMU: /home/user/Doubao/chats/38452875115179010/.toolchain/pkg/root2/usr/bin/qemu-system-x86_64 -L /home/user/Doubao/chats/38452875115179010/.toolchain/pkg/datadir -rtc base=localtime -drive format=raw,file=/home/user/Doubao/chats/38452875115179010/.m5work/f0/hepu-g2-clean.img,file.locking=off -m 2048 -smp 2 -display none -vga std -serial file:/tmp/hepu_f0_final2/serial.log -no-reboot -monitor unix:/tmp/hepu_f0_final2/monitor.sock,server,nowait -qmp unix:/tmp/hepu_f0_final2/qmp.sock,server=on,wait=off
+[    2.6s] serial marker desktop frame1 at +2.0s
+[    7.8s] PASS desktop_ready: luma=144.2
+[   16.3s] serial marker game session begin at +0.0s
+[   16.3s] PASS launcher_start_cs: session begin received
+[   46.3s] serial marker xorg ready at +30.0s
+[   46.3s] serial marker xash launching at +0.0s
+[   46.3s] PASS xorg_xash_launched: xash3d exec
+[  451.0s] PASS de_dust_select_team: screenshot=poll_map_34.png
+[  487.4s] PASS spawned_with_hud: serial scoring marker + screenshot luma=132.6
+[  499.8s] mouse look diff pixels=84209
+[  499.8s] PASS mouse_look: diff=84209
+[  506.8s] keyboard W hold diff pixels=187701 (informational; warmup may freeze)
+[  519.2s] keyboard slot3 try1 diff pixels=515349
+[  519.2s] PASS keyboard_input: 按 3 武器槽切换画面响应 diff=515349
+[  544.7s] attack click diff pixels=12074 (informational)
+[  559.8s] PASS quit_direct_via_f10: F10 quit prompt 直接正常退出 (desktop restored 已出现)
+[  559.8s] serial marker desktop restored at +0.0s
+[  559.8s] PASS desktop_restored: serial marker received
+[  561.0s] PASS desktop_restore_redraw: luma=140.9, PERF/desk_tick present
+[  564.7s] PASS desktop_input_after_restore: diff=141932
+[  566.2s] PASS serial_hygiene: PANIC/#PF/#GP/Host_Error/Could not load model/LLVM ERROR = 0
+[  566.2s] PASS xash_clean_exit: xash/session rc=0
+[  566.2s] GATE_XASH: PASS (total 566.2s)
+[GATE_XASH] workdir=/tmp/hepu_f0_final2 result=PASS serial=/tmp/hepu_f0_final2/serial.log

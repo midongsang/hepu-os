@@ -1,0 +1,13 @@
+debugfs 1.46.5 (30-Dec-2021)
+debugfs: rm /bin/glxvis
+debugfs: rm /root/hlds2/engine.log
+
+debugfs: rm /root/.cache
+debugfs: rm "/root/hlds2/cstrike/.fontcache/Trebuchet MS_26_500_ft2_font.bmp"
+debugfs: rm /var/log/hepu/.cursor
+
+debugfs: rm /var/log/hepu/20261219.log
+
+debugfs: rm /var/log/hepu/20261221.log
+debugfs: rm /var/log/hepu/20261222.log
+

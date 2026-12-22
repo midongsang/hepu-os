@@ -163,6 +163,7 @@ source_of_truth: frontmatter of docs/*
 
 ## status
 
+- [F0 状态：干净 G2 基线镜像修复与 SMP2 两连跑验证（2026-12-22）](status/F0_CLEAN_BASELINE_2026-12-22.md)
 - [G0 / I1 状态：Xash 会话脚本与真 hepkg（2026-12-21）](status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md)
 - [G1 / I2 部分状态：桌面启动器进入 CS 1.6 并恢复桌面（2026-12-21）](status/G1_XASH_DESKTOP_LAUNCH_2026-12-21.md)
 - [G2 状态：CS 1.6 桌面会话可玩主路径与正常退出恢复（2026-12-22）](status/G2_XASH_PLAYABLE_QUIT_2026-12-22.md)
