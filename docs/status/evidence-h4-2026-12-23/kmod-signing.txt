@@ -1,0 +1,17 @@
+# H4 kmod 正常验签/拒绝回归（QEMU 64 位 pre-desktop serial shell）
+
+测试夹具（私钥只在 /tmp，不进入仓库）：
+- 公钥 `module_pubkey.der`（PKCS#1 RSAPublicKey DER，2048-bit）sha256：`ab9088d309423f709a5b27d6d4571a16c7646cdcb70637d2ef5f9a36332f0351`
+- 合法签名模块 `kmodtest.ko`（body 1408 B + 300 B trailer，RSA-2048 PKCS#1 v1.5 SHA-256）sha256：`19975d97103268269c541cec06e5f400cb960f2e3f137c65ab64f1f240554d35`
+- 篡改模块 `kmodtest_bad.ko`（翻转 body 中间 1 字节）sha256：`c066176da9fc8919cbc4f4a9adebbc9be94f132068756e98489183b49e0750e9`
+- 未签名模块 `kmodtest.o`（纯 ET_REL）sha256：`46e11560c5af1e0c53df8b649f1db7d227e83d6c062eca058c71eae08d6e3140`
+
+注入镜像副本 `/tmp/hepu_h4_kmod.img`（由 `/tmp/hepu_h4.img` 复制，ext2 从 LBA13000 起 458752 扇区）；QEMU 启动带 `snapshot=on`，不修改原镜像。
+
+串口结果（完整记录见 `serial-kmod.txt`、`kmod-output.txt`）：
+- `kmod load /bin/kmodtest.ko`：`[RSA] DER pubkey parse ok: 2048 bits (n=256 bytes, e=3 bytes)`、`[RSA] sig verify ok`、`[KMODTEST] signed module init`、`kmod: loaded, init rc=0`
+- `kmod load /bin/kmodtestbad.ko`：`[KMOD] signature rejected`、`kmod: signature rejected`
+- `kmod load /bin/kmodtestunsigned.ko`：`[KMOD] signature rejected`、`kmod: signature rejected`
+- `kmod unload /bin/kmodtest.ko`：`[KMODTEST] signed module exit`、`kmod: unloaded`
+
+结论：H4 严格定长/DigestInfo 断言未破坏真实 2048-bit PKCS#1 v1.5 SHA-256 模块签名加载；篡改与未签名模块仍失败关闭，正常卸载成功。

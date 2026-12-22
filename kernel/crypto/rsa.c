@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include "rsa.h"
 #include "sha.h"
+#include "csprng.h"
 #include "vga.h"
 #include "string.h"
 
@@ -363,10 +364,13 @@ int rsa_verify_signature(const rsa_public_key_t *key,
                          rsa_sig_alg_t alg)
 {
     if (!rsa_initialized || !key || !key->valid) return -1;
-    if (!signature || sig_len == 0 || !digest) return -1;
+    if (!signature || sig_len == 0 || !digest || digest_len == 0) return -1;
+    if (key->bits == 0 || key->bits > RSA_MAX_KEY_BITS || (key->bits & 7) != 0) return -1;
+    if (key->n_len == 0 || key->n_len > RSA_MAX_KEY_WORDS ||
+        key->e_len == 0 || key->e_len > RSA_MAX_KEY_WORDS) return -1;
 
     uint32_t key_bytes = key->bits / 8;
-    if (sig_len != key_bytes) return -1;
+    if (key_bytes < 11 || sig_len != key_bytes) return -1;
 
     /* 将签名字节转换为大数（小端序） */
     uint32_t sig_big[RSA_MAX_KEY_WORDS];
@@ -392,11 +396,12 @@ int rsa_verify_signature(const rsa_public_key_t *key,
     }
 
     /* 验证PKCS#1 v1.5填充 */
-    /* 格式: 0x00 0x01 FF...FF 0x00 DigestInfo */
+    /* 格式: 0x00 0x01 FF...FF 0x00 DigestInfo；RFC 8017 §9.2 要求至少 8 个 0xFF */
     if (decrypted_bytes[0] != 0x00 || decrypted_bytes[1] != 0x01) return -1;
 
     uint32_t idx = 2;
     while (idx < key_bytes && decrypted_bytes[idx] == 0xFF) idx++;
+    if (idx < 10) return -1;  /* idx-2 个 0xFF，至少 8 字节 */
     if (idx >= key_bytes || decrypted_bytes[idx] != 0x00) return -1;
     idx++;
 
@@ -424,15 +429,30 @@ int rsa_verify_signature(const rsa_public_key_t *key,
             return -1;
     }
 
-    if (idx + prefix_len > key_bytes) return -1;
+    if (idx > key_bytes || prefix_len > key_bytes - idx) return -1;
     if (memcmp(decrypted_bytes + idx, prefix, prefix_len) != 0) return -1;
     idx += prefix_len;
 
-    /* 验证摘要 */
-    if (idx + digest_len > key_bytes) return -1;
+    /* 验证摘要：DigestInfo 必须恰好填满到模数字节末尾，不能有尾随字节。 */
+    if (idx > key_bytes || digest_len != key_bytes - idx) return -1;
     if (memcmp(decrypted_bytes + idx, digest, digest_len) != 0) return -1;
 
     vga_puts("[RSA] sig verify ok \n");
+    return 0;
+}
+
+/* PKCS#1 v1.5 加密填充 PS：从 CSPRNG 取随机字节并拒绝 0x00（拒绝采样，
+ * 保证 PS 全部非零且不引入固定模式）。失败返回 -1，绝不回退到固定填充。 */
+static int rsa_fill_nonzero(uint8_t *buf, uint32_t len)
+{
+    uint32_t filled = 0;
+    while (filled < len) {
+        uint8_t tmp[32];
+        if (csprng_get_bytes(tmp, sizeof(tmp)) != 0) return -1;
+        for (uint32_t i = 0; i < sizeof(tmp) && filled < len; i++) {
+            if (tmp[i] != 0) buf[filled++] = tmp[i];
+        }
+    }
     return 0;
 }
 
@@ -443,19 +463,24 @@ int rsa_encrypt(const rsa_public_key_t *key,
 {
     if (!rsa_initialized || !key || !key->valid) return -1;
     if (!plaintext || plaintext_len == 0 || !ciphertext) return -1;
+    if (key->bits == 0 || key->bits > RSA_MAX_KEY_BITS || (key->bits & 7) != 0) return -1;
+    if (key->n_len == 0 || key->n_len > RSA_MAX_KEY_WORDS ||
+        key->e_len == 0 || key->e_len > RSA_MAX_KEY_WORDS) return -1;
 
     uint32_t key_bytes = key->bits / 8;
-    if (plaintext_len > key_bytes - 11) return -1;  /* PKCS#1 v1.5填充需要11字节 */
+    if (key_bytes < 11 || plaintext_len > key_bytes - 11) return -1;  /* PKCS#1 v1.5填充需要11字节 */
 
     /* PKCS#1 v1.5填充: 0x00 0x02 随机非零字节 0x00 plaintext */
     uint8_t padded[RSA_MAX_KEY_BYTES];
     padded[0] = 0x00;
     padded[1] = 0x02;
-    for (uint32_t i = 2; i < key_bytes - plaintext_len - 1; i++) {
-        padded[i] = 0xFF;  /* 简化：使用固定填充 */
+    uint32_t ps_len = key_bytes - plaintext_len - 3;
+    if (rsa_fill_nonzero(padded + 2, ps_len) != 0) {
+        memset(padded, 0, sizeof(padded));
+        return -1;
     }
-    padded[key_bytes - plaintext_len - 1] = 0x00;
-    memcpy(padded + key_bytes - plaintext_len, plaintext, plaintext_len);
+    padded[2 + ps_len] = 0x00;
+    memcpy(padded + 3 + ps_len, plaintext, plaintext_len);
 
     /* 转换为大数 */
     uint32_t plain_big[RSA_MAX_KEY_WORDS];
@@ -465,11 +490,13 @@ int rsa_encrypt(const rsa_public_key_t *key,
         uint32_t byte_idx = (key_bytes - 1 - i) % 4;
         plain_big[word_idx] |= ((uint32_t)padded[i]) << (byte_idx * 8);
     }
+    memset(padded, 0, sizeof(padded));
 
     /* 模幂：ciphertext = plaintext^e mod n */
     uint32_t cipher_big[RSA_MAX_KEY_WORDS];
     rsa_big_modpow(cipher_big, plain_big, key->n_len, key->e, key->e_len,
                    key->n, key->n_len);
+    memset(plain_big, 0, sizeof(plain_big));
 
     /* 转换为字节 */
     for (uint32_t i = 0; i < key_bytes; i++) {
@@ -477,6 +504,7 @@ int rsa_encrypt(const rsa_public_key_t *key,
         uint32_t byte_idx = (key_bytes - 1 - i) % 4;
         ciphertext[i] = (cipher_big[word_idx] >> (byte_idx * 8)) & 0xFF;
     }
+    memset(cipher_big, 0, sizeof(cipher_big));
 
     if (ciphertext_len) *ciphertext_len = key_bytes;
     return 0;

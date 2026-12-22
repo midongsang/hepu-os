@@ -173,6 +173,7 @@ source_of_truth: frontmatter of docs/*
 - [H1 状态：64 位文件权限统一闸门（2026-12-23）](status/H1_FILE_PERMISSIONS_2026-12-23.md)
 - [H2 状态：MAP_PHYS 用户闸门（2026-12-23）](status/H2_MAP_PHYS_GATE_2026-12-23.md)
 - [H3 状态：用户态 NX/W^X 与 ELF 段级权限映射（2026-12-23）](status/H3_NX_WX_GATE_2026-12-23.md)
+- [H4 状态：RSA/TLS 严格化（2026-12-23）](status/H4_RSA_TLS_STRICT_2026-12-23.md)
 - [M5-01 过渡验证：xash3d 在 HepuOS 上加载 de_dust 首帧（2026-12-21）](status/M5_01_XASH_DE_DUST_2026-12-21.md)
 - [当前未关闭问题清单](status/OPEN_BUGS.md)
 - [P0 整改执行结果：引导布局护栏与 32 位测试基线（2026-12-21）](status/P0_GUARDRAILS_2026-12-21.md)
