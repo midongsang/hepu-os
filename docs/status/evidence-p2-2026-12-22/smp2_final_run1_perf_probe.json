@@ -1,0 +1,190 @@
+{
+  "gate_result": "PASS",
+  "gate_rc": 0,
+  "gate_duration_seconds": 455.5,
+  "smp": 2,
+  "mem": 2048,
+  "host_nproc": 2,
+  "sampled_seconds": 446.2,
+  "overall_vCPU_pct_of_one_core": {
+    "0": 90.2,
+    "1": 2.3
+  },
+  "phases": {
+    "boot_to_desktop": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "desktop_to_xorg": {
+      "duration_s": 26.01158922500008,
+      "busy_s": {
+        "0": 15.110000000000001,
+        "1": 0.6700000000000002
+      },
+      "samples": 13,
+      "vCPU_pct": {
+        "0": 58.1,
+        "1": 2.6
+      }
+    },
+    "xorg_to_xash": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "map_load": {
+      "duration_s": 316.11361906599996,
+      "busy_s": {
+        "0": 294.48999999999984,
+        "1": 7.459999999999998
+      },
+      "samples": 158,
+      "vCPU_pct": {
+        "0": 93.2,
+        "1": 2.4
+      }
+    },
+    "gameplay": {
+      "duration_s": 94.03612429199984,
+      "busy_s": {
+        "0": 91.67999999999999,
+        "1": 1.8600000000000012
+      },
+      "samples": 47,
+      "vCPU_pct": {
+        "0": 97.5,
+        "1": 2.0
+      }
+    },
+    "quit_restore": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "after_restore": {
+      "duration_s": 10.003437724999912,
+      "busy_s": {
+        "0": 1.08,
+        "1": 0.17
+      },
+      "samples": 5,
+      "vCPU_pct": {
+        "0": 10.8,
+        "1": 1.7
+      }
+    }
+  },
+  "guest_smpstat": {
+    "ticks0": 294706,
+    "ticks1": 438691,
+    "ipi_ack0": 0,
+    "ipi_ack1": 389,
+    "ipi_drop": 0,
+    "tlb_sd": 386,
+    "tlb_skip": 259723,
+    "ctx_sw": 4837,
+    "ut_created": 5,
+    "ut_active": 1,
+    "pf_demand": 92969,
+    "pf_cow": 0
+  },
+  "thread_summary": {
+    "uthread_created": 2,
+    "uthread_tids": [
+      "0x3E8",
+      "0x3E9"
+    ],
+    "forkdbg_cpu_counts": {
+      "0": 8
+    }
+  },
+  "gate_metrics": {
+    "look_diff_pixels": 192933,
+    "move_diff_pixels": 655309,
+    "keyboard_switch_diff_pixels": 11339,
+    "attack_diff_pixels": 17088,
+    "forbidden_counts": {
+      "PANIC": 0,
+      "#PF": 0,
+      "#GP": 0,
+      "Host_Error": 0,
+      "Server was killed": 0,
+      "Could not load model": 0,
+      "LLVM ERROR": 0
+    },
+    "total_seconds": 455.5
+  },
+  "gate_checks": [
+    {
+      "name": "desktop_ready",
+      "pass": true,
+      "detail": "luma=141.1"
+    },
+    {
+      "name": "launcher_start_cs",
+      "pass": true,
+      "detail": "session begin received"
+    },
+    {
+      "name": "xorg_xash_launched",
+      "pass": true,
+      "detail": "xash3d exec"
+    },
+    {
+      "name": "de_dust_select_team",
+      "pass": true,
+      "detail": "screenshot=poll_map_24.png"
+    },
+    {
+      "name": "spawned_with_hud",
+      "pass": true,
+      "detail": "serial scoring marker + screenshot luma=119.6"
+    },
+    {
+      "name": "mouse_look",
+      "pass": true,
+      "detail": "diff=192933"
+    },
+    {
+      "name": "keyboard_input",
+      "pass": true,
+      "detail": "按 3 武器槽切换画面响应 diff=11339"
+    },
+    {
+      "name": "quit_direct_via_f10",
+      "pass": true,
+      "detail": "F10 quit prompt 直接正常退出 (desktop restored 已出现)"
+    },
+    {
+      "name": "desktop_restored",
+      "pass": true,
+      "detail": "serial marker received"
+    },
+    {
+      "name": "desktop_restore_redraw",
+      "pass": true,
+      "detail": "luma=140.8, PERF/desk_tick present"
+    },
+    {
+      "name": "desktop_input_after_restore",
+      "pass": true,
+      "detail": "diff=141932"
+    },
+    {
+      "name": "serial_hygiene",
+      "pass": true,
+      "detail": "PANIC/#PF/#GP/Host_Error/Could not load model/LLVM ERROR = 0"
+    },
+    {
+      "name": "xash_clean_exit",
+      "pass": true,
+      "detail": "xash/session rc=0"
+    }
+  ],
+  "csv": "/tmp/hepu_perf_lp1_nosd/perf_probe.csv",
+  "gate_log": "/tmp/hepu_perf_lp1_nosd/gate_stdout.log"
+}

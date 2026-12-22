@@ -1929,6 +1929,17 @@ uint64_t process64_get_ticks(void)
     return scheduler_ticks;
 }
 
+/* P2 性能诊断：所有存活/曾用槽的上下文切换总和（不改变调度状态）。 */
+uint64_t process64_total_context_switches(void)
+{
+    uint64_t sum = 0;
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (processes[i].state == PROC_STATE_UNUSED) continue;
+        sum += processes[i].context_switches;
+    }
+    return sum;
+}
+
 /* 获取进程统计 */
 int process64_get_stats(int pid, uint64_t *runtime, uint64_t *switches, int *priority)
 {

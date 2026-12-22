@@ -128,6 +128,31 @@ uint64_t vmm64_get_pml4(void)
     return (uint64_t)kernel_pml4;
 }
 
+/* P2：被判定为“私有用户页表”而省掉的跨核 shootdown 次数（诊断用）。 */
+static volatile uint64_t g_tlb_shootdown_skipped;
+uint64_t vmm64_tlb_skipped_count(void) { return g_tlb_shootdown_skipped; }
+
+/* 私有用户 PML4 判定：非内核根页表即视为单个进程私有（64 位隔离地址空间）。
+ * 调度器按 cpu_id 将进程固定在一颗核（进程内 uthread 也在该核协作调度），
+ * 且切 CR3 会刷新整个 TLB（未启用 PCID），另一颗核的 TLB 里不可能保留该
+ * 地址空间的有效项。因此修改该 PML4 的映射只需本核 invlpg，无需发同步 IPI
+ * 等 ACK。内核根页表（所有核共享）仍按原路径 shootdown。 */
+static inline int vmm64_pml4_is_private_user(uint64_t pml4_addr)
+{
+#ifdef HEPU_HOST_TEST
+    (void)pml4_addr;
+    return 0;   /* 主机测试不执行特权指令，全部走原路径 */
+#else
+    if (pml4_addr == 0 || kernel_pml4 == 0) return 0;
+    if (pml4_addr == (uint64_t)kernel_pml4) return 0;
+    /* 只对“本核当前正在使用”的私有用户页表走快速路径：若只是临时在别的核
+     * 的页表里改映射（pml4 != CR3），仍保守地发 shootdown。 */
+    uint64_t cr3;
+    __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
+    return pml4_addr == (cr3 & ~0xFFFULL);
+#endif
+}
+
 /* 函数原型 */
 int vmm64_map_page(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags);
 
@@ -291,7 +316,10 @@ static int vmm64_map_page_impl(uint64_t pml4_addr, uint64_t virt, uint64_t phys,
     if (flags & PAGE_HUGE) {
         pd[PD_INDEX(virt)] = phys | flags;
         VMM_INVLPG(virt);
-        if (flush_others) VMM_FLUSH_OTHERS(virt);
+        if (flush_others) {
+            if (vmm64_pml4_is_private_user(pml4_addr)) g_tlb_shootdown_skipped++;
+            else VMM_FLUSH_OTHERS(virt);
+        }
         return 0;
     }
 
@@ -312,7 +340,10 @@ static int vmm64_map_page_impl(uint64_t pml4_addr, uint64_t virt, uint64_t phys,
 
     /* 刷新TLB */
     VMM_INVLPG(virt);
-    if (flush_others) VMM_FLUSH_OTHERS(virt);
+    if (flush_others) {
+        if (vmm64_pml4_is_private_user(pml4_addr)) g_tlb_shootdown_skipped++;
+        else VMM_FLUSH_OTHERS(virt);
+    }
 
     return 0;
 }
@@ -352,7 +383,8 @@ void vmm64_unmap_page(uint64_t pml4_addr, uint64_t virt)
 
     /* 刷新TLB */
     VMM_INVLPG(virt);
-    VMM_FLUSH_OTHERS(virt);
+    if (vmm64_pml4_is_private_user(pml4_addr)) g_tlb_shootdown_skipped++;
+    else VMM_FLUSH_OTHERS(virt);
 }
 
 /* V0.20.12: 修改页权限
@@ -380,7 +412,8 @@ int vmm64_protect_page(uint64_t pml4_addr, uint64_t virt, uint64_t prot)
         if (!(prot & 4)) flags |= PAGE_NX;   /* 默认不可执行 */
         pd[PD_INDEX(virt)] = flags;
         VMM_INVLPG(virt);
-        VMM_FLUSH_OTHERS(virt);
+        if (vmm64_pml4_is_private_user(pml4_addr)) g_tlb_shootdown_skipped++;
+        else VMM_FLUSH_OTHERS(virt);
         return 0;
     }
 
@@ -395,7 +428,8 @@ int vmm64_protect_page(uint64_t pml4_addr, uint64_t virt, uint64_t prot)
     pt[PT_INDEX(virt)] = flags;
 
     VMM_INVLPG(virt);
-    VMM_FLUSH_OTHERS(virt);
+    if (vmm64_pml4_is_private_user(pml4_addr)) g_tlb_shootdown_skipped++;
+    else VMM_FLUSH_OTHERS(virt);
     return 0;
 }
 
@@ -584,7 +618,8 @@ int vmm64_swap_out(uint64_t pml4_addr, uint64_t virt)
     *pte = ((uint64_t)(slot & 0x3FF) << 12) | PAGE_SWAPPED | old_flags;
     pmm64_free_page(phys);
     VMM_INVLPG(virt);
-    VMM_FLUSH_OTHERS(virt);
+    if (vmm64_pml4_is_private_user(pml4_addr)) g_tlb_shootdown_skipped++;
+    else VMM_FLUSH_OTHERS(virt);
     return 0;
 }
 
