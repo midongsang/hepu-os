@@ -733,6 +733,9 @@ int64_t mm64_alloc_user_va(uint64_t length)
         uint64_t pte_flags = 0x001 | 0x004;  /* PRESENT | USER */
         if (prot & 2) pte_flags |= 0x002;
         pte_flags |= (1ULL << 63);           /* NX 恒置 */
+        /* H2 前置：借用物理页标记。MAP_PHYS（含 /dev/fb0 内部复用）映射的页帧
+         * 不属于本地址空间；munmap/进程退出/换出只拆 PTE，绝不能归还 PMM。 */
+        pte_flags |= 0x800ULL;               /* PTE_BORROWED (bit11) */
 
         uint64_t done = 0;
         for (; done < bytes; done += 4096) {
@@ -836,10 +839,16 @@ int64_t mm64_alloc_user_va(uint64_t length)
         if (addr && fixed_req && !noreplace) {
             uint64_t old_freed = 0;
             extern void vmm64_unmap_page(uint64_t pml4, uint64_t virt);
+            extern int vmm64_get_page_flags(uint64_t pml4, uint64_t virt,
+                                            uint64_t *out_flags);
             for (uint64_t v = aligned; v < aligned + bytes; v += 4096) {
                 uint64_t oldp = vmm64_virt_to_phys(pml4, v);
                 if (!oldp) continue;
+                uint64_t oldf = 0;
+                int have_f = (vmm64_get_page_flags(pml4, v, &oldf) == 0);
                 vmm64_unmap_page(pml4, v);
+                /* MAP_PHYS/帧缓冲借用页不归本进程，不能释放也不能扣配额。 */
+                if (have_f && (oldf & 0x800ULL)) continue;
                 pmm64_free_page(oldp & ~0xFFFULL);
                 old_freed++;
             }
@@ -1020,6 +1029,8 @@ fail:
     extern uint64_t vmm64_virt_to_phys(uint64_t pml4, uint64_t virt);
     extern void pmm64_free_page(uint64_t phys);
     extern void user_process_mem_uncharge(uint64_t pages);
+    extern int vmm64_get_page_flags(uint64_t pml4, uint64_t virt,
+                                    uint64_t *out_flags);
     uint64_t pml4 = user_process_current_pml4();
     if (!pml4) return -1;
     uint64_t start = addr & ~0xFFFULL;
@@ -1030,10 +1041,15 @@ fail:
     if (mm64_vma_trim_range(start, end) != 0) return -12;
     uint64_t freed = 0;
     for (uint64_t v = start; v < end; v += 4096) {
-        /* P1: 真实回收物理页，并同步域内存计数 */
+        /* P1: 真实回收物理页，并同步域内存计数；MAP_PHYS 借用页只拆映射。 */
         uint64_t phys = vmm64_virt_to_phys(pml4, v);
+        uint64_t pflags = 0;
+        int have_f = phys && (vmm64_get_page_flags(pml4, v, &pflags) == 0);
         vmm64_unmap_page(pml4, v);
-        if (phys) { pmm64_free_page(phys & ~0xFFFULL); freed++; }
+        if (phys && !(have_f && (pflags & 0x800ULL))) {
+            pmm64_free_page(phys & ~0xFFFULL);
+            freed++;
+        }
     }
     if (freed) user_process_mem_uncharge(freed);
     /* M5-00: 归还虚拟区间，供后续匿名 mmap 复用（否则单调游标最终耗尽）
@@ -1118,8 +1134,13 @@ int64_t mm64_mremap(uint64_t old_addr, uint64_t old_size,
         uint64_t freed = 0;
         for (uint64_t v = old_addr + new_bytes; v < old_addr + old_bytes; v += 0x1000) {
             uint64_t phys = vmm64_virt_to_phys(pml4, v);
+            uint64_t pflags = 0;
+            int have_f = phys && (vmm64_get_page_flags(pml4, v, &pflags) == 0);
             vmm64_unmap_page(pml4, v);
-            if (phys) { pmm64_free_page(phys & ~0xFFFULL); freed++; }
+            if (phys && !(have_f && (pflags & 0x800ULL))) {
+                pmm64_free_page(phys & ~0xFFFULL);
+                freed++;
+            }
         }
         if (freed) user_process_mem_uncharge(freed);
         /* 收缩释放出来的尾部 VA 必须归还空洞表：以前只 unmap 不记账，

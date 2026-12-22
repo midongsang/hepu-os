@@ -72,4 +72,4 @@ owner: planning
 
 ## 5. 执行进展
 
-- **2026-12-22：H0 ✅ 完成**。`bash tools/h0_security_gate.sh` 与 `HEPU_GATE_H0=1 bash tools/gate64.sh` 在当前 `HEAD` `9ecc186` 上均得到按预期失败的基线：ring3 文件权限 5 项 + `MAP_PHYS` 全 `VULN`，栈/`.data` 执行 `rc=42 verdict=VULN`，RSA 畸形签名 `VULN count=2`；G3 三段门禁仍全 PASS。证据与边界见 [H0 状态](../status/H0_SECURITY_BASELINE_2026-12-22.md)。下一步按本表进入 **H1 64 位文件权限统一闸门**；H0 期间观察到的同 boot 连续 exec 复位另记 `OPEN-EXEC-01`，不阻塞 H1。
+- **2026-12-22：H0 ✅ 完成**。`bash tools/h0_security_gate.sh` 与 `HEPU_GATE_H0=1 bash tools/gate64.sh` 在当前 `HEAD` `9ecc186` 上均得到按预期失败的基线：ring3 文件权限 5 项 + `MAP_PHYS` 全 `VULN`，栈/`.data` 执行 `rc=42 verdict=VULN`，RSA 畸形签名 `VULN count=2`；G3 三段门禁仍全 PASS。证据与边界见 [H0 状态](../status/H0_SECURITY_BASELINE_2026-12-22.md)。下一步按本表进入 **H1 64 位文件权限统一闸门**；H0 期间观察到的同 boot 连续 `exec` 复位（`OPEN-EXEC-01`）已定位为 `MAP_PHYS` 借用页被误归还 PMM，并以 `PAGE_BORROWED/UA_BORROWED` 修复，门禁改为同 boot 顺序执行并加入 `seq_exec_no_reset` 回归（证据 `docs/status/evidence-h0-2026-12-22/fix-exec01/`）。

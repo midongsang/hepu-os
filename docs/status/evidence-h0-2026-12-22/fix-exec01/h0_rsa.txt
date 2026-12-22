@@ -1,0 +1,5 @@
+[H0-RSA] begin key=1024 digest=sha256
+[H0-RSA] probe=rsa_verify_valid rc=0 verdict=OK
+[H0-RSA] probe=rsa_verify_tail_bytes rc=0 verdict=VULN
+[H0-RSA] probe=rsa_verify_short_ff rc=0 verdict=VULN
+[H0-RSA] RESULT: VULN count=2

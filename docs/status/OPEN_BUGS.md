@@ -15,9 +15,9 @@ source_of_truth: kernel/arch/x86_64/
 > 0.65.0 → 0.68.0 开发期的功能/修复/硬化登记见
 > [`DEVELOPMENT_LEDGER_0_65_TO_0_68.md`](DEVELOPMENT_LEDGER_0_65_TO_0_68.md)；普通修复不 bump 版本。
 
-## 2026-12-22 H0 期间观察（待单列排查）
+## 2026-12-22 已关闭
 
-- `OPEN-EXEC-01` **64 位 pre-desktop serial shell 连续两次 `exec` 用户程序时第二次复位**：H0 基线索取时，先 `exec /bin/sec_h0_probe.elf`（正常退出回 shell），再 `exec /bin/sec_h0_stack.elf`，串口在第二个进程切换处打印 `Switching to user process /bin/sec_h0_stack.elf (CR3=0x0000000000100000)`，紧接着重走 `[Stage2_64] Starting...`，第二个探针没有输出。首个探针自身及独立启动下的栈/`.data`/`MAP_PHYS` 探针均正常。尚未归因（当前只确认与同一 boot 内再次 exec、页表物理地址 `0x100000` 相关）；H0 门禁改为每个 ring3 探针独立 QEMU 启动以隔离该问题。证据：`docs/status/evidence-h0-2026-12-22/serial-first-sequential-exec-reset.txt`（第 356–370 行）。待单独复现并检查 `user_free_aspace`/页表分配路径。
+- `OPEN-EXEC-01` **64 位 pre-desktop serial shell 连续两次 `exec` 用户程序时第二次复位（已修复）**：根因是 H0 `MAP_PHYS` 探针把物理页 `0x100000` 借映射进用户态后，`munmap`/进程退出路径把它当普通用户页调用 `pmm64_free_page()`，污染 PMM 位图；下一次 `exec` 分配新 PML4 得到 `CR3=0x0000000000100000`，内核被覆盖复位。修复：`vmm64.c` 新增 PTE 软件位 `PAGE_BORROWED (1ULL << 11)`，`fs_mm_sys.c` 的 `MAP_PHYS`（含 `/dev/fb0` 复用）打 `0x800` 标记并在 `munmap`/`MAP_FIXED` 替换/`mremap` 收缩/释放时跳过归还物理页，`user_aspace64.c` 在 fork 继承与销毁清理路径同样跳过释放借用页，`vmm64_swap_out()` 拒绝换出。H0 门禁改为单次 QEMU 启动内顺序执行三个探针并加入 `seq_exec_no_reset` 回归判定；`H0-GATE: PASS (baseline)`、G3 三段全 PASS。证据：修复前 `docs/status/evidence-h0-2026-12-22/serial-first-sequential-exec-reset.txt`，修复后 `docs/status/evidence-h0-2026-12-22/fix-exec01/`。边界：`MAP_PHYS` 本身仍允许用户映射物理地址（H0 仍为 `VULN`），能力闸门留待 H2。
 
 ## 2026-12-18 网络栈已知边界（不阻塞当前主线，见 `NET64_STACK_2026-12-18.md`）
 

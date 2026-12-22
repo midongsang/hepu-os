@@ -25,6 +25,7 @@
 #define PAGE_GLOBAL     (1 << 8)
 #define PAGE_COW        (1ULL << 9)   /* 软件位：写时复制共享页（CPL 不可见） */
 #define PAGE_SHM        (1ULL << 10)  /* 软件位：K0 跨进程共享段页（CPL 不可见） */
+#define PAGE_BORROWED   (1ULL << 11)  /* 软件位：MAP_PHYS/帧缓冲借用页，不由本进程归还 PMM */
 #define PAGE_NX         (1ULL << 63)
 #define PAGE_PHYS_MASK  0x000FFFFFFFFFF000ULL
 
@@ -600,7 +601,7 @@ int vmm64_swap_out(uint64_t pml4_addr, uint64_t virt)
     if (!pte) return -1;
     if (!(*pte & PAGE_PRESENT) || (*pte & PAGE_SWAPPED)) return -1;
     if (!(*pte & PAGE_USER) || (*pte & PAGE_LOCKED)) return -1;
-    if (*pte & (PAGE_COW | PAGE_SHM)) return -1;   /* 与其它进程共享，不能单方面换出 */
+    if (*pte & (PAGE_COW | PAGE_SHM | PAGE_BORROWED)) return -1;   /* 共享/借用物理页不能单方面换出 */
 
     uint64_t old_flags = *pte & PAGE_SWAP_KEEP;
     uint64_t phys = *pte & PAGE_MASK;
