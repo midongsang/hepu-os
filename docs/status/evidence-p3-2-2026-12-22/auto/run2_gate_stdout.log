@@ -1,0 +1,27 @@
+[    0.0s] 镜像: /home/user/Doubao/chats/38452875115179010/.m5work/p3_2/runs/auto/run2/run.img (3227881472 bytes), mem=2048 smp=2
+[    0.0s] 启动 QEMU: /home/user/Doubao/chats/38452875115179010/.toolchain/pkg/root2/usr/bin/qemu-system-x86_64 -L /home/user/Doubao/chats/38452875115179010/.toolchain/pkg/datadir -rtc base=localtime -drive format=raw,file=/home/user/Doubao/chats/38452875115179010/.m5work/p3_2/runs/auto/run2/run.img,file.locking=off -m 2048 -smp 2 -display none -vga std -serial file:/home/user/Doubao/chats/38452875115179010/.m5work/p3_2/runs/auto/run2/serial.log -no-reboot -monitor unix:/home/user/Doubao/chats/38452875115179010/.m5work/p3_2/runs/auto/run2/monitor.sock,server,nowait -qmp unix:/home/user/Doubao/chats/38452875115179010/.m5work/p3_2/runs/auto/run2/qmp.sock,server=on,wait=off
+[    3.6s] serial marker desktop frame1 at +3.0s
+[    8.9s] PASS desktop_ready: luma=141.1
+[   17.4s] serial marker game session begin at +0.0s
+[   17.4s] PASS launcher_start_cs: session begin received
+[   50.5s] serial marker xorg ready at +33.1s
+[   50.5s] serial marker xash launching at +0.0s
+[   50.5s] PASS xorg_xash_launched: xash3d exec
+[  481.8s] PASS de_dust_select_team: screenshot=poll_map_36.png
+[  516.8s] spawn 标记未出现，重试选队/职业 (1)
+[  550.3s] PASS spawned_with_hud: serial scoring marker + screenshot luma=133.0
+[  562.6s] mouse look diff pixels=84211
+[  562.6s] PASS mouse_look: diff=84211
+[  569.6s] keyboard W hold diff pixels=691939 (informational; warmup may freeze)
+[  582.1s] keyboard slot3 try1 diff pixels=192325
+[  582.1s] PASS keyboard_input: 按 3 武器槽切换画面响应 diff=192325
+[  607.6s] attack click diff pixels=2737 (informational)
+[  633.1s] PASS quit_direct_via_f10: F10 quit prompt 直接正常退出 (desktop restored 已出现)
+[  633.1s] serial marker desktop restored at +0.0s
+[  633.1s] PASS desktop_restored: serial marker received
+[  634.4s] PASS desktop_restore_redraw: luma=140.9, PERF/desk_tick present
+[  638.1s] PASS desktop_input_after_restore: diff=141932
+[  639.6s] PASS serial_hygiene: PANIC/#PF/#GP/Host_Error/Could not load model/LLVM ERROR = 0
+[  639.6s] PASS xash_clean_exit: xash/session rc=0
+[  639.6s] GATE_XASH: PASS (total 639.6s)
+[GATE_XASH] workdir=/home/user/Doubao/chats/38452875115179010/.m5work/p3_2/runs/auto/run2 result=PASS serial=/home/user/Doubao/chats/38452875115179010/.m5work/p3_2/runs/auto/run2/serial.log

@@ -1,0 +1,35 @@
+{
+  "control_lp1_fresh": {
+    "duration_s": 571.05,
+    "gameplay_period_p50": 6380.0,
+    "gameplay_period_p95": 8984.0,
+    "gameplay_swap_p50": 6115.0,
+    "gameplay_swap_p95": 7118.0,
+    "map_load_s": 420.9,
+    "gameplay_s": 88.2,
+    "vcpu0_gameplay_pct": 93.45,
+    "vcpu1_gameplay_pct": 3.25
+  },
+  "lp2": {
+    "duration_s": 518.05,
+    "gameplay_period_p50": 5390.5,
+    "gameplay_period_p95": 7556.5,
+    "gameplay_swap_p50": 5211.0,
+    "gameplay_swap_p95": 5961.0,
+    "map_load_s": 373.7,
+    "gameplay_s": 92.2,
+    "vcpu0_gameplay_pct": 95.35,
+    "vcpu1_gameplay_pct": 2.7
+  },
+  "auto": {
+    "duration_s": 602.15,
+    "gameplay_period_p50": 6241.0,
+    "gameplay_period_p95": 9079.5,
+    "gameplay_swap_p50": 6019.5,
+    "gameplay_swap_p95": 7071.5,
+    "map_load_s": 446.0,
+    "gameplay_s": 94.25,
+    "vcpu0_gameplay_pct": 92.7,
+    "vcpu1_gameplay_pct": 3.6
+  }
+}

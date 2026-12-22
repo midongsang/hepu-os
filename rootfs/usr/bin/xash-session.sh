@@ -8,10 +8,10 @@
 set -u
 
 LOG_PREFIX="[XASH-SESSION]"
-# P2 多核实测：llvmpipe 是 Xorg 内进程内线程；默认按在线 CPU 数自动开
-# 多线程，但 Xorg/Xash 都被固定在 CPU0，多个 worker 在单核上只会增加
-# 线程切换/同步。默认改为 1（仍可由宿主环境覆盖），且必须在启动 Xorg 前 export。
-export LP_NUM_THREADS="${LP_NUM_THREADS:-1}"
+# P3-2 A/B（2026-12-22）：LP=1 vs LP=2 vs 默认，LP=2 两轮 gameplay p50/p95
+# 与 swap p50/p95 均低于对照且门禁 PASS；默认改为 2，仍可由宿主环境覆盖。
+# 必须在启动 Xorg 前 export，llvmpipe 在 Xorg 内初始化。
+export LP_NUM_THREADS="${LP_NUM_THREADS:-2}"
 export LIBGL_ALWAYS_SOFTWARE=1
 export GALLIUM_DRIVER=llvmpipe
 APP_ROOT="${1:-/data/apps/cs16}"
