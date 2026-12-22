@@ -170,6 +170,34 @@ static void desktop64_run_external_session(const char *app_id,
     hs_input_reset_after_session();
     hpdesk_external_session_end();
     vga_puts("[GAME] desktop restored\n");
+    /* P2 性能基线：外部会话结束一次性汇总客机侧 SMP/线程/缺页统计。
+     * ticks 为 1000Hz 的每核定时器计数；其余为累计诊断计数。 */
+    {
+        extern uint64_t smp_get_cpu_ticks(uint32_t cpu_id);
+        extern uint64_t smp_ipi_ack_count(int cpu);
+        extern uint64_t smp_ipi_dropped_count(void);
+        extern uint64_t vmm64_tlb_shootdown_count(void);
+        extern uint64_t vmm64_tlb_skipped_count(void);
+        extern uint64_t process64_total_context_switches(void);
+        extern int uthread_get_stats(int *total, int *active, int *last_parent, int *last_child);
+        extern volatile uint64_t g_perf_user_demand_pf;
+        extern volatile uint64_t g_perf_cow_pf;
+        int ut_total = 0, ut_active = 0;
+        uthread_get_stats(&ut_total, &ut_active, 0, 0);
+        vga_puts("[SMPSTAT] ticks0="); vga_put_hex(smp_get_cpu_ticks(0));
+        vga_puts(" ticks1="); vga_put_hex(smp_get_cpu_ticks(1));
+        vga_puts(" ipi_ack0="); vga_put_hex(smp_ipi_ack_count(0));
+        vga_puts(" ipi_ack1="); vga_put_hex(smp_ipi_ack_count(1));
+        vga_puts(" ipi_drop="); vga_put_hex(smp_ipi_dropped_count());
+        vga_puts(" tlb_sd="); vga_put_hex(vmm64_tlb_shootdown_count());
+        vga_puts(" tlb_skip="); vga_put_hex(vmm64_tlb_skipped_count());
+        vga_puts(" ctx_sw="); vga_put_hex(process64_total_context_switches());
+        vga_puts(" ut_created="); vga_put_hex((uint64_t)ut_total);
+        vga_puts(" ut_active="); vga_put_hex((uint64_t)ut_active);
+        vga_puts(" pf_demand="); vga_put_hex(g_perf_user_demand_pf);
+        vga_puts(" pf_cow="); vga_put_hex(g_perf_cow_pf);
+        vga_puts("\n");
+    }
     g_dbg_after_game_frames = 3;
     g_desktop64_bsp_pin = 1;
 }

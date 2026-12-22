@@ -36,6 +36,10 @@ static int g_efb_frozen = 0;        /* 文本区已满：停画 fb，绝不整�
 /* M2-10c: 启动日志分级。默认 quiet（只输出 [BOOT]/错误/测试关键标记），
  * hepu.verbose=1 或测试构建自动 verbose；app_framework 之前恢复全量日志。 */
 static int g_console_verbose = 1;   /* bootopts64_init 会按 cmdline/构建宏重设 */
+/* P2 性能诊断：用户态合法缺页计数（按需分页/COW 成功路径，只增不减）。
+ * 非原子累加：用于阶段画像，少量竞态丢失可接受，避免给缺页热路径加锁前缀。 */
+volatile uint64_t g_perf_user_demand_pf = 0;
+volatile uint64_t g_perf_cow_pf = 0;
 static int g_line_start = 1;        /* 当前位于逻辑行首（跨多次 vga_puts 拼接） */
 static int g_line_emit = 0;         /* 当前行在 quiet 模式下是否输出 */
 
@@ -770,11 +774,15 @@ static void irq_handler_64_body(uint64_t *stack_frame)
             cr3 &= 0xFFFFFFFFF000ULL;
             extern int vmm64_is_swapped(uint64_t pml4_addr, uint64_t virt);
             extern int vmm64_swap_in(uint64_t pml4_addr, uint64_t virt);
-            if (vmm64_is_swapped(cr3, cr2) && vmm64_swap_in(cr3, cr2) == 0)
+            if (vmm64_is_swapped(cr3, cr2) && vmm64_swap_in(cr3, cr2) == 0) {
+                g_perf_user_demand_pf++;
                 return;   /* iretq 重试触发缺页的指令 */
+            }
             extern int mm64_handle_user_fault(uint64_t pml4, uint64_t cr2, uint64_t err);
-            if (mm64_handle_user_fault(cr3, cr2, stack_frame[18]) == 0)
+            if (mm64_handle_user_fault(cr3, cr2, stack_frame[18]) == 0) {
+                g_perf_user_demand_pf++;
                 return;   /* 匿名 VMA 按需分配清零页，iretq 重试 */
+            }
         }
         /* 异常处理（仅真正未处理的异常/内核异常才打印现场） */
         vga_puts("\n[EXCEPTION] vector=");
@@ -858,6 +866,7 @@ static void irq_handler_64_body(uint64_t *stack_frame)
                 __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
                 extern int cow_handle_fault(uint64_t cr2);
                 if (cow_handle_fault(cr2) == 0) {
+                    g_perf_cow_pf++;
                     vga_puts("[COW] page copied, resuming\n");
                     return;  /* 成功，恢复执行 */
                 }

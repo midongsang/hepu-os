@@ -28,6 +28,15 @@
 - **诚实边界**：W 移动在单队 warmup 可能冻结，仅记录；键盘硬判定是按 3 后武器槽 HUD 响应（不声称刀模已切出）；攻击像素变化仅记录，不冒充自动开火证明；门禁依赖 3.1 GB 含版权资源测试镜像，默认 CI 不跑。
 - **P1 剩余/下一项**：G0b 独立 3 GB 游戏镜像构建脚本仍未写；P0 遗留 `HEPU_EXEC_MAX_ARGC=16`、`fork_child/kbeat` 槽清理、1 GB OOM、Xorg dbus 噪声仍在。按原优先级，**下一步进入 P2 多核利用专项**（采集每 vCPU/线程/上下文切换/缺页、SMP1 vs SMP2、LP_NUM_THREADS 实测）。
 
+## 0.3 2026-12-22 更新（P2 多核专项完成，含边界）
+
+- **已定位**：SMP2 下宿主采样 vCPU0 88.3–90.3%、vCPU1 2.3–2.9%；Xorg（swrast/llvmpipe）与 Xash 都在 CPU0 的单进程上下文内，CPU1 只跑 `residentd`+idle。`map_load` 阶段 vCPU0 91.7–93.2%，`gameplay` 阶段 97.4–97.5%。
+- **优化 1（LP=1）**：原脚本 `LP_NUM_THREADS=0` 在 Xorg 启动之后导出而无效；现于 Xorg 前导出 `LP_NUM_THREADS=1`（连同 `LIBGL_ALWAYS_SOFTWARE=1`/`GALLIUM_DRIVER=llvmpipe`），串口 `[UTHREAD] created` 3→2。单轮 438.1 s（-27.5 s / -5.9%）。
+- **优化 2（私有 PML4 TLB skip）**：对“本核当前 CR3 的私有用户 PML4”跳过跨核 `VMM_FLUSH_OTHERS`，内核根页表/非当前 CR3 保持原路径；同步 shootdown 259,475→386、IPI ACK 259,478→389（-99.85%）。最终配置 SMP2 两轮 PASS：455.5 s / 406.8 s（均值 431.2 s，较基线单轮 -7.4%，受共享 TCG 宿主噪声限制，仅作方向性证据）。
+- **SMP1/SMP2 一致**：SMP1 457.4 s PASS；最终 SMP2 两轮 PASS，全部 13 项检查通过、禁用关键字 0。主机测试 20 通过 / 3 项既有失败（uaccess/fsck/utf8，均在本轮未触碰文件）；相关 `aspace` PASS。
+- **诚实边界**：未直接测帧间隔，vCPU1 利用率未上升（未改调度器/未卸载到 GPU），按原验收字面“帧间隔或 CPU1”仅部分满足；TLB skip 的确定性收益是 IPI 计数，未证明单独墙钟收益。状态文档 `docs/status/P2_MULTICORE_PERF_2026-12-22.md`，证据 `docs/status/evidence-p2-2026-12-22/`。
+- **下一步**：进入 P3 性能基线细化（直接帧计时、VMA/页缓存/渲染路径、可观测噪声清理），或在 P2 余项做多核用户线程调度实验；P0 遗留 `HEPU_EXEC_MAX_ARGC=16`、`fork_child/kbeat` 槽、1 GB OOM、Xorg dbus 噪声、G0b 脚本仍在。
+
 ## 1. 修订后的优先级
 
 | 优先级 | 路线 | 任务 | 验收标准 |

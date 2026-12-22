@@ -8,6 +8,12 @@
 set -u
 
 LOG_PREFIX="[XASH-SESSION]"
+# P2 多核实测：llvmpipe 是 Xorg 内进程内线程；默认按在线 CPU 数自动开
+# 多线程，但 Xorg/Xash 都被固定在 CPU0，多个 worker 在单核上只会增加
+# 线程切换/同步。默认改为 1（仍可由宿主环境覆盖），且必须在启动 Xorg 前 export。
+export LP_NUM_THREADS="${LP_NUM_THREADS:-1}"
+export LIBGL_ALWAYS_SOFTWARE=1
+export GALLIUM_DRIVER=llvmpipe
 APP_ROOT="${1:-/data/apps/cs16}"
 XORG_BIN="${XORG_BIN:-/usr/lib/xorg/Xorg}"
 XORG_CONF="${XORG_CONF:-/etc/X11/xorg.conf}"
@@ -144,7 +150,6 @@ export HOME="$XASH_HOME"
 export LD_LIBRARY_PATH="$XASH_DIR:$BASE_DIR:/usr/lib/i386-linux-gnu"
 export XASH3D_BASEDIR="$BASE_DIR"
 export XASH3D_EXTRAS_PAK1="$XASH_DIR/valve/extras.pk3"
-export LP_NUM_THREADS=0
 export LIBGL_ALWAYS_SOFTWARE=1
 export GALLIUM_DRIVER=llvmpipe
 export SDL_JOYSTICK_DISABLE_UDEV=1
