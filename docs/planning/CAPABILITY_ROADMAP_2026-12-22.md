@@ -43,7 +43,7 @@ owner: planning
 | 11. 大页 / TSC / ns 计时 | 零，需要补 | `apic64.c` 有 `g_tsc_per_ms` 标定和 `rdtsc64()`，`pit64_get_ticks()` 已用它兜底；`clock_gettime(MONOTONIC)` 仍按 1ms tick 输出、`clock_getres` 固定 1ms、`clock_nanosleep` 向上取整到 ms；2MB 大页只用于内核低端恒等映射/BAR 映射，用户态仍是 4KB 页，无 THP/hugetlb | **半真**：TSC 已有；**用户可见 ns 时钟与用户大页真缺**，作为 P3/C2 后的性能项，不再新建 TSC 校准 |
 | 12. SMP / 调度 | 全局队列+大锁概率高，无 IPI/未做 shootdown | 全局 `ready_queue` + `sched_lock` 存在；IPI 与同步 TLB shootdown 已存在，P2 私有 PML4 快速路径把 shootdown/ACK 降 99.85%；但 fork 子进程 `parent_pid>0` 固定父核，同 owner `uthread` 在同一核协作，Xorg/Xash 都在 CPU0；P2 数据 vCPU0 88–97%、vCPU1 2–3%（[P2 状态](../status/P2_MULTICORE_PERF_2026-12-22.md)） | **提案的 IPI/TLB 判断过期，单核瓶颈判断准确**；列 C2 做跨核用户线程/进程并行与大锁审计，列为高杠杆 P1 |
 | 13. hpkg | 桩 + 6 处 TODO | `tools/hug/hug.c`（1450 行）实现 HUG2 校验/打包/install/list/info/remove/doctor、staging 原子改目录、registry，remove 默认保留 `/cfg`；QEMU I1 日志有实际安装/运行/重装/删除/doctor（[G0/I1 状态](../status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md)）；I2 桌面注册、HUG3、`.deb`、远端源/签名未做 | **已非桩**；仅扩展项（I2/I3 等）放低优先，按实际软件安装需求推进 |
-| 14. 工程障碍 | watchdog 10s、ai.c 桩、ktest 少、argv 等 | watchdog 已是 `run > 300000`（约 300s，`user_process.c`）；`kernel/sched/ai.c` 不在 64 位 Makefile（只编 `sched/services.c`）；64 位 `ktest` 确实只注册 syscall/fs/time/net64 4 套；`HEPU_EXEC_MAX_ARGC=16` 仍真实（Xorg 启动曾触发）；getdents 游标已在 `fs_dir_sys.c` 走 `vfs64_iterate_from`，提案“5 处未改”过期；`fork_child/kbeat` 残留和 host tests 3 项失败仍在；另有新发现测试盘 `hepu-g2.img` 根分区 ext2 元数据既有损坏（[P3-0 证据](../status/evidence-p3-2026-12-22/rootfs_e2fsck_summary.txt)） | 只保留真实项：干净测试盘、argv、槽残留、64 位单测覆盖；watchdog/ai.c/5 处 getdents 不再当阻塞项 |
+| 14. 工程障碍 | watchdog 10s、ai.c 桩、ktest 少、argv 等 | watchdog 已是 `run > 300000`（约 300s，`user_process.c`）；`kernel/sched/ai.c` 不在 64 位 Makefile（只编 `sched/services.c`）；64 位 `ktest` 确实只注册 syscall/fs/time/net64 4 套；`HEPU_EXEC_MAX_ARGC=16` 仍真实（Xorg 启动曾触发）；getdents 游标已在 `fs_dir_sys.c` 走 `vfs64_iterate_from`，提案“5 处未改”过期；`fork_child/kbeat` 残留和 host tests 3 项失败仍在；另有新发现测试盘 `hepu-g2.img` 根分区 ext2 元数据既有损坏（[P3-0 证据](../status/evidence-p3-2026-12-22/rootfs_e2fsck_summary.txt)，已由 F0 修复，见 [F0 状态](../status/F0_CLEAN_BASELINE_2026-12-22.md)） | 只保留真实项：干净测试盘、argv、槽残留、64 位单测覆盖；watchdog/ai.c/5 处 getdents 不再当阻塞项 |
 
 ## 3. 自己的路线与优先级
 
@@ -58,7 +58,7 @@ P4（GPU/显存）保持后置。
 
 | 顺序 | 编号 | 优先级 | 任务 | 做法与范围 | 验收（DoD） | 粗估 |
 |---|---|---|---|---|---|---|
-| 0 | F0 | **P0（测试基座）** | 干净基线镜像 | 从干净 rootfs 重建测试盘或先修 `hepu-g2.img` 根分区 ext2；注入探针前做 fresh extract，不复用旧 `/tmp/hepu_rootfs.ext2` | `e2fsck -fn` 根分区无错误；同一镜像连续两轮 SMP2 门禁不出现探针覆盖/`invalid ELF header` | 0.5 天 |
+| 0 | F0 ✅ | **P0（测试基座）** | 干净基线镜像 | 从干净 rootfs 重建测试盘或先修 `hepu-g2.img` 根分区 ext2；注入探针前做 fresh extract，不复用旧 `/tmp/hepu_rootfs.ext2` | `e2fsck -fn` 根分区无错误；同一镜像连续两轮 SMP2 门禁不出现探针覆盖/`invalid ELF header`；**2026-12-22 已完成，见 [F0 状态](../status/F0_CLEAN_BASELINE_2026-12-22.md)** | 0.5 天 |
 | 1 | P3-1 | **P0** | 可观测噪声清理 | 按 [P3 计划](P3_PERF_BASELINE_PLAN_2026-12-22.md) 清 Xorg dbus 噪声、`residentd tick` 刷屏、logd 重复行 | 串口行数下降、门禁 `serial_hygiene` 0、关键检查点保留 | 0.5 天 |
 | 2 | P3-2 | **P0** | 渲染路径 A/B | 用 P3-0 的 `gameplay` 帧间隔/`swap_ms` p50/p95 做 `LP_NUM_THREADS=1/2/default`、`ShadowFB`、1024×768 vs 640×480；每项至少 2 轮、可回滚 | 有前后帧间隔/swap p50/p95/阶段耗时/门禁结果；无收益也记录并回退 | 1 天 |
 | 3 | C1 | **P0** | 64 位 futex 按线程阻塞 | 把 64 位 `sys_futex` 从进程级 `blocked` 改为 `uthread_futex_wait_current64`：按线程 UT_BLOCKED、真实让出、`FUTEX_WAIT_BITSET` 超时、`clear_tid`/`WAKE_BITSET` wake；保留 32 位实现；新增 64 位 `futex_stress`（4 线程×100k 互斥累计、condvar、timeout） | 64 位压测计数精确=400000；超时返回 `ETIMEDOUT`；等待线程不阻塞兄弟线程；SMP1/SMP2 及 G3 门禁 PASS | 0.5–1 天 |

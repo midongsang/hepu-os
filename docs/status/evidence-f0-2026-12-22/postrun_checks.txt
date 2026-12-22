@@ -1,0 +1,13 @@
+F0 post-run verification (same image, no re-imaging between runs)
+Run1 e2fsck -fn (after run1, before run2): exit 4; only stale /root/hlds2/engine.log entry (guest-created log deleted/unused)
+Run2 e2fsck -fn (after run2): exit 4; same stale engine.log entry + free inode count off by 1
+Pre-run e2fsck -fn: exit 0, 0 errors (see e2fsck_final_before_runs.log)
+
+Probe in final root partition after two runs:
+  inode 12165, mode 0644, size 13744
+  sha256 c43cb272b67e3073f8474cd91dedb85f9a2501709cf8720413f837f9e2538007 (matches fresh build)
+  file: ELF 32-bit LSB shared object, Intel 80386
+Session script in final root partition after two runs:
+  sha256 467ed28310409ba8d503f18c58faed0d2ff081f3d82fb5e60467666bbd62e82c (matches repo)
+Run1 serial: frame probe=/usr/lib/xash-frame-probe.so; 0 invalid ELF header / cannot be preloaded
+Run2 serial: frame probe=/usr/lib/xash-frame-probe.so; 0 invalid ELF header / cannot be preloaded

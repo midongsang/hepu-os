@@ -1,0 +1,15 @@
+e2fsck 1.46.5 (30-Dec-2021)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Entry 'engine.log' in /root/hlds2 (12055) has deleted/unused inode 5687.  Clear? no
+
+Entry 'engine.log' in /root/hlds2 (12055) has an incorrect filetype (was 1, should be 0).
+Fix? no
+
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+
+postfinal1.ext2: ********** WARNING: Filesystem still has errors **********
+
+postfinal1.ext2: 17689/196608 files (39.2% non-contiguous), 2909473/3145728 blocks

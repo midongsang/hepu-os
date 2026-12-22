@@ -1,0 +1,27 @@
+[    0.0s] 镜像: /home/user/Doubao/chats/38452875115179010/.m5work/f0/hepu-g2-clean.img (3227881472 bytes), mem=2048 smp=2
+[    0.0s] 启动 QEMU: /home/user/Doubao/chats/38452875115179010/.toolchain/pkg/root2/usr/bin/qemu-system-x86_64 -L /home/user/Doubao/chats/38452875115179010/.toolchain/pkg/datadir -rtc base=localtime -drive format=raw,file=/home/user/Doubao/chats/38452875115179010/.m5work/f0/hepu-g2-clean.img,file.locking=off -m 2048 -smp 2 -display none -vga std -serial file:/tmp/hepu_f0_final1/serial.log -no-reboot -monitor unix:/tmp/hepu_f0_final1/monitor.sock,server,nowait -qmp unix:/tmp/hepu_f0_final1/qmp.sock,server=on,wait=off
+[    2.6s] serial marker desktop frame1 at +2.0s
+[    7.8s] PASS desktop_ready: luma=143.9
+[   16.3s] serial marker game session begin at +0.0s
+[   16.3s] PASS launcher_start_cs: session begin received
+[   45.3s] serial marker xorg ready at +29.0s
+[   45.3s] serial marker xash launching at +0.0s
+[   45.3s] PASS xorg_xash_launched: xash3d exec
+[  461.4s] PASS de_dust_select_team: screenshot=poll_map_35.png
+[  496.3s] spawn 标记未出现，重试选队/职业 (1)
+[  533.8s] PASS spawned_with_hud: serial scoring marker + screenshot luma=132.9
+[  546.1s] mouse look diff pixels=84211
+[  546.1s] PASS mouse_look: diff=84211
+[  553.1s] keyboard W hold diff pixels=182518 (informational; warmup may freeze)
+[  565.6s] keyboard slot3 try1 diff pixels=699185
+[  565.6s] PASS keyboard_input: 按 3 武器槽切换画面响应 diff=699185
+[  591.2s] attack click diff pixels=2737 (informational)
+[  606.7s] PASS quit_direct_via_f10: F10 quit prompt 直接正常退出 (desktop restored 已出现)
+[  606.7s] serial marker desktop restored at +0.0s
+[  606.7s] PASS desktop_restored: serial marker received
+[  607.8s] PASS desktop_restore_redraw: luma=140.9, PERF/desk_tick present
+[  611.5s] PASS desktop_input_after_restore: diff=141932
+[  613.0s] PASS serial_hygiene: PANIC/#PF/#GP/Host_Error/Could not load model/LLVM ERROR = 0
+[  613.0s] PASS xash_clean_exit: xash/session rc=0
+[  613.0s] GATE_XASH: PASS (total 613.0s)
+[GATE_XASH] workdir=/tmp/hepu_f0_final1 result=PASS serial=/tmp/hepu_f0_final1/serial.log

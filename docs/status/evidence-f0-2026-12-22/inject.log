@@ -1,0 +1,15 @@
+debugfs 1.46.5 (30-Dec-2021)
+debugfs: rm /usr/bin/xash-session.sh
+
+debugfs: write /home/user/Doubao/chats/38452875115179010/hepu-os/rootfs/usr/bin/xash-session.sh /usr/bin/xash-session.sh
+Allocated inode: 1322
+debugfs: set_inode_field /usr/bin/xash-session.sh mode 0100755
+debugfs: set_inode_field /usr/bin/xash-session.sh uid 0
+debugfs: set_inode_field /usr/bin/xash-session.sh gid 0
+debugfs: rm /usr/lib/xash-frame-probe.so
+rm: File not found by ext2_lookup while trying to resolve filename
+debugfs: write /home/user/Doubao/chats/38452875115179010/.m5work/f0/xash-frame-probe.so /usr/lib/xash-frame-probe.so
+Allocated inode: 12165
+debugfs: set_inode_field /usr/lib/xash-frame-probe.so mode 0100644
+debugfs: set_inode_field /usr/lib/xash-frame-probe.so uid 0
+debugfs: set_inode_field /usr/lib/xash-frame-probe.so gid 0

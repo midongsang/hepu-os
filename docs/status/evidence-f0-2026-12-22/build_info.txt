@@ -1,0 +1,42 @@
+F0 clean baseline image build record (2026-12-22)
+
+Source image (kept unchanged):
+  /home/user/Doubao/chats/38452875115179010/.m5work/g2test/hepu-g2.img
+  bytes: 3227881472, partition 1 root ext2 at LBA 13000 (offset 6656000)
+
+Repair steps on a copy (orig.ext2 -> rootfs-clean.ext2):
+  1. debugfs -w -R 'unlink /var/log/hepu/20261220.log'
+     Removed corrupt log name that shared inode 12133 with /usr/lib/i386-linux-gnu/dri;
+     kept DRI directory + swrast_dri.so intact.
+  2. e2fsck -fy rootfs-clean.ext2
+     Cleared corrupt inode 13 (/bin/busybox; already documented as non-executable on HepuOS),
+     fixed dir filetype / refcounts / bitmaps / free counts.
+  3. Verify e2fsck -fn rootfs-clean.ext2 -> exit 0, no errors.
+  4. Inject current repo rootfs/usr/bin/xash-session.sh (mode 0755, inode 1322, size 6483;
+     sha256 467ed28310409ba8d503f18c58faed0d2ff081f3d82fb5e60467666bbd62e82c)
+     and freshly built 32-bit frame probe /usr/lib/xash-frame-probe.so
+     (mode 0644, inode 12165, size 13744;
+      sha256 c43cb272b67e3073f8474cd91dedb85f9a2501709cf8720413f837f9e2538007).
+  5. Discovered residual pre-existing regular-file hardlinks in the repaired copy
+     (fsck does not flag hardlinks as errors):
+       inode 5675 /bin/glxvis == /root/hlds2/engine.log (engine log overwrote glxvis)
+       inode 12161 /tmp/.xash_id == /var/log/hepu/20261221.log
+       inode 6428 /root/.cache == /usr/bin/quick-session.sh (valid quick-session script)
+       inode 12157 /var/log/hepu/.cursor == .fontcache/Trebuchet MS_26_500_ft2_font.bmp
+       inode 1371 /usr/bin/perl == /usr/bin/perl5.36.0 (legitimate distro hardlink, kept)
+     Cleanup on rootfs-final.ext2:
+       removed /bin/glxvis (already corrupt/unused), /root/hlds2/engine.log,
+       /root/.cache, corrupt 2-byte .fontcache bmp, and stale /var/log/hepu logs/.cursor;
+       kept legitimate perl hardlink and .cursor.tmp zero-inode placeholders (fsck ignores).
+     Duplicate-file scan after cleanup: only /usr/bin/perl == /usr/bin/perl5.36.0 remains.
+  6. Verify e2fsck -fn rootfs-final.ext2 -> exit 0 after cleanup + probe injection.
+  7. Copy source image to hepu-g2-clean.img and overwrite root partition bytes from rootfs-final.ext2;
+     cmp against rootfs-final.ext2 passed.
+  8. Two consecutive SMP2 gates run directly on hepu-g2-clean.img without re-imaging between runs.
+
+Working image path (outside repo, 3.1 GB, contains local CS assets, not committed):
+  /home/user/Doubao/chats/38452875115179010/.m5work/f0/hepu-g2-clean.img
+Image sha256:
+  4dc973ce05f262a80523c89a65de2bbf6236bf21958217b379438e18a5d27372
+Clean rootfs sha256:
+  4a916997d30109b26e0825685b963955021c8f41f3a551143fb9922908561743
