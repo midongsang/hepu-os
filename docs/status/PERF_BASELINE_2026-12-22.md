@@ -3,6 +3,7 @@
 > 范围：`docs/planning/P3_PERF_BASELINE_PLAN_2026-12-22.md` 的 **P3-0 帧级与阶段仪表**。
 > 环境：QEMU 6.2.0 TCG、宿主 `nproc=2`、无 `/dev/kvm`、客机 SMP2 / 2048 MB；测试镜像 `/tmp/hepu-perf.img`（3,227,881,472 bytes）；内核为 P2 最终构建 `build_x86_64/hepu-kernel64.bin`（1,382,912 bytes，sha256 `24935d34a2fd33b5…`）；rootfs 脚本为 LP=1 版并加载 32 位帧探针 `/usr/lib/xash-frame-probe.so`（13,744 bytes，sha256 `c43cb272b67e3073…`）。
 > 边界：xash3d + 本地 CS 1.6 桌面门禁，不等同 Steam 客户端 GUI / M5 完成；TCG 的绝对 FPS 不代表真机/KVM 性能。
+> 复核（2026-12-22）：第 5 节待查问题已定位为测试根分区 ext2 元数据损坏 + 旧副本分配冲突；fresh extract 重新注入后同镜像连续两轮 `fixcheck1_*` / `fixcheck2_*` 均 PASS，未改写原两轮基线数据。
 
 ## 结论
 
@@ -60,12 +61,14 @@
 cd /home/user/Doubao/chats/38452875115179010/hepu-os
 bash tools/build_frame_probe.sh /tmp/xash-frame-probe.so
 
-# 测试镜像（一次性准备）：把脚本和探针写入提取的 /tmp/hepu_rootfs.ext2
-#   /usr/bin/xash-session.sh（mode 0755）
-#   /usr/lib/xash-frame-probe.so（mode 0644）
-# 然后覆盖到 /tmp/hepu-perf.img 的根分区（bs=512 seek=13000）。
-# 本轮观察到客机一次运行会写覆盖离线新增的数据块，故每轮前从干净的
-# /tmp/hepu_rootfs.ext2 重新 dd 根分区再启动（详见第 5 节遗留）。
+# 测试镜像（一次性准备）：从原始镜像重新提取根分区（不要复用旧 /tmp/hepu_rootfs.ext2）
+#   dd if=<原始 hepu-g2.img> of=/tmp/hepu_rootfs.ext2 bs=512 skip=13000
+# 用 debugfs -w 写入 /usr/bin/xash-session.sh（0755）与
+# /usr/lib/xash-frame-probe.so（0644），并用 debugfs blocks/icheck 核对探针块
+# 不与脚本、/var/log/hepu/20261222.log 重叠；然后覆盖到 /tmp/hepu-perf.img
+# 的根分区（bs=512 seek=13000）。
+# 注意：原始 hepu-g2.img 的 ext2 元数据已有损坏（见第 5 节），fresh extract +
+# 重注入仅保证探针块不与现有日志/脚本重叠；不能把该镜像当作干净 rootfs 基线。
 
 python3 tools/perf_smp_probe.py --img /tmp/hepu-perf.img --smp 2 \
   --workdir /tmp/hepu_p3_base1 --interval 2 --timeout 900
@@ -73,10 +76,13 @@ python3 tools/perf_smp_probe.py --img /tmp/hepu-perf.img --smp 2 \
 
 输出：`workdir/perf_probe.json` 的 `framestat`、`phases`、`guest_smpstat`，以及 `serial.log` 中原始 `[FRAMESTAT]` 行。
 
-## 5. 遗留与下一步
+## 5. 待查问题根因结论（2026-12-22 复核）与下一步
 
-- **重要测试镜像现象（待查）**：用 `debugfs` 离线新增的 `/usr/lib/xash-frame-probe.so` 在首轮可正常加载，但首轮客机运行后其数据块被写入了以 `# boot 2026-12-22 01:38:02` 开头的启动日志，第二轮启动报 `LD_PRELOAD ... invalid ELF header: ignored`；重新 `dd` 根分区后可复现加载。疑似客机 ext2 写入/块分配与离线注入块冲突，未定位根因；本轮未把它当作已修复问题，后续需查（与 P3 性能本身无直接关系，但影响测试镜像注入方式）。
-- 本轮只做仪表与基线，尚未改任何渲染/调度配置；`P3-1` 噪声清理、`P3-2` 渲染 A/B 用本基线 `gameplay` p50/p95 与 swap p50/p95 对比。
+- **已定位：测试源镜像根分区 ext2 元数据既有损坏 + 旧 `/tmp/hepu_rootfs.ext2` 副本分配冲突。** 对原始 `hepu-g2.img` 新提取根分区做只读 `e2fsck -fn`，已报 3340 行错误：2358 行 `Illegal block`、44 个 inode 含 multiply-claimed blocks（`/bin/busybox` inode 13 的 97 个块与 45 个文件共享，从逻辑块 `#524` 起大量非法块号），以及目录 filetype/互链、块位图差异（含 `+3040111`）和空闲块计数错误。在干净提取副本上重新注入脚本+探针后 `e2fsck` 仍为同样 3340 行，仅块/文件计数按新增 8 块变化——**损坏先于注入存在，不是 `debugfs` 新引入**。详见 `docs/status/evidence-p3-2026-12-22/rootfs_e2fsck_summary.txt`。
+- **旧故障链**：P3-0 原使用的 `/tmp/hepu_rootfs.ext2` 是 P2 遗留的已改写副本。旧记录显示注入后探针 inode 为 `12157`，数据块含 `648811、648815、648816、1494192、1494193、2699924`；对照原始根分区，`12157` 是 `/var/log/hepu/.cursor`，`648815/648816/1494192/1494193/2699924` 属于 `/var/log/hepu/20261222.log`，`648811` 是原 `xash-session.sh` 的旧块。在该不一致文件系统上执行 `rm/write`，`debugfs` 把探针分配到了仍然被引用的 inode/块；客机 `logd` 追加启动日志覆盖探针，第二轮 `ld.so` 报 `LD_PRELOAD ... invalid ELF header`。
+- **新注入复验**：从原始镜像 fresh extract 根分区（不复用旧副本）后重新注入仓库脚本与探针；新探针 inode `12165`、块 `1696441–1696444、2700231–2700233`，与脚本/日志块无重叠（`icheck` 唯一归属）。同一镜像**启动前不重新 dd 根分区，连续两轮** SMP2 门禁均 PASS：562.8 s / 612.8 s，30 / 32 行 `[FRAMESTAT]`，串口均出现 `frame probe=/usr/lib/xash-frame-probe.so`，无 `cannot be preloaded` / `invalid ELF header`；两轮结束后探针 inode/ELF 头均保持。证据 `fixcheck1_*`、`fixcheck2_*`。该复验只验证注入与跨启动存活，不作为新性能基线。
+- **未修复边界**：原始 `hepu-g2.img` 的 ext2 元数据损坏仍在（本次只做只读检查和临时副本验证，未对原镜像做 `e2fsck -fy`，未重建全新 rootfs）。两连跑通过不代表源镜像健康；后续基线与门禁应从干净 rootfs 产物重建测试镜像，或单独立项处理 `/bin/busybox` 多重引用与块位图差异。
+- 本轮只做仪表与基线，尚未改任何渲染/调度配置；`P3-1` 噪声清理、`P3-2` 渲染 A/B 仍用本基线 `gameplay` p50/p95 与 swap p50/p95 对比。
 - TCG 单机两轮、每轮仅 21 个 gameplay 帧；分位数样本小，绝对 FPS 不代表 KVM/真机。
 
 ## 6. 证据清单（`docs/status/evidence-p3-2026-12-22/`）
@@ -84,3 +90,5 @@ python3 tools/perf_smp_probe.py --img /tmp/hepu-perf.img --smp 2 \
 | 文件前缀 | 内容 |
 |---|---|
 | `smp2_base1_*`、`smp2_base2_*` | `report.txt`、`summary.json`、`perf_probe.json`、`perf_probe.csv`、`gate_stdout.log`、`serial.log`（含 `[FRAMESTAT]` 原始 36 / 41 行） |
+| `fixcheck1_*`、`fixcheck2_*` | fresh extract 重注入后同镜像连续两轮验证：`report.txt`、`summary.json`、`gate_stdout.log`、`serial.log`（无预加载错误，30 / 32 行 `[FRAMESTAT]`） |
+| `rootfs_e2fsck_summary.txt` | 原始/注入根分区只读 `e2fsck` 摘要、块归属对照、两轮复验与旧故障链结论 |

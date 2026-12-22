@@ -1,0 +1,54 @@
+# P3-0 待查问题根因核查证据（2026-12-22）
+
+## 1. 原始测试镜像根分区只读检查
+
+命令（未修改 `hepu-g2.img`）：
+
+```bash
+dd if=/home/user/Doubao/chats/38452875115179010/.m5work/g2test/hepu-g2.img \
+   of=/tmp/hepu_rootfs_orig.ext2 bs=512 skip=13000 status=none
+e2fsck -fn /tmp/hepu_rootfs_orig.ext2
+```
+
+结果（`/tmp/e2fsck_orig.log` 共 3340 行）：
+
+- `Pass 1: Checking inodes, blocks, and sizes`：`2358` 行 `Illegal block`。
+- `Inode 13`（`/bin/busybox`）有 97 个 multiply-claimed block，与其他 45 个文件共享；`i_blocks is 3880, should be 1260`；从逻辑块 `#524` 起出现大量非法块号。
+- `There are 44 inodes containing multiply-claimed blocks.`（含 `/bin/busybox`、`libLLVM-3.5.so.1` 等）。
+- 目录结构异常：`/var/log/hepu/20261220.log` 的目录项 filetype 错误；`/usr/lib/i386-linux-gnu/dri` 指向 `/var/log/hepu/20261220.log`；`/var/log/hepu` 下出现 inode 0 的重复 `.cursor.tmp` 目录项。
+- 块位图差异：`-(933--958) ... -(2216--2346)`，`+3040111`；group #103 free blocks count 应为 0 而记录 3；总空闲块记录 `235435`，复核 `235430`。
+- 结尾：`17687/196608 files (39.2% non-contiguous), 2910293/3145728 blocks`；`WARNING: Filesystem still has errors`。
+
+## 2. 干净提取后重新注入（脚本 + 探针）的副本检查
+
+从原始镜像 fresh extract 得到 `/tmp/hepu_rootfs_test.ext2`，先在副本上执行 `debugfs -w`：
+`rm /usr/bin/xash-session.sh` → 写入仓库 0755 版脚本 → 写入 `/tmp/xash-frame-probe.so`（0644）。
+
+- 注入后 `e2fsck -fn` 仍为 3340 行、2358 行 `Illegal block`、44 个 multiply-claimed inode；仅空闲块由 `235435` 变为 `235427`（脚本+探针占用 8 块）、文件数 `17687` → `17688`。**既有损坏在注入前就存在，不是本轮 debugfs 注入引入。**
+- 原始块归属（fresh extract 的 `debugfs blocks`）：
+  - `/usr/bin/xash-session.sh`（inode 1322）：`26016 26017 218138 224787 648403 648811`
+  - `/var/log/hepu/20261222.log`（inode 12139）：`648815 648816 1494192 1494193 2699923 2699924`
+  - `/var/log/hepu/.cursor`（inode 12157）
+- 新注入分配（无重叠，`icheck` 逐块唯一归属）：
+  - 探针 inode **12165**：`1696441 1696442 1696443 1696444 2700231 2700232 2700233`
+  - 脚本 inode 1322 追加块 `1696440`，原 6 块保留。
+
+## 3. 同一新注入镜像连续两轮启动验证
+
+（两轮均未在启动前重新 `dd` 根分区；内核为 P2 最终构建 `build_x86_64/hepu-kernel64.bin`，sha256 前缀 `24935d34a2fd33b5`；SMP2、2048 MB、QEMU TCG。）
+
+| 轮次 | 门禁 | 耗时 | 总帧数 | 探针加载 | 预加载错误 | 证据前缀 |
+|---|---|---:|---:|---|---|---|
+| 1 | PASS | 562.8 s | 30 | `[XASH-SESSION] frame probe=/usr/lib/xash-frame-probe.so` | 0 | `fixcheck1_*` |
+| 2 | PASS | 612.8 s | 32 | 同上 | 0 | `fixcheck2_*` |
+
+- 第 1 轮串口 `[FRAMESTAT]` 从 `n=1 ... swap_ms=28` 开始，共 30 行；第 2 轮从 `n=1 ... swap_ms=76` 开始，共 32 行；两轮均无 `cannot be preloaded` / `invalid ELF header`。
+- 第 1 轮结束后直接读测试镜像：探针 inode 12165 仍为 `size=13744`，首块以 `\x7fELF` 开头；脚本 inode 1322 首块仍为 `#!/bin/dash`；块 `648811` 仍为脚本尾部文本。第 2 轮结束后探针 inode 块和 ELF 头仍保持。
+- 说明：两轮复验只用于验证“fresh extract + 重新注入后探针可跨启动存活”，耗时（562.8/612.8 s）与帧数（30/32）不作为新性能基线，也不改写原 P3-0 两轮基线数字。
+
+## 4. 与 P3-0 原故障的对应关系
+
+- P3-0 原记录：旧 `/tmp/hepu_rootfs.ext2` 上 `debugfs` 注入后，`stat /usr/lib/xash-frame-probe.so` 曾显示 inode **12157**，块含 `648811、648815、648816、1494192、1494193、2699924`。
+- 对照 fresh extract：inode 12157 是 `/var/log/hepu/.cursor`；`648815/648816/1494192/1494193/2699924` 是 `/var/log/hepu/20261222.log` 的数据块；`648811` 是原 `xash-session.sh` 的旧块。
+- 结论：旧测试根分区副本已经存在 ext2 元数据不一致（原镜像 `e2fsck -fn` 亦报 3340 行错误）；在该副本上 `rm/write` 时 `debugfs` 把探针 inode 和块分配到了 `.cursor` / 日志文件仍引用的位置，客机 `logd` 追加日志覆盖探针，第二轮 `ld.so` 报 `invalid ELF header`。
+- 新注入不复用旧副本、先 fresh extract 再核对块归属，探针连续两轮存活；但原始 `hepu-g2.img` 的 ext2 元数据损坏仍在，后续基线镜像应从干净 rootfs 产物重建或单独修复验证，不能把本次“两连跑通过”当成原镜像已修复。
