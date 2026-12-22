@@ -40,13 +40,14 @@ owner: security
 
 - 独立门禁摘要 `summary-standalone.json`：`result=PASS`，RSA、ring3、两个 NX 探针子项全为 `pass=true`。
 - `gate64` 钩子摘要 `summary-gate64-hook.json`：同一镜像下 `result=PASS`。
-- 串口原始输出保留在 `serial-ring3.txt`、`serial-nx_stack_exec.txt`、`serial-nx_data_exec.txt`；RSA 原始输出保留在 `h0_rsa.txt`。
+- 基线串口原始输出保留在 `serial-ring3.txt`、`serial-nx_stack_exec.txt`、`serial-nx_data_exec.txt`；RSA 原始输出保留在 `h0_rsa.txt`。
+- 连续 `exec` 修复复验证据在 [evidence-h0-2026-12-22/fix-exec01](evidence-h0-2026-12-22/fix-exec01/README.md)：同一 boot 内顺序执行三个探针，`seq_exec_no_reset=true`。
 
 ## 3. 执行边界与观察
 
-1. **每个 ring3 探针单独启动一次 QEMU。** 调试中发现：在同一个 pre-desktop serial shell 里，第一个 `exec` 进程退出后立即再 `exec` 第二个程序时，日志出现 `Switching to user process ... (CR3=0x0000000000100000)`，随后内核复位重走 Stage2；此时第二个探针尚未执行。H0 门禁因此让文件/MAP_PHYS、栈、`.data` 三个探针各起一次干净的 QEMU，保证基线可重复且不依赖该问题是否已修。该现象已登记到 [OPEN_BUGS](OPEN_BUGS.md) 的 `OPEN-EXEC-01`，需单列根因排查，不在 H0 内顺手修改。
+1. **同 boot 连续 `exec` 复位已修复（OPEN-EXEC-01 关闭）。** 根因是 `MAP_PHYS` 借用物理页 `0x100000` 被 `munmap`/进程退出等路径当普通用户页归还 PMM，污染位图后下一次 `exec` 分配页表得到 `CR3=0x100000` 并复位。已用 PTE 软件位 `PAGE_BORROWED/UA_BORROWED (0x800)` 标记借用页，释放、fork、换出路径均不归还这些页。门禁现在同一次 QEMU 启动内顺序执行三个探针，`seq_exec_no_reset=true`；`MAP_PHYS` 本身仍按基线为 `VULN`，能力闸门留待 H2。复验见 [fix-exec01 证据](evidence-h0-2026-12-22/fix-exec01/README.md)。
 2. **当前仍是基线，不是修复。** 预期中的 `VULN` 是 H0 的成功条件；H1 文件权限、H2 `MAP_PHYS`、H3 NX、H4 RSA 落地后，应改用 `HEPU_H0_EXPECT=secure`（或 `HEPU_GATE_H0_EXPECT=secure`）并让同一批探针全部翻绿。
-3. **未改动项。** 未修改 `fs_*`、`fs_mm_sys.c`、`user_process.c` 或 `rsa.c` 的产品语义；未提交既有未跟踪目录 `docs/status/evidence-p3-2-2026-12-22/`；未把 H0 钩子设为 `gate64` 默认步骤。
+3. **未改动项。** 除 `OPEN-EXEC-01` 借用页修复外，未修改 `fs_*`、`fs_mm_sys.c`、`user_process.c` 或 `rsa.c` 的产品语义；未提交既有未跟踪目录 `docs/status/evidence-p3-2-2026-12-22/`；未把 H0 钩子设为 `gate64` 默认步骤。
 
 ## 4. 下一步
 

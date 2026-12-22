@@ -21,7 +21,8 @@ owner: security
 | `serial-ring3.txt` | QEMU ring3 探针串口：5 项文件越权 + `MAP_PHYS` 全部 `VULN`，`count=6 errors=0 total=6` |
 | `serial-nx_stack_exec.txt` | 栈执行探针串口：`nx_stack_exec rc=42 verdict=VULN` |
 | `serial-nx_data_exec.txt` | `.data` 执行探针串口：`nx_data_exec rc=42 verdict=VULN` |
-| `serial-first-sequential-exec-reset.txt` | 首次调试现场：同一 boot 内第二次 `exec` 时 `CR3=0x100000` 后复位（`OPEN-EXEC-01` 证据） |
+| `serial-first-sequential-exec-reset.txt` | 首次调试现场：同一 boot 内第二次 `exec` 时 `CR3=0x100000` 后复位（修复前证据） |
+| `fix-exec01/` | `OPEN-EXEC-01` 根因修复后的复验证据（单 boot 连续三次 `exec` 无复位、门禁通过）；见 `fix-exec01/README.md` |
 | `build_info.txt` | 构建时间、`HEAD`、探针 ELF 与测试镜像哈希 |
 
 ## 验收结果

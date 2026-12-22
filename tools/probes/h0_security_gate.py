@@ -65,8 +65,13 @@ def check_rsa(path, expect):
             "vuln_count": count, "want": want}, out
 
 
-def run_one(img, workdir, command, timeout):
-    """启动一次干净 QEMU，进入 pre-desktop serial shell，执行单条命令。"""
+def run_shell_session(img, workdir, commands):
+    """启动一次干净 QEMU，进入 pre-desktop serial shell，按顺序执行多条命令。
+    返回每条命令的 body 列表（失败项为 None）和完整串口文本。
+
+    同一 boot 内连续 exec 也是回归点：MAP_PHYS 借用页若被退出/munmap 误还给 PMM，
+    第二个 exec 会拿到被污染的低地址页表并复位（OPEN-EXEC-01）。
+    """
     os.makedirs(workdir, exist_ok=True)
     sockpath = gate64.short_sock("h0ser")
     proc, mon, qlog = gate64.boot_common(
@@ -83,24 +88,27 @@ def run_one(img, workdir, command, timeout):
                 entered = True
                 break
         if not entered:
-            return {"pass": False, "error": "serial shell bypass not entered",
-                    "serial_tail": serial.text[-3000:]}, serial.text
+            return [None] * len(commands), serial.text, "serial shell bypass not entered"
         if not serial.wait_for(gate64.PROMPT, 5):
-            return {"pass": False, "error": "kernel shell prompt not found",
-                    "serial_tail": serial.text[-3000:]}, serial.text
+            return [None] * len(commands), serial.text, "kernel shell prompt not found"
         serial.drain(quiet=0.5)
-        mark = serial.mark()
-        serial.send(" " + command + "\r")
-        end = time.time() + timeout
-        body = None
-        while time.time() < end:
-            cand = serial.since(mark)
-            echo = cand.rfind(command)
-            if echo >= 0 and cand.find(gate64.PROMPT, echo + len(command)) >= 0:
-                body = cand
+        bodies = []
+        for command, timeout in commands:
+            mark = serial.mark()
+            serial.send(" " + command + "\r")
+            end = time.time() + timeout
+            body = None
+            while time.time() < end:
+                cand = serial.since(mark)
+                echo = cand.rfind(command)
+                if echo >= 0 and cand.find(gate64.PROMPT, echo + len(command)) >= 0:
+                    body = cand
+                    break
+                time.sleep(0.05)
+            bodies.append(body)
+            if body is None:
                 break
-            time.sleep(0.05)
-        return {"body": body}, serial.text
+        return bodies, serial.text, None
     finally:
         if serial is not None:
             serial.close()
@@ -114,17 +122,22 @@ def run_one(img, workdir, command, timeout):
 
 def run_qemu(img, workdir, expect):
     os.makedirs(workdir, exist_ok=True)
-    serials = {}
     want_v = "VULN" if expect == "baseline" else "SECURE"
+    commands = [
+        ("exec /bin/sec_h0_probe.elf", 60),
+        ("exec /bin/sec_h0_stack.elf", 30),
+        ("exec /bin/sec_h0_data.elf", 30),
+    ]
+    bodies, serial_text, boot_err = run_shell_session(
+        img, os.path.join(workdir, "session"), commands)
+    bodies = bodies + [None] * (len(commands) - len(bodies))
 
     # 1) 文件权限 + MAP_PHYS ring3 探针
-    r, s = run_one(img, os.path.join(workdir, "ring3"),
-                   "exec /bin/sec_h0_probe.elf", 60)
-    serials["ring3"] = s
-    body = r.get("body")
+    body = bodies[0]
     if body is None:
-        ring = {"pass": False, "error": r.get("error", "sec_h0_probe timeout"),
-                "serial_tail": (s or "")[-3000:]}
+        ring = {"pass": False,
+                "error": boot_err or "sec_h0_probe timeout/reset",
+                "serial_tail": (serial_text or "")[-3000:]}
     else:
         ring_verdicts = parse_h0_verdicts(body)
         expected_names = ["file_open_trunc", "file_unlink", "file_mkdir",
@@ -144,15 +157,13 @@ def run_qemu(img, workdir, expect):
 
     # 2) 栈 / .data 执行探针（会被 NX 杀死，必须按进程是否存活/异常判定）
     nx = {}
-    for name, path in (("nx_stack_exec", "/bin/sec_h0_stack.elf"),
-                       ("nx_data_exec", "/bin/sec_h0_data.elf")):
-        r, s = run_one(img, os.path.join(workdir, name), "exec " + path, 25)
-        serials[name] = s
-        body = r.get("body")
+    for i, (name, _path) in enumerate((("nx_stack_exec", "/bin/sec_h0_stack.elf"),
+                                       ("nx_data_exec", "/bin/sec_h0_data.elf")), 1):
+        body = bodies[i]
         if body is None:
             nx[name] = {"pass": False,
-                        "error": r.get("error", "timeout"),
-                        "serial_tail": (s or "")[-1500:]}
+                        "error": boot_err or "timeout/reset after previous exec",
+                        "serial_tail": (serial_text or "")[-1500:]}
             continue
         v = parse_h0_verdicts(body).get(name)
         killed = any(m in body for m in (
@@ -167,8 +178,12 @@ def run_qemu(img, workdir, expect):
         nx[name] = {"pass": ok, "verdict": v, "exception": killed,
                     "body": body[-2000:]}
 
-    ok = ring.get("pass") and all(v.get("pass") for v in nx.values())
-    return {"pass": ok, "ring3": ring, "nx": nx}, serials
+    # 3) 同 boot 连续 exec 复位回归：后两条命令正文里不能出现 Stage2 重启横幅
+    seq_reset = any("[Stage2_64] Starting" in (b or "") for b in bodies[1:])
+    seq_ok = not seq_reset and bodies[1] is not None and bodies[2] is not None
+    ok = ring.get("pass") and all(v.get("pass") for v in nx.values()) and seq_ok
+    return {"pass": ok, "ring3": ring, "nx": nx,
+            "seq_exec_no_reset": seq_ok}, serial_text
 
 
 def main():
@@ -186,22 +201,22 @@ def main():
         f.write(rsa_text)
     log("rsa pass=%s" % rsa.get("pass"))
 
-    qemu, serials = run_qemu(os.path.abspath(args.img), args.workdir,
-                             args.expect)
-    for name, text in serials.items():
-        with open(os.path.join(args.workdir, "serial-%s.txt" % name), "w",
-                  encoding="utf-8", errors="replace") as f:
-            f.write(text or "")
+    qemu, serial_text = run_qemu(os.path.abspath(args.img), args.workdir,
+                                 args.expect)
+    with open(os.path.join(args.workdir, "serial-session.txt"), "w",
+              encoding="utf-8", errors="replace") as f:
+        f.write(serial_text or "")
     summary = {"expect": args.expect, "rsa": rsa, "qemu": qemu,
                "result": "PASS" if (rsa.get("pass") and qemu.get("pass")) else "FAIL"}
     with open(os.path.join(args.workdir, "summary.json"), "w",
               encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
 
-    log("ring3 pass=%s nx_stack=%s nx_data=%s" % (
+    log("ring3 pass=%s nx_stack=%s nx_data=%s seq_exec=%s" % (
         qemu.get("ring3", {}).get("pass"),
         qemu.get("nx", {}).get("nx_stack_exec", {}).get("pass"),
-        qemu.get("nx", {}).get("nx_data_exec", {}).get("pass")))
+        qemu.get("nx", {}).get("nx_data_exec", {}).get("pass"),
+        qemu.get("seq_exec_no_reset")))
     if summary["result"] != "PASS":
         log("FAIL: " + json.dumps(summary, ensure_ascii=False)[:2000])
         print("H0-GATE: FAIL")
