@@ -47,6 +47,32 @@ int uproc_exec_log_quiet(void)
 #define PAGE_PRESENT  (1 << 0)
 #define PAGE_WRITABLE (1 << 1)
 #define PAGE_USER     (1 << 2)
+#define PAGE_NX       (1ULL << 63)
+
+/* H3：ELF 页权限（PROT_READ=1/PROT_WRITE=2/PROT_EXEC=4）→ PTE 标志。
+ * 默认 NX；只有显式 PROT_EXEC 才清除 NX。 */
+static uint64_t prot_to_pte_flags(uint8_t prot)
+{
+    uint64_t f = PAGE_PRESENT | PAGE_USER;
+    if (prot & 2) f |= PAGE_WRITABLE;
+    if (!(prot & 4)) f |= PAGE_NX;
+    return f;
+}
+
+/* 按 ELF PT_LOAD 的 p_flags 取该页权限；找不到覆盖段时退化为只读 NX，
+ * 绝不把空洞页默认为可写/可执行。 */
+static uint8_t elf_page_prot(void *raw_elf, uint64_t raw_elf_size,
+                             uint64_t image_origin, uint64_t map_base, uint64_t va)
+{
+    uint8_t p = ELF_PROT_READ;
+    if (raw_elf) {
+        uint8_t got = 0;
+        if (elf_image_page_prot(raw_elf, raw_elf_size, image_origin,
+                                map_base, va, &got) == 1 && got)
+            p = got;
+    }
+    return p;
+}
 
 extern void vga_puts(const char *s);
 extern void vga_put_hex(uint64_t val);
@@ -874,7 +900,8 @@ static uint64_t hepu_ehdr_vaddr_from_ehdr(const uint8_t *eh)
 
 static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, uint64_t code_vaddr,
                                           uint64_t image_origin,
-                                          int want_isolation, int *isolated_out, void *raw_elf)
+                                          int want_isolation, int *isolated_out, void *raw_elf,
+                                          uint64_t raw_elf_size)
 {
     uint64_t kernel_pml4 = vmm64_get_pml4();
     int isolated = 0;
@@ -907,8 +934,9 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
         uint64_t virt = USER_STACK_TOP - (i + 1) * 4096;
         /* SEC-19: 栈页映射失败必须中止 —— 已经分配了物理页却没进页表，
          * 用户一跨到那页就是 #PF，而且现场看不出任何线索。 */
+        /* H3 W^X：栈页可读写但不可执行（NX） */
         if (upc_map_page_new_aspace(user_pml4_phys, virt, phys,
-                                 PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER) != 0) {
+                                 PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER | PAGE_NX) != 0) {
             ua_fail(user_pml4_phys, isolated);
             return 0;
         }
@@ -992,8 +1020,10 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
                         uint64_t hi = (vend - va < 4096) ? (vend - va) : 4096;
                         for (uint64_t z = lo; z < hi; z++)
                             dst[z] = eh0[poff + (va + z - vstart)];
+                        uint8_t pp = elf_page_prot(raw_elf, raw_elf_size,
+                                                   image_origin, code_vaddr, va);
                         if (upc_map_page_new_aspace(user_pml4_phys, va, phys,
-                                       PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER) != 0) {
+                                       prot_to_pte_flags(pp)) != 0) {
                             ua_fail(user_pml4_phys, isolated); return 0;
                         }
                     }
@@ -1012,9 +1042,15 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
             uint64_t copy_len = 4096;
             if (i * 4096 + 4096 > code_size) copy_len = code_size - i * 4096;
             for (uint64_t j = 0; j < copy_len; j++) dst[j] = src[i * 4096 + j];
-            /* 映射到用户地址空间（可读可执行可写） */
-            upc_map_page_new_aspace(user_pml4_phys, virt, phys,
-                           PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER);
+            /* H3 W^X：按 ELF PT_LOAD 的 p_flags 映射（.text RX、.rodata R、
+             * .data/.bss RW NX），空洞页退化为只读 NX。 */
+            uint8_t pp = elf_page_prot(raw_elf, raw_elf_size,
+                                       image_origin, code_vaddr, virt);
+            if (upc_map_page_new_aspace(user_pml4_phys, virt, phys,
+                           prot_to_pte_flags(pp)) != 0) {
+                ua_fail(user_pml4_phys, isolated);
+                return 0;
+            }
         }
         if (!uproc_exec_log_quiet()) {
             vga_puts("[USER64] Mapped code: ");
@@ -1062,10 +1098,11 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
 
 /* ELF 进程：按编译开关 HEPU_USER_ISOLATION 决定是否隔离 */
 static uint64_t create_user_page_table_with_code(void *code_data, uint64_t code_size, uint64_t code_vaddr,
-                                                 uint64_t image_origin, void *raw_elf)
+                                                 uint64_t image_origin, void *raw_elf, uint64_t raw_elf_size)
 {
     int iso = 0;
-    uint64_t p = create_user_page_table_ex(code_data, code_size, code_vaddr, image_origin, HEPU_USER_ISOLATION, &iso, raw_elf);
+    uint64_t p = create_user_page_table_ex(code_data, code_size, code_vaddr, image_origin,
+                                           HEPU_USER_ISOLATION, &iso, raw_elf, raw_elf_size);
     g_last_isolated = p ? iso : 0;
     return p;
 }
@@ -1074,7 +1111,7 @@ static uint64_t create_user_page_table_with_code(void *code_data, uint64_t code_
 static uint64_t create_user_page_table(void)
 {
     int iso = 0;
-    uint64_t p = create_user_page_table_ex(NULL, 0, 0, 0, 0, &iso, NULL);
+    uint64_t p = create_user_page_table_ex(NULL, 0, 0, 0, 0, &iso, NULL, 0);
     g_last_isolated = 0;
     return p;
 }
@@ -1883,7 +1920,8 @@ int user_process_create_elf(const char *name, void *code_data, uint64_t code_siz
       uthread_bind_main_ctx(idx, proc->pid, entry_vaddr, USER_INIT_RSP, 0x202); }
 
     /* 创建带代码段的用户页表 */
-    proc->page_table = create_user_page_table_with_code(code_data, code_size, code_vaddr, image_origin, raw_elf);
+    proc->page_table = create_user_page_table_with_code(code_data, code_size, code_vaddr,
+                                                        image_origin, raw_elf, raw_elf_size);
     g_proc_isolated[idx] = proc->page_table ? (uint8_t)g_last_isolated : 0;
     if (!proc->page_table) {
         vga_puts("[USER64] Failed to create user page table with code\n");
@@ -2163,8 +2201,15 @@ int user_process_map_extra(int pid, void *data, uint64_t size, uint64_t vaddr)
                 uint64_t p_offset = *(uint64_t*)(ph + 0x08);
                 uint64_t p_vaddr = *(uint64_t*)(ph + 0x10);
                 uint64_t p_filesz = *(uint64_t*)(ph + 0x20);
+                uint32_t p_flags = *(uint32_t*)(ph + 0x04);
                 if (p_filesz == 0) continue;
                 if (p_vaddr < 0x40000000ULL) continue;  /* 跳过低位ELF头段 */
+                uint8_t seg_prot = 0;
+                if (p_flags & 4) seg_prot |= ELF_PROT_READ;
+                if (p_flags & 2) seg_prot |= ELF_PROT_WRITE;
+                if (p_flags & 1) seg_prot |= ELF_PROT_EXEC;
+                if (!seg_prot) seg_prot = ELF_PROT_READ;
+                uint64_t seg_pte_flags = prot_to_pte_flags(seg_prot);
                 uint64_t start_page = p_vaddr & ~0xFFFULL;
                 uint64_t end_page = (p_vaddr + p_filesz + 0xFFF) & ~0xFFFULL;
                 for (uint64_t pg = start_page; pg < end_page; pg += 4096) {
@@ -2187,8 +2232,7 @@ int user_process_map_extra(int pid, void *data, uint64_t size, uint64_t vaddr)
                         for (uint64_t j = 0; j < n; j++)
                             dst[off_in_page + j] = elf[off_in_file + j];
                     }
-                    upc_map_page_checked(pml4, pg, phys,
-                                   PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER);
+                    upc_map_page_checked(pml4, pg, phys, seg_pte_flags);
                 }
             }
             return 0;
@@ -2628,8 +2672,9 @@ static void user_va_release_slot(int slot)
     }
 }
 
-/* 在用户进程页表映射一段内存 */
-static int module_map_pages(uint64_t pml4, uint64_t vaddr, const void *data, uint64_t size)
+/* 在用户进程页表映射一段内存（H3：按页权限位图映射，缺省只读 NX） */
+static int module_map_pages(uint64_t pml4, uint64_t vaddr, const void *data,
+                            uint64_t size, const uint8_t *page_prot)
 {
     extern uint64_t vmm64_phys_to_virt(uint64_t phys);
     uint64_t pages = (size + 4095) / 4096;
@@ -2642,15 +2687,17 @@ static int module_map_pages(uint64_t pml4, uint64_t vaddr, const void *data, uin
         uint64_t copy_len = 4096;
         if (pg * 4096 + 4096 > size) copy_len = size - pg * 4096;
         for (uint64_t j = 0; j < copy_len; j++) dst[j] = src[pg * 4096 + j];
-        upc_map_page_checked(pml4, vaddr + pg * 4096, phys,
-                       PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER);
+        uint8_t pp = page_prot ? page_prot[pg] : ELF_PROT_READ;
+        if (!pp) pp = ELF_PROT_READ;
+        upc_map_page_checked(pml4, vaddr + pg * 4096, phys, prot_to_pte_flags(pp));
     }
     return 0;
 }
 
 /* P1-7: 把一块已加载的镜像（解释器 ld.so）映射进指定进程的用户地址空间。
- * 与 module_map_pages 同样的页属性（可写、可执行、用户态可访问）。 */
-int user_process_map_image(int pid, const void *data, uint64_t size, uint64_t vaddr)
+ * H3：按 ELF 段权限映射（RX/R/RW NX），不再整块 RWX。 */
+int user_process_map_image(int pid, const void *data, uint64_t size, uint64_t vaddr,
+                           const uint8_t *page_prot)
 {
     if (!data || !size) return -1;
     int idx = -1;
@@ -2658,7 +2705,7 @@ int user_process_map_image(int pid, const void *data, uint64_t size, uint64_t va
         if (user_procs[i].active && user_procs[i].pid == pid) { idx = i; break; }
     }
     if (idx < 0) return -1;
-    return module_map_pages(user_procs[idx].page_table, vaddr, data, size);
+    return module_map_pages(user_procs[idx].page_table, vaddr, data, size, page_prot);
 }
 
 /* 加载一个共享模块到用户进程, 返回基址 (0=失败) */
@@ -2733,7 +2780,14 @@ uint64_t hepu_module_load(int pid, const char *path)
         uint64_t p_offset = *(uint64_t*)(ph + 0x08);
         uint64_t p_vaddr = *(uint64_t*)(ph + 0x10);
         uint64_t p_filesz = *(uint64_t*)(ph + 0x20);
+        uint32_t p_flags = *(uint32_t*)(ph + 0x04);
         if (p_filesz == 0) continue;
+        uint8_t seg_prot = 0;
+        if (p_flags & 4) seg_prot |= ELF_PROT_READ;
+        if (p_flags & 2) seg_prot |= ELF_PROT_WRITE;
+        if (p_flags & 1) seg_prot |= ELF_PROT_EXEC;
+        if (!seg_prot) seg_prot = ELF_PROT_READ;
+        uint64_t seg_pte_flags = prot_to_pte_flags(seg_prot);
         /* 逐页拷贝 */
         uint64_t start_page = p_vaddr & ~0xFFFULL;
         uint64_t end_page = (p_vaddr + p_filesz + 0xFFF) & ~0xFFFULL;
@@ -2755,7 +2809,7 @@ uint64_t hepu_module_load(int pid, const char *path)
                     dst[off_in_page + j] = buf[off_in_file + j];
             }
             if (vmm64_map_page(pml4, base + (pg - map_start), phys,
-                               PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER) != 0) {
+                               seg_pte_flags) != 0) {
                 pmm64_free_page(phys);
                 goto module_map_fail;
             }
@@ -3470,6 +3524,8 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
     if (pid < 0) {
         vga_puts("[USER64] exec ERROR: Failed to create ELF process\n");
         uproc64_image_release_pending(&img);   /* 释放 PIE 预留 */
+        kfree(img.interp_loaded);              /* H3: 补漏，解释器缓冲随失败路径释放 */
+        kfree(img.interp_page_prot);
         kfree(img.elf_buffer);   /* V0.33: 补漏（原来这条路径泄漏整个缓冲区） */
         return HEPU_E_NOMEM;
     }
@@ -3490,14 +3546,17 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
     /* P1-7: 解释器镜像映射进该进程的地址空间（之后 CPU 从它的入口开始执行） */
     if (img.has_interp && img.interp_loaded) {
         if (user_process_map_image(pid, img.interp_loaded, img.interp_load_size,
-                                   img.interp_code_vaddr) != 0) {
+                                   img.interp_code_vaddr, img.interp_page_prot) != 0) {
             vga_puts("[USER64] exec ERROR: failed to map interpreter pages\n");
             kfree(img.interp_loaded);
+            kfree(img.interp_page_prot);
             kfree(img.elf_buffer);
             return HEPU_E_LOAD;
         }
         kfree(img.interp_loaded);
         img.interp_loaded = NULL;
+        kfree(img.interp_page_prot);
+        img.interp_page_prot = NULL;
         uproc_va_adopt_pending(pid);
     }
 

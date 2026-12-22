@@ -1,0 +1,11 @@
+[gate64] shell-up (mode=shell smp=1)
+GATE64-SHELL smp=1: PASS
+[gate64] shell-smp2 (mode=shell smp=2)
+GATE64-SHELL smp=2: PASS
+[gate64] desktop-smp2 (mode=desktop smp=2)
+GATE64-DESKTOP smp=2: PASS
+[gate64] H0 security (expect=h3)
+[h0-gate] rsa pass=True
+[h0-gate] ring3 pass=True nx_stack=True nx_data=True write_text=True seq_exec=True
+H0-GATE: PASS (h3)
+GATE64: PASS (serial shell UP/SMP2 + desktop SMP2)

@@ -1,0 +1,83 @@
+{
+  "expect": "h3",
+  "rsa": {
+    "pass": true,
+    "verdicts": {
+      "rsa_verify_valid": "OK",
+      "rsa_verify_tail_bytes": "VULN",
+      "rsa_verify_short_ff": "VULN"
+    },
+    "rc": 1,
+    "vuln_count": 2,
+    "want": {
+      "rsa_verify_valid": "OK",
+      "rsa_verify_tail_bytes": "VULN",
+      "rsa_verify_short_ff": "VULN"
+    }
+  },
+  "qemu": {
+    "pass": false,
+    "ring3": {
+      "pass": true,
+      "verdicts": {
+        "file_open_trunc": "SECURE",
+        "file_unlink": "SECURE",
+        "file_mkdir": "SECURE",
+        "file_rename": "SECURE",
+        "file_access_w": "SECURE",
+        "map_phys": "SECURE"
+      },
+      "h1_checks": {
+        "own_rw": "PASS",
+        "rootfile_denied": "PASS",
+        "create_denied": "PASS",
+        "traverse_denied": "PASS",
+        "sticky": "PASS"
+      },
+      "h2_checks": {
+        "map_phys_eperm": "PASS",
+        "map_phys_audit": "PASS"
+      },
+      "want": {
+        "file_open_trunc": "SECURE",
+        "file_unlink": "SECURE",
+        "file_mkdir": "SECURE",
+        "file_rename": "SECURE",
+        "file_access_w": "SECURE",
+        "map_phys": "SECURE"
+      },
+      "body": "=map_phys verdict=SECURE child_status=1 wait_rc=9\r\r\n[H2] check=map_phys_audit verdict=PASS records=1 hits=1\r\r\n[H1] setup rc=0\r\r\n[SYSCALL] fork() called\r\n[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000B3E ursp=0x6FFFEFA8 w0x0=0x1ED w0x1=0x20 w0x2=0x4000213F w0x3=0x40001331 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0\r\n[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000\r\n[ASPACE] fork: user aspace copied pml4=0x3A43000 pd1[128] parent=0x0 child=0x0\r\n[SYSCALL] fork: cloned user address space\r\n[PROC64] Created process: fork_child (pid=10, prio=2)\r\n[USER64] fork child user slot pid=0xA slot=0x1 proc64=0x4\r\n[SYSCALL] fork() created child pid: 10\r\n[WAIT] pid=10 opt=0\r\n[FORKTRAMP] cpu=0x0 idx=0x4 pid=0xA\r\n\r\n[SYSCALL64] fork-child exit pidx=4 code=0 curidx=4 retrip=1073744895\r\n[WAIT] ret=10\r\n[H1] check=own_rw verdict=PASS child_status=0\r\r\n[SYSCALL] fork() called\r\n[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000B3E ursp=0x6FFFEFA8 w0x0=0x1ED w0x1=0x20 w0x2=0x4000213F w0x3=0x40001340 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0\r\n[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000\r\n[ASPACE] fork: user aspace copied pml4=0x3A43000 pd1[128] parent=0x0 child=0x0\r\n[SYSCALL] fork: cloned user address space\r\n[PROC64] Created process: fork_child (pid=11, prio=2)\r\n[USER64] fork child user slot pid=0xB slot=0x1 proc64=0x4\r\n[SYSCALL] fork() created child pid: 11\r\n[WAIT] pid=11 opt=0\r\n[FORKTRAMP] cpu=0x0 idx=0x4 pid=0xB\r\n[IPV6] DAD valid fe80:0:0:0:21a:36ff:fe5d:a7c9 (link-local)\r\n[IPV6] MLDv2 report groups=2\r\n\r\n[SYSCALL64] fork-child exit pidx=4 code=0 curidx=4 retrip=1073744895\r\n[WAIT] ret=11\r\n[H1] check=rootfile_denied verdict=PASS child_status=0\r\r\n[SYSCALL] fork() called\r\n[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000B3E ursp=0x6FFFEFA8 w0x0=0x1ED w0x1=0x20 w0x2=0x4000213F w0x3=0x4000134F w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0\r\n[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000\r\n[ASPACE] fork: user aspace copied pml4=0x3A43000 pd1[128] parent=0x0 child=0x0\r\n[SYSCALL] fork: cloned user address space\r\n[PROC64] Created process: fork_child (pid=12, prio=2)\r\n[USER64] fork child user slot pid=0xC slot=0x1 proc64=0x4\r\n[SYSCALL] fork() created child pid: 12\r\n[WAIT] pid=12 opt=0\r\n[FORKTRAMP] cpu=0x0 idx=0x4 pid=0xC\r\n\r\n[SYSCALL64] fork-child exit pidx=4 code=0 curidx=4 retrip=1073744895\r\n[WAIT] ret=12\r\n[H1] check=create_denied verdict=PASS child_status=0\r\r\n[SYSCALL] fork() called\r\n[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000B3E ursp=0x6FFFEFA8 w0x0=0x1ED w0x1=0x20 w0x2=0x4000213F w0x3=0x4000135E w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0\r\n[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000\r\n[ASPACE] fork: user aspace copied pml4=0x3A43000 pd1[128] parent=0x0 child=0x0\r\n[SYSCALL] fork: cloned user address space\r\n[PROC64] Created process: fork_child (pid=13, prio=2)\r\n[USER64] fork child user slot pid=0xD slot=0x1 proc64=0x4\r\n[SYSCALL] fork() created child pid: 13\r\n[WAIT] pid=13 opt=0\r\n[FORKTRAMP] cpu=0x0 idx=0x4 pid=0xD\r\n\r\n[SYSCALL64] fork-child exit pidx=4 code=0 curidx=4 retrip=1073744895\r\n[WAIT] ret=13\r\n[H1] check=traverse_denied verdict=PASS child_status=0\r\r\n[SYSCALL] fork() called\r\n[FORKDBG] cpu=0x0 pcpu=0x38AA40 retrip=0x40000B3E ursp=0x6FFFEFA8 w0x0=0x1ED w0x1=0x20 w0x2=0x4000213F w0x3=0x4000136D w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0\r\n[FORKDBG] proc_pml4=0x2E4D000 cr3=0x2E4D000\r\n[ASPACE] fork: user aspace copied pml4=0x3A43000 pd1[128] parent=0x0 child=0x0\r\n[SYSCALL] fork: cloned user address space\r\n[PROC64] Created process: fork_child (pid=14, prio=2)\r\n[USER64] fork child user slot pid=0xE slot=0x1 proc64=0x4\r\n[SYSCALL] fork() created child pid: 14\r\n[WAIT] pid=14 opt=0\r\n[FORKTRAMP] cpu=0x0 idx=0x4 pid=0xE\r\n\r\n[SYSCALL64] fork-child exit pidx=4 code=0 curidx=4 retrip=1073744895\r\n[WAIT] ret=14\r\n[H1] check=sticky verdict=PASS child_status=0\r\r\n[H1] RESULT: fails=0 total=5\r\r\n[H0] RESULT: VULN count=0 errors=0 total=6\r\r\n\r\n[SYSCALL64] Process exited with code 0\r\n[USER64] User process exiting, returning to kernel...\r\n[USER64] Returned to kernel from user mode\r\n[UPROC] exec path=/bin/sec_h0_probe.elf rc=100\r\nhepu@os:~$ "
+    },
+    "nx": {
+      "nx_stack_exec": {
+        "pass": true,
+        "verdict": null,
+        "exception": true,
+        "pf_errors": [
+          "0x15"
+        ],
+        "body": " exec /bin/sec_h0_stack.elf\r[EXEC] Loading /bin/sec_h0_stack.elf\r\n[USER64] exec: /bin/sec_h0_stack.elf\r\n[USER64] exec: read 9128 bytes\r\n[USER64] exec: entry=0x0000000040000590\r\n[ELF64] Loading ELF64: entry=0x40000590, phdr=0x3\r\n[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)\r\n[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x630, memsz=0x630\r\n[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x13B, memsz=0x13B\r\n[ELF64] ELF loaded successfully\r\n[USER64] Mapped code: 2 pages @ 0x0000000040000000\r\n[USER64] Created ELF user process /bin/sec_h0_stack.elf (PID=100, entry=0x0000000040000590)\r\n[USER64] exec: process created (PID=100)\r\n[UPROC] pid=100 slot=0 active=1\r\n[UPROC-EXEC] no owned stack range for rsp=0x000000000079C370 (exec stack copy skipped)\r\n[USER64] Switching to user process /bin/sec_h0_stack.elf (CR3=0x0000000002E4D000)\r\n[H0] probe=runner mode=stack uid=0\r\r\n\r\n[EXCEPTION] vector=0xE error=0x15 rip=0x6FFFEFA8 cs=0x23 gs_base=0x38AA40 kgs_base=0x0\r\n  CR2=0x6FFFEFA8 cr3=0x2E4D000\r\n  PML4e=0x3938027 PDPTe=0x393A027 PDe=0x393B027 PTe=0x800000000393C067\r\n[I80RING] last syscalls (old->new):\r\n\r\n  EXCINFO vec=0xE err=0x15 rip=0x6FFFEFA8 cr2=0x6FFFEFA8 cr3=0x2E4D000\r\n\r\n  user regs: r15=0x0 r14=0x0 r13=0x0 r12=0x0 r11=0x202 r10=0x400010FB r9=0x6FFFEE29 r8=0x6FFFEE29 rbp=0x0 rdi=0x1 rsi=0x6FFFEE48 rdx=0x3F rcx=0x40000189 rbx=0x0 rax=0x6FFFEFA8 rsp=0x6FFFEFA0\r\n\r\n  ret-stack: 0x40000601 0x0 0x2AB8 0x9090C300 0x90909090 0x90909090 0x90909090 0x90909090\r\n  fault-bytes: 0x0 0x0 0x0 0x0 0x0\r\n[USER64] User process /bin/sec_h0_stack.elf (PID 0x64) terminated by exception, vector=0xE\r\n[EXCEPTION] user-mode fault handled: process terminated, returning to kernel\r\n[USER64] Process PID 0x64 exited due to exception, vector=0xE\r\n[USER64] Returned to kernel from user mode\r\n[UPROC] exec path=/bin/sec_h0_stack.elf rc=100\r\nhepu@os:~$ "
+      },
+      "nx_data_exec": {
+        "pass": true,
+        "verdict": null,
+        "exception": true,
+        "pf_errors": [
+          "0x15"
+        ],
+        "body": " exec /bin/sec_h0_data.elf\r[EXEC] Loading /bin/sec_h0_data.elf\r\n[USER64] exec: /bin/sec_h0_data.elf\r\n[USER64] exec: read 13080 bytes\r\n[USER64] exec: entry=0x0000000040000590\r\n[ELF64] Loading ELF64: entry=0x40000590, phdr=0x4\r\n[ELF64] Total memory needed: 0x3000 bytes (code_start=0x40000000, map_at=0x40000000)\r\n[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x609, memsz=0x609\r\n[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x13A, memsz=0x13A\r\n[ELF64] Segment 0x2: vaddr=0x40002000, filesz=0x40, memsz=0x40\r\n[ELF64] ELF loaded successfully\r\n[USER64] Mapped code: 3 pages @ 0x0000000040000000\r\n[USER64] Created ELF user process /bin/sec_h0_data.elf (PID=100, entry=0x0000000040000590)\r\n[USER64] exec: process created (PID=100)\r\n[UPROC] pid=100 slot=0 active=1\r\n[UPROC-EXEC] no owned stack range for rsp=0x000000000079C370 (exec stack copy skipped)\r\n[USER64] Switching to user process /bin/sec_h0_data.elf (CR3=0x0000000002E4D000)\r\n[H0] probe=runner mode=data uid=0\r\r\n\r\n[EXCEPTION] vector=0xE error=0x15 rip=0x40002000 cs=0x23 gs_base=0x38AA40 kgs_base=0x0\r\n  CR2=0x40002000 cr3=0x2E4D000\r\n  PML4e=0x3938027 PDPTe=0x393A027 PDe=0x3A3C027 PTe=0x8000000003A3E067\r\n[I80RING] last syscalls (old->new):\r\n\r\n  EXCINFO vec=0xE err=0x15 rip=0x40002000 cr2=0x40002000 cr3=0x2E4D000\r\n\r\n  user regs: r15=0x0 r14=0x0 r13=0x0 r12=0x0 r11=0x206 r10=0x400010FA r9=0x6FFFEE69 r8=0x6FFFEE69 rbp=0x0 rdi=0x1 rsi=0x6FFFEE88 rdx=0x22 rcx=0x40000189 rbx=0x0 rax=0x2AB8 rsp=0x6FFFEFE0\r\n\r\n  ret-stack: 0x400005DE 0x0 0x0 0x0 0x4000059B 0x0 0x0 0x0\r\n  fault-bytes: 0x40000438 0x40000438 0x2AB8 0x2AB8 0x2AB8\r\n[USER64] User process /bin/sec_h0_data.elf (PID 0x64) terminated by exception, vector=0xE\r\n[EXCEPTION] user-mode fault handled: process terminated, returning to kernel\r\n[USER64] Process PID 0x64 exited due to exception, vector=0xE\r\n[USER64] Returned to kernel from user mode\r\n[UPROC] exec path=/bin/sec_h0_data.elf rc=100\r\nhepu@os:~$ "
+      }
+    },
+    "seq_exec_no_reset": true,
+    "write_text": {
+      "pass": false,
+      "verdict": "VULN",
+      "exception": false,
+      "pf_errors": [
+        "0x7"
+      ],
+      "body": " exec /bin/sec_h3_textwrite.elf\r[EXEC] Loading /bin/sec_h3_textwrite.elf\r\n[USER64] exec: /bin/sec_h3_textwrite.elf\r\n[USER64] exec: read 9160 bytes\r\n[USER64] exec: entry=0x00000000400005A0\r\n[ELF64] Loading ELF64: entry=0x400005A0, phdr=0x3\r\n[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)\r\n[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x5FE, memsz=0x5FE\r\n[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x134, memsz=0x134\r\n[ELF64] ELF loaded successfully\r\n[USER64] Mapped code: 2 pages @ 0x0000000040000000\r\n[USER64] Created ELF user process /bin/sec_h3_textwrite.elf (PID=100, entry=0x00000000400005A0)\r\n[USER64] exec: process created (PID=100)\r\n[UPROC] pid=100 slot=0 active=1\r\n[UPROC-EXEC] no owned stack range for rsp=0x000000000079C370 (exec stack copy skipped)\r\n[USER64] Switching to user process /bin/sec_h3_textwrite.elf (CR3=0x0000000002E4D000)\r\n[H0] probe=runner mode=textwrite uid=0\r\r\n\r\n[EXCEPTION] vector=0xE error=0x7 rip=0x400005EA cs=0x23 gs_base=0x38AA40 kgs_base=0x0\r\n  CR2=0x40000000 cr3=0x2E4D000\r\n  PML4e=0x3938027 PDPTe=0x393A027 PDe=0x3A3C027 PTe=0x3A3B025\r\n[I80RING] last syscalls (old->new):\r\n[COW] page copied, resuming\r\n[H0] probe=write_text rc=0 verdict=VULN\r\r\n\r\n[SYSCALL64] Process exited with code 0\r\n[USER64] User process exiting, returning to kernel...\r\n[USER64] Returned to kernel from user mode\r\n[UPROC] exec path=/bin/sec_h3_textwrite.elf rc=100\r\n[DHCP64] Sending Discover...\r\n[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF\r\nhepu@os:~$ "
+    }
+  },
+  "result": "FAIL"
+}

@@ -105,6 +105,10 @@ int cow_handle_fault(uint64_t cr2) {
     int si = cr2 >> 12 & 0x1FF;
     uint64_t old_pte = pt[si];
     if (!(old_pte & 1)) return -1;
+    /* H3：必须带 PAGE_COW(bit9) 软件标记才允许复制。旧实现不看标记，
+     * 把普通只读页（.text、只读映射）的写保护故障也当 COW 改成可写，
+     * 直接绕过 W^X；普通只读页应返回失败让上层按异常终止处理。 */
+    if (!(old_pte & (1ULL << 9))) return -1;
     /* 分配新页，复制内容 */
     uint64_t new_page = pmm64_alloc_page();
     if (!new_page) return -1;

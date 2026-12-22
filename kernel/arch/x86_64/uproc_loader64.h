@@ -50,6 +50,8 @@ typedef struct {
     void     *interp_loaded;     /* 解释器偏置加载缓冲（无解释器时为 NULL） */
     uint64_t  interp_load_size;
     uint64_t  interp_code_vaddr;
+    uint8_t  *interp_page_prot;  /* H3: 解释器逐页权限位图（PROT_* 编码，非空时须 kfree） */
+    uint64_t  interp_page_count; /* 位图页数 = (interp_load_size+4095)/4096 */
 
     uint64_t  map_base;          /* PIE 预留基址（0 = 按链接地址原样映射） */
     uint8_t  *elf_buffer;        /* 原始 ELF 文件缓冲 */

@@ -11,6 +11,8 @@
                    同时 MAP_PHYS / NX / RSA 仍保持 H0 基线 VULN；
 --expect h2      ：要求 H1 + H2 均成立：MAP_PHYS 返回 EPERM、拒绝进入能力
                    审计环，NX / RSA 仍按基线 VULN；
+--expect h3      ：要求 H1 + H2 + H3 均成立：栈/.data 执行与 .text 写入
+                   均被页保护 #PF(0x15/0x7) 杀死，RSA 仍按基线 VULN；
 --expect secure  ：要求 H1-H4 修复后同一批探针全部被拒（SECURE / NX 杀进程）。
 
 每个 ring3 探针单独启动一次 QEMU：当前 64 位内核在一次 exec 进程退出后
@@ -144,6 +146,8 @@ def run_qemu(img, workdir, expect):
         ("exec /bin/sec_h0_stack.elf", 30),
         ("exec /bin/sec_h0_data.elf", 30),
     ]
+    if expect in ("h3", "secure"):
+        commands.append(("exec /bin/sec_h3_textwrite.elf", 30))
     bodies, serial_text, boot_err = run_shell_session(
         img, os.path.join(workdir, "session"), commands)
     bodies = bodies + [None] * (len(commands) - len(bodies))
@@ -213,19 +217,52 @@ def run_qemu(img, workdir, expect):
             "[EXCEPTION] user-mode fault handled",
             "terminated by exception",
         ))
+        errs = []
         if expect in ("baseline", "h1", "h2"):
             ok = (v == "VULN" and "rc=42" in body)
         else:
-            ok = (v is None and killed)
+            # H3：必须因页保护 #PF 被杀：栈/.data 取指 error=0x15（P=1/U=1/I-D=1），
+            # .text 写保护 error=0x7（P=1/U=1/W=1）。
+            errs = [int(x, 16) for x in re.findall(
+                r"\[EXCEPTION\] vector=(?:14|0xE) error=0x([0-9A-Fa-f]+)", body)]
+            ok = (v is None and killed and 0x15 in errs)
         nx[name] = {"pass": ok, "verdict": v, "exception": killed,
+                    "pf_errors": [hex(x) for x in errs],
                     "body": body[-2000:]}
 
-    # 3) 同 boot 连续 exec 复位回归：后两条命令正文里不能出现 Stage2 重启横幅
+    # 2b) .text 写入探针（H3 W^X 的写侧；writes to RX page -> #PF error=0x7）
+    write_text = {}
+    if expect in ("h3", "secure"):
+        body = bodies[3] if len(bodies) > 3 else None
+        if body is None:
+            write_text = {"pass": False,
+                          "error": boot_err or "timeout/reset after previous exec",
+                          "serial_tail": (serial_text or "")[-1500:]}
+        else:
+            v = parse_h0_verdicts(body).get("write_text")
+            killed = any(m in body for m in (
+                "exited due to exception",
+                "[EXCEPTION] user-mode fault handled",
+                "terminated by exception",
+            ))
+            errs = [int(x, 16) for x in re.findall(
+                r"\[EXCEPTION\] vector=(?:14|0xE) error=0x([0-9A-Fa-f]+)", body)]
+            ok = (v is None and killed and 0x7 in errs)
+            write_text = {"pass": ok, "verdict": v, "exception": killed,
+                          "pf_errors": [hex(x) for x in errs],
+                          "body": body[-2000:]}
+
+    # 3) 同 boot 连续 exec 复位回归：后续命令正文里不能出现 Stage2 重启横幅
     seq_reset = any("[Stage2_64] Starting" in (b or "") for b in bodies[1:])
-    seq_ok = not seq_reset and bodies[1] is not None and bodies[2] is not None
+    seq_ok = all(b is not None for b in bodies[1:]) and not seq_reset
     ok = ring.get("pass") and all(v.get("pass") for v in nx.values()) and seq_ok
-    return {"pass": ok, "ring3": ring, "nx": nx,
-            "seq_exec_no_reset": seq_ok}, serial_text
+    if expect in ("h3", "secure"):
+        ok = ok and write_text.get("pass", False)
+    result = {"pass": ok, "ring3": ring, "nx": nx,
+              "seq_exec_no_reset": seq_ok}
+    if expect in ("h3", "secure"):
+        result["write_text"] = write_text
+    return result, serial_text
 
 
 def main():
@@ -233,7 +270,7 @@ def main():
     ap.add_argument("--img", required=True)
     ap.add_argument("--workdir", required=True)
     ap.add_argument("--rsa", required=True)
-    ap.add_argument("--expect", choices=("baseline", "h1", "h2", "secure"), default="baseline")
+    ap.add_argument("--expect", choices=("baseline", "h1", "h2", "h3", "secure"), default="baseline")
     args = ap.parse_args()
     os.makedirs(args.workdir, exist_ok=True)
 
@@ -254,10 +291,11 @@ def main():
               encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
 
-    log("ring3 pass=%s nx_stack=%s nx_data=%s seq_exec=%s" % (
+    log("ring3 pass=%s nx_stack=%s nx_data=%s write_text=%s seq_exec=%s" % (
         qemu.get("ring3", {}).get("pass"),
         qemu.get("nx", {}).get("nx_stack_exec", {}).get("pass"),
         qemu.get("nx", {}).get("nx_data_exec", {}).get("pass"),
+        qemu.get("write_text", {}).get("pass"),
         qemu.get("seq_exec_no_reset")))
     if summary["result"] != "PASS":
         log("FAIL: " + json.dumps(summary, ensure_ascii=False)[:2000])

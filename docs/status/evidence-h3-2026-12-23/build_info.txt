@@ -1,0 +1,36 @@
+H3 build & evidence info (2026-12-23)
+base H2 commit: 9182681c3a0e954e98dd7ae57722c8d2dcaa8472
+
+## kernel
+526a9cdc45ec4e9d6c5d4563b60719e013b49d31a459eadfb0325468fac91552  build_x86_64/hepu-kernel64.bin
+-rwxr-xr-x 1 user user 1388032 Dec 23 02:39 build_x86_64/hepu-kernel64.bin
+[BOOT-LAYOUT] OK: kernel=1388032/1441792 bytes (96.27%), margin=53760
+
+## G3 test image kernel sha256 (offset 1800*512, length 1388032)
+526a9cdc45ec4e9d6c5d4563b60719e013b49d31a459eadfb0325468fac91552  -
+G3 test image: .m5work/h3/hepu-g2-h3.img (3227881472 bytes)
+
+## user ELF W^X scan
+built ELF count: 50
+RWX PT_LOAD lines: 0
+RWX segment listing (empty means none):
+
+## probe ELF program headers
+--- user/build/sec_h0_stack.elf
+c07495f5202f4f92a4db417721cac60fd63dd08a8d4189f69d9a07cee24baf9b  user/build/sec_h0_stack.elf
+  LOAD           0x001000 0x0000000040000000 0x0000000040000000 0x000630 0x000630 R E 0x1000
+  LOAD           0x002000 0x0000000040001000 0x0000000040001000 0x00013b 0x00013b R   0x1000
+--- user/build/sec_h0_data.elf
+bbdf9004ca3be5b76e152320da5cfac2cbea81e2e1ecce284ef9a2afb7d5d685  user/build/sec_h0_data.elf
+  LOAD           0x001000 0x0000000040000000 0x0000000040000000 0x000609 0x000609 R E 0x1000
+  LOAD           0x002000 0x0000000040001000 0x0000000040001000 0x00013a 0x00013a R   0x1000
+  LOAD           0x003000 0x0000000040002000 0x0000000040002000 0x000040 0x000040 RW  0x1000
+--- user/build/sec_h3_textwrite.elf
+604734b00461fbe2162d1c392d6368ef415bbc514dd4fca61ec99f01664a673e  user/build/sec_h3_textwrite.elf
+  LOAD           0x001000 0x0000000040000000 0x0000000040000000 0x0005fe 0x0005fe R E 0x1000
+  LOAD           0x002000 0x0000000040001000 0x0000000040001000 0x000134 0x000134 R   0x1000
+--- user/build/udesk64.elf
+1711b0fa403aca93e3132786ae2d309009a9469e2b7be549a0aa899a2f3f366d  user/build/udesk64.elf
+  LOAD           0x001000 0x0000000040000000 0x0000000040000000 0x001558 0x001558 R E 0x1000
+  LOAD           0x003000 0x0000000040002000 0x0000000040002000 0x000515 0x000515 R   0x1000
+  LOAD           0x004000 0x0000000040003000 0x0000000040003000 0x000008 0x000450 RW  0x1000

@@ -60,6 +60,85 @@ uint64_t elf64_link_base(void *elf_data, uint64_t size)
     return (base == 0xFFFFFFFFFFFFFFFFULL) ? 0 : base;
 }
 
+/* H3：按 PT_LOAD 的 p_flags 计算某一虚拟页的最小权限并集。
+ * 旧加载器把整个映像统一映射为 RWX，导致 .data/.bss（甚至栈）可执行、
+ * .text 也可写。这里不改动 ELF 解析布局，只把每页的 p_flags 暴露给建表
+ * 路径；ELF32/ELF64 共用，避免 32 位兼容进程被漏掉。 */
+static uint16_t elf_prot_rd16(const uint8_t *p)
+{
+    uint16_t v; __builtin_memcpy(&v, p, sizeof(v)); return v;
+}
+static uint32_t elf_prot_rd32(const uint8_t *p)
+{
+    uint32_t v; __builtin_memcpy(&v, p, sizeof(v)); return v;
+}
+static uint64_t elf_prot_rd64(const uint8_t *p)
+{
+    uint64_t v; __builtin_memcpy(&v, p, sizeof(v)); return v;
+}
+
+int elf_image_page_prot(const void *elf, uint64_t size, uint64_t image_origin,
+                        uint64_t map_base, uint64_t va, uint8_t *prot_out)
+{
+    if (prot_out) *prot_out = 0;
+    if (!elf || size < 64) return -1;
+    const uint8_t *e = (const uint8_t *)elf;
+    if (!(e[0] == 0x7F && e[1] == 'E' && e[2] == 'L' && e[3] == 'F')) return -1;
+    int is64 = (e[4] == 2);
+    if (!is64 && e[4] != 1) return -1;
+    uint64_t phoff;
+    uint16_t phent, phnum;
+    if (is64) {
+        phoff = elf_prot_rd64(e + 0x20);
+        phent = elf_prot_rd16(e + 0x36);
+        phnum = elf_prot_rd16(e + 0x38);
+        if (phent < 56) return -1;
+    } else {
+        if (size < 52) return -1;
+        phoff = elf_prot_rd32(e + 0x1C);
+        phent = elf_prot_rd16(e + 0x2A);
+        phnum = elf_prot_rd16(e + 0x2C);
+        if (phent < 32) return -1;
+    }
+    if (phnum == 0 || phnum > 128) return -1;
+    if (phoff > size || (uint64_t)phnum * phent > size - phoff) return -1;
+
+    uint8_t prot = 0;
+    int covered = 0;
+    for (uint16_t i = 0; i < phnum; i++) {
+        const uint8_t *ph = e + phoff + (uint64_t)i * phent;
+        if (elf_prot_rd32(ph) != PT_LOAD) continue;
+        uint64_t p_vaddr, p_memsz;
+        uint32_t p_flags;
+        if (is64) {
+            p_vaddr = elf_prot_rd64(ph + 0x10);
+            p_memsz = elf_prot_rd64(ph + 0x28);
+            p_flags = elf_prot_rd32(ph + 0x04);
+        } else {
+            p_vaddr = elf_prot_rd32(ph + 0x08);
+            p_memsz = elf_prot_rd32(ph + 0x14);
+            p_flags = elf_prot_rd32(ph + 0x18);
+        }
+        if (p_memsz == 0) continue;
+        uint64_t seg_end;
+        if (__builtin_add_overflow(p_vaddr, p_memsz, &seg_end)) continue;
+        if (seg_end > 0xFFFFFFFFFFFFFFFFULL - 0xFFFULL) continue;
+        uint64_t lo_vaddr = p_vaddr & ~0xFFFULL;
+        uint64_t hi_vaddr = (seg_end + 0xFFFULL) & ~0xFFFULL;
+        uint64_t va_lo = map_base + (lo_vaddr - image_origin);
+        uint64_t va_hi = map_base + (hi_vaddr - image_origin);
+        if (va_hi < va_lo) continue;             /* 地址回绕，忽略坏段 */
+        if (va >= va_lo && va < va_hi) {
+            covered = 1;
+            if (p_flags & 0x4) prot |= ELF_PROT_READ;
+            if (p_flags & 0x2) prot |= ELF_PROT_WRITE;
+            if (p_flags & 0x1) prot |= ELF_PROT_EXEC;
+        }
+    }
+    if (prot_out) *prot_out = prot;
+    return covered ? 1 : 0;
+}
+
 /* V0.33 SEC-15: 判断 ELF 是否带 PT_INTERP（动态链接器）。
  *
  * HepuOS **不实现** 动态链接器加载：既不加载 ld-linux.so.2，也不解析
