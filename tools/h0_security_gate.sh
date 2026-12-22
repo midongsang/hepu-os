@@ -10,6 +10,9 @@
 #   HEPU_H0_EXPECT=h1 bash tools/h0_security_gate.sh  # H1 文件权限闸门验收：
 #                                                     #   H0 文件权限项拒绝、MAP_PHYS 仍 VULN，
 #                                                     #   H1 正向/属性 5 项全 PASS
+#   HEPU_H0_EXPECT=h2 bash tools/h0_security_gate.sh  # H1 + H2 验收：
+#                                                     #   MAP_PHYS 返回 EPERM 并进入审计环，
+#                                                     #   NX / RSA 仍按路线保持待修
 #   HEPU_H0_EXPECT=secure bash tools/h0_security_gate.sh  # H1–H4 全修复后期望全部 SECURE
 set -u
 

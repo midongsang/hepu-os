@@ -9,6 +9,8 @@
 --expect baseline：要求当前 HEAD 的已知缺口全部按预期复现（VULN）；
 --expect h1      ：要求 H1 文件权限项 SECURE、H1 正向/属性检查 PASS，
                    同时 MAP_PHYS / NX / RSA 仍保持 H0 基线 VULN；
+--expect h2      ：要求 H1 + H2 均成立：MAP_PHYS 返回 EPERM、拒绝进入能力
+                   审计环，NX / RSA 仍按基线 VULN；
 --expect secure  ：要求 H1-H4 修复后同一批探针全部被拒（SECURE / NX 杀进程）。
 
 每个 ring3 探针单独启动一次 QEMU：当前 64 位内核在一次 exec 进程退出后
@@ -45,6 +47,11 @@ def parse_rsa_verdicts(text):
 def parse_h1_checks(text):
     return dict(re.findall(
         r"\[H1\] check=([A-Za-z0-9_]+) verdict=([A-Za-z0-9_]+)", text))
+
+
+def parse_h2_checks(text):
+    return dict(re.findall(
+        r"\[H2\] check=([A-Za-z0-9_]+) verdict=([A-Za-z0-9_]+)", text))
 
 
 def check_rsa(path, expect):
@@ -155,6 +162,7 @@ def run_qemu(img, workdir, expect):
         want_ring["map_phys"] = want_map
         ring_ok = all(ring_verdicts.get(n) == v for n, v in want_ring.items())
         h1_checks = parse_h1_checks(body)
+        h2_checks = parse_h2_checks(body)
         if expect == "baseline":
             ring_ok = ring_ok and "VULN count=6 errors=0 total=6" in body
             ring_ok = ring_ok and "file_open_trunc_after exists=0" in body
@@ -173,11 +181,21 @@ def run_qemu(img, workdir, expect):
             ring_ok = ring_ok and "file_open_trunc_after exists=1" in body
             ring_ok = ring_ok and "[H1] setup rc=0" in body
             ring_ok = ring_ok and "[H1] RESULT: fails=0 total=5" in body
+            want_h1 = {n: "PASS" for n in (
+                "own_rw", "rootfile_denied", "create_denied",
+                "traverse_denied", "sticky")}
+            ring_ok = ring_ok and all(h1_checks.get(k) == v
+                                      for k, v in want_h1.items())
+            # h2 及后续 secure：MAP_PHYS 必须 EPERM 并进入审计环
+            ring_ok = ring_ok and "map_phys child_rc=-7" in body
+            want_h2 = {"map_phys_eperm": "PASS", "map_phys_audit": "PASS"}
+            ring_ok = ring_ok and all(h2_checks.get(k) == v
+                                      for k, v in want_h2.items())
         if "verdict=ERROR" in body:
             ring_ok = False
         ring = {"pass": ring_ok, "verdicts": ring_verdicts,
-                "h1_checks": h1_checks, "want": want_ring,
-                "body": body[-4000:]}
+                "h1_checks": h1_checks, "h2_checks": h2_checks,
+                "want": want_ring, "body": body[-4000:]}
 
     # 2) 栈 / .data 执行探针（会被 NX 杀死，必须按进程是否存活/异常判定）
     nx = {}
@@ -195,7 +213,7 @@ def run_qemu(img, workdir, expect):
             "[EXCEPTION] user-mode fault handled",
             "terminated by exception",
         ))
-        if expect in ("baseline", "h1"):
+        if expect in ("baseline", "h1", "h2"):
             ok = (v == "VULN" and "rc=42" in body)
         else:
             ok = (v is None and killed)
@@ -215,7 +233,7 @@ def main():
     ap.add_argument("--img", required=True)
     ap.add_argument("--workdir", required=True)
     ap.add_argument("--rsa", required=True)
-    ap.add_argument("--expect", choices=("baseline", "h1", "secure"), default="baseline")
+    ap.add_argument("--expect", choices=("baseline", "h1", "h2", "secure"), default="baseline")
     args = ap.parse_args()
     os.makedirs(args.workdir, exist_ok=True)
 

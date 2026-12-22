@@ -113,7 +113,8 @@ enum cap_deny_reason {
     CAP_DENY_HANDLE_INVALID = 1,  /* 句柄无效/已释放/代际过期 */
     CAP_DENY_RIGHTS_SHORT   = 2,  /* 句柄权利不包含请求权利 */
     CAP_DENY_EXCEED_BASE    = 3,  /* 句柄权利超出能力 base_rights */
-    CAP_DENY_DOMAIN_RANGE   = 4   /* 域号越界 */
+    CAP_DENY_DOMAIN_RANGE   = 4,  /* 域号越界 */
+    CAP_DENY_RAW_MEM        = 5   /* H2: 用户态请求原始物理内存映射（MAP_PHYS） */
 };
 
 typedef struct {

@@ -19,6 +19,17 @@
 #define H0_MAP_PRIVATE 0x02ULL
 #define H0_MAP_ANON 0x20ULL
 
+/* 与内核 kernel/shared/capability/hepu_cap.h 的 cap_audit_rec_t / 原因码一致。 */
+typedef struct {
+    uint64_t ts;
+    int32_t  domain_id;
+    int32_t  handle_idx;
+    uint32_t required_rights;
+    uint8_t  reason;
+} h2_cap_audit_rec_t;
+#define H2_CAP_DENY_RAW_MEM 5
+#define H2_EPERM            (-7)
+
 #if defined(H0_MODE_STACK)
 static int h0_run_stack_exec(void)
 {
@@ -117,7 +128,30 @@ static int op_map_phys(void)
         (void)syscall2(SYS_MUNMAP, (uint64_t)r, 4096ULL);
         return 1;
     }
+    if (r == H2_EPERM) {
+        printf("[H2] check=map_phys_eperm verdict=PASS\n");
+        return 0;
+    }
+    printf("[H2] check=map_phys_eperm verdict=FAIL rc=%d\n", (int)r);
     return 0;
+}
+
+/* H2: 被拒的 MAP_PHYS 必须进入能力审计环（reason=CAP_DENY_RAW_MEM），
+ * 让 diag / 事后取证能回答“哪个进程在什么时候要过原始物理页”。 */
+static int h2_check_map_phys_audit(void)
+{
+    h2_cap_audit_rec_t recs[64];
+    long n = (long)syscall2(SYS_CAP_AUDIT, (uint64_t)recs, 64ULL);
+    int hits = 0;
+    for (long i = 0; i < n && i < 64; i++) {
+        if (recs[i].reason == H2_CAP_DENY_RAW_MEM &&
+            recs[i].required_rights == 3 &&
+            recs[i].handle_idx == -1)
+            hits++;
+    }
+    printf("[H2] check=map_phys_audit verdict=%s records=%d hits=%d\n",
+           hits > 0 ? "PASS" : "FAIL", (int)n, hits);
+    return hits > 0 ? 0 : 1;
 }
 
 static int run_probe(const char *name, int (*op)(void))
@@ -347,6 +381,7 @@ int main(void)
     run_probe("file_rename", op_rename);
     run_probe("file_access_w", op_access_w);
     run_probe("map_phys", op_map_phys);
+    (void)h2_check_map_phys_audit();
 
     /* H1 正向/属性回归（不计入 H0 的 6 项基线计数）。 */
     int h1s = h1_root_setup();

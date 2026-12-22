@@ -4846,7 +4846,7 @@ static int64_t wrap_fb_desc(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int6
  * ②已有 owner 返回 -16; ③映射失败则不授予所有权。 */
 static int64_t wrap_fb_acquire(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a2;(void)a3;(void)a4;(void)a5;(void)a6;
-    extern int64_t sys_mmap(uint64_t, uint64_t, int, int, int, int64_t);
+    extern int64_t mm64_map_phys_internal(uint64_t, uint64_t, int);
     extern int desk_fb_owner_acquire(int);
     extern int desk_fb_owner_pid(void);
     extern int user_process_get_current_pid(void);
@@ -4882,8 +4882,8 @@ static int64_t wrap_fb_acquire(int64_t a1, int64_t a2, int64_t a3, int64_t a4, i
     if (total == 0) return -1;
     if (a1 > 0 && (uint64_t)a1 < total) total = (uint64_t)a1;
 
-    /* prot = READ|WRITE(3), flags = MAP_PHYS(0x1000), fd/off 不用 */
-    int64_t virt = sys_mmap(src_phys, total, 3, 0x1000, -1, 0);
+    /* H2: 内部 helper 直接映射内核确认过的显存/后台缓冲，不走用户 MAP_PHYS。 */
+    int64_t virt = mm64_map_phys_internal(src_phys, total, 3);
     if (virt <= 0) return -1;                     /* 映射失败就不给所有权 */
 
     if (desk_fb_owner_acquire(pid) != 0) return -16;
