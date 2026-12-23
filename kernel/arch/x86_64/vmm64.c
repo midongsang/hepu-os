@@ -75,14 +75,9 @@ void vmm64_flush_tlb_others(uint64_t virt)
     /* 单核系统不存在旧映射残留问题，直接返回，避免无意义的 IPI 往返 */
     if (smp_get_cpu_count() <= 1) return;
 
-    uint64_t snap[MAX_CPUS];
-    smp_ipi_snapshot(snap);
-    int sent = smp_ipi_send_others(IPI_MSG_TLB_FLUSH, virt);
-    if (sent <= 0) return;
-    __sync_fetch_and_add(&g_tlb_shootdowns, (uint64_t)sent);
-    /* 超时上限刻意给得短：shootdown 是同步路径，等太久会把调用方拖死。
-     * 超时也不当作致命错误 —— 位图里在线的核可能刚好已经掉线。 */
-    smp_ipi_wait_ack(snap, sent, 20000000ULL);
+    /* C2：走专用并发安全通道；不再直接占用通用 IPI 槽，也避免对称等待死锁。 */
+    int sent = smp_tlb_shootdown(virt);
+    if (sent > 0) __sync_fetch_and_add(&g_tlb_shootdowns, (uint64_t)sent);
 }
 #endif
 #endif
@@ -138,37 +133,90 @@ uint64_t vmm64_tlb_skipped_count(void) { return g_tlb_shootdown_skipped; }
  * 且切 CR3 会刷新整个 TLB（未启用 PCID），另一颗核的 TLB 里不可能保留该
  * 地址空间的有效项。因此修改该 PML4 的映射只需本核 invlpg，无需发同步 IPI
  * 等 ACK。内核根页表（所有核共享）仍按原路径 shootdown。 */
+/* C2 页表并发：叶子 PTE 修改与共享 PML4 登记都串行化。
+ * 这里不用 spinlock_lock_irqsave()：它要读 LAPIC ID，而 vmm64_init 阶段
+ * LAPIC 尚未映射；改用本文件自带的短临界区锁（x86 下关中断防同核重入）。
+ * 注意：持有该锁时绝不发 IPI/等待其它核，shootdown 放到解锁之后。 */
+#ifdef HEPU_HOST_TEST
+static inline uint64_t vmm64_lock_irqsave(volatile uint32_t *lock)
+{
+    while (__sync_lock_test_and_set(lock, 1)) __asm__ volatile("pause" ::: "memory");
+    return 0;
+}
+static inline void vmm64_unlock_irqrestore(volatile uint32_t *lock, uint64_t flags)
+{
+    (void)flags;
+    __sync_lock_release(lock);
+}
+#else
+static inline uint64_t vmm64_lock_irqsave(volatile uint32_t *lock)
+{
+    uint64_t flags;
+    __asm__ volatile("pushfq\n\tpopq %0" : "=r"(flags) : : "memory");
+    __asm__ volatile("cli" ::: "memory");
+    while (__sync_lock_test_and_set(lock, 1))
+        __asm__ volatile("pause" ::: "memory");
+    return flags;
+}
+static inline void vmm64_unlock_irqrestore(volatile uint32_t *lock, uint64_t flags)
+{
+    __sync_lock_release(lock);
+    if (flags & (1ULL << 9)) __asm__ volatile("sti" ::: "memory");
+}
+#endif
+
 /* C2：同一用户 PML4 被多核同时装入 CR3 时，绝不能再走“私有页表只刷本核”
  * 快速路径。runner 进入共享 PML4 前登记，退出后注销；登记期间所有映射修改
- * 都发 IPI shootdown，保证另一核 TLB 不保留旧项。 */
-static volatile uint64_t g_shared_pml4[4];
+ * 都发 IPI shootdown，保证另一核 TLB 不保留旧项。
+ * 用引用计数支持同一 PML4 多核/多次登记，登记表更新由 g_shared_pml4_lock 串行化；
+ * 查询方无锁读取（64 位对齐读写原子，命中失败时调用方还会按“非私有”保守 shootdown）。 */
+#define VMM_SHARED_PML4_SLOTS 16
+static volatile uint64_t g_shared_pml4[VMM_SHARED_PML4_SLOTS];
+static volatile uint32_t g_shared_pml4_refs[VMM_SHARED_PML4_SLOTS];
+static volatile uint32_t g_shared_pml4_lock;
 void vmm64_shared_pml4_enter(uint64_t pml4_addr)
 {
     if (pml4_addr == 0) return;
-    for (int i = 0; i < 4; i++) {
-        if (g_shared_pml4[i] == pml4_addr) return;
-    }
-    for (int i = 0; i < 4; i++) {
-        if (g_shared_pml4[i] == 0) {
-            g_shared_pml4[i] = pml4_addr;
-            __sync_synchronize();
+    uint64_t lk = vmm64_lock_irqsave(&g_shared_pml4_lock);
+    int empty = -1;
+    for (int i = 0; i < VMM_SHARED_PML4_SLOTS; i++) {
+        if (g_shared_pml4[i] == pml4_addr) {
+            g_shared_pml4_refs[i]++;
+            vmm64_unlock_irqrestore(&g_shared_pml4_lock, lk);
             return;
         }
+        if (g_shared_pml4[i] == 0 && empty < 0) empty = i;
     }
+    if (empty >= 0) {
+        g_shared_pml4_refs[empty] = 1;
+        g_shared_pml4[empty] = pml4_addr;
+        __sync_synchronize();
+    }
+    vmm64_unlock_irqrestore(&g_shared_pml4_lock, lk);
 }
 void vmm64_shared_pml4_leave(uint64_t pml4_addr)
 {
-    for (int i = 0; i < 4; i++) {
+    if (pml4_addr == 0) return;
+    uint64_t lk = vmm64_lock_irqsave(&g_shared_pml4_lock);
+    for (int i = 0; i < VMM_SHARED_PML4_SLOTS; i++) {
         if (g_shared_pml4[i] == pml4_addr) {
-            g_shared_pml4[i] = 0;
-            __sync_synchronize();
+            if (g_shared_pml4_refs[i] > 1) {
+                g_shared_pml4_refs[i]--;
+            } else {
+                g_shared_pml4[i] = 0;
+                g_shared_pml4_refs[i] = 0;
+                __sync_synchronize();
+            }
+            break;
         }
     }
+    vmm64_unlock_irqrestore(&g_shared_pml4_lock, lk);
 }
 static inline int vmm64_pml4_is_shared(uint64_t pml4_addr)
 {
-    for (int i = 0; i < 4; i++) {
-        if (pml4_addr != 0 && g_shared_pml4[i] == pml4_addr) return 1;
+    if (pml4_addr == 0) return 0;
+    for (int i = 0; i < VMM_SHARED_PML4_SLOTS; i++) {
+        if (g_shared_pml4[i] == pml4_addr && g_shared_pml4_refs[i] != 0) return 1;
     }
     return 0;
 }
@@ -334,30 +382,53 @@ static int vmm64_split_huge_pde(pte_t *pd, int index, uint64_t pde)
  * flush_others=0 只给尚未装入任何 CR3 的新地址空间建页表（例如 exec 建
  * 用户页表）用：此时其他核不可能有该地址空间的 TLB 项，发 IPI 等 ACK
  * 既无必要，也会在目标核关中断时把 AP 拖进长等待。 */
+static volatile uint32_t g_vmm_pte_lock;
+
+/* C2：叶子 PTE 修改串行化。锁内只做页表读写和本核 invlpg；跨核 shootdown
+ * 在解锁后执行，避免“持锁等 IPI、目标核关中断自旋等锁”的死锁。 */
 static int vmm64_map_page_impl(uint64_t pml4_addr, uint64_t virt, uint64_t phys,
-                               uint64_t flags, int flush_others)
+                               uint64_t flags, int flush_others, int only_if_absent)
 {
+    int rc = -1;
+    int do_shoot = 0;
+    uint64_t lk = vmm64_lock_irqsave(&g_vmm_pte_lock);
     pte_t *pml4 = (pte_t *)vmm64_phys_to_virt(pml4_addr);
+
+    if (only_if_absent) {
+        if (pml4[PML4_INDEX(virt)] & PAGE_PRESENT) {
+            pte_t *pdpt0 = (pte_t *)vmm64_phys_to_virt(pml4[PML4_INDEX(virt)] & PAGE_MASK);
+            if (pdpt0[PDPT_INDEX(virt)] & PAGE_PRESENT) {
+                pte_t *pd0 = (pte_t *)vmm64_phys_to_virt(pdpt0[PDPT_INDEX(virt)] & PAGE_MASK);
+                if (pd0[PD_INDEX(virt)] & PAGE_PRESENT) {
+                    if (pd0[PD_INDEX(virt)] & PAGE_HUGE) { rc = 1; goto out; }
+                    pte_t *pt0 = (pte_t *)vmm64_phys_to_virt(pd0[PD_INDEX(virt)] & PAGE_MASK);
+                    if (pt0[PT_INDEX(virt)] & PAGE_PRESENT) { rc = 1; goto out; }
+                }
+            }
+        }
+    }
 
     /* PML4 -> PDPT */
     pte_t *pdpt = vmm64_get_or_create_table(pml4, PML4_INDEX(virt),
                                              PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER);
-    if (!pdpt) return -1;
+    if (!pdpt) goto out;
 
     /* PDPT -> PD */
     pte_t *pd = vmm64_get_or_create_table(pdpt, PDPT_INDEX(virt),
                                            PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER);
-    if (!pd) return -1;
+    if (!pd) goto out;
 
     /* 检查是否是大页 */
     if (flags & PAGE_HUGE) {
+        if (only_if_absent && (pd[PD_INDEX(virt)] & PAGE_PRESENT)) { rc = 1; goto out; }
         pd[PD_INDEX(virt)] = phys | flags;
         VMM_INVLPG(virt);
         if (flush_others) {
             if (vmm64_pml4_is_private_user(pml4_addr)) g_tlb_shootdown_skipped++;
-            else VMM_FLUSH_OTHERS(virt);
+            else do_shoot = 1;
         }
-        return 0;
+        rc = 0;
+        goto out;
     }
 
     /* PD -> PT
@@ -365,54 +436,66 @@ static int vmm64_map_page_impl(uint64_t pml4_addr, uint64_t virt, uint64_t phys,
      * 否则会把 PTE 写进大页数据区（写坏物理内存），见 vmm64_split_huge_pde。 */
     if (pd[PD_INDEX(virt)] & PAGE_HUGE) {
         if (vmm64_split_huge_pde(pd, PD_INDEX(virt), pd[PD_INDEX(virt)]) != 0) {
-            return -1;
+            goto out;
         }
     }
     pte_t *pt = vmm64_get_or_create_table(pd, PD_INDEX(virt),
                                            PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER);
-    if (!pt) return -1;
+    if (!pt) goto out;
 
     /* PT -> 物理页 */
+    if (only_if_absent && (pt[PT_INDEX(virt)] & PAGE_PRESENT)) { rc = 1; goto out; }
     pt[PT_INDEX(virt)] = phys | flags;
 
     /* 刷新TLB */
     VMM_INVLPG(virt);
     if (flush_others) {
         if (vmm64_pml4_is_private_user(pml4_addr)) g_tlb_shootdown_skipped++;
-        else VMM_FLUSH_OTHERS(virt);
+        else do_shoot = 1;
     }
+    rc = 0;
 
-    return 0;
+out:
+    vmm64_unlock_irqrestore(&g_vmm_pte_lock, lk);
+    if (do_shoot) VMM_FLUSH_OTHERS(virt);
+    return rc;
 }
 
 int vmm64_map_page(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags)
 {
-    return vmm64_map_page_impl(pml4_addr, virt, phys, flags, 1);
+    return vmm64_map_page_impl(pml4_addr, virt, phys, flags, 1, 0);
 }
 
 int vmm64_map_page_local(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags)
 {
-    return vmm64_map_page_impl(pml4_addr, virt, phys, flags, 0);
+    return vmm64_map_page_impl(pml4_addr, virt, phys, flags, 0, 0);
+}
+
+/* C2：缺页并发时原子地“不存在才映射”。返回 0=已映射，1=已被别的核先映射，
+ * -1=失败。调用方在返回 1 或 -1 时应释放自己刚分配的物理页。 */
+int vmm64_map_page_if_absent(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags)
+{
+    return vmm64_map_page_impl(pml4_addr, virt, phys, flags, 1, 1);
 }
 
 /* 取消映射一个页面 */
 void vmm64_unmap_page(uint64_t pml4_addr, uint64_t virt)
 {
+    int do_shoot = 0;
+    uint64_t lk = vmm64_lock_irqsave(&g_vmm_pte_lock);
     pte_t *pml4 = (pte_t *)vmm64_phys_to_virt(pml4_addr);
 
-    if (!(pml4[PML4_INDEX(virt)] & PAGE_PRESENT)) return;
+    if (!(pml4[PML4_INDEX(virt)] & PAGE_PRESENT)) goto out;
     pte_t *pdpt = (pte_t *)vmm64_phys_to_virt(pml4[PML4_INDEX(virt)] & PAGE_MASK);
-
-    if (!(pdpt[PDPT_INDEX(virt)] & PAGE_PRESENT)) return;
+    if (!(pdpt[PDPT_INDEX(virt)] & PAGE_PRESENT)) goto out;
     pte_t *pd = (pte_t *)vmm64_phys_to_virt(pdpt[PDPT_INDEX(virt)] & PAGE_MASK);
-
-    if (!(pd[PD_INDEX(virt)] & PAGE_PRESENT)) return;
+    if (!(pd[PD_INDEX(virt)] & PAGE_PRESENT)) goto out;
 
     /* 检查是否是大页
      * V0.33: 大页不能直接清零 —— 低身份映射（0..1GB）整段都是 2MB 大页，
      * 清掉它等于把内核对自己物理内存的映射拆了。这里改为拆分后只清单个 PTE。 */
     if (pd[PD_INDEX(virt)] & PAGE_HUGE) {
-        if (vmm64_split_huge_pde(pd, PD_INDEX(virt), pd[PD_INDEX(virt)]) != 0) return;
+        if (vmm64_split_huge_pde(pd, PD_INDEX(virt), pd[PD_INDEX(virt)]) != 0) goto out;
     }
 
     pte_t *pt = (pte_t *)vmm64_phys_to_virt(pd[PD_INDEX(virt)] & PAGE_MASK);
@@ -421,7 +504,10 @@ void vmm64_unmap_page(uint64_t pml4_addr, uint64_t virt)
     /* 刷新TLB */
     VMM_INVLPG(virt);
     if (vmm64_pml4_is_private_user(pml4_addr)) g_tlb_shootdown_skipped++;
-    else VMM_FLUSH_OTHERS(virt);
+    else do_shoot = 1;
+out:
+    vmm64_unlock_irqrestore(&g_vmm_pte_lock, lk);
+    if (do_shoot) VMM_FLUSH_OTHERS(virt);
 }
 
 /* V0.20.12: 修改页权限
@@ -430,15 +516,16 @@ void vmm64_unmap_page(uint64_t pml4_addr, uint64_t virt)
  */
 int vmm64_protect_page(uint64_t pml4_addr, uint64_t virt, uint64_t prot)
 {
+    int rc = -1;
+    int do_shoot = 0;
+    uint64_t lk = vmm64_lock_irqsave(&g_vmm_pte_lock);
     pte_t *pml4 = (pte_t *)vmm64_phys_to_virt(pml4_addr);
 
-    if (!(pml4[PML4_INDEX(virt)] & PAGE_PRESENT)) return -1;
+    if (!(pml4[PML4_INDEX(virt)] & PAGE_PRESENT)) goto out;
     pte_t *pdpt = (pte_t *)vmm64_phys_to_virt(pml4[PML4_INDEX(virt)] & PAGE_MASK);
-
-    if (!(pdpt[PDPT_INDEX(virt)] & PAGE_PRESENT)) return -1;
+    if (!(pdpt[PDPT_INDEX(virt)] & PAGE_PRESENT)) goto out;
     pte_t *pd = (pte_t *)vmm64_phys_to_virt(pdpt[PDPT_INDEX(virt)] & PAGE_MASK);
-
-    if (!(pd[PD_INDEX(virt)] & PAGE_PRESENT)) return -1;
+    if (!(pd[PD_INDEX(virt)] & PAGE_PRESENT)) goto out;
 
     /* 大页 */
     if (pd[PD_INDEX(virt)] & PAGE_HUGE) {
@@ -450,12 +537,13 @@ int vmm64_protect_page(uint64_t pml4_addr, uint64_t virt, uint64_t prot)
         pd[PD_INDEX(virt)] = flags;
         VMM_INVLPG(virt);
         if (vmm64_pml4_is_private_user(pml4_addr)) g_tlb_shootdown_skipped++;
-        else VMM_FLUSH_OTHERS(virt);
-        return 0;
+        else do_shoot = 1;
+        rc = 0;
+        goto out;
     }
 
     pte_t *pt = (pte_t *)vmm64_phys_to_virt(pd[PD_INDEX(virt)] & PAGE_MASK);
-    if (!(pt[PT_INDEX(virt)] & PAGE_PRESENT)) return -1;
+    if (!(pt[PT_INDEX(virt)] & PAGE_PRESENT)) goto out;
 
     uint64_t flags = pt[PT_INDEX(virt)];
     flags &= ~(PAGE_WRITABLE | PAGE_NX);
@@ -466,8 +554,12 @@ int vmm64_protect_page(uint64_t pml4_addr, uint64_t virt, uint64_t prot)
 
     VMM_INVLPG(virt);
     if (vmm64_pml4_is_private_user(pml4_addr)) g_tlb_shootdown_skipped++;
-    else VMM_FLUSH_OTHERS(virt);
-    return 0;
+    else do_shoot = 1;
+    rc = 0;
+out:
+    vmm64_unlock_irqrestore(&g_vmm_pte_lock, lk);
+    if (do_shoot) VMM_FLUSH_OTHERS(virt);
+    return rc;
 }
 
 /* 虚拟地址转物理地址 */

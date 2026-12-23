@@ -344,6 +344,16 @@ int apic64_disable_irq(uint8_t irq)
    注意：必须直接读取LAPIC硬件寄存器，而不是返回全局变量，
    否则SMP下所有AP核都会读到BSP初始化时的0，误认为自己是CPU0。
    每个CPU读取本地LAPIC（0xF0000020）得到自己的真实ID。 */
+uint32_t apic64_get_tpr(void)
+{
+    return apic_read(APIC_TPR) & 0xFF;
+}
+
+void apic64_set_tpr(uint32_t v)
+{
+    apic_write(APIC_TPR, v & 0xFF);
+}
+
 uint32_t apic64_get_id(void)
 {
     /* SB-19: 任何模式下都直读本核 LAPIC ID 寄存器。

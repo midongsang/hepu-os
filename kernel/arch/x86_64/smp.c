@@ -62,6 +62,23 @@ static ipi_slot_t g_ipi_slot[MAX_CPUS];
 static volatile uint64_t g_ipi_ack[MAX_CPUS];      /* 每核已处理的消息总数 */
 static volatile uint64_t g_ipi_dropped;            /* 发送时槽忙被拒的次数 */
 
+/* C2：专用 TLB shootdown 通道。
+ * 通用 g_ipi_slot 只有一个槽，RESCHEDULE 占着时 TLB 请求会被丢弃；
+ * 这里用每核 generation 单槽 + 同一 0x50 向量：发送者在 g_tlb_lock
+ * 下推进序号并写目标核的 req_gen，接收核在 IPI 入口先比较 req_gen/
+ * done_gen 执行 invlpg，再回写 done_gen。所有在线核（含 BSP）都是目标。
+ * 等待期间用 APIC TPR=0x40 屏蔽定时器等低优先级中断，只允许 0x50，
+ * 避免“发起者 IF=0 等 ACK，对方也在等锁/等 ACK”的对称死锁。 */
+static volatile uint32_t g_tlb_lock;
+static volatile uint64_t g_tlb_seq;
+static volatile uint64_t g_tlb_req_gen[MAX_CPUS];
+static volatile uint64_t g_tlb_req_addr[MAX_CPUS];
+static volatile uint64_t g_tlb_done_gen[MAX_CPUS];
+static volatile int g_tlb_ipi_window[MAX_CPUS];
+
+extern uint32_t apic64_get_tpr(void);
+extern void apic64_set_tpr(uint32_t v);
+
 /* Per-CPU调度状态 */
 static volatile int per_cpu_current_proc[MAX_CPUS];  /* 每个CPU当前运行的进程索引 */
 static volatile uint64_t per_cpu_timer_ticks[MAX_CPUS];  /* 每个CPU的定时器tick计数 */
@@ -348,12 +365,33 @@ void smp_ipi_handler(void)
     uint32_t cpu_id = apic64_get_id();
     if (cpu_id >= MAX_CPUS) return;
 
-    /* 伪中断 / 已被处理过的迟到 IPI：什么都不做，也不要累加应答，
-     * 否则汇聚方会多算一次。 */
+    /* C2 专用 TLB 请求：必须先 invlpg 再更新 done_gen，发送方看到 done
+     * 之后才允许复用/释放物理页。请求和通用槽可以同时在途。 */
+    uint64_t tgt_gen = g_tlb_req_gen[cpu_id];
+    if (tgt_gen != g_tlb_done_gen[cpu_id]) {
+        uint64_t tgt_va = g_tlb_req_addr[cpu_id];
+        if (tgt_va) sb21_invlpg(tgt_va);
+        else        sb21_flush_all_tlb();
+        __asm__ volatile("mfence" ::: "memory");
+        g_tlb_done_gen[cpu_id] = tgt_gen;
+    }
+
+    /* 伪中断 / 已被处理过的迟到 IPI：通用槽无消息则结束。 */
     if (!g_ipi_slot[cpu_id].pending) return;
 
     int type = g_ipi_slot[cpu_id].type;
     uint64_t arg = g_ipi_slot[cpu_id].arg;
+
+    if (type == IPI_MSG_TLB_FLUSH) {
+        /* 旧通用通道的 TLB 消息也必须在应答前完成 invlpg。 */
+        if (arg) sb21_invlpg(arg);
+        else     sb21_flush_all_tlb();
+        __asm__ volatile("mfence" ::: "memory");
+        g_ipi_slot[cpu_id].pending = 0;
+        __asm__ volatile("" ::: "memory");
+        __sync_fetch_and_add(&g_ipi_ack[cpu_id], 1);
+        return;
+    }
 
     /* 先把槽清空并应答，再做实际处理。RESCHEDULE 处理会直接
      * context_switch 到被唤醒进程，永远走不到函数末尾；应答必须提前，
@@ -363,11 +401,10 @@ void smp_ipi_handler(void)
     __sync_fetch_and_add(&g_ipi_ack[cpu_id], 1);
 
     switch (type) {
-    case IPI_MSG_TLB_FLUSH:
-        if (arg) sb21_invlpg(arg);
-        else     sb21_flush_all_tlb();
-        break;
     case IPI_MSG_RESCHEDULE: {
+        /* C2：TLB 等待窗口内只允许 IPI 0x50 进入，不能在这里切进程
+         * （调用方可能仍持锁）；本次 RESCHEDULE 延后由定时器接管。 */
+        if (g_tlb_ipi_window[cpu_id]) break;
         /* AP 调度已打开(smp_timer_tick 里无 && 0)。由别的核点名要求重新调度,
          * 与定时器 tick 走同一个入口; 未就绪时静默跳过。 */
         extern int process64_ap_sched_ready(void);
@@ -436,6 +473,107 @@ int smp_ipi_send_others(int type, uint64_t arg)
         if (smp_ipi_send(id, type, arg) == 0) sent++;
     }
     return sent;
+}
+
+/* C2：等待/抢锁期间只开放 0x50 IPI 向量，定时器（0x40）与更低优先级
+ * 中断保持屏蔽，既能让对方核的 TLB IPI 进来，也不会在持锁上下文被
+ * 定时器调度切走。返回打包的 (old_tpr << 16) | (was_if)。 */
+static uint64_t smp_tlb_window_begin(int cpu)
+{
+    uint64_t flags;
+    __asm__ volatile("pushfq; popq %0" : "=r"(flags) :: "memory");
+    g_tlb_ipi_window[cpu] = 1;
+    __sync_synchronize();
+    uint32_t old_tpr = apic64_get_tpr();
+    /* TPR 优先级 0x40：屏蔽 <=0x40（LAPIC timer 0x40、IOAPIC 0x20..0x2F、
+     * HPET 等），放行 IPI 0x50。 */
+    apic64_set_tpr(0x40);
+    __asm__ volatile("sti" ::: "memory");
+    return ((uint64_t)(old_tpr & 0xFF) << 16) |
+           ((flags & 0x200ULL) ? 1ULL : 0ULL);
+}
+
+static void smp_tlb_window_end(int cpu, uint64_t state)
+{
+    __asm__ volatile("cli" ::: "memory");
+    apic64_set_tpr((uint32_t)((state >> 16) & 0xFF));
+    g_tlb_ipi_window[cpu] = 0;
+    __sync_synchronize();
+    if (state & 1ULL)
+        __asm__ volatile("sti" ::: "memory");
+}
+
+/* C2 并发安全 TLB shootdown：串行化发起者 + 每核 generation + 可收 IPI 等待。 */
+int smp_tlb_shootdown(uint64_t virt)
+{
+    if (cpu_count <= 1) return 0;
+    int self = (int)smp_get_current_cpu();
+    if (self < 0 || self >= MAX_CPUS) return -1;
+
+    /* 抢全局发起者锁：如果别的核正在等我的 ACK，这里必须允许它的 IPI
+     * 进入，否则双方都在 IF=0 自旋互锁。 */
+    uint64_t win = smp_tlb_window_begin(self);
+    while (__sync_lock_test_and_set(&g_tlb_lock, 1u)) {
+        __asm__ volatile("pause" ::: "memory");
+    }
+    smp_tlb_window_end(self, win);
+
+    uint64_t seq = __sync_add_and_fetch(&g_tlb_seq, 1ULL);
+    if (seq == 0) seq = __sync_add_and_fetch(&g_tlb_seq, 1ULL);
+
+    int targets[MAX_CPUS];
+    int n = 0;
+    for (int id = 0; id < MAX_CPUS; id++) {
+        if (id == self) continue;
+        if (id != (int)bsp_cpu_id && !cpu_table[id].online) continue;
+        targets[n++] = id;
+        g_tlb_req_addr[id] = virt;
+        __sync_synchronize();
+        g_tlb_req_gen[id] = seq;
+        __sync_synchronize();
+        apic64_send_ipi((uint32_t)id, 0x50);
+    }
+    if (n == 0) {
+        __sync_lock_release(&g_tlb_lock);
+        return 0;
+    }
+
+    /* 等待 ACK 期间同样只放行 0x50：既收得到对方的 TLB IPI，又不被
+     * 定时器打断当前持锁上下文。 */
+    win = smp_tlb_window_begin(self);
+    uint64_t spins = 0;
+    int all_done = 0;
+    while (spins < 200000000ULL) {
+        all_done = 1;
+        for (int i = 0; i < n; i++) {
+            if (g_tlb_done_gen[targets[i]] < seq) {
+                all_done = 0;
+                break;
+            }
+        }
+        if (all_done) break;
+        spins++;
+        if ((spins & 0xFFFFFULL) == 0) {
+            /* 防御性重发：若目标核的 IPI 因极端时序未进入，再触发一次；
+             * generation 未变时重复处理是幂等的。 */
+            for (int i = 0; i < n; i++) {
+                if (g_tlb_done_gen[targets[i]] < seq)
+                    apic64_send_ipi((uint32_t)targets[i], 0x50);
+            }
+        }
+        __asm__ volatile("pause" ::: "memory");
+    }
+    smp_tlb_window_end(self, win);
+
+    int rc = all_done ? n : -1;
+    if (!all_done) {
+        vga_puts("[TLB] WARN shootdown timeout seq=");
+        vga_put_hex(seq);
+        vga_puts("\n");
+    }
+    __sync_lock_release(&g_tlb_lock);
+    if (!all_done) __sync_fetch_and_add(&g_ipi_dropped, 1);
+    return rc;
 }
 
 /* 取每核 ack 快照 */

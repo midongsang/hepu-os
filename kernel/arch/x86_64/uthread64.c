@@ -540,16 +540,6 @@ static void ut_try_offer_remote(int c, int owner, int cur)
         break;
     }
     if (cand < 0) return;
-    /* spike 前提：远程线程首次运行不能在本核触发 #PF 按需映射，否则会
-     * 从异常上下文调用跨核 shootdown（当前 IPI 通道还在 C2 审计范围）。
-     * 在 BSP 上预先 touch 线程栈顶一页；如果线程需要更多新栈页，必须
-     * 等通用 shootdown 实现后再放开。 */
-    {
-        extern int mm64_ensure_user_page(uint64_t pml4, uint64_t va, int write);
-        uint64_t pt = user_process_slot_page_table(owner);
-        if (pt && g_ut[cand].rsp > 4096)
-            mm64_ensure_user_page(pt, g_ut[cand].rsp - 8, 1);
-    }
     g_ut[cand].remote_cpu = rcpu;
     __sync_synchronize();
     g_remote_offer_owner[rcpu] = owner;
