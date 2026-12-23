@@ -1,0 +1,8 @@
+# C1 构建与镜像核对（2026-12-23）
+
+- 最终默认内核（仓库 `build_x86_64/hepu-kernel64.bin`）：`1389888` bytes
+- sha256：`08dad846ba899dac1e5ebcf63a0e207c30a327ae5fe326698bee6d241c0a9c71`
+- boot-layout：`[BOOT-LAYOUT] OK: kernel=1389888/1441792 bytes (96.40%), margin=51904`
+- `gate64.sh` 使用的 256MB 单镜像 `/tmp/hepu_c1.img`：LBA1800 处内核切片 sha256 `08dad846ba899dac1e5ebcf63a0e207c30a327ae5fe326698bee6d241c0a9c71`（与最终默认内核一致）。
+- G3 桌面/Xash 回归使用的 3.1GB 测试镜像 `hepu-g2-c1.img`（由 H3 测试镜像复制后仅替换 LBA1800 内核）：LBA1800 处内核切片 sha256 `08dad846ba899dac1e5ebcf63a0e207c30a327ae5fe326698bee6d241c0a9c71`（与最终默认内核一致）。
+- GPU/G3 镜像内用户态与游戏资源沿用 H3 的干净测试盘，仅替换内核；未改 rootfs。

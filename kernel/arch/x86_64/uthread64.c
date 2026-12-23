@@ -46,6 +46,7 @@ typedef struct {
     int compat32;
     uint64_t futex_addr; /* UT_BLOCKED: 等待的 futex 用户地址；0=非 futex */
     uint64_t futex_until; /* UT_BLOCKED: futex 绝对超时毫秒（0=无限） */
+    uint32_t futex_bitset; /* UT_BLOCKED: futex 等待位掩码（WAIT_BITSET，默认全 1） */
     uint64_t sleep_until; /* UT_SLEEPING: 到期毫秒时间戳（pit64_get_ms 基准） */
     /* SSE/FPU 现场：同进程线程在用户态 tick 直接切换，不经过进程切换的
      * context_switch_64；不按线程保存 xmm/ST 会让两条线程互相污染，
@@ -251,6 +252,7 @@ int uthread_bind_main_ctx(int owner, int tid, uint64_t rip, uint64_t rsp,
             g_ut[i].tid = tid;
             g_ut[i].state = UT_READY;
             g_ut[i].futex_addr = 0;
+            g_ut[i].futex_bitset = 0xFFFFFFFFu;
             g_ut[i].is_main = 1;
             g_ut[i].clear_tid = 0;
             g_ut[i].fsbase = 0;
@@ -295,6 +297,7 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
             g_ut[i].tid = g_next_tid++;
             g_ut[i].state = UT_READY;
             g_ut[i].futex_addr = 0;
+            g_ut[i].futex_bitset = 0xFFFFFFFFu;
             g_ut[i].is_main = 0;
             g_ut[i].clear_tid = 0;
             g_ut[i].fsbase = fsbase;
@@ -365,6 +368,7 @@ int uthread_create32(int owner, uint64_t rip, uint64_t rsp, uint64_t gsbase,
         g_ut[i].tid = g_next_tid++;
         g_ut[i].state = UT_READY;
         g_ut[i].futex_addr = 0;
+        g_ut[i].futex_bitset = 0xFFFFFFFFu;
         g_ut[i].is_main = 0;
         g_ut[i].clear_tid = 0;
         g_ut[i].fsbase = 0;
@@ -590,6 +594,119 @@ static int ut_find_ready32(int owner, int cur)
     return -1;
 }
 
+static int ut_find_ready64(int owner, int cur)
+{
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (i != cur && g_ut[i].used && g_ut[i].owner == owner &&
+            !g_ut[i].compat32 && g_ut[i].state == UT_READY &&
+            ut_rip_mapped(g_ut[i].rip))
+            return i;
+    }
+    return -1;
+}
+
+/* 64 位 syscall 帧 f 指向 r15 槽（15 个 GPR，无 ds/es）：
+ *   f[0]=r15 ... f[4]=r11 f[9]=rdi f[10]=rsi f[11]=rdx f[12]=rcx f[13]=rbx f[14]=rax
+ * 在 sys_futex 里保存当前线程时，rcx/r11 已经是 syscall 指令留下的返回 RIP/RFLAGS。 */
+static void ut_save_syscall64(uthread_t *t, uint64_t *f)
+{
+    ut_fx_save(t);
+    for (int i = 0; i < 15; i++) t->raw[i] = f[i];
+    t->rip = f[12];
+    t->rflags = f[4] | 0x202ULL;
+    {
+        extern uint64_t *syscall64_ustack_slot_ptr(void);
+        t->rsp = *syscall64_ustack_slot_ptr();
+    }
+    t->sret_rip = t->rip;
+    t->sret_rflags = t->rflags;
+    t->sustack = t->rsp;
+    t->cs = 0x23;
+    t->ss = 0x1B;
+    t->compat32 = 0;
+    {
+        uint32_t lo, hi;
+        __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000100));
+        t->fsbase = ((uint64_t)hi << 32) | lo;
+    }
+}
+
+/* 把目标线程的 64 位上下文写回当前 syscall 返回帧，并更新 per-CPU 槽 / TLS / FX。
+ * out_rax 为目标线程恢复后的 rax；调用方（sys_futex）把它作为系统调用返回值，
+ * entry_64.S 会把它写进帧里的 rax 槽后再 sysretq。 */
+static void ut_restore_syscall64(uthread_t *t, uint64_t *f, uint64_t *out_rax)
+{
+    for (int i = 0; i < 15; i++) f[i] = t->raw[i];
+    f[12] = t->rip;             /* rcx = 返回 RIP */
+    f[4]  = t->rflags | 0x200ULL; /* r11 = RFLAGS（IF=1） */
+    {
+        extern uint64_t *syscall64_kstack_slot_ptr(void);
+        extern uint64_t *syscall64_ustack_slot_ptr(void);
+        extern void syscall64_set_pcpu_user_ctx(uint64_t, uint64_t, uint64_t);
+        if (t->kstack_top) *syscall64_kstack_slot_ptr() = t->kstack_top;
+        *syscall64_ustack_slot_ptr() = t->rsp;
+        syscall64_set_pcpu_user_ctx(t->rip, t->rsp, t->rflags);
+        extern uint64_t g_syscall_ret_rip, g_syscall_ret_rflags;
+        g_syscall_ret_rip = t->sret_rip;
+        g_syscall_ret_rflags = t->sret_rflags;
+    }
+    {
+        uint32_t lo = (uint32_t)(t->fsbase & 0xFFFFFFFFULL);
+        uint32_t hi = (uint32_t)(t->fsbase >> 32);
+        __asm__ volatile("wrmsr" : : "c"(0xC0000100), "a"(lo), "d"(hi));
+    }
+    ut_fx_restore(t);
+    if (out_rax) *out_rax = t->raw[14];
+}
+
+/* 64 位 futex 按线程阻塞：返回 0=未跟踪当前线程（调用方按伪唤醒退回用户重查），
+ * 1=已切到同 owner 的 READY 兄弟线程（f/out_rax 已换成目标现场），
+ * 2=原地等待后醒来（out_rax 为 0 或 -ETIMEDOUT）。deadline_ms=0 表示无限等待。 */
+int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint64_t deadline_ms,
+                                 uint32_t bitset, uint64_t *out_rax)
+{
+    int c = ut_cpu();
+    int owner = user_process_current_slot();
+    if (owner < 0) return 0;
+    {
+        extern uint64_t *syscall64_ustack_slot_ptr(void);
+        int synced = ut_sync_current(c, owner, *syscall64_ustack_slot_ptr());
+        if (synced < 0) return 0;
+    }
+    if (g_ut_cur[c] < 0 || !g_ut[g_ut_cur[c]].used) return 0;
+    int cur = g_ut_cur[c];
+    if (g_ut[cur].owner != owner || g_ut[cur].compat32) return 0;
+
+    ut_save_syscall64(&g_ut[cur], f);
+    g_ut[cur].raw[14] = 0;          /* 被唤醒时 futex 返回 0；超时会被改写成 -110 */
+    g_ut[cur].state = UT_BLOCKED;
+    g_ut[cur].futex_addr = uaddr;
+    g_ut[cur].futex_until = deadline_ms;
+    g_ut[cur].futex_bitset = bitset ? bitset : 0xFFFFFFFFu;
+
+    int next = ut_find_ready64(owner, cur);
+    if (next < 0) {
+        for (;;) {
+            uthread_wake_expired();
+            if (g_ut[cur].state == UT_READY) {
+                uint64_t rv = g_ut[cur].raw[14];
+                g_ut[cur].futex_addr = 0;
+                g_ut[cur].futex_until = 0;
+                g_ut[cur].futex_bitset = 0xFFFFFFFFu;
+                g_ut_cur[c] = cur;
+                if (out_rax) *out_rax = rv;
+                return 2;
+            }
+            next = ut_find_ready64(owner, cur);
+            if (next >= 0) break;
+            __asm__ volatile("sti; hlt; cli" ::: "memory");
+        }
+    }
+    g_ut_cur[c] = next;
+    ut_restore_syscall64(&g_ut[next], f, out_rax);
+    return 1;
+}
+
 /* 返回 0=未阻塞（退回用户重试），1=已切到兄弟线程，2=原地等待后醒来（out_rax 为返回值）。
  * deadline_ms 是 pit64_get_ms() 基准的绝对毫秒（0=无限等）。 */
 int uthread_futex_wait_current32(uint64_t *f, uint64_t uaddr, uint64_t deadline_ms, uint64_t *out_rax)
@@ -610,6 +727,7 @@ int uthread_futex_wait_current32(uint64_t *f, uint64_t uaddr, uint64_t deadline_
     g_ut[cur].state = UT_BLOCKED;
     g_ut[cur].futex_addr = uaddr;
     g_ut[cur].futex_until = deadline_ms;
+    g_ut[cur].futex_bitset = 0xFFFFFFFFu;
     int next = ut_find_ready32(owner, cur);
     if (next < 0) {
         for (;;) {
@@ -668,8 +786,8 @@ void uthread_wake_expired(void)
             g_ut[i].state = UT_READY;
             g_ut[i].futex_addr = 0;
             g_ut[i].futex_until = 0;
-            if (g_ut[i].compat32)
-                g_ut[i].raw[14] = (uint64_t)(int64_t)-110; /* ETIMEDOUT */
+            g_ut[i].futex_bitset = 0xFFFFFFFFu;
+            g_ut[i].raw[14] = (uint64_t)(int64_t)-110; /* 32/64 位统一 ETIMEDOUT */
         }
     }
 }
@@ -752,6 +870,7 @@ int uthread_sem_prepare_block32(uint64_t *f, uint64_t token)
     g_ut[cur].state = UT_BLOCKED;
     g_ut[cur].futex_addr = token;
     g_ut[cur].futex_until = 0;
+    g_ut[cur].futex_bitset = 0xFFFFFFFFu;
     return cur;
 }
 
@@ -812,28 +931,37 @@ void uthread_sem_wake_waiters(uint64_t token)
             g_ut[i].state = UT_READY;
             g_ut[i].futex_addr = 0;
             g_ut[i].futex_until = 0;
+            g_ut[i].futex_bitset = 0xFFFFFFFFu;
         }
     }
 }
 
-int uthread_futex_wake(uint64_t uaddr, int n)
+int uthread_futex_wake_bitset(uint64_t uaddr, int n, uint32_t bitset)
 {
     int owner = user_process_current_slot();
     int woke = 0;
     if (n <= 0) n = 1;
+    if (bitset == 0) return 0;
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (g_ut[i].used && g_ut[i].owner == owner &&
-            g_ut[i].state == UT_BLOCKED && g_ut[i].futex_addr == uaddr) {
+            g_ut[i].state == UT_BLOCKED && g_ut[i].futex_addr == uaddr &&
+            (g_ut[i].futex_bitset & bitset) != 0) {
             g_ut[i].state = UT_READY;
             g_ut[i].futex_addr = 0;
             g_ut[i].futex_until = 0;
-            if (g_ut[i].compat32) g_ut[i].raw[14] = 0;
+            g_ut[i].futex_bitset = 0xFFFFFFFFu;
+            g_ut[i].raw[14] = 0;   /* 32/64 位统一正常唤醒返回 0 */
             if (++woke >= n) break;
         }
     }
     { static int fww=0; if (fww < 40) { fww++; extern int vga_printf(const char*,...);
         if (0) vga_printf("[FUTEX] wake addr=%x n=%d woke=%d tid=%d\n", (unsigned)uaddr, n, woke, uthread_current_tid()); } }
     return woke;
+}
+
+int uthread_futex_wake(uint64_t uaddr, int n)
+{
+    return uthread_futex_wake_bitset(uaddr, n, 0xFFFFFFFFu);
 }
 
 /* i386 compat 线程 exit(1)：int80 返回路径没有 64 位 sysret 的重定向逻辑，

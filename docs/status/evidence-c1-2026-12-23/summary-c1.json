@@ -1,0 +1,36 @@
+{
+  "task": "C1",
+  "title": "64 位 futex 按线程阻塞",
+  "result": "PASS",
+  "kernel": {
+    "size": 1389888,
+    "sha256": "08dad846ba899dac1e5ebcf63a0e207c30a327ae5fe326698bee6d241c0a9c71",
+    "boot_layout": "1389888/1441792 bytes (96.40%), margin=51904"
+  },
+  "probe": {
+    "name": "m1_futex_stress.elf",
+    "host": "PASS",
+    "qemu_smp1": "PASS",
+    "qemu_smp2": "PASS",
+    "smp1_summary": "counter=400000 cond=2 rel=100ms abs=120ms cv=200ms gate=104ms",
+    "smp2_summary": "counter=400000 cond=2 rel=100ms abs=120ms cv=200ms gate=104ms",
+    "checks": [
+      "4x100000 mutex counter == 400000",
+      "condvar wait/signal/broadcast",
+      "FUTEX_WAIT relative timeout ETIMEDOUT",
+      "FUTEX_WAIT_BITSET absolute timeout ETIMEDOUT",
+      "pthread_cond_timedwait CLOCK_REALTIME timeout",
+      "waiter blocked while main progresses then FUTEX_WAKE returns >=1 and waiter returns 0",
+      "WAIT_BITSET/WAKE_BITSET selective wake by mask"
+    ]
+  },
+  "extra_fix": {
+    "id": "CLONE-CHILD-CLEARTID-01",
+    "file": "kernel/arch/x86_64/syscall64_full.c",
+    "summary": "sys_clone 不再在只有 CLONE_CHILD_CLEARTID 时向 child_tid 写 0；该写入会抹掉 glibc pthread_create 经 parent_tid 写入的 pd->tid（两字段同指 &pd->tid），导致 pthread_join 直接返回并复用仍在运行线程的栈。"
+  },
+  "gates": {
+    "gate64": "PASS (shell SMP1 + shell SMP2 + desktop SMP2 + H0-GATE PASS h4)",
+    "g3_xash": "PASS (12/12, total 417.6s, serial_hygiene 0, xash_clean_exit rc=0)"
+  }
+}

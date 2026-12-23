@@ -1950,10 +1950,13 @@ static int64_t sys_clone(int flags, uint64_t stack, uint64_t parent_tid,
     if ((flags & CLONE_CHILD_SETTID) && child_tid) {
         int v = tid;
         copy_to_user((void *)child_tid, &v, sizeof(int));
-    } else if ((flags & CLONE_CHILD_CLEARTID) && child_tid) {
-        int zero = 0;
-        copy_to_user((void *)child_tid, &zero, sizeof(int));
     }
+    /* 只有 CLONE_CHILD_CLEARTID 而未置 CLONE_CHILD_SETTID 时，Linux 不在
+     * clone 时改写 child_tid，保留父线程刚通过 parent_tid/返回值写入的 TID；
+     * 仅在线程退出时清零并 futex 唤醒（见 uthread_set_clear_tid）。
+     * 旧实现这里额外写 0，而 glibc pthread_create 的 parent_tid 与 child_tid
+     * 同指 pd->tid，会把刚写入的 TID 抹成 0，导致 pthread_join 直接返回、
+     * 线程栈被提前缓存复用。 */
 
     vga_puts("[CLONE] thread tid=");
     vga_put_hex((uint64_t)tid);
@@ -2684,24 +2687,118 @@ static int64_t sys_newuname(uint64_t buf) {
     return 0;
 }
 
-/* V0.20.85: futex 真实实现 */
-static int64_t sys_futex(uint64_t uaddr, int op, uint32_t val, uint64_t timeout, uint64_t uaddr2, uint32_t val3) {
-    (void)timeout; (void)uaddr2; (void)val3;
-    extern int hepu_futex_wait(uint64_t uaddr, uint32_t val);
-    extern int hepu_futex_wake(uint64_t uaddr, int n);
-    /* glibc 用的是 FUTEX_PRIVATE_FLAG(128) 变体，甚至 WAIT_BITSET(9)；
-     * 旧实现只认裸 op 0/1，join 等到 op=128 就直接 -EPERM，glibc 报
-     * "The futex facility returned an unexpected error code." 这里剥掉
-     * private/realtime 标志位，按基础命令分流。 */
-    int cmd = op & 0x7f;
-    if (cmd == 0 || cmd == 9) {  /* WAIT / WAIT_BITSET（timeout 暂忽略） */
-        int r = hepu_futex_wait(uaddr, val);
-        if (r < 0) return r;
-        return 0;
-    } else if (cmd == 1 || cmd == 10) {  /* WAKE / WAKE_BITSET */
-        return hepu_futex_wake(uaddr, val);
+/* V0.20.85: futex 真实实现
+ * C1: 64 位按线程阻塞。waiter 在 uthread_t 里标 UT_BLOCKED 并真正让出，
+ * 支持 FUTEX_WAIT（相对超时）、FUTEX_WAIT_BITSET（绝对超时，可带
+ * FUTEX_CLOCK_REALTIME）、FUTEX_WAKE / WAKE_BITSET 与 clear_tid 唤醒。 */
+#define FUTEX_OP_MASK           0x7f
+#define FUTEX_PRIVATE_FLAG      128
+#define FUTEX_CLOCK_REALTIME_F  256
+#define FUTEX_TIMEOUT_FAR_MS    0x3FFFFFFFFFFFFFFFULL
+
+static uint64_t futex_add_ms_sat(uint64_t a, uint64_t b)
+{
+    if (a > FUTEX_TIMEOUT_FAR_MS - b) return FUTEX_TIMEOUT_FAR_MS;
+    return a + b;
+}
+
+static uint64_t futex_ts_to_ms(uint64_t sec, uint64_t nsec)
+{
+    uint64_t ns_ms = (nsec + 999999ULL) / 1000000ULL;
+    if (sec > (FUTEX_TIMEOUT_FAR_MS - 1000ULL) / 1000ULL) return FUTEX_TIMEOUT_FAR_MS;
+    uint64_t ms = sec * 1000ULL;
+    if (ms > FUTEX_TIMEOUT_FAR_MS - ns_ms) return FUTEX_TIMEOUT_FAR_MS;
+    return ms + ns_ms;
+}
+
+/* 返回 0 成功；-22(EINVAL) 参数非法；-14(EFAULT) 读超时结构失败。
+ * absolute=1 时按 FUTEX_WAIT_BITSET 的绝对时间解释；realtime=1 用墙钟。
+ * *expired=1 表示超时已经到期，调用方在确认 futex 值匹配后直接返回 -110。 */
+static int futex_parse_timeout(uint64_t tptr, int absolute, int realtime,
+                               uint64_t *out_deadline, int *out_expired)
+{
+    extern int copy_from_user(void *dst, const void *src, unsigned long size);
+    extern uint64_t pit64_get_ms(void);
+    extern uint64_t rtc64_get_timestamp(void);
+    struct { int64_t tv_sec; int64_t tv_nsec; } ts;
+    *out_deadline = 0;
+    *out_expired = 0;
+    if (!tptr) return 0;                 /* NULL = 无限等待 */
+    if (copy_from_user(&ts, (const void *)(uintptr_t)tptr, sizeof(ts)) != 0) return -14;
+    if (ts.tv_nsec < 0 || ts.tv_nsec >= 1000000000LL) return -22;
+    if (ts.tv_sec < 0) {
+        /* 绝对时间戳在 1970 前无意义；相对负值也非法。 */
+        return -22;
     }
-    return -1;
+    uint64_t now = pit64_get_ms();
+    uint64_t target = futex_ts_to_ms((uint64_t)ts.tv_sec, (uint64_t)ts.tv_nsec);
+    if (!absolute) {
+        if (target == 0) { *out_expired = 1; return 0; }
+        *out_deadline = futex_add_ms_sat(now, target);
+        return 0;
+    }
+    if (!realtime) {
+        if (target <= now) { *out_expired = 1; return 0; }
+        *out_deadline = target;
+        return 0;
+    }
+    {
+        uint64_t now_real_ms = rtc64_get_timestamp() * 1000ULL;
+        if (target <= now_real_ms) { *out_expired = 1; return 0; }
+        *out_deadline = futex_add_ms_sat(now, target - now_real_ms);
+    }
+    return 0;
+}
+
+static int64_t sys_futex(uint64_t uaddr, int op, uint32_t val, uint64_t timeout,
+                         uint64_t uaddr2, uint32_t val3) {
+    (void)uaddr2;
+    extern int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr,
+                                            uint64_t deadline_ms, uint32_t bitset,
+                                            uint64_t *out_rax);
+    extern int uthread_futex_wake_bitset(uint64_t uaddr, int n, uint32_t bitset);
+    extern int copy_from_user(void *dst, const void *src, unsigned long size);
+    extern int verify_user_read(const void *addr, size_t len);
+    extern uint64_t syscall64_pcpu_kernel_rsp(void);
+
+    /* 未知高位标志返回 ENOSYS；基础命令只认 Linux futex 低 7 位。 */
+    if (op & ~(FUTEX_OP_MASK | FUTEX_PRIVATE_FLAG | FUTEX_CLOCK_REALTIME_F)) return -38;
+    int cmd = op & FUTEX_OP_MASK;
+    int clock_rt = (op & FUTEX_CLOCK_REALTIME_F) != 0;
+
+    if (uaddr & 3ULL) return -22;                 /* futex 字必须 4 字节对齐 */
+    if (!verify_user_read((const void *)(uintptr_t)uaddr, sizeof(uint32_t))) return -14;
+
+    if (cmd == 0 || cmd == 9) {                   /* WAIT / WAIT_BITSET */
+        uint32_t cur = 0;
+        if (copy_from_user(&cur, (const void *)(uintptr_t)uaddr, sizeof(cur)) != 0) return -14;
+        if (cur != val) return -11;               /* EAGAIN：值已变，用户态重查 */
+        uint32_t bitset = 0xFFFFFFFFu;
+        if (cmd == 9) {
+            if (val3 == 0) return -22;            /* WAIT_BITSET bitset=0 非法 */
+            bitset = val3;
+        }
+        uint64_t deadline = 0;
+        int expired = 0;
+        int tr = futex_parse_timeout(timeout, cmd == 9, cmd == 9 && clock_rt,
+                                     &deadline, &expired);
+        if (tr < 0) return tr;
+        if (expired) return -110;                 /* ETIMEDOUT */
+        uint64_t *frame = (uint64_t *)(uintptr_t)syscall64_pcpu_kernel_rsp();
+        uint64_t out_rax = 0;
+        int r = uthread_futex_wait_current64(frame, uaddr, deadline, bitset, &out_rax);
+        if (r == 1 || r == 2) return (int64_t)out_rax;
+        /* 无线程台账时不做进程级阻塞；返回 0 让用户态按伪唤醒重查。 */
+        return 0;
+    } else if (cmd == 1 || cmd == 10) {           /* WAKE / WAKE_BITSET */
+        uint32_t bitset = 0xFFFFFFFFu;
+        if (cmd == 10) {
+            if (val3 == 0) return -22;
+            bitset = val3;
+        }
+        return uthread_futex_wake_bitset(uaddr, (int)val, bitset);
+    }
+    return -38;                                    /* 其余命令：ENOSYS */
 }
 static int64_t sys_getrandom(uint64_t buf, int64_t len, uint64_t flags) {
     (void)flags;
