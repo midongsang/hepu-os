@@ -754,6 +754,12 @@ static void irq_handler_64_body(uint64_t *stack_frame)
             hpet64_tick_handler();
             apic64_send_eoi();
         }
+        /* C2: owner 退出时取消 AP 上的远程线程必须放在 EOI 之后，跳到 runner
+         * 后不再返回本中断分发尾巴。 */
+        if ((stack_frame[20] & 3) == 3) {
+            extern void uthread_remote_cancel_check(uint64_t *frame);
+            uthread_remote_cancel_check(stack_frame);
+        }
         extern void smp_timer_tick(void);
         smp_timer_tick();  /* SMP调度tick */
     } else if (vector == 0x41) {

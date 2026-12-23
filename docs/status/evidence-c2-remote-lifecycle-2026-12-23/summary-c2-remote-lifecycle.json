@@ -1,0 +1,77 @@
+{
+  "date": "2026-12-23",
+  "status": "OPEN-C2-02 further progress: same-owner multi remote + owner exit cancel",
+  "kernel_sha256": "c775f1731f988f97cace1aaa545062035babf11be4316721aa850c2ad714d404",
+  "image_sha256": "89b092cbb55f416bac5f6732483119c5e2a4ca6efdf217b4490003845b2b6985",
+  "boot_layout": "OK: 1399584/1441792 bytes (97.07%), margin=42208",
+  "gates": {
+    "shell_smp1": {
+      "result": "PASS",
+      "panic": 0,
+      "tlb_warn": 0,
+      "smpmulti_pass": true,
+      "orphan_owner_exit": true,
+      "dispatched_tids_per_owner": {},
+      "yields": 0,
+      "cancels": 0,
+      "cancel_timeouts": 0
+    },
+    "shell_smp2": {
+      "result": "PASS",
+      "panic": 0,
+      "tlb_warn": 0,
+      "smpmulti_pass": true,
+      "orphan_owner_exit": true,
+      "dispatched_tids_per_owner": {
+        "0x1": 3,
+        "0x2": 2,
+        "0x3": 2
+      },
+      "yields": 10,
+      "cancels": 1,
+      "cancel_timeouts": 0
+    },
+    "shell_smp2_repeat": {
+      "result": "PASS",
+      "panic": 0,
+      "tlb_warn": 0,
+      "smpmulti_pass": true,
+      "orphan_owner_exit": true,
+      "dispatched_tids_per_owner": {
+        "0x1": 3,
+        "0x2": 2,
+        "0x3": 2
+      },
+      "yields": 9,
+      "cancels": 1,
+      "cancel_timeouts": 0
+    },
+    "desktop_smp2": {
+      "result": "PASS",
+      "panic": 0,
+      "tlb_warn": 0,
+      "smpmulti_pass": false,
+      "orphan_owner_exit": false,
+      "dispatched_tids_per_owner": {},
+      "yields": 0,
+      "cancels": 0,
+      "cancel_timeouts": 0
+    }
+  },
+  "closed_in_this_round": [
+    "same-owner multiple remote uthread workers (2 per owner, 4 total) dispatched/yield/re-offer/join/exit",
+    "owner main exit while remote worker active on AP: cancel flag + post-EOI timer interrupt cancel restores runner before page-table free",
+    "fork child main binding no longer uses parent CPU run_cpu/cur slot; main threads excluded from remote offer",
+    "all UTREMOTE log lines whole-line print locked"
+  ],
+  "notes": [
+    "smp_spin_orphan: user-spin worker offered to AP runner, main SYS_exit without join; cancel tid=0x404 owner=0x1 observed and shell continued",
+    "cancel timeout guard 3000ms remains; only user-mode interrupt frames cancel active remote thread (long kernel syscall cancel not covered)"
+  ],
+  "still_open": [
+    "smp_spin exe-name opt-in remains",
+    "g_ut_lock remains global coarse lock",
+    "fork child placement is first available online CPU, no load balancing or parent-on-AP directed probe",
+    "remote cancel during long kernel syscall and 3s timeout fallback safety not verified"
+  ]
+}

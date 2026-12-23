@@ -1,0 +1,72 @@
+[UTREMOTE] init runner pid=0xE cpu=0x1
+[UTREMOTE] runner online cpu=0x1
+[UTREMOTE] offer tid=0x3FD owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3FD owner=0x1 cpu=0x1 rip=0x6412670D
+[UTREMOTE] exit tid=0x3FD cpu=0x1
+[UTREMOTE] offer tid=0x3FF owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3FF owner=0x1 cpu=0x1 rip=0x6412670D
+[UTREMOTE] yield tid=0x3FF cpu=0x1
+[UTREMOTE] offer tid=0x3FF owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3FF owner=0x1 cpu=0x1 rip=0x6411E81D
+[UTREMOTE] yield tid=0x3FF cpu=0x1
+[UTREMOTE] offer tid=0x3FF owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3FF owner=0x1 cpu=0x1 rip=0x6411E81D
+[UTREMOTE] yield tid=0x3FF cpu=0x1
+[UTREMOTE] offer tid=0x3FF owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3FF owner=0x1 cpu=0x1 rip=0x6411E81D
+[UTREMOTE] exit tid=0x3FF cpu=0x1
+[M1:smpmulti] start
+[UTREMOTE] offer tid=0x400 owner=0x2 cpu=0x1
+[M1:smpmulti] child0 worker1 enter
+[UTREMOTE] dispatch tid=0x400 owner=0x2 cpu=0x1 rip=0x6412670D
+[UTREMOTE] yield tid=0x400 cpu=0x1
+[UTHREAD] created tid=[UTREMOTE] offer tid=0x402 owner=0x3 cpu=0x1
+[UTREMOTE] dispatch tid=0x402 owner=0x3 cpu=0x1 rip=0x6412670D
+[M1:smpmulti] child1 worker0 enter
+[UTREMOTE] yield tid=0x402 cpu=0x1
+[UTREMOTE] offer tid=0x400 owner=0x2 cpu=0x1
+[UTREMOTE] dispatch tid=0x400 owner=0x2 cpu=0x1 rip=0x6409114B
+[M1:smpmulti] child0 worker0 enter
+[UTREMOTE] yield tid=0x400 cpu=0x1
+[UTREMOTE] offer tid=0x403 owner=0x3 cpu=0x1
+[UTREMOTE] dispatch tid=0x403 owner=0x3 cpu=0x1 rip=0x6412670D
+[M1:smpmulti] child1 worker1 enter
+[UTREMOTE] yield tid=0x403 cpu=0x1
+[UTREMOTE] offer tid=0x400 owner=0x2 cpu=0x1
+[M1:smpmulti] child0 wake0 wk=1
+[M1:smpmulti] child0 wake1 wk=1
+[UTREMOTE] dispatch tid=0x400 owner=0x2 cpu=0x1 rip=0x6411E81D
+[UTREMOTE] yield tid=0x400 cpu=0x1
+[UTREMOTE] offer tid=0x401 owner=0x2 cpu=0x1
+[UTREMOTE] dispatch tid=0x401 owner=0x2 cpu=0x1 rip=0x6411E81D
+[M1:smpmulti] child0 worker1 wait_ret=0
+[UTREMOTE] exit tid=0x401 cpu=0x1
+[UTREMOTE] offer tid=0x400 owner=0x2 cpu=0x1
+[UTREMOTE] dispatch tid=0x400 owner=0x2 cpu=0x1 rip=0x6409114B
+[M1:smpmulti] child0 worker0 wait_ret=0
+[UTREMOTE] exit tid=0x400 cpu=0x1
+[M1:smpmulti] child0 worker0 ret=0 join=0
+[M1:smpmulti] child0 worker1 ret=0 join=0
+[M1:smpmulti] child0 bad=0
+[UTREMOTE] offer tid=0x402 owner=0x3 cpu=0x1
+[M1:smpmulti] child1 wake0 wk=1
+[M1:smpmulti] child1 wake1 wk=1
+[UTREMOTE] dispatch tid=0x402 owner=0x3 cpu=0x1 rip=0x6411E81D
+[UTREMOTE] yield tid=0x402 cpu=0x1
+[UTREMOTE] offer tid=0x403 owner=0x3 cpu=0x1
+[UTREMOTE] dispatch tid=0x403 owner=0x3 cpu=0x1 rip=0x6411E81D
+[M1:smpmulti] child1 worker1 wait_ret=0
+[UTREMOTE] exit tid=0x403 cpu=0x1
+[UTREMOTE] offer tid=0x402 owner=0x3 cpu=0x1
+[UTREMOTE] dispatch tid=0x402 owner=0x3 cpu=0x1 rip=0x6409114B
+[M1:smpmulti] child1 worker0 wait_ret=0
+[UTREMOTE] exit tid=0x402 cpu=0x1
+[M1:smpmulti] child1 worker0 ret=0 join=0
+[M1:smpmulti] child1 worker1 ret=0 join=0
+[M1:smpmulti] child1 bad=0
+[M1:smpmulti] RESULT: PASS
+[M1:smpmulti] orphan start
+[UTREMOTE] offer tid=0x404 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x404 owner=0x1 cpu=0x1 rip=0x6412670D
+[M1:smpmulti] orphan owner-exit
+[UTREMOTE] cancel tid=0x404 owner=0x1 cpu=0x1

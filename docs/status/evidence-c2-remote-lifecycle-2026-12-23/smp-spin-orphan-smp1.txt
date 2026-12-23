@@ -1,0 +1,47 @@
+ exec /bin/m1_smp_spin_orphan.elf[EXEC] Loading /bin/m1_smp_spin_orphan.elf
+[USER64] exec: /bin/m1_smp_spin_orphan.elf
+[USER64] exec: read 16392 bytes
+[USER64] exec: entry=0x00000000000012B0
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x5000
+[ELF64] Loading ELF64: entry=0x12B0, phdr=0xD
+[ELF64] Total memory needed: 0x5000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x7D0, memsz=0x7D0
+[ELF64] Segment 0x3: vaddr=0x1000, filesz=0x43D, memsz=0x43D
+[ELF64] Segment 0x4: vaddr=0x2000, filesz=0x1D8, memsz=0x1D8
+[ELF64] Segment 0x5: vaddr=0x3D90, filesz=0x284, memsz=0x298
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAF1C, memsz=0xAF1C
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 5 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x500012B0 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x393FC90
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/m1_smp_spin_orphan.elf
+[USER64] initial stack: rsp=0x6FFFFC90 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/m1_smp_spin_orphan.elf (PID=100, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x000000000079F490 (exec stack copy skipped)
+[USER64] Switching to user process /bin/m1_smp_spin_orphan.elf (CR3=0x0000000002E53000)
+[UNAME buf=0x1879045808]
+[M1:smpmulti] orphan start
+[UTHREAD] created tid=0x404 owner=0x0
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x404 (shared pml4, entry=0x0x6412670D, stack=0x0x6432AF00)
+[M1:smpmulti] orphan owner-exit
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[CLONE] release with live refs, clear+free: ref=0x1
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/m1_smp_spin_orphan.elf rc=100
+hepu@os:~$ 

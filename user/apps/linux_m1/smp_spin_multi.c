@@ -1,7 +1,8 @@
-/* M1/C2 探针：跨 owner（进程）共享 AP uthread runner + 远程阻塞让出。
- * 两个子进程各自创建一个 pthread worker，worker 进入 FUTEX_WAIT 时远程
- * runner 让出 AP；主线程在用户态自旋并稍后唤醒。探针要求两个子进程都
- * 完成 futex 阻塞/唤醒/退出，且串口出现 yield 与不同 owner 的远程调度。 */
+/* M1/C2 探针：跨 owner（进程）共享 AP uthread runner + 远程阻塞让出 +
+ * 同 owner 多条远程线程。两个子进程各创建两个 pthread worker，worker 进入
+ * FUTEX_WAIT 时远程 runner 让出 AP；主线程在用户态自旋并稍后唤醒。探针
+ * 要求两个子进程的 4 个 worker 都完成 futex 阻塞/唤醒/退出，且串口出现
+ * yield、跨 owner 调度与每个 owner 至少 2 条不同 tid 的远程 dispatch。 */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <pthread.h>
@@ -12,10 +13,11 @@
 #include <sys/wait.h>
 #include <linux/futex.h>
 
-static volatile int g_word;
-static volatile int g_entered;
-static volatile int g_done;
-static volatile int g_wait_ret = -1;
+#define NWORKERS 2
+static volatile int g_word[NWORKERS];
+static volatile int g_entered[NWORKERS];
+static volatile int g_done[NWORKERS];
+static volatile int g_wait_ret[NWORKERS];
 static volatile int g_bad;
 
 static long futex_wait(volatile int *addr, int val)
@@ -30,16 +32,17 @@ static long futex_wake(volatile int *addr, int n)
 
 static void *wait_worker(void *arg)
 {
-    int id = (int)(intptr_t)arg;
-    printf("[M1:smpmulti] child%d worker enter\n", id);
+    int id = (int)((intptr_t)arg & 0xFF);
+    int wi = (int)(((intptr_t)arg >> 8) & 0xFF);
+    printf("[M1:smpmulti] child%d worker%d enter\n", id, wi);
     __sync_synchronize();
-    g_entered = 1;
-    long r = futex_wait(&g_word, 0);
-    printf("[M1:smpmulti] child%d worker wait_ret=%ld\n", id, r);
-    g_wait_ret = (int)r;
-    if (r != 0 || g_word != 1) g_bad = 1;
+    g_entered[wi] = 1;
+    long r = futex_wait(&g_word[wi], 0);
+    printf("[M1:smpmulti] child%d worker%d wait_ret=%ld\n", id, wi, r);
+    g_wait_ret[wi] = (int)r;
+    if (r != 0 || g_word[wi] != 1) g_bad = 1;
     __sync_synchronize();
-    g_done = 1;
+    g_done[wi] = 1;
     return NULL;
 }
 
@@ -81,35 +84,51 @@ static int wait_flag(volatile int *p, uint64_t ms)
 
 static int run_child(int id)
 {
-    g_word = 0;
-    g_entered = 0;
-    g_done = 0;
-    g_wait_ret = -1;
+    for (int wi = 0; wi < NWORKERS; wi++) {
+        g_word[wi] = 0;
+        g_entered[wi] = 0;
+        g_done[wi] = 0;
+        g_wait_ret[wi] = -1;
+    }
     g_bad = 0;
-    pthread_t th;
-    if (pthread_create(&th, NULL, wait_worker, (void *)(intptr_t)id) != 0) {
-        printf("[M1:smpmulti] child%d FAIL pthread_create\n", id);
-        return 1;
+    pthread_t th[NWORKERS];
+    for (int wi = 0; wi < NWORKERS; wi++) {
+        if (pthread_create(&th[wi], NULL, wait_worker,
+                           (void *)(intptr_t)(id | (wi << 8))) != 0) {
+            printf("[M1:smpmulti] child%d FAIL pthread_create %d\n", id, wi);
+            return 1;
+        }
     }
-    if (!wait_flag(&g_entered, 3000)) {
-        printf("[M1:smpmulti] child%d FAIL worker not entered\n", id);
-        _exit(1);
+    for (int wi = 0; wi < NWORKERS; wi++) {
+        if (!wait_flag(&g_entered[wi], 3000)) {
+            printf("[M1:smpmulti] child%d FAIL worker%d not entered\n", id, wi);
+            _exit(1);
+        }
     }
-    /* 保持用户态自旋，让 BSP tick 有机会把本进程及其他进程的 READY 线程
-     * 轮流 offer 给共享 AP runner；远程 worker 此时应在 futex_wait 让出。 */
-    spin_ms(500);
-    g_word = 1;
-    __sync_synchronize();
-    long wk = futex_wake(&g_word, 1);
-    printf("[M1:smpmulti] child%d wake wk=%ld\n", id, wk);
-    if (!wait_flag(&g_done, 3000)) {
-        printf("[M1:smpmulti] child%d FAIL worker not woken (wk=%ld)\n", id, wk);
-        _exit(1);
+    /* 保持用户态自旋，让 BSP tick 有机会把同 owner 两条 READY 线程以及
+     * 另一 owner 的线程轮流 offer 给共享 AP runner。 */
+    spin_ms(700);
+    for (int wi = 0; wi < NWORKERS; wi++) {
+        g_word[wi] = 1;
+        __sync_synchronize();
+        long wk = futex_wake(&g_word[wi], 1);
+        printf("[M1:smpmulti] child%d wake%d wk=%ld\n", id, wi, wk);
     }
-    int j = pthread_join(th, NULL);
-    printf("[M1:smpmulti] child%d ret=%d join=%d bad=%d\n",
-           id, g_wait_ret, j, g_bad);
-    return (j != 0 || g_bad || g_wait_ret != 0) ? 1 : 0;
+    int fails = 0;
+    for (int wi = 0; wi < NWORKERS; wi++) {
+        if (!wait_flag(&g_done[wi], 3000)) {
+            printf("[M1:smpmulti] child%d FAIL worker%d not woken\n", id, wi);
+            _exit(1);
+        }
+    }
+    for (int wi = 0; wi < NWORKERS; wi++) {
+        int j = pthread_join(th[wi], NULL);
+        printf("[M1:smpmulti] child%d worker%d ret=%d join=%d\n",
+               id, wi, g_wait_ret[wi], j);
+        if (j != 0 || g_wait_ret[wi] != 0) fails = 1;
+    }
+    printf("[M1:smpmulti] child%d bad=%d\n", id, g_bad);
+    return (fails || g_bad) ? 1 : 0;
 }
 
 int main(void)
@@ -127,7 +146,7 @@ int main(void)
             _exit(run_child(i));
         pids[i] = p;
     }
-    spin_user_ms(1200);
+    spin_user_ms(1800);
     int fails = 0;
     for (int i = 0; i < 2; i++) {
         int st = 0;
