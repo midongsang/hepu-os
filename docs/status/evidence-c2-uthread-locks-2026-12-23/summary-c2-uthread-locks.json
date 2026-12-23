@@ -1,0 +1,30 @@
+{
+  "stage": "C2 uthread cross-core state lock + remote futex block/wake/exit probe",
+  "kernel_bytes": 1396832,
+  "kernel_sha256": "c65b3492defa071adf15d4e01906a5104f03f77066c6748d5d148e23211bb5fd",
+  "image_sha256": "0dac13c858c647c68e76ebc8135b93b6e29a227c6428fda28c67abe11b9a29a3",
+  "boot_layout": "1396832/1441792 bytes (96.88%), margin=44960",
+  "gates": {
+    "shell_smp1": "GATE64-SHELL smp=1: PASS",
+    "shell_smp2": "GATE64-SHELL smp=2: PASS (second run; first run reset at ush external hello, see OPEN-EXEC-02)",
+    "desktop_smp2": "GATE64-DESKTOP smp=2: PASS"
+  },
+  "smp_spin_smp1": "[M1:smp] c0=186384384 c1=185466880 total0=188018017 total1=187237695 ms=1006 join=0,0; RESULT: PASS",
+  "smp_spin_smp2": "[M1:smp] c0=535363584 c1=255393792 total0=538790572 total1=257178212 ms=1000 join=0,0; RESULT: PASS",
+  "smp_spin_wait_smp1": "[M1:smpwait] ret=0,0,0 done=1,1,1 join=0 bad=0; RESULT: PASS",
+  "smp_spin_wait_smp2": "[M1:smpwait] ret=0,0,0 done=1,1,1 join=0 bad=0; RESULT: PASS; [UTREMOTE] offer/dispatch/exit tid=0x3FF cpu=0x1",
+  "panic": 0,
+  "tlb_warn": 0,
+  "desktop_tlb_shootdowns": "[SB22] tlb shootdowns=0x1",
+  "transient_failure": {
+    "what": "first shell SMP2 run with this image passed all prior probes and ktest, then reset to Stage2 at ush external hello; gate reported external hello timeout",
+    "reproduced": false,
+    "evidence": ["first-attempt-gate-shell-smp2.log", "first-attempt-serial-shell-smp2.txt"],
+    "tracking": "OPEN-EXEC-02"
+  },
+  "open_followups": [
+    "OPEN-C2-01 remaining: PCID not enabled; dedicated concurrent map/unmap/fault stress probe pending; shootdown timeout only WARNs and mapping proceeds; cross-core serial logs unsigned.",
+    "OPEN-C2-02 remaining: general remote migration still gated by smp_spin exe-name opt-in; no multi-owner/multi-remote concurrent futex/clone/exit stress; global g_ut_lock coarse and owner-exit vs active remote lifecycle/refcounts not fully modeled.",
+    "OPEN-C2-03: fork child CPU affinity fixed to parent; cross-core fork/wait4 pending."
+  ]
+}
