@@ -1949,6 +1949,9 @@ static int64_t sys_clone(int flags, uint64_t stack, uint64_t parent_tid,
     uint64_t tls_base = (flags & CLONE_SETTLS) ? tls : user_process_get_fsbase();
     int tid = uthread_create(slot, ret_rip, stack, tls_base);
     if (tid < 0) return HEPU_EAGAIN;
+    /* C2 OPEN-C2-02: 远程 uthread runner 对任意用户程序按需初始化，
+     * 不再用可执行文件名 opt-in；单核 init 返回 -3 不影响本地轮转。 */
+    { extern int uthread_remote_init(void); (void)uthread_remote_init(); }
     if ((flags & CLONE_CHILD_CLEARTID) && child_tid) {
         extern void uthread_set_clear_tid(int tid, uint64_t addr);
         uthread_set_clear_tid(tid, child_tid);

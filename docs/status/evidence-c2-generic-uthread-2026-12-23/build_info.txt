@@ -1,0 +1,7 @@
+d90bcca23501beb14d3c9561d4cd2d6e92f359eb8911b32e968af2c0e889d77f  kernel/arch/x86_64/uthread64.c
+fdee7a2be4d50698ba47117cbc9591fb3d50c38fccdcfba23c4e414f05fd8bda  kernel/arch/x86_64/user_process.c
+a5c5a8dc6fa29c577bc367fed8e5b84a0f1cfba119f647dcc6c473451a6cd7b9  kernel/arch/x86_64/syscall64_full.c
+3a7566cf322ac527eac5e9b7b0b67ccd191f62553d275a0e33383cfbec4f74c8  user/apps/linux_m1/generic_spin.c
+c2df22dc49f1e8d560034eab3241bbfea1ae07218d2091e8d2d901cb13b10ea9  kernel
+99d9b3cdff433885b9ea361f0eaee3981c120644933b648ded9fd32e251a4a18  image
+[BOOT-LAYOUT] OK: kernel=1400544/1441792 bytes (97.14%), margin=41248

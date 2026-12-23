@@ -15,6 +15,7 @@ build_one() {
 
 build_one pthread_test
 build_one futex_stress
+build_one generic_spin
 build_one smp_spin
 build_one smp_spin_wait
 build_one smp_spin_multi

@@ -2123,19 +2123,6 @@ extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const cha
         }
         proc->exe_path[i] = 0;
     }
-    /* C2 spike：只有 opt-in 探针才创建 AP uthread runner，避免影响其它门禁。 */
-    if (proc->exe_path[0]) {
-        const char *tag = "smp_spin";
-        for (const char *h = proc->exe_path; *h; h++) {
-            const char *a = h, *b = tag;
-            while (*a && *b && *a == *b) { a++; b++; }
-            if (!*b) {
-                extern int uthread_remote_init(void);
-                uthread_remote_init();
-                break;
-            }
-        }
-    }
     proc->cmdline_len = 0;
     if (argc > 0 && argv) {
         for (int a = 0; a < argc && proc->cmdline_len < (int)sizeof(proc->cmdline) - 1; a++) {
