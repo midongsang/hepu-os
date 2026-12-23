@@ -730,7 +730,14 @@ static void ut_remote_run_slot(int c, int slot)
     {
         extern uint64_t *syscall64_kstack_slot_ptr(void);
         extern uint64_t *syscall64_ustack_slot_ptr(void);
-        if (t->kstack_top) *syscall64_kstack_slot_ptr() = t->kstack_top;
+        if (t->kstack_top) {
+            *syscall64_kstack_slot_ptr() = t->kstack_top;
+            /* C2 OPEN-C2-03: 远程线程从用户态收中断时硬件按 TSS.RSP0 切栈。
+             * 必须指向该线程自己的内核栈，不能沿用 runner 进程栈（会覆盖
+             * runner 保存的恢复点）或全核固定栈（与进程切换共享）。 */
+            extern void gdt64_set_kernel_stack(uint64_t stack);
+            gdt64_set_kernel_stack(t->kstack_top);
+        }
         *syscall64_ustack_slot_ptr() = t->rsp;
         syscall64_set_pcpu_user_ctx(t->rip, t->rsp, t->rflags);
     }

@@ -1,0 +1,21 @@
+{
+  "kernel_bytes": 1397344,
+  "kernel_sha256": "b9d4dc9dc363d050e8da0cdac4ccc8951b0e6b08cdd7d3e9f3856f2bf27d227d",
+  "image_sha256": "aaede73334d2073614a4436acda1c980a24dfe07b9041c6cc3b66ca22df90cfd",
+  "gates": {
+    "shell_smp1": "PASS",
+    "shell_smp2": "PASS",
+    "desktop_smp2": "PASS"
+  },
+  "forktramp_cpu1_smp2": 10,
+  "forktramp_cpu0_smp1": 8,
+  "panic_smp2": 0,
+  "tlb_warn_smp2": 0,
+  "panic_desktop_smp2": 0,
+  "tlb_warn_desktop_smp2": 0,
+  "forktest_smp2": "PASS (child ran AP cpu=0x1, waitpid exit code 7)",
+  "fork_sig_test_smp2": "PASS (child ran AP cpu=0x1)",
+  "wait4_test_smp2": "PASS",
+  "smp_spin_wait_smp2": "PASS ret=0,0,0 done=1,1,1 join=0 bad=0",
+  "external_hello_smp2": "PASS"
+}

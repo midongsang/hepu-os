@@ -313,6 +313,8 @@ def run_shell(img, smp, workdir):
         ):
             if needle not in out:
                 return fail("forktest missing %r" % needle, serial, qlog.name)
+        if smp >= 2 and "[FORKTRAMP] cpu=0x1" not in out:
+            return fail("forktest child did not run on AP (no FORKTRAMP cpu=0x1)", serial, qlog.name)
 
         # P0-4: dup/dup2/dup3/fcntl 语义探针（没有 fork/wait，先于用户 shell）。
         out = kcmd("exec /bin/dup_test.elf", 20)
@@ -372,6 +374,8 @@ def run_shell(img, smp, workdir):
             return fail("fork_sig_test timeout", serial, qlog.name)
         if "[FSIG] RESULT: PASS" not in out:
             return fail("fork_sig_test failed", serial, qlog.name)
+        if smp >= 2 and "[FORKTRAMP] cpu=0x1" not in out:
+            return fail("fork_sig_test child did not run on AP", serial, qlog.name)
         with open(os.path.join(workdir, "fork-sig-smp%d.txt" % smp), "w",
                   encoding="utf-8") as fsiglog:
             fsiglog.write(out)

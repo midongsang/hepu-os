@@ -208,6 +208,11 @@ static uint64_t scheduler_ticks = 0;
 
 /* Per-CPU当前进程索引（每个CPU独立运行） */
 static volatile int per_cpu_current_idx[16];  /* 16 = MAX_CPUS */
+/* C2 OPEN-C2-03: 切换后延迟清理旧进程 running_on。
+ * context_switch_64 没有"旧栈上执行后续代码"的机会，必须由新上下文恢复后
+ * 的第一段 C 代码把 running_on 清成 -1；否则 waitpid 会太早回收僵尸 PCB，
+ * 父核复用槽位时 AP 还在 context_switch/退出路径上使用旧栈与 PCB。 */
+static volatile int g_switch_old_idx[16];
 
 /* SMP 完整化: 每核专属 idle 槽。
  *
@@ -305,6 +310,7 @@ void process64_init(void)
     /* 初始化per-CPU当前进程为idle（索引0） */
     for (int i = 0; i < 16; i++) {
         per_cpu_current_idx[i] = 0;
+        g_switch_old_idx[i] = -1;
     }
     next_cpu_assign = 0;
 
@@ -1054,10 +1060,25 @@ int process64_reap_orphans(void)
  * 互相踩掉 context_switch 保存在栈上的返回地址。 */
 static void process64_set_syscall_stack(int idx)
 {
-    if (idx < 0 || idx >= MAX_PROCESSES) return;
-    if (!processes[idx].stack || processes[idx].stack_size == 0) return;
-    uint64_t top = (uint64_t)processes[idx].stack + processes[idx].stack_size;
+    extern void gdt64_set_kernel_stack(uint64_t stack);
+    extern uint64_t gdt64_kstack_top_for_cpu(int cpu);
+    extern uint32_t smp_get_current_cpu(void);
+    uint64_t top = 0;
+    if (idx >= 0 && idx < MAX_PROCESSES &&
+        processes[idx].stack && processes[idx].stack_size > 0) {
+        top = (uint64_t)processes[idx].stack + processes[idx].stack_size;
+    } else {
+        /* idle/无 PCB 栈的上下文：回落到本核初始内核栈，避免 TSS.RSP0 指向
+         * 已退出进程或即将释放的栈。 */
+        top = gdt64_kstack_top_for_cpu((int)smp_get_current_cpu());
+    }
+    if (!top) return;
     __asm__ volatile("movq %0, %%gs:0x00" :: "r"(top) : "memory");
+    /* C2 OPEN-C2-03: 旧实现只切 syscall 内核栈，TSS.RSP0 仍是每核固定栈。
+     * 中断从用户态进入内核时硬件按 RSP0 切栈；AP 上两个用户进程轮转时
+     * 会把对方留在该固定栈上的中断帧覆盖，恢复后 RIP 变成 stack canary。
+     * 进程切换必须同步 TSS.RSP0 到新进程的私有内核栈。 */
+    gdt64_set_kernel_stack(top);
 }
 
 static void process64_switch_user_stack(process_t *old, int new_idx)
@@ -1075,6 +1096,18 @@ int process64_current_is_idle(void)
 {
     process_t *cur = process64_get_current();
     return (!cur || proc_is_cpu_idle(cur)) ? 1 : 0;
+}
+
+void process64_retire_switched_old(uint32_t cpu)
+{
+    if (cpu >= 16) return;
+    int old_idx = g_switch_old_idx[cpu];
+    if (old_idx < 0 || old_idx >= MAX_PROCESSES) return;
+    if (processes[old_idx].state != PROC_STATE_UNUSED &&
+        processes[old_idx].running_on >= 0) {
+        processes[old_idx].running_on = -1;
+    }
+    g_switch_old_idx[cpu] = -1;
 }
 
 int process64_schedule(void)
@@ -1162,8 +1195,9 @@ int process64_schedule(void)
         per_cpu_current_idx[cur_cpu] = idx;
         { extern void syscall64_bind_fork_snap(int);
           syscall64_bind_fork_snap(idx); }
-        /* 归属交接: old 不再由本核执行, new 改由本核执行 */
-        if (old) old->running_on = -1;
+        /* 归属交接: old 不再由本核执行, new 改由本核执行。
+         * old->running_on 延迟到新上下文恢复后清理，防止父核 waitpid 过早回收。 */
+        g_switch_old_idx[cur_cpu] = old ? (int)(old - processes) : -1;
         processes[idx].running_on = (int)cur_cpu;
 
         /* 实际上下文切换 —— 必须先释放调度锁并恢复调用方的 IF, 见函数头注释 */
@@ -1177,6 +1211,7 @@ int process64_schedule(void)
                 { extern void irq_ctx_switch_note(void); irq_ctx_switch_note(); }
                 context_switch_64((uint64_t *)&old->context, (uint64_t *)&processes[idx].context);
             }
+            process64_retire_switched_old(cur_cpu);
             return ret_pid;
         }
     }
@@ -1219,7 +1254,7 @@ int process64_schedule(void)
             per_cpu_current_idx[cur_cpu] = idx;
             { extern void syscall64_bind_fork_snap(int);
               syscall64_bind_fork_snap(idx); }
-            if (old) old->running_on = -1;
+            g_switch_old_idx[cur_cpu] = old ? (int)(old - processes) : -1;
             processes[idx].running_on = (int)cur_cpu;
 
             {
@@ -1232,6 +1267,7 @@ int process64_schedule(void)
                     { extern void irq_ctx_switch_note(void); irq_ctx_switch_note(); }
                     context_switch_64((uint64_t *)&old->context, (uint64_t *)&processes[idx].context);
                 }
+                process64_retire_switched_old(cur_cpu);
                 return ret_pid;
             }
         }
@@ -1266,7 +1302,7 @@ int process64_schedule(void)
               syscall64_bind_fork_snap(idle_idx); }
             per_cpu_current_pid[cur_cpu] = ip->pid;
             if (old->state == PROC_STATE_RUNNING) old->state = PROC_STATE_READY;
-            old->running_on = -1;
+            g_switch_old_idx[cur_cpu] = (int)(old - processes);
             ip->running_on = (int)cur_cpu;
             sched_lock_release(sched_iflags);
             process64_set_syscall_stack(idle_idx);
@@ -1277,6 +1313,7 @@ int process64_schedule(void)
             __asm__ volatile("sti" ::: "memory");
             { extern void irq_ctx_switch_note(void); irq_ctx_switch_note(); }
             context_switch_64((uint64_t *)&old->context, (uint64_t *)&ip->context);
+            process64_retire_switched_old(cur_cpu);
             return ret_pid;
         }
     }
@@ -1295,29 +1332,47 @@ void process64_enqueue_pid(int pid)
         if (processes[i].pid == pid && processes[i].state != PROC_STATE_UNUSED) { idx = i; break; }
     }
     if (idx >= 0) {
-        /* SYS-06: 只把 fork 子进程固定交给发起 fork 的核。AP 的就绪队列
-         * 唤醒在当前实现里并非每次可靠，子进程被分到 AP 时父进程 wait4
-         * 会空转；固定在父核后走 direct-wait 的 64KB 栈切换路径，语义不变。
-         * 普通进程仍保留原有 cpu_id 分配，不能被这里一并改掉。 */
+        /* C2 OPEN-C2-03: fork 子进程不再无条件钉死在父核。
+         * 策略：
+         *   1) 保留桌面合成器特例：udesk 在 BSP idle 上下文 fork 应用时，
+         *      即使 AP 正忙也优先放到第一颗在线 AP，避免 idle 上下文不能
+         *      调度子进程；
+         *   2) 一般路径：若存在可接收普通进程调度的在线 AP（未处于远程
+         *      uthread 独占或 wait4 direct-wait），把子进程交给它并行跑；否则
+         *      留在当前核（保持既有 direct-wait 语义）。普通进程
+         *      （parent_pid==0）保留原分配。 */
         if (processes[idx].parent_pid > 0) {
             extern uint32_t smp_get_current_cpu(void);
-            int __target = (int)smp_get_current_cpu();
-            /* K0/K1: BSP 上由启动路径 hepu_exec 拉起的用户态桌面合成器运行在
-             * idle 上下文里；它 fork 出的应用若仍绑到 BSP，idle 上下文不会进入
-             * process64_schedule，子进程永远得不到调度。此类子进程改绑到在线 AP，
-             * 让 AP 调度器运行它，BSP 合成器与 AP 应用通过 IPC/SHM 协作。 */
-            {
-                extern int process64_current_is_idle(void);
-                extern uint32_t smp_get_cpu_count(void);
-                extern int smp_cpu_is_online(uint32_t cpu_id);
-                extern int process64_ap_sched_ready(void);
-                extern int desk_udesk_exec_active(void);
-                /* 只在用户态桌面（udesk64）运行期间做这次改绑；普通 shell
-                 * 里 exec/fork（如 ipc_client）的 fork 子进程必须留在父核，
-                 * 否则 AP 上的 fork 返回路径会崩。 */
-                if (desk_udesk_exec_active() && process64_current_is_idle() && process64_ap_sched_ready()) {
-                    uint32_t __cnt = smp_get_cpu_count();
+            extern uint32_t smp_get_cpu_count(void);
+            extern int smp_cpu_is_online(uint32_t cpu_id);
+            extern int process64_ap_sched_ready(void);
+            extern int desk_udesk_exec_active(void);
+            extern int process64_current_is_idle(void);
+            uint32_t __self = smp_get_current_cpu();
+            uint32_t __cnt = smp_get_cpu_count();
+            int __target = (int)__self;
+            int __desk_force = 0;
+            if (__cnt > 1 && process64_ap_sched_ready()) {
+                if (desk_udesk_exec_active() && process64_current_is_idle()) {
+                    __desk_force = 1;
+                } else {
+                    extern int uthread_remote_active_cpu(int cpu);
+                    extern int process64_direct_wait_active(uint32_t cpu_id);
+                    for (uint32_t __c = 0; __c < __cnt && __c < 16; __c++) {
+                        if ((int)__c == (int)__self) continue;
+                        if (!smp_cpu_is_online(__c)) continue;
+                        /* AP 正被远程 uthread 独占或处于 wait4 direct-wait 时，
+                         * 其调度器不能接收普通 fork 子进程；其余在线 AP 可抢占
+                         * 运行中的普通 daemon（residentd 等），由调度器时间片轮转。 */
+                        if (uthread_remote_active_cpu((int)__c)) continue;
+                        if (process64_direct_wait_active(__c)) continue;
+                        __target = (int)__c;
+                        break;
+                    }
+                }
+                if (__desk_force) {
                     for (uint32_t __c = 1; __c < __cnt && __c < 16; __c++) {
+                        if ((int)__c == (int)__self) continue;
                         if (smp_cpu_is_online(__c)) { __target = (int)__c; break; }
                     }
                 }
@@ -1390,8 +1445,9 @@ void process64_fork_exit_to_scheduler(uint64_t child_pml4)
     if (idx >= 0 && idx < MAX_PROCESSES) {
         exiting_pid = processes[idx].pid;
         processes[idx].page_table = 0;
-        /* 用户地址空间已销毁且已切到内核 CR3，父进程此时才允许回收。 */
-        processes[idx].running_on = -1;
+        /* 保留 running_on 直到调度器切到新上下文；父进程 waitpid 以
+         * running_on<0 作为可回收条件，不能在这里提前放行，否则父核会
+         * 在 AP 仍位于退出路径时复用该 PCB/栈。 */
     }
     if (exiting_pid > 0) {
         extern void user_process_fork_release(int pid);
@@ -1420,6 +1476,7 @@ void process64_fork_exit_to_scheduler(uint64_t child_pml4)
                 per_cpu_current_pid[curcpu] = g_up_wait_parent_pid[t];
             }
             extern void context_switch_64(uint64_t *old_ctx, uint64_t *new_ctx);
+            old->running_on = -1;
             { extern void irq_ctx_switch_note(void); irq_ctx_switch_note(); }
             context_switch_64((uint64_t *)&old->context, (uint64_t *)&g_up_wait_ctx[t]);
             while (1) { __asm__ volatile("hlt"); }
@@ -1692,6 +1749,22 @@ int process64_migrate_same_core_child(int pid, uint32_t cur_cpu)
     if (child->cpu_id == (int)cur_cpu) {
         sched_lock_release(f);
         return 0;
+    }
+    /* C2 OPEN-C2-03: 子进程已分配给另一颗在线核时，不要把它抢回父核。
+     * 抢回是 SYS-06 在 AP fork 返回未验证时的规避；现在由 AP IPI/定时器
+     * 调度该子进程，父进程在 waitpid 里轮询 ZOMBIE 即可。只有目标核不在线
+     * 或 AP 调度未就绪时才允许迁回父核。 */
+    {
+        extern uint32_t smp_get_cpu_count(void);
+        extern int smp_cpu_is_online(uint32_t cpu_id);
+        extern int process64_ap_sched_ready(void);
+        uint32_t __cnt = smp_get_cpu_count();
+        int __t = child->cpu_id;
+        if (__t > 0 && __t < (int)__cnt && __t < 16 &&
+            smp_cpu_is_online((uint32_t)__t) && process64_ap_sched_ready()) {
+            sched_lock_release(f);
+            return 0;
+        }
     }
 
     remove_from_ready_queue_locked(cidx);
