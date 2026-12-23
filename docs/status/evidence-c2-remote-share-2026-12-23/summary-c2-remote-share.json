@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-23",
+  "status": "OPEN-C2-02 partial closure: remote futex yield + cross-owner runner sharing",
+  "kernel_sha256": "94b55014430eaec67ac08d0993f002dbd018ae3767a14858adbe7fae503f2c99",
+  "image_sha256": "71ef7fd630bfc711eca7c4101f75338779bbbbd62183f99309332011b6101a2f",
+  "boot_layout": "OK: 1398304/1441792 bytes (96.98%), margin=43488",
+  "gates": {
+    "shell_smp1": {
+      "result": "PASS",
+      "panic": 0,
+      "tlb_warn": 0,
+      "owners": [],
+      "offers": 0,
+      "dispatches": 0,
+      "yields": 0,
+      "exits": 0,
+      "smpmulti_pass": true
+    },
+    "shell_smp2": {
+      "result": "PASS",
+      "repeat_result": "PASS",
+      "panic": 0,
+      "tlb_warn": 0,
+      "owners": [
+        "0x1",
+        "0x2",
+        "0x3"
+      ],
+      "offers": 10,
+      "dispatches": 10,
+      "yields": 6,
+      "exits": 4,
+      "smpmulti_pass": true
+    },
+    "shell_smp2_repeat": {
+      "result": "PASS",
+      "panic": 0,
+      "tlb_warn": 0,
+      "owners": [
+        "0x1",
+        "0x2",
+        "0x3"
+      ],
+      "offers": 10,
+      "dispatches": 10,
+      "yields": 6,
+      "exits": 4,
+      "smpmulti_pass": true
+    },
+    "desktop_smp2": {
+      "result": "PASS",
+      "panic": 0,
+      "tlb_warn": 0,
+      "owners": [],
+      "offers": 0,
+      "dispatches": 0,
+      "yields": 0,
+      "exits": 0,
+      "smpmulti_pass": false
+    }
+  },
+  "notes": [
+    "smp_spin_multi: two fork children (owner 0x2/0x3), each with a pthread worker entering FUTEX_WAIT; AP runner dispatches both owners and re-offers after yield; both join/exit ret=0 bad=0",
+    "sys_waitpid wait loops now open an interrupt window (sti; pause; cli) so BSP can answer AP TLB shootdown IPIs and let timer scheduling run",
+    "ut_remote_restore_runner_env restores per-CPU syscall context slots, TSS.RSP0, FS_BASE and canonical GS_BASE/KERNEL_GS_BASE after remote yield/exit",
+    "FORKTRAMP line and user stdout writes hold print_lock across the whole line"
+  ],
+  "still_open": [
+    "smp_spin exe-name opt-in remains",
+    "same-owner multi remote thread concurrency stress and owner exit active remote reclamation refcount still open",
+    "g_ut_lock remains coarse global lock",
+    "fork placement load balancing still basic"
+  ]
+}

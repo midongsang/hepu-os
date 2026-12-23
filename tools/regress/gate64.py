@@ -13,6 +13,7 @@
 """
 import argparse
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -451,6 +452,21 @@ def run_shell(img, smp, workdir):
         with open(os.path.join(workdir, "smp-spin-wait-smp%d.txt" % smp), "w",
                   encoding="utf-8") as swlog:
             swlog.write(out)
+
+        # C2 OPEN-C2-02: 跨 owner 共享 AP runner 与远程 futex 阻塞让出。
+        out = kcmd("exec /bin/m1_smp_spin_multi.elf", 60)
+        if out is None:
+            return fail("smp_spin_multi timeout", serial, qlog.name)
+        if "[M1:smpmulti] RESULT: PASS" not in out:
+            return fail("smp_spin_multi failed", serial, qlog.name)
+        if smp >= 2:
+            owners = set(re.findall(r"\[UTREMOTE\](?: offer| dispatch)[^\n]*owner=(0x[0-9a-fA-F]+)", out))
+            if "[UTREMOTE] yield" not in out or len(owners) < 2:
+                return fail("smp_spin_multi missing cross-owner yield (owners=%d)" % len(owners),
+                            serial, qlog.name)
+        with open(os.path.join(workdir, "smp-spin-multi-smp%d.txt" % smp), "w",
+                  encoding="utf-8") as smlog:
+            smlog.write(out)
 
         # P0-4: wait4 在 UP 与 SMP2 都验。SMP2 同核阻塞时父进程会把
         # READY 子进程迁到另一颗在线 CPU；迁不动才保持自旋。

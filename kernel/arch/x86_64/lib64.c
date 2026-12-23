@@ -383,7 +383,7 @@ void serial_puts_raw(const char *str)
 }
 
 /* 输出16进制数（64位） */
-void vga_put_hex(uint64_t val)
+void vga_put_hex_nolock(uint64_t val)
 {
     char hex[] = "0123456789ABCDEF";
     char buf[17];
@@ -403,6 +403,13 @@ void vga_put_hex(uint64_t val)
 
     vga_puts("0x");
     vga_puts(buf + start);
+}
+
+void vga_put_hex(uint64_t val)
+{
+    uint64_t f = spinlock_lock_irqsave(&print_lock);
+    vga_put_hex_nolock(val);
+    spinlock_unlock_irqrestore(&print_lock, f);
 }
 
 /* 内存设置：用 rep stosb 交给 TCG 的字符串指令快路径。

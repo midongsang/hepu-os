@@ -141,10 +141,18 @@ uint64_t syscall64_fork_user_prepare(void)
         extern int process64_current_index(void);
         extern int process64_pid_at_index(int);
         int ci = process64_current_index();
-        vga_puts("[FORKTRAMP] cpu="); vga_put_hex((uint64_t)cpu);
-        vga_puts(" idx="); vga_put_hex((uint64_t)ci);
-        vga_puts(" pid="); vga_put_hex((uint64_t)process64_pid_at_index(ci));
-        vga_puts("\n");
+        /* 整行持有打印锁：跨核父/子同时在用户返回路径打印时，逐段 vga_puts
+         * 会让另一核插进字中间，门禁 grep "[FORKTRAMP] cpu=0x1" 偶发失败。 */
+        extern uint64_t print_lock_acquire(void);
+        extern void print_lock_release(uint64_t);
+        extern void vga_puts_nolock(const char *);
+        extern void vga_put_hex_nolock(uint64_t);
+        uint64_t pf = print_lock_acquire();
+        vga_puts_nolock("[FORKTRAMP] cpu="); vga_put_hex_nolock((uint64_t)cpu);
+        vga_puts_nolock(" idx="); vga_put_hex_nolock((uint64_t)ci);
+        vga_puts_nolock(" pid="); vga_put_hex_nolock((uint64_t)process64_pid_at_index(ci));
+        vga_puts_nolock("\n");
+        print_lock_release(pf);
     }
     {
         extern uint64_t syscall64_fork_snap_fsbase(uint64_t);
@@ -190,6 +198,33 @@ void syscall64_set_pcpu_user_ctx(uint64_t rip, uint64_t rsp, uint64_t rflags)
     pc->syscall_ret_rip = rip;
     pc->user_stack = rsp;
     pc->syscall_ret_rflags = rflags;
+}
+
+/* C2 OPEN-C2-02: 远程 uthread 在 AP 上执行时会改写本核 syscall 上下文槽
+ * （kernel_stack/user_stack/ret_rip/ret_rflags/kernel_rsp）。被抢占的进程
+ * 可能正停在 syscall 中间（如 clone），yield/exit 切回 runner 前必须把这
+ * 五个槽恢复成进入远程线程前的值，否则原进程的 syscall 继续执行会读到
+ * 远程线程的返回 RIP/内核栈（实测 clone 创建出 rip=0 的线程）。 */
+void syscall64_save_pcpu_ctx(uint64_t out[5])
+{
+    percpu_data_t *pc = syscall64_pcpu();
+    if (!pc || !out) return;
+    out[0] = pc->kernel_stack;
+    out[1] = pc->user_stack;
+    out[2] = pc->syscall_ret_rip;
+    out[3] = pc->syscall_ret_rflags;
+    out[4] = pc->syscall_kernel_rsp;
+}
+
+void syscall64_restore_pcpu_ctx(const uint64_t in[5])
+{
+    percpu_data_t *pc = syscall64_pcpu();
+    if (!pc || !in) return;
+    pc->kernel_stack = in[0];
+    pc->user_stack = in[1];
+    pc->syscall_ret_rip = in[2];
+    pc->syscall_ret_rflags = in[3];
+    pc->syscall_kernel_rsp = in[4];
 }
 
 uint64_t syscall64_pcpu_ret_rip(void)    { return syscall64_pcpu()->syscall_ret_rip; }

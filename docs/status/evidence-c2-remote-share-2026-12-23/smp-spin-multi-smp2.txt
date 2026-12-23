@@ -1,0 +1,100 @@
+ exec /bin/m1_smp_spin_multi.elf[EXEC] Loading /bin/m1_smp_spin_multi.elf
+[USER64] exec: /bin/m1_smp_spin_multi.elf
+[USER64] exec: read 16760 bytes
+[USER64] exec: entry=0x0000000000001560
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x5000
+[ELF64] Loading ELF64: entry=0x1560, phdr=0xD
+[ELF64] Total memory needed: 0x5000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x910, memsz=0x910
+[ELF64] Segment 0x3: vaddr=0x1000, filesz=0x811, memsz=0x811
+[ELF64] Segment 0x4: vaddr=0x2000, filesz=0x398, memsz=0x398
+[ELF64] Segment 0x5: vaddr=0x3D68, filesz=0x2AC, memsz=0x2D0
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAF1C, memsz=0xAF1C
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 5 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x50001560 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3A6BCA0
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/m1_smp_spin_multi.elf
+[USER64] initial stack: rsp=0x6FFFFCA0 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/m1_smp_spin_multi.elf (PID=101, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x000000000079F490 (exec stack copy skipped)
+[USER64] Switching to user process /bin/m1_smp_spin_multi.elf (CR3=0x0000000003A69000)
+[UNAME buf=0x1879045824]
+[M1:smpmulti] start
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x38DB20 retrip=0x640EAA57 ursp=0x6FFFF9F8 w0x0=0x640EA61F w0x1=0x6003B0C8 w0x2=0x6003B0C8 w0x3=0x6003B0D8 w0x4=0x6003B0D8 w0x5=0x20037F w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x3A69000 cr3=0x3A69000
+[ASPACE] fork: user aspace copied pml4=0x3EE0000 pd1[128] parent=0x3B6F027 child=0x3EE3027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=15, prio=2)
+[USER64] fork child user slot pid=0xF slot=0x2 proc64=0x7
+[SYSCALL] fork() created child pid: 15
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0xF
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x38DB20 retrip=0x640EAA57 ursp=0x6FFFF9F8 w0x0=0x640EA61F w0x1=0x6003B0C8 w0x2=0x6003B0C8 w0x3=0x6003B0D8 w0x4=0x6003B0D8 w0x5=0x20037F w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x3A69000 cr3=0x3A69000
+[UTHREAD] created tid=0x400 owner=0x2
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x400 (shared pml4, entry=0x0x6412670D, stack=0x0x6432AF00)
+[ASPACE] fork: user aspace copied pml4=0x42BA000 pd1[128] parent=0x3B6F027 child=0x42BD027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=16, prio=2)
+[USER64] fork child user slot pid=0x10 slot=0x3 proc64=0x8
+[SYSCALL] fork() created child pid: 16
+[UTREMOTE] offer tid=0x400 owner=0x2 cpu=0x1
+[FORKTRAMP] cpu=0x1 idx=0x8 pid=0x10
+[UTREMOTE] dispatch tid=0x400 owner=0x2 cpu=0x1 rip=0x6412670D
+[M1:smpmulti] child0 worker enter
+[UTREMOTE] yield tid=0x400 cpu=0x1
+[UTHREAD] created tid=0x401 owner=0x3
+[UTREMOTE] offer tid=0x401 owner=0x3 cpu=0x1
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x401 (shared pml4, entry=0x0x6412670D, stack=0x0x6432AF00)
+[UTREMOTE] dispatch tid=0x401 owner=0x3 cpu=0x1 rip=0x6412670D
+[M1:smpmulti] child1 worker enter
+[UTREMOTE] yield tid=0x401 cpu=0x1
+[UTREMOTE] offer tid=0x400 owner=0x2 cpu=0x1
+[M1:smpmulti] child0 wake wk=1
+[UTREMOTE] dispatch tid=0x400 owner=0x2 cpu=0x1 rip=0x6411E81D
+[UTREMOTE] yield tid=0x400 cpu=0x1
+[UTREMOTE] offer tid=0x400 owner=0x2 cpu=0x1
+[UTREMOTE] dispatch tid=0x400 owner=0x2 cpu=0x1 rip=0x6409114B
+[M1:smpmulti] child0 worker wait_ret=0
+[UT] exit ticks2=0xD10 switches=0x149
+[UTREMOTE] exit tid=0x400 cpu=0x1
+[M1:smpmulti] child0 ret=0 join=0 bad=0
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1678682929
+[UTREMOTE] offer tid=0x401 owner=0x3 cpu=0x1
+[UTREMOTE] dispatch tid=0x401 owner=0x3 cpu=0x1 rip=0x6411E81D
+[M1:smpmulti] child1 worker wait_ret=0
+[UT] exit ticks2=0xD10 switches=0x149
+[UTREMOTE] exit tid=0x401 cpu=0x1
+[M1:smpmulti] child1 wake wk=1
+[M1:smpmulti] child1 ret=0 join=0 bad=0
+
+[SYSCALL64] fork-child exit pidx=8 code=0 curidx=8 retrip=1678682929
+[WAIT] pid=15 opt=0
+[WAIT] ret=15
+[WAIT] pid=16 opt=0
+[WAIT] ret=16
+[M1:smpmulti] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/m1_smp_spin_multi.elf rc=101
+hepu@os:~$ 
