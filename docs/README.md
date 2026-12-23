@@ -165,6 +165,7 @@ source_of_truth: frontmatter of docs/*
 ## status
 
 - [C1 状态：64 位 futex 按线程阻塞（2026-12-23）](status/C1_FUTEX_BLOCK_2026-12-23.md)
+- [C2 进展：解除 fork 子进程父核固定与跨核 fork 返回/等待（2026-12-23）](status/C2_FORK_CROSS_CORE_2026-12-23.md)
 - [C2 状态：多核用户线程设计 spike（2026-12-23）](status/C2_MULTICORE_UTHREAD_SPIKE_2026-12-23.md)
 - [C2 进展：并发安全 TLB shootdown 与共享页表锁（2026-12-23）](status/C2_TLB_SHOOTDOWN_2026-12-23.md)
 - [C2 进展：uthread 跨核状态锁与远程 futex 阻塞/唤醒探针（2026-12-23）](status/C2_UTHREAD_LOCKS_2026-12-23.md)

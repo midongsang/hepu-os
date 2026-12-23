@@ -1050,9 +1050,10 @@ static int64_t sys_read(int fd, char *buf, int count)
                 extern int process64_current_index(void);
                 extern int process64_schedule(void);
                 if (process64_current_index() > 0) {
-                    __asm__ volatile("sti" ::: "memory");
+                    /* 调用调度器必须保持 IF=0：sched_lock_release 会恢复入口 IF，
+                     * 若先 sti，释放锁到 context_switch 之间会被 AP 定时器嵌套调度，
+                     * 两套调度帧踩同一内核栈。让出后由循环重新开中断/等事件。 */
                     process64_schedule();
-                    __asm__ volatile("cli" ::: "memory");
                 } else {
                     extern int process64_up_wait_switch_any_child(int);
                     extern int user_process_get_current_pid(void);
@@ -1530,9 +1531,8 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
                 extern int process64_up_wait_switch(int child_pid);
                 if (process64_up_wait_switch(wpid) < 0) {
                     extern int process64_schedule(void);
-                    __asm__ volatile("sti" ::: "memory");
+                    /* IF=0 下让出，避免 AP 定时器在调度切换窗口嵌套重入。 */
                     process64_schedule();
-                    __asm__ volatile("cli" ::: "memory");
                 }
             } else {
                 extern int process64_up_wait_switch(int child_pid);
@@ -4298,7 +4298,8 @@ static int64_t sys_sleep(uint64_t milliseconds)
           if (process64_current_is_idle()) {
               asm volatile("sti; hlt; cli" ::: "memory");
           } else {
-              asm volatile("sti" ::: "memory");
+              /* IF=0 下让出；若切回本进程，后面的 sti;hlt 再等下一 tick，
+               * 绝不能在释放调度锁前先 sti，否则 AP 定时器可在切栈窗口嵌套调度。 */
               { extern int process64_schedule(void); process64_schedule(); }
               asm volatile("sti; hlt; cli" ::: "memory");
           } }

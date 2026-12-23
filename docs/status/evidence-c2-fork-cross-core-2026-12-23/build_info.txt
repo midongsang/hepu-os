@@ -1,0 +1,6 @@
+commit_base=4dafec60844f4231cd9e84bfffa4f58234294c5b
+kernel=1397344 bytes
+kernel_sha256=b9d4dc9dc363d050e8da0cdac4ccc8951b0e6b08cdd7d3e9f3856f2bf27d227d
+img=/tmp/hepu_c2_fork_final.img
+img_sha256=aaede73334d2073614a4436acda1c980a24dfe07b9041c6cc3b66ca22df90cfd
+layout=[BOOT-LAYOUT] OK: kernel=1397344/1441792 bytes (96.92%), margin=44448

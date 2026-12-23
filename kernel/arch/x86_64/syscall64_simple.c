@@ -131,6 +131,10 @@ uint64_t syscall64_fork_user_prepare(void)
 {
     (void)fork_if0_required();
     int cpu = syscall_current_cpu();
+    /* C2 OPEN-C2-03: 新 fork 子进程第一次在 AP 上恢复时，前一个进程的
+     * running_on 仍待清理；在切回用户态前补上，waitpid 才能安全收尸。 */
+    { extern void process64_retire_switched_old(uint32_t cpu);
+      if (cpu >= 0 && cpu < 16) process64_retire_switched_old((uint32_t)cpu); }
     if (cpu < 0 || cpu >= SYSCALL_MAX_CPUS) return 0;
     uint64_t snap = percpu_data[cpu].fork_snap;
     {
