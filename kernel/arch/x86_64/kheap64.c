@@ -187,7 +187,7 @@ void kmem_trace_dump(void)
 }
 
 /* V0.54.6: kheap 从 8MB 扩到 32MB
- * 前置: Stage2 页表已扩到 24×2MB (48MB) + 基址移到 0x2E00000 (不被 BSS 覆盖) */
+ * 前置: Stage2 页表已扩到 24×2MB (48MB) + 基址移到 0x2F00000 (不被 BSS 覆盖) */
 #define KHEAP_SIZE (32 * 1024 * 1024)
 static uint8_t kheap_memory[KHEAP_SIZE] __attribute__((aligned(4096)));
 

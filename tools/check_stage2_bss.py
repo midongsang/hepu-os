@@ -33,7 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ====== 硬编码的 Stage2 页表配置（唯一事实源，必须与 stage2_64.S 同步）======
 # 任何扩大 kheap / 扩大 BSS 的改动，必须同步修改这里
-PT_BASE        = 0x2E00000   # 页表基址 (物理)
+PT_BASE        = 0x2F00000   # 页表基址 (物理)
 PD_ENTRIES     = 24          # PD 低地址 2MB 大页数 = 24 → 48MB 覆盖
 PT_COVERAGE    = PD_ENTRIES * 2 * 1024 * 1024   # 0x3000000
 KERNEL_ENTRY   = 0x100000    # 内核加载地址
@@ -253,7 +253,7 @@ if errors:
     print('')
     print('修复参考:')
     print(f'  - 若 BSS/heap 超出 PT 覆盖: 改 stage2_64.S 中 movl $24, %ecx 为更大值')
-    print(f'  - 若 PT_BASE 落入 BSS:      改 .equ PT_BASE, 0x2E00000 为更高地址')
+    print(f'  - 若 PT_BASE 落入 BSS:      改 .equ PT_BASE, 0x2F00000 为更高地址')
     print(f'  - 若早期栈越界:             改 entry_64.S 的 hepu_kstack_top 切换点，禁止回到 0x8F000-0x90000')
     print(f'  - 改完 Stage2 后, 同步更新本脚本顶部的 PT_BASE / PD_ENTRIES')
     sys.exit(1)
