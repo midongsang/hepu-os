@@ -648,7 +648,6 @@ extern void process64_enqueue_pid(int pid);
 extern void process64_set_parent_pid(int pid, int parent_pid);
 extern uint64_t user_process_slot_page_table(int slot);
 extern int user_process_set_proc64_slot(int pidx, int uslot);
-extern int user_process_slot_exe_contains(int slot, const char *needle);
 extern uint32_t smp_get_cpu_count(void);
 extern int smp_cpu_is_online(uint32_t cpu_id);
 extern void syscall64_set_pcpu_user_ctx(uint64_t rip, uint64_t rsp, uint64_t rflags);
@@ -673,10 +672,10 @@ static int ut_rip_mapped_owner(int owner, uint64_t rip)
 }
 
 /* BSP 时钟 tick 在持 g_ut_lock 时调用：给空闲 AP runner offer 一条 READY
- * 线程。C2 OPEN-C2-02：优先当前 owner，同时扫描所有 opt-in 进程，允许
+ * 线程。C2 OPEN-C2-02：优先当前 owner，同时扫描所有拥有线程的进程，允许
  * 不同 owner 共享 runner；同一 owner 也不再用“一次只能一条远程线程”限制，
- * 由 READY/run_cpu/remote_cpu 状态防止重复 offer。opt-in 仍保留到
- * OPEN-C2-01/02 全部边界收口后再放开。 */
+ * 由 READY/run_cpu/remote_cpu 状态防止重复 offer。远程 runner 在首次用户
+ * 线程 clone 时按需初始化，不再依赖 exe 文件名 opt-in。 */
 static void ut_try_offer_remote_locked(int c, int owner, int cur)
 {
     if (!g_remote_ready) return;
@@ -690,7 +689,6 @@ static void ut_try_offer_remote_locked(int c, int owner, int cur)
         if (lo < 0) lo = 0;
         if (hi > MAX_UTHREAD_OWNERS) hi = MAX_UTHREAD_OWNERS;
         for (int ow = lo; ow < hi && cand < 0; ow++) {
-            if (!user_process_slot_exe_contains(ow, "smp_spin")) continue;
             if (!user_process_slot_page_table(ow)) continue;
             for (int i = 0; i < MAX_UTHREADS; i++) {
                 if (i == cur) continue;
@@ -1029,7 +1027,7 @@ static void uthread_remote_runner_entry(void)
     }
 }
 
-/* spike opt-in 进程创建时调用（user_process_create_elf 检测到 smp_spin 路径）。 */
+/* 首次 clone 用户线程时按需调用（任意进程；不再依赖 exe 名 opt-in）。 */
 int uthread_remote_init(void)
 {
     uint64_t lk = ut_lock();

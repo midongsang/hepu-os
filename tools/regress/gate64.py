@@ -440,6 +440,20 @@ def run_shell(img, smp, workdir):
             slog.write(out)
             slog.write("\n[HOST-VCPU-TICKS] " + summer + "\n")
 
+        # C2 OPEN-C2-02: 任意文件名进程也可用远程 uthread（opt-in 移除）。
+        out = kcmd("exec /bin/m1_generic_spin.elf", 40)
+        if out is None:
+            return fail("generic_spin timeout", serial, qlog.name)
+        if "[M1:any] RESULT: PASS" not in out:
+            return fail("generic_spin failed", serial, qlog.name)
+        if smp >= 2:
+            if "[UTREMOTE] dispatch" not in out or "[UTREMOTE] exit" not in out:
+                return fail("generic_spin missing remote dispatch/exit (opt-in leak?)",
+                            serial, qlog.name)
+        with open(os.path.join(workdir, "generic-spin-smp%d.txt" % smp), "w",
+                  encoding="utf-8") as gslog:
+            gslog.write(out)
+
         # C2 OPEN-C2-02: 远程线程 futex 阻塞/唤醒/exit/clear_tid 生命周期。
         out = kcmd("exec /bin/m1_smp_spin_wait.elf", 40)
         if out is None:

@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-23",
+  "status": "OPEN-C2-02 exe-name opt-in removed; remote uthread runner lazily initialized for any user process on first clone",
+  "kernel_sha256": "c2df22dc49f1e8d560034eab3241bbfea1ae07218d2091e8d2d901cb13b10ea9",
+  "image_sha256": "99d9b3cdff433885b9ea361f0eaee3981c120644933b648ded9fd32e251a4a18",
+  "boot_layout": "OK: 1400544/1441792 bytes (97.14%), margin=41248",
+  "gates": {
+    "shell_smp1": {
+      "result": "PASS",
+      "generic_probe_pass": true,
+      "remote_dispatch": false,
+      "panic": 0,
+      "tlb_warn": 0,
+      "cancel_timeout": 0
+    },
+    "shell_smp2_repeat": {
+      "result": "PASS",
+      "generic_probe_pass": true,
+      "remote_dispatch": "[UTREMOTE] dispatch tid=0x3FF owner=0x1 cpu=0x1 rip=0x6412670D",
+      "remote_exit": true,
+      "panic": 0,
+      "tlb_warn": 0,
+      "cancel_timeout": 0
+    },
+    "desktop_smp2": {
+      "result": "PASS",
+      "panic": 0,
+      "tlb_warn": 0,
+      "cancel_timeout": 0
+    }
+  },
+  "changes": [
+    "uthread64.c ut_try_offer_remote_locked(): removed user_process_slot_exe_contains(ow, \"smp_spin\") filter; any owner with READY non-main 64-bit thread mapped in its page table is eligible",
+    "user_process.c create_elf(): removed smp_spin filename opt-in call to uthread_remote_init()",
+    "syscall64_full.c sys_clone(): after successful uthread_create(), call uthread_remote_init() lazily so runner is created on first cloned user thread for any executable; UP returns -3 and local rotation unchanged",
+    "new user/apps/linux_m1/generic_spin.c and gate64 wiring: filename m1_generic_spin.elf does not contain smp_spin, SMP2 asserts [UTREMOTE] dispatch + exit and RESULT PASS"
+  ],
+  "still_open": [
+    "OPEN-C2-02 remaining: split g_ut_lock, long kernel syscall owner-exit remote cancel boundary",
+    "OPEN-SMP4-01: 4+ CPU scheduling/stack/lock stability",
+    "OPEN-EXEC-02 intermittent reset observation continues"
+  ]
+}
