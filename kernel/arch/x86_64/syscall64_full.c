@@ -1546,6 +1546,16 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
                     if (process64_migrate_same_core_child(wpid, smp_get_current_cpu()) == 0)
                         migrated = 1;
                 }
+                {
+                    extern uint32_t smp_get_current_cpu(void);
+                    extern int process64_cpu_has_ready(uint32_t cpu_id);
+                    uint32_t __c = smp_get_current_cpu();
+                    if (process64_cpu_has_ready(__c)) {
+                        extern int process64_schedule(void);
+                        process64_schedule();
+                        continue;
+                    }
+                }
                 __asm__ volatile("sti; pause; cli" ::: "memory");
             }
         }

@@ -1,0 +1,7 @@
+9ee3c65be9326cac89713b1a94b56f4fc14ed9feefee58d4a7e9130b4dab7ba3  kernel/arch/x86_64/smp.c
+9821dc1223df51e3a3c4d361109d14d8df7aaa436a61855c85e1e94eb94d1823  kernel/arch/x86_64/process64_full.c
+7544be9f01e2ecf948b3569689a0223a60836cf69b88f891fd46989a224da77a  kernel/arch/x86_64/syscall64_full.c
+2eebb79582d71e69cebf221f95689e4f76449fb3eb3a3ac760308d1d60f2a7b7  user/apps/linux_m1/smp_spin_fork_ap.c
+406137db8d5d8e48836dcc88399b33b19687584316d1b8142eab411efb3f3433  kernel
+b5d9e36e71a1b5773afa5a56bb3bc2b1b544ece61dba8bcb404fe19670801a87  image
+[BOOT-LAYOUT] OK: kernel=1400736/1441792 bytes (97.15%), margin=41056

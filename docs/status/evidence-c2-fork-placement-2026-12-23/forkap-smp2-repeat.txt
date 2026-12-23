@@ -1,0 +1,25 @@
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0x5
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0x6
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0x7
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0x8
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0x9
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0xA
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0xB
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0xC
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0xD
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0xF
+[FORKTRAMP] cpu=0x1 idx=0x8 pid=0x10
+[M1:smptlb] RESULT: PASS
+[M1:forkap] start
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x11
+[M1:forkap] parent pid=101 child=17 waiting
+[M1:forkap] child pid=17 fork grandchild
+[FORKPLACE] parent_cpu=0x1 target_cpu=0x0 pid=0x12
+[FORKTRAMP] cpu=0x0 idx=0x8 pid=0x12
+[M1:forkap] grandchild pid=18 running
+[M1:forkap] child pid=17 waiting grandchild=18
+[M1:forkap] grandchild done
+[M1:forkap] child wait w=18 st=0x0 ok=1
+[M1:forkap] parent wait w=17 st=0x0 ok=1
+[M1:forkap] RESULT: PASS
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x13
