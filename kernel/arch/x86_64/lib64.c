@@ -625,7 +625,13 @@ static void irq_handler_64_body(uint64_t *stack_frame)
     extern uint64_t user_process_current_saved_rsp(void);
     extern uint64_t user_process_current_saved_cr3(void);
     extern uint64_t g_user_saved_rip;
-    if (user_process_kill_pending() && (stack_frame[20] & 3) == 3) {
+    /* C2: 远程 uthread 的 kill 必须由 EOI 后的 remote_cancel_check 在
+     * runner 栈上收尾；这里若先把用户帧改成内核 user_return_point，会让
+     * 后面的取消检查看到 cs=0x08 而跳过，owner 退出等 3 秒超时后提前释放
+     * 页表（LP=1 G3 实测 AP 正在跑 Xorg 远程线程时触发 PANIC-0E）。 */
+    { extern int uthread_remote_active_self(void);
+      if (!uthread_remote_active_self() &&
+          user_process_kill_pending() && (stack_frame[20] & 3) == 3) {
         uint64_t saved_cr3 = user_process_current_saved_cr3();
         uint64_t saved_rsp = user_process_current_saved_rsp();
         /* 切回本核内核页表 */
@@ -636,7 +642,7 @@ static void irq_handler_64_body(uint64_t *stack_frame)
         stack_frame[22] = saved_rsp;
         stack_frame[23] = 0x10;   /* 内核数据段 */
         /* 后续EOI照常发送，iretq 后进入内核清理 */
-    }
+      } }
 
     if (vector >= 32 && vector < 48) {
         /* IRQ处理 */
@@ -715,7 +721,14 @@ static void irq_handler_64_body(uint64_t *stack_frame)
             /* V0.20.99: 保存用户RIP */
             extern uint64_t g_last_user_rip;
             g_last_user_rip = stack_frame[19];
-            if (user_process_kill_pending() || user_process_timeout_triggered()) {
+            /* C2: AP 上的远程 uthread 属于进程 owner，但运行栈/CR3 由
+             * runner 托管，不能把它改道到 user_force_exit_trampoline（会把
+             * 中断帧 cs 改成内核态，后面的 remote_cancel_check 因 CPL!=3
+             * 直接跳过，owner 退出等待 3 秒超时并提前释放页表）。远程线程
+             * 的终止统一交给 EOI 后的 remote_cancel_check -> runner 清理。 */
+            extern int uthread_remote_active_self(void);
+            if (!uthread_remote_active_self() &&
+                (user_process_kill_pending() || user_process_timeout_triggered())) {
                 extern uint64_t g_user_saved_rip;
                 extern uint64_t user_process_current_saved_cr3(void);
 

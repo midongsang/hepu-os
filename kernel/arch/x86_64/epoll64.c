@@ -396,7 +396,16 @@ static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int 
          * 32 位程序）跑在 idle 上下文，idle 不在 ready queue，yield 后
          * CPU0 会被内核线程永久占走，再也回不到本 syscall。 */
         { extern int uthread_remote_active_self(void);
-          if (uthread_remote_active_self()) { net_wait_sched(); continue; } }
+          if (uthread_remote_active_self()) {
+              /* 远程 AP 线程不能原地 sti;hlt 独占 AP：同 owner 的主线程
+               * 若在另一核等它让出，会把 Xorg 主事件循环饿死。这里保存
+               * syscall 返回现场、以 0 事件的虚假唤醒让回 runner/AP。 */
+              extern uint64_t syscall64_pcpu_kernel_rsp(void);
+              extern int uthread_remote_yield_ready64(uint64_t *, uint64_t);
+              uint64_t *frame = (uint64_t *)(uintptr_t)syscall64_pcpu_kernel_rsp();
+              if (uthread_remote_yield_ready64(frame, 0)) return 0;
+              net_wait_sched(); continue;
+          } }
         { extern int uthread_has_siblings(void);
           if (uthread_has_siblings()) { net_wait_sched(); return 0; } }
         /* 单线程等待：让出/等一拍；net_wait_sched 已区分 idle 上下文。 */

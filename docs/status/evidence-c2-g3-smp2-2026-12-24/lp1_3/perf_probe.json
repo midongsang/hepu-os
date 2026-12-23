@@ -1,0 +1,104 @@
+{
+  "gate_result": "FAIL",
+  "gate_rc": 1,
+  "gate_duration_seconds": 1039.9,
+  "smp": 2,
+  "mem": 2048,
+  "host_nproc": 2,
+  "sampled_seconds": 1033.5,
+  "overall_vCPU_pct_of_one_core": {
+    "0": 4.3,
+    "1": 21.7
+  },
+  "phases": {
+    "boot_to_desktop": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "desktop_to_xorg": {
+      "duration_s": 122.1816523360012,
+      "busy_s": {
+        "0": 9.530000000000003,
+        "1": 36.879999999999995
+      },
+      "samples": 61,
+      "vCPU_pct": {
+        "0": 7.8,
+        "1": 30.2
+      }
+    },
+    "xorg_to_xash": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "map_load": {
+      "duration_s": 911.2866479080003,
+      "busy_s": {
+        "0": 35.12999999999991,
+        "1": 187.59000000000032
+      },
+      "samples": 455,
+      "vCPU_pct": {
+        "0": 3.9,
+        "1": 20.6
+      }
+    },
+    "gameplay": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "quit_restore": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "after_restore": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    }
+  },
+  "guest_smpstat": {},
+  "thread_summary": {
+    "uthread_created": 2,
+    "uthread_tids": [
+      "0x3E8",
+      "0x3E9"
+    ],
+    "forkdbg_cpu_counts": {
+      "0": 5,
+      "1": 1
+    }
+  },
+  "framestat": {
+    "frames": 0
+  },
+  "gate_metrics": {},
+  "gate_checks": [
+    {
+      "name": "desktop_ready",
+      "pass": true,
+      "detail": "luma=141.1"
+    },
+    {
+      "name": "launcher_start_cs",
+      "pass": true,
+      "detail": "session begin received"
+    },
+    {
+      "name": "xorg_xash_launched",
+      "pass": true,
+      "detail": "xash3d exec"
+    }
+  ],
+  "csv": "/home/user/Doubao/chats/38452875115179010/.m5work/c2/ab_final/lp1_3/perf_probe.csv",
+  "gate_log": "/home/user/Doubao/chats/38452875115179010/.m5work/c2/ab_final/lp1_3/gate_stdout.log"
+}

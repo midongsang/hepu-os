@@ -1,0 +1,251 @@
+{
+  "gate_result": "PASS",
+  "gate_rc": 0,
+  "gate_duration_seconds": 821.7,
+  "smp": 2,
+  "mem": 2048,
+  "host_nproc": 2,
+  "sampled_seconds": 811.5,
+  "overall_vCPU_pct_of_one_core": {
+    "0": 11.4,
+    "1": 57.0
+  },
+  "phases": {
+    "boot_to_desktop": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "desktop_to_xorg": {
+      "duration_s": 50.10857496599965,
+      "busy_s": {
+        "0": 11.950000000000003,
+        "1": 24.16
+      },
+      "samples": 25,
+      "vCPU_pct": {
+        "0": 23.8,
+        "1": 48.2
+      }
+    },
+    "xorg_to_xash": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "map_load": {
+      "duration_s": 641.1722931329987,
+      "busy_s": {
+        "0": 66.28000000000002,
+        "1": 390.07
+      },
+      "samples": 320,
+      "vCPU_pct": {
+        "0": 10.3,
+        "1": 60.8
+      }
+    },
+    "gameplay": {
+      "duration_s": 100.19260658200074,
+      "busy_s": {
+        "0": 8.950000000000001,
+        "1": 46.900000000000006
+      },
+      "samples": 50,
+      "vCPU_pct": {
+        "0": 8.9,
+        "1": 46.8
+      }
+    },
+    "quit_restore": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "after_restore": {
+      "duration_s": 20.04100689599909,
+      "busy_s": {
+        "0": 4.94,
+        "1": 1.23
+      },
+      "samples": 10,
+      "vCPU_pct": {
+        "0": 24.6,
+        "1": 6.1
+      }
+    }
+  },
+  "guest_smpstat": {
+    "ticks0": 819723,
+    "ticks1": 486882,
+    "ipi_ack0": 0,
+    "ipi_ack1": 8,
+    "ipi_drop": 0,
+    "tlb_sd": 386,
+    "tlb_skip": 255929,
+    "ctx_sw": 585381,
+    "ut_created": 6,
+    "ut_active": 4,
+    "pf_demand": 91645,
+    "pf_cow": 0
+  },
+  "thread_summary": {
+    "uthread_created": 2,
+    "uthread_tids": [
+      "0x3E8",
+      "0x3E9"
+    ],
+    "forkdbg_cpu_counts": {
+      "0": 6,
+      "1": 1
+    }
+  },
+  "framestat": {
+    "frames": 20,
+    "span_ms": 562441,
+    "fps_mean": 0.034,
+    "period_ms": {
+      "count": 19,
+      "min_ms": 2209,
+      "p50_ms": 18492,
+      "p95_ms": 147734,
+      "max_ms": 147734,
+      "mean_ms": 29602.2
+    },
+    "swap_ms": {
+      "count": 20,
+      "min_ms": 959,
+      "p50_ms": 16257,
+      "p95_ms": 22042,
+      "max_ms": 27690,
+      "mean_ms": 12536.9
+    },
+    "by_phase": {
+      "map_load": {
+        "frames": 15,
+        "span_ms": 466076,
+        "fps_mean": 0.03,
+        "period_ms": {
+          "count": 14,
+          "min_ms": 2209,
+          "p50_ms": 21742,
+          "p95_ms": 147734,
+          "max_ms": 147734,
+          "mean_ms": 33291.1
+        },
+        "swap_ms": {
+          "count": 15,
+          "min_ms": 959,
+          "p50_ms": 1493,
+          "p95_ms": 27690,
+          "max_ms": 27690,
+          "mean_ms": 11104.4
+        }
+      },
+      "gameplay": {
+        "frames": 5,
+        "span_ms": 71073,
+        "fps_mean": 0.056,
+        "period_ms": {
+          "count": 4,
+          "min_ms": 16948,
+          "p50_ms": 17821,
+          "p95_ms": 18166,
+          "max_ms": 18166,
+          "mean_ms": 17768.2
+        },
+        "swap_ms": {
+          "count": 5,
+          "min_ms": 15069,
+          "p50_ms": 16487,
+          "p95_ms": 18777,
+          "max_ms": 18777,
+          "mean_ms": 16834.2
+        }
+      }
+    }
+  },
+  "gate_metrics": {
+    "look_diff_pixels": 37796,
+    "move_diff_pixels": 0,
+    "keyboard_switch_diff_pixels": 685243,
+    "attack_diff_pixels": 157845,
+    "forbidden_counts": {
+      "PANIC": 0,
+      "#PF": 0,
+      "#GP": 0,
+      "Host_Error": 0,
+      "Server was killed": 0,
+      "Could not load model": 0,
+      "LLVM ERROR": 0
+    },
+    "total_seconds": 821.5
+  },
+  "gate_checks": [
+    {
+      "name": "desktop_ready",
+      "pass": true,
+      "detail": "luma=141.1"
+    },
+    {
+      "name": "launcher_start_cs",
+      "pass": true,
+      "detail": "session begin received"
+    },
+    {
+      "name": "xorg_xash_launched",
+      "pass": true,
+      "detail": "xash3d exec"
+    },
+    {
+      "name": "de_dust_select_team",
+      "pass": true,
+      "detail": "screenshot=poll_map_49.png"
+    },
+    {
+      "name": "spawned_with_hud",
+      "pass": true,
+      "detail": "serial scoring marker + screenshot luma=132.0"
+    },
+    {
+      "name": "mouse_look",
+      "pass": true,
+      "detail": "diff=37796"
+    },
+    {
+      "name": "keyboard_input",
+      "pass": true,
+      "detail": "按 3 武器槽切换画面响应 diff=685243"
+    },
+    {
+      "name": "desktop_restored",
+      "pass": true,
+      "detail": "serial marker received"
+    },
+    {
+      "name": "desktop_restore_redraw",
+      "pass": true,
+      "detail": "luma=140.9, PERF/desk_tick present"
+    },
+    {
+      "name": "desktop_input_after_restore",
+      "pass": true,
+      "detail": "diff=142122"
+    },
+    {
+      "name": "serial_hygiene",
+      "pass": true,
+      "detail": "PANIC/#PF/#GP/Host_Error/Could not load model/LLVM ERROR = 0"
+    },
+    {
+      "name": "xash_clean_exit",
+      "pass": true,
+      "detail": "xash/session rc=0"
+    }
+  ],
+  "csv": ".m5work/c2/ab_new/lp1_a/perf_probe.csv",
+  "gate_log": ".m5work/c2/ab_new/lp1_a/gate_stdout.log"
+}

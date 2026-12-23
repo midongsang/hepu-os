@@ -1,0 +1,125 @@
+== pre-fix lp1_r2: AP remote uthread active during owner kill -> cancel timeout -> PANIC-0E ==
+[DESKTOP] external apps registered=1
+[GAME] desktop restored
+[SMPSTAT] ticks0=0xB491E ticks1=0x75684 ipi_ack0=0x0 ipi_ack1=0x8 ipi_drop=0x0 tlb_sd=0x182 tlb_skip=0x3E867 ctx_sw=0x8FC3F ut_created=0x6 ut_active=0x4 pf_demand=0x16684 pf_cow=0x0
+[UTREMOTE] offer tid=0x3E9 owner=0x4 cpu=0x1
+[UTREMOTE] dispatch tid=0x3E9 owner=0x4 cpu=0x1 rip=0x64F3EE3E
+[USER64] Terminated unresponsive process PID 0x68
+[GAME] desk_tick enter
+[GAME] render enter dirty=0x1 frame=0x249 fbowner=0xFFFFFFFFFFFFFFFF
+[GAME] before present fbowner=0xFFFFFFFFFFFFFFFF
+[GAME] after present
+[GAME] render done dirty=0x0
+[GAME] desk_tick done rc=0x0
+[GAME] desk_tick enter
+[GAME] render enter dirty=0x0 frame=0x24A fbowner=0xFFFFFFFFFFFFFFFF
+[GAME] render done dirty=0x0
+[GAME] desk_tick done rc=0x0
+[GAME] desk_tick enter
+[GAME] render enter dirty=0x0 frame=0x24B fbowner=0xFFFFFFFFFFFFFFFF
+[GAME] render done dirty=0x0
+[GAME] desk_tick done rc=0x0
+[PERF] intervalK=005C811F renderK=0000077B presentK=000000D0 ratio=00000000 p99K=00035419 maxK=001A63BD
+[PERF2] full=3 fd=3 fa=0 dirty=0 cursor=0 skip=297
+[CURSOR] kind=0 at 4,767
+[P0] cursor-only fast path active (x=4 y=767)
+[UTREMOTE] cancel timeout owner=0x4
+[CLONE] release with live refs, clear+free: ref=0x2
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/usr/bin/hepu-rm rc=104
+[EXECVE] hepu_exec rc=104
+[EXECVE] caller slot released (exec target aborted), finishing fork child
+
+[SYSCALL64] fork-child exit pidx=6 code=1 curidx=6 retrip=1693443527
+
+[EXCEPTION] vector=0xE error=0x14 rip=0x640EAFCB cs=0x23 gs_base=0x38EB60 kgs_base=0x0
+  CR2=0x640EAFCB cr3=0x2E50000
+  PML4e=0x2E62027 PDPTe=0x2E64027 PDe=0x0
+[I80RING] last syscalls (old->new):
+  nr=0x66 a1=0xD a2=0x6FFFBBF4
+  nr=0x6 a1=0x190 a2=0x6457B700
+  nr=0x5B a1=0x65CB4000 a2=0x150F4
+  nr=0x5B a1=0x65CCA000 a2=0xE0DC
+  nr=0xAE a1=0x2 a2=0x0
+  nr=0xAE a1=0xF a2=0x0
+  nr=0xF0 a1=0x68018A30 a2=0x81
+  nr=0xF0 a1=0x65AC8BA8 a2=0x109
+  nr=0xAF a1=0x0 a2=0x65AC8FB4
+  nr=0xDB a1=0x658C8000 a2=0x1FC000
+  nr=0x1 a1=0x0 a2=0x1FC000
+  nr=0xAE a1=0x2 a2=0x0
+  nr=0xAE a1=0xF a2=0x0
+  nr=0xAE a1=0xB a2=0x6FFFBB74
+  nr=0xAE a1=0x6 a2=0x6FFFBB74
+  nr=0xAE a1=0x7 a2=0x6FFFBB74
+  nr=0xAE a1=0x4 a2=0x6FFFBB74
+  nr=0x193 a1=0x5 a2=0x6FFFBC4C
+  nr=0x127 a1=0xFFFFFF9C a2=0x6450A390
+  nr=0x4 a1=0x3 a2=0x68016D90
+  nr=0x6 a1=0x3 a2=0x6C0
+  nr=0x5B a1=0x6457D000 a2=0x1025140
+  nr=0x14 a1=0x71B0DFF4 a2=0x6FFFFA70
+  nr=0xFC a1=0x0 a2=0xFC
+
+  EXCINFO vec=0xE err=0x14 rip=0x640EAFCB cr2=0x640EAFCB cr3=0x2E50000
+
+  user regs: r15=0x68010B88 r14=0x0 r13=0x6FFFF970 r12=0x50017478 r11=0x246 r10=0x0 r9=0x2 r8=0xF rbp=0x68010AD0 rdi=0x680108E0 rsi=0x68010AD0 rdx=0x68010B88 rcx=0x640EAFCB rbx=0x680108E0 rax=0x0 rsp=0x6FFFF7C8
+
+  ret-stack: ???? ???? ???? ???? ???? ???? ???? ????
+  fault-bytes: ???????? ???????? ???????? ???????? ????????
+[EXCEPTION] user-mode fault with no active process, stopping
+
+=== HEPU OS - DIAGNOSTIC REPORT (64-bit kernel) ===
+STOP: 0x0000000E
+PANIC-0E
+Exception: Page Fault
+Hint: page fault: CR2 holds faulting address; check the access bits above
+
+  vector=0x000000000000000E error=0x0000000000000014
+  rip=0x00000000640EAFCB cs=0x0000000000000023 rflags=0x0000000000000246 rsp=0x000000006FFFF7C8
+  CR2=0x00000000640EAFCB (not present) read
+Stack trace (rbp chain, approximate):
+
+[EXCEPTION] vector=0xE error=0x0 rip=0x10778C cs=0x8 gs_base=0x38EB60 kgs_base=0x0
+  CR2=0x68010AD8 cr3=0x2E50000
+  PML4e=0x2E62027 PDPTe=0x2E64027 PDe=0x0
+
+=== HEPU OS - DIAGNOSTIC REPORT (64-bit kernel) ===
+STOP: 0x0000000E
+PANIC-0E
+Exception: Page Fault
+Hint: page fault: CR2 holds faulting address; check the access bits above
+
+  vector=0x000000000000000E error=0x0000000000000000
+  rip=0x000000000010778C cs=0x0000000000000008 rflags=0x0000000000000046 rsp=0x000000000939ED50
+
+== pre-fix lp1_r1: Xorg 64-bit uthread 0x3E9 user exception in .rela.plt ==
+[EXCEPTION] vector=0xE error=0x7 rip=0x50038207 cs=0x23 gs_base=0x38EB60 kgs_base=0x0
+  CR2=0x500381A0 cr3=0x46AE000
+  PML4e=0x46AF027 PDPTe=0x46B1027 PDe=0x47F4027 PTe=0x482C025
+[I80RING] last syscalls (old->new):
+  nr=0x17F a1=0xFFFFFF9C a2=0x6570E16D
+  nr=0x193 a1=0x4 a2=0x6FFFD6CC
+  nr=0x193 a1=0x4 a2=0x6FFFD67C
+  nr=0x66 a1=0xC a2=0x6FFED374
+  nr=0x66 a1=0xC a2=0x6FFED374
+  nr=0x66 a1=0xC a2=0x6FFED3F4
+  nr=0x66 a1=0xC a2=0x6FFED3F4
+  nr=0xA8 a1=0x6FFFCC8C a2=0x1
+  nr=0x92 a1=0x1B1 a2=0x6FFFCDE4
+  nr=0xA8 a1=0x6FFFCCAC a2=0x1
+  nr=0x66 a1=0x11 a2=0x6FFFCB70
+  nr=0x66 a1=0x11 a2=0x6FFFCC40
+  nr=0x66 a1=0x11 a2=0x6FFFCC40
+  nr=0x193 a1=0x4 a2=0x6FFFD16C
+  nr=0x193 a1=0x4 a2=0x6FFFD17C
+  nr=0x193 a1=0x4 a2=0x6FFFD17C
+  nr=0x193 a1=0x4 a2=0x6FFFD17C
+  nr=0x193 a1=0x1 a2=0x6FFFD20C
+  nr=0x14 a1=0x71B0DFF4 a2=0x6457B788
+  nr=0x14 a1=0x71B0DFF4 a2=0x1
+  nr=0xF0 a1=0x68108240 a2=0x81
+  nr=0xF0 a1=0x65DCA8A8 a2=0x189
+  nr=0xF0 a1=0x68108200 a2=0x81
+  nr=0xF0 a1=0x6810A1A4 a2=0x81
+

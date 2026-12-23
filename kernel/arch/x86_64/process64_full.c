@@ -115,6 +115,7 @@ typedef struct {
      * BSP 定时 tick 只有看到此标记才参与 process64 轮转，避免启动期/普通
      * 顶层上下文被通用调度提前切换。 */
     int bsp_fork_placed;
+    int bsp_tick_placed;   /* BSP 定时 tick 可主动切入：子进程由其它核 fork 放置 */
 } process_t;
 
 _Static_assert((__builtin_offsetof(process_t, context) % 16) == 0,
@@ -927,7 +928,7 @@ int process64_ap_sched_ready(void) { return g_ap_sched_ready; }
  * 但父进程在 AP 时 fork 出的子进程可被放到 BSP，BSP 必须能在定时 tick
  * 中把这类 READY 进程切上去执行（否则等父进程的主动让出路径永远等不到）。
  * 只在确有归属本核的就绪进程时返回 1，普通 shell/桌面路径零变化。 */
-int process64_cpu_has_ready(uint32_t cpu_id)
+static int process64_cpu_has_ready_flag(uint32_t cpu_id, int tick_only)
 {
     if (!process_initialized) return 0;
     uint64_t f = sched_lock_acquire();
@@ -938,12 +939,28 @@ int process64_cpu_has_ready(uint32_t cpu_id)
             if (processes[idx].state != PROC_STATE_READY) continue;
             if (processes[idx].running_on >= 0 &&
                 processes[idx].running_on != (int)cpu_id) continue;
-            if (processes[idx].bsp_fork_placed &&
-                processes[idx].cpu_id == (int)cpu_id) { found = 1; break; }
+            int eligible = tick_only ? processes[idx].bsp_tick_placed
+                                     : processes[idx].bsp_fork_placed;
+            if (eligible && processes[idx].cpu_id == (int)cpu_id) {
+                found = 1; break;
+            }
         }
     }
     sched_lock_release(f);
     return found;
+}
+
+/* 定时 tick 用：只主动切入由其它核 fork 到 BSP 的子进程，避免 BSP 父进程
+ * 仅是在 sleep 时被本核 fork 子进程抢占（子进程不阻塞就回不到父进程）。 */
+int process64_cpu_has_ready(uint32_t cpu_id)
+{
+    return process64_cpu_has_ready_flag(cpu_id, 1);
+}
+
+/* waitpid 显式让出时用：包含 BSP 本核 fork 的子进程。 */
+int process64_cpu_has_wait_ready(uint32_t cpu_id)
+{
+    return process64_cpu_has_ready_flag(cpu_id, 0);
 }
 
 /* 当前 CPU 是否正处于 wait4 的直接切换等待中。定时器/线程轮转必须让路，
@@ -1020,10 +1037,25 @@ static uint64_t sched_lock_acquire(void)
     return f;
 }
 
+static void sched_irq_restore(uint64_t f)
+{
+    if (f & 0x200ULL) __asm__ volatile("sti" ::: "memory");  /* 只恢复调用方原本的 IF */
+}
+
+static void sched_unlock_keep_cli(void)
+{
+    spinlock_unlock(&g_sched_lock);
+    /* 从状态提交到 context_switch 执行完之间绝不能开中断：
+     * 此时 per_cpu_current_idx 已指向新进程，但栈还是旧进程的。
+     * 若此处 sti 后立刻来本核定时器中断，嵌套的 smp_timer_tick 会再次进
+     * process64_schedule，把旧栈的 RSP 写进新进程 context.rsp，两个上下文
+     * 的内核栈从此互串（G3 SMP2 PANIC-0D/0E 的根因）。 */
+}
+
 static void sched_lock_release(uint64_t f)
 {
     spinlock_unlock(&g_sched_lock);
-    if (f & 0x200ULL) __asm__ volatile("sti" ::: "memory");  /* 只恢复调用方原本的 IF */
+    sched_irq_restore(f);
 }
 
 /* 回收 parent_pid=0 的孤儿 ZOMBIE。
@@ -1241,7 +1273,7 @@ int process64_schedule(void)
         {
             extern void context_switch_64(uint64_t *old_ctx, uint64_t *new_ctx);
             int ret_pid = processes[idx].pid;
-            sched_lock_release(sched_iflags);
+            sched_unlock_keep_cli();
             process64_set_syscall_stack(idx);
             process64_switch_user_stack(old, idx);
             if (old) {
@@ -1249,6 +1281,7 @@ int process64_schedule(void)
                 context_switch_64((uint64_t *)&old->context, (uint64_t *)&processes[idx].context);
             }
             process64_retire_switched_old(cur_cpu);
+            sched_irq_restore(sched_iflags);
             return ret_pid;
         }
     }
@@ -1298,7 +1331,7 @@ int process64_schedule(void)
             {
                 extern void context_switch_64(uint64_t *old_ctx, uint64_t *new_ctx);
                 int ret_pid = processes[idx].pid;
-                sched_lock_release(sched_iflags);
+                sched_unlock_keep_cli();
                 process64_set_syscall_stack(idx);
                 process64_switch_user_stack(old, idx);
                 if (old) {
@@ -1306,6 +1339,7 @@ int process64_schedule(void)
                     context_switch_64((uint64_t *)&old->context, (uint64_t *)&processes[idx].context);
                 }
                 process64_retire_switched_old(cur_cpu);
+                sched_irq_restore(sched_iflags);
                 return ret_pid;
             }
         }
@@ -1342,16 +1376,16 @@ int process64_schedule(void)
             if (old->state == PROC_STATE_RUNNING) old->state = PROC_STATE_READY;
             g_switch_old_idx[cur_cpu] = (int)(old - processes);
             ip->running_on = (int)cur_cpu;
-            sched_lock_release(sched_iflags);
+            sched_unlock_keep_cli();
             process64_set_syscall_stack(idle_idx);
             process64_switch_user_stack(old, idle_idx);
-            /* AP 的 idle 是 sti; hlt 循环。从定时器/系统调用切回 idle 时
-             * 当前 IF=0，若直接 ret 进 hlt 会永久停机，之后 IPI 和定时器
-             * 都进不来。切 idle 前显式开中断，让 idle 继续可被唤醒。 */
-            __asm__ volatile("sti" ::: "memory");
+            /* AP 的 idle 是 sti; hlt 循环，切回 idle 前不能提前开中断：
+             * 开中断会重演上面“状态已提交但栈未切换”的嵌套调度窗口。
+             * 切完由 idle 自己那次 schedule 调用的保存 IF 恢复 sti。 */
             { extern void irq_ctx_switch_note(void); irq_ctx_switch_note(); }
             context_switch_64((uint64_t *)&old->context, (uint64_t *)&ip->context);
             process64_retire_switched_old(cur_cpu);
+            sched_irq_restore(sched_iflags);
             return ret_pid;
         }
     }
@@ -1430,9 +1464,19 @@ void process64_enqueue_pid(int pid)
         }
         processes[idx].cpu_id = target_cpu;
     }
-    { extern uint32_t smp_get_current_cpu(void);
-      processes[idx].bsp_fork_placed =
-          (parent_pid > 0 && target_cpu == 0 && smp_get_current_cpu() != 0); }
+    /* C2 BSP-special: BSP 顶层用户程序跑在 idle(pid0) 上下文里，只要
+     * 当前是 idle 或某个 bsp_fork_placed 子进程，scheduler 的 bsp_limited
+     * 就只放行带 bsp_fork_placed 的候选。用户 fork 子进程一旦落到 CPU0
+     * （AP 的 fork 主动放置，或 AP 被 uthread/direct-wait 独占时 BSP
+     * 父进程回落到本核），都必须带这个标记，否则入队后无人可调度
+     * （xash-session 在 BSP 上 fork xash3d 时实测卡死在这里）。
+     * 内核线程 parent_pid=0，不受影响，仍不能抢占 BSP 顶层上下文。 */
+    processes[idx].bsp_fork_placed = (parent_pid > 0 && target_cpu == 0);
+    {
+        extern uint32_t smp_get_current_cpu(void);
+        processes[idx].bsp_tick_placed =
+            (parent_pid > 0 && target_cpu == 0 && smp_get_current_cpu() != 0);
+    }
     add_to_ready_queue_locked(idx);
     sched_lock_release(f);
 
@@ -1988,12 +2032,18 @@ int process64_waitpid(int pid, int *status)
 int process64_waitpid_any(int parent_key, int *status, int *running_pid)
 {
     if (running_pid) *running_pid = -1;
+    int exiting = 0;  /* 已有 ZOMBIE、但退出路径还没切离本核的子进程 */
     for (int i = 0; i < MAX_PROCESSES; i++) {
         if (processes[i].state == PROC_STATE_UNUSED) continue;
         if (processes[i].pid <= 0) continue;
         if (processes[i].parent_pid != parent_key) continue;
         if (processes[i].state == PROC_STATE_ZOMBIE) {
-            if (processes[i].running_on >= 0) continue;
+            /* 与 process64_waitpid() 一致：ZOMBIE 但 running_on>=0 表示
+             * 子进程仍在退出/context_switch 路径上，不能当成 ECHILD 返回。
+             * 旧代码直接 continue 后落入 -10，跨核 fork 的 sh/dash 刚看到
+             * 子进程置 ZOMBIE（running_on 尚未清 -1）就把 waitpid(-1) 当成
+             * 没有孩子，dash 立刻 exit(255)，Xorg 的 xkbcomp 启动随之失败。 */
+            if (processes[i].running_on >= 0) { exiting = 1; continue; }
             if (status) *status = processes[i].exit_code;
             int found_pid = processes[i].pid;
             if (processes[i].page_table) {
@@ -2007,7 +2057,7 @@ int process64_waitpid_any(int parent_key, int *status, int *running_pid)
         }
         if (running_pid && *running_pid < 0) *running_pid = processes[i].pid;
     }
-    if (running_pid && *running_pid > 0) return -11;
+    if ((running_pid && *running_pid > 0) || exiting) return -11;
     return -10;
 }
 

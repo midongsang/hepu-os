@@ -2,7 +2,7 @@
 title: 赫普OS 文档索引
 status: active
 sys_version: 0.69.1
-updated: 2026-12-23
+updated: 2026-12-24
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
 ---
@@ -169,6 +169,7 @@ source_of_truth: frontmatter of docs/*
 - [C2 进展：解除 fork 子进程父核固定与跨核 fork 返回/等待（2026-12-23）](status/C2_FORK_CROSS_CORE_2026-12-23.md)
 - [C2 进展：fork 子进程负载均衡放置与 AP 父进程→BSP 子进程定向验证（2026-12-23）](status/C2_FORK_PLACEMENT_2026-12-23.md)
 - [C2 进展：OPEN-C2-04 远程返回栈占用与 futex 丢失唤醒收口（2026-12-23）](status/C2_FUTEX_OPEN_C2_04_2026-12-23.md)
+- [C2 验收：G3 SMP2 与 LP_NUM_THREADS A/B（2026-12-24）](status/C2_G3_SMP2_AB_2026-12-24.md)
 - [C2 进展：移除 smp_spin 文件名 opt-in，任意进程按需启用远程 uthread（2026-12-23）](status/C2_GENERIC_UTHREAD_2026-12-23.md)
 - [C2 进展：uthread 锁按职责拆细与统计无锁化（2026-12-23）](status/C2_LOCK_SPLIT_2026-12-23.md)
 - [C2 状态：多核用户线程设计 spike（2026-12-23）](status/C2_MULTICORE_UTHREAD_SPIKE_2026-12-23.md)

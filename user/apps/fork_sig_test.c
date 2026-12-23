@@ -72,7 +72,7 @@ int main(void)
 
         /* getpid 是 syscall，返回用户态时 process64_deliver_signals 会投递
          * pending；handler 跑完经 restorer/rt_sigreturn 回到这里。 */
-        for (int i = 0; i < 200000 && !handled_count; i++) {
+        for (int i = 0; i < 5000000 && !handled_count; i++) {
             (void)syscall0(SYS_GETPID);
         }
 
@@ -93,7 +93,8 @@ int main(void)
     out(" child="); out_dec(child); out("\n");
 
     /* 不依赖子进程先跑：即使信号先 pending，子进程装好 handler 后
-     * 第一次 getpid syscall 返回时也会投递。 */
+     * 第一次 getpid syscall 返回时也会投递。子进程循环上限放大到
+     * 5M，避免快机器上 200k 次 syscall 在 300ms 内跑完先 exit(3)。 */
     sleep(300);
 
     long kr = syscall2(SYS_KILL, (uint64_t)child, 10);

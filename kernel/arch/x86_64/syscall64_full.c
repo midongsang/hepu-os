@@ -1536,15 +1536,17 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
               if (uthread_remote_active_self()) {
                   /* 远程线程不能走进程调度/跨核迁移；子进程在 BSP 独立
                    * 推进，本 AP 只开中断轮询回收结果并响应取消。 */
-                  __asm__ volatile("sti; pause; cli" ::: "memory");
+                  __asm__ volatile("sti; hlt; cli" ::: "memory");
                   continue;
               } }
             int wpid = any ? spin_child : pid;
             if (wpid <= 0) {
                 /* IF=0 进入 syscall：等待期间必须开中断窗口，否则本核无法回应
                  * AP 的 TLB shootdown IPI（smp_tlb_shootdown 等待 0x50 应答），
-                 * 也无法让时钟调度其他 READY 子进程/线程。 */
-                __asm__ volatile("sti; pause; cli" ::: "memory");
+                 * 也无法让时钟调度其他 READY 子进程/线程。
+                 * 必须用 hlt 而不是 pause：STI 后有 1 条指令的 interrupt shadow，
+                 * `sti; pause; cli` 会在 pause 后、开中断前就执行 cli，实际窗口为 0。 */
+                __asm__ volatile("sti; hlt; cli" ::: "memory");
                 continue;
             }
             /* M2-07: waitpid(-1) 不能钉死在某一个仍在运行的子进程上
@@ -1569,7 +1571,7 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
                             migrated = 1;
                     }
                 }
-                __asm__ volatile("sti; pause; cli" ::: "memory");
+                __asm__ volatile("sti; hlt; cli" ::: "memory");
                 continue;
             }
             if (smp_get_cpu_count() <= 1) {
@@ -1590,15 +1592,15 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
                 }
                 {
                     extern uint32_t smp_get_current_cpu(void);
-                    extern int process64_cpu_has_ready(uint32_t cpu_id);
+                    extern int process64_cpu_has_wait_ready(uint32_t cpu_id);
                     uint32_t __c = smp_get_current_cpu();
-                    if (process64_cpu_has_ready(__c)) {
+                    if (process64_cpu_has_wait_ready(__c)) {
                         extern int process64_schedule(void);
                         process64_schedule();
                         continue;
                     }
                 }
-                __asm__ volatile("sti; pause; cli" ::: "memory");
+                __asm__ volatile("sti; hlt; cli" ::: "memory");
             }
         }
         { extern void user_process_child_wait_end(void); user_process_child_wait_end(); }
@@ -4406,7 +4408,9 @@ static int64_t sys_sleep(uint64_t milliseconds)
         {
             extern int user_process_kill_pending(void);
             extern void user_exit_to_kernel(void);
-            if (user_process_kill_pending()) user_exit_to_kernel();
+            extern int uthread_remote_active_self(void);
+            if (!uthread_remote_active_self() &&
+                user_process_kill_pending()) user_exit_to_kernel();
         }
 
         /* P1-4: 真实桌面/用户程序长期停在 sleep 的 hlt 循环里，内核主循环

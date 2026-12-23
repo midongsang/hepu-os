@@ -1,0 +1,190 @@
+{
+  "gate_result": "FAIL",
+  "gate_rc": 1,
+  "gate_duration_seconds": 760.3,
+  "smp": 2,
+  "mem": 2048,
+  "host_nproc": 2,
+  "sampled_seconds": 751.5,
+  "overall_vCPU_pct_of_one_core": {
+    "0": 10.5,
+    "1": 58.6
+  },
+  "phases": {
+    "boot_to_desktop": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "desktop_to_xorg": {
+      "duration_s": 44.09323868000047,
+      "busy_s": {
+        "0": 9.860000000000003,
+        "1": 21.889999999999997
+      },
+      "samples": 22,
+      "vCPU_pct": {
+        "0": 22.4,
+        "1": 49.6
+      }
+    },
+    "xorg_to_xash": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "map_load": {
+      "duration_s": 673.3217215889999,
+      "busy_s": {
+        "0": 66.58000000000001,
+        "1": 402.08000000000015
+      },
+      "samples": 336,
+      "vCPU_pct": {
+        "0": 9.9,
+        "1": 59.7
+      }
+    },
+    "gameplay": {
+      "duration_s": 34.06865380100044,
+      "busy_s": {
+        "0": 2.7700000000000005,
+        "1": 16.049999999999997
+      },
+      "samples": 17,
+      "vCPU_pct": {
+        "0": 8.1,
+        "1": 47.1
+      }
+    },
+    "quit_restore": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "after_restore": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    }
+  },
+  "guest_smpstat": {},
+  "thread_summary": {
+    "uthread_created": 3,
+    "uthread_tids": [
+      "0x3E8",
+      "0x3E9",
+      "0x3EA"
+    ],
+    "forkdbg_cpu_counts": {
+      "0": 5,
+      "1": 1
+    }
+  },
+  "framestat": {
+    "frames": 18,
+    "span_ms": 535678,
+    "fps_mean": 0.032,
+    "period_ms": {
+      "count": 17,
+      "min_ms": 2287,
+      "p50_ms": 22216,
+      "p95_ms": 144478,
+      "max_ms": 144478,
+      "mean_ms": 31510.5
+    },
+    "swap_ms": {
+      "count": 18,
+      "min_ms": 1274,
+      "p50_ms": 15014,
+      "p95_ms": 27590,
+      "max_ms": 27590,
+      "mean_ms": 12493.7
+    },
+    "by_phase": {
+      "map_load": {
+        "frames": 16,
+        "span_ms": 491518,
+        "fps_mean": 0.031,
+        "period_ms": {
+          "count": 15,
+          "min_ms": 2287,
+          "p50_ms": 22216,
+          "p95_ms": 144478,
+          "max_ms": 144478,
+          "mean_ms": 32767.9
+        },
+        "swap_ms": {
+          "count": 16,
+          "min_ms": 1274,
+          "p50_ms": 3260,
+          "p95_ms": 27590,
+          "max_ms": 27590,
+          "mean_ms": 12163.8
+        }
+      },
+      "gameplay": {
+        "frames": 2,
+        "span_ms": 16769,
+        "fps_mean": 0.06,
+        "period_ms": {
+          "count": 1,
+          "min_ms": 16769,
+          "p50_ms": 16769,
+          "p95_ms": 16769,
+          "max_ms": 16769,
+          "mean_ms": 16769.0
+        },
+        "swap_ms": {
+          "count": 2,
+          "min_ms": 15014,
+          "p50_ms": 15014,
+          "p95_ms": 15251,
+          "max_ms": 15251,
+          "mean_ms": 15132.5
+        }
+      }
+    }
+  },
+  "gate_metrics": {
+    "look_diff_pixels": 0
+  },
+  "gate_checks": [
+    {
+      "name": "desktop_ready",
+      "pass": true,
+      "detail": "luma=142.6"
+    },
+    {
+      "name": "launcher_start_cs",
+      "pass": true,
+      "detail": "session begin received"
+    },
+    {
+      "name": "xorg_xash_launched",
+      "pass": true,
+      "detail": "xash3d exec"
+    },
+    {
+      "name": "de_dust_select_team",
+      "pass": true,
+      "detail": "screenshot=poll_map_52.png"
+    },
+    {
+      "name": "spawned_with_hud",
+      "pass": true,
+      "detail": "serial scoring marker + screenshot luma=131.7"
+    },
+    {
+      "name": "mouse_look",
+      "pass": false,
+      "detail": "鼠标移动后画面变化过小 diff=0"
+    }
+  ],
+  "csv": "/home/user/Doubao/chats/38452875115179010/.m5work/c2/ab_final/lp2_1/perf_probe.csv",
+  "gate_log": "/home/user/Doubao/chats/38452875115179010/.m5work/c2/ab_final/lp2_1/gate_stdout.log"
+}

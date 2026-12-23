@@ -167,6 +167,9 @@ static int g_next_tid = 1000;
  * 永远攒不满 10 个 tick，clone 线程就一条也轮不到。 */
 #define MAX_UTHREAD_OWNERS 32
 static int g_ut_owner_slice[MAX_UTHREAD_OWNERS];
+/* owner 正在退出：禁止再把它的 READY 线程 offer 到 AP，否则 clear_owner
+ * 等待取消期间 BSP tick 会反复重投该线程，活锁 3 秒后页表被提前释放。 */
+static int g_ut_owner_exiting[MAX_UTHREAD_OWNERS];
 static unsigned long g_ut_n2_ticks = 0;
 static unsigned long g_ut_switches = 0;
 
@@ -586,6 +589,8 @@ void uthread_clear_owner(int owner)
     int wait_remote = 0;
     uint64_t lk = ut_lock();
     uint64_t rl = ut_remote_lock();
+    if (owner >= 0 && owner < MAX_UTHREAD_OWNERS)
+        g_ut_owner_exiting[owner] = 1;
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (!g_ut[i].used || g_ut[i].owner != owner) continue;
         /* 先撤销所有尚未 claim 的 offer，避免 AP 在本进程退出过程中又接走
@@ -669,6 +674,8 @@ void uthread_clear_owner(int owner)
         if (g_ut_cur[c] >= 0 && g_ut_cur[c] < MAX_UTHREADS && !g_ut[g_ut_cur[c]].used)
             g_ut_cur[c] = -1;
     }
+    if (owner >= 0 && owner < MAX_UTHREAD_OWNERS)
+        g_ut_owner_exiting[owner] = 0;
     __sync_synchronize();
     ut_remote_unlock(rl);
     ut_unlock(lk);
@@ -728,6 +735,7 @@ static void ut_try_offer_remote_locked(int c, int owner, int cur)
         if (lo < 0) lo = 0;
         if (hi > MAX_UTHREAD_OWNERS) hi = MAX_UTHREAD_OWNERS;
         for (int ow = lo; ow < hi && cand < 0; ow++) {
+            if (g_ut_owner_exiting[ow]) continue;
             if (!user_process_slot_page_table(ow)) continue;
             for (int i = 0; i < MAX_UTHREADS; i++) {
                 if (i == cur) continue;
@@ -1032,7 +1040,7 @@ ut_remote_resume_runner(int c, int slot, int exiting_tid, uint64_t saved)
  * rip/rsp/rflags 与 futex 元数据），下次被唤醒后重新 offer/claim/iretq
  * 即可从 syscall 返回点继续；旧 syscall 内核栈不再需要返回。 */
 static void __attribute__((noreturn))
-ut_remote_yield_slot(int c, int slot, int tid, uint64_t saved)
+ut_remote_yield_slot(int c, int slot, int tid, uint64_t saved, int quiet)
 {
     (void)slot;
     /* OPEN-C2-04：进入时已由调用方保证 IF=0；这里再兜底 cli，使后续
@@ -1052,15 +1060,64 @@ ut_remote_yield_slot(int c, int slot, int tid, uint64_t saved)
         __sync_synchronize();
         spinlock_unlock(&g_remote_lock);   /* 保留 IF=0 直到切回 runner 栈 */
     }
-    uint64_t pf = print_lock_acquire();
-    vga_puts_nolock("[UTREMOTE] yield tid=");
-    vga_put_hex_nolock((uint64_t)tid);
-    vga_puts_nolock(" cpu=");
-    vga_put_hex_nolock((uint64_t)c);
-    vga_puts_nolock("\n");
-    print_lock_release(pf);
+    if (!quiet) {
+        static int yield_log_n;
+        if (yield_log_n < 64) {
+            yield_log_n++;
+            uint64_t pf = print_lock_acquire();
+            vga_puts_nolock("[UTREMOTE] yield tid=");
+            vga_put_hex_nolock((uint64_t)tid);
+            vga_puts_nolock(" cpu=");
+            vga_put_hex_nolock((uint64_t)c);
+            vga_puts_nolock("\n");
+            print_lock_release(pf);
+        }
+    }
     __asm__ volatile("cli" ::: "memory");
     ut_remote_restore_runner_env(c, saved);
+}
+
+static void ut_save_syscall64(uthread_t *t, uint64_t *f);
+int uthread_remote_cancel_self(void);
+
+/* 远程线程在阻塞型 syscall 里遇到“有兄弟线程需要跑”时，把当前 syscall
+ * 返回现场（rax=retval，例如 epoll_wait 的虚假唤醒 0）保存进线程槽并
+ * 让回 runner/AP 的进程调度器；不占着 AP 的 hlt 死等，否则同进程主线程
+ * 在另一核被 Xorg 输入/事件 epoll 线程永久饿死（xash 连不上 X）。 */
+int uthread_remote_yield_ready64(uint64_t *f, uint64_t retval)
+{
+    int c = ut_cpu();
+    int owner = user_process_current_slot();
+    if (c < 0 || c >= MAX_CPUS || owner < 0 || !f) return 0;
+    uint64_t lk = ut_lock();
+    if (!g_remote_active[c]) { ut_unlock(lk); return 0; }
+    if (g_ut_cur[c] < 0 || g_ut_cur[c] >= MAX_UTHREADS ||
+        !g_ut[g_ut_cur[c]].used) {
+        ut_unlock(lk);
+        return 0;
+    }
+    int cur = g_ut_cur[c];
+    if (g_ut[cur].owner != owner || g_ut[cur].compat32 ||
+        g_ut[cur].remote_cpu != c) {
+        ut_unlock(lk);
+        return 0;
+    }
+    if ((owner < MAX_UTHREAD_OWNERS && g_ut_owner_exiting[owner]) ||
+        g_remote_cancel[c]) {
+        /* owner 已请求退出：不要改回 READY 被再次 offer，直接走取消收尾。 */
+        spinlock_unlock(&g_ut_lock);
+        uthread_remote_cancel_self();
+        return 0;   /* cancel_self 成功不返回；失败时退回调用方 */
+    }
+    int cur_tid = g_ut[cur].tid;
+    uint64_t remote_saved = g_ut[cur].remote_saved_rsp;
+    g_ut[cur].run_cpu = c;
+    ut_save_syscall64(&g_ut[cur], f);
+    g_ut[cur].raw[14] = retval;
+    g_ut[cur].state = UT_READY;
+    /* ut_lock 关中断；这里保留 IF=0 直到切回 runner 栈。 */
+    spinlock_unlock(&g_ut_lock);
+    ut_remote_yield_slot(c, cur, cur_tid, remote_saved, 1);
 }
 
 /* 已切回 runner 内核栈（IF=0）：释放远程占位并回收/恢复槽位后，BSP 才能
@@ -1573,7 +1630,7 @@ int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint32_t expected,
          * 后续线程复用覆盖，yield 拿着损坏的 saved 值 resume，RIP 变成
          * __stack_chk_guard（PANIC-0D）。 */
         spinlock_unlock(&g_ut_lock);
-        ut_remote_yield_slot(c, cur, cur_tid, remote_saved);
+        ut_remote_yield_slot(c, cur, cur_tid, remote_saved, 0);
     }
 
     int next = ut_find_ready64(owner, cur);
