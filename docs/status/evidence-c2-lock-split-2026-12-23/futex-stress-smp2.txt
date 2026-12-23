@@ -1,0 +1,147 @@
+ exec /bin/m1_futex_stress.elf[EXEC] Loading /bin/m1_futex_stress.elf
+[USER64] exec: /bin/m1_futex_stress.elf
+[USER64] exec: read 21472 bytes
+[USER64] exec: entry=0x0000000000001CA0
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x6000
+[ELF64] Loading ELF64: entry=0x1CA0, phdr=0xD
+[ELF64] Total memory needed: 0x6000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x9B8, memsz=0x9B8
+[ELF64] Segment 0x3: vaddr=0x1000, filesz=0x1151, memsz=0x1151
+[ELF64] Segment 0x4: vaddr=0x3000, filesz=0x61C, memsz=0x61C
+[ELF64] Segment 0x5: vaddr=0x4D58, filesz=0x2C0, memsz=0x3F0
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAF1C, memsz=0xAF1C
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 6 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x50001CA0 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3A6FCA0
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/m1_futex_stress.elf
+[USER64] initial stack: rsp=0x6FFFFCA0 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/m1_futex_stress.elf (PID=101, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x00000000007A0890 (exec stack copy skipped)
+[USER64] Switching to user process /bin/m1_futex_stress.elf (CR3=0x0000000003A6D000)
+[UNAME buf=0x1879045824]
+[UTHREAD] created tid=0x3F4 owner=0x1
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3F4 (shared pml4, entry=0x0x6412670D, stack=0x0x6432AF00)
+[UTREMOTE] offer tid=0x3F4 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F4 owner=0x1 cpu=0x1 rip=0x6412670D
+[UTHREAD] created tid=0x3F5 owner=0x1
+[CLONE] thread registered, pt_ref=0x2
+[CLONE] thread tid=0x3F5 (shared pml4, entry=0x0x6412670D, stack=0x0x6442BF00)
+[UTHREAD] created tid=0x3F6 owner=0x1
+[CLONE] thread registered, pt_ref=0x3
+[CLONE] thread tid=0x3F6 (shared pml4, entry=0x0x6412670D, stack=0x0x6452CF00)
+[UTHREAD] created tid=0x3F7 owner=0x1
+[CLONE] thread registered, pt_ref=0x4
+[CLONE] thread tid=0x3F7 (shared pml4, entry=0x0x6412670D, stack=0x0x6462DF00)
+[UTREMOTE] yield tid=0x3F4 cpu=0x1
+[UTREMOTE] offer tid=0x3F4 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F4 owner=0x1 cpu=0x1 rip=0x640911B0
+[UTREMOTE] yield tid=0x3F4 cpu=0x1
+[UTREMOTE] offer tid=0x3F4 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F4 owner=0x1 cpu=0x1 rip=0x640911B0
+[UTREMOTE] yield tid=0x3F4 cpu=0x1
+[UTREMOTE] offer tid=0x3F4 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F4 owner=0x1 cpu=0x1 rip=0x640911B0
+[UTREMOTE] yield tid=0x3F4 cpu=0x1
+[UTREMOTE] offer tid=0x3F4 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F4 owner=0x1 cpu=0x1 rip=0x640911B0
+[UTREMOTE] yield tid=0x3F4 cpu=0x1
+[UTREMOTE] offer tid=0x3F4 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F4 owner=0x1 cpu=0x1 rip=0x640911B0
+[UTREMOTE] yield tid=0x3F4 cpu=0x1
+[UTREMOTE] offer tid=0x3F4 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F4 owner=0x1 cpu=0x1 rip=0x640911B0
+[UTREMOTE] yield tid=0x3F4 cpu=0x1
+[UTREMOTE] offer tid=0x3F4 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F4 owner=0x1 cpu=0x1 rip=0x640911B0
+[UTREMOTE] yield tid=0x3F4 cpu=0x1
+[UTREMOTE] offer tid=0x3F4 owner=0x1 cpu=0x1
+[UT] exit ticks2=0xB2 switches=0xF
+[UTHREAD] thread exit tid=0x3F5 -> switch to tid=0x3F7
+[UTREMOTE] dispatch tid=0x3F4 owner=0x1 cpu=0x1 rip=0x640911B0
+[UT] exit ticks2=0xBB switches=0x10
+[UTREMOTE] exit tid=0x3F4 cpu=0x1
+[UTREMOTE] offer tid=0x3F7 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F7 owner=0x1 cpu=0x1 rip=0x640911B0
+[UTREMOTE] yield tid=0x3F7 cpu=0x1
+[UTREMOTE] offer tid=0x3F7 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F7 owner=0x1 cpu=0x1 rip=0x640911B0
+[UTREMOTE] yield tid=0x3F7 cpu=0x1
+[UTREMOTE] offer tid=0x3F7 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F7 owner=0x1 cpu=0x1 rip=0x640911B0
+[UT] exit ticks2=0xC1 switches=0x11
+[UTHREAD] thread exit tid=0x3F6 -> switch to tid=0x65
+[UT] exit ticks2=0xC1 switches=0x11
+[UTREMOTE] exit tid=0x3F7 cpu=0x1
+[UTHREAD] created tid=0x3F8 owner=0x1
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3F8 (shared pml4, entry=0x0x6412670D, stack=0x0x6462DF00)
+[UTREMOTE] offer tid=0x3F8 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F8 owner=0x1 cpu=0x1 rip=0x6412670D
+[UTHREAD] created tid=0x3F9 owner=0x1
+[CLONE] thread registered, pt_ref=0x2
+[UTREMOTE] yield tid=0x3F8 cpu=0x1
+[CLONE] thread tid=0x3F9 (shared pml4, entry=0x0x6412670D, stack=0x0x6452CF00)
+[UTREMOTE] offer tid=0x3F9 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F9 owner=0x1 cpu=0x1 rip=0x6412670D
+[UTREMOTE] yield tid=0x3F9 cpu=0x1
+[UT] exit ticks2=0xC1 switches=0x11
+[UTHREAD] thread exit tid=0x3F8 -> switch to tid=0x65
+[UTREMOTE] offer tid=0x3F9 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F9 owner=0x1 cpu=0x1 rip=0x640911B0
+[UT] exit ticks2=0xC1 switches=0x11
+[UTREMOTE] exit tid=0x3F9 cpu=0x1
+[UTHREAD] created tid=0x3FA owner=0x1
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3FA (shared pml4, entry=0x0x6412670D, stack=0x0x6452CF00)
+[UTREMOTE] offer tid=0x3FA owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3FA owner=0x1 cpu=0x1 rip=0x6412670D
+[UTREMOTE] yield tid=0x3FA cpu=0x1
+[UTREMOTE] offer tid=0x3FA owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3FA owner=0x1 cpu=0x1 rip=0x6411E81D
+[UT] exit ticks2=0xC1 switches=0x11
+[UTREMOTE] exit tid=0x3FA cpu=0x1
+[UTHREAD] created tid=0x3FB owner=0x1
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3FB (shared pml4, entry=0x0x6412670D, stack=0x0x6452CF00)
+[UTREMOTE] offer tid=0x3FB owner=0x1 cpu=0x1
+[UTHREAD] created tid=0x3FC owner=0x1
+[CLONE] thread registered, pt_ref=0x2
+[UTREMOTE] dispatch tid=0x3FB owner=0x1 cpu=0x1 rip=0x6412670D
+[CLONE] thread tid=0x3FC (shared pml4, entry=0x0x6412670D, stack=0x0x6462DF00)
+[UTREMOTE] yield tid=0x3FB cpu=0x1
+[UTREMOTE] offer tid=0x3FC owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3FC owner=0x1 cpu=0x1 rip=0x6412670D
+[UTREMOTE] yield tid=0x3FC cpu=0x1
+[UTREMOTE] offer tid=0x3FB owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3FB owner=0x1 cpu=0x1 rip=0x6411E81D
+[UT] exit ticks2=0xC4 switches=0x11
+[UTREMOTE] exit tid=0x3FB cpu=0x1
+[UTREMOTE] offer tid=0x3FC owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3FC owner=0x1 cpu=0x1 rip=0x6411E81D
+[UT] exit ticks2=0xC5 switches=0x11
+[UTREMOTE] exit tid=0x3FC cpu=0x1
+[M1:futex] counter=400000 cond=2 rel=100ms abs=120ms cv=200ms gate=103ms
+[M1:futex] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/m1_futex_stress.elf rc=101
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+hepu@os:~$ 

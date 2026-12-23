@@ -17,7 +17,7 @@ owner: kernel
 - **`/proc/cpuinfo` 多核输出修复**：`proc64.c` 的 `build_cpuinfo()` 原固定只输出 `processor: 0`，现按 `smp_get_cpu_count()`（上限 16）输出每个在线 CPU 的块，探针据此在单核跳过、SMP2 进入阻塞场景。
 - **SMP1 边界登记 `OPEN-UT-BLOCK-01`**：初始探针在 SMP1 停在 `[UTHREAD] created` 后再无进展；单核没有远程 runner，本地 uthread 阻塞在 pipe read 的内核等待循环时不会让回同 owner 的用户线程，主线程无法执行 `owner-exit`。该问题不属于远程取消范畴，未在本轮扩大改动，已登记 `OPEN_UT-BLOCK-01` 并在探针中用 `/proc/cpuinfo` 在线 CPU 计数在 SMP1 跳过阻塞场景；SMP1 门禁仍通过但不宣称覆盖该边界。
 - **验证**：最终内核 `1,402,080 B`，sha256 `23a3846caf0ac49927d0fa11b702806026b466604a8146a95a2a24b7dd78e0f7`；镜像 `/tmp/hepu_c2_final.img` sha256 `2f58760aab960426fe4b4700612cbf8560077f920673b634698ee21aa647b578`。`gate64.py --mode shell --smp 1` PASS、`--mode shell --smp 2` PASS、`--mode desktop --smp 2` PASS；三条通过样本 0 PANIC / 0 `[TLB] WARN` / 0 `cancel timeout`；`check_boot_layout.py` 1402080/1441792（97.25%，margin=39712）PASS，`check_stage2_bss.py` 6 条 PASS。
-- **未完成**：`OPEN-C2-02` 仍剩 `g_ut_lock` 全局粗锁拆细，之后再做 `LP_NUM_THREADS=2` A/B 与 G3 验收。
+- **后续（已接续）**：`OPEN-C2-02` 的 `g_ut_lock` 拆细已由 [C2_LOCK_SPLIT_2026-12-23.md](C2_LOCK_SPLIT_2026-12-23.md) 完成并收口；下一步为 `LP_NUM_THREADS=2` A/B 与 G3 验收。
 
 ## 1. 改动落点
 
@@ -59,6 +59,6 @@ owner: kernel
 
 ## 4. 边界与下一步
 
-- `OPEN-C2-02` 的「非 sleep 阻塞 syscall 取消安全点审计」已完成并实测；仍剩 `g_ut_lock` 全局粗锁拆细，`OPEN-C2-02` 保持开放。
+- `OPEN-C2-02` 的「非 sleep 阻塞 syscall 取消安全点审计」已完成并实测；`g_ut_lock` 拆细已由 [C2_LOCK_SPLIT_2026-12-23.md](C2_LOCK_SPLIT_2026-12-23.md) 完成并收口。
 - 新增 `OPEN-UT-BLOCK-01`（开放，P2/C2 后续）：SMP1 本地多线程程序中，一个线程阻塞在 pipe read 等内核等待循环时不会让出给同 owner 的兄弟线程，可能饿死主线程；SMP2 远程 runner 路径不受影响。下一步需给本地阻塞等待提供可恢复到内核等待点的 uthread 让出/唤醒机制，再扩展探针覆盖 SMP1。
-- 下一步主线：评估并拆分 `g_ut_lock`（按 owner/runner/槽位或生命周期/唤醒分锁，先列锁序与不变量），完成后再做 `LP_NUM_THREADS=2` A/B 与 G3 验收。
+- 下一步主线：`g_ut_lock` 已拆细（见 [C2_LOCK_SPLIT_2026-12-23.md](C2_LOCK_SPLIT_2026-12-23.md)），继续 `LP_NUM_THREADS=2` A/B 与 G3 验收。
