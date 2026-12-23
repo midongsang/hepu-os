@@ -1,0 +1,5 @@
+date=2026-12-23
+kernel=94b55014430eaec67ac08d0993f002dbd018ae3767a14858adbe7fae503f2c99  build_x86_64/hepu-kernel64.bin
+image=71ef7fd630bfc711eca7c4101f75338779bbbbd62183f99309332011b6101a2f  /tmp/hepu_c2_multi.img
+kernel_bytes=1398304
+[BOOT-LAYOUT] OK: kernel=1398304/1441792 bytes (96.98%), margin=43488

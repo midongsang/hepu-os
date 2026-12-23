@@ -1499,7 +1499,10 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
             { extern void user_process_heartbeat(void); user_process_heartbeat(); }
             int wpid = any ? spin_child : pid;
             if (wpid <= 0) {
-                __asm__ volatile("pause" ::: "memory");
+                /* IF=0 进入 syscall：等待期间必须开中断窗口，否则本核无法回应
+                 * AP 的 TLB shootdown IPI（smp_tlb_shootdown 等待 0x50 应答），
+                 * 也无法让时钟调度其他 READY 子进程/线程。 */
+                __asm__ volatile("sti; pause; cli" ::: "memory");
                 continue;
             }
             /* M2-07: waitpid(-1) 不能钉死在某一个仍在运行的子进程上
@@ -1524,7 +1527,7 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
                             migrated = 1;
                     }
                 }
-                __asm__ volatile("pause" ::: "memory");
+                __asm__ volatile("sti; pause; cli" ::: "memory");
                 continue;
             }
             if (smp_get_cpu_count() <= 1) {
@@ -1543,7 +1546,7 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
                     if (process64_migrate_same_core_child(wpid, smp_get_current_cpu()) == 0)
                         migrated = 1;
                 }
-                __asm__ volatile("pause" ::: "memory");
+                __asm__ volatile("sti; pause; cli" ::: "memory");
             }
         }
         { extern void user_process_child_wait_end(void); user_process_child_wait_end(); }
