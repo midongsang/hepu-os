@@ -138,6 +138,41 @@ uint64_t vmm64_tlb_skipped_count(void) { return g_tlb_shootdown_skipped; }
  * 且切 CR3 会刷新整个 TLB（未启用 PCID），另一颗核的 TLB 里不可能保留该
  * 地址空间的有效项。因此修改该 PML4 的映射只需本核 invlpg，无需发同步 IPI
  * 等 ACK。内核根页表（所有核共享）仍按原路径 shootdown。 */
+/* C2：同一用户 PML4 被多核同时装入 CR3 时，绝不能再走“私有页表只刷本核”
+ * 快速路径。runner 进入共享 PML4 前登记，退出后注销；登记期间所有映射修改
+ * 都发 IPI shootdown，保证另一核 TLB 不保留旧项。 */
+static volatile uint64_t g_shared_pml4[4];
+void vmm64_shared_pml4_enter(uint64_t pml4_addr)
+{
+    if (pml4_addr == 0) return;
+    for (int i = 0; i < 4; i++) {
+        if (g_shared_pml4[i] == pml4_addr) return;
+    }
+    for (int i = 0; i < 4; i++) {
+        if (g_shared_pml4[i] == 0) {
+            g_shared_pml4[i] = pml4_addr;
+            __sync_synchronize();
+            return;
+        }
+    }
+}
+void vmm64_shared_pml4_leave(uint64_t pml4_addr)
+{
+    for (int i = 0; i < 4; i++) {
+        if (g_shared_pml4[i] == pml4_addr) {
+            g_shared_pml4[i] = 0;
+            __sync_synchronize();
+        }
+    }
+}
+static inline int vmm64_pml4_is_shared(uint64_t pml4_addr)
+{
+    for (int i = 0; i < 4; i++) {
+        if (pml4_addr != 0 && g_shared_pml4[i] == pml4_addr) return 1;
+    }
+    return 0;
+}
+
 static inline int vmm64_pml4_is_private_user(uint64_t pml4_addr)
 {
 #ifdef HEPU_HOST_TEST
@@ -146,6 +181,7 @@ static inline int vmm64_pml4_is_private_user(uint64_t pml4_addr)
 #else
     if (pml4_addr == 0 || kernel_pml4 == 0) return 0;
     if (pml4_addr == (uint64_t)kernel_pml4) return 0;
+    if (vmm64_pml4_is_shared(pml4_addr)) return 0;
     /* 只对“本核当前正在使用”的私有用户页表走快速路径：若只是临时在别的核
      * 的页表里改映射（pml4 != CR3），仍保守地发 shootdown。 */
     uint64_t cr3;

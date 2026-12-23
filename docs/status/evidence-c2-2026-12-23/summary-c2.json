@@ -1,0 +1,57 @@
+{
+  "task": "C2-spike",
+  "title": "多核用户线程设计 spike",
+  "result": "PASS",
+  "decision": "spike 成立，进入 C2 通用实现",
+  "kernel": {
+    "size": 1393120,
+    "sha256": "412f71e67237be90ab08b0fbdf490fc45e92019025af05792c1b89be14056efd",
+    "boot_layout": "1393120/1441792 bytes (96.62%), margin=48672"
+  },
+  "probe": {
+    "name": "m1_smp_spin.elf",
+    "qemu_smp1": {
+      "result": "PASS",
+      "c0": 245301248,
+      "c1": 250347520,
+      "total0": 247438915,
+      "total1": 252821873,
+      "ms": 1004,
+      "join": "0,0",
+      "host_qemu_thread_ticks": "7508:142 7504:12 7506:4",
+      "sum_total_counts": 500260788,
+      "sum_rate_per_sec": 498267717
+    },
+    "qemu_smp2": {
+      "result": "PASS",
+      "c0": 757923840,
+      "c1": 365166592,
+      "total0": 762755826,
+      "total1": 367318290,
+      "ms": 1002,
+      "join": "0,0",
+      "host_qemu_thread_ticks": "7314:140 7315:100 7310:18 7312:5",
+      "remote_markers": [
+        "[UTREMOTE] offer tid=0x3FD owner=0x1 cpu=0x1",
+        "[UTREMOTE] dispatch tid=0x3FD owner=0x1 cpu=0x1",
+        "[UTREMOTE] exit tid=0x3FD cpu=0x1"
+      ],
+      "sum_total_counts": 1130074116,
+      "sum_rate_per_sec": 1127818479,
+      "ratio_vs_smp1_rate": 2.26
+    },
+    "gate64_shell_smp1": "PASS",
+    "gate64_shell_smp2": "PASS",
+    "gate64_desktop_smp2": "PASS"
+  },
+  "fixed_in_spike": [
+    "共享 PML4 并发时禁用私有页表免 shootdown 快速路径（g_shared_pml4 登记）",
+    "smp_ipi_send_others 排除当前核、smp_ipi_send 允许向 BSP 发送（修复 AP 自 IPI + IF=0 等待死锁）",
+    "远程线程 dispatch 前在 BSP 预触摸栈顶页，避免 spike 内在 AP 触发按需分页 shootdown"
+  ],
+  "open_followups": [
+    "OPEN-C2-01：对称/并发 TLB shootdown 在 IF=0 等待 ACK 的潜在互锁，PCID 未启用",
+    "OPEN-C2-02：g_ut[]/远程状态/futex 唤醒/clone_untrack 跨核无锁",
+    "OPEN-C2-03：fork 子进程仍固定父核（parent_pid>0），跨核 fork 返回/ wait4 未验证"
+  ]
+}

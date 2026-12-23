@@ -297,6 +297,11 @@ void smp_timer_tick(void)
     { extern int process64_direct_wait_active(uint32_t cpu_id);
       if (process64_direct_wait_active(cpu_id)) return; }
 
+    /* C2 spike：AP 正在执行远程 uthread 时由该线程独占本核，进程调度器
+     * 不能把它当成普通内核上下文切走（否则会保存错栈并丢失用户帧）。 */
+    { extern int uthread_remote_active_cpu(int cpu);
+      if (uthread_remote_active_cpu((int)cpu_id)) return; }
+
     /* AP也参与调度：如果有就绪进程，触发调度。
      *
      * V0.60.x: 取消 && 0 的临时禁用。原先禁用的理由是"先验证 apic_mode
@@ -367,6 +372,8 @@ void smp_ipi_handler(void)
          * 与定时器 tick 走同一个入口; 未就绪时静默跳过。 */
         extern int process64_ap_sched_ready(void);
         extern int process64_schedule(void);
+        extern int uthread_remote_active_cpu(int cpu);
+        if (uthread_remote_active_cpu((int)cpu_id)) break;
         if (process64_ap_sched_ready()) process64_schedule();
         break;
     }
@@ -384,7 +391,9 @@ void smp_ipi_handler(void)
 int smp_ipi_send(int target, int type, uint64_t arg)
 {
     if (target < 0 || target >= MAX_CPUS) return -1;
-    if (target == (int)bsp_cpu_id) return -1;   /* BSP 自己不需要 IPI */
+    /* C2：AP 也可能需要向 BSP 发 TLB shootdown；所有核共用同一套槽。
+     * 旧实现硬拒 BSP，导致 AP 端发送必然失败（且旧 send_others 还会
+     * 把 AP 自己算进去 -> 自 IPI + IF=0 等待死锁）。 */
 
     if (g_ipi_slot[target].pending) {
         __sync_fetch_and_add(&g_ipi_dropped, 1);
@@ -416,13 +425,14 @@ int smp_ipi_post(int target, int type, uint64_t arg)
     return 0;
 }
 
-/* 广播给所有在线 AP（逐核填槽，比 others 简码更可靠：能逐核判槽忙） */
+/* 广播给除当前核之外的所有在线核（含 AP->BSP；逐核填槽，判槽忙）。 */
 int smp_ipi_send_others(int type, uint64_t arg)
 {
     int sent = 0;
+    int self = (int)smp_get_current_cpu();
     for (int id = 0; id < MAX_CPUS; id++) {
-        if (id == (int)bsp_cpu_id) continue;
-        if (!cpu_table[id].online) continue;
+        if (id == self) continue;
+        if (id != (int)bsp_cpu_id && !cpu_table[id].online) continue;
         if (smp_ipi_send(id, type, arg) == 0) sent++;
     }
     return sent;

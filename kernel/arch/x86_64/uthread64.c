@@ -48,6 +48,12 @@ typedef struct {
     uint64_t futex_until; /* UT_BLOCKED: futex 绝对超时毫秒（0=无限） */
     uint32_t futex_bitset; /* UT_BLOCKED: futex 等待位掩码（WAIT_BITSET，默认全 1） */
     uint64_t sleep_until; /* UT_SLEEPING: 到期毫秒时间戳（pit64_get_ms 基准） */
+    /* C2 spike：跨核执行记账。run_cpu=当前正在执行的核，-1=未在任何核上运行；
+     * remote_cpu>=0=已交给该核的远程 uthread runner；remote_saved_rsp 是
+     * runner 进入用户态前保存的内核栈恢复点（线程退出时切回 runner 循环）。 */
+    int run_cpu;
+    int remote_cpu;
+    uint64_t remote_saved_rsp;
     /* SSE/FPU 现场：同进程线程在用户态 tick 直接切换，不经过进程切换的
      * context_switch_64；不按线程保存 xmm/ST 会让两条线程互相污染，
      * 表现为 steamcmd 偶发 manifest 校验失败等"偶发数字错误"。 */
@@ -127,6 +133,28 @@ static int g_next_tid = 1000;
 static int g_ut_owner_slice[MAX_UTHREAD_OWNERS];
 static unsigned long g_ut_n2_ticks = 0;
 static unsigned long g_ut_switches = 0;
+
+/* C2 spike: 远程 uthread runner（仅 spike 探针 opt-in，避免影响其它门禁）。
+ *
+ * 设计边界：每颗 AP 至多一个 runner 内核线程；BSP 在时钟 tick 把同 owner 的
+ * 一条 READY 线程 offer 给 runner（thread.remote_cpu=AP）；runner 切到该
+ * owner 页表/FS/per-CPU syscall 栈后用 iretq 进入用户态，并在该线程运行的
+ * 整个窗口内独占 AP（smp_timer_tick 跳过 process64_schedule）。线程在 AP
+ * 退出时沿退出路径切回 runner 保存的内核栈，不返回原 syscall 路径。
+ * 该机制只验证“同 PML4 两核真并行 + 退出闭环”，不是最终通用迁移实现。 */
+static int g_remote_offer_ut[MAX_CPUS] = {-1,-1,-1,-1,-1,-1,-1,-1,
+                                          -1,-1,-1,-1,-1,-1,-1,-1};
+static int g_remote_offer_owner[MAX_CPUS];
+static volatile int g_remote_active[MAX_CPUS];
+static volatile int g_remote_owner[MAX_CPUS];
+static uint64_t g_remote_saved_cr3[MAX_CPUS];
+static uint64_t g_remote_shared_pt[MAX_CPUS];
+static uint8_t g_remote_runner_fx[16][512] __attribute__((aligned(16)));
+static int g_remote_ready = 0;
+static int g_remote_runner_cpu = -1;
+static int g_remote_runner_idx = -1;
+static int g_remote_dispatches = 0;
+static int g_remote_exits = 0;
 
 /* V0.58.1: 给任务管理器看的线程统计（只读快照，不参与调度决策） */
 static int g_ut_total_created = 0;   /* 累计 clone 出的线程数 */
@@ -254,6 +282,9 @@ int uthread_bind_main_ctx(int owner, int tid, uint64_t rip, uint64_t rsp,
             g_ut[i].futex_addr = 0;
             g_ut[i].futex_bitset = 0xFFFFFFFFu;
             g_ut[i].is_main = 1;
+            g_ut[i].run_cpu = ut_cpu();
+            g_ut[i].remote_cpu = -1;
+            g_ut[i].remote_saved_rsp = 0;
             g_ut[i].clear_tid = 0;
             g_ut[i].fsbase = 0;
             g_ut[i].gsbase = 0;
@@ -299,6 +330,9 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
             g_ut[i].futex_addr = 0;
             g_ut[i].futex_bitset = 0xFFFFFFFFu;
             g_ut[i].is_main = 0;
+            g_ut[i].run_cpu = -1;
+            g_ut[i].remote_cpu = -1;
+            g_ut[i].remote_saved_rsp = 0;
             g_ut[i].clear_tid = 0;
             g_ut[i].fsbase = fsbase;
             g_ut[i].gsbase = 0;
@@ -370,6 +404,9 @@ int uthread_create32(int owner, uint64_t rip, uint64_t rsp, uint64_t gsbase,
         g_ut[i].futex_addr = 0;
         g_ut[i].futex_bitset = 0xFFFFFFFFu;
         g_ut[i].is_main = 0;
+        g_ut[i].run_cpu = -1;
+        g_ut[i].remote_cpu = -1;
+        g_ut[i].remote_saved_rsp = 0;
         g_ut[i].clear_tid = 0;
         g_ut[i].fsbase = 0;
         g_ut[i].gsbase = gsbase;
@@ -457,6 +494,249 @@ void uthread_clear_owner(int owner)
     }
 }
 
+/* ---- C2 spike：远程 uthread runner ------------------------------------ */
+extern int process64_current_index(void);
+extern int process64_ap_sched_ready(void);
+extern int process64_create_suspended(const char *name, void (*entry)(void), int priority);
+extern int process64_set_affinity(int pid, int cpu);
+extern void process64_enqueue_pid(int pid);
+extern void process64_set_parent_pid(int pid, int parent_pid);
+extern uint64_t user_process_slot_page_table(int slot);
+extern int user_process_set_proc64_slot(int pidx, int uslot);
+extern int user_process_slot_exe_contains(int slot, const char *needle);
+extern uint32_t smp_get_cpu_count(void);
+extern int smp_cpu_is_online(uint32_t cpu_id);
+extern void syscall64_set_pcpu_user_ctx(uint64_t rip, uint64_t rsp, uint64_t rflags);
+extern void uthread_remote_enter64(uint64_t *raw, uint64_t rip, uint64_t rsp,
+                                   uint64_t rflags, uint64_t *saved_rsp);
+extern void uthread_remote_resume(uint64_t saved_rsp) __attribute__((noreturn));
+
+int uthread_remote_active_cpu(int cpu)
+{
+    return (cpu >= 0 && cpu < MAX_CPUS) ? (g_remote_active[cpu] != 0) : 0;
+}
+
+/* BSP 时钟 tick 调用：把一条 READY 的同 owner 线程 offer 给 AP runner。
+ * 仅对包含 "smp_spin" 的可执行文件开放，避免影响既有门禁；这是 C2 spike
+ * 的 opt-in，不是最终策略。 */
+static void ut_try_offer_remote(int c, int owner, int cur)
+{
+    if (!g_remote_ready) return;
+    int rcpu = g_remote_runner_cpu;
+    if (rcpu < 0 || rcpu == c) return;
+    if (g_remote_active[rcpu] || g_remote_offer_ut[rcpu] >= 0) return;
+    if (!user_process_slot_exe_contains(owner, "smp_spin")) return;
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (g_ut[i].used && g_ut[i].owner == owner && g_ut[i].remote_cpu >= 0)
+            return;   /* 同一 owner 在 spike 中一次只迁一条 */
+    }
+    int cand = -1;
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (i == cur || !g_ut[i].used || g_ut[i].owner != owner) continue;
+        if (g_ut[i].compat32 || g_ut[i].state != UT_READY) continue;
+        if (g_ut[i].run_cpu >= 0 || g_ut[i].remote_cpu >= 0) continue;
+        if (!ut_rip_mapped(g_ut[i].rip)) continue;
+        cand = i;
+        break;
+    }
+    if (cand < 0) return;
+    /* spike 前提：远程线程首次运行不能在本核触发 #PF 按需映射，否则会
+     * 从异常上下文调用跨核 shootdown（当前 IPI 通道还在 C2 审计范围）。
+     * 在 BSP 上预先 touch 线程栈顶一页；如果线程需要更多新栈页，必须
+     * 等通用 shootdown 实现后再放开。 */
+    {
+        extern int mm64_ensure_user_page(uint64_t pml4, uint64_t va, int write);
+        uint64_t pt = user_process_slot_page_table(owner);
+        if (pt && g_ut[cand].rsp > 4096)
+            mm64_ensure_user_page(pt, g_ut[cand].rsp - 8, 1);
+    }
+    g_ut[cand].remote_cpu = rcpu;
+    __sync_synchronize();
+    g_remote_offer_owner[rcpu] = owner;
+    g_remote_offer_ut[rcpu] = cand;
+    vga_puts("[UTREMOTE] offer tid=");
+    vga_put_hex((uint64_t)g_ut[cand].tid);
+    vga_puts(" owner=");
+    vga_put_hex((uint64_t)owner);
+    vga_puts(" cpu=");
+    vga_put_hex((uint64_t)rcpu);
+    vga_puts("\n");
+}
+
+static int ut_remote_claim(int c)
+{
+    int slot = g_remote_offer_ut[c];
+    if (slot < 0) return -1;
+    g_remote_offer_ut[c] = -1;
+    __sync_synchronize();
+    if (slot >= MAX_UTHREADS || !g_ut[slot].used) return -1;
+    int owner = g_ut[slot].owner;
+    if (owner != g_remote_offer_owner[c]) return -1;
+    if (g_ut[slot].remote_cpu != c) return -1;
+    if (!user_process_slot_page_table(owner)) {
+        g_ut[slot].remote_cpu = -1;
+        return -1;
+    }
+    return slot;
+}
+
+/* 从远程线程退出路径切回 runner 保存的内核栈；不返回。 */
+static void __attribute__((noreturn))
+ut_remote_resume_runner(int c, int slot, int exiting_tid, uint64_t saved)
+{
+    (void)slot;
+    int pidx = process64_current_index();
+    user_process_set_proc64_slot(pidx, -1);
+    g_remote_active[c] = 0;
+    __sync_synchronize();
+    g_remote_owner[c] = -1;
+    g_ut_cur[c] = -1;
+    g_remote_exits++;
+    vga_puts("[UTREMOTE] exit tid=");
+    vga_put_hex((uint64_t)exiting_tid);
+    vga_puts(" cpu=");
+    vga_put_hex((uint64_t)c);
+    vga_puts("\n");
+    /* 恢复 runner 内核态环境：CR3/FPU/FS/GS。进入用户态前 GS_BASE=0、
+     * KERNEL_GS_BASE=percpu；syscall 入口 swapgs 后两者相反，这里再
+     * swapgs 还原成内核普通态。 */
+    extern void vmm64_shared_pml4_leave(uint64_t pml4_addr);
+    if (g_remote_shared_pt[c]) {
+        vmm64_shared_pml4_leave(g_remote_shared_pt[c]);
+        g_remote_shared_pt[c] = 0;
+    }
+    __asm__ volatile("mov %0, %%cr3" : : "r"(g_remote_saved_cr3[c]) : "memory");
+    __asm__ volatile("fxrstor (%0)" : : "r"(g_remote_runner_fx[c]) : "memory");
+    __asm__ volatile("wrmsr" : : "c"(0xC0000100),
+                     "a"((uint32_t)0), "d"((uint32_t)0));
+    __asm__ volatile("swapgs" ::: "memory");
+    uthread_remote_resume(saved);
+}
+
+static void ut_remote_run_slot(int c, int slot)
+{
+    uthread_t *t = &g_ut[slot];
+    int owner = t->owner;
+    uint64_t pt = user_process_slot_page_table(owner);
+    if (!pt) {
+        t->remote_cpu = -1;
+        return;
+    }
+    int pidx = process64_current_index();
+    g_remote_runner_idx = pidx;
+    if (!user_process_set_proc64_slot(pidx, owner)) {
+        t->remote_cpu = -1;
+        return;
+    }
+    g_ut_cur[c] = slot;
+    t->run_cpu = c;
+    t->remote_cpu = c;
+    g_remote_owner[c] = owner;
+    /* 保存 runner 自己的 CR3/FPU，再切到 owner 页表和线程现场。 */
+    __asm__ volatile("mov %%cr3, %0" : "=r"(g_remote_saved_cr3[c]));
+    __asm__ volatile("fxsave (%0)" : : "r"(g_remote_runner_fx[c]) : "memory");
+    { extern void vmm64_shared_pml4_enter(uint64_t pml4_addr);
+      vmm64_shared_pml4_enter(pt); g_remote_shared_pt[c] = pt; }
+    __asm__ volatile("mov %0, %%cr3" : : "r"(pt) : "memory");
+    /* 恢复该线程的 FS_BASE 与 per-CPU syscall 槽。 */
+    {
+        uint32_t lo = (uint32_t)(t->fsbase & 0xFFFFFFFFULL);
+        uint32_t hi = (uint32_t)(t->fsbase >> 32);
+        __asm__ volatile("wrmsr" : : "c"(0xC0000100), "a"(lo), "d"(hi));
+    }
+    {
+        extern uint64_t *syscall64_kstack_slot_ptr(void);
+        extern uint64_t *syscall64_ustack_slot_ptr(void);
+        if (t->kstack_top) *syscall64_kstack_slot_ptr() = t->kstack_top;
+        *syscall64_ustack_slot_ptr() = t->rsp;
+        syscall64_set_pcpu_user_ctx(t->rip, t->rsp, t->rflags);
+    }
+    /* 用户态约定：GS_BASE=0，KERNEL_GS_BASE=本核 percpu。 */
+    {
+        uint64_t percpu = 0;
+        /* percpu 基址由 syscall64_percpu_base_for_cpu 提供（见 syscall64_simple.c）。 */
+        extern uint64_t syscall64_percpu_addr(int cpu);
+        percpu = syscall64_percpu_addr(c);
+        __asm__ volatile("wrmsr" : : "c"(0xC0000101),
+                         "a"((uint32_t)0), "d"((uint32_t)0));
+        __asm__ volatile("wrmsr" : : "c"(0xC0000102),
+                         "a"((uint32_t)(percpu & 0xFFFFFFFFULL)),
+                         "d"((uint32_t)(percpu >> 32)));
+    }
+    ut_fx_restore(t);
+    g_remote_active[c] = 1;
+    __sync_synchronize();
+    g_remote_dispatches++;
+    vga_puts("[UTREMOTE] dispatch tid=");
+    vga_put_hex((uint64_t)t->tid);
+    vga_puts(" owner=");
+    vga_put_hex((uint64_t)owner);
+    vga_puts(" cpu=");
+    vga_put_hex((uint64_t)c);
+    vga_puts(" rip=");
+    vga_put_hex(t->rip);
+    vga_puts("\n");
+    uint64_t rip = t->rip, rsp = t->rsp, rflags = t->rflags | 0x200ULL;
+    uthread_remote_enter64(t->raw, rip, rsp, rflags, &t->remote_saved_rsp);
+    /* 只有线程退出路径切回这里（ut_remote_resume_runner 已清理状态）。 */
+    __asm__ volatile("sti" ::: "memory");
+}
+
+static void uthread_remote_runner_entry(void)
+{
+    int c = (int)ut_cpu();
+    vga_puts("[UTREMOTE] runner online cpu=");
+    vga_put_hex((uint64_t)c);
+    vga_puts("\n");
+    for (;;) {
+        /* claim + 切页表/装现场必须在关中断下完成：中途被本核时钟抢占会
+         * 进入 process64_schedule，把 runner 当成普通内核上下文切走。 */
+        __asm__ volatile("cli" ::: "memory");
+        c = (int)ut_cpu();
+        int slot = ut_remote_claim(c);
+        if (slot >= 0) {
+            ut_remote_run_slot(c, slot);
+            __asm__ volatile("sti" ::: "memory");
+            continue;
+        }
+        __asm__ volatile("sti; hlt" ::: "memory");
+    }
+}
+
+/* spike opt-in 进程创建时调用（user_process_create_elf 检测到 smp_spin 路径）。 */
+int uthread_remote_init(void)
+{
+    if (g_remote_ready) return g_remote_runner_idx >= 0 ? 1 : 0;
+    if (!process64_ap_sched_ready()) return -2;
+    uint32_t cnt = smp_get_cpu_count();
+    if (cnt < 2) return -3;
+    int ap = -1;
+    for (uint32_t c = 1; c < cnt && c < MAX_CPUS; c++) {
+        if (smp_cpu_is_online(c)) { ap = (int)c; break; }
+    }
+    if (ap < 0) return -4;
+    for (int i = 0; i < MAX_CPUS; i++) {
+        g_remote_offer_ut[i] = -1;
+        g_remote_active[i] = 0;
+        g_remote_owner[i] = -1;
+    }
+    int pid = process64_create_suspended("uthread_runner",
+                                         uthread_remote_runner_entry, 2);
+    if (pid <= 0) return pid;
+    process64_set_parent_pid(pid, 0);
+    process64_set_affinity(pid, ap);
+    process64_enqueue_pid(pid);
+    g_remote_runner_cpu = ap;
+    g_remote_runner_idx = pid;
+    g_remote_ready = 1;
+    vga_puts("[UTREMOTE] init runner pid=");
+    vga_put_hex((uint64_t)pid);
+    vga_puts(" cpu=");
+    vga_put_hex((uint64_t)ap);
+    vga_puts("\n");
+    return pid;
+}
+
 /* ---- V0.57.8：线程退出 ------------------------------------------------
  * 目标：一条用户线程结束自己时，不终止整进程，而是让 CPU 直接回到同进程的
  * 下一个就绪线程。
@@ -481,7 +761,7 @@ int uthread_exit_current(void)
     int c = ut_cpu();
     int owner = user_process_current_slot();
     if (owner < 0) return 0;
-    {
+    if (!g_remote_active[c]) {
         extern uint64_t *syscall64_ustack_slot_ptr(void);
         int synced = ut_sync_current(c, owner, *syscall64_ustack_slot_ptr());
         if (synced < 0) return 0;
@@ -490,6 +770,7 @@ int uthread_exit_current(void)
 
     int cur = g_ut_cur[c];
     if (g_ut[cur].owner != owner) return 0;
+    int is_remote = (g_remote_active[c] && g_ut[cur].remote_cpu == c);
 
     /* Linux 线程退出语义：CLONE_CHILD_CLEARTID 的地址清零，
      * 并唤醒在它上面 FUTEX_WAIT 的 pthread_join。 */
@@ -504,10 +785,17 @@ int uthread_exit_current(void)
     }
 
     int exiting_tid = g_ut[cur].tid;
+    uint64_t remote_saved = g_ut[cur].remote_saved_rsp;
     g_ut[cur].used = 0;        /* kstack_top 保留，槽位复用 */
     {
         extern int user_process_clone_untrack(int owner, int thread_pid);
         user_process_clone_untrack(owner, exiting_tid);
+    }
+    if (is_remote) {
+        /* C2 spike：AP 上的远程线程不能走 sys_exit 返回用户路径，也不能
+         * 重定向到正在另一核运行的兄弟线程；切回 runner 内核栈后由其
+         * 循环继续调度。线程槽位已释放、clear_tid 已唤醒等待者。 */
+        ut_remote_resume_runner(c, cur, exiting_tid, remote_saved);
     }
 
     /* 找同 owner 下一个 READY 线程；兄弟可能正在 UT_SLEEPING/UT_BLOCKED，
@@ -518,7 +806,8 @@ int uthread_exit_current(void)
         uthread_wake_expired();
         for (int i = 0; i < MAX_UTHREADS; i++) {
             if (g_ut[i].used && g_ut[i].owner == owner &&
-                g_ut[i].state == UT_READY) { next = i; break; }
+                g_ut[i].state == UT_READY &&
+                g_ut[i].run_cpu < 0 && g_ut[i].remote_cpu < 0) { next = i; break; }
         }
         if (next >= 0) break;
         int others = 0;
@@ -528,6 +817,7 @@ int uthread_exit_current(void)
         __asm__ volatile("sti; hlt; cli" ::: "memory");
     }
     g_ut_cur[c] = next;
+    g_ut[next].run_cpu = c;
     {
         extern uint64_t *syscall64_thread_redirect_slot_ptr(void);
         *syscall64_thread_redirect_slot_ptr() = 1;
@@ -588,6 +878,7 @@ static int ut_find_ready32(int owner, int cur)
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (i != cur && g_ut[i].used && g_ut[i].owner == owner &&
             g_ut[i].compat32 && g_ut[i].state == UT_READY &&
+            g_ut[i].run_cpu < 0 && g_ut[i].remote_cpu < 0 &&
             ut_rip_mapped(g_ut[i].rip))
             return i;
     }
@@ -599,6 +890,7 @@ static int ut_find_ready64(int owner, int cur)
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (i != cur && g_ut[i].used && g_ut[i].owner == owner &&
             !g_ut[i].compat32 && g_ut[i].state == UT_READY &&
+            g_ut[i].run_cpu < 0 && g_ut[i].remote_cpu < 0 &&
             ut_rip_mapped(g_ut[i].rip))
             return i;
     }
@@ -668,7 +960,7 @@ int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint64_t deadline_
     int c = ut_cpu();
     int owner = user_process_current_slot();
     if (owner < 0) return 0;
-    {
+    if (!g_remote_active[c]) {
         extern uint64_t *syscall64_ustack_slot_ptr(void);
         int synced = ut_sync_current(c, owner, *syscall64_ustack_slot_ptr());
         if (synced < 0) return 0;
@@ -677,6 +969,7 @@ int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint64_t deadline_
     int cur = g_ut_cur[c];
     if (g_ut[cur].owner != owner || g_ut[cur].compat32) return 0;
 
+    g_ut[cur].run_cpu = c;
     ut_save_syscall64(&g_ut[cur], f);
     g_ut[cur].raw[14] = 0;          /* 被唤醒时 futex 返回 0；超时会被改写成 -110 */
     g_ut[cur].state = UT_BLOCKED;
@@ -694,6 +987,7 @@ int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint64_t deadline_
                 g_ut[cur].futex_until = 0;
                 g_ut[cur].futex_bitset = 0xFFFFFFFFu;
                 g_ut_cur[c] = cur;
+                g_ut[cur].run_cpu = c;
                 if (out_rax) *out_rax = rv;
                 return 2;
             }
@@ -702,7 +996,9 @@ int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint64_t deadline_
             __asm__ volatile("sti; hlt; cli" ::: "memory");
         }
     }
+    g_ut[cur].run_cpu = -1;
     g_ut_cur[c] = next;
+    g_ut[next].run_cpu = c;
     ut_restore_syscall64(&g_ut[next], f, out_rax);
     return 1;
 }
@@ -1097,18 +1393,33 @@ void uthread_timer_tick(uint64_t *f)
     if ((f[20] & 3) == 0) return;
 
     int c = ut_cpu();
+    /* C2 spike：AP 上的远程线程独占该核；只保存现场，不在本核轮转到
+     * 其它线程（兄弟线程仍在 BSP，若在这里切过去会两核同时跑同一条）。 */
+    if (g_remote_active[c]) {
+        int rc = g_ut_cur[c];
+        if (rc < 0 || rc >= MAX_UTHREADS || !g_ut[rc].used) return;
+        if (g_ut[rc].owner != owner) return;
+        g_ut[rc].run_cpu = c;
+        ut_save(&g_ut[rc], f);
+        return;
+    }
     /* 当前线程索引必须和实际在跑的线程对上：进程换核/同 owner 多线程时，
      * g_ut_cur[c] 可能还是上一颗核或上一条线程的槽，不能直接 ut_save。 */
     if (ut_sync_current(c, owner, f[22]) < 0) return;
 
-    ut_save(&g_ut[g_ut_cur[c]], f);
+    int cur = g_ut_cur[c];
+    g_ut[cur].run_cpu = c;
+    ut_save(&g_ut[cur], f);
+    ut_try_offer_remote(c, owner, cur);
 
-    /* 同 owner 的线程清单 */
+    /* 同 owner 的线程清单：只包含本核可轮转的线程；已交给远程 runner 或
+     * 正在别的核运行的线程不能进入本地轮转。 */
     int idx[MAX_UTHREADS], n = 0, pos = -1;
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (!g_ut[i].used || g_ut[i].owner != owner) continue;
         if (g_ut[i].state != UT_READY) continue;
-        if (i != g_ut_cur[c] && !ut_rip_mapped(g_ut[i].rip)) {
+        if (i != cur && (g_ut[i].remote_cpu >= 0 || g_ut[i].run_cpu >= 0)) continue;
+        if (i != cur && !ut_rip_mapped(g_ut[i].rip)) {
             static int skip_log_n;
             if (skip_log_n < 4) {
                 skip_log_n++;
@@ -1121,7 +1432,7 @@ void uthread_timer_tick(uint64_t *f)
             g_ut[i].used = 0;
             continue;
         }
-        if (i == g_ut_cur[c]) pos = n;
+        if (i == cur) pos = n;
         idx[n++] = i;
     }
 
@@ -1137,6 +1448,8 @@ void uthread_timer_tick(uint64_t *f)
     g_ut_owner_slice[owner] = 0;
 
     int next_i = idx[(pos + 1) % n];
+    g_ut[cur].run_cpu = -1;
+    g_ut[next_i].run_cpu = c;
     g_ut_cur[c] = next_i;
     g_ut_switches++;
     ut_restore(&g_ut[next_i], f);

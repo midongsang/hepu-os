@@ -1002,3 +1002,60 @@ fpu_save_buffer_percpu:
 .global fpu_save_buffer
 fpu_save_buffer:
     .fill 512, 1, 0
+
+/* ============================================================================
+ * C2 spike: 远程 uthread runner 进入用户态 / 退出恢复
+ * ========================================================================== */
+.section .text
+/* void uthread_remote_enter64(uint64_t *raw, uint64_t rip, uint64_t rsp,
+ *                             uint64_t rflags, uint64_t *saved_rsp)
+ * 保存 runner 的 callee-saved 现场和内核 RSP，构造 iretq 帧进入用户线程。
+ * raw 布局与 uthread_t.raw 相同：r15,r14,r13,r12,r11,r10,r9,r8,
+ * rbp,rdi,rsi,rdx,rcx,rbx,rax。 */
+.global uthread_remote_enter64
+uthread_remote_enter64:
+    pushq %rbx
+    pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    movq %rsp, (%r8)             /* 保存 runner 内核栈恢复点 */
+
+    pushq $0x1B                  /* user SS */
+    pushq %rdx                   /* user RSP */
+    pushq %rcx                   /* user RFLAGS */
+    pushq $0x23                  /* user CS */
+    pushq %rsi                   /* user RIP */
+
+    movq 0(%rdi), %r15
+    movq 8(%rdi), %r14
+    movq 16(%rdi), %r13
+    movq 24(%rdi), %r12
+    movq 32(%rdi), %r11
+    movq 40(%rdi), %r10
+    movq 48(%rdi), %r9
+    movq 56(%rdi), %r8
+    movq 64(%rdi), %rbp
+    movq 80(%rdi), %rsi
+    movq 88(%rdi), %rdx
+    movq 96(%rdi), %rcx
+    movq 104(%rdi), %rbx
+    pushq 112(%rdi)              /* rax，借栈顶中转，rdi 仍为 raw 指针 */
+    popq %rax
+    pushq 72(%rdi)               /* rdi 最后加载 */
+    popq %rdi
+    iretq
+
+/* void uthread_remote_resume(uint64_t saved_rsp)
+ * 切回 runner 内核栈并恢复 callee-saved 寄存器，ret 回到 enter 调用点。 */
+.global uthread_remote_resume
+uthread_remote_resume:
+    movq %rdi, %rsp
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbp
+    popq %rbx
+    ret
