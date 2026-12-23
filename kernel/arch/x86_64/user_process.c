@@ -2123,6 +2123,19 @@ extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const cha
         }
         proc->exe_path[i] = 0;
     }
+    /* C2 spike：只有 opt-in 探针才创建 AP uthread runner，避免影响其它门禁。 */
+    if (proc->exe_path[0]) {
+        const char *tag = "smp_spin";
+        for (const char *h = proc->exe_path; *h; h++) {
+            const char *a = h, *b = tag;
+            while (*a && *b && *a == *b) { a++; b++; }
+            if (!*b) {
+                extern int uthread_remote_init(void);
+                uthread_remote_init();
+                break;
+            }
+        }
+    }
     proc->cmdline_len = 0;
     if (argc > 0 && argv) {
         for (int a = 0; a < argc && proc->cmdline_len < (int)sizeof(proc->cmdline) - 1; a++) {
@@ -3389,6 +3402,40 @@ void user_exit_to_kernel(void)
  * 绑定到对应的 user_process 槽。此前只有 user_process_switch（同步 exec/第一次进入）
  * 会建映射，fork 出来的子进程在 syscall 里调 user_process_current_slot() 会拿到
  * 过期的槽号（实测 dash 的 vfork 子进程 execve 时用错了地址空间）。 */
+/* C2 spike：给指定 process64 槽挂/摘 user_process 槽映射，以及给 runner
+ * 查询 owner 页表和 opt-in 标记。 */
+int user_process_set_proc64_slot(int pidx, int uslot)
+{
+    if (pidx < 0 || pidx >= MAX_PROC64_SLOTS) return 0;
+    if (uslot >= MAX_USER_PROCS) return 0;
+    if (uslot >= 0 && (!user_procs[uslot].active || user_procs[uslot].page_table == 0))
+        return 0;
+    g_proc64_user_slot[pidx] = uslot;
+    return 1;
+}
+
+uint64_t user_process_slot_page_table(int slot)
+{
+    if (slot < 0 || slot >= MAX_USER_PROCS) return 0;
+    if (!user_procs[slot].active) return 0;
+    return user_procs[slot].page_table;
+}
+
+int user_process_slot_exe_contains(int slot, const char *needle)
+{
+    if (slot < 0 || slot >= MAX_USER_PROCS || !needle) return 0;
+    if (!user_procs[slot].active || !user_procs[slot].exe_path[0]) return 0;
+    const char *h = user_procs[slot].exe_path;
+    const char *n = needle;
+    while (*h) {
+        const char *a = h, *b = n;
+        while (*a && *b && *a == *b) { a++; b++; }
+        if (!*b) return 1;
+        h++;
+    }
+    return 0;
+}
+
 void user_process_bind_proc64_pid(int pidx, int pid)
 {
     if (pidx < 0 || pidx >= MAX_PROC64_SLOTS) return;

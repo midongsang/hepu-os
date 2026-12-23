@@ -165,6 +165,12 @@ uint64_t syscall64_fork_user_prepare(void)
 
 /* 当前核的栈槽地址。entry_64.S 走 %gs:0x00 / %gs:0x08, C 侧统一经这里取,
  * 保证"同一个数据只有一个来源"(旧代码里 g_syscall_*_slot 这个全局单值就是第二个来源)。 */
+uint64_t syscall64_percpu_addr(int cpu)
+{
+    if (cpu < 0 || cpu >= SYSCALL_MAX_CPUS) return 0;
+    return (uint64_t)&percpu_data[cpu];
+}
+
 uint64_t *syscall64_kstack_slot_ptr(void) { return &syscall64_pcpu()->kernel_stack; }
 uint64_t *syscall64_ustack_slot_ptr(void) { return &syscall64_pcpu()->user_stack; }
 

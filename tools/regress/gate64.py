@@ -217,6 +217,26 @@ def fail(msg, serial=None, log_path=None):
     return 1
 
 
+def qemu_thread_ticks(pid):
+    """读取 QEMU 进程每个宿主线程的 utime+stime（clock ticks），用于 C2 vCPU 采样。
+    键含 tid，避免宿主机把多个 vCPU 线程命名成同一个 comm 时被合并。"""
+    out = {}
+    try:
+        for tid in os.listdir("/proc/%d/task" % pid):
+            try:
+                with open("/proc/%d/task/%s/stat" % (pid, tid), "r") as f:
+                    raw = f.read()
+                comm = raw[raw.find("(") + 1:raw.rfind(")")]
+                rest = raw[raw.rfind(")") + 2:].split()
+                ticks = int(rest[11]) + int(rest[12])
+                out["%s:%s" % (tid, comm)] = ticks
+            except (OSError, ValueError, IndexError):
+                continue
+    except OSError:
+        pass
+    return out
+
+
 def run_shell(img, smp, workdir):
     sockpath = short_sock("ser")
     proc, mon, qlog = boot_common(img, smp, workdir,
@@ -389,6 +409,31 @@ def run_shell(img, smp, workdir):
             with open(os.path.join(workdir, "ipc-client-smp%d.txt" % smp), "w",
                       encoding="utf-8") as ilog:
                 ilog.write(out)
+
+        # C2 spike: 两个自旋 pthread 是否分跑两核并完整退出。
+        # UP 下走原有单核时间片轮转（无 runner）；SMP2 下内核把其中一条
+        # READY 线程 offer 给 AP runner，并记录宿主 vCPU 线程 CPU 增量。
+        before_ticks = qemu_thread_ticks(proc.pid)
+        out = kcmd("exec /bin/m1_smp_spin.elf", 40)
+        after_ticks = qemu_thread_ticks(proc.pid)
+        if out is None:
+            return fail("smp_spin timeout", serial, qlog.name)
+        if "[M1:smp] RESULT: PASS" not in out:
+            return fail("smp_spin failed", serial, qlog.name)
+        if smp >= 2:
+            if "[UTREMOTE] dispatch" not in out or "[UTREMOTE] exit" not in out:
+                return fail("smp_spin missing remote dispatch/exit", serial, qlog.name)
+        delta = []
+        for key in set(before_ticks) | set(after_ticks):
+            d = after_ticks.get(key, 0) - before_ticks.get(key, 0)
+            if d > 0:
+                delta.append((d, key))
+        delta.sort(reverse=True)
+        summer = " ".join("%s=%d" % (key, d) for d, key in delta[:8])
+        with open(os.path.join(workdir, "smp-spin-smp%d.txt" % smp), "w",
+                  encoding="utf-8") as slog:
+            slog.write(out)
+            slog.write("\n[HOST-VCPU-TICKS] " + summer + "\n")
 
         # P0-4: wait4 在 UP 与 SMP2 都验。SMP2 同核阻塞时父进程会把
         # READY 子进程迁到另一颗在线 CPU；迁不动才保持自旋。

@@ -1,0 +1,7 @@
+# C2 构建与镜像核对（2026-12-23）
+
+- 最终默认内核（仓库 `build_x86_64/hepu-kernel64.bin`）：`1393120` bytes
+- sha256：`412f71e67237be90ab08b0fbdf490fc45e92019025af05792c1b89be14056efd`
+- boot-layout：`[BOOT-LAYOUT] OK: kernel=1393120/1441792 bytes (96.62%), margin=48672`
+- `gate64.py --mode shell` 使用的 256MB 单镜像 `/tmp/hepu_c2.img`：LBA1800 处内核切片 sha256 `412f71e67237be90ab08b0fbdf490fc45e92019025af05792c1b89be14056efd`（与最终默认内核一致）。
+- SMP1 工作目录：`/tmp/hepu_c2_final1`；SMP2 工作目录：`/tmp/hepu_c2_final`。
