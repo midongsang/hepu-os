@@ -1,0 +1,5 @@
+kernel_sha256=051c18ad64e22c49cf308685091e322dd50ad920a10ec28d1fc984cf6a5c4b62
+kernel_size=1403232
+shell-smp1: GATE64-SHELL smp=1: PASS
+shell-smp2: GATE64-SHELL smp=2: PASS
+desktop-smp2: GATE64-DESKTOP smp=2: PASS

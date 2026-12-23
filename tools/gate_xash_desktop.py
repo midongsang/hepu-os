@@ -348,11 +348,20 @@ class Gate:
         self.ok("spawned_with_hud", f"serial scoring marker + screenshot luma={spawn_luma:.1f}")
 
         # 视角：鼠标右移后等数帧再截图，要求相对稳定基线有显著画面变化。
+        # SMP2+TCG 下 gameplay 单帧可能 20s+，固定等 8s 会取到尚未重绘的旧帧；
+        # 这里在 look-timeout 内分批补鼠标移动并轮询截图，仍然要求真实像素差。
         base = spawn_shot
         self.mouse_move_steps(180, 0, steps=12, settle=0.15)
-        time.sleep(8.0)
-        look_shot = self.shot("05_mouse_look")
-        look_diff = self.diff_pixels(base, look_shot)
+        look_deadline = time.time() + self.args.look_timeout
+        look_diff = 0
+        look_shot = None
+        while True:
+            time.sleep(min(8.0, max(0.5, look_deadline - time.time())))
+            look_shot = self.shot("05_mouse_look")
+            look_diff = self.diff_pixels(base, look_shot)
+            if look_diff >= 10000 or time.time() >= look_deadline:
+                break
+            self.mouse_move_steps(60, 0, steps=4, settle=0.15)
         self.metrics["look_diff_pixels"] = look_diff
         self.log(f"mouse look diff pixels={look_diff}")
         if look_diff < 10000:
@@ -376,9 +385,13 @@ class Gate:
         switch_diff = 0
         for attempt in range(1, 3):
             self.press("3", hold=0.4, gap=0.5)
-            time.sleep(10.0)
-            switch_shot = self.shot(f"06b_keyboard_slot3_try{attempt}")
-            switch_diff = self.diff_pixels(move_shot, switch_shot)
+            key_deadline = time.time() + self.args.key_timeout
+            while True:
+                time.sleep(min(10.0, max(0.5, key_deadline - time.time())))
+                switch_shot = self.shot(f"06b_keyboard_slot3_try{attempt}")
+                switch_diff = self.diff_pixels(move_shot, switch_shot)
+                if switch_diff >= 10000 or time.time() >= key_deadline:
+                    break
             self.log(f"keyboard slot3 try{attempt} diff pixels={switch_diff}")
             if switch_diff >= 10000:
                 break
@@ -515,9 +528,11 @@ def main():
     ap.add_argument("--smp", type=int, default=2)
     ap.add_argument("--desktop-timeout", type=int, default=240)
     ap.add_argument("--xorg-timeout", type=int, default=120)
-    ap.add_argument("--map-timeout", type=int, default=480)
+    ap.add_argument("--map-timeout", type=int, default=900)
     ap.add_argument("--quit-timeout", type=int, default=120)
     ap.add_argument("--poll-interval", type=float, default=10.0)
+    ap.add_argument("--look-timeout", type=int, default=120)
+    ap.add_argument("--key-timeout", type=int, default=90)
     args = ap.parse_args()
     if not args.img:
         ap.error("必须用 --img 或 HEPU_XASH_GATE_IMG 指定 G2 测试镜像（含 CS 资源）")

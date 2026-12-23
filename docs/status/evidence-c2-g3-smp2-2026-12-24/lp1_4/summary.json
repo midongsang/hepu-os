@@ -1,0 +1,24 @@
+{
+  "result": "FAIL",
+  "error": "等待串口标记超时 (120s): xorg ready ('[XASH-SESSION] x ready')",
+  "image": "/home/user/Doubao/chats/38452875115179010/.m5work/c2/ab_final/lp1_4/run.img",
+  "qemu": "/home/user/Doubao/chats/38452875115179010/.toolchain/pkg/root2/usr/bin/qemu-system-x86_64",
+  "mem": 2048,
+  "smp": 2,
+  "checks": [
+    {
+      "name": "desktop_ready",
+      "pass": true,
+      "detail": "luma=141.1"
+    },
+    {
+      "name": "launcher_start_cs",
+      "pass": true,
+      "detail": "session begin received"
+    }
+  ],
+  "metrics": {},
+  "notes": [],
+  "serial_log": "/home/user/Doubao/chats/38452875115179010/.m5work/c2/ab_final/lp1_4/serial.log",
+  "duration_seconds": 137.8
+}

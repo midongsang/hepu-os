@@ -1,0 +1,29 @@
+{
+  "result": "FAIL",
+  "error": "未在 900s 内看到 de_dust 选队界面 (最后截图 /home/user/Doubao/chats/38452875115179010/.m5work/c2/ab_final/lp1_3/poll_map_79.png)",
+  "image": "/home/user/Doubao/chats/38452875115179010/.m5work/c2/ab_final/lp1_3/run.img",
+  "qemu": "/home/user/Doubao/chats/38452875115179010/.toolchain/pkg/root2/usr/bin/qemu-system-x86_64",
+  "mem": 2048,
+  "smp": 2,
+  "checks": [
+    {
+      "name": "desktop_ready",
+      "pass": true,
+      "detail": "luma=141.1"
+    },
+    {
+      "name": "launcher_start_cs",
+      "pass": true,
+      "detail": "session begin received"
+    },
+    {
+      "name": "xorg_xash_launched",
+      "pass": true,
+      "detail": "xash3d exec"
+    }
+  ],
+  "metrics": {},
+  "notes": [],
+  "serial_log": "/home/user/Doubao/chats/38452875115179010/.m5work/c2/ab_final/lp1_3/serial.log",
+  "duration_seconds": 1039.9
+}
