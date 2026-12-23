@@ -403,7 +403,9 @@ static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int 
               extern uint64_t syscall64_pcpu_kernel_rsp(void);
               extern int uthread_remote_yield_ready64(uint64_t *, uint64_t);
               uint64_t *frame = (uint64_t *)(uintptr_t)syscall64_pcpu_kernel_rsp();
-              if (uthread_remote_yield_ready64(frame, 0)) return 0;
+              /* 假唤醒按 Linux 合法语义返回 -EINTR，而不是“无限等待却 0 事件”；
+               * 避免 Xorg 事件线程把 0 当超时反复走非预期分支（OPEN-C2-06）。 */
+              if (uthread_remote_yield_ready64(frame, (uint64_t)(int64_t)-4)) return 0;
               net_wait_sched(); continue;
           } }
         { extern int uthread_has_siblings(void);

@@ -653,7 +653,12 @@ static void irq_handler_64_body(uint64_t *stack_frame)
         /* V0.57.4: 用户线程轮转。
          * PIT 走的是 IRQ0（vector 32），不是 APIC 定时器的 0x40 —— 用户态
          * 时钟实际落在这里，线程切换必须接在这一条路径上。 */
-        if (irq == 0) { extern void uthread_wake_expired(void); uthread_wake_expired(); }
+        if (irq == 0) {
+            extern void uthread_wake_expired(void);
+            extern void uthread_offer_remote_tick(void);
+            uthread_wake_expired();
+            uthread_offer_remote_tick();
+        }
         if (irq == 0 && (stack_frame[20] & 3) == 3) {
             extern void uthread_timer_tick(uint64_t *frame);
             extern int user_process_kill_pending(void);
@@ -671,6 +676,11 @@ static void irq_handler_64_body(uint64_t *stack_frame)
             extern int user_process_kill_current(void);
             if (keyboard64_force_kill_triggered()) {
                 user_process_kill_current();
+            }
+            extern int keyboard64_ut_dump_triggered(void);
+            if (keyboard64_ut_dump_triggered()) {
+                extern void uthread_debug_dump_all(const char *why);
+                uthread_debug_dump_all("hotkey");
             }
         }
         /* 发送EOI */
@@ -690,6 +700,7 @@ static void irq_handler_64_body(uint64_t *stack_frame)
         extern uint64_t g_kernel_tick64;
         atomic_inc64(&g_kernel_tick64);
         { extern void uthread_wake_expired(void); uthread_wake_expired(); }
+        { extern void uthread_offer_remote_tick(void); uthread_offer_remote_tick(); }
         /* 输入设备泵：APIC/HPET 模式下 PIT IRQ0 不投递，而 evdev 的就绪
          * 判定只看环状态、不自行读 8042；不在这里泵的话 Xorg 的 epoll
          * 永远等不到键盘/鼠标事件（ring 永远为空）。只在 BSP 泵，避免
@@ -702,6 +713,11 @@ static void irq_handler_64_body(uint64_t *stack_frame)
                 static uint8_t ind_pkt[32] __attribute__((aligned(8)));
                 if ((g_kernel_tick64 & 1ULL) == 0ULL) keyboard64_poll();
                 else ps2mouse_poll(ind_pkt);
+                extern int keyboard64_ut_dump_triggered(void);
+                if (keyboard64_ut_dump_triggered()) {
+                    extern void uthread_debug_dump_all(const char *why);
+                    uthread_debug_dump_all("hotkey");
+                }
             }
         }
         /* IPv6 定时器：DAD/前缀/RDNSS/路由器寿命/重组 GC。必须挂在真正
