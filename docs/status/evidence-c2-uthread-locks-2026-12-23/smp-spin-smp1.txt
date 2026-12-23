@@ -1,0 +1,55 @@
+ exec /bin/m1_smp_spin.elf[EXEC] Loading /bin/m1_smp_spin.elf
+[USER64] exec: /bin/m1_smp_spin.elf
+[USER64] exec: read 16336 bytes
+[USER64] exec: entry=0x0000000000001360
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x5000
+[ELF64] Loading ELF64: entry=0x1360, phdr=0xD
+[ELF64] Total memory needed: 0x5000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x7B8, memsz=0x7B8
+[ELF64] Segment 0x3: vaddr=0x1000, filesz=0x51D, memsz=0x51D
+[ELF64] Segment 0x4: vaddr=0x2000, filesz=0x248, memsz=0x248
+[ELF64] Segment 0x5: vaddr=0x3D90, filesz=0x280, memsz=0x2A8
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAF1C, memsz=0xAF1C
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 5 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x50001360 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x393FCA0
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/m1_smp_spin.elf
+[USER64] initial stack: rsp=0x6FFFFCA0 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/m1_smp_spin.elf (PID=100, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x000000000079F450 (exec stack copy skipped)
+[USER64] Switching to user process /bin/m1_smp_spin.elf (CR3=0x0000000002E53000)
+[UNAME buf=0x1879045824]
+[UTHREAD] created tid=0x3FD owner=0x0
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3FD (shared pml4, entry=0x0x6412670D, stack=0x0x6432AF00)
+[UTHREAD] created tid=0x3FE owner=0x0
+[CLONE] thread registered, pt_ref=0x2
+[CLONE] thread tid=0x3FE (shared pml4, entry=0x0x6412670D, stack=0x0x6442BF00)
+[UT] exit ticks2=0xD17 switches=0x149
+[UTHREAD] thread exit tid=0x3FD -> switch to tid=0x64
+[UT] exit ticks2=0xD19 switches=0x149
+[UTHREAD] thread exit tid=0x3FE -> switch to tid=0x64
+[M1:smp] start
+[M1:smp] c0=186384384 c1=185466880 total0=188018017 total1=187237695 ms=1006 join=0,0
+[M1:smp] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/m1_smp_spin.elf rc=100
+hepu@os:~$ 
+[HOST-VCPU-TICKS] 3381:qemu-system-x86=158 3377:qemu-system-x86=16 3379:qemu-system-x86=4

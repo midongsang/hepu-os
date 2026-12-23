@@ -1,0 +1,4 @@
+kernel_bytes=1396832
+kernel_sha256=c65b3492defa071adf15d4e01906a5104f03f77066c6748d5d148e23211bb5fd
+image=/tmp/hepu_c2_lock3.img (sha256=0dac13c858c647c68e76ebc8135b93b6e29a227c6428fda28c67abe11b9a29a3, bytes=268435456)
+[BOOT-LAYOUT] OK: kernel=1396832/1441792 bytes (96.88%), margin=44960
