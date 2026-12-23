@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-23",
+  "status": "OPEN-C2-04 closed; remote return stack reuse and futex lost-wake fixed; cond stress probe POSIX misuse corrected",
+  "kernel_size": 1401696,
+  "kernel_sha256": "9df5f37f6266d5b6d4349e6b6cde1f2e288c378ec00a39facc7b5b832976a5aa",
+  "image": "/tmp/hepu_c2_clean.img",
+  "image_sha256": "76fadaa7f39e3fb4f43a81155dbe3c7faa78ba5200d4e25f99b25f0963f85de6",
+  "boot_layout": "OK: 1401696/1441792 bytes (97.22%), margin=40096",
+  "probe": "user/apps/linux_m1/futex_stress.c",
+  "probe_elf_sha256": "fb627d5c071b21403f3d1d0bb21957b0004336d3cf69536e45e7fdeb78ad6f9f",
+  "fixed_cmix_stress_elf_sha256": "77781d501c922e4346d40d71dd8042318c23bc3a9d13d4978086f817d0672c57",
+  "gates": {
+    "shell_smp1": "PASS",
+    "shell_smp2": "PASS",
+    "desktop_smp2": "PASS"
+  },
+  "stress": {
+    "official_futex_stress_smp2_rounds": 30,
+    "official_futex_stress_smp2_all_pass": true,
+    "fixed_cmix_20000_cond_iterations": "PASS",
+    "host_glibc_2_35_original_signal_probe": "HANG 3/3 (timeout 15s, 2 CPUs)",
+    "host_glibc_2_35_broadcast_probe": "PASS 2/2"
+  },
+  "root_causes": [
+    "remote yield/exit/cancel cleared remote slot occupancy before returning to runner kernel stack, letting BSP timer tick select the same thread locally and share one uthread kstack across CPUs (PANIC-0D/stack corruption)",
+    "sys_futex pre-check outside g_ut_lock left an unlock+wake window before BLOCKED enqueue; locked recheck with expected value returns -EAGAIN instead of losing wake",
+    "high-iteration conditional stress probe used pthread_cond_signal with multiple predicates on one condvar; POSIX allows waking any waiter, so another worker could consume the wake; probe fixed to pthread_cond_broadcast"
+  ],
+  "evidence": {
+    "gate_shell_smp1": "gate64-shell-smp1.log",
+    "gate_shell_smp2": "gate64-shell-smp2.log",
+    "gate_desktop_smp2": "gate64-desktop-smp2.log",
+    "serial_shell_smp1": "serial-shell-smp1.txt",
+    "serial_shell_smp2": "serial-shell-smp2.txt",
+    "serial_desktop_smp2": "serial-desktop-smp2.txt",
+    "futex_stress_30rounds": "futex-stress-smp2-30rounds.log",
+    "fixed_cmix_20000iter": "cmix-fixed-20000iter.txt",
+    "host_control": "host-glibc-condstress-control.txt",
+    "deadlock_sample_state": "cond-deadlock-sample.txt",
+    "build_info": "build_info.txt"
+  }
+}

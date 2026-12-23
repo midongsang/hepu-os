@@ -2770,6 +2770,7 @@ static int64_t sys_futex(uint64_t uaddr, int op, uint32_t val, uint64_t timeout,
                          uint64_t uaddr2, uint32_t val3) {
     (void)uaddr2;
     extern int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr,
+                                            uint32_t expected,
                                             uint64_t deadline_ms, uint32_t bitset,
                                             uint64_t *out_rax);
     extern int uthread_futex_wake_bitset(uint64_t uaddr, int n, uint32_t bitset);
@@ -2802,8 +2803,10 @@ static int64_t sys_futex(uint64_t uaddr, int op, uint32_t val, uint64_t timeout,
         if (expired) return -110;                 /* ETIMEDOUT */
         uint64_t *frame = (uint64_t *)(uintptr_t)syscall64_pcpu_kernel_rsp();
         uint64_t out_rax = 0;
-        int r = uthread_futex_wait_current64(frame, uaddr, deadline, bitset, &out_rax);
+        int r = uthread_futex_wait_current64(frame, uaddr, val, deadline, bitset, &out_rax);
         if (r == 1 || r == 2) return (int64_t)out_rax;
+        if (r == 3) return -11;                   /* 锁内重查值已变：EAGAIN */
+        if (r == -14) return -14;
         /* 无线程台账时不做进程级阻塞；返回 0 让用户态按伪唤醒重查。 */
         return 0;
     } else if (cmd == 1 || cmd == 10) {           /* WAKE / WAKE_BITSET */

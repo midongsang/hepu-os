@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include "smp.h"
 #include "spinlock.h"
+#include "hepu_smap.h"
 
 #define MAX_UTHREADS 64
 #define UT_FREE     0
@@ -179,6 +180,16 @@ static int g_remote_runner_idx = -1;
 static int g_remote_dispatches = 0;
 static int g_remote_exits = 0;
 static int g_remote_yields = 0;
+/* OPEN-C2-04：远程线程切回 runner 栈期间不能提前清 remote_cpu/run_cpu/
+ * g_remote_active，否则 BSP 时钟 tick 会把刚让出的线程选到 BSP 本地运行，
+ * 两核共用同一 uthread 内核栈造成栈损坏。这里记录本次返回的处理方式，
+ * 等 uthread_remote_enter64 回到 runner 栈（IF=0）后再统一收尾。 */
+enum {
+    UT_RET_NONE = 0,
+    UT_RET_YIELD = 1,   /* 线程仍存活（futex 阻塞等），仅释放远程占位 */
+    UT_RET_CLEAR = 2,   /* 线程已退出或被取消，同时回收槽位 */
+};
+static volatile int g_remote_return_kind[MAX_CPUS];
 
 /* V0.58.1: 给任务管理器看的线程统计（只读快照，不参与调度决策） */
 static int g_ut_total_created = 0;   /* 累计 clone 出的线程数 */
@@ -755,6 +766,7 @@ static int ut_remote_claim(int c)
     g_ut_cur[c] = slot;
     g_ut[slot].run_cpu = c;
     g_ut[slot].remote_cpu = c;
+    g_remote_return_kind[c] = UT_RET_NONE;
     g_remote_active[c] = 1;
     __sync_synchronize();
     ut_unlock(lk);
@@ -849,18 +861,16 @@ int uthread_remote_cancel_self(void)
     tid = g_ut[slot].tid;
     saved = g_ut[slot].remote_saved_rsp;
     if (!saved) { ut_unlock(lk); return -1; }
-    g_ut[slot].used = 0;
+    /* 保留槽位 used/run_cpu/remote_cpu=c 与 g_remote_active 直到回到
+     * runner 栈；由 ut_remote_finish_return() 回收，避免 BSP 复用同一
+     * 内核栈与仍在切栈的 AP 双跑。 */
     g_ut[slot].state = UT_FREE;
-    g_ut[slot].run_cpu = -1;
-    g_ut[slot].remote_cpu = -1;
-    g_ut[slot].remote_saved_rsp = 0;
-    g_remote_active[c] = 0;
-    g_remote_owner[c] = -1;
     g_remote_cancel[c] = 0;
-    g_ut_cur[c] = -1;
+    g_remote_return_kind[c] = UT_RET_CLEAR;
     g_remote_exits++;
     __sync_synchronize();
-    ut_unlock(lk);
+    /* OPEN-C2-04: 成功路径保留 ut_lock 的 IF=0 一直恢复 runner 栈。 */
+    spinlock_unlock(&g_ut_lock);
     { int pidx = process64_current_index(); user_process_set_proc64_slot(pidx, -1); }
     uint64_t pf = print_lock_acquire();
     vga_puts_nolock("[UTREMOTE] cancel-kernel tid=");
@@ -882,6 +892,7 @@ int uthread_remote_cancel_self(void)
  * 内核态中断帧不在这里强行跳走，避免打断可能持锁的 syscall。 */
 void uthread_remote_cancel_check(uint64_t *frame)
 {
+    __asm__ volatile("cli" ::: "memory");
     int c = (int)ut_cpu();
     if (c < 0 || c >= MAX_CPUS) return;
     if (!g_remote_active[c] || !g_remote_cancel[c]) return;
@@ -895,20 +906,31 @@ void uthread_remote_cancel_check(uint64_t *frame)
     if (slot >= 0 && slot < MAX_UTHREADS) {
         tid = g_ut[slot].tid;
         saved = g_ut[slot].remote_saved_rsp;
-        g_ut[slot].used = 0;
-        g_ut[slot].state = UT_FREE;
-        g_ut[slot].run_cpu = -1;
-        g_ut[slot].remote_cpu = -1;
-        g_ut[slot].remote_saved_rsp = 0;
+        if (saved) g_ut[slot].state = UT_FREE;
     }
-    g_remote_active[c] = 0;
-    g_remote_owner[c] = -1;
     g_remote_cancel[c] = 0;
-    g_ut_cur[c] = -1;
+    if (!saved) {
+        /* 没有 runner 恢复点：只能在当前中断栈上立即清理。 */
+        if (slot >= 0 && slot < MAX_UTHREADS) {
+            g_ut[slot].used = 0;
+            g_ut[slot].state = UT_FREE;
+            g_ut[slot].run_cpu = -1;
+            g_ut[slot].remote_cpu = -1;
+            g_ut[slot].remote_saved_rsp = 0;
+        }
+        g_remote_active[c] = 0;
+        g_remote_owner[c] = -1;
+        g_ut_cur[c] = -1;
+        g_remote_exits++;
+        __sync_synchronize();
+        spinlock_unlock(&g_ut_lock);
+        return;
+    }
+    /* saved 非 0：保留槽位占用到 runner 栈再回收。 */
+    g_remote_return_kind[c] = UT_RET_CLEAR;
     g_remote_exits++;
     __sync_synchronize();
-    ut_unlock(lk);
-    if (!saved) return;
+    spinlock_unlock(&g_ut_lock);
     { int pidx = process64_current_index(); user_process_set_proc64_slot(pidx, -1); }
     uint64_t pf = print_lock_acquire();
     vga_puts_nolock("[UTREMOTE] cancel tid=");
@@ -928,13 +950,12 @@ static void __attribute__((noreturn))
 ut_remote_resume_runner(int c, int slot, int exiting_tid, uint64_t saved)
 {
     (void)slot;
+    __asm__ volatile("cli" ::: "memory");
     int pidx = process64_current_index();
     user_process_set_proc64_slot(pidx, -1);
     {
         uint64_t lk = ut_lock();
-        g_remote_active[c] = 0;
-        g_remote_owner[c] = -1;
-        g_ut_cur[c] = -1;
+        g_remote_return_kind[c] = UT_RET_CLEAR;
         g_remote_exits++;
         __sync_synchronize();
         ut_unlock(lk);
@@ -956,21 +977,23 @@ ut_remote_resume_runner(int c, int slot, int exiting_tid, uint64_t saved)
 static void __attribute__((noreturn))
 ut_remote_yield_slot(int c, int slot, int tid, uint64_t saved)
 {
+    (void)slot;
+    /* OPEN-C2-04：进入时已由调用方保证 IF=0；这里再兜底 cli，使后续
+     * print_lock 的 unlock_irqrestore 都按 flags=0 保持关中断，直到切回 runner 栈。 */
+    __asm__ volatile("cli" ::: "memory");
     int pidx = process64_current_index();
     user_process_set_proc64_slot(pidx, -1);
     {
-        uint64_t lk = ut_lock();
-        g_remote_active[c] = 0;
-        g_remote_owner[c] = -1;
-        g_ut_cur[c] = -1;
-        if (slot >= 0 && slot < MAX_UTHREADS && g_ut[slot].used) {
-            g_ut[slot].run_cpu = -1;
-            g_ut[slot].remote_cpu = -1;
-            g_ut[slot].remote_saved_rsp = 0;
-        }
+        spinlock_lock(&g_ut_lock);
+        /* 保持 g_remote_active/owner/cur 与槽位 run_cpu=remote_cpu=c 不释放：
+         * 此时 AP 仍在该线程的 uthread 内核栈上执行；若提前清掉，BSP 的
+         * timer tick 会立刻把这条已 READY 的线程选到 BSP 本地，用同一
+         * kstack_top 进入 syscall/中断，把 AP 正在用的栈写坏。等
+         * ut_remote_finish_return() 在 runner 栈上再释放。 */
+        g_remote_return_kind[c] = UT_RET_YIELD;
         g_remote_yields++;
         __sync_synchronize();
-        ut_unlock(lk);
+        spinlock_unlock(&g_ut_lock);   /* 保留 IF=0 直到切回 runner 栈 */
     }
     uint64_t pf = print_lock_acquire();
     vga_puts_nolock("[UTREMOTE] yield tid=");
@@ -981,6 +1004,32 @@ ut_remote_yield_slot(int c, int slot, int tid, uint64_t saved)
     print_lock_release(pf);
     __asm__ volatile("cli" ::: "memory");
     ut_remote_restore_runner_env(c, saved);
+}
+
+/* 已切回 runner 内核栈（IF=0）：释放远程占位并回收/恢复槽位后，BSP 才能
+ * 重新 offer 或本地调度该线程。调用方随后才 sti。 */
+static void ut_remote_finish_return(int c, int slot)
+{
+    if (c < 0 || c >= MAX_CPUS) return;
+    uint64_t lk = ut_lock();
+    int kind = g_remote_return_kind[c];
+    g_remote_return_kind[c] = UT_RET_NONE;
+    if (kind != UT_RET_NONE && g_remote_active[c] && g_ut_cur[c] == slot &&
+        slot >= 0 && slot < MAX_UTHREADS && g_ut[slot].used &&
+        g_ut[slot].remote_cpu == c) {
+        if (kind == UT_RET_CLEAR) {
+            g_ut[slot].used = 0;    /* kstack_top 保留，槽位复用 */
+            g_ut[slot].state = UT_FREE;
+        }
+        g_ut[slot].run_cpu = -1;
+        g_ut[slot].remote_cpu = -1;
+        g_ut[slot].remote_saved_rsp = 0;
+        g_remote_active[c] = 0;
+        g_remote_owner[c] = -1;
+        g_ut_cur[c] = -1;
+        __sync_synchronize();
+    }
+    ut_unlock(lk);
 }
 
 static void ut_remote_run_slot(int c, int slot)
@@ -1062,7 +1111,9 @@ static void ut_remote_run_slot(int c, int slot)
     print_lock_release(pf);
     uint64_t rip = t->rip, rsp = t->rsp, rflags = t->rflags | 0x200ULL;
     uthread_remote_enter64(t->raw, rip, rsp, rflags, &t->remote_saved_rsp);
-    /* 只有线程退出路径切回这里（ut_remote_resume_runner 已清理状态）。 */
+    /* yield/退出/取消切回 runner 内核栈后回到这里（IF=0）。先收尾释放远程
+     * 占位，再开中断继续下一轮 claim。 */
+    ut_remote_finish_return(c, slot);
     __asm__ volatile("sti" ::: "memory");
 }
 
@@ -1184,12 +1235,20 @@ int uthread_exit_current(void)
     remote_saved = g_ut[cur].remote_saved_rsp;
     clear_tid = g_ut[cur].clear_tid;
     g_ut[cur].clear_tid = 0;
-    g_ut[cur].used = 0;        /* kstack_top 保留，槽位复用 */
-    g_ut[cur].state = UT_FREE;
-    g_ut[cur].run_cpu = -1;
-    g_ut[cur].remote_cpu = -1;
-    g_ut[cur].remote_saved_rsp = 0;
-    g_ut_cur[c] = -1;
+    if (is_remote) {
+        /* 远程线程仍在本线程内核栈上执行退出清理；槽位保持 used=1 且
+         * run_cpu/remote_cpu=c 占位，切回 runner 栈后再由
+         * ut_remote_finish_return() 回收，防止 BSP 复用同一内核栈。 */
+        g_ut[cur].state = UT_FREE;
+        g_remote_return_kind[c] = UT_RET_CLEAR;
+    } else {
+        g_ut[cur].used = 0;    /* kstack_top 保留，槽位复用 */
+        g_ut[cur].state = UT_FREE;
+        g_ut[cur].run_cpu = -1;
+        g_ut[cur].remote_cpu = -1;
+        g_ut[cur].remote_saved_rsp = 0;
+        g_ut_cur[c] = -1;
+    }
     ut_unlock(lk);
 
     /* Linux 线程退出语义：CLONE_CHILD_CLEARTID 的地址清零，
@@ -1375,11 +1434,28 @@ static void ut_restore_syscall64(uthread_t *t, uint64_t *f, uint64_t *out_rax)
     if (out_rax) *out_rax = t->raw[14];
 }
 
+/* 调用方须持 g_ut_lock（当前 CR3 为 owner 页表，地址已由 sys_futex 预检）。
+ * 在锁内用无缺页的 present 检查+直接读重查 futex 字，不调用会打印/睡眠的
+ * copy_from_user。返回 0=成功读到，-1=地址不再可读。 */
+static int ut_futex_read_u32_locked(uint64_t uaddr, uint32_t *out)
+{
+    extern int verify_user_read(const void *user_ptr, unsigned long size);
+    if (!out || !verify_user_read((const void *)(uintptr_t)uaddr, sizeof(uint32_t)))
+        return -1;
+    int ac = hepu_user_access_enter();
+    *out = *(volatile uint32_t *)(uintptr_t)uaddr;
+    hepu_user_access_exit(ac);
+    return 0;
+}
+
 /* 64 位 futex 按线程阻塞：返回 0=未跟踪当前线程（调用方按伪唤醒退回用户重查），
  * 1=已切到同 owner 的 READY 兄弟线程（f/out_rax 已换成目标现场），
- * 2=原地等待后醒来（out_rax 为 0 或 -ETIMEDOUT）。deadline_ms=0 表示无限等待。 */
-int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint64_t deadline_ms,
-                                 uint32_t bitset, uint64_t *out_rax)
+ * 2=原地等待后醒来（out_rax 为 0 或 -ETIMEDOUT），
+ * 3=锁内重查发现值已变（调用方返回 -EAGAIN），-14=地址失效。
+ * deadline_ms=0 表示无限等待。 */
+int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint32_t expected,
+                                 uint64_t deadline_ms, uint32_t bitset,
+                                 uint64_t *out_rax)
 {
     int c = ut_cpu();
     int owner = user_process_current_slot();
@@ -1398,6 +1474,21 @@ int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint64_t deadline_
     }
     cur = g_ut_cur[c];
     if (g_ut[cur].owner != owner || g_ut[cur].compat32) { ut_unlock(lk); return 0; }
+    /* OPEN-C2-04：futex unlock/wake 也需要 g_ut_lock。sys_futex 在取锁前
+     * 的 copy_from_user 值和这里入队之间若有 unlock+wake，唤醒会落在尚未
+     * BLOCKED 的线程上而丢失。持锁后重查用户值：值已变直接 EAGAIN；
+     * 值未变则在同一把锁内标 BLOCKED 并登记 futex_addr，wake 必然能看到。 */
+    {
+        uint32_t curval = 0;
+        if (ut_futex_read_u32_locked(uaddr, &curval) != 0) {
+            ut_unlock(lk);
+            return -14;
+        }
+        if (curval != expected) {
+            ut_unlock(lk);
+            return 3;
+        }
+    }
     int is_remote = (g_remote_active[c] && g_ut[cur].remote_cpu == c);
     int cur_tid = g_ut[cur].tid;
     uint64_t remote_saved = g_ut[cur].remote_saved_rsp;
@@ -1411,7 +1502,13 @@ int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint64_t deadline_
     g_ut[cur].futex_bitset = bitset ? bitset : 0xFFFFFFFFu;
 
     if (is_remote) {
-        ut_unlock(lk);
+        /* OPEN-C2-04：ut_lock() 已经关中断；这里直接 spinlock_unlock 保留 IF=0，
+         * 不能走 ut_unlock（会按调用前 IF=1 执行 sti）。在 sti 到下一指令的
+         * 窗口里挂起定时器会进入 smp_timer_tick->process64_schedule，把 runner
+         * 上下文保存到当前 uhtread 内核栈上；恢复时 %r15 等寄存器/栈帧被
+         * 后续线程复用覆盖，yield 拿着损坏的 saved 值 resume，RIP 变成
+         * __stack_chk_guard（PANIC-0D）。 */
+        spinlock_unlock(&g_ut_lock);
         ut_remote_yield_slot(c, cur, cur_tid, remote_saved);
     }
 
@@ -1454,9 +1551,11 @@ int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint64_t deadline_
     return 1;
 }
 
-/* 返回 0=未阻塞（退回用户重试），1=已切到兄弟线程，2=原地等待后醒来（out_rax 为返回值）。
+/* 返回 0=未阻塞（退回用户重试），1=已切到兄弟线程，2=原地等待后醒来（out_rax 为返回值），
+ * 3=锁内重查值已变（调用方返回 -EAGAIN），-14=地址失效。
  * deadline_ms 是 pit64_get_ms() 基准的绝对毫秒（0=无限等）。 */
-int uthread_futex_wait_current32(uint64_t *f, uint64_t uaddr, uint64_t deadline_ms, uint64_t *out_rax)
+int uthread_futex_wait_current32(uint64_t *f, uint64_t uaddr, uint32_t expected,
+                                 uint64_t deadline_ms, uint64_t *out_rax)
 {
     int c = ut_cpu();
     int owner = user_process_current_slot();
@@ -1474,6 +1573,17 @@ int uthread_futex_wait_current32(uint64_t *f, uint64_t uaddr, uint64_t deadline_
     }
     cur = g_ut_cur[c];
     if (g_ut[cur].owner != owner || !g_ut[cur].compat32) { ut_unlock(lk); return 0; }
+    {
+        uint32_t curval = 0;
+        if (ut_futex_read_u32_locked(uaddr, &curval) != 0) {
+            ut_unlock(lk);
+            return -14;
+        }
+        if (curval != expected) {
+            ut_unlock(lk);
+            return 3;
+        }
+    }
     g_ut[cur].run_cpu = c;
     ut_save32_frame(&g_ut[cur], f);
     g_ut[cur].raw[14] = 0;
