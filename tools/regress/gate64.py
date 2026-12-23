@@ -504,6 +504,20 @@ def run_shell(img, smp, workdir):
                   encoding="utf-8") as stlog:
             stlog.write(out)
 
+        # C2 OPEN-C2-02: 父在 AP fork 子进程落到 BSP 并真正执行（不被迁回 AP）。
+        out = kcmd("exec /bin/m1_smp_spin_fork_ap.elf", 45)
+        if out is None:
+            return fail("smp_spin_fork_ap timeout", serial, qlog.name)
+        if "[M1:forkap] RESULT: PASS" not in out:
+            return fail("smp_spin_fork_ap failed", serial, qlog.name)
+        if "[M1:forkap] grandchild done" not in out:
+            return fail("smp_spin_fork_ap missing grandchild run", serial, qlog.name)
+        if smp >= 2 and "[FORKPLACE] parent_cpu=0x1 target_cpu=0x0" not in out:
+            return fail("smp_spin_fork_ap missing AP->BSP placement", serial, qlog.name)
+        with open(os.path.join(workdir, "smp-spin-fork-ap-smp%d.txt" % smp), "w",
+                  encoding="utf-8") as sfalog:
+            sfalog.write(out)
+
         # P0-4: wait4 在 UP 与 SMP2 都验。SMP2 同核阻塞时父进程会把
         # READY 子进程迁到另一颗在线 CPU；迁不动才保持自旋。
         out = kcmd("exec /bin/wait4_test.elf", 25)

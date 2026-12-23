@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-23",
+  "status": "OPEN-C2-02 fork placement load-balancing and AP-parent to BSP-child directed verification landed",
+  "kernel_sha256": "406137db8d5d8e48836dcc88399b33b19687584316d1b8142eab411efb3f3433",
+  "image_sha256": "b5d9e36e71a1b5773afa5a56bb3bc2b1b544ece61dba8bcb404fe19670801a87",
+  "boot_layout": "OK: 1400736/1441792 bytes (97.15%), margin=41056",
+  "gates": {
+    "shell_smp1": {
+      "result": "PASS",
+      "forkap_pass": true,
+      "forkplace_ap_to_bsp": false,
+      "panic": 0,
+      "tlb_warn": 0,
+      "cancel_timeout": 0
+    },
+    "shell_smp2_repeat": {
+      "result": "PASS",
+      "forkap_pass": true,
+      "forkplace_ap_to_bsp": "parent_cpu=0x1 target_cpu=0x0 pid=0x12",
+      "grandchild_running_on_bsp": "[FORKTRAMP] cpu=0x0",
+      "panic": 0,
+      "tlb_warn": 0,
+      "cancel_timeout": 0
+    },
+    "desktop_smp2": {
+      "result": "PASS",
+      "panic": 0,
+      "tlb_warn": 0,
+      "cancel_timeout": 0
+    }
+  },
+  "changes": [
+    "process64_enqueue_pid(): select target under g_sched_lock by least READY+RUNNING load among online CPUs excluding parent, remote-uthread-active and direct-wait CPUs; round-robin tie break from parent next CPU; BSP(0) eligible when parent is on AP",
+    "process64_enqueue_pid(): add explicit bsp_fork_placed process flag so cpu0 generic scheduling only considers fork children explicitly placed on BSP; avoids kbeat/boot threads hijacking BSP top-level idle context",
+    "process64_schedule(): when cpu0 and current is idle or bsp_fork_placed child, filter candidates/work stealing to bsp_fork_placed only",
+    "process64_cpu_has_ready(): expose cpu0 ready check; smp_timer_tick() on BSP conditionally schedules; sys_waitpid() SMP wait loop checks cpu_has_ready and calls schedule without relying on STI-shadow timer delivery",
+    "process64_migrate_same_core_child(): treat BSP target (cpu_id 0) as valid; do not pull READY child from BSP back to AP parent",
+    "new user/apps/linux_m1/smp_spin_fork_ap.c and gate64 wiring: BSP main -> AP child -> BSP grandchild; asserts FORKPLACE AP->BSP, grandchild runs/done, both waitpid ok and RESULT PASS"
+  ],
+  "open_observation": {
+    "id": "OPEN-SMP4-01",
+    "summary": "Exploratory gate64 --mode shell --smp 4 booted 4 CPUs but hit PANIC-0D (__stack_chk_fail general protection) after fork test, with repeated SPINLOCK ERR addr=0x65 from sched_lock_unlock; SMP2 target scope unaffected and passed all gates.",
+    "evidence": "gate64-shell-smp4-observation.log / serial-shell-smp4-observation.txt / forkap-smp4-observation.txt"
+  },
+  "still_open": [
+    "OPEN-C2-02 remaining: remove smp_spin opt-in, split g_ut_lock, long kernel syscall remote cancel boundary",
+    "OPEN-SMP4-01: 4+ CPU scheduling/stack/lock stability",
+    "OPEN-EXEC-02 intermittent reset observation continues"
+  ]
+}

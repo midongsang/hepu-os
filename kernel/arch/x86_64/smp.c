@@ -340,11 +340,20 @@ void smp_timer_tick(void)
      * 新 fork 子进程入队时自己还是 READY，running_count 仍为 1；
      * 旧门槛会让 AP 永远不进 schedule，子进程被分到 AP 后无人执行，
      * 父进程 waitpid 只能拿到 EAGAIN。AP 空闲时 schedule 自己会回 idle。 */
-    if (cpu_id != bsp_cpu_id && HS_AP_SCHED_ENABLED) {
+    {
         extern int process64_ap_sched_ready(void);
         extern int process64_schedule(void);
         if (HS_AP_SCHED_ENABLED && process64_ap_sched_ready()) {
-            (void)process64_schedule();
+            if (cpu_id != bsp_cpu_id) {
+                (void)process64_schedule();
+            } else {
+                /* C2 OPEN-C2-02: BSP 只有存在明确归属 cpu0 的 READY 进程
+                 * （父在 AP 时 fork 到 BSP 的子进程）才在 tick 中切入，平时不打扰
+                 * 跑在 idle 上下文里的顶层 shell/桌面。 */
+                extern int process64_cpu_has_ready(uint32_t cpu_id);
+                if (process64_cpu_has_ready(cpu_id))
+                    (void)process64_schedule();
+            }
         }
     }
 }
