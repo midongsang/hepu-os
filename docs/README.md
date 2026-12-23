@@ -165,6 +165,7 @@ source_of_truth: frontmatter of docs/*
 ## status
 
 - [C1 状态：64 位 futex 按线程阻塞（2026-12-23）](status/C1_FUTEX_BLOCK_2026-12-23.md)
+- [C2 进展：非 sleep 阻塞 syscall 远程取消安全点审计与 pipe fd 路径残留修复（2026-12-23）](status/C2_BLOCK_CANCEL_2026-12-23.md)
 - [C2 进展：解除 fork 子进程父核固定与跨核 fork 返回/等待（2026-12-23）](status/C2_FORK_CROSS_CORE_2026-12-23.md)
 - [C2 进展：fork 子进程负载均衡放置与 AP 父进程→BSP 子进程定向验证（2026-12-23）](status/C2_FORK_PLACEMENT_2026-12-23.md)
 - [C2 进展：OPEN-C2-04 远程返回栈占用与 futex 丢失唤醒收口（2026-12-23）](status/C2_FUTEX_OPEN_C2_04_2026-12-23.md)

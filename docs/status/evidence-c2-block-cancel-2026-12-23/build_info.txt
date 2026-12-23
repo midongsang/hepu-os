@@ -1,0 +1,31 @@
+kernel_sha256=23a3846caf0ac49927d0fa11b702806026b466604a8146a95a2a24b7dd78e0f7
+kernel_size=1402080
+image=/tmp/hepu_c2_final.img
+image_sha256=2f58760aab960426fe4b4700612cbf8560077f920673b634698ee21aa647b578
+probe_sha256=097f044613f3924c0122eb3e148ed94d254f3ec4ab7a68ea39b2d91c3949ee79
+[BOOT-LAYOUT] OK: kernel=1402080/1441792 bytes (97.25%), margin=39712
+=== Stage2 PT vs Kernel BSS ===
+内核 ELF:    /home/user/Doubao/chats/38452875115179010/hepu-os/build_x86_64/hepu-kernel64.elf
+
+--- Stage2 页表配置 ---
+PT_BASE:     0x02f00000 (47.0MB)
+PD entries:  24 × 2MB = 覆盖 0x0 - 0x3000000 (48MB)
+
+--- 内核 BSS ---
+__bss_start: 0x00257000 (2.3MB)
+__bss_end:   0x02e021e0 (46.0MB)
+BSS size:    43.7MB
+
+--- kheap ---
+kheap_memory base: 0x0095a000 (9.4MB)
+kheap size:        32.0MB
+kheap end:         0x0295a000 (41.4MB)
+
+[✔] 规则 1 PASS: __bss_end 0x02e021e0 (46.0MB) < PT 覆盖 0x3000000
+[✔] 规则 2 PASS: PT_BASE 0x2f00000 >= BSS end 0x02e021e0 (46.0MB)
+[✔] 规则 3 PASS: kheap_end 0x0295a000 < PT 覆盖 0x3000000
+[✔] 规则 4 PASS: PT 自身 (0x2f00000 - 0x2f08000) 落在映射范围内
+[✔] 规则 5 PASS: 内核栈 0x257000-0x267000 与引导器栈 0x8f000-0x90000 不重叠
+[✔] 规则 6 PASS: 入口首指令为 0x2BADB002 魔数，BSS 清零后切 hepu_kstack_top，切栈前无 call
+
+[PASS] 全部安全检查通过 (6 条规则)

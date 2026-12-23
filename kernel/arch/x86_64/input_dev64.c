@@ -374,6 +374,8 @@ int inputdev64_read(int id, char *ubuf, int count, int nonblock, int mice)
     int wide = (user_process_current_env_type() != 2 /* ENV_LINUX32 */);
 
     for (;;) {
+        { extern void uthread_remote_cancel_point(void);
+          uthread_remote_cancel_point(); }
         inputdev64_pump(id);
 
         uint64_t f = indev_irq_save();

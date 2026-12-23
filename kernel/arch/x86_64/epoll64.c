@@ -35,7 +35,10 @@ extern void net64_poll(void);
 static void net_wait_sched(void)
 {
     extern int process64_current_is_idle(void);
-    if (process64_current_is_idle()) {
+    extern int uthread_remote_active_self(void);
+    /* AP 远程线程独占 runner（CR3 属于 owner），不能进程级 yield；
+     * 等待循环顶部的取消安全点会在每次 tick 醒来后检查 owner 退出。 */
+    if (process64_current_is_idle() || uthread_remote_active_self()) {
         __asm__ volatile("sti; hlt; cli" ::: "memory");
     } else {
         __asm__ volatile("sti" ::: "memory");
@@ -331,6 +334,8 @@ static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int 
     uint32_t raw[EPOLL_WAIT_BATCH * 3];
 
     for (;;) {
+        { extern void uthread_remote_cancel_point(void);
+          uthread_remote_cancel_point(); }
         /* 网卡 RX 环由本内核主动泵 net64_poll() 进协议栈；Steam 等
          * 多线程程序走 epoll_wait 等网络数据时必须在这里收包。 */
         { extern void net64_poll(void); net64_poll(); }
@@ -390,6 +395,8 @@ static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int 
          * 不能在这里调 process64_yield：BSP 上的用户进程（含 hepu_exec 的
          * 32 位程序）跑在 idle 上下文，idle 不在 ready queue，yield 后
          * CPU0 会被内核线程永久占走，再也回不到本 syscall。 */
+        { extern int uthread_remote_active_self(void);
+          if (uthread_remote_active_self()) { net_wait_sched(); continue; } }
         { extern int uthread_has_siblings(void);
           if (uthread_has_siblings()) { net_wait_sched(); return 0; } }
         /* 单线程等待：让出/等一拍；net_wait_sched 已区分 idle 上下文。 */
@@ -512,6 +519,8 @@ int64_t poll64_impl(uint64_t fds_ptr, int nfds, int timeout_ms)
         __asm__ volatile("sti");
         uint64_t dl = pit64_get_ticks() + (uint64_t)(timeout_ms < 0 ? 0 : timeout_ms);
         for (;;) {
+            { extern void uthread_remote_cancel_point(void);
+              uthread_remote_cancel_point(); }
             if (timeout_ms > 0 && pit64_get_ticks() >= dl) return 0;
             if (timeout_ms < 0) { /* infinite: 至少让一次 */ }
             net_wait_sched();
@@ -532,6 +541,8 @@ int64_t poll64_impl(uint64_t fds_ptr, int nfds, int timeout_ms)
     __asm__ volatile("sti");
 
     for (;;) {
+        { extern void uthread_remote_cancel_point(void);
+          uthread_remote_cancel_point(); }
         /* 网卡收包在本内核里靠泵 net64_poll() 进协议栈（e1000/rtl8139 环），
          * poll 等 DNS/HTTP 响应时必须主动收包，否则永远看不到 POLLIN。 */
         for (int pi = 0; pi < 8; pi++) net64_poll();
@@ -606,6 +617,8 @@ static int64_t pselect_loop(int nfds, uint64_t readfds, uint64_t writefds,
     __asm__ volatile("sti");
 
     for (;;) {
+        { extern void uthread_remote_cancel_point(void);
+          uthread_remote_cancel_point(); }
         for (int pi = 0; pi < 8; pi++) net64_poll();
         uint64_t out_r[PSELECT_FDSET_WORDS], out_w[PSELECT_FDSET_WORDS];
         for (int i = 0; i < PSELECT_FDSET_WORDS; i++) { out_r[i] = 0; out_w[i] = 0; }
