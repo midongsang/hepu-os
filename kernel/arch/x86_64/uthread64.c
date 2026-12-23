@@ -64,10 +64,16 @@ typedef struct {
 
 static uthread_t g_ut[MAX_UTHREADS];
 /* C2 通用实现：g_ut[]、g_ut_cur[]、远程 offer/active 与 futex/exit 状态
- * 会被 BSP/AP 并发访问。短临界区统一用 g_ut_lock 串行化：
+ * 会被 BSP/AP 并发访问。按职责拆为两把短临界区锁（锁序固定
+ * g_ut_lock -> g_remote_lock）：
+ *   - g_ut_lock：线程槽表、当前线程索引、owner 时间片、futex/sleep 状态；
+ *   - g_remote_lock：AP runner 状态机、offer/active/cancel/return_kind、
+ *     远程计数与 runner 初始化标志（per-CPU runner 现场数组仅本核访问）。
  * 锁内不 hlt、不等待 IPI/shootdown、不做用户内存 copy；等待与上下文切换
- * 前后释放锁。内部 *_locked 函数要求调用方已持锁，不嵌套加锁。 */
+ * 前后释放锁。内部 *_locked 函数要求调用方已持 g_ut_lock，不嵌套加锁。
+ * 统计计数器使用原子读写，不占用调度锁。 */
 static spinlock_t g_ut_lock;
+static spinlock_t g_remote_lock;
 static inline uint64_t ut_lock(void)
 {
     return spinlock_lock_irqsave(&g_ut_lock);
@@ -75,6 +81,18 @@ static inline uint64_t ut_lock(void)
 static inline void ut_unlock(uint64_t flags)
 {
     spinlock_unlock_irqrestore(&g_ut_lock, flags);
+}
+static inline uint64_t ut_remote_lock(void)
+{
+    return spinlock_lock_irqsave(&g_remote_lock);
+}
+static inline void ut_remote_unlock(uint64_t flags)
+{
+    spinlock_unlock_irqrestore(&g_remote_lock, flags);
+}
+static inline void ut_stat_inc(int *p)
+{
+    __atomic_add_fetch(p, 1, __ATOMIC_RELAXED);
 }
 static void ut_wake_expired_locked(void);
 static int ut_futex_wake_bitset_locked(uint64_t uaddr, int n, uint32_t bitset);
@@ -416,11 +434,12 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
             g_ut[i].sret_rip = rip;
             g_ut[i].sret_rflags = 0x202;
             g_ut[i].sustack = rsp;
-            g_ut_total_created++;
+            ut_stat_inc(&g_ut_total_created);
             int cc = ut_cpu();
-            g_ut_last_parent_tid = (g_ut_cur[cc] >= 0 && g_ut[g_ut_cur[cc]].used)
-                                 ? g_ut[g_ut_cur[cc]].tid : 0;
-            g_ut_last_child_tid = g_ut[i].tid;
+            int parent_tid = (g_ut_cur[cc] >= 0 && g_ut[g_ut_cur[cc]].used)
+                           ? g_ut[g_ut_cur[cc]].tid : 0;
+            __atomic_store_n(&g_ut_last_parent_tid, parent_tid, __ATOMIC_RELAXED);
+            __atomic_store_n(&g_ut_last_child_tid, g_ut[i].tid, __ATOMIC_RELAXED);
             /* V0.58.2: 新线程创建后把时间片置为"到点", 下一次时钟 tick 必定
              * 切到它 —— 否则要等满 10 个 tick(10ms), 而父线程可能在这之前
              * 就跑完计数进入等待, 子线程整轮轮不到（即 child never ran）。 */
@@ -491,11 +510,12 @@ int uthread_create32(int owner, uint64_t rip, uint64_t rsp, uint64_t gsbase,
         g_ut[i].sret_rip = rip;
         g_ut[i].sret_rflags = 0x202;
         g_ut[i].sustack = rsp;
-        g_ut_total_created++;
+        ut_stat_inc(&g_ut_total_created);
         int cc = ut_cpu();
-        g_ut_last_parent_tid = (g_ut_cur[cc] >= 0 && g_ut[g_ut_cur[cc]].used)
-                             ? g_ut[g_ut_cur[cc]].tid : 0;
-        g_ut_last_child_tid = g_ut[i].tid;
+        int parent_tid = (g_ut_cur[cc] >= 0 && g_ut[g_ut_cur[cc]].used)
+                       ? g_ut[g_ut_cur[cc]].tid : 0;
+        __atomic_store_n(&g_ut_last_parent_tid, parent_tid, __ATOMIC_RELAXED);
+        __atomic_store_n(&g_ut_last_child_tid, g_ut[i].tid, __ATOMIC_RELAXED);
         if (owner >= 0 && owner < MAX_UTHREAD_OWNERS) g_ut_owner_slice[owner] = 0;
         out_tid = (int)g_ut[i].tid;
         break;
@@ -565,6 +585,7 @@ void uthread_clear_owner(int owner)
     extern uint64_t pit64_get_ms(void);
     int wait_remote = 0;
     uint64_t lk = ut_lock();
+    uint64_t rl = ut_remote_lock();
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (!g_ut[i].used || g_ut[i].owner != owner) continue;
         /* 先撤销所有尚未 claim 的 offer，避免 AP 在本进程退出过程中又接走
@@ -602,17 +623,18 @@ void uthread_clear_owner(int owner)
             g_ut[g_ut_cur[c]].owner == owner && !g_ut[g_ut_cur[c]].used)
             g_ut_cur[c] = -1;
     }
+    ut_remote_unlock(rl);
     ut_unlock(lk);
 
     if (wait_remote) {
         uint64_t t0 = pit64_get_ms();
         for (;;) {
             int still = 0;
-            lk = ut_lock();
+            rl = ut_remote_lock();
             for (int c = 0; c < MAX_CPUS; c++) {
                 if (g_remote_active[c] && g_remote_owner[c] == owner) { still = 1; break; }
             }
-            ut_unlock(lk);
+            ut_remote_unlock(rl);
             if (!still) break;
             if (pit64_get_ms() - t0 > 3000) {
                 uint64_t pf = print_lock_acquire();
@@ -629,6 +651,7 @@ void uthread_clear_owner(int owner)
 
     /* 收尾：清掉该 owner 所有残留槽与取消标记；此时已无 active 远程线程。 */
     lk = ut_lock();
+    rl = ut_remote_lock();
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (g_ut[i].used && g_ut[i].owner == owner) {
             g_ut[i].used = 0;
@@ -647,6 +670,7 @@ void uthread_clear_owner(int owner)
             g_ut_cur[c] = -1;
     }
     __sync_synchronize();
+    ut_remote_unlock(rl);
     ut_unlock(lk);
 }
 
@@ -689,10 +713,14 @@ static int ut_rip_mapped_owner(int owner, uint64_t rip)
  * 线程 clone 时按需初始化，不再依赖 exe 文件名 opt-in。 */
 static void ut_try_offer_remote_locked(int c, int owner, int cur)
 {
-    if (!g_remote_ready) return;
+    uint64_t rl = ut_remote_lock();
+    if (!g_remote_ready) { ut_remote_unlock(rl); return; }
     int rcpu = g_remote_runner_cpu;
-    if (rcpu < 0 || rcpu == c) return;
-    if (g_remote_active[rcpu] || g_remote_offer_ut[rcpu] >= 0) return;
+    if (rcpu < 0 || rcpu == c) { ut_remote_unlock(rl); return; }
+    if (g_remote_active[rcpu] || g_remote_offer_ut[rcpu] >= 0) {
+        ut_remote_unlock(rl);
+        return;
+    }
     int cand = -1, cand_owner = -1;
     for (int pass = 0; pass < 2 && cand < 0; pass++) {
         int lo = (pass == 0) ? owner : 0;
@@ -717,11 +745,14 @@ static void ut_try_offer_remote_locked(int c, int owner, int cur)
             }
         }
     }
-    if (cand < 0) return;
+    if (cand < 0) { ut_remote_unlock(rl); return; }
     g_ut[cand].remote_cpu = rcpu;
     __sync_synchronize();
     g_remote_offer_owner[rcpu] = cand_owner;
     g_remote_offer_ut[rcpu] = cand;
+    /* 释放 remote 锁后仍持 g_ut_lock，claim 必须等本核放表锁才能取走 offer；
+     * 打印 offer 行不会与 AP 的 dispatch 行乱序。 */
+    ut_remote_unlock(rl);
     uint64_t pf = print_lock_acquire();
     vga_puts_nolock("[UTREMOTE] offer tid=");
     vga_put_hex_nolock((uint64_t)g_ut[cand].tid);
@@ -736,10 +767,11 @@ static void ut_try_offer_remote_locked(int c, int owner, int cur)
 static int ut_remote_claim(int c)
 {
     uint64_t lk = ut_lock();
-    if (c < 0 || c >= MAX_CPUS) { ut_unlock(lk); return -1; }
-    if (g_remote_active[c]) { ut_unlock(lk); return -1; }
+    uint64_t rl = ut_remote_lock();
+    if (c < 0 || c >= MAX_CPUS) { ut_remote_unlock(rl); ut_unlock(lk); return -1; }
+    if (g_remote_active[c]) { ut_remote_unlock(rl); ut_unlock(lk); return -1; }
     int slot = g_remote_offer_ut[c];
-    if (slot < 0) { ut_unlock(lk); return -1; }
+    if (slot < 0) { ut_remote_unlock(rl); ut_unlock(lk); return -1; }
     g_remote_offer_ut[c] = -1;
     int offer_owner = g_remote_offer_owner[c];
     g_remote_offer_owner[c] = -1;
@@ -751,12 +783,14 @@ static int ut_remote_claim(int c)
             g_ut[slot].remote_cpu = -1;
             g_ut[slot].run_cpu = -1;
         }
+        ut_remote_unlock(rl);
         ut_unlock(lk);
         return -1;
     }
     int owner = g_ut[slot].owner;
     if (!user_process_slot_page_table(owner)) {
         g_ut[slot].remote_cpu = -1;
+        ut_remote_unlock(rl);
         ut_unlock(lk);
         return -1;
     }
@@ -769,6 +803,7 @@ static int ut_remote_claim(int c)
     g_remote_return_kind[c] = UT_RET_NONE;
     g_remote_active[c] = 1;
     __sync_synchronize();
+    ut_remote_unlock(rl);
     ut_unlock(lk);
     return slot;
 }
@@ -777,6 +812,7 @@ static int ut_remote_claim(int c)
 static void ut_remote_abort_slot(int c, int slot, int owner)
 {
     uint64_t lk = ut_lock();
+    uint64_t rl = ut_remote_lock();
     if (g_ut_cur[c] == slot) g_ut_cur[c] = -1;
     g_remote_active[c] = 0;
     g_remote_owner[c] = -1;
@@ -787,6 +823,7 @@ static void ut_remote_abort_slot(int c, int slot, int owner)
         g_ut[slot].run_cpu = -1;
         g_ut[slot].state = UT_READY;
     }
+    ut_remote_unlock(rl);
     ut_unlock(lk);
 }
 
@@ -854,13 +891,18 @@ int uthread_remote_cancel_self(void)
     int slot = -1, tid = 0, owner = -1;
     uint64_t saved = 0;
     uint64_t lk = ut_lock();
-    if (!g_remote_active[c] || !g_remote_cancel[c]) { ut_unlock(lk); return -1; }
+    uint64_t rl = ut_remote_lock();
+    if (!g_remote_active[c] || !g_remote_cancel[c]) {
+        ut_remote_unlock(rl); ut_unlock(lk); return -1;
+    }
     owner = g_remote_owner[c];
     slot = g_ut_cur[c];
-    if (slot < 0 || slot >= MAX_UTHREADS || !g_ut[slot].used) { ut_unlock(lk); return -1; }
+    if (slot < 0 || slot >= MAX_UTHREADS || !g_ut[slot].used) {
+        ut_remote_unlock(rl); ut_unlock(lk); return -1;
+    }
     tid = g_ut[slot].tid;
     saved = g_ut[slot].remote_saved_rsp;
-    if (!saved) { ut_unlock(lk); return -1; }
+    if (!saved) { ut_remote_unlock(rl); ut_unlock(lk); return -1; }
     /* 保留槽位 used/run_cpu/remote_cpu=c 与 g_remote_active 直到回到
      * runner 栈；由 ut_remote_finish_return() 回收，避免 BSP 复用同一
      * 内核栈与仍在切栈的 AP 双跑。 */
@@ -869,7 +911,8 @@ int uthread_remote_cancel_self(void)
     g_remote_return_kind[c] = UT_RET_CLEAR;
     g_remote_exits++;
     __sync_synchronize();
-    /* OPEN-C2-04: 成功路径保留 ut_lock 的 IF=0 一直恢复 runner 栈。 */
+    /* OPEN-C2-04: 成功路径保留两把锁的 IF=0 一直恢复 runner 栈。 */
+    spinlock_unlock(&g_remote_lock);
     spinlock_unlock(&g_ut_lock);
     { int pidx = process64_current_index(); user_process_set_proc64_slot(pidx, -1); }
     uint64_t pf = print_lock_acquire();
@@ -909,7 +952,10 @@ void uthread_remote_cancel_check(uint64_t *frame)
     int slot = -1, tid = 0, owner = -1;
     uint64_t saved = 0;
     uint64_t lk = ut_lock();
-    if (!g_remote_active[c] || !g_remote_cancel[c]) { ut_unlock(lk); return; }
+    uint64_t rl = ut_remote_lock();
+    if (!g_remote_active[c] || !g_remote_cancel[c]) {
+        ut_remote_unlock(rl); ut_unlock(lk); return;
+    }
     owner = g_remote_owner[c];
     slot = g_ut_cur[c];
     if (slot >= 0 && slot < MAX_UTHREADS) {
@@ -932,6 +978,7 @@ void uthread_remote_cancel_check(uint64_t *frame)
         g_ut_cur[c] = -1;
         g_remote_exits++;
         __sync_synchronize();
+        spinlock_unlock(&g_remote_lock);
         spinlock_unlock(&g_ut_lock);
         return;
     }
@@ -939,6 +986,7 @@ void uthread_remote_cancel_check(uint64_t *frame)
     g_remote_return_kind[c] = UT_RET_CLEAR;
     g_remote_exits++;
     __sync_synchronize();
+    spinlock_unlock(&g_remote_lock);
     spinlock_unlock(&g_ut_lock);
     { int pidx = process64_current_index(); user_process_set_proc64_slot(pidx, -1); }
     uint64_t pf = print_lock_acquire();
@@ -963,11 +1011,11 @@ ut_remote_resume_runner(int c, int slot, int exiting_tid, uint64_t saved)
     int pidx = process64_current_index();
     user_process_set_proc64_slot(pidx, -1);
     {
-        uint64_t lk = ut_lock();
+        uint64_t rl = ut_remote_lock();
         g_remote_return_kind[c] = UT_RET_CLEAR;
         g_remote_exits++;
         __sync_synchronize();
-        ut_unlock(lk);
+        ut_remote_unlock(rl);
     }
     uint64_t pf = print_lock_acquire();
     vga_puts_nolock("[UTREMOTE] exit tid=");
@@ -993,7 +1041,7 @@ ut_remote_yield_slot(int c, int slot, int tid, uint64_t saved)
     int pidx = process64_current_index();
     user_process_set_proc64_slot(pidx, -1);
     {
-        spinlock_lock(&g_ut_lock);
+        spinlock_lock(&g_remote_lock);
         /* 保持 g_remote_active/owner/cur 与槽位 run_cpu=remote_cpu=c 不释放：
          * 此时 AP 仍在该线程的 uthread 内核栈上执行；若提前清掉，BSP 的
          * timer tick 会立刻把这条已 READY 的线程选到 BSP 本地，用同一
@@ -1002,7 +1050,7 @@ ut_remote_yield_slot(int c, int slot, int tid, uint64_t saved)
         g_remote_return_kind[c] = UT_RET_YIELD;
         g_remote_yields++;
         __sync_synchronize();
-        spinlock_unlock(&g_ut_lock);   /* 保留 IF=0 直到切回 runner 栈 */
+        spinlock_unlock(&g_remote_lock);   /* 保留 IF=0 直到切回 runner 栈 */
     }
     uint64_t pf = print_lock_acquire();
     vga_puts_nolock("[UTREMOTE] yield tid=");
@@ -1021,6 +1069,7 @@ static void ut_remote_finish_return(int c, int slot)
 {
     if (c < 0 || c >= MAX_CPUS) return;
     uint64_t lk = ut_lock();
+    uint64_t rl = ut_remote_lock();
     int kind = g_remote_return_kind[c];
     g_remote_return_kind[c] = UT_RET_NONE;
     if (kind != UT_RET_NONE && g_remote_active[c] && g_ut_cur[c] == slot &&
@@ -1038,6 +1087,7 @@ static void ut_remote_finish_return(int c, int slot)
         g_ut_cur[c] = -1;
         __sync_synchronize();
     }
+    ut_remote_unlock(rl);
     ut_unlock(lk);
 }
 
@@ -1103,9 +1153,9 @@ static void ut_remote_run_slot(int c, int slot)
     }
     ut_fx_restore(t);
     {
-        uint64_t lk = ut_lock();
+        uint64_t rl = ut_remote_lock();
         g_remote_dispatches++;
-        ut_unlock(lk);
+        ut_remote_unlock(rl);
     }
     uint64_t pf = print_lock_acquire();
     vga_puts_nolock("[UTREMOTE] dispatch tid=");
@@ -1152,43 +1202,44 @@ static void uthread_remote_runner_entry(void)
 /* 首次 clone 用户线程时按需调用（任意进程；不再依赖 exe 名 opt-in）。 */
 int uthread_remote_init(void)
 {
-    uint64_t lk = ut_lock();
+    uint64_t lk = ut_remote_lock();
     if (g_remote_ready) {
         int ok = g_remote_runner_idx >= 0 ? 1 : 0;
-        ut_unlock(lk);
+        ut_remote_unlock(lk);
         return ok;
     }
-    if (g_remote_initing) { ut_unlock(lk); return 0; }
+    if (g_remote_initing) { ut_remote_unlock(lk); return 0; }
     g_remote_initing = 1;
     for (int i = 0; i < MAX_CPUS; i++) {
         g_remote_offer_ut[i] = -1;
+        g_remote_offer_owner[i] = -1;
         g_remote_active[i] = 0;
         g_remote_owner[i] = -1;
         g_remote_cancel[i] = 0;
     }
-    ut_unlock(lk);
+    ut_remote_unlock(lk);
 
-    if (!process64_ap_sched_ready()) { lk = ut_lock(); g_remote_initing = 0; ut_unlock(lk); return -2; }
+    if (!process64_ap_sched_ready()) { lk = ut_remote_lock(); g_remote_initing = 0; ut_remote_unlock(lk); return -2; }
     uint32_t cnt = smp_get_cpu_count();
-    if (cnt < 2) { lk = ut_lock(); g_remote_initing = 0; ut_unlock(lk); return -3; }
+    if (cnt < 2) { lk = ut_remote_lock(); g_remote_initing = 0; ut_remote_unlock(lk); return -3; }
     int ap = -1;
     for (uint32_t c = 1; c < cnt && c < MAX_CPUS; c++) {
         if (smp_cpu_is_online(c)) { ap = (int)c; break; }
     }
-    if (ap < 0) { lk = ut_lock(); g_remote_initing = 0; ut_unlock(lk); return -4; }
+    if (ap < 0) { lk = ut_remote_lock(); g_remote_initing = 0; ut_remote_unlock(lk); return -4; }
     int pid = process64_create_suspended("uthread_runner",
                                          uthread_remote_runner_entry, 2);
-    if (pid <= 0) { lk = ut_lock(); g_remote_initing = 0; ut_unlock(lk); return pid; }
+    if (pid <= 0) { lk = ut_remote_lock(); g_remote_initing = 0; ut_remote_unlock(lk); return pid; }
     process64_set_parent_pid(pid, 0);
     process64_set_affinity(pid, ap);
     process64_enqueue_pid(pid);
-    lk = ut_lock();
+    lk = ut_remote_lock();
     g_remote_runner_cpu = ap;
     g_remote_runner_idx = pid;
     g_remote_ready = 1;
     g_remote_initing = 0;
     __sync_synchronize();
-    ut_unlock(lk);
+    ut_remote_unlock(lk);
     { uint64_t pf = print_lock_acquire();
       vga_puts_nolock("[UTREMOTE] init runner pid=");
       vga_put_hex_nolock((uint64_t)pid);
@@ -1217,8 +1268,10 @@ int uthread_remote_init(void)
 int uthread_exit_current(void)
 {
     { uint64_t pf = print_lock_acquire();
-      vga_puts_nolock("[UT] exit ticks2="); vga_put_hex_nolock(g_ut_n2_ticks);
-      vga_puts_nolock(" switches="); vga_put_hex_nolock(g_ut_switches);
+      vga_puts_nolock("[UT] exit ticks2=");
+      vga_put_hex_nolock(__atomic_load_n(&g_ut_n2_ticks, __ATOMIC_RELAXED));
+      vga_puts_nolock(" switches=");
+      vga_put_hex_nolock(__atomic_load_n(&g_ut_switches, __ATOMIC_RELAXED));
       vga_puts_nolock("\n"); print_lock_release(pf); }
 
     int c = ut_cpu();
@@ -1249,7 +1302,9 @@ int uthread_exit_current(void)
          * run_cpu/remote_cpu=c 占位，切回 runner 栈后再由
          * ut_remote_finish_return() 回收，防止 BSP 复用同一内核栈。 */
         g_ut[cur].state = UT_FREE;
-        g_remote_return_kind[c] = UT_RET_CLEAR;
+        { uint64_t rl = ut_remote_lock();
+          g_remote_return_kind[c] = UT_RET_CLEAR;
+          ut_remote_unlock(rl); }
     } else {
         g_ut[cur].used = 0;    /* kstack_top 保留，槽位复用 */
         g_ut[cur].state = UT_FREE;
@@ -2106,7 +2161,7 @@ void uthread_timer_tick(uint64_t *f)
         idx[n++] = i;
     }
 
-    if (n >= 2) g_ut_n2_ticks++;
+    if (n >= 2) __atomic_add_fetch(&g_ut_n2_ticks, 1, __ATOMIC_RELAXED);
     if (n < 2) { ut_unlock(lk); return; }  /* 单线程：行为完全不变 */
 
     /* 时间片：每 10 个本 owner 的 tick（约 10ms）才真正切一次。
@@ -2119,7 +2174,7 @@ void uthread_timer_tick(uint64_t *f)
     g_ut[cur].run_cpu = -1;
     g_ut[next_i].run_cpu = c;
     g_ut_cur[c] = next_i;
-    g_ut_switches++;
+    __atomic_add_fetch(&g_ut_switches, 1, __ATOMIC_RELAXED);
     ut_restore(&g_ut[next_i], f);
     ut_unlock(lk);
     { extern void irq_ctx_switch_note(void); irq_ctx_switch_note(); }
@@ -2176,11 +2231,11 @@ int uthread_get_stats(int *total, int *active, int *last_parent, int *last_child
     uint64_t lk = ut_lock();
     for (int i = 0; i < MAX_UTHREADS; i++)
         if (g_ut[i].used) act++;
-    if (total)       *total       = g_ut_total_created;
-    if (active)      *active      = act;
-    if (last_parent) *last_parent = g_ut_last_parent_tid;
-    if (last_child)  *last_child  = g_ut_last_child_tid;
     ut_unlock(lk);
+    if (total)       *total       = __atomic_load_n(&g_ut_total_created, __ATOMIC_RELAXED);
+    if (active)      *active      = act;
+    if (last_parent) *last_parent = __atomic_load_n(&g_ut_last_parent_tid, __ATOMIC_RELAXED);
+    if (last_child)  *last_child  = __atomic_load_n(&g_ut_last_child_tid, __ATOMIC_RELAXED);
     return act;
 }
 
@@ -2209,18 +2264,15 @@ int uthread_snapshot(int idx, int *tid, int *owner, int *state, uint64_t *rip)
 /* 记录授受关系（thread_exit 重定向成功后调用） */
 void uthread_note_exit_redirect(int from_tid, int to_tid)
 {
-    uint64_t lk = ut_lock();
-    g_ut_last_exit_from = from_tid;
-    g_ut_last_exit_to   = to_tid;
-    ut_unlock(lk);
+    __atomic_store_n(&g_ut_last_exit_from, from_tid, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_ut_last_exit_to, to_tid, __ATOMIC_RELAXED);
 }
 
 /* 最近一次 thread_exit 的去向（0 表示还没发生过） */
 void uthread_get_last_exit(int *from_tid, int *to_tid)
 {
-    uint64_t lk = ut_lock();
-    int from = g_ut_last_exit_from, to = g_ut_last_exit_to;
-    ut_unlock(lk);
+    int from = __atomic_load_n(&g_ut_last_exit_from, __ATOMIC_RELAXED);
+    int to = __atomic_load_n(&g_ut_last_exit_to, __ATOMIC_RELAXED);
     if (from_tid) *from_tid = from;
     if (to_tid)   *to_tid   = to;
 }

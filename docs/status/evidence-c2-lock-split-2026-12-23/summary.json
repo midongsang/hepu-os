@@ -1,0 +1,48 @@
+{
+  "kernel_sha256": "3527416eecf893ef64c88bbb1a6b19363e8af0c656d4b05581c0b2bf2b26abfc",
+  "image_sha256": "cd88ddb0e3b6041d40436a250943813b1c7da1d084b530f0a29c033c789a34dc",
+  "gates": {
+    "shell_smp1": "PASS",
+    "shell_smp2": "PASS",
+    "shell_smp2_repeat": "PASS",
+    "desktop_smp2": "PASS"
+  },
+  "markers": {
+    "shell_smp1": {
+      "PANIC": 0,
+      "[TLB] WARN": 0,
+      "cancel timeout": 0,
+      "[UTREMOTE] dispatch": 0,
+      "[UTREMOTE] cancel-kernel": 0,
+      "[UTREMOTE] yield": 0,
+      "[UTREMOTE] exit": 0
+    },
+    "shell_smp2": {
+      "PANIC": 0,
+      "[TLB] WARN": 0,
+      "cancel timeout": 0,
+      "[UTREMOTE] dispatch": 45,
+      "[UTREMOTE] cancel-kernel": 2,
+      "[UTREMOTE] yield": 23,
+      "[UTREMOTE] exit": 19
+    },
+    "shell_smp2_repeat": {
+      "PANIC": 0,
+      "[TLB] WARN": 0,
+      "cancel timeout": 0,
+      "[UTREMOTE] dispatch": 39,
+      "[UTREMOTE] cancel-kernel": 2,
+      "[UTREMOTE] yield": 19,
+      "[UTREMOTE] exit": 17
+    },
+    "desktop_smp2": {
+      "PANIC": 0,
+      "[TLB] WARN": 0,
+      "cancel timeout": 0,
+      "[UTREMOTE] dispatch": 0,
+      "[UTREMOTE] cancel-kernel": 0,
+      "[UTREMOTE] yield": 0,
+      "[UTREMOTE] exit": 0
+    }
+  }
+}
