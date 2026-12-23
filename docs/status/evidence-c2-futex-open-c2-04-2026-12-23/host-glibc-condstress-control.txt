@@ -1,0 +1,17 @@
+# Host control: same glibc 2.35, 2 CPUs (taskset -c 0,1), same /tmp/cond_mix4.c source.
+# Original probe uses pthread_cond_signal while two workers and main wait on different predicates of the same condvar.
+gcc -O2 -pthread /tmp/cond_mix4.c -o /tmp/cond_mix4_host
+run1: timeout 15 taskset -c 0,1 /tmp/cond_mix4_host -> rc=124 (timeout)
+  last line: [CMIX] mutex done; cond loop start
+run2: timeout 15 taskset -c 0,1 /tmp/cond_mix4_host -> rc=124 (timeout)
+  last line: [CMIX] mutex done; cond loop start
+run3: timeout 15 taskset -c 0,1 /tmp/cond_mix4_host -> rc=124 (timeout)
+  last line: [CMIX] mutex done; cond loop start
+# Fixed probe: replace worker pthread_cond_signal with pthread_cond_broadcast.
+gcc -O2 -pthread /tmp/cond_mix4_fixed.c -o /tmp/cond_mix4_fixed_host
+fixed run1: timeout 20 taskset -c 0,1 /tmp/cond_mix4_fixed_host -> rc=0
+  last lines: [CMIX] it=19000 / [CMIX] RESULT: PASS
+fixed run2: timeout 20 taskset -c 0,1 /tmp/cond_mix4_fixed_host -> rc=0
+  last lines: [CMIX] it=19000 / [CMIX] RESULT: PASS
+# HepuOS clean kernel + fixed 20000-iteration probe:
+# [CMIX] mutex done; cond loop start ... [CMIX] it=19000 / [CMIX] RESULT: PASS

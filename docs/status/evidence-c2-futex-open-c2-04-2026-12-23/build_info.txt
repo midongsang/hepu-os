@@ -1,0 +1,12 @@
+date: 2026-12-23
+host: Ubuntu GLIBC 2.35-0ubuntu3.15 (x86_64, nproc=2)
+kernel_bin: build_x86_64/hepu-kernel64.bin
+kernel_size: 1401696 bytes
+kernel_sha256: 9df5f37f6266d5b6d4349e6b6cde1f2e288c378ec00a39facc7b5b832976a5aa
+boot_layout: "[BOOT-LAYOUT] OK: kernel=1401696/1441792 bytes (97.22%), margin=40096"
+stage2_bss: PASS (6 rules)
+clean_image: /tmp/hepu_c2_clean.img (256 MB)
+clean_image_sha256: 76fadaa7f39e3fb4f43a81155dbe3c7faa78ba5200d4e25f99b25f0963f85de6
+patched_futex_stress_elf_sha256: fb627d5c071b21403f3d1d0bb21957b0004336d3cf69536e45e7fdeb78ad6f9f
+fixed_cmix_stress_elf_sha256: 77781d501c922e4346d40d71dd8042318c23bc3a9d13d4978086f817d0672c57
+build: make -C kernel/arch/x86_64 -j4; bash tools/build_m1_suite.sh; HEPU_IMG=/tmp/hepu_c2_clean.img HEPU_BUILD_DIR=/tmp/hepu_c2_clean_build bash tools/make_single_img64.sh

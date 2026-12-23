@@ -628,10 +628,14 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
             }
             if (deadline && (int64_t)(pit64_get_ticks() - deadline) >= 0)
                 return (uint64_t)(int64_t)-110;
-            extern int uthread_futex_wait_current32(uint64_t *, uint64_t, uint64_t, uint64_t *);
+            extern int uthread_futex_wait_current32(uint64_t *, uint64_t, uint32_t,
+                                                    uint64_t, uint64_t *);
             uint64_t out_rax = 0;
-            int wr = uthread_futex_wait_current32((uint64_t *)f, (uint64_t)(uint32_t)a1, deadline, &out_rax);
+            int wr = uthread_futex_wait_current32((uint64_t *)f, (uint64_t)(uint32_t)a1,
+                                                  (uint32_t)a3, deadline, &out_rax);
             if (wr == 1 || wr == 2) return out_rax;
+            if (wr == 3) return (uint64_t)(int64_t)-11;
+            if (wr == -14) return (uint64_t)(int64_t)-14;
             return 0;   /* 无可切换线程：退回用户重查条件 */
         }
         if (cmd == 1 || cmd == 10) {

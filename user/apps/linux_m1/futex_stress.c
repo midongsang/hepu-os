@@ -84,11 +84,14 @@ static void *cond_worker(void *arg)
     (void)arg;
     pthread_mutex_lock(&cv_lock);
     cv_waiting++;
-    pthread_cond_signal(&cv_cond);
+    /* 同一条件变量上主线程等 cv_waiting、worker 等 cv_go。POSIX 允许
+     * pthread_cond_signal 唤醒任意等待者，若唤醒的是尚未通过谓词检查的
+     * 另一个 worker，主线程的唤醒会被消费掉；这里必须用 broadcast。 */
+    pthread_cond_broadcast(&cv_cond);
     while (!cv_go)
         pthread_cond_wait(&cv_cond, &cv_lock);
     cv_done++;
-    pthread_cond_signal(&cv_cond);
+    pthread_cond_broadcast(&cv_cond);
     pthread_mutex_unlock(&cv_lock);
     return NULL;
 }

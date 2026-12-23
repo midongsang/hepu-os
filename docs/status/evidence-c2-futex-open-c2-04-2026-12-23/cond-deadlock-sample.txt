@@ -1,0 +1,7 @@
+Deadlock sample before probe fix (cond_mix4.c signal variant; diagnostic quiet+ring kernel)
+cv_waiting=2 cv_go=0 cv_done=0 (all at 0x50004040/44/48)
+cond __wseq=0x8b9 __g1_start=0x8b1 __g_refs=[2,4] __g_size=[1,0] __g1_orig_size=8 __wrefs=0x18 __g_signals=[0,0]
+slot0 tid=0x64 state=1 futex=0x0
+slot1 tid=0x65 state=2 futex=0x50004088
+slot2 tid=0x58e state=2 futex=0x5000408c
+slot3 tid=0x58f state=2 futex=0x5000408c

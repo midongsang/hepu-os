@@ -167,6 +167,7 @@ source_of_truth: frontmatter of docs/*
 - [C1 状态：64 位 futex 按线程阻塞（2026-12-23）](status/C1_FUTEX_BLOCK_2026-12-23.md)
 - [C2 进展：解除 fork 子进程父核固定与跨核 fork 返回/等待（2026-12-23）](status/C2_FORK_CROSS_CORE_2026-12-23.md)
 - [C2 进展：fork 子进程负载均衡放置与 AP 父进程→BSP 子进程定向验证（2026-12-23）](status/C2_FORK_PLACEMENT_2026-12-23.md)
+- [C2 进展：OPEN-C2-04 远程返回栈占用与 futex 丢失唤醒收口（2026-12-23）](status/C2_FUTEX_OPEN_C2_04_2026-12-23.md)
 - [C2 进展：移除 smp_spin 文件名 opt-in，任意进程按需启用远程 uthread（2026-12-23）](status/C2_GENERIC_UTHREAD_2026-12-23.md)
 - [C2 状态：多核用户线程设计 spike（2026-12-23）](status/C2_MULTICORE_UTHREAD_SPIKE_2026-12-23.md)
 - [C2 进展：同 owner 多远程线程与 owner 退出远程回收（2026-12-23）](status/C2_REMOTE_LIFECYCLE_2026-12-23.md)
