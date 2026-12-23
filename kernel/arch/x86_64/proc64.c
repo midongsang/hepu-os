@@ -78,15 +78,19 @@ static int build_cpuinfo(void)
     vendor[8] = (char)(c & 0xFF); vendor[9] = (char)((c >> 8) & 0xFF);
     vendor[10] = (char)((c >> 16) & 0xFF); vendor[11] = (char)((c >> 24) & 0xFF);
     vendor[12] = 0;
+    extern uint32_t smp_get_cpu_count(void);
+    uint32_t ncpu = smp_get_cpu_count();
+    if (ncpu < 1) ncpu = 1;
+    if (ncpu > 16) ncpu = 16;
     int pos = 0;
-    pos = p_append(pos, "processor\t: 0\n");
-    pos = p_append(pos, "vendor_id\t: ");
-    pos = p_append(pos, vendor);
-    pos = p_append(pos, "\n");
-    pos = p_append(pos, "model name\t: HepuOS Virtual CPU\n");
-    pos = p_append(pos, "cpu MHz\t\t: 1000.000\n");
-    pos = p_append(pos, "cache size\t: 0 KB\n");
-    pos = p_append(pos, "\n");
+    for (uint32_t cpu = 0; cpu < ncpu; cpu++) {
+        pos = p_append(pos, "processor\t: ");
+        pos = p_append_u64(pos, (uint64_t)cpu);
+        pos = p_append(pos, "\nvendor_id\t: ");
+        pos = p_append(pos, vendor);
+        pos = p_append(pos, "\nmodel name\t: HepuOS Virtual CPU\ncpu MHz\t\t: 1000.000\n"
+                           "cache size\t: 0 KB\n\n");
+    }
     return pos;
 }
 

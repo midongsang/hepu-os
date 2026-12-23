@@ -1,0 +1,17 @@
+[M1:blockcancel] start
+[M1:blockcancel] pipe fds=3,4
+[UTHREAD] created tid=0x408 owner=0x1
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x408 (shared pml4, entry=0x0x6412670D, stack=0x0x6432AF00)
+[UTREMOTE] offer tid=0x408 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x408 owner=0x1 cpu=0x1 rip=0x6412670D
+[M1:blockcancel] worker read ret=1 errno=0 fd=3 byte=112
+[UT] exit ticks2=0x187B switches=0x26D
+[UTREMOTE] exit tid=0x408 cpu=0x1
+[M1:blockcancel] owner-exit
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/m1_smp_spin_block_cancel.elf rc=101
+hepu@os:~$ 

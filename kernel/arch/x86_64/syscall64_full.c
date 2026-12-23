@@ -872,6 +872,16 @@ static int64_t sys_read(int fd, char *buf, int count)
         int c;
         user_process_stdin_wait_begin();
         while ((c = stdin_poll_getchar()) < 0) {
+            /* C2 OPEN-C2-02: 远程 worker 停在阻塞 stdin 读时响应 owner 退出；
+             * 必须先结束 stdin_waiting 标记再丢弃线程。 */
+            {
+                extern int uthread_remote_cancel_pending(void);
+                extern int uthread_remote_cancel_self(void);
+                if (uthread_remote_cancel_pending()) {
+                    user_process_stdin_wait_end();
+                    (void)uthread_remote_cancel_self();
+                }
+            }
             /* M5-00: 32 位多线程进程（Steam 控制台线程）无输入时若在 CPU0 上
              * sti;hlt 死等，会独占内核上下文饿死同进程所有 32 位线程。
              * 无交互终端时按 EOF 返回，让该控制台线程自行退出。 */
@@ -987,6 +997,8 @@ static int64_t sys_read(int fd, char *buf, int count)
         if (is_tty) {
             int nonblock = (sys_files_tbl[fd_table_index()][fd].status_flags & 0x800) ? 1 : 0;
             for (;;) {
+                { extern void uthread_remote_cancel_point(void);
+                  uthread_remote_cancel_point(); }
                 keyboard64_poll();
                 int n = keyboard64_raw_read(buf, count);
                 if (n > 0) return n;
@@ -1023,6 +1035,15 @@ static int64_t sys_read(int fd, char *buf, int count)
         if (!tmp) return -1;
         pipe_t *p = &g_pipes[fi.pipe_buf];
         for (;;) {
+            /* C2 OPEN-C2-02: 未持管道锁，临时缓冲可安全释放后响应取消。 */
+            {
+                extern int uthread_remote_cancel_pending(void);
+                extern int uthread_remote_cancel_self(void);
+                if (uthread_remote_cancel_pending()) {
+                    kfree(tmp);
+                    (void)uthread_remote_cancel_self();
+                }
+            }
             uint64_t pf = spinlock_lock_irqsave(&g_pipe_lock);
             if (!p->used) {
                 spinlock_unlock_irqrestore(&g_pipe_lock, pf);
@@ -1049,7 +1070,12 @@ static int64_t sys_read(int fd, char *buf, int count)
             {
                 extern int process64_current_index(void);
                 extern int process64_schedule(void);
-                if (process64_current_index() > 0) {
+                extern int uthread_remote_active_self(void);
+                if (uthread_remote_active_self()) {
+                    /* 远程线程独占 AP runner：不能像本地线程那样切进程
+                     * 调度上下文（CR3 属于 owner），只 hlt 等事件/取消。 */
+                    __asm__ volatile("sti; hlt; cli" ::: "memory");
+                } else if (process64_current_index() > 0) {
                     /* 调用调度器必须保持 IF=0：sched_lock_release 会恢复入口 IF，
                      * 若先 sti，释放锁到 context_switch 之间会被 AP 定时器嵌套调度，
                      * 两套调度帧踩同一内核栈。让出后由循环重新开中断/等事件。 */
@@ -1493,10 +1519,26 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
         extern uint32_t smp_get_cpu_count(void);
         { extern void user_process_child_wait_begin(void); user_process_child_wait_begin(); }
         for (;;) {
+            {
+                extern int uthread_remote_cancel_pending(void);
+                extern int uthread_remote_cancel_self(void);
+                extern void user_process_child_wait_end(void);
+                if (uthread_remote_cancel_pending()) {
+                    user_process_child_wait_end();
+                    (void)uthread_remote_cancel_self();
+                }
+            }
             ret = any ? process64_waitpid_any(self_key, &kstatus, &spin_child)
                       : process64_waitpid(pid, &kstatus);
             if (ret != -11) break;
             { extern void user_process_heartbeat(void); user_process_heartbeat(); }
+            { extern int uthread_remote_active_self(void);
+              if (uthread_remote_active_self()) {
+                  /* 远程线程不能走进程调度/跨核迁移；子进程在 BSP 独立
+                   * 推进，本 AP 只开中断轮询回收结果并响应取消。 */
+                  __asm__ volatile("sti; pause; cli" ::: "memory");
+                  continue;
+              } }
             int wpid = any ? spin_child : pid;
             if (wpid <= 0) {
                 /* IF=0 进入 syscall：等待期间必须开中断窗口，否则本核无法回应
@@ -1622,7 +1664,16 @@ static int64_t sys_getegid(void) { return user_process_cred_get_egid(); }
 static int64_t sys_sched_yield(void) {
     extern void process64_yield(void);
     extern void user_process_heartbeat(void);
-    process64_yield();
+    extern int uthread_remote_active_self(void);
+    extern void uthread_remote_cancel_point(void);
+    uthread_remote_cancel_point();
+    if (uthread_remote_active_self()) {
+        /* 远程线程跑在 owner 页表的 runner 栈上，不能调用进程级
+         * process64_yield 切走 runner 上下文；等一个 tick 后返回用户态。 */
+        __asm__ volatile("sti; hlt; cli" ::: "memory");
+    } else {
+        process64_yield();
+    }
     user_process_heartbeat();   /* OPEN-04: 协作式长任务刷新看门狗计时 */
     return 0;
 }
@@ -1818,13 +1869,18 @@ static int64_t sys_accept4(int s, uint64_t addr, uint64_t addrlen, int flags) {
     extern void process64_yield(void);
     extern int socket64_get_nonblock(int fd);
     for (;;) {
+        { extern void uthread_remote_cancel_point(void);
+          uthread_remote_cancel_point(); }
         int64_t r = socket64_accept4((int)s, (void *)(uintptr_t)addr,
                                      (int *)(uintptr_t)addrlen, flags);
         if (r != -11 /* EAGAIN */) return r;
         /* 监听 fd 自身设为非阻塞时，accept/accept4 必须把 EAGAIN 返回用户，
          * 不能在这里协作式重试（否则 accept4(非阻塞监听) 永久卡死）。 */
         if (socket64_get_nonblock((int)s)) return r;
-        process64_yield();
+        { extern int uthread_remote_active_self(void);
+          if (uthread_remote_active_self())
+              __asm__ volatile("sti; hlt; cli" ::: "memory");
+          else process64_yield(); }
     }
 }
 static int64_t sys_accept(int s, uint64_t addr, uint64_t addrlen) {
@@ -1835,11 +1891,16 @@ static int64_t sys_accept(int s, uint64_t addr, uint64_t addrlen) {
     extern void process64_yield(void);
     extern int socket64_get_nonblock(int fd);
     for (;;) {
+        { extern void uthread_remote_cancel_point(void);
+          uthread_remote_cancel_point(); }
         int64_t r = socket64_accept((int)s, (void *)(uintptr_t)addr,
                                     (int *)(uintptr_t)addrlen);
         if (r != -11 /* EAGAIN */) return r;
         if (socket64_get_nonblock((int)s)) return r;
-        process64_yield();
+        { extern int uthread_remote_active_self(void);
+          if (uthread_remote_active_self())
+              __asm__ volatile("sti; hlt; cli" ::: "memory");
+          else process64_yield(); }
     }
 }
 static int64_t sys_bind(int s, uint64_t addr, int addrlen) {
@@ -3358,6 +3419,10 @@ static int64_t sys_pipe(int *fds) {
     sys_files[rfd].offset = 0;
     sys_files[rfd].fd_flags = 0;
     sys_files[rfd].status_flags = 0;
+    /* 复用 fd 槽位必须清空旧 path：sys_read 在管道分支之前先按 path 分流
+     * /proc、/dev/tty、/dev/input 等特殊文件。若该槽位此前 open 过
+     * /proc/cpuinfo 等路径，残留 path 会把 pipe read 劫持到旧伪文件。 */
+    sys_files[rfd].path[0] = 0;
     sys_files[wfd].used = 1;
     sys_files[wfd].is_pipe = 1;
     sys_files[wfd].pipe_buf = pid;
@@ -3366,6 +3431,7 @@ static int64_t sys_pipe(int *fds) {
     sys_files[wfd].offset = 0;
     sys_files[wfd].fd_flags = 0;
     sys_files[wfd].status_flags = 0;
+    sys_files[wfd].path[0] = 0;
 
     /* 写回用户空间；失败则回滚已分配的管道与 fd，避免泄漏 */
     if (copy_to_user(&fds[0], &rfd, sizeof(int)) != 0 ||

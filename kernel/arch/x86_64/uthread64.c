@@ -886,6 +886,15 @@ int uthread_remote_cancel_self(void)
     __builtin_unreachable();
 }
 
+/* 无锁等待循环安全点：owner 退出请求取消当前 AP 远程线程时，立即丢弃
+ * 线程并恢复 runner。调用方必须保证此刻未持任何锁、无不可回滚的
+ * 资源副作用（临时 kmalloc 由调用方先释放）。无取消请求时直接返回。 */
+void uthread_remote_cancel_point(void)
+{
+    if (uthread_remote_cancel_pending())
+        (void)uthread_remote_cancel_self();
+}
+
 /* 由定时中断分发器在发送 EOI 之后、smp_timer_tick 之前调用。
  * owner 退出时 g_remote_cancel[c]=1；若当前中断帧来自用户态，丢弃该远程
  * 线程并恢复到 runner 保存栈，让 owner 退出路径可以安全释放页表。

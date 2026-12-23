@@ -331,7 +331,10 @@ static int write_addr6(void *uaddr, int *uaddrlen, uint16_t port, const uint8_t 
 static void sock64_wait_sched(void)
 {
     extern int process64_current_is_idle(void);
-    if (process64_current_is_idle()) {
+    extern int uthread_remote_active_self(void);
+    /* AP 远程线程独占 runner（CR3 属于 owner），不能进程级 yield；
+     * 调用等待循环顶部有取消安全点响应 owner 退出。 */
+    if (process64_current_is_idle() || uthread_remote_active_self()) {
         __asm__ volatile("sti; hlt; cli" ::: "memory");
     } else {
         __asm__ volatile("sti" ::: "memory");
@@ -394,6 +397,8 @@ static int sock64_udp_recv_from(socket64_t *s, void *ubuf, int len, int flags,
     int wait_ms = s->rcvtimeo_ms > 0 ? s->rcvtimeo_ms : 10000;
     int peek = (flags & 0x02) != 0;   /* MSG_PEEK */
     for (;;) {
+        { extern void uthread_remote_cancel_point(void);
+          uthread_remote_cancel_point(); }
         sock64_net_pump();
         int ue = udp64_take_error(s->net_slot);
         if (ue) return -ue;
@@ -463,6 +468,8 @@ static int sock64_udp6_recv_from(socket64_t *s, void *ubuf, int len, int flags,
     int wait_ms = s->rcvtimeo_ms > 0 ? s->rcvtimeo_ms : 10000;
     int peek = (flags & 0x02) != 0;
     for (;;) {
+        { extern void uthread_remote_cancel_point(void);
+          uthread_remote_cancel_point(); }
         sock64_net_pump();
         int ue = udp6_take_error(s->net_slot);
         if (ue) return -ue;
@@ -508,6 +515,8 @@ static int sock64_tcp6_connect_real(socket64_t *s, const uint8_t ip6[16], uint16
     uint64_t start = pit64_get_ms();
     __asm__ volatile("sti" ::: "memory");
     for (;;) {
+        { extern void uthread_remote_cancel_point(void);
+          uthread_remote_cancel_point(); }
         sock64_net_pump();
         int st = tcp64_get_state(slot);
         if (st == 4) {
@@ -556,6 +565,8 @@ static int sock64_tcp_connect_real(socket64_t *s, uint32_t ip, uint16_t port)
     uint64_t start = pit64_get_ms();
     __asm__ volatile("sti" ::: "memory");
     for (;;) {
+        { extern void uthread_remote_cancel_point(void);
+          uthread_remote_cancel_point(); }
         sock64_net_pump();
         int st = tcp64_get_state(slot);
         if (st == 4) { s->state = 4; return 0; }
@@ -588,6 +599,8 @@ static int sock64_tcp_send_buf(socket64_t *s, const void *buf, int len,
     uint64_t start = pit64_get_ms();
     int wait_ms = s->sndtimeo_ms > 0 ? s->sndtimeo_ms : 15000;
     while (sent < len) {
+        { extern void uthread_remote_cancel_point(void);
+          uthread_remote_cancel_point(); }
         int n = len - sent;
         if (n > 1200) n = 1200;
         int st = tcp64_get_state(s->net_slot);
@@ -630,6 +643,12 @@ static int sock64_tcp_recv_buf(socket64_t *s, void *ubuf, int len, int flags, in
     int waitall = (flags & 0x100) != 0 && (flags & 0x02) == 0;
     int peek = (flags & 0x02) != 0;
     for (;;) {
+        { extern int uthread_remote_cancel_pending(void);
+          extern void uthread_remote_cancel_self(void);
+          if (uthread_remote_cancel_pending()) {
+              kfree(kb);
+              (void)uthread_remote_cancel_self();
+          } }
         sock64_net_pump();
         int r = tcp64_recv_ex(s->net_slot, kb + total, len - total, flags);
         if (r > 0) {
@@ -938,6 +957,8 @@ static int socket64_accept_ex(int fd, void *addr, int *addrlen, int flags)
 
     uint64_t start = pit64_get_ms();
     for (;;) {
+        { extern void uthread_remote_cancel_point(void);
+          uthread_remote_cancel_point(); }
         if (!find_sock(fd)) return SOCK64_EBADF;
         for (int i = 0; i < SOCK64_MAX; i++) {
             socket64_t *s = &g_socks[i];
@@ -1109,6 +1130,8 @@ static int socket64_recv_impl(int fd, void *buf, int len, int flags, int force_b
         return SOCK64_ENOTCONN;
     uint64_t to_start = pit64_get_ms();
     for (;;) {
+        { extern void uthread_remote_cancel_point(void);
+          uthread_remote_cancel_point(); }
         if (s->rx_pos < s->rx_len) break;
         s->rx_len = 0;
         s->rx_pos = 0;
