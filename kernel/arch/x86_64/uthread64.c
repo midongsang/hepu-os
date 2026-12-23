@@ -814,6 +814,68 @@ ut_remote_restore_runner_env(int c, uint64_t saved)
     uthread_remote_resume(saved);
 }
 
+/* C2 OPEN-C2-02: 远程线程自身当前是否占用本 AP；长内核 syscall 的等待
+ * 循环据此跳过普通进程调度，改为在安全点检查取消。 */
+int uthread_remote_active_self(void)
+{
+    int c = (int)ut_cpu();
+    if (c < 0 || c >= MAX_CPUS) return 0;
+    return g_remote_active[c] ? 1 : 0;
+}
+
+/* 当前 AP 上的远程线程是否有 owner 退出取消请求。 */
+int uthread_remote_cancel_pending(void)
+{
+    int c = (int)ut_cpu();
+    if (c < 0 || c >= MAX_CPUS) return 0;
+    if (!g_remote_active[c] || !g_remote_cancel[c]) return 0;
+    return 1;
+}
+
+/* 在长内核 syscall 的安全点（不持锁、不需要返回该 syscall）取消远程线程：
+ * 丢弃其线程上下文并恢复 runner 保存栈。不同于用户态中断帧取消，调用方
+ * 必须确保当前 syscall 路径没有持锁或不可回滚的资源副作用。 */
+int uthread_remote_cancel_self(void)
+{
+    int c = (int)ut_cpu();
+    if (c < 0 || c >= MAX_CPUS) return -1;
+    int slot = -1, tid = 0, owner = -1;
+    uint64_t saved = 0;
+    uint64_t lk = ut_lock();
+    if (!g_remote_active[c] || !g_remote_cancel[c]) { ut_unlock(lk); return -1; }
+    owner = g_remote_owner[c];
+    slot = g_ut_cur[c];
+    if (slot < 0 || slot >= MAX_UTHREADS || !g_ut[slot].used) { ut_unlock(lk); return -1; }
+    tid = g_ut[slot].tid;
+    saved = g_ut[slot].remote_saved_rsp;
+    if (!saved) { ut_unlock(lk); return -1; }
+    g_ut[slot].used = 0;
+    g_ut[slot].state = UT_FREE;
+    g_ut[slot].run_cpu = -1;
+    g_ut[slot].remote_cpu = -1;
+    g_ut[slot].remote_saved_rsp = 0;
+    g_remote_active[c] = 0;
+    g_remote_owner[c] = -1;
+    g_remote_cancel[c] = 0;
+    g_ut_cur[c] = -1;
+    g_remote_exits++;
+    __sync_synchronize();
+    ut_unlock(lk);
+    { int pidx = process64_current_index(); user_process_set_proc64_slot(pidx, -1); }
+    uint64_t pf = print_lock_acquire();
+    vga_puts_nolock("[UTREMOTE] cancel-kernel tid=");
+    vga_put_hex_nolock((uint64_t)tid);
+    vga_puts_nolock(" owner=");
+    vga_put_hex_nolock((uint64_t)owner);
+    vga_puts_nolock(" cpu=");
+    vga_put_hex_nolock((uint64_t)c);
+    vga_puts_nolock("\n");
+    print_lock_release(pf);
+    __asm__ volatile("cli" ::: "memory");
+    ut_remote_restore_runner_env(c, saved);
+    __builtin_unreachable();
+}
+
 /* 由定时中断分发器在发送 EOI 之后、smp_timer_tick 之前调用。
  * owner 退出时 g_remote_cancel[c]=1；若当前中断帧来自用户态，丢弃该远程
  * 线程并恢复到 runner 保存栈，让 owner 退出路径可以安全释放页表。

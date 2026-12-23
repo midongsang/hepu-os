@@ -1,0 +1,6 @@
+kernel_size=1401120
+kernel_sha256=b4884ab2655d3d303db8b59fe3f8144b83ce05ff1763611b7b0e4537678f3e38
+image=/tmp/hepu_c2_sleep.img
+image_sha256=7ad4cdb5fbae4d42b5890ee5dde456c5a8447f424bb9c574eba42c52a281aef4
+layout=[BOOT-LAYOUT] OK: kernel=1401120/1441792 bytes (97.18%), margin=40672
+probe_sha256=293131056949d85da549a955e2a4c251e2e962738ba89ad366d3b5baa9884d60

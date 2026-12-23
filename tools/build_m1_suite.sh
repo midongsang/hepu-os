@@ -20,6 +20,7 @@ build_one smp_spin
 build_one smp_spin_wait
 build_one smp_spin_multi
 build_one smp_spin_orphan
+build_one smp_spin_sleep_cancel
 build_one smp_spin_tlb
 build_one smp_spin_fork_ap
 build_one dlopen_test

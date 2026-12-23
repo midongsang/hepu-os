@@ -1,0 +1,26 @@
+{
+  "stage": "C2 kernel-sleep remote cancel",
+  "kernel_size": 1401120,
+  "kernel_sha256": "b4884ab2655d3d303db8b59fe3f8144b83ce05ff1763611b7b0e4537678f3e38",
+  "image": "/tmp/hepu_c2_sleep.img",
+  "image_sha256": "7ad4cdb5fbae4d42b5890ee5dde456c5a8447f424bb9c574eba42c52a281aef4",
+  "probe": "user/apps/linux_m1/smp_spin_sleep_cancel.c",
+  "probe_elf_sha256": "293131056949d85da549a955e2a4c251e2e962738ba89ad366d3b5baa9884d60",
+  "gates": {
+    "shell_smp1": "docs/status/evidence-c2-sleep-cancel-2026-12-23/gate64-shell-smp1.log",
+    "shell_smp2": "docs/status/evidence-c2-sleep-cancel-2026-12-23/gate64-shell-smp2.log",
+    "shell_smp2_repeat": "docs/status/evidence-c2-sleep-cancel-2026-12-23/gate64-shell-smp2-repeat.log",
+    "desktop_smp2": "docs/status/evidence-c2-sleep-cancel-2026-12-23/gate64-desktop-smp2.log"
+  },
+  "sleep_cancel_smp2": {
+    "dispatch": true,
+    "cancel_kernel": true,
+    "cancel_timeout": false
+  },
+  "first_attempt_observation": {
+    "result": "FAIL",
+    "reason": "m1_futex_stress remote thread path PANIC-0D rip=0xDEADBEEFCAFEBABE before sleep probe",
+    "recorded_as": "OPEN-C2-04",
+    "evidence": "gate64-shell-smp2-first-attempt-fail.log / serial-shell-smp2-first-attempt-fail.txt"
+  }
+}
