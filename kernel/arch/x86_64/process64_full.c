@@ -254,6 +254,13 @@ int process64_get_current_pid(void)
 {
     return sched_cur_pid_internal();
 }
+
+/* 调试快照：读取指定 CPU 当前进程 PID（只读，不取调度锁）。 */
+int process64_get_pid_on_cpu(int cpu)
+{
+    if (cpu < 0 || cpu >= 16) return 0;
+    return per_cpu_current_pid[cpu];
+}
 static int next_cpu_assign = 0;  /* 轮询分配CPU */
 
 /* V0.58.4: 这里原本有个 scheduler_lock，只在 init 里 spinlock_init 过一次、

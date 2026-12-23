@@ -219,6 +219,175 @@ static int g_ut_last_child_tid  = 0; /* 最近一次 clone 出的线程 tid */
 static int g_ut_last_exit_from  = 0; /* 最近一次 thread_exit 退出的 tid */
 static int g_ut_last_exit_to    = 0; /* 它把执行权交给了谁 */
 
+extern void vga_puts_nolock(const char *s);
+extern void vga_put_hex_nolock(uint64_t v);
+extern uint64_t print_lock_acquire(void);
+extern void print_lock_release(uint64_t);
+extern uint32_t smp_get_cpu_count(void);
+
+static void ut_dump_int(const char *label, int v)
+{
+    char buf[16];
+    int n = 0, neg = 0;
+    unsigned int u;
+    vga_puts_nolock(label);
+    if (v < 0) { neg = 1; u = (unsigned int)(-(long long)v); }
+    else u = (unsigned int)v;
+    if (u == 0) buf[n++] = '0';
+    while (u && n < (int)sizeof(buf)) { buf[n++] = (char)('0' + (u % 10)); u /= 10; }
+    if (neg) vga_puts_nolock("-");
+    while (n > 0) { char c[2] = { buf[--n], 0 }; vga_puts_nolock(c); }
+}
+
+static const char *ut_state_name(int st)
+{
+    switch (st) {
+        case UT_READY:   return "READY";
+        case UT_BLOCKED: return "BLOCKED";
+        case UT_SLEEPING:return "SLEEP";
+        default:         return "FREE";
+    }
+}
+
+/* 调试快照：Ctrl+Alt+D（门禁超时前自动发送）触发。
+ * 只读 g_ut[]/远程状态机/调度计数，不改变任何调度状态；持锁顺序与
+ * ut_try_offer_remote_locked 一致（g_ut_lock -> g_remote_lock）。 */
+void uthread_debug_dump_all(const char *why)
+{
+    extern uint64_t pit64_get_ms(void);
+    uint64_t lk = ut_lock();
+    uint64_t rl = ut_remote_lock();
+    uint64_t pf = print_lock_acquire();
+
+    vga_puts_nolock("[UTDUMP] why=");
+    vga_puts_nolock(why ? why : "?");
+    vga_puts_nolock(" cpu=");
+    vga_put_hex_nolock((uint64_t)ut_cpu());
+    vga_puts_nolock(" ms=");
+    vga_put_hex_nolock(pit64_get_ms());
+    vga_puts_nolock("\n");
+
+    vga_puts_nolock("[UTDUMP] remote runner_cpu=");
+    ut_dump_int("", g_remote_runner_cpu);
+    vga_puts_nolock(" runner_idx=");
+    vga_put_hex_nolock((uint64_t)g_remote_runner_idx);
+    vga_puts_nolock(" ready=");
+    ut_dump_int("", g_remote_ready);
+    vga_puts_nolock(" initing=");
+    ut_dump_int("", g_remote_initing);
+    vga_puts_nolock("\n");
+
+    for (int c = 0; c < MAX_CPUS && c < (int)smp_get_cpu_count(); c++) {
+        if (g_remote_offer_ut[c] < 0 && !g_remote_active[c] &&
+            g_remote_offer_owner[c] < 0 && !g_remote_cancel[c] &&
+            g_remote_return_kind[c] == 0 && g_remote_owner[c] < 0)
+            continue;
+        vga_puts_nolock("[UTDUMP] cpu=");
+        ut_dump_int("", c);
+        vga_puts_nolock(" active=");
+        ut_dump_int("", g_remote_active[c]);
+        vga_puts_nolock(" offer_ut=");
+        ut_dump_int("", g_remote_offer_ut[c]);
+        vga_puts_nolock(" offer_owner=");
+        ut_dump_int("", g_remote_offer_owner[c]);
+        vga_puts_nolock(" owner=");
+        ut_dump_int("", g_remote_owner[c]);
+        vga_puts_nolock(" cancel=");
+        ut_dump_int("", g_remote_cancel[c]);
+        vga_puts_nolock(" ret=");
+        ut_dump_int("", g_remote_return_kind[c]);
+        vga_puts_nolock("\n");
+    }
+
+    vga_puts_nolock("[UTDUMP] counts switches=");
+    vga_put_hex_nolock(__atomic_load_n(&g_ut_switches, __ATOMIC_RELAXED));
+    vga_puts_nolock(" n2ticks=");
+    vga_put_hex_nolock(__atomic_load_n(&g_ut_n2_ticks, __ATOMIC_RELAXED));
+    vga_puts_nolock(" dispatches=");
+    vga_put_hex_nolock((uint64_t)(unsigned)g_remote_dispatches);
+    vga_puts_nolock(" exits=");
+    vga_put_hex_nolock((uint64_t)(unsigned)g_remote_exits);
+    vga_puts_nolock(" yields=");
+    vga_put_hex_nolock((uint64_t)(unsigned)g_remote_yields);
+    vga_puts_nolock(" created=");
+    vga_put_hex_nolock((uint64_t)(unsigned)g_ut_total_created);
+    vga_puts_nolock("\n");
+
+    vga_puts_nolock("[UTDUMP] cur=");
+    for (int c = 0; c < MAX_CPUS && c < (int)smp_get_cpu_count() && c < 4; c++) {
+        vga_puts_nolock(c ? "," : "");
+        ut_dump_int("", g_ut_cur[c]);
+    }
+    vga_puts_nolock(" owner_exiting=");
+    {
+        uint32_t mask = 0;
+        for (int i = 0; i < MAX_UTHREAD_OWNERS; i++)
+            if (g_ut_owner_exiting[i]) mask |= (1U << i);
+        vga_put_hex_nolock(mask);
+    }
+    vga_puts_nolock("\n");
+
+    {
+        extern int process64_get_pid_on_cpu(int cpu);
+        extern int process64_direct_wait_active(uint32_t cpu_id);
+        uint32_t nc = smp_get_cpu_count();
+        vga_puts_nolock("[UTDUMP] cpus");
+        for (int c = 0; c < 4 && c < (int)nc; c++) {
+            vga_puts_nolock(" c");
+            ut_dump_int("", c);
+            vga_puts_nolock("_pid=");
+            ut_dump_int("", process64_get_pid_on_cpu(c));
+            vga_puts_nolock("_dw=");
+            ut_dump_int("", process64_direct_wait_active((uint32_t)c));
+        }
+        vga_puts_nolock("\n");
+    }
+
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        uthread_t *t = &g_ut[i];
+        if (!t->used) continue;
+        vga_puts_nolock("[UTDUMP] ut slot=");
+        ut_dump_int("", i);
+        vga_puts_nolock(" tid=");
+        vga_put_hex_nolock((uint64_t)t->tid);
+        vga_puts_nolock(" owner=");
+        vga_put_hex_nolock((uint64_t)t->owner);
+        vga_puts_nolock(" st=");
+        vga_puts_nolock(ut_state_name(t->state));
+        vga_puts_nolock(" compat=");
+        ut_dump_int("", t->compat32);
+        vga_puts_nolock(" main=");
+        ut_dump_int("", t->is_main);
+        vga_puts_nolock(" run=");
+        ut_dump_int("", t->run_cpu);
+        vga_puts_nolock(" rem=");
+        ut_dump_int("", t->remote_cpu);
+        vga_puts_nolock("\n");
+        vga_puts_nolock("         rip=");
+        vga_put_hex_nolock(t->rip);
+        vga_puts_nolock(" rsp=");
+        vga_put_hex_nolock(t->rsp);
+        vga_puts_nolock(" ksp=");
+        vga_put_hex_nolock(t->kstack_top);
+        vga_puts_nolock(" rspr=");
+        vga_put_hex_nolock(t->remote_saved_rsp);
+        vga_puts_nolock("\n");
+        vga_puts_nolock("         futex=");
+        vga_put_hex_nolock(t->futex_addr);
+        vga_puts_nolock(" until=");
+        vga_put_hex_nolock(t->futex_until);
+        vga_puts_nolock(" bits=");
+        vga_put_hex_nolock((uint64_t)t->futex_bitset);
+        vga_puts_nolock(" sleep_until=");
+        vga_put_hex_nolock(t->sleep_until);
+        vga_puts_nolock("\n");
+    }
+    vga_puts_nolock("[UTDUMP] end\n");
+    print_lock_release(pf);
+    ut_remote_unlock(rl);
+    ut_unlock(lk);
+}
+
 extern void vga_puts(const char *s);
 extern void vga_put_hex(uint64_t v);
 extern uint64_t print_lock_acquire(void);
@@ -728,6 +897,22 @@ static void ut_try_offer_remote_locked(int c, int owner, int cur)
         ut_remote_unlock(rl);
         return;
     }
+    /* AP 此刻若正在 runner 内核循环里（进程 PID == runner pid），说明没有
+     * 任何 uthread 在 AP 上执行；其它线程残留的 run_cpu==rcpu 都是进程
+     * 切换后没清理的旧值。留着会让候选检查 run_cpu>=0 永久跳过它，
+     * 而 AP 已在 runner hlt 等 offer —— 双方互等（OPEN-C2-07：LP2 实测
+     * c1_pid=8(uthread_runner)，Xorg 0x3EA run_cpu=1/READY，offer 停在 7）。 */
+    {
+        extern int process64_get_pid_on_cpu(int cpu);
+        if (g_remote_runner_idx > 0 &&
+            process64_get_pid_on_cpu(rcpu) == g_remote_runner_idx) {
+            for (int i = 0; i < MAX_UTHREADS; i++) {
+                if (g_ut[i].used && g_ut[i].run_cpu == rcpu)
+                    g_ut[i].run_cpu = -1;
+            }
+            g_ut_cur[rcpu] = -1;
+        }
+    }
     int cand = -1, cand_owner = -1;
     for (int pass = 0; pass < 2 && cand < 0; pass++) {
         int lo = (pass == 0) ? owner : 0;
@@ -761,15 +946,41 @@ static void ut_try_offer_remote_locked(int c, int owner, int cur)
     /* 释放 remote 锁后仍持 g_ut_lock，claim 必须等本核放表锁才能取走 offer；
      * 打印 offer 行不会与 AP 的 dispatch 行乱序。 */
     ut_remote_unlock(rl);
-    uint64_t pf = print_lock_acquire();
-    vga_puts_nolock("[UTREMOTE] offer tid=");
-    vga_put_hex_nolock((uint64_t)g_ut[cand].tid);
-    vga_puts_nolock(" owner=");
-    vga_put_hex_nolock((uint64_t)cand_owner);
-    vga_puts_nolock(" cpu=");
-    vga_put_hex_nolock((uint64_t)rcpu);
-    vga_puts_nolock("\n");
-    print_lock_release(pf);
+    static unsigned offer_log_n;
+    if (offer_log_n < 64 || (offer_log_n % 1000U) == 0U) {
+        uint64_t pf = print_lock_acquire();
+        vga_puts_nolock("[UTREMOTE] offer tid=");
+        vga_put_hex_nolock((uint64_t)g_ut[cand].tid);
+        vga_puts_nolock(" owner=");
+        vga_put_hex_nolock((uint64_t)cand_owner);
+        vga_puts_nolock(" cpu=");
+        vga_put_hex_nolock((uint64_t)rcpu);
+        vga_puts_nolock("\n");
+        print_lock_release(pf);
+    }
+    offer_log_n++;
+}
+
+/* BSP 定时器在 CPL0（内核/空闲等待）时不会走 uthread_timer_tick，但 AP
+ * runner 仍可能空闲等 offer，而 owner 的 READY 线程（如 Xorg 事件线程）
+ * 需要被派过去。这里允许 BSP 任意定时器上下文补一次 offer；持锁期间
+ * 关本核中断，不会与自身 uthread_timer_tick 重入（OPEN-C2-07：LP2 在
+ * c0_pid=0、c1_pid=8(runner)、slot6 READY/run=1 时 offer 停在 9 次）。 */
+void uthread_offer_remote_tick(void)
+{
+    if (!g_remote_ready) return;
+    extern uint32_t smp_get_current_cpu(void);
+    uint32_t c = smp_get_current_cpu();
+    if (c != 0U) return;
+    static uint64_t last_offer_ms;
+    extern uint64_t pit64_get_ms(void);
+    uint64_t now_ms = pit64_get_ms();
+    if (last_offer_ms && now_ms - last_offer_ms < 5) return;
+    last_offer_ms = now_ms;
+    int owner = user_process_current_slot();
+    uint64_t lk = ut_lock();
+    ut_try_offer_remote_locked((int)c, owner, -1);
+    ut_unlock(lk);
 }
 
 static int ut_remote_claim(int c)
@@ -1214,17 +1425,21 @@ static void ut_remote_run_slot(int c, int slot)
         g_remote_dispatches++;
         ut_remote_unlock(rl);
     }
-    uint64_t pf = print_lock_acquire();
-    vga_puts_nolock("[UTREMOTE] dispatch tid=");
-    vga_put_hex_nolock((uint64_t)t->tid);
-    vga_puts_nolock(" owner=");
-    vga_put_hex_nolock((uint64_t)owner);
-    vga_puts_nolock(" cpu=");
-    vga_put_hex_nolock((uint64_t)c);
-    vga_puts_nolock(" rip=");
-    vga_put_hex_nolock(t->rip);
-    vga_puts_nolock("\n");
-    print_lock_release(pf);
+    static unsigned dispatch_log_n;
+    if (dispatch_log_n < 64 || (dispatch_log_n % 1000U) == 0U) {
+        uint64_t pf = print_lock_acquire();
+        vga_puts_nolock("[UTREMOTE] dispatch tid=");
+        vga_put_hex_nolock((uint64_t)t->tid);
+        vga_puts_nolock(" owner=");
+        vga_put_hex_nolock((uint64_t)owner);
+        vga_puts_nolock(" cpu=");
+        vga_put_hex_nolock((uint64_t)c);
+        vga_puts_nolock(" rip=");
+        vga_put_hex_nolock(t->rip);
+        vga_puts_nolock("\n");
+        print_lock_release(pf);
+    }
+    dispatch_log_n++;
     uint64_t rip = t->rip, rsp = t->rsp, rflags = t->rflags | 0x200ULL;
     uthread_remote_enter64(t->raw, rip, rsp, rflags, &t->remote_saved_rsp);
     /* yield/退出/取消切回 runner 内核栈后回到这里（IF=0）。先收尾释放远程
@@ -2157,6 +2372,9 @@ uint64_t uthread_apply_redirect(uint64_t *f)
 /* 用户态时钟中断：保存当前线程，轮转同 owner 的下一个 */
 void uthread_timer_tick(uint64_t *f)
 {
+    { extern int keyboard64_ut_dump_triggered(void);
+      if (keyboard64_ut_dump_triggered())
+          uthread_debug_dump_all("hotkey"); }
     uthread_wake_expired();
     int owner = user_process_current_slot();
     if (owner < 0) return;
@@ -2188,6 +2406,15 @@ void uthread_timer_tick(uint64_t *f)
     int cur = g_ut_cur[c];
     g_ut[cur].run_cpu = c;
     ut_save(&g_ut[cur], f);
+    /* 进程级切换不会通知 uthread：同一 CPU 上旧 owner 的线程可能残留
+     * run_cpu=c。当前帧已证明 CPU c 正在执行 owner 的 cur，其余任何
+     * run_cpu==c 都是陈旧占用；不清理会让 offer 永久跳过该 READY 线程
+     * （OPEN-C2-07：Xorg 0x3EA run_cpu=1 残留后不再被远程调度）。 */
+    for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (i == cur) continue;
+        if (g_ut[i].used && g_ut[i].run_cpu == c)
+            g_ut[i].run_cpu = -1;
+    }
     ut_try_offer_remote_locked(c, owner, cur);
 
     /* 同 owner 的线程清单：只包含本核可轮转的线程；已交给远程 runner 或

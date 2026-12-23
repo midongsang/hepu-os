@@ -152,6 +152,15 @@ class Gate:
         self.hmp(f"sendkey {combo} {hold_ms}", 0.4)
         time.sleep(settle)
 
+    def ut_dump_snapshot(self, reason):
+        """通过内核 Ctrl+Alt+D 热键把 uthread/远程队列只读快照打到串口。"""
+        self.log(f"request uthread snapshot: {reason}")
+        try:
+            self.hmp("sendkey ctrl-alt-d 100", 0.4)
+            time.sleep(1.2)
+        except Exception as exc:
+            self.log(f"uthread snapshot trigger failed: {exc}")
+
     def mouse_move_steps(self, dx, dy, steps=8, settle=0.15):
         for _ in range(steps):
             self.hmp(f"mouse_move {round(dx / steps)} {round(dy / steps)}", settle)
@@ -292,11 +301,15 @@ class Gate:
         # wait for map UI: poll screenshot+OCR until SELECT TEAM, with fixed fallback timeout
         team_shot = None
         deadline = time.time() + self.args.map_timeout
+        next_dump = time.time() + 120.0
         last_shot = None
         idx = 0
         while time.time() < deadline:
             if self.q.poll() is not None:
                 raise GateError(f"等待 de_dust 界面时 QEMU 退出 rc={self.q.returncode}")
+            if time.time() >= next_dump:
+                self.ut_dump_snapshot(f"map poll {idx} (no select team yet)")
+                next_dump = time.time() + 180.0
             p = self.shot(f"poll_map_{idx:02d}")
             idx += 1
             last_shot = p
@@ -315,6 +328,7 @@ class Gate:
                 self._last_bright = None
             time.sleep(self.args.poll_interval)
         if team_shot is None:
+            self.ut_dump_snapshot("map timeout")
             raise GateError(f"未在 {self.args.map_timeout}s 内看到 de_dust 选队界面 (最后截图 {last_shot})")
         # 保存标准命名证据
         shutil.copyfile(team_shot, self.workdir / "03_de_dust_select_team.png")

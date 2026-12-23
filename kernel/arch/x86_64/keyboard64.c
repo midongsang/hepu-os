@@ -50,6 +50,8 @@ static int ctrl_pressed = 0;
 static int alt_pressed = 0;
 /* V0.13.46: Ctrl+Alt+K 强制结束未响应进程标志（键盘IRQ直通，不依赖GUI主循环） */
 static volatile int g_force_kill_key = 0;
+/* C2 调试：Ctrl+Alt+D 请求一份 uthread/远程队列只读快照 */
+static volatile int g_ut_dump_key = 0;
 static int win_pressed = 0;  /* V0.13.9: Win/Meta 键 (0xE0 0x5B/0x5C) */
 static int pending_e0 = 0;   /* V0.13.7 P4: 0xE0 扩展键前缀 */
 
@@ -234,6 +236,11 @@ static void keyboard64_handle_scancode(uint8_t scancode)
     if (scancode == 0x25 && (scancode < 0x80) && ctrl_pressed && alt_pressed) {
         g_force_kill_key = 1;
     }
+    /* C2 调试：Ctrl+Alt+D = 打印 uthread/远程队列只读快照（键值不送入游戏） */
+    if (scancode == 0x20 && (scancode < 0x80) && ctrl_pressed && alt_pressed) {
+        g_ut_dump_key = 1;
+        return;
+    }
 
     /* 处理特殊键 */
     switch (scancode) {
@@ -416,5 +423,13 @@ int keyboard64_force_kill_triggered(void)
 {
     int v = g_force_kill_key;
     g_force_kill_key = 0;
+    return v;
+}
+
+/* C2 调试：查询并清除 uthread 快照请求 */
+int keyboard64_ut_dump_triggered(void)
+{
+    int v = g_ut_dump_key;
+    g_ut_dump_key = 0;
     return v;
 }

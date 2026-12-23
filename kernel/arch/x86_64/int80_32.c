@@ -623,8 +623,23 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
                 if (sec < 0) return (uint64_t)(int64_t)-22;
                 if (nsec >= 1000000000U) return (uint64_t)(int64_t)-22;
                 uint64_t rel = (uint64_t)sec * 1000ULL + ((uint64_t)nsec + 999999ULL) / 1000000ULL;
-                if (cmd == 9) deadline = rel;
-                else deadline = pit64_get_ticks() + rel;
+                if (cmd == 9) {
+                    if (a2 & 0x100) {
+                        /* FUTEX_CLOCK_REALTIME：绝对 timeout 是墙上时钟毫秒，
+                         * 必须换算成 pit64 uptime 基准；直接当 uptime 存会让
+                         * 到期检查永远不成立（实测 0x1A3A62EB1DD ≈ 57 年后）。 */
+                        extern uint64_t rtc64_get_timestamp(void);
+                        uint64_t now_ms = pit64_get_ticks();
+                        uint64_t now_epoch = rtc64_get_timestamp() * 1000ULL + (now_ms % 1000ULL);
+                        int64_t delta = (int64_t)rel - (int64_t)now_epoch;
+                        if (delta <= 0) return (uint64_t)(int64_t)-110;
+                        deadline = now_ms + (uint64_t)delta;
+                    } else {
+                        deadline = rel;
+                    }
+                } else {
+                    deadline = pit64_get_ticks() + rel;
+                }
             }
             if (deadline && (int64_t)(pit64_get_ticks() - deadline) >= 0)
                 return (uint64_t)(int64_t)-110;

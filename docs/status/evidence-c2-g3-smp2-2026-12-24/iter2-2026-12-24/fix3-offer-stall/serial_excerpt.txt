@@ -1,0 +1,57 @@
+# excerpt from local serial.log (982 lines, sha256 9d3a24a35bfc43de18ef575063b80aee0129e76043ea84bcd1185881d8611244)
+[XASH-SESSION] legacy app layout /root/xash (app_dir=/data/apps/cs16 missing)
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0x5
+[XASH-SESSION] start display=:0 xash=/root/xash/xash3d basedir=/root/hlds2
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0x6
+[XASH-SESSION] xorg pid=6
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x7
+[UTHREAD] created tid=0x3E8 owner=0x4
+[PROC64] Created process: uthread_runner (pid=8, prio=2)
+[UTREMOTE] init runner pid=0x8 cpu=0x1
+[UTREMOTE] runner online cpu=0x1
+[UTHREAD] created tid=0x3E9 owner=0x4
+[FORKTRAMP] cpu=0x0 idx=0x9 pid=0x9
+[FORKTRAMP] cpu=0x1 idx=0xA pid=0xA
+[UTHREAD] created tid=0x3EA owner=0x4
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x1
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x1 rip=0x64F2D98F
+[XASH-SESSION] x ready
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x1
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x1 rip=0x64F3EE3E
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x1
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x1 rip=0x64F3EE3E
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x1
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x1 rip=0x64F3EE3E
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x1
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x1 rip=0x64F3EE3E
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x1
+[XASH-SESSION] launching xash3d args=-game cstrike -fullscreen -width 1024 -height 768 -nosound +maxplayers 8 +map de_dust
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x1 rip=0x64F3EE3E
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x1
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x1 rip=0x64F3EE3E
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x1
+[XASH-SESSION] frame probe=/usr/lib/xash-frame-probe.so
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x1 rip=0x64F3EE3E
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0xB
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x1
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x1 rip=0x64F3EE3E
+[UTDUMP] why=hotkey cpu=0x0 ms=0x2B95F
+[UTDUMP] remote runner_cpu=1 runner_idx=0x8 ready=1 initing=0
+[UTDUMP] counts switches=0x24 n2ticks=0x181 dispatches=0x9 exits=0x0 yields=0x9 created=0x9
+[UTDUMP] cur=1,6 owner_exiting=0x0
+[UTDUMP] cpus c0_pid=0_dw=0 c1_pid=8_dw=0
+[UTDUMP] ut slot=0 tid=0x64 owner=0x0 st=READY compat=0 main=1 run=-1 rem=-1
+[UTDUMP] ut slot=1 tid=0x65 owner=0x1 st=READY compat=0 main=1 run=0 rem=-1
+[UTDUMP] ut slot=2 tid=0x3EB owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+[UTDUMP] ut slot=3 tid=0x3E8 owner=0x4 st=BLOCKED compat=0 main=0 run=-1 rem=-1
+[UTDUMP] ut slot=4 tid=0x68 owner=0x4 st=READY compat=0 main=1 run=-1 rem=-1
+[UTDUMP] ut slot=5 tid=0x3E9 owner=0x4 st=BLOCKED compat=0 main=0 run=-1 rem=-1
+[UTDUMP] ut slot=6 tid=0x3EA owner=0x4 st=READY compat=0 main=0 run=1 rem=-1
+[UTDUMP] ut slot=7 tid=0x67 owner=0x3 st=READY compat=1 main=1 run=-1 rem=-1
+[UTDUMP] ut slot=8 tid=0x3EC owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+[UTDUMP] ut slot=9 tid=0x3ED owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+[UTDUMP] ut slot=10 tid=0x3EE owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+[UTDUMP] ut slot=11 tid=0x3EF owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+[UTDUMP] ut slot=12 tid=0x3F0 owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+[UTDUMP] end
+[FRAMESTAT] n=1 t_ms=0 period_ms=0 swap_ms=960
