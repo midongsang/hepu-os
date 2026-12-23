@@ -205,15 +205,15 @@ int pmm64_init(uint64_t memory_size, uint64_t bitmap_addr)
        stage2 页表/PML4 等引导数据结构）会被整页误标空闲，随后被分配清零，
        造成内核页表被覆盖（TLB 缓存掩盖到首个未缓存地址才崩溃）。
 
-       H1 发现: stage2 的 4 级页表实际位于 0x2E00000..0x2E07FFF
+       H1 发现: stage2 的 4 级页表实际位于 0x2F00000..0x2F07FFF
        （tools/hepboot/x86_64/stage2_64.S 的 PT_BASE，PT_BASE+0x1000 为
        PML4 项指向的 PDPT 等 8 页）。旧代码只保留 0x200000..0x206FFF，
-       随着内核 BSS 增长，pmm 分配越过 0x2E00000 并在切换 CR3 前清零
+       随着内核 BSS 增长，pmm 分配越过 0x2F00000 并在切换 CR3 前清零
        stage2 正在使用的 PML4，导致 vmm64_init 返回时取指 #PF/复位。
        这里按真实布局保留整段 stage2 页表，不能再依赖内核体积余量。 */
     uint64_t free_start = (kernel_end + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1);
     uint64_t free_end = memory_size;
-    uint64_t stage2_pt_start = 0x2E00000ULL;
+    uint64_t stage2_pt_start = 0x2F00000ULL;
     uint64_t stage2_pt_end = stage2_pt_start + 0x8000ULL;
 
     /* 标记可用区域 */

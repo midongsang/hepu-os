@@ -75,6 +75,15 @@ static volatile uint64_t g_tlb_req_gen[MAX_CPUS];
 static volatile uint64_t g_tlb_req_addr[MAX_CPUS];
 static volatile uint64_t g_tlb_done_gen[MAX_CPUS];
 static volatile int g_tlb_ipi_window[MAX_CPUS];
+/* OPEN-C2-01 兜底：某目标核在等待预算内没回 ACK 时，把待失效虚拟地址
+ * 挂到该核的 stale 位图；该核下一次进入任何 0x50 IPI 时先补做 invlpg
+ * （或整表刷新）再 ACK。位图由发送者（持 g_tlb_lock）置位、目标核 IPI
+ * 入口原子清除，接收路径不需要抢锁，避免发送者等 ACK 时互锁。 */
+#define TLB_STALE_SLOTS 64
+static volatile uint64_t g_tlb_stale_addr[MAX_CPUS][TLB_STALE_SLOTS];
+static volatile uint64_t g_tlb_stale_mask[MAX_CPUS];
+static volatile int g_tlb_stale_full[MAX_CPUS];
+static volatile uint64_t g_tlb_timeouts;
 
 extern uint32_t apic64_get_tpr(void);
 extern void apic64_set_tpr(uint32_t v);
@@ -365,6 +374,19 @@ void smp_ipi_handler(void)
     uint32_t cpu_id = apic64_get_id();
     if (cpu_id >= MAX_CPUS) return;
 
+    /* 先补做之前超时遗留的失效：发送者超时返回后仍可能复用/释放物理页，
+     * 目标核恢复可收 IPI 时必须在处理新请求前把这些旧 VA 全部 invlpg。 */
+    if (__sync_bool_compare_and_swap(&g_tlb_stale_full[cpu_id], 1, 0))
+        sb21_flush_all_tlb();
+    uint64_t stale = g_tlb_stale_mask[cpu_id];
+    if (stale) {
+        for (int i = 0; i < TLB_STALE_SLOTS; i++) {
+            if (stale & (1ULL << i))
+                sb21_invlpg(g_tlb_stale_addr[cpu_id][i]);
+        }
+        __sync_fetch_and_and(&g_tlb_stale_mask[cpu_id], ~stale);
+    }
+
     /* C2 专用 TLB 请求：必须先 invlpg 再更新 done_gen，发送方看到 done
      * 之后才允许复用/释放物理页。请求和通用槽可以同时在途。 */
     uint64_t tgt_gen = g_tlb_req_gen[cpu_id];
@@ -503,7 +525,30 @@ static void smp_tlb_window_end(int cpu, uint64_t state)
         __asm__ volatile("sti" ::: "memory");
 }
 
-/* C2 并发安全 TLB shootdown：串行化发起者 + 每核 generation + 可收 IPI 等待。 */
+/* 把超时未确认目标的 VA 记入其 stale 位图；发送者仍持有 g_tlb_lock，
+ * 只有发送者置位、目标核 IPI 入口清除，槽位写完后才原子置位。 */
+static void smp_tlb_record_stale(int target, uint64_t virt)
+{
+    if (target < 0 || target >= MAX_CPUS) return;
+    uint64_t mask = g_tlb_stale_mask[target];
+    if (~mask) {
+        int slot = __builtin_ctzll(~mask);
+        g_tlb_stale_addr[target][slot] = virt;
+        __sync_synchronize();
+        __sync_fetch_and_or(&g_tlb_stale_mask[target], 1ULL << slot);
+        return;
+    }
+    /* 极端情况下 64 个挂起 VA 都满了：退回整表刷新，保证语义不丢。 */
+    g_tlb_stale_full[target] = 1;
+    __sync_synchronize();
+}
+
+/* C2 并发安全 TLB shootdown：串行化发起者 + 每核 generation + 可收 IPI 等待。
+ * OPEN-C2-01：等待分多轮重试，每轮对未 ACK 目标重发 0x50；全部轮次仍
+ * 超时则把该 VA 挂入目标核 stale 表（下次 IPI 补做 invlpg）并返回 -1，
+ * 不再无限自旋占住发起者锁。 */
+#define TLB_RETRY_ATTEMPTS 3
+#define TLB_WAIT_SPINS     30000000ULL
 int smp_tlb_shootdown(uint64_t virt)
 {
     if (cpu_count <= 1) return 0;
@@ -541,36 +586,59 @@ int smp_tlb_shootdown(uint64_t virt)
     /* 等待 ACK 期间同样只放行 0x50：既收得到对方的 TLB IPI，又不被
      * 定时器打断当前持锁上下文。 */
     win = smp_tlb_window_begin(self);
-    uint64_t spins = 0;
     int all_done = 0;
-    while (spins < 200000000ULL) {
-        all_done = 1;
-        for (int i = 0; i < n; i++) {
-            if (g_tlb_done_gen[targets[i]] < seq) {
-                all_done = 0;
-                break;
-            }
-        }
-        if (all_done) break;
-        spins++;
-        if ((spins & 0xFFFFFULL) == 0) {
-            /* 防御性重发：若目标核的 IPI 因极端时序未进入，再触发一次；
-             * generation 未变时重复处理是幂等的。 */
+    int attempt = 0;
+    for (; attempt < TLB_RETRY_ATTEMPTS && !all_done; attempt++) {
+        if (attempt > 0) {
+            /* 上一轮超时：对仍未确认的目标核重新投递同一 generation。 */
             for (int i = 0; i < n; i++) {
                 if (g_tlb_done_gen[targets[i]] < seq)
                     apic64_send_ipi((uint32_t)targets[i], 0x50);
             }
         }
-        __asm__ volatile("pause" ::: "memory");
+        uint64_t spins = 0;
+        while (spins < TLB_WAIT_SPINS) {
+            all_done = 1;
+            for (int i = 0; i < n; i++) {
+                if (g_tlb_done_gen[targets[i]] < seq) {
+                    all_done = 0;
+                    break;
+                }
+            }
+            if (all_done) break;
+            spins++;
+            if ((spins & 0xFFFFFULL) == 0) {
+                /* 防御性重发：若目标核的 IPI 因极端时序未进入，再触发一次；
+                 * generation 未变时重复处理是幂等的。 */
+                for (int i = 0; i < n; i++) {
+                    if (g_tlb_done_gen[targets[i]] < seq)
+                        apic64_send_ipi((uint32_t)targets[i], 0x50);
+                }
+            }
+            __asm__ volatile("pause" ::: "memory");
+        }
     }
     smp_tlb_window_end(self, win);
 
-    int rc = all_done ? n : -1;
     if (!all_done) {
-        vga_puts("[TLB] WARN shootdown timeout seq=");
-        vga_put_hex(seq);
-        vga_puts("\n");
+        for (int i = 0; i < n; i++) {
+            if (g_tlb_done_gen[targets[i]] < seq)
+                smp_tlb_record_stale(targets[i], virt);
+        }
+        __sync_fetch_and_add(&g_tlb_timeouts, 1);
+        { extern uint64_t print_lock_acquire(void);
+          extern void print_lock_release(uint64_t);
+          extern void vga_puts_nolock(const char *);
+          extern void vga_put_hex_nolock(uint64_t);
+          uint64_t pf = print_lock_acquire();
+          vga_puts_nolock("[TLB] WARN shootdown timeout seq=");
+          vga_put_hex_nolock(seq);
+          vga_puts_nolock(" attempts=");
+          vga_put_hex_nolock((uint64_t)attempt);
+          vga_puts_nolock("\n");
+          print_lock_release(pf); }
     }
+    int rc = all_done ? n : -1;
     __sync_lock_release(&g_tlb_lock);
     if (!all_done) __sync_fetch_and_add(&g_ipi_dropped, 1);
     return rc;

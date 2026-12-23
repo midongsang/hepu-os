@@ -1672,8 +1672,10 @@ kernel_already_high:
      * V0.54.6: 从 0xC00000 移到 0x2E00000
      *   - 之前 BSS 小(10MB+)时 0xC00000 安全
      *   - kheap 扩到 32MB 后 BSS 结束于 ~44MB，覆盖了 0xC00000 区域
-     *   - 新位置 0x2E00000 (46MB) 在 24×2MB=48MB 映射内，又高于 BSS 上限 */
-    .equ PT_BASE, 0x2E00000
+     *   - 新位置 0x2E00000 (46MB) 在 24×2MB=48MB 映射内，又高于 BSS 上限
+     * C2 OPEN-C2-01: smp.c TLB stale 缓冲使 BSS 越过 0x2E00000，PT_BASE
+     * 上与 BSS 保持安全余量移到 0x2F00000 (47MB)，仍在 48MB 映射内。 */
+    .equ PT_BASE, 0x2F00000
     movl $PT_BASE, %edi
     movl $0, %eax
     movl $8192, %ecx          /* 清零32KB (8页): PML4 + PDPT低 + PD低 + PDPT高 + PD高 + PD_FB */

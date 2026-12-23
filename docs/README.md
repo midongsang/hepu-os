@@ -170,6 +170,7 @@ source_of_truth: frontmatter of docs/*
 - [C2 进展：同 owner 多远程线程与 owner 退出远程回收（2026-12-23）](status/C2_REMOTE_LIFECYCLE_2026-12-23.md)
 - [C2 进展：远程线程 futex 阻塞让出 runner 与跨 owner 共享（2026-12-23）](status/C2_REMOTE_SHARE_2026-12-23.md)
 - [C2 进展：并发安全 TLB shootdown 与共享页表锁（2026-12-23）](status/C2_TLB_SHOOTDOWN_2026-12-23.md)
+- [C2 进展：共享 PML4 并发映射压测与 TLB 超时兜底（2026-12-23）](status/C2_TLB_STRESS_2026-12-23.md)
 - [C2 进展：uthread 跨核状态锁与远程 futex 阻塞/唤醒探针（2026-12-23）](status/C2_UTHREAD_LOCKS_2026-12-23.md)
 - [F0 状态：干净 G2 基线镜像修复与 SMP2 两连跑验证（2026-12-22）](status/F0_CLEAN_BASELINE_2026-12-22.md)
 - [G0 / I1 状态：Xash 会话脚本与真 hepkg（2026-12-21）](status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md)

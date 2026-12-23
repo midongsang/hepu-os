@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-23",
+  "status": "OPEN-C2-01 closed; C2 shared-PML4 TLB shootdown stress and timeout fallback verified",
+  "kernel_sha256": "39cbb50f00c43efda93dd736e846d4c0e877fa78015f0f72c1d57b5bcdba49b0",
+  "image_sha256": "3b1f01e5db1d4e02cada02968ed461e5680ff50b70323f43e18c440bc2b92d54",
+  "boot_layout": "OK: 1400032/1441792 bytes (97.10%), margin=41760",
+  "gates": {
+    "shell_smp1": {
+      "result": "PASS",
+      "panic": 0,
+      "tlb_warn": 0,
+      "smp_tlb_pass": true,
+      "smp_tlb_remote_dispatch": 0
+    },
+    "shell_smp2": {
+      "result": "PASS",
+      "panic": 0,
+      "tlb_warn": 0,
+      "smp_tlb_pass": true,
+      "smp_tlb_remote_dispatch": true
+    },
+    "shell_smp2_repeat": {
+      "result": "PASS",
+      "panic": 0,
+      "tlb_warn": 0,
+      "smp_tlb_pass": true,
+      "smp_tlb_remote_dispatch": true
+    },
+    "desktop_smp2": {
+      "result": "PASS",
+      "panic": 0,
+      "tlb_warn": 0
+    }
+  },
+  "closed_in_this_round": [
+    "m1_smp_spin_tlb: BSP main + AP remote uthread concurrent mmap/touch fault/mprotect/munmap on shared PML4; 80 rounds x 4 pages per side, SMP1/SMP2 PASS",
+    "smp_tlb_shootdown timeout: 3 bounded retry attempts with resend to unacknowledged targets; remaining missed VA recorded in per-target stale bitmap and drained on next 0x50 IPI (or full TLB flush if 64 slots full); no indefinite spin",
+    "remaining multi-segment C2 print lines wrapped in whole-line print_lock ([UTHREAD] created/exit, [UT] exit, drop unmapped, [TLB] WARN)",
+    "boot layout regression found and fixed: growth of smp.c BSS crossed Stage2 PT_BASE 0x2E00000; relocated stage2 page tables to 0x2F00000 and reserved it in pmm64_init",
+    "PCID kept disabled (CR4=0x620); rationale recorded"
+  ],
+  "notes": [
+    "QEMU TCG 48MB boot identity map fixed at 24 x 2MB; PT_BASE = 0x2F00000 fits within map and above __bss_end=0x2e001e0",
+    "stale bitmap is lock-free on receiver side to avoid deadlock while sender holds g_tlb_lock waiting for ACK"
+  ],
+  "still_open": [
+    "PCID remains a future optimization, not required for C2 closure",
+    "OPEN-C2-02 opt-in removal, g_ut_lock splitting, fork placement balance, long syscall remote cancel remain"
+  ]
+}

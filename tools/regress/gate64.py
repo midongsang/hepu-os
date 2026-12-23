@@ -489,6 +489,21 @@ def run_shell(img, smp, workdir):
                   encoding="utf-8") as solog:
             solog.write(out)
 
+        # C2 OPEN-C2-01: BSP/AP 并发 map/unmap/fault 与 TLB shootdown 压测。
+        out = kcmd("exec /bin/m1_smp_spin_tlb.elf", 60)
+        if out is None:
+            return fail("smp_spin_tlb timeout (concurrent map/unmap/fault stuck)",
+                        serial, qlog.name)
+        if "[M1:smptlb] RESULT: PASS" not in out:
+            return fail("smp_spin_tlb failed", serial, qlog.name)
+        if "[TLB] WARN" in out:
+            return fail("smp_spin_tlb saw TLB shootdown timeout", serial, qlog.name)
+        if smp >= 2 and "[UTREMOTE] dispatch" not in out:
+            return fail("smp_spin_tlb missing remote AP dispatch", serial, qlog.name)
+        with open(os.path.join(workdir, "smp-spin-tlb-smp%d.txt" % smp), "w",
+                  encoding="utf-8") as stlog:
+            stlog.write(out)
+
         # P0-4: wait4 在 UP 与 SMP2 都验。SMP2 同核阻塞时父进程会把
         # READY 子进程迁到另一颗在线 CPU；迁不动才保持自旋。
         out = kcmd("exec /bin/wait4_test.elf", 25)

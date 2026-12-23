@@ -424,11 +424,13 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
     }
     ut_unlock(lk);
     if (out_tid >= 0) {
-        vga_puts("[UTHREAD] created tid=");
-        vga_put_hex((uint64_t)out_tid);
-        vga_puts(" owner=");
-        vga_put_hex((uint64_t)owner);
-        vga_puts("\n");
+        uint64_t pf = print_lock_acquire();
+        vga_puts_nolock("[UTHREAD] created tid=");
+        vga_put_hex_nolock((uint64_t)out_tid);
+        vga_puts_nolock(" owner=");
+        vga_put_hex_nolock((uint64_t)owner);
+        vga_puts_nolock("\n");
+        print_lock_release(pf);
         return out_tid;
     }
     return -1;
@@ -1094,9 +1096,10 @@ int uthread_remote_init(void)
 
 int uthread_exit_current(void)
 {
-    vga_puts("[UT] exit ticks2="); vga_put_hex(g_ut_n2_ticks);
-    vga_puts(" switches="); vga_put_hex(g_ut_switches);
-    vga_puts("\n");
+    { uint64_t pf = print_lock_acquire();
+      vga_puts_nolock("[UT] exit ticks2="); vga_put_hex_nolock(g_ut_n2_ticks);
+      vga_puts_nolock(" switches="); vga_put_hex_nolock(g_ut_switches);
+      vga_puts_nolock("\n"); print_lock_release(pf); }
 
     int c = ut_cpu();
     int owner = user_process_current_slot();
@@ -1182,11 +1185,12 @@ int uthread_exit_current(void)
     }
     uthread_note_exit_redirect(exiting_tid, next_tid);
 
-    vga_puts("[UTHREAD] thread exit tid=");
-    vga_put_hex((uint64_t)exiting_tid);
-    vga_puts(" -> switch to tid=");
-    vga_put_hex((uint64_t)next_tid);
-    vga_puts("\n");
+    { uint64_t pf = print_lock_acquire();
+      vga_puts_nolock("[UTHREAD] thread exit tid=");
+      vga_put_hex_nolock((uint64_t)exiting_tid);
+      vga_puts_nolock(" -> switch to tid=");
+      vga_put_hex_nolock((uint64_t)next_tid);
+      vga_puts_nolock("\n"); print_lock_release(pf); }
     return 1;
 }
 
@@ -1814,11 +1818,12 @@ uint64_t uthread_apply_redirect(uint64_t *f)
         { static int skip_log_n;
           if (skip_log_n < 4) {
               skip_log_n++;
-              vga_puts("[UTHREAD] drop unmapped tid=");
-              vga_put_hex((uint64_t)g_ut[ti].tid);
-              vga_puts(" rip=");
-              vga_put_hex(g_ut[ti].rip);
-              vga_puts("\n");
+              { uint64_t pf = print_lock_acquire();
+                vga_puts_nolock("[UTHREAD] drop unmapped tid=");
+                vga_put_hex_nolock((uint64_t)g_ut[ti].tid);
+                vga_puts_nolock(" rip=");
+                vga_put_hex_nolock(g_ut[ti].rip);
+                vga_puts_nolock("\n"); print_lock_release(pf); }
           } }
         { int owner = g_ut[ti].owner, next = -1;
           g_ut[ti].used = 0;
@@ -1905,11 +1910,12 @@ void uthread_timer_tick(uint64_t *f)
             static int skip_log_n;
             if (skip_log_n < 4) {
                 skip_log_n++;
-                vga_puts("[UTHREAD] drop unmapped tid=");
-                vga_put_hex((uint64_t)g_ut[i].tid);
-                vga_puts(" rip=");
-                vga_put_hex(g_ut[i].rip);
-                vga_puts("\n");
+              { uint64_t pf = print_lock_acquire();
+                vga_puts_nolock("[UTHREAD] drop unmapped tid=");
+                vga_put_hex_nolock((uint64_t)g_ut[i].tid);
+                vga_puts_nolock(" rip=");
+                vga_put_hex_nolock(g_ut[i].rip);
+                vga_puts_nolock("\n"); print_lock_release(pf); }
             }
             g_ut[i].used = 0;
             g_ut[i].state = UT_FREE;
