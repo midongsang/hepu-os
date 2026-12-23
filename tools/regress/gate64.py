@@ -366,6 +366,17 @@ def run_shell(img, smp, workdir):
                   encoding="utf-8") as clog:
             clog.write(out)
 
+        # C1: 64 位 futex 按线程阻塞（4×100k 互斥累计、condvar、WAIT/WAIT_BITSET
+        # 超时、等待不阻塞兄弟、WAKE_BITSET 选择性唤醒），UP/SMP2 都跑。
+        out = kcmd("exec /bin/m1_futex_stress.elf", 120)
+        if out is None:
+            return fail("futex_stress timeout", serial, qlog.name)
+        if "[M1:futex] RESULT: PASS" not in out:
+            return fail("futex_stress failed", serial, qlog.name)
+        with open(os.path.join(workdir, "futex-stress-smp%d.txt" % smp), "w",
+                  encoding="utf-8") as flog:
+            flog.write(out)
+
         # M67 OPEN-06: 两个 fork 客户端并发走 residentd 的 64 位 IPC 邮箱。
         # residentd 需要 AP 用户态槽位，UP 无 AP 时明确跳过，不伪造结果。
         if smp >= 2:

@@ -1,7 +1,7 @@
 ---
 title: 外部能力提案核验与能力补齐路线（2026-12-22）
 status: active
-updated: 2026-12-22
+updated: 2026-12-23
 owner: planning
 ---
 
@@ -61,7 +61,7 @@ P4（GPU/显存）保持后置。
 | 0 | F0 ✅ | **P0（测试基座）** | 干净基线镜像 | 从干净 rootfs 重建测试盘或先修 `hepu-g2.img` 根分区 ext2；注入探针前做 fresh extract，不复用旧 `/tmp/hepu_rootfs.ext2` | `e2fsck -fn` 根分区无错误；同一镜像连续两轮 SMP2 门禁不出现探针覆盖/`invalid ELF header`；**2026-12-22 已完成，见 [F0 状态](../status/F0_CLEAN_BASELINE_2026-12-22.md)** | 0.5 天 |
 | 1 | P3-1 ✅ | **P0** | 可观测噪声清理 | 按 [P3 计划](P3_PERF_BASELINE_PLAN_2026-12-22.md) 清 Xorg dbus 噪声、`residentd tick` 刷屏、logd 重复行 | 串口行数下降、门禁 `serial_hygiene` 0、关键检查点保留；**2026-12-22 已完成：两轮 SMP2 PASS，串口行数 1515/1481→932/929，tick 300/276→21/20，dbus 24/20→0，logd exec 行 4+4→0；见 [P3-1 状态](../status/P3_1_NOISE_CLEANUP_2026-12-22.md)** | 0.5 天 |
 | 2 | P3-2 | **P0** | 渲染路径 A/B | 用 P3-0 的 `gameplay` 帧间隔/`swap_ms` p50/p95 做 `LP_NUM_THREADS=1/2/default`、`ShadowFB`、1024×768 vs 640×480；每项至少 2 轮、可回滚 | 有前后帧间隔/swap p50/p95/阶段耗时/门禁结果；无收益也记录并回退 | 1 天 |
-| 3 | C1 | **P0** | 64 位 futex 按线程阻塞 | 把 64 位 `sys_futex` 从进程级 `blocked` 改为 `uthread_futex_wait_current64`：按线程 UT_BLOCKED、真实让出、`FUTEX_WAIT_BITSET` 超时、`clear_tid`/`WAKE_BITSET` wake；保留 32 位实现；新增 64 位 `futex_stress`（4 线程×100k 互斥累计、condvar、timeout） | 64 位压测计数精确=400000；超时返回 `ETIMEDOUT`；等待线程不阻塞兄弟线程；SMP1/SMP2 及 G3 门禁 PASS | 0.5–1 天 |
+| 3 | C1 ✅ | **P0** | 64 位 futex 按线程阻塞 | 把 64 位 `sys_futex` 从进程级 `blocked` 改为 `uthread_futex_wait_current64`：按线程 UT_BLOCKED、真实让出、`FUTEX_WAIT_BITSET` 超时、`clear_tid`/`WAKE_BITSET` wake；保留 32 位实现；新增 64 位 `futex_stress`（4 线程×100k 互斥累计、condvar、timeout）；顺带修 `CLONE_CHILD_CLEARTID` 清零覆盖 `pd->tid` 导致 join 提前返回 | 64 位压测计数精确=400000；超时返回 `ETIMEDOUT`；等待线程不阻塞兄弟线程；SMP1/SMP2 及 G3 门禁 PASS；**2026-12-23 已完成，见 [C1 状态](../status/C1_FUTEX_BLOCK_2026-12-23.md)** | 0.5–1 天 |
 | 4 | C2 | **P1（性能杠杆最高，分阶段）** | 多核用户态并行（展开并取代 P3-4） | 先 1 天 design spike：两个自旋用户线程分跑两核、fork 子进程不固定父核且 wait4 可跨核、同 PML4 多核并发的 TLB shootdown/PCID 与锁审计（P2 私有 PML4 快速路径的前提是单核执行，跨核共享 PML4 后必须重审）。再实现跨核 uthread/进程迁移与 per-thread 状态；随后把 `LP_NUM_THREADS=2` 纳入 A/B | spike：两线程同时跑在两 vCPU，宿主采样 vCPU1 明显上升、无 panic/错页；实现后：`LP_NUM_THREADS=2` 相比 1 的 swap p50/p95 在至少 2 轮中下降，SMP1/SMP2 G3 门禁 PASS；spike 不成立则停止并记录，回 P4 | spike 1 天；实现 5–10 天 |
 | 5 | C3 | **P1** | `/dev/dsp` OSS 与 AC97 流式播放 | 在现有 AC97 初始化/DMA 基础上加 `/dev/dsp` 节点、环形缓冲与播放队列、必要 OSS ioctl（`SETFMTS`/`SETCHANNELS`/`SPEED`/`SETFRAGMENT`/`GETOSPACE`/`SYNC`/`RESET`）、完成中断/定时推进；接 SDL 1.2 音频 | `tone_probe`（440Hz 1s）通过；`SDL_AUDIODRIVER=dsp` 能打开并播放；QEMU 音频抓取非静音；无 AC97 时返回设备不存在而非假成功 | 1–2 天 |
 | 6 | C4 | **P1** | 文件 mmap 共享语义 + 页缓存 + P3-3 | 在文件映射中区分 `MAP_PRIVATE`/`MAP_SHARED`，共享文件页缓存，支持写回、`msync`、跨进程一致；按 fault 加载而非整文件预分配，同时做 VMA 查表/页缓存热点采样（P3-3） | 两进程 `MAP_SHARED` 写同文件互见，`munmap`/`msync` 后文件内容保留；1GB 游戏加载 OOM 明显缓解；`ld.so` 私有 `.so` 映射与 G3 门禁不回归 | 3–5 天 |
@@ -88,6 +88,7 @@ P4（GPU/显存）保持后置。
 - **不在 C2 之前盲目放开 AP 或 per-CPU 队列**：P2 的 `vmm64_pml4_is_private_user()` 快速路径、用户 PML4 只单核当前使用的前提先重审；涉及跨核共享页表、TLB shootdown、锁顺序和 PCID 时另写设计/验收。
 - **不把 QEMU TCG 的宿主 vCPU 采样和墙钟波动当统计显著结论**：沿用 P2/P3 口径，区分确定性计数收益与方向性帧间隔收益；有 KVM 才做 TCG/KVM 对照（P3-5）。
 - **不把 3GB 含版权资源测试镜像接入默认 CI**；F0 后的干净测试盘也只在本地/专项门禁使用。
+- **C1 后续边界不阻塞 C2**：64 位 futex 的 `REQUEUE/CMP_REQUEUE/PI/ROBUST_LIST`（`OPEN-FUTEX-01`）与 32 位 `int80` futex 的 realtime/位掩码对齐（`OPEN-FUTEX-02`）已登记 [OPEN_BUGS](../status/OPEN_BUGS.md)，按应用需求排在 C2 之后；C1 只承诺按线程阻塞/唤醒与已测命令集，不宣称 robust/PI 或跨核并行。
 - 本文只定路线与验收，不改 M5 完成口径（Steam 客户端 GUI 仍未达成）；新增项开始实施后，把证据链写回 `docs/status/` 并在 P3/本文件更新进展。
 
 ## 5. 关联文档
