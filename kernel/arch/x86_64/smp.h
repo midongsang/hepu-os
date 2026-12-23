@@ -32,6 +32,8 @@ void smp_ipi_snapshot(uint64_t *out);
 int  smp_ipi_wait_ack(const uint64_t *snapshot, int expect, uint64_t timeout);
 uint64_t smp_ipi_ack_count(int cpu);
 uint64_t smp_ipi_dropped_count(void);
+/* C2：并发安全 TLB shootdown（内部串行化发起者，等待期间仅放行 IPI 向量）。 */
+int  smp_tlb_shootdown(uint64_t virt);
 
 /* SMP初始化 */
 int smp_init(void);

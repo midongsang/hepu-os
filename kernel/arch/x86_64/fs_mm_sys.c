@@ -515,10 +515,12 @@ static int mm64_lazy_alloc_page(uint64_t pml4, uint64_t page, uint32_t prot)
     uint64_t flags = 0x001ULL | 0x004ULL;   /* PRESENT | USER */
     if (prot & 2) flags |= 0x002ULL;        /* WRITABLE */
     if (!(prot & 4)) flags |= (1ULL << 63); /* NX */
-    if (vmm64_map_page(pml4, page, phys, flags) != 0) {
+    extern int vmm64_map_page_if_absent(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags);
+    int mrc = vmm64_map_page_if_absent(pml4, page, phys, flags);
+    if (mrc != 0) {
         pmm64_free_page(phys);
         user_process_mem_uncharge(1);
-        return -1;
+        return mrc > 0 ? 0 : -1;   /* 已被并发缺页的同伴映射：正常返回重试指令 */
     }
     return 0;
 }

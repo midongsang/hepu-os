@@ -1,0 +1,23 @@
+{
+  "stage": "C2 general TLB shootdown + shared PML4/PTE locking",
+  "kernel_bytes": 1394592,
+  "kernel_sha256": "30ebdc239620cf394467d5e91044ca23ec86620c327ad98383556d486ae130bc",
+  "boot_layout": "1394592/1441792 bytes (96.73%), margin=47200",
+  "gates": {
+    "shell_smp1": "GATE64-SHELL smp=1: PASS",
+    "shell_smp2": "GATE64-SHELL smp=2: PASS",
+    "desktop_smp2": "GATE64-DESKTOP smp=2: PASS"
+  },
+  "smp2_probe": "[M1:smp] c0=737607680 c1=354811904 total0=742312303 total1=357194073 ms=1002 join=0,0; RESULT: PASS",
+  "smp1_probe": "[M1:smp] c0=242155520 c1=245497856 total0=244482959 total1=248196333 ms=1003 join=0,0; RESULT: PASS",
+  "tlb_warn": 0,
+  "panic": 0,
+  "remote_dispatch_smp2": "[UTREMOTE] dispatch tid=0x3FD owner=0x1 cpu=0x1 rip=0x6412670D",
+  "remote_exit_smp2": "[UTREMOTE] exit tid=0x3FD cpu=0x1 (serial interleaved with BSP [UTHREAD] thread exit log; see serial-shell-smp2.txt line 1120)",
+  "desktop_tlb_shootdowns": "[SB22] tlb shootdowns=0x1",
+  "open_followups": [
+    "OPEN-C2-01 remaining: PCID not enabled; no dedicated concurrent map/unmap stress probe beyond remote first-#PF; timeout degenerates to WARN and mapping proceeds.",
+    "OPEN-C2-02: uthread cross-core locking / remote block-wake-exit-futex still pending.",
+    "OPEN-C2-03: fork child CPU affinity fixed to parent; cross-core fork/wait4 pending."
+  ]
+}
