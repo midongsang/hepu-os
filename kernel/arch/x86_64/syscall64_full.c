@@ -4293,14 +4293,23 @@ static int64_t sys_sleep(uint64_t milliseconds)
                    (unsigned)milliseconds, uthread_has_runnable_sibling());
     }
     if (!milliseconds) return 0;
-    /* 同进程还有 clone 线程时不能在内核 hlt 里独占 CPU：时钟中断只会在
-     * 用户态触发 uthread 轮转，睡在 syscall 里会把兄弟线程饿死。这里直接
-     * 让出本次 sleep（用户态会重试），把时间片交回用户态轮转。 */
-    { extern int uthread_has_runnable_sibling(void);
-      if (uthread_has_runnable_sibling()) return 0; }
+    /* C2 OPEN-C2-02: AP 远程线程执行长睡眠时由 runner 独占本核，不能在
+     * 这里走 process64_schedule 或按兄弟线程提前返回；等待循环只 hlt 等 tick，
+     * 并在安全点响应 owner 退出的取消请求。 */
+    { extern int uthread_remote_active_self(void);
+      if (!uthread_remote_active_self()) {
+          /* 同进程还有 clone 线程时不能在内核 hlt 里独占 CPU：时钟中断只会在
+           * 用户态触发 uthread 轮转，睡在 syscall 里会把兄弟线程饿死。这里直接
+           * 让出本次 sleep（用户态会重试），把时间片交回用户态轮转。 */
+          extern int uthread_has_runnable_sibling(void);
+          if (uthread_has_runnable_sibling()) return 0;
+      } }
     uint64_t start = pit64_get_ms();
     uint64_t last_pressure = start;
     while ((pit64_get_ms() - start) < milliseconds) {
+        { extern int uthread_remote_cancel_pending(void);
+          extern int uthread_remote_cancel_self(void);
+          if (uthread_remote_cancel_pending()) (void)uthread_remote_cancel_self(); }
         /* syscall 入口已 cli；这里显式开中断，先让调度器有机会切到其它
          * 就绪进程（M2-07：xtest64 在 usleep 期间若只 hlt 不让出，CPU0
          * 上后台 Xorg 永远得不到调度，connect 一直 ECONNREFUSED），再
@@ -4311,7 +4320,8 @@ static int64_t sys_sleep(uint64_t milliseconds)
          * 回不来（steamcmd 最后一段 clock_nanosleep 卡死即此）。idle 上下文
          * 直接 hlt 等 tick 即可，其他 CPU 上的调度器照常工作。 */
         { extern int process64_current_is_idle(void);
-          if (process64_current_is_idle()) {
+          extern int uthread_remote_active_self(void);
+          if (process64_current_is_idle() || uthread_remote_active_self()) {
               asm volatile("sti; hlt; cli" ::: "memory");
           } else {
               /* IF=0 下让出；若切回本进程，后面的 sti;hlt 再等下一 tick，

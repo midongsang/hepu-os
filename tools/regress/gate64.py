@@ -503,6 +503,23 @@ def run_shell(img, smp, workdir):
                   encoding="utf-8") as solog:
             solog.write(out)
 
+        # C2 OPEN-C2-02: owner 退出时远程线程在长内核 syscall（nanosleep）安全取消。
+        out = kcmd("exec /bin/m1_smp_spin_sleep_cancel.elf", 30)
+        if out is None:
+            return fail("smp_spin_sleep_cancel timeout (kernel sleep cancel stuck)",
+                        serial, qlog.name)
+        if "[M1:sleepcancel] owner-exit" not in out:
+            return fail("smp_spin_sleep_cancel missing owner-exit marker", serial, qlog.name)
+        if "[UTREMOTE] cancel timeout" in out:
+            return fail("smp_spin_sleep_cancel hit cancel timeout", serial, qlog.name)
+        if smp >= 2:
+            if "[UTREMOTE] dispatch" not in out or "[UTREMOTE] cancel-kernel" not in out:
+                return fail("smp_spin_sleep_cancel missing remote dispatch/cancel-kernel",
+                            serial, qlog.name)
+        with open(os.path.join(workdir, "smp-spin-sleep-cancel-smp%d.txt" % smp), "w",
+                  encoding="utf-8") as sclog:
+            sclog.write(out)
+
         # C2 OPEN-C2-01: BSP/AP 并发 map/unmap/fault 与 TLB shootdown 压测。
         out = kcmd("exec /bin/m1_smp_spin_tlb.elf", 60)
         if out is None:
