@@ -164,6 +164,9 @@ static int g_remote_offer_ut[MAX_CPUS] = {-1,-1,-1,-1,-1,-1,-1,-1,
 static int g_remote_offer_owner[MAX_CPUS];
 static volatile int g_remote_active[MAX_CPUS];
 static volatile int g_remote_owner[MAX_CPUS];
+/* 非 0 表示该核上正在跑的远程线程属主已退出，等下一次用户态定时中断
+ * 在 EOI 之后把它切回 runner（不能在 tick 中途跳走，否则 LAPIC 缺 EOI）。 */
+static volatile int g_remote_cancel[MAX_CPUS];
 static uint64_t g_remote_saved_cr3[MAX_CPUS];
 static uint64_t g_remote_saved_pcpu[MAX_CPUS][5];
 static uint64_t g_remote_saved_fs[MAX_CPUS];
@@ -186,6 +189,10 @@ static int g_ut_last_exit_to    = 0; /* 它把执行权交给了谁 */
 
 extern void vga_puts(const char *s);
 extern void vga_put_hex(uint64_t v);
+extern uint64_t print_lock_acquire(void);
+extern void print_lock_release(uint64_t);
+extern void vga_puts_nolock(const char *s);
+extern void vga_put_hex_nolock(uint64_t v);
 extern int user_process_current_slot(void);
 extern uint64_t pmm64_alloc_page(void);
 extern uint64_t pmm64_alloc_pages(unsigned long count);
@@ -304,7 +311,16 @@ int uthread_bind_main_ctx(int owner, int tid, uint64_t rip, uint64_t rsp,
             g_ut[i].futex_addr = 0;
             g_ut[i].futex_bitset = 0xFFFFFFFFu;
             g_ut[i].is_main = 1;
-            g_ut[i].run_cpu = ut_cpu();
+            { int cc = ut_cpu();
+              /* 跨核 fork 时子进程 owner 尚未在当前 CPU 运行：不能把子进程
+               * 主线程槽绑成父进程所在 CPU，也不能覆盖本核 g_ut_cur（父进程
+               * 还在跑）。留给子进程首次用户态 tick 按 owner+RSP 认领。 */
+              if (user_process_current_slot() == owner) {
+                  g_ut[i].run_cpu = cc;
+                  g_ut_cur[cc] = i;
+              } else {
+                  g_ut[i].run_cpu = -1;
+              } }
             g_ut[i].remote_cpu = -1;
             g_ut[i].remote_saved_rsp = 0;
             g_ut[i].clear_tid = 0;
@@ -328,7 +344,6 @@ int uthread_bind_main_ctx(int owner, int tid, uint64_t rip, uint64_t rsp,
             g_ut[i].sret_rip = rip;
             g_ut[i].sret_rflags = rflags;
             g_ut[i].sustack = rsp;
-            g_ut_cur[ut_cpu()] = i;
             ut_unlock(lk);
             return i;
         }
@@ -534,18 +549,91 @@ void uthread_set_clear_tid(int tid, uint64_t addr)
 int uthread_futex_wake(uint64_t uaddr, int n);
 void uthread_clear_owner(int owner)
 {
+    extern uint64_t pit64_get_ms(void);
+    int wait_remote = 0;
     uint64_t lk = ut_lock();
     for (int i = 0; i < MAX_UTHREADS; i++) {
+        if (!g_ut[i].used || g_ut[i].owner != owner) continue;
+        /* 先撤销所有尚未 claim 的 offer，避免 AP 在本进程退出过程中又接走
+         * 一条线程；已 active 的 remote 槽先保留 used 供 AP 核取消路径收尾。 */
+        for (int c = 0; c < MAX_CPUS; c++) {
+            if (g_remote_offer_ut[c] == i) {
+                g_remote_offer_ut[c] = -1;
+                g_remote_offer_owner[c] = -1;
+                g_ut[i].remote_cpu = -1;
+            }
+        }
+        int active_c = -1;
+        if (g_ut[i].remote_cpu >= 0 && g_ut[i].remote_cpu < MAX_CPUS) {
+            int c = g_ut[i].remote_cpu;
+            if (g_remote_active[c] && g_remote_owner[c] == owner) active_c = c;
+        }
+        if (active_c >= 0) {
+            /* owner 退出不能立刻销毁页表：AP 上的远程线程仍在用该 CR3。
+             * 标记取消，等 AP 下一次用户态定时中断（EOI 后）切回 runner。 */
+            g_ut[i].state = UT_FREE;
+            g_ut[i].run_cpu = -1;
+            g_remote_cancel[active_c] = 1;
+            __sync_synchronize();
+            wait_remote = 1;
+            continue;
+        }
+        g_ut[i].used = 0;      /* kstack_top 保留，槽位复用时重新初始化 */
+        g_ut[i].state = UT_FREE;
+        g_ut[i].run_cpu = -1;
+        g_ut[i].remote_cpu = -1;
+        g_ut[i].remote_saved_rsp = 0;
+    }
+    for (int c = 0; c < MAX_CPUS; c++) {
+        if (g_ut_cur[c] >= 0 && g_ut_cur[c] < MAX_UTHREADS &&
+            g_ut[g_ut_cur[c]].owner == owner && !g_ut[g_ut_cur[c]].used)
+            g_ut_cur[c] = -1;
+    }
+    ut_unlock(lk);
+
+    if (wait_remote) {
+        uint64_t t0 = pit64_get_ms();
+        for (;;) {
+            int still = 0;
+            lk = ut_lock();
+            for (int c = 0; c < MAX_CPUS; c++) {
+                if (g_remote_active[c] && g_remote_owner[c] == owner) { still = 1; break; }
+            }
+            ut_unlock(lk);
+            if (!still) break;
+            if (pit64_get_ms() - t0 > 3000) {
+                uint64_t pf = print_lock_acquire();
+                vga_puts_nolock("[UTREMOTE] cancel timeout owner=");
+                vga_put_hex_nolock((uint64_t)owner);
+                vga_puts_nolock("\n");
+                print_lock_release(pf);
+                break;
+            }
+            /* sys_exit 入口 IF=0：开窗口让 BSP 收 tick/保持可响应，等 AP 取消。 */
+            __asm__ volatile("sti; hlt; cli" ::: "memory");
+        }
+    }
+
+    /* 收尾：清掉该 owner 所有残留槽与取消标记；此时已无 active 远程线程。 */
+    lk = ut_lock();
+    for (int i = 0; i < MAX_UTHREADS; i++) {
         if (g_ut[i].used && g_ut[i].owner == owner) {
-            g_ut[i].used = 0;      /* kstack_top 保留，槽位复用时重新初始化 */
+            g_ut[i].used = 0;
+            g_ut[i].state = UT_FREE;
             g_ut[i].run_cpu = -1;
             g_ut[i].remote_cpu = -1;
+            g_ut[i].remote_saved_rsp = 0;
         }
     }
     for (int c = 0; c < MAX_CPUS; c++) {
+        if (g_remote_owner[c] == owner && !g_remote_active[c]) g_remote_cancel[c] = 0;
+        if (g_remote_offer_owner[c] == owner && g_remote_offer_ut[c] < 0) {
+            g_remote_offer_owner[c] = -1;
+        }
         if (g_ut_cur[c] >= 0 && g_ut_cur[c] < MAX_UTHREADS && !g_ut[g_ut_cur[c]].used)
             g_ut_cur[c] = -1;
     }
+    __sync_synchronize();
     ut_unlock(lk);
 }
 
@@ -605,6 +693,10 @@ static void ut_try_offer_remote_locked(int c, int owner, int cur)
             for (int i = 0; i < MAX_UTHREADS; i++) {
                 if (i == cur) continue;
                 if (!g_ut[i].used || g_ut[i].owner != ow) continue;
+                /* 主线程随进程上下文调度，不能和进程里的同一执行流并行
+                 * offer 到远程 runner（fork 子进程主线程 run_cpu 初始为 -1
+                 * 时曾被误 offer，造成同一条主线程双跑/owner 退出卡住）。 */
+                if (g_ut[i].is_main) continue;
                 if (g_ut[i].compat32 || g_ut[i].state != UT_READY) continue;
                 if (g_ut[i].run_cpu >= 0 || g_ut[i].remote_cpu >= 0) continue;
                 if (!ut_rip_mapped_owner(ow, g_ut[i].rip)) continue;
@@ -619,13 +711,15 @@ static void ut_try_offer_remote_locked(int c, int owner, int cur)
     __sync_synchronize();
     g_remote_offer_owner[rcpu] = cand_owner;
     g_remote_offer_ut[rcpu] = cand;
-    vga_puts("[UTREMOTE] offer tid=");
-    vga_put_hex((uint64_t)g_ut[cand].tid);
-    vga_puts(" owner=");
-    vga_put_hex((uint64_t)cand_owner);
-    vga_puts(" cpu=");
-    vga_put_hex((uint64_t)rcpu);
-    vga_puts("\n");
+    uint64_t pf = print_lock_acquire();
+    vga_puts_nolock("[UTREMOTE] offer tid=");
+    vga_put_hex_nolock((uint64_t)g_ut[cand].tid);
+    vga_puts_nolock(" owner=");
+    vga_put_hex_nolock((uint64_t)cand_owner);
+    vga_puts_nolock(" cpu=");
+    vga_put_hex_nolock((uint64_t)rcpu);
+    vga_puts_nolock("\n");
+    print_lock_release(pf);
 }
 
 static int ut_remote_claim(int c)
@@ -720,6 +814,53 @@ ut_remote_restore_runner_env(int c, uint64_t saved)
     uthread_remote_resume(saved);
 }
 
+/* 由定时中断分发器在发送 EOI 之后、smp_timer_tick 之前调用。
+ * owner 退出时 g_remote_cancel[c]=1；若当前中断帧来自用户态，丢弃该远程
+ * 线程并恢复到 runner 保存栈，让 owner 退出路径可以安全释放页表。
+ * 内核态中断帧不在这里强行跳走，避免打断可能持锁的 syscall。 */
+void uthread_remote_cancel_check(uint64_t *frame)
+{
+    int c = (int)ut_cpu();
+    if (c < 0 || c >= MAX_CPUS) return;
+    if (!g_remote_active[c] || !g_remote_cancel[c]) return;
+    if (!frame || (frame[20] & 3) != 3) return;
+    int slot = -1, tid = 0, owner = -1;
+    uint64_t saved = 0;
+    uint64_t lk = ut_lock();
+    if (!g_remote_active[c] || !g_remote_cancel[c]) { ut_unlock(lk); return; }
+    owner = g_remote_owner[c];
+    slot = g_ut_cur[c];
+    if (slot >= 0 && slot < MAX_UTHREADS) {
+        tid = g_ut[slot].tid;
+        saved = g_ut[slot].remote_saved_rsp;
+        g_ut[slot].used = 0;
+        g_ut[slot].state = UT_FREE;
+        g_ut[slot].run_cpu = -1;
+        g_ut[slot].remote_cpu = -1;
+        g_ut[slot].remote_saved_rsp = 0;
+    }
+    g_remote_active[c] = 0;
+    g_remote_owner[c] = -1;
+    g_remote_cancel[c] = 0;
+    g_ut_cur[c] = -1;
+    g_remote_exits++;
+    __sync_synchronize();
+    ut_unlock(lk);
+    if (!saved) return;
+    { int pidx = process64_current_index(); user_process_set_proc64_slot(pidx, -1); }
+    uint64_t pf = print_lock_acquire();
+    vga_puts_nolock("[UTREMOTE] cancel tid=");
+    vga_put_hex_nolock((uint64_t)tid);
+    vga_puts_nolock(" owner=");
+    vga_put_hex_nolock((uint64_t)owner);
+    vga_puts_nolock(" cpu=");
+    vga_put_hex_nolock((uint64_t)c);
+    vga_puts_nolock("\n");
+    print_lock_release(pf);
+    __asm__ volatile("cli" ::: "memory");
+    ut_remote_restore_runner_env(c, saved);
+}
+
 /* 从远程线程退出路径切回 runner 保存的内核栈；不返回。 */
 static void __attribute__((noreturn))
 ut_remote_resume_runner(int c, int slot, int exiting_tid, uint64_t saved)
@@ -736,11 +877,13 @@ ut_remote_resume_runner(int c, int slot, int exiting_tid, uint64_t saved)
         __sync_synchronize();
         ut_unlock(lk);
     }
-    vga_puts("[UTREMOTE] exit tid=");
-    vga_put_hex((uint64_t)exiting_tid);
-    vga_puts(" cpu=");
-    vga_put_hex((uint64_t)c);
-    vga_puts("\n");
+    uint64_t pf = print_lock_acquire();
+    vga_puts_nolock("[UTREMOTE] exit tid=");
+    vga_put_hex_nolock((uint64_t)exiting_tid);
+    vga_puts_nolock(" cpu=");
+    vga_put_hex_nolock((uint64_t)c);
+    vga_puts_nolock("\n");
+    print_lock_release(pf);
     ut_remote_restore_runner_env(c, saved);
 }
 
@@ -767,11 +910,13 @@ ut_remote_yield_slot(int c, int slot, int tid, uint64_t saved)
         __sync_synchronize();
         ut_unlock(lk);
     }
-    vga_puts("[UTREMOTE] yield tid=");
-    vga_put_hex((uint64_t)tid);
-    vga_puts(" cpu=");
-    vga_put_hex((uint64_t)c);
-    vga_puts("\n");
+    uint64_t pf = print_lock_acquire();
+    vga_puts_nolock("[UTREMOTE] yield tid=");
+    vga_put_hex_nolock((uint64_t)tid);
+    vga_puts_nolock(" cpu=");
+    vga_put_hex_nolock((uint64_t)c);
+    vga_puts_nolock("\n");
+    print_lock_release(pf);
     __asm__ volatile("cli" ::: "memory");
     ut_remote_restore_runner_env(c, saved);
 }
@@ -842,15 +987,17 @@ static void ut_remote_run_slot(int c, int slot)
         g_remote_dispatches++;
         ut_unlock(lk);
     }
-    vga_puts("[UTREMOTE] dispatch tid=");
-    vga_put_hex((uint64_t)t->tid);
-    vga_puts(" owner=");
-    vga_put_hex((uint64_t)owner);
-    vga_puts(" cpu=");
-    vga_put_hex((uint64_t)c);
-    vga_puts(" rip=");
-    vga_put_hex(t->rip);
-    vga_puts("\n");
+    uint64_t pf = print_lock_acquire();
+    vga_puts_nolock("[UTREMOTE] dispatch tid=");
+    vga_put_hex_nolock((uint64_t)t->tid);
+    vga_puts_nolock(" owner=");
+    vga_put_hex_nolock((uint64_t)owner);
+    vga_puts_nolock(" cpu=");
+    vga_put_hex_nolock((uint64_t)c);
+    vga_puts_nolock(" rip=");
+    vga_put_hex_nolock(t->rip);
+    vga_puts_nolock("\n");
+    print_lock_release(pf);
     uint64_t rip = t->rip, rsp = t->rsp, rflags = t->rflags | 0x200ULL;
     uthread_remote_enter64(t->raw, rip, rsp, rflags, &t->remote_saved_rsp);
     /* 只有线程退出路径切回这里（ut_remote_resume_runner 已清理状态）。 */
@@ -860,9 +1007,11 @@ static void ut_remote_run_slot(int c, int slot)
 static void uthread_remote_runner_entry(void)
 {
     int c = (int)ut_cpu();
-    vga_puts("[UTREMOTE] runner online cpu=");
-    vga_put_hex((uint64_t)c);
-    vga_puts("\n");
+    { uint64_t pf = print_lock_acquire();
+      vga_puts_nolock("[UTREMOTE] runner online cpu=");
+      vga_put_hex_nolock((uint64_t)c);
+      vga_puts_nolock("\n");
+      print_lock_release(pf); }
     for (;;) {
         /* claim + 切页表/装现场必须在关中断下完成：中途被本核时钟抢占会
          * 进入 process64_schedule，把 runner 当成普通内核上下文切走。 */
@@ -893,6 +1042,7 @@ int uthread_remote_init(void)
         g_remote_offer_ut[i] = -1;
         g_remote_active[i] = 0;
         g_remote_owner[i] = -1;
+        g_remote_cancel[i] = 0;
     }
     ut_unlock(lk);
 
@@ -917,11 +1067,13 @@ int uthread_remote_init(void)
     g_remote_initing = 0;
     __sync_synchronize();
     ut_unlock(lk);
-    vga_puts("[UTREMOTE] init runner pid=");
-    vga_put_hex((uint64_t)pid);
-    vga_puts(" cpu=");
-    vga_put_hex((uint64_t)ap);
-    vga_puts("\n");
+    { uint64_t pf = print_lock_acquire();
+      vga_puts_nolock("[UTREMOTE] init runner pid=");
+      vga_put_hex_nolock((uint64_t)pid);
+      vga_puts_nolock(" cpu=");
+      vga_put_hex_nolock((uint64_t)ap);
+      vga_puts_nolock("\n");
+      print_lock_release(pf); }
     return pid;
 }
 

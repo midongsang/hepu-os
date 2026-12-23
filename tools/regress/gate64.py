@@ -464,9 +464,30 @@ def run_shell(img, smp, workdir):
             if "[UTREMOTE] yield" not in out or len(owners) < 2:
                 return fail("smp_spin_multi missing cross-owner yield (owners=%d)" % len(owners),
                             serial, qlog.name)
+            per_owner = {}
+            for tid, ow in re.findall(r"\[UTREMOTE\] dispatch tid=(0x[0-9a-fA-F]+) owner=(0x[0-9a-fA-F]+)", out):
+                per_owner.setdefault(ow, set()).add(tid)
+            if len(per_owner) < 2 or any(len(v) < 2 for v in per_owner.values()):
+                return fail("smp_spin_multi same-owner multi-remote missing: %r" % per_owner,
+                            serial, qlog.name)
         with open(os.path.join(workdir, "smp-spin-multi-smp%d.txt" % smp), "w",
                   encoding="utf-8") as smlog:
             smlog.write(out)
+
+        # C2 OPEN-C2-02: owner 主线程退出回收 AP 上 active 远程线程。
+        out = kcmd("exec /bin/m1_smp_spin_orphan.elf", 30)
+        if out is None:
+            return fail("smp_spin_orphan timeout (owner exit/remote cancel stuck)",
+                        serial, qlog.name)
+        if "[M1:smpmulti] orphan owner-exit" not in out:
+            return fail("smp_spin_orphan missing owner-exit marker", serial, qlog.name)
+        if smp >= 2:
+            if "[UTREMOTE] dispatch" not in out or "[UTREMOTE] cancel" not in out:
+                return fail("smp_spin_orphan missing remote dispatch/cancel",
+                            serial, qlog.name)
+        with open(os.path.join(workdir, "smp-spin-orphan-smp%d.txt" % smp), "w",
+                  encoding="utf-8") as solog:
+            solog.write(out)
 
         # P0-4: wait4 在 UP 与 SMP2 都验。SMP2 同核阻塞时父进程会把
         # READY 子进程迁到另一颗在线 CPU；迁不动才保持自旋。
