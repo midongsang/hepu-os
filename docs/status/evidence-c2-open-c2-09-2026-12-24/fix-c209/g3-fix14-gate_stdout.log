@@ -1,0 +1,18 @@
+[    0.0s] 镜像: /home/user/Doubao/chats/38452875115179010/.m5work/c2/dbg27/lp2_fix14/run.img (3227881472 bytes), mem=2048 smp=2
+[    0.0s] 启动 QEMU: /home/user/Doubao/chats/38452875115179010/.toolchain/pkg/root2/usr/bin/qemu-system-x86_64 -L /home/user/Doubao/chats/38452875115179010/.toolchain/pkg/datadir -rtc base=localtime -drive format=raw,file=/home/user/Doubao/chats/38452875115179010/.m5work/c2/dbg27/lp2_fix14/run.img,file.locking=off -m 2048 -smp 2 -display none -vga std -serial file:/home/user/Doubao/chats/38452875115179010/.m5work/c2/dbg27/lp2_fix14/serial.log -no-reboot -monitor unix:/home/user/Doubao/chats/38452875115179010/.m5work/c2/dbg27/lp2_fix14/monitor.sock,server,nowait -qmp unix:/home/user/Doubao/chats/38452875115179010/.m5work/c2/dbg27/lp2_fix14/qmp.sock,server=on,wait=off
+[    7.6s] serial marker desktop frame1 at +7.0s
+[   13.1s] PASS desktop_ready: luma=144.4
+[   21.6s] serial marker game session begin at +0.0s
+[   21.6s] PASS launcher_start_cs: session begin received
+[  126.0s] serial marker xorg ready at +104.3s
+[  127.0s] serial marker xash launching at +1.0s
+[  127.0s] PASS xorg_xash_launched: xash3d exec
+[  257.6s] request uthread snapshot: map poll 11 (no select team yet)
+[  447.5s] request uthread snapshot: map poll 27 (no select team yet)
+[  637.0s] request uthread snapshot: map poll 43 (no select team yet)
+[  764.0s] PASS de_dust_select_team: screenshot=poll_map_53.png
+[  799.0s] spawn 标记未出现，重试选队/职业 (1)
+[  823.0s] spawn 标记未出现，重试选队/职业 (2)
+[  849.0s] spawn 标记未出现，重试选队/职业 (3)
+[  894.4s] GATE_XASH: FAIL: 未等到生成标记 (Scoring will not start)；截图 fail_no_spawn.png
+[GATE_XASH] workdir=/home/user/Doubao/chats/38452875115179010/.m5work/c2/dbg27/lp2_fix14 result=FAIL serial=/home/user/Doubao/chats/38452875115179010/.m5work/c2/dbg27/lp2_fix14/serial.log

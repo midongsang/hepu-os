@@ -1078,8 +1078,23 @@ int uthread_local_worker_active(int cpu)
     if (cpu < 0 || cpu >= MAX_CPUS) return 0;
     if (g_remote_active[cpu]) return 0;
     int i = g_ut_cur[cpu];
-    if (i < 0 || i >= MAX_UTHREADS) return 0;
-    return g_ut[i].used && !g_ut[i].is_main && g_ut[i].run_cpu == cpu;
+    if (i >= 0 && i < MAX_UTHREADS && g_ut[i].used &&
+        !g_ut[i].is_main && g_ut[i].run_cpu == cpu)
+        return 1;
+    /* OPEN-C2-09: timer tick 可能刚把当前核从非主 uthread 轮转回主线程
+     * （ut_restore32_frame 改写返回帧），但 IRQ 分发尾部仍踩在旧线程的
+     * kstack 上跑到 iretq 才离开。此时 g_ut_cur 已指向主线程，上面的
+     * 判断会漏掉，process64_schedule 就会把进程上下文保存进这条 kstack，
+     * 之后被复用/覆盖导致返回地址变成 processes[] 数据指针。按 RSP
+     * 实际落在哪条非主 uthread 的 64KB kstack 内来判定。 */
+    uint64_t rsp;
+    __asm__ volatile("mov %%rsp, %0" : "=r"(rsp));
+    for (int k = 0; k < MAX_UTHREADS; k++) {
+        if (!g_ut[k].used || g_ut[k].is_main || !g_ut[k].kstack_top) continue;
+        uint64_t top = g_ut[k].kstack_top;
+        if (rsp > top - 65536ULL && rsp <= top) return 1;
+    }
+    return 0;
 }
 /* OPEN-C2-06: 当前核是否正在执行本地轮转的非主 uthread（不含 AP 远程线程）。
  * 这类线程共享 owner 的 process64 内核栈，长等待 syscall 不能调用
