@@ -394,6 +394,8 @@ void uthread_debug_dump_all(const char *why)
         ut_dump_int("", t->run_cpu);
         vga_puts_nolock(" rem=");
         ut_dump_int("", t->remote_cpu);
+        vga_puts_nolock(" sb=");
+        ut_dump_int("", t->stack_busy);
         vga_puts_nolock("\n");
         vga_puts_nolock("         rip=");
         vga_put_hex_nolock(t->rip);
@@ -2182,6 +2184,7 @@ int uthread_pause_current64(uint64_t *f, uint64_t ms, uint64_t *out_rax)
         ut_unlock(lk);
         return 0;
     }
+    ut_flush_unbusy_locked(c);
     int next = ut_find_ready64(owner, cur);
     if (next < 0) { ut_unlock(lk); return 0; }
     extern uint64_t pit64_get_ms(void);
@@ -2229,6 +2232,11 @@ int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint32_t expected,
     }
     cur = g_ut_cur[c];
     if (g_ut[cur].owner != owner || g_ut[cur].compat32) { ut_unlock(lk); return 0; }
+    /* OPEN-C2-10: 已经不在上一线程的栈上，先归还 deferred stack_busy。
+     * 旧等待只靠 timer tick 的 ut_flush_unbusy_locked，但阻塞在 futex
+     * 的内核等待循环里时 tick 不再回调用户轮转，兄弟线程永远带
+     * stack_busy=1 被 ut_find_ready64 跳过，导致整核卡死。 */
+    ut_flush_unbusy_locked(c);
     /* OPEN-C2-04：futex unlock/wake 也需要 g_ut_lock。sys_futex 在取锁前
      * 的 copy_from_user 值和这里入队之间若有 unlock+wake，唤醒会落在尚未
      * BLOCKED 的线程上而丢失。持锁后重查用户值：值已变直接 EAGAIN；
@@ -2267,11 +2275,13 @@ int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint32_t expected,
         ut_remote_yield_slot(c, cur, cur_tid, remote_saved, 0);
     }
 
+    ut_flush_unbusy_locked(c);
     int next = ut_find_ready64(owner, cur);
     if (next < 0) {
         ut_unlock(lk);
         for (;;) {
             lk = ut_lock();
+            ut_flush_unbusy_locked(c);
             ut_wake_expired_locked();
             if (!g_ut[cur].used) { ut_unlock(lk); return 0; }
             if (g_ut[cur].state == UT_READY) {
@@ -2330,6 +2340,7 @@ int uthread_futex_wait_current32(uint64_t *f, uint64_t uaddr, uint32_t expected,
     }
     cur = g_ut_cur[c];
     if (g_ut[cur].owner != owner || !g_ut[cur].compat32) { ut_unlock(lk); return 0; }
+    ut_flush_unbusy_locked(c);
     {
         uint32_t curval = 0;
         if (ut_futex_read_u32_locked(uaddr, &curval) != 0) {
@@ -2355,11 +2366,13 @@ int uthread_futex_wait_current32(uint64_t *f, uint64_t uaddr, uint32_t expected,
         spinlock_unlock(&g_ut_lock);   /* 保持 IF=0 直到切回 runner */
         ut_remote_yield_slot(c, cur, cur_tid, remote_saved, 0);
     }
+    ut_flush_unbusy_locked(c);
     int next = ut_find_ready32(owner, cur);
     if (next < 0) {
         ut_unlock(lk);
         for (;;) {
             lk = ut_lock();
+            ut_flush_unbusy_locked(c);
             ut_wake_expired_locked();
             if (!g_ut[cur].used) { ut_unlock(lk); return 0; }
             if (g_ut[cur].state == UT_READY) {
@@ -2476,6 +2489,7 @@ int uthread_sleep_current32(uint64_t *f, uint64_t ms, uint64_t *out_rax)
     }
     int cur = g_ut_cur[c];
     if (g_ut[cur].owner != owner || !g_ut[cur].compat32) { ut_unlock(lk); return 0; }
+    ut_flush_unbusy_locked(c);
     extern uint64_t pit64_get_ms(void);
     int is_remote = (g_remote_active[c] && g_ut[cur].remote_cpu == c);
     if (is_remote) {
@@ -2565,6 +2579,7 @@ int uthread_sem_switch_blocked32(uint64_t *f, int cur, uint64_t *out_rax)
     int next = -1;
     for (;;) {
         uint64_t lk = ut_lock();
+        ut_flush_unbusy_locked(c);
         ut_wake_expired_locked();
         if (cur < 0 || cur >= MAX_UTHREADS || !g_ut[cur].used) {
             ut_unlock(lk);

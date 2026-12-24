@@ -1775,6 +1775,42 @@ int process64_need_resched(void)
     return need_resched;
 }
 
+/* OPEN-C2-10: AP 的 LAPIC 定时器每次 tick 都直接调 process64_schedule，
+ * 没扣时间片，导致 AP 上每个 1ms tick 都强制切进程（ctx_sw 与 AP tick
+ * 数 1:1，约 30 万）。这里按时间片扣减，只有时间片到期或当前是 idle
+ * 才允许调度；空闲核仍立即接就绪进程，不增加 fork/唤醒延迟。
+ *
+ * 时间片扣减必须放在所有 uthread 等待/远程判断之前，否则本地 uthread
+ * worker 活跃的 tick 全部被跳过，时间片会被拉长十倍以上，饿死同核另一
+ * 个进程（实测 Xorg/Xash 退出同步卡死）。到期标志 sticky 到下一次安全
+ * 调度点，worker 让出后立即切换。 */
+static volatile uint8_t g_ap_slice_expired[16];
+void process64_ap_tick_charge(uint32_t cpu)
+{
+    if (cpu >= 16) return;
+    process_t *curr = process64_get_current();
+    if (!curr) { g_ap_slice_expired[cpu] = 1; return; }
+    if (proc_is_cpu_idle(curr)) { g_ap_slice_expired[cpu] = 0; return; }
+    curr->runtime++;
+    if (curr->time_slice > 0) curr->time_slice--;
+    if (curr->time_slice == 0) {
+        curr->time_slice = curr->default_slice;
+        g_ap_slice_expired[cpu] = 1;
+    }
+}
+int process64_ap_tick_should_schedule(uint32_t cpu)
+{
+    if (cpu >= 16) return 0;
+    process_t *curr = process64_get_current();
+    if (!curr || proc_is_cpu_idle(curr)) {
+        g_ap_slice_expired[cpu] = 0;
+        return 1;
+    }
+    if (!g_ap_slice_expired[cpu]) return 0;
+    g_ap_slice_expired[cpu] = 0;
+    return 1;
+}
+
 void process64_clear_resched(void)
 {
     need_resched = 0;

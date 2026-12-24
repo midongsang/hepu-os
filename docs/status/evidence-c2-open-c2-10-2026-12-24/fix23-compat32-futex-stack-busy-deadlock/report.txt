@@ -1,0 +1,12 @@
+result=FAIL
+error=点击 Quit 后未出现退出确认框
+PASS desktop_ready: luma=141.1
+PASS launcher_start_cs: session begin received
+PASS xorg_xash_launched: xash3d exec
+PASS de_dust_select_team: screenshot=poll_map_24.png
+PASS spawned_with_hud: serial scoring marker + screenshot luma=128.9
+PASS mouse_look: diff=656917
+PASS keyboard_input: 按 3 武器槽切换画面响应 diff=30990
+notes:
+move_w_diff_pixels=15570 仅记录；单队 warmup 可能冻结移动
+attack_diff_pixels=10126 仅记录，需人工复核枪口闪光/弹药变化
