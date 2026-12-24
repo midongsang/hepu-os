@@ -1197,6 +1197,9 @@ void process64_retire_switched_old(uint32_t cpu)
     g_switch_old_idx[cpu] = -1;
 }
 
+extern int uthread_is_remote_runner_pid(int pid);
+extern int uthread_remote_runner_needed(int cpu);
+
 int process64_schedule(void)
 {
     if (!process_initialized) return -1;
@@ -1230,6 +1233,10 @@ int process64_schedule(void)
         int cn = 0;
         for (int i = 0; i < ready_queue_count[prio] && cn < 64; i++) {
             int idx = ready_queue[prio][i];
+            /* OPEN-C2-05: runner 仅在 AP 有远程 uthread 待处理时才参与调度；
+             * 否则它会以 RT 优先级每 tick 抢占本地用户进程，导致 ctx_sw 暴增。 */
+            if (uthread_is_remote_runner_pid(processes[idx].pid) &&
+                !uthread_remote_runner_needed((int)cur_cpu)) continue;
             if (bsp_limited && !processes[idx].bsp_fork_placed) continue;
             /* 归属过滤: 已被别的核占着的进程不能被本核选中 —— 否则两个核会
                对同一个进程各做一次 context_switch, 把它的栈指针写串。 */
@@ -1320,6 +1327,8 @@ int process64_schedule(void)
             int pick_pos = -1;
             for (int i = 0; i < ready_queue_count[prio]; i++) {
                 int cand = ready_queue[prio][i];
+                if (uthread_is_remote_runner_pid(processes[cand].pid) &&
+                    !uthread_remote_runner_needed((int)cur_cpu)) continue;
                 if (bsp_limited && !processes[cand].bsp_fork_placed) continue;
                 int ro = processes[cand].running_on;
                 /* SB-25/SEC-02: 兜底窃取同样必须尊重 cpu_id 归属。
