@@ -181,6 +181,7 @@ static const unsigned char hepu_sys_native_unique_check[SYS_MAX] __attribute__((
     [SYS_LNX64_SHMGET] = 1,
     [SYS_LNX64_SHMAT] = 1,
     [SYS_LNX64_SHMCTL] = 1,
+    [SYS_LNX64_MSYNC] = 1,
 };
 
 static const unsigned char hepu_sys_alias_unique_check[SYSCALL_MAX] __attribute__((unused)) = {
@@ -309,6 +310,7 @@ static const unsigned char hepu_sys_alias_unique_check[SYSCALL_MAX] __attribute_
     [SYSCALL_PREAD] = 1,
     [SYSCALL_CLONE3] = 1,
     [SYSCALL_PIPE2] = 1,
+    [SYSCALL_MSYNC] = 1,
 };
 
 #endif /* HEPU_SYSCALL_NUM_CHECK_H */

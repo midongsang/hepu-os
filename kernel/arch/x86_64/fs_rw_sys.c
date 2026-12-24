@@ -39,6 +39,7 @@ extern int  ext2_64_read_file_offset(const char *path, uint8_t *buf,
 extern int  ext2_64_write_file_offset(const char *path, const uint8_t *buf,
                                        uint32_t size, uint32_t offset);
 extern void vga_printf(const char *fmt, ...);
+extern void fs_mm_invalidate_prefetch(void);
 
 /* M5-00: 单次最多搬 64KB（与套接字路径同量级）。ext2 写路径按块循环，
  * 块缓冲固定 4KB 不随此值变化；放大后只是减少路径查找/事务加锁次数。 */
@@ -105,7 +106,10 @@ int64_t fs_do_write(int fd, const fs_fd_info_t *fi, const char *ubuf, int count)
     }
 
     /* 读位置回写。写完之后 offset 前进实际写入字节数。 */
-    if (total > 0) (void)fs_fd_set_offset(fd, fi->offset + total);
+    if (total > 0) {
+        fs_mm_invalidate_prefetch();
+        (void)fs_fd_set_offset(fd, fi->offset + total);
+    }
     return total;
 }
 
@@ -121,6 +125,7 @@ int64_t fs_do_ftruncate(int fd, uint64_t len)
             vga_printf("[FST-FAIL] path=%s len=%u\n", fi.path, (unsigned)len); }
         return -5; /* EIO */
     }
+    fs_mm_invalidate_prefetch();
     return 0;
 }
 
