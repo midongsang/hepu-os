@@ -136,3 +136,21 @@ AP runner 循环：ut_remote_claim() → ut_remote_run_slot()
 - 修复：`uthread_is_remote_runner_pid()` / `uthread_remote_runner_needed()`；`process64_schedule()` 两个候选循环在 AP 无远程工作（`g_remote_active`/`g_remote_offer_ut`/`g_remote_cancel`）时跳过 `uthread_runner`，只有 pending offer/远程线程时 runner 才以 RT 优先级切入；远程线程让出回 runner hlt 后，下一 tick 把 AP 还给本地用户进程。内核 `65f519cf...`。
 - 结果（SMP2 G3 两轮 A/B，全 PASS，0 PANIC/#PF/#GP）：LP2 540.1s/504.9s（map 405.0/352.9s，gameplay swap p50 4332/4296ms），LP1 497.7s/514.1s（map 358.8/360.8s，swap p50 4337/4301ms）。总时长较修复前 816~852s 降约 35~40%，`xorg ready` 20.1s（原 58~65s），ctx_sw 360k→139k，BSP/AP 占用更合理（vCPU1 85~98%）。证据 `evidence-c2-g3-smp2-2026-12-24/perf-c205-stop13-14/`。
 - 未完成：LP2 相对 LP1 仍没有一致的 swap p50/p95 下降；32 位 compat32 worker 线程跳过远程，只在 AP 本地竞争，是主要候选原因；另 LP1 出现 1 次职业选择输入丢失（`OPEN-C2-08`），未定位前不把 C2 性能/稳定性写成收口。
+
+
+## 9. OPEN-C2-05 收口：compat32 远程 uthread + BSP runner（2026-12-24）
+
+**实现**：
+1. **32 位 compat32 远程入口**：`entry_64.S` 新增 `uthread_remote_enter32()`，按 uthread 槽 `raw[8..14]`（rbp/rdi/rsi/rdx/rcx/rbx/rax）恢复 32 位可见 GPR，r8-r15 清零，压 5 槽 iret 帧后 `iretq` 到 CS=0x2B/SS=0x33；`uthread_remote_run_slot()` 按 `t->compat32` 设置 `GS_BASE=t->gsbase`（用户 TLS）、`KERNEL_GS_BASE=percpu`（int80 入口 `swapgs` 后交换），并按位宽选择 `uthread_remote_enter64/32`。`ut_try_offer_remote_locked()` 取消 `compat32` 过滤。
+2. **compat32 阻塞/退出远程让出**：`uthread_futex_wait_current32()`、`uthread_sleep_current32()` 在 `g_remote_active[c]` 下跳过 `ut_sync_current`，保存 32 位帧、置 BLOCKED/SLEEPING 后释放 `g_ut_lock` 并保持 IF=0，走 `ut_remote_yield_slot()` 回 runner 内核循环；`uthread_exit_current32()` 的远程路径保留槽位占位至 `ut_remote_finish_return()`，并走 `ut_remote_resume_runner()`。本地非远程路径不变。
+3. **runner 归属改到 BSP（cpu0）**：此前 runner 与 xash 主线程同在 AP，只是时间片互让，无法与主线程并行；现 `uthread_remote_init()` 将 runner 放 cpu0，并由 `process64_set_bsp_runner_placement()` 置 `bsp_fork_placed/bsp_tick_placed`（必须在 `process64_enqueue_pid()` 之后设置，因为 enqueue 会按 parent_pid 重算这两个标记）。runner 空闲时调用 `process64_bsp_runner_yield()`：`cli` 下把自身置 READY 入队，`sched_unlock_keep_cli()` 后以 IF=0 调 `process64_schedule()`（无远程工作时候选过滤跳过 runner，调度器回 idle 顶层桌面），返回后 `sti`；`process64_cpu_has_ready_flag(tick_only)` 对无远程工作的 runner 不触发 BSP tick 调度。`ut_remote_run_slot()` 中 `g_remote_runner_idx` 改为存当前 runner 的 PID，不再误写进程索引。
+
+**A/B 结果**（SMP2 G3 完整门禁 PASS，0 PANIC/#PF/#GP；最终内核 `8d2deb30...`）：
+
+| 轮次 | 总时长 | map_load | gameplay swap p50/p95 | vCPU0/vCPU1 | ctx_sw | 帧数(gameplay) |
+|---|---|---|---|---|---|---|
+| LP2 `lp2_bsp_4` | 442.3s | 304.8s | 2275 / 2542ms | 31.7% / 81.3% | 139018 | 34 |
+| LP1 `lp1_bsp_1` | 475.6s | 342.8s | 4311 / 4978ms | 8.5% / 83.7% | 145473 | 18 |
+| LP2 `lp2_bsp_2`（`ca52db3a`） | 450.1s | 316.8s | 2312 / 2535ms | 30.8% / 81.0% | 144288 | 33 |
+
+LP2 两轮 swap p50/p95 均较 LP1 下降约 47%/49%，总时长降约 7%，vCPU0 由 8.5% 升到约 31%，BSP/AP 真正并行；`OPEN-C2-05` 原性能验收满足，移入已关闭。剩余观察项：`OPEN-C2-08` 输入丢失 3/3 PASS 但根因未证；`OPEN-C2-07` 启动观察继续；`OPEN-C2-09` 新发现启动期 dash fork 栈损坏 1 次；`OPEN-C2-10` ctx_sw 约 14 万待剖析（P2）。证据：`docs/status/evidence-c2-g3-smp2-2026-12-24/perf-c205-bsp-c32/`。
