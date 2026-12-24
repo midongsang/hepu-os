@@ -319,6 +319,9 @@ static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int 
     int infinite = (timeout_ms < 0);
     uint64_t deadline = 0;
     if (!infinite) deadline = pit64_get_ticks() + (uint64_t)timeout_ms;
+    /* OPEN-C2-06 止血：epoll_wait 调用方固定本地轮转，避免远程假唤醒
+     * （假 -EINTR）把 Xorg 事件线程带进错误分支。 */
+    { extern void uthread_mark_epoll_user(void); uthread_mark_epoll_user(); }
 
     /* syscall 入口经 FMASK 屏蔽了 IF（进入时 RFLAGS.IF=0），此时 APIC/PIT
      * 定时器中断送不进来，pit64_get_ticks() 冻结、超时永远到不了。本等待
@@ -403,10 +406,28 @@ static int epoll64_wait_mode(int epfd, uint64_t user_events, int maxevents, int 
               extern uint64_t syscall64_pcpu_kernel_rsp(void);
               extern int uthread_remote_yield_ready64(uint64_t *, uint64_t);
               uint64_t *frame = (uint64_t *)(uintptr_t)syscall64_pcpu_kernel_rsp();
-              /* 假唤醒按 Linux 合法语义返回 -EINTR，而不是“无限等待却 0 事件”；
-               * 避免 Xorg 事件线程把 0 当超时反复走非预期分支（OPEN-C2-06）。 */
-              if (uthread_remote_yield_ready64(frame, (uint64_t)(int64_t)-4)) return 0;
+              /* 远端线程首次进入 epoll_wait（尚未被 no_remote 拦下时）
+               * 让出时返回 0 事件（超时语义），不能返回 -EINTR：Xorg
+               * 输入线程在 -EINTR 分支会走到空指针（OPEN-C2-06 diag7
+               * rip=0x64BF4D02 CR2=0x1A0）；下一次 offer 已因 no_remote
+               * 被跳过，随后在本地轮转继续。 */
+              if (uthread_remote_yield_ready64(frame, 0)) return 0;
               net_wait_sched(); continue;
+          } }
+        /* OPEN-C2-06: 本地轮转的非主 uthread 共享 owner 的 process64 栈，
+         * 不能走 net_wait_sched -> process64_yield（会把 TSS.RSP0 改回
+         * process64 栈并破坏进程调度上下文）。直接返回用户态虚假唤醒，
+         * 交由用户态定时 tick 轮转到兄弟线程。 */
+        { extern int uthread_local_current_nonmain(void);
+          if (uthread_local_current_nonmain()) {
+              extern uint64_t syscall64_pcpu_kernel_rsp(void);
+              extern int uthread_pause_current64(uint64_t *f, uint64_t ms, uint64_t *out_rax);
+              uint64_t *frame = (uint64_t *)(uintptr_t)syscall64_pcpu_kernel_rsp();
+              uint64_t out_rax = 0;
+              /* 睡 1ms 让出给同 owner 主线程；到期后返回 0 事件唤醒重试扫描。 */
+              if (uthread_pause_current64(frame, 1, &out_rax)) return (int64_t)out_rax;
+              __asm__ volatile("sti; hlt; cli" ::: "memory");
+              continue;
           } }
         { extern int uthread_has_siblings(void);
           if (uthread_has_siblings()) { net_wait_sched(); return 0; } }

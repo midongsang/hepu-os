@@ -56,6 +56,10 @@ typedef struct {
     int run_cpu;
     int remote_cpu;
     uint64_t remote_saved_rsp;
+    /* OPEN-C2-06 止血：调用过 epoll_wait 的线程固定本地轮转，不再 offer 到
+     * AP 远程 runner（远程假唤醒/阻塞语义尚未实现，Xorg 输入线程在 AP 上
+     * 收到假 -EINTR 会走进空指针异常分支）。 */
+    int no_remote;
     /* SSE/FPU 现场：同进程线程在用户态 tick 直接切换，不经过进程切换的
      * context_switch_64；不按线程保存 xmm/ST 会让两条线程互相污染，
      * 表现为 steamcmd 偶发 manifest 校验失败等"偶发数字错误"。 */
@@ -482,6 +486,16 @@ static void ut_dbg_dump_core(int nl, unsigned tag)
     ut_dbg_p(nl, "\n  [UTRING] head="); ut_dbg_h(nl, head);
     ut_dbg_p(nl, " shown="); ut_dbg_h(nl, n);
     ut_dbg_p(nl, " anom="); ut_dbg_h(nl, anom); ut_dbg_p(nl, "\n");
+    {
+        extern volatile uint64_t g_tss_dbg_tag[], g_tss_dbg_old[], g_tss_dbg_new[];
+        for (int dc = 0; dc < 2; dc++) {
+            ut_dbg_p(nl, "  [UTDBG] tss_last c="); ut_dbg_h(nl, (uint64_t)dc);
+            ut_dbg_p(nl, " tag="); ut_dbg_h(nl, g_tss_dbg_tag[dc]);
+            ut_dbg_p(nl, " old="); ut_dbg_h(nl, g_tss_dbg_old[dc]);
+            ut_dbg_p(nl, " new="); ut_dbg_h(nl, g_tss_dbg_new[dc]);
+            ut_dbg_p(nl, "\n");
+        }
+    }
     if (anom) {
         unsigned shown = 0;
         for (unsigned k = 0; k < n && shown < 80; k++) {
@@ -525,6 +539,17 @@ static void ut_fx_save(uthread_t *t)
 static void ut_fx_restore(uthread_t *t)
 {
     __asm__ volatile("fxrstor (%0)" : : "r"(t->fx_area) : "memory");
+}
+
+/* 主线程用进程 process64 内核栈，非主线程用各自独立 kstack。 */
+static uint64_t ut_effective_kstack(const uthread_t *t)
+{
+    if (t->is_main) {
+        extern uint64_t process64_stack_top_for_user_slot(int uslot);
+        uint64_t ps = process64_stack_top_for_user_slot(t->owner);
+        if (ps) return ps;
+    }
+    return t->kstack_top;
 }
 
 static void ut_save(uthread_t *t, uint64_t *f)
@@ -581,16 +606,16 @@ static void ut_restore(uthread_t *t, uint64_t *f)
     for (int i = 0; i < 15; i++) f[UT_FRAME_GPR_BASE + i] = t->raw[i];
     extern uint64_t *syscall64_kstack_slot_ptr(void);
     extern uint64_t *syscall64_ustack_slot_ptr(void);
-    if (t->kstack_top) {
-        /* SB-17: 写本核的 per-CPU 槽 */
-        *syscall64_kstack_slot_ptr() = t->kstack_top;
-        /* OPEN-C2-06: 本地 timer 轮转也必须把 TSS.RSP0 指到该线程自己的
-         * 64KB 内核栈。只改 syscall 槽时，IRQ 从 CPL3 进内核仍用进程
-         * 共享的 process64 栈（CPU0 主线程 / CPU1 此线程同时写同一栈顶），
-         * 帧被并发覆盖：寄存器出现两套现场混杂（diag5 [UTRING] 实测
-         * tss=0x430E000 != kst=0xE342000，f=0x430DF40 落在别人栈上）。 */
-        extern void gdt64_set_kernel_stack(uint64_t stack);
-        gdt64_set_kernel_stack(t->kstack_top);
+    {
+        uint64_t kst = ut_effective_kstack(t);
+        if (kst) {
+            /* SB-17: 写本核的 per-CPU 槽 */
+            *syscall64_kstack_slot_ptr() = kst;
+            /* OPEN-C2-06: 本地 timer 轮转把 TSS.RSP0 指到目标线程内核栈；
+             * 主线程用所属进程的 process64 栈，避免与进程调度 context 交错。 */
+            extern void gdt64_set_kernel_stack_tag(uint64_t stack, uint64_t tag);
+            gdt64_set_kernel_stack_tag(kst, 0x11);
+        }
     }
     /* V0.58.3: 恢复该线程自己的 syscall 返回状态 */
     extern uint64_t g_syscall_ret_rip, g_syscall_ret_rflags;
@@ -647,6 +672,7 @@ int uthread_bind_main_ctx(int owner, int tid, uint64_t rip, uint64_t rsp,
               } }
             g_ut[i].remote_cpu = -1;
             g_ut[i].remote_saved_rsp = 0;
+            g_ut[i].no_remote = 0;
             g_ut[i].clear_tid = 0;
             g_ut[i].fsbase = 0;
             g_ut[i].gsbase = 0;
@@ -697,6 +723,7 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
             g_ut[i].run_cpu = -1;
             g_ut[i].remote_cpu = -1;
             g_ut[i].remote_saved_rsp = 0;
+            g_ut[i].no_remote = 0;
             g_ut[i].clear_tid = 0;
             g_ut[i].fsbase = fsbase;
             g_ut[i].gsbase = 0;
@@ -994,6 +1021,18 @@ int uthread_remote_active_cpu(int cpu)
     return (cpu >= 0 && cpu < MAX_CPUS) ? (g_remote_active[cpu] != 0) : 0;
 }
 
+/* OPEN-C2-06 止血：线程进入 epoll_wait 后不再交给 AP 远程 runner。
+ * 可重入；槽位复用时由 bind/create 清零。 */
+void uthread_mark_epoll_user(void)
+{
+    int c = ut_cpu();
+    uint64_t lk = ut_lock();
+    int i = g_ut_cur[c];
+    if (i >= 0 && i < MAX_UTHREADS && g_ut[i].used)
+        g_ut[i].no_remote = 1;
+    ut_unlock(lk);
+}
+
 /* OPEN-C2-06: 本核当前正以本地轮转（ut_restore）执行一条非主 uthread。
  * 此时 CPU 的 TSS.RSP0/syscall 内核栈槽必须保持该线程的 kstack_top；
  * AP 的 smp_timer_tick 若紧接着跑 process64_schedule，会把两者改回
@@ -1007,6 +1046,19 @@ int uthread_local_worker_active(int cpu)
     int i = g_ut_cur[cpu];
     if (i < 0 || i >= MAX_UTHREADS) return 0;
     return g_ut[i].used && !g_ut[i].is_main && g_ut[i].run_cpu == cpu;
+}
+/* OPEN-C2-06: 当前核是否正在执行本地轮转的非主 uthread（不含 AP 远程线程）。
+ * 这类线程共享 owner 的 process64 内核栈，长等待 syscall 不能调用
+ * process64_schedule()/process64_yield()：那会把 TSS.RSP0 改回 process64
+ * 栈（实测 0x430F000 != kst 0xE343000）并破坏进程上下文。调用方改为
+ * 直接返回用户态虚假唤醒，让定时 tick 在用户态轮转到兄弟线程。 */
+int uthread_local_current_nonmain(void)
+{
+    int c = ut_cpu();
+    if (c < 0 || c >= MAX_CPUS || g_remote_active[c]) return 0;
+    int i = g_ut_cur[c];
+    return i >= 0 && i < MAX_UTHREADS && g_ut[i].used &&
+           !g_ut[i].is_main && g_ut[i].run_cpu == c;
 }
 
 /* 检查指定 owner 的 RIP 是否仍在它自己的页表里。跨 owner 扫描候选时
@@ -1067,6 +1119,7 @@ static void ut_try_offer_remote_locked(int c, int owner, int cur)
                  * offer 到远程 runner（fork 子进程主线程 run_cpu 初始为 -1
                  * 时曾被误 offer，造成同一条主线程双跑/owner 退出卡住）。 */
                 if (g_ut[i].is_main) continue;
+                if (g_ut[i].no_remote) continue;
                 if (g_ut[i].compat32 || g_ut[i].state != UT_READY) continue;
                 if (g_ut[i].run_cpu >= 0 || g_ut[i].remote_cpu >= 0) continue;
                 if (!ut_rip_mapped_owner(ow, g_ut[i].rip)) continue;
@@ -1201,8 +1254,8 @@ ut_remote_restore_runner_env(int c, uint64_t saved)
      * 原进程用错返回 RIP/内核栈（实测 clone 出 rip=0 的线程）。 */
     { extern void syscall64_restore_pcpu_ctx(const uint64_t in[5]);
       syscall64_restore_pcpu_ctx(g_remote_saved_pcpu[c]); }
-    { extern void gdt64_set_kernel_stack(uint64_t stack);
-      gdt64_set_kernel_stack(g_remote_saved_pcpu[c][0]); }
+    { extern void gdt64_set_kernel_stack_tag(uint64_t stack, uint64_t tag);
+      gdt64_set_kernel_stack_tag(g_remote_saved_pcpu[c][0], 0x12); }
     { uint64_t fb = g_remote_saved_fs[c];
       __asm__ volatile("wrmsr" : : "c"(0xC0000100),
                        "a"((uint32_t)(fb & 0xFFFFFFFFULL)),
@@ -1539,8 +1592,8 @@ static void ut_remote_run_slot(int c, int slot)
             /* C2 OPEN-C2-03: 远程线程从用户态收中断时硬件按 TSS.RSP0 切栈。
              * 必须指向该线程自己的内核栈，不能沿用 runner 进程栈（会覆盖
              * runner 保存的恢复点）或全核固定栈（与进程切换共享）。 */
-            extern void gdt64_set_kernel_stack(uint64_t stack);
-            gdt64_set_kernel_stack(t->kstack_top);
+            extern void gdt64_set_kernel_stack_tag(uint64_t stack, uint64_t tag);
+            gdt64_set_kernel_stack_tag(t->kstack_top, 0x13);
         }
         *syscall64_ustack_slot_ptr() = t->rsp;
         syscall64_set_pcpu_user_ctx(t->rip, t->rsp, t->rflags);
@@ -1847,9 +1900,12 @@ static void ut_restore32_frame(uthread_t *t, uint64_t *f, uint64_t *out_rax)
     /* OPEN-C2-06: 32 位 compat 线程从 CPL3 走 int 0x80 时，CPU 先按
      * TSS.RSP0 压 5 槽硬件帧再由入口搬到 %gs:0x00；切线程不切 TSS 会让
      * 硬件帧短暂落在别的线程/进程栈顶（双核并发时直接互踩）。 */
-    if (t->kstack_top) {
-        extern void gdt64_set_kernel_stack(uint64_t stack);
-        gdt64_set_kernel_stack(t->kstack_top);
+    {
+        uint64_t kst = ut_effective_kstack(t);
+        if (kst) {
+            extern void gdt64_set_kernel_stack_tag(uint64_t stack, uint64_t tag);
+            gdt64_set_kernel_stack_tag(kst, 0x14);
+        }
     }
     ut_fx_restore(t);
     if (out_rax) *out_rax = t->raw[14];
@@ -1934,12 +1990,15 @@ static void ut_restore_syscall64(uthread_t *t, uint64_t *f, uint64_t *out_rax)
         extern uint64_t *syscall64_kstack_slot_ptr(void);
         extern uint64_t *syscall64_ustack_slot_ptr(void);
         extern void syscall64_set_pcpu_user_ctx(uint64_t, uint64_t, uint64_t);
-        if (t->kstack_top) {
-            *syscall64_kstack_slot_ptr() = t->kstack_top;
-            /* OPEN-C2-06: futex 让出后 sysretq 直接回用户态，下一次 IRQ 的
-             * 栈由 TSS.RSP0 决定；不切会落到上一个线程的 kstack。 */
-            extern void gdt64_set_kernel_stack(uint64_t stack);
-            gdt64_set_kernel_stack(t->kstack_top);
+        {
+            uint64_t kst = ut_effective_kstack(t);
+            if (kst) {
+                *syscall64_kstack_slot_ptr() = kst;
+                /* OPEN-C2-06: 让出后 sysretq 直接回用户态，下一次 IRQ 的栈
+                 * 由 TSS.RSP0 决定；主线程回 process64 栈。 */
+                extern void gdt64_set_kernel_stack_tag(uint64_t stack, uint64_t tag);
+                gdt64_set_kernel_stack_tag(kst, 0x15);
+            }
         }
         *syscall64_ustack_slot_ptr() = t->rsp;
         syscall64_set_pcpu_user_ctx(t->rip, t->rsp, t->rflags);
@@ -1968,6 +2027,85 @@ static int ut_futex_read_u32_locked(uint64_t uaddr, uint32_t *out)
     *out = *(volatile uint32_t *)(uintptr_t)uaddr;
     hepu_user_access_exit(ac);
     return 0;
+}
+
+/* 以 iretq 完整恢复一条用户线程的 GPR 并进入 CPL3（不返回）。
+ * 不能走 ut_restore_syscall64/sysretq：sysret 用 RCX/R11 装 RIP/RFLAGS，
+ * 会毁掉被时钟中断保存的主线程现场（实测 Xorg 主线程随后 0x99DC8C48
+ * 野指针 #PF）。*/
+static void __attribute__((noreturn)) ut_enter_slot_user_iret(uthread_t *t)
+{
+    extern void uthread_enter_user_iret(uint64_t *raw, uint64_t rip,
+                                        uint64_t rsp, uint64_t rflags,
+                                        uint64_t cs, uint64_t ss);
+    extern uint64_t *syscall64_kstack_slot_ptr(void);
+    extern void syscall64_set_pcpu_user_ctx(uint64_t, uint64_t, uint64_t);
+    ut_fx_restore(t);
+    {
+        uint32_t lo = (uint32_t)(t->fsbase & 0xFFFFFFFFULL);
+        uint32_t hi = (uint32_t)(t->fsbase >> 32);
+        __asm__ volatile("wrmsr" : : "c"(0xC0000100), "a"(lo), "d"(hi));
+    }
+    {
+        uint64_t kst = ut_effective_kstack(t);
+        if (kst) {
+            *syscall64_kstack_slot_ptr() = kst;
+            extern void gdt64_set_kernel_stack_tag(uint64_t stack, uint64_t tag);
+            gdt64_set_kernel_stack_tag(kst, 0x17);
+        }
+    }
+    syscall64_set_pcpu_user_ctx(t->rip, t->rsp, t->rflags);
+    uthread_enter_user_iret(t->raw, t->rip, t->rsp, t->rflags | 0x200ULL,
+                            t->cs ? t->cs : 0x23ULL, t->ss ? t->ss : 0x1BULL);
+    __builtin_unreachable();
+}
+
+/* OPEN-C2-06: 本地轮转的 64 位非主 uthread 在长等待 syscall（如 epoll_wait）
+ * 里主动睡眠 ms 毫秒并切到同 owner 的 READY 兄弟线程，避免：
+ *   1) 调 process64_schedule 把 TSS.RSP0/进程上下文改回 process64 栈；
+ *   2) 直接返回 0 让线程在用户/内核间空转，导致用户态 tick 太少、主线程饿死。
+ * 到期由 ut_wake_expired_locked() 置回 READY，timer tick 轮转回来时从保存的
+ * syscall 返回帧继续（rax=0，即一次 0 事件唤醒，调用方重试扫描）。
+ * 返回 1=已切到兄弟线程（f/out_rax 已换成目标现场），0=无 READY 兄弟线程。 */
+int uthread_pause_current64(uint64_t *f, uint64_t ms, uint64_t *out_rax)
+{
+    int c = ut_cpu();
+    int owner = user_process_current_slot();
+    if (!f || owner < 0 || ms == 0) return 0;
+    uint64_t lk = ut_lock();
+    if (g_remote_active[c]) { ut_unlock(lk); return 0; }
+    {
+        extern uint64_t *syscall64_ustack_slot_ptr(void);
+        int synced = ut_sync_current(c, owner, *syscall64_ustack_slot_ptr());
+        if (synced < 0) { ut_unlock(lk); return 0; }
+    }
+    if (g_ut_cur[c] < 0 || g_ut_cur[c] >= MAX_UTHREADS || !g_ut[g_ut_cur[c]].used) {
+        ut_unlock(lk);
+        return 0;
+    }
+    int cur = g_ut_cur[c];
+    if (g_ut[cur].owner != owner || g_ut[cur].compat32 || g_ut[cur].is_main) {
+        ut_unlock(lk);
+        return 0;
+    }
+    int next = ut_find_ready64(owner, cur);
+    if (next < 0) { ut_unlock(lk); return 0; }
+    extern uint64_t pit64_get_ms(void);
+    ut_save_syscall64(&g_ut[cur], f);
+    g_ut[cur].raw[14] = 0;
+    g_ut[cur].state = UT_SLEEPING;
+    g_ut[cur].futex_addr = 0;
+    g_ut[cur].futex_bitset = 0xFFFFFFFFu;
+    g_ut[cur].sleep_until = pit64_get_ms() + ms;
+    g_ut[cur].run_cpu = -1;
+    g_ut_cur[c] = next;
+    g_ut[next].run_cpu = c;
+    (void)f;
+    (void)out_rax;
+    /* 不恢复当前 syscall 帧、不 sysret：用 iretq 完整恢复 target 线程现场。
+     * 保持 IF=0 直到 iretq（目标 RFLAGS 自带 IF=1）。 */
+    spinlock_unlock(&g_ut_lock);
+    ut_enter_slot_user_iret(&g_ut[next]);
 }
 
 /* 64 位 futex 按线程阻塞：返回 0=未跟踪当前线程（调用方按伪唤醒退回用户重查），
@@ -2544,10 +2682,8 @@ uint64_t uthread_apply_redirect(uint64_t *f)
     *syscall64_ustack_slot_ptr() = t->rsp;
     if (t->kstack_top) {
         *syscall64_kstack_slot_ptr() = t->kstack_top;
-        /* OPEN-C2-06: 退出重定向经 sysretq 切到兄弟线程，同样必须切
-         * TSS.RSP0；否则兄弟线程的 IRQ 帧会压到退出线程/主线程栈上。 */
-        extern void gdt64_set_kernel_stack(uint64_t stack);
-        gdt64_set_kernel_stack(t->kstack_top);
+        extern void gdt64_set_kernel_stack_tag(uint64_t stack, uint64_t tag);
+        gdt64_set_kernel_stack_tag(t->kstack_top, 0x16);
     }
     { extern void syscall64_set_pcpu_user_ctx(uint64_t, uint64_t, uint64_t);
       syscall64_set_pcpu_user_ctx(t->rip, t->rsp, t->rflags); }

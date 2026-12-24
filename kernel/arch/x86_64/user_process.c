@@ -317,6 +317,27 @@ void user_process_restore_return_ctx(uint64_t rsp, uint64_t cr3, int mode)
     g_user_in_user_mode[c] = mode;
 }
 
+int user_process_slot_for_proc64_slot(int pidx)
+{
+    if (pidx < 0 || pidx >= MAX_PROC64_SLOTS) return -1;
+    return g_proc64_user_slot[pidx];
+}
+
+/* C2 OPEN-C2-06: 指定 CPU 的当前用户进程槽，语义同 user_process_current_slot()
+ * 但可跨核读取（smp_timer_tick guard 需要核对本核 uthread owner）。 */
+int user_process_current_slot_on_cpu(int cpu)
+{
+    extern int process64_get_idx_on_cpu(int cpu);
+    if (cpu < 0 || cpu >= 16) return -1;
+    int pidx = process64_get_idx_on_cpu(cpu);
+    if (pidx >= 0 && pidx < MAX_PROC64_SLOTS) {
+        int sidx = g_proc64_user_slot[pidx];
+        if (sidx >= 0 && sidx < MAX_USER_PROCS && user_procs[sidx].active)
+            return sidx;
+    }
+    return g_current_user_proc[cpu];
+}
+
 int user_process_current_slot(void)
 {
     extern int process64_current_index(void);

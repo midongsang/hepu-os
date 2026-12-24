@@ -218,8 +218,13 @@ void gdt64_init(void)
     vga_puts("[OK] GDT initialized\n");
 }
 
-/* 设置内核栈（更新TSS的RSP0） */
-void gdt64_set_kernel_stack(uint64_t stack)
+/* 设置内核栈（更新TSS的RSP0）。诊断用：记录每个 CPU 最后一次写入者和
+ * 旧/新值，供 ut_dbg_dump_core 在 OPEN-C2-06 异常时打印；tag=0 表示未知
+ * 调用点（继承路径），其余 tag 见 uthread64.c / process64_full.c。 */
+volatile uint64_t g_tss_dbg_tag[MAX_CPUS];
+volatile uint64_t g_tss_dbg_old[MAX_CPUS];
+volatile uint64_t g_tss_dbg_new[MAX_CPUS];
+void gdt64_set_kernel_stack_tag(uint64_t stack, uint64_t tag)
 {
     /* SB-18: 只改本核那份; 越界回落 0 号, 避免写坏邻核 TSS。
      * 改的是 entry_64.S 里真正的 TSS 数组, 不是已废弃的 gdt64[] 那一份。 */
@@ -227,7 +232,15 @@ void gdt64_set_kernel_stack(uint64_t stack)
     extern uint8_t kernel_tss64[];
     int cpu = (int)smp_get_current_cpu();
     if (cpu < 0 || cpu >= MAX_CPUS) cpu = 0;
-    *(uint64_t *)&kernel_tss64[cpu * 104 + 4] = stack;
+    volatile uint64_t *slot = (volatile uint64_t *)&kernel_tss64[cpu * 104 + 4];
+    g_tss_dbg_old[cpu] = *slot;
+    g_tss_dbg_tag[cpu] = tag;
+    *slot = stack;
+    g_tss_dbg_new[cpu] = stack;
+}
+void gdt64_set_kernel_stack(uint64_t stack)
+{
+    gdt64_set_kernel_stack_tag(stack, 0);
 }
 
 uint64_t gdt64_get_tss_addr(void)

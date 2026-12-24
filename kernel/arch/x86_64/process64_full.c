@@ -261,6 +261,26 @@ int process64_get_pid_on_cpu(int cpu)
     if (cpu < 0 || cpu >= 16) return 0;
     return per_cpu_current_pid[cpu];
 }
+/* C2 OPEN-C2-06: 读取指定 CPU 当前进程槽位，用于校验 uthread 槽位是否仍对应当前进程。 */
+int process64_get_idx_on_cpu(int cpu)
+{
+    if (cpu < 0 || cpu >= 16) return -1;
+    return per_cpu_current_idx[cpu];
+}
+/* C2 OPEN-C2-06: 主线程恢复时使用所属进程的 process64 内核栈（而非独立
+ * uthread kstack），保证主线程仍可按普通进程被调度/中断；非主线程才用
+ * 各自独立 kstack。找不到时返回 0，调用方回退 t->kstack_top。 */
+uint64_t process64_stack_top_for_user_slot(int uslot)
+{
+    extern int user_process_slot_for_proc64_slot(int pidx);
+    if (uslot < 0) return 0;
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (!processes[i].stack || processes[i].stack_size == 0) continue;
+        if (user_process_slot_for_proc64_slot(i) != uslot) continue;
+        return (uint64_t)processes[i].stack + processes[i].stack_size;
+    }
+    return 0;
+}
 static int next_cpu_assign = 0;  /* 轮询分配CPU */
 
 /* V0.58.4: 这里原本有个 scheduler_lock，只在 init 里 spinlock_init 过一次、
@@ -1127,7 +1147,7 @@ int process64_reap_orphans(void)
  * 互相踩掉 context_switch 保存在栈上的返回地址。 */
 static void process64_set_syscall_stack(int idx)
 {
-    extern void gdt64_set_kernel_stack(uint64_t stack);
+    extern void gdt64_set_kernel_stack_tag(uint64_t stack, uint64_t tag);
     extern uint64_t gdt64_kstack_top_for_cpu(int cpu);
     extern uint32_t smp_get_current_cpu(void);
     uint64_t top = 0;
@@ -1145,7 +1165,7 @@ static void process64_set_syscall_stack(int idx)
      * 中断从用户态进入内核时硬件按 RSP0 切栈；AP 上两个用户进程轮转时
      * 会把对方留在该固定栈上的中断帧覆盖，恢复后 RIP 变成 stack canary。
      * 进程切换必须同步 TSS.RSP0 到新进程的私有内核栈。 */
-    gdt64_set_kernel_stack(top);
+    gdt64_set_kernel_stack_tag(top, 0x10);
 }
 
 static void process64_switch_user_stack(process_t *old, int new_idx)
