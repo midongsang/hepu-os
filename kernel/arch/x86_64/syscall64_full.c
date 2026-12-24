@@ -546,7 +546,7 @@ static void sys_memcpy(void *dst, const void *src, int n) {
 
 /* SB-11: 在锁内取一份 fd 槽位快照，返回后调用方不再触碰表。
  * 0 = 槽位有效；-1 = fd 越界或未使用。 */
-static int fd_snapshot(int fd, char *path, int *mode, int *is_pipe, int *pipe_buf)
+static int fd_snapshot(int fd, char *path, size_t pathsz, int *mode, int *is_pipe, int *pipe_buf)
 {
     if (fd < 0 || fd >= MAX_FILES) return -1;
     uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
@@ -555,7 +555,7 @@ static int fd_snapshot(int fd, char *path, int *mode, int *is_pipe, int *pipe_bu
     int ok = 0;
     if (sys_files_tbl[ti][fd].used) {
         ok = 1;
-        if (path) { sys_memcpy(path, sys_files_tbl[ti][fd].path, 256); path[255] = 0; }
+        if (path && pathsz > 0) { size_t pn = pathsz < 256 ? pathsz : 256; sys_memcpy(path, sys_files_tbl[ti][fd].path, (int)pn); path[pn - 1] = 0; }
         if (mode) *mode = sys_files_tbl[ti][fd].mode;
         if (is_pipe) *is_pipe = sys_files_tbl[ti][fd].is_pipe;
         if (pipe_buf) *pipe_buf = sys_files_tbl[ti][fd].pipe_buf;
@@ -624,7 +624,7 @@ int fs_fd_set_offset(int fd, int64_t off)
 int fs_fd_get_path(int fd, char *out, size_t outsz)
 {
     if (!out || outsz == 0) return -1;
-    return fd_snapshot(fd, out, 0, 0, 0);
+    return fd_snapshot(fd, out, outsz, 0, 0, 0);
 }
 
 static int sys_strlen(const char *s) {
@@ -783,6 +783,13 @@ static int64_t sys_write(int fd, const char *buf, int count)
     if (fi.path[0]=='/' && fi.path[1]=='d' && fi.path[2]=='e' && fi.path[3]=='v' &&
         fi.path[4]=='/' && fi.path[5]=='n' && fi.path[6]=='u' && fi.path[7]=='l' &&
         fi.path[8]=='l' && fi.path[9]==0) return count;
+
+    /* C3: OSS /dev/dsp 播放写入。 */
+    {
+        extern int dsp64_is_path(const char *path);
+        extern int64_t dsp64_write(const void *ubuf, int64_t count);
+        if (dsp64_is_path(fi.path)) return dsp64_write(buf, count);
+    }
 
     /* 管道写（锁只保护 head/tail 与缓冲搬运） */
     if (fi.is_pipe) {
@@ -1006,6 +1013,13 @@ static int64_t sys_read(int fd, char *buf, int count)
                 asm volatile("sti; hlt; cli" ::: "memory");
             }
         }
+    }
+
+    /* C3: OSS /dev/dsp 录制未实现，明确返回错误。 */
+    {
+        extern int dsp64_is_path(const char *path);
+        extern int64_t dsp64_read(void *ubuf, int64_t count);
+        if (dsp64_is_path(fi.path)) return dsp64_read(buf, count);
     }
 
     /* M2-04: /dev/input/* —— evdev 事件与 PS/2 mice 包。
@@ -2306,6 +2320,14 @@ static int64_t sys_sysinfo(uint64_t out) {
 #define HEPU_FIONREAD   0x541B
 #define HEPU_FIONBIO    0x5421
 static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
+    /* C3: OSS /dev/dsp ioctl（SNDCTL_DSP_*）。 */
+    {
+        char dp[256];
+        extern int dsp64_is_path(const char *path);
+        extern int64_t dsp64_ioctl(uint64_t req, uint64_t arg);
+        if (fs_fd_get_path(fd, dp, sizeof(dp)) == 0 && dsp64_is_path(dp))
+            return dsp64_ioctl(req, arg);
+    }
     /* M2-04: /dev/input/* 的 EVIOCG*。SDL 1.2 靠 EVIOCGBIT 判断哪个
      * eventN 是鼠标、哪个是键盘，所以这几个必须真答。 */
     {

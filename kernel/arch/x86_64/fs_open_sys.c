@@ -122,6 +122,20 @@ int64_t fs_do_open_kernel(const char *kpath, int flags, int mode)
         }
     }
 
+    /* C3: OSS /dev/dsp。AC97 不存在时 open 直接 -ENODEV，不建假节点。 */
+    {
+        extern int dsp64_is_path(const char *path);
+        extern int dsp64_open(const char *path);
+        extern void dsp64_close(void);
+        if (dsp64_is_path(kpath)) {
+            int dr = dsp64_open(kpath);
+            if (dr < 0) return dr;
+            int dfd = fs_fd_alloc(kpath, 1);
+            if (dfd < 0) { dsp64_close(); return -1; }
+            return dfd;
+        }
+    }
+
     /* M2-04: Linux 输入设备节点。open 只分配 fd，事件在 sys_read 里取。 */
     {
         extern int inputdev64_open_id(const char *path);
@@ -215,6 +229,14 @@ int64_t fs_do_open(const char *path, int flags, int mode)
 int64_t fs_do_close(int fd)
 {
     if (fd < 0 || fd >= FS_MAX_FILES) return -1;
+    /* C3: /dev/dsp 关闭时排空并停止 AC97 总线主控。 */
+    {
+        char cp[64];
+        extern int dsp64_is_path(const char *path);
+        extern void dsp64_close(void);
+        if (fs_fd_get_path(fd, cp, sizeof(cp)) == 0 && dsp64_is_path(cp))
+            dsp64_close();
+    }
     /* used=0 在锁内, 避免与并发 read/write 的快照撞车 */
     return fs_fd_release(fd);
 }

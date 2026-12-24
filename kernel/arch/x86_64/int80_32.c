@@ -335,14 +335,32 @@ static void i386_fill_stat64(uint8_t st[96], uint32_t sz, uint8_t isdir, uint32_
     *(uint64_t *)(st + 88) = ino;                       /* st_ino */
 }
 
+static void i386_fill_virtual_dsp_stat64(uint8_t st[96])
+{
+    i386_fill_stat64(st, 0, 0, 0x4451u);
+    *(uint32_t *)(st + 16) = 020666u;          /* S_IFCHR | 0666 */
+    *(uint32_t *)(st + 20) = 1u;               /* st_nlink */
+    *(uint64_t *)(st + 32) = (14u << 8) | 3u;  /* st_rdev = makedev(14,3) */
+    *(uint32_t *)(st + 52) = 4096u;
+    *(uint64_t *)(st + 56) = 0;
+}
+
 static int i386_stat64_path(int dirfd, uint64_t uptr, uint64_t ubuf)
 {
     char kpath[256];
     if (i386_build_at_path(kpath, sizeof(kpath), dirfd, uptr) < 0)
         return -14;
+    uint8_t st[96];
+    {
+        extern int dsp64_is_path(const char *path);
+        if (dsp64_is_path(kpath)) {
+            i386_fill_virtual_dsp_stat64(st);
+            if (copy_to_user((void *)(uintptr_t)ubuf, st, sizeof(st)) != 0) return -14;
+            return 0;
+        }
+    }
     uint32_t sz = 0, ino = 0; uint8_t isdir = 0;
     if (ext2_64_stat_ino(kpath, &sz, &isdir, &ino) != 0) return -2;
-    uint8_t st[96];
     i386_fill_stat64(st, sz, isdir, ino);
     if (copy_to_user((void *)(uintptr_t)ubuf, st, sizeof(st)) != 0) return -14;
     return 0;
@@ -389,8 +407,22 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         return 0;                       /* 不会到达 */
     case 3:  /* read */
         return (uint64_t)syscall64_dispatch(SYS_READ, a1, a2, a3, 0, 0, 0);
-    case 4:  /* write */
-        return (uint64_t)syscall64_dispatch(SYS_WRITE, a1, a2, a3, 0, 0, 0);
+    case 4: { /* write */
+        int64_t wr = syscall64_dispatch(SYS_WRITE, a1, a2, a3, 0, 0, 0);
+        if (wr == -11) {
+            /* /dev/dsp 环满的可重入等待：回退到 int80 前并让出给兄弟线程。 */
+            char wp[64];
+            extern int dsp64_is_path(const char *path);
+            extern int uthread_retry_current32(uint64_t *, uint64_t, uint64_t *);
+            if (fs_fd_get_path((int)a1, wp, sizeof(wp)) == 0 &&
+                dsp64_is_path(wp)) {
+                uint64_t out_rax = 0;
+                if (uthread_retry_current32((uint64_t *)f, 5, &out_rax))
+                    return out_rax;
+            }
+        }
+        return (uint64_t)wr;
+    }
     case 5: { /* open */
         return (uint64_t)syscall64_dispatch(SYS_OPEN, a1, a2, a3, 0, 0, 0);
     }
@@ -774,6 +806,16 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
          * OpenSSL RAND_poll() 会对 /dev/urandom 做 fstat 检查 S_ISCHR，
          * 之前这里走 ext2_64_stat_ino 返回 -ENOENT，导致它放弃读熵。 */
         {
+            extern int dsp64_is_path(const char *path);
+            if (dsp64_is_path(kp)) {
+                uint8_t st[96];
+                i386_fill_virtual_dsp_stat64(st);
+                if (copy_to_user((void *)(uintptr_t)a2, st, sizeof(st)) != 0)
+                    return (uint64_t)(int64_t)-14;
+                return 0;
+            }
+        }
+        {
             static const char *devs[3] = { "/dev/urandom", "/dev/random", "/dev/srandom" };
             for (int di = 0; di < 3; di++) {
                 const char *w = devs[di], *b = kp; int same = 1;
@@ -803,8 +845,10 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         char kp[256];
         if (i386_build_at_path(kp, sizeof(kp), (int)a1, (uint64_t)a2) < 0)
             return (uint64_t)(int64_t)-14;
-        uint32_t sz = 0, ino = 0; uint8_t isdir = 0;
-        if (ext2_64_stat_ino(kp, &sz, &isdir, &ino) != 0)
+        int is_dsp = 0;
+        { extern int dsp64_is_path(const char *path); is_dsp = dsp64_is_path(kp); }
+        uint32_t sz = 0, ino = 0x4451u; uint8_t isdir = 0;
+        if (!is_dsp && ext2_64_stat_ino(kp, &sz, &isdir, &ino) != 0)
             return (uint64_t)(int64_t)-2;
         uint8_t st[256];
         for (int i = 0; i < 256; i++) st[i] = 0;
@@ -814,13 +858,13 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         *(uint32_t *)(st + 16)  = 1;                          /* stx_nlink */
         *(uint32_t *)(st + 20)  = 0;                          /* stx_uid */
         *(uint32_t *)(st + 24)  = 0;                          /* stx_gid */
-        *(uint16_t *)(st + 28)  = (uint16_t)(isdir ? 0040755 : 0100644);
+        *(uint16_t *)(st + 28)  = (uint16_t)(is_dsp ? 020666 : (isdir ? 0040755 : 0100644));
         *(uint64_t *)(st + 32)  = ino;                        /* stx_ino */
         *(uint64_t *)(st + 40)  = sz;                         /* stx_size */
         *(uint64_t *)(st + 48)  = (sz + 511) / 512;           /* stx_blocks */
         *(uint64_t *)(st + 56)  = 0;                          /* attributes_mask */
-        *(uint32_t *)(st + 136) = 8;                          /* stx_dev_major */
-        *(uint32_t *)(st + 140) = 0;                          /* stx_dev_minor */
+        *(uint32_t *)(st + 136) = is_dsp ? 14 : 8;            /* stx_rdev_major (非 dsp 沿用旧值) */
+        *(uint32_t *)(st + 140) = is_dsp ? 3 : 0;             /* stx_rdev_minor */
         if (copy_to_user((void *)(uintptr_t)a5, st, sizeof(st)) != 0)
             return (uint64_t)(int64_t)-14;
         return 0;
