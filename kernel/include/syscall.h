@@ -206,7 +206,8 @@
 #define SYS_LNX64_SHMGET   256
 #define SYS_LNX64_SHMAT    257
 #define SYS_LNX64_SHMCTL   258
-#define SYS_MAX            259
+#define SYS_LNX64_MSYNC    259   /* C4: Linux msync(2)，共享文件映射写回 */
+#define SYS_MAX            260
 #endif
 
 /* 不受上面 ifndef 分支影响：保证号表两端一致 */

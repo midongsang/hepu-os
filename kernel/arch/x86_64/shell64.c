@@ -211,7 +211,7 @@ static int shell_read_line(char *buf, int max)
                 }
             } else if (c == '\t') { /* Tab 补全 */
                 /* 简单补全：匹配常用命令 */
-                static const char *cmds[] = {"help","hepu","ls","cat","pwd","echo","ps","cd","mkdir","rm","clear","date","uname","reboot","sleep","exec","browser","scrapling","ifconfig","route","version","meminfo","free","top","mem","dev","sandbox","info","dmesg","journal","log","service","ktest","sync","chmod","chown","chgrp","mount","umount","fsck","mkfs","useradd","userdel","groupadd","groupdel","users","groups","usercheck","vmstat","pstree","id","who","w","lsblk","blkid","timedatectl","lscpu","lspci","lsusb","ss","htop","kill","killall","renice","taskset",0};
+                static const char *cmds[] = {"help","hepu","ls","cat","pwd","echo","ps","cd","mkdir","rm","clear","date","uname","reboot","sleep","exec","browser","scrapling","ifconfig","route","version","meminfo","mmstat","free","top","mem","dev","sandbox","info","dmesg","journal","log","service","ktest","sync","chmod","chown","chgrp","mount","umount","fsck","mkfs","useradd","userdel","groupadd","groupdel","users","groups","usercheck","vmstat","pstree","id","who","w","lsblk","blkid","timedatectl","lscpu","lspci","lsusb","ss","htop","kill","killall","renice","taskset",0};
                 char prefix[64]; int plen = 0;
                 int i = pos - 1;
                 while (i >= 0 && buf[i] != ' ') { i--; }
@@ -638,7 +638,7 @@ static void shell_cmd_history(int argc, char **argv) {
 /* V0.20.67: which 命令 */
 static void shell_cmd_which(int argc, char **argv) {
     if (argc < 2) { vga_puts("usage: which <command>\n"); return; }
-    static const char *cmds[] = {"help","hepu","ls","cat","pwd","echo","ps","cd","mkdir","rm","clear","date","uname","reboot","sleep","exec","browser","scrapling","ifconfig","route","version","meminfo","free","history","which","dmesg","journal","log","service","ktest","sync","chmod","chown","chgrp","mount","umount","fsck","mkfs","useradd","userdel","groupadd","groupdel","users","groups","usercheck","vmstat","pstree","id","who","w","lsblk","blkid","timedatectl","lscpu","lspci","lsusb","ss","htop",0};
+    static const char *cmds[] = {"help","hepu","ls","cat","pwd","echo","ps","cd","mkdir","rm","clear","date","uname","reboot","sleep","exec","browser","scrapling","ifconfig","route","version","meminfo","mmstat","free","history","which","dmesg","journal","log","service","ktest","sync","chmod","chown","chgrp","mount","umount","fsck","mkfs","useradd","userdel","groupadd","groupdel","users","groups","usercheck","vmstat","pstree","id","who","w","lsblk","blkid","timedatectl","lscpu","lspci","lsusb","ss","htop",0};
     for (int i = 0; cmds[i]; i++) {
         if (strcmp(cmds[i], argv[1]) == 0) {
             vga_puts(argv[1]);
@@ -2631,6 +2631,14 @@ static void shell_cmd_uptime(int argc, char **argv)
     vga_puts("\n");
 }
 
+/* mmstat: C4/P3-3 VMA 查表与文件页缓存采样计数 */
+static void shell_cmd_mmstat(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    extern void fs_mm_print_stats(void);
+    fs_mm_print_stats();
+}
+
 /* meminfo命令：显示详细memory信息 */
 static void shell_cmd_meminfo(int argc, char **argv)
 {
@@ -4273,6 +4281,7 @@ static shell_command_t shell_commands[] = {
     {"drivers", shell_cmd_drivers},
     {"uptime", shell_cmd_uptime},
     {"meminfo", shell_cmd_meminfo},
+    {"mmstat", shell_cmd_mmstat},
     {"pci", shell_cmd_pci},
     {"dmesg", shell_cmd_dmesg},
     {"journal", shell_cmd_journal},

@@ -232,6 +232,7 @@ static int g_dbg_syscall_budget = 0;
 #define SYSCALL_SIGPROCMASK   SYS_LNX64_SIGPROCMASK
 #define SYSCALL_TGKILL        SYS_LNX64_TGKILL
 #define SYSCALL_MREMAP        SYS_LNX64_MREMAP
+#define SYSCALL_MSYNC         SYS_LNX64_MSYNC
 #define SYSCALL_PRLIMIT       SYS_LNX64_PRLIMIT
 #define SYSCALL_OPENAT        SYS_LNX64_OPENAT
 #define SYSCALL_READLINK      SYS_LNX64_READLINK
@@ -1077,7 +1078,7 @@ static int64_t sys_read(int fd, char *buf, int count)
                 return copied;
             }
             if (writers <= 0) { kfree(tmp); return 0; }
-            if (nonblock) { kfree(tmp); return 0; }
+            if (nonblock) { kfree(tmp); return HEPU_EAGAIN; }
             /* 让同核上的 fork 写者有机会运行：fork 子进程有 process64 槽，
              * 可走普通调度保存/恢复本 syscall 上下文；顶层 idle 背书的进程
              * current_index==0，此时只 hlt 等中断，避免把 idle 上下文切丢。 */
@@ -3404,7 +3405,11 @@ static int64_t sys_newfstatat(int dirfd, const char *path, uint64_t statbuf, int
 }
 
 /* sys_pipe: 创建管道, fds[0]=读端 fds[1]=写端 */
-static int64_t sys_pipe(int *fds) {
+static int64_t sys_pipe_ex(int *fds, int flags) {
+    /* Linux pipe2(2) 的 O_NONBLOCK/O_CLOEXEC 必须落到 fd 状态：
+     * Xorg 用 pipe2(O_NONBLOCK|O_CLOEXEC) 建信号自管道后立刻 read 排空；
+     * 旧 wrapper 忽略 flags，空管道 read 阻塞在 hlt，Xorg 启动即卡死。 */
+    if (flags & ~(00004000 | 02000000)) return HEPU_EINVAL;
     /* 安全修复：fds 是用户指针，旧实现仅查地址范围就内核态直写，
      * SMAP 开启或页未映射时 ring0 写用户地址 → #PF → 整机 hlt。
      * 一律走 copy_to_user（含范围+逐页映射校验+STAC）。 */
@@ -3441,8 +3446,8 @@ static int64_t sys_pipe(int *fds) {
     sys_files[rfd].mode = 0;
     sys_files[rfd].desc = -1;
     sys_files[rfd].offset = 0;
-    sys_files[rfd].fd_flags = 0;
-    sys_files[rfd].status_flags = 0;
+    sys_files[rfd].fd_flags = (flags & 02000000) ? 1 : 0;
+    sys_files[rfd].status_flags = (flags & 00004000) ? 00004000 : 0;
     /* 复用 fd 槽位必须清空旧 path：sys_read 在管道分支之前先按 path 分流
      * /proc、/dev/tty、/dev/input 等特殊文件。若该槽位此前 open 过
      * /proc/cpuinfo 等路径，残留 path 会把 pipe read 劫持到旧伪文件。 */
@@ -3453,8 +3458,8 @@ static int64_t sys_pipe(int *fds) {
     sys_files[wfd].mode = 1;
     sys_files[wfd].desc = -1;
     sys_files[wfd].offset = 0;
-    sys_files[wfd].fd_flags = 0;
-    sys_files[wfd].status_flags = 0;
+    sys_files[wfd].fd_flags = (flags & 02000000) ? 1 : 0;
+    sys_files[wfd].status_flags = (flags & 00004000) ? 00004000 : 0;
     sys_files[wfd].path[0] = 0;
 
     /* 写回用户空间；失败则回滚已分配的管道与 fd，避免泄漏 */
@@ -3466,6 +3471,10 @@ static int64_t sys_pipe(int *fds) {
         return -1;
     }
     return 0;
+}
+
+static int64_t sys_pipe(int *fds) {
+    return sys_pipe_ex(fds, 0);
 }
 
 /* sys_stat / sys_fstat 已搬到 fs_stat_sys.c（§5-5 第 2 批）。
@@ -4740,6 +4749,11 @@ static int64_t wrap_mprotect(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int
     (void)a4; (void)a5; (void)a6;
     return sys_mprotect((uint64_t)a1, (uint64_t)a2, (int)a3);
 }
+extern int64_t sys_msync(uint64_t addr, uint64_t length, int flags);
+static int64_t wrap_msync(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+    (void)a4; (void)a5; (void)a6;
+    return sys_msync((uint64_t)a1, (uint64_t)a2, (int)a3);
+}
 static int64_t wrap_chdir(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
     return sys_chdir((const char*)a1);
@@ -4837,10 +4851,8 @@ static int64_t wrap_ps(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a
     return sys_ps((void*)a1, (int)a2);
 }
 static int64_t wrap_pipe2(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
-    (void)a2;(void)a3;(void)a4;(void)a5;(void)a6;
-    /* Linux pipe2(293)：flags 只影响 O_CLOEXEC/O_NONBLOCK，先按普通管道建；
-     * Xorg 调 xkbcomp 前先 pipe2 再 fork/exec。 */
-    return sys_pipe((int*)a1);
+    (void)a3;(void)a4;(void)a5;(void)a6;
+    return sys_pipe_ex((int*)a1, (int)a2);
 }
 static int64_t wrap_pipe(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
@@ -5658,6 +5670,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_SIGPROCMASK] = wrap_sigprocmask,
     [SYSCALL_TGKILL]    = wrap_tgkill,
     [SYSCALL_MREMAP]    = wrap_mremap,
+    [SYSCALL_MSYNC]     = wrap_msync,
     [SYSCALL_PRLIMIT]   = wrap_prlimit,
     [SYSCALL_OPENAT]    = wrap_openat,
     [SYSCALL_READLINK]  = wrap_readlink,

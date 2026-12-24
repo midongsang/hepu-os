@@ -435,6 +435,8 @@ uint64_t int80_dispatch_c(int80_frame_t *f)
         return (uint64_t)syscall64_dispatch(SYS_ACCESS, a1, a2, 0, 0, 0, 0);
     case 91: /* munmap */
         return (uint64_t)syscall64_dispatch(SYS_MUNMAP, a1, a2, 0, 0, 0, 0);
+    case 144: /* msync(addr, len, flags)：C4 共享文件映射写回 */
+        return (uint64_t)syscall64_dispatch(SYS_LNX64_MSYNC, a1, a2, a3, 0, 0, 0);
     case 125: /* mprotect */
         return (uint64_t)syscall64_dispatch(SYS_MPROTECT, a1, a2, a3, 0, 0, 0);
     case 192: /* mmap2：offset 以页为单位（pgoffset << 12） */

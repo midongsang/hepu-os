@@ -31,6 +31,15 @@
 
 extern int ext2_64_read_file_offset(const char *path, uint8_t *buffer,
                                     uint32_t max_size, uint32_t offset);
+extern int ext2_64_read_contig(const char *path, uint32_t offset,
+                               uint32_t size, uint8_t *buffer);
+extern int ext2_64_write_file_offset(const char *path, const uint8_t *buffer,
+                                     uint32_t size, uint32_t offset);
+extern uint64_t pmm64_alloc_page(void);
+extern void pmm64_free_page(uint64_t phys);
+extern uint64_t vmm64_phys_to_virt(uint64_t phys);
+extern void vga_puts(const char *s);
+extern void vga_printf(const char *fmt, ...);
 
 /* P0-A: 用户虚拟地址窗口与分区契约。
  * 与 user_process.c（UWIN_START/UWIN_END）、sys_brk、vDSO 映射保持一致。
@@ -113,10 +122,58 @@ static int user_va_is_reserved(uint64_t start, uint64_t end)
  * arena 游标必须作为一个整体串行化。锁只在选 VA / 改表时持有，不压在
  * 物理页分配、文件读和跨核 TLB shootdown 上，避免长临界区与 IPI 死锁。 */
 static spinlock_t g_mmap_lock;
+static spinlock_t g_pcache_lock;
+static spinlock_t g_pf_lock;
+static int g_pf_file_id;
+static uint32_t g_pf_chunk_base;
+static uint32_t g_pf_chunk_len;
+static int g_pf_last_file_id;
+static uint32_t g_pf_last_base;
+
+/* C4 / P3-3: VMA 查表与文件页缓存热点采样计数。只在观察点做单字长自增，
+ * 不引入新锁；多核下允许近似（pprof 性质，不做账本语义）。 */
+typedef struct {
+    uint64_t vma_calls, vma_hits, vma_steps;
+    uint64_t pcache_hit, pcache_miss, pcache_full;
+    uint64_t flush_pages, flush_err;
+    uint64_t fault_anon, fault_priv, fault_shared;
+    uint64_t pf_hit, pf_miss;
+} mm_stats_t;
+static mm_stats_t g_mm_stats;
+
+void fs_mm_print_stats(void)
+{
+    uint64_t calls = g_mm_stats.vma_calls;
+    uint64_t avg10 = calls ? (g_mm_stats.vma_steps * 10ull) / calls : 0;
+    vga_printf("[MMSTAT] vma calls=%llu hits=%llu steps=%llu avg_x10=%llu\n",
+               (unsigned long long)calls,
+               (unsigned long long)g_mm_stats.vma_hits,
+               (unsigned long long)g_mm_stats.vma_steps,
+               (unsigned long long)avg10);
+    vga_printf("[MMSTAT] pcache hit=%llu miss=%llu full=%llu flush_pages=%llu flush_err=%llu\n",
+               (unsigned long long)g_mm_stats.pcache_hit,
+               (unsigned long long)g_mm_stats.pcache_miss,
+               (unsigned long long)g_mm_stats.pcache_full,
+               (unsigned long long)g_mm_stats.flush_pages,
+               (unsigned long long)g_mm_stats.flush_err);
+    vga_printf("[MMSTAT] fault anon=%llu priv=%llu shared=%llu prefetch hit=%llu miss=%llu\n",
+               (unsigned long long)g_mm_stats.fault_anon,
+               (unsigned long long)g_mm_stats.fault_priv,
+               (unsigned long long)g_mm_stats.fault_shared,
+               (unsigned long long)g_mm_stats.pf_hit,
+               (unsigned long long)g_mm_stats.pf_miss);
+}
 
 void fs_mm_sys_init(void)
 {
     spinlock_init(&g_mmap_lock);
+    spinlock_init(&g_pcache_lock);
+    spinlock_init(&g_pf_lock);
+    g_pf_file_id = -1;
+    g_pf_chunk_base = 0;
+    g_pf_chunk_len = 0;
+    g_pf_last_file_id = -1;
+    g_pf_last_base = 0;
 }
 
 /* S1: 每进程匿名 VMA 表（只登记可按需分页的匿名/堆/TLS 区间）。
@@ -132,13 +189,279 @@ void fs_mm_sys_init(void)
  * 生命周期驱动。 */
 #define MM_VMA_PROC_SLOTS 8
 #define MM_VMA_MAX        1024
+#define MM_VMA_KIND_ANON          0
+#define MM_VMA_KIND_FILE_PRIVATE  1
+#define MM_VMA_KIND_FILE_SHARED   2
 typedef struct {
     uint64_t start;
     uint64_t end;
     uint32_t prot;       /* PROT_READ=1 / PROT_WRITE=2 / PROT_EXEC=4 */
     uint32_t used;
+    uint8_t  kind;       /* MM_VMA_KIND_* */
+    uint8_t  pad0[3];
+    uint16_t file_id;    /* 文件路径表下标（kind=FILE_* 有效） */
+    uint16_t pad1;
+    uint64_t file_page_off; /* 映射起点对应的文件偏移（字节） */
+    uint32_t file_size;  /* mmap 时的文件大小，超出部分按零页/拒绝处理 */
+    uint32_t pad2;
 } mm_vma_t;
 static mm_vma_t g_mm_vmas[MM_VMA_PROC_SLOTS][MM_VMA_MAX];
+
+/* C4: 文件对象表。同路径映射跨进程复用同一个 file_id，作为文件页缓存的
+ * 键；表项永不复用（256 个路径对单次启动足够），避免 VMA/页缓存悬空引用。
+ * 由 g_mmap_lock 保护。 */
+#define MM_FILE_MAX        256
+#define MM_FILE_PATH_MAX   256
+typedef struct {
+    uint32_t used;
+    char path[MM_FILE_PATH_MAX];
+} mm_file_t;
+static mm_file_t g_mm_files[MM_FILE_MAX];
+
+static int mm_file_find_or_add_locked(const char *path)
+{
+    if (!path || !path[0]) return -1;
+    for (int i = 0; i < MM_FILE_MAX; i++) {
+        if (!g_mm_files[i].used) continue;
+        int same = 1;
+        for (int j = 0; j < MM_FILE_PATH_MAX; j++) {
+            if (g_mm_files[i].path[j] != path[j]) { same = 0; break; }
+            if (!path[j]) break;
+        }
+        if (same) return i;
+    }
+    for (int i = 0; i < MM_FILE_MAX; i++) {
+        if (g_mm_files[i].used) continue;
+        int j = 0;
+        for (; j < MM_FILE_PATH_MAX - 1 && path[j]; j++)
+            g_mm_files[i].path[j] = path[j];
+        g_mm_files[i].path[j] = 0;
+        g_mm_files[i].used = 1;
+        return i;
+    }
+    return -1;
+}
+
+/* C4: 共享文件页缓存（MAP_SHARED 的同一文件页跨进程映射同一物理页）。
+ * 键 = (file_id, 页起始文件偏移)。缓存页归内核页缓存所有，PTE 用
+ * PAGE_SHM(0x400) 标记，进程 munmap/退出只拆 PTE，不归还物理页。
+ * 当前容量固定 8192 页（32MB），满时返回 ENOMEM，不做淘汰/回写压力回收。 */
+#define MM_PCACHE_MAX      8192
+typedef struct {
+    uint64_t file_off;   /* 页在文件中的起始偏移（通常页对齐） */
+    uint64_t phys;
+    uint16_t file_id;
+    uint16_t used;
+    uint32_t pad;
+} mm_pcache_t;
+static mm_pcache_t g_pcache[MM_PCACHE_MAX];
+static spinlock_t g_pcache_lock;
+
+/* C4: 文件私有页 fault 读缓冲（256KB）。顺序扫描 .so 时一次连续读覆盖
+ * 64 个页面，避免每页一次 ext2 事务；只缓存最近一个 (file, chunk)。 */
+#define MM_PF_CHUNK_BYTES  (256u * 1024u)
+static uint8_t g_pf_buf[MM_PF_CHUNK_BYTES] __attribute__((aligned(4096)));
+static spinlock_t g_pf_lock;
+static int g_pf_file_id;
+static uint32_t g_pf_chunk_base;
+static uint32_t g_pf_chunk_len;
+
+static int mm64_file_read_page(int file_id, int64_t file_off, uint32_t file_size,
+                               uint8_t *dst)
+{
+    memset(dst, 0, 4096);
+    if (file_id < 0 || file_id >= MM_FILE_MAX || !g_mm_files[file_id].used) return -1;
+    if (file_off < 0 || (uint64_t)file_off >= (uint64_t)file_size) return 0;
+    uint32_t want = file_size - (uint32_t)file_off;
+    if (want > 4096) want = 4096;
+    const char *path = g_mm_files[file_id].path;
+
+    uint64_t lk = spinlock_lock_irqsave(&g_pf_lock);
+    uint32_t fo = (uint32_t)file_off;
+    uint32_t base = fo & ~(MM_PF_CHUNK_BYTES - 1u);
+    if (g_pf_file_id == file_id && g_pf_chunk_base == base &&
+        fo >= base && (fo - base) + want <= g_pf_chunk_len) {
+        g_mm_stats.pf_hit++;
+        g_pf_last_file_id = file_id;
+        g_pf_last_base = base;
+        memcpy(dst, g_pf_buf + (fo - base), want);
+        spinlock_unlock_irqrestore(&g_pf_lock, lk);
+        return 0;
+    }
+    /* C4 G3 修复：只对“同一文件同一 chunk 或相邻顺序 chunk”的缺页做 256KB
+     * 预读。动态链接器启动时会在多个库/段的 chunk 间来回跳，若每次 miss
+     * 都重填单槽 256KB 缓冲，一次 Xorg 启动放大成约 100MB 盘读并超时。
+     * 非顺序 miss 退回精确 4KB 读且保留原缓冲，不再冲刷它。 */
+    int sequential = 0;
+    if (g_pf_file_id < 0) sequential = 1;
+    else if (g_pf_last_file_id == file_id &&
+             (base == g_pf_last_base ||
+              base == g_pf_last_base + MM_PF_CHUNK_BYTES ||
+              base + MM_PF_CHUNK_BYTES == g_pf_last_base))
+        sequential = 1;
+    else if (g_pf_file_id == file_id &&
+             (base == g_pf_chunk_base + MM_PF_CHUNK_BYTES ||
+              base + MM_PF_CHUNK_BYTES == g_pf_chunk_base))
+        sequential = 1;
+    g_pf_last_file_id = file_id;
+    g_pf_last_base = base;
+    if (!sequential) {
+        g_mm_stats.pf_miss++;
+        spinlock_unlock_irqrestore(&g_pf_lock, lk);
+        int rr = ext2_64_read_file_offset(path, dst, want, fo);
+        return rr < 0 ? -1 : 0;
+    }
+    g_mm_stats.pf_miss++;
+    uint32_t rlen = file_size > base ? file_size - base : 0;
+    if (rlen > MM_PF_CHUNK_BYTES) rlen = MM_PF_CHUNK_BYTES;
+    g_pf_file_id = -1;
+    g_pf_chunk_len = 0;
+    if (rlen > 0) {
+        int rr = ext2_64_read_contig(path, base, rlen, g_pf_buf);
+        if (rr == (int)rlen) {
+            g_pf_file_id = file_id;
+            g_pf_chunk_base = base;
+            g_pf_chunk_len = rlen;
+        }
+    }
+    if (g_pf_file_id == file_id && g_pf_chunk_base == base &&
+        fo >= base && (fo - base) + want <= g_pf_chunk_len) {
+        memcpy(dst, g_pf_buf + (fo - base), want);
+        spinlock_unlock_irqrestore(&g_pf_lock, lk);
+        return 0;
+    }
+    spinlock_unlock_irqrestore(&g_pf_lock, lk);
+
+    int rr = ext2_64_read_file_offset(path, dst, want, fo);
+    return rr < 0 ? -1 : 0;
+}
+
+/* C4: write(2)/ftruncate(2) 改写文件后调用，使私有文件映射的顺序预读缓冲
+ * 失效，避免随后新建的 MAP_PRIVATE 映射读到旧内容。 */
+void fs_mm_invalidate_prefetch(void)
+{
+    uint64_t lk = spinlock_lock_irqsave(&g_pf_lock);
+    g_pf_file_id = -1;
+    g_pf_chunk_len = 0;
+    spinlock_unlock_irqrestore(&g_pf_lock, lk);
+}
+
+/* 把 (file_id, [off_start, off_end)) 范围内所有已缓存页写回 ext2。
+ * 不持 g_pcache_lock 做磁盘 I/O：先在锁内拷出批次，再锁外写回。 */
+static int mm_pcache_flush_range(int file_id, uint64_t off_start,
+                                 uint64_t off_end, uint64_t file_size)
+{
+    if (file_id < 0 || file_id >= MM_FILE_MAX || !g_mm_files[file_id].used)
+        return -1;
+    if (off_start >= off_end) return 0;
+    int errors = 0;
+    int idx = 0;
+    while (idx < MM_PCACHE_MAX) {
+        uint64_t phys[32], off[32];
+        int n = 0;
+        uint64_t lk = spinlock_lock_irqsave(&g_pcache_lock);
+        for (; idx < MM_PCACHE_MAX && n < 32; idx++) {
+            mm_pcache_t *e = &g_pcache[idx];
+            if (!e->used || e->file_id != (uint16_t)file_id) continue;
+            if (e->file_off < off_start || e->file_off >= off_end) continue;
+            phys[n] = e->phys;
+            off[n] = e->file_off;
+            n++;
+        }
+        spinlock_unlock_irqrestore(&g_pcache_lock, lk);
+        for (int i = 0; i < n; i++) {
+            if (off[i] >= file_size) continue;
+            uint32_t want = (uint32_t)(file_size - off[i]);
+            if (want > 4096) want = 4096;
+            const uint8_t *src = (const uint8_t *)vmm64_phys_to_virt(phys[i]);
+            g_mm_stats.flush_pages++;
+            int wr = ext2_64_write_file_offset(g_mm_files[file_id].path,
+                                               src, want, (uint32_t)off[i]);
+            if (wr != (int)want) {
+                errors++;
+                g_mm_stats.flush_err++;
+                { static int logged; if (logged++ < 8)
+                    vga_printf("[MM-PCACHE] writeback fail fid=%d off=%u n=%u wr=%d\n",
+                               file_id, (unsigned)off[i], (unsigned)want, wr); }
+            }
+        }
+        if (n > 0) {
+            /* 写回改变了磁盘内容：让私有 fault 顺序读缓冲失效，避免同一个
+             * 文件后续 MAP_PRIVATE 映射读到写回前的陈旧 chunk（C4 探针 T6 捕获）。 */
+            uint64_t plk = spinlock_lock_irqsave(&g_pf_lock);
+            if (g_pf_file_id == file_id) {
+                g_pf_file_id = -1;
+                g_pf_chunk_len = 0;
+            }
+            spinlock_unlock_irqrestore(&g_pf_lock, plk);
+        }
+    }
+    return errors ? -5 : 0;
+}
+
+static int mm_pcache_get_or_load(int file_id, uint64_t file_off,
+                                 uint32_t file_size, uint64_t *phys_out)
+{
+    if (file_id < 0 || file_id >= MM_FILE_MAX || !g_mm_files[file_id].used)
+        return -12;
+    if (file_off >= file_size) return -12;
+    uint64_t lk = spinlock_lock_irqsave(&g_pcache_lock);
+    int free_idx = -1;
+    for (int i = 0; i < MM_PCACHE_MAX; i++) {
+        mm_pcache_t *e = &g_pcache[i];
+        if (!e->used) { if (free_idx < 0) free_idx = i; continue; }
+        if (e->file_id == (uint16_t)file_id && e->file_off == file_off) {
+            uint64_t p = e->phys;
+            g_mm_stats.pcache_hit++;
+            spinlock_unlock_irqrestore(&g_pcache_lock, lk);
+            *phys_out = p;
+            return 0;
+        }
+    }
+    if (free_idx < 0) {
+        g_mm_stats.pcache_full++;
+        spinlock_unlock_irqrestore(&g_pcache_lock, lk);
+        { static int logged; if (logged++ < 4)
+            vga_puts("[MM-PCACHE] FULL (8192 pages), refusing shared fault\n"); }
+        return -12;
+    }
+    g_mm_stats.pcache_miss++;
+    spinlock_unlock_irqrestore(&g_pcache_lock, lk);
+
+    uint64_t phys = pmm64_alloc_page();
+    if (!phys) return -12;
+    uint8_t *dst = (uint8_t *)vmm64_phys_to_virt(phys);
+    if (mm64_file_read_page(file_id, (int64_t)file_off, file_size, dst) != 0) {
+        pmm64_free_page(phys);
+        return -5;
+    }
+
+    lk = spinlock_lock_irqsave(&g_pcache_lock);
+    free_idx = -1;
+    for (int i = 0; i < MM_PCACHE_MAX; i++) {
+        mm_pcache_t *e = &g_pcache[i];
+        if (!e->used) { if (free_idx < 0) free_idx = i; continue; }
+        if (e->file_id == (uint16_t)file_id && e->file_off == file_off) {
+            uint64_t p = e->phys;
+            spinlock_unlock_irqrestore(&g_pcache_lock, lk);
+            pmm64_free_page(phys);
+            *phys_out = p;
+            return 0;
+        }
+    }
+    if (free_idx < 0) {
+        spinlock_unlock_irqrestore(&g_pcache_lock, lk);
+        pmm64_free_page(phys);
+        return -12;
+    }
+    g_pcache[free_idx].file_off = file_off;
+    g_pcache[free_idx].phys = phys;
+    g_pcache[free_idx].file_id = (uint16_t)file_id;
+    g_pcache[free_idx].used = 1;
+    spinlock_unlock_irqrestore(&g_pcache_lock, lk);
+    *phys_out = phys;
+    return 0;
+}
 
 static int mm_vma_slot_ok(int slot)
 {
@@ -152,6 +475,16 @@ static int mm_vma_find_free_locked(int slot)
     return -1;
 }
 
+typedef struct {
+    uint64_t start;
+    uint64_t end;
+    uint32_t prot;
+    uint8_t  kind;
+    uint16_t file_id;
+    uint64_t file_page_off;
+    uint32_t file_size;
+} mm_vma_info_t;
+
 static int mm_vma_find_containing_locked(int slot, uint64_t addr, uint32_t *prot_out)
 {
     for (int i = 0; i < MM_VMA_MAX; i++) {
@@ -162,6 +495,42 @@ static int mm_vma_find_containing_locked(int slot, uint64_t addr, uint32_t *prot
         }
     }
     return 0;
+}
+
+static int mm_vma_lookup_locked(int slot, uint64_t addr, mm_vma_info_t *out)
+{
+    g_mm_stats.vma_calls++;
+    for (int i = 0; i < MM_VMA_MAX; i++) {
+        g_mm_stats.vma_steps++;
+        mm_vma_t *e = &g_mm_vmas[slot][i];
+        if (e->used && addr >= e->start && addr < e->end) {
+            g_mm_stats.vma_hits++;
+            if (out) {
+                out->start = e->start;
+                out->end = e->end;
+                out->prot = e->prot;
+                out->kind = e->kind;
+                out->file_id = e->file_id;
+                out->file_page_off = e->file_page_off;
+                out->file_size = e->file_size;
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void mm_vma_copy_file_fields_locked(mm_vma_t *dst, const mm_vma_t *src,
+                                           uint64_t start_delta)
+{
+    dst->kind = src->kind;
+    dst->file_id = src->file_id;
+    dst->file_size = src->file_size;
+    dst->file_page_off = src->file_page_off +
+        (src->kind == MM_VMA_KIND_ANON ? 0 : start_delta);
+    dst->pad0[0] = dst->pad0[1] = dst->pad0[2] = 0;
+    dst->pad1 = 0;
+    dst->pad2 = 0;
 }
 
 static int mm_vma_overlaps_locked(int slot, uint64_t start, uint64_t end)
@@ -192,7 +561,7 @@ static int mm_vma_covers_locked(int slot, uint64_t start, uint64_t end)
     return cur >= end;
 }
 
-/* 合并相邻且权限相同的项，避免 munmap 分裂/mprotect 反复产生碎片耗尽 128 项。 */
+/* 合并相邻且权限/后端相同的项，避免 munmap 分裂/mprotect 反复产生碎片。 */
 static void mm_vma_merge_locked(int slot)
 {
     int again = 1;
@@ -203,28 +572,49 @@ static void mm_vma_merge_locked(int slot)
             if (!a->used) continue;
             for (int j = i + 1; j < MM_VMA_MAX; j++) {
                 mm_vma_t *b = &g_mm_vmas[slot][j];
-                if (!b->used || a->prot != b->prot) continue;
+                if (!b->used || a->prot != b->prot || a->kind != b->kind) continue;
+                if (a->kind != MM_VMA_KIND_ANON) {
+                    if (a->file_id != b->file_id || a->file_size != b->file_size)
+                        continue;
+                }
                 if (a->end == b->start) {
+                    if (a->kind != MM_VMA_KIND_ANON &&
+                        a->file_page_off + (a->end - a->start) != b->file_page_off)
+                        continue;
                     a->end = b->end; b->used = 0; again = 1; break;
                 }
                 if (b->end == a->start) {
-                    a->start = b->start; b->used = 0; again = 1; break;
+                    if (a->kind != MM_VMA_KIND_ANON &&
+                        b->file_page_off + (b->end - b->start) != a->file_page_off)
+                        continue;
+                    a->start = b->start;
+                    if (a->kind != MM_VMA_KIND_ANON)
+                        a->file_page_off = b->file_page_off;
+                    b->used = 0; again = 1; break;
                 }
             }
         }
     }
 }
 
-static int mm_vma_add_locked(int slot, uint64_t start, uint64_t end, uint32_t prot)
+static int mm_vma_add_ex_locked(int slot, uint64_t start, uint64_t end,
+                                uint32_t prot, uint8_t kind, uint16_t file_id,
+                                uint64_t file_page_off, uint32_t file_size)
 {
     if (start >= end) return -1;
     if (mm_vma_overlaps_locked(slot, start, end)) return -1;
     int idx = mm_vma_find_free_locked(slot);
     if (idx < 0) return -1;
-    g_mm_vmas[slot][idx].start = start;
-    g_mm_vmas[slot][idx].end = end;
-    g_mm_vmas[slot][idx].prot = prot;
-    g_mm_vmas[slot][idx].used = 1;
+    mm_vma_t *e = &g_mm_vmas[slot][idx];
+    memset(e, 0, sizeof(*e));
+    e->start = start;
+    e->end = end;
+    e->prot = prot;
+    e->kind = kind;
+    e->file_id = file_id;
+    e->file_page_off = (kind == MM_VMA_KIND_ANON) ? 0 : file_page_off;
+    e->file_size = (kind == MM_VMA_KIND_ANON) ? 0 : file_size;
+    e->used = 1;
     mm_vma_merge_locked(slot);
     return 0;
 }
@@ -249,18 +639,23 @@ static int mm_vma_remove_locked(int slot, uint64_t start, uint64_t end)
         if (start <= e->start && end >= e->end) {
             e->used = 0;
         } else if (start <= e->start) {
+            uint64_t old_start = e->start;
             e->start = end;
+            if (e->kind != MM_VMA_KIND_ANON)
+                e->file_page_off += (end - old_start);
         } else if (end >= e->end) {
             e->end = start;
         } else {
             int f = mm_vma_find_free_locked(slot);
             if (f < 0) return -1;   /* 预检通过后不应发生 */
-            uint64_t old_end = e->end;
-            uint32_t old_prot = e->prot;
+            uint64_t old_start = e->start, old_end = e->end;
+            mm_vma_t old = *e;
             e->end = start;
+            g_mm_vmas[slot][f] = old;
             g_mm_vmas[slot][f].start = end;
             g_mm_vmas[slot][f].end = old_end;
-            g_mm_vmas[slot][f].prot = old_prot;
+            if (old.kind != MM_VMA_KIND_ANON)
+                g_mm_vmas[slot][f].file_page_off = old.file_page_off + (end - old_start);
             g_mm_vmas[slot][f].used = 1;
         }
     }
@@ -268,8 +663,10 @@ static int mm_vma_remove_locked(int slot, uint64_t start, uint64_t end)
     return 0;
 }
 
-/* 用一项 [start,end,prot) 替换范围内已有 VMA（MAP_FIXED/brk 扩展/TLS 登记）。 */
-static int mm_vma_replace_locked(int slot, uint64_t start, uint64_t end, uint32_t prot)
+/* 用一项 [start,end,kind) 替换范围内已有 VMA（MAP_FIXED/brk 扩展/TLS/文件登记）。 */
+static int mm_vma_replace_ex_locked(int slot, uint64_t start, uint64_t end,
+                                    uint32_t prot, uint8_t kind, uint16_t file_id,
+                                    uint64_t file_page_off, uint32_t file_size)
 {
     if (start >= end) return -1;
     int active = 0, full = 0, split = 0, overlap = 0;
@@ -290,7 +687,14 @@ static int mm_vma_replace_locked(int slot, uint64_t start, uint64_t end, uint32_
     if (overlap) {
         if (mm_vma_remove_locked(slot, start, end) != 0) return -1;
     }
-    return mm_vma_add_locked(slot, start, end, prot);
+    return mm_vma_add_ex_locked(slot, start, end, prot, kind, file_id,
+                                file_page_off, file_size);
+}
+
+static int mm_vma_replace_locked(int slot, uint64_t start, uint64_t end, uint32_t prot)
+{
+    return mm_vma_replace_ex_locked(slot, start, end, prot, MM_VMA_KIND_ANON,
+                                    0, 0, 0);
 }
 
 /* 只修改已有 VMA 与 [start,end) 重叠的部分，绝不把范围里的空洞/文件映射吞进来。 */
@@ -320,30 +724,40 @@ static int mm_vma_mprotect_locked(int slot, uint64_t start, uint64_t end, uint32
             e->prot = prot;
         } else if (os < start && oe > end) {
             int f1 = mm_vma_find_free_locked(slot);
+            memset(&g_mm_vmas[slot][f1], 0, sizeof(mm_vma_t));
             g_mm_vmas[slot][f1].used = 1;
             g_mm_vmas[slot][f1].start = start;
             g_mm_vmas[slot][f1].end = end;
             g_mm_vmas[slot][f1].prot = prot;
+            mm_vma_copy_file_fields_locked(&g_mm_vmas[slot][f1], e, start - os);
             int f2 = mm_vma_find_free_locked(slot);
+            memset(&g_mm_vmas[slot][f2], 0, sizeof(mm_vma_t));
             g_mm_vmas[slot][f2].used = 1;
             g_mm_vmas[slot][f2].start = end;
             g_mm_vmas[slot][f2].end = oe;
             g_mm_vmas[slot][f2].prot = op;
+            mm_vma_copy_file_fields_locked(&g_mm_vmas[slot][f2], e, end - os);
             e->end = start;
         } else if (os < start) {
             int f = mm_vma_find_free_locked(slot);
+            memset(&g_mm_vmas[slot][f], 0, sizeof(mm_vma_t));
             g_mm_vmas[slot][f].used = 1;
             g_mm_vmas[slot][f].start = start;
             g_mm_vmas[slot][f].end = oe;
             g_mm_vmas[slot][f].prot = prot;
+            mm_vma_copy_file_fields_locked(&g_mm_vmas[slot][f], e, start - os);
             e->end = start;
         } else {
             int f = mm_vma_find_free_locked(slot);
+            memset(&g_mm_vmas[slot][f], 0, sizeof(mm_vma_t));
             g_mm_vmas[slot][f].used = 1;
             g_mm_vmas[slot][f].start = os;
             g_mm_vmas[slot][f].end = end;
             g_mm_vmas[slot][f].prot = prot;
+            mm_vma_copy_file_fields_locked(&g_mm_vmas[slot][f], e, 0);
             e->start = end;
+            if (e->kind != MM_VMA_KIND_ANON)
+                e->file_page_off += (end - os);
         }
         mm_vma_merge_locked(slot);
     }
@@ -369,9 +783,33 @@ int mm64_vma_add_range_slot(int slot, uint64_t start, uint64_t end, uint32_t pro
 void mm64_vma_clear_slot(int slot)
 {
     if (!mm_vma_slot_ok(slot)) return;
-    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
-    for (int i = 0; i < MM_VMA_MAX; i++) g_mm_vmas[slot][i].used = 0;
-    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+    /* C4: 进程退出会隐含 munmap；对仍登记的共享文件 VMA 先把页缓存写回，
+     * 再清表。磁盘 I/O 放在 g_mmap_lock 之外，按批处理。 */
+    for (;;) {
+        uint16_t fid[16];
+        uint64_t off0[16], off1[16], fsz[16];
+        int n = 0;
+        uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+        for (int i = 0; i < MM_VMA_MAX && n < 16; i++) {
+            mm_vma_t *e = &g_mm_vmas[slot][i];
+            if (!e->used) continue;
+            if (e->kind == MM_VMA_KIND_FILE_SHARED) {
+                fid[n] = e->file_id;
+                off0[n] = e->file_page_off;
+                off1[n] = e->file_page_off + (e->end - e->start);
+                fsz[n] = e->file_size;
+                n++;
+                e->used = 0;
+            }
+        }
+        if (n == 0) {
+            for (int i = 0; i < MM_VMA_MAX; i++) g_mm_vmas[slot][i].used = 0;
+        }
+        spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+        if (n == 0) break;
+        for (int i = 0; i < n; i++)
+            (void)mm_pcache_flush_range((int)fid[i], off0[i], off1[i], fsz[i]);
+    }
 }
 
 int mm64_vma_copy_slot(int src_slot, int dst_slot)
@@ -396,6 +834,63 @@ int mm64_vma_register_range(uint64_t start, uint64_t end, uint32_t prot)
     int rc = mm_vma_replace_locked(slot, start, end, prot);
     spinlock_unlock_irqrestore(&g_mmap_lock, lk);
     return rc;
+}
+
+/* C4: 登记一个文件映射 VMA。shared=1 走共享页缓存，否则私有按 fault 加载。 */
+static int mm64_vma_register_file(uint64_t start, uint64_t end, uint32_t prot,
+                                  int shared, const char *path, uint32_t file_size,
+                                  uint64_t file_page_off)
+{
+    int slot = mm64_cur_slot();
+    if (!mm_vma_slot_ok(slot)) return -1;
+    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+    int fid = mm_file_find_or_add_locked(path);
+    if (fid < 0) {
+        spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+        { static int logged; if (logged++ < 2)
+            vga_puts("[MM] file table full (256 paths), mmap refused\n"); }
+        return -1;
+    }
+    int rc = mm_vma_replace_ex_locked(slot, start, end, prot,
+                                      shared ? MM_VMA_KIND_FILE_SHARED
+                                             : MM_VMA_KIND_FILE_PRIVATE,
+                                      (uint16_t)fid, file_page_off, file_size);
+    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+    return rc;
+}
+
+/* C4: 把当前进程 VMA 中与 [start,end) 相交的共享文件页写回。 */
+static int mm64_file_flush_current_range(uint64_t start, uint64_t end)
+{
+    int slot = mm64_cur_slot();
+    if (!mm_vma_slot_ok(slot) || start >= end) return 0;
+    int errors = 0;
+    int idx = 0;
+    while (idx < MM_VMA_MAX) {
+        uint16_t fid[16];
+        uint64_t off0[16], off1[16], fsz[16];
+        int n = 0;
+        uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+        for (; idx < MM_VMA_MAX && n < 16; idx++) {
+            mm_vma_t *e = &g_mm_vmas[slot][idx];
+            if (!e->used || e->kind != MM_VMA_KIND_FILE_SHARED) continue;
+            if (e->end <= start || e->start >= end) continue;
+            uint64_t a = start > e->start ? start : e->start;
+            uint64_t b = end < e->end ? end : e->end;
+            if (a >= b) continue;
+            fid[n] = e->file_id;
+            off0[n] = e->file_page_off + (a - e->start);
+            off1[n] = e->file_page_off + (b - e->start);
+            fsz[n] = e->file_size;
+            n++;
+        }
+        spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+        for (int i = 0; i < n; i++) {
+            if (mm_pcache_flush_range((int)fid[i], off0[i], off1[i], fsz[i]) != 0)
+                errors++;
+        }
+    }
+    return errors ? -5 : 0;
 }
 
 /* munmap/mremap 收缩/brk 收缩：只移除懒 VMA 范围；文件/物理映射没有 VMA 时无操作。 */
@@ -525,7 +1020,88 @@ static int mm64_lazy_alloc_page(uint64_t pml4, uint64_t page, uint32_t prot)
     return 0;
 }
 
-/* 用户态 #PF 入口（lib64.c）：只有非 present 的用户窗口地址才尝试匿名按需分配。
+/* C4: 文件私有映射缺页。按 fault 从文件加载一页到本进程私有物理页，
+ * 不在 mmap 时整段预分配；超出文件末尾的部分保持零页。 */
+static int mm64_lazy_private_file_page(uint64_t pml4, uint64_t page,
+                                       const mm_vma_info_t *v)
+{
+    extern int vmm64_map_page_if_absent(uint64_t pml4_addr, uint64_t virt,
+                                        uint64_t phys, uint64_t flags);
+    extern uint64_t vmm64_virt_to_phys(uint64_t pml4_addr, uint64_t virt);
+    extern int user_process_mem_charge_fault(uint64_t pages);
+    extern void user_process_mem_uncharge(uint64_t pages);
+    if (!v || v->prot == 0) return -1;
+    if (vmm64_virt_to_phys(pml4, page)) return 0;
+    int64_t foff = (int64_t)v->file_page_off + (int64_t)(page - v->start);
+    if (user_process_mem_charge_fault(1) != 0) return -1;
+    uint64_t phys = pmm64_alloc_page();
+    if (!phys) {
+        user_process_mem_uncharge(1);
+        return -1;
+    }
+    uint8_t *kv = (uint8_t *)vmm64_phys_to_virt(phys);
+    if (mm64_file_read_page((int)v->file_id, foff, v->file_size, kv) != 0) {
+        pmm64_free_page(phys);
+        user_process_mem_uncharge(1);
+        return -1;
+    }
+    if (vmm64_virt_to_phys(pml4, page)) {
+        pmm64_free_page(phys);
+        user_process_mem_uncharge(1);
+        return 0;
+    }
+    uint64_t flags = 0x001ULL | 0x004ULL;
+    if (v->prot & 2) flags |= 0x002ULL;
+    if (!(v->prot & 4)) flags |= (1ULL << 63);
+    int mrc = vmm64_map_page_if_absent(pml4, page, phys, flags);
+    if (mrc != 0) {
+        pmm64_free_page(phys);
+        user_process_mem_uncharge(1);
+        return mrc > 0 ? 0 : -1;
+    }
+    return 0;
+}
+
+/* C4: 共享文件映射缺页。命中/建立全局文件页缓存，再以 PAGE_SHM 标记
+ * 映射到当前进程；页缓存页归内核所有，不扣本进程配额、退出不归还。 */
+static int mm64_lazy_shared_file_page(uint64_t pml4, uint64_t page,
+                                      const mm_vma_info_t *v)
+{
+    extern int vmm64_map_page_if_absent(uint64_t pml4_addr, uint64_t virt,
+                                        uint64_t phys, uint64_t flags);
+    extern uint64_t vmm64_virt_to_phys(uint64_t pml4_addr, uint64_t virt);
+    if (!v || v->prot == 0) return -1;
+    if (vmm64_virt_to_phys(pml4, page)) return 0;
+    int64_t foff = (int64_t)v->file_page_off + (int64_t)(page - v->start);
+    if (foff < 0 || (uint64_t)foff >= (uint64_t)v->file_size) return -1;
+    uint64_t phys = 0;
+    if (mm_pcache_get_or_load((int)v->file_id, (uint64_t)foff,
+                              v->file_size, &phys) != 0)
+        return -1;
+    uint64_t flags = 0x001ULL | 0x004ULL | 0x400ULL; /* PAGE_SHM: 缓存所有 */
+    if (v->prot & 2) flags |= 0x002ULL;
+    if (!(v->prot & 4)) flags |= (1ULL << 63);
+    int mrc = vmm64_map_page_if_absent(pml4, page, phys, flags);
+    return mrc == 0 ? 0 : (mrc > 0 ? 0 : -1);
+}
+
+static int mm64_lazy_vma_page(uint64_t pml4, uint64_t page,
+                              const mm_vma_info_t *v)
+{
+    if (!v) return -1;
+    if (v->kind == MM_VMA_KIND_FILE_PRIVATE) {
+        g_mm_stats.fault_priv++;
+        return mm64_lazy_private_file_page(pml4, page, v);
+    }
+    if (v->kind == MM_VMA_KIND_FILE_SHARED) {
+        g_mm_stats.fault_shared++;
+        return mm64_lazy_shared_file_page(pml4, page, v);
+    }
+    g_mm_stats.fault_anon++;
+    return mm64_lazy_alloc_page(pml4, page, v->prot);
+}
+
+/* 用户态 #PF 入口（lib64.c）：只有非 present 的用户窗口地址才尝试按需分配。
  * 已换出页由调用方先走 swap-in；present 写故障走 COW；其余返回 -1 交由原终止路径。 */
 int mm64_handle_user_fault(uint64_t pml4, uint64_t cr2, uint64_t err)
 {
@@ -536,17 +1112,17 @@ int mm64_handle_user_fault(uint64_t pml4, uint64_t cr2, uint64_t err)
     int slot = mm64_cur_slot();
     if (!mm_vma_slot_ok(slot)) return -1;
     uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
-    uint32_t prot = 0;
-    int found = mm_vma_find_containing_locked(slot, page, &prot);
+    mm_vma_info_t v;
+    int found = mm_vma_lookup_locked(slot, page, &v);
     spinlock_unlock_irqrestore(&g_mmap_lock, lk);
-    if (!found || prot == 0) return -1;
-    if ((err & 2) && !(prot & 2)) return -1;    /* 写只读 VMA */
-    if ((err & 16) && !(prot & 4)) return -1;   /* 取指无 PROT_EXEC */
-    return mm64_lazy_alloc_page(pml4, page, prot);
+    if (!found || v.prot == 0) return -1;
+    if ((err & 2) && !(v.prot & 2)) return -1;    /* 写只读 VMA */
+    if ((err & 16) && !(v.prot & 4)) return -1;   /* 取指无 PROT_EXEC */
+    return mm64_lazy_vma_page(pml4, page, &v);
 }
 
 /* 内核访问用户内存前调用（user_access64.c / mlock）：确保该页 present。
- * 若页已换出则换入；若是未 touch 的匿名 VMA 则分配零页；其余仍按原路径失败。 */
+ * 若页已换出则换入；若是未 touch 的 VMA 则按后端分配；其余仍按原路径失败。 */
 int mm64_ensure_user_page(uint64_t pml4, uint64_t va, int write)
 {
     extern uint64_t vmm64_virt_to_phys(uint64_t pml4_addr, uint64_t virt);
@@ -563,12 +1139,12 @@ int mm64_ensure_user_page(uint64_t pml4, uint64_t va, int write)
     int slot = mm64_cur_slot();
     if (!mm_vma_slot_ok(slot)) return -1;
     uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
-    uint32_t prot = 0;
-    int found = mm_vma_find_containing_locked(slot, page, &prot);
+    mm_vma_info_t v;
+    int found = mm_vma_lookup_locked(slot, page, &v);
     spinlock_unlock_irqrestore(&g_mmap_lock, lk);
-    if (!found || prot == 0) return -1;
-    if (write && !(prot & 2)) return -1;
-    return mm64_lazy_alloc_page(pml4, page, prot);
+    if (!found || v.prot == 0) return -1;
+    if (write && !(v.prot & 2)) return -1;
+    return mm64_lazy_vma_page(pml4, page, &v);
 }
 
 /* 调用方必须已持 g_mmap_lock。从单调 arena 划 bytes；成功即推进游标。 */
@@ -836,7 +1412,6 @@ int64_t mm64_map_phys_internal(uint64_t phys_addr, uint64_t length, int prot)
     }
 
     uint64_t bytes = (length + 0xFFFULL) & ~0xFFFULL;
-    int lazy_anon = !file_backed;   /* 物理/文件映射已提前返回；匿名区间按需分页 */
     uint64_t aligned = 0;
     uint64_t end;
     uint64_t map_addr;
@@ -874,14 +1449,15 @@ int64_t mm64_map_phys_internal(uint64_t phys_addr, uint64_t length, int prot)
             extern void vmm64_unmap_page(uint64_t pml4, uint64_t virt);
             extern int vmm64_get_page_flags(uint64_t pml4, uint64_t virt,
                                             uint64_t *out_flags);
+            (void)mm64_file_flush_current_range(aligned, aligned + bytes);
             for (uint64_t v = aligned; v < aligned + bytes; v += 4096) {
                 uint64_t oldp = vmm64_virt_to_phys(pml4, v);
                 if (!oldp) continue;
                 uint64_t oldf = 0;
                 int have_f = (vmm64_get_page_flags(pml4, v, &oldf) == 0);
                 vmm64_unmap_page(pml4, v);
-                /* MAP_PHYS/帧缓冲借用页不归本进程，不能释放也不能扣配额。 */
-                if (have_f && (oldf & 0x800ULL)) continue;
+                /* 借用页/共享页缓存页不归本进程，不能释放也不能扣配额。 */
+                if (have_f && (oldf & (0x800ULL | 0x400ULL))) continue;
                 pmm64_free_page(oldp & ~0xFFFULL);
                 old_freed++;
             }
@@ -906,8 +1482,26 @@ int64_t mm64_map_phys_internal(uint64_t phys_addr, uint64_t length, int prot)
         }
     }
     end = aligned + bytes;
-    /* S1: 匿名区间只登记 VMA，不预分配物理页；首次读/写/取指在 #PF 里清零分配。 */
-    if (lazy_anon) {
+    /* C4: 匿名与文件映射都只登记 VMA、不预分配物理页；首次访问在 #PF
+     * 按 VMA 后端加载（匿名清零 / 文件私有页 / 共享页缓存）。 */
+    if (file_backed) {
+        int64_t file_off0 = off + ((int64_t)aligned - (int64_t)map_addr);
+        if (file_off0 < 0) {
+            if (auto_va) mm64_release_va_range(aligned, end);
+            return -1;
+        }
+        int shared = (flags & 0x01) != 0;   /* MAP_SHARED / MAP_SHARED_VALIDATE */
+        if (mm64_vma_register_file(aligned, end, (uint32_t)(prot & 7), shared,
+                                   fpath, file_size, (uint64_t)file_off0) != 0) {
+            if (auto_va) mm64_release_va_range(aligned, end);
+            return -12;
+        }
+        { static int logged; if (logged++ < 8)
+            vga_printf("[MM-FILE] %s fd=%d off=%llu len=%u -> va=%llx\n",
+                       shared ? "SHARED" : "PRIVATE", fd,
+                       (unsigned long long)file_off0, (unsigned)length,
+                       (unsigned long long)aligned); }
+    } else {
         if (mm64_vma_register_range(aligned, end, (uint32_t)(prot & 7)) != 0) {
             if (auto_va) mm64_release_va_range(aligned, end);
             return -12;
@@ -918,136 +1512,8 @@ int64_t mm64_map_phys_internal(uint64_t phys_addr, uint64_t length, int prot)
          * 避免后续匿名 mmap 复用覆盖。已在锁内完成。 */
         mm64_note_explicit_map(aligned, end);
     }
-    /* P1: 文件映射仍按最大页数预记配额；匿名映射按实际缺页逐页 charge。 */
-    uint64_t mem_pages = lazy_anon ? 0 : (bytes / 4096);
-    if (!lazy_anon && user_process_mem_charge(mem_pages) != 0) {
-        if (auto_va) mm64_release_va_range(aligned, end);
-        return -12; /* ENOMEM */
-    }
-    if (lazy_anon) {
-        { extern void user_process_heartbeat(void); user_process_heartbeat(); }
-        return (int64_t)aligned;
-    }
-    /* PTE flags: PRESENT=1, USER=4, WRITABLE=2; NX=bit63 */
-    uint64_t pte_flags = 0x001 | 0x004;  /* PRESENT | USER */
-    if (prot & 2) pte_flags |= 0x002;    /* PROT_WRITE */
-    /* 默认 NX=1 (不可执行); PROT_EXEC 时清 NX */
-    pte_flags |= (1ULL << 63);
-    if (prot & 4) pte_flags &= ~(1ULL << 63);  /* PROT_EXEC */
-    /* M5-00: 文件映射改为 1MB 窗口分块读 + 批量建 PTE。
-     * 旧实现为整个文件申请连续物理内存（libLLVM 需要 128MB），再逐页分配、
-     * 逐字节清零、逐页 vmm64_map_page —— 每页一次跨核 IPI shootdown，
-     * 32 位 xash 映射 libLLVM-15 时单个 mmap 耗时超过 watchdog 窗口。
-     * 现在复用 1MB 缓冲分块读取；页面用 vmm64_map_page_local 建 PTE，
-     * 循环结束后统一 reload CR3 + 一次跨核全刷。 */
-    #define MMAP_FILE_CHUNK_BYTES (1024u * 1024u)
-    extern int ext2_64_read_contig(const char *path, uint32_t offset,
-                                   uint32_t size, uint8_t *buffer);
-    extern int vmm64_map_page_local(uint64_t pml4_addr, uint64_t virt,
-                                    uint64_t phys, uint64_t flags);
-    uint8_t *cbuf = 0; uint64_t cbuf_phys = 0;
-    uint64_t cbuf_start = 0; uint32_t cbuf_len = 0;
-    if (file_backed && file_size > 65536) {
-        uint64_t ph = pmm64_alloc_pages(MMAP_FILE_CHUNK_BYTES / 4096);
-        if (ph) { cbuf = (uint8_t *)vmm64_phys_to_virt(ph); cbuf_phys = ph; }
-    }
-    uint64_t mapped = aligned;
-    for (uint64_t v = aligned; v < end; v += 4096) {
-        uint64_t phys = pmm64_alloc_page();
-        if (!phys) goto fail;
-        uint8_t *kvirt = (uint8_t *)vmm64_phys_to_virt(phys);
-        int page_filled = 0;
-        if (file_backed) {
-            /* 关键：addr/off 的低 12 位相同但**不一定是 0**（glibc 映射
-             * libc 的第 4 个 LOAD 时 addr=...+0xC60、off=...+0xC60）。
-             * 页 v 对应的文件偏移必须是 off + (v - addr)，而不是
-             * off + (v - 页对齐后的 addr)——后者会整体错位 0xC60 字节，
-             * 读出来的 PT_DYNAMIC 是一堆垃圾（表现为 libc「没有版本信息」）。 */
-            int64_t delta = (int64_t)v - (int64_t)map_addr;
-            int64_t file_off = (int64_t)off + delta;
-            if (file_off >= 0 && (uint64_t)file_off < file_size) {
-                uint32_t want = 4096;
-                if ((uint64_t)file_off + want > file_size)
-                    want = (uint32_t)(file_size - (uint64_t)file_off);
-                uint32_t copied = 0;
-                if (cbuf) {
-                    while (copied < want) {
-                        uint64_t fo = (uint64_t)file_off + copied;
-                        uint64_t base = fo & ~(uint64_t)(MMAP_FILE_CHUNK_BYTES - 1);
-                        if (cbuf_len == 0 || cbuf_start != base) {
-                            uint32_t rlen = file_size - (uint32_t)base;
-                            if (rlen > MMAP_FILE_CHUNK_BYTES) rlen = MMAP_FILE_CHUNK_BYTES;
-                            if (ext2_64_read_contig(fpath, (uint32_t)base, rlen, cbuf)
-                                != (int)rlen) {
-                                cbuf_len = 0;
-                                break;
-                            }
-                            cbuf_start = base;
-                            cbuf_len = rlen;
-                        }
-                        uint32_t in_off = (uint32_t)(fo - cbuf_start);
-                        if (in_off >= cbuf_len) { cbuf_len = 0; break; }
-                        uint32_t n = cbuf_len - in_off;
-                        if (n > want - copied) n = want - copied;
-                        memcpy(kvirt + copied, cbuf + in_off, n);
-                        copied += n;
-                    }
-                }
-                if (copied < want) {
-                    if (ext2_64_read_file_offset(fpath, kvirt + copied,
-                                                 want - copied,
-                                                 (uint32_t)(file_off + copied)) < 0) {
-                        pmm64_free_page(phys);
-                        goto fail;
-                    }
-                    copied = want;
-                }
-                if (want < 4096) memset(kvirt + want, 0, 4096 - want);
-                page_filled = 1;
-            }
-        }
-        if (!page_filled) {
-            /* 匿名页 / 文件洞 / 文件末尾后的 bss 页：整页清零 */
-            memset(kvirt, 0, 4096);
-        }
-        if (vmm64_map_page_local(pml4, v, phys, pte_flags) != 0) {
-            pmm64_free_page(phys);
-            goto fail;
-        }
-        mapped = v + 4096;
-    }
-    /* 游标在选地址时已经推进（空洞也在锁内切走），这里不再回写游标：
-     * 旧代码在锁外用入口处读到的旧 mmap_heap 比较/回写，并发时会把
-     * 低区游标倒回旧值，之后新映射就会压到已加载的库/线程栈上。 */
-    if (cbuf) {
-        for (uint64_t i = 0; i < MMAP_FILE_CHUNK_BYTES / 4096; i++)
-            pmm64_free_page(cbuf_phys + i * 4096);
-    }
-    __asm__ volatile("mov %%cr3, %%rax; mov %%rax, %%cr3" ::: "rax", "memory");
     { extern void user_process_heartbeat(void); user_process_heartbeat(); }
     return (int64_t)aligned;
-
-fail:
-    if (cbuf) {
-        for (uint64_t i = 0; i < MMAP_FILE_CHUNK_BYTES / 4096; i++)
-            pmm64_free_page(cbuf_phys + i * 4096);
-    }
-    /* 部分失败时回收已映射页，避免"返回成功但只映射了一半" */
-    {
-        extern void vmm64_unmap_page(uint64_t pml4, uint64_t virt);
-        extern uint64_t vmm64_virt_to_phys(uint64_t pml4, uint64_t virt);
-        for (uint64_t v = aligned; v < mapped; v += 4096) {
-            uint64_t phys = vmm64_virt_to_phys(pml4, v);
-            vmm64_unmap_page(pml4, v);
-            if (phys) pmm64_free_page(phys & ~0xFFFULL);
-        }
-        user_process_mem_uncharge(mem_pages);
-        if (auto_va) {
-            mm64_release_va_range(aligned, end);
-        }
-        __asm__ volatile("mov %%cr3, %%rax; mov %%rax, %%cr3" ::: "rax", "memory");
-    }
-    return -12;
 }
 
 /* V0.20.90: munmap 真实回收
@@ -1070,16 +1536,18 @@ fail:
     uint64_t bytes = (length + 0xFFFULL) & ~0xFFFULL;
     if (!user_va_range_ok(start, start + bytes)) return -1;
     uint64_t end = start + bytes;
-    /* S1: 先移除/切分匿名 VMA；表满导致失败时不破坏任何页表。 */
+    /* C4: 共享文件页在解除映射前先写回，保证 munmap 后文件内容保留。 */
+    (void)mm64_file_flush_current_range(start, end);
+    /* S1: 先移除/切分 VMA；表满导致失败时不破坏任何页表。 */
     if (mm64_vma_trim_range(start, end) != 0) return -12;
     uint64_t freed = 0;
     for (uint64_t v = start; v < end; v += 4096) {
-        /* P1: 真实回收物理页，并同步域内存计数；MAP_PHYS 借用页只拆映射。 */
+        /* P1: 真实回收物理页，并同步域内存计数；MAP_PHYS 借用页、共享页缓存页只拆映射。 */
         uint64_t phys = vmm64_virt_to_phys(pml4, v);
         uint64_t pflags = 0;
         int have_f = phys && (vmm64_get_page_flags(pml4, v, &pflags) == 0);
         vmm64_unmap_page(pml4, v);
-        if (phys && !(have_f && (pflags & 0x800ULL))) {
+        if (phys && !(have_f && (pflags & (0x800ULL | 0x400ULL)))) {
             pmm64_free_page(phys & ~0xFFFULL);
             freed++;
         }
@@ -1161,16 +1629,18 @@ int64_t mm64_mremap(uint64_t old_addr, uint64_t old_size,
     /* 原地收缩，或等长原地返回。 */
     if (new_bytes <= old_bytes &&
         (!(flags & MREMAP_FIXED) || new_addr == old_addr)) {
-        if (new_bytes < old_bytes &&
-            mm64_vma_trim_range(old_addr + new_bytes, old_addr + old_bytes) != 0)
-            return -12;
+        if (new_bytes < old_bytes) {
+            (void)mm64_file_flush_current_range(old_addr + new_bytes, old_addr + old_bytes);
+            if (mm64_vma_trim_range(old_addr + new_bytes, old_addr + old_bytes) != 0)
+                return -12;
+        }
         uint64_t freed = 0;
         for (uint64_t v = old_addr + new_bytes; v < old_addr + old_bytes; v += 0x1000) {
             uint64_t phys = vmm64_virt_to_phys(pml4, v);
             uint64_t pflags = 0;
             int have_f = phys && (vmm64_get_page_flags(pml4, v, &pflags) == 0);
             vmm64_unmap_page(pml4, v);
-            if (phys && !(have_f && (pflags & 0x800ULL))) {
+            if (phys && !(have_f && (pflags & (0x800ULL | 0x400ULL)))) {
                 pmm64_free_page(phys & ~0xFFFULL);
                 freed++;
             }
@@ -1259,6 +1729,19 @@ int64_t mm64_mremap(uint64_t old_addr, uint64_t old_size,
     return 0;
 }
 
+
+/* C4: msync(2)。MS_ASYNC/MS_INVALIDATE/MS_SYNC 都做同步写回（最保守且
+ * 保证 msync 返回后文件内容可见）；只处理当前进程 VMA 中的共享文件映射。 */
+int64_t sys_msync(uint64_t addr, uint64_t length, int flags)
+{
+    if (flags & ~(1 | 2 | 4)) return -22;
+    if (length == 0) return 0;
+    if (length > USER_WIN_END - USER_WIN_BASE) return -22;
+    uint64_t start = addr & ~0xFFFULL;
+    uint64_t bytes = (length + 0xFFFULL) & ~0xFFFULL;
+    if (!user_va_range_ok(start, start + bytes)) return -22;
+    return mm64_file_flush_current_range(start, start + bytes);
+}
 
 /* P1-4: mlock 软件锁定位。只锁当前用户页表里已 present 的用户页；
  * 换出路径 vmm64_swap_out 会跳过 PAGE_LOCKED 页。 */
