@@ -467,6 +467,7 @@ class Gate:
             time.sleep(3.0)
             confirm_shot = self.shot("10_quit_confirm")
             if self.diff_pixels(menu_shot, confirm_shot) < 5000:
+                self.ut_dump_snapshot("quit confirm missing")
                 raise GateError("点击 Quit 后未出现退出确认框")
             # OK button approx (410,471); pointer now at (125,719)
             self.mouse_move_steps(285, -245, steps=10, settle=0.2)

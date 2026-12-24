@@ -316,6 +316,12 @@ void smp_timer_tick(void)
     if (cpu_id < MAX_CPUS) {
         per_cpu_timer_ticks[cpu_id]++;
     }
+    /* OPEN-C2-10: AP 时间片每 tick 都记账，不受下面 uthread guard 影响；
+     * 到期标志等 guard 放行后由调度块消费。 */
+    if (cpu_id != bsp_cpu_id) {
+        extern void process64_ap_tick_charge(uint32_t cpu);
+        process64_ap_tick_charge(cpu_id);
+    }
 
     /* wait4 直接切换期间，本核定时器只计数并回 EOI，不跑调度：
      * 父进程栈已经换成私有副本/子进程栈，tick 里再 context_switch
@@ -347,9 +353,11 @@ void smp_timer_tick(void)
     {
         extern int process64_ap_sched_ready(void);
         extern int process64_schedule(void);
+        extern int process64_ap_tick_should_schedule(uint32_t cpu);
         if (HS_AP_SCHED_ENABLED && process64_ap_sched_ready()) {
             if (cpu_id != bsp_cpu_id) {
-                (void)process64_schedule();
+                if (process64_ap_tick_should_schedule(cpu_id))
+                    (void)process64_schedule();
             } else {
                 /* C2 OPEN-C2-02: BSP 只有存在明确归属 cpu0 的 READY 进程
                  * （父在 AP 时 fork 到 BSP 的子进程）才在 tick 中切入，平时不打扰
