@@ -1,0 +1,1836 @@
+[Stage2_64] Starting...
+[Stage2_64] DBG: LM capable=YES
+[Stage2_64] DBG: cfg sector valid
+[Stage2_64] Boot menu starting...
+[Stage2_64] Saved boot choice found (ESC=menu, 2s)
+[Stage2_64] Setting VBE mode 1024x768x32...
+[M70] edid=0400x0300 mm=0104x00C3
+[M70] vbe candidates=0036
+[M70] edid picked=0400x0300x0018
+[Stage2_64] VBE mode set OK
+[Stage2_64] Loading kernel...
+[Stage2_64] Kernel loaded OK
+[Stage2_64] Entering protected mode...
+[Stage2_64] Protected mode OK
+[Stage2_64] Kernel copied to 0x100000
+[Stage2_64] CPU supports long mode
+[Stage2_64] Page tables built, enabling paging...
+LM>
+JMP>
+�-
+[UART] COM1 initialized at 115200 baud
+=== HepuOS 64-bit Kernel booting ===
+[OK] Long mode active
+[BOOT] cores cycles=0x43C1FB4
+[BOOT] cores
+[INIT] phase:  cores subsystem 
+[OK] Physical memory manager initialized
+[BOOT] step1 done
+[BOOT] step2 done (drv_init)
+[OK] Kernel heap initialized
+[OK] Crypto core initialized
+[OK] PIT timer initialized
+[OK] Switched to kernel page tables
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x60D9F4A
+[BOOT] hw_driver
+[INIT] phase:  HW driver 
+[OK] Early IDT installed
+[GFX64] early fb text mirror active: 0x400x0x300
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[APIC] Switched to pure APIC mode
+[OK] TSS loaded (0x38)
+[APIC] timer calibrated: tick_hz=0x3BBE3FE ICR=0xF4B5 src=HPET
+[APIC] send INIT to CPU 0x1
+[APIC] INIT sent
+[APIC] send STARTUP vector=0x8 to CPU 0x1
+[SB18] cpu=[APIC] STARTUP sent
+0x0000000000000001 tss_sel=0x0000000000000048 rsp0=0x00000000002ae460 rsp_now=0x0000000002978cd0
+[SB17] cpu=0x0000000000000001 gs_percpu=0x0000000000390ce0
+[SB19] cpu=0x0000000000000001 lapic_id=0x0000000000000001 ver=0x0000000000000014
+[APIC] timer calibrated: tick_hz=0x3BBE3FE ICR=0xF4B5 src=HPET
+[OK] SMP done
+[BOOT] step5 done (SMP)
+0000000000390CA000000000002729500000000000390CA0[BOOT] security cycles=0xC370B9C
+[BOOT] security
+[INIT] phase:  security encryption 
+[BOOT] fs cycles=0xED43AA4
+[BOOT] fs
+[INIT] phase:  fs 
+[OK] ext2 filesystem mounted
+[CONFORM64] read_c32=MISSING
+[CONFORM64] verify_c64=FROM_64BIT
+[BOOT] step6 done (ext2)
+[EVENT] early save to /hepu_events.log
+[GFX64] boot mode table: 0x6 entries
+[GFX64] bochs dispi 0x400x0x300x32
+[GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+[OK] Graphics initialized
+[BOOT] net cycles=0x1E8C94CA
+[BOOT] net
+[INIT] phase:  net proto 
+[OK] Ethernet driver initialized
+[OK] Network stack initialized (ETH/ARP/IP/IPv6/ICMP/ICMPv6/UDP/TCP)
+[BOOT] sys_service cycles=0x1F144A9E
+[BOOT] sys_service
+[INIT] phase:  system service 
+[SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+[UART] COM1 initialized at 115200 baud
+[OK] All drivers registered to unified framework
+[OK] E1000 initialized
+[OK] Network up (E1000 + TCP/IP, static 10.0.2.15)
+[BOOT] app_framework cycles=0x23A92D2C
+[BOOT] app_framework
+[INIT] phase:  app framework 
+[DESKTOP64] Desktop initialized: 1024x768
+[INIT] Desktop environment ready
+[LUA64] selftest start
+hepu lua Lua 5.4
+sum(1..100)=5050
+sqrt2=1.414213
+table=1,4,9,16,25
+acc=66666.6666
+[LUA64] selftest result: ok
+[HPET] tick对账 kernel_tick=0x17A hpet_tick=0xF
+[EVENT] saved to /hepu_events.log
+[RSA] sig verify init 
+[RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+[ECDHE] ECDHE init 
+[ECDHE] supports: secp256r1, secp384r1, secp521r1, X25519
+[X509] cert verify init 
+[X509] supports RSA/ECDSA, SHA1/SHA256/SHA384/SHA512
+[TLS] TLS/SSL encryption transport init 
+[TLS] supports TLS 1.2/1.3, AES-128/256-GCM
+[TLS-CRYPTO] initialized
+[TLS-HS] TLS handshake module init 
+[TLS-HS] integrated: ECDHE+RSA+HKDF+X.509
+[TLS-CLIENT] initialized (TLS 1.2)
+[TLS-REC] TLS 1.3 record layer initialized
+[OK] Crypto full + TLS ready
+[REG] user programs registered, starting autorun set...
+[REG] exec /bin/hello.elf[USER64] exec: /bin/hello.elf
+[USER64] exec: read 9368 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x3
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x8C3, memsz=0x8C3
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x250, memsz=0x250
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/hello.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/hello.elf (CR3=0x0000000002E62000)
+========================================
+  HepuOS 64-bit User Mode Application
+  Hello World from ELF64 user space!
+========================================
+
+This program runs in ring 3 (user mode).
+It uses syscall instruction to request
+kernel services.
+
+PID: 100
+System time: 1798138991
+
+System calls tested:
+  - write (fd=1, stdout)
+  - getpid
+  - time
+  - exit (code=0)
+
+User mode application completed.
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/hello.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+[USER64] exec: read 9160 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x3
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x663, memsz=0x663
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x180, memsz=0x180
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x00000000007A2F80 (exec stack copy skipped)
+[USER64] Switching to user process /bin/sec_test.elf (CR3=0x0000000002E62000)
+SEC-OK valid user write
+valid    write ret=24 (expect 24)
+[SECURITY] copy_from_user: invalid user address 0x...
+kernel   write ret=-1 (expect -1)
+[SECURITY] copy_from_user: invalid user address 0x...
+unmapped write ret=-1 (expect -1, no crash)
+SEC-TEST DONE
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/clone_test.elf rc=-2
+ -> not found
+[REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+[USER64] exec: read 9088 bytes
+[USER64] exec: entry=0x00000000400000F0
+[ELF64] Loading ELF64: entry=0x400000F0, phdr=0x4
+[ELF64] Total memory needed: 0x3000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x43A, memsz=0x43A
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x79, memsz=0x79
+[ELF64] Segment 0x2: vaddr=0x40002000, filesz=0x0, memsz=0x2E0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 3 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x00000000007A2F80 (exec stack copy skipped)
+[USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002E62000)
+PID PPID STATE PRI PAGES NAME
+0 0 RUN 0 0 idle
+901 0 RUN 0 0 idle1
+1 0 READY 0 4 kbeat
+2 0 READY 2 4 khouse
+3 0 READY 3 4 kstat
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 8912 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x4
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x3A2, memsz=0x3A2
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x5C, memsz=0x5C
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x40000120 phnum=0x4 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x2E65C78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x00000000007A2F80 (exec stack copy skipped)
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002E62000)
+pid=100 uid=0 euid=0 gid=0 egid=0
+clock_gettime ret=0 sec=1798138992 nsec=0
+OK
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=000007E9 bytes=007E9000 w=00000400 h=00000300
+[GFXDB] backend equivalence PASS bpp=0x20 lfb=0x52F49DC5 exp=0x52F49DC5 mirror=0x52F49DC5
+[DESKOWN] owner slot=0x0 (dirty+zorder+focus armed)
+[WM] create owner-probe 320x200
+[DESKOWN] zorder/focus selftest PASS pass=0x3 reject=0x0 create_probe=0x1 fail_code=0x0
+[DESKOWN] selftest PASS pass=00000003 reject=00000000 create_probe=00000001 fail_code=00000000
+[USB64] No UHCI controller found
+[EHCI64] No EHCI controller found
+[XHCI] Controller not found
+[WALLPAPER] layout loaded=Fill
+[TZ] utc_offset_min=480 source=default
+[DISPLAY] runtime modes available: 1600x1200 1280x1024 1152x864 1024x768
+[DISP] list cw=00000400 ch=00000300 live=00000001 m0=00000640x000004B0 m1=00000500x00000400
+[Hepu Desktop] config: 3 sections, background=0xf0ebe0
+[SCALE] edid dpi=00000064 -> 00000064%
+[DISPLAY] auto scale=100% (screen 1024x768)
+[SCALE] pct=00000064 bar_h=00000020 island=00000078 accent=00C9A96E theme=00000000
+[NOTIFY] Welcome to Hepu OS: Hepu Desktop loaded
+[SB22] tlb shootdowns=0x21
+[WM] create Settings 600x560
+[WM] layout Settings min=480x440
+[BAT] smbios=0x1 chassis=0x2 form=other
+[BAT] acpi=0x1 fadt=0x1 dsdt=0x1 ssdt=0x0 battery=absent
+[BAT] state=absent form_factor=other acpi_battery=absent reason=no-acpi-battery
+[AML] tables=0x1 nodes=0x0 degraded=0x0
+[BAT] aml: PNP0C0A device not found in namespace
+[DESKTOP] ext app cs16 name=CS 1.6 runtime=session-x11
+[DESKTOP] external apps registered=1
+[TTF64] Terminal font loaded: 0x3FBD glyphs, 0xE tables
+[FONT64] full OpenMono Nerd loaded from /fonts (0x329A88 bytes)
+[Hepu Desktop] Initialized (1024x768)
+[DESKTOP64] Hepu Desktop started via desk_registry
+[DESKTOP64] Desktop running with mouse support
+[SERVICES] gui active healthy
+[IPV6] DAD valid fe80:0:0:0:5054:ff:fe12:3456 (link-local)
+[IPV6] MLDv2 report groups=2
+[IPV6] default router fe80:0:0:0:0:0:0:2
+[IPV6] SLAAC tentative fec0:0:0:0:5054:ff:fe12:3456/64
+[IPV6] DAD probe fec0:0:0:0:5054:ff:fe12:3456 (global)
+[DHCP64] Sending Discover...
+[DHCP64] discover rc=0x126
+[SERVICES] start late boot service ...
+[SERVICES] start: residentd
+[PROC64] Created process: residentd (pid=4, prio=2)
+[RESIDENT] spawn pid=0x4 cpu=0x1
+[RESIDENT] launching user ELF on AP
+[USER64] exec: /bin/resident.elf
+[USER64] exec: read 13936 bytes
+[USER64] exec: entry=0x0000000040001230
+[ELF64] Loading ELF64: entry=0x40001230, phdr=0x4
+[ELF64] Total memory needed: 0x4000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1621, memsz=0x1621
+[ELF64] Segment 0x1: vaddr=0x40002000, filesz=0x217, memsz=0x217
+[ELF64] Segment 0x2: vaddr=0x40003000, filesz=0x0, memsz=0x11C
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 4 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/resident.elf (PID=100, entry=0x0000000040001230)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/resident.elf (CR3=0x0000000002E62000)
+[SERVICES] started: residentd (healthy)
+[RESIDENT] start
+[SERVICES] late boot services started: 1
+[BOOT] desktop_frame1
+[GEOM] pct=100 screen=1024x768 logical=1024x768 | sidebar x=10 y=50 w=280 h=500 | cc x=654 y=48 w=360 h=390 | gap_x=364
+[GEOM] theme accent=0xc9a96e panel_bg=0xe8dfd0 panel_fg=0x5c4a32 tab=0
+[GEOM] sidebar clamped: w=280 h=500 right=290 bottom=550 (caps 409/702)
+[PNG64] read n=8022 sig=137,80,78,71
+[PNG64] decoded 128x128 px0=6,6,4,0
+[RESIDENT] data link ready
+[RESIDENT] ipc mailbox ready pid=100
+[PNG64] wallpaper 0 ok read=29667 512x288
+[HSUI] nav hit selftest PASS items=0x8
+[HSUI] swatch hit selftest PASS items=0x8
+[CURSOR] load arrow=0 link=0 text=0 move=0 resize=0/0/0 wait=0 no=0 want=24 ready=1 nominal=24 hot=(1,0)
+[CURSOR] kind=1 at 512,384
+[DHCP64] Offer received, IP: 10.0.2.15
+[DHCP64] discover rc=0x12A
+[DHCP64] Sending Request...
+[DHCP64] IP assigned: 10.0.2.15
+[DHCP64] netmask: 255.255.255.0
+[DHCP64] gateway: 10.0.2.2
+[DHCP64] DNS: 10.0.2.3
+[DHCP64] lease: 0x15180s T1: 0xA8C0s
+[NOTIFY] Network connected: IP: 10.0.2.15
+[NET64] Probe: ICMP echo to gateway 10.0.2.2
+[ARP64] resolved 0xA000202 -> 0x52:0x55:0xA:0x0:0x2:0x2
+[NET64] Probe: TCP connect to 10.0.2.2:8081
+[NET64] Probe: TCP connect sock=0x0
+[ICMP64] echo reply from 10.0.2.2 id=0x1234 seq=0x0
+[TCP64] Connection established
+[NET64] Probe: TCP state=0x4
+[IPV6] DAD valid fec0:0:0:0:5054:ff:fe12:3456 (global)
+[IPV6] SLAAC address valid fec0:0:0:0:5054:ff:fe12:3456/64
+[IPV6] MLDv2 report groups=2
+[MEMPRESS] level=0x0 free=0x7C444000
+[P0] island t=8
+[P0] island t=16
+[P0] island t=24
+[P0] island t=32
+[P0] island t=40
+[P0] island t=48
+[P0] island t=56
+[P0] island t=64
+[RESIDENT] tick 2
+[P0] island t=72
+[P0] island t=80
+[P0] island t=88
+[P0] island t=96
+[P0] island t=100
+[P0] island t=92
+[RESIDENT] tick 4
+[P0] island t=84
+[LOGD] consumed=16 wrote=/var/log/hepu/20261224.log bytes=1352 last_seq=16 read=0 recover=0 remote=0/0
+[P0] island t=76
+[P0] island t=68
+[P0] island t=60
+[P0] island t=52
+[P0] island t=44
+[P0] island t=36
+[P0] island t=28
+[P0] island t=20
+[P0] island t=12
+[P0] island t=4
+[P0] island t=0
+[HTTP64] GET http://t.weather.itboy.net/api/weather/city/101250601
+[ARP64] resolved 0xA000203 -> 0x52:0x55:0xA:0x0:0x2:0x3
+[TCP64] Connection established
+[HTTP64] Received 4478 bytes
+[WX] weather fetched temp=5 desc=霾
+[DESKTOP] ext app cs16 name=CS 1.6 runtime=session-x11
+[DESKTOP] external apps registered=1
+[PERF] intervalK=000113C3 renderK=00008355 presentK=00000DD0 ratio=0000002F p99K=000616FB maxK=00065F09
+[PERF2] full=45 fd=11 fa=35 dirty=0 cursor=0 skip=255
+[LOGD] consumed=0 wrote=/var/log/hepu/20261224.log bytes=0 last_seq=23 read=16 recover=23 remote=0/0
+[Launcher] Starting: CS 1.6
+[DESKTOP] external launch queued id=cs16 entry=/usr/bin/xash-session.sh runtime=session-x11
+[DESKTOP64] Pending app request handled by Hepu Desktop
+[GAME] session begin id=cs16 runtime=session-x11 entry=/usr/bin/xash-session.sh
+[GAME] hepu_exec /bin/dash /usr/bin/xash-session.sh
+[USER64] exec: /bin/dash
+[USER64] exec: read 125640 bytes
+[USER64] exec: entry=0x0000000000004760
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x22000
+[ELF64] Loading ELF64: entry=0x4760, phdr=0xD
+[ELF64] Total memory needed: 0x22000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x36D8, memsz=0x36D8
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x12BB9, memsz=0x12BB9
+[ELF64] Segment 0x4: vaddr=0x17000, filesz=0x5864, memsz=0x5864
+[ELF64] Segment 0x5: vaddr=0x1DE30, filesz=0x1410, memsz=0x4140
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 34 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x50004760 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3BAEC80
+[UPROC] stack argc=0x2
+[UPROC] argv[0x0]=/bin/dash
+[UPROC] argv[0x1]=/usr/bin/xash-session.sh
+[USER64] initial stack: rsp=0x6FFFFC80 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/dash (PID=101, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x00000000007A2E50 (exec stack copy skipped)
+[USER64] Switching to user process /bin/dash (CR3=0x0000000003BAC000)
+[UNAME buf=0x1879045792]
+[XASH-SESSION] legacy app layout /root/xash (app_dir=/data/apps/cs16 missing)
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x390CA0 retrip=0x640EAB0C ursp=0x6FFFF690 w0x0=0x68010F40 w0x1=0x68013FD0 w0x2=0x680134C0 w0x3=0x68010828 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x3BAC000 cr3=0x3BAC000
+[ASPACE] fork: user aspace copied pml4=0x3D1F000 pd1[128] parent=0x3CB1027 child=0x3D22027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=5, prio=2)
+[USER64] fork child user slot pid=0x5 slot=0x2 proc64=0x6
+[SYSCALL] fork() created child pid: 5
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0x5
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hepu-rm pidx=6 ppid=5 slot=2
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hepu-rm envc=4
+[USER64] exec: /usr/bin/hepu-rm
+[USER64] exec: read 42688 bytes
+[USER64] exec: entry=0x000000004000113F
+[ELF64] Loading ELF64: entry=0x4000113F, phdr=0x7
+[ELF64] Total memory needed: 0xA000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1E8, memsz=0x1E8
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x5824, memsz=0x5824
+[ELF64] Segment 0x2: vaddr=0x40007000, filesz=0xE64, memsz=0xE64
+[ELF64] Segment 0x3: vaddr=0x40008FD0, filesz=0x160, memsz=0x7C0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 10 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x4000113F phnum=0x7 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x42FFBE8
+[UPROC] stack argc=0x5
+[UPROC] argv[0x0]=/usr/bin/hepu-rm
+[UPROC] argv[0x1]=-rf
+[UPROC] argv[0x2]=/tmp/.X0-lock
+[UPROC] argv[0x3]=/tmp/.X11-unix/X0
+[UPROC] argv[0x4]=/tmp/xorg.log
+[USER64] initial stack: rsp=0x6FFFFBE8 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hepu-rm (PID=103, entry=0x000000004000113F)
+[USER64] exec: process created (PID=103)
+[UPROC] pid=103 slot=3 active=1
+[USER64] Switching to user process /usr/bin/hepu-rm (CR3=0x00000000042FD000)
+
+[SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073766237
+[WAIT] ret=5
+[WAIT] pid=-1 opt=1
+[XASH-SESSION] start display=:0 xash=/root/xash/xash3d basedir=/root/hlds2
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x390CA0 retrip=0x640EAA97 ursp=0x6FFFF8D8 w0x0=0x640EA65F w0x1=0x6003B0C8 w0x2=0x6003B0C8 w0x3=0x6003B0D8 w0x4=0x6003B0D8 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x3BAC000 cr3=0x3BAC000
+[ASPACE] fork: user aspace copied pml4=0x3D20000 pd1[128] parent=0x3CB1027 child=0x3D23027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=6, prio=2)
+[USER64] fork child user slot pid=0x6 slot=0x2 proc64=0x6
+[SYSCALL] fork() created child pid: 6
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0x6
+[XASH-SESSION] xorg pid=6
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x390CA0 retrip=0x640EAB0C ursp=0x6FFFF850 w0x0=0x0 w0x1=0x68013FF8 w0x2=0x50021910 w0x3=0x68014DD0 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x3BAC000 cr3=0x3BAC000
+[EXECVE] enter path=/usr/lib/xorg/Xorg pidx=6 ppid=6 slot=2
+[SYSCALL] execve() -> hepu_exec: /usr/lib/xorg/Xorg envc=6
+[USER64] exec: /usr/lib/xorg/Xorg
+[ASPACE] fork: user aspace copied pml4=0x430F000 pd1[128] parent=0x3CB1027 child=0x4312027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=7, prio=2)
+[USER64] fork child user slot pid=0x7 slot=0x3 proc64=0x7
+[SYSCALL] fork() created child pid: 7
+[WAIT] pid=-1 opt=0
+[USER64] exec: read 2590200 bytes
+[USER64] exec: entry=0x000000000004CB50
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x277000
+[ELF64] Loading ELF64: entry=0x4CB50, phdr=0xF
+[ELF64] Total memory needed: 0x277000 bytes (code_start=0x40000, map_at=0x50000000)
+[ELF64] Segment 0x4: vaddr=0x40000, filesz=0x1A2CA9, memsz=0x1A2CA9
+[ELF64] Segment 0x5: vaddr=0x1E3000, filesz=0x77F74, memsz=0x77F74
+[ELF64] Segment 0x7: vaddr=0x25B070, filesz=0xE5F8, memsz=0x4C578
+[ELF64] Segment 0xA: vaddr=0x2A8000, filesz=0xE5F8, memsz=0xE5F8
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 631 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x4FFC0040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x5000CB50 phnum=0xF phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x46C2B30
+[UPROC] stack argc=0xF
+[UPROC] argv[0x0]=/usr/lib/xorg/Xorg
+[UPROC] argv[0x1]=-ac
+[UPROC] argv[0x2]=:0
+[UPROC] argv[0x3]=-config
+[UPROC] argv[0x4]=/etc/X11/xorg.conf
+[UPROC] argv[0x5]=-logfile
+[UPROC] argv[0x6]=/tmp/xorg.log
+[UPROC] argv[0x7]=-verbose
+[UPROC] argv[0x8]=3
+[UPROC] argv[0x9]=-noreset
+[UPROC] argv[0xA]=-novtswitch
+[UPROC] argv[0xB]=-listen
+[UPROC] argv[0xC]=tcp
+[UPROC] argv[0xD]=-nolisten
+[UPROC] argv[0xE]=local
+[USER64] initial stack: rsp=0x6FFFFB30 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/lib/xorg/Xorg (PID=104, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /usr/lib/xorg/Xorg (CR3=0x00000000046C0000)
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x7
+[EXECVE] enter path=/bin/xwait pidx=7 ppid=7 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/xwait envc=6
+[USER64] exec: /bin/xwait
+[USER64] exec: read 16040 bytes
+[USER64] exec: entry=0x0000000000001100
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x5000
+[ELF64] Loading ELF64: entry=0x1100, phdr=0xD
+[ELF64] Total memory needed: 0x5000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x6B0, memsz=0x6B0
+[ELF64] Segment 0x3: vaddr=0x1000, filesz=0x1F9, memsz=0x1F9
+[ELF64] Segment 0x4: vaddr=0x2000, filesz=0xF8, memsz=0xF8
+[ELF64] Segment 0x5: vaddr=0x3D98, filesz=0x278, memsz=0x280
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 5 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x60000000 ent=0x50001100 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x4AC0C20
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/xwait
+[USER64] initial stack: rsp=0x6FFFFC20 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/xwait (PID=102, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /bin/xwait (CR3=0x0000000004ABE000)
+[UNAME buf=0x1879045696]
+[UNAME buf=0x1879045456]
+[RESIDENT] tick 30
+[RESIDENT] tick 60
+[RESIDENT] tick 90
+[RESIDENT] tick 120
+[RESIDENT] tick 150
+[UNAME buf=0x1879042880]
+[RESIDENT] tick 180
+[RESIDENT] tick 210
+[RESIDENT] tick 240
+[RESIDENT] tick 270
+[RESIDENT] tick 300
+[RESIDENT] tick 330
+[RESIDENT] tick 360
+[RESIDENT] tick 390
+[UNMAPPED-LNX] 27
+[UNMAPPED-LNX] 26
+[UNMAPPED-LNX] 111
+[EXT2-64] hardlink: /tmp/.X0-lock -> /tmp/.tX0-lock
+[RESIDENT] tick 420
+[UNAME buf=0x1879045072]
+[UNAME buf=0x1879045072]
+[UNAME buf=0x1879045072]
+[RESIDENT] tick 450
+[UNMAPPED-LNX] 332
+[UNMAPPED-LNX] 303
+[UNAME buf=0x1879045904]
+[UNMAPPED-LNX] 201
+[UNMAPPED-LNX] 118
+[RESIDENT] tick 480
+[RESIDENT] tick 510
+[UNMAPPED-LNX] 204
+[UTHREAD] created tid=0x3E8 owner=0x4
+[PROC64] Created process: uthread_runner (pid=8, prio=4)
+[FORKPLACE] parent_cpu=0x1 target_cpu=0x0 pid=0x8
+[UTREMOTE] init runner pid=0x8 cpu=0x0
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3E8 (shared pml4, entry=0x0x64F3F84D, stack=0x0x72308B80)
+[UTREMOTE] offer tid=0x3E8 owner=0x4 cpu=0x0
+[UTREMOTE] runner online cpu=0x0
+[UTREMOTE] dispatch tid=0x3E8 owner=0x4 cpu=0x0 rip=0x64F3F84D fs=0x72309640 msrfs=0x72309640
+[UTHREAD] created tid=0x3E9 owner=0x4
+[CLONE] thread registered, pt_ref=0x2
+[CLONE] thread tid=0x3E9 (shared pml4, entry=0x0x64F3F84D, stack=0x0x72728B80)
+[UTREMOTE] yield tid=0x3E8 cpu=0x0
+[UTREMOTE] offer tid=0x3E9 owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3E9 owner=0x4 cpu=0x0 rip=0x64F3F84D fs=0x72729640 msrfs=0x72729640
+[UTREMOTE] yield tid=0x3E9 cpu=0x0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x390CE0 retrip=0x64F03A97 ursp=0x6FFFC058 w0x0=0x64F038CC w0x1=0x6003B0C8 w0x2=0x6003B0C8 w0x3=0x6003B0D8 w0x4=0x6003B0D8 w0x5=0x0 w0x6=0x0 w0x7=0xFF
+[FORKDBG] proc_pml4=0x46C0000 cr3=0x46C0000
+[ASPACE] fork: user aspace copied pml4=0x988F000 pd1[128] parent=0x4806027 child=0x98D3027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=9, prio=2)
+[USER64] fork child user slot pid=0x9 slot=0x3 proc64=0x9
+[SYSCALL] fork() created child pid: 9
+[FORKPLACE] parent_cpu=0x1 target_cpu=0x0 pid=0x9
+[FORKTRAMP] cpu=0x0 idx=0x9 pid=0x9
+[WAIT] pid=9 opt=0
+[EXECVE] enter path=/bin/sh pidx=9 ppid=9 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/sh envc=6
+[USER64] exec: /bin/sh
+[USER64] exec: read 125640 bytes
+[USER64] exec: entry=0x0000000000004760
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x22000
+[ELF64] Loading ELF64: entry=0x4760, phdr=0xD
+[ELF64] Total memory needed: 0x22000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x36D8, memsz=0x36D8
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x12BB9, memsz=0x12BB9
+[ELF64] Segment 0x4: vaddr=0x17000, filesz=0x5864, memsz=0x5864
+[ELF64] Segment 0x5: vaddr=0x1DE30, filesz=0x1410, memsz=0x4140
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 34 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x1680021DFC225FF ph1=0xFFFFFFD0E9000000 interp=0x60000000 ent=0x50004760 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0xE355B40
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=sh
+[UPROC] argv[0x1]=-c
+[UPROC] argv[0x2]="/usr/bin/xkbcomp" -w 1 "-R/usr/share/X11/xkb" -xkm "-" -em1 "The XKEYBOARD keymap compiler (xkbcomp) reports:" -emp "> " -eml "Errors from xkbcomp are not fatal to the X server" "/var/lib/xkb/server-0.xkm"
+[USER64] initial stack: rsp=0x6FFFFB40 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/sh (PID=105, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=105)
+[UPROC] pid=105 slot=5 active=1
+[USER64] Switching to user process /bin/sh (CR3=0x000000000E353000)
+[UNAME buf=0x1879045472]
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x390CA0 retrip=0x640EAB0C ursp=0x6FFFF810 w0x0=0x78 w0x1=0x68010B10 w0x2=0x68010658 w0x3=0x68010910 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0xE353000 cr3=0xE353000
+[ASPACE] fork: user aspace copied pml4=0xE4C3000 pd1[128] parent=0xE458027 child=0xE4C6027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=10, prio=2)
+[USER64] fork child user slot pid=0xA slot=0x3 proc64=0xA
+[SYSCALL] fork() created child pid: 10
+[FORKTRAMP] cpu=0x1 idx=0xA pid=0xA
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/xkbcomp pidx=10 ppid=10 slot=3
+[SYSCALL] execve() -> hepu_exec: /usr/bin/xkbcomp envc=6
+[USER64] exec: /usr/bin/xkbcomp
+[USER64] exec: read 222144 bytes
+[USER64] exec: entry=0x0000000000006210
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x39000
+[ELF64] Loading ELF64: entry=0x6210, phdr=0xD
+[ELF64] Total memory needed: 0x39000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x34E0, memsz=0x34E0
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x210CD, memsz=0x210CD
+[ELF64] Segment 0x4: vaddr=0x26000, filesz=0xD480, memsz=0xD480
+[ELF64] Segment 0x5: vaddr=0x349F0, filesz=0x2058, memsz=0x3D58
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 57 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x60000000 ent=0x50006210 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0xEA90B00
+[UPROC] stack argc=0xD
+[UPROC] argv[0x0]=/usr/bin/xkbcomp
+[UPROC] argv[0x1]=-w
+[UPROC] argv[0x2]=1
+[UPROC] argv[0x3]=-R/usr/share/X11/xkb
+[UPROC] argv[0x4]=-xkm
+[UPROC] argv[0x5]=-
+[UPROC] argv[0x6]=-em1
+[UPROC] argv[0x7]=The XKEYBOARD keymap compiler (xkbcomp) reports:
+[UPROC] argv[0x8]=-emp
+[UPROC] argv[0x9]=> 
+[UPROC] argv[0xA]=-eml
+[UPROC] argv[0xB]=Errors from xkbcomp are not fatal to the X server
+[UPROC] argv[0xC]=/var/lib/xkb/server-0.xkm
+[USER64] initial stack: rsp=0x6FFFFB00 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/xkbcomp (PID=106, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=106)
+[UPROC] pid=106 slot=6 active=1
+[USER64] Switching to user process /usr/bin/xkbcomp (CR3=0x000000000EA8E000)
+[UNAME buf=0x1879045408]
+[RESIDENT] tick 540
+[RESIDENT] tick 570
+
+[SYSCALL64] fork-child exit pidx=10 code=0 curidx=10 retrip=1680169841
+[WAIT] ret=10
+[WAIT] pid=-1 opt=1
+
+[SYSCALL64] fork-child exit pidx=9 code=0 curidx=9 retrip=1678682993
+[WAIT] ret=9
+[UTHREAD] created tid=0x3EA owner=0x4
+[CLONE] thread registered, pt_ref=0x3
+[CLONE] thread tid=0x3EA (shared pml4, entry=0x0x64F3F84D, stack=0x0x72829B80)
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3F84D fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] yield tid=0x3EA cpu=0x0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64EAA1E0 fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UNMAPPED-LNX] [TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+38
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1680010097
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[WAIT] ret=7
+[WAIT] pid=-1 opt=1
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[XASH-SESSION] x ready
+[XASH-SESSION] launching xash3d args=-game cstrike -fullscreen -width 1024 -height 768 -nosound +maxplayers 8 +map de_dust
+[XASH-SESSION] frame probe=/usr/lib/xash-frame-probe.so
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x390CA0 retrip=0x640EAB0C ursp=0x6FFFF8A0 w0x0=0x500219C0 w0x1=0x68013FF8 w0x2=0x68010838 w0x3=0x68010B80 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x3BAC000 cr3=0x3BAC000
+[ASPACE] fork: user aspace copied pml4=0x4317000 pd1[128] parent=0x3CB1027 child=0x431A027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=11, prio=2)
+[USER64] fork child user slot pid=0xB slot=0x2 proc64=0x7
+[SYSCALL] fork() created child pid: 11
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0xB
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[EXECVE] enter path=/root/xash/xash3d pidx=7 ppid=11 slot=2
+[SYSCALL] execve() -> hepu_exec: /root/xash/xash3d envc=13
+[USER64] exec: /root/xash/xash3d
+[ELF32] exec: /root/xash/xash3d
+[ELF32] type=0x3 entry=0x11B0 link=0x0
+[ELF32] loaded, base=0x50000000 size=0x9000 entry=0x500011B0
+[ELF32] interpreter=/lib/ld-linux.so.2
+[ELF32] loaded, base=0x60000000 size=0x35000 entry=0x6001B5C0
+[ELF32] ready: code=0x50000000 entry=0x6001B5C0 size=0x9000
+[USER64] Mapped code: 9 pages @ 0x0000000050000000
+[STACK32] rsp=0x6FFFFCB0 argc=0x10 phdr=0x50000034 base=0x60000000
+[USER64] Created ELF user process /root/xash/xash3d (PID=103, entry=0x000000006001B5C0)
+[USER64] exec: process created (PID=103)
+[UPROC] pid=103 slot=3 active=1
+[USER64] Switching to user process /root/xash/xash3d (CR3=0x0000000004AD7000)
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[INT80] set_thread_area entry=0xFFFFFFFF base=0x6457B700 limit=0xFFFFF flags=0x51 gs_before=0x390CE0
+[INT80] set_thread_area done gs_after=0x6457B700 desc=0x64CFF257B700FFFF
+[RESIDENT] tick 600
+[INT80] unhandled i386 syscall 0x1B3 eip=0x644768A0
+[120DBG] flags=3d0f00 stack=65ac8424 a3=65ac8ba8 a4=6fffd30c a5=65ac8ba8 eip=64474644
+[120CL] tid=1003 rip=64474644 rsp=65ac8424 w=3d0f00,0,643db190,65ac8b40 pd234=0 pd238=0 t10=6001b5a0 t14=ecb80800
+[CLONE] thread registered, pt_ref=0x1
+[UTREMOTE] yield tid=0x3EB cpu=0x0
+[RESIDENT] tick 630
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UNAME buf=0x1879032278]
+[UNAME buf=0x1879032278]
+[UNAME buf=0x1879032278]
+[UNAME buf=0x1879032278]
+[UNAME buf=0x1879032278]
+[UNAME buf=0x1879032278]
+[UNAME buf=0x1879032278]
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 660
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 690
+[INT80] unhandled i386 syscall 0x14C eip=0x6001B5A2
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 720
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 750
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 780
+[UTDUMP] why=hotkey cpu=0x0 ms=0x2D2DB
+
+  [UTRING] head=0x1F30 shown=0x200 anom=0x0
+  [UTDBG] tss_last c=0x0 tag=0x10 old=0x93B1000 new=0x29E460
+  [UTDBG] tss_last c=0x1 tag=0x10 old=0x2E74000 new=0x4AD7000
+  [UTRING] seq=0x1F18 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x1F19 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x1F1A k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x1F1B k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x1F1C k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x1F1D k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x1F1E k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x1F1F k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x1F20 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x1F21 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x1F22 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x1F23 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x1F24 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x1F25 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x1F26 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x1F27 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x1F28 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x1F29 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x1F2A k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x1F2B k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x1F2C k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x1F2D k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x1F2E k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x1F2F k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+[UTDUMP] remote runner_cpu=0 runner_idx=0x8 ready=1 initing=0
+[UTDUMP] counts switches=0x0 n2ticks=0x5 dispatches=0xE50 exits=0x0 yields=0xE50 created=0x4
+[UTDUMP] cur=-1,0 owner_exiting=0x0
+[UTDUMP] cpus c0_pid=0_dw=0 c1_pid=11_dw=0
+[UTDUMP] ut slot=0 tid=0x64 owner=0x0 st=READY compat=0 main=1 run=1 rem=-1
+         rip=0x40001478 rsp=0x6FFFEEF0 ksp=0x2E62000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=1 tid=0x65 owner=0x1 st=READY compat=0 main=1 run=-1 rem=-1
+         rip=0x640EAB0C rsp=0x6FFFF8A0 ksp=0x3BAC000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=2 tid=0x3EB owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+         rip=0x6001B5A2 rsp=0x65AC81FC ksp=0x42ED000 rspr=0x0
+         futex=0x68018A30 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=3 tid=0x3E8 owner=0x4 st=BLOCKED compat=0 main=0 run=-1 rem=-1
+         rip=0x64EAA037 rsp=0x72308950 ksp=0x42FD000 rspr=0x0
+         futex=0x6807ACA8 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=4 tid=0x68 owner=0x4 st=READY compat=0 main=1 run=-1 rem=-1
+         rip=0x64F40B4B rsp=0x6FFFF4D8 ksp=0x46C0000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=5 tid=0x3E9 owner=0x4 st=BLOCKED compat=0 main=0 run=-1 rem=-1
+         rip=0x64EAA037 rsp=0x72728950 ksp=0x93C3000 rspr=0x0
+         futex=0x6807AE08 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=6 tid=0x3EA owner=0x4 st=READY compat=0 main=0 run=-1 rem=-1
+         rip=0x64F3EE3E rsp=0x72828DA0 ksp=0xE343000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=7 tid=0x67 owner=0x3 st=READY compat=1 main=1 run=-1 rem=-1
+         rip=0x60023AED rsp=0x6FFFA4C0 ksp=0xE353000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] end
+[UTREMOTE] yield tid=0x3EA cpu=0x0
+[RESIDENT] tick 810
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 840
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[INT80] unhandled i386 syscall 0x1B3 eip=0x644768A0
+[120DBG] flags=3d0f00 stack=7f029424 a3=7f029ba8 a4=6fffc63c a5=7f029ba8 eip=64474644
+[120CL] tid=1004 rip=64474644 rsp=7f029424 w=3d0f00,0,643db190,7f029b40 pd234=0 pd238=0 t10=6001b5a0 t14=ecb80800
+[CLONE] thread registered, pt_ref=0x2
+[INT80] unhandled i386 syscall 0x1B3 eip=0x644768A0
+[120DBG] flags=3d0f00 stack=7f42a424 a3=7f42aba8 a4=6fffc63c a5=7f42aba8 eip=64474644
+[120CL] tid=1005 rip=64474644 rsp=7f42a424 w=3d0f00,0,643db190,7f42ab40 pd234=0 pd238=0 t10=6001b5a0 t14=ecb80800
+[CLONE] thread registered, pt_ref=0x3
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[INT80] unhandled i386 syscall 0x1B3 eip=0x644768A0
+[120DBG] flags=3d0f00 stack=7f62b424 a3=7f62bba8 a4=6fffc64c a5=7f62bba8 eip=64474644
+[120CL] tid=1006 rip=64474644 rsp=7f62b424 w=3d0f00,0,643db190,7f62bb40 pd234=0 pd238=0 t10=6001b5a0 t14=ecb80800
+[CLONE] thread registered, pt_ref=0x4
+[INT80] unhandled i386 syscall 0x1B3 eip=0x644768A0
+[120DBG] flags=3d0f00 stack=7fa2c424 a3=7fa2cba8 a4=6fffc64c a5=7fa2cba8 eip=64474644
+[120CL] tid=1007 rip=64474644 rsp=7fa2c424 w=3d0f00,0,643db190,7fa2cb40 pd234=0 pd238=0 t10=6001b5a0 t14=ecb80800
+[CLONE] thread registered, pt_ref=0x5
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[UTREMOTE] yield tid=0x3EE cpu=0x0
+[INT80] unhandled i386 syscall 0x1B3 eip=0x644768A0
+[120DBG] flags=3d0f00 stack=7ff6e424 a3=7ff6eba8 a4=6fffc44c a5=7ff6eba8 eip=64474644
+[120CL] tid=1008 rip=64474644 rsp=7ff6e424 w=3d0f00,0,643db190,7ff6eb40 pd234=0 pd238=0 t10=6001b5a0 t14=ecb80800
+[CLONE] thread registered, pt_ref=0x6
+[INT80] unhandled i386 syscall [INT80] unhandled i386 syscall 0xF1 eip=0x6001B5A2
+0x9C eip=0x6001B5A2
+[INT80] unhandled i386 syscall 0x61 eip=0x6001B5A2
+[UTREMOTE] yield tid=0x3F0 cpu=0x0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UNAME buf=0x1879033846]
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 870
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 900
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 930
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 960
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 990
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1020
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[FRAMESTAT] n=1 t_ms=0 period_ms=0 swap_ms=44
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UNAME buf=0x1879035974]
+[RESIDENT] tick 1050
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1080
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1110
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1140
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1170
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1200
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1230
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1260
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1290
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1320
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1350
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1380
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1410
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1440
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1470
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1500
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1530
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1560
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1590
+[RESIDENT] tick 1620
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1650
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1680
+[RESIDENT] tick 1710
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1740
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1770
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1800
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1830
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1860
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1890
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=2 t_ms=145330 period_ms=145330 swap_ms=277
+[INT80] unhandled i386 syscall 0x164 eip=0x6001B5A2
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[FRAMESTAT] n=3 t_ms=145992 period_ms=662 swap_ms=270
+[RESIDENT] tick 1920
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTDUMP] why=hotkey cpu=0x0 ms=0x5B4AC
+
+  [UTRING] head=0x163CD shown=0x200 anom=0x0
+  [UTDBG] tss_last c=0x0 tag=0x13 old=0x93B1000 new=0x15FE8000
+  [UTDBG] tss_last c=0x1 tag=0x14 old=0x4AD7000 new=0xEA8E000
+  [UTRING] seq=0x163B5 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x163B6 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x163B7 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x163B8 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x163B9 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x163BA k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x163BB k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x163BC k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x163BD k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x163BE k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x163BF k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x163C0 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x163C1 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x163C2 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x163C3 k=0x1 c=0x0 fl=0x0 rip=0x654C01F0 r13=0x6825CF20 r12=0x0 rbx=0x6825CF20 rbp=0x72828D60 rsp=0x72828C48 rax=0x100 tss=0xE343000 kst=0xE343000 f=0xE342F40 cr3=0x46C0000
+  [UTRING] seq=0x163C4 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x163C5 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x163C6 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x163C7 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x163C8 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x163C9 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x163CA k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x163CB k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x163CC k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+[UTDUMP] remote runner_cpu=0 runner_idx=0x8 ready=1 initing=0
+[UTDUMP] cpu=0 active=1 offer_ut=-1 offer_owner=-1 owner=3 cancel=0 ret=0
+[UTDUMP] counts switches=0x1 n2ticks=0x18 dispatches=0xA7A4 exits=0x0 yields=0xA7A3 created=0x9
+[UTDUMP] cur=9,8 owner_exiting=0x0
+[UTDUMP] cpus c0_pid=8_dw=0 c1_pid=11_dw=0
+[UTDUMP] ut slot=0 tid=0x64 owner=0x0 st=READY compat=0 main=1 run=-1 rem=-1
+         rip=0x40001478 rsp=0x6FFFEEF0 ksp=0x2E62000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=1 tid=0x65 owner=0x1 st=READY compat=0 main=1 run=-1 rem=-1
+         rip=0x640EAB0C rsp=0x6FFFF8A0 ksp=0x3BAC000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=2 tid=0x3EB owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+         rip=0x6001B5A2 rsp=0x65AC81FC ksp=0x42ED000 rspr=0x0
+         futex=0x68018A30 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=3 tid=0x3E8 owner=0x4 st=BLOCKED compat=0 main=0 run=-1 rem=-1
+         rip=0x64EAA037 rsp=0x72308950 ksp=0x42FD000 rspr=0x0
+         futex=0x6807ACA8 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=4 tid=0x68 owner=0x4 st=READY compat=0 main=1 run=-1 rem=-1
+         rip=0x5002F7F8 rsp=0x6FFFD1E0 ksp=0x46C0000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=5 tid=0x3E9 owner=0x4 st=BLOCKED compat=0 main=0 run=-1 rem=-1
+         rip=0x64EAA037 rsp=0x72728950 ksp=0x93C3000 rspr=0x0
+         futex=0x6807AE08 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=6 tid=0x3EA owner=0x4 st=READY compat=0 main=0 run=-1 rem=-1
+         rip=0x64F3EE3E rsp=0x72828DA0 ksp=0xE343000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=7 tid=0x67 owner=0x3 st=BLOCKED compat=1 main=1 run=-1 rem=-1
+         rip=0x6001B5A2 rsp=0x6FFFCF7C ksp=0xE353000 rspr=0x0
+         futex=0x4AC5B4D8 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=8 tid=0x3EC owner=0x3 st=READY compat=1 main=0 run=1 rem=-1
+         rip=0x7F6F0B20 rsp=0x7F028ED0 ksp=0xEA8E000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=9 tid=0x3ED owner=0x3 st=READY compat=1 main=0 run=0 rem=0
+         rip=0x722BA84C rsp=0x7F42A1A0 ksp=0x15FE8000 rspr=0x93B0F50
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=10 tid=0x3EE owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+         rip=0x6001B5A2 rsp=0x7F62B21C ksp=0x15FFF000 rspr=0x0
+         futex=0x6810A5D0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=11 tid=0x3EF owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+         rip=0x6001B5A2 rsp=0x7FA2C21C ksp=0x16011000 rspr=0x0
+         futex=0x6810A5D0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=12 tid=0x3F0 owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+         rip=0x6001B5A2 rsp=0x7FF6E17C ksp=0x17F5F000 rspr=0x0
+         futex=0x680FF304 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] end
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=4 t_ms=155204 period_ms=9212 swap_ms=540
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1950
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 1980
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2010
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2040
+[19:09:45] FS_AddGameHierarchy( valve )
+[0m[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[19:09:45] Adding directory: valve/
+[0m[19:09:45] FS_AddGameHierarchy( cstrike )
+[0m[19:09:45] Adding directory: cstrike_downloads/
+[0m[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2070
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[19:09:49] Adding directory: cstrike/
+[0m[19:09:49] Adding directory: cstrike/custom/
+[0m[RESIDENT] tick 2100
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2130
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2160
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2190
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2220
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2250
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2280
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2310
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2340
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2370
+[RESIDENT] tick 2400
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2430
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2460
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2490
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2520
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2550
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2580
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2610
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2640
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2670
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2700
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2730
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2760
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[19:11:25] Setting up renderer...
+[0m[RESIDENT] tick 2790
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2820
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=5 t_ms=282861 period_ms=127657 swap_ms=285
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=6 t_ms=283473 period_ms=612 swap_ms=272
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[19:11:35] VoiceCapture_Init: error creating capture device (Audio subsystem is not initialized)
+[0m[19:11:35] [1;33mWarning: [0mNo microphone is available.
+[0m[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=7 t_ms=286000 period_ms=2527 swap_ms=287
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2850
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2880
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2910
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2940
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[FRAMESTAT] n=8 t_ms=297272 period_ms=11272 swap_ms=285
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 2970
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 3000
+[UTREMOTE] yield tid=0x3F0 cpu=0x0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 3030
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 3060
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] yield tid=0x3F0 cpu=0x0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] yield tid=0x3F0 cpu=0x0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 3090
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=9 t_ms=312359 period_ms=15087 swap_ms=6073
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=10 t_ms=319194 period_ms=6835 swap_ms=4145
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=11 t_ms=323789 period_ms=4595 swap_ms=4125
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[FRAMESTAT] n=12 t_ms=328537 period_ms=4748 swap_ms=4394
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=13 t_ms=333383 period_ms=4846 swap_ms=3967
+[UTDUMP] why=hotkey cpu=0x0 ms=0x88498
+
+  [UTRING] head=0x2BE09 shown=0x200 anom=0x0
+  [UTDBG] tss_last c=0x0 tag=0x13 old=0x93B1000 new=0xEA8E000
+  [UTDBG] tss_last c=0x1 tag=0x14 old=0xEA8E000 new=0x15FE8000
+  [UTRING] seq=0x2BDF1 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x2BDF2 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x2BDF3 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x2BDF4 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x2BDF5 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x2BDF6 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x2BDF7 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x2BDF8 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x2BDF9 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x2BDFA k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x2BDFB k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x2BDFC k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x2BDFD k=0x1 c=0x0 fl=0x0 rip=0x64F2D98F r13=0x501CACDC r12=0x501916C0 rbx=0x72829A1F rbp=0xB rsp=0x728299E0 rax=0x1 tss=0xE343000 kst=0xE343000 f=0xE342F40 cr3=0x46C0000
+  [UTRING] seq=0x2BDFE k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x2BDFF k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x2BE00 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x2BE01 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x2BE02 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x2BE03 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x2BE04 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x2BE05 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x2BE06 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+  [UTRING] seq=0x2BE07 k=0x4 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0x0 tss=0xE343000 kst=0xE343000 f=0x0 cr3=0x46C0000
+  [UTRING] seq=0x2BE08 k=0x2 c=0x0 fl=0x0 rip=0x64F3EE3E r13=0x501CACDC r12=0x501916C0 rbx=0x72828DD0 rbp=0x680D4CC0 rsp=0x72828DA0 rax=0xE8 tss=0xE343000 kst=0xE343000 f=0xE342F88 cr3=0x46C0000
+[UTDUMP] remote runner_cpu=0 runner_idx=0x8 ready=1 initing=0
+[UTDUMP] cpu=0 active=1 offer_ut=-1 offer_owner=-1 owner=3 cancel=0 ret=0
+[UTDUMP] counts switches=0x3 n2ticks=0x36 dispatches=0x14B4D exits=0x0 yields=0x14B4C created=0x9
+[UTDUMP] cur=8,9 owner_exiting=0x0
+[UTDUMP] cpus c0_pid=8_dw=0 c1_pid=11_dw=0
+[UTDUMP] ut slot=0 tid=0x64 owner=0x0 st=READY compat=0 main=1 run=-1 rem=-1
+         rip=0x40001478 rsp=0x6FFFEEF0 ksp=0x2E62000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=1 tid=0x65 owner=0x1 st=READY compat=0 main=1 run=-1 rem=-1
+         rip=0x640EAB0C rsp=0x6FFFF8A0 ksp=0x3BAC000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=2 tid=0x3EB owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+         rip=0x6001B5A2 rsp=0x65AC81FC ksp=0x42ED000 rspr=0x0
+         futex=0x68018A30 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=3 tid=0x3E8 owner=0x4 st=BLOCKED compat=0 main=0 run=-1 rem=-1
+         rip=0x64EAA037 rsp=0x72308950 ksp=0x42FD000 rspr=0x0
+         futex=0x6807ACA8 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=4 tid=0x68 owner=0x4 st=READY compat=0 main=1 run=-1 rem=-1
+         rip=0x64EFE5C7 rsp=0x6FFFF8C8 ksp=0x46C0000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=5 tid=0x3E9 owner=0x4 st=BLOCKED compat=0 main=0 run=-1 rem=-1
+         rip=0x64EAA037 rsp=0x72728950 ksp=0x93C3000 rspr=0x0
+         futex=0x6807AE08 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=6 tid=0x3EA owner=0x4 st=READY compat=0 main=0 run=-1 rem=-1
+         rip=0x64F3EE3E rsp=0x72828DA0 ksp=0xE343000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=7 tid=0x67 owner=0x3 st=BLOCKED compat=1 main=1 run=-1 rem=-1
+         rip=0x6001B5A2 rsp=0x6FFFCF7C ksp=0xE353000 rspr=0x0
+         futex=0x4C1B9B48 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=8 tid=0x3EC owner=0x3 st=READY compat=1 main=0 run=0 rem=0
+         rip=0x7F0F1BCE rsp=0x7F028C40 ksp=0xEA8E000 rspr=0x93B0F50
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=9 tid=0x3ED owner=0x3 st=READY compat=1 main=0 run=1 rem=-1
+         rip=0x7F0E9C30 rsp=0x7F429BF0 ksp=0x15FE8000 rspr=0x0
+         futex=0x0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=10 tid=0x3EE owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+         rip=0x6001B5A2 rsp=0x7F62B21C ksp=0x15FFF000 rspr=0x0
+         futex=0x6810A5D0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=11 tid=0x3EF owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+         rip=0x6001B5A2 rsp=0x7FA2C21C ksp=0x16011000 rspr=0x0
+         futex=0x6810A5D0 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] ut slot=12 tid=0x3F0 owner=0x3 st=BLOCKED compat=1 main=0 run=-1 rem=-1
+         rip=0x6001B5A2 rsp=0x7FF6E17C ksp=0x17F5F000 rspr=0x0
+         futex=0x680FF308 until=0x0 bits=0xFFFFFFFF sleep_until=0x0
+[UTDUMP] end
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=14 t_ms=337843 period_ms=4460 swap_ms=4136
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[FRAMESTAT] n=15 t_ms=342409 period_ms=4566 swap_ms=4853
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=16 t_ms=347676 period_ms=5267 swap_ms=3879
+[RESIDENT] tick 3120
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=17 t_ms=352102 period_ms=4426 swap_ms=4079
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=18 t_ms=356802 period_ms=4700 swap_ms=5036
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[FRAMESTAT] n=19 t_ms=362995 period_ms=6193 swap_ms=4000
+[19:12:57] Cvar_Set: variable 'room_type' not found
+[0m[19:12:57] Scoring will not start until both teams have players[0mCvar_Set: variable 'room_type' not found
+[0m[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 3150
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] yield tid=0x3F0 cpu=0x0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=20 t_ms=369675 period_ms=6680 swap_ms=2787
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[FRAMESTAT] n=21 t_ms=373382 period_ms=3707 swap_ms=2817
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[FRAMESTAT] n=22 t_ms=376712 period_ms=3330 swap_ms=3296
+[UTREMOTE] yield tid=0x3EC cpu=0x0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[UTREMOTE] yield tid=0x3ED cpu=0x0
+[RESIDENT] tick 3180
+[FRAMESTAT] n=23 t_ms=380494 period_ms=3782 swap_ms=3347
+[FRAMESTAT] n=24 t_ms=384296 period_ms=3802 swap_ms=3687
+[FRAMESTAT] n=25 t_ms=388476 period_ms=4180 swap_ms=3356
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[FRAMESTAT] n=26 t_ms=392246 period_ms=3770 swap_ms=3141
+[FRAMESTAT] n=27 t_ms=395885 period_ms=3639 swap_ms=3128
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[FRAMESTAT] n=28 t_ms=399493 period_ms=3608 swap_ms=3371
+[FRAMESTAT] n=29 t_ms=403352 period_ms=3859 swap_ms=3089
+[RESIDENT] tick 3210
+[FRAMESTAT] n=30 t_ms=407065 period_ms=3713 swap_ms=3401
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 3240
+[FRAMESTAT] n=31 t_ms=410996 period_ms=3931 swap_ms=3180
+[FRAMESTAT] n=32 t_ms=414621 period_ms=3625 swap_ms=3122
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[FRAMESTAT] n=33 t_ms=418178 period_ms=3557 swap_ms=3441
+[FRAMESTAT] n=34 t_ms=422105 period_ms=3927 swap_ms=3231
+[FRAMESTAT] n=35 t_ms=425863 period_ms=3758 swap_ms=3111
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[FRAMESTAT] n=36 t_ms=429455 period_ms=3592 swap_ms=3110
+[FRAMESTAT] n=37 t_ms=433173 period_ms=3718 swap_ms=3336
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 3270
+[FRAMESTAT] n=38 t_ms=437026 period_ms=3853 swap_ms=3076
+[FRAMESTAT] n=39 t_ms=440517 period_ms=3491 swap_ms=3025
+[FRAMESTAT] n=40 t_ms=444079 period_ms=3562 swap_ms=3487
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[UTREMOTE] offer tid=0x3EA owner=0x4 cpu=0x0
+[UTREMOTE] dispatch tid=0x3EA owner=0x4 cpu=0x0 rip=0x64F3EE3E fs=0x7282A640 msrfs=0x7282A640
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[RESIDENT] tick 3300
+[UNMAPPED-LNX] 67
+[UTREMOTE] exit tid=0x3EF cpu=0x0
+[UTREMOTE] exit tid=0x3ED cpu=0x0
+[TCBDBG] fs=0x7282A640 cr0=0x0 q0=0x7282A640 cr1=0x0 q1=0x6801BEB0
+[EXITDBG] exit_group code=0
+[I80RING] last syscalls (old->new):
+  nr=0x66 a1=0xD a2=0x6FFFBBF4
+  nr=0x6 a1=0x197 a2=0x6457B700
+  nr=0x5B a1=0x65CB4000 a2=0x150F4
+  nr=0x5B a1=0x65CCA000 a2=0xE0DC
+  nr=0xAE a1=0x2 a2=0x0
+  nr=0xAE a1=0xF a2=0x0
+  nr=0xF0 a1=0x68018A30 a2=0x81
+  nr=0xF0 a1=0x65AC8BA8 a2=0x109
+  nr=0xAF a1=0x0 a2=0x65AC8FB4
+  nr=0xDB a1=0x658C8000 a2=0x1FC000
+  nr=0x1 a1=0x0 a2=0x1FC000
+  nr=0xAE a1=0x2 a2=0x0
+  nr=0xAE a1=0xF a2=0x0
+  nr=0xAE a1=0xB a2=0x6FFFBB74
+  nr=0xAE a1=0x6 a2=0x6FFFBB74
+  nr=0xAE a1=0x7 a2=0x6FFFBB74
+  nr=0xAE a1=0x4 a2=0x6FFFBB74
+  nr=0x193 a1=0x5 a2=0x6FFFBC4C
+  nr=0x127 a1=0xFFFFFF9C a2=0x6450A390
+  nr=0x4 a1=0x3 a2=0x68016D90
+  nr=0x6 a1=0x3 a2=0x6C0
+  nr=0x5B a1=0x6457D000 a2=0x1025140
+  nr=0x14 a1=0x71B0DFF4 a2=0x6FFFFA70
+  nr=0xFC a1=0x0 a2=0xFC
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1610724770
+[WAIT] ret=11
+[WAIT] pid=-1 opt=1
+[XASH-SESSION] xash exited rc=0
+[WAIT] pid=-1 opt=1
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x390CA0 retrip=0x640EAB0C ursp=0x6FFFF220 w0x0=0x68014930 w0x1=0x68013FF8 w0x2=0x680134C0 w0x3=0x680107E8 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x3BAC000 cr3=0x3BAC000
+[ASPACE] fork: user aspace copied pml4=0x4317000 pd1[128] parent=0x3CB1027 child=0x431A027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=12, prio=2)
+[USER64] fork child user slot pid=0xC slot=0x2 proc64=0x7
+[SYSCALL] fork() created child pid: 12
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0xC
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hepu-rm pidx=7 ppid=12 slot=2
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hepu-rm envc=12
+[USER64] exec: /usr/bin/hepu-rm
+[USER64] exec: read 42688 bytes
+[USER64] exec: entry=0x000000004000113F
+[ELF64] Loading ELF64: entry=0x4000113F, phdr=0x7
+[ELF64] Total memory needed: 0xA000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1E8, memsz=0x1E8
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x5824, memsz=0x5824
+[ELF64] Segment 0x2: vaddr=0x40007000, filesz=0xE64, memsz=0xE64
+[ELF64] Segment 0x3: vaddr=0x40008FD0, filesz=0x160, memsz=0x7C0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 10 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x4000113F phnum=0x7 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x4AE9AC8
+[UPROC] stack argc=0x4
+[UPROC] argv[0x0]=/usr/bin/hepu-rm
+[UPROC] argv[0x1]=-rf
+[UPROC] argv[0x2]=/tmp/.X0-lock
+[UPROC] argv[0x3]=/tmp/.X11-unix/X0
+[USER64] initial stack: rsp=0x6FFFFAC8 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hepu-rm (PID=103, entry=0x000000004000113F)
+[USER64] exec: process created (PID=103)
+[UPROC] pid=103 slot=3 active=1
+[USER64] Switching to user process /usr/bin/hepu-rm (CR3=0x0000000004AE7000)
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1073766237
+[WAIT] ret=12
+[WAIT] pid=-1 opt=1
+[XASH-SESSION] cleanup done
+[XASH-SESSION] exit rc=0
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/dash rc=101
+[GAME] session return rc=0x65
+[GAME] leftover fb owner pid=0x68 -> terminating
+[USER64] Cross-CPU kill requested for PID 0x68 (owner=0x1)
+[GAME] leftover kill rc=0x0
+[GAME] fb owner after release=0xFFFFFFFFFFFFFFFF
+[DESKTOP] ext app cs16 name=CS 1.6 runtime=session-x11
+[DESKTOP] external apps registered=1
+[GAME] desktop restored
+[SMPSTAT] ticks0=0xA5567 ticks1=0x49DFE ipi_ack0=0x0 ipi_ack1=0x8 ipi_drop=0x0 tlb_sd=0x530 tlb_skip=0x3EF33 ctx_sw=0x4A7A9 ut_created=0x9 ut_active=0x5 pf_demand=0x16792 pf_cow=0x0
+[USER64] Terminated unresponsive process PID 0x68
+[CLONE] release with live refs, clear+free: ref=0x3
+[ASPACE] refuse to free address space that is still loaded in CR3
+[EXECVE] hepu_exec rc=104
+[EXECVE] caller slot released (exec target aborted), finishing fork child
+
+[SYSCALL64] fork-child exit pidx=6 code=136 curidx=6 retrip=1693443527
+[GAME] desk_tick enter
+[GAME] render enter dirty=0x1 frame=0x23A fbowner=0xFFFFFFFFFFFFFFFF
+[GAME] before present fbowner=0xFFFFFFFFFFFFFFFF
+[GAME] after present
+[GAME] render done dirty=0x0
+[GAME] desk_tick done rc=0x0
+[GAME] desk_tick enter
+[GAME] render enter dirty=0x0 frame=0x23B fbowner=0xFFFFFFFFFFFFFFFF
+[GAME] render done dirty=0x0
+[GAME] desk_tick done rc=0x0
+[GAME] desk_tick enter
+[GAME] render enter dirty=0x0 frame=0x23C fbowner=0xFFFFFFFFFFFFFFFF
+[GAME] render done dirty=0x0
+[GAME] desk_tick done rc=0x0
+[PERF] intervalK=00578794 renderK=00000B38 presentK=00000158 ratio=00000000 p99K=00048B0F maxK=00249C1D
+[PERF2] full=3 fd=3 fa=0 dirty=0 cursor=0 skip=297
+[PERF] intervalK=0000A62A renderK=000001E4 presentK=0000004E ratio=00000001 p99K=0000B18B maxK=000113A8
+[PERF2] full=1 fd=1 fa=0 dirty=0 cursor=0 skip=299
+[DESKTOP] ext app cs16 name=CS 1.6 runtime=session-x11
+[DESKTOP] external apps registered=1
+
+HepuOS 64-bit Shell v1.0
+Type 'help' for commands.
+[DBG] kbd_irq=0x1F
+hepu@os:~$ 

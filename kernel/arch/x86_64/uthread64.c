@@ -1059,12 +1059,12 @@ int uthread_remote_active_cpu(int cpu)
  * 可重入；槽位复用时由 bind/create 清零。 */
 void uthread_mark_epoll_user(void)
 {
-    int c = ut_cpu();
-    uint64_t lk = ut_lock();
-    int i = g_ut_cur[c];
-    if (i >= 0 && i < MAX_UTHREADS && g_ut[i].used)
-        g_ut[i].no_remote = 1;
-    ut_unlock(lk);
+    /* OPEN-C2-08: 旧版在首次 epoll_wait 给线程打 no_remote=1，导致 Xorg
+     * 64 位事件线程在 SMP2 下只能等 AP 本地轮转；xash worker 占满本地时
+     * 输入事件长期得不到派发（选队按键丢失）。C2-06 的 iret/sysret 上下文
+     * 修复与 C2-09 的 kstack 调度窗口修复均已落地，这里不再禁止远程；
+     * 保留函数入口便于后续观测。 */
+    (void)0;
 }
 
 /* OPEN-C2-06: 本核当前正以本地轮转（ut_restore）执行一条非主 uthread。
