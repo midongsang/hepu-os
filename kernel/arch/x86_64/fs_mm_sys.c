@@ -28,6 +28,7 @@
 #include "include/pmm64.h"
 #include "spinlock.h"
 #include "shared/capability/hepu_cap.h"
+#include "include/mm_vma_snapshot.h"
 
 extern int ext2_64_read_file_offset(const char *path, uint8_t *buffer,
                                     uint32_t max_size, uint32_t offset);
@@ -769,6 +770,55 @@ static int mm64_cur_slot(void)
     extern int user_process_get_current_slot(void);
     return user_process_get_current_slot();
 }
+
+int mm64_vma_snapshot_current(mm_vma_snap_t *out, int max, int *total)
+{
+    if (total) *total = 0;
+    if (!out || max <= 0) return 0;
+    int slot = mm64_cur_slot();
+    if (!mm_vma_slot_ok(slot)) return 0;
+    uint64_t lk = spinlock_lock_irqsave(&g_mmap_lock);
+    int all = 0, n = 0;
+    for (int i = 0; i < MM_VMA_MAX; i++) {
+        mm_vma_t *e = &g_mm_vmas[slot][i];
+        if (!e->used) continue;
+        all++;
+        if (n >= max) continue;
+        mm_vma_snap_t *o = &out[n++];
+        o->start = e->start;
+        o->end = e->end;
+        o->prot = e->prot;
+        o->kind = e->kind;
+        o->file_id = e->file_id;
+        o->file_page_off = e->file_page_off;
+        o->pad[0] = o->pad[1] = o->pad[2] = 0;
+        o->pad2 = 0;
+        o->name[0] = 0;
+        if (e->kind != MM_VMA_KIND_ANON && e->file_id < MM_FILE_MAX &&
+            g_mm_files[e->file_id].used) {
+            const char *src = g_mm_files[e->file_id].path;
+            int j = 0;
+            for (; j < MM_VMA_SNAP_NAME_MAX - 1 && src[j]; j++) o->name[j] = src[j];
+            o->name[j] = 0;
+        }
+    }
+    spinlock_unlock_irqrestore(&g_mmap_lock, lk);
+    if (total) *total = all;
+    /* 壳排序：最多 1024 项，O(n^1.3)，不在锁内，避免 procfs 读取拉长 mmap 临界区。 */
+    for (int gap = n / 2; gap > 0; gap /= 2) {
+        for (int i = gap; i < n; i++) {
+            mm_vma_snap_t t = out[i];
+            int j = i;
+            while (j >= gap && out[j - gap].start > t.start) {
+                out[j] = out[j - gap];
+                j -= gap;
+            }
+            out[j] = t;
+        }
+    }
+    return n;
+}
+
 
 /* 供进程创建（当前槽不是 idx）登记初始 TLS/堆 VMA。 */
 int mm64_vma_add_range_slot(int slot, uint64_t start, uint64_t end, uint32_t prot)

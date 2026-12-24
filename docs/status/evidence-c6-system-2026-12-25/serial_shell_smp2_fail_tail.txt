@@ -1,0 +1,53 @@
+--- C6 原始内核 shell-smp2 失败串口尾部 ---
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x50001360 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3B46CA0
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/m1_smp_spin.elf
+[USER64] initial stack: rsp=0x6FFFFCA0 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/m1_smp_spin.elf (PID=101, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000866850 (exec stack copy skipped)
+[USER64] Switching to user process /bin/m1_smp_spin.elf (CR3=0x0000000003B44000)
+[UNAME buf=0x1879045824]
+[MM-FILE] PRIVATE fd=3 off=0 len=2264656 -> va=64000000
+[MM-FILE] PRIVATE fd=3 off=163840 len=1658880 -> va=64028000
+[MM-FILE] PRIVATE fd=3 off=1822720 len=360448 -> va=641BD000
+[MM-FILE] PRIVATE fd=3 off=2183168 len=24576 -> va=64216000
+[UTHREAD] created tid=0x3FD owner=0x1
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3FD (shared pml4, entry=0x0x6412674D, stack=0x0x6432AF00)
+[UTHREAD] created tid=0x3FE owner=0x1
+[CLONE] thread registered, pt_ref=0x2
+[CLONE] thread tid=0x3FE (shared pml4, entry=0x0x6412674D, stack=0x0x6442BF00)
+[UTREMOTE] offer tid=0x3FE owner=0x1 cpu=0x0
+[UTREMOTE] dispatch tid=0x3FE owner=0x1 cpu=0x0 rip=0x50001477 fs=0x6442C640 msrfs=0x6442C640
+[RESIDENT] tick 60
+
+--- C5 基线 4e75b9d 同镜像 shell-smp2 失败串口尾部 ---
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x50001360 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3B36CA0
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/m1_smp_spin.elf
+[USER64] initial stack: rsp=0x6FFFFCA0 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/m1_smp_spin.elf (PID=101, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000856850 (exec stack copy skipped)
+[USER64] Switching to user process /bin/m1_smp_spin.elf (CR3=0x0000000003B34000)
+[UNAME buf=0x1879045824]
+[MM-FILE] PRIVATE fd=3 off=0 len=2264656 -> va=64000000
+[MM-FILE] PRIVATE fd=3 off=163840 len=1658880 -> va=64028000
+[MM-FILE] PRIVATE fd=3 off=1822720 len=360448 -> va=641BD000
+[MM-FILE] PRIVATE fd=3 off=2183168 len=24576 -> va=64216000
+[UTHREAD] created tid=0x3FD owner=0x1
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3FD (shared pml4, entry=0x0x6412674D, stack=0x0x6432AF00)
+[UTHREAD] created tid=0x3FE owner=0x1
+[CLONE] thread registered, pt_ref=0x2
+[CLONE] thread tid=0x3FE (shared pml4, entry=0x0x6412674D, stack=0x0x6442BF00)
+[UTREMOTE] offer tid=0x3FE owner=0x1 cpu=0x0
+[UTREMOTE] dispatch tid=0x3FE owner=0x1 cpu=0x0 rip=0x50001477 fs=0x6442C640 msrfs=0x6442C640
+[RESIDENT] tick 60

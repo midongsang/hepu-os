@@ -1,0 +1,29 @@
+OPEN-C2-11 现场取证（2026-12-25）
+现象：tools/gate.sh 阶段 6 gate64 --mode shell --smp 2 的 m1_smp_spin 失败：
+- C6 内核 49e26297...：GATE64: FAIL: smp_spin timeout，串口停在
+  [UTREMOTE] dispatch tid=0x3FE owner=0x1 cpu=0x0 rip=0x50001477 fs=0x6442C640 后不再推进。
+- C5 基线 4e75b9d 同镜像复跑：同样 GATE64: FAIL: smp_spin timeout，串口停在
+  [UTREMOTE] dispatch ... cpu=0x0 rip=0x50001477，确认与 C6 改动无关。
+- 偶发一次 m1_smp_spin 自身返回 RESULT: PASS 但串口没有 [UTREMOTE] dispatch/exit，gate64 仍判 FAIL。
+
+QEMU monitor 现场（失败挂起时）：
+- CPU0：运行远端 worker，用户态 rip≈0x50001477（m1_smp_spin 的 spin_worker 自旋），FS=0x6432b640。
+- CPU1：处于内核 sys_sleep hlt idle，rip=0x110968。
+- 主线程不在任一 CPU 上运行（被同核 runner 抢占后无法恢复）。
+- 读 0x50004020 处 m1_smp_spin 的 g_ctr/g_stop：g_ctr[0]/g_ctr[1] 均非零，g_stop=0。
+
+根因判断：
+- shell 中 exec 的探针主进程运行在 BSP cpu0。
+- C2 收口（OPEN-C2-05）将单个 uthread_runner 固定在 BSP cpu0。
+- AP 上 residentd 的定时 tick 扫描所有 owner，把该进程的 READY worker offer 给 cpu0 runner。
+- runner 在 cpu0 抢占同核主线程并运行自旋 worker；worker 需要主线程继续执行到置 g_stop/join，主线程又拿不到 cpu0，形成同核抢占死锁。
+- 影响：64 位 shell SMP2 门禁的 m1_smp_spin 与后续依赖远程 dispatch/exit 的检查无法通过，直接阻塞 C6 完整门禁；G3 desktop 中主线程在 AP、runner 在 BSP，不受此同核组合影响。
+
+尝试过并已回退的修复：
+1. 跳过 owner 主线程与 runner 同核的 offer：m1_smp_spin 功能 PASS，但无 [UTREMOTE] dispatch/exit，gate64 仍 FAIL。
+2. 临时双 runner（cpu0+cpu1）或动态把单 runner 放到 AP：m1_smp_spin 可过，但 m1_futex_stress 远程 dispatch 到 cpu1 后触发内核
+   !!! STACK SMASHING DETECTED !!! 并超时，尚未定位；相关改动已全部回退，工作区内核恢复 C6 哈希 49e26297...。
+
+下一步：
+- 在不破坏 G3（主线程 AP + runner BSP）与 64 位 futex 路径的前提下，让 shell 探针的 owner 主线程与 runner 分处不同 CPU（在 exec/放置阶段迁移主线程或安全地动态迁移 runner）；
+- 复跑 shell SMP2 验证 m1_smp_spin 同时具备 RESULT: PASS 与 dispatch/exit，再跑 m1_futex_stress 与完整 tools/gate.sh。

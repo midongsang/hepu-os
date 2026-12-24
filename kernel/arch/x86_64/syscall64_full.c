@@ -490,6 +490,8 @@ int syscall64_fd_path_busy(const char *path)
 void syscall_fd_table_reset(int slot)
 {
     if (slot < 0 || slot >= MAX_FD_TABLES - 1) return;
+    /* C6: 进程退出/槽位复用前释放该槽持有的 EVIOCGRAB。 */
+    { extern void inputdev64_release_slot(int slot); inputdev64_release_slot(slot); }
     /* SB-11: 复位与并发使用互斥（该槽已被判死，但另一核可能还在 close 路上） */
     uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
     for (int i = 0; i < MAX_FILES; i++) {
@@ -780,6 +782,12 @@ static int64_t sys_write(int fd, const char *buf, int count)
     fs_fd_info_t fi;
     if (fs_fd_snapshot(fd, &fi) != 0) return -1;
 
+    /* C6: sysfs 全部只读；写任何 /sys/ 路径返回 EROFS。 */
+    {
+        extern int sysfs64_is_sys_path(const char *path);
+        if (sysfs64_is_sys_path(fi.path)) return -30;
+    }
+
     /* M2-07: /dev/null 丢弃写 */
     if (fi.path[0]=='/' && fi.path[1]=='d' && fi.path[2]=='e' && fi.path[3]=='v' &&
         fi.path[4]=='/' && fi.path[5]=='n' && fi.path[6]=='u' && fi.path[7]=='l' &&
@@ -978,6 +986,18 @@ static int64_t sys_read(int fd, char *buf, int count)
         }
     }
 
+    /* C6: 最小 sysfs 输入属性（只读，按 offset 现算）。 */
+    {
+        extern int sysfs64_id(const char *path);
+        extern int sysfs64_read(const char *path, int offset, char *ubuf, int count);
+        if (sysfs64_id(fi.path) > 0) {
+            int soff = fi.offset < 0 ? 0 : (int)fi.offset;
+            int sn = sysfs64_read(fi.path, soff, buf, count);
+            if (sn > 0) fs_fd_set_offset(fd, soff + sn);
+            return sn;
+        }
+    }
+
     /* M1-03: /proc 伪文件（cpuinfo/self/maps/self/stat/uptime）。
      * 内容按 offset 现算，读完推进 fd offset。 */
     if (fi.path[0] == '/' && fi.path[1] == 'p' && fi.path[2] == 'r' &&
@@ -1029,11 +1049,12 @@ static int64_t sys_read(int fd, char *buf, int count)
     {
         extern int inputdev64_open_id(const char *path);
         extern int inputdev64_is_mice(const char *path);
-        extern int inputdev64_read(int id, char *ubuf, int count, int nonblock, int mice);
+        extern int inputdev64_read(int id, int owner, char *ubuf, int count, int nonblock, int mice);
         int iid = inputdev64_open_id(fi.path);
         if (iid >= 0) {
             int nonblock = (sys_files_tbl[fd_table_index()][fd].status_flags & 0x800) ? 1 : 0;
-            return inputdev64_read(iid, buf, count, nonblock, inputdev64_is_mice(fi.path));
+            int iown = (fd_table_index() << 16) | (fd & 0xFFFF);
+            return inputdev64_read(iid, iown, buf, count, nonblock, inputdev64_is_mice(fi.path));
         }
     }
 
@@ -2334,10 +2355,13 @@ static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
     {
         char ip[256];
         extern int inputdev64_open_id(const char *path);
-        extern int inputdev64_ioctl(int id, unsigned long req, unsigned long arg);
+        extern int inputdev64_ioctl(int id, int owner, unsigned long req, unsigned long arg);
         if (fs_fd_get_path(fd, ip, sizeof(ip)) == 0) {
             int iid = inputdev64_open_id(ip);
-            if (iid >= 0) return inputdev64_ioctl(iid, (unsigned long)req, (unsigned long)arg);
+            if (iid >= 0) {
+                int iown = (fd_table_index() << 16) | (fd & 0xFFFF);
+                return inputdev64_ioctl(iid, iown, (unsigned long)req, (unsigned long)arg);
+            }
         }
     }
     {
