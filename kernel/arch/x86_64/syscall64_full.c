@@ -2382,9 +2382,11 @@ static int64_t sys_ioctl(int fd, uint64_t req, uint64_t arg) {
     }
     /* M2-01: Linux fbdev ioctl。i386 的结构是 32 位布局（unsigned long 4 字节），
      * 64 位 Linux 程序是 8 字节；按当前进程 env_type 分开填。 */
-    /* fbdev 的写侧 ioctl：调色板/模式设置/等待垂直同步。
-     * 我们是固定 32bpp 无调色板，直接接受即可；FBIOBLANK 由上层忽略。 */
-    if (req == 0x4605 /* FBIOPUTCMAP */ || req == 0x4601 /* FBIOPUT_VSCREENINFO */ ||
+    /* fbdev 的其余写侧 ioctl：调色板/等待垂直同步。
+     * FBIOPUT_VSCREENINFO 必须走下面的真切换分支，不能在这里提前 no-op
+     * 返回 0 —— 否则 SDL 会以为 8bpp 模式切换成功，直接把 8bpp 影子面
+     * 当 32bpp 帧缓冲写，画面变成近黑噪点（0..3 像素值）。 */
+    if (req == 0x4605 /* FBIOPUTCMAP */ ||
         req == 0x460A /* FBIOBLANK */     || req == 0x4611 /* FBIO_WAITFORVSYNC */ ||
         req == 0x4606 /* FBIOPAN_DISPLAY */) {
         if (req == 0x460A) return HEPU_ENOSYS;   /* 保持"不支持屏幕空白"的语义 */

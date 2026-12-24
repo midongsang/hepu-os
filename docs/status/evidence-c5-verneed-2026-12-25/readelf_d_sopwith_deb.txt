@@ -1,0 +1,31 @@
+
+Dynamic section at offset 0x11db0 contains 28 entries:
+  Tag        Type                         Name/Value
+ 0x00000001 (NEEDED)                     Shared library: [libSDL-1.2.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [libc.so.6]
+ 0x0000000c (INIT)                       0x1000
+ 0x0000000d (FINI)                       0xdce4
+ 0x00000019 (INIT_ARRAY)                 0x12da8
+ 0x0000001b (INIT_ARRAYSZ)               4 (bytes)
+ 0x0000001a (FINI_ARRAY)                 0x12dac
+ 0x0000001c (FINI_ARRAYSZ)               4 (bytes)
+ 0x6ffffef5 (GNU_HASH)                   0x1ec
+ 0x00000005 (STRTAB)                     0x780
+ 0x00000006 (SYMTAB)                     0x220
+ 0x0000000a (STRSZ)                      937 (bytes)
+ 0x0000000b (SYMENT)                     16 (bytes)
+ 0x00000015 (DEBUG)                      0x0
+ 0x00000003 (PLTGOT)                     0x12eb0
+ 0x00000002 (PLTRELSZ)                   592 (bytes)
+ 0x00000014 (PLTREL)                     REL
+ 0x00000017 (JMPREL)                     0xda0
+ 0x00000011 (REL)                        0xc58
+ 0x00000012 (RELSZ)                      328 (bytes)
+ 0x00000013 (RELENT)                     8 (bytes)
+ 0x0000001e (FLAGS)                      BIND_NOW
+ 0x6ffffffb (FLAGS_1)                    Flags: NOW PIE
+ 0x6ffffffe (VERNEED)                    0xbd8
+ 0x6fffffff (VERNEEDNUM)                 1
+ 0x6ffffff0 (VERSYM)                     0xb2a
+ 0x6ffffffa (RELCOUNT)                   35
+ 0x00000000 (NULL)                       0x0

@@ -1214,3 +1214,24 @@ x86 光标 128×128 区域理论也在同一量级（整屏 8.3MB vs 64KB）。
 
 **另一个待跟进**：`dirty-region frames=0` 说明拖动窗口的脏矩形路径仍未独立验证，
 需要单独查 `g_dirty_x1` 的置位条件或用可定位的输入注入重测。
+
+## 2026-12-25 已关闭（C5）
+
+### OPEN-M2-05b-01：第三方 .so 在场时，ld.so 把 GLIBC 版本需求算到该 .so 头上
+- 现象：Debian 预编译 `sopwith`（`NEEDED libSDL-1.2.so.0` + `libc.so.6`）
+  加载时先报 `symbol lookup error: undefined symbol: stdout, version
+  GLIBC_2.0`；给我方 `.so` 加上 `SDL_1.2` 版本脚本后，改报
+  `libSDL-1.2.so.0: version 'GLIBC_2.1/2.3/2.4/2.7/2.15/2.17/2.28/2.29/
+  2.34' not found (required by /bin/m1_sdlinput.elf)`。
+- 结论：`.so` 有没有 verdef 都失败，只是报错换了面貌 —— 这是**版本索引
+  与对象对不上**（verneed 的 `vna_other` 被拿去查了错误的 `link_map`），
+  不是符号本身缺失。单测 ET_EXEC/PIE 程序的 `R_386_COPY stdout@GLIBC_2.0`
+  重定位是好的（`evidence-…/cout.log`、`pie.log`）。
+- 绕开方式（已采用，不是终点）：游戏从源码重编，把 SDL 静态链进来，
+  `NEEDED` 只剩 `libc.so.6`（`tools/build_sopwith.sh`）。
+- 待办：核对 `_dl_check_map_versions` 依赖的 `l_info[DT_VERNEED]` /
+  `l_versions` 索引在"多一个带 verdef 的 DSO"时如何错位；可对比官方
+  `libsdl1.2debian_1.2.15+dfsg2-8_i386.deb` 里的 `.so` 是否同样触发。
+- 证据：`evidence-m2-05b-sopwith/serial_sopwith_debian_verneed_fail.txt`。
+
+- **2026-12-25 关闭结论**：当前内核在 Debian glibc 2.36（entry `0x6001B5C0`）与旧 Ubuntu glibc 2.35（entry `0x6001C830`）rootfs 上均不再出现 `GLIBC_2.x not found`，原版 `sopwith` 标题/对局/键盘/退出通过，`glibchello` 与 Xorg/XTEST 回归通过；修复 fbdev `FBIOPUT_VSCREENINFO` 被 no-op 拦截造成的近黑画面。完整证据与边界见 `docs/status/C5_VERNEED_FBDEV_2026-12-25.md`、`docs/status/evidence-c5-verneed-2026-12-25/`。

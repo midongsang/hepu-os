@@ -1,7 +1,7 @@
 ---
 title: 外部能力提案核验与能力补齐路线（2026-12-22）
 status: active
-updated: 2026-12-23
+updated: 2026-12-25
 owner: planning
 ---
 
@@ -65,8 +65,8 @@ P4（GPU/显存）保持后置。
 | 4 | C2 ✅ | **P1（性能杠杆最高，分阶段）** | 多核用户态并行（展开并取代 P3-4） | spike 两自旋线程分跑两核 2.26x；随后完成 TLB shootdown、`g_ut_lock` 拆细、跨核 fork/wait4、compat32 远程执行、BSP runner，并修复 `OPEN-C2-05/06/07/08/09/10`；最终内核 `4011d17f...` 的 SMP2 G3 `lp2_fix24/25/26` 连续三轮完整 PASS（422.5/410.2/413.5s，ctx_sw≈6.2–6.6 万，map_load≈279–291s，0 PANIC/0 STACK SMASH），见 [C2 G3/A-B 状态](../status/C2_G3_SMP2_AB_2026-12-24.md)、证据 `evidence-c2-open-c2-10-2026-12-24/fix24-g3-pass/`、`fix25-g3-pass/`、`fix26-g3-pass/` | 验收：`LP_NUM_THREADS=2` 相对 1 的 gameplay swap p50/p95 在至少 2 轮下降（LP2 2275/2312ms vs LP1 4311/4978ms），SMP2 G3 连续 3 轮 PASS，SMP1 shell/desktop 无回归；保留边界 `OPEN-EXEC-02`/`OPEN-SMP4-01`/`OPEN-UT-BLOCK-01`/`OPEN-FUTEX-01/02` 不阻塞 C5。 | 完成（2026-12-24） |
 | 5 | C3 ✅ | **P1** | `/dev/dsp` OSS 与 AC97 流式播放 | 在现有 AC97 初始化/DMA 基础上加 `/dev/dsp` 节点、环形缓冲与播放队列、必要 OSS ioctl（`SETFMTS`/`SETCHANNELS`/`SPEED`/`SETFRAGMENT`/`GETOSPACE`/`SYNC`/`RESET`）、完成中断/定时推进；接 SDL 1.2 音频 | `tone_probe`（440Hz 1s）通过；`SDL_AUDIODRIVER=dsp` 能打开并播放；QEMU 音频抓取非静音；无 AC97 时返回设备不存在而非假成功 | 1–2 天（2026-12-24 内核 `/dev/dsp`、AC97 流式播放、SDL1.2/SDL2 `dsp` 探针均通过，见 [C3 状态](../status/C3_AUDIO_OSS_2026-12-24.md)；系统镜像根 fs 的 SDL1.2 库切换为 OSS-enabled 构建登记 `OPEN-C3-01`） |
 | 6 | C4 ✅ | **P1** | 文件 mmap 共享语义 + 页缓存 + P3-3 | 在文件映射中区分 `MAP_PRIVATE`/`MAP_SHARED`，共享文件页缓存，支持写回、`msync`、跨进程一致；按 fault 加载而非整文件预分配，同时做 VMA 查表/页缓存热点采样（P3-3） | 两进程 `MAP_SHARED` 写同文件互见，`munmap`/`msync` 后文件内容保留；1GB 游戏加载 OOM 明显缓解；`ld.so` 私有 `.so` 映射与 G3 门禁不回归 | 3–5 天（2026-12-24 T0–T8 懒映射/共享/写回/fork 一致均 PASS、240MB 懒映射与累计 1.2GB map/unmap PASS；单次 1GB mmap 受 VA 窗口限制登记 `OPEN-C4-01`，其余边界 `OPEN-C4-02`~`06`；最终内核 SMP2 G3 PASS 442.1s，见 [C4 状态](../status/C4_MMAP_PAGECACHE_2026-12-24.md)） |
-| 7 | C5 | **P1/P2（限时调查）** | 32 位未修改动态 ELF 版本归属 | 构造最小 i386 可执行文件 + 带版本脚本的 `.so` 复现 `OPEN-M2-05b-01`；抓 `LD_DEBUG=versions,libs`、检查 `mmap`/ELF32 段映射与 libSDL `DT_SONAME`/`DT_VERNEED`；定位后修加载/映射缺陷，不改 libc 版本表 | 1 天内给出最小复现与定位证据；若修复，Debian 原版 `sopwith` 不重编即可标题/对局/退出 rc=0；无 `GLIBC_2.x not found`，glibchello/Xorg 不回归；未定位则归档根因证据，不硬堆工作 | 定位 1 天（修复另估） |
-| 8 | C6 | **P2** | 桌面/系统接口小项 | 最小真实 `/proc/self/maps`（基于 VMA）、`/proc/meminfo`、`/proc/self/status`；最小 `/sys/class/input/*` 节点与只读属性；X11 RandR 客户端查询/切模式/恢复实测；`EVIOCGRAB` 真独占（第二个读者返回 `EBUSY`） | 各探针有 QEMU 证据；X11 客户端能查询当前模式并切 640×480 后恢复 1024×768；独占后第二打开失败；门禁 0 回归 | 2–3 天 |
+| 7 | C5 ✅ | **P1/P2** | 32 位未修改动态 ELF 版本归属 | 原版 Debian `sopwith` 在 Debian glibc 2.36 与旧 Ubuntu glibc 2.35 rootfs 上无 `GLIBC_2.x not found`；`readelf -V` 核对 executable verneed 仅 libc、libSDL 独立带 `SDL_1.2` verdef 与 libc/libm verneed，未改 libc 版本表；修复 `FBIOPUT_VSCREENINFO` 被 no-op 拦截导致的 8bpp 写 32bpp 近黑画面 | 原版 `sopwith` 不重编完成 640x400 标题、对局、键盘移动得分 100、退出 `code 0`；`glibchello`、Xorg/XTEST 回归通过；`OPEN-M2-05b-01` 关闭 | 完成（2026-12-25，见 [C5 状态](../status/C5_VERNEED_FBDEV_2026-12-25.md)、`docs/status/evidence-c5-verneed-2026-12-25/`；保留边界：pre-desktop serial shell 退出后无合成器重绘、本轮未重跑完整 SMP2 G3） |
+| 8 | C6（下一项） | **P2** | 桌面/系统接口小项 | 最小真实 `/proc/self/maps`（基于 VMA）、`/proc/meminfo`、`/proc/self/status`；最小 `/sys/class/input/*` 节点与只读属性；X11 RandR 客户端查询/切模式/恢复实测；`EVIOCGRAB` 真独占（第二个读者返回 `EBUSY`） | 各探针有 QEMU 证据；X11 客户端能查询当前模式并切 640×480 后恢复 1024×768；独占后第二打开失败；门禁 0 回归 | 2–3 天 |
 | 9 | P4 | **P2（后置）** | GPU/DRM/显存 | 先用 C2/KVM 之后的数据判断 CPU0 软件渲染是否仍是主瓶颈；再评估把旧 `gfx_virtio.c` 参考移植为 64 位 gfx64 后端或走 DRM/KMS + GEM；2D 显示与 virgl/3D 分开验收 | 有帧间隔/CPU 占用/显存回收的前后证据；失败可回退；不把 2D 出画冒充 3D 加速 | 大项，另立计划 |
 | 10 | 扩展项 | **P3** | hepkg I2/I3、8bpp、ktest/host tests | 桌面注册/启动、HUG3、sha256、`.deb`、远端源与签名按实际安装需求排；内核 8bpp 等直接 fbdev 8bpp 目标出现再做；补 64 位 KUnit 覆盖、修 host tests 3 项、清理 `fork_child/kbeat` 槽、扩 argv 上限 | 按各自需求有明确探针；不空转 | 按需 |
 
@@ -78,13 +78,13 @@ P4（GPU/显存）保持后置。
 4. **C2 是不靠 GPU 的最高性能杠杆**：P2 已实证 Xorg/llvmpipe/Xash 全部压在 CPU0，vCPU1 只跑 residentd+idle；若真正让同进程线程跨核，`LP_NUM_THREADS=2` 才可能有意义。但 P2 的 TLB skip 快速路径以“私有 PML4 只在一颗核当前使用”为前提，跨核共享 PML4 前必须重新做 TLB/锁方案，不能直接打开。
 5. **C3 音频**：投入小、用户可感知，且内核已有 AC97 初始化和 DMA 启动骨架；只需要补用户态 OSS 流闭环并做“非静音”验收，不必先上 ALSA/PulseAudio。
 6. **C4 文件共享映射**：动态库加载已经能用文件映射，所以不是“从零”；但 `MAP_SHARED` 写回、页缓存、`msync` 和整文件预分配导致的 OOM 是实际影响发行版软件的点；与 P3-3 的页缓存/VMA 热点合并做，避免重复改两次。
-7. **C5 版本归属限时**：它最贴合“未修改发行版二进制”目标，但提案的“半天纯数据”已被证伪，根因可能在 ELF32 映射/ld.so 交互，先限时 1 天做最小复现与定位，不能变成无底洞。
+7. **C5 版本归属 ✅**：2026-12-25 已关闭（原版 `sopwith` 在 glibc 2.36/2.35 加载通过，fbdev 模式切换回归修复，`glibchello` 与 Xorg/XTEST 不回归）；未改 libc 版本表，历史报错未逐 commit 二分到唯一消除提交，按当前双 rootfs 实测关闭；详见 [C5 状态](../status/C5_VERNEED_FBDEV_2026-12-25.md)。
 8. **C6 桌面接口、P4 GPU、hepkg/8bpp 后置**：这些不阻塞当前游戏/性能主线；尤其 8bpp 已有 SDL shadow 绕行、hepkg CLI 已可用、virtio-gpu 在 TCG 下对 CPU0 软件渲染帮助有限，先把数据拿到再投入。
 
 ## 4. 明确不做 / 降级、风险边界
 
 - **不做“给 libc 补空 GLIBC 版本节点”**：需求差集为空，补空节点只是掩盖版本归属错误，可能让真缺符号延后到运行期。
-- **不把 fd 静态重编/静态 SDL 当长期方案**：`sopwith` 路线 B 是有效取证，但不能算“未修改发行版二进制平台能力”；真正的 C5 未关闭前保留 `OPEN-M2-05b-01`。
+- **不把静态重编/静态 SDL 当长期方案**：C5 已通过原版 Debian `sopwith` 验证未修改 32 位动态二进制能力（`OPEN-M2-05b-01` 已关闭）；自编静态路线仅保留为历史取证，不算平台能力验收。
 - **不在 C2 之前盲目放开 AP 或 per-CPU 队列**：P2 的 `vmm64_pml4_is_private_user()` 快速路径、用户 PML4 只单核当前使用的前提先重审；涉及跨核共享页表、TLB shootdown、锁顺序和 PCID 时另写设计/验收。
 - **不把 QEMU TCG 的宿主 vCPU 采样和墙钟波动当统计显著结论**：沿用 P2/P3 口径，区分确定性计数收益与方向性帧间隔收益；有 KVM 才做 TCG/KVM 对照（P3-5）。
 - **不把 3GB 含版权资源测试镜像接入默认 CI**；F0 后的干净测试盘也只在本地/专项门禁使用。

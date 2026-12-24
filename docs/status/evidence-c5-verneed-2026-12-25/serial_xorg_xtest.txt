@@ -1,0 +1,754 @@
+[Stage2_64] Starting...
+[Stage2_64] DBG: LM capable=YES
+[Stage2_64] DBG: cfg sector valid
+[Stage2_64] Boot menu starting...
+[Stage2_64] Saved boot choice found (ESC=menu, 2s)
+[Stage2_64] Setting VBE mode 1024x768x32...
+[M70] edid=0400x0300 mm=0104x00C3
+[M70] vbe candidates=0036
+[M70] edid picked=0400x0300x0018
+[Stage2_64] VBE mode set OK
+[Stage2_64] Loading kernel...
+[Stage2_64] Kernel loaded OK
+[Stage2_64] Entering protected mode...
+[Stage2_64] Protected mode OK
+[Stage2_64] Kernel copied to 0x100000
+[Stage2_64] CPU supports long mode
+[Stage2_64] Page tables built, enabling paging...
+LM>
+JMP>
+�-
+[UART] COM1 initialized at 115200 baud
+=== HepuOS 64-bit Kernel booting ===
+[OK] Long mode active
+[BOOT] cores cycles=0x3C8546E
+[BOOT] cores
+[INIT] phase:  cores subsystem 
+[OK] Physical memory manager initialized
+[BOOT] step1 done
+[BOOT] step2 done (drv_init)
+[OK] Kernel heap initialized
+[OK] Crypto core initialized
+[OK] PIT timer initialized
+[OK] Switched to kernel page tables
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x5205A5A
+[BOOT] hw_driver
+[INIT] phase:  HW driver 
+[OK] Early IDT installed
+[GFX64] early fb text mirror active: 0x400x0x300
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[APIC] Switched to pure APIC mode
+[OK] TSS loaded (0x38)
+[APIC] timer calibrated: tick_hz=0x3BBF082 ICR=0xF4B8 src=ch2
+[OK] SMP done
+[BOOT] step5 done (SMP)
+0000000000393CA000000000002759500000000000393CA0[BOOT] security cycles=0xA3B3FB6
+[BOOT] security
+[INIT] phase:  security encryption 
+[BOOT] fs cycles=0xBF4F3BE
+[BOOT] fs
+[INIT] phase:  fs 
+[OK] ext2 filesystem mounted
+[CONFORM64] read_c32=MISSING
+[CONFORM64] verify_c64=FROM_64BIT
+[BOOT] step6 done (ext2)
+[EVENT] early save to /hepu_events.log
+[GFX64] boot mode table: 0x6 entries
+[GFX64] bochs dispi 0x400x0x300x32
+[GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+[OK] Graphics initialized
+[BOOT] net cycles=0x13D25920
+[BOOT] net
+[INIT] phase:  net proto 
+[OK] Ethernet driver initialized
+[OK] Network stack initialized (ETH/ARP/IP/IPv6/ICMP/ICMPv6/UDP/TCP)
+[BOOT] sys_service cycles=0x14649030
+[BOOT] sys_service
+[INIT] phase:  system service 
+[SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+[UART] COM1 initialized at 115200 baud
+[OK] All drivers registered to unified framework
+[BOOT] app_framework cycles=0x17093CA4
+[BOOT] app_framework
+[INIT] phase:  app framework 
+[DESKTOP64] Desktop initialized: 1024x768
+[INIT] Desktop environment ready
+[LUA64] selftest start
+hepu lua Lua 5.4
+sum(1..100)=5050
+sqrt2=1.414213
+table=1,4,9,16,25
+acc=66666.6666
+[LUA64] selftest result: ok
+[HPET] tick对账 kernel_tick=0x69 hpet_tick=0x0
+[EVENT] saved to /hepu_events.log
+[RSA] sig verify init 
+[RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+[ECDHE] ECDHE init 
+[ECDHE] supports: secp256r1, secp384r1, secp521r1, X25519
+[X509] cert verify init 
+[X509] supports RSA/ECDSA, SHA1/SHA256/SHA384/SHA512
+[TLS] TLS/SSL encryption transport init 
+[TLS] supports TLS 1.2/1.3, AES-128/256-GCM
+[TLS-CRYPTO] initialized
+[TLS-HS] TLS handshake module init 
+[TLS-HS] integrated: ECDHE+RSA+HKDF+X.509
+[TLS-CLIENT] initialized (TLS 1.2)
+[TLS-REC] TLS 1.3 record layer initialized
+[OK] Crypto full + TLS ready
+[REG] user programs registered, starting autorun set...
+[REG] exec /bin/hello.elf[USER64] exec: /bin/hello.elf
+[USER64] exec: read 9368 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x3
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x8C3, memsz=0x8C3
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x250, memsz=0x250
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/hello.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/hello.elf (CR3=0x0000000002EF6000)
+========================================
+  HepuOS 64-bit User Mode Application
+  Hello World from ELF64 user space!
+========================================
+
+This program runs in ring 3 (user mode).
+It uses syscall instruction to request
+kernel services.
+
+PID: 100
+System time: 1798162971
+
+System calls tested:
+  - write (fd=1, stdout)
+  - getpid
+  - time
+  - exit (code=0)
+
+User mode application completed.
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/hello.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+[USER64] exec: read 9160 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x3
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x663, memsz=0x663
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x180, memsz=0x180
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000856980 (exec stack copy skipped)
+[USER64] Switching to user process /bin/sec_test.elf (CR3=0x0000000002EF6000)
+SEC-OK valid user write
+valid    write ret=24 (expect 24)
+[SECURITY] copy_from_user: invalid user address 0x...
+kernel   write ret=-1 (expect -1)
+[SECURITY] copy_from_user: invalid user address 0x...
+unmapped write ret=-1 (expect -1, no crash)
+SEC-TEST DONE
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/clone_test.elf rc=-2
+ -> not found
+[REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+[USER64] exec: read 9088 bytes
+[USER64] exec: entry=0x00000000400000F0
+[ELF64] Loading ELF64: entry=0x400000F0, phdr=0x4
+[ELF64] Total memory needed: 0x3000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x43A, memsz=0x43A
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x79, memsz=0x79
+[ELF64] Segment 0x2: vaddr=0x40002000, filesz=0x0, memsz=0x2E0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 3 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000856980 (exec stack copy skipped)
+[USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002EF6000)
+PID PPID STATE PRI PAGES NAME
+0 0 RUN 0 0 idle
+1 0 READY 0 4 kbeat
+2 0 READY 2 4 khouse
+3 0 READY 3 4 kstat
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 8912 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x4
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x3A2, memsz=0x3A2
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x5C, memsz=0x5C
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x40000120 phnum=0x4 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x2EF9C78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000856980 (exec stack copy skipped)
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002EF6000)
+pid=100 uid=0 euid=0 gid=0 egid=0
+clock_gettime ret=0 sec=1798162973 nsec=0
+OK
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=000007E9 bytes=007E9000 w=00000400 h=00000300
+[GFXDB] backend equivalence PASS bpp=0x20 lfb=0x52F49DC5 exp=0x52F49DC5 mirror=0x52F49DC5
+[INIT] serial shell (pre-desktop) entered
+
+HepuOS 64-bit Shell v1.0
+Type 'help' for commands.
+[DBG] kbd_irq=0x3
+[SERVICES] start late boot service ...
+[SERVICES] late boot skipped: single CPU
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ [IPV6] DAD valid fe80:0:0:0:21a:36ff:fe5d:a7c9 (link-local)
+[IPV6] MLDv2 report groups=2
+[DHCP64] Sending Discover...
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ /bin/dash /xrun.sh[USER64] exec: /bin/dash
+[USER64] exec: read 125640 bytes
+[USER64] exec: entry=0x0000000000004760
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x22000
+[ELF64] Loading ELF64: entry=0x4760, phdr=0xD
+[ELF64] Total memory needed: 0x22000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x36D8, memsz=0x36D8
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x12BB9, memsz=0x12BB9
+[ELF64] Segment 0x4: vaddr=0x17000, filesz=0x5864, memsz=0x5864
+[ELF64] Segment 0x5: vaddr=0x1DE30, filesz=0x1410, memsz=0x4140
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 34 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x50004760 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x2EF9C90
+[UPROC] stack argc=0x2
+[UPROC] argv[0x0]=/bin/dash
+[UPROC] argv[0x1]=/xrun.sh
+[USER64] initial stack: rsp=0x6FFFFC90 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/dash (PID=100, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000856880 (exec stack copy skipped)
+[USER64] Switching to user process /bin/dash (CR3=0x0000000002EF6000)
+[UNAME buf=0x1879045808]
+[MM-FILE] PRIVATE fd=3 off=0 len=2264656 -> va=64000000
+[MM-FILE] PRIVATE fd=3 off=163840 len=1658880 -> va=64028000
+[MM-FILE] PRIVATE fd=3 off=1822720 len=360448 -> va=641BD000
+[MM-FILE] PRIVATE fd=3 off=2183168 len=24576 -> va=64216000
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x393CA0 retrip=0x640EAA97 ursp=0x6FFFF8E8 w0x0=0x640EA65F w0x1=0x6003B0C8 w0x2=0x6003B0C8 w0x3=0x6003B0D8 w0x4=0x6003B0D8 w0x5=0x0 w0x6=0xB0 w0x7=0x50018EA1
+[FORKDBG] proc_pml4=0x2EF6000 cr3=0x2EF6000
+[ASPACE] fork: user aspace copied pml4=0x3BD7000 pd1[128] parent=0x3B0D027 child=0x3BDA027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=4, prio=2)
+[USER64] fork child user slot pid=0x4 slot=0x1 proc64=0x4
+[SYSCALL] fork() created child pid: 4
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x393CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68010578 w0x2=0x50021818 w0x3=0x50021860 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF6000 cr3=0x2EF6000
+[ASPACE] fork: user aspace copied pml4=0x3DC6000 pd1[128] parent=0x3B0D027 child=0x3DC9027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=5, prio=2)
+[USER64] fork child user slot pid=0x5 slot=0x2 proc64=0x5
+[SYSCALL] fork() created child pid: 5
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x4 pid=0x4
+[EXECVE] enter path=/usr/lib/xorg/Xorg pidx=4 ppid=4 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/lib/xorg/Xorg envc=1
+[USER64] exec: /usr/lib/xorg/Xorg
+[USER64] exec: read 2590200 bytes
+[USER64] exec: entry=0x000000000004CB50
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x277000
+[ELF64] Loading ELF64: entry=0x4CB50, phdr=0xF
+[ELF64] Total memory needed: 0x277000 bytes (code_start=0x40000, map_at=0x50000000)
+[ELF64] Segment 0x4: vaddr=0x40000, filesz=0x1A2CA9, memsz=0x1A2CA9
+[ELF64] Segment 0x5: vaddr=0x1E3000, filesz=0x77F74, memsz=0x77F74
+[ELF64] Segment 0x7: vaddr=0x25B070, filesz=0xE5F8, memsz=0x4C578
+[ELF64] Segment 0xA: vaddr=0x2A8000, filesz=0xE5F8, memsz=0xE5F8
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 631 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x4FFC0040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x5000CB50 phnum=0xF phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3FC7BB0
+[UPROC] stack argc=0xF
+[UPROC] argv[0x0]=/usr/lib/xorg/Xorg
+[UPROC] argv[0x1]=-ac
+[UPROC] argv[0x2]=:0
+[UPROC] argv[0x3]=-config
+[UPROC] argv[0x4]=/etc/X11/xorg.conf
+[UPROC] argv[0x5]=-logfile
+[UPROC] argv[0x6]=/dev/ttyS0
+[UPROC] argv[0x7]=-verbose
+[UPROC] argv[0x8]=3
+[UPROC] argv[0x9]=-noreset
+[UPROC] argv[0xA]=-novtswitch
+[UPROC] argv[0xB]=-listen
+[UPROC] argv[0xC]=tcp
+[UPROC] argv[0xD]=-nolisten
+[UPROC] argv[0xE]=local
+[USER64] initial stack: rsp=0x6FFFFBB0 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/lib/xorg/Xorg (PID=103, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=103)
+[UPROC] pid=103 slot=3 active=1
+[USER64] Switching to user process /usr/lib/xorg/Xorg (CR3=0x0000000003FC5000)
+[UNAME buf=0x1879045584]
+[MM-FILE] PRIVATE fd=4 off=0 len=2267592 -> va=64000000
+[MM-FILE] PRIVATE fd=4 off=151552 len=16384 -> va=64225000
+[MM-FILE] PRIVATE fd=4 off=0 len=316136 -> va=6422C000
+[MM-FILE] PRIVATE fd=4 off=45056 len=188416 -> va=64237000
+[UNMAPPED-LNX] 27
+[UNMAPPED-LNX] 111
+[EXT2-64] hardlink: /tmp/.X0-lock -> /tmp/.tX0-lock
+[UNAME buf=0x1879045200]
+[UNAME buf=0x1879045200]
+[UNAME buf=0x1879045200]
+Warning: getifaddrs returns Address family not supported by protocol
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=69 wr=-1
+Warning: getifaddrs returns Address family not supported by protocol
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=69 wr=-1
+[UNMAPPED-LNX] 332
+[UNMAPPED-LNX] 303
+[config] failed to pre-init udev
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=33 wr=-1
+
+X.Org X Server 1.21.1[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=22 wr=-1
+.7[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=2 wr=-1
+
+X Protocol Version 11, Revision 0
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=35 wr=-1
+[UNAME buf=0x1879046032]
+Current Operating System: Linux localhost 6.0.0 1 x86_64
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=57 wr=-1
+xorg-server 2:21.1.7-3+deb12u12 (https://www.debian.org/support) 
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=66 wr=-1
+Current version of pixman: 0.42.2
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=34 wr=-1
+	Before reporting problems, check http://wiki.x.org
+	to make sure that you have the latest version.
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=100 wr=-1
+Markers: [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=9 wr=-1
+(--) probed, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+(**) from config file, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=23 wr=-1
+(==) default setting,
+	[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=23 wr=-1
+(++) from command line, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=24 wr=-1
+(!!) notice, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+(II) informational,
+	[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=21 wr=-1
+(WW) warning, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=14 wr=-1
+(EE) error, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=12 wr=-1
+(NI) not implemented, [FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=22 wr=-1
+(??) unknown.
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=14 wr=-1
+[UNMAPPED-LNX] 201
+(++) Log file: "/dev/ttyS0", Time: Wed Dec 31 23:59:59 1969
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=13 wr=-1
+[FSW-FAIL] ext2 path=/dev/ttyS0 off=0 n=60 wr=-1
+(++) Using config file: "/etc/X11/xorg.conf"
+(==) Using system config directory "/usr/share/X11/xorg.conf.d"
+(==) ServerLayout "HepuLayout"
+(**) |-->Screen "HepuScreen" (0)
+(**) |   |-->Monitor "HepuMonitor"
+(**) |   |-->Device "HepuFB"
+(**) |-->Input Device "HepuKeyboard"
+(**) |-->Input Device "HepuMouse"
+(==) Automatically adding devices
+(==) Automatically enabling devices
+(==) Automatically adding GPU devices
+(==) Automatically binding GPU devices
+(==) Max clients allowed: 256, resource mask: 0x1fffff
+(WW) `fonts.dir' not found (or not valid) in "/usr/share/fonts/X11/misc".
+	Entry deleted from font path.
+	(Run 'mkfontdir' on "/usr/share/fonts/X11/misc").
+(WW) The directory "/usr/share/fonts/X11/cyrillic" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/100dpi/" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/75dpi/" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/Type1" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/100dpi" does not exist.
+	Entry deleted from font path.
+(WW) The directory "/usr/share/fonts/X11/75dpi" does not exist.
+	Entry deleted from font path.
+(==) FontPath set to:
+	built-ins
+(==) ModulePath set to "/usr/lib/xorg/modules"
+(II) Loader magic: 0x5021ef00
+(II) Module ABI versions:
+	X.Org ANSI C Emulation: 0.4
+	X.Org Video Driver: 25.2
+	X.Org XInput driver : 24.4
+	X.Org Server Extension : 10.0
+[UNMAPPED-LNX] 118
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+(II) no primary bus or device found
+(II) LoadModule: "glx"
+(II) Loading /usr/lib/xorg/modules/extensions/libglx.so
+(II) Module glx: vendor="X.Org Foundation"
+	compiled for 1.21.1.7, module version = 1.0.0
+	ABI class: X.Org Server Extension, version 10.0
+(II) LoadModule: "fbdev"
+(II) Loading /usr/lib/xorg/modules/drivers/fbdev_drv.so
+(II) Module fbdev: vendor="X.Org Foundation"
+	compiled for 1.21.1.3, module version = 0.5.0
+	Module class: X.Org Video Driver
+	ABI class: X.Org Video Driver, version 25.2
+(II) LoadModule: "evdev"
+(II) Loading /usr/lib/xorg/modules/input/evdev_drv.so
+(II) Module evdev: vendor="X.Org Foundation"
+	compiled for 1.21.1.3, module version = 2.10.6
+	Module class: X.Org XInput Driver
+	ABI class: X.Org XInput driver, version 24.4
+(II) FBDEV: driver for framebuffer: fbdev
+(WW) Falling back to old probe method for fbdev
+(II) Loading sub module "fbdevhw"
+(II) LoadModule: "fbdevhw"
+(II) Loading /usr/lib/xorg/modules/fbdevhw.so
+(II) Module fbdevhw: vendor="X.Org Foundation"
+	compiled for 1.21.1.7, module version = 0.0.2
+	ABI class: X.Org Video Driver, version 25.2
+(II) FBDEV(0): using /dev/fb0
+(WW) VGA arbiter: cannot open kernel arbiter, no multi-card support
+(**) FBDEV(0): Depth 24, (--) framebuffer bpp 32
+(==) FBDEV(0): RGB weight 888
+(==) FBDEV(0): Default visual is TrueColor
+(==) FBDEV(0): Using gamma correction (1.0, 1.0, 1.0)
+(II) FBDEV(0): hardware: hepu-fb0 (video memory: 3072kB)
+(DB) xf86MergeOutputClassOptions unsupported bus type 0
+(**) FBDEV(0): Option "ShadowFB" "true"
+(**) FBDEV(0): Option "fbdev" "/dev/fb0"
+(II) FBDEV(0): checking modes against framebuffer device...
+(II) FBDEV(0): 	mode "1024x768" ok
+(II) FBDEV(0): checking modes against monitor...
+(II) FBDEV(0): Virtual size is 1024x768 (pitch 1024)
+(**) FBDEV(0):  Default mode "1024x768": 65.0 MHz (scaled from 0.0 MHz), 48.4 kHz, 60.0 Hz
+(II) FBDEV(0): Modeline "1024x768"x0.0   65.00  1024 1048 1184 1344  768 771 777 806 -hsync -vsync (48.4 kHz d)
+(==) FBDEV(0): DPI set to (96, 96)
+(II) Loading sub module "fb"
+(II) LoadModule: "fb"
+(II) Module "fb" already built-in
+(**) FBDEV(0): using shadow framebuffer
+(II) Loading sub module "shadow"
+(II) LoadModule: "shadow"
+(II) Loading /usr/lib/xorg/modules/libshadow.so
+(II) Module shadow: vendor="X.Org Foundation"
+	compiled for 1.21.1.7, module version = 1.1.0
+	ABI class: X.Org ANSI C Emulation, version 0.4
+(==) FBDEV(0): Backing store enabled
+(II) Initializing extension Generic Event Extension
+(II) Initializing extension SHAPE
+(II) Initializing extension MIT-SHM
+(II) Initializing extension XInputExtension
+(II) Initializing extension XTEST
+(II) Initializing extension BIG-REQUESTS
+(II) Initializing extension SYNC
+(II) Initializing extension XKEYBOARD
+(II) Initializing extension XC-MISC
+(II) Initializing extension SECURITY
+(II) Initializing extension XFIXES
+(II) Initializing extension RENDER
+(II) Initializing extension RANDR
+(II) Initializing extension COMPOSITE
+(II) Initializing extension DAMAGE
+(II) Initializing extension MIT-SCREEN-SAVER
+(II) Initializing extension DOUBLE-BUFFER
+(II) Initializing extension RECORD
+(II) Initializing extension DPMS
+(II) Initializing extension Present
+(II) Initializing extension DRI3
+(II) Initializing extension X-Resource
+(II) Initializing extension XVideo
+(II) Initializing extension XVideo-MotionCompensation
+(II) Initializing extension SELinux
+(II) SELinux: Disabled on system
+(II) Initializing extension GLX
+(II) AIGLX: Screen 0 is not DRI2 capable
+[UNMAPPED-LNX] 204
+[UTHREAD] created tid=0x3E8 owner=0x3
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3E8 (shared pml4, entry=0x0x64F3F84D, stack=0x0x72308B80)
+[UTHREAD] created tid=0x3E9 owner=0x3
+[CLONE] thread registered, pt_ref=0x2
+[CLONE] thread tid=0x3E9 (shared pml4, entry=0x0x64F3F84D, stack=0x0x72728B80)
+(II) IGLX: Loaded and initialized swrast
+(II) GLX: Initialized DRISWRAST GL provider for screen 0
+(II) Initializing extension XFree86-VidModeExtension
+(II) Initializing extension XFree86-DGA
+(II) Initializing extension XFree86-DRI
+(II) Initializing extension DRI2
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x393CA0 retrip=0x64F03A97 ursp=0x6FFFC0D8 w0x0=0x64F038CC w0x1=0x6003B0C8 w0x2=0x6003B0C8 w0x3=0x6003B0D8 w0x4=0x6003B0D8 w0x5=0x0 w0x6=0x0 w0x7=0xFF
+[FORKDBG] proc_pml4=0x3FC5000 cr3=0x3FC5000
+[ASPACE] fork: user aspace copied pml4=0x53B0000 pd1[128] parent=0x410B027 child=0x53F4027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=6, prio=2)
+[USER64] fork child user slot pid=0x6 slot=0x1 proc64=0x6
+[SYSCALL] fork() created child pid: 6
+[WAIT] pid=6 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x6 pid=0x6
+[EXECVE] enter path=/bin/sh pidx=6 ppid=6 slot=1
+[SYSCALL] execve() -> hepu_exec: /bin/sh envc=1
+[USER64] exec: /bin/sh
+[USER64] exec: read 125640 bytes
+[USER64] exec: entry=0x0000000000004760
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x22000
+[ELF64] Loading ELF64: entry=0x4760, phdr=0xD
+[ELF64] Total memory needed: 0x22000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x36D8, memsz=0x36D8
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x12BB9, memsz=0x12BB9
+[ELF64] Segment 0x4: vaddr=0x17000, filesz=0x5864, memsz=0x5864
+[ELF64] Segment 0x5: vaddr=0x1DE30, filesz=0x1410, memsz=0x4140
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 34 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x1680021DFC225FF ph1=0xFFFFFFD0E9000000 interp=0x60000000 ent=0x50004760 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x67BDBC0
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=sh
+[UPROC] argv[0x1]=-c
+[UPROC] argv[0x2]="/usr/bin/xkbcomp" -w 1 "-R/usr/share/X11/xkb" -xkm "-" -em1 "The XKEYBOARD keymap compiler (xkbcomp) reports:" -emp "> " -eml "Errors from xkbcomp are not fatal to the X server" "/var/lib/xkb/server-0.xkm"
+[USER64] initial stack: rsp=0x6FFFFBC0 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/sh (PID=104, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/sh (CR3=0x00000000067BB000)
+[UNAME buf=0x1879045600]
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x393CA0 retrip=0x640EAB0C ursp=0x6FFFF890 w0x0=0x78 w0x1=0x68010A20 w0x2=0x68010568 w0x3=0x68010820 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x67BB000 cr3=0x67BB000
+[ASPACE] fork: user aspace copied pml4=0x6986000 pd1[128] parent=0x68C0027 child=0x6989027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=7, prio=2)
+[USER64] fork child user slot pid=0x7 slot=0x1 proc64=0x7
+[SYSCALL] fork() created child pid: 7
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x7 pid=0x7
+[EXECVE] enter path=/usr/bin/xkbcomp pidx=7 ppid=7 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/xkbcomp envc=1
+[USER64] exec: /usr/bin/xkbcomp
+[USER64] exec: read 222144 bytes
+[USER64] exec: entry=0x0000000000006210
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x39000
+[ELF64] Loading ELF64: entry=0x6210, phdr=0xD
+[ELF64] Total memory needed: 0x39000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x34E0, memsz=0x34E0
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x210CD, memsz=0x210CD
+[ELF64] Segment 0x4: vaddr=0x26000, filesz=0xD480, memsz=0xD480
+[ELF64] Segment 0x5: vaddr=0x349F0, filesz=0x2058, memsz=0x3D58
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 57 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x60000000 ent=0x50006210 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x6B72B80
+[UPROC] stack argc=0xD
+[UPROC] argv[0x0]=/usr/bin/xkbcomp
+[UPROC] argv[0x1]=-w
+[UPROC] argv[0x2]=1
+[UPROC] argv[0x3]=-R/usr/share/X11/xkb
+[UPROC] argv[0x4]=-xkm
+[UPROC] argv[0x5]=-
+[UPROC] argv[0x6]=-em1
+[UPROC] argv[0x7]=The XKEYBOARD keymap compiler (xkbcomp) reports:
+[UPROC] argv[0x8]=-emp
+[UPROC] argv[0x9]=> 
+[UPROC] argv[0xA]=-eml
+[UPROC] argv[0xB]=Errors from xkbcomp are not fatal to the X server
+[UPROC] argv[0xC]=/var/lib/xkb/server-0.xkm
+[USER64] initial stack: rsp=0x6FFFFB80 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/xkbcomp (PID=105, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=105)
+[UPROC] pid=105 slot=5 active=1
+[USER64] Switching to user process /usr/bin/xkbcomp (CR3=0x0000000006B70000)
+[UNAME buf=0x1879045536]
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1680169841
+[WAIT] ret=7
+[WAIT] pid=-1 opt=1
+
+[SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1678682993
+[WAIT] ret=6
+(II) Using input driver 'evdev' for 'HepuKeyboard'
+(**) Option "CoreKeyboard"
+(**) HepuKeyboard: always reports core events
+(**) evdev: HepuKeyboard: Device: "/dev/input/event0"
+(EE) evdev: HepuKeyboard: stat failed (No such file or directory). cannot check for duplicates.
+(--) evdev: HepuKeyboard: Vendor 0x1 Product 0x1
+(--) evdev: HepuKeyboard: Found keys
+(II) evdev: HepuKeyboard: Configuring as keyboard
+(II) XINPUT: Adding extended input device "HepuKeyboard" (type: KEYBOARD, id 6)
+(**) Option "xkb_rules" "evdev"
+(EE) evdev: HepuKeyboard: Failed to set keyboard controls: Operation not permitted
+(**) Option "AutoRepeat" "660 25"
+(**) AutoRepeat: 660 25
+(EE) evdev: HepuKeyboard: stat failed (No such file or directory). cannot check for duplicates.
+(II) Using input driver 'evdev' for 'HepuMouse'
+(**) Option "CorePointer"
+(**) HepuMouse: always reports core events
+(**) evdev: HepuMouse: Device: "/dev/input/event1"
+(EE) evdev: HepuMouse: stat failed (No such file or directory). cannot check for duplicates.
+(--) evdev: HepuMouse: Vendor 0x2 Product 0x1
+(--) evdev: HepuMouse: Found 3 mouse buttons
+(--) evdev: HepuMouse: Found scroll wheel(s)
+(--) evdev: HepuMouse: Found relative axes
+(--) evdev: HepuMouse: Found x and y relative axes
+(II) evdev: HepuMouse: Configuring as mouse
+(II) evdev: HepuMouse: Adding scrollwheel support
+(**) evdev: HepuMouse: YAxisMapping: buttons 4 and 5
+(**) evdev: HepuMouse: EmulateWheelButton: 4, EmulateWheelInertia: 10, EmulateWheelTimeout: 200
+(II) XINPUT: Adding extended input device "HepuMouse" (type: MOUSE, id 7)
+(II) evdev: HepuMouse: initialized for relative axes.
+(**) HepuMouse: (accel) keeping acceleration scheme 1
+(**) HepuMouse: (accel) acceleration profile 0
+(**) HepuMouse: (accel) acceleration factor: 2.000
+(**) HepuMouse: (accel) acceleration threshold: 4
+(EE) evdev: HepuMouse: stat failed (No such file or directory). cannot check for duplicates.
+[UTHREAD] created tid=0x3EA owner=0x3
+[CLONE] thread registered, pt_ref=0x3
+[CLONE] thread tid=0x3EA (shared pml4, entry=0x0x64F3F84D, stack=0x0x72829B80)
+(EE) dbus-core: error connecting to system bus: org.freedesktop.DBus.Error.NoServer (Failed to connect to socket /run/dbus/system_bus_socket: Connection refused)
+[FORKTRAMP] cpu=0x0 idx=0x5 pid=0x5
+[EXECVE] enter path=/bin/xtest64 pidx=5 ppid=5 slot=2
+[SYSCALL] execve() -> hepu_exec: /bin/xtest64 envc=1
+[USER64] exec: /bin/xtest64
+[USER64] exec: read 16584 bytes
+[USER64] exec: entry=0x00000000000015B0
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x5000
+[ELF64] Loading ELF64: entry=0x15B0, phdr=0xD
+[ELF64] Total memory needed: 0x5000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0xA08, memsz=0xA08
+[ELF64] Segment 0x3: vaddr=0x1000, filesz=0x6C9, memsz=0x6C9
+[ELF64] Segment 0x4: vaddr=0x2000, filesz=0x224, memsz=0x224
+[ELF64] Segment 0x5: vaddr=0x3D30, filesz=0x2E0, memsz=0x2E8
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 5 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x60000000 ent=0x500015B0 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x5556C90
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/xtest64
+[USER64] initial stack: rsp=0x6FFFFC90 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/xtest64 (PID=101, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/xtest64 (CR3=0x0000000005554000)
+[UNAME buf=0x1879045808]
+[XTEST] start
+[UNMAPPED-LNX] 38
+[XTEST] opened display 1024x768 depth=24
+[XTEST] frame 0 x=40
+[XTEST] frame 5 x=190
+[XTEST] frame 10 x=40
+[XTEST] frame 15 x=190
+[XTEST] frame 20 x=40
+[XTEST] frame 25 x=190
+[XTEST] frame 30 x=40
+[XTEST] frame 35 x=190
+[XTEST] done
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1680010097
+[WAIT] ret=5
+[WAIT] pid=-1 opt=1
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/dash rc=100
+hepu@os:~$ 
