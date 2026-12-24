@@ -451,3 +451,7 @@ M2-07/M2-08 已完成，当前从“图形前置”转到“可靠性 + 32 位�
 
 ## 2026-12-24 深夜 C2 开放项同步
 - `OPEN-C2-09`（P1，开放）：`OPEN-BOOT-IF-01` 已闭环；AP 启动 double fault（GS 上下文）已修；`lp2_fix5/6/7/8/9` 表明 32 位 uthread 私有 kstack 仍存在跨核覆盖，长跑 G3 尚不能 PASS。先继续定位并修 kstack 双跑/切换窗口，再做完整 SMP2 G3 回归，不提前关闭。
+
+## 2026-12-24 深夜 C2-09 根因修复同步
+- `OPEN-C2-09`（P1，根因已修、待完整 G3 关闭）：定位为 timer IRQ 尾部仍在本地非主 uthread kstack 上调用 `process64_schedule()`，进程上下文被保存进 worker kstack 后遭复用覆盖；`uthread_local_worker_active()` 改为按真实 RSP 是否位于非主 uthread 64KB kstack 判定，新内核 `1804ff1f...` 两轮 SMP2 G3（fix14/fix15）0 PANIC/0 STACK SMASH 并稳定到达 `de_dust` 选队界面。
+- 当前阻断：两轮均停在选队键盘 2/5 输入，命中既有 `OPEN-C2-08` 输入丢失；下一步优先查 SMP2 下 Xorg 输入线程/事件派发饿死，修通后跑完整 G3（选队→生成 HUD→鼠标→键盘槽3→F10 回桌面）再关闭 `OPEN-C2-09/08`。
