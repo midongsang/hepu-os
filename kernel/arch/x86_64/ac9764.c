@@ -46,15 +46,15 @@ extern void vga_put_hex(uint64_t val);
 #define AC97_VENDOR_ID1      0x7C  /* 厂商ID1 */
 #define AC97_VENDOR_ID2      0x7E  /* 厂商ID2 */
 
-/* AC97寄存器（BAR1 - 总线主控寄存器） */
-#define AC97_BM_BDBAR        0x00  /* 输入缓冲描述符列表地址 */
-#define AC97_BM_CIV          0x04  /* 当前索引值 */
-#define AC97_BM_LVI          0x05  /* 最后有效索引 */
-#define AC97_BM_SR           0x06  /* 状态寄存器 */
-#define AC97_BM_PICB         0x08  /* 当前位置缓冲区 */
-#define AC97_BM_PIV          0x0A  /* 预取索引值 */
-#define AC97_BM_CR           0x0B  /* 控制寄存器 */
-#define AC97_BM_SMR          0x0C  /* 状态镜像寄存器 */
+/* AC97寄存器（BAR1 - 总线主控寄存器，以 PCM Out 通道基址 0x10 为起点） */
+#define AC97_BM_BDBAR        0x10  /* PCM Out 缓冲描述符列表地址 */
+#define AC97_BM_CIV          0x14  /* 当前索引值 */
+#define AC97_BM_LVI          0x15  /* 最后有效索引 */
+#define AC97_BM_SR           0x16  /* 状态寄存器 */
+#define AC97_BM_PICB         0x18  /* 当前位置缓冲区 */
+#define AC97_BM_PIV          0x1A  /* 预取索引值 */
+#define AC97_BM_CR           0x1B  /* 控制寄存器 */
+#define AC97_BM_SMR          0x1C  /* 状态镜像寄存器 */
 
 /* 缓冲区描述符 */
 typedef struct {
@@ -71,6 +71,7 @@ typedef struct {
     uint32_t bus_master_base; /* 总线主控寄存器基地址（BAR1） */
     uint8_t  irq;             /* 中断号 */
     uint16_t ext_audio_id;    /* 扩展音频ID */
+    uint8_t  pci_dev;         /* PCI 设备号（启用总线主控用） */
 } ac97_device_t;
 
 static ac97_device_t ac97_dev = {0};
@@ -169,6 +170,7 @@ static int ac97_detect(void)
         if (class_code == AC97_CLASS && subclass == AC97_SUBCLASS) {
             ac97_dev.vendor_id = vendor;
             ac97_dev.device_id = device;
+            ac97_dev.pci_dev = (uint8_t)dev;
 
             /* 读取BAR0（混音器寄存器） */
             uint32_t bar0 = pci_config_read32(0, dev, 0, 0x10);
@@ -232,8 +234,15 @@ int ac97_init(void)
     vga_puts(buf);
     vga_puts("\n");
 
+    /* 启用 PCI I/O + 内存 + 总线主控（AC97 DMA 必须允许 bus master） */
+    {
+        uint32_t cmd = pci_config_read32(0, ac97_dev.pci_dev, 0, 0x04);
+        pci_config_write32(0, ac97_dev.pci_dev, 0, 0x04, cmd | 0x0007u);
+    }
+
     /* 复位AC97 */
     ac97_write_mixer(AC97_RESET, 0xFFFF);
+    for (volatile int w = 0; w < 100000; w++) { }
 
     /* 读取扩展音频ID */
     ac97_dev.ext_audio_id = ac97_read_mixer(AC97_EXT_AUDIO_ID);
@@ -357,6 +366,60 @@ int ac97_pcm_wait(int timeout_us)
 
 /* 停止播放 */
 void ac97_pcm_stop(void)
+{
+    if (!ac97_dev.initialized) return;
+    ac97_write_bm_byte(AC97_BM_CR, 0x00);
+    ac97_write_bm_byte(AC97_BM_SR, 0x03);
+}
+
+/* ============================================================================
+ * C3: OSS /dev/dsp 流式播放所需的 AC97 总线主控接口
+ * ========================================================================== */
+int ac97_pcm_set_rate(uint32_t rate)
+{
+    if (!ac97_dev.initialized) return -1;
+    /* 打开 VRA（可变采样率），仅接受 AC97 标准常用速率 */
+    uint16_t ext = ac97_read_mixer(AC97_EXT_AUDIO_STAT);
+    ac97_write_mixer(AC97_EXT_AUDIO_STAT, (uint16_t)(ext | 0x0001));
+    uint16_t code;
+    if (rate == 48000) code = 0xBB80;
+    else { rate = 44100; code = 0xAC44; }
+    ac97_write_mixer(AC97_PCM_FRONT_DAC, code);
+    return (int)rate;
+}
+
+int ac97_pcm_stream_start(uint32_t bdl_phys, uint8_t lvi)
+{
+    if (!ac97_dev.initialized) return -1;
+    ac97_write_bm_byte(AC97_BM_CR, 0x02);       /* RR: 复位通道 */
+    for (volatile int w = 0; w < 1000; w++) { }
+    ac97_write_bm_byte(AC97_BM_CR, 0x00);
+    ac97_write_bm_byte(AC97_BM_SR, 0x03);       /* 清 DCH/BCIS */
+    ac97_outl(ac97_dev.bus_master_base + AC97_BM_BDBAR, bdl_phys);
+    ac97_write_bm_byte(AC97_BM_LVI, lvi);
+    ac97_write_bm_byte(AC97_BM_CR, 0x01);       /* RPBM=1 开始播放 */
+    return 0;
+}
+
+void ac97_pcm_stream_update_lvi(uint8_t lvi)
+{
+    if (!ac97_dev.initialized) return;
+    ac97_write_bm_byte(AC97_BM_LVI, lvi);
+}
+
+uint8_t ac97_pcm_stream_sr(void)
+{
+    if (!ac97_dev.initialized) return 0;
+    return ac97_read_bm_byte(AC97_BM_SR);
+}
+
+uint8_t ac97_pcm_stream_civ(void)
+{
+    if (!ac97_dev.initialized) return 0;
+    return ac97_read_bm_byte(AC97_BM_CIV);
+}
+
+void ac97_pcm_stream_stop(void)
 {
     if (!ac97_dev.initialized) return;
     ac97_write_bm_byte(AC97_BM_CR, 0x00);

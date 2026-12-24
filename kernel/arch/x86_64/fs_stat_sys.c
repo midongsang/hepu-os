@@ -73,6 +73,18 @@ static void fill_stat(uint8_t *sb, uint32_t sz, uint32_t mode,
 static int resolve_stat(const char *kp, uint32_t *sz, uint32_t *mode,
                         uint32_t *uid, uint32_t *gid, uint32_t *ino)
 {
+    /* C3: /dev/dsp 是内核虚拟字符设备（无 ext2 节点）。SDL 的 dsp 后端在
+     * 枚举设备时先 stat() 再要求 S_ISCHR，所以这里必须返回字符设备模式。 */
+    {
+        extern int dsp64_is_path(const char *path);
+        if (dsp64_is_path(kp)) {
+            *sz = 0;
+            *mode = 0020666u;  /* S_IFCHR | 0666 */
+            *uid = 0; *gid = 0;
+            *ino = 0x4451u;
+            return 0;
+        }
+    }
     struct vfs_stat vs;
     if (vfs64_stat(kp, &vs) == 0) {
         *sz   = (uint32_t)vs.size;

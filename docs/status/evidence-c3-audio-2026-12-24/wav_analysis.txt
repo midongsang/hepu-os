@@ -1,0 +1,6 @@
+sdl1_run1.wav: ch=2 width=2 rate=44100 frames=79646 data_bytes=318584 L==R=True first_nonzero=7168 tone_samples=72478 peak=32768 upcross=722 est_hz=439.31
+   SDL1 triangle-440Hz expected mismatch= 0
+sdl1_run2.wav: ch=2 width=2 rate=44100 frames=83640 data_bytes=334560 L==R=True first_nonzero=11264 tone_samples=72376 peak=32768 upcross=721 est_hz=439.32
+   SDL1 triangle-440Hz expected mismatch= 0
+sdl2_final.wav: ch=2 width=2 rate=44100 frames=102200 data_bytes=408800 L==R=True first_nonzero=21504 tone_samples=80696 peak=12288 upcross=804 est_hz=439.38
+tone_final.wav: ch=2 width=2 rate=44100 frames=43819 data_bytes=175276 L==R=True first_nonzero=0 tone_samples=43819 peak=12288 upcross=437 est_hz=439.8

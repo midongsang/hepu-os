@@ -2528,6 +2528,70 @@ int uthread_sleep_current32(uint64_t *f, uint64_t ms, uint64_t *out_rax)
     return 1;
 }
 
+/* 32 位 compat 线程的「可重入阻塞」：把当前 syscall 的返回地址回退到
+ * int $0x80 指令处并保存现场，然后切到同 owner 的 READY 兄弟线程。
+ * 被唤醒后用户态会以原 syscall 号/参数重新执行 int80（用于 /dev/dsp
+ * 环满等待：内核态 sti;hlt 不会让 tick 轮转到兄弟线程，必须退出到用户态）。
+ * 返回 1 表示已切换（out_rax 为新线程 eax）；0 表示无法切换/无兄弟，
+ * 调用方应按原返回值返回。 */
+int uthread_retry_current32(uint64_t *f, uint64_t ms, uint64_t *out_rax)
+{
+    int c = ut_cpu();
+    int owner = user_process_current_slot();
+    if (owner < 0 || ms == 0) return 0;
+    uint64_t lk = ut_lock();
+    if (!g_remote_active[c]) {
+        extern uint64_t *syscall64_ustack_slot_ptr(void);
+        int synced = ut_sync_current(c, owner, *syscall64_ustack_slot_ptr());
+        if (synced < 0) { ut_unlock(lk); return 0; }
+    }
+    if (g_ut_cur[c] < 0 || g_ut_cur[c] >= MAX_UTHREADS || !g_ut[g_ut_cur[c]].used) {
+        ut_unlock(lk);
+        return 0;
+    }
+    int cur = g_ut_cur[c];
+    if (g_ut[cur].owner != owner || !g_ut[cur].compat32) { ut_unlock(lk); return 0; }
+    ut_flush_unbusy_locked(c);
+    uint64_t retip = f[7];
+    if (retip < 2) { ut_unlock(lk); return 0; }
+    uint8_t op[2];
+    {
+        extern int copy_from_user(void *, const void *, unsigned long);
+        if (copy_from_user(op, (const void *)(uintptr_t)(retip - 2), 2) != 0 ||
+            op[0] != 0xcd || op[1] != 0x80) {
+            ut_unlock(lk);
+            return 0;
+        }
+    }
+    int next = ut_find_ready32(owner, cur);
+    if (next < 0) { ut_unlock(lk); return 0; }
+    ut_save32_frame(&g_ut[cur], f);
+    /* ut_save32_frame 把 raw[14] 固定清零；重入 int80 需要恢复原 syscall 号。
+     * f[6] 是 int80 入口保存的原始 rax（syscall nr）。 */
+    g_ut[cur].raw[14] = f[6];
+    g_ut[cur].rip = retip - 2;
+    g_ut[cur].sret_rip = g_ut[cur].rip;
+    g_ut[cur].state = UT_SLEEPING;
+    g_ut[cur].futex_addr = 0;
+    extern uint64_t pit64_get_ms(void);
+    g_ut[cur].sleep_until = pit64_get_ms() + ms;
+    g_ut[cur].run_cpu = -1;
+    ut_defer_unbusy_locked(c, cur);
+    g_ut_cur[c] = next;
+    g_ut[next].run_cpu = c;
+    uthread_t *t = &g_ut[next];
+    { extern uint64_t *syscall64_kstack_slot_ptr(void);
+      extern uint64_t *syscall64_ustack_slot_ptr(void);
+      if (t->kstack_top) *syscall64_kstack_slot_ptr() = t->kstack_top;
+      *syscall64_ustack_slot_ptr() = t->sustack;
+      extern uint64_t g_syscall_ret_rip, g_syscall_ret_rflags;
+      g_syscall_ret_rip = t->sret_rip;
+      g_syscall_ret_rflags = t->sret_rflags; }
+    ut_restore32_frame(t, f, out_rax);
+    ut_unlock(lk);
+    return 1;
+}
+
 /* SysV 信号量阻塞（i386 int80）：调用者持有 sem_lock 时把当前线程登记为
  * UT_BLOCKED，并把保存的返回地址回退到 int $0x80 指令、eax=117。解锁后
  * 用 uthread_sem_switch_blocked32 切走/等待；被 semop(+1) 唤醒并再次被
