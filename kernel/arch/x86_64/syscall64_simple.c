@@ -401,6 +401,11 @@ void syscall64_init_for_cpu(int cpu, uint64_t kstack_top)
     x86_64_write_msr(MSR_CSTAR, 0);
     x86_64_write_msr(MSR_SFMASK, (1 << 8) | (1 << 9) | (1 << 10) | (1 << 14) | (1 << 18));
     x86_64_write_msr(MSR_KERNEL_GS_BASE, (uint64_t)&percpu_data[cpu]);
+    /* 注意：内核普通态约定 GS_BASE=0（只有 syscall/int80 入口 swapgs 后
+     * 才指向 percpu），user_process_switch_impl 依赖 gsb!=0 判断是否要
+     * swapgs 回用户态。不要把 GS_BASE 在这里设成 percpu。调度器在 AP idle
+     * （GS_BASE=0）写 syscall 栈槽必须走 syscall64_kstack_slot_ptr() 等
+     * C 侧指针，不能直接写 %gs:0x00。 */
 }
 
 /* 初始化系统调用 */

@@ -665,6 +665,15 @@ context_switch_64:
     shlq $32, %rdx
     orq %rdx, %rax
     movq %rax, 728(%rdi)
+    /* OPEN-C2-09: 保存内核态 IA32_GS_BASE -> context[736]。
+     * 内核里有两种合法 GS 态：idle/内核线程 GS_BASE=0，syscall/int80 处理期
+     * GS_BASE=percpu。只恢复 KERNEL_GS_BASE 会让被切进程继承错误一侧，
+     * 用户返回路径的 swapgs 判断失配。 */
+    movl $0xC0000101, %ecx
+    rdmsr
+    shlq $32, %rdx
+    orq %rdx, %rax
+    movq %rax, 736(%rdi)
 9:
 
     /* 切换页表（CR3）- 实现用户空间隔离 */
@@ -686,6 +695,13 @@ context_switch_64:
     movq %rax, %rdx
     shrq $32, %rdx
     movl $0xC0000102, %ecx
+    wrmsr
+
+    /* OPEN-C2-09: 恢复新进程的 IA32_GS_BASE -> context[736] */
+    movq 736(%rsi), %rax
+    movq %rax, %rdx
+    shrq $32, %rdx
+    movl $0xC0000101, %ecx
     wrmsr
 
     /* 加载新进程寄存器 */

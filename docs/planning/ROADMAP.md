@@ -448,3 +448,6 @@ M2-07/M2-08 已完成，当前从“图形前置”转到“可靠性 + 32 位�
 ---
 
 *文档结束 · 事实源：kernel/arch/x86_64/Makefile · syscall64_full.c dispatch 表*
+
+## 2026-12-24 深夜 C2 开放项同步
+- `OPEN-C2-09`（P1，开放）：`OPEN-BOOT-IF-01` 已闭环；AP 启动 double fault（GS 上下文）已修；`lp2_fix5/6/7/8/9` 表明 32 位 uthread 私有 kstack 仍存在跨核覆盖，长跑 G3 尚不能 PASS。先继续定位并修 kstack 双跑/切换窗口，再做完整 SMP2 G3 回归，不提前关闭。

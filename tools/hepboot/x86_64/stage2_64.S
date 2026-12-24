@@ -1031,6 +1031,10 @@ vbe_done:
 
 enter_pm_64:
     /* 2. 加载GDT并切换到保护模式 */
+    /* OPEN-C2-11: BIOS VBE 调用/enter_unreal_mode 返回后 IF 可能为 1。
+     * 保护模式下 IDT 仍是实模式 IVT，定时器中断会 #GP 变三重故障并静默复位。
+     * 进入保护模式前必须 cli，整个 32 位阶段到 long_mode 都不再开中断。 */
+    cli
     SERIAL_PUTS msg_pm
     lgdt gdt32_ptr
 
