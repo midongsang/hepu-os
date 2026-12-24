@@ -2058,7 +2058,9 @@ extern uint64_t hepu_build_initial_stack32(const uint64_t *stack_phys, const cha
             if (mm64_vma_add_range_slot(idx, HEPU_TLS_RESERVE_LO,
                                         HEPU_TLS_RESERVE_HI, 3) != 0 ||
                 mm64_vma_add_range_slot(idx, HEPU_BRK_INIT_PAGE,
-                                        HEPU_BRK_INIT_PAGE + 0x1000ULL, 3) != 0) {
+                                        HEPU_BRK_INIT_PAGE + 0x1000ULL, 3) != 0 ||
+                mm64_vma_add_range_slot(idx, USER_STACK_TOP - HEPU_USER_STACK_PAGES * 4096ULL,
+                                        USER_STACK_TOP, 3) != 0) {
                 vga_puts("[USER64] Failed to register TLS/brk lazy VMA\n");
                 proc->active = 0;
                 return -1;
@@ -4529,6 +4531,24 @@ int user_process_current_cmdline(char *out, int cap)
     if (n > cap) n = cap;
     for (int i = 0; i < n; i++) out[i] = user_procs[idx].cmdline[i];
     return n;
+}
+
+/* C6: /proc/self/status 需要当前进程的物理页计数与父进程号。 */
+uint64_t user_process_current_mem_pages(void)
+{
+    int idx = user_process_current_slot();
+    if (idx < 0 || idx >= MAX_USER_PROCS || !user_procs[idx].active) return 0;
+    return user_procs[idx].mem_pages;
+}
+
+int user_process_current_ppid(void)
+{
+    int idx = user_process_current_slot();
+    if (idx < 0 || idx >= MAX_USER_PROCS || !user_procs[idx].active) return 0;
+    int p = user_procs[idx].parent_user_slot;
+    if (p >= 0 && p < MAX_USER_PROCS && user_procs[p].active && user_procs[p].pid > 0)
+        return user_procs[p].pid;
+    return 0;
 }
 
 /* V0.13.46 验证用: 64位死循环用户程序（看门狗强制结束测试） */

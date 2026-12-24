@@ -68,6 +68,10 @@ typedef struct {
 
 static indev_t g_dev[INDEV_COUNT];
 static int g_inited;
+/* C6: EVIOCGRAB 独占属主。0=未抓取；否则 = (user_slot << 16) | fd。
+ * 一个物理设备（键盘或鼠标）同一时刻只有一个属主；grab 期间其它 fd 的
+ * read 返回 EBUSY，新的 open 也返回 EBUSY。由 g_spin 保护。 */
+static uint32_t g_grab[INDEV_COUNT];
 
 /* 这里不 include spinlock.h：内核里 spinlock_t 的布局在共享头里，直接用
  * 现有的 spinlock_lock_irqsave 需要它的类型。用一个本地自旋字更省事，
@@ -96,10 +100,47 @@ void inputdev64_init(void)
         g_dev[i].head = g_dev[i].tail = 0;
         g_dev[i].ph = g_dev[i].pt = 0;
         g_dev[i].buttons = 0;
+        g_grab[i] = 0;
     }
     g_spin = 0;
     g_inited = 1;
     vga_puts("[INDEV] /dev/input/event0(event1) + mice ready\n");
+}
+
+/* C6: 独占查询/抓取/释放。 */
+int inputdev64_open_allowed(int id)
+{
+    if (!g_inited || id < 0 || id >= INDEV_COUNT) return 0;
+    uint64_t lk = indev_irq_save();
+    int ok = (g_grab[id] == 0);
+    indev_irq_restore(lk);
+    return ok;
+}
+
+static int indev_grab_locked(int id, int owner)
+{
+    if (owner == 0) return -22;
+    if (g_grab[id] && g_grab[id] != (uint32_t)owner) return -16;
+    g_grab[id] = (uint32_t)owner;
+    return 0;
+}
+
+void inputdev64_release_owner(int owner)
+{
+    if (!g_inited || owner == 0) return;
+    uint64_t lk = indev_irq_save();
+    for (int i = 0; i < INDEV_COUNT; i++)
+        if (g_grab[i] == (uint32_t)owner) g_grab[i] = 0;
+    indev_irq_restore(lk);
+}
+
+void inputdev64_release_slot(int slot)
+{
+    if (!g_inited || slot < 0) return;
+    uint64_t lk = indev_irq_save();
+    for (int i = 0; i < INDEV_COUNT; i++)
+        if (g_grab[i] && (g_grab[i] >> 16) == (uint32_t)slot) g_grab[i] = 0;
+    indev_irq_restore(lk);
 }
 
 /* 打开输入设备时丢掉打开之前积压的事件。
@@ -361,9 +402,15 @@ int inputdev64_pending(int id, int mice)
     return n;
 }
 
-int inputdev64_read(int id, char *ubuf, int count, int nonblock, int mice)
+int inputdev64_read(int id, int owner, char *ubuf, int count, int nonblock, int mice)
 {
     if (!g_inited || id < 0 || id >= INDEV_COUNT) return -1;
+    {
+        uint64_t lk = indev_irq_save();
+        int denied = (g_grab[id] && g_grab[id] != (uint32_t)owner);
+        indev_irq_restore(lk);
+        if (denied) return -16;   /* EBUSY：已被另一 fd 独占 */
+    }
     extern int copy_to_user(void *dst, const void *src, unsigned long n);
 
     uint8_t tmp[INDEV_RING * 24];
@@ -442,7 +489,7 @@ int inputdev64_read(int id, char *ubuf, int count, int nonblock, int mice)
 #define IND_GET_LED    0x19
 #define IND_GET_SW     0x1B
 
-int inputdev64_ioctl(int id, unsigned long req, unsigned long arg)
+int inputdev64_ioctl(int id, int owner, unsigned long req, unsigned long arg)
 {
     extern int copy_to_user(void *dst, const void *src, unsigned long n);
     if (!g_inited || id < 0 || id >= INDEV_COUNT) return -22;
@@ -531,10 +578,16 @@ int inputdev64_ioctl(int id, unsigned long req, unsigned long arg)
         return copy_to_user((void *)arg, rep, n) == 0 ? 0 : -14;
     }
     if (nr == IND_GRAB) {
-        /* 独占抓取对单进程游戏有意义，但当前只有一个前台 owner 的概念，
-         * 这里直接成功，不做真正的互斥（记在 OPEN_BUGS：多进程同时打开
-         * 同一设备会抢事件）。 */
-        return 0;
+        /* C6: 真独占。arg!=0 抓取；arg==0 释放。已由其它 fd 抓取返回 EBUSY。 */
+        uint64_t lk = indev_irq_save();
+        int rc;
+        if (arg) rc = indev_grab_locked(id, owner);
+        else {
+            if (g_grab[id] == (uint32_t)owner) g_grab[id] = 0;
+            rc = 0;
+        }
+        indev_irq_restore(lk);
+        return rc;
     }
     return -25;
 }

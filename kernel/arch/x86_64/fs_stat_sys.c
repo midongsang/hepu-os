@@ -73,6 +73,20 @@ static void fill_stat(uint8_t *sb, uint32_t sz, uint32_t mode,
 static int resolve_stat(const char *kp, uint32_t *sz, uint32_t *mode,
                         uint32_t *uid, uint32_t *gid, uint32_t *ino)
 {
+    /* C6: procfs/sysfs 伪文件是只读普通文件（0444），供 stat/fstat 使用。 */
+    {
+        extern int proc64_id(const char *path);
+        extern int sysfs64_id(const char *path);
+        int vid = proc64_id(kp);
+        if (!vid) { int s = sysfs64_id(kp); if (s > 0) vid = 100 + s; }
+        if (vid > 0) {
+            *sz = 0;
+            *mode = 0100444u;   /* S_IFREG | 0444 */
+            *uid = 0; *gid = 0;
+            *ino = 0x50000u + (uint32_t)vid;
+            return 0;
+        }
+    }
     /* C3: /dev/dsp 是内核虚拟字符设备（无 ext2 节点）。SDL 的 dsp 后端在
      * 枚举设备时先 stat() 再要求 S_ISCHR，所以这里必须返回字符设备模式。 */
     {

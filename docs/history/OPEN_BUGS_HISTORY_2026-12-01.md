@@ -1235,3 +1235,12 @@ x86 光标 128×128 区域理论也在同一量级（整屏 8.3MB vs 64KB）。
 - 证据：`evidence-m2-05b-sopwith/serial_sopwith_debian_verneed_fail.txt`。
 
 - **2026-12-25 关闭结论**：当前内核在 Debian glibc 2.36（entry `0x6001B5C0`）与旧 Ubuntu glibc 2.35（entry `0x6001C830`）rootfs 上均不再出现 `GLIBC_2.x not found`，原版 `sopwith` 标题/对局/键盘/退出通过，`glibchello` 与 Xorg/XTEST 回归通过；修复 fbdev `FBIOPUT_VSCREENINFO` 被 no-op 拦截造成的近黑画面。完整证据与边界见 `docs/status/C5_VERNEED_FBDEV_2026-12-25.md`、`docs/status/evidence-c5-verneed-2026-12-25/`。
+
+## 2026-12-25 已关闭（C6）
+
+### OPEN-IN-01：输入设备没有真正互斥
+- 现象：`EVIOCGRAB` 直接返回成功不建锁，桌面和游戏同时读 `event1` 会互相抢包（一个包只解一次，谁读谁得）；旧证据场景无并发读者。
+- 关闭结论（2026-12-25，C6）：`input_dev64.c` 增加 `g_grab[]` 唯一属主（`(user_slot << 16) | fd`）：grab 后第二个 open 返回 `EBUSY`，非属主读返回 `EBUSY`，`EVIOCGRAB=0`、close 和 fd 表重置释放。QEMU 探针实测 `grab_rc=0`、`second_open_rc=-1 errno=16`、`second_read_rc=-1 errno=16`、`ungrab_rc=0 reopen_rc=5`，`[C6] RESULT PASS fails=0`。
+- 保留边界：未实现内核侧多客户端输入事件分发，登记 `OPEN-C6-02`；严格拒绝 grab 后新 open 为 C6 验收口径。
+- 证据：`docs/status/C6_SYSTEM_IFACES_2026-12-25.md`、`docs/status/evidence-c6-system-2026-12-25/serial_c6probe.txt`。
+

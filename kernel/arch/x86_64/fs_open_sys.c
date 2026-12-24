@@ -28,6 +28,7 @@
 #include "fs_sys.h"
 #include "vfs64.h"
 #include "proc64.h"
+#include "sysfs64.h"
 #include "fs_perm64.h"
 
 /* 与 syscall64_full.c 同一定义（不另起一套）
@@ -58,6 +59,11 @@ int64_t fs_do_open_kernel(const char *kpath, int flags, int mode)
     if (proc64_id(kpath) > 0) {
         int pfd = fs_fd_alloc(kpath, 0);
         return pfd < 0 ? -1 : pfd;
+    }
+    /* C6: 最小只读 sysfs 输入属性（event0/event1/mice 的 name/phys/dev/uevent）。 */
+    if (sysfs64_id(kpath) > 0) {
+        int sfd = fs_fd_alloc(kpath, 0);
+        return sfd < 0 ? -1 : sfd;
     }
 
     /* M2-01/02: Linux 字符设备：/dev/fb0、/dev/tty0。不是 ext2 文件，
@@ -142,6 +148,8 @@ int64_t fs_do_open_kernel(const char *kpath, int flags, int mode)
         extern void inputdev64_flush_backlog(int id);
         int iid = inputdev64_open_id(kpath);
         if (iid >= 0) {
+            extern int inputdev64_open_allowed(int id);
+            if (!inputdev64_open_allowed(iid)) return -16;   /* EBUSY: 已被 EVIOCGRAB 独占 */
             int ifd = fs_fd_alloc(kpath, 0);
             /* 丢掉打开之前积压的事件，避免开机残键被当成真实输入 */
             if (ifd >= 0) inputdev64_flush_backlog(iid);
@@ -229,6 +237,14 @@ int64_t fs_do_open(const char *path, int flags, int mode)
 int64_t fs_do_close(int fd)
 {
     if (fd < 0 || fd >= FS_MAX_FILES) return -1;
+    /* C6: 关闭输入设备 fd 时释放它持有的 EVIOCGRAB（若该 fd 是 grab owner）。 */
+    {
+        extern int user_process_get_current_slot(void);
+        extern void inputdev64_release_owner(int owner);
+        int oslot = user_process_get_current_slot();
+        if (oslot < 0) oslot = 0;
+        inputdev64_release_owner((oslot << 16) | (fd & 0xFFFF));
+    }
     /* C3: /dev/dsp 关闭时排空并停止 AC97 总线主控。 */
     {
         char cp[64];
