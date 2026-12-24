@@ -420,6 +420,7 @@ int process64_get_running_count(void)
  * 无锁上下文调公开版。刻意不依赖 spinlock_lock 的同核递归 —— 递归
  * unlock 会把内层的 sti 提前执行，SB-14 已经在这上面栽过一次。 */
 static uint64_t sched_lock_acquire(void);
+static void sched_unlock_keep_cli(void);
 static void sched_lock_release(uint64_t f);
 
 /* 假定调用方已持 sched_lock */
@@ -955,6 +956,9 @@ int process64_ap_sched_ready(void) { return g_ap_sched_ready; }
  * 但父进程在 AP 时 fork 出的子进程可被放到 BSP，BSP 必须能在定时 tick
  * 中把这类 READY 进程切上去执行（否则等父进程的主动让出路径永远等不到）。
  * 只在确有归属本核的就绪进程时返回 1，普通 shell/桌面路径零变化。 */
+extern int uthread_is_remote_runner_pid(int pid);
+extern int uthread_remote_runner_needed(int cpu);
+int process64_schedule(void);
 static int process64_cpu_has_ready_flag(uint32_t cpu_id, int tick_only)
 {
     if (!process_initialized) return 0;
@@ -968,6 +972,9 @@ static int process64_cpu_has_ready_flag(uint32_t cpu_id, int tick_only)
                 processes[idx].running_on != (int)cpu_id) continue;
             int eligible = tick_only ? processes[idx].bsp_tick_placed
                                      : processes[idx].bsp_fork_placed;
+            if (eligible && tick_only &&
+                uthread_is_remote_runner_pid(processes[idx].pid) &&
+                !uthread_remote_runner_needed((int)cpu_id)) continue;
             if (eligible && processes[idx].cpu_id == (int)cpu_id) {
                 found = 1; break;
             }
@@ -988,6 +995,34 @@ int process64_cpu_has_ready(uint32_t cpu_id)
 int process64_cpu_has_wait_ready(uint32_t cpu_id)
 {
     return process64_cpu_has_ready_flag(cpu_id, 0);
+}
+
+/* C2 OPEN-C2-05: 把 uthread_runner 放到 BSP（cpu0）执行远程兼容线程时，
+ * 需要让 BSP 的 idle 上下文能重新接管顶层桌面；runner 空闲时自摘为
+ * READY 并入队，再让调度器回退到 idle。 */
+void process64_set_bsp_runner_placement(int pid)
+{
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (processes[i].pid == pid && processes[i].state != PROC_STATE_UNUSED) {
+            processes[i].bsp_fork_placed = 1;
+            processes[i].bsp_tick_placed = 1;
+            return;
+        }
+    }
+}
+
+void process64_bsp_runner_yield(void)
+{
+    __asm__ volatile("cli" ::: "memory");
+    uint64_t f = sched_lock_acquire();
+    process_t *cur = process64_get_current();
+    if (cur && cur->state == PROC_STATE_RUNNING && !proc_is_cpu_idle(cur)) {
+        cur->state = PROC_STATE_READY;
+        add_to_ready_queue_locked((int)(cur - processes));
+    }
+    sched_unlock_keep_cli();
+    (void)process64_schedule();   /* 以 IF=0 进入，避免入队后本核 tick 重入 */
+    __asm__ volatile("sti" ::: "memory");
 }
 
 /* 当前 CPU 是否正处于 wait4 的直接切换等待中。定时器/线程轮转必须让路，

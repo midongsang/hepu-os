@@ -1077,6 +1077,44 @@ uthread_remote_enter64:
     popq %rdi
     iretq
 
+/* void uthread_remote_enter32(uint64_t *raw, uint32_t rip, uint32_t rsp,
+ *                              uint32_t rflags, uint64_t *saved_rsp)
+ * 兼容模式（32 位 int80）远程线程入口：raw 只用 raw[8..14]
+ * （rbp,rdi,rsi,rdx,rcx,rbx,rax），r8-r15 清零，iretq 到 CS=0x2b/SS=0x33。
+ * 在 64 位模式下 iretq 消费 5 个 8 字节槽，与 int80_entry 的返回帧约定一致。 */
+.global uthread_remote_enter32
+uthread_remote_enter32:
+    pushq %rbx
+    pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    movq %rsp, (%r8)             /* 保存 runner 内核栈恢复点 */
+
+    pushq $0x33                  /* user SS */
+    pushq %rdx                   /* user ESP（零扩展） */
+    pushq %rcx                   /* user EFLAGS */
+    pushq $0x2B                  /* user CS（compat 32 位） */
+    pushq %rsi                   /* user EIP（零扩展） */
+
+    xorl %r15d, %r15d
+    xorl %r14d, %r14d
+    xorl %r13d, %r13d
+    xorl %r12d, %r12d
+    xorl %r11d, %r11d
+    xorl %r10d, %r10d
+    xorl %r9d, %r9d
+    xorl %r8d, %r8d
+    movl 64(%rdi), %ebp
+    movl 80(%rdi), %esi
+    movl 88(%rdi), %edx
+    movl 96(%rdi), %ecx
+    movl 104(%rdi), %ebx
+    movl 112(%rdi), %eax
+    movl 72(%rdi), %edi          /* 最后加载 rdi，地址计算仍用旧 rdi */
+    iretq
+
 /* void uthread_remote_resume(uint64_t saved_rsp)
  * 切回 runner 内核栈并恢复 callee-saved 寄存器，ret 回到 enter 调用点。 */
 .global uthread_remote_resume

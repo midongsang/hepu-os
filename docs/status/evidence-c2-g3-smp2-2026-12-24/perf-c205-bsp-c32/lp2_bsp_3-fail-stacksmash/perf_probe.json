@@ -1,0 +1,89 @@
+{
+  "gate_result": "FAIL",
+  "gate_rc": 1,
+  "gate_duration_seconds": 136.7,
+  "smp": 2,
+  "mem": 2048,
+  "host_nproc": 2,
+  "sampled_seconds": 134.2,
+  "overall_vCPU_pct_of_one_core": {
+    "0": 7.4,
+    "1": 0.4
+  },
+  "phases": {
+    "boot_to_desktop": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "desktop_to_xorg": {
+      "duration_s": 134.180789516,
+      "busy_s": {
+        "0": 9.919999999999993,
+        "1": 0.5400000000000003
+      },
+      "samples": 67,
+      "vCPU_pct": {
+        "0": 7.4,
+        "1": 0.4
+      }
+    },
+    "xorg_to_xash": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "map_load": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "gameplay": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "quit_restore": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    },
+    "after_restore": {
+      "duration_s": 0.0,
+      "busy_s": {},
+      "samples": 0,
+      "vCPU_pct": {}
+    }
+  },
+  "guest_smpstat": {},
+  "thread_summary": {
+    "uthread_created": 0,
+    "uthread_tids": [],
+    "forkdbg_cpu_counts": {
+      "0": 1
+    }
+  },
+  "framestat": {
+    "frames": 0
+  },
+  "gate_metrics": {},
+  "gate_checks": [
+    {
+      "name": "desktop_ready",
+      "pass": true,
+      "detail": "luma=141.1"
+    },
+    {
+      "name": "launcher_start_cs",
+      "pass": true,
+      "detail": "session begin received"
+    }
+  ],
+  "csv": "/home/user/Doubao/chats/38452875115179010/.m5work/c2/dbg26/lp2_bsp_3/perf_probe.csv",
+  "gate_log": "/home/user/Doubao/chats/38452875115179010/.m5work/c2/dbg26/lp2_bsp_3/gate_stdout.log"
+}
