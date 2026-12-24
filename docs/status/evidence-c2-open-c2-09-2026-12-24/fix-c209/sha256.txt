@@ -1,0 +1,5 @@
+# 2026-12-24 本轮追加
+9ab26419c2952b4e94888f7f48f5431e0daf3203ee675a03222b2c6dc352a110  kernel fix7 (GS保存恢复+IPI/ut_sync/READY清理 首版)
+e53dafba5e92536308a15c3b4cea1232b5c4c8629b64382f1002497e62b87044  kernel fix8 (+stack_busy)
+115e2dea4d0c1986fc5878e6ddbf8667ddfeaff79ddc9264c94cd428c2031a3e  kernel fix9 (+pending unbusy)
+30e3ea5586e2a51c3d0e5ccbf20c1bcadc1b6ab67daea9f4153e4effdf4a7ddb  stage2_64.bin

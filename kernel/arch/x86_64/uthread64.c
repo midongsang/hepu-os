@@ -54,6 +54,10 @@ typedef struct {
      * remote_cpu>=0=已交给该核的远程 uthread runner；remote_saved_rsp 是
      * runner 进入用户态前保存的内核栈恢复点（线程退出时切回 runner 循环）。 */
     int run_cpu;
+    /* 该线程的私有内核栈当前是否仍被某核占用（含 futex hlt 等待、int80
+     * 内核路径、远程执行）。只允许在真正切换离开其栈/释放槽位时清零；
+     * offer/本地轮转候选选择必须检查它，防止同一 kstack 双跑覆盖帧。 */
+    int stack_busy;
     int remote_cpu;
     uint64_t remote_saved_rsp;
     /* OPEN-C2-06 止血：调用过 epoll_wait 的线程固定本地轮转，不再 offer 到
@@ -105,6 +109,12 @@ static int ut_futex_wake_bitset_locked(uint64_t uaddr, int n, uint32_t bitset);
  * 覆盖上下文；实测子进程 6 条线程全部 created 后一条也不退出。 */
 static int g_ut_cur[MAX_CPUS] = {-1,-1,-1,-1,-1,-1,-1,-1,
                                  -1,-1,-1,-1,-1,-1,-1,-1};
+/* 本地轮转/阻塞切换时，旧线程的 stack_busy 不能在解锁前清零：解锁到
+ * iretq 之间 CPU 仍在旧线程内核栈上取返回帧，BSP 若此刻把旧线程 offer
+ * 到远程核，会直接踩坏这条正在被 iretq 读取的栈。把槽号挂到本核
+ * pending，等下一次确实已运行在新栈上（timer tick 或再次切换）再清零。 */
+static int g_ut_unbusy_pending[MAX_CPUS] = {-1,-1,-1,-1,-1,-1,-1,-1,
+                                           -1,-1,-1,-1,-1,-1,-1,-1};
 static int ut_cpu(void)
 {
     extern uint32_t smp_get_current_cpu(void);
@@ -137,6 +147,23 @@ static int ut_rip_mapped(uint64_t rip)
 }
 
 /* 调用方须持 g_ut_lock。 */
+/* 调用方持 g_ut_lock。CPU c 已经离开旧线程栈后，把它挂起的 busy 清零。 */
+static void ut_flush_unbusy_locked(int c)
+{
+    if (c < 0 || c >= MAX_CPUS) return;
+    int s = g_ut_unbusy_pending[c];
+    g_ut_unbusy_pending[c] = -1;
+    if (s >= 0 && s < MAX_UTHREADS && g_ut[s].used && g_ut_cur[c] != s)
+        g_ut[s].stack_busy = 0;
+}
+/* 即将切离当前线程栈：先归还上一次挂起槽，再挂起当前槽。 */
+static void ut_defer_unbusy_locked(int c, int slot)
+{
+    if (c < 0 || c >= MAX_CPUS) return;
+    ut_flush_unbusy_locked(c);
+    g_ut_unbusy_pending[c] = slot;
+}
+
 static int ut_sync_current(int c, int owner, uint64_t rsp)
 {
     if (c < 0 || c >= MAX_CPUS) return -1;
@@ -152,7 +179,7 @@ static int ut_sync_current(int c, int owner, uint64_t rsp)
         uint64_t d = ut_rsp_dist(g_ut[i].rsp, rsp);
         if (d < bestd) { bestd = d; best = i; }
     }
-    if (best < 0) return cur;
+    if (best < 0) return -1;
 
     if (cur >= 0 && g_ut[cur].used && g_ut[cur].owner == owner && g_ut[cur].rsp) {
         uint64_t curd = ut_rsp_dist(g_ut[cur].rsp, rsp);
@@ -641,6 +668,7 @@ static void ut_restore(uthread_t *t, uint64_t *f)
                          "a"((uint32_t)(t->fsbase & 0xFFFFFFFFULL)),
                          "d"((uint32_t)(t->fsbase >> 32)));
     }
+    t->stack_busy = 1;
 }
 
 /* 进程启动时登记主线程。上下文必须给有效值：SMP2 下子进程可能先被
@@ -721,6 +749,7 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
             g_ut[i].futex_bitset = 0xFFFFFFFFu;
             g_ut[i].is_main = 0;
             g_ut[i].run_cpu = -1;
+            g_ut[i].stack_busy = 0;
             g_ut[i].remote_cpu = -1;
             g_ut[i].remote_saved_rsp = 0;
             g_ut[i].no_remote = 0;
@@ -805,6 +834,7 @@ int uthread_create32(int owner, uint64_t rip, uint64_t rsp, uint64_t gsbase,
         g_ut[i].futex_bitset = 0xFFFFFFFFu;
         g_ut[i].is_main = 0;
         g_ut[i].run_cpu = -1;
+        g_ut[i].stack_busy = 0;
         g_ut[i].remote_cpu = -1;
         g_ut[i].remote_saved_rsp = 0;
         g_ut[i].clear_tid = 0;
@@ -939,6 +969,7 @@ void uthread_clear_owner(int owner)
         g_ut[i].used = 0;      /* kstack_top 保留，槽位复用时重新初始化 */
         g_ut[i].state = UT_FREE;
         g_ut[i].run_cpu = -1;
+        g_ut[i].stack_busy = 0;
         g_ut[i].remote_cpu = -1;
         g_ut[i].remote_saved_rsp = 0;
     }
@@ -981,6 +1012,7 @@ void uthread_clear_owner(int owner)
             g_ut[i].used = 0;
             g_ut[i].state = UT_FREE;
             g_ut[i].run_cpu = -1;
+            g_ut[i].stack_busy = 0;
             g_ut[i].remote_cpu = -1;
             g_ut[i].remote_saved_rsp = 0;
         }
@@ -1099,8 +1131,10 @@ static void ut_try_offer_remote_locked(int c, int owner, int cur)
         if (g_remote_runner_idx > 0 &&
             process64_get_pid_on_cpu(rcpu) == g_remote_runner_idx) {
             for (int i = 0; i < MAX_UTHREADS; i++) {
-                if (g_ut[i].used && g_ut[i].run_cpu == rcpu)
+                if (g_ut[i].used && g_ut[i].run_cpu == rcpu &&
+                    g_ut[i].state == UT_READY && !g_ut[i].stack_busy) {
                     g_ut[i].run_cpu = -1;
+                }
             }
             g_ut_cur[rcpu] = -1;
         }
@@ -1124,6 +1158,7 @@ static void ut_try_offer_remote_locked(int c, int owner, int cur)
                 if (g_ut[i].no_remote) continue;
                 if (g_ut[i].state != UT_READY) continue;
                 if (g_ut[i].run_cpu >= 0 || g_ut[i].remote_cpu >= 0) continue;
+                if (g_ut[i].stack_busy) continue;
                 if (!ut_rip_mapped_owner(ow, g_ut[i].rip)) continue;
                 cand = i;
                 cand_owner = ow;
@@ -1194,6 +1229,7 @@ static int ut_remote_claim(int c)
             g_ut[slot].remote_cpu == c) {
             g_ut[slot].remote_cpu = -1;
             g_ut[slot].run_cpu = -1;
+            g_ut[slot].stack_busy = 0;
         }
         ut_remote_unlock(rl);
         ut_unlock(lk);
@@ -1211,6 +1247,7 @@ static int ut_remote_claim(int c)
     g_remote_owner[c] = owner;
     g_ut_cur[c] = slot;
     g_ut[slot].run_cpu = c;
+    g_ut[slot].stack_busy = 1;
     g_ut[slot].remote_cpu = c;
     g_remote_return_kind[c] = UT_RET_NONE;
     g_remote_active[c] = 1;
@@ -1233,6 +1270,7 @@ static void ut_remote_abort_slot(int c, int slot, int owner)
         g_ut[slot].owner == owner) {
         g_ut[slot].remote_cpu = -1;
         g_ut[slot].run_cpu = -1;
+            g_ut[slot].stack_busy = 0;
         g_ut[slot].state = UT_READY;
     }
     ut_remote_unlock(rl);
@@ -1382,6 +1420,7 @@ void uthread_remote_cancel_check(uint64_t *frame)
             g_ut[slot].used = 0;
             g_ut[slot].state = UT_FREE;
             g_ut[slot].run_cpu = -1;
+            g_ut[slot].stack_busy = 0;
             g_ut[slot].remote_cpu = -1;
             g_ut[slot].remote_saved_rsp = 0;
         }
@@ -1541,6 +1580,7 @@ static void ut_remote_finish_return(int c, int slot)
             g_ut[slot].state = UT_FREE;
         }
         g_ut[slot].run_cpu = -1;
+            g_ut[slot].stack_busy = 0;
         g_ut[slot].remote_cpu = -1;
         g_ut[slot].remote_saved_rsp = 0;
         g_remote_active[c] = 0;
@@ -1828,6 +1868,7 @@ int uthread_exit_current(void)
         g_ut[cur].used = 0;    /* kstack_top 保留，槽位复用 */
         g_ut[cur].state = UT_FREE;
         g_ut[cur].run_cpu = -1;
+    g_ut[cur].stack_busy = 0;
         g_ut[cur].remote_cpu = -1;
         g_ut[cur].remote_saved_rsp = 0;
         g_ut_cur[c] = -1;
@@ -1944,6 +1985,7 @@ static void ut_restore32_frame(uthread_t *t, uint64_t *f, uint64_t *out_rax)
         }
     }
     ut_fx_restore(t);
+    t->stack_busy = 1;
     if (out_rax) *out_rax = t->raw[14];
 }
 
@@ -1953,7 +1995,7 @@ static int ut_find_ready32(int owner, int cur)
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (i != cur && g_ut[i].used && g_ut[i].owner == owner &&
             g_ut[i].compat32 && g_ut[i].state == UT_READY &&
-            g_ut[i].run_cpu < 0 && g_ut[i].remote_cpu < 0 &&
+            g_ut[i].run_cpu < 0 && g_ut[i].remote_cpu < 0 && !g_ut[i].stack_busy &&
             ut_rip_mapped(g_ut[i].rip))
             return i;
     }
@@ -1966,7 +2008,7 @@ static int ut_find_ready64(int owner, int cur)
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (i != cur && g_ut[i].used && g_ut[i].owner == owner &&
             !g_ut[i].compat32 && g_ut[i].state == UT_READY &&
-            g_ut[i].run_cpu < 0 && g_ut[i].remote_cpu < 0 &&
+            g_ut[i].run_cpu < 0 && g_ut[i].remote_cpu < 0 && !g_ut[i].stack_busy &&
             ut_rip_mapped(g_ut[i].rip))
             return i;
     }
@@ -2048,6 +2090,7 @@ static void ut_restore_syscall64(uthread_t *t, uint64_t *f, uint64_t *out_rax)
         __asm__ volatile("wrmsr" : : "c"(0xC0000100), "a"(lo), "d"(hi));
     }
     ut_fx_restore(t);
+    t->stack_busy = 1;
     if (out_rax) *out_rax = t->raw[14];
 }
 
@@ -2134,6 +2177,7 @@ int uthread_pause_current64(uint64_t *f, uint64_t ms, uint64_t *out_rax)
     g_ut[cur].futex_bitset = 0xFFFFFFFFu;
     g_ut[cur].sleep_until = pit64_get_ms() + ms;
     g_ut[cur].run_cpu = -1;
+    ut_defer_unbusy_locked(c, cur);
     g_ut_cur[c] = next;
     g_ut[next].run_cpu = c;
     (void)f;
@@ -2229,6 +2273,7 @@ int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint32_t expected,
             next = ut_find_ready64(owner, cur);
             if (next >= 0) {
                 g_ut[cur].run_cpu = -1;
+                ut_defer_unbusy_locked(c, cur);
                 g_ut_cur[c] = next;
                 g_ut[next].run_cpu = c;
                 ut_restore_syscall64(&g_ut[next], f, out_rax);
@@ -2240,6 +2285,7 @@ int uthread_futex_wait_current64(uint64_t *f, uint64_t uaddr, uint32_t expected,
         }
     }
     g_ut[cur].run_cpu = -1;
+    ut_defer_unbusy_locked(c, cur);
     g_ut_cur[c] = next;
     g_ut[next].run_cpu = c;
     ut_restore_syscall64(&g_ut[next], f, out_rax);
@@ -2314,6 +2360,7 @@ int uthread_futex_wait_current32(uint64_t *f, uint64_t uaddr, uint32_t expected,
             next = ut_find_ready32(owner, cur);
             if (next >= 0) {
                 g_ut[cur].run_cpu = -1;
+                ut_defer_unbusy_locked(c, cur);
                 g_ut_cur[c] = next;
                 g_ut[next].run_cpu = c;
                 uthread_t *t = &g_ut[next];
@@ -2345,6 +2392,7 @@ int uthread_futex_wait_current32(uint64_t *f, uint64_t uaddr, uint32_t expected,
         }
     }
     g_ut[cur].run_cpu = -1;
+    ut_defer_unbusy_locked(c, cur);
     g_ut_cur[c] = next;
     g_ut[next].run_cpu = c;
     uthread_t *t = &g_ut[next];
@@ -2435,6 +2483,7 @@ int uthread_sleep_current32(uint64_t *f, uint64_t ms, uint64_t *out_rax)
     g_ut[cur].futex_addr = 0;
     g_ut[cur].sleep_until = pit64_get_ms() + ms;
     g_ut[cur].run_cpu = -1;
+    ut_defer_unbusy_locked(c, cur);
     g_ut_cur[c] = next;
     g_ut[next].run_cpu = c;
     uthread_t *t = &g_ut[next];
@@ -2518,6 +2567,7 @@ int uthread_sem_switch_blocked32(uint64_t *f, int cur, uint64_t *out_rax)
         next = ut_find_ready32(owner, cur);
         if (next >= 0) {
             g_ut[cur].run_cpu = -1;
+            ut_defer_unbusy_locked(c, cur);
             g_ut_cur[c] = next;
             g_ut[next].run_cpu = c;
             uthread_t *t = &g_ut[next];
@@ -2637,6 +2687,7 @@ int uthread_exit_current32(uint64_t *f, uint64_t *out_rax)
         g_ut[cur].used = 0;
         g_ut[cur].state = UT_FREE;
         g_ut[cur].run_cpu = -1;
+    g_ut[cur].stack_busy = 0;
         g_ut[cur].remote_cpu = -1;
         g_ut_cur[c] = -1;
     }
@@ -2787,6 +2838,7 @@ void uthread_timer_tick(uint64_t *f)
 
     int c = ut_cpu();
     uint64_t lk = ut_lock();
+    ut_flush_unbusy_locked(c);
     /* C2：AP 上的远程线程独占该核；只保存现场，不在本核轮转到其它线程。 */
     if (g_remote_active[c]) {
         int rc = g_ut_cur[c];
@@ -2810,7 +2862,8 @@ void uthread_timer_tick(uint64_t *f)
      * （OPEN-C2-07：Xorg 0x3EA run_cpu=1 残留后不再被远程调度）。 */
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (i == cur) continue;
-        if (g_ut[i].used && g_ut[i].run_cpu == c)
+        if (g_ut[i].used && g_ut[i].state == UT_READY &&
+            !g_ut[i].stack_busy && g_ut[i].run_cpu == c)
             g_ut[i].run_cpu = -1;
     }
     ut_try_offer_remote_locked(c, owner, cur);
@@ -2821,7 +2874,7 @@ void uthread_timer_tick(uint64_t *f)
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (!g_ut[i].used || g_ut[i].owner != owner) continue;
         if (g_ut[i].state != UT_READY) continue;
-        if (i != cur && (g_ut[i].remote_cpu >= 0 || g_ut[i].run_cpu >= 0)) continue;
+        if (i != cur && (g_ut[i].remote_cpu >= 0 || g_ut[i].run_cpu >= 0 || g_ut[i].stack_busy)) continue;
         if (i != cur && !ut_rip_mapped(g_ut[i].rip)) {
             static int skip_log_n;
             if (skip_log_n < 4) {
@@ -2854,6 +2907,7 @@ void uthread_timer_tick(uint64_t *f)
 
     int next_i = idx[(pos + 1) % n];
     g_ut[cur].run_cpu = -1;
+    ut_defer_unbusy_locked(c, cur);
     g_ut[next_i].run_cpu = c;
     g_ut_cur[c] = next_i;
     __atomic_add_fetch(&g_ut_switches, 1, __ATOMIC_RELAXED);

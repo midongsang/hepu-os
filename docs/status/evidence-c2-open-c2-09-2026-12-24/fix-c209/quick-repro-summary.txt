@@ -1,0 +1,17 @@
+# OPEN-C2-09 / OPEN-BOOT-IF-01 quick repro summary (2026-12-24)
+# scratch: .m5work/c2/repro_c209.py, base.img = hepu-g2-c2-lp2.img + final kernel + stage2
+# each run: -snapshot SMP2 2048MB -> wait [BOOT] desktop_frame1 -> +9s press spc/c/s/ret -> wait session begin -> watch 8s
+
+## A. old Stage2 (sha256 02530f7e..., repo before fix): QEMU exits rc=0 before desktop
+r16 ERR:QEMU 提前退出 rc=0，等待 desktop frame1 1.3s   serial tail: [Stage2_64] CPU supports long mode
+r26 ERR:QEMU 提前退出 rc=0，等待 desktop frame1 1.3s   serial tail: [Stage2_64] CPU supports long mode
+r34 ERR:QEMU 提前退出 rc=0，等待 desktop frame1 1.3s   serial tail: [Stage2_64] CPU supports long mode
+r59 ERR:QEMU 提前退出 rc=0，等待 desktop frame1 1.3s   serial tail: [Stage2_64] CPU supports long mode
+    r59 -d cpu_reset log ends with: "Triple fault" (see boot-triple-fault/reset-r59.log)
+Observed rate in 37 old-stage2 -snapshot runs: 4 early exits (r16/r26/r34/r59).
+
+## B. new Stage2 (cli before protected mode; sha256 30e3ea55...), old kernel 8d2deb30
+r37..r46: 10/10 NO_CRASH (~26.7s each), 0 early QEMU exit.
+
+## C. new Stage2 + new kernel 4f5eca98... (GS_BASE init + C-side percpu stack slot writes)
+r70, r71: NO_CRASH 26.7s each; r70 serial: [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x5 -> [WAIT] -> [EXECVE] enter path=/usr/bin/hepu-rm -> [WAIT] ret=5; no STACK SMASHING.

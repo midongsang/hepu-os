@@ -65,6 +65,12 @@ typedef struct {
      * 不恢复，steamcmd 的 %gs TLS 就变成 percpu，表现为偶发 manifest 验签失败。
      * 必须与 fsbase 一起在 context_switch_64 里保存/恢复。 */
     uint64_t kernel_gsbase;
+    /* OPEN-C2-09: 进程在内核态时的 GS_BASE 也必须随上下文保存/恢复。
+     * 同一进程可能被预抢占在 syscall 上下文(GS=percpu)或 idle/内核线程
+     * 上下文(GS=0)；context_switch 只换 KERNEL_GS_BASE 会让新进程继承
+     * 错误的一侧，返回用户态时 user_process_switch 的 gsb!=0 判断随即
+     * 失效，首次 syscall 的 swapgs 落到 GS_BASE=0 的 BIOS IVT 上。 */
+    uint64_t gsbase;
 } __attribute__((packed, aligned(16))) process_context_t;
 
 /* 汇编(entry_64.S 的 fxsave 208(%rdi) / fxrstor 208(%rsi))写死了 fx_area 的偏移,
@@ -77,6 +83,8 @@ _Static_assert(__builtin_offsetof(process_context_t, fsbase) == 720,
                "fsbase 必须在 context 偏移 720，与 entry_64.S 一致");
 _Static_assert(__builtin_offsetof(process_context_t, kernel_gsbase) == 728,
                "kernel_gsbase 必须在 context 偏移 728，与 entry_64.S 一致");
+_Static_assert(__builtin_offsetof(process_context_t, gsbase) == 736,
+               "gsbase 必须在 context 偏移 736，与 entry_64.S 一致");
 
 /* 进程控制块 */
 typedef struct {
@@ -525,6 +533,16 @@ int process64_create(const char *name, void (*entry)(void), int priority)
     if (cpu_cnt == 0) cpu_cnt = 1;
     processes[idx].cpu_id = next_cpu_assign % cpu_cnt;
     next_cpu_assign++;
+    /* OPEN-C2-09: 新内核线程的内核态 GS 约定是 GS_BASE=0、
+     * KERNEL_GS_BASE=本核 percpu。旧代码 memset 后两者都是 0，若调度器
+     * 从 idle/内核上下文切入，KERNEL_GS_BASE 被写 0，之后该线程调用
+     * user_process_switch 进用户态时首次 syscall 就会因为 swapgs 后
+     * GS=0 去读 BIOS IVT 而 double fault（AP 上 residentd 首个 syscall）。 */
+    {
+        extern uint64_t syscall64_percpu_addr(int cpu);
+        processes[idx].context.gsbase = 0;
+        processes[idx].context.kernel_gsbase = syscall64_percpu_addr((int)processes[idx].cpu_id);
+    }
     processes[idx].default_slice = DEFAULT_TIME_SLICE * (PRIORITY_REALTIME - processes[idx].priority + 1) / 2;
     if (processes[idx].default_slice < 10) processes[idx].default_slice = 10;
     processes[idx].time_slice = processes[idx].default_slice;
@@ -1195,7 +1213,12 @@ static void process64_set_syscall_stack(int idx)
         top = gdt64_kstack_top_for_cpu((int)smp_get_current_cpu());
     }
     if (!top) return;
-    __asm__ volatile("movq %0, %%gs:0x00" :: "r"(top) : "memory");
+    /* OPEN-C2-09: 调度器可能从 AP idle（GS_BASE=0）首次切入用户进程；此时
+     * %gs:0x00 会落到线性 0 而不是 percpu 槽。统一走 C 侧 per-CPU 指针，
+     * 不依赖当前 GS_BASE。 */
+    { extern uint64_t *syscall64_kstack_slot_ptr(void);
+      uint64_t *slot = syscall64_kstack_slot_ptr();
+      if (slot) *slot = top; }
     /* C2 OPEN-C2-03: 旧实现只切 syscall 内核栈，TSS.RSP0 仍是每核固定栈。
      * 中断从用户态进入内核时硬件按 RSP0 切栈；AP 上两个用户进程轮转时
      * 会把对方留在该固定栈上的中断帧覆盖，恢复后 RIP 变成 stack canary。
@@ -1205,12 +1228,13 @@ static void process64_set_syscall_stack(int idx)
 
 static void process64_switch_user_stack(process_t *old, int new_idx)
 {
-    uint64_t cur_ustack;
-    __asm__ volatile("movq %%gs:0x08, %0" : "=r"(cur_ustack));
+    extern uint64_t *syscall64_ustack_slot_ptr(void);
+    uint64_t *slot = syscall64_ustack_slot_ptr();
+    if (!slot) return;
+    uint64_t cur_ustack = *slot;
     if (old) old->user_stack_slot = cur_ustack;
     if (new_idx >= 0 && new_idx < MAX_PROCESSES) {
-        uint64_t ns = processes[new_idx].user_stack_slot;
-        __asm__ volatile("movq %0, %%gs:0x08" :: "r"(ns) : "memory");
+        *slot = processes[new_idx].user_stack_slot;
     }
 }
 

@@ -445,7 +445,14 @@ void smp_ipi_handler(void)
         extern int process64_ap_sched_ready(void);
         extern int process64_schedule(void);
         extern int uthread_remote_active_cpu(int cpu);
+        extern int uthread_local_worker_active(int cpu);
+        extern int process64_direct_wait_active(uint32_t cpu_id);
         if (uthread_remote_active_cpu((int)cpu_id)) break;
+        /* C2：AP 正以本地非主 uthread 私有内核栈运行（含 futex hlt 等待）
+         * 时绝不能切进程，否则会把它挂起在 uthread kstack 上，随后该线程
+         * 又被远程 offer 造成同一 kstack 双跑/覆盖 IRQ 帧。 */
+        if (uthread_local_worker_active((int)cpu_id)) break;
+        if (process64_direct_wait_active(cpu_id)) break;
         if (process64_ap_sched_ready()) process64_schedule();
         break;
     }
