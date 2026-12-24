@@ -129,3 +129,10 @@ AP runner 循环：ut_remote_claim() → ut_remote_run_slot()
 **验证（最终内核 `e69c8a36...`，SMP2 LP2，1055.1s）**：`xorg ready +65.2s` → `xash3d exec` → `de_dust_select_team`（932.3s）→ `spawned_with_hud` → `mouse_look diff=227396` → `keyboard_input 按3 diff=657148` → F10 正常退出 → 桌面恢复（luma 140.9 + 输入 diff 141932）→ `xash/session rc=0`；串口 0 PANIC/#PF/#GP；`[FRAMESTAT]` 32 帧（gameplay 14 帧，swap p50 4.8s）。证据：`docs/status/evidence-c2-g3-smp2-2026-12-24/iter3-lp2-stop12/`。
 
 **保留边界**：本轮为 SMP2 LP2 单轮功能 PASS；`OPEN-C2-05`（性能退化 / LP2 相对 LP1 无一致收益）与 `OPEN-C2-07`（LP1/LP2 各两轮与观察项）仍开放；`[UTDBG]`/`[UTRING]` 环形诊断和 TSS 标签仍保留，后续清理。
+
+
+## 8. OPEN-C2-05 第一阶段修复：runner 不再每 tick 抢占 AP
+
+- 修复：`uthread_is_remote_runner_pid()` / `uthread_remote_runner_needed()`；`process64_schedule()` 两个候选循环在 AP 无远程工作（`g_remote_active`/`g_remote_offer_ut`/`g_remote_cancel`）时跳过 `uthread_runner`，只有 pending offer/远程线程时 runner 才以 RT 优先级切入；远程线程让出回 runner hlt 后，下一 tick 把 AP 还给本地用户进程。内核 `65f519cf...`。
+- 结果（SMP2 G3 两轮 A/B，全 PASS，0 PANIC/#PF/#GP）：LP2 540.1s/504.9s（map 405.0/352.9s，gameplay swap p50 4332/4296ms），LP1 497.7s/514.1s（map 358.8/360.8s，swap p50 4337/4301ms）。总时长较修复前 816~852s 降约 35~40%，`xorg ready` 20.1s（原 58~65s），ctx_sw 360k→139k，BSP/AP 占用更合理（vCPU1 85~98%）。证据 `evidence-c2-g3-smp2-2026-12-24/perf-c205-stop13-14/`。
+- 未完成：LP2 相对 LP1 仍没有一致的 swap p50/p95 下降；32 位 compat32 worker 线程跳过远程，只在 AP 本地竞争，是主要候选原因；另 LP1 出现 1 次职业选择输入丢失（`OPEN-C2-08`），未定位前不把 C2 性能/稳定性写成收口。

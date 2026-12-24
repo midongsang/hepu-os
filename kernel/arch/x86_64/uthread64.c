@@ -1682,6 +1682,25 @@ static void uthread_remote_runner_entry(void)
     }
 }
 
+/* OPEN-C2-05: AP 调度器用这两个查询避免 uthread_runner 在每个 tick
+ * 与本地用户进程来回抢占：只有当本核有 pending offer（或远程线程仍
+ * active）时才把 runner 作为候选；否则让本地 RUNNING 用户进程持续跑，
+ * 远程线程让出回到 runner hlt 后，下一 tick 再把 CPU 还给本地进程。 */
+int uthread_is_remote_runner_pid(int pid)
+{
+    int r = __atomic_load_n(&g_remote_runner_idx, __ATOMIC_ACQUIRE);
+    return (r > 0 && pid == r) ? 1 : 0;
+}
+
+int uthread_remote_runner_needed(int cpu)
+{
+    if (cpu < 0 || cpu >= MAX_CPUS) return 0;
+    if (__atomic_load_n(&g_remote_active[cpu], __ATOMIC_ACQUIRE)) return 1;
+    if (__atomic_load_n(&g_remote_offer_ut[cpu], __ATOMIC_ACQUIRE) >= 0) return 1;
+    if (__atomic_load_n(&g_remote_cancel[cpu], __ATOMIC_ACQUIRE)) return 1;
+    return 0;
+}
+
 /* 首次 clone 用户线程时按需调用（任意进程；不再依赖 exe 名 opt-in）。 */
 int uthread_remote_init(void)
 {
