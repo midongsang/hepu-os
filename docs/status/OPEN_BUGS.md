@@ -2,7 +2,7 @@
 title: 当前未关闭问题清单
 status: active
 sys_version: 0.69.1
-updated: 2026-12-24
+updated: 2026-12-25
 owner: status
 source_of_truth: kernel/arch/x86_64/
 ---
@@ -14,6 +14,10 @@ source_of_truth: kernel/arch/x86_64/
 > 状态口径同 `docs/status/DOC_FACT_CORRECTION_2026-12-02.md`：源码存在、编入构建、调用链可达、运行证据四层全过才算可用。
 > 0.65.0 → 0.68.0 开发期的功能/修复/硬化登记见
 > [`DEVELOPMENT_LEDGER_0_65_TO_0_68.md`](DEVELOPMENT_LEDGER_0_65_TO_0_68.md)；普通修复不 bump 版本。
+
+## 2026-12-25 已关闭
+
+- `OPEN-M2-05b-01` **第三方 `.so` 在场时原版 32 位动态 ELF 报 GLIBC 版本归属错误（已关闭）**：Debian 原版 `sopwith`（不重编、`NEEDED libSDL-1.2.so.0 + libc.so.6`）在 Debian glibc 2.36 与旧 Ubuntu glibc 2.35 rootfs 上均正常加载，无 `GLIBC_2.x not found`；在当前内核上完成 640x400 彩色标题页、按 `c` 进入对局、键盘操作移动并得分 100、退出 `code 0`。`readelf -V` 确认可执行文件 verneed 仅含 libc、libSDL 自带 `SDL_1.2` verdef 与 libc/libm verneed，未改 libc 版本表。排查中修复 `sys_ioctl` 将 `FBIOPUT_VSCREENINFO(0x4601)` 当 no-op 提前返回导致 SDL 按 8bpp 写 32bpp 帧缓冲的近黑画面回归；保留 `glibchello` 与 Xorg/XTEST 回归通过。详情与证据见 `docs/status/C5_VERNEED_FBDEV_2026-12-25.md`、`docs/status/evidence-c5-verneed-2026-12-25/`；历史条目见 `docs/history/OPEN_BUGS_HISTORY_2026-12-01.md`。保留边界：pre-desktop serial shell 退出全屏 SDL 后帧缓冲不重绘（无桌面合成器，模式/owner 已恢复），非内核状态泄漏。
 
 ## 2026-12-23 已关闭
 
@@ -420,23 +424,6 @@ M70 分支运行 `tools/gate64.sh` 时出现另一形态：`desktop smp=2` 未�
 - 遗留：16bpp 请求走同一条路（未单独取证），真机若硬件给 16bpp 亦兼容。
 
 
-
-### OPEN-M2-05b-01：第三方 .so 在场时，ld.so 把 GLIBC 版本需求算到该 .so 头上
-- 现象：Debian 预编译 `sopwith`（`NEEDED libSDL-1.2.so.0` + `libc.so.6`）
-  加载时先报 `symbol lookup error: undefined symbol: stdout, version
-  GLIBC_2.0`；给我方 `.so` 加上 `SDL_1.2` 版本脚本后，改报
-  `libSDL-1.2.so.0: version 'GLIBC_2.1/2.3/2.4/2.7/2.15/2.17/2.28/2.29/
-  2.34' not found (required by /bin/m1_sdlinput.elf)`。
-- 结论：`.so` 有没有 verdef 都失败，只是报错换了面貌 —— 这是**版本索引
-  与对象对不上**（verneed 的 `vna_other` 被拿去查了错误的 `link_map`），
-  不是符号本身缺失。单测 ET_EXEC/PIE 程序的 `R_386_COPY stdout@GLIBC_2.0`
-  重定位是好的（`evidence-…/cout.log`、`pie.log`）。
-- 绕开方式（已采用，不是终点）：游戏从源码重编，把 SDL 静态链进来，
-  `NEEDED` 只剩 `libc.so.6`（`tools/build_sopwith.sh`）。
-- 待办：核对 `_dl_check_map_versions` 依赖的 `l_info[DT_VERNEED]` /
-  `l_versions` 索引在"多一个带 verdef 的 DSO"时如何错位；可对比官方
-  `libsdl1.2debian_1.2.15+dfsg2-8_i386.deb` 里的 `.so` 是否同样触发。
-- 证据：`evidence-m2-05b-sopwith/serial_sopwith_debian_verneed_fail.txt`。
 
 ### OPEN-M2-05b-03（已解决）：i386 的 `select()` 实际是 308 `pselect6`，被当成 `set_robust_list` 空实现
 - 现象：sopwith 标题页能出画，但键盘完全没反应。SDL fbcon 的 `FB_PumpEvents`

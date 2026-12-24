@@ -2,7 +2,7 @@
 title: 赫普OS 文档索引
 status: active
 sys_version: 0.69.1
-updated: 2026-12-24
+updated: 2026-12-25
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
 ---
@@ -208,9 +208,12 @@ source_of_truth: frontmatter of docs/*
 - [VERSIONING](status/VERSIONING.md)
 - [QEMU 实例隔离与并发规范](status/VM_INSTANCES.md)
 
-**历史 / 参考 / 冻结（28）**
+**历史 / 参考 / 冻结（31）**
 
 - [Android Limbo 可用性修复记录（0.69.2 / 0.69.3）](status/ANDROID_LIMBO_0_69_3_2026-12-13.md) `(frozen)`
+- [C3 音频 OSS（/dev/dsp + AC97 流式播放 + SDL dsp 后端）状态](status/C3_AUDIO_OSS_2026-12-24.md) `(completed)`
+- [C4 文件 mmap 共享语义 + 页缓存 + P3-3 采样状态](status/C4_MMAP_PAGECACHE_2026-12-24.md) `(completed)`
+- [C5 未修改 32 位动态 ELF 版本归属与 fbdev 模式恢复](status/C5_VERNEED_FBDEV_2026-12-25.md) `(completed)`
 - [0.65.0 → 0.68.0 开发台账](status/DEVELOPMENT_LEDGER_0_65_TO_0_68.md) `(frozen)`
 - [0.68.1 → 0.69.0 开发台账](status/DEVELOPMENT_LEDGER_0_68_TO_0_69.md) `(frozen)`
 - [P0-5 DNS 抗投毒基线（2026-12-19）](status/DNS_ANTI_POISON_P0_5_2026-12-19.md) `(frozen)`
