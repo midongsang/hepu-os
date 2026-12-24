@@ -267,6 +267,7 @@ void uthread_debug_dump_all(const char *why)
     vga_put_hex_nolock(pit64_get_ms());
     vga_puts_nolock("\n");
 
+    { extern void uthread_dbg_dump_ring_nolock(void); uthread_dbg_dump_ring_nolock(); }
     vga_puts_nolock("[UTDUMP] remote runner_cpu=");
     ut_dump_int("", g_remote_runner_cpu);
     vga_puts_nolock(" runner_idx=");
@@ -411,6 +412,103 @@ void uthread_wake_expired(void);
  * 0x400000bb 的 g_parent_count 循环里）。 */
 #define UT_FRAME_GPR_BASE 2
 
+/* C2 OPEN-C2-06 诊断：无打印开销的事件环。每次保存/恢复 0x3EA 的记录
+ * 只写 BSS，异常路径再一次性倒出，避免串口打印本身改变时序（会打出
+ * 定时器中断风暴，掩盖真实竞态）。布局：
+ *   [0]kind 1=IRQtick 2=syscall 3=ut_restore 4=remote_dispatch
+ *   [1]cpu [2]rip [3]r13 [4]r12 [5]rbx [6]rbp [7]rsp [8]rax [9]TSS.RSP0
+ */
+#define UT_DBG_RING 512
+#define UT_DBG_W 16
+uint64_t g_ut_dbg_ring[UT_DBG_RING][UT_DBG_W];
+volatile unsigned g_ut_dbg_head;
+volatile unsigned g_ut_dbg_anom;
+static uint64_t ut_dbg_tss_rsp0(int cpu)
+{
+    extern uint8_t kernel_tss64[];
+    if (cpu < 0 || cpu >= 16) return 0;
+    return *(volatile uint64_t *)&kernel_tss64[cpu * 104 + 4];
+}
+static void ut_dbg_record(uint64_t kind, uthread_t *t, uint64_t *f)
+{
+    int c = ut_cpu();
+    unsigned h = __atomic_fetch_add(&g_ut_dbg_head, 1, __ATOMIC_RELAXED);
+    uint64_t *r = g_ut_dbg_ring[h & (UT_DBG_RING - 1)];
+    uint64_t tss = ut_dbg_tss_rsp0(c);
+    uint64_t fl = 0;
+    if (t->kstack_top) {
+        if (!t->is_main && tss != t->kstack_top) fl |= 1;
+        if ((kind == 1 || kind == 2) && f &&
+            ((uint64_t)(uintptr_t)f < t->kstack_top - 65536ULL ||
+             (uint64_t)(uintptr_t)f > t->kstack_top))
+            fl |= 2;
+    }
+    uint64_t cr3 = 0;
+    __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
+    r[0] = kind; r[1] = (uint64_t)c;
+    r[2] = t->rip; r[3] = t->raw[2]; r[4] = t->raw[3];
+    r[5] = t->raw[13]; r[6] = t->raw[8]; r[7] = t->rsp;
+    r[8] = t->raw[14]; r[9] = tss; r[10] = t->kstack_top;
+    r[11] = (uint64_t)(uintptr_t)f; r[12] = fl; r[13] = cr3;
+    r[14] = t->raw[12]; r[15] = t->raw[9];
+    if (fl) __atomic_fetch_add(&g_ut_dbg_anom, 1, __ATOMIC_RELAXED);
+}
+static void ut_dbg_p(int nl, const char *x) { if (nl) vga_puts_nolock(x); else vga_puts(x); }
+static void ut_dbg_h(int nl, uint64_t v) { if (nl) vga_put_hex_nolock(v); else vga_put_hex(v); }
+static void ut_dbg_print_rec(int nl, unsigned idx, uint64_t *r)
+{
+    ut_dbg_p(nl, "  [UTRING] seq="); ut_dbg_h(nl, idx);
+    ut_dbg_p(nl, " k="); ut_dbg_h(nl, r[0]);
+    ut_dbg_p(nl, " c="); ut_dbg_h(nl, r[1]);
+    ut_dbg_p(nl, " fl="); ut_dbg_h(nl, r[12]);
+    ut_dbg_p(nl, " rip="); ut_dbg_h(nl, r[2]);
+    ut_dbg_p(nl, " r13="); ut_dbg_h(nl, r[3]);
+    ut_dbg_p(nl, " r12="); ut_dbg_h(nl, r[4]);
+    ut_dbg_p(nl, " rbx="); ut_dbg_h(nl, r[5]);
+    ut_dbg_p(nl, " rbp="); ut_dbg_h(nl, r[6]);
+    ut_dbg_p(nl, " rsp="); ut_dbg_h(nl, r[7]);
+    ut_dbg_p(nl, " rax="); ut_dbg_h(nl, r[8]);
+    ut_dbg_p(nl, " tss="); ut_dbg_h(nl, r[9]);
+    ut_dbg_p(nl, " kst="); ut_dbg_h(nl, r[10]);
+    ut_dbg_p(nl, " f="); ut_dbg_h(nl, r[11]);
+    ut_dbg_p(nl, " cr3="); ut_dbg_h(nl, r[13]);
+    ut_dbg_p(nl, "\n");
+}
+static void ut_dbg_dump_core(int nl, unsigned tag)
+{
+    unsigned head = __atomic_load_n(&g_ut_dbg_head, __ATOMIC_RELAXED);
+    unsigned anom = __atomic_load_n(&g_ut_dbg_anom, __ATOMIC_RELAXED);
+    unsigned n = head < UT_DBG_RING ? head : UT_DBG_RING;
+    ut_dbg_p(nl, "\n  [UTRING] head="); ut_dbg_h(nl, head);
+    ut_dbg_p(nl, " shown="); ut_dbg_h(nl, n);
+    ut_dbg_p(nl, " anom="); ut_dbg_h(nl, anom); ut_dbg_p(nl, "\n");
+    if (anom) {
+        unsigned shown = 0;
+        for (unsigned k = 0; k < n && shown < 80; k++) {
+            unsigned idx = head - n + k;
+            uint64_t *r = g_ut_dbg_ring[idx & (UT_DBG_RING - 1)];
+            if (!(r[12] & 3)) continue;
+            ut_dbg_print_rec(nl, idx, r);
+            for (unsigned j = 1; j <= 2 && k + j < n; j++) {
+                unsigned i2 = idx + j;
+                uint64_t *r2 = g_ut_dbg_ring[i2 & (UT_DBG_RING - 1)];
+                ut_dbg_p(nl, "    +"); ut_dbg_h(nl, j); ut_dbg_p(nl, ":");
+                ut_dbg_print_rec(nl, i2, r2);
+            }
+            shown++;
+        }
+    }
+    /* 最近 24 条时序尾部 */
+    unsigned tail = n < 24 ? n : 24;
+    for (unsigned k = n - tail; k < n; k++) {
+        unsigned idx = head - n + k;
+        uint64_t *r = g_ut_dbg_ring[idx & (UT_DBG_RING - 1)];
+        ut_dbg_print_rec(nl, idx, r);
+    }
+}
+void uthread_dbg_dump_ring(void) { ut_dbg_dump_core(0, 0); }
+void uthread_dbg_dump_ring_nolock(void) { ut_dbg_dump_core(1, 0); }
+
 static void ut_fx_init(uthread_t *t)
 {
     uint8_t *fx = t->fx_area;
@@ -436,7 +534,8 @@ static void ut_save(uthread_t *t, uint64_t *f)
     t->rip = f[19];
     t->rflags = f[21];
     t->rsp = f[22];
-    /* V0.58.3: 连带把这组 syscall 返回状态记进线程, 见结构体注释 */
+    if (t->tid == 0x3EA) ut_dbg_record(1, t, f);
+/* V0.58.3: 连带把这组 syscall 返回状态记进线程, 见结构体注释 */
     extern uint64_t g_syscall_ret_rip, g_syscall_ret_rflags;
     extern uint64_t *syscall64_ustack_slot_ptr(void);
     t->sret_rip = g_syscall_ret_rip;
@@ -457,12 +556,27 @@ static void ut_save(uthread_t *t, uint64_t *f)
         t->compat32 = 0;
         uint32_t lo, hi;
         __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000100));
-        t->fsbase = ((uint64_t)hi << 32) | lo;
+        uint64_t nf = ((uint64_t)hi << 32) | lo;
+        if (t->tid == 0x3EA) {
+            uint64_t q0 = 0;
+            extern int copy_from_user(void *, const void *, unsigned long);
+            if (nf >= 0x40000000ULL && nf < 0x80000000ULL)
+                (void)copy_from_user(&q0, (const void *)(uintptr_t)nf, 8);
+            if (nf != t->fsbase || q0 != nf) {
+                uint64_t pf = print_lock_acquire();
+                vga_puts_nolock("[FSCHG] tick tid=3EA old="); vga_put_hex_nolock(t->fsbase);
+                vga_puts_nolock(" new="); vga_put_hex_nolock(nf);
+                vga_puts_nolock(" q0="); vga_put_hex_nolock(q0);
+                vga_puts_nolock("\n"); print_lock_release(pf);
+            }
+        }
+        t->fsbase = nf;
     }
 }
 
 static void ut_restore(uthread_t *t, uint64_t *f)
 {
+    if (t->tid == 0x3EA) ut_dbg_record(3, t, f);
     ut_fx_restore(t);
     for (int i = 0; i < 15; i++) f[UT_FRAME_GPR_BASE + i] = t->raw[i];
     extern uint64_t *syscall64_kstack_slot_ptr(void);
@@ -470,12 +584,21 @@ static void ut_restore(uthread_t *t, uint64_t *f)
     if (t->kstack_top) {
         /* SB-17: 写本核的 per-CPU 槽 */
         *syscall64_kstack_slot_ptr() = t->kstack_top;
+        /* OPEN-C2-06: 本地 timer 轮转也必须把 TSS.RSP0 指到该线程自己的
+         * 64KB 内核栈。只改 syscall 槽时，IRQ 从 CPL3 进内核仍用进程
+         * 共享的 process64 栈（CPU0 主线程 / CPU1 此线程同时写同一栈顶），
+         * 帧被并发覆盖：寄存器出现两套现场混杂（diag5 [UTRING] 实测
+         * tss=0x430E000 != kst=0xE342000，f=0x430DF40 落在别人栈上）。 */
+        extern void gdt64_set_kernel_stack(uint64_t stack);
+        gdt64_set_kernel_stack(t->kstack_top);
     }
     /* V0.58.3: 恢复该线程自己的 syscall 返回状态 */
     extern uint64_t g_syscall_ret_rip, g_syscall_ret_rflags;
     g_syscall_ret_rip = t->sret_rip;
     g_syscall_ret_rflags = t->sret_rflags;
-    *syscall64_ustack_slot_ptr() = t->sustack;
+    *syscall64_ustack_slot_ptr() = t->rsp;
+    { extern void syscall64_set_pcpu_user_ctx(uint64_t, uint64_t, uint64_t);
+      syscall64_set_pcpu_user_ctx(t->rip, t->rsp, t->rflags); }
     f[19] = t->rip;
     if (t->cs) f[20] = t->cs;
     f[21] = t->rflags;
@@ -869,6 +992,21 @@ extern void uthread_remote_resume(uint64_t saved_rsp) __attribute__((noreturn));
 int uthread_remote_active_cpu(int cpu)
 {
     return (cpu >= 0 && cpu < MAX_CPUS) ? (g_remote_active[cpu] != 0) : 0;
+}
+
+/* OPEN-C2-06: 本核当前正以本地轮转（ut_restore）执行一条非主 uthread。
+ * 此时 CPU 的 TSS.RSP0/syscall 内核栈槽必须保持该线程的 kstack_top；
+ * AP 的 smp_timer_tick 若紧接着跑 process64_schedule，会把两者改回
+ * process64 进程栈（diag6 [UTRING] 实测本地轮转后 tss=0x430E000 而
+ * kst=0xE342000），下一次用户 IRQ 又落到共享 stack。调度器此时跳过，
+ * 等轮转回主线程（is_main）再恢复正常进程调度。 */
+int uthread_local_worker_active(int cpu)
+{
+    if (cpu < 0 || cpu >= MAX_CPUS) return 0;
+    if (g_remote_active[cpu]) return 0;
+    int i = g_ut_cur[cpu];
+    if (i < 0 || i >= MAX_UTHREADS) return 0;
+    return g_ut[i].used && !g_ut[i].is_main && g_ut[i].run_cpu == cpu;
 }
 
 /* 检查指定 owner 的 RIP 是否仍在它自己的页表里。跨 owner 扫描候选时
@@ -1426,6 +1564,7 @@ static void ut_remote_run_slot(int c, int slot)
         ut_remote_unlock(rl);
     }
     static unsigned dispatch_log_n;
+    if (t->tid == 0x3EA) ut_dbg_record(4, t, 0);
     if (dispatch_log_n < 64 || (dispatch_log_n % 1000U) == 0U) {
         uint64_t pf = print_lock_acquire();
         vga_puts_nolock("[UTREMOTE] dispatch tid=");
@@ -1436,6 +1575,25 @@ static void ut_remote_run_slot(int c, int slot)
         vga_put_hex_nolock((uint64_t)c);
         vga_puts_nolock(" rip=");
         vga_put_hex_nolock(t->rip);
+        vga_puts_nolock(" fs=");
+        vga_put_hex_nolock(t->fsbase);
+        { uint32_t fl, fh; __asm__ volatile("rdmsr" : "=a"(fl), "=d"(fh) : "c"(0xC0000100));
+          vga_puts_nolock(" msrfs="); vga_put_hex_nolock(((uint64_t)fh << 32) | fl); }
+        vga_puts_nolock("\n");
+        print_lock_release(pf);
+    }
+    if (t->tid == 0x3EA && (dispatch_log_n < 8 || (dispatch_log_n % 500U) == 0U)) {
+        extern int copy_from_user(void *, const void *, unsigned long);
+        uint64_t q0 = 0, q1 = 0;
+        int cr0 = copy_from_user(&q0, (const void *)(uintptr_t)t->fsbase, 8);
+        int cr1 = copy_from_user(&q1, (const void *)(uintptr_t)(t->fsbase + 8), 8);
+        uint64_t pf = print_lock_acquire();
+        vga_puts_nolock("[TCBDBG] fs=");
+        vga_put_hex_nolock(t->fsbase);
+        vga_puts_nolock(" cr0="); vga_put_hex_nolock((uint64_t)(int64_t)cr0);
+        vga_puts_nolock(" q0="); vga_put_hex_nolock(q0);
+        vga_puts_nolock(" cr1="); vga_put_hex_nolock((uint64_t)(int64_t)cr1);
+        vga_puts_nolock(" q1="); vga_put_hex_nolock(q1);
         vga_puts_nolock("\n");
         print_lock_release(pf);
     }
@@ -1500,7 +1658,7 @@ int uthread_remote_init(void)
     }
     if (ap < 0) { lk = ut_remote_lock(); g_remote_initing = 0; ut_remote_unlock(lk); return -4; }
     int pid = process64_create_suspended("uthread_runner",
-                                         uthread_remote_runner_entry, 2);
+                                         uthread_remote_runner_entry, 4 /*DBG RT*/);
     if (pid <= 0) { lk = ut_remote_lock(); g_remote_initing = 0; ut_remote_unlock(lk); return pid; }
     process64_set_parent_pid(pid, 0);
     process64_set_affinity(pid, ap);
@@ -1686,6 +1844,13 @@ static void ut_restore32_frame(uthread_t *t, uint64_t *f, uint64_t *out_rax)
                      "c"(0xC0000102),
                      "a"((uint32_t)(t->gsbase & 0xFFFFFFFFULL)),
                      "d"((uint32_t)(t->gsbase >> 32)));
+    /* OPEN-C2-06: 32 位 compat 线程从 CPL3 走 int 0x80 时，CPU 先按
+     * TSS.RSP0 压 5 槽硬件帧再由入口搬到 %gs:0x00；切线程不切 TSS 会让
+     * 硬件帧短暂落在别的线程/进程栈顶（双核并发时直接互踩）。 */
+    if (t->kstack_top) {
+        extern void gdt64_set_kernel_stack(uint64_t stack);
+        gdt64_set_kernel_stack(t->kstack_top);
+    }
     ut_fx_restore(t);
     if (out_rax) *out_rax = t->raw[14];
 }
@@ -1735,10 +1900,24 @@ static void ut_save_syscall64(uthread_t *t, uint64_t *f)
     t->cs = 0x23;
     t->ss = 0x1B;
     t->compat32 = 0;
+    if (t->tid == 0x3EA) ut_dbg_record(2, t, f);
     {
         uint32_t lo, hi;
         __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000100));
-        t->fsbase = ((uint64_t)hi << 32) | lo;
+        uint64_t nf = ((uint64_t)hi << 32) | lo;
+        if (t->tid == 0x3EA) {
+            uint64_t q0 = 0;
+            extern int copy_from_user(void *, const void *, unsigned long);
+            if (nf >= 0x10000ULL) (void)copy_from_user(&q0, (const void *)(uintptr_t)nf, 8);
+            if (nf != t->fsbase || q0 != nf) {
+                uint64_t pf = print_lock_acquire();
+                vga_puts_nolock("[FSCHG] sys tid=3EA old="); vga_put_hex_nolock(t->fsbase);
+                vga_puts_nolock(" new="); vga_put_hex_nolock(nf);
+                vga_puts_nolock(" q0="); vga_put_hex_nolock(q0);
+                vga_puts_nolock("\n"); print_lock_release(pf);
+            }
+        }
+        t->fsbase = nf;
     }
 }
 
@@ -1747,6 +1926,7 @@ static void ut_save_syscall64(uthread_t *t, uint64_t *f)
  * entry_64.S 会把它写进帧里的 rax 槽后再 sysretq。 */
 static void ut_restore_syscall64(uthread_t *t, uint64_t *f, uint64_t *out_rax)
 {
+    if (t->tid == 0x3EA) ut_dbg_record(5, t, f);
     for (int i = 0; i < 15; i++) f[i] = t->raw[i];
     f[12] = t->rip;             /* rcx = 返回 RIP */
     f[4]  = t->rflags | 0x200ULL; /* r11 = RFLAGS（IF=1） */
@@ -1754,7 +1934,13 @@ static void ut_restore_syscall64(uthread_t *t, uint64_t *f, uint64_t *out_rax)
         extern uint64_t *syscall64_kstack_slot_ptr(void);
         extern uint64_t *syscall64_ustack_slot_ptr(void);
         extern void syscall64_set_pcpu_user_ctx(uint64_t, uint64_t, uint64_t);
-        if (t->kstack_top) *syscall64_kstack_slot_ptr() = t->kstack_top;
+        if (t->kstack_top) {
+            *syscall64_kstack_slot_ptr() = t->kstack_top;
+            /* OPEN-C2-06: futex 让出后 sysretq 直接回用户态，下一次 IRQ 的
+             * 栈由 TSS.RSP0 决定；不切会落到上一个线程的 kstack。 */
+            extern void gdt64_set_kernel_stack(uint64_t stack);
+            gdt64_set_kernel_stack(t->kstack_top);
+        }
         *syscall64_ustack_slot_ptr() = t->rsp;
         syscall64_set_pcpu_user_ctx(t->rip, t->rsp, t->rflags);
         extern uint64_t g_syscall_ret_rip, g_syscall_ret_rflags;
@@ -2356,7 +2542,15 @@ uint64_t uthread_apply_redirect(uint64_t *f)
     extern uint64_t *syscall64_ustack_slot_ptr(void), *syscall64_kstack_slot_ptr(void);
     /* SB-17: 只写本核的 per-CPU 槽; t->sustack 与 t->rsp 的统一见 OPEN_BUGS */
     *syscall64_ustack_slot_ptr() = t->rsp;
-    if (t->kstack_top) *syscall64_kstack_slot_ptr() = t->kstack_top;
+    if (t->kstack_top) {
+        *syscall64_kstack_slot_ptr() = t->kstack_top;
+        /* OPEN-C2-06: 退出重定向经 sysretq 切到兄弟线程，同样必须切
+         * TSS.RSP0；否则兄弟线程的 IRQ 帧会压到退出线程/主线程栈上。 */
+        extern void gdt64_set_kernel_stack(uint64_t stack);
+        gdt64_set_kernel_stack(t->kstack_top);
+    }
+    { extern void syscall64_set_pcpu_user_ctx(uint64_t, uint64_t, uint64_t);
+      syscall64_set_pcpu_user_ctx(t->rip, t->rsp, t->rflags); }
     /* 线程退出后切到兄弟线程，FS_BASE 也必须跟着换，否则主线程会
      * 读到刚退出线程的 TLS（实测 main __thread 变量被写成最后一个线程的 id）。 */
     { uint32_t lo = (uint32_t)(t->fsbase & 0xFFFFFFFFULL);
