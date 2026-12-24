@@ -1,0 +1,76 @@
+GATE64: FAIL: futex_stress timeout
+---- serial tail ----
+=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 6 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x50001CA0 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3B46CA0
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/m1_futex_stress.elf
+[USER64] initial stack: rsp=0x6FFFFCA0 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/m1_futex_stress.elf (PID=101, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000866850 (exec stack copy skipped)
+[USER64] Switching to user process /bin/m1_futex_stress.elf (CR3=0x0000000003B44000)
+[UNAME buf=0x1879045824]
+[MM-FILE] PRIVATE fd=3 off=0 len=2264656 -> va=64000000
+[MM-FILE] PRIVATE fd=3 off=163840 len=1658880 -> va=64028000
+[MM-FILE] PRIVATE fd=3 off=1822720 len=360448 -> va=641BD000
+[MM-FILE] PRIVATE fd=3 off=2183168 len=24576 -> va=64216000
+[UTHREAD] created tid=0x3F4 owner=0x1
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3F4 (shared pml4, entry=0x0x6412674D, stack=0x0x6432AF00)
+[UTREMOTE] offer tid=0x3F4 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F4 owner=0x1 cpu=0x1 rip=0x6412674D fs=0x6432B640 msrfs=0x6432B640
+[UTHREAD] created tid=0x3F5 owner=0x1
+[CLONE] thread registered, pt_ref=0x2
+[CLONE] thread tid=0x3F5 (shared pml4, entry=0x0x6412674D, stack=0x0x6442BF00)
+[UTHREAD] created tid=0x3F6 owner=0x1
+[CLONE] thread registered, pt_ref=0x3
+[CLONE] thread tid=0x3F6 (shared pml4, entry=0x0x6412674D, stack=0x0x6452CF00)
+[UTHREAD] created tid=0x3F7 owner=0x1
+[CLONE] thread registered, pt_ref=0x4
+[CLONE] thread tid=0x3F7 (shared pml4, entry=0x0x6412674D, stack=0x0x6462DF00)
+[UT] exit ticks2=0x66 switches=0x7
+[UTREMOTE] exit tid=0x3F4 cpu=0x1
+[UTREMOTE] offer tid=0x3F5 owner=0x1 cpu=0x1
+[UTREMOTE] dispatch tid=0x3F5 owner=0x1 cpu=0x1 rip=0x50001E48 fs=0x6442C640 msrfs=0x6442C640
+[UTREMOTE] yield tid=0x3F5 cpu=0x1
+
+[EXCEPTION] vector=0xE error=0x14 rip=0x64091257 cs=0x23 gs_base=0x394CE0 kgs_base=0x0 fs_base=0x0 tcbq0=0x0 tcbq1=0x0
+  CR2=0x64091257 cr3=0x2EF6000
+  PML4e=0x2EF8027 PDPTe=0x2EFA027 PDe=0x0
+[I80RING] last syscalls (old->new):
+
+  EXCINFO vec=0xE err=0x14 rip=0x64091257 cr2=0x64091257 cr3=0x2EF6000
+
+  user regs:[UT] exit ticks2=0x7A switches=0x9
+ r15=0x6FFFF990 r14=0x640946F0 r13=0x16 r12=0x6452D640 r11=0x246 r10=0x0 r9=0x0 r8=0x0 rbp=0x50005120 rdi=0x50005120 rsi=0x81 rdx=0x1 rcx=0x64091257 rbx=0xE96B rax=0x0 rsp=0x0
+
+  ret-stack: ???? 0xF000FF53 0xF000E2C3 0xF000FF53 0xF000FF53 0xF000FF54 0xF000FF53 0xF000FF53
+  fault-bytes: ???????? ???????? ???????? ???????? ????????
+
+  [UTRING] head=0x3 shown=0x3 anom=0x0
+  [UTDBG] tss_last c=0x0 tag=0x15 old=0x3E27000 new=0x3DDD000
+  [UTDBG] tss_last c=0x1 tag=0x12 old=0x3DCD000 new=0x3E17000
+  [UTRING] seq=0x0 k=0x4 c=0x1 fl=0x0 rip=0x4000010C r13=0x0 r12=0x0 rbx=0x1 rbp=0x28 rsp=0x6D020000 rax=0x0 tss=0x3E27000 kst=0x3E27000 f=0x0 cr3=0x3B44000
+  [UTRING] seq=0x1 k=0x1 c=0x1 fl=0x0 rip=0x4000010C r13=0x0 r12=0x0 rbx=0x1 rbp=0x28 rsp=0x6D020000 rax=0x0 tss=0x3E27000 kst=0x3E27000 f=0x3E26F40 cr3=0x3B44000
+  [UTRING] seq=0x2 k=0x1 c=0x1 fl=0x0 rip=0x4000010C r13=0x0 r12=0x0 rbx=0x1 rbp=0x28 rsp=0x6D020000 rax=0x0 tss=0x3E27000 kst=0x3E27000 f=0x3E26F40 cr3=0x3B44000
+[USER64] User process /bin/resident.elf (PID 0x64) terminated by exception, vector=0xE
+[EXCEPTION] user-mode fault handled: process terminated, returning to kernel
+[USER64] Process PID 0x64 exited due to exception, vector=0xE
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/resident.elf rc=100
+[RESIDENT] exec returned rc=0x64
+[RESIDENT] tick 30
+[RESIDENT] tick 60
+[RESIDENT] tick 90
+[RESIDENT] tick 120
+
+---- qemu tail ----
+qemu-system-x86_64: -serial unix:/tmp/hepu64-ser-1934.sock,server=on,wait=on: info: QEMU waiting for connection on: disconnected:unix:/tmp/hepu64-ser-1934.sock,server=on
+
