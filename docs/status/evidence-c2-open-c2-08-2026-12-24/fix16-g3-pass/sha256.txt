@@ -1,0 +1,2 @@
+kernel_sha256  ee6fce2694ba98bd15832c7bd410673057dac4d23fc12eeb176bf43ac6536129
+stage2_sha256  30e3ea5586e2a51c3d0e5ccbf20c1bcadc1b6ab67daea9f4153e4effdf4a7ddb
