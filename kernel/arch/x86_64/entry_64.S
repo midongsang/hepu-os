@@ -198,6 +198,36 @@ syscall_entry_64:
     /* 返回用户态 */
     sysretq
 
+/* C2 OPEN-C2-06: 从内核态直接 iretq 进入一条用户线程，恢复全部 GPR
+ * （包括被 sysretq 占用的 RCX/R11），供 uthread_pause_current64 从
+ * syscall 上下文切回被时钟中断保存的主线程时使用。
+ * rdi=raw[15], rsi=rip, rdx=user_rsp, rcx=rflags, r8=cs, r9=ss */
+.global uthread_enter_user_iret
+uthread_enter_user_iret:
+    cli
+    pushq %r9
+    pushq %rdx
+    pushq %rcx
+    pushq %r8
+    pushq %rsi
+    movq 0(%rdi), %r15
+    movq 8(%rdi), %r14
+    movq 16(%rdi), %r13
+    movq 24(%rdi), %r12
+    movq 32(%rdi), %r11
+    movq 40(%rdi), %r10
+    movq 48(%rdi), %r9
+    movq 56(%rdi), %r8
+    movq 64(%rdi), %rbp
+    movq 80(%rdi), %rsi
+    movq 88(%rdi), %rdx
+    movq 96(%rdi), %rcx
+    movq 104(%rdi), %rbx
+    movq 112(%rdi), %rax
+    movq 72(%rdi), %rdi
+    swapgs
+    iretq
+
 /* ============================================================================
  * fork_trampoline: fork子进程的返回路径
  * 子进程从这里开始，恢复syscall返回上下文，rax=0，然后sysretq返回用户态

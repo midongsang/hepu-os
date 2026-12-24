@@ -118,3 +118,14 @@ AP runner 循环：ut_remote_claim() → ut_remote_run_slot()
 2. **先定所有权再修**：下一步先盘点所有写 `TSS.RSP0` / `%gs:0x00` / syscall 槽的调用点，确认它们只在 I1–I6 约束下执行，再决定补丁落点；不能继续只靠零散补写 TSS。
 3. **`epoll_wait` 远程语义重做**：移除假 `-EINTR` 轮询，改为真实等待/阻塞状态（记录等待事件、让出 runner、事件就绪或超时后恢复保存的 syscall 返回点）；在此之前不把 `OPEN-C2-06` 标为修复。
 4. **验证顺序**：修复后用同一压力门禁（`lp2_diag` 对应脚本）验证 `anom=0`、无 `EXCEPTION`；再跑 LP1/LP2 G3 各两轮与常规回归，更新 `OPEN_BUGS.md`、`C2_G3_SMP2_AB_2026-12-24.md` 与 `ROADMAP.md` 并归档证据后再提交。
+
+## 7. 2026-12-24 收口：主线程栈统一 + iret 全寄存器返回（OPEN-C2-06 修复）
+
+在现场记录和 `lp2_stop1..stop10` 迭代后，最终确认 `OPEN-C2-06` 由两处叠加导致：
+
+1. **主线程内核栈归属不一致**：`ut_restore` / `ut_restore_syscall64` / `ut_restore32_frame` 把主线程 `TSS.RSP0` 设为独立 uthread kstack，而 `process64` 进程调度器对主线程使用共享 process64 内核栈。修复为 `ut_effective_kstack()`：`is_main` 取 `process64_stack_top_for_user_slot()`，非主线程取自身 `kstack_top`；`uthread_apply_redirect` 保持原 `t->kstack_top`（此前尝试改 process64 栈会在 dash fork 后触发 `#GP rip=0xF`→`PANIC-0D`）。
+2. **`sysretq` 返回破坏被 IRQ 保存的主线程 `RCX/R11`**：`uthread_pause_current64` 从 `epoll_wait` syscall 上下文切回被时钟中断保存的主线程时，原路径 `ut_restore_syscall64` 用 `sysretq`（RCX=RIP、R11=RFLAGS）返回，覆盖主线程现场中的原始 `RCX/R11`，导致 `lp2_stop10` Xorg 主线程 `#PF rip=0x644F5B2D CR2=0x99DC8C48`。修复为新增 `uthread_enter_user_iret()`（`entry_64.S`）+ `ut_enter_slot_user_iret()`：从内核态按目标线程 `raw[15]/rip/rsp/rflags` 直接 `cli; push iret frame; 恢复 15 GPR; swapgs; iretq`，先写入 `TSS.RSP0`/syscall 栈/FX/FS 再进入 CPL3；`ut_restore_syscall64` 仍保留给 futex 等同为 syscall 边界的切换。`uthread_local_worker_active()` 只保护本地非主 uthread，避免整核饿死；`epoll64` 无 READY 兄弟时 `sti; hlt` 等下一 tick。
+
+**验证（最终内核 `e69c8a36...`，SMP2 LP2，1055.1s）**：`xorg ready +65.2s` → `xash3d exec` → `de_dust_select_team`（932.3s）→ `spawned_with_hud` → `mouse_look diff=227396` → `keyboard_input 按3 diff=657148` → F10 正常退出 → 桌面恢复（luma 140.9 + 输入 diff 141932）→ `xash/session rc=0`；串口 0 PANIC/#PF/#GP；`[FRAMESTAT]` 32 帧（gameplay 14 帧，swap p50 4.8s）。证据：`docs/status/evidence-c2-g3-smp2-2026-12-24/iter3-lp2-stop12/`。
+
+**保留边界**：本轮为 SMP2 LP2 单轮功能 PASS；`OPEN-C2-05`（性能退化 / LP2 相对 LP1 无一致收益）与 `OPEN-C2-07`（LP1/LP2 各两轮与观察项）仍开放；`[UTDBG]`/`[UTRING]` 环形诊断和 TSS 标签仍保留，后续清理。
