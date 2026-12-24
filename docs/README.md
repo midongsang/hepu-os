@@ -178,6 +178,7 @@ source_of_truth: frontmatter of docs/*
 - [C2 进展：长内核 syscall（nanosleep）中 owner 退出的远程线程安全取消（2026-12-23）](status/C2_SLEEP_CANCEL_2026-12-23.md)
 - [C2 进展：并发安全 TLB shootdown 与共享页表锁（2026-12-23）](status/C2_TLB_SHOOTDOWN_2026-12-23.md)
 - [C2 进展：共享 PML4 并发映射压测与 TLB 超时兜底（2026-12-23）](status/C2_TLB_STRESS_2026-12-23.md)
+- [C2 多核用户线程架构梳理与 OPEN-C2-06 边界（2026-12-24）](status/C2_UTHREAD_ARCHITECTURE_2026-12-24.md)
 - [C2 进展：uthread 跨核状态锁与远程 futex 阻塞/唤醒探针（2026-12-23）](status/C2_UTHREAD_LOCKS_2026-12-23.md)
 - [F0 状态：干净 G2 基线镜像修复与 SMP2 两连跑验证（2026-12-22）](status/F0_CLEAN_BASELINE_2026-12-22.md)
 - [G0 / I1 状态：Xash 会话脚本与真 hepkg（2026-12-21）](status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md)

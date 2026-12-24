@@ -846,6 +846,19 @@ static void irq_handler_64_body(uint64_t *stack_frame)
             uint64_t kgsv = ((uint64_t)hi << 32) | lo;
             vga_puts(" gs_base="); vga_put_hex(gsv);
             vga_puts(" kgs_base="); vga_put_hex(kgsv);
+            __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000100));
+            uint64_t fbv = ((uint64_t)hi << 32) | lo;
+            vga_puts(" fs_base="); vga_put_hex(fbv);
+            {
+                extern int copy_from_user(void *, const void *, unsigned long);
+                uint64_t tq0 = 0, tq1 = 0;
+                if (fbv >= 0x40000000ULL && fbv < 0x80000000ULL) {
+                    (void)copy_from_user(&tq0, (const void *)(uintptr_t)fbv, 8);
+                    (void)copy_from_user(&tq1, (const void *)(uintptr_t)(fbv + 8), 8);
+                }
+                vga_puts(" tcbq0="); vga_put_hex(tq0);
+                vga_puts(" tcbq1="); vga_put_hex(tq1);
+            }
         }
         /* V0.20.78: dump CR2 and PTE */
         if (vector == 14) {
@@ -1016,6 +1029,7 @@ static void irq_handler_64_body(uint64_t *stack_frame)
                 }
                 vga_puts("\n");
             }
+            { extern void uthread_dbg_dump_ring(void); uthread_dbg_dump_ring(); }
             extern int user_process_fault_current(uint64_t vector);
             extern uint64_t user_process_current_saved_rsp(void);
             extern uint64_t user_process_current_saved_cr3(void);

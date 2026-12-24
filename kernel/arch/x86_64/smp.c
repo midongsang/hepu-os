@@ -327,6 +327,10 @@ void smp_timer_tick(void)
      * 不能把它当成普通内核上下文切走（否则会保存错栈并丢失用户帧）。 */
     { extern int uthread_remote_active_cpu(int cpu);
       if (uthread_remote_active_cpu((int)cpu_id)) return; }
+    /* OPEN-C2-06: 本地轮转的非主 uthread 正在本核用户态执行时，进程
+     * 调度器改 TSS.RSP0/syscall 栈槽会拆掉 ut_restore 刚设好的私有 kstack。 */
+    { extern int uthread_local_worker_active(int cpu);
+      if (uthread_local_worker_active((int)cpu_id)) return; }
 
     /* AP也参与调度：如果有就绪进程，触发调度。
      *
