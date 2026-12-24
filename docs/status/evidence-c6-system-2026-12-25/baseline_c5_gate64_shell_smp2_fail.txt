@@ -1,0 +1,85 @@
+GATE64: FAIL: smp_spin timeout
+---- serial tail ----
+eated process: fork_child (pid=13, prio=2)
+[USER64] fork child user slot pid=0xD slot=0x2 proc64=0x6
+[SYSCALL] fork() created child pid: 13
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0xD
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x393CA0 retrip=0x400005C3 ursp=0x6FFFEF88 w0x0=0x400000001 w0x1=0x1BD000 w0x2=0xA303031 w0x3=0x1BD000 w0x4=0x579A4 w0x5=0x579A4 w0x6=0x1000 w0x7=0x0
+[FORKDBG] proc_pml4=0x3B34000 cr3=0x3B34000
+[ASPACE] fork: user aspace copied pml4=0x3D7C000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=14, prio=2)
+[USER64] fork child user slot pid=0xE slot=0x3 proc64=0x8
+[SYSCALL] fork() created child pid: 14
+[FORKTRAMP] cpu=0x1 idx=0x8 pid=0xE
+[WAIT] pid=13 opt=0
+[RESIDENT] tick 30
+[IPC] client 2 ok=20
+
+[SYSCALL64] fork-child exit pidx=8 code=0 curidx=8 retrip=1073743661
+[IPC] client 1 ok=20
+
+[SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073743739
+[WAIT] ret=13
+[WAIT] pid=14 opt=0
+[WAIT] ret=14
+[IPC] waitpid1=13 status1=0 waitpid2=14 status2=0
+[IPC] RESULT: PASS
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ipc_client.elf rc=101
+hepu@os:~$  exec /bin/m1_smp_spin.elf[EXEC] Loading /bin/m1_smp_spin.elf
+[USER64] exec: /bin/m1_smp_spin.elf
+[USER64] exec: read 16336 bytes
+[USER64] exec: entry=0x0000000000001360
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x5000
+[ELF64] Loading ELF64: entry=0x1360, phdr=0xD
+[ELF64] Total memory needed: 0x5000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x7B8, memsz=0x7B8
+[ELF64] Segment 0x3: vaddr=0x1000, filesz=0x51D, memsz=0x51D
+[ELF64] Segment 0x4: vaddr=0x2000, filesz=0x248, memsz=0x248
+[ELF64] Segment 0x5: vaddr=0x3D90, filesz=0x280, memsz=0x2A8
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAF1C, memsz=0xAF1C
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 5 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x50001360 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3B36CA0
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/bin/m1_smp_spin.elf
+[USER64] initial stack: rsp=0x6FFFFCA0 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/m1_smp_spin.elf (PID=101, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x0000000000856850 (exec stack copy skipped)
+[USER64] Switching to user process /bin/m1_smp_spin.elf (CR3=0x0000000003B34000)
+[UNAME buf=0x1879045824]
+[MM-FILE] PRIVATE fd=3 off=0 len=2264656 -> va=64000000
+[MM-FILE] PRIVATE fd=3 off=163840 len=1658880 -> va=64028000
+[MM-FILE] PRIVATE fd=3 off=1822720 len=360448 -> va=641BD000
+[MM-FILE] PRIVATE fd=3 off=2183168 len=24576 -> va=64216000
+[UTHREAD] created tid=0x3FD owner=0x1
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3FD (shared pml4, entry=0x0x6412674D, stack=0x0x6432AF00)
+[UTHREAD] created tid=0x3FE owner=0x1
+[CLONE] thread registered, pt_ref=0x2
+[CLONE] thread tid=0x3FE (shared pml4, entry=0x0x6412674D, stack=0x0x6442BF00)
+[UTREMOTE] offer tid=0x3FE owner=0x1 cpu=0x0
+[UTREMOTE] dispatch tid=0x3FE owner=0x1 cpu=0x0 rip=0x50001477 fs=0x6442C640 msrfs=0x6442C640
+[RESIDENT] tick 60
+
+---- qemu tail ----
+qemu-system-x86_64: -serial unix:/tmp/hepu64-ser-8369.sock,server=on,wait=on: info: QEMU waiting for connection on: disconnected:unix:/tmp/hepu64-ser-8369.sock,server=on
+

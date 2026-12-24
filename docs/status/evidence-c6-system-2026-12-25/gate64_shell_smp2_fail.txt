@@ -1,0 +1,67 @@
+[1/8] 构建 32 位
+  ✓ 32 位构建 0 error
+[2/8] 构建 64 位
+  ✓ 64 位构建 0 error
+[3/8] VFS 跨启动（verify_p1p3.sh）
+  ✓ 写阶段 + 读阶段 PASS
+[4/8] 带盘冒烟（p3-security 必须 2 passed, 0 failed, 0 skipped）
+  ✓ p3-security 带盘真实 2/2/0
+    p3-security: passed=2 failed=0 skipped=0
+[5/8] kunit 连续 3 次启动（挂盘）
+  ✓ 第 1 次：ALL PASS（p3_skip=0）
+      [KUNIT] result: 0x00000002 passed, 0x00000000 failed, 0x00000000 skipped
+  ✓ 第 2 次：ALL PASS（p3_skip=0）
+      [KUNIT] result: 0x00000002 passed, 0x00000000 failed, 0x00000000 skipped
+  ✓ 第 3 次：ALL PASS（p3_skip=0）
+      [KUNIT] result: 0x00000002 passed, 0x00000000 failed, 0x00000000 skipped
+[6/8] 64 位运行时（shell UP/SMP2 + desktop SMP2）
+  ✗ 64 位运行时门禁失败（日志 /tmp/hepu_gate/gate64.log）
+    [ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+    [ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+    [ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAF1C, memsz=0xAF1C
+    [ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+    [ELF64] ELF loaded successfully
+    [USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+    [USER64] Mapped code: 5 pages @ 0x0000000050000000
+    [SECURITY] copy_from_user: invalid user address 0x...
+    [SECURITY] copy_from_user: invalid user address 0x...
+    [EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x50001360 phnum=0xD phent=0x38 rawm=0x7F
+    [UPROC] stack readback q=0x3B46CA0
+    [UPROC] stack argc=0x1
+    [UPROC] argv[0x0]=/bin/m1_smp_spin.elf
+    [USER64] initial stack: rsp=0x6FFFFCA0 argc/argv/envp/auxv ready
+    [USER64] Created ELF user process /bin/m1_smp_spin.elf (PID=101, entry=0x00000000600202B0)
+    [USER64] exec: process created (PID=101)
+    [UPROC] pid=101 slot=1 active=1
+    [UPROC-EXEC] no owned stack range for rsp=0x0000000000866850 (exec stack copy skipped)
+    [USER64] Switching to user process /bin/m1_smp_spin.elf (CR3=0x0000000003B44000)
+    [UNAME buf=0x1879045824]
+    [MM-FILE] PRIVATE fd=3 off=0 len=2264656 -> va=64000000
+    [MM-FILE] PRIVATE fd=3 off=163840 len=1658880 -> va=64028000
+    [MM-FILE] PRIVATE fd=3 off=1822720 len=360448 -> va=641BD000
+    [MM-FILE] PRIVATE fd=3 off=2183168 len=24576 -> va=64216000
+    [UTHREAD] created tid=0x3FD owner=0x1
+    [CLONE] thread registered, pt_ref=0x1
+    [CLONE] thread tid=0x3FD (shared pml4, entry=0x0x6412674D, stack=0x0x6432AF00)
+    [UTHREAD] created tid=0x3FE owner=0x1
+    [CLONE] thread registered, pt_ref=0x2
+    [CLONE] thread tid=0x3FE (shared pml4, entry=0x0x6412674D, stack=0x0x6442BF00)
+    [UTREMOTE] offer tid=0x3FE owner=0x1 cpu=0x0
+    [UTREMOTE] dispatch tid=0x3FE owner=0x1 cpu=0x0 rip=0x50001477 fs=0x6442C640 msrfs=0x6442C640
+    [RESIDENT] tick 60
+    
+    ---- qemu tail ----
+    qemu-system-x86_64: -serial unix:/tmp/hepu64-ser-5356.sock,server=on,wait=on: info: QEMU waiting for connection on: disconnected:unix:/tmp/hepu64-ser-5356.sock,server=on
+    
+    [gate64] desktop-smp2 (mode=desktop smp=2)
+    GATE64-DESKTOP smp=2: PASS
+    GATE64: FAIL
+[7/8] 布局审计（L7）
+  ✓ 布局审计 PASS（策略表覆盖 + 612 单元格矩阵）
+    AUDIT: PASS (0 error, 0 warning)
+    MATRIX: PASS
+    cells=876 0
+    LAYOUT-MATRIX: PASS
+[8/8] 结论
+GATE: FAIL
+EXIT=1
