@@ -442,7 +442,7 @@ static int elf_inspect(const uint8_t *e, size_t sz, char *abi, size_t abicap,
     if (e[4] != 2 || e[5] != 1) return -1; /* ELF64 little-endian */
     uint16_t et = rd16(e + 16);
     uint16_t em = rd16(e + 18);
-    if (em != 62) return -1; /* x86_64 */
+    if (em != 62 && em != 183) return -1; /* x86_64 (62) 或 aarch64 (183)——M3-A2：供赫普服务安卓端 arm64 包打包 */
     uint64_t entry = rd64(e + 24);
     uint64_t phoff = rd64(e + 32);
     uint16_t phent = rd16(e + 54);
@@ -1336,7 +1336,7 @@ static int cmd_pack(const char *dir, const char *outpath)
         elf = load_file(epath, &elen);
         if (!elf) { fprintf(stderr, "hug: cannot read ELF entry %s: %s\n", epath, strerror(errno)); free(mf); return 1; }
         if (elf_inspect(elf, elen, NULL, 0, NULL, 0, NULL) < 0) {
-            fprintf(stderr, "hug: entry %s is not a valid ELF64 x86_64\n", entry); free(elf); free(mf); return 1;
+            fprintf(stderr, "hug: entry %s is not a valid ELF64 x86_64/aarch64\n", entry); free(elf); free(mf); return 1;
         }
     }
     buf_t rb;

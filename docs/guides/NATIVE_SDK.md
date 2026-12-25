@@ -19,6 +19,25 @@ source_of_truth: docs/planning/NATIVE_TOOLCHAIN_ROADMAP_2026-12-16.md
 | `hbuild` | `/usr/bin/hbuild` | 原生构建器：`init / build / run / clean / pack` |
 | `hug` | `/usr/bin/hug` | HUG2 打包/解包/信息/校验/安装（兼容读取 HUG0/HUG1） |
 
+## 交叉构建到安卓（`--target android-arm64`，M3-A2）
+
+HepuOS 系统内的 `hepu-cc` 是 TinyCC 包装器，只能产出 x86_64；要产出能在普通安卓手机上由「赫普服务」（`midongsang/hepu-service`）运行的 arm64 静态 ELF，在**构建机（Linux 宿主）**上用 `hbuild` 的 `--target android-arm64`：
+
+```sh
+# 需要 zig（自带 clang + musl）：ZIG 指向 zig 可执行文件，或 HEPU_ANDROID_CC 给完整命令前缀
+export ZIG=/path/to/zig
+# 或者：export HEPU_ANDROID_CC="zig cc -target aarch64-linux-musl"
+
+hbuild build --target android-arm64      # → aarch64-linux-musl 静态 ELF（链接加 -O2 -static -s，构建后核对 e_machine=183）
+hbuild pack  --target android-arm64      # → build/<name>.hug：manifest target_arch ["arm64"]、runtime "native64"、session 取 hepu.json 的 "session"（默认 none；图形应用写 display）
+```
+
+- `hepu.json` 新增可选字段 `"session"`：`"none"`（默认，文字输出，赫普服务进运行页）或 `"display"`（共享画布全屏显示 + 触摸）。
+- 打包用的 `hug`：默认 `/usr/bin/hug`，可用环境变量 `HUG` 指定（例如宿主上编译的 `tools/hug/hug.c`）。`tools/hug/hug.c` 的 ELF 检查已同时接受 x86_64(62) 与 aarch64(183)。
+- `hbuild run` 不能直接运行 `--target android-arm64` 的产物（会报错提示），请装到安卓手机用赫普服务运行。
+- 默认（不带 `--target`）行为与之前完全一致：`/usr/bin/hepu-cc` → x86_64。
+- 示例工程：`tools/hbuild/tests/android-hello`（输出 `HELLO-ANDROID-OK Linux aarch64`）。
+
 ## 快速开始（系统内）
 
 ```sh

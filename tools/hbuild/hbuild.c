@@ -1,4 +1,8 @@
-/* hbuild v0.1 - HepuOS native project builder (static musl, TinyCC target). */
+/* hbuild v0.1 - HepuOS native project builder (static musl, TinyCC target).
+ * 0.1.1 (M3-A2): 支持 `--target android-arm64`（交叉编译到 aarch64-linux-musl 静态 ELF，供赫普服务安卓端运行）：
+ *   编译器取 $HEPU_ANDROID_CC（可按空格带参数，如 "zig cc -target aarch64-linux-musl"），
+ *   否则取 $ZIG（或 $HEPU_ZIG）拼出 "<zig> cc -target aarch64-linux-musl"；链接加 -O2 -static -s；
+ *   构建后核对产物 ELF e_machine=183(aarch64)；pack 时 manifest 写 target_arch ["arm64"] 与 "session"。 */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,7 +12,9 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 
-#define HB_VERSION "0.1.0"
+extern char **environ;
+
+#define HB_VERSION "0.1.1"
 #define HB_MAX_LIST 32
 #define HB_MAX_PATH 256
 #define HB_MAX_ARGS 160
@@ -28,7 +34,12 @@ typedef struct {
     int nlibraries;
     char cflags[HB_MAX_LIST][HB_MAX_PATH];
     int ncflags;
+    char session[32];           /* manifest "session"：none(默认) / display（赫普服务安卓端共享画布） */
 } hb_config_t;
+
+/* 构建目标：native（默认，/usr/bin/hepu-cc → x86_64）或 android-arm64（外部交叉工具链 → aarch64 静态 ELF） */
+static const char *g_target = "native";
+static int target_android(void) { return !strcmp(g_target, "android-arm64"); }
 
 static void hb_usage(void)
 {
@@ -38,6 +49,8 @@ static void hb_usage(void)
     printf("  hbuild build           parse hepu.json and build\n");
     printf("  hbuild run [args...]   run built output\n");
     printf("  hbuild clean           remove build outputs\n");
+    printf("  --target <t>           build/pack target: native (default, x86_64) | android-arm64\n");
+    printf("                         (android-arm64 需 $HEPU_ANDROID_CC 或 $ZIG，见注释)\n");
     printf("  hbuild --version       show version\n");
 }
 
@@ -205,6 +218,7 @@ static int load_config(hb_config_t *cfg, const char *path)
     strcpy(cfg->name, "app");
     strcpy(cfg->version, "0.1.0");
     strcpy(cfg->type, "executable");
+    strcpy(cfg->session, "none");
 
     int fd = open(path, O_RDONLY);
     if (fd < 0) {
@@ -259,6 +273,8 @@ static int load_config(hb_config_t *cfg, const char *path)
                 if (parse_string_array(&p, cfg->libraries, HB_MAX_LIST, &cfg->nlibraries) < 0) goto bad_json;
             } else if (!strcmp(key, "cflags")) {
                 if (parse_string_array(&p, cfg->cflags, HB_MAX_LIST, &cfg->ncflags) < 0) goto bad_json;
+            } else if (!strcmp(key, "session")) {
+                if (parse_json_string(&p, cfg->session, sizeof(cfg->session)) < 0) goto bad_json;
             } else {
                 if (skip_json_value(&p) < 0) goto bad_json;
             }
@@ -308,7 +324,7 @@ static int ensure_parent_dirs(const char *path)
     return 0;
 }
 
-static int run_process(char *const av[])
+static int run_process_ex(char *const av[], int inherit_env)
 {
     fflush(NULL);
     pid_t pid = fork();
@@ -318,7 +334,7 @@ static int run_process(char *const av[])
     }
     if (pid == 0) {
         char *envp[] = { "PATH=/bin:/usr/bin", "HOME=/root", "TERM=linux", NULL };
-        execve(av[0], av, envp);
+        execve(av[0], av, inherit_env && environ ? environ : envp);
         fprintf(stderr, "hbuild: exec %s failed: %s\n", av[0], strerror(errno));
         _exit(127);
     }
@@ -336,9 +352,74 @@ static int run_process(char *const av[])
     return 1;
 }
 
+static int run_process(char *const av[])
+{
+    return run_process_ex(av, 0);
+}
+
 static void add_arg(char *av[], int *argc, char *s)
 {
     if (*argc < HB_MAX_ARGS - 1) av[(*argc)++] = s;
+}
+
+/* 编译命令前缀（返回 0 成功；android 目标缺工具链返回 -1 并打印原因） */
+static char g_cc_argbuf[8][HB_MAX_PATH];
+static int g_cc_argn;
+static int cc_prefix(char *av[], int *ac)
+{
+    if (!target_android()) {
+        add_arg(av, ac, "/usr/bin/hepu-cc");
+        return 0;
+    }
+    if (g_cc_argn > 0) {
+        for (int i = 0; i < g_cc_argn; i++) add_arg(av, ac, g_cc_argbuf[i]);
+        return 0;
+    }
+    const char *cc = getenv("HEPU_ANDROID_CC");
+    if (cc && cc[0]) {
+        /* 按空格切分（最多 8 段） */
+        const char *p = cc;
+        while (*p && g_cc_argn < 8) {
+            while (*p == ' ') p++;
+            if (!*p) break;
+            const char *q = p;
+            while (*q && *q != ' ') q++;
+            size_t n = (size_t)(q - p);
+            if (n >= HB_MAX_PATH) n = HB_MAX_PATH - 1;
+            memcpy(g_cc_argbuf[g_cc_argn], p, n);
+            g_cc_argbuf[g_cc_argn][n] = 0;
+            g_cc_argn++;
+            p = q;
+        }
+    } else {
+        const char *zig = getenv("ZIG");
+        if (!zig || !zig[0]) zig = getenv("HEPU_ZIG");
+        if (!zig || !zig[0]) {
+            fprintf(stderr, "hbuild: --target android-arm64 需要交叉 C 工具链：请设置 HEPU_ANDROID_CC（如 \"zig cc -target aarch64-linux-musl\"）或 ZIG（zig 可执行文件路径）\n");
+            return -1;
+        }
+        snprintf(g_cc_argbuf[0], HB_MAX_PATH, "%s", zig);
+        snprintf(g_cc_argbuf[1], HB_MAX_PATH, "cc");
+        snprintf(g_cc_argbuf[2], HB_MAX_PATH, "-target");
+        snprintf(g_cc_argbuf[3], HB_MAX_PATH, "aarch64-linux-musl");
+        g_cc_argn = 4;
+    }
+    for (int i = 0; i < g_cc_argn; i++) add_arg(av, ac, g_cc_argbuf[i]);
+    return 0;
+}
+
+/* 校验产物 ELF 的 e_machine：native 要求 x86_64(62)，android-arm64 要求 aarch64(183) */
+static int elf_machine_ok(const char *path, unsigned *em_out)
+{
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) return 0;
+    unsigned char h[20];
+    ssize_t r = read(fd, h, sizeof(h));
+    close(fd);
+    if (r < 20 || h[0] != 0x7f || h[1] != 'E' || h[2] != 'L' || h[3] != 'F' || h[4] != 2 || h[5] != 1) return 0;
+    unsigned em = (unsigned)h[18] | ((unsigned)h[19] << 8);
+    if (em_out) *em_out = em;
+    return target_android() ? (em == 183) : (em == 62);
 }
 
 static int do_init(const char *name)
@@ -436,7 +517,8 @@ static int do_build(const hb_config_t *cfg)
         for (int i = 0; i < cfg->nsources; i++) {
             char *av[HB_MAX_ARGS];
             int ac = 0;
-            add_arg(av, &ac, "/usr/bin/hepu-cc");
+            if (cc_prefix(av, &ac) < 0) return 1;
+            if (target_android()) add_arg(av, &ac, "-O2");
             add_arg(av, &ac, "-c");
             add_arg(av, &ac, "-o");
             snprintf(objs[i], sizeof(objs[i]), "build/obj_%d.o", i);
@@ -454,7 +536,7 @@ static int do_build(const hb_config_t *cfg)
             add_arg(av, &ac, NULL);
             av[ac - 1] = 0;
             printf("[hbuild] cc -c %s\n", cfg->sources[i]);
-            int rc = run_process(av);
+            int rc = run_process_ex(av, target_android());
             if (rc != 0) {
                 fprintf(stderr, "hbuild: compile failed (%s): rc=%d\n", cfg->sources[i], rc);
                 return 1;
@@ -462,7 +544,7 @@ static int do_build(const hb_config_t *cfg)
         }
         char *av[HB_MAX_ARGS];
         int ac = 0;
-        add_arg(av, &ac, "/usr/bin/hepu-cc");
+        add_arg(av, &ac, "/usr/bin/hepu-cc");   /* 归档仍用 hepu-cc -ar（或宿主 ar：native 路径不变） */
         add_arg(av, &ac, "-ar");
         add_arg(av, &ac, "rcs");
         add_arg(av, &ac, (char *)cfg->output);
@@ -478,7 +560,8 @@ static int do_build(const hb_config_t *cfg)
     } else {
         char *av[HB_MAX_ARGS];
         int ac = 0;
-        add_arg(av, &ac, "/usr/bin/hepu-cc");
+        if (cc_prefix(av, &ac) < 0) return 1;
+        if (target_android()) add_arg(av, &ac, "-O2");
         char flagbuf[HB_MAX_ARGS][HB_MAX_PATH + 8];
         int fi = 0;
         for (int k = 0; k < cfg->ncflags; k++)
@@ -500,12 +583,16 @@ static int do_build(const hb_config_t *cfg)
             add_arg(av, &ac, flagbuf[fi]);
             fi++;
         }
+        if (target_android()) {
+            add_arg(av, &ac, "-static");
+            add_arg(av, &ac, "-s");
+        }
         add_arg(av, &ac, "-o");
         add_arg(av, &ac, (char *)cfg->output);
         add_arg(av, &ac, NULL);
         av[ac - 1] = 0;
-        printf("[hbuild] cc -o %s (%d source(s))\n", cfg->output, cfg->nsources);
-        int rc = run_process(av);
+        printf("[hbuild] cc -o %s (%d source(s), target=%s)\n", cfg->output, cfg->nsources, g_target);
+        int rc = run_process_ex(av, target_android());
         if (rc != 0) {
             fprintf(stderr, "hbuild: build failed: rc=%d\n", rc);
             return 1;
@@ -517,16 +604,28 @@ static int do_build(const hb_config_t *cfg)
         fprintf(stderr, "hbuild: cannot read output %s: %s\n", cfg->output, strerror(errno));
         return 1;
     }
-    printf("[hbuild] built %s size=%llu fnv1a64=%016llx\n", cfg->output, size, hash);
+    if (!strcmp(cfg->type, "executable")) {
+        unsigned em = 0;
+        if (!elf_machine_ok(cfg->output, &em)) {
+            fprintf(stderr, "hbuild: output %s is not an ELF64 %s executable (e_machine=%u)\n",
+                    cfg->output, target_android() ? "aarch64" : "x86_64", em);
+            return 1;
+        }
+    }
+    printf("[hbuild] built %s size=%llu fnv1a64=%016llx target=%s\n", cfg->output, size, hash, g_target);
     return 0;
 }
 
-static int do_run(const hb_config_t *cfg, int argc, char **argv)
+static int do_run(const hb_config_t *cfg, char **pos, int npos)
 {
+    if (target_android()) {
+        fprintf(stderr, "hbuild: --target android-arm64 的产物不能在构建机直接运行（请装到安卓手机上用赫普服务运行）\n");
+        return 1;
+    }
     char *av[HB_MAX_ARGS];
     int ac = 0;
     add_arg(av, &ac, (char *)cfg->output);
-    for (int i = 2; i < argc; i++) add_arg(av, &ac, argv[i]);
+    for (int i = 0; i < npos; i++) add_arg(av, &ac, pos[i]);
     add_arg(av, &ac, NULL);
     av[ac - 1] = 0;
     fflush(NULL);
@@ -623,32 +722,51 @@ static int do_pack(const hb_config_t *cfg, const char *out_arg)
         return 1;
     }
     char manifest[2048];
-    snprintf(manifest, sizeof(manifest),
-        "{\n"
-        "  \"app_id\": \"com.hepu.%s\",\n"
-        "  \"app_name\": \"%s\",\n"
-        "  \"version\": \"%s\",\n"
-        "  \"version_code\": 1,\n"
-        "  \"abi\": \"hepu-elf64\",\n"
-        "  \"entry\": \"bin/%s\",\n"
-        "  \"min_os_version\": \"0.69.1\",\n"
-        "  \"target_arch\": [\"x86_64\"],\n"
-        "  \"permissions\": [],\n"
-        "  \"sandbox\": {\"network\": \"deny\", \"filesystem\": \"isolated\", \"ipc\": \"none\"}\n"
-        "}\n", cfg->name, cfg->name, cfg->version, cfg->name);
+    if (target_android()) {
+        /* 安卓端（赫普服务）识别的 manifest：target_arch=arm64、runtime=native64、session=display/none */
+        snprintf(manifest, sizeof(manifest),
+            "{\n"
+            "  \"app_id\": \"com.hepu.%s\",\n"
+            "  \"name_zh\": \"%s\",\n"
+            "  \"version\": \"%s\",\n"
+            "  \"abi\": \"hepu-elf64\",\n"
+            "  \"entry\": \"bin/%s\",\n"
+            "  \"category\": \"app\",\n"
+            "  \"runtime\": \"native64\",\n"
+            "  \"session\": \"%s\",\n"
+            "  \"min_memory_mb\": 64,\n"
+            "  \"target_arch\": [\"arm64\"]\n"
+            "}\n", cfg->name, cfg->name, cfg->version, cfg->name, cfg->session);
+    } else {
+        snprintf(manifest, sizeof(manifest),
+            "{\n"
+            "  \"app_id\": \"com.hepu.%s\",\n"
+            "  \"app_name\": \"%s\",\n"
+            "  \"version\": \"%s\",\n"
+            "  \"version_code\": 1,\n"
+            "  \"abi\": \"hepu-elf64\",\n"
+            "  \"entry\": \"bin/%s\",\n"
+            "  \"min_os_version\": \"0.69.1\",\n"
+            "  \"target_arch\": [\"x86_64\"],\n"
+            "  \"permissions\": [],\n"
+            "  \"sandbox\": {\"network\": \"deny\", \"filesystem\": \"isolated\", \"ipc\": \"none\"}\n"
+            "}\n", cfg->name, cfg->name, cfg->version, cfg->name);
+    }
     if (write_file(mpath, manifest) < 0) {
         fprintf(stderr, "hbuild: write staging manifest failed: %s\n", strerror(errno));
         return 1;
     }
     char *av[8];
     int ac = 0;
-    av[ac++] = "/usr/bin/hug";
+    const char *hugbin = getenv("HUG");
+    if (!hugbin || !hugbin[0]) hugbin = "/usr/bin/hug";
+    av[ac++] = (char *)hugbin;
     av[ac++] = "pack";
     av[ac++] = (char *)stage;
     av[ac++] = outpath;
     av[ac] = NULL;
     printf("[hbuild] hug pack %s -> %s\n", stage, outpath);
-    int rc = run_process(av);
+    int rc = run_process_ex(av, target_android() || getenv("HUG") != NULL);
     unlink(mpath);
     unlink(elfpath);
     rmdir(bindir);
@@ -678,6 +796,14 @@ static int do_clean(const hb_config_t *cfg)
     return 0;
 }
 
+static int set_target(const char *t)
+{
+    if (!strcmp(t, "native") || !strcmp(t, "x86_64")) { g_target = "native"; return 0; }
+    if (!strcmp(t, "android-arm64") || !strcmp(t, "arm64")) { g_target = "android-arm64"; return 0; }
+    fprintf(stderr, "hbuild: unknown target '%s' (supported: native | android-arm64)\n", t);
+    return -1;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -692,16 +818,29 @@ int main(int argc, char **argv)
         const char *name = (argc >= 3) ? argv[2] : "hello";
         return do_init(name);
     }
+    /* 抽出 --target <t> / --target=<t>，其余位置参数给 pack/run */
+    char *pos[64];
+    int npos = 0;
+    for (int i = 2; i < argc; i++) {
+        if (!strcmp(argv[i], "--target")) {
+            if (i + 1 >= argc) { fprintf(stderr, "hbuild: --target needs a value\n"); return 1; }
+            if (set_target(argv[++i]) < 0) return 1;
+        } else if (!strncmp(argv[i], "--target=", 9)) {
+            if (set_target(argv[i] + 9) < 0) return 1;
+        } else if (npos < 64) {
+            pos[npos++] = argv[i];
+        }
+    }
     hb_config_t cfg;
     if (load_config(&cfg, "hepu.json") < 0) {
         fprintf(stderr, "hbuild: run from a project directory containing hepu.json\n");
         return 1;
     }
     if (!strcmp(argv[1], "build")) return do_build(&cfg);
-    if (!strcmp(argv[1], "run")) return do_run(&cfg, argc, argv);
+    if (!strcmp(argv[1], "run")) return do_run(&cfg, pos, npos);
     if (!strcmp(argv[1], "clean")) return do_clean(&cfg);
     if (!strcmp(argv[1], "pack")) {
-        return do_pack(&cfg, argc >= 3 ? argv[2] : NULL);
+        return do_pack(&cfg, npos >= 1 ? pos[0] : NULL);
     }
     fprintf(stderr, "hbuild: unknown command '%s'\n", argv[1]);
     hb_usage();
