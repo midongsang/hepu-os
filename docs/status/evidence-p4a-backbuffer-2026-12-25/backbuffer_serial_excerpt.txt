@@ -1,0 +1,21 @@
+=== 1024x768 -> 640x480 -> 1024x768 (RandR probe, SMP1 serial shell) ===
+[RANDR] root_initial=1024x768
+[GFX-BB] pages=0000012C bytes=0012C000 old_pages=00000300 w=00000280 h=000001E0
+[RANDR] set640 rc=0 xerr=0 now=640x480 mode=408
+[GFX-BB] reclaim pages=00000300 bytes=00300000
+[GFX-BB] pages=00000300 bytes=00300000 old_pages=0000012C w=00000400 h=00000300
+[RANDR] restore rc=0 xerr=0 now=1024x768 mode=406
+[RANDR] rr12_switch_640x480=1
+[RANDR] rr12_restore_1024x768=1
+[RANDR] RESULT PASS fails=0
+[XTEST] done
+
+=== gate64 shell-smp2 / desktop-smp2 ===
+debugfs:  debugfs:  <ux_m1/smp_spin_multi.elf /bin/m1_smp_spin_multi.elf
+GATE64: FAIL: smp_spin_multi failed
+[UPROC] exec path=/bin/m1_smp_spin_multi.elf rc=100
+GATE64-SHELL smp=2: PASS
+GATE64-DESKTOP smp=2: PASS
+
+=== shell-smp1 immediate rerun ===
+GATE64-SHELL smp=1: PASS

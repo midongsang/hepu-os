@@ -1,0 +1,16 @@
+=== UP shell-smp1 重跑（同一 /tmp/p4a_gate.img，新 P4-A 内核 8b903330...） ===
+run1: GATE64-SHELL smp=1: PASS
+run2: rc=1 (smp_spin_multi failed #PF; see /tmp/p4a_up_try2/serial-full.txt)
+run3: rc=1 (smp_spin_multi failed #PF; see /tmp/p4a_up_try3/serial-full.txt)
+单独重跑初测: GATE64-SHELL smp=1: PASS
+
+=== 对照：HEAD 原 gfx64.c 内核 c254e4f0... + 同一镜像/用户程序，UP 5 次 ===
+old run1: GATE64-SHELL smp=1: PASS
+old run2: GATE64-SHELL smp=1: PASS
+old run3: GATE64-SHELL smp=1: PASS
+old run4: GATE64-SHELL smp=1: PASS
+old run5: GATE64: FAIL: smp_spin_multi failed（rc=1；串口见 /tmp/p4a_old_up5/serial-full.txt） 
+
+=== 失败现场（old run5 与新内核 run2/3 相同签名） ===
+[M1:smpmulti] child1 worker1 enter
+[EXCEPTION] vector=0xE error=0x4 rip=0x6405A2AB cs=0x23 gs_base=0x394CA0 kgs_base=0x0 fs_base=0x6432B640 tcbq0=0x6432B640 tcbq1=0x680102B0

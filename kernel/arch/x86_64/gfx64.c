@@ -43,8 +43,18 @@ static fb_desc_t g_fb_desc = {0};
 #define gfx_fb          ((uint8_t*)gfx_fb_info.framebuffer)
 #define gfx_initialized (gfx_fb_info.initialized)
 
-/* P9: 双缓冲 — 后台缓冲运行时 pmm 动态分配 (避免 3MB 静态 BSS 未映射崩溃) */
-#define GFX_BB_MIN (1920 * 1080 * 4)
+/* P9: 双缓冲 — 后台缓冲运行时 pmm 动态分配 (避免 3MB 静态 BSS 未映射崩溃)
+ * P4-A: 改为按当前模式精确分配并在模式切换时回收旧缓冲。旧缓冲不立即释放:
+ * 绘制路径在无锁状态读取 gfx_target, 先放进退休表, 至少经过
+ * GFX_BB_GRACE_TICKS (1s) 且有后续 present 时才释放, 避免跨核在途绘制 UAF。 */
+#define GFX_BB_GRACE_TICKS 1000ULL
+#define GFX_BB_RETIRED_MAX 4
+struct gfx_bb_retired {
+    uint64_t phys;
+    uint64_t pages;
+    uint64_t since;
+};
+static struct gfx_bb_retired bb_retired[GFX_BB_RETIRED_MAX];
 static uint8_t *back_buffer = 0;
 static uint64_t back_buf_bytes = 0;
 static uint64_t back_buf_pages = 0;
@@ -222,25 +232,52 @@ void gfx64_set_target_front(void)
 }
 
 /* P9: 双缓冲 — 渲染目标切到后台缓冲。
- * M70-7: 从"固定 1080p 上限"改为按需增长：启动 4K 时第一次就分配 33MB；
- * 1080p 启动后运行中切到更大模式，由 gfx64_back_buffer_reserve() 先扩容。
- * 旧缓冲不释放（切换次数极少，且可能有绘制指针仍指向它），只向上增长。 */
+ * P4-A: 不再固定 1080p 下限，也不只增不减。按当前请求尺寸精确分配；
+ * 切换模式时新缓冲就绪后再把旧缓冲放进退休表，延迟 1s 释放，避免
+ * 无锁绘制路径在跨核切换瞬间继续写已释放页。 */
 extern uint64_t pmm64_alloc_pages(uint64_t n);
+extern void pmm64_free_pages(uint64_t phys_addr, size_t count);
+extern uint64_t pit64_get_ticks(void);
+
+/* 锁内调用：释放已过宽限期的退休后台缓冲。 */
+static void back_buf_reap_locked(void)
+{
+    extern void serial_puts(uint16_t, const char *);
+    extern void serial_puthex(uint16_t, uint32_t);
+    uint64_t now = pit64_get_ticks();
+    for (int i = 0; i < GFX_BB_RETIRED_MAX; i++) {
+        if (!bb_retired[i].phys) continue;
+        if (now - bb_retired[i].since < GFX_BB_GRACE_TICKS) continue;
+        uint64_t phys = bb_retired[i].phys;
+        uint64_t pages = bb_retired[i].pages;
+        bb_retired[i].phys = 0;
+        bb_retired[i].pages = 0;
+        bb_retired[i].since = 0;
+        pmm64_free_pages(phys, (size_t)pages);
+        serial_puts(0x3F8, "[GFX-BB] reclaim pages=");
+        serial_puthex(0x3F8, (uint32_t)pages);
+        serial_puts(0x3F8, " bytes=");
+        serial_puthex(0x3F8, (uint32_t)(pages * 4096));
+        serial_puts(0x3F8, "\n");
+    }
+}
+
 static int back_buf_reserve_locked(int w, int h)
 {
-    uint64_t need = GFX_BB_MIN;
-    if (w > 0 && h > 0) {
-        uint64_t actual = (uint64_t)w * (uint64_t)h * 4ULL;
-        if (actual > need) need = actual;
-    }
-    if (back_buffer && need <= back_buf_bytes) return 0;
+    back_buf_reap_locked();
+    if (w <= 0) w = (int)gfx_width;
+    if (h <= 0) h = (int)gfx_height;
+    uint64_t need = (uint64_t)w * (uint64_t)h * 4ULL;
+    if (need < 4096) need = 4096;
     uint64_t pages = (need + 4095) / 4096;
+    if (back_buffer && pages == back_buf_pages) return 0;
     uint64_t phys = pmm64_alloc_pages(pages);
     if (!phys) return -1;
     uint8_t *old_back = back_buffer;
+    uint64_t old_pages = back_buf_pages;
     back_buffer = (uint8_t *)(uintptr_t)phys;
-    /* 扩容时旧的 back_buffer 可能正是当前渲染目标；不跟着改就会把 4K
-     * 的坐标写进 8.3MB 旧缓冲，页故障在 CR2=旧缓冲+偏移。 */
+    /* 切换时旧的 back_buffer 可能正是当前渲染目标；不跟着改就会把新模式的
+     * 坐标写进旧缓冲，页故障在 CR2=旧缓冲+偏移。 */
     if (!gfx_target || gfx_target == old_back) gfx_target = back_buffer;
     back_buf_bytes = pages * 4096;
     back_buf_pages = pages;
@@ -258,11 +295,32 @@ static int back_buf_reserve_locked(int w, int h)
         serial_puthex(0x3F8, (uint32_t)pages);
         serial_puts(0x3F8, " bytes=");
         serial_puthex(0x3F8, (uint32_t)(pages * 4096));
+        serial_puts(0x3F8, " old_pages=");
+        serial_puthex(0x3F8, (uint32_t)old_pages);
         serial_puts(0x3F8, " w=");
         serial_puthex(0x3F8, (uint32_t)w);
         serial_puts(0x3F8, " h=");
         serial_puthex(0x3F8, (uint32_t)h);
         serial_puts(0x3F8, "\n");
+    }
+    if (old_back && old_pages) {
+        uint64_t now = pit64_get_ticks();
+        int slot = -1;
+        for (int i = 0; i < GFX_BB_RETIRED_MAX; i++) {
+            if (!bb_retired[i].phys) { slot = i; break; }
+        }
+        if (slot >= 0) {
+            bb_retired[slot].phys = (uint64_t)(uintptr_t)old_back;
+            bb_retired[slot].pages = old_pages;
+            bb_retired[slot].since = now;
+        } else {
+            /* 极端连续扩容：退休表满则保留页面不立即释放，宁可暂时多占也不 UAF。 */
+            extern void serial_puts(uint16_t, const char *);
+            extern void serial_puthex(uint16_t, uint32_t);
+            serial_puts(0x3F8, "[GFX-BB] retire-full keep pages=");
+            serial_puthex(0x3F8, (uint32_t)old_pages);
+            serial_puts(0x3F8, "\n");
+        }
     }
     return 0;
 }
@@ -477,6 +535,7 @@ void gfx64_present(void)
     if (!back_buffer) return;
     if (!g_display || !g_display->present) return;
     uint64_t gfx_f = spinlock_lock_irqsave(&g_gfx_lock);
+    back_buf_reap_locked();   /* P4-A: 宽限期到了才真正释放旧后台缓冲 */
     uint64_t t0 = gfx_rdtsc();
     g_display->present();
     gfx64_prof_present += gfx_rdtsc() - t0;
