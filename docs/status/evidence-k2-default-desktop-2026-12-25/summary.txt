@@ -1,0 +1,23 @@
+shot 01_desktop_empty
+PASS terminal ready: [TERM-GUI] READY
+shot 02_terminal
+shot 03_terminal_help
+PASS files ready: [FILES-GUI] READY
+PASS tasks ready: [TASKS-GUI] READY
+PASS settings ready: [SETTINGS-GUI] READY
+PASS notes ready: [NOTES-GUI] READY
+shot 07_notes_typed
+PASS notes maximize: maximize win=5 on=1
+PASS notes restore: maximize win=5 on=0
+PASS notes minimize: minimized win=5
+PASS notes taskbar restore: taskbar restore win=5
+PASS notes exit: [NOTES-GUI] EXIT
+PASS notes window closed: CLOSE app_pid=
+PASS settings dragged: drag end win=4 x=212 y=136
+PASS theme 3 selected: [SETTINGS-GUI] theme=3
+shot 14_settings_theme3
+PASS exit armed: dock EXIT armed
+PASS exit confirmed: dock EXIT confirmed
+PASS text fallback fb: text-mode console active on framebuffer
+PASS final desktop ended: Final desktop ended
+shot 16_text_fallback

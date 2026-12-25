@@ -106,20 +106,10 @@ int64_t sys_input64_poll(int64_t user_buf, int64_t force,
 
     if (!user_buf) return -1;
     if (user_process_get_current_pid() <= 0) return -1;
-    /* 只泵 XHCI 键盘事件；不调用完整 usb64_poll（它会连带跑 UHCI/EHCI
-     * 键盘/鼠标路径，从 syscall 重入时曾卡在传输事件等待）。 */
-    extern int xhci64_present(void);
-    extern void xhci64_poll(void);
-    extern void xhci64_kbd_flush(void);
-    if (xhci64_present()) {
-        xhci64_poll();
-        xhci64_kbd_flush();
-    }
-
-    /* 不在 syscall 里重复 usb64_poll：64 位桌面主循环即使 owner 存在，
-     * 也会在 hsinput.c 里先调 usb64_poll() 再让路；第二次从 syscall 里
-     * 重入 XHCI 事件泵会卡死在传输事件等待（实测 RIP 停在 syscall 后的
-     * 0x40000854，watchdog 判 unresponsive）。这里只读已归一化的队列。 */
+    /* K2.1: ring3 桌面成为唯一前台后，内核桌面主循环不再运行；USB 输入
+     * （UHCI/EHCI/XHCI）必须在 SYS_INPUT_POLL 里自己泵，否则 USB 鼠标/
+     * 平板/键盘永远收不到新报告。这里处于正常的用户 syscall 上下文。 */
+    usb64_poll();
 
     int x, y;
     uint32_t buttons;

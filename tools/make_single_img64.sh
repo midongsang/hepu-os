@@ -255,7 +255,7 @@ if [ -n "$LOOPDEV" ]; then
             echo "  P3 用户桌面已复制到 ext2 (/bin/udesk64.elf)"
         fi
         # K2.0: 用户态桌面 Dock 应用
-        for app in calculator_gui hello-gui; do
+        for app in shell calculator_gui hello-gui terminal_gui files_gui tasks_gui settings_gui notes_gui; do
             if [ -f ${PROJECT}/user/build/${app}.elf ]; then
                 cp ${PROJECT}/user/build/${app}.elf /tmp/hepu_root_mnt/bin/${app}.elf 2>/dev/null
                 echo "  K2 桌面应用已复制到 ext2 (/bin/${app}.elf)"
@@ -414,7 +414,7 @@ else
                 echo "write $PROJECT/user/build/udesk64.elf /bin/udesk64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
             # K2.0: 用户态桌面 Dock 应用
-            for app in calculator_gui hello-gui; do
+            for app in shell calculator_gui hello-gui terminal_gui files_gui tasks_gui settings_gui notes_gui; do
                 if [ -f "$PROJECT/user/build/${app}.elf" ]; then
                     echo "write $PROJECT/user/build/${app}.elf /bin/${app}.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
                 fi

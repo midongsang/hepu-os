@@ -227,7 +227,7 @@ typedef struct {
     int exec_level_cpu;
 } user_process_t;
 
-#define MAX_USER_PROCS 8
+#define MAX_USER_PROCS 16 /* K2.1: 6 桌面应用 + 启动器/residentd/shell 留足槽位 */
 user_process_t user_procs[MAX_USER_PROCS];
 static uint8_t g_proc_isolated[MAX_USER_PROCS];   /* 该槽位的页表是否为隔离模式（不改 user_process_t 布局） */
 
@@ -3561,12 +3561,18 @@ static int s_uproc_last_pid[16];
  * 启动的探针再 fork+exec 时，内层不能覆盖外层正在等待返回的栈副本）。
  * 旧实现每核只有一份，嵌套 exec 会踩坏外层返回帧，最终 rip=canary。 */
 #define UPROC_EXEC_STACK_DEPTH 4
-/* 每层 16KB 栈副本（总 1MB，保持 __kernel_end 在 stage2 的 48MB 映射内）。
+/* 每层 64KB 栈副本（总 4MB，保持 __kernel_end 在 stage2 的 48MB 映射内）。
+ * 旧实现只给 16KB：hepu_exec 返回后内核调用链继续留在私有副本上，
+ * 一旦内核 shell 跑 `service status gui` 这类大栈帧命令（service_t 列表
+ * ~15KB），16KB 副本溢出到相邻 BSS（实测 RSP=0x8DAA28 落在 history 数组里，
+ * 返回地址被踩成 0x10B -> PANIC-06 Invalid Opcode）。副本必须提供与
+ * 原内核栈同级的 64KB 余量；仍只拷贝原栈顶 16KB 活动窗口，放到副本顶部。
  * 旧实现直接读 %gs:0x00 取栈顶并在越界时静默跳过：内核普通态 GS_BASE=0
  * 时 %gs:0x00 读到线性地址 0 的垃圾，late boot 服务调 hepu_exec 实际没有
  * 切栈，用户 syscall 复用同一内核栈踩掉调用者返回地址（实测
  * rip=canary 0xDEADBEEFCAFEBABE PANIC-0D）。现在改走可信栈顶探测。 */
-static uint8_t uproc_exec_stack[16][UPROC_EXEC_STACK_DEPTH][16384] __attribute__((aligned(16)));
+#define UPROC_EXEC_STACK_SIZE 65536
+static uint8_t uproc_exec_stack[16][UPROC_EXEC_STACK_DEPTH][UPROC_EXEC_STACK_SIZE] __attribute__((aligned(16)));
 static void uproc64_put_dec(int v);
 
 /* 从ext2加载ELF用户程序并执行。
@@ -3726,12 +3732,16 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
         uint8_t *exec_stack = uproc_exec_stack[cpu][depth];
         uproc_exec_depth[cpu] = depth + 1;
         if (kstack_top) {
+            /* 只拷贝原栈顶 16KB 活动窗口，放到 64KB 私有副本的顶部；
+             * 帧位置相对栈顶保持不变，下方留出完整 64KB 栈空间供 hepu_exec
+             * 返回后的内核调用链（内核 shell/桌面 late boot）继续使用。 */
             uint64_t kstack_base = kstack_top - 16384;
-            for (uint64_t i = 0; i < 16384; i++) exec_stack[i] = ((uint8_t *)kstack_base)[i];
-            uint64_t new_rsp = (uint64_t)exec_stack + (cur_rsp - kstack_base);
+            uint8_t *exec_win = exec_stack + (UPROC_EXEC_STACK_SIZE - 16384);
+            for (uint64_t i = 0; i < 16384; i++) exec_win[i] = ((uint8_t *)kstack_base)[i];
+            uint64_t new_rsp = (uint64_t)exec_win + (cur_rsp - kstack_base);
             uint64_t new_rbp = cur_rbp;
             if (cur_rbp >= kstack_base && cur_rbp < kstack_top)
-                new_rbp = (uint64_t)exec_stack + (cur_rbp - kstack_base);
+                new_rbp = (uint64_t)exec_win + (cur_rbp - kstack_base);
             __asm__ volatile("movq %0, %%rsp\n\tmovq %1, %%rbp" :: "r"(new_rsp), "r"(new_rbp) : "memory");
         } else if (!uproc_exec_log_quiet()) {
             vga_puts("[UPROC-EXEC] no owned stack range for rsp=");

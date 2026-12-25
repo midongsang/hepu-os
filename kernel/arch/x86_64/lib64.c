@@ -32,6 +32,11 @@ static int g_efb_w = 0, g_efb_h = 0, g_efb_pitch = 0, g_efb_bpp = 0;
 static int g_efb_enabled = 0;
 static int g_efb_mirror_line = 0;   /* 当前行是否允许画到早期 fb */
 static int g_efb_frozen = 0;        /* 文本区已满：停画 fb，绝不整屏搬像素 */
+static int g_efb_full_console = 0;  /* K2: 桌面失败后的 80x25 全量 fb 文本控制台 */
+/* 64 位内核页表下 0xB8000 不再保证可写（切高地址页表后读回恒为空格），
+ * 回退文本控制台必须自带单元格缓冲，不能把字符内容寄存在 VGA 文本内存。 */
+static uint16_t g_efb_cells[80 * 25];
+static void efb_redraw_console(void);
 
 /* M2-10c: 启动日志分级。默认 quiet（只输出 [BOOT]/错误/测试关键标记），
  * hepu.verbose=1 或测试构建自动 verbose；app_framework 之前恢复全量日志。 */
@@ -59,6 +64,7 @@ void early_fb_text_init(uint8_t *fb, int w, int h, int pitch, int bpp)
     g_efb = fb; g_efb_w = w; g_efb_h = h;
     g_efb_pitch = pitch; g_efb_bpp = bpp;
     g_efb_enabled = (fb != 0 && w > 0 && h > 0);
+    g_efb_full_console = 0;
     g_efb_mirror_line = 0;
     g_efb_frozen = 0;
     g_line_start = 1;
@@ -76,6 +82,7 @@ void early_fb_text_init(uint8_t *fb, int w, int h, int pitch, int bpp)
 void early_fb_text_disable(void)
 {
     g_efb_enabled = 0;
+    g_efb_full_console = 0;   /* 桌面接管后关闭全量文本控制台，避免重入 */
 }
 
 /* 在 fb 上画 8x16 字符（白色, 与 VGA 文本同位置）
@@ -103,6 +110,78 @@ static void efb_draw_char(int ch, int col, int row)
             }
         }
     }
+}
+
+/* ---- K2: 全量 framebuffer 文本控制台 (桌面启动失败回退文本模式) ---- */
+static void efb_fill_px(int x, int y, int r, int g, int b)
+{
+    if (x < 0 || y < 0 || x >= g_efb_w || y >= g_efb_h) return;
+    int bpp = g_efb_bpp / 8;
+    uint8_t *p = g_efb + y * g_efb_pitch + x * bpp;
+    if (bpp == 2) {
+        *(uint16_t *)p = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+    } else if (bpp == 3) {
+        p[0] = (uint8_t)b; p[1] = (uint8_t)g; p[2] = (uint8_t)r;
+    } else if (bpp == 4) {
+        p[0] = (uint8_t)b; p[1] = (uint8_t)g; p[2] = (uint8_t)r; p[3] = 0xFF;
+    }
+}
+
+static void efb_fill_rect_k(int x0, int y0, int w, int h, int r, int g, int b)
+{
+    for (int y = y0; y < y0 + h; y++)
+        for (int x = x0; x < x0 + w; x++)
+            efb_fill_px(x, y, r, g, b);
+}
+
+static void efb_clear_char_cell(int col, int row)
+{
+    efb_fill_rect_k(col * 8, row * 16, 8, 16, 0, 0, 0);
+}
+
+static void efb_draw_cell(int col, int row, unsigned char ch)
+{
+    if (col < 0 || col >= VGA_WIDTH || row < 0 || row >= VGA_HEIGHT) return;
+    int x0 = col * 8, y0 = row * 16;
+    if (x0 + 8 > g_efb_w || y0 + 16 > g_efb_h) return;
+    efb_clear_char_cell(col, row);
+    if (ch < 32 || ch > 126) return;
+    for (int r = 0; r < 16; r++) {
+        uint8_t line = font8x16[ch][r];
+        for (int c = 0; c < 8; c++) {
+            if (line & (0x80 >> c))
+                efb_fill_px(x0 + c, y0 + r, 0xE6, 0xE6, 0xE6);
+        }
+    }
+}
+
+static void efb_redraw_console(void)
+{
+    if (!g_efb_enabled) return;
+    /* 只画 80x25 文本区，其余屏幕保持黑底 */
+    int cw = VGA_WIDTH * 8, chh = VGA_HEIGHT * 16;
+    if (cw > g_efb_w) cw = g_efb_w;
+    if (chh > g_efb_h) chh = g_efb_h;
+    efb_fill_rect_k(0, 0, cw, chh, 0, 0, 0);
+    for (int row = 0; row < VGA_HEIGHT; row++)
+        for (int col = 0; col < VGA_WIDTH; col++)
+            efb_draw_cell(col, row, (unsigned char)(g_efb_cells[row * VGA_WIDTH + col] & 0xFF));
+}
+
+/* 桌面失败后调用：把已初始化的图形帧缓冲切成 80x25 可见文本控制台。 */
+void fb_text_console_begin(uint8_t *fb, int w, int h, int pitch, int bpp)
+{
+    if (!fb || w <= 0 || h <= 0 || pitch <= 0 || (bpp != 16 && bpp != 24 && bpp != 32))
+        return;
+    g_efb = fb; g_efb_w = w; g_efb_h = h; g_efb_pitch = pitch; g_efb_bpp = bpp;
+    g_efb_enabled = 1; g_efb_frozen = 0; g_efb_full_console = 1;
+    g_efb_mirror_line = 1;
+    for (int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++)
+        g_efb_cells[i] = (uint16_t)((VGA_COLOR << 8) | ' ');
+    vga_x = 0; vga_y = 0;
+    g_line_start = 1; g_line_emit = 0;
+    efb_fill_rect_k(0, 0, w, h, 8, 10, 14);
+    efb_redraw_console();
 }
 
 /* 早期 fb 只显示里程碑行；完整日志在串口。
@@ -186,8 +265,17 @@ static inline void __outb(uint16_t port, uint8_t val)
 /* 串口输出一个字符 */
 static void serial_putchar(char c)
 {
-    /* 等待发送缓冲区为空 */
-    while ((__inb(SERIAL_PORT + 5) & 0x20) == 0) {}
+    /* 等待发送缓冲区为空。UART 背压（宿主机串口对端暂停读取、QEMU 串口
+     * chardev 无法出队）时 LSR.THRE 可以长期为 0；这里若无限自旋并且
+     * 调用方持有 print_lock + 关中断，会让两颗核一起卡死在打印路径
+     * （K2.1 实测：串口 socket 未被持续读取时，终端 fork 的 FORKTRAMP
+     * 半行输出把桌面整体冻结 9 秒以上）。改为有界等待，超时丢弃本字符，
+     * 保证控制台背压永远不能冻结内核。正常 THRE 在数十微秒内就绪，
+     * 不会影响门禁抓串口日志。 */
+    uint32_t spin = 0;
+    while ((__inb(SERIAL_PORT + 5) & 0x20) == 0) {
+        if (++spin > 200000u) return;
+    }
     __outb(SERIAL_PORT, c);
 }
 
@@ -219,6 +307,16 @@ void serial_hex(uint64_t v)
 /* 清空VGA屏幕 */
 void vga_clear(void)
 {
+    if (g_efb_full_console) {
+        for (int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++)
+            g_efb_cells[i] = (uint16_t)((VGA_COLOR << 8) | ' ');
+        vga_x = 0;
+        vga_y = 0;
+        g_line_start = 1;
+        g_line_emit = 0;
+        efb_redraw_console();
+        return;
+    }
     uint16_t *buf = (uint16_t *)VGA_BUFFER;
     for (int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++) {
         buf[i] = (VGA_COLOR << 8) | ' ';
@@ -240,6 +338,45 @@ void vga_putchar(char c)
     }
 
     uint16_t *buf = (uint16_t *)VGA_BUFFER;
+
+    if (g_efb_full_console) {
+        uint16_t *cells = g_efb_cells;
+        int draw_col = -1, draw_row = -1, redraw = 0;
+        if (c == '\n') {
+            vga_x = 0; vga_y++;
+        } else if (c == '\r') {
+            vga_x = 0;
+        } else if (c == '\t') {
+            vga_x = (vga_x + 8) & ~7;
+        } else if (c == '\b') {
+            if (vga_x > 0) {
+                vga_x--;
+                if (vga_y < VGA_HEIGHT) {
+                    cells[vga_y * VGA_WIDTH + vga_x] = (uint16_t)((VGA_COLOR << 8) | ' ');
+                    draw_col = vga_x; draw_row = vga_y;
+                }
+            }
+        } else {
+            if (vga_x < VGA_WIDTH && vga_y < VGA_HEIGHT) {
+                cells[vga_y * VGA_WIDTH + vga_x] = (uint16_t)((VGA_COLOR << 8) | (unsigned char)c);
+                draw_col = vga_x; draw_row = vga_y;
+            }
+            vga_x++;
+        }
+        if (vga_x >= VGA_WIDTH) { vga_x = 0; vga_y++; }
+        if (vga_y >= VGA_HEIGHT) {
+            for (int i = 0; i < (VGA_HEIGHT - 1) * VGA_WIDTH; i++)
+                cells[i] = cells[i + VGA_WIDTH];
+            for (int i = (VGA_HEIGHT - 1) * VGA_WIDTH; i < VGA_HEIGHT * VGA_WIDTH; i++)
+                cells[i] = (uint16_t)((VGA_COLOR << 8) | ' ');
+            vga_y = VGA_HEIGHT - 1;
+            redraw = 1;
+        }
+        if (redraw) efb_redraw_console();
+        else if (draw_col >= 0) efb_draw_cell(draw_col, draw_row,
+                                              (unsigned char)(cells[draw_row * VGA_WIDTH + draw_col] & 0xFF));
+        return;
+    }
 
     if (c == '\n') {
         vga_x = 0;
@@ -309,6 +446,12 @@ void vga_puts_nolock(const char *str)
         int len = 0;
         while (str[len]) len++;
         g_output_hook(str, len);
+        return;
+    }
+
+    if (g_efb_full_console) {
+        serial_puts_local(str);
+        while (*str) vga_putchar(*str++);
         return;
     }
 

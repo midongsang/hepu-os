@@ -826,7 +826,7 @@ int services_gui_refresh(void)
     svc->def.stub = 0;
     svc->def.status_func = svc_gui_status;
     strcpy(svc->def.description,
-           "Hepu Desktop compositor (kernel desktop, no daemon)");
+           "Hepu Desktop ring3 compositor (/bin/udesk64.elf)");
     if (svc->state == SERVICE_ACTIVE) {
         svc->health = HEALTH_HEALTHY;
         vga_puts("[SERVICES] gui active healthy\n");
@@ -1022,6 +1022,13 @@ static int svc_resident_start(void)
     extern int user_process_pid_by_name(const char *path);
     extern int user_process_owner_cpu(int pid);
     extern uint64_t pit64_get_ms(void);
+    extern int g_resident_thread_pid;
+    extern int process64_is_alive(int pid);
+    /* 启动超时后的退避重试不能在上一个 residentd 线程仍存活/仍在 exec 时
+     * 再 spawn 一个：两个线程会在同一 AP 上并发 hepu_exec，破坏共享的用户
+     * 返回现场。等旧线程真正退出后再重建。 */
+    if (g_resident_thread_pid > 0 && process64_is_alive(g_resident_thread_pid))
+        return -5;
     int pid = resident64_spawn();
     if (pid <= 0) return pid;
     services_set_pid("residentd", pid);

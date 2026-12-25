@@ -49,8 +49,8 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 需要 `qemu-system-x86` 和 `ovmf`；缺依赖时脚本会打印安装命令。没有 OVMF 时：
 `bash tools/demo.sh --img hepu64_single.img --legacy`。
 
-- **从固件到桌面。** 引导菜单、加载屏、锁屏、登录、桌面连续可见；连续失败 3 次自动落到
-  80×25 保护模式文本屏。默认 64 位桌面使用完整 `hpdesk`。
+- **从固件到桌面。** 引导后进入 64 位 ring3 用户态桌面 `desk_shell`（`/bin/udesk64.elf`）；
+  桌面失败或退出自动落到 80×25 帧缓冲文本控制台与内核 shell。
 - **不是只跑个壳。** 已经跑通过真实 SDL 1.2 游戏 sopwith 1.8.4、真 Xorg + Mesa GLX
   `glxgears`（34.6–37.8 FPS）、系统内 TCC 自举、32 位 `steamcmd` 自更新下载，以及
   真实 QEMU e1000 上的 IPv6/DNS 投毒门禁；每一步都有串口日志或截屏证据。
@@ -58,11 +58,12 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 
 ## 现在能做什么
 
-- **桌面与会话（64 位 `hpdesk`）**：解锁/登录、锁屏、快速控制中心、左侧应用栏、
-  Settings（Appearance / Panels / System / About / Display / Accounts / Battery / Input）、
-  Terminal、Files、Task Manager（进程与设备页）、Calculator、Notes、About；支持 4K 后台缓冲、
-  运行中分辨率切换与 EDID 探测；静态桌面渲染 ratio 已降到 1%（1024×768 TCG），
-  启动累计周期从 4.57G 降到 0.31G（-93%）。
+- **桌面与会话（64 位 ring3 `desk_shell`）**：默认桌面为 `/bin/udesk64.elf`，Dock 提供
+  Terminal、Files、Tasks、Settings（三套主题）、Notes、Calculator、Exit（二次确认）；
+  窗口最多 6 个，支持拖拽、最小化、最大化/还原、任务栏恢复与关闭；桌面失败/退出回退
+  80×25 帧缓冲文本控制台。旧的完整 `hpdesk` 能力（锁屏/登录/控制中心/侧栏等）尚未
+  迁入 `desk_shell`，不作为默认能力宣称；4K 后台缓冲、运行中分辨率切换与 EDID 探测在
+  64 位图形路径保留。
 - **Linux 用户态与图形兼容**：64 位动态 glibc ELF、pthread、TLS、dlopen、socket、fork、
   最小 `/proc`；32 位 i386 动态 ELF、fork/exec/pipe2、socketcall 与 pthread 已接通。
   Linux fbdev `/dev/fb0`、SDL 1.2 fbcon 完整后端（真实游戏 sopwith 1.8.4 全屏可玩）、
@@ -88,15 +89,15 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 
 **64 位主线**  
 `x86_64` · UEFI / Legacy stage2 · PS/2 + USB HID · e1000 / RTL8139 · 1 GB 起 ·
-默认完整 `hpdesk` 桌面。
+默认 ring3 用户态 `desk_shell` 桌面（`/bin/udesk64.elf`）；失败或退出回退文本控制台 + shell。
 
 **32 位并行内核**  
 `i386` · MBR stage2 / multiboot · PS/2 · e1000 / RTL8139 · 256 MB 起 ·
-默认 ring3 `udesk` 窗口合成器（`hpdesk` 作为回退）。
+默认 ring3 `udesk` 窗口合成器（32 位保留旧回退路径；64 位不注册/不回退 `hpdesk`）。
 
-两支内核共用桌面注册表与绘制路径，但默认启用的桌面后端不同：完整桌面能力目前以
-64 位 `hpdesk` 为准，32 位保留 ring3 合成器闭环。所有硬件结论仍以 QEMU 为主，
-真机只做过有限验证。
+两支内核共用桌面注册表与绘制路径：64 位默认是 `desk_shell`（用户态窗口管理 + 7 项 Dock +
+最小化/最大化/任务栏等），32 位保留 ring3 合成器闭环。旧 `hpdesk` 源码仍在树中但不再是
+64 位默认或回退路径。所有硬件结论仍以 QEMU 为主，真机只做过有限验证。
 
 ## 当前状态
 
@@ -140,7 +141,8 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
 - **硬件与日常化**：WiFi、GPU 硬件加速、音频 codec（无“SDL 播放 wav 出声”验收）、
   摄像头、GPS、NVMe、Secure Boot 未对接；包管理/更新回滚/恢复、30 天不依赖宿主的长跑未做；
   安装器真机双盘、USB 写盘与高 LBA 真机、图标字体全量管线仍待收口。
-- **32 位**：默认 `udesk` 是最小 ring3 窗口合成器，不等于 64 位 `hpdesk` 的完整桌面；
+- **32 位**：默认 `udesk` 是最小 ring3 窗口合成器，不等于 64 位 `desk_shell` 桌面；
+- **64 位桌面边界**：文本回退控制台仅支持 ASCII 可见字符（中文无字形）；`hs_oobe` 图形首启向导尚未接入 `desk_shell`（默认镜像跳过首启）；默认桌面暂无锁屏/登录/控制中心/侧栏；
   `/proc` 目前只有 4 个只读文件，复杂 Linux 程序长尾 syscall 仍需按真实程序补齐。
 - **工程与工具链**：CI 目前只覆盖构建 + QEMU 启动冒烟；完整 `gate64`/G1/G4 仍依赖本地
   构建缓存与脚本；原生 GUI SDK 与从零复现全工具链的门禁尚未完成。
@@ -151,13 +153,13 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
 ## 界面
 
 <p align="center">
-  <a href="docs/assets/desktop-0.69.3-2026-12-19.png" title="点击查看原图"><img src="docs/assets/desktop-0.69.3-2026-12-19.png" width="860" alt="赫普OS 64 位桌面"></a>
+  <a href="docs/assets/desktop-k2-desk-shell-2026-12-25.png" title="点击查看原图"><img src="docs/assets/desktop-k2-desk-shell-2026-12-25.png" width="860" alt="赫普OS 64 位 ring3 desk_shell 桌面"></a>
   <br>
-  <sub>64 位桌面（hpdesk）· 开发主线 0.69.3 候选 · 1024×768 QEMU 实拍（截图时 `-nic none`，Weather 显示 No network）· 点击图片查看原图</sub>
+  <sub>64 位默认桌面 `desk_shell`（ring3，5 个应用窗口：Terminal/Files/Tasks/Settings/Notes）· QEMU 1024×768 实拍（2026-12-25）· 点击图片查看原图</sub>
 </p>
 
 <details>
-<summary><b>更多实拍：应用栏 / 终端 / Settings / 任务管理器 / 锁屏 / 32 位合成器</b></summary>
+<summary><b>更多实拍：旧版桌面能力 / 应用栏 / 终端 / Settings / 任务管理器 / 32 位合成器</b></summary>
 <br>
 
 <p align="center">

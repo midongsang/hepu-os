@@ -9,9 +9,9 @@
  *   - 多窗口（最多 6 个）：点击聚焦/抬升、拖标题栏移动、标题栏 X 关闭、
  *     键盘事件只发给最上层窗口；ESC 关闭聚焦窗口，Dock 的 EXIT 退出桌面。
  *
- * 这是桌面迁出内核的第一阶段（K2.0）：先让「桌面壳 + 窗口管理 + 应用启动」
- * 完整跑在用户态，默认发布桌面仍保留 hpdesk 直到 K2.2 完成应用与系统服务
- * 对接；测试构建用 DESK_DEFAULT=udesk 选中本程序（/bin/udesk64.elf）。
+ * K2.1/K2.2：64 位最终默认桌面（/bin/udesk64.elf）。
+ * 支持最小化/最大化/任务栏、多应用启动；后台服务由 sys_sleep 泵驱动，
+ * 本进程每 6 秒拉起一次 logd worker。桌面启动失败或退出时内核落文本模式。
  * ========================================================================== */
 #include "ulib.h"
 #include "hepu/desk.h"
@@ -30,6 +30,7 @@ typedef struct {
 #define MAX_WINS       6
 #define TOPBAR_H       40
 #define DOCK_H         58
+#define TASKBAR_H      28
 #define LAUNCH_CMD_MAX 128
 
 typedef struct {
@@ -37,6 +38,10 @@ typedef struct {
     int win_id;
     int app_pid;
     int w, h, x, y;
+    int surf_w, surf_h;
+    int minimized;
+    int maximized;
+    int restore_x, restore_y, restore_w, restore_h;
     int shm_id;
     uint32_t *px;
     char title[48];
@@ -57,6 +62,13 @@ static int g_redraw;
 static int g_quit;
 static hdesk_ipc_msg_t g_rx __attribute__((aligned(4096)));
 static int g_fd_launch = -1;
+static int g_loop_ticks;
+static int g_exit_armed_until;
+static const char *const g_dock_labels[7] = {"TERM", "FILES", "TASKS", "SET", "NOTES", "CALC", "EXIT"};
+static const char *const g_dock_paths[7] = {
+    "/bin/terminal_gui.elf", "/bin/files_gui.elf", "/bin/tasks_gui.elf",
+    "/bin/settings_gui.elf", "/bin/notes_gui.elf", "/bin/calculator_gui.elf", 0
+};
 
 static void msleep(uint32_t ms) { syscall1(SYS_SLEEP, (uint64_t)ms); }
 
@@ -194,6 +206,13 @@ static int find_win_by_id(int id)
     return -1;
 }
 
+static int top_visible_win(void)
+{
+    for (int i = g_nwin - 1; i >= 0; i--)
+        if (!g_wins[i].minimized) return i;
+    return -1;
+}
+
 static void raise_win(int idx)
 {
     if (idx < 0 || idx >= g_nwin || idx == g_nwin - 1) return;
@@ -217,7 +236,7 @@ static void remove_win(int idx)
 
 static int win_contains(const shell_win_t *w, int x, int y)
 {
-    return w && w->used && x >= w->x && y >= w->y &&
+    return w && w->used && !w->minimized && x >= w->x && y >= w->y &&
            x < w->x + w->w && y < w->y + w->h + HDESK_TITLE_H;
 }
 
@@ -231,7 +250,7 @@ static int hit_window(int x, int y)
 static void clamp_win(shell_win_t *w)
 {
     int max_x = (int)g_fw - w->w - 8;
-    int max_y = (int)g_fh - DOCK_H - (w->h + HDESK_TITLE_H) - 8;
+    int max_y = (int)g_fh - DOCK_H - TASKBAR_H - (w->h + HDESK_TITLE_H) - 8;
     if (max_x < 8) max_x = 8;
     if (max_y < TOPBAR_H + 4) max_y = TOPBAR_H + 4;
     if (w->x < 8) w->x = 8;
@@ -240,26 +259,59 @@ static void clamp_win(shell_win_t *w)
     if (w->y > max_y) w->y = max_y;
 }
 
-/* Dock 三个按钮：0=CALC 1=HELLO 2=EXIT */
+/* Dock 七个按钮：TERM FILES TASKS SET NOTES CALC EXIT */
 static void dock_metrics(int *sx, int *sy, int *sw, int *sh)
 {
-    int tw = 110, th = 34, gap = 8;
-    int total = 3 * tw + 2 * gap;
+    int tw = 112, gap = 6;
+    int avail = (int)g_fw - 24;
+    tw = (avail - gap * 6) / 7;
+    if (tw > 112) tw = 112;
+    if (tw < 48) tw = 48;
+    int total = 7 * tw + 6 * gap;
     int bx = ((int)g_fw - total) / 2;
-    int by = (int)g_fh - 48;
+    int by = (int)g_fh - 46;
     if (sx) *sx = bx;
     if (sy) *sy = by;
     if (sw) *sw = tw;
-    if (sh) *sh = th;
+    if (sh) *sh = 32;
 }
 
 static int hit_dock(int x, int y)
 {
     int sx, sy, tw, th;
     dock_metrics(&sx, &sy, &tw, &th);
-    for (int i = 0; i < 3; i++) {
-        int bx = sx + i * (tw + 8);
+    for (int i = 0; i < 7; i++) {
+        int bx = sx + i * (tw + 6);
         if (x >= bx && x < bx + tw && y >= sy && y < sy + th) return i;
+    }
+    return -1;
+}
+
+/* 任务栏：Dock 上方一条窗口条，最小化窗口也留在这里可恢复。 */
+static void taskbar_metrics(int *sx, int *sy, int *sw, int *sh, int *chipw)
+{
+    int y = (int)g_fh - DOCK_H - TASKBAR_H;
+    if (sy) *sy = y;
+    if (sx) *sx = 8;
+    if (sw) *sw = (int)g_fw - 16;
+    if (sh) *sh = TASKBAR_H - 4;
+    int cw = 150, gap = 4;
+    if (g_nwin > 0) {
+        cw = ((int)g_fw - 16 - (g_nwin - 1) * gap - 4) / g_nwin;
+        if (cw > 150) cw = 150;
+        if (cw < 60) cw = 60;
+    }
+    if (chipw) *chipw = cw;
+}
+
+static int hit_taskbar(int x, int y)
+{
+    int sx, sy, sw, sh, cw;
+    taskbar_metrics(&sx, &sy, &sw, &sh, &cw);
+    if (y < sy || y >= sy + sh) return -1;
+    for (int i = 0; i < g_nwin; i++) {
+        int bx = sx + 2 + i * (cw + 4);
+        if (x >= bx && x < bx + cw) return i;
     }
     return -1;
 }
@@ -348,6 +400,8 @@ static void handle_connect(int sender, const hdesk_wire_t *req)
     win->app_pid = sender;
     win->w = w;
     win->h = h;
+    win->surf_w = w;
+    win->surf_h = h;
     win->shm_id = shm_id;
     win->px = (uint32_t *)(uintptr_t)va;
     strncpy(win->title, req->title, sizeof(win->title) - 1);
@@ -407,6 +461,30 @@ static void process_messages(void)
 /* -------------------------------------------------------------------------
  * 输入
  * ----------------------------------------------------------------------- */
+static void toggle_maximize(shell_win_t *w)
+{
+    if (!w) return;
+    if (!w->maximized) {
+        w->restore_x = w->x; w->restore_y = w->y;
+        w->restore_w = w->w; w->restore_h = w->h;
+        w->maximized = 1;
+        w->x = 8;
+        w->y = TOPBAR_H + 4;
+        w->w = (int)g_fw - 16;
+        w->h = (int)g_fh - TOPBAR_H - DOCK_H - TASKBAR_H - 16;
+        if (w->w < 120) w->w = 120;
+        if (w->h < 80) w->h = 80;
+    } else {
+        w->maximized = 0;
+        w->x = w->restore_x; w->y = w->restore_y;
+        w->w = w->restore_w; w->h = w->restore_h;
+        clamp_win(w);
+    }
+    printf("[DESK-SHELL] maximize win=%d on=%d x=%d y=%d w=%d h=%d\n",
+           w->win_id, w->maximized, w->x, w->y, w->w, w->h);
+    g_redraw = 1;
+}
+
 static void handle_input(void)
 {
     static int first_poll = 1;
@@ -421,14 +499,13 @@ static void handle_input(void)
                               (uint64_t)force);
         if ((int64_t)n != 1) break;
         if (ev.type == INPUT_UAPI_KEY) {
-            if (g_nwin > 0) {
-                send_event_to_win(&g_wins[g_nwin - 1], HDESK_EV_KEY,
+            int ti = top_visible_win();
+            if (ti >= 0) {
+                send_event_to_win(&g_wins[ti], HDESK_EV_KEY,
                                   (int)ev.code, 0, 0, (int)ev.buttons);
                 g_redraw = 1;
-            } else if (ev.code == 27) {
-                printf("[DESK-SHELL] ESC on empty desktop, logout\n");
-                g_quit = 1;
             }
+            /* 空桌面 ESC 不再退出桌面（最终桌面不允许误触退出）。 */
         } else if (ev.type == INPUT_UAPI_MOUSE) {
             g_cursor_x = ev.x;
             g_cursor_y = ev.y;
@@ -447,16 +524,39 @@ static void handle_input(void)
                 g_redraw = 1;
                 continue;
             }
-            if (up) g_drag_id = 0;
+            if (up) {
+                if (g_drag_id > 0) {
+                    int di = find_win_by_id(g_drag_id);
+                    if (di >= 0)
+                        printf("[DESK-SHELL] drag end win=%d x=%d y=%d\n",
+                               g_wins[di].win_id, g_wins[di].x, g_wins[di].y);
+                }
+                g_drag_id = 0;
+            }
 
             if (down) {
+                /* 任务栏优先：点最小化窗口的 chip 恢复并抬升 */
+                int tb = hit_taskbar(ev.x, ev.y);
+                if (tb >= 0) {
+                    g_wins[tb].minimized = 0;
+                    printf("[DESK-SHELL] taskbar restore win=%d\n", g_wins[tb].win_id);
+                    raise_win(tb);
+                    g_drag_id = 0;
+                    g_redraw = 1;
+                    continue;
+                }
                 int tile = hit_dock(ev.x, ev.y);
                 if (tile >= 0) {
-                    if (tile == 0) launch_app("/bin/calculator_gui.elf");
-                    else if (tile == 1) launch_app("/bin/hello-gui.elf");
-                    else {
-                        printf("[DESK-SHELL] dock EXIT clicked\n");
-                        g_quit = 1;
+                    if (tile == 6) {
+                        if (g_exit_armed_until > g_loop_ticks) {
+                            printf("[DESK-SHELL] dock EXIT confirmed\n");
+                            g_quit = 1;
+                        } else {
+                            g_exit_armed_until = g_loop_ticks + 300;
+                            printf("[DESK-SHELL] dock EXIT armed (click again within 3s)\n");
+                        }
+                    } else if (tile >= 0 && g_dock_paths[tile]) {
+                        launch_app(g_dock_paths[tile]);
                     }
                     g_redraw = 1;
                     continue;
@@ -464,31 +564,51 @@ static void handle_input(void)
                 int idx = hit_window(ev.x, ev.y);
                 if (idx >= 0) {
                     raise_win(idx);
-                    idx = g_nwin - 1;
+                    idx = top_visible_win();
                     shell_win_t *w = &g_wins[idx];
-                    if (ev.x >= w->x + w->w - 28 && ev.x < w->x + w->w - 8 &&
-                        ev.y >= w->y + 4 && ev.y < w->y + 24) {
-                        printf("[DESK-SHELL] title close clicked win=%d\n", w->win_id);
-                        send_event_to_win(w, HDESK_EV_KEY, 27, 0, 0, 0);
-                        g_redraw = 1;
-                        continue;
+                    int rgt = w->x + w->w;
+                    /* 标题栏按钮：X 关闭 / 方框最大化 / 横线最小化 */
+                    if (ev.y >= w->y + 4 && ev.y < w->y + 24) {
+                        if (ev.x >= rgt - 26 && ev.x < rgt - 6) {
+                            printf("[DESK-SHELL] title close clicked win=%d\n", w->win_id);
+                            send_event_to_win(w, HDESK_EV_KEY, 27, 0, 0, 0);
+                            g_redraw = 1;
+                            continue;
+                        }
+                        if (ev.x >= rgt - 50 && ev.x < rgt - 30) {
+                            toggle_maximize(w);
+                            continue;
+                        }
+                        if (ev.x >= rgt - 74 && ev.x < rgt - 54) {
+                            w->minimized = 1;
+                            g_drag_id = 0;
+                            g_redraw = 1;
+                            printf("[DESK-SHELL] minimized win=%d\n", w->win_id);
+                            continue;
+                        }
                     }
                     if (ev.y < w->y + HDESK_TITLE_H) {
                         g_drag_id = w->win_id;
                         g_drag_dx = ev.x - w->x;
                         g_drag_dy = ev.y - w->y;
+                        printf("[DESK-SHELL] drag start win=%d\n", w->win_id);
                         g_redraw = 1;
                         continue;
                     }
                 }
             }
 
-            if (g_nwin > 0) {
-                /* 只把内容区点击/移动/释放交给最上层窗口；坐标转为窗口局部坐标，
-                 * 窗口外的负坐标由应用自己用 hdesk_hit 过滤。 */
-                shell_win_t *w = &g_wins[g_nwin - 1];
+            int ti = top_visible_win();
+            if (ti >= 0) {
+                /* 只把内容区点击/移动/释放交给最上层可见窗口；坐标转为窗口局部坐标，
+                 * 最大化缩放时映射回应用表面坐标。 */
+                shell_win_t *w = &g_wins[ti];
                 int lx = ev.x - w->x;
                 int ly = ev.y - (w->y + HDESK_TITLE_H);
+                if (w->w != w->surf_w && w->w > 0)
+                    lx = lx * w->surf_w / w->w;
+                if (w->h != w->surf_h && w->h > 0)
+                    ly = ly * w->surf_h / w->h;
                 send_event_to_win(w, HDESK_EV_MOUSE, 0, lx, ly, (int)ev.buttons);
             }
             g_redraw = 1;
@@ -518,38 +638,83 @@ static void draw_dock(void)
 {
     int sx, sy, tw, th;
     dock_metrics(&sx, &sy, &tw, &th);
-    int bar_x = sx - 12, bar_y = sy - 10;
-    int bar_w = 3 * tw + 2 * 8 + 24, bar_h = 52;
+    int gap = 6;
+    int bar_x = sx - 10, bar_y = sy - 9;
+    int bar_w = 7 * tw + 6 * gap + 20, bar_h = 48;
     hui_fill_rect(&g_surf, bar_x + 4, bar_y + 5, bar_w, bar_h, 0x00080C14u);
     hui_fill_rect(&g_surf, bar_x, bar_y, bar_w, bar_h, 0x00202834u);
     hui_draw_frame(&g_surf, bar_x, bar_y, bar_w, bar_h, 2, HUI_COLOR_BORDER);
 
-    const char *labels[3] = {"CALC", "HELLO", "EXIT"};
-    for (int i = 0; i < 3; i++) {
-        int bx = sx + i * (tw + 8), by = sy;
+    int text_scale = (tw >= 88) ? 2 : 1;
+    int armed = g_exit_armed_until > g_loop_ticks;
+    for (int i = 0; i < 7; i++) {
+        int bx = sx + i * (tw + gap), by = sy;
         int hot = g_cursor_x >= bx && g_cursor_x < bx + tw &&
                   g_cursor_y >= by && g_cursor_y < by + th;
-        uint32_t fill = (i == 2) ? (hot ? 0x00804040u : 0x00503030u)
+        uint32_t fill = (i == 6) ? (hot ? 0x00804040u : 0x00503030u)
                                  : (hot ? HUI_COLOR_BTN_HOT : HUI_COLOR_BTN);
         hui_fill_rect(&g_surf, bx, by, tw, th, fill);
         hui_draw_frame(&g_surf, bx, by, tw, th, 2, HUI_COLOR_BORDER);
-        hui_draw_text_center(&g_surf, bx, by + 9, tw, labels[i], 2,
-                             HUI_COLOR_TEXT);
+        const char *label = (i == 6 && armed) ? "SURE" : g_dock_labels[i];
+        int ty = by + (th - 16 * text_scale) / 2;
+        hui_draw_text_center(&g_surf, bx, ty, tw, label, text_scale, HUI_COLOR_TEXT);
     }
+}
+
+static void draw_taskbar(void)
+{
+    int sx, sy, sw, sh, cw;
+    taskbar_metrics(&sx, &sy, &sw, &sh, &cw);
+    hui_fill_rect(&g_surf, 0, sy, (int)g_fw, TASKBAR_H, 0x00141C26u);
+    hui_fill_rect(&g_surf, 0, sy, (int)g_fw, 1, HUI_COLOR_BORDER);
+    for (int i = 0; i < g_nwin; i++) {
+        int bx = sx + 2 + i * (cw + 4);
+        int focused = (i == top_visible_win());
+        uint32_t fill = g_wins[i].minimized ? 0x00202834u :
+                        (focused ? 0x00304858u : 0x0028303Cu);
+        if (g_cursor_x >= bx && g_cursor_x < bx + cw &&
+            g_cursor_y >= sy + 2 && g_cursor_y < sy + sh)
+            fill = HUI_COLOR_BTN_HOT;
+        hui_fill_rect(&g_surf, bx, sy + 2, cw, sh - 2, fill);
+        hui_draw_frame(&g_surf, bx, sy + 2, cw, sh - 2, 1, HUI_COLOR_BORDER);
+        char t[20];
+        int k = 0;
+        const char *src = g_wins[i].title[0] ? g_wins[i].title : "APP";
+        for (; src[k] && k < 15; k++) t[k] = src[k];
+        t[k] = 0;
+        hui_draw_text(&g_surf, bx + 6, sy + 7, t, 1,
+                      g_wins[i].minimized ? HUI_COLOR_MUTED : HUI_COLOR_TEXT);
+    }
+}
+
+static int read_theme(void)
+{
+    int fd = open("/data/k2_theme", 0);
+    if (fd < 0) return 1;
+    char c = 0;
+    int n = read(fd, &c, 1);
+    close(fd);
+    if (n == 1 && c >= '1' && c <= '3') return c - '0';
+    return 1;
 }
 
 static void draw_background(void)
 {
-    hui_fill_rect(&g_surf, 0, 0, (int)g_fw, (int)g_fh, 0x00101828u);
-    /* 简洁的纵向渐变/色带，而不是纯色 */
+    int theme = read_theme();
+    uint32_t bg = 0x00101828u, top = HUI_COLOR_TOPBAR, accent = HUI_COLOR_ACCENT;
+    uint32_t band0 = 0x00142030u;
+    if (theme == 2) { bg = 0x00101C16u; band0 = 0x0016241Cu; top = 0x00203C2Cu; accent = 0x0040A070u; }
+    else if (theme == 3) { bg = 0x00201A14u; band0 = 0x002C2218u; top = 0x00403020u; accent = 0x00C09050u; }
+    hui_fill_rect(&g_surf, 0, 0, (int)g_fw, (int)g_fh, bg);
     for (int i = 0; i < 6; i++) {
-        uint32_t c = 0x00142030u + (uint32_t)(i * 0x00010202u);
+        uint32_t c = band0 + (uint32_t)(i * 0x00010202u);
         hui_fill_rect(&g_surf, 0, 120 + i * 88, (int)g_fw, 88, c);
     }
-    hui_fill_rect(&g_surf, 0, 0, (int)g_fw, TOPBAR_H, HUI_COLOR_TOPBAR);
-    hui_fill_rect(&g_surf, 0, TOPBAR_H, (int)g_fw, 2, HUI_COLOR_ACCENT);
-    hui_draw_text(&g_surf, 18, 12, "HEPU DESKTOP", 2, HUI_COLOR_TEXT);
-    hui_draw_text(&g_surf, 190, 14, "64-BIT RING3 SHELL", 2, HUI_COLOR_MUTED);
+    hui_fill_rect(&g_surf, 0, 0, (int)g_fw, TOPBAR_H, top);
+    hui_fill_rect(&g_surf, 0, TOPBAR_H, (int)g_fw, 2, accent);
+    hui_draw_text(&g_surf, 18, 10, "HEPU DESKTOP", 2, HUI_COLOR_TEXT);
+    hui_draw_text(&g_surf, 218, 12, "64-BIT RING3 SHELL", 2, HUI_COLOR_MUTED);
+    hui_draw_text(&g_surf, 524, 12, "K2 FINAL DEFAULT", 2, accent);
 
     char right[96];
     int pos = 0;
@@ -557,37 +722,52 @@ static void draw_background(void)
     append_int(right, &pos, sizeof(right), g_nwin);
     append_str(right, &pos, sizeof(right), " / MAX ");
     append_int(right, &pos, sizeof(right), MAX_WINS);
-    hui_draw_text(&g_surf, (int)g_fw - 232, 14, right, 2, HUI_COLOR_ACCENT);
+    hui_draw_text(&g_surf, (int)g_fw - 232, 12, right, 2, accent);
 
     if (g_nwin == 0) {
-        hui_draw_text(&g_surf, 80, 190, "USERSPACE DESKTOP", 3, HUI_COLOR_TEXT);
-        hui_draw_text(&g_surf, 80, 244, "CLICK DOCK TO LAUNCH APPS", 2, HUI_COLOR_MUTED);
-        hui_draw_text(&g_surf, 80, 280, "CALC / HELLO OPEN AS SEPARATE PROCESSES", 2, HUI_COLOR_MUTED);
-        hui_draw_text(&g_surf, 80, 316, "WINDOWS USE IPC + SHARED SURFACES", 2, HUI_COLOR_MUTED);
+        hui_draw_text(&g_surf, 80, 170, "USERSPACE DESKTOP", 3, HUI_COLOR_TEXT);
+        hui_draw_text(&g_surf, 80, 224, "TERM / FILES / TASKS / SET / NOTES / CALC", 2, HUI_COLOR_MUTED);
+        hui_draw_text(&g_surf, 80, 260, "WINDOWS USE IPC + SHARED SURFACES", 2, HUI_COLOR_MUTED);
+        hui_draw_text(&g_surf, 80, 296, "DOCK EXIT REQUIRES A SECOND CONFIRM CLICK", 2, HUI_COLOR_MUTED);
+        hui_draw_text(&g_surf, 80, 344, "DESKTOP FAILURE FALLS BACK TO TEXT MODE", 2, accent);
     }
 }
 
 static void blit_window(shell_win_t *w)
 {
-    if (!w->px) return;
+    if (!w->px || w->minimized) return;
     uint32_t *dst = g_surf.px;
     const uint32_t *src = w->px;
     int sx = w->x, sy = w->y + HDESK_TITLE_H;
+    int fast = (w->w == w->surf_w && w->h == w->surf_h);
     for (int yy = 0; yy < w->h; yy++) {
         int dy = sy + yy;
-        if (dy < TOPBAR_H || dy >= (int)g_fh - DOCK_H) continue;
+        if (dy < TOPBAR_H || dy >= (int)g_fh - DOCK_H - TASKBAR_H) continue;
         uint32_t *drow = dst + (uint32_t)dy * (uint32_t)g_surf.stride;
-        const uint32_t *srow = src + (uint32_t)yy * (uint32_t)w->w;
+        int syy = fast ? yy : (yy * w->surf_h / w->h);
+        if (syy < 0) syy = 0;
+        if (syy >= w->surf_h) syy = w->surf_h - 1;
+        const uint32_t *srow = src + (uint32_t)syy * (uint32_t)w->surf_w;
         for (int xx = 0; xx < w->w; xx++) {
             int dx = sx + xx;
             if (dx < 0 || dx >= (int)g_fw) continue;
-            drow[dx] = srow[xx];
+            int sxx = fast ? xx : (xx * w->surf_w / w->w);
+            if (sxx < 0) sxx = 0;
+            if (sxx >= w->surf_w) sxx = w->surf_w - 1;
+            drow[dx] = srow[sxx];
         }
     }
 }
 
+static void draw_title_button(int x, int y, int hot, uint32_t base, const char *glyph)
+{
+    hui_fill_rect(&g_surf, x, y, 20, 20, hot ? 0x00E06060u : base);
+    hui_draw_text(&g_surf, x + 4, y + 3, glyph, 2, HUI_COLOR_TEXT);
+}
+
 static void draw_one_window(shell_win_t *w, int focused)
 {
+    if (w->minimized) return;
     int ox = w->x, oy = w->y;
     int ow = w->w, oh = w->h + HDESK_TITLE_H;
     hui_fill_rect(&g_surf, ox + 6, oy + 8, ow, oh, 0x00080C14u);
@@ -598,15 +778,21 @@ static void draw_one_window(shell_win_t *w, int focused)
                   focused ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
     hui_draw_frame(&g_surf, ox, oy, ow, oh, 2,
                    focused ? HUI_COLOR_BORDER : 0x00605040u);
-    hui_draw_text(&g_surf, ox + 10, oy + 8,
+    hui_draw_text(&g_surf, ox + 10, oy + 7,
                   w->title[0] ? w->title : "APP", 2,
                   focused ? HUI_COLOR_TEXT : HUI_COLOR_MUTED);
 
-    int bx = ox + ow - 26, by = oy + 4;
-    int hot = g_cursor_x >= bx && g_cursor_x < bx + 20 &&
-              g_cursor_y >= by && g_cursor_y < by + 20;
-    hui_fill_rect(&g_surf, bx, by, 20, 20, hot ? 0x00E06060u : HUI_COLOR_ERR);
-    hui_draw_text(&g_surf, bx + 4, by + 3, "X", 2, HUI_COLOR_TEXT);
+    int rgt = ox + ow;
+    int by = oy + 4;
+    draw_title_button(rgt - 26, by,
+        g_cursor_x >= rgt - 26 && g_cursor_x < rgt - 6 && g_cursor_y >= by && g_cursor_y < by + 20,
+        HUI_COLOR_ERR, "X");
+    draw_title_button(rgt - 50, by,
+        g_cursor_x >= rgt - 50 && g_cursor_x < rgt - 30 && g_cursor_y >= by && g_cursor_y < by + 20,
+        0x002F4858u, w->maximized ? "<>" : "[]");
+    draw_title_button(rgt - 74, by,
+        g_cursor_x >= rgt - 74 && g_cursor_x < rgt - 54 && g_cursor_y >= by && g_cursor_y < by + 20,
+        0x00304048u, "-");
 
     blit_window(w);
 }
@@ -614,8 +800,10 @@ static void draw_one_window(shell_win_t *w, int focused)
 static void draw_frame(void)
 {
     draw_background();
+    draw_taskbar();
+    int top = top_visible_win();
     for (int i = 0; i < g_nwin; i++)
-        draw_one_window(&g_wins[i], i == g_nwin - 1);
+        draw_one_window(&g_wins[i], i == top);
     draw_dock();
     draw_cursor();
     syscall0(SYS_FB_FLIP);
@@ -625,7 +813,7 @@ static void draw_frame(void)
 int main(void)
 {
     printf("[UDESK] start: 64-bit user desktop\n");
-    printf("[DESK-SHELL] K2.0 multi-window userspace desktop pid=%d\n", getpid());
+    printf("[DESK-SHELL] K2.1 multi-window userspace desktop pid=%d\n", getpid());
 
     if ((int)syscall0(SYS_IPC_QUEUE_CREATE) < 0) {
         printf("[DESK-SHELL] FAIL ipc queue create\n");
@@ -673,12 +861,19 @@ int main(void)
 
     int ticks = 0;
     while (!g_quit) {
+        g_loop_ticks = ticks;
         process_messages();
         handle_input();
         if (g_redraw) draw_frame();
         ticks++;
         if (ticks == 3)
             printf("[UDESK] main loop alive, input active\n");
+        /* OPEN-05/K2.1: 非驻留 logd worker 每 6 秒一次；由启动器 fork+exec 并收尸，
+         * 不阻塞合成器，也不依赖内核 hpdesk 主循环。 */
+        if (ticks > 0 && (ticks % 600) == 0) {
+            launch_app("/bin/logd.elf");
+            printf("[DESK-SHELL] logd worker requested tick=%d\n", ticks);
+        }
         msleep(10);
     }
 

@@ -8,8 +8,8 @@
 
 # 工具链
 CC = gcc
-# K0/K1 测试构建：默认桌面后端（发布默认 hpdesk；验证用户合成器用 DESK_DEFAULT=udesk）
-DESK_DEFAULT ?= hpdesk
+# K2：64 位最终桌面默认 ring3 udesk（/bin/udesk64.elf）；失败落文本模式
+DESK_DEFAULT ?= udesk
 LD = ld
 AS = gcc
 OBJCOPY = objcopy

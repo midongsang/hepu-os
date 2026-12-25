@@ -216,7 +216,6 @@ static int process_initialized = 0;
  * (无限循环不 yield), 桌面主循环再也拿不回 CPU —— 表现为启动停在
  * "Created process: khouse" 之后。回归里 desk=0 的偶发就是它。
  * 改成从源头不入队, 窗口消失。 */
-static int g_create_no_enqueue = 0;
 static uint64_t scheduler_ticks = 0;
 
 /* Per-CPU当前进程索引（每个CPU独立运行） */
@@ -497,10 +496,40 @@ static void remove_from_ready_queue(int idx)
     sched_lock_release(f);
 }
 
+/* K2.1: 进程创建串行锁。
+ * 桌面切到 ring3 后，AP 的 fork 与 BSP 的后台服务监督会并发创建进程；
+ * 旧实现无锁找空槽并共享 g_create_no_enqueue，曾把两个进程写进同一 PCB
+ * （现场退化成 kernel STACK SMASHING / ut_wake_expired_locked canary RIP）。
+ * 此锁只串行住 PCB 初始化 + 入队，顺序固定为 create_lock -> sched_lock。 */
+static spinlock_t g_proc_create_lock = { 0u, 0xFFFFFFFFu, 0u };
+
+static uint64_t proc_create_lock_acquire(void)
+{
+    uint64_t f;
+    __asm__ volatile("pushfq\n\tpopq %0" : "=r"(f) :: "memory");
+    __asm__ volatile("cli" ::: "memory");
+    spinlock_lock(&g_proc_create_lock);
+    return f;
+}
+
+static void proc_create_lock_release(uint64_t f)
+{
+    spinlock_unlock(&g_proc_create_lock);
+    if (f & 0x200ULL) __asm__ volatile("sti" ::: "memory");
+}
+
+static int process64_create_ex(const char *name, void (*entry)(void), int priority, int no_enqueue);
+
 /* 创建进程 */
 int process64_create(const char *name, void (*entry)(void), int priority)
 {
+    return process64_create_ex(name, entry, priority, 0);
+}
+
+static int process64_create_ex(const char *name, void (*entry)(void), int priority, int no_enqueue)
+{
     if (!process_initialized) return -1;
+    uint64_t __lk = proc_create_lock_acquire();
 
     /* 找空闲PCB */
     int idx = -1;
@@ -512,6 +541,7 @@ int process64_create(const char *name, void (*entry)(void), int priority)
     }
     if (idx == -1) {
         vga_puts("[PROC64] No free process slot\n");
+        proc_create_lock_release(__lk);
         return -1;
     }
 
@@ -587,6 +617,7 @@ int process64_create(const char *name, void (*entry)(void), int priority)
          * PCB 留在 READY 之外却又不是 UNUSED 的状态 —— 反复失败会耗尽 32 个槽位。 */
         processes[idx].state = PROC_STATE_UNUSED;
         processes[idx].pid = -1;
+        proc_create_lock_release(__lk);
         return -1;
     }
     /* 注意: pmm64_alloc_pages 返回的是物理地址, 这里直接当虚拟地址用 —— 依赖内核段
@@ -616,8 +647,9 @@ int process64_create(const char *name, void (*entry)(void), int priority)
     processes[idx].context.r14 = 0;
     processes[idx].context.r15 = 0;
 
-    /* 添加到就绪队列 —— 挂起创建的线程从源头就不入队(见 g_create_no_enqueue) */
-    if (!g_create_no_enqueue) add_to_ready_queue(idx);
+    /* 添加到就绪队列 —— 挂起创建的线程从源头就不入队(no_enqueue 局部化，避免跨核串扰) */
+    if (!no_enqueue) add_to_ready_queue(idx);
+    int out_pid = processes[idx].pid;
     vga_puts("[PROC64] Created process: ");
     vga_puts(processes[idx].name);
     vga_puts(" (pid=");
@@ -636,8 +668,8 @@ int process64_create(const char *name, void (*entry)(void), int priority)
     priobuf[1] = 0;
     vga_puts(priobuf);
     vga_puts(")\n");
-
-    return processes[idx].pid;
+    proc_create_lock_release(__lk);
+    return out_pid;
 }
 
 /* V0.57.0: 常驻内核服务线程入口。
@@ -807,9 +839,7 @@ int resident64_spawn(void)
  * 再启用。任务管理器按真实状态显示, 不假装它们在跑。 */
 int process64_create_suspended(const char *name, void (*entry)(void), int priority)
 {
-    g_create_no_enqueue = 1;
-    int pid = process64_create(name, entry, priority);
-    g_create_no_enqueue = 0;
+    int pid = process64_create_ex(name, entry, priority, 1);
     if (pid <= 0) return pid;
     int idx = -1;
     for (int i = 0; i < MAX_PROCESSES; i++) {
