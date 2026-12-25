@@ -1536,6 +1536,10 @@ void process64_enqueue_pid(int pid)
                     uint32_t __c = (__self + k) % n;
                     if ((int)__c == (int)__self) continue;
                     if (!smp_cpu_is_online(__c)) continue;
+                    /* K2: 用户态桌面在 BSP idle 上下文运行；其会话内 fork
+                     * 的子进程若落到 CPU0 会抢占 idle 并直到退出才归还 CPU，
+                     * 桌面主循环被饿死。桌面活跃期间不把 GUI 子进程放到 BSP。 */
+                    if (desk_udesk_exec_active() && __c == 0) continue;
                     if (uthread_remote_active_cpu((int)__c)) continue;
                     if (process64_direct_wait_active(__c)) continue;
                     int load = 0;

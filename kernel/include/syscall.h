@@ -207,7 +207,8 @@
 #define SYS_LNX64_SHMAT    257
 #define SYS_LNX64_SHMCTL   258
 #define SYS_LNX64_MSYNC    259   /* C4: Linux msync(2)，共享文件映射写回 */
-#define SYS_MAX            260
+#define SYS_SHM_RELEASE    260   /* K2: 释放 SHM 段映射；owner 释放且无其他映射时回收段 */
+#define SYS_MAX            261
 #endif
 
 /* 不受上面 ifndef 分支影响：保证号表两端一致 */

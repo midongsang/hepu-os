@@ -14,6 +14,7 @@
 void shm64_init(void);
 int  shm64_create(uint64_t size, int owner_pid);
 int64_t shm64_attach(int id, int pid);
+int  shm64_detach(int id, int pid);
 void shm64_release_pid(int pid);
 
 #endif /* SHM64_H */

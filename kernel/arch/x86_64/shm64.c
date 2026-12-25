@@ -26,6 +26,7 @@ typedef struct {
     int pages;
     int nmap;
     int mappers[SHM64_MAX_MAPPERS];
+    uint64_t vas[SHM64_MAX_MAPPERS];
     uint64_t phys[SHM64_MAX_PAGES];
 } shm64_seg_t;
 
@@ -58,6 +59,10 @@ void shm64_init(void)
         g_segs[i].owner_pid = 0;
         g_segs[i].pages = 0;
         g_segs[i].nmap = 0;
+        for (int j = 0; j < SHM64_MAX_MAPPERS; j++) {
+            g_segs[i].mappers[j] = 0;
+            g_segs[i].vas[j] = 0;
+        }
     }
     g_next_id = 1;
     spinlock_init(&g_shm64_lock);
@@ -178,7 +183,9 @@ int64_t shm64_attach(int id, int pid)
         spinlock_unlock_irqrestore(&g_shm64_lock, flags);
         return -1;
     }
-    if (mi < 0) s->mappers[s->nmap++] = pid;
+    if (mi < 0) mi = s->nmap++;
+    s->mappers[mi] = pid;
+    s->vas[mi] = va;
     int pages = s->pages;
     spinlock_unlock_irqrestore(&g_shm64_lock, flags);
 
@@ -192,6 +199,54 @@ int64_t shm64_attach(int id, int pid)
     return (int64_t)va;
 }
 
+/* K2: 主动解除当前进程对段的映射。桌面在 CLOSE 窗口时调用：若不解除，
+ * owner 的映射会连同段表槽一起泄漏，重复开关窗口 8 次后 SHM 段耗尽。 */
+int shm64_detach(int id, int pid)
+{
+    if (id <= 0 || pid <= 0) return -1;
+    uint64_t flags = spinlock_lock_irqsave(&g_shm64_lock);
+    shm64_seg_t *s = NULL;
+    for (int i = 0; i < SHM64_MAX_SEGS; i++) {
+        if (g_segs[i].used && g_segs[i].id == id) { s = &g_segs[i]; break; }
+    }
+    if (!s) {
+        spinlock_unlock_irqrestore(&g_shm64_lock, flags);
+        return -1;
+    }
+    int mi = mapper_index(s, pid);
+    if (mi < 0) {
+        spinlock_unlock_irqrestore(&g_shm64_lock, flags);
+        return -1;
+    }
+    uint64_t pml4 = user_process_current_pml4();
+    uint64_t va = s->vas[mi];
+    if (pml4 && va) {
+        for (int i = 0; i < s->pages; i++)
+            vmm64_unmap_page(pml4, va + (uint64_t)i * SHM64_PAGE_SIZE);
+    }
+    for (int j = mi + 1; j < s->nmap; j++) {
+        s->mappers[j - 1] = s->mappers[j];
+        s->vas[j - 1] = s->vas[j];
+    }
+    s->nmap--;
+    s->mappers[s->nmap] = 0;
+    s->vas[s->nmap] = 0;
+    if (s->owner_pid == pid) s->owner_pid = 0;
+    if (s->owner_pid == 0 && s->nmap == 0) {
+        int pages = s->pages;
+        seg_destroy_phys(s);
+        vga_puts("[SHM64] detach-destroy id=");
+        vga_put_hex((uint64_t)id);
+        vga_puts(" pid=");
+        vga_put_hex((uint64_t)pid);
+        vga_puts(" pages=");
+        vga_put_hex((uint64_t)pages);
+        vga_puts("\n");
+    }
+    spinlock_unlock_irqrestore(&g_shm64_lock, flags);
+    return 0;
+}
+
 void shm64_release_pid(int pid)
 {
     if (pid <= 0) return;
@@ -202,8 +257,13 @@ void shm64_release_pid(int pid)
         if (s->owner_pid == pid) s->owner_pid = 0;
         int mi = mapper_index(s, pid);
         if (mi >= 0) {
-            for (int j = mi + 1; j < s->nmap; j++) s->mappers[j - 1] = s->mappers[j];
+            for (int j = mi + 1; j < s->nmap; j++) {
+                s->mappers[j - 1] = s->mappers[j];
+                s->vas[j - 1] = s->vas[j];
+            }
             s->nmap--;
+            s->mappers[s->nmap] = 0;
+            s->vas[s->nmap] = 0;
         }
         if (s->owner_pid == 0 && s->nmap == 0) {
             int id = s->id;

@@ -1,0 +1,43 @@
+ready True
+shot /tmp/k2run/01-desktop-empty.png
+calc connect True
+calc commit True
+shot /tmp/k2run/02-calculator.png
+hello ready True
+shot /tmp/k2run/03-two-windows.png
+shot /tmp/k2run/04-dragged.png
+hello click True
+shot /tmp/k2run/05-hello-clicked.png
+hello exit True
+shot /tmp/k2run/06-after-close.png
+shot /tmp/k2run/07-calc-key7.png
+--- markers ---
+[UDESK] start: 64-bit user desktop
+[DESK-SHELL] K2.0 multi-window userspace desktop pid=100
+[DESK-SHELL] launcher pid=4
+[UDESK] fb_desc ok
+[UDESK] fb_acquire ok, owner=this pid
+[UDESK] scene submitted to LFB
+[UDESK] main loop alive, input active
+[DESK-SHELL] launch request /bin/calculator_gui.elf
+[DESK-SHELL] launch pid=5 target=/bin/calculator_gui.elf
+[CALC-GUI] start pid=103
+[SHM64] attach id=0x1 pid=0x64 pages=0x8D
+[DESK-SHELL] CONNECT app_pid=103 win=1 shm=1 size=360x400 count=1
+[SHM64] attach id=0x1 pid=0x67 pages=0x8D
+[CALC-GUI] READY pid=103 win=1 shm=1
+[DESK-SHELL] COMMIT first frame app_pid=103 win=1
+[DESK-SHELL] launch request /bin/hello-gui.elf
+[DESK-SHELL] launch pid=6 target=/bin/hello-gui.elf
+[HELLO-GUI] start pid=104
+[SHM64] attach id=0x2 pid=0x64 pages=0x73
+[DESK-SHELL] CONNECT app_pid=104 win=2 shm=2 size=420x280 count=2
+[SHM64] attach id=0x2 pid=0x68 pages=0x73
+[HELLO-GUI] READY pid=104 win=2 shm=2
+[WAIT] pid=-1 opt=[DESK-SHELL] COMMIT first frame app_pid=104 win=2
+[HELLO-GUI] CLICK count=1 pid=104
+[DESK-SHELL] title close clicked win=2
+[HELLO-GUI] exit key=27
+[HELLO-GUI] EXIT clicks=1 ticks=25
+[DESK-SHELL] CLOSE app_pid=104 win=2 frames=2 remaining=1
+[SHM64] detach-destroy id=0x2 pid=0x64 pages=0x73
