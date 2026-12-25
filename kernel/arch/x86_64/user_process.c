@@ -323,6 +323,16 @@ int user_process_slot_for_proc64_slot(int pidx)
     return g_proc64_user_slot[pidx];
 }
 
+/* 反向查询：活动用户进程槽自己记录的 process64 槽号（唯一权威）。
+ * 不能扫描 g_proc64_user_slot[]：PCB 槽位复用后旧映射可能残留，
+ * 会把别的 PCB（例如 uthread_runner）的栈当成该用户的进程内核栈。 */
+int user_process_proc64_slot(int uslot)
+{
+    if (uslot < 0 || uslot >= MAX_USER_PROCS) return -1;
+    if (!user_procs[uslot].active) return -1;
+    return user_procs[uslot].proc64_slot;
+}
+
 /* C2 OPEN-C2-06: 指定 CPU 的当前用户进程槽，语义同 user_process_current_slot()
  * 但可跨核读取（smp_timer_tick guard 需要核对本核 uthread owner）。 */
 int user_process_current_slot_on_cpu(int cpu)

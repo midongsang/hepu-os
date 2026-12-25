@@ -1244,3 +1244,25 @@ x86 光标 128×128 区域理论也在同一量级（整屏 8.3MB vs 64KB）。
 - 保留边界：未实现内核侧多客户端输入事件分发，登记 `OPEN-C6-02`；严格拒绝 grab 后新 open 为 C6 验收口径。
 - 证据：`docs/status/C6_SYSTEM_IFACES_2026-12-25.md`、`docs/status/evidence-c6-system-2026-12-25/serial_c6probe.txt`。
 
+## 2026-12-25 已关闭（C2 门禁）
+
+### OPEN-C2-11：SMP2 shell 门禁 `m1_smp_spin` 超时与 uthread 远程栈损坏
+- 现象：`tools/gate.sh` 的 `gate64 --mode shell --smp 2` 在 `m1_smp_spin` 阶段超时或报 `GATE64: FAIL: smp_spin failed`；后续压力出现 `[CSTRESS] thread_exit returned`、`[UTREMOTE] cancel timeout owner=0x1`、`STACK SMASHING DETECTED`。早期 QEMU 现场见 `docs/status/evidence-c6-system-2026-12-25/open-c2-11_root_cause.txt`、`gate64_shell_smp2_fail.txt`。
+- 根因（已定位并修复）：① 单 BSP runner 与 shell `exec` 的探针主线程同在 cpu0，AP 定时器把自旋 worker offer 到 cpu0 后与主线程互相抢占，worker 等 `g_stop`/join、主线程等不到 cpu0。② `process64_stack_top_for_user_slot(uslot)` 扫描 `g_proc64_user_slot[]` 会命中槽位复用后的旧 PCB 映射（例如 uthread runner 的 PCB），把 runner 栈顶 `0x3E18000` 当作该用户进程主线程栈，syscall 入口帧覆盖 runner 保存帧 `0x3E17F50`，恢复 `ret` 变成 `0x0` 或 `0x100286`，随后 `RSP=0` 触发 `#PF vector=0xE` 或 canary 损坏。③ 上下文经 `sti;hlt` 唤醒或中断 iret 恢复时不走 `process64_schedule` 返回路径，旧进程 `running_on` 未清，ZOMBIE 子进程 `waitpid` 无限返回 `-11`。
+- 修复：① `user_process_proc64_slot(uslot)` 只以活动 `user_procs[uslot].proc64_slot` 为权威，废弃槽位表扫描；`process64_create()` 初始化新 PCB 时 `user_process_set_proc64_slot(idx, -1)` 清除复用残留。② `smp_timer_tick()` 顶部调用 `process64_retire_switched_old(cpu_id)` 兜底清理 `running_on`。③ `uthread64.c` 改为每个在线 CPU 一个 runner（cpu0 runner 空闲时通过 `process64_bsp_runner_yield()` 让回 idle，AP runner 保持 `sti;hlt` 等待）；`uthread_t` 记录线程所属 owner 主线程核 `home_cpu`（远程线程再 clone 继承），offer 只投递到「非调用核 `c`、非 `home_cpu`」且 `!g_remote_active && offer<0` 的在线 runner；清理空闲 runner 核上的残留 `run_cpu` 时必须同时满足 `!g_remote_active[cc]`，修复活跃远程线程的 `g_ut_cur` 被误清零导致 `uthread_exit_current()` 返回 0 的问题。④ `uthread_timer_tick()` 在目标 runner 忙且同 owner 有 READY 非主线程时，最多延迟 30 个 tick 的本地轮转，让 runner 空出后第二条线程仍能走远程 dispatch（满足 `m1_smp_spin_multi` 每 owner 至少 2 条不同 tid 的远程判据）；超过 30 tick 或 runner 空闲即正常本地调度，避免远程长自旋饿死同进程兄弟线程。
+- 验证：最终内核 `sha256 c254e4f0845bbcf13a801e5790429f8c67b51fef1f5a6d96202916e3989862e2`（1,427,424 字节，上限 1,441,792）连续 3 次 `gate64.py --mode shell --smp 2 --img /tmp/c211e.img` PASS；`gate64_shell_smp2_pass_run1..3.txt` 均为 `GATE64-SHELL smp=2: PASS`，`serial_c2_11_shell_smp2_run1.txt` 含 `[CSTRESS] RESULT: PASS`、`[M1:futex] RESULT: PASS`、`[M1:smp] RESULT: PASS`（`c0=517537792 c1=12124160`）、`[M1:smpwait] RESULT: PASS`、`[M1:smpmulti] RESULT: PASS`、`[KTEST64] RESULT: PASS`，0 PANIC/0 `STACK SMASHING`/0 `[TLB] WARN`/0 `cancel timeout`。
+- 证据：`docs/status/evidence-c6-system-2026-12-25/c2_11_shell_smp2_pass_summary.txt`、`serial_c2_11_shell_smp2_run1.txt`、`gate64_shell_smp2_pass_run1.txt`~`run3.txt`、`kernel_sha256_c2_11.txt`。
+
+## 2026-12-25 已关闭（32 位带盘门禁）
+
+### OPEN-FS32-SYNC-01：32 位 KUnit 结束未刷 ext2 脏缓存导致第二次带盘启动写盘失败
+- 现象：`tools/gate.sh` 阶段 5 连续三次 `hepu.kunit=1`（同一 64MB 确定性 ext2 盘）中第 1 次 ALL PASS，第 2/3 次 `[KUNIT-FAIL] p3-security/s3_normal_user_denied`、`p3-security/posix_error_table`，串口大量 `[IDE] write: wait_ready FAIL`，断言在 `create own.txt`/`create keep`。完整失败日志 `docs/status/evidence-c6-system-2026-12-25/full_gate_kunit32_fail.txt`、`kunit32_second_boot_fail_before_sync.txt`、`kunit32_third_boot_fail_before_sync.txt`。
+- 根因：32 位 ext2 写路径只更新块缓存/页缓存（`ext2_write_block` 仅标 dirty，`vfs_fsync/vfs_sync` 才回写），KUnit 套件结束后 `hepu.kunit=1` 直接进入桌面，门禁 `timeout 120` 杀 QEMU 而非正常关机/umount；脏元数据只有随机淘汰块落盘，目录/inode 表/位图与 superblock/GDT 写回顺序不一致。对失败盘抽分区跑 `e2fsck -fn`：`Inode 18 ref count is 12, should be 9`、目录计数 15 vs 11、block bitmap 4 块差异、inode bitmap 34-36 差异。下次启动创建 `/data/p3sec` 时 metadata 写回触发 IDE `wait_ready FAIL`（ERR 位未被清，后续写连败）。
+- 修复：`kernel/arch/x86/kernel.c` 的 `kunit_autorun()` 在 `kunit_run_all()` 后（保持原中断状态）调用 `vfs_sync()` → `ide_ext2_sync()` 回写 superblock+GDT 常驻区与全部脏块/脏页，并输出 `[KTEST] ext2 sync OK/FAIL`。这是补上 KUnit 带盘测试的落盘边界，没有修改门禁超时/磁盘重建来绕过。
+- 验证：同镜像同一测试盘连续两次 120s 运行 `hepu.kunit=1` 均 `[KTEST] ext2 sync OK`、`p3-security 2/2`、`[KTEST] RESULT: ALL PASS`（`kunit32_after_sync_boot1.txt`、`kunit32_after_sync_boot2.txt`）；完整 `tools/gate.sh` 全量回归最终 `GATE: PASS`（阶段 5 三次启动 3/3 ALL PASS，见 `full_gate_pass.txt`），详见 C6 状态文档与证据目录。
+
+### OPEN-IDE-FLUSH-BUSY-01：32 位 IDE PIO 写完未等 BSY 清零即 FLUSH，偶发 wait_ready FAIL
+- 现象：修完 KUnit ext2 同步后，完整门禁第二轮在个别干净测试盘首次启动时 `p3-security` 两项均失败并刷大量 `[IDE] write: wait_ready FAIL`；后续启动同一盘可 ALL PASS，冷盘循环复现不稳定。
+- 根因判断：`kernel/drivers/ide.c:ide_write_sectors()` 在 `ide_write_pio()` 写完最后一批数据后立刻 `outb(CMD_FLUSH)`，没有先等 BSY 清零；ATA 要求发命令前设备不处于 BUSY。QEMU 在宿主写回较慢时仍为 BSY，FLUSH 被拒绝/中止并置 ERR，随后 WRITE 的 `ide_wait_ready()` 读到 ERR 位，`attempt` 重试仍失败并连续刷 `wait_ready FAIL`。
+- 修复：`ide_write_pio()` 成功后先 `ide_wait_not_busy(io_base, 40000)` 再发 FLUSH；在 `wait_ready`/`post_pio`/`flush` 失败路径打印状态寄存器十六进制 `st=` 便于后续定位。未放宽超时、未改门禁磁盘重建逻辑。
+- 验证：修复后 32 位内核 `sha256 ba69e2951237f57d2b2e4ee5df25a3d25304b15fcdfdbbbf4cee5ef69415e508` 在确定性新盘连续 50 次 `hepu.kunit=1` 冷启动 50/50 `ALL PASS`（`kunit32_fresh_boot_stress50.txt`）；完整 `tools/gate.sh` 阶段 5 连续 3 次 ALL PASS，总判定 `GATE: PASS`（`full_gate_pass.txt`、`kunit32_gate_pass_run1..3.txt`）。
