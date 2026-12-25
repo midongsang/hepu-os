@@ -40,10 +40,19 @@ K2.0 用户态桌面 shell 已在测试构建 `DESK_DEFAULT=udesk` 下跑通：�
 
 ## 未完成与边界
 
-1. **默认桌面尚未切换（`OPEN-DESK-K2-01`，P1）**：`kernel/shared/desktop/desk_udesk.c` 通过 `hepu_exec("/bin/udesk64.elf")` 同步阻塞运行用户桌面；运行期间 `desktop64_run()` 的 `net64_poll()`、`dhcp64_poll()`、`services_monitor_poll()`、`logd` 与 `ggui64_running/heartbeat` 泵不执行。直接切默认会停掉后台服务，需先完成 K2.1 后台服务泵/非阻塞会话调度。
+1. **默认桌面尚未切换（`OPEN-DESK-K2-01`，P1；`hpdesk` 冻结为回退，不再加功能）**：`kernel/shared/desktop/desk_udesk.c` 通过 `hepu_exec("/bin/udesk64.elf")` 同步阻塞运行用户桌面；运行期间 `desktop64_run()` 的 `net64_poll()`、`dhcp64_poll()`、`services_monitor_poll()`、`logd` 与 `ggui64_running/heartbeat` 泵不执行。直接切默认会停掉后台服务，需先完成 K2.1 后台服务泵/非阻塞会话调度。
 2. **应用对齐（K2.2）**：当前 Dock 只有计算器与 hello-gui 两个测试应用，尚未接入原 `hpdesk` 的文件管理器、任务管理器、设置、浏览器、终端等应用；窗口仅支持关闭/拖拽/z-order，尚无最小化、最大化、任务栏、多桌面。
 3. **启动器模型**：每次启动在启动器下 `fork` 一个子进程并 `execve` 应用，已用非阻塞读 + WNOHANG 回收；尚未改为直接由桌面 `fork` 且不持有 LFB 的其他进程模型。
 4. **内核体积**：本轮后 64 位内核 99.10%，余量 12,960 B；后续 K2.1 涉及内核侧服务泵改造前需同步评估 `OPEN-BOOT-MARGIN-01`。
+
+## 双轨约束与退出条件
+
+K2.0 后代码里同时存在 `hpdesk` 与 `desk_shell`，这是迁移期可回退双轨，不是目标形态，也不维护两个桌面产品：
+
+- `desk_shell` 是唯一目标桌面；`hpdesk` 冻结为默认回退，只修严重阻塞缺陷，不新增功能、不扩 UI/设置。
+- K2.2 只迁移 `hpdesk` 已有应用与能力，不在两边复制平行实现；新需求只落 `desk_shell` 或延后。
+- 切换默认条件：K2.1 后台服务泵/非阻塞会话 + udesk 下网络/日志回归证据；K2.2 应用对齐；`DESK_DEFAULT=udesk` 完整 `gate64` 与默认桌面回归通过。
+- 退役条件：切换默认后一轮稳定回归且无默认回退依赖，即从默认路径退役 `hpdesk`（移除或仅留显式历史构建开关），关闭 `OPEN-DESK-K2-01`，结束双轨维护。
 
 ## 证据与复现
 
@@ -57,4 +66,4 @@ K2.0 用户态桌面 shell 已在测试构建 `DESK_DEFAULT=udesk` 下跑通：�
 
 1. **K2.1（P1）**：为非阻塞用户桌面会话补后台服务泵/调度，使 `net64_poll`、`dhcp64_poll`、`services_monitor_poll`、`logd`、`ggui64_running/heartbeat` 在用户桌面运行期间持续工作；补 `udesk` 模式下的网络/日志回归证据。
 2. **K2.2（P1）**：把 `hpdesk` 应用逐个接到 `desk_shell`（文件管理器、任务管理器、设置、浏览器、终端等），补齐窗口最小化/最大化/任务栏等基础窗口操作。
-3. K2.1/K2.2 都通过后，再切默认 `DESK_DEFAULT=udesk`，跑完整 `gate64` 与默认桌面回归后关闭 `OPEN-DESK-K2-01`；之后回到 `OPEN-UP-UTHREAD-01` / `OPEN-DIST-01` 等既有队列。
+3. K2.1/K2.2 都通过后，再切默认 `DESK_DEFAULT=udesk`，跑完整 `gate64` 与默认桌面回归后关闭 `OPEN-DESK-K2-01`；稳定回归后退役 `hpdesk` 默认路径，结束双轨；之后回到 `OPEN-UP-UTHREAD-01` / `OPEN-DIST-01` 等既有队列。
