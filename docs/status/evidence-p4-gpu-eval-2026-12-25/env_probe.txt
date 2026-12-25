@@ -1,0 +1,18 @@
+date=2026-12-25T12:35:27+08:00
+host_nproc=2
+kernel=6.6.95.bck.4-rc6-amd64
+dev_kvm=no
+dev_dri=no
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6)
+--- virtio video devices ---
+name "virtio-gpu-device", bus virtio-bus
+name "virtio-gpu-gl-pci", bus PCI
+name "virtio-gpu-pci", bus PCI, alias "virtio-gpu"
+name "virtio-vga", bus PCI
+name "virtio-vga-gl", bus PCI
+--- virtio-vga-gl probe ---
+qemu-system-x86_64: -device virtio-vga-gl,help: missing object type 'virtio-gpu-gl-device'
+--- virgl libs ---
+(empty above means no virglrenderer)
+--- virtio-gpu-gl-pci probe ---
+qemu-system-x86_64: -device virtio-gpu-gl-pci,help: missing object type 'virtio-gpu-gl-device'

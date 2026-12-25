@@ -1,0 +1,33 @@
+=== QEMU -device virtio-gpu-pci (modern, default) ===
+[GFX-VIRTIO] backend registered
+[GFX-VIRTIO] initializing virtio-gpu backend...
+[GFX-VIRTIO] probing for virtio-gpu device...
+[GFX-VIRTIO] found virtio-gpu at bus=0x00000000 dev=0x00000003
+[GFX-VIRTIO] IO base=0x0x00000000
+[GFX-VIRTIO] host features=0x0x00000000
+[GFX-VIRTIO] invalid queue size
+[GFX-VIRTIO] failed to init control vq
+[GFX] selected backend: VBE
+[GFX-VIRTIO] initializing virtio-gpu backend...
+[GFX-VIRTIO] probing for virtio-gpu device...
+[GFX-VIRTIO] found virtio-gpu at bus=0x00000000 dev=0x00000003
+[GFX-VIRTIO] IO base=0x0x00000000
+[GFX-VIRTIO] host features=0x0x00000000
+
+=== QEMU -vga virtio (transitional legacy I/O) ===
+[GFX-VIRTIO] backend registered
+[GFX-VIRTIO] initializing virtio-gpu backend...
+[GFX-VIRTIO] probing for virtio-gpu device...
+[GFX-VIRTIO] found virtio-gpu at bus=0x00000000 dev=0x00000002
+[GFX-VIRTIO] IO base=0x0x00000008
+[GFX-VIRTIO] host features=0x0x0000FF00
+[GFX-VIRTIO] invalid queue size
+[GFX-VIRTIO] failed to init control vq
+[GFX] selected backend: VBE
+[GFX-VIRTIO] initializing virtio-gpu backend...
+[GFX-VIRTIO] probing for virtio-gpu device...
+[GFX-VIRTIO] found virtio-gpu at bus=0x00000000 dev=0x00000002
+[GFX-VIRTIO] IO base=0x0x00000008
+[GFX-VIRTIO] host features=0x0x00000000
+[GFX-VIRTIO] invalid queue size
+[GFX-VIRTIO] failed to init control vq
