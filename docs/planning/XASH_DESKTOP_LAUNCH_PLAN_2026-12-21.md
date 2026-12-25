@@ -1,10 +1,10 @@
 ---
 title: "CS 1.6 桌面启动与会话切换路线（2026-12-21）"
 status: completed
-updated: 2026-12-21
+updated: 2026-12-25
 owner: planning
 completed: 2026-12-22
-residual: G0b 独立 3GB 游戏镜像脚本未做
+residual: G0b 独立 3GB 游戏镜像脚本未做（已登记 `OPEN-DIST-01`，P1，见 ROUTE_AND_PRIORITIES_2026-12-25.md）
 ---
 # CS 1.6 桌面启动与会话切换路线（2026-12-21）
 
