@@ -115,6 +115,7 @@ int copy_user_path(char *dst, size_t dstsz, const char *user_path)
 #define SYSCALL_IPC_QUEUE_CREATE SYS_IPC_QUEUE_CREATE
 #define SYSCALL_SHM_CREATE SYS_SHM_CREATE
 #define SYSCALL_SHM_ATTACH SYS_SHM_ATTACH
+#define SYSCALL_SHM_RELEASE SYS_SHM_RELEASE
 #define SYSCALL_LNX64_SHMGET SYS_LNX64_SHMGET
 #define SYSCALL_LNX64_SHMAT  SYS_LNX64_SHMAT
 #define SYSCALL_LNX64_SHMCTL SYS_LNX64_SHMCTL
@@ -3886,6 +3887,14 @@ static int64_t wrap_shm_attach(int64_t a1, int64_t a2, int64_t a3,
     return shm64_attach((int)a1, user_process_get_current_pid());
 }
 
+static int64_t wrap_shm_release(int64_t a1, int64_t a2, int64_t a3,
+                                int64_t a4, int64_t a5, int64_t a6)
+{
+    (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
+    extern int user_process_get_current_pid(void);
+    return (int64_t)shm64_detach((int)a1, user_process_get_current_pid());
+}
+
 /* sys_getpid */
 static int64_t sys_getpid(void)
 {
@@ -5588,6 +5597,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_IPC_RECV] = wrap_ipc_recv,
     [SYSCALL_SHM_CREATE] = wrap_shm_create,
     [SYSCALL_SHM_ATTACH] = wrap_shm_attach,
+    [SYSCALL_SHM_RELEASE] = wrap_shm_release,
     [SYSCALL_LNX64_SHMGET] = wrap_sysv_shmget,
     [SYSCALL_LNX64_SHMAT]  = wrap_sysv_shmat,
     [SYSCALL_LNX64_SHMCTL] = wrap_sysv_shmctl,

@@ -21,6 +21,8 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 ## 2026-12-22 当前执行入口
 
+- **2026-12-25 K2.0 用户态桌面（当前优先，用户指定“先迁移桌面”）**：ring3 桌面 shell `/bin/udesk64.elf` 已在 `DESK_DEFAULT=udesk` 测试构建跑通：`gate64.py --mode desktop --smp 2` PASS，空桌面、Dock 启动计算器/hello-gui、双窗口、标题栏拖拽、CLICK 计数、标题栏关闭、键盘输入与连续开关 10 次全部通过；同步修复桌面 BSP idle 被 fork 子进程抢占饿死、单线程 `SYS_SLEEP` 忙等、SHM 段关闭泄漏（新增 `SYS_SHM_RELEASE 260` + `shm64_detach`），启动器改为非阻塞读 + WNOHANG 回收。默认构建仍为 `DESK_DEFAULT=hpdesk`（已恢复并回归 desktop/shell SMP2 PASS；64 位内核 1,428,832 B，99.10%，余量 12,960 B）。**下一步 P1：K2.1 后台服务泵/非阻塞会话（解除 `desk_udesk.c` 同步 `hepu_exec` 对 `net64_poll`/`dhcp64_poll`/`services_monitor_poll`/`logd`/heartbeat 的阻塞）→ K2.2 hpdesk 应用接入与窗口基础操作 → 切默认 `DESK_DEFAULT=udesk` 并关闭 `OPEN-DESK-K2-01`；K2 完成后再接 `OPEN-UP-UTHREAD-01` → `OPEN-DIST-01` 等队列。** 详见 [K2 状态](../status/K2_USERSPACE_DESKTOP_2026-12-25.md)、证据 `docs/status/evidence-k2-userspace-desktop-2026-12-25/`。
+
 > 总优先级仍以本文件为唯一来源；下列是当前生效的专项计划。旧专项计划已在各自 frontmatter 标为 `historical` / `completed` / `frozen`，索引把它们排在“历史 / 参考 / 冻结”段，不再代表当前执行顺序。
 
 - **2026-12-24 深夜最新进度**：`OPEN-C2-08/09` 已修复并完整 SMP2 G3 PASS 关闭；`OPEN-C2-10` 已定位 AP 定时器每 tick 无条件调度根因并修复（含 64 位/32 位 futex 等待循环 `stack_busy` 边界），最终内核 `4011d17f...` 的 SMP2 G3 `lp2_fix24`（422.5s）、`lp2_fix25`（410.2s）、`lp2_fix26`（413.5s）连续三轮完整 PASS：`ctx_sw 305065→65484/66510/62000`（降约 78%）、map_load 528.0→290.8/280.7/278.7s、总时长 683.3→422.5/410.2/413.5s，证据 `docs/status/evidence-c2-open-c2-10-2026-12-24/fix24-g3-pass/`、`fix25-g3-pass/`、`fix26-g3-pass/`，`OPEN-C2-10` 关闭；`OPEN-C2-07` 达成最终内核连续 3 轮完整 G3 PASS（无启动停滞/零帧/PANIC/输入丢失）并关闭。当前 C2 剩余其它 P2/兼容边界（`OPEN-UT-BLOCK-01`、`OPEN-EXEC-02`、`OPEN-SMP4-01`、`OPEN-INT80-02`、`OPEN-FUTEX-01/02` 等，不阻塞主线）；下一步按路线进入 C3 音频 OSS。

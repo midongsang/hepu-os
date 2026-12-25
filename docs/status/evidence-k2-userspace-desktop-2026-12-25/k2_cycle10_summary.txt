@@ -1,0 +1,22 @@
+ready True
+cycle 1: ready=True detach=True
+cycle 2: ready=True detach=True
+cycle 3: ready=True detach=True
+cycle 4: ready=True detach=True
+cycle 5: ready=True detach=True
+cycle 6: ready=True detach=True
+cycle 7: ready=True detach=True
+cycle 8: ready=True detach=True
+cycle 9: ready=True detach=True
+cycle 10: ready=True detach=True
+ALL_OK True bad ['[DESKOWN] zorder/focus selftest PASS pass=0x3 reject=0x0 create_probe=0x1 fail_code=0x0', '[DESKOWN] selftest PASS pass=00000003 reject=00000000 create_probe=00000001 fail_code=00000000']
+[SHM64] detach-destroy id=0x1 pid=0x64 pages=0x73
+[SHM64] detach-destroy id=0x2 pid=0x64 pages=0x73
+[SHM64] detach-destroy id=0x3 pid=0x64 pages=0x73
+[SHM64] detach-destroy id=0x4 pid=0x64 pages=0x73
+[SHM64] detach-destroy id=0x5 pid=0x64 pages=0x73
+[SHM64] detach-destroy id=0x6 pid=0x64 pages=0x73
+[SHM64] detach-destroy id=0x7 pid=0x64 pages=0x73
+[SHM64] detach-destroy id=0x8 pid=0x64 pages=0x73
+[SHM64] detach-destroy id=0x9 pid=0x64 pages=0x73
+[SHM64] detach-destroy id=0xA pid=0x64 pages=0x73

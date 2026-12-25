@@ -3105,14 +3105,19 @@ int uthread_has_runnable_sibling(void)
     int cur_tid = -1;
     if (g_ut_cur[c] >= 0 && g_ut_cur[c] < MAX_UTHREADS && g_ut[g_ut_cur[c]].used)
         cur_tid = g_ut[g_ut_cur[c]].tid;
-    int found = 0;
+    int owned = 0, found = 0;
     for (int i = 0; i < MAX_UTHREADS; i++) {
         if (!g_ut[i].used || g_ut[i].owner != owner) continue;
+        owned++;
         if (g_ut[i].state != UT_READY) continue;
         if (g_ut[i].tid == cur_tid) continue;
         found = 1;
-        break;
     }
+    /* 单线程进程（只有自己的主线程槽）没有兄弟线程。用户态桌面经
+     * user_process_switch 直接切入新槽时 g_ut_cur 仍指向父进程主线程，
+     * 主线程会被误判成「可运行兄弟」，导致 SYS_SLEEP 立即返回变成忙等
+     * （K2.0 实测 hello-gui 几秒内 ticks=79361）。 */
+    if (owned <= 1) found = 0;
     ut_unlock(lk);
     return found;
 }
