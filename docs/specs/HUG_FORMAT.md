@@ -395,9 +395,9 @@ Manifest 为**未压缩 UTF-8 JSON 对象**（无 BOM），最大 `1 MiB`；`man
 | `version` | 字符串 | 1–64 个 UTF-8 字节，展示版本号（建议 semver，格式不强制） |
 | `version_code` | 整数 | `1..4294967295`；同一 `app_id` 必须单调递增，用于更新判定 |
 | `target_arch` | 字符串数组 | 非空、不重复；元素取自 `x86_64`、`arm64`、`i386`；表示包内所有可执行/库文件的架构集合，不只是入口架构 |
-| `runtime` | 字符串 | 已知值：`native64`（64 位原生 ELF 入口，由宿主原生/安卓 arm64 运行层加载）；其他值读取器明确拒绝 |
-| `session` | 字符串 | `none`（无图形，stdout/stderr 或日志）、`display`（共享画布 + 触摸，安卓端使用）、`x11`（HepuOS X11 桌面会话）；宿主不支持该值时拒绝启动并给出原因 |
-| `entry` | 字符串 | 文件树中的相对路径；必须指向普通文件且带可执行位；`runtime=native64` 时必须是匹配 `target_arch` 的 ELF64 |
+| `runtime` | 字符串 | 已知值：`native64`（64 位原生 ELF 入口，HepuOS 原生或安卓 arm64 运行层加载）、`linux64`（HepuOS Linux ABI 64 位兼容运行）、`linux32`（HepuOS Linux ABI 32 位兼容运行）、`session-x11`（HepuOS 全屏 X11 会话，等价于 `linux64` + `session=x11`）；其他值读取器明确拒绝 |
+| `session` | 字符串 | `none`（无图形，stdout/stderr 或日志）、`display`（共享画布 + 触摸，安卓端使用）、`x11`（HepuOS X11 桌面会话）、`fbdev`（HepuOS fbdev 窗口/全屏）；宿主不支持该值时拒绝启动并给出原因 |
+| `entry` | 字符串 | 文件树中的相对路径；必须指向普通文件且带可执行位；`runtime=native64` 时必须是匹配 `target_arch` 的 ELF64；`runtime=linux64/linux32/session-x11` 时必须与对应兼容运行时的入口约定一致 |
 | `min_memory_mb` | 整数 | `1..1048576`；安装端用于空间/内存提示，不代替真实分配失败处理 |
 
 可选字段：
@@ -405,10 +405,13 @@ Manifest 为**未压缩 UTF-8 JSON 对象**（无 BOM），最大 `1 MiB`；`man
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `description` | 字符串 | 最多 2048 个 UTF-8 字节，可省略 |
+| `category` | 字符串 | `app` / `game` / `tool`，缺省 `app`；桌面与软件中心用于分类，不参与权限判定 |
 | `icon` | 字符串 | 包内相对路径，必须存在于文件树；建议 PNG，格式由展示端决定；不存在时用默认图标 |
+| `requires` | 字符串数组 | 所需系统运行库包名（如 `runtime-x11`、`runtime-32`、`runtime-gl-llvmpipe`）；由 HepuOS 安装/启动端检查，不允许包内文件写入 `/usr` 替代；安卓端忽略未知值但可据此提示不兼容 |
 | `args` | 字符串数组 | 最多 32 项，每项最多 1024 字节，禁止 NUL；启动时按原样传参，不经过 shell 展开 |
 | `min_os_version` | 字符串 | 1–32 字节；HepuOS 侧最低系统版本（宿主可比较后拒绝），其他宿主可忽略 |
 | `min_service_version` | 字符串 | 1–32 字节；安卓「赫普服务」最低版本，仅安卓端解释 |
+| `env` | 对象 | 最多 32 个 `字符串→字符串` 项；仅由宿主启动器注入应用进程环境，不允许包内脚本修改全局环境；禁止 NUL |
 | `permissions` | 数组 | 语义同 HUG1 §3.1（每项 `name`/`reason`/`required`）；缺省 `[]`；不因包声明自动获得系统权限 |
 | `sandbox` | 对象 | 语义同 HUG1 §3.2；缺省为 `{"network":"deny","filesystem":"isolated","ipc":"none"}` |
 
@@ -496,7 +499,7 @@ Manifest 为**未压缩 UTF-8 JSON 对象**（无 BOM），最大 `1 MiB`；`man
 2. **完整性校验**：校验所有块的 `raw_size`/`stored_size`/CRC32 与文件 CRC32；如声明签名，按 §10.7 用受信任公钥验签；任何失败都不能进入已安装状态。
 3. **空间检查**：安装前检查至少 `sum(file.size) + 索引/元数据开销` 的可用空间（运行端可留安全余量）；数据不足时明确提示，不能装到一半才失败。
 4. **事务安装**：在临时 staging 目录展开文件树（或按文件按需展开），确认全部成功后原子替换到 `/data/apps/<app_id>`（HepuOS）或安卓应用私有目录；失败清理 staging；保留既有配置/存档目录（HepuOS 为 `/cfg/<app_id>`）的语义与 HUG2 一致。
-5. **启动检查**：安装成功不代表本机能运行：启动前检查 `runtime`、`session`、`target_arch`、`entry` 存在且可执行，以及入口架构与宿主匹配；不匹配时拒绝启动并说明原因（例如安卓端拒绝 `session=x11` 或 x86_64 入口）。HepuOS 的 `hepkg` 只负责安装和登记，实际会话拉起由桌面/会话管理器负责。
+5. **启动检查**：安装成功不代表本机能运行：启动前检查 `runtime`、`session`、`target_arch`、`entry` 存在且可执行，以及入口架构与宿主匹配；不匹配时拒绝启动并说明原因（例如安卓端只接受 `runtime=native64`、`session=none/display`、`target_arch` 含 `arm64` 的入口，拒绝 `session=x11`、x86_64 入口以及 Linux 兼容运行时；HepuOS 按 `native64`/`linux64`/`linux32`/`session-x11` 路由到原生加载或 Linux 兼容/X11 会话）。`requires` 未满足时给出缺失运行库名，不静默失败；HepuOS 的 `hepkg` 只负责安装和登记，实际会话拉起由桌面/会话管理器负责。
 6. **执行参数**：工作目录为安装根目录；`args` 按数组原样传递；不进行 shell 展开；环境变量与权限按宿主沙盒策略决定，格式本身不授予额外系统权限。
 
 ### 10.9 兼容读取顺序与迁移规则
@@ -552,5 +555,5 @@ Manifest 为**未压缩 UTF-8 JSON 对象**（无 BOM），最大 `1 MiB`；`man
 
 - `hug`：`pack` 生成 HUG3、`unpack` 按文件树解开、`info` 输出 manifest/文件数/架构/块数/大小/签名状态、`verify` 校验头/索引/CRC/路径安全/可选签名、`install` 走 §10.8 事务；`hug info --json` 输出的元数据供应用源生成使用（`format`、`app_id`、`name`、`version`、`version_code`、`arch`/`target_arch`、`session`、`entry`、`description`、`sha256`、`size`）。
 - `hbuild`：`pack` 支持把多文件构建产物与资源清单放入 HUG3；`release` 编排 build → pack → verify → 计算 sha256/size → 输出 `repo.json` schema 2 条目；`--target android-arm64` 与 `native` 两个目标共用同一套 HUG3 写出器。
-- 应用源 `repo.json` schema 2 只做兼容性扩展（新增 `format`、`version_code`、`target_arch`、`signature`/`keys` 等），schema 1 继续可读；`update.json` 仍属于安卓服务自身更新，不进入 HUG 格式规范。
+- 应用源 `repo.json` schema 2 只做兼容性扩展（新增 `format`、`version_code`、`target_arch`、`category`、`requires`、`signature`/`keys` 等），schema 1 继续可读；安装包完整性哈希 `sha256`/`size` 由应用源索引给出（不放在会被自身哈希覆盖的 manifest 内）；`update.json` 仍属于安卓服务自身更新，不进入 HUG 格式规范。
 - 当前 HUG3 是**规范草案**：在 `hug`/`hbuild`/`hepkg` 实现并通过两端回归前，不把“支持 HUG3”写成已实现能力。
