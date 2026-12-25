@@ -280,14 +280,11 @@ int process64_get_idx_on_cpu(int cpu)
  * 各自独立 kstack。找不到时返回 0，调用方回退 t->kstack_top。 */
 uint64_t process64_stack_top_for_user_slot(int uslot)
 {
-    extern int user_process_slot_for_proc64_slot(int pidx);
-    if (uslot < 0) return 0;
-    for (int i = 0; i < MAX_PROCESSES; i++) {
-        if (!processes[i].stack || processes[i].stack_size == 0) continue;
-        if (user_process_slot_for_proc64_slot(i) != uslot) continue;
-        return (uint64_t)processes[i].stack + processes[i].stack_size;
-    }
-    return 0;
+    extern int user_process_proc64_slot(int uslot);
+    int i = user_process_proc64_slot(uslot);
+    if (i < 0 || i >= MAX_PROCESSES) return 0;
+    if (!processes[i].stack || processes[i].stack_size == 0) return 0;
+    return (uint64_t)processes[i].stack + processes[i].stack_size;
 }
 static int next_cpu_assign = 0;  /* 轮询分配CPU */
 
@@ -521,6 +518,8 @@ int process64_create(const char *name, void (*entry)(void), int priority)
     /* 初始化PCB */
     { extern void syscall64_clear_fork_snap(int); syscall64_clear_fork_snap(idx); }
     proc_memset(&processes[idx], 0, sizeof(process_t));
+    { extern int user_process_set_proc64_slot(int, int);
+      user_process_set_proc64_slot(idx, -1); }
     proc_init_fx(&processes[idx]);
     processes[idx].pid = next_pid++;
     processes[idx].state = PROC_STATE_READY;

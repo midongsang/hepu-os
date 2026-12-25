@@ -335,7 +335,9 @@ int ide_write_sectors(uint32_t lba, const uint8_t *buffer, uint32_t count)
     for (int attempt = 0; attempt < 2; attempt++) {
         ide_select_drive(io_base, drive->drive);
         if (ide_wait_ready(io_base, 40000) != 0) {
-            serial_puts(0x3F8, "[IDE] write: wait_ready FAIL\n");
+            serial_puts(0x3F8, "[IDE] write: wait_ready FAIL st=");
+            serial_puthex(0x3F8, inb(io_base + IDE_REG_STATUS));
+            serial_puts(0x3F8, "\n");
             continue;
         }
 
@@ -357,7 +359,19 @@ int ide_write_sectors(uint32_t lba, const uint8_t *buffer, uint32_t count)
 
         /* 写入数据 */
         if (ide_write_pio(io_base, buffer, count) != 0) {
-            serial_puts(0x3F8, "[IDE] write: pio FAIL\n");
+            serial_puts(0x3F8, "[IDE] write: pio FAIL st=");
+            serial_puthex(0x3F8, inb(io_base + IDE_REG_STATUS));
+            serial_puts(0x3F8, "\n");
+            continue;
+        }
+        /* ATA 协议：PIO 最后一批数据写完后设备可能仍在 BSY（把数据落盘/更新状态），
+         * 必须等 BSY 清零再发下一条命令；否则 FLUSH 会被处于 BUSY 的设备拒绝/
+         * 中止，ERR 位置位并残留，下一条 WRITE 的 wait_ready 永久失败
+         * （32 位带盘 KUnit 首次启动偶发 p3-security wait_ready FAIL 的根因）。 */
+        if (ide_wait_not_busy(io_base, 40000) != 0) {
+            serial_puts(0x3F8, "[IDE] write: post_pio FAIL st=");
+            serial_puthex(0x3F8, inb(io_base + IDE_REG_STATUS));
+            serial_puts(0x3F8, "\n");
             continue;
         }
         rc = (int)count;
@@ -368,6 +382,9 @@ int ide_write_sectors(uint32_t lba, const uint8_t *buffer, uint32_t count)
     /* 刷新缓存：FLUSH 后只需等待 !BUSY（QEMU 对 FLUSH 的 DRDY 置位时序宽松，强制等 DRDY 会超时） */
     outb(io_base + IDE_REG_COMMAND, IDE_CMD_FLUSH);
     if (ide_wait_not_busy(io_base, 100000) != 0) {
+        serial_puts(0x3F8, "[IDE] write: flush FAIL st=");
+        serial_puthex(0x3F8, inb(io_base + IDE_REG_STATUS));
+        serial_puts(0x3F8, "\n");
         return -1;
     }
 

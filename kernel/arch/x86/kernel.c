@@ -449,6 +449,16 @@ int kunit_autorun(void)
     }
     int ktest_fail = kunit_run_all();
     if (!ktest_irq_was_on) __asm__ volatile("cli");
+    /* KUnit 带盘套件结束即把 ext2 脏缓存/位图/inode 表与 superblock+GDT 一并
+     * 落盘：hepu.kunit=1 随后进入桌面，门禁按固定超时回收 QEMU，不会走正常
+     * 关机/umount；不先同步会让下一次启动看到写回顺序错乱的半持久文件系统
+     * （第二次带盘启动 p3-security 写盘报 IDE wait_ready FAIL）。 */
+    {
+        extern int vfs_sync(void);
+        int sync_rc = vfs_sync();
+        serial_puts(0x3F8, sync_rc == 0 ? "[KTEST] ext2 sync OK\n"
+                                        : "[KTEST] ext2 sync FAIL\n");
+    }
     serial_puts(0x3F8, ktest_fail ? "[KTEST] RESULT: FAIL\n"
                                   : "[KTEST] RESULT: ALL PASS\n");
     return ktest_fail;

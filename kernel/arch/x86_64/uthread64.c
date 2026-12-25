@@ -43,6 +43,7 @@ typedef struct {
     uint64_t sret_rip, sret_rflags, sustack;
     uint64_t clear_tid;   /* CLONE_CHILD_CLEARTID 的用户地址：退出时清零并唤醒 join */
     int is_main;          /* 1=owner 的主线程（bind_main），0=clone 出来的线程 */
+    int home_cpu;         /* 线程所属进程主线程所在核（clone 时记录），远程只派往对侧核 */
     uint64_t cs, ss;      /* 32 位兼容线程必须恢复 compat 代码/栈段 */
     uint64_t gsbase;      /* i386 compat 的 TLS 基址（MSR_KERNEL_GS_BASE） */
     int compat32;
@@ -228,7 +229,8 @@ static uint8_t g_remote_runner_fx[16][512] __attribute__((aligned(16)));
 static int g_remote_ready = 0;
 static int g_remote_initing = 0;
 static int g_remote_runner_cpu = -1;
-static int g_remote_runner_idx = -1;
+static int g_remote_runner_idx[MAX_CPUS];
+static unsigned char g_remote_wait_ticks[MAX_UTHREAD_OWNERS];
 static int g_remote_dispatches = 0;
 static int g_remote_exits = 0;
 static int g_remote_yields = 0;
@@ -302,7 +304,7 @@ void uthread_debug_dump_all(const char *why)
     vga_puts_nolock("[UTDUMP] remote runner_cpu=");
     ut_dump_int("", g_remote_runner_cpu);
     vga_puts_nolock(" runner_idx=");
-    vga_put_hex_nolock((uint64_t)g_remote_runner_idx);
+    vga_put_hex_nolock((uint64_t)g_remote_runner_idx[0]);
     vga_puts_nolock(" ready=");
     ut_dump_int("", g_remote_ready);
     vga_puts_nolock(" initing=");
@@ -690,6 +692,7 @@ int uthread_bind_main_ctx(int owner, int tid, uint64_t rip, uint64_t rsp,
             g_ut[i].futex_addr = 0;
             g_ut[i].futex_bitset = 0xFFFFFFFFu;
             g_ut[i].is_main = 1;
+            g_ut[i].home_cpu = -1;
             { int cc = ut_cpu();
               /* 跨核 fork 时子进程 owner 尚未在当前 CPU 运行：不能把子进程
                * 主线程槽绑成父进程所在 CPU，也不能覆盖本核 g_ut_cur（父进程
@@ -750,6 +753,15 @@ int uthread_create(int owner, uint64_t rip, uint64_t rsp, uint64_t fsbase)
             g_ut[i].futex_addr = 0;
             g_ut[i].futex_bitset = 0xFFFFFFFFu;
             g_ut[i].is_main = 0;
+            {   /* 远程线程再 clone 时继承 owner 主线程所在核，而非当前执行核 */
+                int hc = ut_cpu();
+                int ci = g_ut_cur[hc];
+                if (ci >= 0 && ci < MAX_UTHREADS && g_ut[ci].used &&
+                    g_ut[ci].owner == owner && !g_ut[ci].is_main &&
+                    g_ut[ci].home_cpu >= 0)
+                    hc = g_ut[ci].home_cpu;
+                g_ut[i].home_cpu = hc;
+            }
             g_ut[i].run_cpu = -1;
             g_ut[i].stack_busy = 0;
             g_ut[i].remote_cpu = -1;
@@ -1132,31 +1144,26 @@ static void ut_try_offer_remote_locked(int c, int owner, int cur)
 {
     uint64_t rl = ut_remote_lock();
     if (!g_remote_ready) { ut_remote_unlock(rl); return; }
-    int rcpu = g_remote_runner_cpu;
-    if (rcpu < 0 || rcpu == c) { ut_remote_unlock(rl); return; }
-    if (g_remote_active[rcpu] || g_remote_offer_ut[rcpu] >= 0) {
-        ut_remote_unlock(rl);
-        return;
-    }
-    /* AP 此刻若正在 runner 内核循环里（进程 PID == runner pid），说明没有
-     * 任何 uthread 在 AP 上执行；其它线程残留的 run_cpu==rcpu 都是进程
-     * 切换后没清理的旧值。留着会让候选检查 run_cpu>=0 永久跳过它，
-     * 而 AP 已在 runner hlt 等 offer —— 双方互等（OPEN-C2-07：LP2 实测
-     * c1_pid=8(uthread_runner)，Xorg 0x3EA run_cpu=1/READY，offer 停在 7）。 */
     {
         extern int process64_get_pid_on_cpu(int cpu);
-        if (g_remote_runner_idx > 0 &&
-            process64_get_pid_on_cpu(rcpu) == g_remote_runner_idx) {
-            for (int i = 0; i < MAX_UTHREADS; i++) {
-                if (g_ut[i].used && g_ut[i].run_cpu == rcpu &&
-                    g_ut[i].state == UT_READY && !g_ut[i].stack_busy) {
-                    g_ut[i].run_cpu = -1;
+        extern uint32_t smp_get_cpu_count(void);
+        uint32_t cnt = smp_get_cpu_count();
+        uint32_t n = (cnt < 16) ? cnt : 16;
+        /* 空闲 runner 核（PID==runner pid 且未 active）上，其它线程残留的
+         * run_cpu 都是进程切换后的旧值，先清掉，避免候选被永久跳过。 */
+        for (uint32_t cc = 0; cc < n; cc++) {
+            if (g_remote_runner_idx[cc] > 0 && !g_remote_active[cc] &&
+                process64_get_pid_on_cpu((int)cc) == g_remote_runner_idx[cc]) {
+                for (int i = 0; i < MAX_UTHREADS; i++) {
+                    if (g_ut[i].used && g_ut[i].run_cpu == (int)cc &&
+                        g_ut[i].state == UT_READY && !g_ut[i].stack_busy)
+                        g_ut[i].run_cpu = -1;
                 }
+                g_ut_cur[cc] = -1;
             }
-            g_ut_cur[rcpu] = -1;
         }
     }
-    int cand = -1, cand_owner = -1;
+    int cand = -1, cand_owner = -1, rcpu = -1;
     for (int pass = 0; pass < 2 && cand < 0; pass++) {
         int lo = (pass == 0) ? owner : 0;
         int hi = (pass == 0) ? owner + 1 : MAX_UTHREAD_OWNERS;
@@ -1168,28 +1175,44 @@ static void ut_try_offer_remote_locked(int c, int owner, int cur)
             for (int i = 0; i < MAX_UTHREADS; i++) {
                 if (i == cur) continue;
                 if (!g_ut[i].used || g_ut[i].owner != ow) continue;
-                /* 主线程随进程上下文调度，不能和进程里的同一执行流并行
-                 * offer 到远程 runner（fork 子进程主线程 run_cpu 初始为 -1
-                 * 时曾被误 offer，造成同一条主线程双跑/owner 退出卡住）。 */
+                /* 主线程随进程上下文调度，不能 offer 到远程 runner（fork 子进程
+                 * 主线程 run_cpu 初始为 -1 时曾被误 offer，造成同一执行流双跑）。 */
                 if (g_ut[i].is_main) continue;
                 if (g_ut[i].no_remote) continue;
                 if (g_ut[i].state != UT_READY) continue;
                 if (g_ut[i].run_cpu >= 0 || g_ut[i].remote_cpu >= 0) continue;
                 if (g_ut[i].stack_busy) continue;
                 if (!ut_rip_mapped_owner(ow, g_ut[i].rip)) continue;
-                cand = i;
-                cand_owner = ow;
-                break;
+                /* 只派到与 owner 主线程所在核对侧的空闲 runner：
+                 * 同核派发会和主线程互相抢占/形成同核自旋死锁。 */
+                int tcpu = (g_ut[i].home_cpu >= 0) ? g_ut[i].home_cpu : c;
+                rcpu = -1;
+                {
+                    extern uint32_t smp_get_cpu_count(void);
+                    extern int smp_cpu_is_online(uint32_t cpu_id);
+                    uint32_t cnt = smp_get_cpu_count();
+                    uint32_t n = (cnt < 16) ? cnt : 16;
+                    for (uint32_t cc = 0; cc < n; cc++) {
+                        if ((int)cc == c || (int)cc == tcpu) continue;
+                        if (!smp_cpu_is_online(cc)) continue;
+                        if (g_remote_runner_idx[cc] <= 0) continue;
+                        if (g_remote_active[cc] || g_remote_offer_ut[cc] >= 0) continue;
+                        rcpu = (int)cc;
+                        break;
+                    }
+                }
+                if (rcpu < 0) continue;
+                cand = i; cand_owner = ow; break;
             }
         }
     }
-    if (cand < 0) { ut_remote_unlock(rl); return; }
+    if (cand < 0 || rcpu < 0) { ut_remote_unlock(rl); return; }
     g_ut[cand].remote_cpu = rcpu;
     __sync_synchronize();
     g_remote_offer_owner[rcpu] = cand_owner;
     g_remote_offer_ut[rcpu] = cand;
     /* 释放 remote 锁后仍持 g_ut_lock，claim 必须等本核放表锁才能取走 offer；
-     * 打印 offer 行不会与 AP 的 dispatch 行乱序。 */
+     * 打印 offer 行不会与 runner 的 dispatch 行乱序。 */
     ut_remote_unlock(rl);
     static unsigned offer_log_n;
     if (offer_log_n < 64 || (offer_log_n % 1000U) == 0U) {
@@ -1620,7 +1643,7 @@ static void ut_remote_run_slot(int c, int slot)
     }
     int pidx = process64_current_index();
     { extern int process64_get_current_pid(void);
-      g_remote_runner_idx = process64_get_current_pid(); }
+      g_remote_runner_idx[c] = process64_get_current_pid(); }
     if (!user_process_set_proc64_slot(pidx, owner)) {
         ut_remote_abort_slot(c, slot, owner);
         return;
@@ -1745,7 +1768,7 @@ static void uthread_remote_runner_entry(void)
             __asm__ volatile("sti" ::: "memory");
             continue;
         }
-        if (g_remote_runner_cpu == 0 && c == 0) {
+        if (c == 0) {
             /* BSP 顶层桌面在 idle 上下文里：runner 空闲时主动让回 idle，
              * 不能像 AP 那样 sti;hlt 独占 cpu0。 */
             __asm__ volatile("sti" ::: "memory");
@@ -1763,8 +1786,12 @@ static void uthread_remote_runner_entry(void)
  * 远程线程让出回到 runner hlt 后，下一 tick 再把 CPU 还给本地进程。 */
 int uthread_is_remote_runner_pid(int pid)
 {
-    int r = __atomic_load_n(&g_remote_runner_idx, __ATOMIC_ACQUIRE);
-    return (r > 0 && pid == r) ? 1 : 0;
+    if (pid <= 0) return 0;
+    for (int c = 0; c < MAX_CPUS; c++) {
+        if (__atomic_load_n(&g_remote_runner_idx[c], __ATOMIC_ACQUIRE) == pid)
+            return 1;
+    }
+    return 0;
 }
 
 int uthread_remote_runner_needed(int cpu)
@@ -1781,7 +1808,7 @@ int uthread_remote_init(void)
 {
     uint64_t lk = ut_remote_lock();
     if (g_remote_ready) {
-        int ok = g_remote_runner_idx >= 0 ? 1 : 0;
+        int ok = g_remote_runner_idx[0] >= 0 ? 1 : 0;
         ut_remote_unlock(lk);
         return ok;
     }
@@ -1799,31 +1826,44 @@ int uthread_remote_init(void)
     if (!process64_ap_sched_ready()) { lk = ut_remote_lock(); g_remote_initing = 0; ut_remote_unlock(lk); return -2; }
     uint32_t cnt = smp_get_cpu_count();
     if (cnt < 2) { lk = ut_remote_lock(); g_remote_initing = 0; ut_remote_unlock(lk); return -3; }
-    int ap = 0;   /* C2 OPEN-C2-05: runner 放 BSP(cpu0)，与 AP 上的主线程真正并行 */
-    if (!smp_cpu_is_online(0)) { lk = ut_remote_lock(); g_remote_initing = 0; ut_remote_unlock(lk); return -4; }
-    int pid = process64_create_suspended("uthread_runner",
-                                         uthread_remote_runner_entry, 4 /*DBG RT*/);
-    if (pid <= 0) { lk = ut_remote_lock(); g_remote_initing = 0; ut_remote_unlock(lk); return pid; }
-    process64_set_parent_pid(pid, 0);
-    process64_set_affinity(pid, ap);
-    process64_enqueue_pid(pid);
-    { extern void process64_set_bsp_runner_placement(int pid);
-      process64_set_bsp_runner_placement(pid); }   /* enqueue 会重算 bsp_* 标记，必须之后设置 */
-    lk = ut_remote_lock();
-    g_remote_runner_cpu = ap;
-    g_remote_runner_idx = pid;
-    g_remote_ready = 1;
-    g_remote_initing = 0;
-    __sync_synchronize();
-    ut_remote_unlock(lk);
-    { uint64_t pf = print_lock_acquire();
-      vga_puts_nolock("[UTREMOTE] init runner pid=");
-      vga_put_hex_nolock((uint64_t)pid);
-      vga_puts_nolock(" cpu=");
-      vga_put_hex_nolock((uint64_t)ap);
-      vga_puts_nolock("\n");
-      print_lock_release(pf); }
-    return pid;
+    {
+        extern int smp_cpu_is_online(uint32_t cpu_id);
+        int made = 0, last_pid = -1;
+        uint32_t n = (cnt < MAX_CPUS) ? cnt : MAX_CPUS;
+        for (uint32_t cc = 0; cc < n; cc++) {
+            if (!smp_cpu_is_online(cc)) continue;
+            int pid = process64_create_suspended("uthread_runner",
+                                                 uthread_remote_runner_entry, 4);
+            if (pid <= 0) continue;
+            process64_set_parent_pid(pid, 0);
+            process64_set_affinity(pid, (int)cc);
+            process64_enqueue_pid(pid);
+            if (cc == 0) {
+                extern void process64_set_bsp_runner_placement(int pid);
+                process64_set_bsp_runner_placement(pid);
+            }
+            g_remote_runner_idx[cc] = pid;
+            last_pid = pid;
+            made++;
+        }
+        if (made == 0) { lk = ut_remote_lock(); g_remote_initing = 0; ut_remote_unlock(lk); return -4; }
+        lk = ut_remote_lock();
+        g_remote_runner_cpu = 0;
+        g_remote_ready = 1;
+        g_remote_initing = 0;
+        __sync_synchronize();
+        ut_remote_unlock(lk);
+        uint64_t pf = print_lock_acquire();
+        vga_puts_nolock("[UTREMOTE] init runners=");
+        vga_put_hex_nolock((uint64_t)made);
+        vga_puts_nolock(" pid0=");
+        vga_put_hex_nolock((uint64_t)g_remote_runner_idx[0]);
+        vga_puts_nolock(" pid1=");
+        vga_put_hex_nolock((uint64_t)g_remote_runner_idx[1]);
+        vga_puts_nolock("\n");
+        print_lock_release(pf);
+        return last_pid;
+    }
 }
 
 /* ---- V0.57.8：线程退出 ------------------------------------------------
@@ -2961,6 +3001,33 @@ void uthread_timer_tick(uint64_t *f)
             g_ut[i].run_cpu = -1;
     }
     ut_try_offer_remote_locked(c, owner, cur);
+
+    /* 远程 runner 正忙/已有 offer 时，同 owner 的 READY 非主线程先最多让出
+     * 30 个 tick 的本地轮转机会，等 runner 空出来走远程 dispatch；超时或
+     * runner 空闲则照常本地调度，避免远程线程长自旋时饿死同进程兄弟线程。 */
+    if (g_remote_ready && owner >= 0 && owner < MAX_UTHREAD_OWNERS) {
+        int busy = 0;
+        for (int cc = 0; cc < MAX_CPUS; cc++) {
+            if (cc == c || g_remote_runner_idx[cc] <= 0) continue;
+            if (g_remote_active[cc] || g_remote_offer_ut[cc] >= 0) { busy = 1; break; }
+        }
+        int eligible = 0;
+        if (busy) {
+            for (int i = 0; i < MAX_UTHREADS; i++) {
+                if (i == cur || !g_ut[i].used || g_ut[i].owner != owner) continue;
+                if (g_ut[i].is_main || g_ut[i].no_remote || g_ut[i].state != UT_READY) continue;
+                if (g_ut[i].run_cpu >= 0 || g_ut[i].remote_cpu >= 0 || g_ut[i].stack_busy) continue;
+                if (!ut_rip_mapped(g_ut[i].rip)) continue;
+                eligible = 1; break;
+            }
+        }
+        if (busy && eligible && g_remote_wait_ticks[owner] < 30) {
+            g_remote_wait_ticks[owner]++;
+            ut_unlock(lk);
+            return;
+        }
+        g_remote_wait_ticks[owner] = 0;
+    }
 
     /* 同 owner 的线程清单：只包含本核可轮转的线程；已交给远程 runner 或
      * 正在别的核运行的线程不能进入本地轮转。 */

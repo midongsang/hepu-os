@@ -315,6 +315,12 @@ void smp_timer_tick(void)
     uint32_t cpu_id = apic64_get_id();
     if (cpu_id < MAX_CPUS) {
         per_cpu_timer_ticks[cpu_id]++;
+        /* 上下文切换完成后，延迟清理已切走进程的 running_on。恢复路径若
+         * 不是从 process64_schedule 返回（例如 runner 被 sti;hlt 唤醒或
+         * 中断 iret 回到用户态），这里兜底，否则父进程 waitpid 永远看到
+         * ZOMBIE 但 running_on>=0。 */
+        extern void process64_retire_switched_old(uint32_t cpu);
+        process64_retire_switched_old(cpu_id);
     }
     /* OPEN-C2-10: AP 时间片每 tick 都记账，不受下面 uthread guard 影响；
      * 到期标志等 guard 放行后由调度块消费。 */

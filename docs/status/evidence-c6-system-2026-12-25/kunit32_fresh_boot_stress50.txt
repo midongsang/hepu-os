@@ -1,0 +1,6 @@
+32-bit IDE PIO idle/BSY wait before FLUSH fix: fresh-disk kunit boot stress
+kernel: build_v250/kernel.elf sha256=ba69e2951237f57d2b2e4ee5df25a3d25304b15fcdfdbbbf4cee5ef69415e508 size=2148252
+method: 50x fresh deterministic ext2 disk (tools/regress/make_smoke32_disk.sh) + qemu-system-i386 hepu.kunit=1, stop after [KTEST] RESULT
+result: pass=50 fail=0 wait_ready_fail=0
+--- fix ---
+kernel/drivers/ide.c: after ide_write_pio success, ide_wait_not_busy(io_base,40000) before CMD_FLUSH; log status byte on wait/post_pio/flush failure

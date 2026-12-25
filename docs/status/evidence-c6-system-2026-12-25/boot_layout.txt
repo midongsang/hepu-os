@@ -1,1 +1,1 @@
-[BOOT-LAYOUT] OK: constants consistent
+[BOOT-LAYOUT] OK: kernel=1427424/1441792 bytes (99.00%), margin=14368
