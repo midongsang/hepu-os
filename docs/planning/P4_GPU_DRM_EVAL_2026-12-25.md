@@ -3,7 +3,7 @@ title: P4 GPU/DRM/显存评估
 status: evaluated
 date: 2026-12-25
 scope: 64 位 gfx64 显示后端、virtio-gpu、DRM/KMS/GEM、virgl
-decision: 暂不实现，转条件触发；先补 P3-2 未跑的软件渲染 A/B
+decision: P4-B/C 暂不实现、条件触发；P4-A（gfx64 后台缓冲回收）已于 2026-12-25 完成
 evidence: docs/status/evidence-p4-gpu-eval-2026-12-25/
 ---
 
@@ -20,6 +20,8 @@ evidence: docs/status/evidence-p4-gpu-eval-2026-12-25/
 3. **旧 32 位 `gfx_virtio.c` 不是可直接参考的可用实现**：实测在 QEMU `virtio-gpu-pci`（现代 PCI）上探到设备但 `IO base=0x0`、`host features=0x0`、`invalid queue size`；换 `-vga virtio`（transitional legacy I/O）后 `IO base=0x8`、`host features=0xFF00`，仍 `invalid queue size`，最终回退 VBE。它还是 32 位物理 PFN 队列的 legacy virtio、present-only 2D 实现，不能直接移植为 64 位后端，也不能当 3D 加速。
 
 因此 64 位继续以 `gfx64` 的 LFB/dispi + 后台缓冲为稳定路径；GPU 只在有 KVM/真机 GPU 或带 virgl 的 QEMU 后再评估。**2D 显示与 virgl/3D 分开验收，不把 2D 出画冒充 3D 加速。**
+
+> 2026-12-25 补充：无 GPU 依赖的 **P4-A 已完成**（`gfx64` 后台缓冲按当前模式精确分配，旧缓冲 1 s 宽限期后延迟释放；RandR 1024×768↔640×480 切换实测 768 页→300 页→768 页并回收旧 768 页，`RESULT PASS`；`gate64.sh` 第 3 轮 `GATE64: PASS`（前两轮 UP `m1_smp_spin_multi` 既有偶发失败，旧内核对照同样复现，已登记 `OPEN-UP-UTHREAD-01`））。P4-B/C 结论不变，仍条件触发。详见 [P4-A 状态](../status/P4A_GFX_BACKBUFFER_2026-12-25.md)。
 
 ## 2. 环境与源码事实
 
@@ -64,7 +66,7 @@ evidence: docs/status/evidence-p4-gpu-eval-2026-12-25/
 
 | 阶段 | 内容 | 验收 |
 |---|---|---|
-| P4-A（不依赖 GPU，可单独做） | `gfx64` 后台缓冲/显示缓冲对象化：可释放旧缓冲、支持至少双缓冲与 worst-case 显存统计；不新建 DRM 用户态 ABI | 连续模式切换/窗口大小变化后缓冲总数/占用有上界；Xorg/Xash/桌面回归 PASS；`/proc/meminfo` 或内核统计能显示回收前后差异 |
+| P4-A（不依赖 GPU，**2026-12-25 已完成**） | `gfx64` 后台缓冲/显示缓冲对象化：可释放旧缓冲、支持至少双缓冲与 worst-case 显存统计；不新建 DRM 用户态 ABI | 验收已满足：按当前模式精确分配（1024×768 768 页/3 MB、640×480 300 页/1.17 MB），缩/扩模均进入 4 槽退休表并在 1 s 后由 present/reserve 释放；RandR 切换 + XTEST `RESULT PASS`，shell-smp2/desktop-smp2 PASS；证据 `docs/status/evidence-p4a-backbuffer-2026-12-25/`。未做 `/proc/meminfo` 图形专用计数，回收通过 `[GFX-BB] reclaim` 串口计数验收 |
 | P4-B（2D virtio-gpu） | 现代 virtio-pci（MMIO/PCI capabilities，非 legacy I/O）控制队列 + cursor 队列；`RESOURCE_CREATE_2D`/`ATTACH_BACKING`/`TRANSFER_TO_HOST_2D`/`FLUSH`；GEM-like 资源回收；无设备时回退 LFB；与 virgl 严格分离 | 同分辨率同场景 A/B：帧间隔 p50/p95、`swap_ms`、vCPU0/vCPU1 占用、资源回收计数；必须至少不劣于 LFB，且失败自动回退；不宣称 3D 加速 |
 | P4-C（virgl 3D） | 仅在有 virglrenderer 的环境做；DRM/KMS/GEM + virtio-gpu virgl 命令提交 | GL 客户端（如 Xash3D GLX）实际出画，独立帧率/CPU 证据；与 P4-B 2D 结果分开报告 |
 
@@ -77,9 +79,13 @@ evidence: docs/status/evidence-p4-gpu-eval-2026-12-25/
 
 ## 6. 下一步
 
-P4 评估收口后，主线回到 **P3-2 未跑项**：`ShadowFB=false` 与 `640×480` 各至少 2 轮 gameplay A/B（同 `LP_NUM_THREADS=2` 口径，记录帧间隔 p50/p95、`swap_ms`、vCPU 占用、门禁结果；无收益即记录并回退）。这与 GPU 无关，能直接判断软件渲染路径还有没有便宜的配置收益，也为将来 P4-B 的 A/B 基线补齐对照。
+**P4-A 已完成（2026-12-25）**，证据 `docs/status/evidence-p4a-backbuffer-2026-12-25/`，状态见 [P4A_GFX_BACKBUFFER_2026-12-25.md](../status/P4A_GFX_BACKBUFFER_2026-12-25.md)；P4-B/C 保持条件触发。
+
+主线回到 **P3-2 未跑项**：`ShadowFB=false` 与 `640×480` 各至少 2 轮 gameplay A/B（同 `LP_NUM_THREADS=2` 口径，记录帧间隔 p50/p95、`swap_ms`、vCPU 占用、门禁结果；无收益即记录并回退）。2026-12-25 当日已构造变体镜像并尝试，但宿主 CPU 争用（`run_delay_usec` 约 37%，同一旧镜像 `xorg ready` 从 23.1s 退化到 47.2s）使 control 轮 map_load 在 900s 超时，未取得有效数据；已登记到 [P3-2 状态](../status/P3_2_RENDER_AB_2026-12-22.md) 第 4 节，待宿主空闲后按 1800s 超时重跑，不把这次失败当作系统回归。
 
 ## 7. 关联文档
+
+- [P4A_GFX_BACKBUFFER_2026-12-25.md](../status/P4A_GFX_BACKBUFFER_2026-12-25.md)（P4-A 状态与证据）
 
 - [CAPABILITY_ROADMAP_2026-12-22.md](CAPABILITY_ROADMAP_2026-12-22.md)
 - [ROADMAP.md](ROADMAP.md)
