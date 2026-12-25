@@ -347,7 +347,7 @@ static pipe_t g_pipes[MAX_PIPES];
  * 旧实现是全局单表，任意进程可对其他进程打开的 fd 做 read/write/close/lseek。
  * 下标 = 当前用户进程槽位（user_process.c 的 MAX_USER_PROCS=8），最后一张表给
  * "无当前用户进程"（内核上下文）。fork 子线程共享父进程的槽位，行为与之前一致。 */
-#define MAX_FD_TABLES 9
+#define MAX_FD_TABLES 17 /* 16 用户进程槽 + 1 个无槽回退表（与 MAX_USER_PROCS 对齐） */
 #define MAX_OPEN_DESCS (MAX_FD_TABLES * MAX_FILES)
 extern int user_process_get_current_slot(void);
 static sys_file_t sys_files_tbl[MAX_FD_TABLES][MAX_FILES];
@@ -1550,8 +1550,12 @@ static int64_t sys_waitpid(int pid, int *status, int options) {
     int any = (pid <= 0);
     int self_key = any ? user_process_get_current_pid() : 0;
     int spin_child = -1;
-    vga_puts("[WAIT] pid="); print_syscall_number((int64_t)pid);
-    vga_puts(" opt="); print_syscall_number((int64_t)options); vga_puts("\n");
+    /* 只记录阻塞等待；WNOHANG 轮询是桌面/应用主循环的常态（每次 5-10ms），
+     * 若逐次打印会占满串口，拖慢所有用户进程导致界面刷新明显延迟。 */
+    if ((options & HEPU_WNOHANG) == 0) {
+        vga_puts("[WAIT] pid="); print_syscall_number((int64_t)pid);
+        vga_puts(" opt="); print_syscall_number((int64_t)options); vga_puts("\n");
+    }
     if ((pid > 0 || any) && (options & HEPU_WNOHANG) == 0) {
         extern uint32_t smp_get_cpu_count(void);
         { extern void user_process_child_wait_begin(void); user_process_child_wait_begin(); }
@@ -4423,6 +4427,8 @@ static int64_t sys_sleep(uint64_t milliseconds)
     extern uint64_t pit64_get_ms(void);
     extern void mem_pressure_tick(void);
     extern void user_process_heartbeat(void);
+    extern int desk_udesk_exec_active(void);
+    extern void desktop64_service_poll(void);
     static uint32_t sd_n;
     if ((++sd_n & 0x1FFFu) == 1) {
         extern int uthread_has_runnable_sibling(void);
@@ -4484,6 +4490,9 @@ static int64_t sys_sleep(uint64_t milliseconds)
          * 内存压力等级能触发当前进程页换出。tick 内部只做 ext2 写和页表
          * 操作，不睡眠；保持 cli 以避免在 syscall 上下文被调度打断。 */
         uint64_t now = pit64_get_ms();
+        /* K2.1: ring3 桌面在 hepu_exec 里同步运行，内核主循环不可达；
+         * 桌面每帧 SYS_SLEEP 的 hlt 循环里替它泵网络/DHCP/服务监督与 gui 心跳。 */
+        if (desk_udesk_exec_active()) desktop64_service_poll();
         if (now - last_pressure >= 1000) {
             last_pressure = now;
             user_process_heartbeat();

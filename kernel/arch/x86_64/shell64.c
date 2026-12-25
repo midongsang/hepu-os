@@ -677,10 +677,12 @@ static void shell_cmd_hepu(int argc, char **argv)
         }
         hepu_nographics = 0;
         extern int desktop64_init(void);
-        extern void desktop64_run(void);
+        extern int desktop64_run(void);
         if (desktop64_init() == 0) {
             vga_puts("Starting GUI...\n");
-            desktop64_run();
+            (void)desktop64_run();
+            vga_puts("GUI ended, returning to text shell\n");
+            { extern void desktop64_text_fallback_begin(void); desktop64_text_fallback_begin(); }
         } else {
             vga_puts("GUI init failed (no VBE)\n");
         }

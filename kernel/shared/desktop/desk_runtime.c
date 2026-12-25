@@ -16,7 +16,7 @@
 #include "desk_api.h"
 
 #ifndef HEPU_DESK_DEFAULT
-#define HEPU_DESK_DEFAULT "hpdesk"
+#define HEPU_DESK_DEFAULT "udesk"
 #endif
 
 
@@ -72,37 +72,26 @@ int desk_start(uint32_t scale_pct)
 
     desk_backend_t *d = desk_current();
     if (!d) {
-        /* 注册表还是空的 —— 把内置的 hpdesk 注册进去再取一次。
-         * 这样上层不必关心"谁先注册", 拿到的一定是能用的桌面。 */
-        /* 两套桌面都注册：64 位默认完整 hpdesk，32 位仍默认 ring3 udesk。
-         *
-         * 64 位默认之所以从 udesk 切回 hpdesk：udesk 的定位是“用户态能拿
-         * LFB、能收输入、能持续提交像素”的最小验证闭环，不是完整桌面。
-         * 发布镜像直接进 udesk 只会看到 HEPU USER DESKTOP 这个窗管壳，
-         * 壁纸/Dock/Settings/应用都不在。完整 hpdesk 已经能在 64 位跑，
-         * 就让它做默认；udesk 保留为 ring3 回归入口，用
-         * `hepu.desk=udesk` 启动参数显式选择。
-         *
-         * 32 位反之：用户态桌面是 32 位的主线，hpdesk 继续做回退。
-         */
+        /* K2：64 位最终桌面只有 ring3 udesk（/bin/udesk64.elf）。
+         * hpdesk 不再是默认或回退；启动失败由上层落文本模式。
+         * 32 位仍保留 udesk 优先、hpdesk 兜底的旧路径。 */
         desk_register_udesk();
-        desk_register_hpdesk();
-#ifdef HEPU_DESK_DEMO
-        /* 验证"可切换"用: 打开这个宏就多注册一套极简桌面, 并选它。 */
-        { extern int desk_register_demo(void); desk_register_demo(); }
-        desk_select("demo");
-        desk_register_hpdesk();
-#else
 #ifdef __x86_64__
         {
             extern const char *bootopts_desk(void);
             const char *want = bootopts_desk();
-            if (!want || !want[0]) want = HEPU_DESK_DEFAULT;
-            if (desk_select(want) != 0) {
-                /* 名字写错/后端缺失时回退完整桌面，保证仍能到桌面。 */
-                if (desk_select("hpdesk") != 0) desk_select("udesk");
+            if (want && want[0] && !(want[0] == 'u' && want[1] == 'd')) {
+                extern void vga_puts(const char *);
+                vga_puts("[DESK] legacy desk option ignored, using udesk\n");
             }
+            desk_select("udesk");
         }
+#else
+        desk_register_hpdesk();
+#ifdef HEPU_DESK_DEMO
+        { extern int desk_register_demo(void); desk_register_demo(); }
+        desk_select("demo");
+        desk_register_hpdesk();
 #else
         if (desk_select("udesk") != 0) desk_select("hpdesk");
 #endif
@@ -135,15 +124,14 @@ int desk_start(uint32_t scale_pct)
         g_user_desktop_attempted = 1;
 
     if (d->init && d->init(&g_surf) != 0) {
-        /* 用户桌面文件缺失或加载失败：切回内核 hpdesk，保证系统仍能到桌面。
-         * hpdesk 的 autostart 会看到 g_user_desktop_attempted，跳过命令，
-         * 否则测试镜像里的 `run /bin/udesk.elf` 会再次拉起用户桌面。 */
+#ifdef __x86_64__
+        /* K2: 最终用户桌面启动失败/退出 -> 不再回退 hpdesk，交给 kernel_main 文本模式。 */
+        g_running = 0;
+        return -3;
+#else
+        /* 32 位：用户桌面文件缺失或加载失败，切回内核 hpdesk 兜底。 */
         if (d != desk_hpdesk_backend() && desk_select("hpdesk") == 0) {
             d = desk_current();
-            /* 用户桌面退出时，它的 ring3 绘制目标/裁剪状态不能留给 hpdesk：
-             * udesk 可能已经 target_begin 到自己的地址空间，进程退出后这个
-             * 目标指针就失效了。切回 hpdesk 前把绘制状态归零，避免首帧被
-             * 上一个桌面的裁剪区或离屏目标截断。 */
             g_surf.target_end(&g_surf);
             g_surf.clip_disable(&g_surf);
             if (d && d->init && d->init(&g_surf) == 0)
@@ -151,6 +139,7 @@ int desk_start(uint32_t scale_pct)
         }
         g_running = 0;
         return -3;
+#endif
     }
 
     return 0;

@@ -147,7 +147,13 @@ static inline void sb18_outb(uint16_t port, uint8_t v)
 
 static void sb18_serial_putc(char c)
 {
-    while ((sb18_inb(0x3FD) & 0x20) == 0) { __asm__ volatile("pause"); }
+    /* 与 lib64.c serial_putchar 相同：串口背压有界等待，超时丢字符，
+     * 避免 AP 启动日志把整核卡在 irq-off + print_lock 上。 */
+    uint32_t spin = 0;
+    while ((sb18_inb(0x3FD) & 0x20) == 0) {
+        if (++spin > 200000u) return;
+        __asm__ volatile("pause");
+    }
     sb18_outb(0x3F8, (uint8_t)c);
 }
 

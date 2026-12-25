@@ -643,6 +643,19 @@ $(BUILD_DIR)/calculator_gui.elf: $(BUILD_DIR)/calculator_gui.o $(BUILD_DIR)/libh
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $(BUILD_DIR)/calculator_gui.o $(BUILD_DIR)/libhepuui.a
 	@echo "Built user ELF: $@"
 
+# K2.2: desk_shell 首批应用（终端/文件/任务/设置/便签）
+K2_GUI_APPS := terminal_gui files_gui tasks_gui settings_gui notes_gui
+TARGETS += $(addprefix $(BUILD_DIR)/,$(addsuffix .elf,$(K2_GUI_APPS)))
+define K2_GUI_RULE
+$(BUILD_DIR)/$(1).o: $(USER_DIR)apps/k2apps/$(1).c \
+                    $(LIBHEPUUI_DIR)/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $$< -o $$@
+$(BUILD_DIR)/$(1).elf: $(BUILD_DIR)/$(1).o $(BUILD_DIR)/libhepuui.a $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $$@ $(BUILD_DIR)/$(1).o $(BUILD_DIR)/libhepuui.a
+	@echo "Built user ELF: $$@"
+endef
+$(foreach a,$(K2_GUI_APPS),$(eval $(call K2_GUI_RULE,$(a))))
+
 LEGACY_TARGETS := $(LEGACY_FREESTANDING) $(LEGACY_GLIBC) $(LEGACY_SHARED) $(LEGACY_DYNAMIC)
 
 $(LEGACY_BUILD):

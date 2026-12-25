@@ -1,7 +1,7 @@
 /* ============================================================================
  * 赫普OS 64位 - seccomp 沙箱（P0-4/P0-5）
  * 设计：
- *   - 每个用户进程槽位（MAX_USER_PROCS=8）加一个内核上下文槽，共 9 个槽位；
+ *   - 每个用户进程槽位（MAX_USER_PROCS=16）加一个内核上下文槽，共 17 个槽位；
  *   - 每槽位一套模式（disabled / strict / filter）与 512 位白名单；
  *   - strict 模式与 Linux SECCOMP_SET_MODE_STRICT 对齐：仅放行
  *     read/write/exit/exit_group/rt_sigreturn，另放行 seccomp 自身便于查询；
@@ -23,7 +23,7 @@
 
 extern int user_process_get_current_slot(void);
 
-#define SECCOMP_SLOTS 9   /* 8 个进程槽 + 1 个内核上下文槽 */
+#define SECCOMP_SLOTS 17  /* 16 个进程槽 + 1 个内核上下文槽（与 MAX_USER_PROCS 对齐） */
 
 typedef struct {
     int mode;

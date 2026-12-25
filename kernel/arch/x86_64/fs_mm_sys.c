@@ -182,13 +182,13 @@ void fs_mm_sys_init(void)
  * 旧模型只有页表：mmap 时一次性把整个区间逐页分配物理帧并清零。
  * 8MB 线程栈、glibc 8MB TLS 预留、只 touch 一页的大 mmap 都会占满物理内存。
  * 现在先把区间登记为 VMA，首次访问在 #PF 里分配清零页；文件映射和 MAP_PHYS
- * 仍保持原来的急切映射（文件页缓存留到下一步）。表规模与 MAX_USER_PROCS=8 对齐。
+ * 仍保持原来的急切映射（文件页缓存留到下一步）。表规模与 MAX_USER_PROCS=16 对齐。
  *
  * G2: 128 项会被 llvmpipe/LLVM JIT 的频繁 mmap/mprotect 分片耗尽，导致
  * LLVM ERROR: Unable to allocate section memory!（Xash 在 de_dust 客户端
  * 连接后崩溃）；提高到 1024 后通过同一路径验证。沟槽清理由进程释放/fork
  * 生命周期驱动。 */
-#define MM_VMA_PROC_SLOTS 8
+#define MM_VMA_PROC_SLOTS 16 /* 与 MAX_USER_PROCS 对齐 */
 #define MM_VMA_MAX        1024
 #define MM_VMA_KIND_ANON          0
 #define MM_VMA_KIND_FILE_PRIVATE  1

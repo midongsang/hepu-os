@@ -7,6 +7,8 @@ owner: status
 ---
 # K2.0 用户态桌面 shell 迁出与实测（2026-12-25）
 
+> 历史阶段记录：K2.0 测试构建阶段；后续默认切换、K2.1/K2.2 收口、文本回退与门禁结果见 [`K2_DEFAULT_DESKTOP_FINAL_2026-12-25.md`](K2_DEFAULT_DESKTOP_FINAL_2026-12-25.md)。
+
 > 本轮范围：把 64 位桌面 shell（compositor、窗口管理、Dock、应用启动器）从内核 `hpdesk` 迁到 ring3 用户态 `/bin/udesk64.elf`，在 QEMU SMP2 下实测交互并修复阻塞问题。
 > **范围边界**：默认构建的 `DESK_DEFAULT` 仍为 `hpdesk`，默认发布桌面尚未切换；K2.1（后台服务泵）与 K2.2（hpdesk 应用对齐）完成前不把“桌面已完全迁出内核”写成已完成，阻塞登记为 `OPEN-DESK-K2-01`。
 

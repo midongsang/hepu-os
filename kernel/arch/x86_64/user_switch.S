@@ -257,6 +257,9 @@ user_force_exit_trampoline:
     call user_process_force_exit_cleanup
     /* 清理完成后直接进入桌面主循环 */
     call desktop64_run
+    /* K2: 最终桌面失败/退出 -> 文本控制台 + 文本 shell，不再落 hpdesk */
+    call desktop64_text_fallback_begin
+    call shell64_run
 .hang:
     hlt
     jmp .hang

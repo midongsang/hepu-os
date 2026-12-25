@@ -1,0 +1,173 @@
+/* ============================================================================
+ * HepuOS K2.2 — notes_gui：ring3 桌面便签/文本编辑器窗口
+ * 键盘直接编辑；保存到 /data/notes.txt（ESC 保存并退出，SAVE 按钮只保存）。
+ * ========================================================================== */
+#include "ulib.h"
+#include "hepu/desk.h"
+
+#define WIN_W 720
+#define WIN_H 460
+#define MAX_TEXT 2000
+#define WRAP 40
+#define SHOW_LINES 13
+#define O_WRONLY 1
+#define O_CREAT  0x40
+
+static char g_text[MAX_TEXT + 1];
+static int g_len;
+static int g_need_draw;
+static int g_ticks;
+static int g_last_save = -10000;
+static char g_lines[80][WRAP + 1];
+static int g_nlines;
+
+static void load_notes(void)
+{
+    g_len = 0;
+    g_text[0] = 0;
+    int fd = open("/data/notes.txt", 0);
+    if (fd < 0) return;
+    int n = read(fd, g_text, MAX_TEXT);
+    close(fd);
+    if (n > 0) {
+        g_len = n;
+        g_text[g_len] = 0;
+    }
+}
+
+static void save_notes(void)
+{
+    syscall1(SYS_UNLINK, (uint64_t)(uintptr_t)"/data/notes.txt");
+    int fd = open("/data/notes.txt", O_WRONLY | O_CREAT);
+    if (fd >= 0) {
+        if (g_len > 0) write(fd, g_text, (size_t)g_len);
+        close(fd);
+        g_last_save = g_ticks;
+        printf("[NOTES-GUI] saved %d bytes\n", g_len);
+    }
+}
+
+static void wrap_text(void)
+{
+    g_nlines = 0;
+    int i = 0;
+    while (i <= g_len) {
+        if (g_nlines >= 80) break;
+        int col = 0;
+        while (i < g_len && g_text[i] != '\n') {
+            if (col >= WRAP) break;
+            g_lines[g_nlines][col++] = g_text[i++];
+        }
+        g_lines[g_nlines][col] = 0;
+        g_nlines++;
+        if (i < g_len && g_text[i] == '\n') i++;
+        else if (col == 0 && i >= g_len) break;
+    }
+    if (g_nlines == 0) g_nlines = 1;
+}
+
+static void draw_ui(hdesk_t *d)
+{
+    hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
+    hdesk_fill_rect(d, 0, 0, WIN_W, 34, HUI_COLOR_TOPBAR);
+    hdesk_draw_text(d, 12, 10, "NOTES  /data/notes.txt", 2, HUI_COLOR_TEXT);
+    hdesk_fill_rect(d, WIN_W - 100, 38, 86, 26, HUI_COLOR_BTN);
+    hdesk_draw_frame(d, WIN_W - 100, 38, 86, 26, 2, HUI_COLOR_BORDER);
+    hui_draw_text_center(&d->surf, WIN_W - 100, 45, 86, "SAVE", 2, HUI_COLOR_TEXT);
+
+    hdesk_fill_rect(d, 8, 70, WIN_W - 16, WIN_H - 110, 0x000C121A);
+    hdesk_draw_frame(d, 8, 70, WIN_W - 16, WIN_H - 110, 2, HUI_COLOR_BORDER);
+
+    wrap_text();
+    int start = g_nlines > SHOW_LINES ? g_nlines - SHOW_LINES : 0;
+    int row = 0;
+    for (int i = start; i < g_nlines && row < SHOW_LINES; i++, row++) {
+        hdesk_draw_text(d, 18, 80 + row * 24, g_lines[i], 2, HUI_COLOR_TEXT);
+        if (i == g_nlines - 1) {
+            int clen = (int)strlen(g_lines[i]);
+            int cx = 18 + clen * 16;
+            hdesk_fill_rect(d, cx, 80 + row * 24, 2, 16, HUI_COLOR_ACCENT);
+        }
+    }
+
+    char foot[128];
+    int p = 0;
+    const char *a = "CHARS ";
+    for (; *a; a++) foot[p++] = *a;
+    itoa(g_len, foot + p, 10); while (foot[p]) p++;
+    const char *b = "  TYPE TO EDIT  ENTER=NEWLINE  BKSP=DELETE  ESC=SAVE+EXIT";
+    for (; *b && p < 124; b++) foot[p++] = *b;
+    if (g_ticks - g_last_save < 200) {
+        const char *s = "  SAVED";
+        for (int k = 0; s[k] && p < 126; k++) foot[p++] = s[k];
+    }
+    foot[p] = 0;
+    hdesk_draw_text(d, 14, WIN_H - 28, foot, 1, HUI_COLOR_MUTED);
+}
+
+static void key_edit(int code)
+{
+    if (code == '\r' || code == '\n') {
+        if (g_len < MAX_TEXT) { g_text[g_len++] = '\n'; g_text[g_len] = 0; }
+        g_need_draw = 1; return;
+    }
+    if (code == 8 || code == 127) {
+        if (g_len > 0) { g_len--; g_text[g_len] = 0; }
+        g_need_draw = 1; return;
+    }
+    if (code >= 32 && code <= 126) {
+        if (g_len < MAX_TEXT) { g_text[g_len++] = (char)code; g_text[g_len] = 0; }
+        g_need_draw = 1;
+    }
+}
+
+int main(void)
+{
+    printf("[NOTES-GUI] start pid=%d\n", getpid());
+    hdesk_t d;
+    if (hdesk_connect(&d, WIN_W, WIN_H, "NOTES") != 0) {
+        printf("[NOTES-GUI] FAIL connect\n");
+        return 1;
+    }
+    load_notes();
+    draw_ui(&d);
+    hdesk_commit(&d);
+    printf("[NOTES-GUI] READY pid=%d chars=%d\n", getpid(), g_len);
+
+    int quit = 0, prev_buttons = 0;
+    while (!quit) {
+        g_ticks++;
+        int kind, code, x, y, buttons;
+        while (hdesk_poll_event(&d, &kind, &code, &x, &y, &buttons)) {
+            if (kind == HDESK_EV_KEY) {
+                if (code == 27) {
+                    save_notes();
+                    quit = 1;
+                } else {
+                    key_edit(code);
+                }
+            } else if (kind == HDESK_EV_MOUSE) {
+                int pressed = (buttons & 1) && !(prev_buttons & 1);
+                prev_buttons = buttons;
+                if (pressed && hdesk_hit(x, y, WIN_W - 100, 38, 86, 26)) {
+                    save_notes();
+                    g_need_draw = 1;
+                }
+            }
+        }
+        if (g_need_draw) {
+            draw_ui(&d);
+            hdesk_commit(&d);
+            g_need_draw = 0;
+        }
+        syscall1(SYS_SLEEP, 10);
+    }
+    hdesk_close(&d);
+    printf("[NOTES-GUI] EXIT ticks=%d\n", g_ticks);
+    return 0;
+}
+
+void _start(void)
+{
+    exit(main());
+}

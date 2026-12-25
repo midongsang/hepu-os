@@ -98,7 +98,7 @@ extern void shell64_run(void);
 
 /* 桌面环境 */
 extern int desktop64_init(void);
-extern void desktop64_run(void);
+extern int desktop64_run(void);
 
 /* 用户态进程 */
 extern void user_process_init(void);
@@ -1741,33 +1741,40 @@ void x86_64_kernel_main(void)
                 vga_puts("\n");
             }
         }
-        desktop64_run();
+        (void)desktop64_run();
+        /* K2：用户桌面未起来或运行后退出了。不再回退 hpdesk；
+         * 把当前帧缓冲切成 80x25 文本控制台，落到文本 shell。 */
+        vga_puts("[INIT] Final desktop ended, falling back to text mode\n");
+        boot_ev_stage(6, "DESKTOP-FALLBACK", -3, 1920, 1080, 32, 0, 0,
+                      "userspace desktop failed or exited, text mode");
+        boot_ev_flush_disk();
+        { extern void desktop64_text_fallback_begin(void); desktop64_text_fallback_begin(); }
     } else {
-        vga_puts("[INIT] Falling back to text shell\n");
         boot_ev_stage(6, "DESKTOP-FALLBACK", -1, 1920, 1080, 32, 0, 0,
                       "desktop64_init failed, text shell");
         boot_ev_flush_disk();
-        /* 保护模式(hepu.graphics=0)下桌面初始化被跳过, 桌面路径里的 usb64_init()
-         * 不会执行; 这里独立枚举 USB HID 键盘, 供文本 shell 双源合流(USB 优先 PS/2 兜底)。
-         * 不依赖图形后端, 仅初始化主机控制器与 HID 队列。 */
-        if (bootopts_nographics()) {
-            extern int  usb64_init(void);
-            extern void usb64_kbd_flush(void);
-            extern void keyboard64_flush(void);
-            if (usb64_init() == 0) {
-                vga_puts("[INIT] USB HID subsystem ready (protect mode)\n");
-            }
-            keyboard64_flush();
-            usb64_kbd_flush();
-        }
-        /* 图形化不可用: 文本模式作为首启向导兜底通道。
-         * 保护模式(hepu.graphics=0)下图形化向导整体跳过, 直接进 shell。 */
-        if (need_oobe && !bootopts_nographics_forced()) {
-            vga_puts("[HepuOS] Text-mode setup wizard (GUI unavailable)\n");
-            oobe64_run();
-        }
-        shell64_run();
     }
+    vga_puts("[INIT] Falling back to text shell\n");
+    /* 保护模式(hepu.graphics=0)下桌面初始化被跳过, 桌面路径里的 usb64_init()
+     * 不会执行; 这里独立枚举 USB HID 键盘, 供文本 shell 双源合流(USB 优先 PS/2 兜底)。
+     * 不依赖图形后端, 仅初始化主机控制器与 HID 队列。 */
+    if (bootopts_nographics()) {
+        extern int  usb64_init(void);
+        extern void usb64_kbd_flush(void);
+        extern void keyboard64_flush(void);
+        if (usb64_init() == 0) {
+            vga_puts("[INIT] USB HID subsystem ready (protect mode)\n");
+        }
+        keyboard64_flush();
+        usb64_kbd_flush();
+    }
+    /* 图形化不可用或桌面失败: 文本模式作为首启向导兜底通道。
+     * 保护模式(hepu.graphics=0)下图形化向导整体跳过, 直接进 shell。 */
+    if (need_oobe && !bootopts_nographics_forced()) {
+        vga_puts("[HepuOS] Text-mode setup wizard (GUI unavailable)\n");
+        oobe64_run();
+    }
+    shell64_run();
 }
 
 /* 从汇编入口调用的C函数（设置Multiboot信息） */

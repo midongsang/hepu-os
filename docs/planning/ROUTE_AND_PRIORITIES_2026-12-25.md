@@ -9,15 +9,15 @@ supersedes: NEXT_ROUTE_2026-12-20.md（仅作为当日记录保留）
 ---
 # 赫普OS 路线与优先级（2026-12-25，K2 桌面迁移优先）
 
-> 依据：[《赫普OS-报告总览》核验](../status/REPORT_OVERVIEW_VERIFY_2026-12-25.md)（基准 `0a8bef7`）与 [K2.0 用户态桌面状态](../status/K2_USERSPACE_DESKTOP_2026-12-25.md)（基准 `a95ea9f` + 本轮改动）。总优先级仍以 [ROADMAP.md](ROADMAP.md) 为唯一来源；用户已明确“先迁移桌面”，K2.0 用户态桌面 shell 已实测通过，当前最高优先是 K2.1/K2.2 收口并切换默认桌面；报告核验后的其余队列顺延。本文不替代 ROADMAP 的条目与状态。
+> 依据：[《赫普OS-报告总览》核验](../status/REPORT_OVERVIEW_VERIFY_2026-12-25.md)、[K2 默认桌面收口状态](../status/K2_DEFAULT_DESKTOP_FINAL_2026-12-25.md)（2026-12-25）。总优先级仍以 [ROADMAP.md](ROADMAP.md) 为唯一来源；K2 桌面迁移已完成并切默认（默认 64 位桌面 = ring3 `desk_shell`，失败/退出回退文本控制台 + shell），`OPEN-DESK-K2-01`/`OPEN-EXEC-STACK-01`/`OPEN-BOOT-MARGIN-01` 已关闭；当前最高优先回到 `OPEN-UP-UTHREAD-01`。本文不替代 ROADMAP 的条目与状态。
 > 原则不变：不把赫普OS 做成任何一个已知操作系统的复刻；自研内核、驱动、桌面与 ABI 兼容层的边界不混淆；对外材料只写有本仓证据的事实。
 
 ## 优先级总览
 
 | 级别 | 顺序 | 项目 | 类型 | 为什么先做 | 完成标志 |
 |---|---|---|---|---|---|
-| **P1** | 1 | **K2 桌面从 ring0 迁出（K2.0 ✅，K2.1/K2.2 进行中，`OPEN-DESK-K2-01`）** | 架构 | 用户明确“先迁移桌面”。K2.0 ring3 `/bin/udesk64.elf` 已在 `DESK_DEFAULT=udesk` 测试构建跑通（桌面门禁 PASS、双窗口/拖拽/CLICK/关闭/键盘/连续开关 10 次），但默认仍 `hpdesk`：`desk_udesk.c` 同步 `hepu_exec` 会停掉 `net64_poll`/`dhcp64_poll`/`services_monitor_poll`/`logd`/heartbeat 泵，且 Dock 只有计算器/hello-gui | K2.1 后台服务泵/非阻塞会话完成并补 udesk 下网络/日志回归；K2.2 接入 hpdesk 文件管理器/任务管理器/设置/浏览器/终端等应用并补窗口基础操作；切默认 `DESK_DEFAULT=udesk`，完整 `gate64` + 默认桌面回归通过，关闭 `OPEN-DESK-K2-01`；未切换前不写成“桌面已完全迁出” |
-| **P1** | 2 | `OPEN-UP-UTHREAD-01` | 门禁可信度 | UP `shell-smp1` 在 `m1_smp_spin_multi` 偶发 `#PF`（新内核 7 次 UP 3 PASS/4 FAIL；旧内核对照也 1/5 同签名失败），不解决就无法用 UP 门禁证明后续改动；K2 之后回到本项 | `shell-smp1` 连续 10/10 PASS（或明确隔离并给出等价替代门禁），`gate64.sh` 连续 2 轮全 PASS，证据归档 |
+| **已完成** | — | **K2 桌面从 ring0 迁出（✅ 2026-12-25，`OPEN-DESK-K2-01` 关闭）** | 架构 | 默认 64 位桌面已切到 ring3 `desk_shell`（`/bin/udesk64.elf`，`DESK_DEFAULT ?= udesk`）；`hpdesk` 不再默认/回退；桌面失败/退出回退 80×25 帧缓冲文本控制台 + 内核 shell。K2.1 后台泵与 K2.2 7 项 Dock 应用（TERM/FILES/TASKS/SET/NOTES/CALC/EXIT）、拖拽/最小化/最大化/还原/任务栏恢复/关闭/三主题完成；修复 `OPEN-EXEC-STACK-01`（shell 门禁 `service status gui` PANIC-06）；余量恢复 70.54%（424,824 B，`OPEN-BOOT-MARGIN-01` 关闭） | 已达成：默认构建镜像 desktop/shell SMP2 均 PASS、16 步交互 PASS、0 异常关键字；证据 `docs/status/evidence-k2-default-desktop-2026-12-25/`；保留边界见 K2 状态（文本回退仅 ASCII、`hs_oobe` 未接入、无锁屏/登录/控制中心/侧栏、`hpdesk.c` 仍链接待退役） |
+| **P1** | 1 | `OPEN-UP-UTHREAD-01` | 门禁可信度 | UP `shell-smp1` 在 `m1_smp_spin_multi` 偶发 `#PF`（新内核 7 次 UP 3 PASS/4 FAIL；旧内核对照也 1/5 同签名失败），不解决就无法用 UP 门禁证明后续改动；K2 之后回到本项 | `shell-smp1` 连续 10/10 PASS（或明确隔离并给出等价替代门禁），`gate64.sh` 连续 2 轮全 PASS，证据归档 |
 | **P1** | 3 | `OPEN-DIST-01`（G0b） | 交付可用性 | `v0.69.3` 默认镜像无 Xorg/Mesa/32 位运行库与游戏资源，README 宣称的图形/游戏能力从下载镜像跑不起来；G0b 脚本 `tools/make_xash_img64.sh` 至今未写；默认 224MB 分区空闲仅 198MB，不能靠塞包解决 | 新增 `tools/make_xash_img64.sh`：从仓库可复现构建独立桌面/游戏镜像（默认最小镜像不膨胀），含 Xorg、Mesa/llvmpipe、32 位 glibc+SDL、Dillo（若已具备）、`hepkg`、游戏运行脚本；版权游戏资源只从本地缓存注入并校验；QEMU 验收 Xorg/`glxgears`/桌面启动；README/下载页明确“最小试用镜像”与“完整桌面/游戏镜像” |
 | **P1** | 4 | P3-2 未跑 A/B | 性能 | 只剩 `ShadowFB=false`、`640×480` 各 2 轮 gameplay A/B；2026-12-25 因宿主 CPU 争用未取得数据，核查时宿主已空闲（2s 内 `run_delay_usec` 仅增约 8ms） | 同镜像、LP=2 各 2 轮数据齐全；给出采用或回退结论，写入 [P3-2 状态](../status/P3_2_RENDER_AB_2026-12-22.md) |
 | **P1/P2** | 5 | `OPEN-IOCTL-01` | Linux 兼容小修 | 源码确认无 `FIOCLEX/FIONCLEX`、未知 ioctl 统一 `ENOSYS`；第三方运行时在 `FIOCLEX` 上拿到 `-38` 会误判；改动小、可穿插做 | `sys_ioctl` 支持 `FIOCLEX/FIONCLEX`（复用 `FD_CLOEXEC`），未知 ioctl 返回 `-ENOTTY`；64/32 位探针通过；Xorg/SDL 回归通过；外部 Ren'Py 若环境可用补验 |
@@ -28,7 +28,7 @@ supersedes: NEXT_ROUTE_2026-12-20.md（仅作为当日记录保留）
 | **P3** | 10 | R0 发布收口 + M0 真机/KVM 门禁 | 发布/长期 | `v0.69.3` 无 tag，`dist/v0.69.3` 存在；ROADMAP 仍要求真机复测、左侧栏/鼠标/流畅度收口；KVM 本机不可用，真机基线未跑 | 条件满足后打 `v0.69.3` tag/Release；M0 KVM/真机 10 次门禁有真实记录，不用 TCG 数字冒充真机性能 |
 | **条件触发** | 11 | P4-B/C GPU/DRM | 远期 | 当前 QEMU TCG 无 KVM、无 `/dev/dri`、无 virglrenderer；P4 评估已结论“暂不实现”，P4-A 后台缓冲回收已完成 | 有 KVM/真机 GPU 或带 virgl 的 QEMU 时，按 P4-B/C 分 2D/3D 重启 |
 
-## K2 双轨约束（过渡态，不是两个桌面产品）
+## K2 双轨约束（迁移期记录；2026-12-25 已切默认 `desk_shell`，`hpdesk` 仅待源码退役）
 
 K2.0 之后代码里存在 ring0 `hpdesk` 与 ring3 `desk_shell` 两套桌面实现，这是迁移期的双轨过渡，不是长期架构，也不允许演变成维护两个桌面。注意：**启动故障回退是 80×25 保护模式文本屏/降级屏，与桌面迁移无关；`hpdesk` 不是故障回退。**
 
@@ -40,8 +40,8 @@ K2.0 之后代码里存在 ring0 `hpdesk` 与 ring3 `desk_shell` 两套桌面实
 
 ## 本轮直接决定
 
-1. **先收 K2 桌面迁移**：K2.0 已完成并留证据（`GATE64-DESKTOP smp=2: PASS`、完整交互与连续开关 10 次；默认 `hpdesk` 回归通过）。下一步按 `OPEN-DESK-K2-01` 做 K2.1 后台服务泵/非阻塞会话与 K2.2 应用接入，再切默认 `DESK_DEFAULT=udesk`；未切换前绝不把“桌面已完全迁出内核”写成已完成。
-2. **K2 之后修 `OPEN-UP-UTHREAD-01`**：它是 P1 中唯一影响门禁可信度的偶发失败；先定位（UP `m1_smp_spin_multi` 调度/用户栈/共享页表竞态），修完用 10 次 UP + 2 次 `gate64.sh` 收口；修不动就明确隔离并记录替代门禁，不能静默跳过。
+1. **K2 桌面迁移已收口（2026-12-25）**：默认 64 位桌面已是 ring3 `desk_shell`（`/bin/udesk64.elf`），失败/退出回退 80×25 帧缓冲文本控制台 + 内核 shell；`OPEN-DESK-K2-01`、`OPEN-EXEC-STACK-01`、`OPEN-BOOT-MARGIN-01` 关闭。默认构建镜像 `gate64 --mode desktop --smp 2` 与 `--mode shell --smp 2` 均 PASS，16 步交互截图全 PASS；详见 [K2 收口状态](../status/K2_DEFAULT_DESKTOP_FINAL_2026-12-25.md)。
+2. **现在先修 `OPEN-UP-UTHREAD-01`**：它是 P1 中唯一影响门禁可信度的偶发失败；先定位（UP `m1_smp_spin_multi` 调度/用户栈/共享页表竞态），修完用 10 次 UP + 2 次 `gate64.sh` 收口；修不动就明确隔离并记录替代门禁，不能静默跳过。
 3. **紧接着补交付缺口 `OPEN-DIST-01`**：核验确认下载镜像跑不了 README 宣称的 Xorg/GLX/游戏不是内核缺图形能力，而是默认镜像只带试用/安装所需文件、G0b 独立镜像脚本没落地。走独立镜像，不把默认 224MB 分区塞满；同时把 `hepkg` 运行时依赖包（HUG3/I3）留在安装路线里逐步补齐。默认最小镜像与完整桌面/游戏镜像在 README/下载页必须一眼分清。
 4. **窗口期收掉 P3-2**：宿主当前已空闲，跑完 `ShadowFB=false` 与 `640×480` 各 2 轮；如数据不支持就保持现配置，不为了“有结论”改默认。
 5. **`OPEN-IOCTL-01` 穿插修**：它是源码已确认的小缺口，优先做 `FIOCLEX/FIONCLEX` 与未知 ioctl 返回 `-ENOTTY`，同时检查旧探针是否依赖 `ENOSYS`，避免修一处坏一处。
