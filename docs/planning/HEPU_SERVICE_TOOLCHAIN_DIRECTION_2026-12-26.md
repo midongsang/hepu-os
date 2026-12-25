@@ -11,7 +11,7 @@ supersedes: null
 
 > 背景：赫普服务（`midongsang/hepu-service`）已经是独立仓库的 Android 配套应用，负责 HUG 安装、arm64 运行、共享画布与静态应用源。hepu-os 主线已具备 `hbuild --target android-arm64` 与 `hug` 接受 AArch64 包的基本能力（`f14df23` / `a6670d2`），但两仓还没有统一的格式演进和工具链维护方式。
 >
-> 本文只定**方向、边界、阶段与优先级**；HUG3 的字段级规范在 P0 落到 `docs/specs/HUG_FORMAT.md`，实现落点与门禁在 P1/P2 执行。总优先级仍以 [ROADMAP.md](ROADMAP.md) 为唯一来源。
+> 本文定**方向、边界、阶段与优先级**；2026-12-26 已把 HUG3 字段级规范草案落到 `docs/specs/HUG_FORMAT.md` §10（S0 完成），实现落点与门禁在 P1/P2 执行。总优先级仍以 [ROADMAP.md](ROADMAP.md) 为唯一来源。
 
 ## 1. 目标与总原则
 
@@ -93,7 +93,7 @@ Manifest 需统一以下字段语义（HUG3 manifest v1 在 P0 写进 `HUG_FORMA
 
 | 阶段 | 优先级 | 工作 | 完成标志 | 大致工作量 |
 |---|---|---|---|---|
-| **S0 方向与契约**（本轮） | **P0** | 本文档；在 `HUG_FORMAT.md` 增 HUG3 章节草案与 HUG2→HUG3 兼容矩阵；确定两仓单一工具链方案；在 ROADMAP 登记 | 规范草案可评审；hepu-os/hepu-service 分工与禁止事项写清；无代码行为变化 | 0.5–1 天 |
+| **S0 方向与契约**（✅ 2026-12-26 已完成） | **P0** | 本文档；`HUG_FORMAT.md` §10 增 HUG3 规范草案（头部/索引/文件树/分块/签名/manifest/限制）与 §10.11 兼容矩阵；两仓单一工具链方案与 ROADMAP 登记 | 规范草案可评审；hepu-os/hepu-service 分工与禁止事项写清；无代码行为变化 | 0.5–1 天 |
 | **S1 工具链 HUG3** | **P1** | `hug` HUG3 容器/文件树/分块；`hbuild pack` 多文件与 `hbuild release`；`hepkg` 安装 HUG3；HUG2 回归 | HUG2 旧样本不回归；HUG3 打包/解包/校验/安装全链路测试通过；QEMU 安装证据归档；发布 `repo.json` 条目可由脚本校验 | 3–5 天 |
 | **S2 赫普服务接入** | **P1/P2** | hepu-service HUG3 解析/安装/运行；多文件与签名校验；移除 vendored `hug.c` 依赖；真机回归 | 真机安装并运行 HUG3 示例/真实包；HUG2 样本仍可运行；设备上签名/坏包/空间不足提示可核验 | 2–4 天 |
 | **S3 签名与发布标准化** | **P2** | Ed25519 签名生成/校验、key_id 分发约定；静态源 schema 2 与示例源更新；发布检查脚本 | 签名包验签通过、篡改包被拒；静态源发布物可被两端消费；文档与证据同步 | 2–3 天 |
