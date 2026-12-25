@@ -2,7 +2,7 @@
 title: 赫普OS 文档索引
 status: active
 sys_version: 0.69.1
-updated: 2026-12-25
+updated: 2026-12-26
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
 ---
@@ -98,6 +98,7 @@ source_of_truth: frontmatter of docs/*
 - [轻量浏览器 Dillo 支持路线与优先级（2026-12-18）](planning/BROWSER_DILLO_PLAN_2026-12-18.md)
 - [外部能力提案核验与能力补齐路线（2026-12-22）](planning/CAPABILITY_ROADMAP_2026-12-22.md)
 - [外部评估复查与整改路线（2026-12-21）](planning/EXTERNAL_REVIEW_REMEDIATION_2026-12-21.md)
+- [赫普服务与工具链协同方向（2026-12-26）](planning/HEPU_SERVICE_TOOLCHAIN_DIRECTION_2026-12-26.md)
 - [赫普OS 中文输入法落地计划](planning/IME_PLAN_2026-11-28.md) `(active (M0-M3 done, M4 next))`
 - [Linux 游戏与软件安装规范化 / 用户操作路线（2026-12-21）](planning/LINUX_SOFTWARE_INSTALL_PLAN_2026-12-21.md)
 - [M5 范围决定（steamcmd 过渡路线）](planning/M5_SCOPE_DECISION.md)
@@ -108,11 +109,12 @@ source_of_truth: frontmatter of docs/*
 - [HepuOS 网络协议补全路线与优先级（2026-12-18）](planning/NETWORK_PROTOCOLS_FULL_PLAN_2026-12-18.md)
 - [P3 性能基线与系统小步优化计划（2026-12-22）](planning/P3_PERF_BASELINE_PLAN_2026-12-22.md)
 - [赫普OS 开发路线图（唯一优先级来源）](planning/ROADMAP.md)
+- [赫普OS 路线与优先级（2026-12-25，K2 桌面迁移优先）](planning/ROUTE_AND_PRIORITIES_2026-12-25.md)
 - [RUST](planning/RUST.md)
 - [64 位内核安全实测核验与整改路线（2026-12-22）](planning/SECURITY_HARDENING_ROADMAP_2026-12-22.md)
 - [窗口布局开发路线与优先级（2026-12-03）](planning/WINDOW_LAYOUT_ROADMAP_2026-12-03.md)
 
-**历史 / 参考 / 冻结（29）**
+**历史 / 参考 / 冻结（30）**
 
 - [Android HAL 移植方案（ANDROID_HAL_PORTING）](planning/ANDROID_HAL_PORTING.md) `(historical)`
 - [电池状态与机型识别方案（2026-11-27）](planning/BATTERY_STATUS_PLAN_2026-11-27.md) `(completed)`
@@ -131,6 +133,7 @@ source_of_truth: frontmatter of docs/*
 - [赫普OS 底层能力缺口与执行路线（2026-12-20）](planning/NEXT_ROUTE_2026-12-20.md) `(historical)`
 - [P1 重排路线（2026-12-02）](planning/P1_ROUTE_2026-12-02.md) `(historical)`
 - [P3 远期项：真实阻塞点与前置条件（2026-11-18 核对）](planning/P3_BLOCKERS.md) `(historical)`
+- [P4 GPU/DRM/显存评估](planning/P4_GPU_DRM_EVAL_2026-12-25.md) `(evaluated)`
 - [组合B：SMP 硬化包实施计划（PLAN_SMP_HARDENING_R5）](planning/PLAN_SMP_HARDENING_R5.md) `(historical)`
 - [32 位既有链接失败修复记录（2026-11-18）](planning/REGRESS32_FIX_2026-11-18.md) `(historical)`
 - [ROADMAP 事实核对审计（2026-11-18，A 段）](planning/ROADMAP_AUDIT_2026-11-18.md) `(historical)`
@@ -208,13 +211,13 @@ source_of_truth: frontmatter of docs/*
 - [VERSIONING](status/VERSIONING.md)
 - [QEMU 实例隔离与并发规范](status/VM_INSTANCES.md)
 
-**历史 / 参考 / 冻结（32）**
+**历史 / 参考 / 冻结（36）**
 
 - [Android Limbo 可用性修复记录（0.69.2 / 0.69.3）](status/ANDROID_LIMBO_0_69_3_2026-12-13.md) `(frozen)`
 - [C3 音频 OSS（/dev/dsp + AC97 流式播放 + SDL dsp 后端）状态](status/C3_AUDIO_OSS_2026-12-24.md) `(completed)`
 - [C4 文件 mmap 共享语义 + 页缓存 + P3-3 采样状态](status/C4_MMAP_PAGECACHE_2026-12-24.md) `(completed)`
 - [C5 未修改 32 位动态 ELF 版本归属与 fbdev 模式恢复](status/C5_VERNEED_FBDEV_2026-12-25.md) `(completed)`
-- [C6 桌面/系统接口小项：proc/sysfs、EVIOCGRAB 独占与 X11 RandR](status/C6_SYSTEM_IFACES_2026-12-25.md) `(active)`
+- [C6 桌面/系统接口小项：proc/sysfs、EVIOCGRAB 独占与 X11 RandR](status/C6_SYSTEM_IFACES_2026-12-25.md) `(completed)`
 - [0.65.0 → 0.68.0 开发台账](status/DEVELOPMENT_LEDGER_0_65_TO_0_68.md) `(frozen)`
 - [0.68.1 → 0.69.0 开发台账](status/DEVELOPMENT_LEDGER_0_68_TO_0_69.md) `(frozen)`
 - [P0-5 DNS 抗投毒基线（2026-12-19）](status/DNS_ANTI_POISON_P0_5_2026-12-19.md) `(frozen)`
@@ -226,10 +229,13 @@ source_of_truth: frontmatter of docs/*
 - [2026-12-05 归档分支独有提交整合评审](status/INTEGRATION_2026-12-05.md) `(frozen)`
 - [P1-1 IPv6 协议完整性（2026-12-19）](status/IPV6_FULL_P1_1_2026-12-19.md) `(frozen)`
 - [K0/K1 状态：64 位用户态桌面协议 + `libhepuui` + 计算器/hello-gui 迁移](status/K0_K1_USER_DESKTOP_2026-12-19.md) `(frozen)`
+- [K2 默认桌面收口：ring3 desk_shell、文本回退与门禁（2026-12-25）](status/K2_DEFAULT_DESKTOP_FINAL_2026-12-25.md) `(completed)`
+- [K2.0 用户态桌面 shell 迁出与实测（2026-12-25）](status/K2_USERSPACE_DESKTOP_2026-12-25.md) `(completed)`
 - [M5-00 过渡取证：steamcmd 32 位 ABI 与真实 net64 桥接（2026-12-18）](status/M5_00_STEAMCMD_ABI_2026-12-18.md) `(frozen)`
 - [64 位内核网络协议栈收口（2026-12-18）](status/NET64_STACK_2026-12-18.md) `(frozen)`
 - [P0-4 网络配置/诊断一致性与 socket errno 映射（2026-12-19）](status/NET_DIAG_ERRNO_P0_4_2026-12-19.md) `(frozen)`
 - [P0-1 socket select/poll 修复状态（2026-12-18，2026-12-19 收口）](status/NET_POLL_FIX_2026-12-18.md) `(frozen)`
+- [P4-A 状态：gfx64 后台缓冲按模式分配与延迟回收（2026-12-25）](status/P4A_GFX_BACKBUFFER_2026-12-25.md) `(completed)`
 - [性能基线（A-1 / A-2，2026-11-18 实测）](status/PERF_BASELINE_2026-11-18.md) `(frozen)`
 - [当前分支性能基线（2026-12-15，M2-07 进行中）](status/PERF_BASELINE_2026-12-15.md) `(frozen)`
 - [外部性能评估复核（2026-12-15）](status/PERF_EVAL_REVIEW_2026-12-15.md) `(frozen)`
@@ -238,6 +244,7 @@ source_of_truth: frontmatter of docs/*
 - [M2-10c 启动日志分级 + S4 自检门控（2026-12-17）：累计 657M → 472.5M（-28.1%）](status/PERF_M2_10C_2026-12-17.md) `(frozen)`
 - [M2-10d 拆点后低风险优化（2026-12-17）：472.5M → 310.9M 中位（-34.2%）](status/PERF_M2_10D_2026-12-17.md) `(frozen)`
 - [M2-10 启动阶段慢路径（2026-12-17）：fs 段 2.49G → 1.11G，累计 -32%](status/PERF_M2_10_2026-12-17.md) `(frozen)`
+- [《赫普OS-报告总览》核验（2026-12-25）](status/REPORT_OVERVIEW_VERIFY_2026-12-25.md) `(completed)`
 - [本轮收尾状态（P1 存储 / P3 门禁 / OPEN-02 边界 / SB-25 方案）](status/ROUND_2026-11-26_P1_P3_OPEN02.md) `(frozen)`
 - [P0-2 BSD socket API 补全状态（2026-12-19）](status/SOCKOPT_API_FIX_2026-12-19.md) `(frozen)`
 - [赫普OS 系统评估与复盘（2026-12-17）](status/SYSTEM_ASSESSMENT_2026-12-17.md) `(frozen)`
