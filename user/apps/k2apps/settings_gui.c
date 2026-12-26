@@ -7,6 +7,7 @@
 #include "ulib.h"
 #include "hepu/desk.h"
 #include "hepu_status.h"
+#include "hepu/sysinfo.h"
 
 #define INIT_W 800
 #define INIT_H 540
@@ -493,15 +494,72 @@ static void draw_page(hdesk_t *d)
     else if (g_page == PG_PANELS) draw_panels_page(d);
     else if (g_page == PG_SYSTEM) draw_pending_list(d, g_system_items, 4);
     else if (g_page == PG_ABOUT) {
-        info_row(d, 0, "OS VERSION", "HEPUOS 0.69.3");
-        info_row(d, 1, "DESKTOP", "/BIN/UDESK64.ELF (RING3)");
-        info_row(d, 2, "ARCHITECTURE", "X86_64");
-        info_row(d, 3, "GRAPHICS", "IPC CONTROL + SHM SURFACES");
-        info_row(d, 4, "FALLBACK", "80X25 TEXT CONSOLE + SHELL");
-        info_row(d, 5, "SETTINGS CENTER", "S2D 8-PAGE SHELL");
-        hui_draw_text_px(&d->surf, CONT_X, 86 + 6 * 48 + 10,
-                         "READ-ONLY INFORMATION FROM THE RING3 DESKTOP BASELINE.", 10,
-                         HUI_COLOR_MUTED);
+        hui_sysinfo_t si;
+        hui_sysinfo_read(&si);
+        char v[96], nb[24];
+        int p = 0;
+        /* CPU: 核心数 + 型号 */
+        itoa(si.cpu_cores, nb, 10);
+        for (int i = 0; nb[i]; i++) v[p++] = nb[i];
+        const char *c1 = " CORES - ";
+        for (int i = 0; c1[i]; i++) v[p++] = c1[i];
+        for (int i = 0; si.cpu_model[i] && p < 90; i++) v[p++] = si.cpu_model[i];
+        v[p] = 0;
+        info_row(d, 0, "OS VERSION", "HEPUOS " HEPU_OS_VERSION);
+        info_row(d, 1, "KERNEL", "64-BIT X86_64 SMP");
+        info_row(d, 2, "DESKTOP", "/BIN/UDESK64.ELF (RING3)");
+        info_row(d, 3, "CPU (LIVE)", v);
+        char mt[24], ma[24];
+        hui_si_fmt_mem(si.mem_total_kb, mt, sizeof(mt));
+        hui_si_fmt_mem(si.mem_avail_kb, ma, sizeof(ma));
+        p = 0;
+        for (int i = 0; mt[i]; i++) v[p++] = mt[i];
+        const char *m1 = " TOTAL - ";
+        for (int i = 0; m1[i]; i++) v[p++] = m1[i];
+        for (int i = 0; ma[i]; i++) v[p++] = ma[i];
+        const char *m2 = " FREE";
+        for (int i = 0; m2[i]; i++) v[p++] = m2[i];
+        v[p] = 0;
+        info_row(d, 4, "MEMORY (LIVE)", v);
+        char disp[64];
+        p = 0;
+        if (si.fb_ok) {
+            itoa((int)si.fb_w, nb, 10);
+            for (int i = 0; nb[i]; i++) disp[p++] = nb[i];
+            disp[p++] = ' '; disp[p++] = 'X'; disp[p++] = ' ';
+            itoa((int)si.fb_h, nb, 10);
+            for (int i = 0; nb[i]; i++) disp[p++] = nb[i];
+            const char *d1 = " - ";
+            for (int i = 0; d1[i]; i++) disp[p++] = d1[i];
+            itoa((int)si.fb_bpp, nb, 10);
+            for (int i = 0; nb[i]; i++) disp[p++] = nb[i];
+            const char *d2 = " BPP";
+            for (int i = 0; d2[i]; i++) disp[p++] = d2[i];
+            disp[p] = 0;
+        } else {
+            const char *u = "UNAVAILABLE";
+            for (int i = 0; u[i]; i++) disp[p++] = u[i];
+            disp[p] = 0;
+        }
+        info_row(d, 5, "DISPLAY (LIVE)", disp);
+        uint64_t sec = si.uptime_sec;
+        uint64_t hh = sec / 3600u, mm = (sec % 3600u) / 60u, ss = sec % 60u;
+        p = 0;
+        itoa((int)hh, nb, 10);
+        for (int i = 0; nb[i]; i++) v[p++] = nb[i];
+        v[p++] = 'H'; v[p++] = ' ';
+        if (mm < 10) v[p++] = '0';
+        itoa((int)mm, nb, 10);
+        for (int i = 0; nb[i]; i++) v[p++] = nb[i];
+        v[p++] = 'M'; v[p++] = ' ';
+        if (ss < 10) v[p++] = '0';
+        itoa((int)ss, nb, 10);
+        for (int i = 0; nb[i]; i++) v[p++] = nb[i];
+        v[p++] = 'S'; v[p] = 0;
+        info_row(d, 6, "UPTIME (LIVE)", v);
+        hui_draw_text_px(&d->surf, CONT_X, 86 + 7 * 48 + 8,
+                         "LIVE READ-ONLY INFO: /PROC/CPUINFO, /PROC/MEMINFO, /PROC/UPTIME, SYS_FB_DESC.",
+                         10, HUI_COLOR_MUTED);
     }
     else if (g_page == PG_DISPLAY) draw_pending_list(d, g_display_items, 4);
     else if (g_page == PG_ACCOUNTS) draw_pending_list(d, g_account_items, 4);
@@ -704,6 +762,7 @@ int main(void)
         ticks++;
         if ((ticks % 32) == 0 && hui_theme_poll()) g_need_draw = 1;
         if ((ticks % 100) == 0 && g_page == PG_BATTERY) poll_battery_status(1);
+        if ((ticks % 100) == 0 && g_page == PG_ABOUT) g_need_draw = 1;
         syscall1(SYS_SLEEP, 10);
     }
     hdesk_close(&d);

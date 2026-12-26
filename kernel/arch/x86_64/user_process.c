@@ -16,6 +16,7 @@
 #include "user_cred.h"
 #include "hepu_sig64.h"
 #include "ipc64.h"        /* M67: 进程退出销毁邮箱队列 */
+#include "hepu_task.h"    /* S3d-1: ring3 Tasks 快照/受控结束 ABI */
 
 extern void vga_putchar(char c);
 int user_process_current_slot(void);
@@ -3377,11 +3378,12 @@ int user_return_cleanup(void)
             vga_puts("\n");
         }
         user_process_release(current_user_proc);
+        if (user_cpu_index() < 16) g_current_user_proc[user_cpu_index()] = -1; /* 已释放：避免下方再次 release */
     }
     /* 进程正常退出：回收地址空间、内核栈与 fd 表，并释放槽位（active=0）以便后续 exec 复用。
      * 修复 SEC-09：此前只回收地址空间却保留 active=1，连续跑满 MAX_USER_PROCS(8) 个程序后
      * 无空闲槽，无法再启动新程序。任务管理器只列 active 进程，退出后即从列表移除（符合常见 OS 行为）。 */
-    if (current_user_proc >= 0 && current_user_proc < MAX_USER_PROCS) user_process_release(current_user_proc);
+    else if (current_user_proc >= 0 && current_user_proc < MAX_USER_PROCS) user_process_release(current_user_proc);
     if (!uproc_exec_log_quiet())
         vga_puts("[USER64] Returned to kernel from user mode\n");
     return 0;
@@ -3530,6 +3532,72 @@ int user_process_ui_snapshot(user_process_ui_t *out, int max)
         u->name[k] = 0;
     }
     return count;
+}
+
+/* S3d-1: ring3 Tasks 用户进程只读快照。结构与 hepu_task.h 一致；
+ * 只复制展示字段，不泄露页表/信号等内部状态。 */
+int user_process_task_snapshot(hepu_task_info_t *out, int max)
+{
+    int count = 0;
+    if (!out || max <= 0) return 0;
+    if (max > (int)HEPU_TASK_MAX) max = (int)HEPU_TASK_MAX;
+    for (int i = 0; i < MAX_USER_PROCS && count < max; i++) {
+        if (!user_procs[i].active) continue;
+        hepu_task_info_t *t = &out[count++];
+        t->pid = user_procs[i].pid;
+        t->ppid = 0;
+        int ps = user_procs[i].parent_user_slot;
+        if (ps >= 0 && ps < MAX_USER_PROCS && user_procs[ps].active &&
+            user_procs[ps].pid > 0 && user_procs[ps].pid != t->pid)
+            t->ppid = user_procs[ps].pid;
+        t->mem_pages = (int32_t)user_procs[i].mem_pages;
+        t->flags = 0;
+        const char *exe = user_procs[i].exe_path;
+        if (exe && exe[0]) {
+            const char *want = "/bin/udesk64.elf";
+            const char *a = exe, *b = want;
+            while (*a && *b && *a == *b) { a++; b++; }
+            if (*a == 0 && *b == 0) t->flags |= HEPU_TASK_FLAG_PROTECTED;
+        }
+        if (user_procs[i].owner_cpu >= 0)
+            t->flags |= HEPU_TASK_FLAG_RUNNING;
+        if (user_procs[i].kill_requested)
+            t->flags |= HEPU_TASK_FLAG_STOPPING;
+        int k = 0;
+        const char *nm = user_procs[i].name;
+        for (const char *q = nm; *q; q++) if (*q == '/') nm = q + 1;
+        while (k < 31 && nm[k]) { t->name[k] = nm[k]; k++; }
+        if (k > 4 && t->name[k-4] == '.' && t->name[k-3] == 'e' &&
+            t->name[k-2] == 'l' && t->name[k-1] == 'f') k -= 4;
+        t->name[k] = 0;
+    }
+    return count;
+}
+
+/* S3d-1: 受控结束用户进程。调用者已由 syscall 层校验为 tasks_gui；
+ * 这里额外拒绝结束自己以及桌面/启动器（exe=/bin/udesk64.elf）。 */
+int user_process_kill(int pid);
+int user_process_task_kill(int target_pid)
+{
+    if (!user_proc_initialized) return -1;
+    if (target_pid <= 0) return -1;
+    int self_pid = (current_user_proc >= 0 && current_user_proc < MAX_USER_PROCS &&
+                    user_procs[current_user_proc].active)
+                   ? user_procs[current_user_proc].pid : 0;
+    if (self_pid && target_pid == self_pid) return HEPU_TASK_KILL_SELF;
+    int slot = -1;
+    for (int i = 0; i < MAX_USER_PROCS; i++) {
+        if (user_procs[i].active && user_procs[i].pid == target_pid) { slot = i; break; }
+    }
+    if (slot < 0) return -1;
+    const char *exe = user_procs[slot].exe_path;
+    if (exe && exe[0]) {
+        const char *want = "/bin/udesk64.elf";
+        const char *a = exe, *b = want;
+        while (*a && *b && *a == *b) { a++; b++; }
+        if (*a == 0 && *b == 0) return HEPU_TASK_KILL_PROTECTED;
+    }
+    return user_process_kill(target_pid) == 0 ? 0 : -1;
 }
 
 /* 示例用户态程序：简单循环（不使用syscall，先测试切换） */
@@ -4347,10 +4415,17 @@ int user_process_kill(int pid)
                 vga_puts(" (will terminate at next IRQ)\n");
                 return 0;
             }
-            user_process_release(i);
-            vga_puts("[USER64] Process PID ");
+            /* S3d-1: 非当前进程也可能正被同核 process64 调度器挂起（被抢占的
+             * Calculator 等）。此时直接 user_process_release 会释放页表/栈，
+             * 但 process64 PCB 仍可再次被调度：它带着已释放的地址空间恢复，
+             * 且旧 g_proc64_user_slot 指向被复用给新应用（如 About）的槽，
+             * 实测 About 在多任务 kill 后 RIP 落到指令中间（PANIC-00/0E）。
+             * 与非当前跨核路径一致：只登记 kill_requested，等目标恢复执行后
+             * 在下一个用户态 IRQ 截获点由 user_return_cleanup 释放。 */
+            user_procs[i].kill_requested = 1;
+            vga_puts("[USER64] Kill requested for PID ");
             vga_put_hex(pid);
-            vga_puts(" terminated\n");
+            vga_puts(" (will terminate at next user IRQ)\n");
             return 0;
         }
     }

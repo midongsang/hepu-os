@@ -488,7 +488,7 @@ int hui_text_width(const char *text, int px)
     int w = 0;
     for (const char *p = text; *p && *p != '\n'; p++) {
         uint32_t cp = (unsigned char)*p;
-        w += hui_tt_char_advance(cp, px, 0);
+        w += hui_tt_char_advance(cp, px, 1);  /* 与绘制一致：计入边缘 1px 安全宽，避免右对齐/居中溢出 */
     }
     return w;
 }

@@ -296,12 +296,14 @@ static void keyboard64_handle_scancode(uint8_t scancode)
         keyboard_buffer[keyboard_buffer_head] = (uint8_t)c;
         keyboard_buffer_head = (keyboard_buffer_head + 1) % KEYBOARD_BUFFER_SIZE;
     } else if (scancode >= 0x3B && scancode <= 0x44) {
-        /* F1-F10功能键：直接传递扫描码 */
-        keyboard_buffer[keyboard_buffer_head] = scancode;
+        /* F1-F10: 统一映射为 USB 路径同款 0xA0..0xA9。
+         * 旧实现直接写扫描码 0x3B..0x44，与 ASCII '@'(0x40)/'A'(0x41)/'B'(0x42)
+         * 冲突：在编辑器里输入大写 A 会触发桌面 F7 切工作区。 */
+        keyboard_buffer[keyboard_buffer_head] = (uint8_t)(0xA0 + (scancode - 0x3B));
         keyboard_buffer_head = (keyboard_buffer_head + 1) % KEYBOARD_BUFFER_SIZE;
     } else if (scancode == 0x57 || scancode == 0x58) {
-        /* F11/F12 (set1): 0x57/0x58 直接传递 */
-        keyboard_buffer[keyboard_buffer_head] = scancode;
+        /* F11/F12: 0xAA/0xAB，与 USB HID 映射一致 */
+        keyboard_buffer[keyboard_buffer_head] = (uint8_t)(0xAA + (scancode - 0x57));
         keyboard_buffer_head = (keyboard_buffer_head + 1) % KEYBOARD_BUFFER_SIZE;
     } else if (scancode == 0x46 || scancode == 0x45 || scancode == 0x54) {
         /* ScrollLock(0x46) / NumLock(0x45) / SysRq(0x54): 直接传递 */

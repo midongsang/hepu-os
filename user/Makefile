@@ -649,14 +649,16 @@ $(BUILD_DIR)/calculator_gui.elf: $(BUILD_DIR)/calculator_gui.o $(BUILD_DIR)/libh
 	@echo "Built user ELF: $@"
 
 # K2.2: desk_shell 首批应用（终端/文件/任务/设置/便签）
-K2_GUI_APPS := terminal_gui files_gui tasks_gui settings_gui notes_gui
+K2_GUI_APPS := terminal_gui files_gui tasks_gui settings_gui notes_gui editor_gui about_gui
 TARGETS += $(addprefix $(BUILD_DIR)/,$(addsuffix .elf,$(K2_GUI_APPS)))
+# S3d-1: files_gui 查看器复用 desk_shell 的 ring3 PNG 解码器（wp_png.o）
+K2_EXTRA_files_gui := $(BUILD_DIR)/wp_png.o
 define K2_GUI_RULE
 $(BUILD_DIR)/$(1).o: $(USER_DIR)apps/k2apps/$(1).c \
                     $(LIBHEPUUI_DIR)/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $$< -o $$@
-$(BUILD_DIR)/$(1).elf: $(BUILD_DIR)/$(1).o $(BUILD_DIR)/libhepuui.a $(LDSCRIPT)
-	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $$@ $(BUILD_DIR)/$(1).o $(BUILD_DIR)/libhepuui.a
+$(BUILD_DIR)/$(1).elf: $(BUILD_DIR)/$(1).o $(BUILD_DIR)/libhepuui.a $(LDSCRIPT) $(K2_EXTRA_$(1))
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $$@ $(BUILD_DIR)/$(1).o $(K2_EXTRA_$(1)) $(BUILD_DIR)/libhepuui.a
 	@echo "Built user ELF: $$@"
 endef
 $(foreach a,$(K2_GUI_APPS),$(eval $(call K2_GUI_RULE,$(a))))

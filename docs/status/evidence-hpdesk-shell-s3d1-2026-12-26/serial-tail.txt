@@ -1,0 +1,799 @@
+[UDESK] scene submitted to LFB
+
+[UDESK] main loop alive, input active
+
+[IPV6] DAD valid fe80:0:0:0:5054:ff:fe12:3456 (link-local)
+[IPV6] MLDv2 report groups=2
+[IPV6] default router fe80:0:0:0:0:0:0:2
+[IPV6] SLAAC tentative fec0:0:0:0:5054:ff:fe12:3456/64
+[IPV6] DAD probe fec0:0:0:0:5054:ff:fe12:3456 (global)
+[DHCP64] Offer received, IP: 10.0.2.15
+[DHCP64] discover rc=0x12A
+[DHCP64] Sending Request...
+[DHCP64] IP assigned: 10.0.2.15
+[DHCP64] netmask: 255.255.255.0
+[DHCP64] gateway: 10.0.2.2
+[DHCP64] DNS: 10.0.2.3
+[DHCP64] lease: 0x15180s T1: 0xA8C0s
+[NOTIFY] Network connected: IP: 10.0.2.15
+[NET64] Probe: ICMP echo to gateway 10.0.2.2
+[ARP64] resolved 0xA000202 -> 0x52:55:0xA:0x0:0x2:0x2
+[NET64] Probe: TCP connect to 10.0.2.2:8081
+[NET64] Probe: TCP connect sock=0x0
+[ICMP64] echo reply from 10.0.2.2 id=0x1234 seq=0x0
+[TCP64] Connection established
+[NET64] Probe: TCP state=0x4
+[MEMPRESS] level=0x0 free=0x3AFDB000
+[USB64] Hotplug: port 0x0 connected
+[IPV6] DAD valid fec0:0:0:0:5054:ff:fe12:3456 (global)
+[IPV6] SLAAC address valid fec0:0:0:0:5054:ff:fe12:3456/64
+[IPV6] MLDv2 report groups=2
+[RESIDENT] tick 2
+
+[DESK-SHELL] sidebar open (persist=1)
+
+[RESIDENT] tick 4
+
+[DESK-SHELL] app tile clicked idx=1
+
+[DESK-SHELL] launch request /bin/files_gui.elf
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400170D7 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x12000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D2000 cr3=0x43D2000
+[DESK-SHELL] sidebar close (persist=0)
+
+[ASPACE] fork: user aspace copied pml4=0x5005000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=6, prio=2)
+[USER64] fork child user slot pid=0x6 slot=0x3 proc64=0x7
+[SYSCALL] fork() created child pid: 6
+[DESK-SHELL] launch pid=6 target=/bin/files_gui.elf
+
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x6
+[EXECVE] enter path=/bin/files_gui.elf pidx=7 ppid=6 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/files_gui.elf envc=0
+[USER64] exec: /bin/files_gui.elf
+[USER64] exec: read 72440 bytes
+[USER64] exec: entry=0x00000000400065D0
+[ELF64] Loading ELF64: entry=0x400065D0, phdr=0x4
+[ELF64] Total memory needed: 0x7BE000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xCE2B, memsz=0xCE2B
+[ELF64] Segment 0x1: vaddr=0x4000D000, filesz=0x1790, memsz=0x1790
+[ELF64] Segment 0x2: vaddr=0x4000F000, filesz=0x140, memsz=0x7AED20
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 1982 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/files_gui.elf (PID=104, entry=0x00000000400065D0)
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/files_gui.elf (CR3=0x0000000005C46000)
+[FILES-GUI] start pid=104
+
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[SHM64] attach id=0x1 pid=0x65 pages=0x300
+[DESK-SHELL] CONNECT app_pid=104 win=1 shm=1 size=720x460 alloc=1024x768 at=62,76 count=1 ws=0
+
+[SHM64] attach id=0x1 pid=0x68 pages=0x300
+[HEPUUI] CONNECTED pid=104 win=1 shm=1 surface=720x460
+
+[DESK-SHELL] caps win=1 resize=1
+
+[FILES-GUI] READY pid=104 count=14
+
+[DESK-SHELL] COMMIT first frame app_pid=104 win=1
+
+[DESK-SHELL] launch request /bin/logd.elf
+
+[DESK-SHELL] logd worker requested tick=600
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400170D7 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4=x43D2000 cr3=0x43D2000
+[ASPACE] fork: user aspace copied pml4=0x6812000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=7, prio=2)
+[USER64] fork child user slot pid=0x7 slot=0x3 proc64=0x8
+[SYSCALL] fork() created child pid: 7
+[DESK-SHELL] launch pid=7 target=/bin/logd.elf
+
+[FORKTRAMP] cpu=0x1 idx=0x8 pid=0x7
+[EXECVE] enter path=/bin/logd.elf pidx=8 ppid=7 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=105, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=105)
+[UPROC] pid=105 slot=5 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000007443000)
+[LOGD] consumed=16 wrote=/var/log/hepu/20261226.log bytes=1352 last_seq=16 read=0 recover=0 remote=0/0
+
+
+[SYSCALL64] fork-child exit pidx=8 code=0 curidx=8 retrip=1073745205
+[DESK-SHELL] right click at=362,484 ctx_open=0
+
+[DESK-SHELL] right click forwarded win=1 at=300,380
+
+[FILES-GUI] ctx open blank items=4 at=300,380
+
+[FILES-GUI] ctx click x=380 y=361 my=344 item=0 id=9
+
+[FILES-GUI] prompt NEW FILE NAME dir=/data
+
+[FILES-GUI] new file path=/data/s3d1demo.txt rc=0
+
+[DESK-SHELL] right click at=262,392 ctx_open=0
+
+[DESK-SHELL] right click forwarded win=1 at=200,288
+
+[FILES-GUI] ctx open row=8 name=s3d1demo.txt items=8 at=200,288
+
+[FILES-GUI] ctx click x=270 y=309 my=240 item=2 id=3
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400015C4 ursp=0x6FFFEDE8 w0x0=0x100000005 w0x1=0x2 w0x2=0x1350000010E w0x3=0x1 w0x4=0x0 w0x5=0x10E w0x6=0x135 w0x7=0xF0
+[FORKDBG] proc_pml4=0x5C46000 cr3=0x5C46000
+[ASPACE] fork: user aspace copied pml4=0x6812000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=8, prio=2)
+[USER64] fork child user slot pid=0x8 slot=0x3 proc64=0x8
+[SYSCALL] fork() created child pid: 8
+[FILES-GUI] open-editor path=/data/s3d1demo.txt fork=8
+
+[FORKTRAMP] cpu=0x1 idx=0x8 pid=0x8
+[EXECVE] enter path=/bin/editor_gui.elf pidx=8 ppid=8 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/editor_gui.elf envc=0
+[USER64] exec: /bin/editor_gui.elf
+[USER64] exec: read 40552 bytes
+[USER64] exec: entry=0x0000000040001C20
+[ELF64] Loing ELF64: entry=0x40001C20, phdr=0x4
+[ELF64] Total memory needed: 0x31000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x649F, memsz=0x649F
+[ELF64] Segment 0x1: vaddr=0x40007000, filesz=0xBB0, memsz=0xBB0
+[ELF64] Segment 0x2: vaddr=0x40008000, filesz=0x80, memsz=0x28D20
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 49 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/editor_gui.elf (PID=105, entry=0x0000000040001C20)
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=105)
+[UPROC] pid=105 slot=5 active=1
+[USER64] Switching to user process /bin/editor_gui.elf (CR3=0x00000000070EC000)
+[EDITOR-GUI] start pid=105
+
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[SHM64] attach id=0x2 pid=0x65 pages=0x300
+[DESK-SHELL] CONNECT app_pid=105 win=2 shm=2 size=720x480 alloc=1024x768 at=132,120 count=2 ws=0
+
+[SHM64] attach id=0x2 pid=0x69 pages=0x300
+[HEPUUI] CONNECTED pid=105 win=2 shm=2 surface=720x480
+
+[EDITOR-GUI] load path=/data/s3d1demo.txt bytes=0
+
+[EDITOR-GUI] READY pid=105 path=/data/s3d1demo.txt bytes=0
+
+[DESK-SHELL] caps win=2 resize=1
+
+[DESK-SHELL] COMMIT first frame app_pid=105 win=2
+
+[DESK-SHELL] launch request /bin/logd.elf
+
+[DESK-SHELL] logd worker requested tick=1200
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400170D7 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D2000 cr3=0x43D2000
+[ASPACE] fork: user aspace copied pml4=0x7549000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=9, prio=2)
+[USER64] fork child user slot pid=0x9 slot=0x3 proc64=0x9
+[SYSCALL] fork() created child pid: 9
+[DESK-SHELL] launch pid=9 target=/bin/logd.elf
+
+[FORKTRAMP] cpu=0x1 idx=0x9 pid=0x9
+[EXECVE] enter path=/bin/logd.elf pidx=9 ppid=9 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=106, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=106)
+[UPROC] pid=106 slot=6 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x000000000817A000)
+[LOGD] consumed=8 wrote=/var/log/hepu/20261226.log bytes=2043 last_seq=24 read=16 recover=0 remote=0/0
+
+
+[SYSCALL64] fork-child exit pidx=9 code=0 curidx=9 retrip=1073745205
+[EDITOR-GUI] saved path=/data/s3d1demo.txt bytes=28
+
+[EDITOR-GUI] saved path=/data/s3d1demo.txt bytes=28
+
+[EDITOR-GUI] EXIT ticks=400
+
+
+[SYSCALL64] fork-child exit pidx=8 code=0 curidx=8 retrip=1073749045
+[DESK-SHELL] CLOSE app_pid=105 win=2 frames=28 remaining=1
+
+[SHM64] detach-destroy id=0x2 pid=0x65 pages=0x300
+[DESK-SHELL] drag start win=1
+
+[DESK-SHELL] drag end win=1 x=62 y=76 snap=NONE
+
+[DESK-SHELL] right click at=262,392 ctx_open=0
+
+[DESK-SHELL] right click forwarded win=1 at=200,288
+
+[FILES-GUI] ctx open row=8 name=s3d1demo.txt items=8 at=200,288
+
+[FILES-GUI] ctx click x=270 y=283 my=240 item=1 id=2
+
+[FILES-GUI] viewer open name=s3d1demo.txt bytes=28 trunc=0 png=0
+
+[DESK-SHELL] launch request /bin/logd.elf
+
+[DESK-SHELL] logd worker requested tick=1800
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400170D7 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D2000 cr3=0x43D2000
+[ASPACE] fork: user aspace copied pml4=0x6812000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=10, prio=2)
+[USER64] fork child user slot pid=0xA slot=0x3 proc64=0x9
+[SYSCALL] fork() created child pid: 10
+[DESK-SHELL] launch pid=10 target=/bin/logd.elf
+
+[FORKTRAMP] cpu=0x1 idx=0x9 pid=0xA
+[EXECVE] enter path=/bin/logd.elf pidx=9 ppid=10 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=105, entry=0x0000000040000D20)
+[USER64] deferred desktop aspace reclaimed
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=105)
+[UPROC] pid=105 slot=5 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x00000000075A0000)
+
+[SYSCALL64] fork-child exit pidx=9 code=0 curidx=9 retrip=1073745205
+[DESK-SHELL] right click at=262,392 ctx_open=0
+
+[DESK-SHELL] right click forwarded win=1 at=200,288
+
+[FILES-GUI] ctx open row=8 name=s3d1demo.txt items=8 at=200,288
+
+[FILES-GUI] ctx click x=270 y=335 my=240 item=3 id=4
+
+[FILES-GUI] copy-to-clipboard path=/data/s3d1demo.txt dir=0
+
+[DESK-SHELL] right click at=362,482 ctx_open=0
+
+[DESK-SHELL] right click forwarded win=1 at=300,378
+
+[FILES-GUI] ctx open blank items=5 at=300,378
+
+[FILES-GUI] ctx click x=380 y=385 my=318 item=2 id=5
+
+[FILES-GUI] paste src=/data/s3d1demo.txt dst=/data/s3d1demo (copy).txt rc=0
+
+[RESIDENT] tick 30
+
+[DESK-SHELL] right click at=262,415 ctx_open=0
+
+[DESK-SHELL] right click forwarded win=1 at=200,311
+
+[FILES-GUI] ctx open row=9 name=s3d1demo (copy).txt items=8 at=200,311
+
+[DESK-SHELL] launch request /bin/logd.elf
+
+[DESK-SHELL] logd worker requested tick=2400
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400170D7 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D2000 cr3=0x43D2000
+[ASPACE] fork: user aspace copied pml4=0x6812000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=11, prio=2)
+[USER64] fork child user slot pid=0xB slot=0x3 proc64=0x9
+[SYSCALL] fork() created child pid: 11
+[DESHELL] launch pid=11 target=/bin/logd.elf
+
+[FORKTRAMP] cpu=0x1 idx=0x9 pid=0xB
+[EXECVE] enter path=/bin/logd.elf pidx=9 ppid=11 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=105, entry=0x0000000040000D20)
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=105)
+[UPROC] pid=105 slot=5 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000007463000)
+
+[SYSCALL64] fork-child exit pidx=9 code=0 curidx=9 retrip=1073745205
+[FILES-GUI] ctx click x=270 y=361 my=240 item=4 id=6
+
+[FILES-GUI] prompt rename row=9 name=s3d1demo (copy).txt
+
+[FILES-GUI] rename src=/data/s3d1demo (copy).txt dst=/data/renamed.txt rc=0
+
+[DESK-SHELL] right click at=262,415 ctx_open=0
+
+[DESK-SHELL] right click forwarded win=1 at=200,311
+
+[FILES-GUI] ctx open row=9 name=renamed.txt items=8 at=200,311
+
+[DESK-SHELL] launch request /bin/logd.elf
+
+[DESK-SHELL] logd worker requested tick=3000
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400170D7 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D2000 cr3=0x43D2000
+[ASPACE] fork: user aspace copied pml4=0x6812000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=12, prio=2)
+[USER64] fork child user slot pid=0xC slot=0x3 proc64=0x9
+[SYSCALL] fork() created child pid: 12
+[DESK-SHELL] launch pid=12 target=/bin/logd.elf
+
+[FORKTRAMP] cpu=0x1 idx=0x9 pid=0xC
+[EXECVE] enter path=/bin/logd.elf pidx=9 ppid=12 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=105, entry=0x0000000040000D20)
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=105)
+[UPROC] pid=105 slot=5 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000007582000)
+
+[SYSCALL64] fork-child exit pidx=9 code=0 curidx=9 retrip=1073745205
+[FILES-GUI] ctx click x=270 y=387 my=240 item=5 id=7
+
+[FILES-GUI] confirm delete row=9 name=renamed.txt
+
+[FILES-GUI] delete path=/data/renamed.txt type=f rc=0 count=0
+
+[DESK-SHELL] right click at=262,392 ctx_open=0
+
+[DESK-SHELL] right click forwarded win=1 at=200,288
+
+[FILES-GUI] ctx open row=8 name=s3d1demo.txt items=8 at=200,288
+
+[FILES-GUI] ctx click x=270 y=413 my=240 item=6 id=8
+
+[FILES-GUI] props open name=s3d1demo.txt mode=644 type=TXT FILE openwith=EDITOR
+
+[DESK-SHELL] sidebar open (persist=1)
+
+[DESK-SHELL] launch request /bin/logd.elf
+
+[DESK-SHELL] logd worker requested tick=3600
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400170D7 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D2000 cr3=0x43D2000
+[ASPACE] fork: user aspace copied pml4=0x6812000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=13, prio=2)
+[USER64] fork child user slot pid=0xD slot=0x3 proc64=0x9
+[SYSCALL] fork() created child pid: 13
+[DESK-SHELL] launch pid=13 target=/bin/logd.elf
+
+[FORKTRAMP] cpu=0x1 idx=0x9 pid=0xD
+[EXECVE] enter path=/bin/logd.elf pidx=9 ppid=13 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=105, entry=0x0000000040000D20)
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=105)
+[UPROC] pid=105 slot=5 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000007473000)
+
+[SYSCALL64] fork-child exit pidx=9 code=0 curidx=9 retrip=1073745205
+[DESK-SHELL] app tile clicked idx=5
+
+[DESK-SHELL] launch request /bin/calculator_gui.elf
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400170D7 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x17000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D2000 cr3=0x43D2000
+[DESK-SHELL] sidebar close (persist=0)
+
+[ASPACE] fork: user aspace copied pml4=0x6812000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=14, prio=2)
+[USER64] fork child user slot pid=0xE slot=0x3 proc64=0x9
+[SYSCALL] fork() created child pid: 14
+[DESK-SHELL] launch pid=14 target=/bin/calculator_gui.elf
+
+[FORKTRAMP] cpu=0x1 idx=0x9 pid=0xE
+[EXECVE] enter path=/bin/calculator_gui.elf pidx=9 ppid=14 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/calculator_gui.elf envc=0
+[USER64] exec: /bin/calculator_gui.elf
+[USER64] exec: read 36136 bytes
+[USER64] exec: entry=0x0000000040001240
+[ELF64] Loading ELF64: entry=0x40001240, phdr=0x4
+[ELF64] Total memory needed: 0x2E000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x5628, memsz=0x5628
+[ELF64] Segment 0x1: vaddr=0x40006000, filesz=0xE68, memsz=0xE68
+[ELF64] Segment 0x2: vaddr=0x40007000, filesz=0x60, memsz=0x26D20
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 46 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/calculator_gui.elf (PID=105, entry=0x0000000040001240)
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=105)
+[UPROC] pid=105 slot=5 active=1
+[USER64] Switching to user process /bin/calculator_gui.elf (CR3=0x0000000007582000)
+[CALC-GUI] start pid=105
+
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[SHM64] attach id=0x3 pid=0x65 pages=0x300
+[DESK-SHELL] CONNECT app_pid=105 win=3 shm=3 size=360x400 alloc=1024x768 at=312,120 count=2 ws=0
+
+[SHM64] attach id=0x3 pid=0x69 pages=0x300
+[HEPUUI] CONNECTED pid=105 win=3 shm=3 surface=360x400
+
+[CALC-GUI] READY pid=105 win=3 shm=3
+
+[DESK-SHELL] caps win=3 resize=1
+
+[DESK-SHELL] COMMIT first frame app_pid=105 win=3
+
+[DESK-SHELL] sidebar open (persist=1)
+
+[DESK-SHELL] app tile clicked idx=2
+
+[DESK-SHELL] launch request /bin/tasks_gui.elf
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400170D7 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x12000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D2000 cr3=0x43D2000
+[DESK-SHELL] sidebar close (persist=0)
+
+[ASPACE] fork: user aspace copied pml4=0x78DE000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=15, prio=2)
+[USER64] fork child user slot pid=0xF slot=0x3 proc64=0xA
+[SYSCALL] fork() created child pid: 15
+[DESK-SHELL] launch pid=15 target=/bin/tasks_gui.elf
+
+[FORKTRAMP] cpu=0x1 idx=0xA pid=0xF
+[EXECVE] enter path=/bin/tasks_gui.elf pidx=10 ppid=15 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/tasks_gui.elf envc=0
+[USER64] exec: /bin/tasks_gui.elf
+[USER64] exec: read 40552 bytes
+[USER64] exec: entry=0x0000000040001FA0
+[ELF64] Loading ELF64: entry=0x40001FA0, phdr=0x4
+[ELF64] Total memory needed: 0x2F000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x6482, memsz=0x6482
+[ELF64] Segment 0x1: vaddr=0x40007000, filesz=0xC20, memsz=0xC20
+[ELF64] Segment 0x2: vaddr=0x40008000, filesz=0x80, memsz=0x26D20
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 47 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/tasks_gui.elf (PID=106, entry=0x0000000040001FA0)
+[USER64] exec: process created (PID=106)
+[UPROC] pid=106 slot=6 active=1
+[USER64] Switching to user process /bin/tasks_gui.elf (CR3=0x000000000851F000)
+[TASKS-GUI] start pid=106
+
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[SHM64] attach id=0x4 pid=0x65 pages=0x300
+[DESK-SHELL] CONNECT app_pid=106 win=4 shm=4 size=720x420 alloc=1024x768 at=202,164 count=3 ws=0
+
+[SHM64] attach id=0x4 pid=0x6A pages=0x300
+[HEPUUI] CONNECTED pid=106 win=4 shm=4 surface=720x420
+
+[TASKS-GUI] READY pid=106 procs=6
+
+[DESK-SHELL] caps win=4 resize=1
+
+[DESK-SHELL] COMMIT first frame app_pid=106 win=4
+
+[TASKS-GUI] confirm end pid=105 name=calculator_gui
+
+[DESK-SHELL] launch request /bin/logd.elf
+
+[DESK-SHELL] logd worker requested tick=4200
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400170D7 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4000 cr3=0x43D2000
+[ASPACE] fork: user aspace copied pml4=0x895A000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=16, prio=2)
+[USER64] fork child user slot pid=0x10 slot=0x3 proc64=0xB
+[SYSCALL] fork() created child pid: 16
+[DESK-SHELL] launch pid=16 target=/bin/logd.elf
+
+[FORKTRAMP] cpu=0x1 idx=0xB pid=0x10
+[EXECVE] enter path=/bin/logd.elf pidx=11 ppid=16 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=107, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=107)
+[UPROC] pid=107 slot=7 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x000000000958B000)
+
+[SYSCALL64] fork-child exit pidx=11 code=0 curidx=11 retrip=1073745205
+[RESIDENT] tick 60
+
+[TASKS-GUI] confirm end pid=105 name=calculator_gui
+
+[USER64] Kill requested for PID 0x69 (will terminate at next user IRQ)
+[SYSCALL] task kill pid=105 rc=0
+[TASKS-GUI] kill pid=105 rc=0
+
+[USER64] User process exiting, returning to kernel...
+[USER64] Terminated unresponsive process PID 0x69
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/logd.elf rc=105
+[EXECVE] hepu_exec rc=105
+[EXECVE] caller slot released (exec target aborted), finishing fork child
+
+[SYSCALL64] fork-child exit pidx=9 code=136 curidx=9 retrip=1073789794
+[DESK-SHELL] window owner gone app_pid=105 win=3 (pruned)
+
+[SHM64] detach-destroy id=0x3 pid=0x65 pages=0x300
+[DESK-SHELL] launch request /bin/logd.elf
+
+[DESK-SHELL] logd worker requested tick=4800
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400170D7 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D2000 cr3=0x43D2000
+[ASPACE] fork: user aspace copied pml4=0x6812000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=17, prio=2)
+[USER64] fork child user slot pid=0x11 slot=0x3 proc64=0x9
+[SYSCALL] fork() created child pid: 17
+[DESK-SHELL] launch pid=17 target=/bin/logd.elf
+
+[FORKTRAMP] cpu=0x1 idx=0x9 pid=0x11
+[EXECVE] enter path=/bin/logd.elf pidx=9 ppid=17 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=105, entry=0x0000000040000D20)
+[USER64] deferred desktop aspace reclaimed
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=105)
+[UPROC] pid=105 slot=5 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000007483000)
+
+[SYSCALL64] fork-child exit pidx=9 code=0 curidx=9 retrip=1073745205
+[TASKS-GUI] EXIT ticks=861
+
+
+[SYSCALL64] fork-child exit pidx=10 code=0 curidx=10 retrip=1073749941
+[DESK-SHELL] CLOSE app_pid=106 win=4 frames=20 remaining=1
+
+[SHM64] detach-destroy id=0x4 pid=0x65 pages=0x300
+[FILES-GUI] EXIT ticks=4351
+
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1073767909
+[DESK-SHELL] CLOSE app_pid=104 win=1 frames=72 remaining=0
+
+[SHM64] detach-destroy id=0x1 pid=0x65 pages=0x300
+[DESK-SHELL] sidebar open (persist=1)
+
+[DESK-SHELL] app tile clicked idx=7
+
+[DESK-SHELL] launch request /bin/about_gui.elf
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400170D7 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x12000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D2000 cr3=0x43D2000
+[DESK-SHELL] sidebar close (persist=0)
+
+[ASPACE] fork: user aspace copied pml4=0x5005000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=18, prio=2)
+[USER64] fork child user slot pid=0x12 slot=0x3 proc64=0x7
+[SYSCALL] fork() created child pid: 18
+[DESK-SHELL] launch pid=18 target=/bin/about_gui.elf
+
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x12
+[EXECVE] enter path=/bin/about_gui.elf pidx=7 ppid=18 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/about_gui.elf envc=0
+[USER64] exec: /bin/about_gui.elf
+[USER64] exec: read 40072 bytes
+[USER64] exec: entry=0x0000000040002190
+[ELF64] Loading ELF64: entry=0x40002190, phdr=0x4
+[ELF64] Total memory needed: 0x2F000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x646C, memsz=0x646C
+[ELF64] Segment 0x1: vaddr=0x40007000, filesz=0xA08, memsz=0xA08
+[ELF64] Segment 0x2: vaddr=0x40008000, filesz=0x80, memsz=0x26D20
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 47 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/about_gui.elf (PID=104, entry=0x0000000040002190)
+[USER64] deferred desktop aspace reclaimed
+[USER64] deferred desktop aspace reclaimed
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/about_gui.elf (CR3=0x000000000651F000)
+[ABOUT-GUI] start pid=104
+
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[SHM64] attach id=0x5 pid=0x65 pages=0x300
+[DESK-SHELL] CONNECT app_pid=104 win=5 shm=5 size=660x452 alloc=1024x768 at=92,76 count=1 ws=0
+
+[SHM64] attach id=0x5 pid=0x68 pages=0x300
+[HEPUUI] CONNECTED pid=104 win=5 shm=5 surface=660x452
+
+[SWAP] swap file created
+[SWAP] readyMB, 512 slots)
+[DESK-SHELL] caps win=5 resize=1
+
+[ABOUT-GUI] READY pid=104 cores=2 mem_kb=1048448 avail_kb=948904 fb=1024x768 uptime=69
+
+[DESK-SHELL] COMMIT first frame app_pid=104 win=5
+
+[ABOUT-GUI] EXIT ticks=150
+
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1073750437
+[DESK-SHELL] CLOSE app_pid=104 win=5 frames=3 remaining=0
+
+[SHM64] detach-destroy id=0x5 pid=0x65 pages=0x300
+[DESK-SHELL] sidebar open (persist=1)
+
+[DESK-SHELL] launch request /bin/logd.elf
+
+[DESK-SHELL] logd worker requested tick=5400
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400170D7 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D2000 cr3=0x43D2000
+[ASPACE] fork: user aspace copied pml4=0x5005000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=19, prio=2)
+[USER64] fork child user slot pid=0x13 slot=0x3 proc64=0x7
+[SYSCALL] fork() created child pid: 19
+[DESK-SHELL] launch pid=19 target=/bin/logd.elf
+
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x13
+[EXECVE] enter path=/bin/logd.elf pidx=7 ppid=19 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=104, entry=0x0000000040000D20)
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000005C56000)
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1073745205
+[DESK-SHELL] app tile clicked idx=3
+
+[DESK-SHELL] launch request /bin/settings_gui.elf
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x400170D7 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x15000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D2000 cr3=0x43D2000
+[DESK-SHELL] sidebar close (persist=0)
+
+[ASPACE] fork: user aspace copied pml4=0x5005000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=20, prio=2)
+[USER64] fork child user slot pid=0x14 slot=0x3 proc64=0x7
+[SYSCALL] fork() created child pid: 20
+[DESK-SHELL] launch pid=20 target=/bin/settings_gui.elf
+
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x14
+[EXECVE] enter path=/bin/settings_gui.elf pidx=7 ppid=20 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/settings_gui.elf envc=0
+[USER64] exec: /bin/settings_gui.elf
+[USER64] exec: read 53296 bytes
+[USER64] exec: entry=0x0000000040003AC0
+[ELF64] Loading ELF64: entry=0x40003AC0, phdr=0x4
+[ELF64] Total memory needed: 0x32000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x84B2, memsz=0x84B2
+[ELF64] Segment 0x1: vaddr=0x40009000, filesz=0x1658, memsz=0x1658
+[ELF64] Segment 0x2: vaddr=0x4000B000, filesz=0x80, memsz=0x26D20
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 50 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/settings_gui.elf (PID=104, entry=0x0000000040003AC0)
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/settings_gui.elf (CR3=0x0000000005D83000)
+[SETTINGS-GUI] start pid=104
+
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[SHM64] attach id=0x6 pid=0x65 pages=0x300
+[DESK-SHELL] CONNECT app_pid=104 win=6 shm=6 size=800x540 alloc=1024x768 at=22,76 count=1 ws=0
+
+[SHM64] attach id=0x6 pid=0x68 pages=0x300
+[HEPUUI] CONNECTED pid=104 win=6 shm=6 surface=800x540
+
+[DESK-SHELL] caps win=6 resize=1
+
+[SETTINGS-GUI] READY pid=104 page=0 pages=8 theme=1 wallpaper=0 layout=0 topbar=0
+
+[DESK-SHELL] COMMIT first frame app_pid=104 win=6
+
+[SETTINGS-GUI] page=3 name=ABOUT
+
+[DESK-SHELL] workspace switch from=0 to=1
+
+[DESK-SHELL] workspace switch from=1 to=0

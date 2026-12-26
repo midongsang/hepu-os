@@ -31,6 +31,7 @@
 #include "ipc64.h"      /* M67: 64 位用户态邮箱队列 */
 #include "shm64.h"      /* K0: 64 位共享内存段 */
 #include "hepu_status.h" /* S3a: 64 位桌面状态与电源控制 ABI */
+#include "hepu_task.h"   /* S3d-1: ring3 Tasks 快照/受控结束 ABI */
 #include "acpi_battery.h" /* S3a: 电池/AC 真实读数 */
 
 extern int vga_printf(const char *fmt, ...);
@@ -5510,6 +5511,48 @@ static int64_t wrap_power_action(int64_t a1, int64_t a2, int64_t a3,
     return sys_power_action(a1);
 }
 
+/* S3d-1: ring3 Tasks 任务快照与结束任务。
+ * 快照对任意 ring3 只读；结束任务仅允许 /bin/tasks_gui.elf。 */
+static int s3d1_current_is_tasks_gui(void)
+{
+    extern int user_process_current_exe(char *out, int cap);
+    char exe[160];
+    if (user_process_current_exe(exe, sizeof(exe)) <= 0) return 0;
+    return strcmp(exe, "/bin/tasks_gui.elf") == 0;
+}
+
+static int64_t wrap_task_snapshot(int64_t a1, int64_t a2, int64_t a3,
+                                  int64_t a4, int64_t a5, int64_t a6)
+{
+    extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
+    extern int user_process_task_snapshot(hepu_task_info_t *out, int max);
+    (void)a3; (void)a4; (void)a5; (void)a6;
+    if (a1 == 0 || a2 <= 0) return -1;
+    int max = (int)a2;
+    if (max > (int)HEPU_TASK_MAX) max = (int)HEPU_TASK_MAX;
+    hepu_task_info_t tmp[HEPU_TASK_MAX];
+    int n = user_process_task_snapshot(tmp, max);
+    if (n < 0) return -1;
+    size_t need = (size_t)n * sizeof(hepu_task_info_t);
+    if (need > 0) {
+        if (!hepu_is_user_address((uintptr_t)a1, need)) return -1;
+        if (copy_to_user((void *)(uintptr_t)a1, tmp, need) != 0) return -1;
+    }
+    return (int64_t)n;
+}
+
+static int64_t wrap_task_kill(int64_t a1, int64_t a2, int64_t a3,
+                              int64_t a4, int64_t a5, int64_t a6)
+{
+    extern int user_process_task_kill(int target_pid);
+    (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
+    if (!s3d1_current_is_tasks_gui()) return -1;
+    int pid = (int)a1;
+    int rc = user_process_task_kill(pid);
+    vga_printf("[SYSCALL] task kill pid=%d rc=%d\n", pid, rc);
+    return (int64_t)rc;
+}
+
 /* 系统调用表（函数指针数组，参考32位实现） */
 /* OPEN-05: 事件环用户态接口（SYS_EVENT_LOG_PULL）。
  * a1 = cmd: 0=按游标拉取普通环; 1=读 RTC 日期。
@@ -5893,6 +5936,8 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYS_FSYNC] = wrap_fsync,
     [SYS_SYSTEM_STATUS] = wrap_system_status,
     [SYS_POWER_ACTION] = wrap_power_action,
+    [SYS_TASK_SNAPSHOT] = wrap_task_snapshot,
+    [SYS_TASK_KILL] = wrap_task_kill,
 };
 
 /* 安全修复：旧实现用 char tmp[8]/buf[8] 打印调用号，用户传入 rax=2147483647

@@ -15,6 +15,7 @@
  * ========================================================================== */
 #include "ulib.h"
 #include "hepu/desk.h"
+#include "hepu_task.h"
 #include "hepu/hpdesk_icons_data.h"
 #include "input_uapi.h"
 #include "wp_png.h"
@@ -53,7 +54,7 @@ typedef struct {
 #define APP_GRID_X     20
 #define APP_GRID_Y     87
 #define APP_ICON_SZ    48
-#define N_BUILTIN_APPS 6
+#define N_BUILTIN_APPS 8
 #define MAX_APPS_TOTAL (N_BUILTIN_APPS + MAX_EXT_APPS)
 #define BG_CACHE_MAX_PIXELS (1024 * 768)
 /* hpdesk hs_launcher_render 同源几何：500x350 卡片、6 列 x 3 可见行。 */
@@ -175,16 +176,19 @@ static int overlays_handle_mouse(int x, int y, int lbtn, int down, int up, int r
 static int overlays_handle_key(int code);
 static int topbar_handle_down(int x, int y);
 static const char *const g_app_labels[N_BUILTIN_APPS] = {
-    "Terminal", "Files", "Tasks", "Settings", "Notes", "Calculator"
+    "Terminal", "Files", "Tasks", "Settings", "Notes", "Calculator",
+    "Editor", "About"
 };
 /* hpdesk HEPU_APP_LIST 同源图标映射（顺序与本表一致）。 */
 static const uint32_t *const g_app_icons[N_BUILTIN_APPS] = {
     hs_ico_menu_bar, hs_ico_home_v2, hs_ico_clock,
-    hs_ico_settings, hs_ico_doc_list, hs_ico_add
+    hs_ico_settings, hs_ico_doc_list, hs_ico_add,
+    hs_ico_read, hs_ico_person
 };
 static const char *const g_app_paths[N_BUILTIN_APPS] = {
     "/bin/terminal_gui.elf", "/bin/files_gui.elf", "/bin/tasks_gui.elf",
-    "/bin/settings_gui.elf", "/bin/notes_gui.elf", "/bin/calculator_gui.elf"
+    "/bin/settings_gui.elf", "/bin/notes_gui.elf", "/bin/calculator_gui.elf",
+    "/bin/editor_gui.elf", "/bin/about_gui.elf"
 };
 static ext_app_t g_ext[MAX_EXT_APPS];
 static int g_ext_count;
@@ -389,7 +393,8 @@ static const char *builtin_title_for_path(const char *path)
         if (strcmp(path, g_app_paths[i]) == 0) {
             /* 标题是 app 自己 hdesk_connect 传的 ASCII 名（见 k2apps）。 */
             static const char *const titles[N_BUILTIN_APPS] = {
-                "TERMINAL", "FILES", "TASKS", "SETTINGS", "NOTES", "CALCULATOR"
+                "TERMINAL", "FILES", "TASKS", "SETTINGS", "NOTES", "CALCULATOR",
+                "EDITOR", "ABOUT"
             };
             return titles[i];
         }
@@ -401,7 +406,8 @@ static int title_is_builtin(const char *title)
 {
     for (int i = 0; i < N_BUILTIN_APPS; i++) {
         static const char *const titles[N_BUILTIN_APPS] = {
-            "TERMINAL", "FILES", "TASKS", "SETTINGS", "NOTES", "CALCULATOR"
+            "TERMINAL", "FILES", "TASKS", "SETTINGS", "NOTES", "CALCULATOR",
+            "EDITOR", "ABOUT"
         };
         if (strcmp(title, titles[i]) == 0) return 1;
     }
@@ -726,6 +732,27 @@ static void remove_win(int idx)
         ctx_close(0, 0);
     if (g_sw_open) g_sw_open = 0;
     g_redraw = 1;
+}
+
+static void prune_dead_windows(void)
+{
+    if (g_nwin <= 0) return;
+    hepu_task_info_t tasks[HEPU_TASK_MAX];
+    int n = (int)syscall2(SYS_TASK_SNAPSHOT, (uint64_t)(uintptr_t)tasks, HEPU_TASK_MAX);
+    if (n <= 0) return;
+    for (int i = g_nwin - 1; i >= 0; i--) {
+        int pid = g_wins[i].app_pid;
+        if (pid <= 0) continue;
+        int alive = 0;
+        for (int k = 0; k < n; k++) {
+            if (tasks[k].pid == pid) { alive = 1; break; }
+        }
+        if (!alive) {
+            int wid = g_wins[i].win_id;
+            printf("[DESK-SHELL] window owner gone app_pid=%d win=%d (pruned)\n", pid, wid);
+            remove_win(i);
+        }
+    }
 }
 
 static int win_contains(const shell_win_t *w, int x, int y)
@@ -1805,11 +1832,11 @@ static void handle_input(void)
             }
             /* S2e 桌面级快捷键（先于聚焦窗口，不再下发给应用）。 */
             if (ev.code == 0x3B) { switcher_next(); continue; }        /* F1 切换器 */
-            if (ev.code == 0x40) { workspace_delta(-1); continue; }    /* F6 上一工作区 */
-            if (ev.code == 0x41) { workspace_delta(1); continue; }     /* F7 下一工作区 */
-            if (ev.code == 0x42) { move_focused_to_next_ws(); continue; } /* F8 移窗跟随 */
-            if (ev.code == 0x43) { tile_workspace(); continue; }       /* F9 平铺工作区 */
-            if (ev.code == 0x44) { snap_focused_toggle(); continue; }  /* F10 左右贴靠 */
+            if (ev.code == 0xA5) { workspace_delta(-1); continue; }    /* F6 上一工作区 */
+            if (ev.code == 0xA6) { workspace_delta(1); continue; }     /* F7 下一工作区 */
+            if (ev.code == 0xA7) { move_focused_to_next_ws(); continue; } /* F8 移窗跟随 */
+            if (ev.code == 0xA8) { tile_workspace(); continue; }       /* F9 平铺工作区 */
+            if (ev.code == 0xA9) { snap_focused_toggle(); continue; }  /* F10 左右贴靠 */
             if (ev.code == 0x57) {                                     /* F11 全屏 */
                 int fi = top_visible_win();
                 if (fi >= 0) toggle_fullscreen_win(&g_wins[fi]);
@@ -4628,6 +4655,8 @@ static void draw_one_window(shell_win_t *w, int focused)
         else if (!strcmp(title, "SETTINGS")) wico = hs_ico_settings;
         else if (!strcmp(title, "NOTES")) wico = hs_ico_doc_list;
         else if (!strcmp(title, "CALCULATOR")) wico = hs_ico_add;
+        else if (!strcmp(title, "EDITOR")) wico = hs_ico_read;
+        else if (!strcmp(title, "ABOUT")) wico = hs_ico_person;
         else if (!strcmp(title, "BROWSER")) wico = hs_ico_search;
         uint32_t tc = focused ? g_pal.text : g_pal.muted;
         hui_icon_bmp(&g_surf, ox + 4, oy + 3, 18, tc, wico);
@@ -5047,7 +5076,7 @@ int main(void)
                 printf("[DESK-SHELL] notif_pos=%d source=settings\n", np);
             }
         }
-        if (ticks > 0 && (ticks % 20) == 0) poll_runapp_error();
+        if (ticks > 0 && (ticks % 20) == 0) { poll_runapp_error(); prune_dead_windows(); }
         if (g_redraw) draw_frame();
         ticks++;
         if (ticks == 3)
