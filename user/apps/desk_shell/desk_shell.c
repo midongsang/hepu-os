@@ -113,7 +113,6 @@ static ext_app_t g_ext[MAX_EXT_APPS];
 static int g_ext_count;
 static char g_ext_err[128];
 static char g_ext_err_seen[128];
-static int g_ext_err_until;
 static int g_sidebar_open;
 static int g_side_tab; /* 0=apps, 1=weather */
 static int g_side_scroll; /* Apps 网格可见行起点（0..rows-5） */
@@ -518,7 +517,6 @@ static void poll_runapp_error(void)
     }
     g_ext_err[o] = 0;
     g_ext_err_seen[o] = 0;
-    g_ext_err_until = g_loop_ticks + 450;
     printf("[DESK-SHELL] runapp error: %s\n", g_ext_err);
     g_redraw = 1;
 }
@@ -1011,6 +1009,42 @@ static void launcher_toggle(void)
     g_redraw = 1;
 }
 
+#define ERR_DLG_W 500
+#define ERR_DLG_H 210
+#define ERR_OK_W 132
+#define ERR_OK_H 36
+
+static void runapp_dialog_geom(int *dx, int *dy, int *dw, int *dh)
+{
+    int w = ERR_DLG_W, h = ERR_DLG_H;
+    if (w > (int)g_fw - 60) w = (int)g_fw - 60;
+    if (h > (int)g_fh - 80) h = (int)g_fh - 80;
+    if (w < 300) w = (int)g_fw > 300 ? 300 : (int)g_fw;
+    int x = ((int)g_fw - w) / 2;
+    int y = ((int)g_fh - h) / 2 - 16;
+    if (y < 8) y = 8;
+    if (x < 0) x = 0;
+    *dx = x; *dy = y; *dw = w; *dh = h;
+}
+
+static int runapp_dialog_ok_hit(int px, int py)
+{
+    int x, y, w, h;
+    runapp_dialog_geom(&x, &y, &w, &h);
+    int bx = x + w - 28 - ERR_OK_W;
+    int by = y + h - 26 - ERR_OK_H;
+    return in_rect(px, py, bx, by, ERR_OK_W, ERR_OK_H);
+}
+
+static void runapp_dialog_dismiss(void)
+{
+    g_ext_err[0] = 0;
+    /* 清空去重缓存：同一应用再次启动失败时仍弹出提示。 */
+    g_ext_err_seen[0] = 0;
+    g_redraw = 1;
+    printf("[DESK-SHELL] runapp dialog dismissed\n");
+}
+
 static void handle_input(void)
 {
     static int first_poll = 1;
@@ -1025,6 +1059,12 @@ static void handle_input(void)
                               (uint64_t)force);
         if ((int64_t)n != 1) break;
         if (ev.type == INPUT_UAPI_KEY) {
+            if (g_ext_err[0]) {
+                if (ev.code == 27 || ev.code == '\n' || ev.code == '\r' || ev.code == 32)
+                    runapp_dialog_dismiss();
+                g_redraw = 1;
+                continue;
+            }
             if (g_launcher_open) {
                 launcher_handle_key((int)ev.code);
                 g_redraw = 1;
@@ -1051,6 +1091,12 @@ static void handle_input(void)
             int down = (ev.buttons & 1u) && !(g_prev_buttons & 1u);
             int up = !(ev.buttons & 1u) && (g_prev_buttons & 1u);
             g_prev_buttons = ev.buttons;
+
+            if (g_ext_err[0]) {
+                if (down && runapp_dialog_ok_hit(ev.x, ev.y)) runapp_dialog_dismiss();
+                g_redraw = 1;
+                continue;
+            }
 
             if (g_launcher_open) {
                 if (down) launcher_mouse_down(ev.x, ev.y);
@@ -2330,23 +2376,71 @@ static void draw_taskbar(void)
     }
 }
 
-static void draw_runapp_banner(void)
+static int runapp_wrap_lines(char lines[4][128], int maxw)
 {
-    if (!g_ext_err[0] || g_loop_ticks > g_ext_err_until) return;
-    int w = hui_text_width(g_ext_err, 12) + 150;
-    if (w > (int)g_fw - 40) w = (int)g_fw - 40;
-    if (w < 280) w = 280;
-    int x = ((int)g_fw - w) / 2;
-    int y = (int)g_fh - 88;
-    draw_card(x, y, w, 32, 12, g_pal.err, g_pal.err, 1);
-    char msg[96];
-    int o = 0;
-    append_str(msg, &o, sizeof(msg), "ERROR: ");
-    for (int i = 0; o < (int)sizeof(msg) - 1 && g_ext_err[i]; i++)
-        msg[o++] = g_ext_err[i];
-    msg[o] = 0;
-    while (o > 1 && hui_text_width(msg, 12) > w - 20) msg[--o] = 0;
-    hui_draw_text_px(&g_surf, x + 10, y + 9, msg, 12, 0x00FFFFFFu);
+    const char *p = g_ext_err;
+    int n = 0;
+    while (*p && n < 4) {
+        int len = 0;
+        lines[n][0] = 0;
+        while (*p) {
+            char probe[128];
+            if (len >= (int)sizeof(lines[n]) - 2) break;
+            for (int i = 0; i < len; i++) probe[i] = lines[n][i];
+            probe[len] = *p;
+            probe[len + 1] = 0;
+            if (hui_text_width(probe, 12) > maxw) break;
+            lines[n][len++] = *p++;
+            lines[n][len] = 0;
+        }
+        if (*p && len > 0) {
+            int cut = -1;
+            for (int i = len - 1; i > 0; i--) {
+                if (lines[n][i] == ' ') { cut = i; break; }
+            }
+            if (cut > 0) {
+                p -= (len - cut);
+                lines[n][cut] = 0;
+                while (*p == ' ') p++;
+                len = cut;
+            }
+        }
+        if (len <= 0) break;
+        n++;
+    }
+    return n;
+}
+
+static void draw_runapp_dialog(void)
+{
+    if (!g_ext_err[0]) return;
+    int dx, dy, dw, dh;
+    runapp_dialog_geom(&dx, &dy, &dw, &dh);
+    /* 模态遮罩，避免背景内容干扰阅读。 */
+    fill_round_rect_blend(&g_surf, 0, 0, (int)g_fw, (int)g_fh, 0, 0x000000, 92);
+    draw_card(dx, dy, dw, dh, 16, g_pal.window, g_pal.border, 1);
+
+    /* 错误标记 + 标题 */
+    fill_circle(&g_surf, dx + 34, dy + 35, 13, g_pal.err);
+    hui_draw_text_px(&g_surf, dx + 31, dy + 26, "!", 18, 0x00FFFFFFu);
+    hui_draw_text_px(&g_surf, dx + 58, dy + 25, "LAUNCH FAILED", 16, g_pal.err);
+    hui_fill_rect(&g_surf, dx + 24, dy + 62, dw - 48, 1, g_pal.border);
+
+    /* 错误正文自动换行（最多 4 行） */
+    char lines[4][128];
+    int nl = runapp_wrap_lines(lines, dw - 56);
+    for (int i = 0; i < nl; i++)
+        hui_draw_text_px(&g_surf, dx + 28, dy + 78 + i * 21, lines[i], 12, g_pal.text);
+
+    /* OK 按钮 + 键盘提示 */
+    int bx = dx + dw - 28 - ERR_OK_W;
+    int by = dy + dh - 26 - ERR_OK_H;
+    int hot = in_rect(g_cursor_x, g_cursor_y, bx, by, ERR_OK_W, ERR_OK_H);
+    fill_round_rect(&g_surf, bx, by, ERR_OK_W, ERR_OK_H, 10,
+                    hot ? g_pal.tilehot : g_pal.tile);
+    int tw = hui_text_width("OK", 14);
+    hui_draw_text_px(&g_surf, bx + (ERR_OK_W - tw) / 2, by + 11, "OK", 14, g_pal.tileglyph);
+    hui_draw_text_px(&g_surf, dx + 28, by + 12, "ENTER / ESC", 11, g_pal.muted);
 }
 
 /* hpdesk 同源 Xcursor 箭头（/usr/share/cursors/default.xcur）；
@@ -2455,7 +2549,7 @@ static void draw_frame(void)
     draw_topbar();
     draw_sidebar();
     if (g_launcher_open) draw_app_launcher();
-    draw_runapp_banner();
+    draw_runapp_dialog();
     draw_cursor();
     syscall0(SYS_FB_FLIP);
     g_redraw = 0;

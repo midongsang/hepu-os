@@ -72,7 +72,7 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
   `CENTER` 原尺寸居中），配置写入 `/data/k2_wallpaper`、`/data/k2_wallpaper_layout`（旧编号一次迁移）
   并在重启后保持，留边/底色随主题 1/2/3 联动；顶栏显示模式也可在 Settings 切换：`FULL`（默认 hpdesk
   全宽胶囊）/ `COMPACT`（三胶囊悬浮样式）/ `HIDDEN`（隐藏顶栏，窗口可上移），写 `/data/k2_topbar`
-  即时生效并重启保持，FULL/COMPACT 随主题 1/2/3 换色；顶栏左区 `APPS`（COMPACT 为 `HEPU` 胶囊）或空桌面空格可唤起 hpdesk 同源 500×350 独立程序启动器（搜索前缀过滤、6 列×3 行图标网格、方向键/回车/Esc/鼠标点选/滚动条），内置 6 应用与 16 个外部 HUG3 应用统一列出，外部应用沿用 `hepu-runapp` 与缺库红色横幅；鼠标滚轮滚动待输入 ABI 扩展（`OPEN-DESK-WHEEL-01`）；桌面失败/退出回退 80×25 帧缓冲文本控制台。
+  即时生效并重启保持，FULL/COMPACT 随主题 1/2/3 换色；顶栏左区 `APPS`（COMPACT 为 `HEPU` 胶囊）或空桌面空格可唤起 hpdesk 同源 500×350 独立程序启动器（搜索前缀过滤、6 列×3 行图标网格、方向键/回车/Esc/鼠标点选/滚动条），内置 6 应用与 16 个外部 HUG3 应用统一列出，外部应用沿用 `hepu-runapp`，缺库/启动失败时弹出模态 `LAUNCH FAILED` 对话框（`OK` 或 Enter/Esc 关闭）；鼠标滚轮滚动待输入 ABI 扩展（`OPEN-DESK-WHEEL-01`）；桌面失败/退出回退 80×25 帧缓冲文本控制台。
   `hpdesk` 保留为正统外观/能力基线，按
   [桌面外观迁入路线](docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md) 逐项迁入；
   锁屏/登录、控制中心、OOBE、实时天气、CJK 字体等完整能力尚未迁入
