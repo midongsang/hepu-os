@@ -31,6 +31,7 @@ static int g_tz;            /* 0..5 */
 static int g_role;          /* HEPU_AUTH_ROLE_NORMAL / DEVELOPER */
 static int g_focus;
 static int g_fw, g_fh;
+static int g_oscale = 100;  /* 当前表面 UI 缩放%，用于按物理屏高求字号 */
 static int g_hover_x = -1, g_hover_y = -1;
 static char g_user[32];
 static char g_pass[64];
@@ -50,8 +51,16 @@ static int oobe_sx(int v) { return (int)((int64_t)v * g_fw / 1024); }
 static int oobe_sy(int v) { return (int)((int64_t)v * g_fh / 768); }
 static int oobe_sf(int v)
 {
-    int r = (int)((int64_t)v * g_fh / 768);
-    return r < 10 ? 10 : r;
+    /* OOBE 卡片/坐标按物理分辨率等比铺开；字号按物理屏高换算再折回逻辑像素，
+     * 保证 125/150/200% UI 缩放时物理字号与 100% 一致，不因逻辑屏变小
+     * 被 10px 下限放大后撑出卡片（OPEN-DESK-OOBE-SCALE-01）。小物理屏
+     * 仍保底 10px 可读。 */
+    int sc = g_oscale > 0 ? g_oscale : 100;
+    int phys_h = (int)((int64_t)g_fh * sc / 100);
+    int r = (int)((int64_t)v * phys_h / 768);
+    if (r < 10) r = 10;
+    r = (r * 100 + sc / 2) / sc;
+    return r < 1 ? 1 : r;
 }
 
 static int oobe_in_rect(int x, int y, int rx, int ry, int rw, int rh)
@@ -662,6 +671,7 @@ void oobe_ui_render(hui_surf_t *s, int fw, int fh)
     if (!g_active || !s) return;
     if (fw > 0) g_fw = fw;
     if (fh > 0) g_fh = fh;
+    g_oscale = s->ui_scale_pct > 0 ? s->ui_scale_pct : hui_ui_scale_get();
 
     /* 纸面全屏，与锁屏/登录同一视觉体系；不使用桌面快照。 */
     hui_fill_rect(s, 0, 0, g_fw, g_fh, OOBE_PAPER);

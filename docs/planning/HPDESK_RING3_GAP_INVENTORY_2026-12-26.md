@@ -167,5 +167,5 @@ D2a 外部应用网格复测、S2c 程序启动器页、S2d 完整设置中心�
 ## 2026-12-27 更新：S3c-2c UI 缩放 100–200%
 
 - 已实现并验证全局 UI 缩放 100/125/150/200%（逻辑表面+矢量重渲染，非整窗位图放大），`/data/k2_uiscale` 持久化，Settings Display 行与紧凑 4×2 页签滚动，desk_shell 顶栏/侧栏/启动器/锁屏/登录页高倍率适配，Files/About/Tasks/Editor 高倍率/小窗适配。
-- `OPEN-DESK-SMALLRES-01` 关闭；新登记 `OPEN-DESK-OOBE-SCALE-01`（P2：保留 200% 时首启 OOBE 第 3 步说明溢出卡片；250 档已移除并钳为 200）。详见 [S3c-2c 状态](../status/HPDESK_SHELL_S3C2C_UI_SCALE_RING3_2026-12-27.md)。
+- `OPEN-DESK-SMALLRES-01` 关闭；`OPEN-DESK-OOBE-SCALE-01`（200% 首启 OOBE 第 3 步说明溢出）已修复关闭：`oobe_sf` 按物理屏高换算字号，200% OOBE 四步+欢迎页+创建账户进桌面全流程通过。详见 [S3c-2c 状态](../status/HPDESK_SHELL_S3C2C_UI_SCALE_RING3_2026-12-27.md)。
 - 剩余验证缺口：F11 全屏 HMP 键、屏保/控制中心/通知中心 200%、1280×1024@150/200 与 640×480@150+ 组合未逐一交互；桌面/系统工具主线下一项 S3d-2。

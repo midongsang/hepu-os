@@ -1,7 +1,7 @@
 [1/6] 镜像创建完成（256MB）
 1+0 records in
 1+0 records out
-512 bytes copied, 0.001259 s, 407 kB/s
+512 bytes copied, 0.00110226 s, 465 kB/s
 [2/6] MBR引导桩写入完成
   MBR PTE CHS: start=H206 S23 C0  end=H93 S8 C29  LBA=13000..471751
 [3/6] MBR分区表创建完成（ext2 @ LBA13000）
@@ -9,17 +9,17 @@
 [BOOT-LAYOUT] OK: kernel=1058120/1441792 bytes (73.39%), margin=383672
 2066+1 records in
 2066+1 records out
-1058120 bytes (1.1 MB, 1.0 MiB) copied, 0.00764601 s, 138 MB/s
+1058120 bytes (1.1 MB, 1.0 MiB) copied, 0.00787764 s, 134 MB/s
 [5/6] 64位内核写入完成（LBA1800，1058120字节）
 3809+1 records in
 3809+1 records out
-1950578 bytes (2.0 MB, 1.9 MiB) copied, 0.015263 s, 128 MB/s
+1950578 bytes (2.0 MB, 1.9 MiB) copied, 0.0140454 s, 139 MB/s
 [5b] 32位内核写入完成（LBA4700，至LBA8510）
 [6/6] loop设备不可用，使用备用方式...
 mke2fs 1.46.5 (30-Dec-2021)
 Discarding device blocks:     0/57344           done                            
 Creating filesystem with 57344 4k blocks and 57344 inodes
-Filesystem UUID: 609b28dc-2991-4488-81f3-4739e337e26b
+Filesystem UUID: 93759101-54f1-4929-a643-a065b6bed0f9
 Superblock backups stored on blocks: 
 	32768
 
@@ -335,7 +335,7 @@ Allocated inode: 164
 debugfs:  [6/6] Font + user apps written via debugfs
 458752+0 records in
 458752+0 records out
-234881024 bytes (235 MB, 224 MiB) copied, 0.396245 s, 593 MB/s
+234881024 bytes (235 MB, 224 MiB) copied, 0.362073 s, 649 MB/s
 [6/6] ext2根分区创建完成（备用方式，LBA13000）
 
 === 双内核镜像创建完成 ===

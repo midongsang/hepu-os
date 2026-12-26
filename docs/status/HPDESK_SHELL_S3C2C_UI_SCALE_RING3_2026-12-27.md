@@ -18,6 +18,7 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 - `user/libhepuui/src/desk_client.c`：`hui_theme_poll()` 内轮询 `/data/k2_uiscale`（`hui_ui_scale_poll()`），值变化即返回 1 触发应用整窗重绘。
 - `user/apps/desk_shell/desk_shell.c`：维护物理 `g_pw/g_ph` 与逻辑 `g_fw/g_fh`；窗口几何、命中测试、拖拽/贴靠/最大化/全屏全部用逻辑坐标；鼠标物理输入换算逻辑；壁纸、窗口合成与光标画在物理 `g_fb_surf`；缩放变化时重排所有窗口并给 `HDESK_CAP_RESIZE` 应用发 `HDESK_EV_RESIZE`（原生 reflow）。
 - `/data/k2_uiscale`：文本 `"%d\n"`，合法 **100/125/150/200**，`ui_scale_clamp()`/`k2_ui_scale_read()`/`k2_apply_scale_geometry()` 统一钳 100..200（旧值 250 读作 200）；Settings Display 页 `UI SCALE` 行 4 个按钮（100/125/150/200）写该文件，冷启持久化。
+- **OOBE 字号与 UI 缩放解耦（`oobe_ui.c` `oobe_sf`）**：OOBE 卡片与坐标按物理屏等比铺开；字号先按物理屏高 `g_fh * 当前 UI 缩放% / 100` 换算为物理像素（小物理屏保底 10px），再折算回逻辑像素。125/150/200% 缩放下 OOBE 物理字号与 100% 一致，不再因逻辑屏变小触发 10px 下限而撑出卡片；200% 四步向导、欢迎页与创建账户进桌面全流程实测通过。
 - 首绘初始尺寸修复：`about/editor/files/notes/settings/tasks` 连接后先同步 `g_win_w = d.surf.w; g_win_h = d.surf.h;`，避免高倍率下桌面已将初始表面钳小但应用仍按 800×540 首绘导致首帧布局溢出（250% 设计验证时发现，200% 同样受益）。
 
 ## 2. 高倍率布局适配与修复
@@ -55,19 +56,19 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 | 200% 冷启桌面/启动器/侧栏/Files/Tasks | 预置 `/data/k2_uiscale=200` 冷启日志 `ui_scale=200% (default/active)`、`geometry 1024x768 logical=512x384`；桌面、紧凑启动器 4×2、侧栏、Files 三列含修改时间、Tasks 5 列全部可读无裁剪 | `07-desktop-200.png`、`08-launcher-200.png`、`09-sidebar-200.png`、`10-files-200.png`、`11-tasks-200.png`、`18-serial-200-apps.txt`、`19-serial-200-coldboot.txt` |
 | 200% Display 滚到底 | HMP `sendkey down` 4 次，UI SCALE 四档并排且 200% 高亮，分辨率/UI SCALE 行清晰无压字 | `12-display-scrolled-200.png` |
 | 旧值 250 兼容 | 预置 `/data/k2_uiscale=250` 冷启日志 `ui_scale=200% (default/active)`、`geometry 1024x768 logical=512x384`，桌面为 200% 布局 | `13-clamp-250-to-200.png`、`20-serial-clamp-250.txt` |
-| 200% 首启 OOBE | step1 语言页两卡完整可读；step2 时区 6 卡完整可读；**step3 账户类型页问题描述超出卡片右缘/底部提示压边**（详见 `OPEN-DESK-OOBE-SCALE-01`，保留开放） | `14-oobe-200-step1.png`、`15-oobe-200-step2.png`、`16-oobe-200-step3-overflow.png`、`22-serial-oobe200-step1.txt`、`23-serial-oobe200-step2.txt` |
+| 200% 首启 OOBE 全流程 | 预置 `/data/k2_uiscale=200` 且无系统配置：step1 语言两卡、step2 时区 6 卡、step3 账户类型两卡说明（No admin password required./Requires an admin password. 均在卡内）、step4 账户表单（用户名/密码/确认）与欢迎页完整可读；HMP 键盘 `2→1→1→hepu/Tab/1234/Tab/1234/Enter` 创建账户 `rc=0`，再 Enter 进入 200% 桌面 | `14-oobe-200-step1.png`、`15-oobe-200-step2.png`、`16-oobe-200-step3-fixed.png`、`16b-oobe-200-step4-form.png`、`16c-oobe-200-welcome.png`、`16d-oobe-200-desktop-after.png`、`24-serial-oobe200-complete.txt` |
 | 800×600@100 / 640×480@100 | `resolution applied 800x600`；Settings 776×474 与 616×354 触发紧凑+滚动，Appearance/显示页可滚动 | `23-800x600-100-settings.png`、`24-640x480-settings.png` |
 | 800×600@150 | 桌面顶栏 FULL 自适应不重叠；启动器紧凑 4×2 卡片高度贴合；Settings 紧凑 4×2 页签+滚动清晰 | `25-800x600-150-launcher.png`、`25b-800x600-150-settings.png` |
 | 锁屏/登录 150% | 纸面锁屏日期/大时钟不重叠；登录页头像/输入框/解锁/ESC/键盘/PWR 全排开，可登录 | `18-lock-150.png`、`19-login-150.png` |
 | 门禁（上限 200% 终版源码） | `gate64.py --mode shell --smp 2` PASS；`--mode desktop --smp 2` PASS | `27-gate64-shell-smp2-200.txt`、`28-gate64-desktop-smp2-200.txt` |
-| 异常 | 200% 验证 run 串口无 `PANIC/EXCEPTION/STACK SMASH`（grep 计数 0）；构建 0 error/warning | `17`–`20`、`22`–`23-serial-*.txt`、`build-user.txt`、`build-image.txt` |
+| 异常 | 200% 验证 run 串口无 `PANIC/EXCEPTION/STACK SMASH`（grep 计数 0，含 OOBE 完成 run）；构建 0 error/warning | `17`–`20`、`24-serial-*.txt`、`build-user.txt`、`build-image.txt` |
 
-- 展示图（200% 终版）：`docs/assets/desktop-s3c2c-desktop-200-zh-2026-12-27.png`（200% 桌面）、`desktop-s3c2c-display-scale-200-zh-2026-12-27.png`（Display 滚动到 UI SCALE 四档 200% 高亮）、`desktop-s3c2c-files-200-zh-2026-12-27.png`（Files 三列含日期）、`desktop-s3c2c-launcher-200-zh-2026-12-27.png`（启动器）、`desktop-s3c2c-tasks-200-zh-2026-12-27.png`（Tasks 5 列）、`desktop-s3c2c-800x600-150-zh-2026-12-27.png`（800×600@150 启动器）。
-- 证据目录：`docs/status/evidence-hpdesk-shell-s3c2c-2026-12-27/`（200% 终版截图 14 张 + 200/clamp/OOBE 串口 + 门禁 2 份 + 构建日志；另 `legacy-250/` 保留 250% 设计期历史截图 17 张，已被 200 上限取代，不作当前交付口径）。
+- 展示图（200% 终版）：`docs/assets/desktop-s3c2c-oobe-200-2026-12-27.png`（200% OOBE 账户类型页）、`desktop-s3c2c-desktop-200-zh-2026-12-27.png`（200% 桌面）、`desktop-s3c2c-display-scale-200-zh-2026-12-27.png`（Display 滚动到 UI SCALE 四档 200% 高亮）、`desktop-s3c2c-files-200-zh-2026-12-27.png`（Files 三列含日期）、`desktop-s3c2c-launcher-200-zh-2026-12-27.png`（启动器）、`desktop-s3c2c-tasks-200-zh-2026-12-27.png`（Tasks 5 列）、`desktop-s3c2c-800x600-150-zh-2026-12-27.png`（800×600@150 启动器）。
+- 证据目录：`docs/status/evidence-hpdesk-shell-s3c2c-2026-12-27/`（200% 终版截图 19 张 + 200/clamp/OOBE 完整流程串口 + 门禁 2 份 + 构建日志；另 `legacy-250/` 保留 250% 设计期与 OOBE 修复前历史截图，已被 200 上限与本次修复取代，不作当前交付口径）。
 
 ## 4. 边界与开放项
 
 - **关闭 `OPEN-DESK-SMALLRES-01`**：S3c-2c 通过全局逻辑缩放 + Settings 紧凑阈值 480 + 侧栏/启动器/About/Tasks 紧凑重排解决 800×600@100、640×480@100、800×600@150、1024×768@200 下的固定尺寸挤压；证据见上表。
-- **`OPEN-DESK-OOBE-SCALE-01` 保留开放（P2，按 200% 上限重写）**：首启 OOBE 未接入紧凑断点/换行；预置 `/data/k2_uiscale=200` 且无系统配置时，step1 语言页、step2 时区页可读，但 step3 账户类型页“无管理员密码要求/需要管理员密码”说明超出卡片右缘、底部“Press 1/2 or click”压住卡片下沿，仍属文字溢出。触发条件仅“重置系统配置但保留 k2_uiscale=200”（全新盘默认 100%，且 250 已被钳为 200），复现证据 `14-oobe-200-step1.png`、`15-oobe-200-step2.png`、`16-oobe-200-step3-overflow.png`、`legacy-250/26-oobe-250-open-bug.png`。下一步：OOBE 在紧凑尺寸下换行/缩短说明或缩小卡片内字号，并补 200% 四步完成（含重启进桌面）截图。
+- **关闭 `OPEN-DESK-OOBE-SCALE-01`（2026-12-27 修复并关闭）**：首启 OOBE 原在 200% 缩放下因 `oobe_sf` 的 10px 逻辑字号下限被放大到 20px 物理像素，step3 账户类型说明溢出卡片；改为按物理屏高求字号后 200% 四步向导/欢迎页/创建账户进桌面全流程通过，证据 `14`–`16d-oobe-200-*.png`、`24-serial-oobe200-complete.txt`；修复前对照归档 `legacy-250/before-fix-200-*` 与 `legacy-250/26-oobe-250-open-bug.png`。下一步无需再改 OOBE。
 - **验证缺口（未写成已完成）**：F11 全屏键经 HMP `sendkey f11` 未产生 fullscreen 日志（PS/2 路径可能未映射，全屏行为本轮未实测）；屏保/控制中心/通知中心在 200% 未逐一截图（顶栏/电源菜单在 250 设计期验证，200 布局同源）；1280×1024@150/200、640×480@125/150+ 分辨率×缩放组合未逐一交互；锁屏/登录 200% 与 250 历史版未单独截图；PNG 查看器浮层高倍率未测；`gate64 --mode shell/desktop --smp 2` 已 PASS 但仅覆盖默认配置启动。以上保持为后续 S3c-2c 收尾/回归项，不阻塞 S3d-2 主线。
 - 后续主线：S3d-2（Device Manager/Disk Manager/Log Viewer/系统工具）→ S3e（联网天气/组件/面板）→ S4 收口。既有开放 P2 不变：`OPEN-DESK-SKIN-01`、`OPEN-DESK-PARITY-01`、`OPEN-DESK-PID-01`、`OPEN-DESK-TINY-REFLOW-01`、`OPEN-DESK-S3A-BACKEND-01`、`OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01`、`OPEN-DESK-WHEEL-01`、`OPEN-D2-X11-01`、`OPEN-DEV-HUG3-01`、`OPEN-FS-INODE-ATTR-01`。
