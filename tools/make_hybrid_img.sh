@@ -141,6 +141,9 @@ fi
 if [ -f "$PROJECT/kernel/fonts/DejaVuSans-Subset.ttf" ]; then
     echo "write $PROJECT/kernel/fonts/DejaVuSans-Subset.ttf /fonts/DejaVuSans-Subset.ttf" | debugfs -w $ROOT_EXT2 2>/dev/null
 fi
+if [ -f "$PROJECT/kernel/fonts/OpenMonoNerd-ASCII.ttf" ]; then
+    echo "write $PROJECT/kernel/fonts/OpenMonoNerd-ASCII.ttf /fonts/OpenMonoNerd-ASCII.ttf" | debugfs -w $ROOT_EXT2 2>/dev/null
+fi
 if [ -f "$PROJECT/kernel/fonts/NotoSansCJK-Subset.ttf" ]; then
     echo "write $PROJECT/kernel/fonts/NotoSansCJK-Subset.ttf /fonts/NotoSansCJK-Subset.ttf" | debugfs -w $ROOT_EXT2 2>/dev/null
 fi

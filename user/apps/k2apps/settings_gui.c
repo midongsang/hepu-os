@@ -84,8 +84,8 @@ static void pill_button(hdesk_t *d, int x, int y, int w, int h,
 {
     hdesk_fill_rect(d, x, y, w, h, on ? HUI_COLOR_ACCENT : HUI_COLOR_BTN);
     hdesk_draw_frame(d, x, y, w, h, 2, on ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
-    hui_draw_text_center(&d->surf, x, y + (h - 7) / 2, w, label, 1,
-                         on ? HUI_COLOR_WINDOW : HUI_COLOR_TEXT);
+    hui_draw_text_center_px(&d->surf, x, y + (h - 12) / 2, w, label, 12,
+                            on ? HUI_COLOR_WINDOW : HUI_COLOR_TEXT);
 }
 
 static void wp_rect(int i, int *x, int *y, int *w, int *h)

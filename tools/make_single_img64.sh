@@ -175,6 +175,7 @@ if [ -n "$LOOPDEV" ]; then
         fi
         cp ${PROJECT}/kernel/fonts/DejaVuSans.ttf /tmp/hepu_root_mnt/fonts/ 2>/dev/null
         cp ${PROJECT}/kernel/fonts/OpenMonoNerd-Regular.ttf /tmp/hepu_root_mnt/fonts/ 2>/dev/null
+        cp ${PROJECT}/kernel/fonts/OpenMonoNerd-ASCII.ttf /tmp/hepu_root_mnt/fonts/ 2>/dev/null
         cp ${PROJECT}/kernel/fonts/OpenMonoNerd-OFL.txt /tmp/hepu_root_mnt/fonts/ 2>/dev/null
         # 终端字体配置（font-family 文件路径）
         mkdir -p /tmp/hepu_root_mnt/etc
@@ -380,6 +381,7 @@ else
         echo "write $PROJECT/kernel/fonts/DroidSansFallback-Subset.ttf /fonts/DroidSansFallback-Subset.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "write $PROJECT/kernel/fonts/HepuUI32.ttf /fonts/HepuUI32.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "write $PROJECT/kernel/fonts/OpenMonoNerd-Regular.ttf /fonts/OpenMonoNerd-Regular.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+        echo "write $PROJECT/kernel/fonts/OpenMonoNerd-ASCII.ttf /fonts/OpenMonoNerd-ASCII.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "write $PROJECT/kernel/fonts/OpenMonoNerd-OFL.txt /fonts/OpenMonoNerd-OFL.txt" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "mkdir /etc" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "write $PROJECT/rootfs/etc/terminal.conf /etc/terminal.conf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null

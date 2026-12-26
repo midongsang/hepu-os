@@ -37,7 +37,7 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 
 ## 3. 未完成与保留边界
 
-1. **S2 剩余**：③ hpdesk 图标位图集/语义图标与字体/圆角/阴影精度；④ 窗口布局、workspace 指示、通知视觉对齐。
+1. **S2 剩余**：③ hpdesk 图标位图集/语义图标与字体/圆角/阴影精度（**2026-12-26 更新：③a 字体/图标位图/Xcursor/顶栏侧栏几何已由 [HPDESK_SKIN_S2B3_FONT_ICON_RING3_2026-12-26.md](HPDESK_SKIN_S2B3_FONT_ICON_RING3_2026-12-26.md) 完成；PNG 图片壁纸与真实缩放/STRETCH 仍待做**）；④ 窗口布局、workspace 指示、通知视觉对齐。
 2. **壁纸后续**：PNG 图片壁纸解码与 `wallpaper*.png` 资产迁入；`STRETCH` 与 `FILL` 的逐像素差异；非 16:9 屏幕的实际缩放策略。
 3. **S2b 迭代遗留观察**：首次两轮 S2b 测试曾出现 `[HEPUUI] FAIL desk.pid not found`→Settings 连接失败；重建镜像（含 `ulib.h open()` mode=0 修复与写配置去 `unlink`）后未再复现（交互 1 轮 + 持久化 1 轮 + 快速复测 2 轮均 `CONNECTED/READY`）。根因尚未最终定位，已按用户偏好登记 `OPEN-DESK-PID-01`（P2），不静默跳过。
 4. **S3 能力**：锁屏/登录、OOBE 首启、控制中心（网络/音量/亮度/电源）、通知/右键菜单、实时天气联网、应用商店/设备/磁盘管理等入口未迁。

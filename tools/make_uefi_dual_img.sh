@@ -92,6 +92,9 @@ fi
 if [ -f kernel/fonts/OpenMonoNerd-Regular.ttf ]; then
     debugfs -w "$IMG_NAME" -R "write kernel/fonts/OpenMonoNerd-Regular.ttf /fonts/OpenMonoNerd-Regular.ttf" >/dev/null 2>&1
 fi
+if [ -f kernel/fonts/OpenMonoNerd-ASCII.ttf ]; then
+    debugfs -w "$IMG_NAME" -R "write kernel/fonts/OpenMonoNerd-ASCII.ttf /fonts/OpenMonoNerd-ASCII.ttf" >/dev/null 2>&1
+fi
 if [ -f kernel/fonts/OpenMonoNerd-OFL.txt ]; then
     debugfs -w "$IMG_NAME" -R "write kernel/fonts/OpenMonoNerd-OFL.txt /fonts/OpenMonoNerd-OFL.txt" >/dev/null 2>&1
 fi

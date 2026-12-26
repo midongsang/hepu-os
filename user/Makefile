@@ -333,7 +333,8 @@ $(BUILD_DIR)/udesk-demo64.elf: $(BUILD_DIR)/udesk64.o $(BUILD_DIR)/udesk_wm64.o 
 	@echo "Built user ELF: $@"
 
 $(BUILD_DIR)/desk_shell.o: $(USER_DIR)apps/desk_shell/desk_shell.c \
-                           $(USER_DIR)libhepuui/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
+                           $(USER_DIR)libhepuui/include/hepu/desk.h \
+                           $(USER_DIR)libhepuui/include/hepu/hpdesk_icons_data.h $(USER_DIR)ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/udesk64.elf: $(BUILD_DIR)/desk_shell.o $(BUILD_DIR)/libhepuui.a $(LDSCRIPT)

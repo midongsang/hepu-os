@@ -56,7 +56,15 @@ static void wrap_text(void)
         int col = 0;
         while (i < g_len && g_text[i] != '\n') {
             if (col >= WRAP) break;
-            g_lines[g_nlines][col++] = g_text[i++];
+            g_lines[g_nlines][col] = g_text[i];
+            g_lines[g_nlines][col + 1] = 0;
+            /* S2b-3: 比例 TTF 按真实像素宽度换行（编辑区宽 WIN_W-16，左右留白 18+18）。 */
+            if (col > 0 && hui_text_width(g_lines[g_nlines], 16) > WIN_W - 52) {
+                g_lines[g_nlines][col] = 0;
+                break;
+            }
+            col++;
+            i++;
         }
         g_lines[g_nlines][col] = 0;
         g_nlines++;
@@ -71,7 +79,8 @@ static void draw_ui(hdesk_t *d)
     hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
     hdesk_fill_rect(d, WIN_W - 100, 8, 86, 26, HUI_COLOR_BTN);
     hdesk_draw_frame(d, WIN_W - 100, 8, 86, 26, 2, HUI_COLOR_BORDER);
-    hui_draw_text_center(&d->surf, WIN_W - 100, 15, 86, "SAVE", 2, HUI_COLOR_TEXT);
+    hui_draw_text_center_px(&d->surf, WIN_W - 100, 8 + (26 - 16) / 2, 86, "SAVE", 16,
+                            HUI_COLOR_TEXT);
 
     hdesk_fill_rect(d, 8, 40, WIN_W - 16, WIN_H - 80, HUI_COLOR_INPUT);
     hdesk_draw_frame(d, 8, 40, WIN_W - 16, WIN_H - 80, 2, HUI_COLOR_BORDER);
@@ -82,9 +91,8 @@ static void draw_ui(hdesk_t *d)
     for (int i = start; i < g_nlines && row < SHOW_LINES; i++, row++) {
         hdesk_draw_text(d, 18, 50 + row * 24, g_lines[i], 2, HUI_COLOR_TEXT);
         if (i == g_nlines - 1) {
-            int clen = (int)strlen(g_lines[i]);
-            int cx = 18 + clen * 16;
-            hdesk_fill_rect(d, cx, 50 + row * 24, 2, 16, HUI_COLOR_ACCENT);
+            int cx = 18 + hui_text_width(g_lines[i], 16);
+            hdesk_fill_rect(d, cx, 50 + row * 24 + 1, 2, 17, HUI_COLOR_ACCENT);
         }
     }
 
