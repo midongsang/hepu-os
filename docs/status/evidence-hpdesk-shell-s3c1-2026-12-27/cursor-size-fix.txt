@@ -1,0 +1,8 @@
+Modern 光标名义尺寸修复验证（run11/run12，最终 user+image 重建后）
+- 修复前（commit c4d72c3a）：ring3 直接链接 kernel cursor_modern_data.c（28x48），100% 下 Modern 可见 28x48；Classic default.xcur 首图为 24x24（alpha bbox 18x24）。
+- 修复后：ui_cursor_modern_data.c 由 tools/gen_modern_cursor.py 用同一组 128px 源图以 TARGET=24 重新生成；id0 arrow=14x24。
+- 游标位于 (500,500)、Settings 页面纯色背景 (250,246,238) 处测可见包围盒：
+  Classic: bbox (499,500)-(516,523) = 18x24 px
+  Modern : bbox (500,500)-(513,523) = 14x24 px（高度与 Classic 相同，宽度为箭头造型差异）
+  Classic restored: bbox (499,500)-(516,523) = 18x24 px
+- 说明：Modern 热点仍为 (0,0)，尖端对齐 (500,500)；颜色/描边改为 24px 源图重采样后的 fill=(223,223,225)、stroke=(25,25,32)。
