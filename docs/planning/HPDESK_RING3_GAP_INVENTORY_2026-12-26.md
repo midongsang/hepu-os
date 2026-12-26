@@ -1,0 +1,161 @@
+---
+title: "hpdesk → ring3 桌面能力差距清单与迁移优先级（2026-12-26）"
+status: active
+sys_version: 0.69.1
+updated: 2026-12-26
+owner: planning
+based_on: 5e71c4a
+---
+# hpdesk → ring3 桌面能力差距清单与迁移优先级（2026-12-26）
+
+> 目的：用户要求“先看 hpdesk 都有什么没迁，规划好”。本文按源码逐类对照 `kernel/shared/desktop/hpdesk.c` / `hpdesk.h` / `hs_apps.c` / `hs_simple_apps.c` / `kernel/arch/x86_64/hs_systools64.c`（hpdesk 正统基线）与 `user/apps/desk_shell/desk_shell.c` / `user/apps/k2apps/`（ring3 唯一实现载体）。总优先级仍以 [ROADMAP.md](ROADMAP.md) 为准；外观阶段细节见 [DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md](DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md)。
+
+图例：✅ 已迁并验证；🟡 部分可用/仅基础版；❌ 未迁；⛔ hpdesk 自身也只是占位或依赖外部会话，不作为能力基线。
+
+## 1. 总览
+
+- **已迁可用**：hpdesk 外观壳（顶栏/时钟岛/左侧栏/底部指示/浅暖窗口/三主题同步/字体图标光标/Xcursor）、PNG 壁纸与五种布局、README 所列 6 个内置应用的启动与外观、外部 HUG3 非 X11 应用的侧栏启动/缺库提示（D2a）。
+- **最大缺口**：不是外观，而是 **桌面交互能力**：独立程序启动器、完整设置中心、窗口管理（缩放/贴靠/工作区/切换器/右键菜单）、控制中心与通知、锁屏/登录/OOBE、实时状态（音量/亮度/电量/网络）、系统工具应用与内置应用深度。
+- **原则**：继续在 ring3 `desk_shell` 与用户态应用里实现；不把桌面搬回内核、不平行维护第二套产品、不把 hpdesk 占位窗口（Browser/App Store 等）算成待迁真实能力；依赖后端未就绪的项在设置页明确禁用标“待后端”，不写假功能。
+
+## 2. 差距清单
+
+### 2.1 桌面外壳、面板与视觉
+
+| 能力 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
+|---|---|---|---|---|
+| 顶栏/时钟/状态图标/主题联动 | `hs_top_bar_render`、`hpdesk_set_theme` | 全宽顶栏、居中时钟、4 状态图标、三主题换色、FULL/COMPACT/HIDDEN | ✅ | — |
+| 左侧栏 Apps / Weather | `hs_sidebar_render`：可收起把手并持久化、滚轮滚动、图标网格、最多 16 外部应用 | 280×500 侧栏、三列 80×88 网格、内置 6 + 外部 8；无收起把手/滚轮/大列表 | 🟡 | S2c 补收起持久化/滚动；外部上限提到 16（总 32） |
+| 独立程序启动器 | `hs_launcher_render`：500×350 搜索卡片、6 列×3 可见行、过滤/方向键/回车/滚动 | 无，仅侧栏网格 | ❌ | **S2c** |
+| 灵动岛动态状态 | `hs_dynamic_island_render` + `hs_island_tick` | 静态居中时钟岛 | 🟡 | S3a 接通知/媒体/状态提示 |
+| 底部 Dock 面板 | `hs_dock_render`，可在 Panels 显隐/配置宽高 | 现有底部任务条只显示已开窗口，不是可配置 Dock | 🟡 | S3e（面板配置） |
+| 桌面组件系统 | `hs_widget_*`：Clock/CPU/Memory/Workspaces/Battery/Volume/Network/Custom | 桌面时钟/日期已有；其余无 | 🟡 | S3e 从 CPU/内存/工作区/电量做起 |
+| 天气小组件 | `hs_weather_widget_render` + `hpdesk_fetch_weather` 联网，离线明确态 | 离线卡片占位 | 🟡 | S3e 接网络栈与失败回退 |
+| 壁纸与布局 | PNG 壁纸 + FILL/FIT/STRETCH/TILE/CENTER + 切换淡入 + 壁纸取色 | PNG 解码 + 五布局 + 持久化/回退/迁移 | ✅ / 🟡 | S3c 补切换淡入、取色与自定义强调色 |
+| 主题与配色 | 三主题 + 背景色预设色板 + 取色强调色 + `hs_color_panel` | 固定三主题 | 🟡 | S2d Appearance 接入实际项；S3c 自定义色 |
+| 面板玻璃/阴影细节 | `hs_panel_glass_*`、窗口阴影/外高亮 | 基础圆角/阴影 | 🟡 | S2b④ 视觉收口，S3e 精修 |
+| 电源按钮/关机 | 电源菜单、二次确认、关机进度动画 | 顶栏电源点击两次退出桌面回文本/降级 | 🟡 | S3a 电源菜单（关机/重启/退出桌面），不混淆“退出桌面”与“关机” |
+| OOBE 首启引导 | `hs_oobe_*`（独立模块，`skip_oobe` 配置） | 无 | ❌ | S3b |
+
+### 2.2 窗口管理与工作区
+
+| 能力 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
+|---|---|---|---|---|
+| 基础窗口操作 | 新建/聚焦/拖拽/最小化/最大化/还原/关闭/任务条 | 已有拖拽、最小化、最大化/还原、关闭、任务条恢复 | ✅ | — |
+| 窗口数量上限 | `HS_MAX_WINDOWS` 32 | `MAX_WINS` 6 | ❌ | S2e 提到 16（内存/共享面评估后再决定 32） |
+| 边缘缩放 | `hs_window_resize_begin_at/move/end` | 无 | ❌ | **S2e** |
+| 拖拽贴靠/平铺焦点窗口 | `hs_window_tile`、`hpdesk_tile_focused`、拖拽带 | 无 | ❌ | **S2e** |
+| 窗口全屏模式 | `hs_window_set_fullscreen`（immersive/content 位）、`hpdesk_fullscreen_active` | 无（外部 X11 会话由 hepu-runapp 另处理） | ❌ | S2e 基础全屏；D2b 走 `OPEN-D2-X11-01` |
+| 任务切换器/循环焦点 | `hs_switcher_render`、`hpdesk_cycle_window_focus` | 无 | ❌ | **S2e** |
+| 工作区 | `HS_MAX_WORKSPACES` 9：切换、移动窗口到上下工作区、命名、指示 | 无工作区，指示条固定高亮 0 号 | ❌ | S2b④ 先修视觉误导；**S2e** 做真实工作区（切换/移动/指示） |
+| 右键菜单 | 桌面四操作菜单、窗口关闭菜单 | 无右键处理 | ❌ | **S2e** 桌面菜单（刷新/文件/设置/任务） |
+| 高级布局模式 | TILE/FLOATING/TAB/SINGLE/BSP/COLUMNS（横向滚动列）+ 窗口规则 | 仅自由浮动 | ❌ | S2e-2（P2） |
+| 快捷操作 | show desktop、关闭焦点、全屏快捷键、滚轮调栏 | 仅窗口按钮/任务条 | 🟡 | S2e 常用项先迁 |
+
+### 2.3 程序页、应用清单与外部应用
+
+| 能力 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
+|---|---|---|---|---|
+| 侧栏内置应用网格 | 内置应用 + 外部应用统一网格 | 6 内置 + 最多 8 外部；启动/缺库横幅可用 | ✅ / 🟡 | S2c/S3d 扩到 16 外部并加滚动 |
+| 独立程序启动页 | `hs_launcher_render`：搜索、过滤、6 列网格、滚动、回车启动 | 无 | ❌ | **S2c** |
+| 内置应用清单 | `HEPU_APP_LIST` 16 项：Terminal/Files/Browser/Settings/Editor/Calculator/Notes/About/Task Manager/Device Manager/Disk Manager/Log Viewer/Image/Viewer/Game/App Store | 6 项：Terminal/Files/Tasks/Settings/Notes/Calculator | 🟡 | 缺的按下方 2.4/2.8 分批迁；Game 走外部 HUG3 会话入口 |
+| 外部 HUG3 应用 | 16 外部槽位、注册表刷新、外部启动请求 | D2a 已可从侧栏启动非 X11 应用；上限 8 | 🟡 | S2c 接入程序页并扩槽位；X11 会话仍归 `OPEN-D2-X11-01`（D2b，P1 主线） |
+| Browser / App Store / Image / Viewer 入口 | hpdesk 中 Browser/Store/Image/Viewer 落到 `hs_app_placeholder_render` 或依赖外部程序；真正看图在 Files 查看器浮层 | 无入口、无查看器 | ⛔ / 🟡 | 不算真实基线；Files 查看器浮层放 S3d-1，Browser 归 D2b，商店归独立应用商店路线 |
+
+### 2.4 内置应用深度（ring3 `user/apps/k2apps` 对 hpdesk 应用）
+
+| 应用 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
+|---|---|---|---|---|
+| Settings | 8 页设置中心（见 2.5） | 620×590 外观单页（主题/壁纸/布局/顶栏） | 🟡 | **S2d** |
+| Files | `hs_files_*`：多标签/树形/列表、拖拽、右键菜单、文件动作、查看器浮层、交给 Editor 打开 | 固定 ROOT/DATA/BIN 三快捷、最多 14 项列表、进目录/返回/刷新 | 🟡 | S3d-1：多选/打开/复制删除重命名/查看器/用 Editor 打开 |
+| Terminal | 内置终端窗口（行编辑/历史/滚动） | 已 fork `/bin/shell.elf` 接双管道，键盘输入回显可用 | 🟡 | 可用；与 hpdesk 的行编辑/历史/滚动逐项对齐放 S3d-3（P2） |
+| Tasks/Task Manager | `hs_taskmgr_*`：进程/窗口等标签、行选择、一键结束任务（二次确认） | 仅最多 8 进程快照自动刷新，无选择/结束任务 | 🟡 | S3d-1 行选择 + End Task 二次确认 |
+| Notes / Editor | Notes + 独立 Editor：`hs_editor_open_file`、保存/关闭快捷键 | Notes 仅单个 `/data/notes.txt`、2000 字符上限，无独立 Editor | 🟡 | S3d-1 加 Editor 与“从 Files 打开文件” |
+| Calculator | 四则计算窗口 | 四则计算窗口 | ✅ | 低优先级核对 |
+| About | 版本/硬件信息窗口 | 无 | ❌ | S3d-1（与 S2d About 页共用信息源） |
+| Device Manager | `hs_devmgr_create`：设备信息三标签、刷新/滚动 | 无 | ❌ | S3d-2 |
+| Disk Manager | `hs_diskmgr_create`：磁盘/挂载信息 | 无 | ❌ | S3d-2（含 U 盘挂载/卸载，按真实后端） |
+| Log Viewer | `hs_logview_create`：日志查看/刷新/滚动 | 无 | ❌ | S3d-2 |
+
+### 2.5 完整设置中心（hpdesk 8 页）
+
+| 页 | hpdesk 内容 | ring3 现状 | 状态 | 计划 |
+|---|---|---|---|---|
+| Appearance | 主题、壁纸、强调色/色板、背景色、字体语言 | 三主题/六壁纸/五布局/顶栏模式 | 🟡 | S2d 页壳先接现有项；自定义色/语言随后 |
+| Panels | 顶栏/Dock/侧栏/控制中心/桌面时钟/天气/灵动岛显隐，通知位置，侧栏收起 | 仅顶栏三模式 | 🟡 | S2d 页壳；真实面板开关随 S3e 后端逐项启用 |
+| Display | 界面缩放 100–250%、分辨率、方向（横向固定）、屏保 Off/1/5/10 分钟、窗口阴影、光标主题现代/经典、EDID/DPI 信息 | 无 | ❌ | S2d 只读展示 + S3c 真实生效 |
+| System | 存储/系统盘、USB 挂载/卸载、注册表查看、文件关联查看 | 无 | ❌ | S3d-2 后端完成后接入 S2d |
+| About | 版本、内核/架构、CPU/核心、内存、构建信息 | 无独立页 | ❌ | S3d-1 信息源，S2d About 页 |
+| Accounts | 当前用户、角色（开发者/普通/无）、修改密码 | 无 | ❌ | S3b（先做锁定/登录后端） |
+| Battery | ACPI 电池状态、电量、健康度、充放电预计、电源计划、设备类型 | 顶栏电池图标静态 | ❌ | S3a 接真实电量后端；S2d Battery 页随后启用 |
+| Input | 输入法模式/候选/词频相关设置 | 无（仅 ASCII 键盘） | ❌ | S3b（与 CJK 字体、IME 一起） |
+
+### 2.6 控制中心、状态栏、通知、托盘与媒体
+
+| 能力 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
+|---|---|---|---|---|
+| 实时状态图标 | 音量/亮度/电量/网络/任务数渲染，`hs_status_update` 刷新 | 顶栏静态图标，无实时状态/点击 | 🟡 | **S3a** |
+| 控制中心 | `hs_control_center_render/handle_click`：状态卡、网络/音量/亮度/主题等快捷项 | 无 | ❌ | **S3a**（有后端才可点，缺后端显示当前值/不可用） |
+| 通知系统 | 32 条队列、紧急度/超时、右上/四角位置、通知中心、逐条关闭/清空 | 无 | ❌ | **S3a** |
+| 托盘图标 | `hs_tray_*` 最多 16、点击分发 | 无 | ❌ | S3a（先自身状态图标） |
+| 媒体控制 | `hs_media_*` 播放/上一首/下一首/音量 | 无 | ❌ | S3a 仅在后端就绪时接；否则不放可点假控件 |
+| ACPI 电池/电源计划 | `hs_battery_*`（x86_64 ACPI） | 无 | ❌ | S3a 接电量给顶栏/控制中心/Settings |
+
+### 2.7 锁屏、登录、账户、OOBE、语言与输入
+
+| 能力 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
+|---|---|---|---|---|
+| 锁屏 | `hs_lock_enter/tick/screen_render`：桌面快照虚化、时钟、解锁 | 无 | ❌ | S3b |
+| 登录/账户切换 | 登录界面、账户列表、密码校验/拒绝、owner 判断 | 无 | ❌ | S3b（复用既有认证能力，不新造明文口令） |
+| OOBE | `hs_oobe_*` 首启引导、`skip_oobe` | 无 | ❌ | S3b |
+| 中英文/CJK | 语言切换（English/中文） | TTF 仅 ASCII 32..126，无 CJK | ❌ | S3b 先做中文字体子集与设置切页，再补 CJK 标签 |
+| 输入法 IME | `hs_ime.h` 模式/候选/频率 + Settings Input 页 | 无 | ❌ | S3b（依赖 IME 后端与 CJK 字体） |
+
+### 2.8 系统工具与高级显示/外观
+
+| 能力 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
+|---|---|---|---|---|
+| 设备/磁盘/日志查看 | `hs_systools64.c`：DevMgr/DiskMgr/LogView | 无 | ❌ | S3d-2 |
+| USB 挂载/卸载 | Settings System 与周期轮询 + 通知 | 无桌面入口 | ❌ | S3d-2 |
+| 注册表/文件关联查看 | Settings System 行查看 | 无 | ❌ | S3d-2 |
+| 驱动/系统更新检查 | 通知提示 Driver Store/System Update（网络依赖） | 无 | ❌ | S3d-2 仅在后端/源可用时做，不显示假更新 |
+| 界面缩放 | 100–250% 全 UI 缩放 | 固定 100% | ❌ | S3c |
+| 运行时分辨率/EDID/方向 | `hs_display_*` + 固件支持探测 | 启动期定模式，无桌面入口 | ❌ | S3c（内核显示模式后端已有，补桌面切换与恢复） |
+| 屏保/阴影开关/光标主题 | Settings Display 项 | 无 | ❌ | S3c |
+| 高级窗口布局/规则 | 2.2 高级布局模式 | 无 | ❌ | S2e-2（P2） |
+
+## 3. 迁移优先级与执行顺序
+
+### P1：让 ring3 桌面从“能看”变成“能日常用”
+
+1. **D2a 外部应用新网格复测**（验证收尾，不新增功能）：夹具镜像补外部 HUG3 应用在新侧栏网格的截图与串口。
+2. **S2c 程序启动器页**：空格/顶栏入口唤起 500×350 搜索卡片；输入过滤、6 列×3 可见行网格、方向键/回车/滚动；内置 6 + 外部 HUG3 统一列出；同时补侧栏滚轮/收起把手持久化，外部应用槽位 8→16（总 32）。
+3. **S2d 完整设置中心（页壳先行）**：左侧图标导航 8 页；先接 Appearance（现状项）、Panels/Display/System/About 的真实读取与现有可生效项；Accounts/Battery/Input 及无后端开关明确禁用标“待后端”。后续后端就绪后逐项点亮，不重做页壳。
+4. **S2e 窗口管理与工作区**：窗口上限 6→16、边缘缩放、拖拽贴靠/平铺、任务切换器、右键桌面菜单、全屏基础、真实工作区（切换/移动窗口/指示条），替换当前固定高亮 0 号的假指示。
+5. **S3a 控制中心与通知**：顶栏状态从静态图标变可点击；控制中心（网络/音量/亮度/电量/电源菜单/主题快捷）；通知 toast/中心/位置/关闭清空；ACPI 电量接入；托盘与媒体仅在有真实后端时提供。
+6. **S3d-1 内置应用基础补齐**：Tasks 行选择 + 结束任务二次确认；Files 复制/删除/重命名/打开与查看器浮层；Editor 独立应用与从 Files 打开；About 窗口；随手修此过程中发现的缺陷并登记/修完。
+7. **S3b 锁屏/登录/账户/OOBE/语言与 IME**：锁屏快照+时钟、登录/账户/改密、OOBE 首启、中文字体子集与 English/中文切换、IME 模式/候选；先做锁屏/登录/OOBE 与 CJK 基础，再补完整 IME。
+
+### P2：完整对齐与增强
+
+- **S3c 显示与高级外观**：界面缩放、运行时分辨率/方向/EDID、屏保、窗口阴影开关、光标主题、壁纸切换淡入与取色、自定义强调色/背景色板。
+- **S3d-2 系统工具**：Device Manager、Disk Manager + USB 挂载/卸载、Log Viewer、注册表/文件关联查看、驱动/系统更新检查（按真实后端，没有则明确不可用）。
+- **S3d-3 Terminal 深度对齐**：行编辑/历史/滚动/字体与 hpdesk 逐项核对。
+- **S3e 组件与面板**：CPU/内存/工作区/电量等桌面组件、联网天气（无网明确离线）、Dock 与面板显隐配置、面板玻璃/阴影精修。
+- **S2e-2 高级窗口管理**：TILE/BSP/SINGLE/COLUMNS 等布局、窗口规则、横向列滚动等。
+
+### 不计入 hpdesk 能力迁移基线（按各自路线推进）
+
+- **Browser**：hpdesk 内为占位渲染；桌面启动 Dillo/X11 第三方程序走 `OPEN-D2-X11-01`（D2b，主线 P1）。
+- **App Store**：hpdesk 内为占位，无真实商店后端；走独立应用商店/软件源路线，不在桌面迁移里假装完成。
+- **Image/Viewer 独立窗口**：hpdesk 内也是占位；真正看图能力放 S3d-1 Files 查看器浮层。
+
+## 4. 验收口径与依赖
+
+- 每个阶段必须：全新默认 64 位镜像 QEMU SMP2 截图 + 串口关键日志 + `gate64 --mode desktop` PASS（涉及 shell/应用时同时 `--mode shell` 回归）+ 证据归档 + 更新状态文档/`OPEN_BUGS.md`/`ROADMAP.md` 后提交推送；不把未完成写成已完成。
+- 依赖关系：S3a 电量/亮度/音量依赖真实内核/固件/音频后端（无后端则按钮禁用并说明原因）；S3b 账户/改密依赖既有认证能力，IME 依赖 CJK 字体子集；S3c 分辨率/缩放依赖 64 位显示模式后端；S3d-2 USB/磁盘依赖 ext2/USB 存储后端；D2b 与主线 `OPEN-D2-X11-01` 并行不重复实现。
+- 当前已登记但未关闭：`OPEN-DESK-SKIN-01`（外观尾项 + S2c/S2d/S2e 等能力对齐持续挂靠）、`OPEN-DESK-PID-01`（P2）、`OPEN-D2-X11-01`、`OPEN-DEV-HUG3-01`。
+
+## 5. 当前唯一执行起点
+
+完成 D2a 外部应用网格复测后，进入 **S2c 程序启动器页**；随后按 P1 顺序推进 S2d → S2e → S3a → S3d-1 → S3b。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。
