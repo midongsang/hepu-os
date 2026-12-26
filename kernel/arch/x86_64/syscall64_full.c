@@ -30,6 +30,8 @@
 #include "socket64.h"   /* SYS-01: socket 组接内核 loopback 实现 */
 #include "ipc64.h"      /* M67: 64 位用户态邮箱队列 */
 #include "shm64.h"      /* K0: 64 位共享内存段 */
+#include "hepu_status.h" /* S3a: 64 位桌面状态与电源控制 ABI */
+#include "acpi_battery.h" /* S3a: 电池/AC 真实读数 */
 
 extern int vga_printf(const char *fmt, ...);
 extern int user_process_current_slot(void);
@@ -5368,6 +5370,146 @@ static int64_t wrap_net_stats(int64_t a1, int64_t a2, int64_t a3, int64_t a4, in
     return (int64_t)tx;   /* rax 同时带 tx，rx 通过指针 */
 }
 
+/* S3a: 64 位桌面实时状态与电源动作。
+ * GET 对任意 ring3 只读开放；音量/静音写与关机/重启仅允许唯一桌面
+ * /bin/udesk64.elf，避免普通应用劫持全局音频或直接关停机器。 */
+static int s3a_current_is_desktop(void)
+{
+    extern int user_process_current_exe(char *out, int cap);
+    char exe[160];
+    if (user_process_current_exe(exe, sizeof(exe)) <= 0) return 0;
+    return strcmp(exe, "/bin/udesk64.elf") == 0;
+}
+
+static int64_t sys_system_status(int64_t cmd, uint64_t arg)
+{
+    extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
+    extern int hs_audio_is_ready(void);
+    extern int hs_audio_get_volume(void);
+    extern int hs_audio_is_muted(void);
+    extern void hs_audio_set_volume(int vol);
+    extern void hs_audio_mute(void);
+    extern void hs_audio_unmute(void);
+    extern int hs_audio_is_muted(void);
+    extern int net_hal_get_device_count(void);
+    extern int e1000_available(void);
+    extern int e1000_link_status(void);
+    extern int acpi_battery_poll(acpi_batt_sample_t *out);
+    extern uint64_t pit64_get_ms(void);
+
+    if (cmd == HEPU_STATUS_CMD_GET) {
+        if (arg < 0x40000000ULL || arg >= 0x80000000ULL) return HEPU_EFAULT;
+        hepu_system_status_t st;
+        memset(&st, 0, sizeof(st));
+        st.abi = HEPU_SYSTEM_STATUS_ABI;
+        st.size = (uint32_t)sizeof(st);
+        st.battery_state = HEPU_BATTERY_UNKNOWN;
+        st.battery_percent = -1;
+        st.battery_charging = 0;
+        st.battery_health = -1;
+        st.battery_minutes = -1;
+        st.battery_minutes_full = -1;
+        st.ac_online = -1;
+        st.audio_volume = 0;
+        st.audio_muted = 0;
+        st.net_link = -1;
+        st.brightness_supported = 0;
+        st.brightness = -1;
+
+        acpi_batt_sample_t sample;
+        memset(&sample, 0, sizeof(sample));
+        int rc = acpi_battery_poll(&sample);
+        st.ac_present = sample.ac_present ? 1 : 0;
+        st.ac_known = sample.ac_known ? 1 : 0;
+        st.ac_online = sample.ac_known ? (sample.ac_online ? 1 : 0) : -1;
+        if (rc == 0 && sample.present) {
+            st.battery_state = HEPU_BATTERY_VALID;
+            st.battery_percent = sample.percent;
+            st.battery_charging = sample.charging ? 1 : 0;
+            st.battery_health = sample.health;
+            st.battery_minutes = sample.minutes;
+            st.battery_minutes_full = sample.minutes_full;
+        } else if (rc == 1) {
+            st.battery_state = HEPU_BATTERY_ABSENT;
+        } else if (rc == 2) {
+            st.battery_state = HEPU_BATTERY_DECLARED;
+        } else {
+            st.battery_state = HEPU_BATTERY_UNKNOWN;
+        }
+
+        st.audio_ready = hs_audio_is_ready() ? 1 : 0;
+        st.audio_volume = st.audio_ready ? hs_audio_get_volume() : 0;
+        st.audio_muted = st.audio_ready ? (hs_audio_is_muted() ? 1 : 0) : 0;
+
+        st.net_devices = net_hal_get_device_count();
+        if (st.net_devices > 0) {
+            /* 当前 HAL 只有 e1000 暴露真实 link 寄存器读数；其它网卡如实报 -1（未知），
+             * 不把“驱动在位”冒充成“链路已连接”。 */
+            st.net_link = e1000_available() ? (e1000_link_status() ? 1 : 0) : -1;
+        }
+
+        st.uptime_sec = (uint32_t)(pit64_get_ms() / 1000ULL);
+        if (copy_to_user((void *)(uintptr_t)arg, &st, sizeof(st)) != 0) return HEPU_EFAULT;
+        return 0;
+    }
+
+    if (!s3a_current_is_desktop()) return -1;
+    if (cmd == HEPU_STATUS_CMD_SET_VOLUME) {
+        if (!hs_audio_is_ready()) return -1;
+        int v = (int)arg;
+        if (v < 0) v = 0;
+        if (v > 100) v = 100;
+        hs_audio_set_volume(v);
+        if (hs_audio_is_muted()) hs_audio_unmute();
+        vga_printf("[SYSCALL] desktop volume=%d\n", v);
+        return 0;
+    }
+    if (cmd == HEPU_STATUS_CMD_SET_MUTE) {
+        if (!hs_audio_is_ready()) return -1;
+        if (arg) hs_audio_mute(); else hs_audio_unmute();
+        vga_printf("[SYSCALL] desktop muted=%d\n", arg ? 1 : 0);
+        return 0;
+    }
+    return -1;
+}
+
+static int64_t wrap_system_status(int64_t a1, int64_t a2, int64_t a3,
+                                  int64_t a4, int64_t a5, int64_t a6)
+{
+    (void)a3; (void)a4; (void)a5; (void)a6;
+    return sys_system_status(a1, (uint64_t)a2);
+}
+
+static int64_t sys_power_action(int64_t action)
+{
+    extern void ahci64_sync_flush(void);
+    extern int arch_poweroff_try(void);
+    extern void arch_reboot(void) __attribute__((noreturn));
+    if (!s3a_current_is_desktop()) return -1;
+    if (action == HEPU_POWER_ACTION_SHUTDOWN) {
+        vga_puts("[SYSCALL] Desktop requested poweroff\n");
+        ahci64_sync_flush();
+        if (arch_poweroff_try() == 0) {
+            vga_puts("[SYSCALL] Poweroff not supported by firmware\n");
+            return -1;
+        }
+        return 0;
+    }
+    if (action == HEPU_POWER_ACTION_REBOOT) {
+        vga_puts("[SYSCALL] Desktop requested reboot\n");
+        ahci64_sync_flush();
+        arch_reboot();
+    }
+    return -1;
+}
+
+static int64_t wrap_power_action(int64_t a1, int64_t a2, int64_t a3,
+                                 int64_t a4, int64_t a5, int64_t a6)
+{
+    (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
+    return sys_power_action(a1);
+}
+
 /* 系统调用表（函数指针数组，参考32位实现） */
 /* OPEN-05: 事件环用户态接口（SYS_EVENT_LOG_PULL）。
  * a1 = cmd: 0=按游标拉取普通环; 1=读 RTC 日期。
@@ -5749,6 +5891,8 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_SYSLOG_TCP_SEND] = wrap_syslog_tcp_send,
     [SYSCALL_SYSLOG_TLS_SEND] = wrap_syslog_tls_send,
     [SYS_FSYNC] = wrap_fsync,
+    [SYS_SYSTEM_STATUS] = wrap_system_status,
+    [SYS_POWER_ACTION] = wrap_power_action,
 };
 
 /* 安全修复：旧实现用 char tmp[8]/buf[8] 打印调用号，用户传入 rax=2147483647

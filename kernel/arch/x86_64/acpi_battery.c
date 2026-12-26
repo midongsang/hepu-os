@@ -68,7 +68,22 @@ static int path_child(const char *parent, const char *child, char *out, int cap)
 static int eval_named_child(const char *base, const char *obj, aml_value_t **out);
 static int ec_call_reg(void);
 
+static int g_bat_init_cached;
+static int g_bat_init_rc;
+static int acpi_battery_init_real(void);
+
+/* S3a: 桌面实时状态每秒轮询，ACPI 表/命名空间在运行期不会热插入。
+ * 失败结果缓存，避免每次轮询重复打印 [BAT] aml: no acpi tables。 */
 int acpi_battery_init(void)
+{
+    if (g_bat_ready) return 0;
+    if (g_bat_init_cached) return g_bat_init_rc;
+    g_bat_init_cached = 1;
+    g_bat_init_rc = acpi_battery_init_real();
+    return g_bat_init_rc;
+}
+
+static int acpi_battery_init_real(void)
 {
     const uint8_t *tables[24];
     uint32_t lens[24];

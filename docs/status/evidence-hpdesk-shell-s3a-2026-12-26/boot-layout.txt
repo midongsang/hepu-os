@@ -1,0 +1,1 @@
+[BOOT-LAYOUT] OK: kernel=1047432/1441792 bytes (72.65%), margin=394360

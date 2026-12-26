@@ -1,0 +1,44 @@
+S3a ring3 desk_shell live status / control center / notifications / power evidence (2026-12-26)
+Image: /tmp/s3a/s3a.img (256MB, fresh default build, snapshot=on)
+Display: QEMU std 1024x768, -smp 2, -rtc base=localtime, usb-tablet
+
+Default no-device boot (-nic none):
+  [DESK-SHELL] status battery=1 pct=-1 chg=0 ac=-1 audio=0 vol=0 mute=0 netdev=0 link=-1 bright=0
+  Topbar full: battery DECLARED glyph, wifi/speaker muted color, gear, power; clock dot + welcome toast.
+  Settings Battery page: DECLARED / NO READING, AC ADAPTER NOT DECLARED, real read-only rows.
+  Control center default: NETWORK NO DRIVER/NO ADAPTER, AUDIO NO AC97, BRIGHTNESS NO BACKLIGHT DRIVER, BATTERY NO READING.
+  Battery panel 260x136: NO CREDIBLE READING + SETTINGS button; Settings opened from battery panel in earlier probe.
+  Power menu: EXIT DESKTOP / REBOOT / SHUT DOWN.
+  Compact topbar: three pills, battery/wifi/speaker/gear/power real-time glyphs, icon hit opens CC/battery panel.
+  ESC closes overlays (logged overlay close key=ESC).
+  EXIT DESKTOP: [DESKTOP64] userspace desktop ended -> falling back to text mode; init text-mode setup wizard.
+  No PANIC/EXCEPTION/STACK SMASH.
+
+Live device boot (-nic user,model=e1000 -audiodev none,id=snd0 -device AC97,audiodev=snd0):
+  [DESK-SHELL] status battery=1 pct=-1 chg=0 ac=-1 audio=1 vol=75 mute=0 netdev=1 link=1 bright=0
+  CC live: NETWORK LINK UP 1 ADAPTER, AUDIO 75% VOLUME / AC97 READY, volume slider real click -> 59%;
+  [SYSCALL] desktop volume=59, status updates vol=59.
+  Weather card with link up shows "Weather N/A / Online - no feed" (no false "No network").
+  6 theme toggles -> 7 notifications; notification center 5 rows/page, page indicator 2-6/7;
+  keyboard Down/Up -> notif center key scroll=1/0; ESC closes.
+  DND ON -> Audio muted notification stored dnd=1 with no toast; mute sets status mute=1; notification center 9 items.
+  No PANIC/EXCEPTION/STACK SMASH.
+
+Power actions:
+  SHUTDOWN: [DESK-SHELL] power action=shutdown -> [SYSCALL] Desktop requested poweroff -> QEMU process exited rc=0.
+  REBOOT: [DESK-SHELL] power action=reboot -> [SYSCALL] Desktop requested reboot -> second desktop scene booted (serial_reboot.txt 2 scenes, 16-after-reboot.png).
+  EXIT DESKTOP: back to text mode (09-exit-text-fallback.png, serial_default.txt).
+
+Gates:
+  gate64.py --mode desktop --smp 2 PASS
+  gate64.py --mode shell --smp 2 PASS
+  check_boot_layout.py OK: kernel 1047432/1441792 bytes (72.65%), margin 394360
+  Final 12s soak: aml: no acpi tables printed once (cached ACPI init failure), status log once.
+
+Known backend boundaries (also OPEN-DESK-S3A-BACKEND-01):
+  QEMU default has no ACPI tables -> battery DECLARED/no reading only; VALID percentage/charging/health/time branch not exercised in QEMU.
+  AC adapter not declared in QEMU; AC online/offline branch not exercised.
+  Brightness has no ring3 backlight backend -> N/A.
+  Media control/tray/WiFi soft switch not implemented (no fake controls).
+  AC97 tested with QEMU none audiodev: register/state path valid, not audible QA.
+  SYS_SYSTEM_STATUS write / SYS_POWER_ACTION desktop-only gate reviewed in code; no malicious-app negative probe.
