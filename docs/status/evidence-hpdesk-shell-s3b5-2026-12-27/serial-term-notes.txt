@@ -1,0 +1,36 @@
+[IME] init mode=zh candidates=7 freq=off
+[TERM-GUI] start pid=104
+[TERM-GUI] READY pid=104 win=1
+[IME] compose: e
+[IME] compose: ec
+[IME] compose: ech
+[IME] compose: echo
+[IME] commit raw: echo 
+[TERM-GUI] ime text bytes=5
+[IME] compose: n
+[IME] compose: ni
+[IME] compose: nih
+[IME] compose: niha
+[IME] compose: nihao
+[IME] commit: 你好
+[TERM-GUI] ime text bytes=6
+[TERM-GUI] EXIT ticks=927
+[NOTES-GUI] start pid=104
+[NOTES-GUI] READY pid=104 chars=0
+[IME] compose: n
+[IME] compose: ni
+[IME] compose: nih
+[IME] compose: niha
+[IME] compose: nihao
+[IME] commit: 你好
+[NOTES-GUI] ime text bytes=6 total=6
+[IME] compose: z
+[IME] compose: zh
+[IME] compose: zho
+[IME] compose: zhon
+[IME] compose: zhong
+[IME] compose: zhongw
+[IME] compose: zhongwe
+[IME] compose: zhongwen
+[IME] commit: 中文
+[NOTES-GUI] ime text bytes=6 total=12

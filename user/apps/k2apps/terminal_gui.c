@@ -52,8 +52,25 @@ static void newline(void)
     g_curlen = 0;
 }
 
+/* S3b-5: UTF-8 显示列数（ASCII 1 格，中文/全角 2 格，与 hui_draw_text_mono_px 一致）。 */
+static int line_cells(const char *line)
+{
+    int cells = 0;
+    const unsigned char *p = (const unsigned char *)line;
+    while (*p) {
+        if (*p < 0x80) { if (*p >= 32) cells += 1; p++; }
+        else {
+            cells += 2;
+            p++;
+            while ((*p & 0xC0) == 0x80) p++;
+        }
+    }
+    return cells;
+}
+
 static void put_char(char c)
 {
+    unsigned char uc = (unsigned char)c;
     if (c == '\r') return;
     if (c == '\n') { newline(); return; }
     if (c == '\b' || c == 0x7F) {
@@ -67,10 +84,17 @@ static void put_char(char c)
         for (int k = 0; k < 4; k++) put_char(' ');
         return;
     }
-    if (c < 32 || c > 126) return;
-    if (g_curlen >= g_cols) newline();
-    g_lines[g_nlines - 1][g_curlen++] = c;
-    g_lines[g_nlines - 1][g_curlen] = 0;
+    if (uc < 32) return;
+    /* S3b-5: 接收 shell 回显的 UTF-8 字节（中文 3 字节占 2 列）。 */
+    if ((uc & 0xC0) != 0x80) {
+        int cellw = uc < 0x80 ? 1 : 2;
+        if (line_cells(g_lines[g_nlines - 1]) + cellw > g_cols ||
+            g_curlen >= MAX_COLS - 1) newline();
+    }
+    if (g_curlen < MAX_COLS - 1) {
+        g_lines[g_nlines - 1][g_curlen++] = c;
+        g_lines[g_nlines - 1][g_curlen] = 0;
+    }
 }
 
 static void drain_output(void)
@@ -143,6 +167,13 @@ static void draw_ui(hdesk_t *d)
         hui_draw_text_mono_px(&d->surf, 16, 16 + row * 22, g_lines[i],
                               14, 9, HUI_COLOR_TEXT);
     }
+    /* S3b-5: 文本光标=输入行末尾（本地坐标），候选条跟随在此上方。 */
+    int last_row = g_nlines - start - 1;
+    if (last_row < 0) last_row = 0;
+    if (last_row >= g_rows) last_row = g_rows - 1;
+    int caret_x = 16 + line_cells(g_lines[g_nlines - 1]) * 9;
+    int caret_y = 16 + last_row * 22;
+    hdesk_set_text_caret(d, g_shell_done ? 0 : 1, caret_x, caret_y, 16);
     if (g_shell_done) {
         hdesk_draw_text(d, 16, h - 32, "SHELL EXITED - CLOSE TITLE BAR TO LEAVE", 1,
                         HUI_COLOR_ERR);
@@ -197,8 +228,13 @@ int main(void)
     while (!quit) {
         drain_output();
         int kind, code, x, y, buttons;
-        while (hdesk_poll_event(&d, &kind, &code, &x, &y, &buttons)) {
-            if (kind == HDESK_EV_RESIZE) {
+        char text[48];
+        while (hdesk_poll_event_ex(&d, &kind, &code, &x, &y, &buttons,
+                                   text, (int)sizeof(text))) {
+            if (kind == HDESK_EV_TEXT) {
+                send_input(text, (int)strlen(text));
+                printf("[TERM-GUI] ime text bytes=%d\n", (int)strlen(text));
+            } else if (kind == HDESK_EV_RESIZE) {
                 printf("[TERM-GUI] resize %dx%d reflow\n", d.surf.w, d.surf.h);
                 g_need_draw = 1;
             } else if (kind == HDESK_EV_KEY) {

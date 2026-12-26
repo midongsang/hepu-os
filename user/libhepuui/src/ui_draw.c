@@ -121,7 +121,7 @@ static void hui_draw_text_bitmap(hui_surf_t *s, int x, int y, const char *text,
 #define HUI_FONT_PATH "/fonts/DejaVuSans-Subset.ttf"
 #define HUI_CJK_FONT_PATH "/fonts/HepuCJK.ttf"
 #define HUI_TT_BUF_SIZE (64 * 1024)
-#define HUI_CJK_BUF_SIZE (256 * 1024)
+#define HUI_CJK_BUF_SIZE (704 * 1024)  /* S3b-5: 3813 字（IME 词库+UI）无复合字形 TrueType 子集，678KB；由 tools/fonts/build_hepu_cjk.py 生成 */
 #define HUI_TT_BM_W 128
 #define HUI_TT_BM_H 128
 

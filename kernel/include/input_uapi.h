@@ -18,5 +18,12 @@ typedef struct input_uapi_event {
 
 #define INPUT_UAPI_KEY    1u
 #define INPUT_UAPI_MOUSE  2u
+/* S3b-5: 键盘事件在 buttons 高位携带修饰键（低 8 位仍为鼠标按钮）。
+ * 与 keyboard64_get_mod()/usb64_kbd_get_mod() 位定义一致。 */
+#define INPUT_UAPI_MOD_CTRL  0x100u
+#define INPUT_UAPI_MOD_SHIFT 0x200u
+#define INPUT_UAPI_MOD_ALT   0x400u
+#define INPUT_UAPI_MOD_WIN   0x800u
+#define INPUT_UAPI_MOD_MASK  0xF00u
 
 #endif /* HEPU_INPUT_UAPI_H */

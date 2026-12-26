@@ -249,8 +249,11 @@ static int ext2_read_block(uint32_t block, uint8_t *buffer)
     return r;
 }
 
-/* 读取inode */
-int ext2_read_inode(uint32_t ino, ext2_inode_t *inode)
+/* 读取inode。
+ * 共享算法用 ctx->block_buf 做 inode 表块读-改-写；外部路径（chmod/chown
+ * 等）会直接调用 read_inode/write_inode，因此这里必须各自持 fs 事务锁
+ * （同 CPU 嵌套由 fs_lock_enter 的 per-CPU 深度计数吸收）。 */
+static int ext2_read_inode_inner(uint32_t ino, ext2_inode_t *inode)
 {
     if (ext2_use_shared_algo) {
         return ext2_algo_read_inode(&ext2_ctx, ino, inode);
@@ -276,6 +279,14 @@ int ext2_read_inode(uint32_t ino, ext2_inode_t *inode)
     memcpy(inode, block_buf + byte_offset, sizeof(ext2_inode_t));
 
     return 0;
+}
+
+int ext2_read_inode(uint32_t ino, ext2_inode_t *inode)
+{
+    uint64_t fs_f = fs_lock_enter();
+    int r = ext2_read_inode_inner(ino, inode);
+    fs_lock_exit(fs_f);
+    return r;
 }
 
 /* 从inode读取数据块 - V0.10.22: 支持二级间接块 */
@@ -941,7 +952,7 @@ static int ext2_64_bmap(ext2_inode_t *inode, uint32_t idx, uint32_t *out)
     return -1;
 }
 
-int ext2_64_read_contig(const char *path, uint32_t offset, uint32_t size, uint8_t *buffer)
+static int ext2_64_read_contig_inner(const char *path, uint32_t offset, uint32_t size, uint8_t *buffer)
 {
     if (!ext2_mounted || !buffer || size == 0) return -1;
     /* 仅支持块对齐偏移（现有调用方均为 offset=0）；其余交回慢路径。 */
@@ -1011,6 +1022,14 @@ int ext2_64_read_contig(const char *path, uint32_t offset, uint32_t size, uint8_
         remaining -= run_bytes;
     }
     return (int)size;
+}
+
+int ext2_64_read_contig(const char *path, uint32_t offset, uint32_t size, uint8_t *buffer)
+{
+    uint64_t fs_f = fs_lock_enter();
+    int r = ext2_64_read_contig_inner(path, offset, size, buffer);
+    fs_lock_exit(fs_f);
+    return r;
 }
 
 /* SB-14: ext2_64_read_file_offset 事务级持锁（位图/目录项的「读-改-写」不能跨锁交错） */
@@ -1118,7 +1137,7 @@ static int ext2_free_block(uint32_t block_num)
 }
 
 /* 写入inode到磁盘（公开接口：chmod/chown 等属性更新需要） */
-int ext2_write_inode(uint32_t ino, const ext2_inode_t *inode)
+static int ext2_write_inode_inner(uint32_t ino, const ext2_inode_t *inode)
 {
     if (ext2_use_shared_algo) {
         return ext2_algo_write_inode(&ext2_ctx, ino, inode);
@@ -1141,6 +1160,14 @@ int ext2_write_inode(uint32_t ino, const ext2_inode_t *inode)
 
     memcpy(block_buf + byte_offset, inode, sizeof(ext2_inode_t));
     return ext2_write_block(inode_table + block_offset, block_buf);
+}
+
+int ext2_write_inode(uint32_t ino, const ext2_inode_t *inode)
+{
+    uint64_t fs_f = fs_lock_enter();
+    int r = ext2_write_inode_inner(ino, inode);
+    fs_lock_exit(fs_f);
+    return r;
 }
 
 /* 分配一个空闲inode */
@@ -2359,15 +2386,20 @@ int ext2_64_delete_dir(const char *path)
 /* 路径查找（公开接口） */
 uint32_t ext2_64_lookup(const char *path)
 {
+    /* 共享算法上下文 ctx->block_buf 是全盘唯一的，lookup 与写入方必须
+     * 共用同一把事务锁；否则并发 lookup 会把写方尚未落盘的 inode 表块
+     * 缓冲覆盖成目录块（S3b5 IME 持久化暴露的真实损坏）。 */
+    uint64_t fs_f = fs_lock_enter();
     /* V0.13.57: 挂载点前缀解析 (/cfg /data) */
     const char *rpath = ext2_64_resolve_path(path);
     uint32_t ino = 0;
-    if (ext2_lookup(rpath, &ino) != 0) return 0;
+    if (ext2_lookup(rpath, &ino) != 0) ino = 0;
+    fs_lock_exit(fs_f);
     return ino;
 }
 
 /* 列出目录内容 */
-int ext2_64_list_dir(const char *path)
+static int ext2_64_list_dir_inner(const char *path)
 {
     const char *rpath = ext2_64_resolve_path(path);
     uint32_t ino = 0;
@@ -2423,6 +2455,14 @@ int ext2_64_list_dir(const char *path)
     return 0;
 }
 
+int ext2_64_list_dir(const char *path)
+{
+    uint64_t fs_f = fs_lock_enter();
+    int r = ext2_64_list_dir_inner(path);
+    fs_lock_exit(fs_f);
+    return r;
+}
+
 /* UI 目录列举接口 (文件管理器): 填 name 数组 + 类型数组, 返回条目数 */
 int ext2_64_list_dir_entries_ex(const char *path, char names[][256], uint8_t *types,
                                 uint32_t *sizes, int max_entries);
@@ -2476,7 +2516,7 @@ static int ext2_64_list_emit(void *vctx, const ext2_dir_entry_t *entry, uint32_t
     return 0;
 }
 
-int ext2_64_list_dir_entries_range(const char *path, char names[][256], uint8_t *types,
+static int ext2_64_list_dir_entries_range_inner(const char *path, char names[][256], uint8_t *types,
                                    uint32_t *sizes, int max_entries, int skip)
 {
     const char *rpath = ext2_64_resolve_path(path);
@@ -2502,6 +2542,15 @@ int ext2_64_list_dir_entries_range(const char *path, char names[][256], uint8_t 
                           ext2_64_list_emit, &ctx);
     if (r < 0) return -1;
     return ctx.n;
+}
+
+int ext2_64_list_dir_entries_range(const char *path, char names[][256], uint8_t *types,
+                                   uint32_t *sizes, int max_entries, int skip)
+{
+    uint64_t fs_f = fs_lock_enter();
+    int r = ext2_64_list_dir_entries_range_inner(path, names, types, sizes, max_entries, skip);
+    fs_lock_exit(fs_f);
+    return r;
 }
 
 int ext2_64_list_dir_entries_ex(const char *path, char names[][256], uint8_t *types,
@@ -2673,7 +2722,7 @@ int ext2_64_rename(const char *oldpath, const char *newpath)
 /* V0.13.8 P6: 目录条目结构 + 读取到数组 (供 GUI 文件管理器显示真实 ext2) */
 typedef struct { char name[256]; int is_dir; uint32_t ino; } ext2_dir_item_t;
 
-int ext2_64_read_dir(const char *path, ext2_dir_item_t *items, int max_items)
+static int ext2_64_read_dir_inner(const char *path, ext2_dir_item_t *items, int max_items)
 {
     /* V0.13.57: 挂载点前缀解析 (/cfg /data) */
     const char *rpath = ext2_64_resolve_path(path);
@@ -2714,6 +2763,14 @@ int ext2_64_read_dir(const char *path, ext2_dir_item_t *items, int max_items)
         }
     }
     return count;
+}
+
+int ext2_64_read_dir(const char *path, ext2_dir_item_t *items, int max_items)
+{
+    uint64_t fs_f = fs_lock_enter();
+    int r = ext2_64_read_dir_inner(path, items, max_items);
+    fs_lock_exit(fs_f);
+    return r;
 }
 
 /* V0.13.21: 导出 superblock/GDT 指针（磁盘管理 fsck 用） */

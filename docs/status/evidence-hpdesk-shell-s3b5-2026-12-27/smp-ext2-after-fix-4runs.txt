@@ -1,0 +1,13 @@
+== 最终事务锁修复后连续 4 次 freq_probe 通过 ==
+-- run 1 --
+FREQSET ['[DESK-SHELL] auth status=configured user=hepu role=2', '[SETTINGS-GUI] ime set-freq mode=zh candidates=7 freq=on save=ok', '[IME] config mode=zh candidates=7 freq=on']
+FREQ ['[IME] init mode=zh candidates=7 freq=off', '[IME] config mode=zh candidates=7 freq=on', '[IME] commit: 你好', '[IME] commit: 你们', '[IME] commit: 你好']
+-- run 2 --
+FREQSET ['[DESK-SHELL] auth status=configured user=hepu role=2', '[SETTINGS-GUI] ime set-freq mode=zh candidates=7 freq=on save=ok', '[IME] config mode=zh candidates=7 freq=on']
+FREQ ['[IME] init mode=zh candidates=7 freq=off', '[IME] config mode=zh candidates=7 freq=on', '[IME] commit: 你好', '[IME] commit: 你们', '[IME] commit: 你好']
+-- run 3 --
+FREQSET ['[DESK-SHELL] auth status=configured user=hepu role=2', '[SETTINGS-GUI] ime set-freq mode=zh candidates=7 freq=on save=ok', '[IME] config mode=zh candidates=7 freq=on']
+FREQ ['[IME] init mode=zh candidates=7 freq=off', '[IME] config mode=zh candidates=7 freq=on', '[IME] commit: 你好', '[IME] commit: 你们', '[IME] commit: 你好']
+-- run 4 --
+FREQSET ['[DESK-SHELL] auth status=configured user=hepu role=2', '[SETTINGS-GUI] ime set-freq mode=zh candidates=7 freq=on save=ok', '[IME] config mode=zh candidates=7 freq=on']
+FREQ ['[IME] init mode=zh candidates=7 freq=off', '[IME] config mode=zh candidates=7 freq=on', '[IME] commit: 你好', '[IME] commit: 你们', '[IME] commit: 你好']

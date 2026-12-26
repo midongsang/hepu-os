@@ -17,5 +17,9 @@ typedef struct {
 #define HEPU_MOUSE_LEFT   0x01u
 #define HEPU_MOUSE_RIGHT  0x02u
 #define HEPU_MOUSE_MIDDLE 0x04u
+/* S3b-5: 键盘事件 buttons 高位修饰键 */
+#define HEPU_MOD_CTRL   0x100u
+#define HEPU_MOD_SHIFT  0x200u
+#define HEPU_MOD_ALT    0x400u
 
 #endif /* HEPU_INPUT_H */

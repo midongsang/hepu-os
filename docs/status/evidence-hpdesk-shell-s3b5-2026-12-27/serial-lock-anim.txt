@@ -1,0 +1,7 @@
+[LOCK] state: desktop -> lock (paper)
+[LOCK] state: lock -> login (click) accounts=1 user=hepu
+[LOCK] reveal done (login ui)
+[LOCK] auth ok user=hepu (owner), starting unlock
+[LOCK] state: login -> unlocking (fade)
+[LOCK] fade mid (desktop 52% visible)
+[LOCK] state: login -> desktop (unlock fade done)

@@ -62,6 +62,10 @@ static char g_acct_pw[3][64];
 static int g_acct_pw_len[3];
 static char g_acct_msg[96];
 static int g_acct_msg_ok;
+/* S3b-5: Input 页 IME 配置（/data/ime.conf，与 desk_shell 共享） */
+static int g_ime_mode = 0;
+static int g_ime_cand = 9;
+static int g_ime_freq = 1;
 static const char *const g_notif_pos_names[4] = {
     "TOP-RIGHT", "TOP-LEFT", "BOTTOM-RIGHT", "BOTTOM-LEFT"
 };
@@ -510,6 +514,124 @@ static void draw_system_page(hdesk_t *d)
                      HUI_COLOR_MUTED);
 }
 
+/* ===================== S3b-5: Input 页 IME 真实后端 ===================== */
+static void ime_input_load(void)
+{
+    hui_ime_cfg_load(&g_ime_mode, &g_ime_cand, &g_ime_freq);
+}
+
+static void ime_input_save_log(const char *why)
+{
+    int rc = hui_ime_cfg_save(g_ime_mode, g_ime_cand, g_ime_freq);
+    printf("[SETTINGS-GUI] ime %s mode=%s candidates=%d freq=%s save=%s\n",
+           why, g_ime_mode ? "zh" : "en", g_ime_cand,
+           g_ime_freq ? "on" : "off", rc == 0 ? "ok" : "FAIL");
+    g_need_draw = 1;
+}
+
+static void input_btn_rect(int row, int i, int n, int bw, int *bx, int *by,
+                           int *ow, int *oh)
+{
+    int cw = content_w();
+    *ow = bw;
+    *oh = 28;
+    *by = 86 + row * 52 + (44 - *oh) / 2;
+    *bx = CONT_X + cw - 12 - (n - i) * (bw + 8);
+}
+
+static void draw_input_row(hdesk_t *d, int row, const char *label)
+{
+    int cw = content_w();
+    int y = 86 + row * 52;
+    hdesk_fill_rect(d, CONT_X, y, cw, 44, HUI_COLOR_ROW);
+    hdesk_draw_frame(d, CONT_X, y, cw, 44, 1, HUI_COLOR_BORDER);
+    hui_draw_text_px(&d->surf, CONT_X + 16, y + 15, label, 12, HUI_COLOR_TEXT);
+}
+
+static void draw_input_page(hdesk_t *d)
+{
+    ime_input_load();
+    int bx, by, bw, bh;
+    /* 行 0：输入法模式 EN / ZH */
+    draw_input_row(d, 0, "IME MODE");
+    static const char *const mode_names[2] = { "English", "简体中文" };
+    for (int i = 0; i < 2; i++) {
+        input_btn_rect(0, i, 2, 96, &bx, &by, &bw, &bh);
+        int on = (i == 1) ? (g_ime_mode == 1) : (g_ime_mode == 0);
+        pill_button(d, bx, by, bw, bh, mode_names[i], on);
+    }
+    /* 行 1：每页候选数 5 / 7 / 9 */
+    draw_input_row(d, 1, "CANDIDATES / PAGE");
+    static const int cand_vals[3] = { 5, 7, 9 };
+    static const char *const cand_names[3] = { "5", "7", "9" };
+    for (int i = 0; i < 3; i++) {
+        input_btn_rect(1, i, 3, 48, &bx, &by, &bw, &bh);
+        pill_button(d, bx, by, bw, bh, cand_names[i], g_ime_cand == cand_vals[i]);
+    }
+    /* 行 2：记住词频 OFF / ON */
+    draw_input_row(d, 2, "REMEMBER FREQUENCY");
+    static const char *const freq_names[2] = { "OFF", "ON" };
+    for (int i = 0; i < 2; i++) {
+        input_btn_rect(2, i, 2, 72, &bx, &by, &bw, &bh);
+        pill_button(d, bx, by, bw, bh, freq_names[i],
+                    (i == 1) ? (g_ime_freq != 0) : (g_ime_freq == 0));
+    }
+    int ny = 86 + 3 * 52 + 12;
+    hui_draw_text_px(&d->surf, CONT_X, ny, "SWITCH KEY: CTRL+SPACE", 10,
+                     HUI_COLOR_MUTED);
+    hui_draw_text_px(&d->surf, CONT_X, ny + 18,
+                     "WORDS RANK BEFORE SINGLE CHARS.", 10, HUI_COLOR_MUTED);
+    hui_draw_text_px(&d->surf, CONT_X, ny + 44,
+                     "IME SETTINGS ARE LIVE: /DATA/IME.CONF.", 10, HUI_COLOR_MUTED);
+    hui_draw_text_px(&d->surf, CONT_X, ny + 62,
+                     "OTHER INPUT ITEMS HAVE NO RING3 BACKEND YET.", 10, HUI_COLOR_MUTED);
+}
+
+static void input_page_click(int x, int y)
+{
+    ime_input_load();
+    int bx, by, bw, bh;
+    int changed = 0;
+    for (int i = 0; i < 2; i++) {
+        input_btn_rect(0, i, 2, 96, &bx, &by, &bw, &bh);
+        if (hdesk_hit(x, y, bx, by, bw, bh)) {
+            if (g_ime_mode != i) { g_ime_mode = i; changed = 1; }
+            ime_input_save_log("set-mode");
+            return;
+        }
+    }
+    static const int cand_vals[3] = { 5, 7, 9 };
+    for (int i = 0; i < 3; i++) {
+        input_btn_rect(1, i, 3, 48, &bx, &by, &bw, &bh);
+        if (hdesk_hit(x, y, bx, by, bw, bh)) {
+            if (g_ime_cand != cand_vals[i]) { g_ime_cand = cand_vals[i]; changed = 1; }
+            ime_input_save_log("set-candidates");
+            return;
+        }
+    }
+    for (int i = 0; i < 2; i++) {
+        input_btn_rect(2, i, 2, 72, &bx, &by, &bw, &bh);
+        if (hdesk_hit(x, y, bx, by, bw, bh)) {
+            if (g_ime_freq != i) { g_ime_freq = i; changed = 1; }
+            ime_input_save_log("set-freq");
+            return;
+        }
+    }
+    (void)changed;
+}
+
+static void ime_input_poll(void)
+{
+    int m = g_ime_mode, c = g_ime_cand, f = g_ime_freq;
+    hui_ime_cfg_load(&m, &c, &f);
+    if (m != g_ime_mode || c != g_ime_cand || f != g_ime_freq) {
+        g_ime_mode = m; g_ime_cand = c; g_ime_freq = f;
+        g_need_draw = 1;
+        printf("[SETTINGS-GUI] ime reload mode=%s candidates=%d freq=%s\n",
+               m ? "zh" : "en", c, f ? "on" : "off");
+    }
+}
+
 /* ===================== S3b-3: Accounts 真实后端 ===================== */
 static void accounts_refresh(void)
 {
@@ -912,7 +1034,7 @@ static void draw_page(hdesk_t *d)
     else if (g_page == PG_DISPLAY) draw_pending_list(d, g_display_items, 4);
     else if (g_page == PG_ACCOUNTS) draw_accounts_page(d);
     else if (g_page == PG_BATTERY) draw_battery_page(d);
-    else if (g_page == PG_INPUT) draw_pending_list(d, g_input_items, 4);
+    else if (g_page == PG_INPUT) draw_input_page(d);
 
     /* 底部状态栏：只显示真实生效的设置值 */
     char foot[160];
@@ -959,6 +1081,10 @@ static void handle_click(int x, int y)
     }
     if (g_page == PG_ACCOUNTS) {
         accounts_click(x, y);
+        return;
+    }
+    if (g_page == PG_INPUT) {
+        input_page_click(x, y);
         return;
     }
     if (g_page == PG_APPEARANCE) {
@@ -1140,6 +1266,7 @@ int main(void)
         if ((ticks % 32) == 0 && hui_theme_poll()) g_need_draw = 1;
         if ((ticks % 100) == 0 && g_page == PG_BATTERY) poll_battery_status(1);
         if ((ticks % 100) == 0 && g_page == PG_ABOUT) g_need_draw = 1;
+        if ((ticks % 32) == 0 && g_page == PG_INPUT) ime_input_poll();
         if ((ticks % 100) == 0 && g_page == PG_ACCOUNTS && !g_acct_form) {
             accounts_refresh();
             g_need_draw = 1;

@@ -1,0 +1,31 @@
+[IME] init mode=zh candidates=7 freq=off
+[SETTINGS-GUI] start pid=104
+[SETTINGS-GUI] READY pid=104 page=0 pages=8 theme=1 wallpaper=0 layout=0 topbar=0
+[SETTINGS-GUI] page=7 name=INPUT
+[SETTINGS-GUI] ime set-freq mode=zh candidates=7 freq=on save=ok
+[IME] config mode=zh candidates=7 freq=on
+[SETTINGS-GUI] EXIT ticks=253
+[EDITOR-GUI] start pid=104
+[EDITOR-GUI] new path=/data/untitled.txt
+[EDITOR-GUI] READY pid=104 path=/data/untitled.txt bytes=0
+[IME] compose: n
+[IME] compose: ni
+[IME] compose: nih
+[IME] compose: niha
+[IME] compose: nihao
+[EDITOR-GUI] ime text bytes=6 total=6
+[IME] commit: 你好
+[IME] compose: n
+[IME] compose: ni
+[IME] compose: nim
+[IME] compose: nime
+[IME] compose: nimen
+[EDITOR-GUI] ime text bytes=6 total=12
+[IME] commit: 你们
+[IME] compose: n
+[IME] compose: ni
+[IME] compose: nih
+[IME] compose: niha
+[IME] compose: nihao
+[EDITOR-GUI] ime text bytes=6 total=18
+[IME] commit: 你好
