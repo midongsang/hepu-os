@@ -97,6 +97,7 @@ source_of_truth: frontmatter of docs/*
 
 - [轻量浏览器 Dillo 支持路线与优先级（2026-12-18）](planning/BROWSER_DILLO_PLAN_2026-12-18.md)
 - [外部能力提案核验与能力补齐路线（2026-12-22）](planning/CAPABILITY_ROADMAP_2026-12-22.md)
+- [开发者接入与 HUG3 生态路线（2026-12-26）](planning/DEV_ENABLEMENT_ROUTE_2026-12-26.md)
 - [外部评估复查与整改路线（2026-12-21）](planning/EXTERNAL_REVIEW_REMEDIATION_2026-12-21.md)
 - [赫普服务与工具链协同方向（2026-12-26）](planning/HEPU_SERVICE_TOOLCHAIN_DIRECTION_2026-12-26.md)
 - [赫普OS 中文输入法落地计划](planning/IME_PLAN_2026-11-28.md) `(active (M0-M3 done, M4 next))`

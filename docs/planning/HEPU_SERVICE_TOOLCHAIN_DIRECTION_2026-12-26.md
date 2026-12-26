@@ -52,7 +52,7 @@ supersedes: null
 Manifest 需统一以下字段语义（HUG3 manifest v1 在 P0 写进 `HUG_FORMAT.md`）：
 
 - 标识：`app_id`、`app_name`/`name_zh`、`version`、`version_code`、`description`、`icon`。
-- 运行：`target_arch`（`x86_64` / `arm64`，可多值时说明包内文件架构）、`runtime`（例如 `native64`、`hepu-elf64`、未来的 `session-x11`）、`session`（`none` / `display` / 后续 `x11`）、`entry`、`min_os_version`、`min_memory_mb`。
+- 运行：`target_arch`（`x86_64` / `arm64` / `i386`，多值表示包内文件架构集合）、`runtime`（`native64` / `linux64` / `linux32` / `session-x11`）、`session`（`none` / `display` / `x11` / `fbdev`）、`entry`、`min_os_version`、`min_memory_mb`、`requires`（系统运行库包名）、`category`（`app`/`game`/`tool`）。
 - 权限：`permissions` 与 `sandbox` 沿用已有 HUG1/HUG2 语义；Android 端不因包声明自动获得系统高危权限。
 
 ### 3.2 应用源 `repo.json` 方向
@@ -117,6 +117,7 @@ Manifest 需统一以下字段语义（HUG3 manifest v1 在 P0 写进 `HUG_FORMA
 
 ## 8. 关联文档
 
+- [DEV_ENABLEMENT_ROUTE_2026-12-26.md](DEV_ENABLEMENT_ROUTE_2026-12-26.md)（开发者接入与 D0–D4 路线）
 - [ROADMAP.md](ROADMAP.md)（唯一优先级来源）
 - [HUG_FORMAT.md](../specs/HUG_FORMAT.md)（格式契约，P0 在此补 HUG3 章节）
 - [NATIVE_SDK.md](../guides/NATIVE_SDK.md)（`hbuild --target android-arm64` 使用说明）
