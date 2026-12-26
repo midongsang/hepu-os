@@ -85,6 +85,9 @@ fi
 if [ -f kernel/fonts/HepuUI32.ttf ]; then
     debugfs -w "$IMG_NAME" -R "write kernel/fonts/HepuUI32.ttf /fonts/HepuUI32.ttf" >/dev/null 2>&1
 fi
+if [ -f kernel/fonts/HepuCJK.ttf ]; then
+    debugfs -w "$IMG_NAME" -R "write kernel/fonts/HepuCJK.ttf /fonts/HepuCJK.ttf" >/dev/null 2>&1
+fi
 if [ -f assets/wallpapers/hepu-default-384x216.rgba ]; then
     debugfs -w "$IMG_NAME" -R "mkdir /usr/share/wallpapers" >/dev/null 2>&1
     debugfs -w "$IMG_NAME" -R "write assets/wallpapers/hepu-default-384x216.rgba /usr/share/wallpapers/hepu-default-384x216.rgba" >/dev/null 2>&1

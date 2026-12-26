@@ -1,0 +1,10 @@
+== from /tmp/s3b4/tz_flow.img rootfs (Tokyo UTC+9, Normal user, Settings en->zh) ==
+[/lang.conf]
+zh
+[/system.conf]
+oobe_done=1
+lang=zh
+utc_offset_min=540
+[/account.conf]
+user=tester
+role=1

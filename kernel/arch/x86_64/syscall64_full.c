@@ -5626,6 +5626,7 @@ static int64_t wrap_auth(int64_t a1, int64_t a2, int64_t a3,
     extern void auth64_session_set(const char *name, int role);
     extern void auth64_session_clear(void);
     extern int auth64_write_config(const char *path, const char *text, int len);
+    extern int auth64_read_config(const char *path, char *buf, int max);
     extern int accounts64_user_count(void);
     extern const char *accounts64_name_at(int idx);
     extern int accounts64_role_at(int idx);
@@ -5764,6 +5765,51 @@ static int64_t wrap_auth(int64_t a1, int64_t a2, int64_t a3,
                 rc = accounts64_change_password(cur, req.old_pass, req.new_pass);
         }
         vga_printf("[AUTH] desktop chpw user=%s rc=%d\n", cur && cur[0] ? cur : "-", rc);
+        return (int64_t)rc;
+    }
+    if (cmd == HEPU_AUTH_CMD_SET_LANG) {
+        if (!s3b_current_is_desk_shell() && !s3b_current_is_settings_gui()) return -1;
+        if (a2 == 0 || !hepu_is_user_address((uintptr_t)a2, sizeof(hepu_auth_setlang_t))) return -1;
+        hepu_auth_setlang_t req;
+        if (copy_from_user(&req, (const void *)(uintptr_t)a2, sizeof(req)) != 0) return -1;
+        if (req.abi != HEPU_AUTH_ABI) return -1;
+        if (req.lang != HEPU_AUTH_LANG_ZH && req.lang != HEPU_AUTH_LANG_EN) return -1;
+        const char *lang_s = (req.lang == HEPU_AUTH_LANG_ZH) ? "zh" : "en";
+        /* 保留 /system.conf 的 utc_offset_min；缺失或损坏时回退北京 UTC+8。 */
+        char oldconf[128];
+        int n = auth64_read_config("/system.conf", oldconf, (int)sizeof(oldconf) - 1);
+        int tz = 480;
+        if (n > 0) {
+            oldconf[n] = '\0';
+            for (int i = 0; i + 15 < n; i++) {
+                if (oldconf[i]=='u' && oldconf[i+1]=='t' && oldconf[i+2]=='c' &&
+                    oldconf[i+3]=='_' && oldconf[i+4]=='o' && oldconf[i+5]=='f' &&
+                    oldconf[i+6]=='f' && oldconf[i+7]=='s' && oldconf[i+8]=='e' &&
+                    oldconf[i+9]=='t' && oldconf[i+10]=='_' && oldconf[i+11]=='m' &&
+                    oldconf[i+12]=='i' && oldconf[i+13]=='n' && oldconf[i+14]=='=') {
+                    int j = i + 15, sign = 1, v = 0, seen = 0;
+                    if (j < n && oldconf[j] == '-') { sign = -1; j++; }
+                    while (j < n && oldconf[j] >= '0' && oldconf[j] <= '9') {
+                        v = v * 10 + (oldconf[j] - '0'); j++; seen = 1;
+                    }
+                    if (seen && v >= 0 && v <= 840) tz = sign * v;
+                    break;
+                }
+            }
+        }
+        char sysconf[128];
+        int p = 0;
+        p = s3b_conf_puts(sysconf, p, (int)sizeof(sysconf), "oobe_done=1\nlang=");
+        p = s3b_conf_puts(sysconf, p, (int)sizeof(sysconf), lang_s);
+        p = s3b_conf_puts(sysconf, p, (int)sizeof(sysconf), "\nutc_offset_min=");
+        p = s3b_conf_put_int(sysconf, p, (int)sizeof(sysconf), tz);
+        p = s3b_conf_puts(sysconf, p, (int)sizeof(sysconf), "\n");
+        int r1 = auth64_write_config("/system.conf", sysconf, p);
+        char langconf[4] = { lang_s[0], lang_s[1], '\n', '\0' };
+        int r2 = auth64_write_config("/lang.conf", langconf, 3);
+        /* ext2_64_write_file 成功返回写入字节数，不是 0；短写才是失败。 */
+        int rc = (r1 == p && r2 == 3) ? 0 : -2;
+        vga_printf("[AUTH] desktop lang=%s tz=%d rc=%d\n", lang_s, tz, rc);
         return (int64_t)rc;
     }
     return -1;

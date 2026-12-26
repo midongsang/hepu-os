@@ -1,0 +1,18 @@
+[DESK-SHELL] launcher enter launch idx=7 name=About
+[ABOUT-GUI] READY pid=104 cores=2 mem_kb=1048448 avail_kb=947496 fb=1024x768 uptime=6
+[ABOUT-GUI] EXIT ticks=138
+[DESK-SHELL] launcher enter launch idx=2 name=Tasks
+[TASKS-GUI] READY pid=104 procs=4
+[TASKS-GUI] EXIT ticks=160
+[DESK-SHELL] launcher enter launch idx=5 name=Calculator
+[CALC-GUI] READY pid=104 win=3 shm=3
+[CALC-GUI] EXIT ticks=164
+[DESK-SHELL] launcher enter launch idx=0 name=Terminal
+[TERM-GUI] READY pid=104 win=4
+[TERM-GUI] EXIT ticks=130
+[DESK-SHELL] launcher enter launch idx=4 name=Notes
+[NOTES-GUI] READY pid=104 chars=0
+[NOTES-GUI] EXIT ticks=11
+[DESK-SHELL] launcher enter launch idx=6 name=Editor
+[EDITOR-GUI] READY pid=104 path=/data/untitled.txt bytes=0
+[EDITOR-GUI] EXIT ticks=10

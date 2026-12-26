@@ -1,0 +1,1 @@
+[TZ] utc_offset_min=480 source=/system.conf

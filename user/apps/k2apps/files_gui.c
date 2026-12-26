@@ -331,9 +331,9 @@ static const char *open_with_for(const char *name, char type)
 
 static void set_type_label(const char *name, char type, char *out, int cap)
 {
-    if (type == 'd') { copy_str(out, cap, "FOLDER"); return; }
+    if (type == 'd') { copy_str(out, cap, hui_tr("FOLDER")); return; }
     const char *e = file_ext(name);
-    if (!e[0]) { copy_str(out, cap, "FILE (NO EXT)"); return; }
+    if (!e[0]) { copy_str(out, cap, hui_tr("FILE (NO EXT)")); return; }
     char up[24];
     int i = 0;
     for (; e[i] && i < 20; i++) {
@@ -343,7 +343,7 @@ static void set_type_label(const char *name, char type, char *out, int cap)
     }
     up[i] = 0;
     copy_str(out, cap, up);
-    append_str(out, cap, " FILE");
+    append_str(out, cap, hui_lang_is_zh() ? " 文件" : " FILE");
 }
 
 static void note_msg(const char *s)
@@ -417,8 +417,27 @@ static void draw_clipped(hdesk_t *d, int x, int y, const char *s, int maxw,
     int i = 0;
     for (; s && s[i] && i < 120; i++) tmp[i] = s[i];
     tmp[i] = 0;
-    while (i > 1 && hui_text_width(tmp, px) > maxw) tmp[--i] = 0;
+    while (i > 1 && hui_text_width(tmp, px) > maxw) {
+        tmp[--i] = 0;
+        /* S3b-4: 不截断 UTF-8 多字节序列中间。 */
+        while (i > 0 && ((unsigned char)tmp[i - 1] & 0xC0) == 0x80) tmp[--i] = 0;
+    }
     hui_draw_text_px(&d->surf, x, y, tmp, px, color);
+}
+
+/* S3b-4: 文件名/路径/用户输入/文件内容是不翻译的数据，使用 raw 接口。 */
+static void draw_clipped_raw(hdesk_t *d, int x, int y, const char *s, int maxw,
+                             int px, uint32_t color)
+{
+    char tmp[128];
+    int i = 0;
+    for (; s && s[i] && i < 120; i++) tmp[i] = s[i];
+    tmp[i] = 0;
+    while (i > 1 && hui_text_width_raw(tmp, px) > maxw) {
+        tmp[--i] = 0;
+        while (i > 0 && ((unsigned char)tmp[i - 1] & 0xC0) == 0x80) tmp[--i] = 0;
+    }
+    hui_draw_text_px_raw(&d->surf, x, y, tmp, px, color);
 }
 
 /* ------------------------------ 文件动作 ------------------------------ */
@@ -447,7 +466,7 @@ static void open_in_editor(const char *full, const char *name)
     printf("[FILES-GUI] open-editor path=%s fork=%d\n", full, pid);
     if (pid > 0) {
         char msg[96];
-        copy_str(msg, sizeof(msg), "OPENED IN EDITOR: ");
+        copy_str(msg, sizeof(msg), hui_tr("OPENED IN EDITOR: "));
         append_str(msg, sizeof(msg), name);
         note_msg(msg);
     } else {
@@ -462,14 +481,35 @@ static void build_vlines(int maxw)
     char tmp[VIEW_LINE_CH];
     while (i < g_view_len && g_vline_count < VIEW_LINES) {
         int len = 0;
-        while (i < g_view_len && g_view_buf[i] != '\n' && len < VIEW_LINE_CH - 1) {
-            char c = g_view_buf[i];
+        while (i < g_view_len && g_view_buf[i] != '\n') {
+            unsigned char c = (unsigned char)g_view_buf[i];
             if (c == '\r' || c == '\t') c = ' ';
-            tmp[len] = c;
-            tmp[len + 1] = 0;
-            if (len > 0 && hui_text_width(tmp, 13) > maxw) break;
-            len++;
-            i++;
+            int step = 1;
+            if (c >= 0xC0) {
+                if ((c & 0xE0) == 0xC0) step = 2;
+                else if ((c & 0xF0) == 0xE0) step = 3;
+                else if ((c & 0xF8) == 0xF0) step = 4;
+                for (int k = 1; k < step; k++) {
+                    if (i + k >= g_view_len ||
+                        ((unsigned char)g_view_buf[i + k] & 0xC0) != 0x80) {
+                        step = k;
+                        break;
+                    }
+                }
+            }
+            if (len + step > VIEW_LINE_CH - 1) break;
+            for (int k = 0; k < step; k++) {
+                unsigned char ck = (unsigned char)g_view_buf[i + k];
+                if (ck == '\r' || ck == '\t') ck = ' ';
+                tmp[len++] = (char)ck;
+            }
+            tmp[len] = 0;
+            if (len > step && hui_text_width_raw(tmp, 13) > maxw) {
+                len -= step;
+                tmp[len] = 0;
+                break;
+            }
+            i += step;
         }
         tmp[len] = 0;
         copy_str(g_vlines[g_vline_count], VIEW_LINE_CH, tmp);
@@ -692,7 +732,7 @@ static void paste_clipboard(const char *destdir)
     printf("[FILES-GUI] paste src=%s dst=%s rc=%d\n", g_clip_path, dst, rc);
     if (rc == 0) {
         char msg[96];
-        copy_str(msg, sizeof(msg), "PASTED AS ");
+        copy_str(msg, sizeof(msg), hui_tr("PASTED AS "));
         int p = (int)strlen(msg);
         for (int i = 0; newname[i] && p < 90; i++) msg[p++] = newname[i];
         msg[p] = 0;
@@ -1022,7 +1062,7 @@ static void draw_props(hdesk_t *d)
     int lx = dx + 20, vx = dx + 116;
     char tb[40];
     hui_draw_text_px(&d->surf, lx, ly, "NAME", 13, HUI_COLOR_MUTED);
-    draw_clipped(d, vx, ly, g_prop_name, dw - 136, 13, HUI_COLOR_TEXT); ly += 23;
+    draw_clipped_raw(d, vx, ly, g_prop_name, dw - 136, 13, HUI_COLOR_TEXT); ly += 23;
     hui_draw_text_px(&d->surf, lx, ly, "TYPE", 13, HUI_COLOR_MUTED);
     draw_clipped(d, vx, ly, g_prop_type, dw - 136, 13, HUI_COLOR_TEXT); ly += 23;
     hui_draw_text_px(&d->surf, lx, ly, "SIZE", 13, HUI_COLOR_MUTED);
@@ -1037,7 +1077,7 @@ static void draw_props(hdesk_t *d)
     hui_draw_text_px(&d->surf, lx, ly, "CREATED", 13, HUI_COLOR_MUTED);
     hui_draw_text_px(&d->surf, vx, ly, "N/A (EXT2 NO BIRTH TIME)", 13, HUI_COLOR_MUTED); ly += 23;
     hui_draw_text_px(&d->surf, lx, ly, "OPENS WITH", 13, HUI_COLOR_MUTED);
-    hui_draw_text_px(&d->surf, vx, ly, g_prop_openwith, 13, HUI_COLOR_TEXT); ly += 26;
+    hui_draw_text_px(&d->surf, vx, ly, hui_tr(g_prop_openwith), 13, HUI_COLOR_TEXT); ly += 26;
 
     char perm[48];
     copy_str(perm, sizeof(perm), "PERMISSIONS  ");
@@ -1084,8 +1124,8 @@ static void draw_prompt(hdesk_t *d)
     int fx = dx + 18, fy = dy + 46, fw = dw - 36;
     hdesk_fill_rect(d, fx, fy, fw, 30, HUI_COLOR_INPUT);
     hdesk_draw_frame(d, fx, fy, fw, 30, 2, HUI_COLOR_ACCENT);
-    draw_clipped(d, fx + 8, fy + 7, g_prompt_buf, fw - 16, 14, HUI_COLOR_TEXT);
-    int cx = fx + 8 + hui_text_width(g_prompt_buf, 14);
+    draw_clipped_raw(d, fx + 8, fy + 7, g_prompt_buf, fw - 16, 14, HUI_COLOR_TEXT);
+    int cx = fx + 8 + hui_text_width_raw(g_prompt_buf, 14);
     if (cx > fx + fw - 12) cx = fx + fw - 12;
     hdesk_fill_rect(d, cx, fy + 5, 2, 20, HUI_COLOR_ACCENT);
     hui_draw_text_px(&d->surf, dx + 18, dy + 86,
@@ -1102,7 +1142,7 @@ static void draw_confirm_del(hdesk_t *d)
     hdesk_fill_rect(d, dx, dy, dw, dh, HUI_COLOR_WINDOW);
     hdesk_draw_frame(d, dx, dy, dw, dh, 2, HUI_COLOR_ERR);
     hui_draw_text_px(&d->surf, dx + 18, dy + 14, "DELETE?", 16, HUI_COLOR_ERR);
-    draw_clipped(d, dx + 18, dy + 46, g_confirm_name, dw - 36, 15, HUI_COLOR_TEXT);
+    draw_clipped_raw(d, dx + 18, dy + 46, g_confirm_name, dw - 36, 15, HUI_COLOR_TEXT);
     int isdir = (g_confirm_row >= 0 && g_confirm_row < g_count &&
                  g_types[g_confirm_row] == 'd');
     hui_draw_text_px(&d->surf, dx + 18, dy + 74,
@@ -1121,18 +1161,18 @@ static void draw_viewer(hdesk_t *d)
     hdesk_fill_rect(d, dx, dy, dw, dh, HUI_COLOR_WINDOW);
     hdesk_draw_frame(d, dx, dy, dw, dh, 2, HUI_COLOR_ACCENT);
     hui_draw_text_px(&d->surf, dx + 14, dy + 10, "VIEWER", 15, HUI_COLOR_ACCENT);
-    char ttl[128];
+    char ttl[160];
     copy_str(ttl, sizeof(ttl), g_view_name);
     if (g_view_png) {
-        append_str(ttl, sizeof(ttl), "  (PNG ");
+        append_str(ttl, sizeof(ttl), hui_lang_is_zh() ? "  （PNG " : "  (PNG ");
         append_int(ttl, sizeof(ttl), g_view_img.width);
         append_str(ttl, sizeof(ttl), "x");
         append_int(ttl, sizeof(ttl), g_view_img.height);
-        append_str(ttl, sizeof(ttl), ")");
+        append_str(ttl, sizeof(ttl), hui_lang_is_zh() ? "）" : ")");
     } else {
-        append_str(ttl, sizeof(ttl), "  (READ-ONLY TEXT)");
+        append_str(ttl, sizeof(ttl), hui_lang_is_zh() ? "  （只读文本）" : "  (READ-ONLY TEXT)");
     }
-    draw_clipped(d, dx + 104, dy + 11, ttl, dw - 130, 13, HUI_COLOR_TEXT);
+    draw_clipped_raw(d, dx + 104, dy + 11, ttl, dw - 130, 13, HUI_COLOR_TEXT);
     hdesk_fill_rect(d, dx + 12, dy + 36, dw - 24, 1, HUI_COLOR_BORDER);
 
     int bx = dx + 12, by = dy + 44, bw = dw - 24, bh = dh - 92;
@@ -1171,22 +1211,23 @@ static void draw_viewer(hdesk_t *d)
         for (int r = 0; r < rows; r++) {
             int li = g_view_scroll + r;
             if (li >= g_vline_count) break;
-            hui_draw_text_px(&d->surf, bx + 10, by + 7 + r * 17, g_vlines[li], 13,
-                             HUI_COLOR_TEXT);
+            hui_draw_text_px_raw(&d->surf, bx + 10, by + 7 + r * 17, g_vlines[li], 13,
+                                 HUI_COLOR_TEXT);
         }
     }
 
-    char st[128];
+    char st[160];
     if (g_view_png) {
-        copy_str(st, sizeof(st), "PNG IMAGE - ESC CLOSE");
+        copy_str(st, sizeof(st), hui_tr("PNG IMAGE - ESC CLOSE"));
     } else {
-        copy_str(st, sizeof(st), "LINE ");
+        copy_str(st, sizeof(st), hui_lang_is_zh() ? "第 " : "LINE ");
         append_int(st, sizeof(st), g_view_scroll + 1);
         append_str(st, sizeof(st), " / ");
         append_int(st, sizeof(st), g_vline_count);
-        append_str(st, sizeof(st), g_view_trunc ? "  -  TRUNCATED AT 4096 BYTES" : "");
+        append_str(st, sizeof(st), g_view_trunc
+                   ? hui_tr("  -  TRUNCATED AT 4096 BYTES") : "");
     }
-    draw_clipped(d, dx + 16, dy + dh - 32, st, dw - 150, 11, HUI_COLOR_MUTED);
+    draw_clipped_raw(d, dx + 16, dy + dh - 32, st, dw - 150, 11, HUI_COLOR_MUTED);
     draw_button(d, dx + dw - 112, dy + dh - 40, 96, 28, "CLOSE", 1);
 }
 
@@ -1199,7 +1240,7 @@ static void draw_ui(hdesk_t *d)
 
     hdesk_fill_rect(d, 10, 42, g_win_w - 20, 26, HUI_COLOR_FIELD);
     hdesk_draw_frame(d, 10, 42, g_win_w - 20, 26, 2, HUI_COLOR_BORDER);
-    draw_clipped(d, 18, 48, g_path, g_win_w - 36, 13, HUI_COLOR_ACCENT);
+    draw_clipped_raw(d, 18, 48, g_path, g_win_w - 36, 13, HUI_COLOR_ACCENT);
 
     int date_x, size_x, show_date;
     files_cols(&date_x, &size_x, &show_date);
@@ -1223,7 +1264,7 @@ static void draw_ui(hdesk_t *d)
                 hdesk_draw_frame(d, 12, y, g_win_w - 24, ROW_H - 2, 2, HUI_COLOR_ACCENT);
             hdesk_draw_text(d, 18, y + 4, isdir ? "[D]" : "[F]", 1,
                             isdir ? HUI_COLOR_ACCENT : HUI_COLOR_MUTED);
-            draw_clipped(d, 52, y + 4, g_names[i], name_max, 13, HUI_COLOR_TEXT);
+            draw_clipped_raw(d, 52, y + 4, g_names[i], name_max, 13, HUI_COLOR_TEXT);
             char tb[32];
             if (show_date) {
                 fmt_time(g_mtime[i], tb, sizeof(tb));
@@ -1237,15 +1278,16 @@ static void draw_ui(hdesk_t *d)
                              HUI_COLOR_MUTED);
     }
 
-    char info[176];
-    copy_str(info, sizeof(info), "ENTRIES ");
+    char info[220];
+    copy_str(info, sizeof(info), hui_lang_is_zh() ? "共 " : "ENTRIES ");
     append_int(info, sizeof(info), g_total);
-    if (g_clip_valid) append_str(info, sizeof(info), "  CLIP: COPIED");
+    if (hui_lang_is_zh()) append_str(info, sizeof(info), " 项");
+    if (g_clip_valid) append_str(info, sizeof(info), hui_tr("  CLIP: COPIED"));
     if (g_win_w < 640)
-        append_str(info, sizeof(info), "  - LCLICK OPEN  RCLICK MENU");
+        append_str(info, sizeof(info), hui_tr("  - LCLICK OPEN  RCLICK MENU"));
     else
-        append_str(info, sizeof(info), "  - CLICK OPEN  RIGHT-CLICK MENU  R REFRESH  ESC EXIT");
-    draw_clipped(d, 14, g_win_h - 21, info, g_win_w - 28, 11, HUI_COLOR_MUTED);
+        append_str(info, sizeof(info), hui_tr("  - CLICK OPEN  RIGHT-CLICK MENU  R REFRESH  ESC EXIT"));
+    draw_clipped_raw(d, 14, g_win_h - 21, info, g_win_w - 28, 11, HUI_COLOR_MUTED);
 
     if (g_ticks - g_msg_ticks < 360 && g_msg[0]) {
         int mw = 240;

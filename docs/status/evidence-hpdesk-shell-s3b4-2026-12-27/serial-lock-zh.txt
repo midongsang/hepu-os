@@ -1,0 +1,5 @@
+[LOCK] state: desktop -> lock (paper)
+[LOCK] state: lock -> login (click) accounts=1 user=hepu
+[AUTH] desktop login user=hepu ok=1 role=2
+[LOCK] auth ok user=hepu (owner), starting unlock
+[LOCK] state: login -> desktop (unlocked)

@@ -1,0 +1,2 @@
+[OOBE] start: first boot wizard
+[OOBE] language=zh

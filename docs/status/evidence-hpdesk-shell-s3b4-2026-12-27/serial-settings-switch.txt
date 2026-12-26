@@ -1,0 +1,7 @@
+[SETTINGS-GUI] page=2 name=SYSTEM
+[AUTH] desktop lang=en tz=480 rc=0
+[SETTINGS-GUI] language=en
+[DESK-SHELL] language=en source=settings
+[AUTH] desktop lang=zh tz=480 rc=0
+[SETTINGS-GUI] language=zh
+[DESK-SHELL] language=zh source=settings

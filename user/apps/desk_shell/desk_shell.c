@@ -1353,7 +1353,9 @@ static int launcher_filter(int *out)
     int nm = 0;
     int total = N_BUILTIN_APPS + g_ext_count;
     for (int i = 0; i < total && nm < MAX_APPS_TOTAL; i++) {
-        if (app_query_match(app_name_at(i), g_launcher_query))
+        const char *nm_en = app_name_at(i);
+        if (app_query_match(nm_en, g_launcher_query) ||
+            app_query_match(hui_tr(nm_en), g_launcher_query))
             out[nm++] = i;
     }
     return nm;
@@ -2766,7 +2768,7 @@ static void control_center_cycle_theme(void)
     printf("[DESK-SHELL] cc theme=%d name=%s\n", next, theme_name(next));
     char body[64];
     int pos = 0;
-    append_str(body, &pos, (int)sizeof(body), "Theme applied: ");
+    append_str(body, &pos, (int)sizeof(body), hui_tr("Theme applied: "));
     append_str(body, &pos, (int)sizeof(body), theme_name(next));
     notif_push("Appearance", body, 0);
     g_redraw = 1;
@@ -3211,6 +3213,18 @@ static void clock_date(char *out, int cap)
     civil_from_days(days, &y, &m, &d);
     int w = (int)((days + 4) % 7);
     if (w < 0) w += 7;
+    if (hui_lang_is_zh()) {
+        /* S3b-4: hpdesk 中文日期 "12月27日 星期日"，与旧桌面一致。 */
+        static const char *const wd_zh[7] = {
+            "日", "一", "二", "三", "四", "五", "六"
+        };
+        append_int(out, &pos, cap, m);
+        append_str(out, &pos, cap, "月");
+        append_int(out, &pos, cap, d);
+        append_str(out, &pos, cap, "日 星期");
+        append_str(out, &pos, cap, wd_zh[w]);
+        return;
+    }
     /* hpdesk hs_date_label 英文顺序: "December 19, Saturday" */
     append_str(out, &pos, cap, mo[(m - 1) % 12]);
     append_str(out, &pos, cap, " ");
@@ -5640,6 +5654,11 @@ int main(void)
                 g_redraw = 1;
                 printf("[DESK-SHELL] notif_pos=%d source=settings\n", np);
             }
+        }
+        if (ticks > 0 && (ticks % 32) == 0 && hui_lang_poll()) {
+            g_redraw = 1;
+            printf("[DESK-SHELL] language=%s source=settings\n",
+                   hui_lang_is_zh() ? "zh" : "en");
         }
         if (ticks > 0 && (ticks % 20) == 0) { poll_runapp_error(); prune_dead_windows(); }
         if (g_redraw) draw_frame();
