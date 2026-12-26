@@ -106,8 +106,8 @@ based_on: 5e71c4a
 
 | 能力 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
 |---|---|---|---|---|
-| 锁屏 | `hs_lock_enter/tick/screen_render`：桌面快照虚化、时钟、解锁 | ✅ 切片1：干净桌面 1/4 快照 + 暗玻璃 + 单时钟 + 提示/版本；点击/Enter/Esc 进入登录 | 🟡 | 已做快照锁屏；解锁淡出动画/更精细模糊待后续 |
-| 登录/账户切换 | 登录界面、账户列表、密码校验/拒绝、owner 判断 | ✅ `SYS_AUTH` STATUS/VERIFY/CREATE 内核 ABI + 登录卡片/错误拒绝/未配置直通；账户切换与改密后端未做 | 🟡 | 已做单账户口令登录；账户列表/切换/改密下一片（复用 `auth64_session_set/clear`，不新造明文口令） |
+| 锁屏 | `hs_lock_*`：纸面锁屏（HEPU/大时钟/日期/提示/版本）；桌面内锁屏另有快照暗玻璃分支 | ✅ 切片1：纸面 `#DADAD2` 锁屏（无卡片/无快照暗玻璃）+ 单时钟 + `CLICK ANY ACTION TO UNLOCK`；点击/Enter/Esc 进入登录 | 🟡 | 已对齐 hpdesk 0.69.3 官方锁屏；解锁淡出动画待后续 |
+| 登录/账户切换 | 登录界面、账户列表、密码校验/拒绝、owner 判断 | ✅ `SYS_AUTH` STATUS/VERIFY/CREATE 内核 ABI + 纸面登录页（头像/用户名/密码点/Unlock/VKB/PWR）+ 错误拒绝/未配置直通；账户切换与改密后端未做 | 🟡 | 已做单账户口令登录与虚拟键盘；账户列表/切换/改密下一片（复用 `auth64_session_set/clear`，不新造明文口令） |
 | OOBE | `hs_oobe_*` 首启引导、`skip_oobe` | 文本 `oobe64.c` 仍在；内核 `SYS_AUTH CREATE` 已写 system/lang/utc，GUI 向导未接 | ❌ | S3b 下一片 |
 | 中英文/CJK | 语言切换（English/中文） | TTF 仅 ASCII 32..126，无 CJK | ❌ | S3b 先做中文字体子集与设置切页，再补 CJK 标签 |
 | 输入法 IME | `hs_ime.h` 模式/候选/频率 + Settings Input 页 | 无 | ❌ | S3b（依赖 IME 后端与 CJK 字体） |
@@ -137,7 +137,7 @@ based_on: 5e71c4a
 5b. **S2g 真实 resize/reflow**：✅ 已完成（2026-12-26）——`desk.h`/`desk_client.c` 新增 `HDESK_MSG_CAPS`/`HDESK_CAP_RESIZE`/`HDESK_EV_RESIZE` 与 `hdesk_set_resizable()`；`desk_shell` 连接按整屏上限（3 MiB）分配 SHM、固定 `surf_stride` 并在平铺/贴靠/还原/全屏/拖拽还原/边缘 resize 结束发送事件；Files/Calculator/Terminal/Notes/Tasks/Settings 原生重排；未声明能力旧应用保留盒式滤波缩放；`shm64.c` 单段上限 2→4 MiB 并修复失败清理 double-free 风险。6 张截图（两窗 506×638、Files 全屏/贴靠、Settings+Terminal、Notes+Tasks、六窗 506×191）+ 4 轮串口 + `gate64 desktop/shell --smp 2` 双 PASS、0 PANIC/EXCEPTION/STACK SMASH、boot-layout OK。新残留 `OPEN-DESK-TINY-REFLOW-01`（P2，极小车窗 Settings 滚动/紧凑、拖拽实时 reflow、外部应用适配）。详见 [S2g 状态](../status/HPDESK_TILE_REFLOW_S2G_RING3_2026-12-26.md)、证据 `docs/status/evidence-hpdesk-tile-reflow-s2g-2026-12-26/`。
 6. **S3a 控制中心与通知**：✅ 已完成（2026-12-26）——`SYS_SYSTEM_STATUS(261)`/`SYS_POWER_ACTION(262)`；FULL/COMPACT 顶栏实时状态与命中；控制中心 6 卡/音量滑条/亮度明确 N/A/POWER/NOTIFICATIONS；32 条通知队列/6s toast/四角持久化/DND/通知中心分页/关闭清空/键盘；电池面板与 Settings Battery 只读行；Panels 通知位置；电源菜单 EXIT/REBOOT/SHUT DOWN；退出桌面回文本、关机 QEMU rc=0、重启第二次进桌面；16 张截图 + 4 份串口 + `gate64 desktop/shell --smp 2` 双 PASS + boot-layout OK；新登记 `OPEN-DESK-S3A-BACKEND-01`（P2，VALID 电量/AC 分支、亮度/媒体/托盘/WiFi 软开关、AC97 可听 QA、越权负向探针）。详见 [S3a 状态](../status/HPDESK_SHELL_S3A_RING3_2026-12-26.md)、证据 `docs/status/evidence-hpdesk-shell-s3a-2026-12-26/`。
 7. **S3d-1 内置应用基础补齐**：✅ 已完成（2026-12-26）——Tasks 行选择 + 结束任务二次确认；Files 复制/删除/重命名/打开与查看器浮层/属性；Editor 独立应用与从 Files 打开；About 窗口；修复 kill 生命周期 double-free 与同核非当前进程释放缺陷；27 张截图 + 双门禁 PASS，见 [S3d-1 状态](../status/HPDESK_SHELL_S3D1_RING3_2026-12-26.md)。
-8. **S3b 锁屏/登录/账户/OOBE/语言与 IME**：🟡 **切片 1 已完成（2026-12-26）**——`SYS_AUTH(265)` 状态/校验/创建内核 ABI + 锁屏快照（隐藏桌面大时钟与 toast，无菜单残影）+ 口令登录/错误拒绝/未配置直通 + 电源菜单 LOCK SCREEN；10 张截图 + `gate64 desktop/shell --smp 2` 双 PASS，见 [S3b 状态](../status/HPDESK_SHELL_S3B_RING3_2026-12-26.md)。剩余：图形 OOBE 首启向导、Settings Accounts/改密、账户切换、中文字体子集与 English/中文切换、IME 模式/候选/词频、解锁淡出动画与模糊精修。
+8. **S3b 锁屏/登录/账户/OOBE/语言与 IME**：🟡 **切片 1 已完成（2026-12-26）**——`SYS_AUTH(265)` 状态/校验/创建内核 ABI + 纸面锁屏（`#DADAD2`、无卡片/无快照暗玻璃）+ 纸面登录页（头像/Unlock/VKB/PWR）+ 口令登录/错误拒绝/未配置直通 + 电源菜单 LOCK SCREEN；13 张截图 + `gate64 desktop/shell --smp 2` 双 PASS，见 [S3b 状态](../status/HPDESK_SHELL_S3B_RING3_2026-12-26.md)。剩余：图形 OOBE 首启向导、Settings Accounts/改密、账户切换、中文字体子集与 English/中文切换、IME 模式/候选/词频、解锁淡出动画。
 
 ### P2：完整对齐与增强
 

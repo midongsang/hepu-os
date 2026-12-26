@@ -1,5 +1,4 @@
 [DESK-SHELL] auth status=none user=- role=0
-[LOCK] state: desktop -> lock (snapshot frozen)
-[LOCK] snapshot captured ok
+[LOCK] state: desktop -> lock (paper)
 [LOCK] state: lock -> unlocking (no password, click)
 [LOCK] state: lock -> desktop (unlocked)

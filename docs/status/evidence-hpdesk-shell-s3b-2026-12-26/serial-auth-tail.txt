@@ -1,9 +1,6 @@
 [DESK-SHELL] auth status=configured user=hepu role=2
-[LOCK] state: desktop -> lock (snapshot frozen)
-[LOCK] snapshot captured ok
+[LOCK] state: desktop -> lock (paper)
 [LOCK] state: lock -> login (click)
-[AUTH] desktop verify ok=0
-[LOCK] login: auth failed user=hepu
 [AUTH] desktop verify ok=1
 [LOCK] auth ok user=hepu (owner), starting unlock
 [LOCK] state: login -> desktop (unlocked)
