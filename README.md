@@ -58,7 +58,7 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 
 ## 现在能做什么
 
-- **桌面与会话（64 位 ring3 `desk_shell`，hpdesk 外观迁入 S2d，窗口管理/工作区 S2e，应用与交互修复 S2f）**：默认桌面为 `/bin/udesk64.elf`，
+- **桌面与会话（64 位 ring3 `desk_shell`，hpdesk 外观迁入 S2d，窗口管理/工作区 S2e，应用与交互修复 S2f，真实 resize/reflow S2g）**：默认桌面为 `/bin/udesk64.elf`，
   已迁入 hpdesk 0.69.3 外观基线：渐变壁纸、全宽半透明胶囊顶栏 + 居中时钟岛 + 4 枚位图状态图标、
   48 px DejaVu TTF 大时钟与 20 px 日期、可收起左侧 `APPS` / `WEATHER` 侧栏（280×500 面板，3 列
   80×88 图标格，4 行×3 列可视 + 右侧滚动条，收起状态持久化 `/data/k2_sidebar_open`；hpdesk 同源 32 px 图标位图与 10 px 换行标签：Terminal、Files、Tasks、Settings、
@@ -69,7 +69,7 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
   `F1`/Tab 任务切换器、4 个真实工作区（底部胶囊点击/数字键 1..4、`F6`/`F7` 切换、`F8` 把焦点窗口移到下一工作区并跟随，任务条只列当前工作区）、
   桌面右键菜单（REFRESH / OPEN FILES / DISPLAY / TASKS）与标题栏/桌面空白右键菜单（窗口 CLOSE / CANCEL，应用内容区右键转发给应用），贴边自动翻转、24px 容错热区 + 180ms 悬停延迟关闭；
   单层菜单不引入多级复杂度，预测锥留待未来子菜单出现时实现；**S2f**：6 个内置系统应用单实例（重复点击只聚焦原窗口、不再多开）；
-  Files 显示 `NAME / MODIFIED / SIZE` 日期列，行右键弹出 `PROPERTIES / CANCEL`，属性浮层显示文件类型、大小、MODIFIED/CHANGED、创建时间（EXT2 无 birth time 时如实 `N/A`）、建议打开方式、权限三位八进制与 OWNER/GROUP/OTHER 的 R/W/X 开关，`APPLY` 走 `SYS_CHMOD` 修改权限；F9 平铺缩放改为面积平均（盒式滤波），多窗平铺文字可读；
+  Files 显示 `NAME / MODIFIED / SIZE` 日期列，行右键弹出 `PROPERTIES / CANCEL`，属性浮层显示文件类型、大小、MODIFIED/CHANGED、创建时间（EXT2 无 birth time 时如实 `N/A`）、建议打开方式、权限三位八进制与 OWNER/GROUP/OTHER 的 R/W/X 开关，`APPLY` 走 `SYS_CHMOD` 修改权限；**S2g**：新增向后兼容 `HDESK_MSG_CAPS`/`HDESK_CAP_RESIZE` 与 `HDESK_EV_RESIZE` 协议，desk_shell 为窗口分配整屏上限 SHM 表面（固定 `surf_stride`），在 F9 平铺/贴靠/最大化/全屏/还原时通知内置 6 应用按新尺寸原生重排，不再拉伸整窗位图（Files/Calculator/Terminal/Notes/Tasks/Settings 均已适配；未声明能力的旧/外部应用保留盒式滤波缩放回退；极小车窗/拖拽实时/外部适配边界见 `OPEN-DESK-TINY-REFLOW-01`）；`shm64.c` 单段上限 2→4 MiB 并修复段槽复用失败清理风险；
   内置应用随主题 1/2/3
   同步换肤；Terminal 使用 ASCII 等宽子集 `OpenMonoNerd-ASCII.ttf`（14 px/cell 9，`COLS=78`）；
   Settings 为 800×540 8 页设置中心（Appearance / Panels / System / About / Display / Accounts / Battery / Input）：Appearance 提供 3 主题、6 套壁纸、5 种布局与 3 种顶栏模式真实设置，About 显示只读基线信息，其余 6 页无后端项禁用并标注 `PENDING BACKEND`；支持鼠标导航、Up/Down 翻页与 Esc 关闭。壁纸包括：`DEFAULT`（运行时解码 `/usr/share/wallpapers/wallpaper.png`）、`WARM`
@@ -247,9 +247,15 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
 </p>
 
 <p align="center">
-  <a href="docs/assets/desktop-s2f-tiled-readable-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-s2f-tiled-readable-2026-12-26.png" width="860" alt="S2f F9 平铺文字可读"></a>
+  <a href="docs/assets/desktop-s2g-tiled-native-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-s2g-tiled-native-2026-12-26.png" width="860" alt="S2g F9 平铺原生 reflow"></a>
   <br>
-  <sub>S2f F9 两窗平铺：非原生尺寸改为面积平均（盒式滤波）缩放后 Files/Calculator 文字可读；应用真实 resize/reflow 仍登记为 <code>OPEN-DESK-TILE-RESIZE-01</code></sub>
+  <sub>S2g F9 两窗平铺（506×638）：Files 与 Calculator 收到 <code>HDESK_EV_RESIZE</code> 后原生重排，不再拉伸整窗位图；Calculator 实点 <code>7+8=15</code> 命中新网格（QEMU 1024×768 SMP2 实拍，2026-12-26）</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/desktop-s2g-six-window-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-s2g-six-window-2026-12-26.png" width="860" alt="S2g 六窗平铺与矮窗适配"></a>
+  <br>
+  <sub>S2g 六内置应用 F9 平铺到 506×191：Calculator 压缩显示区后四行按键完整可操作；Settings 以明确小窗提示代替重叠控件（滚动/紧凑布局登记 <code>OPEN-DESK-TINY-REFLOW-01</code>）；<code>gate64 desktop/shell --smp 2</code> 双 PASS</sub>
 </p>
 
 <p align="center">

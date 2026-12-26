@@ -8,6 +8,8 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 ---
 # hpdesk 能力迁入 S2f（2026-12-26）
 
+> 后续状态（2026-12-26 S2g）：本文件第 4 节登记的 `OPEN-DESK-TILE-RESIZE-01` 已由 [S2g 真实 resize/reflow](HPDESK_TILE_REFLOW_S2G_RING3_2026-12-26.md) 关闭（内置 6 应用原生重排，极小车窗/拖拽实时/外部旧应用边界转 `OPEN-DESK-TINY-REFLOW-01`）；第 1.4 节盒式滤波保留为未声明 resize 能力应用的缩放回退。
+
 > 范围：64 位 ring3 唯一桌面 `/bin/udesk64.elf`（`user/apps/desk_shell/desk_shell.c`）与内置 Files GUI（`user/apps/k2apps/files_gui.c`）对 S2e 验收反馈的修复；不涉及 32 位桌面，不合并 32/64 内核，不改变 hpdesk 正统外观基线。S2e 已是 16 窗口/工作区/右键菜单基线，本阶段只补应用层与交互缺口。
 
 ## 1. 本阶段完成内容

@@ -74,7 +74,9 @@ typedef struct {
     int win_id;
     int app_pid;
     int w, h, x, y;
-    int surf_w, surf_h;
+    int surf_w, surf_h;   /* 当前可见表面尺寸；cap_resize=1 时随窗口内容重排 */
+    int surf_stride;      /* 连接时分配的整屏上限缓冲行跨度（不随 resize 变化） */
+    int cap_resize;       /* 客户端通过 HDESK_MSG_CAPS 声明支持 HDESK_EV_RESIZE */
     int minimized;
     int maximized;
     int restore_x, restore_y, restore_w, restore_h;
@@ -873,6 +875,22 @@ static void send_event_to_win(shell_win_t *w, int kind, int code,
     }
 }
 
+/* 原生 resize：仅对声明 HDESK_CAP_RESIZE 的应用，表面缓冲仍是连接时分配
+ * 的整屏上限，只改可见 w/h 并通知应用重排；旧应用保持 surf_w/h 不变，
+ * 仍由 blit_window 缩放，不会误用新 stride。 */
+static void sync_window_surface(shell_win_t *w)
+{
+    if (!w || !w->used || !w->cap_resize) return;
+    int cw = w->w, ch = w->h;
+    if (cw < 1 || ch < 1) return;
+    if (cw == w->surf_w && ch == w->surf_h) return;
+    w->surf_w = cw;
+    w->surf_h = ch;
+    printf("[DESK-SHELL] resize-event win=%d content=%dx%d\n", w->win_id, cw, ch);
+    send_event_to_win(w, HDESK_EV_RESIZE, 0, cw, ch, 0);
+    g_redraw = 1;
+}
+
 static void handle_connect(int sender, const hdesk_wire_t *req)
 {
     if (find_win_by_pid(sender) >= 0) {
@@ -902,9 +920,14 @@ static void handle_connect(int sender, const hdesk_wire_t *req)
     if (max_h > 600) max_h = 600;
     if (w > max_w) w = max_w;
     if (h > max_h) h = max_h;
-    uint64_t bytes = (uint64_t)w * (uint64_t)h * 4ULL;
-    if (bytes > 512ULL * 4096ULL) {
-        printf("[DESK-SHELL] reject CONNECT size too large %dx%d\n", w, h);
+    /* 连接时按整屏上限分配表面缓冲（1024x768 = 3 MiB，<= 4 MiB SHM 段上限）：
+     * 之后贴靠/平铺/最大化/全屏/边缘缩放只改可见 w/h、stride 不变。 */
+    int alloc_w = (int)g_fw, alloc_h = (int)g_fh;
+    if (alloc_w < w) alloc_w = w;
+    if (alloc_h < h) alloc_h = h;
+    uint64_t bytes = (uint64_t)alloc_w * (uint64_t)alloc_h * 4ULL;
+    if (bytes > 1024ULL * 4096ULL) {
+        printf("[DESK-SHELL] reject CONNECT surface too large %dx%d\n", alloc_w, alloc_h);
         return;
     }
     int shm_id = (int)syscall1(SYS_SHM_CREATE, bytes);
@@ -930,6 +953,8 @@ static void handle_connect(int sender, const hdesk_wire_t *req)
     win->h = h;
     win->surf_w = w;
     win->surf_h = h;
+    win->surf_stride = alloc_w;
+    win->cap_resize = 0;
     win->shm_id = shm_id;
     win->px = (uint32_t *)(uintptr_t)va;
     strncpy(win->title, req->title, sizeof(win->title) - 1);
@@ -950,12 +975,12 @@ static void handle_connect(int sender, const hdesk_wire_t *req)
     welcome.win_id = (uint32_t)win->win_id;
     welcome.width = (uint32_t)w;
     welcome.height = (uint32_t)h;
-    welcome.stride = (uint32_t)w;
+    welcome.stride = (uint32_t)alloc_w;
     welcome.shm_id = (uint32_t)shm_id;
     if (send_wire(sender, &welcome) != 0)
         printf("[DESK-SHELL] FAIL send WELCOME pid=%d\n", sender);
-    printf("[DESK-SHELL] CONNECT app_pid=%d win=%d shm=%d size=%dx%d at=%d,%d count=%d ws=%d\n",
-           sender, win->win_id, shm_id, w, h, win->x, win->y, g_nwin, g_ws);
+    printf("[DESK-SHELL] CONNECT app_pid=%d win=%d shm=%d size=%dx%d alloc=%dx%d at=%d,%d count=%d ws=%d\n",
+           sender, win->win_id, shm_id, w, h, alloc_w, alloc_h, win->x, win->y, g_nwin, g_ws);
 }
 
 static void process_messages(void)
@@ -968,6 +993,14 @@ static void process_messages(void)
         memcpy(&m, g_rx.data, sizeof(m));
         if (m.type == HDESK_MSG_CONNECT && g_rx.type == HDESK_MSG_CONNECT) {
             handle_connect((int)g_rx.sender_pid, &m);
+        } else if (m.type == HDESK_MSG_CAPS) {
+            int idx = find_win_by_pid((int)g_rx.sender_pid);
+            if (idx >= 0) {
+                g_wins[idx].cap_resize = (m.a & (int)HDESK_CAP_RESIZE) ? 1 : 0;
+                printf("[DESK-SHELL] caps win=%d resize=%d\n",
+                       g_wins[idx].win_id, g_wins[idx].cap_resize);
+                sync_window_surface(&g_wins[idx]);
+            }
         } else if (m.type == HDESK_MSG_COMMIT) {
             int idx = find_win_by_pid((int)g_rx.sender_pid);
             if (idx < 0) continue;
@@ -1009,6 +1042,7 @@ static void snap_apply(shell_win_t *w, int mode)
     const char *name = mode == 1 ? "LEFT" : (mode == 2 ? "RIGHT" : "MAX");
     printf("[DESK-SHELL] snap win=%d mode=%s x=%d y=%d w=%d h=%d\n",
            w->win_id, name, w->x, w->y, w->w, w->h);
+    sync_window_surface(w);
     g_redraw = 1;
 }
 
@@ -1021,6 +1055,7 @@ static void restore_from_snap(shell_win_t *w)
         w->w = w->restore_w; w->h = w->restore_h;
     }
     clamp_win(w);
+    sync_window_surface(w);
 }
 
 static void toggle_maximize(shell_win_t *w)
@@ -1064,6 +1099,7 @@ void toggle_fullscreen_win(shell_win_t *w)
     }
     printf("[DESK-SHELL] fullscreen win=%d on=%d x=%d y=%d w=%d h=%d\n",
            w->win_id, w->fullscreen, w->x, w->y, w->w, w->h);
+    sync_window_surface(w);
     g_redraw = 1;
 }
 
@@ -1141,6 +1177,7 @@ static void tile_workspace(void)
         w->h = cell_h;
         printf("[DESK-SHELL] tile win=%d slot=%d/%d x=%d y=%d w=%d h=%d\n",
                w->win_id, k + 1, n, w->x, w->y, w->w, w->h);
+        sync_window_surface(w);
     }
     g_redraw = 1;
 }
@@ -1172,6 +1209,7 @@ static void begin_drag_window(shell_win_t *w, int px, int py)
         w->x = px - w->w * frac / 1000;
         w->y = py - 14;   /* 光标落在还原窗口标题栏中段，拖拽跟手 */
         clamp_win(w);
+        sync_window_surface(w);
     }
     g_drag_id = w->win_id;
     g_drag_dx = px - w->x;
@@ -1896,15 +1934,23 @@ static void handle_input(void)
             }
             if (g_resize_id > 0 && up) {
                 int di = find_win_by_id(g_resize_id);
-                if (di >= 0)
+                if (di >= 0) {
                     printf("[DESK-SHELL] resize end win=%d x=%d y=%d w=%d h=%d\n",
                            g_wins[di].win_id, g_wins[di].x, g_wins[di].y,
                            g_wins[di].w, g_wins[di].h);
+                    sync_window_surface(&g_wins[di]);
+                }
                 g_resize_id = 0;
                 g_redraw = 1;
                 continue;
             }
-            if (g_resize_id > 0 && !lbtn) g_resize_id = 0;
+            if (g_resize_id > 0 && !lbtn) {
+                /* 鼠标松开事件丢失时的兜底：同样触发一次原生 reflow。 */
+                int di = find_win_by_id(g_resize_id);
+                if (di >= 0) sync_window_surface(&g_wins[di]);
+                g_resize_id = 0;
+                g_redraw = 1;
+            }
 
             /* 拖拽中：移动窗口并计算贴靠预览（左/右半屏、顶边最大化）。 */
             if (g_drag_id > 0 && lbtn) {
@@ -3139,7 +3185,7 @@ static void blit_window(shell_win_t *w)
         if (dy < top_clip || dy >= (int)g_fh) continue;
         uint32_t *drow = dst + (uint32_t)dy * (uint32_t)g_surf.stride;
         if (fast) {
-            const uint32_t *srow = src + (uint32_t)yy * (uint32_t)w->surf_w;
+            const uint32_t *srow = src + (uint32_t)yy * (uint32_t)w->surf_stride;
             for (int xx = 0; xx < w->w; xx++) {
                 int dx = sx + xx;
                 if (dx < 0 || dx >= (int)g_fw) continue;
@@ -3165,12 +3211,12 @@ static void blit_window(shell_win_t *w)
             if (x1 > w->surf_w) x1 = w->surf_w;
             int n = (y1 - y0) * (x1 - x0);
             if (n <= 1) {
-                drow[dx] = src[(uint32_t)y0 * (uint32_t)w->surf_w + (uint32_t)x0];
+                drow[dx] = src[(uint32_t)y0 * (uint32_t)w->surf_stride + (uint32_t)x0];
                 continue;
             }
             uint32_t ar = 0, ag = 0, ab = 0;
             for (int syy = y0; syy < y1; syy++) {
-                const uint32_t *srow = src + (uint32_t)syy * (uint32_t)w->surf_w;
+                const uint32_t *srow = src + (uint32_t)syy * (uint32_t)w->surf_stride;
                 for (int sxx = x0; sxx < x1; sxx++) {
                     uint32_t p = srow[sxx];
                     ar += (p >> 16) & 0xFFu;

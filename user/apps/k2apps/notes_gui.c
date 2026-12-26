@@ -5,8 +5,10 @@
 #include "ulib.h"
 #include "hepu/desk.h"
 
-#define WIN_W 720
-#define WIN_H 460
+#define INIT_W 720
+#define INIT_H 460
+static int g_win_w = INIT_W;
+static int g_win_h = INIT_H;
 #define MAX_TEXT 2000
 #define WRAP 40
 #define SHOW_LINES 13
@@ -58,8 +60,8 @@ static void wrap_text(void)
             if (col >= WRAP) break;
             g_lines[g_nlines][col] = g_text[i];
             g_lines[g_nlines][col + 1] = 0;
-            /* S2b-3: 比例 TTF 按真实像素宽度换行（编辑区宽 WIN_W-16，左右留白 18+18）。 */
-            if (col > 0 && hui_text_width(g_lines[g_nlines], 16) > WIN_W - 52) {
+            /* S2b-3: 比例 TTF 按真实像素宽度换行（编辑区宽 g_win_w-16，左右留白 18+18）。 */
+            if (col > 0 && hui_text_width(g_lines[g_nlines], 16) > g_win_w - 52) {
                 g_lines[g_nlines][col] = 0;
                 break;
             }
@@ -76,19 +78,22 @@ static void wrap_text(void)
 
 static void draw_ui(hdesk_t *d)
 {
-    hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
-    hdesk_fill_rect(d, WIN_W - 100, 8, 86, 26, HUI_COLOR_BTN);
-    hdesk_draw_frame(d, WIN_W - 100, 8, 86, 26, 2, HUI_COLOR_BORDER);
-    hui_draw_text_center_px(&d->surf, WIN_W - 100, 8 + (26 - 16) / 2, 86, "SAVE", 16,
+    hdesk_fill_rect(d, 0, 0, g_win_w, g_win_h, HUI_COLOR_WINDOW);
+    hdesk_fill_rect(d, g_win_w - 100, 8, 86, 26, HUI_COLOR_BTN);
+    hdesk_draw_frame(d, g_win_w - 100, 8, 86, 26, 2, HUI_COLOR_BORDER);
+    hui_draw_text_center_px(&d->surf, g_win_w - 100, 8 + (26 - 16) / 2, 86, "SAVE", 16,
                             HUI_COLOR_TEXT);
 
-    hdesk_fill_rect(d, 8, 40, WIN_W - 16, WIN_H - 80, HUI_COLOR_INPUT);
-    hdesk_draw_frame(d, 8, 40, WIN_W - 16, WIN_H - 80, 2, HUI_COLOR_BORDER);
+    hdesk_fill_rect(d, 8, 40, g_win_w - 16, g_win_h - 80, HUI_COLOR_INPUT);
+    hdesk_draw_frame(d, 8, 40, g_win_w - 16, g_win_h - 80, 2, HUI_COLOR_BORDER);
 
     wrap_text();
-    int start = g_nlines > SHOW_LINES ? g_nlines - SHOW_LINES : 0;
+    int show_lines = (g_win_h - 84) / 24;
+    if (show_lines < 1) show_lines = 1;
+    if (show_lines > 80) show_lines = 80;
+    int start = g_nlines > show_lines ? g_nlines - show_lines : 0;
     int row = 0;
-    for (int i = start; i < g_nlines && row < SHOW_LINES; i++, row++) {
+    for (int i = start; i < g_nlines && row < show_lines; i++, row++) {
         hdesk_draw_text(d, 18, 50 + row * 24, g_lines[i], 2, HUI_COLOR_TEXT);
         if (i == g_nlines - 1) {
             int cx = 18 + hui_text_width(g_lines[i], 16);
@@ -96,19 +101,21 @@ static void draw_ui(hdesk_t *d)
         }
     }
 
-    char foot[128];
+    char foot[160];
     int p = 0;
     const char *a = "CHARS ";
     for (; *a; a++) foot[p++] = *a;
     itoa(g_len, foot + p, 10); while (foot[p]) p++;
-    const char *b = "  TYPE TO EDIT  ENTER=NEWLINE  BKSP=DELETE  ESC=SAVE+EXIT";
-    for (; *b && p < 124; b++) foot[p++] = *b;
+    const char *b = g_win_w < 640
+        ? "  ENTER=NL  BKSP=DEL  ESC=SAVE+EXIT"
+        : "  TYPE TO EDIT  ENTER=NEWLINE  BKSP=DELETE  ESC=SAVE+EXIT";
+    for (; *b && p < 150; b++) foot[p++] = *b;
     if (g_ticks - g_last_save < 200) {
         const char *s = "  SAVED";
-        for (int k = 0; s[k] && p < 126; k++) foot[p++] = s[k];
+        for (int k = 0; s[k] && p < 154; k++) foot[p++] = s[k];
     }
     foot[p] = 0;
-    hdesk_draw_text(d, 14, WIN_H - 28, foot, 1, HUI_COLOR_MUTED);
+    hdesk_draw_text(d, 14, g_win_h - 28, foot, 1, HUI_COLOR_MUTED);
 }
 
 static void key_edit(int code)
@@ -131,10 +138,11 @@ int main(void)
 {
     printf("[NOTES-GUI] start pid=%d\n", getpid());
     hdesk_t d;
-    if (hdesk_connect(&d, WIN_W, WIN_H, "NOTES") != 0) {
+    if (hdesk_connect(&d, g_win_w, g_win_h, "NOTES") != 0) {
         printf("[NOTES-GUI] FAIL connect\n");
         return 1;
     }
+    hdesk_set_resizable(&d, 1);
     hui_theme_load();
     load_notes();
     draw_ui(&d);
@@ -146,7 +154,12 @@ int main(void)
         g_ticks++;
         int kind, code, x, y, buttons;
         while (hdesk_poll_event(&d, &kind, &code, &x, &y, &buttons)) {
-            if (kind == HDESK_EV_KEY) {
+            if (kind == HDESK_EV_RESIZE) {
+                g_win_w = d.surf.w;
+                g_win_h = d.surf.h;
+                printf("[NOTES-GUI] resize %dx%d reflow\n", g_win_w, g_win_h);
+                g_need_draw = 1;
+            } else if (kind == HDESK_EV_KEY) {
                 if (code == 27) {
                     save_notes();
                     quit = 1;
@@ -156,7 +169,7 @@ int main(void)
             } else if (kind == HDESK_EV_MOUSE) {
                 int pressed = (buttons & 1) && !(prev_buttons & 1);
                 prev_buttons = buttons;
-                if (pressed && hdesk_hit(x, y, WIN_W - 100, 8, 86, 26)) {
+                if (pressed && hdesk_hit(x, y, g_win_w - 100, 8, 86, 26)) {
                     save_notes();
                     g_need_draw = 1;
                 }

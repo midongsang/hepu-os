@@ -15,7 +15,7 @@
 
 /* V0.69.3 S2e: 桌面窗口上限提升到 16, 每窗一块共享表面; 段表留出余量 */
 #define SHM64_MAX_SEGS    32
-#define SHM64_MAX_PAGES   512          /* 单段上限 2 MiB */
+#define SHM64_MAX_PAGES   1024         /* 单段上限 4 MiB：S2g 原生 resize 整屏上限表面 1024x768x4=3 MiB */
 #define SHM64_MAX_MAPPERS 16
 #define SHM64_PAGE_SIZE   4096ULL
 #define SHM64_PTE_SHM     0x400ULL     /* 软件位 bit10，与 user_aspace64.c 的 UA_SHM 一致 */
@@ -116,6 +116,9 @@ int shm64_create(uint64_t size, int owner_pid)
     s->id = g_next_id++;
     if (g_next_id <= 0) g_next_id = 1;
     int fail = 0;
+    /* 段槽位会复用：先清空本次 pages 的页表槽，避免中途分配失败时
+     * 失败清理循环误把上一任段的残留 phys 再释放一次（double free）。 */
+    for (int i = 0; i < pages; i++) s->phys[i] = 0;
     for (int i = 0; i < pages; i++) {
         uint64_t phys = pmm64_alloc_page();
         if (!phys) { fail = 1; break; }

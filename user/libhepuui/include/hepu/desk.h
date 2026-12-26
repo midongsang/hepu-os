@@ -30,13 +30,19 @@ enum {
     HDESK_MSG_CLOSE   = 4,   /* app -> compositor: 主动关闭窗口 */
     HDESK_MSG_EVENT   = 5,   /* compositor -> app: 键鼠事件（窗口本地坐标） */
     HDESK_MSG_PING    = 6,
-    HDESK_MSG_PONG    = 7
+    HDESK_MSG_PONG    = 7,
+    HDESK_MSG_CAPS    = 8    /* app -> compositor: 声明能力（a=HDESK_CAP_RESIZE） */
 };
 
 enum {
-    HDESK_EV_KEY   = 1,
-    HDESK_EV_MOUSE = 2
+    HDESK_EV_KEY    = 1,
+    HDESK_EV_MOUSE  = 2,
+    HDESK_EV_RESIZE = 3   /* x=新内容宽 y=新高（client 库已同步 surf.w/h） */
 };
+
+#define HDESK_CAP_RESIZE 1u
+
+/* 客户端支持原生重排 resize（hdesk_set_resizable）时合成器发送 HDESK_EV_RESIZE。 */
 
 /* 96 字节定长控制消息（<= 256 字节 IPC 载荷）。 */
 typedef struct {
@@ -131,6 +137,8 @@ typedef struct {
 } hdesk_t;
 
 int  hdesk_connect(hdesk_t *d, int width, int height, const char *title);
+/* 声明客户端支持原生重排 resize（未声明的旧应用仍由合成器缩放表面）。 */
+int  hdesk_set_resizable(hdesk_t *d, int on);
 int  hdesk_poll_event(hdesk_t *d, int *kind, int *code, int *x, int *y, int *buttons);
 int  hdesk_commit(hdesk_t *d);
 int  hdesk_close(hdesk_t *d);

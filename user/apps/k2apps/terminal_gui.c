@@ -7,10 +7,12 @@
 
 #define WIN_W 760
 #define WIN_H 460
-#define ROWS  14
-#define COLS  78
+#define MAX_ROWS 32
+#define MAX_COLS 110
 
-static char g_lines[ROWS][COLS + 1];
+static char g_lines[MAX_ROWS][MAX_COLS + 1];
+static int g_rows = 14;
+static int g_cols = 78;
 static int g_nlines;
 static int g_curlen;
 static int g_in_fd = -1;
@@ -27,13 +29,25 @@ static void clear_lines(void)
     g_curlen = 0;
 }
 
+static void terminal_grid(hdesk_t *d)
+{
+    int cols = (d->surf.w - 32) / 9;
+    if (cols < 20) cols = 20;
+    if (cols > MAX_COLS) cols = MAX_COLS;
+    int rows = (d->surf.h - 54) / 22;
+    if (rows < 6) rows = 6;
+    if (rows > MAX_ROWS) rows = MAX_ROWS;
+    g_cols = cols;
+    g_rows = rows;
+}
+
 static void newline(void)
 {
-    if (g_nlines < ROWS) g_nlines++;
+    if (g_nlines < g_rows) g_nlines++;
     else {
-        for (int i = 0; i < ROWS - 1; i++)
-            memcpy(g_lines[i], g_lines[i + 1], COLS + 1);
-        memset(g_lines[ROWS - 1], 0, COLS + 1);
+        for (int i = 0; i < g_rows - 1; i++)
+            memcpy(g_lines[i], g_lines[i + 1], MAX_COLS + 1);
+        memset(g_lines[g_rows - 1], 0, MAX_COLS + 1);
     }
     g_curlen = 0;
 }
@@ -54,7 +68,7 @@ static void put_char(char c)
         return;
     }
     if (c < 32 || c > 126) return;
-    if (g_curlen >= COLS) newline();
+    if (g_curlen >= g_cols) newline();
     g_lines[g_nlines - 1][g_curlen++] = c;
     g_lines[g_nlines - 1][g_curlen] = 0;
 }
@@ -116,21 +130,24 @@ static void spawn_shell(void)
 
 static void draw_ui(hdesk_t *d)
 {
-    hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
-    hdesk_fill_rect(d, 8, 8, WIN_W - 16, WIN_H - 46, HUI_COLOR_INPUT);
-    hdesk_draw_frame(d, 8, 8, WIN_W - 16, WIN_H - 46, 2, HUI_COLOR_BORDER);
+    int w = d->surf.w, h = d->surf.h;
+    terminal_grid(d);
+    hdesk_fill_rect(d, 0, 0, w, h, HUI_COLOR_WINDOW);
+    hdesk_fill_rect(d, 8, 8, w - 16, h - 46, HUI_COLOR_INPUT);
+    hdesk_draw_frame(d, 8, 8, w - 16, h - 46, 2, HUI_COLOR_BORDER);
 
     /* 终端用 hpdesk 同源 UI TTF 的等宽步进排版（14px / cell 9px）：
-     * 78 列 * 9 = 702px，留出左右各 16px 后仍在内框 736px 内。 */
-    for (int i = 0; i < g_nlines && i < ROWS; i++) {
-        hui_draw_text_mono_px(&d->surf, 16, 16 + i * 22, g_lines[i],
+     * 列数/行数随表面原生重排，只显示最新 g_rows 行避免提示符被裁掉。 */
+    int start = g_nlines > g_rows ? g_nlines - g_rows : 0;
+    for (int i = start, row = 0; i < g_nlines && row < g_rows; i++, row++) {
+        hui_draw_text_mono_px(&d->surf, 16, 16 + row * 22, g_lines[i],
                               14, 9, HUI_COLOR_TEXT);
     }
     if (g_shell_done) {
-        hdesk_draw_text(d, 16, WIN_H - 32, "SHELL EXITED - CLOSE TITLE BAR TO LEAVE", 1,
+        hdesk_draw_text(d, 16, h - 32, "SHELL EXITED - CLOSE TITLE BAR TO LEAVE", 1,
                         HUI_COLOR_ERR);
     } else {
-        hdesk_draw_text(d, 16, WIN_H - 32,
+        hdesk_draw_text(d, 16, h - 32,
                         "TYPE COMMANDS: help / ls / cat / pwd / echo / date / uname / exit",
                         1, HUI_COLOR_MUTED);
     }
@@ -165,6 +182,7 @@ int main(void)
         printf("[TERM-GUI] FAIL connect\n");
         return 1;
     }
+    hdesk_set_resizable(&d, 1);
     /* hpdesk 终端同源 OpenMonoNerd ASCII 子集（18KB），等宽步进不串列。 */
     (void)hui_font_init_path("/fonts/OpenMonoNerd-ASCII.ttf");
     hui_theme_load();
@@ -180,7 +198,10 @@ int main(void)
         drain_output();
         int kind, code, x, y, buttons;
         while (hdesk_poll_event(&d, &kind, &code, &x, &y, &buttons)) {
-            if (kind == HDESK_EV_KEY) {
+            if (kind == HDESK_EV_RESIZE) {
+                printf("[TERM-GUI] resize %dx%d reflow\n", d.surf.w, d.surf.h);
+                g_need_draw = 1;
+            } else if (kind == HDESK_EV_KEY) {
                 handle_key(code, &quit);
             } else if (kind == HDESK_EV_MOUSE) {
                 prev_buttons = buttons;
