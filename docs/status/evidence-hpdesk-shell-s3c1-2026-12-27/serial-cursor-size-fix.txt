@@ -1,0 +1,14 @@
+[UDESK] start: 64-bit user desktop
+[UDESK] fb_desc ok
+[UDESK] fb_acquire ok, owner=this pid
+[DESK-SHELL] display cfg shadow=1 cursor=0 screensaver=0 source=startup
+[UDESK] scene submitted to LFB
+[UDESK] main loop alive, input active
+[SETTINGS-GUI] READY pid=104 page=0 pages=8 theme=1 wallpaper=0 layout=0 topbar=0
+[SETTINGS-GUI] display info 1024x768 bpp=32 edid=1 dpi=100 switch=1 modes=6
+[SETTINGS-GUI] display set-cursor shadow=1 cursor=1 screensaver=0 save=ok
+[DESK-SHELL] display cfg shadow=1 cursor=1 screensaver=0 source=settings
+[SETTINGS-GUI] display set-cursor shadow=1 cursor=0 screensaver=0 save=ok
+[DESK-SHELL] display cfg shadow=1 cursor=0 screensaver=0 source=settings
+
+[CHECK] PANIC/EXCEPTION/STACK SMASH matches: 0

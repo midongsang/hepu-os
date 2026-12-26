@@ -1,7 +1,8 @@
 /* ============================================================================
  * HepuOS S3c-1 — ring3 内置 Modern 光标箭头（/data/k2_display.conf cursor=1）
- * 复用内核 32 位 hpdesk 同一套 Modern 线稿位图数据（cursor_modern_data.c），
- * 合成器在自己的窗口表面/framebuffer 上做 alpha 混合，不依赖内核绘制。
+ * 与内核 hpdesk 同一组 128px Modern 线稿源图，按 24px 名义尺寸重新生成
+ * （ui_cursor_modern_data.c；内核仍用 48px 素材给高缩放档）。24px 与 Classic
+ * 24px Xcursor 名义尺寸一致，合成器在自己的窗口表面/framebuffer 上做 alpha 混合。
  * 目前 ring3 桌面只迁移箭头形态；Classic 仍走 /usr/share/cursors/default.xcur。
  * ========================================================================== */
 #include "ulib.h"

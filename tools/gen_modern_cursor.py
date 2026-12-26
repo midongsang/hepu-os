@@ -1,4 +1,5 @@
 from PIL import Image
+import os
 import sys
 
 NAMES = ["arrow","wait","help","hourglass","cross","text","pen","no",
@@ -7,9 +8,11 @@ NAMES = ["arrow","wait","help","hourglass","cross","text","pen","no",
 HOT = {0:(0,0), 1:(0,0), 2:(0,0), 15:(0,0), 16:(0,0),
        13:(0.5,1.0), 14:(0.45,0.0)}
 
-TARGET = 48
+TARGET = int(os.environ.get("MODERN_CURSOR_TARGET", "48"))
+SRC_DIR = os.environ.get("MODERN_CURSOR_SRC", os.getcwd())
+OUT_PATH = os.environ.get("MODERN_CURSOR_OUT", "/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64/cursor_modern_data.c")
 def process(idx):
-    im = Image.open(f"c{idx}.png").convert("RGBA")
+    im = Image.open(os.path.join(SRC_DIR, f"c{idx}.png")).convert("RGBA")
     a = im.split()[3]
     bbox = a.point(lambda v: 255 if v > 10 else 0).getbbox()
     if not bbox: return None
@@ -47,7 +50,7 @@ def process(idx):
 
 out = []
 out.append("/* cursor_modern_data.c — 内置第二套光标 (Modern) 位图数据\n")
-out.append(" * 由 128x128 线稿素材裁包围盒后缩放到 48px, 每像素只存 alpha + 1bit 前景/描边选择,\n")
+out.append(" * 由 128x128 线稿素材裁包围盒后缩放到 %dpx, 每像素只存 alpha + 1bit 前景/描边选择,\n" % TARGET)
 out.append(" * 颜色每图两组 —— 素材本身就是双色线稿, 这样 17 个形态只占 40KB 左右。 */\n")
 out.append("#include <stdint.h>\n#include \"cursor_modern.h\"\n\n")
 
@@ -74,6 +77,6 @@ for i, r in recs:
 out.append("};\n")
 out.append("const int g_cur_modern_count = %d;\n" % len(recs))
 
-open("/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64/cursor_modern_data.c","w").write("".join(out))
+open(OUT_PATH,"w").write("".join(out))
 print("records", len(recs))
 for i, r in recs: print(i, NAMES[i], r["w"], r["h"], "hot", r["hx"], r["hy"], "fill", r["fill"], "stroke", r["stroke"])

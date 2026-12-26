@@ -1,0 +1,22 @@
+=== build user4 (cursor 24px data) ===
+Built user ELF: /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/settings_gui.elf
+Built user ELF: /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/notes_gui.elf
+Built user ELF: /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/editor_gui.elf
+Built user ELF: /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/about_gui.elf
+make: Leaving directory '/home/user/Doubao/chats/38452875115179010/hepu-os/user'
+
+=== build image4 ===
+[1/6] 镜像创建完成（256MB）
+[BOOT-LAYOUT] OK: kernel=1055112/1441792 bytes (73.18%), margin=386680
+[5/6] 64位内核写入完成（LBA1800，1055112字节）
+[5b] 32位内核写入完成（LBA4700，至LBA8510）
+=== 双内核镜像创建完成 ===
+  64位内核:   LBA1800+ (最多1.375MB，44×32KB)
+  32位内核:   LBA4700+ (4.1MB)
+
+=== user binaries ===
+-rwxr-xr-x 1 user user 104960 Dec 27 04:27 user/build/settings_gui.elf
+-rwxr-xr-x 1 user user 263576 Dec 27 04:27 user/build/udesk64.elf
+
+=== final image ===
+8a84c92ec80540ad9497249443991222633dad28e5344bd6f0b89924220aaf04  /tmp/s3c/s3c.img

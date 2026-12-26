@@ -122,7 +122,7 @@ based_on: 5e71c4a
 | 驱动/系统更新检查 | 通知提示 Driver Store/System Update（网络依赖） | 无 | ❌ | S3d-2 仅在后端/源可用时做，不显示假更新 |
 | 界面缩放 | 100–250% 全 UI 缩放 | 固定 100% | ❌ | S3c-2 |
 | 运行时分辨率/EDID/方向 | `hs_display_*` + 固件支持探测 | 启动期定模式；S3c-1 已在 Display 页只读展示当前模式/EDID/DPI 与 6 个运行时模式、`switch_supported=1`，无切换入口 | 🟡 | 只读信息已完成（S3c-1）；运行时切换与恢复见 S3c-2 |
-| 屏保/阴影开关/光标主题 | Settings Display 项 | S3c-1：屏保关/1/5/10 分钟（60s 实测黑屏/唤醒不穿透）、窗口阴影关/开、Classic/Modern 光标均实时生效并冷启动持久化 | ✅ | S3c-1 完成（[状态](../status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)）；Modern 100% 绘制与 UI 缩放随 S3c-2 |
+| 屏保/阴影开关/光标主题 | Settings Display 项 | S3c-1：屏保关/1/5/10 分钟（60s 实测黑屏/唤醒不穿透）、窗口阴影关/开、Classic(18×24)/Modern(14×24) 同高光标均实时生效并冷启动持久化 | ✅ | S3c-1 完成（[状态](../status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)）；UI 缩放随 S3c-2 |
 | 高级窗口布局/规则 | 2.2 高级布局模式 | 无 | ❌ | S2e-2（P2） |
 
 ## 3. 迁移优先级与执行顺序
