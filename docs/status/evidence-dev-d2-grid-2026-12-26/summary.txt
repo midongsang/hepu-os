@@ -1,0 +1,25 @@
+D2a external HUG3 app grid fixture retest (1024x768, SMP2)
+serial hits: registry apps=1; external app clicked=3; D2-NATIVE-APP-OK=1; missing required runtime=2; D2-LINUX-APP-OK=1
+serials errors: PANIC/EXCEPTION/STACK SMASH none
+[DESK-SHELL] launcher pid=5
+[DESK-SHELL] registry apps=3
+[DESK-SHELL] ext[0] id=com.hepu.d2demo name=D2 Demo native64/none
+[DESK-SHELL] ext[1] id=com.hepu.d2missing name=Missing X11 native64/none
+[DESK-SHELL] ext[2] id=com.hepu.d2linux name=D2 Linux linux64/none
+[DESK-SHELL] external app clicked id=com.hepu.d2demo
+[DESK-SHELL] launch request /bin/hepu-runapp.elf com.hepu.d2demo
+[DESK-SHELL] launch pid=6 target=/bin/hepu-runapp.elf arg=com.hepu.d2demo
+D2-NATIVE-APP-OK
+[DESK-SHELL] launch request /bin/logd.elf
+[DESK-SHELL] launch pid=7 target=/bin/logd.elf
+[DESK-SHELL] external app clicked id=com.hepu.d2missing
+[DESK-SHELL] launch request /bin/hepu-runapp.elf com.hepu.d2missing
+[DESK-SHELL] launch pid=8 target=/bin/hepu-runapp.elf arg=com.hepu.d2missing
+HEPU-RUNAPP: missing required runtime: runtime-x11,runtime-32 (app=com.hepu.d2missing)
+[DESK-SHELL] runapp error: missing required runtime: runtime-x11,runtime-32 (app=com.hepu.d2missing)
+[DESK-SHELL] launch request /bin/logd.elf
+[DESK-SHELL] launch pid=9 target=/bin/logd.elf
+[DESK-SHELL] external app clicked id=com.hepu.d2linux
+[DESK-SHELL] launch request /bin/hepu-runapp.elf com.hepu.d2linux
+[DESK-SHELL] launch pid=10 target=/bin/hepu-runapp.elf arg=com.hepu.d2linux
+D2-LINUX-APP-OK cwd=/data/apps/com.hepu.d2linux HOME=/cfg/com.hepu.d2linux

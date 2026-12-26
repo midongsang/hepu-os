@@ -188,6 +188,7 @@ source_of_truth: frontmatter of docs/*
 - [C2 多核用户线程架构梳理与 OPEN-C2-06 边界（2026-12-24）](status/C2_UTHREAD_ARCHITECTURE_2026-12-24.md)
 - [C2 进展：uthread 跨核状态锁与远程 futex 阻塞/唤醒探针（2026-12-23）](status/C2_UTHREAD_LOCKS_2026-12-23.md)
 - [HUG3 工具链 D1 进度（2026-12-26）](status/DEV_D1_HUG3_TOOLCHAIN_2026-12-26.md)
+- [D2a 外部 HUG3 应用新侧栏网格复测（2026-12-26）](status/DEV_D2A_GRID_RETEST_2026-12-26.md)
 - [HUG3 安装/启动端 D2 进度（2026-12-26）](status/DEV_D2_RUNAPP_DESKTOP_2026-12-26.md)
 - [F0 状态：干净 G2 基线镜像修复与 SMP2 两连跑验证（2026-12-22）](status/F0_CLEAN_BASELINE_2026-12-22.md)
 - [G0 / I1 状态：Xash 会话脚本与真 hepkg（2026-12-21）](status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md)
