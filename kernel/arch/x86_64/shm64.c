@@ -13,9 +13,11 @@
 #include "shm64.h"
 #include "spinlock.h"
 
-/* V0.69.3 S2e: 桌面窗口上限提升到 16, 每窗一块共享表面; 段表留出余量 */
-#define SHM64_MAX_SEGS    32
-#define SHM64_MAX_PAGES   1024         /* 单段上限 4 MiB：S2g 原生 resize 整屏上限表面 1024x768x4=3 MiB */
+/* V0.69.3 S3c-2b: 运行时最大模式 1600x1200x4=7,680,000 B（1875 页）；
+ * 单段上限放到 2048 页（8 MiB）。段表缩到 24 个（16 窗 + 8 余量），
+ * 静态页表占用 24*2048*8=384KiB，仍在内核 BSS 预算内。 */
+#define SHM64_MAX_SEGS    24
+#define SHM64_MAX_PAGES   2048
 #define SHM64_MAX_MAPPERS 16
 #define SHM64_PAGE_SIZE   4096ULL
 #define SHM64_PTE_SHM     0x400ULL     /* 软件位 bit10，与 user_aspace64.c 的 UA_SHM 一致 */

@@ -1,0 +1,43 @@
+[GFX64] early fb text mirror active: 0x400x0x300
+[GFX64] boot mode table: 0x6 entries
+[GFX64] bochs dispi 0x400x0x300x32
+[GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+[GFX-BB] pages=00000300 bytes=00300000 old_pages=00000000 w=00000400 h=00000300
+[DESK-SHELL] K2.1 multi-window userspace desktop pid=101
+[DESK-SHELL] launcher pid=5
+[DESK-SHELL] font=TTF path=/fonts/DejaVuSans-Subset.ttf
+[DESK-SHELL] cursor=xcur 24x24 hot=(1,0)
+[DESK-SHELL] display backend switch=1 modes=6 cur=1024x768
+[DESK-SHELL] window surface ceiling=1600x1200 bytes=7680000
+[DESK-SHELL] wallpaper cache px=1920000 bytes=7680000
+[GFX-BB] pages=000001D5 bytes=001D5000 old_pages=00000300 w=00000320 h=00000258
+[GFX64] Mode set: 0x320x0x258x0x20 pitch=0xC80 fb=0xFD000000
+[GFX64] lfb map pages=00000000 fail=00000000
+[GFX64] runtime mode 0x320x0x258 pitch=0xC80
+[SYSCALL] display set_mode 800x600 ok
+[DESK-SHELL] resolution set_mode 800x600 ok
+[DESK-SHELL] reflow windows=0 moved=0 screen=800x600
+[DESK-SHELL] resolution applied 800x600 -> 800x600
+[DESK-SHELL] auth status=configured user=dev role=2
+[DESK-SHELL] status battery=1 pct=-1 chg=0 ac=-1 audio=0 vol=0 mute=0 netdev=0 link=-1 bright=0
+[DESK-SHELL] display cfg shadow=1 cursor=0 screensaver=0 source=startup
+[DESK-SHELL] notify id=1 urgency=0 title=Hepu OS body=Desktop ready - live status connected dnd=0
+[DESK-SHELL] wallpaper=DEFAULT(0) layout=FILL(0)
+[DESK-SHELL] wallpaper PNG style=DEFAULT path=/usr/share/wallpapers/wallpaper.png ok 512x288 ch=3
+[DESK-SHELL] topbar=FULL(0)
+[GFX-BB] reclaim pages=00000300 bytes=00300000
+[DESK-SHELL] sidebar open (persist=1)
+[DESK-SHELL] app tile clicked idx=3
+[DESK-SHELL] launch request /bin/settings_gui.elf
+[DESK-SHELL] sidebar close (persist=0)
+[DESK-SHELL] launch pid=6 target=/bin/settings_gui.elf
+[DESK-SHELL] CONNECT app_pid=104 win=1 shm=1 size=776x474 alloc=1600x1200 at=4,48 count=1 ws=0
+[DESK-SHELL] caps win=1 resize=1
+[SETTINGS-GUI] READY pid=104 page=0 pages=8 theme=1 wallpaper=0 layout=0 topbar=0
+[DESK-SHELL] COMMIT first frame app_pid=104 win=1
+[DESK-SHELL] launch request /bin/logd.elf
+[DESK-SHELL] logd worker requested tick=600
+[DESK-SHELL] launch pid=7 target=/bin/logd.elf

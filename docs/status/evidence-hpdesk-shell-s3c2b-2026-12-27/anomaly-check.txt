@@ -1,0 +1,3 @@
+/tmp/s3c2b/run2/console.txt:0
+/tmp/s3c2b/run3/console.txt:0
+/tmp/s3c2b/run4/console.txt:0

@@ -17,6 +17,7 @@
 #include "hepu/desk.h"
 #include "hepu_task.h"
 #include "hepu_auth.h"
+#include "hepu_display.h"
 #include "hepu/hpdesk_icons_data.h"
 #include "input_uapi.h"
 #include "ime.h"
@@ -59,7 +60,9 @@ typedef struct {
 #define APP_ICON_SZ    48
 #define N_BUILTIN_APPS 8
 #define MAX_APPS_TOTAL (N_BUILTIN_APPS + MAX_EXT_APPS)
-#define BG_CACHE_MAX_PIXELS (1024 * 768)
+#define BG_CACHE_MAX_PIXELS (1600 * 1200) /* S3c-2b: 覆盖运行时最大模式 */
+#define K2_RESOLUTION_PATH "/data/k2_resolution"
+#define SHM_SURFACE_MAX_BYTES (2048ULL * 4096ULL) /* 与 shm64 SHM64_MAX_PAGES 对齐 */
 /* S3c-2a: 壁纸切换淡入：旧壁纸降采样快照 192x144（110KB），16 帧只淡化壁纸层。 */
 #define WP_FADE_W 192
 #define WP_FADE_H 144
@@ -139,6 +142,10 @@ typedef struct {
 
 static volatile uint32_t *g_fb;
 static uint32_t g_fw, g_fh, g_fstride;
+static int g_fb_db_flag;              /* 双缓冲：back 行宽=width*4 */
+static int g_surf_ceil_w, g_surf_ceil_h; /* 窗口 SHM 统一按运行时最大模式分配 */
+static int g_res_seen_valid;
+static char g_res_seen[24];
 static hui_surf_t g_surf;
 static shell_win_t g_wins[MAX_WINS];
 static int g_nwin;
@@ -267,7 +274,11 @@ typedef struct {
     uint32_t err, ok, shadow, bg;
 } desk_pal_t;
 static desk_pal_t g_pal;
-static uint32_t g_bg_cache[BG_CACHE_MAX_PIXELS];
+/* S3c-2b: 壁纸缓存改为运行时按最大模式 brk 分配。
+ * 静态 1600x1200 数组会把 udesk64.elf 的 PT_LOAD MemSiz 推过内核
+ * ELF64_MAX_LOADSZ(16 MiB)；动态分配保持 ELF < 16 MiB，缓存容量仍覆盖 1600x1200。 */
+static uint32_t *g_bg_cache;
+static int g_bg_cache_cap_px;
 static int g_bg_cache_theme = -1;
 static int g_bg_cache_wp = -1;
 static int g_bg_cache_layout = -1;
@@ -1049,6 +1060,266 @@ static void sync_window_surface(shell_win_t *w)
     g_redraw = 1;
 }
 
+/* ---- S3c-2b: 运行时分辨率（/data/k2_resolution + SYS_DISPLAY SET_MODE）---- */
+static int fb_desc_refresh_from_kernel(void)
+{
+    hepu_fb_desc_t desc;
+    memset(&desc, 0, sizeof(desc));
+    if ((int64_t)syscall1(SYS_FB_DESC, (uint64_t)(uintptr_t)&desc) < 0)
+        return -1;
+    if (!desc.width || !desc.height) return -1;
+    g_fw = desc.width;
+    g_fh = desc.height;
+    g_fstride = g_fb_db_flag ? desc.width : desc.pitch / 4;
+    g_surf.w = (int)g_fw;
+    g_surf.h = (int)g_fh;
+    g_surf.stride = (int)g_fstride;
+    return 0;
+}
+
+static int k2_resolution_read(char *out, int cap)
+{
+    int fd = open(K2_RESOLUTION_PATH, 0);
+    if (fd < 0) return 0;
+    int n = read(fd, out, cap - 1);
+    close(fd);
+    if (n <= 0) return 0;
+    out[n] = 0;
+    return 1;
+}
+
+static int k2_resolution_parse(const char *s, int *ow, int *oh)
+{
+    if (!s) return 0;
+    int i = 0;
+    while (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n') i++;
+    int w = 0, d = 0;
+    while (s[i] >= '0' && s[i] <= '9' && d < 5) { w = w * 10 + (s[i] - '0'); i++; d++; }
+    if (d < 3) return 0;
+    while (s[i] == ' ' || s[i] == '\t') i++;
+    if (s[i] != 'x' && s[i] != 'X' && s[i] != '*') return 0;
+    i++;
+    while (s[i] == ' ' || s[i] == '\t') i++;
+    int h = 0; d = 0;
+    while (s[i] >= '0' && s[i] <= '9' && d < 5) { h = h * 10 + (s[i] - '0'); i++; d++; }
+    if (d < 3) return 0;
+    if (w < 320 || h < 240 || w > 4096 || h > 4096) return 0;
+    *ow = w; *oh = h;
+    return 1;
+}
+
+static void k2_resolution_format(char *out, int cap, int w, int h)
+{
+    int p = 0;
+    out[0] = 0;
+    append_int(out, &p, cap, w);
+    append_str(out, &p, cap, "X");
+    append_int(out, &p, cap, h);
+    append_str(out, &p, cap, "\n");
+}
+
+static void k2_resolution_write_current(void)
+{
+    char s[24];
+    k2_resolution_format(s, (int)sizeof(s), (int)g_fw, (int)g_fh);
+    int fd = open(K2_RESOLUTION_PATH, O_WRONLY | O_CREAT);
+    if (fd >= 0) {
+        write(fd, s, strlen(s));
+        close(fd);
+    }
+}
+
+static void k2_surface_ceiling_init(void)
+{
+    g_surf_ceil_w = (int)g_fw;
+    g_surf_ceil_h = (int)g_fh;
+    hepu_display_info_t info;
+    memset(&info, 0, sizeof(info));
+    int64_t r = syscall2(SYS_DISPLAY, HEPU_DISPLAY_CMD_INFO,
+                         (uint64_t)(uintptr_t)&info);
+    int modes = 0;
+    if (r == 0 && info.abi == HEPU_DISPLAY_ABI && info.size == sizeof(info)) {
+        int n = (int)info.mode_count;
+        if (n > HEPU_DISPLAY_MAX_MODES) n = HEPU_DISPLAY_MAX_MODES;
+        modes = n;
+        long best = (long)g_fw * (long)g_fh;
+        for (int i = 0; i < n; i++) {
+            int mw = (int)info.mode_w[i], mh = (int)info.mode_h[i];
+            if (mw < 320 || mh < 240 || mw > 4096 || mh > 4096) continue;
+            uint64_t bytes = (uint64_t)mw * (uint64_t)mh * 4ULL;
+            if (bytes > SHM_SURFACE_MAX_BYTES) continue;
+            long area = (long)mw * (long)mh;
+            if (area > best) {
+                best = area;
+                g_surf_ceil_w = mw;
+                g_surf_ceil_h = mh;
+            }
+        }
+        printf("[DESK-SHELL] display backend switch=%d modes=%d cur=%dx%d\n",
+               (int)info.switch_supported, modes, (int)g_fw, (int)g_fh);
+    }
+    int need_px = g_surf_ceil_w * g_surf_ceil_h;
+    if (need_px > BG_CACHE_MAX_PIXELS) need_px = BG_CACHE_MAX_PIXELS;
+    if (need_px > 0 && !g_bg_cache) {
+        uint64_t cur = (uint64_t)syscall1(SYS_BRK, 0);
+        uint64_t base = (cur + 4095ULL) & ~4095ULL;
+        uint64_t end = base + (uint64_t)need_px * 4ULL + 4096ULL;
+        uint64_t nb = (uint64_t)syscall1(SYS_BRK, end);
+        if ((int64_t)nb >= 0 && nb >= end) {
+            g_bg_cache = (uint32_t *)(uintptr_t)base;
+            g_bg_cache_cap_px = need_px;
+        } else {
+            g_bg_cache = 0;
+            g_bg_cache_cap_px = 0;
+        }
+    }
+    printf("[DESK-SHELL] window surface ceiling=%dx%d bytes=%d\n",
+           g_surf_ceil_w, g_surf_ceil_h, g_surf_ceil_w * g_surf_ceil_h * 4);
+    printf("[DESK-SHELL] wallpaper cache px=%d bytes=%d\n",
+           g_bg_cache_cap_px, g_bg_cache_cap_px * 4);
+}
+
+static int k2_mode_available(int w, int h)
+{
+    hepu_display_info_t info;
+    memset(&info, 0, sizeof(info));
+    int64_t r = syscall2(SYS_DISPLAY, HEPU_DISPLAY_CMD_INFO,
+                         (uint64_t)(uintptr_t)&info);
+    if (r != 0 || info.abi != HEPU_DISPLAY_ABI || info.size != sizeof(info) ||
+        !info.switch_supported)
+        return 0;
+    int n = (int)info.mode_count;
+    if (n > HEPU_DISPLAY_MAX_MODES) n = HEPU_DISPLAY_MAX_MODES;
+    for (int i = 0; i < n; i++)
+        if ((int)info.mode_w[i] == w && (int)info.mode_h[i] == h) return 1;
+    return 0;
+}
+
+static void clamp_geom_to_screen(int *x, int *y, int *w, int *h)
+{
+    int maxw = (int)g_fw - 8;
+    if (maxw < 80) maxw = 80;
+    int top = work_top();
+    int maxh = work_bottom() - top - HDESK_TITLE_H;
+    if (maxh < 60) maxh = 60;
+    if (*w > maxw) *w = maxw;
+    if (*h > maxh) *h = maxh;
+    int maxx = (int)g_fw - *w - 4;
+    if (maxx < 4) maxx = 4;
+    int maxy = work_bottom() - (*h + HDESK_TITLE_H);
+    if (maxy < top) maxy = top;
+    if (*x < 4) *x = 4;
+    if (*x > maxx) *x = maxx;
+    if (*y < top) *y = top;
+    if (*y > maxy) *y = maxy;
+}
+
+/* 屏幕尺寸变化：窗口不能靠缩放整窗位图适配；对每个窗口按新屏幕重排：
+ * 全屏/最大化/贴靠重算目标矩形，普通窗口超出部分夹回工作区，然后对支持
+ * 原生 resize 的应用发 HDESK_EV_RESIZE（旧应用仍走合成器盒式滤波回退）。 */
+static void apply_screen_size_to_windows(void)
+{
+    int reflow = 0;
+    for (int i = 0; i < g_nwin; i++) {
+        shell_win_t *w = &g_wins[i];
+        if (!w->used) continue;
+        int ow = w->w, oh = w->h, ox = w->x, oy = w->y;
+        if (w->fullscreen) {
+            w->x = 0; w->y = 0; w->w = (int)g_fw; w->h = (int)g_fh;
+            if (w->pre_fs_max) {
+                snap_rect(3, &w->pre_fs_x, &w->pre_fs_y, &w->pre_fs_w, &w->pre_fs_h);
+            } else if (w->pre_fs_snap == 1 || w->pre_fs_snap == 2) {
+                snap_rect(w->pre_fs_snap, &w->pre_fs_x, &w->pre_fs_y,
+                          &w->pre_fs_w, &w->pre_fs_h);
+            } else {
+                clamp_geom_to_screen(&w->pre_fs_x, &w->pre_fs_y,
+                                     &w->pre_fs_w, &w->pre_fs_h);
+            }
+        } else if (w->maximized) {
+            snap_rect(3, &w->x, &w->y, &w->w, &w->h);
+        } else if (w->snapped == 1 || w->snapped == 2) {
+            snap_rect(w->snapped, &w->x, &w->y, &w->w, &w->h);
+        } else {
+            clamp_geom_to_screen(&w->x, &w->y, &w->w, &w->h);
+        }
+        if (w->restore_w > 0 && w->restore_h > 0)
+            clamp_geom_to_screen(&w->restore_x, &w->restore_y,
+                                 &w->restore_w, &w->restore_h);
+        if (w->x != ox || w->y != oy || w->w != ow || w->h != oh) reflow++;
+        sync_window_surface(w);
+    }
+    if (g_cursor_x >= (int)g_fw) g_cursor_x = (int)g_fw - 1;
+    if (g_cursor_y >= (int)g_fh) g_cursor_y = (int)g_fh - 1;
+    if (g_cursor_x < 0) g_cursor_x = 0;
+    if (g_cursor_y < 0) g_cursor_y = 0;
+    g_drag_id = 0;
+    g_resize_id = 0;
+    g_snap_preview = 0;
+    printf("[DESK-SHELL] reflow windows=%d moved=%d screen=%dx%d\n",
+           g_nwin, reflow, (int)g_fw, (int)g_fh);
+}
+
+static void apply_runtime_resolution(int nw, int nh)
+{
+    uint32_t ow = g_fw, oh = g_fh;
+    g_fw = (uint32_t)nw;
+    g_fh = (uint32_t)nh;
+    g_fstride = g_fb_db_flag ? (uint32_t)nw : g_fstride;
+    if (!g_fb_db_flag) (void)fb_desc_refresh_from_kernel();
+    g_surf.w = nw;
+    g_surf.h = nh;
+    g_surf.stride = (int)g_fstride;
+    /* 壁纸缓存维度在 draw_wallpaper 内自动重建；跨分辨率不播淡入。 */
+    g_wp_fade_left = 0;
+    apply_screen_size_to_windows();
+    g_redraw = 1;
+    printf("[DESK-SHELL] resolution applied %dx%d -> %dx%d\n",
+           (int)ow, (int)oh, nw, nh);
+}
+
+/* boot=1 只应用持久化文件；之后由主循环轮询同一文件里的新请求。 */
+static void resolution_poll(int boot)
+{
+    char buf[24];
+    if (!k2_resolution_read(buf, (int)sizeof(buf))) {
+        if (boot) printf("[DESK-SHELL] resolution none persisted\n");
+        return;
+    }
+    if (!boot && g_res_seen_valid && strcmp(buf, g_res_seen) == 0) return;
+    int w = 0, h = 0;
+    if (!k2_resolution_parse(buf, &w, &h)) {
+        printf("[DESK-SHELL] resolution request invalid: %s\n", buf);
+        if (boot) k2_resolution_write_current();
+        return;
+    }
+    strncpy(g_res_seen, buf, sizeof(g_res_seen) - 1);
+    g_res_seen[sizeof(g_res_seen) - 1] = 0;
+    g_res_seen_valid = 1;
+    if (w == (int)g_fw && h == (int)g_fh) {
+        if (boot) printf("[DESK-SHELL] resolution persisted %dx%d (already active)\n", w, h);
+        return;
+    }
+    if (!k2_mode_available(w, h)) {
+        printf("[DESK-SHELL] resolution %dx%d unsupported, keep %dx%d\n",
+               w, h, (int)g_fw, (int)g_fh);
+        k2_resolution_write_current();
+        return;
+    }
+    uint64_t packed = ((uint64_t)(uint32_t)w << 32) | (uint32_t)h;
+    int64_t rc = syscall2(SYS_DISPLAY, HEPU_DISPLAY_CMD_SET_MODE, packed);
+    if (rc != 0) {
+        printf("[DESK-SHELL] resolution set_mode %dx%d FAIL rc=%d\n", w, h, (int)rc);
+        k2_resolution_write_current();
+        return;
+    }
+    if (fb_desc_refresh_from_kernel() < 0) {
+        printf("[DESK-SHELL] resolution set_mode %dx%d desc refresh FAIL\n", w, h);
+        return;
+    }
+    printf("[DESK-SHELL] resolution set_mode %dx%d ok\n", w, h);
+    apply_runtime_resolution(w, h);
+}
+
 static void handle_connect(int sender, const hdesk_wire_t *req)
 {
     if (find_win_by_pid(sender) >= 0) {
@@ -1078,13 +1349,15 @@ static void handle_connect(int sender, const hdesk_wire_t *req)
     if (max_h > 600) max_h = 600;
     if (w > max_w) w = max_w;
     if (h > max_h) h = max_h;
-    /* 连接时按整屏上限分配表面缓冲（1024x768 = 3 MiB，<= 4 MiB SHM 段上限）：
-     * 之后贴靠/平铺/最大化/全屏/边缘缩放只改可见 w/h、stride 不变。 */
-    int alloc_w = (int)g_fw, alloc_h = (int)g_fh;
+    /* S3c-2b: 连接时按运行时模式表里最大模式分配表面缓冲（1600x1200x4 =
+     * 7.68 MB <= 8 MB SHM 段上限），之后任意切换分辨率/贴靠/最大化/全屏
+     * 只改可见 w/h 并通知应用原生重排，stride 保持分配时的 ceiling。 */
+    int alloc_w = g_surf_ceil_w > (int)g_fw ? g_surf_ceil_w : (int)g_fw;
+    int alloc_h = g_surf_ceil_h > (int)g_fh ? g_surf_ceil_h : (int)g_fh;
     if (alloc_w < w) alloc_w = w;
     if (alloc_h < h) alloc_h = h;
     uint64_t bytes = (uint64_t)alloc_w * (uint64_t)alloc_h * 4ULL;
-    if (bytes > 1024ULL * 4096ULL) {
+    if (bytes > SHM_SURFACE_MAX_BYTES) {
         printf("[DESK-SHELL] reject CONNECT surface too large %dx%d\n", alloc_w, alloc_h);
         return;
     }
@@ -3782,7 +4055,7 @@ static void draw_wallpaper(int theme)
         logged_wp = style;
         logged_layout = layout;
     }
-    if (w * h <= BG_CACHE_MAX_PIXELS) {
+    if (g_bg_cache && w * h <= g_bg_cache_cap_px) {
         /* g_pal.bg 只在纯色/留边布局可见；PNG 满屏时仅改背景色不重建缓存。 */
         int bg_visible = (style == 5 || layout == 1 || layout == 4);
         int need_rebuild = (g_bg_cache_theme != theme || g_bg_cache_wp != style ||
@@ -5885,6 +6158,7 @@ static int g_lock_fade_mid_logged = 0;
 static uint64_t g_lock_anim_t0 = 0;
 static uint32_t *g_lock_buf = 0;
 static int g_lock_buf_w = 0, g_lock_buf_h = 0;
+static int g_lock_buf_cap_px = 0;   /* S3c-2b: 一次按最大模式分配，分辨率来回切复用 */
 static void draw_lock_layer(hui_surf_t *surf, int state);
 
 static uint64_t lock_now_ms(void)
@@ -5902,18 +6176,25 @@ static hui_surf_t lock_buf_surf(void)
     hui_surf_t t;
     memset(&t, 0, sizeof(t));
     int fw = (int)g_fw, fh = (int)g_fh;
-    if (!g_lock_buf || g_lock_buf_w != fw || g_lock_buf_h != fh) {
+    int need = fw * fh;
+    int cap = g_surf_ceil_w * g_surf_ceil_h;
+    if (cap < need) cap = need;
+    if (!g_lock_buf || g_lock_buf_cap_px < need) {
         uint64_t cur = (uint64_t)syscall1(SYS_BRK, 0);
         uint64_t base = (cur + 4095ULL) & ~4095ULL;
-        uint64_t end = base + (uint64_t)fw * (uint64_t)fh * 4ULL + 4096ULL;
+        uint64_t end = base + (uint64_t)cap * 4ULL + 4096ULL;
         uint64_t nb = (uint64_t)syscall1(SYS_BRK, end);
         if ((int64_t)nb < 0 || nb < end) {
             g_lock_buf = 0; g_lock_buf_w = 0; g_lock_buf_h = 0;
+            g_lock_buf_cap_px = 0;
             return t;
         }
         g_lock_buf = (uint32_t *)(uintptr_t)base;
-        g_lock_buf_w = fw; g_lock_buf_h = fh;
+        g_lock_buf_cap_px = cap;
+        printf("[DESK-SHELL] lock buffer alloc cap=%dx%d px=%d\n",
+               g_surf_ceil_w, g_surf_ceil_h, cap);
     }
+    g_lock_buf_w = fw; g_lock_buf_h = fh;
     t.px = g_lock_buf; t.w = fw; t.h = fh; t.stride = fw;
     return t;
 }
@@ -6421,6 +6702,7 @@ int main(void)
     }
     int acquire_32 = (desc.flags & HEPU_FB_FLAG_DOUBLE_BUFFERED) &&
                      (desc.flags & HEPU_FB_FLAG_ACQUIRE_32BPP);
+    g_fb_db_flag = acquire_32 ? 1 : 0;
     if (!desc.phys || !desc.width || !desc.height ||
         !(acquire_32 || (desc.bpp == 32 && desc.pitch >= desc.width * 4))) {
         printf("[UDESK] FAIL fb_desc contract\n");
@@ -6445,6 +6727,10 @@ int main(void)
     g_cursor_x = (int)g_fw / 2;
     g_cursor_y = (int)g_fh / 2;
     printf("[UDESK] fb_acquire ok, owner=this pid\n");
+    /* S3c-2b: 先确定窗口表面 ceiling，再应用 /data/k2_resolution 里的持久化分辨率。
+     * 此时还没有应用连入，窗口 SHM 和 OOBE 都按最终屏幕尺寸初始化。 */
+    k2_surface_ceiling_init();
+    resolution_poll(1);
 
     reload_ext_apps();
     g_sidebar_open = read_sidebar_open();
@@ -6503,6 +6789,8 @@ int main(void)
         if (ticks > 0 && (ticks % 16) == 0) {
             /* S3c-2a: Settings 写 /data/k2_colors.conf、壁纸或主题后无需鼠标事件也重绘。 */
             if (color_reload()) { g_redraw = 1; g_color_settle = 3; }
+            /* S3c-2b: Settings 写 /data/k2_resolution 后请求内核实时改模式。 */
+            resolution_poll(0);
         }
         if (ticks > 0 && (ticks % 32) == 0) {
             display_cfg_poll();

@@ -43,6 +43,73 @@ extern void syscall64_set_fork_snap(uint64_t addr);
 
 int g_running_linux_elf = 0;  /* V0.20.70: 当前是否在运行Linux ABI ELF */
 
+/* S3c-2b: SYS_FB_ACQUIRE 交给桌面的后台缓冲映射。
+ * 一次性按运行时模式表里最大的模式预留 VA 容量，之后 SET_MODE 只在
+ * 同一段 VA 上换 PTE（旧后台缓冲由 gfx64 退休表回收），不再推进 mmap
+ * arena，来回切分辨率也不会泄漏 VA。 */
+static uint64_t g_fb_user_va;
+static uint64_t g_fb_user_bytes;
+static uint64_t g_fb_user_pages;
+
+static void fb_owner_mapping_reset(void)
+{
+    extern uint64_t user_process_current_pml4(void);
+    extern void vmm64_unmap_page(uint64_t pml4, uint64_t virt);
+    extern void mm64_free_user_va(uint64_t start, uint64_t end);
+    uint64_t pml4 = user_process_current_pml4();
+    if (g_fb_user_va && pml4) {
+        for (uint64_t i = 0; i < g_fb_user_pages; i++)
+            vmm64_unmap_page(pml4, g_fb_user_va + i * 4096ULL);
+    }
+    if (g_fb_user_va && g_fb_user_bytes)
+        mm64_free_user_va(g_fb_user_va, g_fb_user_va + g_fb_user_bytes);
+    g_fb_user_va = 0;
+    g_fb_user_bytes = 0;
+    g_fb_user_pages = 0;
+}
+
+/* 把 owner 的映射重新指向 gfx64 当前的后台缓冲（与当前宽高一致）。
+ * 返回 0 成功；-1 表示容量不足或建 PTE 失败。 */
+static int fb_owner_remap_current(void)
+{
+    extern uint64_t user_process_current_pml4(void);
+    extern void vmm64_unmap_page(uint64_t pml4, uint64_t virt);
+    extern int64_t mm64_map_phys_internal_at(uint64_t, uint64_t, uint64_t, int);
+    extern void gfx64_get_info(int *width, int *height, int *bpp);
+    extern uint8_t *gfx64_back_buffer(void);
+    extern const fb_desc_t *gfx64_fb_desc(void);
+    if (!g_fb_user_va) return -1;
+    int w = 0, h = 0, bpp = 0;
+    gfx64_get_info(&w, &h, &bpp);
+    if (w <= 0 || h <= 0) return -1;
+    const fb_desc_t *d = gfx64_fb_desc();
+    if (!d) return -1;
+    uint64_t src_phys, total;
+    if (d->flags & FB_DESC_FLAG_DOUBLE_BUFFERED) {
+        uint8_t *bb = gfx64_back_buffer();
+        if (!bb) return -1;
+        src_phys = (uint64_t)(uintptr_t)bb;
+        total = (uint64_t)w * (uint64_t)h * 4ULL;
+    } else {
+        src_phys = d->phys;
+        total = (uint64_t)d->pitch * (uint64_t)d->height;
+        if (!total) total = (uint64_t)w * (uint64_t)h * (uint64_t)(d->bpp / 8);
+    }
+    if (!total) return -1;
+    uint64_t pages = (total + 4095ULL) / 4096ULL;
+    if (pages * 4096ULL > g_fb_user_bytes) return -1;
+    uint64_t pml4 = user_process_current_pml4();
+    if (!pml4) return -1;
+    for (uint64_t i = 0; i < g_fb_user_pages; i++)
+        vmm64_unmap_page(pml4, g_fb_user_va + i * 4096ULL);
+    if (mm64_map_phys_internal_at(g_fb_user_va, src_phys, total, 3) <= 0) {
+        g_fb_user_pages = 0;
+        return -1;
+    }
+    g_fb_user_pages = pages;
+    return 0;
+}
+
 /* 用户空间访问安全 */
 extern int copy_from_user(void *kernel_dst, const void *user_src, size_t size);
 extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
@@ -3791,6 +3858,7 @@ static void sys_exit(int code)
       extern int user_process_get_current_pid(void);
       int _p = user_process_get_current_pid();
       if (_p >= 0 && desk_fb_owner_pid() == _p) {
+          fb_owner_mapping_reset();
           desk_fb_owner_release(_p);
           /* M2-03: 用户态改过分辨率就先切回桌面模式再放前台，否则桌面会按
            * 旧几何往新尺寸的屏上画。restore 内部自己判断有没有切过。 */
@@ -5142,7 +5210,12 @@ static int64_t wrap_fb_desc(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int6
  * ②已有 owner 返回 -16; ③映射失败则不授予所有权。 */
 static int64_t wrap_fb_acquire(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a2;(void)a3;(void)a4;(void)a5;(void)a6;
-    extern int64_t mm64_map_phys_internal(uint64_t, uint64_t, int);
+    extern void gfx64_get_info(int *width, int *height, int *bpp);
+    extern int gfx64_runtime_mode_count(void);
+    extern int gfx64_runtime_mode_at(int idx, int *out_w, int *out_h);
+    extern int64_t mm64_map_phys_internal_at(uint64_t, uint64_t, uint64_t, int);
+    extern int64_t mm64_alloc_user_va(uint64_t length);
+    extern void mm64_free_user_va(uint64_t start, uint64_t end);
     extern int desk_fb_owner_acquire(int);
     extern int desk_fb_owner_pid(void);
     extern int user_process_get_current_pid(void);
@@ -5178,12 +5251,37 @@ static int64_t wrap_fb_acquire(int64_t a1, int64_t a2, int64_t a3, int64_t a4, i
     if (total == 0) return -1;
     if (a1 > 0 && (uint64_t)a1 < total) total = (uint64_t)a1;
 
-    /* H2: 内部 helper 直接映射内核确认过的显存/后台缓冲，不走用户 MAP_PHYS。 */
-    int64_t virt = mm64_map_phys_internal(src_phys, total, 3);
-    if (virt <= 0) return -1;                     /* 映射失败就不给所有权 */
-
-    if (desk_fb_owner_acquire(pid) != 0) return -16;
-    return virt;
+    /* S3c-2b: 按运行时模式表里最大的模式一次性预留 VA 容量，后续 SET_MODE
+     * 原地换 PTE；H2 语义保持：只映射内核确认过的后台缓冲/LFB。 */
+    uint64_t cap = (total + 4095ULL) & ~4095ULL;
+    int nm = gfx64_runtime_mode_count();
+    for (int i = 0; i < nm; i++) {
+        int mw = 0, mh = 0;
+        if (gfx64_runtime_mode_at(i, &mw, &mh) == 0 && mw > 0 && mh > 0) {
+            uint64_t b = (uint64_t)mw * (uint64_t)mh * 4ULL;
+            if (b > cap) cap = b;
+        }
+    }
+    int64_t va = mm64_alloc_user_va(cap);
+    if (va <= 0) return -1;
+    if (mm64_map_phys_internal_at((uint64_t)va, src_phys, total, 3) <= 0) {
+        mm64_free_user_va((uint64_t)va, (uint64_t)va + cap);
+        return -1;                                /* 映射失败就不给所有权 */
+    }
+    if (desk_fb_owner_acquire(pid) != 0) {
+        extern uint64_t user_process_current_pml4(void);
+        extern void vmm64_unmap_page(uint64_t pml4, uint64_t virt);
+        uint64_t pml4 = user_process_current_pml4();
+        uint64_t pages = (total + 4095ULL) / 4096ULL;
+        if (pml4) for (uint64_t i = 0; i < pages; i++)
+            vmm64_unmap_page(pml4, (uint64_t)va + i * 4096ULL);
+        mm64_free_user_va((uint64_t)va, (uint64_t)va + cap);
+        return -16;
+    }
+    g_fb_user_va = (uint64_t)va;
+    g_fb_user_bytes = cap;
+    g_fb_user_pages = (total + 4095ULL) / 4096ULL;
+    return va;
 }
 
 /* §5-4 附 第 4 条: 双缓冲下的提交动作。
@@ -5205,9 +5303,11 @@ static int64_t wrap_fb_flip(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int6
 static int64_t wrap_fb_release(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a1;(void)a2;(void)a3;(void)a4;(void)a5;(void)a6;
     extern void desk_fb_owner_release(int);
+    extern int desk_fb_owner_pid(void);
     extern int user_process_get_current_pid(void);
     int pid = user_process_get_current_pid();
     if (pid <= 0) return 0;
+    if (desk_fb_owner_pid() == pid) fb_owner_mapping_reset();
     desk_fb_owner_release(pid);                   /* 非 owner 调用时 shared 侧自行忽略 */
     return 0;
 }
@@ -5498,6 +5598,52 @@ static int64_t wrap_display(int64_t a1, int64_t a2, int64_t a3,
     extern int hs_edid_summary(int *wmm, int *hmm, int *pw, int *ph);
     extern int hs_edid_dpi(void);
     (void)a3; (void)a4; (void)a5; (void)a6;
+
+    /* S3c-2b: 运行时切模式。只允许唯一桌面且在 FB owner 状态调用；成功后
+     * 把桌面的后台缓冲映射原地重指向新 back buffer（VA 不变），并清屏。 */
+    if (a1 == (int64_t)HEPU_DISPLAY_CMD_SET_MODE) {
+        extern int user_process_get_current_pid(void);
+        extern int desk_fb_owner_pid(void);
+        extern int gfx64_switch_runtime_mode(int w, int h);
+        extern void gfx64_clear_all(uint32_t color);
+        uint32_t rw = (uint32_t)((uint64_t)a2 >> 32);
+        uint32_t rh = (uint32_t)((uint64_t)a2 & 0xFFFFFFFFULL);
+        if (rw == 0 || rh == 0 || rw > 4096 || rh > 4096)
+            return HEPU_DISPLAY_ERR_MODE;
+        int pid = user_process_get_current_pid();
+        if (pid <= 0 || !s3a_current_is_desktop()) return HEPU_DISPLAY_ERR_PERM;
+        if (desk_fb_owner_pid() != pid || !g_fb_user_va) return HEPU_DISPLAY_ERR_PERM;
+        int n = gfx64_runtime_mode_count();
+        int valid = 0;
+        for (int i = 0; i < n; i++) {
+            int mw = 0, mh = 0;
+            if (gfx64_runtime_mode_at(i, &mw, &mh) == 0 &&
+                mw == (int)rw && mh == (int)rh) { valid = 1; break; }
+        }
+        if (!valid) return HEPU_DISPLAY_ERR_MODE;
+        int w = 0, h = 0, bpp = 0;
+        gfx64_get_info(&w, &h, &bpp);
+        if ((int)rw == w && (int)rh == h) return HEPU_DISPLAY_OK;
+        int oldw = w, oldh = h;
+        int rc = gfx64_switch_runtime_mode((int)rw, (int)rh);
+        if (rc == 0) gfx64_clear_all(0);
+        if (fb_owner_remap_current() != 0) {
+            if (rc == 0) {
+                gfx64_switch_runtime_mode(oldw, oldh);
+                gfx64_clear_all(0);
+                fb_owner_remap_current();
+            }
+            vga_printf("[SYSCALL] display set_mode %dx%d remap FAIL\n", (int)rw, (int)rh);
+            return HEPU_DISPLAY_ERR_REMAP;
+        }
+        if (rc != 0) {
+            vga_printf("[SYSCALL] display set_mode %dx%d switch fail rc=%d\n",
+                       (int)rw, (int)rh, rc);
+            return HEPU_DISPLAY_ERR_SWITCH;
+        }
+        vga_printf("[SYSCALL] display set_mode %dx%d ok\n", (int)rw, (int)rh);
+        return HEPU_DISPLAY_OK;
+    }
 
     if (a1 != (int64_t)HEPU_DISPLAY_CMD_INFO) return -1;
     if (a2 < 0x40000000LL || a2 >= 0x80000000LL) return HEPU_EFAULT;
