@@ -1,0 +1,2 @@
+GATE64-DESKTOP smp=2: PASS
+image=/tmp/hpdesk_s2b_final.img

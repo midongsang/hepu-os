@@ -11,6 +11,8 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 > 范围：在 S1 浅暖外观首版基础上完成 S2 的前两项——消除内置应用双标题栏、让主题 1/2/3 在桌面与 6 个内置 GUI 应用间同步换肤。S2 剩余项（图标位图/字体精度、窗口布局/workspace/通知视觉、壁纸 0..5 与布局 0..4 持久化）与 S3 能力仍开放，不写成 S2 全部完成。
 > 口径：`hpdesk` 仍是正统外观/能力基线；ring3 `/bin/udesk64.elf` 是唯一实现载体；本轮不改内核、不删除旧 `hpdesk.c`、不改变文本回退。
 
+> **2026-12-26 后续进展**：S2b 第⑤项壁纸/布局持久化已完成，见 [HPDESK_SKIN_S2B_RING3_2026-12-26.md](HPDESK_SKIN_S2B_RING3_2026-12-26.md)；本页保留 S2a 当时状态与验证记录，S2 的第③（图标/字体精度）与第④（布局/workspace/通知视觉）项仍开放。
+
 ## 1. 完成内容
 
 - **统一标题栏（消除双标题栏）**：6 个内置 GUI 应用（`terminal_gui`/`files_gui`/`tasks_gui`/`notes_gui`/`settings_gui`/`calculator_gui`）移除各自绘制的 34 px 内部顶栏与重复标题，只保留 compositor 的浅暖圆角窗口标题栏；各应用内容、按钮、列表/输入区、命中区整体上移 34 px 并重排，不改变窗口 IPC 协议与窗口尺寸。
