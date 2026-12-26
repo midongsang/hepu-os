@@ -69,24 +69,22 @@ static void wrap_text(void)
 static void draw_ui(hdesk_t *d)
 {
     hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
-    hdesk_fill_rect(d, 0, 0, WIN_W, 34, HUI_COLOR_TOPBAR);
-    hdesk_draw_text(d, 12, 10, "NOTES  /data/notes.txt", 2, HUI_COLOR_TEXT);
-    hdesk_fill_rect(d, WIN_W - 100, 38, 86, 26, HUI_COLOR_BTN);
-    hdesk_draw_frame(d, WIN_W - 100, 38, 86, 26, 2, HUI_COLOR_BORDER);
-    hui_draw_text_center(&d->surf, WIN_W - 100, 45, 86, "SAVE", 2, HUI_COLOR_TEXT);
+    hdesk_fill_rect(d, WIN_W - 100, 8, 86, 26, HUI_COLOR_BTN);
+    hdesk_draw_frame(d, WIN_W - 100, 8, 86, 26, 2, HUI_COLOR_BORDER);
+    hui_draw_text_center(&d->surf, WIN_W - 100, 15, 86, "SAVE", 2, HUI_COLOR_TEXT);
 
-    hdesk_fill_rect(d, 8, 70, WIN_W - 16, WIN_H - 110, 0x00F4EFE5);
-    hdesk_draw_frame(d, 8, 70, WIN_W - 16, WIN_H - 110, 2, HUI_COLOR_BORDER);
+    hdesk_fill_rect(d, 8, 40, WIN_W - 16, WIN_H - 80, HUI_COLOR_INPUT);
+    hdesk_draw_frame(d, 8, 40, WIN_W - 16, WIN_H - 80, 2, HUI_COLOR_BORDER);
 
     wrap_text();
     int start = g_nlines > SHOW_LINES ? g_nlines - SHOW_LINES : 0;
     int row = 0;
     for (int i = start; i < g_nlines && row < SHOW_LINES; i++, row++) {
-        hdesk_draw_text(d, 18, 80 + row * 24, g_lines[i], 2, HUI_COLOR_TEXT);
+        hdesk_draw_text(d, 18, 50 + row * 24, g_lines[i], 2, HUI_COLOR_TEXT);
         if (i == g_nlines - 1) {
             int clen = (int)strlen(g_lines[i]);
             int cx = 18 + clen * 16;
-            hdesk_fill_rect(d, cx, 80 + row * 24, 2, 16, HUI_COLOR_ACCENT);
+            hdesk_fill_rect(d, cx, 50 + row * 24, 2, 16, HUI_COLOR_ACCENT);
         }
     }
 
@@ -129,6 +127,7 @@ int main(void)
         printf("[NOTES-GUI] FAIL connect\n");
         return 1;
     }
+    hui_theme_load();
     load_notes();
     draw_ui(&d);
     hdesk_commit(&d);
@@ -149,12 +148,13 @@ int main(void)
             } else if (kind == HDESK_EV_MOUSE) {
                 int pressed = (buttons & 1) && !(prev_buttons & 1);
                 prev_buttons = buttons;
-                if (pressed && hdesk_hit(x, y, WIN_W - 100, 38, 86, 26)) {
+                if (pressed && hdesk_hit(x, y, WIN_W - 100, 8, 86, 26)) {
                     save_notes();
                     g_need_draw = 1;
                 }
             }
         }
+        if ((g_ticks % 32) == 0 && hui_theme_poll()) g_need_draw = 1;
         if (g_need_draw) {
             draw_ui(&d);
             hdesk_commit(&d);

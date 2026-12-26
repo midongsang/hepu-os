@@ -9,6 +9,8 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 
 # hpdesk 外观迁入 ring3 桌面首版（2026-12-26）
 
+> **后续进展（2026-12-26）**：S2a 已完成统一标题栏（消除双标题栏）与主题 1/2/3 桌面/内置应用同步换肤，见 [HPDESK_SKIN_S2_RING3_2026-12-26.md](HPDESK_SKIN_S2_RING3_2026-12-26.md)；下文第 3 节第 1、5 条为 S1 当时边界，现已被 S2a 解决。
+>
 > 本轮只做“先迁外观”：把 hpdesk 0.69.3 浅暖色默认桌面外观迁到当前 64 位 ring3 桌面骨架（`/bin/udesk64.elf`，`user/apps/desk_shell/desk_shell.c`），保留已跑通的 ring3 窗口合成、IPC/SHM、外部 HUG3 应用启动、文本回退与 K2 窗口能力。完整 hpdesk 能力（锁屏/登录/OOBE/控制中心/壁纸设置/实时天气等）尚未迁完，不写成“已经和 hpdesk 等价”。
 >
 > 方向纠偏：hpdesk 是正统桌面外观与能力基线，不再写成“待退役/源码退役清理”；当前 ring3 桌面是唯一实现载体，后续逐项把 hpdesk 外观与能力迁入；旧 `kernel/shared/desktop/hpdesk.c` 继续保留为基线/参考，最终命名与旧源码处置在功能对齐并确认后再决定。详见 [桌面迁入路线](../planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md)。

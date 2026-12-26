@@ -11,6 +11,69 @@
 
 static hdesk_ipc_msg_t g_rx __attribute__((aligned(4096)));
 
+/* 默认主题 1（hpdesk 浅暖色），与 desk_shell 的 load_pal(1) 对齐。 */
+hui_palette_t g_hui_pal = {
+    0x001B3D46u, 0x00E8DFD0u, 0x00A87F42u, 0x00FAF6EEu,
+    0x00E8DFD0u, 0x00C9B99Cu, 0x003D3226u, 0x008A7A66u,
+    0x00EFE6D7u, 0x00DCC9A8u, 0x005A8C5Au, 0x00B24A3Cu,
+    0x00EFE6D7u, 0x00FAF4EAu, 0x00F4EDE1u, 0x00F4EFE5u
+};
+
+void hui_theme_apply(int theme)
+{
+    if (theme == 2) {
+        g_hui_pal = (hui_palette_t){
+            0x0010161Bu, 0x00211F26u, 0x00C9A96Eu, 0x001F1D24u,
+            0x002A2530u, 0x00463D4Fu, 0x00F0EBE0u, 0x00B0A6B8u,
+            0x00332D3Bu, 0x00473E52u, 0x0058B070u, 0x00D05A4Au,
+            0x00332D3Bu, 0x0024212Au, 0x002B2732u, 0x00242029u
+        };
+    } else if (theme == 3) {
+        g_hui_pal = (hui_palette_t){
+            0x00523A2Au, 0x00F0E0C7u, 0x00A56830u, 0x00FFF9F0u,
+            0x00EAD9C0u, 0x00D0B38Bu, 0x00402D1Eu, 0x008E7358u,
+            0x00EAD7BCu, 0x00D6B88Fu, 0x005A8C5Au, 0x00B24A3Cu,
+            0x00EAD7BCu, 0x00FFF9F0u, 0x00F7EAD8u, 0x00F7EBD9u
+        };
+    } else {
+        g_hui_pal = (hui_palette_t){
+            0x001B3D46u, 0x00E8DFD0u, 0x00A87F42u, 0x00FAF6EEu,
+            0x00E8DFD0u, 0x00C9B99Cu, 0x003D3226u, 0x008A7A66u,
+            0x00EFE6D7u, 0x00DCC9A8u, 0x005A8C5Au, 0x00B24A3Cu,
+            0x00EFE6D7u, 0x00FAF4EAu, 0x00F4EDE1u, 0x00F4EFE5u
+        };
+    }
+}
+
+int hui_theme_read(void)
+{
+    int fd = open("/data/k2_theme", 0);
+    if (fd < 0) return 1;
+    char c = 0;
+    int n = read(fd, &c, 1);
+    close(fd);
+    if (n == 1 && c >= '1' && c <= '3') return c - '0';
+    return 1;
+}
+
+void hui_theme_load(void)
+{
+    hui_theme_apply(hui_theme_read());
+}
+
+/* 供应用事件循环周期调用：主题文件变化时应用新调色板并返回 1。 */
+int hui_theme_poll(void)
+{
+    static int cur = -1;
+    int t = hui_theme_read();
+    if (cur < 0) { cur = t; return 0; }
+    if (t == cur) return 0;
+    cur = t;
+    hui_theme_apply(t);
+    printf("[HEPUUI] theme changed=%d\n", t);
+    return 1;
+}
+
 static void msleep(uint32_t ms)
 {
     syscall1(SYS_SLEEP, (uint64_t)ms);

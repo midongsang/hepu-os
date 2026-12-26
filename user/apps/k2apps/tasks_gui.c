@@ -46,22 +46,20 @@ static void refresh_tasks(void)
 static void draw_ui(hdesk_t *d)
 {
     hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
-    hdesk_fill_rect(d, 0, 0, WIN_W, 34, HUI_COLOR_TOPBAR);
-    hdesk_draw_text(d, 12, 10, "TASKS  PROCESS SNAPSHOT", 2, HUI_COLOR_TEXT);
 
-    hdesk_fill_rect(d, 10, 42, WIN_W - 20, 26, 0x00EFE6D7);
-    hdesk_draw_frame(d, 10, 42, WIN_W - 20, 26, 2, HUI_COLOR_BORDER);
-    hdesk_draw_text(d, 18, 49, "PID   PPID  STATE   PAGES   NAME", 2, HUI_COLOR_ACCENT);
+    hdesk_fill_rect(d, 10, 8, WIN_W - 20, 26, HUI_COLOR_FIELD);
+    hdesk_draw_frame(d, 10, 8, WIN_W - 20, 26, 2, HUI_COLOR_BORDER);
+    hdesk_draw_text(d, 18, 15, "PID   PPID  STATE   PAGES   NAME", 2, HUI_COLOR_ACCENT);
 
     if (g_rc < 0) {
-        hdesk_draw_text(d, 24, 100, "SYS_HEPU_PS FAILED", 2, HUI_COLOR_ERR);
+        hdesk_draw_text(d, 24, 56, "SYS_HEPU_PS FAILED", 2, HUI_COLOR_ERR);
     } else if (g_n == 0) {
-        hdesk_draw_text(d, 24, 100, "NO USER PROCESS", 2, HUI_COLOR_MUTED);
+        hdesk_draw_text(d, 24, 56, "NO USER PROCESS", 2, HUI_COLOR_MUTED);
     }
     for (int i = 0; i < g_n && i < MAXPROC; i++) {
-        int y = 78 + i * 34;
+        int y = 44 + i * 34;
         hdesk_fill_rect(d, 12, y - 2, WIN_W - 24, 30,
-                        (i & 1) ? 0x00F4EDE1 : 0x00FAF4EA);
+                        (i & 1) ? HUI_COLOR_ROW_ALT : HUI_COLOR_ROW);
         char row[96];
         int p = 0;
         itoa(g_e[i].pid, row + p, 10); while (row[p]) p++;
@@ -98,6 +96,7 @@ int main(void)
         printf("[TASKS-GUI] FAIL connect\n");
         return 1;
     }
+    hui_theme_load();
     refresh_tasks();
     draw_ui(&d);
     hdesk_commit(&d);
@@ -114,6 +113,7 @@ int main(void)
             }
         }
         g_ticks = ticks;
+        if ((ticks % 32) == 0 && hui_theme_poll()) g_need_draw = 1;
         if (ticks - g_refresh_ticks >= 100) refresh_tasks();
         if (g_need_draw) {
             draw_ui(&d);
