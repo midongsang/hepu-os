@@ -6,16 +6,18 @@
 #include "hepu/desk.h"
 
 #define WIN_W 620
-#define WIN_H 540
+#define WIN_H 590
 #define THEME_Y 112
 #define WP_Y 238
 #define LAYOUT_Y 306
+#define TOPBAR_Y 370
 #define O_WRONLY 1
 #define O_CREAT  0x40
 
 static int g_theme = 1;
 static int g_wallpaper;
 static int g_layout;
+static int g_topbar;
 static int g_need_draw;
 static const char *const g_names[3] = {"CREAM TEAL", "DEEP TEAL", "WARM AMBER"};
 static const uint32_t g_swatch[3] = {0x0033565Eu, 0x001B3038u, 0x00B58C56u};
@@ -25,6 +27,7 @@ static const char *const g_wp_names[6] = {
 static const char *const g_wp_layout_names[5] = {
     "FILL", "FIT", "STRETCH", "TILE", "CENTER"
 };
+static const char *const g_topbar_names[3] = {"FULL", "COMPACT", "HIDDEN"};
 
 static int read_digit_file(const char *path, int lo, int hi, int def)
 {
@@ -56,6 +59,8 @@ static int read_wallpaper(void) { return read_digit_file("/data/k2_wallpaper", 0
 static void write_wallpaper(int w) { write_digit_file("/data/k2_wallpaper", w); }
 static int read_layout(void) { return read_digit_file("/data/k2_wallpaper_layout", 0, 4, 0); }
 static void write_layout(int l) { write_digit_file("/data/k2_wallpaper_layout", l); }
+static int read_topbar(void) { return read_digit_file("/data/k2_topbar", 0, 2, 0); }
+static void write_topbar(int m) { write_digit_file("/data/k2_topbar", m); }
 
 static void rect_button(hdesk_t *d, int idx)
 {
@@ -104,6 +109,14 @@ static void layout_rect(int i, int *x, int *y, int *w, int *h)
     *h = 28;
 }
 
+static void topbar_rect(int i, int *x, int *y, int *w, int *h)
+{
+    *x = 24 + i * 114;
+    *y = TOPBAR_Y;
+    *w = 106;
+    *h = 28;
+}
+
 static void draw_ui(hdesk_t *d)
 {
     hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
@@ -131,16 +144,23 @@ static void draw_ui(hdesk_t *d)
         pill_button(d, bx, by, bw, bh, g_wp_layout_names[i], g_layout == i);
     }
 
-    hdesk_draw_text(d, 24, 360,
+    hdesk_draw_text(d, 24, 352, "TOP BAR - CLICK A DISPLAY MODE", 1, HUI_COLOR_TEXT);
+    for (int i = 0; i < 3; i++) {
+        int bx, by, bw, bh;
+        topbar_rect(i, &bx, &by, &bw, &bh);
+        pill_button(d, bx, by, bw, bh, g_topbar_names[i], g_topbar == i);
+    }
+
+    hdesk_draw_text(d, 24, 420,
                     "STARTUP: IF THE FINAL DESKTOP FAILS TO START,", 1, HUI_COLOR_TEXT);
-    hdesk_draw_text(d, 24, 378,
+    hdesk_draw_text(d, 24, 438,
                     "THE KERNEL FALLS BACK TO AN 80X25 TEXT CONSOLE + SHELL.", 1, HUI_COLOR_TEXT);
-    hdesk_draw_text(d, 24, 408,
+    hdesk_draw_text(d, 24, 468,
                     "SERVICES: NET / DHCP / SERVICE MONITOR PUMPED DURING SLEEP;", 1, HUI_COLOR_MUTED);
-    hdesk_draw_text(d, 24, 426,
+    hdesk_draw_text(d, 24, 486,
                     "LOGD WORKER LAUNCHED BY THE SHELL EVERY 6 SECONDS.", 1, HUI_COLOR_MUTED);
 
-    char foot[128];
+    char foot[160];
     int p = 0;
     const char *a = "THEME ";
     for (; *a; a++) foot[p++] = *a;
@@ -151,8 +171,11 @@ static void draw_ui(hdesk_t *d)
     const char *c = "  LAYOUT ";
     for (; *c; c++) foot[p++] = *c;
     itoa(g_layout, foot + p, 10); while (foot[p]) p++;
+    const char *tb = "  TOPBAR ";
+    for (; *tb; tb++) foot[p++] = *tb;
+    itoa(g_topbar, foot + p, 10); while (foot[p]) p++;
     const char *e = "  ESC=EXIT";
-    for (; *e && p < 126; e++) foot[p++] = *e;
+    for (; *e && p < 158; e++) foot[p++] = *e;
     foot[p] = 0;
     hdesk_draw_text(d, 24, WIN_H - 28, foot, 1, HUI_COLOR_MUTED);
 }
@@ -168,11 +191,12 @@ int main(void)
     g_theme = read_theme();
     g_wallpaper = read_wallpaper();
     g_layout = read_layout();
+    g_topbar = read_topbar();
     hui_theme_apply(g_theme);
     draw_ui(&d);
     hdesk_commit(&d);
-    printf("[SETTINGS-GUI] READY pid=%d theme=%d wallpaper=%d layout=%d\n",
-           getpid(), g_theme, g_wallpaper, g_layout);
+    printf("[SETTINGS-GUI] READY pid=%d theme=%d wallpaper=%d layout=%d topbar=%d\n",
+           getpid(), g_theme, g_wallpaper, g_layout, g_topbar);
 
     int quit = 0, ticks = 0, prev_buttons = 0;
     while (!quit) {
@@ -221,6 +245,17 @@ int main(void)
                         write_layout(i);
                         g_need_draw = 1;
                         printf("[SETTINGS-GUI] layout=%d\n", i);
+                        break;
+                    }
+                }
+                for (int i = 0; i < 3; i++) {
+                    int bx, by, bw, bh;
+                    topbar_rect(i, &bx, &by, &bw, &bh);
+                    if (hdesk_hit(x, y, bx, by, bw, bh)) {
+                        g_topbar = i;
+                        write_topbar(i);
+                        g_need_draw = 1;
+                        printf("[SETTINGS-GUI] topbar=%d\n", i);
                         break;
                     }
                 }

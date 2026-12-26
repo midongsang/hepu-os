@@ -127,6 +127,9 @@ static const char *const g_wp_names[6] = {
 static const char *const g_wp_layout_names[5] = {
     "FILL", "FIT", "STRETCH", "TILE", "CENTER"
 };
+static const char *const g_topbar_names[3] = {"FULL", "COMPACT", "HIDDEN"};
+static int read_topbar_mode(void);
+static int topbar_inset(void);
 static uint64_t g_now_sec;
 static int g_clock_minute = -1;
 
@@ -487,12 +490,13 @@ static int hit_window(int x, int y)
 static void clamp_win(shell_win_t *w)
 {
     int max_x = (int)g_fw - w->w - 8;
+    int top = topbar_inset() + 4;
     int max_y = (int)g_fh - TASKBAR_H - 10 - (w->h + HDESK_TITLE_H);
     if (max_x < 8) max_x = 8;
-    if (max_y < TOPBAR_H + 4) max_y = TOPBAR_H + 4;
+    if (max_y < top) max_y = top;
     if (w->x < 8) w->x = 8;
     if (w->x > max_x) w->x = max_x;
-    if (w->y < TOPBAR_H + 4) w->y = TOPBAR_H + 4;
+    if (w->y < top) w->y = top;
     if (w->y > max_y) w->y = max_y;
 }
 
@@ -538,6 +542,7 @@ static int hit_taskbar(int x, int y)
 
 static int hit_power_button(int x, int y)
 {
+    if (read_topbar_mode() == 2) return 0;
     return in_rect(x, y, (int)g_fw - 54, 8, 44, 32);
 }
 
@@ -599,7 +604,7 @@ static void handle_connect(int sender, const hdesk_wire_t *req)
     if (w < 80) w = 80;
     if (h < 60) h = 60;
     int max_w = (int)g_fw - 24;
-    int max_h = (int)g_fh - TOPBAR_H - TASKBAR_H - 48;
+    int max_h = (int)g_fh - topbar_inset() - TASKBAR_H - 48;
     if (max_w > 800) max_w = 800;
     if (max_h > 600) max_h = 600;
     if (w > max_w) w = max_w;
@@ -698,10 +703,11 @@ static void toggle_maximize(shell_win_t *w)
         w->restore_x = w->x; w->restore_y = w->y;
         w->restore_w = w->w; w->restore_h = w->h;
         w->maximized = 1;
+        int top = topbar_inset();
         w->x = 8;
-        w->y = TOPBAR_H + 4;
+        w->y = top + 4;
         w->w = (int)g_fw - 16;
-        w->h = (int)g_fh - TOPBAR_H - TASKBAR_H - 28;
+        w->h = (int)g_fh - top - TASKBAR_H - 28;
         if (w->w < 120) w->w = 120;
         if (w->h < 80) w->h = 80;
     } else {
@@ -972,7 +978,7 @@ static void draw_round_outline(hui_surf_t *s, int x, int y, int w, int h,
  * ring3 没有 compositor 层 API，这里用两块静态像素表面按同序合成：
  * hpdesk: 顶栏层 224 over 壁纸，时钟岛层 224 over 顶栏结果。 */
 static uint32_t g_tb_layer_px[1008 * 40];
-static uint32_t g_island_layer_px[128 * 40];
+static uint32_t g_island_layer_px[160 * 40];
 
 static void composite_layer_a(hui_surf_t *dst, const hui_surf_t *layer,
                               int ox, int oy, int alpha)
@@ -1159,6 +1165,16 @@ static int read_wallpaper_layout(void)
     return read_digit_file("/data/k2_wallpaper_layout", 0, 4, 0);
 }
 
+static int read_topbar_mode(void)
+{
+    return read_digit_file("/data/k2_topbar", 0, 2, 0);
+}
+
+static int topbar_inset(void)
+{
+    return read_topbar_mode() == 2 ? 8 : TOPBAR_H;
+}
+
 static uint32_t wp_sample(int style, int theme, int u, int v)
 {
     /* u/v are 0..256 in the wallpaper's virtual source coordinates. */
@@ -1329,8 +1345,86 @@ static uint32_t hp_accent(void)
     return read_theme() == 2 ? 0x00C9A96Eu : g_pal.tile;
 }
 
+static void draw_topbar_compact(void)
+{
+    int fw = (int)g_fw;
+    char tb[8];
+    clock_hhmm(tb);
+    int margin = 10, bar_top = 8, bar_h = 32;
+
+    /* 左胶囊：三圆点 + HEPU（S1/S2b 三胶囊风格，改为主题同步）。 */
+    int lw = 132;
+    fill_round_rect_blend(&g_surf, margin + 2, bar_top + 3, lw, bar_h, 16,
+                          0x000000, 36);
+    hui_surf_t left = { g_tb_layer_px, lw, bar_h, lw };
+    memset(g_tb_layer_px, 0, (size_t)lw * (size_t)bar_h * sizeof(uint32_t));
+    fill_round_rect(&left, 0, 0, lw, bar_h, 16, g_pal.topbar);
+    draw_round_outline(&left, 0, 0, lw, bar_h, 16, g_pal.sideborder);
+    uint32_t accent = hp_accent();
+    fill_circle(&left, 17, 16, 4, accent);
+    fill_circle(&left, 34, 16, 4, g_pal.sideborder);
+    fill_circle(&left, 51, 16, 4, g_pal.sideborder);
+    hui_draw_text_center_px(&left, 64, (bar_h - 12) / 2, 58, "HEPU", 12,
+                            g_pal.topfg);
+    composite_layer_a(&g_surf, &left, margin, bar_top, 224);
+
+    /* 中胶囊：独立时钟岛。 */
+    int cw = 132;
+    int cx = (fw - cw) / 2;
+    fill_round_rect_blend(&g_surf, cx + 2, bar_top + 3, cw, bar_h, 16,
+                          0x000000, 36);
+    hui_surf_t isl = { g_island_layer_px, cw, bar_h, cw };
+    memset(g_island_layer_px, 0, (size_t)cw * (size_t)bar_h * sizeof(uint32_t));
+    fill_round_rect(&isl, 0, 0, cw, bar_h, 16, g_pal.topbar);
+    draw_round_outline(&isl, 0, 0, cw, bar_h, 16, g_pal.sideborder);
+    hui_draw_text_center_px(&isl, 0, (bar_h - 20) / 2, cw, tb, 20, g_pal.topfg);
+    composite_layer_a(&g_surf, &isl, cx, bar_top, 224);
+
+    /* 右胶囊：wifi / speaker / gear / power，24px hpdesk 位图。 */
+    int rw = 154, rx = fw - margin - rw;
+    fill_round_rect_blend(&g_surf, rx + 2, bar_top + 3, rw, bar_h, 16,
+                          0x000000, 36);
+    hui_surf_t right = { g_tb_layer_px, rw, bar_h, rw };
+    memset(g_tb_layer_px, 0, (size_t)rw * (size_t)bar_h * sizeof(uint32_t));
+    fill_round_rect(&right, 0, 0, rw, bar_h, 16, g_pal.topbar);
+    draw_round_outline(&right, 0, 0, rw, bar_h, 16, g_pal.sideborder);
+    int icon_size = 24, icon_y = (bar_h - icon_size) / 2;
+    int wifi_x = 11, speaker_x = 47, gear_x = 83, power_x = 119;
+    int hotp = hit_power_button(g_cursor_x, g_cursor_y);
+    int armed = g_exit_armed_until > g_loop_ticks;
+    uint32_t pbg = armed ? g_pal.err : (hotp ? g_pal.btnhot : g_pal.topbar);
+    if (armed || hotp)
+        fill_circle(&right, power_x + icon_size / 2, icon_y + icon_size / 2,
+                    12, pbg);
+    hui_icon_bmp64(&right, power_x, icon_y, icon_size,
+                   armed ? 0x00FFFFFFu : g_pal.topfg, pbg, hs_ico64_power64);
+    hui_icon_bmp64(&right, gear_x, icon_y, icon_size, g_pal.topfg,
+                   g_pal.topbar, hs_ico64_gear64);
+    hui_icon_bmp64(&right, speaker_x, icon_y, icon_size, g_pal.topfg,
+                   g_pal.topbar, hs_ico64_speaker64);
+    hui_icon_bmp64(&right, wifi_x, icon_y, icon_size, g_pal.topfg,
+                   g_pal.topbar, hs_ico64_wifi64);
+    composite_layer_a(&g_surf, &right, rx, bar_top, 224);
+
+    if (armed) {
+        int bw = 190;
+        int bx = (fw - bw) / 2;
+        draw_card(bx, TOPBAR_H + 4, bw, 26, 13, g_pal.err, g_pal.err, 1);
+        hui_draw_text_center_px(&g_surf, bx, TOPBAR_H + 11, bw,
+                                "Click power to exit", 12, 0x00FFFFFFu);
+    }
+}
+
 static void draw_topbar(void)
 {
+    int top_mode = read_topbar_mode();
+    static int logged_topbar = -1;
+    if (top_mode != logged_topbar) {
+        printf("[DESK-SHELL] topbar=%s(%d)\n", g_topbar_names[top_mode], top_mode);
+        logged_topbar = top_mode;
+    }
+    if (top_mode == 2) return;
+    if (top_mode == 1) { draw_topbar_compact(); return; }
     int fw = (int)g_fw;
     char tb[8];
     clock_hhmm(tb);
@@ -1548,9 +1642,10 @@ static void blit_window(shell_win_t *w)
     const uint32_t *src = w->px;
     int sx = w->x, sy = w->y + HDESK_TITLE_H;
     int fast = (w->w == w->surf_w && w->h == w->surf_h);
+    int top_clip = topbar_inset();
     for (int yy = 0; yy < w->h; yy++) {
         int dy = sy + yy;
-        if (dy < TOPBAR_H || dy >= (int)g_fh) continue;
+        if (dy < top_clip || dy >= (int)g_fh) continue;
         uint32_t *drow = dst + (uint32_t)dy * (uint32_t)g_surf.stride;
         int syy = fast ? yy : (yy * w->surf_h / w->h);
         if (syy < 0) syy = 0;
