@@ -1,19 +1,44 @@
 /* ============================================================================
- * HepuOS K2.2 — settings_gui：ring3 桌面设置窗口
- * 提供三套桌面配色、六套壁纸与五种布局；写入 /data/k2_*，desk_shell 重绘时读取。
+ * HepuOS K2.2 / S2d — settings_gui：ring3 桌面设置中心
+ * 8 页壳（Appearance/Panels/System/About/Display/Accounts/Battery/Input）；
+ * Appearance 接真实后端（主题/壁纸/布局/顶栏，写 /data/k2_*，desk_shell 读盘重绘）；
+ * 其余页无后端项禁用并标注 PENDING BACKEND；About 为真实只读信息。
  * ========================================================================== */
 #include "ulib.h"
 #include "hepu/desk.h"
 
-#define WIN_W 620
-#define WIN_H 590
-#define THEME_Y 112
-#define WP_Y 238
-#define LAYOUT_Y 306
-#define TOPBAR_Y 370
+#define WIN_W 800
+#define WIN_H 540
+#define NAV_X 10
+#define NAV_W 148
+#define NAV_TOP 66
+#define NAV_H 36
+#define NAV_STEP 44
+#define CONT_X 184
+#define CONT_W 592
 #define O_WRONLY 1
 #define O_CREAT  0x40
 
+enum {
+    PG_APPEARANCE = 0, PG_PANELS, PG_SYSTEM, PG_ABOUT,
+    PG_DISPLAY, PG_ACCOUNTS, PG_BATTERY, PG_INPUT, PG_COUNT
+};
+static const char *const g_page_names[PG_COUNT] = {
+    "APPEARANCE", "PANELS", "SYSTEM", "ABOUT",
+    "DISPLAY", "ACCOUNTS", "BATTERY", "INPUT"
+};
+static const char *const g_page_sub[PG_COUNT] = {
+    "THEME, WALLPAPER, LAYOUT AND TOP BAR",
+    "SIDEBAR, WEATHER CARD AND TASKBAR",
+    "LANGUAGE, DATE/TIME AND SERVICES",
+    "READ-ONLY SYSTEM INFORMATION",
+    "SCREEN, SCALE AND POWER SAVING",
+    "LOCAL ACCOUNTS AND SIGN-IN",
+    "BATTERY AND POWER MODES",
+    "KEYBOARD, MOUSE AND INPUT METHODS"
+};
+
+static int g_page = PG_APPEARANCE;
 static int g_theme = 1;
 static int g_wallpaper;
 static int g_layout;
@@ -28,6 +53,27 @@ static const char *const g_wp_layout_names[5] = {
     "FILL", "FIT", "STRETCH", "TILE", "CENTER"
 };
 static const char *const g_topbar_names[3] = {"FULL", "COMPACT", "HIDDEN"};
+
+/* 无后端项（禁用，点击仅打日志） */
+#define MAX_PENDING 6
+static const char *const g_panel_items[] = {
+    "APPS SIDEBAR", "WEATHER CARD", "TASKBAR", "NOTIFICATIONS"
+};
+static const char *const g_system_items[] = {
+    "LANGUAGE & REGION", "DATE & TIME", "SERVICES & STARTUP", "STORAGE & UPDATES"
+};
+static const char *const g_display_items[] = {
+    "RESOLUTION", "UI SCALE", "REFRESH RATE", "NIGHT LIGHT"
+};
+static const char *const g_account_items[] = {
+    "USER ACCOUNTS", "LOCK SCREEN", "SIGN-IN OPTIONS", "PASSWORD"
+};
+static const char *const g_battery_items[] = {
+    "BATTERY STATUS", "POWER MODE", "CHARGE LIMIT", "POWER PROFILES"
+};
+static const char *const g_input_items[] = {
+    "KEYBOARD LAYOUT", "MOUSE & TOUCHPAD", "INPUT METHODS / IME", "KEYBOARD SHORTCUTS"
+};
 
 static int read_digit_file(const char *path, int lo, int hi, int def)
 {
@@ -62,15 +108,19 @@ static void write_layout(int l) { write_digit_file("/data/k2_wallpaper_layout", 
 static int read_topbar(void) { return read_digit_file("/data/k2_topbar", 0, 2, 0); }
 static void write_topbar(int m) { write_digit_file("/data/k2_topbar", m); }
 
-static void rect_button(hdesk_t *d, int idx)
+static void text_right(hui_surf_t *s, int right_x, int y, const char *t, int px, uint32_t c)
 {
-    int x = 24 + (idx % 3) * 190;
-    int y = THEME_Y;
-    hdesk_fill_rect(d, x, y, 172, 86, g_swatch[idx]);
-    hdesk_draw_frame(d, x, y, 172, 86, g_theme == idx + 1 ? 4 : 2,
+    hui_draw_text_px(s, right_x - hui_text_width(t, px), y, t, px, c);
+}
+
+static void rect_button(hdesk_t *d, int idx, int y)
+{
+    int x = CONT_X + idx * 196;
+    hdesk_fill_rect(d, x, y, 180, 76, g_swatch[idx]);
+    hdesk_draw_frame(d, x, y, 180, 76, g_theme == idx + 1 ? 3 : 2,
                      g_theme == idx + 1 ? HUI_COLOR_OK : HUI_COLOR_BORDER);
-    hdesk_fill_rect(d, x + 4, y + 40, 164, 42, HUI_COLOR_WINDOW);
-    hdesk_draw_text(d, x + 12, y + 48, g_names[idx], 2, HUI_COLOR_TEXT);
+    hdesk_fill_rect(d, x + 3, y + 32, 174, 41, HUI_COLOR_WINDOW);
+    hui_draw_text_px(&d->surf, x + 10, y + 38, g_names[idx], 11, HUI_COLOR_TEXT);
     char tag[24];
     int p = 0;
     const char *pre = "THEME ";
@@ -81,103 +131,251 @@ static void rect_button(hdesk_t *d, int idx)
         for (int k = 0; cur[k] && p < 22; k++) tag[p++] = cur[k];
     }
     tag[p] = 0;
-    hdesk_draw_text(d, x + 12, y + 68, tag, 1, HUI_COLOR_TEXT);
+    hui_draw_text_px(&d->surf, x + 10, y + 56, tag, 10, HUI_COLOR_MUTED);
 }
 
 static void pill_button(hdesk_t *d, int x, int y, int w, int h,
                         const char *label, int on)
 {
     hdesk_fill_rect(d, x, y, w, h, on ? HUI_COLOR_ACCENT : HUI_COLOR_BTN);
-    hdesk_draw_frame(d, x, y, w, h, 2, on ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
-    hui_draw_text_center_px(&d->surf, x, y + (h - 12) / 2, w, label, 12,
+    hdesk_draw_frame(d, x, y, w, h, on ? 2 : 1,
+                     on ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
+    hui_draw_text_center_px(&d->surf, x, y + (h - 11) / 2, w, label, 11,
                             on ? HUI_COLOR_WINDOW : HUI_COLOR_TEXT);
 }
 
 static void wp_rect(int i, int *x, int *y, int *w, int *h)
 {
-    *x = 24 + i * 92;
-    *y = WP_Y;
-    *w = 88;
-    *h = 30;
+    *x = CONT_X + i * 99; *y = 200; *w = 88; *h = 30;
 }
 
 static void layout_rect(int i, int *x, int *y, int *w, int *h)
 {
-    *x = 24 + i * 114;
-    *y = LAYOUT_Y;
-    *w = 106;
-    *h = 28;
+    *x = CONT_X + i * 116; *y = 266; *w = 104; *h = 28;
 }
 
 static void topbar_rect(int i, int *x, int *y, int *w, int *h)
 {
-    *x = 24 + i * 114;
-    *y = TOPBAR_Y;
-    *w = 106;
-    *h = 28;
+    *x = CONT_X + i * 136; *y = 332; *w = 124; *h = 28;
 }
 
-static void draw_ui(hdesk_t *d)
+static void pending_row(hdesk_t *d, int idx, const char *label)
 {
-    hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
+    int y = 86 + idx * 52;
+    hdesk_fill_rect(d, CONT_X, y, CONT_W, 44, HUI_COLOR_ROW);
+    hdesk_draw_frame(d, CONT_X, y, CONT_W, 44, 1, HUI_COLOR_BORDER);
+    hui_draw_text_px(&d->surf, CONT_X + 16, y + 15, label, 12, HUI_COLOR_TEXT);
+    text_right(&d->surf, CONT_X + CONT_W - 16, y + 15, "PENDING BACKEND", 10,
+               HUI_COLOR_MUTED);
+}
 
-    hdesk_draw_text(d, 24, 16, "HEPUOS 0.69.3  -  HPDESK RING3 APPEARANCE", 2, HUI_COLOR_ACCENT);
-    hdesk_draw_text(d, 24, 46,
-                    "COMPOSITOR: /BIN/UDESK64.ELF (USERSPACE)", 1, HUI_COLOR_MUTED);
-    hdesk_draw_text(d, 24, 64,
-                    "WINDOWS: IPC CONTROL + SHM SURFACES, NO LFB ACCESS", 1, HUI_COLOR_MUTED);
+static void info_row(hdesk_t *d, int idx, const char *label, const char *value)
+{
+    int y = 86 + idx * 48;
+    hdesk_fill_rect(d, CONT_X, y, CONT_W, 40, HUI_COLOR_ROW);
+    hdesk_draw_frame(d, CONT_X, y, CONT_W, 40, 1, HUI_COLOR_BORDER);
+    hui_draw_text_px(&d->surf, CONT_X + 16, y + 13, label, 11, HUI_COLOR_MUTED);
+    text_right(&d->surf, CONT_X + CONT_W - 16, y + 12, value, 12, HUI_COLOR_TEXT);
+}
 
-    hdesk_draw_text(d, 24, 90, "APPEARANCE - CLICK A THEME", 1, HUI_COLOR_TEXT);
-    for (int i = 0; i < 3; i++) rect_button(d, i);
+static void draw_appearance(hdesk_t *d)
+{
+    hui_draw_text_px(&d->surf, CONT_X, 74, "APPEARANCE - CLICK A THEME", 11, HUI_COLOR_MUTED);
+    for (int i = 0; i < 3; i++) rect_button(d, i, 92);
 
-    hdesk_draw_text(d, 24, 220, "WALLPAPER - CLICK A STYLE", 1, HUI_COLOR_TEXT);
+    hui_draw_text_px(&d->surf, CONT_X, 180, "WALLPAPER - CLICK A STYLE", 11, HUI_COLOR_MUTED);
     for (int i = 0; i < 6; i++) {
         int bx, by, bw, bh;
         wp_rect(i, &bx, &by, &bw, &bh);
         pill_button(d, bx, by, bw, bh, g_wp_names[i], g_wallpaper == i);
     }
 
-    hdesk_draw_text(d, 24, 288, "WALLPAPER LAYOUT", 1, HUI_COLOR_TEXT);
+    hui_draw_text_px(&d->surf, CONT_X, 246, "WALLPAPER LAYOUT", 11, HUI_COLOR_MUTED);
     for (int i = 0; i < 5; i++) {
         int bx, by, bw, bh;
         layout_rect(i, &bx, &by, &bw, &bh);
         pill_button(d, bx, by, bw, bh, g_wp_layout_names[i], g_layout == i);
     }
 
-    hdesk_draw_text(d, 24, 352, "TOP BAR - CLICK A DISPLAY MODE", 1, HUI_COLOR_TEXT);
+    hui_draw_text_px(&d->surf, CONT_X, 312, "TOP BAR - CLICK A DISPLAY MODE", 11, HUI_COLOR_MUTED);
     for (int i = 0; i < 3; i++) {
         int bx, by, bw, bh;
         topbar_rect(i, &bx, &by, &bw, &bh);
         pill_button(d, bx, by, bw, bh, g_topbar_names[i], g_topbar == i);
     }
+    hui_draw_text_px(&d->surf, CONT_X, 372,
+                     "FULL: WIDE BAR   COMPACT: THREE PILLS   HIDDEN: NO TOP BAR", 10,
+                     HUI_COLOR_MUTED);
 
-    hdesk_draw_text(d, 24, 420,
-                    "STARTUP: IF THE FINAL DESKTOP FAILS TO START,", 1, HUI_COLOR_TEXT);
-    hdesk_draw_text(d, 24, 438,
-                    "THE KERNEL FALLS BACK TO AN 80X25 TEXT CONSOLE + SHELL.", 1, HUI_COLOR_TEXT);
-    hdesk_draw_text(d, 24, 468,
-                    "SERVICES: NET / DHCP / SERVICE MONITOR PUMPED DURING SLEEP;", 1, HUI_COLOR_MUTED);
-    hdesk_draw_text(d, 24, 486,
-                    "LOGD WORKER LAUNCHED BY THE SHELL EVERY 6 SECONDS.", 1, HUI_COLOR_MUTED);
+    hui_draw_text_px(&d->surf, CONT_X, 410,
+                     "STARTUP: IF THE FINAL DESKTOP FAILS TO START,", 10, HUI_COLOR_TEXT);
+    hui_draw_text_px(&d->surf, CONT_X, 428,
+                     "THE KERNEL FALLS BACK TO AN 80X25 TEXT CONSOLE + SHELL.", 10,
+                     HUI_COLOR_TEXT);
+    hui_draw_text_px(&d->surf, CONT_X, 454,
+                     "THEME / WALLPAPER / LAYOUT / TOPBAR ARE STORED UNDER /DATA/K2_*", 10,
+                     HUI_COLOR_MUTED);
+}
 
+static void draw_pending_list(hdesk_t *d, const char *const *items, int n)
+{
+    for (int i = 0; i < n; i++) pending_row(d, i, items[i]);
+    hui_draw_text_px(&d->surf, CONT_X, 86 + n * 52 + 12,
+                     "NO RING3 BACKEND YET - ITEMS ARE DISABLED, NOT FAKE SWITCHES.", 10,
+                     HUI_COLOR_MUTED);
+}
+
+static void draw_page(hdesk_t *d)
+{
+    /* 左侧导航栏 */
+    hdesk_fill_rect(d, 0, 0, 168, WIN_H, HUI_COLOR_ROW);
+    hdesk_draw_frame(d, 0, 0, 168, WIN_H, 1, HUI_COLOR_BORDER);
+    hui_draw_text_px(&d->surf, 18, 18, "SETTINGS", 16, HUI_COLOR_ACCENT);
+    hui_draw_text_px(&d->surf, 18, 42, "HEPUOS 0.69.3 - RING3", 10, HUI_COLOR_MUTED);
+    for (int i = 0; i < PG_COUNT; i++) {
+        int y = NAV_TOP + i * NAV_STEP;
+        int on = (g_page == i);
+        if (on) {
+            hdesk_fill_rect(d, NAV_X, y, NAV_W, NAV_H, HUI_COLOR_ACCENT);
+        } else {
+            hdesk_fill_rect(d, NAV_X, y, NAV_W, NAV_H, HUI_COLOR_ROW);
+        }
+        hui_draw_text_px(&d->surf, NAV_X + 12, y + 12, g_page_names[i], 11,
+                         on ? HUI_COLOR_WINDOW : HUI_COLOR_TEXT);
+    }
+    hui_draw_text_px(&d->surf, 16, WIN_H - 26, "UP/DOWN PAGE   ESC EXIT", 10,
+                     HUI_COLOR_MUTED);
+
+    /* 右侧内容区 */
+    hdesk_fill_rect(d, 168, 0, WIN_W - 168, WIN_H, HUI_COLOR_WINDOW);
+    hui_draw_text_px(&d->surf, CONT_X, 18, g_page_names[g_page], 18, HUI_COLOR_TEXT);
+    hui_draw_text_px(&d->surf, CONT_X, 44, g_page_sub[g_page], 10, HUI_COLOR_MUTED);
+    hdesk_fill_rect(d, CONT_X, 63, CONT_W, 1, HUI_COLOR_BORDER);
+
+    if (g_page == PG_APPEARANCE) draw_appearance(d);
+    else if (g_page == PG_PANELS) draw_pending_list(d, g_panel_items, 4);
+    else if (g_page == PG_SYSTEM) draw_pending_list(d, g_system_items, 4);
+    else if (g_page == PG_ABOUT) {
+        info_row(d, 0, "OS VERSION", "HEPUOS 0.69.3");
+        info_row(d, 1, "DESKTOP", "/BIN/UDESK64.ELF (RING3)");
+        info_row(d, 2, "ARCHITECTURE", "X86_64");
+        info_row(d, 3, "GRAPHICS", "IPC CONTROL + SHM SURFACES");
+        info_row(d, 4, "FALLBACK", "80X25 TEXT CONSOLE + SHELL");
+        info_row(d, 5, "SETTINGS CENTER", "S2D 8-PAGE SHELL");
+        hui_draw_text_px(&d->surf, CONT_X, 86 + 6 * 48 + 10,
+                         "READ-ONLY INFORMATION FROM THE RING3 DESKTOP BASELINE.", 10,
+                         HUI_COLOR_MUTED);
+    }
+    else if (g_page == PG_DISPLAY) draw_pending_list(d, g_display_items, 4);
+    else if (g_page == PG_ACCOUNTS) draw_pending_list(d, g_account_items, 4);
+    else if (g_page == PG_BATTERY) draw_pending_list(d, g_battery_items, 4);
+    else if (g_page == PG_INPUT) draw_pending_list(d, g_input_items, 4);
+
+    /* 底部状态栏：只显示真实生效的设置值 */
     char foot[160];
     int p = 0;
-    const char *a = "THEME ";
-    for (; *a; a++) foot[p++] = *a;
+    const char *a = "THEME "; for (; *a; a++) foot[p++] = *a;
     itoa(g_theme, foot + p, 10); while (foot[p]) p++;
-    const char *b = "  WALLPAPER ";
-    for (; *b; b++) foot[p++] = *b;
+    const char *b = "  WALLPAPER "; for (; *b; b++) foot[p++] = *b;
     itoa(g_wallpaper, foot + p, 10); while (foot[p]) p++;
-    const char *c = "  LAYOUT ";
-    for (; *c; c++) foot[p++] = *c;
+    const char *c = "  LAYOUT "; for (; *c; c++) foot[p++] = *c;
     itoa(g_layout, foot + p, 10); while (foot[p]) p++;
-    const char *tb = "  TOPBAR ";
-    for (; *tb; tb++) foot[p++] = *tb;
+    const char *tb = "  TOPBAR "; for (; *tb; tb++) foot[p++] = *tb;
     itoa(g_topbar, foot + p, 10); while (foot[p]) p++;
-    const char *e = "  ESC=EXIT";
-    for (; *e && p < 158; e++) foot[p++] = *e;
     foot[p] = 0;
-    hdesk_draw_text(d, 24, WIN_H - 28, foot, 1, HUI_COLOR_MUTED);
+    hui_draw_text_px(&d->surf, CONT_X, WIN_H - 26, foot, 10, HUI_COLOR_MUTED);
+}
+
+static void select_page(int pg)
+{
+    if (pg < 0) pg = 0;
+    if (pg >= PG_COUNT) pg = PG_COUNT - 1;
+    if (pg == g_page) return;
+    g_page = pg;
+    g_need_draw = 1;
+    printf("[SETTINGS-GUI] page=%d name=%s\n", g_page, g_page_names[g_page]);
+}
+
+static void handle_click(int x, int y)
+{
+    /* 左栏导航 */
+    for (int i = 0; i < PG_COUNT; i++) {
+        int ny = NAV_TOP + i * NAV_STEP;
+        if (hdesk_hit(x, y, NAV_X, ny, NAV_W, NAV_H)) {
+            select_page(i);
+            return;
+        }
+    }
+    if (g_page == PG_APPEARANCE) {
+        for (int i = 0; i < 3; i++) {
+            if (hdesk_hit(x, y, CONT_X + i * 196, 92, 180, 76)) {
+                g_theme = i + 1;
+                write_theme(g_theme);
+                hui_theme_apply(g_theme);
+                g_need_draw = 1;
+                printf("[SETTINGS-GUI] theme=%d\n", g_theme);
+                return;
+            }
+        }
+        for (int i = 0; i < 6; i++) {
+            int bx, by, bw, bh;
+            wp_rect(i, &bx, &by, &bw, &bh);
+            if (hdesk_hit(x, y, bx, by, bw, bh)) {
+                g_wallpaper = i;
+                write_wallpaper(i);
+                g_need_draw = 1;
+                printf("[SETTINGS-GUI] wallpaper=%d\n", i);
+                return;
+            }
+        }
+        for (int i = 0; i < 5; i++) {
+            int bx, by, bw, bh;
+            layout_rect(i, &bx, &by, &bw, &bh);
+            if (hdesk_hit(x, y, bx, by, bw, bh)) {
+                g_layout = i;
+                write_layout(i);
+                g_need_draw = 1;
+                printf("[SETTINGS-GUI] layout=%d\n", i);
+                return;
+            }
+        }
+        for (int i = 0; i < 3; i++) {
+            int bx, by, bw, bh;
+            topbar_rect(i, &bx, &by, &bw, &bh);
+            if (hdesk_hit(x, y, bx, by, bw, bh)) {
+                g_topbar = i;
+                write_topbar(i);
+                g_need_draw = 1;
+                printf("[SETTINGS-GUI] topbar=%d\n", i);
+                return;
+            }
+        }
+        return;
+    }
+    /* 非 Appearance：仅记录禁用的待后端项点击，不改任何状态 */
+    const char *const *items = NULL;
+    if (g_page == PG_PANELS) items = g_panel_items;
+    else if (g_page == PG_SYSTEM) items = g_system_items;
+    else if (g_page == PG_DISPLAY) items = g_display_items;
+    else if (g_page == PG_ACCOUNTS) items = g_account_items;
+    else if (g_page == PG_BATTERY) items = g_battery_items;
+    else if (g_page == PG_INPUT) items = g_input_items;
+    if (items) {
+        for (int i = 0; i < 4; i++) {
+            if (hdesk_hit(x, y, CONT_X, 86 + i * 52, CONT_W, 44)) {
+                printf("[SETTINGS-GUI] disabled page=%d item=%d name=%s\n",
+                       g_page, i, items[i]);
+                return;
+            }
+        }
+    } else if (g_page == PG_ABOUT) {
+        for (int i = 0; i < 6; i++) {
+            if (hdesk_hit(x, y, CONT_X, 86 + i * 48, CONT_W, 40)) {
+                printf("[SETTINGS-GUI] readonly page=about item=%d\n", i);
+                return;
+            }
+        }
+    }
 }
 
 int main(void)
@@ -193,10 +391,10 @@ int main(void)
     g_layout = read_layout();
     g_topbar = read_topbar();
     hui_theme_apply(g_theme);
-    draw_ui(&d);
+    draw_page(&d);
     hdesk_commit(&d);
-    printf("[SETTINGS-GUI] READY pid=%d theme=%d wallpaper=%d layout=%d topbar=%d\n",
-           getpid(), g_theme, g_wallpaper, g_layout, g_topbar);
+    printf("[SETTINGS-GUI] READY pid=%d page=%d pages=%d theme=%d wallpaper=%d layout=%d topbar=%d\n",
+           getpid(), g_page, PG_COUNT, g_theme, g_wallpaper, g_layout, g_topbar);
 
     int quit = 0, ticks = 0, prev_buttons = 0;
     while (!quit) {
@@ -204,7 +402,10 @@ int main(void)
         while (hdesk_poll_event(&d, &kind, &code, &x, &y, &buttons)) {
             if (kind == HDESK_EV_KEY) {
                 if (code == 27) quit = 1;
-                else if (code == '1' || code == '2' || code == '3') {
+                else if (code == 0x90) select_page(g_page - 1);
+                else if (code == 0x91) select_page(g_page + 1);
+                else if (g_page == PG_APPEARANCE &&
+                         (code == '1' || code == '2' || code == '3')) {
                     g_theme = code - '0';
                     write_theme(g_theme);
                     hui_theme_apply(g_theme);
@@ -215,54 +416,11 @@ int main(void)
                 int pressed = (buttons & 1) && !(prev_buttons & 1);
                 prev_buttons = buttons;
                 if (!pressed) continue;
-                for (int i = 0; i < 3; i++) {
-                    int bx = 24 + i * 190, by = THEME_Y;
-                    if (hdesk_hit(x, y, bx, by, 172, 86)) {
-                        g_theme = i + 1;
-                        write_theme(g_theme);
-                        hui_theme_apply(g_theme);
-                        g_need_draw = 1;
-                        printf("[SETTINGS-GUI] theme=%d\n", g_theme);
-                        break;
-                    }
-                }
-                for (int i = 0; i < 6; i++) {
-                    int bx, by, bw, bh;
-                    wp_rect(i, &bx, &by, &bw, &bh);
-                    if (hdesk_hit(x, y, bx, by, bw, bh)) {
-                        g_wallpaper = i;
-                        write_wallpaper(i);
-                        g_need_draw = 1;
-                        printf("[SETTINGS-GUI] wallpaper=%d\n", i);
-                        break;
-                    }
-                }
-                for (int i = 0; i < 5; i++) {
-                    int bx, by, bw, bh;
-                    layout_rect(i, &bx, &by, &bw, &bh);
-                    if (hdesk_hit(x, y, bx, by, bw, bh)) {
-                        g_layout = i;
-                        write_layout(i);
-                        g_need_draw = 1;
-                        printf("[SETTINGS-GUI] layout=%d\n", i);
-                        break;
-                    }
-                }
-                for (int i = 0; i < 3; i++) {
-                    int bx, by, bw, bh;
-                    topbar_rect(i, &bx, &by, &bw, &bh);
-                    if (hdesk_hit(x, y, bx, by, bw, bh)) {
-                        g_topbar = i;
-                        write_topbar(i);
-                        g_need_draw = 1;
-                        printf("[SETTINGS-GUI] topbar=%d\n", i);
-                        break;
-                    }
-                }
+                handle_click(x, y);
             }
         }
         if (g_need_draw) {
-            draw_ui(&d);
+            draw_page(&d);
             hdesk_commit(&d);
             g_need_draw = 0;
         }

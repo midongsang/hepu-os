@@ -58,7 +58,7 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 
 ## 现在能做什么
 
-- **桌面与会话（64 位 ring3 `desk_shell`，hpdesk 外观迁入 S2c）**：默认桌面为 `/bin/udesk64.elf`，
+- **桌面与会话（64 位 ring3 `desk_shell`，hpdesk 外观迁入 S2d）**：默认桌面为 `/bin/udesk64.elf`，
   已迁入 hpdesk 0.69.3 外观基线：渐变壁纸、全宽半透明胶囊顶栏 + 居中时钟岛 + 4 枚位图状态图标、
   48 px DejaVu TTF 大时钟与 20 px 日期、可收起左侧 `APPS` / `WEATHER` 侧栏（280×500 面板，3 列
   80×88 图标格，4 行×3 列可视 + 右侧滚动条，收起状态持久化 `/data/k2_sidebar_open`；hpdesk 同源 32 px 图标位图与 10 px 换行标签：Terminal、Files、Tasks、Settings、
@@ -66,7 +66,7 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
   窗口最多 6 个，统一 compositor 浅暖圆角标题栏（含 18 px 应用图标 + TTF 标题，内置应用不再画重复顶栏），
   支持拖拽、最小化、最大化/还原、任务条恢复与关闭，有窗口时才显示底部任务条；内置应用随主题 1/2/3
   同步换肤；Terminal 使用 ASCII 等宽子集 `OpenMonoNerd-ASCII.ttf`（14 px/cell 9，`COLS=78`）；
-  Settings 可选 6 套壁纸：`DEFAULT`（运行时解码 `/usr/share/wallpapers/wallpaper.png`）、`WARM`
+  Settings 为 800×540 8 页设置中心（Appearance / Panels / System / About / Display / Accounts / Battery / Input）：Appearance 提供 3 主题、6 套壁纸、5 种布局与 3 种顶栏模式真实设置，About 显示只读基线信息，其余 6 页无后端项禁用并标注 `PENDING BACKEND`；支持鼠标导航、Up/Down 翻页与 Esc 关闭。壁纸包括：`DEFAULT`（运行时解码 `/usr/share/wallpapers/wallpaper.png`）、`WARM`
   （`wallpaper-1.png`）、`SANTORINI`（`wallpaper-2.png`，1600×900）、`DUSK`、`OCEAN`、`SOLID`，以及
   5 种真实布局（`FILL` 等比覆盖裁剪 / `FIT` 完整留边 / `STRETCH` 非等比铺满 / `TILE` 原尺寸平铺 /
   `CENTER` 原尺寸居中），配置写入 `/data/k2_wallpaper`、`/data/k2_wallpaper_layout`（旧编号一次迁移）
@@ -158,7 +158,7 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
   摄像头、GPS、NVMe、Secure Boot 未对接；包管理/更新回滚/恢复、30 天不依赖宿主的长跑未做；
   安装器真机双盘、USB 写盘与高 LBA 真机、图标字体全量管线仍待收口。
 - **32 位**：默认 `udesk` 是最小 ring3 窗口合成器，不等于 64 位 `desk_shell` 桌面；
-- **64 位桌面边界**：文本回退控制台仅支持 ASCII 可见字符（中文无字形）；`hs_oobe` 图形首启向导尚未接入 `desk_shell`（默认镜像跳过首启）；hpdesk 外观已有左侧栏/天气卡、独立程序启动器、三主题同步换肤、PNG 图片壁纸与五种布局持久化，但完整设置中心、窗口管理/工作区、锁屏/登录、控制中心、实时天气等完整 hpdesk 能力尚未迁入（鼠标滚轮受 ring3 输入 ABI 限制待扩展，见 `OPEN-DESK-WHEEL-01`）；
+- **64 位桌面边界**：文本回退控制台仅支持 ASCII 可见字符（中文无字形）；`hs_oobe` 图形首启向导尚未接入 `desk_shell`（默认镜像跳过首启）；hpdesk 外观已有左侧栏/天气卡、独立程序启动器、8 页设置中心（Appearance 真实后端 + About 只读，其余页标 `PENDING BACKEND`）、三主题同步换肤、PNG 图片壁纸与五种布局持久化，但窗口管理/工作区、右键菜单/预测锥、锁屏/登录、控制中心、实时天气等完整 hpdesk 能力尚未迁入（鼠标滚轮受 ring3 输入 ABI 限制待扩展，见 `OPEN-DESK-WHEEL-01`）；
   `/proc` 目前只有 4 个只读文件，复杂 Linux 程序长尾 syscall 仍需按真实程序补齐。
 - **工程与工具链**：CI 目前只覆盖构建 + QEMU 启动冒烟；完整 `gate64`/G1/G4 仍依赖本地
   构建缓存与脚本；原生 GUI SDK 与从零复现全工具链的门禁尚未完成。
@@ -193,9 +193,33 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
 </p>
 
 <p align="center">
-  <a href="docs/assets/settings-wallpaper-png-2026-12-26.png" title="点击查看原图"><img src="docs/assets/settings-wallpaper-png-2026-12-26.png" width="860" alt="Settings 壁纸与顶栏模式"></a>
+  <a href="docs/assets/settings-s2d-appearance-2026-12-26.png" title="点击查看原图"><img src="docs/assets/settings-s2d-appearance-2026-12-26.png" width="860" alt="S2d 设置中心 Appearance 页"></a>
   <br>
-  <sub>Settings：6 套壁纸（DEFAULT/WARM/SANTORINI/DUSK/OCEAN/SOLID）、5 种真实布局与 TOP BAR 显示模式 FULL/COMPACT/HIDDEN；点击写 /data/k2_* 即时生效并持久化（QEMU 1024×768 实拍，2026-12-26）</sub>
+  <sub>S2d 设置中心：800×540，8 页左栏导航；Appearance 真实后端（3 主题 / 6 壁纸 / 5 布局 / 3 顶栏模式），底部实时显示当前生效值（QEMU 1024×768 实拍，2026-12-26）</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/settings-s2d-dark-options-2026-12-26.png" title="点击查看原图"><img src="docs/assets/settings-s2d-dark-options-2026-12-26.png" width="860" alt="S2d 设置中心深色主题与 DUSK/STRETCH/COMPACT"></a>
+  <br>
+  <sub>S2d：点击主题 2 即时切 DEEP TEAL 深色，再选 DUSK 壁纸、STRETCH 布局、COMPACT 顶栏；desk_shell 串口确认联动生效</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/settings-s2d-pending-2026-12-26.png" title="点击查看原图"><img src="docs/assets/settings-s2d-pending-2026-12-26.png" width="860" alt="S2d 设置中心 Input 待后端页"></a>
+  <br>
+  <sub>S2d：Panels/System/Display/Accounts/Battery/Input 无后端项禁用并标注 <code>PENDING BACKEND</code>，点击只打日志、不做假开关</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/settings-s2d-about-2026-12-26.png" title="点击查看原图"><img src="docs/assets/settings-s2d-about-2026-12-26.png" width="860" alt="S2d 设置中心 About 只读页"></a>
+  <br>
+  <sub>S2d：About 真实只读信息（HEPUOS 0.69.3 / <code>/bin/udesk64.elf</code> ring3 / x86_64 / IPC+SHM / 文本回退）</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/settings-wallpaper-png-2026-12-26.png" title="点击查看原图"><img src="docs/assets/settings-wallpaper-png-2026-12-26.png" width="860" alt="Settings 壁纸与顶栏模式（S2b 历史单页）"></a>
+  <br>
+  <sub>S2b 历史单页 Settings：6 套壁纸、5 种布局与顶栏模式；S2d 已替换为 8 页设置中心</sub>
 </p>
 
 <p align="center">
