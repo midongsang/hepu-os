@@ -58,7 +58,7 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 
 ## 现在能做什么
 
-- **桌面与会话（64 位 ring3 `desk_shell`，hpdesk 外观迁入 S2b③a）**：默认桌面为 `/bin/udesk64.elf`，
+- **桌面与会话（64 位 ring3 `desk_shell`，hpdesk 外观迁入 S2b③b）**：默认桌面为 `/bin/udesk64.elf`，
   已迁入 hpdesk 0.69.3 外观基线：渐变壁纸、全宽半透明胶囊顶栏 + 居中时钟岛 + 4 枚位图状态图标、
   48 px DejaVu TTF 大时钟与 20 px 日期、可收起左侧 `APPS` / `WEATHER` 侧栏（280×500 面板，3 列
   80×88 图标格，hpdesk 同源 32 px 图标位图与 10 px 换行标签：Terminal、Files、Tasks、Settings、
@@ -66,15 +66,17 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
   窗口最多 6 个，统一 compositor 浅暖圆角标题栏（含 18 px 应用图标 + TTF 标题，内置应用不再画重复顶栏），
   支持拖拽、最小化、最大化/还原、任务条恢复与关闭，有窗口时才显示底部任务条；内置应用随主题 1/2/3
   同步换肤；Terminal 使用 ASCII 等宽子集 `OpenMonoNerd-ASCII.ttf`（14 px/cell 9，`COLS=78`）；
-  Settings 可选 6 套程序化壁纸（DEFAULT/DUSK/OCEAN/SUNRISE/FOREST/SOLID）与 5 种布局
-  （FILL/FIT/TILE/CENTER，STRETCH 暂同 FILL），配置写入 `/data/k2_wallpaper` 与
-  `/data/k2_wallpaper_layout` 并在重启后保持，留边/底色随主题 1/2/3 联动；顶栏显示模式也可在
-  Settings 切换：`FULL`（默认 hpdesk 全宽胶囊）/ `COMPACT`（三胶囊悬浮样式）/ `HIDDEN`（隐藏顶栏，
-  窗口可上移），写 `/data/k2_topbar` 即时生效并重启保持，FULL/COMPACT 随主题 1/2/3 换色；桌面失败/退出回退
-  80×25 帧缓冲文本控制台。`hpdesk` 保留为正统外观/能力基线，按
+  Settings 可选 6 套壁纸：`DEFAULT`（运行时解码 `/usr/share/wallpapers/wallpaper.png`）、`WARM`
+  （`wallpaper-1.png`）、`SANTORINI`（`wallpaper-2.png`，1600×900）、`DUSK`、`OCEAN`、`SOLID`，以及
+  5 种真实布局（`FILL` 等比覆盖裁剪 / `FIT` 完整留边 / `STRETCH` 非等比铺满 / `TILE` 原尺寸平铺 /
+  `CENTER` 原尺寸居中），配置写入 `/data/k2_wallpaper`、`/data/k2_wallpaper_layout`（旧编号一次迁移）
+  并在重启后保持，留边/底色随主题 1/2/3 联动；顶栏显示模式也可在 Settings 切换：`FULL`（默认 hpdesk
+  全宽胶囊）/ `COMPACT`（三胶囊悬浮样式）/ `HIDDEN`（隐藏顶栏，窗口可上移），写 `/data/k2_topbar`
+  即时生效并重启保持，FULL/COMPACT 随主题 1/2/3 换色；桌面失败/退出回退 80×25 帧缓冲文本控制台。
+  `hpdesk` 保留为正统外观/能力基线，按
   [桌面外观迁入路线](docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md) 逐项迁入；
-  PNG 图片壁纸与真实缩放/STRETCH、锁屏/登录、控制中心、OOBE、实时天气、CJK 字体等完整能力尚未迁入
-  （当前 TTF 子集仅 ASCII 32..126，内置 UI 仍英文），不作为默认能力宣称；
+  锁屏/登录、控制中心、OOBE、实时天气、CJK 字体等完整能力尚未迁入
+  （当前 TTF 子集仅 ASCII 32..126，内置 UI 仍英文；PNG 解码支持 8-bit 非隔行 ≤1600×900），不作为默认能力宣称；
   4K 后台缓冲、运行中分辨率切换与 EDID 探测在 64 位图形路径保留。
 - **Linux 用户态与图形兼容**：64 位动态 glibc ELF、pthread、TLS、dlopen、socket、fork、
   最小 `/proc`；32 位 i386 动态 ELF、fork/exec/pipe2、socketcall 与 pthread 已接通。
@@ -156,7 +158,7 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
   摄像头、GPS、NVMe、Secure Boot 未对接；包管理/更新回滚/恢复、30 天不依赖宿主的长跑未做；
   安装器真机双盘、USB 写盘与高 LBA 真机、图标字体全量管线仍待收口。
 - **32 位**：默认 `udesk` 是最小 ring3 窗口合成器，不等于 64 位 `desk_shell` 桌面；
-- **64 位桌面边界**：文本回退控制台仅支持 ASCII 可见字符（中文无字形）；`hs_oobe` 图形首启向导尚未接入 `desk_shell`（默认镜像跳过首启）；hpdesk 外观已有左侧栏/天气卡、三主题同步换肤与程序化壁纸/布局持久化，但 PNG 图片壁纸、锁屏/登录、控制中心、实时天气等完整 hpdesk 能力尚未迁入；
+- **64 位桌面边界**：文本回退控制台仅支持 ASCII 可见字符（中文无字形）；`hs_oobe` 图形首启向导尚未接入 `desk_shell`（默认镜像跳过首启）；hpdesk 外观已有左侧栏/天气卡、三主题同步换肤、PNG 图片壁纸与五种布局持久化，但锁屏/登录、控制中心、实时天气等完整 hpdesk 能力尚未迁入；
   `/proc` 目前只有 4 个只读文件，复杂 Linux 程序长尾 syscall 仍需按真实程序补齐。
 - **工程与工具链**：CI 目前只覆盖构建 + QEMU 启动冒烟；完整 `gate64`/G1/G4 仍依赖本地
   构建缓存与脚本；原生 GUI SDK 与从零复现全工具链的门禁尚未完成。
@@ -167,9 +169,9 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
 ## 界面
 
 <p align="center">
-  <a href="docs/assets/desktop-hpdesk-fonts-s2b3-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-hpdesk-fonts-s2b3-2026-12-26.png" width="860" alt="赫普OS 64 位 ring3 桌面（hpdesk 外观 S2b③a：TTF 字体与图标位图）"></a>
+  <a href="docs/assets/desktop-default-png-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-default-png-2026-12-26.png" width="860" alt="赫普OS 64 位 ring3 桌面（S2b③b：PNG 默认壁纸）"></a>
   <br>
-  <sub>64 位默认桌面 `desk_shell` · S2b③a：全宽顶栏 + 居中时钟岛 + 位图状态图标 + 48 px DejaVu TTF 时钟/20 px 日期 + Xcursor（QEMU 1024×768 实拍，2026-12-26）· 点击图片查看原图</sub>
+  <sub>64 位默认桌面 desk_shell · S2b③b：运行时解码 /usr/share/wallpapers/wallpaper.png 作为默认壁纸 + 全宽顶栏 + 居中时钟岛 + 位图状态图标 + 48 px DejaVu TTF 时钟/20 px 日期 + Xcursor（QEMU 1024×768 实拍，2026-12-26）· 点击图片查看原图</sub>
 </p>
 
 <p align="center">
@@ -179,9 +181,27 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
 </p>
 
 <p align="center">
-  <a href="docs/assets/settings-topbar-modes-2026-12-26.png" title="点击查看原图"><img src="docs/assets/settings-topbar-modes-2026-12-26.png" width="860" alt="Settings 新增 TOP BAR 显示模式"></a>
+  <a href="docs/assets/settings-wallpaper-png-2026-12-26.png" title="点击查看原图"><img src="docs/assets/settings-wallpaper-png-2026-12-26.png" width="860" alt="Settings 壁纸与顶栏模式"></a>
   <br>
-  <sub>Settings 新增 TOP BAR 显示模式：FULL / COMPACT / HIDDEN，选中高亮、写 /data/k2_topbar 即时生效并持久化（QEMU 1024×768 实拍，2026-12-26）</sub>
+  <sub>Settings：6 套壁纸（DEFAULT/WARM/SANTORINI/DUSK/OCEAN/SOLID）、5 种真实布局与 TOP BAR 显示模式 FULL/COMPACT/HIDDEN；点击写 /data/k2_* 即时生效并持久化（QEMU 1024×768 实拍，2026-12-26）</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/wallpaper-santorini-fill-2026-12-26.png" title="点击查看原图"><img src="docs/assets/wallpaper-santorini-fill-2026-12-26.png" width="860" alt="SANTORINI PNG 壁纸 FILL 布局"></a>
+  <br>
+  <sub>PNG 壁纸 SANTORINI（wallpaper-2.png，1600×900）· FILL：等比覆盖全屏并居中裁剪溢出（QEMU 1024×768 实拍）</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/wallpaper-santorini-stretch-2026-12-26.png" title="点击查看原图"><img src="docs/assets/wallpaper-santorini-stretch-2026-12-26.png" width="860" alt="SANTORINI PNG 壁纸 STRETCH 布局"></a>
+  <br>
+  <sub>同一张 SANTORINI 的 STRETCH 布局：忽略宽高比直接铺满 1024×768，与 FILL 有可见几何差异；FIT 上下留主题底色、CENTER 原尺寸居中、TILE 原尺寸平铺可切换</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/wallpaper-default-tile-2026-12-26.png" title="点击查看原图"><img src="docs/assets/wallpaper-default-tile-2026-12-26.png" width="860" alt="DEFAULT PNG 壁纸 TILE 布局"></a>
+  <br>
+  <sub>DEFAULT 壁纸（512×288）+ TILE：按源图原始尺寸平铺，1024×768 上可见 2 列×3 行重复分块（末行截断）</sub>
 </p>
 
 <p align="center">

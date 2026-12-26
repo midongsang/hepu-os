@@ -17,6 +17,7 @@
 #include "hepu/desk.h"
 #include "hepu/hpdesk_icons_data.h"
 #include "input_uapi.h"
+#include "wp_png.h"
 
 typedef struct {
     uint64_t phys;
@@ -122,7 +123,12 @@ static int g_bg_cache_wp = -1;
 static int g_bg_cache_layout = -1;
 static int g_bg_cache_w, g_bg_cache_h;
 static const char *const g_wp_names[6] = {
-    "DEFAULT", "DUSK", "OCEAN", "SUNRISE", "FOREST", "SOLID"
+    "DEFAULT", "WARM", "SANTORINI", "DUSK", "OCEAN", "SOLID"
+};
+static const char *const g_wp_png_paths[3] = {
+    "/usr/share/wallpapers/wallpaper.png",
+    "/usr/share/wallpapers/wallpaper-1.png",
+    "/usr/share/wallpapers/wallpaper-2.png"
 };
 static const char *const g_wp_layout_names[5] = {
     "FILL", "FIT", "STRETCH", "TILE", "CENTER"
@@ -146,6 +152,18 @@ static void append_int(char *dst, int *pos, int max, int v)
     char b[16];
     itoa(v, b, 10);
     append_str(dst, pos, max, b);
+}
+
+static void write_digit_file(const char *path, int v)
+{
+    char b[2];
+    b[0] = (char)('0' + v);
+    b[1] = 0;
+    int fd = open(path, O_WRONLY | O_CREAT);
+    if (fd >= 0) {
+        write(fd, b, 1);
+        close(fd);
+    }
 }
 
 static void write_small_file(const char *path, const char *s)
@@ -1165,6 +1183,29 @@ static int read_wallpaper_layout(void)
     return read_digit_file("/data/k2_wallpaper_layout", 0, 4, 0);
 }
 
+/* 壁纸编号在 S2b③b 对齐 hpdesk：0..2=PNG、3=DUSK、4=OCEAN、5=SOLID。
+ * 旧 S2b 的编号（0=DEFAULT,1=DUSK,2=OCEAN,3=SUNRISE,4=FOREST,5=SOLID）
+ * 只在没有 /data/k2_wp_schema 标记时做一次迁移；全新镜像构建时写入标记 2。 */
+static void ensure_wallpaper_schema(void)
+{
+    int fd = open("/data/k2_wp_schema", 0);
+    if (fd >= 0) { close(fd); return; }
+    fd = open("/data/k2_wallpaper", 0);
+    if (fd >= 0) {
+        char c = 0;
+        int n = read(fd, &c, 1);
+        close(fd);
+        int old = (n == 1 && c >= '0' && c <= '5') ? c - '0' : 0;
+        int nw = old;
+        if (old == 1) nw = 3;          /* 旧 DUSK -> 新 DUSK */
+        else if (old == 2) nw = 4;     /* 旧 OCEAN -> 新 OCEAN */
+        else if (old == 3 || old == 4) nw = 0; /* 临时 SUNRISE/FOREST -> DEFAULT PNG */
+        write_digit_file("/data/k2_wallpaper", nw);
+        printf("[DESK-SHELL] wallpaper schema 1->2 old=%d new=%d\n", old, nw);
+    }
+    write_digit_file("/data/k2_wp_schema", 2);
+}
+
 static int read_topbar_mode(void)
 {
     return read_digit_file("/data/k2_topbar", 0, 2, 0);
@@ -1175,21 +1216,33 @@ static int topbar_inset(void)
     return read_topbar_mode() == 2 ? 8 : TOPBAR_H;
 }
 
-static uint32_t wp_sample(int style, int theme, int u, int v)
+static wp_png_image_t g_wp_img;
+static int g_wp_img_style = -1;
+static int g_wp_img_ok;
+
+static int ensure_png_source(int style)
 {
-    /* u/v are 0..256 in the wallpaper's virtual source coordinates. */
-    if (style == 5) return g_pal.bg;
-    if (style == 1) {
-        /* Dusk: hpdesk 3 的紫→橙天空 + 落日 */
-        int dx = (u - 128) * 16 / 9;
-        int dy = v - 192;
-        if (dx * dx + dy * dy < 42 * 42) return 0x00FFD680u;
-        return lerp_rgb(0x002B1B3Du, 0x00E8834Au, v);
+    if (style < 0 || style > 2) return 0;
+    if (g_wp_img_style != style) {
+        g_wp_img_style = style;
+        g_wp_img_ok = 0;
+        int rc = wp_png_decode_file(g_wp_png_paths[style], &g_wp_img);
+        if (rc == 0) {
+            g_wp_img_ok = 1;
+            printf("[DESK-SHELL] wallpaper PNG style=%s path=%s ok %dx%d ch=%d\n",
+                   g_wp_names[style], g_wp_png_paths[style],
+                   g_wp_img.width, g_wp_img.height, g_wp_img.channels);
+        } else {
+            printf("[DESK-SHELL] wallpaper PNG style=%s path=%s rc=%d fallback=gradient\n",
+                   g_wp_names[style], g_wp_png_paths[style], rc);
+        }
     }
-    if (style == 2) return lerp_rgb(0x000B3B4Fu, 0x00123E7Cu, v);
-    if (style == 3) return lerp_rgb(0x006E2A4Au, 0x00F2B25Cu, v);
-    if (style == 4) return lerp_rgb(0x0012382Fu, 0x006E8F5Au, v);
-    /* 0 = default hpdesk theme-tinted gradient (same as S1/S2a) */
+    return g_wp_img_ok;
+}
+
+/* 旧程序化壁纸：作为 PNG 失败回退与 DUSK/OCEAN 预设的同一套源像素接口。 */
+static uint32_t wp_gradient_rgb(int theme, int u, int v)
+{
     uint32_t c00 = 0x0E3644u, c10 = 0x1C4954u, c01 = 0x14424Cu, c11 = 0x546452u;
     if (theme == 2) { c00 = 0x10161Bu; c10 = 0x1B242Au; c01 = 0x161D22u; c11 = 0x3A3028u; }
     else if (theme == 3) { c00 = 0x3D2B21u; c10 = 0x5A3E2Bu; c01 = 0x4B3325u; c11 = 0x9A744Au; }
@@ -1198,37 +1251,139 @@ static uint32_t wp_sample(int style, int theme, int u, int v)
     return lerp_rgb(top, bot, v);
 }
 
+/* u/v 使用 0..1024 的连续坐标，放大到屏幕时渐变/落日边缘不会出现 8-bit 台阶。 */
+static uint32_t wp_proc_rgb(int style, int theme, int u, int v)
+{
+    int u8 = u >> 2, v8 = v >> 2;
+    if (style == 3) {
+        /* DUSK: 紫→橙天空 + 落日 */
+        int dx = (u - 512) * 16 / 9;
+        int dy = v - 768;
+        if (dx * dx + dy * dy < 168 * 168) return 0x00FFD680u;
+        return lerp_rgb(0x002B1B3Du, 0x00E8834Au, v8);
+    }
+    if (style == 4) return lerp_rgb(0x000B3B4Fu, 0x00123E7Cu, v8);
+    return wp_gradient_rgb(theme, u8, v8);
+}
+
+static void wp_source_dims(int style, int *sw, int *sh)
+{
+    if (style >= 0 && style <= 2 && ensure_png_source(style)) {
+        *sw = g_wp_img.width;
+        *sh = g_wp_img.height;
+    } else {
+        /* 程序化预设与失败回退使用 512x288（16:9）虚拟源图。 */
+        *sw = 512;
+        *sh = 288;
+    }
+    if (*sw < 1) *sw = 1;
+    if (*sh < 1) *sh = 1;
+}
+
+static uint32_t wp_rgb_at_source(int style, int theme, int sx, int sy, int sw, int sh)
+{
+    if (sx < 0) sx = 0;
+    if (sy < 0) sy = 0;
+    if (sx >= sw) sx = sw - 1;
+    if (sy >= sh) sy = sh - 1;
+    if (style >= 0 && style <= 2 && g_wp_img_ok && g_wp_img_style == style)
+        return wp_png_rgb_at(&g_wp_img, sx, sy);
+    int u = sw > 1 ? sx * 1023 / (sw - 1) : 0;
+    int v = sh > 1 ? sy * 1023 / (sh - 1) : 0;
+    return wp_proc_rgb(style, theme, u, v);
+}
+
 static void build_bg_cache(int theme, int style, int layout, int w, int h)
 {
-    int dw = w > 1 ? w - 1 : 1;
-    int dh = h > 1 ? h - 1 : 1;
-    /* Fit/Center use a 16:9 virtual wallpaper region; Tile repeats a 256x144 tile. */
-    int fit_w = w, fit_h = w * 9 / 16;
-    if (fit_h > h) { fit_h = h; fit_w = h * 16 / 9; }
-    int fx = (w - fit_w) / 2, fy = (h - fit_h) / 2;
-    int cx = (w - 512) / 2, cy = (h - 288) / 2;
-    for (int y = 0; y < h; y++) {
-        uint32_t *row = g_bg_cache + y * w;
-        for (int x = 0; x < w; x++) {
-            int u = x * 255 / dw, v = y * 255 / dh;
-            int inside = 1;
-            if (style != 5) {
-                if (layout == 1) {
-                    if (x >= fx && x < fx + fit_w && y >= fy && y < fy + fit_h) {
-                        u = (x - fx) * 255 / (fit_w > 1 ? fit_w - 1 : 1);
-                        v = (y - fy) * 255 / (fit_h > 1 ? fit_h - 1 : 1);
-                    } else inside = 0;
-                } else if (layout == 3) {
-                    u = (x % 256) * 255 / 255;
-                    v = (y % 144) * 255 / 143;
-                } else if (layout == 4) {
-                    if (x >= cx && x < cx + 512 && y >= cy && y < cy + 288) {
-                        u = (x - cx) * 255 / 511;
-                        v = (y - cy) * 255 / 287;
-                    } else inside = 0;
-                }
+    if (style == 5) {
+        for (int i = 0; i < w * h; i++) g_bg_cache[i] = g_pal.bg;
+        g_bg_cache_theme = theme; g_bg_cache_wp = style;
+        g_bg_cache_layout = layout; g_bg_cache_w = w; g_bg_cache_h = h;
+        return;
+    }
+
+    int sw = 512, sh = 288;
+    wp_source_dims(style, &sw, &sh);
+    int dw = w, dh = h, dx = 0, dy = 0;
+    int stretch = 0, tile = 0;
+    if (layout == 2) {
+        stretch = 1; /* STRETCH: 非等比铺满全屏 */
+    } else if (layout == 3) {
+        tile = 1;    /* TILE: 源图原始尺寸重复平铺 */
+    } else if (layout == 4) {
+        dw = sw; dh = sh; dx = (w - dw) / 2; dy = (h - dh) / 2; /* CENTER: 原始尺寸居中 */
+    } else if (layout == 0) {
+        /* FILL: 等比覆盖全屏，多余部分居中裁剪 */
+        if ((long)w * sh >= (long)h * sw) { dw = w; dh = (int)((long)sh * w / sw); }
+        else { dh = h; dw = (int)((long)sw * h / sh); }
+        if (dw < 1) dw = 1;
+        if (dh < 1) dh = 1;
+        dx = (w - dw) / 2; dy = (h - dh) / 2;
+    } else {
+        /* FIT: 等比完整入屏，四周/上下留主题底色 */
+        if ((long)w * sh >= (long)h * sw) { dh = h; dw = (int)((long)sw * h / sh); }
+        else { dw = w; dh = (int)((long)sh * w / sw); }
+        if (dw < 1) dw = 1;
+        if (dh < 1) dh = 1;
+        dx = (w - dw) / 2; dy = (h - dh) / 2;
+    }
+
+    int png_ok = (style >= 0 && style <= 2 && ensure_png_source(style));
+    if (png_ok) {
+        /* PNG 图片：逐像素采样源图（最近邻）；缓存只建一次，不逐帧解码。 */
+        static int16_t xmap[4096];
+        int cw = w <= 4096 ? w : 4096;
+        for (int x = 0; x < cw; x++) {
+            int sx;
+            if (stretch) sx = (int)((long)x * sw / w);
+            else if (tile) sx = x % sw;
+            else sx = (int)((long)(x - dx) * sw / dw);
+            if (sx < 0 || sx >= sw) xmap[x] = -1;
+            else xmap[x] = (int16_t)sx;
+        }
+        for (int y = 0; y < h; y++) {
+            uint32_t *row = g_bg_cache + y * w;
+            int sy;
+            if (stretch) sy = (int)((long)y * sh / h);
+            else if (tile) sy = y % sh;
+            else sy = (int)((long)(y - dy) * sh / dh);
+            int y_ok = sy >= 0 && sy < sh;
+            for (int x = 0; x < w; x++) {
+                if (x >= cw) { row[x] = g_pal.bg; continue; }
+                int sx = xmap[x];
+                if (!y_ok || sx < 0) row[x] = g_pal.bg;
+                else row[x] = wp_png_rgb_at(&g_wp_img, sx, sy);
             }
-            row[x] = inside ? wp_sample(style, theme, u, v) : g_pal.bg;
+        }
+    } else {
+        /* 程序化渐变/落日与 PNG 失败回退：直接按 0..255 归一化坐标算色，
+         * 放大到屏幕时不会出现 512x288 虚拟源图的像素台阶。 */
+        for (int y = 0; y < h; y++) {
+            uint32_t *row = g_bg_cache + y * w;
+            int y_ok = 1, v = 0;
+            if (stretch) {
+                v = h > 1 ? y * 1023 / (h - 1) : 0;
+            } else if (tile) {
+                v = sh > 1 ? (y % sh) * 1023 / (sh - 1) : 0;
+            } else {
+                int yy = y - dy;
+                if (yy < 0 || yy >= dh) y_ok = 0;
+                else v = dh > 1 ? yy * 1023 / (dh - 1) : 0;
+            }
+            for (int x = 0; x < w; x++) {
+                int x_ok = 1, u = 0;
+                if (stretch) {
+                    u = w > 1 ? x * 1023 / (w - 1) : 0;
+                } else if (tile) {
+                    u = sw > 1 ? (x % sw) * 1023 / (sw - 1) : 0;
+                } else {
+                    int xx = x - dx;
+                    if (xx < 0 || xx >= dw) x_ok = 0;
+                    else u = dw > 1 ? xx * 1023 / (dw - 1) : 0;
+                }
+                if (!x_ok || !y_ok) row[x] = g_pal.bg;
+                else row[x] = wp_proc_rgb(style, theme, u, v);
+            }
         }
     }
     g_bg_cache_theme = theme;
@@ -1261,7 +1416,12 @@ static void draw_wallpaper(int theme)
             for (int x = 0; x < w; x++) drow[x] = srow[x];
         }
     } else {
-        uint32_t base = style == 5 ? g_pal.bg : wp_sample(style, theme, 128, 128);
+        uint32_t base = g_pal.bg;
+        if (style != 5) {
+            int sw = 512, sh = 288;
+            wp_source_dims(style, &sw, &sh);
+            base = wp_rgb_at_source(style, theme, sw / 2, sh / 2, sw, sh);
+        }
         hui_fill_rect(&g_surf, 0, 0, w, h, base);
     }
 }
@@ -1934,6 +2094,7 @@ int main(void)
     printf("[UDESK] fb_acquire ok, owner=this pid\n");
 
     reload_ext_apps();
+    ensure_wallpaper_schema();
     update_clock();
     int ticks = 0;
     /* Keep g_loop_ticks valid during the first frame (banner/armed state). */

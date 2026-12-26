@@ -22,7 +22,7 @@ static int g_need_draw;
 static const char *const g_names[3] = {"CREAM TEAL", "DEEP TEAL", "WARM AMBER"};
 static const uint32_t g_swatch[3] = {0x0033565Eu, 0x001B3038u, 0x00B58C56u};
 static const char *const g_wp_names[6] = {
-    "DEFAULT", "DUSK", "OCEAN", "SUNRISE", "FOREST", "SOLID"
+    "DEFAULT", "WARM", "SANTORINI", "DUSK", "OCEAN", "SOLID"
 };
 static const char *const g_wp_layout_names[5] = {
     "FILL", "FIT", "STRETCH", "TILE", "CENTER"

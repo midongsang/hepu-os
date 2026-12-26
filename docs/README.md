@@ -198,6 +198,7 @@ source_of_truth: frontmatter of docs/*
 - [H2 状态：MAP_PHYS 用户闸门（2026-12-23）](status/H2_MAP_PHYS_GATE_2026-12-23.md)
 - [H3 状态：用户态 NX/W^X 与 ELF 段级权限映射（2026-12-23）](status/H3_NX_WX_GATE_2026-12-23.md)
 - [H4 状态：RSA/TLS 严格化（2026-12-23）](status/H4_RSA_TLS_STRICT_2026-12-23.md)
+- [hpdesk 外观 S2b③b：PNG 图片壁纸、五种真实布局与 STRETCH（2026-12-26）](status/HPDESK_PNG_WALLPAPER_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 ring3 桌面首版（2026-12-26）](status/HPDESK_SKIN_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2b③a：字体/图标/光标与桌面几何收口（2026-12-26）](status/HPDESK_SKIN_S2B3_FONT_ICON_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2b：壁纸/布局持久化与主题联动（2026-12-26）](status/HPDESK_SKIN_S2B_RING3_2026-12-26.md)
