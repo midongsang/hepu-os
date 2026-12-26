@@ -1,0 +1,7 @@
+# 非 snapshot 运行（run6）：点击阴影关 / Modern / 1 分钟，唤醒后再点 5 分钟；终止 QEMU 后提取 ext2 @LBA13000
+# command: debugfs -R "cat /data/k2_display.conf" _r.ext2 | cat -A
+shadow=0$
+cursor=1$
+screensaver=05$
+# 同一 persist.img 冷启动（run7）串口：
+[DESK-SHELL] display cfg shadow=0 cursor=1 screensaver=5 source=startup

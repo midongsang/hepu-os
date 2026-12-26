@@ -9,6 +9,7 @@
 #include "hepu_status.h"
 #include "hepu/sysinfo.h"
 #include "hepu_auth.h"
+#include "hepu_display.h"
 
 #define INIT_W 800
 #define INIT_H 540
@@ -36,7 +37,7 @@ static const char *const g_page_sub[PG_COUNT] = {
     "SIDEBAR, WEATHER CARD AND TASKBAR",
     "LANGUAGE, DATE/TIME AND SERVICES",
     "READ-ONLY SYSTEM INFORMATION",
-    "SCREEN, SCALE AND POWER SAVING",
+    "SCREEN INFO, SAVER, SHADOWS AND CURSOR",
     "LOCAL ACCOUNTS AND SIGN-IN",
     "BATTERY AND POWER MODES",
     "KEYBOARD, MOUSE AND INPUT METHODS"
@@ -66,6 +67,10 @@ static int g_acct_msg_ok;
 static int g_ime_mode = 0;
 static int g_ime_cand = 9;
 static int g_ime_freq = 1;
+/* S3c-1: Display 页真实后端（/data/k2_display.conf + SYS_DISPLAY INFO） */
+static hui_display_cfg_t g_disp_cfg = { 1, 0, 0 };
+static hepu_display_info_t g_disp_info;
+static int g_disp_info_ok;
 static const char *const g_notif_pos_names[4] = {
     "TOP-RIGHT", "TOP-LEFT", "BOTTOM-RIGHT", "BOTTOM-LEFT"
 };
@@ -86,9 +91,6 @@ static const char *const g_panel_items[] = {
 };
 static const char *const g_system_items[] = {
     "LANGUAGE & REGION", "DATE & TIME", "SERVICES & STARTUP", "STORAGE & UPDATES"
-};
-static const char *const g_display_items[] = {
-    "RESOLUTION", "UI SCALE", "REFRESH RATE", "NIGHT LIGHT"
 };
 static const char *const g_battery_items[] = {
     "BATTERY STATUS", "POWER MODE", "CHARGE LIMIT", "POWER PROFILES"
@@ -452,14 +454,6 @@ static void draw_panels_page(hdesk_t *d)
                      HUI_COLOR_MUTED);
 }
 
-static void draw_pending_list(hdesk_t *d, const char *const *items, int n)
-{
-    for (int i = 0; i < n; i++) pending_row(d, i, items[i]);
-    hui_draw_text_px(&d->surf, CONT_X, 86 + n * 52 + 12,
-                     "NO RING3 BACKEND YET - ITEMS ARE DISABLED, NOT FAKE SWITCHES.", 10,
-                     HUI_COLOR_MUTED);
-}
-
 /* ===================== S3b-4: System 页语言切换（真实后端） ===================== */
 static int read_lang_is_zh(void) { return hui_lang_is_zh(); }
 
@@ -630,6 +624,225 @@ static void ime_input_poll(void)
         printf("[SETTINGS-GUI] ime reload mode=%s candidates=%d freq=%s\n",
                m ? "zh" : "en", c, f ? "on" : "off");
     }
+}
+
+/* ===================== S3c-1: Display 真实后端 ===================== */
+static int fetch_display_info(hepu_display_info_t *out)
+{
+    hepu_display_info_t info;
+    memset(&info, 0, sizeof(info));
+    int64_t r = syscall2(SYS_DISPLAY, HEPU_DISPLAY_CMD_INFO,
+                         (uint64_t)(uintptr_t)&info);
+    if (r < 0 || info.abi != HEPU_DISPLAY_ABI || info.size != sizeof(info))
+        return 0;
+    if (info.mode_count > HEPU_DISPLAY_MAX_MODES)
+        info.mode_count = HEPU_DISPLAY_MAX_MODES;
+    *out = info;
+    return 1;
+}
+
+static int display_info_same(const hepu_display_info_t *a, const hepu_display_info_t *b)
+{
+    return a->width == b->width && a->height == b->height &&
+           a->bpp == b->bpp && a->pitch == b->pitch &&
+           a->switch_supported == b->switch_supported &&
+           a->mode_count == b->mode_count &&
+           a->edid_present == b->edid_present &&
+           a->edid_wmm == b->edid_wmm && a->edid_hmm == b->edid_hmm &&
+           a->dpi == b->dpi;
+}
+
+static void display_info_refresh(int log_change)
+{
+    hepu_display_info_t ni;
+    int ok = fetch_display_info(&ni);
+    int ch = (ok != g_disp_info_ok) ||
+             (ok && !display_info_same(&ni, &g_disp_info));
+    if (ok) g_disp_info = ni;
+    g_disp_info_ok = ok;
+    if (ch) {
+        g_need_draw = 1;
+        if (log_change) {
+            if (ok)
+                printf("[SETTINGS-GUI] display info %dx%d bpp=%d edid=%d dpi=%d switch=%d modes=%d\n",
+                       (int)g_disp_info.width, (int)g_disp_info.height,
+                       (int)g_disp_info.bpp, (int)g_disp_info.edid_present,
+                       (int)g_disp_info.dpi, (int)g_disp_info.switch_supported,
+                       (int)g_disp_info.mode_count);
+            else
+                printf("[SETTINGS-GUI] display info unavailable\n");
+        }
+    }
+}
+
+static void display_btn_rect(int row, int i, int n, int bw, int *bx, int *by,
+                             int *ow, int *oh)
+{
+    int cw = content_w();
+    *ow = bw;
+    *oh = 28;
+    *by = 86 + row * 52 + (44 - *oh) / 2;
+    *bx = CONT_X + cw - 12 - (n - i) * (bw + 8);
+}
+
+static void display_save_log(const char *why)
+{
+    int rc = hui_display_cfg_save(&g_disp_cfg);
+    printf("[SETTINGS-GUI] display %s shadow=%d cursor=%d screensaver=%d save=%s\n",
+           why, g_disp_cfg.shadow, g_disp_cfg.cursor_theme,
+           g_disp_cfg.screensaver_min, rc == 0 ? "ok" : "FAIL");
+    g_need_draw = 1;
+}
+
+static void display_fmt_mode(char *v, int cap, const hepu_display_info_t *di)
+{
+    int p = 0;
+    append_num(v, &p, cap, (int)di->width);
+    append_txt(v, &p, cap, " X ");
+    append_num(v, &p, cap, (int)di->height);
+    append_txt(v, &p, cap, " - ");
+    append_num(v, &p, cap, (int)di->bpp);
+    append_txt(v, &p, cap, " BPP");
+    if (di->edid_present && di->dpi > 0) {
+        append_txt(v, &p, cap, " - ");
+        append_num(v, &p, cap, (int)di->dpi);
+        append_txt(v, &p, cap, " DPI");
+    }
+}
+
+static void display_fmt_edid(char *v, int cap, const hepu_display_info_t *di)
+{
+    int p = 0;
+    if (!di->edid_present) {
+        append_txt(v, &p, cap, "NO EDID DATA");
+        return;
+    }
+    append_num(v, &p, cap, (int)di->edid_wmm);
+    append_txt(v, &p, cap, " X ");
+    append_num(v, &p, cap, (int)di->edid_hmm);
+    append_txt(v, &p, cap, " MM - PREF ");
+    append_num(v, &p, cap, (int)di->edid_pref_w);
+    append_txt(v, &p, cap, " X ");
+    append_num(v, &p, cap, (int)di->edid_pref_h);
+}
+
+static void draw_display_page(hdesk_t *d)
+{
+    hui_display_cfg_load(&g_disp_cfg);
+    char v[96];
+    if (g_disp_info_ok) display_fmt_mode(v, sizeof(v), &g_disp_info);
+    else {
+        int p = 0;
+        v[0] = 0;
+        append_txt(v, &p, sizeof(v), "UNAVAILABLE");
+    }
+    info_row(d, 0, "CURRENT MODE", v);
+
+    if (g_disp_info_ok) display_fmt_edid(v, sizeof(v), &g_disp_info);
+    else {
+        int p = 0;
+        v[0] = 0;
+        append_txt(v, &p, sizeof(v), "UNAVAILABLE");
+    }
+    info_row(d, 1, "EDID / DPI", v);
+
+    int bx, by, bw, bh;
+    static const int ss_vals[4] = { 0, 1, 5, 10 };
+    static const char *const ss_names[4] = { "OFF", "1 MIN", "5 MIN", "10 MIN" };
+    draw_input_row(d, 2, "SCREEN SAVER");
+    for (int i = 0; i < 4; i++) {
+        display_btn_rect(2, i, 4, 70, &bx, &by, &bw, &bh);
+        pill_button(d, bx, by, bw, bh, ss_names[i],
+                    g_disp_cfg.screensaver_min == ss_vals[i]);
+    }
+
+    static const char *const onoff[2] = { "OFF", "ON" };
+    draw_input_row(d, 3, "WINDOW SHADOWS");
+    for (int i = 0; i < 2; i++) {
+        display_btn_rect(3, i, 2, 72, &bx, &by, &bw, &bh);
+        pill_button(d, bx, by, bw, bh, onoff[i],
+                    (i == 1) ? (g_disp_cfg.shadow != 0) : (g_disp_cfg.shadow == 0));
+    }
+
+    static const char *const cur_names[2] = { "CLASSIC", "MODERN" };
+    draw_input_row(d, 4, "CURSOR THEME");
+    for (int i = 0; i < 2; i++) {
+        display_btn_rect(4, i, 2, 86, &bx, &by, &bw, &bh);
+        pill_button(d, bx, by, bw, bh, cur_names[i],
+                    (i == 1) ? (g_disp_cfg.cursor_theme != 0)
+                             : (g_disp_cfg.cursor_theme == 0));
+    }
+
+    int ny = 86 + 5 * 52 + 12;
+    hui_draw_text_px(&d->surf, CONT_X, ny,
+                     "SAVER / SHADOWS / CURSOR ARE LIVE VIA /DATA/K2_DISPLAY.CONF.",
+                     10, HUI_COLOR_MUTED);
+    if (!g_disp_info_ok)
+        hui_draw_text_px(&d->surf, CONT_X, ny + 18,
+                         "DISPLAY BACKEND: SYS_DISPLAY INFO UNAVAILABLE.",
+                         10, HUI_COLOR_MUTED);
+    else if (g_disp_info.switch_supported)
+        hui_draw_text_px(&d->surf, CONT_X, ny + 18,
+                         "DISPLAY BACKEND: DISPI READY - RUNTIME SWITCH IN S3C-2.",
+                         10, HUI_COLOR_MUTED);
+    else
+        hui_draw_text_px(&d->surf, CONT_X, ny + 18,
+                         "DISPLAY BACKEND: NO DISPI - MODE SWITCH UNAVAILABLE.",
+                         10, HUI_COLOR_MUTED);
+    hui_draw_text_px(&d->surf, CONT_X, ny + 40,
+                     "UI SCALE / RUNTIME MODE SWITCH / ADVANCED COLORS: S3C-2.",
+                     10, HUI_COLOR_MUTED);
+}
+
+static void display_page_click(int x, int y)
+{
+    hui_display_cfg_load(&g_disp_cfg);
+    int bx, by, bw, bh;
+    static const int ss_vals[4] = { 0, 1, 5, 10 };
+    for (int i = 0; i < 4; i++) {
+        display_btn_rect(2, i, 4, 70, &bx, &by, &bw, &bh);
+        if (hdesk_hit(x, y, bx, by, bw, bh)) {
+            if (g_disp_cfg.screensaver_min != ss_vals[i]) {
+                g_disp_cfg.screensaver_min = ss_vals[i];
+                display_save_log("set-screensaver");
+            }
+            return;
+        }
+    }
+    for (int i = 0; i < 2; i++) {
+        display_btn_rect(3, i, 2, 72, &bx, &by, &bw, &bh);
+        if (hdesk_hit(x, y, bx, by, bw, bh)) {
+            if (g_disp_cfg.shadow != i) {
+                g_disp_cfg.shadow = i;
+                display_save_log("set-shadow");
+            }
+            return;
+        }
+    }
+    for (int i = 0; i < 2; i++) {
+        display_btn_rect(4, i, 2, 86, &bx, &by, &bw, &bh);
+        if (hdesk_hit(x, y, bx, by, bw, bh)) {
+            if (g_disp_cfg.cursor_theme != i) {
+                g_disp_cfg.cursor_theme = i;
+                display_save_log("set-cursor");
+            }
+            return;
+        }
+    }
+}
+
+static void display_poll(void)
+{
+    hui_display_cfg_t nc;
+    hui_display_cfg_load(&nc);
+    if (!hui_display_cfg_equal(&nc, &g_disp_cfg)) {
+        g_disp_cfg = nc;
+        g_need_draw = 1;
+        printf("[SETTINGS-GUI] display reload shadow=%d cursor=%d screensaver=%d\n",
+               g_disp_cfg.shadow, g_disp_cfg.cursor_theme,
+               g_disp_cfg.screensaver_min);
+    }
+    display_info_refresh(1);
 }
 
 /* ===================== S3b-3: Accounts 真实后端 ===================== */
@@ -1031,7 +1244,7 @@ static void draw_page(hdesk_t *d)
                          "LIVE READ-ONLY INFO: /PROC/CPUINFO, /PROC/MEMINFO, /PROC/UPTIME, SYS_FB_DESC.",
                          10, HUI_COLOR_MUTED);
     }
-    else if (g_page == PG_DISPLAY) draw_pending_list(d, g_display_items, 4);
+    else if (g_page == PG_DISPLAY) draw_display_page(d);
     else if (g_page == PG_ACCOUNTS) draw_accounts_page(d);
     else if (g_page == PG_BATTERY) draw_battery_page(d);
     else if (g_page == PG_INPUT) draw_input_page(d);
@@ -1059,6 +1272,10 @@ static void select_page(int pg)
     g_page = pg;
     g_need_draw = 1;
     if (g_page == PG_BATTERY) poll_battery_status(1);
+    if (g_page == PG_DISPLAY) {
+        hui_display_cfg_load(&g_disp_cfg);
+        display_info_refresh(1);
+    }
     if (g_page == PG_ACCOUNTS) {
         accounts_refresh();
         g_acct_form = 0;
@@ -1085,6 +1302,10 @@ static void handle_click(int x, int y)
     }
     if (g_page == PG_INPUT) {
         input_page_click(x, y);
+        return;
+    }
+    if (g_page == PG_DISPLAY) {
+        display_page_click(x, y);
         return;
     }
     if (g_page == PG_APPEARANCE) {
@@ -1185,7 +1406,6 @@ static void handle_click(int x, int y)
     /* 非 Appearance：仅记录禁用的待后端项点击，不改任何状态 */
     const char *const *items = NULL;
     if (g_page == PG_PANELS) items = g_panel_items;
-    else if (g_page == PG_DISPLAY) items = g_display_items;
     else if (g_page == PG_BATTERY) items = g_battery_items;
     else if (g_page == PG_INPUT) items = g_input_items;
     if (items) {
@@ -1222,6 +1442,7 @@ int main(void)
     g_notif_pos = read_notif_pos();
     poll_battery_status(0);
     accounts_refresh();
+    hui_display_cfg_load(&g_disp_cfg);
     hui_theme_apply(g_theme);
     draw_page(&d);
     hdesk_commit(&d);
@@ -1266,6 +1487,7 @@ int main(void)
         if ((ticks % 32) == 0 && hui_theme_poll()) g_need_draw = 1;
         if ((ticks % 100) == 0 && g_page == PG_BATTERY) poll_battery_status(1);
         if ((ticks % 100) == 0 && g_page == PG_ABOUT) g_need_draw = 1;
+        if ((ticks % 100) == 0 && g_page == PG_DISPLAY) display_poll();
         if ((ticks % 32) == 0 && g_page == PG_INPUT) ime_input_poll();
         if ((ticks % 100) == 0 && g_page == PG_ACCOUNTS && !g_acct_form) {
             accounts_refresh();

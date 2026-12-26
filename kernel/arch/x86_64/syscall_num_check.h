@@ -318,6 +318,7 @@ static const unsigned char hepu_sys_alias_unique_check[SYSCALL_MAX] __attribute_
     [SYS_TASK_SNAPSHOT] = 1,
     [SYS_TASK_KILL] = 1,
     [SYS_AUTH] = 1,
+    [SYS_DISPLAY] = 1,
 };
 
 #endif /* HEPU_SYSCALL_NUM_CHECK_H */

@@ -1,0 +1,16 @@
+[UDESK] start: 64-bit user desktop
+[UDESK] fb_desc ok
+[UDESK] fb_acquire ok, owner=this pid
+[DESK-SHELL] display cfg shadow=1 cursor=0 screensaver=1 source=startup
+[UDESK] scene submitted to LFB
+[UDESK] main loop alive, input active
+[LOCK] state: desktop -> lock (paper)
+[LOCK] state: lock -> login (click) accounts=1 user=dev
+[LOCK] reveal done (login ui)
+[AUTH] desktop login user=dev ok=1 role=2
+[LOCK] auth ok user=dev (owner), starting unlock
+[LOCK] state: login -> unlocking (fade)
+[LOCK] fade mid (desktop 52% visible)
+[LOCK] state: login -> desktop (unlock fade done)
+
+[CHECK] PANIC/EXCEPTION/STACK SMASH matches: 0

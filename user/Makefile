@@ -627,6 +627,9 @@ LIBHEPUUI_DIR := $(USER_DIR)libhepuui
 $(BUILD_DIR)/libhepuui.a: $(LIBHEPUUI_DIR)/src/desk_client.c $(LIBHEPUUI_DIR)/src/ui_draw.c \
                           $(LIBHEPUUI_DIR)/src/ui_lang.c $(LIBHEPUUI_DIR)/src/ui_lang_catalog.h \
                           $(LIBHEPUUI_DIR)/src/ui_ime.c $(LIBHEPUUI_DIR)/src/ui_ime_cfg.c \
+                          $(LIBHEPUUI_DIR)/src/ui_display_cfg.c $(LIBHEPUUI_DIR)/src/ui_cursor_modern.c \
+                          $(USER_DIR)../kernel/arch/x86_64/cursor_modern.h \
+                          $(USER_DIR)../kernel/arch/x86_64/cursor_modern_data.c \
                           $(USER_DIR)../kernel/shared/ime/ime_data.c $(USER_DIR)../kernel/shared/ime/ime_data_table.c \
                           $(LIBHEPUUI_DIR)/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $(LIBHEPUUI_DIR)/src/desk_client.c -o $(BUILD_DIR)/desk_client.o
@@ -634,10 +637,15 @@ $(BUILD_DIR)/libhepuui.a: $(LIBHEPUUI_DIR)/src/desk_client.c $(LIBHEPUUI_DIR)/sr
 	$(CC) $(CFLAGS) -c $(LIBHEPUUI_DIR)/src/ui_lang.c -o $(BUILD_DIR)/ui_lang.o
 	$(CC) $(CFLAGS) -c $(LIBHEPUUI_DIR)/src/ui_ime.c -o $(BUILD_DIR)/ui_ime.o
 	$(CC) $(CFLAGS) -c $(LIBHEPUUI_DIR)/src/ui_ime_cfg.c -o $(BUILD_DIR)/ui_ime_cfg.o
+	$(CC) $(CFLAGS) -c $(LIBHEPUUI_DIR)/src/ui_display_cfg.c -o $(BUILD_DIR)/ui_display_cfg.o
+	$(CC) $(CFLAGS) -I$(USER_DIR)../kernel/arch/x86_64 -c $(LIBHEPUUI_DIR)/src/ui_cursor_modern.c -o $(BUILD_DIR)/ui_cursor_modern.o
+	$(CC) $(CFLAGS) -I$(USER_DIR)../kernel/arch/x86_64 -c $(USER_DIR)../kernel/arch/x86_64/cursor_modern_data.c -o $(BUILD_DIR)/ui_cursor_modern_data.o
 	$(CC) $(CFLAGS) -c $(USER_DIR)../kernel/shared/ime/ime_data.c -o $(BUILD_DIR)/ui_ime_data.o
 	$(CC) $(CFLAGS) -c $(USER_DIR)../kernel/shared/ime/ime_data_table.c -o $(BUILD_DIR)/ui_ime_table.o
 	$(AR) rcs $@ $(BUILD_DIR)/desk_client.o $(BUILD_DIR)/ui_draw.o $(BUILD_DIR)/ui_lang.o \
-	  $(BUILD_DIR)/ui_ime.o $(BUILD_DIR)/ui_ime_cfg.o $(BUILD_DIR)/ui_ime_data.o $(BUILD_DIR)/ui_ime_table.o
+	  $(BUILD_DIR)/ui_ime.o $(BUILD_DIR)/ui_ime_cfg.o $(BUILD_DIR)/ui_display_cfg.o \
+	  $(BUILD_DIR)/ui_cursor_modern.o $(BUILD_DIR)/ui_cursor_modern_data.o \
+	  $(BUILD_DIR)/ui_ime_data.o $(BUILD_DIR)/ui_ime_table.o
 	@echo "Built static lib: $@"
 
 $(BUILD_DIR)/desk_compositor.o: $(USER_DIR)apps/desk_compositor/desk_compositor.c \
@@ -672,6 +680,7 @@ K2_EXTRA_files_gui := $(BUILD_DIR)/wp_png.o
 define K2_GUI_RULE
 $(BUILD_DIR)/$(1).o: $(USER_DIR)apps/k2apps/$(1).c \
                     $(USER_DIR)../kernel/include/hepu_auth.h \
+                    $(USER_DIR)../kernel/include/hepu_display.h \
                     $(LIBHEPUUI_DIR)/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $$< -o $$@
 $(BUILD_DIR)/$(1).elf: $(BUILD_DIR)/$(1).o $(BUILD_DIR)/libhepuui.a $(LDSCRIPT) $(K2_EXTRA_$(1))
