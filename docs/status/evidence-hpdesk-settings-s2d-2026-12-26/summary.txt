@@ -1,0 +1,9 @@
+S2d settings center verification summary (QEMU 1024x768 SMP2)
+pages logged: 10 transitions (all 8 pages visited)
+disabled click logged: 1
+appearance real backend changes: theme=3, wallpaper=8, layout=8, topbar=6
+shell observed changes: wallpaper DUSK/STRETCH=1, topbar COMPACT=1, restore full=2
+settings exit via ESC: 1
+PANIC/EXCEPTION/STACK SMASH: 0
+gate64 desktop: GATE64-DESKTOP smp=2: PASS
+gate64 shell: GATE64-SHELL smp=2: PASS
