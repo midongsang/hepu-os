@@ -49,7 +49,7 @@ static void draw_ui(hdesk_t *d)
     hdesk_fill_rect(d, 0, 0, WIN_W, 34, HUI_COLOR_TOPBAR);
     hdesk_draw_text(d, 12, 10, "TASKS  PROCESS SNAPSHOT", 2, HUI_COLOR_TEXT);
 
-    hdesk_fill_rect(d, 10, 42, WIN_W - 20, 26, 0x00141C28);
+    hdesk_fill_rect(d, 10, 42, WIN_W - 20, 26, 0x00EFE6D7);
     hdesk_draw_frame(d, 10, 42, WIN_W - 20, 26, 2, HUI_COLOR_BORDER);
     hdesk_draw_text(d, 18, 49, "PID   PPID  STATE   PAGES   NAME", 2, HUI_COLOR_ACCENT);
 
@@ -61,7 +61,7 @@ static void draw_ui(hdesk_t *d)
     for (int i = 0; i < g_n && i < MAXPROC; i++) {
         int y = 78 + i * 34;
         hdesk_fill_rect(d, 12, y - 2, WIN_W - 24, 30,
-                        (i & 1) ? 0x0026303C : 0x00202A36);
+                        (i & 1) ? 0x00F4EDE1 : 0x00FAF4EA);
         char row[96];
         int p = 0;
         itoa(g_e[i].pid, row + p, 10); while (row[p]) p++;

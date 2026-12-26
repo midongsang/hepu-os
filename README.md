@@ -58,12 +58,15 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 
 ## 现在能做什么
 
-- **桌面与会话（64 位 ring3 `desk_shell`）**：默认桌面为 `/bin/udesk64.elf`，Dock 提供
-  Terminal、Files、Tasks、Settings（三套主题）、Notes、Calculator、Exit（二次确认）；
-  窗口最多 6 个，支持拖拽、最小化、最大化/还原、任务栏恢复与关闭；桌面失败/退出回退
-  80×25 帧缓冲文本控制台。旧的完整 `hpdesk` 能力（锁屏/登录/控制中心/侧栏等）尚未
-  迁入 `desk_shell`，不作为默认能力宣称；4K 后台缓冲、运行中分辨率切换与 EDID 探测在
-  64 位图形路径保留。
+- **桌面与会话（64 位 ring3 `desk_shell`，hpdesk 外观首版）**：默认桌面为 `/bin/udesk64.elf`，
+  已采用 hpdesk 0.69.3 浅暖色外观：渐变壁纸、胶囊顶栏（居中时钟/状态图标/电源二次确认）、
+  大时钟日期、可收起左侧 `APPS` / `WEATHER` 侧栏（3 列图标网格：Terminal、Files、Tasks、
+  Settings、Notes、Calculator，以及最多 8 个已安装 HUG3 外部应用）、离线天气卡与浅暖圆角窗口；
+  窗口最多 6 个，支持拖拽、最小化、最大化/还原、任务条恢复与关闭，有窗口时才显示底部任务条；
+  桌面失败/退出回退 80×25 帧缓冲文本控制台。`hpdesk` 保留为正统外观/能力基线，按
+  [桌面外观迁入路线](docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md) 逐项迁入；
+  锁屏/登录、控制中心、壁纸选择、OOBE、实时天气等完整 hpdesk 能力尚未迁入，不作为默认能力宣称；
+  4K 后台缓冲、运行中分辨率切换与 EDID 探测在 64 位图形路径保留。
 - **Linux 用户态与图形兼容**：64 位动态 glibc ELF、pthread、TLS、dlopen、socket、fork、
   最小 `/proc`；32 位 i386 动态 ELF、fork/exec/pipe2、socketcall 与 pthread 已接通。
   Linux fbdev `/dev/fb0`、SDL 1.2 fbcon 完整后端（真实游戏 sopwith 1.8.4 全屏可玩）、
@@ -95,9 +98,11 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 `i386` · MBR stage2 / multiboot · PS/2 · e1000 / RTL8139 · 256 MB 起 ·
 默认 ring3 `udesk` 窗口合成器（32 位保留旧回退路径；64 位不注册/不回退 `hpdesk`）。
 
-两支内核共用桌面注册表与绘制路径：64 位默认是 `desk_shell`（用户态窗口管理 + 7 项 Dock +
-最小化/最大化/任务栏等），32 位保留 ring3 合成器闭环。旧 `hpdesk` 源码仍在树中但不再是
-64 位默认或回退路径。所有硬件结论仍以 QEMU 为主，真机只做过有限验证。
+两支内核共用桌面注册表与绘制路径：64 位默认是 `desk_shell`（用户态窗口管理 + hpdesk 风格
+左侧栏应用网格、最小化/最大化/任务条等），32 位保留 ring3 合成器闭环。`hpdesk` 源码仍保留在
+树中作为正统外观/能力基线，不再是 64 位默认或回退路径，也不再按“待退役”处理；完整迁入按
+[桌面外观迁入路线](docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md) 推进。所有硬件结论
+仍以 QEMU 为主，真机只做过有限验证。
 
 ## 当前状态
 
@@ -142,7 +147,7 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
   摄像头、GPS、NVMe、Secure Boot 未对接；包管理/更新回滚/恢复、30 天不依赖宿主的长跑未做；
   安装器真机双盘、USB 写盘与高 LBA 真机、图标字体全量管线仍待收口。
 - **32 位**：默认 `udesk` 是最小 ring3 窗口合成器，不等于 64 位 `desk_shell` 桌面；
-- **64 位桌面边界**：文本回退控制台仅支持 ASCII 可见字符（中文无字形）；`hs_oobe` 图形首启向导尚未接入 `desk_shell`（默认镜像跳过首启）；默认桌面暂无锁屏/登录/控制中心/侧栏；
+- **64 位桌面边界**：文本回退控制台仅支持 ASCII 可见字符（中文无字形）；`hs_oobe` 图形首启向导尚未接入 `desk_shell`（默认镜像跳过首启）；hpdesk 外观首版已有左侧栏/天气卡，但锁屏/登录、控制中心、壁纸选择持久化、实时天气等完整 hpdesk 能力尚未迁入；
   `/proc` 目前只有 4 个只读文件，复杂 Linux 程序长尾 syscall 仍需按真实程序补齐。
 - **工程与工具链**：CI 目前只覆盖构建 + QEMU 启动冒烟；完整 `gate64`/G1/G4 仍依赖本地
   构建缓存与脚本；原生 GUI SDK 与从零复现全工具链的门禁尚未完成。
@@ -153,13 +158,19 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
 ## 界面
 
 <p align="center">
-  <a href="docs/assets/desktop-k2-desk-shell-2026-12-25.png" title="点击查看原图"><img src="docs/assets/desktop-k2-desk-shell-2026-12-25.png" width="860" alt="赫普OS 64 位 ring3 desk_shell 桌面"></a>
+  <a href="docs/assets/desktop-hpdesk-skin-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-hpdesk-skin-2026-12-26.png" width="860" alt="赫普OS 64 位 ring3 桌面（hpdesk 浅暖色外观）"></a>
   <br>
-  <sub>64 位默认桌面 `desk_shell`（ring3，5 个应用窗口：Terminal/Files/Tasks/Settings/Notes）· QEMU 1024×768 实拍（2026-12-25）· 点击图片查看原图</sub>
+  <sub>64 位默认桌面 `desk_shell` · hpdesk 浅暖色外观首版（2026-12-26，QEMU 1024×768 实拍）· 点击图片查看原图</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/sidebar-apps-hpdesk-skin-2026-12-26.png" title="点击查看原图"><img src="docs/assets/sidebar-apps-hpdesk-skin-2026-12-26.png" width="860" alt="左侧栏 Apps 图标网格"></a>
+  <br>
+  <sub>左侧可收起 `APPS` / `WEATHER` 侧栏：内置 6 应用图标网格，外部 HUG3 应用按注册表接续显示</sub>
 </p>
 
 <details>
-<summary><b>更多实拍：旧版桌面能力 / 应用栏 / 终端 / Settings / 任务管理器 / 32 位合成器</b></summary>
+<summary><b>更多实拍：旧版内核桌面能力参照 / 应用栏 / 终端 / Settings / 任务管理器 / 32 位合成器</b></summary>
 <br>
 
 <p align="center">

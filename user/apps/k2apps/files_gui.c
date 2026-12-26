@@ -104,7 +104,7 @@ static void draw_ui(hdesk_t *d)
     for (int i = 0; i < 3; i++) draw_button(d, 10 + i * 92, 40, 86, 28, g_nav[i].label);
     draw_button(d, WIN_W - 104, 40, 94, 28, "REFRESH");
 
-    hdesk_fill_rect(d, 10, 74, WIN_W - 20, 28, 0x00141C28);
+    hdesk_fill_rect(d, 10, 74, WIN_W - 20, 28, 0x00EFE6D7);
     hdesk_draw_frame(d, 10, 74, WIN_W - 20, 28, 2, HUI_COLOR_BORDER);
     hdesk_draw_text(d, 18, 81, g_path, 2, HUI_COLOR_ACCENT);
 
@@ -116,7 +116,7 @@ static void draw_ui(hdesk_t *d)
             int y = y0 + i * 22;
             int isdir = (g_types[i] == 'd');
             hdesk_fill_rect(d, 12, y, WIN_W - 24, 20,
-                            (i & 1) ? 0x0026303C : 0x00202A36);
+                            (i & 1) ? 0x00F4EDE1 : 0x00FAF4EA);
             hdesk_draw_text(d, 20, y + 3, isdir ? "[D]" : "[F]", 1,
                             isdir ? HUI_COLOR_ACCENT : HUI_COLOR_MUTED);
             hdesk_draw_text(d, 62, y + 2, g_names[i], 1, HUI_COLOR_TEXT);

@@ -12,8 +12,8 @@
 
 static int g_theme = 1;
 static int g_need_draw;
-static const char *const g_names[3] = {"DEEP BLUE", "HEPU GREEN", "WARM AMBER"};
-static const uint32_t g_swatch[3] = {0x00101828u, 0x00101C16u, 0x00201A14u};
+static const char *const g_names[3] = {"CREAM TEAL", "DEEP TEAL", "WARM AMBER"};
+static const uint32_t g_swatch[3] = {0x0033565Eu, 0x001B3038u, 0x00B58C56u};
 
 static int read_theme(void)
 {
@@ -46,7 +46,8 @@ static void rect_button(hdesk_t *d, int idx)
     hdesk_fill_rect(d, x, y, 172, 86, g_swatch[idx]);
     hdesk_draw_frame(d, x, y, 172, 86, g_theme == idx + 1 ? 4 : 2,
                      g_theme == idx + 1 ? HUI_COLOR_OK : HUI_COLOR_BORDER);
-    hdesk_draw_text(d, x + 12, y + 14, g_names[idx], 2, HUI_COLOR_TEXT);
+    hdesk_fill_rect(d, x + 4, y + 40, 164, 42, 0x00FAF6EE);
+    hdesk_draw_text(d, x + 12, y + 48, g_names[idx], 2, HUI_COLOR_TEXT);
     char tag[24];
     int p = 0;
     const char *pre = "THEME ";
@@ -57,7 +58,7 @@ static void rect_button(hdesk_t *d, int idx)
         for (int k = 0; cur[k] && p < 22; k++) tag[p++] = cur[k];
     }
     tag[p] = 0;
-    hdesk_draw_text(d, x + 12, y + 48, tag, 1, HUI_COLOR_TEXT);
+    hdesk_draw_text(d, x + 12, y + 68, tag, 1, HUI_COLOR_TEXT);
 }
 
 static void draw_ui(hdesk_t *d)
@@ -66,7 +67,7 @@ static void draw_ui(hdesk_t *d)
     hdesk_fill_rect(d, 0, 0, WIN_W, 34, HUI_COLOR_TOPBAR);
     hdesk_draw_text(d, 12, 10, "SETTINGS  DESKTOP & SYSTEM", 2, HUI_COLOR_TEXT);
 
-    hdesk_draw_text(d, 24, 48, "HEPUOS 0.69.1  —  K2 RING3 DESKTOP", 2, HUI_COLOR_ACCENT);
+    hdesk_draw_text(d, 24, 48, "HEPUOS 0.69.3  -  HPDESK RING3 APPEARANCE", 2, HUI_COLOR_ACCENT);
     hdesk_draw_text(d, 24, 78,
                     "COMPOSITOR: /BIN/UDESK64.ELF (USERSPACE)", 1, HUI_COLOR_MUTED);
     hdesk_draw_text(d, 24, 96,
