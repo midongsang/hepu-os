@@ -4,10 +4,13 @@
 
 #include <stdint.h>
 
-#define HEPU_AUTH_ABI 2u
-#define HEPU_AUTH_CMD_STATUS 0u   /* 只读：configured/user/role */
-#define HEPU_AUTH_CMD_VERIFY 1u   /* a2=pass 字符串；仅 /bin/udesk64.elf */
+#define HEPU_AUTH_ABI 3u
+#define HEPU_AUTH_CMD_STATUS 0u   /* 只读：configured/user/role（session 生效） */
+#define HEPU_AUTH_CMD_VERIFY 1u   /* a2=owner pass 字符串；仅 /bin/udesk64.elf（兼容保留） */
 #define HEPU_AUTH_CMD_CREATE 2u   /* a2=hepu_auth_create_t*；仅 /bin/udesk64.elf */
+#define HEPU_AUTH_CMD_LIST 3u     /* a2=hepu_auth_list_t*；任意 ring3 只读 */
+#define HEPU_AUTH_CMD_LOGIN 4u    /* a2=hepu_auth_login_t*；仅 /bin/udesk64.elf */
+#define HEPU_AUTH_CMD_CHANGE_PW 5u /* a2=hepu_auth_changepw_t*；udesk64/settings_gui */
 
 #define HEPU_AUTH_ROLE_NONE      0
 #define HEPU_AUTH_ROLE_NORMAL    1
@@ -15,6 +18,8 @@
 
 #define HEPU_AUTH_LANG_ZH 1u     /* 与 oobe64.c 一致：1=中文 2=English */
 #define HEPU_AUTH_LANG_EN 2u
+
+#define HEPU_AUTH_MAX_ACCOUNTS 9u /* 1 owner + 最多 8 个 /users.conf 本地账户 */
 
 typedef struct {
     uint32_t abi;
@@ -32,5 +37,29 @@ typedef struct {
     uint32_t lang;           /* HEPU_AUTH_LANG_ZH / HEPU_AUTH_LANG_EN */
     int32_t utc_offset_min;  /* 例如北京 480 */
 } hepu_auth_create_t;
+
+typedef struct {
+    char name[32];
+    uint32_t role;           /* HEPU_AUTH_ROLE_NORMAL / DEVELOPER */
+    uint32_t owner;          /* 1=/account.conf 机主，0=/users.conf 附加账户 */
+} hepu_auth_account_t;
+
+typedef struct {
+    uint32_t abi;
+    uint32_t count;
+    hepu_auth_account_t accounts[HEPU_AUTH_MAX_ACCOUNTS];
+} hepu_auth_list_t;
+
+typedef struct {
+    uint32_t abi;
+    char name[32];
+    char pass[64];
+} hepu_auth_login_t;
+
+typedef struct {
+    uint32_t abi;
+    char old_pass[64];
+    char new_pass[64];
+} hepu_auth_changepw_t;
 
 #endif

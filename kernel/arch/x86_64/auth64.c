@@ -327,6 +327,9 @@ int auth64_current_role(void) {
 }
 const char *auth64_user_name(void) { return g_user; }
 
+/* 机主账户在 /account.conf 中的角色（不受 session 覆盖影响，登录列表用）。 */
+int auth64_owner_role(void) { return g_role; }
+
 /* 图形登录选择非机主账户成功后设置；不写 /account.conf。 */
 void auth64_session_set(const char *name, int role)
 {
@@ -354,6 +357,26 @@ int auth64_verify_password(const char *pass)
     char hex[HASH_HEX_LEN + 1];
     hash_password(pass, hex);
     return a_streq(hex, g_hash);
+}
+
+/* 修改机主密码：先校验旧口令，再写回新 hash；保留角色与 adminhash。
+ * 返回 0 成功，-1 无账户/非法参数，-2 旧口令错误，-3 新口令长度非法，-4 落盘失败。 */
+int auth64_change_password(const char *old_pass, const char *new_pass)
+{
+    if (g_role == ROLE_NONE || g_hash[0] == '\0') return -1;
+    if (!old_pass || !new_pass) return -1;
+    int nl = a_strlen(new_pass);
+    if (nl < 6 || nl > 55) return -3;
+    if (!auth64_verify_password(old_pass)) return -2;
+    char old_hex[HASH_HEX_LEN + 1];
+    a_copy(old_hex, g_hash, sizeof(old_hex));
+    hash_password(new_pass, g_hash);
+    if (persist_account() < 0) {
+        a_copy(g_hash, old_hex, sizeof(g_hash));
+        return -4;
+    }
+    vga_printf("[AUTH] password changed user=%s\n", g_user);
+    return 0;
 }
 
 /* 创建账户并持久化（role: 1=普通 2=开发者; admin_pass 可为空串） */

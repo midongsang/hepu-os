@@ -2,12 +2,13 @@
  * HepuOS K2.2 / S2d — settings_gui：ring3 桌面设置中心
  * 8 页壳（Appearance/Panels/System/About/Display/Accounts/Battery/Input）；
  * Appearance 接真实后端（主题/壁纸/布局/顶栏，写 /data/k2_*，desk_shell 读盘重绘）；
- * 其余页无后端项禁用并标注 PENDING BACKEND；About 为真实只读信息。
+ * S3b-3 Accounts 接真实后端（当前用户/角色/本地账户列表/改密）；\n * 其余无后端页仍禁用并标注 PENDING BACKEND；About 为真实只读信息。
  * ========================================================================== */
 #include "ulib.h"
 #include "hepu/desk.h"
 #include "hepu_status.h"
 #include "hepu/sysinfo.h"
+#include "hepu_auth.h"
 
 #define INIT_W 800
 #define INIT_H 540
@@ -50,6 +51,17 @@ static int g_need_draw;
 static hepu_system_status_t g_batt;
 static int g_batt_ok;
 static int g_notif_pos;
+/* S3b-3: Accounts 真实后端（状态/本地账户列表/改密表单）。 */
+static hepu_auth_status_t g_acct_st;
+static hepu_auth_list_t g_acct_list;
+static int g_acct_st_ok;
+static int g_acct_list_ok;
+static int g_acct_form;
+static int g_acct_focus;
+static char g_acct_pw[3][64];
+static int g_acct_pw_len[3];
+static char g_acct_msg[96];
+static int g_acct_msg_ok;
 static const char *const g_notif_pos_names[4] = {
     "TOP-RIGHT", "TOP-LEFT", "BOTTOM-RIGHT", "BOTTOM-LEFT"
 };
@@ -73,9 +85,6 @@ static const char *const g_system_items[] = {
 };
 static const char *const g_display_items[] = {
     "RESOLUTION", "UI SCALE", "REFRESH RATE", "NIGHT LIGHT"
-};
-static const char *const g_account_items[] = {
-    "USER ACCOUNTS", "LOCK SCREEN", "SIGN-IN OPTIONS", "PASSWORD"
 };
 static const char *const g_battery_items[] = {
     "BATTERY STATUS", "POWER MODE", "CHARGE LIMIT", "POWER PROFILES"
@@ -447,6 +456,289 @@ static void draw_pending_list(hdesk_t *d, const char *const *items, int n)
                      HUI_COLOR_MUTED);
 }
 
+/* ===================== S3b-3: Accounts 真实后端 ===================== */
+static void accounts_refresh(void)
+{
+    g_acct_st_ok = 0;
+    for (unsigned i = 0; i < sizeof(g_acct_st); i++) ((uint8_t *)&g_acct_st)[i] = 0;
+    int64_t r = syscall2(SYS_AUTH, HEPU_AUTH_CMD_STATUS,
+                         (uint64_t)(uintptr_t)&g_acct_st);
+    if (r == 0 && g_acct_st.abi == HEPU_AUTH_ABI) g_acct_st_ok = 1;
+    g_acct_list_ok = 0;
+    for (unsigned i = 0; i < sizeof(g_acct_list); i++) ((uint8_t *)&g_acct_list)[i] = 0;
+    r = syscall2(SYS_AUTH, HEPU_AUTH_CMD_LIST,
+                 (uint64_t)(uintptr_t)&g_acct_list);
+    if (r == 0 && g_acct_list.abi == HEPU_AUTH_ABI) {
+        if (g_acct_list.count > HEPU_AUTH_MAX_ACCOUNTS)
+            g_acct_list.count = HEPU_AUTH_MAX_ACCOUNTS;
+        g_acct_list_ok = 1;
+    }
+}
+
+static void accounts_clear_form(void)
+{
+    for (int i = 0; i < 3; i++) {
+        g_acct_pw_len[i] = 0;
+        for (int j = 0; j < 64; j++) g_acct_pw[i][j] = 0;
+    }
+    g_acct_focus = 0;
+}
+
+static void accounts_field_rect(int i, int *x, int *y, int *w, int *h)
+{
+    *x = CONT_X + 16;
+    *y = 278 + i * 46;
+    *w = content_w() - 32;
+    if (*w < 100) *w = 100;
+    *h = 30;
+}
+
+static void accounts_submit_rect(int *x, int *y, int *w, int *h)
+{
+    *x = CONT_X + 16; *y = 414; *w = 130; *h = 32;
+}
+
+static void accounts_cancel_rect(int *x, int *y, int *w, int *h)
+{
+    *x = CONT_X + 158; *y = 414; *w = 100; *h = 32;
+}
+
+static void accounts_open_form(void)
+{
+    accounts_refresh();
+    accounts_clear_form();
+    g_acct_form = 1;
+    g_acct_msg[0] = 0;
+    g_acct_msg_ok = 0;
+    printf("[SETTINGS-GUI] accounts form=open user=%s\n",
+           g_acct_st_ok && g_acct_st.user[0] ? g_acct_st.user : "-");
+}
+
+static void accounts_set_msg(const char *s, int ok)
+{
+    int i = 0;
+    while (s[i] && i < (int)sizeof(g_acct_msg) - 1) { g_acct_msg[i] = s[i]; i++; }
+    g_acct_msg[i] = 0;
+    g_acct_msg_ok = ok;
+}
+
+static void accounts_submit_form(void)
+{
+    if (g_acct_pw_len[0] == 0) {
+        accounts_set_msg("ENTER CURRENT PASSWORD.", 0);
+        g_acct_focus = 0;
+        return;
+    }
+    if (g_acct_pw_len[1] < 6 || g_acct_pw_len[1] > 55) {
+        accounts_set_msg("NEW PASSWORD MUST BE 6-55 CHARACTERS.", 0);
+        g_acct_focus = 1;
+        return;
+    }
+    if (strcmp(g_acct_pw[1], g_acct_pw[2]) != 0) {
+        accounts_set_msg("NEW PASSWORDS DO NOT MATCH.", 0);
+        g_acct_focus = 2;
+        return;
+    }
+    hepu_auth_changepw_t req;
+    for (unsigned i = 0; i < sizeof(req); i++) ((uint8_t *)&req)[i] = 0;
+    req.abi = HEPU_AUTH_ABI;
+    for (int i = 0; i < 55 && g_acct_pw[0][i]; i++) req.old_pass[i] = g_acct_pw[0][i];
+    for (int i = 0; i < 55 && g_acct_pw[1][i]; i++) req.new_pass[i] = g_acct_pw[1][i];
+    int64_t rc = syscall2(SYS_AUTH, HEPU_AUTH_CMD_CHANGE_PW,
+                          (uint64_t)(uintptr_t)&req);
+    accounts_clear_form();
+    g_acct_form = 0;
+    accounts_refresh();
+    if (rc == 0) {
+        accounts_set_msg("PASSWORD UPDATED.", 1);
+        printf("[SETTINGS-GUI] accounts password updated user=%s\n",
+               g_acct_st_ok && g_acct_st.user[0] ? g_acct_st.user : "-");
+    } else if (rc == -2) {
+        accounts_set_msg("CURRENT PASSWORD IS INCORRECT.", 0);
+        printf("[SETTINGS-GUI] accounts password update FAIL reason=old-password\n");
+    } else if (rc == -3) {
+        accounts_set_msg("NEW PASSWORD MUST BE 6-55 CHARACTERS.", 0);
+        printf("[SETTINGS-GUI] accounts password update FAIL reason=length\n");
+    } else if (rc == -4) {
+        accounts_set_msg("STORAGE ERROR - PASSWORD NOT CHANGED.", 0);
+        printf("[SETTINGS-GUI] accounts password update FAIL reason=storage\n");
+    } else {
+        accounts_set_msg("UPDATE FAILED - ACCOUNT STATE.", 0);
+        printf("[SETTINGS-GUI] accounts password update FAIL rc=%d\n", (int)rc);
+    }
+}
+
+static void accounts_form_key(int code)
+{
+    if (code == 27) {
+        accounts_clear_form();
+        g_acct_form = 0;
+        g_acct_msg[0] = 0;
+        g_need_draw = 1;
+        printf("[SETTINGS-GUI] accounts form=cancel\n");
+        return;
+    }
+    if (code == 0x91 || code == 0x50 || code == '\t' || code == 0x0F) {
+        g_acct_focus = (g_acct_focus + 1) % 3;
+        g_need_draw = 1;
+        return;
+    }
+    if (code == 0x90 || code == 0x48) {
+        g_acct_focus = (g_acct_focus + 2) % 3;
+        g_need_draw = 1;
+        return;
+    }
+    if (code == '\n' || code == '\r') {
+        if (g_acct_focus < 2) g_acct_focus++;
+        else accounts_submit_form();
+        g_need_draw = 1;
+        return;
+    }
+    if (code == 8 || code == 127 || code == 0x0E) {
+        int *len = &g_acct_pw_len[g_acct_focus];
+        if (*len > 0) {
+            g_acct_pw[g_acct_focus][--(*len)] = 0;
+            g_acct_msg[0] = 0;
+            g_need_draw = 1;
+        }
+        return;
+    }
+    if (code >= 32 && code < 127) {
+        int *len = &g_acct_pw_len[g_acct_focus];
+        if (*len < 55) {
+            g_acct_pw[g_acct_focus][(*len)++] = (char)code;
+            g_acct_pw[g_acct_focus][*len] = 0;
+            g_acct_msg[0] = 0;
+            g_need_draw = 1;
+        }
+    }
+}
+
+static void accounts_click(int x, int y)
+{
+    if (g_acct_form) {
+        for (int i = 0; i < 3; i++) {
+            int bx, by, bw, bh;
+            accounts_field_rect(i, &bx, &by, &bw, &bh);
+            if (hdesk_hit(x, y, bx, by, bw, bh)) {
+                g_acct_focus = i;
+                g_need_draw = 1;
+                return;
+            }
+        }
+        int bx, by, bw, bh;
+        accounts_submit_rect(&bx, &by, &bw, &bh);
+        if (hdesk_hit(x, y, bx, by, bw, bh)) {
+            accounts_submit_form();
+            g_need_draw = 1;
+            return;
+        }
+        accounts_cancel_rect(&bx, &by, &bw, &bh);
+        if (hdesk_hit(x, y, bx, by, bw, bh)) {
+            accounts_clear_form();
+            g_acct_form = 0;
+            g_acct_msg[0] = 0;
+            g_need_draw = 1;
+            printf("[SETTINGS-GUI] accounts form=cancel\n");
+        }
+        return;
+    }
+    if (hdesk_hit(x, y, CONT_X + 16, 248, 220, 36)) {
+        accounts_open_form();
+        g_need_draw = 1;
+    }
+}
+
+static void draw_accounts_page(hdesk_t *d)
+{
+    const char *user = (g_acct_st_ok && g_acct_st.user[0]) ? g_acct_st.user : "(none)";
+    const char *role = "NONE (UNCONFIGURED)";
+    if (g_acct_st_ok && g_acct_st.role == HEPU_AUTH_ROLE_DEVELOPER) role = "DEVELOPER";
+    else if (g_acct_st_ok && g_acct_st.role == HEPU_AUTH_ROLE_NORMAL) role = "NORMAL";
+    info_row(d, 0, "CURRENT USER", user);
+    info_row(d, 1, "ROLE", role);
+    char count[32];
+    int n = g_acct_list_ok ? (int)g_acct_list.count : 0;
+    int p = 0;
+    append_num(count, &p, (int)sizeof(count), n);
+    append_txt(count, &p, (int)sizeof(count), n == 1 ? " LOCAL ACCOUNT" : " LOCAL ACCOUNTS");
+    info_row(d, 2, "SIGN-IN ACCOUNTS", count);
+
+    int cw = content_w();
+    if (!g_acct_form) {
+        pill_button(d, CONT_X + 16, 248, 220, 36, "CHANGE PASSWORD", 1);
+        hui_draw_text_px(&d->surf, CONT_X + 16, 298,
+                         "CHANGE PASSWORD FOR THE CURRENT SIGNED-IN USER.", 10,
+                         HUI_COLOR_MUTED);
+        char names[110];
+        p = 0;
+        append_txt(names, &p, (int)sizeof(names), "SIGN-IN: ");
+        if (g_acct_list_ok) {
+            for (unsigned i = 0; i < g_acct_list.count && p < 98; i++) {
+                if (i) append_txt(names, &p, (int)sizeof(names), ", ");
+                append_txt(names, &p, (int)sizeof(names), g_acct_list.accounts[i].name);
+            }
+        } else {
+            append_txt(names, &p, (int)sizeof(names), user);
+        }
+        hui_draw_text_px(&d->surf, CONT_X + 16, 318, names, 10, HUI_COLOR_MUTED);
+        if (g_acct_msg[0]) {
+            hui_draw_text_px(&d->surf, CONT_X + 16, 348, g_acct_msg, 11,
+                             g_acct_msg_ok ? HUI_COLOR_OK : HUI_COLOR_ERR);
+        }
+        hui_draw_text_px(&d->surf, CONT_X + 16, 474,
+                         "ACCOUNT LIST = /ACCOUNT.CONF OWNER + /USERS.CONF LOCAL USERS.", 9,
+                         HUI_COLOR_MUTED);
+        return;
+    }
+
+    char title[96];
+    p = 0;
+    append_txt(title, &p, (int)sizeof(title), "CHANGE PASSWORD - ");
+    append_txt(title, &p, (int)sizeof(title), user);
+    hui_draw_text_px(&d->surf, CONT_X + 16, 242, title, 12, HUI_COLOR_TEXT);
+    static const char *const labels[3] = {
+        "CURRENT PASSWORD", "NEW PASSWORD (6-55 CHARS)", "CONFIRM NEW PASSWORD"
+    };
+    static const char *const hints[3] = {
+        "ENTER CURRENT PASSWORD", "ENTER NEW PASSWORD", "RE-ENTER NEW PASSWORD"
+    };
+    for (int i = 0; i < 3; i++) {
+        hui_draw_text_px(&d->surf, CONT_X + 16, 262 + i * 46, labels[i], 10,
+                         HUI_COLOR_MUTED);
+        int bx, by, bw, bh;
+        accounts_field_rect(i, &bx, &by, &bw, &bh);
+        hdesk_fill_rect(d, bx, by, bw, bh, HUI_COLOR_FIELD);
+        int focused = (g_acct_focus == i);
+        hdesk_draw_frame(d, bx, by, bw, bh, focused ? 2 : 1,
+                         focused ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
+        if (g_acct_pw_len[i] == 0) {
+            hui_draw_text_px(&d->surf, bx + 10 + (focused ? 8 : 0), by + 10,
+                             hints[i], 10, HUI_COLOR_MUTED);
+        } else {
+            int show = g_acct_pw_len[i];
+            if (show > 30) show = 30;
+            char dots[32];
+            for (int k = 0; k < show; k++) dots[k] = '*';
+            dots[show] = 0;
+            hui_draw_text_px(&d->surf, bx + 10, by + 8, dots, 13, HUI_COLOR_TEXT);
+        }
+    }
+    int bx, by, bw, bh;
+    accounts_submit_rect(&bx, &by, &bw, &bh);
+    pill_button(d, bx, by, bw, bh, "UPDATE", 1);
+    accounts_cancel_rect(&bx, &by, &bw, &bh);
+    pill_button(d, bx, by, bw, bh, "CANCEL", 0);
+    hui_draw_text_px(&d->surf, CONT_X + 16, 458,
+                     "TAB/UP/DOWN FIELD   ENTER NEXT/UPDATE   ESC CANCEL", 9,
+                     HUI_COLOR_MUTED);
+    if (g_acct_msg[0]) {
+        hui_draw_text_px(&d->surf, CONT_X + 16, 478, g_acct_msg, 11,
+                         g_acct_msg_ok ? HUI_COLOR_OK : HUI_COLOR_ERR);
+    }
+    (void)cw;
+}
+
 static void draw_page(hdesk_t *d)
 {
     int cw = content_w();
@@ -562,7 +854,7 @@ static void draw_page(hdesk_t *d)
                          10, HUI_COLOR_MUTED);
     }
     else if (g_page == PG_DISPLAY) draw_pending_list(d, g_display_items, 4);
-    else if (g_page == PG_ACCOUNTS) draw_pending_list(d, g_account_items, 4);
+    else if (g_page == PG_ACCOUNTS) draw_accounts_page(d);
     else if (g_page == PG_BATTERY) draw_battery_page(d);
     else if (g_page == PG_INPUT) draw_pending_list(d, g_input_items, 4);
 
@@ -589,6 +881,12 @@ static void select_page(int pg)
     g_page = pg;
     g_need_draw = 1;
     if (g_page == PG_BATTERY) poll_battery_status(1);
+    if (g_page == PG_ACCOUNTS) {
+        accounts_refresh();
+        g_acct_form = 0;
+        accounts_clear_form();
+        g_acct_msg[0] = 0;
+    }
     printf("[SETTINGS-GUI] page=%d name=%s\n", g_page, g_page_names[g_page]);
 }
 
@@ -602,6 +900,10 @@ static void handle_click(int x, int y)
             select_page(i);
             return;
         }
+    }
+    if (g_page == PG_ACCOUNTS) {
+        accounts_click(x, y);
+        return;
     }
     if (g_page == PG_APPEARANCE) {
         app_lay_t L;
@@ -684,7 +986,6 @@ static void handle_click(int x, int y)
     if (g_page == PG_PANELS) items = g_panel_items;
     else if (g_page == PG_SYSTEM) items = g_system_items;
     else if (g_page == PG_DISPLAY) items = g_display_items;
-    else if (g_page == PG_ACCOUNTS) items = g_account_items;
     else if (g_page == PG_BATTERY) items = g_battery_items;
     else if (g_page == PG_INPUT) items = g_input_items;
     if (items) {
@@ -720,6 +1021,7 @@ int main(void)
     g_topbar = read_topbar();
     g_notif_pos = read_notif_pos();
     poll_battery_status(0);
+    accounts_refresh();
     hui_theme_apply(g_theme);
     draw_page(&d);
     hdesk_commit(&d);
@@ -736,7 +1038,8 @@ int main(void)
                 printf("[SETTINGS-GUI] resize %dx%d reflow\n", g_win_w, g_win_h);
                 g_need_draw = 1;
             } else if (kind == HDESK_EV_KEY) {
-                if (code == 27) quit = 1;
+                if (g_page == PG_ACCOUNTS && g_acct_form) accounts_form_key(code);
+                else if (code == 27) quit = 1;
                 else if (code == 0x90) select_page(g_page - 1);
                 else if (code == 0x91) select_page(g_page + 1);
                 else if (g_page == PG_APPEARANCE &&
@@ -763,6 +1066,10 @@ int main(void)
         if ((ticks % 32) == 0 && hui_theme_poll()) g_need_draw = 1;
         if ((ticks % 100) == 0 && g_page == PG_BATTERY) poll_battery_status(1);
         if ((ticks % 100) == 0 && g_page == PG_ABOUT) g_need_draw = 1;
+        if ((ticks % 100) == 0 && g_page == PG_ACCOUNTS && !g_acct_form) {
+            accounts_refresh();
+            g_need_draw = 1;
+        }
         syscall1(SYS_SLEEP, 10);
     }
     hdesk_close(&d);

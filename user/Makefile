@@ -335,6 +335,7 @@ $(BUILD_DIR)/udesk-demo64.elf: $(BUILD_DIR)/udesk64.o $(BUILD_DIR)/udesk_wm64.o 
 $(BUILD_DIR)/desk_shell.o: $(USER_DIR)apps/desk_shell/desk_shell.c \
                            $(USER_DIR)apps/desk_shell/wp_png.h \
                            $(USER_DIR)apps/desk_shell/oobe_ui.h \
+                           $(USER_DIR)../kernel/include/hepu_auth.h \
                            $(USER_DIR)libhepuui/include/hepu/desk.h \
                            $(USER_DIR)libhepuui/include/hepu/hpdesk_icons_data.h $(USER_DIR)ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -343,6 +344,7 @@ $(BUILD_DIR)/wp_png.o: $(USER_DIR)apps/desk_shell/wp_png.c $(USER_DIR)apps/desk_
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/oobe_ui.o: $(USER_DIR)apps/desk_shell/oobe_ui.c $(USER_DIR)apps/desk_shell/oobe_ui.h \
+                        $(USER_DIR)../kernel/include/hepu_auth.h \
                         $(USER_DIR)libhepuui/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -660,6 +662,7 @@ TARGETS += $(addprefix $(BUILD_DIR)/,$(addsuffix .elf,$(K2_GUI_APPS)))
 K2_EXTRA_files_gui := $(BUILD_DIR)/wp_png.o
 define K2_GUI_RULE
 $(BUILD_DIR)/$(1).o: $(USER_DIR)apps/k2apps/$(1).c \
+                    $(USER_DIR)../kernel/include/hepu_auth.h \
                     $(LIBHEPUUI_DIR)/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $$< -o $$@
 $(BUILD_DIR)/$(1).elf: $(BUILD_DIR)/$(1).o $(BUILD_DIR)/libhepuui.a $(LDSCRIPT) $(K2_EXTRA_$(1))

@@ -1,0 +1,4 @@
+user=hepu
+role=2
+hash=4389d7d91d335798d0eb99f616d5e397ce0d2b88c543d0ec44d3ddafafeb74df
+adminhash=713bfda78870bf9d1b261f565286f85e97ee614efe5f0faf7c34e7ca4f65baca
