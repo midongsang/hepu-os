@@ -1,0 +1,3 @@
+oobe_done=1
+lang=zh
+utc_offset_min=540

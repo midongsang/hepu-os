@@ -1,0 +1,13 @@
+[DESK-SHELL] auth status=none user=- role=0
+[OOBE] start: first boot wizard
+[OOBE] language=zh
+[OOBE] timezone=540
+[OOBE] role=1
+[OOBE] validation: empty username
+[OOBE] validation: password mismatch
+[OOBE] create user=alice role=1 lang=zh tz=540
+[AUTH] desktop create user=alice role=1 lang=zh tz=540 rc=0
+[OOBE] account created user=alice role=1
+[OOBE] setup finished, entering desktop
+[DESK-SHELL] auth status=configured user=alice role=1 (oobe)
+[DESK-SHELL] notify id=1 urgency=0 title=Hepu OS body=Desktop ready - live status connected dnd=0

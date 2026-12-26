@@ -1,0 +1,2 @@
+[TZ] utc_offset_min=540 source=/system.conf
+[DESK-SHELL] auth status=configured user=alice role=1

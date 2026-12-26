@@ -5573,6 +5573,33 @@ static void s3b_copy_cstr(char *dst, const char *src, int cap)
     dst[i] = '\0';
 }
 
+static int s3b_conf_puts(char *dst, int p, int cap, const char *src)
+{
+    while (src && *src && p < cap - 1) dst[p++] = *src++;
+    return p;
+}
+
+static int s3b_conf_put_int(char *dst, int p, int cap, int v)
+{
+    char tmp[16];
+    int n = 0;
+    unsigned u;
+    if (p >= cap - 1) return p;
+    if (v < 0) {
+        dst[p++] = '-';
+        u = (unsigned)(-v);
+    } else {
+        u = (unsigned)v;
+    }
+    if (u == 0) tmp[n++] = '0';
+    while (u && n < (int)sizeof(tmp)) {
+        tmp[n++] = (char)('0' + (u % 10u));
+        u /= 10u;
+    }
+    while (n > 0 && p < cap - 1) dst[p++] = tmp[--n];
+    return p;
+}
+
 static int64_t wrap_auth(int64_t a1, int64_t a2, int64_t a3,
                          int64_t a4, int64_t a5, int64_t a6)
 {
@@ -5617,14 +5644,27 @@ static int64_t wrap_auth(int64_t a1, int64_t a2, int64_t a3,
         req.pass[sizeof(req.pass) - 1] = '\0';
         req.admin_pass[sizeof(req.admin_pass) - 1] = '\0';
         if (req.role != HEPU_AUTH_ROLE_NORMAL && req.role != HEPU_AUTH_ROLE_DEVELOPER) return -1;
+        if (req.lang != HEPU_AUTH_LANG_ZH && req.lang != HEPU_AUTH_LANG_EN) return -1;
+        if (req.utc_offset_min < -720 || req.utc_offset_min > 840) return -1;
         int rc = auth64_create_account(req.name, req.pass, (int)req.role,
                                        req.role == HEPU_AUTH_ROLE_DEVELOPER ? req.admin_pass : "");
-        vga_printf("[AUTH] desktop create user=%s role=%d rc=%d\n", req.name, (int)req.role, rc);
+        vga_printf("[AUTH] desktop create user=%s role=%d lang=%s tz=%d rc=%d\n",
+                   req.name, (int)req.role,
+                   req.lang == HEPU_AUTH_LANG_ZH ? "zh" : "en",
+                   (int)req.utc_offset_min, rc);
         if (rc != 0) return -1;
-        static const char sysconf[] = "oobe_done=1\nlang=en\nutc_offset_min=480\n";
-        auth64_write_config("/system.conf", sysconf, (int)sizeof(sysconf) - 1);
-        auth64_write_config("/lang.conf", "en\n", 3);
-        rtc64_set_utc_offset_min(480);
+        const char *lang_s = (req.lang == HEPU_AUTH_LANG_ZH) ? "zh" : "en";
+        char sysconf[128];
+        int p = 0;
+        p = s3b_conf_puts(sysconf, p, (int)sizeof(sysconf), "oobe_done=1\nlang=");
+        p = s3b_conf_puts(sysconf, p, (int)sizeof(sysconf), lang_s);
+        p = s3b_conf_puts(sysconf, p, (int)sizeof(sysconf), "\nutc_offset_min=");
+        p = s3b_conf_put_int(sysconf, p, (int)sizeof(sysconf), (int)req.utc_offset_min);
+        p = s3b_conf_puts(sysconf, p, (int)sizeof(sysconf), "\n");
+        auth64_write_config("/system.conf", sysconf, p);
+        char langconf[4] = { lang_s[0], lang_s[1], '\n', '\0' };
+        auth64_write_config("/lang.conf", langconf, 3);
+        rtc64_set_utc_offset_min((int)req.utc_offset_min);
         return 0;
     }
     return -1;

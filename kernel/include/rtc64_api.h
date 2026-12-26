@@ -21,6 +21,9 @@ typedef struct {
 void rtc64_set_utc_offset_min(int minutes);
 int rtc64_get_utc_offset_min(void);
 
+/* 启动时从 /system.conf 的 utc_offset_min 恢复本地展示偏移。 */
+void rtc64_load_system_conf(void);
+
 /* 单次读取 RTC 并加上当前偏移，返回本地日期时间。 */
 void rtc64_local_get_time(rtc64_local_time_t *out);
 

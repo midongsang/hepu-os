@@ -13,7 +13,7 @@ Theme {
 UI {
     wallpaper: 0
     wallpaper_layout: 0
-    skip_oobe: 1            // 关闭启动欢迎引导(OOBE)，直接进桌面
+    skip_oobe: 0            // 0=无账户首次启动显示 OOBE；1=跳过直接进桌面
     clock_x: 380
     clock_y: 200
     clock_font_size: 48

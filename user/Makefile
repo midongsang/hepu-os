@@ -334,6 +334,7 @@ $(BUILD_DIR)/udesk-demo64.elf: $(BUILD_DIR)/udesk64.o $(BUILD_DIR)/udesk_wm64.o 
 
 $(BUILD_DIR)/desk_shell.o: $(USER_DIR)apps/desk_shell/desk_shell.c \
                            $(USER_DIR)apps/desk_shell/wp_png.h \
+                           $(USER_DIR)apps/desk_shell/oobe_ui.h \
                            $(USER_DIR)libhepuui/include/hepu/desk.h \
                            $(USER_DIR)libhepuui/include/hepu/hpdesk_icons_data.h $(USER_DIR)ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -341,8 +342,12 @@ $(BUILD_DIR)/desk_shell.o: $(USER_DIR)apps/desk_shell/desk_shell.c \
 $(BUILD_DIR)/wp_png.o: $(USER_DIR)apps/desk_shell/wp_png.c $(USER_DIR)apps/desk_shell/wp_png.h $(USER_DIR)ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/udesk64.elf: $(BUILD_DIR)/desk_shell.o $(BUILD_DIR)/wp_png.o $(BUILD_DIR)/libhepuui.a $(LDSCRIPT)
-	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $(BUILD_DIR)/desk_shell.o $(BUILD_DIR)/wp_png.o $(BUILD_DIR)/libhepuui.a
+$(BUILD_DIR)/oobe_ui.o: $(USER_DIR)apps/desk_shell/oobe_ui.c $(USER_DIR)apps/desk_shell/oobe_ui.h \
+                        $(USER_DIR)libhepuui/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/udesk64.elf: $(BUILD_DIR)/desk_shell.o $(BUILD_DIR)/wp_png.o $(BUILD_DIR)/oobe_ui.o $(BUILD_DIR)/libhepuui.a $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $(BUILD_DIR)/desk_shell.o $(BUILD_DIR)/wp_png.o $(BUILD_DIR)/oobe_ui.o $(BUILD_DIR)/libhepuui.a
 	@echo "Built user ELF: $@"
 
 # pipe test

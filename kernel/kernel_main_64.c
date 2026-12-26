@@ -142,6 +142,7 @@ extern void keyboard64_test(void);
 
 /* RTC驱动 */
 extern void rtc64_init(void);
+extern void rtc64_load_system_conf(void);
 
 /* V0.55 P2/P3: 账户权限 + 首启向导 */
 extern void auth64_init(void);
@@ -1462,6 +1463,7 @@ void x86_64_kernel_main(void)
 
     /* V0.55 P2/P3: 加载账户; 首启向导延迟到桌面/文本通道确定后运行 */
     auth64_init();
+    rtc64_load_system_conf();
     int need_oobe = !auth64_is_configured();
     if (need_oobe) {
         vga_puts("\n[HepuOS] First boot detected, setup wizard pending...\n\n");

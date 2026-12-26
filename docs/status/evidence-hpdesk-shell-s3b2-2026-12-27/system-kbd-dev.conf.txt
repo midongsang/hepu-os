@@ -1,0 +1,3 @@
+oobe_done=1
+lang=en
+utc_offset_min=480
