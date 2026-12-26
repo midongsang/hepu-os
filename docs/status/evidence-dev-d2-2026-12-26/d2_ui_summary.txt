@@ -1,0 +1,13 @@
+D2a QEMU UI verification — 2026-12-26
+Image: fresh 256MB default image built by tools/make_single_img64.sh (HEPU_IMG=/tmp/d2_final.img)
+Kernel sha256: 28c0a25724bb4867227ab2d077f6e40fbcd9e6a22accb758640da79cf4b45e78
+QEMU: -m 1024 -smp 2 -display none -vga std -nic none -usb -device usb-tablet, QMP absolute clicks
+- boot: desk_shell main loop alive; panic=False exception=False smash=False
+- registry loaded 3 apps from /data/apps/registry.tsv (9-column HUG3 format)
+- click D2 Demo (native64): D2-NATIVE-APP-OK, exit 0, desktop stays alive
+- click Missing X11 (requires runtime-x11,runtime-32): HEPU-RUNAPP missing message, /tmp/hepu-runapp.err consumed, [DESK-SHELL] runapp error logged and red banner rendered
+- click D2 Linux (linux64): D2-LINUX-APP-OK cwd=/data/apps/com.hepu.d2linux HOME=/cfg/com.hepu.d2linux LD_LIBRARY_PATH correct, desktop stays alive
+- final: alive=True panic=False exception=False smash=False
+Screenshots: 01-desktop-ext-panel.png (panel), 02-after-native-app.png (after native), 03-missing-requires-banner.png (error banner)
+Raw serial: d2_ui_serial.txt; QEMU log: d2_ui_qemu.log
+gate64.py --mode desktop --smp 2 --img /tmp/d2_final.img: PASS (log: gate64_desktop.txt)

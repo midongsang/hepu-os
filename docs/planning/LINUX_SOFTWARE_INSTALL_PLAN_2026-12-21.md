@@ -145,5 +145,6 @@ owner: planning
 ## 8. 实施状态（2026-12-21）
 
 - **I1 已完成并 QEMU 实测**：真 `hepkg`（`tools/hug/hug.c`）支持 install/list/info/remove/doctor、staging+原子替换+注册表+保留 `/cfg`；`tools/build_hepkg.sh` 构建，`tools/make_single_img64.sh` 已写入 `/usr/bin/hug`、`/usr/bin/hepkg`；旧假桩 `user/apps/hpkg/hpkg.c` 已删除。证据见 `docs/status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md`。
-- **I2 部分完成**：桌面 `hpdesk_registry_reload()` 已读 `/data/apps/registry.tsv` 并在启动器显示/启动外部 `session-x11` 应用（CS 1.6 桌面入口已实测，见 `docs/status/G1_XASH_DESKTOP_LAUNCH_2026-12-21.md`）；CS 资源仍在 `/root/xash`+`/root/hlds2`，未迁 `/data/apps/cs16`，`hepu-runapp.sh` 未写。
-- **未做**：manifest `package_sha256` 校验 / min_memory 提示、HUG3（I3）、CS 迁 `/data/apps/cs16` 与 `hepu-runapp.sh`、软件窗口（I4）、`.deb` 导入（I5）、签名/在线源（I6）；当前仅支持 HUG2 安装。
+- **I2 部分完成**：旧内核桌面 `hpdesk_registry_reload()` 曾读 `/data/apps/registry.tsv` 并启动外部 `session-x11` 应用（CS 1.6 桌面入口已实测，见 `docs/status/G1_XASH_DESKTOP_LAUNCH_2026-12-21.md`）；2026-12-26 默认 ring3 桌面 `desk_shell` 已接外部应用面板（最多 8 项、周期重载 `registry.tsv`、点击 `/bin/hepu-runapp.elf`），详见 `docs/status/DEV_D2_RUNAPP_DESKTOP_2026-12-26.md`。CS 资源仍在 `/root/xash`+`/root/hlds2`，未迁 `/data/apps/cs16`，通用 `session-x11` 桌面交接与 `/usr/bin/hepu-x11-session.sh` 未写。
+- **未做**：manifest `package_sha256` 校验 / `args`/`env`/`min_memory_mb` 运行时检查、CS 迁 `/data/apps/cs16` 与 `session-x11` 桌面交接、软件窗口（I4）、`.deb` 导入（I5）、签名/在线源（I6）。
+- **2026-12-26 更新（D1/D2a）**：I3 的 HUG3 工具链与 `hepkg install`（多文件/资源/CRC/原子替换/`/cfg` 保留/`requires` 注册表第 9 列）已在宿主与 HepuOS QEMU 验证（`docs/status/DEV_D1_HUG3_TOOLCHAIN_2026-12-26.md`）；D2a 非 X11 启动链路已完成并有全新镜像 QEMU 证据（`docs/status/DEV_D2_RUNAPP_DESKTOP_2026-12-26.md`、`docs/status/evidence-dev-d2-2026-12-26/`）。X11 会话交接/`hepu-x11-session.sh`/CS 迁移另登记 `OPEN-D2-X11-01`；启动器当前实现为 `/bin/hepu-runapp.elf`，与规格 `/usr/bin/hepu-runapp.sh` 的路径契约待统一。

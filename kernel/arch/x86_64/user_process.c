@@ -3703,28 +3703,44 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
          * 内核普通态（内核线程 / late boot 服务）GS_BASE=0，直接读 %gs:0x00
          * 会读到线性地址 0 的垃圾，导致下面区间判断失败、静默不切栈。 */
         uint64_t kstack_top = 0;
+        uint64_t kstack_base = 0;
         {
             uint32_t lo, hi; uint64_t gsb;
             __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000101));
             gsb = ((uint64_t)hi << 32) | lo;
             if (gsb != 0) {
                 __asm__ volatile("movq %%gs:0x00, %0" : "=r"(kstack_top));
-                if (!(cur_rsp < kstack_top && cur_rsp >= kstack_top - 16384)) kstack_top = 0;
+                if (!(cur_rsp < kstack_top && cur_rsp >= kstack_top - UPROC_EXEC_STACK_SIZE)) kstack_top = 0;
             }
         }
         if (!kstack_top) {
             uint64_t t = *syscall64_kstack_slot_ptr();
-            if (t && cur_rsp < t && cur_rsp >= t - 16384) kstack_top = t;
+            if (t && cur_rsp < t && cur_rsp >= t - UPROC_EXEC_STACK_SIZE) kstack_top = t;
         }
         if (!kstack_top) {
             uint64_t t = (uint64_t)kernel_stack_top;
-            if (t && cur_rsp < t && cur_rsp >= t - 16384) kstack_top = t;
+            if (t && cur_rsp < t && cur_rsp >= t - UPROC_EXEC_STACK_SIZE) kstack_top = t;
         }
         if (!kstack_top) {
             /* entry_64.S 真正跑 boot/late-boot 路径的 64KB 内核栈。 */
             extern uint8_t hepu_kstack_bottom[], hepu_kstack_top[];
             uint64_t t = (uint64_t)hepu_kstack_top;
-            if (t && cur_rsp < t && cur_rsp >= t - 16384) kstack_top = t;
+            if (t && cur_rsp < t && cur_rsp >= t - UPROC_EXEC_STACK_SIZE) kstack_top = t;
+        }
+        if (kstack_top) kstack_base = kstack_top - UPROC_EXEC_STACK_SIZE;
+        if (!kstack_top) {
+            /* 上一次 hepu_exec 返回后，内核调用链仍留在该层私有副本上
+             *（例如 P14 探针返回后由同一核启动桌面）。当前 RSP 落在某层
+             * exec 副本里时，该副本本身就是可信栈；若正好是即将复用的
+             * 本层槽则不复制（同槽），否则整块复制。 */
+            for (int d = 0; d < UPROC_EXEC_STACK_DEPTH; d++) {
+                uint64_t base = (uint64_t)uproc_exec_stack[cpu][d];
+                if (cur_rsp >= base && cur_rsp < base + UPROC_EXEC_STACK_SIZE) {
+                    kstack_base = base;
+                    kstack_top = base + UPROC_EXEC_STACK_SIZE;
+                    break;
+                }
+            }
         }
         int depth = uproc_exec_depth[cpu];
         if (depth < 0) depth = 0;
@@ -3732,16 +3748,22 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
         uint8_t *exec_stack = uproc_exec_stack[cpu][depth];
         uproc_exec_depth[cpu] = depth + 1;
         if (kstack_top) {
-            /* 只拷贝原栈顶 16KB 活动窗口，放到 64KB 私有副本的顶部；
-             * 帧位置相对栈顶保持不变，下方留出完整 64KB 栈空间供 hepu_exec
-             * 返回后的内核调用链（内核 shell/桌面 late boot）继续使用。 */
-            uint64_t kstack_base = kstack_top - 16384;
-            uint8_t *exec_win = exec_stack + (UPROC_EXEC_STACK_SIZE - 16384);
-            for (uint64_t i = 0; i < 16384; i++) exec_win[i] = ((uint8_t *)kstack_base)[i];
-            uint64_t new_rsp = (uint64_t)exec_win + (cur_rsp - kstack_base);
-            uint64_t new_rbp = cur_rbp;
-            if (cur_rbp >= kstack_base && cur_rbp < kstack_top)
-                new_rbp = (uint64_t)exec_win + (cur_rbp - kstack_base);
+            /* 整块 64KB 复制到私有副本（原 16KB 窗口会在 late-boot 调用链
+             * 较深时漏检/截断栈，导致私有栈恢复后踩坏桌面/内核 shell 返回帧）。
+             * 帧相对栈顶位置不变，整栈私有化后 hepu_exec 返回后的内核调用链
+             *（含 64KB 深度）都在副本上安全执行。源与目标是同一槽时不复制。 */
+            uint64_t new_rsp, new_rbp;
+            if ((uint64_t)exec_stack != kstack_base) {
+                for (uint64_t i = 0; i < UPROC_EXEC_STACK_SIZE; i++)
+                    exec_stack[i] = ((uint8_t *)kstack_base)[i];
+                new_rsp = (uint64_t)exec_stack + (cur_rsp - kstack_base);
+                new_rbp = cur_rbp;
+                if (cur_rbp >= kstack_base && cur_rbp < kstack_top)
+                    new_rbp = (uint64_t)exec_stack + (cur_rbp - kstack_base);
+            } else {
+                new_rsp = cur_rsp;
+                new_rbp = cur_rbp;
+            }
             __asm__ volatile("movq %0, %%rsp\n\tmovq %1, %%rbp" :: "r"(new_rsp), "r"(new_rbp) : "memory");
         } else if (!uproc_exec_log_quiet()) {
             vga_puts("[UPROC-EXEC] no owned stack range for rsp=");

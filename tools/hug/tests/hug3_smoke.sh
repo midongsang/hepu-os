@@ -83,6 +83,25 @@ HEPKG_DATA_ROOT="$DATA" HEPKG_CFG_ROOT="$CFG" "$HUG" install "$TMP/a.hug" >/dev/
 [ "$(cat "$CFG/org.hepu.hug3smoke/save.dat")" = "save-data" ] || fail "cfg data changed on reinstall"
 echo "PASS install + registry + cfg preserved"
 
+# D2: optional manifest `requires` array parsed, exported in info --json and registry col 9.
+cp -r "$SRC" "$TMP/req"
+python3 - "$TMP/req/manifest.json" <<'PYIN'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p))
+d["requires"] = ["runtime-x11", "runtime-32"]
+json.dump(d, open(p, "w"), indent=2)
+PYIN
+"$HUG" pack "$TMP/req" "$TMP/req.hug" | grep -q "HUG3 PACK OK"
+"$HUG" info "$TMP/req.hug" | grep -q "^requires: runtime-x11,runtime-32$" || fail "info requires line"
+"$HUG" info --json "$TMP/req.hug" | grep -q '"requires": \["runtime-x11", "runtime-32"\]' || fail "info --json requires"
+HEPKG_DATA_ROOT="$DATA" HEPKG_CFG_ROOT="$CFG" "$HUG" install "$TMP/req.hug" >/dev/null
+grep -q "runtime-x11,runtime-32$" "$DATA/apps/registry.tsv" || fail "registry requires column"
+echo "PASS manifest requires -> info/registry"
+cp -r "$SRC" "$TMP/badreq"
+sed 's/"min_memory_mb": 64/"min_memory_mb": 64, "requires": ["runtime x11"]/' "$SRC/manifest.json" > "$TMP/badreq/manifest.json"
+expect_fail "invalid requires token" "$HUG" pack "$TMP/badreq" "$TMP/badreq.hug"
+
 cp "$TMP/a.hug" "$TMP/bad_crc.hug"
 python3 - "$TMP/bad_crc.hug" <<'PY'
 import sys

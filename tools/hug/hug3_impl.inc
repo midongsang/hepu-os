@@ -26,6 +26,7 @@ typedef struct {
     unsigned long version_code;
     unsigned long min_memory_mb;
     int has_icon;
+    char requires[1024];   /* comma-separated runtime-* tokens, empty = none */
 } h3_manifest_t;
 
 typedef struct {
@@ -127,6 +128,91 @@ static int h3_app_id_ok(const char *s)
     if (!s || !s[0] || strlen(s) > 128 || !safe_app_id(s)) return 0;
     char c = s[0];
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+}
+
+/* Locate `"key" : [` and return index just after '['; 0 if key absent,
+ * -1 if present but malformed. */
+static int h3_json_array_begin(const char *j, size_t n, const char *key,
+                               size_t *out_pos)
+{
+    char pat[96];
+    if (strlen(key) + 3 >= sizeof(pat)) return -1;
+    snprintf(pat, sizeof(pat), "\"%s\"", key);
+    size_t kl = strlen(pat), i = 0;
+    while (i + kl <= n) {
+        if (!memcmp(j + i, pat, kl)) {
+            size_t p = i + kl;
+            while (p < n && (j[p] == ' ' || j[p] == '\t' || j[p] == '\r' || j[p] == '\n')) p++;
+            if (p >= n || j[p] != ':') { i++; continue; }
+            p++;
+            while (p < n && (j[p] == ' ' || j[p] == '\t' || j[p] == '\r' || j[p] == '\n')) p++;
+            if (p >= n || j[p] != '[') return -1;
+            *out_pos = p + 1;
+            return 1;
+        }
+        i++;
+    }
+    return 0;
+}
+
+/* Optional `requires`: array of 1..16 runtime token strings (<=63 chars,
+ * charset [A-Za-z0-9._+-]); joined with commas into out. Absent = empty. */
+static int h3_parse_requires_array(const char *j, size_t n, char *out, size_t cap)
+{
+    if (!out || cap == 0) return -1;
+    out[0] = 0;
+    size_t p = 0;
+    int found = h3_json_array_begin(j, n, "requires", &p);
+    if (found == 0) return 0;
+    if (found < 0) return -1;
+    int count = 0;
+    size_t o = 0;
+    for (;;) {
+        while (p < n && (j[p] == ' ' || j[p] == '\t' || j[p] == '\r' || j[p] == '\n')) p++;
+        if (p >= n) return -1;
+        if (j[p] == ']') {
+            p++;
+            if (count == 0) return -1;
+            while (p < n && (j[p] == ' ' || j[p] == '\t' || j[p] == '\r' || j[p] == '\n')) p++;
+            if (p < n && j[p] != ',' && j[p] != '}') return -1;
+            out[o] = 0;
+            return 0;
+        }
+        if (j[p] != '"') return -1;
+        p++;
+        size_t t0 = p;
+        while (p < n && j[p] != '"') {
+            if (j[p] == '\\' || j[p] == 0) return -1;
+            p++;
+        }
+        if (p >= n || p == t0) return -1;
+        size_t tl = p - t0;
+        if (tl > 63 || count >= 16) return -1;
+        for (size_t k = 0; k < tl; k++) {
+            char c = j[t0 + k];
+            int ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                     (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+                     c == '.' || c == '+';
+            if (!ok) return -1;
+        }
+        if (o + tl + 2 >= cap) return -1;
+        if (count) out[o++] = ',';
+        memcpy(out + o, j + t0, tl);
+        o += tl;
+        count++;
+        p++;
+        while (p < n && (j[p] == ' ' || j[p] == '\t' || j[p] == '\r' || j[p] == '\n')) p++;
+        if (p >= n) return -1;
+        if (j[p] == ',') { p++; continue; }
+        if (j[p] == ']') {
+            p++;
+            while (p < n && (j[p] == ' ' || j[p] == '\t' || j[p] == '\r' || j[p] == '\n')) p++;
+            if (p < n && j[p] != ',' && j[p] != '}') return -1;
+            out[o] = 0;
+            return 0;
+        }
+        return -1;
+    }
 }
 
 /* Parse a simple JSON array of strings and validate target_arch values. */
@@ -274,6 +360,10 @@ static int h3_manifest_validate(const uint8_t *mf, size_t mlen, h3_manifest_t *o
         }
     } else {
         m.icon[0] = 0;
+    }
+    if (h3_parse_requires_array(j, mlen, m.requires, sizeof(m.requires)) < 0) {
+        fprintf(stderr, "hug3: manifest invalid requires (expect array of runtime-* tokens)\n");
+        return -1;
     }
     m.version_code = vc;
     m.min_memory_mb = mm;
@@ -817,6 +907,7 @@ static void h3_print_info(const h3_meta_t *h)
     printf("runtime: %s session: %s\n", h->mf.runtime, h->mf.session);
     printf("target_arch: %s\n", h->mf.arch);
     printf("entry: %s\n", h->mf.entry);
+    if (h->mf.requires[0]) printf("requires: %s\n", h->mf.requires);
     printf("files: %u blocks: %u\n", h->file_count, h->block_count);
     printf("manifest: offset=%llu size=%u crc32=%08x\n",
            (unsigned long long)h->manifest_offset, h->manifest_size, h->manifest_crc32);
@@ -1355,9 +1446,9 @@ static int cmd_install_hug3(const char *path)
     snprintf(final_entry, sizeof(final_entry), "%s/%s", final, m.mf.entry);
     if (m.mf.has_icon) snprintf(icon_abs, sizeof(icon_abs), "%s/%s", final, m.mf.icon);
     char line[16384];
-    snprintf(line, sizeof(line), "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%lu\n",
+    snprintf(line, sizeof(line), "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%lu\t%s\n",
              m.mf.app_id, name, category, m.mf.runtime, m.mf.session,
-             final_entry, icon_abs, m.mf.min_memory_mb);
+             final_entry, icon_abs, m.mf.min_memory_mb, m.mf.requires);
     if (registry_update(m.mf.app_id, line, 0) < 0) {
         fprintf(stderr, "hepkg: installed files but registry update failed\n");
     }
@@ -1557,6 +1648,25 @@ static int cmd_info_hug3_json(const char *path)
         printf("  \"min_os_version\": "); json_put_escaped(minos); printf(",\n");
     }
     printf("  \"min_memory_mb\": %lu,\n", m.mf.min_memory_mb);
+    if (m.mf.requires[0]) {
+        printf("  \"requires\": [");
+        const char *r = m.mf.requires;
+        int first = 1;
+        while (*r) {
+            const char *e = strchr(r, ',');
+            size_t n = e ? (size_t)(e - r) : strlen(r);
+            char tmp[80];
+            if (n < sizeof(tmp)) {
+                memcpy(tmp, r, n); tmp[n] = 0;
+                if (!first) printf(", ");
+                json_put_escaped(tmp);
+                first = 0;
+            }
+            if (!e) break;
+            r = e + 1;
+        }
+        printf("],\n");
+    }
     printf("  \"files\": %u,\n", m.file_count);
     printf("  \"blocks\": %u,\n", m.block_count);
     printf("  \"signature\": \"%s\",\n", (m.flags & 1u) ? "present-unverified" : "none");

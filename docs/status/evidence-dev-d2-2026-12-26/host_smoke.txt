@@ -1,0 +1,21 @@
+== hug3 smoke ==
+PASS pack/verify/info
+PASS deterministic pack
+PASS unpack tree
+PASS install + registry + cfg preserved
+PASS manifest requires -> info/registry
+PASS negative: invalid requires token
+PASS negative: data CRC corruption
+PASS negative: trailing byte
+PASS negative: truncated package
+PASS negative: invalid app_id
+PASS negative: non-ELF entry
+PASS negative: symlink in source tree
+HUG3 SMOKE ALL PASS
+== runapp smoke ==
+PASS missing requires reports token
+PASS satisfied requires check
+PASS launch env + cwd
+PASS unknown app rejected
+== bash -n ==
+syntax-ok
