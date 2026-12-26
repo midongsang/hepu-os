@@ -8,7 +8,7 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 ---
 # hpdesk 迁入 S3c 切片 2a：高级配色与壁纸过渡（2026-12-27）
 
-> 范围：64 位 ring3 唯一默认桌面 `/bin/udesk64.elf`（`desk_shell`）、内置 GUI 应用与 `libhepuui`。承接 [S3c-1 状态](HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)（Display 页真实信息/屏保/阴影/Modern 光标，已推送 `8f0351c3`）；`hpdesk.c` 仍为基线/参考，32/64 内核不合并，内核本轮零改动。S3c-2 拆为 **2a 高级配色与壁纸过渡（本切片）→ 2b 运行时分辨率 → 2c UI 缩放 100–250%**；Display 页底部仍如实标注 `RUNTIME MODE SWITCH / UI SCALE: S3C-2`。
+> 范围：64 位 ring3 唯一默认桌面 `/bin/udesk64.elf`（`desk_shell`）、内置 GUI 应用与 `libhepuui`。承接 [S3c-1 状态](HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)（Display 页真实信息/屏保/阴影/Modern 光标，已推送 `8f0351c3`）；`hpdesk.c` 仍为基线/参考，32/64 内核不合并，内核本轮零改动。S3c-2 拆为 **2a 高级配色与壁纸过渡（本切片）→ 2b 运行时分辨率 → 2c UI 缩放 100–200%（原设计上限 250%，已按用户决定收口 200%）**；Display 页底部仍如实标注 `RUNTIME MODE SWITCH / UI SCALE: S3C-2`。
 
 ## 1. 共享配色后端 `/data/k2_colors.conf`
 
@@ -65,7 +65,7 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 
 - 已完成 S3c-2a：`/data/k2_colors.conf` + `k2_colors.auto` 共享后端、8 强调色预设 + 9 背景色板 + AUTO 壁纸取色 + 主题复位、Settings Appearance 真实控件与中文化、`desk_shell` 与内置应用实时同步、16 帧壁纸淡入、冷启动持久化。
 - **尚未实现（S3c-2b）**：运行时显示模式切换（`SYS_DISPLAY SET_MODE`、FB 重映射、SHM/层缓冲与 `lock_buf_surf` 配套、窗口重排）。
-- **尚未实现（S3c-2c）**：UI 缩放 100–250%（文字/控件/光标整体缩放与布局重排）。
+- **尚未实现（S3c-2c）**：UI 缩放 100–200%（原设计上限 250%，已按用户决定收口 200%）（文字/控件/光标整体缩放与布局重排）。
 - 其他边界：AUTO 取色为 6×4 网格单点最高饱和度启发式，无主色聚类，极端多色壁纸取色可能不具代表性；壁纸淡入仅混合壁纸层（16 帧按主循环 tick 推进，非固定 60Hz 定时）；主题 2 深青/主题 3 暖琥珀下配色预设沿用同一组预设色，未做逐主题单独调色；`OPEN-DESK-TINY-REFLOW-01` 的 Appearance 极小窗口滚动仍按既有开放项保留。
 - 既有开放 P2 保持不变：`OPEN-DESK-SKIN-01`、`OPEN-DESK-PARITY-01`、`OPEN-DESK-PID-01`、`OPEN-DESK-TINY-REFLOW-01`、`OPEN-DESK-S3A-BACKEND-01`、`OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01`、`OPEN-DESK-WHEEL-01`、`OPEN-D2-X11-01`、`OPEN-DEV-HUG3-01`、`OPEN-FS-INODE-ATTR-01`。
 - 后续主线：S3c-2b（运行时分辨率）→ S3c-2c（UI 缩放）→ S3d-2（USB/磁盘等系统工具）→ S3e（联网天气/桌面组件/系统工具套件）。

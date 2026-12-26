@@ -37,23 +37,23 @@ source_of_truth: kernel/arch/x86_64/
 
 ## 2026-12-27 开放（S3c-2c 后续边界）
 
-### OPEN-DESK-OOBE-SCALE-01（P2）：保留高 UI 缩放时首启 OOBE 卡片/文字重叠与右侧裁剪
+### OPEN-DESK-OOBE-SCALE-01（P2，按 200% 上限重写）：首启 OOBE 在 200% UI 缩放下账户类型说明溢出卡片
 
-- 现象：预置 `/data/k2_uiscale=250` 且无 `/system.conf`（进入首启 OOBE）时，语言步骤的选项卡标题/说明与固定卡片高度重叠，右侧 English 卡片文字被裁出屏幕，底部提示压住卡片下沿；桌面、设置与内置应用在 250% 下正常，仅 OOBE 受影响。
-- 根因判断：`oobe_ui` 仍使用固定像素坐标/行距与双列卡片，未接入 S3c-2c 的逻辑表面紧凑断点或纵向滚动；text/shape 经全局 UI 缩放放大后超出固定卡片/视口。全新盘默认 `/data/k2_uiscale` 不存在（100%），因此常规首启不受影响；该缺陷只在“重置系统配置但保留 k2_uiscale”或未来允许 OOBE 高缩放时触发。
-- 影响范围：首启 OOBE 语言/时区/账户步骤在高倍率下可读性受损；可通过删除 `/data/k2_uiscale` 回到 100% 恢复，不影响已进入桌面的用户。
-- 复现证据：`docs/status/evidence-hpdesk-shell-s3c2c-2026-12-27/26-oobe-250-open-bug.png`（`testoobe250.img`：`s3c.img` + `/data/k2_uiscale=250`，无 system/account 配置；QEMU 1024×768 启动 3.5s 截屏）。
-- 下一步：OOBE 在 `g_win_w<560 || g_win_h<430` 时改单列/2×2 自适应卡片高度并可滚动，或在 OOBE 激活时把 UI 缩放临时钳制到 ≤150%；补 150/200/250% OOBE 四步截图回归。
+- 现象：预置 `/data/k2_uiscale=200` 且无 `/system.conf`（进入首启 OOBE）时，step1 语言页两卡完整可读、step2 时区 6 卡完整可读；**step3 账户类型页说明文字超出卡片右缘**（“No admin password required…”被右侧裁切，Developer 卡片“Requires an admin password.”溢出到卡外），底部 “Press 1/2 or click” 压住卡片下沿。此前 250% 上限时更严重（语言卡即重叠、English 卡出屏，见 `legacy-250/26-oobe-250-open-bug.png`）；上限已收口 200%，旧 `/data/k2_uiscale=250` 冷启被钳为 200%。
+- 根因判断：`oobe_ui` 仍使用固定像素坐标/双列卡片，未接入 S3c-2c 的逻辑表面紧凑断点或换行；全局 UI 缩放放大字形后超出固定卡片/视口。全新盘默认 `/data/k2_uiscale` 不存在（100%），常规首启不受影响；触发条件为“重置系统配置但保留 k2_uiscale=200”。
+- 影响范围：首启 OOBE 第 3 步账户类型说明在 200% 高缩放下可读性受损（文字溢出但选项仍可点击）；删除 `/data/k2_uiscale` 回到 100% 即恢复；不影响已进入桌面的用户。
+- 复现证据：`docs/status/evidence-hpdesk-shell-s3c2c-2026-12-27/14-oobe-200-step1.png`、`15-oobe-200-step2.png`、`16-oobe-200-step3-overflow.png`、`22-serial-oobe200-step1.txt`、`23-serial-oobe200-step2.txt`（`testoobe200.img`：`s3c.img` + `/data/k2_uiscale=200`，无 system/account 配置；QEMU 1024×768，HMP `sendkey 2`→`sendkey 1` 推进并在 step3 截屏）。
+- 下一步：OOBE 卡片说明在紧凑尺寸下换行/缩短文案或缩小卡片内字号，并验证 200% 四步完成进入桌面；或 OOBE 激活时临时钳制显示缩放 ≤150%。
 
 ### OPEN-DESK-SMALLRES-01（P2，2026-12-27 S3c-2c 已关闭）：800×600 及以下固定尺寸 Settings 页面底部轻微挤压/裁剪
 
-- **关闭结论（2026-12-27）**：S3c-2c 引入全局 UI 缩放逻辑表面 + Settings `settings_compact()=w<640||h<480`（4×2 页签+右侧滚动）后，800×600@100（窗口 776×474）、640×480@100（616×354）、800×600@150、1024×768@125/150/200/250 的 Settings 均完整可读/可滚动；侧栏/启动器/About/Tasks/Editor 也增加紧凑重排。证据：`docs/status/evidence-hpdesk-shell-s3c2c-2026-12-27/{06-display-250-scrolled.png,11-settings-250.png,23-800x600-100-settings.png,24-640x480-settings.png}`。
+- **关闭结论（2026-12-27）**：S3c-2c 引入全局 UI 缩放逻辑表面 + Settings `settings_compact()=w<640||h<480`（4×2 页签+右侧滚动）后，800×600@100（窗口 776×474）、640×480@100（616×354）、800×600@150、1024×768@125/150/200 的 Settings 均完整可读/可滚动（UI 缩放上限按用户决定收口 200%，250 档位已移除并钳制为 200）；侧栏/启动器/About/Tasks/Editor 也增加紧凑重排。证据：`docs/status/evidence-hpdesk-shell-s3c2c-2026-12-27/{05-display-100-four-options.png,12-display-scrolled-200.png,23-800x600-100-settings.png,24-640x480-settings.png}`。
 
 - 现象：S3c-2b 运行时切到 800×600 后，Settings 窗口被夹到新屏内（800×600 桌面、最大化内容 788×470），Display 页三行 footer 与最底状态行贴近，Appearance 页最底部说明被窗口下沿裁剪；控件本体仍可点击，未冻结/未崩溃。
 - 根因判断：S3c 系列设置页（800×540 壳）控件/行距/文案按 1024×768 固定像素布局，S3c-2b 只做了窗口缩放 clamp 与原生 reflow，尚未引入 UI 缩放/小屏紧凑断点或纵向滚动；属既定 S3c-2c 范围。
 - 影响范围：640×480/800×600 下 Settings 部分页（尤其 Display/Appearance）底部文案显示不全；1024×768 及以上正常。
 - 复现证据：`docs/status/evidence-hpdesk-shell-s3c2b-2026-12-27/04-settings-at-800x600.png`、`06-maximized-reflow-800x600.png`、`serial-run4-maximize-reflow.txt`。
-- 下一步：S3c-2c UI 缩放 100–250% 统一处理文字/控件尺寸与布局断点；在此之前为 Settings 小屏增加紧凑行距或滚动区域，并补 640×480/800×600 截图回归。
+- 下一步：S3c-2c UI 缩放 100–200% 统一处理文字/控件尺寸与布局断点；在此之前为 Settings 小屏增加紧凑行距或滚动区域，并补 640×480/800×600 截图回归。
 
 ## 2026-12-26 开放（HUG3 工具链 D1）
 

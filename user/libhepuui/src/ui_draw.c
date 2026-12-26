@@ -62,7 +62,7 @@ static const uint8_t g_font[96][7] = {
 };
 
 /* ============================================================================
- * S3c-2c: 全局 UI 缩放（100..250%）
+ * S3c-2c: 全局 UI 缩放（100..200%）
  * 表面 w/h 是逻辑尺寸；ui_scale_pct=0 时随进程全局 hui_ui_scale_pct 缩放。
  * compositor 的物理 framebuffer 表面显式设 ui_scale_pct=100。
  * ========================================================================== */
@@ -71,7 +71,7 @@ static int g_hui_ui_scale_pct = 100;
 static int ui_scale_clamp(int pct)
 {
     if (pct < 100) return 100;
-    if (pct > 250) return 250;
+    if (pct > 200) return 200;
     return pct;
 }
 

@@ -140,7 +140,7 @@ uint32_t hui_color_on_accent(uint32_t accent);
 /* 将 /data/k2_colors.conf + .auto 应用到已载入主题默认值的调色板。 */
 void hui_color_apply_palette(hui_palette_t *pal, int theme);
 
-/* S3c-2c: 全局界面缩放（/data/k2_uiscale，100..250，默认 100）。
+/* S3c-2c: 全局界面缩放（/data/k2_uiscale，100..200，默认 100）。
  * 所有 hui_* 绘制原语把逻辑坐标/字号换算为物理像素重绘（矢量字形不拉伸），
  * 客户端进程用 hui_theme_poll() 内建的 hui_ui_scale_poll() 感知变化后重绘。 */
 #define HUI_UI_SCALE_PATH "/data/k2_uiscale"

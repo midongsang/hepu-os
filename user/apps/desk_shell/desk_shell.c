@@ -143,7 +143,7 @@ typedef struct {
 static volatile uint32_t *g_fb;
 static uint32_t g_fw, g_fh, g_fstride;   /* S3c-2c: g_fw/g_fh 为逻辑界面尺寸 */
 static int g_pw, g_ph;                   /* 物理显示尺寸（FB/壁纸/窗口表面像素） */
-static int g_ui_scale_pct = 100;         /* S3c-2c: /data/k2_uiscale，100..250 */
+static int g_ui_scale_pct = 100;         /* S3c-2c: /data/k2_uiscale，100..200 */
 static int g_fb_db_flag;              /* 双缓冲：back 行宽=width*4 */
 static int g_surf_ceil_w, g_surf_ceil_h; /* 窗口 SHM 统一按运行时最大模式分配 */
 static int g_res_seen_valid;
@@ -628,7 +628,7 @@ static int sidebar_rows(void)
 }
 
 /* S3c-2c: 高倍率（逻辑视口 <420 高）时侧栏压缩为 3 可见行/小图标，
- * 面板高度始终钳在逻辑屏内，避免 200%/250% 下底行应用落到屏外。 */
+ * 面板高度始终钳在逻辑屏内，避免 150%/200% 下底行应用落到屏外。 */
 static int sidebar_compact(void) { return (int)g_fh < 420; }
 static int sidebar_h(void)
 {
@@ -1095,7 +1095,7 @@ static void sync_window_surface(shell_win_t *w)
     g_redraw = 1;
 }
 
-/* ---- S3c-2c: 全局界面缩放（/data/k2_uiscale，100..250%）---- */
+/* ---- S3c-2c: 全局界面缩放（/data/k2_uiscale，100..200%）---- */
 static int k2_ui_scale_read(void)
 {
     int fd = open("/data/k2_uiscale", 0);
@@ -1112,7 +1112,7 @@ static int k2_ui_scale_read(void)
     }
     if (!seen) return 100;
     if (v < 100) v = 100;
-    if (v > 250) v = 250;
+    if (v > 200) v = 200;
     return v;
 }
 
@@ -1120,7 +1120,7 @@ static int k2_ui_scale_read(void)
 static void k2_apply_scale_geometry(void)
 {
     if (g_ui_scale_pct < 100) g_ui_scale_pct = 100;
-    if (g_ui_scale_pct > 250) g_ui_scale_pct = 250;
+    if (g_ui_scale_pct > 200) g_ui_scale_pct = 200;
     g_fw = (uint32_t)(g_pw * 100 / g_ui_scale_pct);
     g_fh = (uint32_t)(g_ph * 100 / g_ui_scale_pct);
     if (g_fw < 80) g_fw = 80;
@@ -1819,7 +1819,7 @@ static int launcher_filter(int *out)
 }
 
 /* S3c-2c: 高倍率（逻辑视口不足以放下 500x350 卡片）时启动器改 4 列 x 2 行紧凑卡片，
- * 几何由 launcher_geom 统一提供，避免 200%/250% 卡片越出屏幕。 */
+ * 几何由 launcher_geom 统一提供，避免 150%/200% 卡片越出屏幕。 */
 typedef struct {
     int x, y, w, h, list_y, pad, cols, rows, cw, ch;
     int search_x, search_y, search_w, search_h;

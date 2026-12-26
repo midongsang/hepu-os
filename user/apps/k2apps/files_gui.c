@@ -355,7 +355,7 @@ static void note_msg(const char *s)
 static void files_cols(int *date_x, int *size_x, int *show_date)
 {
     *size_x = g_win_w - 78;
-    /* S3c-2c：250% 下窗口约 385 逻辑宽，仍保留修改日期列（压缩列距而非丢弃）。 */
+    /* S3c-2c：200% 下窗口约 480 逻辑宽，仍保留修改日期列（压缩列距而非丢弃）。 */
     if (g_win_w >= 330) {
         *date_x = *size_x - 150;
         *show_date = 1;

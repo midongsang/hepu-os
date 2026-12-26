@@ -26,7 +26,7 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 ## 3. Modern 光标主题
 
 - 新增 `user/libhepuui/src/ui_cursor_modern.c`，使用与内核 hpdesk 同一组 128px Modern 线稿源图、按 **24px 名义尺寸** 重新生成的 `user/libhepuui/src/ui_cursor_modern_data.c`（17 个变体，id 0 箭头 14×24；内核仍用 48px `cursor_modern_data.c` 供高缩放档）。24px 与 Classic Xcursor（24×24、alpha bbox 18×24）名义尺寸一致。生成脚本 `tools/gen_modern_cursor.py` 支持 `MODERN_CURSOR_TARGET/SRC/OUT` 环境变量：`MODERN_CURSOR_TARGET=24 MODERN_CURSOR_SRC=<源图目录> MODERN_CURSOR_OUT=user/libhepuui/src/ui_cursor_modern_data.c python3 tools/gen_modern_cursor.py`。
-- 位图解析按内核参考实现逐行连续位流（行首 bit = `sj * b->w`），支持 100–250% 最近邻缩放（当前桌面固定 100%，UI 缩放归 S3c-2）；alpha 混合 fill/stroke，热点 `(hx,hy)` 缩放对齐。
+- 位图解析按内核参考实现逐行连续位流（行首 bit = `sj * b->w`），支持 100–200%（原设计上限 250%，已按用户决定收口 200%） 最近邻缩放（当前桌面固定 100%，UI 缩放归 S3c-2）；alpha 混合 fill/stroke，热点 `(hx,hy)` 缩放对齐。
 - `desk_shell` 在 `cursor_theme=1` 时改画 Modern 箭头；`cursor=0` 仍走 `/usr/share/cursors/default.xcur` Classic（24×24）。实测同为 1024×768、指针 (500,500)：Classic 可见包围盒 18×24 px，Modern 14×24 px，高度一致。
 - `user/Makefile`：`libhepuui.a` 加入 `ui_display_cfg.o`、`ui_cursor_modern.o`、`ui_cursor_modern_data.o`，Modern 源改为 ring3 24px 数据（不再链接内核 48px 数据），为 Modern 头文件编译加内核 `arch/x86_64` 头路径；K2 GUI 规则依赖 `hepu_display.h`。
 
@@ -80,7 +80,7 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 ## 8. 边界与后续
 
 - 已完成：`SYS_DISPLAY CMD_INFO` 只读显示信息 ABI、`/data/k2_display.conf` 共享配置、Settings Display 页真实显示信息与屏保/阴影/光标三组开关、`desk_shell` 实时生效与持久化、Modern 光标同源数据渲染、屏保黑屏与输入唤醒不穿透、锁屏/OOBE 空闲隔离。
-- **尚未实现（S3c-2；其中 2a 高级配色/壁纸淡入/取色已由 [S3c-2a 状态](HPDESK_SHELL_S3C2A_COLORS_WALLPAPER_RING3_2026-12-27.md) 完成，以下剩余项归 2b/2c）**：运行时显示模式切换（需要 `SYS_DISPLAY SET_MODE` 与 FB 重映射、SHM/`desk_shell` 层缓冲与背景/顶栏层上限扩容、`lock_buf_surf` 与窗口重排配套；当前 `switch_supported=1` 只表示 dispi 后端/模式表可用，**未暴露切换**）、UI 缩放 100–250%（文字/控件/光标整体缩放与布局重排）、壁纸切换淡入与取色、自定义强调色/背景色板（`hs_color_panel` 等）。Display 页底部已如实标注这些为 S3C-2。
+- **尚未实现（S3c-2；其中 2a 高级配色/壁纸淡入/取色已由 [S3c-2a 状态](HPDESK_SHELL_S3C2A_COLORS_WALLPAPER_RING3_2026-12-27.md) 完成，以下剩余项归 2b/2c）**：运行时显示模式切换（需要 `SYS_DISPLAY SET_MODE` 与 FB 重映射、SHM/`desk_shell` 层缓冲与背景/顶栏层上限扩容、`lock_buf_surf` 与窗口重排配套；当前 `switch_supported=1` 只表示 dispi 后端/模式表可用，**未暴露切换**）、UI 缩放 100–200%（原设计上限 250%，已按用户决定收口 200%）（文字/控件/光标整体缩放与布局重排）、壁纸切换淡入与取色、自定义强调色/背景色板（`hs_color_panel` 等）。Display 页底部已如实标注这些为 S3C-2。
 - 其余边界：屏保为纯黑帧无动画（hpdesk 屏保无动效要求，仅空闲黑屏）；Modern 以 24px 名义尺寸随 API `scale_pct=100` 绘制，当前与 Classic 同高，随 S3c-2 UI 缩放再同步放大（内核 hpdesk 参考仍保留原 48px 数据，未改内核）；无 EDID 设备路径（`edid_present=0`、`dpi=0`）代码已按真实后端实现但 QEMU 默认 EDID 存在，未单独做无 EDID 固件夹具测试；SYS_DISPLAY 返回的 `switch=1 modes=6` 为 QEMU std 显卡结果，未在真机复测。
 - 既有开放项保持不变：`OPEN-DESK-SKIN-01`、`OPEN-DESK-PARITY-01`、`OPEN-DESK-PID-01`、`OPEN-DESK-TINY-REFLOW-01`、`OPEN-DESK-S3A-BACKEND-01`、`OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01`、`OPEN-DESK-WHEEL-01`、`OPEN-D2-X11-01`、`OPEN-DEV-HUG3-01`、`OPEN-FS-INODE-ATTR-01`。
 - 后续主线：S3c 切片 2（运行时分辨率切换 + UI 缩放 + 自定义配色/壁纸淡入）→ S3d-2（USB/磁盘等系统工具）→ S3e（联网天气/桌面组件/系统工具套件）；既有 P2 按需穿插，不阻塞 P1。

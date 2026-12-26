@@ -52,7 +52,6 @@ static const struct { const char *en; const char *zh; } g_hui_lang_catalog[] = {
     { "125%", "125%" },
     { "150%", "150%" },
     { "200%", "200%" },
-    { "250%", "250%" },
     { "5 MIN", "5 分钟" },
     { "64-BIT X86_64 SMP", "64 位 X86_64 SMP" },
     { "80x25 TEXT CONSOLE + SHELL", "80x25 文本终端与命令行" },

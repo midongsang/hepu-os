@@ -84,7 +84,7 @@ based_on: 5e71c4a
 |---|---|---|---|---|
 | Appearance | 主题、壁纸、强调色/色板、背景色、字体语言 | ✅ 三主题/六壁纸/五布局/三顶栏模式（S2d）+ 8 强调色预设/AUTO/主题、9 背景色板/主题、壁纸 16 帧淡入（S3c-2a，全中文化）；语言切换已由 S3b4 落在 System 页（English/简体中文） | ✅ | S3c-2a 完成（[S3c-2a 状态](../status/HPDESK_SHELL_S3C2A_COLORS_WALLPAPER_RING3_2026-12-27.md)） |
 | Panels | 顶栏/Dock/侧栏/控制中心/桌面时钟/天气/灵动岛显隐，通知位置，侧栏收起 | ✅ S2d 页壳；✅ S3a Panels 第 4 项 `NOTIFICATIONS` 可点击切四角 toast 位置并实时生效/持久化 `/data/k2_notif_pos`；前 3 项仍禁用标 `PENDING BACKEND` | 🟡 | 通知位置已做；其余面板开关随 S3e 后端启用 |
-| Display | 界面缩放 100–250%、分辨率、方向（横向固定）、屏保 Off/1/5/10 分钟、窗口阴影、光标主题现代/经典、EDID/DPI 信息 | ✅ S3c-1：`SYS_DISPLAY(266)` 只读 ABI；Display 页真实当前模式/色深/DPI/EDID/模式数与屏保 Off/1/5/10 分钟、窗口阴影 Off/On、光标经典/现代均真实生效并持久化到 `/data/k2_display.conf`（[S3c-1 状态](../status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)）；Appearance 自定义强调色/背景色板/AUTO 取色/16 帧壁纸淡入已由 S3c-2a 接入；运行时分辨率 6 模式切换（`/data/k2_resolution`）与窗口原生重排已由 S3c-2b 接入；UI 缩放未做 | 🟡 | S3c-1/2a/2b 完成；剩余 S3c-2c UI 缩放 |
+| Display | 界面缩放 100–200%、分辨率、方向（横向固定）、屏保 Off/1/5/10 分钟、窗口阴影、光标主题现代/经典、EDID/DPI 信息 | ✅ S3c-1：`SYS_DISPLAY(266)` 只读 ABI；Display 页真实当前模式/色深/DPI/EDID/模式数与屏保 Off/1/5/10 分钟、窗口阴影 Off/On、光标经典/现代均真实生效并持久化到 `/data/k2_display.conf`（[S3c-1 状态](../status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)）；Appearance 自定义强调色/背景色板/AUTO 取色/16 帧壁纸淡入已由 S3c-2a 接入；运行时分辨率 6 模式切换（`/data/k2_resolution`）与窗口原生重排已由 S3c-2b 接入；UI 缩放 100–200% 已由 S3c-2c 接入（上限 200%，旧 250 钳为 200） | ✅ | S3c-1/2a/2b/2c 完成 |
 | System | 存储/系统盘、USB 挂载/卸载、注册表查看、文件关联查看、日期时间、语言 | ✅ S3b4：语言切换（English/简体中文）经 `SYS_AUTH ABI=4 CMD_SET_LANG` 实时生效，写 `/lang.conf` + `/system.conf` 保留时区；日期与时间/服务与启动/存储与更新 3 项禁用标 `PENDING BACKEND` | 🟡 | 语言已完成（[S3b4 状态](../status/HPDESK_SHELL_S3B4_CJK_LANG_RING3_2026-12-27.md)）；其余随 S3c-2/S3d-2/S3e 后端接入 |
 | About | 版本、内核/架构、CPU/核心、内存、构建信息 | ✅ S2d About 页：真实只读 OS 0.69.3 / `/bin/udesk64.elf` ring3 / x86_64 / IPC+SHM / 文本回退 | 🟡 | CPU/内存/构建动态信息随 S3d-1 补齐 |
 | Accounts | 当前用户、角色（开发者/普通/无）、修改密码 | ✅ S3b 切片 3：真实 `CURRENT USER`/`ROLE`（DEVELOPER/NORMAL）/`SIGN-IN ACCOUNTS` 与名单；`CHANGE PASSWORD` 三字段掩码表单（空/错旧口令/6-55/不一致校验）+ 内核 `CHANGE_PW`，guest 与机主改密、`/users.conf`/`/account.conf` 持久化（保留 role/adminhash）、重启验证 | ✅ | 已迁并留证，见 [S3b3 状态](../status/HPDESK_SHELL_S3B3_ACCOUNTS_RING3_2026-12-27.md) |
@@ -120,7 +120,7 @@ based_on: 5e71c4a
 | USB 挂载/卸载 | Settings System 与周期轮询 + 通知 | 无桌面入口 | ❌ | S3d-2 |
 | 注册表/文件关联查看 | Settings System 行查看 | 无 | ❌ | S3d-2 |
 | 驱动/系统更新检查 | 通知提示 Driver Store/System Update（网络依赖） | 无 | ❌ | S3d-2 仅在后端/源可用时做，不显示假更新 |
-| 界面缩放 | 100–250% 全 UI 缩放 | 固定 100% | ❌ | S3c-2c |
+| 界面缩放 | 100–200% 全 UI 缩放 | 100/125/150/200%（逻辑表面+矢量重渲染，上限 200%） | ✅ S3c-2c | — |
 | 小分辨率布局 | 800×600 及以下 Settings 等固定尺寸页底部说明/状态行挤压 | 运行时切分辨率/窗口重排已完成（S3c-2b），小屏滚动/紧凑断点未做 | 🟡 | `OPEN-DESK-SMALLRES-01` / S3c-2c |
 | 运行时分辨率/EDID/方向 | `hs_display_*` + 固件支持探测 | 启动期定模式；S3c-1 展示了当前模式/EDID/DPI 与 6 模式；S3c-2b 已接入 `SYS_DISPLAY SET_MODE`、Settings 分辨率按钮、FB 重映射与 `/data/k2_resolution` 冷启持久化 | ✅ | 运行时切换/持久化已完成（[S3c-2b 状态](../status/HPDESK_SHELL_S3C2B_RESOLUTION_RING3_2026-12-27.md)）；UI 缩放仍归 S3c-2c |
 | 屏保/阴影开关/光标主题 | Settings Display 项 | S3c-1：屏保关/1/5/10 分钟（60s 实测黑屏/唤醒不穿透）、窗口阴影关/开、Classic(18×24)/Modern(14×24) 同高光标均实时生效并冷启动持久化 | ✅ | S3c-1 完成（[状态](../status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)）；UI 缩放随 S3c-2 |
@@ -142,7 +142,7 @@ based_on: 5e71c4a
 
 ### P2：完整对齐与增强
 
-- **S3c 显示与高级外观**：🟡 切片 1（2026-12-27）已完成——只读 `SYS_DISPLAY(266)` 显示信息（当前模式/色深/EDID/DPI/模式表）、Display 页真实控件、屏保 Off/1/5/10 分钟、窗口阴影、Classic/Modern 光标、`/data/k2_display.conf` 持久化（[S3c-1 状态](../status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)）；**切片 2a（2026-12-27）已完成**——`/data/k2_colors.conf` 8 强调色预设 + AUTO 壁纸取色 + 主题、9 背景色板 + 主题，Settings Appearance 真实色块与中文化，`desk_shell` 16 帧壁纸淡入与配色轮询同步、冷启动持久化（[S3c-2a 状态](../status/HPDESK_SHELL_S3C2A_COLORS_WALLPAPER_RING3_2026-12-27.md)）；**切片 2b/2c 待做**——运行时分辨率切换与恢复、界面缩放 100–250%。
+- **S3c 显示与高级外观**：🟡 切片 1（2026-12-27）已完成——只读 `SYS_DISPLAY(266)` 显示信息（当前模式/色深/EDID/DPI/模式表）、Display 页真实控件、屏保 Off/1/5/10 分钟、窗口阴影、Classic/Modern 光标、`/data/k2_display.conf` 持久化（[S3c-1 状态](../status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)）；**切片 2a（2026-12-27）已完成**——`/data/k2_colors.conf` 8 强调色预设 + AUTO 壁纸取色 + 主题、9 背景色板 + 主题，Settings Appearance 真实色块与中文化，`desk_shell` 16 帧壁纸淡入与配色轮询同步、冷启动持久化（[S3c-2a 状态](../status/HPDESK_SHELL_S3C2A_COLORS_WALLPAPER_RING3_2026-12-27.md)）；**切片 2b/2c 已完成（2026-12-27）**——运行时分辨率切换与恢复（[S3c-2b 状态](../status/HPDESK_SHELL_S3C2B_RESOLUTION_RING3_2026-12-27.md)）、界面缩放 100–200%（[S3c-2c 状态](../status/HPDESK_SHELL_S3C2C_UI_SCALE_RING3_2026-12-27.md)）。
 - **S3d-2 系统工具**：Device Manager、Disk Manager + USB 挂载/卸载、Log Viewer、注册表/文件关联查看、驱动/系统更新检查（按真实后端，没有则明确不可用）。
 - **S3d-3 Terminal 深度对齐**：行编辑/历史/滚动/字体与 hpdesk 逐项核对。
 - **S3e 组件与面板**：CPU/内存/工作区/电量等桌面组件、联网天气（无网明确离线）、Dock 与面板显隐配置、面板玻璃/阴影精修。
@@ -164,8 +164,8 @@ based_on: 5e71c4a
 
 D2a 外部应用网格复测、S2c 程序启动器页、S2d 完整设置中心、S2e 窗口管理/工作区、S2f 应用与交互修复、S2g 真实 resize/reflow、S3a 控制中心/通知/实时状态/电源、**S3d-1 内置应用基础（Tasks/Files/Editor/About）**与 **S3b 切片 1–5（锁屏/口令登录/SYS_AUTH、图形 OOBE 首启向导、Settings Accounts 改密/角色后端 + 登录账户切换、CJK 字体回退 + English/中文实时切换 + `SYS_AUTH ABI=4`、ring3 拼音 IME + Settings Input 后端 + 锁屏揭示/解锁淡出 + CJK 3813 字 + ext2 SMP 并发修复）**均已完成；S3c 切片 1（Display 真实信息/屏保/窗口阴影/Modern 光标）已完成（[S3c-1 状态](../status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)），S3c 切片 2a（高级配色与壁纸过渡）已完成（[S3c-2a 状态](../status/HPDESK_SHELL_S3C2A_COLORS_WALLPAPER_RING3_2026-12-27.md)）。S3c-2b 已完成（[S3c-2b 状态](../status/HPDESK_SHELL_S3C2B_RESOLUTION_RING3_2026-12-27.md)）；按顺序继续 **S3c-2c UI 缩放 → S3d-2（USB/磁盘系统工具）→ S3e（联网天气/桌面组件/系统工具套件）**；`OPEN-DESK-TZ-01`、`OPEN-FS-INODE-ATTR-01` 等 P2 按需穿插。S2g 残留 `OPEN-DESK-TINY-REFLOW-01`（P2）与 S3a 后端边界 `OPEN-DESK-S3A-BACKEND-01`（P2）、既有 `OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01` 按需穿插，不影响 P1 主线。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。
 
-## 2026-12-27 更新：S3c-2c UI 缩放 100–250%
+## 2026-12-27 更新：S3c-2c UI 缩放 100–200%
 
-- 已实现并验证全局 UI 缩放 100/125/150/200/250%（逻辑表面+矢量重渲染，非整窗位图放大），`/data/k2_uiscale` 持久化，Settings Display 行与紧凑 4×2 页签滚动，desk_shell 顶栏/侧栏/启动器/锁屏/登录页高倍率适配，Files/About/Tasks/Editor 高倍率/小窗适配。
-- `OPEN-DESK-SMALLRES-01` 关闭；新登记 `OPEN-DESK-OOBE-SCALE-01`（P2：保留 250% 时首启 OOBE 固定卡片重叠）。详见 [S3c-2c 状态](../status/HPDESK_SHELL_S3C2C_UI_SCALE_RING3_2026-12-27.md)。
-- 剩余验证缺口：F11 全屏 HMP 键、屏保/控制中心/通知中心 250%、1280×1024@150/200 与 640×480@150+ 组合未逐一交互；桌面/系统工具主线下一项 S3d-2。
+- 已实现并验证全局 UI 缩放 100/125/150/200%（逻辑表面+矢量重渲染，非整窗位图放大），`/data/k2_uiscale` 持久化，Settings Display 行与紧凑 4×2 页签滚动，desk_shell 顶栏/侧栏/启动器/锁屏/登录页高倍率适配，Files/About/Tasks/Editor 高倍率/小窗适配。
+- `OPEN-DESK-SMALLRES-01` 关闭；新登记 `OPEN-DESK-OOBE-SCALE-01`（P2：保留 200% 时首启 OOBE 第 3 步说明溢出卡片；250 档已移除并钳为 200）。详见 [S3c-2c 状态](../status/HPDESK_SHELL_S3C2C_UI_SCALE_RING3_2026-12-27.md)。
+- 剩余验证缺口：F11 全屏 HMP 键、屏保/控制中心/通知中心 200%、1280×1024@150/200 与 640×480@150+ 组合未逐一交互；桌面/系统工具主线下一项 S3d-2。

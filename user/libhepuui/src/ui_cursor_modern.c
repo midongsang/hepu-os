@@ -27,7 +27,7 @@ void hui_cursor_modern_draw(hui_surf_t *s, int x, int y, int scale_pct)
 {
     if (!s || !s->px || s->w <= 0 || s->h <= 0) return;
     if (scale_pct < 100) scale_pct = 100;
-    if (scale_pct > 250) scale_pct = 250;
+    if (scale_pct > 200) scale_pct = 200;
     const cur_modern_t *b = 0;
     for (int i = 0; i < g_cur_modern_count; i++) {
         if (g_cur_modern[i].id == 0) { b = &g_cur_modern[i]; break; }

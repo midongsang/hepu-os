@@ -817,8 +817,8 @@ static void display_input_row(hdesk_t *d, int row, const char *label)
                      label, cmp ? 10 : 12, HUI_COLOR_TEXT);
 }
 
-static const int g_uis_vals[5] = { 100, 125, 150, 200, 250 };
-static const char *const g_uis_names[5] = { "100%", "125%", "150%", "200%", "250%" };
+static const int g_uis_vals[4] = { 100, 125, 150, 200 };
+static const char *const g_uis_names[4] = { "100%", "125%", "150%", "200%" };
 
 static int display_ui_scale_request(int pct)
 {
@@ -978,10 +978,10 @@ static void draw_display_page(hdesk_t *d)
     int cur_scale = hui_ui_scale_load();
     display_input_row(d, 6, "UI SCALE");
     int ubw = settings_compact()
-              ? (content_w() - 12 - 66 - 4 * 4) / 5 : 56;
+              ? (content_w() - 12 - 66 - 3 * 4) / 4 : 56;
     if (ubw < 28) ubw = 28;
-    for (int i = 0; i < 5; i++) {
-        display_btn_rect(6, i, 5, ubw, &bx, &by, &bw, &bh);
+    for (int i = 0; i < 4; i++) {
+        display_btn_rect(6, i, 4, ubw, &bx, &by, &bw, &bh);
         pill_button(d, bx, by, bw, bh, g_uis_names[i], cur_scale == g_uis_vals[i]);
     }
 
@@ -1040,10 +1040,10 @@ static void display_page_click(int x, int y)
     }
     int cur_scale = hui_ui_scale_load();
     int ubw = settings_compact()
-              ? (content_w() - 12 - 66 - 4 * 4) / 5 : 56;
+              ? (content_w() - 12 - 66 - 3 * 4) / 4 : 56;
     if (ubw < 28) ubw = 28;
-    for (int i = 0; i < 5; i++) {
-        display_btn_rect(6, i, 5, ubw, &bx, &by, &bw, &bh);
+    for (int i = 0; i < 4; i++) {
+        display_btn_rect(6, i, 4, ubw, &bx, &by, &bw, &bh);
         if (hdesk_hit(x, y, bx, by, bw, bh)) {
             if (cur_scale != g_uis_vals[i]) {
                 int rc = display_ui_scale_request(g_uis_vals[i]);

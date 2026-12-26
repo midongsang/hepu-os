@@ -8,7 +8,7 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 ---
 # hpdesk 迁入 S3c 切片 2b：运行时分辨率切换（2026-12-27）
 
-> 范围：64 位 ring3 唯一默认桌面 `/bin/udesk64.elf`（`desk_shell`）、Settings GUI 与 64 位内核显示/内存路径。承接 [S3c-2a 状态](HPDESK_SHELL_S3C2A_COLORS_WALLPAPER_RING3_2026-12-27.md)。本切片只做**运行时分辨率切换 + 窗口原生重排 + 持久化**；UI 缩放 100–250% 仍归 S3c-2c。
+> 范围：64 位 ring3 唯一默认桌面 `/bin/udesk64.elf`（`desk_shell`）、Settings GUI 与 64 位内核显示/内存路径。承接 [S3c-2a 状态](HPDESK_SHELL_S3C2A_COLORS_WALLPAPER_RING3_2026-12-27.md)。本切片只做**运行时分辨率切换 + 窗口原生重排 + 持久化**；UI 缩放 100–200%（原设计上限 250%，已按用户决定收口 200%） 仍归 S3c-2c。
 
 ## 1. 内核：SYS_DISPLAY SET_MODE 与 FB 重映射
 
@@ -53,5 +53,5 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 - 已完成 S3c-2b：运行时模式切换（6 模式实测可切 1280×1024/800×600/1600×1200）、FB 同 VA 重映射、SHM 扩容、窗口/设置原生重排、`/data/k2_resolution` 冷启持久化。
 - **新登记开放项 `OPEN-DESK-SMALLRES-01`（P2）**：800×600 下 Settings 等固定尺寸布局底部说明/状态行与内容有轻微挤压（如 Appearance 页底部文案被窗口下沿裁剪、Display 页 footer 与最底状态行贴近）；属 S3c-2c UI 缩放/小屏断点范围，见 `docs/status/OPEN_BUGS.md`。
 - 未覆盖/保留：锁屏缓冲在非 1024×768 模式下的解锁/屏保路径本次未单独截图验证（代码按 ceiling 分配复用，无崩溃）；640×480/1152×864/1600×1200 未逐个交互截图；外部未声明 resize 能力的旧应用仍走盒式滤波回退。
-- 后续主线：S3c-2c UI 缩放 100–250% → S3d-2（USB/磁盘系统工具）→ S3e（联网天气/桌面组件/系统工具套件）。
+- 后续主线：S3c-2c UI 缩放 100–200%（原设计上限 250%，已按用户决定收口 200%） → S3d-2（USB/磁盘系统工具）→ S3e（联网天气/桌面组件/系统工具套件）。
 - 既有开放 P2 保持不变：`OPEN-DESK-SKIN-01`、`OPEN-DESK-PARITY-01`、`OPEN-DESK-PID-01`、`OPEN-DESK-TINY-REFLOW-01`、`OPEN-DESK-S3A-BACKEND-01`、`OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01`、`OPEN-DESK-WHEEL-01`、`OPEN-D2-X11-01`、`OPEN-DEV-HUG3-01`、`OPEN-FS-INODE-ATTR-01`。
