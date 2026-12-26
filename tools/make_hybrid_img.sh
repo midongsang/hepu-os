@@ -153,6 +153,9 @@ fi
 if [ -f "$PROJECT/kernel/fonts/HepuUI32.ttf" ]; then
     echo "write $PROJECT/kernel/fonts/HepuUI32.ttf /fonts/HepuUI32.ttf" | debugfs -w $ROOT_EXT2 2>/dev/null
 fi
+if [ -f "$PROJECT/kernel/fonts/HepuCJK.ttf" ]; then
+    echo "write $PROJECT/kernel/fonts/HepuCJK.ttf /fonts/HepuCJK.ttf" | debugfs -w $ROOT_EXT2 2>/dev/null
+fi
 echo "write $PROJECT/build_x86_64/hepu-kernel64.elf /bin/hepu-kernel64.elf" | debugfs -w $ROOT_EXT2 2>/dev/null
 HEPU_VERSION=$(awk -F'"' '/^#define HEPU_OS_VERSION /{print $2; exit}' "$PROJECT/kernel/include/version.h")
 printf "HepuOS v%s Hybrid (BIOS+UEFI)\nBuilt: %s\n" "${HEPU_VERSION:-unknown}" "$(date)" > $TMPDIR/version.txt

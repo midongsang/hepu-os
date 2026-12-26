@@ -1,0 +1,14 @@
+[OOBE] start: first boot wizard
+[OOBE] language=zh
+[OOBE] timezone=540
+[OOBE] role=1
+[OOBE] create user=tester role=1 lang=zh tz=540
+[AUTH] desktop create user=tester role=1 lang=zh tz=540 rc=0
+[OOBE] account created user=tester role=1
+[OOBE] setup finished, entering desktop
+[AUTH] desktop lang=en tz=540 rc=0
+[SETTINGS-GUI] language=en
+[DESK-SHELL] language=en source=settings
+[AUTH] desktop lang=zh tz=540 rc=0
+[SETTINGS-GUI] language=zh
+[DESK-SHELL] language=zh source=settings

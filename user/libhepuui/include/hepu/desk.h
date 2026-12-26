@@ -110,17 +110,32 @@ void hui_draw_text_center(hui_surf_t *s, int x, int y, int w, const char *text,
                           int scale, uint32_t color);
 
 /* S2b-3: hpdesk 同源字体/图标迁移到 ring3。
- * 字体默认加载 /fonts/DejaVuSans-Subset.ttf（ASCII，hpdesk 同名文件）；
- * 缺文件时所有 *_px 接口仍可用，自动回落到 5x7 点阵。 */
+ * 字体默认加载 /fonts/DejaVuSans-Subset.ttf（ASCII，hpdesk 同名文件），
+ * S3b-4 起同时加载 /fonts/HepuUI32.ttf 作为 UTF-8 中文回退字体；
+ * 缺文件时所有 *_px 接口仍可用，自动回落到 5x7 点阵。
+ * 带 _raw 的接口不经过语言目录翻译，用于文件名、文件内容等用户数据。 */
 int  hui_font_init(void);
 int  hui_font_init_path(const char *path);
 int  hui_font_ready(void);
 int  hui_text_width(const char *text, int px);
+int  hui_text_width_raw(const char *text, int px);
 void hui_draw_text_px(hui_surf_t *s, int x, int y, const char *text, int px, uint32_t color);
+void hui_draw_text_px_raw(hui_surf_t *s, int x, int y, const char *text, int px, uint32_t color);
 void hui_draw_text_center_px(hui_surf_t *s, int x, int y, int w, const char *text,
                              int px, uint32_t color);
+void hui_draw_text_center_px_raw(hui_surf_t *s, int x, int y, int w, const char *text,
+                                 int px, uint32_t color);
 void hui_draw_text_mono_px(hui_surf_t *s, int x, int y, const char *text,
                            int px, int cell, uint32_t color);
+
+/* S3b-4: 系统语言（/lang.conf，en|zh）与界面文案目录。
+ * hui_theme_poll() 同时检测主题与语言变化；desk_shell 可单独调 hui_lang_poll()。
+ * hui_lang_preview(-1) 取消向导预览，0=英文，1=中文。 */
+int  hui_lang_is_zh(void);
+int  hui_lang_poll(void);
+void hui_lang_reload(void);
+void hui_lang_preview(int lang);
+const char *hui_tr(const char *en);
 void hui_icon_bmp(hui_surf_t *s, int x, int y, int size, uint32_t color,
                   const uint32_t *bits);
 void hui_icon_bmp64(hui_surf_t *s, int x, int y, int size, uint32_t color,

@@ -112,8 +112,26 @@ static void draw_clipped(hdesk_t *d, int x, int y, const char *s, int maxw,
     int i = 0;
     for (; s && s[i] && i < 120; i++) tmp[i] = s[i];
     tmp[i] = 0;
-    while (i > 1 && hui_text_width(tmp, px) > maxw) tmp[--i] = 0;
+    while (i > 1 && hui_text_width(tmp, px) > maxw) {
+        tmp[--i] = 0;
+        while (i > 0 && ((unsigned char)tmp[i - 1] & 0xC0) == 0x80) tmp[--i] = 0;
+    }
     hui_draw_text_px(&d->surf, x, y, tmp, px, color);
+}
+
+/* S3b-4: 进程名来自用户程序，不作为界面文案翻译。 */
+static void draw_clipped_raw(hdesk_t *d, int x, int y, const char *s, int maxw,
+                             int px, uint32_t color)
+{
+    char tmp[128];
+    int i = 0;
+    for (; s && s[i] && i < 120; i++) tmp[i] = s[i];
+    tmp[i] = 0;
+    while (i > 1 && hui_text_width_raw(tmp, px) > maxw) {
+        tmp[--i] = 0;
+        while (i > 0 && ((unsigned char)tmp[i - 1] & 0xC0) == 0x80) tmp[--i] = 0;
+    }
+    hui_draw_text_px_raw(&d->surf, x, y, tmp, px, color);
 }
 
 static int tasks_list_bottom(void)
@@ -138,14 +156,14 @@ static void draw_confirm(hdesk_t *d)
     hdesk_draw_frame(d, x, y, w, h, 2, HUI_COLOR_ERR);
     hui_draw_text_px(&d->surf, x + 20, y + 16, "END TASK?", 17, HUI_COLOR_ERR);
     char line[96];
-    copy_name(line, sizeof(line), "PID ");
+    copy_name(line, sizeof(line), hui_tr("PID "));
     char nb[16];
     itoa(g_confirm_pid, nb, 10);
     int p = (int)strlen(line);
     for (int i = 0; nb[i] && p < 90; i++) line[p++] = nb[i];
     line[p] = 0;
     hui_draw_text_px(&d->surf, x + 20, y + 52, line, 14, HUI_COLOR_TEXT);
-    draw_clipped(d, x + 20, y + 76, g_confirm_name, w - 40, 15, HUI_COLOR_ACCENT);
+    draw_clipped_raw(d, x + 20, y + 76, g_confirm_name, w - 40, 15, HUI_COLOR_ACCENT);
     hui_draw_text_px(&d->surf, x + 20, y + 106,
                      "Forces the process to stop. Unsaved data may be lost.",
                      12, HUI_COLOR_MUTED);
@@ -196,8 +214,8 @@ static void draw_ui(hdesk_t *d)
         hui_draw_text_px(&d->surf, 244, y + 6, nb, 13, HUI_COLOR_MUTED);
         int name_max = g_win_w - 330 - 18;
         if (name_max < 40) name_max = 40;
-        draw_clipped(d, 330, y + 6, g_e[i].name, name_max, 13,
-                     sel ? HUI_COLOR_ACCENT : HUI_COLOR_TEXT);
+        draw_clipped_raw(d, 330, y + 6, g_e[i].name, name_max, 13,
+                         sel ? HUI_COLOR_ACCENT : HUI_COLOR_TEXT);
         if (g_e[i].flags & HEPU_TASK_FLAG_PROTECTED) {
             int sysx = g_win_w - 90;
             if (sysx > 430 && sysx < g_win_w - 30)
@@ -212,13 +230,13 @@ static void draw_ui(hdesk_t *d)
                      g_status_err ? HUI_COLOR_ERR : HUI_COLOR_ACCENT);
     } else {
         char foot[96];
-        copy_name(foot, sizeof(foot), "TASKS ");
+        copy_name(foot, sizeof(foot), hui_lang_is_zh() ? "任务 " : "TASKS ");
         int p = (int)strlen(foot);
         char nb[12];
         itoa(g_n, nb, 10);
         for (int i = 0; nb[i] && p < 90; i++) foot[p++] = nb[i];
         foot[p] = 0;
-        draw_clipped(d, 14, by + 7, foot, g_win_w - 170, 12, HUI_COLOR_MUTED);
+        draw_clipped_raw(d, 14, by + 7, foot, g_win_w - 170, 12, HUI_COLOR_MUTED);
     }
     int can_end = (g_sel >= 0 && g_sel < g_n);
     draw_button(d, g_win_w - 144, by, 130, 30, "END TASK", can_end ? 1 : 0);
@@ -268,7 +286,7 @@ static void do_end_confirmed(void)
     printf("[TASKS-GUI] kill pid=%d rc=%d\n", pid, rc);
     if (rc == 0) {
         char msg[80];
-        copy_name(msg, sizeof(msg), "END REQUESTED  PID ");
+        copy_name(msg, sizeof(msg), hui_lang_is_zh() ? "已请求结束  进程 " : "END REQUESTED  PID ");
         char nb[16];
         itoa(pid, nb, 10);
         int p = (int)strlen(msg);

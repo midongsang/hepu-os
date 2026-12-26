@@ -1,0 +1,8 @@
+[OOBE] start: first boot wizard
+[OOBE] language=zh
+[OOBE] timezone=480
+[OOBE] role=2
+[OOBE] create user=hepu role=2 lang=zh tz=480
+[AUTH] desktop create user=hepu role=2 lang=zh tz=480 rc=0
+[OOBE] account created user=hepu role=2
+[OOBE] setup finished, entering desktop

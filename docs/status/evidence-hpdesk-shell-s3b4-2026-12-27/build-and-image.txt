@@ -1,0 +1,6 @@
+make -C kernel/arch/x86_64 -j4 -> rc=0
+make -C user -j4 -> rc=0
+make_single_img64.sh -> rc=0
+image=/tmp/s3b4/s3b4.img sha256=c8c7dfd5f82ddc6a2ff3dd0e4917adddd6ca9b54d50a468fb9eea3c83256831c
+kernel=build_x86_64/hepu-kernel64.bin size=1053256 limit=1441792 (73.05%, margin=388536)
+BOOT-LAYOUT OK

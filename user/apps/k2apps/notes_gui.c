@@ -57,16 +57,31 @@ static void wrap_text(void)
         if (g_nlines >= 80) break;
         int col = 0;
         while (i < g_len && g_text[i] != '\n') {
-            if (col >= WRAP) break;
-            g_lines[g_nlines][col] = g_text[i];
-            g_lines[g_nlines][col + 1] = 0;
+            unsigned char c = (unsigned char)g_text[i];
+            int step = 1;
+            if (c >= 0xC0) {
+                if ((c & 0xE0) == 0xC0) step = 2;
+                else if ((c & 0xF0) == 0xE0) step = 3;
+                else if ((c & 0xF8) == 0xF0) step = 4;
+                for (int k = 1; k < step; k++) {
+                    if (i + k >= g_len ||
+                        ((unsigned char)g_text[i + k] & 0xC0) != 0x80) {
+                        step = k;
+                        break;
+                    }
+                }
+            }
+            if (col + step >= WRAP) break;
+            for (int k = 0; k < step; k++) g_lines[g_nlines][col + k] = g_text[i + k];
+            col += step;
+            g_lines[g_nlines][col] = 0;
             /* S2b-3: 比例 TTF 按真实像素宽度换行（编辑区宽 g_win_w-16，左右留白 18+18）。 */
-            if (col > 0 && hui_text_width(g_lines[g_nlines], 16) > g_win_w - 52) {
+            if (col > step && hui_text_width_raw(g_lines[g_nlines], 16) > g_win_w - 52) {
+                col -= step;
                 g_lines[g_nlines][col] = 0;
                 break;
             }
-            col++;
-            i++;
+            i += step;
         }
         g_lines[g_nlines][col] = 0;
         g_nlines++;
@@ -94,28 +109,28 @@ static void draw_ui(hdesk_t *d)
     int start = g_nlines > show_lines ? g_nlines - show_lines : 0;
     int row = 0;
     for (int i = start; i < g_nlines && row < show_lines; i++, row++) {
-        hdesk_draw_text(d, 18, 50 + row * 24, g_lines[i], 2, HUI_COLOR_TEXT);
+        hui_draw_text_px_raw(&d->surf, 18, 50 + row * 24, g_lines[i], 16, HUI_COLOR_TEXT);
         if (i == g_nlines - 1) {
-            int cx = 18 + hui_text_width(g_lines[i], 16);
+            int cx = 18 + hui_text_width_raw(g_lines[i], 16);
             hdesk_fill_rect(d, cx, 50 + row * 24 + 1, 2, 17, HUI_COLOR_ACCENT);
         }
     }
 
     char foot[160];
     int p = 0;
-    const char *a = "CHARS ";
+    const char *a = hui_tr("CHARS ");
     for (; *a; a++) foot[p++] = *a;
     itoa(g_len, foot + p, 10); while (foot[p]) p++;
     const char *b = g_win_w < 640
-        ? "  ENTER=NL  BKSP=DEL  ESC=SAVE+EXIT"
-        : "  TYPE TO EDIT  ENTER=NEWLINE  BKSP=DELETE  ESC=SAVE+EXIT";
+        ? hui_tr("  ENTER=NL  BKSP=DEL  ESC=SAVE+EXIT")
+        : hui_tr("  TYPE TO EDIT  ENTER=NEWLINE  BKSP=DELETE  ESC=SAVE+EXIT");
     for (; *b && p < 150; b++) foot[p++] = *b;
     if (g_ticks - g_last_save < 200) {
-        const char *s = "  SAVED";
+        const char *s = hui_tr("  SAVED");
         for (int k = 0; s[k] && p < 154; k++) foot[p++] = s[k];
     }
     foot[p] = 0;
-    hdesk_draw_text(d, 14, g_win_h - 28, foot, 1, HUI_COLOR_MUTED);
+    hui_draw_text_px_raw(&d->surf, 14, g_win_h - 28, foot, 12, HUI_COLOR_MUTED);
 }
 
 static void key_edit(int code)

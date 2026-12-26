@@ -391,6 +391,7 @@ else
         echo "write $PROJECT/kernel/fonts/NotoSansCJK-Subset.ttf /fonts/NotoSansCJK-Subset.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "write $PROJECT/kernel/fonts/DroidSansFallback-Subset.ttf /fonts/DroidSansFallback-Subset.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "write $PROJECT/kernel/fonts/HepuUI32.ttf /fonts/HepuUI32.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+        echo "write $PROJECT/kernel/fonts/HepuCJK.ttf /fonts/HepuCJK.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "write $PROJECT/kernel/fonts/OpenMonoNerd-Regular.ttf /fonts/OpenMonoNerd-Regular.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "write $PROJECT/kernel/fonts/OpenMonoNerd-ASCII.ttf /fonts/OpenMonoNerd-ASCII.ttf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
         echo "write $PROJECT/kernel/fonts/OpenMonoNerd-OFL.txt /fonts/OpenMonoNerd-OFL.txt" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null

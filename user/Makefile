@@ -625,10 +625,12 @@ $(LEGACY_BUILD)/dynhello2.elf: $(LEGACY_DIR)/dynhello2.c $(LEGACY_BUILD)/libtest
 # ---------------------------------------------------------------------------
 LIBHEPUUI_DIR := $(USER_DIR)libhepuui
 $(BUILD_DIR)/libhepuui.a: $(LIBHEPUUI_DIR)/src/desk_client.c $(LIBHEPUUI_DIR)/src/ui_draw.c \
+                          $(LIBHEPUUI_DIR)/src/ui_lang.c $(LIBHEPUUI_DIR)/src/ui_lang_catalog.h \
                           $(LIBHEPUUI_DIR)/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $(LIBHEPUUI_DIR)/src/desk_client.c -o $(BUILD_DIR)/desk_client.o
 	$(CC) $(CFLAGS) -c $(LIBHEPUUI_DIR)/src/ui_draw.c -o $(BUILD_DIR)/ui_draw.o
-	$(AR) rcs $@ $(BUILD_DIR)/desk_client.o $(BUILD_DIR)/ui_draw.o
+	$(CC) $(CFLAGS) -c $(LIBHEPUUI_DIR)/src/ui_lang.c -o $(BUILD_DIR)/ui_lang.o
+	$(AR) rcs $@ $(BUILD_DIR)/desk_client.o $(BUILD_DIR)/ui_draw.o $(BUILD_DIR)/ui_lang.o
 	@echo "Built static lib: $@"
 
 $(BUILD_DIR)/desk_compositor.o: $(USER_DIR)apps/desk_compositor/desk_compositor.c \

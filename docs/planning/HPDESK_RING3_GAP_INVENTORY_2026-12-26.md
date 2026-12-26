@@ -14,8 +14,8 @@ based_on: 5e71c4a
 
 ## 1. 总览
 
-- **已迁可用（2026-12-27 S3b-3 后）**：S3b 切片 1–3 已迁入纸面锁屏/登录、图形 OOBE、`SYS_AUTH ABI=3`（LIST/LOGIN/CHANGE_PW）、登录多账户切换与 Settings Accounts 真实身份/角色/改密（2026-12-27，见 [S3b3 状态](../status/HPDESK_SHELL_S3B3_ACCOUNTS_RING3_2026-12-27.md)）；S3d-1 已补 Tasks 行选择+结束任务二次确认/保护、Files 新建/复制/粘贴/重命名/删除/查看器/用 Editor 打开/属性、独立 Editor（打开/保存/热加载）、独立 About 窗口（660 宽）与 Settings About 动态 CPU/内存；hpdesk 外观壳（顶栏/时钟岛/左侧栏/底部指示/浅暖窗口/三主题同步/字体图标光标/Xcursor）、PNG 壁纸与五种布局、独立程序启动器（S2c，含侧栏 16 外部槽位/滚动/收起持久化）、8 页设置中心壳与 Appearance 真实后端/About 只读（S2d）、16 窗口管理/边缘缩放/贴靠平铺/任务切换器/基础全屏/4 工作区/桌面与窗口右键菜单（S2e）、内置应用单实例与 Files 日期列/行右键属性/权限 R/W/X+chmod、应用内容区右键转发（S2f）、内置 6 应用真实 resize/reflow 与合成器能力协商（S2g，平铺/贴靠/全屏不再拉伸，极小车窗/拖拽实时/外部旧应用边界见 `OPEN-DESK-TINY-REFLOW-01`）、S3a 实时状态/控制中心/通知 toast 与通知中心/电池面板/电源菜单/ACPI 只读 Battery 页（2026-12-26，边界见 `OPEN-DESK-S3A-BACKEND-01`）、README 所列 6 个内置应用的启动与外观、外部 HUG3 非 X11 应用的启动链与缺库弹窗（D2a/S2c）。
-- **最大缺口**：不是外观，而是剩余的 **桌面交互与系统能力**：锁屏/登录/OOBE/Accounts（已迁至 S3b 切片 3）、语言/CJK/IME、内置应用深度（Tasks 结束任务/Files 文件动作与查看器/Editor/About 已补）、系统工具（Device/Disk/Log）、显示缩放/分辨率/屏保/自定义色、联网天气/桌面组件/面板配置、以及设置中心其余页的后端接线；S3a 已补控制中心/通知/实时状态壳，但亮度和媒体/托盘等仍受后端边界限制（`OPEN-DESK-S3A-BACKEND-01`）。
+- **已迁可用（2026-12-27 S3b-4 后）**：S3b 切片 1–4 已迁入纸面锁屏/登录、图形 OOBE（含中英文即时预览）、`SYS_AUTH ABI=4`（LIST/LOGIN/CHANGE_PW/SET_LANG）、登录多账户切换与 Settings Accounts 真实身份/角色/改密（[S3b3 状态](../status/HPDESK_SHELL_S3B3_ACCOUNTS_RING3_2026-12-27.md)）、CJK 字体回退与 English/中文实时切换（[S3b4 状态](../status/HPDESK_SHELL_S3B4_CJK_LANG_RING3_2026-12-27.md)）；S3d-1 已补 Tasks 行选择+结束任务二次确认/保护、Files 新建/复制/粘贴/重命名/删除/查看器/用 Editor 打开/属性、独立 Editor（打开/保存/热加载）、独立 About 窗口（660 宽）与 Settings About 动态 CPU/内存；hpdesk 外观壳（顶栏/时钟岛/左侧栏/底部指示/浅暖窗口/三主题同步/字体图标光标/Xcursor）、PNG 壁纸与五种布局、独立程序启动器（S2c，含侧栏 16 外部槽位/滚动/收起持久化）、8 页设置中心壳与 Appearance 真实后端/About 只读（S2d）、16 窗口管理/边缘缩放/贴靠平铺/任务切换器/基础全屏/4 工作区/桌面与窗口右键菜单（S2e）、内置应用单实例与 Files 日期列/行右键属性/权限 R/W/X+chmod、应用内容区右键转发（S2f）、内置 6 应用真实 resize/reflow 与合成器能力协商（S2g，平铺/贴靠/全屏不再拉伸，极小车窗/拖拽实时/外部旧应用边界见 `OPEN-DESK-TINY-REFLOW-01`）、S3a 实时状态/控制中心/通知 toast 与通知中心/电池面板/电源菜单/ACPI 只读 Battery 页（2026-12-26，边界见 `OPEN-DESK-S3A-BACKEND-01`）、README 所列 6 个内置应用的启动与外观、外部 HUG3 非 X11 应用的启动链与缺库弹窗（D2a/S2c）。
+- **最大缺口**：不是外观，而是剩余的 **桌面交互与系统能力**：锁屏/登录/OOBE/Accounts（已迁至 S3b 切片 4，含 CJK/中英文切换）、IME、内置应用深度（Tasks 结束任务/Files 文件动作与查看器/Editor/About 已补）、系统工具（Device/Disk/Log）、显示缩放/分辨率/屏保/自定义色、联网天气/桌面组件/面板配置、以及设置中心其余页的后端接线；S3a 已补控制中心/通知/实时状态壳，但亮度和媒体/托盘等仍受后端边界限制（`OPEN-DESK-S3A-BACKEND-01`）。
 - **原则**：继续在 ring3 `desk_shell` 与用户态应用里实现；不把桌面搬回内核、不平行维护第二套产品、不把 hpdesk 占位窗口（Browser/App Store 等）算成待迁真实能力；依赖后端未就绪的项在设置页明确禁用标“待后端”，不写假功能。
 
 ## 2. 差距清单
@@ -35,7 +35,7 @@ based_on: 5e71c4a
 | 主题与配色 | 三主题 + 背景色预设色板 + 取色强调色 + `hs_color_panel` | 三主题已在 S2d Appearance 接入（即时换肤）；无自定义色板/取色 | 🟡 | S3c 自定义色/强调色 |
 | 面板玻璃/阴影细节 | `hs_panel_glass_*`、窗口阴影/外高亮 | 基础圆角/阴影 | 🟡 | S2b④ 视觉收口，S3e 精修 |
 | 电源按钮/关机 | 电源菜单、二次确认、关机进度动画 | ✅ S3a：电源菜单 `EXIT DESKTOP`（回文本）/`REBOOT`/`SHUT DOWN`（真实 flush+ACPI）；关机进度动画未做 | ✅ / 🟡 | S3a 已完成菜单与真实开关机；进度动画留后续精修 |
-| OOBE 首启引导 | `hs_oobe_*`（独立模块，`skip_oobe` 配置） | ✅ S3b 切片 2：`oobe_ui.c/.h` 首启纸面向导（语言→时区→账户类型→创建账户→完成），`skip_oobe` 默认 0、1 为开发兜底；`SYS_AUTH` 现为 ABI=3（兼容 CREATE）落盘 lang/tz | ✅ | 已迁并留证；OOBE 文案英文，CJK 标签留待后续 |
+| OOBE 首启引导 | `hs_oobe_*`（独立模块，`skip_oobe` 配置） | ✅ S3b 切片 2：`oobe_ui.c/.h` 首启纸面向导（语言→时区→账户类型→创建账户→完成），`skip_oobe` 默认 0、1 为开发兜底；✅ 切片 4：`SYS_AUTH ABI=4` 兼容 CREATE，语言选择即时预览中英文，向导/欢迎/校验/角色文案中文化 | ✅ | 已迁并留证；OOBE 时区/Files 显示统一仍见 `OPEN-DESK-TZ-01` |
 
 ### 2.2 窗口管理与工作区
 
@@ -67,7 +67,7 @@ based_on: 5e71c4a
 
 | 应用 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
 |---|---|---|---|---|
-| Settings | 8 页设置中心（见 2.5） | ✅ S2d 已迁入 800×540 8 页壳：Appearance 完整真实后端 + About 只读；其余 6 页禁用标 `PENDING BACKEND` | 🟡（6 页待各自后端） | S2d 已完成页壳与真实项；各禁用项随 S3a/S3b/S3c/S3d-2/S3e 后端逐项启用 |
+| Settings | 8 页设置中心（见 2.5） | ✅ S2d 800×540 8 页壳；Appearance（真实后端）、Accounts（S3b3 真实身份/改密）、Battery（S3a 只读 ACPI）、Panels 通知位置、System 语言切换（S3b4）已启用；Display/System 其余项/Input 仍禁用标 `PENDING BACKEND` | 🟡（余页待各自后端） | S2d 已完成页壳与真实项；各禁用项随 S3b/S3c/S3d-2/S3e 后端逐项启用 |
 | Files | `hs_files_*`：多标签/树形/列表、拖拽、右键菜单、文件动作、查看器浮层、交给 Editor 打开 | ✅ S2f 日期列/行右键属性/权限；✅ S3d-1：空白菜单 NEW FILE/PASTE、行菜单 OPEN/VIEW/OPEN IN EDITOR/COPY/RENAME/DELETE/PROPERTIES、查看器浮层、属性 APPLY、复制为 `(copy)`；仍缺多选/树形/拖拽 | 🟡 | 多选/树形/拖拽归 S3d-3（P2）；真实创建时间见 `OPEN-DESK-FILETIME-01` |
 | Terminal | 内置终端窗口（行编辑/历史/滚动） | 已 fork `/bin/shell.elf` 接双管道，键盘输入回显可用 | 🟡 | 可用；与 hpdesk 的行编辑/历史/滚动逐项对齐放 S3d-3（P2） |
 | Tasks/Task Manager | `hs_taskmgr_*`：进程/窗口等标签、行选择、一键结束任务（二次确认） | ✅ S3d-1：快照行选择、END TASK 二次确认与 Esc 取消、udesk64/自身保护、异步结束后由 desk_shell 清理窗口与任务栏 chip | ✅ | 标签页/CPU/内存详情归 S3d-2 |
@@ -82,10 +82,10 @@ based_on: 5e71c4a
 
 | 页 | hpdesk 内容 | ring3 现状 | 状态 | 计划 |
 |---|---|---|---|---|
-| Appearance | 主题、壁纸、强调色/色板、背景色、字体语言 | ✅ 三主题/六壁纸/五布局/三顶栏模式已接入 S2d 真实后端；自定义色/语言未做 | 🟡 | S2d 已完成现有项；自定义色/语言随后（S3c/S3b） |
+| Appearance | 主题、壁纸、强调色/色板、背景色、字体语言 | ✅ 三主题/六壁纸/五布局/三顶栏模式已接入 S2d 真实后端；语言切换已由 S3b4 落在 System 页（English/简体中文）；自定义强调色/背景色板未做 | 🟡 | 自定义色归 S3c；语言切换已完成（S3b4） |
 | Panels | 顶栏/Dock/侧栏/控制中心/桌面时钟/天气/灵动岛显隐，通知位置，侧栏收起 | ✅ S2d 页壳；✅ S3a Panels 第 4 项 `NOTIFICATIONS` 可点击切四角 toast 位置并实时生效/持久化 `/data/k2_notif_pos`；前 3 项仍禁用标 `PENDING BACKEND` | 🟡 | 通知位置已做；其余面板开关随 S3e 后端启用 |
 | Display | 界面缩放 100–250%、分辨率、方向（横向固定）、屏保 Off/1/5/10 分钟、窗口阴影、光标主题现代/经典、EDID/DPI 信息 | ✅ S2d 页壳（4 项禁用标 `PENDING BACKEND`） | ❌ | S3c 后端完成后接入真实生效 |
-| System | 存储/系统盘、USB 挂载/卸载、注册表查看、文件关联查看 | ✅ S2d 页壳（4 项禁用标 `PENDING BACKEND`） | ❌ | S3d-2 后端完成后接入 |
+| System | 存储/系统盘、USB 挂载/卸载、注册表查看、文件关联查看、日期时间、语言 | ✅ S3b4：语言切换（English/简体中文）经 `SYS_AUTH ABI=4 CMD_SET_LANG` 实时生效，写 `/lang.conf` + `/system.conf` 保留时区；日期与时间/服务与启动/存储与更新 3 项禁用标 `PENDING BACKEND` | 🟡 | 语言已完成（[S3b4 状态](../status/HPDESK_SHELL_S3B4_CJK_LANG_RING3_2026-12-27.md)）；其余随 S3c/S3d-2/S3e 后端接入 |
 | About | 版本、内核/架构、CPU/核心、内存、构建信息 | ✅ S2d About 页：真实只读 OS 0.69.3 / `/bin/udesk64.elf` ring3 / x86_64 / IPC+SHM / 文本回退 | 🟡 | CPU/内存/构建动态信息随 S3d-1 补齐 |
 | Accounts | 当前用户、角色（开发者/普通/无）、修改密码 | ✅ S3b 切片 3：真实 `CURRENT USER`/`ROLE`（DEVELOPER/NORMAL）/`SIGN-IN ACCOUNTS` 与名单；`CHANGE PASSWORD` 三字段掩码表单（空/错旧口令/6-55/不一致校验）+ 内核 `CHANGE_PW`，guest 与机主改密、`/users.conf`/`/account.conf` 持久化（保留 role/adminhash）、重启验证 | ✅ | 已迁并留证，见 [S3b3 状态](../status/HPDESK_SHELL_S3B3_ACCOUNTS_RING3_2026-12-27.md) |
 | Battery | ACPI 电池状态、电量、健康度、充放电预计、电源计划、设备类型 | ✅ S3a：真实只读 ACPI 行（状态/电量/充放电/健康/时间/AC）+ 顶栏电池/面板；电源计划/充电上限仍无后端 | 🟡 | 只读已接；电源计划/充电上限留后续，VALID 真机电量见 `OPEN-DESK-S3A-BACKEND-01` |
@@ -108,9 +108,9 @@ based_on: 5e71c4a
 |---|---|---|---|---|
 | 锁屏 | `hs_lock_*`：纸面锁屏（HEPU/大时钟/日期/提示/版本）；桌面内锁屏另有快照暗玻璃分支 | ✅ 切片1：纸面 `#DADAD2` 锁屏（无卡片/无快照暗玻璃）+ 单时钟 + `CLICK ANY ACTION TO UNLOCK`；点击/Enter/Esc 进入登录 | 🟡 | 已对齐 hpdesk 0.69.3 官方锁屏；解锁淡出动画待后续 |
 | 登录/账户切换 | 登录界面、账户列表、密码校验/拒绝、owner 判断 | ✅ S3b 切片 3：`SYS_AUTH ABI=3` 新增 LIST/LOGIN/CHANGE_PW；纸面登录页默认选中当前用户，Tab/方向键/点击用户名在机主与 `/users.conf` 本地账户间循环，头像首字母与多账户提示联动；错误拒绝，机主/本地账户分别走 owner/role session | ✅ | 已迁并留证，见 [S3b3 状态](../status/HPDESK_SHELL_S3B3_ACCOUNTS_RING3_2026-12-27.md) |
-| OOBE | `hs_oobe_*` 首启引导、`skip_oobe` | ✅ S3b 切片 2：`desk_shell` 接 `oobe_ui`（4 步 + 完成页，鼠/键可操作，校验/落盘/重启跳过/`skip_oobe=1` 均验证）；文本 `oobe64.c` 保留 | ✅ | 已对齐首启流程；UI 文案仍英文（待 CJK） |
-| 中英文/CJK | 语言切换（English/中文） | OOBE 可选语言并写 `/lang.conf`；TTF 仅 ASCII 32..126，界面仍全英文，无 CJK | 🟡 | S3b：中文字体子集 + 语言切换/设置页 + CJK 标签 |
-| 输入法 IME | `hs_ime.h` 模式/候选/频率 + Settings Input 页 | 无 | ❌ | S3b（依赖 IME 后端与 CJK 字体） |
+| OOBE | `hs_oobe_*` 首启引导、`skip_oobe` | ✅ S3b 切片 2：`desk_shell` 接 `oobe_ui`（4 步 + 完成页，鼠/键可操作，校验/落盘/重启跳过/`skip_oobe=1` 均验证）；切片 4 补中英文即时预览与中文化文案；文本 `oobe64.c` 保留 | ✅ | 已对齐首启流程，中英文界面可用（[S3b4 状态](../status/HPDESK_SHELL_S3B4_CJK_LANG_RING3_2026-12-27.md)） |
+| 中英文/CJK | 语言切换（English/中文） | ✅ S3b4：新增 `/fonts/HepuCJK.ttf`（829 字子集）+ `libhepuui` CJK 回退/UTF-8/raw API + 530 条中英目录 + `/lang.conf` 状态；Settings System 页 English/简体中文实时切换，桌面/启动器/OOBE/锁屏/内置应用中文化；OOBE 选择即时预览；切换保留时区并重启持久化 | ✅ | 已迁并留证（[S3b4 状态](../status/HPDESK_SHELL_S3B4_CJK_LANG_RING3_2026-12-27.md)）；829 字子集后续随文案扩充 |
+| 输入法 IME | `hs_ime.h` 模式/候选/频率 + Settings Input 页 | 无 | ❌ | S3b 剩余；CJK 字体与语言目录已就绪，待 IME 后端 + Settings Input 页 |
 
 ### 2.8 系统工具与高级显示/外观
 
@@ -137,7 +137,7 @@ based_on: 5e71c4a
 5b. **S2g 真实 resize/reflow**：✅ 已完成（2026-12-26）——`desk.h`/`desk_client.c` 新增 `HDESK_MSG_CAPS`/`HDESK_CAP_RESIZE`/`HDESK_EV_RESIZE` 与 `hdesk_set_resizable()`；`desk_shell` 连接按整屏上限（3 MiB）分配 SHM、固定 `surf_stride` 并在平铺/贴靠/还原/全屏/拖拽还原/边缘 resize 结束发送事件；Files/Calculator/Terminal/Notes/Tasks/Settings 原生重排；未声明能力旧应用保留盒式滤波缩放；`shm64.c` 单段上限 2→4 MiB 并修复失败清理 double-free 风险。6 张截图（两窗 506×638、Files 全屏/贴靠、Settings+Terminal、Notes+Tasks、六窗 506×191）+ 4 轮串口 + `gate64 desktop/shell --smp 2` 双 PASS、0 PANIC/EXCEPTION/STACK SMASH、boot-layout OK。新残留 `OPEN-DESK-TINY-REFLOW-01`（P2，极小车窗 Settings 滚动/紧凑、拖拽实时 reflow、外部应用适配）。详见 [S2g 状态](../status/HPDESK_TILE_REFLOW_S2G_RING3_2026-12-26.md)、证据 `docs/status/evidence-hpdesk-tile-reflow-s2g-2026-12-26/`。
 6. **S3a 控制中心与通知**：✅ 已完成（2026-12-26）——`SYS_SYSTEM_STATUS(261)`/`SYS_POWER_ACTION(262)`；FULL/COMPACT 顶栏实时状态与命中；控制中心 6 卡/音量滑条/亮度明确 N/A/POWER/NOTIFICATIONS；32 条通知队列/6s toast/四角持久化/DND/通知中心分页/关闭清空/键盘；电池面板与 Settings Battery 只读行；Panels 通知位置；电源菜单 EXIT/REBOOT/SHUT DOWN；退出桌面回文本、关机 QEMU rc=0、重启第二次进桌面；16 张截图 + 4 份串口 + `gate64 desktop/shell --smp 2` 双 PASS + boot-layout OK；新登记 `OPEN-DESK-S3A-BACKEND-01`（P2，VALID 电量/AC 分支、亮度/媒体/托盘/WiFi 软开关、AC97 可听 QA、越权负向探针）。详见 [S3a 状态](../status/HPDESK_SHELL_S3A_RING3_2026-12-26.md)、证据 `docs/status/evidence-hpdesk-shell-s3a-2026-12-26/`。
 7. **S3d-1 内置应用基础补齐**：✅ 已完成（2026-12-26）——Tasks 行选择 + 结束任务二次确认；Files 复制/删除/重命名/打开与查看器浮层/属性；Editor 独立应用与从 Files 打开；About 窗口；修复 kill 生命周期 double-free 与同核非当前进程释放缺陷；27 张截图 + 双门禁 PASS，见 [S3d-1 状态](../status/HPDESK_SHELL_S3D1_RING3_2026-12-26.md)。
-8. **S3b 锁屏/登录/账户/OOBE/语言与 IME**：🟡 **切片 1 已完成（2026-12-26）**——`SYS_AUTH(265)` + 纸面锁屏/登录页（头像/Unlock/VKB/PWR）+ 口令登录/错误拒绝/未配置直通 + 电源菜单 LOCK SCREEN，见 [S3b 状态](../status/HPDESK_SHELL_S3B_RING3_2026-12-26.md)；**切片 2 已完成（2026-12-27）**——`oobe_ui.c/.h` 图形 OOBE 4 步 + 完成页、`SYS_AUTH ABI=2` lang/tz、`skip_oobe` 开关、启动恢复偏移，24 张截图 + 双门禁 PASS，见 [S3b2 状态](../status/HPDESK_SHELL_S3B2_OOBE_RING3_2026-12-27.md)；**切片 3 已完成（2026-12-27）**——`SYS_AUTH ABI=3`（LIST/LOGIN/CHANGE_PW）、锁屏登录多账户切换、Settings Accounts 真实身份/角色/改密表单、guest 与机主改密+`/users.conf`/`/account.conf` 持久化+重启新旧口令验证，30 张截图 + 双门禁 PASS，见 [S3b3 状态](../status/HPDESK_SHELL_S3B3_ACCOUNTS_RING3_2026-12-27.md)。剩余：中文字体子集与 English/中文切换、IME 模式/候选/词频与 Settings Input 页、解锁淡出动画；OOBE 时区显示全链路未统一见 `OPEN-DESK-TZ-01`。
+8. **S3b 锁屏/登录/账户/OOBE/语言与 IME**：🟡 **切片 1 已完成（2026-12-26）**——`SYS_AUTH(265)` + 纸面锁屏/登录页（头像/Unlock/VKB/PWR）+ 口令登录/错误拒绝/未配置直通 + 电源菜单 LOCK SCREEN，见 [S3b 状态](../status/HPDESK_SHELL_S3B_RING3_2026-12-26.md)；**切片 2 已完成（2026-12-27）**——`oobe_ui.c/.h` 图形 OOBE 4 步 + 完成页、`SYS_AUTH ABI=2` lang/tz、`skip_oobe` 开关、启动恢复偏移，24 张截图 + 双门禁 PASS，见 [S3b2 状态](../status/HPDESK_SHELL_S3B2_OOBE_RING3_2026-12-27.md)；**切片 3 已完成（2026-12-27）**——`SYS_AUTH ABI=3`（LIST/LOGIN/CHANGE_PW）、锁屏登录多账户切换、Settings Accounts 真实身份/角色/改密表单、guest 与机主改密+`/users.conf`/`/account.conf` 持久化+重启新旧口令验证，30 张截图 + 双门禁 PASS，见 [S3b3 状态](../status/HPDESK_SHELL_S3B3_ACCOUNTS_RING3_2026-12-27.md)；**切片 4 已完成（2026-12-27）**——`HepuCJK.ttf` 829 字子集 + `libhepuui` 回退/UTF-8/raw API + 530 条中英目录 + `/lang.conf`、`SYS_AUTH ABI=4 CMD_SET_LANG`、Settings System 实时 English/简体中文切换、桌面/启动器/OOBE/锁屏/内置应用中文化与用户数据防误译、保留时区与重启持久化，30 张截图 + 双门禁 PASS，见 [S3b4 状态](../status/HPDESK_SHELL_S3B4_CJK_LANG_RING3_2026-12-27.md)。剩余：IME 模式/候选/词频与 Settings Input 页、解锁淡出动画；OOBE 时区显示全链路未统一见 `OPEN-DESK-TZ-01`。
 
 ### P2：完整对齐与增强
 
@@ -156,9 +156,9 @@ based_on: 5e71c4a
 ## 4. 验收口径与依赖
 
 - 每个阶段必须：全新默认 64 位镜像 QEMU SMP2 截图 + 串口关键日志 + `gate64 --mode desktop` PASS（涉及 shell/应用时同时 `--mode shell` 回归）+ 证据归档 + 更新状态文档/`OPEN_BUGS.md`/`ROADMAP.md` 后提交推送；不把未完成写成已完成。
-- 依赖关系：S3a 电量/亮度/音量依赖真实内核/固件/音频后端（无后端则按钮禁用并说明原因）；S3b 账户/改密依赖既有认证能力，IME 依赖 CJK 字体子集；S3c 分辨率/缩放依赖 64 位显示模式后端；S3d-2 USB/磁盘依赖 ext2/USB 存储后端；D2b 与主线 `OPEN-D2-X11-01` 并行不重复实现。
+- 依赖关系：S3a 电量/亮度/音量依赖真实内核/固件/音频后端（无后端则按钮禁用并说明原因）；S3b 账户/改密依赖既有认证能力，IME 依赖的 CJK 字体子集与语言目录已由 S3b4 提供（余 IME 后端）；S3c 分辨率/缩放依赖 64 位显示模式后端；S3d-2 USB/磁盘依赖 ext2/USB 存储后端；D2b 与主线 `OPEN-D2-X11-01` 并行不重复实现。
 - 当前已登记但未关闭：`OPEN-DESK-SKIN-01`（外观尾项 + S2c/S2d/S2e/S2f/S2g/S3a 等能力对齐持续挂靠）、`OPEN-DESK-PARITY-01`、`OPEN-DESK-PID-01`（P2）、`OPEN-DESK-TINY-REFLOW-01`（P2，S2g）、`OPEN-DESK-S3A-BACKEND-01`（P2，S3a）、`OPEN-DESK-FILETIME-01`（P2）、`OPEN-DESK-TZ-01`（P2）、`OPEN-DESK-WHEEL-01`（P2）、`OPEN-D2-X11-01`、`OPEN-DEV-HUG3-01`；`OPEN-DESK-TILE-RESIZE-01` 已关闭。
 
 ## 5. 当前唯一执行起点
 
-D2a 外部应用网格复测、S2c 程序启动器页、S2d 完整设置中心、S2e 窗口管理/工作区、S2f 应用与交互修复、S2g 真实 resize/reflow、S3a 控制中心/通知/实时状态/电源、**S3d-1 内置应用基础（Tasks/Files/Editor/About）**与 **S3b 切片 1（锁屏/口令登录/SYS_AUTH）、切片 2（图形 OOBE 首启向导）与切片 3（Settings Accounts 改密/角色后端 + 登录账户切换）**均已完成。按 P1 顺序继续 **S3b 下一片：中文字体子集/CJK 与 English/中文切换 + IME 模式/候选/词频与 Settings Input 页**，随后解锁淡出动画、S3c、S3e。S2g 残留 `OPEN-DESK-TINY-REFLOW-01`（P2）与 S3a 后端边界 `OPEN-DESK-S3A-BACKEND-01`（P2）、既有 `OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01` 按需穿插，不影响 P1 主线。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。
+D2a 外部应用网格复测、S2c 程序启动器页、S2d 完整设置中心、S2e 窗口管理/工作区、S2f 应用与交互修复、S2g 真实 resize/reflow、S3a 控制中心/通知/实时状态/电源、**S3d-1 内置应用基础（Tasks/Files/Editor/About）**与 **S3b 切片 1（锁屏/口令登录/SYS_AUTH）、切片 2（图形 OOBE 首启向导）、切片 3（Settings Accounts 改密/角色后端 + 登录账户切换）与切片 4（CJK 字体回退 + English/中文实时切换 + `SYS_AUTH ABI=4`）**均已完成。按 P1 顺序继续 **S3b 剩余：IME 模式/候选/词频与 Settings Input 页后端**，随后解锁淡出动画、S3c、S3e。S2g 残留 `OPEN-DESK-TINY-REFLOW-01`（P2）与 S3a 后端边界 `OPEN-DESK-S3A-BACKEND-01`（P2）、既有 `OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01` 按需穿插，不影响 P1 主线。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。

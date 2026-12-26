@@ -239,11 +239,11 @@ static void rect_button(hdesk_t *d, const app_lay_t *L, int idx, int y)
     hui_draw_text_px(&d->surf, x + 8, y + 38, g_names[idx], bw < 104 ? 10 : 11, HUI_COLOR_TEXT);
     char tag[24];
     int p = 0;
-    const char *pre = "THEME ";
+    const char *pre = hui_tr("THEME ");
     for (; *pre; pre++) tag[p++] = *pre;
     itoa(idx + 1, tag + p, 10); while (tag[p]) p++;
     if (g_theme == idx + 1 && bw >= 104) {
-        const char *cur = "  CURRENT";
+        const char *cur = hui_tr("  CURRENT");
         for (int k = 0; cur[k] && p < 22; k++) tag[p++] = cur[k];
     }
     tag[p] = 0;
@@ -456,6 +456,60 @@ static void draw_pending_list(hdesk_t *d, const char *const *items, int n)
                      HUI_COLOR_MUTED);
 }
 
+/* ===================== S3b-4: System 页语言切换（真实后端） ===================== */
+static int read_lang_is_zh(void) { return hui_lang_is_zh(); }
+
+static void sys_lang_btn_rect(int i, int *bx, int *by, int *bw, int *bh)
+{
+    int cw = content_w();
+    *bw = 112;
+    *bh = 28;
+    *by = 86 + (44 - *bh) / 2;
+    /* 右对齐两枚按钮：0=English 1=简体中文 */
+    *bx = CONT_X + cw - 12 - (2 - i) * (*bw + 8);
+}
+
+static void set_system_language(int lang)
+{
+    hepu_auth_setlang_t req;
+    for (unsigned i = 0; i < sizeof(req); i++) ((uint8_t *)&req)[i] = 0;
+    req.abi = HEPU_AUTH_ABI;
+    req.lang = (uint32_t)lang;
+    int64_t rc = syscall2(SYS_AUTH, HEPU_AUTH_CMD_SET_LANG,
+                          (uint64_t)(uintptr_t)&req);
+    if (rc == 0) {
+        hui_lang_reload();
+        g_need_draw = 1;
+        printf("[SETTINGS-GUI] language=%s\n", lang == HEPU_AUTH_LANG_ZH ? "zh" : "en");
+    } else {
+        printf("[SETTINGS-GUI] language change FAIL rc=%d\n", (int)rc);
+    }
+}
+
+static void draw_system_page(hdesk_t *d)
+{
+    int cw = content_w();
+    int y = 86;
+    hdesk_fill_rect(d, CONT_X, y, cw, 44, HUI_COLOR_ROW);
+    hdesk_draw_frame(d, CONT_X, y, cw, 44, 1, HUI_COLOR_BORDER);
+    hui_draw_text_px(&d->surf, CONT_X + 16, y + 15, "LANGUAGE", 12, HUI_COLOR_TEXT);
+    int cur_zh = read_lang_is_zh();
+    static const char *const names[2] = { "English", "简体中文" };
+    for (int i = 0; i < 2; i++) {
+        int bx, by, bw, bh;
+        sys_lang_btn_rect(i, &bx, &by, &bw, &bh);
+        int on = (i == 1) ? cur_zh : !cur_zh;
+        pill_button(d, bx, by, bw, bh, names[i], on);
+    }
+    for (int i = 1; i < 4; i++) pending_row(d, i, g_system_items[i]);
+    hui_draw_text_px(&d->surf, CONT_X, 86 + 4 * 52 + 12,
+                     "LANGUAGE IS LIVE: /LANG.CONF + /SYSTEM.CONF.", 10,
+                     HUI_COLOR_MUTED);
+    hui_draw_text_px(&d->surf, CONT_X, 86 + 4 * 52 + 30,
+                     "THE OTHER SYSTEM ITEMS HAVE NO RING3 BACKEND YET.", 10,
+                     HUI_COLOR_MUTED);
+}
+
 /* ===================== S3b-3: Accounts 真实后端 ===================== */
 static void accounts_refresh(void)
 {
@@ -661,7 +715,9 @@ static void draw_accounts_page(hdesk_t *d)
     int n = g_acct_list_ok ? (int)g_acct_list.count : 0;
     int p = 0;
     append_num(count, &p, (int)sizeof(count), n);
-    append_txt(count, &p, (int)sizeof(count), n == 1 ? " LOCAL ACCOUNT" : " LOCAL ACCOUNTS");
+    append_txt(count, &p, (int)sizeof(count),
+               hui_lang_is_zh() ? " 个本地账户"
+                                : (n == 1 ? " LOCAL ACCOUNT" : " LOCAL ACCOUNTS"));
     info_row(d, 2, "SIGN-IN ACCOUNTS", count);
 
     int cw = content_w();
@@ -672,7 +728,7 @@ static void draw_accounts_page(hdesk_t *d)
                          HUI_COLOR_MUTED);
         char names[110];
         p = 0;
-        append_txt(names, &p, (int)sizeof(names), "SIGN-IN: ");
+        append_txt(names, &p, (int)sizeof(names), hui_tr("SIGN-IN: "));
         if (g_acct_list_ok) {
             for (unsigned i = 0; i < g_acct_list.count && p < 98; i++) {
                 if (i) append_txt(names, &p, (int)sizeof(names), ", ");
@@ -694,7 +750,7 @@ static void draw_accounts_page(hdesk_t *d)
 
     char title[96];
     p = 0;
-    append_txt(title, &p, (int)sizeof(title), "CHANGE PASSWORD - ");
+    append_txt(title, &p, (int)sizeof(title), hui_tr("CHANGE PASSWORD - "));
     append_txt(title, &p, (int)sizeof(title), user);
     hui_draw_text_px(&d->surf, CONT_X + 16, 242, title, 12, HUI_COLOR_TEXT);
     static const char *const labels[3] = {
@@ -784,7 +840,7 @@ static void draw_page(hdesk_t *d)
 
     if (g_page == PG_APPEARANCE) draw_appearance(d);
     else if (g_page == PG_PANELS) draw_panels_page(d);
-    else if (g_page == PG_SYSTEM) draw_pending_list(d, g_system_items, 4);
+    else if (g_page == PG_SYSTEM) draw_system_page(d);
     else if (g_page == PG_ABOUT) {
         hui_sysinfo_t si;
         hui_sysinfo_read(&si);
@@ -861,13 +917,13 @@ static void draw_page(hdesk_t *d)
     /* 底部状态栏：只显示真实生效的设置值 */
     char foot[160];
     int p = 0;
-    const char *a = "THEME "; for (; *a; a++) foot[p++] = *a;
+    const char *a = hui_tr("THEME "); for (; *a; a++) foot[p++] = *a;
     itoa(g_theme, foot + p, 10); while (foot[p]) p++;
-    const char *b = "  WALLPAPER "; for (; *b; b++) foot[p++] = *b;
+    const char *b = hui_tr("  WALLPAPER "); for (; *b; b++) foot[p++] = *b;
     itoa(g_wallpaper, foot + p, 10); while (foot[p]) p++;
-    const char *c = "  LAYOUT "; for (; *c; c++) foot[p++] = *c;
+    const char *c = hui_tr("  LAYOUT "); for (; *c; c++) foot[p++] = *c;
     itoa(g_layout, foot + p, 10); while (foot[p]) p++;
-    const char *tb = "  TOPBAR "; for (; *tb; tb++) foot[p++] = *tb;
+    const char *tb = hui_tr("  TOPBAR "); for (; *tb; tb++) foot[p++] = *tb;
     itoa(g_topbar, foot + p, 10); while (foot[p]) p++;
     foot[p] = 0;
     hui_draw_text_px(&d->surf, CONT_X, h - 26, foot, 10, HUI_COLOR_MUTED);
@@ -954,6 +1010,25 @@ static void handle_click(int x, int y)
         }
         return;
     }
+    if (g_page == PG_SYSTEM) {
+        for (int i = 0; i < 2; i++) {
+            int bx, by, bw, bh;
+            sys_lang_btn_rect(i, &bx, &by, &bw, &bh);
+            if (hdesk_hit(x, y, bx, by, bw, bh)) {
+                int want = (i == 1) ? HEPU_AUTH_LANG_ZH : HEPU_AUTH_LANG_EN;
+                set_system_language(want);
+                return;
+            }
+        }
+        for (int i = 1; i < 4; i++) {
+            if (hdesk_hit(x, y, CONT_X, 86 + i * 52, content_w(), 44)) {
+                printf("[SETTINGS-GUI] disabled page=%d item=%d name=%s\n",
+                       g_page, i, g_system_items[i]);
+                return;
+            }
+        }
+        return;
+    }
     if (g_page == PG_PANELS) {
         for (int i = 0; i < 4; i++) {
             if (hdesk_hit(x, y, CONT_X, 86 + i * 52, content_w(), 44)) {
@@ -984,7 +1059,6 @@ static void handle_click(int x, int y)
     /* 非 Appearance：仅记录禁用的待后端项点击，不改任何状态 */
     const char *const *items = NULL;
     if (g_page == PG_PANELS) items = g_panel_items;
-    else if (g_page == PG_SYSTEM) items = g_system_items;
     else if (g_page == PG_DISPLAY) items = g_display_items;
     else if (g_page == PG_BATTERY) items = g_battery_items;
     else if (g_page == PG_INPUT) items = g_input_items;

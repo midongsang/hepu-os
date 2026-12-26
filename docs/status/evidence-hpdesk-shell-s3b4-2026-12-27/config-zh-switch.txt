@@ -1,0 +1,7 @@
+== from /tmp/s3b4/zh_flow.img rootfs (after zh OOBE + Settings en->zh) ==
+[/lang.conf]
+zh
+[/system.conf]
+oobe_done=1
+lang=zh
+utc_offset_min=480

@@ -55,9 +55,12 @@ static void row(hdesk_t *d, int idx, const char *label, const char *value)
     int i = 0;
     for (; value && value[i] && i < 90; i++) val[i] = value[i];
     val[i] = 0;
-    while (i > 1 && hui_text_width(val, 12) > w - 150) val[--i] = 0;
-    int vw = hui_text_width(val, 12);
-    hui_draw_text_px(&d->surf, x + w - 10 - vw, y + 6, val, 12, HUI_COLOR_TEXT);
+    while (i > 1 && hui_text_width_raw(val, 12) > w - 150) {
+        val[--i] = 0;
+        while (i > 0 && ((unsigned char)val[i - 1] & 0xC0) == 0x80) val[--i] = 0;
+    }
+    int vw = hui_text_width_raw(val, 12);
+    hui_draw_text_px_raw(&d->surf, x + w - 10 - vw, y + 6, val, 12, HUI_COLOR_TEXT);
 }
 
 static void draw_ui(hdesk_t *d)
@@ -66,7 +69,9 @@ static void draw_ui(hdesk_t *d)
     hui_draw_text_px(&d->surf, 20, 14, "Hepu OS", 24, HUI_COLOR_ACCENT);
     char sub[96];
     int p = 0;
-    const char *a = "HEPUOS " HEPU_OS_VERSION "  -  X86_64  -  RING3 DESKTOP";
+    const char *a = hui_lang_is_zh()
+        ? "赫普 OS " HEPU_OS_VERSION "  -  X86_64  -  RING3 桌面"
+        : "HEPUOS " HEPU_OS_VERSION "  -  X86_64  -  RING3 DESKTOP";
     for (; *a && p < 90; a++) sub[p++] = *a;
     sub[p] = 0;
     hui_draw_text_px(&d->surf, 22, 48, sub, 12, HUI_COLOR_MUTED);
@@ -77,7 +82,7 @@ static void draw_ui(hdesk_t *d)
     itoa(g_si.cpu_cores, nb, 10);
     p = 0;
     for (int i = 0; nb[i]; i++) cpu[p++] = nb[i];
-    const char *c1 = " CORES  ";
+    const char *c1 = hui_tr(" CORES  ");
     for (int i = 0; c1[i]; i++) cpu[p++] = c1[i];
     for (int i = 0; g_si.cpu_model[i] && p < 90; i++) cpu[p++] = g_si.cpu_model[i];
     cpu[p] = 0;
@@ -87,10 +92,10 @@ static void draw_ui(hdesk_t *d)
     hui_si_fmt_mem(g_si.mem_avail_kb, ma, sizeof(ma));
     p = 0;
     for (int i = 0; mt[i]; i++) mem[p++] = mt[i];
-    const char *m1 = " TOTAL  /  ";
+    const char *m1 = hui_tr(" TOTAL  /  ");
     for (int i = 0; m1[i]; i++) mem[p++] = m1[i];
     for (int i = 0; ma[i]; i++) mem[p++] = ma[i];
-    const char *m2 = " AVAILABLE";
+    const char *m2 = hui_tr(" AVAILABLE");
     for (int i = 0; m2[i]; i++) mem[p++] = m2[i];
     mem[p] = 0;
 
@@ -105,7 +110,7 @@ static void draw_ui(hdesk_t *d)
         for (int i = 0; d1[i]; i++) disp[p++] = d1[i];
         itoa((int)g_si.fb_bpp, nb, 10);
         for (int i = 0; nb[i]; i++) disp[p++] = nb[i];
-        const char *d2 = " BPP";
+        const char *d2 = hui_tr(" BPP");
         for (int i = 0; d2[i]; i++) disp[p++] = d2[i];
         disp[p] = 0;
     } else {
@@ -118,15 +123,20 @@ static void draw_ui(hdesk_t *d)
     for (int i = 0; g_si.cpu_vendor[i] && p < 60; i++) vendor[p++] = g_si.cpu_vendor[i];
     vendor[p] = 0;
 
-    row(d, 0, "OS VERSION", "HEPUOS " HEPU_OS_VERSION);
-    row(d, 1, "KERNEL", "64-BIT X86_64 SMP");
+    char osver[48];
+    p = 0;
+    const char *ov = hui_lang_is_zh() ? "赫普 OS " HEPU_OS_VERSION : "HEPUOS " HEPU_OS_VERSION;
+    for (int i = 0; ov[i] && p < 40; i++) osver[p++] = ov[i];
+    osver[p] = 0;
+    row(d, 0, "OS VERSION", osver);
+    row(d, 1, "KERNEL", hui_tr("64-BIT X86_64 SMP"));
     row(d, 2, "DESKTOP", "/BIN/UDESK64.ELF (RING3)");
     row(d, 3, "CPU", cpu);
     row(d, 4, "CPU VENDOR", vendor);
     row(d, 5, "MEMORY", mem);
     row(d, 6, "DISPLAY", disp);
     row(d, 7, "UPTIME", up);
-    row(d, 8, "FALLBACK", "80x25 TEXT CONSOLE + SHELL");
+    row(d, 8, "FALLBACK", hui_tr("80x25 TEXT CONSOLE + SHELL"));
 
     const char *foot = "READ-ONLY LIVE INFO  -  R REFRESH  -  ESC EXIT";
     hui_draw_text_px(&d->surf, 20, g_win_h - 24, foot, 11, HUI_COLOR_MUTED);

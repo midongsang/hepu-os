@@ -313,9 +313,15 @@ static void oobe_field_rect(int i, int *x, int *y, int *w, int *h)
 }
 
 /* ===== 状态迁移 ===== */
+static void oobe_preview_lang(void)
+{
+    hui_lang_preview(g_lang == HEPU_AUTH_LANG_ZH ? 1 : 0);
+}
+
 static void oobe_advance_from(int step)
 {
     if (step == 0) {
+        oobe_preview_lang();
         printf("[OOBE] language=%s\n",
                g_lang == HEPU_AUTH_LANG_ZH ? "zh" : "en");
         g_step = 1;
@@ -403,6 +409,8 @@ static void oobe_submit(void)
     }
     g_error[0] = '\0';
     g_step = 4;
+    hui_lang_preview(-1);
+    hui_lang_reload();
     printf("[OOBE] account created user=%s role=%d\n", g_user, g_role);
 }
 
@@ -412,6 +420,8 @@ static void oobe_finish(void)
     g_active = 0;
     g_completed = 1;
     g_error[0] = '\0';
+    hui_lang_preview(-1);
+    hui_lang_reload();
     printf("[OOBE] setup finished, entering desktop\n");
 }
 
@@ -430,6 +440,7 @@ void oobe_ui_start(int fw, int fh)
     g_hover_x = -1;
     g_hover_y = -1;
     g_user[0] = g_pass[0] = g_pass2[0] = g_admin[0] = g_error[0] = '\0';
+    hui_lang_preview(0);
     printf("[OOBE] start: first boot wizard\n");
 }
 
@@ -452,7 +463,7 @@ static void oobe_draw_header(hui_surf_t *s, int cx, int cy, int cw,
     char step_txt[24];
     int shown = (g_step >= OOBE_STEPS) ? OOBE_STEPS : g_step + 1;
     int p = 0;
-    const char *pfx = "STEP ";
+    const char *pfx = hui_tr("STEP ");
     for (int i = 0; pfx[i]; i++) step_txt[p++] = pfx[i];
     step_txt[p++] = (char)('0' + shown);
     step_txt[p++] = ' ';
@@ -609,7 +620,7 @@ static void oobe_draw_step4(hui_surf_t *s)
     hui_draw_text_px(s, cx - iw / 2, cy - oobe_sf(17), init, oobe_sf(34),
                      OOBE_WHITE);
     char welcome[64];
-    const char *w1 = "Welcome, ";
+    const char *w1 = hui_lang_is_zh() ? "欢迎，" : "Welcome, ";
     int p = 0;
     while (w1[p]) { welcome[p] = w1[p]; p++; }
     for (int i = 0; g_user[i] && p < 60; i++) welcome[p++] = g_user[i];
@@ -623,9 +634,9 @@ static void oobe_draw_step4(hui_surf_t *s)
     char acc[64];
     int q = 0;
     for (int i = 0; g_user[i] && q < 40; i++) acc[q++] = g_user[i];
-    const char *role_s = (g_role == HEPU_AUTH_ROLE_DEVELOPER) ? "Developer" : "Normal user";
-    const char *rs = " (";
-    const char *rp = ")";
+    const char *role_s = hui_tr((g_role == HEPU_AUTH_ROLE_DEVELOPER) ? "Developer" : "Normal user");
+    const char *rs = hui_lang_is_zh() ? "（" : " (";
+    const char *rp = hui_lang_is_zh() ? "）" : ")";
     for (int i = 0; rs[i] && q < 60; i++) acc[q++] = rs[i];
     for (int i = 0; role_s[i] && q < 58; i++) acc[q++] = role_s[i];
     for (int i = 0; rp[i] && q < 60; i++) acc[q++] = rp[i];
@@ -789,6 +800,7 @@ static void oobe_cycle_select(int dir)
 {
     if (g_step == 0) {
         g_lang = (g_lang == HEPU_AUTH_LANG_ZH) ? HEPU_AUTH_LANG_EN : HEPU_AUTH_LANG_ZH;
+        oobe_preview_lang();
     } else if (g_step == 1) {
         g_tz = (g_tz + dir + 6) % 6;
     } else if (g_step == 2) {
@@ -803,8 +815,8 @@ int oobe_ui_handle_key(int code)
     if (!g_active) return 0;
 
     if (g_step == 0) {
-        if (code == '1') { g_lang = HEPU_AUTH_LANG_ZH; oobe_advance_from(0); }
-        else if (code == '2') { g_lang = HEPU_AUTH_LANG_EN; oobe_advance_from(0); }
+        if (code == '1') { g_lang = HEPU_AUTH_LANG_ZH; oobe_preview_lang(); oobe_advance_from(0); }
+        else if (code == '2') { g_lang = HEPU_AUTH_LANG_EN; oobe_preview_lang(); oobe_advance_from(0); }
         else if (code == 0x92 || code == 0x93) oobe_cycle_select(code == 0x92 ? -1 : 1);
         else if (code == '\n' || code == '\r' || code == 32) oobe_advance_from(0);
         return 1;

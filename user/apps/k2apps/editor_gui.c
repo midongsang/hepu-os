@@ -154,7 +154,7 @@ static void build_lines(void)
             if (len + u >= 150) break;
             for (int k = 0; k < u; k++) tmp[len + k] = g_text[i + k];
             tmp[len + u] = 0;
-            if (len > 0 && hui_text_width(tmp, 15) > maxw) break;
+            if (len > 0 && hui_text_width_raw(tmp, 15) > maxw) break;
             len += u;
             i += u;
         }
@@ -195,7 +195,7 @@ static int caret_px_x(void)
     if (n > 150) n = 150;
     for (int i = 0; i < n; i++) tmp[i] = g_text[s + i];
     tmp[n] = 0;
-    return hui_text_width(tmp, 15);
+    return hui_text_width_raw(tmp, 15);
 }
 
 static void draw_button(hdesk_t *d, int x, int y, int w, int h, const char *label,
@@ -214,8 +214,26 @@ static void draw_clipped(hdesk_t *d, int x, int y, const char *s, int maxw,
     int i = 0;
     for (; s && s[i] && i < 150; i++) tmp[i] = s[i];
     tmp[i] = 0;
-    while (i > 1 && hui_text_width(tmp, px) > maxw) tmp[--i] = 0;
+    while (i > 1 && hui_text_width(tmp, px) > maxw) {
+        tmp[--i] = 0;
+        while (i > 0 && ((unsigned char)tmp[i - 1] & 0xC0) == 0x80) tmp[--i] = 0;
+    }
     hui_draw_text_px(&d->surf, x, y, tmp, px, color);
+}
+
+/* S3b-4: 编辑中的文件路径/正文是用户数据，不翻译。 */
+static void draw_clipped_raw(hdesk_t *d, int x, int y, const char *s, int maxw,
+                             int px, uint32_t color)
+{
+    char tmp[160];
+    int i = 0;
+    for (; s && s[i] && i < 150; i++) tmp[i] = s[i];
+    tmp[i] = 0;
+    while (i > 1 && hui_text_width_raw(tmp, px) > maxw) {
+        tmp[--i] = 0;
+        while (i > 0 && ((unsigned char)tmp[i - 1] & 0xC0) == 0x80) tmp[--i] = 0;
+    }
+    hui_draw_text_px_raw(&d->surf, x, y, tmp, px, color);
 }
 
 static void draw_ui(hdesk_t *d)
@@ -231,7 +249,7 @@ static void draw_ui(hdesk_t *d)
     ph[p] = 0;
     int path_max = g_win_w - 230;
     if (path_max < 60) path_max = 60;
-    draw_clipped(d, 14, 16, ph, path_max, 14, HUI_COLOR_ACCENT);
+    draw_clipped_raw(d, 14, 16, ph, path_max, 14, HUI_COLOR_ACCENT);
     draw_button(d, g_win_w - 208, 8, 94, 28, "RELOAD", 0);
     draw_button(d, g_win_w - 106, 8, 94, 28, "SAVE", 1);
 
@@ -259,7 +277,7 @@ static void draw_ui(hdesk_t *d)
         for (int k = 0; k < n; k++) line[k] = g_text[g_dl[li].start + k];
         line[n] = 0;
         int y = ey + 9 + r * row_h;
-        hui_draw_text_px(&d->surf, ex + 10, y, line, 15, HUI_COLOR_TEXT);
+        hui_draw_text_px_raw(&d->surf, ex + 10, y, line, 15, HUI_COLOR_TEXT);
         if (li == cl) {
             int cx = ex + 10 + caret_px_x();
             int cy = y - 1;
@@ -271,7 +289,7 @@ static void draw_ui(hdesk_t *d)
     /* 底部状态 */
     char foot[160];
     p = 0;
-    const char *a = "LN ";
+    const char *a = hui_tr("LN ");
     for (int i = 0; a[i]; i++) foot[p++] = a[i];
     char nb[24];
     itoa(cl + 1, nb, 10);
@@ -280,21 +298,21 @@ static void draw_ui(hdesk_t *d)
     for (int i = 0; a2[i]; i++) foot[p++] = a2[i];
     itoa(g_ndl, nb, 10);
     for (int i = 0; nb[i]; i++) foot[p++] = nb[i];
-    const char *a3 = "   BYTES ";
+    const char *a3 = hui_tr("   BYTES ");
     for (int i = 0; a3[i]; i++) foot[p++] = a3[i];
     itoa(g_len, nb, 10);
     for (int i = 0; nb[i]; i++) foot[p++] = nb[i];
-    const char *a4 = g_dirty ? "   MODIFIED" : "   SAVED";
+    const char *a4 = g_dirty ? hui_tr("   MODIFIED") : hui_tr("   SAVED");
     for (int i = 0; a4[i]; i++) foot[p++] = a4[i];
     foot[p] = 0;
-    draw_clipped(d, 14, g_win_h - 32, foot, g_win_w - 24, 12,
-                 g_dirty ? HUI_COLOR_ACCENT : HUI_COLOR_MUTED);
+    draw_clipped_raw(d, 14, g_win_h - 32, foot, g_win_w - 24, 12,
+                     g_dirty ? HUI_COLOR_ACCENT : HUI_COLOR_MUTED);
     if (g_msg[0] && g_ticks - g_msg_ticks < 240) {
         draw_clipped(d, 14, g_win_h - 17, g_msg, g_win_w - 24, 11,
                      g_msg_err ? HUI_COLOR_ERR : HUI_COLOR_ACCENT);
     } else {
         draw_clipped(d, 14, g_win_h - 17,
-                     "F5 SAVE   ESC SAVE+CLOSE   ARROWS MOVE   HOME/END   DEL   F6 RELOAD",
+                     hui_tr("F5 SAVE   ESC SAVE+CLOSE   ARROWS MOVE   HOME/END   DEL   F6 RELOAD"),
                      g_win_w - 24, 11, HUI_COLOR_MUTED);
     }
 }
@@ -352,7 +370,7 @@ static void move_vert(int dir)
         if (k + u > len) u = 1;
         for (int j = 0; j < u; j++) tmp[k + j] = g_text[s + k + j];
         tmp[k + u] = 0;
-        if (hui_text_width(tmp, 15) > wantx) break;
+        if (hui_text_width_raw(tmp, 15) > wantx) break;
         k += u;
     }
     g_cur = s + k;

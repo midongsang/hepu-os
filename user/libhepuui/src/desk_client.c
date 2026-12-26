@@ -65,13 +65,22 @@ void hui_theme_load(void)
 int hui_theme_poll(void)
 {
     static int cur = -1;
+    int changed = 0;
     int t = hui_theme_read();
-    if (cur < 0) { cur = t; return 0; }
-    if (t == cur) return 0;
-    cur = t;
-    hui_theme_apply(t);
-    printf("[HEPUUI] theme changed=%d\n", t);
-    return 1;
+    if (cur < 0) { cur = t; }
+    else if (t != cur) {
+        cur = t;
+        hui_theme_apply(t);
+        printf("[HEPUUI] theme changed=%d\n", t);
+        changed = 1;
+    }
+    /* S3b-4: 所有 _px 文案接口都跟随 /lang.conf；主题轮询顺带检测语言变化，
+     * 任意内置应用无需各自增加代码即可在语言切换后重绘。 */
+    if (hui_lang_poll()) {
+        printf("[HEPUUI] language changed=%s\n", hui_lang_is_zh() ? "zh" : "en");
+        changed = 1;
+    }
+    return changed;
 }
 
 static void msleep(uint32_t ms)
