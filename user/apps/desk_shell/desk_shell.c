@@ -107,12 +107,20 @@ typedef struct {
     uint32_t topbar, topfg, side, sidefg, sidemuted, sideborder;
     uint32_t accent, tile, tilehot, tileglyph;
     uint32_t window, title, titleunf, border, text, muted, btn, btnhot;
-    uint32_t err, ok, shadow;
+    uint32_t err, ok, shadow, bg;
 } desk_pal_t;
 static desk_pal_t g_pal;
 static uint32_t g_bg_cache[BG_CACHE_MAX_PIXELS];
 static int g_bg_cache_theme = -1;
+static int g_bg_cache_wp = -1;
+static int g_bg_cache_layout = -1;
 static int g_bg_cache_w, g_bg_cache_h;
+static const char *const g_wp_names[6] = {
+    "DEFAULT", "DUSK", "OCEAN", "SUNRISE", "FOREST", "SOLID"
+};
+static const char *const g_wp_layout_names[5] = {
+    "FILL", "FIT", "STRETCH", "TILE", "CENTER"
+};
 static uint64_t g_now_sec;
 static int g_clock_minute = -1;
 
@@ -1016,6 +1024,7 @@ static void load_pal(int theme)
         g_pal.btn = 0x00332D3Bu; g_pal.btnhot = 0x00473E52u;
         g_pal.err = 0x00D05A4Au; g_pal.ok = 0x0058B070u;
         g_pal.shadow = 0x00000000u;
+        g_pal.bg = 0x00161B20u;
     } else if (theme == 3) {
         g_pal.topbar = 0x00F0E0C7u; g_pal.topfg = 0x00402D1Eu;
         g_pal.side = 0x00FBF3E6u; g_pal.sidefg = 0x00402D1Eu;
@@ -1028,6 +1037,7 @@ static void load_pal(int theme)
         g_pal.btn = 0x00EAD7BCu; g_pal.btnhot = 0x00D6B88Fu;
         g_pal.err = 0x00B24A3Cu; g_pal.ok = 0x005A8C5Au;
         g_pal.shadow = 0x0020150Cu;
+        g_pal.bg = 0x00523A2Au;
     } else {
         /* hpdesk 0.69.3 light warm theme (default) */
         g_pal.topbar = 0x00E8DFD0u; g_pal.topfg = 0x003D3226u;
@@ -1041,6 +1051,7 @@ static void load_pal(int theme)
         g_pal.btn = 0x00EFE6D7u; g_pal.btnhot = 0x00DCC9A8u;
         g_pal.err = 0x00B24A3Cu; g_pal.ok = 0x005A8C5Au;
         g_pal.shadow = 0x001B2F35u;
+        g_pal.bg = 0x001B3D46u;
     }
 }
 
@@ -1055,24 +1066,86 @@ static int read_theme(void)
     return 1;
 }
 
-static void build_bg_cache(int theme, int w, int h)
+static int read_digit_file(const char *path, int lo, int hi, int def)
 {
+    int fd = open(path, 0);
+    if (fd < 0) return def;
+    char c = 0;
+    int n = read(fd, &c, 1);
+    close(fd);
+    if (n == 1 && c >= '0' + lo && c <= '0' + hi) return c - '0';
+    return def;
+}
+
+static int read_wallpaper(void)
+{
+    return read_digit_file("/data/k2_wallpaper", 0, 5, 0);
+}
+
+static int read_wallpaper_layout(void)
+{
+    return read_digit_file("/data/k2_wallpaper_layout", 0, 4, 0);
+}
+
+static uint32_t wp_sample(int style, int theme, int u, int v)
+{
+    /* u/v are 0..256 in the wallpaper's virtual source coordinates. */
+    if (style == 5) return g_pal.bg;
+    if (style == 1) {
+        /* Dusk: hpdesk 3 的紫→橙天空 + 落日 */
+        int dx = (u - 128) * 16 / 9;
+        int dy = v - 192;
+        if (dx * dx + dy * dy < 42 * 42) return 0x00FFD680u;
+        return lerp_rgb(0x002B1B3Du, 0x00E8834Au, v);
+    }
+    if (style == 2) return lerp_rgb(0x000B3B4Fu, 0x00123E7Cu, v);
+    if (style == 3) return lerp_rgb(0x006E2A4Au, 0x00F2B25Cu, v);
+    if (style == 4) return lerp_rgb(0x0012382Fu, 0x006E8F5Au, v);
+    /* 0 = default hpdesk theme-tinted gradient (same as S1/S2a) */
     uint32_t c00 = 0x0E3644u, c10 = 0x1C4954u, c01 = 0x14424Cu, c11 = 0x546452u;
     if (theme == 2) { c00 = 0x10161Bu; c10 = 0x1B242Au; c01 = 0x161D22u; c11 = 0x3A3028u; }
     else if (theme == 3) { c00 = 0x3D2B21u; c10 = 0x5A3E2Bu; c01 = 0x4B3325u; c11 = 0x9A744Au; }
+    uint32_t top = lerp_rgb(c00, c10, u);
+    uint32_t bot = lerp_rgb(c01, c11, u);
+    return lerp_rgb(top, bot, v);
+}
+
+static void build_bg_cache(int theme, int style, int layout, int w, int h)
+{
     int dw = w > 1 ? w - 1 : 1;
     int dh = h > 1 ? h - 1 : 1;
+    /* Fit/Center use a 16:9 virtual wallpaper region; Tile repeats a 256x144 tile. */
+    int fit_w = w, fit_h = w * 9 / 16;
+    if (fit_h > h) { fit_h = h; fit_w = h * 16 / 9; }
+    int fx = (w - fit_w) / 2, fy = (h - fit_h) / 2;
+    int cx = (w - 512) / 2, cy = (h - 288) / 2;
     for (int y = 0; y < h; y++) {
-        int v = y * 256 / dh;
         uint32_t *row = g_bg_cache + y * w;
         for (int x = 0; x < w; x++) {
-            int u = x * 256 / dw;
-            uint32_t top = lerp_rgb(c00, c10, u);
-            uint32_t bot = lerp_rgb(c01, c11, u);
-            row[x] = lerp_rgb(top, bot, v);
+            int u = x * 255 / dw, v = y * 255 / dh;
+            int inside = 1;
+            if (style != 5) {
+                if (layout == 1) {
+                    if (x >= fx && x < fx + fit_w && y >= fy && y < fy + fit_h) {
+                        u = (x - fx) * 255 / (fit_w > 1 ? fit_w - 1 : 1);
+                        v = (y - fy) * 255 / (fit_h > 1 ? fit_h - 1 : 1);
+                    } else inside = 0;
+                } else if (layout == 3) {
+                    u = (x % 256) * 255 / 255;
+                    v = (y % 144) * 255 / 143;
+                } else if (layout == 4) {
+                    if (x >= cx && x < cx + 512 && y >= cy && y < cy + 288) {
+                        u = (x - cx) * 255 / 511;
+                        v = (y - cy) * 255 / 287;
+                    } else inside = 0;
+                }
+            }
+            row[x] = inside ? wp_sample(style, theme, u, v) : g_pal.bg;
         }
     }
     g_bg_cache_theme = theme;
+    g_bg_cache_wp = style;
+    g_bg_cache_layout = layout;
     g_bg_cache_w = w;
     g_bg_cache_h = h;
 }
@@ -1081,22 +1154,27 @@ static void draw_wallpaper(int theme)
 {
     int w = (int)g_fw, h = (int)g_fh;
     if (w <= 0 || h <= 0) return;
+    int style = read_wallpaper();
+    int layout = read_wallpaper_layout();
+    static int logged_wp = -1, logged_layout = -1;
+    if (style != logged_wp || layout != logged_layout) {
+        printf("[DESK-SHELL] wallpaper=%s(%d) layout=%s(%d)\n",
+               g_wp_names[style], style, g_wp_layout_names[layout], layout);
+        logged_wp = style;
+        logged_layout = layout;
+    }
     if (w * h <= BG_CACHE_MAX_PIXELS) {
-        if (g_bg_cache_theme != theme || g_bg_cache_w != w || g_bg_cache_h != h)
-            build_bg_cache(theme, w, h);
+        if (g_bg_cache_theme != theme || g_bg_cache_wp != style ||
+            g_bg_cache_layout != layout || g_bg_cache_w != w || g_bg_cache_h != h)
+            build_bg_cache(theme, style, layout, w, h);
         for (int y = 0; y < h; y++) {
             uint32_t *drow = g_surf.px + (uint32_t)y * (uint32_t)g_surf.stride;
             const uint32_t *srow = g_bg_cache + y * w;
             for (int x = 0; x < w; x++) drow[x] = srow[x];
         }
     } else {
-        uint32_t base = 0x001B3D46u;
-        if (theme == 2) base = 0x00161B20u;
-        else if (theme == 3) base = 0x00523A2Au;
+        uint32_t base = style == 5 ? g_pal.bg : wp_sample(style, theme, 128, 128);
         hui_fill_rect(&g_surf, 0, 0, w, h, base);
-        for (int i = 0; i < 8; i++)
-            hui_fill_rect(&g_surf, 0, i * h / 8, w, h / 8 + 1,
-                          lerp_rgb(base, theme == 2 ? 0x003A3028u : 0x00546452u, i * 32));
     }
 }
 

@@ -1,44 +1,61 @@
 /* ============================================================================
  * HepuOS K2.2 — settings_gui：ring3 桌面设置窗口
- * 提供三套桌面配色；选择写入 /data/k2_theme，desk_shell 重绘时读取。
+ * 提供三套桌面配色、六套壁纸与五种布局；写入 /data/k2_*，desk_shell 重绘时读取。
  * ========================================================================== */
 #include "ulib.h"
 #include "hepu/desk.h"
 
 #define WIN_W 620
-#define WIN_H 420
+#define WIN_H 540
 #define THEME_Y 112
+#define WP_Y 238
+#define LAYOUT_Y 306
 #define O_WRONLY 1
 #define O_CREAT  0x40
 
 static int g_theme = 1;
+static int g_wallpaper;
+static int g_layout;
 static int g_need_draw;
 static const char *const g_names[3] = {"CREAM TEAL", "DEEP TEAL", "WARM AMBER"};
 static const uint32_t g_swatch[3] = {0x0033565Eu, 0x001B3038u, 0x00B58C56u};
+static const char *const g_wp_names[6] = {
+    "DEFAULT", "DUSK", "OCEAN", "SUNRISE", "FOREST", "SOLID"
+};
+static const char *const g_wp_layout_names[5] = {
+    "FILL", "FIT", "STRETCH", "TILE", "CENTER"
+};
 
-static int read_theme(void)
+static int read_digit_file(const char *path, int lo, int hi, int def)
 {
-    int fd = open("/data/k2_theme", 0);
-    if (fd < 0) return 1;
+    int fd = open(path, 0);
+    if (fd < 0) return def;
     char c = 0;
     int n = read(fd, &c, 1);
     close(fd);
-    if (n == 1 && c >= '1' && c <= '3') return c - '0';
-    return 1;
+    if (n == 1 && c >= '0' + lo && c <= '0' + hi) return c - '0';
+    return def;
 }
 
-static void write_theme(int t)
+static void write_digit_file(const char *path, int v)
 {
     char b[2];
-    b[0] = (char)('0' + t);
+    b[0] = (char)('0' + v);
     b[1] = 0;
-    syscall1(SYS_UNLINK, (uint64_t)(uintptr_t)"/data/k2_theme");
-    int fd = open("/data/k2_theme", O_WRONLY | O_CREAT);
+    /* 不先 unlink：同名 1 字节覆盖写，避免合成器在删/建间隙读到缺省值。 */
+    int fd = open(path, O_WRONLY | O_CREAT);
     if (fd >= 0) {
         write(fd, b, 1);
         close(fd);
     }
 }
+
+static int read_theme(void) { return read_digit_file("/data/k2_theme", 1, 3, 1); }
+static void write_theme(int t) { write_digit_file("/data/k2_theme", t); }
+static int read_wallpaper(void) { return read_digit_file("/data/k2_wallpaper", 0, 5, 0); }
+static void write_wallpaper(int w) { write_digit_file("/data/k2_wallpaper", w); }
+static int read_layout(void) { return read_digit_file("/data/k2_wallpaper_layout", 0, 4, 0); }
+static void write_layout(int l) { write_digit_file("/data/k2_wallpaper_layout", l); }
 
 static void rect_button(hdesk_t *d, int idx)
 {
@@ -62,6 +79,31 @@ static void rect_button(hdesk_t *d, int idx)
     hdesk_draw_text(d, x + 12, y + 68, tag, 1, HUI_COLOR_TEXT);
 }
 
+static void pill_button(hdesk_t *d, int x, int y, int w, int h,
+                        const char *label, int on)
+{
+    hdesk_fill_rect(d, x, y, w, h, on ? HUI_COLOR_ACCENT : HUI_COLOR_BTN);
+    hdesk_draw_frame(d, x, y, w, h, 2, on ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
+    hui_draw_text_center(&d->surf, x, y + (h - 7) / 2, w, label, 1,
+                         on ? HUI_COLOR_WINDOW : HUI_COLOR_TEXT);
+}
+
+static void wp_rect(int i, int *x, int *y, int *w, int *h)
+{
+    *x = 24 + i * 92;
+    *y = WP_Y;
+    *w = 88;
+    *h = 30;
+}
+
+static void layout_rect(int i, int *x, int *y, int *w, int *h)
+{
+    *x = 24 + i * 114;
+    *y = LAYOUT_Y;
+    *w = 106;
+    *h = 28;
+}
+
 static void draw_ui(hdesk_t *d)
 {
     hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
@@ -75,22 +117,42 @@ static void draw_ui(hdesk_t *d)
     hdesk_draw_text(d, 24, 90, "APPEARANCE - CLICK A THEME", 1, HUI_COLOR_TEXT);
     for (int i = 0; i < 3; i++) rect_button(d, i);
 
-    hdesk_draw_text(d, 24, 236,
+    hdesk_draw_text(d, 24, 220, "WALLPAPER - CLICK A STYLE", 1, HUI_COLOR_TEXT);
+    for (int i = 0; i < 6; i++) {
+        int bx, by, bw, bh;
+        wp_rect(i, &bx, &by, &bw, &bh);
+        pill_button(d, bx, by, bw, bh, g_wp_names[i], g_wallpaper == i);
+    }
+
+    hdesk_draw_text(d, 24, 288, "WALLPAPER LAYOUT", 1, HUI_COLOR_TEXT);
+    for (int i = 0; i < 5; i++) {
+        int bx, by, bw, bh;
+        layout_rect(i, &bx, &by, &bw, &bh);
+        pill_button(d, bx, by, bw, bh, g_wp_layout_names[i], g_layout == i);
+    }
+
+    hdesk_draw_text(d, 24, 360,
                     "STARTUP: IF THE FINAL DESKTOP FAILS TO START,", 1, HUI_COLOR_TEXT);
-    hdesk_draw_text(d, 24, 254,
+    hdesk_draw_text(d, 24, 378,
                     "THE KERNEL FALLS BACK TO AN 80X25 TEXT CONSOLE + SHELL.", 1, HUI_COLOR_TEXT);
-    hdesk_draw_text(d, 24, 290,
+    hdesk_draw_text(d, 24, 408,
                     "SERVICES: NET / DHCP / SERVICE MONITOR PUMPED DURING SLEEP;", 1, HUI_COLOR_MUTED);
-    hdesk_draw_text(d, 24, 308,
+    hdesk_draw_text(d, 24, 426,
                     "LOGD WORKER LAUNCHED BY THE SHELL EVERY 6 SECONDS.", 1, HUI_COLOR_MUTED);
 
-    char foot[96];
+    char foot[128];
     int p = 0;
-    const char *a = "ACTIVE THEME: ";
+    const char *a = "THEME ";
     for (; *a; a++) foot[p++] = *a;
     itoa(g_theme, foot + p, 10); while (foot[p]) p++;
-    const char *b = "   ESC=EXIT";
+    const char *b = "  WALLPAPER ";
     for (; *b; b++) foot[p++] = *b;
+    itoa(g_wallpaper, foot + p, 10); while (foot[p]) p++;
+    const char *c = "  LAYOUT ";
+    for (; *c; c++) foot[p++] = *c;
+    itoa(g_layout, foot + p, 10); while (foot[p]) p++;
+    const char *e = "  ESC=EXIT";
+    for (; *e && p < 126; e++) foot[p++] = *e;
     foot[p] = 0;
     hdesk_draw_text(d, 24, WIN_H - 28, foot, 1, HUI_COLOR_MUTED);
 }
@@ -104,10 +166,13 @@ int main(void)
         return 1;
     }
     g_theme = read_theme();
+    g_wallpaper = read_wallpaper();
+    g_layout = read_layout();
     hui_theme_apply(g_theme);
     draw_ui(&d);
     hdesk_commit(&d);
-    printf("[SETTINGS-GUI] READY pid=%d theme=%d\n", getpid(), g_theme);
+    printf("[SETTINGS-GUI] READY pid=%d theme=%d wallpaper=%d layout=%d\n",
+           getpid(), g_theme, g_wallpaper, g_layout);
 
     int quit = 0, ticks = 0, prev_buttons = 0;
     while (!quit) {
@@ -134,6 +199,28 @@ int main(void)
                         hui_theme_apply(g_theme);
                         g_need_draw = 1;
                         printf("[SETTINGS-GUI] theme=%d\n", g_theme);
+                        break;
+                    }
+                }
+                for (int i = 0; i < 6; i++) {
+                    int bx, by, bw, bh;
+                    wp_rect(i, &bx, &by, &bw, &bh);
+                    if (hdesk_hit(x, y, bx, by, bw, bh)) {
+                        g_wallpaper = i;
+                        write_wallpaper(i);
+                        g_need_draw = 1;
+                        printf("[SETTINGS-GUI] wallpaper=%d\n", i);
+                        break;
+                    }
+                }
+                for (int i = 0; i < 5; i++) {
+                    int bx, by, bw, bh;
+                    layout_rect(i, &bx, &by, &bw, &bh);
+                    if (hdesk_hit(x, y, bx, by, bw, bh)) {
+                        g_layout = i;
+                        write_layout(i);
+                        g_need_draw = 1;
+                        printf("[SETTINGS-GUI] layout=%d\n", i);
                         break;
                     }
                 }

@@ -107,7 +107,9 @@ static inline int read(int fd, void *buf, size_t count)
 
 static inline int open(const char *pathname, int flags)
 {
-    return (int)syscall2(SYS_OPEN, (uint64_t)pathname, (uint64_t)flags);
+    /* open(2) 是变参：两参调用也必须显式把 mode 传 0，
+     * 否则内核把 rdx 残留值当创建权限位（FS 默认 mode=0 才落 0644）。 */
+    return (int)syscall3(SYS_OPEN, (uint64_t)pathname, (uint64_t)flags, 0);
 }
 
 static inline int close(int fd)
