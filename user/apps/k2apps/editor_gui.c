@@ -315,9 +315,10 @@ static void draw_ui(hdesk_t *d)
         draw_clipped(d, 14, g_win_h - 17, g_msg, g_win_w - 24, 11,
                      g_msg_err ? HUI_COLOR_ERR : HUI_COLOR_ACCENT);
     } else {
-        draw_clipped(d, 14, g_win_h - 17,
-                     hui_tr("F5 SAVE   ESC SAVE+CLOSE   ARROWS MOVE   HOME/END   DEL   F6 RELOAD"),
-                     g_win_w - 24, 11, HUI_COLOR_MUTED);
+        const char *hint = g_win_w < 540
+            ? hui_tr("F5 SAVE  ESC CLOSE  ARROWS  HOME/END  DEL")
+            : hui_tr("F5 SAVE   ESC SAVE+CLOSE   ARROWS MOVE   HOME/END   DEL   F6 RELOAD");
+        draw_clipped(d, 14, g_win_h - 17, hint, g_win_w - 24, 11, HUI_COLOR_MUTED);
     }
 }
 
@@ -443,6 +444,9 @@ int main(void)
         printf("[EDITOR-GUI] duplicate instance rejected; request left for existing window\n");
         return 1;
     }
+    /* S3c-2c: 高倍率/小窗口下连接时桌面可能已钳制初始表面，先同步逻辑尺寸再首绘。 */
+    g_win_w = d.surf.w;
+    g_win_h = d.surf.h;
     hdesk_set_resizable(&d, 1);
     hui_theme_load();
 

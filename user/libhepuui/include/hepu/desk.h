@@ -140,11 +140,27 @@ uint32_t hui_color_on_accent(uint32_t accent);
 /* 将 /data/k2_colors.conf + .auto 应用到已载入主题默认值的调色板。 */
 void hui_color_apply_palette(hui_palette_t *pal, int theme);
 
+/* S3c-2c: 全局界面缩放（/data/k2_uiscale，100..250，默认 100）。
+ * 所有 hui_* 绘制原语把逻辑坐标/字号换算为物理像素重绘（矢量字形不拉伸），
+ * 客户端进程用 hui_theme_poll() 内建的 hui_ui_scale_poll() 感知变化后重绘。 */
+#define HUI_UI_SCALE_PATH "/data/k2_uiscale"
+int  hui_ui_scale_load(void);
+int  hui_ui_scale_reload(void);
+int  hui_ui_scale_poll(void);
+int  hui_ui_scale_get(void);
+void hui_ui_scale_set(int pct);
 /* 通用像素表面（compositor 的 FB 和 app 的共享窗口缓冲共用同一套绘制函数）。 */
 typedef struct {
     uint32_t *px;
-    int w, h, stride;
+    int w, h, stride;      /* 逻辑宽高（compositor 的 g_fb_surf 为物理宽高，scale=100） */
+    int ui_scale_pct;      /* 0=跟随本进程 hui_ui_scale；>0=表面固定缩放（compositor 用） */
+    int off_x, off_y;      /* S3c-2c: 逻辑坐标平移（Settings 滚动内容用） */
+    int clip_x, clip_y, clip_w, clip_h; /* 物理像素裁剪矩形；clip_w<=0 表示不裁剪 */
 } hui_surf_t;
+
+/* 逻辑坐标裁剪（按表面 ui_scale 换算为物理裁剪矩形）；w/h<=0 表示清除裁剪。 */
+void hui_surf_set_clip(hui_surf_t *s, int x, int y, int w, int h);
+void hui_surf_clear_clip(hui_surf_t *s);
 
 void hui_fill_rect(hui_surf_t *s, int x, int y, int w, int h, uint32_t color);
 void hui_draw_text(hui_surf_t *s, int x, int y, const char *text, int scale, uint32_t color);

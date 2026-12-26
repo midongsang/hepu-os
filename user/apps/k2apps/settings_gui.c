@@ -20,7 +20,9 @@ static int g_win_h = INIT_H;
 #define NAV_TOP 66
 #define NAV_H 36
 #define NAV_STEP 44
-#define CONT_X 184
+static int g_cont_x = 184;
+static int g_scroll_y;
+#define CONT_X g_cont_x
 #define O_WRONLY 1
 #define O_CREAT  0x40
 
@@ -42,6 +44,9 @@ static const char *const g_page_sub[PG_COUNT] = {
     "BATTERY AND POWER MODES",
     "KEYBOARD, MOUSE AND INPUT METHODS"
 };
+
+/* S3c-2c: 高 UI 倍率/小分辨率时逻辑窗口变小，Settings 切紧凑模式。 */
+static int settings_compact(void);
 
 static int g_page = PG_APPEARANCE;
 static int g_theme = 1;
@@ -190,9 +195,15 @@ static void text_right(hui_surf_t *s, int right_x, int y, const char *t, int px,
 
 static int content_w(void)
 {
-    int cw = g_win_w - CONT_X - 16;
+    int cw = g_win_w - CONT_X - (settings_compact() ? 14 : 16);
     if (cw < 120) cw = 120;
     return cw;
+}
+
+static int settings_compact(void)
+{
+    /* 800x600@100% 下窗口实际约 776x474：<480 即切紧凑+滚动，覆盖 OPEN-DESK-SMALLRES-01。 */
+    return g_win_w < 640 || g_win_h < 480;
 }
 
 /* S2g/S3c-2a：Appearance 页随内容宽度原生重排（窄窗 3 列换行、强调色/背景色板自动换行，不缩放整张位图）。 */
@@ -321,7 +332,9 @@ static void pill_button(hdesk_t *d, int x, int y, int w, int h,
     hdesk_fill_rect(d, x, y, w, h, on ? HUI_COLOR_ACCENT : HUI_COLOR_BTN);
     hdesk_draw_frame(d, x, y, w, h, on ? 2 : 1,
                      on ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
-    hui_draw_text_center_px(&d->surf, x, y + (h - 11) / 2, w, label, 11,
+    int fpx = 11;
+    while (fpx > 7 && hui_text_width(label, fpx) > w - 6) fpx--;
+    hui_draw_text_center_px(&d->surf, x, y + (h - fpx) / 2, w, label, fpx,
                             on ? hui_color_on_accent(HUI_COLOR_ACCENT) : HUI_COLOR_TEXT);
 }
 
@@ -383,12 +396,16 @@ static void pending_row(hdesk_t *d, int idx, const char *label)
 
 static void info_row(hdesk_t *d, int idx, const char *label, const char *value)
 {
-    int y = 86 + idx * 48;
+    int cmp = settings_compact();
+    int y = cmp ? 70 + idx * 34 : 86 + idx * 48;
+    int rh = cmp ? 28 : 40;
     int cw = content_w();
-    hdesk_fill_rect(d, CONT_X, y, cw, 40, HUI_COLOR_ROW);
-    hdesk_draw_frame(d, CONT_X, y, cw, 40, 1, HUI_COLOR_BORDER);
-    hui_draw_text_px(&d->surf, CONT_X + 16, y + 13, label, 11, HUI_COLOR_MUTED);
-    text_right(&d->surf, CONT_X + cw - 12, y + 12, value, 12, HUI_COLOR_TEXT);
+    hdesk_fill_rect(d, CONT_X, y, cw, rh, HUI_COLOR_ROW);
+    hdesk_draw_frame(d, CONT_X, y, cw, rh, 1, HUI_COLOR_BORDER);
+    hui_draw_text_px(&d->surf, CONT_X + 12, y + (cmp ? 8 : 13), label,
+                     cmp ? 10 : 11, HUI_COLOR_MUTED);
+    text_right(&d->surf, CONT_X + cw - 10, y + (cmp ? 8 : 12), value,
+               cmp ? 11 : 12, HUI_COLOR_TEXT);
 }
 
 static void draw_appearance(hdesk_t *d)
@@ -770,14 +787,51 @@ static void display_info_refresh(int log_change)
     }
 }
 
+/* S3c-2c: Display 页容纳 5 个输入行（含 UI SCALE）；row 2..6 是输入行。
+ * 紧凑模式进一步压缩行距/行高，超高部分由 Settings 滚动视口处理。 */
+static int disp_row_y0(void) { return settings_compact() ? 138 : 178; }
+static int disp_row_step(void) { return settings_compact() ? 30 : 44; }
+static int disp_row_h(void) { return settings_compact() ? 24 : 36; }
+static int disp_btn_h(void) { return settings_compact() ? 18 : 24; }
+
 static void display_btn_rect(int row, int i, int n, int bw, int *bx, int *by,
                              int *ow, int *oh)
 {
     int cw = content_w();
+    int gap = settings_compact() ? 4 : 8;
     *ow = bw;
-    *oh = 28;
-    *by = 86 + row * 52 + (44 - *oh) / 2;
-    *bx = CONT_X + cw - 12 - (n - i) * (bw + 8);
+    *oh = disp_btn_h();
+    *by = disp_row_y0() + (row - 2) * disp_row_step() +
+          (disp_row_h() - *oh) / 2;
+    *bx = CONT_X + cw - 8 - (n - i) * (bw + gap);
+}
+
+static void display_input_row(hdesk_t *d, int row, const char *label)
+{
+    int cw = content_w();
+    int cmp = settings_compact();
+    int y = disp_row_y0() + (row - 2) * disp_row_step();
+    hdesk_fill_rect(d, CONT_X, y, cw, disp_row_h(), HUI_COLOR_ROW);
+    hdesk_draw_frame(d, CONT_X, y, cw, disp_row_h(), 1, HUI_COLOR_BORDER);
+    hui_draw_text_px(&d->surf, CONT_X + (cmp ? 8 : 16), y + (cmp ? 6 : 11),
+                     label, cmp ? 10 : 12, HUI_COLOR_TEXT);
+}
+
+static const int g_uis_vals[5] = { 100, 125, 150, 200, 250 };
+static const char *const g_uis_names[5] = { "100%", "125%", "150%", "200%", "250%" };
+
+static int display_ui_scale_request(int pct)
+{
+    char out[16];
+    int p = 0;
+    out[0] = 0;
+    append_num(out, &p, (int)sizeof(out), pct);
+    append_txt(out, &p, (int)sizeof(out), "\n");
+    int fd = open(HUI_UI_SCALE_PATH, O_WRONLY | O_CREAT);
+    if (fd < 0) return -1;
+    int n = write(fd, out, (size_t)p);
+    close(fd);
+    return n == p ? 0 : -1;
 }
 
 static void display_save_log(const char *why)
@@ -879,7 +933,7 @@ static void draw_display_page(hdesk_t *d)
     int bx, by, bw, bh;
     static const int ss_vals[4] = { 0, 1, 5, 10 };
     static const char *const ss_names[4] = { "OFF", "1 MIN", "5 MIN", "10 MIN" };
-    draw_input_row(d, 2, "SCREEN SAVER");
+    display_input_row(d, 2, "SCREEN SAVER");
     for (int i = 0; i < 4; i++) {
         display_btn_rect(2, i, 4, 70, &bx, &by, &bw, &bh);
         pill_button(d, bx, by, bw, bh, ss_names[i],
@@ -887,7 +941,7 @@ static void draw_display_page(hdesk_t *d)
     }
 
     static const char *const onoff[2] = { "OFF", "ON" };
-    draw_input_row(d, 3, "WINDOW SHADOWS");
+    display_input_row(d, 3, "WINDOW SHADOWS");
     for (int i = 0; i < 2; i++) {
         display_btn_rect(3, i, 2, 72, &bx, &by, &bw, &bh);
         pill_button(d, bx, by, bw, bh, onoff[i],
@@ -895,7 +949,7 @@ static void draw_display_page(hdesk_t *d)
     }
 
     static const char *const cur_names[2] = { "CLASSIC", "MODERN" };
-    draw_input_row(d, 4, "CURSOR THEME");
+    display_input_row(d, 4, "CURSOR THEME");
     for (int i = 0; i < 2; i++) {
         display_btn_rect(4, i, 2, 86, &bx, &by, &bw, &bh);
         pill_button(d, bx, by, bw, bh, cur_names[i],
@@ -905,10 +959,11 @@ static void draw_display_page(hdesk_t *d)
 
     int nmodes = display_mode_visible_count();
     if (nmodes > 0) {
-        draw_input_row(d, 5, "RESOLUTION");
-        int avail = content_w() - 12 - 120;
-        int mbw = (avail - (nmodes - 1) * 8) / nmodes;
-        if (mbw < 56) mbw = 56;
+        display_input_row(d, 5, "RESOLUTION");
+        int avail = content_w() - 12 - (settings_compact() ? 66 : 120);
+        int gap = settings_compact() ? 4 : 8;
+        int mbw = (avail - (nmodes - 1) * gap) / nmodes;
+        if (mbw < (settings_compact() ? 30 : 56)) mbw = settings_compact() ? 30 : 56;
         for (int i = 0; i < nmodes; i++) {
             display_btn_rect(5, i, nmodes, mbw, &bx, &by, &bw, &bh);
             char lab[20];
@@ -919,26 +974,33 @@ static void draw_display_page(hdesk_t *d)
         }
     }
 
-    /* S3c-2b: 分辨率行是第 6 行（row 5），底部说明整体下移一行避免压字。 */
-    int ny = 86 + 6 * 52 + 2;
+    /* S3c-2c: UI 缩放行（row 6，逻辑倍率，矢量重绘 + 桌面原生重排）。 */
+    int cur_scale = hui_ui_scale_load();
+    display_input_row(d, 6, "UI SCALE");
+    int ubw = settings_compact()
+              ? (content_w() - 12 - 66 - 4 * 4) / 5 : 56;
+    if (ubw < 28) ubw = 28;
+    for (int i = 0; i < 5; i++) {
+        display_btn_rect(6, i, 5, ubw, &bx, &by, &bw, &bh);
+        pill_button(d, bx, by, bw, bh, g_uis_names[i], cur_scale == g_uis_vals[i]);
+    }
+
+    int ny = disp_row_y0() + 5 * disp_row_step() + 2;
     hui_draw_text_px(&d->surf, CONT_X, ny,
-                     "SAVER / SHADOWS / CURSOR ARE LIVE VIA /DATA/K2_DISPLAY.CONF.",
+                     "SAVER / SHADOWS / CURSOR: LIVE VIA /DATA/K2_DISPLAY.CONF.",
                      10, HUI_COLOR_MUTED);
     if (!g_disp_info_ok)
-        hui_draw_text_px(&d->surf, CONT_X, ny + 16,
+        hui_draw_text_px(&d->surf, CONT_X, ny + 15,
                          "DISPLAY BACKEND: SYS_DISPLAY INFO UNAVAILABLE.",
                          10, HUI_COLOR_MUTED);
     else if (g_disp_info.switch_supported)
-        hui_draw_text_px(&d->surf, CONT_X, ny + 16,
-                         "RESOLUTION SWITCH: LIVE VIA SYS_DISPLAY SET_MODE + /DATA/K2_RESOLUTION.",
+        hui_draw_text_px(&d->surf, CONT_X, ny + 15,
+                         "RESOLUTION: LIVE VIA SYS_DISPLAY; UI SCALE: VECTOR REDRAW + REFLOW.",
                          10, HUI_COLOR_MUTED);
     else
-        hui_draw_text_px(&d->surf, CONT_X, ny + 16,
+        hui_draw_text_px(&d->surf, CONT_X, ny + 15,
                          "DISPLAY BACKEND: NO DISPI - MODE SWITCH UNAVAILABLE.",
                          10, HUI_COLOR_MUTED);
-    hui_draw_text_px(&d->surf, CONT_X, ny + 34,
-                     "UI SCALE: S3C-2C (NEXT).",
-                     10, HUI_COLOR_MUTED);
 }
 
 static void display_page_click(int x, int y)
@@ -976,11 +1038,27 @@ static void display_page_click(int x, int y)
             return;
         }
     }
+    int cur_scale = hui_ui_scale_load();
+    int ubw = settings_compact()
+              ? (content_w() - 12 - 66 - 4 * 4) / 5 : 56;
+    if (ubw < 28) ubw = 28;
+    for (int i = 0; i < 5; i++) {
+        display_btn_rect(6, i, 5, ubw, &bx, &by, &bw, &bh);
+        if (hdesk_hit(x, y, bx, by, bw, bh)) {
+            if (cur_scale != g_uis_vals[i]) {
+                int rc = display_ui_scale_request(g_uis_vals[i]);
+                printf("[SETTINGS-GUI] ui scale request %d rc=%d\n",
+                       g_uis_vals[i], rc);
+            }
+            return;
+        }
+    }
     int nmodes = display_mode_visible_count();
     if (nmodes > 0) {
-        int avail = content_w() - 12 - 120;
-        int mbw = (avail - (nmodes - 1) * 8) / nmodes;
-        if (mbw < 56) mbw = 56;
+        int avail = content_w() - 12 - (settings_compact() ? 66 : 120);
+        int gap = settings_compact() ? 4 : 8;
+        int mbw = (avail - (nmodes - 1) * gap) / nmodes;
+        if (mbw < (settings_compact() ? 30 : 56)) mbw = settings_compact() ? 30 : 56;
         for (int i = 0; i < nmodes; i++) {
             display_btn_rect(5, i, nmodes, mbw, &bx, &by, &bw, &bh);
             if (hdesk_hit(x, y, bx, by, bw, bh)) {
@@ -1295,49 +1373,8 @@ static void draw_accounts_page(hdesk_t *d)
     (void)cw;
 }
 
-static void draw_page(hdesk_t *d)
+static void draw_page_content(hdesk_t *d)
 {
-    int cw = content_w();
-    int w = g_win_w, h = g_win_h;
-    /* 极端小尺寸（6 窗以上平铺/边缘拖到很小）：与其画出重叠控件，不如明确提示调整窗口。
-     * Appearance 页完整滚动见 OPEN-DESK-TINY-REFLOW-01。 */
-    if (w < 420 || h < 340) {
-        hdesk_fill_rect(d, 0, 0, w, h, HUI_COLOR_WINDOW);
-        hdesk_draw_frame(d, 0, 0, w, h, 1, HUI_COLOR_BORDER);
-        int ty = h / 2 - 24;
-        if (ty < 12) ty = 12;
-        hui_draw_text_center_px(&d->surf, 0, ty, w,
-                                "SETTINGS WINDOW TOO SMALL", 13, HUI_COLOR_ACCENT);
-        hui_draw_text_center_px(&d->surf, 0, ty + 24, w,
-                                "RESIZE OR MAXIMIZE TO VIEW CONTROLS", 10,
-                                HUI_COLOR_MUTED);
-        return;
-    }
-    /* 左侧导航栏 */
-    hdesk_fill_rect(d, 0, 0, 168, h, HUI_COLOR_ROW);
-    hdesk_draw_frame(d, 0, 0, 168, h, 1, HUI_COLOR_BORDER);
-    hui_draw_text_px(&d->surf, 18, 18, "SETTINGS", 16, HUI_COLOR_ACCENT);
-    hui_draw_text_px(&d->surf, 18, 42, "HEPUOS 0.69.3 - RING3", 10, HUI_COLOR_MUTED);
-    for (int i = 0; i < PG_COUNT; i++) {
-        int y = NAV_TOP + i * NAV_STEP;
-        int on = (g_page == i);
-        if (on) {
-            hdesk_fill_rect(d, NAV_X, y, NAV_W, NAV_H, HUI_COLOR_ACCENT);
-        } else {
-            hdesk_fill_rect(d, NAV_X, y, NAV_W, NAV_H, HUI_COLOR_ROW);
-        }
-        hui_draw_text_px(&d->surf, NAV_X + 12, y + 12, g_page_names[i], 11,
-                         on ? hui_color_on_accent(HUI_COLOR_ACCENT) : HUI_COLOR_TEXT);
-    }
-    hui_draw_text_px(&d->surf, 16, h - 26, "UP/DOWN PAGE   ESC EXIT", 10,
-                     HUI_COLOR_MUTED);
-
-    /* 右侧内容区 */
-    hdesk_fill_rect(d, 168, 0, w - 168, h, HUI_COLOR_WINDOW);
-    hui_draw_text_px(&d->surf, CONT_X, 18, g_page_names[g_page], 18, HUI_COLOR_TEXT);
-    hui_draw_text_px(&d->surf, CONT_X, 44, g_page_sub[g_page], 10, HUI_COLOR_MUTED);
-    hdesk_fill_rect(d, CONT_X, 63, cw, 1, HUI_COLOR_BORDER);
-
     if (g_page == PG_APPEARANCE) draw_appearance(d);
     else if (g_page == PG_PANELS) draw_panels_page(d);
     else if (g_page == PG_SYSTEM) draw_system_page(d);
@@ -1413,7 +1450,152 @@ static void draw_page(hdesk_t *d)
     else if (g_page == PG_ACCOUNTS) draw_accounts_page(d);
     else if (g_page == PG_BATTERY) draw_battery_page(d);
     else if (g_page == PG_INPUT) draw_input_page(d);
+}
 
+static int settings_view_y(void) { return 54; }
+static int settings_view_h(void) { return g_win_h - 54 - 14; }
+
+static int settings_content_bottom(void)
+{
+    switch (g_page) {
+    case PG_DISPLAY:
+        return disp_row_y0() + 5 * disp_row_step() + disp_row_h() + 32;
+    case PG_ABOUT:
+        return settings_compact() ? 86 + 7 * 48 + 30 : 452;
+    case PG_APPEARANCE:
+        return 540;
+    default:
+        return 500;
+    }
+}
+
+static int compact_scroll_max(void)
+{
+    int m = settings_content_bottom() - (settings_view_y() + settings_view_h());
+    return m > 0 ? m : 0;
+}
+
+static void compact_scroll_clamp(void)
+{
+    int m = compact_scroll_max();
+    if (g_scroll_y > m) g_scroll_y = m;
+    if (g_scroll_y < 0) g_scroll_y = 0;
+}
+
+static void compact_scroll_by(int dy)
+{
+    g_scroll_y += dy;
+    compact_scroll_clamp();
+    g_need_draw = 1;
+}
+
+static void compact_tab_rect(int i, int *x, int *y, int *w, int *h)
+{
+    int gap = 4;
+    int tw = (g_win_w - 12 - 3 * gap) / 4;
+    if (tw < 24) tw = 24;
+    *w = tw; *h = 20;
+    *x = 6 + (i % 4) * (tw + gap);
+    *y = 6 + (i / 4) * 24;
+}
+
+static void draw_compact_page(hdesk_t *d)
+{
+    int w = g_win_w, h = g_win_h;
+    hdesk_fill_rect(d, 0, 0, w, h, HUI_COLOR_WINDOW);
+    hdesk_draw_frame(d, 0, 0, w, h, 1, HUI_COLOR_BORDER);
+    for (int i = 0; i < PG_COUNT; i++) {
+        int tx, ty, tw, th;
+        compact_tab_rect(i, &tx, &ty, &tw, &th);
+        int on = (g_page == i);
+        hdesk_fill_rect(d, tx, ty, tw, th, on ? HUI_COLOR_ACCENT : HUI_COLOR_ROW);
+        hdesk_draw_frame(d, tx, ty, tw, th, on ? 2 : 1,
+                         on ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
+        int fpx = 9;
+        while (fpx > 6 && hui_text_width(g_page_names[i], fpx) > tw - 4) fpx--;
+        hui_draw_text_center_px(&d->surf, tx, ty + (th - fpx) / 2, tw,
+                                g_page_names[i], fpx,
+                                on ? hui_color_on_accent(HUI_COLOR_ACCENT)
+                                   : HUI_COLOR_TEXT);
+    }
+    int vy = settings_view_y();
+    int vh = settings_view_h();
+    if (vh < 12) vh = 12;
+    g_scroll_y = g_scroll_y < 0 ? 0 : g_scroll_y;
+    compact_scroll_clamp();
+    d->surf.off_x = 0;
+    d->surf.off_y = -g_scroll_y;
+    hui_surf_set_clip(&d->surf, 0, vy, w, vh);
+    draw_page_content(d);
+    d->surf.off_x = 0;
+    d->surf.off_y = 0;
+    hui_surf_clear_clip(&d->surf);
+    int maxs = compact_scroll_max();
+    if (maxs > 0) {
+        int sx = w - 5;
+        hdesk_fill_rect(d, sx, vy, 3, vh, HUI_COLOR_BORDER);
+        int total = settings_content_bottom();
+        int th = vh * vh / (total > 0 ? total : 1);
+        if (th < 18) th = 18;
+        if (th > vh) th = vh;
+        int ty = vy + (vh - th) * g_scroll_y / maxs;
+        hdesk_fill_rect(d, sx, ty, 3, th, HUI_COLOR_ACCENT);
+    }
+    hui_draw_text_px(&d->surf, 6, h - 12,
+                     "UP/DOWN SCROLL  LEFT/RIGHT PAGE  ESC EXIT",
+                     8, HUI_COLOR_MUTED);
+}
+
+static void draw_page(hdesk_t *d)
+{
+    int w = g_win_w, h = g_win_h;
+    g_cont_x = settings_compact() ? 8 : 184;
+    if (settings_compact()) {
+        draw_compact_page(d);
+        return;
+    }
+    int cw = content_w();
+    /* 极端小尺寸（6 窗以上平铺/边缘拖到很小）：明确提示调整窗口。 */
+    if (w < 320 || h < 200) {
+        hdesk_fill_rect(d, 0, 0, w, h, HUI_COLOR_WINDOW);
+        hdesk_draw_frame(d, 0, 0, w, h, 1, HUI_COLOR_BORDER);
+        int ty = h / 2 - 24;
+        if (ty < 12) ty = 12;
+        hui_draw_text_center_px(&d->surf, 0, ty, w,
+                                "SETTINGS WINDOW TOO SMALL", 13, HUI_COLOR_ACCENT);
+        hui_draw_text_center_px(&d->surf, 0, ty + 24, w,
+                                "RESIZE OR MAXIMIZE TO VIEW CONTROLS", 10,
+                                HUI_COLOR_MUTED);
+        return;
+    }
+    /* 左侧导航栏 */
+    hdesk_fill_rect(d, 0, 0, 168, h, HUI_COLOR_ROW);
+    hdesk_draw_frame(d, 0, 0, 168, h, 1, HUI_COLOR_BORDER);
+    hui_draw_text_px(&d->surf, 18, 18, "SETTINGS", 16, HUI_COLOR_ACCENT);
+    hui_draw_text_px(&d->surf, 18, 42, "HEPUOS 0.69.3 - RING3", 10, HUI_COLOR_MUTED);
+    for (int i = 0; i < PG_COUNT; i++) {
+        int y = NAV_TOP + i * NAV_STEP;
+        int on = (g_page == i);
+        if (on) {
+            hdesk_fill_rect(d, NAV_X, y, NAV_W, NAV_H, HUI_COLOR_ACCENT);
+        } else {
+            hdesk_fill_rect(d, NAV_X, y, NAV_W, NAV_H, HUI_COLOR_ROW);
+        }
+        hui_draw_text_px(&d->surf, NAV_X + 12, y + 12, g_page_names[i], 11,
+                         on ? hui_color_on_accent(HUI_COLOR_ACCENT) : HUI_COLOR_TEXT);
+    }
+    hui_draw_text_px(&d->surf, 16, h - 26, "UP/DOWN PAGE   ESC EXIT", 10,
+                     HUI_COLOR_MUTED);
+
+    /* 右侧内容区 */
+    hdesk_fill_rect(d, 168, 0, w - 168, h, HUI_COLOR_WINDOW);
+    hui_draw_text_px(&d->surf, CONT_X, 18, g_page_names[g_page], 18, HUI_COLOR_TEXT);
+    hui_draw_text_px(&d->surf, CONT_X, 44, g_page_sub[g_page], 10, HUI_COLOR_MUTED);
+    hdesk_fill_rect(d, CONT_X, 63, cw, 1, HUI_COLOR_BORDER);
+
+    draw_page_content(d);
+
+    /* 底部状态栏：只显示真实生效的设置值 */
     /* 底部状态栏：只显示真实生效的设置值 */
     char foot[160];
     int p = 0;
@@ -1449,6 +1631,7 @@ static void select_page(int pg)
     if (pg >= PG_COUNT) pg = PG_COUNT - 1;
     if (pg == g_page) return;
     g_page = pg;
+    g_scroll_y = 0;
     g_need_draw = 1;
     if (g_page == PG_BATTERY) poll_battery_status(1);
     if (g_page == PG_DISPLAY) {
@@ -1475,13 +1658,29 @@ static void color_commit(const char *action)
 
 static void handle_click(int x, int y)
 {
-    if (g_win_w < 420 || g_win_h < 340) return;
-    /* 左栏导航 */
-    for (int i = 0; i < PG_COUNT; i++) {
-        int ny = NAV_TOP + i * NAV_STEP;
-        if (hdesk_hit(x, y, NAV_X, ny, NAV_W, NAV_H)) {
-            select_page(i);
-            return;
+    if (settings_compact()) {
+        g_cont_x = 8;
+        for (int i = 0; i < PG_COUNT; i++) {
+            int tx, ty, tw, th;
+            compact_tab_rect(i, &tx, &ty, &tw, &th);
+            if (hdesk_hit(x, y, tx, ty, tw, th)) {
+                select_page(i);
+                return;
+            }
+        }
+        int vy = settings_view_y(), vh = settings_view_h();
+        if (y < vy || y >= vy + vh) return;
+        y += g_scroll_y;
+    } else {
+        g_cont_x = 184;
+        if (g_win_w < 320 || g_win_h < 200) return;
+        /* 左栏导航 */
+        for (int i = 0; i < PG_COUNT; i++) {
+            int ny = NAV_TOP + i * NAV_STEP;
+            if (hdesk_hit(x, y, NAV_X, ny, NAV_W, NAV_H)) {
+                select_page(i);
+                return;
+            }
         }
     }
     if (g_page == PG_ACCOUNTS) {
@@ -1665,6 +1864,9 @@ int main(void)
         printf("[SETTINGS-GUI] FAIL connect\n");
         return 1;
     }
+    /* S3c-2c: 高倍率/小窗口下连接时桌面可能已钳制初始表面，先同步逻辑尺寸再首绘。 */
+    g_win_w = d.surf.w;
+    g_win_h = d.surf.h;
     hdesk_set_resizable(&d, 1);
     g_theme = read_theme();
     hui_color_cfg_load(&g_color_cfg);
@@ -1688,11 +1890,21 @@ int main(void)
             if (kind == HDESK_EV_RESIZE) {
                 g_win_w = d.surf.w;
                 g_win_h = d.surf.h;
-                printf("[SETTINGS-GUI] resize %dx%d reflow\n", g_win_w, g_win_h);
+                g_scroll_y = 0;
+                printf("[SETTINGS-GUI] resize %dx%d reflow compact=%d\n",
+                       g_win_w, g_win_h, settings_compact());
                 g_need_draw = 1;
             } else if (kind == HDESK_EV_KEY) {
                 if (g_page == PG_ACCOUNTS && g_acct_form) accounts_form_key(code);
                 else if (code == 27) quit = 1;
+                else if (settings_compact() && code == 0x4B)
+                    select_page(g_page - 1);
+                else if (settings_compact() && code == 0x4D)
+                    select_page(g_page + 1);
+                else if (settings_compact() && code == 0x90)
+                    compact_scroll_by(-60);
+                else if (settings_compact() && code == 0x91)
+                    compact_scroll_by(60);
                 else if (code == 0x90) select_page(g_page - 1);
                 else if (code == 0x91) select_page(g_page + 1);
                 else if (g_page == PG_APPEARANCE &&

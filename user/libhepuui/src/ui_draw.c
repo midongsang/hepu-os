@@ -61,18 +61,135 @@ static const uint8_t g_font[96][7] = {
     [']' - 32] = {0x0E,0x02,0x02,0x02,0x02,0x02,0x0E},
 };
 
-void hui_fill_rect(hui_surf_t *s, int x, int y, int w, int h, uint32_t color)
+/* ============================================================================
+ * S3c-2c: 全局 UI 缩放（100..250%）
+ * 表面 w/h 是逻辑尺寸；ui_scale_pct=0 时随进程全局 hui_ui_scale_pct 缩放。
+ * compositor 的物理 framebuffer 表面显式设 ui_scale_pct=100。
+ * ========================================================================== */
+static int g_hui_ui_scale_pct = 100;
+
+static int ui_scale_clamp(int pct)
+{
+    if (pct < 100) return 100;
+    if (pct > 250) return 250;
+    return pct;
+}
+
+int hui_ui_scale_get(void) { return g_hui_ui_scale_pct; }
+void hui_ui_scale_set(int pct) { g_hui_ui_scale_pct = ui_scale_clamp(pct); }
+
+int hui_ui_scale_load(void)
+{
+    int fd = open(HUI_UI_SCALE_PATH, 0);
+    if (fd < 0) return 100;
+    char buf[16];
+    int n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0) return 100;
+    buf[n] = 0;
+    int v = 0, seen = 0;
+    for (int i = 0; i < n; i++) {
+        if (buf[i] >= '0' && buf[i] <= '9') { v = v * 10 + (buf[i] - '0'); seen = 1; }
+        else if (seen) break;
+    }
+    if (!seen) return 100;
+    return ui_scale_clamp(v);
+}
+
+int hui_ui_scale_reload(void)
+{
+    int v = hui_ui_scale_load();
+    if (v != g_hui_ui_scale_pct) {
+        g_hui_ui_scale_pct = v;
+        return 1;
+    }
+    return 0;
+}
+
+int hui_ui_scale_poll(void) { return hui_ui_scale_reload(); }
+
+static int surf_scale(const hui_surf_t *s)
+{
+    int sc = (s && s->ui_scale_pct > 0) ? s->ui_scale_pct : g_hui_ui_scale_pct;
+    return ui_scale_clamp(sc);
+}
+static int sc_lo(int v, int sc)
+{
+    long long p = (long long)v * sc;
+    return (int)(p >= 0 ? p / 100 : -(((-p) + 99) / 100));
+}
+static int sc_hi(int v, int sc)
+{
+    long long p = (long long)v * sc;
+    return (int)(p >= 0 ? (p + 99) / 100 : -((-p) / 100));
+}
+static int surf_pw(const hui_surf_t *s)
+{
+    int sc = surf_scale(s);
+    return (int)((long long)s->w * sc / 100);
+}
+static int surf_ph(const hui_surf_t *s)
+{
+    int sc = surf_scale(s);
+    return (int)((long long)s->h * sc / 100);
+}
+
+void hui_surf_set_clip(hui_surf_t *s, int x, int y, int w, int h)
+{
+    if (!s) return;
+    int sc = surf_scale(s);
+    if (w <= 0 || h <= 0) { s->clip_x = s->clip_y = s->clip_w = s->clip_h = 0; return; }
+    int x0 = sc_lo(x, sc), y0 = sc_lo(y, sc);
+    int x1 = sc_hi(x + w, sc), y1 = sc_hi(y + h, sc);
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > surf_pw(s)) x1 = surf_pw(s);
+    if (y1 > surf_ph(s)) y1 = surf_ph(s);
+    s->clip_x = x0;
+    s->clip_y = y0;
+    s->clip_w = x1 > x0 ? x1 - x0 : 0;
+    s->clip_h = y1 > y0 ? y1 - y0 : 0;
+}
+
+void hui_surf_clear_clip(hui_surf_t *s)
+{
+    if (!s) return;
+    s->clip_x = s->clip_y = s->clip_w = s->clip_h = 0;
+}
+
+/* 物理像素矩形填充（内部/已缩放坐标使用） */
+static void fill_rect_phys(hui_surf_t *s, int x, int y, int w, int h, uint32_t color)
 {
     if (!s || !s->px || w <= 0 || h <= 0) return;
+    int pw = surf_pw(s), ph = surf_ph(s);
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
-    if (x >= s->w || y >= s->h) return;
-    if (w > s->w - x) w = s->w - x;
-    if (h > s->h - y) h = s->h - y;
+    if (x >= pw || y >= ph) return;
+    if (w > pw - x) w = pw - x;
+    if (h > ph - y) h = ph - y;
+    if (s->clip_w > 0 && s->clip_h > 0) {
+        int cx0 = s->clip_x, cy0 = s->clip_y;
+        int cx1 = s->clip_x + s->clip_w, cy1 = s->clip_y + s->clip_h;
+        if (x < cx0) { w -= cx0 - x; x = cx0; }
+        if (y < cy0) { h -= cy0 - y; y = cy0; }
+        if (x + w > cx1) w = cx1 - x;
+        if (y + h > cy1) h = cy1 - y;
+        if (w <= 0 || h <= 0) return;
+    }
     for (int yy = y; yy < y + h; yy++) {
         uint32_t *row = s->px + (uint32_t)yy * (uint32_t)s->stride;
         for (int xx = x; xx < x + w; xx++) row[xx] = color;
     }
+}
+
+void hui_fill_rect(hui_surf_t *s, int x, int y, int w, int h, uint32_t color)
+{
+    if (!s || !s->px || w <= 0 || h <= 0) return;
+    x += s->off_x; y += s->off_y;
+    int sc = surf_scale(s);
+    int x0 = sc_lo(x, sc), x1 = sc_hi(x + w, sc);
+    int y0 = sc_lo(y, sc), y1 = sc_hi(y + h, sc);
+    fill_rect_phys(s, x0, y0, x1 - x0, y1 - y0, color);
 }
 
 void hui_draw_frame(hui_surf_t *s, int x, int y, int w, int h, int t, uint32_t color)
@@ -572,7 +689,10 @@ int hui_text_width(const char *text, int px)
 
 static void hui_blend_px(hui_surf_t *s, int x, int y, uint32_t color, int a)
 {
-    if (!s || !s->px || x < 0 || y < 0 || x >= s->w || y >= s->h) return;
+    if (!s || !s->px || x < 0 || y < 0 || x >= surf_pw(s) || y >= surf_ph(s)) return;
+    if (s->clip_w > 0 && s->clip_h > 0 &&
+        (x < s->clip_x || y < s->clip_y ||
+         x >= s->clip_x + s->clip_w || y >= s->clip_y + s->clip_h)) return;
     if (a <= 0) return;
     if (a > 255) a = 255;
     uint32_t *dst = &s->px[(uint32_t)y * (uint32_t)s->stride + (uint32_t)x];
@@ -623,10 +743,10 @@ static void hui_draw_tofu(hui_surf_t *s, int x, int y, int px, uint32_t color)
 {
     int pad = px / 6; if (pad < 1) pad = 1;
     int sz = px - pad * 2; if (sz < 4) sz = 4;
-    hui_fill_rect(s, x + pad, y + pad, sz, 1, color);
-    hui_fill_rect(s, x + pad, y + pad + sz - 1, sz, 1, color);
-    hui_fill_rect(s, x + pad, y + pad, 1, sz, color);
-    hui_fill_rect(s, x + pad + sz - 1, y + pad, 1, sz, color);
+    fill_rect_phys(s, x + pad, y + pad, sz, 1, color);
+    fill_rect_phys(s, x + pad, y + pad + sz - 1, sz, 1, color);
+    fill_rect_phys(s, x + pad, y + pad, 1, sz, color);
+    fill_rect_phys(s, x + pad + sz - 1, y + pad, 1, sz, color);
 }
 
 static void hui_draw_cp(hui_surf_t *s, int x, int y, uint32_t cp, int px,
@@ -682,6 +802,12 @@ void hui_draw_text_px_raw(hui_surf_t *s, int x, int y, const char *text, int px,
         hui_draw_text_bitmap(s, x, y, text, sc, color);
         return;
     }
+    /* S3c-2c: 逻辑坐标/字号 → 物理像素后用矢量字形重新光栅化（非位图拉伸）。 */
+    int us = surf_scale(s);
+    x = sc_lo(x + s->off_x, us);
+    y = sc_lo(y + s->off_y, us);
+    px = (px * us + 50) / 100;
+    if (px < 1) px = 1;
     int cx = x, line_h = px + 2;
     const char *p = text;
     while (*p) {
@@ -732,6 +858,12 @@ void hui_draw_text_mono_px(hui_surf_t *s, int x, int y, const char *text,
         hui_draw_text_bitmap(s, x, y, text, sc, color);
         return;
     }
+    int us = surf_scale(s);
+    x = sc_lo(x + s->off_x, us); y = sc_lo(y + s->off_y, us);
+    px = (px * us + 50) / 100;
+    cell = (cell * us + 50) / 100;
+    if (px < 1) px = 1;
+    if (cell < 1) cell = 1;
     int cx = x, line_h = px + 4;
     const char *p = text;
     while (*p) {
@@ -795,6 +927,10 @@ void hui_icon_bmp(hui_surf_t *s, int x, int y, int size, uint32_t color,
                   const uint32_t *bits)
 {
     if (!s || !bits || size <= 0) return;
+    int us = surf_scale(s);
+    x = sc_lo(x + s->off_x, us); y = sc_lo(y + s->off_y, us);
+    size = (size * us + 50) / 100;
+    if (size < 1) size = 1;
     if (size < 32) {
         for (int ty = 0; ty < size; ty++) {
             int sy0 = ty * 32 / size, sy1 = (ty + 1) * 32 / size;
@@ -857,6 +993,10 @@ void hui_icon_bmp64(hui_surf_t *s, int x, int y, int size, uint32_t color,
                     uint32_t bg, const uint64_t *bits)
 {
     if (!s || !bits || size <= 0) return;
+    int us = surf_scale(s);
+    x = sc_lo(x + s->off_x, us); y = sc_lo(y + s->off_y, us);
+    size = (size * us + 50) / 100;
+    if (size < 1) size = 1;
     for (int ty = 0; ty < size; ty++) {
         int sy0 = ty * 64 / size, sy1 = (ty + 1) * 64 / size;
         if (sy1 <= sy0) sy1 = sy0 + 1;
@@ -881,7 +1021,7 @@ void hui_icon_bmp64(hui_surf_t *s, int x, int y, int size, uint32_t color,
                     uint32_t c = (run_level >= 3) ? color
                                : (run_level == 2) ? hui_mix_color(bg, color, 62)
                                : hui_mix_color(bg, color, 30);
-                    hui_fill_rect(s, x + run, y + ty, tx - run, 1, c);
+                    fill_rect_phys(s, x + run, y + ty, tx - run, 1, c);
                 }
                 run = level ? tx : -1;
                 run_level = level;

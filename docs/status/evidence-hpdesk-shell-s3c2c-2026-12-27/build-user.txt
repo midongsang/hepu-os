@@ -1,0 +1,5 @@
+make: Entering directory '/home/user/Doubao/chats/38452875115179010/hepu-os/user'
+gcc -m64 -march=x86-64 -mtune=generic -ffreestanding -fcf-protection=none -fno-pic -fno-pie -fno-stack-protector -fno-builtin -nostdlib -nodefaultlibs -O2 -Wall -Wextra -I/home/user/Doubao/chats/38452875115179010/hepu-os/user/../kernel/include -I/home/user/Doubao/chats/38452875115179010/hepu-os/user/ -I/home/user/Doubao/chats/38452875115179010/hepu-os/user/libhepuui/include -c /home/user/Doubao/chats/38452875115179010/hepu-os/user/apps/k2apps/settings_gui.c -o /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/settings_gui.o
+ld -m elf_x86_64 -nostdlib -static -T /home/user/Doubao/chats/38452875115179010/hepu-os/user/user.ld -o /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/settings_gui.elf /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/settings_gui.o  /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/libhepuui.a
+Built user ELF: /home/user/Doubao/chats/38452875115179010/hepu-os/user/build/settings_gui.elf
+make: Leaving directory '/home/user/Doubao/chats/38452875115179010/hepu-os/user'
