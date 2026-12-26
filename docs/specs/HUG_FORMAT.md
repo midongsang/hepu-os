@@ -554,6 +554,7 @@ Manifest 为**未压缩 UTF-8 JSON 对象**（无 BOM），最大 `1 MiB`；`man
 ### 10.12 工具与应用源衔接（P1 实现约定）
 
 - `hug`：`pack` 生成 HUG3、`unpack` 按文件树解开、`info` 输出 manifest/文件数/架构/块数/大小/签名状态、`verify` 校验头/索引/CRC/路径安全/可选签名、`install` 走 §10.8 事务；`hug info --json` 输出的元数据供应用源生成使用（`format`、`app_id`、`name`、`version`、`version_code`、`arch`/`target_arch`、`session`、`entry`、`description`、`sha256`、`size`）。
+  **打包入口选择**：`hug pack <dir> <out.hug>` 读取 `<dir>/manifest.json`；manifest 含 `"manifest_version": 1` 时写 HUG3，不含该字段时保持 HUG2 兼容行为；HUG3 写入器必须保留/输出 `manifest_version: 1`，读取器不得把字段忽略后按 HUG2 误处理。
 - `hbuild`：`pack` 支持把多文件构建产物与资源清单放入 HUG3；`release` 编排 build → pack → verify → 计算 sha256/size → 输出 `repo.json` schema 2 条目；`--target android-arm64` 与 `native` 两个目标共用同一套 HUG3 写出器。
 - 应用源 `repo.json` schema 2 只做兼容性扩展（新增 `format`、`version_code`、`target_arch`、`category`、`requires`、`signature`/`keys` 等），schema 1 继续可读；安装包完整性哈希 `sha256`/`size` 由应用源索引给出（不放在会被自身哈希覆盖的 manifest 内）；`update.json` 仍属于安卓服务自身更新，不进入 HUG 格式规范。
 - 当前 HUG3 是**规范草案**：在 `hug`/`hbuild`/`hepkg` 实现并通过两端回归前，不把“支持 HUG3”写成已实现能力。

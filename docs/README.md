@@ -87,6 +87,7 @@ source_of_truth: frontmatter of docs/*
 ## guides
 
 - [BUILD](guides/BUILD.md)
+- [DEVELOPER_QUICKSTART](guides/DEVELOPER_QUICKSTART.md)
 - [ENVIRONMENT](guides/ENVIRONMENT.md)
 - [INSTALL](guides/INSTALL.md)
 - [NATIVE_SDK](guides/NATIVE_SDK.md)
