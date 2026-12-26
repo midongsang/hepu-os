@@ -210,7 +210,9 @@
 #define SYS_SHM_RELEASE    260   /* K2: 释放 SHM 段映射；owner 释放且无其他映射时回收段 */
 #define SYS_SYSTEM_STATUS  261   /* S3a: 64 位桌面实时状态（电池/音频/网络）与音量静音控制 */
 #define SYS_POWER_ACTION   262   /* S3a: 64 位桌面电源动作（关机/重启，仅 udesk64） */
-#define SYS_MAX            263
+#define SYS_TASK_SNAPSHOT  263   /* S3d-1: 64 位 ring3 用户进程快照（Tasks） */
+#define SYS_TASK_KILL      264   /* S3d-1: 受控结束用户进程（仅 tasks_gui） */
+#define SYS_MAX            265
 #endif
 
 /* 不受上面 ifndef 分支影响：保证号表两端一致 */

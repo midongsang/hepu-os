@@ -14,7 +14,7 @@ based_on: 5e71c4a
 
 ## 1. 总览
 
-- **已迁可用**：hpdesk 外观壳（顶栏/时钟岛/左侧栏/底部指示/浅暖窗口/三主题同步/字体图标光标/Xcursor）、PNG 壁纸与五种布局、独立程序启动器（S2c，含侧栏 16 外部槽位/滚动/收起持久化）、8 页设置中心壳与 Appearance 真实后端/About 只读（S2d）、16 窗口管理/边缘缩放/贴靠平铺/任务切换器/基础全屏/4 工作区/桌面与窗口右键菜单（S2e）、内置应用单实例与 Files 日期列/行右键属性/权限 R/W/X+chmod、应用内容区右键转发（S2f）、内置 6 应用真实 resize/reflow 与合成器能力协商（S2g，平铺/贴靠/全屏不再拉伸，极小车窗/拖拽实时/外部旧应用边界见 `OPEN-DESK-TINY-REFLOW-01`）、S3a 实时状态/控制中心/通知 toast 与通知中心/电池面板/电源菜单/ACPI 只读 Battery 页（2026-12-26，边界见 `OPEN-DESK-S3A-BACKEND-01`）、README 所列 6 个内置应用的启动与外观、外部 HUG3 非 X11 应用的启动链与缺库弹窗（D2a/S2c）。
+- **已迁可用（2026-12-26 S3d-1 后）**：S3d-1 已补 Tasks 行选择+结束任务二次确认/保护、Files 新建/复制/粘贴/重命名/删除/查看器/用 Editor 打开/属性、独立 Editor（打开/保存/热加载）、独立 About 窗口（660 宽）与 Settings About 动态 CPU/内存；hpdesk 外观壳（顶栏/时钟岛/左侧栏/底部指示/浅暖窗口/三主题同步/字体图标光标/Xcursor）、PNG 壁纸与五种布局、独立程序启动器（S2c，含侧栏 16 外部槽位/滚动/收起持久化）、8 页设置中心壳与 Appearance 真实后端/About 只读（S2d）、16 窗口管理/边缘缩放/贴靠平铺/任务切换器/基础全屏/4 工作区/桌面与窗口右键菜单（S2e）、内置应用单实例与 Files 日期列/行右键属性/权限 R/W/X+chmod、应用内容区右键转发（S2f）、内置 6 应用真实 resize/reflow 与合成器能力协商（S2g，平铺/贴靠/全屏不再拉伸，极小车窗/拖拽实时/外部旧应用边界见 `OPEN-DESK-TINY-REFLOW-01`）、S3a 实时状态/控制中心/通知 toast 与通知中心/电池面板/电源菜单/ACPI 只读 Battery 页（2026-12-26，边界见 `OPEN-DESK-S3A-BACKEND-01`）、README 所列 6 个内置应用的启动与外观、外部 HUG3 非 X11 应用的启动链与缺库弹窗（D2a/S2c）。
 - **最大缺口**：不是外观，而是剩余的 **桌面交互与系统能力**：锁屏/登录/OOBE、语言/CJK/IME、内置应用深度（Tasks 结束任务/Files 文件动作与查看器/Editor/About）、系统工具（Device/Disk/Log）、显示缩放/分辨率/屏保/自定义色、联网天气/桌面组件/面板配置、以及设置中心其余页的后端接线；S3a 已补控制中心/通知/实时状态壳，但亮度和媒体/托盘等仍受后端边界限制（`OPEN-DESK-S3A-BACKEND-01`）。
 - **原则**：继续在 ring3 `desk_shell` 与用户态应用里实现；不把桌面搬回内核、不平行维护第二套产品、不把 hpdesk 占位窗口（Browser/App Store 等）算成待迁真实能力；依赖后端未就绪的项在设置页明确禁用标“待后端”，不写假功能。
 
@@ -68,12 +68,12 @@ based_on: 5e71c4a
 | 应用 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
 |---|---|---|---|---|
 | Settings | 8 页设置中心（见 2.5） | ✅ S2d 已迁入 800×540 8 页壳：Appearance 完整真实后端 + About 只读；其余 6 页禁用标 `PENDING BACKEND` | 🟡（6 页待各自后端） | S2d 已完成页壳与真实项；各禁用项随 S3a/S3b/S3c/S3d-2/S3e 后端逐项启用 |
-| Files | `hs_files_*`：多标签/树形/列表、拖拽、右键菜单、文件动作、查看器浮层、交给 Editor 打开 | ✅ S2f：`NAME / MODIFIED / SIZE` 日期列、行右键 `PROPERTIES/CANCEL`、属性浮层（类型/大小/MODIFIED/CHANGED/创建时间如实 N/A/OPENS WITH/权限 R/W/X + `SYS_CHMOD` APPLY）、ROOT/DATA/BIN 快捷、最多 14 项、进目录/刷新；仍缺多选/打开文件/复制删除重命名/查看器浮层 | 🟡 | S3d-1：多选/打开/复制删除重命名/查看器/用 Editor 打开；真实创建时间见 `OPEN-DESK-FILETIME-01` |
+| Files | `hs_files_*`：多标签/树形/列表、拖拽、右键菜单、文件动作、查看器浮层、交给 Editor 打开 | ✅ S2f 日期列/行右键属性/权限；✅ S3d-1：空白菜单 NEW FILE/PASTE、行菜单 OPEN/VIEW/OPEN IN EDITOR/COPY/RENAME/DELETE/PROPERTIES、查看器浮层、属性 APPLY、复制为 `(copy)`；仍缺多选/树形/拖拽 | 🟡 | 多选/树形/拖拽归 S3d-3（P2）；真实创建时间见 `OPEN-DESK-FILETIME-01` |
 | Terminal | 内置终端窗口（行编辑/历史/滚动） | 已 fork `/bin/shell.elf` 接双管道，键盘输入回显可用 | 🟡 | 可用；与 hpdesk 的行编辑/历史/滚动逐项对齐放 S3d-3（P2） |
-| Tasks/Task Manager | `hs_taskmgr_*`：进程/窗口等标签、行选择、一键结束任务（二次确认） | 仅最多 8 进程快照自动刷新，无选择/结束任务 | 🟡 | S3d-1 行选择 + End Task 二次确认 |
-| Notes / Editor | Notes + 独立 Editor：`hs_editor_open_file`、保存/关闭快捷键 | Notes 仅单个 `/data/notes.txt`、2000 字符上限，无独立 Editor | 🟡 | S3d-1 加 Editor 与“从 Files 打开文件” |
+| Tasks/Task Manager | `hs_taskmgr_*`：进程/窗口等标签、行选择、一键结束任务（二次确认） | ✅ S3d-1：快照行选择、END TASK 二次确认与 Esc 取消、udesk64/自身保护、异步结束后由 desk_shell 清理窗口与任务栏 chip | ✅ | 标签页/CPU/内存详情归 S3d-2 |
+| Notes / Editor | Notes + 独立 Editor：`hs_editor_open_file`、保存/关闭快捷键 | ✅ S3d-1 独立 `editor_gui`：Files 交接打开、编辑/保存/Esc 退出、单实例、热加载新文件；Notes 仍为便签 | ✅ | Notes 增强归 S3d-3（P2） |
 | Calculator | 四则计算窗口 | 四则计算窗口 | ✅ | 低优先级核对 |
-| About | 版本/硬件信息窗口 | 无 | ❌ | S3d-1（与 S2d About 页共用信息源） |
+| About | 版本/硬件信息窗口 | ✅ S3d-1 独立 `about_gui` 660×452（版本/内核/桌面/CPU/厂商/内存/显示/uptime/回退，R 刷新，Esc 退出）；Settings About 动态 7 行 | ✅ | 已完成 |
 | Device Manager | `hs_devmgr_create`：设备信息三标签、刷新/滚动 | 无 | ❌ | S3d-2 |
 | Disk Manager | `hs_diskmgr_create`：磁盘/挂载信息 | 无 | ❌ | S3d-2（含 U 盘挂载/卸载，按真实后端） |
 | Log Viewer | `hs_logview_create`：日志查看/刷新/滚动 | 无 | ❌ | S3d-2 |
