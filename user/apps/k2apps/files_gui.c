@@ -407,7 +407,7 @@ static void draw_button(hdesk_t *d, int x, int y, int w, int h, const char *labe
     hdesk_fill_rect(d, x, y, w, h, primary ? HUI_COLOR_ACCENT : HUI_COLOR_BTN);
     hdesk_draw_frame(d, x, y, w, h, 2, primary ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
     hui_draw_text_center_px(&d->surf, x, y + (h - 15) / 2, w, label, 13,
-                            primary ? HUI_COLOR_WINDOW : HUI_COLOR_TEXT);
+                            primary ? hui_color_on_accent(HUI_COLOR_ACCENT) : HUI_COLOR_TEXT);
 }
 
 static void draw_clipped(hdesk_t *d, int x, int y, const char *s, int maxw,
@@ -1104,7 +1104,8 @@ static void draw_props(hdesk_t *d)
             hdesk_fill_rect(d, bx, ry, 17, 17, on ? HUI_COLOR_ACCENT : HUI_COLOR_INPUT);
             hdesk_draw_frame(d, bx, ry, 17, 17, 2, HUI_COLOR_BORDER);
             if (on)
-                hui_draw_text_px(&d->surf, bx + 4, ry + 1, "X", 13, HUI_COLOR_WINDOW);
+                hui_draw_text_px(&d->surf, bx + 4, ry + 1, "X", 13,
+                                 hui_color_on_accent(HUI_COLOR_ACCENT));
             hui_draw_text_px(&d->surf, bx + 22, ry + 1,
                              c == 0 ? "R" : (c == 1 ? "W" : "X"), 13, HUI_COLOR_TEXT);
         }

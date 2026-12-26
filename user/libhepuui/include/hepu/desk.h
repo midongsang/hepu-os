@@ -99,6 +99,47 @@ void hui_theme_apply(int theme);
 void hui_theme_load(void);
 int  hui_theme_poll(void);
 
+/* S3c-2a: 高级配色后端（桌面合成器与 Settings/内置应用共用）。
+ * /data/k2_colors.conf 为 16 字节定长覆盖写：accent=NN\nbg=NN\n
+ *   accent: 00..07=8 组强调色预设，08=AUTO（桌面按壁纸取色），09=跟随主题
+ *   bg:     00..08=9 组桌面背景色板，09=跟随主题
+ * /data/k2_colors.auto 为 14 字节运行期结果：accent=RRGGBB\n（仅 AUTO 使用，
+ * 由 desk_shell 在壁纸缓存就绪后采样写入，内置应用读取同步强调色）。 */
+#define HUI_COLOR_CFG_PATH  "/data/k2_colors.conf"
+#define HUI_COLOR_AUTO_PATH "/data/k2_colors.auto"
+#define HUI_ACCENT_PRESET_COUNT 8
+#define HUI_BG_PRESET_COUNT 9
+#define HUI_COLOR_ACCENT_AUTO    8
+#define HUI_COLOR_ACCENT_THEME   9
+#define HUI_COLOR_BG_THEME       9
+
+typedef struct {
+    int accent; /* 0..7 预设，8 AUTO 壁纸取色，9 跟随主题 */
+    int bg;     /* 0..8 背景色板，9 跟随主题 */
+} hui_color_cfg_t;
+
+extern const uint32_t hui_accent_presets[HUI_ACCENT_PRESET_COUNT];
+extern const uint32_t hui_bg_presets[HUI_BG_PRESET_COUNT];
+
+void hui_color_cfg_defaults(hui_color_cfg_t *out);
+int  hui_color_cfg_load(hui_color_cfg_t *out);
+int  hui_color_cfg_save(const hui_color_cfg_t *in);
+int  hui_color_cfg_equal(const hui_color_cfg_t *a, const hui_color_cfg_t *b);
+uint32_t hui_color_theme_accent(int theme);
+uint32_t hui_color_theme_bg(int theme);
+uint32_t hui_color_resolve_accent(const hui_color_cfg_t *cfg, int theme, uint32_t auto_rgb);
+uint32_t hui_color_resolve_bg(const hui_color_cfg_t *cfg, int theme);
+uint32_t hui_color_read_auto(void);
+int  hui_color_write_auto(uint32_t rgb);
+/* 6x4 网格（12.5% 边距）取饱和度最高的像素；无彩色时返回 0。 */
+uint32_t hui_color_sample_wallpaper(const uint32_t *px, int w, int h, int stride);
+/* 把壁纸采样色转成 AUTO 强调色：旋转主题强调色色相，保留其 S/L。 */
+uint32_t hui_color_auto_from_sample(int theme, uint32_t sampled_rgb);
+/* 强调色填充上的可读前景色（按压字对比度选深/浅）。 */
+uint32_t hui_color_on_accent(uint32_t accent);
+/* 将 /data/k2_colors.conf + .auto 应用到已载入主题默认值的调色板。 */
+void hui_color_apply_palette(hui_palette_t *pal, int theme);
+
 /* 通用像素表面（compositor 的 FB 和 app 的共享窗口缓冲共用同一套绘制函数）。 */
 typedef struct {
     uint32_t *px;

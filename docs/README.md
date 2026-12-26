@@ -212,6 +212,7 @@ source_of_truth: frontmatter of docs/*
 - [hpdesk 能力迁入 S3b（切片 5）：ring3 拼音 IME + Settings Input 后端 + 锁屏揭示/解锁淡出 + CJK 字体扩充 + ext2 SMP 并发修复](status/HPDESK_SHELL_S3B5_IME_LOCK_2026-12-27.md)
 - [hpdesk 能力迁入 S3b（切片 1）：纸面锁屏 + 登录页 + 内核账户校验 ABI](status/HPDESK_SHELL_S3B_RING3_2026-12-26.md)
 - [hpdesk 能力迁入 S3c 切片 1：Display 页真实显示信息与基础外观开关（SYS_DISPLAY 只读 ABI / 屏保 / 窗口阴影 / 光标主题）](status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)
+- [hpdesk 能力迁入 S3c 切片 2a：高级配色与壁纸过渡（自定义强调色/背景色板、AUTO 壁纸取色、16 帧壁纸淡入）](status/HPDESK_SHELL_S3C2A_COLORS_WALLPAPER_RING3_2026-12-27.md)
 - [hpdesk 能力迁入 S3d-1：内置应用基础（Tasks/Files/Editor/About）](status/HPDESK_SHELL_S3D1_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 ring3 桌面首版（2026-12-26）](status/HPDESK_SKIN_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2b③a：字体/图标/光标与桌面几何收口（2026-12-26）](status/HPDESK_SKIN_S2B3_FONT_ICON_RING3_2026-12-26.md)

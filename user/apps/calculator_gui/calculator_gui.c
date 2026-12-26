@@ -238,8 +238,10 @@ static void draw_ui(hdesk_t *d)
             bg = HUI_COLOR_ACCENT;
         hdesk_fill_rect(d, rx, ry, rw, rh, bg);
         hdesk_draw_frame(d, rx, ry, rw, rh, 2, HUI_COLOR_BORDER);
-        uint32_t fg = (k[0] == 'C' || k[0] == '=' || k[0] == '+' || k[0] == '-' ||
-                       k[0] == '*' || k[0] == '/') ? HUI_COLOR_WINDOW : HUI_COLOR_TEXT;
+        uint32_t fg = HUI_COLOR_TEXT;
+        if (k[0] == '+' || k[0] == '-' || k[0] == '*' || k[0] == '/')
+            fg = hui_color_on_accent(HUI_COLOR_ACCENT);
+        else if (k[0] == 'C' || k[0] == '=') fg = HUI_COLOR_WINDOW;
         int ty = ry + (rh - 21) / 2;
         hui_draw_text_center(&d->surf, rx, ty, rw, k, 3, fg);
     }

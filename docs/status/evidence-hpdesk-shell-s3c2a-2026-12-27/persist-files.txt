@@ -1,0 +1,16 @@
+== /data/k2_colors.conf
+accent=08
+bg=08
+
+== /data/k2_wallpaper
+5
+== /data/k2_theme
+
+== /data/k2_colors.auto
+accent=A7436C
+
+== /data/k2_display.conf
+shadow=1
+cursor=0
+screensaver=00
+

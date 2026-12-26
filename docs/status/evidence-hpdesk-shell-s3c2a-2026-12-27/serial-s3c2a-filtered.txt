@@ -1,0 +1,35 @@
+== run3a (interactive, HEPU_NO_SNAPSHOT=1) ==
+[DESK-SHELL] wallpaper=DEFAULT(0) layout=FILL(0)
+[DESK-SHELL] wallpaper PNG style=DEFAULT path=/usr/share/wallpapers/wallpaper.png ok 512x288 ch=3
+[SETTINGS-GUI] READY pid=104 page=0 pages=8 theme=1 wallpaper=0 layout=0 topbar=0
+[SETTINGS-GUI] wallpaper=1
+[DESK-SHELL] wallpaper=WARM(1) layout=FILL(0)
+[DESK-SHELL] wallpaper fade start frames=16 old=192x144
+[DESK-SHELL] wallpaper PNG style=WARM path=/usr/share/wallpapers/wallpaper-1.png ok 512x288 ch=3
+[DESK-SHELL] wallpaper fade done frames=16
+[SETTINGS-GUI] wallpaper=5
+[SETTINGS-GUI] colors accent=9 bg=8 action=bg-preset
+[DESK-SHELL] colors cfg accent=9 bg=8 source=settings
+[DESK-SHELL] wallpaper=SOLID(5) layout=FILL(0)
+[DESK-SHELL] wallpaper fade start frames=16 old=192x144
+[HEPUUI] theme changed=1 accent=9 bg=8 auto=0x0
+[DESK-SHELL] wallpaper fade done frames=16
+[SETTINGS-GUI] colors accent=8 bg=8 action=accent-auto
+[DESK-SHELL] colors cfg accent=8 bg=8 source=settings
+[DESK-SHELL] accent auto sampled=0x3a1f2b resolved=0xa7436c theme=1
+[HEPUUI] theme changed=1 accent=8 bg=8 auto=0xa7436c
+== run3b (cold boot persisted, HEPU_NO_SNAPSHOT=1) ==
+[DESK-SHELL] wallpaper=SOLID(5) layout=FILL(0)
+[DESK-SHELL] accent auto sampled=0x3a1f2b resolved=0xa7436c theme=1
+[SETTINGS-GUI] READY pid=104 page=0 pages=8 theme=1 wallpaper=5 layout=0 topbar=0
+== run4 (persist copy -> WARM + AUTO) ==
+[DESK-SHELL] wallpaper=SOLID(5) layout=FILL(0)
+[DESK-SHELL] accent auto sampled=0x3a1f2b resolved=0xa7436c theme=1
+[SETTINGS-GUI] READY pid=104 page=0 pages=8 theme=1 wallpaper=5 layout=0 topbar=0
+[SETTINGS-GUI] wallpaper=1
+[DESK-SHELL] wallpaper=WARM(1) layout=FILL(0)
+[DESK-SHELL] wallpaper fade start frames=16 old=192x144
+[DESK-SHELL] wallpaper PNG style=WARM path=/usr/share/wallpapers/wallpaper-1.png ok 512x288 ch=3
+[DESK-SHELL] accent auto sampled=0x493626 resolved=0xa76e43 theme=1
+[HEPUUI] theme changed=1 accent=8 bg=8 auto=0xa76e43
+[DESK-SHELL] wallpaper fade done frames=16

@@ -49,6 +49,8 @@ static int g_wallpaper;
 static int g_layout;
 static int g_topbar;
 static int g_need_draw;
+/* S3c-2a: 高级配色（/data/k2_colors.conf：8 强调色 + AUTO + 主题默认，9 背景色板 + 主题默认）。 */
+static hui_color_cfg_t g_color_cfg = { HUI_COLOR_ACCENT_THEME, HUI_COLOR_BG_THEME };
 static hepu_system_status_t g_batt;
 static int g_batt_ok;
 static int g_notif_pos;
@@ -193,13 +195,19 @@ static int content_w(void)
     return cw;
 }
 
-/* S2g：Appearance 页随内容宽度原生重排（窄窗 3 列换行，不缩放整张位图）。 */
+/* S2g/S3c-2a：Appearance 页随内容宽度原生重排（窄窗 3 列换行、强调色/背景色板自动换行，不缩放整张位图）。 */
 typedef struct {
     int cw;
     int theme_y, theme_w, theme_gap;
-    int wp_y, wp_cols, wp_w, wp_gap, wp_rows;
+    int wp_title_y, wp_y, wp_cols, wp_w, wp_gap, wp_rows;
     int lay_title_y, lay_btn_y, lay_cols, lay_w, lay_gap, lay_rows;
     int tb_title_y, tb_btn_y, tb_w, tb_gap;
+    int ac_title_y, ac_y, ac_dot, ac_gap, ac_cols, ac_rows;
+    int ac_auto_x, ac_auto_y, ac_auto_w;
+    int ac_theme_x, ac_theme_y, ac_theme_w;
+    int ac_pill_h, ac_end_y;
+    int bg_title_y, bg_y, bg_sw, bg_gap, bg_cols, bg_rows;
+    int bg_theme_x, bg_theme_y, bg_theme_w, bg_theme_h, bg_end_y;
     int desc_y;
 } app_lay_t;
 
@@ -209,29 +217,80 @@ static void appearance_layout(app_lay_t *L)
     L->theme_gap = 12;
     L->theme_w = (L->cw - 2 * L->theme_gap) / 3;
     if (L->theme_w > 180) L->theme_w = 180;
-    L->theme_y = 92;
+    L->theme_y = 84;
 
+    int y = L->theme_y + 76 + 6;
+    L->wp_title_y = y;
     L->wp_cols = L->cw >= 583 ? 6 : 3;
     L->wp_gap = L->wp_cols == 6 ? 11 : 10;
     L->wp_w = (L->cw - (L->wp_cols - 1) * L->wp_gap) / L->wp_cols;
     if (L->wp_w > 88) L->wp_w = 88;
-    L->wp_y = 200;
+    L->wp_y = y + 18;
     L->wp_rows = (6 + L->wp_cols - 1) / L->wp_cols;
+    y = L->wp_y + (L->wp_rows - 1) * 34 + 28;
 
-    L->lay_title_y = L->wp_y + L->wp_rows * 38 + 8;
-    L->lay_btn_y = L->lay_title_y + 20;
+    L->lay_title_y = y + 6;
+    L->lay_btn_y = L->lay_title_y + 18;
     L->lay_cols = L->cw >= 568 ? 5 : 3;
     L->lay_gap = 12;
     L->lay_w = (L->cw - (L->lay_cols - 1) * L->lay_gap) / L->lay_cols;
     if (L->lay_w > 104) L->lay_w = 104;
     L->lay_rows = (5 + L->lay_cols - 1) / L->lay_cols;
+    y = L->lay_btn_y + (L->lay_rows - 1) * 34 + 26;
 
-    L->tb_title_y = L->lay_btn_y + L->lay_rows * 36 + 8;
-    L->tb_btn_y = L->tb_title_y + 20;
+    L->tb_title_y = y + 6;
+    L->tb_btn_y = L->tb_title_y + 18;
     L->tb_gap = 12;
     L->tb_w = (L->cw - 2 * L->tb_gap) / 3;
     if (L->tb_w > 124) L->tb_w = 124;
-    L->desc_y = L->tb_btn_y + 28 + 14;
+    y = L->tb_btn_y + 26;
+
+    /* 强调色：8 个色块 + AUTO（壁纸取色）/ THEME（主题默认）。 */
+    L->ac_title_y = y + 6;
+    L->ac_y = L->ac_title_y + 18;
+    L->ac_dot = 26;
+    L->ac_gap = 10;
+    L->ac_cols = L->cw >= 286 ? 8 : 4;
+    L->ac_rows = (8 + L->ac_cols - 1) / L->ac_cols;
+    L->ac_auto_w = 66;
+    L->ac_theme_w = 76;
+    L->ac_pill_h = 26;
+    int dots_w = L->ac_cols * (L->ac_dot + L->ac_gap) - L->ac_gap;
+    int pills_w = L->ac_auto_w + 8 + L->ac_theme_w;
+    if (L->cw >= dots_w + 14 + pills_w) {
+        L->ac_auto_x = CONT_X + dots_w + 14;
+        L->ac_auto_y = L->ac_y;
+        L->ac_theme_x = L->ac_auto_x + L->ac_auto_w + 8;
+        L->ac_theme_y = L->ac_y;
+        L->ac_end_y = L->ac_y + 26;
+    } else {
+        L->ac_auto_x = CONT_X;
+        L->ac_auto_y = L->ac_y + L->ac_rows * 34;
+        L->ac_theme_x = L->ac_auto_x + L->ac_auto_w + 8;
+        L->ac_theme_y = L->ac_auto_y;
+        L->ac_end_y = L->ac_auto_y + 26;
+    }
+
+    /* 背景色：9 个 hpdesk 色板 + THEME 复位；窄窗分两行。 */
+    L->bg_title_y = L->ac_end_y + 6;
+    L->bg_y = L->bg_title_y + 18;
+    L->bg_sw = 26;
+    L->bg_gap = 10;
+    L->bg_cols = L->cw >= 410 ? 9 : (L->cw >= 190 ? 5 : 4);
+    L->bg_rows = (9 + L->bg_cols - 1) / L->bg_cols;
+    L->bg_theme_w = 76;
+    L->bg_theme_h = 26;
+    int bg_w = L->bg_cols * (L->bg_sw + L->bg_gap) - L->bg_gap;
+    if (L->cw >= 410) {
+        L->bg_theme_x = CONT_X + bg_w + 12;
+        L->bg_theme_y = L->bg_y;
+        L->bg_end_y = L->bg_y + 26;
+    } else {
+        L->bg_theme_x = CONT_X;
+        L->bg_theme_y = L->bg_y + L->bg_rows * 34;
+        L->bg_end_y = L->bg_theme_y + 26;
+    }
+    L->desc_y = L->bg_end_y + 12;
 }
 
 static void rect_button(hdesk_t *d, const app_lay_t *L, int idx, int y)
@@ -263,29 +322,52 @@ static void pill_button(hdesk_t *d, int x, int y, int w, int h,
     hdesk_draw_frame(d, x, y, w, h, on ? 2 : 1,
                      on ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
     hui_draw_text_center_px(&d->surf, x, y + (h - 11) / 2, w, label, 11,
-                            on ? HUI_COLOR_WINDOW : HUI_COLOR_TEXT);
+                            on ? hui_color_on_accent(HUI_COLOR_ACCENT) : HUI_COLOR_TEXT);
+}
+
+static void swatch_button(hdesk_t *d, int x, int y, int sz, uint32_t color, int on)
+{
+    hdesk_fill_rect(d, x, y, sz, sz, color);
+    hdesk_draw_frame(d, x, y, sz, sz, on ? 3 : 1,
+                     on ? HUI_COLOR_TEXT : HUI_COLOR_BORDER);
 }
 
 static void wp_rect(const app_lay_t *L, int i, int *x, int *y, int *w, int *h)
 {
     int col = i % L->wp_cols, row = i / L->wp_cols;
     *x = CONT_X + col * (L->wp_w + L->wp_gap);
-    *y = L->wp_y + row * 38;
-    *w = L->wp_w; *h = 30;
+    *y = L->wp_y + row * 34;
+    *w = L->wp_w; *h = 28;
 }
 
 static void layout_rect(const app_lay_t *L, int i, int *x, int *y, int *w, int *h)
 {
     int col = i % L->lay_cols, row = i / L->lay_cols;
     *x = CONT_X + col * (L->lay_w + L->lay_gap);
-    *y = L->lay_btn_y + row * 36;
-    *w = L->lay_w; *h = 28;
+    *y = L->lay_btn_y + row * 34;
+    *w = L->lay_w; *h = 26;
 }
 
 static void topbar_rect(const app_lay_t *L, int i, int *x, int *y, int *w, int *h)
 {
     *x = CONT_X + i * (L->tb_w + L->tb_gap);
-    *y = L->tb_btn_y; *w = L->tb_w; *h = 28;
+    *y = L->tb_btn_y; *w = L->tb_w; *h = 26;
+}
+
+static void accent_swatch_rect(const app_lay_t *L, int i, int *x, int *y, int *w, int *h)
+{
+    int col = i % L->ac_cols, row = i / L->ac_cols;
+    *x = CONT_X + col * (L->ac_dot + L->ac_gap);
+    *y = L->ac_y + row * 34;
+    *w = L->ac_dot; *h = L->ac_dot;
+}
+
+static void bg_swatch_rect(const app_lay_t *L, int i, int *x, int *y, int *w, int *h)
+{
+    int col = i % L->bg_cols, row = i / L->bg_cols;
+    *x = CONT_X + col * (L->bg_sw + L->bg_gap);
+    *y = L->bg_y + row * 34;
+    *w = L->bg_sw; *h = L->bg_sw;
 }
 
 static void pending_row(hdesk_t *d, int idx, const char *label)
@@ -314,10 +396,10 @@ static void draw_appearance(hdesk_t *d)
     app_lay_t L;
     appearance_layout(&L);
     int cw = L.cw;
-    hui_draw_text_px(&d->surf, CONT_X, 74, "APPEARANCE - CLICK A THEME", 11, HUI_COLOR_MUTED);
+    hui_draw_text_px(&d->surf, CONT_X, 70, "THEME", 11, HUI_COLOR_MUTED);
     for (int i = 0; i < 3; i++) rect_button(d, &L, i, L.theme_y);
 
-    hui_draw_text_px(&d->surf, CONT_X, 180, "WALLPAPER - CLICK A STYLE", 11, HUI_COLOR_MUTED);
+    hui_draw_text_px(&d->surf, CONT_X, L.wp_title_y, "WALLPAPER - CLICK A STYLE", 11, HUI_COLOR_MUTED);
     for (int i = 0; i < 6; i++) {
         int bx, by, bw, bh;
         wp_rect(&L, i, &bx, &by, &bw, &bh);
@@ -337,28 +419,41 @@ static void draw_appearance(hdesk_t *d)
         topbar_rect(&L, i, &bx, &by, &bw, &bh);
         pill_button(d, bx, by, bw, bh, g_topbar_names[i], g_topbar == i);
     }
+
+    hui_draw_text_px(&d->surf, CONT_X, L.ac_title_y,
+                     "ACCENT COLOR - CLICK A SWATCH, AUTO OR THEME", 11, HUI_COLOR_MUTED);
+    for (int i = 0; i < HUI_ACCENT_PRESET_COUNT; i++) {
+        int bx, by, bw, bh;
+        accent_swatch_rect(&L, i, &bx, &by, &bw, &bh);
+        swatch_button(d, bx, by, bw, hui_accent_presets[i], g_color_cfg.accent == i);
+    }
+    pill_button(d, L.ac_auto_x, L.ac_auto_y, L.ac_auto_w, L.ac_pill_h,
+                "AUTO", g_color_cfg.accent == HUI_COLOR_ACCENT_AUTO);
+    pill_button(d, L.ac_theme_x, L.ac_theme_y, L.ac_theme_w, L.ac_pill_h,
+                "THEME", g_color_cfg.accent == HUI_COLOR_ACCENT_THEME);
+
+    hui_draw_text_px(&d->surf, CONT_X, L.bg_title_y,
+                     "BACKGROUND COLOR - APPLIES TO SOLID WALLPAPER", 11, HUI_COLOR_MUTED);
+    for (int i = 0; i < HUI_BG_PRESET_COUNT; i++) {
+        int bx, by, bw, bh;
+        bg_swatch_rect(&L, i, &bx, &by, &bw, &bh);
+        swatch_button(d, bx, by, bw, hui_bg_presets[i], g_color_cfg.bg == i);
+    }
+    pill_button(d, L.bg_theme_x, L.bg_theme_y, L.bg_theme_w, L.bg_theme_h,
+                "THEME", g_color_cfg.bg == HUI_COLOR_BG_THEME);
+
     int dy = L.desc_y;
-    if (dy + 82 < g_win_h - 28) {
+    if (dy + 46 < g_win_h - 30) {
         if (cw >= 360) {
             hui_draw_text_px(&d->surf, CONT_X, dy,
-                             "FULL: WIDE BAR   COMPACT: THREE PILLS   HIDDEN: NO TOP BAR", 10,
+                             "AUTO SAMPLES WALLPAPER HUE   THEME USES THE THEME ACCENT", 10,
                              HUI_COLOR_MUTED);
-            hui_draw_text_px(&d->surf, CONT_X, dy + 34,
-                             "STARTUP: IF THE FINAL DESKTOP FAILS TO START,", 10, HUI_COLOR_TEXT);
-            hui_draw_text_px(&d->surf, CONT_X, dy + 52,
-                             "THE KERNEL FALLS BACK TO AN 80X25 TEXT CONSOLE + SHELL.", 10,
+            hui_draw_text_px(&d->surf, CONT_X, dy + 18,
+                             "BACKGROUND SWATCH ALSO SELECTS SOLID WALLPAPER", 10,
                              HUI_COLOR_TEXT);
-            hui_draw_text_px(&d->surf, CONT_X, dy + 78,
-                             "THEME / WALLPAPER / LAYOUT / TOPBAR ARE STORED UNDER /DATA/K2_*", 10,
-                             HUI_COLOR_MUTED);
         } else {
             hui_draw_text_px(&d->surf, CONT_X, dy,
-                             "FULL: WIDE BAR  COMPACT: 3 PILLS  HIDDEN: NONE", 10,
-                             HUI_COLOR_MUTED);
-            hui_draw_text_px(&d->surf, CONT_X, dy + 26,
-                             "FALLBACK: 80X25 TEXT CONSOLE + SHELL", 10, HUI_COLOR_TEXT);
-            hui_draw_text_px(&d->surf, CONT_X, dy + 50,
-                             "CONFIG STORED UNDER /DATA/K2_*", 10, HUI_COLOR_MUTED);
+                             "AUTO: WALLPAPER HUE   THEME: DEFAULT", 10, HUI_COLOR_MUTED);
         }
     }
 }
@@ -1162,7 +1257,7 @@ static void draw_page(hdesk_t *d)
             hdesk_fill_rect(d, NAV_X, y, NAV_W, NAV_H, HUI_COLOR_ROW);
         }
         hui_draw_text_px(&d->surf, NAV_X + 12, y + 12, g_page_names[i], 11,
-                         on ? HUI_COLOR_WINDOW : HUI_COLOR_TEXT);
+                         on ? hui_color_on_accent(HUI_COLOR_ACCENT) : HUI_COLOR_TEXT);
     }
     hui_draw_text_px(&d->surf, 16, h - 26, "UP/DOWN PAGE   ESC EXIT", 10,
                      HUI_COLOR_MUTED);
@@ -1260,6 +1355,20 @@ static void draw_page(hdesk_t *d)
     itoa(g_layout, foot + p, 10); while (foot[p]) p++;
     const char *tb = hui_tr("  TOPBAR "); for (; *tb; tb++) foot[p++] = *tb;
     itoa(g_topbar, foot + p, 10); while (foot[p]) p++;
+    const char *ac = hui_tr("  ACCENT "); for (; *ac; ac++) foot[p++] = *ac;
+    if (g_color_cfg.accent == HUI_COLOR_ACCENT_AUTO) {
+        const char *auto_s = "AUTO"; for (int k = 0; auto_s[k]; k++) foot[p++] = auto_s[k];
+    } else if (g_color_cfg.accent == HUI_COLOR_ACCENT_THEME) {
+        const char *th_s = "THEME"; for (int k = 0; th_s[k]; k++) foot[p++] = th_s[k];
+    } else {
+        itoa(g_color_cfg.accent + 1, foot + p, 10); while (foot[p]) p++;
+    }
+    const char *bg_s = hui_tr("  BG "); for (; *bg_s; bg_s++) foot[p++] = *bg_s;
+    if (g_color_cfg.bg == HUI_COLOR_BG_THEME) {
+        const char *th_s = "THEME"; for (int k = 0; th_s[k]; k++) foot[p++] = th_s[k];
+    } else {
+        itoa(g_color_cfg.bg + 1, foot + p, 10); while (foot[p]) p++;
+    }
     foot[p] = 0;
     hui_draw_text_px(&d->surf, CONT_X, h - 26, foot, 10, HUI_COLOR_MUTED);
 }
@@ -1283,6 +1392,15 @@ static void select_page(int pg)
         g_acct_msg[0] = 0;
     }
     printf("[SETTINGS-GUI] page=%d name=%s\n", g_page, g_page_names[g_page]);
+}
+
+static void color_commit(const char *action)
+{
+    hui_color_cfg_save(&g_color_cfg);
+    hui_theme_apply(g_theme);
+    g_need_draw = 1;
+    printf("[SETTINGS-GUI] colors accent=%d bg=%d action=%s\n",
+           g_color_cfg.accent, g_color_cfg.bg, action);
 }
 
 static void handle_click(int x, int y)
@@ -1354,6 +1472,49 @@ static void handle_click(int x, int y)
                 printf("[SETTINGS-GUI] topbar=%d\n", i);
                 return;
             }
+        }
+        for (int i = 0; i < HUI_ACCENT_PRESET_COUNT; i++) {
+            int bx, by, bw, bh;
+            accent_swatch_rect(&L, i, &bx, &by, &bw, &bh);
+            if (hdesk_hit(x, y, bx, by, bw, bh)) {
+                g_color_cfg.accent = i;
+                color_commit("accent-preset");
+                return;
+            }
+        }
+        if (hdesk_hit(x, y, L.ac_auto_x, L.ac_auto_y, L.ac_auto_w, L.ac_pill_h)) {
+            g_color_cfg.accent = HUI_COLOR_ACCENT_AUTO;
+            color_commit("accent-auto");
+            return;
+        }
+        if (hdesk_hit(x, y, L.ac_theme_x, L.ac_theme_y, L.ac_theme_w, L.ac_pill_h)) {
+            g_color_cfg.accent = HUI_COLOR_ACCENT_THEME;
+            color_commit("accent-theme");
+            return;
+        }
+        for (int i = 0; i < HUI_BG_PRESET_COUNT; i++) {
+            int bx, by, bw, bh;
+            bg_swatch_rect(&L, i, &bx, &by, &bw, &bh);
+            if (hdesk_hit(x, y, bx, by, bw, bh)) {
+                /* 先落盘颜色配置再切 SOLID：desk_shell 单次重绘即可同时看到
+                 * 新底色与 SOLID，不出现旧底色 SOLID 的一帧过渡。 */
+                g_color_cfg.bg = i;
+                hui_color_cfg_save(&g_color_cfg);
+                hui_theme_apply(g_theme);
+                g_need_draw = 1;
+                /* 与 hpdesk 一致：点桌面背景色板即切到纯色壁纸显示该底色。 */
+                g_wallpaper = 5;
+                write_wallpaper(5);
+                printf("[SETTINGS-GUI] wallpaper=5\n");
+                printf("[SETTINGS-GUI] colors accent=%d bg=%d action=bg-preset\n",
+                       g_color_cfg.accent, g_color_cfg.bg);
+                return;
+            }
+        }
+        if (hdesk_hit(x, y, L.bg_theme_x, L.bg_theme_y, L.bg_theme_w, L.bg_theme_h)) {
+            g_color_cfg.bg = HUI_COLOR_BG_THEME;
+            color_commit("bg-theme");
+            return;
         }
         return;
     }
@@ -1436,6 +1597,7 @@ int main(void)
     }
     hdesk_set_resizable(&d, 1);
     g_theme = read_theme();
+    hui_color_cfg_load(&g_color_cfg);
     g_wallpaper = read_wallpaper();
     g_layout = read_layout();
     g_topbar = read_topbar();

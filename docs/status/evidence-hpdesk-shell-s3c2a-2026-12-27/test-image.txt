@@ -1,0 +1,5 @@
+image=/tmp/s3c2a/s3c.img (256MB, ext2@LBA13000)
+fixture: /system.conf oobe_done=1 lang=0 utc_offset_min=480; /account.conf user=dev role=2 hash/adminhash (from /tmp/s3c account.conf); /lang.conf=zh; /data/k2_display.conf shadow=1 cursor=0 screensaver=00
+run3a/run3b images: /tmp/s3c2a/test.img (copied from s3c.img, fixture injected at LBA13000 via debugfs, snapshot=off)
+-rw-r--r-- 1 user user 268435456 Dec 27 04:51 /tmp/s3c2a/s3c.img
+-rw-r--r-- 1 user user 268435456 Dec 27 04:51 /tmp/s3c2a/test.img

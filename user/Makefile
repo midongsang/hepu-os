@@ -627,7 +627,8 @@ LIBHEPUUI_DIR := $(USER_DIR)libhepuui
 $(BUILD_DIR)/libhepuui.a: $(LIBHEPUUI_DIR)/src/desk_client.c $(LIBHEPUUI_DIR)/src/ui_draw.c \
                           $(LIBHEPUUI_DIR)/src/ui_lang.c $(LIBHEPUUI_DIR)/src/ui_lang_catalog.h \
                           $(LIBHEPUUI_DIR)/src/ui_ime.c $(LIBHEPUUI_DIR)/src/ui_ime_cfg.c \
-                          $(LIBHEPUUI_DIR)/src/ui_display_cfg.c $(LIBHEPUUI_DIR)/src/ui_cursor_modern.c \
+                          $(LIBHEPUUI_DIR)/src/ui_display_cfg.c $(LIBHEPUUI_DIR)/src/ui_color_cfg.c \
+                          $(LIBHEPUUI_DIR)/src/ui_cursor_modern.c \
                           $(LIBHEPUUI_DIR)/src/ui_cursor_modern_data.c \
                           $(USER_DIR)../kernel/arch/x86_64/cursor_modern.h \
                           $(USER_DIR)../kernel/shared/ime/ime_data.c $(USER_DIR)../kernel/shared/ime/ime_data_table.c \
@@ -638,12 +639,13 @@ $(BUILD_DIR)/libhepuui.a: $(LIBHEPUUI_DIR)/src/desk_client.c $(LIBHEPUUI_DIR)/sr
 	$(CC) $(CFLAGS) -c $(LIBHEPUUI_DIR)/src/ui_ime.c -o $(BUILD_DIR)/ui_ime.o
 	$(CC) $(CFLAGS) -c $(LIBHEPUUI_DIR)/src/ui_ime_cfg.c -o $(BUILD_DIR)/ui_ime_cfg.o
 	$(CC) $(CFLAGS) -c $(LIBHEPUUI_DIR)/src/ui_display_cfg.c -o $(BUILD_DIR)/ui_display_cfg.o
+	$(CC) $(CFLAGS) -c $(LIBHEPUUI_DIR)/src/ui_color_cfg.c -o $(BUILD_DIR)/ui_color_cfg.o
 	$(CC) $(CFLAGS) -I$(USER_DIR)../kernel/arch/x86_64 -c $(LIBHEPUUI_DIR)/src/ui_cursor_modern.c -o $(BUILD_DIR)/ui_cursor_modern.o
 	$(CC) $(CFLAGS) -I$(USER_DIR)../kernel/arch/x86_64 -c $(LIBHEPUUI_DIR)/src/ui_cursor_modern_data.c -o $(BUILD_DIR)/ui_cursor_modern_data.o
 	$(CC) $(CFLAGS) -c $(USER_DIR)../kernel/shared/ime/ime_data.c -o $(BUILD_DIR)/ui_ime_data.o
 	$(CC) $(CFLAGS) -c $(USER_DIR)../kernel/shared/ime/ime_data_table.c -o $(BUILD_DIR)/ui_ime_table.o
 	$(AR) rcs $@ $(BUILD_DIR)/desk_client.o $(BUILD_DIR)/ui_draw.o $(BUILD_DIR)/ui_lang.o \
-	  $(BUILD_DIR)/ui_ime.o $(BUILD_DIR)/ui_ime_cfg.o $(BUILD_DIR)/ui_display_cfg.o \
+	  $(BUILD_DIR)/ui_ime.o $(BUILD_DIR)/ui_ime_cfg.o $(BUILD_DIR)/ui_display_cfg.o $(BUILD_DIR)/ui_color_cfg.o \
 	  $(BUILD_DIR)/ui_cursor_modern.o $(BUILD_DIR)/ui_cursor_modern_data.o \
 	  $(BUILD_DIR)/ui_ime_data.o $(BUILD_DIR)/ui_ime_table.o
 	@echo "Built static lib: $@"
