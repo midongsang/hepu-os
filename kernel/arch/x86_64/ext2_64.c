@@ -54,6 +54,9 @@ extern int storage_hal_write(uint32_t lba, uint8_t count, const uint8_t *buffer)
 /* 前向声明 */
 static int ext2_write_block(uint32_t block, const uint8_t *buffer);
 
+extern uint64_t rtc64_get_utc_timestamp(void);
+static uint32_t ext2_now(void) { return (uint32_t)rtc64_get_utc_timestamp(); }
+
 /* ext2常量 */
 #define EXT2_MAX_BLOCK_SIZE 4096  /* 最大块大小 */
 #define EXT2_SECTOR_SIZE    512
@@ -1400,6 +1403,9 @@ static int ext2_create_file_owner(const char *path, uint16_t mode,
     new_inode.i_size = 0;
     new_inode.i_links_count = 1;
     new_inode.i_blocks = 0;
+    new_inode.i_atime = ext2_now();
+    new_inode.i_ctime = new_inode.i_atime;
+    new_inode.i_mtime = new_inode.i_atime;
 
     /* 如果是目录，初始化.和..条目 */
     uint32_t allocated_dir_block = 0;   /* 失败时回收 */
@@ -1692,6 +1698,7 @@ int ext2_64_write_file_inner(const char *path, const uint8_t *data, uint32_t siz
     inode.i_size = size;
     inode.i_blocks = (blocks_written + ext2_count_meta_blocks(&inode)) *
                      (ext2_block_size / 512);
+    inode.i_mtime = inode.i_ctime = ext2_now();
     ext2_write_inode(ino, &inode);
 
     return (blocks_written == blocks_needed) ? size : blocks_written * ext2_block_size;
@@ -1924,6 +1931,7 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
     uint32_t data_blocks = (inode.i_size + bs - 1) / bs;
     inode.i_blocks = (data_blocks + ext2_count_meta_blocks(&inode)) *
                      (bs / 512);
+    inode.i_mtime = inode.i_ctime = ext2_now();
     if (ext2_write_inode(ino, &inode) != 0) return -1;
 
     return size;
@@ -1973,6 +1981,7 @@ static int ext2_64_truncate_file_inner(const char *path, uint64_t new_size)
     }
 
     inode.i_size = sz;
+    inode.i_mtime = inode.i_ctime = ext2_now();
     return ext2_write_inode(ino, &inode) == 0 ? 0 : -1;
 }
 
@@ -3398,7 +3407,8 @@ const char *ext2_64_resolve_path(const char *path)
 static int ext2_64_stat_attrs_inner(const char *path, uint32_t *size,
                                     uint8_t *isdir, uint32_t *ino_out,
                                     uint32_t *mode_out, uint32_t *uid_out,
-                                    uint32_t *gid_out)
+                                    uint32_t *gid_out, uint32_t *atime_out,
+                                    uint32_t *ctime_out, uint32_t *mtime_out)
 {
     const char *rpath = ext2_64_resolve_path(path);
     uint32_t ino = 0;
@@ -3411,13 +3421,17 @@ static int ext2_64_stat_attrs_inner(const char *path, uint32_t *size,
     if (mode_out) *mode_out = inode.i_mode;
     if (uid_out) *uid_out = inode.i_uid;
     if (gid_out) *gid_out = inode.i_gid;
+    if (atime_out) *atime_out = inode.i_atime;
+    if (ctime_out) *ctime_out = inode.i_ctime;
+    if (mtime_out) *mtime_out = inode.i_mtime;
     return 0;
 }
 
 static int ext2_64_stat_ino_inner(const char *path, uint32_t *size, uint8_t *isdir,
                                  uint32_t *ino_out)
 {
-    return ext2_64_stat_attrs_inner(path, size, isdir, ino_out, 0, 0, 0);
+    return ext2_64_stat_attrs_inner(path, size, isdir, ino_out, 0, 0, 0,
+                                    0, 0, 0);
 }
 
 /* SB-14: stat 也是 lookup -> read_inode 两段读，必须与 create/delete/rename
@@ -3438,7 +3452,21 @@ int ext2_64_stat_attrs(const char *path, uint32_t *size, uint8_t *isdir,
 {
     uint64_t fs_f = fs_lock_enter();
     int r = ext2_64_stat_attrs_inner(path, size, isdir, ino_out,
-                                     mode_out, uid_out, gid_out);
+                                     mode_out, uid_out, gid_out, 0, 0, 0);
+    fs_lock_exit(fs_f);
+    return r;
+}
+
+/* 带 ext2 inode 时间戳的属性读取（atime/ctime/mtime，Unix 秒；无 btime）。
+ * 复用 ext2_64_stat_attrs_inner 已读出的 inode，不再额外解析一次。 */
+int ext2_64_stat_attrs_time(const char *path, uint32_t *size, uint32_t *mode,
+                            uint32_t *uid, uint32_t *gid, uint32_t *ino_out,
+                            uint32_t *atime, uint32_t *ctime, uint32_t *mtime)
+{
+    uint64_t fs_f = fs_lock_enter();
+    uint8_t isdir = 0;
+    int r = ext2_64_stat_attrs_inner(path, size, &isdir, ino_out, mode, uid, gid,
+                                    atime, ctime, mtime);
     fs_lock_exit(fs_f);
     return r;
 }

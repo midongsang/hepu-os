@@ -346,7 +346,7 @@ static inline void putchar(char c)
     write(STDOUT_FILENO, &c, 1);
 }
 
-/* 简单的printf（支持%d, %s, %c, %x, %%） */
+/* 简单的printf（支持%d, %u, %s, %c, %x, %o, %% 与 %0<width> 零填充） */
 /* V0.57.2: 必须 noinline。
  *
  * 原来写 `static inline`，-O2 内联 + constprop 之后 %s 的 va_arg 取值落到
@@ -378,23 +378,58 @@ static __attribute__((noinline, unused)) void printf(const char *fmt, ...)
     while (*fmt) {
         if (*fmt == '%') {
             fmt++;
+            /* 零填充宽度：%03o / %04x 等。此前未识别 `0` 宽度会跳过参数读取，
+             * 后续 %s 把整数当指针解引用导致用户态 #PF。 */
+            int zw = 0, width = 0;
+            if (*fmt == '0') { zw = 1; fmt++; }
+            while (*fmt >= '0' && *fmt <= '9') {
+                width = width * 10 + (*fmt - '0');
+                fmt++;
+            }
             switch (*fmt) {
                 case 'd': {
                     int val = va_arg(ap, int);
                     itoa(val, buf, 10);
-                    PF_APPEND(buf, strlen(buf));
+                    int n = (int)strlen(buf);
+                    if (zw && width > n) {
+                        if (buf[0] == '-') {
+                            PF_APPEND("-", 1);
+                            for (int z = width - n; z > 0; z--) PF_APPEND("0", 1);
+                            PF_APPEND(buf + 1, n - 1);
+                        } else {
+                            for (int z = width - n; z > 0; z--) PF_APPEND("0", 1);
+                            PF_APPEND(buf, n);
+                        }
+                    } else {
+                        PF_APPEND(buf, n);
+                    }
                     break;
                 }
                 case 'u': {
                     unsigned int val = va_arg(ap, unsigned int);
                     itoa((int)val, buf, 10);
-                    PF_APPEND(buf, strlen(buf));
+                    int n = (int)strlen(buf);
+                    if (zw && width > n)
+                        for (int z = width - n; z > 0; z--) PF_APPEND("0", 1);
+                    PF_APPEND(buf, n);
                     break;
                 }
                 case 'x': {
                     unsigned int val = va_arg(ap, unsigned int);
                     itoa((int)val, buf, 16);
-                    PF_APPEND(buf, strlen(buf));
+                    int n = (int)strlen(buf);
+                    if (zw && width > n)
+                        for (int z = width - n; z > 0; z--) PF_APPEND("0", 1);
+                    PF_APPEND(buf, n);
+                    break;
+                }
+                case 'o': {
+                    unsigned int val = va_arg(ap, unsigned int);
+                    itoa((int)val, buf, 8);
+                    int n = (int)strlen(buf);
+                    if (zw && width > n)
+                        for (int z = width - n; z > 0; z--) PF_APPEND("0", 1);
+                    PF_APPEND(buf, n);
                     break;
                 }
                 case 's': {

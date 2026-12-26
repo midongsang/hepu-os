@@ -103,6 +103,20 @@ int vsprintf(char *buf, const char *fmt, va_list ap)
                 if (left) while (pad-- > 0) *out++ = ' ';
                 break;
             }
+            case 'o': {
+                /* 无符号八进制（权限位日志等需要）；缺失时按未识别格式跳过，
+                 * 会让后续 %s 错位读取整数参数并触发用户态 #PF。 */
+                char tmp[24];
+                uint32_t val = va_arg(ap, uint32_t);
+                int n = itoa(tmp, val, 8, 0);
+                int pad = width - n;
+                if (pad < 0) pad = 0;
+                if (!left && zero) while (pad-- > 0) *out++ = '0';
+                else if (!left) while (pad-- > 0) *out++ = ' ';
+                for (int i = 0; i < n; i++) *out++ = tmp[i];
+                if (left) while (pad-- > 0) *out++ = ' ';
+                break;
+            }
             case 'x': case 'X': {
                 char tmp[24];
                 uint32_t val = va_arg(ap, uint32_t);

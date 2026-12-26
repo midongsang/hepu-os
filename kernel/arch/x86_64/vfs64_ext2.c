@@ -108,7 +108,7 @@ static int ext2_stat(struct vfs_node *v, struct vfs_stat *out)
     out->size    = sz;
     out->blksize = 4096;
     out->blocks  = (sz + 511) / 512;
-    out->mtime   = 0;   /* ext2 inode 时间戳 v1 未取，置 0 如实标注 */
+    out->mtime   = 0;   /* ext2 inode 时间戳走 sys_stat 专用通道，vfs_stat 不增加调用栈 */
     return 0;
 }
 

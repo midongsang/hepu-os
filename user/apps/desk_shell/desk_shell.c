@@ -333,7 +333,61 @@ static void launch_cmd(const char *path, const char *arg)
     printf("[DESK-SHELL] launch request %s%s%s\n", path, arg ? " " : "", arg ? arg : "");
 }
 
-static void launch_app(const char *path) { launch_cmd(path, 0); }
+/* S2f: 内置系统应用单实例。启动请求到达时若已有对应窗口，切换工作区、
+ * 还原最小化并置顶聚焦，而不是再 fork 一个同名进程。不能只靠窗口连入时
+ * 拒绝，因为双击启动器可能在窗口 CONNECT 之前连发两次 launch。 */
+static const char *builtin_title_for_path(const char *path)
+{
+    if (!path) return 0;
+    for (int i = 0; i < N_BUILTIN_APPS; i++) {
+        if (strcmp(path, g_app_paths[i]) == 0) {
+            /* 标题是 app 自己 hdesk_connect 传的 ASCII 名（见 k2apps）。 */
+            static const char *const titles[N_BUILTIN_APPS] = {
+                "TERMINAL", "FILES", "TASKS", "SETTINGS", "NOTES", "CALCULATOR"
+            };
+            return titles[i];
+        }
+    }
+    return 0;
+}
+
+static int title_is_builtin(const char *title)
+{
+    for (int i = 0; i < N_BUILTIN_APPS; i++) {
+        static const char *const titles[N_BUILTIN_APPS] = {
+            "TERMINAL", "FILES", "TASKS", "SETTINGS", "NOTES", "CALCULATOR"
+        };
+        if (strcmp(title, titles[i]) == 0) return 1;
+    }
+    return 0;
+}
+
+static void switch_workspace(int ws);
+static void raise_win(int idx);
+
+static int focus_existing_builtin(const char *path)
+{
+    const char *want = builtin_title_for_path(path);
+    if (!want) return 0;
+    for (int i = g_nwin - 1; i >= 0; i--) {
+        if (!g_wins[i].used || strcmp(g_wins[i].title, want) != 0) continue;
+        int wid = g_wins[i].win_id;
+        g_wins[i].minimized = 0;
+        if (g_wins[i].ws != g_ws) switch_workspace(g_wins[i].ws);
+        raise_win(i);
+        printf("[DESK-SHELL] focus-existing app=%s win=%d (single-instance)\n",
+               want, wid);
+        g_redraw = 1;
+        return 1;
+    }
+    return 0;
+}
+
+static void launch_app(const char *path)
+{
+    if (focus_existing_builtin(path)) return;
+    launch_cmd(path, 0);
+}
 
 /* -------------------------------------------------------------------------
  * D2: /data/apps/registry.tsv external apps (9 columns; col 9 requires).
@@ -828,6 +882,16 @@ static void handle_connect(int sender, const hdesk_wire_t *req)
     if (g_nwin >= MAX_WINS) {
         printf("[DESK-SHELL] reject CONNECT pid=%d (window table full)\n", sender);
         return;
+    }
+    /* S2f race 兜底：内置系统应用已有窗口时拒绝第二个实例连入。 */
+    if (req->title[0] && title_is_builtin(req->title)) {
+        for (int i = 0; i < g_nwin; i++) {
+            if (g_wins[i].used && strcmp(g_wins[i].title, req->title) == 0) {
+                printf("[DESK-SHELL] reject duplicate builtin pid=%d title=%s existing_win=%d\n",
+                       sender, req->title, g_wins[i].win_id);
+                return;
+            }
+        }
     }
     int w = (int)req->width, h = (int)req->height;
     if (w < 80) w = 80;
@@ -1720,7 +1784,8 @@ static void handle_input(void)
                 continue;
             }
 
-            /* 右键：开关上下文菜单（单层，贴边翻转）。 */
+            /* 右键：窗口内容区转发给应用（文件管理器属性菜单等）；标题栏、
+             * 窗口边缘/桌面空白才打开合成器上下文菜单（单层，贴边翻转）。 */
             if (right_down) {
                 printf("[DESK-SHELL] right click at=%d,%d ctx_open=%d\n",
                        ev.x, ev.y, g_ctx.open);
@@ -1730,12 +1795,40 @@ static void handle_input(void)
                     g_drag_id = 0;
                     g_snap_preview = 0;
                     int wi = hit_window(ev.x, ev.y);
+                    int forwarded = 0;
                     if (wi >= 0) {
-                        raise_win(wi);
+                        shell_win_t *rw = &g_wins[wi];
+                        int cy0 = rw->fullscreen ? 0 : rw->y + HDESK_TITLE_H;
+                        int cy1 = cy0 + rw->h;
+                        int cw = rw->win_id;
+                        if (ev.y >= cy0 && ev.y < cy1) {
+                            raise_win(wi);
+                            int ni = find_win_by_id(cw);
+                            if (ni >= 0) {
+                                shell_win_t *w = &g_wins[ni];
+                                int lx = ev.x - w->x;
+                                int ly = ev.y - (w->fullscreen ? 0 : w->y + HDESK_TITLE_H);
+                                if (w->w != w->surf_w && w->w > 0)
+                                    lx = lx * w->surf_w / w->w;
+                                if (w->h != w->surf_h && w->h > 0)
+                                    ly = ly * w->surf_h / w->h;
+                                send_event_to_win(w, HDESK_EV_MOUSE, 0, lx, ly,
+                                                  (int)ev.buttons);
+                                printf("[DESK-SHELL] right click forwarded win=%d at=%d,%d\n",
+                                       w->win_id, lx, ly);
+                                forwarded = 1;
+                            }
+                        }
+                    }
+                    if (!forwarded) {
                         wi = hit_window(ev.x, ev.y);
-                        ctx_open(ev.x, ev.y, 1, g_wins[wi].win_id);
-                    } else {
-                        ctx_open(ev.x, ev.y, 0, 0);
+                        if (wi >= 0) {
+                            raise_win(wi);
+                            wi = hit_window(ev.x, ev.y);
+                            ctx_open(ev.x, ev.y, 1, g_wins[wi].win_id);
+                        } else {
+                            ctx_open(ev.x, ev.y, 0, 0);
+                        }
                     }
                 }
                 g_redraw = 1;
@@ -3039,21 +3132,55 @@ static void blit_window(shell_win_t *w)
     int sy = w->fullscreen ? 0 : w->y + HDESK_TITLE_H;
     int fast = (w->w == w->surf_w && w->h == w->surf_h);
     int top_clip = w->fullscreen ? 0 : topbar_inset();
+    int dw = w->w > 0 ? w->w : 1;
+    int dh = w->h > 0 ? w->h : 1;
     for (int yy = 0; yy < w->h; yy++) {
         int dy = sy + yy;
         if (dy < top_clip || dy >= (int)g_fh) continue;
         uint32_t *drow = dst + (uint32_t)dy * (uint32_t)g_surf.stride;
-        int syy = fast ? yy : (yy * w->surf_h / w->h);
-        if (syy < 0) syy = 0;
-        if (syy >= w->surf_h) syy = w->surf_h - 1;
-        const uint32_t *srow = src + (uint32_t)syy * (uint32_t)w->surf_w;
+        if (fast) {
+            const uint32_t *srow = src + (uint32_t)yy * (uint32_t)w->surf_w;
+            for (int xx = 0; xx < w->w; xx++) {
+                int dx = sx + xx;
+                if (dx < 0 || dx >= (int)g_fw) continue;
+                drow[dx] = srow[xx];
+            }
+            continue;
+        }
+        /* S2f：非原生尺寸不再最近邻丢像素。缩小/贴靠/全屏按目标像素覆盖的
+         * 源矩形做面积平均（盒式滤波），保住 1px 字形笔画的墨量；放大时
+         * 矩形退化为 1 源像素，等价于最近邻。 */
+        int y0 = yy * w->surf_h / dh;
+        int y1 = (yy + 1) * w->surf_h / dh;
+        if (y1 <= y0) y1 = y0 + 1;
+        if (y0 < 0) y0 = 0;
+        if (y1 > w->surf_h) y1 = w->surf_h;
         for (int xx = 0; xx < w->w; xx++) {
             int dx = sx + xx;
             if (dx < 0 || dx >= (int)g_fw) continue;
-            int sxx = fast ? xx : (xx * w->surf_w / w->w);
-            if (sxx < 0) sxx = 0;
-            if (sxx >= w->surf_w) sxx = w->surf_w - 1;
-            drow[dx] = srow[sxx];
+            int x0 = xx * w->surf_w / dw;
+            int x1 = (xx + 1) * w->surf_w / dw;
+            if (x1 <= x0) x1 = x0 + 1;
+            if (x0 < 0) x0 = 0;
+            if (x1 > w->surf_w) x1 = w->surf_w;
+            int n = (y1 - y0) * (x1 - x0);
+            if (n <= 1) {
+                drow[dx] = src[(uint32_t)y0 * (uint32_t)w->surf_w + (uint32_t)x0];
+                continue;
+            }
+            uint32_t ar = 0, ag = 0, ab = 0;
+            for (int syy = y0; syy < y1; syy++) {
+                const uint32_t *srow = src + (uint32_t)syy * (uint32_t)w->surf_w;
+                for (int sxx = x0; sxx < x1; sxx++) {
+                    uint32_t p = srow[sxx];
+                    ar += (p >> 16) & 0xFFu;
+                    ag += (p >> 8) & 0xFFu;
+                    ab += p & 0xFFu;
+                }
+            }
+            drow[dx] = ((ar / (uint32_t)n) << 16) |
+                       ((ag / (uint32_t)n) << 8) |
+                       (ab / (uint32_t)n);
         }
     }
 }

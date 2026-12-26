@@ -31,6 +31,11 @@
 extern int ext2_64_stat_attrs(const char *path, uint32_t *size, uint8_t *isdir,
                               uint32_t *ino, uint32_t *mode,
                               uint32_t *uid, uint32_t *gid);
+extern int ext2_64_stat_attrs_time(const char *path, uint32_t *size,
+                                   uint32_t *mode, uint32_t *uid,
+                                   uint32_t *gid, uint32_t *ino_out,
+                                   uint32_t *atime, uint32_t *ctime,
+                                   uint32_t *mtime);
 
 /* Linux x86_64 struct stat 布局（这份注释是**唯一**权威，stat 与 fstat 共用）:
  *   0 st_dev(8)      | 8 st_ino(8)    | 16 st_nlink(8)  | 24 st_mode(4)
@@ -49,7 +54,8 @@ extern int ext2_64_stat_attrs(const char *path, uint32_t *size, uint8_t *isdir,
  * 同一个已加载对象"。全 0 会让所有文件看起来是同一个。
  */
 static void fill_stat(uint8_t *sb, uint32_t sz, uint32_t mode,
-                      uint32_t uid, uint32_t gid, uint32_t ino)
+                      uint32_t uid, uint32_t gid, uint32_t ino,
+                      uint32_t atime, uint32_t ctime, uint32_t mtime)
 {
     for (int i = 0; i < STAT_BYTES; i++) sb[i] = 0;
     *(uint64_t *)(sb + 0)  = 1;                       /* st_dev */
@@ -62,16 +68,18 @@ static void fill_stat(uint8_t *sb, uint32_t sz, uint32_t mode,
     *(uint64_t *)(sb + 48) = sz;                      /* st_size */
     *(uint64_t *)(sb + 56) = 4096;                    /* st_blksize */
     *(uint64_t *)(sb + 64) = (sz + 511) / 512;        /* st_blocks */
-    /* st_atim/st_mtim/st_ctim (72/88/104) 全部给 0：
-     * ext2 里读时间戳要额外一趟 inode 解析，当前没有调用方依赖它。
-     * 给 0 是"如实：没有这个信息"，不是"假装时间戳是 epoch"——两者在
-     * 排序/缓存场景里后果不同，这里选前者。 */
+    /* ext2 inode 时间戳：atime@72 / mtime@88 / ctime@104（各 16B，nsec=0）。
+     * ext2 没有 btime；ctime 是 inode 变更时间，不能冒充创建时间。 */
+    *(uint64_t *)(sb + 72)  = atime;
+    *(uint64_t *)(sb + 88)  = mtime;
+    *(uint64_t *)(sb + 104) = ctime;
 }
 
 /* P3-6: 属性解析先走 VFS（后端 -> vfs_stat）；未命中挂载后端时回退
  * ext2_64_stat_ino 直调。已走/未走清单见 docs/design/VFS64.md。 */
 static int resolve_stat(const char *kp, uint32_t *sz, uint32_t *mode,
-                        uint32_t *uid, uint32_t *gid, uint32_t *ino)
+                        uint32_t *uid, uint32_t *gid, uint32_t *ino,
+                        uint32_t *atime, uint32_t *ctime, uint32_t *mtime)
 {
     /* C6: procfs/sysfs 伪文件是只读普通文件（0444），供 stat/fstat 使用。 */
     {
@@ -84,6 +92,7 @@ static int resolve_stat(const char *kp, uint32_t *sz, uint32_t *mode,
             *mode = 0100444u;   /* S_IFREG | 0444 */
             *uid = 0; *gid = 0;
             *ino = 0x50000u + (uint32_t)vid;
+            *atime = *ctime = *mtime = 0;
             return 0;
         }
     }
@@ -96,6 +105,7 @@ static int resolve_stat(const char *kp, uint32_t *sz, uint32_t *mode,
             *mode = 0020666u;  /* S_IFCHR | 0666 */
             *uid = 0; *gid = 0;
             *ino = 0x4451u;
+            *atime = *ctime = *mtime = 0;
             return 0;
         }
     }
@@ -106,10 +116,17 @@ static int resolve_stat(const char *kp, uint32_t *sz, uint32_t *mode,
         *uid  = vs.uid;
         *gid  = vs.gid;
         *ino  = (uint32_t)vs.ino;
+        /* vfs_stat 的 ext2 后端刻意不读时间戳（避免在 ELF 装载调用链上加深
+         * 栈帧；加一层 wrapper 会触发内核 stack canary）。这里在 sys_stat
+         * 路径补读 times；非 ext2 后端失败时保持 0，如实不伪造。 */
+        uint32_t t_sz = 0, t_mode = 0, t_uid = 0, t_gid = 0, t_ino = 0;
+        if (ext2_64_stat_attrs_time(kp, &t_sz, &t_mode, &t_uid, &t_gid, &t_ino,
+                                    atime, ctime, mtime) != 0)
+            *atime = *ctime = *mtime = 0;
         return 0;
     }
-    uint8_t isdir = 0;
-    return ext2_64_stat_attrs(kp, sz, &isdir, ino, mode, uid, gid);
+    return ext2_64_stat_attrs_time(kp, sz, mode, uid, gid, ino,
+                                   atime, ctime, mtime);
 }
 
 int64_t sys_stat(const char *path, void *statbuf)
@@ -119,10 +136,11 @@ int64_t sys_stat(const char *path, void *statbuf)
     if (copy_user_path(kp, sizeof(kp), path) < 0) return -1;
 
     uint32_t sz = 0, mode = 0, uid = 0, gid = 0, ino = 0;
-    if (resolve_stat(kp, &sz, &mode, &uid, &gid, &ino) != 0) return -1;
+    uint32_t at = 0, ct = 0, mt = 0;
+    if (resolve_stat(kp, &sz, &mode, &uid, &gid, &ino, &at, &ct, &mt) != 0) return -1;
 
     uint8_t sb[STAT_BYTES];
-    fill_stat(sb, sz, mode, uid, gid, ino);
+    fill_stat(sb, sz, mode, uid, gid, ino, at, ct, mt);
     if (statbuf && copy_to_user(statbuf, sb, STAT_BYTES) != 0) return FS_EFAULT;
     return 0;
 }
@@ -135,10 +153,11 @@ int64_t sys_fstat(int fd, void *statbuf)
     if (fs_fd_get_path(fd, kp, sizeof(kp)) != 0) return -1;
 
     uint32_t sz = 0, mode = 0, uid = 0, gid = 0, ino = 0;
-    if (resolve_stat(kp, &sz, &mode, &uid, &gid, &ino) != 0) return FS_ENOENT;
+    uint32_t at = 0, ct = 0, mt = 0;
+    if (resolve_stat(kp, &sz, &mode, &uid, &gid, &ino, &at, &ct, &mt) != 0) return FS_ENOENT;
 
     uint8_t sb[STAT_BYTES];
-    fill_stat(sb, sz, mode, uid, gid, ino);
+    fill_stat(sb, sz, mode, uid, gid, ino, at, ct, mt);
     if (copy_to_user(statbuf, sb, STAT_BYTES) != 0) return FS_EFAULT;
     return 0;
 }

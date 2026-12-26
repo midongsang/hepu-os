@@ -1,0 +1,11 @@
+S2f (2026-12-26) QEMU 1024x768 SMP2 默认 256MB 镜像证据摘要
+镜像: /tmp/s2f_final.img sha256 730f38531537377dc88afdba629dfff99bc6994d6cde65c2ae7d93809aae880d
+1. Files GUI 显示 NAME / MODIFIED(UTC+8) / SIZE，共 14 项目录（01-files-date-column.png）；顶栏时钟与文件时间均为 20:25 本地墙钟。
+2. 行右键（fonts）转发到 Files 应用：PROPERTIES / CANCEL（02-row-context-menu.png）；串口 [DESK-SHELL] right click forwarded win=1 at=98,128 + [FILES-GUI] ctx open row=1 name=fonts。
+3. 属性浮层：TYPE=FOLDER / SIZE=<DIR> / MODIFIED / CHANGED / CREATED N/A (EXT2 NO BIRTH TIME) / OPENS WITH FILES (FOLDER) / PERMISSIONS 755 + OWNER/GROUP/OTHER R/W/X（03-properties-overlay.png）；串口 props open name=fonts mode=755（ulib.h printf 已支持 %03o 零填充宽度）。
+4. 权限 OTHER W 开关 755→757（04-permission-toggled.png）；Apply 调 SYS_CHMOD rc=0 → PERMISSIONS UPDATED、OCTAL 757（05-permissions-applied.png）；串口 perm toggle fonts 757 / chmod path=/fonts old=757 new=757 rc=0 / chmod ok mode=757。
+5. CLOSE 关闭属性（06-properties-closed.png）。
+6. 启动器再次点 Files：单实例 focus-existing app=FILES win=1 (single-instance)，未新增 CONNECT/窗口（07-single-instance.png）。
+7. 标题栏右键仍走合成器窗口菜单 CLOSE/CANCEL（08-titlebar-compositor-menu.png），桌面空白保留原菜单；所有内容区右键转发给应用。
+8. 平铺：Files + Calculator 两窗，F9 后 506x638 槽位（09-tiled-readable.png），盒式面积平均缩放后文字可读（原最近邻 1px 丢笔画）。
+9. 串口 0 EXCEPTION / 0 STACK SMASHING / 0 PANIC；gate64 desktop/shell --smp 2 双 PASS；check_boot_layout OK (kernel 1,018,120/1,441,792 B, margin 423,672)。
