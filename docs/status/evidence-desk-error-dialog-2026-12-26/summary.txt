@@ -1,0 +1,9 @@
+Desk launch error dialog verification (QEMU 1024x768 SMP2)
+runapp error occurrences: 3
+dialog dismissed occurrences: 3
+outside-click kept dialog: see screenshot 02 (same dialog, only cursor moved)
+relaunch same missing app shows dialog again: 04 identical to 01 (pixel diff None)
+Enter dismiss: 05; Esc dismiss: 06
+errors PANIC/EXCEPTION/STACK SMASH: 0
+gate64 desktop: GATE64-DESKTOP smp=2: PASS
+gate64 shell: GATE64-SHELL smp=2: PASS

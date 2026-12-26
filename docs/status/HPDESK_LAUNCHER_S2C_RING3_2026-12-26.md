@@ -17,7 +17,7 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
   - 搜索按应用名称大小写不敏感**前缀匹配**（与 hpdesk `hs_app_match` 一致），支持退格/继续输入/无匹配提示 `No matching apps`；
   - 6 列 × 3 可见行图标网格（77×92 单元、44×44 圆角图标块、32×32 hpdesk 同源位图、TTF 标签），内置 6 应用 + 最多 16 个外部 HUG3 应用统一列出（当前上限 22 项；后续 S3d 增加内置应用后自动进入同一网格）；
   - 方向键选择（左右 ±1、上下 ±6，选中项驱动滚动）、回车启动、Esc 关闭、点击外部关闭；鼠标可直接点击网格单元启动，右侧滚动条轨道可点击定位；
-  - 内置应用走既有 `launch_app(g_app_paths[])` 启动 GUI 窗口；外部应用走既有 `launch_ext_app()` → `/bin/hepu-runapp.elf <app_id>`，缺 `requires` 时沿用底部红色错误横幅；
+  - 内置应用走既有 `launch_app(g_app_paths[])` 启动 GUI 窗口；外部应用走既有 `launch_ext_app()` → `/bin/hepu-runapp.elf <app_id>`，缺 `requires` 时显示错误提示（首版为底部红色横幅，同日已按用户反馈改为模态弹窗，见 §5 与 [DESK_ERROR_DIALOG_2026-12-26.md](DESK_ERROR_DIALOG_2026-12-26.md)）；
   - 入口：`FULL` 顶栏左区（工作区点 + 新增 `APPS` 提示，点击区 x10..210,y8..40）、`COMPACT` 顶栏左 `HEPU` 胶囊（x10..142,y8..40）；`HIDDEN` 无顶栏，空桌面按空格打开。打开时独占键盘/鼠标，点击顶栏外或空桌面空格关闭；与侧栏互斥（打开启动器会收起侧栏并持久化）。
 - **侧栏 Apps 扩容与滚动**：
   - `MAX_EXT_APPS` 8→16，总项数 6 内置 + 16 外部 = 22；可见槽位固定 4 行 × 3 列 = 12 格（修正旧 5 行布局最后一行超出 500px 侧栏底部的问题）；
@@ -38,7 +38,7 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 | 过滤 `app` + 回车 | 匹配 4 个 App 系列；回车启动 App Nine（native64，`D2-NATIVE-APP-OK`） | `07-launcher-filter-app.png`、`serial_full_fixture.txt` |
 | 过滤 `term` + 回车 | 启动 Terminal，桌面出现终端窗口 | `08-terminal-from-launcher.png` |
 | 过滤 `d2` + 右方向键 + 回车 | 选中第 2 项 D2 Linux（linux64）并启动，`D2-LINUX-APP-OK` | `13-launcher-select-d2-linux.png`、`serial_select_cell_missing.txt` |
-| 过滤 `missing` + 回车 | 外部应用缺运行库，红色横幅 `missing required runtime: runtime-x11,runtime-32`，不启动应用 | `12-launcher-missing-banner.png` |
+| 过滤 `missing` + 回车 | 外部应用缺运行库，显示 `missing required runtime: runtime-x11,runtime-32`，不启动应用（首版截图仍为底部横幅；同日改为模态弹窗，见 §5） | `12-launcher-missing-banner.png` |
 | 空查询按 Down×3 | 选中第 4 行 App Nine，网格自动下滚一行并显示滚动条滑块到底 | `16-launcher-scrolled-down3-appnine.png`、`serial_launcher_scroll.txt` |
 | 空查询鼠标点击 row2 col4 | 选中并启动 Golf One（native64），`D2-NATIVE-APP-OK` | `14-after-cell-click-native.png` |
 | 启动器打开时点击卡片外 | 关闭启动器回桌面，`launcher close (outside click)` | `15-after-outside-click-closed.png` |
@@ -58,3 +58,7 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 - 启动器与侧栏的布局/交互已按 hpdesk 基线迁入并有截图/串口/门禁证据；**鼠标滚轮滚动**受 ring3 输入 ABI 限制未完成，见 `docs/status/OPEN_BUGS.md` 的 `OPEN-DESK-WHEEL-01`（P2，已排入 ROADMAP）。
 - 16 个外部槽位已生效；总项数 22 而非 hpdesk 的 32，是因为内置应用清单目前仍为 6 项（缺 About/Task/Device/Disk/Log/Image/Viewer/Game/Store 等），按差距清单在 S3d 分批迁入，不在 S2c 伪造入口。
 - 下一步按 P1 顺序进入 **S2d 完整设置中心**（8 页壳 + 有真实后端项，无后端项禁用标注“待后端”）。
+
+## 5. 同日追加（2026-12-26）：缺库错误改为模态弹窗
+
+用户查看 S2c 截图后要求把底部红色错误横幅改成弹窗。已实现 `LAUNCH FAILED` 500×210 居中模态对话框（遮罩、错误正文自动换行、`OK` 按钮、`ENTER/ESC` 提示、点击外部不穿透、关闭后清空去重缓存使同应用再次失败仍弹窗），QEMU 1024×768 SMP2 验证 6 张截图 + 3 次错误 3 次关闭、0 PANIC/EXCEPTION/STACK SMASH，`gate64 desktop/shell --smp 2` 双 PASS。详见 [DESK_ERROR_DIALOG_2026-12-26.md](DESK_ERROR_DIALOG_2026-12-26.md)、`docs/status/evidence-desk-error-dialog-2026-12-26/`、展示图 `docs/assets/desk-launch-error-dialog-2026-12-26.png`。

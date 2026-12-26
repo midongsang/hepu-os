@@ -56,10 +56,10 @@ based_on: 5e71c4a
 
 | 能力 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
 |---|---|---|---|---|
-| 侧栏内置应用网格 | 内置应用 + 外部应用统一网格 | 6 内置 + 最多 16 外部（22 项）；4 行×3 列可见、滚动条/键控滚动、收起持久化、启动/缺库横幅可用 | ✅（滚轮 ABI 除外） | 滚轮 `OPEN-DESK-WHEEL-01`；内置清单扩充归 S3d |
+| 侧栏内置应用网格 | 内置应用 + 外部应用统一网格 | 6 内置 + 最多 16 外部（22 项）；4 行×3 列可见、滚动条/键控滚动、收起持久化、启动可用，缺库模态 `LAUNCH FAILED` 弹窗可用 | ✅（滚轮 ABI 除外） | 滚轮 `OPEN-DESK-WHEEL-01`；内置清单扩充归 S3d |
 | 独立程序启动页 | `hs_launcher_render`：搜索、过滤、6 列网格、滚动、回车启动 | ✅ S2c 已迁入并验证（默认 6 应用 + 夹具 22 应用） | ✅ | 已完成；下一步 S2d |
 | 内置应用清单 | `HEPU_APP_LIST` 16 项：Terminal/Files/Browser/Settings/Editor/Calculator/Notes/About/Task Manager/Device Manager/Disk Manager/Log Viewer/Image/Viewer/Game/App Store | 6 项：Terminal/Files/Tasks/Settings/Notes/Calculator | 🟡 | 缺的按下方 2.4/2.8 分批迁；Game 走外部 HUG3 会话入口 |
-| 外部 HUG3 应用 | 16 外部槽位、注册表刷新、外部启动请求 | 16 槽位已生效（侧栏+启动器统一列出）；D2a 非 X11 启动/缺库横幅可用；D2a 新网格已复测 | ✅ | X11 会话仍归 `OPEN-D2-X11-01`（D2b，P1 主线） |
+| 外部 HUG3 应用 | 16 外部槽位、注册表刷新、外部启动请求 | 16 槽位已生效（侧栏+启动器统一列出）；D2a 非 X11 启动可用，缺库模态 `LAUNCH FAILED` 弹窗可用；D2a 新网格已复测 | ✅ | X11 会话仍归 `OPEN-D2-X11-01`（D2b，P1 主线） |
 | Browser / App Store / Image / Viewer 入口 | hpdesk 中 Browser/Store/Image/Viewer 落到 `hs_app_placeholder_render` 或依赖外部程序；真正看图在 Files 查看器浮层 | 无入口、无查看器 | ⛔ / 🟡 | 不算真实基线；Files 查看器浮层放 S3d-1，Browser 归 D2b，商店归独立应用商店路线 |
 
 ### 2.4 内置应用深度（ring3 `user/apps/k2apps` 对 hpdesk 应用）
