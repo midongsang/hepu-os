@@ -9,6 +9,8 @@ source_of_truth: docs/planning/DEV_ENABLEMENT_ROUTE_2026-12-26.md
 
 # HUG3 安装/启动端 D2 进度（2026-12-26）
 
+> **2026-12-26 外观迁移后的入口变更**：`desk_shell` 的右侧 `INSTALLED APPS` 面板已随 hpdesk 外观首版并入左侧栏 Apps 图标网格（6 个内置应用之后第 3 行起，最多 8 个外部应用）；`registry.tsv` 解析、`/bin/hepu-runapp.elf` 启动、缺库提示与红色错误横幅功能保留，已用 3 个外部测试应用回归通过（[外观首版状态](HPDESK_SKIN_RING3_2026-12-26.md)、`evidence-hpdesk-skin-2026-12-26/08-sidebar-installed-hug3-apps.png`、`09-missing-requires-banner.png`）。本文下方旧右侧面板坐标/旧截图作为 D2a 历史证据保留。
+
 > 对应路线 [DEV_ENABLEMENT_ROUTE_2026-12-26.md](../planning/DEV_ENABLEMENT_ROUTE_2026-12-26.md) 的 **D2**。本文件把 D2 分为两段，避免把阶段成果写成完整支持：
 > - **D2a 启动链路（已完成并有 QEMU 证据）**：HUG3 manifest `requires`、注册表第 9 列、`hepu-runapp` 启动 helper、默认 ring3 桌面外部应用面板与刷新、缺库提示与错误横幅、默认镜像注入。
 > - **D2b X11 会话切换（未完成）**：通用 `session-x11` 桌面显示/输入交接与 `/usr/bin/hepu-x11-session.sh`、CS 资源迁 `/data/apps/cs16`、manifest `args`/`env` 与 `min_memory_mb` 运行时检查等，见第 3 节与 `OPEN-D2-X11-01`。

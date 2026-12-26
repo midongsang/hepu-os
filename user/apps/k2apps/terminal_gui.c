@@ -119,7 +119,7 @@ static void draw_ui(hdesk_t *d)
     hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
     hdesk_fill_rect(d, 0, 0, WIN_W, 34, HUI_COLOR_TOPBAR);
     hdesk_draw_text(d, 12, 10, "TERMINAL  /bin/shell.elf", 2, HUI_COLOR_TEXT);
-    hdesk_fill_rect(d, 8, 40, WIN_W - 16, WIN_H - 78, 0x000C121A);
+    hdesk_fill_rect(d, 8, 40, WIN_W - 16, WIN_H - 78, 0x00F4EFE5);
     hdesk_draw_frame(d, 8, 40, WIN_W - 16, WIN_H - 78, 2, HUI_COLOR_BORDER);
 
     for (int i = 0; i < g_nlines && i < ROWS; i++) {

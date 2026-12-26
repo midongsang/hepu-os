@@ -182,7 +182,7 @@ static void draw_ui(hdesk_t *d)
     hdesk_draw_text(d, 12, 10, "CALCULATOR  USERSPACE APP", 2, HUI_COLOR_TEXT);
 
     /* 显示区 */
-    hdesk_fill_rect(d, PAD, 44, WIN_W - PAD * 2, 56, 0x00141C28u);
+    hdesk_fill_rect(d, PAD, 44, WIN_W - PAD * 2, 56, 0x00EFE6D7u);
     hdesk_draw_frame(d, PAD, 44, WIN_W - PAD * 2, 56, 2, HUI_COLOR_BORDER);
     char disp[24];
     display_str(disp);
@@ -213,7 +213,9 @@ static void draw_ui(hdesk_t *d)
             bg = HUI_COLOR_ACCENT;
         hdesk_fill_rect(d, rx, ry, rw, rh, bg);
         hdesk_draw_frame(d, rx, ry, rw, rh, 2, HUI_COLOR_BORDER);
-        hui_draw_text_center(&d->surf, rx, ry + 20, rw, k, 3, HUI_COLOR_TEXT);
+        uint32_t fg = (k[0] == 'C' || k[0] == '=' || k[0] == '+' || k[0] == '-' ||
+                       k[0] == '*' || k[0] == '/') ? 0x00FAF6EEu : HUI_COLOR_TEXT;
+        hui_draw_text_center(&d->surf, rx, ry + 20, rw, k, 3, fg);
     }
     hdesk_draw_text(d, PAD, WIN_H - 14, "MOUSE OR KEYBOARD    ESC TO EXIT", 1,
                     HUI_COLOR_MUTED);

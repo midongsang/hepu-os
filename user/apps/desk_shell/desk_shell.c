@@ -28,15 +28,26 @@ typedef struct {
 #define O_CREAT  0x40
 
 #define MAX_WINS       6
-#define TOPBAR_H       40
-#define DOCK_H         58
-#define TASKBAR_H      28
+#define TOPBAR_H       44
+#define TASKBAR_H      34
 #define LAUNCH_CMD_MAX 128
 #define MAX_EXT_APPS   8
-#define EXT_PANEL_W    188
-#define EXT_BTN_H      36
-#define EXT_GAP        6
 #define EXT_ERR_PATH   "/tmp/hepu-runapp.err"
+
+/* hpdesk-style ring3 appearance */
+#define SIDE_X         10
+#define SIDE_Y         48
+#define SIDE_W         280
+#define SIDE_H         566
+#define APP_CELL_W     84
+#define APP_CELL_H     86
+#define APP_COLS       3
+#define APP_ROWS       5
+#define APP_GRID_X     14
+#define APP_GRID_Y     76
+#define APP_ICON_SZ    58
+#define N_BUILTIN_APPS 6
+#define BG_CACHE_MAX_PIXELS (1024 * 768)
 
 typedef struct {
     char app_id[65];
@@ -77,16 +88,33 @@ static hdesk_ipc_msg_t g_rx __attribute__((aligned(4096)));
 static int g_fd_launch = -1;
 static int g_loop_ticks;
 static int g_exit_armed_until;
-static const char *const g_dock_labels[7] = {"TERM", "FILES", "TASKS", "SET", "NOTES", "CALC", "EXIT"};
-static const char *const g_dock_paths[7] = {
+static const char *const g_app_labels[N_BUILTIN_APPS] = {
+    "TERMINAL", "FILES", "TASKS", "SETTINGS", "NOTES", "CALCULATOR"
+};
+static const char *const g_app_paths[N_BUILTIN_APPS] = {
     "/bin/terminal_gui.elf", "/bin/files_gui.elf", "/bin/tasks_gui.elf",
-    "/bin/settings_gui.elf", "/bin/notes_gui.elf", "/bin/calculator_gui.elf", 0
+    "/bin/settings_gui.elf", "/bin/notes_gui.elf", "/bin/calculator_gui.elf"
 };
 static ext_app_t g_ext[MAX_EXT_APPS];
 static int g_ext_count;
 static char g_ext_err[128];
 static char g_ext_err_seen[128];
 static int g_ext_err_until;
+static int g_sidebar_open;
+static int g_side_tab; /* 0=apps, 1=weather */
+
+typedef struct {
+    uint32_t topbar, topfg, side, sidefg, sidemuted, sideborder;
+    uint32_t accent, tile, tilehot, tileglyph;
+    uint32_t window, title, titleunf, border, text, muted, btn, btnhot;
+    uint32_t err, ok, shadow;
+} desk_pal_t;
+static desk_pal_t g_pal;
+static uint32_t g_bg_cache[BG_CACHE_MAX_PIXELS];
+static int g_bg_cache_theme = -1;
+static int g_bg_cache_w, g_bg_cache_h;
+static uint64_t g_now_sec;
+static int g_clock_minute = -1;
 
 static void msleep(uint32_t ms) { syscall1(SYS_SLEEP, (uint64_t)ms); }
 
@@ -321,22 +349,31 @@ static void reload_ext_apps(void)
     }
 }
 
-static void ext_metrics(int *px, int *py, int *pw, int *ph)
+static int tile_count(void)
 {
-    if (px) *px = (int)g_fw - EXT_PANEL_W - 16;
-    if (py) *py = TOPBAR_H + 14;
-    if (pw) *pw = EXT_PANEL_W;
-    if (ph) *ph = (g_ext_count > 0) ? (24 + g_ext_count * (EXT_BTN_H + EXT_GAP)) : 0;
+    int n = N_BUILTIN_APPS + g_ext_count;
+    if (n > APP_COLS * APP_ROWS) n = APP_COLS * APP_ROWS;
+    return n;
 }
 
-static int hit_ext_app(int x, int y)
+static void tile_cell_rect(int idx, int *x, int *y, int *w, int *h)
 {
-    if (g_ext_count <= 0) return -1;
-    int py = TOPBAR_H + 14 + 24;
-    if (x < (int)g_fw - EXT_PANEL_W - 16 || x >= (int)g_fw - 16) return -1;
-    for (int i = 0; i < g_ext_count; i++) {
-        int by = py + i * (EXT_BTN_H + EXT_GAP);
-        if (y >= by && y < by + EXT_BTN_H) return i;
+    int col = idx % APP_COLS;
+    int row = idx / APP_COLS;
+    if (x) *x = SIDE_X + APP_GRID_X + col * APP_CELL_W;
+    if (y) *y = SIDE_Y + APP_GRID_Y + row * APP_CELL_H;
+    if (w) *w = APP_CELL_W;
+    if (h) *h = APP_CELL_H;
+}
+
+static int sidebar_tile_at(int x, int y)
+{
+    if (!g_sidebar_open || g_side_tab != 0) return -1;
+    int n = tile_count();
+    for (int i = 0; i < n; i++) {
+        int cx, cy, cw, ch;
+        tile_cell_rect(i, &cx, &cy, &cw, &ch);
+        if (x >= cx && x < cx + cw && y >= cy && y < cy + ch) return i;
     }
     return -1;
 }
@@ -436,7 +473,7 @@ static int hit_window(int x, int y)
 static void clamp_win(shell_win_t *w)
 {
     int max_x = (int)g_fw - w->w - 8;
-    int max_y = (int)g_fh - DOCK_H - TASKBAR_H - (w->h + HDESK_TITLE_H) - 8;
+    int max_y = (int)g_fh - TASKBAR_H - 10 - (w->h + HDESK_TITLE_H);
     if (max_x < 8) max_x = 8;
     if (max_y < TOPBAR_H + 4) max_y = TOPBAR_H + 4;
     if (w->x < 8) w->x = 8;
@@ -445,61 +482,54 @@ static void clamp_win(shell_win_t *w)
     if (w->y > max_y) w->y = max_y;
 }
 
-/* Dock 七个按钮：TERM FILES TASKS SET NOTES CALC EXIT */
-static void dock_metrics(int *sx, int *sy, int *sw, int *sh)
+static int in_rect(int px, int py, int x, int y, int w, int h)
 {
-    int tw = 112, gap = 6;
-    int avail = (int)g_fw - 24;
-    tw = (avail - gap * 6) / 7;
-    if (tw > 112) tw = 112;
-    if (tw < 48) tw = 48;
-    int total = 7 * tw + 6 * gap;
-    int bx = ((int)g_fw - total) / 2;
-    int by = (int)g_fh - 46;
-    if (sx) *sx = bx;
-    if (sy) *sy = by;
-    if (sw) *sw = tw;
-    if (sh) *sh = 32;
+    return px >= x && px < x + w && py >= y && py < y + h;
 }
 
-static int hit_dock(int x, int y)
-{
-    int sx, sy, tw, th;
-    dock_metrics(&sx, &sy, &tw, &th);
-    for (int i = 0; i < 7; i++) {
-        int bx = sx + i * (tw + 6);
-        if (x >= bx && x < bx + tw && y >= sy && y < sy + th) return i;
-    }
-    return -1;
-}
-
-/* 任务栏：Dock 上方一条窗口条，最小化窗口也留在这里可恢复。 */
+/* Taskbar appears only while windows exist (hpdesk style: clean desktop when
+ * empty). It stays centered and narrow enough not to overlap the weather card. */
 static void taskbar_metrics(int *sx, int *sy, int *sw, int *sh, int *chipw)
 {
-    int y = (int)g_fh - DOCK_H - TASKBAR_H;
-    if (sy) *sy = y;
-    if (sx) *sx = 8;
-    if (sw) *sw = (int)g_fw - 16;
-    if (sh) *sh = TASKBAR_H - 4;
-    int cw = 150, gap = 4;
-    if (g_nwin > 0) {
-        cw = ((int)g_fw - 16 - (g_nwin - 1) * gap - 4) / g_nwin;
-        if (cw > 150) cw = 150;
-        if (cw < 60) cw = 60;
+    int n = g_nwin;
+    int pad = 8, gap = 4;
+    int avail = (int)g_fw - 2 * 180;
+    if (avail < 360) avail = (int)g_fw - 24;
+    int cw = 140;
+    if (n > 0) {
+        cw = (avail - pad * 2 - (n - 1) * gap) / n;
+        if (cw > 140) cw = 140;
+        if (cw < 72) cw = 72;
     }
+    int total = pad * 2 + (n > 0 ? n * cw + (n - 1) * gap : 0);
+    if (sx) *sx = ((int)g_fw - total) / 2;
+    if (sy) *sy = (int)g_fh - 40;
+    if (sw) *sw = total;
+    if (sh) *sh = 32;
     if (chipw) *chipw = cw;
 }
 
 static int hit_taskbar(int x, int y)
 {
+    if (g_nwin <= 0) return -1;
     int sx, sy, sw, sh, cw;
     taskbar_metrics(&sx, &sy, &sw, &sh, &cw);
     if (y < sy || y >= sy + sh) return -1;
     for (int i = 0; i < g_nwin; i++) {
-        int bx = sx + 2 + i * (cw + 4);
+        int bx = sx + 8 + i * (cw + 4);
         if (x >= bx && x < bx + cw) return i;
     }
     return -1;
+}
+
+static int hit_power_button(int x, int y)
+{
+    return in_rect(x, y, (int)g_fw - 42, 8, 34, 30);
+}
+
+static int hit_weather_card(int x, int y)
+{
+    return in_rect(x, y, (int)g_fw - 166, (int)g_fh - 126, 152, 106);
 }
 
 /* -------------------------------------------------------------------------
@@ -555,7 +585,7 @@ static void handle_connect(int sender, const hdesk_wire_t *req)
     if (w < 80) w = 80;
     if (h < 60) h = 60;
     int max_w = (int)g_fw - 24;
-    int max_h = (int)g_fh - DOCK_H - TOPBAR_H - 32;
+    int max_h = (int)g_fh - TOPBAR_H - TASKBAR_H - 48;
     if (max_w > 800) max_w = 800;
     if (max_h > 600) max_h = 600;
     if (w > max_w) w = max_w;
@@ -657,7 +687,7 @@ static void toggle_maximize(shell_win_t *w)
         w->x = 8;
         w->y = TOPBAR_H + 4;
         w->w = (int)g_fw - 16;
-        w->h = (int)g_fh - TOPBAR_H - DOCK_H - TASKBAR_H - 16;
+        w->h = (int)g_fh - TOPBAR_H - TASKBAR_H - 28;
         if (w->w < 120) w->w = 120;
         if (w->h < 80) w->h = 80;
     } else {
@@ -669,6 +699,17 @@ static void toggle_maximize(shell_win_t *w)
     printf("[DESK-SHELL] maximize win=%d on=%d x=%d y=%d w=%d h=%d\n",
            w->win_id, w->maximized, w->x, w->y, w->w, w->h);
     g_redraw = 1;
+}
+
+static void launch_tile(int idx)
+{
+    if (idx < 0) return;
+    if (idx < N_BUILTIN_APPS) {
+        launch_app(g_app_paths[idx]);
+        return;
+    }
+    int e = idx - N_BUILTIN_APPS;
+    if (e >= 0 && e < g_ext_count) launch_ext_app(e);
 }
 
 static void handle_input(void)
@@ -689,6 +730,9 @@ static void handle_input(void)
             if (ti >= 0) {
                 send_event_to_win(&g_wins[ti], HDESK_EV_KEY,
                                   (int)ev.code, 0, 0, (int)ev.buttons);
+                g_redraw = 1;
+            } else if (ev.code == 27 && g_sidebar_open) {
+                g_sidebar_open = 0;
                 g_redraw = 1;
             }
             /* 空桌面 ESC 不再退出桌面（最终桌面不允许误触退出）。 */
@@ -721,6 +765,58 @@ static void handle_input(void)
             }
 
             if (down) {
+                /* hpdesk-style left sidebar overlay */
+                if (!g_sidebar_open) {
+                    if (in_rect(ev.x, ev.y, SIDE_X, SIDE_Y, 34, 78)) {
+                        g_sidebar_open = 1;
+                        g_side_tab = 0;
+                        printf("[DESK-SHELL] sidebar open\n");
+                        g_redraw = 1;
+                        continue;
+                    }
+                } else if (in_rect(ev.x, ev.y, SIDE_X, SIDE_Y, SIDE_W, SIDE_H)) {
+                    if (in_rect(ev.x, ev.y, SIDE_X + SIDE_W - 40, SIDE_Y + 10, 32, 30)) {
+                        g_sidebar_open = 0;
+                        printf("[DESK-SHELL] sidebar close\n");
+                        g_redraw = 1;
+                        continue;
+                    }
+                    if (in_rect(ev.x, ev.y, SIDE_X + 14, SIDE_Y + 12, 124, 32)) {
+                        g_side_tab = 0;
+                        g_redraw = 1;
+                        continue;
+                    }
+                    if (in_rect(ev.x, ev.y, SIDE_X + 144, SIDE_Y + 12, 122, 32)) {
+                        g_side_tab = 1;
+                        g_redraw = 1;
+                        continue;
+                    }
+                    int tile = sidebar_tile_at(ev.x, ev.y);
+                    if (tile >= 0) {
+                        printf("[DESK-SHELL] app tile clicked idx=%d\n", tile);
+                        launch_tile(tile);
+                        g_sidebar_open = 0;
+                        g_redraw = 1;
+                        continue;
+                    }
+                    continue;
+                } else {
+                    g_sidebar_open = 0;
+                    g_redraw = 1;
+                }
+
+                if (hit_power_button(ev.x, ev.y)) {
+                    if (g_exit_armed_until > g_loop_ticks) {
+                        printf("[DESK-SHELL] power EXIT confirmed\n");
+                        g_quit = 1;
+                    } else {
+                        g_exit_armed_until = g_loop_ticks + 300;
+                        printf("[DESK-SHELL] power EXIT armed (click again within 3s)\n");
+                    }
+                    g_redraw = 1;
+                    continue;
+                }
+
                 /* 任务栏优先：点最小化窗口的 chip 恢复并抬升 */
                 int tb = hit_taskbar(ev.x, ev.y);
                 if (tb >= 0) {
@@ -731,37 +827,21 @@ static void handle_input(void)
                     g_redraw = 1;
                     continue;
                 }
-                int tile = hit_dock(ev.x, ev.y);
-                if (tile >= 0) {
-                    if (tile == 6) {
-                        if (g_exit_armed_until > g_loop_ticks) {
-                            printf("[DESK-SHELL] dock EXIT confirmed\n");
-                            g_quit = 1;
-                        } else {
-                            g_exit_armed_until = g_loop_ticks + 300;
-                            printf("[DESK-SHELL] dock EXIT armed (click again within 3s)\n");
-                        }
-                    } else if (tile >= 0 && g_dock_paths[tile]) {
-                        launch_app(g_dock_paths[tile]);
-                    }
+
+                if (hit_window(ev.x, ev.y) < 0 && hit_weather_card(ev.x, ev.y)) {
+                    g_sidebar_open = 1;
+                    g_side_tab = 1;
                     g_redraw = 1;
                     continue;
                 }
-                if (hit_window(ev.x, ev.y) < 0) {
-                    int exi = hit_ext_app(ev.x, ev.y);
-                    if (exi >= 0) {
-                        launch_ext_app(exi);
-                        g_redraw = 1;
-                        continue;
-                    }
-                }
+
                 int idx = hit_window(ev.x, ev.y);
                 if (idx >= 0) {
                     raise_win(idx);
                     idx = top_visible_win();
                     shell_win_t *w = &g_wins[idx];
                     int rgt = w->x + w->w;
-                    /* 标题栏按钮：X 关闭 / 方框最大化 / 横线最小化 */
+                    /* 标题栏圆形按钮：X 关闭 / 方框最大化 / 横线最小化 */
                     if (ev.y >= w->y + 4 && ev.y < w->y + 24) {
                         if (ev.x >= rgt - 26 && ev.x < rgt - 6) {
                             printf("[DESK-SHELL] title close clicked win=%d\n", w->win_id);
@@ -811,73 +891,156 @@ static void handle_input(void)
 }
 
 /* -------------------------------------------------------------------------
- * 合成与绘制
+ * hpdesk-style ring3 desktop appearance
  * ----------------------------------------------------------------------- */
-static void draw_cursor(void)
+static int isqrt_i(int v)
 {
-    if (g_cursor_x < 0 || g_cursor_y < 0) return;
-    int x = g_cursor_x, y = g_cursor_y;
-    for (int yy = 0; yy < 10; yy++) {
-        for (int xx = 0; xx < 10; xx++) {
-            int border = (xx == 0 || xx == 9 || yy == 0 || yy == 9);
-            int cross = (xx == 4 || xx == 5 || yy == 4 || yy == 5);
-            uint32_t c = border ? HUI_COLOR_CURSOR :
-                         (cross ? HUI_COLOR_CURSOR2 : HUI_COLOR_CURSOR);
-            hui_fill_rect(&g_surf, x + xx + 1, y + yy + 1, 1, 1, c);
+    int r = 0;
+    if (v < 0) return 0;
+    while ((r + 1) * (r + 1) <= v) r++;
+    return r;
+}
+
+static uint32_t blend_rgb(uint32_t dst, uint32_t src, int alpha)
+{
+    int ia = 255 - alpha;
+    int dr = (int)((dst >> 16) & 0xFF), dg = (int)((dst >> 8) & 0xFF), db = (int)(dst & 0xFF);
+    int sr = (int)((src >> 16) & 0xFF), sg = (int)((src >> 8) & 0xFF), sb = (int)(src & 0xFF);
+    int r = (dr * ia + sr * alpha) / 255;
+    int g = (dg * ia + sg * alpha) / 255;
+    int b = (db * ia + sb * alpha) / 255;
+    return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+}
+
+static void fill_round_rect_blend(hui_surf_t *s, int x, int y, int w, int h,
+                                  int r, uint32_t color, int alpha)
+{
+    if (!s || !s->px || w <= 0 || h <= 0) return;
+    if (r > w / 2) r = w / 2;
+    if (r > h / 2) r = h / 2;
+    if (r < 0) r = 0;
+    for (int ry = 0; ry < h; ry++) {
+        int inset = 0;
+        if (r > 0) {
+            if (ry < r) {
+                int d = r - 1 - ry;
+                int ins = r - isqrt_i(r * r - d * d);
+                if (ins > inset) inset = ins;
+            }
+            int from_b = h - 1 - ry;
+            if (from_b < r) {
+                int d = r - 1 - from_b;
+                int ins = r - isqrt_i(r * r - d * d);
+                if (ins > inset) inset = ins;
+            }
         }
+        int x0 = x + inset;
+        int x1 = x + w - inset;
+        int yy = y + ry;
+        if (yy < 0 || yy >= s->h) continue;
+        if (x0 < 0) x0 = 0;
+        if (x1 > s->w) x1 = s->w;
+        if (x0 >= x1) continue;
+        uint32_t *row = s->px + (uint32_t)yy * (uint32_t)s->stride;
+        for (int xx = x0; xx < x1; xx++)
+            row[xx] = blend_rgb(row[xx], color, alpha);
     }
 }
 
-static void draw_dock(void)
+static void fill_round_rect(hui_surf_t *s, int x, int y, int w, int h,
+                            int r, uint32_t color)
 {
-    int sx, sy, tw, th;
-    dock_metrics(&sx, &sy, &tw, &th);
-    int gap = 6;
-    int bar_x = sx - 10, bar_y = sy - 9;
-    int bar_w = 7 * tw + 6 * gap + 20, bar_h = 48;
-    hui_fill_rect(&g_surf, bar_x + 4, bar_y + 5, bar_w, bar_h, 0x00080C14u);
-    hui_fill_rect(&g_surf, bar_x, bar_y, bar_w, bar_h, 0x00202834u);
-    hui_draw_frame(&g_surf, bar_x, bar_y, bar_w, bar_h, 2, HUI_COLOR_BORDER);
-
-    int text_scale = (tw >= 88) ? 2 : 1;
-    int armed = g_exit_armed_until > g_loop_ticks;
-    for (int i = 0; i < 7; i++) {
-        int bx = sx + i * (tw + gap), by = sy;
-        int hot = g_cursor_x >= bx && g_cursor_x < bx + tw &&
-                  g_cursor_y >= by && g_cursor_y < by + th;
-        uint32_t fill = (i == 6) ? (hot ? 0x00804040u : 0x00503030u)
-                                 : (hot ? HUI_COLOR_BTN_HOT : HUI_COLOR_BTN);
-        hui_fill_rect(&g_surf, bx, by, tw, th, fill);
-        hui_draw_frame(&g_surf, bx, by, tw, th, 2, HUI_COLOR_BORDER);
-        const char *label = (i == 6 && armed) ? "SURE" : g_dock_labels[i];
-        int ty = by + (th - 16 * text_scale) / 2;
-        hui_draw_text_center(&g_surf, bx, ty, tw, label, text_scale, HUI_COLOR_TEXT);
+    if (!s || !s->px || w <= 0 || h <= 0) return;
+    if (r > w / 2) r = w / 2;
+    if (r > h / 2) r = h / 2;
+    if (r < 0) r = 0;
+    for (int ry = 0; ry < h; ry++) {
+        int inset = 0;
+        if (r > 0) {
+            if (ry < r) {
+                int d = r - 1 - ry;
+                int ins = r - isqrt_i(r * r - d * d);
+                if (ins > inset) inset = ins;
+            }
+            int from_b = h - 1 - ry;
+            if (from_b < r) {
+                int d = r - 1 - from_b;
+                int ins = r - isqrt_i(r * r - d * d);
+                if (ins > inset) inset = ins;
+            }
+        }
+        hui_fill_rect(s, x + inset, y + ry, w - inset * 2, 1, color);
     }
 }
 
-static void draw_taskbar(void)
+static void fill_circle(hui_surf_t *s, int cx, int cy, int r, uint32_t color)
 {
-    int sx, sy, sw, sh, cw;
-    taskbar_metrics(&sx, &sy, &sw, &sh, &cw);
-    hui_fill_rect(&g_surf, 0, sy, (int)g_fw, TASKBAR_H, 0x00141C26u);
-    hui_fill_rect(&g_surf, 0, sy, (int)g_fw, 1, HUI_COLOR_BORDER);
-    for (int i = 0; i < g_nwin; i++) {
-        int bx = sx + 2 + i * (cw + 4);
-        int focused = (i == top_visible_win());
-        uint32_t fill = g_wins[i].minimized ? 0x00202834u :
-                        (focused ? 0x00304858u : 0x0028303Cu);
-        if (g_cursor_x >= bx && g_cursor_x < bx + cw &&
-            g_cursor_y >= sy + 2 && g_cursor_y < sy + sh)
-            fill = HUI_COLOR_BTN_HOT;
-        hui_fill_rect(&g_surf, bx, sy + 2, cw, sh - 2, fill);
-        hui_draw_frame(&g_surf, bx, sy + 2, cw, sh - 2, 1, HUI_COLOR_BORDER);
-        char t[20];
-        int k = 0;
-        const char *src = g_wins[i].title[0] ? g_wins[i].title : "APP";
-        for (; src[k] && k < 15; k++) t[k] = src[k];
-        t[k] = 0;
-        hui_draw_text(&g_surf, bx + 6, sy + 7, t, 1,
-                      g_wins[i].minimized ? HUI_COLOR_MUTED : HUI_COLOR_TEXT);
+    if (!s || !s->px || r <= 0) return;
+    for (int dy = -r; dy <= r; dy++) {
+        int dx = isqrt_i(r * r - dy * dy);
+        hui_fill_rect(s, cx - dx, cy + dy, dx * 2 + 1, 1, color);
+    }
+}
+
+static void draw_card(int x, int y, int w, int h, int r,
+                      uint32_t fill, uint32_t border, int shadow)
+{
+    if (shadow) fill_round_rect_blend(&g_surf, x + 4, y + 6, w, h, r, 0x000000, 48);
+    fill_round_rect(&g_surf, x - 1, y - 1, w + 2, h + 2, r + 1, border);
+    fill_round_rect(&g_surf, x, y, w, h, r, fill);
+}
+
+static uint32_t lerp_rgb(uint32_t a, uint32_t b, int t)
+{
+    if (t < 0) t = 0;
+    if (t > 256) t = 256;
+    int ar = (int)((a >> 16) & 0xFF), ag = (int)((a >> 8) & 0xFF), ab = (int)(a & 0xFF);
+    int br = (int)((b >> 16) & 0xFF), bg = (int)((b >> 8) & 0xFF), bb = (int)(b & 0xFF);
+    int r = (ar * (256 - t) + br * t) >> 8;
+    int g = (ag * (256 - t) + bg * t) >> 8;
+    int bl = (ab * (256 - t) + bb * t) >> 8;
+    return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)bl;
+}
+
+static void load_pal(int theme)
+{
+    if (theme == 2) {
+        g_pal.topbar = 0x00211F26u; g_pal.topfg = 0x00F0EBE0u;
+        g_pal.side = 0x0026232Bu; g_pal.sidefg = 0x00F0EBE0u;
+        g_pal.sidemuted = 0x00AFA6B8u; g_pal.sideborder = 0x00423A48u;
+        g_pal.accent = 0x00C9A96Eu; g_pal.tile = 0x003B3342u;
+        g_pal.tilehot = 0x004C4254u; g_pal.tileglyph = 0x00F0EBE0u;
+        g_pal.window = 0x001F1D24u; g_pal.title = 0x002A2530u;
+        g_pal.titleunf = 0x00242029u; g_pal.border = 0x00463D4Fu;
+        g_pal.text = 0x00F0EBE0u; g_pal.muted = 0x00B0A6B8u;
+        g_pal.btn = 0x00332D3Bu; g_pal.btnhot = 0x00473E52u;
+        g_pal.err = 0x00D05A4Au; g_pal.ok = 0x0058B070u;
+        g_pal.shadow = 0x00000000u;
+    } else if (theme == 3) {
+        g_pal.topbar = 0x00F0E0C7u; g_pal.topfg = 0x00402D1Eu;
+        g_pal.side = 0x00FBF3E6u; g_pal.sidefg = 0x00402D1Eu;
+        g_pal.sidemuted = 0x008E7358u; g_pal.sideborder = 0x00DCC5A3u;
+        g_pal.accent = 0x00A56830u; g_pal.tile = 0x00C58B4Eu;
+        g_pal.tilehot = 0x00D9A467u; g_pal.tileglyph = 0x00FFF8ECu;
+        g_pal.window = 0x00FFF9F0u; g_pal.title = 0x00EAD9C0u;
+        g_pal.titleunf = 0x00DEC8AAu; g_pal.border = 0x00D0B38Bu;
+        g_pal.text = 0x00402D1Eu; g_pal.muted = 0x008E7358u;
+        g_pal.btn = 0x00EAD7BCu; g_pal.btnhot = 0x00D6B88Fu;
+        g_pal.err = 0x00B24A3Cu; g_pal.ok = 0x005A8C5Au;
+        g_pal.shadow = 0x0020150Cu;
+    } else {
+        /* hpdesk 0.69.3 light warm theme (default) */
+        g_pal.topbar = 0x00E8DFD0u; g_pal.topfg = 0x003D3226u;
+        g_pal.side = 0x00FAF6EEu; g_pal.sidefg = 0x003D3226u;
+        g_pal.sidemuted = 0x008A7A66u; g_pal.sideborder = 0x00D8CCB8u;
+        g_pal.accent = 0x00A87F42u; g_pal.tile = 0x00C9A96Eu;
+        g_pal.tilehot = 0x00D8B982u; g_pal.tileglyph = 0x00FAF6EEu;
+        g_pal.window = 0x00FAF6EEu; g_pal.title = 0x00E8DFD0u;
+        g_pal.titleunf = 0x00D9CCB8u; g_pal.border = 0x00C9B99Cu;
+        g_pal.text = 0x003D3226u; g_pal.muted = 0x008A7A66u;
+        g_pal.btn = 0x00EFE6D7u; g_pal.btnhot = 0x00DCC9A8u;
+        g_pal.err = 0x00B24A3Cu; g_pal.ok = 0x005A8C5Au;
+        g_pal.shadow = 0x001B2F35u;
     }
 }
 
@@ -892,39 +1055,369 @@ static int read_theme(void)
     return 1;
 }
 
-static void draw_background(void)
+static void build_bg_cache(int theme, int w, int h)
 {
-    int theme = read_theme();
-    uint32_t bg = 0x00101828u, top = HUI_COLOR_TOPBAR, accent = HUI_COLOR_ACCENT;
-    uint32_t band0 = 0x00142030u;
-    if (theme == 2) { bg = 0x00101C16u; band0 = 0x0016241Cu; top = 0x00203C2Cu; accent = 0x0040A070u; }
-    else if (theme == 3) { bg = 0x00201A14u; band0 = 0x002C2218u; top = 0x00403020u; accent = 0x00C09050u; }
-    hui_fill_rect(&g_surf, 0, 0, (int)g_fw, (int)g_fh, bg);
-    for (int i = 0; i < 6; i++) {
-        uint32_t c = band0 + (uint32_t)(i * 0x00010202u);
-        hui_fill_rect(&g_surf, 0, 120 + i * 88, (int)g_fw, 88, c);
+    uint32_t c00 = 0x0E3644u, c10 = 0x1C4954u, c01 = 0x14424Cu, c11 = 0x546452u;
+    if (theme == 2) { c00 = 0x10161Bu; c10 = 0x1B242Au; c01 = 0x161D22u; c11 = 0x3A3028u; }
+    else if (theme == 3) { c00 = 0x3D2B21u; c10 = 0x5A3E2Bu; c01 = 0x4B3325u; c11 = 0x9A744Au; }
+    int dw = w > 1 ? w - 1 : 1;
+    int dh = h > 1 ? h - 1 : 1;
+    for (int y = 0; y < h; y++) {
+        int v = y * 256 / dh;
+        uint32_t *row = g_bg_cache + y * w;
+        for (int x = 0; x < w; x++) {
+            int u = x * 256 / dw;
+            uint32_t top = lerp_rgb(c00, c10, u);
+            uint32_t bot = lerp_rgb(c01, c11, u);
+            row[x] = lerp_rgb(top, bot, v);
+        }
     }
-    hui_fill_rect(&g_surf, 0, 0, (int)g_fw, TOPBAR_H, top);
-    hui_fill_rect(&g_surf, 0, TOPBAR_H, (int)g_fw, 2, accent);
-    hui_draw_text(&g_surf, 18, 10, "HEPU DESKTOP", 2, HUI_COLOR_TEXT);
-    hui_draw_text(&g_surf, 218, 12, "64-BIT RING3 SHELL", 2, HUI_COLOR_MUTED);
-    hui_draw_text(&g_surf, 524, 12, "K2 FINAL DEFAULT", 2, accent);
+    g_bg_cache_theme = theme;
+    g_bg_cache_w = w;
+    g_bg_cache_h = h;
+}
 
-    char right[96];
+static void draw_wallpaper(int theme)
+{
+    int w = (int)g_fw, h = (int)g_fh;
+    if (w <= 0 || h <= 0) return;
+    if (w * h <= BG_CACHE_MAX_PIXELS) {
+        if (g_bg_cache_theme != theme || g_bg_cache_w != w || g_bg_cache_h != h)
+            build_bg_cache(theme, w, h);
+        for (int y = 0; y < h; y++) {
+            uint32_t *drow = g_surf.px + (uint32_t)y * (uint32_t)g_surf.stride;
+            const uint32_t *srow = g_bg_cache + y * w;
+            for (int x = 0; x < w; x++) drow[x] = srow[x];
+        }
+    } else {
+        uint32_t base = 0x001B3D46u;
+        if (theme == 2) base = 0x00161B20u;
+        else if (theme == 3) base = 0x00523A2Au;
+        hui_fill_rect(&g_surf, 0, 0, w, h, base);
+        for (int i = 0; i < 8; i++)
+            hui_fill_rect(&g_surf, 0, i * h / 8, w, h / 8 + 1,
+                          lerp_rgb(base, theme == 2 ? 0x003A3028u : 0x00546452u, i * 32));
+    }
+}
+
+/* ---- civil time (RTC seconds are local wall clock; no timezone shift) ---- */
+static void civil_from_days(int64_t z, int *yy, int *mm, int *dd)
+{
+    z += 719468;
+    int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+    unsigned doe = (unsigned)(z - era * 146097);
+    unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    int y = (int)yoe + (int)era * 400;
+    unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    unsigned mp = (5 * doy + 2) / 153;
+    unsigned d = doy - (153 * mp + 2) / 5 + 1;
+    unsigned m = mp + (mp < 10 ? 3 : -9);
+    y += (m <= 2);
+    *yy = y; *mm = (int)m; *dd = (int)d;
+}
+
+static int clock_valid(void) { return g_now_sec >= 946684800ULL; }
+
+static void clock_hhmm(char *out)
+{
+    if (!clock_valid()) {
+        out[0] = '-'; out[1] = '-'; out[2] = ':'; out[3] = '-'; out[4] = '-'; out[5] = 0;
+        return;
+    }
+    int sec = (int)(g_now_sec % 86400ULL);
+    int hh = sec / 3600, mi = (sec % 3600) / 60;
+    out[0] = (char)('0' + hh / 10); out[1] = (char)('0' + hh % 10);
+    out[2] = ':';
+    out[3] = (char)('0' + mi / 10); out[4] = (char)('0' + mi % 10);
+    out[5] = 0;
+}
+
+static void clock_date(char *out, int cap)
+{
     int pos = 0;
-    append_str(right, &pos, sizeof(right), "WINDOWS ");
-    append_int(right, &pos, sizeof(right), g_nwin);
-    append_str(right, &pos, sizeof(right), " / MAX ");
-    append_int(right, &pos, sizeof(right), MAX_WINS);
-    hui_draw_text(&g_surf, (int)g_fw - 232, 12, right, 2, accent);
-
-    if (g_nwin == 0) {
-        hui_draw_text(&g_surf, 80, 170, "USERSPACE DESKTOP", 3, HUI_COLOR_TEXT);
-        hui_draw_text(&g_surf, 80, 224, "TERM / FILES / TASKS / SET / NOTES / CALC", 2, HUI_COLOR_MUTED);
-        hui_draw_text(&g_surf, 80, 260, "WINDOWS USE IPC + SHARED SURFACES", 2, HUI_COLOR_MUTED);
-        hui_draw_text(&g_surf, 80, 296, "DOCK EXIT REQUIRES A SECOND CONFIRM CLICK", 2, HUI_COLOR_MUTED);
-        hui_draw_text(&g_surf, 80, 344, "DESKTOP FAILURE FALLS BACK TO TEXT MODE", 2, accent);
+    if (!clock_valid()) {
+        append_str(out, &pos, cap, "HEPUOS DESKTOP");
+        return;
     }
+    static const char *const wd[7] = {
+        "SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY",
+        "THURSDAY", "FRIDAY", "SATURDAY"
+    };
+    static const char *const mo[12] = {
+        "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
+        "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
+    };
+    int64_t days = (int64_t)(g_now_sec / 86400ULL);
+    int y, m, d;
+    civil_from_days(days, &y, &m, &d);
+    int w = (int)((days + 4) % 7);
+    if (w < 0) w += 7;
+    append_str(out, &pos, cap, wd[w]);
+    append_str(out, &pos, cap, ", ");
+    append_str(out, &pos, cap, mo[(m - 1) % 12]);
+    append_str(out, &pos, cap, " ");
+    append_int(out, &pos, cap, d);
+}
+
+static int update_clock(void)
+{
+    uint64_t now = time();
+    g_now_sec = now;
+    int minute = clock_valid() ? (int)((now % 86400ULL) / 60ULL) : -1;
+    if (minute != g_clock_minute) {
+        g_clock_minute = minute;
+        return 1;
+    }
+    return 0;
+}
+
+/* ---- icons ---- */
+static void draw_wifi_icon(int cx, int cy, uint32_t col)
+{
+    hui_fill_rect(&g_surf, cx - 2, cy + 5, 5, 3, col);
+    hui_fill_rect(&g_surf, cx - 5, cy + 1, 11, 2, col);
+    hui_fill_rect(&g_surf, cx - 9, cy - 4, 19, 2, col);
+    hui_fill_rect(&g_surf, cx - 3, cy + 1, 7, 2, col);
+    hui_fill_rect(&g_surf, cx - 7, cy - 4, 15, 2, col);
+}
+
+static void draw_volume_icon(int cx, int cy, uint32_t col)
+{
+    hui_fill_rect(&g_surf, cx - 8, cy - 3, 5, 7, col);
+    hui_fill_rect(&g_surf, cx - 4, cy - 6, 3, 13, col);
+    hui_fill_rect(&g_surf, cx - 1, cy - 4, 3, 9, col);
+    hui_fill_rect(&g_surf, cx + 4, cy - 5, 2, 11, col);
+    hui_fill_rect(&g_surf, cx + 8, cy - 3, 2, 7, col);
+}
+
+static void draw_gear_icon(int cx, int cy, uint32_t col, uint32_t bg)
+{
+    fill_circle(&g_surf, cx, cy, 9, col);
+    hui_fill_rect(&g_surf, cx - 2, cy - 12, 5, 5, col);
+    hui_fill_rect(&g_surf, cx - 2, cy + 8, 5, 5, col);
+    hui_fill_rect(&g_surf, cx - 12, cy - 2, 5, 5, col);
+    hui_fill_rect(&g_surf, cx + 8, cy - 2, 5, 5, col);
+    fill_circle(&g_surf, cx, cy, 4, bg);
+}
+
+static void draw_power_icon(int cx, int cy, uint32_t col, uint32_t bg)
+{
+    fill_circle(&g_surf, cx, cy + 1, 8, col);
+    fill_circle(&g_surf, cx, cy + 1, 5, bg);
+    hui_fill_rect(&g_surf, cx - 2, cy - 11, 4, 10, col);
+}
+
+static void draw_text_shadow(int x, int y, const char *text, int scale,
+                             uint32_t color, uint32_t shadow)
+{
+    hui_draw_text(&g_surf, x + 2, y + 2, text, scale, shadow);
+    hui_draw_text(&g_surf, x, y, text, scale, color);
+}
+
+static void draw_topbar(void)
+{
+    int fw = (int)g_fw;
+    char tb[8];
+    clock_hhmm(tb);
+
+    /* left status pill */
+    draw_card(10, 8, 122, 32, 16, g_pal.topbar, g_pal.sideborder, 1);
+    fill_circle(&g_surf, 27, 24, 4, g_pal.accent);
+    fill_circle(&g_surf, 44, 24, 4, g_pal.btnhot);
+    fill_circle(&g_surf, 61, 24, 4, g_pal.btnhot);
+    hui_draw_text(&g_surf, 78, 21, "HEPU", 1, g_pal.topfg);
+
+    /* center capsule clock */
+    int cw = 152, cx = (fw - cw) / 2;
+    draw_card(cx, 5, cw, 34, 17, g_pal.topbar, g_pal.sideborder, 1);
+    hui_draw_text_center(&g_surf, cx, 15, cw, tb, 2, g_pal.topfg);
+
+    /* right status pill + power */
+    int px = fw - 164;
+    draw_card(px, 8, 154, 32, 16, g_pal.topbar, g_pal.sideborder, 1);
+    draw_wifi_icon(px + 24, 25, g_pal.topfg);
+    draw_volume_icon(px + 58, 25, g_pal.topfg);
+    draw_gear_icon(px + 92, 24, g_pal.topfg, g_pal.topbar);
+    int pcx = px + 126, pcy = 24;
+    int hotp = hit_power_button(g_cursor_x, g_cursor_y);
+    int armed = g_exit_armed_until > g_loop_ticks;
+    uint32_t pbg = armed ? g_pal.err : (hotp ? g_pal.btnhot : g_pal.topbar);
+    if (armed || hotp) fill_circle(&g_surf, pcx, pcy, 12, pbg);
+    draw_power_icon(pcx, pcy, (armed ? 0x00FFFFFFu : g_pal.topfg), (armed || hotp) ? pbg : g_pal.topbar);
+
+    if (armed) {
+        int bw = 190;
+        int bx = (fw - bw) / 2;
+        draw_card(bx, TOPBAR_H + 4, bw, 26, 13, g_pal.err, g_pal.err, 1);
+        hui_draw_text_center(&g_surf, bx, TOPBAR_H + 12, bw, "CLICK POWER TO EXIT", 1, 0x00FFFFFFu);
+    }
+}
+
+static void draw_desktop_clock(void)
+{
+    char tb[8], date[64];
+    clock_hhmm(tb);
+    clock_date(date, sizeof(date));
+    uint32_t fg = (read_theme() == 1) ? 0x00E9C98Fu : 0x00F1E5CFu;
+    if (read_theme() == 3) fg = 0x00F4D7A5u;
+    draw_text_shadow(64, 74, tb, 5, fg, 0x00112026u);
+    draw_text_shadow(66, 126, date, 2, 0x00F1E5CFu, 0x00112026u);
+    draw_text_shadow(68, 154, "HEPUOS  RING3 DESKTOP", 1, 0x00C7D2C8u, 0x00112026u);
+}
+
+static void draw_app_glyph(int idx, int cx, int cy, uint32_t col, uint32_t bg)
+{
+    if (idx >= N_BUILTIN_APPS) {
+        const char *name = g_ext[idx - N_BUILTIN_APPS].name;
+        char c = name[0];
+        if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+        if (c < 'A' || c > 'Z') c = 'A';
+        char s[2] = { c, 0 };
+        hui_draw_text_center(&g_surf, cx - 20, cy - 7, 40, s, 2, col);
+        hui_fill_rect(&g_surf, cx - 14, cy + 15, 28, 3, col);
+        return;
+    }
+    switch (idx) {
+    case 0: /* terminal */
+        hui_draw_text(&g_surf, cx - 11, cy - 7, ">_", 2, col);
+        break;
+    case 1: /* files */
+        fill_round_rect(&g_surf, cx - 16, cy - 8, 32, 21, 4, col);
+        hui_fill_rect(&g_surf, cx - 16, cy - 13, 13, 7, col);
+        hui_fill_rect(&g_surf, cx - 10, cy - 3, 20, 2, bg);
+        break;
+    case 2: /* tasks */
+        hui_fill_rect(&g_surf, cx - 14, cy - 10, 28, 4, col);
+        hui_fill_rect(&g_surf, cx - 14, cy - 2, 28, 4, col);
+        hui_fill_rect(&g_surf, cx - 14, cy + 6, 19, 4, col);
+        fill_circle(&g_surf, cx + 10, cy + 8, 2, col);
+        break;
+    case 3: /* settings */
+        fill_circle(&g_surf, cx, cy, 10, col);
+        hui_fill_rect(&g_surf, cx - 2, cy - 14, 5, 6, col);
+        hui_fill_rect(&g_surf, cx - 2, cy + 8, 5, 6, col);
+        hui_fill_rect(&g_surf, cx - 14, cy - 2, 6, 5, col);
+        hui_fill_rect(&g_surf, cx + 8, cy - 2, 6, 5, col);
+        fill_circle(&g_surf, cx, cy, 4, bg);
+        break;
+    case 4: /* notes */
+        fill_round_rect(&g_surf, cx - 11, cy - 14, 22, 28, 4, col);
+        hui_fill_rect(&g_surf, cx - 6, cy - 8, 13, 2, bg);
+        hui_fill_rect(&g_surf, cx - 6, cy - 2, 13, 2, bg);
+        hui_fill_rect(&g_surf, cx - 6, cy + 4, 9, 2, bg);
+        break;
+    case 5: /* calculator */
+        fill_round_rect(&g_surf, cx - 11, cy - 14, 22, 28, 4, col);
+        hui_fill_rect(&g_surf, cx - 7, cy - 10, 14, 6, bg);
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++)
+                hui_fill_rect(&g_surf, cx - 8 + c * 6, cy - 1 + r * 5, 4, 3, bg);
+        break;
+    default:
+        hui_fill_rect(&g_surf, cx - 10, cy - 10, 20, 20, col);
+        break;
+    }
+}
+
+static void draw_sidebar(void)
+{
+    int hx = SIDE_X, hy = SIDE_Y;
+    if (!g_sidebar_open) {
+        int hot = in_rect(g_cursor_x, g_cursor_y, hx - 2, hy - 2, 36, 78);
+        draw_card(hx, hy, 30, 72, 12, hot ? g_pal.tilehot : g_pal.side,
+                  g_pal.sideborder, 1);
+        hui_draw_text(&g_surf, hx + 10, hy + 28, ">", 2, g_pal.sidefg);
+        return;
+    }
+
+    draw_card(hx, hy, SIDE_W, SIDE_H, 16, g_pal.side, g_pal.sideborder, 1);
+
+    /* tabs */
+    int t0x = hx + 14, t1x = hx + 144, ty = hy + 12, tw = 118, th = 28;
+    fill_round_rect(&g_surf, t0x, ty, tw, th, 14,
+                    g_side_tab == 0 ? g_pal.tile : g_pal.btn);
+    fill_round_rect(&g_surf, t1x, ty, tw, th, 14,
+                    g_side_tab == 1 ? g_pal.tile : g_pal.btn);
+    hui_draw_text_center(&g_surf, t0x, ty + 11, tw, "APPS", 1,
+                         g_side_tab == 0 ? g_pal.tileglyph : g_pal.sidefg);
+    hui_draw_text_center(&g_surf, t1x, ty + 11, tw, "WEATHER", 1,
+                         g_side_tab == 1 ? g_pal.tileglyph : g_pal.sidefg);
+
+    /* collapse button */
+    int ccx = hx + SIDE_W - 27, ccy = hy + 26;
+    int hotc = in_rect(g_cursor_x, g_cursor_y, hx + SIDE_W - 40, hy + 10, 32, 30);
+    fill_circle(&g_surf, ccx, ccy, 11, hotc ? g_pal.btnhot : g_pal.btn);
+    hui_draw_text_center(&g_surf, ccx - 10, ccy - 3, 20, "<<", 1, g_pal.sidefg);
+
+    if (g_side_tab == 0) {
+        hui_draw_text(&g_surf, hx + 18, hy + 50, "APPLICATIONS", 2, g_pal.sidefg);
+        int n = tile_count();
+        for (int i = 0; i < n; i++) {
+            int cx, cy, cw, ch;
+            tile_cell_rect(i, &cx, &cy, &cw, &ch);
+            int ix = cx + (cw - APP_ICON_SZ) / 2;
+            int iy = cy;
+            int hot = in_rect(g_cursor_x, g_cursor_y, cx, cy, cw, ch);
+            fill_round_rect_blend(&g_surf, ix + 2, iy + 4, APP_ICON_SZ, APP_ICON_SZ,
+                                  15, 0x000000, 36);
+            uint32_t tile = hot ? g_pal.tilehot : g_pal.tile;
+            fill_round_rect(&g_surf, ix - 1, iy - 1, APP_ICON_SZ + 2, APP_ICON_SZ + 2,
+                            15, g_pal.sideborder);
+            fill_round_rect(&g_surf, ix, iy, APP_ICON_SZ, APP_ICON_SZ, 14, tile);
+            draw_app_glyph(i, ix + APP_ICON_SZ / 2, iy + APP_ICON_SZ / 2,
+                           g_pal.tileglyph, tile);
+            const char *name = (i < N_BUILTIN_APPS) ? g_app_labels[i]
+                                                     : g_ext[i - N_BUILTIN_APPS].name;
+            char label[16];
+            int k = 0;
+            for (; name[k] && k < 11; k++) {
+                char c = name[k];
+                if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+                label[k] = c;
+            }
+            label[k] = 0;
+            hui_draw_text_center(&g_surf, cx, cy + 64, cw, label, 1,
+                                 hot ? g_pal.accent : g_pal.sidefg);
+        }
+        char foot[48];
+        int p = 0;
+        append_str(foot, &p, sizeof(foot), "HEPUOS 0.69  -  ");
+        append_int(foot, &p, sizeof(foot), n);
+        append_str(foot, &p, sizeof(foot), " APPS");
+        hui_draw_text_center(&g_surf, hx, hy + SIDE_H - 24, SIDE_W, foot, 1, g_pal.sidemuted);
+    } else {
+        hui_draw_text(&g_surf, hx + 18, hy + 52, "WEATHER", 2, g_pal.accent);
+        /* cloud glyph */
+        fill_circle(&g_surf, hx + 112, hy + 138, 28, g_pal.tile);
+        fill_circle(&g_surf, hx + 150, hy + 128, 34, g_pal.tile);
+        fill_circle(&g_surf, hx + 190, hy + 140, 24, g_pal.tile);
+        fill_round_rect(&g_surf, hx + 92, hy + 138, 112, 30, 15, g_pal.tile);
+        hui_draw_text(&g_surf, hx + 24, hy + 202, "NO NETWORK", 2, g_pal.sidefg);
+        hui_draw_text(&g_surf, hx + 24, hy + 230, "CONNECT TO UPDATE FORECAST", 1, g_pal.sidemuted);
+        hui_fill_rect(&g_surf, hx + 24, hy + 256, SIDE_W - 48, 1, g_pal.sideborder);
+        hui_draw_text(&g_surf, hx + 24, hy + 274, "TODAY      -- C", 2, g_pal.sidefg);
+        hui_draw_text(&g_surf, hx + 24, hy + 304, "TOMORROW   -- C", 2, g_pal.sidefg);
+        hui_draw_text(&g_surf, hx + 24, hy + 334, "HOURLY DATA UNAVAILABLE OFFLINE", 1, g_pal.sidemuted);
+        int bw = 132, bx = hx + 24, by = hy + 366;
+        fill_round_rect(&g_surf, bx, by, bw, 30, 15, g_pal.tile);
+        hui_draw_text_center(&g_surf, bx, by + 12, bw, "CHANGE", 1, g_pal.tileglyph);
+        hui_draw_text(&g_surf, hx + 24, hy + 424, "DESKTOP WEATHER WIDGET", 1, g_pal.sidemuted);
+        hui_draw_text(&g_surf, hx + 24, hy + 440, "NETWORK SERVICE OFFLINE", 1, g_pal.sidemuted);
+    }
+}
+
+static void draw_weather_card(void)
+{
+    int x = (int)g_fw - 166, y = (int)g_fh - 126, w = 152, h = 106;
+    int hot = in_rect(g_cursor_x, g_cursor_y, x, y, w, h);
+    draw_card(x, y, w, h, 14, g_pal.side, g_pal.sideborder, 1);
+    hui_draw_text(&g_surf, x + 14, y + 12, "WEATHER", 1, g_pal.accent);
+    hui_draw_text(&g_surf, x + 14, y + 30, "NO NETWORK", 2, g_pal.sidefg);
+    hui_draw_text(&g_surf, x + 14, y + 52, "OFFLINE - TAP CARD", 1, g_pal.sidemuted);
+    int bw = 84, bh = 22;
+    fill_round_rect(&g_surf, x + 14, y + 72, bw, bh, 11,
+                    hot ? g_pal.tilehot : g_pal.tile);
+    hui_draw_text_center(&g_surf, x + 14, y + 80, bw, "CHANGE", 1, g_pal.tileglyph);
 }
 
 static void blit_window(shell_win_t *w)
@@ -936,7 +1429,7 @@ static void blit_window(shell_win_t *w)
     int fast = (w->w == w->surf_w && w->h == w->surf_h);
     for (int yy = 0; yy < w->h; yy++) {
         int dy = sy + yy;
-        if (dy < TOPBAR_H || dy >= (int)g_fh - DOCK_H - TASKBAR_H) continue;
+        if (dy < TOPBAR_H || dy >= (int)g_fh) continue;
         uint32_t *drow = dst + (uint32_t)dy * (uint32_t)g_surf.stride;
         int syy = fast ? yy : (yy * w->surf_h / w->h);
         if (syy < 0) syy = 0;
@@ -953,10 +1446,24 @@ static void blit_window(shell_win_t *w)
     }
 }
 
-static void draw_title_button(int x, int y, int hot, uint32_t base, const char *glyph)
+static void draw_title_button(int cx, int cy, int kind, int hot, uint32_t base)
 {
-    hui_fill_rect(&g_surf, x, y, 20, 20, hot ? 0x00E06060u : base);
-    hui_draw_text(&g_surf, x + 4, y + 3, glyph, 2, HUI_COLOR_TEXT);
+    uint32_t bg = base;
+    uint32_t fg = g_pal.text;
+    if (kind == 0 && hot) { bg = g_pal.err; fg = 0x00FFFFFFu; }
+    else if (hot) bg = g_pal.btnhot;
+    fill_circle(&g_surf, cx, cy, 9, bg);
+    if (kind == 0) {
+        hui_draw_text(&g_surf, cx - 2, cy - 3, "X", 1, fg);
+    } else if (kind == 1) {
+        int s = 4;
+        hui_fill_rect(&g_surf, cx - s, cy - s, 2 * s + 1, 2, fg);
+        hui_fill_rect(&g_surf, cx - s, cy + s - 1, 2 * s + 1, 2, fg);
+        hui_fill_rect(&g_surf, cx - s, cy - s, 2, 2 * s + 1, fg);
+        hui_fill_rect(&g_surf, cx + s - 1, cy - s, 2, 2 * s + 1, fg);
+    } else {
+        hui_fill_rect(&g_surf, cx - 4, cy, 9, 2, fg);
+    }
 }
 
 static void draw_one_window(shell_win_t *w, int focused)
@@ -964,56 +1471,57 @@ static void draw_one_window(shell_win_t *w, int focused)
     if (w->minimized) return;
     int ox = w->x, oy = w->y;
     int ow = w->w, oh = w->h + HDESK_TITLE_H;
-    hui_fill_rect(&g_surf, ox + 6, oy + 8, ow, oh, 0x00080C14u);
-    hui_fill_rect(&g_surf, ox, oy, ow, oh, HUI_COLOR_WINDOW);
-    hui_fill_rect(&g_surf, ox, oy, ow, HDESK_TITLE_H,
-                  focused ? HUI_COLOR_TITLE : 0x003A342Cu);
-    hui_fill_rect(&g_surf, ox, oy + HDESK_TITLE_H, ow, 2,
-                  focused ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
-    hui_draw_frame(&g_surf, ox, oy, ow, oh, 2,
-                   focused ? HUI_COLOR_BORDER : 0x00605040u);
-    hui_draw_text(&g_surf, ox + 10, oy + 7,
+    fill_round_rect_blend(&g_surf, ox + 5, oy + 8, ow, oh, 12, 0x000000,
+                          focused ? 55 : 32);
+    fill_round_rect(&g_surf, ox - 2, oy - 2, ow + 4, oh + 4, 12,
+                    focused ? g_pal.border : g_pal.sideborder);
+    fill_round_rect(&g_surf, ox, oy, ow, oh, 10, g_pal.window);
+    uint32_t title = focused ? g_pal.title : g_pal.titleunf;
+    fill_round_rect(&g_surf, ox, oy, ow, HDESK_TITLE_H + 12, 10, title);
+    hui_fill_rect(&g_surf, ox, oy + HDESK_TITLE_H - 1, ow, 11, title);
+    hui_fill_rect(&g_surf, ox + 1, oy + HDESK_TITLE_H - 1, ow - 2, 1,
+                  focused ? g_pal.accent : g_pal.sideborder);
+    hui_draw_text(&g_surf, ox + 12, oy + 7,
                   w->title[0] ? w->title : "APP", 2,
-                  focused ? HUI_COLOR_TEXT : HUI_COLOR_MUTED);
+                  focused ? g_pal.text : g_pal.muted);
 
     int rgt = ox + ow;
-    int by = oy + 4;
-    draw_title_button(rgt - 26, by,
-        g_cursor_x >= rgt - 26 && g_cursor_x < rgt - 6 && g_cursor_y >= by && g_cursor_y < by + 20,
-        HUI_COLOR_ERR, "X");
-    draw_title_button(rgt - 50, by,
-        g_cursor_x >= rgt - 50 && g_cursor_x < rgt - 30 && g_cursor_y >= by && g_cursor_y < by + 20,
-        0x002F4858u, w->maximized ? "<>" : "[]");
-    draw_title_button(rgt - 74, by,
-        g_cursor_x >= rgt - 74 && g_cursor_x < rgt - 54 && g_cursor_y >= by && g_cursor_y < by + 20,
-        0x00304048u, "-");
+    int by = oy + 14;
+    int hotx = g_cursor_x, hoty = g_cursor_y;
+    draw_title_button(rgt - 16, by, 0,
+        hotx >= rgt - 26 && hotx < rgt - 6 && hoty >= by - 10 && hoty < by + 10,
+        g_pal.window);
+    draw_title_button(rgt - 40, by, 1,
+        hotx >= rgt - 50 && hotx < rgt - 30 && hoty >= by - 10 && hoty < by + 10,
+        g_pal.window);
+    draw_title_button(rgt - 64, by, 2,
+        hotx >= rgt - 74 && hotx < rgt - 54 && hoty >= by - 10 && hoty < by + 10,
+        g_pal.window);
 
     blit_window(w);
 }
 
-static void draw_ext_panel(void)
+static void draw_taskbar(void)
 {
-    if (g_ext_count <= 0) return;
-    int x, y, w, h;
-    ext_metrics(&x, &y, &w, &h);
-    hui_fill_rect(&g_surf, x + 3, y + 4, w, h, 0x00080C14u);
-    hui_fill_rect(&g_surf, x, y, w, h, 0x00141C26u);
-    hui_draw_frame(&g_surf, x, y, w, h, 2, HUI_COLOR_BORDER);
-    hui_draw_text(&g_surf, x + 10, y + 7, "INSTALLED APPS", 1, HUI_COLOR_ACCENT);
-    for (int i = 0; i < g_ext_count; i++) {
-        int by = y + 24 + i * (EXT_BTN_H + EXT_GAP);
-        int hot = g_cursor_x >= x && g_cursor_x < x + w &&
-                  g_cursor_y >= by && g_cursor_y < by + EXT_BTN_H;
-        hui_fill_rect(&g_surf, x + 6, by, w - 12, EXT_BTN_H,
-                      hot ? HUI_COLOR_BTN_HOT : HUI_COLOR_BTN);
-        hui_draw_frame(&g_surf, x + 6, by, w - 12, EXT_BTN_H, 2, HUI_COLOR_BORDER);
-        char label[22];
+    if (g_nwin <= 0) return;
+    int sx, sy, sw, sh, cw;
+    taskbar_metrics(&sx, &sy, &sw, &sh, &cw);
+    draw_card(sx, sy, sw, sh, 16, g_pal.side, g_pal.sideborder, 1);
+    for (int i = 0; i < g_nwin; i++) {
+        int bx = sx + 8 + i * (cw + 4), by = sy + 4, bh = sh - 8;
+        int focused = (i == top_visible_win());
+        int hot = in_rect(g_cursor_x, g_cursor_y, bx, by, cw, bh);
+        uint32_t fill;
+        uint32_t fg;
+        if (focused) { fill = g_pal.tile; fg = g_pal.tileglyph; }
+        else { fill = hot ? g_pal.btnhot : g_pal.btn; fg = g_wins[i].minimized ? g_pal.muted : g_pal.sidefg; }
+        fill_round_rect(&g_surf, bx, by, cw, bh, 11, fill);
+        char t[18];
         int k = 0;
-        for (; g_ext[i].name[k] && k < 18; k++) label[k] = g_ext[i].name[k];
-        label[k] = 0;
-        hui_draw_text(&g_surf, x + 16, by + 10, label, 1, HUI_COLOR_TEXT);
-        const char *tag = g_ext[i].session[0] ? g_ext[i].session : g_ext[i].runtime;
-        hui_draw_text(&g_surf, x + w - 60, by + 10, tag, 1, HUI_COLOR_MUTED);
+        const char *src = g_wins[i].title[0] ? g_wins[i].title : "APP";
+        for (; src[k] && k < 14 && k < cw / 7; k++) t[k] = src[k];
+        t[k] = 0;
+        hui_draw_text(&g_surf, bx + 7, by + 7, t, 1, fg);
     }
 }
 
@@ -1023,12 +1531,10 @@ static void draw_runapp_banner(void)
     int len = (int)strlen(g_ext_err);
     int w = len * 8 + 120;
     if (w > (int)g_fw - 40) w = (int)g_fw - 40;
-    if (w < 260) w = 260;
+    if (w < 280) w = 280;
     int x = ((int)g_fw - w) / 2;
-    int y = (int)g_fh - DOCK_H - TASKBAR_H - 36;
-    hui_fill_rect(&g_surf, x + 3, y + 4, w, 28, 0x00080C14u);
-    hui_fill_rect(&g_surf, x, y, w, 28, 0x00702020u);
-    hui_draw_frame(&g_surf, x, y, w, 28, 2, 0x00E08080u);
+    int y = (int)g_fh - 88;
+    draw_card(x, y, w, 32, 12, g_pal.err, g_pal.err, 1);
     char msg[96];
     int o = 0;
     append_str(msg, &o, sizeof(msg), "ERROR: ");
@@ -1036,18 +1542,46 @@ static void draw_runapp_banner(void)
     for (int i = 0; o < limit && o < (int)sizeof(msg) - 1 && g_ext_err[i]; i++)
         msg[o++] = g_ext_err[i];
     msg[o] = 0;
-    hui_draw_text(&g_surf, x + 10, y + 7, msg, 1, HUI_COLOR_TEXT);
+    hui_draw_text(&g_surf, x + 10, y + 12, msg, 1, 0x00FFFFFFu);
+}
+
+static void draw_cursor(void)
+{
+    if (g_cursor_x <= 0 && g_cursor_y <= 0) return;
+    if (g_cursor_x < 0 || g_cursor_y < 0) return;
+    int x = g_cursor_x, y = g_cursor_y;
+    for (int yy = 0; yy < 10; yy++) {
+        for (int xx = 0; xx < 10; xx++) {
+            int border = (xx == 0 || xx == 9 || yy == 0 || yy == 9);
+            int cross = (xx == 4 || xx == 5 || yy == 4 || yy == 5);
+            uint32_t c = border ? HUI_COLOR_CURSOR :
+                         (cross ? HUI_COLOR_CURSOR2 : HUI_COLOR_CURSOR);
+            hui_fill_rect(&g_surf, x + xx + 1, y + yy + 1, 1, 1, c);
+        }
+    }
+}
+
+static void draw_bottom_indicator(void)
+{
+    if (g_nwin > 0) return;
+    int w = 112, h = 6, x = ((int)g_fw - w) / 2, y = (int)g_fh - 10;
+    fill_round_rect_blend(&g_surf, x, y, w, h, 3, g_pal.topbar, 118);
 }
 
 static void draw_frame(void)
 {
-    draw_background();
-    draw_ext_panel();
-    draw_taskbar();
+    int theme = read_theme();
+    load_pal(theme);
+    draw_wallpaper(theme);
+    draw_desktop_clock();
+    draw_weather_card();
     int top = top_visible_win();
     for (int i = 0; i < g_nwin; i++)
         draw_one_window(&g_wins[i], i == top);
-    draw_dock();
+    draw_taskbar();
+    draw_bottom_indicator();
+    draw_topbar();
+    draw_sidebar();
     draw_runapp_banner();
     draw_cursor();
     syscall0(SYS_FB_FLIP);
@@ -1101,6 +1635,7 @@ int main(void)
     printf("[UDESK] fb_acquire ok, owner=this pid\n");
 
     reload_ext_apps();
+    update_clock();
     int ticks = 0;
     /* Keep g_loop_ticks valid during the first frame (banner/armed state). */
     g_loop_ticks = 0;
@@ -1111,7 +1646,10 @@ int main(void)
         g_loop_ticks = ticks;
         process_messages();
         handle_input();
-        if (ticks > 0 && (ticks % 100) == 0) reload_ext_apps();
+        if (ticks > 0 && (ticks % 100) == 0) {
+            reload_ext_apps();
+            if (update_clock()) g_redraw = 1;
+        }
         if (ticks > 0 && (ticks % 20) == 0) poll_runapp_error();
         if (g_redraw) draw_frame();
         ticks++;

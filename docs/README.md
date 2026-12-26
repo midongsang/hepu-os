@@ -98,6 +98,7 @@ source_of_truth: frontmatter of docs/*
 
 - [轻量浏览器 Dillo 支持路线与优先级（2026-12-18）](planning/BROWSER_DILLO_PLAN_2026-12-18.md)
 - [外部能力提案核验与能力补齐路线（2026-12-22）](planning/CAPABILITY_ROADMAP_2026-12-22.md)
+- [桌面外观迁入与 hpdesk 正统基线路线（2026-12-26）](planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md)
 - [开发者接入与 HUG3 生态路线（2026-12-26）](planning/DEV_ENABLEMENT_ROUTE_2026-12-26.md)
 - [外部评估复查与整改路线（2026-12-21）](planning/EXTERNAL_REVIEW_REMEDIATION_2026-12-21.md)
 - [赫普服务与工具链协同方向（2026-12-26）](planning/HEPU_SERVICE_TOOLCHAIN_DIRECTION_2026-12-26.md)
@@ -197,6 +198,7 @@ source_of_truth: frontmatter of docs/*
 - [H2 状态：MAP_PHYS 用户闸门（2026-12-23）](status/H2_MAP_PHYS_GATE_2026-12-23.md)
 - [H3 状态：用户态 NX/W^X 与 ELF 段级权限映射（2026-12-23）](status/H3_NX_WX_GATE_2026-12-23.md)
 - [H4 状态：RSA/TLS 严格化（2026-12-23）](status/H4_RSA_TLS_STRICT_2026-12-23.md)
+- [hpdesk 外观迁入 ring3 桌面首版（2026-12-26）](status/HPDESK_SKIN_RING3_2026-12-26.md)
 - [M5-01 过渡验证：xash3d 在 HepuOS 上加载 de_dust 首帧（2026-12-21）](status/M5_01_XASH_DE_DUST_2026-12-21.md)
 - [当前未关闭问题清单](status/OPEN_BUGS.md)
 - [P0 整改执行结果：引导布局护栏与 32 位测试基线（2026-12-21）](status/P0_GUARDRAILS_2026-12-21.md)

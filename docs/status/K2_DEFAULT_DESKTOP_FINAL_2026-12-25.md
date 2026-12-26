@@ -2,11 +2,13 @@
 title: "K2 默认桌面收口：ring3 desk_shell、文本回退与门禁（2026-12-25）"
 status: completed
 sys_version: 0.69.1
-updated: 2026-12-25
+updated: 2026-12-26
 owner: status
 ---
 # K2 默认桌面收口：ring3 desk_shell、文本回退与门禁（2026-12-25）
 
+> **2026-12-26 纠偏**：本文中“`hpdesk` 待源码退役/退役清理”的表述已被撤销。用户确认 `hpdesk` 是正统桌面外观与能力基线；`desk_shell` 仍是 ring3 唯一实现载体，后续按 [桌面外观迁入路线](../planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md) 逐项迁入 hpdesk 外观与能力，`hpdesk.c` 保留为基线/参考，不再按待退役处理。外观首版已见 [HPDESK_SKIN_RING3_2026-12-26.md](HPDESK_SKIN_RING3_2026-12-26.md)。
+>
 > 范围：64 位默认桌面从过渡态 `hpdesk` 切到 ring3 `desk_shell`（`/bin/udesk64.elf`）；`hpdesk` 不再作为默认或故障回退；桌面失败/退出回退 80×25 帧缓冲文本控制台 + 内核 shell。完成 K2.1 后台服务泵/文本回退与 K2.2 Dock 应用、窗口操作对齐。
 > 结论口径：默认构建（`DESK_DEFAULT ?= udesk`）的 64 位桌面已是用户态 `desk_shell`；`gate64.py --mode desktop --smp 2` 与 `--mode shell --smp 2` 均 PASS，16 步交互实测全部 PASS。默认 64 位内核 1,016,968 / 1,441,792 B（70.54%，余量 424,824 B）。
 
@@ -37,7 +39,7 @@ owner: status
 - 关闭 `OPEN-BOOT-MARGIN-01`：默认 64 位内核 1,016,968 B（70.54%，余量 424,824 B），不再处于 <1% 的危险区；打包脚本的布局硬拒绝规则不变。
 - 关闭 `OPEN-EXEC-STACK-01`（本轮新登记并修复）：`hepu_exec` 私有内核栈副本过小导致内核 shell 大栈帧命令 PANIC-06。
 - 保留边界（不写成已完成）：① `hpdesk.c` 仍在源码树并参与链接，但 x86_64 默认/回退均不选用，链接器 `--gc-sections` 可回收；32 位内核保留旧桌面/旧回退逻辑。② 文本回退控制台仅覆盖 ASCII 32..126，中文字符无字形显示为空白，首行顶部略有裁剪；文本回退后无图形桌面合成器。③ `hs_oobe` 图形首启向导尚未接入 `desk_shell`（默认镜像 `skip_oobe=1`，`skip_oobe=0` 路径未验证）。④ 默认桌面无锁屏/登录/控制中心/侧栏，这些旧 `hpdesk` 能力不沿用；后续按实际需求另立条目。⑤ K2 回归未重跑完整 `tools/gate.sh`（32 位与全盘门禁），本轮证据为默认构建 64 位 desktop/shell SMP2 与 16 步交互。
-- 双轨退出：`desk_shell` 已是唯一默认桌面与唯一目标桌面；后续稳定回归确认无依赖旧 `hpdesk` 默认路径后，可把 `hpdesk` 从源码树退役（仅保留显式历史构建开关或删除），不再维护两个桌面。
+- 双轨退出（~~2026-12-25 原记录已被 2026-12-26 纠偏取代~~）：`desk_shell` 已是唯一默认桌面与 ring3 唯一实现载体；不再按“从源码树退役 hpdesk”处理，`hpdesk` 保留为正统外观/能力基线，待 S4 功能对齐并确认后再决定旧源码处置。
 
 ## 证据与复现
 
@@ -50,4 +52,4 @@ owner: status
 ## 后续优先级
 
 1. 回主路线：`OPEN-UP-UTHREAD-01`（UP `m1_smp_spin_multi` 偶发 `#PF`，P1）→ `OPEN-DIST-01`（G0b 独立桌面/游戏镜像）→ P3-2 未跑 A/B（穿插 `OPEN-IOCTL-01`）→ P1 正确性尾项。
-2. 桌面后续可选：把 `hs_oobe` 首启向导接入 `desk_shell`、文本回退中文点阵字形、旧 `hpdesk` 源码退役清理；需要时再单独立项。
+2. 桌面后续：按 [桌面外观迁入路线](../planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md) 推进 S2 外观收口（统一标题栏/主题同步/图标资源）与 S3 能力迁入（OOBE/锁屏/登录/控制中心/天气等），文本回退中文点阵字形单列；旧 `hpdesk` 源码退役清理已撤销。

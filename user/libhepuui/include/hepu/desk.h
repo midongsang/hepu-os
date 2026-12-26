@@ -55,19 +55,19 @@ typedef char hdesk_ipc_size_check[(sizeof(hdesk_ipc_msg_t) == 268) ? 1 : -1];
 #define HDESK_PATH_PID_DATA "/data/desk.pid"
 #define HDESK_PATH_APP "/desk_app"
 
-/* 调色板（与 udesk / hpdesk 的 BGRX8888 常量兼容） */
-#define HUI_COLOR_BG       0x00101828u
-#define HUI_COLOR_TOPBAR   0x00283858u
-#define HUI_COLOR_ACCENT   0x004080C0u
-#define HUI_COLOR_WINDOW   0x00303848u
-#define HUI_COLOR_TITLE    0x00504838u
-#define HUI_COLOR_BORDER   0x00A08868u
-#define HUI_COLOR_TEXT     0x00E8E8F0u
-#define HUI_COLOR_MUTED    0x0090A0B0u
-#define HUI_COLOR_BTN      0x00385878u
-#define HUI_COLOR_BTN_HOT  0x005078A8u
-#define HUI_COLOR_OK       0x0040C060u
-#define HUI_COLOR_ERR      0x00D05050u
+/* 调色板：hpdesk 0.69 浅暖色桌面（BGRX8888 内存序，源码常量按 0x00RRGGBB 书写） */
+#define HUI_COLOR_BG       0x001B3D46u
+#define HUI_COLOR_TOPBAR   0x00E8DFD0u
+#define HUI_COLOR_ACCENT   0x008C6A36u
+#define HUI_COLOR_WINDOW   0x00FAF6EEu
+#define HUI_COLOR_TITLE    0x00E8DFD0u
+#define HUI_COLOR_BORDER   0x00C9B99Cu
+#define HUI_COLOR_TEXT     0x003D3226u
+#define HUI_COLOR_MUTED    0x008A7A66u
+#define HUI_COLOR_BTN      0x00EFE6D7u
+#define HUI_COLOR_BTN_HOT  0x00DCC9A8u
+#define HUI_COLOR_OK       0x005A8C5Au
+#define HUI_COLOR_ERR      0x00B24A3Cu
 #define HUI_COLOR_CURSOR   0x00FFFFFFu
 #define HUI_COLOR_CURSOR2  0x00000000u
 

@@ -75,7 +75,7 @@ static void draw_ui(hdesk_t *d)
     hdesk_draw_frame(d, WIN_W - 100, 38, 86, 26, 2, HUI_COLOR_BORDER);
     hui_draw_text_center(&d->surf, WIN_W - 100, 45, 86, "SAVE", 2, HUI_COLOR_TEXT);
 
-    hdesk_fill_rect(d, 8, 70, WIN_W - 16, WIN_H - 110, 0x000C121A);
+    hdesk_fill_rect(d, 8, 70, WIN_W - 16, WIN_H - 110, 0x00F4EFE5);
     hdesk_draw_frame(d, 8, 70, WIN_W - 16, WIN_H - 110, 2, HUI_COLOR_BORDER);
 
     wrap_text();

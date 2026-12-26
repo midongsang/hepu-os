@@ -2,13 +2,15 @@
 title: "赫普OS 路线与优先级（2026-12-25，K2 桌面迁移优先）"
 status: active
 sys_version: 0.69.1
-updated: 2026-12-25
+updated: 2026-12-26
 owner: planning
 based_on: a95ea9f
 supersedes: NEXT_ROUTE_2026-12-20.md（仅作为当日记录保留）
 ---
 # 赫普OS 路线与优先级（2026-12-25，K2 桌面迁移优先）
 
+> **2026-12-26 纠偏**：用户确认 `hpdesk` 是正统桌面外观与能力基线；本文原“`hpdesk` 冻结/待源码退役”决策已被取代，当前口径见 [桌面外观迁入与 hpdesk 正统基线路线](DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md) 与 [外观首版状态](../status/HPDESK_SKIN_RING3_2026-12-26.md)。`desk_shell` 仍是 ring3 唯一实现载体，但不再把 `hpdesk` 当待删除旧实现；历史记录保留在下方。
+>
 > 依据：[《赫普OS-报告总览》核验](../status/REPORT_OVERVIEW_VERIFY_2026-12-25.md)、[K2 默认桌面收口状态](../status/K2_DEFAULT_DESKTOP_FINAL_2026-12-25.md)（2026-12-25）。总优先级仍以 [ROADMAP.md](ROADMAP.md) 为唯一来源；K2 桌面迁移已完成并切默认（默认 64 位桌面 = ring3 `desk_shell`，失败/退出回退文本控制台 + shell），`OPEN-DESK-K2-01`/`OPEN-EXEC-STACK-01`/`OPEN-BOOT-MARGIN-01` 已关闭；当前最高优先回到 `OPEN-UP-UTHREAD-01`。本文不替代 ROADMAP 的条目与状态。
 > 原则不变：不把赫普OS 做成任何一个已知操作系统的复刻；自研内核、驱动、桌面与 ABI 兼容层的边界不混淆；对外材料只写有本仓证据的事实。
 
@@ -16,7 +18,7 @@ supersedes: NEXT_ROUTE_2026-12-20.md（仅作为当日记录保留）
 
 | 级别 | 顺序 | 项目 | 类型 | 为什么先做 | 完成标志 |
 |---|---|---|---|---|---|
-| **已完成** | — | **K2 桌面从 ring0 迁出（✅ 2026-12-25，`OPEN-DESK-K2-01` 关闭）** | 架构 | 默认 64 位桌面已切到 ring3 `desk_shell`（`/bin/udesk64.elf`，`DESK_DEFAULT ?= udesk`）；`hpdesk` 不再默认/回退；桌面失败/退出回退 80×25 帧缓冲文本控制台 + 内核 shell。K2.1 后台泵与 K2.2 7 项 Dock 应用（TERM/FILES/TASKS/SET/NOTES/CALC/EXIT）、拖拽/最小化/最大化/还原/任务栏恢复/关闭/三主题完成；修复 `OPEN-EXEC-STACK-01`（shell 门禁 `service status gui` PANIC-06）；余量恢复 70.54%（424,824 B，`OPEN-BOOT-MARGIN-01` 关闭） | 已达成：默认构建镜像 desktop/shell SMP2 均 PASS、16 步交互 PASS、0 异常关键字；证据 `docs/status/evidence-k2-default-desktop-2026-12-25/`；保留边界见 K2 状态（文本回退仅 ASCII、`hs_oobe` 未接入、无锁屏/登录/控制中心/侧栏、`hpdesk.c` 仍链接待退役） |
+| **已完成** | — | **K2 桌面从 ring0 迁出（✅ 2026-12-25，`OPEN-DESK-K2-01` 关闭）** | 架构 | 默认 64 位桌面已切到 ring3 `desk_shell`（`/bin/udesk64.elf`，`DESK_DEFAULT ?= udesk`）；`hpdesk` 不再默认/回退；桌面失败/退出回退 80×25 帧缓冲文本控制台 + 内核 shell。K2.1 后台泵与 K2.2 7 项 Dock 应用（TERM/FILES/TASKS/SET/NOTES/CALC/EXIT）、拖拽/最小化/最大化/还原/任务栏恢复/关闭/三主题完成；修复 `OPEN-EXEC-STACK-01`（shell 门禁 `service status gui` PANIC-06）；余量恢复 70.54%（424,824 B，`OPEN-BOOT-MARGIN-01` 关闭） | 已达成：默认构建镜像 desktop/shell SMP2 均 PASS、16 步交互 PASS、0 异常关键字；证据 `docs/status/evidence-k2-default-desktop-2026-12-25/`；保留边界见 K2 状态（文本回退仅 ASCII、`hs_oobe` 未接入、无锁屏/登录/控制中心/侧栏）；2026-12-26 纠偏：`hpdesk` 保留为正统外观/能力基线，不再按待退役处理，外观首版见 [HPDESK_SKIN_RING3_2026-12-26.md](../status/HPDESK_SKIN_RING3_2026-12-26.md) |
 | **P1** | 1 | `OPEN-UP-UTHREAD-01` | 门禁可信度 | UP `shell-smp1` 在 `m1_smp_spin_multi` 偶发 `#PF`（新内核 7 次 UP 3 PASS/4 FAIL；旧内核对照也 1/5 同签名失败），不解决就无法用 UP 门禁证明后续改动；K2 之后回到本项 | `shell-smp1` 连续 10/10 PASS（或明确隔离并给出等价替代门禁），`gate64.sh` 连续 2 轮全 PASS，证据归档 |
 | **P1** | 3 | `OPEN-DIST-01`（G0b） | 交付可用性 | `v0.69.3` 默认镜像无 Xorg/Mesa/32 位运行库与游戏资源，README 宣称的图形/游戏能力从下载镜像跑不起来；G0b 脚本 `tools/make_xash_img64.sh` 至今未写；默认 224MB 分区空闲仅 198MB，不能靠塞包解决 | 新增 `tools/make_xash_img64.sh`：从仓库可复现构建独立桌面/游戏镜像（默认最小镜像不膨胀），含 Xorg、Mesa/llvmpipe、32 位 glibc+SDL、Dillo（若已具备）、`hepkg`、游戏运行脚本；版权游戏资源只从本地缓存注入并校验；QEMU 验收 Xorg/`glxgears`/桌面启动；README/下载页明确“最小试用镜像”与“完整桌面/游戏镜像” |
 | **P1** | 4 | P3-2 未跑 A/B | 性能 | 只剩 `ShadowFB=false`、`640×480` 各 2 轮 gameplay A/B；2026-12-25 因宿主 CPU 争用未取得数据，核查时宿主已空闲（2s 内 `run_delay_usec` 仅增约 8ms） | 同镜像、LP=2 各 2 轮数据齐全；给出采用或回退结论，写入 [P3-2 状态](../status/P3_2_RENDER_AB_2026-12-22.md) |
@@ -28,15 +30,22 @@ supersedes: NEXT_ROUTE_2026-12-20.md（仅作为当日记录保留）
 | **P3** | 10 | R0 发布收口 + M0 真机/KVM 门禁 | 发布/长期 | `v0.69.3` 无 tag，`dist/v0.69.3` 存在；ROADMAP 仍要求真机复测、左侧栏/鼠标/流畅度收口；KVM 本机不可用，真机基线未跑 | 条件满足后打 `v0.69.3` tag/Release；M0 KVM/真机 10 次门禁有真实记录，不用 TCG 数字冒充真机性能 |
 | **条件触发** | 11 | P4-B/C GPU/DRM | 远期 | 当前 QEMU TCG 无 KVM、无 `/dev/dri`、无 virglrenderer；P4 评估已结论“暂不实现”，P4-A 后台缓冲回收已完成 | 有 KVM/真机 GPU 或带 virgl 的 QEMU 时，按 P4-B/C 分 2D/3D 重启 |
 
-## K2 双轨约束（迁移期记录；2026-12-25 已切默认 `desk_shell`，`hpdesk` 仅待源码退役）
+## 桌面迁移口径（2026-12-25 历史记录 + 2026-12-26 纠偏）
 
-K2.0 之后代码里存在 ring0 `hpdesk` 与 ring3 `desk_shell` 两套桌面实现，这是迁移期的双轨过渡，不是长期架构，也不允许演变成维护两个桌面。注意：**启动故障回退是 80×25 保护模式文本屏/降级屏，与桌面迁移无关；`hpdesk` 不是故障回退。**
+> **2026-12-26 纠偏（当前生效）**：用户明确“hpdesk 才是正统”，要求先迁外观；2026-12-25 写下的“`desk_shell` 唯一目标桌面、`hpdesk` 冻结待退役/源码退役清理”是执行过头，现予撤销。后续以 [DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md](DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md) 为准：
+>
+> - **唯一实现载体是 ring3 统一桌面**（当前 `/bin/udesk64.elf` / `desk_shell`），不把桌面塞回内核，也不维护两套桌面产品。
+> - **hpdesk 是正统外观与能力基线**：逐项把 hpdesk 外观/能力迁入 ring3；`kernel/shared/desktop/hpdesk.c` 保留为基线/参考，不再按“待退役/源码退役清理”处理；最终命名与旧源码处置待功能对齐后由用户确认。
+> - 桌面失败/退出仍是 80×25 文本控制台 + shell，`hpdesk` 从未作为故障回退。
+> - 外观阶段：S1 首版已完成（2026-12-26，见 [HPDESK_SKIN_RING3_2026-12-26.md](../status/HPDESK_SKIN_RING3_2026-12-26.md)）；S2 统一标题栏/主题同步/图标资源为下一外观 P1。
 
-- **唯一目标桌面是 ring3 `desk_shell`**：`/bin/udesk64.elf` 是最终桌面；`hpdesk` 是切换前保留的过渡期旧默认桌面，不新增功能、不扩 UI 与设置项，只允许修复会阻塞默认启动或正常使用的严重缺陷。
-- **不复制功能**：K2.2 只把 `hpdesk` 已有应用与能力迁到 `desk_shell`，不在两边各做一套平行实现；出现新需求直接落在 `desk_shell`（或先延后），不回填 `hpdesk`。
-- **切换条件**：K2.1 后台服务泵/非阻塞会话完成并有 udesk 下网络/日志回归证据；K2.2 应用对齐完成；`DESK_DEFAULT=udesk` 下完整 `gate64` 与默认桌面回归通过。满足后才切默认并关闭 `OPEN-DESK-K2-01`。
-- **退役条件**：切换默认后完成一轮稳定回归且确认没有依赖 `hpdesk` 旧默认桌面的场景，即把 `hpdesk` 从默认路径退役（移除或只保留显式历史构建开关），并同步删除双轨口径；不得让两套桌面长期并行维护。
-- **文档口径**：未切换前写“ring3 shell 已跑通、默认仍为过渡期旧桌面 hpdesk”；切换后写“默认桌面为用户态 desk_shell”；退役前不把“双桌面”说成目标架构。
+### 历史记录（2026-12-25，已被上述纠偏取代）
+
+K2.0 之后代码里存在 ring0 `hpdesk` 与 ring3 `desk_shell` 两套实现，当时按迁移期双轨处理并计划在稳定回归后让 `hpdesk` 退役；该“退役”结论不再生效，仅保留作为历史决策记录。以下旧条目原样留档：
+
+- ~~唯一目标桌面是 ring3 `desk_shell`~~：`/bin/udesk64.elf` 是最终默认桌面；当时把 `hpdesk` 冻结为过渡期旧默认桌面，不新增功能。
+- ~~不复制功能~~：K2.2 只把 `hpdesk` 已有应用与能力迁到 `desk_shell`，不在两边各做一套平行实现。
+- ~~退役条件~~：切换默认后一轮稳定回归且无依赖旧默认桌面场景，即把 `hpdesk` 从默认路径退役——该条撤销，改为 S4 功能对齐后由用户确认。
 
 ## 本轮直接决定
 
