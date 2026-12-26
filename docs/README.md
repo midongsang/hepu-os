@@ -201,6 +201,7 @@ source_of_truth: frontmatter of docs/*
 - [H2 状态：MAP_PHYS 用户闸门（2026-12-23）](status/H2_MAP_PHYS_GATE_2026-12-23.md)
 - [H3 状态：用户态 NX/W^X 与 ELF 段级权限映射（2026-12-23）](status/H3_NX_WX_GATE_2026-12-23.md)
 - [H4 状态：RSA/TLS 严格化（2026-12-23）](status/H4_RSA_TLS_STRICT_2026-12-23.md)
+- [hpdesk 能力迁入 S2f：单实例、Files 日期/属性/权限、应用右键路由与平铺可读性（2026-12-26）](status/HPDESK_FILES_S2F_RING3_2026-12-26.md)
 - [hpdesk 外观 S2c：ring3 独立程序启动器与侧栏扩容/滚动/持久化（2026-12-26）](status/HPDESK_LAUNCHER_S2C_RING3_2026-12-26.md)
 - [hpdesk 外观 S2b③b：PNG 图片壁纸、五种真实布局与 STRETCH（2026-12-26）](status/HPDESK_PNG_WALLPAPER_RING3_2026-12-26.md)
 - [hpdesk 外观 S2d：ring3 完整设置中心 8 页壳与 Appearance 真实后端（2026-12-26）](status/HPDESK_SETTINGS_S2D_RING3_2026-12-26.md)

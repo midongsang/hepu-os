@@ -256,6 +256,18 @@ uint8_t rtc64_local_get_weekday(void)
     return t.weekday;
 }
 
+/* 真 Unix UTC 时间戳：rtc64_get_timestamp() 把 RTC 的本地墙钟字段直接当作
+ * UTC 做历法运算（QEMU -rtc base=localtime），这里减去本地偏移后得到
+ * 真 Unix epoch，供文件系统时间戳等标准 ABI 使用；桌面顶栏仍用本地墙钟。 */
+extern uint64_t rtc64_get_timestamp(void);
+
+uint64_t rtc64_get_utc_timestamp(void)
+{
+    uint64_t raw = rtc64_get_timestamp();
+    uint64_t off = (uint64_t)(int64_t)g_utc_offset_min * 60ULL;
+    return raw >= off ? raw - off : 0;
+}
+
 /* 初始化RTC */
 void rtc64_init(void)
 {

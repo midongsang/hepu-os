@@ -44,6 +44,8 @@ struct vfs_stat {
     uint64_t blksize;
     uint64_t blocks;
     int64_t  mtime;      /* 拿不到置 0 */
+    int64_t  atime;      /* 访问时间；拿不到置 0 */
+    int64_t  ctime;      /* inode 变更时间；拿不到置 0 */
 };
 
 struct vfs_node;

@@ -1342,6 +1342,8 @@ static int64_t do_chmod_path(const char *kpath, int mode)
 
     /* 保留文件类型位，替换权限位（含 setuid/setgid/sticky） */
     inode.i_mode = (uint16_t)((inode.i_mode & EXT2_S_IFMT) | (mode & 07777));
+    { extern uint64_t rtc64_get_utc_timestamp(void);
+      inode.i_ctime = (uint32_t)rtc64_get_utc_timestamp(); }
     if (ext2_write_inode(ino, &inode) != 0) return HEPU_EIO;
     return 0;
 }
