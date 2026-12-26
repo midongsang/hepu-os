@@ -169,9 +169,15 @@ if [ -n "$LOOPDEV" ]; then
         if [ -d ${PROJECT}/assets/samples ]; then
             mkdir -p /tmp/hepu_root_mnt/usr/share/samples
             cp ${PROJECT}/assets/samples/*.png /tmp/hepu_root_mnt/usr/share/samples/ 2>/dev/null
-            # PNG 壁纸
+            # PNG 壁纸（S2b③b：hpdesk 0..2 三张）
             mkdir -p /tmp/hepu_root_mnt/usr/share/wallpapers
-            cp ${PROJECT}/assets/samples/wallpaper.png /tmp/hepu_root_mnt/usr/share/wallpapers/ 2>/dev/null
+            for wp in wallpaper.png wallpaper-1.png wallpaper-2.png; do
+                [ -f "${PROJECT}/assets/samples/$wp" ] && \
+                    cp "${PROJECT}/assets/samples/$wp" /tmp/hepu_root_mnt/usr/share/wallpapers/ 2>/dev/null
+            done
+            # 壁纸编号语义版本：2 = hpdesk 0..2 PNG / 3 DUSK / 4 OCEAN / 5 SOLID
+            mkdir -p /tmp/hepu_root_mnt/data
+            printf '2' > /tmp/hepu_root_mnt/data/k2_wp_schema
         fi
         cp ${PROJECT}/kernel/fonts/DejaVuSans.ttf /tmp/hepu_root_mnt/fonts/ 2>/dev/null
         cp ${PROJECT}/kernel/fonts/OpenMonoNerd-Regular.ttf /tmp/hepu_root_mnt/fonts/ 2>/dev/null
@@ -364,12 +370,17 @@ else
                 echo "write $sp /usr/share/samples/$(basename $sp)" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             done
             echo "  PNG 样本已写入 /usr/share/samples"
-            # PNG 壁纸
+            # PNG 壁纸（S2b③b：hpdesk 0..2 三张）
             echo "mkdir /usr/share/wallpapers" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
-            if [ -f "$PROJECT/assets/samples/wallpaper.png" ]; then
-                echo "write $PROJECT/assets/samples/wallpaper.png /usr/share/wallpapers/wallpaper.png" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
-                echo "  PNG 壁纸已写入 /usr/share/wallpapers"
-            fi
+            for wp in wallpaper.png wallpaper-1.png wallpaper-2.png; do
+                if [ -f "$PROJECT/assets/samples/$wp" ]; then
+                    echo "write $PROJECT/assets/samples/$wp /usr/share/wallpapers/$wp" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+                fi
+            done
+            echo "  PNG 壁纸已写入 /usr/share/wallpapers (wallpaper.png/wallpaper-1.png/wallpaper-2.png)"
+            echo "mkdir /data" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            printf '2' > "$TMPDIR/k2_wp_schema"
+            echo "write $TMPDIR/k2_wp_schema /data/k2_wp_schema" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             if [ -f "$PROJECT/assets/wallpapers/hepu-default-384x216.rgba" ]; then
                 echo "write $PROJECT/assets/wallpapers/hepu-default-384x216.rgba /usr/share/wallpapers/hepu-default-384x216.rgba" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
                 echo "  32 位预解码壁纸已写入 /usr/share/wallpapers"
