@@ -58,7 +58,7 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 
 ## 现在能做什么
 
-- **桌面与会话（64 位 ring3 `desk_shell`，hpdesk 外观迁入 S2d，窗口管理/工作区 S2e，应用与交互修复 S2f，真实 resize/reflow S2g）**：默认桌面为 `/bin/udesk64.elf`，
+- **桌面与会话（64 位 ring3 `desk_shell`，hpdesk 外观迁入 S2d，窗口管理/工作区 S2e，应用与交互修复 S2f，真实 resize/reflow S2g，控制中心/通知/实时状态/电源 S3a）**：默认桌面为 `/bin/udesk64.elf`，
   已迁入 hpdesk 0.69.3 外观基线：渐变壁纸、全宽半透明胶囊顶栏 + 居中时钟岛 + 4 枚位图状态图标、
   48 px DejaVu TTF 大时钟与 20 px 日期、可收起左侧 `APPS` / `WEATHER` 侧栏（280×500 面板，3 列
   80×88 图标格，4 行×3 列可视 + 右侧滚动条，收起状态持久化 `/data/k2_sidebar_open`；hpdesk 同源 32 px 图标位图与 10 px 换行标签：Terminal、Files、Tasks、Settings、
@@ -70,6 +70,7 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
   桌面右键菜单（REFRESH / OPEN FILES / DISPLAY / TASKS）与标题栏/桌面空白右键菜单（窗口 CLOSE / CANCEL，应用内容区右键转发给应用），贴边自动翻转、24px 容错热区 + 180ms 悬停延迟关闭；
   单层菜单不引入多级复杂度，预测锥留待未来子菜单出现时实现；**S2f**：6 个内置系统应用单实例（重复点击只聚焦原窗口、不再多开）；
   Files 显示 `NAME / MODIFIED / SIZE` 日期列，行右键弹出 `PROPERTIES / CANCEL`，属性浮层显示文件类型、大小、MODIFIED/CHANGED、创建时间（EXT2 无 birth time 时如实 `N/A`）、建议打开方式、权限三位八进制与 OWNER/GROUP/OTHER 的 R/W/X 开关，`APPLY` 走 `SYS_CHMOD` 修改权限；**S2g**：新增向后兼容 `HDESK_MSG_CAPS`/`HDESK_CAP_RESIZE` 与 `HDESK_EV_RESIZE` 协议，desk_shell 为窗口分配整屏上限 SHM 表面（固定 `surf_stride`），在 F9 平铺/贴靠/最大化/全屏/还原时通知内置 6 应用按新尺寸原生重排，不再拉伸整窗位图（Files/Calculator/Terminal/Notes/Tasks/Settings 均已适配；未声明能力的旧/外部应用保留盒式滤波缩放回退；极小车窗/拖拽实时/外部适配边界见 `OPEN-DESK-TINY-REFLOW-01`）；`shm64.c` 单段上限 2→4 MiB 并修复段槽复用失败清理风险；
+  **S3a 实时状态/控制中心/通知/电源**：新增只读 `SYS_SYSTEM_STATUS(261)` 与桌面专用 `SYS_POWER_ACTION(262)`（写音量/静音与关机/重启仅允许 `/bin/udesk64.elf`）；FULL/COMPACT 顶栏的电池/网络/音频/设置/电源图标实时绘制且可点击（无设备置灰、静音/断网叠状态点、时钟岛未读圆点）；点击齿轮/wifi 打开 400×520 控制中心（主题快捷、NETWORK/AUDIO/BRIGHTNESS/BATTERY/DND 6 卡，音量滑条真实可点拖写 syscall 回读，亮度无 ring3 后端明确 `NO BACKLIGHT DRIVER`/`N/A` 不放可点假控件，POWER/NOTIFICATIONS 入口）；点击电池打开 260×136 电池面板；32 条通知队列、6 秒 toast、四角位置持久化 `/data/k2_notif_pos`、勿扰持久化 `/data/k2_dnd`、通知中心 5 行分页/逐条关闭/清空/键盘 UpDown 与 Esc；电源菜单区分 `EXIT DESKTOP`（回退文本模式）/`REBOOT`/`SHUT DOWN`（先 `ahci64_sync_flush` 再 ACPI 关机）；ACPI `_BIF/_BST/_PSR` 只读接入顶栏/控制中心/电池面板与 Settings Battery 页（无 ACPI 表时如实 `DECLARED / NO READING`、AC `NOT DECLARED`）；Settings Panels 的通知位置可点击切换并即时生效；e1000 link up 时天气卡诚实显示 `Weather N/A / Online - no feed`；后端边界见 `OPEN-DESK-S3A-BACKEND-01`；
   内置应用随主题 1/2/3
   同步换肤；Terminal 使用 ASCII 等宽子集 `OpenMonoNerd-ASCII.ttf`（14 px/cell 9，`COLS=78`）；
   Settings 为 800×540 8 页设置中心（Appearance / Panels / System / About / Display / Accounts / Battery / Input）：Appearance 提供 3 主题、6 套壁纸、5 种布局与 3 种顶栏模式真实设置，About 显示只读基线信息，其余 6 页无后端项禁用并标注 `PENDING BACKEND`；支持鼠标导航、Up/Down 翻页与 Esc 关闭。壁纸包括：`DEFAULT`（运行时解码 `/usr/share/wallpapers/wallpaper.png`）、`WARM`
@@ -164,7 +165,7 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
   摄像头、GPS、NVMe、Secure Boot 未对接；包管理/更新回滚/恢复、30 天不依赖宿主的长跑未做；
   安装器真机双盘、USB 写盘与高 LBA 真机、图标字体全量管线仍待收口。
 - **32 位**：默认 `udesk` 是最小 ring3 窗口合成器，不等于 64 位 `desk_shell` 桌面；
-- **64 位桌面边界**：文本回退控制台仅支持 ASCII 可见字符（中文无字形）；`hs_oobe` 图形首启向导尚未接入 `desk_shell`（默认镜像跳过首启）；hpdesk 外观已有左侧栏/天气卡、独立程序启动器、8 页设置中心（Appearance 真实后端 + About 只读，其余页标 `PENDING BACKEND`）、三主题同步换肤、PNG 图片壁纸与五种布局持久化，但窗口管理/工作区、右键菜单/预测锥、锁屏/登录、控制中心、实时天气等完整 hpdesk 能力尚未迁入（鼠标滚轮受 ring3 输入 ABI 限制待扩展，见 `OPEN-DESK-WHEEL-01`）；
+- **64 位桌面边界**：文本回退控制台仅支持 ASCII 可见字符（中文无字形）；`hs_oobe` 图形首启向导尚未接入 `desk_shell`（默认镜像跳过首启）；hpdesk 外观/壁纸/启动器/8 页设置中心/窗口管理与工作区/右键菜单/真实 resize-reflow/控制中心/通知/实时状态/电源菜单已迁入（S2/S3a），但锁屏/登录/账户/OOBE/中文 CJK 与 IME/显示缩放与屏保/联网天气/桌面组件/系统工具套件/内置应用深度（Tasks 结束任务、Files 文件动作/查看器、Editor、About）仍未迁，S3a 亮度/媒体/托盘/WiFi 软开关缺后端见 `OPEN-DESK-S3A-BACKEND-01`；单层右键菜单暂无多级子菜单故预测锥未启用，鼠标滚轮受 ring3 输入 ABI 限制待扩展（`OPEN-DESK-WHEEL-01`），极小车窗/拖拽实时重排边界见 `OPEN-DESK-TINY-REFLOW-01`；
   `/proc` 目前只有 4 个只读文件，复杂 Linux 程序长尾 syscall 仍需按真实程序补齐。
 - **工程与工具链**：CI 目前只覆盖构建 + QEMU 启动冒烟；完整 `gate64`/G1/G4 仍依赖本地
   构建缓存与脚本；原生 GUI SDK 与从零复现全工具链的门禁尚未完成。
@@ -256,6 +257,36 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
   <a href="docs/assets/desktop-s2g-six-window-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-s2g-six-window-2026-12-26.png" width="860" alt="S2g 六窗平铺与矮窗适配"></a>
   <br>
   <sub>S2g 六内置应用 F9 平铺到 506×191：Calculator 压缩显示区后四行按键完整可操作；Settings 以明确小窗提示代替重叠控件（滚动/紧凑布局登记 <code>OPEN-DESK-TINY-REFLOW-01</code>）；<code>gate64 desktop/shell --smp 2</code> 双 PASS</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/desktop-s3a-control-center-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-s3a-control-center-2026-12-26.png" width="860" alt="S3a 控制中心（e1000 + AC97 实时状态）"></a>
+  <br>
+  <sub>S3a 控制中心：真设备镜像（e1000 + AC97）显示 LINK UP / 1 ADAPTER、AC97 READY / VOL 75%，6 张状态卡与 POWER / NOTIFICATIONS 入口；默认无设备镜像如实显示 NO DRIVER / NO AC97 / NO BACKLIGHT DRIVER（QEMU 1024×768 SMP2 实拍，2026-12-26）</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/desktop-s3a-notifications-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-s3a-notifications-2026-12-26.png" width="860" alt="S3a 通知中心分页"></a>
+  <br>
+  <sub>S3a 通知中心：连续切换主题生成 7 条通知，5 行/页显示 <code>2-6 / 7</code>，键盘 Up/Down 翻页、逐条 X 关闭、CLEAR ALL/CLOSE 与 Esc 关闭均有串口与截图证据</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/desktop-s3a-compact-topbar-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-s3a-compact-topbar-2026-12-26.png" width="860" alt="S3a COMPACT 顶栏实时状态"></a>
+  <br>
+  <sub>S3a COMPACT 三胶囊顶栏：状态图标实时可点击，静音/断网叠状态点；FULL/COMPACT 均随主题 1/2/3 换色</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/desktop-s3a-battery-settings-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-s3a-battery-settings-2026-12-26.png" width="860" alt="S3a Settings Battery 只读页"></a>
+  <br>
+  <sub>S3a Settings Battery 页：真实只读 ACPI 行（无 ACPI 表时 DECLARED / NO READING、AC NOT DECLARED），不伪造电量；Panels 的通知位置可点击切换四角</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/desktop-s3a-power-menu-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-s3a-power-menu-2026-12-26.png" width="860" alt="S3a 电源菜单"></a>
+  <br>
+  <sub>S3a 电源菜单：区分 EXIT DESKTOP（降级 80×25 文本控制台）、REBOOT 与 SHUT DOWN（真实 ACPI 关机，QEMU rc=0）；重启后再次进入桌面也已实测</sub>
 </p>
 
 <p align="center">

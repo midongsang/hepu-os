@@ -1,0 +1,200 @@
+[GFXDB] backend equivalence PASS bpp=0x20 lfb=0x52F49DC5 exp=0x52F49DC5 mirror=0x52F49DC5
+[USB64] UHCI at I/O 0xC540
+[USB64] Port 0x0: device connected (0x85)
+[USB64] Controller running
+[USB64] sts=0x0 cmd=0x81 frbase=0xE92000 fr0=0xE93002 pool=0xE92000
+[USB64] Device port=0x0 VID=0x627 PID=0x1 cfgs=0x1
+[USB64] cfg total_len=0x22 if0_class=0x1 if0_prot=0xA0
+[USB64] HID device port=0x0 ifaces=0x1
+[USB64] USB tablet/abs-HID ready (absolute pointer)
+[DESKTOP64] USB HID subsystem ready (pre-desktop)
+[SERVICES] gui active healthy
+[SERVICES] start late boot service ...
+[SERVICES] start: residentd
+[PROC64] Created process: residentd (pid=4, prio=2)
+[RESIDENT] spawn pid=0x4 cpu=0x1
+[RESIDENT] launching user ELF on AP
+[USER64] exec: /bin/resident.elf
+[USER64] exec: read 13936 bytes
+[USER64] exec: entry=0x0000000040001230
+[ELF64] Loading ELF64: entry=0x40001230, phdr=0x4
+[ELF64] Total memory needed: 0x4000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1621, memsz=0x1621
+[ELF64] Segment 0x1: vaddr=0x40002000, filesz=0x217, memsz=0x217
+[ELF64] Segment 0x2: vaddr=0x40003000, filesz=0x0, memsz=0x11C
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 4 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/resident.elf (PID=100, entry=0x0000000040001230)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/resident.elf (CR3=0x000000000308B000)
+[SERVICES] started: residentd (healthy)
+[SERVICES] late boot services started: 1
+[DESKTOP64] Starting final userspace desktop (udesk)
+[USER64] exec: /bin/udesk64.elf
+[RESIDENT] start
+[USER64] exec: read 124304 bytes
+[USER64] exec: entry=0x0000000040011BE0
+[ELF64] Loading ELF64: entry=0x40011BE0, phdr=0x4
+[ELF64] Total memory needed: 0xB04000 bytes (code_start=0x40000000, map_at=0x40000000)
+[RESIDENT] data link ready
+[RESIDENT] ipc mailbox ready pid=100
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x16F55, memsz=0x16F55
+[ELF64] Segment 0x1: vaddr=0x40017000, filesz=0x3EA8, memsz=0x3EA8
+[ELF64] Segment 0x2: vaddr=0x4001B000, filesz=0x3C, memsz=0xAE80E0
+[ELF64] ELF loaded successfully
+[DHCP64] Sending Discover...
+[DHCP64] discover rc=0x126
+[USER64] Mapped code: 2820 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/udesk64.elf (PID=101, entry=0x0000000040011BE0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/udesk64.elf (CR3=0x00000)
+[UDESK] start: 64-bit user desktop
+[DESK-SHELL] K2.1 multi-window userspace desktop pid=101
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x338CA0 retrip=0x40015AD4 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x37C0000 cr3=0x37C0000
+[ASPACE] fork: user aspace copied pml4=0x43D1000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=5, prio=2)
+[USER64] fork child user slot pid=0x5 slot=0x2 proc64=0x6
+[SYSCALL] fork() created child pid: 5
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0x5
+[DESK-SHELL] launcher pid=5
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+[DESK-SHELL] font=TTF path=/fonts/DejaVuSans-Subset.ttf
+[DESK-SHELL] cursor=xcur 24x24 hot=(1,0)
+[UDESK] fb_desc ok
+[UDESK] fb_acquire ok, owner=this pid
+[BAT] aml: no acpi tables
+[DESK-SHELL] status battery=1 pct=-1 chg=0 ac=-1 audio=1 vol=75 mute=0 netdev=1 link=1 bright=0
+[DESK-SHELL] notify id=1 urgency=0 title=Hepu OS body=Desktop ready - live status connected dnd=0
+[DESK-SHELL] wallpaper=DEFAULT(0) layout=FILL(0)
+[DESK-SHELL] wallpaper PNG style=DEFAULT path=/usr/share/wallpapers/wallpaper.png ok 512x288 ch=3
+[DESK-SHELL] topbar=FULL(0)
+[UDESK] scene submitted to LFB
+[UDESK] main loop alive, input active
+[IPV6] DAD valid fe80:0:0:0:5054:ff:fe12:3456 (link-local)
+[IPV6] MLDv2 report groups=2
+[IPV6] default router fe80:0:0:0:0:0:0:2
+[IPV6] SLAAC tentative fec0:0:0:0:5054:ff:fe12:3456/64
+[IPV6] DAD probe fec0:0:0:0:5054:ff:fe12:3456 (global)
+[DHCP64] Offer received, IP: 10.0.2.15
+[DHCP64] discover rc=0x12A
+[DHCP64] Sending Request...
+[DHCP64] IP assigned: 10.0.2.15
+[DHCP64] netmask: 255.255.255.0
+[DHCP64] gateway: 10.0.2.2
+[DHCP64] DNS: 10.0.2.3
+[DHCP64] lease: 0x15180s T1: 0xA8C0s
+[NOTIFY] Network connected: IP: 10.0.2.15
+[NET64] Probe: ICMP echo to gateway 10.0.2.2
+[ARP64] resolved 0xA000202 -> 0x52:0x55:0xA:0x0:0x2:0x2
+[NET64] Probe: TCP connect to 10.0.2.2:8081
+[NET64] Probe: TCP connect sock=0x0
+[ICMP64] echo reply from 10.0.2.2 id=0x1234 seq=0x0
+[TCP64] Connection established
+[NET64] Probe: TCP state=0x4
+[USB64] Hotplug: port 0x0 connected
+[MEMPRESS] level=0x0 free=0x3AFDD000
+[IPV6] DAD valid fec0:0:0:0:5054:ff:fe12:3456 (global)
+[IPV6] SLAAC address valid fec0:0:0:0:5054:ff:fe12:3456/64
+[IPV6] MLDv2 report groups=2
+[DESK-SHELL] topbar click=gear control_center=1
+[RESIDENT] tick 2
+[SYSCALL] desktop volume=59
+[DESK-SHELL] status battery=1 pct=-1 chg=0 ac=-1 audio=1 vol=59 mute=0 netdev=1 link=1 bright=0
+[DESK-SHELL] cc volume=59
+[DESK-SHELL] cc volume drag-end=59
+[RESIDENT] tick 4
+[DESK-SHELL] cc theme=2 name=DEEP TEAL
+[DESK-SHELL] notify id=2 urgency=0 title=Appearance body=Theme applied: DEEP TEAL dnd=0
+[DESK-SHELL] cc theme=3 name=WARM AMBER
+[DESK-SHELL] notify id=3 urgency=0 title=Appearance body=Theme applied: WARM AMBER dnd=0
+[DESK-SHELL] cc theme=1 name=CREAM TEAL
+[DESK-SHELL] notify id=4 urgency=0 title=Appearance body=Theme applied: CREAM TEAL dnd=0
+[DESK-SHELL] cc theme=2 name=DEEP TEAL
+[DESK-SHELL] notify id=5 urgency=0 title=Appearance body=Theme applied: DEEP TEAL dnd=0
+[DESK-SHELL] cc theme=3 name=WARM AMBER
+[DESK-SHELL] notify id=6 urgency=0 title=Appearance body=Theme applied: WARM AMBER dnd=0
+[DESK-SHELL] cc theme=1 name=CREAM TEAL
+[DESK-SHELL] notify id=7 urgency=0 title=Appearance body=Theme applied: CREAM TEAL dnd=0
+[DESK-SHELL] control center outside-close
+[DESK-SHELL] launch request /bin/logd.elf
+[DESK-SHELL] logd worker requested tick=600
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x40016EC8 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D1000 cr3=0x43D1000
+[ASPACE] fork: user aspace copied pml4=0x5003000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=6, prio=2)
+[USER64] fork child user slot pid=0x6 slot=0x3 proc64=0x7
+[SYSCALL] fork() created child pid: 6
+[DESK-SHELL] launch pid=6 target=/bin/logd.elf
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x6
+[EXECVE] enter path=/bin/logd.elf pidx=7 ppid=6 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=104, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000005C43000)
+[LOGD] consumed=16 wrote=/var/log/hepu/20261226.log bytes=0 last_seq=16 read=0 recover=0 remote=0/0
+
+[SYSCALL64] fork-child exit pidx=7 code=1 curidx=7 retrip=1073745205
+[DESK-SHELL] launch request /bin/logd.elf
+[DESK-SHELL] logd worker requested tick=1200
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x40016EC8 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D1000 cr3=0x43D1000
+[ASPACE] fork: user aspace copied pml4=0x5003000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=7, prio=2)
+[USER64] fork child user slot pid=0x7 slot=0x3 proc64=0x7
+[SYSCALL] fork() created child pid: 7
+[DESK-SHELL] launch pid=7 target=/bin/logd.elf
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x7
+[EXECVE] enter path=/bin/logd.elf pidx=7 ppid=7 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=104, entry=0x0000000040000D20)
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000005D70000)
+[LOGD] consumed=16 wrote=/var/log/hepu/20261226.log bytes=0 last_seq=16 read=0 recover=0 remote=0/0
+
+[SYSCALL64] fork-child exit pidx=7 code=1 curidx=7 retrip=1073745205
+[DESK-SHELL] topbar click=clock notif_center=1 count=7
+[DESK-SHELL] notif center key scroll=1
+[DESK-SHELL] overlay close key=ESC
+[DESK-SHELL] topbar click=gear control_center=1
+[DESK-SHELL] dnd=1
+[DESK-SHELL] notify id=8 urgency=0 title=Notifications body=Do not disturb ON - toasts silenced dnd=1
+[DESK-SHELL] control center outside-close
+[DESK-SHELL] topbar click=speaker mute-toggle
+[SYSCALL] desktop muted=1
+[DESK-SHELL] status battery=1 pct=-1 chg=0 ac=-1 audio=1 vol=59 mute=1 netdev=1 link=1 bright=0
+[DESK-SHELL] cc mute=1
+[DESK-SHELL] notify id=9 urgency=0 title=Audio body=Output muted dnd=1
+[DESK-SHELL] topbar click=clock notif_center=1 count=9
+[DESK-SHELL] overlay close key=ESC

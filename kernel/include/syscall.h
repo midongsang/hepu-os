@@ -208,7 +208,9 @@
 #define SYS_LNX64_SHMCTL   258
 #define SYS_LNX64_MSYNC    259   /* C4: Linux msync(2)，共享文件映射写回 */
 #define SYS_SHM_RELEASE    260   /* K2: 释放 SHM 段映射；owner 释放且无其他映射时回收段 */
-#define SYS_MAX            261
+#define SYS_SYSTEM_STATUS  261   /* S3a: 64 位桌面实时状态（电池/音频/网络）与音量静音控制 */
+#define SYS_POWER_ACTION   262   /* S3a: 64 位桌面电源动作（关机/重启，仅 udesk64） */
+#define SYS_MAX            263
 #endif
 
 /* 不受上面 ifndef 分支影响：保证号表两端一致 */

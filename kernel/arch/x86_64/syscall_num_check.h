@@ -313,6 +313,8 @@ static const unsigned char hepu_sys_alias_unique_check[SYSCALL_MAX] __attribute_
     [SYSCALL_CLONE3] = 1,
     [SYSCALL_PIPE2] = 1,
     [SYSCALL_MSYNC] = 1,
+    [SYS_SYSTEM_STATUS] = 1,
+    [SYS_POWER_ACTION] = 1,
 };
 
 #endif /* HEPU_SYSCALL_NUM_CHECK_H */

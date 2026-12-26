@@ -205,6 +205,7 @@ source_of_truth: frontmatter of docs/*
 - [hpdesk 外观 S2c：ring3 独立程序启动器与侧栏扩容/滚动/持久化（2026-12-26）](status/HPDESK_LAUNCHER_S2C_RING3_2026-12-26.md)
 - [hpdesk 外观 S2b③b：PNG 图片壁纸、五种真实布局与 STRETCH（2026-12-26）](status/HPDESK_PNG_WALLPAPER_RING3_2026-12-26.md)
 - [hpdesk 外观 S2d：ring3 完整设置中心 8 页壳与 Appearance 真实后端（2026-12-26）](status/HPDESK_SETTINGS_S2D_RING3_2026-12-26.md)
+- [hpdesk 能力迁入 S3a：ring3 顶栏实时状态、控制中心、通知中心与电源菜单](status/HPDESK_SHELL_S3A_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 ring3 桌面首版（2026-12-26）](status/HPDESK_SKIN_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2b③a：字体/图标/光标与桌面几何收口（2026-12-26）](status/HPDESK_SKIN_S2B3_FONT_ICON_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2b：壁纸/布局持久化与主题联动（2026-12-26）](status/HPDESK_SKIN_S2B_RING3_2026-12-26.md)

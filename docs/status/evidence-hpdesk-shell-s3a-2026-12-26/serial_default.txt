@@ -1,0 +1,338 @@
+[USB64] cfg total_len=0x22 if0_class=0x1 if0_prot=0xA0
+[USB64] HID device port=0x0 ifaces=0x1
+[USB64] USB tablet/abs-HID ready (absolute pointer)
+[DESKTOP64] USB HID subsystem ready (pre-desktop)
+[SERVICES] gui active healthy
+[SERVICES] start late boot service ...
+[SERVICES] start: residentd
+[PROC64] Created process: residentd (pid=4, prio=2)
+[RESIDENT] spawn pid=0x4 cpu=0x1
+[RESIDENT] launching user ELF on AP
+[USER64] exec: /bin/resident.elf
+[USER64] exec: read 13936 bytes
+[USER64] exec: entry=0x0000000040001230
+[ELF64] Loading ELF64: entry=0x40001230, phdr=0x4
+[ELF64] Total memory needed: 0x4000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1621, memsz=0x1621
+[ELF64] Segment 0x1: vaddr=0x40002000, filesz=0x217, memsz=0x217
+[ELF64] Segment 0x2: vaddr=0x40003000, filesz=0x0, memsz=0x11C
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 4 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/resident.elf (PID=100, entry=0x0000000040001230)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/resident.elf (CR3=0x000000000308A000)
+[SERVICES] started: residentd (healthy)
+[SERVICES] late boot services started: 1
+[RESIDENT] start
+[DESKTOP64] Starting final userspace desktop (udesk)
+[USER64] exec: /bin/udesk64.elf
+[USER64] exec: read 124304 bytes
+[USER64] exec: entry=0x0000000040011BE0
+[ELF64] Loading ELF64: entry=0x40011BE0, phdr=0x4
+[ELF64] Total memory needed: 0xB04000 bytes (code_start=0x40000000, map_at=0x40000000)
+[RESIDENT] data link ready
+[RESIDENT] ipc mailbox ready pid=100
+[DHCP64] Sending Discover...
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x16F55, memsz=0x16F55
+[ELF64] Segment 0x1: vaddr=0x40017000, filesz=0x3EA8, memsz=0x3EA8
+[ELF64] Segment 0x2: vaddr=0x4001B000, filesz=0x3C, memsz=0xAE80E0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2820 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/udesk64.elf (PID=101, entry=0x0000000040011BE0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/udesk64.elf (CR3=0x000F000)
+[UDESK] start: 64-bit user desktop
+[DESK-SHELL] K2.1 multi-window userspace desktop pid=101
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x338CA0 retrip=0x40015AD4 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x37BF000 cr3=0x37BF000
+[ASPACE] fork: user aspace copied pml4=0x43D0000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=5, prio=2)
+[USER64] fork child user slot pid=0x5 slot=0x2 proc64=0x6
+[SYSCALL] fork() created child pid: 5
+[FORKP] cpu=0x1 idx=0x6 pid=0x5
+[DESK-SHELL] launcher pid=5
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+[DESK-SHELL] font=TTF path=/fonts/DejaVuSans-Subset.ttf
+[DESK-SHELL] cursor=xcur 24x24 hot=(1,0)
+[UDESK] fb_desc ok
+[UDESK] fb_acquire ok, owner=this pid
+[BAT] aml: no acpi tables
+[DESK-SHELL] status battery=1 pct=-1 chg=0 ac=-1 audio=0 vol=0 mute=0 netdev=0 link=-1 bright=0
+[DESK-SHELL] notify id=1 urgency=0 title=Hepu OS body=Desktop ready - live status connected dnd=0
+[DESK-SHELL] wallpaper=DEFAULT(0) layout=FILL(0)
+[DESK-SHELL] wallpaper PNG style=DEFAULT path=/usr/share/wallpapers/wallpaper.png ok 512x288 ch=3
+[DESK-SHELL] topbar=FULL(0)
+[UDESK] scene submitted to LFB
+[UDESK] main loop alive, input active
+[IPV6] DAD valid fe80:0:0:0:21a:36ff:fe5d:a7c9 (link-local)
+[IPV6] MLDv2 report groups=2
+[MEMPRESS] level=0x0 free=0x3AFDE000
+[USB64] Hotplug: port 0x0 connected
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[RESIDENT] tick 2
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[RESIDENT] tick 4
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[DESK-SHELL] launch request /bin/logd.elf
+[DESK-SHELL] logd worker requested tick=600
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x40016EC8 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D0000 cr3=0x43D0000
+[ASPACE] fork: user aspace copied pml4=0x5002000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=6, prio=2)
+[USER64] fork child user slot pid=0x6 slot=0x3 proc64=0x7
+[SYSCALL] fork() created child pid: 6
+[DESK-SHELL] launch pid=6 target=/bin/logd.elf
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x6
+[EXECVE] enter path=/bin/logd.elf pidx=7 ppid=6 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=104, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000005C42000)
+[LOGD] consumed=16 wrote=/var/log/hepu/20261226.log bytes=1352 last_seq=16 read=0 recover=0 remote=0/0
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1073745205
+[DESK-SHELL] launcher open apps=6
+[DESK-SHELL] launcher click launch idx=3 name=Settings
+[DESK-SHELL] launch request /bin/settings_gui.elf
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x40016EC8 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x15000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D0000 cr3=0x43D0000
+[ASPACE] fork: user aspace copied pml4=0x5002000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=7, prio=2)
+[USER64] fork child user slot pid=0x7 slot=0x3 proc64=0x7
+[SYSCALL] fork() created child pid: 7
+[DESK-SHELL] launch pid=7 target=/bin/settings_gui.elf
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x7
+[EXECVE] enter path=/bin/settings_gui.elf pidx=7 ppid=7 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/settings_gui.elf envc=0
+[USER64] exec: /bin/settings_gui.elf
+[USER64] exec: read 49136 bytes
+[USER64] exec: entry=0x0000000040002730
+[ELF64] Loading ELF64: entry=0x40002730, phdr=0x4
+[ELF64] Total memory needed: 0x31000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x7162, memsz=0x7162
+[ELF64] Segment 0x1: vaddr=0x40008000, filesz=0x15C8, memsz=0x15C8
+[ELF64] Segment 0x2: vaddr=0x4000A000, filesz=0x80, memsz=0x26D20
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 49 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/settings_gui.elf (PID=104, entry=0x0000000040002730)
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/settings_gui.elf (CR3=0x0000000005D6F000)
+[SETTINGS-GUI] start pid=104
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+[SHM64] attach id=0x1 pid=0x65 pages=0x300
+[DESK-SHELL] CONNECT app_pid=104 win=1 shm=1 size=800x540 alloc=1024x768 at=22,76 count=1 ws=0
+[SHM64] attach id=0x1 pid=0x68 pages=0x300
+[HEPUUI] CONNECTED pid=104 win=1 shm=1 surface=800x540
+[DESK-SHELL] caps win=1 resize=1
+[SETTINGS-GUI] READY pid=104 page=0 pages=8 theme=1 wallpaper=0 layout=0 topbar=0
+[DESK-SHELL] COMMIT first frame app_pid=104 win=1
+[SETTINGS-GUI] page=6 name=BATTERY
+[DESK-SHELL] title close clicked win=1
+[SETTINGS-GUI] EXIT ticks=200
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1073751877
+[DESK-SHELL] CLOSE app_pid=104 win=1 frames=3 remaining=0
+[SHM64] detach-destroy id=0x1 pid=0x65 pages=0x300
+[DESK-SHELL] topbar click=gear control_center=1
+[DESK-SHELL] launch request /bin/logd.elf
+[DESK-SHELL] logd worker requested tick=1200
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x40016EC8 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D0000 cr3=0x43D0000
+[ASPACE] fork: user aspace copied pml4=0x5002000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=8, prio=2)
+[USER64] fork child user slot pid=0x8 slot=0x3 proc64=0x7
+[SYSCALL] fork() created child pid: 8
+[DESK-SHELL] launch pid=8 target=/bin/logd.elf
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x8
+[EXECVE] enter path=/bin/logd.elf pidx=7 ppid=8 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=104, entry=0x0000000040000D20)
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000005C52000)
+[LOGD] consumed=6 wrote=/var/log/hepu/20261226.log bytes=1867 last_seq=22 read=16 recover=0 remote=0/0
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1073745205
+[DESK-SHELL] overlay close key=ESC
+[DESK-SHELL] topbar click=battery panel=1
+[DESK-SHELL] battery panel outside-close
+[DESK-SHELL] topbar click=power menu=1
+[DESK-SHELL] power menu outside-close
+[DESK-SHELL] launcher open apps=6
+[DESK-SHELL] launcher click launch idx=3 name=Settings
+[DESK-SHELL] launch request /bin/settings_gui.elf
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x40016EC8 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x15000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D0000 cr3=0x43D0000
+[ASPACE] fork: user aspace copied pml4=0x5002000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=9, prio=2)
+[USER64] fork child user slot pid=0x9 slot=0x3 proc64=0x7
+[SYSCALL] fork() created child pid: 9
+[DESKELL] launch pid=9 target=/bin/settings_gui.elf
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x9
+[EXECVE] enter path=/bin/settings_gui.elf pidx=7 ppid=9 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/settings_gui.elf envc=0
+[USER64] exec: /bin/settings_gui.elf
+[USER64] exec: read 49136 bytes
+[USER64] exec: entry=0x0000000040002730
+[ELF64] Loading ELF64: entry=0x40002730, phdr=0x4
+[ELF64] Total memory needed: 0x31000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x7162, memsz=0x7162
+[ELF64] Segment 0x1: vaddr=0x40008000, filesz=0x15C8, memsz=0x15C8
+[ELF64] Segment 0x2: vaddr=0x4000A000, filesz=0x80, memsz=0x26D20
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 49 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/settings_gui.elf (PID=104, entry=0x0000000040002730)
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/settings_gui.elf (CR3=0x0000000005D7F000)
+[SETTINGS-GUI] start pid=104
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+[SHM64] attach id=0x2 pid=0x65 pages=0x300
+[DESK-SHELL] CONNECT app_pid=104 win=2 shm=2 size=800x540 alloc=1024x768 at=22,76 count=1 ws=0
+[SHM64] attach id=0x2 pid=0x68 pages=0x300
+[HEPUUI] CONNECTED pid=104 win=2 shm=2 surface=800x540
+[DESK-SHELL] caps win=2 resize=1
+[SETTINGS-GUI] READY pid=104 page=0 pages=8 theme=1 wallpaper=0 layout=0 topbar=0
+[DESK-SHELL] COMMIT first frame app_pid=104 win=2
+[DESK-SHELL] launch request /bin/logd.elf
+[DESK-SHELL] logd worker requested tick=1800
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x40016EC8 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x43D0000 cr3=0x43D0000
+[ASPACE] fork: user aspace copied pml4=0x60B0000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=10, prio=2)
+[USER64] fork child user slot pid=0xA slot=0x3 proc64=0x8
+[SYSCALL] fork() created child pid: 10
+[DESK-SHELL] launch pid=10 target=/bin/logd.elf
+[FORKTRAMP] cpu=0x1 idx=0x8 pid=0xA
+[EXECVE] enter path=/bin/logd.elf pidx=8 ppid=10 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=105, entry=0x0000000040000D20)
+[USER64] exec: process created (PID=105)
+[UPROC] pid=105 slot=5 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000006CE0000)
+
+[SYSCALL64] fork-child exit pidx=8 code=0 curidx=8 retrip=1073745205
+[SETTINGS-GUI] topbar=1
+[DESK-SHELL] topbar=COMPACT(1)
+[DESK-SHELL] title close clicked win=2
+[SETTINGS-GUI] EXIT ticks=229
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1073751877
+[DESK-SHELL] CLOSE app_pid=104 win=2 frames=3 remaining=0
+[SHM64] detach-destroy id=0x2 pid=0x65 pages=0x300
+[DESK-SHELL] topbar click=gear control_center=1
+[DESK-SHELL] overlay close key=ESC
+[DESK-SHELL] topbar click=battery panel=1
+[DESK-SHELL] battery panel outside-close
+[DESK-SHELL] launch request /bin/logd.elf
+[DESK-SHELL] logd worker requested tick=2400
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x338CE0 retrip=0x40016EC8 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml40x43D0000 cr3=0x43D0000
+[ASPACE] fork: user aspace copied pml4=0x5002000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=11, prio=2)
+[USER64] fork child user slot pid=0xB slot=0x3 proc64=0x7
+[SYSCALL] fork() created child pid: 11
+[DESK-SHELL] launch pid=11 target=/bin/logd.elf
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0xB
+[EXECVE] enter path=/bin/logd.elf pidx=7 ppid=11 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D20
+[ELF64] Loading ELF64: entry=0x40000D20, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x29D7, memsz=0x29D7
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=104, entry=0x0000000040000D20)
+[USER64] deferred desktop aspace reclaimed
+[USER64] deferred desktop aspace reclaimed
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x0000000005C62000)
+
+[SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1073745205
+[DESK-SHELL] topbar click=power menu=1
+[DESK-SHELL] power action=exit-desktop
+[RESIDENT] tick 30
+[DESK-SHELL] exit ticks=2520 windows=0
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/udesk64.elf rc=101
+[DESKTOP64] userspace desktop ended rc=0xFFFFFFFD -> falling back to text mode
+[INIT] Final desktop ended, falling back to text mode
+
+[SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073835680
+[DESKTOP64] text-mode console active on framebuffer
+[INIT] Falling back to text shell
+[HepuOS] Text-mode setup wizard (GUI unavailable)
+HepuOS 首次设置
+============================
+
+选择系统语言 / Select language:
+  1. ��文
+  2. English
+> 

@@ -6,6 +6,7 @@
  * ========================================================================== */
 #include "ulib.h"
 #include "hepu/desk.h"
+#include "hepu_status.h"
 
 #define INIT_W 800
 #define INIT_H 540
@@ -45,6 +46,12 @@ static int g_wallpaper;
 static int g_layout;
 static int g_topbar;
 static int g_need_draw;
+static hepu_system_status_t g_batt;
+static int g_batt_ok;
+static int g_notif_pos;
+static const char *const g_notif_pos_names[4] = {
+    "TOP-RIGHT", "TOP-LEFT", "BOTTOM-RIGHT", "BOTTOM-LEFT"
+};
 static const char *const g_names[3] = {"CREAM TEAL", "DEEP TEAL", "WARM AMBER"};
 static const uint32_t g_swatch[3] = {0x0033565Eu, 0x001B3038u, 0x00B58C56u};
 static const char *const g_wp_names[6] = {
@@ -108,6 +115,55 @@ static int read_layout(void) { return read_digit_file("/data/k2_wallpaper_layout
 static void write_layout(int l) { write_digit_file("/data/k2_wallpaper_layout", l); }
 static int read_topbar(void) { return read_digit_file("/data/k2_topbar", 0, 2, 0); }
 static void write_topbar(int m) { write_digit_file("/data/k2_topbar", m); }
+static int read_notif_pos(void) { return read_digit_file("/data/k2_notif_pos", 0, 3, 0); }
+static void write_notif_pos(int p) { write_digit_file("/data/k2_notif_pos", p); }
+
+static int fetch_system_status(hepu_system_status_t *out)
+{
+    hepu_system_status_t st;
+    memset(&st, 0, sizeof(st));
+    int64_t r = syscall2(SYS_SYSTEM_STATUS, HEPU_STATUS_CMD_GET,
+                         (uint64_t)(uintptr_t)&st);
+    if (r < 0 || st.abi != HEPU_SYSTEM_STATUS_ABI || st.size != sizeof(st)) return 0;
+    *out = st;
+    return 1;
+}
+
+static int batt_same(const hepu_system_status_t *a, const hepu_system_status_t *b)
+{
+    return a->battery_state == b->battery_state &&
+           a->battery_percent == b->battery_percent &&
+           a->battery_charging == b->battery_charging &&
+           a->battery_health == b->battery_health &&
+           a->battery_minutes == b->battery_minutes &&
+           a->battery_minutes_full == b->battery_minutes_full &&
+           a->ac_present == b->ac_present &&
+           a->ac_known == b->ac_known &&
+           a->ac_online == b->ac_online;
+}
+
+static void poll_battery_status(int log_change)
+{
+    hepu_system_status_t ns;
+    if (!fetch_system_status(&ns)) {
+        if (g_batt_ok) {
+            g_batt_ok = 0;
+            g_need_draw = 1;
+            printf("[SETTINGS-GUI] battery status unavailable\n");
+        }
+        return;
+    }
+    int changed = !g_batt_ok || !batt_same(&g_batt, &ns);
+    g_batt = ns;
+    g_batt_ok = 1;
+    if (changed) {
+        g_need_draw = 1;
+        if (log_change)
+            printf("[SETTINGS-GUI] battery state=%d pct=%d chg=%d ac=%d\n",
+                   ns.battery_state, ns.battery_percent,
+                   ns.battery_charging, ns.ac_online);
+    }
+}
 
 static void text_right(hui_surf_t *s, int right_x, int y, const char *t, int px, uint32_t c)
 {
@@ -291,6 +347,97 @@ static void draw_appearance(hdesk_t *d)
     }
 }
 
+static void append_txt(char *dst, int *pos, int cap, const char *src)
+{
+    while (src && *src && *pos < cap - 1) dst[(*pos)++] = *src++;
+    dst[*pos] = 0;
+}
+
+static void append_num(char *dst, int *pos, int cap, int v)
+{
+    char b[16];
+    itoa(v, b, 10);
+    append_txt(dst, pos, cap, b);
+}
+
+static void draw_battery_page(hdesk_t *d)
+{
+    char val[64];
+    int p = 0;
+    int narrow = content_w() < 430;
+    const char *state = "ACPI NOT PROBED";
+    if (!g_batt_ok) state = "STATUS UNAVAILABLE";
+    else if (g_batt.battery_state == HEPU_BATTERY_VALID) state = narrow ? "VALID" : "VALID ACPI READING";
+    else if (g_batt.battery_state == HEPU_BATTERY_ABSENT) state = narrow ? "ABSENT" : "NO BATTERY PRESENT";
+    else if (g_batt.battery_state == HEPU_BATTERY_DECLARED) state = narrow ? "NO READING" : "DECLARED / NO READING";
+    info_row(d, 0, "ACPI BATTERY", state);
+
+    if (g_batt_ok && g_batt.battery_state == HEPU_BATTERY_VALID) {
+        p = 0; append_num(val, &p, sizeof(val), g_batt.battery_percent);
+        append_txt(val, &p, sizeof(val), "%");
+        info_row(d, 1, "CHARGE LEVEL", val);
+        info_row(d, 2, "POWER STATE", g_batt.battery_charging ? "CHARGING" : "DISCHARGING");
+        if (g_batt.battery_health >= 0) {
+            p = 0; append_num(val, &p, sizeof(val), g_batt.battery_health);
+            append_txt(val, &p, sizeof(val), "%");
+            info_row(d, 3, "BATTERY HEALTH", val);
+        } else {
+            info_row(d, 3, "BATTERY HEALTH", "--");
+        }
+        int mins = g_batt.battery_charging ? g_batt.battery_minutes_full
+                                           : g_batt.battery_minutes;
+        if (mins >= 0) {
+            p = 0;
+            if (mins >= 60) {
+                append_num(val, &p, sizeof(val), mins / 60);
+                append_txt(val, &p, sizeof(val), "H ");
+            }
+            append_num(val, &p, sizeof(val), mins % 60);
+            append_txt(val, &p, sizeof(val), "M");
+            info_row(d, 4, "TIME REMAINING", val);
+        } else {
+            info_row(d, 4, "TIME REMAINING", "--");
+        }
+    } else {
+        info_row(d, 1, "CHARGE LEVEL", "--");
+        info_row(d, 2, "POWER STATE", narrow ? "UNKNOWN" : "NO TRUSTED READING");
+        info_row(d, 3, "BATTERY HEALTH", "--");
+        info_row(d, 4, "TIME REMAINING", "--");
+    }
+    if (!g_batt_ok) info_row(d, 5, "AC ADAPTER", "UNAVAILABLE");
+    else if (!g_batt.ac_present) info_row(d, 5, "AC ADAPTER", "NOT DECLARED");
+    else if (!g_batt.ac_known) info_row(d, 5, "AC ADAPTER", "PRESENT, UNKNOWN");
+    else info_row(d, 5, "AC ADAPTER", g_batt.ac_online ? "ONLINE" : "OFFLINE");
+
+    int ny = 86 + 6 * 48 + 10;
+    hui_draw_text_px(&d->surf, CONT_X, ny,
+                     "LIVE READ-ONLY DATA FROM SYS_SYSTEM_STATUS + ACPI _BIF/_BST.", 10,
+                     HUI_COLOR_MUTED);
+    hui_draw_text_px(&d->surf, CONT_X, ny + 18,
+                     "POWER MODES AND CHARGE LIMIT HAVE NO RING3 BACKEND YET.", 10,
+                     HUI_COLOR_MUTED);
+}
+
+static void draw_panels_page(hdesk_t *d)
+{
+    for (int i = 0; i < 3; i++) pending_row(d, i, g_panel_items[i]);
+    int idx = 3, y = 86 + idx * 52, cw = content_w();
+    hdesk_fill_rect(d, CONT_X, y, cw, 44, HUI_COLOR_ROW);
+    hdesk_draw_frame(d, CONT_X, y, cw, 44, 2, HUI_COLOR_ACCENT);
+    hui_draw_text_px(&d->surf, CONT_X + 16, y + 8, g_panel_items[3], 12, HUI_COLOR_TEXT);
+    hui_draw_text_px(&d->surf, CONT_X + 16, y + 25, "TOAST CORNER - CLICK TO CYCLE", 9,
+                     HUI_COLOR_ACCENT);
+    text_right(&d->surf, CONT_X + cw - 12, y + 15,
+               g_notif_pos_names[g_notif_pos % 4], 12, HUI_COLOR_TEXT);
+    int ny = 86 + 4 * 52 + 12;
+    hui_draw_text_px(&d->surf, CONT_X, ny,
+                     "THE FIRST THREE ITEMS HAVE NO RING3 BACKEND YET.", 10,
+                     HUI_COLOR_MUTED);
+    hui_draw_text_px(&d->surf, CONT_X, ny + 18,
+                     "NOTIFICATION POSITION IS LIVE: TOP-RIGHT / TOP-LEFT / BOTTOM-RIGHT / BOTTOM-LEFT.", 10,
+                     HUI_COLOR_MUTED);
+}
+
 static void draw_pending_list(hdesk_t *d, const char *const *items, int n)
 {
     for (int i = 0; i < n; i++) pending_row(d, i, items[i]);
@@ -343,7 +490,7 @@ static void draw_page(hdesk_t *d)
     hdesk_fill_rect(d, CONT_X, 63, cw, 1, HUI_COLOR_BORDER);
 
     if (g_page == PG_APPEARANCE) draw_appearance(d);
-    else if (g_page == PG_PANELS) draw_pending_list(d, g_panel_items, 4);
+    else if (g_page == PG_PANELS) draw_panels_page(d);
     else if (g_page == PG_SYSTEM) draw_pending_list(d, g_system_items, 4);
     else if (g_page == PG_ABOUT) {
         info_row(d, 0, "OS VERSION", "HEPUOS 0.69.3");
@@ -358,7 +505,7 @@ static void draw_page(hdesk_t *d)
     }
     else if (g_page == PG_DISPLAY) draw_pending_list(d, g_display_items, 4);
     else if (g_page == PG_ACCOUNTS) draw_pending_list(d, g_account_items, 4);
-    else if (g_page == PG_BATTERY) draw_pending_list(d, g_battery_items, 4);
+    else if (g_page == PG_BATTERY) draw_battery_page(d);
     else if (g_page == PG_INPUT) draw_pending_list(d, g_input_items, 4);
 
     /* 底部状态栏：只显示真实生效的设置值 */
@@ -383,6 +530,7 @@ static void select_page(int pg)
     if (pg == g_page) return;
     g_page = pg;
     g_need_draw = 1;
+    if (g_page == PG_BATTERY) poll_battery_status(1);
     printf("[SETTINGS-GUI] page=%d name=%s\n", g_page, g_page_names[g_page]);
 }
 
@@ -446,6 +594,33 @@ static void handle_click(int x, int y)
         }
         return;
     }
+    if (g_page == PG_PANELS) {
+        for (int i = 0; i < 4; i++) {
+            if (hdesk_hit(x, y, CONT_X, 86 + i * 52, content_w(), 44)) {
+                if (i == 3) {
+                    g_notif_pos = (g_notif_pos + 1) % 4;
+                    write_notif_pos(g_notif_pos);
+                    g_need_draw = 1;
+                    printf("[SETTINGS-GUI] notif_pos=%d name=%s\n",
+                           g_notif_pos, g_notif_pos_names[g_notif_pos]);
+                } else {
+                    printf("[SETTINGS-GUI] disabled page=%d item=%d name=%s\n",
+                           g_page, i, g_panel_items[i]);
+                }
+                return;
+            }
+        }
+        return;
+    }
+    if (g_page == PG_BATTERY) {
+        for (int i = 0; i < 6; i++) {
+            if (hdesk_hit(x, y, CONT_X, 86 + i * 48, content_w(), 40)) {
+                printf("[SETTINGS-GUI] readonly page=battery item=%d\n", i);
+                return;
+            }
+        }
+        return;
+    }
     /* 非 Appearance：仅记录禁用的待后端项点击，不改任何状态 */
     const char *const *items = NULL;
     if (g_page == PG_PANELS) items = g_panel_items;
@@ -485,6 +660,8 @@ int main(void)
     g_wallpaper = read_wallpaper();
     g_layout = read_layout();
     g_topbar = read_topbar();
+    g_notif_pos = read_notif_pos();
+    poll_battery_status(0);
     hui_theme_apply(g_theme);
     draw_page(&d);
     hdesk_commit(&d);
@@ -526,6 +703,7 @@ int main(void)
         }
         ticks++;
         if ((ticks % 32) == 0 && hui_theme_poll()) g_need_draw = 1;
+        if ((ticks % 100) == 0 && g_page == PG_BATTERY) poll_battery_status(1);
         syscall1(SYS_SLEEP, 10);
     }
     hdesk_close(&d);

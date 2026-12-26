@@ -18,6 +18,8 @@
 #include "hepu/hpdesk_icons_data.h"
 #include "input_uapi.h"
 #include "wp_png.h"
+#include "hepu_status.h"
+#include "../../../kernel/shared/desktop/hs_battery_glyph.h"
 
 typedef struct {
     uint64_t phys;
@@ -60,6 +62,25 @@ typedef struct {
 #define LAUNCH_COLS 6
 #define LAUNCH_ROWS 3
 #define LAUNCH_QUERY_MAX 64
+#define NOTIF_MAX 32
+#define NOTIF_TTL_TICKS 600
+#define NOTIF_SIDE_W 288
+#define NOTIF_SIDE_H 64
+#define CC_W 400
+#define CC_H 520
+#define POWER_MENU_W 200
+
+typedef struct {
+    int used;
+    int id;
+    char title[40];
+    char body[116];
+    int urgency;             /* 0=normal 1=warning */
+    int toast;               /* 1=popup timeline still showing */
+    int toast_until;         /* g_loop_ticks deadline */
+    uint64_t born_sec;
+    uint64_t born_tick;
+} desk_notif_t;
 
 typedef struct {
     char app_id[65];
@@ -129,7 +150,30 @@ static int g_quit;
 static hdesk_ipc_msg_t g_rx __attribute__((aligned(4096)));
 static int g_fd_launch = -1;
 static int g_loop_ticks;
-static int g_exit_armed_until;
+/* S3a: 真实系统状态、控制中心、电源菜单、通知与四角位置 */
+static hepu_system_status_t g_sys_status;
+static int g_sys_status_ok;
+static int g_cc_open;
+static int g_cc_vol_drag;
+static int g_power_menu_open;
+static int g_notif_center_open;
+static int g_notif_scroll;
+static int g_battery_panel_open;
+static int g_dnd;
+static desk_notif_t g_notifs[NOTIF_MAX];
+static int g_notif_count;
+static int g_next_notif_id = 1;
+static int g_notif_pos;
+
+typedef struct { int x, y, w, h; } rect_t;
+typedef enum {
+    TB_ICON_NONE = 0, TB_ICON_WIFI, TB_ICON_SPEAKER, TB_ICON_BATTERY,
+    TB_ICON_GEAR, TB_ICON_POWER, TB_ICON_CLOCK
+} topbar_icon_t;
+/* S3a input 入口在绘制/几何函数之前，先声明再由后文实现。 */
+static int overlays_handle_mouse(int x, int y, int lbtn, int down, int up, int right_down);
+static int overlays_handle_key(int code);
+static int topbar_handle_down(int x, int y);
 static const char *const g_app_labels[N_BUILTIN_APPS] = {
     "Terminal", "Files", "Tasks", "Settings", "Notes", "Calculator"
 };
@@ -825,11 +869,6 @@ static int hit_taskbar(int x, int y)
     return -1;
 }
 
-static int hit_power_button(int x, int y)
-{
-    if (read_topbar_mode() == 2) return 0;
-    return in_rect(x, y, (int)g_fw - 54, 8, 44, 32);
-}
 
 static int hit_weather_card(int x, int y)
 {
@@ -1755,6 +1794,10 @@ static void handle_input(void)
                 g_redraw = 1;
                 continue;
             }
+            if (overlays_handle_key((int)ev.code)) {
+                g_redraw = 1;
+                continue;
+            }
             if (g_ctx.open) {
                 ctx_handle_key((int)ev.code);
                 g_redraw = 1;
@@ -1818,6 +1861,12 @@ static void handle_input(void)
             if (g_sw_open) {
                 if (down) switcher_mouse_down(ev.x, ev.y);
                 else if (right_down) switcher_cancel();
+                g_redraw = 1;
+                continue;
+            }
+
+            /* S3a: 控制中心/电源菜单/通知中心/电池面板/toast 优先于窗口。 */
+            if (overlays_handle_mouse(ev.x, ev.y, lbtn, down, up, right_down)) {
                 g_redraw = 1;
                 continue;
             }
@@ -2042,14 +2091,7 @@ static void handle_input(void)
                     continue;
                 }
 
-                if (hit_power_button(ev.x, ev.y)) {
-                    if (g_exit_armed_until > g_loop_ticks) {
-                        printf("[DESK-SHELL] power EXIT confirmed\n");
-                        g_quit = 1;
-                    } else {
-                        g_exit_armed_until = g_loop_ticks + 300;
-                        printf("[DESK-SHELL] power EXIT armed (click again within 3s)\n");
-                    }
+                if (topbar_handle_down(ev.x, ev.y)) {
                     g_redraw = 1;
                     continue;
                 }
@@ -2479,6 +2521,363 @@ static int topbar_inset(void)
     return read_topbar_mode() == 2 ? 8 : TOPBAR_H;
 }
 
+/* ============================================================================
+ * S3a: 实时系统状态、通知队列、控制中心/电源菜单/通知中心基础逻辑
+ * ========================================================================== */
+static void copy_bounded(char *dst, int cap, const char *src)
+{
+    int i = 0;
+    if (!dst || cap <= 0) return;
+    while (src && src[i] && i < cap - 1) { dst[i] = src[i]; i++; }
+    dst[i] = 0;
+}
+
+static int sys_status_fetch(hepu_system_status_t *out)
+{
+    hepu_system_status_t st;
+    memset(&st, 0, sizeof(st));
+    int64_t r = syscall2(SYS_SYSTEM_STATUS, HEPU_STATUS_CMD_GET,
+                         (uint64_t)(uintptr_t)&st);
+    if (r < 0 || st.abi != HEPU_SYSTEM_STATUS_ABI || st.size != sizeof(st)) return 0;
+    *out = st;
+    return 1;
+}
+
+static int sys_status_same(const hepu_system_status_t *a, const hepu_system_status_t *b)
+{
+    return a->battery_state == b->battery_state &&
+           a->battery_percent == b->battery_percent &&
+           a->battery_charging == b->battery_charging &&
+           a->battery_health == b->battery_health &&
+           a->battery_minutes == b->battery_minutes &&
+           a->battery_minutes_full == b->battery_minutes_full &&
+           a->ac_present == b->ac_present &&
+           a->ac_known == b->ac_known &&
+           a->ac_online == b->ac_online &&
+           a->audio_ready == b->audio_ready &&
+           a->audio_volume == b->audio_volume &&
+           a->audio_muted == b->audio_muted &&
+           a->net_devices == b->net_devices &&
+           a->net_link == b->net_link &&
+           a->brightness_supported == b->brightness_supported &&
+           a->brightness == b->brightness;
+}
+
+static int sys_status_poll(int force_redraw)
+{
+    hepu_system_status_t ns;
+    int ok = sys_status_fetch(&ns);
+    if (!ok) {
+        if (g_sys_status_ok) printf("[DESK-SHELL] status syscall failed\n");
+        return 0;
+    }
+    int changed = !g_sys_status_ok || !sys_status_same(&g_sys_status, &ns);
+    g_sys_status = ns;
+    g_sys_status_ok = 1;
+    if (changed) {
+        printf("[DESK-SHELL] status battery=%d pct=%d chg=%d ac=%d audio=%d vol=%d mute=%d netdev=%d link=%d bright=%d\n",
+               ns.battery_state, ns.battery_percent, ns.battery_charging,
+               ns.ac_online, ns.audio_ready, ns.audio_volume, ns.audio_muted,
+               ns.net_devices, ns.net_link, ns.brightness_supported);
+    }
+    if (changed || force_redraw) g_redraw = 1;
+    return changed;
+}
+
+static void system_status_control(int cmd, int val)
+{
+    int64_t r = syscall2(SYS_SYSTEM_STATUS, (uint64_t)cmd, (uint64_t)val);
+    if (r < 0) printf("[DESK-SHELL] status ctl cmd=%d val=%d FAIL rc=%d\n", cmd, val, (int)r);
+    sys_status_poll(1);
+}
+
+static void load_desktop_prefs(void)
+{
+    g_dnd = read_digit_file("/data/k2_dnd", 0, 1, 0);
+    g_notif_pos = read_digit_file("/data/k2_notif_pos", 0, 3, 0);
+}
+
+static int notif_active_toasts(int *idx_out, int maxn)
+{
+    if (g_dnd) return 0;
+    int n = 0;
+    for (int i = g_notif_count - 1; i >= 0 && n < maxn; i--) {
+        if (!g_notifs[i].used) continue;
+        if (g_notifs[i].toast && g_notifs[i].toast_until > g_loop_ticks) idx_out[n++] = i;
+    }
+    return n;
+}
+
+static void notif_tick(void)
+{
+    int changed = 0;
+    for (int i = 0; i < g_notif_count; i++) {
+        if (!g_notifs[i].used) continue;
+        if (g_notifs[i].toast && g_notifs[i].toast_until <= g_loop_ticks) {
+            g_notifs[i].toast = 0;
+            changed = 1;
+        }
+    }
+    if (changed) g_redraw = 1;
+}
+
+static void notif_dismiss(int id)
+{
+    for (int i = 0; i < g_notif_count; i++) {
+        if (g_notifs[i].used && g_notifs[i].id == id) {
+            for (int j = i; j < g_notif_count - 1; j++) g_notifs[j] = g_notifs[j + 1];
+            g_notif_count--;
+            memset(&g_notifs[g_notif_count], 0, sizeof(g_notifs[g_notif_count]));
+            if (g_notif_scroll > 0 && g_notif_scroll >= g_notif_count) g_notif_scroll = 0;
+            printf("[DESK-SHELL] notify dismiss id=%d remain=%d\n", id, g_notif_count);
+            g_redraw = 1;
+            return;
+        }
+    }
+}
+
+static void notif_clear_all(void)
+{
+    int n = g_notif_count;
+    memset(g_notifs, 0, sizeof(g_notifs));
+    g_notif_count = 0;
+    g_notif_scroll = 0;
+    printf("[DESK-SHELL] notify clear-all removed=%d\n", n);
+    g_redraw = 1;
+}
+
+static int notif_push(const char *title, const char *body, int urgency)
+{
+    if (g_notif_count >= NOTIF_MAX) {
+        for (int i = 1; i < NOTIF_MAX; i++) g_notifs[i - 1] = g_notifs[i];
+        g_notif_count = NOTIF_MAX - 1;
+    }
+    desk_notif_t *n = &g_notifs[g_notif_count++];
+    memset(n, 0, sizeof(*n));
+    n->used = 1;
+    n->id = g_next_notif_id++;
+    copy_bounded(n->title, sizeof(n->title), title ? title : "SYSTEM");
+    copy_bounded(n->body, sizeof(n->body), body ? body : "");
+    n->urgency = urgency ? 1 : 0;
+    n->toast = g_dnd ? 0 : 1;
+    n->toast_until = g_loop_ticks + NOTIF_TTL_TICKS;
+    n->born_sec = time();
+    n->born_tick = (uint64_t)g_loop_ticks;
+    printf("[DESK-SHELL] notify id=%d urgency=%d title=%s body=%s dnd=%d\n",
+           n->id, n->urgency, n->title, n->body, g_dnd);
+    g_redraw = 1;
+    return n->id;
+}
+
+static void dnd_set(int v)
+{
+    g_dnd = v ? 1 : 0;
+    write_small_file("/data/k2_dnd", g_dnd ? "1" : "0");
+    if (g_dnd) {
+        for (int i = 0; i < g_notif_count; i++) g_notifs[i].toast = 0;
+    }
+    printf("[DESK-SHELL] dnd=%d\n", g_dnd);
+    g_redraw = 1;
+}
+
+static const char *theme_name(int theme)
+{
+    if (theme == 2) return "DEEP TEAL";
+    if (theme == 3) return "WARM AMBER";
+    return "CREAM TEAL";
+}
+
+static void control_center_cycle_theme(void)
+{
+    int cur = read_theme();
+    int next = cur >= 3 ? 1 : cur + 1;
+    write_digit_file("/data/k2_theme", next);
+    printf("[DESK-SHELL] cc theme=%d name=%s\n", next, theme_name(next));
+    char body[64];
+    int pos = 0;
+    append_str(body, &pos, (int)sizeof(body), "Theme applied: ");
+    append_str(body, &pos, (int)sizeof(body), theme_name(next));
+    notif_push("Appearance", body, 0);
+    g_redraw = 1;
+}
+
+static void control_center_toggle_mute(void)
+{
+    if (!g_sys_status_ok || !g_sys_status.audio_ready) {
+        notif_push("Audio", "No AC97 device is available", 1);
+        return;
+    }
+    int want = g_sys_status.audio_muted ? 0 : 1;
+    system_status_control(HEPU_STATUS_CMD_SET_MUTE, want);
+    printf("[DESK-SHELL] cc mute=%d\n", want);
+    notif_push("Audio", want ? "Output muted" : "Output unmuted", 0);
+}
+
+/* 顶栏可点击区域（命中与绘制共用同一套几何）。 */
+typedef struct {
+    int wifi_x, speaker_x, battery_x, gear_x, power_x;
+    int icon_y, icon_size;
+    int has_battery;
+    int clock_x, clock_w;
+} topbar_geom_t;
+
+static void topbar_geometry(topbar_geom_t *g)
+{
+    int fw = (int)g_fw;
+    int mode = read_topbar_mode();
+    int margin = 10, bar_top = 8, bar_h = 32;
+    memset(g, 0, sizeof(*g));
+    g->icon_y = bar_top + (bar_h - 24) / 2;
+    g->icon_size = 24;
+    g->has_battery = (g_sys_status_ok &&
+                      g_sys_status.battery_state != HEPU_BATTERY_ABSENT);
+    if (mode == 1) {
+        int rw = g->has_battery ? 190 : 154;
+        int rx = fw - margin - rw;
+        if (g->has_battery) {
+            g->battery_x = rx + 11;
+            g->wifi_x = rx + 47;
+            g->speaker_x = rx + 83;
+            g->gear_x = rx + 119;
+            g->power_x = rx + 155;
+        } else {
+            g->wifi_x = rx + 11;
+            g->speaker_x = rx + 47;
+            g->gear_x = rx + 83;
+            g->power_x = rx + 119;
+        }
+        g->clock_w = 132;
+        g->clock_x = (fw - g->clock_w) / 2;
+    } else if (mode == 0) {
+        int power_x = fw - margin - 14 - 24 - margin;
+        g->power_x = power_x;
+        g->gear_x = power_x - 34;
+        g->speaker_x = power_x - 68;
+        g->wifi_x = power_x - 102;
+        g->battery_x = power_x - 136;
+        g->clock_w = 120;
+        g->clock_x = (fw - g->clock_w) / 2;
+    }
+}
+
+static topbar_icon_t topbar_icon_at(int x, int y)
+{
+    if (read_topbar_mode() == 2) return TB_ICON_NONE;
+    topbar_geom_t g;
+    topbar_geometry(&g);
+    if (y < 8 || y > 40) return TB_ICON_NONE;
+    /* 命中区每个图标 28px 宽（图标 24 + 左右各 2，不重叠）。 */
+    struct { int icon; topbar_icon_t name; } slots[5] = {
+        { g.power_x, TB_ICON_POWER }, { g.gear_x, TB_ICON_GEAR },
+        { g.speaker_x, TB_ICON_SPEAKER }, { g.wifi_x, TB_ICON_WIFI },
+        { g.battery_x, TB_ICON_BATTERY },
+    };
+    for (int i = 0; i < 5; i++) {
+        if (slots[i].name == TB_ICON_BATTERY && !g.has_battery) continue;
+        if (x >= slots[i].icon - 2 && x < slots[i].icon + 26) return slots[i].name;
+    }
+    if (y >= 8 && y <= 40 && x >= g.clock_x && x < g.clock_x + g.clock_w)
+        return TB_ICON_CLOCK;
+    return TB_ICON_NONE;
+}
+
+static void close_all_popovers(void)
+{
+    g_cc_open = 0; g_cc_vol_drag = 0; g_power_menu_open = 0;
+    g_notif_center_open = 0; g_battery_panel_open = 0;
+}
+
+/* 面板几何 */
+static void cc_geometry(int *x, int *y, int *w, int *h)
+{
+    int fw = (int)g_fw, fh = (int)g_fh;
+    int ww = CC_W, hh = CC_H;
+    int xx = fw - ww - 10;
+    int yy = topbar_inset() + 6;
+    if (xx < 10) xx = 10;
+    if (yy + hh > fh - 10) hh = fh - 10 - yy;
+    *x = xx; *y = yy; *w = ww; *h = hh;
+}
+
+static void cc_tile_rect(int x, int y, int w, int idx, rect_t *out)
+{
+    int pad = 16, gap = 8;
+    int tw = (w - 2 * pad - gap) / 2;
+    int th = 62;
+    int col = idx % 2, row = idx / 2;
+    out->x = x + pad + col * (tw + gap);
+    out->y = y + 52 + row * (th + gap);
+    out->w = tw; out->h = th;
+}
+
+static void cc_volume_track(int x, int y, int w, rect_t *out)
+{
+    out->x = x + 16; out->y = y + 300; out->w = w - 32; out->h = 10;
+}
+
+static void cc_button_rect(int x, int y, int w, int h, int which, rect_t *out)
+{
+    /* which 0=POWER... 1=NOTIFICATIONS */
+    int pad = 16, by = y + h - 50, bh = 36;
+    if (which == 0) {
+        out->x = x + pad; out->w = 146;
+    } else {
+        out->w = 196; out->x = x + w - pad - out->w;
+    }
+    out->y = by; out->h = bh;
+}
+
+static void power_menu_geometry(int *x, int *y, int *w, int *h)
+{
+    int fw = (int)g_fw;
+    topbar_geom_t g; topbar_geometry(&g);
+    int ww = POWER_MENU_W, hh = 8 + 26 + 3 * 38;
+    int xx = g.power_x + g.icon_size - ww;
+    if (xx < 10) xx = 10;
+    if (xx + ww > fw - 10) xx = fw - 10 - ww;
+    *x = xx; *y = topbar_inset() + 6; *w = ww; *h = hh;
+}
+
+static void notif_center_geometry(int *x, int *y, int *w, int *h)
+{
+    int fw = (int)g_fw, fh = (int)g_fh;
+    int ww = 372, hh = 520;
+    int xx = fw - ww - 10;
+    int yy = topbar_inset() + 6;
+    if (xx < 10) xx = 10;
+    if (yy + hh > fh - 10) hh = fh - 10 - yy;
+    *x = xx; *y = yy; *w = ww; *h = hh;
+}
+
+static void battery_panel_geometry(int *x, int *y, int *w, int *h)
+{
+    int fw = (int)g_fw;
+    topbar_geom_t g; topbar_geometry(&g);
+    int ww = 260, hh = 136;
+    int xx = g.battery_x + g.icon_size - ww;
+    if (xx < 10) xx = 10;
+    if (xx + ww > fw - 10) xx = fw - 10 - ww;
+    *x = xx; *y = topbar_inset() + 6; *w = ww; *h = hh;
+}
+
+static void toast_geometry(int index, int *x, int *y, int *w, int *h)
+{
+    int fw = (int)g_fw, fh = (int)g_fh;
+    int ww = NOTIF_SIDE_W, hh = NOTIF_SIDE_H;
+    int gap = 8;
+    int top = (g_notif_pos == 0 || g_notif_pos == 1);
+    int left = (g_notif_pos == 1 || g_notif_pos == 3);
+    int xx = left ? 12 : fw - ww - 12;
+    int yy;
+    if (top) {
+        yy = topbar_inset() + 8 + index * (hh + gap);
+    } else {
+        yy = fh - 60 - hh - index * (hh + gap);
+    }
+    *x = xx; *y = yy; *w = ww; *h = hh;
+}
+
+
 static wp_png_image_t g_wp_img;
 static int g_wp_img_style = -1;
 static int g_wp_img_ok;
@@ -2768,14 +3167,902 @@ static uint32_t hp_accent(void)
     return read_theme() == 2 ? 0x00C9A96Eu : g_pal.tile;
 }
 
+static void draw_text_fit(hui_surf_t *s, int x, int y, int maxw,
+                          const char *text, int px, uint32_t color)
+{
+    char buf[160];
+    copy_bounded(buf, sizeof(buf), text);
+    int len = 0;
+    while (buf[len]) len++;
+    int cut = 0;
+    while (len > 0 && hui_text_width(buf, px) > maxw) {
+        buf[--len] = 0;
+        cut = 1;
+    }
+    if (cut && len > 2) {
+        buf[len - 1] = '.'; buf[len - 2] = '.';
+    }
+    if (len > 0) hui_draw_text_px(s, x, y, buf, px, color);
+}
+
+static void draw_text_right(hui_surf_t *s, int xright, int y, const char *text,
+                            int px, uint32_t color)
+{
+    int tw = hui_text_width(text, px);
+    int x = xright - tw;
+    if (x < 0) x = 0;
+    hui_draw_text_px(s, x, y, text, px, color);
+}
+
+static void fmt_percent(char *out, int cap, const char *prefix, int v, const char *suffix)
+{
+    int pos = 0;
+    if (prefix) append_str(out, &pos, cap, prefix);
+    append_int(out, &pos, cap, v);
+    if (suffix) append_str(out, &pos, cap, suffix);
+}
+
+static void draw_battery_glyph(hui_surf_t *s, int x, int y, int size,
+                               uint32_t fg, uint32_t bg, int state)
+{
+    if (state == HEPU_BATTERY_ABSENT) return;
+    hui_icon_bmp64(s, x, y, size, fg, bg, hs_bat64_outline);
+    int ix = x + (HS_BAT64_INNER_X * size) / 64;
+    int iy = y + (HS_BAT64_INNER_Y * size) / 64;
+    int iw = (HS_BAT64_INNER_W * size) / 64;
+    int ih = (HS_BAT64_INNER_H * size) / 64;
+    if (iw < 2) iw = 2;
+    if (ih < 2) ih = 2;
+    if (state == HEPU_BATTERY_VALID) {
+        int pct = g_sys_status.battery_percent;
+        if (pct < 0) pct = 0;
+        if (pct > 100) pct = 100;
+        int fill = (iw * pct + 50) / 100;
+        if (fill < 1 && pct > 0) fill = 1;
+        if (fill > iw) fill = iw;
+        uint32_t col = pct <= 20 ? g_pal.err : fg;
+        if (g_sys_status.battery_charging) col = g_pal.ok;
+        if (fill > 0) hui_fill_rect(s, ix, iy, fill, ih, col);
+    } else {
+        int dh = ih >= 4 ? 2 : 1;
+        int dw = iw / 4;
+        if (dw < 2) dw = 2;
+        int gap = dw;
+        int sx = ix + (iw - (2 * dw + gap)) / 2;
+        if (sx < ix) sx = ix;
+        int sy = iy + (ih - dh) / 2;
+        hui_fill_rect(s, sx, sy, dw, dh, fg);
+        hui_fill_rect(s, sx + dw + gap, sy, dw, dh, fg);
+    }
+}
+
+static const char *network_state_text(void)
+{
+    if (!g_sys_status_ok) return "STATUS UNAVAILABLE";
+    if (g_sys_status.net_devices <= 0) return "NO DRIVER";
+    if (g_sys_status.net_link == 1) return "LINK UP";
+    if (g_sys_status.net_link == 0) return "LINK DOWN";
+    return "DRIVER READY";
+}
+
+static const char *battery_state_text(void)
+{
+    if (!g_sys_status_ok) return "UNKNOWN";
+    switch (g_sys_status.battery_state) {
+    case HEPU_BATTERY_VALID: return "OK";
+    case HEPU_BATTERY_DECLARED: return "NO READING";
+    case HEPU_BATTERY_ABSENT: return "NO BATTERY";
+    default: return "UNKNOWN";
+    }
+}
+
+static const char *power_state_long(void)
+{
+    if (!g_sys_status_ok) return "STATUS UNAVAILABLE";
+    if (g_sys_status.battery_state == HEPU_BATTERY_VALID) {
+        if (g_sys_status.battery_charging) return "BATTERY CHARGING";
+        return "BATTERY DISCHARGING";
+    }
+    if (g_sys_status.battery_state == HEPU_BATTERY_ABSENT) {
+        if (g_sys_status.ac_known && g_sys_status.ac_online) return "NO BATTERY  AC ONLINE";
+        if (g_sys_status.ac_known && !g_sys_status.ac_online) return "NO BATTERY  ON BATTERY?";
+        return "NO BATTERY  AC UNKNOWN";
+    }
+    if (g_sys_status.battery_state == HEPU_BATTERY_DECLARED)
+        return "BATTERY DECLARED  NO READING";
+    if (g_sys_status.battery_state == HEPU_BATTERY_UNKNOWN)
+        return "ACPI BATTERY UNKNOWN";
+    return "POWER UNKNOWN";
+}
+
+static void cc_tile_content(int idx, char *title, int tcap, char *val, int vcap,
+                            char *hint, int hcap, int *interactive, int *on)
+{
+    *interactive = 0; *on = 0;
+    char tmp[32];
+    switch (idx) {
+    case 0:
+        copy_bounded(title, tcap, "THEME");
+        copy_bounded(val, vcap, theme_name(read_theme()));
+        copy_bounded(hint, hcap, "CLICK TO SWITCH");
+        *interactive = 1;
+        break;
+    case 1:
+        copy_bounded(title, tcap, "NETWORK");
+        copy_bounded(val, vcap, network_state_text());
+        if (!g_sys_status_ok) copy_bounded(hint, hcap, "UNAVAILABLE");
+        else if (g_sys_status.net_devices > 0) copy_bounded(hint, hcap, "1 ADAPTER");
+        else copy_bounded(hint, hcap, "NO ADAPTER");
+        *on = (g_sys_status_ok && g_sys_status.net_devices > 0 && g_sys_status.net_link == 1);
+        break;
+    case 2:
+        copy_bounded(title, tcap, "AUDIO");
+        if (!g_sys_status_ok || !g_sys_status.audio_ready) {
+            copy_bounded(val, vcap, "NO AC97");
+            copy_bounded(hint, hcap, "UNAVAILABLE");
+        } else if (g_sys_status.audio_muted) {
+            copy_bounded(val, vcap, "MUTED");
+            copy_bounded(hint, hcap, "CLICK TO UNMUTE");
+            *interactive = 1;
+        } else {
+            fmt_percent(tmp, sizeof(tmp), "", g_sys_status.audio_volume, "% VOLUME");
+            copy_bounded(val, vcap, tmp);
+            copy_bounded(hint, hcap, "CLICK TO MUTE");
+            *interactive = 1;
+            *on = 1;
+        }
+        break;
+    case 3:
+        copy_bounded(title, tcap, "BRIGHTNESS");
+        if (g_sys_status_ok && g_sys_status.brightness_supported)
+            fmt_percent(val, vcap, "", g_sys_status.brightness, "%");
+        else
+            copy_bounded(val, vcap, "NO BACKLIGHT");
+        copy_bounded(hint, hcap, "UNAVAILABLE");
+        break;
+    case 4:
+        copy_bounded(title, tcap, "BATTERY");
+        if (g_sys_status_ok && g_sys_status.battery_state == HEPU_BATTERY_VALID) {
+            fmt_percent(val, vcap, "", g_sys_status.battery_percent,
+                        g_sys_status.battery_charging ? "% CHG" : "%");
+            copy_bounded(hint, hcap, g_sys_status.battery_charging ? "CHARGING" : "DISCHARGING");
+            *on = 1;
+        } else {
+            copy_bounded(val, vcap, battery_state_text());
+            copy_bounded(hint, hcap, "ACPI STATUS");
+        }
+        break;
+    case 5:
+        copy_bounded(title, tcap, "DO NOT DISTURB");
+        copy_bounded(val, vcap, g_dnd ? "ON" : "OFF");
+        copy_bounded(hint, hcap, g_dnd ? "TOASTS SUPPRESSED" : "CLICK TO SILENCE");
+        *interactive = 1;
+        *on = g_dnd;
+        break;
+    }
+}
+
+static void draw_control_center(void)
+{
+    if (!g_cc_open) return;
+    int x, y, w, h;
+    cc_geometry(&x, &y, &w, &h);
+    draw_card(x, y, w, h, 18, g_pal.window, g_pal.border, 1);
+    uint32_t accent = hp_accent();
+
+    hui_draw_text_px(&g_surf, x + 16, y + 14, "CONTROL CENTER", 14, g_pal.text);
+    draw_text_right(&g_surf, x + w - 16, y + 17, "LIVE STATUS", 10, accent);
+    hui_fill_rect(&g_surf, x + 16, y + 40, w - 32, 1, g_pal.border);
+
+    for (int i = 0; i < 6; i++) {
+        rect_t r; cc_tile_rect(x, y, w, i, &r);
+        char title[24], val[28], hint[28];
+        int interactive = 0, on = 0;
+        cc_tile_content(i, title, sizeof(title), val, sizeof(val),
+                        hint, sizeof(hint), &interactive, &on);
+        int hot = interactive && g_cursor_x >= r.x && g_cursor_x < r.x + r.w &&
+                  g_cursor_y >= r.y && g_cursor_y < r.y + r.h;
+        uint32_t fill = hot ? g_pal.btnhot : g_pal.btn;
+        uint32_t border = (on || hot) ? accent : g_pal.border;
+        fill_round_rect(&g_surf, r.x, r.y, r.w, r.h, 10, fill);
+        draw_round_outline(&g_surf, r.x, r.y, r.w, r.h, 10, border);
+        hui_draw_text_px(&g_surf, r.x + 11, r.y + 8, title, 10, g_pal.muted);
+        uint32_t vcol = (interactive || on) ? g_pal.text : g_pal.muted;
+        draw_text_fit(&g_surf, r.x + 11, r.y + 25, r.w - 22, val, 13, vcol);
+        uint32_t hcol = interactive ? accent : g_pal.muted;
+        draw_text_fit(&g_surf, r.x + 11, r.y + 44, r.w - 22, hint, 9, hcol);
+        if (on) fill_circle(&g_surf, r.x + r.w - 13, r.y + 13, 3, accent);
+    }
+
+    hui_fill_rect(&g_surf, x + 16, y + 266, w - 32, 1, g_pal.border);
+
+    /* Volume */
+    hui_draw_text_px(&g_surf, x + 16, y + 278, "VOLUME", 11, g_pal.muted);
+    int audio_ready = g_sys_status_ok && g_sys_status.audio_ready;
+    char vbuf[32];
+    if (audio_ready) {
+        if (g_sys_status.audio_muted)
+            fmt_percent(vbuf, sizeof(vbuf), "", g_sys_status.audio_volume, "%  MUTED");
+        else
+            fmt_percent(vbuf, sizeof(vbuf), "", g_sys_status.audio_volume, "%");
+    } else {
+        copy_bounded(vbuf, sizeof(vbuf), "NO AC97 DEVICE");
+    }
+    draw_text_right(&g_surf, x + w - 16, y + 278, vbuf, 11,
+                    audio_ready ? g_pal.text : g_pal.muted);
+    rect_t vt; cc_volume_track(x, y, w, &vt);
+    fill_round_rect(&g_surf, vt.x, vt.y, vt.w, vt.h, 5, g_pal.btn);
+    if (audio_ready) {
+        int pct = g_sys_status.audio_volume;
+        if (pct < 0) pct = 0;
+        if (pct > 100) pct = 100;
+        int fw = vt.w * pct / 100;
+        uint32_t fcol = g_sys_status.audio_muted ? g_pal.muted : accent;
+        if (fw > 0) fill_round_rect(&g_surf, vt.x, vt.y, fw, vt.h, 5, fcol);
+        int tx = vt.x + fw;
+        fill_circle(&g_surf, tx, vt.y + vt.h / 2, 8, g_pal.window);
+        fill_circle(&g_surf, tx, vt.y + vt.h / 2, 6, fcol);
+    }
+
+    /* Brightness (no ring3 backlight backend; show unavailable honestly). */
+    hui_draw_text_px(&g_surf, x + 16, y + 332, "BRIGHTNESS", 11, g_pal.muted);
+    draw_text_right(&g_surf, x + w - 16, y + 332, "NO BACKLIGHT DRIVER", 10, g_pal.muted);
+    fill_round_rect(&g_surf, x + 16, y + 354, w - 32, 10, 5, g_pal.btn);
+
+    hui_fill_rect(&g_surf, x + 16, y + 382, w - 32, 1, g_pal.border);
+
+    /* Live detail rows */
+    hui_draw_text_px(&g_surf, x + 16, y + 394, "NETWORK", 10, g_pal.muted);
+    if (!g_sys_status_ok) draw_text_fit(&g_surf, x + 94, y + 394, w - 110, "STATUS UNAVAILABLE", 10, g_pal.muted);
+    else if (g_sys_status.net_devices <= 0) draw_text_fit(&g_surf, x + 94, y + 394, w - 110, "NO ADAPTER", 10, g_pal.text);
+    else {
+        char nb[96]; int np = 0;
+        append_str(nb, &np, sizeof(nb), network_state_text());
+        append_str(nb, &np, sizeof(nb), "  1 ADAPTER");
+        draw_text_fit(&g_surf, x + 94, y + 394, w - 110, nb, 10,
+                      g_sys_status.net_link == 1 ? accent : g_pal.text);
+    }
+    hui_draw_text_px(&g_surf, x + 16, y + 414, "AUDIO", 10, g_pal.muted);
+    if (!audio_ready) draw_text_fit(&g_surf, x + 94, y + 414, w - 110, "NO AC97 DEVICE", 10, g_pal.muted);
+    else {
+        char ab[96]; int ap = 0;
+        append_str(ab, &ap, sizeof(ab), "AC97 READY  VOL ");
+        append_int(ab, &ap, sizeof(ab), g_sys_status.audio_volume);
+        append_str(ab, &ap, sizeof(ab), "%");
+        if (g_sys_status.audio_muted) append_str(ab, &ap, sizeof(ab), "  MUTED");
+        draw_text_fit(&g_surf, x + 94, y + 414, w - 110, ab, 10, g_pal.text);
+    }
+    hui_draw_text_px(&g_surf, x + 16, y + 434, "POWER", 10, g_pal.muted);
+    draw_text_fit(&g_surf, x + 94, y + 434, w - 110, power_state_long(), 10, g_pal.text);
+
+    /* Footer buttons */
+    rect_t pb, nb;
+    cc_button_rect(x, y, w, h, 0, &pb);
+    cc_button_rect(x, y, w, h, 1, &nb);
+    int hpb = g_cursor_x >= pb.x && g_cursor_x < pb.x + pb.w &&
+              g_cursor_y >= pb.y && g_cursor_y < pb.y + pb.h;
+    int hnb = g_cursor_x >= nb.x && g_cursor_x < nb.x + nb.w &&
+              g_cursor_y >= nb.y && g_cursor_y < nb.y + nb.h;
+    fill_round_rect(&g_surf, pb.x, pb.y, pb.w, pb.h, 9, hpb ? g_pal.btnhot : g_pal.btn);
+    draw_round_outline(&g_surf, pb.x, pb.y, pb.w, pb.h, 9, hpb ? accent : g_pal.border);
+    hui_draw_text_center_px(&g_surf, pb.x, pb.y + 12, pb.w, "POWER...", 11, g_pal.text);
+    fill_round_rect(&g_surf, nb.x, nb.y, nb.w, nb.h, 9, hnb ? g_pal.btnhot : g_pal.btn);
+    draw_round_outline(&g_surf, nb.x, nb.y, nb.w, nb.h, 9, hnb ? accent : g_pal.border);
+    char nlabel[40]; int nl = 0;
+    append_str(nlabel, &nl, sizeof(nlabel), "NOTIFICATIONS (");
+    append_int(nlabel, &nl, sizeof(nlabel), g_notif_count);
+    append_str(nlabel, &nl, sizeof(nlabel), ")");
+    hui_draw_text_center_px(&g_surf, nb.x, nb.y + 12, nb.w, nlabel, 11, g_pal.text);
+}
+
+static void power_menu_item_rect(int x, int y, int idx, rect_t *out)
+{
+    out->x = x + 8; out->y = y + 36 + idx * 38; out->w = POWER_MENU_W - 16; out->h = 34;
+}
+
+static void draw_power_menu(void)
+{
+    if (!g_power_menu_open) return;
+    int x, y, w, h; power_menu_geometry(&x, &y, &w, &h);
+    draw_card(x, y, w, h, 14, g_pal.window, g_pal.border, 1);
+    hui_draw_text_px(&g_surf, x + 14, y + 12, "POWER", 10, g_pal.muted);
+    hui_fill_rect(&g_surf, x + 14, y + 30, w - 28, 1, g_pal.border);
+    static const char *const labels[3] = {"EXIT DESKTOP", "REBOOT", "SHUT DOWN"};
+    static const char *const hints[3] = {"RETURN TO TEXT SHELL", "RESTART HEPUOS", "POWER OFF MACHINE"};
+    uint32_t accent = hp_accent();
+    for (int i = 0; i < 3; i++) {
+        rect_t r; power_menu_item_rect(x, y, i, &r);
+        int hot = g_cursor_x >= r.x && g_cursor_x < r.x + r.w &&
+                  g_cursor_y >= r.y && g_cursor_y < r.y + r.h;
+        uint32_t fill = hot ? (i == 2 ? g_pal.err : g_pal.btnhot) : g_pal.btn;
+        fill_round_rect(&g_surf, r.x, r.y, r.w, r.h, 8, fill);
+        uint32_t tcol = hot ? (i == 2 ? 0x00FFFFFFu : g_pal.text)
+                            : (i == 2 ? g_pal.err : g_pal.text);
+        uint32_t hcol = hot ? (i == 2 ? 0x00FFFFFFu : g_pal.muted) : g_pal.muted;
+        hui_draw_text_px(&g_surf, r.x + 12, r.y + 5, labels[i], 11, tcol);
+        hui_draw_text_px(&g_surf, r.x + 12, r.y + 20, hints[i], 8, hcol);
+        if (hot && i != 2) fill_round_rect(&g_surf, r.x + r.w - 6, r.y + 8, 3, r.h - 16, 1, accent);
+    }
+}
+
+static void notif_timestamp(uint64_t sec, char out[8])
+{
+    if (sec < 946684800ULL) { out[0]='-';out[1]='-';out[2]=':';out[3]='-';out[4]='-';out[5]=0; return; }
+    int s = (int)(sec % 86400ULL);
+    int hh = s / 3600, mm = (s % 3600) / 60;
+    out[0] = (char)('0' + hh / 10); out[1] = (char)('0' + hh % 10);
+    out[2] = ':';
+    out[3] = (char)('0' + mm / 10); out[4] = (char)('0' + mm % 10);
+    out[5] = 0;
+}
+
+static void notif_center_geom_extras(int x, int y, int w, int h,
+                                     int *list_y, int *item_h, int *rows,
+                                     int *footer_y)
+{
+    (void)x; (void)w;
+    *list_y = y + 52;
+    *item_h = 64;
+    *footer_y = y + h - 48;
+    int avail = *footer_y - 10 - *list_y;
+    *rows = avail / (*item_h + 6);
+    if (*rows < 1) *rows = 1;
+    if (*rows > 8) *rows = 8;
+}
+
+static void notif_item_close_rect(int ix, int iy, int iw, rect_t *out)
+{
+    out->x = ix + iw - 28; out->y = iy + 8; out->w = 20; out->h = 20;
+}
+
+static void notif_footer_rects(int x, int y, int w, int h,
+                               rect_t *prev, rect_t *next,
+                               rect_t *clear, rect_t *closeb)
+{
+    int by = y + h - 44, bh = 32;
+    prev->x = x + 12; prev->y = by; prev->w = 28; prev->h = bh;
+    next->x = x + 44; next->y = by; next->w = 28; next->h = bh;
+    closeb->w = 76; closeb->h = bh; closeb->x = x + w - 12 - closeb->w; closeb->y = by;
+    clear->w = 96; clear->h = bh; clear->x = closeb->x - 8 - clear->w; clear->y = by;
+}
+
+static void draw_notif_center(void)
+{
+    if (!g_notif_center_open) return;
+    int x, y, w, h; notif_center_geometry(&x, &y, &w, &h);
+    draw_card(x, y, w, h, 18, g_pal.window, g_pal.border, 1);
+    uint32_t accent = hp_accent();
+
+    hui_draw_text_px(&g_surf, x + 14, y + 14, "NOTIFICATIONS", 14, g_pal.text);
+    char cnt[24]; int cp = 0;
+    append_int(cnt, &cp, sizeof(cnt), g_notif_count);
+    append_str(cnt, &cp, sizeof(cnt), " ITEMS");
+    draw_text_right(&g_surf, x + w - 44, y + 17, cnt, 10, g_pal.muted);
+    rect_t hx; hx.x = x + w - 36; hx.y = y + 10; hx.w = 24; hx.h = 24;
+    int hhx = g_cursor_x >= hx.x && g_cursor_x < hx.x + hx.w &&
+              g_cursor_y >= hx.y && g_cursor_y < hx.y + hx.h;
+    if (hhx) fill_round_rect(&g_surf, hx.x, hx.y, hx.w, hx.h, 7, g_pal.err);
+    hui_draw_text_center_px(&g_surf, hx.x, hx.y + 5, hx.w, "X", 11,
+                            hhx ? 0x00FFFFFFu : g_pal.text);
+    hui_fill_rect(&g_surf, x + 14, y + 40, w - 28, 1, g_pal.border);
+
+    int list_y, item_h, rows, footer_y;
+    notif_center_geom_extras(x, y, w, h, &list_y, &item_h, &rows, &footer_y);
+    if (g_notif_count == 0) {
+        hui_draw_text_center_px(&g_surf, x, y + 170, w, "NO NOTIFICATIONS", 14, g_pal.muted);
+        hui_draw_text_center_px(&g_surf, x, y + 194, w, "SYSTEM ALERTS APPEAR HERE", 10, g_pal.muted);
+    } else {
+        int max_scroll = g_notif_count - rows;
+        if (max_scroll < 0) max_scroll = 0;
+        if (g_notif_scroll > max_scroll) g_notif_scroll = max_scroll;
+        if (g_notif_scroll < 0) g_notif_scroll = 0;
+        for (int k = 0; k < rows; k++) {
+            int idx = g_notif_count - 1 - (g_notif_scroll + k);
+            if (idx < 0) break;
+            desk_notif_t *n = &g_notifs[idx];
+            int ix = x + 12, iy = list_y + k * (item_h + 6), iw = w - 24;
+            fill_round_rect(&g_surf, ix, iy, iw, item_h, 10, g_pal.btn);
+            draw_round_outline(&g_surf, ix, iy, iw, item_h, 10, g_pal.border);
+            fill_round_rect(&g_surf, ix + 1, iy + 8, 4, item_h - 16, 2,
+                            n->urgency ? g_pal.err : accent);
+            draw_text_fit(&g_surf, ix + 14, iy + 7, iw - 84, n->title, 12, g_pal.text);
+            char ts[8]; notif_timestamp(n->born_sec, ts);
+            draw_text_right(&g_surf, ix + iw - 34, iy + 9, ts, 9, g_pal.muted);
+            draw_text_fit(&g_surf, ix + 14, iy + 27, iw - 26, n->body, 10, g_pal.muted);
+            draw_text_fit(&g_surf, ix + 14, iy + 45, iw - 26,
+                          n->urgency ? "WARNING" : "SYSTEM", 8, g_pal.muted);
+            rect_t cr; notif_item_close_rect(ix, iy, iw, &cr);
+            int hcr = g_cursor_x >= cr.x && g_cursor_x < cr.x + cr.w &&
+                      g_cursor_y >= cr.y && g_cursor_y < cr.y + cr.h;
+            if (hcr) fill_round_rect(&g_surf, cr.x, cr.y, cr.w, cr.h, 6, g_pal.err);
+            hui_draw_text_center_px(&g_surf, cr.x, cr.y + 4, cr.w, "X", 10,
+                                    hcr ? 0x00FFFFFFu : g_pal.muted);
+        }
+    }
+
+    rect_t prev, next, clear, closeb;
+    notif_footer_rects(x, y, w, h, &prev, &next, &clear, &closeb);
+    int max_scroll2 = g_notif_count - rows; if (max_scroll2 < 0) max_scroll2 = 0;
+    int can_prev = g_notif_scroll > 0, can_next = g_notif_scroll < max_scroll2;
+    int hp = g_cursor_x >= prev.x && g_cursor_x < prev.x + prev.w &&
+             g_cursor_y >= prev.y && g_cursor_y < prev.y + prev.h;
+    int hn = g_cursor_x >= next.x && g_cursor_x < next.x + next.w &&
+             g_cursor_y >= next.y && g_cursor_y < next.y + next.h;
+    fill_round_rect(&g_surf, prev.x, prev.y, prev.w, prev.h, 8, (hp && can_prev) ? g_pal.btnhot : g_pal.btn);
+    fill_round_rect(&g_surf, next.x, next.y, next.w, next.h, 8, (hn && can_next) ? g_pal.btnhot : g_pal.btn);
+    hui_draw_text_center_px(&g_surf, prev.x, prev.y + 8, prev.w, "<", 14, can_prev ? g_pal.text : g_pal.muted);
+    hui_draw_text_center_px(&g_surf, next.x, next.y + 8, next.w, ">", 14, can_next ? g_pal.text : g_pal.muted);
+    char page[40]; int pp = 0;
+    if (g_notif_count == 0) append_str(page, &pp, sizeof(page), "EMPTY");
+    else {
+        int first = g_notif_scroll + 1;
+        int last = g_notif_scroll + rows;
+        if (last > g_notif_count) last = g_notif_count;
+        append_int(page, &pp, sizeof(page), first);
+        append_str(page, &pp, sizeof(page), "-");
+        append_int(page, &pp, sizeof(page), last);
+        append_str(page, &pp, sizeof(page), " / ");
+        append_int(page, &pp, sizeof(page), g_notif_count);
+    }
+    hui_draw_text_px(&g_surf, x + 80, y + h - 34, page, 9, g_pal.muted);
+
+    int hc = g_cursor_x >= clear.x && g_cursor_x < clear.x + clear.w &&
+             g_cursor_y >= clear.y && g_cursor_y < clear.y + clear.h;
+    int hcl = g_cursor_x >= closeb.x && g_cursor_x < closeb.x + closeb.w &&
+              g_cursor_y >= closeb.y && g_cursor_y < closeb.y + closeb.h;
+    fill_round_rect(&g_surf, clear.x, clear.y, clear.w, clear.h, 8,
+                    g_notif_count == 0 ? g_pal.btn : (hc ? g_pal.err : g_pal.btn));
+    draw_round_outline(&g_surf, clear.x, clear.y, clear.w, clear.h, 8,
+                       g_notif_count == 0 ? g_pal.border : g_pal.err);
+    hui_draw_text_center_px(&g_surf, clear.x, clear.y + 9, clear.w, "CLEAR ALL", 10,
+                            g_notif_count == 0 ? g_pal.muted : (hc ? 0x00FFFFFFu : g_pal.err));
+    fill_round_rect(&g_surf, closeb.x, closeb.y, closeb.w, closeb.h, 8,
+                    hcl ? g_pal.btnhot : g_pal.btn);
+    draw_round_outline(&g_surf, closeb.x, closeb.y, closeb.w, closeb.h, 8,
+                       hcl ? accent : g_pal.border);
+    hui_draw_text_center_px(&g_surf, closeb.x, closeb.y + 9, closeb.w, "CLOSE", 10, g_pal.text);
+}
+
+static void draw_battery_panel(void)
+{
+    if (!g_battery_panel_open || !g_sys_status_ok ||
+        g_sys_status.battery_state == HEPU_BATTERY_ABSENT) return;
+    int x, y, w, h; battery_panel_geometry(&x, &y, &w, &h);
+    draw_card(x, y, w, h, 14, g_pal.window, g_pal.border, 1);
+    uint32_t accent = hp_accent();
+    hui_draw_text_px(&g_surf, x + 14, y + 12, "BATTERY", 10, g_pal.muted);
+    draw_text_right(&g_surf, x + w - 14, y + 12, battery_state_text(), 9,
+                    g_sys_status.battery_state == HEPU_BATTERY_VALID ? g_pal.ok : g_pal.muted);
+    if (g_sys_status.battery_state == HEPU_BATTERY_VALID) {
+        char big[16]; fmt_percent(big, sizeof(big), "", g_sys_status.battery_percent, "%");
+        hui_draw_text_px(&g_surf, x + 14, y + 30, big, 24,
+                         g_sys_status.battery_percent <= 20 ? g_pal.err : g_pal.text);
+        hui_draw_text_px(&g_surf, x + 96, y + 38,
+                         g_sys_status.battery_charging ? "CHARGING" : "DISCHARGING", 10, accent);
+        char line[64]; int p = 0;
+        if (g_sys_status.ac_online == 1) append_str(line, &p, sizeof(line), "AC ONLINE");
+        else if (g_sys_status.ac_online == 0) append_str(line, &p, sizeof(line), "ON BATTERY");
+        else append_str(line, &p, sizeof(line), "AC UNKNOWN");
+        if (g_sys_status.battery_health >= 0) {
+            append_str(line, &p, sizeof(line), "  HEALTH ");
+            append_int(line, &p, sizeof(line), g_sys_status.battery_health);
+            append_str(line, &p, sizeof(line), "%");
+        }
+        hui_draw_text_px(&g_surf, x + 14, y + 70, line, 10, g_pal.muted);
+        int mins = g_sys_status.battery_charging ? g_sys_status.battery_minutes_full
+                                                  : g_sys_status.battery_minutes;
+        if (mins >= 0) {
+            char tl[32]; int q = 0;
+            append_str(tl, &q, sizeof(tl), g_sys_status.battery_charging ? "TO FULL  " : "REMAINING  ");
+            if (mins >= 60) { append_int(tl, &q, sizeof(tl), mins / 60); append_str(tl, &q, sizeof(tl), "H "); }
+            append_int(tl, &q, sizeof(tl), mins % 60);
+            append_str(tl, &q, sizeof(tl), "M");
+            hui_draw_text_px(&g_surf, x + 14, y + 88, tl, 10, g_pal.text);
+        } else {
+            hui_draw_text_px(&g_surf, x + 14, y + 88, "REMAINING --", 10, g_pal.muted);
+        }
+    } else {
+        hui_draw_text_px(&g_surf, x + 14, y + 36, "NO CREDIBLE READING", 15, g_pal.text);
+        hui_draw_text_px(&g_surf, x + 14, y + 60, "ACPI DECLARED A BATTERY", 10, g_pal.muted);
+        hui_draw_text_px(&g_surf, x + 14, y + 76, "BUT _BIF/_BST DID NOT RETURN", 9, g_pal.muted);
+        hui_draw_text_px(&g_surf, x + 14, y + 90, "A TRUSTED CAPACITY.", 9, g_pal.muted);
+    }
+    rect_t sb; sb.x = x + w - 14 - 110; sb.y = y + h - 12 - 28; sb.w = 110; sb.h = 28;
+    int hov = g_cursor_x >= sb.x && g_cursor_x < sb.x + sb.w &&
+              g_cursor_y >= sb.y && g_cursor_y < sb.y + sb.h;
+    fill_round_rect(&g_surf, sb.x, sb.y, sb.w, sb.h, 8, hov ? g_pal.btnhot : g_pal.btn);
+    draw_round_outline(&g_surf, sb.x, sb.y, sb.w, sb.h, 8, hov ? accent : g_pal.border);
+    hui_draw_text_center_px(&g_surf, sb.x, sb.y + 7, sb.w, "SETTINGS", 10, g_pal.text);
+}
+
+static void toast_close_rect(int x, int y, int w, int h, rect_t *out)
+{
+    (void)h;
+    out->x = x + w - 30; out->y = y + 8; out->w = 18; out->h = 18;
+}
+
+static void draw_toasts(void)
+{
+    if (g_cc_open || g_power_menu_open || g_notif_center_open || g_battery_panel_open) return;
+    int ids[4];
+    int n = notif_active_toasts(ids, 4);
+    if (n <= 0) return;
+    uint32_t accent = hp_accent();
+    for (int k = 0; k < n; k++) {
+        desk_notif_t *notif = &g_notifs[ids[k]];
+        int x, y, w, h; toast_geometry(k, &x, &y, &w, &h);
+        if (y < 0 || y + h > (int)g_fh) continue;
+        draw_card(x, y, w, h, 12, g_pal.window, g_pal.border, 1);
+        uint32_t stripe = notif->urgency ? g_pal.err : accent;
+        fill_round_rect(&g_surf, x + 1, y + 8, 4, h - 16, 2, stripe);
+        draw_text_fit(&g_surf, x + 14, y + 9, w - 50, notif->title, 12, g_pal.text);
+        draw_text_fit(&g_surf, x + 14, y + 29, w - 26, notif->body, 10, g_pal.muted);
+        rect_t cr; toast_close_rect(x, y, w, h, &cr);
+        int hcr = g_cursor_x >= cr.x && g_cursor_x < cr.x + cr.w &&
+                  g_cursor_y >= cr.y && g_cursor_y < cr.y + cr.h;
+        if (hcr) fill_round_rect(&g_surf, cr.x, cr.y, cr.w, cr.h, 5, g_pal.err);
+        hui_draw_text_center_px(&g_surf, cr.x, cr.y + 3, cr.w, "X", 10,
+                                hcr ? 0x00FFFFFFu : g_pal.muted);
+        int remain = notif->toast_until - g_loop_ticks;
+        if (remain < 0) remain = 0;
+        if (remain > NOTIF_TTL_TICKS) remain = NOTIF_TTL_TICKS;
+        int bw = (w - 12) * remain / NOTIF_TTL_TICKS;
+        if (bw > 0) fill_round_rect(&g_surf, x + 6, y + h - 4, bw, 2, 1, accent);
+    }
+}
+
+static int pt_in_rect(int x, int y, rect_t r)
+{
+    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+}
+
+static void power_menu_exec(int item)
+{
+    if (item == 0) {
+        close_all_popovers();
+        printf("[DESK-SHELL] power action=exit-desktop\n");
+        g_quit = 1;
+        return;
+    }
+    close_all_popovers();
+    if (item == 1) {
+        printf("[DESK-SHELL] power action=reboot\n");
+        int64_t r = syscall1(SYS_POWER_ACTION, HEPU_POWER_ACTION_REBOOT);
+        if (r < 0) {
+            printf("[DESK-SHELL] power reboot FAIL rc=%d\n", (int)r);
+            notif_push("Power", "Reboot request was refused", 1);
+        }
+        return;
+    }
+    if (item == 2) {
+        printf("[DESK-SHELL] power action=shutdown\n");
+        int64_t r = syscall1(SYS_POWER_ACTION, HEPU_POWER_ACTION_SHUTDOWN);
+        if (r < 0) {
+            printf("[DESK-SHELL] power shutdown FAIL rc=%d\n", (int)r);
+            notif_push("Power", "Firmware refused shutdown", 1);
+        }
+    }
+}
+
+static int topbar_handle_down(int x, int y)
+{
+    topbar_icon_t ic = topbar_icon_at(x, y);
+    if (ic == TB_ICON_NONE) return 0;
+    if (ic == TB_ICON_POWER) {
+        int was = g_power_menu_open;
+        close_all_popovers();
+        g_power_menu_open = was ? 0 : 1;
+        printf("[DESK-SHELL] topbar click=power menu=%d\n", g_power_menu_open);
+    } else if (ic == TB_ICON_GEAR || ic == TB_ICON_WIFI) {
+        int was = g_cc_open;
+        close_all_popovers();
+        g_cc_open = was ? 0 : 1;
+        printf("[DESK-SHELL] topbar click=%s control_center=%d\n",
+               ic == TB_ICON_GEAR ? "gear" : "wifi", g_cc_open);
+    } else if (ic == TB_ICON_SPEAKER) {
+        if (g_sys_status_ok && g_sys_status.audio_ready) {
+            printf("[DESK-SHELL] topbar click=speaker mute-toggle\n");
+            control_center_toggle_mute();
+        } else {
+            close_all_popovers();
+            g_cc_open = 1;
+            printf("[DESK-SHELL] topbar click=speaker control_center=1 reason=no-ac97\n");
+        }
+    } else if (ic == TB_ICON_BATTERY) {
+        int was = g_battery_panel_open;
+        close_all_popovers();
+        if (!was) g_battery_panel_open = 1;
+        printf("[DESK-SHELL] topbar click=battery panel=%d\n", g_battery_panel_open);
+    } else if (ic == TB_ICON_CLOCK) {
+        int was = g_notif_center_open;
+        close_all_popovers();
+        g_notif_center_open = was ? 0 : 1;
+        g_notif_scroll = 0;
+        printf("[DESK-SHELL] topbar click=clock notif_center=%d count=%d\n",
+               g_notif_center_open, g_notif_count);
+    }
+    g_redraw = 1;
+    return 1;
+}
+
+static int overlays_handle_key(int code)
+{
+    if (!(g_cc_open || g_power_menu_open || g_notif_center_open || g_battery_panel_open))
+        return 0;
+    if (code == 27) {
+        close_all_popovers();
+        printf("[DESK-SHELL] overlay close key=ESC\n");
+        g_redraw = 1;
+        return 1;
+    }
+    if (g_notif_center_open &&
+        (code == 0x90 || code == 0x91 || code == 0x48 || code == 0x50)) {
+        int x, y, w, h, ly, ih, rows, fy;
+        notif_center_geometry(&x, &y, &w, &h);
+        notif_center_geom_extras(x, y, w, h, &ly, &ih, &rows, &fy);
+        int maxs = g_notif_count - rows; if (maxs < 0) maxs = 0;
+        int up = (code == 0x90 || code == 0x48);
+        if (up && g_notif_scroll > 0) g_notif_scroll--;
+        if (!up && g_notif_scroll < maxs) g_notif_scroll++;
+        printf("[DESK-SHELL] notif center key scroll=%d\n", g_notif_scroll);
+        g_redraw = 1;
+    }
+    return 1; /* 面板打开时独占键盘，避免误发给下面窗口 */
+}
+
+static int toast_handle_down(int x, int y)
+{
+    int ids[4];
+    int n = notif_active_toasts(ids, 4);
+    for (int k = 0; k < n; k++) {
+        int tx, ty, tw, th; toast_geometry(k, &tx, &ty, &tw, &th);
+        if (ty < 0 || ty + th > (int)g_fh) continue;
+        rect_t cr; toast_close_rect(tx, ty, tw, th, &cr);
+        if (pt_in_rect(x, y, cr)) {
+            printf("[DESK-SHELL] toast close id=%d\n", g_notifs[ids[k]].id);
+            notif_dismiss(g_notifs[ids[k]].id);
+            return 1;
+        }
+        rect_t tr = { tx, ty, tw, th };
+        if (pt_in_rect(x, y, tr)) {
+            close_all_popovers();
+            g_notif_center_open = 1;
+            g_notif_scroll = 0;
+            printf("[DESK-SHELL] notif center open=1 source=toast\n");
+            g_redraw = 1;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int overlays_handle_mouse(int x, int y, int lbtn, int down, int up, int right_down)
+{
+    if (g_power_menu_open) {
+        if (down) {
+            int mx, my, mw, mh; power_menu_geometry(&mx, &my, &mw, &mh);
+            int hit = -1;
+            for (int i = 0; i < 3; i++) {
+                rect_t r; power_menu_item_rect(mx, my, i, &r);
+                if (pt_in_rect(x, y, r)) { hit = i; break; }
+            }
+            if (hit >= 0) power_menu_exec(hit);
+            else {
+                g_power_menu_open = 0;
+                printf("[DESK-SHELL] power menu outside-close\n");
+            }
+            g_redraw = 1;
+        } else if (right_down) {
+            g_power_menu_open = 0;
+            g_redraw = 1;
+        } else if (up) {
+            g_redraw = 1;
+        }
+        return 1;
+    }
+    if (g_battery_panel_open) {
+        if (down) {
+            int bx, by, bw, bh; battery_panel_geometry(&bx, &by, &bw, &bh);
+            rect_t sb = { bx + bw - 14 - 110, by + bh - 12 - 28, 110, 28 };
+            if (pt_in_rect(x, y, sb)) {
+                close_all_popovers();
+                printf("[DESK-SHELL] battery panel settings\n");
+                launch_app("/bin/settings_gui.elf");
+            } else {
+                g_battery_panel_open = 0;
+                printf("[DESK-SHELL] battery panel outside-close\n");
+            }
+            g_redraw = 1;
+        } else if (right_down) {
+            g_battery_panel_open = 0; g_redraw = 1;
+        } else if (up) g_redraw = 1;
+        return 1;
+    }
+    if (g_notif_center_open) {
+        int cx, cy, cw, ch; notif_center_geometry(&cx, &cy, &cw, &ch);
+        int ly, ih, rows, fy;
+        notif_center_geom_extras(cx, cy, cw, ch, &ly, &ih, &rows, &fy);
+        if (down) {
+            if (!pt_in_rect(x, y, (rect_t){ cx, cy, cw, ch })) {
+                g_notif_center_open = 0;
+                printf("[DESK-SHELL] notif center outside-close\n");
+                g_redraw = 1;
+                return 1;
+            }
+            rect_t hx = { cx + cw - 36, cy + 10, 24, 24 };
+            if (pt_in_rect(x, y, hx)) {
+                g_notif_center_open = 0;
+                printf("[DESK-SHELL] notif center close-button\n");
+                g_redraw = 1;
+                return 1;
+            }
+            rect_t prev, next, clear, closeb;
+            notif_footer_rects(cx, cy, cw, ch, &prev, &next, &clear, &closeb);
+            int maxs = g_notif_count - rows; if (maxs < 0) maxs = 0;
+            if (pt_in_rect(x, y, prev)) {
+                if (g_notif_scroll > 0) g_notif_scroll--;
+                if (g_notif_scroll > maxs) g_notif_scroll = maxs;
+                printf("[DESK-SHELL] notif center page scroll=%d\n", g_notif_scroll);
+                g_redraw = 1; return 1;
+            }
+            if (pt_in_rect(x, y, next)) {
+                if (g_notif_scroll < maxs) g_notif_scroll++;
+                printf("[DESK-SHELL] notif center page scroll=%d\n", g_notif_scroll);
+                g_redraw = 1; return 1;
+            }
+            if (pt_in_rect(x, y, clear)) {
+                if (g_notif_count > 0) notif_clear_all();
+                g_redraw = 1; return 1;
+            }
+            if (pt_in_rect(x, y, closeb)) {
+                g_notif_center_open = 0;
+                printf("[DESK-SHELL] notif center close-button\n");
+                g_redraw = 1; return 1;
+            }
+            for (int k = 0; k < rows; k++) {
+                int idx = g_notif_count - 1 - (g_notif_scroll + k);
+                if (idx < 0) break;
+                int ix = cx + 12, iy = ly + k * (ih + 6), iw = cw - 24;
+                rect_t cr; notif_item_close_rect(ix, iy, iw, &cr);
+                if (pt_in_rect(x, y, cr)) {
+                    printf("[DESK-SHELL] notif center dismiss-click id=%d\n", g_notifs[idx].id);
+                    notif_dismiss(g_notifs[idx].id);
+                    g_redraw = 1; return 1;
+                }
+            }
+            g_redraw = 1;
+            return 1;
+        }
+        if (right_down) {
+            g_notif_center_open = 0;
+            g_redraw = 1;
+            return 1;
+        }
+        if (up) g_redraw = 1;
+        return 1;
+    }
+    if (g_cc_open) {
+        int cx, cy, cw, ch; cc_geometry(&cx, &cy, &cw, &ch);
+        rect_t vt; cc_volume_track(cx, cy, cw, &vt);
+        int audio_ready = g_sys_status_ok && g_sys_status.audio_ready;
+        if (right_down) {
+            close_all_popovers();
+            printf("[DESK-SHELL] control center outside-close\n");
+            g_redraw = 1;
+            return 1;
+        }
+        if (down) {
+            if (!pt_in_rect(x, y, (rect_t){ cx, cy, cw, ch })) {
+                close_all_popovers();
+                printf("[DESK-SHELL] control center outside-close\n");
+                g_redraw = 1;
+                return 1;
+            }
+            for (int i = 0; i < 6; i++) {
+                rect_t r; cc_tile_rect(cx, cy, cw, i, &r);
+                if (!pt_in_rect(x, y, r)) continue;
+                if (i == 0) control_center_cycle_theme();
+                else if (i == 2) control_center_toggle_mute();
+                else if (i == 5) {
+                    dnd_set(!g_dnd);
+                    notif_push("Notifications", g_dnd ? "Do not disturb ON - toasts silenced" : "Do not disturb OFF", 0);
+                } else {
+                    printf("[DESK-SHELL] cc tile=%d status-only\n", i);
+                }
+                g_redraw = 1;
+                return 1;
+            }
+            rect_t vhit = { vt.x - 8, vt.y - 12, vt.w + 16, vt.h + 24 };
+            if (pt_in_rect(x, y, vhit)) {
+                if (!audio_ready) {
+                    printf("[DESK-SHELL] cc volume unavailable\n");
+                } else {
+                    g_cc_vol_drag = 1;
+                    int pct = (x - vt.x) * 100 / vt.w;
+                    if (pct < 0) pct = 0;
+                    if (pct > 100) pct = 100;
+                    if (!g_sys_status_ok || pct != g_sys_status.audio_volume || g_sys_status.audio_muted) {
+                        system_status_control(HEPU_STATUS_CMD_SET_VOLUME, pct);
+                        printf("[DESK-SHELL] cc volume=%d\n", pct);
+                    }
+                }
+                g_redraw = 1;
+                return 1;
+            }
+            rect_t pb, nb;
+            cc_button_rect(cx, cy, cw, ch, 0, &pb);
+            cc_button_rect(cx, cy, cw, ch, 1, &nb);
+            if (pt_in_rect(x, y, pb)) {
+                close_all_popovers();
+                g_power_menu_open = 1;
+                printf("[DESK-SHELL] cc button=power menu=1\n");
+                g_redraw = 1; return 1;
+            }
+            if (pt_in_rect(x, y, nb)) {
+                close_all_popovers();
+                g_notif_center_open = 1;
+                g_notif_scroll = 0;
+                printf("[DESK-SHELL] cc button=notifications center=1\n");
+                g_redraw = 1; return 1;
+            }
+            g_redraw = 1;
+            return 1;
+        }
+        if (g_cc_vol_drag && lbtn) {
+            if (!audio_ready) {
+                g_cc_vol_drag = 0;
+            } else {
+                int pct = (x - vt.x) * 100 / vt.w;
+                if (pct < 0) pct = 0;
+                if (pct > 100) pct = 100;
+                if (!g_sys_status_ok || pct != g_sys_status.audio_volume || g_sys_status.audio_muted) {
+                    system_status_control(HEPU_STATUS_CMD_SET_VOLUME, pct);
+                    printf("[DESK-SHELL] cc volume=%d\n", pct);
+                }
+                g_redraw = 1;
+                return 1;
+            }
+        }
+        if (up) {
+            if (g_cc_vol_drag) printf("[DESK-SHELL] cc volume drag-end=%d\n", g_sys_status.audio_volume);
+            g_cc_vol_drag = 0;
+            g_redraw = 1;
+            return 1;
+        }
+        return 1;
+    }
+    if (down) {
+        if (toast_handle_down(x, y)) return 1;
+    }
+    return 0;
+}
+
+static void draw_status_icon_layer(hui_surf_t *s, const topbar_geom_t *g,
+                                   int origin_x, int origin_y,
+                                   int sx, uint32_t fg, uint32_t bg,
+                                   uint32_t hotbg, int hot, int active,
+                                   const uint64_t *bits)
+{
+    int lx = sx - origin_x;
+    int ly = g->icon_y - origin_y;
+    int sz = g->icon_size;
+    uint32_t ic = active ? hp_accent() : fg;
+    uint32_t ibg = (hot || active) ? hotbg : bg;
+    if (hot || active)
+        fill_circle(s, lx + sz / 2, ly + sz / 2, 12, hotbg);
+    hui_icon_bmp64(s, lx, ly, sz, ic, ibg, bits);
+}
+
 static void draw_topbar_compact(void)
 {
     int fw = (int)g_fw;
     char tb[8];
     clock_hhmm(tb);
     int margin = 10, bar_top = 8, bar_h = 32;
+    topbar_geom_t g; topbar_geometry(&g);
+    uint32_t accent = hp_accent();
 
-    /* 左胶囊：三圆点 + HEPU（S1/S2b 三胶囊风格，改为主题同步）。 */
+    /* 左胶囊：三圆点 + HEPU（S1/S2b 三胶囊风格，主题同步）。 */
     int lw = 132;
     fill_round_rect_blend(&g_surf, margin + 2, bar_top + 3, lw, bar_h, 16,
                           0x000000, 36);
@@ -2783,7 +4070,6 @@ static void draw_topbar_compact(void)
     memset(g_tb_layer_px, 0, (size_t)lw * (size_t)bar_h * sizeof(uint32_t));
     fill_round_rect(&left, 0, 0, lw, bar_h, 16, g_pal.topbar);
     draw_round_outline(&left, 0, 0, lw, bar_h, 16, g_pal.sideborder);
-    uint32_t accent = hp_accent();
     fill_circle(&left, 17, 16, 4, accent);
     fill_circle(&left, 34, 16, 4, g_pal.sideborder);
     fill_circle(&left, 51, 16, 4, g_pal.sideborder);
@@ -2791,7 +4077,7 @@ static void draw_topbar_compact(void)
                             g_pal.topfg);
     composite_layer_a(&g_surf, &left, margin, bar_top, 224);
 
-    /* 中胶囊：独立时钟岛。 */
+    /* 中胶囊：独立时钟岛；点击打开通知中心，顶部圆点提示有通知。 */
     int cw = 132;
     int cx = (fw - cw) / 2;
     fill_round_rect_blend(&g_surf, cx + 2, bar_top + 3, cw, bar_h, 16,
@@ -2799,43 +4085,73 @@ static void draw_topbar_compact(void)
     hui_surf_t isl = { g_island_layer_px, cw, bar_h, cw };
     memset(g_island_layer_px, 0, (size_t)cw * (size_t)bar_h * sizeof(uint32_t));
     fill_round_rect(&isl, 0, 0, cw, bar_h, 16, g_pal.topbar);
-    draw_round_outline(&isl, 0, 0, cw, bar_h, 16, g_pal.sideborder);
+    int clock_hot = g_cursor_x >= g.clock_x && g_cursor_x < g.clock_x + g.clock_w &&
+                    g_cursor_y >= bar_top && g_cursor_y < bar_top + bar_h;
+    draw_round_outline(&isl, 0, 0, cw, bar_h, 16,
+                       (g_notif_center_open || clock_hot) ? accent : g_pal.sideborder);
     hui_draw_text_center_px(&isl, 0, (bar_h - 20) / 2, cw, tb, 20, g_pal.topfg);
+    if (g_notif_count > 0) fill_circle(&isl, cw - 11, 7, 3, accent);
     composite_layer_a(&g_surf, &isl, cx, bar_top, 224);
 
-    /* 右胶囊：wifi / speaker / gear / power，24px hpdesk 位图。 */
-    int rw = 154, rx = fw - margin - rw;
+    /* 右胶囊：wifi / speaker / battery(可选) / gear / power，24px hpdesk 位图。 */
+    int rw = g.has_battery ? 190 : 154;
+    int rx = fw - margin - rw;
     fill_round_rect_blend(&g_surf, rx + 2, bar_top + 3, rw, bar_h, 16,
                           0x000000, 36);
     hui_surf_t right = { g_tb_layer_px, rw, bar_h, rw };
     memset(g_tb_layer_px, 0, (size_t)rw * (size_t)bar_h * sizeof(uint32_t));
     fill_round_rect(&right, 0, 0, rw, bar_h, 16, g_pal.topbar);
     draw_round_outline(&right, 0, 0, rw, bar_h, 16, g_pal.sideborder);
-    int icon_size = 24, icon_y = (bar_h - icon_size) / 2;
-    int wifi_x = 11, speaker_x = 47, gear_x = 83, power_x = 119;
-    int hotp = hit_power_button(g_cursor_x, g_cursor_y);
-    int armed = g_exit_armed_until > g_loop_ticks;
-    uint32_t pbg = armed ? g_pal.err : (hotp ? g_pal.btnhot : g_pal.topbar);
-    if (armed || hotp)
-        fill_circle(&right, power_x + icon_size / 2, icon_y + icon_size / 2,
-                    12, pbg);
-    hui_icon_bmp64(&right, power_x, icon_y, icon_size,
-                   armed ? 0x00FFFFFFu : g_pal.topfg, pbg, hs_ico64_power64);
-    hui_icon_bmp64(&right, gear_x, icon_y, icon_size, g_pal.topfg,
-                   g_pal.topbar, hs_ico64_gear64);
-    hui_icon_bmp64(&right, speaker_x, icon_y, icon_size, g_pal.topfg,
-                   g_pal.topbar, hs_ico64_speaker64);
-    hui_icon_bmp64(&right, wifi_x, icon_y, icon_size, g_pal.topfg,
-                   g_pal.topbar, hs_ico64_wifi64);
-    composite_layer_a(&g_surf, &right, rx, bar_top, 224);
 
-    if (armed) {
-        int bw = 190;
-        int bx = (fw - bw) / 2;
-        draw_card(bx, TOPBAR_H + 4, bw, 26, 13, g_pal.err, g_pal.err, 1);
-        hui_draw_text_center_px(&g_surf, bx, TOPBAR_H + 11, bw,
-                                "Click power to exit", 12, 0x00FFFFFFu);
+    int hot_power = g_cursor_x >= g.power_x - 2 && g_cursor_x < g.power_x + 26 &&
+                    g_cursor_y >= 8 && g_cursor_y <= 40;
+    int hot_gear = g_cursor_x >= g.gear_x - 2 && g_cursor_x < g.gear_x + 26 &&
+                   g_cursor_y >= 8 && g_cursor_y <= 40;
+    int hot_sp = g_cursor_x >= g.speaker_x - 2 && g_cursor_x < g.speaker_x + 26 &&
+                 g_cursor_y >= 8 && g_cursor_y <= 40;
+    int hot_wifi = g_cursor_x >= g.wifi_x - 2 && g_cursor_x < g.wifi_x + 26 &&
+                   g_cursor_y >= 8 && g_cursor_y <= 40;
+    int hot_bat = g.has_battery &&
+                  g_cursor_x >= g.battery_x - 2 && g_cursor_x < g.battery_x + 26 &&
+                  g_cursor_y >= 8 && g_cursor_y <= 40;
+
+    uint32_t topbg = g_pal.topbar, hotbg = g_pal.btnhot;
+    uint32_t wifi_col = g_pal.topfg;
+    if (g_sys_status_ok && g_sys_status.net_devices <= 0) wifi_col = g_pal.muted;
+    else if (g_sys_status_ok && g_sys_status.net_link == 0) wifi_col = g_pal.muted;
+    draw_status_icon_layer(&right, &g, rx, bar_top, g.wifi_x, wifi_col, topbg,
+                           hotbg, hot_wifi, 0, hs_ico64_wifi64);
+    if (g_sys_status_ok && g_sys_status.net_devices > 0) {
+        int lx = g.wifi_x - rx + 20, ly = g.icon_y - bar_top + 20;
+        uint32_t dot = g_sys_status.net_link == 1 ? g_pal.ok :
+                       (g_sys_status.net_link == 0 ? g_pal.err : hp_accent());
+        fill_circle(&right, lx, ly, 4, hot_wifi ? hotbg : topbg);
+        fill_circle(&right, lx, ly, 2, dot);
     }
+    uint32_t sp_col = (g_sys_status_ok && !g_sys_status.audio_ready) ? g_pal.muted : g_pal.topfg;
+    draw_status_icon_layer(&right, &g, rx, bar_top, g.speaker_x, sp_col, topbg,
+                           hotbg, hot_sp, 0, hs_ico64_speaker64);
+    if (g_sys_status_ok && g_sys_status.audio_ready && g_sys_status.audio_muted) {
+        int lx = g.speaker_x - rx + 20, ly = g.icon_y - bar_top + 20;
+        fill_circle(&right, lx, ly, 4, hot_sp ? hotbg : topbg);
+        fill_circle(&right, lx, ly, 2, g_pal.err);
+    }
+    if (g.has_battery) {
+        int lx = g.battery_x - rx, ly = g.icon_y - bar_top;
+        if (hot_bat || g_battery_panel_open)
+            fill_circle(&right, lx + 12, ly + 12, 12, hotbg);
+        uint32_t bfg = g_battery_panel_open ? hp_accent() : g_pal.topfg;
+        draw_battery_glyph(&right, lx, ly, g.icon_size, bfg,
+                           (hot_bat || g_battery_panel_open) ? hotbg : topbg,
+                           g_sys_status.battery_state);
+    }
+    draw_status_icon_layer(&right, &g, rx, bar_top, g.gear_x,
+                           g_cc_open ? hp_accent() : g_pal.topfg, topbg, hotbg,
+                           hot_gear, g_cc_open, hs_ico64_gear64);
+    draw_status_icon_layer(&right, &g, rx, bar_top, g.power_x,
+                           g_power_menu_open ? hp_accent() : g_pal.topfg, topbg, hotbg,
+                           hot_power, g_power_menu_open, hs_ico64_power64);
+    composite_layer_a(&g_surf, &right, rx, bar_top, 224);
 }
 
 static void draw_topbar(void)
@@ -2851,6 +4167,8 @@ static void draw_topbar(void)
     int fw = (int)g_fw;
     char tb[8];
     clock_hhmm(tb);
+    topbar_geom_t g; topbar_geometry(&g);
+    uint32_t accent = hp_accent();
 
     /* hpdesk 0.69.3: 顶栏为整条 1004x32 悬浮圆角胶囊 (x10,y8,r18)，
      * 以 224/255 不透明度合成到壁纸上；内容（工作区指示/状态图标）
@@ -2861,7 +4179,6 @@ static void draw_topbar(void)
     fill_round_rect(&layer, 0, 0, bar_w, bar_h, 18, g_pal.topbar);
     draw_round_outline(&layer, 0, 0, bar_w, bar_h, 18, g_pal.sideborder);
 
-    uint32_t accent = hp_accent();
     int ws_x = 16;
     for (int i = 0; i < 4; i++) {
         int dw = (i == 0) ? 20 : 8;
@@ -2878,27 +4195,54 @@ static void draw_topbar(void)
         hui_draw_text_px(&layer, 116, 11, "APPS", 11, lc);
     }
 
-    /* 右侧状态区：hpdesk slot 几何 power/gear/speaker/wifi，24px 位图。 */
-    int icon_size = 24;
-    int icon_y = (bar_h - icon_size) / 2;
-    int power_x = fw - margin - 14 - icon_size - margin; /* 层内坐标 */
-    int gear_x = power_x - (10 + icon_size);
-    int speaker_x = gear_x - (10 + icon_size);
-    int wifi_x = speaker_x - (10 + icon_size);
-    int hotp = hit_power_button(g_cursor_x, g_cursor_y);
-    int armed = g_exit_armed_until > g_loop_ticks;
-    int pcx = power_x + icon_size / 2;
-    int pcy = icon_y + icon_size / 2;
-    uint32_t pbg = armed ? g_pal.err : (hotp ? g_pal.btnhot : g_pal.topbar);
-    if (armed || hotp) fill_circle(&layer, pcx, pcy, 12, pbg);
-    hui_icon_bmp64(&layer, power_x, icon_y, icon_size,
-                   armed ? 0x00FFFFFFu : g_pal.topfg, pbg, hs_ico64_power64);
-    hui_icon_bmp64(&layer, gear_x, icon_y, icon_size, g_pal.topfg,
-                   g_pal.topbar, hs_ico64_gear64);
-    hui_icon_bmp64(&layer, speaker_x, icon_y, icon_size, g_pal.topfg,
-                   g_pal.topbar, hs_ico64_speaker64);
-    hui_icon_bmp64(&layer, wifi_x, icon_y, icon_size, g_pal.topfg,
-                   g_pal.topbar, hs_ico64_wifi64);
+    int hot_power = g_cursor_x >= g.power_x - 2 && g_cursor_x < g.power_x + 26 &&
+                    g_cursor_y >= 8 && g_cursor_y <= 40;
+    int hot_gear = g_cursor_x >= g.gear_x - 2 && g_cursor_x < g.gear_x + 26 &&
+                   g_cursor_y >= 8 && g_cursor_y <= 40;
+    int hot_sp = g_cursor_x >= g.speaker_x - 2 && g_cursor_x < g.speaker_x + 26 &&
+                 g_cursor_y >= 8 && g_cursor_y <= 40;
+    int hot_wifi = g_cursor_x >= g.wifi_x - 2 && g_cursor_x < g.wifi_x + 26 &&
+                   g_cursor_y >= 8 && g_cursor_y <= 40;
+    int hot_bat = g.has_battery &&
+                  g_cursor_x >= g.battery_x - 2 && g_cursor_x < g.battery_x + 26 &&
+                  g_cursor_y >= 8 && g_cursor_y <= 40;
+
+    uint32_t topbg = g_pal.topbar, hotbg = g_pal.btnhot;
+    uint32_t wifi_col = g_pal.topfg;
+    if (g_sys_status_ok && g_sys_status.net_devices <= 0) wifi_col = g_pal.muted;
+    else if (g_sys_status_ok && g_sys_status.net_link == 0) wifi_col = g_pal.muted;
+    draw_status_icon_layer(&layer, &g, margin, bar_top, g.wifi_x, wifi_col, topbg,
+                           hotbg, hot_wifi, 0, hs_ico64_wifi64);
+    if (g_sys_status_ok && g_sys_status.net_devices > 0) {
+        int lx = g.wifi_x - margin + 20, ly = g.icon_y - bar_top + 20;
+        uint32_t dot = g_sys_status.net_link == 1 ? g_pal.ok :
+                       (g_sys_status.net_link == 0 ? g_pal.err : accent);
+        fill_circle(&layer, lx, ly, 4, hot_wifi ? hotbg : topbg);
+        fill_circle(&layer, lx, ly, 2, dot);
+    }
+    uint32_t sp_col = (g_sys_status_ok && !g_sys_status.audio_ready) ? g_pal.muted : g_pal.topfg;
+    draw_status_icon_layer(&layer, &g, margin, bar_top, g.speaker_x, sp_col, topbg,
+                           hotbg, hot_sp, 0, hs_ico64_speaker64);
+    if (g_sys_status_ok && g_sys_status.audio_ready && g_sys_status.audio_muted) {
+        int lx = g.speaker_x - margin + 20, ly = g.icon_y - bar_top + 20;
+        fill_circle(&layer, lx, ly, 4, hot_sp ? hotbg : topbg);
+        fill_circle(&layer, lx, ly, 2, g_pal.err);
+    }
+    if (g.has_battery) {
+        int lx = g.battery_x - margin, ly = g.icon_y - bar_top;
+        if (hot_bat || g_battery_panel_open)
+            fill_circle(&layer, lx + 12, ly + 12, 12, hotbg);
+        uint32_t bfg = g_battery_panel_open ? accent : g_pal.topfg;
+        draw_battery_glyph(&layer, lx, ly, g.icon_size, bfg,
+                           (hot_bat || g_battery_panel_open) ? hotbg : topbg,
+                           g_sys_status.battery_state);
+    }
+    draw_status_icon_layer(&layer, &g, margin, bar_top, g.gear_x,
+                           g_cc_open ? accent : g_pal.topfg, topbg, hotbg,
+                           hot_gear, g_cc_open, hs_ico64_gear64);
+    draw_status_icon_layer(&layer, &g, margin, bar_top, g.power_x,
+                           g_power_menu_open ? accent : g_pal.topfg, topbg, hotbg,
+                           hot_power, g_power_menu_open, hs_ico64_power64);
     composite_layer_a(&g_surf, &layer, margin, bar_top, 224);
 
     /* 中央时钟岛：120x28，独立 224/255 层压在顶栏之上 -> 更亮一档。 */
@@ -2909,17 +4253,13 @@ static void draw_topbar(void)
     hui_surf_t isl = { g_island_layer_px, iw, ih, iw };
     memset(g_island_layer_px, 0, (size_t)iw * (size_t)ih * sizeof(uint32_t));
     fill_round_rect(&isl, 0, 0, iw, ih, 15, g_pal.topbar);
-    draw_round_outline(&isl, 0, 0, iw, ih, 15, g_pal.sideborder);
+    int clock_hot = g_cursor_x >= g.clock_x && g_cursor_x < g.clock_x + g.clock_w &&
+                    g_cursor_y >= bar_top && g_cursor_y < bar_top + bar_h;
+    draw_round_outline(&isl, 0, 0, iw, ih, 15,
+                       (g_notif_center_open || clock_hot) ? accent : g_pal.sideborder);
     hui_draw_text_center_px(&isl, 0, (ih - 20) / 2, iw, tb, 20, g_pal.topfg);
+    if (g_notif_count > 0) fill_circle(&isl, iw - 9, 7, 3, accent);
     composite_layer_a(&g_surf, &isl, ix, iy, 224);
-
-    if (armed) {
-        int bw = 190;
-        int bx = (fw - bw) / 2;
-        draw_card(bx, TOPBAR_H + 4, bw, 26, 13, g_pal.err, g_pal.err, 1);
-        hui_draw_text_center_px(&g_surf, bx, TOPBAR_H + 11, bw,
-                                "Click power to exit", 12, 0x00FFFFFFu);
-    }
 }
 
 static void draw_desktop_clock(void)
@@ -3048,20 +4388,25 @@ static void draw_sidebar(void)
         fill_circle(&g_surf, hx + 150, hy + 128, 34, g_pal.tile);
         fill_circle(&g_surf, hx + 190, hy + 140, 24, g_pal.tile);
         fill_round_rect(&g_surf, hx + 92, hy + 138, 112, 30, 15, g_pal.tile);
-        hui_draw_text_px(&g_surf, hx + 24, hy + 200, "No network", 16, g_pal.sidefg);
-        hui_draw_text_px(&g_surf, hx + 24, hy + 228, "Connect to update forecast",
+        int wlink = g_sys_status_ok && g_sys_status.net_link == 1;
+        hui_draw_text_px(&g_surf, hx + 24, hy + 200,
+                         wlink ? "Weather N/A" : "No network", 16, g_pal.sidefg);
+        hui_draw_text_px(&g_surf, hx + 24, hy + 228,
+                         wlink ? "Online - forecast pending" : "Connect to update forecast",
                          12, g_pal.sidemuted);
         hui_fill_rect(&g_surf, hx + 24, hy + 256, SIDE_W - 48, 1, g_pal.sideborder);
         hui_draw_text_px(&g_surf, hx + 24, hy + 272, "Today      -- C", 16, g_pal.sidefg);
         hui_draw_text_px(&g_surf, hx + 24, hy + 302, "Tomorrow   -- C", 16, g_pal.sidefg);
         hui_draw_text_px(&g_surf, hx + 24, hy + 332,
-                         "Hourly data unavailable offline", 12, g_pal.sidemuted);
+                         wlink ? "Forecast service not connected" : "Hourly data unavailable offline",
+                         12, g_pal.sidemuted);
         int bw = 132, bx = hx + 24, by = hy + 366;
         fill_round_rect(&g_surf, bx, by, bw, 30, 15, g_pal.tile);
         hui_draw_text_center_px(&g_surf, bx, by + 8, bw, "Change", 12, g_pal.tileglyph);
         hui_draw_text_px(&g_surf, hx + 24, hy + 424, "Desktop weather widget",
                          12, g_pal.sidemuted);
-        hui_draw_text_px(&g_surf, hx + 24, hy + 442, "Network service offline",
+        hui_draw_text_px(&g_surf, hx + 24, hy + 442,
+                         wlink ? "Network link up - weather service pending" : "Network service offline",
                          12, g_pal.sidemuted);
     }
 }
@@ -3161,8 +4506,11 @@ static void draw_weather_card(void)
     int hot = in_rect(g_cursor_x, g_cursor_y, x, y, w, h);
     draw_card(x, y, w, h, 14, g_pal.side, g_pal.sideborder, 1);
     hui_draw_text_px(&g_surf, x + 14, y + 10, "Weather", 12, hp_accent());
-    hui_draw_text_px(&g_surf, x + 14, y + 26, "No network", 16, g_pal.sidefg);
-    hui_draw_text_px(&g_surf, x + 14, y + 48, "Offline - tap card", 12, g_pal.sidemuted);
+    int wlink = g_sys_status_ok && g_sys_status.net_link == 1;
+    hui_draw_text_px(&g_surf, x + 14, y + 26,
+                     wlink ? "Weather N/A" : "No network", 16, g_pal.sidefg);
+    hui_draw_text_px(&g_surf, x + 14, y + 48,
+                     wlink ? "Online - no feed" : "Offline - tap card", 12, g_pal.sidemuted);
     int bw = 84, bh = 22;
     fill_round_rect(&g_surf, x + 14, y + 72, bw, bh, 11,
                     hot ? g_pal.tilehot : g_pal.tile);
@@ -3607,6 +4955,12 @@ static void draw_frame(void)
     draw_ctx_menu();
     if (g_sw_open) draw_switcher();
     draw_runapp_dialog();
+    /* S3a: 控制中心 / 电源菜单 / 通知中心 / 电池面板 / 桌面 toast */
+    draw_control_center();
+    draw_power_menu();
+    draw_notif_center();
+    draw_battery_panel();
+    draw_toasts();
     draw_cursor();
     syscall0(SYS_FB_FLIP);
     g_redraw = 0;
@@ -3667,10 +5021,12 @@ int main(void)
     g_side_scroll = 0;
     if (g_sidebar_open) printf("[DESK-SHELL] sidebar restored open (persist=1)\n");
     ensure_wallpaper_schema();
+    load_desktop_prefs();
+    sys_status_poll(0);
     update_clock();
     int ticks = 0;
-    /* Keep g_loop_ticks valid during the first frame (banner/armed state). */
     g_loop_ticks = 0;
+    notif_push("Hepu OS", "Desktop ready - live status connected", 0);
     draw_frame();
     printf("[UDESK] scene submitted to LFB\n");
 
@@ -3679,9 +5035,17 @@ int main(void)
         process_messages();
         handle_input();
         ctx_tick();
+        notif_tick();
         if (ticks > 0 && (ticks % 100) == 0) {
             reload_ext_apps();
             if (update_clock()) g_redraw = 1;
+            sys_status_poll(0);
+            int np = read_digit_file("/data/k2_notif_pos", 0, 3, 0);
+            if (np != g_notif_pos) {
+                g_notif_pos = np;
+                g_redraw = 1;
+                printf("[DESK-SHELL] notif_pos=%d source=settings\n", np);
+            }
         }
         if (ticks > 0 && (ticks % 20) == 0) poll_runapp_error();
         if (g_redraw) draw_frame();
