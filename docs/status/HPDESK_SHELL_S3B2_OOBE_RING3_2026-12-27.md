@@ -9,6 +9,7 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 # hpdesk 迁入 S3b 切片 2：ring3 图形 OOBE 首启向导（2026-12-27）
 
 > 范围：64 位 ring3 唯一桌面 `/bin/udesk64.elf` 的首启向导与 `SYS_AUTH` 创建后端；`hpdesk.c` 仍为基线，32/64 内核不合并。本切片只交付 **图形 OOBE**（语言 → 时区 → 账户类型 → 创建账户 → 完成页），Settings Accounts 改密、账户切换、CJK/语言切换、IME、解锁过渡动画仍在 S3b 后续切片，不计为完成。界面文案本切片为英文（TTF 子集仍是 ASCII 32..126），英文/中文可见切换留到 CJK 切片。
+> **后续更新（2026-12-27）**：S3b 切片 3 已完成 Settings Accounts 真实后端（身份/角色/改密）与锁屏登录账户切换，并升级 `HEPU_AUTH_ABI=3`（LIST/LOGIN/CHANGE_PW），见 [S3b3 状态](HPDESK_SHELL_S3B3_ACCOUNTS_RING3_2026-12-27.md)。本文切片 2 的 ABI=2 描述保留为当时记录。
 
 ## 1. 启动触发与交互
 

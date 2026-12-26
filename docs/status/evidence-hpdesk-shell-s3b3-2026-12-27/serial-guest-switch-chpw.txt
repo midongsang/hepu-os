@@ -1,0 +1,30 @@
+[LOCK] state: desktop -> lock (paper)
+[LOCK] state: lock -> login (click) accounts=2 user=hepu
+[LOCK] login account -> guest
+[AUTH] desktop login user=guest ok=0 role=0
+[LOCK] login: auth failed user=guest
+[AUTH] session user=guest role=1
+[AUTH] desktop login user=guest ok=1 role=1
+[LOCK] auth ok user=guest (local), starting unlock
+[LOCK] state: login -> desktop (unlocked)
+[SETTINGS-GUI] start pid=104
+[SETTINGS-GUI] READY pid=104 page=0 pages=8 theme=1 wallpaper=0 layout=0 topbar=0
+[SETTINGS-GUI] page=5 name=ACCOUNTS
+[SETTINGS-GUI] accounts form=open user=guest
+[AUTH] desktop chpw user=guest rc=-2
+[SETTINGS-GUI] accounts password update FAIL reason=old-password
+[SETTINGS-GUI] accounts form=open user=guest
+[SETTINGS-GUI] accounts form=cancel
+[SETTINGS-GUI] accounts form=open user=guest
+[SETTINGS-GUI] accounts form=cancel
+[SETTINGS-GUI] accounts form=open user=guest
+[AUTH] desktop chpw user=guest rc=0
+[SETTINGS-GUI] accounts password updated user=guest
+[LOCK] state: desktop -> lock (paper)
+[LOCK] state: lock -> login (click) accounts=2 user=guest
+[AUTH] desktop login user=guest ok=0 role=0
+[LOCK] login: auth failed user=guest
+[AUTH] session user=guest role=1
+[AUTH] desktop login user=guest ok=1 role=1
+[LOCK] auth ok user=guest (local), starting unlock
+[LOCK] state: login -> desktop (unlocked)

@@ -5555,14 +5555,25 @@ static int64_t wrap_task_kill(int64_t a1, int64_t a2, int64_t a3,
 }
 
 
-/* S3b: ring3 锁屏/登录/首启账户。状态对任意 ring3 只读；口令校验与账户
- * 创建仅允许唯一桌面 /bin/udesk64.elf，密码仍由内核 auth64 做 SHA-256。 */
-static int s3b_current_is_desk_shell(void)
+/* S3b: ring3 锁屏/登录/首启账户。状态/账户列表对任意 ring3 只读；
+ * 登录/校验/创建仅允许唯一桌面 /bin/udesk64.elf，改密允许桌面与设置中心；
+ * 密码仍由内核 auth64/accounts64 做 SHA-256，不新造明文存储。 */
+static int s3b_current_is_exe(const char *want)
 {
     extern int user_process_current_exe(char *out, int cap);
     char exe[160];
     if (user_process_current_exe(exe, sizeof(exe)) <= 0) return 0;
-    return strcmp(exe, "/bin/udesk64.elf") == 0;
+    return strcmp(exe, want) == 0;
+}
+
+static int s3b_current_is_desk_shell(void)
+{
+    return s3b_current_is_exe("/bin/udesk64.elf");
+}
+
+static int s3b_current_is_settings_gui(void)
+{
+    return s3b_current_is_exe("/bin/settings_gui.elf");
 }
 
 static void s3b_copy_cstr(char *dst, const char *src, int cap)
@@ -5605,11 +5616,22 @@ static int64_t wrap_auth(int64_t a1, int64_t a2, int64_t a3,
 {
     extern int auth64_is_configured(void);
     extern const char *auth64_current_user(void);
+    extern const char *auth64_user_name(void);
     extern int auth64_current_role(void);
+    extern int auth64_owner_role(void);
     extern int auth64_verify_password(const char *pass);
     extern int auth64_create_account(const char *name, const char *pass, int role,
                                      const char *admin_pass);
+    extern int auth64_change_password(const char *old_pass, const char *new_pass);
+    extern void auth64_session_set(const char *name, int role);
+    extern void auth64_session_clear(void);
     extern int auth64_write_config(const char *path, const char *text, int len);
+    extern int accounts64_user_count(void);
+    extern const char *accounts64_name_at(int idx);
+    extern int accounts64_role_at(int idx);
+    extern int accounts64_authenticate(const char *name, const char *pass);
+    extern int accounts64_change_password(const char *name, const char *old_pass,
+                                          const char *new_pass);
     extern void rtc64_set_utc_offset_min(int minutes);
     extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
     (void)a3; (void)a4; (void)a5; (void)a6;
@@ -5625,8 +5647,35 @@ static int64_t wrap_auth(int64_t a1, int64_t a2, int64_t a3,
         if (copy_to_user((void *)(uintptr_t)a2, &st, sizeof(st)) != 0) return -1;
         return 0;
     }
-    if (!s3b_current_is_desk_shell()) return -1;
+    if (cmd == HEPU_AUTH_CMD_LIST) {
+        if (a2 == 0 || !hepu_is_user_address((uintptr_t)a2, sizeof(hepu_auth_list_t))) return -1;
+        hepu_auth_list_t lst;
+        for (unsigned i = 0; i < sizeof(lst); i++) ((uint8_t *)&lst)[i] = 0;
+        lst.abi = HEPU_AUTH_ABI;
+        const char *owner = auth64_user_name();
+        if (auth64_is_configured() && owner && owner[0] && lst.count < HEPU_AUTH_MAX_ACCOUNTS) {
+            hepu_auth_account_t *a = &lst.accounts[lst.count++];
+            s3b_copy_cstr(a->name, owner, (int)sizeof(a->name));
+            a->role = (uint32_t)auth64_owner_role();
+            a->owner = 1u;
+        }
+        int extra = accounts64_user_count();
+        if (extra < 0) extra = 0;
+        for (int i = 0; i < extra && lst.count < HEPU_AUTH_MAX_ACCOUNTS; i++) {
+            const char *nm = accounts64_name_at(i);
+            int role = accounts64_role_at(i);
+            if (!nm || !nm[0] || role < HEPU_AUTH_ROLE_NORMAL || role > HEPU_AUTH_ROLE_DEVELOPER) continue;
+            if (auth64_is_configured() && owner && strcmp(nm, owner) == 0) continue;
+            hepu_auth_account_t *a = &lst.accounts[lst.count++];
+            s3b_copy_cstr(a->name, nm, (int)sizeof(a->name));
+            a->role = (uint32_t)role;
+            a->owner = 0u;
+        }
+        if (copy_to_user((void *)(uintptr_t)a2, &lst, sizeof(lst)) != 0) return -1;
+        return 0;
+    }
     if (cmd == HEPU_AUTH_CMD_VERIFY) {
+        if (!s3b_current_is_desk_shell()) return -1;
         if (a2 == 0 || !hepu_is_user_address((uintptr_t)a2, 64)) return -1;
         char pass[64];
         if (copy_from_user(pass, (const void *)(uintptr_t)a2, 55) != 0) return -1;
@@ -5636,6 +5685,7 @@ static int64_t wrap_auth(int64_t a1, int64_t a2, int64_t a3,
         return (int64_t)ok;
     }
     if (cmd == HEPU_AUTH_CMD_CREATE) {
+        if (!s3b_current_is_desk_shell()) return -1;
         if (a2 == 0 || !hepu_is_user_address((uintptr_t)a2, sizeof(hepu_auth_create_t))) return -1;
         hepu_auth_create_t req;
         if (copy_from_user(&req, (const void *)(uintptr_t)a2, sizeof(req)) != 0) return -1;
@@ -5666,6 +5716,55 @@ static int64_t wrap_auth(int64_t a1, int64_t a2, int64_t a3,
         auth64_write_config("/lang.conf", langconf, 3);
         rtc64_set_utc_offset_min((int)req.utc_offset_min);
         return 0;
+    }
+    if (cmd == HEPU_AUTH_CMD_LOGIN) {
+        if (!s3b_current_is_desk_shell()) return -1;
+        if (a2 == 0 || !hepu_is_user_address((uintptr_t)a2, sizeof(hepu_auth_login_t))) return -1;
+        hepu_auth_login_t req;
+        if (copy_from_user(&req, (const void *)(uintptr_t)a2, sizeof(req)) != 0) return -1;
+        if (req.abi != HEPU_AUTH_ABI) return -1;
+        req.name[sizeof(req.name) - 1] = '\0';
+        req.pass[sizeof(req.pass) - 1] = '\0';
+        if (!req.name[0]) return -1;
+        const char *owner = auth64_user_name();
+        int ok = 0;
+        int role = HEPU_AUTH_ROLE_NONE;
+        if (auth64_is_configured() && owner && strcmp(req.name, owner) == 0) {
+            if (auth64_verify_password(req.pass)) {
+                auth64_session_clear();
+                role = auth64_owner_role();
+                ok = 1;
+            }
+        } else {
+            int r = accounts64_authenticate(req.name, req.pass);
+            if (r >= HEPU_AUTH_ROLE_NORMAL && r <= HEPU_AUTH_ROLE_DEVELOPER) {
+                auth64_session_set(req.name, r);
+                role = r;
+                ok = 1;
+            }
+        }
+        vga_printf("[AUTH] desktop login user=%s ok=%d role=%d\n", req.name, ok, role);
+        return (int64_t)ok;
+    }
+    if (cmd == HEPU_AUTH_CMD_CHANGE_PW) {
+        if (!s3b_current_is_desk_shell() && !s3b_current_is_settings_gui()) return -1;
+        if (a2 == 0 || !hepu_is_user_address((uintptr_t)a2, sizeof(hepu_auth_changepw_t))) return -1;
+        hepu_auth_changepw_t req;
+        if (copy_from_user(&req, (const void *)(uintptr_t)a2, sizeof(req)) != 0) return -1;
+        if (req.abi != HEPU_AUTH_ABI) return -1;
+        req.old_pass[sizeof(req.old_pass) - 1] = '\0';
+        req.new_pass[sizeof(req.new_pass) - 1] = '\0';
+        const char *cur = auth64_current_user();
+        const char *owner = auth64_user_name();
+        int rc = -1;
+        if (cur && cur[0]) {
+            if (owner && strcmp(cur, owner) == 0)
+                rc = auth64_change_password(req.old_pass, req.new_pass);
+            else
+                rc = accounts64_change_password(cur, req.old_pass, req.new_pass);
+        }
+        vga_printf("[AUTH] desktop chpw user=%s rc=%d\n", cur && cur[0] ? cur : "-", rc);
+        return (int64_t)rc;
     }
     return -1;
 }

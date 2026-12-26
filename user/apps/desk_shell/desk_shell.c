@@ -174,6 +174,9 @@ static char g_login_pw[64];
 static int g_login_pw_len;
 static hepu_auth_status_t g_auth_status;
 static int g_auth_status_ok;
+static hepu_auth_list_t g_auth_list;
+static int g_auth_list_ok;
+static int g_login_acct_idx;
 static int g_vkb_visible;
 static void lock_enter(void);
 static int lock_handle_key(int code);
@@ -5015,6 +5018,84 @@ static void auth_refresh_status(void)
     if (r == 0 && g_auth_status.abi == HEPU_AUTH_ABI) g_auth_status_ok = 1;
 }
 
+/* S3b-3: 登录账户列表 = /account.conf 机主 + /users.conf 附加本地账户。 */
+static void auth_refresh_accounts(void)
+{
+    g_auth_list_ok = 0;
+    for (unsigned i = 0; i < sizeof(g_auth_list); i++) ((uint8_t *)&g_auth_list)[i] = 0;
+    int64_t r = syscall2(SYS_AUTH, HEPU_AUTH_CMD_LIST,
+                         (uint64_t)(uintptr_t)&g_auth_list);
+    if (r == 0 && g_auth_list.abi == HEPU_AUTH_ABI) {
+        if (g_auth_list.count > HEPU_AUTH_MAX_ACCOUNTS)
+            g_auth_list.count = HEPU_AUTH_MAX_ACCOUNTS;
+        g_auth_list_ok = 1;
+    }
+    /* 兼容兜底：若 LIST 不可用但 STATUS 已配置，至少保留机主一项。 */
+    if ((!g_auth_list_ok || g_auth_list.count == 0) &&
+        g_auth_status_ok && g_auth_status.configured) {
+        for (unsigned i = 0; i < sizeof(g_auth_list); i++) ((uint8_t *)&g_auth_list)[i] = 0;
+        g_auth_list.abi = HEPU_AUTH_ABI;
+        g_auth_list.count = 1;
+        for (int i = 0; i < 31 && g_auth_status.user[i]; i++)
+            g_auth_list.accounts[0].name[i] = g_auth_status.user[i];
+        g_auth_list.accounts[0].role = g_auth_status.role;
+        g_auth_list.accounts[0].owner = 1;
+        g_auth_list_ok = 1;
+    }
+}
+
+static int lock_acct_count(void)
+{
+    if (g_auth_list_ok) return (int)g_auth_list.count;
+    return (g_auth_status_ok && g_auth_status.configured) ? 1 : 0;
+}
+
+static const char *lock_acct_name(int idx)
+{
+    if (g_auth_list_ok && idx >= 0 && idx < (int)g_auth_list.count &&
+        g_auth_list.accounts[idx].name[0])
+        return g_auth_list.accounts[idx].name;
+    if (g_auth_status.user[0]) return g_auth_status.user;
+    return "user";
+}
+
+static int lock_acct_is_owner(int idx)
+{
+    if (g_auth_list_ok && idx >= 0 && idx < (int)g_auth_list.count)
+        return g_auth_list.accounts[idx].owner ? 1 : 0;
+    return 1;
+}
+
+static void lock_select_current_account(void)
+{
+    int n = lock_acct_count();
+    if (n <= 0) { g_login_acct_idx = 0; return; }
+    const char *cur = g_auth_status.user;
+    if (g_auth_list_ok && cur && cur[0]) {
+        for (int i = 0; i < n; i++) {
+            if (strcmp(g_auth_list.accounts[i].name, cur) == 0) {
+                g_login_acct_idx = i;
+                return;
+            }
+        }
+    }
+    if (g_login_acct_idx < 0 || g_login_acct_idx >= n) g_login_acct_idx = 0;
+}
+
+static void lock_cycle_account(int dir)
+{
+    int n = lock_acct_count();
+    if (n <= 1) return;
+    int idx = g_login_acct_idx + (dir >= 0 ? 1 : n - 1);
+    idx %= n;
+    if (idx < 0) idx += n;
+    g_login_acct_idx = idx;
+    g_login_pw_len = 0;
+    g_login_pw[0] = 0;
+    g_login_err = 0;
+    printf("[LOCK] login account -> %s\n", lock_acct_name(g_login_acct_idx));
+}
+
 /* 读取 /etc/hepushell/config.hsqml 的 UI.skip_oobe（与 hpdesk 同名开关）。
  * 文件缺失或解析失败默认 0（未配置账户时进入首启向导）。 */
 static int oobe_config_skip(void)
@@ -5131,7 +5212,9 @@ static void lock_unlock(void)
 static void lock_begin_login(const char *via)
 {
     if (!g_auth_status_ok) auth_refresh_status();
-    if (!g_auth_status.configured) {
+    auth_refresh_accounts();
+    lock_select_current_account();
+    if (lock_acct_count() <= 0) {
         printf("[LOCK] state: lock -> unlocking (no password, %s)\n", via ? via : "click");
         lock_unlock();
         return;
@@ -5141,23 +5224,36 @@ static void lock_begin_login(const char *via)
     g_login_pw[0] = 0;
     g_login_err = 0;
     g_vkb_visible = 0;
-    printf("[LOCK] state: lock -> login (%s)\n", via ? via : "click");
+    printf("[LOCK] state: lock -> login (%s) accounts=%d user=%s\n",
+           via ? via : "click", lock_acct_count(), lock_acct_name(g_login_acct_idx));
 }
 
 static void lock_submit(void)
 {
     if (!g_auth_status_ok) auth_refresh_status();
-    if (!g_auth_status.configured) { lock_unlock(); return; }
+    if (!g_auth_list_ok) auth_refresh_accounts();
+    int n = lock_acct_count();
+    if (n <= 0) { lock_unlock(); return; }
+    if (g_login_acct_idx < 0 || g_login_acct_idx >= n) g_login_acct_idx = 0;
+    const char *user = lock_acct_name(g_login_acct_idx);
+    int owner = lock_acct_is_owner(g_login_acct_idx);
     if (g_login_pw_len <= 0) { g_login_err = 1; return; }
-    int64_t ok = syscall2(SYS_AUTH, HEPU_AUTH_CMD_VERIFY,
-                          (uint64_t)(uintptr_t)g_login_pw);
+    hepu_auth_login_t req;
+    for (unsigned i = 0; i < sizeof(req); i++) ((uint8_t *)&req)[i] = 0;
+    req.abi = HEPU_AUTH_ABI;
+    for (int i = 0; i < 31 && user[i]; i++) req.name[i] = user[i];
+    for (int i = 0; i < 55 && g_login_pw[i]; i++) req.pass[i] = g_login_pw[i];
+    int64_t ok = syscall2(SYS_AUTH, HEPU_AUTH_CMD_LOGIN,
+                          (uint64_t)(uintptr_t)&req);
     if (ok == 1) {
-        printf("[LOCK] auth ok user=%s (owner), starting unlock\n",
-               g_auth_status.user[0] ? g_auth_status.user : "user");
+        auth_refresh_status();
+        printf("[LOCK] auth ok user=%s (%s), starting unlock\n",
+               lock_acct_name(g_login_acct_idx), owner ? "owner" : "local");
+        g_login_pw_len = 0;
+        g_login_pw[0] = 0;
         lock_unlock();
     } else {
-        printf("[LOCK] login: auth failed user=%s\n",
-               g_auth_status.user[0] ? g_auth_status.user : "user");
+        printf("[LOCK] login: auth failed user=%s\n", user);
         g_login_err = 1;
         g_login_pw_len = 0;
         g_login_pw[0] = 0;
@@ -5185,6 +5281,14 @@ static int lock_handle_key(int code)
         return 1;
     }
     if (g_locked == 2) {
+        if (code == '\t' || code == 0x0F) {
+            lock_cycle_account(1);
+            return 1;
+        }
+        if (code == 0x92 || code == 0x93) {
+            lock_cycle_account(code == 0x92 ? -1 : 1);
+            return 1;
+        }
         if (code == 27) {
             g_locked = 1;
             g_login_pw_len = 0;
@@ -5265,6 +5369,16 @@ static int lock_handle_mouse(int x, int y, int down, int up)
             if (r < 0) printf("[LOCK] power shutdown FAIL rc=%d\n", (int)r);
             return 1;
         }
+        /* 用户名区域：多账户时点击循环切换（与 hpdesk 一致，Tab 亦可）。 */
+        if (lock_acct_count() > 1) {
+            int cx = (int)g_fw / 2;
+            int ny = lock_sy(180) + 96 + lock_sy(8);
+            if (x >= cx - lock_sx(150) && x < cx + lock_sx(150) &&
+                y >= ny && y < ny + lock_sy(52)) {
+                lock_cycle_account(1);
+                return 1;
+            }
+        }
         int bx, by, bw, bh;
         lock_unlock_rect(&bx, &by, &bw, &bh);
         if (x >= bx && x < bx + bw && y >= by && y < by + bh) lock_submit();
@@ -5305,13 +5419,21 @@ static void draw_lock_screen(void)
     hui_draw_text_center_px(&g_surf, 0, avatar_top - lock_sy(28), fw,
                             "HEPU", 12, muted);
     fill_circle(&g_surf, cx, avatar_cy, avatar_d / 2, accent);
-    const char *initial = "H";
+    int acct_n = lock_acct_count();
+    if (g_login_acct_idx < 0 || g_login_acct_idx >= acct_n) g_login_acct_idx = 0;
+    const char *user = lock_acct_name(g_login_acct_idx);
+    char initial_ch = (user && user[0]) ? user[0] : 'U';
+    if (initial_ch >= 'a' && initial_ch <= 'z') initial_ch = (char)(initial_ch - 32);
+    char initial[2] = { initial_ch, 0 };
     int iw = hui_text_width(initial, 48);
     hui_draw_text_px(&g_surf, cx - iw / 2, avatar_top + lock_sy(25),
                      initial, 48, 0x0033524Eu);
-    const char *user = g_auth_status.user[0] ? g_auth_status.user : "user";
     hui_draw_text_center_px(&g_surf, 0, avatar_top + avatar_d + lock_sy(20),
                             fw, user, 20, fg);
+    if (acct_n > 1) {
+        hui_draw_text_center_px(&g_surf, 0, avatar_top + avatar_d + lock_sy(44),
+                                fw, "TAB / CLICK TO SWITCH ACCOUNT", 10, muted);
+    }
 
     int in_w = lock_sx(240), in_h = lock_sy(36);
     int in_x = cx - in_w / 2, in_y = avatar_top + avatar_d + lock_sy(60);

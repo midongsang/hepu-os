@@ -9,7 +9,7 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 # hpdesk 迁入 S3b 切片 1：锁屏 / 登录 / 账户校验（2026-12-26）
 
 > 范围：64 位 ring3 唯一桌面 `/bin/udesk64.elf` 与 64 位内核新增账户 ABI。承接 S3d-1。`hpdesk.c` 保留为基线，32/64 内核不合并。本切片交付「纸面锁屏 + 纸面登录页 + 虚拟键盘/电源按钮 + `SYS_AUTH`」；图形 OOBE、Settings Accounts 后端、账户切换、中文/CJK 与 IME 仍在 S3b 后续切片，不计为完成。
-> **后续更新（2026-12-27）**：S3b 切片 2 已完成图形 OOBE 首启向导并升级 `HEPU_AUTH_ABI=2`（创建账户接收 lang/utc_offset_min 并启动恢复偏移），见 [S3b2 状态](HPDESK_SHELL_S3B2_OOBE_RING3_2026-12-27.md)。本文切片 1 的 ABI=1 描述保留为当时记录。
+> **后续更新（2026-12-27）**：S3b 切片 2 已完成图形 OOBE 首启向导并升级 `HEPU_AUTH_ABI=2`（创建账户接收 lang/utc_offset_min 并启动恢复偏移），见 [S3b2 状态](HPDESK_SHELL_S3B2_OOBE_RING3_2026-12-27.md)；S3b 切片 3 已完成 Settings Accounts 真实后端与锁屏登录账户切换并升级 `HEPU_AUTH_ABI=3`，见 [S3b3 状态](HPDESK_SHELL_S3B3_ACCOUNTS_RING3_2026-12-27.md)。本文切片 1 的 ABI=1 描述保留为当时记录。
 
 ## 1. 视觉修正（按 hpdesk 0.69.3 官方锁屏/登录实拍）
 

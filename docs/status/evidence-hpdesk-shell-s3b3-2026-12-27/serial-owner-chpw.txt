@@ -1,0 +1,14 @@
+[SETTINGS-GUI] start pid=104
+[SETTINGS-GUI] READY pid=104 page=0 pages=8 theme=1 wallpaper=0 layout=0 topbar=0
+[SETTINGS-GUI] page=5 name=ACCOUNTS
+[SETTINGS-GUI] accounts form=open user=hepu
+[AUTH] password changed user=hepu
+[AUTH] desktop chpw user=hepu rc=0
+[SETTINGS-GUI] accounts password updated user=hepu
+[LOCK] state: desktop -> lock (paper)
+[LOCK] state: lock -> login (click) accounts=2 user=hepu
+[AUTH] desktop login user=hepu ok=0 role=0
+[LOCK] login: auth failed user=hepu
+[AUTH] desktop login user=hepu ok=1 role=2
+[LOCK] auth ok user=hepu (owner), starting unlock
+[LOCK] state: login -> desktop (unlocked)

@@ -329,6 +329,13 @@ const char *accounts64_name_at(int idx)
     return g_users[idx].name;
 }
 int accounts64_group_count(void) { accounts64_init(); return g_groups_n; }
+/* 登录账户列表用：越界/未激活返回 -1。 */
+int accounts64_role_at(int idx)
+{
+    accounts64_init();
+    if (idx < 0 || idx >= g_users_n || !g_users[idx].active) return -1;
+    return g_users[idx].role;
+}
 
 int accounts64_add_user(const char *name, const char *pass, const char *group)
 {
@@ -433,6 +440,28 @@ int accounts64_authenticate(const char *name, const char *pass)
     char hash[ACCT_HASH_LEN + 1];
     if (hash_password(pass, hash) != 0) return -1;
     return a_streq(hash, g_users[idx].hash) ? g_users[idx].role : -1;
+}
+/* 修改本地附加账户密码：校验旧口令后替换 hash 并重写 /users.conf。
+ * 返回 0 成功，-1 无此账户/参数非法，-2 旧口令错误，-3 新口令长度非法，-4 落盘失败。 */
+int accounts64_change_password(const char *name, const char *old_pass,
+                               const char *new_pass)
+{
+    accounts64_init();
+    int idx = user_index(name);
+    if (idx < 0 || !old_pass || !new_pass) return -1;
+    if (accounts64_authenticate(name, old_pass) < 0) return -2;
+    int nl = a_strlen(new_pass);
+    if (nl < 6 || nl > 55) return -3;
+    char nh[ACCT_HASH_LEN + 1];
+    if (hash_password(new_pass, nh) != 0) return -3;
+    char save[ACCT_HASH_LEN + 1];
+    a_copy(save, g_users[idx].hash, sizeof(save));
+    a_copy(g_users[idx].hash, nh, sizeof(g_users[idx].hash));
+    if (persist_users() != 0) {
+        a_copy(g_users[idx].hash, save, sizeof(g_users[idx].hash));
+        return -4;
+    }
+    return 0;
 }
 int accounts64_uid_of(const char *name)
 {

@@ -1,0 +1,3 @@
+797b826629c59a97bae9bccaa5bb74b0132a5bb9feca5c097d5949bd65e0cc73  build_x86_64/hepu-kernel64.bin
+64e979aef1ba5ffa1359f8a56a9b66b2c79680b63e6fe8377a5a82006588d9be  user/build/udesk64.elf
+238207b4be1873325db5bef83a919637b914929ccc7a09d4bf982dc9d95bd3a0  user/build/settings_gui.elf
