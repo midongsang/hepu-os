@@ -1,0 +1,3 @@
+ee24a26e029f0daf377e49d46c961d756da9108dd370c750be20bc209e133864  user/build/udesk64.elf
+83c27b4bfb48361f78a5dcec5268f43cdb1b5068088963e91d76a0ebab9a2afa  user/build/settings_gui.elf
+aafa966d5851f84db79a8c514af77d71d9772bd9fcf3ef788eabe082e37db414  hpdesk_s2b4_topbar.img (build output, not committed)

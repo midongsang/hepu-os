@@ -68,7 +68,9 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
   同步换肤；Terminal 使用 ASCII 等宽子集 `OpenMonoNerd-ASCII.ttf`（14 px/cell 9，`COLS=78`）；
   Settings 可选 6 套程序化壁纸（DEFAULT/DUSK/OCEAN/SUNRISE/FOREST/SOLID）与 5 种布局
   （FILL/FIT/TILE/CENTER，STRETCH 暂同 FILL），配置写入 `/data/k2_wallpaper` 与
-  `/data/k2_wallpaper_layout` 并在重启后保持，留边/底色随主题 1/2/3 联动；桌面失败/退出回退
+  `/data/k2_wallpaper_layout` 并在重启后保持，留边/底色随主题 1/2/3 联动；顶栏显示模式也可在
+  Settings 切换：`FULL`（默认 hpdesk 全宽胶囊）/ `COMPACT`（三胶囊悬浮样式）/ `HIDDEN`（隐藏顶栏，
+  窗口可上移），写 `/data/k2_topbar` 即时生效并重启保持，FULL/COMPACT 随主题 1/2/3 换色；桌面失败/退出回退
   80×25 帧缓冲文本控制台。`hpdesk` 保留为正统外观/能力基线，按
   [桌面外观迁入路线](docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md) 逐项迁入；
   PNG 图片壁纸与真实缩放/STRETCH、锁屏/登录、控制中心、OOBE、实时天气、CJK 字体等完整能力尚未迁入
@@ -177,9 +179,21 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
 </p>
 
 <p align="center">
-  <a href="docs/assets/settings-fonts-s2b3-2026-12-26.png" title="点击查看原图"><img src="docs/assets/settings-fonts-s2b3-2026-12-26.png" width="860" alt="S2b③a Settings 字体适配"></a>
+  <a href="docs/assets/settings-topbar-modes-2026-12-26.png" title="点击查看原图"><img src="docs/assets/settings-topbar-modes-2026-12-26.png" width="860" alt="Settings 新增 TOP BAR 显示模式"></a>
   <br>
-  <sub>S2b③a：Settings 与 6 个内置应用按真实像素宽度适配 DejaVu TTF；主题 1/2 切换同步换肤与壁纸/布局控制保留</sub>
+  <sub>Settings 新增 TOP BAR 显示模式：FULL / COMPACT / HIDDEN，选中高亮、写 /data/k2_topbar 即时生效并持久化（QEMU 1024×768 实拍，2026-12-26）</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/desktop-topbar-compact-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-topbar-compact-2026-12-26.png" width="860" alt="顶栏 COMPACT 三胶囊样式"></a>
+  <br>
+  <sub>顶栏 COMPACT：三胶囊悬浮样式（左 3 点 + HEPU / 中时钟 / 右 4 枚状态位图），随主题 1/2/3 同步换色</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/desktop-topbar-hidden-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-topbar-hidden-2026-12-26.png" width="860" alt="顶栏 HIDDEN 隐藏样式"></a>
+  <br>
+  <sub>顶栏 HIDDEN：隐藏顶栏与时钟岛，保留侧栏把手/大时钟/日期/天气卡；可经侧栏进入 Settings 切回 FULL/COMPACT</sub>
 </p>
 
 <p align="center">
