@@ -13,7 +13,8 @@
 #include "shm64.h"
 #include "spinlock.h"
 
-#define SHM64_MAX_SEGS    8
+/* V0.69.3 S2e: 桌面窗口上限提升到 16, 每窗一块共享表面; 段表留出余量 */
+#define SHM64_MAX_SEGS    32
 #define SHM64_MAX_PAGES   512          /* 单段上限 2 MiB */
 #define SHM64_MAX_MAPPERS 16
 #define SHM64_PAGE_SIZE   4096ULL

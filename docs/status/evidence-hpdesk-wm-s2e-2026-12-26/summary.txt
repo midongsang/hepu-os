@@ -1,0 +1,32 @@
+S2e 窗口管理/工作区/右键菜单 QEMU 验证摘要（2026-12-26，1024x768 SMP2，全新默认镜像）
+说明：构建图像为 /tmp/s2e_clean.img，启动 /bin/udesk64.elf；共 27 张截图（01..27，其中 27 为 16 窗口满表任务条压缩）。
+
+Stage A（缩放/贴靠/最大化，串口 serial-stage-a-resize-snap.txt）
+- CONNECT win=1 size=760x460 at=42,76
+- resize start win=1 edges=2 x=42 y=76 w=760 h=460 -> resize end ... w=840 h=460
+- 拖标题到左缘: snap preview=LEFT -> snap win=1 mode=LEFT x=4 y=48 w=506 h=638 -> drag end ... snap=LEFT
+- 再拖到顶缘: snap preview=MAX -> snap win=1 mode=MAX x=6 y=48 w=1012 h=638 -> drag end ... snap=MAX
+- 点最大化按钮还原: maximize win=1 on=0 x=180 y=48 w=840 h=460
+
+Stage B（三窗口菜单/热区/翻转/动作/切换器/平铺/全屏/工作区，serial-stage-b-wm-workspaces-ctx.txt）
+- 三窗口: Terminal win=1 42,76 760x460; Settings win=2 92,120 800x540; Files win=3 202,164 720x460
+- 窗口右键 (250,500): ctx open kind=window n=2 target=3 at=250,499 ...; hover item=0
+- 移出热区 (214,517): ctx out-zone halo=24 ticks=18 -> ctx hover-close after=18 ticks halo=24
+- 12px 外延 (238,517) 0.6s: 无 out-zone/hover-close（菜单保持）
+- 桌面右下右键 (1016,758): kind=desktop n=4 at=844,645 flip=1/1；选 REFRESH: action=refresh item=0 -> ctx close reason=action
+- 桌面空白右键 (960,300): kind=desktop n=4 at=788,300 origin=960,300 flip=1/0；选 DISPLAY: action=display item=2 -> launch settings -> CONNECT win=4 22,76 800x540 count=4
+- 新 Settings 窗口右键 (100,200): kind=window n=2 target=4；选 CLOSE: action=close win=4 found=1 -> CLOSE app_pid=108 win=4 frames=1 remaining=3
+- F1 切换器: switcher open n=3 sel=0 win=3 -> F1 switcher select=1 n=3 win=2 -> Enter switcher commit win=2 sel=1；F1+F1+Esc -> switcher cancel
+- F9 平铺: tile win=1 slot=1/3 x=4 y=48 w=506 h=303; win=3 slot=2/3 x=514...; win=2 slot=3/3 x=4 y=383 w=506 h=303
+- F11 全屏: fullscreen win=2 on=1 x=0 y=0 w=1024 h=768；再 F11: fullscreen win=2 on=0 x=4 y=383 w=506 h=303
+- 底部工作区点 slot=1: workspace switch from=0 to=1；F6: 1->0；F8: workspace move win=2 from=0 to=1 follow=1 + switch 0->1；F6: 1->0；
+  点 slot=2: switch 0->2；数字键 1: switch 2->0
+- 稳定性: PANIC 0 EXCEPTION 0 STACK SMASH 0
+
+Stage C（16 窗口上限，serial-stage-c-16windows.txt）
+- 通过启动器连续打开 Calculator：CONNECT count=1..16 全部成功（win=1..16 shm=1..16）
+- 第 17 次：reject CONNECT pid=120 (window table full)
+- 27-windows-16-full.png 显示 16 个 CALC 任务条 chip 压缩在一行，未溢出；0 PANIC/EXCEPTION/STACK SMASH
+
+门禁：gate64 --mode desktop --smp 2 PASS（gate64-desktop-smp2.txt）；--mode shell --smp 2 PASS（gate64-shell-smp2.txt）；
+boot layout OK：kernel=1017224/1441792 bytes (70.55%) margin=424568（boot-layout.txt）。

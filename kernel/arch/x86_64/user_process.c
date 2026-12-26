@@ -227,7 +227,8 @@ typedef struct {
     int exec_level_cpu;
 } user_process_t;
 
-#define MAX_USER_PROCS 16 /* K2.1: 6 桌面应用 + 启动器/residentd/shell 留足槽位 */
+/* V0.69.3 S2e: 桌面窗口上限 16, 每窗一个应用进程 + 桌面/日志/常驻服务留 8 槽 */
+#define MAX_USER_PROCS 24
 user_process_t user_procs[MAX_USER_PROCS];
 static uint8_t g_proc_isolated[MAX_USER_PROCS];   /* 该槽位的页表是否为隔离模式（不改 user_process_t 布局） */
 
@@ -3561,7 +3562,7 @@ static int s_uproc_last_pid[16];
  * 启动的探针再 fork+exec 时，内层不能覆盖外层正在等待返回的栈副本）。
  * 旧实现每核只有一份，嵌套 exec 会踩坏外层返回帧，最终 rip=canary。 */
 #define UPROC_EXEC_STACK_DEPTH 4
-/* 每层 64KB 栈副本（总 4MB，保持 __kernel_end 在 stage2 的 48MB 映射内）。
+/* 每层 64KB 栈副本（总 4MB，保持 __kernel_end 在 stage2 的 50MB 映射内）。
  * 旧实现只给 16KB：hepu_exec 返回后内核调用链继续留在私有副本上，
  * 一旦内核 shell 跑 `service status gui` 这类大栈帧命令（service_t 列表
  * ~15KB），16KB 副本溢出到相邻 BSS（实测 RSP=0x8DAA28 落在 history 数组里，

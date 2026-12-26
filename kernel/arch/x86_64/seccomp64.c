@@ -23,7 +23,7 @@
 
 extern int user_process_get_current_slot(void);
 
-#define SECCOMP_SLOTS 17  /* 16 个进程槽 + 1 个内核上下文槽（与 MAX_USER_PROCS 对齐） */
+#define SECCOMP_SLOTS 25  /* V0.69.3 S2e: 24 个进程槽 + 1 个内核上下文槽（与 MAX_USER_PROCS 对齐） */
 
 typedef struct {
     int mode;

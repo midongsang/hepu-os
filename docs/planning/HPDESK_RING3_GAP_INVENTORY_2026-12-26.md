@@ -14,7 +14,7 @@ based_on: 5e71c4a
 
 ## 1. 总览
 
-- **已迁可用**：hpdesk 外观壳（顶栏/时钟岛/左侧栏/底部指示/浅暖窗口/三主题同步/字体图标光标/Xcursor）、PNG 壁纸与五种布局、独立程序启动器（S2c，含侧栏 16 外部槽位/滚动/收起持久化）、8 页设置中心壳与 Appearance 真实后端/About 只读（S2d）、README 所列 6 个内置应用的启动与外观、外部 HUG3 非 X11 应用的启动链与缺库弹窗（D2a/S2c）。
+- **已迁可用**：hpdesk 外观壳（顶栏/时钟岛/左侧栏/底部指示/浅暖窗口/三主题同步/字体图标光标/Xcursor）、PNG 壁纸与五种布局、独立程序启动器（S2c，含侧栏 16 外部槽位/滚动/收起持久化）、8 页设置中心壳与 Appearance 真实后端/About 只读（S2d）、16 窗口管理/边缘缩放/贴靠平铺/任务切换器/基础全屏/4 工作区/桌面与窗口右键菜单（S2e）、README 所列 6 个内置应用的启动与外观、外部 HUG3 非 X11 应用的启动链与缺库弹窗（D2a/S2c）。
 - **最大缺口**：不是外观，而是剩余的 **桌面交互能力**：窗口管理（缩放/贴靠/工作区/切换器/右键菜单与预测锥）、控制中心与通知、锁屏/登录/OOBE、实时状态（音量/亮度/电量/网络）、系统工具应用与内置应用深度，以及设置中心其余 6 页的后端接线。
 - **原则**：继续在 ring3 `desk_shell` 与用户态应用里实现；不把桌面搬回内核、不平行维护第二套产品、不把 hpdesk 占位窗口（Browser/App Store 等）算成待迁真实能力；依赖后端未就绪的项在设置页明确禁用标“待后端”，不写假功能。
 
@@ -42,22 +42,22 @@ based_on: 5e71c4a
 | 能力 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
 |---|---|---|---|---|
 | 基础窗口操作 | 新建/聚焦/拖拽/最小化/最大化/还原/关闭/任务条 | 已有拖拽、最小化、最大化/还原、关闭、任务条恢复 | ✅ | — |
-| 窗口数量上限 | `HS_MAX_WINDOWS` 32 | `MAX_WINS` 6 | ❌ | S2e 提到 16（内存/共享面评估后再决定 32） |
-| 边缘缩放 | `hs_window_resize_begin_at/move/end` | 无 | ❌ | **S2e** |
-| 拖拽贴靠/平铺焦点窗口 | `hs_window_tile`、`hpdesk_tile_focused`、拖拽带 | 无 | ❌ | **S2e** |
-| 窗口全屏模式 | `hs_window_set_fullscreen`（immersive/content 位）、`hpdesk_fullscreen_active` | 无（外部 X11 会话由 hepu-runapp 另处理） | ❌ | S2e 基础全屏；D2b 走 `OPEN-D2-X11-01` |
-| 任务切换器/循环焦点 | `hs_switcher_render`、`hpdesk_cycle_window_focus` | 无 | ❌ | **S2e** |
-| 工作区 | `HS_MAX_WORKSPACES` 9：切换、移动窗口到上下工作区、命名、指示 | 无工作区，指示条固定高亮 0 号 | ❌ | S2b④ 先修视觉误导；**S2e** 做真实工作区（切换/移动/指示） |
-| 右键菜单与菜单交互容错 | 桌面四操作菜单、窗口关闭菜单；嵌套菜单可用预测锥（prediction cone）保持子菜单 | 无右键处理 | ❌ | **S2e**：桌面菜单（刷新/Files/Display/Tasks）与窗口关闭/取消，贴边翻转；**按用户 2026-12-26 要求纳入预测锥优化**——菜单含子菜单/飞出项时，父项到子菜单之间的预测三角走廊内不误切/误关菜单，离开走廊且超过悬停延迟才关闭；同时保持 ≥24px 容错热区；单层菜单只做延迟关闭/热区（hpdesk 原版右键为单层） |
+| 窗口数量上限 | `HS_MAX_WINDOWS` 32 | `MAX_WINS` 16（S2e；SHM 32 段/进程槽 24/IPC 队列 24 支撑） | 🟡 | ✅ S2e 已提到 16 并实测第 17 个拒接；32 待容量评估（S2e-2） |
+| 边缘缩放 | `hs_window_resize_begin_at/move/end` | 6px 内侧+3px 外沿热区，仅最上层窗口，`resize start/end` | ✅ | ✅ S2e 已完成并截图/串口验证 |
+| 拖拽贴靠/平铺焦点窗口 | `hs_window_tile`、`hpdesk_tile_focused`、拖拽带 | 左/右/顶贴靠预览与还原；F9 当前区网格平铺；F10 焦点左右贴靠 | ✅ | ✅ S2e 基础完成；高级 TILE/BSP/COLUMNS 布局归 S2e-2 |
+| 窗口全屏模式 | `hs_window_set_fullscreen`（immersive/content 位）、`hpdesk_fullscreen_active` | F11 基础全屏（隐藏顶栏/任务栏/指示条，表面整屏缩放，可还原） | ✅ | ✅ S2e 基础完成；D2b/X11 走 `OPEN-D2-X11-01` |
+| 任务切换器/循环焦点 | `hs_switcher_render`、`hpdesk_cycle_window_focus` | F1 卡片切换器（当前工作区、F1/Tab 循环、Enter/点击切换、Esc 取消，暗化遮罩） | ✅ | ✅ S2e 已完成 |
+| 工作区 | `HS_MAX_WORKSPACES` 9：切换、移动窗口到上下工作区、命名、指示 | 4 个真实工作区：底部胶囊/数字键 1..4/F6-F8 切换与移动窗口、任务条按区过滤、空区无任务条 | 🟡 | ✅ S2e 基础 4 工作区完成；9 工作区/命名与更多快捷键留 S2e-2/S3e |
+| 右键菜单与菜单交互容错 | 桌面四操作菜单、窗口关闭菜单；嵌套菜单可用预测锥（prediction cone）保持子菜单 | 桌面 4 项（REFRESH/OPEN FILES/DISPLAY/TASKS）+ 窗口 2 项（CLOSE/CANCEL）；贴边翻转、24px 热区、180ms 延迟关闭、键盘操作 | 🟡 | ✅ S2e 单层菜单已完成并修复 usb-tablet 右键解析；预测锥待未来出现多级子菜单/飞出项时与该多级菜单一起实现（本阶段无子菜单，不宣称已实现） |
 | 高级布局模式 | TILE/FLOATING/TAB/SINGLE/BSP/COLUMNS（横向滚动列）+ 窗口规则 | 仅自由浮动 | ❌ | S2e-2（P2） |
-| 快捷操作 | show desktop、关闭焦点、全屏快捷键、滚轮调栏 | 仅窗口按钮/任务条 | 🟡 | S2e 常用项先迁 |
+| 快捷操作 | show desktop、关闭焦点、全屏快捷键、滚轮调栏 | F1 切换器/F6-F8 工作区/F9 平铺/F10 焦点贴靠/F11 全屏；数字键 1..4 切区 | 🟡 | ✅ S2e 常用项已迁；show desktop/关闭焦点快捷键等留 S2e-2 |
 
 ### 2.3 程序页、应用清单与外部应用
 
 | 能力 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
 |---|---|---|---|---|
 | 侧栏内置应用网格 | 内置应用 + 外部应用统一网格 | 6 内置 + 最多 16 外部（22 项）；4 行×3 列可见、滚动条/键控滚动、收起持久化、启动可用，缺库模态 `LAUNCH FAILED` 弹窗可用 | ✅（滚轮 ABI 除外） | 滚轮 `OPEN-DESK-WHEEL-01`；内置清单扩充归 S3d |
-| 独立程序启动页 | `hs_launcher_render`：搜索、过滤、6 列网格、滚动、回车启动 | ✅ S2c 已迁入并验证（默认 6 应用 + 夹具 22 应用） | ✅ | 已完成；下一步 S2e |
+| 独立程序启动页 | `hs_launcher_render`：搜索、过滤、6 列网格、滚动、回车启动 | ✅ S2c 已迁入并验证（默认 6 应用 + 夹具 22 应用） | ✅ | 已完成；下一步 S3a |
 | 内置应用清单 | `HEPU_APP_LIST` 16 项：Terminal/Files/Browser/Settings/Editor/Calculator/Notes/About/Task Manager/Device Manager/Disk Manager/Log Viewer/Image/Viewer/Game/App Store | 6 项：Terminal/Files/Tasks/Settings/Notes/Calculator | 🟡 | 缺的按下方 2.4/2.8 分批迁；Game 走外部 HUG3 会话入口 |
 | 外部 HUG3 应用 | 16 外部槽位、注册表刷新、外部启动请求 | 16 槽位已生效（侧栏+启动器统一列出）；D2a 非 X11 启动可用，缺库模态 `LAUNCH FAILED` 弹窗可用；D2a 新网格已复测 | ✅ | X11 会话仍归 `OPEN-D2-X11-01`（D2b，P1 主线） |
 | Browser / App Store / Image / Viewer 入口 | hpdesk 中 Browser/Store/Image/Viewer 落到 `hs_app_placeholder_render` 或依赖外部程序；真正看图在 Files 查看器浮层 | 无入口、无查看器 | ⛔ / 🟡 | 不算真实基线；Files 查看器浮层放 S3d-1，Browser 归 D2b，商店归独立应用商店路线 |
@@ -131,7 +131,7 @@ based_on: 5e71c4a
 1. **D2a 外部应用新网格复测**（验证收尾，不新增功能）：✅ 已完成（2026-12-26）——全新 256MB 夹具镜像注入 native64/缺库/linux64 三应用，截侧栏三列新网格、缺库红横幅并验证两条启动链，`gate64 desktop --smp 2` PASS；见 [DEV_D2A_GRID_RETEST_2026-12-26.md](../status/DEV_D2A_GRID_RETEST_2026-12-26.md)。
 2. **S2c 程序启动器页**：✅ 已完成（2026-12-26）——空格/顶栏左区/COMPACT 胶囊入口唤起 500×350 搜索卡片；前缀过滤、6 列×3 可见行网格、方向键/回车/Esc/鼠标点选/滚动条；内置 6 + 外部 HUG3（16 槽，总 22）统一列出；侧栏 4×3 可见 + 滚动条/键控滚动 + 收起状态持久化 `/data/k2_sidebar_open`；仅鼠标滚轮受输入 ABI 限制未做（`OPEN-DESK-WHEEL-01`，P2）；见 [S2c 状态](../status/HPDESK_LAUNCHER_S2C_RING3_2026-12-26.md)。
 3. **S2d 完整设置中心（页壳先行）**：✅ 已完成（2026-12-26）——左侧 8 页导航（Appearance/Panels/System/About/Display/Accounts/Battery/Input）+ 右侧内容页 + 底部真实状态栏；Appearance 接完整真实后端（3 主题/6 壁纸/5 布局/3 顶栏模式写 `/data/k2_*`），About 为真实只读信息；其余 6 页禁用并标注 `PENDING BACKEND`，点击只打日志不改状态；QEMU 1024×768 SMP2 14 张截图 + `gate64 desktop/shell --smp 2` 双 PASS、0 PANIC/EXCEPTION/STACK SMASH；见 [S2d 状态](../status/HPDESK_SETTINGS_S2D_RING3_2026-12-26.md)。后续后端就绪后只逐项点亮，不重做页壳。
-4. **S2e 窗口管理与工作区**：窗口上限 6→16、边缘缩放、拖拽贴靠/平铺、任务切换器、全屏基础、真实工作区（切换/移动窗口/指示条），替换当前固定高亮 0 号的假指示；**右键菜单**：桌面四操作 + 窗口关闭/取消、贴边翻转；**菜单预测锥优化**：一旦菜单含子菜单/飞出项，用预测锥（prediction cone）判断指针是否在父项→子菜单的三角走廊内，避免斜向移动误关菜单，配悬停延迟关闭与 ≥24px 容错热区（单层菜单不强行多级化）。
+4. **S2e 窗口管理与工作区**：✅ 已完成（2026-12-26）——窗口上限 6→16、边缘缩放、拖拽贴靠/平铺、任务切换器、全屏基础、真实工作区（切换/移动窗口/指示条），替换当前固定高亮 0 号的假指示；**右键菜单**：桌面四操作 + 窗口关闭/取消、贴边翻转；**菜单交互容错**：单层桌面/窗口右键菜单已做贴边翻转、24px 热区 + 180ms 延迟关闭；预测锥（prediction cone）口径为“菜单含子菜单/飞出项时启用”，本阶段单层无子菜单未引入多级，故留待未来多级菜单一起实现并验证。QEMU 27 张截图 + 3 份串口 + `gate64 desktop/shell --smp 2` 双 PASS；详见 [S2e 状态](../status/HPDESK_WINDOW_MANAGER_S2E_RING3_2026-12-26.md)。
 5. **S3a 控制中心与通知**：顶栏状态从静态图标变可点击；控制中心（网络/音量/亮度/电量/电源菜单/主题快捷）；通知 toast/中心/位置/关闭清空；ACPI 电量接入；托盘与媒体仅在有真实后端时提供。
 6. **S3d-1 内置应用基础补齐**：Tasks 行选择 + 结束任务二次确认；Files 复制/删除/重命名/打开与查看器浮层；Editor 独立应用与从 Files 打开；About 窗口；随手修此过程中发现的缺陷并登记/修完。
 7. **S3b 锁屏/登录/账户/OOBE/语言与 IME**：锁屏快照+时钟、登录/账户/改密、OOBE 首启、中文字体子集与 English/中文切换、IME 模式/候选；先做锁屏/登录/OOBE 与 CJK 基础，再补完整 IME。
@@ -158,4 +158,4 @@ based_on: 5e71c4a
 
 ## 5. 当前唯一执行起点
 
-D2a 外部应用网格复测、**S2c 程序启动器页**与 **S2d 完整设置中心**均已完成，按 P1 顺序进入 **S2e 窗口管理与工作区**（含右键菜单与预测锥交互优化）；随后 S3a → S3d-1 → S3b。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。
+D2a 外部应用网格复测、**S2c 程序启动器页**、**S2d 完整设置中心**与 **S2e 窗口管理/工作区**均已完成，按 P1 顺序进入 **S3a 控制中心与通知**；随后 S3d-1 → S3b。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。

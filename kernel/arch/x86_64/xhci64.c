@@ -557,10 +557,13 @@ static void xhci_parse_report_desc(xhci_dev_t *d, const uint8_t *rd, uint32_t le
                             d->abs_y_max = logical_max;
                             y_found = 1;
                             y_rel = (flags & 0x04) != 0;
-                        } else if (usage_page == 0x09 && usage >= 1 && usage <= 3 &&
-                                   d->abs_btn_size == 0) {
-                            d->abs_btn_bit = bitpos;
-                            d->abs_btn_size = report_size;
+                        } else if (usage_page == 0x09 && usage >= 1 && usage <= 3) {
+                            /* S2e：按钮字段是连续 3 个 1-bit usage（左/右/中）。
+                             * 旧实现只在首个 usage 把 size 设为 report_size=1，
+                             * 导致右键（bit1）永远读不到；这里累计完整位宽。 */
+                            if (d->abs_btn_size == 0) d->abs_btn_bit = bitpos;
+                            d->abs_btn_size += report_size;
+                            if (d->abs_btn_size > 32) d->abs_btn_size = 32;
                         }
                         bitpos += report_size;
                     }
