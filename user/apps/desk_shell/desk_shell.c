@@ -141,12 +141,15 @@ typedef struct {
 } ctx_menu_t;
 
 static volatile uint32_t *g_fb;
-static uint32_t g_fw, g_fh, g_fstride;
+static uint32_t g_fw, g_fh, g_fstride;   /* S3c-2c: g_fw/g_fh 为逻辑界面尺寸 */
+static int g_pw, g_ph;                   /* 物理显示尺寸（FB/壁纸/窗口表面像素） */
+static int g_ui_scale_pct = 100;         /* S3c-2c: /data/k2_uiscale，100..250 */
 static int g_fb_db_flag;              /* 双缓冲：back 行宽=width*4 */
 static int g_surf_ceil_w, g_surf_ceil_h; /* 窗口 SHM 统一按运行时最大模式分配 */
 static int g_res_seen_valid;
 static char g_res_seen[24];
-static hui_surf_t g_surf;
+static hui_surf_t g_surf;                /* 逻辑界面表面（ui_scale_pct=g_ui_scale_pct） */
+static hui_surf_t g_fb_surf;             /* 物理 framebuffer 表面（scale=100，壁纸/窗口位图/光标） */
 static shell_win_t g_wins[MAX_WINS];
 static int g_nwin;
 static int g_next_win_id = 1;
@@ -624,9 +627,39 @@ static int sidebar_rows(void)
     return (tile_count() + APP_COLS - 1) / APP_COLS;
 }
 
+/* S3c-2c: 高倍率（逻辑视口 <420 高）时侧栏压缩为 3 可见行/小图标，
+ * 面板高度始终钳在逻辑屏内，避免 200%/250% 下底行应用落到屏外。 */
+static int sidebar_compact(void) { return (int)g_fh < 420; }
+static int sidebar_h(void)
+{
+    int maxh = (int)g_fh - SIDE_Y - 4;
+    return maxh < SIDE_H ? maxh : SIDE_H;
+}
+static int sidebar_vis_rows(void) { return sidebar_compact() ? 3 : APP_ROWS; }
+static int sidebar_grid_x(void) { return sidebar_compact() ? 16 : APP_GRID_X; }
+static int sidebar_grid_y(void) { return sidebar_compact() ? 46 : APP_GRID_Y; }
+static int sidebar_cell_w(void)
+{
+    return sidebar_compact() ? (SIDE_W - 32) / APP_COLS : APP_CELL_W;
+}
+static int sidebar_cell_h(void)
+{
+    if (!sidebar_compact()) return APP_CELL_H;
+    int avail = sidebar_h() - sidebar_grid_y() - 8;
+    int h = avail / 3;
+    if (h > 88) h = 88;
+    if (h < 56) h = 56;
+    return h;
+}
+static int sidebar_icon_sz(void)
+{
+    if (!sidebar_compact()) return APP_ICON_SZ;
+    return sidebar_cell_h() < 76 ? 34 : 42;
+}
+
 static int sidebar_max_scroll(void)
 {
-    int m = sidebar_rows() - APP_ROWS;
+    int m = sidebar_rows() - sidebar_vis_rows();
     return m > 0 ? m : 0;
 }
 
@@ -637,22 +670,23 @@ static void sidebar_clamp_scroll(void)
     if (g_side_scroll < 0) g_side_scroll = 0;
 }
 
-/* 可见槽位 0..11（APP_ROWS=4 行 x 3 列）；逻辑下标 = g_side_scroll*3 + slot。 */
+/* 可见槽位 0..11（普通 4 行 / 紧凑 3 行 x 3 列）；逻辑下标 = scroll*3 + slot。 */
 static void sidebar_slot_rect(int slot, int *x, int *y, int *w, int *h)
 {
     int col = slot % APP_COLS;
     int row = slot / APP_COLS;
-    if (x) *x = SIDE_X + APP_GRID_X + col * APP_CELL_W;
-    if (y) *y = SIDE_Y + APP_GRID_Y + row * APP_CELL_H;
-    if (w) *w = APP_CELL_W;
-    if (h) *h = APP_CELL_H;
+    int cw = sidebar_cell_w(), ch = sidebar_cell_h();
+    if (x) *x = SIDE_X + sidebar_grid_x() + col * cw;
+    if (y) *y = SIDE_Y + sidebar_grid_y() + row * ch;
+    if (w) *w = cw;
+    if (h) *h = ch;
 }
 
 static int sidebar_tile_at(int x, int y)
 {
     if (!g_sidebar_open || g_side_tab != 0) return -1;
     int n = tile_count();
-    int slots = APP_COLS * APP_ROWS;
+    int slots = APP_COLS * sidebar_vis_rows();
     for (int slot = 0; slot < slots; slot++) {
         int idx = g_side_scroll * APP_COLS + slot;
         if (idx >= n) break;
@@ -663,29 +697,30 @@ static int sidebar_tile_at(int x, int y)
     return -1;
 }
 
-/* 侧栏滚动条：总行数 > 5 时显示在右侧；点击轨道任意位置直接定位到对应行。 */
-#define SIDE_SB_X (SIDE_X + SIDE_W - 10)
-#define SIDE_SB_Y (SIDE_Y + 84)
-#define SIDE_SB_W 6
-#define SIDE_SB_H (SIDE_H - 102)
+/* 侧栏滚动条：总行数超出可见行时显示在右侧；点击轨道定位。 */
+static int sidebar_sb_x(void) { return SIDE_X + SIDE_W - 10; }
+static int sidebar_sb_y(void) { return SIDE_Y + (sidebar_compact() ? 46 : 84); }
+static int sidebar_sb_h(void) { return sidebar_h() - (sidebar_compact() ? 54 : 102); }
 
 static int sidebar_scrollbar_hit(int x, int y)
 {
     if (!g_sidebar_open || g_side_tab != 0) return 0;
     int maxs = sidebar_max_scroll();
     if (maxs <= 0) return 0;
-    return x >= SIDE_SB_X - 8 && x < SIDE_SB_X + SIDE_SB_W + 4 &&
-           y >= SIDE_SB_Y && y < SIDE_SB_Y + SIDE_SB_H;
+    int sby = sidebar_sb_y(), sbh = sidebar_sb_h();
+    return x >= sidebar_sb_x() - 8 && x < sidebar_sb_x() + 10 &&
+           y >= sby && y < sby + sbh;
 }
 
 static void sidebar_scroll_to_y(int y)
 {
     int maxs = sidebar_max_scroll();
     if (maxs <= 0) { g_side_scroll = 0; return; }
-    int rel = y - SIDE_SB_Y;
+    int sby = sidebar_sb_y(), sbh = sidebar_sb_h();
+    int rel = y - sby;
     if (rel < 0) rel = 0;
-    if (rel > SIDE_SB_H) rel = SIDE_SB_H;
-    int v = (rel * maxs + SIDE_SB_H / 2) / SIDE_SB_H;
+    if (rel > sbh) rel = sbh;
+    int v = (rel * maxs + sbh / 2) / sbh;
     if (v < 0) v = 0;
     if (v > maxs) v = maxs;
     g_side_scroll = v;
@@ -1060,6 +1095,47 @@ static void sync_window_surface(shell_win_t *w)
     g_redraw = 1;
 }
 
+/* ---- S3c-2c: 全局界面缩放（/data/k2_uiscale，100..250%）---- */
+static int k2_ui_scale_read(void)
+{
+    int fd = open("/data/k2_uiscale", 0);
+    if (fd < 0) return 100;
+    char buf[16];
+    int n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0) return 100;
+    buf[n] = 0;
+    int v = 0, seen = 0;
+    for (int i = 0; i < n; i++) {
+        if (buf[i] >= '0' && buf[i] <= '9') { v = v * 10 + (buf[i] - '0'); seen = 1; }
+        else if (seen) break;
+    }
+    if (!seen) return 100;
+    if (v < 100) v = 100;
+    if (v > 250) v = 250;
+    return v;
+}
+
+/* 由物理尺寸与缩放倍率推导逻辑界面尺寸，并同步两块绘制表面。 */
+static void k2_apply_scale_geometry(void)
+{
+    if (g_ui_scale_pct < 100) g_ui_scale_pct = 100;
+    if (g_ui_scale_pct > 250) g_ui_scale_pct = 250;
+    g_fw = (uint32_t)(g_pw * 100 / g_ui_scale_pct);
+    g_fh = (uint32_t)(g_ph * 100 / g_ui_scale_pct);
+    if (g_fw < 80) g_fw = 80;
+    if (g_fh < 60) g_fh = 60;
+    g_surf.w = (int)g_fw;
+    g_surf.h = (int)g_fh;
+    g_surf.stride = (int)g_fstride;
+    g_surf.ui_scale_pct = g_ui_scale_pct;
+    g_fb_surf.px = (uint32_t *)(uintptr_t)g_fb;
+    g_fb_surf.w = g_pw;
+    g_fb_surf.h = g_ph;
+    g_fb_surf.stride = (int)g_fstride;
+    g_fb_surf.ui_scale_pct = 100;
+}
+
 /* ---- S3c-2b: 运行时分辨率（/data/k2_resolution + SYS_DISPLAY SET_MODE）---- */
 static int fb_desc_refresh_from_kernel(void)
 {
@@ -1068,12 +1144,10 @@ static int fb_desc_refresh_from_kernel(void)
     if ((int64_t)syscall1(SYS_FB_DESC, (uint64_t)(uintptr_t)&desc) < 0)
         return -1;
     if (!desc.width || !desc.height) return -1;
-    g_fw = desc.width;
-    g_fh = desc.height;
+    g_pw = (int)desc.width;
+    g_ph = (int)desc.height;
     g_fstride = g_fb_db_flag ? desc.width : desc.pitch / 4;
-    g_surf.w = (int)g_fw;
-    g_surf.h = (int)g_fh;
-    g_surf.stride = (int)g_fstride;
+    k2_apply_scale_geometry();
     return 0;
 }
 
@@ -1121,7 +1195,7 @@ static void k2_resolution_format(char *out, int cap, int w, int h)
 static void k2_resolution_write_current(void)
 {
     char s[24];
-    k2_resolution_format(s, (int)sizeof(s), (int)g_fw, (int)g_fh);
+    k2_resolution_format(s, (int)sizeof(s), g_pw, g_ph);
     int fd = open(K2_RESOLUTION_PATH, O_WRONLY | O_CREAT);
     if (fd >= 0) {
         write(fd, s, strlen(s));
@@ -1131,8 +1205,8 @@ static void k2_resolution_write_current(void)
 
 static void k2_surface_ceiling_init(void)
 {
-    g_surf_ceil_w = (int)g_fw;
-    g_surf_ceil_h = (int)g_fh;
+    g_surf_ceil_w = g_pw;
+    g_surf_ceil_h = g_ph;
     hepu_display_info_t info;
     memset(&info, 0, sizeof(info));
     int64_t r = syscall2(SYS_DISPLAY, HEPU_DISPLAY_CMD_INFO,
@@ -1142,7 +1216,7 @@ static void k2_surface_ceiling_init(void)
         int n = (int)info.mode_count;
         if (n > HEPU_DISPLAY_MAX_MODES) n = HEPU_DISPLAY_MAX_MODES;
         modes = n;
-        long best = (long)g_fw * (long)g_fh;
+        long best = (long)g_pw * (long)g_ph;
         for (int i = 0; i < n; i++) {
             int mw = (int)info.mode_w[i], mh = (int)info.mode_h[i];
             if (mw < 320 || mh < 240 || mw > 4096 || mh > 4096) continue;
@@ -1155,8 +1229,8 @@ static void k2_surface_ceiling_init(void)
                 g_surf_ceil_h = mh;
             }
         }
-        printf("[DESK-SHELL] display backend switch=%d modes=%d cur=%dx%d\n",
-               (int)info.switch_supported, modes, (int)g_fw, (int)g_fh);
+        printf("[DESK-SHELL] display backend switch=%d modes=%d cur=%dx%d scale=%d%%\n",
+               (int)info.switch_supported, modes, g_pw, g_ph, g_ui_scale_pct);
     }
     int need_px = g_surf_ceil_w * g_surf_ceil_h;
     if (need_px > BG_CACHE_MAX_PIXELS) need_px = BG_CACHE_MAX_PIXELS;
@@ -1261,20 +1335,18 @@ static void apply_screen_size_to_windows(void)
 
 static void apply_runtime_resolution(int nw, int nh)
 {
-    uint32_t ow = g_fw, oh = g_fh;
-    g_fw = (uint32_t)nw;
-    g_fh = (uint32_t)nh;
+    int ow = g_pw, oh = g_ph;
+    g_pw = nw;
+    g_ph = nh;
     g_fstride = g_fb_db_flag ? (uint32_t)nw : g_fstride;
     if (!g_fb_db_flag) (void)fb_desc_refresh_from_kernel();
-    g_surf.w = nw;
-    g_surf.h = nh;
-    g_surf.stride = (int)g_fstride;
+    else k2_apply_scale_geometry();
     /* 壁纸缓存维度在 draw_wallpaper 内自动重建；跨分辨率不播淡入。 */
     g_wp_fade_left = 0;
     apply_screen_size_to_windows();
     g_redraw = 1;
-    printf("[DESK-SHELL] resolution applied %dx%d -> %dx%d\n",
-           (int)ow, (int)oh, nw, nh);
+    printf("[DESK-SHELL] resolution applied %dx%d -> %dx%d logical=%dx%d scale=%d%%\n",
+           ow, oh, nw, nh, (int)g_fw, (int)g_fh, g_ui_scale_pct);
 }
 
 /* boot=1 只应用持久化文件；之后由主循环轮询同一文件里的新请求。 */
@@ -1295,13 +1367,13 @@ static void resolution_poll(int boot)
     strncpy(g_res_seen, buf, sizeof(g_res_seen) - 1);
     g_res_seen[sizeof(g_res_seen) - 1] = 0;
     g_res_seen_valid = 1;
-    if (w == (int)g_fw && h == (int)g_fh) {
+    if (w == g_pw && h == g_ph) {
         if (boot) printf("[DESK-SHELL] resolution persisted %dx%d (already active)\n", w, h);
         return;
     }
     if (!k2_mode_available(w, h)) {
         printf("[DESK-SHELL] resolution %dx%d unsupported, keep %dx%d\n",
-               w, h, (int)g_fw, (int)g_fh);
+               w, h, g_pw, g_ph);
         k2_resolution_write_current();
         return;
     }
@@ -1318,6 +1390,33 @@ static void resolution_poll(int boot)
     }
     printf("[DESK-SHELL] resolution set_mode %dx%d ok\n", w, h);
     apply_runtime_resolution(w, h);
+}
+
+/* S3c-2c: 轮询 /data/k2_uiscale；变化时重算逻辑屏幕、原生重排所有窗口并通知应用重绘。 */
+static int g_ui_seen_valid;
+static void ui_scale_poll(int boot)
+{
+    int pct = k2_ui_scale_read();
+    if (boot) {
+        g_ui_seen_valid = 1;
+        if (pct != g_ui_scale_pct) {
+            g_ui_scale_pct = pct;
+            k2_apply_scale_geometry();
+            printf("[DESK-SHELL] ui_scale=%d%% applied logical=%dx%d (boot)\n",
+                   g_ui_scale_pct, (int)g_fw, (int)g_fh);
+        } else {
+            printf("[DESK-SHELL] ui_scale=%d%% (default/active)\n", g_ui_scale_pct);
+        }
+        return;
+    }
+    if (pct == g_ui_scale_pct) return;
+    g_ui_scale_pct = pct;
+    k2_apply_scale_geometry();
+    g_wp_fade_left = 0;
+    printf("[DESK-SHELL] ui_scale=%d%% applied logical=%dx%d\n",
+           g_ui_scale_pct, (int)g_fw, (int)g_fh);
+    apply_screen_size_to_windows();
+    g_redraw = 1;
 }
 
 static void handle_connect(int sender, const hdesk_wire_t *req)
@@ -1719,40 +1818,75 @@ static int launcher_filter(int *out)
     return nm;
 }
 
-static void launcher_geom(int *x, int *y, int *list_y, int *pad,
-                          int *cell_w, int *cell_h)
+/* S3c-2c: 高倍率（逻辑视口不足以放下 500x350 卡片）时启动器改 4 列 x 2 行紧凑卡片，
+ * 几何由 launcher_geom 统一提供，避免 200%/250% 卡片越出屏幕。 */
+typedef struct {
+    int x, y, w, h, list_y, pad, cols, rows, cw, ch;
+    int search_x, search_y, search_w, search_h;
+    int compact;
+} launcher_geom_t;
+
+static void launcher_geom(launcher_geom_t *L)
 {
-    int cx = ((int)g_fw - LAUNCH_W) / 2;
-    int cy = ((int)g_fh - LAUNCH_H) / 2 - 50;
-    if (cx < 0) cx = 0;
-    if (cy < 0) cy = 0;
-    *x = cx; *y = cy;
-    *list_y = cy + 68;
-    *pad = 18;
-    *cell_w = (LAUNCH_W - 36) / LAUNCH_COLS;
-    *cell_h = 92;
+    int fw = (int)g_fw, fh = (int)g_fh;
+    int compact = (fw < 560 || fh < 430);
+    memset(L, 0, sizeof(*L));
+    L->compact = compact;
+    if (!compact) {
+        int cx = (fw - LAUNCH_W) / 2;
+        int cy = (fh - LAUNCH_H) / 2 - 50;
+        if (cx < 0) cx = 0;
+        if (cy < 0) cy = 0;
+        L->x = cx; L->y = cy; L->w = LAUNCH_W; L->h = LAUNCH_H;
+        L->list_y = cy + 68; L->pad = 18;
+        L->cols = LAUNCH_COLS; L->rows = LAUNCH_ROWS;
+        L->cw = (LAUNCH_W - 36) / LAUNCH_COLS; L->ch = 92;
+        L->search_x = cx + 16; L->search_y = cy + 16;
+        L->search_w = LAUNCH_W - 32; L->search_h = 40;
+        return;
+    }
+    int w = fw - 14;
+    if (w > 460) w = 460;
+    /* 紧凑卡片固定 2 行：高度贴合 60 搜索区 + 2x92 卡片，避免大视口底部大片空白。 */
+    int h = 60 + 2 * 92 + 16;
+    if (h > fh - 64) h = fh - 64;
+    if (h > 350) h = 350;
+    int x = (fw - w) / 2;
+    int y = (fh - h) / 2;
+    int min_y = topbar_inset() + 4;
+    if (y < min_y) y = min_y;
+    L->x = x; L->y = y; L->w = w; L->h = h;
+    L->search_x = x + 12; L->search_y = y + 10;
+    L->search_w = w - 24; L->search_h = 36;
+    L->list_y = y + 60; L->pad = 10;
+    L->cols = 4; L->rows = 2;
+    L->cw = (w - 2 * L->pad) / L->cols;
+    int avail = h - 60 - 4;
+    L->ch = avail / L->rows;
+    if (L->ch > 92) L->ch = 92;
+    if (L->ch < 56) L->ch = 56;
 }
 
 static int launcher_mouse_down(int x, int y)
 {
     if (!g_launcher_open) return 0;
-    int cx, cy, list_y, pad, cw, ch;
-    launcher_geom(&cx, &cy, &list_y, &pad, &cw, &ch);
-    if (x < cx || x >= cx + LAUNCH_W || y < cy || y >= cy + LAUNCH_H) {
+    launcher_geom_t L;
+    launcher_geom(&L);
+    if (x < L.x || x >= L.x + L.w || y < L.y || y >= L.y + L.h) {
         g_launcher_open = 0;
         printf("[DESK-SHELL] launcher close (outside click)\n");
         return 0;
     }
     int match[MAX_APPS_TOTAL];
     int nm = launcher_filter(match);
-    int rows = (nm + LAUNCH_COLS - 1) / LAUNCH_COLS;
-    int maxs = rows - LAUNCH_ROWS;
+    int rows = (nm + L.cols - 1) / L.cols;
+    int maxs = rows - L.rows;
     if (maxs < 0) maxs = 0;
     /* 右侧滚动条轨道点击：按比例定位可见行起点。 */
-    int sb_x = cx + LAUNCH_W - 16;
-    int sb_y = list_y + 6;
-    int sb_h = LAUNCH_ROWS * ch - 12;
-    if (rows > LAUNCH_ROWS && x >= sb_x && x < cx + LAUNCH_W - 2 &&
+    int sb_x = L.x + L.w - 16;
+    int sb_y = L.list_y + 6;
+    int sb_h = L.rows * L.ch - 12;
+    if (rows > L.rows && x >= sb_x && x < L.x + L.w - 2 &&
         y >= sb_y && y < sb_y + sb_h) {
         int rel = y - sb_y;
         if (rel < 0) rel = 0;
@@ -1764,12 +1898,12 @@ static int launcher_mouse_down(int x, int y)
         printf("[DESK-SHELL] launcher scroll=%d\n", g_launcher_scroll);
         return 1;
     }
-    int gx = x - (cx + pad);
-    int gy = y - list_y;
-    if (gx >= 0 && gx < LAUNCH_COLS * cw && gy >= 0 && gy < LAUNCH_ROWS * ch) {
-        int r = gy / ch;
-        int c = gx / cw;
-        int pos = (g_launcher_scroll + r) * LAUNCH_COLS + c;
+    int gx = x - (L.x + L.pad);
+    int gy = y - L.list_y;
+    if (gx >= 0 && gx < L.cols * L.cw && gy >= 0 && gy < L.rows * L.ch) {
+        int r = gy / L.ch;
+        int c = gx / L.cw;
+        int pos = (g_launcher_scroll + r) * L.cols + c;
         if (pos >= 0 && pos < nm) {
             int gi = match[pos];
             g_launcher_sel = pos;
@@ -1793,10 +1927,12 @@ static void launcher_handle_key(int key)
         return;
     }
     int dir = 0;
-    if (key == 0x90) dir = -LAUNCH_COLS;      /* UP (keyboard64/USB 0x90..0x93) */
-    else if (key == 0x91) dir = LAUNCH_COLS;  /* DOWN */
-    else if (key == 0x92) dir = -1;           /* LEFT */
-    else if (key == 0x93) dir = 1;            /* RIGHT */
+    launcher_geom_t LG;
+    launcher_geom(&LG);
+    if (key == 0x90) dir = -LG.cols;      /* UP (keyboard64/USB 0x90..0x93) */
+    else if (key == 0x91) dir = LG.cols;  /* DOWN */
+    else if (key == 0x92) dir = -1;       /* LEFT */
+    else if (key == 0x93) dir = 1;        /* RIGHT */
     if (dir != 0) {
         if (nm > 0) {
             int cur = (g_launcher_sel >= 0 && g_launcher_sel < nm) ? g_launcher_sel : 0;
@@ -2182,6 +2318,11 @@ static void handle_input(void)
         uint64_t n = syscall2(SYS_INPUT_POLL, (uint64_t)(uintptr_t)&ev,
                               (uint64_t)force);
         if ((int64_t)n != 1) break;
+        /* S3c-2c: 输入事件物理坐标 → 逻辑界面坐标（合成器其余命中/窗口坐标全是逻辑）。 */
+        if (ev.type == INPUT_UAPI_MOUSE) {
+            ev.x = (uint32_t)((int)ev.x * 100 / g_ui_scale_pct);
+            ev.y = (uint32_t)((int)ev.y * 100 / g_ui_scale_pct);
+        }
         uint64_t now_sec = time();
         /* S3c-1: 屏保黑屏时任意输入唤醒，且该次输入不穿透到桌面/应用；
          * 若由鼠标按键按下唤醒，后续抬起事件也吞掉，直到主按键全部释放。 */
@@ -2527,19 +2668,25 @@ static void handle_input(void)
                         g_redraw = 1;
                         continue;
                     }
-                } else if (in_rect(ev.x, ev.y, SIDE_X, SIDE_Y, SIDE_W, SIDE_H)) {
-                    if (in_rect(ev.x, ev.y, SIDE_X + SIDE_W - 40, SIDE_Y + 10, 32, 30)) {
+                } else if (in_rect(ev.x, ev.y, SIDE_X, SIDE_Y, SIDE_W, sidebar_h())) {
+                    int sby_tab = SIDE_Y + (sidebar_compact() ? 8 : 12);
+                    int sbh_tab = sidebar_compact() ? 24 : 28;
+                    int tab_w = (SIDE_W - 24 - 28) / 2;
+                    if (in_rect(ev.x, ev.y, SIDE_X + SIDE_W - 40, sby_tab - 2,
+                                36, sbh_tab + 4)) {
                         sidebar_set_open(0);
                         g_redraw = 1;
                         continue;
                     }
-                    if (in_rect(ev.x, ev.y, SIDE_X + 14, SIDE_Y + 12, 124, 32)) {
+                    if (in_rect(ev.x, ev.y, SIDE_X + 12, sby_tab,
+                                tab_w - 4, sbh_tab)) {
                         g_side_tab = 0;
                         g_side_scroll = 0;
                         g_redraw = 1;
                         continue;
                     }
-                    if (in_rect(ev.x, ev.y, SIDE_X + 144, SIDE_Y + 12, 122, 32)) {
+                    if (in_rect(ev.x, ev.y, SIDE_X + 12 + tab_w, sby_tab,
+                                tab_w - 4, sbh_tab)) {
                         g_side_tab = 1;
                         g_side_scroll = 0;
                         g_redraw = 1;
@@ -2738,6 +2885,14 @@ static void draw_round_outline(hui_surf_t *s, int x, int y, int w, int h,
                                int r, uint32_t color)
 {
     if (!s || !s->px || w <= 0 || h <= 0) return;
+    int us = s->ui_scale_pct > 0 ? s->ui_scale_pct : g_ui_scale_pct;
+    int px0 = (int)((long long)x * us / 100);
+    int px1 = (int)(((long long)(x + w) * us + 99) / 100);
+    int py0 = (int)((long long)y * us / 100);
+    int py1 = (int)(((long long)(y + h) * us + 99) / 100);
+    x = px0; y = py0; w = px1 - px0; h = py1 - py0;
+    int pw = (int)((long long)s->w * us / 100);
+    int ph = (int)((long long)s->h * us / 100);
     if (r > w / 2) r = w / 2;
     if (r > h / 2) r = h / 2;
     if (r < 0) r = 0;
@@ -2745,12 +2900,13 @@ static void draw_round_outline(hui_surf_t *s, int x, int y, int w, int h,
         int ins = round_rect_inset(ry, h, r);
         int x0 = x + ins, x1 = x + w - ins;
         int yy = y + ry;
-        if (yy < 0 || yy >= s->h) continue;
+        if (yy < 0 || yy >= ph) continue;
         if (x0 < 0) x0 = 0;
-        if (x1 > s->w) x1 = s->w;
+        if (x1 > pw) x1 = pw;
         if (x0 >= x1) continue;
         if (ry == 0 || ry == h - 1) {
-            hui_fill_rect(s, x0, yy, x1 - x0, 1, color);
+            uint32_t *row = s->px + (uint32_t)yy * (uint32_t)s->stride;
+            for (int xx = x0; xx < x1; xx++) row[xx] = color;
         } else {
             uint32_t *row = s->px + (uint32_t)yy * (uint32_t)s->stride;
             row[x0] = color;
@@ -2762,19 +2918,27 @@ static void draw_round_outline(hui_surf_t *s, int x, int y, int w, int h,
 /* hpdesk 顶栏与时钟岛是两张独立 alpha=224/255 的合成层。
  * ring3 没有 compositor 层 API，这里用两块静态像素表面按同序合成：
  * hpdesk: 顶栏层 224 over 壁纸，时钟岛层 224 over 顶栏结果。 */
-static uint32_t g_tb_layer_px[1008 * 40];
-static uint32_t g_island_layer_px[160 * 40];
+/* S3c-2c: 顶栏/时钟岛层按逻辑尺寸绘制后随 UI 倍率放大，缓冲按最大物理像素预留。 */
+static uint32_t g_tb_layer_px[1600 * 128];
+static uint32_t g_island_layer_px[320 * 96];
 
 static void composite_layer_a(hui_surf_t *dst, const hui_surf_t *layer,
                               int ox, int oy, int alpha)
 {
     if (!dst || !dst->px || !layer || !layer->px) return;
-    for (int ly = 0; ly < layer->h; ly++) {
-        int dy = oy + ly;
-        if (dy < 0 || dy >= dst->h) continue;
-        for (int lx = 0; lx < layer->w; lx++) {
-            int dx = ox + lx;
-            if (dx < 0 || dx >= dst->w) continue;
+    int sc = dst->ui_scale_pct > 0 ? dst->ui_scale_pct : g_ui_scale_pct;
+    int dpw = (int)((long long)dst->w * sc / 100);
+    int dph = (int)((long long)dst->h * sc / 100);
+    int lw = (int)((long long)layer->w * sc / 100);
+    int lh = (int)((long long)layer->h * sc / 100);
+    int dx0 = (int)((long long)ox * sc / 100);
+    int dy0 = (int)((long long)oy * sc / 100);
+    for (int ly = 0; ly < lh; ly++) {
+        int dy = dy0 + ly;
+        if (dy < 0 || dy >= dph) continue;
+        for (int lx = 0; lx < lw; lx++) {
+            int dx = dx0 + lx;
+            if (dx < 0 || dx >= dpw) continue;
             uint32_t p = layer->px[ly * layer->stride + lx];
             if (!p) continue; /* 圆角外透明 */
             uint32_t *d = &dst->px[dy * dst->stride + dx];
@@ -2783,10 +2947,35 @@ static void composite_layer_a(hui_surf_t *dst, const hui_surf_t *layer,
     }
 }
 
+/* S3c-2c: 配置一块随全局 UI 倍率重绘的层表面（逻辑 w/h，stride=物理宽）。 */
+static void layer_surface(hui_surf_t *s, uint32_t *buf, int w, int h)
+{
+    int sc = g_ui_scale_pct;
+    int pw = (int)((long long)w * sc / 100);
+    int ph = (int)((long long)h * sc / 100);
+    if (pw < 1) pw = 1;
+    if (ph < 1) ph = 1;
+    memset(s, 0, sizeof(*s));
+    s->px = buf;
+    s->w = w;
+    s->h = h;
+    s->stride = pw;
+    s->ui_scale_pct = sc;
+    memset(buf, 0, (size_t)pw * (size_t)ph * sizeof(uint32_t));
+}
+
 static void fill_round_rect_blend(hui_surf_t *s, int x, int y, int w, int h,
                                   int r, uint32_t color, int alpha)
 {
     if (!s || !s->px || w <= 0 || h <= 0) return;
+    int us = s->ui_scale_pct > 0 ? s->ui_scale_pct : g_ui_scale_pct;
+    int px0 = (int)((long long)x * us / 100);
+    int px1 = (int)(((long long)(x + w) * us + 99) / 100);
+    int py0 = (int)((long long)y * us / 100);
+    int py1 = (int)(((long long)(y + h) * us + 99) / 100);
+    x = px0; y = py0; w = px1 - px0; h = py1 - py0;
+    int pw = (int)((long long)s->w * us / 100);
+    int ph = (int)((long long)s->h * us / 100);
     if (r > w / 2) r = w / 2;
     if (r > h / 2) r = h / 2;
     if (r < 0) r = 0;
@@ -2808,9 +2997,9 @@ static void fill_round_rect_blend(hui_surf_t *s, int x, int y, int w, int h,
         int x0 = x + inset;
         int x1 = x + w - inset;
         int yy = y + ry;
-        if (yy < 0 || yy >= s->h) continue;
+        if (yy < 0 || yy >= ph) continue;
         if (x0 < 0) x0 = 0;
-        if (x1 > s->w) x1 = s->w;
+        if (x1 > pw) x1 = pw;
         if (x0 >= x1) continue;
         uint32_t *row = s->px + (uint32_t)yy * (uint32_t)s->stride;
         for (int xx = x0; xx < x1; xx++)
@@ -3629,6 +3818,20 @@ typedef struct {
     int clock_x, clock_w;
 } topbar_geom_t;
 
+/* S3c-2c: 高倍率/小分辨率下逻辑顶栏宽度不足以按原间距放左中右三组，
+ * 收窄时钟岛并压紧右侧图标间距（绘制与命中仍共用 topbar_geometry）。 */
+static int topbar_compact_dense(int fw) { return fw < 480; }
+static int topbar_compact_rw(int fw, int has_bat)
+{
+    if (!topbar_compact_dense(fw)) return has_bat ? 190 : 154;
+    return has_bat ? 144 : 130;
+}
+static int topbar_compact_sp(int fw, int has_bat)
+{
+    if (!topbar_compact_dense(fw)) return 36;
+    return has_bat ? 26 : 30;
+}
+
 static void topbar_geometry(topbar_geom_t *g)
 {
     int fw = (int)g_fw;
@@ -3639,31 +3842,43 @@ static void topbar_geometry(topbar_geom_t *g)
     g->icon_size = 24;
     g->has_battery = (g_sys_status_ok &&
                       g_sys_status.battery_state != HEPU_BATTERY_ABSENT);
+    int dense = topbar_compact_dense(fw);
     if (mode == 1) {
-        int rw = g->has_battery ? 190 : 154;
+        int rw = topbar_compact_rw(fw, g->has_battery);
+        int sp = topbar_compact_sp(fw, g->has_battery);
+        int off = dense ? 8 : 11;
         int rx = fw - margin - rw;
         if (g->has_battery) {
-            g->battery_x = rx + 11;
-            g->wifi_x = rx + 47;
-            g->speaker_x = rx + 83;
-            g->gear_x = rx + 119;
-            g->power_x = rx + 155;
+            g->battery_x = rx + off;
+            g->wifi_x = g->battery_x + sp;
+            g->speaker_x = g->wifi_x + sp;
+            g->gear_x = g->speaker_x + sp;
+            g->power_x = g->gear_x + sp;
         } else {
-            g->wifi_x = rx + 11;
-            g->speaker_x = rx + 47;
-            g->gear_x = rx + 83;
-            g->power_x = rx + 119;
+            g->wifi_x = rx + off;
+            g->speaker_x = g->wifi_x + sp;
+            g->gear_x = g->speaker_x + sp;
+            g->power_x = g->gear_x + sp;
         }
-        g->clock_w = 132;
+        g->clock_w = dense ? 100 : 132;
         g->clock_x = (fw - g->clock_w) / 2;
     } else if (mode == 0) {
-        int power_x = fw - margin - 14 - 24 - margin;
-        g->power_x = power_x;
-        g->gear_x = power_x - 34;
-        g->speaker_x = power_x - 68;
-        g->wifi_x = power_x - 102;
-        g->battery_x = power_x - 136;
-        g->clock_w = 120;
+        if (dense) {
+            g->power_x = fw - margin - 24;
+            g->gear_x = g->power_x - 30;
+            g->speaker_x = g->gear_x - 30;
+            g->wifi_x = g->speaker_x - 30;
+            g->battery_x = g->wifi_x - 30;
+            g->clock_w = 100;
+        } else {
+            int power_x = fw - margin - 14 - 24 - margin;
+            g->power_x = power_x;
+            g->gear_x = power_x - 34;
+            g->speaker_x = power_x - 68;
+            g->wifi_x = power_x - 102;
+            g->battery_x = power_x - 136;
+            g->clock_w = 120;
+        }
         g->clock_x = (fw - g->clock_w) / 2;
     }
 }
@@ -4024,7 +4239,7 @@ static void wp_fade_apply(int w, int h)
 static void auto_accent_refresh(int theme)
 {
     if (g_color_cfg.accent != HUI_COLOR_ACCENT_AUTO) return;
-    if (g_bg_cache_w != (int)g_fw || g_bg_cache_h != (int)g_fh || g_bg_cache_wp < 0)
+    if (g_bg_cache_w != g_pw || g_bg_cache_h != g_ph || g_bg_cache_wp < 0)
         return;
     uint32_t sample = hui_color_sample_wallpaper(g_bg_cache, g_bg_cache_w,
                                                   g_bg_cache_h, g_bg_cache_w);
@@ -4044,7 +4259,8 @@ static void auto_accent_refresh(int theme)
 
 static void draw_wallpaper(int theme)
 {
-    int w = (int)g_fw, h = (int)g_fh;
+    /* 壁纸是物理像素图像层，不随 UI 缩放；始终铺满 g_pw x g_ph。 */
+    int w = g_pw, h = g_ph;
     if (w <= 0 || h <= 0) return;
     int style = read_wallpaper();
     int layout = read_wallpaper_layout();
@@ -4068,7 +4284,7 @@ static void draw_wallpaper(int theme)
             build_bg_cache(theme, style, layout, w, h);
         }
         for (int y = 0; y < h; y++) {
-            uint32_t *drow = g_surf.px + (uint32_t)y * (uint32_t)g_surf.stride;
+            uint32_t *drow = g_fb_surf.px + (uint32_t)y * (uint32_t)g_fb_surf.stride;
             const uint32_t *srow = g_bg_cache + y * w;
             for (int x = 0; x < w; x++) drow[x] = srow[x];
         }
@@ -4080,7 +4296,7 @@ static void draw_wallpaper(int theme)
             wp_source_dims(style, &sw, &sh);
             base = wp_rgb_at_source(style, theme, sw / 2, sh / 2, sw, sh);
         }
-        hui_fill_rect(&g_surf, 0, 0, w, h, base);
+        hui_fill_rect(&g_fb_surf, 0, 0, w, h, base);
     }
     auto_accent_refresh(theme);
 }
@@ -5080,29 +5296,37 @@ static void draw_topbar_compact(void)
     int margin = 10, bar_top = 8, bar_h = 32;
     topbar_geom_t g; topbar_geometry(&g);
     uint32_t accent = hp_accent();
+    int dense = topbar_compact_dense(fw);
 
-    /* 左胶囊：三圆点 + HEPU（S1/S2b 三胶囊风格，主题同步）。 */
-    int lw = 132;
+    /* 左胶囊：三圆点 + HEPU（S1/S2b 三胶囊风格，主题同步）。
+     * 密集模式只保留三圆点，给时钟岛与右侧图标让出宽度。 */
+    int lw = dense ? 60 : 132;
     fill_round_rect_blend(&g_surf, margin + 2, bar_top + 3, lw, bar_h, 16,
                           0x000000, 36);
-    hui_surf_t left = { g_tb_layer_px, lw, bar_h, lw };
-    memset(g_tb_layer_px, 0, (size_t)lw * (size_t)bar_h * sizeof(uint32_t));
+    hui_surf_t left;
+    layer_surface(&left, g_tb_layer_px, lw, bar_h);
     fill_round_rect(&left, 0, 0, lw, bar_h, 16, g_pal.topbar);
     draw_round_outline(&left, 0, 0, lw, bar_h, 16, g_pal.sideborder);
-    fill_circle(&left, 17, 16, 4, accent);
-    fill_circle(&left, 34, 16, 4, g_pal.sideborder);
-    fill_circle(&left, 51, 16, 4, g_pal.sideborder);
-    hui_draw_text_center_px(&left, 64, (bar_h - 12) / 2, 58, "HEPU", 12,
-                            g_pal.topfg);
+    if (dense) {
+        fill_circle(&left, 15, 16, 4, accent);
+        fill_circle(&left, 30, 16, 4, g_pal.sideborder);
+        fill_circle(&left, 45, 16, 4, g_pal.sideborder);
+    } else {
+        fill_circle(&left, 17, 16, 4, accent);
+        fill_circle(&left, 34, 16, 4, g_pal.sideborder);
+        fill_circle(&left, 51, 16, 4, g_pal.sideborder);
+        hui_draw_text_center_px(&left, 64, (bar_h - 12) / 2, 58, "HEPU", 12,
+                                g_pal.topfg);
+    }
     composite_layer_a(&g_surf, &left, margin, bar_top, 224);
 
     /* 中胶囊：独立时钟岛；点击打开通知中心，顶部圆点提示有通知。 */
-    int cw = 132;
-    int cx = (fw - cw) / 2;
+    int cw = g.clock_w;
+    int cx = g.clock_x;
     fill_round_rect_blend(&g_surf, cx + 2, bar_top + 3, cw, bar_h, 16,
                           0x000000, 36);
-    hui_surf_t isl = { g_island_layer_px, cw, bar_h, cw };
-    memset(g_island_layer_px, 0, (size_t)cw * (size_t)bar_h * sizeof(uint32_t));
+    hui_surf_t isl;
+    layer_surface(&isl, g_island_layer_px, cw, bar_h);
     fill_round_rect(&isl, 0, 0, cw, bar_h, 16, g_pal.topbar);
     int clock_hot = g_cursor_x >= g.clock_x && g_cursor_x < g.clock_x + g.clock_w &&
                     g_cursor_y >= bar_top && g_cursor_y < bar_top + bar_h;
@@ -5113,12 +5337,12 @@ static void draw_topbar_compact(void)
     composite_layer_a(&g_surf, &isl, cx, bar_top, 224);
 
     /* 右胶囊：wifi / speaker / battery(可选) / gear / power，24px hpdesk 位图。 */
-    int rw = g.has_battery ? 190 : 154;
+    int rw = topbar_compact_rw(fw, g.has_battery);
     int rx = fw - margin - rw;
     fill_round_rect_blend(&g_surf, rx + 2, bar_top + 3, rw, bar_h, 16,
                           0x000000, 36);
-    hui_surf_t right = { g_tb_layer_px, rw, bar_h, rw };
-    memset(g_tb_layer_px, 0, (size_t)rw * (size_t)bar_h * sizeof(uint32_t));
+    hui_surf_t right;
+    layer_surface(&right, g_tb_layer_px, rw, bar_h);
     fill_round_rect(&right, 0, 0, rw, bar_h, 16, g_pal.topbar);
     draw_round_outline(&right, 0, 0, rw, bar_h, 16, g_pal.sideborder);
 
@@ -5193,8 +5417,8 @@ static void draw_topbar(void)
      * 以 224/255 不透明度合成到壁纸上；内容（工作区指示/状态图标）
      * 也画在同一层里再合成，所以金色强调会像 hpdesk 一样被压暗。 */
     int margin = 10, bar_top = 8, bar_w = fw - 2 * margin, bar_h = 32;
-    hui_surf_t layer = { g_tb_layer_px, bar_w, bar_h, bar_w };
-    memset(g_tb_layer_px, 0, (size_t)bar_w * (size_t)bar_h * sizeof(uint32_t));
+    hui_surf_t layer;
+    layer_surface(&layer, g_tb_layer_px, bar_w, bar_h);
     fill_round_rect(&layer, 0, 0, bar_w, bar_h, 18, g_pal.topbar);
     draw_round_outline(&layer, 0, 0, bar_w, bar_h, 18, g_pal.sideborder);
 
@@ -5208,7 +5432,7 @@ static void draw_topbar(void)
         ws_x += dw + 12;
     }
     /* S2c 启动器入口提示：FULL 顶栏左区可点开程序启动器（hpdesk 空格入口同源）。 */
-    {
+    if (fw >= 400) {
         int hotl = hit_launcher_button(g_cursor_x, g_cursor_y);
         uint32_t lc = hotl ? accent : g_pal.topfg;
         hui_draw_text_px(&layer, 116, 11, "APPS", 11, lc);
@@ -5264,14 +5488,14 @@ static void draw_topbar(void)
                            hot_power, g_power_menu_open, hs_ico64_power64);
     composite_layer_a(&g_surf, &layer, margin, bar_top, 224);
 
-    /* 中央时钟岛：120x28，独立 224/255 层压在顶栏之上 -> 更亮一档。 */
-    int iw = 120, ih = 28;
-    int ix = (fw - iw) / 2;
+    /* 中央时钟岛：默认 120x28，高倍率密集布局收窄到 100；独立 224/255 层更亮。 */
+    int iw = g.clock_w, ih = 28;
+    int ix = g.clock_x;
     int iy = bar_top + (bar_h - ih) / 2;
     if (g_disp_cfg.shadow)
         fill_round_rect_blend(&g_surf, ix + 2, iy + 3, iw, ih, 15, 0x000000, 36);
-    hui_surf_t isl = { g_island_layer_px, iw, ih, iw };
-    memset(g_island_layer_px, 0, (size_t)iw * (size_t)ih * sizeof(uint32_t));
+    hui_surf_t isl;
+    layer_surface(&isl, g_island_layer_px, iw, ih);
     fill_round_rect(&isl, 0, 0, iw, ih, 15, g_pal.topbar);
     int clock_hot = g_cursor_x >= g.clock_x && g_cursor_x < g.clock_x + g.clock_w &&
                     g_cursor_y >= bar_top && g_cursor_y < bar_top + bar_h;
@@ -5293,11 +5517,15 @@ static void draw_desktop_clock(void)
     int cx = 380;
     if (cx > (int)g_fw / 8) cx = (int)g_fw / 8;
     if (cx < 20) cx = 20;
+    /* S3c-2c: 高倍率下逻辑视口变矮；时钟锚点按视口比例收缩（100% 仍为 200），
+     * 字号随倍率放大后日期仍留在屏幕内、不被底部 dock 压住。 */
     int cy = 200;
+    if (g_ui_scale_pct > 100)
+        cy = (int)((long long)200 * g_fh / 768);
     uint32_t clock_col = (theme == 2) ? 0x00C9A96Eu : hp_accent();
     uint32_t date_col = (theme == 2) ? 0x00F1E5CFu : 0x005C4A32u;
     hui_draw_text_px(&g_surf, cx, cy, tb, 48, clock_col);
-    hui_draw_text_px(&g_surf, cx + 10, cy + 85, date, 20, date_col);
+    hui_draw_text_px(&g_surf, cx + 10, cy + 86, date, 20, date_col);
 }
 
 static const uint32_t *app_icon_bits(int idx)
@@ -5322,8 +5550,10 @@ static void draw_sidebar_label(int x, int y, int w, const char *name, int hot)
     }
     l1[n1] = 0; l2[n2] = 0;
     uint32_t col = hot ? g_pal.accent : g_pal.sidefg;
-    hui_draw_text_center_px(&g_surf, x, y, w, l1, 10, col);
-    if (l2[0]) hui_draw_text_center_px(&g_surf, x, y + 16, w, l2, 10, col);
+    int fs = sidebar_compact() ? 8 : 10;
+    int l2y = sidebar_compact() ? 12 : 16;
+    hui_draw_text_center_px(&g_surf, x, y, w, l1, fs, col);
+    if (l2[0]) hui_draw_text_center_px(&g_surf, x, y + l2y, w, l2, fs, col);
 }
 
 static void draw_sidebar(void)
@@ -5337,12 +5567,14 @@ static void draw_sidebar(void)
         return;
     }
 
-    draw_card(hx, hy, SIDE_W, SIDE_H, 16, g_pal.side, g_pal.sideborder, 1);
+    int compact = sidebar_compact();
+    int sh = sidebar_h();
+    draw_card(hx, hy, SIDE_W, sh, 16, g_pal.side, g_pal.sideborder, 1);
 
-    /* hpdesk tab 几何: x=sx+12 + i*114, w=110, h=28, radius 8, font 14。 */
-    int tab_y = hy + 12;
+    /* hpdesk tab 几何: x=sx+12 + i*tab_w; 紧凑模式压缩高度与字号。 */
+    int tab_y = hy + (compact ? 8 : 12);
     int tab_w = (SIDE_W - 24 - 28) / 2;
-    int tab_h = 28;
+    int tab_h = compact ? 24 : 28;
     uint32_t accent = hp_accent();
     for (int i = 0; i < 2; i++) {
         int tx = hx + 12 + i * tab_w;
@@ -5351,55 +5583,88 @@ static void draw_sidebar(void)
         uint32_t bg = on ? accent : g_pal.topbar;
         uint32_t fg = on ? hui_color_on_accent(accent) : g_pal.sidefg;
         fill_round_rect(&g_surf, tx, tab_y, tw, tab_h, 8, bg);
-        hui_draw_text_center_px(&g_surf, tx, tab_y + 7, tw,
-                                i == 0 ? "Apps" : "Weather", 14, fg);
+        hui_draw_text_center_px(&g_surf, tx,
+                                tab_y + (compact ? (tab_h - 12) / 2 : 7), tw,
+                                i == 0 ? "Apps" : "Weather",
+                                compact ? 12 : 14, fg);
     }
 
     /* hpdesk 收起按钮: 20x20, radius 6, "<" 13px。 */
-    int cbx = hx + SIDE_W - 26, cby = tab_y + 4;
+    int cbx = hx + SIDE_W - 26, cby = tab_y + (compact ? 2 : 4);
     int hotc = in_rect(g_cursor_x, g_cursor_y, cbx, cby, 20, 20);
     fill_round_rect(&g_surf, cbx, cby, 20, 20, 6,
                     hotc ? g_pal.btnhot : g_pal.topbar);
-    hui_draw_text_center_px(&g_surf, cbx, cby + 3, 20, "<", 13, g_pal.sidefg);
+    hui_draw_text_center_px(&g_surf, cbx, cby + (compact ? 3 : 3), 20, "<",
+                            compact ? 11 : 13, g_pal.sidefg);
 
     if (g_side_tab == 0) {
-        /* hpdesk: title "Applications" 18px, 网格 80x88 步进, 48x48 图标块,
-         * 32x32 同源位图 @ (ax+8, ay+8), 标签 10px @ ay+54。 */
-        hui_draw_text_px(&g_surf, hx + 20, hy + 52, "Applications", 18,
-                         g_pal.sidefg);
+        if (compact)
+            hui_draw_text_px(&g_surf, hx + 16, hy + 34, "Applications", 11,
+                             g_pal.sidefg);
+        else
+            hui_draw_text_px(&g_surf, hx + 20, hy + 52, "Applications", 18,
+                             g_pal.sidefg);
         sidebar_clamp_scroll();
         int n = tile_count();
-        int slots = APP_COLS * APP_ROWS;
+        int vis_rows = sidebar_vis_rows();
+        int slots = APP_COLS * vis_rows;
+        int isz = sidebar_icon_sz();
         for (int slot = 0; slot < slots; slot++) {
             int i = g_side_scroll * APP_COLS + slot;
             if (i >= n) break;
             int cx, cy, cw, ch;
             sidebar_slot_rect(slot, &cx, &cy, &cw, &ch);
-            (void)cw; (void)ch;
             const char *name = (i < N_BUILTIN_APPS) ? g_app_labels[i]
                                                      : g_ext[i - N_BUILTIN_APPS].name;
-            int hot = in_rect(g_cursor_x, g_cursor_y, cx, cy, APP_ICON_SZ, 70);
-            if (hot)
-                fill_round_rect_blend(&g_surf, cx - 6, cy - 6, 60, 60, 14,
-                                      accent, 26);
+            int hot = in_rect(g_cursor_x, g_cursor_y, cx, cy, isz, isz + 22);
+            if (hot) {
+                if (compact)
+                    fill_round_rect_blend(&g_surf, cx - 4, cy - 4, isz + 8,
+                                          isz + 8, 12, accent, 26);
+                else
+                    fill_round_rect_blend(&g_surf, cx - 6, cy - 6, 60, 60, 14,
+                                          accent, 26);
+            }
             uint32_t tile = hot ? g_pal.tilehot : g_pal.tile;
-            fill_round_rect(&g_surf, cx, cy, APP_ICON_SZ, APP_ICON_SZ, 10, tile);
-            hui_icon_bmp(&g_surf, cx + 8, cy + 8, 32, g_pal.tileglyph,
+            fill_round_rect(&g_surf, cx, cy, isz, isz, compact ? 8 : 10, tile);
+            int bsz = compact ? (isz - 10) : 32;
+            int boff = (isz - bsz) / 2;
+            hui_icon_bmp(&g_surf, cx + boff, cy + boff, bsz, g_pal.tileglyph,
                          app_icon_bits(i));
-            draw_sidebar_label(cx, cy + 54, APP_ICON_SZ, name, hot);
+            draw_sidebar_label(cx, cy + isz + (compact ? 4 : 6), isz, name, hot);
         }
         int maxs = sidebar_max_scroll();
         if (maxs > 0) {
             int rows = sidebar_rows();
-            int thumb_h = SIDE_SB_H * APP_ROWS / rows;
+            int sbx = sidebar_sb_x(), sby = sidebar_sb_y();
+            int sbw = 6, sbh = sidebar_sb_h();
+            int thumb_h = sbh * vis_rows / rows;
             if (thumb_h < 28) thumb_h = 28;
-            int thumb_y = SIDE_SB_Y +
-                          (SIDE_SB_H - thumb_h) * g_side_scroll / maxs;
-            fill_round_rect(&g_surf, SIDE_SB_X, SIDE_SB_Y, SIDE_SB_W,
-                            SIDE_SB_H, 3, g_pal.btn);
-            fill_round_rect(&g_surf, SIDE_SB_X, thumb_y, SIDE_SB_W,
-                            thumb_h, 3, accent);
+            int thumb_y = sby + (sbh - thumb_h) * g_side_scroll / maxs;
+            fill_round_rect(&g_surf, sbx, sby, sbw, sbh, 3, g_pal.btn);
+            fill_round_rect(&g_surf, sbx, thumb_y, sbw, thumb_h, 3, accent);
         }
+    } else if (compact) {
+        hui_draw_text_px(&g_surf, hx + 16, hy + 34, "Weather", 12, accent);
+        fill_circle(&g_surf, hx + 94, hy + 88, 16, g_pal.tile);
+        fill_circle(&g_surf, hx + 120, hy + 80, 20, g_pal.tile);
+        fill_circle(&g_surf, hx + 148, hy + 90, 14, g_pal.tile);
+        fill_round_rect(&g_surf, hx + 84, hy + 88, 66, 18, 9, g_pal.tile);
+        int wlink = g_sys_status_ok && g_sys_status.net_link == 1;
+        hui_draw_text_px(&g_surf, hx + 16, hy + 118,
+                         wlink ? "Weather N/A" : "No network", 12, g_pal.sidefg);
+        hui_draw_text_px(&g_surf, hx + 16, hy + 136,
+                         wlink ? "Online - no feed" : "Connect to update", 9,
+                         g_pal.sidemuted);
+        hui_fill_rect(&g_surf, hx + 16, hy + 152, SIDE_W - 32, 1, g_pal.sideborder);
+        hui_draw_text_px(&g_surf, hx + 16, hy + 160, "Today      -- C", 10,
+                         g_pal.sidefg);
+        hui_draw_text_px(&g_surf, hx + 16, hy + 178, "Tomorrow   -- C", 10,
+                         g_pal.sidefg);
+        int bw = 92, bx = hx + 16, by = hy + 204;
+        fill_round_rect(&g_surf, bx, by, bw, 24, 12, g_pal.tile);
+        hui_draw_text_center_px(&g_surf, bx, by + 5, bw, "Change", 10,
+                                g_pal.tileglyph);
     } else {
         hui_draw_text_px(&g_surf, hx + 20, hy + 52, "Weather", 18, accent);
         /* cloud glyph */
@@ -5444,51 +5709,61 @@ static void draw_launcher_label(int cx, int cy, int w, const char *name, uint32_
 static void draw_app_launcher(void)
 {
     if (!g_launcher_open) return;
-    int x, y, list_y, pad, cw, ch;
-    launcher_geom(&x, &y, &list_y, &pad, &cw, &ch);
-    draw_card(x, y, LAUNCH_W, LAUNCH_H, 16, g_pal.window, g_pal.border, 1);
+    launcher_geom_t L;
+    launcher_geom(&L);
+    int x = L.x, y = L.y, w = L.w, h = L.h, list_y = L.list_y, pad = L.pad;
+    int cols = L.cols, vis_rows = L.rows, cw = L.cw, ch = L.ch;
+    draw_card(x, y, w, h, 16, g_pal.window, g_pal.border, 1);
 
-    /* 搜索框（hpdesk: x+16,y+16,w-32,h40,r8；边框 accent）。 */
-    draw_card(x + 16, y + 16, LAUNCH_W - 32, 40, 8, g_pal.side, g_pal.accent, 0);
-    fill_circle(&g_surf, x + 31, y + 33, 7, g_pal.accent);
-    fill_circle(&g_surf, x + 31, y + 33, 5, g_pal.side);
+    int hx = L.search_x, hy = L.search_y, hw = L.search_w, hh = L.search_h;
+    draw_card(hx, hy, hw, hh, 8, g_pal.side, g_pal.accent, 0);
+    fill_circle(&g_surf, x + (L.compact ? 26 : 31), hy + 17, L.compact ? 6 : 7,
+                g_pal.accent);
+    fill_circle(&g_surf, x + (L.compact ? 26 : 31), hy + 17, L.compact ? 4 : 5,
+                g_pal.side);
     for (int k = 0; k < 7; k++)
-        hui_fill_rect(&g_surf, x + 36 + k, y + 38 + k, 2, 2, g_pal.accent);
+        hui_fill_rect(&g_surf, x + (L.compact ? 30 : 36) + k,
+                      hy + (L.compact ? 20 : 22) + k, 2, 2, g_pal.accent);
 
+    int tx = x + (L.compact ? 40 : 50);
     if (g_launcher_query[0]) {
-        hui_draw_text_px(&g_surf, x + 50, y + 25, g_launcher_query, 18, g_pal.text);
-        int tw = hui_text_width(g_launcher_query, 18);
-        hui_fill_rect(&g_surf, x + 50 + tw + 2, y + 25, 2, 20, g_pal.accent);
+        int qfs = L.compact ? 16 : 18;
+        hui_draw_text_px(&g_surf, tx, hy + (L.compact ? 8 : 9),
+                         g_launcher_query, qfs, g_pal.text);
+        int tw = hui_text_width(g_launcher_query, qfs);
+        hui_fill_rect(&g_surf, tx + tw + 2, hy + (L.compact ? 9 : 9), 2, 18,
+                      g_pal.accent);
     } else {
-        hui_draw_text_px(&g_surf, x + 50, y + 28, "Type to search apps", 14,
+        hui_draw_text_px(&g_surf, tx, hy + (L.compact ? 10 : 12),
+                         "Type to search apps", L.compact ? 13 : 14,
                          g_pal.muted);
-        hui_fill_rect(&g_surf, x + 50, y + 25, 2, 20, g_pal.accent);
+        hui_fill_rect(&g_surf, tx, hy + 9, 2, 18, g_pal.accent);
     }
 
     int match[MAX_APPS_TOTAL];
     int nm = launcher_filter(match);
     if (nm <= 0) {
-        hui_draw_text_center_px(&g_surf, x + pad, list_y + 105,
-                                LAUNCH_W - 2 * pad, "No matching apps", 16,
+        hui_draw_text_center_px(&g_surf, x + pad, list_y + ch / 2 - 8,
+                                w - 2 * pad, "No matching apps", 16,
                                 g_pal.muted);
         return;
     }
     if (g_launcher_sel < 0 || g_launcher_sel >= nm) g_launcher_sel = 0;
-    int rows = (nm + LAUNCH_COLS - 1) / LAUNCH_COLS;
-    int sel_row = g_launcher_sel / LAUNCH_COLS;
+    int rows = (nm + cols - 1) / cols;
+    int sel_row = g_launcher_sel / cols;
     if (sel_row < g_launcher_scroll) g_launcher_scroll = sel_row;
-    if (sel_row >= g_launcher_scroll + LAUNCH_ROWS)
-        g_launcher_scroll = sel_row - LAUNCH_ROWS + 1;
-    int maxs = rows - LAUNCH_ROWS;
+    if (sel_row >= g_launcher_scroll + vis_rows)
+        g_launcher_scroll = sel_row - vis_rows + 1;
+    int maxs = rows - vis_rows;
     if (maxs < 0) maxs = 0;
     if (g_launcher_scroll > maxs) g_launcher_scroll = maxs;
     if (g_launcher_scroll < 0) g_launcher_scroll = 0;
 
-    for (int r = 0; r < LAUNCH_ROWS; r++) {
+    for (int r = 0; r < vis_rows; r++) {
         int row = g_launcher_scroll + r;
         if (row >= rows) break;
-        for (int c = 0; c < LAUNCH_COLS; c++) {
-            int pos = row * LAUNCH_COLS + c;
+        for (int c = 0; c < cols; c++) {
+            int pos = row * cols + c;
             if (pos >= nm) break;
             int gi = match[pos];
             int cx = x + pad + c * cw;
@@ -5498,7 +5773,8 @@ static void draw_app_launcher(void)
                 draw_card(cx + 2, cy + 2, cw - 4, ch - 4, 10, g_pal.tilehot,
                           g_pal.accent, 0);
             }
-            int isz = 44, ix = cx + (cw - isz) / 2, iy = cy + 10;
+            int isz = L.compact ? 40 : 44;
+            int ix = cx + (cw - isz) / 2, iy = cy + 10;
             fill_round_rect(&g_surf, ix, iy, isz, isz, 10, g_pal.tile);
             hui_icon_bmp(&g_surf, ix + 6, iy + 6, 32, g_pal.tileglyph,
                          app_icon_bits(gi));
@@ -5507,14 +5783,14 @@ static void draw_app_launcher(void)
         }
     }
 
-    if (rows > LAUNCH_ROWS) {
-        int tx = x + LAUNCH_W - 14, ty = list_y + 6;
-        int th = LAUNCH_ROWS * ch - 12;
-        int thumb_h = th * LAUNCH_ROWS / rows;
+    if (rows > vis_rows) {
+        int tx2 = x + w - 14, ty = list_y + 6;
+        int th = vis_rows * ch - 12;
+        int thumb_h = th * vis_rows / rows;
         if (thumb_h < 24) thumb_h = 24;
         int thumb_y = ty + (th - thumb_h) * g_launcher_scroll / maxs;
-        fill_round_rect(&g_surf, tx, ty, 4, th, 2, g_pal.btn);
-        fill_round_rect(&g_surf, tx, thumb_y, 4, thumb_h, 2,
+        fill_round_rect(&g_surf, tx2, ty, 4, th, 2, g_pal.btn);
+        fill_round_rect(&g_surf, tx2, thumb_y, 4, thumb_h, 2,
                         hp_accent());
     }
 }
@@ -5541,41 +5817,49 @@ static void blit_window(shell_win_t *w)
     if (!w->px || w->minimized) return;
     uint32_t *dst = g_surf.px;
     const uint32_t *src = w->px;
-    int sx = w->x;
-    int sy = w->fullscreen ? 0 : w->y + HDESK_TITLE_H;
+    /* S3c-2c: 窗口几何是逻辑坐标；应用表面按全局倍率矢量重绘为物理像素。 */
+    int sc = g_ui_scale_pct;
+    int pw = (int)((long long)w->w * sc / 100);
+    int ph = (int)((long long)w->h * sc / 100);
+    if (pw < 1) pw = 1;
+    if (ph < 1) ph = 1;
+    int sx = (int)((long long)w->x * sc / 100);
+    int title_top = w->fullscreen ? 0 : w->y + HDESK_TITLE_H;
+    int sy = (int)((long long)title_top * sc / 100);
+    int top_clip = (int)((long long)(w->fullscreen ? 0 : topbar_inset()) * sc / 100);
     int fast = (w->w == w->surf_w && w->h == w->surf_h);
-    int top_clip = w->fullscreen ? 0 : topbar_inset();
-    int dw = w->w > 0 ? w->w : 1;
-    int dh = w->h > 0 ? w->h : 1;
-    for (int yy = 0; yy < w->h; yy++) {
+    int dw = pw, dh = ph;
+    int src_w = (int)((long long)w->surf_w * sc / 100);
+    int src_h = (int)((long long)w->surf_h * sc / 100);
+    if (src_w < 1) src_w = 1;
+    if (src_h < 1) src_h = 1;
+    for (int yy = 0; yy < ph; yy++) {
         int dy = sy + yy;
-        if (dy < top_clip || dy >= (int)g_fh) continue;
+        if (dy < top_clip || dy >= g_ph) continue;
         uint32_t *drow = dst + (uint32_t)dy * (uint32_t)g_surf.stride;
         if (fast) {
             const uint32_t *srow = src + (uint32_t)yy * (uint32_t)w->surf_stride;
-            for (int xx = 0; xx < w->w; xx++) {
+            for (int xx = 0; xx < pw; xx++) {
                 int dx = sx + xx;
-                if (dx < 0 || dx >= (int)g_fw) continue;
+                if (dx < 0 || dx >= g_pw) continue;
                 drow[dx] = srow[xx];
             }
             continue;
         }
-        /* S2f：非原生尺寸不再最近邻丢像素。缩小/贴靠/全屏按目标像素覆盖的
-         * 源矩形做面积平均（盒式滤波），保住 1px 字形笔画的墨量；放大时
-         * 矩形退化为 1 源像素，等价于最近邻。 */
-        int y0 = yy * w->surf_h / dh;
-        int y1 = (yy + 1) * w->surf_h / dh;
+        /* 未声明 resize 能力/尺寸不同步的旧应用保留盒式滤波回退。 */
+        int y0 = yy * src_h / dh;
+        int y1 = (yy + 1) * src_h / dh;
         if (y1 <= y0) y1 = y0 + 1;
         if (y0 < 0) y0 = 0;
-        if (y1 > w->surf_h) y1 = w->surf_h;
-        for (int xx = 0; xx < w->w; xx++) {
+        if (y1 > src_h) y1 = src_h;
+        for (int xx = 0; xx < pw; xx++) {
             int dx = sx + xx;
-            if (dx < 0 || dx >= (int)g_fw) continue;
-            int x0 = xx * w->surf_w / dw;
-            int x1 = (xx + 1) * w->surf_w / dw;
+            if (dx < 0 || dx >= g_pw) continue;
+            int x0 = xx * src_w / dw;
+            int x1 = (xx + 1) * src_w / dw;
             if (x1 <= x0) x1 = x0 + 1;
             if (x0 < 0) x0 = 0;
-            if (x1 > w->surf_w) x1 = w->surf_w;
+            if (x1 > src_w) x1 = src_w;
             int n = (y1 - y0) * (x1 - x0);
             if (n <= 1) {
                 drow[dx] = src[(uint32_t)y0 * (uint32_t)w->surf_stride + (uint32_t)x0];
@@ -5823,22 +6107,30 @@ static void draw_cursor(void)
 {
     if (g_cursor_x <= 0 && g_cursor_y <= 0) return;
     if (g_cursor_x < 0 || g_cursor_y < 0) return;
+    int sc = g_ui_scale_pct;
+    int pcx = (int)((long long)g_cursor_x * sc / 100);
+    int pcy = (int)((long long)g_cursor_y * sc / 100);
     if (g_disp_cfg.cursor_theme == 1) {
-        hui_cursor_modern_draw(&g_surf, g_cursor_x, g_cursor_y, 100);
+        hui_cursor_modern_draw(&g_fb_surf, pcx, pcy, sc);
         return;
     }
     if (g_xcur.ready) {
-        int ox = g_cursor_x - g_xcur.hx, oy = g_cursor_y - g_xcur.hy;
-        for (int j = 0; j < g_xcur.h; j++) {
+        int cw = g_xcur.w * sc / 100; if (cw < 1) cw = 1;
+        int ch = g_xcur.h * sc / 100; if (ch < 1) ch = 1;
+        int hx = g_xcur.hx * sc / 100, hy = g_xcur.hy * sc / 100;
+        int ox = pcx - hx, oy = pcy - hy;
+        for (int j = 0; j < ch; j++) {
             int y = oy + j;
-            if (y < 0 || y >= g_surf.h) continue;
-            for (int i = 0; i < g_xcur.w; i++) {
+            if (y < 0 || y >= g_ph) continue;
+            int sj = j * g_xcur.h / ch;
+            for (int i = 0; i < cw; i++) {
                 int x = ox + i;
-                if (x < 0 || x >= g_surf.w) continue;
-                uint32_t p = g_xcur.px[j * g_xcur.w + i];
+                if (x < 0 || x >= g_pw) continue;
+                int si = i * g_xcur.w / cw;
+                uint32_t p = g_xcur.px[sj * g_xcur.w + si];
                 int a = (int)(p >> 24);
                 if (!a) continue;
-                uint32_t *d = &g_surf.px[y * g_surf.stride + x];
+                uint32_t *d = &g_fb_surf.px[y * g_fb_surf.stride + x];
                 *d = a >= 255 ? (p & 0xFFFFFFu) : blend_rgb(*d, p & 0xFFFFFFu, a);
             }
         }
@@ -6087,6 +6379,52 @@ static void oobe_poll_completed(void)
 static int lock_sx(int v) { return (int)((int64_t)v * (int)g_fw / 1024); }
 static int lock_sy(int v) { return (int)((int64_t)v * (int)g_fh / 768); }
 
+/* S3c-2c: 锁屏登录页按逻辑视口排布；高倍率（逻辑屏 < 480 高）切紧凑列，
+ * 避免固定坐标使头像/输入框/解锁按钮重叠，也保证点击命中与绘制同源。 */
+typedef struct {
+    int brand_y, avatar_top, avatar_d, user_y;
+    int input_x, input_y, input_w, input_h;
+    int unlock_x, unlock_y, unlock_w, unlock_h;
+    int esc_y, err_y;
+} lock_login_layout_t;
+
+static void lock_login_layout(lock_login_layout_t *L)
+{
+    int fw = (int)g_fw, fh = (int)g_fh;
+    int compact = fh < 480;
+    if (!compact) {
+        L->avatar_top = lock_sy(180);
+        L->avatar_d = 96;
+        L->brand_y = L->avatar_top - lock_sy(28);
+        L->user_y = L->avatar_top + L->avatar_d + lock_sy(20);
+        L->input_w = lock_sx(240);
+        L->input_h = lock_sy(36);
+        L->input_y = L->user_y + 28;
+        L->unlock_w = lock_sx(100);
+        L->unlock_h = lock_sy(32);
+        L->unlock_y = L->input_y + L->input_h + lock_sy(16);
+        L->esc_y = L->unlock_y + L->unlock_h + lock_sy(14);
+        L->err_y = L->esc_y + lock_sy(24);
+    } else {
+        L->avatar_top = 46;
+        L->avatar_d = 64;
+        L->brand_y = 12;
+        L->user_y = L->avatar_top + L->avatar_d + 8;
+        L->input_w = lock_sx(240);
+        if (L->input_w < 120) L->input_w = 120;
+        L->input_h = 30;
+        L->input_y = L->user_y + 26;
+        L->unlock_w = lock_sx(100);
+        if (L->unlock_w < 60) L->unlock_w = 60;
+        L->unlock_h = 30;
+        L->unlock_y = L->input_y + L->input_h + 12;
+        L->esc_y = L->unlock_y + L->unlock_h + 10;
+        L->err_y = L->esc_y + 20;
+    }
+    L->input_x = fw / 2 - L->input_w / 2;
+    L->unlock_x = fw / 2 - L->unlock_w / 2;
+}
+
 /* hpdesk 0.69.3 纸面锁屏/登录背景（#DADAD2）；不是把桌面快照压成暗玻璃，
  * 也不套居中卡片。锁屏只有品牌字标、大时钟、日期、提示与版本号。 */
 static void lock_draw_paper(hui_surf_t *surf)
@@ -6097,10 +6435,12 @@ static void lock_draw_paper(hui_surf_t *surf)
 
 static void lock_unlock_rect(int *out_x, int *out_y, int *out_w, int *out_h)
 {
-    *out_x = (int)g_fw / 2 - lock_sx(50);
-    *out_y = lock_sy(392);
-    *out_w = lock_sx(100);
-    *out_h = lock_sy(32);
+    lock_login_layout_t L;
+    lock_login_layout(&L);
+    *out_x = L.unlock_x;
+    *out_y = L.unlock_y;
+    *out_w = L.unlock_w;
+    *out_h = L.unlock_h;
 }
 
 static void lock_vkb_geom(int *out_x, int *out_y, int *out_w, int *out_h)
@@ -6176,7 +6516,10 @@ static hui_surf_t lock_buf_surf(void)
     hui_surf_t t;
     memset(&t, 0, sizeof(t));
     int fw = (int)g_fw, fh = (int)g_fh;
-    int need = fw * fh;
+    int sc = g_ui_scale_pct;
+    int pw = (int)((long long)fw * sc / 100);
+    int ph = (int)((long long)fh * sc / 100);
+    int need = pw * ph;
     int cap = g_surf_ceil_w * g_surf_ceil_h;
     if (cap < need) cap = need;
     if (!g_lock_buf || g_lock_buf_cap_px < need) {
@@ -6195,7 +6538,8 @@ static hui_surf_t lock_buf_surf(void)
                g_surf_ceil_w, g_surf_ceil_h, cap);
     }
     g_lock_buf_w = fw; g_lock_buf_h = fh;
-    t.px = g_lock_buf; t.w = fw; t.h = fh; t.stride = fw;
+    t.px = g_lock_buf; t.w = fw; t.h = fh; t.stride = pw;
+    t.ui_scale_pct = sc;
     return t;
 }
 
@@ -6203,14 +6547,19 @@ static void lock_blend_surf(hui_surf_t *dst, const hui_surf_t *src, int alpha)
 {
     if (!dst || !dst->px || !src || !src->px || alpha <= 0) return;
     if (alpha > 255) alpha = 255;
-    for (int y = 0; y < dst->h && y < src->h; y++) {
+    int sc = dst->ui_scale_pct > 0 ? dst->ui_scale_pct : g_ui_scale_pct;
+    int dw = (int)((long long)dst->w * sc / 100);
+    int dh = (int)((long long)dst->h * sc / 100);
+    int sw = (int)((long long)src->w * sc / 100);
+    int sh = (int)((long long)src->h * sc / 100);
+    for (int y = 0; y < dh && y < sh; y++) {
         uint32_t *drow = dst->px + (uint32_t)y * (uint32_t)dst->stride;
         const uint32_t *srow = src->px + (uint32_t)y * (uint32_t)src->stride;
         if (alpha >= 255) {
-            for (int x = 0; x < dst->w && x < src->w; x++) drow[x] = srow[x] & 0xFFFFFFu;
+            for (int x = 0; x < dw && x < sw; x++) drow[x] = srow[x] & 0xFFFFFFu;
             continue;
         }
-        for (int x = 0; x < dst->w && x < src->w; x++)
+        for (int x = 0; x < dw && x < sw; x++)
             drow[x] = blend_rgb(drow[x], srow[x], alpha);
     }
 }
@@ -6459,8 +6808,10 @@ static int lock_handle_mouse(int x, int y, int down, int up)
         }
         /* 用户名区域：多账户时点击循环切换（与 hpdesk 一致，Tab 亦可）。 */
         if (lock_acct_count() > 1) {
+            lock_login_layout_t L;
+            lock_login_layout(&L);
             int cx = (int)g_fw / 2;
-            int ny = lock_sy(180) + 96 + lock_sy(8);
+            int ny = L.user_y - 4;
             if (x >= cx - lock_sx(150) && x < cx + lock_sx(150) &&
                 y >= ny && y < ny + lock_sy(52)) {
                 lock_cycle_account(1);
@@ -6490,7 +6841,9 @@ static void draw_lock_layer(hui_surf_t *surf, int state)
         clock_date(date, sizeof(date));
         hui_draw_text_center_px(surf, 0, lock_sy(144), fw, "HEPU", 15, fg);
         hui_draw_text_center_px(surf, 0, lock_sy(200), fw, tb, 64, fg);
-        hui_draw_text_center_px(surf, 0, lock_sy(286), fw, date, 20, accent);
+        /* S3c-2c: 时钟字形随 UI 倍率变大，日期按逻辑间距 86 跟随（100% 等价旧 286），
+         * 高倍率下不再压在大时钟底部。 */
+        hui_draw_text_center_px(surf, 0, lock_sy(200) + 86, fw, date, 20, accent);
         const char *hint = g_auth_status.configured ?
             "CLICK ANY ACTION TO UNLOCK" : "CLICK ANY ACTION TO ENTER DESKTOP";
         hui_draw_text_center_px(surf, 0, fh - lock_sy(80), fw, hint, 14, muted);
@@ -6500,13 +6853,12 @@ static void draw_lock_layer(hui_surf_t *surf, int state)
     }
 
     /* state == 2: hpdesk 纸面登录页（无卡片外框） */
+    lock_login_layout_t L;
+    lock_login_layout(&L);
     int cx = fw / 2;
-    int avatar_top = lock_sy(180);
-    int avatar_d = 96;
-    int avatar_cy = avatar_top + avatar_d / 2;
-    hui_draw_text_center_px(surf, 0, avatar_top - lock_sy(28), fw,
-                            "HEPU", 12, muted);
-    fill_circle(surf, cx, avatar_cy, avatar_d / 2, accent);
+    int avatar_cy = L.avatar_top + L.avatar_d / 2;
+    hui_draw_text_center_px(surf, 0, L.brand_y, fw, "HEPU", 12, muted);
+    fill_circle(surf, cx, avatar_cy, L.avatar_d / 2, accent);
     int acct_n = lock_acct_count();
     if (g_login_acct_idx < 0 || g_login_acct_idx >= acct_n) g_login_acct_idx = 0;
     const char *user = lock_acct_name(g_login_acct_idx);
@@ -6514,38 +6866,36 @@ static void draw_lock_layer(hui_surf_t *surf, int state)
     if (initial_ch >= 'a' && initial_ch <= 'z') initial_ch = (char)(initial_ch - 32);
     char initial[2] = { initial_ch, 0 };
     int iw = hui_text_width(initial, 48);
-    hui_draw_text_px(surf, cx - iw / 2, avatar_top + lock_sy(25),
+    hui_draw_text_px(surf, cx - iw / 2,
+                     L.avatar_top + (L.avatar_d - 46) / 2,
                      initial, 48, 0x0033524Eu);
-    hui_draw_text_center_px(surf, 0, avatar_top + avatar_d + lock_sy(20),
-                            fw, user, 20, fg);
+    hui_draw_text_center_px(surf, 0, L.user_y, fw, user, 20, fg);
     if (acct_n > 1) {
-        hui_draw_text_center_px(surf, 0, avatar_top + avatar_d + lock_sy(44),
-                                fw, "TAB / CLICK TO SWITCH ACCOUNT", 10, muted);
+        hui_draw_text_center_px(surf, 0, L.user_y + 22, fw,
+                                "TAB / CLICK TO SWITCH ACCOUNT", 10, muted);
     }
 
-    int in_w = lock_sx(240), in_h = lock_sy(36);
-    int in_x = cx - in_w / 2, in_y = avatar_top + avatar_d + lock_sy(60);
-    fill_round_rect(surf, in_x, in_y, in_w, in_h, lock_sx(8), 0x00E8DFD0u);
-    draw_round_outline(surf, in_x, in_y, in_w, in_h, lock_sx(8), accent);
+    fill_round_rect(surf, L.input_x, L.input_y, L.input_w, L.input_h,
+                    lock_sx(8), 0x00E8DFD0u);
+    draw_round_outline(surf, L.input_x, L.input_y, L.input_w, L.input_h,
+                       lock_sx(8), accent);
     int n = g_login_pw_len;
     if (n > 12) n = 12;
     for (int i = 0; i < n; i++) {
-        fill_circle(surf, in_x + lock_sx(20) + i * lock_sx(18),
-                    in_y + in_h / 2, 5, fg);
+        fill_circle(surf, L.input_x + lock_sx(20) + i * lock_sx(18),
+                    L.input_y + L.input_h / 2, 5, fg);
     }
 
-    int bx, by, bw, bh;
-    lock_unlock_rect(&bx, &by, &bw, &bh);
+    int bx = L.unlock_x, by = L.unlock_y, bw = L.unlock_w, bh = L.unlock_h;
     int hov = g_cursor_x >= bx && g_cursor_x < bx + bw &&
               g_cursor_y >= by && g_cursor_y < by + bh;
     fill_round_rect(surf, bx, by, bw, bh, lock_sx(8),
                     hov ? 0x00D8B982u : accent);
-    hui_draw_text_center_px(surf, bx, by + lock_sy(8), bw, "Unlock", 16,
+    hui_draw_text_center_px(surf, bx, by + (bh - 16) / 2, bw, "Unlock", 16,
                             0x0033524Eu);
-    hui_draw_text_center_px(surf, 0, by + bh + lock_sy(30), fw,
-                            "ESC to lock", 12, muted);
+    hui_draw_text_center_px(surf, 0, L.esc_y, fw, "ESC to lock", 12, muted);
     if (g_login_err) {
-        hui_draw_text_center_px(surf, 0, by + bh + lock_sy(58), fw,
+        hui_draw_text_center_px(surf, 0, L.err_y, fw,
                                 "Wrong password, please try again", 13,
                                 0x00CC4444u);
     }
@@ -6555,11 +6905,14 @@ static void draw_lock_layer(hui_surf_t *surf, int state)
     int vw = lock_sx(88), vh = lock_sy(34);
     fill_round_rect(surf, vx, vy, vw, vh, lock_sx(8), 0x00E8DFD0u);
     draw_round_outline(surf, vx, vy, vw, vh, lock_sx(8), accent);
-    hui_draw_text_center_px(surf, vx, vy + lock_sy(8), vw, "VKB", 16, fg);
+    int vfs = vh - 8;
+    if (vfs > 16) vfs = 16;
+    if (vfs < 9) vfs = 9;
+    hui_draw_text_center_px(surf, vx, vy + (vh - vfs) / 2, vw, "VKB", vfs, fg);
     int px = vx + lock_sx(104);
     fill_round_rect(surf, px, vy, vw, vh, lock_sx(8), 0x007E443Cu);
     draw_round_outline(surf, px, vy, vw, vh, lock_sx(8), accent);
-    hui_draw_text_center_px(surf, px, vy + lock_sy(8), vw, "PWR", 16,
+    hui_draw_text_center_px(surf, px, vy + (vh - vfs) / 2, vw, "PWR", vfs,
                             0x00F0EBE0u);
     hui_draw_text_px(surf, lock_sx(40), fh - lock_sy(40),
                      "HEPU OS 0.69.3", 11, muted);
@@ -6581,14 +6934,20 @@ static void draw_lock_layer(hui_surf_t *surf, int state)
                 fill_round_rect(surf, kx, ky, kw, kh, lock_sx(6),
                                 0x00E8DFD0u);
                 char ch[2] = {vkb_rows[r][c], 0};
-                hui_draw_text_center_px(surf, kx, ky + lock_sy(7), kw, ch,
-                                        16, fg);
+                int kfs = kh - 6;
+                if (kfs > 16) kfs = 16;
+                if (kfs < 9) kfs = 9;
+                hui_draw_text_center_px(surf, kx, ky + (kh - kfs) / 2, kw, ch,
+                                        kfs, fg);
             }
         }
         int dx, dy, dw, dh;
         lock_vkb_del_rect(&dx, &dy, &dw, &dh);
         fill_round_rect(surf, dx, dy, dw, dh, lock_sx(6), 0x00A87F42u);
-        hui_draw_text_center_px(surf, dx, dy + lock_sy(7), dw, "DEL", 16,
+        int dfs = dh - 6;
+        if (dfs > 16) dfs = 16;
+        if (dfs < 9) dfs = 9;
+        hui_draw_text_center_px(surf, dx, dy + (dh - dfs) / 2, dw, "DEL", dfs,
                                 0x00F0EBE0u);
     }
 }
@@ -6708,10 +7067,13 @@ int main(void)
         printf("[UDESK] FAIL fb_desc contract\n");
         return 1;
     }
-    g_fw = desc.width;
-    g_fh = desc.height;
+    g_pw = (int)desc.width;
+    g_ph = (int)desc.height;
+    g_ui_scale_pct = k2_ui_scale_read();
     g_fstride = acquire_32 ? desc.width : desc.pitch / 4;
-    printf("[UDESK] fb_desc ok\n");
+    k2_apply_scale_geometry();
+    printf("[UDESK] fb_desc ok physical=%dx%d logical=%dx%d scale=%d%%\n",
+           g_pw, g_ph, (int)g_fw, (int)g_fh, g_ui_scale_pct);
 
     uint64_t fbv = syscall1(SYS_FB_ACQUIRE, 0);
     if (!fbv || fbv == (uint64_t)-16) {
@@ -6721,9 +7083,7 @@ int main(void)
     }
     g_fb = (volatile uint32_t *)(uintptr_t)fbv;
     g_surf.px = (uint32_t *)(uintptr_t)fbv;
-    g_surf.w = (int)g_fw;
-    g_surf.h = (int)g_fh;
-    g_surf.stride = (int)g_fstride;
+    k2_apply_scale_geometry();
     g_cursor_x = (int)g_fw / 2;
     g_cursor_y = (int)g_fh / 2;
     printf("[UDESK] fb_acquire ok, owner=this pid\n");
@@ -6731,6 +7091,9 @@ int main(void)
      * 此时还没有应用连入，窗口 SHM 和 OOBE 都按最终屏幕尺寸初始化。 */
     k2_surface_ceiling_init();
     resolution_poll(1);
+    ui_scale_poll(1);
+    printf("[DESK-SHELL] ui_scale geometry %dx%d logical=%dx%d\n",
+           g_pw, g_ph, (int)g_fw, (int)g_fh);
 
     reload_ext_apps();
     g_sidebar_open = read_sidebar_open();
@@ -6791,6 +7154,8 @@ int main(void)
             if (color_reload()) { g_redraw = 1; g_color_settle = 3; }
             /* S3c-2b: Settings 写 /data/k2_resolution 后请求内核实时改模式。 */
             resolution_poll(0);
+            /* S3c-2c: Settings 写 /data/k2_uiscale 后即时重排/重绘。 */
+            ui_scale_poll(0);
         }
         if (ticks > 0 && (ticks % 32) == 0) {
             display_cfg_poll();

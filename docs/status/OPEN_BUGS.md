@@ -35,9 +35,19 @@ source_of_truth: kernel/arch/x86_64/
 - `OPEN-DESK-S3A-BACKEND-01` **S3a 无表 QEMU 仅验证 EVT/ACPI DECLARED 边界；亮度/媒体/托盘/WiFi 软开关等无后端，VALID 电量与越权负向未实测（P2，2026-12-26 S3a 新登记）**：现象/现状：（1）QEMU 默认命令无 ACPI 表，电池只验证 `DECLARED / NO READING` 与 AC `NOT DECLARED`，`VALID` 电量/充放电方向/健康度/剩余时间与 AC 在线分支未在真实 ACPI 电池或可注入 `_BIF/_BST/_PSR` 的固件环境验证；（2）ring3 无背光控制后端，控制中心/顶栏亮度明确显示 `NO BACKLIGHT DRIVER`/`N/A`，Settings 无亮度滑条，不放可点假控件；（3）无媒体控制后端（播放/上一首/下一首）、无外部托盘协议、无 WiFi 软开关/扫描后端，控制中心只显示 NETWORK/AUDIO 卡真实状态，不提供假开关；（4）AC97 用 `-audiodev none` 验证了音量读写链路（`status ... vol=59`、`cc volume=59`），没有音频输出可听 QA；（5）`SYS_SYSTEM_STATUS` 写命令与 `SYS_POWER_ACTION` 仅允许 `/bin/udesk64.elf` 的权限门禁为代码审查，未跑普通 ring3 应用越权负向探针；（6）ACPI 初始化失败缓存后默认 QEMU 仅一次 `[BAT] aml: no acpi tables`，但真实 ACPI 表解析后的轮询行为未测。根因判断：S3a 目标是把控制中心/通知/实时状态骨架与真实可接的后端（ACPI 只读、AC97 音量、e1000 link、电源）接通，缺失的硬件/服务后端必须留空并明确不可用，不造 UI 假功能。影响范围：默认 QEMU 下桌面状态区与控制中心如实显示不可用；真实笔记本/带 ACPI 表的 QEMU 上电池/AC 展示尚未验收；无背光/媒体/托盘/WiFi 开关能力；安全边界未做动态负向证明。复现证据：`docs/status/evidence-hpdesk-shell-s3a-2026-12-26/{serial_default.txt,serial_live_net_audio.txt,serial_shutdown.txt,serial_reboot.txt,03-control-center-default.png,11-control-center-live.png,12-control-center-volume.png}`、`HPDESK_SHELL_S3A_RING3_2026-12-26.md` 第 4 节。下一步：在带真实/模拟 ACPI 电池表的 QEMU/真机验证 VALID 读数与 AC 在线/离线切换并留证；设计 ring3 背光/媒体/托盘/WiFi 后端 ABI 后逐项接线（未接通前继续显示不可用）；补一个普通 ring3 探针调用写状态/电源 syscall 验证返回拒绝且无副作用；用可听音频输出做 AC97 音量/静音 QA；同步补 Settings Display/Media 页面时只暴露真实后端。
 - `OPEN-DESK-WHEEL-01` **ring3 输入 ABI 无鼠标滚轮字段，侧栏/启动器暂不能滚轮滚动（P2，2026-12-26 新登记）**：现象/现状：`kernel/include/input_uapi.h` 的 `input_uapi_event_t` 固定 20 字节（type/code/x/y/buttons），`sys_input64_poll()` 只产生 `INPUT_UAPI_KEY` / `INPUT_UAPI_MOUSE`，不传递滚轮增量；hpdesk 的侧栏 `hs_sidebar_handle_wheel()` 与启动器滚轮滚动因此无法在 ring3 原样迁入。S2c 已用替代交互完成滚动：侧栏右侧滚动条点击定位、空桌面 Up/Down/PgUp/PgDn 与启动器方向键/滚动条点击，均有 QEMU 截图与串口验证（`docs/status/HPDESK_LAUNCHER_S2C_RING3_2026-12-26.md`、`docs/status/evidence-hpdesk-launcher-s2c-2026-12-26/`）。根因判断：64 位 ring3 输入 UAPI 是 20 字节固定布局，仅有键盘与鼠标按键/位置，未定义滚轮事件字段或新 syscall；属 ABI 能力缺口，不是渲染/命中缺陷。影响范围：ring3 桌面侧栏、启动器及任何需要滚轮滚动的 ring3 应用（32 位 `SYS_INPUT_POLL` 同 ABI）；当前滚动功能可用但滚轮手势无效。下一步：设计向后兼容的滚轮扩展（新增 syscall 或 ABI 版本/扩展事件，保持既有 20 字节结构与 32 位调用兼容），把 `REL_WHEEL`/鼠标滚轮增量接到 `desk_shell` 侧栏与启动器滚动，补 QMP `input-send-event` wheel 注入回归并确认旧应用不受影响；完成前 `OPEN-DESK-SKIN-01` 与 `OPEN-DESK-PARITY-01` 中滚轮子项保持开放。
 
-## 2026-12-27 开放（S3c-2b 后续边界）
+## 2026-12-27 开放（S3c-2c 后续边界）
 
-### OPEN-DESK-SMALLRES-01（P2）：800×600 及以下固定尺寸 Settings 页面底部轻微挤压/裁剪
+### OPEN-DESK-OOBE-SCALE-01（P2）：保留高 UI 缩放时首启 OOBE 卡片/文字重叠与右侧裁剪
+
+- 现象：预置 `/data/k2_uiscale=250` 且无 `/system.conf`（进入首启 OOBE）时，语言步骤的选项卡标题/说明与固定卡片高度重叠，右侧 English 卡片文字被裁出屏幕，底部提示压住卡片下沿；桌面、设置与内置应用在 250% 下正常，仅 OOBE 受影响。
+- 根因判断：`oobe_ui` 仍使用固定像素坐标/行距与双列卡片，未接入 S3c-2c 的逻辑表面紧凑断点或纵向滚动；text/shape 经全局 UI 缩放放大后超出固定卡片/视口。全新盘默认 `/data/k2_uiscale` 不存在（100%），因此常规首启不受影响；该缺陷只在“重置系统配置但保留 k2_uiscale”或未来允许 OOBE 高缩放时触发。
+- 影响范围：首启 OOBE 语言/时区/账户步骤在高倍率下可读性受损；可通过删除 `/data/k2_uiscale` 回到 100% 恢复，不影响已进入桌面的用户。
+- 复现证据：`docs/status/evidence-hpdesk-shell-s3c2c-2026-12-27/26-oobe-250-open-bug.png`（`testoobe250.img`：`s3c.img` + `/data/k2_uiscale=250`，无 system/account 配置；QEMU 1024×768 启动 3.5s 截屏）。
+- 下一步：OOBE 在 `g_win_w<560 || g_win_h<430` 时改单列/2×2 自适应卡片高度并可滚动，或在 OOBE 激活时把 UI 缩放临时钳制到 ≤150%；补 150/200/250% OOBE 四步截图回归。
+
+### OPEN-DESK-SMALLRES-01（P2，2026-12-27 S3c-2c 已关闭）：800×600 及以下固定尺寸 Settings 页面底部轻微挤压/裁剪
+
+- **关闭结论（2026-12-27）**：S3c-2c 引入全局 UI 缩放逻辑表面 + Settings `settings_compact()=w<640||h<480`（4×2 页签+右侧滚动）后，800×600@100（窗口 776×474）、640×480@100（616×354）、800×600@150、1024×768@125/150/200/250 的 Settings 均完整可读/可滚动；侧栏/启动器/About/Tasks/Editor 也增加紧凑重排。证据：`docs/status/evidence-hpdesk-shell-s3c2c-2026-12-27/{06-display-250-scrolled.png,11-settings-250.png,23-800x600-100-settings.png,24-640x480-settings.png}`。
 
 - 现象：S3c-2b 运行时切到 800×600 后，Settings 窗口被夹到新屏内（800×600 桌面、最大化内容 788×470），Display 页三行 footer 与最底状态行贴近，Appearance 页最底部说明被窗口下沿裁剪；控件本体仍可点击，未冻结/未崩溃。
 - 根因判断：S3c 系列设置页（800×540 壳）控件/行距/文案按 1024×768 固定像素布局，S3c-2b 只做了窗口缩放 clamp 与原生 reflow，尚未引入 UI 缩放/小屏紧凑断点或纵向滚动；属既定 S3c-2c 范围。

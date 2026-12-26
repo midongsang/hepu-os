@@ -355,8 +355,9 @@ static void note_msg(const char *s)
 static void files_cols(int *date_x, int *size_x, int *show_date)
 {
     *size_x = g_win_w - 78;
-    if (g_win_w >= 430) {
-        *date_x = *size_x - 172;
+    /* S3c-2c：250% 下窗口约 385 逻辑宽，仍保留修改日期列（压缩列距而非丢弃）。 */
+    if (g_win_w >= 330) {
+        *date_x = *size_x - 150;
         *show_date = 1;
     } else {
         *date_x = 0;
@@ -1191,11 +1192,20 @@ static void draw_viewer(hdesk_t *d)
             if (sw < 1) sw = 1;
             if (sh < 1) sh = 1;
             int ox = bx + 4 + (aw - sw) / 2, oy = by + 4 + (ah - sh) / 2;
-            for (int yy = 0; yy < sh; yy++) {
-                int sy = (int)((long)yy * ih / (long)sh);
-                uint32_t *row = d->surf.px + (oy + yy) * d->surf.stride + ox;
-                for (int xx = 0; xx < sw; xx++) {
-                    int sx = (int)((long)xx * iw / (long)sw);
+            /* S3c-2c: PNG 预览直接写像素，按界面倍率放大物理矩形并最近邻采样。 */
+            int us = d->surf.ui_scale_pct > 0 ? d->surf.ui_scale_pct
+                                              : hui_ui_scale_get();
+            int px0 = (int)((long long)ox * us / 100);
+            int py0 = (int)((long long)oy * us / 100);
+            int px1 = (int)(((long long)(ox + sw) * us + 99) / 100);
+            int py1 = (int)(((long long)(oy + sh) * us + 99) / 100);
+            if (px1 <= px0) px1 = px0 + 1;
+            if (py1 <= py0) py1 = py0 + 1;
+            for (int yy = py0; yy < py1; yy++) {
+                int sy = (int)((long)(yy - py0) * ih / (long)(py1 - py0));
+                uint32_t *row = d->surf.px + yy * d->surf.stride;
+                for (int xx = px0; xx < px1; xx++) {
+                    int sx = (int)((long)(xx - px0) * iw / (long)(px1 - px0));
                     row[xx] = wp_png_rgb_at(&g_view_img, sx, sy);
                 }
             }
@@ -1340,6 +1350,9 @@ int main(void)
         printf("[FILES-GUI] FAIL connect\n");
         return 1;
     }
+    /* S3c-2c: 高倍率/小窗口下连接时桌面可能已钳制初始表面，先同步逻辑尺寸再首绘。 */
+    g_win_w = d.surf.w;
+    g_win_h = d.surf.h;
     hdesk_set_resizable(&d, 1);
     hui_theme_load();
     load_dir(g_path);

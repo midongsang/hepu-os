@@ -177,6 +177,9 @@ int main(void)
         printf("[NOTES-GUI] FAIL connect\n");
         return 1;
     }
+    /* S3c-2c: 高倍率/小窗口下连接时桌面可能已钳制初始表面，先同步逻辑尺寸再首绘。 */
+    g_win_w = d.surf.w;
+    g_win_h = d.surf.h;
     hdesk_set_resizable(&d, 1);
     hui_theme_load();
     load_notes();

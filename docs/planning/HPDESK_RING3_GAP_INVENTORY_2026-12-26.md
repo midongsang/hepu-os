@@ -163,3 +163,9 @@ based_on: 5e71c4a
 ## 5. 当前唯一执行起点
 
 D2a 外部应用网格复测、S2c 程序启动器页、S2d 完整设置中心、S2e 窗口管理/工作区、S2f 应用与交互修复、S2g 真实 resize/reflow、S3a 控制中心/通知/实时状态/电源、**S3d-1 内置应用基础（Tasks/Files/Editor/About）**与 **S3b 切片 1–5（锁屏/口令登录/SYS_AUTH、图形 OOBE 首启向导、Settings Accounts 改密/角色后端 + 登录账户切换、CJK 字体回退 + English/中文实时切换 + `SYS_AUTH ABI=4`、ring3 拼音 IME + Settings Input 后端 + 锁屏揭示/解锁淡出 + CJK 3813 字 + ext2 SMP 并发修复）**均已完成；S3c 切片 1（Display 真实信息/屏保/窗口阴影/Modern 光标）已完成（[S3c-1 状态](../status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)），S3c 切片 2a（高级配色与壁纸过渡）已完成（[S3c-2a 状态](../status/HPDESK_SHELL_S3C2A_COLORS_WALLPAPER_RING3_2026-12-27.md)）。S3c-2b 已完成（[S3c-2b 状态](../status/HPDESK_SHELL_S3C2B_RESOLUTION_RING3_2026-12-27.md)）；按顺序继续 **S3c-2c UI 缩放 → S3d-2（USB/磁盘系统工具）→ S3e（联网天气/桌面组件/系统工具套件）**；`OPEN-DESK-TZ-01`、`OPEN-FS-INODE-ATTR-01` 等 P2 按需穿插。S2g 残留 `OPEN-DESK-TINY-REFLOW-01`（P2）与 S3a 后端边界 `OPEN-DESK-S3A-BACKEND-01`（P2）、既有 `OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01` 按需穿插，不影响 P1 主线。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。
+
+## 2026-12-27 更新：S3c-2c UI 缩放 100–250%
+
+- 已实现并验证全局 UI 缩放 100/125/150/200/250%（逻辑表面+矢量重渲染，非整窗位图放大），`/data/k2_uiscale` 持久化，Settings Display 行与紧凑 4×2 页签滚动，desk_shell 顶栏/侧栏/启动器/锁屏/登录页高倍率适配，Files/About/Tasks/Editor 高倍率/小窗适配。
+- `OPEN-DESK-SMALLRES-01` 关闭；新登记 `OPEN-DESK-OOBE-SCALE-01`（P2：保留 250% 时首启 OOBE 固定卡片重叠）。详见 [S3c-2c 状态](../status/HPDESK_SHELL_S3C2C_UI_SCALE_RING3_2026-12-27.md)。
+- 剩余验证缺口：F11 全屏 HMP 键、屏保/控制中心/通知中心 250%、1280×1024@150/200 与 640×480@150+ 组合未逐一交互；桌面/系统工具主线下一项 S3d-2。

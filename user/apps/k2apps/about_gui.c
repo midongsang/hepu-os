@@ -44,29 +44,51 @@ static void fmt_uptime(uint64_t sec, char *out, int cap)
     out[p] = 0;
 }
 
+static int about_compact(void)
+{
+    return g_win_h < 380 || g_win_w < 520;
+}
+
+static void about_refresh_rect(int *x, int *y, int *w, int *h)
+{
+    if (about_compact()) {
+        *x = g_win_w - 82; *y = 5; *w = 74; *h = 20;
+    } else {
+        *x = g_win_w - 104; *y = 16; *w = 88; *h = 28;
+    }
+}
+
 static void row(hdesk_t *d, int idx, const char *label, const char *value)
 {
-    int y = 88 + idx * 31;
-    int x = 18, w = g_win_w - 36;
-    hdesk_fill_rect(d, x, y, w, 27, (idx & 1) ? HUI_COLOR_ROW_ALT : HUI_COLOR_ROW);
-    hdesk_draw_frame(d, x, y, w, 27, 1, HUI_COLOR_BORDER);
-    hui_draw_text_px(&d->surf, x + 10, y + 6, label, 12, HUI_COLOR_MUTED);
+    int cmp = about_compact();
+    int y = cmp ? 34 + idx * 15 : 88 + idx * 31;
+    int x = cmp ? 8 : 18, w = g_win_w - (cmp ? 16 : 36);
+    int rh = cmp ? 13 : 27;
+    int fp = cmp ? 9 : 12;
+    hdesk_fill_rect(d, x, y, w, rh, (idx & 1) ? HUI_COLOR_ROW_ALT : HUI_COLOR_ROW);
+    hdesk_draw_frame(d, x, y, w, rh, 1, HUI_COLOR_BORDER);
+    hui_draw_text_px(&d->surf, x + (cmp ? 5 : 10), y + (cmp ? 2 : 6), label, fp,
+                     HUI_COLOR_MUTED);
     char val[96];
     int i = 0;
     for (; value && value[i] && i < 90; i++) val[i] = value[i];
     val[i] = 0;
-    while (i > 1 && hui_text_width_raw(val, 12) > w - 150) {
+    int maxv = w - (cmp ? 104 : 150);
+    while (i > 1 && hui_text_width_raw(val, fp) > maxv) {
         val[--i] = 0;
         while (i > 0 && ((unsigned char)val[i - 1] & 0xC0) == 0x80) val[--i] = 0;
     }
-    int vw = hui_text_width_raw(val, 12);
-    hui_draw_text_px_raw(&d->surf, x + w - 10 - vw, y + 6, val, 12, HUI_COLOR_TEXT);
+    int vw = hui_text_width_raw(val, fp);
+    hui_draw_text_px_raw(&d->surf, x + w - (cmp ? 5 : 10) - vw, y + (cmp ? 2 : 6),
+                         val, fp, HUI_COLOR_TEXT);
 }
 
 static void draw_ui(hdesk_t *d)
 {
+    int cmp = about_compact();
     hdesk_fill_rect(d, 0, 0, g_win_w, g_win_h, HUI_COLOR_WINDOW);
-    hui_draw_text_px(&d->surf, 20, 14, "Hepu OS", 24, HUI_COLOR_ACCENT);
+    hui_draw_text_px(&d->surf, cmp ? 8 : 20, cmp ? 4 : 14, "Hepu OS",
+                     cmp ? 15 : 24, HUI_COLOR_ACCENT);
     char sub[96];
     int p = 0;
     const char *a = hui_lang_is_zh()
@@ -74,8 +96,11 @@ static void draw_ui(hdesk_t *d)
         : "HEPUOS " HEPU_OS_VERSION "  -  X86_64  -  RING3 DESKTOP";
     for (; *a && p < 90; a++) sub[p++] = *a;
     sub[p] = 0;
-    hui_draw_text_px(&d->surf, 22, 48, sub, 12, HUI_COLOR_MUTED);
-    draw_button(d, g_win_w - 104, 16, 88, 28, "REFRESH");
+    hui_draw_text_px(&d->surf, cmp ? 9 : 22, cmp ? 22 : 48, sub,
+                     cmp ? 9 : 12, HUI_COLOR_MUTED);
+    int rbx, rby, rbw, rbh;
+    about_refresh_rect(&rbx, &rby, &rbw, &rbh);
+    draw_button(d, rbx, rby, rbw, rbh, "REFRESH");
 
     char cpu[96], mem[96], disp[64], up[48], nb[24];
     /* CPU: "2 CORES · HepuOS Virtual CPU (GENUINEINTEL)" 放不下就分行 */
@@ -138,8 +163,10 @@ static void draw_ui(hdesk_t *d)
     row(d, 7, "UPTIME", up);
     row(d, 8, "FALLBACK", hui_tr("80x25 TEXT CONSOLE + SHELL"));
 
-    const char *foot = "READ-ONLY LIVE INFO  -  R REFRESH  -  ESC EXIT";
-    hui_draw_text_px(&d->surf, 20, g_win_h - 24, foot, 11, HUI_COLOR_MUTED);
+    if (!cmp) {
+        const char *foot = "READ-ONLY LIVE INFO  -  R REFRESH  -  ESC EXIT";
+        hui_draw_text_px(&d->surf, 20, g_win_h - 24, foot, 11, HUI_COLOR_MUTED);
+    }
 }
 
 static void reload(void)
@@ -157,6 +184,9 @@ int main(void)
         printf("[ABOUT-GUI] FAIL connect\n");
         return 1;
     }
+    /* S3c-2c: 高倍率/小窗口下连接时桌面可能已钳制初始表面，先同步逻辑尺寸再首绘。 */
+    g_win_w = d.surf.w;
+    g_win_h = d.surf.h;
     hdesk_set_resizable(&d, 1);
     hui_theme_load();
     reload();
@@ -182,7 +212,9 @@ int main(void)
             } else if (kind == HDESK_EV_MOUSE) {
                 int lp = (buttons & 1) && !(prev_buttons & 1);
                 prev_buttons = buttons;
-                if (lp && hdesk_hit(x, y, g_win_w - 104, 16, 88, 28)) reload();
+                int rbx, rby, rbw, rbh;
+                about_refresh_rect(&rbx, &rby, &rbw, &rbh);
+                if (lp && hdesk_hit(x, y, rbx, rby, rbw, rbh)) reload();
             }
         }
         g_ticks++;

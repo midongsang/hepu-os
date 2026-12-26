@@ -97,6 +97,11 @@ int hui_theme_poll(void)
         printf("[HEPUUI] language changed=%s\n", hui_lang_is_zh() ? "zh" : "en");
         changed = 1;
     }
+    /* S3c-2c: /data/k2_uiscale 变化时本进程重绘（绘制原语自动按新倍率重排）。 */
+    if (hui_ui_scale_poll()) {
+        printf("[HEPUUI] ui_scale changed=%d%%\n", hui_ui_scale_get());
+        changed = 1;
+    }
     return changed;
 }
 
@@ -158,6 +163,7 @@ int hdesk_connect(hdesk_t *d, int width, int height, const char *title)
     g_caret_sent = 0;
     /* S2b-3: ring3 UI 字体与 hpdesk 对齐，连接前加载 rootfs TTF。 */
     (void)hui_font_init();
+    (void)hui_ui_scale_reload();
     d->pid = getpid();
     if ((int)syscall0(SYS_IPC_QUEUE_CREATE) < 0) {
         printf("[HEPUUI] FAIL ipc queue create\n");

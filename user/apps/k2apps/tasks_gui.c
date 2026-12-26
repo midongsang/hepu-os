@@ -134,10 +134,30 @@ static void draw_clipped_raw(hdesk_t *d, int x, int y, const char *s, int maxw,
     hui_draw_text_px_raw(&d->surf, x, y, tmp, px, color);
 }
 
+static int tasks_compact(void)
+{
+    return g_win_w < 560 || g_win_h < 300;
+}
+
+static int tasks_row_y0(void) { return tasks_compact() ? 28 : ROW_Y0; }
+static int tasks_row_h(void)  { return tasks_compact() ? 18 : ROW_H; }
+
+static void tasks_refresh_rect(int *x, int *y, int *w, int *h)
+{
+    if (tasks_compact()) { *x = g_win_w - 80; *y = 4; *w = 74; *h = 22; }
+    else { *x = g_win_w - 140; *y = 9; *w = 126; *h = 28; }
+}
+
+static void tasks_end_rect(int *x, int *y, int *w, int *h)
+{
+    if (tasks_compact()) { *x = g_win_w - 114; *y = g_win_h - 24; *w = 106; *h = 20; }
+    else { *x = g_win_w - 144; *y = g_win_h - 40; *w = 130; *h = 30; }
+}
+
 static int tasks_list_bottom(void)
 {
-    int lim = ROW_Y0 + g_n * ROW_H;
-    int vis = g_win_h - 44;
+    int lim = tasks_row_y0() + g_n * tasks_row_h();
+    int vis = g_win_h - (tasks_compact() ? 26 : 44);
     return lim < vis ? lim : vis;
 }
 
@@ -174,59 +194,74 @@ static void draw_confirm(hdesk_t *d)
 static void draw_ui(hdesk_t *d)
 {
     hdesk_fill_rect(d, 0, 0, g_win_w, g_win_h, HUI_COLOR_WINDOW);
-
-    hdesk_fill_rect(d, 10, 8, g_win_w - 20, 30, HUI_COLOR_FIELD);
-    hdesk_draw_frame(d, 10, 8, g_win_w - 20, 30, 2, HUI_COLOR_BORDER);
-    hui_draw_text_px(&d->surf, 22, 15, "PID", 13, HUI_COLOR_ACCENT);
-    hui_draw_text_px(&d->surf, 92, 15, "PPID", 13, HUI_COLOR_ACCENT);
-    hui_draw_text_px(&d->surf, 162, 15, "STATE", 13, HUI_COLOR_ACCENT);
-    hui_draw_text_px(&d->surf, 244, 15, "PAGES", 13, HUI_COLOR_ACCENT);
-    hui_draw_text_px(&d->surf, 330, 15, "NAME", 13, HUI_COLOR_ACCENT);
-    draw_button(d, g_win_w - 140, 9, 126, 28, "REFRESH", 0);
+    int cmp = tasks_compact();
+    int y0 = tasks_row_y0(), rh = tasks_row_h();
+    int hdr = cmp ? 9 : 13;
+    int row_px = cmp ? 9 : 13;
+    int x_pid = cmp ? 10 : 22, x_ppid = cmp ? 46 : 92;
+    int x_state = cmp ? 82 : 162, x_pages = cmp ? 138 : 244;
+    int x_name = cmp ? 174 : 330;
+    int hx = cmp ? 6 : 10, hy = cmp ? 4 : 8;
+    int hw = g_win_w - 2 * hx, hh = cmp ? 22 : 30;
+    hdesk_fill_rect(d, hx, hy, hw, hh, HUI_COLOR_FIELD);
+    hdesk_draw_frame(d, hx, hy, hw, hh, 2, HUI_COLOR_BORDER);
+    int hty = cmp ? 10 : 15;
+    hui_draw_text_px(&d->surf, x_pid, hty, "PID", hdr, HUI_COLOR_ACCENT);
+    hui_draw_text_px(&d->surf, x_ppid, hty, "PPID", hdr, HUI_COLOR_ACCENT);
+    hui_draw_text_px(&d->surf, x_state, hty, "STATE", hdr, HUI_COLOR_ACCENT);
+    hui_draw_text_px(&d->surf, x_pages, hty, "PAGES", hdr, HUI_COLOR_ACCENT);
+    hui_draw_text_px(&d->surf, x_name, hty, "NAME", hdr, HUI_COLOR_ACCENT);
+    int rbx, rby, rbw, rbh;
+    tasks_refresh_rect(&rbx, &rby, &rbw, &rbh);
+    draw_button(d, rbx, rby, rbw, rbh, "REFRESH", 0);
 
     if (g_rc < 0) {
-        hui_draw_text_px(&d->surf, 24, ROW_Y0 + 14, "TASK SNAPSHOT FAILED", 14,
-                         HUI_COLOR_ERR);
+        hui_draw_text_px(&d->surf, x_pid + 2, y0 + (cmp ? 4 : 14),
+                         "TASK SNAPSHOT FAILED", cmp ? 10 : 14, HUI_COLOR_ERR);
     } else if (g_n == 0) {
-        hui_draw_text_px(&d->surf, 24, ROW_Y0 + 14, "NO USER PROCESS", 14,
-                         HUI_COLOR_MUTED);
+        hui_draw_text_px(&d->surf, x_pid + 2, y0 + (cmp ? 4 : 14),
+                         "NO USER PROCESS", cmp ? 10 : 14, HUI_COLOR_MUTED);
     }
     int list_bottom = tasks_list_bottom();
     for (int i = 0; i < g_n; i++) {
-        int y = ROW_Y0 + i * ROW_H;
-        if (y + ROW_H - 2 > list_bottom) break;
+        int y = y0 + i * rh;
+        if (y + rh - 2 > list_bottom) break;
         int sel = (i == g_sel);
-        hdesk_fill_rect(d, 10, y, g_win_w - 20, ROW_H - 2,
+        hdesk_fill_rect(d, hx, y, hw, rh - 2,
                         sel ? HUI_COLOR_BTN : ((i & 1) ? HUI_COLOR_ROW_ALT : HUI_COLOR_ROW));
-        if (sel)
-            hdesk_draw_frame(d, 10, y, g_win_w - 20, ROW_H - 2, 2, HUI_COLOR_ACCENT);
+        if (sel) hdesk_draw_frame(d, hx, y, hw, rh - 2, 2, HUI_COLOR_ACCENT);
+        int ty = y + (cmp ? 2 : 6);
         char nb[24];
         itoa(g_e[i].pid, nb, 10);
-        hui_draw_text_px(&d->surf, 22, y + 6, nb, 13,
+        hui_draw_text_px(&d->surf, x_pid, ty, nb, row_px,
                          sel ? HUI_COLOR_ACCENT : HUI_COLOR_TEXT);
         itoa(g_e[i].ppid, nb, 10);
-        hui_draw_text_px(&d->surf, 92, y + 6, nb, 13, HUI_COLOR_MUTED);
+        hui_draw_text_px(&d->surf, x_ppid, ty, nb, row_px, HUI_COLOR_MUTED);
         const char *st = state_name(&g_e[i]);
-        hui_draw_text_px(&d->surf, 162, y + 6, st, 13, state_color(&g_e[i]));
-        if (g_e[i].flags & HEPU_TASK_FLAG_PROTECTED)
-            hui_draw_text_px(&d->surf, 162, y + 6, st, 13, HUI_COLOR_ACCENT);
+        uint32_t stc = state_color(&g_e[i]);
+        if (g_e[i].flags & HEPU_TASK_FLAG_PROTECTED) stc = HUI_COLOR_ACCENT;
+        hui_draw_text_px(&d->surf, x_state, ty, st, row_px, stc);
         itoa(g_e[i].mem_pages, nb, 10);
-        hui_draw_text_px(&d->surf, 244, y + 6, nb, 13, HUI_COLOR_MUTED);
-        int name_max = g_win_w - 330 - 18;
+        hui_draw_text_px(&d->surf, x_pages, ty, nb, row_px, HUI_COLOR_MUTED);
+        int name_max = g_win_w - x_name - (cmp ? 10 : 18);
         if (name_max < 40) name_max = 40;
-        draw_clipped_raw(d, 330, y + 6, g_e[i].name, name_max, 13,
+        draw_clipped_raw(d, x_name, ty, g_e[i].name, name_max, row_px,
                          sel ? HUI_COLOR_ACCENT : HUI_COLOR_TEXT);
-        if (g_e[i].flags & HEPU_TASK_FLAG_PROTECTED) {
+        if (!cmp && (g_e[i].flags & HEPU_TASK_FLAG_PROTECTED)) {
             int sysx = g_win_w - 90;
             if (sysx > 430 && sysx < g_win_w - 30)
-                hui_draw_text_px(&d->surf, sysx, y + 6, "SYSTEM", 12, HUI_COLOR_ACCENT);
+                hui_draw_text_px(&d->surf, sysx, ty, "SYSTEM", 12, HUI_COLOR_ACCENT);
         }
     }
 
     /* 底部状态 + END TASK 按钮 */
-    int by = g_win_h - 40;
+    int ebx, eby, ebw, ebh;
+    tasks_end_rect(&ebx, &eby, &ebw, &ebh);
+    int ft = cmp ? 9 : 12;
+    int fty = eby + (cmp ? 5 : 7);
+    int fw = ebx - (cmp ? 12 : 14) - 4;
     if (g_status[0] && g_ticks - g_status_ticks < 500) {
-        draw_clipped(d, 14, by + 7, g_status, g_win_w - 170, 12,
+        draw_clipped(d, cmp ? 8 : 14, fty, g_status, fw, ft,
                      g_status_err ? HUI_COLOR_ERR : HUI_COLOR_ACCENT);
     } else {
         char foot[96];
@@ -236,10 +271,10 @@ static void draw_ui(hdesk_t *d)
         itoa(g_n, nb, 10);
         for (int i = 0; nb[i] && p < 90; i++) foot[p++] = nb[i];
         foot[p] = 0;
-        draw_clipped_raw(d, 14, by + 7, foot, g_win_w - 170, 12, HUI_COLOR_MUTED);
+        draw_clipped_raw(d, cmp ? 8 : 14, fty, foot, fw, ft, HUI_COLOR_MUTED);
     }
     int can_end = (g_sel >= 0 && g_sel < g_n);
-    draw_button(d, g_win_w - 144, by, 130, 30, "END TASK", can_end ? 1 : 0);
+    draw_button(d, ebx, eby, ebw, ebh, "END TASK", can_end ? 1 : 0);
 
     draw_confirm(d);
 }
@@ -317,6 +352,9 @@ int main(void)
         printf("[TASKS-GUI] FAIL connect\n");
         return 1;
     }
+    /* S3c-2c: 高倍率/小窗口下连接时桌面可能已钳制初始表面，先同步逻辑尺寸再首绘。 */
+    g_win_w = d.surf.w;
+    g_win_h = d.surf.h;
     hdesk_set_resizable(&d, 1);
     hui_theme_load();
     refresh_tasks();
@@ -370,18 +408,22 @@ int main(void)
                     }
                     continue;
                 }
-                if (hdesk_hit(x, y, g_win_w - 140, 9, 126, 28)) {
+                int bx, by, bw, bh;
+                tasks_refresh_rect(&bx, &by, &bw, &bh);
+                if (hdesk_hit(x, y, bx, by, bw, bh)) {
                     refresh_tasks();
                     set_status("REFRESHED", 0);
                     continue;
                 }
-                if (hdesk_hit(x, y, g_win_w - 144, g_win_h - 40, 130, 30)) {
+                tasks_end_rect(&bx, &by, &bw, &bh);
+                if (hdesk_hit(x, y, bx, by, bw, bh)) {
                     try_end_selected();
                     continue;
                 }
-                if (x >= 10 && x < g_win_w - 10 && y >= ROW_Y0 &&
+                int ry0 = tasks_row_y0(), rh = tasks_row_h();
+                if (x >= 6 && x < g_win_w - 6 && y >= ry0 &&
                     y < tasks_list_bottom()) {
-                    select_row((y - ROW_Y0) / ROW_H);
+                    select_row((y - ry0) / rh);
                 }
             }
         }
