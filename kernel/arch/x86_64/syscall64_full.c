@@ -1159,6 +1159,7 @@ static int64_t sys_pread(int fd, char *buf, int count, int64_t offset)
 /* sys_open / sys_close 已搬到 fs_open_sys.c（§5-5 第 3 批）。
  * 语义在那边, 这里只保留"怎么正确地用 fd 表"两个写操作。 */
 extern int64_t fs_do_open(const char *path, int flags, int mode);
+extern int64_t fs_do_open_kernel(const char *kpath, int flags, int mode);
 extern int64_t fs_do_close(int fd);
 
 /* fd 分配起点 = stdio 保留槽位。同一件事只留一个来源: fs_sys.h 的
@@ -3187,7 +3188,6 @@ static int64_t sys_openat_finish(int64_t fd, int flags) {
 }
 
 static int64_t sys_openat(int dirfd, const char *path, int flags, int mode) {
-    (void)dirfd;
 #ifdef HEPU_TRACE_LINUX_SYSCALL
     { char tp[128]; if (path && copy_user_path(tp, sizeof(tp), path) >= 0)
           vga_printf("[OPENAT] %s fl=%x\n", tp, (unsigned)flags); }
@@ -3196,23 +3196,37 @@ static int64_t sys_openat(int dirfd, const char *path, int flags, int mode) {
      * 它在 ring0 内执行 syscall 指令再次进入 syscall_entry_64，
      * swapgs 两次后 GS_BASE 变成 0，入口 push 到 BIOS IVT 的
      * 0xF000FF53... 上 => vector=0x8。内核受理端必须走 fs_do_open。 */
-    /* 本内核没有 cwd 之外的目录上下文；相对路径按根目录解析。 */
-    if (path) {
-        char probe[2];
-        /* 用户指针不能直接解引用：先探测首字节（copy_from_user 内部校验）。 */
-        if (copy_from_user(probe, path, 1) != 0) return HEPU_EFAULT;
-        if (probe[0] != '/') {
-            char kpath[256];
-            if (copy_user_path(kpath, sizeof(kpath), path) < 0) return HEPU_EFAULT;
-            char full[257];
-            full[0] = '/';
-            int i = 0;
-            while (kpath[i] && i < 254) { full[i + 1] = kpath[i]; i++; }
-            full[i + 1] = 0;
-            return sys_openat_finish(fs_do_open(full, flags, mode), flags);
+    /* D1 根因：相对路径曾被拼成 "/相对名" 后把内核缓冲传给 fs_do_open
+     * （它按用户指针再拷一次 -> EFAULT，dash 显示 EPERM），导致
+     * openat(AT_FDCWD, "foo") 读相对文件全部失败。AT_FDCWD 直接交给
+     * fs_do_open，由 copy_user_path 统一按进程 cwd 解析并归一化；
+     * 真实 dirfd 则把 fd 路径与相对名拼成绝对路径后走内核入口。 */
+    if (!path) return HEPU_EFAULT;
+    int64_t fd;
+    if (dirfd == -100) {
+        fd = fs_do_open(path, flags, mode);
+    } else {
+        char rel[256];
+        int n = copy_str_from_user(rel, path, sizeof(rel));
+        if (n < 0 || (size_t)n >= sizeof(rel) - 1) return HEPU_EFAULT;
+        char kp[512];
+        if (rel[0] == '/') {
+            if (fs_resolve_user_path(kp, sizeof(kp), rel) < 0) return HEPU_EFAULT;
+        } else {
+            char base[256], joined[512];
+            if (sys_fd_path_copy(dirfd, base, sizeof(base)) != 0) return HEPU_EBADF;
+            if (base[0] != '/') return HEPU_EBADF;
+            int oi = 0, bl = 0;
+            while (base[bl] && bl < 250) bl++;
+            for (int i = 0; i < bl; i++) joined[oi++] = base[i];
+            if (oi == 0 || joined[oi - 1] != '/') joined[oi++] = '/';
+            for (int i = 0; rel[i] && oi < 510; i++) joined[oi++] = rel[i];
+            joined[oi] = 0;
+            if (fs_resolve_user_path(kp, sizeof(kp), joined) < 0) return HEPU_EFAULT;
         }
+        fd = fs_do_open_kernel(kp, flags, mode);
     }
-    return sys_openat_finish(fs_do_open(path, flags, mode), flags);
+    return sys_openat_finish(fd, flags);
 }
 static int64_t sys_readlink(const char *path, uint64_t buf, int64_t bufsiz) {
     /* SYS-04b: 读 ext2 快速符号链接。内核先拷到 256 字节栈缓冲，再按实际

@@ -1,0 +1,1410 @@
+[Stage2_64] Starting...
+[Stage2_64] DBG: LM capable=YES
+[Stage2_64] DBG: cfg sector valid
+[Stage2_64] Boot menu starting...
+[Stage2_64] Saved boot choice found (ESC=menu, 2s)
+[Stage2_64] Setting VBE mode 1024x768x32...
+[M70] edid=0400x0300 mm=0104x00C3
+[M70] vbe candidates=0036
+[M70] edid picked=0400x0300x0018
+[Stage2_64] VBE mode set OK
+[Stage2_64] Loading kernel...
+[Stage2_64] Kernel loaded OK
+[Stage2_64] Entering protected mode...
+[Stage2_64] Protected mode OK
+[Stage2_64] Kernel copied to 0x100000
+[Stage2_64] CPU supports long mode
+[Stage2_64] Page tables built, enabling paging...
+LM>
+JMP>
+�-
+[UART] COM1 initialized at 115200 baud
+=== HepuOS 64-bit Kernel booting ===
+[OK] Long mode active
+[BOOT] cores cycles=0x3C230A6
+[BOOT] cores
+[INIT] phase:  cores subsystem 
+[OK] Physical memory manager initialized
+[BOOT] step1 done
+[BOOT] step2 done (drv_init)
+[OK] Kernel heap initialized
+[OK] Crypto core initialized
+[OK] PIT timer initialized
+[OK] Switched to kernel page tables
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x498CF86
+[BOOT] hw_driver
+[INIT] phase:  HW driver 
+[OK] Early IDT installed
+[GFX64] early fb text mirror active: 0x400x0x300
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[APIC] Switched to pure APIC mode
+[OK] TSS loaded (0x38)
+[APIC] timer calibrated: tick_hz=0x3BB3A12 ICR=0xF489 src=HPET
+[APIC] send INIT to CPU 0x1
+[APIC] INIT sent
+[APIC] send STARTUP vector=0x8 to CPU 0x1
+[SB18] cpu=0x0000000000000001 tss_sel=0x0000000000000048 rsp0=0x000000000024f460 rsp_now=0x0000000002dcacd0
+[SB17] cpu=0x0000000000000001 gs_percpu=0x0000000000331ce0
+[SB19] cpu=0x0000000000000001 lapic_id=0x0000000000000001 ver=0x0000000000000014
+[APIC] timer calibrated: tick_hz=0x3BB3A12 ICR=0xF489 src=HPET
+[APIC] STARTUP sent
+[OK] SMP done
+[BOOT] step5 done (SMP)
+0000000000331CA000000000002129500000000000331CA0[BOOT] security cycles=0x91A8EB6
+[BOOT] security
+[INIT] phase:  security encryption 
+[BOOT] fs cycles=0xA9FEE3E
+[BOOT] fs
+[INIT] phase:  fs 
+[OK] ext2 filesystem mounted
+[CONFORM64] read_c32=MISSING
+[CONFORM64] verify_c64=FROM_64BIT
+[BOOT] step6 done (ext2)
+[EVENT] early save to /hepu_events.log
+[GFX64] boot mode table: 0x6 entries
+[GFX64] bochs dispi 0x400x0x300x32
+[GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+[OK] Graphics initialized
+[BOOT] net cycles=0xFF41312
+[BOOT] net
+[INIT] phase:  net proto 
+[OK] Ethernet driver initialized
+[OK] Network stack initialized (ETH/ARP/IP/IPv6/ICMP/ICMPv6/UDP/TCP)
+[BOOT] sys_service cycles=0x102B5006
+[BOOT] sys_service
+[INIT] phase:  system service 
+[SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+[UART] COM1 initialized at 115200 baud
+[OK] All drivers registered to unified framework
+[BOOT] app_framework cycles=0x11A387D8
+[BOOT] app_framework
+[INIT] phase:  app framework 
+[DESKTOP64] Desktop initialized: 1024x768
+[INIT] Desktop environment ready
+[LUA64] selftest start
+hepu lua Lua 5.4
+sum(1..100)=5050
+sqrt2=1.414213
+table=1,4,9,16,25
+acc=66666.6666
+[LUA64] selftest result: ok
+[HPET] tick对账 kernel_tick=0xC1 hpet_tick=0x7
+[EVENT] saved to /hepu_events.log
+[RSA] sig verify init 
+[RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+[ECDHE] ECDHE init 
+[ECDHE] supports: secp256r1, secp384r1, secp521r1, X25519
+[X509] cert verify init 
+[X509] supports RSA/ECDSA, SHA1/SHA256/SHA384/SHA512
+[TLS] TLS/SSL encryption transport init 
+[TLS] supports TLS 1.2/1.3, AES-128/256-GCM
+[TLS-CRYPTO] initialized
+[TLS-HS] TLS handshake module init 
+[TLS-HS] integrated: ECDHE+RSA+HKDF+X.509
+[TLS-CLIENT] initialized (TLS 1.2)
+[TLS-REC] TLS 1.3 record layer initialized
+[OK] Crypto full + TLS ready
+[REG] user programs registered, starting autorun set...
+[REG] exec /bin/hello.elf[USER64] exec: /bin/hello.elf
+[USER64] exec: read 9368 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x3
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x8C3, memsz=0x8C3
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x250, memsz=0x250
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/hello.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/hello.elf (CR3=0x0000000002EF4000)
+========================================
+  HepuOS 64-bit User Mode Application
+  Hello World from ELF64 user space!
+========================================
+
+This program runs in ring 3 (user mode).
+It uses syscall instruction to request
+kernel services.
+
+PID: 100
+System time: 1798283342
+
+System calls tested:
+  - write (fd=1, stdout)
+  - getpid
+  - time
+  - exit (code=0)
+
+User mode application completed.
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/hello.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+[USER64] exec: read 9160 bytes
+[USER64] exec: entry=0x0000000040000590
+[ELF64] Loading ELF64: entry=0x40000590, phdr=0x3
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x663, memsz=0x663
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x180, memsz=0x180
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000590)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x00000000008EA600 (exec stack copy skipped)
+[USER64] Switching to user process /bin/sec_test.elf (CR3=0x0000000002EF4000)
+SEC-OK valid user write
+valid    write ret=24 (expect 24)
+[SECURITY] copy_from_user: invalid user address 0x...
+kernel   write ret=-1 (expect -1)
+[SECURITY] copy_from_user: invalid user address 0x...
+unmapped write ret=-1 (expect -1, no crash)
+SEC-TEST DONE
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/clone_test.elf rc=-2
+ -> not found
+[REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+[USER64] exec: read 9088 bytes
+[USER64] exec: entry=0x00000000400000F0
+[ELF64] Loading ELF64: entry=0x400000F0, phdr=0x4
+[ELF64] Total memory needed: 0x3000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x43A, memsz=0x43A
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x79, memsz=0x79
+[ELF64] Segment 0x2: vaddr=0x40002000, filesz=0x0, memsz=0x2E0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 3 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x00000000008EA600 (exec stack copy skipped)
+[USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002EF4000)
+PID PPID STATE PRI PAGES NAME
+0 0 RUN 0 0 idle
+901 0 RUN 0 0 idle1
+1 0 READY 0 4 kbeat
+2 0 READY 2 4 khouse
+3 0 READY 3 4 kstat
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 8912 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x4
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x3A2, memsz=0x3A2
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x5C, memsz=0x5C
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x40000120 phnum=0x4 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x2EF7C78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x00000000008EA600 (exec stack copy skipped)
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002EF4000)
+pid=100 uid=0 euid=0 gid=0 egid=0
+clock_gettime ret=0 sec=1798283342 nsec=0
+OK
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=00000300 bytes=00300000 old_pages=00000000 w=00000400 h=00000300
+[GFXDB] backend equivalence PASS bpp=0x20 lfb=0x52F49DC5 exp=0x52F49DC5 mirror=0x52F49DC5
+[SELFTEST] /sdlinput_cmd -> /bin/dash
+[USER64] exec: /bin/dash
+[USER64] exec: read 125640 bytes
+[USER64] exec: entry=0x0000000000004760
+[USER64] exec: dynamic ELF, interpreter=/lib64/ld-linux-x86-64.so.2
+[USER64] PIE load bias: base=0x50000000 size=0x22000
+[ELF64] Loading ELF64: entry=0x4760, phdr=0xD
+[ELF64] Total memory needed: 0x22000 bytes (code_start=0x0, map_at=0x50000000)
+[ELF64] Segment 0x2: vaddr=0x0, filesz=0x36D8, memsz=0x36D8
+[ELF64] Segment 0x3: vaddr=0x4000, filesz=0x12BB9, memsz=0x12BB9
+[ELF64] Segment 0x4: vaddr=0x17000, filesz=0x5864, memsz=0x5864
+[ELF64] Segment 0x5: vaddr=0x1DE30, filesz=0x1410, memsz=0x4140
+[ELF64] ELF loaded successfully
+[ELF64] Loading ELF64: entry=0x202B0, phdr=0xB
+[ELF64] Total memory needed: 0x3C000 bytes (code_start=0x0, map_at=0x60000000)
+[ELF64] Segment 0x0: vaddr=0x0, filesz=0x1B50, memsz=0x1B50
+[ELF64] Segment 0x1: vaddr=0x2000, filesz=0x29335, memsz=0x29335
+[ELF64] Segment 0x2: vaddr=0x2C000, filesz=0xAEFC, memsz=0xAEFC
+[ELF64] Segment 0x3: vaddr=0x38620, filesz=0x2AF0, memsz=0x2CB8
+[ELF64] ELF loaded successfully
+[USER64] interpreter loaded at 0x60000000, entry=0x600202B0
+[USER64] Mapped code: 34 pages @ 0x0000000050000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x50000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x60000000 ent=0x50004760 phnum=0xD phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x2EF7C90
+[UPROC] stack argc=0x2
+[UPROC] argv[0x0]=/bin/dash
+[UPROC] argv[0x1]=/bin/p14_gate.sh
+[USER64] initial stack: rsp=0x6FFFFC90 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/dash (PID=100, entry=0x00000000600202B0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x00000000008EA600 (exec stack copy skipped)
+[USER64] Switching to user process /bin/dash (CR3=0x0000000002EF4000)
+[UNAME buf=0x1879045808]
+[MM-FILE] PRIVATE fd=3 off=0 len=2264656 -> va=64000000
+[MM-FILE] PRIVATE fd=3 off=163840 len=1658880 -> va=64028000
+[MM-FILE] PRIVATE fd=3 off=1822720 len=360448 -> va=641BD000
+[MM-FILE] PRIVATE fd=3 off=2183168 len=24576 -> va=64216000
+P14-G3-START
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x500218A0 w0x3=0x50021940 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=4, prio=2)
+[USER64] fork child user slot pid=0x4 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 4
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x4
+[EXECVE] enter path=/usr/bin/hepu-cc pidx=5 ppid=4 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hepu-cc envc=2
+[USER64] exec: /usr/bin/hepu-cc
+[USER64] exec: read 432616 bytes
+[USER64] exec: entry=0x00000000400018FD
+[ELF64] Loading ELF64: entry=0x400018FD, phdr=0x7
+[ELF64] Total memory needed: 0x8A000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1E8, memsz=0x1E8
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x49DE4, memsz=0x49DE4
+[ELF64] Segment 0x2: vaddr=0x4004B000, filesz=0x12C58, memsz=0x12C58
+[ELF64] Segment 0x3: vaddr=0x4005F6B0, filesz=0xC98, memsz=0x2A6B0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 138 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x400018FD phnum=0x7 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3904C38
+[UPROC] stack argc=0x4
+[UPROC] argv[0x0]=/usr/bin/hepu-cc
+[UPROC] argv[0x1]=hug.c
+[UPROC] argv[0x2]=-o
+[UPROC] argv[0x3]=/usr/bin/hug
+[USER64] initial stack: rsp=0x6FFFFC38 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hepu-cc (PID=102, entry=0x00000000400018FD)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hepu-cc (CR3=0x0000000003902000)
+[IPV6] DAD valid fe80:0:0:0:21a:36ff:fe5d:a7c9 (link-local)
+[IPV6] MLDv2 report groups=2
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1074028203
+[WAIT] ret=4
+P14_HUG_BUILD_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021848 w0x3=0x500218B0 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=5, prio=2)
+[USER64] fork child user slot pid=0x5 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 5
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x5
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=5 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3914C58
+[UPROC] stack argc=0x2
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=--version
+[USER64] initial stack: rsp=0x6FFFFC58 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x0000000003912000)
+hug 0.3.0
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=5
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x500218A8 w0x3=0x50021950 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=6, prio=2)
+[USER64] fork child user slot pid=0x6 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 6
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x6
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hepu-cc pidx=5 ppid=6 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hepu-cc envc=2
+[USER64] exec: /usr/bin/hepu-cc
+[USER64] exec: read 432616 bytes
+[USER64] exec: entry=0x00000000400018FD
+[ELF64] Loading ELF64: entry=0x400018FD, phdr=0x7
+[ELF64] Total memory needed: 0x8A000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1E8, memsz=0x1E8
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x49DE4, memsz=0x49DE4
+[ELF64] Segment 0x2: vaddr=0x4004B000, filesz=0x12C58, memsz=0x12C58
+[ELF64] Segment 0x3: vaddr=0x4005F6B0, filesz=0xC98, memsz=0x2A6B0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 138 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x400018FD phnum=0x7 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3924C28
+[UPROC] stack argc=0x4
+[UPROC] argv[0x0]=/usr/bin/hepu-cc
+[UPROC] argv[0x1]=hbuild.c
+[UPROC] argv[0x2]=-o
+[UPROC] argv[0x3]=/usr/bin/hbuild
+[USER64] initial stack: rsp=0x6FFFFC28 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hepu-cc (PID=102, entry=0x00000000400018FD)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hepu-cc (CR3=0x0000000003922000)
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1074028203
+[WAIT] ret=6
+P14_HBUILD_BUILD_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021868 w0x3=0x500218E0 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=7, prio=2)
+[USER64] fork child user slot pid=0x7 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 7
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x7
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hbuild pidx=5 ppid=7 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hbuild envc=2
+[USER64] exec: /usr/bin/hbuild
+[USER64] exec: read 88657 bytes
+[USER64] exec: entry=0x00000000500052C0
+[ELF64] Loading ELF64: entry=0x500052C0, phdr=0x8
+[ELF64] Total memory needed: 0x1A000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x42C0, memsz=0x42C0
+[ELF64] Segment 0x1: vaddr=0x500052C0, filesz=0xDCF0, memsz=0xDCF0
+[ELF64] Segment 0x2: vaddr=0x50013FB0, filesz=0x28C0, memsz=0x28C0
+[ELF64] Segment 0x3: vaddr=0x50017870, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500188F8, filesz=0x324, memsz=0x15A8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 26 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x500052C0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3934C58
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/usr/bin/hbuild
+[UPROC] argv[0x1]=init
+[UPROC] argv[0x2]=hello
+[USER64] initial stack: rsp=0x6FFFFC58 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hbuild (PID=102, entry=0x00000000500052C0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hbuild (CR3=0x0000000003932000)
+[hbuild] initialized hello
+  hello/hepu.json
+  hello/src/main.c
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342250048
+[WAIT] ret=7
+P14_INIT_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021840 w0x3=0x500218A0 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=8, prio=2)
+[USER64] fork child user slot pid=0x8 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 8
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x8
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hbuild pidx=5 ppid=8 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hbuild envc=2
+[USER64] exec: /usr/bin/hbuild
+[USER64] exec: read 88657 bytes
+[USER64] exec: entry=0x00000000500052C0
+[ELF64] Loading ELF64: entry=0x500052C0, phdr=0x8
+[ELF64] Total memory needed: 0x1A000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x42C0, memsz=0x42C0
+[ELF64] Segment 0x1: vaddr=0x500052C0, filesz=0xDCF0, memsz=0xDCF0
+[ELF64] Segment 0x2: vaddr=0x50013FB0, filesz=0x28C0, memsz=0x28C0
+[ELF64] Segment 0x3: vaddr=0x50017870, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500188F8, filesz=0x324, memsz=0x15A8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 26 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x500052C0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3944C58
+[UPROC] stack argc=0x2
+[UPROC] argv[0x0]=/usr/bin/hbuild
+[UPROC] argv[0x1]=build
+[USER64] initial stack: rsp=0x6FFFFC58 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hbuild (PID=102, entry=0x00000000500052C0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hbuild (CR3=0x0000000003942000)
+[hbuild] hello 0.1.0 (executable), 1 source(s)
+[hbuild] cc -o build/hello (1 source(s), target=native)
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x331CE0 retrip=0x50011E15 ursp=0x6FFDBC90 w0x0=0x7FFFFFFC7FFBFEFF w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x3942000 cr3=0x3942000
+[ASPACE] fork: user aspace copied pml4=0x3A66000 pd1[128] parent=0x3A47027 child=0x3A6A027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=9, prio=2)
+[USER64] fork child user slot pid=0x9 slot=0x1 proc64=0x6
+[SYSCALL] fork() created child pid: 9
+[FORKPLACE] parent_cpu=0x1 target_cpu=0x0 pid=0x9
+[FORKTRAMP] cpu=0x0 idx=0x6 pid=0x9
+[WAIT] pid=9 opt=0
+[EXECVE] enter path=/usr/bin/hepu-cc pidx=6 ppid=9 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hepu-cc envc=3
+[USER64] exec: /usr/bin/hepu-cc
+[USER64] exec: read 432616 bytes
+[USER64] exec: entry=0x00000000400018FD
+[ELF64] Loading ELF64: entry=0x400018FD, phdr=0x7
+[ELF64] Total memory needed: 0x8A000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1E8, memsz=0x1E8
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x49DE4, memsz=0x49DE4
+[ELF64] Segment 0x2: vaddr=0x4004B000, filesz=0x12C58, memsz=0x12C58
+[ELF64] Segment 0x3: vaddr=0x4005F6B0, filesz=0xC98, memsz=0x2A6B0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 138 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x400018FD phnum=0x7 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3BADC28
+[UPROC] stack argc=0x4
+[UPROC] argv[0x0]=/usr/bin/hepu-cc
+[UPROC] argv[0x1]=src/main.c
+[UPROC] argv[0x2]=-o
+[UPROC] argv[0x3]=build/hello
+[USER64] initial stack: rsp=0x6FFFFC28 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hepu-cc (PID=103, entry=0x00000000400018FD)
+[USER64] exec: process created (PID=103)
+[UPROC] pid=103 slot=3 active=1
+[USER64] Switching to user process /usr/bin/hepu-cc (CR3=0x0000000003BAB000)
+
+[SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1074028203
+[WAIT] ret=9
+[hbuild] built build/hello size=11080 fnv1a64=d1a4cfbb6d15febc target=native
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342250048
+[WAIT] ret=8
+P14_BUILD_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021840 w0x3=0x500218A0 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=10, prio=2)
+[USER64] fork child user slot pid=0xA slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 10
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0xA
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hbuild pidx=5 ppid=10 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hbuild envc=2
+[USER64] exec: /usr/bin/hbuild
+[USER64] exec: read 88657 bytes
+[USER64] exec: entry=0x00000000500052C0
+[ELF64] Loading ELF64: entry=0x500052C0, phdr=0x8
+[ELF64] Total memory needed: 0x1A000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x42C0, memsz=0x42C0
+[ELF64] Segment 0x1: vaddr=0x500052C0, filesz=0xDCF0, memsz=0xDCF0
+[ELF64] Segment 0x2: vaddr=0x50013FB0, filesz=0x28C0, memsz=0x28C0
+[ELF64] Segment 0x3: vaddr=0x50017870, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500188F8, filesz=0x324, memsz=0x15A8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 26 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x500052C0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3954C58
+[UPROC] stack argc=0x2
+[UPROC] argv[0x0]=/usr/bin/hbuild
+[UPROC] argv[0x1]=pack
+[USER64] initial stack: rsp=0x6FFFFC58 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hbuild (PID=102, entry=0x00000000500052C0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hbuild (CR3=0x0000000003952000)
+[hbuild] hello 0.1.0 (executable), 1 source(s)
+[hbuild] cc -o build/hello (1 source(s), target=native)
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x331CE0 retrip=0x50011E15 ursp=0x6FFDADF0 w0x0=0x7FFFFFFC7FFBFEFF w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x3952000 cr3=0x3952000
+[ASPACE] fork: user aspace copied pml4=0x3A76000 pd1[128] parent=0x3A57027 child=0x3A7A027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=11, prio=2)
+[USER64] fork child user slot pid=0xB slot=0x1 proc64=0x6
+[SYSCALL] fork() created child pid: 11
+[FORKPLACE] parent_cpu=0x1 target_cpu=0x0 pid=0xB
+[WAIT] pid=11 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x6 pid=0xB
+[EXECVE] enter path=/usr/bin/hepu-cc pidx=6 ppid=11 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hepu-cc envc=3
+[USER64] exec: /usr/bin/hepu-cc
+[USER64] exec: read 432616 bytes
+[USER64] exec: entry=0x00000000400018FD
+[ELF64] Loading ELF64: entry=0x400018FD, phdr=0x7
+[ELF64] Total memory needed: 0x8A000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1E8, memsz=0x1E8
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x49DE4, memsz=0x49DE4
+[ELF64] Segment 0x2: vaddr=0x4004B000, filesz=0x12C58, memsz=0x12C58
+[ELF64] Segment 0x3: vaddr=0x4005F6B0, filesz=0xC98, memsz=0x2A6B0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 138 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x400018FD phnum=0x7 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3BCDC28
+[UPROC] stack argc=0x4
+[UPROC] argv[0x0]=/usr/bin/hepu-cc
+[UPROC] argv[0x1]=src/main.c
+[UPROC] argv[0x2]=-o
+[UPROC] argv[0x3]=build/hello
+[USER64] initial stack: rsp=0x6FFFFC28 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hepu-cc (PID=103, entry=0x00000000400018FD)
+[USER64] exec: process created (PID=103)
+[UPROC] pid=103 slot=3 active=1
+[USER64] Switching to user process /usr/bin/hepu-cc (CR3=0x0000000003BCB000)
+
+[SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1074028203
+[WAIT] ret=11
+[hbuild] built build/hello size=11080 fnv1a64=d1a4cfbb6d15febc target=native
+[hbuild] hug pack .hbuild_pack -> build/hello.hug
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x331CE0 retrip=0x50011E15 ursp=0x6FFF2780 w0x0=0x7FFFFFFC7FFBFEFF w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x50010EDF w0x6=0x0 w0x7=0x6FFF274E
+[FORKDBG] proc_pml4=0x3952000 cr3=0x3952000
+[ASPACE] fork: user aspace copied pml4=0x3A76000 pd1[128] parent=0x3A57027 child=0x3A7A027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=12, prio=2)
+[USER64] fork child user slot pid=0xC slot=0x1 proc64=0x6
+[SYSCALL] fork() created child pid: 12
+[FORKPLACE] parent_cpu=0x1 target_cpu=0x0 pid=0xC
+[WAIT] pid=12 opt=0
+[FORKTRAMP] cpu=0x0 idx=0x6 pid=0xC
+[EXECVE] enter path=/usr/bin/hug pidx=6 ppid=12 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=3
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000001 ph1=0x0 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3BDDC28
+[UPROC] stack argc=0x4
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=pack
+[UPROC] argv[0x2]=.hbuild_pack
+[UPROC] argv[0x3]=build/hello.hug
+[USER64] initial stack: rsp=0x6FFFFC28 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=103, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=103)
+[UPROC] pid=103 slot=3 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x0000000003BDB000)
+HUG3 PACK OK file=build/hello.hug total=11544 manifest=267 index=89 data=11080 files=1 blocks=1 crc32=776af4e1
+
+[SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1342300537
+[WAIT] ret=12
+[hbuild] packed build/hello.hug
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342250048
+[WAIT] ret=10
+P14_PACK_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021870 w0x3=0x500218F0 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=13, prio=2)
+[USER64] fork child user slot pid=0xD slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 13
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0xD
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=13 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3964C48
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=verify
+[UPROC] argv[0x2]=build/hello.hug
+[USER64] initial stack: rsp=0x6FFFFC48 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x0000000003962000)
+HUG3 VERIFY OK (files=1, blocks=1, data=11080, signature=unsigned)
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=13
+P14_VERIFY_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021870 w0x3=0x500218F0 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=14, prio=2)
+[USER64] fork child user slot pid=0xE slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 14
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0xE
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=14 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3974C48
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=info
+[UPROC] argv[0x2]=build/hello.hug
+[USER64] initial stack: rsp=0x6FFFFC48 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x0000000003972000)
+format: HUG3
+app_id: com.hepu.hello
+app_name: hello
+version: 0.1.0 (version_code=1)
+runtime: native64 session: none
+target_arch: x86_64
+entry: bin/hello
+files: 1 blocks: 1
+manifest: offset=96 size=267 crc32=776af4e1
+index: offset=368 size=89
+data: offset=464 stored=11080
+signature: unsigned
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=14
+P14_INFO_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021870 w0x3=0x500218F0 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=15, prio=2)
+[USER64] fork child user slot pid=0xF slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 15
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0xF
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=15 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3984C48
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=install
+[UPROC] argv[0x2]=build/hello.hug
+[USER64] initial stack: rsp=0x6FFFFC48 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x0000000003982000)
+HUG3 INSTALL OK app_id=com.hepu.hello
+  root: /data/apps/com.hepu.hello
+  manifest: /data/apps/com.hepu.hello/manifest.json
+  entry: /data/apps/com.hepu.hello/bin/hello
+  files: 1 blocks: 1
+  registry: /data/apps/registry.tsv
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=15
+P14_INSTALL_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021830 w0x3=0x50021890 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=16, prio=2)
+[USER64] fork child user slot pid=0x10 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 16
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x10
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/data/apps/com.hepu.hello/bin/hello pidx=5 ppid=16 slot=1
+[SYSCALL] execve() -> hepu_exec: /data/apps/com.hepu.hello/bin/hello envc=2
+[USER64] exec: /data/apps/com.hepu.hello/bin/hello
+[USER64] exec: read 11080 bytes
+[USER64] exec: entry=0x0000000050002660
+[ELF64] Loading ELF64: entry=0x50002660, phdr=0x8
+[ELF64] Total memory needed: 0x7000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x1660, memsz=0x1660
+[ELF64] Segment 0x1: vaddr=0x50002660, filesz=0xE48, memsz=0xE48
+[ELF64] Segment 0x2: vaddr=0x500044A8, filesz=0x5B, memsz=0x5B
+[ELF64] Segment 0x3: vaddr=0x50005508, filesz=0x78, memsz=0x78
+[ELF64] Segment 0x4: vaddr=0x50006580, filesz=0x160, memsz=0x790
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 7 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50002660 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3994C58
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/data/apps/com.hepu.hello/bin/hello
+[USER64] initial stack: rsp=0x6FFFFC58 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /data/apps/com.hepu.hello/bin/h (PID=102, entry=0x0000000050002660)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /data/apps/com.hepu.hello/bin/h (CR3=0x0000000003992000)
+HELLO-NATIVE-OK
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342188858
+[WAIT] ret=16
+P14_RUN_INSTALLED_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x500218A8 w0x3=0x50021950 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=17, prio=2)
+[USER64] fork child user slot pid=0x11 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 17
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x11
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=17 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x39A4C28
+[UPROC] stack argc=0x4
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=unpack
+[UPROC] argv[0x2]=build/hello.hug
+[UPROC] argv[0x3]=/tmp/hello_unpack
+[USER64] initial stack: rsp=0x6FFFFC28 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x00000000039A2000)
+HUG3 UNPACK OK -> /tmp/hello_unpack (files=1, blocks=1)
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=17
+P14_UNPACK_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021828 w0x3=0x50021880 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=18, prio=2)
+[USER64] fork child user slot pid=0x12 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 18
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x12
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/tmp/hello_unpack/bin/hello pidx=5 ppid=18 slot=1
+[SYSCALL] execve() -> hepu_exec: /tmp/hello_unpack/bin/hello envc=2
+[USER64] exec: /tmp/hello_unpack/bin/hello
+[USER64] exec: read 11080 bytes
+[USER64] exec: entry=0x0000000050002660
+[ELF64] Loading ELF64: entry=0x50002660, phdr=0x8
+[ELF64] Total memory needed: 0x7000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x1660, memsz=0x1660
+[ELF64] Segment 0x1: vaddr=0x50002660, filesz=0xE48, memsz=0xE48
+[ELF64] Segment 0x2: vaddr=0x500044A8, filesz=0x5B, memsz=0x5B
+[ELF64] Segment 0x3: vaddr=0x50005508, filesz=0x78, memsz=0x78
+[ELF64] Segment 0x4: vaddr=0x50006580, filesz=0x160, memsz=0x790
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 7 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50002660 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x39B4C68
+[UPROC] stack argc=0x1
+[UPROC] argv[0x0]=/tmp/hello_unpack/bin/hello
+[USER64] initial stack: rsp=0x6FFFFC68 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /tmp/hello_unpack/bin/hello (PID=102, entry=0x0000000050002660)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /tmp/hello_unpack/bin/hello (CR3=0x00000000039B2000)
+HELLO-NATIVE-OK
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342188858
+[WAIT] ret=18
+P14_RUN_UNPACKED_RC=0
+P14-LEGACY-START
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021888 w0x3=0x50021920 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=19, prio=2)
+[USER64] fork child user slot pid=0x13 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 19
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x13
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=19 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x39C4C38
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=verify
+[UPROC] argv[0x2]=/usr/share/hugtests/legacy_hug0.hug
+[USER64] initial stack: rsp=0x6FFFFC38 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x00000000039C2000)
+HUG0 VERIFY OK
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=19
+P14_HUG0_VERIFY_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021888 w0x3=0x50021920 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=20, prio=2)
+[USER64] fork child user slot pid=0x14 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 20
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x14
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=20 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x39D4C38
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=info
+[UPROC] argv[0x2]=/usr/share/hugtests/legacy_hug0.hug
+[USER64] initial stack: rsp=0x6FFFFC38 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x00000000039D2000)
+format: HUG0 (legacy kernel loader format)
+app_id: com.hepu.app
+app_name: hello.elf
+version: 1.0.0
+manifest: offset=64 size=108
+code: offset=172 size=7520
+entry_point: 0x0 flags: 0x0
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=20
+P14_HUG0_INFO_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021888 w0x3=0x50021920 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=21, prio=2)
+[USER64] fork child user slot pid=0x15 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 21
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x15
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=21 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x39E4C38
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=verify
+[UPROC] argv[0x2]=/usr/share/hugtests/legacy_hug1.hug
+[USER64] initial stack: rsp=0x6FFFFC38 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x00000000039E2000)
+HUG1 VERIFY OK
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=21
+P14_HUG1_VERIFY_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021888 w0x3=0x50021920 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=22, prio=2)
+[USER64] fork child user slot pid=0x16 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 22
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x16
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=22 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x39F4C38
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=info
+[UPROC] argv[0x2]=/usr/share/hugtests/legacy_hug1.hug
+[USER64] initial stack: rsp=0x6FFFFC38 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x00000000039F2000)
+format: HUG1 (legacy release format)
+app_id: com.hepu.hello
+app_name: 你好赫普
+version: 1.0.0
+manifest: offset=64 size=324 (zlib, raw=543)
+payload: offset=388 size=260 (zlib, raw=324)
+signature: none (unsigned)
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=22
+P14_HUG1_INFO_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x500218C0 w0x3=0x50021980 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3700000 pd1[128] parent=0x3632027 child=0x3703027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=23, prio=2)
+[USER64] fork child user slot pid=0x17 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 23
+[WAIT] pid=-1 opt=0
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x17
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=23 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3A04C18
+[UPROC] stack argc=0x4
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=unpack
+[UPROC] argv[0x2]=/usr/share/hugtests/legacy_hug1.hug
+[UPROC] argv[0x3]=/tmp/legacy1_unpack
+[USER64] initial stack: rsp=0x6FFFFC18 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x0000000003A02000)
+HUG1 UNPACK OK -> /tmp/legacy1_unpack (files=1)
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=23
+P14_HUG1_UNPACK_RC=0
+HUG1-MANIFEST-OK
+HUG1-PAYLOAD-OK
+P14-RES-START
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x500218B8 w0x3=0x50021970 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3702000 pd1[128] parent=0x3632027 child=0x3705027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=24, prio=2)
+[USER64] fork child user slot pid=0x18 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 24
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x18
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=24 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3A18C28
+[UPROC] stack argc=0x4
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=pack
+[UPROC] argv[0x2]=/usr/share/hugtests/resapp
+[UPROC] argv[0x3]=/tmp/resdemo.hug
+[USER64] initial stack: rsp=0x6FFFFC28 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x0000000003A16000)
+HUG2 PACK OK file=/tmp/resdemo.hug total=37877 manifest=337 elf=37440 resources=29 count=1 crc32=cf1a0f69
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=24
+P14_RESPACK_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021878 w0x3=0x50021900 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3702000 pd1[128] parent=0x3632027 child=0x3705027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=25, prio=2)
+[USER64] fork child user slot pid=0x19 slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 25
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x19
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=25 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3A28C48
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=verify
+[UPROC] argv[0x2]=/tmp/resdemo.hug
+[USER64] initial stack: rsp=0x6FFFFC48 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x0000000003A26000)
+HUG2 VERIFY OK (manifest_crc32=cf1a0f69, elf=37440, resources=29, signature=unsigned)
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=25
+P14_RESVERIFY_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021878 w0x3=0x50021900 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3702000 pd1[128] parent=0x3632027 child=0x3705027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=26, prio=2)
+[USER64] fork child user slot pid=0x1A slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 26
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x1A
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=26 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3A38C48
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=info
+[UPROC] argv[0x2]=/tmp/resdemo.hug
+[USER64] initial stack: rsp=0x6FFFFC48 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x0000000003A36000)
+format: HUG2
+app_id: com.hepu.resdemo
+app_name: resdemo
+version: 0.1.0
+abi: hepu-elf64 (header abi_version=1)
+entry: bin/hello
+manifest: offset=64 size=337 crc32=cf1a0f69
+elf: offset=408 size=37440 type=ET_EXEC entry=0x5000001f abi=linux-compat
+resources: offset=37848 stored=29 raw=29 flags2=0 count=1
+  res[0]: res/msg.txt (12 bytes)
+signature: none (unsigned)
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=26
+P14_RESINFO_RC=0
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x500218A8 w0x3=0x50021950 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3702000 pd1[128] parent=0x3632027 child=0x3705027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=27, prio=2)
+[USER64] fork child user slot pid=0x1B slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 27
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x1B
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=27 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3A48C28
+[UPROC] stack argc=0x4
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=unpack
+[UPROC] argv[0x2]=/tmp/resdemo.hug
+[UPROC] argv[0x3]=/tmp/res_unpack
+[USER64] initial stack: rsp=0x6FFFFC28 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x0000000003A46000)
+HUG2 UNPACK OK -> /tmp/res_unpack (resources=1)
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=27
+P14_RESUNPACK_RC=0
+RES-UNPACK-OK
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x331CA0 retrip=0x640EAB0C ursp=0x6FFFF950 w0x0=0x0 w0x1=0x68012440 w0x2=0x50021878 w0x3=0x50021900 w0x4=0x500185E5 w0x5=0xFFFFFFFF00000000 w0x6=0x1 w0x7=0x50007369
+[FORKDBG] proc_pml4=0x2EF4000 cr3=0x2EF4000
+[ASPACE] fork: user aspace copied pml4=0x3702000 pd1[128] parent=0x3632027 child=0x3705027
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=28, prio=2)
+[USER64] fork child user slot pid=0x1C slot=0x1 proc64=0x5
+[SYSCALL] fork() created child pid: 28
+[FORKTRAMP] cpu=0x1 idx=0x5 pid=0x1C
+[WAIT] pid=-1 opt=0
+[EXECVE] enter path=/usr/bin/hug pidx=5 ppid=28 slot=1
+[SYSCALL] execve() -> hepu_exec: /usr/bin/hug envc=2
+[USER64] exec: /usr/bin/hug
+[USER64] exec: read 148227 bytes
+[USER64] exec: entry=0x0000000050004FC0
+[ELF64] Loading ELF64: entry=0x50004FC0, phdr=0x8
+[ELF64] Total memory needed: 0x29000 bytes (code_start=0x50000000, map_at=0x50000000)
+[ELF64] Segment 0x0: vaddr=0x50000000, filesz=0x3FC0, memsz=0x3FC0
+[ELF64] Segment 0x1: vaddr=0x50004FC0, filesz=0x1A8E8, memsz=0x1A8E8
+[ELF64] Segment 0x2: vaddr=0x500208A8, filesz=0x4A84, memsz=0x4A84
+[ELF64] Segment 0x3: vaddr=0x50026330, filesz=0x88, memsz=0x88
+[ELF64] Segment 0x4: vaddr=0x500273B8, filesz=0x284, memsz=0xCA8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 41 pages @ 0x0000000050000000
+[EXECDBG] phdr_va=0x50000040 ok=0x1 ph0=0x400000006 ph1=0x40 interp=0x0 ent=0x50004FC0 phnum=0x8 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x3A58C48
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/usr/bin/hug
+[UPROC] argv[0x1]=install
+[UPROC] argv[0x2]=/tmp/resdemo.hug
+[USER64] initial stack: rsp=0x6FFFFC48 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /usr/bin/hug (PID=102, entry=0x0000000050004FC0)
+[USER64] exec: process created (PID=102)
+[UPROC] pid=102 slot=2 active=1
+[USER64] Switching to user process /usr/bin/hug (CR3=0x0000000003A56000)
+HUG2 INSTALL OK app_id=com.hepu.resdemo
+  root: /data/apps/com.hepu.resdemo
+  manifest: /data/apps/com.hepu.resdemo/manifest.json
+  entry: /data/apps/com.hepu.resdemo/bin/hello
+  resources: 1
+  registry: /data/apps/registry.tsv
+
+[SYSCALL64] fork-child exit pidx=5 code=0 curidx=5 retrip=1342300537
+[WAIT] ret=28
+P14_RESINSTALL_RC=0
+RES-INSTALL-OK
+P14-G3-DONE
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/dash rc=100
+[SELFTEST] cmd returned 100
+[USB64] No UHCI controller found
+[EHCI64] No EHCI controller found
+[XHCI] Controller not found
+[SERVICES] gui active healthy
+[SERVICES] start late boot service ...
+[SERVICES] start: residentd
+[PROC64] Created process: residentd (pid=29, prio=2)
+[RESIDENT] spawn pid=0x1D cpu=0x1
+[RESIDENT] launching user ELF on AP
+[USER64] exec: /bin/resident.elf
+[USER64] exec: read 13936 bytes
+[USER64] exec: entry=0x0000000040001230
+[ELF64] Loading ELF64: entry=0x40001230, phdr=0x4
+[ELF64] Total memory needed: 0x4000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1621, memsz=0x1621
+[ELF64] Segment 0x1: vaddr=0x40002000, filesz=0x217, memsz=0x217
+[ELF64] Segment 0x2: vaddr=0x40003000, filesz=0x0, memsz=0x11C
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 4 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/resident.elf (PID=100, entry=0x0000000040001230)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/resident.elf (CR3=0x0000000002EF4000)
+[SERVICES] started: residentd (healthy)
+[RESIDENT] start
+[SERVICES] late boot services started: 1
+[DESKTOP64] Starting final userspace desktop (udesk)
+[USER64] exec: /bin/udesk64.elf
+[USER64] exec: read 22416 bytes
+[USER64] exec: entry=0x00000000400019D0
+[ELF64] Loading ELF64: entry=0x400019D0, phdr=0x4
+[ELF64] Total memory needed: 0x7000 bytes (code_start=0x40000000, map_at=0x40000000)
+[RESIDENT] data link ready
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2F08, memsz=0x2F08
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0xBFD, memsz=0xBFD
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x14, memsz=0x2464
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 7 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/udesk64.elf (PID=101, entry=0x00000000400019D0)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[UPROC-EXEC] no owned stack range for rsp=0x00000000008EA590 (exec stack copy skipped)
+[USER64] Switching to user process /bin/udesk64.elf (CR3=0x0000000003649000)
+[UDESK] start: 64-bit user desktop
+[DESK-SHELL] K2.1 multi-window userspace desktop pid=101
+
+!!! STACK SMASHING DETECTED !!!
+
+!!! STACK SMASHING DETECTED !!!
+
+!!! ST
+!!! STACK SMASHING DETECTED !!!
+Return addr: 0x54454420474E4948

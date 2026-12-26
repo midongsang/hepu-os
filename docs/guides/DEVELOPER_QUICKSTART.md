@@ -15,7 +15,7 @@ source_of_truth: docs/planning/DEV_ENABLEMENT_ROUTE_2026-12-26.md
 2. 把已有的 Linux 软件/游戏导入 HepuOS；
 3. 给安卓「赫普服务」写 arm64 原生小程序/共享画布应用。
 
-> **状态（2026-12-26）**：HUG3 规范草案已完成（`docs/specs/HUG_FORMAT.md` §10）；**D1 宿主链路已实现并通过烟雾/负向探针**：`hug` v0.3.0 支持 HUG3 `pack/verify/info/unpack/install` 与 `info --json`，`hbuild` v0.2.0 的原生 `pack` 写 HUG3 并支持 `"assets"`，原生 `hbuild release` 生成 schema 2 条目文件（`.entry.json`）。**未完成**：QEMU 系统内自举/安装启动回归、HUG3 写入压缩、Ed25519 验签、D2 的 `session-x11`/`requires`/桌面入口、D3 安卓 HUG3（安卓目标与 `hbuild release --target android-arm64` 仍保持 HUG2/暂不支持）。详见 [D1 进度](../status/DEV_D1_HUG3_TOOLCHAIN_2026-12-26.md)。
+> **状态（2026-12-26）**：HUG3 规范草案已完成（`docs/specs/HUG_FORMAT.md` §10）；**D1 宿主链路已实现并通过烟雾/负向探针**：`hug` v0.3.0 支持 HUG3 `pack/verify/info/unpack/install` 与 `info --json`，`hbuild` v0.2.0 的原生 `pack` 写 HUG3 并支持 `"assets"`，原生 `hbuild release` 生成 schema 2 条目文件（`.entry.json`）。**HepuOS 系统内验证（2026-12-26）**：QEMU 旧夹具镜像中已用系统内 `hepu-cc` 重新编译 `hug`/`hbuild` 并通过 `p14_gate.sh`（HUG3 打包/校验/安装/解包运行、HUG0/HUG1/HUG2 旧路径回归）与 `d1_hug3_gate.sh`（assets、重装保留 `/cfg`、`hbuild release` entry JSON 回读）；期间修复内核 Linux 兼容层 `fsync/fdatasync` 映射与 64 位 `sys_openat` 相对路径解析。**未完成**：HUG3 写入压缩、Ed25519 验签、HUG2 `info --json`、`p32_gate.sh`/`gate64.py` 全量回归重跑、D2 的 `session-x11`/`requires`/桌面入口、D3 安卓 HUG3（安卓目标与 `hbuild release --target android-arm64` 仍保持 HUG2/暂不支持）。详见 [D1 进度](../status/DEV_D1_HUG3_TOOLCHAIN_2026-12-26.md)。
 >
 > 路线与优先级见 `docs/planning/DEV_ENABLEMENT_ROUTE_2026-12-26.md`；HUG3 字段定义见 `docs/specs/HUG_FORMAT.md` §10。
 
@@ -23,9 +23,9 @@ source_of_truth: docs/planning/DEV_ENABLEMENT_ROUTE_2026-12-26.md
 
 | 场景 | 目标 | 当前状态 | 验收证据 |
 |---|---|---|---|
-| A. HepuOS 原生 CLI | 系统内 `hbuild init` → `build` → `run` → `pack` → `hug install` | **HUG3 宿主链路可用**；QEMU 系统内回归待补 | 串口输出 + `hug verify/info` 文本 + [D1 证据](../status/evidence-dev-d1-2026-12-26/) |
+| A. HepuOS 原生 CLI | 系统内 `hbuild init` → `build` → `run` → `pack` → `hug install` | **HUG3 宿主链路与 QEMU 系统内验证可用**（`p14_gate.sh`/`d1_hug3_gate.sh` 通过） | 串口输出 + `hug verify/info` 文本 + [D1 证据](../status/evidence-dev-d1-2026-12-26/) |
 | B. HepuOS 原生 GUI | C 工程链接 `libhepuui`，装成应用后从桌面启动，键鼠可交互 | 代码/系统镜像内已有 `hello-gui`/`calculator_gui` 示例；独立打包模板待 D4 | 截图 + 串口日志 |
-| C. 已有 Linux 软件/游戏 | 现有 Linux 文件树不改源码 → `hug pack` → 干净 `/data` 安装 → 桌面启动 | **HUG3 打包/校验/安装宿主可用**；X11 桌面启动与 `requires` 待 D2 | `.hug` sha256、安装/卸载日志、X11 会话截图/串口、`/cfg` 保留检查 |
+| C. 已有 Linux 软件/游戏 | 现有 Linux 文件树不改源码 → `hug pack` → 干净 `/data` 安装 → 桌面启动 | **HUG3 打包/校验/安装宿主与 QEMU 系统内可用**；X11 桌面启动与 `requires` 待 D2 | `.hug` sha256、安装/卸载日志、X11 会话截图/串口、`/cfg` 保留检查 |
 | D. 安卓「赫普服务」arm64 | `hbuild build/pack --target android-arm64` → 安装/运行 | **HUG2 arm64 可用**；HUG3 与 schema 2 待 D3 | 真机截图 + 运行输出/退出码 |
 
 统一证据目录约定：`docs/status/evidence-dev-<阶段>-<日期>/`，至少包含命令日志、版本/哈希、失败时串口或 stderr 片段；不把未跑通的场景写成通过。

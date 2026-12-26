@@ -65,6 +65,7 @@ static const int linux_map[460] = {
     [60]=SYS_EXIT, [61]=SYS_WAIT4, [62]=SYS_KILL,
     [63]=SYS_LNX64_NEWUNAME,
     [72]=SYS_FCNTL,
+    [74]=SYS_FSYNC, [75]=SYS_FSYNC, /* Linux fsync/fdatasync：ext2 写穿 + 脏缓存刷盘 */
     [78]=SYS_LNX64_GETDENTS, [79]=SYS_GETCWD, [80]=SYS_CHDIR,
     [82]=SYS_RENAME, [83]=SYS_MKDIR, [84]=SYS_RMDIR, [85]=SYS_CREAT,
     [86]=SYS_LINK, [87]=SYS_UNLINK, [89]=SYS_LNX64_READLINK,
@@ -128,6 +129,7 @@ int compat_gate_selftest(void)
     struct { int lnx; int expect; } cases[] = {
         {0,   SYS_READ}, {1,  SYS_WRITE}, {59, SYS_EXECVE},
         {202, SYS_LNX64_FUTEX}, {78, SYS_LNX64_GETDENTS}, {60, SYS_EXIT},
+        {74,  SYS_FSYNC}, {75, SYS_FSYNC},
     };
     int bad = 0;
     for (unsigned i = 0; i < sizeof(cases)/sizeof(cases[0]); i++) {
