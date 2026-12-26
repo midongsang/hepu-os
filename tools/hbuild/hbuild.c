@@ -11,10 +11,11 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <dirent.h>
 
 extern char **environ;
 
-#define HB_VERSION "0.1.1"
+#define HB_VERSION "0.2.0"
 #define HB_MAX_LIST 32
 #define HB_MAX_PATH 256
 #define HB_MAX_ARGS 160
@@ -35,6 +36,8 @@ typedef struct {
     char cflags[HB_MAX_LIST][HB_MAX_PATH];
     int ncflags;
     char session[32];           /* manifest "session"：none(默认) / display（赫普服务安卓端共享画布） */
+    char assets[HB_MAX_LIST][HB_MAX_PATH]; /* 打包时原样复制进安装根目录的项目文件/目录 */
+    int nassets;
 } hb_config_t;
 
 /* 构建目标：native（默认，/usr/bin/hepu-cc → x86_64）或 android-arm64（外部交叉工具链 → aarch64 静态 ELF） */
@@ -49,6 +52,8 @@ static void hb_usage(void)
     printf("  hbuild build           parse hepu.json and build\n");
     printf("  hbuild run [args...]   run built output\n");
     printf("  hbuild clean           remove build outputs\n");
+    printf("  hbuild pack [out.hug]  build + pack (native=HUG3; android-arm64=HUG2 for now)\n");
+    printf("  hbuild release [out.hug] native HUG3: build/pack/verify + write <out>.entry.json\n");
     printf("  --target <t>           build/pack target: native (default, x86_64) | android-arm64\n");
     printf("                         (android-arm64 需 $HEPU_ANDROID_CC 或 $ZIG，见注释)\n");
     printf("  hbuild --version       show version\n");
@@ -275,6 +280,8 @@ static int load_config(hb_config_t *cfg, const char *path)
                 if (parse_string_array(&p, cfg->cflags, HB_MAX_LIST, &cfg->ncflags) < 0) goto bad_json;
             } else if (!strcmp(key, "session")) {
                 if (parse_json_string(&p, cfg->session, sizeof(cfg->session)) < 0) goto bad_json;
+            } else if (!strcmp(key, "assets")) {
+                if (parse_string_array(&p, cfg->assets, HB_MAX_LIST, &cfg->nassets) < 0) goto bad_json;
             } else {
                 if (skip_json_value(&p) < 0) goto bad_json;
             }
@@ -368,7 +375,8 @@ static int g_cc_argn;
 static int cc_prefix(char *av[], int *ac)
 {
     if (!target_android()) {
-        add_arg(av, ac, "/usr/bin/hepu-cc");
+        const char *ncc = getenv("HEPU_CC");
+        add_arg(av, ac, (ncc && ncc[0]) ? (char *)ncc : "/usr/bin/hepu-cc");
         return 0;
     }
     if (g_cc_argn > 0) {
@@ -544,7 +552,8 @@ static int do_build(const hb_config_t *cfg)
         }
         char *av[HB_MAX_ARGS];
         int ac = 0;
-        add_arg(av, &ac, "/usr/bin/hepu-cc");   /* 归档仍用 hepu-cc -ar（或宿主 ar：native 路径不变） */
+        const char *ncc = getenv("HEPU_CC");
+        add_arg(av, &ac, (ncc && ncc[0]) ? (char *)ncc : "/usr/bin/hepu-cc");   /* 归档仍用 hepu-cc -ar（或宿主 ar：native 路径不变） */
         add_arg(av, &ac, "-ar");
         add_arg(av, &ac, "rcs");
         add_arg(av, &ac, (char *)cfg->output);
@@ -688,10 +697,109 @@ static int copy_file_mode(const char *src, const char *dst, mode_t mode)
     return rc;
 }
 
+static int asset_rel_ok(const char *in, char *out, size_t cap)
+{
+    if (!in || !in[0] || in[0] == '/') return 0;
+    size_t n = strlen(in);
+    while (n > 1 && in[n - 1] == '/') n--;
+    if (n == 0 || n >= cap) return 0;
+    memcpy(out, in, n);
+    out[n] = 0;
+    if (strchr(out, '\\')) return 0;
+    size_t seg = 0;
+    for (size_t i = 0; i <= n; i++) {
+        char c = (i < n) ? out[i] : '/';
+        if (c == '/') {
+            if (seg == 0) return 0;
+            if (seg == 1 && out[i - 1] == '.') return 0;
+            if (seg == 2 && out[i - 2] == '.' && out[i - 1] == '.') return 0;
+            seg = 0;
+        } else {
+            seg++;
+            if (seg > 255) return 0;
+        }
+    }
+    return 1;
+}
+
+static int rm_rf_local(const char *path)
+{
+    struct stat st;
+    if (lstat(path, &st) < 0) return errno == ENOENT ? 0 : -1;
+    if (S_ISDIR(st.st_mode)) {
+        DIR *d = opendir(path);
+        if (!d) return -1;
+        struct dirent *e;
+        while ((e = readdir(d))) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+            char child[HB_MAX_PATH * 2];
+            if (snprintf(child, sizeof(child), "%s/%s", path, e->d_name) >= (int)sizeof(child)) {
+                closedir(d); return -1;
+            }
+            if (rm_rf_local(child) < 0) { closedir(d); return -1; }
+        }
+        closedir(d);
+        return rmdir(path);
+    }
+    return unlink(path);
+}
+
+static int copy_asset_tree(const char *src, const char *dst)
+{
+    struct stat st;
+    if (lstat(src, &st) < 0) {
+        fprintf(stderr, "hbuild: asset %s: %s\n", src, strerror(errno));
+        return -1;
+    }
+    if (S_ISDIR(st.st_mode)) {
+        if (mkdir(dst, 0755) < 0 && errno != EEXIST) {
+            fprintf(stderr, "hbuild: mkdir %s failed: %s\n", dst, strerror(errno));
+            return -1;
+        }
+        DIR *d = opendir(src);
+        if (!d) { fprintf(stderr, "hbuild: opendir %s failed: %s\n", src, strerror(errno)); return -1; }
+        struct dirent *e;
+        int rc = 0;
+        while ((e = readdir(d))) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+            char s2[HB_MAX_PATH], d2[HB_MAX_PATH];
+            if (snprintf(s2, sizeof(s2), "%s/%s", src, e->d_name) >= (int)sizeof(s2) ||
+                snprintf(d2, sizeof(d2), "%s/%s", dst, e->d_name) >= (int)sizeof(d2)) {
+                fprintf(stderr, "hbuild: asset path too long\n");
+                rc = -1; break;
+            }
+            if (copy_asset_tree(s2, d2) < 0) { rc = -1; break; }
+        }
+        closedir(d);
+        return rc;
+    }
+    if (S_ISREG(st.st_mode)) {
+        if (ensure_parent_dirs(dst) < 0) return -1;
+        mode_t mode = (st.st_mode & 0111) ? 0755 : 0644;
+        if (copy_file_mode(src, dst, mode) < 0) {
+            fprintf(stderr, "hbuild: copy asset %s -> %s failed: %s\n", src, dst, strerror(errno));
+            return -1;
+        }
+        return 0;
+    }
+    fprintf(stderr, "hbuild: asset %s is not a regular file or directory (symlinks rejected)\n", src);
+    return -1;
+}
+
+static const char *hbuild_hug_bin(void)
+{
+    const char *h = getenv("HUG");
+    return (h && h[0]) ? h : "/usr/bin/hug";
+}
+
 static int do_pack(const hb_config_t *cfg, const char *out_arg)
 {
     if (strcmp(cfg->type, "executable")) {
         fprintf(stderr, "hbuild: pack currently requires an executable project\n");
+        return 1;
+    }
+    if (target_android() && cfg->nassets > 0) {
+        fprintf(stderr, "hbuild: assets need HUG3; android-arm64 currently packs HUG2 until D3\n");
         return 1;
     }
     if (do_build(cfg) != 0) return 1;
@@ -705,25 +813,45 @@ static int do_pack(const hb_config_t *cfg, const char *out_arg)
     }
 
     const char *stage = ".hbuild_pack";
+    rm_rf_local(stage);
     if (mkdir(stage, 0755) < 0 && errno != EEXIST) {
         fprintf(stderr, "hbuild: cannot create %s: %s\n", stage, strerror(errno));
         return 1;
+    }
+    for (int i = 0; i < cfg->nassets; i++) {
+        char rel[HB_MAX_PATH], dst[HB_MAX_PATH];
+        if (!asset_rel_ok(cfg->assets[i], rel, sizeof(rel))) {
+            fprintf(stderr, "hbuild: unsafe asset path '%s' (relative paths only, no ..)\n", cfg->assets[i]);
+            rm_rf_local(stage);
+            return 1;
+        }
+        if (snprintf(dst, sizeof(dst), "%s/%s", stage, rel) >= (int)sizeof(dst)) {
+            fprintf(stderr, "hbuild: asset path too long: %s\n", cfg->assets[i]);
+            rm_rf_local(stage);
+            return 1;
+        }
+        if (copy_asset_tree(cfg->assets[i], dst) < 0) {
+            rm_rf_local(stage);
+            return 1;
+        }
     }
     char bindir[HB_MAX_PATH], elfpath[HB_MAX_PATH], mpath[HB_MAX_PATH];
     snprintf(bindir, sizeof(bindir), "%s/bin", stage);
     if (mkdir(bindir, 0755) < 0 && errno != EEXIST) {
         fprintf(stderr, "hbuild: cannot create %s: %s\n", bindir, strerror(errno));
+        rm_rf_local(stage);
         return 1;
     }
     snprintf(elfpath, sizeof(elfpath), "%s/bin/%s", stage, cfg->name);
     snprintf(mpath, sizeof(mpath), "%s/manifest.json", stage);
     if (copy_file_mode(cfg->output, elfpath, 0755) < 0) {
         fprintf(stderr, "hbuild: copy ELF to staging failed: %s\n", strerror(errno));
+        rm_rf_local(stage);
         return 1;
     }
     char manifest[2048];
     if (target_android()) {
-        /* 安卓端（赫普服务）识别的 manifest：target_arch=arm64、runtime=native64、session=display/none */
+        /* 安卓端（赫普服务）当前识别的 HUG2 manifest；HUG3 在 D3 接入。 */
         snprintf(manifest, sizeof(manifest),
             "{\n"
             "  \"app_id\": \"com.hepu.%s\",\n"
@@ -738,28 +866,30 @@ static int do_pack(const hb_config_t *cfg, const char *out_arg)
             "  \"target_arch\": [\"arm64\"]\n"
             "}\n", cfg->name, cfg->name, cfg->version, cfg->name, cfg->session);
     } else {
+        /* 原生目标写 HUG3：多文件/分块，manifest_version=1 触发 hug pack HUG3。 */
         snprintf(manifest, sizeof(manifest),
             "{\n"
+            "  \"manifest_version\": 1,\n"
             "  \"app_id\": \"com.hepu.%s\",\n"
             "  \"app_name\": \"%s\",\n"
             "  \"version\": \"%s\",\n"
             "  \"version_code\": 1,\n"
-            "  \"abi\": \"hepu-elf64\",\n"
             "  \"entry\": \"bin/%s\",\n"
-            "  \"min_os_version\": \"0.69.1\",\n"
-            "  \"target_arch\": [\"x86_64\"],\n"
-            "  \"permissions\": [],\n"
-            "  \"sandbox\": {\"network\": \"deny\", \"filesystem\": \"isolated\", \"ipc\": \"none\"}\n"
-            "}\n", cfg->name, cfg->name, cfg->version, cfg->name);
+            "  \"category\": \"app\",\n"
+            "  \"runtime\": \"native64\",\n"
+            "  \"session\": \"%s\",\n"
+            "  \"min_memory_mb\": 64,\n"
+            "  \"target_arch\": [\"x86_64\"]\n"
+            "}\n", cfg->name, cfg->name, cfg->version, cfg->name, cfg->session);
     }
     if (write_file(mpath, manifest) < 0) {
         fprintf(stderr, "hbuild: write staging manifest failed: %s\n", strerror(errno));
+        rm_rf_local(stage);
         return 1;
     }
     char *av[8];
     int ac = 0;
-    const char *hugbin = getenv("HUG");
-    if (!hugbin || !hugbin[0]) hugbin = "/usr/bin/hug";
+    const char *hugbin = hbuild_hug_bin();
     av[ac++] = (char *)hugbin;
     av[ac++] = "pack";
     av[ac++] = (char *)stage;
@@ -767,15 +897,245 @@ static int do_pack(const hb_config_t *cfg, const char *out_arg)
     av[ac] = NULL;
     printf("[hbuild] hug pack %s -> %s\n", stage, outpath);
     int rc = run_process_ex(av, target_android() || getenv("HUG") != NULL);
-    unlink(mpath);
-    unlink(elfpath);
-    rmdir(bindir);
-    rmdir(stage);
+    rm_rf_local(stage);
     if (rc != 0) {
         fprintf(stderr, "hbuild: hug pack failed: rc=%d\n", rc);
         return 1;
     }
     printf("[hbuild] packed %s\n", outpath);
+    return 0;
+}
+
+static int run_capture(char *const av[], const char *outfile, int inherit_env)
+{
+    fflush(NULL);
+    pid_t pid = fork();
+    if (pid < 0) {
+        fprintf(stderr, "hbuild: fork failed: %s\n", strerror(errno));
+        return -1;
+    }
+    if (pid == 0) {
+        int fd = open(outfile, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (fd < 0) _exit(126);
+        if (dup2(fd, 1) < 0) _exit(126);
+        close(fd);
+        char *envp[] = { "PATH=/bin:/usr/bin", "HOME=/root", "TERM=linux", NULL };
+        execve(av[0], av, inherit_env && environ ? environ : envp);
+        _exit(127);
+    }
+    int st = 0;
+    pid_t r;
+    do { r = waitpid(pid, &st, 0); } while (r < 0 && errno == EINTR);
+    if (r < 0) return -1;
+    if (WIFEXITED(st)) return WEXITSTATUS(st);
+    if (WIFSIGNALED(st)) return 128 + WTERMSIG(st);
+    return 1;
+}
+
+static char *read_small_file(const char *path)
+{
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) return NULL;
+    size_t cap = 65536, len = 0;
+    char *buf = (char *)malloc(cap);
+    if (!buf) { close(fd); return NULL; }
+    for (;;) {
+        if (len + 1 >= cap) { free(buf); close(fd); return NULL; }
+        ssize_t r = read(fd, buf + len, cap - len - 1);
+        if (r < 0) { if (errno == EINTR) continue; free(buf); close(fd); return NULL; }
+        if (r == 0) break;
+        len += (size_t)r;
+    }
+    close(fd);
+    buf[len] = 0;
+    return buf;
+}
+
+static const char *meta_key_value(const char *j, const char *key)
+{
+    char pat[64];
+    if (snprintf(pat, sizeof(pat), "\"%s\"", key) >= (int)sizeof(pat)) return NULL;
+    const char *p = strstr(j, pat);
+    if (!p) return NULL;
+    p += strlen(pat);
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    if (*p != ':') return NULL;
+    p++;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    return p;
+}
+
+static int meta_get_string(const char *j, const char *key, char *out, size_t cap)
+{
+    const char *p = meta_key_value(j, key);
+    if (!p || *p != '"') return -1;
+    p++;
+    size_t n = 0;
+    while (*p && *p != '"') {
+        char c = *p++;
+        if (c == '\\' && *p) {
+            char e = *p++;
+            if (e == 'n') c = '\n';
+            else if (e == 't') c = '\t';
+            else if (e == 'r') c = '\r';
+            else c = e;
+        }
+        if (n + 1 >= cap) return -1;
+        out[n++] = c;
+    }
+    if (*p != '"') return -1;
+    out[n] = 0;
+    return 0;
+}
+
+static int meta_get_num(const char *j, const char *key, unsigned long long *out)
+{
+    const char *p = meta_key_value(j, key);
+    if (!p || *p < '0' || *p > '9') return -1;
+    unsigned long long v = 0;
+    while (*p >= '0' && *p <= '9') {
+        v = v * 10 + (unsigned long long)(*p - '0');
+        p++;
+    }
+    *out = v;
+    return 0;
+}
+
+static int meta_get_array(const char *j, const char *key, char *out, size_t cap)
+{
+    const char *p = meta_key_value(j, key);
+    if (!p || *p != '[') return -1;
+    size_t depth = 0, n = 0;
+    int in_str = 0, esc = 0;
+    for (; *p; p++) {
+        char c = *p;
+        if (in_str) {
+            if (esc) esc = 0;
+            else if (c == '\\') esc = 1;
+            else if (c == '"') in_str = 0;
+        } else {
+            if (c == '"') in_str = 1;
+            else if (c == '[') depth++;
+            else if (c == ']') {
+                if (depth > 0) depth--;
+            }
+        }
+        if (n + 1 >= cap) return -1;
+        out[n++] = c;
+        if (!in_str && depth == 0 && c == ']') {
+            out[n] = 0;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+static void fput_json_escaped(FILE *f, const char *s)
+{
+    fputc('"', f);
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        switch (*p) {
+        case '"': fputs("\\\"", f); break;
+        case '\\': fputs("\\\\", f); break;
+        case '\n': fputs("\\n", f); break;
+        case '\r': fputs("\\r", f); break;
+        case '\t': fputs("\\t", f); break;
+        default:
+            if (*p < 0x20) fprintf(f, "\\u%04x", (unsigned)*p);
+            else fputc(*p, f);
+        }
+    }
+    fputc('"', f);
+}
+
+static int do_release(const hb_config_t *cfg, const char *out_arg)
+{
+    if (target_android()) {
+        fprintf(stderr, "hbuild: release currently supports native HUG3 only (android-arm64 HUG3 pending D3)\n");
+        return 1;
+    }
+    if (do_pack(cfg, out_arg) != 0) return 1;
+    char outpath[HB_MAX_PATH];
+    if (out_arg && out_arg[0]) snprintf(outpath, sizeof(outpath), "%s", out_arg);
+    else snprintf(outpath, sizeof(outpath), "build/%s.hug", cfg->name);
+
+    const char *hugbin = hbuild_hug_bin();
+    int inh = getenv("HUG") != NULL;
+    char *avv[4] = { (char *)hugbin, "verify", outpath, NULL };
+    if (run_process_ex(avv, inh) != 0) {
+        fprintf(stderr, "hbuild: release verify failed\n");
+        return 1;
+    }
+    const char *metapath = ".hbuild_release_meta.json";
+    char *avm[5] = { (char *)hugbin, "info", "--json", outpath, NULL };
+    if (run_capture(avm, metapath, inh) != 0) {
+        unlink(metapath);
+        fprintf(stderr, "hbuild: release metadata query failed (hug info --json)\n");
+        return 1;
+    }
+    char *meta = read_small_file(metapath);
+    unlink(metapath);
+    if (!meta) { fprintf(stderr, "hbuild: cannot read release metadata\n"); return 1; }
+
+    char format[32] = "hug3", app_id[256] = "", name[256] = "", version[128] = "";
+    char sha[80] = "", arch[64] = "", runtime[64] = "native64", session[64] = "none";
+    char desc[2200] = "", icon[512] = "", minos[64] = "", archarr[256] = "";
+    unsigned long long version_code = 1, size = 0, minmem = 64;
+    meta_get_string(meta, "format", format, sizeof(format));
+    meta_get_string(meta, "app_id", app_id, sizeof(app_id));
+    meta_get_string(meta, "name", name, sizeof(name));
+    meta_get_string(meta, "version", version, sizeof(version));
+    meta_get_string(meta, "sha256", sha, sizeof(sha));
+    meta_get_string(meta, "arch", arch, sizeof(arch));
+    meta_get_string(meta, "runtime", runtime, sizeof(runtime));
+    meta_get_string(meta, "session", session, sizeof(session));
+    meta_get_num(meta, "version_code", &version_code);
+    meta_get_num(meta, "size", &size);
+    meta_get_num(meta, "min_memory_mb", &minmem);
+    int has_desc = meta_get_string(meta, "description", desc, sizeof(desc)) == 0 && desc[0];
+    int has_icon = meta_get_string(meta, "icon", icon, sizeof(icon)) == 0 && icon[0];
+    int has_minos = meta_get_string(meta, "min_os_version", minos, sizeof(minos)) == 0 && minos[0];
+    if (meta_get_array(meta, "target_arch", archarr, sizeof(archarr)) < 0) {
+        snprintf(archarr, sizeof(archarr), "[\"%s\"]", arch);
+    }
+    free(meta);
+    if (!app_id[0] || !name[0] || !version[0] || !sha[0] || !size) {
+        fprintf(stderr, "hbuild: release metadata missing required fields\n");
+        return 1;
+    }
+    const char *base = strrchr(outpath, '/');
+    base = base ? base + 1 : outpath;
+    if (!base[0] || !strcmp(base, ".") || !strcmp(base, "..") || strchr(base, '\\')) {
+        fprintf(stderr, "hbuild: invalid package filename for repo entry\n");
+        return 1;
+    }
+    char entrypath[HB_MAX_PATH + 32];
+    if (snprintf(entrypath, sizeof(entrypath), "%s.entry.json", outpath) >= (int)sizeof(entrypath)) {
+        fprintf(stderr, "hbuild: entry output path too long\n");
+        return 1;
+    }
+    FILE *f = fopen(entrypath, "w");
+    if (!f) { fprintf(stderr, "hbuild: cannot write %s: %s\n", entrypath, strerror(errno)); return 1; }
+    fprintf(f, "{\n");
+    fprintf(f, "  \"format\": "); fput_json_escaped(f, format); fprintf(f, ",\n");
+    fprintf(f, "  \"app_id\": "); fput_json_escaped(f, app_id); fprintf(f, ",\n");
+    fprintf(f, "  \"name\": "); fput_json_escaped(f, name); fprintf(f, ",\n");
+    fprintf(f, "  \"version\": "); fput_json_escaped(f, version); fprintf(f, ",\n");
+    fprintf(f, "  \"version_code\": %llu,\n", version_code);
+    fprintf(f, "  \"entry\": "); fput_json_escaped(f, base); fprintf(f, ",\n");
+    fprintf(f, "  \"sha256\": "); fput_json_escaped(f, sha); fprintf(f, ",\n");
+    fprintf(f, "  \"size\": %llu,\n", size);
+    fprintf(f, "  \"arch\": "); fput_json_escaped(f, arch); fprintf(f, ",\n");
+    fprintf(f, "  \"target_arch\": %s,\n", archarr[0] == '[' ? archarr : "[]");
+    fprintf(f, "  \"runtime\": "); fput_json_escaped(f, runtime); fprintf(f, ",\n");
+    fprintf(f, "  \"session\": "); fput_json_escaped(f, session); fprintf(f, ",\n");
+    if (has_desc) { fprintf(f, "  \"description\": "); fput_json_escaped(f, desc); fprintf(f, ",\n"); }
+    if (has_icon) { fprintf(f, "  \"icon\": "); fput_json_escaped(f, icon); fprintf(f, ",\n"); }
+    if (has_minos) { fprintf(f, "  \"min_os_version\": "); fput_json_escaped(f, minos); fprintf(f, ",\n"); }
+    fprintf(f, "  \"min_memory_mb\": %llu\n", minmem);
+    fprintf(f, "}\n");
+    fclose(f);
+    printf("[hbuild] release entry: %s\n", entrypath);
     return 0;
 }
 
@@ -841,6 +1201,9 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "clean")) return do_clean(&cfg);
     if (!strcmp(argv[1], "pack")) {
         return do_pack(&cfg, npos >= 1 ? pos[0] : NULL);
+    }
+    if (!strcmp(argv[1], "release")) {
+        return do_release(&cfg, npos >= 1 ? pos[0] : NULL);
     }
     fprintf(stderr, "hbuild: unknown command '%s'\n", argv[1]);
     hb_usage();

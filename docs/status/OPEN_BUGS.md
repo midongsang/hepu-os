@@ -2,7 +2,7 @@
 title: 当前未关闭问题清单
 status: active
 sys_version: 0.69.1
-updated: 2026-12-25
+updated: 2026-12-26
 owner: status
 source_of_truth: kernel/arch/x86_64/
 ---
@@ -14,6 +14,10 @@ source_of_truth: kernel/arch/x86_64/
 > 状态口径同 `docs/status/DOC_FACT_CORRECTION_2026-12-02.md`：源码存在、编入构建、调用链可达、运行证据四层全过才算可用。
 > 0.65.0 → 0.68.0 开发期的功能/修复/硬化登记见
 > [`DEVELOPMENT_LEDGER_0_65_TO_0_68.md`](DEVELOPMENT_LEDGER_0_65_TO_0_68.md)；普通修复不 bump 版本。
+
+## 2026-12-26 开放（HUG3 工具链 D1）
+
+- `OPEN-DEV-HUG3-01` **HUG3 工具链仅完成宿主侧，系统内 QEMU 自举/回归与 D2/D3 端接入尚未完成（P1，2026-12-26 D1 实施时登记）**：现象：`hug` v0.3.0 的 HUG3 `pack/verify/info/unpack/install`/`info --json` 与 `hbuild` v0.2.0 native `pack`(HUG3/`assets`)/`release` 已在宿主通过 `hug3_smoke.sh`、`release_smoke.sh` 与负向探针（见 `docs/status/evidence-dev-d1-2026-12-26/`），但尚未在 HepuOS QEMU 镜像内用系统自带 TinyCC/hepu-cc 重新编译并跑通 `hbuild pack → hug install → 启动`；HUG2 旧样本完整回归未跑；`hbuild pack --target android-arm64` 仍写 HUG2、配置 `assets` 会明确报错，`hbuild release --target android-arm64` 尚不支持；`hug info --json` 仅支持 HUG3；HUG3 写入器只写未压缩块；Ed25519 签名仅结构校验无信任库验签。根因判断：D1 按“先宿主闭环、再系统内与两端接入”分阶段推进，本轮只完成宿主可验证的 `hug`/`hbuild` 主路径，`tools/make_single_img64.sh` 已补复制 `hug3_impl.inc` 但尚未重建镜像执行 QEMU 回归；D2 的 `session-x11`/`requires`/桌面入口与 D3 安卓 HUG3 属后续阶段，非已确认内核缺陷。影响范围：开发者目前只能在宿主用新版 `hug`/`hbuild` 验证 HUG3；系统内旧镜像/HUG2 路径未受影响；场景 A/C 的 QEMU 与真实 X11 桌面启动验收、安卓 HUG3 安装与 `hbuild release` 尚不能宣称通过。复现证据：`docs/status/DEV_D1_HUG3_TOOLCHAIN_2026-12-26.md`、`docs/status/evidence-dev-d1-2026-12-26/hug3_smoke.log`（`HUG3 SMOKE ALL PASS`）、`hbuild_release_smoke.log`（`HBUILD RELEASE SMOKE ALL PASS`）、`hug_info_json_sample.json`、`sha256.txt`；`tools/hug/tests/hug3_smoke.sh`、`tools/hbuild/tests/release_smoke.sh` 可复现。下一步：重建 x86_64 测试镜像（含 `/usr/src/hug/hug3_impl.inc`），在 QEMU 内验证 TinyCC 编译 `hug.c`、`hbuild init/build/pack`（HUG3+assets）、`hug verify/info/unpack/install`、注册表/`/cfg` 保留与 HUG2 旧样本回归（`tools/probes/p14_gate.sh`、`p32_gate.sh`）；随后做 D2（`session-x11`/`hepu-runapp.sh`、`requires` 运行库提示、桌面入口刷新）、D3（hepu-service HUG3/schema 2 与 `hbuild release --target android-arm64`）、HUG3 写入压缩与 Ed25519 验签，逐项补门禁与证据；完成前 D1 保持“进行中”。
 
 ## 2026-12-25 已关闭
 
