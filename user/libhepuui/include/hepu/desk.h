@@ -142,6 +142,19 @@ const char *hui_tr(const char *en);
 #define HUI_IME_CFG_PATH "/data/ime.conf"
 int  hui_ime_cfg_load(int *mode, int *cand, int *freq);
 int  hui_ime_cfg_save(int mode, int cand, int freq);
+
+/* S3c-1: 显示外观配置（/data/k2_display.conf：shadow=0|1, cursor=0|1,
+ * screensaver=00|01|05|10 分钟）。desk_shell 与 Settings Display 页共用。 */
+#define HUI_DISPLAY_CFG_PATH "/data/k2_display.conf"
+typedef struct {
+    int shadow;          /* 1=窗口/卡片投影开启 */
+    int cursor_theme;    /* 0=Classic Xcursor, 1=Modern 内置箭头 */
+    int screensaver_min; /* 0=关闭, 1/5/10 分钟 */
+} hui_display_cfg_t;
+int  hui_display_cfg_load(hui_display_cfg_t *out);
+int  hui_display_cfg_save(const hui_display_cfg_t *cfg);
+int  hui_display_cfg_equal(const hui_display_cfg_t *a, const hui_display_cfg_t *b);
+void hui_cursor_modern_draw(hui_surf_t *s, int x, int y, int scale_pct);
 void hui_icon_bmp(hui_surf_t *s, int x, int y, int size, uint32_t color,
                   const uint32_t *bits);
 void hui_icon_bmp64(hui_surf_t *s, int x, int y, int size, uint32_t color,

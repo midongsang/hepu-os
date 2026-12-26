@@ -1,0 +1,9 @@
+测试镜像：由最终 s3c.img 复制为 test.img，提取 ext2 @LBA13000 后用 debugfs 写入以下 fixture（QEMU 默认 snapshot=on，写入不落盘）：
+  /system.conf: oobe_done=1 / lang=0 / utc_offset_min=480
+  /account.conf: user=dev role=2 hash=adminhash=sha256("hepu123")
+  /lang.conf: zh
+  /data/k2_display.conf: shadow=1 / cursor=0 / screensaver=00
+持久化测试使用 persist.img，并在 QEMU 启动参数把 snapshot=on 改为 snapshot=off；run6 的点击写入后离线 debugfs 读回，再由 run7 冷启动验证。
+run8 使用 cfg10.img，预置 /data/k2_display.conf 为 shadow=1 / cursor=0 / screensaver=10，验证两位分钟值解析。
+run10 使用 lockcfg.img，预置 /data/k2_display.conf 为 screensaver=01；锁定后等待 70 秒再解锁，验证锁屏时长不计入桌面空闲。
+交互注入：QEMU -usb -device usb-tablet 绝对指针 + PS/2 键盘；1024x768，SMP2，`-smp 2 -m 1024 -display none -vga std`。

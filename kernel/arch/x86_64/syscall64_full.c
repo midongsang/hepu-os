@@ -33,6 +33,7 @@
 #include "hepu_status.h" /* S3a: 64 位桌面状态与电源控制 ABI */
 #include "hepu_task.h"   /* S3d-1: ring3 Tasks 快照/受控结束 ABI */
 #include "hepu_auth.h"   /* S3b: ring3 锁屏/登录/首启账户 ABI */
+#include "hepu_display.h" /* S3c: 64 位显示信息 ABI */
 #include "acpi_battery.h" /* S3a: 电池/AC 真实读数 */
 
 extern int vga_printf(const char *fmt, ...);
@@ -5482,6 +5483,64 @@ static int64_t wrap_system_status(int64_t a1, int64_t a2, int64_t a3,
     return sys_system_status(a1, (uint64_t)a2);
 }
 
+/* S3c: 64 位 ring3 显示信息（只读）。
+ * 当前模式/色深来自 64 位 gfx64 真状态，EDID/DPI 来自引导器写入的 0x6200
+ * 摘要，运行时模式表来自固件/兜底表 + dispi 能力。不返回任何伪造的刷新率
+ * 或“可切换”标记：没有 dispi 时 switch_supported=0。 */
+static int64_t wrap_display(int64_t a1, int64_t a2, int64_t a3,
+                            int64_t a4, int64_t a5, int64_t a6)
+{
+    extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
+    extern void gfx64_get_info(int *width, int *height, int *bpp);
+    extern const fb_desc_t *gfx64_fb_desc(void);
+    extern int gfx64_runtime_mode_count(void);
+    extern int gfx64_runtime_mode_at(int idx, int *out_w, int *out_h);
+    extern int hs_edid_summary(int *wmm, int *hmm, int *pw, int *ph);
+    extern int hs_edid_dpi(void);
+    (void)a3; (void)a4; (void)a5; (void)a6;
+
+    if (a1 != (int64_t)HEPU_DISPLAY_CMD_INFO) return -1;
+    if (a2 < 0x40000000LL || a2 >= 0x80000000LL) return HEPU_EFAULT;
+
+    hepu_display_info_t st;
+    memset(&st, 0, sizeof(st));
+    st.abi = HEPU_DISPLAY_ABI;
+    st.size = (uint32_t)sizeof(st);
+    int w = 0, h = 0, bpp = 0;
+    gfx64_get_info(&w, &h, &bpp);
+    st.width = (uint32_t)(w > 0 ? w : 0);
+    st.height = (uint32_t)(h > 0 ? h : 0);
+    st.bpp = (uint32_t)(bpp > 0 ? bpp : 0);
+    const fb_desc_t *d = gfx64_fb_desc();
+    st.pitch = d ? d->pitch : st.width * (st.bpp / 8u);
+
+    int n = gfx64_runtime_mode_count();
+    st.switch_supported = (n > 0) ? 1u : 0u;
+    if (n < 0) n = 0;
+    if (n > HEPU_DISPLAY_MAX_MODES) n = HEPU_DISPLAY_MAX_MODES;
+    st.mode_count = (uint32_t)n;
+    for (int i = 0; i < n; i++) {
+        int mw = 0, mh = 0;
+        if (gfx64_runtime_mode_at(i, &mw, &mh) == 0) {
+            st.mode_w[i] = (uint16_t)mw;
+            st.mode_h[i] = (uint16_t)mh;
+        }
+    }
+
+    int wmm = 0, hmm = 0, pw = 0, ph = 0;
+    if (hs_edid_summary(&wmm, &hmm, &pw, &ph)) {
+        st.edid_present = 1u;
+        st.edid_wmm = (uint32_t)wmm;
+        st.edid_hmm = (uint32_t)hmm;
+        st.edid_pref_w = (uint32_t)pw;
+        st.edid_pref_h = (uint32_t)ph;
+        st.dpi = (uint32_t)hs_edid_dpi();
+    }
+    if (copy_to_user((void *)(uintptr_t)a2, &st, sizeof(st)) != 0)
+        return HEPU_EFAULT;
+    return 0;
+}
+
 static int64_t sys_power_action(int64_t action)
 {
     extern void ahci64_sync_flush(void);
@@ -6201,6 +6260,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYS_TASK_SNAPSHOT] = wrap_task_snapshot,
     [SYS_TASK_KILL] = wrap_task_kill,
     [SYS_AUTH] = wrap_auth,
+    [SYS_DISPLAY] = wrap_display,
 };
 
 /* 安全修复：旧实现用 char tmp[8]/buf[8] 打印调用号，用户传入 rax=2147483647

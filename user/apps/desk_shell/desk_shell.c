@@ -192,6 +192,14 @@ static void lock_reset_anim(void);
 /* S3b-5: ring3 全局输入法（候选条/配置/文本目标） */
 static void ime_config_init(void);
 static void ime_config_poll(void);
+/* S3c-1: 显示外观配置 / 屏保（/data/k2_display.conf 与 Settings Display 联动） */
+static hui_display_cfg_t g_disp_cfg = { 1, 0, 0 };
+static int g_saver_active;
+static int g_saver_swallow_mouse;
+static uint64_t g_last_activity_sec;
+static void display_cfg_init(void);
+static void display_cfg_poll(void);
+static void screensaver_tick(void);
 static void ime_sync_target(void);
 static void ime_reset_all(void);
 static int  ime_handle_key(int code, int mods);
@@ -1884,6 +1892,37 @@ static void handle_input(void)
         uint64_t n = syscall2(SYS_INPUT_POLL, (uint64_t)(uintptr_t)&ev,
                               (uint64_t)force);
         if ((int64_t)n != 1) break;
+        uint64_t now_sec = time();
+        /* S3c-1: 屏保黑屏时任意输入唤醒，且该次输入不穿透到桌面/应用；
+         * 若由鼠标按键按下唤醒，后续抬起事件也吞掉，直到主按键全部释放。 */
+        if (g_saver_swallow_mouse) {
+            if (ev.type == INPUT_UAPI_MOUSE) {
+                g_cursor_x = (int)ev.x;
+                g_cursor_y = (int)ev.y;
+                g_prev_buttons = ev.buttons;
+                if ((ev.buttons & 3u) == 0) g_saver_swallow_mouse = 0;
+                g_last_activity_sec = now_sec;
+                g_redraw = 1;
+                continue;
+            }
+        }
+        if (g_saver_active) {
+            if (ev.type == INPUT_UAPI_MOUSE) {
+                g_cursor_x = (int)ev.x;
+                g_cursor_y = (int)ev.y;
+                g_prev_buttons = ev.buttons;
+                if (ev.buttons & 3u) g_saver_swallow_mouse = 1;
+                printf("[SCREENSAVER] wake type=mouse x=%d y=%d buttons=%u\n",
+                       (int)ev.x, (int)ev.y, (unsigned)ev.buttons);
+            } else {
+                printf("[SCREENSAVER] wake type=key code=0x%x\n", (unsigned)ev.code);
+            }
+            g_saver_active = 0;
+            g_last_activity_sec = now_sec;
+            g_redraw = 1;
+            continue;
+        }
+        g_last_activity_sec = now_sec;
         if (ev.type == INPUT_UAPI_KEY) {
             if (oobe_ui_active()) {
                 oobe_ui_handle_key((int)ev.code);
@@ -2601,6 +2640,54 @@ static void ime_config_poll(void)
     g_redraw = 1;
 }
 
+static void display_cfg_init(void)
+{
+    hui_display_cfg_load(&g_disp_cfg);
+    g_last_activity_sec = time();
+    g_saver_active = 0;
+    g_saver_swallow_mouse = 0;
+    printf("[DESK-SHELL] display cfg shadow=%d cursor=%d screensaver=%d source=startup\n",
+           g_disp_cfg.shadow, g_disp_cfg.cursor_theme,
+           g_disp_cfg.screensaver_min);
+}
+
+static void display_cfg_poll(void)
+{
+    hui_display_cfg_t nc;
+    hui_display_cfg_load(&nc);
+    if (hui_display_cfg_equal(&nc, &g_disp_cfg)) return;
+    g_disp_cfg = nc;
+    g_last_activity_sec = time();
+    if (g_saver_active && g_disp_cfg.screensaver_min == 0) {
+        g_saver_active = 0;
+        g_saver_swallow_mouse = 0;
+        printf("[SCREENSAVER] wake config-off\n");
+    }
+    g_redraw = 1;
+    printf("[DESK-SHELL] display cfg shadow=%d cursor=%d screensaver=%d source=settings\n",
+           g_disp_cfg.shadow, g_disp_cfg.cursor_theme,
+           g_disp_cfg.screensaver_min);
+}
+
+static void screensaver_tick(void)
+{
+    if (g_saver_active) return;
+    uint64_t now = time();
+    /* 锁屏/OOBE 期间不计入桌面空闲：返回桌面后从零开始计时，
+     * 避免解锁瞬间因锁屏时长已超过阈值而立刻黑屏。 */
+    if (g_locked || oobe_ui_active()) { g_last_activity_sec = now; return; }
+    if (g_disp_cfg.screensaver_min <= 0) return;
+    if (now < g_last_activity_sec) g_last_activity_sec = now;
+    uint64_t idle = now - g_last_activity_sec;
+    uint64_t timeout = (uint64_t)g_disp_cfg.screensaver_min * 60ULL;
+    if (idle < timeout) return;
+    g_saver_active = 1;
+    g_saver_swallow_mouse = 0;
+    g_redraw = 1;
+    printf("[SCREENSAVER] entered idle=%ds timeout=%dmin\n",
+           (int)idle, g_disp_cfg.screensaver_min);
+}
+
 static void ime_set_mode(int mode, int announce)
 {
     mode = mode ? 1 : 0;
@@ -2800,7 +2887,8 @@ static void draw_ime_bar(void)
     uint32_t accent = 0x00C9A96Eu;
     uint32_t fg = 0x00F2F5FAu;
     uint32_t muted = 0x009AA7B8u;
-    fill_round_rect_blend(&g_surf, bx + 4, by + 5, bw, bh, 12, 0x000000, 56);
+    if (g_disp_cfg.shadow)
+        fill_round_rect_blend(&g_surf, bx + 4, by + 5, bw, bh, 12, 0x000000, 56);
     fill_round_rect(&g_surf, bx - 1, by - 1, bw + 2, bh + 2, 13, accent);
     fill_round_rect(&g_surf, bx, by, bw, bh, 12, bg);
 
@@ -2857,7 +2945,8 @@ static void draw_ime_bar(void)
 static void draw_card(int x, int y, int w, int h, int r,
                       uint32_t fill, uint32_t border, int shadow)
 {
-    if (shadow) fill_round_rect_blend(&g_surf, x + 4, y + 6, w, h, r, 0x000000, 48);
+    if (shadow && g_disp_cfg.shadow)
+        fill_round_rect_blend(&g_surf, x + 4, y + 6, w, h, r, 0x000000, 48);
     fill_round_rect(&g_surf, x - 1, y - 1, w + 2, h + 2, r + 1, border);
     fill_round_rect(&g_surf, x, y, w, h, r, fill);
 }
@@ -4749,7 +4838,8 @@ static void draw_topbar(void)
     int iw = 120, ih = 28;
     int ix = (fw - iw) / 2;
     int iy = bar_top + (bar_h - ih) / 2;
-    fill_round_rect_blend(&g_surf, ix + 2, iy + 3, iw, ih, 15, 0x000000, 36);
+    if (g_disp_cfg.shadow)
+        fill_round_rect_blend(&g_surf, ix + 2, iy + 3, iw, ih, 15, 0x000000, 36);
     hui_surf_t isl = { g_island_layer_px, iw, ih, iw };
     memset(g_island_layer_px, 0, (size_t)iw * (size_t)ih * sizeof(uint32_t));
     fill_round_rect(&isl, 0, 0, iw, ih, 15, g_pal.topbar);
@@ -5109,8 +5199,9 @@ static void draw_one_window(shell_win_t *w, int focused)
     }
     int ox = w->x, oy = w->y;
     int ow = w->w, oh = w->h + HDESK_TITLE_H;
-    fill_round_rect_blend(&g_surf, ox + 5, oy + 8, ow, oh, 12, 0x000000,
-                          focused ? 55 : 32);
+    if (g_disp_cfg.shadow)
+        fill_round_rect_blend(&g_surf, ox + 5, oy + 8, ow, oh, 12, 0x000000,
+                              focused ? 55 : 32);
     fill_round_rect(&g_surf, ox - 2, oy - 2, ow + 4, oh + 4, 12,
                     focused ? g_pal.border : g_pal.sideborder);
     fill_round_rect(&g_surf, ox, oy, ow, oh, 10, g_pal.window);
@@ -5303,6 +5394,10 @@ static void draw_cursor(void)
 {
     if (g_cursor_x <= 0 && g_cursor_y <= 0) return;
     if (g_cursor_x < 0 || g_cursor_y < 0) return;
+    if (g_disp_cfg.cursor_theme == 1) {
+        hui_cursor_modern_draw(&g_surf, g_cursor_x, g_cursor_y, 100);
+        return;
+    }
     if (g_xcur.ready) {
         int ox = g_cursor_x - g_xcur.hx, oy = g_cursor_y - g_xcur.hy;
         for (int j = 0; j < g_xcur.h; j++) {
@@ -6093,6 +6188,13 @@ static void draw_lock_screen(void)
 
 static void draw_frame(void)
 {
+    /* S3c-1: 屏保只画纯黑并提交，不重绘桌面/窗口/光标；任意输入唤醒后全量重绘。 */
+    if (g_saver_active) {
+        hui_fill_rect(&g_surf, 0, 0, g_surf.w, g_surf.h, 0x000000);
+        syscall0(SYS_FB_FLIP);
+        g_redraw = 0;
+        return;
+    }
     int theme = read_theme();
     load_pal(theme);
     draw_wallpaper(theme);
@@ -6204,6 +6306,7 @@ int main(void)
     sys_status_poll(0);
     update_clock();
     ime_config_init();
+    display_cfg_init();
     int ticks = 0;
     g_loop_ticks = 0;
     if (!oobe_ui_active())
@@ -6236,8 +6339,12 @@ int main(void)
             printf("[DESK-SHELL] language=%s source=settings\n",
                    hui_lang_is_zh() ? "zh" : "en");
         }
-        if (ticks > 0 && (ticks % 32) == 0) ime_config_poll();
+        if (ticks > 0 && (ticks % 32) == 0) {
+            display_cfg_poll();
+            ime_config_poll();
+        }
         if (ticks > 0 && (ticks % 20) == 0) { poll_runapp_error(); prune_dead_windows(); }
+        screensaver_tick();
         if (g_redraw) draw_frame();
         ticks++;
         if (ticks == 3)
