@@ -292,7 +292,7 @@ u8  data[data_len]
 
 ## 10. `.hug` v3（HUG3，多文件分块格式）
 
-> 2026-12-26 增补，状态：**规范草案（P0 已定稿方向，P1 按本节实现 `hug`/`hbuild`/`hepkg` 并由两端回归确认）**。
+> 2026-12-26 增补，状态：**部分实现（D1 宿主链路 2026-12-26 已通过：`hug` v0.3.0 HUG3 pack/verify/info/unpack/install/`info --json`、`hbuild` v0.2.0 native pack/assets/release；QEMU 系统内回归、HepuOS D2 启动端与安卓 D3 尚未完成，不宣称完整支持）**。
 > HUG3 用于同时服务 HepuOS 本机的 Linux 软件/游戏安装与安卓端「赫普服务」的安装/运行；它保留 HUG0/HUG1/HUG2 的全部读取路径，不通过改写旧包升级。规范方向见 `docs/planning/HEPU_SERVICE_TOOLCHAIN_DIRECTION_2026-12-26.md`。
 
 ### 10.1 设计目标与不变量
@@ -555,6 +555,6 @@ Manifest 为**未压缩 UTF-8 JSON 对象**（无 BOM），最大 `1 MiB`；`man
 
 - `hug`：`pack` 生成 HUG3、`unpack` 按文件树解开、`info` 输出 manifest/文件数/架构/块数/大小/签名状态、`verify` 校验头/索引/CRC/路径安全/可选签名、`install` 走 §10.8 事务；`hug info --json` 输出的元数据供应用源生成使用（`format`、`app_id`、`name`、`version`、`version_code`、`arch`/`target_arch`、`session`、`entry`、`description`、`sha256`、`size`）。
   **打包入口选择**：`hug pack <dir> <out.hug>` 读取 `<dir>/manifest.json`；manifest 含 `"manifest_version": 1` 时写 HUG3，不含该字段时保持 HUG2 兼容行为；HUG3 写入器必须保留/输出 `manifest_version: 1`，读取器不得把字段忽略后按 HUG2 误处理。
-- `hbuild`：`pack` 支持把多文件构建产物与资源清单放入 HUG3；`release` 编排 build → pack → verify → 计算 sha256/size → 输出 `repo.json` schema 2 条目；`--target android-arm64` 与 `native` 两个目标共用同一套 HUG3 写出器。
+- `hbuild`：`pack` 支持把多文件构建产物与资源清单放入 HUG3；`release` 编排 build → pack → verify → 计算 sha256/size → 输出 `repo.json` schema 2 条目。当前已实现 **native** HUG3 目标（`assets`、`release`、`info --json` 联动）；`--target android-arm64` 暂时保持 HUG2，HUG3 与共用写出器属 D3 计划。
 - 应用源 `repo.json` schema 2 只做兼容性扩展（新增 `format`、`version_code`、`target_arch`、`category`、`requires`、`signature`/`keys` 等），schema 1 继续可读；安装包完整性哈希 `sha256`/`size` 由应用源索引给出（不放在会被自身哈希覆盖的 manifest 内）；`update.json` 仍属于安卓服务自身更新，不进入 HUG 格式规范。
-- 当前 HUG3 是**规范草案**：在 `hug`/`hbuild`/`hepkg` 实现并通过两端回归前，不把“支持 HUG3”写成已实现能力。
+- 当前 HUG3 处于**部分实现**状态：宿主侧 `hug`/`hbuild`/`hepkg` 的 HUG3 主路径已实现并通过宿主烟雾/负向探针（证据见 `docs/status/DEV_D1_HUG3_TOOLCHAIN_2026-12-26.md`），但 QEMU 系统内自举与安装启动、HUG2 完整回归、HUG3 写入压缩、Ed25519 验签、D2 启动端（`session-x11`/`requires`/桌面入口）和安卓 D3 尚未完成，不把“两端完整支持 HUG3”写成已实现能力。

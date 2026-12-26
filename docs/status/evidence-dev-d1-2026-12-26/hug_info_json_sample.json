@@ -1,0 +1,20 @@
+{
+  "format": "hug3",
+  "app_id": "org.hepu.hug3test",
+  "name": "HUG3 Test",
+  "version": "1.0.0",
+  "version_code": 1,
+  "arch": "x86_64",
+  "target_arch": ["x86_64"],
+  "runtime": "native64",
+  "session": "none",
+  "entry": "bin/hello",
+  "icon": "res/icon.png",
+  "description": "HUG3 local tool test",
+  "min_memory_mb": 64,
+  "files": 4,
+  "blocks": 5,
+  "signature": "none",
+  "sha256": "6936a5f8450bb05abffd16ab36f55ac2914f8515e25d08a1c47300db7ead8107",
+  "size": 2331690
+}

@@ -197,6 +197,7 @@ if [ -n "$LOOPDEV" ]; then
             echo "  [WARN] 未找到 hepu-rm 二进制（运行 tools/build_rm.sh 生成 build_x86_64/hepu-rm）"
         fi
         cp "$PROJECT/tools/hug/hug.c" /tmp/hepu_root_mnt/usr/src/hug/hug.c 2>/dev/null
+        cp "$PROJECT/tools/hug/hug3_impl.inc" /tmp/hepu_root_mnt/usr/src/hug/hug3_impl.inc 2>/dev/null
         # P4: S4 用户态 getdents 探针（loop 分支与 debugfs 分支保持一致）
         mkdir -p /tmp/hepu_root_mnt/bin
         mkdir -p /tmp/hepu_root_mnt/mnt
@@ -601,6 +602,7 @@ else
                 echo "  [WARN] 未找到 hepu-rm 二进制（运行 tools/build_rm.sh 生成 build_x86_64/hepu-rm）"
             fi
             echo "write $PROJECT/tools/hug/hug.c /usr/src/hug/hug.c" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
+            echo "write $PROJECT/tools/hug/hug3_impl.inc /usr/src/hug/hug3_impl.inc" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
             echo "[6/6] Font + user apps written via debugfs"
         else
             echo "[6/6] Font written via debugfs (user apps not built)"

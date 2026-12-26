@@ -1,5 +1,6 @@
-/* hug v0.2 - HepuOS .hug v2 pack/unpack/info/verify/install (native C, static musl).
- * Reads HUG0/HUG1 for compatibility; writes HUG2 (uncompressed resources). */
+/* hug v0.3 - HepuOS .hug pack/unpack/info/verify/install (native C, static musl).
+ * Reads HUG0/HUG1/HUG2/HUG3 for compatibility; writes HUG3 when manifest_version=1,
+ * otherwise HUG2 (uncompressed resources). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -11,7 +12,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 
-#define HUG_VERSION_STR "0.2.0"
+#define HUG_VERSION_STR "0.3.0"
 #define H2_HEADER_SIZE 64
 #define HUG_MAX_FILE (64u * 1024u * 1024u)
 
@@ -1392,19 +1393,22 @@ static int cmd_pack(const char *dir, const char *outpath)
     return 0;
 }
 
+#include "hug3_impl.inc"
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
         printf("hug/hepkg %s - HepuOS package tool\n", HUG_VERSION_STR);
         printf("usage:\n");
-        printf("  hepkg install <file.hug>        install HUG2 package to /data/apps/<app_id>\n");
+        printf("  hepkg install <file.hug>        install HUG3 or HUG2 package to /data/apps/<app_id>\n");
         printf("  hepkg list                      list installed packages\n");
         printf("  hepkg info <app_id>             show installed manifest\n");
         printf("  hepkg remove <app_id> [--purge] remove app (keep /cfg/<app_id> unless --purge)\n");
         printf("  hepkg doctor                    check /data, registry, staging\n");
-        printf("  hug pack <dir> <out.hug>        pack HUG2 native app\n");
-        printf("  hug unpack <file.hug> <dir>     unpack HUG2/HUG1/HUG0\n");
+        printf("  hug pack <dir> <out.hug>        pack HUG3 (manifest_version=1) or HUG2 native app\n");
+        printf("  hug unpack <file.hug> <dir>     unpack HUG3/HUG2/HUG1/HUG0\n");
         printf("  hug info/verify <file.hug>      inspect/verify package\n");
+        printf("  hug info --json <file.hug>      HUG3 metadata JSON (incl. sha256/size)\n");
         printf("  hepkg --version\n");
         return 1;
     }
@@ -1413,22 +1417,36 @@ int main(int argc, char **argv)
         return 0;
     }
     if (!strcmp(argv[1], "info")) {
-        if (argc < 3) { fprintf(stderr, "hepkg: info needs <app_id|file.hug>\n"); return 1; }
+        if (argc >= 3 && !strcmp(argv[2], "--json")) {
+            if (argc < 4) { fprintf(stderr, "hug: info --json needs <file.hug>\n"); return 1; }
+            if (!file_is_hug3(argv[3])) {
+                fprintf(stderr, "hug: info --json currently supports HUG3 packages only\n");
+                return 1;
+            }
+            return cmd_info_hug3_json(argv[3]);
+        }
+        if (argc < 3) { fprintf(stderr, "hepkg: info needs <app_id|file.hug|--json <file.hug>>\n"); return 1; }
         const char *a = argv[2];
         size_t al = strlen(a);
-        if (al > 4 && !strcmp(a + al - 4, ".hug")) return cmd_info(a);
+        if (al > 4 && !strcmp(a + al - 4, ".hug")) {
+            if (file_is_hug3(a)) return cmd_info_hug3(a);
+            return cmd_info(a);
+        }
         return cmd_info_app(a);
     }
     if (!strcmp(argv[1], "verify")) {
         if (argc < 3) { fprintf(stderr, "hug: verify needs <file.hug>\n"); return 1; }
+        if (file_is_hug3(argv[2])) return cmd_verify_hug3(argv[2]);
         return cmd_verify(argv[2]);
     }
     if (!strcmp(argv[1], "unpack")) {
         if (argc < 4) { fprintf(stderr, "hug: unpack needs <file.hug> <dir>\n"); return 1; }
+        if (file_is_hug3(argv[2])) return cmd_unpack_hug3(argv[2], argv[3]);
         return cmd_unpack(argv[2], argv[3]);
     }
     if (!strcmp(argv[1], "install")) {
         if (argc < 3) { fprintf(stderr, "hepkg: install needs <file.hug>\n"); return 1; }
+        if (file_is_hug3(argv[2])) return cmd_install_hug3(argv[2]);
         return cmd_install(argv[2]);
     }
     if (!strcmp(argv[1], "list")) {
@@ -1444,7 +1462,7 @@ int main(int argc, char **argv)
     }
     if (!strcmp(argv[1], "pack")) {
         if (argc < 4) { fprintf(stderr, "hug: pack needs <dir> <out.hug>\n"); return 1; }
-        return cmd_pack(argv[2], argv[3]);
+        return cmd_pack_auto(argv[2], argv[3]);
     }
     fprintf(stderr, "hug: unknown command '%s'\n", argv[1]);
     return 1;
