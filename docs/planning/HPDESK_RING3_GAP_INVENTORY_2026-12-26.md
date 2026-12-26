@@ -25,8 +25,8 @@ based_on: 5e71c4a
 | 能力 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
 |---|---|---|---|---|
 | 顶栏/时钟/状态图标/主题联动 | `hs_top_bar_render`、`hpdesk_set_theme` | 全宽顶栏、居中时钟、4 状态图标、三主题换色、FULL/COMPACT/HIDDEN | ✅ | — |
-| 左侧栏 Apps / Weather | `hs_sidebar_render`：可收起把手并持久化、滚轮滚动、图标网格、最多 16 外部应用 | 280×500 侧栏、三列 80×88 网格、内置 6 + 外部 8；无收起把手/滚轮/大列表 | 🟡 | S2c 补收起持久化/滚动；外部上限提到 16（总 32） |
-| 独立程序启动器 | `hs_launcher_render`：500×350 搜索卡片、6 列×3 可见行、过滤/方向键/回车/滚动 | 无，仅侧栏网格 | ❌ | **S2c** |
+| 左侧栏 Apps / Weather | `hs_sidebar_render`：可收起把手并持久化、滚轮滚动、图标网格、最多 16 外部应用 | ✅ 收起持久化 `/data/k2_sidebar_open`；✅ 外部 8→16（当前总 22：6 内置+16 外部）；✅ 4 行×3 列可见 + 右侧滚动条点击/空桌面方向键/PgUp/PgDn 滚动（修旧 5 行溢出）；❌ 鼠标滚轮（`OPEN-DESK-WHEEL-01`，P2） | 🟡（仅缺滚轮 ABI） | S2c 已收口其余；滚轮待输入 ABI 扩展；内置扩到 16 归 S3d |
+| 独立程序启动器 | `hs_launcher_render`：500×350 搜索卡片、6 列×3 可见行、过滤/方向键/回车/滚动 | ✅ S2c 已迁入（空格/顶栏左区/COMPACT 胶囊入口，前缀过滤、方向键/回车/Esc/鼠标点选/滚动条，内置+外部统一列出） | ✅ | 已完成，见 S2c 状态；滚轮同 `OPEN-DESK-WHEEL-01` |
 | 灵动岛动态状态 | `hs_dynamic_island_render` + `hs_island_tick` | 静态居中时钟岛 | 🟡 | S3a 接通知/媒体/状态提示 |
 | 底部 Dock 面板 | `hs_dock_render`，可在 Panels 显隐/配置宽高 | 现有底部任务条只显示已开窗口，不是可配置 Dock | 🟡 | S3e（面板配置） |
 | 桌面组件系统 | `hs_widget_*`：Clock/CPU/Memory/Workspaces/Battery/Volume/Network/Custom | 桌面时钟/日期已有；其余无 | 🟡 | S3e 从 CPU/内存/工作区/电量做起 |
@@ -56,10 +56,10 @@ based_on: 5e71c4a
 
 | 能力 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
 |---|---|---|---|---|
-| 侧栏内置应用网格 | 内置应用 + 外部应用统一网格 | 6 内置 + 最多 8 外部；启动/缺库横幅可用 | ✅ / 🟡 | S2c/S3d 扩到 16 外部并加滚动 |
-| 独立程序启动页 | `hs_launcher_render`：搜索、过滤、6 列网格、滚动、回车启动 | 无 | ❌ | **S2c** |
+| 侧栏内置应用网格 | 内置应用 + 外部应用统一网格 | 6 内置 + 最多 16 外部（22 项）；4 行×3 列可见、滚动条/键控滚动、收起持久化、启动/缺库横幅可用 | ✅（滚轮 ABI 除外） | 滚轮 `OPEN-DESK-WHEEL-01`；内置清单扩充归 S3d |
+| 独立程序启动页 | `hs_launcher_render`：搜索、过滤、6 列网格、滚动、回车启动 | ✅ S2c 已迁入并验证（默认 6 应用 + 夹具 22 应用） | ✅ | 已完成；下一步 S2d |
 | 内置应用清单 | `HEPU_APP_LIST` 16 项：Terminal/Files/Browser/Settings/Editor/Calculator/Notes/About/Task Manager/Device Manager/Disk Manager/Log Viewer/Image/Viewer/Game/App Store | 6 项：Terminal/Files/Tasks/Settings/Notes/Calculator | 🟡 | 缺的按下方 2.4/2.8 分批迁；Game 走外部 HUG3 会话入口 |
-| 外部 HUG3 应用 | 16 外部槽位、注册表刷新、外部启动请求 | D2a 已可从侧栏启动非 X11 应用；上限 8 | 🟡 | S2c 接入程序页并扩槽位；X11 会话仍归 `OPEN-D2-X11-01`（D2b，P1 主线） |
+| 外部 HUG3 应用 | 16 外部槽位、注册表刷新、外部启动请求 | 16 槽位已生效（侧栏+启动器统一列出）；D2a 非 X11 启动/缺库横幅可用；D2a 新网格已复测 | ✅ | X11 会话仍归 `OPEN-D2-X11-01`（D2b，P1 主线） |
 | Browser / App Store / Image / Viewer 入口 | hpdesk 中 Browser/Store/Image/Viewer 落到 `hs_app_placeholder_render` 或依赖外部程序；真正看图在 Files 查看器浮层 | 无入口、无查看器 | ⛔ / 🟡 | 不算真实基线；Files 查看器浮层放 S3d-1，Browser 归 D2b，商店归独立应用商店路线 |
 
 ### 2.4 内置应用深度（ring3 `user/apps/k2apps` 对 hpdesk 应用）
@@ -129,7 +129,7 @@ based_on: 5e71c4a
 ### P1：让 ring3 桌面从“能看”变成“能日常用”
 
 1. **D2a 外部应用新网格复测**（验证收尾，不新增功能）：✅ 已完成（2026-12-26）——全新 256MB 夹具镜像注入 native64/缺库/linux64 三应用，截侧栏三列新网格、缺库红横幅并验证两条启动链，`gate64 desktop --smp 2` PASS；见 [DEV_D2A_GRID_RETEST_2026-12-26.md](../status/DEV_D2A_GRID_RETEST_2026-12-26.md)。
-2. **S2c 程序启动器页**：空格/顶栏入口唤起 500×350 搜索卡片；输入过滤、6 列×3 可见行网格、方向键/回车/滚动；内置 6 + 外部 HUG3 统一列出；同时补侧栏滚轮/收起把手持久化，外部应用槽位 8→16（总 32）。
+2. **S2c 程序启动器页**：✅ 已完成（2026-12-26）——空格/顶栏左区/COMPACT 胶囊入口唤起 500×350 搜索卡片；前缀过滤、6 列×3 可见行网格、方向键/回车/Esc/鼠标点选/滚动条；内置 6 + 外部 HUG3（16 槽，总 22）统一列出；侧栏 4×3 可见 + 滚动条/键控滚动 + 收起状态持久化 `/data/k2_sidebar_open`；仅鼠标滚轮受输入 ABI 限制未做（`OPEN-DESK-WHEEL-01`，P2）；见 [S2c 状态](../status/HPDESK_LAUNCHER_S2C_RING3_2026-12-26.md)。
 3. **S2d 完整设置中心（页壳先行）**：左侧图标导航 8 页；先接 Appearance（现状项）、Panels/Display/System/About 的真实读取与现有可生效项；Accounts/Battery/Input 及无后端开关明确禁用标“待后端”。后续后端就绪后逐项点亮，不重做页壳。
 4. **S2e 窗口管理与工作区**：窗口上限 6→16、边缘缩放、拖拽贴靠/平铺、任务切换器、右键桌面菜单、全屏基础、真实工作区（切换/移动窗口/指示条），替换当前固定高亮 0 号的假指示。
 5. **S3a 控制中心与通知**：顶栏状态从静态图标变可点击；控制中心（网络/音量/亮度/电量/电源菜单/主题快捷）；通知 toast/中心/位置/关闭清空；ACPI 电量接入；托盘与媒体仅在有真实后端时提供。
@@ -158,4 +158,4 @@ based_on: 5e71c4a
 
 ## 5. 当前唯一执行起点
 
-D2a 外部应用网格复测已完成，进入 **S2c 程序启动器页**；随后按 P1 顺序推进 S2d → S2e → S3a → S3d-1 → S3b。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。
+D2a 外部应用网格复测与 **S2c 程序启动器页**均已完成，按 P1 顺序进入 **S2d 完整设置中心**；随后 S2e → S3a → S3d-1 → S3b。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。

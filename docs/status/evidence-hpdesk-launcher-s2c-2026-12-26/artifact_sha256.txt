@@ -1,0 +1,4 @@
+19bbbad7513369d7c2fdb8a262b0fc495da9ee5b4932a9a0ec2bedbad35a7d9d  /tmp/s2c_launcher.img
+f604e577151ac39d620f2686f789f55cdd2d3837a271012046c723e95685b8dc  user/build/udesk64.elf
+1986561c6ffb4e35ad31e109662fada063c0c3580939fa94b178fefd4fc6579c  /tmp/s2c_launcher_fixture.img
+8a18bb99db42a4fc934f745314a72994aa95cfecccfb68faa30a2952f2072e2a  /tmp/s2c_launcher/persist.img
