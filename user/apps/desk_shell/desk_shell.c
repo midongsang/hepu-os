@@ -33,7 +33,7 @@ typedef struct {
 #define TOPBAR_H       44
 #define TASKBAR_H      34
 #define LAUNCH_CMD_MAX 128
-#define MAX_EXT_APPS   8
+#define MAX_EXT_APPS   16
 #define EXT_ERR_PATH   "/tmp/hepu-runapp.err"
 
 /* hpdesk-style ring3 appearance */
@@ -44,12 +44,19 @@ typedef struct {
 #define APP_CELL_W     80
 #define APP_CELL_H     88
 #define APP_COLS       3
-#define APP_ROWS       5
+#define APP_ROWS       4
 #define APP_GRID_X     20
 #define APP_GRID_Y     87
 #define APP_ICON_SZ    48
 #define N_BUILTIN_APPS 6
+#define MAX_APPS_TOTAL (N_BUILTIN_APPS + MAX_EXT_APPS)
 #define BG_CACHE_MAX_PIXELS (1024 * 768)
+/* hpdesk hs_launcher_render 同源几何：500x350 卡片、6 列 x 3 可见行。 */
+#define LAUNCH_W 500
+#define LAUNCH_H 350
+#define LAUNCH_COLS 6
+#define LAUNCH_ROWS 3
+#define LAUNCH_QUERY_MAX 64
 
 typedef struct {
     char app_id[65];
@@ -109,6 +116,12 @@ static char g_ext_err_seen[128];
 static int g_ext_err_until;
 static int g_sidebar_open;
 static int g_side_tab; /* 0=apps, 1=weather */
+static int g_side_scroll; /* Apps 网格可见行起点（0..rows-5） */
+static int g_launcher_open;
+static char g_launcher_query[LAUNCH_QUERY_MAX];
+static int g_launcher_sel = -1;
+static int g_launcher_scroll;
+static void sidebar_set_open(int v);
 
 typedef struct {
     uint32_t topbar, topfg, side, sidefg, sidemuted, sideborder;
@@ -386,15 +399,32 @@ static void reload_ext_apps(void)
 
 static int tile_count(void)
 {
-    int n = N_BUILTIN_APPS + g_ext_count;
-    if (n > APP_COLS * APP_ROWS) n = APP_COLS * APP_ROWS;
-    return n;
+    return N_BUILTIN_APPS + g_ext_count;
 }
 
-static void tile_cell_rect(int idx, int *x, int *y, int *w, int *h)
+static int sidebar_rows(void)
 {
-    int col = idx % APP_COLS;
-    int row = idx / APP_COLS;
+    return (tile_count() + APP_COLS - 1) / APP_COLS;
+}
+
+static int sidebar_max_scroll(void)
+{
+    int m = sidebar_rows() - APP_ROWS;
+    return m > 0 ? m : 0;
+}
+
+static void sidebar_clamp_scroll(void)
+{
+    int m = sidebar_max_scroll();
+    if (g_side_scroll > m) g_side_scroll = m;
+    if (g_side_scroll < 0) g_side_scroll = 0;
+}
+
+/* 可见槽位 0..11（APP_ROWS=4 行 x 3 列）；逻辑下标 = g_side_scroll*3 + slot。 */
+static void sidebar_slot_rect(int slot, int *x, int *y, int *w, int *h)
+{
+    int col = slot % APP_COLS;
+    int row = slot / APP_COLS;
     if (x) *x = SIDE_X + APP_GRID_X + col * APP_CELL_W;
     if (y) *y = SIDE_Y + APP_GRID_Y + row * APP_CELL_H;
     if (w) *w = APP_CELL_W;
@@ -405,12 +435,58 @@ static int sidebar_tile_at(int x, int y)
 {
     if (!g_sidebar_open || g_side_tab != 0) return -1;
     int n = tile_count();
-    for (int i = 0; i < n; i++) {
+    int slots = APP_COLS * APP_ROWS;
+    for (int slot = 0; slot < slots; slot++) {
+        int idx = g_side_scroll * APP_COLS + slot;
+        if (idx >= n) break;
         int cx, cy, cw, ch;
-        tile_cell_rect(i, &cx, &cy, &cw, &ch);
-        if (x >= cx && x < cx + cw && y >= cy && y < cy + ch) return i;
+        sidebar_slot_rect(slot, &cx, &cy, &cw, &ch);
+        if (x >= cx && x < cx + cw && y >= cy && y < cy + ch) return idx;
     }
     return -1;
+}
+
+/* 侧栏滚动条：总行数 > 5 时显示在右侧；点击轨道任意位置直接定位到对应行。 */
+#define SIDE_SB_X (SIDE_X + SIDE_W - 10)
+#define SIDE_SB_Y (SIDE_Y + 84)
+#define SIDE_SB_W 6
+#define SIDE_SB_H (SIDE_H - 102)
+
+static int sidebar_scrollbar_hit(int x, int y)
+{
+    if (!g_sidebar_open || g_side_tab != 0) return 0;
+    int maxs = sidebar_max_scroll();
+    if (maxs <= 0) return 0;
+    return x >= SIDE_SB_X - 8 && x < SIDE_SB_X + SIDE_SB_W + 4 &&
+           y >= SIDE_SB_Y && y < SIDE_SB_Y + SIDE_SB_H;
+}
+
+static void sidebar_scroll_to_y(int y)
+{
+    int maxs = sidebar_max_scroll();
+    if (maxs <= 0) { g_side_scroll = 0; return; }
+    int rel = y - SIDE_SB_Y;
+    if (rel < 0) rel = 0;
+    if (rel > SIDE_SB_H) rel = SIDE_SB_H;
+    int v = (rel * maxs + SIDE_SB_H / 2) / SIDE_SB_H;
+    if (v < 0) v = 0;
+    if (v > maxs) v = maxs;
+    g_side_scroll = v;
+}
+
+static int sidebar_key_scroll(int key)
+{
+    if (!g_sidebar_open || g_side_tab != 0) return 0;
+    int maxs = sidebar_max_scroll();
+    if (maxs <= 0) return 0;
+    int old = g_side_scroll;
+    if (key == 0x90) g_side_scroll--;        /* UP */
+    else if (key == 0x91) g_side_scroll++;   /* DOWN */
+    else if (key == 0x94) g_side_scroll -= APP_ROWS; /* PGUP */
+    else if (key == 0x95) g_side_scroll += APP_ROWS; /* PGDN */
+    else return 0;
+    sidebar_clamp_scroll();
+    return g_side_scroll != old;
 }
 
 static void launch_ext_app(int idx)
@@ -750,6 +826,191 @@ static void launch_tile(int idx)
     if (e >= 0 && e < g_ext_count) launch_ext_app(e);
 }
 
+/* -------------------------------------------------------------------------
+ * S2c：hpdesk 独立程序启动器（500x350 卡片、搜索前缀过滤、6 列 x 3 行网格）
+ * 入口：顶栏左区（FULL 的 HEPU/工作区、COMPACT 的 HEPU 胶囊）点击；空桌面
+ * 按空格。打开期间独占键盘，输入/退格/方向键/回车/Esc 与鼠标点击单元格。
+ * ----------------------------------------------------------------------- */
+static const char *app_name_at(int gi)
+{
+    if (gi >= 0 && gi < N_BUILTIN_APPS) return g_app_labels[gi];
+    int e = gi - N_BUILTIN_APPS;
+    if (e >= 0 && e < g_ext_count) return g_ext[e].name;
+    return "";
+}
+
+static int app_query_match(const char *name, const char *q)
+{
+    if (!q || !q[0]) return 1;
+    for (int i = 0; q[i]; i++) {
+        int a = (unsigned char)name[i];
+        int b = (unsigned char)q[i];
+        if (!a) return 0;
+        if (a >= 'A' && a <= 'Z') a += 32;
+        if (b >= 'A' && b <= 'Z') b += 32;
+        if (a != b) return 0;
+    }
+    return 1;
+}
+
+static int launcher_filter(int *out)
+{
+    int nm = 0;
+    int total = N_BUILTIN_APPS + g_ext_count;
+    for (int i = 0; i < total && nm < MAX_APPS_TOTAL; i++) {
+        if (app_query_match(app_name_at(i), g_launcher_query))
+            out[nm++] = i;
+    }
+    return nm;
+}
+
+static void launcher_geom(int *x, int *y, int *list_y, int *pad,
+                          int *cell_w, int *cell_h)
+{
+    int cx = ((int)g_fw - LAUNCH_W) / 2;
+    int cy = ((int)g_fh - LAUNCH_H) / 2 - 50;
+    if (cx < 0) cx = 0;
+    if (cy < 0) cy = 0;
+    *x = cx; *y = cy;
+    *list_y = cy + 68;
+    *pad = 18;
+    *cell_w = (LAUNCH_W - 36) / LAUNCH_COLS;
+    *cell_h = 92;
+}
+
+static int launcher_mouse_down(int x, int y)
+{
+    if (!g_launcher_open) return 0;
+    int cx, cy, list_y, pad, cw, ch;
+    launcher_geom(&cx, &cy, &list_y, &pad, &cw, &ch);
+    if (x < cx || x >= cx + LAUNCH_W || y < cy || y >= cy + LAUNCH_H) {
+        g_launcher_open = 0;
+        printf("[DESK-SHELL] launcher close (outside click)\n");
+        return 0;
+    }
+    int match[MAX_APPS_TOTAL];
+    int nm = launcher_filter(match);
+    int rows = (nm + LAUNCH_COLS - 1) / LAUNCH_COLS;
+    int maxs = rows - LAUNCH_ROWS;
+    if (maxs < 0) maxs = 0;
+    /* 右侧滚动条轨道点击：按比例定位可见行起点。 */
+    int sb_x = cx + LAUNCH_W - 16;
+    int sb_y = list_y + 6;
+    int sb_h = LAUNCH_ROWS * ch - 12;
+    if (rows > LAUNCH_ROWS && x >= sb_x && x < cx + LAUNCH_W - 2 &&
+        y >= sb_y && y < sb_y + sb_h) {
+        int rel = y - sb_y;
+        if (rel < 0) rel = 0;
+        if (rel > sb_h) rel = sb_h;
+        int s = (rel * maxs + sb_h / 2) / sb_h;
+        if (s < 0) s = 0;
+        if (s > maxs) s = maxs;
+        g_launcher_scroll = s;
+        printf("[DESK-SHELL] launcher scroll=%d\n", g_launcher_scroll);
+        return 1;
+    }
+    int gx = x - (cx + pad);
+    int gy = y - list_y;
+    if (gx >= 0 && gx < LAUNCH_COLS * cw && gy >= 0 && gy < LAUNCH_ROWS * ch) {
+        int r = gy / ch;
+        int c = gx / cw;
+        int pos = (g_launcher_scroll + r) * LAUNCH_COLS + c;
+        if (pos >= 0 && pos < nm) {
+            int gi = match[pos];
+            g_launcher_sel = pos;
+            g_launcher_open = 0;
+            printf("[DESK-SHELL] launcher click launch idx=%d name=%s\n",
+                   gi, app_name_at(gi));
+            launch_tile(gi);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void launcher_handle_key(int key)
+{
+    int match[MAX_APPS_TOTAL];
+    int nm = launcher_filter(match);
+    if (key == 27) { /* ESC */
+        g_launcher_open = 0;
+        printf("[DESK-SHELL] launcher close (esc)\n");
+        return;
+    }
+    int dir = 0;
+    if (key == 0x90) dir = -LAUNCH_COLS;      /* UP (keyboard64/USB 0x90..0x93) */
+    else if (key == 0x91) dir = LAUNCH_COLS;  /* DOWN */
+    else if (key == 0x92) dir = -1;           /* LEFT */
+    else if (key == 0x93) dir = 1;            /* RIGHT */
+    if (dir != 0) {
+        if (nm > 0) {
+            int cur = (g_launcher_sel >= 0 && g_launcher_sel < nm) ? g_launcher_sel : 0;
+            int t = cur + dir;
+            if (t >= 0 && t < nm) g_launcher_sel = t;
+        }
+        return;
+    }
+    if (key == '\n' || key == '\r') {
+        if (g_launcher_sel >= 0 && g_launcher_sel < nm) {
+            int gi = match[g_launcher_sel];
+            printf("[DESK-SHELL] launcher enter launch idx=%d name=%s\n",
+                   gi, app_name_at(gi));
+            g_launcher_open = 0;
+            launch_tile(gi);
+        }
+        return;
+    }
+    if (key == '\b' || key == 127) {
+        int len = (int)strlen(g_launcher_query);
+        if (len > 0) {
+            g_launcher_query[len - 1] = 0;
+            g_launcher_scroll = 0;
+            int nm2 = launcher_filter(match);
+            g_launcher_sel = nm2 > 0 ? 0 : -1;
+        }
+        return;
+    }
+    if (key >= 0x20 && key < 0x7F) {
+        int len = (int)strlen(g_launcher_query);
+        if (len < LAUNCH_QUERY_MAX - 1) {
+            g_launcher_query[len] = (char)key;
+            g_launcher_query[len + 1] = 0;
+            g_launcher_scroll = 0;
+            int nm2 = launcher_filter(match);
+            g_launcher_sel = nm2 > 0 ? 0 : -1;
+        }
+    }
+}
+
+static int hit_launcher_button(int x, int y)
+{
+    int m = read_topbar_mode();
+    if (m == 2) return 0;
+    if (y < 8 || y >= 40) return 0;
+    if (m == 1) return x >= 10 && x < 142;
+    return x >= 10 && x < 210;
+}
+
+static void launcher_toggle(void)
+{
+    if (g_launcher_open) {
+        g_launcher_open = 0;
+        printf("[DESK-SHELL] launcher close\n");
+        g_redraw = 1;
+        return;
+    }
+    reload_ext_apps();
+    g_launcher_open = 1;
+    g_launcher_query[0] = 0;
+    g_launcher_sel = 0;
+    g_launcher_scroll = 0;
+    if (g_sidebar_open) sidebar_set_open(0);
+    int total = N_BUILTIN_APPS + g_ext_count;
+    if (total <= 0) g_launcher_sel = -1;
+    printf("[DESK-SHELL] launcher open apps=%d\n", total);
+    g_redraw = 1;
+}
+
 static void handle_input(void)
 {
     static int first_poll = 1;
@@ -764,13 +1025,23 @@ static void handle_input(void)
                               (uint64_t)force);
         if ((int64_t)n != 1) break;
         if (ev.type == INPUT_UAPI_KEY) {
+            if (g_launcher_open) {
+                launcher_handle_key((int)ev.code);
+                g_redraw = 1;
+                continue;
+            }
             int ti = top_visible_win();
             if (ti >= 0) {
                 send_event_to_win(&g_wins[ti], HDESK_EV_KEY,
                                   (int)ev.code, 0, 0, (int)ev.buttons);
                 g_redraw = 1;
             } else if (ev.code == 27 && g_sidebar_open) {
-                g_sidebar_open = 0;
+                sidebar_set_open(0);
+                g_redraw = 1;
+            } else if (ev.code == 32) {
+                /* 空桌面空格：hpdesk 同源启动器入口。 */
+                launcher_toggle();
+            } else if (g_sidebar_open && sidebar_key_scroll((int)ev.code)) {
                 g_redraw = 1;
             }
             /* 空桌面 ESC 不再退出桌面（最终桌面不允许误触退出）。 */
@@ -780,6 +1051,12 @@ static void handle_input(void)
             int down = (ev.buttons & 1u) && !(g_prev_buttons & 1u);
             int up = !(ev.buttons & 1u) && (g_prev_buttons & 1u);
             g_prev_buttons = ev.buttons;
+
+            if (g_launcher_open) {
+                if (down) launcher_mouse_down(ev.x, ev.y);
+                g_redraw = 1;
+                continue;
+            }
 
             /* 拖拽中：只移动窗口，不把拖拽事件转发给应用 */
             if (g_drag_id > 0 && (ev.buttons & 1u)) {
@@ -806,26 +1083,33 @@ static void handle_input(void)
                 /* hpdesk-style left sidebar overlay */
                 if (!g_sidebar_open) {
                     if (in_rect(ev.x, ev.y, SIDE_X, SIDE_Y, 34, 78)) {
-                        g_sidebar_open = 1;
                         g_side_tab = 0;
-                        printf("[DESK-SHELL] sidebar open\n");
+                        g_side_scroll = 0;
+                        sidebar_set_open(1);
                         g_redraw = 1;
                         continue;
                     }
                 } else if (in_rect(ev.x, ev.y, SIDE_X, SIDE_Y, SIDE_W, SIDE_H)) {
                     if (in_rect(ev.x, ev.y, SIDE_X + SIDE_W - 40, SIDE_Y + 10, 32, 30)) {
-                        g_sidebar_open = 0;
-                        printf("[DESK-SHELL] sidebar close\n");
+                        sidebar_set_open(0);
                         g_redraw = 1;
                         continue;
                     }
                     if (in_rect(ev.x, ev.y, SIDE_X + 14, SIDE_Y + 12, 124, 32)) {
                         g_side_tab = 0;
+                        g_side_scroll = 0;
                         g_redraw = 1;
                         continue;
                     }
                     if (in_rect(ev.x, ev.y, SIDE_X + 144, SIDE_Y + 12, 122, 32)) {
                         g_side_tab = 1;
+                        g_side_scroll = 0;
+                        g_redraw = 1;
+                        continue;
+                    }
+                    if (sidebar_scrollbar_hit(ev.x, ev.y)) {
+                        sidebar_scroll_to_y(ev.y);
+                        printf("[DESK-SHELL] sidebar scroll=%d\n", g_side_scroll);
                         g_redraw = 1;
                         continue;
                     }
@@ -833,14 +1117,19 @@ static void handle_input(void)
                     if (tile >= 0) {
                         printf("[DESK-SHELL] app tile clicked idx=%d\n", tile);
                         launch_tile(tile);
-                        g_sidebar_open = 0;
+                        sidebar_set_open(0);
                         g_redraw = 1;
                         continue;
                     }
                     continue;
                 } else {
-                    g_sidebar_open = 0;
+                    sidebar_set_open(0);
                     g_redraw = 1;
+                }
+
+                if (hit_launcher_button(ev.x, ev.y)) {
+                    launcher_toggle();
+                    continue;
                 }
 
                 if (hit_power_button(ev.x, ev.y)) {
@@ -1171,6 +1460,23 @@ static int read_digit_file(const char *path, int lo, int hi, int def)
     close(fd);
     if (n == 1 && c >= '0' + lo && c <= '0' + hi) return c - '0';
     return def;
+}
+
+/* hpdesk sidebar_collapsed 同义持久化：/data/k2_sidebar_open 0(收起)/1(展开)。 */
+static int read_sidebar_open(void)
+{
+    return read_digit_file("/data/k2_sidebar_open", 0, 1, 0);
+}
+
+static void sidebar_set_open(int v)
+{
+    v = v ? 1 : 0;
+    write_small_file("/data/k2_sidebar_open", v ? "1" : "0");
+    if (g_sidebar_open == v) return;
+    g_sidebar_open = v;
+    if (v) { g_side_tab = 0; }
+    printf("[DESK-SHELL] sidebar %s (persist=%d)\n", v ? "open" : "close", v);
+    g_redraw = 1;
 }
 
 static int read_wallpaper(void)
@@ -1608,6 +1914,12 @@ static void draw_topbar(void)
                         i == 0 ? accent : g_pal.sideborder);
         ws_x += dw + 12;
     }
+    /* S2c 启动器入口提示：FULL 顶栏左区可点开程序启动器（hpdesk 空格入口同源）。 */
+    {
+        int hotl = hit_launcher_button(g_cursor_x, g_cursor_y);
+        uint32_t lc = hotl ? accent : g_pal.topfg;
+        hui_draw_text_px(&layer, 116, 11, "APPS", 11, lc);
+    }
 
     /* 右侧状态区：hpdesk slot 几何 power/gear/speaker/wifi，24px 位图。 */
     int icon_size = 24;
@@ -1739,10 +2051,14 @@ static void draw_sidebar(void)
          * 32x32 同源位图 @ (ax+8, ay+8), 标签 10px @ ay+54。 */
         hui_draw_text_px(&g_surf, hx + 20, hy + 52, "Applications", 18,
                          g_pal.sidefg);
+        sidebar_clamp_scroll();
         int n = tile_count();
-        for (int i = 0; i < n; i++) {
+        int slots = APP_COLS * APP_ROWS;
+        for (int slot = 0; slot < slots; slot++) {
+            int i = g_side_scroll * APP_COLS + slot;
+            if (i >= n) break;
             int cx, cy, cw, ch;
-            tile_cell_rect(i, &cx, &cy, &cw, &ch);
+            sidebar_slot_rect(slot, &cx, &cy, &cw, &ch);
             (void)cw; (void)ch;
             const char *name = (i < N_BUILTIN_APPS) ? g_app_labels[i]
                                                      : g_ext[i - N_BUILTIN_APPS].name;
@@ -1755,6 +2071,18 @@ static void draw_sidebar(void)
             hui_icon_bmp(&g_surf, cx + 8, cy + 8, 32, g_pal.tileglyph,
                          app_icon_bits(i));
             draw_sidebar_label(cx, cy + 54, APP_ICON_SZ, name, hot);
+        }
+        int maxs = sidebar_max_scroll();
+        if (maxs > 0) {
+            int rows = sidebar_rows();
+            int thumb_h = SIDE_SB_H * APP_ROWS / rows;
+            if (thumb_h < 28) thumb_h = 28;
+            int thumb_y = SIDE_SB_Y +
+                          (SIDE_SB_H - thumb_h) * g_side_scroll / maxs;
+            fill_round_rect(&g_surf, SIDE_SB_X, SIDE_SB_Y, SIDE_SB_W,
+                            SIDE_SB_H, 3, g_pal.btn);
+            fill_round_rect(&g_surf, SIDE_SB_X, thumb_y, SIDE_SB_W,
+                            thumb_h, 3, accent);
         }
     } else {
         hui_draw_text_px(&g_surf, hx + 20, hy + 52, "Weather", 18, accent);
@@ -1778,6 +2106,95 @@ static void draw_sidebar(void)
                          12, g_pal.sidemuted);
         hui_draw_text_px(&g_surf, hx + 24, hy + 442, "Network service offline",
                          12, g_pal.sidemuted);
+    }
+}
+
+/* S2c：hpdesk hs_launcher_render 同源外观（500x350、搜索框、6 列 x 3 行）。 */
+static void draw_launcher_label(int cx, int cy, int w, const char *name, uint32_t col)
+{
+    char b[32];
+    int n = 0;
+    while (name && name[n] && n < 31) { b[n] = name[n]; n++; }
+    b[n] = 0;
+    while (n > 1 && hui_text_width(b, 11) > w - 6) b[--n] = 0;
+    hui_draw_text_center_px(&g_surf, cx, cy, w, b, 11, col);
+}
+
+static void draw_app_launcher(void)
+{
+    if (!g_launcher_open) return;
+    int x, y, list_y, pad, cw, ch;
+    launcher_geom(&x, &y, &list_y, &pad, &cw, &ch);
+    draw_card(x, y, LAUNCH_W, LAUNCH_H, 16, g_pal.window, g_pal.border, 1);
+
+    /* 搜索框（hpdesk: x+16,y+16,w-32,h40,r8；边框 accent）。 */
+    draw_card(x + 16, y + 16, LAUNCH_W - 32, 40, 8, g_pal.side, g_pal.accent, 0);
+    fill_circle(&g_surf, x + 31, y + 33, 7, g_pal.accent);
+    fill_circle(&g_surf, x + 31, y + 33, 5, g_pal.side);
+    for (int k = 0; k < 7; k++)
+        hui_fill_rect(&g_surf, x + 36 + k, y + 38 + k, 2, 2, g_pal.accent);
+
+    if (g_launcher_query[0]) {
+        hui_draw_text_px(&g_surf, x + 50, y + 25, g_launcher_query, 18, g_pal.text);
+        int tw = hui_text_width(g_launcher_query, 18);
+        hui_fill_rect(&g_surf, x + 50 + tw + 2, y + 25, 2, 20, g_pal.accent);
+    } else {
+        hui_draw_text_px(&g_surf, x + 50, y + 28, "Type to search apps", 14,
+                         g_pal.muted);
+        hui_fill_rect(&g_surf, x + 50, y + 25, 2, 20, g_pal.accent);
+    }
+
+    int match[MAX_APPS_TOTAL];
+    int nm = launcher_filter(match);
+    if (nm <= 0) {
+        hui_draw_text_center_px(&g_surf, x + pad, list_y + 105,
+                                LAUNCH_W - 2 * pad, "No matching apps", 16,
+                                g_pal.muted);
+        return;
+    }
+    if (g_launcher_sel < 0 || g_launcher_sel >= nm) g_launcher_sel = 0;
+    int rows = (nm + LAUNCH_COLS - 1) / LAUNCH_COLS;
+    int sel_row = g_launcher_sel / LAUNCH_COLS;
+    if (sel_row < g_launcher_scroll) g_launcher_scroll = sel_row;
+    if (sel_row >= g_launcher_scroll + LAUNCH_ROWS)
+        g_launcher_scroll = sel_row - LAUNCH_ROWS + 1;
+    int maxs = rows - LAUNCH_ROWS;
+    if (maxs < 0) maxs = 0;
+    if (g_launcher_scroll > maxs) g_launcher_scroll = maxs;
+    if (g_launcher_scroll < 0) g_launcher_scroll = 0;
+
+    for (int r = 0; r < LAUNCH_ROWS; r++) {
+        int row = g_launcher_scroll + r;
+        if (row >= rows) break;
+        for (int c = 0; c < LAUNCH_COLS; c++) {
+            int pos = row * LAUNCH_COLS + c;
+            if (pos >= nm) break;
+            int gi = match[pos];
+            int cx = x + pad + c * cw;
+            int cy = list_y + r * ch;
+            int sel = (pos == g_launcher_sel);
+            if (sel) {
+                draw_card(cx + 2, cy + 2, cw - 4, ch - 4, 10, g_pal.tilehot,
+                          g_pal.accent, 0);
+            }
+            int isz = 44, ix = cx + (cw - isz) / 2, iy = cy + 10;
+            fill_round_rect(&g_surf, ix, iy, isz, isz, 10, g_pal.tile);
+            hui_icon_bmp(&g_surf, ix + 6, iy + 6, 32, g_pal.tileglyph,
+                         app_icon_bits(gi));
+            draw_launcher_label(cx, cy + ch - 26, cw, app_name_at(gi),
+                                g_pal.text);
+        }
+    }
+
+    if (rows > LAUNCH_ROWS) {
+        int tx = x + LAUNCH_W - 14, ty = list_y + 6;
+        int th = LAUNCH_ROWS * ch - 12;
+        int thumb_h = th * LAUNCH_ROWS / rows;
+        if (thumb_h < 24) thumb_h = 24;
+        int thumb_y = ty + (th - thumb_h) * g_launcher_scroll / maxs;
+        fill_round_rect(&g_surf, tx, ty, 4, th, 2, g_pal.btn);
+        fill_round_rect(&g_surf, tx, thumb_y, 4, thumb_h, 2,
+                        hp_accent());
     }
 }
 
@@ -2037,6 +2454,7 @@ static void draw_frame(void)
     draw_bottom_indicator();
     draw_topbar();
     draw_sidebar();
+    if (g_launcher_open) draw_app_launcher();
     draw_runapp_banner();
     draw_cursor();
     syscall0(SYS_FB_FLIP);
@@ -2094,6 +2512,9 @@ int main(void)
     printf("[UDESK] fb_acquire ok, owner=this pid\n");
 
     reload_ext_apps();
+    g_sidebar_open = read_sidebar_open();
+    g_side_scroll = 0;
+    if (g_sidebar_open) printf("[DESK-SHELL] sidebar restored open (persist=1)\n");
     ensure_wallpaper_schema();
     update_clock();
     int ticks = 0;
