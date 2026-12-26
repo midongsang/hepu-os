@@ -36,6 +36,7 @@ void hui_theme_apply(int theme)
             0x00EAD7BCu, 0x00FFF9F0u, 0x00F7EAD8u, 0x00F7EBD9u
         };
     } else {
+        theme = 1;
         g_hui_pal = (hui_palette_t){
             0x001B3D46u, 0x00E8DFD0u, 0x00A87F42u, 0x00FAF6EEu,
             0x00E8DFD0u, 0x00C9B99Cu, 0x003D3226u, 0x008A7A66u,
@@ -43,6 +44,8 @@ void hui_theme_apply(int theme)
             0x00EFE6D7u, 0x00FAF4EAu, 0x00F4EDE1u, 0x00F4EFE5u
         };
     }
+    /* S3c-2a: 主题默认色板之后叠加自定义强调色/背景色与 AUTO 壁纸取色结果。 */
+    hui_color_apply_palette(&g_hui_pal, theme);
 }
 
 int hui_theme_read(void)
@@ -61,17 +64,31 @@ void hui_theme_load(void)
     hui_theme_apply(hui_theme_read());
 }
 
-/* 供应用事件循环周期调用：主题文件变化时应用新调色板并返回 1。 */
+/* 供应用事件循环周期调用：主题或高级配色文件变化时应用新调色板并返回 1。 */
 int hui_theme_poll(void)
 {
     static int cur = -1;
+    static int cur_accent = -1;
+    static int cur_bg = -1;
+    static uint32_t cur_auto = 0;
     int changed = 0;
     int t = hui_theme_read();
-    if (cur < 0) { cur = t; }
-    else if (t != cur) {
+    hui_color_cfg_t cc;
+    hui_color_cfg_load(&cc);
+    uint32_t au = hui_color_read_auto();
+    if (cur < 0) {
         cur = t;
+        cur_accent = cc.accent;
+        cur_bg = cc.bg;
+        cur_auto = au;
+    } else if (t != cur || cc.accent != cur_accent || cc.bg != cur_bg || au != cur_auto) {
+        cur = t;
+        cur_accent = cc.accent;
+        cur_bg = cc.bg;
+        cur_auto = au;
         hui_theme_apply(t);
-        printf("[HEPUUI] theme changed=%d\n", t);
+        printf("[HEPUUI] theme changed=%d accent=%d bg=%d auto=0x%x\n",
+               t, cc.accent, cc.bg, (unsigned)au);
         changed = 1;
     }
     /* S3b-4: 所有 _px 文案接口都跟随 /lang.conf；主题轮询顺带检测语言变化，

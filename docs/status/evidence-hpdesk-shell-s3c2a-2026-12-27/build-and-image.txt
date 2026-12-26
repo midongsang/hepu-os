@@ -1,0 +1,15 @@
+== make -C user -j4 ==
+(rebuilt udesk64.elf 277376 B, settings_gui.elf 114176 B; zero warning/error)
+== make_single_img64.sh tail ==
+[6/6] ext2根分区创建完成（备用方式，LBA13000）
+
+=== 双内核镜像创建完成 ===
+镜像: /tmp/s3c2a/s3c.img
+大小: 256M
+布局:
+  MBR:        LBA0 (512字节)
+  Stage2:     LBA34-97 (32KB)
+  64位内核:   LBA1800+ (最多1.375MB，44×32KB)
+  32位内核:   LBA4700+ (4.1MB)
+  ext2根分区: LBA13000+ (剩余空间)
+

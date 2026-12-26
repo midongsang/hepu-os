@@ -204,7 +204,7 @@ static void draw_button(hdesk_t *d, int x, int y, int w, int h, const char *labe
     hdesk_fill_rect(d, x, y, w, h, primary ? HUI_COLOR_ACCENT : HUI_COLOR_BTN);
     hdesk_draw_frame(d, x, y, w, h, 2, primary ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
     hui_draw_text_center_px(&d->surf, x, y + (h - 15) / 2, w, label, 13,
-                            primary ? HUI_COLOR_WINDOW : HUI_COLOR_TEXT);
+                            primary ? hui_color_on_accent(HUI_COLOR_ACCENT) : HUI_COLOR_TEXT);
 }
 
 static void draw_clipped(hdesk_t *d, int x, int y, const char *s, int maxw,

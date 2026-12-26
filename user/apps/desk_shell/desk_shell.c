@@ -60,6 +60,10 @@ typedef struct {
 #define N_BUILTIN_APPS 8
 #define MAX_APPS_TOTAL (N_BUILTIN_APPS + MAX_EXT_APPS)
 #define BG_CACHE_MAX_PIXELS (1024 * 768)
+/* S3c-2a: 壁纸切换淡入：旧壁纸降采样快照 192x144（110KB），16 帧只淡化壁纸层。 */
+#define WP_FADE_W 192
+#define WP_FADE_H 144
+#define WP_FADE_FRAMES 16
 /* hpdesk hs_launcher_render 同源几何：500x350 卡片、6 列 x 3 可见行。 */
 #define LAUNCH_W 500
 #define LAUNCH_H 350
@@ -267,7 +271,20 @@ static uint32_t g_bg_cache[BG_CACHE_MAX_PIXELS];
 static int g_bg_cache_theme = -1;
 static int g_bg_cache_wp = -1;
 static int g_bg_cache_layout = -1;
+static uint32_t g_bg_cache_bg;
 static int g_bg_cache_w, g_bg_cache_h;
+static uint32_t g_wp_fade_buf[WP_FADE_W * WP_FADE_H];
+static int g_wp_fade_left, g_wp_fade_sw, g_wp_fade_sh;
+/* S3c-2a: 高级配色配置 + AUTO 取色解析结果（与 /data/k2_colors.* 同步）。 */
+static hui_color_cfg_t g_color_cfg = { HUI_COLOR_ACCENT_THEME, HUI_COLOR_BG_THEME };
+static uint32_t g_color_auto_rgb;
+static int g_color_inited;
+static int g_color_seen_theme = -1, g_color_seen_wp = -1, g_color_seen_layout = -1;
+/* Settings 点背景色块会先后写 k2_colors.conf 与 k2_wallpaper；SMP2 下合成器可能
+ * 恰好在两次写入之间轮询。检测到配色/壁纸变化后暂缓 3 tick 再重绘，让同一次
+ * 操作的多文件落盘合并成一帧，避免旧底色 SOLID 闪一帧并重放淡入。 */
+static int g_color_settle;
+static int g_auto_logged;
 static const char *const g_wp_names[6] = {
     "DEFAULT", "WARM", "SANTORINI", "DUSK", "OCEAN", "SOLID"
 };
@@ -3006,6 +3023,11 @@ static void load_pal(int theme)
         g_pal.shadow = 0x001B2F35u;
         g_pal.bg = 0x001B3D46u;
     }
+    /* S3c-2a: 在主题默认色板之上叠加自定义强调色/背景色板与 AUTO 取色结果。 */
+    if (g_color_cfg.accent != HUI_COLOR_ACCENT_THEME)
+        g_pal.accent = hui_color_resolve_accent(&g_color_cfg, theme, g_color_auto_rgb);
+    if (g_color_cfg.bg != HUI_COLOR_BG_THEME)
+        g_pal.bg = hui_color_resolve_bg(&g_color_cfg, theme);
 }
 
 static int read_theme(void)
@@ -3055,6 +3077,50 @@ static int read_wallpaper(void)
 static int read_wallpaper_layout(void)
 {
     return read_digit_file("/data/k2_wallpaper_layout", 0, 4, 0);
+}
+
+/* S3c-2a: 统一检测高级配色/主题/壁纸/布局文件变化；返回 1 时主循环安排重绘。
+ * 首次调用只建立基线，不触发重绘。 */
+static int color_reload(void)
+{
+    hui_color_cfg_t nc;
+    hui_color_cfg_load(&nc);
+    uint32_t na = hui_color_read_auto();
+    int th = read_theme();
+    int wp = read_wallpaper();
+    int lay = read_wallpaper_layout();
+    if (!g_color_inited) {
+        g_color_inited = 1;
+        g_color_cfg = nc;
+        g_color_auto_rgb = na;
+        g_color_seen_theme = th;
+        g_color_seen_wp = wp;
+        g_color_seen_layout = lay;
+        return 0;
+    }
+    int changed = 0;
+    if (nc.accent != g_color_cfg.accent || nc.bg != g_color_cfg.bg) {
+        if (nc.accent != g_color_cfg.accent) g_auto_logged = 0;
+        printf("[DESK-SHELL] colors cfg accent=%d bg=%d source=settings\n",
+               nc.accent, nc.bg);
+        changed = 1;
+    }
+    if (na != g_color_auto_rgb) {
+        printf("[DESK-SHELL] colors auto=0x%x source=desk\n", (unsigned)na);
+        changed = 1;
+    }
+    if (th != g_color_seen_theme) {
+        printf("[DESK-SHELL] theme=%d source=settings\n", th);
+        g_auto_logged = 0;
+        changed = 1;
+    }
+    if (wp != g_color_seen_wp || lay != g_color_seen_layout) changed = 1;
+    g_color_cfg = nc;
+    g_color_auto_rgb = na;
+    g_color_seen_theme = th;
+    g_color_seen_wp = wp;
+    g_color_seen_layout = lay;
+    return changed;
 }
 
 /* 壁纸编号在 S2b③b 对齐 hpdesk：0..2=PNG、3=DUSK、4=OCEAN、5=SOLID。
@@ -3530,6 +3596,7 @@ static void build_bg_cache(int theme, int style, int layout, int w, int h)
         for (int i = 0; i < w * h; i++) g_bg_cache[i] = g_pal.bg;
         g_bg_cache_theme = theme; g_bg_cache_wp = style;
         g_bg_cache_layout = layout; g_bg_cache_w = w; g_bg_cache_h = h;
+        g_bg_cache_bg = g_pal.bg;
         return;
     }
 
@@ -3622,6 +3689,84 @@ static void build_bg_cache(int theme, int style, int layout, int w, int h)
     g_bg_cache_layout = layout;
     g_bg_cache_w = w;
     g_bg_cache_h = h;
+    g_bg_cache_bg = g_pal.bg;
+}
+
+/* S3c-2a: 壁纸淡入只混合壁纸层（随后窗口/顶栏/文字仍按新帧全不透明重画）。
+ * 旧壁纸在重建缓存前降采样进 g_wp_fade_buf，16 帧内由旧→新线性淡入。 */
+static int wp_fade_active(void)
+{
+    return g_wp_fade_left > 0 && g_wp_fade_sw > 0 && g_wp_fade_sh > 0;
+}
+
+static void wp_fade_capture(int w, int h)
+{
+    if (g_bg_cache_w != w || g_bg_cache_h != h || g_bg_cache_wp < 0) return;
+    for (int y = 0; y < WP_FADE_H; y++) {
+        int sy = y * h / WP_FADE_H;
+        const uint32_t *srow = g_bg_cache + sy * w;
+        uint32_t *drow = g_wp_fade_buf + y * WP_FADE_W;
+        for (int x = 0; x < WP_FADE_W; x++) {
+            int sx = x * w / WP_FADE_W;
+            drow[x] = srow[sx];
+        }
+    }
+    g_wp_fade_sw = w;
+    g_wp_fade_sh = h;
+    g_wp_fade_left = WP_FADE_FRAMES;
+    printf("[DESK-SHELL] wallpaper fade start frames=%d old=%dx%d\n",
+           WP_FADE_FRAMES, WP_FADE_W, WP_FADE_H);
+}
+
+static void wp_fade_apply(int w, int h)
+{
+    if (!wp_fade_active()) return;
+    if (g_wp_fade_sw != w || g_wp_fade_sh != h) { g_wp_fade_left = 0; return; }
+    int left = g_wp_fade_left;
+    int a_old = left * 255 / WP_FADE_FRAMES; /* 255 → 15 */
+    int a_new = 255 - a_old;
+    for (int y = 0; y < h; y++) {
+        const uint32_t *orow = g_wp_fade_buf + (y * WP_FADE_H / h) * WP_FADE_W;
+        uint32_t *drow = g_surf.px + (uint32_t)y * (uint32_t)g_surf.stride;
+        for (int x = 0; x < w; x++) {
+            uint32_t old = orow[x * WP_FADE_W / w];
+            uint32_t nw = drow[x];
+            int r = (((old >> 16) & 0xFF) * a_old + ((nw >> 16) & 0xFF) * a_new) >> 8;
+            int g = (((old >> 8) & 0xFF) * a_old + ((nw >> 8) & 0xFF) * a_new) >> 8;
+            int b = ((old & 0xFF) * a_old + (nw & 0xFF) * a_new) >> 8;
+            drow[x] = ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+        }
+    }
+    g_wp_fade_left--;
+    if (g_wp_fade_left <= 0) {
+        g_wp_fade_left = 0;
+        printf("[DESK-SHELL] wallpaper fade done frames=%d\n", WP_FADE_FRAMES);
+    } else {
+        g_redraw = 1; /* 下一轮主循环继续画下一淡入帧 */
+    }
+}
+
+/* S3c-2a: 壁纸取色 —— 6x4 网格取最高饱和度像素，旋转主题强调色相得 AUTO 强调色，
+ * 写入 /data/k2_colors.auto 供内置应用同步；纯色/低饱和时回落主题强调色。 */
+static void auto_accent_refresh(int theme)
+{
+    if (g_color_cfg.accent != HUI_COLOR_ACCENT_AUTO) return;
+    if (g_bg_cache_w != (int)g_fw || g_bg_cache_h != (int)g_fh || g_bg_cache_wp < 0)
+        return;
+    uint32_t sample = hui_color_sample_wallpaper(g_bg_cache, g_bg_cache_w,
+                                                  g_bg_cache_h, g_bg_cache_w);
+    uint32_t resolved = hui_color_auto_from_sample(theme, sample);
+    int changed = (resolved != g_color_auto_rgb);
+    if (changed) {
+        g_color_auto_rgb = resolved;
+        (void)hui_color_write_auto(resolved);
+    }
+    if (changed || !g_auto_logged) {
+        printf("[DESK-SHELL] accent auto sampled=0x%x resolved=0x%x theme=%d%s\n",
+               (unsigned)sample, (unsigned)resolved, theme,
+               resolved ? "" : " fallback=theme");
+        g_auto_logged = 1;
+    }
 }
 
 static void draw_wallpaper(int theme)
@@ -3638,14 +3783,23 @@ static void draw_wallpaper(int theme)
         logged_layout = layout;
     }
     if (w * h <= BG_CACHE_MAX_PIXELS) {
-        if (g_bg_cache_theme != theme || g_bg_cache_wp != style ||
-            g_bg_cache_layout != layout || g_bg_cache_w != w || g_bg_cache_h != h)
+        /* g_pal.bg 只在纯色/留边布局可见；PNG 满屏时仅改背景色不重建缓存。 */
+        int bg_visible = (style == 5 || layout == 1 || layout == 4);
+        int need_rebuild = (g_bg_cache_theme != theme || g_bg_cache_wp != style ||
+                            g_bg_cache_layout != layout || g_bg_cache_w != w ||
+                            g_bg_cache_h != h ||
+                            (bg_visible && g_bg_cache_bg != g_pal.bg));
+        if (need_rebuild) {
+            wp_fade_capture(w, h);
+            g_auto_logged = 0;
             build_bg_cache(theme, style, layout, w, h);
+        }
         for (int y = 0; y < h; y++) {
             uint32_t *drow = g_surf.px + (uint32_t)y * (uint32_t)g_surf.stride;
             const uint32_t *srow = g_bg_cache + y * w;
             for (int x = 0; x < w; x++) drow[x] = srow[x];
         }
+        if (wp_fade_active()) wp_fade_apply(w, h);
     } else {
         uint32_t base = g_pal.bg;
         if (style != 5) {
@@ -3655,6 +3809,7 @@ static void draw_wallpaper(int theme)
         }
         hui_fill_rect(&g_surf, 0, 0, w, h, base);
     }
+    auto_accent_refresh(theme);
 }
 
 /* ---- civil time (RTC seconds are local wall clock; no timezone shift) ---- */
@@ -3744,7 +3899,9 @@ static int update_clock(void)
 /* ---- icons: hpdesk 同源 64x64 状态位图 + 32x32 应用图标 ---- */
 static uint32_t hp_accent(void)
 {
-    /* hpdesk 浅暖主题 accent=#C9A96E；theme2 仍保持金色强调。 */
+    /* S3c-2a: 手动/AUTO 强调色模式下顶栏、侧栏与控制中心一起跟随 g_pal.accent；
+     * 默认模式仍保持 hpdesk 0.69.3 浅暖/暖琥珀金（theme2 金色强调）。 */
+    if (g_color_cfg.accent != HUI_COLOR_ACCENT_THEME) return g_pal.accent;
     return read_theme() == 2 ? 0x00C9A96Eu : g_pal.tile;
 }
 
@@ -4919,8 +5076,7 @@ static void draw_sidebar(void)
         int tw = tab_w - 4;
         int on = (g_side_tab == i);
         uint32_t bg = on ? accent : g_pal.topbar;
-        uint32_t fg = g_pal.sidefg;
-        if (on) fg = (read_theme() == 3) ? 0x00FFFFFFu : 0x00003544u;
+        uint32_t fg = on ? hui_color_on_accent(accent) : g_pal.sidefg;
         fill_round_rect(&g_surf, tx, tab_y, tw, tab_h, 8, bg);
         hui_draw_text_center_px(&g_surf, tx, tab_y + 7, tw,
                                 i == 0 ? "Apps" : "Weather", 14, fg);
@@ -6196,8 +6352,12 @@ static void draw_frame(void)
         return;
     }
     int theme = read_theme();
+    (void)color_reload();
     load_pal(theme);
     draw_wallpaper(theme);
+    /* AUTO 壁纸取色可能在 draw_wallpaper 内刚更新 g_color_auto_rgb；重载调色板
+     * 让本帧顶栏/侧栏/窗口边框立即用新强调色，内置应用经 hui_theme_poll 同步。 */
+    load_pal(theme);
     int top = top_visible_win();
     int full = (top >= 0 && g_wins[top].fullscreen);
     if (!full) {
@@ -6232,7 +6392,8 @@ static void draw_frame(void)
     draw_ime_bar();
     draw_cursor();
     syscall0(SYS_FB_FLIP);
-    g_redraw = 0;
+    /* 淡入进行中时 wp_fade_apply 已置 g_redraw=1；不要在这里清掉，否则停帧。 */
+    if (!wp_fade_active()) g_redraw = 0;
 }
 
 int main(void)
@@ -6339,13 +6500,20 @@ int main(void)
             printf("[DESK-SHELL] language=%s source=settings\n",
                    hui_lang_is_zh() ? "zh" : "en");
         }
+        if (ticks > 0 && (ticks % 16) == 0) {
+            /* S3c-2a: Settings 写 /data/k2_colors.conf、壁纸或主题后无需鼠标事件也重绘。 */
+            if (color_reload()) { g_redraw = 1; g_color_settle = 3; }
+        }
         if (ticks > 0 && (ticks % 32) == 0) {
             display_cfg_poll();
             ime_config_poll();
         }
         if (ticks > 0 && (ticks % 20) == 0) { poll_runapp_error(); prune_dead_windows(); }
         screensaver_tick();
-        if (g_redraw) draw_frame();
+        if (g_redraw) {
+            if (g_color_settle > 0) g_color_settle--;
+            else draw_frame();
+        }
         ticks++;
         if (ticks == 3)
             printf("[UDESK] main loop alive, input active\n");
