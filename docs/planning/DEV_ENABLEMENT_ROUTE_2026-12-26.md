@@ -36,7 +36,7 @@ supersedes: null
 
 | 阶段 | 优先级 | 工作 | 交付/门禁 |
 |---|---|---|---|
-| **D0 契约与快速开始（立即）** | **P0** | 维护 HUG3 规范与本文；冻结“零改代码打包”体验与验收场景；写开发者快速开始骨架（原生 CLI/GUI、既有 Linux 目录、安卓 arm64）；明确 manifest/`repo.json` 字段生成方式；修正文档字段漂移 | 文档无自相矛盾；四条场景有明确验收命令和证据目录约定；不改代码行为 |
+| **D0 契约与快速开始（✅ 2026-12-26 已完成）** | **P0** | 维护 HUG3 规范与本文；冻结“零改代码打包”体验与验收场景；写开发者快速开始骨架（原生 CLI/GUI、既有 Linux 目录、安卓 arm64）；明确 manifest/`repo.json` 字段生成方式；修正文档字段漂移 | 文档无自相矛盾；四条场景有明确验收命令和证据目录约定；不改代码行为。产出 [DEVELOPER_QUICKSTART.md](../guides/DEVELOPER_QUICKSTART.md)、`HUG_FORMAT.md` §10.12 打包入口规则 |
 | **D1 HUG3 工具链与零改造打包** | **P1**（与既有 S1 合并） | `hug` 实现 HUG3 `pack/unpack/info/verify/install`，支持直接以已有文件树为输入；`hbuild pack` 支持多文件工程/资源；`hbuild release` 生成 `repo.json` schema 2 条目（sha256/size/架构/session/description），支持 `info --json`；补路径穿越、截断、超限、CRC、未签名等负向探针 | 目标 A/C 通过 `hug`/`hbuild` 在宿主或 QEMU 跑通；HUG2 旧样本回归；重复 pack 字节确定性；从已有 Linux 目录到 verify ≤2 条命令/≤10 分钟；证据归档 |
 | **D2 HepuOS 安装/启动端收口** | **P1**（与 D1 并行/紧接） | `hepkg` 接 HUG3 事务安装、空间检查、原子替换、保留 `/cfg`；`session-x11` 启动契约与 `hepu-runapp.sh`（或等价启动器）；`requires` 运行库检查与提示；桌面入口/`registry.tsv` 刷新生效；与 `OPEN-DIST-01` G0b 镜像衔接 | 场景 C 在干净 `/data` 从 `.hug` 安装并从桌面启动；卸载干净/保留存档可选；缺库提示可复现；不改 `/usr`；QEMU 证据归档 |
 | **D3 安卓「赫普服务」接 HUG3** | **P1/P2**（与既有 S2 合并） | 在 `HugParser`/`HugInstaller` 增加 HUG3 分支；多文件、分块、校验、可选签名；schema 2 静态源与示例源；移除长期复制的 `hug.c` 依赖，改为固定版本官方工具产物 | 场景 D 真机通过；HUG2 样本回归；同一 `repo.json` schema 被HepuOS 与安卓端消费；证据归档 |
@@ -44,7 +44,7 @@ supersedes: null
 
 ## 4. 优先级排序与并行规则
 
-1. **P0（当前）：D0 文档/契约收尾**。补快速开始骨架与四条验收场景，先不写新功能。
+1. **P0：D0 文档/契约收尾 ✅（2026-12-26）**。快速开始与四条验收场景已落到 `docs/guides/DEVELOPER_QUICKSTART.md`；下一步进入 D1 编码。
 2. **P1：D1 → D2，不允许只做 D1 不做 D2**。能打 HUG3 包但 HepuOS 装不了/起不来 X11 会话，等于没有闭环；D1/D2 合并作为工具链主线（对应 S1，也吸收 [LINUX_SOFTWARE_INSTALL_PLAN](LINUX_SOFTWARE_INSTALL_PLAN_2026-12-21.md) 的 I2/I3）。
 3. **P1/P2：D3 与 D1/D2 并行推进解析器/安装事务**，但真机验收要等 HUG3 工具链稳定；不先改 Android UI 外观。
 4. **P2：D4 后置但不遗忘**。SDK 分发、GUI 模板、`.deb` 导入、签名与 CI 模板在 D1–D3 可运行后再投入，避免做没有包可用的“空 SDK”。
