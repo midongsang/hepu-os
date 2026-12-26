@@ -129,7 +129,7 @@ static void draw_ui(hdesk_t *d)
     for (; *pre && pos < 90; pre++) info[pos++] = *pre;
     itoa(g_total, info + pos, 10);
     while (info[pos]) pos++;
-    const char *post = "  — CLICK A DIRECTORY TO OPEN, ESC EXIT";
+    const char *post = "  - CLICK A DIRECTORY TO OPEN, ESC EXIT";
     for (; *post && pos < 95; post++) info[pos++] = *post;
     info[pos] = 0;
     hdesk_draw_text(d, 14, WIN_H - 22, info, 1, HUI_COLOR_MUTED);

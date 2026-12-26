@@ -55,7 +55,7 @@ fi
 # 字体：32 位 UI 字体和终端/兼容字体都要在 rootfs；内核只保留 8×16 兜底。
 for f in HepuUI32.ttf DejaVuSans.ttf DejaVuSans-Subset.ttf \
          NotoSansCJK-Subset.ttf DroidSansFallback-Subset.ttf \
-         OpenMonoNerd-Regular.ttf OpenMonoNerd-OFL.txt; do
+         OpenMonoNerd-Regular.ttf OpenMonoNerd-ASCII.ttf OpenMonoNerd-OFL.txt; do
     if [ -f "$ROOT/kernel/fonts/$f" ]; then
         cp "$ROOT/kernel/fonts/$f" "$STAGE/fonts/$f"
     fi

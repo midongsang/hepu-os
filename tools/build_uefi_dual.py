@@ -260,6 +260,12 @@ def create_ext2_data(img):
                         '-R', f'write {ui32} /fonts/HepuUI32.ttf'],
                        capture_output=True)
         print("  写入 /fonts/HepuUI32.ttf")
+    oma = f"{PROJECT}/kernel/fonts/OpenMonoNerd-ASCII.ttf"
+    if os.path.exists(oma):
+        subprocess.run(['debugfs', '-w', ext2_tmp,
+                        '-R', f'write {oma} /fonts/OpenMonoNerd-ASCII.ttf'],
+                       capture_output=True)
+        print("  写入 /fonts/OpenMonoNerd-ASCII.ttf")
     om = f"{PROJECT}/kernel/fonts/OpenMonoNerd-Regular.ttf"
     if os.path.exists(om):
         subprocess.run(['debugfs', '-w', ext2_tmp,

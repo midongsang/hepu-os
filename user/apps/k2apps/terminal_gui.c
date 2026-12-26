@@ -8,7 +8,7 @@
 #define WIN_W 760
 #define WIN_H 460
 #define ROWS  14
-#define COLS  86
+#define COLS  78
 
 static char g_lines[ROWS][COLS + 1];
 static int g_nlines;
@@ -120,11 +120,14 @@ static void draw_ui(hdesk_t *d)
     hdesk_fill_rect(d, 8, 8, WIN_W - 16, WIN_H - 46, HUI_COLOR_INPUT);
     hdesk_draw_frame(d, 8, 8, WIN_W - 16, WIN_H - 46, 2, HUI_COLOR_BORDER);
 
+    /* 终端用 hpdesk 同源 UI TTF 的等宽步进排版（14px / cell 9px）：
+     * 78 列 * 9 = 702px，留出左右各 16px 后仍在内框 736px 内。 */
     for (int i = 0; i < g_nlines && i < ROWS; i++) {
-        hdesk_draw_text(d, 16, 16 + i * 26, g_lines[i], 2, HUI_COLOR_TEXT);
+        hui_draw_text_mono_px(&d->surf, 16, 16 + i * 22, g_lines[i],
+                              14, 9, HUI_COLOR_TEXT);
     }
     if (g_shell_done) {
-        hdesk_draw_text(d, 16, WIN_H - 32, "SHELL EXITED — CLOSE TITLE BAR TO LEAVE", 1,
+        hdesk_draw_text(d, 16, WIN_H - 32, "SHELL EXITED - CLOSE TITLE BAR TO LEAVE", 1,
                         HUI_COLOR_ERR);
     } else {
         hdesk_draw_text(d, 16, WIN_H - 32,
@@ -162,6 +165,8 @@ int main(void)
         printf("[TERM-GUI] FAIL connect\n");
         return 1;
     }
+    /* hpdesk 终端同源 OpenMonoNerd ASCII 子集（18KB），等宽步进不串列。 */
+    (void)hui_font_init_path("/fonts/OpenMonoNerd-ASCII.ttf");
     hui_theme_load();
     clear_lines();
     spawn_shell();

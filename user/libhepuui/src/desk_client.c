@@ -126,6 +126,8 @@ int hdesk_connect(hdesk_t *d, int width, int height, const char *title)
 {
     if (!d || width <= 0 || height <= 0) return -1;
     memset(d, 0, sizeof(*d));
+    /* S2b-3: ring3 UI 字体与 hpdesk 对齐，连接前加载 rootfs TTF。 */
+    (void)hui_font_init();
     d->pid = getpid();
     if ((int)syscall0(SYS_IPC_QUEUE_CREATE) < 0) {
         printf("[HEPUUI] FAIL ipc queue create\n");

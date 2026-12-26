@@ -103,6 +103,23 @@ void hui_draw_frame(hui_surf_t *s, int x, int y, int w, int h, int t, uint32_t c
 void hui_draw_text_center(hui_surf_t *s, int x, int y, int w, const char *text,
                           int scale, uint32_t color);
 
+/* S2b-3: hpdesk 同源字体/图标迁移到 ring3。
+ * 字体默认加载 /fonts/DejaVuSans-Subset.ttf（ASCII，hpdesk 同名文件）；
+ * 缺文件时所有 *_px 接口仍可用，自动回落到 5x7 点阵。 */
+int  hui_font_init(void);
+int  hui_font_init_path(const char *path);
+int  hui_font_ready(void);
+int  hui_text_width(const char *text, int px);
+void hui_draw_text_px(hui_surf_t *s, int x, int y, const char *text, int px, uint32_t color);
+void hui_draw_text_center_px(hui_surf_t *s, int x, int y, int w, const char *text,
+                             int px, uint32_t color);
+void hui_draw_text_mono_px(hui_surf_t *s, int x, int y, const char *text,
+                           int px, int cell, uint32_t color);
+void hui_icon_bmp(hui_surf_t *s, int x, int y, int size, uint32_t color,
+                  const uint32_t *bits);
+void hui_icon_bmp64(hui_surf_t *s, int x, int y, int size, uint32_t color,
+                    uint32_t bg, const uint64_t *bits);
+
 /* 客户端会话状态（一个进程一个窗口）。 */
 typedef struct {
     hui_surf_t surf;

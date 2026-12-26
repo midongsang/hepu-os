@@ -185,14 +185,16 @@ static void draw_ui(hdesk_t *d)
     hdesk_draw_frame(d, PAD, disp_y, WIN_W - PAD * 2, disp_h, 2, HUI_COLOR_BORDER);
     char disp[24];
     display_str(disp);
-    int dl = (int)strlen(disp);
-    int scale = 3;
-    if (dl * 6 * scale > WIN_W - PAD * 2 - 24) scale = 2;
-    int tw = dl * 6 * scale - scale;
+    int px = 24;
+    int tw = hui_text_width(disp, px);
+    if (tw > WIN_W - PAD * 2 - 24) {
+        px = 16;
+        tw = hui_text_width(disp, px);
+    }
     int tx = WIN_W - PAD - 12 - tw;
     if (tx < PAD + 8) tx = PAD + 8;
-    hdesk_draw_text(d, tx, disp_y + (disp_h - 7 * scale) / 2, disp, scale,
-                    g_err ? HUI_COLOR_ERR : HUI_COLOR_TEXT);
+    hui_draw_text_px(&d->surf, tx, disp_y + (disp_h - px) / 2, disp, px,
+                     g_err ? HUI_COLOR_ERR : HUI_COLOR_TEXT);
 
     /* 运算符提示 */
     if (g_has_op && !g_err) {

@@ -58,18 +58,21 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 
 ## 现在能做什么
 
-- **桌面与会话（64 位 ring3 `desk_shell`，hpdesk 外观首版）**：默认桌面为 `/bin/udesk64.elf`，
-  已采用 hpdesk 0.69.3 浅暖色外观：渐变壁纸、胶囊顶栏（居中时钟/状态图标/电源二次确认）、
-  大时钟日期、可收起左侧 `APPS` / `WEATHER` 侧栏（3 列图标网格：Terminal、Files、Tasks、
-  Settings、Notes、Calculator，以及最多 8 个已安装 HUG3 外部应用）、离线天气卡与浅暖圆角窗口；
-  窗口最多 6 个，统一使用 compositor 浅暖圆角标题栏（内置应用不再画重复顶栏），支持拖拽、
-  最小化、最大化/还原、任务条恢复与关闭，有窗口时才显示底部任务条；内置应用随主题 1/2/3
-  同步换肤；Settings 可选 6 套程序化壁纸（DEFAULT/DUSK/OCEAN/SUNRISE/FOREST/SOLID）与 5 种布局
+- **桌面与会话（64 位 ring3 `desk_shell`，hpdesk 外观迁入 S2b③a）**：默认桌面为 `/bin/udesk64.elf`，
+  已迁入 hpdesk 0.69.3 外观基线：渐变壁纸、全宽半透明胶囊顶栏 + 居中时钟岛 + 4 枚位图状态图标、
+  48 px DejaVu TTF 大时钟与 20 px 日期、可收起左侧 `APPS` / `WEATHER` 侧栏（280×500 面板，3 列
+  80×88 图标格，hpdesk 同源 32 px 图标位图与 10 px 换行标签：Terminal、Files、Tasks、Settings、
+  Notes、Calculator，以及最多 8 个已安装 HUG3 外部应用）、Xcursor 光标、离线天气卡与浅暖圆角窗口；
+  窗口最多 6 个，统一 compositor 浅暖圆角标题栏（含 18 px 应用图标 + TTF 标题，内置应用不再画重复顶栏），
+  支持拖拽、最小化、最大化/还原、任务条恢复与关闭，有窗口时才显示底部任务条；内置应用随主题 1/2/3
+  同步换肤；Terminal 使用 ASCII 等宽子集 `OpenMonoNerd-ASCII.ttf`（14 px/cell 9，`COLS=78`）；
+  Settings 可选 6 套程序化壁纸（DEFAULT/DUSK/OCEAN/SUNRISE/FOREST/SOLID）与 5 种布局
   （FILL/FIT/TILE/CENTER，STRETCH 暂同 FILL），配置写入 `/data/k2_wallpaper` 与
   `/data/k2_wallpaper_layout` 并在重启后保持，留边/底色随主题 1/2/3 联动；桌面失败/退出回退
   80×25 帧缓冲文本控制台。`hpdesk` 保留为正统外观/能力基线，按
   [桌面外观迁入路线](docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md) 逐项迁入；
-  PNG 图片壁纸、锁屏/登录、控制中心、OOBE、实时天气、hpdesk 图标位图/字体等完整能力尚未迁入，不作为默认能力宣称；
+  PNG 图片壁纸与真实缩放/STRETCH、锁屏/登录、控制中心、OOBE、实时天气、CJK 字体等完整能力尚未迁入
+  （当前 TTF 子集仅 ASCII 32..126，内置 UI 仍英文），不作为默认能力宣称；
   4K 后台缓冲、运行中分辨率切换与 EDID 探测在 64 位图形路径保留。
 - **Linux 用户态与图形兼容**：64 位动态 glibc ELF、pthread、TLS、dlopen、socket、fork、
   最小 `/proc`；32 位 i386 动态 ELF、fork/exec/pipe2、socketcall 与 pthread 已接通。
@@ -162,33 +165,33 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
 ## 界面
 
 <p align="center">
-  <a href="docs/assets/desktop-hpdesk-skin-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-hpdesk-skin-2026-12-26.png" width="860" alt="赫普OS 64 位 ring3 桌面（hpdesk 浅暖色外观）"></a>
+  <a href="docs/assets/desktop-hpdesk-fonts-s2b3-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-hpdesk-fonts-s2b3-2026-12-26.png" width="860" alt="赫普OS 64 位 ring3 桌面（hpdesk 外观 S2b③a：TTF 字体与图标位图）"></a>
   <br>
-  <sub>64 位默认桌面 `desk_shell` · hpdesk 浅暖色外观首版（2026-12-26，QEMU 1024×768 实拍）· 点击图片查看原图</sub>
+  <sub>64 位默认桌面 `desk_shell` · S2b③a：全宽顶栏 + 居中时钟岛 + 位图状态图标 + 48 px DejaVu TTF 时钟/20 px 日期 + Xcursor（QEMU 1024×768 实拍，2026-12-26）· 点击图片查看原图</sub>
 </p>
 
 <p align="center">
-  <a href="docs/assets/sidebar-apps-hpdesk-skin-2026-12-26.png" title="点击查看原图"><img src="docs/assets/sidebar-apps-hpdesk-skin-2026-12-26.png" width="860" alt="左侧栏 Apps 图标网格"></a>
+  <a href="docs/assets/sidebar-apps-hpdesk-icons-s2b3-2026-12-26.png" title="点击查看原图"><img src="docs/assets/sidebar-apps-hpdesk-icons-s2b3-2026-12-26.png" width="860" alt="左侧栏 Apps 图标网格：hpdesk 同源图标位图"></a>
   <br>
-  <sub>左侧可收起 `APPS` / `WEATHER` 侧栏：内置 6 应用图标网格，外部 HUG3 应用按注册表接续显示</sub>
+  <sub>左侧可收起 `APPS` / `WEATHER` 侧栏：280×500 面板、3 列 80×88 图标格，hpdesk 同源 32 px 图标位图 + 10 px 换行标签</sub>
 </p>
 
 <p align="center">
-  <a href="docs/assets/settings-terminal-light-s2-2026-12-26.png" title="点击查看原图"><img src="docs/assets/settings-terminal-light-s2-2026-12-26.png" width="860" alt="S2a 统一标题栏与主题同步"></a>
+  <a href="docs/assets/settings-fonts-s2b3-2026-12-26.png" title="点击查看原图"><img src="docs/assets/settings-fonts-s2b3-2026-12-26.png" width="860" alt="S2b③a Settings 字体适配"></a>
   <br>
-  <sub>S2a：统一 compositor 标题栏（消除双标题栏），内置应用随主题 1/2/3 同步换肤 · QEMU 1024×768 实拍（2026-12-26）</sub>
+  <sub>S2b③a：Settings 与 6 个内置应用按真实像素宽度适配 DejaVu TTF；主题 1/2 切换同步换肤与壁纸/布局控制保留</sub>
 </p>
 
 <p align="center">
-  <a href="docs/assets/settings-wallpaper-s2b-2026-12-26.png" title="点击查看原图"><img src="docs/assets/settings-wallpaper-s2b-2026-12-26.png" width="860" alt="S2b Settings 壁纸与布局控制"></a>
+  <a href="docs/assets/terminal-mono-s2b3-2026-12-26.png" title="点击查看原图"><img src="docs/assets/terminal-mono-s2b3-2026-12-26.png" width="860" alt="S2b③a Terminal 等宽字体与键盘输入"></a>
   <br>
-  <sub>S2b：Settings 新增 6 套程序化壁纸（DEFAULT/DUSK/OCEAN/SUNRISE/FOREST/SOLID）与 5 种布局（FILL/FIT/TILE/CENTER），选中项高亮并写入 `/data/k2_wallpaper*` · QEMU 1024×768 实拍（2026-12-26）</sub>
+  <sub>Terminal：ASCII 等宽子集 `OpenMonoNerd-ASCII.ttf`（14 px/cell 9，`COLS=78`），实拍键盘输入 `echo hi` → `hi` 正常回显</sub>
 </p>
 
 <p align="center">
-  <a href="docs/assets/wallpaper-ocean-fit-s2b-2026-12-26.png" title="点击查看原图"><img src="docs/assets/wallpaper-ocean-fit-s2b-2026-12-26.png" width="860" alt="S2b 持久化启动 OCEAN+FIT 壁纸"></a>
+  <a href="docs/assets/six-windows-hpdesk-fonts-s2b3-2026-12-26.png" title="点击查看原图"><img src="docs/assets/six-windows-hpdesk-fonts-s2b3-2026-12-26.png" width="860" alt="S2b③a 六窗口并存与 TTF 标题栏"></a>
   <br>
-  <sub>S2b 持久化启动：镜像预置 `/data/k2_wallpaper=2`（OCEAN）+ `/data/k2_wallpaper_layout=1`（FIT），空桌面为 16:9 居中区域、上下留主题底色（QEMU 1024×768 实拍）</sub>
+  <sub>S2b③a：6 窗口并存（Terminal/Settings/Files/Calculator/Tasks/Notes），TTF 标题栏/正文/任务条文字对齐</sub>
 </p>
 
 <details>
