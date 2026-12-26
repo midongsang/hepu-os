@@ -106,9 +106,9 @@ based_on: 5e71c4a
 
 | 能力 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
 |---|---|---|---|---|
-| 锁屏 | `hs_lock_enter/tick/screen_render`：桌面快照虚化、时钟、解锁 | 无 | ❌ | S3b |
-| 登录/账户切换 | 登录界面、账户列表、密码校验/拒绝、owner 判断 | 无 | ❌ | S3b（复用既有认证能力，不新造明文口令） |
-| OOBE | `hs_oobe_*` 首启引导、`skip_oobe` | 无 | ❌ | S3b |
+| 锁屏 | `hs_lock_enter/tick/screen_render`：桌面快照虚化、时钟、解锁 | ✅ 切片1：干净桌面 1/4 快照 + 暗玻璃 + 单时钟 + 提示/版本；点击/Enter/Esc 进入登录 | 🟡 | 已做快照锁屏；解锁淡出动画/更精细模糊待后续 |
+| 登录/账户切换 | 登录界面、账户列表、密码校验/拒绝、owner 判断 | ✅ `SYS_AUTH` STATUS/VERIFY/CREATE 内核 ABI + 登录卡片/错误拒绝/未配置直通；账户切换与改密后端未做 | 🟡 | 已做单账户口令登录；账户列表/切换/改密下一片（复用 `auth64_session_set/clear`，不新造明文口令） |
+| OOBE | `hs_oobe_*` 首启引导、`skip_oobe` | 文本 `oobe64.c` 仍在；内核 `SYS_AUTH CREATE` 已写 system/lang/utc，GUI 向导未接 | ❌ | S3b 下一片 |
 | 中英文/CJK | 语言切换（English/中文） | TTF 仅 ASCII 32..126，无 CJK | ❌ | S3b 先做中文字体子集与设置切页，再补 CJK 标签 |
 | 输入法 IME | `hs_ime.h` 模式/候选/频率 + Settings Input 页 | 无 | ❌ | S3b（依赖 IME 后端与 CJK 字体） |
 
@@ -136,8 +136,8 @@ based_on: 5e71c4a
 5. **S2f 应用与交互修复**：✅ 已完成（2026-12-26）——内置应用单实例；Files 日期列/行右键属性/权限 R/W/X + `SYS_CHMOD`；应用内容区右键转发、标题栏/桌面保留合成器菜单；平铺盒式滤波提升可读性（已由 S2g 原生 reflow 取代）；ext2 inode 时间戳与 `ulib.h` printf `%03o` 支持；9 张截图 + 串口 + `gate64 desktop/shell --smp 2` 双 PASS。`OPEN-DESK-TILE-RESIZE-01` 已由 S2g 关闭，残留 `OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01`（P2）。详见 [S2f 状态](../status/HPDESK_FILES_S2F_RING3_2026-12-26.md)。
 5b. **S2g 真实 resize/reflow**：✅ 已完成（2026-12-26）——`desk.h`/`desk_client.c` 新增 `HDESK_MSG_CAPS`/`HDESK_CAP_RESIZE`/`HDESK_EV_RESIZE` 与 `hdesk_set_resizable()`；`desk_shell` 连接按整屏上限（3 MiB）分配 SHM、固定 `surf_stride` 并在平铺/贴靠/还原/全屏/拖拽还原/边缘 resize 结束发送事件；Files/Calculator/Terminal/Notes/Tasks/Settings 原生重排；未声明能力旧应用保留盒式滤波缩放；`shm64.c` 单段上限 2→4 MiB 并修复失败清理 double-free 风险。6 张截图（两窗 506×638、Files 全屏/贴靠、Settings+Terminal、Notes+Tasks、六窗 506×191）+ 4 轮串口 + `gate64 desktop/shell --smp 2` 双 PASS、0 PANIC/EXCEPTION/STACK SMASH、boot-layout OK。新残留 `OPEN-DESK-TINY-REFLOW-01`（P2，极小车窗 Settings 滚动/紧凑、拖拽实时 reflow、外部应用适配）。详见 [S2g 状态](../status/HPDESK_TILE_REFLOW_S2G_RING3_2026-12-26.md)、证据 `docs/status/evidence-hpdesk-tile-reflow-s2g-2026-12-26/`。
 6. **S3a 控制中心与通知**：✅ 已完成（2026-12-26）——`SYS_SYSTEM_STATUS(261)`/`SYS_POWER_ACTION(262)`；FULL/COMPACT 顶栏实时状态与命中；控制中心 6 卡/音量滑条/亮度明确 N/A/POWER/NOTIFICATIONS；32 条通知队列/6s toast/四角持久化/DND/通知中心分页/关闭清空/键盘；电池面板与 Settings Battery 只读行；Panels 通知位置；电源菜单 EXIT/REBOOT/SHUT DOWN；退出桌面回文本、关机 QEMU rc=0、重启第二次进桌面；16 张截图 + 4 份串口 + `gate64 desktop/shell --smp 2` 双 PASS + boot-layout OK；新登记 `OPEN-DESK-S3A-BACKEND-01`（P2，VALID 电量/AC 分支、亮度/媒体/托盘/WiFi 软开关、AC97 可听 QA、越权负向探针）。详见 [S3a 状态](../status/HPDESK_SHELL_S3A_RING3_2026-12-26.md)、证据 `docs/status/evidence-hpdesk-shell-s3a-2026-12-26/`。
-7. **S3d-1 内置应用基础补齐**：Tasks 行选择 + 结束任务二次确认；Files 复制/删除/重命名/打开与查看器浮层；Editor 独立应用与从 Files 打开；About 窗口；随手修此过程中发现的缺陷并登记/修完。
-8. **S3b 锁屏/登录/账户/OOBE/语言与 IME**：锁屏快照+时钟、登录/账户/改密、OOBE 首启、中文字体子集与 English/中文切换、IME 模式/候选；先做锁屏/登录/OOBE 与 CJK 基础，再补完整 IME。
+7. **S3d-1 内置应用基础补齐**：✅ 已完成（2026-12-26）——Tasks 行选择 + 结束任务二次确认；Files 复制/删除/重命名/打开与查看器浮层/属性；Editor 独立应用与从 Files 打开；About 窗口；修复 kill 生命周期 double-free 与同核非当前进程释放缺陷；27 张截图 + 双门禁 PASS，见 [S3d-1 状态](../status/HPDESK_SHELL_S3D1_RING3_2026-12-26.md)。
+8. **S3b 锁屏/登录/账户/OOBE/语言与 IME**：🟡 **切片 1 已完成（2026-12-26）**——`SYS_AUTH(265)` 状态/校验/创建内核 ABI + 锁屏快照（隐藏桌面大时钟与 toast，无菜单残影）+ 口令登录/错误拒绝/未配置直通 + 电源菜单 LOCK SCREEN；10 张截图 + `gate64 desktop/shell --smp 2` 双 PASS，见 [S3b 状态](../status/HPDESK_SHELL_S3B_RING3_2026-12-26.md)。剩余：图形 OOBE 首启向导、Settings Accounts/改密、账户切换、中文字体子集与 English/中文切换、IME 模式/候选/词频、解锁淡出动画与模糊精修。
 
 ### P2：完整对齐与增强
 
@@ -161,4 +161,4 @@ based_on: 5e71c4a
 
 ## 5. 当前唯一执行起点
 
-D2a 外部应用网格复测、**S2c 程序启动器页**、**S2d 完整设置中心**、**S2e 窗口管理/工作区**、**S2f 应用与交互修复**、**S2g 真实 resize/reflow** 与 **S3a 控制中心/通知/实时状态/电源**均已完成，按 P1 顺序进入 **S3d-1 内置应用基础（Tasks/Files/Editor/About）**；随后 S3b。S2g 残留 `OPEN-DESK-TINY-REFLOW-01`（P2）与 S3a 后端边界 `OPEN-DESK-S3A-BACKEND-01`（P2）、既有 `OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01` 排在 S3d-1 后、S3b 前按需插入，不影响 P1 主线。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。
+D2a 外部应用网格复测、S2c 程序启动器页、S2d 完整设置中心、S2e 窗口管理/工作区、S2f 应用与交互修复、S2g 真实 resize/reflow、S3a 控制中心/通知/实时状态/电源、**S3d-1 内置应用基础（Tasks/Files/Editor/About）**与 **S3b 切片 1（锁屏/口令登录/SYS_AUTH）**均已完成。按 P1 顺序继续 **S3b 下一片：图形 OOBE 首启向导 + Settings Accounts 接真实后端（改密/角色）+ 账户切换**，随后 CJK/语言切换与 IME、S3c、S3e。S2g 残留 `OPEN-DESK-TINY-REFLOW-01`（P2）与 S3a 后端边界 `OPEN-DESK-S3A-BACKEND-01`（P2）、既有 `OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01` 按需穿插，不影响 P1 主线。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。
