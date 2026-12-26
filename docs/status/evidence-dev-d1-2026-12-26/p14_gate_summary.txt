@@ -1,0 +1,40 @@
+HELLO-NATIVE-OK
+HUG0 VERIFY OK
+HUG1 UNPACK OK -> /tmp/legacy1_unpack (files=1)
+HUG1 VERIFY OK
+HUG2 INSTALL OK app_id=com.hepu.resdemo
+HUG2 PACK OK file=/tmp/resdemo.hug total=37877 manifest=337 elf=37440 resources=29 count=1 crc32=cf1a0f69
+HUG2 UNPACK OK -> /tmp/res_unpack (resources=1)
+HUG2 VERIFY OK (manifest_crc32=cf1a0f69, elf=37440, resources=29, signature=unsigned)
+HUG3 INSTALL OK app_id=com.hepu.hello
+HUG3 PACK OK file=build/hello.hug total=11544 manifest=267 index=89 data=11080 files=1 blocks=1 crc32=776af4e1
+HUG3 UNPACK OK -> /tmp/hello_unpack (files=1, blocks=1)
+HUG3 VERIFY OK (files=1, blocks=1, data=11080, signature=unsigned)
+P14_BUILD_RC=0
+P14-G3-DONE
+P14-G3-START
+P14_HBUILD_BUILD_RC=0
+P14_HUG0_INFO_RC=0
+P14_HUG0_VERIFY_RC=0
+P14_HUG1_INFO_RC=0
+P14_HUG1_UNPACK_RC=0
+P14_HUG1_VERIFY_RC=0
+P14_HUG_BUILD_RC=0
+P14_INFO_RC=0
+P14_INIT_RC=0
+P14_INSTALL_RC=0
+P14-LEGACY-START
+P14_PACK_RC=0
+P14_RESINFO_RC=0
+P14_RESINSTALL_RC=0
+P14_RESPACK_RC=0
+P14-RES-START
+P14_RESUNPACK_RC=0
+P14_RESVERIFY_RC=0
+P14_RUN_INSTALLED_RC=0
+P14_RUN_UNPACKED_RC=0
+P14_UNPACK_RC=0
+P14_VERIFY_RC=0
+RES-INSTALL-OK
+RES-UNPACK-OK
+[UDESK] start: 64-bit user desktop

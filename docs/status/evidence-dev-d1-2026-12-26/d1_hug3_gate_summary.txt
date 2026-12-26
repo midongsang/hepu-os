@@ -1,0 +1,65 @@
+D1-GATE-START
+D1_HUG_BUILD_RC=0
+D1_HBUILD_BUILD_RC=0
+D1-BUILD-START
+D1_BUILD_RC=0
+D1-HUG3-ASSETS-OK
+D1_RUN_RC=0
+HUG3 PACK OK file=build/h3demo.hug total=11853 manifest=270 index=298 data=11181 files=4 blocks=4 crc32=47fea919
+D1_PACK_RC=0
+HUG3 VERIFY OK (files=4, blocks=4, data=11181, signature=unsigned)
+D1_VERIFY_RC=0
+D1_INFO_RC=0
+  "format": "hug3",
+  "app_id": "com.hepu.h3demo",
+  "name": "h3demo",
+  "version": "0.1.0",
+  "version_code": 1,
+  "arch": "x86_64",
+  "runtime": "native64",
+  "session": "none",
+  "entry": "bin/h3demo",
+  "min_memory_mb": 64,
+  "sha256": "3d756b2fb2819cb9f98fd8fed7bb48febde235f6fcab2a92c68fcb4f4583a32d",
+  "size": 11853
+D1_INFO_JSON_RC=0
+HUG3 UNPACK OK -> /tmp/h3unpack (files=4, blocks=4)
+D1_UNPACK_RC=0
+D1_UNPACK_ASSET_OK
+D1_UNPACK_EXTRA_OK
+D1_UNPACK_BIN_OK
+D1-HUG3-ASSETS-OK
+D1_RUN_UNPACKED_RC=0
+D1-INSTALL-START
+D1_CFG_PRESENT_BEFORE
+HUG3 INSTALL OK app_id=com.hepu.h3demo
+D1_INSTALL_RC=0
+D1-HUG3-ASSETS-OK
+D1_RUN_INSTALLED_RC=0
+D1_INSTALL_ASSET_OK
+D1_CFG_KEPT_AFTER_INSTALL
+HUG3 INSTALL OK app_id=com.hepu.h3demo
+D1_REINSTALL_RC=0
+D1_CFG_KEPT_AFTER_REINSTALL
+D1-HUG3-ASSETS-OK
+D1_RUN_REINSTALLED_RC=0
+D1-RELEASE-START
+HUG3 PACK OK file=build/h3demo.hug total=11853 manifest=270 index=298 data=11181 files=4 blocks=4 crc32=47fea919
+HUG3 VERIFY OK (files=4, blocks=4, data=11181, signature=unsigned)
+D1_RELEASE_RC=0
+D1_ENTRY_EXISTS
+D1_ENTRY_JSON_BEGIN
+  "format": "hug3",
+  "app_id": "com.hepu.h3demo",
+  "name": "h3demo",
+  "version": "0.1.0",
+  "version_code": 1,
+  "entry": "h3demo.hug",
+  "sha256": "3d756b2fb2819cb9f98fd8fed7bb48febde235f6fcab2a92c68fcb4f4583a32d",
+  "size": 11853,
+  "arch": "x86_64",
+  "runtime": "native64",
+  "session": "none",
+  "min_memory_mb": 64
+D1_ENTRY_JSON_END
+D1-GATE-DONE

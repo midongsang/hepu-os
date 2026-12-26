@@ -1,0 +1,12 @@
+{
+  "name": "h3demo",
+  "version": "0.1.0",
+  "type": "executable",
+  "sources": ["src/main.c"],
+  "include_dirs": [],
+  "library_dirs": [],
+  "libraries": [],
+  "cflags": ["-O2"],
+  "output": "build/h3demo",
+  "assets": ["res", "extra/data.txt"]
+}

@@ -9,7 +9,7 @@ source_of_truth: docs/planning/NATIVE_TOOLCHAIN_ROADMAP_2026-12-16.md
 
 # HepuOS 原生工具链指南（P1 / Gate G3）
 
-本指南说明如何用原生工具链完成：创建 C 工程 → 编译 ELF64 → 运行 → 打包 `.hug`（原生默认 HUG3，HUG2 兼容保留）→ 校验 → 安装到 `/data/apps/<app_id>/` 并启动。HUG3 宿主链路已于 2026-12-26 通过烟雾/负向探针（`docs/status/DEV_D1_HUG3_TOOLCHAIN_2026-12-26.md`）；系统内 QEMU 自举/安装启动回归待补。
+本指南说明如何用原生工具链完成：创建 C 工程 → 编译 ELF64 → 运行 → 打包 `.hug`（原生默认 HUG3，HUG2 兼容保留）→ 校验 → 安装到 `/data/apps/<app_id>/` 并启动。HUG3 宿主链路与 HepuOS QEMU 系统内验证已于 2026-12-26 通过烟雾/负向探针与 `p14_gate.sh`/`d1_hug3_gate.sh`（`docs/status/DEV_D1_HUG3_TOOLCHAIN_2026-12-26.md`）；系统内 QEMU 自举/安装启动回归待补。
 
 ## 工具
 
