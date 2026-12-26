@@ -1373,6 +1373,42 @@ int64_t mm64_map_phys_internal(uint64_t phys_addr, uint64_t length, int prot)
     return (int64_t)virt;
 }
 
+ /* S3c-2b: 在已预留的用户 VA 区间上映射内核确认的物理页（FB 后台缓冲重映射）。
+ * 调用方负责提前通过 mm64_alloc_user_va 预留容量，并先拆掉该区间的旧 PTE；
+ * 这里只建 PTE，不推进 arena，也不归还物理页（BORROWED 语义与上面一致）。 */
+int64_t mm64_map_phys_internal_at(uint64_t virt, uint64_t phys_addr,
+                                  uint64_t length, int prot)
+{
+    extern uint64_t user_process_current_pml4(void);
+    extern int vmm64_map_page(uint64_t pml4, uint64_t virt, uint64_t phys, uint64_t flags);
+    extern void vmm64_unmap_page(uint64_t pml4, uint64_t virt);
+
+    uint64_t pml4 = user_process_current_pml4();
+    if (!pml4) return -1;
+    uint64_t phys = phys_addr & ~0xFFFULL;
+    uint64_t bytes = (length + 0xFFFULL) & ~0xFFFULL;
+    if (bytes == 0 || (virt & 0xFFFULL) || virt >= USER_WIN_END ||
+        virt + bytes < virt || virt + bytes > USER_WIN_END)
+        return -1;
+    if (phys + bytes < phys) return -1;
+    if (bytes > USER_MMAP_LIMIT - USER_MMAP_BASE) return -1;
+
+    uint64_t pte_flags = 0x001 | 0x004;
+    if (prot & 2) pte_flags |= 0x002;
+    pte_flags |= (1ULL << 63);
+    pte_flags |= 0x800ULL;
+
+    uint64_t done = 0;
+    for (; done < bytes; done += 4096) {
+        if (vmm64_map_page(pml4, virt + done, phys + done, pte_flags) != 0) {
+            for (uint64_t back = 0; back < done; back += 4096)
+                vmm64_unmap_page(pml4, virt + back);
+            return -1;
+        }
+    }
+    return (int64_t)virt;
+}
+
  int64_t sys_mmap(uint64_t addr, uint64_t length, int prot, int flags, int fd, int64_t off)
 {
     if (length == 0) return 0;

@@ -821,6 +821,41 @@ static void display_fmt_edid(char *v, int cap, const hepu_display_info_t *di)
     append_num(v, &p, cap, (int)di->edid_pref_h);
 }
 
+static int display_mode_visible_count(void)
+{
+    if (!g_disp_info_ok || !g_disp_info.switch_supported) return 0;
+    int n = (int)g_disp_info.mode_count;
+    if (n > HEPU_DISPLAY_MAX_MODES) n = HEPU_DISPLAY_MAX_MODES;
+    return n;
+}
+
+static void display_mode_label(char *out, int cap, int i)
+{
+    int p = 0;
+    out[0] = 0;
+    append_num(out, &p, cap, (int)g_disp_info.mode_w[i]);
+    append_txt(out, &p, cap, "X");
+    append_num(out, &p, cap, (int)g_disp_info.mode_h[i]);
+}
+
+/* S3c-2b: 仅写请求文件，由 desk_shell（唯一 FB owner）调用 SYS_DISPLAY SET_MODE
+ * 实际切换；成功后内核同时重映射桌面的后台缓冲。 */
+static int display_resolution_request(int w, int h)
+{
+    char out[24];
+    int p = 0;
+    out[0] = 0;
+    append_num(out, &p, (int)sizeof(out), w);
+    append_txt(out, &p, (int)sizeof(out), "X");
+    append_num(out, &p, (int)sizeof(out), h);
+    append_txt(out, &p, (int)sizeof(out), "\n");
+    int fd = open("/data/k2_resolution", O_WRONLY | O_CREAT);
+    if (fd < 0) return -1;
+    int n = write(fd, out, (size_t)p);
+    close(fd);
+    return n == p ? 0 : -1;
+}
+
 static void draw_display_page(hdesk_t *d)
 {
     hui_display_cfg_load(&g_disp_cfg);
@@ -868,24 +903,41 @@ static void draw_display_page(hdesk_t *d)
                              : (g_disp_cfg.cursor_theme == 0));
     }
 
-    int ny = 86 + 5 * 52 + 12;
+    int nmodes = display_mode_visible_count();
+    if (nmodes > 0) {
+        draw_input_row(d, 5, "RESOLUTION");
+        int avail = content_w() - 12 - 120;
+        int mbw = (avail - (nmodes - 1) * 8) / nmodes;
+        if (mbw < 56) mbw = 56;
+        for (int i = 0; i < nmodes; i++) {
+            display_btn_rect(5, i, nmodes, mbw, &bx, &by, &bw, &bh);
+            char lab[20];
+            display_mode_label(lab, (int)sizeof(lab), i);
+            int cur = ((int)g_disp_info.mode_w[i] == (int)g_disp_info.width &&
+                       (int)g_disp_info.mode_h[i] == (int)g_disp_info.height);
+            pill_button(d, bx, by, bw, bh, lab, cur);
+        }
+    }
+
+    /* S3c-2b: 分辨率行是第 6 行（row 5），底部说明整体下移一行避免压字。 */
+    int ny = 86 + 6 * 52 + 2;
     hui_draw_text_px(&d->surf, CONT_X, ny,
                      "SAVER / SHADOWS / CURSOR ARE LIVE VIA /DATA/K2_DISPLAY.CONF.",
                      10, HUI_COLOR_MUTED);
     if (!g_disp_info_ok)
-        hui_draw_text_px(&d->surf, CONT_X, ny + 18,
+        hui_draw_text_px(&d->surf, CONT_X, ny + 16,
                          "DISPLAY BACKEND: SYS_DISPLAY INFO UNAVAILABLE.",
                          10, HUI_COLOR_MUTED);
     else if (g_disp_info.switch_supported)
-        hui_draw_text_px(&d->surf, CONT_X, ny + 18,
-                         "DISPLAY BACKEND: DISPI READY - RUNTIME SWITCH IN S3C-2.",
+        hui_draw_text_px(&d->surf, CONT_X, ny + 16,
+                         "RESOLUTION SWITCH: LIVE VIA SYS_DISPLAY SET_MODE + /DATA/K2_RESOLUTION.",
                          10, HUI_COLOR_MUTED);
     else
-        hui_draw_text_px(&d->surf, CONT_X, ny + 18,
+        hui_draw_text_px(&d->surf, CONT_X, ny + 16,
                          "DISPLAY BACKEND: NO DISPI - MODE SWITCH UNAVAILABLE.",
                          10, HUI_COLOR_MUTED);
-    hui_draw_text_px(&d->surf, CONT_X, ny + 40,
-                     "UI SCALE / RUNTIME MODE SWITCH / ADVANCED COLORS: S3C-2.",
+    hui_draw_text_px(&d->surf, CONT_X, ny + 34,
+                     "UI SCALE: S3C-2C (NEXT).",
                      10, HUI_COLOR_MUTED);
 }
 
@@ -922,6 +974,24 @@ static void display_page_click(int x, int y)
                 display_save_log("set-cursor");
             }
             return;
+        }
+    }
+    int nmodes = display_mode_visible_count();
+    if (nmodes > 0) {
+        int avail = content_w() - 12 - 120;
+        int mbw = (avail - (nmodes - 1) * 8) / nmodes;
+        if (mbw < 56) mbw = 56;
+        for (int i = 0; i < nmodes; i++) {
+            display_btn_rect(5, i, nmodes, mbw, &bx, &by, &bw, &bh);
+            if (hdesk_hit(x, y, bx, by, bw, bh)) {
+                int mw = (int)g_disp_info.mode_w[i];
+                int mh = (int)g_disp_info.mode_h[i];
+                if (mw == (int)g_disp_info.width && mh == (int)g_disp_info.height) return;
+                int rc = display_resolution_request(mw, mh);
+                printf("[SETTINGS-GUI] resolution request %dx%d rc=%d\n",
+                       mw, mh, rc);
+                return;
+            }
         }
     }
 }
