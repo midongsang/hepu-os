@@ -16,6 +16,7 @@
 #include "ulib.h"
 #include "hepu/desk.h"
 #include "hepu_task.h"
+#include "hepu_auth.h"
 #include "hepu/hpdesk_icons_data.h"
 #include "input_uapi.h"
 #include "wp_png.h"
@@ -165,6 +166,20 @@ static desk_notif_t g_notifs[NOTIF_MAX];
 static int g_notif_count;
 static int g_next_notif_id = 1;
 static int g_notif_pos;
+/* S3b: 锁屏/登录状态（快照为 1/4 降采样，约 196 KiB） */
+static int g_locked;            /* 0=桌面 1=锁屏 2=登录口令 */
+static int g_login_err;
+static char g_login_pw[64];
+static int g_login_pw_len;
+static hepu_auth_status_t g_auth_status;
+static int g_auth_status_ok;
+static uint32_t g_lock_snap[256 * 192];
+static int g_lock_snap_ok;
+static int g_lock_need_snap;
+static void lock_enter(void);
+static int lock_handle_key(int code);
+static int lock_handle_mouse(int x, int y, int down, int up);
+static void draw_lock_screen(void);
 
 typedef struct { int x, y, w, h; } rect_t;
 typedef enum {
@@ -1803,6 +1818,11 @@ static void handle_input(void)
                               (uint64_t)force);
         if ((int64_t)n != 1) break;
         if (ev.type == INPUT_UAPI_KEY) {
+            if (g_locked) {
+                lock_handle_key((int)ev.code);
+                g_redraw = 1;
+                continue;
+            }
             if (g_ext_err[0]) {
                 if (ev.code == 27 || ev.code == '\n' || ev.code == '\r' || ev.code == 32)
                     runapp_dialog_dismiss();
@@ -1872,6 +1892,12 @@ static void handle_input(void)
             int up = !lbtn && (g_prev_buttons & 1u);
             int right_down = rbtn && !(g_prev_buttons & 2u);
             g_prev_buttons = ev.buttons;
+
+            if (g_locked) {
+                lock_handle_mouse(ev.x, ev.y, down, up);
+                g_redraw = 1;
+                continue;
+            }
 
             if (g_ext_err[0]) {
                 if (down && runapp_dialog_ok_hit(ev.x, ev.y)) runapp_dialog_dismiss();
@@ -2858,7 +2884,7 @@ static void power_menu_geometry(int *x, int *y, int *w, int *h)
 {
     int fw = (int)g_fw;
     topbar_geom_t g; topbar_geometry(&g);
-    int ww = POWER_MENU_W, hh = 8 + 26 + 3 * 38;
+    int ww = POWER_MENU_W, hh = 8 + 26 + 4 * 38;
     int xx = g.power_x + g.icon_size - ww;
     if (xx < 10) xx = 10;
     if (xx + ww > fw - 10) xx = fw - 10 - ww;
@@ -3494,21 +3520,22 @@ static void draw_power_menu(void)
     draw_card(x, y, w, h, 14, g_pal.window, g_pal.border, 1);
     hui_draw_text_px(&g_surf, x + 14, y + 12, "POWER", 10, g_pal.muted);
     hui_fill_rect(&g_surf, x + 14, y + 30, w - 28, 1, g_pal.border);
-    static const char *const labels[3] = {"EXIT DESKTOP", "REBOOT", "SHUT DOWN"};
-    static const char *const hints[3] = {"RETURN TO TEXT SHELL", "RESTART HEPUOS", "POWER OFF MACHINE"};
+    static const char *const labels[4] = {"LOCK SCREEN", "EXIT DESKTOP", "REBOOT", "SHUT DOWN"};
+    static const char *const hints[4] = {"HOLD SNAPSHOT AND SIGN IN", "RETURN TO TEXT SHELL", "RESTART HEPUOS", "POWER OFF MACHINE"};
     uint32_t accent = hp_accent();
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         rect_t r; power_menu_item_rect(x, y, i, &r);
         int hot = g_cursor_x >= r.x && g_cursor_x < r.x + r.w &&
                   g_cursor_y >= r.y && g_cursor_y < r.y + r.h;
-        uint32_t fill = hot ? (i == 2 ? g_pal.err : g_pal.btnhot) : g_pal.btn;
+        int danger = (i == 3);
+        uint32_t fill = hot ? (danger ? g_pal.err : g_pal.btnhot) : g_pal.btn;
         fill_round_rect(&g_surf, r.x, r.y, r.w, r.h, 8, fill);
-        uint32_t tcol = hot ? (i == 2 ? 0x00FFFFFFu : g_pal.text)
-                            : (i == 2 ? g_pal.err : g_pal.text);
-        uint32_t hcol = hot ? (i == 2 ? 0x00FFFFFFu : g_pal.muted) : g_pal.muted;
+        uint32_t tcol = hot ? (danger ? 0x00FFFFFFu : g_pal.text)
+                            : (danger ? g_pal.err : g_pal.text);
+        uint32_t hcol = hot ? (danger ? 0x00FFFFFFu : g_pal.muted) : g_pal.muted;
         hui_draw_text_px(&g_surf, r.x + 12, r.y + 5, labels[i], 11, tcol);
         hui_draw_text_px(&g_surf, r.x + 12, r.y + 20, hints[i], 8, hcol);
-        if (hot && i != 2) fill_round_rect(&g_surf, r.x + r.w - 6, r.y + 8, 3, r.h - 16, 1, accent);
+        if (hot && !danger) fill_round_rect(&g_surf, r.x + r.w - 6, r.y + 8, 3, r.h - 16, 1, accent);
     }
 }
 
@@ -3710,7 +3737,8 @@ static void toast_close_rect(int x, int y, int w, int h, rect_t *out)
 
 static void draw_toasts(void)
 {
-    if (g_cc_open || g_power_menu_open || g_notif_center_open || g_battery_panel_open) return;
+    /* 锁屏背景冻结的是“干净桌面”：通知 toast 不该被拍进锁屏快照。 */
+    if (g_locked || g_cc_open || g_power_menu_open || g_notif_center_open || g_battery_panel_open) return;
     int ids[4];
     int n = notif_active_toasts(ids, 4);
     if (n <= 0) return;
@@ -3747,12 +3775,18 @@ static void power_menu_exec(int item)
 {
     if (item == 0) {
         close_all_popovers();
+        lock_enter();
+        g_redraw = 1;
+        return;
+    }
+    if (item == 1) {
+        close_all_popovers();
         printf("[DESK-SHELL] power action=exit-desktop\n");
         g_quit = 1;
         return;
     }
     close_all_popovers();
-    if (item == 1) {
+    if (item == 2) {
         printf("[DESK-SHELL] power action=reboot\n");
         int64_t r = syscall1(SYS_POWER_ACTION, HEPU_POWER_ACTION_REBOOT);
         if (r < 0) {
@@ -3761,7 +3795,7 @@ static void power_menu_exec(int item)
         }
         return;
     }
-    if (item == 2) {
+    if (item == 3) {
         printf("[DESK-SHELL] power action=shutdown\n");
         int64_t r = syscall1(SYS_POWER_ACTION, HEPU_POWER_ACTION_SHUTDOWN);
         if (r < 0) {
@@ -3869,7 +3903,7 @@ static int overlays_handle_mouse(int x, int y, int lbtn, int down, int up, int r
         if (down) {
             int mx, my, mw, mh; power_menu_geometry(&mx, &my, &mw, &mh);
             int hit = -1;
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 4; i++) {
                 rect_t r; power_menu_item_rect(mx, my, i, &r);
                 if (pt_in_rect(x, y, r)) { hit = i; break; }
             }
@@ -4291,6 +4325,8 @@ static void draw_topbar(void)
 
 static void draw_desktop_clock(void)
 {
+    /* 快照帧隐藏桌面大时钟，避免和锁屏中央时钟叠成两个时钟（对齐 hpdesk）。 */
+    if (g_locked && g_lock_need_snap) return;
     char tb[8], date[64];
     clock_hhmm(tb);
     clock_date(date, sizeof(date));
@@ -4956,6 +4992,256 @@ static void draw_bottom_indicator(void)
     }
 }
 
+/* ===================== S3b: 锁屏 / 登录 ===================== */
+static void auth_refresh_status(void)
+{
+    g_auth_status_ok = 0;
+    for (unsigned i = 0; i < sizeof(g_auth_status); i++) ((uint8_t *)&g_auth_status)[i] = 0;
+    int64_t r = syscall2(SYS_AUTH, HEPU_AUTH_CMD_STATUS,
+                         (uint64_t)(uintptr_t)&g_auth_status);
+    if (r == 0 && g_auth_status.abi == HEPU_AUTH_ABI) g_auth_status_ok = 1;
+}
+
+static void lock_capture_backdrop(void)
+{
+    g_lock_snap_ok = 0;
+    if (!g_surf.px || !g_fw || !g_fh) return;
+    /* 在 draw_frame 刚画完“无浮层”的桌面后立刻采样 g_surf，避免把电源菜单
+     * 等上一帧浮层冻结进锁屏背景。 */
+    for (int y = 0; y < 192; y++) {
+        int sy = (int)((uint64_t)y * g_fh / 192u);
+        if (sy >= (int)g_fh) sy = (int)g_fh - 1;
+        const uint32_t *src = g_surf.px + (uint64_t)sy * g_surf.stride;
+        for (int x = 0; x < 256; x++) {
+            int sx = (int)((uint64_t)x * g_fw / 256u);
+            if (sx >= (int)g_fw) sx = (int)g_fw - 1;
+            g_lock_snap[y * 256 + x] = src[sx] & 0x00FFFFFFu;
+        }
+    }
+    g_lock_snap_ok = 1;
+}
+
+static void lock_draw_backdrop(void)
+{
+    /* 1/4 快照最近邻放大 + 固定暗色玻璃，与 hpdesk 锁屏快照同一语义。 */
+    for (int y = 0; y < (int)g_fh; y++) {
+        int sy = (int)((uint64_t)y * 192u / g_fh);
+        if (sy > 191) sy = 191;
+        uint32_t *row = g_surf.px + (uint32_t)y * (uint32_t)g_surf.stride;
+        for (int x = 0; x < (int)g_fw; x++) {
+            uint32_t c;
+            if (g_lock_snap_ok) {
+                int sx = (int)((uint64_t)x * 256u / g_fw);
+                if (sx > 255) sx = 255;
+                c = g_lock_snap[sy * 256 + sx];
+            } else {
+                c = g_pal.bg;
+            }
+            uint32_t r = (c >> 16) & 0xFF, gg = (c >> 8) & 0xFF, b = c & 0xFF;
+            /* mix with #1E2422 at 58% -> 纸面暖暗玻璃 */
+            r = (r * 42 + 0x1E * 58) / 100;
+            gg = (gg * 42 + 0x24 * 58) / 100;
+            b = (b * 42 + 0x22 * 58) / 100;
+            row[x] = (r << 16) | (gg << 8) | b;
+        }
+    }
+}
+
+static void lock_signin_rect(int *out_x, int *out_y, int *out_w, int *out_h)
+{
+    int cx = (int)g_fw / 2;
+    int card_h = 360;
+    int cy = ((int)g_fh - card_h) / 2;
+    if (cy < 120) cy = 120;
+    *out_x = cx - 80; *out_y = cy + 244; *out_w = 160; *out_h = 40;
+}
+
+static void lock_unlock(void)
+{
+    const char *from = (g_locked == 2) ? "login" : "lock";
+    g_locked = 0;
+    g_login_pw_len = 0;
+    g_login_pw[0] = 0;
+    g_login_err = 0;
+    printf("[LOCK] state: %s -> desktop (unlocked)\n", from);
+}
+
+static void lock_begin_login(const char *via)
+{
+    if (!g_auth_status_ok) auth_refresh_status();
+    if (!g_auth_status.configured) {
+        printf("[LOCK] state: lock -> unlocking (no password, %s)\n", via ? via : "click");
+        lock_unlock();
+        return;
+    }
+    g_locked = 2;
+    g_login_pw_len = 0;
+    g_login_pw[0] = 0;
+    g_login_err = 0;
+    printf("[LOCK] state: lock -> login (%s)\n", via ? via : "click");
+}
+
+static void lock_submit(void)
+{
+    if (!g_auth_status_ok) auth_refresh_status();
+    if (!g_auth_status.configured) { lock_unlock(); return; }
+    if (g_login_pw_len <= 0) { g_login_err = 1; return; }
+    int64_t ok = syscall2(SYS_AUTH, HEPU_AUTH_CMD_VERIFY,
+                          (uint64_t)(uintptr_t)g_login_pw);
+    if (ok == 1) {
+        printf("[LOCK] auth ok user=%s (owner), starting unlock\n",
+               g_auth_status.user[0] ? g_auth_status.user : "user");
+        lock_unlock();
+    } else {
+        printf("[LOCK] login: auth failed user=%s\n",
+               g_auth_status.user[0] ? g_auth_status.user : "user");
+        g_login_err = 1;
+        g_login_pw_len = 0;
+        g_login_pw[0] = 0;
+    }
+}
+
+static void lock_enter(void)
+{
+    if (g_locked) return;
+    g_locked = 1;
+    g_lock_need_snap = 1;
+    g_login_pw_len = 0;
+    g_login_pw[0] = 0;
+    g_login_err = 0;
+    if (!g_auth_status_ok) auth_refresh_status();
+    printf("[LOCK] state: desktop -> lock (snapshot frozen)\n");
+}
+
+static int lock_handle_key(int code)
+{
+    if (g_locked == 1) {
+        if (code == '\n' || code == '\r' || code == 32 || code == 27) {
+            lock_begin_login("key");
+        }
+        return 1;
+    }
+    if (g_locked == 2) {
+        if (code == 27) {
+            g_locked = 1;
+            g_login_pw_len = 0;
+            g_login_pw[0] = 0;
+            g_login_err = 0;
+            printf("[LOCK] state: login -> lock (back)\n");
+            return 1;
+        }
+        if (code == '\n' || code == '\r') {
+            lock_submit();
+            return 1;
+        }
+        if (code == 8 || code == 127 || code == 0x0E) {
+            if (g_login_pw_len > 0) g_login_pw[--g_login_pw_len] = 0;
+            g_login_err = 0;
+            return 1;
+        }
+        if (code >= 32 && code < 127 && g_login_pw_len < 55) {
+            g_login_pw[g_login_pw_len++] = (char)code;
+            g_login_pw[g_login_pw_len] = 0;
+            g_login_err = 0;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+static int lock_handle_mouse(int x, int y, int down, int up)
+{
+    (void)up;
+    if (!down) return 1;
+    if (g_locked == 1) {
+        lock_begin_login("click");
+        return 1;
+    }
+    if (g_locked == 2) {
+        int bx, by, bw, bh; lock_signin_rect(&bx, &by, &bw, &bh);
+        if (x >= bx && x < bx + bw && y >= by && y < by + bh) lock_submit();
+    }
+    return 1;
+}
+
+static void draw_lock_screen(void)
+{
+    if (!g_locked) return;
+    lock_draw_backdrop();
+    int fw = (int)g_fw, fh = (int)g_fh;
+    int cx = fw / 2;
+    uint32_t accent = 0x00C9A96Eu;
+    if (g_locked == 1) {
+        char tb[8], date[64];
+        clock_hhmm(tb);
+        clock_date(date, sizeof(date));
+        const char *mark = "HEPU";
+        int mw = hui_text_width(mark, 16);
+        hui_draw_text_px(&g_surf, cx - mw / 2, 148, mark, 16, accent);
+        int tw = hui_text_width(tb, 76);
+        hui_draw_text_px(&g_surf, cx - tw / 2, 196, tb, 76, 0x00F6F0E4u);
+        int dw = hui_text_width(date, 21);
+        hui_draw_text_px(&g_surf, cx - dw / 2, 300, date, 21, accent);
+        if (!g_auth_status_ok) auth_refresh_status();
+        const char *hint = g_auth_status.configured ?
+            "CLICK OR PRESS ENTER TO SIGN IN" : "CLICK OR PRESS ENTER TO UNLOCK";
+        int hw = hui_text_width(hint, 13);
+        hui_draw_text_px(&g_surf, cx - hw / 2, fh - 86, hint, 13, 0x00C8BDAAu);
+        hui_draw_text_px(&g_surf, 40, fh - 38, "HEPU OS 0.69.3", 11, 0x00A99C88u);
+        return;
+    }
+    /* g_locked == 2: 登录口令页 */
+    int card_w = 440, card_h = 360;
+    int cxp = cx - card_w / 2;
+    int cy = (fh - card_h) / 2;
+    if (cy < 120) cy = 120;
+    draw_card(cxp, cy, card_w, card_h, 18, 0x002B2A28u, 0x00645C4Eu, 1);
+    int aw = hui_text_width("HEPU", 12);
+    hui_draw_text_px(&g_surf, cx - aw / 2, cy + 20, "HEPU", 12, accent);
+    fill_circle(&g_surf, cx, cy + 86, 38, accent);
+    char initial[2] = { (g_auth_status.user[0] >= 'a' && g_auth_status.user[0] <= 'z')
+                        ? (char)(g_auth_status.user[0] - 32) : (g_auth_status.user[0] ? g_auth_status.user[0] : 'U'), 0 };
+    int iw = hui_text_width(initial, 30);
+    hui_draw_text_px(&g_surf, cx - iw / 2, cy + 65, initial, 30, 0x002B2A28u);
+    const char *user = g_auth_status.user[0] ? g_auth_status.user : "user";
+    int uw = hui_text_width(user, 17);
+    hui_draw_text_px(&g_surf, cx - uw / 2, cy + 136, user, 17, 0x00F6F0E4u);
+
+    int bx = cx - 160, by = cy + 168, bw = 320, bh = 44;
+    fill_round_rect(&g_surf, bx, by, bw, bh, 10, 0x001D1E1Cu);
+    draw_round_outline(&g_surf, bx, by, bw, bh, 10, g_login_err ? 0x00C0564Eu : accent);
+    char dots[64];
+    int n = g_login_pw_len;
+    if (n > 24) n = 24;
+    for (int i = 0; i < n; i++) dots[i] = '*';
+    dots[n] = 0;
+    hui_draw_text_px(&g_surf, bx + 14, by + 13, dots, 16, 0x00F6F0E4u);
+    int cw = n > 0 ? hui_text_width(dots, 16) : 0;
+    hui_fill_rect(&g_surf, bx + 14 + cw + 2, by + 12, 2, bh - 24, accent);
+    if (g_login_err) {
+        const char *err = "INCORRECT PASSWORD";
+        int ew = hui_text_width(err, 12);
+        hui_draw_text_px(&g_surf, cx - ew / 2, cy + 220, err, 12, 0x00E07A6Eu);
+    } else {
+        const char *hint = "ENTER YOUR PASSWORD";
+        int hw = hui_text_width(hint, 10);
+        hui_draw_text_px(&g_surf, cx - hw / 2, cy + 222, hint, 10, 0x00B7AC9Cu);
+    }
+    int sx, sy, sw, sh; lock_signin_rect(&sx, &sy, &sw, &sh);
+    int hov = g_cursor_x >= sx && g_cursor_x < sx + sw &&
+              g_cursor_y >= sy && g_cursor_y < sy + sh;
+    fill_round_rect(&g_surf, sx, sy, sw, sh, 10, hov ? accent : 0x00453F35u);
+    draw_round_outline(&g_surf, sx, sy, sw, sh, 10, accent);
+    int bw2 = hui_text_width("SIGN IN", 13);
+    hui_draw_text_px(&g_surf, sx + (sw - bw2) / 2, sy + 13, "SIGN IN", 13,
+                     hov ? 0x002B2A28u : 0x00F6F0E4u);
+    const char *foot = "ENTER: SIGN IN   ESC: BACK";
+    int fw2 = hui_text_width(foot, 10);
+    hui_draw_text_center_px(&g_surf, 0, cy + card_h - 26, fw, foot, 10, 0x00A99C88u);
+    (void)fw2;
+    hui_draw_text_px(&g_surf, 40, fh - 38, "HEPU OS 0.69.3", 11, 0x00A99C88u);
+}
+
 static void draw_frame(void)
 {
     int theme = read_theme();
@@ -4990,6 +5276,12 @@ static void draw_frame(void)
     draw_notif_center();
     draw_battery_panel();
     draw_toasts();
+    if (g_locked && g_lock_need_snap) {
+        lock_capture_backdrop();
+        g_lock_need_snap = 0;
+        printf("[LOCK] snapshot captured %s\n", g_lock_snap_ok ? "ok" : "missing");
+    }
+    if (g_locked) draw_lock_screen();
     draw_cursor();
     syscall0(SYS_FB_FLIP);
     g_redraw = 0;
@@ -5051,6 +5343,11 @@ int main(void)
     if (g_sidebar_open) printf("[DESK-SHELL] sidebar restored open (persist=1)\n");
     ensure_wallpaper_schema();
     load_desktop_prefs();
+    auth_refresh_status();
+    printf("[DESK-SHELL] auth status=%s user=%s role=%d\n",
+           g_auth_status_ok && g_auth_status.configured ? "configured" : "none",
+           g_auth_status.user[0] ? g_auth_status.user : "-",
+           (int)g_auth_status.role);
     sys_status_poll(0);
     update_clock();
     int ticks = 0;
@@ -5065,6 +5362,7 @@ int main(void)
         handle_input();
         ctx_tick();
         notif_tick();
+        if (g_locked && update_clock()) g_redraw = 1;
         if (ticks > 0 && (ticks % 100) == 0) {
             reload_ext_apps();
             if (update_clock()) g_redraw = 1;

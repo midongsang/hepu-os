@@ -212,7 +212,8 @@
 #define SYS_POWER_ACTION   262   /* S3a: 64 位桌面电源动作（关机/重启，仅 udesk64） */
 #define SYS_TASK_SNAPSHOT  263   /* S3d-1: 64 位 ring3 用户进程快照（Tasks） */
 #define SYS_TASK_KILL      264   /* S3d-1: 受控结束用户进程（仅 tasks_gui） */
-#define SYS_MAX            265
+#define SYS_AUTH           265   /* S3b: 桌面锁屏/登录/首启账户（状态只读，校验/创建仅 udesk64） */
+#define SYS_MAX            266
 #endif
 
 /* 不受上面 ifndef 分支影响：保证号表两端一致 */

@@ -32,6 +32,7 @@
 #include "shm64.h"      /* K0: 64 位共享内存段 */
 #include "hepu_status.h" /* S3a: 64 位桌面状态与电源控制 ABI */
 #include "hepu_task.h"   /* S3d-1: ring3 Tasks 快照/受控结束 ABI */
+#include "hepu_auth.h"   /* S3b: ring3 锁屏/登录/首启账户 ABI */
 #include "acpi_battery.h" /* S3a: 电池/AC 真实读数 */
 
 extern int vga_printf(const char *fmt, ...);
@@ -5553,6 +5554,82 @@ static int64_t wrap_task_kill(int64_t a1, int64_t a2, int64_t a3,
     return (int64_t)rc;
 }
 
+
+/* S3b: ring3 锁屏/登录/首启账户。状态对任意 ring3 只读；口令校验与账户
+ * 创建仅允许唯一桌面 /bin/udesk64.elf，密码仍由内核 auth64 做 SHA-256。 */
+static int s3b_current_is_desk_shell(void)
+{
+    extern int user_process_current_exe(char *out, int cap);
+    char exe[160];
+    if (user_process_current_exe(exe, sizeof(exe)) <= 0) return 0;
+    return strcmp(exe, "/bin/udesk64.elf") == 0;
+}
+
+static void s3b_copy_cstr(char *dst, const char *src, int cap)
+{
+    int i = 0;
+    if (cap <= 0) return;
+    while (src && src[i] && i < cap - 1) { dst[i] = src[i]; i++; }
+    dst[i] = '\0';
+}
+
+static int64_t wrap_auth(int64_t a1, int64_t a2, int64_t a3,
+                         int64_t a4, int64_t a5, int64_t a6)
+{
+    extern int auth64_is_configured(void);
+    extern const char *auth64_current_user(void);
+    extern int auth64_current_role(void);
+    extern int auth64_verify_password(const char *pass);
+    extern int auth64_create_account(const char *name, const char *pass, int role,
+                                     const char *admin_pass);
+    extern int auth64_write_config(const char *path, const char *text, int len);
+    extern void rtc64_set_utc_offset_min(int minutes);
+    extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
+    (void)a3; (void)a4; (void)a5; (void)a6;
+    int cmd = (int)a1;
+    if (cmd == HEPU_AUTH_CMD_STATUS) {
+        if (a2 == 0 || !hepu_is_user_address((uintptr_t)a2, sizeof(hepu_auth_status_t))) return -1;
+        hepu_auth_status_t st;
+        for (unsigned i = 0; i < sizeof(st); i++) ((uint8_t *)&st)[i] = 0;
+        st.abi = HEPU_AUTH_ABI;
+        st.configured = auth64_is_configured() ? 1u : 0u;
+        st.role = (uint32_t)auth64_current_role();
+        s3b_copy_cstr(st.user, auth64_current_user(), (int)sizeof(st.user));
+        if (copy_to_user((void *)(uintptr_t)a2, &st, sizeof(st)) != 0) return -1;
+        return 0;
+    }
+    if (!s3b_current_is_desk_shell()) return -1;
+    if (cmd == HEPU_AUTH_CMD_VERIFY) {
+        if (a2 == 0 || !hepu_is_user_address((uintptr_t)a2, 64)) return -1;
+        char pass[64];
+        if (copy_from_user(pass, (const void *)(uintptr_t)a2, 55) != 0) return -1;
+        pass[55] = '\0';
+        int ok = auth64_verify_password(pass) ? 1 : 0;
+        vga_printf("[AUTH] desktop verify ok=%d\n", ok);
+        return (int64_t)ok;
+    }
+    if (cmd == HEPU_AUTH_CMD_CREATE) {
+        if (a2 == 0 || !hepu_is_user_address((uintptr_t)a2, sizeof(hepu_auth_create_t))) return -1;
+        hepu_auth_create_t req;
+        if (copy_from_user(&req, (const void *)(uintptr_t)a2, sizeof(req)) != 0) return -1;
+        if (req.abi != HEPU_AUTH_ABI) return -1;
+        req.name[sizeof(req.name) - 1] = '\0';
+        req.pass[sizeof(req.pass) - 1] = '\0';
+        req.admin_pass[sizeof(req.admin_pass) - 1] = '\0';
+        if (req.role != HEPU_AUTH_ROLE_NORMAL && req.role != HEPU_AUTH_ROLE_DEVELOPER) return -1;
+        int rc = auth64_create_account(req.name, req.pass, (int)req.role,
+                                       req.role == HEPU_AUTH_ROLE_DEVELOPER ? req.admin_pass : "");
+        vga_printf("[AUTH] desktop create user=%s role=%d rc=%d\n", req.name, (int)req.role, rc);
+        if (rc != 0) return -1;
+        static const char sysconf[] = "oobe_done=1\nlang=en\nutc_offset_min=480\n";
+        auth64_write_config("/system.conf", sysconf, (int)sizeof(sysconf) - 1);
+        auth64_write_config("/lang.conf", "en\n", 3);
+        rtc64_set_utc_offset_min(480);
+        return 0;
+    }
+    return -1;
+}
+
 /* 系统调用表（函数指针数组，参考32位实现） */
 /* OPEN-05: 事件环用户态接口（SYS_EVENT_LOG_PULL）。
  * a1 = cmd: 0=按游标拉取普通环; 1=读 RTC 日期。
@@ -5938,6 +6015,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYS_POWER_ACTION] = wrap_power_action,
     [SYS_TASK_SNAPSHOT] = wrap_task_snapshot,
     [SYS_TASK_KILL] = wrap_task_kill,
+    [SYS_AUTH] = wrap_auth,
 };
 
 /* 安全修复：旧实现用 char tmp[8]/buf[8] 打印调用号，用户传入 rax=2147483647
