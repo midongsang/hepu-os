@@ -84,8 +84,12 @@ static int ush_readline(char *buf, int maxlen)
         if (c == '\n' || c == '\r') break;
         if (c == '\b' || c == 0x7F) {
             if (i > 0) {
-                i--;
-                ush_puts("\b \b");
+                /* S3b-5: 按 UTF-8 码点退格，终端里中文一次删整字。 */
+                int j = i - 1;
+                while (j > 0 && ((unsigned char)buf[j] & 0xC0) == 0x80) j--;
+                int n = i - j;
+                for (int k = 0; k < n; k++) ush_puts("\b \b");
+                i = j;
             }
             continue;
         }

@@ -8,6 +8,8 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 ---
 # hpdesk 迁入 S3b 切片 4：CJK 字体回退与中英文界面切换（2026-12-27）
 
+> **后续更新（S3b5，2026-12-27）**：本切片初版 `HepuCJK.ttf`（829 字）已在 S3b5 扩充为 **3813 字 / 678,624 B**（DroidSansFallbackFull Apache-2.0 + DejaVu 标点，生成脚本 `tools/fonts/build_hepu_cjk.py`）；本页列出的“未完成”IME 模式/候选/词频、Settings Input 页后端与锁屏揭示/解锁淡出动画均已在 S3b5 完成，见 [S3b5 状态](HPDESK_SHELL_S3B5_IME_LOCK_2026-12-27.md)。以下 S3b4 内容保留为当时切片记录。
+
 > 范围：64 位 ring3 唯一桌面 `/bin/udesk64.elf`、内置 GUI 应用与 64 位内核 `SYS_AUTH`。承接 S3b 切片 3（Accounts/账户切换、`HEPU_AUTH_ABI=3`）；`hpdesk.c` 仍为基线/参考，32/64 内核不合并。本切片交付 **CJK 字体回退、`/lang.conf` 语言状态与 Settings System 实时切换、桌面/OOBE/内置应用中文界面**。IME 模式/候选/词频与 Settings Input 页后端、锁屏揭示/解锁淡出动画仍未迁，S3b 不宣称整体完成。
 
 ## 1. CJK 字体与 `libhepuui` 文字绘制
@@ -77,8 +79,8 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 
 - 已完成：`/fonts/HepuCJK.ttf` 子集与回退绘制、530 条中英目录、`/lang.conf` 语言状态与 OOBE 预览、`SYS_AUTH ABI=4` 的 `CMD_SET_LANG`、Settings System 语言实时切换、桌面/启动器/锁屏/内置应用/OOBE 中文界面与用户数据防误译、语言与时区配置持久化及重启恢复。
 - 未完成（仍属 S3b，不宣称 S3b 完成）：
-  1. IME 模式/候选/词频与 Settings `Input` 页后端（当前仍仅物理键盘 ASCII 输入，无中文输入法）。
-  2. 锁屏揭示/解锁淡出动画。
+  1. IME 模式/候选/词频与 Settings `Input` 页后端（**已由 S3b5 完成**）。
+  2. 锁屏揭示/解锁淡出动画（**已由 S3b5 完成**）。
 - 已知边界：
   - CJK 字体为 829 字子集，后续新增界面中文若未包含在子集内会回退缺字，需要扩充子集；不支持字体/字号自定义 UI。
   - 翻译目录按完全匹配的英文原文查表；未登记的新文案默认显示英文，不视为已本地化；`terminal` 中 shell 自身欢迎语/命令输出属程序输出，保持英文。

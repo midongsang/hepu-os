@@ -269,6 +269,7 @@ static void draw_ui(hdesk_t *d)
     if (g_top_line > g_ndl - vis) g_top_line = g_ndl - vis > 0 ? g_ndl - vis : 0;
 
     char line[176];
+    int caret_lx = -1, caret_ly = 0;
     for (int r = 0; r < vis; r++) {
         int li = g_top_line + r;
         if (li >= g_ndl) break;
@@ -283,8 +284,11 @@ static void draw_ui(hdesk_t *d)
             int cy = y - 1;
             if (cy + 18 > ey + eh - 2) cy = ey + eh - 20;
             hdesk_fill_rect(d, cx, cy, 2, 18, HUI_COLOR_ACCENT);
+            caret_lx = cx; caret_ly = cy;
         }
     }
+    /* S3b-5: 向合成器上报文本光标（候选条跟随）；窗口本地坐标。 */
+    if (caret_lx >= 0) hdesk_set_text_caret(d, 1, caret_lx, caret_ly, 18);
 
     /* 底部状态 */
     char foot[160];
@@ -315,6 +319,25 @@ static void draw_ui(hdesk_t *d)
                      hui_tr("F5 SAVE   ESC SAVE+CLOSE   ARROWS MOVE   HOME/END   DEL   F6 RELOAD"),
                      g_win_w - 24, 11, HUI_COLOR_MUTED);
     }
+}
+
+/* S3b-5: IME 提交的 UTF-8 文本整段插入（按字节在光标处搬移）。 */
+static void insert_utf8(const char *text)
+{
+    if (!text || !text[0]) return;
+    int n = 0;
+    while (text[n]) n++;
+    if (g_len + n > MAX_TEXT) {
+        set_msg("BUFFER FULL (8192 BYTES)", 1);
+        return;
+    }
+    for (int i = g_len; i > g_cur; i--) g_text[i + n - 1] = g_text[i - 1];
+    for (int i = 0; i < n; i++) g_text[g_cur + i] = text[i];
+    g_cur += n;
+    g_len += n;
+    g_text[g_len] = 0;
+    g_dirty = 1;
+    g_need_draw = 1;
 }
 
 static void insert_ch(char c)
@@ -438,8 +461,13 @@ int main(void)
     int quit = 0, prev_buttons = 0;
     while (!quit) {
         int kind, code, x, y, buttons;
-        while (hdesk_poll_event(&d, &kind, &code, &x, &y, &buttons)) {
-            if (kind == HDESK_EV_RESIZE) {
+        char text[48];
+        while (hdesk_poll_event_ex(&d, &kind, &code, &x, &y, &buttons,
+                                   text, (int)sizeof(text))) {
+            if (kind == HDESK_EV_TEXT) {
+                insert_utf8(text);
+                printf("[EDITOR-GUI] ime text bytes=%d total=%d\n", (int)strlen(text), g_len);
+            } else if (kind == HDESK_EV_RESIZE) {
                 g_win_w = d.surf.w;
                 g_win_h = d.surf.h;
                 printf("[EDITOR-GUI] resize %dx%d reflow\n", g_win_w, g_win_h);

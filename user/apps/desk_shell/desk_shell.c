@@ -19,6 +19,7 @@
 #include "hepu_auth.h"
 #include "hepu/hpdesk_icons_data.h"
 #include "input_uapi.h"
+#include "ime.h"
 #include "wp_png.h"
 #include "oobe_ui.h"
 #include "hepu_status.h"
@@ -113,6 +114,9 @@ typedef struct {
     int fullscreen;     /* 基础全屏：隐藏标题栏/顶栏/任务栏 */
     int pre_fs_x, pre_fs_y, pre_fs_w, pre_fs_h;
     int pre_fs_max, pre_fs_snap;
+    /* S3b-5: 文本目标光标（窗口本地坐标；仅 editor/notes/terminal 上报） */
+    int text_active;
+    int text_cx, text_cy, text_ch;
 } shell_win_t;
 
 typedef struct {
@@ -178,15 +182,36 @@ static hepu_auth_list_t g_auth_list;
 static int g_auth_list_ok;
 static int g_login_acct_idx;
 static int g_vkb_visible;
+typedef struct { int x, y, w, h; } rect_t;
 static void lock_enter(void);
 static int lock_handle_key(int code);
 static int lock_handle_mouse(int x, int y, int down, int up);
 static void draw_lock_screen(void);
+static void lock_anim_tick(void);
+static void lock_reset_anim(void);
+/* S3b-5: ring3 全局输入法（候选条/配置/文本目标） */
+static void ime_config_init(void);
+static void ime_config_poll(void);
+static void ime_sync_target(void);
+static void ime_reset_all(void);
+static int  ime_handle_key(int code, int mods);
+static int  ime_mouse_down(int x, int y);
+static void draw_ime_bar(void);
+static int  notif_push(const char *title, const char *body, int urgency);
+/* S3b-5 global IME state (defined before handle_input uses swallow flag). */
+static int g_ime_mode;          /* 0=EN 1=ZH */
+static int g_ime_cfg_cand = 9;  /* 5/7/9 */
+static int g_ime_cfg_freq = 1;  /* 0/1 */
+static int g_ime_owner_win;     /* 当前组合所属窗口 */
+static int g_ime_swallow_up;
+static int g_ime_hit_n;
+static int g_ime_hit_cand[10];
+static rect_t g_ime_hits[10];
+static int g_ime_bar_x, g_ime_bar_y, g_ime_bar_w, g_ime_bar_h;
 /* S3b-2: 首启向导与账户状态刷新 */
 static void auth_refresh_status(void);
 static void oobe_poll_completed(void);
 
-typedef struct { int x, y, w, h; } rect_t;
 typedef enum {
     TB_ICON_NONE = 0, TB_ICON_WIFI, TB_ICON_SPEAKER, TB_ICON_BATTERY,
     TB_ICON_GEAR, TB_ICON_POWER, TB_ICON_CLOCK
@@ -961,6 +986,28 @@ static void send_event_to_win(shell_win_t *w, int kind, int code,
     }
 }
 
+static void send_text_to_win(shell_win_t *w, const char *utf8)
+{
+    if (!w || !w->used || w->app_pid <= 0 || !utf8 || !utf8[0]) return;
+    hdesk_wire_t m;
+    memset(&m, 0, sizeof(m));
+    m.type = HDESK_MSG_EVENT;
+    m.win_id = (uint32_t)w->win_id;
+    m.a = HDESK_EV_TEXT;
+    int n = 0;
+    while (utf8[n] && n < (int)sizeof(m.title) - 1) {
+        m.title[n] = utf8[n];
+        n++;
+    }
+    m.title[n] = 0;
+    for (int i = 0; i < 4; i++) {
+        int rc = (int)syscall4(SYS_IPC_SEND, (uint64_t)w->app_pid,
+                               (uint64_t)HDESK_MSG_EVENT,
+                               (uint64_t)(uintptr_t)&m, sizeof(m));
+        if (rc == 0) return;
+    }
+}
+
 /* 原生 resize：仅对声明 HDESK_CAP_RESIZE 的应用，表面缓冲仍是连接时分配
  * 的整屏上限，只改可见 w/h 并通知应用重排；旧应用保持 surf_w/h 不变，
  * 仍由 blit_window 缩放，不会误用新 stride。 */
@@ -1086,6 +1133,19 @@ static void process_messages(void)
                 printf("[DESK-SHELL] caps win=%d resize=%d\n",
                        g_wins[idx].win_id, g_wins[idx].cap_resize);
                 sync_window_surface(&g_wins[idx]);
+            }
+        } else if (m.type == HDESK_MSG_TEXT_CARET) {
+            int idx = find_win_by_pid((int)g_rx.sender_pid);
+            if (idx >= 0) {
+                shell_win_t *cw = &g_wins[idx];
+                int was = cw->text_active;
+                int ocx = cw->text_cx, ocy = cw->text_cy, och = cw->text_ch;
+                cw->text_active = m.a ? 1 : 0;
+                cw->text_cx = m.b;
+                cw->text_cy = m.c;
+                cw->text_ch = m.d > 0 ? m.d : 18;
+                if ((!cw->text_active && was) || ocx != cw->text_cx ||
+                    ocy != cw->text_cy || och != cw->text_ch) g_redraw = 1;
             }
         } else if (m.type == HDESK_MSG_COMMIT) {
             int idx = find_win_by_pid((int)g_rx.sender_pid);
@@ -1863,6 +1923,11 @@ static void handle_input(void)
                 g_redraw = 1;
                 continue;
             }
+            /* S3b-5: 输入法先于桌面快捷键/聚焦窗口消费（Ctrl+Space/Esc/拼音/候选）。 */
+            if (ime_handle_key((int)ev.code, (int)ev.buttons)) {
+                g_redraw = 1;
+                continue;
+            }
             /* S2e 桌面级快捷键（先于聚焦窗口，不再下发给应用）。 */
             if (ev.code == 0x3B) { switcher_next(); continue; }        /* F1 切换器 */
             if (ev.code == 0xA5) { workspace_delta(-1); continue; }    /* F6 上一工作区 */
@@ -1921,6 +1986,18 @@ static void handle_input(void)
 
             if (g_ext_err[0]) {
                 if (down && runapp_dialog_ok_hit(ev.x, ev.y)) runapp_dialog_dismiss();
+                g_redraw = 1;
+                continue;
+            }
+
+            /* S3b-5: 候选条点击优先于启动器/顶栏/窗口；抬起一并吞掉防穿透。 */
+            if (g_ime_swallow_up) {
+                if (!lbtn) g_ime_swallow_up = 0;
+                g_redraw = 1;
+                continue;
+            }
+            if (down && ime_mouse_down(ev.x, ev.y)) {
+                g_ime_swallow_up = 1;
                 g_redraw = 1;
                 continue;
             }
@@ -2444,6 +2521,336 @@ static void fill_circle(hui_surf_t *s, int cx, int cy, int r, uint32_t color)
     for (int dy = -r; dy <= r; dy++) {
         int dx = isqrt_i(r * r - dy * dy);
         hui_fill_rect(s, cx - dx, cy + dy, dx * 2 + 1, 1, color);
+    }
+}
+
+
+/* ============================================================================
+ * S3b-5: ring3 全局输入法（对齐 hpdesk hs_ime / kernel/shared/ime 基线）
+ *   - EN/ZH 双模；中文态下拼音候选、1-9 选候选、0/左右翻页、空格/回车首候选、
+ *     Esc 取消；Ctrl+Space 全局切换并写 /data/ime.conf；Settings Input 改同一文件。
+ *   - 候选条由合成器画在窗口之上，跟随文本目标上报的光标（本地坐标映射屏幕）；
+ *     鼠标点击候选条优先于窗口/顶栏消费，释放事件一并吞掉防穿透。
+ *   - 文本目标仅 Editor/Notes/Terminal 上报 HDESK_MSG_TEXT_CARET；登录/OOBE/密码
+ *     等没有文本目标的界面天然不进输入法。提交通过 HDESK_EV_TEXT 发给应用。
+ * ========================================================================== */
+static shell_win_t *ime_target(void)
+{
+    if (g_locked || oobe_ui_active()) return 0;
+    int ti = top_visible_win();
+    if (ti < 0) return 0;
+    shell_win_t *w = &g_wins[ti];
+    if (!w->text_active) return 0;
+    return w;
+}
+
+static void ime_reset_all(void)
+{
+    ime_reset();
+    g_ime_owner_win = 0;
+    g_ime_hit_n = 0;
+}
+
+static void ime_sync_target(void)
+{
+    shell_win_t *w = ime_target();
+    int id = w ? w->win_id : 0;
+    if (id != g_ime_owner_win) {
+        if (ime_pinyin_len() > 0) {
+            printf("[IME] cancel: target changed (%d -> %d)\n", g_ime_owner_win, id);
+            ime_reset();
+        }
+        g_ime_owner_win = id;
+        g_ime_hit_n = 0;
+        g_redraw = 1;
+    }
+    if (ime_pinyin_len() <= 0 && g_ime_hit_n) {
+        g_ime_hit_n = 0;
+        g_redraw = 1;
+    }
+}
+
+static void ime_config_init(void)
+{
+    hui_ime_cfg_load(&g_ime_mode, &g_ime_cfg_cand, &g_ime_cfg_freq);
+    ime_page_size_set(g_ime_cfg_cand);
+    ime_freq_set_enabled(g_ime_cfg_freq);
+    ime_reset();
+    g_ime_owner_win = 0;
+    g_ime_hit_n = 0;
+    printf("[IME] init mode=%s candidates=%d freq=%s\n",
+           g_ime_mode ? "zh" : "en", ime_page_size(),
+           ime_freq_enabled() ? "on" : "off");
+}
+
+static void ime_config_poll(void)
+{
+    int m = g_ime_mode, c = g_ime_cfg_cand, f = g_ime_cfg_freq;
+    hui_ime_cfg_load(&m, &c, &f);
+    if (m == g_ime_mode && c == g_ime_cfg_cand && f == g_ime_cfg_freq) return;
+    int oldm = g_ime_mode;
+    g_ime_mode = m;
+    g_ime_cfg_cand = c;
+    g_ime_cfg_freq = f;
+    ime_page_size_set(c);
+    ime_freq_set_enabled(f);
+    if (oldm != m) ime_reset_all();
+    printf("[IME] config mode=%s candidates=%d freq=%s\n",
+           g_ime_mode ? "zh" : "en", ime_page_size(),
+           ime_freq_enabled() ? "on" : "off");
+    g_redraw = 1;
+}
+
+static void ime_set_mode(int mode, int announce)
+{
+    mode = mode ? 1 : 0;
+    if (mode == g_ime_mode) return;
+    g_ime_mode = mode;
+    ime_reset_all();
+    (void)hui_ime_cfg_save(g_ime_mode, g_ime_cfg_cand, g_ime_cfg_freq);
+    printf("[IME] mode=%s\n", g_ime_mode ? "zh" : "en");
+    if (announce) {
+        notif_push("Input", g_ime_mode ? "Chinese input (ZH)" : "English input (EN)", 0);
+    }
+    g_redraw = 1;
+}
+
+static void ime_commit_candidate(int idx)
+{
+    char out[64];
+    if (ime_candidate_get(idx, out, (int)sizeof(out)) != 0) return;
+    shell_win_t *w = ime_target();
+    if (!w) { ime_reset_all(); return; }
+    send_text_to_win(w, out);
+    ime_bump(out);
+    ime_reset();
+    g_ime_hit_n = 0;
+    printf("[IME] commit: %s\n", out);
+    g_redraw = 1;
+}
+
+static void ime_commit_first_cand(void)
+{
+    char out[64];
+    int n = ime_commit_first(out, (int)sizeof(out));
+    if (n > 0) {
+        shell_win_t *w = ime_target();
+        if (w) {
+            send_text_to_win(w, out);
+            ime_bump(out);
+            printf("[IME] commit: %s\n", out);
+        }
+    }
+    ime_reset();
+    g_ime_hit_n = 0;
+    g_redraw = 1;
+}
+
+static int ime_handle_key(int code, int mods)
+{
+    int ctrl = (mods & INPUT_UAPI_MOD_CTRL) != 0;
+    if (ctrl && code == 32) {
+        ime_set_mode(!g_ime_mode, 1);
+        return 1;
+    }
+    if (g_ime_mode != 1) return 0;
+    shell_win_t *w = ime_target();
+    if (!w) return 0;
+    if (ctrl) return 0;
+    if (ime_pinyin_len() == 0) {
+        if (code >= 'a' && code <= 'z') {
+            ime_reset();
+            ime_input(code);
+            if (ime_pinyin_len() > 0) {
+                g_ime_owner_win = w->win_id;
+                printf("[IME] compose: %s\n", ime_pinyin());
+                g_ime_hit_n = 0;
+                g_redraw = 1;
+            }
+            return 1;
+        }
+        return 0;
+    }
+    if (code == 27) {
+        printf("[IME] cancel: %s\n", ime_pinyin());
+        ime_reset();
+        g_ime_hit_n = 0;
+        g_redraw = 1;
+        return 1;
+    }
+    if (code == 8 || code == 127 || code == 0x0E) {
+        if (ime_pinyin_len() > 0) {
+            ime_input(8);
+            if (ime_pinyin_len() > 0) printf("[IME] compose: %s\n", ime_pinyin());
+            else printf("[IME] compose: (empty)\n");
+        }
+        if (ime_pinyin_len() <= 0) {
+            ime_reset();
+            g_ime_hit_n = 0;
+        }
+        g_redraw = 1;
+        return 1;
+    }
+    if (code >= 'a' && code <= 'z') {
+        ime_input(code);
+        printf("[IME] compose: %s\n", ime_pinyin());
+        g_ime_hit_n = 0;
+        g_redraw = 1;
+        return 1;
+    }
+    if (code >= '1' && code <= '9') {
+        int idx = code - '1';
+        int gi = ime_page_index() * ime_page_size() + idx;
+        if (gi < ime_candidate_count()) ime_commit_candidate(idx);
+        else printf("[IME] no candidate key=%c page=%d\n", code, ime_page_index());
+        return 1;
+    }
+    if (code == '0' || code == 0xA7) {
+        ime_page_next();
+        g_ime_hit_n = 0;
+        g_redraw = 1;
+        printf("[IME] page=%d/%d\n", ime_page_index() + 1, ime_page_count());
+        return 1;
+    }
+    if (code == 0x92 || code == 0x93 || code == 0xA8 || code == 0xA9) {
+        ime_page_prev();
+        g_ime_hit_n = 0;
+        g_redraw = 1;
+        printf("[IME] page=%d/%d\n", ime_page_index() + 1, ime_page_count());
+        return 1;
+    }
+    if (code == 32 || code == '\n' || code == '\r') {
+        if (ime_candidate_count() > 0) {
+            ime_commit_first_cand();
+        } else {
+            /* S3b-5: 无候选时把原始字母串作为文本提交（而非吞掉），
+             * 中文模式下可直接输入命令/英文单词；仍是显式空格/回车才提交。 */
+            const char *raw = ime_pinyin();
+            char rawbuf[32];
+            int ri = 0;
+            while (raw && raw[ri] && ri < (int)sizeof(rawbuf) - 2) {
+                rawbuf[ri] = raw[ri];
+                ri++;
+            }
+            /* 空格作为分隔符一并提交：中文模式可直接敲 "echo " 再拼中文。 */
+            if (ri > 0 && code == 32) rawbuf[ri++] = ' ';
+            rawbuf[ri] = 0;
+            if (ri > 0) {
+                send_text_to_win(w, rawbuf);
+                ime_bump(rawbuf);
+                printf("[IME] commit raw: %s\n", rawbuf);
+            }
+            ime_reset();
+            g_ime_hit_n = 0;
+            g_redraw = 1;
+        }
+        return 1;
+    }
+    printf("[IME] cancel: %s (key=%d)\n", ime_pinyin(), code);
+    ime_reset();
+    g_ime_hit_n = 0;
+    g_redraw = 1;
+    return 0;
+}
+
+static int ime_mouse_down(int x, int y)
+{
+    if (!ime_pinyin_len() || g_ime_bar_w <= 0) return 0;
+    if (x < g_ime_bar_x || x >= g_ime_bar_x + g_ime_bar_w ||
+        y < g_ime_bar_y || y >= g_ime_bar_y + g_ime_bar_h)
+        return 0;
+    for (int i = 0; i < g_ime_hit_n; i++) {
+        rect_t *r = &g_ime_hits[i];
+        if (x >= r->x && x < r->x + r->w && y >= r->y && y < r->y + r->h) {
+            ime_commit_candidate(g_ime_hit_cand[i]);
+            break;
+        }
+    }
+    return 1;
+}
+
+static void draw_ime_bar(void)
+{
+    if (g_locked || oobe_ui_active()) return;
+    if (ime_pinyin_len() <= 0) return;
+    shell_win_t *w = ime_target();
+    if (!w) return;
+    int fw = (int)g_fw, fh = (int)g_fh;
+    int bw = 560;
+    if (bw > fw - 16) bw = fw - 16;
+    int bh = 62;
+    int sw = w->surf_w > 0 ? w->surf_w : 1;
+    int sh = w->surf_h > 0 ? w->surf_h : 1;
+    int csx = w->x + w->text_cx * w->w / sw;
+    int wt = w->fullscreen ? 0 : w->y + HDESK_TITLE_H;
+    int csy = wt + w->text_cy * w->h / sh;
+    int csh = w->text_ch * w->h / sh;
+    if (csh < 12) csh = 12;
+    int win_top = w->fullscreen ? 0 : w->y;
+    int bx = csx - bw / 2;
+    int by = csy - bh - 8;
+    if (by < win_top + HDESK_TITLE_H) by = csy + csh + 8;
+    if (bx < 8) bx = 8;
+    if (bx + bw > fw - 8) bx = fw - 8 - bw;
+    if (by < 8) by = 8;
+    if (by + bh > fh - 8) by = fh - 8 - bh;
+    g_ime_bar_x = bx; g_ime_bar_y = by; g_ime_bar_w = bw; g_ime_bar_h = bh;
+
+    uint32_t bg = 0x0012161Du;
+    uint32_t accent = 0x00C9A96Eu;
+    uint32_t fg = 0x00F2F5FAu;
+    uint32_t muted = 0x009AA7B8u;
+    fill_round_rect_blend(&g_surf, bx + 4, by + 5, bw, bh, 12, 0x000000, 56);
+    fill_round_rect(&g_surf, bx - 1, by - 1, bw + 2, bh + 2, 13, accent);
+    fill_round_rect(&g_surf, bx, by, bw, bh, 12, bg);
+
+    fill_round_rect(&g_surf, bx + 12, by + 11, 30, 22, 7, 0x00252B36u);
+    hui_draw_text_center_px_raw(&g_surf, bx + 12, by + 14, 30,
+                                g_ime_mode ? "中" : "EN", 12, accent);
+    char py[64];
+    ime_pinyin_display(py, (int)sizeof(py));
+    int px0 = bx + 52;
+    hui_draw_text_px_raw(&g_surf, px0, by + 13, py, 15, fg);
+    hui_fill_rect(&g_surf, px0, by + 38, hui_text_width_raw(py, 15), 1, accent);
+    int x = px0 + hui_text_width_raw(py, 15) + 14;
+    int ps = ime_page_size();
+    int pc = ime_page_count();
+    int right = bx + bw - (pc > 1 ? 50 : 10);
+    g_ime_hit_n = 0;
+    for (int i = 0; i < ps; i++) {
+        char cand[64];
+        if (ime_candidate_get(i, cand, (int)sizeof(cand)) != 0) break;
+        int cw = hui_text_width_raw(cand, 15);
+        int iw = 20 + cw + 10;
+        if (x + iw > right) break;
+        int hot = g_cursor_x >= x && g_cursor_x < x + iw &&
+                  g_cursor_y >= by + 6 && g_cursor_y < by + bh - 6;
+        if (hot) fill_round_rect(&g_surf, x, by + 8, iw, bh - 16, 7, 0x002B3340u);
+        char num[2] = { (char)('1' + i), 0 };
+        hui_draw_text_px_raw(&g_surf, x + 7, by + 22, num, 11, muted);
+        hui_draw_text_px_raw(&g_surf, x + 18, by + 15, cand, 16, fg);
+        if (g_ime_hit_n < 10) {
+            g_ime_hits[g_ime_hit_n].x = x;
+            g_ime_hits[g_ime_hit_n].y = by + 6;
+            g_ime_hits[g_ime_hit_n].w = iw;
+            g_ime_hits[g_ime_hit_n].h = bh - 12;
+            g_ime_hit_cand[g_ime_hit_n] = i;
+            g_ime_hit_n++;
+        }
+        x += iw + 2;
+    }
+    if (pc > 1) {
+        char pg[16];
+        int p = 0;
+        int a = ime_page_index() + 1, b = pc;
+        char t1[4], t2[4]; int n1 = 0, n2 = 0;
+        do { t1[n1++] = (char)('0' + a % 10); a /= 10; } while (a && n1 < 3);
+        do { t2[n2++] = (char)('0' + b % 10); b /= 10; } while (b && n2 < 3);
+        while (n1 > 0) pg[p++] = t1[--n1];
+        pg[p++] = '/';
+        while (n2 > 0) pg[p++] = t2[--n2];
+        pg[p] = 0;
+        hui_draw_text_px_raw(&g_surf, right + 6, by + 23, pg, 11, muted);
     }
 }
 
@@ -5158,9 +5565,10 @@ static int lock_sy(int v) { return (int)((int64_t)v * (int)g_fh / 768); }
 
 /* hpdesk 0.69.3 纸面锁屏/登录背景（#DADAD2）；不是把桌面快照压成暗玻璃，
  * 也不套居中卡片。锁屏只有品牌字标、大时钟、日期、提示与版本号。 */
-static void lock_draw_paper(void)
+static void lock_draw_paper(hui_surf_t *surf)
 {
-    hui_fill_rect(&g_surf, 0, 0, (int)g_fw, (int)g_fh, 0x00DADAD2u);
+    hui_fill_rect(surf, 0, 0, surf ? surf->w : (int)g_fw,
+                  surf ? surf->h : (int)g_fh, 0x00DADAD2u);
 }
 
 static void lock_unlock_rect(int *out_x, int *out_y, int *out_w, int *out_h)
@@ -5212,15 +5620,143 @@ static void lock_vkb_append(char ch)
     }
 }
 
+/* S3b-5: 锁屏揭示/解锁淡出动画（hpdesk hs_lock_anim 320ms 基线）
+ *   - lock->login：0→100 交叉淡入（旧锁屏层↔登录层）；
+ *   - unlock：100→0 将登录/锁屏快照按 alpha 盖在完整桌面上淡出，期间吞掉输入。
+ * 快照缓冲从用户 brk 堆按需分配（屏幕分辨率×4 字节），不占 ELF BSS。 */
+static int g_lock_from = 1;
+static int g_lock_reveal = 0;
+static int g_lock_target = 0;
+static int g_lock_anim_from = 0;
+static int g_lock_anim_target = 0;
+static int g_lock_anim_active = 0;
+static int g_lock_fade_mid_logged = 0;
+static uint64_t g_lock_anim_t0 = 0;
+static uint32_t *g_lock_buf = 0;
+static int g_lock_buf_w = 0, g_lock_buf_h = 0;
+static void draw_lock_layer(hui_surf_t *surf, int state);
+
+static uint64_t lock_now_ms(void)
+{
+    typedef struct { uint64_t sec, nsec; } lock_ts_t;
+    lock_ts_t ts;
+    ts.sec = 0; ts.nsec = 0;
+    int64_t r = (int64_t)syscall2(SYS_LNX64_CLOCK_GETTIME, 1, (uint64_t)(uintptr_t)&ts);
+    if (r == 0) return ts.sec * 1000ULL + ts.nsec / 1000000ULL;
+    return (uint64_t)g_loop_ticks * 10ULL;
+}
+
+static hui_surf_t lock_buf_surf(void)
+{
+    hui_surf_t t;
+    memset(&t, 0, sizeof(t));
+    int fw = (int)g_fw, fh = (int)g_fh;
+    if (!g_lock_buf || g_lock_buf_w != fw || g_lock_buf_h != fh) {
+        uint64_t cur = (uint64_t)syscall1(SYS_BRK, 0);
+        uint64_t base = (cur + 4095ULL) & ~4095ULL;
+        uint64_t end = base + (uint64_t)fw * (uint64_t)fh * 4ULL + 4096ULL;
+        uint64_t nb = (uint64_t)syscall1(SYS_BRK, end);
+        if ((int64_t)nb < 0 || nb < end) {
+            g_lock_buf = 0; g_lock_buf_w = 0; g_lock_buf_h = 0;
+            return t;
+        }
+        g_lock_buf = (uint32_t *)(uintptr_t)base;
+        g_lock_buf_w = fw; g_lock_buf_h = fh;
+    }
+    t.px = g_lock_buf; t.w = fw; t.h = fh; t.stride = fw;
+    return t;
+}
+
+static void lock_blend_surf(hui_surf_t *dst, const hui_surf_t *src, int alpha)
+{
+    if (!dst || !dst->px || !src || !src->px || alpha <= 0) return;
+    if (alpha > 255) alpha = 255;
+    for (int y = 0; y < dst->h && y < src->h; y++) {
+        uint32_t *drow = dst->px + (uint32_t)y * (uint32_t)dst->stride;
+        const uint32_t *srow = src->px + (uint32_t)y * (uint32_t)src->stride;
+        if (alpha >= 255) {
+            for (int x = 0; x < dst->w && x < src->w; x++) drow[x] = srow[x] & 0xFFFFFFu;
+            continue;
+        }
+        for (int x = 0; x < dst->w && x < src->w; x++)
+            drow[x] = blend_rgb(drow[x], srow[x], alpha);
+    }
+}
+
+static void lock_anim_begin(int from, int to)
+{
+    g_lock_reveal = from;
+    g_lock_anim_from = from;
+    g_lock_target = to;
+    g_lock_anim_target = to;
+    g_lock_anim_t0 = lock_now_ms();
+    g_lock_anim_active = 1;
+    g_lock_fade_mid_logged = 0;
+    g_redraw = 1;
+}
+
+static void lock_reset_anim(void)
+{
+    g_lock_anim_active = 0;
+    g_lock_reveal = 0;
+    g_lock_target = 0;
+}
+
+static void lock_anim_tick(void)
+{
+    if (!g_lock_anim_active) return;
+    uint64_t now = lock_now_ms();
+    uint64_t el = now > g_lock_anim_t0 ? now - g_lock_anim_t0 : 0;
+    const uint64_t span = 320ULL;
+    int t;
+    if (el >= span) t = g_lock_anim_target;
+    else t = g_lock_anim_from + (int)((int64_t)(g_lock_anim_target - g_lock_anim_from) *
+                                       (int64_t)el / (int64_t)span);
+    if (g_locked == 3 && !g_lock_fade_mid_logged && t <= 52) {
+        g_lock_fade_mid_logged = 1;
+        printf("[LOCK] fade mid (desktop 52%% visible)\n");
+        g_redraw = 1;
+    }
+    if (t != g_lock_reveal) {
+        g_lock_reveal = t;
+        g_redraw = 1;
+    }
+    if (t == g_lock_anim_target) {
+        g_lock_anim_active = 0;
+        if (g_locked == 2 && g_lock_anim_target == 100) {
+            printf("[LOCK] reveal done (login ui)\n");
+        } else if (g_locked == 3 && g_lock_anim_target == 0) {
+            int frm = g_lock_from;
+            g_locked = 0;
+            g_lock_reveal = 0;
+            g_lock_target = 0;
+            g_login_pw_len = 0;
+            g_login_pw[0] = 0;
+            g_login_err = 0;
+            g_vkb_visible = 0;
+            g_redraw = 1;
+            printf("[LOCK] state: %s -> desktop (unlock fade done)\n",
+                   frm == 2 ? "login" : "lock");
+        }
+    }
+}
+
 static void lock_unlock(void)
 {
-    const char *from = (g_locked == 2) ? "login" : "lock";
-    g_locked = 0;
+    int frm = (g_locked == 2) ? 2 : 1;
+    const char *from = (frm == 2) ? "login" : "lock";
+    /* 冻结当前锁屏/登录整层为快照，随后 320ms 淡出露出桌面。 */
+    hui_surf_t snap = lock_buf_surf();
+    if (snap.px) draw_lock_layer(&snap, frm);
+    g_lock_from = frm;
+    g_locked = 3;
+    lock_anim_begin(100, 0);
     g_login_pw_len = 0;
     g_login_pw[0] = 0;
     g_login_err = 0;
     g_vkb_visible = 0;
-    printf("[LOCK] state: %s -> desktop (unlocked)\n", from);
+    ime_reset_all();
+    printf("[LOCK] state: %s -> unlocking (fade)\n", from);
 }
 
 static void lock_begin_login(const char *via)
@@ -5238,6 +5774,7 @@ static void lock_begin_login(const char *via)
     g_login_pw[0] = 0;
     g_login_err = 0;
     g_vkb_visible = 0;
+    lock_anim_begin(0, 100);
     printf("[LOCK] state: lock -> login (%s) accounts=%d user=%s\n",
            via ? via : "click", lock_acct_count(), lock_acct_name(g_login_acct_idx));
 }
@@ -5277,17 +5814,20 @@ static void lock_submit(void)
 static void lock_enter(void)
 {
     if (g_locked) return;
+    lock_reset_anim();
     g_locked = 1;
     g_login_pw_len = 0;
     g_login_pw[0] = 0;
     g_login_err = 0;
     g_vkb_visible = 0;
+    ime_reset_all();
     if (!g_auth_status_ok) auth_refresh_status();
     printf("[LOCK] state: desktop -> lock (paper)\n");
 }
 
 static int lock_handle_key(int code)
 {
+    if (g_locked == 3) return 1; /* 解锁淡出期间吞掉输入 */
     if (g_locked == 1) {
         if (code == '\n' || code == '\r' || code == 32 || code == 27) {
             lock_begin_login("key");
@@ -5304,6 +5844,7 @@ static int lock_handle_key(int code)
             return 1;
         }
         if (code == 27) {
+            lock_reset_anim();
             g_locked = 1;
             g_login_pw_len = 0;
             g_login_pw[0] = 0;
@@ -5334,6 +5875,7 @@ static int lock_handle_key(int code)
 static int lock_handle_mouse(int x, int y, int down, int up)
 {
     (void)up;
+    if (g_locked == 3) return 1; /* 解锁淡出期间不穿透到桌面 */
     if (!down) return 1;
     if (g_locked == 1) {
         lock_begin_login("click");
@@ -5400,39 +5942,39 @@ static int lock_handle_mouse(int x, int y, int down, int up)
     return 1;
 }
 
-static void draw_lock_screen(void)
+static void draw_lock_layer(hui_surf_t *surf, int state)
 {
-    if (!g_locked) return;
-    lock_draw_paper();
+    (void)0;
+    lock_draw_paper(surf);
     int fw = (int)g_fw, fh = (int)g_fh;
     uint32_t fg = 0x003D3226u;
     uint32_t accent = 0x00C9A96Eu;
     uint32_t muted = 0x008A7A66u;
     if (!g_auth_status_ok) auth_refresh_status();
 
-    if (g_locked == 1) {
+    if (state == 1) {
         char tb[8], date[64];
         clock_hhmm(tb);
         clock_date(date, sizeof(date));
-        hui_draw_text_center_px(&g_surf, 0, lock_sy(144), fw, "HEPU", 15, fg);
-        hui_draw_text_center_px(&g_surf, 0, lock_sy(200), fw, tb, 64, fg);
-        hui_draw_text_center_px(&g_surf, 0, lock_sy(286), fw, date, 20, accent);
+        hui_draw_text_center_px(surf, 0, lock_sy(144), fw, "HEPU", 15, fg);
+        hui_draw_text_center_px(surf, 0, lock_sy(200), fw, tb, 64, fg);
+        hui_draw_text_center_px(surf, 0, lock_sy(286), fw, date, 20, accent);
         const char *hint = g_auth_status.configured ?
             "CLICK ANY ACTION TO UNLOCK" : "CLICK ANY ACTION TO ENTER DESKTOP";
-        hui_draw_text_center_px(&g_surf, 0, fh - lock_sy(80), fw, hint, 14, muted);
-        hui_draw_text_px(&g_surf, lock_sx(40), fh - lock_sy(40),
+        hui_draw_text_center_px(surf, 0, fh - lock_sy(80), fw, hint, 14, muted);
+        hui_draw_text_px(surf, lock_sx(40), fh - lock_sy(40),
                          "HEPU OS 0.69.3", 11, muted);
         return;
     }
 
-    /* g_locked == 2: hpdesk 纸面登录页（无卡片外框） */
+    /* state == 2: hpdesk 纸面登录页（无卡片外框） */
     int cx = fw / 2;
     int avatar_top = lock_sy(180);
     int avatar_d = 96;
     int avatar_cy = avatar_top + avatar_d / 2;
-    hui_draw_text_center_px(&g_surf, 0, avatar_top - lock_sy(28), fw,
+    hui_draw_text_center_px(surf, 0, avatar_top - lock_sy(28), fw,
                             "HEPU", 12, muted);
-    fill_circle(&g_surf, cx, avatar_cy, avatar_d / 2, accent);
+    fill_circle(surf, cx, avatar_cy, avatar_d / 2, accent);
     int acct_n = lock_acct_count();
     if (g_login_acct_idx < 0 || g_login_acct_idx >= acct_n) g_login_acct_idx = 0;
     const char *user = lock_acct_name(g_login_acct_idx);
@@ -5440,23 +5982,23 @@ static void draw_lock_screen(void)
     if (initial_ch >= 'a' && initial_ch <= 'z') initial_ch = (char)(initial_ch - 32);
     char initial[2] = { initial_ch, 0 };
     int iw = hui_text_width(initial, 48);
-    hui_draw_text_px(&g_surf, cx - iw / 2, avatar_top + lock_sy(25),
+    hui_draw_text_px(surf, cx - iw / 2, avatar_top + lock_sy(25),
                      initial, 48, 0x0033524Eu);
-    hui_draw_text_center_px(&g_surf, 0, avatar_top + avatar_d + lock_sy(20),
+    hui_draw_text_center_px(surf, 0, avatar_top + avatar_d + lock_sy(20),
                             fw, user, 20, fg);
     if (acct_n > 1) {
-        hui_draw_text_center_px(&g_surf, 0, avatar_top + avatar_d + lock_sy(44),
+        hui_draw_text_center_px(surf, 0, avatar_top + avatar_d + lock_sy(44),
                                 fw, "TAB / CLICK TO SWITCH ACCOUNT", 10, muted);
     }
 
     int in_w = lock_sx(240), in_h = lock_sy(36);
     int in_x = cx - in_w / 2, in_y = avatar_top + avatar_d + lock_sy(60);
-    fill_round_rect(&g_surf, in_x, in_y, in_w, in_h, lock_sx(8), 0x00E8DFD0u);
-    draw_round_outline(&g_surf, in_x, in_y, in_w, in_h, lock_sx(8), accent);
+    fill_round_rect(surf, in_x, in_y, in_w, in_h, lock_sx(8), 0x00E8DFD0u);
+    draw_round_outline(surf, in_x, in_y, in_w, in_h, lock_sx(8), accent);
     int n = g_login_pw_len;
     if (n > 12) n = 12;
     for (int i = 0; i < n; i++) {
-        fill_circle(&g_surf, in_x + lock_sx(20) + i * lock_sx(18),
+        fill_circle(surf, in_x + lock_sx(20) + i * lock_sx(18),
                     in_y + in_h / 2, 5, fg);
     }
 
@@ -5464,14 +6006,14 @@ static void draw_lock_screen(void)
     lock_unlock_rect(&bx, &by, &bw, &bh);
     int hov = g_cursor_x >= bx && g_cursor_x < bx + bw &&
               g_cursor_y >= by && g_cursor_y < by + bh;
-    fill_round_rect(&g_surf, bx, by, bw, bh, lock_sx(8),
+    fill_round_rect(surf, bx, by, bw, bh, lock_sx(8),
                     hov ? 0x00D8B982u : accent);
-    hui_draw_text_center_px(&g_surf, bx, by + lock_sy(8), bw, "Unlock", 16,
+    hui_draw_text_center_px(surf, bx, by + lock_sy(8), bw, "Unlock", 16,
                             0x0033524Eu);
-    hui_draw_text_center_px(&g_surf, 0, by + bh + lock_sy(30), fw,
+    hui_draw_text_center_px(surf, 0, by + bh + lock_sy(30), fw,
                             "ESC to lock", 12, muted);
     if (g_login_err) {
-        hui_draw_text_center_px(&g_surf, 0, by + bh + lock_sy(58), fw,
+        hui_draw_text_center_px(surf, 0, by + bh + lock_sy(58), fw,
                                 "Wrong password, please try again", 13,
                                 0x00CC4444u);
     }
@@ -5479,15 +6021,15 @@ static void draw_lock_screen(void)
     /* 右下角 VKB / PWR 按钮 */
     int vx = fw - lock_sx(200), vy = fh - lock_sy(120);
     int vw = lock_sx(88), vh = lock_sy(34);
-    fill_round_rect(&g_surf, vx, vy, vw, vh, lock_sx(8), 0x00E8DFD0u);
-    draw_round_outline(&g_surf, vx, vy, vw, vh, lock_sx(8), accent);
-    hui_draw_text_center_px(&g_surf, vx, vy + lock_sy(8), vw, "VKB", 16, fg);
+    fill_round_rect(surf, vx, vy, vw, vh, lock_sx(8), 0x00E8DFD0u);
+    draw_round_outline(surf, vx, vy, vw, vh, lock_sx(8), accent);
+    hui_draw_text_center_px(surf, vx, vy + lock_sy(8), vw, "VKB", 16, fg);
     int px = vx + lock_sx(104);
-    fill_round_rect(&g_surf, px, vy, vw, vh, lock_sx(8), 0x007E443Cu);
-    draw_round_outline(&g_surf, px, vy, vw, vh, lock_sx(8), accent);
-    hui_draw_text_center_px(&g_surf, px, vy + lock_sy(8), vw, "PWR", 16,
+    fill_round_rect(surf, px, vy, vw, vh, lock_sx(8), 0x007E443Cu);
+    draw_round_outline(surf, px, vy, vw, vh, lock_sx(8), accent);
+    hui_draw_text_center_px(surf, px, vy + lock_sy(8), vw, "PWR", 16,
                             0x00F0EBE0u);
-    hui_draw_text_px(&g_surf, lock_sx(40), fh - lock_sy(40),
+    hui_draw_text_px(surf, lock_sx(40), fh - lock_sy(40),
                      "HEPU OS 0.69.3", 11, muted);
 
     if (g_vkb_visible) {
@@ -5497,25 +6039,55 @@ static void draw_lock_screen(void)
         static const int row_n[4] = {10, 10, 9, 7};
         int kb_x, kb_y, kb_w, kb_h;
         lock_vkb_geom(&kb_x, &kb_y, &kb_w, &kb_h);
-        fill_round_rect(&g_surf, kb_x - lock_sx(6), kb_y - lock_sy(6),
+        fill_round_rect(surf, kb_x - lock_sx(6), kb_y - lock_sy(6),
                         kb_w + lock_sx(12), kb_h + lock_sy(12), lock_sx(12),
                         0x0022201Cu);
         for (int r = 0; r < 4; r++) {
             for (int c = 0; c < row_n[r]; c++) {
                 int kx, ky, kw, kh;
                 lock_vkb_key_rect(r, c, &kx, &ky, &kw, &kh);
-                fill_round_rect(&g_surf, kx, ky, kw, kh, lock_sx(6),
+                fill_round_rect(surf, kx, ky, kw, kh, lock_sx(6),
                                 0x00E8DFD0u);
                 char ch[2] = {vkb_rows[r][c], 0};
-                hui_draw_text_center_px(&g_surf, kx, ky + lock_sy(7), kw, ch,
+                hui_draw_text_center_px(surf, kx, ky + lock_sy(7), kw, ch,
                                         16, fg);
             }
         }
         int dx, dy, dw, dh;
         lock_vkb_del_rect(&dx, &dy, &dw, &dh);
-        fill_round_rect(&g_surf, dx, dy, dw, dh, lock_sx(6), 0x00A87F42u);
-        hui_draw_text_center_px(&g_surf, dx, dy + lock_sy(7), dw, "DEL", 16,
+        fill_round_rect(surf, dx, dy, dw, dh, lock_sx(6), 0x00A87F42u);
+        hui_draw_text_center_px(surf, dx, dy + lock_sy(7), dw, "DEL", 16,
                                 0x00F0EBE0u);
+    }
+}
+
+
+/* 帧末锁屏层：state=1/2 直接画；登录揭示期做锁屏↔登录整层交叉淡入；
+ * state=3 把解锁前冻结的锁屏/登录快照按 alpha 盖在已画好的桌面上。 */
+static void draw_lock_screen(void)
+{
+    if (!g_locked) return;
+    if (g_locked == 1) {
+        draw_lock_layer(&g_surf, 1);
+        return;
+    }
+    if (g_locked == 2) {
+        if (g_lock_anim_active && g_lock_target == 100 && g_lock_reveal < 100) {
+            hui_surf_t snap = lock_buf_surf();
+            if (snap.px) {
+                draw_lock_layer(&snap, 2);
+                draw_lock_layer(&g_surf, 1);
+                lock_blend_surf(&g_surf, &snap, g_lock_reveal * 255 / 100);
+                return;
+            }
+        }
+        draw_lock_layer(&g_surf, 2);
+        return;
+    }
+    if (g_locked == 3) {
+        hui_surf_t snap = lock_buf_surf();
+        if (snap.px && g_lock_reveal > 0)
+            lock_blend_surf(&g_surf, &snap, g_lock_reveal * 255 / 100);
     }
 }
 
@@ -5555,6 +6127,7 @@ static void draw_frame(void)
     draw_toasts();
     if (g_locked) draw_lock_screen();
     if (oobe_ui_active()) oobe_ui_render(&g_surf, (int)g_fw, (int)g_fh);
+    draw_ime_bar();
     draw_cursor();
     syscall0(SYS_FB_FLIP);
     g_redraw = 0;
@@ -5630,6 +6203,7 @@ int main(void)
     }
     sys_status_poll(0);
     update_clock();
+    ime_config_init();
     int ticks = 0;
     g_loop_ticks = 0;
     if (!oobe_ui_active())
@@ -5641,8 +6215,10 @@ int main(void)
         g_loop_ticks = ticks;
         process_messages();
         handle_input();
+        ime_sync_target();
         ctx_tick();
         notif_tick();
+        lock_anim_tick();
         if (g_locked && update_clock()) g_redraw = 1;
         if (ticks > 0 && (ticks % 100) == 0) {
             reload_ext_apps();
@@ -5660,6 +6236,7 @@ int main(void)
             printf("[DESK-SHELL] language=%s source=settings\n",
                    hui_lang_is_zh() ? "zh" : "en");
         }
+        if (ticks > 0 && (ticks % 32) == 0) ime_config_poll();
         if (ticks > 0 && (ticks % 20) == 0) { poll_runapp_error(); prune_dead_windows(); }
         if (g_redraw) draw_frame();
         ticks++;

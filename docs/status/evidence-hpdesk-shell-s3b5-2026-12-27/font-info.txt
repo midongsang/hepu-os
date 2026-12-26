@@ -1,0 +1,8 @@
+== HepuCJK.ttf ==
+path: kernel/fonts/HepuCJK.ttf
+size: 678,624 B (旧版 214,968 B / 829 字)
+non-ASCII mapped chars: 3813
+tables: cmap/glyf/head/hhea/hmtx/loca/maxp；无复合字形 (composites=0)
+sources: /usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf (Apache-2.0) + repo kernel/fonts/DejaVuSans.ttf 缺失标点子集 (upem 2048→256)
+generator: tools/fonts/build_hepu_cjk.py（断言 size<=760KB、composites=0、uncovered=0）
+libhepuui: ui_draw.c HUI_CJK_BUF_SIZE 256KB → 704KB

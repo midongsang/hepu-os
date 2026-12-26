@@ -1,0 +1,11 @@
+== 修复前失败复现（仅 lookup/list 等加锁、read_inode/write_inode 尚未加锁） ==
+freqfix_run1.out:
+FREQSET ['[DESK-SHELL] auth status=configured user=hepu role=2', '[SETTINGS-GUI] ime set-freq mode=zh candidates=7 freq=on save=ok', '[IME] config mode=zh candidates=7 freq=on']
+FREQ ['[IME] init mode=zh candidates=7 freq=off', '[IME] config mode=zh candidates=7 freq=on', '[IME] commit: 你好', '[IME] commit: 你们', '[IME] commit: 你好', '[IME] config mode=en candidates=9 freq=on']
+
+分析（串口 /tmp/s3b5/serial_fix1.log）：
+- 本轮末尾 desk_shell 配置轮询打印 "[IME] config mode=en candidates=9 freq=on"，已保存的 mode=zh candidates=7 freq=on 被回退成默认值；
+- 停机后离线检查 rootfs：/data/ime.conf inode 176 损坏（bad type Mode 0000 Size 0），/data/ime/freq.txt 未生成；inode 表块 27（inode 161-176）被 /data 目录块 2444 的内容覆盖；e2fsck 报 inode 被删除/目录项指向坏 inode；
+- 根因：64 位 ext2 的静态块缓冲 ext2_ctx.block_buf 被多 CPU 并发使用，ext2_write_inode 的“读 inode 表块→改→写回”被并发 lookup 覆盖写回成目录块。
+
+修复后（最终提交代码）：连续 4 次 freq_probe 均通过，rootfs e2fsck 全 PASS（184/57344 files, 7805/57344 blocks, 0 errors），/data/ime.conf 与 /data/ime/freq.txt 正确落盘，见 config-and-fsck.txt / smp-ext2-after-fix-4runs.txt。

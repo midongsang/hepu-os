@@ -1,0 +1,22 @@
+== 从 freq_flow.img 提取 ext2 rootfs 并 e2fsck -fn ==
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+HEPU_ROOT: 184/57344 files (0.0% non-contiguous), 7805/57344 blocks
+
+== /data/ime.conf ==
+mode=zh
+candidates=7
+freq=on
+
+== /data/ime/freq.txt（18 B） ==
+你好 2
+你们 1
+
+== /lang.conf + /system.conf（zh_flow.img） ==
+zh
+oobe_done=1
+lang=zh
+utc_offset_min=480

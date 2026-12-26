@@ -108,13 +108,17 @@ static void draw_ui(hdesk_t *d)
     if (show_lines > 80) show_lines = 80;
     int start = g_nlines > show_lines ? g_nlines - show_lines : 0;
     int row = 0;
+    int caret_lx = 18, caret_ly = 50;
     for (int i = start; i < g_nlines && row < show_lines; i++, row++) {
         hui_draw_text_px_raw(&d->surf, 18, 50 + row * 24, g_lines[i], 16, HUI_COLOR_TEXT);
         if (i == g_nlines - 1) {
             int cx = 18 + hui_text_width_raw(g_lines[i], 16);
             hdesk_fill_rect(d, cx, 50 + row * 24 + 1, 2, 17, HUI_COLOR_ACCENT);
+            caret_lx = cx; caret_ly = 50 + row * 24 + 1;
         }
     }
+    /* S3b-5: 上报文本光标供合成器输入法候选条跟随。 */
+    hdesk_set_text_caret(d, 1, caret_lx, caret_ly, 17);
 
     char foot[160];
     int p = 0;
@@ -133,6 +137,17 @@ static void draw_ui(hdesk_t *d)
     hui_draw_text_px_raw(&d->surf, 14, g_win_h - 28, foot, 12, HUI_COLOR_MUTED);
 }
 
+/* S3b-5: IME 提交的 UTF-8 文本追加到便签末尾。 */
+static void insert_utf8(const char *text)
+{
+    if (!text) return;
+    for (int i = 0; text[i] && g_len < MAX_TEXT; i++) {
+        g_text[g_len++] = text[i];
+    }
+    g_text[g_len] = 0;
+    g_need_draw = 1;
+}
+
 static void key_edit(int code)
 {
     if (code == '\r' || code == '\n') {
@@ -140,7 +155,12 @@ static void key_edit(int code)
         g_need_draw = 1; return;
     }
     if (code == 8 || code == 127) {
-        if (g_len > 0) { g_len--; g_text[g_len] = 0; }
+        if (g_len > 0) {
+            int j = g_len - 1;
+            while (j > 0 && ((unsigned char)g_text[j] & 0xC0) == 0x80) j--;
+            g_len = j;
+            g_text[g_len] = 0;
+        }
         g_need_draw = 1; return;
     }
     if (code >= 32 && code <= 126) {
@@ -168,8 +188,13 @@ int main(void)
     while (!quit) {
         g_ticks++;
         int kind, code, x, y, buttons;
-        while (hdesk_poll_event(&d, &kind, &code, &x, &y, &buttons)) {
-            if (kind == HDESK_EV_RESIZE) {
+        char text[48];
+        while (hdesk_poll_event_ex(&d, &kind, &code, &x, &y, &buttons,
+                                   text, (int)sizeof(text))) {
+            if (kind == HDESK_EV_TEXT) {
+                insert_utf8(text);
+                printf("[NOTES-GUI] ime text bytes=%d total=%d\n", (int)strlen(text), g_len);
+            } else if (kind == HDESK_EV_RESIZE) {
                 g_win_w = d.surf.w;
                 g_win_h = d.surf.h;
                 printf("[NOTES-GUI] resize %dx%d reflow\n", g_win_w, g_win_h);

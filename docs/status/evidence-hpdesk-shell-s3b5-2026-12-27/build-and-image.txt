@@ -1,0 +1,8 @@
+== 构建 / 镜像 / 门禁 ==
+make -C kernel/arch/x86_64 -j4  : PASS (build_x86_64/hepu-kernel64.bin = 1,053,960 B)
+make -C user -j4                : PASS (无待编译文件)
+tools/check_boot_layout.py      : [BOOT-LAYOUT] OK: constants consistent；kernel=1053960/1441792 bytes (73.10%), margin=387832
+tools/make_single_img64.sh      : PASS → /tmp/s3b5/s3b5.img
+sha256(/tmp/s3b5/s3b5.img)      : 8a17201cb2db52fe7b3dd269b6920b9c5eedae092ed7e00c2280e920e00c1046
+gate64 --mode shell --smp 2     : PASS
+gate64 --mode desktop --smp 2   : PASS

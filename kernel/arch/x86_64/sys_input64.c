@@ -99,6 +99,9 @@ static void mouse_snapshot(int *x, int *y, uint32_t *buttons)
     *buttons = mouse_buttons();
 }
 
+extern int usb64_kbd_get_mod(void);
+extern int keyboard64_get_mod(void);
+
 int64_t sys_input64_poll(int64_t user_buf, int64_t force,
                          int64_t unused2, int64_t unused3)
 {
@@ -125,11 +128,14 @@ int64_t sys_input64_poll(int64_t user_buf, int64_t force,
 
     /* 只看队列，不用 usb64_kbd_available() 作门：XHCI 设备 state 可能
      * 不是 2，但 HID 报告已经经 usb64_kbd_report_inject 推进全局队列。 */
+    int kbd_mod = 0;
     if (usb64_kbd_haschar()) {
         key = (char)usb64_kbd_getchar();
+        kbd_mod = usb64_kbd_get_mod();
         have_key = 1;
     } else if (keyboard64_haschar()) {
         key = (char)keyboard64_getchar();
+        kbd_mod = keyboard64_get_mod();
         have_key = 1;
     }
 
@@ -138,7 +144,10 @@ int64_t sys_input64_poll(int64_t user_buf, int64_t force,
         ev.code = (uint32_t)(unsigned char)key;
         ev.x = x;
         ev.y = y;
-        ev.buttons = buttons;
+        /* S3b-5: 键盘事件 buttons 原为鼠标按钮；高 4 位附加修饰键，
+         * 供 ring3 desk_shell 识别 Ctrl+Space 切换输入法。 */
+        ev.buttons = (buttons & ~INPUT_UAPI_MOD_MASK) |
+                     ((uint32_t)kbd_mod << 8);
         if (copy_to_user((void *)(uintptr_t)user_buf, &ev, sizeof(ev)) != 0)
             return -1;
         return 1;

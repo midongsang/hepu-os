@@ -31,13 +31,15 @@ enum {
     HDESK_MSG_EVENT   = 5,   /* compositor -> app: 键鼠事件（窗口本地坐标） */
     HDESK_MSG_PING    = 6,
     HDESK_MSG_PONG    = 7,
-    HDESK_MSG_CAPS    = 8    /* app -> compositor: 声明能力（a=HDESK_CAP_RESIZE） */
+    HDESK_MSG_CAPS    = 8,   /* app -> compositor: 声明能力（a=HDESK_CAP_RESIZE） */
+    HDESK_MSG_TEXT_CARET = 9 /* S3b-5: app -> compositor: 文本光标（a=active,b=x,c=y,d=h） */
 };
 
 enum {
     HDESK_EV_KEY    = 1,
     HDESK_EV_MOUSE  = 2,
-    HDESK_EV_RESIZE = 3   /* x=新内容宽 y=新高（client 库已同步 surf.w/h） */
+    HDESK_EV_RESIZE = 3,  /* x=新内容宽 y=新高（client 库已同步 surf.w/h） */
+    HDESK_EV_TEXT   = 4   /* S3b-5: IME 提交文本（UTF-8 在 wire.title，用 poll_event_ex 读取） */
 };
 
 #define HDESK_CAP_RESIZE 1u
@@ -136,6 +138,10 @@ int  hui_lang_poll(void);
 void hui_lang_reload(void);
 void hui_lang_preview(int lang);
 const char *hui_tr(const char *en);
+/* S3b-5: ring3 输入法配置（/data/ime.conf：mode=zh|en, candidates=5|7|9, freq=on|off）。 */
+#define HUI_IME_CFG_PATH "/data/ime.conf"
+int  hui_ime_cfg_load(int *mode, int *cand, int *freq);
+int  hui_ime_cfg_save(int mode, int cand, int freq);
 void hui_icon_bmp(hui_surf_t *s, int x, int y, int size, uint32_t color,
                   const uint32_t *bits);
 void hui_icon_bmp64(hui_surf_t *s, int x, int y, int size, uint32_t color,
@@ -155,6 +161,11 @@ int  hdesk_connect(hdesk_t *d, int width, int height, const char *title);
 /* 声明客户端支持原生重排 resize（未声明的旧应用仍由合成器缩放表面）。 */
 int  hdesk_set_resizable(hdesk_t *d, int on);
 int  hdesk_poll_event(hdesk_t *d, int *kind, int *code, int *x, int *y, int *buttons);
+/* S3b-5: 额外带回 HDESK_EV_TEXT 的 UTF-8 文本（其余事件 text=""）。 */
+int  hdesk_poll_event_ex(hdesk_t *d, int *kind, int *code, int *x, int *y, int *buttons,
+                         char *text, int textcap);
+/* S3b-5: 文本目标向合成器上报窗口本地光标矩形；输入法候选条据此跟随。 */
+int  hdesk_set_text_caret(hdesk_t *d, int active, int x, int y, int h);
 int  hdesk_commit(hdesk_t *d);
 int  hdesk_close(hdesk_t *d);
 void hdesk_fill_rect(hdesk_t *d, int x, int y, int w, int h, uint32_t color);

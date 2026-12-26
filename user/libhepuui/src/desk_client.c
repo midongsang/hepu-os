@@ -131,10 +131,14 @@ static int send_wire(int target, const hdesk_wire_t *w)
     return -1;
 }
 
+static int g_caret_sent;
+static int g_caret_act, g_caret_x, g_caret_y, g_caret_h;
+
 int hdesk_connect(hdesk_t *d, int width, int height, const char *title)
 {
     if (!d || width <= 0 || height <= 0) return -1;
     memset(d, 0, sizeof(*d));
+    g_caret_sent = 0;
     /* S2b-3: ring3 UI 字体与 hpdesk 对齐，连接前加载 rootfs TTF。 */
     (void)hui_font_init();
     d->pid = getpid();
@@ -212,7 +216,8 @@ int hdesk_set_resizable(hdesk_t *d, int on)
     return send_wire(d->desk_pid, &w);
 }
 
-int hdesk_poll_event(hdesk_t *d, int *kind, int *code, int *x, int *y, int *buttons)
+int hdesk_poll_event_ex(hdesk_t *d, int *kind, int *code, int *x, int *y, int *buttons,
+                        char *text, int textcap)
 {
     if (!d || !d->connected) return 0;
     for (int i = 0; i < 32; i++) {
@@ -237,8 +242,45 @@ int hdesk_poll_event(hdesk_t *d, int *kind, int *code, int *x, int *y, int *butt
         if (x) *x = (int)w.c;
         if (y) *y = (int)w.d;
         if (buttons) *buttons = (int)w.e;
+        if (text && textcap > 0) {
+            text[0] = 0;
+            if ((int)w.a == HDESK_EV_TEXT) {
+                int n = 0;
+                while (n < (int)sizeof(w.title) - 1 && w.title[n] && n < textcap - 1) {
+                    text[n] = w.title[n];
+                    n++;
+                }
+                text[n] = 0;
+            }
+        }
         return 1;
     }
+    return 0;
+}
+
+int hdesk_poll_event(hdesk_t *d, int *kind, int *code, int *x, int *y, int *buttons)
+{
+    return hdesk_poll_event_ex(d, kind, code, x, y, buttons, 0, 0);
+}
+
+int hdesk_set_text_caret(hdesk_t *d, int active, int x, int y, int h)
+{
+    if (!d || !d->connected) return -1;
+    if (h < 8) h = 8;
+    if (g_caret_sent && g_caret_act == active && g_caret_x == x &&
+        g_caret_y == y && g_caret_h == h)
+        return 0;
+    hdesk_wire_t w;
+    memset(&w, 0, sizeof(w));
+    w.type = HDESK_MSG_TEXT_CARET;
+    w.win_id = (uint32_t)d->win_id;
+    w.a = active;
+    w.b = x;
+    w.c = y;
+    w.d = h;
+    if (send_wire(d->desk_pid, &w) != 0) return -1;
+    g_caret_sent = 1;
+    g_caret_act = active; g_caret_x = x; g_caret_y = y; g_caret_h = h;
     return 0;
 }
 
