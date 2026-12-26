@@ -226,6 +226,7 @@ typedef struct {
     int wheel;              /* V0.55: 滚轮累积 (QEMU 3.1+ tablet 报告第 6 字节) */
     int click_latch;        /* 快速点击: 按下沿在两次轮询间完成时保留, 防止点击丢失 */
     int is_xhci;            /* 合成槽: XHCI 非 boot HID 绝对指针 */
+    int no_report_id;       /* 见过 b0!=2 的报告: 设备无 Report ID, b0 即按钮位图 */
 } usb_tablet_t;
 static usb_tablet_t g_usb_tablets[USB_MAX_TABLETS];
 static int g_usb_tablets_count = 0;
@@ -1698,7 +1699,8 @@ void usb64_poll(void)
             extern int ehci64_int_ep_poll(int idx);
             if (!ehci64_int_ep_poll(t->ehci_slot)) continue;
             int off = 0;
-            if (t->report_len >= 6 && t->report[0] == 2) off = 1;
+            if (t->report[0] != 2) t->no_report_id = 1;
+            if (!t->no_report_id && t->report_len >= 6 && t->report[0] == 2) off = 1;
             if (t->report_len >= off + 5) {
                 uint8_t buttons = t->report[off];
                 int ax = t->report[off + 1] | (t->report[off + 2] << 8);
@@ -1724,7 +1726,11 @@ void usb64_poll(void)
         if (t->td->status & TD_STATUS_ACTIVE) continue;
         if (!(t->td->status & (TD_STATUS_STALLED | TD_STATUS_BABBLE))) {
             int off = 0;
-            if (t->report_len >= 6 && t->report[0] == 2) off = 1;
+            /* V0.69.3 S2e: QEMU usb-tablet 无 Report ID, 右键单独按下时
+             * b0=0x02 曾被误判为 Report ID 2, 导致右移 1 字节丢右键。
+             * 见过 b0!=2 即确认无 Report ID; 真带 ID 2 的设备每包 b0 恒为 2。 */
+            if (t->report[0] != 2) t->no_report_id = 1;
+            if (!t->no_report_id && t->report_len >= 6 && t->report[0] == 2) off = 1;
             if (t->report_len >= off + 5) {
                 uint8_t buttons = t->report[off];
                 int ax = t->report[off + 1] | (t->report[off + 2] << 8);

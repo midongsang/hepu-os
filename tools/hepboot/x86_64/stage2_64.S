@@ -1678,8 +1678,10 @@ kernel_already_high:
      *   - kheap 扩到 32MB 后 BSS 结束于 ~44MB，覆盖了 0xC00000 区域
      *   - 新位置 0x2E00000 (46MB) 在 24×2MB=48MB 映射内，又高于 BSS 上限
      * C2 OPEN-C2-01: smp.c TLB stale 缓冲使 BSS 越过 0x2E00000，PT_BASE
-     * 上与 BSS 保持安全余量移到 0x2F00000 (47MB)，仍在 48MB 映射内。 */
-    .equ PT_BASE, 0x2F00000
+     * 上与 BSS 保持安全余量移到 0x2F00000 (47MB)，仍在 48MB 映射内。
+     * V0.69.3 S2e: 用户进程槽 16→24 / SHM 段 8→32 后 BSS 到 0x3005C00，
+     * 低/高地址映射扩到 25×2MB=50MB，PT_BASE 上移到 0x3100000 (49MB)。 */
+    .equ PT_BASE, 0x3100000
     movl $PT_BASE, %edi
     movl $0, %eax
     movl $8192, %ecx          /* 清零32KB (8页): PML4 + PDPT低 + PD低 + PDPT高 + PD高 + PD_FB */
@@ -1695,11 +1697,11 @@ kernel_already_high:
     orl $0x03, %eax
     movl %eax, PT_BASE + 0x1000
 
-    /* PD: 使用2MB大页映射前48MB（低地址 0x00000000-0x03000000）
-     * V0.54.6: 从8×2MB扩到24×2MB，支持kheap从8MB→32MB (BSS约44MB) */
+    /* PD: 使用2MB大页映射前50MB（低地址 0x00000000-0x03200000）
+     * V0.54.6: 扩到24×2MB；V0.69.3 S2e: 扩到25×2MB 覆盖新增 BSS 与页表区 */
     movl $(PT_BASE + 0x2000), %edi
     movl $0x00000083, %eax   /* PS=1(2MB大页), R/W=1, P=1 */
-    movl $24, %ecx           /* 24 × 2MB = 48MB */
+    movl $25, %ecx           /* 25 × 2MB = 50MB */
 1:
     movl %eax, (%edi)
     addl $0x200000, %eax     /* 下一个2MB页 */
@@ -1717,10 +1719,10 @@ kernel_already_high:
     orl $0x03, %eax
     movl %eax, PT_BASE + 0x4000 + 510*8
 
-    /* PD_HI: 使用2MB大页映射前48MB到高地址（内核高半核） */
+    /* PD_HI: 使用2MB大页映射前50MB到高地址（内核高半核） */
     movl $(PT_BASE + 0x5000), %edi
     movl $0x00000083, %eax   /* PS=1(2MB大页), R/W=1, P=1 */
-    movl $24, %ecx           /* 24 × 2MB = 48MB，与低地址PD对称 */
+    movl $25, %ecx           /* 25 × 2MB = 50MB，与低地址PD对称 */
 2:
     movl %eax, (%edi)
     addl $0x200000, %eax

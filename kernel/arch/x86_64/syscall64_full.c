@@ -347,7 +347,7 @@ static pipe_t g_pipes[MAX_PIPES];
  * 旧实现是全局单表，任意进程可对其他进程打开的 fd 做 read/write/close/lseek。
  * 下标 = 当前用户进程槽位（user_process.c 的 MAX_USER_PROCS=8），最后一张表给
  * "无当前用户进程"（内核上下文）。fork 子线程共享父进程的槽位，行为与之前一致。 */
-#define MAX_FD_TABLES 17 /* 16 用户进程槽 + 1 个无槽回退表（与 MAX_USER_PROCS 对齐） */
+#define MAX_FD_TABLES 25 /* V0.69.3 S2e: 24 用户进程槽 + 1 个无槽回退表（与 MAX_USER_PROCS 对齐） */
 #define MAX_OPEN_DESCS (MAX_FD_TABLES * MAX_FILES)
 extern int user_process_get_current_slot(void);
 static sys_file_t sys_files_tbl[MAX_FD_TABLES][MAX_FILES];

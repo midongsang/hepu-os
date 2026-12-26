@@ -188,7 +188,7 @@ void fs_mm_sys_init(void)
  * LLVM ERROR: Unable to allocate section memory!（Xash 在 de_dust 客户端
  * 连接后崩溃）；提高到 1024 后通过同一路径验证。沟槽清理由进程释放/fork
  * 生命周期驱动。 */
-#define MM_VMA_PROC_SLOTS 16 /* 与 MAX_USER_PROCS 对齐 */
+#define MM_VMA_PROC_SLOTS 24 /* V0.69.3 S2e: 与 MAX_USER_PROCS 对齐 */
 #define MM_VMA_MAX        1024
 #define MM_VMA_KIND_ANON          0
 #define MM_VMA_KIND_FILE_PRIVATE  1

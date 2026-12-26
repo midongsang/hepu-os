@@ -58,13 +58,17 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
 
 ## 现在能做什么
 
-- **桌面与会话（64 位 ring3 `desk_shell`，hpdesk 外观迁入 S2d）**：默认桌面为 `/bin/udesk64.elf`，
+- **桌面与会话（64 位 ring3 `desk_shell`，hpdesk 外观迁入 S2d，窗口管理/工作区 S2e）**：默认桌面为 `/bin/udesk64.elf`，
   已迁入 hpdesk 0.69.3 外观基线：渐变壁纸、全宽半透明胶囊顶栏 + 居中时钟岛 + 4 枚位图状态图标、
   48 px DejaVu TTF 大时钟与 20 px 日期、可收起左侧 `APPS` / `WEATHER` 侧栏（280×500 面板，3 列
   80×88 图标格，4 行×3 列可视 + 右侧滚动条，收起状态持久化 `/data/k2_sidebar_open`；hpdesk 同源 32 px 图标位图与 10 px 换行标签：Terminal、Files、Tasks、Settings、
   Notes、Calculator，以及最多 16 个已安装 HUG3 外部应用）、Xcursor 光标、离线天气卡与浅暖圆角窗口；
-  窗口最多 6 个，统一 compositor 浅暖圆角标题栏（含 18 px 应用图标 + TTF 标题，内置应用不再画重复顶栏），
-  支持拖拽、最小化、最大化/还原、任务条恢复与关闭，有窗口时才显示底部任务条；内置应用随主题 1/2/3
+  窗口最多 16 个（第 17 个明确拒绝 `window table full`，16 窗任务条 chip 自动压缩单行），统一 compositor 浅暖圆角标题栏（含 18 px 应用图标 + TTF 标题，内置应用不再画重复顶栏），
+  支持拖拽、最小化、最大化/还原、任务条恢复与关闭，有窗口时才显示底部任务条；**S2e 窗口管理**：边缘缩放、
+  标题栏拖拽贴靠（左/右半屏、顶边最大化预览与还原）、`F9` 当前工作区网格平铺、`F10` 焦点左右贴靠、`F11` 基础全屏、
+  `F1`/Tab 任务切换器、4 个真实工作区（底部胶囊点击/数字键 1..4、`F6`/`F7` 切换、`F8` 把焦点窗口移到下一工作区并跟随，任务条只列当前工作区）、
+  桌面右键菜单（REFRESH / OPEN FILES / DISPLAY / TASKS）与窗口右键菜单（CLOSE / CANCEL），贴边自动翻转、24px 容错热区 + 180ms 悬停延迟关闭；
+  单层菜单不引入多级复杂度，预测锥留待未来子菜单出现时实现；内置应用随主题 1/2/3
   同步换肤；Terminal 使用 ASCII 等宽子集 `OpenMonoNerd-ASCII.ttf`（14 px/cell 9，`COLS=78`）；
   Settings 为 800×540 8 页设置中心（Appearance / Panels / System / About / Display / Accounts / Battery / Input）：Appearance 提供 3 主题、6 套壁纸、5 种布局与 3 种顶栏模式真实设置，About 显示只读基线信息，其余 6 页无后端项禁用并标注 `PENDING BACKEND`；支持鼠标导航、Up/Down 翻页与 Esc 关闭。壁纸包括：`DEFAULT`（运行时解码 `/usr/share/wallpapers/wallpaper.png`）、`WARM`
   （`wallpaper-1.png`）、`SANTORINI`（`wallpaper-2.png`，1600×900）、`DUSK`、`OCEAN`、`SOLID`，以及
@@ -214,6 +218,24 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
   <a href="docs/assets/settings-s2d-about-2026-12-26.png" title="点击查看原图"><img src="docs/assets/settings-s2d-about-2026-12-26.png" width="860" alt="S2d 设置中心 About 只读页"></a>
   <br>
   <sub>S2d：About 真实只读信息（HEPUOS 0.69.3 / <code>/bin/udesk64.elf</code> ring3 / x86_64 / IPC+SHM / 文本回退）</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/desktop-s2e-16-windows-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-s2e-16-windows-2026-12-26.png" width="860" alt="S2e 16 窗口上限与任务条压缩"></a>
+  <br>
+  <sub>S2e 窗口管理与工作区：连续打开 16 个 Calculator 全部接入，16 个任务条 chip 自动压缩单行；第 17 个被拒绝（<code>window table full</code>），同步把 SHM 段 8→32、用户进程槽 16→24、IPC 队列 16→24 并迁移 Stage2 页表（QEMU 1024×768 SMP2 实拍，2026-12-26）</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/desktop-s2e-window-ctx-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-s2e-window-ctx-2026-12-26.png" width="860" alt="S2e 窗口右键菜单"></a>
+  <br>
+  <sub>S2e 窗口右键菜单 CLOSE / CANCEL：贴边自动翻转、24px 外沿容错热区与 180ms 悬停延迟关闭；修复 QEMU usb-tablet 右键被误判为 Report ID 2 的内核解析缺陷</sub>
+</p>
+
+<p align="center">
+  <a href="docs/assets/desktop-s2e-switcher-2026-12-26.png" title="点击查看原图"><img src="docs/assets/desktop-s2e-switcher-2026-12-26.png" width="860" alt="S2e 任务切换器"></a>
+  <br>
+  <sub>S2e 任务切换器（F1/Tab 循环、Enter 切换、Esc 取消）与 S2e 贴靠/平铺/全屏/4 工作区同批验证，<code>gate64 desktop/shell --smp 2</code> 双 PASS</sub>
 </p>
 
 <p align="center">
