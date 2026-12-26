@@ -15,7 +15,7 @@ source_of_truth: docs/planning/DEV_ENABLEMENT_ROUTE_2026-12-26.md
 2. 把已有的 Linux 软件/游戏导入 HepuOS；
 3. 给安卓「赫普服务」写 arm64 原生小程序/共享画布应用。
 
-> **状态（2026-12-26）**：HUG3 规范草案已完成（`docs/specs/HUG_FORMAT.md` §10）；**D1 宿主链路已实现并通过烟雾/负向探针**：`hug` v0.3.0 支持 HUG3 `pack/verify/info/unpack/install` 与 `info --json`，`hbuild` v0.2.0 的原生 `pack` 写 HUG3 并支持 `"assets"`，原生 `hbuild release` 生成 schema 2 条目文件（`.entry.json`）。**HepuOS 系统内验证（2026-12-26）**：QEMU 旧夹具镜像中已用系统内 `hepu-cc` 重新编译 `hug`/`hbuild` 并通过 `p14_gate.sh`（HUG3 打包/校验/安装/解包运行、HUG0/HUG1/HUG2 旧路径回归）与 `d1_hug3_gate.sh`（assets、重装保留 `/cfg`、`hbuild release` entry JSON 回读）；期间修复内核 Linux 兼容层 `fsync/fdatasync` 映射与 64 位 `sys_openat` 相对路径解析。**未完成**：HUG3 写入压缩、Ed25519 验签、HUG2 `info --json`、`p32_gate.sh`/`gate64.py` 全量回归重跑、D2 的 `session-x11`/`requires`/桌面入口、D3 安卓 HUG3（安卓目标与 `hbuild release --target android-arm64` 仍保持 HUG2/暂不支持）。详见 [D1 进度](../status/DEV_D1_HUG3_TOOLCHAIN_2026-12-26.md)。
+> **状态（2026-12-26）**：HUG3 规范草案已完成（`docs/specs/HUG_FORMAT.md` §10）；**D1 宿主链路已实现并通过烟雾/负向探针**：`hug` v0.3.0 支持 HUG3 `pack/verify/info/unpack/install` 与 `info --json`，`hbuild` v0.2.0 的原生 `pack` 写 HUG3 并支持 `"assets"`，原生 `hbuild release` 生成 schema 2 条目文件（`.entry.json`）。**HepuOS 系统内验证（2026-12-26）**：QEMU 旧夹具镜像中已用系统内 `hepu-cc` 重新编译 `hug`/`hbuild` 并通过 `p14_gate.sh`（HUG3 打包/校验/安装/解包运行、HUG0/HUG1/HUG2 旧路径回归）与 `d1_hug3_gate.sh`（assets、重装保留 `/cfg`、`hbuild release` entry JSON 回读）；期间修复内核 Linux 兼容层 `fsync/fdatasync` 映射与 64 位 `sys_openat` 相对路径解析。**D2a 启动链路（2026-12-26 已完成）**：manifest `requires` 与 `hug info --json`、`hug install` 注册表第 9 列、`/bin/hepu-runapp.elf` 启动 helper、默认 `desk_shell` 右侧 `INSTALLED APPS` 外部应用面板、缺运行库红色错误横幅与默认镜像注入已在全新 256MB 镜像 QEMU 验证（native64/linux64 非 X11 应用可点击启动），见 [D2 进度](../status/DEV_D2_RUNAPP_DESKTOP_2026-12-26.md)。**未完成**：HUG3 写入压缩、Ed25519 验签、HUG2 `info --json`、`p32_gate.sh`/`gate64.py` 全量回归重跑、D2b 的 `session-x11` 桌面交接/CS 迁移/`args`/`env`/`min_memory_mb`、D3 安卓 HUG3（安卓目标与 `hbuild release --target android-arm64` 仍保持 HUG2/暂不支持）。详见 [D1 进度](../status/DEV_D1_HUG3_TOOLCHAIN_2026-12-26.md)。
 >
 > 路线与优先级见 `docs/planning/DEV_ENABLEMENT_ROUTE_2026-12-26.md`；HUG3 字段定义见 `docs/specs/HUG_FORMAT.md` §10。
 
@@ -25,7 +25,7 @@ source_of_truth: docs/planning/DEV_ENABLEMENT_ROUTE_2026-12-26.md
 |---|---|---|---|
 | A. HepuOS 原生 CLI | 系统内 `hbuild init` → `build` → `run` → `pack` → `hug install` | **HUG3 宿主链路与 QEMU 系统内验证可用**（`p14_gate.sh`/`d1_hug3_gate.sh` 通过） | 串口输出 + `hug verify/info` 文本 + [D1 证据](../status/evidence-dev-d1-2026-12-26/) |
 | B. HepuOS 原生 GUI | C 工程链接 `libhepuui`，装成应用后从桌面启动，键鼠可交互 | 代码/系统镜像内已有 `hello-gui`/`calculator_gui` 示例；独立打包模板待 D4 | 截图 + 串口日志 |
-| C. 已有 Linux 软件/游戏 | 现有 Linux 文件树不改源码 → `hug pack` → 干净 `/data` 安装 → 桌面启动 | **HUG3 打包/校验/安装宿主与 QEMU 系统内可用**；X11 桌面启动与 `requires` 待 D2 | `.hug` sha256、安装/卸载日志、X11 会话截图/串口、`/cfg` 保留检查 |
+| C. 已有 Linux 软件/游戏 | 现有 Linux 文件树不改源码 → `hug pack` → 干净 `/data` 安装 → 桌面启动 | **HUG3 打包/校验/安装宿主与 QEMU 系统内可用**；**D2a 非 X11 桌面入口、`requires` 缺库提示与 linux64/native64 启动已可用**；X11 会话切换/CS 迁移待 D2b | `.hug` sha256、安装/卸载日志、X11 会话截图/串口、`/cfg` 保留检查 |
 | D. 安卓「赫普服务」arm64 | `hbuild build/pack --target android-arm64` → 安装/运行 | **HUG2 arm64 可用**；HUG3 与 schema 2 待 D3 | 真机截图 + 运行输出/退出码 |
 
 统一证据目录约定：`docs/status/evidence-dev-<阶段>-<日期>/`，至少包含命令日志、版本/哈希、失败时串口或 stderr 片段；不把未跑通的场景写成通过。
@@ -79,7 +79,7 @@ hug install build/hello.hug       # 输出 HUG3 INSTALL OK（HUG2 仍兼容）
 
 约束：GUI 应用不直接碰 framebuffer 和输入设备；通过 `hug` 安装到 `/data/apps/<app_id>`，由桌面合成器提供窗口/共享表面与事件。HUG3 下多文件工程可在 `manifest.json` 声明 `entry`、`icon`、`args` 等（见 §5）；独立 GUI 模板与 `hbuild init` 扩展在 D4 补齐，当前可用系统镜像内 `hello-gui` 作为参考实现。
 
-## 4. 场景 C：已有 Linux 软件/游戏 → HUG3（打包/安装已可用，X11 启动待 D2）
+## 4. 场景 C：已有 Linux 软件/游戏 → HUG3（打包/安装与非 X11 启动已可用，X11 会话待 D2b）
 
 ### 4.1 目录准备
 
@@ -126,7 +126,7 @@ dillo-app/
 
 字段以 `docs/specs/HUG_FORMAT.md` §10.4 为准；`hug pack` 在 manifest 含 `manifest_version: 1` 时写 HUG3，不含时保持 HUG2（§10.12）。
 
-### 4.3 命令（HUG3 打包/校验/解包/安装已实现；桌面 X11 启动待 D2）
+### 4.3 命令（HUG3 打包/校验/解包/安装已实现；D2a 非 X11 桌面启动已实现；X11 会话待 D2b）
 
 ```sh
 hug pack dillo-app dillo.hug
@@ -138,7 +138,7 @@ hug install dillo.hug
 验收要求（硬指标）：
 
 - 从已有 Linux 目录到 `hug verify` 通过 **≤ 2 条命令、≤ 10 分钟、无源码改动**；
-- 安装到干净 `/data` 后，桌面出现入口并可按 `session=x11` 拉起/退出恢复（D2 待补，当前 `hepkg install` 已写 registry 与文件树）；
+- 安装到干净 `/data` 后，默认 `desk_shell` 右侧 `INSTALLED APPS` 面板会自动出现入口；native64/linux64（`session=none`）应用点击即可启动，缺 `requires` 运行库时显示红色错误横幅并列出缺失 token。`session=x11` 的桌面交接与退出恢复仍待 D2b（当前会明确提示 `session-x11 not available yet`）；
 - 卸载后应用目录消失，`/cfg/<app_id>` 默认保留（`--purge` 才删除）；
 - 缺库给出缺失的 `runtime-*` 名称，不静默失败；
 - 负向测试：截断包、坏 CRC、路径穿越、超限块/文件数、未签名状态均给出明确结果。

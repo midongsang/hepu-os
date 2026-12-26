@@ -60,7 +60,7 @@ source_of_truth: docs/planning/DEV_ENABLEMENT_ROUTE_2026-12-26.md
 
 1. **HUG3 写入压缩未实现**：当前 writer 块全为未压缩；reader 已支持 zlib 块。规范允许未压缩，但大包压缩收益留待后续（需补 deflate 写入与压缩负向探针）。
 2. **Ed25519 签名生成/验签**（S3）：目前仅结构校验与状态报告，无信任库验签。
-3. **D2 启动端未收口**：`session-x11` 启动契约/`hepu-runapp.sh`、`requires` 运行库检查/提示、桌面入口刷新、HepuOS `hepkg` 与 G0b 镜像衔接仍未做；场景 C 的 X11 桌面启动验收未跑。
+3. **D2 启动端：D2a 已完成，D2b 未收口**：2026-12-26 已完成 `requires` 注册表/启动 helper/默认 `desk_shell` 外部应用面板/缺库横幅/镜像注入并在全新镜像 QEMU 验证（见 [D2 状态](DEV_D2_RUNAPP_DESKTOP_2026-12-26.md)）；**仍未做**通用 `session-x11` 桌面 FB/输入交接与 `/usr/bin/hepu-x11-session.sh`、单会话锁、CS 迁 `/data/apps/cs16`、manifest `args`/`env`/`min_memory_mb` 运行时检查、启动器路径统一（`OPEN-D2-X11-01`）；场景 C 的 X11 桌面启动验收未跑。
 4. **D3 安卓端未接入 HUG3**：hepu-service 当前仍是 HUG2 + schema 1；`hbuild release --target android-arm64` 明确报错暂不支持（`assets` 在 android 目标同样未开放）；`hug info --json` 目前只支持 HUG3（HUG2 需 D3/D1 后续补）。
 5. **32 位探针与 64 位主回归尚未重跑**：`p32_gate.sh` 未在新版 `hug.c`/`hbuild.c`/`hug3_impl.inc` 下重跑；`gate64.py` 全量门禁未在本轮 D1 修改后跑（本轮只跑了 `p14_gate.sh` 与 `d1_hug3_gate.sh`）。下一步提交前补跑或按门禁计划执行。
 6. **旧夹具桌面 STACK SMASH**：见 `OPEN-DESK-FIXTURE-01`；不影响 D1 探针本身，但在官方默认镜像复测并定位前不得宣称旧夹具桌面稳定。

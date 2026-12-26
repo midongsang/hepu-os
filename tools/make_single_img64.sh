@@ -28,6 +28,11 @@ RM_BIN=${HEPU_RM_BIN:-$PROJECT/build_x86_64/hepu-rm}
 if [ ! -f "$RM_BIN" ] && [ -x "$PROJECT/tools/build_rm.sh" ]; then
     "$PROJECT/tools/build_rm.sh" >/tmp/hepu_rm_build.log 2>&1 || true
 fi
+# D2: hepu-runapp 启动契约 helper（缺失时尝试静态构建）
+RUNAPP_BIN=${HEPU_RUNAPP_BIN:-$PROJECT/build_x86_64/hepu-runapp}
+if [ ! -f "$RUNAPP_BIN" ] && [ -x "$PROJECT/tools/build_runapp.sh" ]; then
+    "$PROJECT/tools/build_runapp.sh" >/tmp/hepu_runapp_build.log 2>&1 || true
+fi
 XASH_SESSION_SH="$PROJECT/rootfs/usr/bin/xash-session.sh"
 
 # 清理
@@ -176,7 +181,9 @@ if [ -n "$LOOPDEV" ]; then
         cp ${PROJECT}/rootfs/etc/terminal.conf /tmp/hepu_root_mnt/etc/terminal.conf 2>/dev/null
         # G0/I1: 预置 xash 会话脚本、hug/hepkg 与安装规范目录
         mkdir -p /tmp/hepu_root_mnt/usr/bin /tmp/hepu_root_mnt/usr/src/hug \
-                 /tmp/hepu_root_mnt/data/apps /tmp/hepu_root_mnt/data/Packages /tmp/hepu_root_mnt/cfg
+                 /tmp/hepu_root_mnt/data/apps /tmp/hepu_root_mnt/data/Packages \
+                 /tmp/hepu_root_mnt/cfg /tmp/hepu_root_mnt/tmp
+        chmod 1777 /tmp/hepu_root_mnt/tmp 2>/dev/null || true
         if [ -f "$XASH_SESSION_SH" ]; then
             cp "$XASH_SESSION_SH" /tmp/hepu_root_mnt/usr/bin/xash-session.sh
             chmod 755 /tmp/hepu_root_mnt/usr/bin/xash-session.sh
@@ -195,6 +202,13 @@ if [ -n "$LOOPDEV" ]; then
             echo "  hepu-rm 已复制到 ext2 (/usr/bin/hepu-rm)"
         else
             echo "  [WARN] 未找到 hepu-rm 二进制（运行 tools/build_rm.sh 生成 build_x86_64/hepu-rm）"
+        fi
+        if [ -f "$RUNAPP_BIN" ]; then
+            cp "$RUNAPP_BIN" /tmp/hepu_root_mnt/bin/hepu-runapp.elf
+            chmod 755 /tmp/hepu_root_mnt/bin/hepu-runapp.elf
+            echo "  hepu-runapp 已复制到 ext2 (/bin/hepu-runapp.elf)"
+        else
+            echo "  [WARN] 未找到 hepu-runapp 二进制（运行 tools/build_runapp.sh）"
         fi
         cp "$PROJECT/tools/hug/hug.c" /tmp/hepu_root_mnt/usr/src/hug/hug.c 2>/dev/null
         cp "$PROJECT/tools/hug/hug3_impl.inc" /tmp/hepu_root_mnt/usr/src/hug/hug3_impl.inc 2>/dev/null
@@ -578,13 +592,14 @@ else
                 echo "write $INSTALL64 /bin/install64.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
             # G0/I1: 预置 xash 会话脚本、hug/hepkg 与安装规范目录（debugfs fallback）
-            for d in /usr /usr/bin /usr/src /usr/src/hug /data /data/apps /data/Packages /cfg; do
+            for d in /usr /usr/bin /usr/src /usr/src/hug /data /data/apps /data/Packages /cfg /tmp; do
                 echo "mkdir $d" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
             done
             if [ -f "$XASH_SESSION_SH" ]; then
                 echo "write $XASH_SESSION_SH /usr/bin/xash-session.sh" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
                 echo "set_inode_field /usr/bin/xash-session.sh mode 0100755" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
             fi
+            echo "set_inode_field /tmp mode 041777" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
             if [ -f "$HEPKG_BIN" ]; then
                 echo "write $HEPKG_BIN /usr/bin/hug" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
                 echo "write $HEPKG_BIN /usr/bin/hepkg" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
@@ -600,6 +615,13 @@ else
                 echo "  hepu-rm 已写入 ext2 (/usr/bin/hepu-rm)"
             else
                 echo "  [WARN] 未找到 hepu-rm 二进制（运行 tools/build_rm.sh 生成 build_x86_64/hepu-rm）"
+            fi
+            if [ -f "$RUNAPP_BIN" ]; then
+                echo "write $RUNAPP_BIN /bin/hepu-runapp.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
+                echo "set_inode_field /bin/hepu-runapp.elf mode 0100755" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
+                echo "  hepu-runapp 已写入 ext2 (/bin/hepu-runapp.elf)"
+            else
+                echo "  [WARN] 未找到 hepu-runapp 二进制（运行 tools/build_runapp.sh）"
             fi
             echo "write $PROJECT/tools/hug/hug.c /usr/src/hug/hug.c" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true
             echo "write $PROJECT/tools/hug/hug3_impl.inc /usr/src/hug/hug3_impl.inc" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null || true

@@ -32,6 +32,19 @@ typedef struct {
 #define DOCK_H         58
 #define TASKBAR_H      28
 #define LAUNCH_CMD_MAX 128
+#define MAX_EXT_APPS   8
+#define EXT_PANEL_W    188
+#define EXT_BTN_H      36
+#define EXT_GAP        6
+#define EXT_ERR_PATH   "/tmp/hepu-runapp.err"
+
+typedef struct {
+    char app_id[65];
+    char name[49];
+    char runtime[20];
+    char session[16];
+    char requires[192];
+} ext_app_t;
 
 typedef struct {
     int used;
@@ -69,6 +82,11 @@ static const char *const g_dock_paths[7] = {
     "/bin/terminal_gui.elf", "/bin/files_gui.elf", "/bin/tasks_gui.elf",
     "/bin/settings_gui.elf", "/bin/notes_gui.elf", "/bin/calculator_gui.elf", 0
 };
+static ext_app_t g_ext[MAX_EXT_APPS];
+static int g_ext_count;
+static char g_ext_err[128];
+static char g_ext_err_seen[128];
+static int g_ext_err_until;
 
 static void msleep(uint32_t ms) { syscall1(SYS_SLEEP, (uint64_t)ms); }
 
@@ -132,22 +150,33 @@ static void launcher_loop(int rfd)
         }
         if (got != (int)len) continue;
         path[len] = 0;
+        /* D2: payload may carry extra argv separated by '\n'
+         * (e.g. "/bin/hepu-runapp.elf\n<app_id>"); argv[0] is the target. */
+        char *argv[5];
+        int argc = 0;
+        char *sp = path;
+        while (argc < 4) {
+            argv[argc++] = sp;
+            char *nl = strchr(sp, '\n');
+            if (!nl) break;
+            *nl = 0;
+            sp = nl + 1;
+        }
+        argv[argc] = 0;
         int pid = fork();
         if (pid < 0) {
             printf("[DESK-SHELL] FAIL launcher fork target=%s\n", path);
             continue;
         }
         if (pid == 0) {
-            char *argv[2];
             char *envp[1];
-            argv[0] = path;
-            argv[1] = 0;
             envp[0] = 0;
-            execve(path, argv, envp);
-            printf("[DESK-SHELL] FAIL execve %s\n", path);
+            execve(argv[0], argv, envp);
+            printf("[DESK-SHELL] FAIL execve %s\n", argv[0]);
             exit(127);
         }
-        printf("[DESK-SHELL] launch pid=%d target=%s\n", pid, path);
+        printf("[DESK-SHELL] launch pid=%d target=%s%s%s\n", pid, argv[0],
+               argc > 1 ? " arg=" : "", argc > 1 ? argv[1] : "");
     }
 }
 
@@ -178,15 +207,172 @@ static int spawn_launcher(void)
     return pid;
 }
 
-static void launch_app(const char *path)
+static void launch_cmd(const char *path, const char *arg)
 {
     if (g_fd_launch < 0 || !path || !path[0]) return;
-    int len = (int)strlen(path);
-    if (len <= 0 || len >= LAUNCH_CMD_MAX) return;
+    int plen = (int)strlen(path);
+    int alen = arg ? (int)strlen(arg) : 0;
+    int len = plen + (arg ? 1 + alen : 0);
+    if (plen <= 0 || len < plen || len >= LAUNCH_CMD_MAX) return;
+    char buf[LAUNCH_CMD_MAX];
+    int pos = 0;
+    for (int i = 0; i < plen; i++) buf[pos++] = path[i];
+    if (arg) {
+        buf[pos++] = '\n';
+        for (int i = 0; i < alen; i++) buf[pos++] = arg[i];
+    }
     unsigned char l = (unsigned char)len;
     write(g_fd_launch, &l, 1);
-    write(g_fd_launch, path, (size_t)len);
-    printf("[DESK-SHELL] launch request %s\n", path);
+    write(g_fd_launch, buf, (size_t)len);
+    printf("[DESK-SHELL] launch request %s%s%s\n", path, arg ? " " : "", arg ? arg : "");
+}
+
+static void launch_app(const char *path) { launch_cmd(path, 0); }
+
+/* -------------------------------------------------------------------------
+ * D2: /data/apps/registry.tsv external apps (9 columns; col 9 requires).
+ * Reloaded periodically; any add/remove refreshes the right-side panel.
+ * ----------------------------------------------------------------------- */
+static int ext_list_equal(const ext_app_t *a, int an, const ext_app_t *b, int bn)
+{
+    if (an != bn) return 0;
+    for (int i = 0; i < an; i++) {
+        if (strcmp(a[i].app_id, b[i].app_id)) return 0;
+        if (strcmp(a[i].name, b[i].name)) return 0;
+        if (strcmp(a[i].runtime, b[i].runtime)) return 0;
+        if (strcmp(a[i].session, b[i].session)) return 0;
+        if (strcmp(a[i].requires, b[i].requires)) return 0;
+    }
+    return 1;
+}
+
+static void ext_copy_field(char *dst, size_t cap, const char *src, size_t n)
+{
+    size_t o = 0;
+    while (n && (*src == ' ' || *src == '\t')) { src++; n--; }
+    while (n && (src[n - 1] == ' ' || src[n - 1] == '\t')) n--;
+    while (o + 1 < cap && o < n) {
+        unsigned char c = (unsigned char)src[o];
+        dst[o] = (c >= 32 && c < 127) ? (char)c : '?';
+        o++;
+    }
+    dst[o] = 0;
+}
+
+static void reload_ext_apps(void)
+{
+    static char buf[16384];
+    static ext_app_t next[MAX_EXT_APPS];
+    int next_n = 0;
+    int fd = open("/data/apps/registry.tsv", 0);
+    if (fd >= 0) {
+        int total = 0;
+        for (;;) {
+            int n = read(fd, buf + total, (size_t)((int)sizeof(buf) - 1 - total));
+            if (n <= 0) break;
+            total += n;
+            if (total >= (int)sizeof(buf) - 1) break;
+        }
+        close(fd);
+        buf[total] = 0;
+        char *p = buf;
+        while (*p && next_n < MAX_EXT_APPS) {
+            char *nl = strchr(p, '\n');
+            if (nl) *nl = 0;
+            if (p[0] && p[0] != '#') {
+                char *cols[9];
+                int nc = 0;
+                char *q = p;
+                while (nc < 9) {
+                    cols[nc++] = q;
+                    char *tab = strchr(q, '\t');
+                    if (!tab) break;
+                    *tab = 0;
+                    q = tab + 1;
+                }
+                if (nc >= 7 && cols[0][0] && cols[5][0] == '/') {
+                    ext_app_t *e = &next[next_n];
+                    memset(e, 0, sizeof(*e));
+                    ext_copy_field(e->app_id, sizeof(e->app_id), cols[0], strlen(cols[0]));
+                    ext_copy_field(e->name, sizeof(e->name), cols[1], strlen(cols[1]));
+                    if (!e->name[0]) {
+                        for (int k = 0; e->app_id[k] && k < (int)sizeof(e->name) - 1; k++)
+                            e->name[k] = e->app_id[k];
+                        e->name[sizeof(e->name) - 1] = 0;
+                    }
+                    ext_copy_field(e->runtime, sizeof(e->runtime), cols[3], strlen(cols[3]));
+                    ext_copy_field(e->session, sizeof(e->session), cols[4], strlen(cols[4]));
+                    if (nc >= 9) ext_copy_field(e->requires, sizeof(e->requires), cols[8], strlen(cols[8]));
+                    if (e->app_id[0]) next_n++;
+                }
+            }
+            if (!nl) break;
+            p = nl + 1;
+        }
+    }
+    if (!ext_list_equal(g_ext, g_ext_count, next, next_n)) {
+        memcpy(g_ext, next, (size_t)next_n * sizeof(ext_app_t));
+        g_ext_count = next_n;
+        g_redraw = 1;
+        printf("[DESK-SHELL] registry apps=%d\n", g_ext_count);
+        for (int i = 0; i < g_ext_count; i++)
+            printf("[DESK-SHELL] ext[%d] id=%s name=%s %s/%s\n",
+                   i, g_ext[i].app_id, g_ext[i].name, g_ext[i].runtime, g_ext[i].session);
+    }
+}
+
+static void ext_metrics(int *px, int *py, int *pw, int *ph)
+{
+    if (px) *px = (int)g_fw - EXT_PANEL_W - 16;
+    if (py) *py = TOPBAR_H + 14;
+    if (pw) *pw = EXT_PANEL_W;
+    if (ph) *ph = (g_ext_count > 0) ? (24 + g_ext_count * (EXT_BTN_H + EXT_GAP)) : 0;
+}
+
+static int hit_ext_app(int x, int y)
+{
+    if (g_ext_count <= 0) return -1;
+    int py = TOPBAR_H + 14 + 24;
+    if (x < (int)g_fw - EXT_PANEL_W - 16 || x >= (int)g_fw - 16) return -1;
+    for (int i = 0; i < g_ext_count; i++) {
+        int by = py + i * (EXT_BTN_H + EXT_GAP);
+        if (y >= by && y < by + EXT_BTN_H) return i;
+    }
+    return -1;
+}
+
+static void launch_ext_app(int idx)
+{
+    if (idx < 0 || idx >= g_ext_count) return;
+    printf("[DESK-SHELL] external app clicked id=%s\n", g_ext[idx].app_id);
+    launch_cmd("/bin/hepu-runapp.elf", g_ext[idx].app_id);
+}
+
+static void poll_runapp_error(void)
+{
+    int fd = open(EXT_ERR_PATH, 0);
+    if (fd < 0) return;
+    char buf[128];
+    int n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    syscall1(SYS_UNLINK, (uint64_t)(uintptr_t)EXT_ERR_PATH);
+    if (n <= 0) return;
+    while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) n--;
+    if (n <= 0) return;
+    buf[n] = 0;
+    if (!strcmp(buf, g_ext_err_seen)) return;
+    int o = 0;
+    while (buf[o] && o < (int)sizeof(g_ext_err_seen) - 1) {
+        unsigned char c = (unsigned char)buf[o];
+        g_ext_err[o] = (c >= 32 && c < 127) ? (char)c : '?';
+        g_ext_err_seen[o] = g_ext_err[o];
+        o++;
+    }
+    g_ext_err[o] = 0;
+    g_ext_err_seen[o] = 0;
+    g_ext_err_until = g_loop_ticks + 450;
+    printf("[DESK-SHELL] runapp error: %s\n", g_ext_err);
+    g_redraw = 1;
 }
 
 /* -------------------------------------------------------------------------
@@ -561,6 +747,14 @@ static void handle_input(void)
                     g_redraw = 1;
                     continue;
                 }
+                if (hit_window(ev.x, ev.y) < 0) {
+                    int exi = hit_ext_app(ev.x, ev.y);
+                    if (exi >= 0) {
+                        launch_ext_app(exi);
+                        g_redraw = 1;
+                        continue;
+                    }
+                }
                 int idx = hit_window(ev.x, ev.y);
                 if (idx >= 0) {
                     raise_win(idx);
@@ -797,14 +991,64 @@ static void draw_one_window(shell_win_t *w, int focused)
     blit_window(w);
 }
 
+static void draw_ext_panel(void)
+{
+    if (g_ext_count <= 0) return;
+    int x, y, w, h;
+    ext_metrics(&x, &y, &w, &h);
+    hui_fill_rect(&g_surf, x + 3, y + 4, w, h, 0x00080C14u);
+    hui_fill_rect(&g_surf, x, y, w, h, 0x00141C26u);
+    hui_draw_frame(&g_surf, x, y, w, h, 2, HUI_COLOR_BORDER);
+    hui_draw_text(&g_surf, x + 10, y + 7, "INSTALLED APPS", 1, HUI_COLOR_ACCENT);
+    for (int i = 0; i < g_ext_count; i++) {
+        int by = y + 24 + i * (EXT_BTN_H + EXT_GAP);
+        int hot = g_cursor_x >= x && g_cursor_x < x + w &&
+                  g_cursor_y >= by && g_cursor_y < by + EXT_BTN_H;
+        hui_fill_rect(&g_surf, x + 6, by, w - 12, EXT_BTN_H,
+                      hot ? HUI_COLOR_BTN_HOT : HUI_COLOR_BTN);
+        hui_draw_frame(&g_surf, x + 6, by, w - 12, EXT_BTN_H, 2, HUI_COLOR_BORDER);
+        char label[22];
+        int k = 0;
+        for (; g_ext[i].name[k] && k < 18; k++) label[k] = g_ext[i].name[k];
+        label[k] = 0;
+        hui_draw_text(&g_surf, x + 16, by + 10, label, 1, HUI_COLOR_TEXT);
+        const char *tag = g_ext[i].session[0] ? g_ext[i].session : g_ext[i].runtime;
+        hui_draw_text(&g_surf, x + w - 60, by + 10, tag, 1, HUI_COLOR_MUTED);
+    }
+}
+
+static void draw_runapp_banner(void)
+{
+    if (!g_ext_err[0] || g_loop_ticks > g_ext_err_until) return;
+    int len = (int)strlen(g_ext_err);
+    int w = len * 8 + 120;
+    if (w > (int)g_fw - 40) w = (int)g_fw - 40;
+    if (w < 260) w = 260;
+    int x = ((int)g_fw - w) / 2;
+    int y = (int)g_fh - DOCK_H - TASKBAR_H - 36;
+    hui_fill_rect(&g_surf, x + 3, y + 4, w, 28, 0x00080C14u);
+    hui_fill_rect(&g_surf, x, y, w, 28, 0x00702020u);
+    hui_draw_frame(&g_surf, x, y, w, 28, 2, 0x00E08080u);
+    char msg[96];
+    int o = 0;
+    append_str(msg, &o, sizeof(msg), "ERROR: ");
+    int limit = w / 8 - 10;
+    for (int i = 0; o < limit && o < (int)sizeof(msg) - 1 && g_ext_err[i]; i++)
+        msg[o++] = g_ext_err[i];
+    msg[o] = 0;
+    hui_draw_text(&g_surf, x + 10, y + 7, msg, 1, HUI_COLOR_TEXT);
+}
+
 static void draw_frame(void)
 {
     draw_background();
+    draw_ext_panel();
     draw_taskbar();
     int top = top_visible_win();
     for (int i = 0; i < g_nwin; i++)
         draw_one_window(&g_wins[i], i == top);
     draw_dock();
+    draw_runapp_banner();
     draw_cursor();
     syscall0(SYS_FB_FLIP);
     g_redraw = 0;
@@ -856,14 +1100,19 @@ int main(void)
     g_cursor_y = (int)g_fh / 2;
     printf("[UDESK] fb_acquire ok, owner=this pid\n");
 
+    reload_ext_apps();
+    int ticks = 0;
+    /* Keep g_loop_ticks valid during the first frame (banner/armed state). */
+    g_loop_ticks = 0;
     draw_frame();
     printf("[UDESK] scene submitted to LFB\n");
 
-    int ticks = 0;
     while (!g_quit) {
         g_loop_ticks = ticks;
         process_messages();
         handle_input();
+        if (ticks > 0 && (ticks % 100) == 0) reload_ext_apps();
+        if (ticks > 0 && (ticks % 20) == 0) poll_runapp_error();
         if (g_redraw) draw_frame();
         ticks++;
         if (ticks == 3)
