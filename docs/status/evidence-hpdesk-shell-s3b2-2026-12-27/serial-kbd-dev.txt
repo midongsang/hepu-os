@@ -1,0 +1,11 @@
+[DESK-SHELL] auth status=none user=- role=0
+[OOBE] start: first boot wizard
+[OOBE] language=en
+[OOBE] timezone=480
+[OOBE] role=2
+[OOBE] create user=hepu role=2 lang=en tz=480
+[AUTH] desktop create user=hepu role=2 lang=en tz=480 rc=0
+[OOBE] account created user=hepu role=2
+[OOBE] setup finished, entering desktop
+[DESK-SHELL] auth status=configured user=hepu role=2 (oobe)
+[DESK-SHELL] notify id=1 urgency=0 title=Hepu OS body=Desktop ready - live status connected dnd=0

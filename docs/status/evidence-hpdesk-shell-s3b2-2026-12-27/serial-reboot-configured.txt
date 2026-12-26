@@ -1,0 +1,6 @@
+[DESK-SHELL] auth status=configured user=hepu role=2
+[LOCK] state: desktop -> lock (paper)
+[LOCK] state: lock -> login (click)
+[AUTH] desktop verify ok=1
+[LOCK] auth ok user=hepu (owner), starting unlock
+[LOCK] state: login -> desktop (unlocked)

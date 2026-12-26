@@ -20,6 +20,7 @@
 #include "hepu/hpdesk_icons_data.h"
 #include "input_uapi.h"
 #include "wp_png.h"
+#include "oobe_ui.h"
 #include "hepu_status.h"
 #include "../../../kernel/shared/desktop/hs_battery_glyph.h"
 
@@ -178,6 +179,9 @@ static void lock_enter(void);
 static int lock_handle_key(int code);
 static int lock_handle_mouse(int x, int y, int down, int up);
 static void draw_lock_screen(void);
+/* S3b-2: 首启向导与账户状态刷新 */
+static void auth_refresh_status(void);
+static void oobe_poll_completed(void);
 
 typedef struct { int x, y, w, h; } rect_t;
 typedef enum {
@@ -1816,6 +1820,12 @@ static void handle_input(void)
                               (uint64_t)force);
         if ((int64_t)n != 1) break;
         if (ev.type == INPUT_UAPI_KEY) {
+            if (oobe_ui_active()) {
+                oobe_ui_handle_key((int)ev.code);
+                oobe_poll_completed();
+                g_redraw = 1;
+                continue;
+            }
             if (g_locked) {
                 lock_handle_key((int)ev.code);
                 g_redraw = 1;
@@ -1890,6 +1900,13 @@ static void handle_input(void)
             int up = !lbtn && (g_prev_buttons & 1u);
             int right_down = rbtn && !(g_prev_buttons & 2u);
             g_prev_buttons = ev.buttons;
+
+            if (oobe_ui_active()) {
+                oobe_ui_handle_mouse(ev.x, ev.y, down, up);
+                oobe_poll_completed();
+                g_redraw = 1;
+                continue;
+            }
 
             if (g_locked) {
                 lock_handle_mouse(ev.x, ev.y, down, up);
@@ -4998,6 +5015,49 @@ static void auth_refresh_status(void)
     if (r == 0 && g_auth_status.abi == HEPU_AUTH_ABI) g_auth_status_ok = 1;
 }
 
+/* 读取 /etc/hepushell/config.hsqml 的 UI.skip_oobe（与 hpdesk 同名开关）。
+ * 文件缺失或解析失败默认 0（未配置账户时进入首启向导）。 */
+static int oobe_config_skip(void)
+{
+    int fd = open("/etc/hepushell/config.hsqml", 0);
+    if (fd < 0) return 0;
+    char buf[2048];
+    int n = 0;
+    while (n < (int)sizeof(buf) - 1) {
+        int r = read(fd, buf + n, (size_t)(sizeof(buf) - 1 - n));
+        if (r <= 0) break;
+        n += r;
+    }
+    close(fd);
+    buf[n] = '\0';
+    for (int i = 0; i + 10 < n; i++) {
+        if (buf[i] != 's' || buf[i + 1] != 'k' || buf[i + 2] != 'i' ||
+            buf[i + 3] != 'p' || buf[i + 4] != '_' || buf[i + 5] != 'o' ||
+            buf[i + 6] != 'o' || buf[i + 7] != 'b' || buf[i + 8] != 'e')
+            continue;
+        int j = i + 9;
+        while (j < n && (buf[j] == ' ' || buf[j] == '\t')) j++;
+        if (j >= n || buf[j] != ':') continue;
+        j++;
+        while (j < n && (buf[j] == ' ' || buf[j] == '\t')) j++;
+        if (j < n && buf[j] == '1') return 1;
+        if (j < n && buf[j] == '0') return 0;
+    }
+    return 0;
+}
+
+static void oobe_poll_completed(void)
+{
+    if (!oobe_ui_take_completed()) return;
+    auth_refresh_status();
+    printf("[DESK-SHELL] auth status=%s user=%s role=%d (oobe)\n",
+           g_auth_status_ok && g_auth_status.configured ? "configured" : "none",
+           g_auth_status.user[0] ? g_auth_status.user : "-",
+           (int)g_auth_status.role);
+    g_redraw = 1;
+    notif_push("Hepu OS", "Desktop ready - live status connected", 0);
+}
+
 static int lock_sx(int v) { return (int)((int64_t)v * (int)g_fw / 1024); }
 static int lock_sy(int v) { return (int)((int64_t)v * (int)g_fh / 768); }
 
@@ -5358,6 +5418,7 @@ static void draw_frame(void)
     draw_battery_panel();
     draw_toasts();
     if (g_locked) draw_lock_screen();
+    if (oobe_ui_active()) oobe_ui_render(&g_surf, (int)g_fw, (int)g_fh);
     draw_cursor();
     syscall0(SYS_FB_FLIP);
     g_redraw = 0;
@@ -5424,11 +5485,19 @@ int main(void)
            g_auth_status_ok && g_auth_status.configured ? "configured" : "none",
            g_auth_status.user[0] ? g_auth_status.user : "-",
            (int)g_auth_status.role);
+    if (g_auth_status_ok && !g_auth_status.configured) {
+        if (oobe_config_skip()) {
+            printf("[OOBE] skipped by /etc/hepushell/config.hsqml (skip_oobe=1)\n");
+        } else {
+            oobe_ui_start((int)g_fw, (int)g_fh);
+        }
+    }
     sys_status_poll(0);
     update_clock();
     int ticks = 0;
     g_loop_ticks = 0;
-    notif_push("Hepu OS", "Desktop ready - live status connected", 0);
+    if (!oobe_ui_active())
+        notif_push("Hepu OS", "Desktop ready - live status connected", 0);
     draw_frame();
     printf("[UDESK] scene submitted to LFB\n");
 

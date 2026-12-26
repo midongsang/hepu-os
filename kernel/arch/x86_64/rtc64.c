@@ -39,6 +39,7 @@ typedef struct {
 /* 外部函数 */
 extern void vga_puts(const char *str);
 extern void vga_put_hex(uint64_t val);
+extern void vga_printf(const char *fmt, ...);
 
 /* 端口读写 */
 static inline uint8_t inb(uint16_t port)
@@ -186,6 +187,56 @@ void rtc64_set_utc_offset_min(int minutes)
 int rtc64_get_utc_offset_min(void)
 {
     return g_utc_offset_min;
+}
+
+/* S3b-2: 从 /system.conf 恢复 OOBE 选择的时区偏移（重启后保持）。
+ * 文件缺失/无该键/值越界时维持内核缺省 +480。 */
+void rtc64_load_system_conf(void)
+{
+    extern int auth64_read_config(const char *path, char *buf, int max);
+    char buf[512];
+    int n = auth64_read_config("/system.conf", buf, (int)sizeof(buf));
+    if (n <= 0) return;
+    if (n >= (int)sizeof(buf)) n = (int)sizeof(buf) - 1;
+    buf[n] = '\0';
+    const char *key = "utc_offset_min=";
+    for (int i = 0; i + 15 < n; i++) {
+        int k = 0;
+        while (key[k] && buf[i + k] == key[k]) k++;
+        if (key[k]) continue;
+        int j = i + k;
+        int sign = 1, v = 0, any = 0;
+        if (j < n && buf[j] == '-') { sign = -1; j++; }
+        while (j < n && buf[j] >= '0' && buf[j] <= '9') {
+            v = v * 10 + (buf[j] - '0');
+            any = 1;
+            if (v > 1000000) break;
+            j++;
+        }
+        if (!any) continue;
+        v *= sign;
+        if (v >= -720 && v <= 840) {
+            extern int uart64_puts(int com, const char *str);
+            char lbuf[64];
+            int q = 0;
+            const char *pfx = "[TZ] utc_offset_min=";
+            while (*pfx && q < 60) lbuf[q++] = *pfx++;
+            int tv = v;
+            if (tv < 0) { lbuf[q++] = '-'; tv = -tv; }
+            char tmp[12];
+            int tn = 0;
+            if (tv == 0) tmp[tn++] = '0';
+            while (tv > 0 && tn < (int)sizeof(tmp)) { tmp[tn++] = (char)('0' + tv % 10); tv /= 10; }
+            while (tn > 0) lbuf[q++] = tmp[--tn];
+            const char *sfx = " source=/system.conf\n";
+            while (*sfx && q < 63) lbuf[q++] = *sfx++;
+            lbuf[q] = '\0';
+            g_utc_offset_min = v;
+            uart64_puts(0, lbuf);
+            vga_printf("%s", lbuf);
+        }
+        return;
+    }
 }
 
 void rtc64_local_get_time(rtc64_local_time_t *out)
