@@ -1,0 +1,9 @@
+S2g (2026-12-26) QEMU 1024x768 SMP2 默认 256MB 镜像证据摘要
+镜像: /tmp/s2g_final.img sha256 c4d6637312fc82a1f55b0c59607de7a3813386ce665220ef2d2308075bab3e40
+1. 用户现场修复：Files + Calculator 两窗 F9 平铺到 506x638，应用收到 HDESK_EV_RESIZE 后原生重排，不再缩放整窗位图（01-tiled-files-calc.png）。Calculator 新网格输入 7+8=15 命中正确。
+2. Files 全屏 F11：1024x768 原生重排，列表列宽/行高为原生像素（02-files-fullscreen.png）；退出全屏回到 506x638 重新 reflow；F10 左贴靠 506x638 也原生重排（03-files-snap.png）。
+3. Settings + Terminal F9 平铺：Settings 外观页 3 主题/壁纸/布局/顶栏按 506 宽重排；Terminal 动态列行（04-settings-terminal-tiled.png）。
+4. Notes + Tasks F9 平铺：Notes 编辑区与底栏按 506 宽重排；Tasks 列表按高裁剪（05-notes-tasks-tiled.png）。
+5. 六内置应用 F9 平铺到 506x191：6 应用全部收到 resize 并重排；Calculator 压缩显示区后四行按键完整可操作；Settings 以明确小窗提示代替重叠控件（06-six-window-tiny.png，受 OPEN-DESK-TINY-REFLOW-01 跟踪）。
+6. 串口 4 轮均 0 EXCEPTION / 0 STACK SMASHING / 0 PANIC / 0 FAIL connect / 0 FAIL shm；SHM64 单段上限 2MiB→4MiB（1024 页），满足整屏上限表面 1024x768x4=3MiB；并修复段槽复用失败清理的 double-free 风险。
+7. gate64 desktop/shell --smp 2 双 PASS；check_boot_layout OK (kernel 1,018,120/1,441,792 B, margin 423,672)。

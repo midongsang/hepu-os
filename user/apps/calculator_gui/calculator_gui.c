@@ -11,9 +11,8 @@
 #define WIN_H 400
 #define PAD   12
 #define GAP   8
-#define BTN_W 78
-#define BTN_H 60
 #define GRID_Y 78
+#define FOOT_H 20
 
 static int g_acc;
 static int g_left;
@@ -166,32 +165,57 @@ static void press_key_label(int idx)
     else if (c == 'C') press_clear();
 }
 
-static void rect_for_button(int idx, int *rx, int *ry, int *rw, int *rh)
+/* S2g：按键网格按当前表面尺寸原生重排（不再缩放整张位图）。
+ * 矮窗口（如 6 窗平铺）同步压缩显示区高度，避免按键盖住底栏。 */
+static void calc_layout(hdesk_t *d, int *disp_y, int *disp_h, int *grid_y, int *grid_h)
 {
+    int h = d->surf.h;
+    int dy = 8;
+    int dh = h < 320 ? 30 : 60;
+    int gy = dy + dh + 8;
+    int avail = h - gy - FOOT_H - 2;
+    if (avail < 52) avail = 52;
+    if (disp_y) *disp_y = dy;
+    if (disp_h) *disp_h = dh;
+    if (grid_y) *grid_y = gy;
+    if (grid_h) *grid_h = avail;
+}
+
+static void rect_for_button(hdesk_t *d, int idx, int *rx, int *ry, int *rw, int *rh)
+{
+    int w = d->surf.w;
+    int grid_y, grid_h;
+    calc_layout(d, NULL, NULL, &grid_y, &grid_h);
+    int bw = (w - PAD * 2 - GAP * 3) / 4;
+    if (bw < 20) bw = 20;
+    int bh = (grid_h - GAP * 3) / 4;
+    if (bh < 12) bh = 12;
     int col = idx % 4, row = idx / 4;
-    *rx = PAD + col * (BTN_W + GAP);
-    *ry = GRID_Y + row * (BTN_H + GAP);
-    *rw = BTN_W;
-    *rh = BTN_H;
+    *rx = PAD + col * (bw + GAP);
+    *ry = grid_y + row * (bh + GAP);
+    *rw = bw;
+    *rh = bh;
 }
 
 static void draw_ui(hdesk_t *d)
 {
-    hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
+    int ww = d->surf.w, wh = d->surf.h;
+    hdesk_fill_rect(d, 0, 0, ww, wh, HUI_COLOR_WINDOW);
 
     /* 显示区 */
-    int disp_y = 8, disp_h = 60;
-    hdesk_fill_rect(d, PAD, disp_y, WIN_W - PAD * 2, disp_h, HUI_COLOR_FIELD);
-    hdesk_draw_frame(d, PAD, disp_y, WIN_W - PAD * 2, disp_h, 2, HUI_COLOR_BORDER);
+    int disp_y, disp_h;
+    calc_layout(d, &disp_y, &disp_h, NULL, NULL);
+    hdesk_fill_rect(d, PAD, disp_y, ww - PAD * 2, disp_h, HUI_COLOR_FIELD);
+    hdesk_draw_frame(d, PAD, disp_y, ww - PAD * 2, disp_h, 2, HUI_COLOR_BORDER);
     char disp[24];
     display_str(disp);
     int px = 24;
     int tw = hui_text_width(disp, px);
-    if (tw > WIN_W - PAD * 2 - 24) {
+    if (tw > ww - PAD * 2 - 24) {
         px = 16;
         tw = hui_text_width(disp, px);
     }
-    int tx = WIN_W - PAD - 12 - tw;
+    int tx = ww - PAD - 12 - tw;
     if (tx < PAD + 8) tx = PAD + 8;
     hui_draw_text_px(&d->surf, tx, disp_y + (disp_h - px) / 2, disp, px,
                      g_err ? HUI_COLOR_ERR : HUI_COLOR_TEXT);
@@ -205,7 +229,7 @@ static void draw_ui(hdesk_t *d)
 
     for (int i = 0; i < 16; i++) {
         int rx, ry, rw, rh;
-        rect_for_button(i, &rx, &ry, &rw, &rh);
+        rect_for_button(d, i, &rx, &ry, &rw, &rh);
         const char *k = g_keys[i];
         uint32_t bg = HUI_COLOR_BTN;
         if (k[0] == 'C') bg = HUI_COLOR_ERR;
@@ -216,9 +240,10 @@ static void draw_ui(hdesk_t *d)
         hdesk_draw_frame(d, rx, ry, rw, rh, 2, HUI_COLOR_BORDER);
         uint32_t fg = (k[0] == 'C' || k[0] == '=' || k[0] == '+' || k[0] == '-' ||
                        k[0] == '*' || k[0] == '/') ? HUI_COLOR_WINDOW : HUI_COLOR_TEXT;
-        hui_draw_text_center(&d->surf, rx, ry + 20, rw, k, 3, fg);
+        int ty = ry + (rh - 21) / 2;
+        hui_draw_text_center(&d->surf, rx, ty, rw, k, 3, fg);
     }
-    hdesk_draw_text(d, PAD, WIN_H - 14, "MOUSE OR KEYBOARD    ESC TO EXIT", 1,
+    hdesk_draw_text(d, PAD, wh - 14, "MOUSE OR KEYBOARD    ESC TO EXIT", 1,
                     HUI_COLOR_MUTED);
 }
 
@@ -246,6 +271,7 @@ int main(void)
         printf("[CALC-GUI] FAIL connect\n");
         return 1;
     }
+    hdesk_set_resizable(&d, 1);
     draw_ui(&d);
     if (hdesk_commit(&d) != 0) printf("[CALC-GUI] WARN commit failed\n");
     printf("[CALC-GUI] READY pid=%d win=%d shm=%d\n", getpid(), d.win_id, d.shm_id);
@@ -258,13 +284,16 @@ int main(void)
             int changed = 0;
             if (kind == HDESK_EV_KEY) {
                 changed = handle_key_code(code, &quit);
+            } else if (kind == HDESK_EV_RESIZE) {
+                printf("[CALC-GUI] resize %dx%d reflow\n", d.surf.w, d.surf.h);
+                changed = 1;
             } else if (kind == HDESK_EV_MOUSE) {
                 int pressed = (buttons & 1) && !(g_prev_buttons & 1);
                 g_prev_buttons = buttons;
                 if (pressed) {
                     for (int i = 0; i < 16; i++) {
                         int rx, ry, rw, rh;
-                        rect_for_button(i, &rx, &ry, &rw, &rh);
+                        rect_for_button(&d, i, &rx, &ry, &rw, &rh);
                         if (hdesk_hit(x, y, rx, ry, rw, rh)) {
                             press_key_label(i);
                             changed = 1;

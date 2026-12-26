@@ -9,8 +9,10 @@
 #include "ulib.h"
 #include "hepu/desk.h"
 
-#define WIN_W 720
-#define WIN_H 460
+#define INIT_W 720
+#define INIT_H 460
+static int g_win_w = INIT_W;
+static int g_win_h = INIT_H;
 #define MAX_ENT 14
 #define ROW_Y0 96
 #define ROW_H 23
@@ -284,6 +286,42 @@ static void set_type_label(const char *name, char type, char *out, int cap)
     append_str(out, cap, " FILE");
 }
 
+/* S2g：按当前表面尺寸重排列（不再缩放整张位图）。宽 <430 时隐藏 MODIFIED 列。 */
+static void files_cols(int *date_x, int *size_x, int *show_date)
+{
+    *size_x = g_win_w - 78;
+    if (g_win_w >= 430) {
+        *date_x = *size_x - 172;
+        *show_date = 1;
+    } else {
+        *date_x = 0;
+        *show_date = 0;
+    }
+}
+
+static int files_list_bottom(void)
+{
+    int lim = ROW_Y0 + g_count * ROW_H;
+    int vis = g_win_h - 26;
+    return lim < vis ? lim : vis;
+}
+
+static void props_geom(int *dx, int *dy, int *dw, int *dh)
+{
+    int w = g_win_w - 24, h = g_win_h - 24;
+    if (w > 540) w = 540;
+    if (h > 340) h = 340;
+    if (w < 200) w = 200;
+    if (h < 200) h = 200;
+    if (w > g_win_w - 4) w = g_win_w - 4;
+    if (h > g_win_h - 4) h = g_win_h - 4;
+    *dw = w; *dh = h;
+    *dx = (g_win_w - w) / 2;
+    *dy = (g_win_h - h) / 2;
+    if (*dx < 0) *dx = 0;
+    if (*dy < 0) *dy = 0;
+}
+
 static void draw_button(hdesk_t *d, int x, int y, int w, int h, const char *label)
 {
     hdesk_fill_rect(d, x, y, w, h, HUI_COLOR_BTN);
@@ -294,9 +332,9 @@ static void draw_button(hdesk_t *d, int x, int y, int w, int h, const char *labe
 static void draw_clipped(hdesk_t *d, int x, int y, const char *s, int maxw,
                          int px, uint32_t color)
 {
-    char tmp[64];
+    char tmp[128];
     int i = 0;
-    for (; s[i] && i < 60; i++) tmp[i] = s[i];
+    for (; s[i] && i < 120; i++) tmp[i] = s[i];
     tmp[i] = 0;
     while (i > 1 && hui_text_width(tmp, px) > maxw) tmp[--i] = 0;
     hui_draw_text_px(&d->surf, x, y, tmp, px, color);
@@ -307,8 +345,8 @@ static void draw_ctx_menu(hdesk_t *d)
 {
     if (!g_ctx_open) return;
     int x = g_ctx_x, y = g_ctx_y;
-    if (x + CTX_W > WIN_W - 4) x = WIN_W - 4 - CTX_W;
-    if (y + CTX_H > WIN_H - 4) y = WIN_H - 4 - CTX_H;
+    if (x + CTX_W > g_win_w - 4) x = g_win_w - 4 - CTX_W;
+    if (y + CTX_H > g_win_h - 4) y = g_win_h - 4 - CTX_H;
     if (x < 4) x = 4;
     if (y < 4) y = 4;
     g_ctx_x = x; g_ctx_y = y;
@@ -322,8 +360,8 @@ static void draw_ctx_menu(hdesk_t *d)
 static void draw_props(hdesk_t *d)
 {
     if (!g_props_open) return;
-    int dw = 540, dh = 340;
-    int dx = (WIN_W - dw) / 2, dy = (WIN_H - dh) / 2;
+    int dw, dh, dx, dy;
+    props_geom(&dx, &dy, &dw, &dh);
     hdesk_fill_rect(d, dx, dy, dw, dh, HUI_COLOR_WINDOW);
     hdesk_draw_frame(d, dx, dy, dw, dh, 2, HUI_COLOR_ACCENT);
     hui_draw_text_px(&d->surf, dx + 20, dy + 14, "PROPERTIES", 15, HUI_COLOR_ACCENT);
@@ -386,55 +424,70 @@ static void draw_props(hdesk_t *d)
 
 static void draw_ui(hdesk_t *d)
 {
-    hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
+    hdesk_fill_rect(d, 0, 0, g_win_w, g_win_h, HUI_COLOR_WINDOW);
 
     for (int i = 0; i < 3; i++) draw_button(d, 10 + i * 92, 8, 86, 28, g_nav[i].label);
-    draw_button(d, WIN_W - 104, 8, 94, 28, "REFRESH");
+    draw_button(d, g_win_w - 104, 8, 94, 28, "REFRESH");
 
-    hdesk_fill_rect(d, 10, 42, WIN_W - 20, 26, HUI_COLOR_FIELD);
-    hdesk_draw_frame(d, 10, 42, WIN_W - 20, 26, 2, HUI_COLOR_BORDER);
-    draw_clipped(d, 18, 48, g_path, WIN_W - 36, 13, HUI_COLOR_ACCENT);
+    hdesk_fill_rect(d, 10, 42, g_win_w - 20, 26, HUI_COLOR_FIELD);
+    hdesk_draw_frame(d, 10, 42, g_win_w - 20, 26, 2, HUI_COLOR_BORDER);
+    draw_clipped(d, 18, 48, g_path, g_win_w - 36, 13, HUI_COLOR_ACCENT);
 
-    /* 列头 */
+    /* 列头（S2g 响应式列位置） */
+    int date_x, size_x, show_date;
+    files_cols(&date_x, &size_x, &show_date);
+    int name_max = (show_date ? date_x : size_x) - 52 - 8;
+    if (name_max < 24) name_max = 24;
     hui_draw_text_px(&d->surf, 52, 78, "NAME", 12, HUI_COLOR_ACCENT);
-    hui_draw_text_px(&d->surf, 386, 78, "MODIFIED", 12, HUI_COLOR_ACCENT);
-    hui_draw_text_px(&d->surf, 626, 78, "SIZE", 12, HUI_COLOR_ACCENT);
+    if (show_date)
+        hui_draw_text_px(&d->surf, date_x, 78, "MODIFIED", 12, HUI_COLOR_ACCENT);
+    hui_draw_text_px(&d->surf, size_x, 78, "SIZE", 12, HUI_COLOR_ACCENT);
 
     if (g_status) {
         hui_draw_text_px(&d->surf, 20, ROW_Y0 + 14, g_err, 13, HUI_COLOR_ERR);
     } else {
         for (int i = 0; i < g_count; i++) {
             int y = ROW_Y0 + i * ROW_H;
+            if (y + ROW_H - 2 > g_win_h - 24) break;
             int isdir = (g_types[i] == 'd');
-            hdesk_fill_rect(d, 12, y, WIN_W - 24, ROW_H - 2,
+            hdesk_fill_rect(d, 12, y, g_win_w - 24, ROW_H - 2,
                             (i & 1) ? HUI_COLOR_ROW_ALT : HUI_COLOR_ROW);
             if (g_ctx_open && g_ctx_row == i)
-                hdesk_draw_frame(d, 12, y, WIN_W - 24, ROW_H - 2, 2, HUI_COLOR_ACCENT);
+                hdesk_draw_frame(d, 12, y, g_win_w - 24, ROW_H - 2, 2, HUI_COLOR_ACCENT);
             hdesk_draw_text(d, 18, y + 4, isdir ? "[D]" : "[F]", 1,
                             isdir ? HUI_COLOR_ACCENT : HUI_COLOR_MUTED);
-            draw_clipped(d, 52, y + 4, g_names[i], 326, 13, HUI_COLOR_TEXT);
+            draw_clipped(d, 52, y + 4, g_names[i], name_max, 13, HUI_COLOR_TEXT);
             char tb[32];
-            fmt_time(g_mtime[i], tb, sizeof(tb));
-            hui_draw_text_px(&d->surf, 386, y + 4, tb, 12, HUI_COLOR_MUTED);
+            if (show_date) {
+                fmt_time(g_mtime[i], tb, sizeof(tb));
+                hui_draw_text_px(&d->surf, date_x, y + 4, tb, 12, HUI_COLOR_MUTED);
+            }
             fmt_size(g_sizes[i], isdir, tb, sizeof(tb));
-            hui_draw_text_px(&d->surf, 638, y + 4, tb, 12, HUI_COLOR_MUTED);
+            hui_draw_text_px(&d->surf, size_x, y + 4, tb, 12, HUI_COLOR_MUTED);
         }
         if (g_count == 0)
             hui_draw_text_px(&d->surf, 20, ROW_Y0 + 14, "(EMPTY DIRECTORY)", 13,
                              HUI_COLOR_MUTED);
     }
 
-    char info[120];
+    char info[160];
     copy_str(info, sizeof(info), "ENTRIES ");
     char nb[16];
     itoa(g_total, nb, 10); append_str(info, sizeof(info), nb);
-    append_str(info, sizeof(info), "  - CLICK DIR TO OPEN  RIGHT-CLICK PROPERTIES  ESC EXIT");
-    hui_draw_text_px(&d->surf, 14, WIN_H - 21, info, 11, HUI_COLOR_MUTED);
+    if (g_win_w < 640)
+        append_str(info, sizeof(info), "  - DIR=OPEN  RCLICK=PROPERTIES  ESC=EXIT");
+    else
+        append_str(info, sizeof(info), "  - CLICK DIR TO OPEN  RIGHT-CLICK PROPERTIES  ESC EXIT");
+    draw_clipped(d, 14, g_win_h - 21, info, g_win_w - 28, 11, HUI_COLOR_MUTED);
 
     if (g_ticks - g_msg_ticks < 300 && g_msg[0]) {
-        hdesk_fill_rect(d, 300, 42, WIN_W - 310, 26, HUI_COLOR_ROW);
-        hdesk_draw_frame(d, 300, 42, WIN_W - 310, 26, 2, HUI_COLOR_ACCENT);
-        draw_clipped(d, 308, 48, g_msg, WIN_W - 326, 12, HUI_COLOR_ERR);
+        int mw = 180;
+        if (mw > g_win_w - 20) mw = g_win_w - 20;
+        int mx = g_win_w - 10 - mw;
+        if (mx < 10) mx = 10;
+        hdesk_fill_rect(d, mx, 42, mw, 26, HUI_COLOR_ROW);
+        hdesk_draw_frame(d, mx, 42, mw, 26, 2, HUI_COLOR_ACCENT);
+        draw_clipped(d, mx + 8, 48, g_msg, mw - 16, 12, HUI_COLOR_ERR);
     }
 
     draw_ctx_menu(d);
@@ -501,10 +554,11 @@ int main(void)
 {
     printf("[FILES-GUI] start pid=%d\n", getpid());
     hdesk_t d;
-    if (hdesk_connect(&d, WIN_W, WIN_H, "FILES") != 0) {
+    if (hdesk_connect(&d, g_win_w, g_win_h, "FILES") != 0) {
         printf("[FILES-GUI] FAIL connect\n");
         return 1;
     }
+    hdesk_set_resizable(&d, 1);
     hui_theme_load();
     load_dir(g_path);
     draw_ui(&d);
@@ -515,7 +569,13 @@ int main(void)
     while (!quit) {
         int kind, code, x, y, buttons;
         while (hdesk_poll_event(&d, &kind, &code, &x, &y, &buttons)) {
-            if (kind == HDESK_EV_KEY) {
+            if (kind == HDESK_EV_RESIZE) {
+                g_win_w = d.surf.w;
+                g_win_h = d.surf.h;
+                g_ctx_open = 0;
+                printf("[FILES-GUI] resize %dx%d reflow\n", g_win_w, g_win_h);
+                g_need_draw = 1;
+            } else if (kind == HDESK_EV_KEY) {
                 if (code == 27) {
                     if (g_props_open) { g_props_open = 0; g_need_draw = 1; }
                     else if (g_ctx_open) { g_ctx_open = 0; g_need_draw = 1; }
@@ -537,8 +597,8 @@ int main(void)
 
                 if (g_props_open) {
                     if (!lp) continue;
-                    int dw = 540, dh = 340;
-                    int dx = (WIN_W - dw) / 2, dy = (WIN_H - dh) / 2;
+                    int dw, dh, dx, dy;
+                    props_geom(&dx, &dy, &dw, &dh);
                     if (hdesk_hit(x, y, dx + dw - 240, dy + dh - 44, 100, 28)) {
                         prop_apply();
                         g_need_draw = 1;
@@ -582,8 +642,8 @@ int main(void)
                 }
 
                 if (rp) {
-                    if (x >= 12 && x < WIN_W - 12 && y >= ROW_Y0 &&
-                        y < ROW_Y0 + g_count * ROW_H) {
+                    if (x >= 12 && x < g_win_w - 12 && y >= ROW_Y0 &&
+                        y < files_list_bottom()) {
                         g_ctx_row = (y - ROW_Y0) / ROW_H;
                         g_ctx_x = x; g_ctx_y = y;
                         g_ctx_open = 1;
@@ -595,7 +655,7 @@ int main(void)
                 }
 
                 int changed = 0;
-                if (hdesk_hit(x, y, WIN_W - 104, 8, 94, 28)) {
+                if (hdesk_hit(x, y, g_win_w - 104, 8, 94, 28)) {
                     load_dir(g_path);
                     changed = 1;
                 } else {
@@ -608,8 +668,8 @@ int main(void)
                         }
                     }
                 }
-                if (!changed && x >= 12 && x < WIN_W - 12 && y >= ROW_Y0 &&
-                    y < ROW_Y0 + g_count * ROW_H) {
+                if (!changed && x >= 12 && x < g_win_w - 12 && y >= ROW_Y0 &&
+                    y < files_list_bottom()) {
                     int row = (y - ROW_Y0) / ROW_H;
                     if (row >= 0 && row < g_count) {
                         changed = handle_click(g_names[row], g_types[row]);

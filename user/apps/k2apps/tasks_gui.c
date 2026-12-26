@@ -5,8 +5,10 @@
 #include "ulib.h"
 #include "hepu/desk.h"
 
-#define WIN_W 720
-#define WIN_H 420
+#define INIT_W 720
+#define INIT_H 420
+static int g_win_w = INIT_W;
+static int g_win_h = INIT_H;
 #define MAXPROC 8
 
 struct hep_ps_entry {
@@ -45,10 +47,10 @@ static void refresh_tasks(void)
 
 static void draw_ui(hdesk_t *d)
 {
-    hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
+    hdesk_fill_rect(d, 0, 0, g_win_w, g_win_h, HUI_COLOR_WINDOW);
 
-    hdesk_fill_rect(d, 10, 8, WIN_W - 20, 26, HUI_COLOR_FIELD);
-    hdesk_draw_frame(d, 10, 8, WIN_W - 20, 26, 2, HUI_COLOR_BORDER);
+    hdesk_fill_rect(d, 10, 8, g_win_w - 20, 26, HUI_COLOR_FIELD);
+    hdesk_draw_frame(d, 10, 8, g_win_w - 20, 26, 2, HUI_COLOR_BORDER);
     hdesk_draw_text(d, 18, 15, "PID   PPID  STATE   PAGES   NAME", 2, HUI_COLOR_ACCENT);
 
     if (g_rc < 0) {
@@ -58,7 +60,8 @@ static void draw_ui(hdesk_t *d)
     }
     for (int i = 0; i < g_n && i < MAXPROC; i++) {
         int y = 44 + i * 34;
-        hdesk_fill_rect(d, 12, y - 2, WIN_W - 24, 30,
+        if (y + 30 > g_win_h - 30) break;
+        hdesk_fill_rect(d, 12, y - 2, g_win_w - 24, 30,
                         (i & 1) ? HUI_COLOR_ROW_ALT : HUI_COLOR_ROW);
         char row[96];
         int p = 0;
@@ -85,17 +88,18 @@ static void draw_ui(hdesk_t *d)
     const char *b = " / 8 MAX   AUTO REFRESH 1S   R=REFRESH   ESC=EXIT";
     for (; *b && p < 126; b++) foot[p++] = *b;
     foot[p] = 0;
-    hdesk_draw_text(d, 14, WIN_H - 26, foot, 1, HUI_COLOR_MUTED);
+    hdesk_draw_text(d, 14, g_win_h - 26, foot, 1, HUI_COLOR_MUTED);
 }
 
 int main(void)
 {
     printf("[TASKS-GUI] start pid=%d\n", getpid());
     hdesk_t d;
-    if (hdesk_connect(&d, WIN_W, WIN_H, "TASKS") != 0) {
+    if (hdesk_connect(&d, g_win_w, g_win_h, "TASKS") != 0) {
         printf("[TASKS-GUI] FAIL connect\n");
         return 1;
     }
+    hdesk_set_resizable(&d, 1);
     hui_theme_load();
     refresh_tasks();
     draw_ui(&d);
@@ -107,7 +111,12 @@ int main(void)
         int kind, code, x, y, buttons;
         while (hdesk_poll_event(&d, &kind, &code, &x, &y, &buttons)) {
             (void)x; (void)y; (void)buttons;
-            if (kind == HDESK_EV_KEY) {
+            if (kind == HDESK_EV_RESIZE) {
+                g_win_w = d.surf.w;
+                g_win_h = d.surf.h;
+                printf("[TASKS-GUI] resize %dx%d reflow\n", g_win_w, g_win_h);
+                g_need_draw = 1;
+            } else if (kind == HDESK_EV_KEY) {
                 if (code == 27) quit = 1;
                 else if (code == 'r' || code == 'R') refresh_tasks();
             }

@@ -209,6 +209,7 @@ source_of_truth: frontmatter of docs/*
 - [hpdesk 外观迁入 S2b③a：字体/图标/光标与桌面几何收口（2026-12-26）](status/HPDESK_SKIN_S2B3_FONT_ICON_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2b：壁纸/布局持久化与主题联动（2026-12-26）](status/HPDESK_SKIN_S2B_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2a：统一标题栏与主题同步（2026-12-26）](status/HPDESK_SKIN_S2_RING3_2026-12-26.md)
+- [hpdesk 能力迁入 S2g：内置应用真实 resize/reflow，平铺/贴靠/最大化/全屏不再拉伸](status/HPDESK_TILE_REFLOW_S2G_RING3_2026-12-26.md)
 - [hpdesk 外观 S2b③a+：顶栏显示模式 FULL/COMPACT/HIDDEN 可切换与持久化（2026-12-26）](status/HPDESK_TOPBAR_DISPLAY_MODES_RING3_2026-12-26.md)
 - [hpdesk 窗口管理与工作区 S2e：ring3 桌面 16 窗口/贴靠平铺/切换器/全屏/4 工作区/右键菜单（2026-12-26）](status/HPDESK_WINDOW_MANAGER_S2E_RING3_2026-12-26.md)
 - [M5-01 过渡验证：xash3d 在 HepuOS 上加载 de_dust 首帧（2026-12-21）](status/M5_01_XASH_DE_DUST_2026-12-21.md)

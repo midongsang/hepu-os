@@ -14,7 +14,7 @@ based_on: 5e71c4a
 
 ## 1. 总览
 
-- **已迁可用**：hpdesk 外观壳（顶栏/时钟岛/左侧栏/底部指示/浅暖窗口/三主题同步/字体图标光标/Xcursor）、PNG 壁纸与五种布局、独立程序启动器（S2c，含侧栏 16 外部槽位/滚动/收起持久化）、8 页设置中心壳与 Appearance 真实后端/About 只读（S2d）、16 窗口管理/边缘缩放/贴靠平铺/任务切换器/基础全屏/4 工作区/桌面与窗口右键菜单（S2e）、内置应用单实例与 Files 日期列/行右键属性/权限 R/W/X+chmod、应用内容区右键转发、平铺盒式滤波可读性（S2f）、README 所列 6 个内置应用的启动与外观、外部 HUG3 非 X11 应用的启动链与缺库弹窗（D2a/S2c）。
+- **已迁可用**：hpdesk 外观壳（顶栏/时钟岛/左侧栏/底部指示/浅暖窗口/三主题同步/字体图标光标/Xcursor）、PNG 壁纸与五种布局、独立程序启动器（S2c，含侧栏 16 外部槽位/滚动/收起持久化）、8 页设置中心壳与 Appearance 真实后端/About 只读（S2d）、16 窗口管理/边缘缩放/贴靠平铺/任务切换器/基础全屏/4 工作区/桌面与窗口右键菜单（S2e）、内置应用单实例与 Files 日期列/行右键属性/权限 R/W/X+chmod、应用内容区右键转发（S2f）、内置 6 应用真实 resize/reflow 与合成器能力协商（S2g，平铺/贴靠/全屏不再拉伸，极小车窗/拖拽实时/外部旧应用边界见 `OPEN-DESK-TINY-REFLOW-01`）、README 所列 6 个内置应用的启动与外观、外部 HUG3 非 X11 应用的启动链与缺库弹窗（D2a/S2c）。
 - **最大缺口**：不是外观，而是剩余的 **桌面交互能力**：窗口管理（缩放/贴靠/工作区/切换器/右键菜单与预测锥）、控制中心与通知、锁屏/登录/OOBE、实时状态（音量/亮度/电量/网络）、系统工具应用与内置应用深度，以及设置中心其余 6 页的后端接线。
 - **原则**：继续在 ring3 `desk_shell` 与用户态应用里实现；不把桌面搬回内核、不平行维护第二套产品、不把 hpdesk 占位窗口（Browser/App Store 等）算成待迁真实能力；依赖后端未就绪的项在设置页明确禁用标“待后端”，不写假功能。
 
@@ -43,9 +43,10 @@ based_on: 5e71c4a
 |---|---|---|---|---|
 | 基础窗口操作 | 新建/聚焦/拖拽/最小化/最大化/还原/关闭/任务条 | 已有拖拽、最小化、最大化/还原、关闭、任务条恢复 | ✅ | — |
 | 窗口数量上限 | `HS_MAX_WINDOWS` 32 | `MAX_WINS` 16（S2e；SHM 32 段/进程槽 24/IPC 队列 24 支撑） | 🟡 | ✅ S2e 已提到 16 并实测第 17 个拒接；32 待容量评估（S2e-2） |
-| 边缘缩放 | `hs_window_resize_begin_at/move/end` | 6px 内侧+3px 外沿热区，仅最上层窗口，`resize start/end` | ✅ | ✅ S2e 已完成并截图/串口验证 |
+| 边缘缩放 | `hs_window_resize_begin_at/move/end` | 6px 内侧+3px 外沿热区，仅最上层窗口，`resize start/end`；松开后发 `HDESK_EV_RESIZE` 原生 reflow（S2g） | ✅ | ✅ S2e 已完成并截图/串口验证；拖拽过程中仍为缩放过渡，见 `OPEN-DESK-TINY-REFLOW-01` |
+| 应用真实 resize/reflow | hpdesk 直接重绘各窗口内容 | ✅ S2g：`HDESK_MSG_CAPS`/`HDESK_CAP_RESIZE` + `HDESK_EV_RESIZE`，整屏上限 SHM + 固定 stride，6 内置应用原生重排；旧应用保留盒式滤波回退 | ✅（常规槽位）/ 🟡（极小车窗/拖拽实时/外部适配） | `OPEN-DESK-TILE-RESIZE-01` 已关闭；见 `OPEN-DESK-TINY-REFLOW-01`（P2） |
 | 拖拽贴靠/平铺焦点窗口 | `hs_window_tile`、`hpdesk_tile_focused`、拖拽带 | 左/右/顶贴靠预览与还原；F9 当前区网格平铺；F10 焦点左右贴靠 | ✅ | ✅ S2e 基础完成；高级 TILE/BSP/COLUMNS 布局归 S2e-2 |
-| 窗口全屏模式 | `hs_window_set_fullscreen`（immersive/content 位）、`hpdesk_fullscreen_active` | F11 基础全屏（隐藏顶栏/任务栏/指示条，表面整屏缩放，可还原） | ✅ | ✅ S2e 基础完成；D2b/X11 走 `OPEN-D2-X11-01` |
+| 窗口全屏模式 | `hs_window_set_fullscreen`（immersive/content 位）、`hpdesk_fullscreen_active` | F11 基础全屏（隐藏顶栏/任务栏/指示条，可还原）；S2g 起内置应用收到 1024×768 `HDESK_EV_RESIZE` 原生重排（旧应用缩放回退） | ✅ | ✅ S2e 基础完成；S2g 全屏 reflow 已验证；D2b/X11 走 `OPEN-D2-X11-01` |
 | 任务切换器/循环焦点 | `hs_switcher_render`、`hpdesk_cycle_window_focus` | F1 卡片切换器（当前工作区、F1/Tab 循环、Enter/点击切换、Esc 取消，暗化遮罩） | ✅ | ✅ S2e 已完成 |
 | 工作区 | `HS_MAX_WORKSPACES` 9：切换、移动窗口到上下工作区、命名、指示 | 4 个真实工作区：底部胶囊/数字键 1..4/F6-F8 切换与移动窗口、任务条按区过滤、空区无任务条 | 🟡 | ✅ S2e 基础 4 工作区完成；9 工作区/命名与更多快捷键留 S2e-2/S3e |
 | 右键菜单与菜单交互容错 | 桌面四操作菜单、窗口关闭菜单；嵌套菜单可用预测锥（prediction cone）保持子菜单 | 桌面 4 项（REFRESH/OPEN FILES/DISPLAY/TASKS）+ 窗口 2 项（CLOSE/CANCEL）；贴边翻转、24px 热区、180ms 延迟关闭、键盘操作 | 🟡 | ✅ S2e 单层菜单已完成并修复 usb-tablet 右键解析；预测锥待未来出现多级子菜单/飞出项时与该多级菜单一起实现（本阶段无子菜单，不宣称已实现） |
@@ -132,7 +133,8 @@ based_on: 5e71c4a
 2. **S2c 程序启动器页**：✅ 已完成（2026-12-26）——空格/顶栏左区/COMPACT 胶囊入口唤起 500×350 搜索卡片；前缀过滤、6 列×3 可见行网格、方向键/回车/Esc/鼠标点选/滚动条；内置 6 + 外部 HUG3（16 槽，总 22）统一列出；侧栏 4×3 可见 + 滚动条/键控滚动 + 收起状态持久化 `/data/k2_sidebar_open`；仅鼠标滚轮受输入 ABI 限制未做（`OPEN-DESK-WHEEL-01`，P2）；见 [S2c 状态](../status/HPDESK_LAUNCHER_S2C_RING3_2026-12-26.md)。
 3. **S2d 完整设置中心（页壳先行）**：✅ 已完成（2026-12-26）——左侧 8 页导航（Appearance/Panels/System/About/Display/Accounts/Battery/Input）+ 右侧内容页 + 底部真实状态栏；Appearance 接完整真实后端（3 主题/6 壁纸/5 布局/3 顶栏模式写 `/data/k2_*`），About 为真实只读信息；其余 6 页禁用并标注 `PENDING BACKEND`，点击只打日志不改状态；QEMU 1024×768 SMP2 14 张截图 + `gate64 desktop/shell --smp 2` 双 PASS、0 PANIC/EXCEPTION/STACK SMASH；见 [S2d 状态](../status/HPDESK_SETTINGS_S2D_RING3_2026-12-26.md)。后续后端就绪后只逐项点亮，不重做页壳。
 4. **S2e 窗口管理与工作区**：✅ 已完成（2026-12-26）——窗口上限 6→16、边缘缩放、拖拽贴靠/平铺、任务切换器、全屏基础、真实工作区（切换/移动窗口/指示条），替换当前固定高亮 0 号的假指示；**右键菜单**：桌面四操作 + 窗口关闭/取消、贴边翻转；**菜单交互容错**：单层桌面/窗口右键菜单已做贴边翻转、24px 热区 + 180ms 延迟关闭；预测锥（prediction cone）口径为“菜单含子菜单/飞出项时启用”，本阶段单层无子菜单未引入多级，故留待未来多级菜单一起实现并验证。QEMU 27 张截图 + 3 份串口 + `gate64 desktop/shell --smp 2` 双 PASS；详见 [S2e 状态](../status/HPDESK_WINDOW_MANAGER_S2E_RING3_2026-12-26.md)。
-5. **S2f 应用与交互修复**：✅ 已完成（2026-12-26）——内置应用单实例；Files 日期列/行右键属性/权限 R/W/X + `SYS_CHMOD`；应用内容区右键转发、标题栏/桌面保留合成器菜单；平铺盒式滤波提升可读性；ext2 inode 时间戳与 `ulib.h` printf `%03o` 支持；9 张截图 + 串口 + `gate64 desktop/shell --smp 2` 双 PASS。残留 `OPEN-DESK-TILE-RESIZE-01`、`OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01`（P2）。详见 [S2f 状态](../status/HPDESK_FILES_S2F_RING3_2026-12-26.md)。
+5. **S2f 应用与交互修复**：✅ 已完成（2026-12-26）——内置应用单实例；Files 日期列/行右键属性/权限 R/W/X + `SYS_CHMOD`；应用内容区右键转发、标题栏/桌面保留合成器菜单；平铺盒式滤波提升可读性（已由 S2g 原生 reflow 取代）；ext2 inode 时间戳与 `ulib.h` printf `%03o` 支持；9 张截图 + 串口 + `gate64 desktop/shell --smp 2` 双 PASS。`OPEN-DESK-TILE-RESIZE-01` 已由 S2g 关闭，残留 `OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01`（P2）。详见 [S2f 状态](../status/HPDESK_FILES_S2F_RING3_2026-12-26.md)。
+5b. **S2g 真实 resize/reflow**：✅ 已完成（2026-12-26）——`desk.h`/`desk_client.c` 新增 `HDESK_MSG_CAPS`/`HDESK_CAP_RESIZE`/`HDESK_EV_RESIZE` 与 `hdesk_set_resizable()`；`desk_shell` 连接按整屏上限（3 MiB）分配 SHM、固定 `surf_stride` 并在平铺/贴靠/还原/全屏/拖拽还原/边缘 resize 结束发送事件；Files/Calculator/Terminal/Notes/Tasks/Settings 原生重排；未声明能力旧应用保留盒式滤波缩放；`shm64.c` 单段上限 2→4 MiB 并修复失败清理 double-free 风险。6 张截图（两窗 506×638、Files 全屏/贴靠、Settings+Terminal、Notes+Tasks、六窗 506×191）+ 4 轮串口 + `gate64 desktop/shell --smp 2` 双 PASS、0 PANIC/EXCEPTION/STACK SMASH、boot-layout OK。新残留 `OPEN-DESK-TINY-REFLOW-01`（P2，极小车窗 Settings 滚动/紧凑、拖拽实时 reflow、外部应用适配）。详见 [S2g 状态](../status/HPDESK_TILE_REFLOW_S2G_RING3_2026-12-26.md)、证据 `docs/status/evidence-hpdesk-tile-reflow-s2g-2026-12-26/`。
 6. **S3a 控制中心与通知**：顶栏状态从静态图标变可点击；控制中心（网络/音量/亮度/电量/电源菜单/主题快捷）；通知 toast/中心/位置/关闭清空；ACPI 电量接入；托盘与媒体仅在有真实后端时提供。
 7. **S3d-1 内置应用基础补齐**：Tasks 行选择 + 结束任务二次确认；Files 复制/删除/重命名/打开与查看器浮层；Editor 独立应用与从 Files 打开；About 窗口；随手修此过程中发现的缺陷并登记/修完。
 8. **S3b 锁屏/登录/账户/OOBE/语言与 IME**：锁屏快照+时钟、登录/账户/改密、OOBE 首启、中文字体子集与 English/中文切换、IME 模式/候选；先做锁屏/登录/OOBE 与 CJK 基础，再补完整 IME。
@@ -155,8 +157,8 @@ based_on: 5e71c4a
 
 - 每个阶段必须：全新默认 64 位镜像 QEMU SMP2 截图 + 串口关键日志 + `gate64 --mode desktop` PASS（涉及 shell/应用时同时 `--mode shell` 回归）+ 证据归档 + 更新状态文档/`OPEN_BUGS.md`/`ROADMAP.md` 后提交推送；不把未完成写成已完成。
 - 依赖关系：S3a 电量/亮度/音量依赖真实内核/固件/音频后端（无后端则按钮禁用并说明原因）；S3b 账户/改密依赖既有认证能力，IME 依赖 CJK 字体子集；S3c 分辨率/缩放依赖 64 位显示模式后端；S3d-2 USB/磁盘依赖 ext2/USB 存储后端；D2b 与主线 `OPEN-D2-X11-01` 并行不重复实现。
-- 当前已登记但未关闭：`OPEN-DESK-SKIN-01`（外观尾项 + S2c/S2d/S2e/S2f 等能力对齐持续挂靠）、`OPEN-DESK-PID-01`（P2）、`OPEN-DESK-TILE-RESIZE-01`（P2）、`OPEN-DESK-FILETIME-01`（P2）、`OPEN-DESK-TZ-01`（P2）、`OPEN-D2-X11-01`、`OPEN-DEV-HUG3-01`。
+- 当前已登记但未关闭：`OPEN-DESK-SKIN-01`（外观尾项 + S2c/S2d/S2e/S2f/S2g 等能力对齐持续挂靠）、`OPEN-DESK-PID-01`（P2）、`OPEN-DESK-TINY-REFLOW-01`（P2，S2g 新登记）、`OPEN-DESK-FILETIME-01`（P2）、`OPEN-DESK-TZ-01`（P2）、`OPEN-DESK-WHEEL-01`（P2）、`OPEN-D2-X11-01`、`OPEN-DEV-HUG3-01`；`OPEN-DESK-TILE-RESIZE-01` 已关闭。
 
 ## 5. 当前唯一执行起点
 
-D2a 外部应用网格复测、**S2c 程序启动器页**、**S2d 完整设置中心**、**S2e 窗口管理/工作区**与 **S2f 应用与交互修复**均已完成，按 P1 顺序进入 **S3a 控制中心与通知**；随后 S3d-1 → S3b。S2f P2 残留（`OPEN-DESK-TILE-RESIZE-01` → `OPEN-DESK-FILETIME-01` → `OPEN-DESK-TZ-01`）排在 S3a 后、S3b 前按需插入，不影响 P1 主线。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。
+D2a 外部应用网格复测、**S2c 程序启动器页**、**S2d 完整设置中心**、**S2e 窗口管理/工作区**、**S2f 应用与交互修复**与 **S2g 真实 resize/reflow**均已完成，按 P1 顺序进入 **S3a 控制中心与通知**；随后 S3d-1 → S3b。S2g 新残留 `OPEN-DESK-TINY-REFLOW-01`（P2）与既有 `OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01` 排在 S3a 后、S3b 前按需插入，不影响 P1 主线。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。

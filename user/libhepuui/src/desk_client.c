@@ -192,6 +192,17 @@ int hdesk_connect(hdesk_t *d, int width, int height, const char *title)
     return 0;
 }
 
+int hdesk_set_resizable(hdesk_t *d, int on)
+{
+    if (!d || !d->connected) return -1;
+    hdesk_wire_t w;
+    memset(&w, 0, sizeof(w));
+    w.type = HDESK_MSG_CAPS;
+    w.win_id = (uint32_t)d->win_id;
+    w.a = on ? (int)HDESK_CAP_RESIZE : 0;
+    return send_wire(d->desk_pid, &w);
+}
+
 int hdesk_poll_event(hdesk_t *d, int *kind, int *code, int *x, int *y, int *buttons)
 {
     if (!d || !d->connected) return 0;
@@ -203,6 +214,15 @@ int hdesk_poll_event(hdesk_t *d, int *kind, int *code, int *x, int *y, int *butt
         hdesk_wire_t w;
         memcpy(&w, g_rx.data, sizeof(w));
         if ((int)w.win_id != d->win_id) continue;
+        if ((int)w.a == HDESK_EV_RESIZE) {
+            int nw = (int)w.c, nh = (int)w.d;
+            if (nw < 1 || nh < 1) continue;
+            /* 合成器在连接时为窗口分配了整屏上限缓冲，stride 保持分配时的值；
+             * resize 只改变可见 w/h，绘制函数全部按 stride 寻址。 */
+            if (nw > d->surf.stride) nw = d->surf.stride;
+            d->surf.w = nw;
+            d->surf.h = nh;
+        }
         if (kind) *kind = (int)w.a;
         if (code) *code = (int)w.b;
         if (x) *x = (int)w.c;
