@@ -98,17 +98,15 @@ static void draw_button(hdesk_t *d, int x, int y, int w, int h, const char *labe
 static void draw_ui(hdesk_t *d)
 {
     hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
-    hdesk_fill_rect(d, 0, 0, WIN_W, 34, HUI_COLOR_TOPBAR);
-    hdesk_draw_text(d, 12, 10, "FILES  USERSPACE FILE MANAGER", 2, HUI_COLOR_TEXT);
 
-    for (int i = 0; i < 3; i++) draw_button(d, 10 + i * 92, 40, 86, 28, g_nav[i].label);
-    draw_button(d, WIN_W - 104, 40, 94, 28, "REFRESH");
+    for (int i = 0; i < 3; i++) draw_button(d, 10 + i * 92, 8, 86, 28, g_nav[i].label);
+    draw_button(d, WIN_W - 104, 8, 94, 28, "REFRESH");
 
-    hdesk_fill_rect(d, 10, 74, WIN_W - 20, 28, 0x00EFE6D7);
-    hdesk_draw_frame(d, 10, 74, WIN_W - 20, 28, 2, HUI_COLOR_BORDER);
-    hdesk_draw_text(d, 18, 81, g_path, 2, HUI_COLOR_ACCENT);
+    hdesk_fill_rect(d, 10, 42, WIN_W - 20, 28, HUI_COLOR_FIELD);
+    hdesk_draw_frame(d, 10, 42, WIN_W - 20, 28, 2, HUI_COLOR_BORDER);
+    hdesk_draw_text(d, 18, 49, g_path, 2, HUI_COLOR_ACCENT);
 
-    int y0 = 110;
+    int y0 = 78;
     if (g_status) {
         hdesk_draw_text(d, 20, y0 + 20, g_err, 2, HUI_COLOR_ERR);
     } else {
@@ -116,7 +114,7 @@ static void draw_ui(hdesk_t *d)
             int y = y0 + i * 22;
             int isdir = (g_types[i] == 'd');
             hdesk_fill_rect(d, 12, y, WIN_W - 24, 20,
-                            (i & 1) ? 0x00F4EDE1 : 0x00FAF4EA);
+                            (i & 1) ? HUI_COLOR_ROW_ALT : HUI_COLOR_ROW);
             hdesk_draw_text(d, 20, y + 3, isdir ? "[D]" : "[F]", 1,
                             isdir ? HUI_COLOR_ACCENT : HUI_COLOR_MUTED);
             hdesk_draw_text(d, 62, y + 2, g_names[i], 1, HUI_COLOR_TEXT);
@@ -157,6 +155,7 @@ int main(void)
         printf("[FILES-GUI] FAIL connect\n");
         return 1;
     }
+    hui_theme_load();
     load_dir(g_path);
     draw_ui(&d);
     hdesk_commit(&d);
@@ -177,12 +176,12 @@ int main(void)
                 prev_buttons = buttons;
                 if (!pressed) continue;
                 int changed = 0;
-                if (hdesk_hit(x, y, WIN_W - 104, 40, 94, 28)) {
+                if (hdesk_hit(x, y, WIN_W - 104, 8, 94, 28)) {
                     load_dir(g_path);
                     changed = 1;
                 } else {
                     for (int i = 0; i < 3; i++) {
-                        if (hdesk_hit(x, y, 10 + i * 92, 40, 86, 28)) {
+                        if (hdesk_hit(x, y, 10 + i * 92, 8, 86, 28)) {
                             strcpy(g_path, g_nav[i].path);
                             load_dir(g_path);
                             changed = 1;
@@ -190,8 +189,8 @@ int main(void)
                         }
                     }
                 }
-                if (!changed && x >= 12 && x < WIN_W - 12 && y >= 110) {
-                    int row = (y - 110) / 22;
+                if (!changed && x >= 12 && x < WIN_W - 12 && y >= 78) {
+                    int row = (y - 78) / 22;
                     if (row >= 0 && row < g_count) {
                         changed = handle_click(g_names[row], g_types[row]);
                         if (changed) load_dir(g_path);
@@ -206,6 +205,7 @@ int main(void)
             g_need_draw = 0;
         }
         ticks++;
+        if ((ticks % 32) == 0 && hui_theme_poll()) g_need_draw = 1;
         if (ticks > 20 && g_status && g_err[0] && streq(g_err, "LOADING")) {
             load_dir(g_path);
             g_need_draw = 1;

@@ -7,6 +7,7 @@
 
 #define WIN_W 620
 #define WIN_H 420
+#define THEME_Y 112
 #define O_WRONLY 1
 #define O_CREAT  0x40
 
@@ -42,11 +43,11 @@ static void write_theme(int t)
 static void rect_button(hdesk_t *d, int idx)
 {
     int x = 24 + (idx % 3) * 190;
-    int y = 130;
+    int y = THEME_Y;
     hdesk_fill_rect(d, x, y, 172, 86, g_swatch[idx]);
     hdesk_draw_frame(d, x, y, 172, 86, g_theme == idx + 1 ? 4 : 2,
                      g_theme == idx + 1 ? HUI_COLOR_OK : HUI_COLOR_BORDER);
-    hdesk_fill_rect(d, x + 4, y + 40, 164, 42, 0x00FAF6EE);
+    hdesk_fill_rect(d, x + 4, y + 40, 164, 42, HUI_COLOR_WINDOW);
     hdesk_draw_text(d, x + 12, y + 48, g_names[idx], 2, HUI_COLOR_TEXT);
     char tag[24];
     int p = 0;
@@ -64,25 +65,23 @@ static void rect_button(hdesk_t *d, int idx)
 static void draw_ui(hdesk_t *d)
 {
     hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
-    hdesk_fill_rect(d, 0, 0, WIN_W, 34, HUI_COLOR_TOPBAR);
-    hdesk_draw_text(d, 12, 10, "SETTINGS  DESKTOP & SYSTEM", 2, HUI_COLOR_TEXT);
 
-    hdesk_draw_text(d, 24, 48, "HEPUOS 0.69.3  -  HPDESK RING3 APPEARANCE", 2, HUI_COLOR_ACCENT);
-    hdesk_draw_text(d, 24, 78,
+    hdesk_draw_text(d, 24, 16, "HEPUOS 0.69.3  -  HPDESK RING3 APPEARANCE", 2, HUI_COLOR_ACCENT);
+    hdesk_draw_text(d, 24, 46,
                     "COMPOSITOR: /BIN/UDESK64.ELF (USERSPACE)", 1, HUI_COLOR_MUTED);
-    hdesk_draw_text(d, 24, 96,
+    hdesk_draw_text(d, 24, 64,
                     "WINDOWS: IPC CONTROL + SHM SURFACES, NO LFB ACCESS", 1, HUI_COLOR_MUTED);
 
-    hdesk_draw_text(d, 24, 118, "APPEARANCE — CLICK A THEME", 1, HUI_COLOR_TEXT);
+    hdesk_draw_text(d, 24, 90, "APPEARANCE - CLICK A THEME", 1, HUI_COLOR_TEXT);
     for (int i = 0; i < 3; i++) rect_button(d, i);
 
-    hdesk_draw_text(d, 24, 246,
+    hdesk_draw_text(d, 24, 236,
                     "STARTUP: IF THE FINAL DESKTOP FAILS TO START,", 1, HUI_COLOR_TEXT);
-    hdesk_draw_text(d, 24, 264,
+    hdesk_draw_text(d, 24, 254,
                     "THE KERNEL FALLS BACK TO AN 80X25 TEXT CONSOLE + SHELL.", 1, HUI_COLOR_TEXT);
-    hdesk_draw_text(d, 24, 300,
+    hdesk_draw_text(d, 24, 290,
                     "SERVICES: NET / DHCP / SERVICE MONITOR PUMPED DURING SLEEP;", 1, HUI_COLOR_MUTED);
-    hdesk_draw_text(d, 24, 318,
+    hdesk_draw_text(d, 24, 308,
                     "LOGD WORKER LAUNCHED BY THE SHELL EVERY 6 SECONDS.", 1, HUI_COLOR_MUTED);
 
     char foot[96];
@@ -105,6 +104,7 @@ int main(void)
         return 1;
     }
     g_theme = read_theme();
+    hui_theme_apply(g_theme);
     draw_ui(&d);
     hdesk_commit(&d);
     printf("[SETTINGS-GUI] READY pid=%d theme=%d\n", getpid(), g_theme);
@@ -118,6 +118,7 @@ int main(void)
                 else if (code == '1' || code == '2' || code == '3') {
                     g_theme = code - '0';
                     write_theme(g_theme);
+                    hui_theme_apply(g_theme);
                     g_need_draw = 1;
                     printf("[SETTINGS-GUI] theme=%d\n", g_theme);
                 }
@@ -126,10 +127,11 @@ int main(void)
                 prev_buttons = buttons;
                 if (!pressed) continue;
                 for (int i = 0; i < 3; i++) {
-                    int bx = 24 + i * 190, by = 130;
+                    int bx = 24 + i * 190, by = THEME_Y;
                     if (hdesk_hit(x, y, bx, by, 172, 86)) {
                         g_theme = i + 1;
                         write_theme(g_theme);
+                        hui_theme_apply(g_theme);
                         g_need_draw = 1;
                         printf("[SETTINGS-GUI] theme=%d\n", g_theme);
                         break;
@@ -143,6 +145,7 @@ int main(void)
             g_need_draw = 0;
         }
         ticks++;
+        if ((ticks % 32) == 0 && hui_theme_poll()) g_need_draw = 1;
         syscall1(SYS_SLEEP, 10);
     }
     hdesk_close(&d);

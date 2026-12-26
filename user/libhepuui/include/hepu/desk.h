@@ -55,21 +55,41 @@ typedef char hdesk_ipc_size_check[(sizeof(hdesk_ipc_msg_t) == 268) ? 1 : -1];
 #define HDESK_PATH_PID_DATA "/data/desk.pid"
 #define HDESK_PATH_APP "/desk_app"
 
-/* 调色板：hpdesk 0.69 浅暖色桌面（BGRX8888 内存序，源码常量按 0x00RRGGBB 书写） */
-#define HUI_COLOR_BG       0x001B3D46u
-#define HUI_COLOR_TOPBAR   0x00E8DFD0u
-#define HUI_COLOR_ACCENT   0x008C6A36u
-#define HUI_COLOR_WINDOW   0x00FAF6EEu
-#define HUI_COLOR_TITLE    0x00E8DFD0u
-#define HUI_COLOR_BORDER   0x00C9B99Cu
-#define HUI_COLOR_TEXT     0x003D3226u
-#define HUI_COLOR_MUTED    0x008A7A66u
-#define HUI_COLOR_BTN      0x00EFE6D7u
-#define HUI_COLOR_BTN_HOT  0x00DCC9A8u
-#define HUI_COLOR_OK       0x005A8C5Au
-#define HUI_COLOR_ERR      0x00B24A3Cu
+/* 运行时调色板：与 desk_shell 的主题 1/2/3 同步（1=浅暖默认，2=深青，3=暖琥珀）。
+ * 源码常量均按 0x00RRGGBB 书写（小端内存序即 BGRX）。 */
+typedef struct {
+    uint32_t bg, topbar, accent, window, title, border, text, muted;
+    uint32_t btn, btnhot, ok, err;
+    uint32_t field, row, row_alt, input;
+} hui_palette_t;
+
+extern hui_palette_t g_hui_pal;
+
+/* 调色板宏指向运行时调色板；未调用 hui_theme_load() 时默认是主题 1 浅暖色。 */
+#define HUI_COLOR_BG       (g_hui_pal.bg)
+#define HUI_COLOR_TOPBAR   (g_hui_pal.topbar)
+#define HUI_COLOR_ACCENT   (g_hui_pal.accent)
+#define HUI_COLOR_WINDOW   (g_hui_pal.window)
+#define HUI_COLOR_TITLE    (g_hui_pal.title)
+#define HUI_COLOR_BORDER   (g_hui_pal.border)
+#define HUI_COLOR_TEXT     (g_hui_pal.text)
+#define HUI_COLOR_MUTED    (g_hui_pal.muted)
+#define HUI_COLOR_BTN      (g_hui_pal.btn)
+#define HUI_COLOR_BTN_HOT  (g_hui_pal.btnhot)
+#define HUI_COLOR_OK       (g_hui_pal.ok)
+#define HUI_COLOR_ERR      (g_hui_pal.err)
+#define HUI_COLOR_FIELD    (g_hui_pal.field)
+#define HUI_COLOR_ROW      (g_hui_pal.row)
+#define HUI_COLOR_ROW_ALT  (g_hui_pal.row_alt)
+#define HUI_COLOR_INPUT    (g_hui_pal.input)
 #define HUI_COLOR_CURSOR   0x00FFFFFFu
 #define HUI_COLOR_CURSOR2  0x00000000u
+
+/* 桌面主题同步：读 /data/k2_theme（1..3），缺省或非法值回落主题 1。 */
+int  hui_theme_read(void);
+void hui_theme_apply(int theme);
+void hui_theme_load(void);
+int  hui_theme_poll(void);
 
 /* 通用像素表面（compositor 的 FB 和 app 的共享窗口缓冲共用同一套绘制函数）。 */
 typedef struct {

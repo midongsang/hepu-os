@@ -117,13 +117,11 @@ static void spawn_shell(void)
 static void draw_ui(hdesk_t *d)
 {
     hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
-    hdesk_fill_rect(d, 0, 0, WIN_W, 34, HUI_COLOR_TOPBAR);
-    hdesk_draw_text(d, 12, 10, "TERMINAL  /bin/shell.elf", 2, HUI_COLOR_TEXT);
-    hdesk_fill_rect(d, 8, 40, WIN_W - 16, WIN_H - 78, 0x00F4EFE5);
-    hdesk_draw_frame(d, 8, 40, WIN_W - 16, WIN_H - 78, 2, HUI_COLOR_BORDER);
+    hdesk_fill_rect(d, 8, 8, WIN_W - 16, WIN_H - 46, HUI_COLOR_INPUT);
+    hdesk_draw_frame(d, 8, 8, WIN_W - 16, WIN_H - 46, 2, HUI_COLOR_BORDER);
 
     for (int i = 0; i < g_nlines && i < ROWS; i++) {
-        hdesk_draw_text(d, 16, 48 + i * 26, g_lines[i], 2, HUI_COLOR_TEXT);
+        hdesk_draw_text(d, 16, 16 + i * 26, g_lines[i], 2, HUI_COLOR_TEXT);
     }
     if (g_shell_done) {
         hdesk_draw_text(d, 16, WIN_H - 32, "SHELL EXITED — CLOSE TITLE BAR TO LEAVE", 1,
@@ -164,6 +162,7 @@ int main(void)
         printf("[TERM-GUI] FAIL connect\n");
         return 1;
     }
+    hui_theme_load();
     clear_lines();
     spawn_shell();
     draw_ui(&d);
@@ -195,6 +194,7 @@ int main(void)
                 g_need_draw = 1;
             }
         }
+        if ((g_ticks % 32) == 0 && hui_theme_poll()) g_need_draw = 1;
         if (g_need_draw) {
             draw_ui(&d);
             hdesk_commit(&d);

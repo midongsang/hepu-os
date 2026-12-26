@@ -13,7 +13,7 @@
 #define GAP   8
 #define BTN_W 78
 #define BTN_H 60
-#define GRID_Y 112
+#define GRID_Y 78
 
 static int g_acc;
 static int g_left;
@@ -178,12 +178,11 @@ static void rect_for_button(int idx, int *rx, int *ry, int *rw, int *rh)
 static void draw_ui(hdesk_t *d)
 {
     hdesk_fill_rect(d, 0, 0, WIN_W, WIN_H, HUI_COLOR_WINDOW);
-    hdesk_fill_rect(d, 0, 0, WIN_W, 34, HUI_COLOR_TOPBAR);
-    hdesk_draw_text(d, 12, 10, "CALCULATOR  USERSPACE APP", 2, HUI_COLOR_TEXT);
 
     /* 显示区 */
-    hdesk_fill_rect(d, PAD, 44, WIN_W - PAD * 2, 56, 0x00EFE6D7u);
-    hdesk_draw_frame(d, PAD, 44, WIN_W - PAD * 2, 56, 2, HUI_COLOR_BORDER);
+    int disp_y = 8, disp_h = 60;
+    hdesk_fill_rect(d, PAD, disp_y, WIN_W - PAD * 2, disp_h, HUI_COLOR_FIELD);
+    hdesk_draw_frame(d, PAD, disp_y, WIN_W - PAD * 2, disp_h, 2, HUI_COLOR_BORDER);
     char disp[24];
     display_str(disp);
     int dl = (int)strlen(disp);
@@ -192,14 +191,14 @@ static void draw_ui(hdesk_t *d)
     int tw = dl * 6 * scale - scale;
     int tx = WIN_W - PAD - 12 - tw;
     if (tx < PAD + 8) tx = PAD + 8;
-    hdesk_draw_text(d, tx, 44 + (56 - 7 * scale) / 2, disp, scale,
+    hdesk_draw_text(d, tx, disp_y + (disp_h - 7 * scale) / 2, disp, scale,
                     g_err ? HUI_COLOR_ERR : HUI_COLOR_TEXT);
 
     /* 运算符提示 */
     if (g_has_op && !g_err) {
         char sym[4];
         sym[0] = g_op; sym[1] = 0;
-        hdesk_draw_text(d, PAD + 6, 36, sym, 1, HUI_COLOR_ACCENT);
+        hdesk_draw_text(d, PAD + 6, disp_y + 6, sym, 1, HUI_COLOR_ACCENT);
     }
 
     for (int i = 0; i < 16; i++) {
@@ -214,7 +213,7 @@ static void draw_ui(hdesk_t *d)
         hdesk_fill_rect(d, rx, ry, rw, rh, bg);
         hdesk_draw_frame(d, rx, ry, rw, rh, 2, HUI_COLOR_BORDER);
         uint32_t fg = (k[0] == 'C' || k[0] == '=' || k[0] == '+' || k[0] == '-' ||
-                       k[0] == '*' || k[0] == '/') ? 0x00FAF6EEu : HUI_COLOR_TEXT;
+                       k[0] == '*' || k[0] == '/') ? HUI_COLOR_WINDOW : HUI_COLOR_TEXT;
         hui_draw_text_center(&d->surf, rx, ry + 20, rw, k, 3, fg);
     }
     hdesk_draw_text(d, PAD, WIN_H - 14, "MOUSE OR KEYBOARD    ESC TO EXIT", 1,
@@ -239,6 +238,7 @@ int main(void)
 {
     printf("[CALC-GUI] start pid=%d\n", getpid());
     reset_calc();
+    hui_theme_load();
     hdesk_t d;
     if (hdesk_connect(&d, WIN_W, WIN_H, "CALCULATOR") != 0) {
         printf("[CALC-GUI] FAIL connect\n");
@@ -278,6 +278,10 @@ int main(void)
             }
         }
         ticks++;
+        if ((ticks % 32) == 0 && hui_theme_poll()) {
+            draw_ui(&d);
+            hdesk_commit(&d);
+        }
         syscall1(SYS_SLEEP, 10);
     }
     hdesk_close(&d);
