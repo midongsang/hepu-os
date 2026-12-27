@@ -58,7 +58,7 @@ typedef struct {
 #define APP_GRID_X     20
 #define APP_GRID_Y     87
 #define APP_ICON_SZ    48
-#define N_BUILTIN_APPS 8
+#define N_BUILTIN_APPS 9
 #define MAX_APPS_TOTAL (N_BUILTIN_APPS + MAX_EXT_APPS)
 #define BG_CACHE_MAX_PIXELS (1600 * 1200) /* S3c-2b: 覆盖运行时最大模式 */
 #define K2_RESOLUTION_PATH "/data/k2_resolution"
@@ -244,18 +244,18 @@ static int overlays_handle_key(int code);
 static int topbar_handle_down(int x, int y);
 static const char *const g_app_labels[N_BUILTIN_APPS] = {
     "Terminal", "Files", "Tasks", "Settings", "Notes", "Calculator",
-    "Editor", "About"
+    "Editor", "About", "System Tools"
 };
 /* hpdesk HEPU_APP_LIST 同源图标映射（顺序与本表一致）。 */
 static const uint32_t *const g_app_icons[N_BUILTIN_APPS] = {
     hs_ico_menu_bar, hs_ico_home_v2, hs_ico_clock,
     hs_ico_settings, hs_ico_doc_list, hs_ico_add,
-    hs_ico_read, hs_ico_person
+    hs_ico_read, hs_ico_person, hs_ico_slider
 };
 static const char *const g_app_paths[N_BUILTIN_APPS] = {
     "/bin/terminal_gui.elf", "/bin/files_gui.elf", "/bin/tasks_gui.elf",
     "/bin/settings_gui.elf", "/bin/notes_gui.elf", "/bin/calculator_gui.elf",
-    "/bin/editor_gui.elf", "/bin/about_gui.elf"
+    "/bin/editor_gui.elf", "/bin/about_gui.elf", "/bin/systools_gui.elf"
 };
 static ext_app_t g_ext[MAX_EXT_APPS];
 static int g_ext_count;
@@ -478,7 +478,7 @@ static const char *builtin_title_for_path(const char *path)
             /* 标题是 app 自己 hdesk_connect 传的 ASCII 名（见 k2apps）。 */
             static const char *const titles[N_BUILTIN_APPS] = {
                 "TERMINAL", "FILES", "TASKS", "SETTINGS", "NOTES", "CALCULATOR",
-                "EDITOR", "ABOUT"
+                "EDITOR", "ABOUT", "SYSTEM TOOLS"
             };
             return titles[i];
         }
@@ -491,7 +491,7 @@ static int title_is_builtin(const char *title)
     for (int i = 0; i < N_BUILTIN_APPS; i++) {
         static const char *const titles[N_BUILTIN_APPS] = {
             "TERMINAL", "FILES", "TASKS", "SETTINGS", "NOTES", "CALCULATOR",
-            "EDITOR", "ABOUT"
+            "EDITOR", "ABOUT", "SYSTEM TOOLS"
         };
         if (strcmp(title, titles[i]) == 0) return 1;
     }
@@ -5934,6 +5934,7 @@ static void draw_one_window(shell_win_t *w, int focused)
         else if (!strcmp(title, "CALCULATOR")) wico = hs_ico_add;
         else if (!strcmp(title, "EDITOR")) wico = hs_ico_read;
         else if (!strcmp(title, "ABOUT")) wico = hs_ico_person;
+        else if (!strcmp(title, "SYSTEM TOOLS")) wico = hs_ico_slider;
         else if (!strcmp(title, "BROWSER")) wico = hs_ico_search;
         uint32_t tc = focused ? g_pal.text : g_pal.muted;
         hui_icon_bmp(&g_surf, ox + 4, oy + 3, 18, tc, wico);

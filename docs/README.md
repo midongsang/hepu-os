@@ -216,6 +216,7 @@ source_of_truth: frontmatter of docs/*
 - [hpdesk 能力迁入 S3c 切片 2b：运行时分辨率切换（SYS_DISPLAY SET_MODE、FB 重映射、窗口原生重排与冷启持久化）](status/HPDESK_SHELL_S3C2B_RESOLUTION_RING3_2026-12-27.md)
 - [hpdesk 能力迁入 S3c 切片 2c：全局 UI 缩放 100–200%（逻辑表面、矢量重渲染与小屏断点）](status/HPDESK_SHELL_S3C2C_UI_SCALE_RING3_2026-12-27.md)
 - [hpdesk 能力迁入 S3d-1：内置应用基础（Tasks/Files/Editor/About）](status/HPDESK_SHELL_S3D1_RING3_2026-12-26.md)
+- [hpdesk 能力迁入 S3d-2：系统工具（System Tools 三页 + Settings System 真实后端）](status/HPDESK_SHELL_S3D2_SYSTEM_TOOLS_RING3_2026-12-27.md)
 - [hpdesk 外观迁入 ring3 桌面首版（2026-12-26）](status/HPDESK_SKIN_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2b③a：字体/图标/光标与桌面几何收口（2026-12-26）](status/HPDESK_SKIN_S2B3_FONT_ICON_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2b：壁纸/布局持久化与主题联动（2026-12-26）](status/HPDESK_SKIN_S2B_RING3_2026-12-26.md)

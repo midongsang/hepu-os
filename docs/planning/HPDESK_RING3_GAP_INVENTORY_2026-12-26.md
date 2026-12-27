@@ -59,7 +59,7 @@ based_on: 5e71c4a
 |---|---|---|---|---|
 | 侧栏内置应用网格 | 内置应用 + 外部应用统一网格 | 6 内置 + 最多 16 外部（22 项）；4 行×3 列可见、滚动条/键控滚动、收起持久化、启动可用，缺库模态 `LAUNCH FAILED` 弹窗可用 | ✅（滚轮 ABI 除外） | 滚轮 `OPEN-DESK-WHEEL-01`；内置清单扩充归 S3d |
 | 独立程序启动页 | `hs_launcher_render`：搜索、过滤、6 列网格、滚动、回车启动 | ✅ S2c 已迁入并验证（默认 6 应用 + 夹具 22 应用） | ✅ | 已完成；下一步 S3a |
-| 内置应用清单 | `HEPU_APP_LIST` 16 项：Terminal/Files/Browser/Settings/Editor/Calculator/Notes/About/Task Manager/Device Manager/Disk Manager/Log Viewer/Image/Viewer/Game/App Store | 6 项：Terminal/Files/Tasks/Settings/Notes/Calculator | 🟡 | 缺的按下方 2.4/2.8 分批迁；Game 走外部 HUG3 会话入口 |
+| 内置应用清单 | `HEPU_APP_LIST` 16 项：Terminal/Files/Browser/Settings/Editor/Calculator/Notes/About/Task Manager/Device Manager/Disk Manager/Log Viewer/Image/Viewer/Game/App Store | 9 项：Terminal/Files/Tasks/Settings/Notes/Calculator/Editor/About/System Tools（Device/Disk/Log 合一为 System Tools 三标签） | 🟡 | S3d-2 已加 System Tools（[S3d-2 状态](../status/HPDESK_SHELL_S3D2_SYSTEM_TOOLS_RING3_2026-12-27.md)）；Browser/App Store 为 hpdesk 占位不计基线；Game 走外部 HUG3 |
 | 外部 HUG3 应用 | 16 外部槽位、注册表刷新、外部启动请求 | 16 槽位已生效（侧栏+启动器统一列出）；D2a 非 X11 启动可用，缺库模态 `LAUNCH FAILED` 弹窗可用；D2a 新网格已复测 | ✅ | X11 会话仍归 `OPEN-D2-X11-01`（D2b，P1 主线） |
 | Browser / App Store / Image / Viewer 入口 | hpdesk 中 Browser/Store/Image/Viewer 落到 `hs_app_placeholder_render` 或依赖外部程序；真正看图在 Files 查看器浮层 | 无入口、无查看器 | ⛔ / 🟡 | 不算真实基线；Files 查看器浮层放 S3d-1，Browser 归 D2b，商店归独立应用商店路线 |
 
@@ -67,16 +67,16 @@ based_on: 5e71c4a
 
 | 应用 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
 |---|---|---|---|---|
-| Settings | 8 页设置中心（见 2.5） | ✅ S2d 800×540 8 页壳；Appearance（真实后端）、Accounts（S3b3 真实身份/改密）、Battery（S3a 只读 ACPI）、Panels 通知位置、System 语言切换（S3b4）、Input 输入法模式/候选/词频三行（S3b5）、Display 真实显示信息/屏保/窗口阴影/光标主题（S3c-1）已启用；Appearance 自定义强调色/背景色板/AUTO 取色/淡入已由 S3c-2a 接入；Display 运行时分辨率已由 S3c-2b 接入，UI 缩放归 S3c-2c，System 其余项与 Input 其他键鼠项仍禁用标 `PENDING BACKEND` | 🟡（余页待各自后端） | S2d 已完成页壳与真实项；各禁用项随 S3c-2/S3d-2/S3e 后端逐项启用 |
+| Settings | 8 页设置中心（见 2.5） | ✅ S2d 800×540 8 页壳；Appearance（真实后端）、Accounts（S3b3 真实身份/改密）、Battery（S3a 只读 ACPI）、Panels 通知位置、System 语言切换（S3b4）、Input 输入法模式/候选/词频三行（S3b5）、Display 真实显示信息/屏保/窗口阴影/光标主题（S3c-1）已启用；Appearance 自定义强调色/背景色板/AUTO 取色/淡入已由 S3c-2a 接入；Display 运行时分辨率 S3c-2b、UI 缩放 100–200% S3c-2c、System 存储/注册表/文件关联/驱动/日期时间/系统更新/语言已由 S3d-2 接入真实后端（Services & Startup 仍 `PENDING BACKEND`）；Input 其他键鼠项仍禁用标 `PENDING BACKEND` | 🟡（余项待后端） | S3d-2 已完成 System 页除 Services & Startup 外的真实项（[S3d-2 状态](../status/HPDESK_SHELL_S3D2_SYSTEM_TOOLS_RING3_2026-12-27.md)）；余项随 S3e/输入后端启用 |
 | Files | `hs_files_*`：多标签/树形/列表、拖拽、右键菜单、文件动作、查看器浮层、交给 Editor 打开 | ✅ S2f 日期列/行右键属性/权限；✅ S3d-1：空白菜单 NEW FILE/PASTE、行菜单 OPEN/VIEW/OPEN IN EDITOR/COPY/RENAME/DELETE/PROPERTIES、查看器浮层、属性 APPLY、复制为 `(copy)`；仍缺多选/树形/拖拽 | 🟡 | 多选/树形/拖拽归 S3d-3（P2）；真实创建时间见 `OPEN-DESK-FILETIME-01` |
 | Terminal | 内置终端窗口（行编辑/历史/滚动） | 已 fork `/bin/shell.elf` 接双管道，键盘输入回显可用 | 🟡 | 可用；与 hpdesk 的行编辑/历史/滚动逐项对齐放 S3d-3（P2） |
 | Tasks/Task Manager | `hs_taskmgr_*`：进程/窗口等标签、行选择、一键结束任务（二次确认） | ✅ S3d-1：快照行选择、END TASK 二次确认与 Esc 取消、udesk64/自身保护、异步结束后由 desk_shell 清理窗口与任务栏 chip | ✅ | 标签页/CPU/内存详情归 S3d-2 |
 | Notes / Editor | Notes + 独立 Editor：`hs_editor_open_file`、保存/关闭快捷键 | ✅ S3d-1 独立 `editor_gui`：Files 交接打开、编辑/保存/Esc 退出、单实例、热加载新文件；Notes 仍为便签 | ✅ | Notes 增强归 S3d-3（P2） |
 | Calculator | 四则计算窗口 | 四则计算窗口 | ✅ | 低优先级核对 |
 | About | 版本/硬件信息窗口 | ✅ S3d-1 独立 `about_gui` 660×452（版本/内核/桌面/CPU/厂商/内存/显示/uptime/回退，R 刷新，Esc 退出）；Settings About 动态 7 行 | ✅ | 已完成 |
-| Device Manager | `hs_devmgr_create`：设备信息三标签、刷新/滚动 | 无 | ❌ | S3d-2 |
-| Disk Manager | `hs_diskmgr_create`：磁盘/挂载信息 | 无 | ❌ | S3d-2（含 U 盘挂载/卸载，按真实后端） |
-| Log Viewer | `hs_logview_create`：日志查看/刷新/滚动 | 无 | ❌ | S3d-2 |
+| Device Manager | `hs_devmgr_create`：设备信息三标签、刷新/滚动 | ✅ S3d-2：System Tools DEVICES 页（PCI/USB/DRIVERS 三子标签，PCI 6 项/驱动 8·8，刷新/键盘鼠标/滚动） | ✅ | 已并入 System Tools 三标签应用 |
+| Disk Manager | `hs_diskmgr_create`：磁盘/挂载信息 | ✅ S3d-2：System Tools DISK 页（容量/ext2 卷与块 inode 用量/MBR 分区表 + MOUNT USB/UNMOUNT USB/RUN FSCK）与 Settings System STORAGE 行；无 USB 存储时挂载如实失败，fsck 真实通过 | ✅（真实 U 盘挂载未验） | U 盘实挂/卸载待接 USB 存储设备后补验 |
+| Log Viewer | `hs_logview_create`：日志查看/刷新/滚动 | ✅ S3d-2：System Tools LOG 页（内核环形日志行数/字节、滚动、刷新、CLEAR LOG 真实清空后内核重写一条） | ✅ | 已完成 |
 
 ### 2.5 完整设置中心（hpdesk 8 页）
 
@@ -85,7 +85,7 @@ based_on: 5e71c4a
 | Appearance | 主题、壁纸、强调色/色板、背景色、字体语言 | ✅ 三主题/六壁纸/五布局/三顶栏模式（S2d）+ 8 强调色预设/AUTO/主题、9 背景色板/主题、壁纸 16 帧淡入（S3c-2a，全中文化）；语言切换已由 S3b4 落在 System 页（English/简体中文） | ✅ | S3c-2a 完成（[S3c-2a 状态](../status/HPDESK_SHELL_S3C2A_COLORS_WALLPAPER_RING3_2026-12-27.md)） |
 | Panels | 顶栏/Dock/侧栏/控制中心/桌面时钟/天气/灵动岛显隐，通知位置，侧栏收起 | ✅ S2d 页壳；✅ S3a Panels 第 4 项 `NOTIFICATIONS` 可点击切四角 toast 位置并实时生效/持久化 `/data/k2_notif_pos`；前 3 项仍禁用标 `PENDING BACKEND` | 🟡 | 通知位置已做；其余面板开关随 S3e 后端启用 |
 | Display | 界面缩放 100–200%、分辨率、方向（横向固定）、屏保 Off/1/5/10 分钟、窗口阴影、光标主题现代/经典、EDID/DPI 信息 | ✅ S3c-1：`SYS_DISPLAY(266)` 只读 ABI；Display 页真实当前模式/色深/DPI/EDID/模式数与屏保 Off/1/5/10 分钟、窗口阴影 Off/On、光标经典/现代均真实生效并持久化到 `/data/k2_display.conf`（[S3c-1 状态](../status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)）；Appearance 自定义强调色/背景色板/AUTO 取色/16 帧壁纸淡入已由 S3c-2a 接入；运行时分辨率 6 模式切换（`/data/k2_resolution`）与窗口原生重排已由 S3c-2b 接入；UI 缩放 100–200% 已由 S3c-2c 接入（上限 200%，旧 250 钳为 200） | ✅ | S3c-1/2a/2b/2c 完成 |
-| System | 存储/系统盘、USB 挂载/卸载、注册表查看、文件关联查看、日期时间、语言 | ✅ S3b4：语言切换（English/简体中文）经 `SYS_AUTH ABI=4 CMD_SET_LANG` 实时生效，写 `/lang.conf` + `/system.conf` 保留时区；日期与时间/服务与启动/存储与更新 3 项禁用标 `PENDING BACKEND` | 🟡 | 语言已完成（[S3b4 状态](../status/HPDESK_SHELL_S3B4_CJK_LANG_RING3_2026-12-27.md)）；其余随 S3c-2/S3d-2/S3e 后端接入 |
+| System | 存储/系统盘、USB 挂载/卸载、注册表查看、文件关联查看、日期时间、语言 | ✅ S3b4 语言；✅ S3d-2：STORAGE（`SYSTEM DISK EXT2 224 MB` + MOUNT/UNMOUNT USB）、REGISTRY（只读浮层/空态）、FILE ASSOCIATIONS（11 条+覆盖标记）、DRIVERS 8/8、DATE & TIME 实时 RTC、SYSTEM UPDATE `NO ONLINE UPDATE SOURCE` 均接 `SYS_SYSTOOLS(267)`；SERVICES & STARTUP 仍 `PENDING BACKEND` | 🟡 | S3d-2 已完成除 Services & Startup 外各项（[S3d-2 状态](../status/HPDESK_SHELL_S3D2_SYSTEM_TOOLS_RING3_2026-12-27.md)）；中文动态值见 `OPEN-DESK-I18N-01` |
 | About | 版本、内核/架构、CPU/核心、内存、构建信息 | ✅ S2d About 页：真实只读 OS 0.69.3 / `/bin/udesk64.elf` ring3 / x86_64 / IPC+SHM / 文本回退 | 🟡 | CPU/内存/构建动态信息随 S3d-1 补齐 |
 | Accounts | 当前用户、角色（开发者/普通/无）、修改密码 | ✅ S3b 切片 3：真实 `CURRENT USER`/`ROLE`（DEVELOPER/NORMAL）/`SIGN-IN ACCOUNTS` 与名单；`CHANGE PASSWORD` 三字段掩码表单（空/错旧口令/6-55/不一致校验）+ 内核 `CHANGE_PW`，guest 与机主改密、`/users.conf`/`/account.conf` 持久化（保留 role/adminhash）、重启验证 | ✅ | 已迁并留证，见 [S3b3 状态](../status/HPDESK_SHELL_S3B3_ACCOUNTS_RING3_2026-12-27.md) |
 | Battery | ACPI 电池状态、电量、健康度、充放电预计、电源计划、设备类型 | ✅ S3a：真实只读 ACPI 行（状态/电量/充放电/健康/时间/AC）+ 顶栏电池/面板；电源计划/充电上限仍无后端 | 🟡 | 只读已接；电源计划/充电上限留后续，VALID 真机电量见 `OPEN-DESK-S3A-BACKEND-01` |
@@ -116,10 +116,10 @@ based_on: 5e71c4a
 
 | 能力 | hpdesk 基线 | ring3 现状 | 状态 | 计划 |
 |---|---|---|---|---|
-| 设备/磁盘/日志查看 | `hs_systools64.c`：DevMgr/DiskMgr/LogView | 无 | ❌ | S3d-2 |
-| USB 挂载/卸载 | Settings System 与周期轮询 + 通知 | 无桌面入口 | ❌ | S3d-2 |
-| 注册表/文件关联查看 | Settings System 行查看 | 无 | ❌ | S3d-2 |
-| 驱动/系统更新检查 | 通知提示 Driver Store/System Update（网络依赖） | 无 | ❌ | S3d-2 仅在后端/源可用时做，不显示假更新 |
+| 设备/磁盘/日志查看 | `hs_systools64.c`：DevMgr/DiskMgr/LogView | ✅ S3d-2：ring3 `System Tools`（`systools_gui`）DEVICES/DISK/LOG 三标签，`SYS_SYSTOOLS(267)` 真实后端，单实例，200% 中文紧凑无裁切 | ✅ | 已完成（[S3d-2 状态](../status/HPDESK_SHELL_S3D2_SYSTEM_TOOLS_RING3_2026-12-27.md)） |
+| USB 挂载/卸载 | Settings System 与周期轮询 + 通知 | ✅ Settings System STORAGE 与 System Tools DISK 均有 MOUNT USB/UNMOUNT USB，接 `SYS_SYSTOOLS` 受控动作；默认 QEMU 无 USB 存储时 MOUNT 返回 rc=-1 红色失败提示 | 🟡 | 真实 U 盘挂载/卸载成功路径 + 周期轮询/通知待有设备验证 |
+| 注册表/文件关联查看 | Settings System 行查看 | ✅ S3d-2：REGISTRY 空态浮层 `NO REGISTRY ENTRIES`（`0 ENTRIES`）；FILE ASSOCIATIONS 11 条只读浮层（`txt/md/log->notes` 等，支持 `* REGISTRY` 覆盖标记） | ✅ | 已完成 |
+| 驱动/系统更新检查 | 通知提示 Driver Store/System Update（网络依赖） | ✅ S3d-2：DRIVERS 只读 `8 ACTIVE / 8 TOTAL`；SYSTEM UPDATE 明确 `NO ONLINE UPDATE SOURCE`，无假更新 | ✅（无更新源） | 联网更新源归 S3e |
 | 界面缩放 | 100–200% 全 UI 缩放 | 100/125/150/200%（逻辑表面+矢量重渲染，上限 200%） | ✅ S3c-2c | — |
 | 小分辨率布局 | 800×600 及以下 Settings 等固定尺寸页底部说明/状态行挤压 | 运行时切分辨率/窗口重排已完成（S3c-2b），小屏滚动/紧凑断点未做 | 🟡 | `OPEN-DESK-SMALLRES-01` / S3c-2c |
 | 运行时分辨率/EDID/方向 | `hs_display_*` + 固件支持探测 | 启动期定模式；S3c-1 展示了当前模式/EDID/DPI 与 6 模式；S3c-2b 已接入 `SYS_DISPLAY SET_MODE`、Settings 分辨率按钮、FB 重映射与 `/data/k2_resolution` 冷启持久化 | ✅ | 运行时切换/持久化已完成（[S3c-2b 状态](../status/HPDESK_SHELL_S3C2B_RESOLUTION_RING3_2026-12-27.md)）；UI 缩放仍归 S3c-2c |
@@ -143,7 +143,7 @@ based_on: 5e71c4a
 ### P2：完整对齐与增强
 
 - **S3c 显示与高级外观**：🟡 切片 1（2026-12-27）已完成——只读 `SYS_DISPLAY(266)` 显示信息（当前模式/色深/EDID/DPI/模式表）、Display 页真实控件、屏保 Off/1/5/10 分钟、窗口阴影、Classic/Modern 光标、`/data/k2_display.conf` 持久化（[S3c-1 状态](../status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)）；**切片 2a（2026-12-27）已完成**——`/data/k2_colors.conf` 8 强调色预设 + AUTO 壁纸取色 + 主题、9 背景色板 + 主题，Settings Appearance 真实色块与中文化，`desk_shell` 16 帧壁纸淡入与配色轮询同步、冷启动持久化（[S3c-2a 状态](../status/HPDESK_SHELL_S3C2A_COLORS_WALLPAPER_RING3_2026-12-27.md)）；**切片 2b/2c 已完成（2026-12-27）**——运行时分辨率切换与恢复（[S3c-2b 状态](../status/HPDESK_SHELL_S3C2B_RESOLUTION_RING3_2026-12-27.md)）、界面缩放 100–200%（[S3c-2c 状态](../status/HPDESK_SHELL_S3C2C_UI_SCALE_RING3_2026-12-27.md)）。
-- **S3d-2 系统工具**：Device Manager、Disk Manager + USB 挂载/卸载、Log Viewer、注册表/文件关联查看、驱动/系统更新检查（按真实后端，没有则明确不可用）。
+- **S3d-2 系统工具（✅ 已完成 2026-12-27）**：Device Manager、Disk Manager + USB 挂载/卸载、Log Viewer、注册表/文件关联查看、驱动/系统更新检查（按真实后端，没有则明确不可用）；ring3 `System Tools` + Settings System 真实项，`SYS_SYSTOOLS(267)`，28 张截图 + 双门禁 PASS；余项 Services & Startup 仍 `PENDING BACKEND`、USB 真实挂载/卸载待真 U 盘、中文动态值 `OPEN-DESK-I18N-01`。
 - **S3d-3 Terminal 深度对齐**：行编辑/历史/滚动/字体与 hpdesk 逐项核对。
 - **S3e 组件与面板**：CPU/内存/工作区/电量等桌面组件、联网天气（无网明确离线）、Dock 与面板显隐配置、面板玻璃/阴影精修。
 - **S2e-2 高级窗口管理**：TILE/BSP/SINGLE/COLUMNS 等布局、窗口规则、横向列滚动等。
@@ -162,10 +162,10 @@ based_on: 5e71c4a
 
 ## 5. 当前唯一执行起点
 
-D2a 外部应用网格复测、S2c 程序启动器页、S2d 完整设置中心、S2e 窗口管理/工作区、S2f 应用与交互修复、S2g 真实 resize/reflow、S3a 控制中心/通知/实时状态/电源、**S3d-1 内置应用基础（Tasks/Files/Editor/About）**与 **S3b 切片 1–5（锁屏/口令登录/SYS_AUTH、图形 OOBE 首启向导、Settings Accounts 改密/角色后端 + 登录账户切换、CJK 字体回退 + English/中文实时切换 + `SYS_AUTH ABI=4`、ring3 拼音 IME + Settings Input 后端 + 锁屏揭示/解锁淡出 + CJK 3813 字 + ext2 SMP 并发修复）**均已完成；S3c 切片 1（Display 真实信息/屏保/窗口阴影/Modern 光标）已完成（[S3c-1 状态](../status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)），S3c 切片 2a（高级配色与壁纸过渡）已完成（[S3c-2a 状态](../status/HPDESK_SHELL_S3C2A_COLORS_WALLPAPER_RING3_2026-12-27.md)）。S3c-2b 已完成（[S3c-2b 状态](../status/HPDESK_SHELL_S3C2B_RESOLUTION_RING3_2026-12-27.md)）；按顺序继续 **S3c-2c UI 缩放 → S3d-2（USB/磁盘系统工具）→ S3e（联网天气/桌面组件/系统工具套件）**；`OPEN-DESK-TZ-01`、`OPEN-FS-INODE-ATTR-01` 等 P2 按需穿插。S2g 残留 `OPEN-DESK-TINY-REFLOW-01`（P2）与 S3a 后端边界 `OPEN-DESK-S3A-BACKEND-01`（P2）、既有 `OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01` 按需穿插，不影响 P1 主线。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。
+D2a 外部应用网格复测、S2c 程序启动器页、S2d 完整设置中心、S2e 窗口管理/工作区、S2f 应用与交互修复、S2g 真实 resize/reflow、S3a 控制中心/通知/实时状态/电源、**S3d-1 内置应用基础（Tasks/Files/Editor/About）**与 **S3b 切片 1–5（锁屏/口令登录/SYS_AUTH、图形 OOBE 首启向导、Settings Accounts 改密/角色后端 + 登录账户切换、CJK 字体回退 + English/中文实时切换 + `SYS_AUTH ABI=4`、ring3 拼音 IME + Settings Input 后端 + 锁屏揭示/解锁淡出 + CJK 3813 字 + ext2 SMP 并发修复）**均已完成；S3c 切片 1（Display 真实信息/屏保/窗口阴影/Modern 光标）已完成（[S3c-1 状态](../status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)），S3c 切片 2a（高级配色与壁纸过渡）已完成（[S3c-2a 状态](../status/HPDESK_SHELL_S3C2A_COLORS_WALLPAPER_RING3_2026-12-27.md)）。S3c-2b 已完成（[S3c-2b 状态](../status/HPDESK_SHELL_S3C2B_RESOLUTION_RING3_2026-12-27.md)）；S3c-2c UI 缩放 100–200% 已完成（[S3c-2c 状态](../status/HPDESK_SHELL_S3C2C_UI_SCALE_RING3_2026-12-27.md)）；S3d-2 系统工具已完成（[S3d-2 状态](../status/HPDESK_SHELL_S3D2_SYSTEM_TOOLS_RING3_2026-12-27.md)）；下一项 **S3e（联网天气/桌面组件/系统工具套件）→ S4**；`OPEN-DESK-TZ-01`、`OPEN-FS-INODE-ATTR-01` 等 P2 按需穿插。S2g 残留 `OPEN-DESK-TINY-REFLOW-01`（P2）与 S3a 后端边界 `OPEN-DESK-S3A-BACKEND-01`（P2）、既有 `OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01` 按需穿插，不影响 P1 主线。主线内核 P1（`OPEN-UP-UTHREAD-01` → `OPEN-DIST-01`/G0b → P3-2 等）仍按 ROADMAP 穿插，不因桌面迁移降级。
 
 ## 2026-12-27 更新：S3c-2c UI 缩放 100–200%
 
 - 已实现并验证全局 UI 缩放 100/125/150/200%（逻辑表面+矢量重渲染，非整窗位图放大），`/data/k2_uiscale` 持久化，Settings Display 行与紧凑 4×2 页签滚动，desk_shell 顶栏/侧栏/启动器/锁屏/登录页高倍率适配，Files/About/Tasks/Editor 高倍率/小窗适配。
 - `OPEN-DESK-SMALLRES-01` 关闭；`OPEN-DESK-OOBE-SCALE-01`（200% 首启 OOBE 第 3 步说明溢出）已修复关闭：`oobe_sf` 按物理屏高换算字号，200% OOBE 四步+欢迎页+创建账户进桌面全流程通过。详见 [S3c-2c 状态](../status/HPDESK_SHELL_S3C2C_UI_SCALE_RING3_2026-12-27.md)。
-- 剩余验证缺口：F11 全屏 HMP 键、屏保/控制中心/通知中心 200%、1280×1024@150/200 与 640×480@150+ 组合未逐一交互；桌面/系统工具主线下一项 S3d-2。
+- 剩余验证缺口：F11 全屏 HMP 键、屏保/控制中心/通知中心 200%、1280×1024@150/200 与 640×480@150+ 组合未逐一交互；S3d-2 已完成，桌面主线下一项 S3e（联网天气/桌面组件/系统工具套件）。

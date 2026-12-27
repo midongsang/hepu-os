@@ -10,6 +10,7 @@
 #include "hepu/sysinfo.h"
 #include "hepu_auth.h"
 #include "hepu_display.h"
+#include "hepu_systools.h"
 
 #define INIT_W 800
 #define INIT_H 540
@@ -95,9 +96,6 @@ static const char *const g_topbar_names[3] = {"FULL", "COMPACT", "HIDDEN"};
 #define MAX_PENDING 6
 static const char *const g_panel_items[] = {
     "APPS SIDEBAR", "WEATHER CARD", "TASKBAR", "NOTIFICATIONS"
-};
-static const char *const g_system_items[] = {
-    "LANGUAGE & REGION", "DATE & TIME", "SERVICES & STARTUP", "STORAGE & UPDATES"
 };
 static const char *const g_battery_items[] = {
     "BATTERY STATUS", "POWER MODE", "CHARGE LIMIT", "POWER PROFILES"
@@ -566,23 +564,110 @@ static void draw_panels_page(hdesk_t *d)
                      HUI_COLOR_MUTED);
 }
 
-/* ===================== S3b-4: System 页语言切换（真实后端） ===================== */
+/* ===================== S3b-4 / S3d-2: System 页真实后端 ===================== */
 static int read_lang_is_zh(void) { return hui_lang_is_zh(); }
+
+/* S3d-2：System 页只读/受控后端全部走 SYS_SYSTOOLS(267)，不造假设备/假更新。 */
+#define SYS_ROW_Y0   86
+#define SYS_ROW_STEP 50
+#define SYS_ROW_H    42
+static int g_ss_overlay;          /* 0=none 1=registry 2=associations */
+static int g_ss_overlay_scroll;
+static char g_ss_msg[160];
+static int g_ss_msg_ok;
+static int g_ss_dev_rc, g_ss_disk_rc, g_ss_reg_rc, g_ss_assoc_rc, g_ss_clock_rc;
+static hepu_sys_devices_t  g_ss_dev;
+static hepu_sys_disk_t     g_ss_disk;
+static hepu_sys_registry_t g_ss_reg;
+static hepu_sys_assoc_list_t g_ss_assoc;
+static hepu_sys_clock_t    g_ss_clock;
+
+static void sys_zero(void *p, unsigned n)
+{
+    for (unsigned i = 0; i < n; i++) ((uint8_t *)p)[i] = 0;
+}
+
+static void sys_append(char *buf, int *p, const char *s)
+{
+    while (*s && *p < 158) buf[(*p)++] = *s++;
+    buf[*p] = 0;
+}
+
+static void sys_append_int(char *buf, int *p, int v, int minw)
+{
+    char tmp[16];
+    int n = 0, neg = 0;
+    if (v < 0) { neg = 1; v = -v; }
+    do { tmp[n++] = (char)('0' + (v % 10)); v /= 10; } while (v > 0);
+    if (neg) tmp[n++] = '-';
+    while (n < minw) tmp[n++] = '0';
+    while (n > 0 && *p < 158) buf[(*p)++] = tmp[--n];
+    buf[*p] = 0;
+}
+
+static void sys_append_u64(char *buf, int *p, uint64_t v)
+{
+    char tmp[24];
+    int n = 0;
+    do { tmp[n++] = (char)('0' + (v % 10)); v /= 10; } while (v > 0);
+    while (n > 0 && *p < 158) buf[(*p)++] = tmp[--n];
+    buf[*p] = 0;
+}
+
+static void sys_draw_raw_clip(hui_surf_t *s, int x, int y, const char *t, int px,
+                              uint32_t col, int maxw)
+{
+    if (!t || maxw < 8) return;
+    char b[160];
+    int n = 0;
+    while (t[n] && n < 159) {
+        b[n] = t[n]; b[n + 1] = 0;
+        if (hui_text_width_raw(b, px) > maxw) { b[n] = 0; break; }
+        n++;
+    }
+    if (b[0]) hui_draw_text_px_raw(s, x, y, b, px, col);
+}
+
+static void sys_text_right_raw(hui_surf_t *s, int right_x, int y, const char *t,
+                               int px, uint32_t col, int maxw)
+{
+    if (!t || !t[0]) return;
+    int tw = hui_text_width_raw(t, px);
+    if (tw <= maxw) hui_draw_text_px_raw(s, right_x - tw, y, t, px, col);
+    else sys_draw_raw_clip(s, right_x - maxw, y, t, px, col, maxw);
+}
+
+static int sys_row_y(int idx) { return SYS_ROW_Y0 + idx * SYS_ROW_STEP; }
+
+static void sys_row_rect(int idx, int *ry, int *rh)
+{
+    *ry = sys_row_y(idx);
+    *rh = SYS_ROW_H;
+}
+
+static void sys_action_btn_rect(int row, int bw, int *bx, int *by, int *bw_o, int *bh)
+{
+    int cw = content_w();
+    int bhv = 26;
+    *bw_o = bw;
+    *bh = bhv;
+    *by = sys_row_y(row) + (SYS_ROW_H - bhv) / 2;
+    *bx = CONT_X + cw - 12 - bw;
+}
 
 static void sys_lang_btn_rect(int i, int *bx, int *by, int *bw, int *bh)
 {
     int cw = content_w();
     *bw = 112;
     *bh = 28;
-    *by = 86 + (44 - *bh) / 2;
-    /* 右对齐两枚按钮：0=English 1=简体中文 */
+    *by = sys_row_y(0) + (SYS_ROW_H - *bh) / 2;
     *bx = CONT_X + cw - 12 - (2 - i) * (*bw + 8);
 }
 
 static void set_system_language(int lang)
 {
     hepu_auth_setlang_t req;
-    for (unsigned i = 0; i < sizeof(req); i++) ((uint8_t *)&req)[i] = 0;
+    sys_zero(&req, sizeof(req));
     req.abi = HEPU_AUTH_ABI;
     req.lang = (uint32_t)lang;
     int64_t rc = syscall2(SYS_AUTH, HEPU_AUTH_CMD_SET_LANG,
@@ -596,13 +681,313 @@ static void set_system_language(int lang)
     }
 }
 
+static void system_tools_refresh(int log_it)
+{
+    sys_zero(&g_ss_dev, sizeof(g_ss_dev));
+    sys_zero(&g_ss_disk, sizeof(g_ss_disk));
+    sys_zero(&g_ss_reg, sizeof(g_ss_reg));
+    sys_zero(&g_ss_assoc, sizeof(g_ss_assoc));
+    sys_zero(&g_ss_clock, sizeof(g_ss_clock));
+    g_ss_dev_rc = (int)syscall2(SYS_SYSTOOLS, HEPU_SYS_CMD_DEV_SNAPSHOT,
+                                (uint64_t)(uintptr_t)&g_ss_dev);
+    g_ss_disk_rc = (int)syscall2(SYS_SYSTOOLS, HEPU_SYS_CMD_DISK_SNAPSHOT,
+                                 (uint64_t)(uintptr_t)&g_ss_disk);
+    g_ss_reg_rc = (int)syscall2(SYS_SYSTOOLS, HEPU_SYS_CMD_REG_SNAPSHOT,
+                                (uint64_t)(uintptr_t)&g_ss_reg);
+    g_ss_assoc_rc = (int)syscall2(SYS_SYSTOOLS, HEPU_SYS_CMD_ASSOC_SNAPSHOT,
+                                  (uint64_t)(uintptr_t)&g_ss_assoc);
+    g_ss_clock_rc = (int)syscall2(SYS_SYSTOOLS, HEPU_SYS_CMD_CLOCK_SNAPSHOT,
+                                  (uint64_t)(uintptr_t)&g_ss_clock);
+    if (log_it) {
+        printf("[SETTINGS-GUI] system tools rc dev=%d disk=%d reg=%d assoc=%d clock=%d backend=%d drivers=%d/%d reg_n=%d assoc_n=%d\n",
+               g_ss_dev_rc, g_ss_disk_rc, g_ss_reg_rc, g_ss_assoc_rc, g_ss_clock_rc,
+               g_ss_disk.storage_backend, (int)g_ss_dev.driver_active,
+               (int)g_ss_dev.driver_count, (int)g_ss_reg.count, (int)g_ss_assoc.count);
+    }
+}
+
+static void system_storage_action(int mount)
+{
+    int64_t rc = syscall2(SYS_SYSTOOLS,
+                          mount ? HEPU_SYS_CMD_USB_MOUNT : HEPU_SYS_CMD_USB_UMOUNT, 0);
+    system_tools_refresh(0);
+    int p = 0;
+    g_ss_msg[0] = 0;
+    if (rc == 0) {
+        g_ss_msg_ok = 1;
+        sys_append(g_ss_msg, &p, mount ? "USB STORAGE MOUNTED" : "USB STORAGE UNMOUNTED");
+    } else {
+        g_ss_msg_ok = 0;
+        sys_append(g_ss_msg, &p, mount ? "MOUNT USB FAILED - NO USB STORAGE"
+                                       : "UNMOUNT USB FAILED");
+        sys_append(g_ss_msg, &p, " rc=");
+        sys_append_int(g_ss_msg, &p, (int)rc, 1);
+    }
+    g_need_draw = 1;
+    printf("[SETTINGS-GUI] systools usb %s rc=%d backend=%d init=%d\n",
+           mount ? "mount" : "umount", (int)rc, g_ss_disk.storage_backend,
+           g_ss_disk.storage_initialized);
+}
+
+static void system_overlay_open(int which)
+{
+    int rc;
+    if (which == 1)
+        rc = (int)syscall2(SYS_SYSTOOLS, HEPU_SYS_CMD_REG_SNAPSHOT,
+                           (uint64_t)(uintptr_t)&g_ss_reg);
+    else
+        rc = (int)syscall2(SYS_SYSTOOLS, HEPU_SYS_CMD_ASSOC_SNAPSHOT,
+                           (uint64_t)(uintptr_t)&g_ss_assoc);
+    if (which == 1) g_ss_reg_rc = rc; else g_ss_assoc_rc = rc;
+    if (rc != 0) {
+        int p = 0;
+        g_ss_msg_ok = 0; g_ss_msg[0] = 0;
+        sys_append(g_ss_msg, &p, which == 1 ? "REGISTRY SNAPSHOT FAILED rc="
+                                            : "ASSOC SNAPSHOT FAILED rc=");
+        sys_append_int(g_ss_msg, &p, rc, 1);
+        g_need_draw = 1;
+        printf("[SETTINGS-GUI] systools overlay=%d rc=%d FAIL\n", which, rc);
+        return;
+    }
+    g_ss_overlay = which;
+    g_ss_overlay_scroll = 0;
+    g_scroll_y = 0;
+    g_need_draw = 1;
+    printf("[SETTINGS-GUI] systools overlay=%d count=%d\n", which,
+           which == 1 ? (int)g_ss_reg.count : (int)g_ss_assoc.count);
+}
+
+static void system_overlay_box(int *bx, int *by, int *bw, int *bh)
+{
+    int cw = content_w();
+    *bx = CONT_X;
+    *bw = cw;
+    *by = 80;
+    int bottom;
+    if (settings_compact()) {
+        int vy = 54, vh = g_win_h - 54 - 14;
+        if (vh < 80) vh = 80;
+        bottom = vy + vh - 6 + g_scroll_y;
+    } else {
+        bottom = g_win_h - 32;
+        if (bottom > 500) bottom = 500;
+    }
+    int h = bottom - *by;
+    if (h < 120) h = 120;
+    *bh = h;
+}
+
+static void system_overlay_close_rect(int *cx, int *cy, int *cw, int *ch)
+{
+    int bx, by, bw, bh;
+    system_overlay_box(&bx, &by, &bw, &bh);
+    int compact = settings_compact();
+    *cw = compact ? 76 : 88;
+    *ch = compact ? 20 : 24;
+    *cx = bx + bw - 12 - *cw;
+    *cy = by + bh - 10 - *ch;
+}
+
+static int system_overlay_rows(void)
+{
+    int bx, by, bw, bh, cx, cy, cw, ch;
+    system_overlay_box(&bx, &by, &bw, &bh);
+    system_overlay_close_rect(&cx, &cy, &cw, &ch);
+    int list_y0 = by + (settings_compact() ? 42 : 48);
+    int list_bottom = cy - 8;
+    int rh = settings_compact() ? 18 : 22;
+    int rows = (list_bottom - list_y0) / rh;
+    return rows > 0 ? rows : 1;
+}
+
+static void system_overlay_scroll_by(int d)
+{
+    int n = (g_ss_overlay == 1) ? (int)g_ss_reg.count : (int)g_ss_assoc.count;
+    int rows = system_overlay_rows();
+    int maxs = n - rows;
+    if (maxs < 0) maxs = 0;
+    g_ss_overlay_scroll += d;
+    if (g_ss_overlay_scroll < 0) g_ss_overlay_scroll = 0;
+    if (g_ss_overlay_scroll > maxs) g_ss_overlay_scroll = maxs;
+    g_need_draw = 1;
+}
+
+static void system_overlay_click(int x, int y)
+{
+    if (settings_compact()) y += g_scroll_y;
+    int cx, cy, cw, ch;
+    system_overlay_close_rect(&cx, &cy, &cw, &ch);
+    if (hdesk_hit(x, y, cx, cy, cw, ch)) {
+        printf("[SETTINGS-GUI] systools overlay=%d closed\n", g_ss_overlay);
+        g_ss_overlay = 0;
+        g_need_draw = 1;
+    }
+}
+
+static void system_format_storage(char *buf, int max)
+{
+    int p = 0; buf[0] = 0;
+    if (g_ss_disk_rc != 0) { sys_append(buf, &p, "UNAVAILABLE"); return; }
+    sys_append(buf, &p, g_ss_disk.storage_backend == 1 ? "USB" : "SYSTEM DISK");
+    if (g_ss_disk.ext2_mounted) sys_append(buf, &p, " EXT2");
+    else if (g_ss_disk.mbr_ok) sys_append(buf, &p, " MBR");
+    if (g_ss_disk.fs_info_ok && g_ss_disk.block_size > 0) {
+        uint64_t bytes = g_ss_disk.total_blocks * (uint64_t)g_ss_disk.block_size;
+        uint64_t mb = bytes / (1024u * 1024u);
+        if (mb >= 1024) {
+            sys_append(buf, &p, " ");
+            sys_append_u64(buf, &p, mb / 1024);
+            sys_append(buf, &p, ".");
+            uint64_t frac = ((mb % 1024) * 10) / 1024;
+            sys_append_u64(buf, &p, frac);
+            sys_append(buf, &p, " GB");
+        } else {
+            sys_append(buf, &p, " ");
+            sys_append_u64(buf, &p, mb);
+            sys_append(buf, &p, " MB");
+        }
+    } else if (g_ss_disk.total_sectors > 0) {
+        uint64_t mb = ((uint64_t)g_ss_disk.total_sectors *
+                       (uint64_t)(g_ss_disk.sector_size ? g_ss_disk.sector_size : 512)) /
+                      (1024u * 1024u);
+        sys_append(buf, &p, " ");
+        sys_append_u64(buf, &p, mb);
+        sys_append(buf, &p, " MB");
+    }
+    if (p >= max - 1) buf[max - 1] = 0;
+}
+
+static void system_format_clock(char *buf, int max)
+{
+    static const char *const wd[8] = { "?", "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
+    int p = 0; buf[0] = 0;
+    if (g_ss_clock_rc != 0) { sys_append(buf, &p, "UNAVAILABLE"); return; }
+    sys_append_int(buf, &p, g_ss_clock.year, 4); sys_append(buf, &p, "-");
+    sys_append_int(buf, &p, g_ss_clock.month, 2); sys_append(buf, &p, "-");
+    sys_append_int(buf, &p, g_ss_clock.day, 2); sys_append(buf, &p, " ");
+    int w = g_ss_clock.weekday;
+    if (w < 1 || w > 7) w = 0;
+    sys_append(buf, &p, wd[w]); sys_append(buf, &p, " ");
+    sys_append_int(buf, &p, g_ss_clock.hour, 2); sys_append(buf, &p, ":");
+    sys_append_int(buf, &p, g_ss_clock.minute, 2); sys_append(buf, &p, ":");
+    sys_append_int(buf, &p, g_ss_clock.second, 2); sys_append(buf, &p, " UTC");
+    int off = g_ss_clock.utc_offset_min;
+    if (off < 0) { sys_append(buf, &p, "-"); off = -off; }
+    else sys_append(buf, &p, "+");
+    sys_append_int(buf, &p, off / 60, 1);
+    if (off % 60) { sys_append(buf, &p, ":"); sys_append_int(buf, &p, off % 60, 2); }
+    if (p >= max - 1) buf[max - 1] = 0;
+}
+
+static void system_draw_row_bg(hdesk_t *d, int row, int alt)
+{
+    int cw = content_w();
+    int y, h;
+    sys_row_rect(row, &y, &h);
+    hdesk_fill_rect(d, CONT_X, y, cw, h, alt ? HUI_COLOR_ROW_ALT : HUI_COLOR_ROW);
+    hdesk_draw_frame(d, CONT_X, y, cw, h, 1, HUI_COLOR_BORDER);
+}
+
+static void system_draw_overlay(hdesk_t *d)
+{
+    if (!g_ss_overlay) return;
+    int bx, by, bw, bh, cx, cy, cw, ch;
+    system_overlay_box(&bx, &by, &bw, &bh);
+    system_overlay_close_rect(&cx, &cy, &cw, &ch);
+    int compact = settings_compact();
+    hdesk_fill_rect(d, bx, by, bw, bh, HUI_COLOR_WINDOW);
+    hdesk_draw_frame(d, bx, by, bw, bh, 2, HUI_COLOR_ACCENT);
+    int tpx = compact ? 11 : 12;
+    if (g_ss_overlay == 1) {
+        hui_draw_text_px(&d->surf, bx + 12, by + 9, "REGISTRY", tpx, HUI_COLOR_ACCENT);
+        int tx = bx + 12 + hui_text_width("REGISTRY", tpx);
+        char rest[160]; int p = 0;
+        sys_append(rest, &p, "   ");
+        sys_append_int(rest, &p, (int)g_ss_reg.total, 1);
+        sys_append(rest, &p, " ENTRIES");
+        sys_draw_raw_clip(&d->surf, tx, by + 9, rest, tpx, HUI_COLOR_ACCENT,
+                          bw - (tx - bx) - 12);
+    } else {
+        hui_draw_text_px(&d->surf, bx + 12, by + 9, "FILE ASSOCIATIONS", tpx, HUI_COLOR_ACCENT);
+        int tx = bx + 12 + hui_text_width("FILE ASSOCIATIONS", tpx);
+        char rest[160]; int p = 0;
+        sys_append(rest, &p, "   ");
+        sys_append_int(rest, &p, (int)g_ss_assoc.count, 1);
+        sys_append(rest, &p, " RULES");
+        sys_draw_raw_clip(&d->surf, tx, by + 9, rest, tpx, HUI_COLOR_ACCENT,
+                          bw - (tx - bx) - 12);
+    }
+    const char *sub = g_ss_overlay == 1
+        ? "KEY = VALUE  READ-ONLY LIVE VIEW (SYS_SYSTOOLS 267)"
+        : "EXT -> APP  READ-ONLY; * = REGISTRY OVERRIDE";
+    hui_draw_text_px(&d->surf, bx + 12, by + (compact ? 25 : 28), sub,
+                     compact ? 8 : 9, HUI_COLOR_MUTED);
+    int list_y0 = by + (compact ? 42 : 48);
+    int rh = compact ? 18 : 22;
+    int rows = system_overlay_rows();
+    int n = (g_ss_overlay == 1) ? (int)g_ss_reg.count : (int)g_ss_assoc.count;
+    int start = g_ss_overlay_scroll;
+    if (start < 0) start = 0;
+    int maxs = n - rows; if (maxs < 0) maxs = 0;
+    if (start > maxs) start = maxs;
+    if (n == 0) {
+        hui_draw_text_center_px(&d->surf, bx + 8, list_y0 + (compact ? 24 : 32), bw - 16,
+                                g_ss_overlay == 1 ? "NO REGISTRY ENTRIES"
+                                                  : "NO FILE ASSOCIATIONS",
+                                compact ? 10 : 11, HUI_COLOR_MUTED);
+    }
+    for (int i = 0; i < rows; i++) {
+        int idx = start + i;
+        if (idx >= n) break;
+        int ry = list_y0 + i * rh;
+        hdesk_fill_rect(d, bx + 8, ry, bw - 16, rh - 2,
+                        (i & 1) ? HUI_COLOR_ROW_ALT : HUI_COLOR_ROW);
+        if (g_ss_overlay == 1) {
+            char line[176]; int lp = 0;
+            sys_append(line, &lp, g_ss_reg.items[idx].key);
+            sys_append(line, &lp, " = ");
+            sys_append(line, &lp, g_ss_reg.items[idx].value[0] ? g_ss_reg.items[idx].value : "(empty)");
+            sys_draw_raw_clip(&d->surf, bx + 14, ry + (rh - 2 - (compact ? 9 : 10)) / 2,
+                              line, compact ? 9 : 10, HUI_COLOR_TEXT, bw - 28);
+        } else {
+            int ty = ry + (rh - 2 - (compact ? 9 : 10)) / 2;
+            sys_draw_raw_clip(&d->surf, bx + 14, ty, g_ss_assoc.items[idx].ext,
+                              compact ? 9 : 10, HUI_COLOR_ACCENT, 54);
+            hui_draw_text_px_raw(&d->surf, bx + 72, ty, "->", compact ? 9 : 10,
+                                 HUI_COLOR_MUTED);
+            char right[160]; int rp = 0;
+            sys_append(right, &rp, g_ss_assoc.items[idx].app);
+            if (g_ss_assoc.items[idx].overridden) sys_append(right, &rp, "  * REGISTRY");
+            sys_draw_raw_clip(&d->surf, bx + 96, ty, right, compact ? 9 : 10,
+                              g_ss_assoc.items[idx].overridden ? HUI_COLOR_ACCENT : HUI_COLOR_TEXT,
+                              bw - 110);
+        }
+    }
+    if (n > rows) {
+        char range[160]; int rp = 0;
+        int last = start + rows; if (last > n) last = n;
+        sys_append_int(range, &rp, start + 1, 1);
+        sys_append(range, &rp, "-");
+        sys_append_int(range, &rp, last, 1);
+        sys_append(range, &rp, " / ");
+        sys_append_int(range, &rp, n, 1);
+        sys_draw_raw_clip(&d->surf, bx + 12, cy + (ch - 10) / 2, range,
+                          compact ? 9 : 10, HUI_COLOR_MUTED, bw - cw - 40);
+    }
+    hui_draw_text_px(&d->surf, bx + 12, cy + (ch - 10) / 2, "UP/DOWN SCROLL  ESC CLOSE",
+                     compact ? 9 : 10, HUI_COLOR_MUTED);
+    pill_button(d, cx, cy, cw, ch, "CLOSE", 1);
+}
+
 static void draw_system_page(hdesk_t *d)
 {
     int cw = content_w();
-    int y = 86;
-    hdesk_fill_rect(d, CONT_X, y, cw, 44, HUI_COLOR_ROW);
-    hdesk_draw_frame(d, CONT_X, y, cw, 44, 1, HUI_COLOR_BORDER);
-    hui_draw_text_px(&d->surf, CONT_X + 16, y + 15, "LANGUAGE", 12, HUI_COLOR_TEXT);
+    int compact = settings_compact();
+    /* 0: LANGUAGE */
+    system_draw_row_bg(d, 0, 0);
+    int ry0 = sys_row_y(0);
+    hui_draw_text_px(&d->surf, CONT_X + 16, ry0 + (SYS_ROW_H - 12) / 2,
+                     "LANGUAGE", 12, HUI_COLOR_TEXT);
     int cur_zh = read_lang_is_zh();
     static const char *const names[2] = { "English", "简体中文" };
     for (int i = 0; i < 2; i++) {
@@ -611,13 +996,109 @@ static void draw_system_page(hdesk_t *d)
         int on = (i == 1) ? cur_zh : !cur_zh;
         pill_button(d, bx, by, bw, bh, names[i], on);
     }
-    for (int i = 1; i < 4; i++) pending_row(d, i, g_system_items[i]);
-    hui_draw_text_px(&d->surf, CONT_X, 86 + 4 * 52 + 12,
-                     "LANGUAGE IS LIVE: /LANG.CONF + /SYSTEM.CONF.", 10,
-                     HUI_COLOR_MUTED);
-    hui_draw_text_px(&d->surf, CONT_X, 86 + 4 * 52 + 30,
-                     "THE OTHER SYSTEM ITEMS HAVE NO RING3 BACKEND YET.", 10,
-                     HUI_COLOR_MUTED);
+
+    /* 1: STORAGE + MOUNT/UNMOUNT USB */
+    system_draw_row_bg(d, 1, 1);
+    int ry = sys_row_y(1);
+    hui_draw_text_px(&d->surf, CONT_X + 16, ry + (SYS_ROW_H - 12) / 2,
+                     "STORAGE", 12, HUI_COLOR_TEXT);
+    int sbx, sby, sbw, sbh;
+    sys_action_btn_rect(1, 122, &sbx, &sby, &sbw, &sbh);
+    int usb_on = (g_ss_disk_rc == 0 && g_ss_disk.storage_backend == 1);
+    pill_button(d, sbx, sby, sbw, sbh, usb_on ? "UNMOUNT USB" : "MOUNT USB", usb_on);
+    char val[160];
+    system_format_storage(val, (int)sizeof(val));
+    int vx_right = sbx - 10;
+    int vmax = vx_right - (CONT_X + 150);
+    if (vmax < 40) vmax = 40;
+    sys_text_right_raw(&d->surf, vx_right, ry + (SYS_ROW_H - 10) / 2, val, 10,
+                       g_ss_disk_rc == 0 ? HUI_COLOR_TEXT : HUI_COLOR_ERR, vmax);
+
+    /* 2: REGISTRY + VIEW */
+    system_draw_row_bg(d, 2, 0);
+    ry = sys_row_y(2);
+    hui_draw_text_px(&d->surf, CONT_X + 16, ry + (SYS_ROW_H - 12) / 2,
+                     "REGISTRY", 12, HUI_COLOR_TEXT);
+    int vbx, vby, vbw, vbh;
+    sys_action_btn_rect(2, 74, &vbx, &vby, &vbw, &vbh);
+    pill_button(d, vbx, vby, vbw, vbh, "VIEW", 0);
+    char rv[160]; int rp = 0;
+    if (g_ss_reg_rc == 0) {
+        sys_append_int(rv, &rp, (int)g_ss_reg.total, 1);
+        sys_append(rv, &rp, " ENTRIES");
+    } else sys_append(rv, &rp, "UNAVAILABLE");
+    sys_text_right_raw(&d->surf, vbx - 10, ry + (SYS_ROW_H - 10) / 2, rv, 10,
+                       g_ss_reg_rc == 0 ? HUI_COLOR_TEXT : HUI_COLOR_ERR, vbx - 10 - (CONT_X + 150));
+
+    /* 3: FILE ASSOCIATIONS + VIEW */
+    system_draw_row_bg(d, 3, 1);
+    ry = sys_row_y(3);
+    hui_draw_text_px(&d->surf, CONT_X + 16, ry + (SYS_ROW_H - 12) / 2,
+                     "FILE ASSOCIATIONS", 12, HUI_COLOR_TEXT);
+    sys_action_btn_rect(3, 74, &vbx, &vby, &vbw, &vbh);
+    pill_button(d, vbx, vby, vbw, vbh, "VIEW", 0);
+    rp = 0; rv[0] = 0;
+    if (g_ss_assoc_rc == 0) {
+        int ov = 0;
+        for (unsigned k = 0; k < g_ss_assoc.count && k < HEPU_SYS_ASSOC_MAX; k++)
+            if (g_ss_assoc.items[k].overridden) ov++;
+        sys_append_int(rv, &rp, (int)g_ss_assoc.count, 1);
+        sys_append(rv, &rp, " RULES");
+        if (ov) { sys_append(rv, &rp, " ("); sys_append_int(rv, &rp, ov, 1); sys_append(rv, &rp, " OVERRIDE)"); }
+    } else sys_append(rv, &rp, "UNAVAILABLE");
+    sys_text_right_raw(&d->surf, vbx - 10, ry + (SYS_ROW_H - 10) / 2, rv, 10,
+                       g_ss_assoc_rc == 0 ? HUI_COLOR_TEXT : HUI_COLOR_ERR,
+                       vbx - 10 - (CONT_X + 200));
+
+    /* 4: DRIVERS (read-only) */
+    system_draw_row_bg(d, 4, 0);
+    ry = sys_row_y(4);
+    hui_draw_text_px(&d->surf, CONT_X + 16, ry + (SYS_ROW_H - 12) / 2,
+                     "DRIVERS", 12, HUI_COLOR_TEXT);
+    rp = 0; rv[0] = 0;
+    if (g_ss_dev_rc == 0) {
+        sys_append_int(rv, &rp, (int)g_ss_dev.driver_active, 1);
+        sys_append(rv, &rp, " ACTIVE / ");
+        sys_append_int(rv, &rp, (int)g_ss_dev.driver_count, 1);
+        sys_append(rv, &rp, " TOTAL");
+    } else sys_append(rv, &rp, "UNAVAILABLE");
+    sys_text_right_raw(&d->surf, CONT_X + cw - 14, ry + (SYS_ROW_H - 10) / 2, rv, 10,
+                       g_ss_dev_rc == 0 ? HUI_COLOR_TEXT : HUI_COLOR_ERR, cw - 170);
+
+    /* 5: DATE & TIME (read-only live clock) */
+    system_draw_row_bg(d, 5, 1);
+    ry = sys_row_y(5);
+    hui_draw_text_px(&d->surf, CONT_X + 16, ry + (SYS_ROW_H - 12) / 2,
+                     "DATE & TIME", 12, HUI_COLOR_TEXT);
+    system_format_clock(val, (int)sizeof(val));
+    sys_text_right_raw(&d->surf, CONT_X + cw - 14, ry + (SYS_ROW_H - 10) / 2, val, 10,
+                       g_ss_clock_rc == 0 ? HUI_COLOR_TEXT : HUI_COLOR_ERR, cw - 180);
+
+    /* 6: SYSTEM UPDATE — 诚实不可用：无在线更新源 */
+    system_draw_row_bg(d, 6, 0);
+    ry = sys_row_y(6);
+    hui_draw_text_px(&d->surf, CONT_X + 16, ry + (SYS_ROW_H - 12) / 2,
+                     "SYSTEM UPDATE", 12, HUI_COLOR_TEXT);
+    text_right(&d->surf, CONT_X + cw - 14, ry + (SYS_ROW_H - 10) / 2,
+               "NO ONLINE UPDATE SOURCE", 10, HUI_COLOR_MUTED);
+    /* 7: SERVICES & STARTUP — 仍待后端 */
+    system_draw_row_bg(d, 7, 1);
+    ry = sys_row_y(7);
+    hui_draw_text_px(&d->surf, CONT_X + 16, ry + (SYS_ROW_H - 12) / 2,
+                     "SERVICES & STARTUP", 12, HUI_COLOR_TEXT);
+    text_right(&d->surf, CONT_X + cw - 14, ry + (SYS_ROW_H - 10) / 2,
+               "PENDING BACKEND", 10, HUI_COLOR_MUTED);
+
+    /* 状态/说明行 */
+    if (g_ss_msg[0]) {
+        sys_draw_raw_clip(&d->surf, CONT_X + 2, 486, g_ss_msg, 10,
+                          g_ss_msg_ok ? HUI_COLOR_OK : HUI_COLOR_ERR, cw - 4);
+    } else {
+        hui_draw_text_px(&d->surf, CONT_X + 2, 486,
+                         "LIVE VIA SYS_SYSTOOLS 267: STORAGE / REGISTRY / ASSOCIATIONS / DRIVERS / CLOCK.",
+                         compact ? 8 : 10, HUI_COLOR_MUTED);
+    }
+    if (g_ss_overlay) system_draw_overlay(d);
 }
 
 /* ===================== S3b-5: Input 页 IME 真实后端 ===================== */
@@ -1531,7 +2012,7 @@ static void draw_compact_page(hdesk_t *d)
     d->surf.off_y = 0;
     hui_surf_clear_clip(&d->surf);
     int maxs = compact_scroll_max();
-    if (maxs > 0) {
+    if (maxs > 0 && !(g_page == PG_SYSTEM && g_ss_overlay)) {
         int sx = w - 5;
         hdesk_fill_rect(d, sx, vy, 3, vh, HUI_COLOR_BORDER);
         int total = settings_content_bottom();
@@ -1633,6 +2114,12 @@ static void select_page(int pg)
     g_page = pg;
     g_scroll_y = 0;
     g_need_draw = 1;
+    if (g_page == PG_SYSTEM) {
+        g_ss_overlay = 0;
+        g_ss_msg[0] = 0;
+        g_ss_msg_ok = 0;
+        system_tools_refresh(1);
+    }
     if (g_page == PG_BATTERY) poll_battery_status(1);
     if (g_page == PG_DISPLAY) {
         hui_display_cfg_load(&g_disp_cfg);
@@ -1658,6 +2145,10 @@ static void color_commit(const char *action)
 
 static void handle_click(int x, int y)
 {
+    if (g_page == PG_SYSTEM && g_ss_overlay) {
+        system_overlay_click(x, y);
+        return;
+    }
     if (settings_compact()) {
         g_cont_x = 8;
         for (int i = 0; i < PG_COUNT; i++) {
@@ -1797,10 +2288,34 @@ static void handle_click(int x, int y)
                 return;
             }
         }
-        for (int i = 1; i < 4; i++) {
-            if (hdesk_hit(x, y, CONT_X, 86 + i * 52, content_w(), 44)) {
-                printf("[SETTINGS-GUI] disabled page=%d item=%d name=%s\n",
-                       g_page, i, g_system_items[i]);
+        int sbx, sby, sbw, sbh;
+        sys_action_btn_rect(1, 122, &sbx, &sby, &sbw, &sbh);
+        if (hdesk_hit(x, y, sbx, sby, sbw, sbh)) {
+            int usb_on = (g_ss_disk_rc == 0 && g_ss_disk.storage_backend == 1);
+            system_storage_action(usb_on ? 0 : 1);
+            return;
+        }
+        int ry, rh;
+        sys_row_rect(1, &ry, &rh);
+        if (hdesk_hit(x, y, CONT_X, ry, content_w(), rh)) {
+            printf("[SETTINGS-GUI] systools storage row backend=%d init=%d\n",
+                   g_ss_disk.storage_backend, g_ss_disk.storage_initialized);
+            return;
+        }
+        for (int row = 2; row <= 3; row++) {
+            sys_row_rect(row, &ry, &rh);
+            int vbx, vby, vbw, vbh;
+            sys_action_btn_rect(row, 74, &vbx, &vby, &vbw, &vbh);
+            if (hdesk_hit(x, y, vbx, vby, vbw, vbh) ||
+                hdesk_hit(x, y, CONT_X, ry, content_w(), rh)) {
+                system_overlay_open(row == 2 ? 1 : 2);
+                return;
+            }
+        }
+        for (int row = 4; row <= 7; row++) {
+            sys_row_rect(row, &ry, &rh);
+            if (hdesk_hit(x, y, CONT_X, ry, content_w(), rh)) {
+                printf("[SETTINGS-GUI] system row=%d readonly/pending\n", row);
                 return;
             }
         }
@@ -1895,7 +2410,23 @@ int main(void)
                        g_win_w, g_win_h, settings_compact());
                 g_need_draw = 1;
             } else if (kind == HDESK_EV_KEY) {
-                if (g_page == PG_ACCOUNTS && g_acct_form) accounts_form_key(code);
+                if (g_page == PG_SYSTEM && g_ss_overlay) {
+                    if (code == 27) {
+                        printf("[SETTINGS-GUI] systools overlay=%d closed esc\n", g_ss_overlay);
+                        g_ss_overlay = 0;
+                        g_need_draw = 1;
+                    } else if (code == 0x90) system_overlay_scroll_by(-1);
+                    else if (code == 0x91) system_overlay_scroll_by(1);
+                    else if (code == 0x49) system_overlay_scroll_by(-system_overlay_rows());
+                    else if (code == 0x51) system_overlay_scroll_by(system_overlay_rows());
+                    else if (code == 0x47) system_overlay_scroll_by(-10000);
+                    else if (code == 0x4F) system_overlay_scroll_by(10000);
+                    else if (code == 'r' || code == 'R') {
+                        system_tools_refresh(1);
+                        g_need_draw = 1;
+                    }
+                }
+                else if (g_page == PG_ACCOUNTS && g_acct_form) accounts_form_key(code);
                 else if (code == 27) quit = 1;
                 else if (settings_compact() && code == 0x4B)
                     select_page(g_page - 1);
@@ -1930,6 +2461,10 @@ int main(void)
         ticks++;
         if ((ticks % 32) == 0 && hui_theme_poll()) g_need_draw = 1;
         if ((ticks % 100) == 0 && g_page == PG_BATTERY) poll_battery_status(1);
+        if ((ticks % 100) == 0 && g_page == PG_SYSTEM) {
+            system_tools_refresh(0);
+            g_need_draw = 1;
+        }
         if ((ticks % 100) == 0 && g_page == PG_ABOUT) g_need_draw = 1;
         if ((ticks % 100) == 0 && g_page == PG_DISPLAY) display_poll();
         if ((ticks % 32) == 0 && g_page == PG_INPUT) ime_input_poll();

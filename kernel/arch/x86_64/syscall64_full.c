@@ -34,6 +34,9 @@
 #include "hepu_task.h"   /* S3d-1: ring3 Tasks 快照/受控结束 ABI */
 #include "hepu_auth.h"   /* S3b: ring3 锁屏/登录/首启账户 ABI */
 #include "hepu_display.h" /* S3c: 64 位显示信息 ABI */
+#include "hepu_systools.h" /* S3d-2: ring3 设备/磁盘/日志/注册表/时钟 ABI */
+#include "rtc64_api.h" /* S3d-2: 本地时间快照 */
+#include "../../shared/drivers/driver_framework.h" /* S3d-2: 驱动列表只读快照 */
 #include "acpi_battery.h" /* S3a: 电池/AC 真实读数 */
 
 extern int vga_printf(const char *fmt, ...);
@@ -6255,6 +6258,405 @@ static int64_t wrap_input_poll(int64_t a1, int64_t a2, int64_t a3, int64_t a4, i
     return sys_input64_poll(a1, a2, 0, 0);
 }
 
+
+/* ============================================================================
+ * S3d-2: 64 位 ring3 系统工具（Device Manager / Disk Manager / Log Viewer /
+ * Settings System）。只读快照对任意 ring3 开放；挂载/卸载/fsck/清日志是
+ * 受控动作，按当前进程 exe 路径校验，只允许系统工具或设置中心。
+ * ========================================================================== */
+static int s3d2_copy_str(char *dst, int cap, const char *src)
+{
+    int i = 0;
+    if (cap <= 0) return 0;
+    if (!src) { dst[0] = 0; return 0; }
+    while (src[i] && i < cap - 1) { dst[i] = src[i]; i++; }
+    dst[i] = 0;
+    return i;
+}
+
+static int s3d2_current_exe_is(const char *want)
+{
+    extern int user_process_current_exe(char *out, int cap);
+    char exe[160];
+    if (!want) return 0;
+    if (user_process_current_exe(exe, sizeof(exe)) <= 0) return 0;
+    return strcmp(exe, want) == 0;
+}
+
+static int s3d2_can_control_storage(void)
+{
+    return s3d2_current_exe_is("/bin/systools_gui.elf") ||
+           s3d2_current_exe_is("/bin/settings_gui.elf");
+}
+
+static int64_t s3d2_dev_snapshot(uint64_t up)
+{
+    extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
+    extern void *kmalloc(uint32_t size);
+    extern void kfree(void *ptr);
+    extern uint32_t pci_config_read32(uint8_t bus, uint8_t dev, uint8_t func, uint8_t offset);
+    extern int usb64_dev_count(void);
+    extern int usb64_storage_present(void);
+    extern int usb64_kbd_available(void);
+    extern int usb64_mouse_available(void);
+    extern int storage_hal_get_device(void);
+    extern int storage_hal_is_initialized(void);
+    extern int drv_get_count(void);
+    extern int drv_get_active_count(void);
+    if (!up) return -1;
+    if (!hepu_is_user_address((uintptr_t)up, sizeof(hepu_sys_devices_t))) return -1;
+    hepu_sys_devices_t *d = (hepu_sys_devices_t *)kmalloc(sizeof(*d));
+    if (!d) return -1;
+    memset(d, 0, sizeof(*d));
+    d->abi = HEPU_SYSTOOLS_ABI;
+    d->size = (uint32_t)sizeof(*d);
+
+    /* PCI：与旧 hpdesk st_pci_scan 同样读配置空间，最多 40 项。 */
+    for (int bus = 0; bus < 32 && d->pci_count < HEPU_SYS_PCI_MAX; bus++) {
+        for (int dev = 0; dev < 32 && d->pci_count < HEPU_SYS_PCI_MAX; dev++) {
+            uint32_t hdr;
+            uint16_t vendor = (uint16_t)(pci_config_read32((uint8_t)bus, (uint8_t)dev, 0, 0) & 0xFFFFu);
+            if (vendor == 0xFFFFu || vendor == 0) continue;
+            hdr = pci_config_read32((uint8_t)bus, (uint8_t)dev, 0, 0x0C);
+            int nfunc = (hdr & 0x00800000u) ? 8 : 1;
+            for (int func = 0; func < nfunc && d->pci_count < HEPU_SYS_PCI_MAX; func++) {
+                uint32_t vd = pci_config_read32((uint8_t)bus, (uint8_t)dev, (uint8_t)func, 0);
+                uint32_t cc = pci_config_read32((uint8_t)bus, (uint8_t)dev, (uint8_t)func, 8);
+                if ((vd & 0xFFFFu) == 0xFFFFu || (vd & 0xFFFFu) == 0) continue;
+                hepu_sys_pci_t *e = &d->pci[d->pci_count++];
+                e->bus = (uint8_t)bus;
+                e->dev = (uint8_t)dev;
+                e->func = (uint8_t)func;
+                e->cls = (uint8_t)(cc >> 24);
+                e->vendor = (uint16_t)(vd & 0xFFFFu);
+                e->device = (uint16_t)(vd >> 16);
+            }
+        }
+    }
+
+    /* 驱动框架：只读 name/category/state，最多 HEPU_SYS_DRV_MAX 条。 */
+    d->driver_count = (uint32_t)(drv_get_count() > 0 ? drv_get_count() : 0);
+    d->driver_active = (uint32_t)(drv_get_active_count() > 0 ? drv_get_active_count() : 0);
+    {
+        drv_desc_t *descs[HEPU_SYS_DRV_MAX];
+        memset(descs, 0, sizeof(descs));
+        int n = drv_get_all(descs, (int)HEPU_SYS_DRV_MAX);
+        if (n < 0) n = 0;
+        if (n > (int)HEPU_SYS_DRV_MAX) n = (int)HEPU_SYS_DRV_MAX;
+        d->drivers_returned = (uint32_t)n;
+        static const char *const cats[] = {
+            "storage", "network", "input", "display", "audio", "usb",
+            "sensor", "camera", "timer", "rtc", "irq", "bus", "other"
+        };
+        static const char *const states[] = {
+            "UNLOAD", "LOADED", "PROBED", "ACTIVE", "SUSP", "ERROR"
+        };
+        for (int i = 0; i < n; i++) {
+            hepu_sys_drv_t *o = &d->drivers[i];
+            drv_desc_t *desc = descs[i];
+            s3d2_copy_str(o->name, HEPU_SYS_DRV_NAME, desc ? desc->name : "?");
+            int cat = desc ? (int)desc->category : -1;
+            int st = desc ? (int)desc->state : -1;
+            if (cat >= 0 && cat < 13) s3d2_copy_str(o->category, HEPU_SYS_DRV_CAT, cats[cat]);
+            else s3d2_copy_str(o->category, HEPU_SYS_DRV_CAT, "other");
+            if (st >= 0 && st < 6) s3d2_copy_str(o->state, HEPU_SYS_DRV_STATE, states[st]);
+            else s3d2_copy_str(o->state, HEPU_SYS_DRV_STATE, "?");
+        }
+    }
+
+    d->usb_devices = usb64_dev_count();
+    d->usb_storage = usb64_storage_present();
+    d->usb_kbd = usb64_kbd_available();
+    d->usb_mouse = usb64_mouse_available();
+    d->storage_backend = storage_hal_get_device();
+    d->storage_initialized = storage_hal_is_initialized();
+
+    int rc = copy_to_user((void *)(uintptr_t)up, d, sizeof(*d));
+    kfree(d);
+    return rc == 0 ? 0 : -1;
+}
+
+static int64_t s3d2_disk_snapshot(uint64_t up)
+{
+    extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
+    extern void *kmalloc(uint32_t size);
+    extern void kfree(void *ptr);
+    extern int storage_hal_get_info(uint32_t *total_sectors, uint32_t *sector_size);
+    extern int storage_hal_is_initialized(void);
+    extern int storage_hal_get_device(void);
+    extern int ext2_64_is_mounted(void);
+    extern int ext2_64_get_fs_info_ex(uint64_t *total_blocks, uint64_t *free_blocks,
+                                      uint32_t *block_size, uint64_t *total_inodes,
+                                      uint64_t *free_inodes, uint32_t *groups,
+                                      char *volume_name);
+    typedef struct {
+        int      present;
+        uint8_t  type;
+        uint32_t lba_start;
+        uint32_t sectors;
+        int      fs_ext2;
+    } k_partition64_info_t;
+    extern int partition64_scan(k_partition64_info_t *parts);
+
+    if (!up) return -1;
+    if (!hepu_is_user_address((uintptr_t)up, sizeof(hepu_sys_disk_t))) return -1;
+    hepu_sys_disk_t *d = (hepu_sys_disk_t *)kmalloc(sizeof(*d));
+    if (!d) return -1;
+    memset(d, 0, sizeof(*d));
+    d->abi = HEPU_SYSTOOLS_ABI;
+    d->size = (uint32_t)sizeof(*d);
+    d->storage_initialized = storage_hal_is_initialized();
+    d->storage_backend = storage_hal_get_device();
+    uint32_t sectors = 0, ssize = 0;
+    storage_hal_get_info(&sectors, &ssize);
+    if (ssize == 0) ssize = 512;     /* 扇区字节数，不是像素/扇区数 */
+    d->sector_size = ssize;
+
+    k_partition64_info_t parts[4];
+    memset(parts, 0, sizeof(parts));
+    int prc = partition64_scan(parts);
+    d->mbr_rc = prc;
+    d->mbr_ok = (prc == 0) ? 1 : 0;
+    if (prc == 0) {
+        for (int i = 0; i < 4; i++) {
+            d->parts[i].present = parts[i].present ? 1u : 0u;
+            d->parts[i].type = parts[i].type;
+            d->parts[i].lba_start = parts[i].lba_start;
+            d->parts[i].sectors = parts[i].sectors;
+            d->parts[i].fs_ext2 = parts[i].fs_ext2 ? 1 : 0;
+        }
+        if (sectors == 0) {
+            for (int i = 0; i < 4; i++) {
+                if (!parts[i].present) continue;
+                uint32_t end = parts[i].lba_start + parts[i].sectors;
+                if (end > sectors) sectors = end;
+            }
+        }
+    }
+    d->total_sectors = sectors;
+
+    d->ext2_mounted = ext2_64_is_mounted() ? 1 : 0;
+    if (d->ext2_mounted) {
+        uint64_t total_b = 0, free_b = 0, ti = 0, fi = 0;
+        uint32_t bsize = 0, groups = 0;
+        char vol[HEPU_SYS_VOLUME_MAX];
+        memset(vol, 0, sizeof(vol));
+        int rc = ext2_64_get_fs_info_ex(&total_b, &free_b, &bsize, &ti, &fi, &groups, vol);
+        if (rc == 0) {
+            d->fs_info_ok = 1;
+            d->total_blocks = total_b;
+            d->free_blocks = free_b;
+            d->block_size = bsize;
+            d->total_inodes = ti;
+            d->free_inodes = fi;
+            d->groups = groups;
+            s3d2_copy_str(d->volume, HEPU_SYS_VOLUME_MAX, vol);
+        }
+    }
+
+    int rc = copy_to_user((void *)(uintptr_t)up, d, sizeof(*d));
+    kfree(d);
+    return rc == 0 ? 0 : -1;
+}
+
+static int64_t s3d2_log_snapshot(uint64_t up)
+{
+    extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
+    extern void *kmalloc(uint32_t size);
+    extern void kfree(void *ptr);
+    extern uint32_t klog64_used(void);
+    extern uint32_t klog64_snapshot(char *out, uint32_t max);
+    if (!up) return -1;
+    if (!hepu_is_user_address((uintptr_t)up, sizeof(hepu_sys_log_t))) return -1;
+    hepu_sys_log_t *l = (hepu_sys_log_t *)kmalloc(sizeof(*l));
+    if (!l) return -1;
+    memset(l, 0, sizeof(*l));
+    l->abi = HEPU_SYSTOOLS_ABI;
+    l->size = (uint32_t)sizeof(*l);
+    l->used = klog64_used();
+    l->length = klog64_snapshot(l->text, HEPU_SYS_LOG_MAX);
+    int rc = copy_to_user((void *)(uintptr_t)up, l, sizeof(*l));
+    kfree(l);
+    return rc == 0 ? 0 : -1;
+}
+
+static int64_t s3d2_reg_snapshot(uint64_t up)
+{
+    extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
+    extern void *kmalloc(uint32_t size);
+    extern void kfree(void *ptr);
+    extern int reg64_count(void);
+    extern const char *reg64_key_at(int i);
+    extern const char *reg64_value_at(int i);
+    if (!up) return -1;
+    if (!hepu_is_user_address((uintptr_t)up, sizeof(hepu_sys_registry_t))) return -1;
+    hepu_sys_registry_t *r = (hepu_sys_registry_t *)kmalloc(sizeof(*r));
+    if (!r) return -1;
+    memset(r, 0, sizeof(*r));
+    r->abi = HEPU_SYSTOOLS_ABI;
+    r->size = (uint32_t)sizeof(*r);
+    int n = reg64_count();
+    if (n < 0) n = 0;
+    r->total = (uint32_t)n;
+    if (n > (int)HEPU_SYS_REG_MAX) n = (int)HEPU_SYS_REG_MAX;
+    for (int i = 0; i < n; i++) {
+        const char *k = reg64_key_at(i);
+        const char *v = reg64_value_at(i);
+        if (!k) continue;
+        s3d2_copy_str(r->items[r->count].key, HEPU_SYS_REG_KEY, k);
+        s3d2_copy_str(r->items[r->count].value, HEPU_SYS_REG_VAL, v ? v : "");
+        r->count++;
+    }
+    int rc = copy_to_user((void *)(uintptr_t)up, r, sizeof(*r));
+    kfree(r);
+    return rc == 0 ? 0 : -1;
+}
+
+static int s3d2_ext_eq(const char *a, const char *b)
+{
+    int i = 0;
+    for (; a[i] && b[i]; i++) {
+        char ca = a[i], cb = b[i];
+        if (ca >= 'A' && ca <= 'Z') ca = (char)(ca - 'A' + 'a');
+        if (cb >= 'A' && cb <= 'Z') cb = (char)(cb - 'A' + 'a');
+        if (ca != cb) return 0;
+    }
+    return a[i] == 0 && b[i] == 0;
+}
+
+static int64_t s3d2_assoc_snapshot(uint64_t up)
+{
+    extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
+    extern void *kmalloc(uint32_t size);
+    extern void kfree(void *ptr);
+    extern int reg64_count(void);
+    extern const char *reg64_key_at(int i);
+    extern const char *reg64_value_at(int i);
+    if (!up) return -1;
+    if (!hepu_is_user_address((uintptr_t)up, sizeof(hepu_sys_assoc_list_t))) return -1;
+    hepu_sys_assoc_list_t *l = (hepu_sys_assoc_list_t *)kmalloc(sizeof(*l));
+    if (!l) return -1;
+    memset(l, 0, sizeof(*l));
+    l->abi = HEPU_SYSTOOLS_ABI;
+    l->size = (uint32_t)sizeof(*l);
+
+    /* 与 file_assoc64.c 默认推断表一致；注册表 app.assoc.* 覆盖默认。 */
+    static const char *const defs[][2] = {
+        { "txt",  "notes" },
+        { "md",   "notes" },
+        { "log",  "notes" },
+        { "c",    "editor" },
+        { "h",    "editor" },
+        { "sh",   "editor" },
+        { "py",   "editor" },
+        { "json", "editor" },
+        { "bin",  "hexview" },
+        { "png",  "imageviewer" },
+        { "ico",  "imageviewer" },
+    };
+    for (unsigned i = 0; i < sizeof(defs) / sizeof(defs[0]) && l->count < HEPU_SYS_ASSOC_MAX; i++) {
+        s3d2_copy_str(l->items[l->count].ext, 16, defs[i][0]);
+        s3d2_copy_str(l->items[l->count].app, 32, defs[i][1]);
+        l->items[l->count].overridden = 0;
+        l->count++;
+    }
+    int n = reg64_count();
+    for (int i = 0; i < n; i++) {
+        const char *k = reg64_key_at(i);
+        const char *v = reg64_value_at(i);
+        if (!k || !v) continue;
+        const char *pre = "app.assoc.";
+        int is_assoc = 1;
+        for (int j = 0; pre[j]; j++) if (k[j] != pre[j]) { is_assoc = 0; break; }
+        if (!is_assoc) continue;
+        const char *ext = k + 10;
+        if (!ext[0]) continue;
+        int found = -1;
+        for (unsigned j = 0; j < l->count; j++) {
+            if (s3d2_ext_eq(l->items[j].ext, ext)) { found = (int)j; break; }
+        }
+        if (found < 0) {
+            if (l->count >= HEPU_SYS_ASSOC_MAX) continue;
+            found = (int)l->count++;
+            s3d2_copy_str(l->items[found].ext, 16, ext);
+        }
+        s3d2_copy_str(l->items[found].app, 32, v);
+        l->items[found].overridden = 1;
+    }
+    int rc = copy_to_user((void *)(uintptr_t)up, l, sizeof(*l));
+    kfree(l);
+    return rc == 0 ? 0 : -1;
+}
+
+static int64_t s3d2_clock_snapshot(uint64_t up)
+{
+    extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
+    if (!up) return -1;
+    if (!hepu_is_user_address((uintptr_t)up, sizeof(hepu_sys_clock_t))) return -1;
+    hepu_sys_clock_t c;
+    memset(&c, 0, sizeof(c));
+    rtc64_local_time_t t;
+    memset(&t, 0, sizeof(t));
+    rtc64_local_get_time(&t);
+    c.abi = HEPU_SYSTOOLS_ABI;
+    c.size = (uint32_t)sizeof(c);
+    c.year = (int32_t)t.year;
+    c.month = (int32_t)t.month;
+    c.day = (int32_t)t.day;
+    c.weekday = (int32_t)t.weekday;
+    c.hour = (int32_t)t.hour;
+    c.minute = (int32_t)t.minute;
+    c.second = (int32_t)t.second;
+    c.utc_offset_min = rtc64_get_utc_offset_min();
+    if (copy_to_user((void *)(uintptr_t)up, &c, sizeof(c)) != 0) return -1;
+    return 0;
+}
+
+static int64_t wrap_systools(int64_t a1, int64_t a2, int64_t a3,
+                             int64_t a4, int64_t a5, int64_t a6)
+{
+    extern int usb64_mount_usb(void);
+    extern int usb64_umount_usb(void);
+    extern int disk64_fsck(void);
+    extern void klog64_clear(void);
+    extern void klog64_log(const char *s);
+    (void)a3; (void)a4; (void)a5; (void)a6;
+    if (a2 < 0) return -1;
+    switch ((uint32_t)a1) {
+        case HEPU_SYS_CMD_DEV_SNAPSHOT:   return s3d2_dev_snapshot((uint64_t)a2);
+        case HEPU_SYS_CMD_DISK_SNAPSHOT:  return s3d2_disk_snapshot((uint64_t)a2);
+        case HEPU_SYS_CMD_LOG_SNAPSHOT:   return s3d2_log_snapshot((uint64_t)a2);
+        case HEPU_SYS_CMD_REG_SNAPSHOT:   return s3d2_reg_snapshot((uint64_t)a2);
+        case HEPU_SYS_CMD_ASSOC_SNAPSHOT: return s3d2_assoc_snapshot((uint64_t)a2);
+        case HEPU_SYS_CMD_CLOCK_SNAPSHOT: return s3d2_clock_snapshot((uint64_t)a2);
+        case HEPU_SYS_CMD_USB_MOUNT: {
+            if (!s3d2_can_control_storage()) return -1;
+            int rc = usb64_mount_usb();
+            vga_printf("[SYSCALL] systools usb_mount rc=%d\n", rc);
+            return (int64_t)rc;
+        }
+        case HEPU_SYS_CMD_USB_UMOUNT: {
+            if (!s3d2_can_control_storage()) return -1;
+            int rc = usb64_umount_usb();
+            vga_printf("[SYSCALL] systools usb_umount rc=%d\n", rc);
+            return (int64_t)rc;
+        }
+        case HEPU_SYS_CMD_FSCK: {
+            if (!s3d2_can_control_storage()) return -1;
+            int rc = disk64_fsck();
+            vga_printf("[SYSCALL] systools fsck rc=%d\n", rc);
+            return (int64_t)rc;
+        }
+        case HEPU_SYS_CMD_LOG_CLEAR: {
+            if (!s3d2_current_exe_is("/bin/systools_gui.elf")) return -1;
+            klog64_clear();
+            klog64_log("[SYSTOOLS] Kernel log cleared by user");
+            return 0;
+        }
+        default: return -1;
+    }
+}
+
 static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_WRITE]  = wrap_write,
     [SYSCALL_READ]   = wrap_read,
@@ -6407,6 +6809,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYS_TASK_KILL] = wrap_task_kill,
     [SYS_AUTH] = wrap_auth,
     [SYS_DISPLAY] = wrap_display,
+    [SYS_SYSTOOLS] = wrap_systools,
 };
 
 /* 安全修复：旧实现用 char tmp[8]/buf[8] 打印调用号，用户传入 rax=2147483647
