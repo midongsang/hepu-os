@@ -35,6 +35,7 @@
 #include "hepu_auth.h"   /* S3b: ring3 锁屏/登录/首启账户 ABI */
 #include "hepu_display.h" /* S3c: 64 位显示信息 ABI */
 #include "hepu_systools.h" /* S3d-2: ring3 设备/磁盘/日志/注册表/时钟 ABI */
+#include "hepu_weather.h"  /* S3e-2: ring3 受控联网天气拉取 ABI */
 #include "rtc64_api.h" /* S3d-2: 本地时间快照 */
 #include "../../shared/drivers/driver_framework.h" /* S3d-2: 驱动列表只读快照 */
 #include "acpi_battery.h" /* S3a: 电池/AC 真实读数 */
@@ -6657,6 +6658,51 @@ static int64_t wrap_systools(int64_t a1, int64_t a2, int64_t a3,
     }
 }
 
+/* S3e-2: 受控联网天气拉取。只有短命 worker /bin/weatherd.elf 可调用；
+ * URL 在内核固定，用户只提供响应缓冲与超时，不能借此访问任意主机。
+ * 成功返回 HTTP 正文长度（>0），无 IP/链路、HTTP 非 2xx 或超时返回负值。 */
+static int64_t wrap_weather_fetch(int64_t a1, int64_t a2, int64_t a3,
+                                  int64_t a4, int64_t a5, int64_t a6)
+{
+    extern int http64_get_timeout(const char *url, uint8_t *response, int max_response, int timeout_s);
+    extern int http64_get_status(const uint8_t *response);
+    extern int http64_get_body(const uint8_t *response, int response_len,
+                               uint8_t *body, int max_body);
+    extern uint32_t eth64_get_ip(void);
+    (void)a4; (void)a5; (void)a6;
+    if (!s3d2_current_exe_is("/bin/weatherd.elf")) return -1;
+    if (a2 <= 0 || a2 > (int64_t)HEPU_WEATHER_BODY_MAX || !a1) return -1;
+    if (!hepu_is_user_address((uintptr_t)a1, (size_t)a2)) return -1;
+    if (eth64_get_ip() == 0) {
+        vga_puts("[WEATHER] fetch skipped: no IPv4 lease\n");
+        return -2;
+    }
+    int timeout = (int)a3;
+    if (timeout < 1) timeout = 1;
+    if (timeout > 8) timeout = 8;
+    static uint8_t resp[HEPU_WEATHER_BODY_MAX + 1024];
+    static uint8_t body[HEPU_WEATHER_BODY_MAX];
+    int rlen = http64_get_timeout(HEPU_WEATHER_URL, resp, sizeof(resp), timeout);
+    if (rlen < 0) {
+        vga_puts("[WEATHER] fetch failed: http rc<0\n");
+        return -3;
+    }
+    int st = http64_get_status(resp);
+    if (st < 200 || st >= 300) {
+        vga_printf("[WEATHER] fetch failed: http status=%d\n", st);
+        return -4;
+    }
+    int blen = http64_get_body(resp, rlen, body, (int)sizeof(body));
+    if (blen <= 0) {
+        vga_puts("[WEATHER] fetch failed: empty body\n");
+        return -5;
+    }
+    if (blen > (int)a2) blen = (int)a2;
+    if (copy_to_user((void *)(uintptr_t)a1, body, (size_t)blen) != 0) return -1;
+    vga_printf("[WEATHER] fetch ok: %d body bytes\n", blen);
+    return (int64_t)blen;
+}
+
 static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_WRITE]  = wrap_write,
     [SYSCALL_READ]   = wrap_read,
@@ -6810,6 +6856,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYS_AUTH] = wrap_auth,
     [SYS_DISPLAY] = wrap_display,
     [SYS_SYSTOOLS] = wrap_systools,
+    [SYS_WEATHER_FETCH] = wrap_weather_fetch,
 };
 
 /* 安全修复：旧实现用 char tmp[8]/buf[8] 打印调用号，用户传入 rax=2147483647

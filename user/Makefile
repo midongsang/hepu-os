@@ -75,6 +75,7 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/vfs_test64.elf \
            $(BUILD_DIR)/p15_mount_test.elf \
            $(BUILD_DIR)/logd.elf \
+           $(BUILD_DIR)/weatherd.elf \
            $(BUILD_DIR)/resident.elf \
            $(BUILD_DIR)/net6_test64.elf \
            $(BUILD_DIR)/net6_wire_srv64.elf \
@@ -194,6 +195,15 @@ $(BUILD_DIR)/logd.o: $(USER_DIR)apps/logd/logd.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/logd.elf: $(BUILD_DIR)/logd.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+	@ls -lh $@
+
+# weatherd: S3e-2 非驻留联网天气 worker（desk_shell 按间隔拉起，单次拉取后退出）
+$(BUILD_DIR)/weatherd.o: $(USER_DIR)apps/weatherd/weatherd.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/weatherd.elf: $(BUILD_DIR)/weatherd.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 	@ls -lh $@

@@ -1,0 +1,36 @@
+[DESK-SHELL] K2.1 multi-window userspace desktop pid=101
+[DHCP64] Sending Discover...
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[DESK-SHELL] launcher pid=5
+[DESK-SHELL] font=TTF path=/fonts/DejaVuSans-Subset.ttf
+[DESK-SHELL] cursor=xcur 24x24 hot=(1,0)
+[DESK-SHELL] display backend switch=1 modes=6 cur=1024x768 scale=100%
+[DESK-SHELL] window surface ceiling=1600x1200 bytes=7680000
+[DESK-SHELL] wallpaper cache px=1920000 bytes=7680000
+[DESK-SHELL] resolution none persisted
+[DESK-SHELL] ui_scale=100% (default/active)
+[DESK-SHELL] ui_scale geometry 1024x768 logical=1024x768
+[DESK-SHELL] panels sidebar=1 weather=1 clock=1 widgets=1 taskbar=1 wsdots=1 (persist=1)
+[DESK-SHELL] auth status=none user=- role=0
+[DESK-SHELL] status battery=1 pct=-1 chg=0 ac=-1 audio=0 vol=0 mute=0 netdev=0 link=-1 bright=0
+[DESK-SHELL] display cfg shadow=1 cursor=0 screensaver=0 source=startup
+[DESK-SHELL] notify id=1 urgency=0 title=Hepu OS body=Desktop ready - live status connected dnd=0
+[DESK-SHELL] wallpaper=DEFAULT(0) layout=FILL(0)
+[DESK-SHELL] wallpaper PNG style=DEFAULT path=/usr/share/wallpapers/wallpaper.png ok 512x288 ch=3
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[DESK-SHELL] topbar=FULL(0)
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[DESK-SHELL] launch request /bin/logd.elf
+[DESK-SHELL] logd worker requested tick=600
+[DESK-SHELL] launch pid=6 target=/bin/logd.elf
+[DESK-SHELL] launch request /bin/logd.elf
+[DESK-SHELL] logd worker requested tick=1200
+[DESK-SHELL] launch pid=7 target=/bin/logd.elf

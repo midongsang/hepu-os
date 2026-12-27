@@ -218,6 +218,7 @@ source_of_truth: frontmatter of docs/*
 - [hpdesk 能力迁入 S3d-1：内置应用基础（Tasks/Files/Editor/About）](status/HPDESK_SHELL_S3D1_RING3_2026-12-26.md)
 - [hpdesk 能力迁入 S3d-2：系统工具（System Tools 三页 + Settings System 真实后端）](status/HPDESK_SHELL_S3D2_SYSTEM_TOOLS_RING3_2026-12-27.md)
 - [hpdesk 能力迁入 S3e-1：Panels 真实开关 + 桌面系统组件](status/HPDESK_SHELL_S3E1_PANELS_WIDGETS_RING3_2026-12-27.md)
+- [hpdesk 能力迁入 S3e-2：受控联网天气后端 + 桌面天气卡/侧栏预报](status/HPDESK_SHELL_S3E2_WEATHER_RING3_2026-12-27.md)
 - [hpdesk 外观迁入 ring3 桌面首版（2026-12-26）](status/HPDESK_SKIN_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2b③a：字体/图标/光标与桌面几何收口（2026-12-26）](status/HPDESK_SKIN_S2B3_FONT_ICON_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2b：壁纸/布局持久化与主题联动（2026-12-26）](status/HPDESK_SKIN_S2B_RING3_2026-12-26.md)

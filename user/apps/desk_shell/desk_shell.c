@@ -3631,6 +3631,214 @@ static int panel_prefs_poll(void)
     return 1;
 }
 
+/* -------------------------------------------------------------------------
+ * S3e-2: 联网天气（短命 weatherd worker 拉取 -> /data/k2_weather + .state）。
+ * desk_shell 只读落盘结果，不阻塞主循环：
+ *   - /data/k2_weather       成功数据（temp/desc/shidu/今明高低温/end=1）
+ *   - /data/k2_weather.state 最近一次尝试 ok=1|0（失败保留旧数据并标过期）
+ * 链路 up 时首启 tick 200 拉起首次；成功后 10 分钟刷新，失败 60 秒重试。
+ * 无链路/未拿到数据显示明确离线或更新态，不伪造温度。
+ * ----------------------------------------------------------------------- */
+#define WEATHER_PATH_DATA  "/data/k2_weather"
+#define WEATHER_PATH_STATE "/data/k2_weather.state"
+#define WEATHER_FIRST_TICK 200
+#define WEATHER_RETRY_TICKS 6000
+#define WEATHER_OK_TICKS 60000
+
+typedef struct {
+    int valid;
+    int state_known;
+    int state_ok;
+    uint32_t attempt;
+    char city[48], temp[20], desc[56], shidu[20];
+    char today_lo[12], today_hi[12], today_type[48];
+    char tmr_lo[12], tmr_hi[12], tmr_type[48];
+    uint32_t fetched;
+} weather_info_t;
+
+static weather_info_t g_weather;
+static int g_weather_last_launch = -1000000;
+static char g_weather_file[1536];
+
+static void weather_copy(char *dst, int cap, const char *src)
+{
+    int i = 0;
+    while (src && src[i] && i < cap - 1) { dst[i] = src[i]; i++; }
+    dst[i] = 0;
+}
+
+static int weather_file_read(const char *path)
+{
+    int fd = open(path, 0);
+    if (fd < 0) { g_weather_file[0] = 0; return 0; }
+    int total = 0;
+    while (total < (int)sizeof(g_weather_file) - 1) {
+        int r = read(fd, g_weather_file + total,
+                     (size_t)((int)sizeof(g_weather_file) - 1 - total));
+        if (r <= 0) break;
+        total += r;
+    }
+    close(fd);
+    g_weather_file[total] = 0;
+    return total;
+}
+
+/* 读 key=value 行（第一处匹配）。返回 1 找到，0 未找到。 */
+static int weather_kv(const char *key, char *out, int cap)
+{
+    int kl = 0; while (key[kl]) kl++;
+    const char *b = g_weather_file;
+    int i = 0;
+    while (b[i]) {
+        int ls = i;
+        while (b[i] && b[i] != '\n') i++;
+        int le = i;
+        if (i < (int)sizeof(g_weather_file) && b[i] == '\n') i++;
+        int k = 0;
+        while (k < kl && ls + k < le && b[ls + k] == key[k]) k++;
+        if (k != kl || ls + kl >= le || b[ls + kl] != '=') continue;
+        int vs = ls + kl + 1, ve = le;
+        if (ve > vs && b[ve - 1] == '\r') ve--;
+        int n = ve - vs; if (n > cap - 1) n = cap - 1;
+        for (int q = 0; q < n; q++) out[q] = b[vs + q];
+        out[n] = 0;
+        return 1;
+    }
+    if (out && cap > 0) out[0] = 0;
+    return 0;
+}
+
+static uint32_t weather_kv_u32(const char *key, uint32_t def)
+{
+    char v[16];
+    if (!weather_kv(key, v, (int)sizeof(v))) return def;
+    uint32_t n = 0; int got = 0;
+    for (int i = 0; v[i]; i++) {
+        if (v[i] < '0' || v[i] > '9') break;
+        n = n * 10 + (uint32_t)(v[i] - '0'); got = 1;
+    }
+    return got ? n : def;
+}
+
+static void weather_parse_data(weather_info_t *w)
+{
+    char endv[8];
+    memset(w, 0, sizeof(*w));
+    if (weather_file_read(WEATHER_PATH_DATA) <= 0) return;
+    if (!weather_kv("end", endv, (int)sizeof(endv)) || strcmp(endv, "1") != 0) return;
+    char okv[8];
+    if (!weather_kv("ok", okv, (int)sizeof(okv)) || strcmp(okv, "1") != 0) return;
+    char ver[8];
+    if (weather_kv("ver", ver, (int)sizeof(ver)) && strcmp(ver, "1") != 0) return;
+    if (!weather_kv("city", w->city, (int)sizeof(w->city)) ||
+        !weather_kv("temp", w->temp, (int)sizeof(w->temp)) ||
+        !weather_kv("desc", w->desc, (int)sizeof(w->desc)) ||
+        !weather_kv("shidu", w->shidu, (int)sizeof(w->shidu)) ||
+        !weather_kv("today_lo", w->today_lo, (int)sizeof(w->today_lo)) ||
+        !weather_kv("today_hi", w->today_hi, (int)sizeof(w->today_hi)) ||
+        !weather_kv("today_type", w->today_type, (int)sizeof(w->today_type)) ||
+        !weather_kv("tmr_lo", w->tmr_lo, (int)sizeof(w->tmr_lo)) ||
+        !weather_kv("tmr_hi", w->tmr_hi, (int)sizeof(w->tmr_hi)) ||
+        !weather_kv("tmr_type", w->tmr_type, (int)sizeof(w->tmr_type))) return;
+    if (!w->city[0] || !w->temp[0] || !w->desc[0] || !w->today_lo[0] ||
+        !w->today_hi[0] || !w->tmr_lo[0] || !w->tmr_hi[0]) return;
+    w->fetched = weather_kv_u32("fetched", 0);
+    w->valid = 1;
+}
+
+static void weather_parse_state(weather_info_t *w)
+{
+    w->state_known = 0; w->state_ok = 0; w->attempt = 0;
+    char endv[8], okv[8];
+    if (weather_file_read(WEATHER_PATH_STATE) <= 0) return;
+    if (!weather_kv("end", endv, (int)sizeof(endv)) || strcmp(endv, "1") != 0) return;
+    if (!weather_kv("ok", okv, (int)sizeof(okv))) return;
+    if (strcmp(okv, "1") != 0 && strcmp(okv, "0") != 0) return;
+    w->state_known = 1;
+    w->state_ok = (okv[0] == '1');
+    w->attempt = weather_kv_u32("attempt", 0);
+}
+
+static int weather_info_equal(const weather_info_t *a, const weather_info_t *b)
+{
+    if (a->valid != b->valid || a->state_known != b->state_known ||
+        a->state_ok != b->state_ok || a->attempt != b->attempt ||
+        a->fetched != b->fetched) return 0;
+    if (strcmp(a->city, b->city) || strcmp(a->temp, b->temp) ||
+        strcmp(a->desc, b->desc) || strcmp(a->shidu, b->shidu) ||
+        strcmp(a->today_lo, b->today_lo) || strcmp(a->today_hi, b->today_hi) ||
+        strcmp(a->today_type, b->today_type) || strcmp(a->tmr_lo, b->tmr_lo) ||
+        strcmp(a->tmr_hi, b->tmr_hi) || strcmp(a->tmr_type, b->tmr_type)) return 0;
+    return 1;
+}
+
+static int weather_poll(void)
+{
+    weather_info_t nw;
+    weather_parse_data(&nw);
+    weather_parse_state(&nw);
+    if (weather_info_equal(&nw, &g_weather)) return 0;
+    int old_valid = g_weather.valid;
+    int old_ok = g_weather.state_ok;
+    g_weather = nw;
+    printf("[DESK-SHELL] weather data=%s state=%s temp=%s desc=%s fetched=%u\n",
+           g_weather.valid ? "ok" : "none",
+           g_weather.state_known ? (g_weather.state_ok ? "ok" : "fail") : "none",
+           g_weather.temp[0] ? g_weather.temp : "-",
+           g_weather.desc[0] ? g_weather.desc : "-",
+           (unsigned)g_weather.fetched);
+    if (old_valid != g_weather.valid || old_ok != g_weather.state_ok || g_weather.valid)
+        g_redraw = 1;
+    return 1;
+}
+
+static int weather_online(void)
+{
+    return g_sys_status_ok && g_sys_status.net_link == 1;
+}
+
+static void weather_make_main(char *out, int cap)
+{
+    int p = 0;
+    out[0] = 0;
+    append_str(out, &p, cap, g_weather.temp);
+    append_str(out, &p, cap, "°C ");
+    append_str(out, &p, cap, g_weather.desc);
+}
+
+static void weather_make_range(char *out, int cap, const char *lo, const char *hi,
+                               const char *type)
+{
+    int p = 0;
+    out[0] = 0;
+    append_str(out, &p, cap, lo);
+    append_str(out, &p, cap, "~");
+    append_str(out, &p, cap, hi);
+    append_str(out, &p, cap, "°C ");
+    append_str(out, &p, cap, type);
+}
+
+static void weather_make_city(char *out, int cap)
+{
+    int p = 0;
+    out[0] = 0;
+    append_str(out, &p, cap, g_weather.city);
+    append_str(out, &p, cap, " · ");
+    append_str(out, &p, cap, g_weather.shidu);
+}
+
+static void weather_poll_worker(int ticks)
+{
+    if (ticks < WEATHER_FIRST_TICK) return;
+    if (!weather_online()) return;
+    int fresh = g_weather.valid && g_weather.state_known && g_weather.state_ok;
+    int interval = fresh ? WEATHER_OK_TICKS : WEATHER_RETRY_TICKS;
+    if (g_weather_last_launch >= 0 && ticks - g_weather_last_launch < interval) return;
+    g_weather_last_launch = ticks;
+    printf("[DESK-SHELL] weather worker requested tick=%d interval=%d\n", ticks, interval);
+    launch_app("/bin/weatherd.elf");
+}
+
 static int read_wallpaper(void)
 {
     return read_digit_file("/data/k2_wallpaper", 0, 5, 0);
@@ -5751,18 +5959,47 @@ static void draw_sidebar(void)
         fill_circle(&g_surf, hx + 120, hy + 80, 20, g_pal.tile);
         fill_circle(&g_surf, hx + 148, hy + 90, 14, g_pal.tile);
         fill_round_rect(&g_surf, hx + 84, hy + 88, 66, 18, 9, g_pal.tile);
-        int wlink = g_sys_status_ok && g_sys_status.net_link == 1;
-        hui_draw_text_px(&g_surf, hx + 16, hy + 118,
-                         wlink ? "Weather N/A" : "No network", 12, g_pal.sidefg);
-        hui_draw_text_px(&g_surf, hx + 16, hy + 136,
-                         wlink ? "Online - no feed" : "Connect to update", 9,
+        int wlink = weather_online();
+        int wfresh = wlink && g_weather.valid &&
+                     (!g_weather.state_known || g_weather.state_ok);
+        char wmain[96], wsub[96];
+        const char *main_s = "Weather N/A", *sub_s = "Updating...";
+        if (!wlink) {
+            main_s = "No network"; sub_s = "Connect to update";
+        } else if (g_weather.valid) {
+            weather_make_main(wmain, (int)sizeof(wmain));
+            if (wfresh) weather_make_city(wsub, (int)sizeof(wsub));
+            else { weather_copy(wsub, (int)sizeof(wsub), hui_tr("Stale data - retrying")); }
+            main_s = wmain; sub_s = wsub;
+        } else if (g_weather.state_known && !g_weather.state_ok) {
+            main_s = "Weather N/A"; sub_s = "Service unreachable";
+        }
+        hui_draw_text_px(&g_surf, hx + 16, hy + 118, hui_tr(main_s), 12, g_pal.sidefg);
+        hui_draw_text_px(&g_surf, hx + 16, hy + 136, hui_tr(sub_s), 9,
                          g_pal.sidemuted);
         hui_fill_rect(&g_surf, hx + 16, hy + 152, SIDE_W - 32, 1, g_pal.sideborder);
-        hui_draw_text_px(&g_surf, hx + 16, hy + 160, "Today      -- C", 10,
-                         g_pal.sidefg);
-        hui_draw_text_px(&g_surf, hx + 16, hy + 178, "Tomorrow   -- C", 10,
-                         g_pal.sidefg);
-        int bw = 92, bx = hx + 16, by = hy + 204;
+        if (wlink && g_weather.valid) {
+            char trange[96];
+            weather_make_range(trange, (int)sizeof(trange), g_weather.today_lo,
+                               g_weather.today_hi, g_weather.today_type);
+            hui_draw_text_px(&g_surf, hx + 16, hy + 160, hui_tr("Today"), 10, g_pal.sidefg);
+            int rw = hui_text_width_raw(trange, 10);
+            hui_draw_text_px_raw(&g_surf, hx + SIDE_W - 16 - rw, hy + 160, trange, 10, g_pal.sidefg);
+            weather_make_range(trange, (int)sizeof(trange), g_weather.tmr_lo,
+                               g_weather.tmr_hi, g_weather.tmr_type);
+            hui_draw_text_px(&g_surf, hx + 16, hy + 178, hui_tr("Tomorrow"), 10, g_pal.sidefg);
+            rw = hui_text_width_raw(trange, 10);
+            hui_draw_text_px_raw(&g_surf, hx + SIDE_W - 16 - rw, hy + 178, trange, 10, g_pal.sidefg);
+        } else {
+            hui_draw_text_px(&g_surf, hx + 16, hy + 160, "Today      -- C", 10,
+                             g_pal.sidefg);
+            hui_draw_text_px(&g_surf, hx + 16, hy + 178, "Tomorrow   -- C", 10,
+                             g_pal.sidefg);
+        }
+        if (wlink && g_weather.valid && wfresh)
+            hui_draw_text_px(&g_surf, hx + 16, hy + 195, hui_tr("Live forecast"), 9,
+                             g_pal.sidemuted);
+        int bw = 92, bx = hx + 16, by = hy + 216;
         fill_round_rect(&g_surf, bx, by, bw, 24, 12, g_pal.tile);
         hui_draw_text_center_px(&g_surf, bx, by + 5, bw, "Change", 10,
                                 g_pal.tileglyph);
@@ -5773,25 +6010,59 @@ static void draw_sidebar(void)
         fill_circle(&g_surf, hx + 150, hy + 128, 34, g_pal.tile);
         fill_circle(&g_surf, hx + 190, hy + 140, 24, g_pal.tile);
         fill_round_rect(&g_surf, hx + 92, hy + 138, 112, 30, 15, g_pal.tile);
-        int wlink = g_sys_status_ok && g_sys_status.net_link == 1;
-        hui_draw_text_px(&g_surf, hx + 24, hy + 200,
-                         wlink ? "Weather N/A" : "No network", 16, g_pal.sidefg);
-        hui_draw_text_px(&g_surf, hx + 24, hy + 228,
-                         wlink ? "Online - forecast pending" : "Connect to update forecast",
-                         12, g_pal.sidemuted);
+        int wlink = weather_online();
+        int wfresh = wlink && g_weather.valid &&
+                     (!g_weather.state_known || g_weather.state_ok);
+        char wmain[96], wsub[96];
+        const char *main_s = "Weather N/A", *sub_s = "Updating...";
+        if (!wlink) {
+            main_s = "No network"; sub_s = "Connect to update forecast";
+        } else if (g_weather.valid) {
+            weather_make_main(wmain, (int)sizeof(wmain));
+            if (wfresh) weather_make_city(wsub, (int)sizeof(wsub));
+            else { weather_copy(wsub, (int)sizeof(wsub), hui_tr("Stale data - retrying")); }
+            main_s = wmain; sub_s = wsub;
+        } else if (g_weather.state_known && !g_weather.state_ok) {
+            main_s = "Weather N/A"; sub_s = "Service unreachable";
+        }
+        hui_draw_text_px(&g_surf, hx + 24, hy + 200, hui_tr(main_s), 16, g_pal.sidefg);
+        hui_draw_text_px(&g_surf, hx + 24, hy + 228, hui_tr(sub_s), 12,
+                         g_pal.sidemuted);
         hui_fill_rect(&g_surf, hx + 24, hy + 256, SIDE_W - 48, 1, g_pal.sideborder);
-        hui_draw_text_px(&g_surf, hx + 24, hy + 272, "Today      -- C", 16, g_pal.sidefg);
-        hui_draw_text_px(&g_surf, hx + 24, hy + 302, "Tomorrow   -- C", 16, g_pal.sidefg);
-        hui_draw_text_px(&g_surf, hx + 24, hy + 332,
-                         wlink ? "Forecast service not connected" : "Hourly data unavailable offline",
-                         12, g_pal.sidemuted);
+        if (wlink && g_weather.valid) {
+            char trange[96];
+            weather_make_range(trange, (int)sizeof(trange), g_weather.today_lo,
+                               g_weather.today_hi, g_weather.today_type);
+            hui_draw_text_px(&g_surf, hx + 24, hy + 272, hui_tr("Today"), 16, g_pal.sidefg);
+            int rw = hui_text_width_raw(trange, 16);
+            hui_draw_text_px_raw(&g_surf, hx + SIDE_W - 24 - rw, hy + 272, trange, 16, g_pal.sidefg);
+            weather_make_range(trange, (int)sizeof(trange), g_weather.tmr_lo,
+                               g_weather.tmr_hi, g_weather.tmr_type);
+            hui_draw_text_px(&g_surf, hx + 24, hy + 302, hui_tr("Tomorrow"), 16, g_pal.sidefg);
+            rw = hui_text_width_raw(trange, 16);
+            hui_draw_text_px_raw(&g_surf, hx + SIDE_W - 24 - rw, hy + 302, trange, 16, g_pal.sidefg);
+        } else {
+            hui_draw_text_px(&g_surf, hx + 24, hy + 272, "Today      -- C", 16, g_pal.sidefg);
+            hui_draw_text_px(&g_surf, hx + 24, hy + 302, "Tomorrow   -- C", 16, g_pal.sidefg);
+        }
+        const char *foot = "Hourly data unavailable offline";
+        if (wlink) {
+            if (g_weather.valid && wfresh) foot = "Live forecast";
+            else if (g_weather.valid) foot = "Service unreachable";
+            else if (g_weather.state_known && !g_weather.state_ok) foot = "Service unreachable";
+            else foot = "Updating...";
+        }
+        hui_draw_text_px(&g_surf, hx + 24, hy + 332, hui_tr(foot), 12, g_pal.sidemuted);
         int bw = 132, bx = hx + 24, by = hy + 366;
         fill_round_rect(&g_surf, bx, by, bw, 30, 15, g_pal.tile);
         hui_draw_text_center_px(&g_surf, bx, by + 8, bw, "Change", 12, g_pal.tileglyph);
         hui_draw_text_px(&g_surf, hx + 24, hy + 424, "Desktop weather widget",
                          12, g_pal.sidemuted);
-        hui_draw_text_px(&g_surf, hx + 24, hy + 442,
-                         wlink ? "Network link up - weather service pending" : "Network service offline",
+        const char *svc = "Weather service updating";
+        if (!wlink) svc = "Weather service offline";
+        else if (g_weather.valid && wfresh) svc = "Weather service connected";
+        else if (g_weather.state_known && !g_weather.state_ok) svc = "Weather service offline";
+        hui_draw_text_px(&g_surf, hx + 24, hy + 442, hui_tr(svc),
                          12, g_pal.sidemuted);
     }
 }
@@ -5998,11 +6269,34 @@ static void draw_weather_card(void)
     int hot = in_rect(g_cursor_x, g_cursor_y, x, y, w, h);
     draw_card(x, y, w, h, 14, g_pal.side, g_pal.sideborder, 1);
     hui_draw_text_px(&g_surf, x + 14, y + 10, "Weather", 12, hp_accent());
-    int wlink = g_sys_status_ok && g_sys_status.net_link == 1;
-    hui_draw_text_px(&g_surf, x + 14, y + 26,
-                     wlink ? "Weather N/A" : "No network", 16, g_pal.sidefg);
-    hui_draw_text_px(&g_surf, x + 14, y + 48,
-                     wlink ? "Online - no feed" : "Offline - tap card", 12, g_pal.sidemuted);
+    int wlink = weather_online();
+    int wfresh = wlink && g_weather.valid &&
+                 (!g_weather.state_known || g_weather.state_ok);
+    char wmain[96], wsub[64];
+    const char *main_s = "Weather N/A";
+    const char *sub_s = "Updating...";
+    if (!wlink) {
+        main_s = "No network"; sub_s = "Offline - tap card";
+    } else if (g_weather.valid) {
+        weather_make_main(wmain, (int)sizeof(wmain));
+        main_s = wmain;
+        if (wfresh) {
+            int p = 0;
+            wsub[0] = 0;
+            append_str(wsub, &p, (int)sizeof(wsub), g_weather.today_lo);
+            append_str(wsub, &p, (int)sizeof(wsub), "~");
+            append_str(wsub, &p, (int)sizeof(wsub), g_weather.today_hi);
+            append_str(wsub, &p, (int)sizeof(wsub), "°C  ");
+            append_str(wsub, &p, (int)sizeof(wsub), g_weather.shidu);
+            sub_s = wsub;
+        } else {
+            sub_s = "Stale - retrying";
+        }
+    } else if (g_weather.state_known && !g_weather.state_ok) {
+        sub_s = "Service unreachable";
+    }
+    hui_draw_text_px(&g_surf, x + 14, y + 26, hui_tr(main_s), 16, g_pal.sidefg);
+    hui_draw_text_px(&g_surf, x + 14, y + 48, hui_tr(sub_s), 11, g_pal.sidemuted);
     int bw = 84, bh = 22;
     fill_round_rect(&g_surf, x + 14, y + 72, bw, bh, 11,
                     hot ? g_pal.tilehot : g_pal.tile);
@@ -7303,6 +7597,7 @@ int main(void)
     ensure_wallpaper_schema();
     load_desktop_prefs();
     load_panel_prefs();
+    weather_poll();
     auth_refresh_status();
     printf("[DESK-SHELL] auth status=%s user=%s role=%d\n",
            g_auth_status_ok && g_auth_status.configured ? "configured" : "none",
@@ -7359,6 +7654,7 @@ int main(void)
             /* S3c-2c: Settings 写 /data/k2_uiscale 后即时重排/重绘。 */
             ui_scale_poll(0);
             panel_prefs_poll();
+            weather_poll();
         }
         if (ticks > 0 && (ticks % 300) == 0 && g_panel_widgets && !g_locked)
             g_redraw = 1;
@@ -7381,6 +7677,8 @@ int main(void)
             launch_app("/bin/logd.elf");
             printf("[DESK-SHELL] logd worker requested tick=%d\n", ticks);
         }
+        /* S3e-2: 联网天气 worker（非驻留，链路 up 才拉起；成功 10min / 失败 60s） */
+        weather_poll_worker(ticks);
         msleep(10);
     }
 

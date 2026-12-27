@@ -215,7 +215,8 @@
 #define SYS_AUTH           265   /* S3b: 桌面锁屏/登录/首启账户（状态只读，校验/创建仅 udesk64） */
 #define SYS_DISPLAY        266   /* S3c: 64 位 ring3 显示信息（当前模式/色深/EDID/DPI/模式表） */
 #define SYS_SYSTOOLS       267   /* S3d-2: 64 位 ring3 系统工具（设备/磁盘/日志/注册表/时钟） */
-#define SYS_MAX            268
+#define SYS_WEATHER_FETCH  268   /* S3e-2: 64 位 ring3 受控联网天气拉取（仅 weatherd） */
+#define SYS_MAX            269
 #endif
 
 /* 不受上面 ifndef 分支影响：保证号表两端一致 */

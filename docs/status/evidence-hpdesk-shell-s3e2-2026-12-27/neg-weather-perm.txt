@@ -1,0 +1,11 @@
+[DESK-SHELL] launch request /bin/weatherd.elf
+[DESK-SHELL] launch pid=6 target=/bin/weatherd.elf
+[EXECVE] enter path=/bin/weatherd.elf pidx=7 ppid=6 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/weatherd.elf envc=0
+[USER64] exec: /bin/weatherd.elf
+[USER64] Created ELF user process /bin/weatherd.elf (PID=104, entry=0x0000000040001A40)
+[USER64] Switching to user process /bin/weatherd.elf (CR3=0x0000000005C53000)
+[WEATHER] fetch ok: 3989 body bytes
+[NEG-WEATHER] caller=/bin/logd.elf rc=-1
+[NEG-WEATHER] caller=/bin/logd.elf rc=-1
+[NEG-WEATHER] caller=/bin/logd.elf rc=-1

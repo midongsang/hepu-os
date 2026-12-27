@@ -1,0 +1,4 @@
+[DESK-SHELL] weather worker requested tick=200 interval=6000
+[WEATHERD] failed reason=http_failed
+[DESK-SHELL] weather worker requested tick=6200 interval=6000
+[WEATHERD] failed [DESK-SHELL] weather data=none state=fail temp=- desc=- fetched=0
