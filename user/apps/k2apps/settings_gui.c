@@ -60,12 +60,15 @@ static hui_color_cfg_t g_color_cfg = { HUI_COLOR_ACCENT_THEME, HUI_COLOR_BG_THEM
 static hepu_system_status_t g_batt;
 static int g_batt_ok;
 static int g_notif_pos;
-/* S3e-1: Panels 前 6 项真实开关（desk_shell 轮询 /data/k2_panel_*，0/1）。 */
-static int g_panel_on[6];
-static const char *const g_panel_paths[6] = {
+/* S3e-1 / P2-3: Panels 8 项真实开关（desk_shell 轮询 /data/k2_panel_*，0/1）。 */
+#define PANEL_TOGGLE_COUNT 8
+#define PANEL_ROW_COUNT 12
+static int g_panel_on[PANEL_TOGGLE_COUNT];
+static const char *const g_panel_paths[PANEL_TOGGLE_COUNT] = {
     "/data/k2_panel_sidebar", "/data/k2_panel_weather",
     "/data/k2_panel_clock", "/data/k2_panel_widgets",
-    "/data/k2_panel_taskbar", "/data/k2_panel_wsdots"
+    "/data/k2_panel_taskbar", "/data/k2_panel_wsdots",
+    "/data/k2_panel_island", "/data/k2_panel_control_center"
 };
 /* S3e-3: Dock 宽/高/图标（单字节选项索引，写盘后 desk_shell 16 tick 热更新）。 */
 static int g_dock_idx[3] = {2, 1, 2};
@@ -119,9 +122,9 @@ static const char *const g_topbar_names[3] = {"FULL", "COMPACT", "HIDDEN"};
 
 /* 无后端项（禁用，点击仅打日志） */
 #define MAX_PENDING 6
-static const char *const g_panel_items[] = {
+static const char *const g_panel_items[PANEL_TOGGLE_COUNT] = {
     "APPS SIDEBAR", "WEATHER CARD", "DESKTOP CLOCK", "DESKTOP WIDGETS",
-    "TASKBAR / DOCK", "WORKSPACE DOTS", "NOTIFICATIONS"
+    "TASKBAR / DOCK", "WORKSPACE DOTS", "DYNAMIC ISLAND", "CONTROL CENTER"
 };
 static const char *const g_battery_items[] = {
     "BATTERY STATUS", "POWER MODE", "CHARGE LIMIT", "POWER PROFILES"
@@ -577,74 +580,68 @@ static void draw_battery_page(hdesk_t *d)
                      HUI_COLOR_MUTED);
 }
 
-/* S3e-3: 10 行（6 开关 + NOTIFICATIONS + Dock WIDTH/HEIGHT/ICON）统一紧凑行高，
- * 100% 非紧凑窗口也完整显示；200% 紧凑模式由 compact_scroll_max 滚动。 */
+/* P2-3: 12 行（8 开关 + NOTIFICATIONS + Dock WIDTH/HEIGHT/ICON）统一紧凑行高，
+ * 100% 窗口可完整显示 12 行；200% 紧凑模式仍由 compact_scroll_max 滚动。 */
 static void panel_row_geom(int i, int *x, int *y, int *w, int *h)
 {
     *x = CONT_X;
-    *y = 70 + i * 40;
+    *y = 70 + i * 34;
     *w = content_w();
-    *h = 34;
+    *h = 30;
 }
 
 static void draw_panels_page(hdesk_t *d)
 {
     int cmp = settings_compact();
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < PANEL_ROW_COUNT; i++) {
         int x, y, w, h;
         panel_row_geom(i, &x, &y, &w, &h);
         hdesk_fill_rect(d, x, y, w, h, HUI_COLOR_ROW);
         hdesk_draw_frame(d, x, y, w, h, 1, HUI_COLOR_BORDER);
         int lf = cmp ? 10 : 11;
         int lh = cmp ? 8 : 9;
-        if (i < 6) {
-            hui_draw_text_px(&d->surf, x + 12, y + 10, g_panel_items[i],
+        if (i < PANEL_TOGGLE_COUNT) {
+            hui_draw_text_px(&d->surf, x + 12, y + 9, g_panel_items[i],
                              lf, HUI_COLOR_TEXT);
-            int pw = 54, ph = 22;
+            int pw = 54, ph = 20;
             int px = x + w - 12 - pw, py = y + (h - ph) / 2;
             int on = g_panel_on[i];
             hdesk_fill_rect(d, px, py, pw, ph, on ? HUI_COLOR_ACCENT : HUI_COLOR_BTN);
             hdesk_draw_frame(d, px, py, pw, ph, 1, on ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
-            hui_draw_text_center_px(&d->surf, px, py + 6, pw, on ? "ON" : "OFF", 10,
+            hui_draw_text_center_px(&d->surf, px, py + 5, pw, on ? "ON" : "OFF", 10,
                                     on ? hui_color_on_accent(HUI_COLOR_ACCENT)
                                        : HUI_COLOR_MUTED);
-        } else {
-            hui_draw_text_px(&d->surf, x + 12, y + 4, g_panel_items[6],
+        } else if (i == PANEL_TOGGLE_COUNT) {
+            hui_draw_text_px(&d->surf, x + 12, y + 2, "NOTIFICATIONS",
                              lf, HUI_COLOR_TEXT);
-            hui_draw_text_px(&d->surf, x + 12, y + 18,
+            hui_draw_text_px(&d->surf, x + 12, y + 15,
                              "TOAST CORNER - CLICK TO CYCLE", lh,
                              HUI_COLOR_ACCENT);
-            text_right(&d->surf, x + w - 12, y + 11,
+            text_right(&d->surf, x + w - 12, y + 9,
                        g_notif_pos_names[g_notif_pos % 4], lf, HUI_COLOR_TEXT);
+        } else {
+            int k = i - (PANEL_TOGGLE_COUNT + 1);
+            hui_draw_text_px(&d->surf, x + 12, y + 2, g_dock_items[k],
+                             lf, HUI_COLOR_TEXT);
+            hui_draw_text_px(&d->surf, x + 12, y + 15,
+                             "CLICK TO CYCLE - LIVE", lh, HUI_COLOR_ACCENT);
+            char val[24];
+            int p = 0;
+            itoa(dock_opt_val(k, g_dock_idx[k]), val, 10);
+            while (val[p]) p++;
+            append_txt(val, &p, (int)sizeof(val), " PX");
+            text_right(&d->surf, x + w - 12, y + 9, val, lf, HUI_COLOR_TEXT);
         }
     }
-    /* S3e-3: Dock 三个尺寸行，点击整行循环下一个预设；值写盘后桌面即时刷新。 */
-    for (int k = 0; k < 3; k++) {
-        int x, y, w, h;
-        panel_row_geom(7 + k, &x, &y, &w, &h);
-        hdesk_fill_rect(d, x, y, w, h, HUI_COLOR_ROW);
-        hdesk_draw_frame(d, x, y, w, h, 1, HUI_COLOR_BORDER);
-        hui_draw_text_px(&d->surf, x + 12, y + 4, g_dock_items[k],
-                         cmp ? 10 : 11, HUI_COLOR_TEXT);
-        hui_draw_text_px(&d->surf, x + 12, y + 18,
-                         "CLICK TO CYCLE - LIVE", cmp ? 8 : 9, HUI_COLOR_ACCENT);
-        char val[24];
-        int p = 0;
-        itoa(dock_opt_val(k, g_dock_idx[k]), val, 10);
-        while (val[p]) p++;
-        append_txt(val, &p, (int)sizeof(val), " PX");
-        text_right(&d->surf, x + w - 12, y + 11, val,
-                   cmp ? 10 : 11, HUI_COLOR_TEXT);
-    }
-    int ny = 70 + 10 * 40 + 4;
+    int ny = 70 + PANEL_ROW_COUNT * 34 + 2;
     hui_draw_text_px(&d->surf, CONT_X, ny,
                      "PANEL SWITCHES ARE LIVE: /DATA/K2_PANEL_* (DESKTOP APPLIES WITHIN 1 S).",
                      cmp ? 8 : 9, HUI_COLOR_MUTED);
-    hui_draw_text_px(&d->surf, CONT_X, ny + (cmp ? 13 : 15),
-                     "DOCK WIDTH / HEIGHT / ICON: CLICK ROW TO CYCLE - LIVE VIA /DATA/K2_DOCK_*.",
+    hui_draw_text_px(&d->surf, CONT_X, ny + (cmp ? 12 : 14),
+                     "ISLAND = CLOCK ISLAND ONLY; CONTROL CENTER = GEAR BUTTON IN TOP BAR.",
                      cmp ? 8 : 9, HUI_COLOR_MUTED);
-    hui_draw_text_px(&d->surf, CONT_X, ny + (cmp ? 26 : 30),
-                     "WORKSPACE DOTS AND WIDGET WORKSPACE BOXES BOTH SWITCH DESKTOPS.",
+    hui_draw_text_px(&d->surf, CONT_X, ny + (cmp ? 24 : 28),
+                     "DOCK WIDTH / HEIGHT / ICON: CLICK ROW TO CYCLE - LIVE VIA /DATA/K2_DOCK_*.",
                      cmp ? 8 : 9, HUI_COLOR_MUTED);
 }
 
@@ -1384,6 +1381,44 @@ static void display_input_row(hdesk_t *d, int row, const char *label)
 
 static const int g_uis_vals[4] = { 100, 125, 150, 200 };
 static const char *const g_uis_names[4] = { "100%", "125%", "150%", "200%" };
+#define UI_SCALE_AUTO_PATH "/data/k2_uiscale_auto"
+static int display_ui_auto_get(void)
+{
+    int fd = open(UI_SCALE_AUTO_PATH, 0);
+    if (fd >= 0) {
+        char c = 0;
+        int n = read(fd, &c, 1);
+        close(fd);
+        if (n == 1 && (c == '0' || c == '1')) return c == '1';
+    }
+    fd = open(HUI_UI_SCALE_PATH, 0);
+    if (fd >= 0) { close(fd); return 0; }
+    return 1;
+}
+static void display_ui_auto_set(int on)
+{
+    write_digit_file(UI_SCALE_AUTO_PATH, on ? 1 : 0);
+}
+/* P2-3: 对齐 hpdesk 的 EDID 自动缩放策略：仅 EDID 有物理尺寸且 DPI>200 时用 150%，
+ * 其余情况 100%。用户手动点固定档位即退出 AUTO。 */
+static int display_ui_scale_request(int pct);
+static int display_auto_scale_pct(const hepu_display_info_t *di)
+{
+    if (di && di->edid_present && di->dpi > 200) return 150;
+    return 100;
+}
+static int display_ui_scale_apply_auto(void)
+{
+    display_info_refresh(0);
+    int target = display_auto_scale_pct(g_disp_info_ok ? &g_disp_info : NULL);
+    int cur = hui_ui_scale_load();
+    int rc = 0;
+    if (cur != target) rc = display_ui_scale_request(target);
+    printf("[SETTINGS-GUI] ui scale auto target=%d rc=%d edid_ok=%d edid=%d dpi=%d\n",
+           target, rc, g_disp_info_ok, g_disp_info.edid_present,
+           (int)g_disp_info.dpi);
+    return rc;
+}
 
 static int display_ui_scale_request(int pct)
 {
@@ -1539,15 +1574,18 @@ static void draw_display_page(hdesk_t *d)
         }
     }
 
-    /* S3c-2c: UI 缩放行（row 6，逻辑倍率，矢量重绘 + 桌面原生重排）。 */
+    /* P2-3: UI 缩放行（row 6，AUTO + 4 个固定档，最高 200%）。 */
     int cur_scale = hui_ui_scale_load();
+    int cur_auto = display_ui_auto_get();
     display_input_row(d, 6, "UI SCALE");
     int ubw = settings_compact()
-              ? (content_w() - 12 - 66 - 3 * 4) / 4 : 56;
+              ? (content_w() - 12 - 66 - 4 * 4) / 5 : 56;
     if (ubw < 28) ubw = 28;
-    for (int i = 0; i < 4; i++) {
-        display_btn_rect(6, i, 4, ubw, &bx, &by, &bw, &bh);
-        pill_button(d, bx, by, bw, bh, g_uis_names[i], cur_scale == g_uis_vals[i]);
+    for (int i = 0; i < 5; i++) {
+        display_btn_rect(6, i, 5, ubw, &bx, &by, &bw, &bh);
+        int sel = (i == 0) ? (cur_auto != 0)
+                           : (cur_auto == 0 && cur_scale == g_uis_vals[i - 1]);
+        pill_button(d, bx, by, bw, bh, i == 0 ? "AUTO" : g_uis_names[i - 1], sel);
     }
 
     int ny = disp_row_y0() + 5 * disp_row_step() + 2;
@@ -1560,7 +1598,7 @@ static void draw_display_page(hdesk_t *d)
                          10, HUI_COLOR_MUTED);
     else if (g_disp_info.switch_supported)
         hui_draw_text_px(&d->surf, CONT_X, ny + 15,
-                         "RESOLUTION: LIVE VIA SYS_DISPLAY; UI SCALE: VECTOR REDRAW + REFLOW.",
+                         "RESOLUTION: LIVE VIA SYS_DISPLAY; UI SCALE AUTO = 150% ONLY IF EDID DPI > 200.",
                          10, HUI_COLOR_MUTED);
     else
         hui_draw_text_px(&d->surf, CONT_X, ny + 15,
@@ -1605,16 +1643,23 @@ static void display_page_click(int x, int y)
     }
     int cur_scale = hui_ui_scale_load();
     int ubw = settings_compact()
-              ? (content_w() - 12 - 66 - 3 * 4) / 4 : 56;
+              ? (content_w() - 12 - 66 - 4 * 4) / 5 : 56;
     if (ubw < 28) ubw = 28;
-    for (int i = 0; i < 4; i++) {
-        display_btn_rect(6, i, 4, ubw, &bx, &by, &bw, &bh);
+    for (int i = 0; i < 5; i++) {
+        display_btn_rect(6, i, 5, ubw, &bx, &by, &bw, &bh);
         if (hdesk_hit(x, y, bx, by, bw, bh)) {
-            if (cur_scale != g_uis_vals[i]) {
-                int rc = display_ui_scale_request(g_uis_vals[i]);
-                printf("[SETTINGS-GUI] ui scale request %d rc=%d\n",
-                       g_uis_vals[i], rc);
+            if (i == 0) {
+                display_ui_auto_set(1);
+                display_ui_scale_apply_auto();
+            } else {
+                display_ui_auto_set(0);
+                if (cur_scale != g_uis_vals[i - 1]) {
+                    int rc = display_ui_scale_request(g_uis_vals[i - 1]);
+                    printf("[SETTINGS-GUI] ui scale request %d rc=%d auto=0\n",
+                           g_uis_vals[i - 1], rc);
+                }
             }
+            g_need_draw = 1;
             return;
         }
     }
@@ -2030,7 +2075,7 @@ static int settings_content_bottom(void)
     case PG_APPEARANCE:
         return 540;
     case PG_PANELS:
-        return 70 + 10 * 40 + 48;
+        return 70 + PANEL_ROW_COUNT * 34 + 44;
     default:
         return 500;
     }
@@ -2408,24 +2453,24 @@ static void handle_click(int x, int y)
         return;
     }
     if (g_page == PG_PANELS) {
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < PANEL_ROW_COUNT; i++) {
             int rx, ry, rw, rh;
             panel_row_geom(i, &rx, &ry, &rw, &rh);
             if (hdesk_hit(x, y, rx, ry, rw, rh)) {
-                if (i < 6) {
+                if (i < PANEL_TOGGLE_COUNT) {
                     g_panel_on[i] = g_panel_on[i] ? 0 : 1;
                     write_panel_flag(i, g_panel_on[i]);
                     g_need_draw = 1;
                     printf("[SETTINGS-GUI] panel=%d name=%s value=%d path=%s\n",
                            i, g_panel_items[i], g_panel_on[i], g_panel_paths[i]);
-                } else if (i == 6) {
+                } else if (i == PANEL_TOGGLE_COUNT) {
                     g_notif_pos = (g_notif_pos + 1) % 4;
                     write_notif_pos(g_notif_pos);
                     g_need_draw = 1;
                     printf("[SETTINGS-GUI] notif_pos=%d name=%s\n",
                            g_notif_pos, g_notif_pos_names[g_notif_pos]);
                 } else {
-                    int k = i - 7;
+                    int k = i - (PANEL_TOGGLE_COUNT + 1);
                     g_dock_idx[k] = (g_dock_idx[k] + 1) % dock_opt_count(k);
                     write_digit_file(g_dock_paths[k], g_dock_idx[k]);
                     g_need_draw = 1;
@@ -2487,7 +2532,7 @@ int main(void)
     g_layout = read_layout();
     g_topbar = read_topbar();
     g_notif_pos = read_notif_pos();
-    for (int i = 0; i < 6; i++) g_panel_on[i] = read_panel_flag(i);
+    for (int i = 0; i < PANEL_TOGGLE_COUNT; i++) g_panel_on[i] = read_panel_flag(i);
     dock_load_cfg();
     poll_battery_status(0);
     accounts_refresh();
@@ -2495,10 +2540,10 @@ int main(void)
     hui_theme_apply(g_theme);
     draw_page(&d);
     hdesk_commit(&d);
-    printf("[SETTINGS-GUI] READY pid=%d page=%d pages=%d theme=%d wallpaper=%d layout=%d topbar=%d panels=%d%d%d%d%d%d dock=%d%d%d\n",
+    printf("[SETTINGS-GUI] READY pid=%d page=%d pages=%d theme=%d wallpaper=%d layout=%d topbar=%d panels=%d%d%d%d%d%d%d%d dock=%d%d%d\n",
            getpid(), g_page, PG_COUNT, g_theme, g_wallpaper, g_layout, g_topbar,
            g_panel_on[0], g_panel_on[1], g_panel_on[2], g_panel_on[3],
-           g_panel_on[4], g_panel_on[5],
+           g_panel_on[4], g_panel_on[5], g_panel_on[6], g_panel_on[7],
            g_dock_idx[0], g_dock_idx[1], g_dock_idx[2]);
 
     int quit = 0, ticks = 0, prev_buttons = 0;

@@ -224,7 +224,10 @@ static int g_loop_ticks;
 static hepu_system_status_t g_sys_status;
 static int g_sys_status_ok;
 static int g_cc_open;
+static int g_cc_page;            /* P2-3: 0=QUICK CONTROLS 1=DEVICES 2=AUDIO */
 static int g_cc_vol_drag;
+static int g_tray_open;          /* P2-3: topbar system tray popover */
+static int g_tray_scroll;
 static int g_power_menu_open;
 static int g_notif_center_open;
 static int g_notif_scroll;
@@ -285,10 +288,10 @@ static void oobe_poll_completed(void);
 
 typedef enum {
     TB_ICON_NONE = 0, TB_ICON_WIFI, TB_ICON_SPEAKER, TB_ICON_BATTERY,
-    TB_ICON_GEAR, TB_ICON_POWER, TB_ICON_CLOCK
+    TB_ICON_GEAR, TB_ICON_POWER, TB_ICON_CLOCK, TB_ICON_TRAY
 } topbar_icon_t;
 /* S3a input 入口在绘制/几何函数之前，先声明再由后文实现。 */
-static int overlays_handle_mouse(int x, int y, int lbtn, int down, int up, int right_down);
+static int overlays_handle_mouse(int x, int y, int lbtn, int down, int up, int right_down, int wheel);
 static int overlays_handle_key(int code);
 static int topbar_handle_down(int x, int y);
 static const char *const g_app_labels[N_BUILTIN_APPS] = {
@@ -320,10 +323,12 @@ static int g_panel_clock = 1;
 static int g_panel_widgets = 1;
 static int g_panel_taskbar = 1;
 static int g_panel_wsdots = 1;
-/* P1-1: F3 对齐 hpdesk dynamic_island 面板开关（仅隐藏顶栏中央时钟岛；
- * Settings Panels 的独立开关待 SHELL-02，配置先落 /data/k2_panel_island）。 */
+/* P1-1/P2-3: F3 + Settings->Panels 的 DYNAMIC ISLAND 开关（仅隐藏顶栏时钟岛）。 */
 static int g_panel_island = 1;
 #define PANEL_ISLAND_PATH "/data/k2_panel_island"
+/* P2-3: Settings->Panels 的 CONTROL CENTER 开关（隐藏顶栏齿轮入口）。 */
+static int g_panel_cc = 1;
+#define PANEL_CC_PATH "/data/k2_panel_control_center"
 /* S3e-3: Dock 尺寸索引（0..N-1）与像素值；/data/k2_dock_width|height|icon 单字节索引。 */
 static int g_dock_cfg_idx[3] = {2, 1, 2};
 static int g_dock_w = 400, g_dock_h = 64, g_dock_icon = 44;
@@ -1406,6 +1411,57 @@ static int k2_ui_scale_read(void)
     if (v < 100) v = 100;
     if (v > 200) v = 200;
     return v;
+}
+
+/* P2-3: EDID 自动缩放策略（对齐 hpdesk）：仅在 AUTO 未被手动档位覆盖、
+ * EDID 带物理尺寸且 DPI>200 时使用 150%，其余 100%。
+ * 若 /data/k2_uiscale 已由旧版本写入而 _auto 不存在，视为手动覆盖，不篡改。 */
+#define UI_SCALE_AUTO_PATH "/data/k2_uiscale_auto"
+static int k2_ui_auto_enabled(void)
+{
+    int fd = open(UI_SCALE_AUTO_PATH, 0);
+    if (fd >= 0) {
+        char c = 0;
+        int n = read(fd, &c, 1);
+        close(fd);
+        if (n == 1 && (c == '0' || c == '1')) return c == '1';
+    }
+    fd = open("/data/k2_uiscale", 0);
+    if (fd >= 0) { close(fd); return 0; }
+    return 1;
+}
+static int k2_display_auto_target_pct(void)
+{
+    hepu_display_info_t info;
+    memset(&info, 0, sizeof(info));
+    int64_t r = syscall2(SYS_DISPLAY, HEPU_DISPLAY_CMD_INFO,
+                         (uint64_t)(uintptr_t)&info);
+    if (r == 0 && info.abi == HEPU_DISPLAY_ABI && info.size == sizeof(info) &&
+        info.edid_present && info.dpi > 200)
+        return 150;
+    return 100;
+}
+static void k2_ui_scale_write_file(int pct)
+{
+    char buf[16];
+    int p = 0;
+    itoa(pct, buf, 10);
+    while (buf[p]) p++;
+    buf[p++] = '\n';
+    buf[p] = 0;
+    write_small_file("/data/k2_uiscale", buf);
+}
+static void k2_ui_auto_apply(const char *why)
+{
+    if (!k2_ui_auto_enabled()) return;
+    int target = k2_display_auto_target_pct();
+    int cur = k2_ui_scale_read();
+    if (cur != target) {
+        k2_ui_scale_write_file(target);
+        printf("[DESK-SHELL] ui_scale auto %s target=%d%% prev=%d%%\n", why, target, cur);
+    } else {
+        printf("[DESK-SHELL] ui_scale auto %s target=%d%% active\n", why, target);
+    }
 }
 
 /* 由物理尺寸与缩放倍率推导逻辑界面尺寸，并同步两块绘制表面。 */
@@ -3625,7 +3681,7 @@ static void handle_input(void)
             }
 
             /* S3a: 控制中心/电源菜单/通知中心/电池面板/toast 优先于窗口。 */
-            if (overlays_handle_mouse(ev.x, ev.y, lbtn, down, up, right_down)) {
+            if (overlays_handle_mouse(ev.x, ev.y, lbtn, down, up, right_down, wheel)) {
                 g_redraw = 1;
                 continue;
             }
@@ -3916,13 +3972,15 @@ static void handle_input(void)
                     continue;
                 }
 
-                if (hit_launcher_button(ev.x, ev.y)) {
-                    launcher_toggle();
+                /* 顶栏图标（含窄顶栏回退到左区的托盘胶囊）优先于宽泛的
+                 * APPS 启动器热区，避免 200% 下点托盘误开启动器。 */
+                if (topbar_handle_down(ev.x, ev.y)) {
+                    g_redraw = 1;
                     continue;
                 }
 
-                if (topbar_handle_down(ev.x, ev.y)) {
-                    g_redraw = 1;
+                if (hit_launcher_button(ev.x, ev.y)) {
+                    launcher_toggle();
                     continue;
                 }
 
@@ -5195,43 +5253,52 @@ static void sidebar_set_open(int v)
 
 /* S3e-1: Settings -> Panels 开关轮询。首次只建立基线；变化时应用并重绘。
  * 侧栏单独处理：关闭时立即收起但不回写 k2_sidebar_open；重新开启时恢复上次展开状态。 */
-static int panel_prefs_same(int v[6])
+static int panel_prefs_same(int v[8])
 {
     return v[0] == g_panel_sidebar && v[1] == g_panel_weather &&
            v[2] == g_panel_clock && v[3] == g_panel_widgets &&
-           v[4] == g_panel_taskbar && v[5] == g_panel_wsdots;
+           v[4] == g_panel_taskbar && v[5] == g_panel_wsdots &&
+           v[6] == g_panel_island && v[7] == g_panel_cc;
+}
+
+static void panel_prefs_read_all(int v[8])
+{
+    for (int i = 0; i < 6; i++) v[i] = read_digit_file(g_panel_paths[i], 0, 1, 1);
+    v[6] = read_digit_file(PANEL_ISLAND_PATH, 0, 1, 1);
+    v[7] = read_digit_file(PANEL_CC_PATH, 0, 1, 1);
 }
 
 static void load_panel_prefs(void)
 {
-    g_panel_sidebar = read_digit_file(g_panel_paths[0], 0, 1, 1);
-    g_panel_weather = read_digit_file(g_panel_paths[1], 0, 1, 1);
-    g_panel_clock   = read_digit_file(g_panel_paths[2], 0, 1, 1);
-    g_panel_widgets = read_digit_file(g_panel_paths[3], 0, 1, 1);
-    g_panel_taskbar = read_digit_file(g_panel_paths[4], 0, 1, 1);
-    g_panel_wsdots  = read_digit_file(g_panel_paths[5], 0, 1, 1);
-    g_panel_island  = read_digit_file(PANEL_ISLAND_PATH, 0, 1, 1);
+    int v[8];
+    panel_prefs_read_all(v);
+    g_panel_sidebar = v[0]; g_panel_weather = v[1]; g_panel_clock = v[2];
+    g_panel_widgets = v[3]; g_panel_taskbar = v[4]; g_panel_wsdots = v[5];
+    g_panel_island  = v[6]; g_panel_cc = v[7];
     if (!g_panel_sidebar) g_sidebar_open = 0;
-    printf("[DESK-SHELL] panels sidebar=%d weather=%d clock=%d widgets=%d taskbar=%d wsdots=%d (persist=1)\n",
+    if (!g_panel_cc) { g_cc_open = 0; g_cc_vol_drag = 0; }
+    printf("[DESK-SHELL] panels sidebar=%d weather=%d clock=%d widgets=%d taskbar=%d wsdots=%d island=%d control_center=%d (persist=1)\n",
            g_panel_sidebar, g_panel_weather, g_panel_clock, g_panel_widgets,
-           g_panel_taskbar, g_panel_wsdots);
+           g_panel_taskbar, g_panel_wsdots, g_panel_island, g_panel_cc);
 }
 
 static int panel_prefs_poll(void)
 {
-    int v[6];
-    for (int i = 0; i < 6; i++) v[i] = read_digit_file(g_panel_paths[i], 0, 1, 1);
+    int v[8];
+    panel_prefs_read_all(v);
     if (panel_prefs_same(v)) return 0;
     int side_was = g_panel_sidebar;
     g_panel_sidebar = v[0]; g_panel_weather = v[1]; g_panel_clock = v[2];
     g_panel_widgets = v[3]; g_panel_taskbar = v[4]; g_panel_wsdots = v[5];
+    g_panel_island = v[6]; g_panel_cc = v[7];
     if (side_was != g_panel_sidebar) {
         if (!g_panel_sidebar) g_sidebar_open = 0;
         else g_sidebar_open = read_sidebar_open();
     }
-    printf("[DESK-SHELL] panels sidebar=%d weather=%d clock=%d widgets=%d taskbar=%d wsdots=%d source=settings\n",
+    if (!g_panel_cc) { g_cc_open = 0; g_cc_vol_drag = 0; }
+    printf("[DESK-SHELL] panels sidebar=%d weather=%d clock=%d widgets=%d taskbar=%d wsdots=%d island=%d control_center=%d source=settings\n",
            g_panel_sidebar, g_panel_weather, g_panel_clock, g_panel_widgets,
-           g_panel_taskbar, g_panel_wsdots);
+           g_panel_taskbar, g_panel_wsdots, g_panel_island, g_panel_cc);
     g_redraw = 1;
     return 1;
 }
@@ -5796,12 +5863,57 @@ static void topbar_geometry(topbar_geom_t *g)
     }
 }
 
+/* P2-3: 顶栏系统托盘胶囊几何（绘制与命中共用）。位于时钟岛与右侧状态
+ * 胶囊之间的空位；512 逻辑宽（200% 密集模式）自动收窄成图标+计数样式。 */
+static void tray_pill_geometry(int *ox, int *oy, int *ow, int *oh)
+{
+    *ox = 0; *oy = 0; *ow = 0; *oh = 0;
+    int mode = read_topbar_mode();
+    if (mode == 2) return;
+    topbar_geom_t g;
+    topbar_geometry(&g);
+    int fw = (int)g_fw;
+    int dense = topbar_compact_dense(fw);
+    int min_x = g.power_x;
+    if (g.wifi_x < min_x) min_x = g.wifi_x;
+    if (g.speaker_x < min_x) min_x = g.speaker_x;
+    if (g_panel_cc && g.gear_x < min_x) min_x = g.gear_x;
+    if (g.has_battery && g.battery_x < min_x) min_x = g.battery_x;
+    int tw = dense ? 58 : (mode == 1 ? 104 : 116);
+    int th = 24;
+    int ty = 12;
+    int left_limit = 10;
+    if (g_panel_island) left_limit = g.clock_x + g.clock_w + (dense ? 2 : 10);
+    int right_limit = min_x - (dense ? 8 : 14);
+    int avail = right_limit - left_limit;
+    if (avail >= 42) {
+        if (tw > avail) tw = avail;
+        int tx = right_limit - tw;
+        if (tx < left_limit) tx = left_limit;
+        *ox = tx; *oy = ty; *ow = tw; *oh = th;
+        return;
+    }
+    /* 512 逻辑宽（200%）等窄顶栏：右侧时钟与状态图标之间放不下，退到
+     * 左胶囊/APPS 与时钟岛之间的空位，用 2x2 小方块+计数样式。 */
+    int lr = mode == 1 ? (10 + (dense ? 60 : 132)) : (fw >= 400 ? 150 : 76);
+    int rr = g_panel_island ? g.clock_x - 6 : right_limit;
+    int avail2 = rr - lr - 2;
+    if (avail2 < 22) return;
+    tw = 44;
+    if (tw > avail2) tw = avail2;
+    *ox = rr - tw; *oy = ty; *ow = tw; *oh = th;
+}
+
 static topbar_icon_t topbar_icon_at(int x, int y)
 {
     if (read_topbar_mode() == 2) return TB_ICON_NONE;
     topbar_geom_t g;
     topbar_geometry(&g);
     if (y < 8 || y > 40) return TB_ICON_NONE;
+    int tx, ty, tw, th;
+    tray_pill_geometry(&tx, &ty, &tw, &th);
+    if (tw > 0 && x >= tx - 2 && x < tx + tw + 2 && y >= ty - 2 && y < ty + th + 2)
+        return TB_ICON_TRAY;
     /* 命中区每个图标 28px 宽（图标 24 + 左右各 2，不重叠）。 */
     struct { int icon; topbar_icon_t name; } slots[5] = {
         { g.power_x, TB_ICON_POWER }, { g.gear_x, TB_ICON_GEAR },
@@ -5810,6 +5922,7 @@ static topbar_icon_t topbar_icon_at(int x, int y)
     };
     for (int i = 0; i < 5; i++) {
         if (slots[i].name == TB_ICON_BATTERY && !g.has_battery) continue;
+        if (slots[i].name == TB_ICON_GEAR && !g_panel_cc) continue;
         if (x >= slots[i].icon - 2 && x < slots[i].icon + 26) return slots[i].name;
     }
     if (y >= 8 && y <= 40 && g_panel_island &&
@@ -5822,6 +5935,7 @@ static void close_all_popovers(void)
 {
     g_cc_open = 0; g_cc_vol_drag = 0; g_power_menu_open = 0;
     g_notif_center_open = 0; g_battery_panel_open = 0;
+    g_tray_open = 0; g_tray_scroll = 0;
 }
 
 /* 面板几何 */
@@ -5836,20 +5950,80 @@ static void cc_geometry(int *x, int *y, int *w, int *h)
     *x = xx; *y = yy; *w = ww; *h = hh;
 }
 
+/* P2-3: 控制中心三页统一几何。左侧 72px 导航栏 + 右侧内容区；底部
+ * POWER / NOTIFICATIONS 按钮在所有页面保留。 */
+static const char *const g_cc_page_names[3] = {
+    "QUICK CONTROLS", "DEVICES", "AUDIO"
+};
+static int cc_content_x(int x) { return x + 96; }
+static int cc_content_w(int w) { return w - 96 - 14; }
+
+static void cc_page_tab_rect(int x, int y, int idx, rect_t *out)
+{
+    out->x = x + 12;
+    out->y = y + 54 + idx * 48;
+    out->w = 72;
+    out->h = 42;
+}
+
 static void cc_tile_rect(int x, int y, int w, int idx, rect_t *out)
 {
-    int pad = 16, gap = 8;
-    int tw = (w - 2 * pad - gap) / 2;
-    int th = 62;
+    int cx = cc_content_x(x), cw = cc_content_w(w);
+    int gap = 8;
+    int tw = (cw - gap) / 2;
+    int th = 54;
     int col = idx % 2, row = idx / 2;
-    out->x = x + pad + col * (tw + gap);
-    out->y = y + 52 + row * (th + gap);
+    out->x = cx + col * (tw + gap);
+    out->y = y + 52 + row * (th + 8);
     out->w = tw; out->h = th;
 }
 
 static void cc_volume_track(int x, int y, int w, rect_t *out)
 {
-    out->x = x + 16; out->y = y + 300; out->w = w - 32; out->h = 10;
+    out->x = cc_content_x(x); out->y = y + 276;
+    out->w = cc_content_w(w); out->h = 10;
+}
+
+static void cc_audio_slider_rect(int x, int y, int w, rect_t *out)
+{
+    out->x = cc_content_x(x); out->y = y + 118;
+    out->w = cc_content_w(w); out->h = 14;
+}
+
+static void cc_audio_mute_rect(int x, int y, rect_t *out)
+{
+    out->x = cc_content_x(x); out->y = y + 154;
+    out->w = 132; out->h = 36;
+}
+
+static void cc_audio_card_rect(int x, int y, int w, int h, rect_t *out)
+{
+    out->x = cc_content_x(x); out->y = y + 222;
+    out->w = cc_content_w(w); out->h = h - 222 - 64;
+}
+
+static void cc_device_row_rect(int x, int y, int w, int idx, rect_t *out)
+{
+    out->x = cc_content_x(x); out->y = y + 52 + idx * 56;
+    out->w = cc_content_w(w); out->h = 48;
+}
+
+static void cc_device_btn_rect(int x, int y, int w, int which, rect_t *out)
+{
+    int cx = cc_content_x(x), cw = cc_content_w(w), gap = 8;
+    int bw = (cw - gap) / 2;
+    out->x = cx + which * (bw + gap);
+    out->y = y + 306;
+    out->w = bw; out->h = 36;
+}
+
+/* 当前页可拖动的音量轨道：QUICK 用小轨道，AUDIO 用大轨道，DEVICES 无。 */
+static void cc_active_volume_track(int x, int y, int w, int h, rect_t *out)
+{
+    (void)h;
+    if (g_cc_page == 0) cc_volume_track(x, y, w, out);
+    else if (g_cc_page == 2) cc_audio_slider_rect(x, y, w, out);
+    else { out->x = out->y = out->w = out->h = 0; }
 }
 
 static void cc_button_rect(int x, int y, int w, int h, int which, rect_t *out)
@@ -6510,6 +6684,35 @@ static void cc_tile_content(int idx, char *title, int tcap, char *val, int vcap,
     }
 }
 
+static void cc_draw_volume_slider(rect_t vt, int audio_ready, uint32_t accent)
+{
+    fill_round_rect(&g_surf, vt.x, vt.y, vt.w, vt.h, vt.h / 2, g_pal.btn);
+    if (!audio_ready) return;
+    int pct = g_sys_status.audio_volume;
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    int fw = vt.w * pct / 100;
+    uint32_t fcol = g_sys_status.audio_muted ? g_pal.muted : accent;
+    if (fw > 0) fill_round_rect(&g_surf, vt.x, vt.y, fw, vt.h, vt.h / 2, fcol);
+    int tx = vt.x + fw;
+    fill_circle(&g_surf, tx, vt.y + vt.h / 2, 8, g_pal.window);
+    fill_circle(&g_surf, tx, vt.y + vt.h / 2, 6, fcol);
+}
+
+static void cc_draw_device_row(int x, int y, int w, int idx, const char *label,
+                               const char *value, const char *detail,
+                               uint32_t value_col)
+{
+    rect_t r;
+    cc_device_row_rect(x, y, w, idx, &r);
+    fill_round_rect(&g_surf, r.x, r.y, r.w, r.h, 10, g_pal.btn);
+    draw_round_outline(&g_surf, r.x, r.y, r.w, r.h, 10, g_pal.border);
+    hui_draw_text_px(&g_surf, r.x + 12, r.y + 7, label, 10, g_pal.muted);
+    draw_text_fit(&g_surf, r.x + 12, r.y + 26, r.w - 24, detail, 10, g_pal.text);
+    /* 值直接右对齐到行右侧，完整显示不截断。 */
+    draw_text_right(&g_surf, r.x + r.w - 12, r.y + 7, value, 10, value_col);
+}
+
 static void draw_control_center(void)
 {
     if (!g_cc_open) return;
@@ -6517,93 +6720,212 @@ static void draw_control_center(void)
     cc_geometry(&x, &y, &w, &h);
     glass_card(9, x, y, w, h, 18, g_pal.window, g_pal.border, 1);
     uint32_t accent = hp_accent();
+    int cxm = cc_content_x(x), cwm = cc_content_w(w);
+    if (g_cc_page < 0 || g_cc_page > 2) g_cc_page = 0;
 
     hui_draw_text_px(&g_surf, x + 16, y + 14, "CONTROL CENTER", 14, g_pal.text);
-    draw_text_right(&g_surf, x + w - 16, y + 17, "LIVE STATUS", 10, accent);
+    char pg[48]; int pp = 0;
+    append_str(pg, &pp, sizeof(pg), "PAGE ");
+    append_int(pg, &pp, sizeof(pg), g_cc_page + 1);
+    append_str(pg, &pp, sizeof(pg), "/3  ");
+    append_str(pg, &pp, sizeof(pg), g_cc_page_names[g_cc_page]);
+    draw_text_right(&g_surf, x + w - 16, y + 17, pg, 10, accent);
     hui_fill_rect(&g_surf, x + 16, y + 40, w - 32, 1, g_pal.border);
 
-    for (int i = 0; i < 6; i++) {
-        rect_t r; cc_tile_rect(x, y, w, i, &r);
-        char title[24], val[28], hint[28];
-        int interactive = 0, on = 0;
-        cc_tile_content(i, title, sizeof(title), val, sizeof(val),
-                        hint, sizeof(hint), &interactive, &on);
-        int hot = interactive && g_cursor_x >= r.x && g_cursor_x < r.x + r.w &&
-                  g_cursor_y >= r.y && g_cursor_y < r.y + r.h;
-        uint32_t fill = hot ? g_pal.btnhot : g_pal.btn;
-        uint32_t border = (on || hot) ? accent : g_pal.border;
-        fill_round_rect(&g_surf, r.x, r.y, r.w, r.h, 10, fill);
-        draw_round_outline(&g_surf, r.x, r.y, r.w, r.h, 10, border);
-        hui_draw_text_px(&g_surf, r.x + 11, r.y + 8, title, 10, g_pal.muted);
-        uint32_t vcol = (interactive || on) ? g_pal.text : g_pal.muted;
-        draw_text_fit(&g_surf, r.x + 11, r.y + 25, r.w - 22, val, 13, vcol);
-        uint32_t hcol = interactive ? accent : g_pal.muted;
-        draw_text_fit(&g_surf, r.x + 11, r.y + 44, r.w - 22, hint, 9, hcol);
-        if (on) fill_circle(&g_surf, r.x + r.w - 13, r.y + 13, 3, accent);
+    /* 左侧三页导航 */
+    fill_round_rect(&g_surf, x + 12, y + 52, 72, 156, 12, g_pal.btn);
+    draw_round_outline(&g_surf, x + 12, y + 52, 72, 156, 12, g_pal.border);
+    static const char *const short_names[3] = {"QUICK", "DEVICES", "AUDIO"};
+    for (int i = 0; i < 3; i++) {
+        rect_t tr; cc_page_tab_rect(x, y, i, &tr);
+        int on = (g_cc_page == i);
+        int hot = g_cursor_x >= tr.x && g_cursor_x < tr.x + tr.w &&
+                  g_cursor_y >= tr.y && g_cursor_y < tr.y + tr.h;
+        uint32_t fill = on ? accent : (hot ? g_pal.btnhot : g_pal.btn);
+        if (on || hot) fill_round_rect(&g_surf, tr.x, tr.y, tr.w, tr.h, 9, fill);
+        if (on) draw_round_outline(&g_surf, tr.x, tr.y, tr.w, tr.h, 9, accent);
+        char num[4];
+        num[0] = (char)('1' + i); num[1] = 0;
+        uint32_t ncol = on ? hui_color_on_accent(accent) : g_pal.muted;
+        uint32_t tcol = on ? hui_color_on_accent(accent) : g_pal.text;
+        hui_draw_text_px(&g_surf, tr.x + 10, tr.y + 6, num, 9, ncol);
+        hui_draw_text_px(&g_surf, tr.x + 10, tr.y + 22, short_names[i], 10, tcol);
     }
 
-    hui_fill_rect(&g_surf, x + 16, y + 266, w - 32, 1, g_pal.border);
-
-    /* Volume */
-    hui_draw_text_px(&g_surf, x + 16, y + 278, "VOLUME", 11, g_pal.muted);
     int audio_ready = g_sys_status_ok && g_sys_status.audio_ready;
-    char vbuf[32];
-    if (audio_ready) {
-        if (g_sys_status.audio_muted)
-            fmt_percent(vbuf, sizeof(vbuf), "", g_sys_status.audio_volume, "%  MUTED");
-        else
-            fmt_percent(vbuf, sizeof(vbuf), "", g_sys_status.audio_volume, "%");
+
+    if (g_cc_page == 0) {
+        /* ---- PAGE 1: QUICK CONTROLS（主题/网络/音量/DND/电池/勿扰 6 砖） ---- */
+        for (int i = 0; i < 6; i++) {
+            rect_t r; cc_tile_rect(x, y, w, i, &r);
+            char title[24], val[28], hint[28];
+            int interactive = 0, on = 0;
+            cc_tile_content(i, title, sizeof(title), val, sizeof(val),
+                            hint, sizeof(hint), &interactive, &on);
+            int hot = interactive && g_cursor_x >= r.x && g_cursor_x < r.x + r.w &&
+                      g_cursor_y >= r.y && g_cursor_y < r.y + r.h;
+            uint32_t fill = hot ? g_pal.btnhot : g_pal.btn;
+            uint32_t border = (on || hot) ? accent : g_pal.border;
+            fill_round_rect(&g_surf, r.x, r.y, r.w, r.h, 10, fill);
+            draw_round_outline(&g_surf, r.x, r.y, r.w, r.h, 10, border);
+            hui_draw_text_px(&g_surf, r.x + 11, r.y + 6, title, 10, g_pal.muted);
+            uint32_t vcol = (interactive || on) ? g_pal.text : g_pal.muted;
+            draw_text_fit(&g_surf, r.x + 11, r.y + 21, r.w - 22, val, 13, vcol);
+            uint32_t hcol = interactive ? accent : g_pal.muted;
+            draw_text_fit(&g_surf, r.x + 11, r.y + 39, r.w - 22, hint, 9, hcol);
+            if (on) fill_circle(&g_surf, r.x + r.w - 13, r.y + 12, 3, accent);
+        }
+        hui_fill_rect(&g_surf, cxm, y + 242, cwm, 1, g_pal.border);
+
+        hui_draw_text_px(&g_surf, cxm, y + 254, "VOLUME", 11, g_pal.muted);
+        char vbuf[32];
+        if (audio_ready) {
+            if (g_sys_status.audio_muted)
+                fmt_percent(vbuf, sizeof(vbuf), "", g_sys_status.audio_volume, "%  MUTED");
+            else
+                fmt_percent(vbuf, sizeof(vbuf), "", g_sys_status.audio_volume, "%");
+        } else copy_bounded(vbuf, sizeof(vbuf), "NO AC97 DEVICE");
+        draw_text_right(&g_surf, x + w - 16, y + 254, vbuf, 11,
+                        audio_ready ? g_pal.text : g_pal.muted);
+        rect_t vt; cc_volume_track(x, y, w, &vt);
+        cc_draw_volume_slider(vt, audio_ready, accent);
+
+        hui_draw_text_px(&g_surf, cxm, y + 304, "BRIGHTNESS", 11, g_pal.muted);
+        draw_text_right(&g_surf, x + w - 16, y + 304, "NO BACKLIGHT DRIVER", 10, g_pal.muted);
+        fill_round_rect(&g_surf, cxm, y + 324, cwm, 10, 5, g_pal.btn);
+
+        hui_fill_rect(&g_surf, cxm, y + 350, cwm, 1, g_pal.border);
+        hui_draw_text_px(&g_surf, cxm, y + 364, "3 PAGES: QUICK CONTROLS / DEVICES / AUDIO.", 10, g_pal.text);
+        hui_draw_text_px(&g_surf, cxm, y + 382, "CLICK THE LEFT RAIL TO SWITCH PAGES.", 9, g_pal.muted);
+        hui_draw_text_px(&g_surf, cxm, y + 398, "LIVE VOLUME, DND AND THEME ARE INTERACTIVE.", 9, g_pal.muted);
+    } else if (g_cc_page == 1) {
+        /* ---- PAGE 2: DEVICES（真实状态汇总，只读 + 打开设置/任务管理） ---- */
+        char val[64], detail[96];
+        if (!g_sys_status_ok) {
+            cc_draw_device_row(x, y, w, 0, "NETWORK", "UNAVAILABLE", "SYS_SYSTEM_STATUS UNAVAILABLE", g_pal.muted);
+        } else if (g_sys_status.net_devices <= 0) {
+            cc_draw_device_row(x, y, w, 0, "NETWORK", "NO ADAPTER", "NO NETWORK ADAPTER REPORTED", g_pal.muted);
+        } else {
+            int dp = 0;
+            append_str(detail, &dp, sizeof(detail), network_state_text());
+            append_str(detail, &dp, sizeof(detail), "  -  ");
+            append_int(detail, &dp, sizeof(detail), g_sys_status.net_devices);
+            append_str(detail, &dp, sizeof(detail), " ADAPTER");
+            cc_draw_device_row(x, y, w, 0, "NETWORK", network_state_text(), detail,
+                               g_sys_status.net_link == 1 ? accent : g_pal.text);
+        }
+        if (!g_sys_status_ok) {
+            cc_draw_device_row(x, y, w, 1, "AUDIO", "UNAVAILABLE", "SYS_SYSTEM_STATUS UNAVAILABLE", g_pal.muted);
+        } else if (!g_sys_status.audio_ready) {
+            cc_draw_device_row(x, y, w, 1, "AUDIO", "NO AC97 DEVICE", "NO AUDIO OUTPUT DEVICE DETECTED", g_pal.muted);
+        } else {
+            int dp = 0;
+            detail[0] = 0;
+            append_str(detail, &dp, sizeof(detail), g_sys_status.audio_muted ? "MUTED - " : "OUTPUT READY - VOL ");
+            append_int(detail, &dp, sizeof(detail), g_sys_status.audio_volume);
+            append_str(detail, &dp, sizeof(detail), "%");
+            cc_draw_device_row(x, y, w, 1, "AUDIO", "AC97 READY", detail, accent);
+        }
+        if (!g_sys_status_ok) {
+            cc_draw_device_row(x, y, w, 2, "POWER", "UNAVAILABLE", "SYS_SYSTEM_STATUS UNAVAILABLE", g_pal.muted);
+        } else {
+            int bp = 0;
+            detail[0] = 0;
+            if (g_sys_status.battery_state == HEPU_BATTERY_VALID) {
+                append_str(detail, &bp, sizeof(detail), "BATTERY ");
+                append_int(detail, &bp, sizeof(detail), g_sys_status.battery_percent);
+                append_str(detail, &bp, sizeof(detail), "% - ");
+                append_str(detail, &bp, sizeof(detail), g_sys_status.ac_present ? "AC PRESENT" : "BATTERY ONLY");
+            } else {
+                append_str(detail, &bp, sizeof(detail), g_sys_status.ac_present ? "AC ADAPTER PRESENT" : "NO BATTERY / AC ADAPTER");
+                append_str(detail, &bp, sizeof(detail), " - ");
+                append_str(detail, &bp, sizeof(detail), battery_state_text());
+            }
+            cc_draw_device_row(x, y, w, 2, "POWER", power_state_long(), detail, g_pal.text);
+        }
+        int dpx = 0;
+        detail[0] = 0;
+        append_int(detail, &dpx, sizeof(detail), (int)g_fw);
+        append_str(detail, &dpx, sizeof(detail), " X ");
+        append_int(detail, &dpx, sizeof(detail), (int)g_fh);
+        append_str(detail, &dpx, sizeof(detail), " LOGICAL - UI ");
+        append_int(detail, &dpx, sizeof(detail), g_ui_scale_pct);
+        append_str(detail, &dpx, sizeof(detail), "%");
+        val[0] = 0;
+        int vp = 0;
+        append_int(val, &vp, sizeof(val), (int)g_pw);
+        append_str(val, &vp, sizeof(val), " X ");
+        append_int(val, &vp, sizeof(val), (int)g_ph);
+        cc_draw_device_row(x, y, w, 3, "DISPLAY", val, detail, g_pal.text);
+
+        for (int k = 0; k < 2; k++) {
+            rect_t br; cc_device_btn_rect(x, y, w, k, &br);
+            int hot = g_cursor_x >= br.x && g_cursor_x < br.x + br.w &&
+                      g_cursor_y >= br.y && g_cursor_y < br.y + br.h;
+            fill_round_rect(&g_surf, br.x, br.y, br.w, br.h, 9, hot ? g_pal.btnhot : g_pal.btn);
+            draw_round_outline(&g_surf, br.x, br.y, br.w, br.h, 9, hot ? accent : g_pal.border);
+            hui_draw_text_center_px(&g_surf, br.x, br.y + 12, br.w,
+                                    k == 0 ? "OPEN SETTINGS" : "TASK MANAGER", 10, g_pal.text);
+        }
+        hui_draw_text_px(&g_surf, cxm, y + 360, "LIVE FROM SYS_SYSTEM_STATUS + DISPLAY STATE.", 9, g_pal.muted);
+        hui_draw_text_px(&g_surf, cxm, y + 376, "READ-ONLY SUMMARY - NO FAKE DEVICES LISTED.", 9, g_pal.muted);
     } else {
-        copy_bounded(vbuf, sizeof(vbuf), "NO AC97 DEVICE");
-    }
-    draw_text_right(&g_surf, x + w - 16, y + 278, vbuf, 11,
-                    audio_ready ? g_pal.text : g_pal.muted);
-    rect_t vt; cc_volume_track(x, y, w, &vt);
-    fill_round_rect(&g_surf, vt.x, vt.y, vt.w, vt.h, 5, g_pal.btn);
-    if (audio_ready) {
-        int pct = g_sys_status.audio_volume;
-        if (pct < 0) pct = 0;
-        if (pct > 100) pct = 100;
-        int fw = vt.w * pct / 100;
-        uint32_t fcol = g_sys_status.audio_muted ? g_pal.muted : accent;
-        if (fw > 0) fill_round_rect(&g_surf, vt.x, vt.y, fw, vt.h, 5, fcol);
-        int tx = vt.x + fw;
-        fill_circle(&g_surf, tx, vt.y + vt.h / 2, 8, g_pal.window);
-        fill_circle(&g_surf, tx, vt.y + vt.h / 2, 6, fcol);
+        /* ---- PAGE 3: AUDIO（大音量条 + 静音 + 真实 AC97 状态卡） ---- */
+        char vbuf[32];
+        if (audio_ready) {
+            if (g_sys_status.audio_muted)
+                fmt_percent(vbuf, sizeof(vbuf), "", g_sys_status.audio_volume, "%  MUTED");
+            else
+                fmt_percent(vbuf, sizeof(vbuf), "", g_sys_status.audio_volume, "%");
+        } else copy_bounded(vbuf, sizeof(vbuf), "NO AC97 DEVICE");
+        hui_draw_text_px(&g_surf, cxm, y + 58, "OUTPUT VOLUME", 11, g_pal.muted);
+        draw_text_right(&g_surf, x + w - 16, y + 80, vbuf, 20,
+                        audio_ready ? g_pal.text : g_pal.muted);
+        rect_t st; cc_audio_slider_rect(x, y, w, &st);
+        cc_draw_volume_slider(st, audio_ready, accent);
+
+        rect_t mb; cc_audio_mute_rect(x, y, &mb);
+        int mhot = g_cursor_x >= mb.x && g_cursor_x < mb.x + mb.w &&
+                   g_cursor_y >= mb.y && g_cursor_y < mb.y + mb.h;
+        int muted = audio_ready && g_sys_status.audio_muted;
+        uint32_t mfill = !audio_ready ? g_pal.btn : (muted ? accent : (mhot ? g_pal.btnhot : g_pal.btn));
+        fill_round_rect(&g_surf, mb.x, mb.y, mb.w, mb.h, 9, mfill);
+        draw_round_outline(&g_surf, mb.x, mb.y, mb.w, mb.h, 9,
+                           (mhot || muted) ? accent : g_pal.border);
+        uint32_t mtcol = !audio_ready ? g_pal.muted
+                        : (muted ? hui_color_on_accent(accent) : g_pal.text);
+        hui_draw_text_center_px(&g_surf, mb.x, mb.y + 12, mb.w,
+                                muted ? "UNMUTE" : "MUTE", 11, mtcol);
+
+        rect_t card; cc_audio_card_rect(x, y, w, h, &card);
+        fill_round_rect(&g_surf, card.x, card.y, card.w, card.h, 12, g_pal.btn);
+        draw_round_outline(&g_surf, card.x, card.y, card.w, card.h, 12, g_pal.border);
+        hui_draw_text_px(&g_surf, card.x + 14, card.y + 14, "OUTPUT DEVICE", 10, g_pal.muted);
+        if (audio_ready) {
+            hui_draw_text_px(&g_surf, card.x + 14, card.y + 34, "AC97 AUDIO", 14, g_pal.text);
+            hui_draw_text_px(&g_surf, card.x + 14, card.y + 66,
+                             g_sys_status.audio_muted ? "STATE  MUTED" : "STATE  READY", 11,
+                             g_sys_status.audio_muted ? g_pal.muted : accent);
+            char line[64]; int lp = 0;
+            append_str(line, &lp, sizeof(line), "VOLUME  ");
+            append_int(line, &lp, sizeof(line), g_sys_status.audio_volume);
+            append_str(line, &lp, sizeof(line), "%");
+            hui_draw_text_px(&g_surf, card.x + 14, card.y + 88, line, 11, g_pal.text);
+            hui_draw_text_px(&g_surf, card.x + 14, card.y + 118,
+                             "CONTROL PATH: SYS_SYSTEM_STATUS", 9, g_pal.muted);
+            hui_draw_text_px(&g_surf, card.x + 14, card.y + 134,
+                             "DRAG SLIDER OR CLICK MUTE.", 9, g_pal.muted);
+        } else {
+            hui_draw_text_px(&g_surf, card.x + 14, card.y + 34, "NO AUDIO OUTPUT", 14, g_pal.text);
+            hui_draw_text_px(&g_surf, card.x + 14, card.y + 66,
+                             g_sys_status_ok ? "SYS_SYSTEM_STATUS REPORTS NO AC97." : "STATUS BACKEND UNAVAILABLE.",
+                             10, g_pal.muted);
+            hui_draw_text_px(&g_surf, card.x + 14, card.y + 88,
+                             "VOLUME AND MUTE ARE DISABLED.", 10, g_pal.muted);
+        }
     }
 
-    /* Brightness (no ring3 backlight backend; show unavailable honestly). */
-    hui_draw_text_px(&g_surf, x + 16, y + 332, "BRIGHTNESS", 11, g_pal.muted);
-    draw_text_right(&g_surf, x + w - 16, y + 332, "NO BACKLIGHT DRIVER", 10, g_pal.muted);
-    fill_round_rect(&g_surf, x + 16, y + 354, w - 32, 10, 5, g_pal.btn);
-
-    hui_fill_rect(&g_surf, x + 16, y + 382, w - 32, 1, g_pal.border);
-
-    /* Live detail rows */
-    hui_draw_text_px(&g_surf, x + 16, y + 394, "NETWORK", 10, g_pal.muted);
-    if (!g_sys_status_ok) draw_text_fit(&g_surf, x + 94, y + 394, w - 110, "STATUS UNAVAILABLE", 10, g_pal.muted);
-    else if (g_sys_status.net_devices <= 0) draw_text_fit(&g_surf, x + 94, y + 394, w - 110, "NO ADAPTER", 10, g_pal.text);
-    else {
-        char nb[96]; int np = 0;
-        append_str(nb, &np, sizeof(nb), network_state_text());
-        append_str(nb, &np, sizeof(nb), "  1 ADAPTER");
-        draw_text_fit(&g_surf, x + 94, y + 394, w - 110, nb, 10,
-                      g_sys_status.net_link == 1 ? accent : g_pal.text);
-    }
-    hui_draw_text_px(&g_surf, x + 16, y + 414, "AUDIO", 10, g_pal.muted);
-    if (!audio_ready) draw_text_fit(&g_surf, x + 94, y + 414, w - 110, "NO AC97 DEVICE", 10, g_pal.muted);
-    else {
-        char ab[96]; int ap = 0;
-        append_str(ab, &ap, sizeof(ab), "AC97 READY  VOL ");
-        append_int(ab, &ap, sizeof(ab), g_sys_status.audio_volume);
-        append_str(ab, &ap, sizeof(ab), "%");
-        if (g_sys_status.audio_muted) append_str(ab, &ap, sizeof(ab), "  MUTED");
-        draw_text_fit(&g_surf, x + 94, y + 414, w - 110, ab, 10, g_pal.text);
-    }
-    hui_draw_text_px(&g_surf, x + 16, y + 434, "POWER", 10, g_pal.muted);
-    draw_text_fit(&g_surf, x + 94, y + 434, w - 110, power_state_long(), 10, g_pal.text);
-
-    /* Footer buttons */
+    /* Footer buttons（三页共用） */
     rect_t pb, nb;
     cc_button_rect(x, y, w, h, 0, &pb);
     cc_button_rect(x, y, w, h, 1, &nb);
@@ -6920,6 +7242,251 @@ static void power_menu_exec(int item)
     }
 }
 
+/* P2-3: 系统托盘 = 当前 g_wins 窗口表推导出的“挂着的软件”视图。
+ * 不另造假后台进程：每个窗口即一个运行软件，面板列出标题、工作区、PID 与状态，
+ * 点击行恢复最小化/隐藏、切到所在工作区并抬升聚焦。 */
+static int tray_collect_ids(int *out, int cap)
+{
+    int n = 0;
+    for (int i = g_nwin - 1; i >= 0 && n < cap; i--) {
+        if (g_wins[i].used && g_wins[i].win_id > 0)
+            out[n++] = g_wins[i].win_id;
+    }
+    return n;
+}
+
+static void tray_panel_geometry(int *ox, int *oy, int *ow, int *oh)
+{
+    *ox = 0; *oy = 0; *ow = 0; *oh = 0;
+    int px, py, pw, ph;
+    tray_pill_geometry(&px, &py, &pw, &ph);
+    if (pw <= 0) return;
+    int fw = (int)g_fw, fh = (int)g_fh;
+    int ww = fw < 600 ? fw - 20 : 360;
+    if (ww > 380) ww = 380;
+    if (ww < 180) ww = 180;
+    int ids[MAX_WINS];
+    int n = tray_collect_ids(ids, MAX_WINS);
+    int maxrows = (fh - 16 - (topbar_inset() + 6 + 48) - 14) / 42;
+    if (maxrows < 1) maxrows = 1;
+    if (maxrows > 12) maxrows = 12;
+    int show = n < 1 ? 1 : (n < maxrows ? n : maxrows);
+    int hh = 48 + show * 42 + 14;
+    int xx = px + pw - ww;
+    if (xx < 10) xx = 10;
+    if (xx + ww > fw - 10) xx = fw - 10 - ww;
+    if (xx < 10) xx = 10;
+    int yy = topbar_inset() + 6;
+    if (yy + hh > fh - 8) hh = fh - 8 - yy;
+    *ox = xx; *oy = yy; *ow = ww; *oh = hh;
+}
+
+static int tray_visible_rows(int y, int h)
+{
+    (void)y;
+    int rows = (h - 48 - 14) / 42;
+    if (rows < 1) rows = 1;
+    return rows;
+}
+
+static void tray_scroll_clamp(void)
+{
+    int x, y, w, h;
+    tray_panel_geometry(&x, &y, &w, &h);
+    if (w <= 0) { g_tray_scroll = 0; return; }
+    int ids[MAX_WINS];
+    int n = tray_collect_ids(ids, MAX_WINS);
+    int vis = tray_visible_rows(y, h);
+    int maxs = n - vis;
+    if (maxs < 0) maxs = 0;
+    if (g_tray_scroll < 0) g_tray_scroll = 0;
+    if (g_tray_scroll > maxs) g_tray_scroll = maxs;
+}
+
+static void tray_row_rect(int x, int y, int w, int k, rect_t *out)
+{
+    out->x = x + 10;
+    out->y = y + 48 + k * 42;
+    out->w = w - 20;
+    out->h = 36;
+}
+
+static uint32_t tray_chip_color(int i, uint32_t accent)
+{
+    if (i % 3 == 0) return accent;
+    if (i % 3 == 1) return g_pal.ok;
+    return g_pal.err;
+}
+
+static char tray_initial(const char *title)
+{
+    for (int i = 0; title && title[i]; i++) {
+        char c = title[i];
+        if (c >= 'a' && c <= 'z') return (char)(c - 'a' + 'A');
+        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) return c;
+    }
+    return '?';
+}
+
+static const char *tray_win_state(const shell_win_t *w)
+{
+    if (w->ws != g_ws) return "OTHER WORKSPACE";
+    if (w->fullscreen) return "FULLSCREEN";
+    if (w->minimized) return "MINIMIZED";
+    if (w->sd_hidden) return "DESKTOP HIDDEN";
+    if (w->layout_hidden) return "TAB HIDDEN";
+    if (g_focus_id[g_ws] == w->win_id && !win_hidden(w)) return "ACTIVE";
+    return "BACKGROUND";
+}
+
+static void tray_focus_win(int wid)
+{
+    int idx = find_win_by_id(wid);
+    if (idx < 0) { g_tray_open = 0; g_redraw = 1; return; }
+    int ws = g_wins[idx].ws;
+    char title[48];
+    copy_bounded(title, sizeof(title), g_wins[idx].title);
+    if (ws < 0 || ws >= NUM_WS) ws = g_ws;
+    if (ws != g_ws) switch_workspace(ws);
+    idx = find_win_by_id(wid);
+    if (idx >= 0) {
+        g_wins[idx].minimized = 0;
+        g_wins[idx].sd_hidden = 0;
+        g_focus_id[ws] = wid;
+        raise_win(idx);
+        if (g_ws_layout[ws] != LAYOUT_FLOATING) layout_apply_ws(ws);
+    }
+    g_tray_open = 0;
+    g_tray_scroll = 0;
+    g_redraw = 1;
+    printf("[DESK-SHELL] tray focus win=%d title=%s ws=%d layout=%s\n",
+           wid, title, ws, layout_mode_name(g_ws_layout[ws]));
+}
+
+static void draw_tray_pill(void)
+{
+    int x, y, w, h;
+    tray_pill_geometry(&x, &y, &w, &h);
+    if (w <= 0) return;
+    int fw = (int)g_fw;
+    int dense = topbar_compact_dense(fw);
+    uint32_t accent = hp_accent();
+    int hot = g_cursor_x >= x && g_cursor_x < x + w &&
+              g_cursor_y >= y && g_cursor_y < y + h;
+    glass_panel(8, x, y, w, h, 12, g_pal.topbar, 218,
+                (g_tray_open || hot) ? accent : g_pal.sideborder, 0);
+    int ids[MAX_WINS];
+    int n = tray_collect_ids(ids, MAX_WINS);
+    if (dense || w < 78) {
+        /* 512 逻辑密集模式：2x2 小方块图标 + 数字 */
+        int gx = x + 8, gy = y + 6;
+        for (int k = 0; k < 4; k++) {
+            int cx = gx + (k % 2) * 6, cy = gy + (k / 2) * 6;
+            uint32_t col = k < n ? tray_chip_color(k, accent) : g_pal.sideborder;
+            fill_round_rect(&g_surf, cx, cy, 4, 4, 1, col);
+        }
+        char cnt[8]; int cp = 0;
+        append_int(cnt, &cp, sizeof(cnt), n);
+        hui_draw_text_px(&g_surf, x + 26, y + 6, cnt, 10,
+                         n > 0 ? g_pal.topfg : g_pal.muted);
+        return;
+    }
+    /* 宽模式：最多 3 个应用首字母 chip + 其余数量 */
+    int show = n > 3 ? 3 : n;
+    if (show == 0) {
+        hui_draw_text_px(&g_surf, x + 10, y + 6, "TRAY 0", 10, g_pal.muted);
+        return;
+    }
+    int cx = x + 8;
+    for (int k = 0; k < show; k++) {
+        int wi = find_win_by_id(ids[k]);
+        char ch = wi >= 0 ? tray_initial(g_wins[wi].title) : '?';
+        char txt[2]; txt[0] = ch; txt[1] = 0;
+        uint32_t col = tray_chip_color(k, accent);
+        fill_round_rect(&g_surf, cx, y + 4, 16, 16, 5, col);
+        uint32_t tc = (k % 3 == 0) ? hui_color_on_accent(accent) : 0x00FFFFFFu;
+        hui_draw_text_center_px(&g_surf, cx, y + 7, 16, txt, 9, tc);
+        cx += 18;
+    }
+    char rest[16]; int rp = 0;
+    if (n > show) {
+        append_str(rest, &rp, sizeof(rest), "+");
+        append_int(rest, &rp, sizeof(rest), n - show);
+    } else {
+        rest[0] = 0;
+    }
+    if (rest[0]) {
+        hui_draw_text_px(&g_surf, cx + 2, y + 6, rest, 10, g_pal.topfg);
+    } else if (x + w - 26 > cx) {
+        hui_draw_text_px(&g_surf, x + w - 27, y + 6, "APPS", 8, g_pal.muted);
+    }
+}
+
+static void draw_tray_panel(void)
+{
+    if (!g_tray_open) return;
+    int x, y, w, h;
+    tray_panel_geometry(&x, &y, &w, &h);
+    if (w <= 0 || h <= 0) return;
+    glass_card(10, x, y, w, h, 16, g_pal.window, g_pal.border, 1);
+    uint32_t accent = hp_accent();
+    int ids[MAX_WINS];
+    int n = tray_collect_ids(ids, MAX_WINS);
+    int vis = tray_visible_rows(y, h);
+    tray_scroll_clamp();
+
+    hui_draw_text_px(&g_surf, x + 14, y + 12, "SYSTEM TRAY", 12, g_pal.text);
+    char cnt[32]; int cp = 0;
+    append_int(cnt, &cp, sizeof(cnt), n);
+    append_str(cnt, &cp, sizeof(cnt), n == 1 ? " RUNNING APP" : " RUNNING APPS");
+    draw_text_right(&g_surf, x + w - 14, y + 14, cnt, 10, accent);
+    hui_fill_rect(&g_surf, x + 12, y + 36, w - 24, 1, g_pal.border);
+    if (n == 0) {
+        hui_draw_text_px(&g_surf, x + 14, y + 60, "NO RUNNING APPLICATIONS", 10, g_pal.muted);
+        hui_draw_text_px(&g_surf, x + 14, y + 78, "LAUNCH AN APP TO SEE IT HERE.", 9, g_pal.muted);
+        return;
+    }
+    int last = g_tray_scroll + vis;
+    if (last > n) last = n;
+    for (int k = g_tray_scroll; k < last; k++) {
+        int wi = find_win_by_id(ids[k]);
+        if (wi < 0) continue;
+        shell_win_t *win = &g_wins[wi];
+        rect_t r; tray_row_rect(x, y, w, k - g_tray_scroll, &r);
+        int hot = g_cursor_x >= r.x && g_cursor_x < r.x + r.w &&
+                  g_cursor_y >= r.y && g_cursor_y < r.y + r.h;
+        fill_round_rect(&g_surf, r.x, r.y, r.w, r.h, 9,
+                        hot ? g_pal.btnhot : g_pal.btn);
+        draw_round_outline(&g_surf, r.x, r.y, r.w, r.h, 9,
+                           hot ? accent : g_pal.border);
+        uint32_t col = tray_chip_color(k, accent);
+        fill_round_rect(&g_surf, r.x + 8, r.y + 7, 22, 22, 6, col);
+        char ch[2]; ch[0] = tray_initial(win->title); ch[1] = 0;
+        uint32_t tc = (k % 3 == 0) ? hui_color_on_accent(accent) : 0x00FFFFFFu;
+        hui_draw_text_center_px(&g_surf, r.x + 8, r.y + 12, 22, ch, 11, tc);
+        draw_text_fit(&g_surf, r.x + 38, r.y + 5, r.w - 50, win->title, 11, g_pal.text);
+        char sub[64]; int sp = 0;
+        append_str(sub, &sp, sizeof(sub), "WS ");
+        append_int(sub, &sp, sizeof(sub), win->ws + 1);
+        append_str(sub, &sp, sizeof(sub), "  PID ");
+        append_int(sub, &sp, sizeof(sub), win->app_pid);
+        append_str(sub, &sp, sizeof(sub), "  ");
+        append_str(sub, &sp, sizeof(sub), tray_win_state(win));
+        draw_text_fit(&g_surf, r.x + 38, r.y + 20, r.w - 50, sub, 9,
+                      g_tray_open && hot ? accent : g_pal.muted);
+    }
+    if (n > vis) {
+        char foot[64]; int fp = 0;
+        append_int(foot, &fp, sizeof(foot), g_tray_scroll + 1);
+        append_str(foot, &fp, sizeof(foot), "-");
+        append_int(foot, &fp, sizeof(foot), last);
+        append_str(foot, &fp, sizeof(foot), " OF ");
+        append_int(foot, &fp, sizeof(foot), n);
+        append_str(foot, &fp, sizeof(foot), "  WHEEL / UP DOWN");
+        hui_draw_text_px(&g_surf, x + 14, y + h - 14, foot, 8, g_pal.muted);
+    }
+}
+
 static int topbar_handle_down(int x, int y)
 {
     topbar_icon_t ic = topbar_icon_at(x, y);
@@ -6930,19 +7497,41 @@ static int topbar_handle_down(int x, int y)
         g_power_menu_open = was ? 0 : 1;
         printf("[DESK-SHELL] topbar click=power menu=%d\n", g_power_menu_open);
     } else if (ic == TB_ICON_GEAR || ic == TB_ICON_WIFI) {
+        if (!g_panel_cc) {
+            printf("[DESK-SHELL] topbar click=%s control_center=disabled\n",
+                   ic == TB_ICON_GEAR ? "gear" : "wifi");
+            g_redraw = 1;
+            return 1;
+        }
         int was = g_cc_open;
         close_all_popovers();
         g_cc_open = was ? 0 : 1;
-        printf("[DESK-SHELL] topbar click=%s control_center=%d\n",
-               ic == TB_ICON_GEAR ? "gear" : "wifi", g_cc_open);
+        if (g_cc_open) { g_cc_page = 0; g_cc_vol_drag = 0; }
+        printf("[DESK-SHELL] topbar click=%s control_center=%d page=%d\n",
+               ic == TB_ICON_GEAR ? "gear" : "wifi", g_cc_open, g_cc_page);
     } else if (ic == TB_ICON_SPEAKER) {
         if (g_sys_status_ok && g_sys_status.audio_ready) {
             printf("[DESK-SHELL] topbar click=speaker mute-toggle\n");
             control_center_toggle_mute();
-        } else {
+        } else if (g_panel_cc) {
             close_all_popovers();
             g_cc_open = 1;
+            g_cc_page = 0;
             printf("[DESK-SHELL] topbar click=speaker control_center=1 reason=no-ac97\n");
+        } else {
+            printf("[DESK-SHELL] topbar click=speaker control_center=disabled\n");
+        }
+    } else if (ic == TB_ICON_TRAY) {
+        int was = g_tray_open;
+        close_all_popovers();
+        if (!was) {
+            g_tray_open = 1;
+            g_tray_scroll = 0;
+            int ids[MAX_WINS];
+            int n = tray_collect_ids(ids, MAX_WINS);
+            printf("[DESK-SHELL] topbar click=tray open=1 running=%d\n", n);
+        } else {
+            printf("[DESK-SHELL] topbar click=tray open=0\n");
         }
     } else if (ic == TB_ICON_BATTERY) {
         int was = g_battery_panel_open;
@@ -6963,11 +7552,36 @@ static int topbar_handle_down(int x, int y)
 
 static int overlays_handle_key(int code)
 {
-    if (!(g_cc_open || g_power_menu_open || g_notif_center_open || g_battery_panel_open))
+    if (!(g_cc_open || g_power_menu_open || g_notif_center_open ||
+          g_battery_panel_open || g_tray_open))
         return 0;
     if (code == 27) {
         close_all_popovers();
         printf("[DESK-SHELL] overlay close key=ESC\n");
+        g_redraw = 1;
+        return 1;
+    }
+    if (g_tray_open && (code == 0x90 || code == 0x91 || code == 0x48 || code == 0x50)) {
+        int up = (code == 0x90 || code == 0x48);
+        g_tray_scroll += up ? -1 : 1;
+        tray_scroll_clamp();
+        printf("[DESK-SHELL] tray key scroll=%d\n", g_tray_scroll);
+        g_redraw = 1;
+        return 1;
+    }
+    if (g_cc_open && g_cc_page != 1 &&
+        (code == 0x90 || code == 0x91 || code == 0x48 || code == 0x50)) {
+        int up = (code == 0x90 || code == 0x48);
+        int cur = (g_sys_status_ok && g_sys_status.audio_ready) ? g_sys_status.audio_volume : -1;
+        if (cur >= 0) {
+            int nv = cur + (up ? 5 : -5);
+            if (nv < 0) nv = 0;
+            if (nv > 100) nv = 100;
+            if (nv != cur || g_sys_status.audio_muted) {
+                system_status_control(HEPU_STATUS_CMD_SET_VOLUME, nv);
+                printf("[DESK-SHELL] cc key volume=%d\n", nv);
+            }
+        }
         g_redraw = 1;
         return 1;
     }
@@ -7012,7 +7626,7 @@ static int toast_handle_down(int x, int y)
     return 0;
 }
 
-static int overlays_handle_mouse(int x, int y, int lbtn, int down, int up, int right_down)
+static int overlays_handle_mouse(int x, int y, int lbtn, int down, int up, int right_down, int wheel)
 {
     if (g_power_menu_open) {
         if (down) {
@@ -7117,10 +7731,68 @@ static int overlays_handle_mouse(int x, int y, int lbtn, int down, int up, int r
         if (up) g_redraw = 1;
         return 1;
     }
+    if (g_tray_open) {
+        int tx, ty, tw, th;
+        tray_panel_geometry(&tx, &ty, &tw, &th);
+        if (tw <= 0) { g_tray_open = 0; g_redraw = 1; return 1; }
+        if (wheel != 0) {
+            tray_scroll_clamp();
+            g_tray_scroll += wheel > 0 ? -1 : 1;
+            tray_scroll_clamp();
+            printf("[DESK-SHELL] tray wheel delta=%d scroll=%d\n", wheel, g_tray_scroll);
+            g_redraw = 1;
+            return 1;
+        }
+        if (right_down) {
+            g_tray_open = 0;
+            g_tray_scroll = 0;
+            printf("[DESK-SHELL] tray outside-close\n");
+            g_redraw = 1;
+            return 1;
+        }
+        if (down) {
+            if (!pt_in_rect(x, y, (rect_t){ tx, ty, tw, th })) {
+                g_tray_open = 0;
+                g_tray_scroll = 0;
+                printf("[DESK-SHELL] tray outside-close\n");
+                g_redraw = 1;
+                return 1;
+            }
+            int ids[MAX_WINS];
+            int n = tray_collect_ids(ids, MAX_WINS);
+            int vis = tray_visible_rows(ty, th);
+            for (int k = 0; k < vis; k++) {
+                int ii = g_tray_scroll + k;
+                if (ii >= n) break;
+                rect_t r; tray_row_rect(tx, ty, tw, k, &r);
+                if (pt_in_rect(x, y, r)) {
+                    tray_focus_win(ids[ii]);
+                    return 1;
+                }
+            }
+            g_redraw = 1;
+            return 1;
+        }
+        if (up) g_redraw = 1;
+        return 1;
+    }
     if (g_cc_open) {
         int cx, cy, cw, ch; cc_geometry(&cx, &cy, &cw, &ch);
-        rect_t vt; cc_volume_track(cx, cy, cw, &vt);
         int audio_ready = g_sys_status_ok && g_sys_status.audio_ready;
+        if (wheel != 0 && g_cc_page != 1) {
+            if (audio_ready) {
+                int cur = g_sys_status.audio_volume;
+                int nv = cur + (wheel > 0 ? 5 : -5);
+                if (nv < 0) nv = 0;
+                if (nv > 100) nv = 100;
+                if (nv != cur || g_sys_status.audio_muted) {
+                    system_status_control(HEPU_STATUS_CMD_SET_VOLUME, nv);
+                    printf("[DESK-SHELL] cc wheel volume=%d\n", nv);
+                }
+            }
+            g_redraw = 1;
+            return 1;
+        }
         if (right_down) {
             close_all_popovers();
             printf("[DESK-SHELL] control center outside-close\n");
@@ -7134,36 +7806,92 @@ static int overlays_handle_mouse(int x, int y, int lbtn, int down, int up, int r
                 g_redraw = 1;
                 return 1;
             }
-            for (int i = 0; i < 6; i++) {
-                rect_t r; cc_tile_rect(cx, cy, cw, i, &r);
-                if (!pt_in_rect(x, y, r)) continue;
-                if (i == 0) control_center_cycle_theme();
-                else if (i == 2) control_center_toggle_mute();
-                else if (i == 5) {
-                    dnd_set(!g_dnd);
-                    notif_push("Notifications", g_dnd ? "Do not disturb ON - toasts silenced" : "Do not disturb OFF", 0);
-                } else {
-                    printf("[DESK-SHELL] cc tile=%d status-only\n", i);
-                }
-                g_redraw = 1;
-                return 1;
-            }
-            rect_t vhit = { vt.x - 8, vt.y - 12, vt.w + 16, vt.h + 24 };
-            if (pt_in_rect(x, y, vhit)) {
-                if (!audio_ready) {
-                    printf("[DESK-SHELL] cc volume unavailable\n");
-                } else {
-                    g_cc_vol_drag = 1;
-                    int pct = (x - vt.x) * 100 / vt.w;
-                    if (pct < 0) pct = 0;
-                    if (pct > 100) pct = 100;
-                    if (!g_sys_status_ok || pct != g_sys_status.audio_volume || g_sys_status.audio_muted) {
-                        system_status_control(HEPU_STATUS_CMD_SET_VOLUME, pct);
-                        printf("[DESK-SHELL] cc volume=%d\n", pct);
+            /* 左侧三页导航优先 */
+            for (int i = 0; i < 3; i++) {
+                rect_t tr; cc_page_tab_rect(cx, cy, i, &tr);
+                if (pt_in_rect(x, y, tr)) {
+                    if (g_cc_page != i) {
+                        g_cc_page = i;
+                        g_cc_vol_drag = 0;
                     }
+                    printf("[DESK-SHELL] cc page=%d name=%s\n", g_cc_page, g_cc_page_names[g_cc_page]);
+                    g_redraw = 1;
+                    return 1;
                 }
-                g_redraw = 1;
-                return 1;
+            }
+            if (g_cc_page == 0) {
+                for (int i = 0; i < 6; i++) {
+                    rect_t r; cc_tile_rect(cx, cy, cw, i, &r);
+                    if (!pt_in_rect(x, y, r)) continue;
+                    if (i == 0) control_center_cycle_theme();
+                    else if (i == 2) control_center_toggle_mute();
+                    else if (i == 5) {
+                        dnd_set(!g_dnd);
+                        notif_push("Notifications", g_dnd ? "Do not disturb ON - toasts silenced" : "Do not disturb OFF", 0);
+                    } else {
+                        printf("[DESK-SHELL] cc tile=%d status-only\n", i);
+                    }
+                    g_redraw = 1;
+                    return 1;
+                }
+                rect_t vt; cc_volume_track(cx, cy, cw, &vt);
+                rect_t vhit = { vt.x - 8, vt.y - 12, vt.w + 16, vt.h + 24 };
+                if (pt_in_rect(x, y, vhit)) {
+                    if (!audio_ready) {
+                        printf("[DESK-SHELL] cc volume unavailable\n");
+                    } else {
+                        g_cc_vol_drag = 1;
+                        int pct = (x - vt.x) * 100 / vt.w;
+                        if (pct < 0) pct = 0;
+                        if (pct > 100) pct = 100;
+                        if (!g_sys_status_ok || pct != g_sys_status.audio_volume || g_sys_status.audio_muted) {
+                            system_status_control(HEPU_STATUS_CMD_SET_VOLUME, pct);
+                            printf("[DESK-SHELL] cc volume=%d\n", pct);
+                        }
+                    }
+                    g_redraw = 1;
+                    return 1;
+                }
+            } else if (g_cc_page == 1) {
+                for (int k = 0; k < 2; k++) {
+                    rect_t br; cc_device_btn_rect(cx, cy, cw, k, &br);
+                    if (!pt_in_rect(x, y, br)) continue;
+                    close_all_popovers();
+                    const char *path = k == 0 ? "/bin/settings_gui.elf" : "/bin/tasks_gui.elf";
+                    printf("[DESK-SHELL] cc devices action=%s\n", k == 0 ? "settings" : "tasks");
+                    launch_app(path);
+                    g_redraw = 1;
+                    return 1;
+                }
+            } else if (g_cc_page == 2) {
+                rect_t mb; cc_audio_mute_rect(cx, cy, &mb);
+                if (pt_in_rect(x, y, mb)) {
+                    if (!audio_ready) printf("[DESK-SHELL] cc audio mute unavailable\n");
+                    else {
+                        control_center_toggle_mute();
+                        printf("[DESK-SHELL] cc audio mute=%d\n", g_sys_status.audio_muted ? 0 : 1);
+                    }
+                    g_redraw = 1;
+                    return 1;
+                }
+                rect_t st; cc_audio_slider_rect(cx, cy, cw, &st);
+                rect_t vhit = { st.x - 8, st.y - 12, st.w + 16, st.h + 24 };
+                if (pt_in_rect(x, y, vhit)) {
+                    if (!audio_ready) {
+                        printf("[DESK-SHELL] cc audio volume unavailable\n");
+                    } else {
+                        g_cc_vol_drag = 1;
+                        int pct = (x - st.x) * 100 / st.w;
+                        if (pct < 0) pct = 0;
+                        if (pct > 100) pct = 100;
+                        if (!g_sys_status_ok || pct != g_sys_status.audio_volume || g_sys_status.audio_muted) {
+                            system_status_control(HEPU_STATUS_CMD_SET_VOLUME, pct);
+                            printf("[DESK-SHELL] cc audio volume=%d\n", pct);
+                        }
+                    }
+                    g_redraw = 1;
+                    return 1;
+                }
             }
             rect_t pb, nb;
             cc_button_rect(cx, cy, cw, ch, 0, &pb);
@@ -7184,8 +7912,9 @@ static int overlays_handle_mouse(int x, int y, int lbtn, int down, int up, int r
             g_redraw = 1;
             return 1;
         }
-        if (g_cc_vol_drag && lbtn) {
-            if (!audio_ready) {
+        if (g_cc_vol_drag && lbtn && g_cc_page != 1) {
+            rect_t vt; cc_active_volume_track(cx, cy, cw, ch, &vt);
+            if (!audio_ready || vt.w <= 0) {
                 g_cc_vol_drag = 0;
             } else {
                 int pct = (x - vt.x) * 100 / vt.w;
@@ -7323,13 +8052,15 @@ static void draw_topbar_compact(void)
                            (hot_bat || g_battery_panel_open) ? hotbg : topbg,
                            g_sys_status.battery_state);
     }
-    draw_status_icon_layer(&right, &g, rx, bar_top, g.gear_x,
-                           g_cc_open ? hp_accent() : g_pal.topfg, topbg, hotbg,
-                           hot_gear, g_cc_open, hs_ico64_gear64);
+    if (g_panel_cc)
+        draw_status_icon_layer(&right, &g, rx, bar_top, g.gear_x,
+                               g_cc_open ? hp_accent() : g_pal.topfg, topbg, hotbg,
+                               hot_gear, g_cc_open, hs_ico64_gear64);
     draw_status_icon_layer(&right, &g, rx, bar_top, g.power_x,
                            g_power_menu_open ? hp_accent() : g_pal.topfg, topbg, hotbg,
                            hot_power, g_power_menu_open, hs_ico64_power64);
     composite_layer_a(&g_surf, &right, rx, bar_top, 255);
+    draw_tray_pill();
 }
 
 static void draw_topbar(void)
@@ -7415,9 +8146,10 @@ static void draw_topbar(void)
                            (hot_bat || g_battery_panel_open) ? hotbg : topbg,
                            g_sys_status.battery_state);
     }
-    draw_status_icon_layer(&layer, &g, margin, bar_top, g.gear_x,
-                           g_cc_open ? accent : g_pal.topfg, topbg, hotbg,
-                           hot_gear, g_cc_open, hs_ico64_gear64);
+    if (g_panel_cc)
+        draw_status_icon_layer(&layer, &g, margin, bar_top, g.gear_x,
+                               g_cc_open ? accent : g_pal.topfg, topbg, hotbg,
+                               hot_gear, g_cc_open, hs_ico64_gear64);
     draw_status_icon_layer(&layer, &g, margin, bar_top, g.power_x,
                            g_power_menu_open ? accent : g_pal.topfg, topbg, hotbg,
                            hot_power, g_power_menu_open, hs_ico64_power64);
@@ -7439,6 +8171,7 @@ static void draw_topbar(void)
         if (g_notif_count > 0) fill_circle(&isl, iw - 9, 7, 3, accent);
         composite_layer_a(&g_surf, &isl, ix, iy, 255);
     }
+    draw_tray_pill();
 }
 
 static void draw_desktop_clock(void)
@@ -9377,7 +10110,8 @@ static void draw_frame(void)
     draw_ctx_menu();
     if (g_sw_open) draw_switcher();
     draw_runapp_dialog();
-    /* S3a: 控制中心 / 电源菜单 / 通知中心 / 电池面板 / 桌面 toast */
+    /* P2-3: 系统托盘面板 / 控制中心 / 电源菜单 / 通知中心 / 电池面板 / 桌面 toast */
+    draw_tray_panel();
     draw_control_center();
     draw_power_menu();
     draw_notif_center();
@@ -9426,6 +10160,7 @@ int main(void)
     }
     g_pw = (int)desc.width;
     g_ph = (int)desc.height;
+    k2_ui_auto_apply("boot");
     g_ui_scale_pct = k2_ui_scale_read();
     g_fstride = acquire_32 ? desc.width : desc.pitch / 4;
     k2_apply_scale_geometry();

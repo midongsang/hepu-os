@@ -89,6 +89,7 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
   控制中心、锁屏/口令登录、图形 OOBE 首启向导（S3b 切片1/2）、Settings Accounts 改密与登录账户切换（S3b 切片3）、CJK 字体回退与 English/中文实时切换（S3b 切片4）、ring3 拼音 IME 与 Settings Input 页/锁屏揭示解锁淡出（S3b 切片5）已迁入；实时天气等完整能力尚未迁入
   （CJK 已扩至 3813 字，新增界面中文仍需检查 cmap 覆盖；Terminal shell 自身输出仍英文；PNG 解码支持 8-bit 非隔行 ≤1600×900），不作为默认能力宣称；
   4K 后台缓冲、运行中分辨率切换与 EDID 探测在 64 位图形路径保留。
+- **2026-12-28 桌面 P2-3 更新（控制中心三页 / Panels 双开关 / EDID 自动缩放 / 系统托盘）**：顶栏 FULL/COMPACT 新增系统托盘胶囊（空闲 `TRAY 0`，运行中显示首字母片或数量），点开 `SYSTEM TRAY` 可看运行应用标题、`WS n`、`PID` 与 `ACTIVE/BACKGROUND/MINIMIZED/OTHER WORKSPACE` 等状态，支持滚轮/上下键滚动与点击行跨工作区聚焦置顶，200% 宽回退至 APPS 与时钟岛之间；控制中心左侧三页 `QUICK CONTROLS`（6 状态砖 + 音量条，无后端如实 N/A）/ `DEVICES`（真实网络/音频/电源/显示摘要 + 打开 Settings/Tasks 按钮）/ `AUDIO`（大号音量值/滑条/MUTE/输出设备状态）；Settings Panels 扩为 8 开关 12 行并新增 `DYNAMIC ISLAND` 与 `CONTROL CENTER` 开关，Display UI SCALE 扩 `AUTO / 100% / 125% / 150% / 200%`，AUTO 仅在 EDID 有物理尺寸且 DPI>200 时取 150%，否则 100%。详见 [P2-3 状态](docs/status/HPDESK_SHELL02_TRAY_CONTROL_CENTER_2026-12-28.md) 与 `docs/status/evidence-hpdesk-p2-3-tray-2026-12-28/`。
 - **Linux 用户态与图形兼容**：64 位动态 glibc ELF、pthread、TLS、dlopen、socket、fork、
   最小 `/proc`；32 位 i386 动态 ELF、fork/exec/pipe2、socketcall 与 pthread 已接通。
   Linux fbdev `/dev/fb0`、SDL 1.2 fbcon 完整后端（真实游戏 sopwith 1.8.4 全屏可玩）、
