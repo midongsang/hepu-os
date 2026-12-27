@@ -7540,12 +7540,13 @@ static void draw_control_center(void)
                                  "DRAG SLIDER OR CLICK MUTE.", 9, g_pal.muted);
             }
         } else {
-            hui_draw_text_px(&g_surf, card.x + 14, card.y + 34, "NO AUDIO OUTPUT", 14, g_pal.text);
-            hui_draw_text_px(&g_surf, card.x + 14, card.y + 66,
+            draw_text_shrink(&g_surf, card.x + 14, card.y + 34, card.w - 28,
+                             "NO AUDIO OUTPUT", 14, 11, g_pal.text);
+            draw_text_shrink(&g_surf, card.x + 14, card.y + 66, card.w - 28,
                              g_sys_status_ok ? "SYS_SYSTEM_STATUS REPORTS NO AC97." : "STATUS BACKEND UNAVAILABLE.",
-                             10, g_pal.muted);
-            hui_draw_text_px(&g_surf, card.x + 14, card.y + 88,
-                             "VOLUME AND MUTE ARE DISABLED.", 10, g_pal.muted);
+                             10, 8, g_pal.muted);
+            draw_text_shrink(&g_surf, card.x + 14, card.y + 88, card.w - 28,
+                             "VOLUME AND MUTE ARE DISABLED.", 10, 8, g_pal.muted);
         }
     }
 

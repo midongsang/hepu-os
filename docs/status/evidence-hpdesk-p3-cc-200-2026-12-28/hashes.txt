@@ -1,0 +1,7 @@
+5f4e33d37ea0132ba5e7bdfd5ae36a8c6f5c949c0ee1e49c309120bfab3192fd  docs/status/evidence-hpdesk-p3-cc-200-2026-12-28/run_cc100.py
+83294436b89fef611f89c675df0f4286f2496d16797b556850f2e3641f3fb09e  docs/status/evidence-hpdesk-p3-cc-200-2026-12-28/run_cc200.py
+12ece4058d388478c123ceb35964a09a45eb7f3ae0b94bfcb074163c4b0b967d  docs/status/evidence-hpdesk-p3-cc-200-2026-12-28/mkfix.sh
+a46165c8c5b83b317c54fff47327098c6944c912e5c989dc190526278082f813  docs/status/evidence-hpdesk-p3-cc-200-2026-12-28/serial-100.log
+20ad23d3416d94f565089564598aaf2ce236440081251e60cdfcd07759e804bd  docs/status/evidence-hpdesk-p3-cc-200-2026-12-28/serial-200.log
+6c94ebdb2d02ad40acf787ed0058c3e9ac3c3ae5c9488128135e6a1defcd3d25  docs/status/evidence-hpdesk-p3-cc-200-2026-12-28/stdout-100.out
+dad359a735ee6a686de15348decd4bfe9cc7639bcd96473cd680873f5247803c  docs/status/evidence-hpdesk-p3-cc-200-2026-12-28/stdout-200.out
