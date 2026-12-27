@@ -5466,14 +5466,14 @@ static int64_t wrap_reboot(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64
     return sys_reboot();
 }
 
-/* net_stats: 返回累计收发字节，供任务管理器算实时速率。
- * a1 = uint64_t* tx_bytes_out, a2 = uint64_t* rx_bytes_out（可空）。返回设备数。 */
+/* net_stats: 返回累计收发字节，供任务管理器/shell 算实时速率与诊断。
+ * a1 = uint64_t* tx_bytes_out, a2 = uint64_t* rx_bytes_out（可空）。
+ * 返回值保留旧 ABI：rax 带 tx 字节；源为 net64_get_bytes 真实协议栈统计。 */
 static int64_t wrap_net_stats(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     (void)a3; (void)a4; (void)a5; (void)a6;
-    extern void net_hal_get_stats(int dev_idx, uint64_t *tx_pkts, uint64_t *rx_pkts,
-                                  uint64_t *tx_bytes, uint64_t *rx_bytes);
+    extern void net64_get_bytes(uint64_t *rx, uint64_t *tx);
     uint64_t tx = 0, rx = 0;
-    net_hal_get_stats(0, 0, 0, &tx, &rx);
+    net64_get_bytes(&rx, &tx);
     /* 安全修复：a1/a2 是用户指针，旧实现仅查范围就内核态直写，
      * SMAP/未映射页 → 内核 #PF 停机。走 copy_to_user（失败忽略，仅丢统计）。 */
     if (a1) copy_to_user((void *)a1, &tx, 8);

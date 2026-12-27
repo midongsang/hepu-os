@@ -3,10 +3,10 @@
  * 只暴露展示字段；结束任务仅允许 /bin/tasks_gui.elf 调用，且内核拒绝
  * 结束自身与唯一桌面/启动器（/bin/udesk64.elf）。
  *
- * ABI 2（P1-4）：hepu_task_info_t 末尾追加累计用户态 CPU tick（1 tick=1ms）
- * 与内存 KB、所在核；新增 SYS_TASK_SAMPLE 返回系统 CPU busy tick、物理内存
- * 与网卡累计收发字节的原始采样，费率/百分比由 ring3 按两次采样的时间差计算。
- * 不返回任何模拟值。 */
+ * ABI 2（P1-4/P2-1a）：hepu_task_info_t 末尾追加累计用户态 CPU tick（1 tick=1ms）
+ * 与内存 KB、所在核；SYS_TASK_SAMPLE 返回系统 CPU busy tick、物理内存、
+ * 线程计数与网卡累计收发字节的原始采样，费率/百分比由 ring3 按两次采样的
+ * 时间差计算。不返回任何模拟值。 */
 #ifndef HEPU_TASK_H
 #define HEPU_TASK_H
 
@@ -14,7 +14,7 @@
 
 #define HEPU_TASK_ABI 2u
 #define HEPU_TASK_MAX 24u
-#define HEPU_TASK_SAMPLE_ABI 1u
+#define HEPU_TASK_SAMPLE_ABI 2u
 
 #define HEPU_TASK_FLAG_PROTECTED 0x1u  /* 系统保护：不可结束（桌面/启动器） */
 #define HEPU_TASK_FLAG_RUNNING   0x2u  /* 当前有机会被调度上核 */
@@ -44,6 +44,8 @@ typedef struct {
     uint64_t mem_free_bytes;
     uint64_t net_rx_bytes;   /* 0 号网络设备累计接收字节，无设备=0 */
     uint64_t net_tx_bytes;   /* 0 号网络设备累计发送字节，无设备=0 */
+    uint32_t threads_total;  /* uthread_get_stats total（累计创建数，同 hpdesk THREADS） */
+    uint32_t threads_active; /* 当前存活用户线程数 */
 } hepu_task_sample_t;
 
 /* 结束用户进程的返回：0=已提交结束请求/已释放；-1=目标不存在或失败；

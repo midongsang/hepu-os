@@ -15,7 +15,10 @@ AS = gcc
 OBJCOPY = objcopy
 
 # 目录（从本 Makefile 位置推导，可换目录直接构建）
-PROJECT_ROOT = $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../../..)
+# 用 := 在解析阶段固化路径：下方 -include 生成的 .d 会改变 MAKEFILE_LIST，
+# 若继续用递归展开的 $(lastword $(MAKEFILE_LIST))，增量构建时 PROJECT_ROOT
+# 会被解析成 .d 所在目录的上级，导致 -I 丢失和头文件找不到。
+PROJECT_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../../..)
 KERNEL_DIR = $(PROJECT_ROOT)/kernel
 ARCH_DIR = $(KERNEL_DIR)/arch/x86_64
 BUILD_DIR = $(PROJECT_ROOT)/build_x86_64
@@ -269,6 +272,7 @@ CFLAGS = \
     -fno-strict-aliasing \
     -fwrapv \
     -Os \
+    -MMD -MP \
     -ffunction-sections     -fdata-sections \
     -Wall \
     -Wextra \
@@ -442,8 +446,10 @@ $(SYSCALL_GUARD_STAMP): $(KERNEL_DIR)/include/syscall.h $(ARCH_DIR)/syscall64_fu
 
 $(BUILD_DIR)/syscall64_full.o: $(SYSCALL_GUARD_STAMP)
 
-# 点阵字库是生成头文件；普通规则不跟踪头依赖，改字库后必须重编这个对象，
-# 否则镜像会继续使用旧点阵（候选生僻字仍空白）。
+# 点阵字库是生成头文件；保留显式依赖兜底（-MMD 现也跟踪头文件）。
+# P2-1a 教训：此前内核 Makefile 不跟踪头依赖，改 hepu_task.h 后只增量重编
+# user_process.o、syscall64_full.o 仍按旧结构布局调用，触发内核栈 canary 损坏。
+# 现在所有内核 C 对象由 -MMD -MP 生成 .d 依赖并在下方 include。
 $(BUILD_DIR)/cjk16_data.o: $(KERNEL_DIR)/include/font_cjk_big.h
 
 # 编译shared目录的C文件
@@ -481,5 +487,8 @@ info:
 	@echo "ASM_OBJECTS: $(ASM_OBJECTS)"
 	@echo "Target: $(TARGET)"
 	@echo "======================================="
+
+# 头文件依赖（-MMD -MP 生成；首次 clean 后 .d 尚不存在时静默忽略）
+-include $(C_OBJECTS:.o=.d)
 
 .PHONY: all clean info

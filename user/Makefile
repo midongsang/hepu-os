@@ -20,7 +20,7 @@ AR := ar
 
 # 编译选项（用户态ELF64）
 CFLAGS := -m64 -march=x86-64 -mtune=generic -ffreestanding -fcf-protection=none -fno-pic -fno-pie -fno-stack-protector \
-          -fno-builtin -nostdlib -nodefaultlibs -O2 -Wall -Wextra \
+          -fno-builtin -nostdlib -nodefaultlibs -O2 -Wall -Wextra -MMD -MP \
           -I$(USER_DIR)../kernel/include -I$(USER_DIR) -I$(USER_DIR)libhepuui/include
 ifeq ($(LOGD64_PROBE),1)
 CFLAGS += -DHEPU_LOGD64_PROBE
@@ -694,6 +694,7 @@ $(BUILD_DIR)/$(1).o: $(USER_DIR)apps/k2apps/$(1).c \
                     $(USER_DIR)../kernel/include/hepu_auth.h \
                     $(USER_DIR)../kernel/include/hepu_display.h \
                     $(USER_DIR)../kernel/include/hepu_systools.h \
+                    $(USER_DIR)../kernel/include/hepu_task.h \
                     $(LIBHEPUUI_DIR)/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $$< -o $$@
 $(BUILD_DIR)/$(1).elf: $(BUILD_DIR)/$(1).o $(BUILD_DIR)/libhepuui.a $(LDSCRIPT) $(K2_EXTRA_$(1))
@@ -728,3 +729,6 @@ $(BUILD_DIR)/select_test.o: $(USER_DIR)apps/select_test.c | $(BUILD_DIR)
 $(BUILD_DIR)/select_test.elf: $(BUILD_DIR)/select_test.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
+
+# 头文件依赖（-MMD -MP 生成；clean 后首轮无 .d 时 wildcard 为空）
+-include $(wildcard $(BUILD_DIR)/*.d)

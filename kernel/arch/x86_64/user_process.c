@@ -3685,9 +3685,7 @@ int user_process_task_sample(hepu_task_sample_t *out)
     extern uint32_t smp_get_cpu_count(void);
     extern uint64_t pit64_get_ticks(void);
     extern void pmm64_get_stats(uint64_t *total, uint64_t *used, uint64_t *free);
-    extern int net_hal_get_device_count(void);
-    extern void net_hal_get_stats(int dev_idx, uint64_t *tx_packets, uint64_t *rx_packets,
-                                  uint64_t *tx_bytes, uint64_t *rx_bytes);
+    extern void net64_get_bytes(uint64_t *rx, uint64_t *tx);
     uint32_t ncpu = smp_get_cpu_count();
     out->ncpu = ncpu ? ncpu : 1;
     out->proc_count = 0;
@@ -3704,11 +3702,19 @@ int user_process_task_sample(hepu_task_sample_t *out)
     out->mem_total_bytes = mt;
     out->mem_used_bytes = mu;
     out->mem_free_bytes = mf;
+    /* 必须取协议栈实际收发字节（eth64_get_bytes 汇总）。net_hal_get_stats
+     * 只统计经 HAL 的路径，而 net64 栈直接走 eth64，导致任务管理器 RX/TX
+     * 恒为 0（P2-1a 联调发现）；shell 的 SYS_NET_STATS 同源，一并修正。 */
     uint64_t tx = 0, rx = 0;
-    if (net_hal_get_device_count() > 0)
-        net_hal_get_stats(0, 0, 0, &tx, &rx);
+    net64_get_bytes(&rx, &tx);
     out->net_tx_bytes = tx;
     out->net_rx_bytes = rx;
+    /* P2-1a: 线程规格行使用与 hpdesk 相同的 uthread_get_stats 口径。 */
+    extern int uthread_get_stats(int *total, int *active, int *last_parent, int *last_child);
+    int tt = 0, ta = 0;
+    uthread_get_stats(&tt, &ta, 0, 0);
+    out->threads_total = (uint32_t)(tt > 0 ? tt : 0);
+    out->threads_active = (uint32_t)(ta > 0 ? ta : 0);
     return 0;
 }
 
