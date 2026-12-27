@@ -217,6 +217,7 @@ typedef struct {
     int parent_user_slot;
     int proc64_slot;
     int owner_cpu;             /* OPEN-06: 当前进入用户态的核；-1=未运行 */
+    uint64_t cpu_ticks;        /* P1-4: 定时器在 CPL=3 记 1ms/次，供 Tasks 计算 CPU% */
     /* 每个用户进程槽保存自己的内核返回现场：fork 子进程 exec 会创建新
      * 用户槽并调用 user_process_switch，不能再覆盖同核外层进程的
      * saved_rsp（否则外层退出时沿错误栈返回，rip 变成 stack canary）。 */
@@ -355,6 +356,20 @@ int user_process_current_slot_on_cpu(int cpu)
             return sidx;
     }
     return g_current_user_proc[cpu];
+}
+
+/* P1-4: 由定时器在确认中断帧 CPL=3 时每毫秒调用一次。只给当前核上
+ * 真正在用户态执行的进程加 1 tick；不在内核/睡眠中的进程不记账。
+ * 调用方已保证中断帧来自用户态，这里不再依赖 in_user_mode 标志。 */
+void user_process_tick_account(void)
+{
+    uint32_t cpu = smp_get_current_cpu();
+    if (cpu >= 16) cpu = 0;
+    int idx = user_process_current_slot_on_cpu((int)cpu);
+    if (idx >= 0 && idx < MAX_USER_PROCS && user_procs[idx].active) {
+        user_procs[idx].owner_cpu = (int)cpu;
+        user_procs[idx].cpu_ticks++;
+    }
 }
 
 int user_process_current_slot(void)
@@ -524,6 +539,7 @@ static void user_process_signal_reset(int idx)
     user_procs[idx].saved_rsp = 0;
     user_procs[idx].saved_cr3 = 0;
     user_procs[idx].in_user_mode = 0;
+    user_procs[idx].cpu_ticks = 0;   /* P1-4: 槽位复用不继承上一进程 CPU 记账 */
     user_procs[idx].exec_level_active = 0;
     user_procs[idx].exec_level_cpu = -1;
     user_procs[idx].exec_stack_layer = -1;
@@ -1515,6 +1531,7 @@ int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
      * 把中断栈切走，后续中断覆盖同一块栈导致 canary 被踩、
      * ipc_client 超时（SMP2 shell 门禁）。子进程槽位从诞生起就是用户态。 */
     proc->in_user_mode = 1;
+    proc->cpu_ticks = 0;
     proc->parent_user_slot = parent_slot;
     proc->proc64_slot = cslot;
     proc->page_table = child_pml4 ? child_pml4 : parent->page_table;
@@ -3574,6 +3591,43 @@ int user_process_ui_snapshot(user_process_ui_t *out, int max)
     return count;
 }
 
+/* P1-4: 统计一个用户地址空间里实际驻留的用户页（RSS）。
+ * mem_pages 只记 mmap/brk/模块配额，ELF 代码/数据/栈/SHM 映射并未记入，
+ * 导致 Tasks 的 MEM 多数应用显示 0；这里直接走用户页表（只认 P+U 页），
+ * 不依赖 swap/COW 软件位，统计开销只有每进程若干个 2MB PDE。 */
+static uint64_t user_process_rss_pages_slot(int idx)
+{
+    uint64_t pml4_phys = user_procs[idx].page_table;
+    if (!pml4_phys) return user_procs[idx].mem_pages;
+    extern uint64_t vmm64_phys_to_virt(uint64_t phys);
+    uint64_t *pml4 = (uint64_t *)vmm64_phys_to_virt(pml4_phys);
+    uint64_t total = 0;
+    /* 用户空间全部在 PML4 低 3 项（<1.5TB）；内核高半区在 256+ 项，不看。 */
+    for (int i4 = 0; i4 < 3; i4++) {
+        uint64_t e4 = pml4[i4];
+        if ((e4 & 5ULL) != 5ULL) continue;  /* P + U */
+        uint64_t *pdpt = (uint64_t *)vmm64_phys_to_virt(e4 & 0x000FFFFFFFFFF000ULL);
+        for (int j = 0; j < 512; j++) {
+            uint64_t ep = pdpt[j];
+            if ((ep & 5ULL) != 5ULL) continue;
+            uint64_t *pd = (uint64_t *)vmm64_phys_to_virt(ep & 0x000FFFFFFFFFF000ULL);
+            for (int k = 0; k < 512; k++) {
+                uint64_t pde = pd[k];
+                if ((pde & 5ULL) != 5ULL) continue;
+                if (pde & 0x80ULL) { total += 512ULL; continue; }  /* 2MB 大页 */
+                uint64_t *pt = (uint64_t *)vmm64_phys_to_virt(pde & 0x000FFFFFFFFFF000ULL);
+                for (int l = 0; l < 512; l++) {
+                    uint64_t pte = pt[l];
+                    if ((pte & 5ULL) == 5ULL) total++;
+                }
+            }
+        }
+        if (total > (1ULL << 22)) { total = 1ULL << 22; break; } /* 防坏页表，封顶 16GB */
+    }
+    if (total == 0) total = user_procs[idx].mem_pages;
+    return total;
+}
+
 /* S3d-1: ring3 Tasks 用户进程只读快照。结构与 hepu_task.h 一致；
  * 只复制展示字段，不泄露页表/信号等内部状态。 */
 int user_process_task_snapshot(hepu_task_info_t *out, int max)
@@ -3590,7 +3644,13 @@ int user_process_task_snapshot(hepu_task_info_t *out, int max)
         if (ps >= 0 && ps < MAX_USER_PROCS && user_procs[ps].active &&
             user_procs[ps].pid > 0 && user_procs[ps].pid != t->pid)
             t->ppid = user_procs[ps].pid;
-        t->mem_pages = (int32_t)user_procs[i].mem_pages;
+        uint64_t rss = user_process_rss_pages_slot(i);
+        if (rss > 0x7FFFFFFFULL) rss = 0x7FFFFFFFULL;
+        t->mem_pages = (int32_t)rss;
+        t->cpu_ticks = user_procs[i].cpu_ticks;
+        uint64_t kb64 = rss * 4ULL;
+        t->mem_kb = (kb64 > 0xFFFFFFFFULL) ? 0xFFFFFFFFu : (uint32_t)kb64;
+        t->core = user_procs[i].owner_cpu;
         t->flags = 0;
         const char *exe = user_procs[i].exe_path;
         if (exe && exe[0]) {
@@ -3612,6 +3672,44 @@ int user_process_task_snapshot(hepu_task_info_t *out, int max)
         t->name[k] = 0;
     }
     return count;
+}
+
+/* P1-4: 系统原始采样（CPU 用户态 busy tick / 物理内存 / 网卡累计字节）。
+ * 不在这里算速率/百分比：两次采样间隔由 Tasks 自己掌握，避免内核共享状态
+ * 被多个读者（desk_shell/shell）互相污染。 */
+int user_process_task_sample(hepu_task_sample_t *out)
+{
+    if (!out) return -1;
+    out->abi = HEPU_TASK_SAMPLE_ABI;
+    out->size = (uint32_t)sizeof(*out);
+    extern uint32_t smp_get_cpu_count(void);
+    extern uint64_t pit64_get_ticks(void);
+    extern void pmm64_get_stats(uint64_t *total, uint64_t *used, uint64_t *free);
+    extern int net_hal_get_device_count(void);
+    extern void net_hal_get_stats(int dev_idx, uint64_t *tx_packets, uint64_t *rx_packets,
+                                  uint64_t *tx_bytes, uint64_t *rx_bytes);
+    uint32_t ncpu = smp_get_cpu_count();
+    out->ncpu = ncpu ? ncpu : 1;
+    out->proc_count = 0;
+    uint64_t busy = 0;
+    for (int i = 0; i < MAX_USER_PROCS; i++) {
+        if (!user_procs[i].active) continue;
+        out->proc_count++;
+        busy += user_procs[i].cpu_ticks;
+    }
+    out->busy_ticks = busy;
+    out->uptime_ms = pit64_get_ticks();
+    uint64_t mt = 0, mu = 0, mf = 0;
+    pmm64_get_stats(&mt, &mu, &mf);
+    out->mem_total_bytes = mt;
+    out->mem_used_bytes = mu;
+    out->mem_free_bytes = mf;
+    uint64_t tx = 0, rx = 0;
+    if (net_hal_get_device_count() > 0)
+        net_hal_get_stats(0, 0, 0, &tx, &rx);
+    out->net_tx_bytes = tx;
+    out->net_rx_bytes = rx;
+    return 0;
 }
 
 /* S3d-1: 受控结束用户进程。调用者已由 syscall 层校验为 tasks_gui；

@@ -803,6 +803,9 @@ static void irq_handler_64_body(uint64_t *stack_frame)
             uthread_offer_remote_tick();
         }
         if (irq == 0 && (stack_frame[20] & 3) == 3) {
+            /* P1-4: PIT 路径的 1ms 用户态记账（APIC/HPET 模式通常不投递 PIT）。 */
+            extern void user_process_tick_account(void);
+            user_process_tick_account();
             extern void uthread_timer_tick(uint64_t *frame);
             extern int user_process_kill_pending(void);
             extern int user_process_timeout_triggered(void);
@@ -842,6 +845,11 @@ static void irq_handler_64_body(uint64_t *stack_frame)
         /* APIC定时器(0x40) / HPET 主 tick(0x42) 中断（1000Hz=1ms），调度主体共用 */
         extern uint64_t g_kernel_tick64;
         atomic_inc64(&g_kernel_tick64);
+        /* P1-4: 中断帧 CPL=3 才记用户态 CPU tick；每核每 1ms tick 一次。 */
+        if ((stack_frame[20] & 3) == 3) {
+            extern void user_process_tick_account(void);
+            user_process_tick_account();
+        }
         { extern void uthread_wake_expired(void); uthread_wake_expired(); }
         { extern void uthread_offer_remote_tick(void); uthread_offer_remote_tick(); }
         /* 输入设备泵：APIC/HPET 模式下 PIT IRQ0 不投递，而 evdev 的就绪

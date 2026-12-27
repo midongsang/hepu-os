@@ -28,6 +28,12 @@ RM_BIN=${HEPU_RM_BIN:-$PROJECT/build_x86_64/hepu-rm}
 if [ ! -f "$RM_BIN" ] && [ -x "$PROJECT/tools/build_rm.sh" ]; then
     "$PROJECT/tools/build_rm.sh" >/tmp/hepu_rm_build.log 2>&1 || true
 fi
+# P1-4 构建可复现性：`make -C user clean` 会清掉 user/build/linux_m1，旧脚本只在目录存在时
+# 复制 M1 探针，导致后续 gate64 shell 缺 /bin/m1_futex_stress.elf。缺失时自动重建探针套件。
+if [ ! -f "$PROJECT/user/build/linux_m1/futex_stress.elf" ] && [ -x "$PROJECT/tools/build_m1_suite.sh" ]; then
+    echo "M1 探针缺失，自动运行 tools/build_m1_suite.sh ..."
+    bash "$PROJECT/tools/build_m1_suite.sh" >/tmp/hepu_m1_build.log 2>&1 || true
+fi
 # D2: hepu-runapp 启动契约 helper（缺失时尝试静态构建）
 RUNAPP_BIN=${HEPU_RUNAPP_BIN:-$PROJECT/build_x86_64/hepu-runapp}
 if [ ! -f "$RUNAPP_BIN" ] && [ -x "$PROJECT/tools/build_runapp.sh" ]; then

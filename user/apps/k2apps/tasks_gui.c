@@ -1,9 +1,14 @@
 /* ============================================================================
- * HepuOS S3d-1 — tasks_gui：ring3 任务管理器窗口
- * 通过 SYS_TASK_SNAPSHOT 读取 ring3 用户进程（最多 24 个，PID 升序）。
+ * HepuOS P1-4 — tasks_gui：ring3 任务管理器窗口
+ * 通过 SYS_TASK_SNAPSHOT (ABI 2) 读取 ring3 用户进程（最多 24 个）：
+ * 每个进程带累计用户态 CPU tick（1ms/tick）、内存 KB、所在核；
+ * 通过 SYS_TASK_SAMPLE 读取系统 busy tick / 物理内存 / 网卡累计字节，
+ * 本窗口按两次采样的时间差计算 CPU%、MEM%、RX/TX 速率（不伪造）。
+ * 进程表按当前 CPU% 降序（同值按 PID 升序），列显示 CPU/MEM。
  * 行点击/UpDown 选择；END TASK 二次确认后由 SYS_TASK_KILL 受控结束；
  * 桌面/启动器（/bin/udesk64.elf）与自身由内核拒绝，UI 预先提示保护。
  * 1 秒自动刷新；R 手动刷新；Esc 取消确认/退出。
+ * 曲线、Devices 页、规格行与输入 PID 结束留在 P2。
  * ========================================================================== */
 #include "ulib.h"
 #include "hepu/desk.h"
@@ -13,11 +18,12 @@
 #define INIT_H 420
 static int g_win_w = INIT_W;
 static int g_win_h = INIT_H;
-#define ROW_Y0 86
-#define ROW_H 30
+#define ROW_Y0 92
+#define ROW_H 28
 #define ROW_HDR 26
 
 static hepu_task_info_t g_e[HEPU_TASK_MAX];
+static int g_cpu_pct[HEPU_TASK_MAX];
 static int g_n;
 static int g_rc;
 static int g_ticks;
@@ -32,15 +38,21 @@ static char g_status[96];
 static int g_status_err;
 static int g_status_ticks = -10000;
 
-static void set_status(const char *s, int err)
-{
-    int i = 0;
-    for (; s && s[i] && i < (int)sizeof(g_status) - 1; i++) g_status[i] = s[i];
-    g_status[i] = 0;
-    g_status_err = err;
-    g_status_ticks = g_ticks;
-    g_need_draw = 1;
-}
+/* 系统原始采样与上一次样本（只在 tasks_gui 内部计算差值）。 */
+static hepu_task_sample_t g_sys_prev;
+static hepu_task_sample_t g_sys_now;
+static int g_sys_ok;
+static int g_sys_have_prev;
+static int g_sys_cpu_pct;
+static int g_sys_mem_pct;
+static int g_sys_rx_bps;
+static int g_sys_tx_bps;
+static int g_sample_no;
+
+/* 每进程上一次累计 CPU tick，按 PID 匹配后计算区间占用。 */
+static int g_prev_n;
+static int g_prev_pid[HEPU_TASK_MAX];
+static uint64_t g_prev_ticks[HEPU_TASK_MAX];
 
 static void copy_name(char *d, int cap, const char *s)
 {
@@ -49,28 +61,188 @@ static void copy_name(char *d, int cap, const char *s)
     d[i] = 0;
 }
 
+static void append_str(char *d, int cap, const char *s)
+{
+    int n = (int)strlen(d);
+    for (int i = 0; s && s[i] && n < cap - 1; i++) d[n++] = s[i];
+    d[n] = 0;
+}
+
+static void append_int(char *d, int cap, int v)
+{
+    char nb[16];
+    itoa(v, nb, 10);
+    append_str(d, cap, nb);
+}
+
+static void append_rate(char *d, int cap, int bps)
+{
+    if (bps >= 1024) {
+        int k = bps / 1024;
+        if (k > 9999) k = 9999;
+        append_int(d, cap, k);
+        append_str(d, cap, "K/s");
+    } else {
+        if (bps < 0) bps = 0;
+        append_int(d, cap, bps);
+        append_str(d, cap, "B/s");
+    }
+}
+
+static void set_status(const char *s, int err)
+{
+    copy_name(g_status, sizeof(g_status), s);
+    g_status_err = err;
+    g_status_ticks = g_ticks;
+    g_need_draw = 1;
+}
+
+static int old_cpu_pct_for(int pid)
+{
+    for (int i = 0; i < g_n; i++) {
+        if (g_e[i].pid == pid) return g_cpu_pct[i];
+    }
+    return 0;
+}
+
+static uint64_t old_ticks_for(int pid, int *found)
+{
+    *found = 0;
+    for (int i = 0; i < g_prev_n; i++) {
+        if (g_prev_pid[i] == pid) { *found = 1; return g_prev_ticks[i]; }
+    }
+    return 0;
+}
+
+static int rate_from_delta(uint64_t delta, uint64_t dt_ms)
+{
+    if (dt_ms == 0) return 0;
+    uint64_t bps = (delta * 1000ULL) / dt_ms;
+    if (bps > 999999999ULL) bps = 999999999ULL;
+    return (int)bps;
+}
+
 static void refresh_tasks(void)
 {
     hepu_task_info_t tmp[HEPU_TASK_MAX];
+    int tmp_pct[HEPU_TASK_MAX];
+    uint64_t now_ms = 0;
+    int have_now = 0;
+    int dt_ms_ok = 0;
+    uint64_t dt_ms = 0;
+
+    memset(tmp, 0, sizeof(tmp));
+    for (int i = 0; i < (int)HEPU_TASK_MAX; i++) tmp_pct[i] = 0;
+
+    /* 1) 系统采样：提供单调时钟、CPU busy、内存与网卡累计值。 */
+    memset(&g_sys_now, 0, sizeof(g_sys_now));
+    int sr = (int)syscall1(SYS_TASK_SAMPLE, (uint64_t)(uintptr_t)&g_sys_now);
+    if (sr == 0 && g_sys_now.abi == HEPU_TASK_SAMPLE_ABI) {
+        g_sys_ok = 1;
+        now_ms = g_sys_now.uptime_ms;
+        have_now = 1;
+        if (g_sys_now.mem_total_bytes > 0) {
+            uint64_t mp = (g_sys_now.mem_used_bytes * 100ULL) / g_sys_now.mem_total_bytes;
+            if (mp > 100ULL) mp = 100ULL;
+            g_sys_mem_pct = (int)mp;
+        } else {
+            g_sys_mem_pct = 0;
+        }
+        if (!g_sys_have_prev) {
+            g_sys_prev = g_sys_now;
+            g_sys_have_prev = 1;
+            g_sys_cpu_pct = 0;
+            g_sys_rx_bps = 0;
+            g_sys_tx_bps = 0;
+        } else if (now_ms > g_sys_prev.uptime_ms) {
+            dt_ms = now_ms - g_sys_prev.uptime_ms;
+            if (dt_ms >= 200ULL) {
+                dt_ms_ok = 1;
+                uint64_t dbusy = 0;
+                if (g_sys_now.busy_ticks > g_sys_prev.busy_ticks)
+                    dbusy = g_sys_now.busy_ticks - g_sys_prev.busy_ticks;
+                uint32_t ncpu = g_sys_now.ncpu ? g_sys_now.ncpu : 1;
+                uint64_t cap = dt_ms * (uint64_t)ncpu;
+                uint64_t pct = cap ? (dbusy * 100ULL + cap / 2ULL) / cap : 0;
+                if (pct > 100ULL) pct = 100ULL;
+                g_sys_cpu_pct = (int)pct;
+                uint64_t drx = 0, dtx = 0;
+                if (g_sys_now.net_rx_bytes > g_sys_prev.net_rx_bytes)
+                    drx = g_sys_now.net_rx_bytes - g_sys_prev.net_rx_bytes;
+                if (g_sys_now.net_tx_bytes > g_sys_prev.net_tx_bytes)
+                    dtx = g_sys_now.net_tx_bytes - g_sys_prev.net_tx_bytes;
+                g_sys_rx_bps = rate_from_delta(drx, dt_ms);
+                g_sys_tx_bps = rate_from_delta(dtx, dt_ms);
+                g_sys_prev = g_sys_now;
+            }
+        }
+    } else {
+        g_sys_ok = 0;
+        g_sys_have_prev = 0;
+        g_sys_cpu_pct = 0;
+        g_sys_mem_pct = 0;
+        g_sys_rx_bps = 0;
+        g_sys_tx_bps = 0;
+    }
+
+    /* 2) 进程快照。 */
     memset(tmp, 0, sizeof(tmp));
     int n = (int)syscall2(SYS_TASK_SNAPSHOT, (uint64_t)(uintptr_t)tmp, HEPU_TASK_MAX);
     g_rc = n;
-    g_n = 0;
+    int nn = 0;
     if (n > 0) {
         if (n > (int)HEPU_TASK_MAX) n = (int)HEPU_TASK_MAX;
-        /* 按 PID 升序，防止进程槽复用导致行上下跳动。 */
         for (int i = 0; i < n; i++) {
-            if (tmp[i].pid > 0) g_e[g_n++] = tmp[i];
+            if (tmp[i].pid > 0) tmp[nn++] = tmp[i];
         }
-        for (int i = 1; i < g_n; i++) {
-            hepu_task_info_t v = g_e[i];
-            int j = i - 1;
-            while (j >= 0 && g_e[j].pid > v.pid) { g_e[j + 1] = g_e[j]; j--; }
-            g_e[j + 1] = v;
-        }
-    } else if (n < 0) {
-        g_n = 0;
     }
+
+    /* 3) 每进程 CPU%：两次采样的 CPU tick 差 / 墙钟差；1 核满载=100%。 */
+    for (int i = 0; i < nn; i++) {
+        int found = 0;
+        uint64_t prev = old_ticks_for(tmp[i].pid, &found);
+        int pct = 0;
+        if (dt_ms_ok && found && tmp[i].cpu_ticks >= prev) {
+            uint64_t d = tmp[i].cpu_ticks - prev;
+            uint64_t p = (d * 100ULL + dt_ms / 2ULL) / dt_ms;
+            if (p > 100ULL) p = 100ULL;   /* 单进程栏上限 100% */
+            pct = (int)p;
+        } else if (!dt_ms_ok) {
+            pct = old_cpu_pct_for(tmp[i].pid);
+        }
+        tmp_pct[i] = pct;
+    }
+
+    /* 4) 用新快照替换列表；按 CPU% 降序，同值 PID 升序。 */
+    g_n = nn;
+    for (int i = 0; i < g_n; i++) {
+        g_e[i] = tmp[i];
+        g_cpu_pct[i] = tmp_pct[i];
+    }
+    for (int i = 1; i < g_n; i++) {
+        hepu_task_info_t ve = g_e[i];
+        int vp = g_cpu_pct[i];
+        int j = i - 1;
+        while (j >= 0 && (g_cpu_pct[j] < vp ||
+                          (g_cpu_pct[j] == vp && g_e[j].pid > ve.pid))) {
+            g_e[j + 1] = g_e[j];
+            g_cpu_pct[j + 1] = g_cpu_pct[j];
+            j--;
+        }
+        g_e[j + 1] = ve;
+        g_cpu_pct[j + 1] = vp;
+    }
+
+    /* 5) 保存本次累计值，供下一次采样算差值；短间隔手动刷新不覆盖基线。 */
+    if (dt_ms_ok || g_prev_n == 0) {
+        if (nn > (int)HEPU_TASK_MAX) nn = (int)HEPU_TASK_MAX;
+        g_prev_n = nn;
+        for (int i = 0; i < g_prev_n; i++) {
+            g_prev_pid[i] = g_e[i].pid;
+            g_prev_ticks[i] = g_e[i].cpu_ticks;
+        }
+    }
+
     g_sel = -1;
     if (g_sel_pid > 0) {
         for (int i = 0; i < g_n; i++) {
@@ -78,13 +250,26 @@ static void refresh_tasks(void)
         }
     }
     if (g_sel < 0) g_sel_pid = 0;
+
     g_refresh_ticks = g_ticks;
     g_need_draw = 1;
+
+    if (have_now) {
+        g_sample_no++;
+        int top_pid = g_n > 0 ? g_e[0].pid : 0;
+        int top_cpu = g_n > 0 ? g_cpu_pct[0] : 0;
+        printf("[TASKS-GUI] sample #%d cpu=%d mem=%d rx=%d tx=%d procs=%d top_pid=%d top_cpu=%d\n",
+               g_sample_no, g_sys_cpu_pct, g_sys_mem_pct, g_sys_rx_bps, g_sys_tx_bps,
+               g_n, top_pid, top_cpu);
+    } else {
+        printf("[TASKS-GUI] sample FAILED rc=%d procs=%d\n", sr, g_n);
+    }
 }
 
-static const char *state_name(const hepu_task_info_t *t)
+static const char *state_name(const hepu_task_info_t *t, int cmp)
 {
     if (t->flags & HEPU_TASK_FLAG_STOPPING) return "STOP";
+    if (t->flags & HEPU_TASK_FLAG_PROTECTED) return cmp ? "SYS" : "SYSTEM";
     if (t->flags & HEPU_TASK_FLAG_RUNNING) return "RUN";
     return "READY";
 }
@@ -136,7 +321,7 @@ static void draw_clipped_raw(hdesk_t *d, int x, int y, const char *s, int maxw,
 
 static int tasks_compact(void)
 {
-    return g_win_w < 560 || g_win_h < 300;
+    return g_win_w < 620 || g_win_h < 300;
 }
 
 static int tasks_row_y0(void) { return tasks_compact() ? 28 : ROW_Y0; }
@@ -144,8 +329,11 @@ static int tasks_row_h(void)  { return tasks_compact() ? 18 : ROW_H; }
 
 static void tasks_refresh_rect(int *x, int *y, int *w, int *h)
 {
-    if (tasks_compact()) { *x = g_win_w - 80; *y = 4; *w = 74; *h = 22; }
-    else { *x = g_win_w - 140; *y = 9; *w = 126; *h = 28; }
+    if (tasks_compact()) {
+        *x = g_win_w - 224; *y = g_win_h - 24; *w = 104; *h = 20;
+    } else {
+        *x = g_win_w - 280; *y = g_win_h - 40; *w = 126; *h = 30;
+    }
 }
 
 static void tasks_end_rect(int *x, int *y, int *w, int *h)
@@ -191,35 +379,87 @@ static void draw_confirm(hdesk_t *d)
     draw_button(d, x + w - 126, y + h - 48, 112, 30, "END TASK", 1);
 }
 
+/* 列几何：compact 保留 PID/NAME/CPU/MEM/STATE；宽窗追加 PPID/PAGES/CORE。
+ * 所有列从右往左算，窗口缩窄到 620 之前 NAME 自动吃掉剩余宽度。 */
+typedef struct {
+    int x_pid, x_ppid, x_name, x_cpu, x_mem, x_pages, x_core, x_state;
+} tasks_cols_t;
+
+static void tasks_cols(tasks_cols_t *c, int cmp)
+{
+    if (cmp) {
+        c->x_pid = 8;
+        c->x_name = 38;
+        c->x_state = g_win_w - 132;
+        c->x_mem = c->x_state - 68;
+        c->x_cpu = c->x_mem - 58;
+        c->x_ppid = 0;
+        c->x_pages = 0;
+        c->x_core = 0;
+    } else {
+        c->x_pid = 20;
+        c->x_ppid = 64;
+        c->x_name = 112;
+        c->x_state = g_win_w - 106;
+        c->x_core = c->x_state - 56;
+        c->x_pages = c->x_core - 58;
+        c->x_mem = c->x_pages - 62;
+        c->x_cpu = c->x_mem - 58;
+    }
+}
+
+static void draw_summary(hdesk_t *d, int cmp)
+{
+    if (cmp) return;
+    char line[128];
+    line[0] = 0;
+    if (!g_sys_ok) {
+        copy_name(line, sizeof(line), "SYSTEM SAMPLE N/A");
+    } else {
+        append_str(line, sizeof(line), "CPU ");
+        append_int(line, sizeof(line), g_sys_cpu_pct);
+        append_str(line, sizeof(line), "%   MEM ");
+        append_int(line, sizeof(line), g_sys_mem_pct);
+        append_str(line, sizeof(line), "%   RX ");
+        append_rate(line, sizeof(line), g_sys_rx_bps);
+        append_str(line, sizeof(line), "   TX ");
+        append_rate(line, sizeof(line), g_sys_tx_bps);
+    }
+    draw_clipped(d, 22, 46, line, g_win_w - 44, 11, HUI_COLOR_MUTED);
+}
+
 static void draw_ui(hdesk_t *d)
 {
     hdesk_fill_rect(d, 0, 0, g_win_w, g_win_h, HUI_COLOR_WINDOW);
     int cmp = tasks_compact();
     int y0 = tasks_row_y0(), rh = tasks_row_h();
-    int hdr = cmp ? 9 : 13;
+    int hdr = cmp ? 9 : 11;
     int row_px = cmp ? 9 : 13;
-    int x_pid = cmp ? 10 : 22, x_ppid = cmp ? 46 : 92;
-    int x_state = cmp ? 82 : 162, x_pages = cmp ? 138 : 244;
-    int x_name = cmp ? 174 : 330;
+    tasks_cols_t c;
+    tasks_cols(&c, cmp);
     int hx = cmp ? 6 : 10, hy = cmp ? 4 : 8;
     int hw = g_win_w - 2 * hx, hh = cmp ? 22 : 30;
     hdesk_fill_rect(d, hx, hy, hw, hh, HUI_COLOR_FIELD);
     hdesk_draw_frame(d, hx, hy, hw, hh, 2, HUI_COLOR_BORDER);
     int hty = cmp ? 10 : 15;
-    hui_draw_text_px(&d->surf, x_pid, hty, "PID", hdr, HUI_COLOR_ACCENT);
-    hui_draw_text_px(&d->surf, x_ppid, hty, "PPID", hdr, HUI_COLOR_ACCENT);
-    hui_draw_text_px(&d->surf, x_state, hty, "STATE", hdr, HUI_COLOR_ACCENT);
-    hui_draw_text_px(&d->surf, x_pages, hty, "PAGES", hdr, HUI_COLOR_ACCENT);
-    hui_draw_text_px(&d->surf, x_name, hty, "NAME", hdr, HUI_COLOR_ACCENT);
-    int rbx, rby, rbw, rbh;
-    tasks_refresh_rect(&rbx, &rby, &rbw, &rbh);
-    draw_button(d, rbx, rby, rbw, rbh, "REFRESH", 0);
+    hui_draw_text_px(&d->surf, c.x_pid, hty, "PID", hdr, HUI_COLOR_ACCENT);
+    if (!cmp) hui_draw_text_px(&d->surf, c.x_ppid, hty, "PPID", hdr, HUI_COLOR_ACCENT);
+    hui_draw_text_px(&d->surf, c.x_name, hty, "NAME", hdr, HUI_COLOR_ACCENT);
+    hui_draw_text_px(&d->surf, c.x_cpu, hty, "CPU", hdr, HUI_COLOR_ACCENT);
+    hui_draw_text_px(&d->surf, c.x_mem, hty, "MEM", hdr, HUI_COLOR_ACCENT);
+    if (!cmp) {
+        hui_draw_text_px(&d->surf, c.x_pages, hty, "PAGES", hdr, HUI_COLOR_ACCENT);
+        hui_draw_text_px(&d->surf, c.x_core, hty, "CORE", hdr, HUI_COLOR_ACCENT);
+    }
+    hui_draw_text_px(&d->surf, c.x_state, hty, "STATE", hdr, HUI_COLOR_ACCENT);
+
+    draw_summary(d, cmp);
 
     if (g_rc < 0) {
-        hui_draw_text_px(&d->surf, x_pid + 2, y0 + (cmp ? 4 : 14),
+        hui_draw_text_px(&d->surf, c.x_pid + 2, y0 + (cmp ? 4 : 12),
                          "TASK SNAPSHOT FAILED", cmp ? 10 : 14, HUI_COLOR_ERR);
     } else if (g_n == 0) {
-        hui_draw_text_px(&d->surf, x_pid + 2, y0 + (cmp ? 4 : 14),
+        hui_draw_text_px(&d->surf, c.x_pid + 2, y0 + (cmp ? 4 : 12),
                          "NO USER PROCESS", cmp ? 10 : 14, HUI_COLOR_MUTED);
     }
     int list_bottom = tasks_list_bottom();
@@ -230,49 +470,64 @@ static void draw_ui(hdesk_t *d)
         hdesk_fill_rect(d, hx, y, hw, rh - 2,
                         sel ? HUI_COLOR_BTN : ((i & 1) ? HUI_COLOR_ROW_ALT : HUI_COLOR_ROW));
         if (sel) hdesk_draw_frame(d, hx, y, hw, rh - 2, 2, HUI_COLOR_ACCENT);
-        int ty = y + (cmp ? 2 : 6);
+        int ty = y + (cmp ? 2 : 5);
         char nb[24];
         itoa(g_e[i].pid, nb, 10);
-        hui_draw_text_px(&d->surf, x_pid, ty, nb, row_px,
+        hui_draw_text_px(&d->surf, c.x_pid, ty, nb, row_px,
                          sel ? HUI_COLOR_ACCENT : HUI_COLOR_TEXT);
-        itoa(g_e[i].ppid, nb, 10);
-        hui_draw_text_px(&d->surf, x_ppid, ty, nb, row_px, HUI_COLOR_MUTED);
-        const char *st = state_name(&g_e[i]);
-        uint32_t stc = state_color(&g_e[i]);
-        if (g_e[i].flags & HEPU_TASK_FLAG_PROTECTED) stc = HUI_COLOR_ACCENT;
-        hui_draw_text_px(&d->surf, x_state, ty, st, row_px, stc);
-        itoa(g_e[i].mem_pages, nb, 10);
-        hui_draw_text_px(&d->surf, x_pages, ty, nb, row_px, HUI_COLOR_MUTED);
-        int name_max = g_win_w - x_name - (cmp ? 10 : 18);
-        if (name_max < 40) name_max = 40;
-        draw_clipped_raw(d, x_name, ty, g_e[i].name, name_max, row_px,
-                         sel ? HUI_COLOR_ACCENT : HUI_COLOR_TEXT);
-        if (!cmp && (g_e[i].flags & HEPU_TASK_FLAG_PROTECTED)) {
-            int sysx = g_win_w - 90;
-            if (sysx > 430 && sysx < g_win_w - 30)
-                hui_draw_text_px(&d->surf, sysx, ty, "SYSTEM", 12, HUI_COLOR_ACCENT);
+        if (!cmp) {
+            itoa(g_e[i].ppid, nb, 10);
+            hui_draw_text_px(&d->surf, c.x_ppid, ty, nb, row_px, HUI_COLOR_MUTED);
         }
+        int name_max = c.x_cpu - c.x_name - (cmp ? 6 : 10);
+        if (name_max < 36) name_max = 36;
+        draw_clipped_raw(d, c.x_name, ty, g_e[i].name, name_max, row_px,
+                         sel ? HUI_COLOR_ACCENT : HUI_COLOR_TEXT);
+        itoa(g_cpu_pct[i], nb, 10);
+        int np = (int)strlen(nb);
+        nb[np++] = '%'; nb[np] = 0;
+        hui_draw_text_px(&d->surf, c.x_cpu, ty, nb, row_px,
+                         sel ? HUI_COLOR_ACCENT : HUI_COLOR_TEXT);
+        unsigned int mk = g_e[i].mem_kb;
+        if (mk > 999999u) mk = 999999u;
+        itoa((int)mk, nb, 10);
+        np = (int)strlen(nb);
+        nb[np++] = 'K'; nb[np] = 0;
+        hui_draw_text_px(&d->surf, c.x_mem, ty, nb, row_px, HUI_COLOR_MUTED);
+        if (!cmp) {
+            itoa(g_e[i].mem_pages, nb, 10);
+            hui_draw_text_px(&d->surf, c.x_pages, ty, nb, row_px, HUI_COLOR_MUTED);
+            if (g_e[i].core >= 0) itoa(g_e[i].core, nb, 10);
+            else { nb[0] = '-'; nb[1] = 0; }
+            hui_draw_text_px(&d->surf, c.x_core, ty, nb, row_px, HUI_COLOR_MUTED);
+        }
+        const char *st = state_name(&g_e[i], cmp);
+        uint32_t stc = state_color(&g_e[i]);
+        if (sel && !(g_e[i].flags & (HEPU_TASK_FLAG_PROTECTED | HEPU_TASK_FLAG_STOPPING)))
+            stc = HUI_COLOR_ACCENT;
+        draw_clipped(d, c.x_state, ty, st, g_win_w - c.x_state - (cmp ? 8 : 14),
+                     row_px, stc);
     }
 
-    /* 底部状态 + END TASK 按钮 */
+    /* 底部状态 + REFRESH/END TASK 按钮 */
     int ebx, eby, ebw, ebh;
     tasks_end_rect(&ebx, &eby, &ebw, &ebh);
+    int rbx, rby, rbw, rbh;
+    tasks_refresh_rect(&rbx, &rby, &rbw, &rbh);
     int ft = cmp ? 9 : 12;
     int fty = eby + (cmp ? 5 : 7);
-    int fw = ebx - (cmp ? 12 : 14) - 4;
+    int fw = rbx - (cmp ? 12 : 14) - 4;
     if (g_status[0] && g_ticks - g_status_ticks < 500) {
         draw_clipped(d, cmp ? 8 : 14, fty, g_status, fw, ft,
                      g_status_err ? HUI_COLOR_ERR : HUI_COLOR_ACCENT);
     } else {
         char foot[96];
         copy_name(foot, sizeof(foot), hui_lang_is_zh() ? "任务 " : "TASKS ");
-        int p = (int)strlen(foot);
-        char nb[12];
-        itoa(g_n, nb, 10);
-        for (int i = 0; nb[i] && p < 90; i++) foot[p++] = nb[i];
-        foot[p] = 0;
+        append_int(foot, sizeof(foot), g_n);
+        if (!cmp) append_str(foot, sizeof(foot), "   CPU DESC");
         draw_clipped_raw(d, cmp ? 8 : 14, fty, foot, fw, ft, HUI_COLOR_MUTED);
     }
+    draw_button(d, rbx, rby, rbw, rbh, "REFRESH", 0);
     int can_end = (g_sel >= 0 && g_sel < g_n);
     draw_button(d, ebx, eby, ebw, ebh, "END TASK", can_end ? 1 : 0);
 
@@ -322,31 +577,24 @@ static void do_end_confirmed(void)
     if (rc == 0) {
         char msg[80];
         copy_name(msg, sizeof(msg), hui_lang_is_zh() ? "已请求结束  进程 " : "END REQUESTED  PID ");
-        char nb[16];
-        itoa(pid, nb, 10);
-        int p = (int)strlen(msg);
-        for (int i = 0; nb[i] && p < 78; i++) msg[p++] = nb[i];
-        msg[p] = 0;
+        append_int(msg, sizeof(msg), pid);
         g_sel_pid = 0;
         g_sel = -1;
         set_status(msg, 0);
+        g_prev_n = 0;   /* 结束进程后不复用旧 tick 基线 */
         refresh_tasks();
         g_need_draw = 1;
     } else {
         char msg[80];
         copy_name(msg, sizeof(msg), "END FAILED  RC=");
-        char nb[16];
-        itoa(rc, nb, 10);
-        int p = (int)strlen(msg);
-        for (int i = 0; nb[i] && p < 78; i++) msg[p++] = nb[i];
-        msg[p] = 0;
+        append_int(msg, sizeof(msg), rc);
         set_status(msg, 1);
     }
 }
 
 int main(void)
 {
-    printf("[TASKS-GUI] start pid=%d\n", getpid());
+    printf("[TASKS-GUI] start pid=%d abi=%u\n", getpid(), (unsigned)HEPU_TASK_ABI);
     hdesk_t d;
     if (hdesk_connect(&d, g_win_w, g_win_h, "TASKS") != 0) {
         printf("[TASKS-GUI] FAIL connect\n");
@@ -360,7 +608,8 @@ int main(void)
     refresh_tasks();
     draw_ui(&d);
     hdesk_commit(&d);
-    printf("[TASKS-GUI] READY pid=%d procs=%d\n", getpid(), g_n);
+    printf("[TASKS-GUI] READY pid=%d procs=%d sys_ok=%d ncpu=%d\n",
+           getpid(), g_n, g_sys_ok, g_sys_ok ? (int)g_sys_now.ncpu : 0);
 
     int quit = 0, ticks = 0, prev_buttons = 0;
     while (!quit) {
@@ -412,7 +661,6 @@ int main(void)
                 tasks_refresh_rect(&bx, &by, &bw, &bh);
                 if (hdesk_hit(x, y, bx, by, bw, bh)) {
                     refresh_tasks();
-                    set_status("REFRESHED", 0);
                     continue;
                 }
                 tasks_end_rect(&bx, &by, &bw, &bh);

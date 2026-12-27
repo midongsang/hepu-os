@@ -5755,6 +5755,22 @@ static int64_t wrap_task_snapshot(int64_t a1, int64_t a2, int64_t a3,
     return (int64_t)n;
 }
 
+/* P1-4: Tasks 系统原始采样（CPU busy tick / 内存 / 网卡累计字节）。
+ * 任意 ring3 只读；指针必须落在用户地址空间，经 copy_to_user 拷出。 */
+static int64_t wrap_task_sample(int64_t a1, int64_t a2, int64_t a3,
+                                int64_t a4, int64_t a5, int64_t a6)
+{
+    extern int copy_to_user(void *user_dst, const void *kernel_src, size_t size);
+    extern int user_process_task_sample(hepu_task_sample_t *out);
+    (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
+    if (a1 == 0) return -1;
+    hepu_task_sample_t tmp;
+    if (user_process_task_sample(&tmp) != 0) return -1;
+    if (!hepu_is_user_address((uintptr_t)a1, sizeof(tmp))) return -1;
+    if (copy_to_user((void *)(uintptr_t)a1, &tmp, sizeof(tmp)) != 0) return -1;
+    return 0;
+}
+
 static int64_t wrap_task_kill(int64_t a1, int64_t a2, int64_t a3,
                               int64_t a4, int64_t a5, int64_t a6)
 {
@@ -6856,6 +6872,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYS_SYSTEM_STATUS] = wrap_system_status,
     [SYS_POWER_ACTION] = wrap_power_action,
     [SYS_TASK_SNAPSHOT] = wrap_task_snapshot,
+    [SYS_TASK_SAMPLE] = wrap_task_sample,
     [SYS_TASK_KILL] = wrap_task_kill,
     [SYS_AUTH] = wrap_auth,
     [SYS_DISPLAY] = wrap_display,

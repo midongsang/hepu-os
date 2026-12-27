@@ -97,8 +97,8 @@ def parse_sys_h(path):
     return out
 
 
-def parse_full_c(path):
-    """SYSCALL_xxx 定义（按出现顺序覆盖）+ 注册表"""
+def parse_full_c(path, sysnums=None):
+    """SYSCALL_xxx 定义（按出现顺序覆盖）+ 注册表（含直接派发的 SYS_xxx）。"""
     text = path.read_text(encoding='utf-8', errors='ignore')
     defs = {}
     for m in re.finditer(r'^\s*#define\s+(SYSCALL_[A-Z0-9_]+)\s+([A-Za-z0-9_]+)\b(.*)$', text, re.M):
@@ -112,6 +112,15 @@ def parse_full_c(path):
     regs = {}
     for m in re.finditer(r'\[\s*(SYSCALL_[A-Z0-9_]+)\s*\]\s*=\s*(\w+)', text):
         regs[m.group(1)] = m.group(2)
+    # P1-4: 新一代原生 syscall 直接用 [SYS_xxx] 派发，不走 SYSCALL_ 别名；
+    # 旧脚本只扫 SYSCALL_*，会把 45/226/236/261–269 等漏出 ABI 文档。
+    if sysnums is not None:
+        for m in re.finditer(r'\[\s*(SYS_[A-Z0-9_]+)\s*\]\s*=\s*(\w+)', text):
+            macro = m.group(1)
+            if macro in sysnums and macro not in regs:
+                line = text[:m.start()].count('\n') + 1
+                defs.setdefault(macro, (str(sysnums[macro]), 'native_direct', line))
+                regs[macro] = m.group(2)
     return defs, regs
 
 
@@ -120,13 +129,18 @@ def resolve(defs, sysnums):
     for name, (tok, kind, line) in defs.items():
         if tok.isdigit():
             val = int(tok)
-            origin = 'Linux 号直取' if kind == 'linux_direct' else '源码数字'
+            if kind == 'linux_direct':
+                origin = 'Linux 号直取'
+            elif kind == 'native_direct':
+                origin = '原生 SYS 直派'
+            else:
+                origin = '源码数字'
         else:
             if tok not in sysnums:
                 unresolved.append((name, tok, line))
                 continue
             val, origin = sysnums[tok], f'原生 {tok}'
-        rows.append({'name': name.replace('SYSCALL_', ''), 'macro': name,
+        rows.append({'name': name.replace('SYSCALL_', '').replace('SYS_', '') if name.startswith('SYS_') else name.replace('SYSCALL_', ''), 'macro': name,
                      'num': val, 'origin': origin, 'line': line})
     return rows, unresolved
 
@@ -250,7 +264,7 @@ def main():
 
     sysnums = parse_sys_h(SYS_H)
     raw = FULL_C.read_text(encoding='utf-8', errors='ignore')
-    defs, regs = parse_full_c(FULL_C)
+    defs, regs = parse_full_c(FULL_C, sysnums)
     funcs = parse_functions(raw)
     rows, unresolved = resolve(defs, sysnums)
 
