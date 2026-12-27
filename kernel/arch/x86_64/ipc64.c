@@ -10,8 +10,8 @@
 #include "ipc64.h"
 #include "spinlock.h"
 
-/* V0.69.3 S2e: 桌面窗口上限 16, 每窗应用一个邮箱 + 桌面/常驻服务留余量 */
-#define IPC64_MAX_QUEUES 24
+/* P2-2 S2e-2: 窗口上限 32, 每窗应用一个邮箱 + 桌面/常驻服务/启动器余量 */
+#define IPC64_MAX_QUEUES 44
 #define IPC64_MAX_MESSAGES 32
 
 typedef struct {

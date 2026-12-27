@@ -14,9 +14,9 @@
 #include "spinlock.h"
 
 /* V0.69.3 S3c-2b: 运行时最大模式 1600x1200x4=7,680,000 B（1875 页）；
- * 单段上限放到 2048 页（8 MiB）。段表缩到 24 个（16 窗 + 8 余量），
- * 静态页表占用 24*2048*8=384KiB，仍在内核 BSS 预算内。 */
-#define SHM64_MAX_SEGS    24
+ * 单段上限 2048 页（8 MiB）。P2-2 S2e-2 窗口上限 32：段表扩到 44 个
+ * （32 窗 + 桌面/服务/余量），静态页表 44*2048*8=704KiB，仍在内核 BSS 预算内。 */
+#define SHM64_MAX_SEGS    44
 #define SHM64_MAX_PAGES   2048
 #define SHM64_MAX_MAPPERS 16
 #define SHM64_PAGE_SIZE   4096ULL

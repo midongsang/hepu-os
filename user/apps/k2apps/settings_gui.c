@@ -2550,6 +2550,22 @@ int main(void)
                     printf("[SETTINGS-GUI] theme=%d\n", g_theme);
                 }
             } else if (kind == HDESK_EV_MOUSE) {
+                /* P2-2: 滚轮滚动 compact 页面 / System 浮层（正=上滚）。 */
+                if (code != 0) {
+                    if (g_page == PG_SYSTEM && g_ss_overlay) {
+                        system_overlay_scroll_by(-code);
+                        printf("[SETTINGS-GUI] wheel overlay delta=%d scroll=%d\n",
+                               code, g_ss_overlay_scroll);
+                    } else if (settings_compact()) {
+                        compact_scroll_by(-code * 36);
+                        printf("[SETTINGS-GUI] wheel compact delta=%d scroll=%d/%d\n",
+                               code, g_scroll_y, compact_scroll_max());
+                    } else {
+                        printf("[SETTINGS-GUI] wheel delta=%d ignored page=%d\n",
+                               code, g_page);
+                    }
+                    continue;
+                }
                 int pressed = (buttons & 1) && !(prev_buttons & 1);
                 prev_buttons = buttons;
                 if (!pressed) continue;

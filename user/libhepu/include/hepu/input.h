@@ -6,7 +6,7 @@
 /* 与 kernel/include/input_uapi.h 逐字段一致；20 字节。 */
 typedef struct {
     uint32_t type;
-    uint32_t code;
+    uint32_t code;      /* 鼠标事件：signed 滚轮增量（正=上滚，负=下滚） */
     int32_t  x;
     int32_t  y;
     uint32_t buttons;
@@ -21,5 +21,7 @@ typedef struct {
 #define HEPU_MOD_CTRL   0x100u
 #define HEPU_MOD_SHIFT  0x200u
 #define HEPU_MOD_ALT    0x400u
+#define HEPU_INPUT_WHEEL_UP   1
+#define HEPU_INPUT_WHEEL_DOWN (-1)
 
 #endif /* HEPU_INPUT_H */

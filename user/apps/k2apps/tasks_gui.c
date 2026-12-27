@@ -1316,6 +1316,22 @@ int main(void)
                     else if (code == 0x97) scroll_devices_abs(1 << 20);
                 }
             } else if (kind == HDESK_EV_MOUSE) {
+                if (code != 0) {
+                    if (g_confirm || g_pid_mode) continue;
+                    if (g_tab == 0) {
+                        int old = g_proc_scroll;
+                        g_proc_scroll = clamp_int(g_proc_scroll - code, 0, 1 << 20);
+                        clamp_proc_scroll();
+                        printf("[TASKS-GUI] wheel tab=processes delta=%d scroll=%d\n",
+                               code, g_proc_scroll);
+                        if (old != g_proc_scroll) g_need_draw = 1;
+                    } else {
+                        scroll_devices(-code);
+                        printf("[TASKS-GUI] wheel tab=devices delta=%d scroll=%d\n",
+                               code, g_dev_scroll);
+                    }
+                    continue;
+                }
                 int lbtn = (buttons & 1) != 0;
                 int lp = lbtn && !(prev_buttons & 1);
                 prev_buttons = buttons;

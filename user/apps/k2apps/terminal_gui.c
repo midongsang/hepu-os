@@ -638,6 +638,20 @@ static void scroll_page(int dir)
     g_need_draw = 1;
 }
 
+/* P2-2: 滚轮滚动回滚缓冲（正=上滚，3 行/档）。 */
+static void scroll_wheel(int wheel)
+{
+    int visible = g_rows - 1;
+    if (visible < 1) visible = 1;
+    int last = output_last_line();
+    int maxs = last > visible ? last - visible : 0;
+    g_scroll += wheel * 3;
+    if (g_scroll > maxs) g_scroll = maxs;
+    if (g_scroll < 0) g_scroll = 0;
+    printf("[TERM-GUI] wheel delta=%d scroll=%d/%d\n", wheel, g_scroll, maxs);
+    g_need_draw = 1;
+}
+
 static int handle_key(int code, int *quit)
 {
     if (code == HDESK_KEY_CLOSE) { *quit = 1; return 1; }
@@ -956,6 +970,7 @@ int main(void)
             } else if (kind == HDESK_EV_KEY) {
                 handle_key(code, &quit);
             } else if (kind == HDESK_EV_MOUSE) {
+                if (code != 0) scroll_wheel(code);
                 prev_buttons = buttons;
                 (void)prev_buttons;
             }

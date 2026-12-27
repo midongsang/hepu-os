@@ -13,7 +13,9 @@
 #include <stdint.h>
 
 #define HEPU_TASK_ABI 2u
-#define HEPU_TASK_MAX 24u
+/* P2-2: 48 槽覆盖 MAX_USER_PROCS(44)+服务/启动余量；旧值 24 会让
+ * desk_shell prune_dead_windows 看不到第 25+ 个窗口的 pid 而误剪。 */
+#define HEPU_TASK_MAX 48u
 #define HEPU_TASK_SAMPLE_ABI 2u
 
 #define HEPU_TASK_FLAG_PROTECTED 0x1u  /* 系统保护：不可结束（桌面/启动器） */

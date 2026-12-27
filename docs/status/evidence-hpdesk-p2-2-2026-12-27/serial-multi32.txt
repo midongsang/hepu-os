@@ -1,0 +1,1457 @@
+[Stage2_64] Starting...
+[Stage2_64] DBG: LM capable=YES
+[Stage2_64] DBG: cfg sector absent
+[Stage2_64] Boot menu starting...
+[Stage2_64] Waiting for selection...
+[Stage2_64] Selected: 64-bit
+[Stage2_64] DBG: cfg sector written
+[Stage2_64] Setting VBE mode 1024x768x32...
+[M70] edid=0400x0300 mm=0104x00C3
+[M70] vbe candidates=0036
+[M70] edid picked=0400x0300x0018
+[Stage2_64] VBE mode set OK
+[Stage2_64] Loading kernel...
+[Stage2_64] Kernel loaded OK
+[Stage2_64] Entering protected mode...
+[Stage2_64] Protected mode OK
+[Stage2_64] Kernel copied to 0x100000
+[Stage2_64] CPU supports long mode
+[Stage2_64] Page tables built, enabling paging...
+LM>
+JMP>
+�-
+[UART] COM1 initialized at 115200 baud
+=== HepuOS 64-bit Kernel booting ===
+[OK] Long mode active
+[BOOT] cores cycles=0x4130D08
+[BOOT] cores
+[INIT] phase:  cores subsystem 
+[OK] Physical memory manager initialized
+[BOOT] step1 done
+[BOOT] step2 done (drv_init)
+[OK] Kernel heap initialized
+[OK] Crypto core initialized
+[OK] PIT timer initialized
+[OK] Switched to kernel page tables
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x5366B5C
+[BOOT] hw_driver
+[INIT] phase:  HW driver 
+[OK] Early IDT installed
+[GFX64] early fb text mirror active: 0x400x0x300
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[APIC] Switched to pure APIC mode
+[OK] TSS loaded (0x38)
+[APIC] timer calibrated: tick_hz=0x3B9CCD9 ICR=0xF42C src=HPET
+[APIC] send INIT to CPU 0x1
+[APIC] INIT sent
+[APIC] send STARTUP vector=0x8 to CPU 0x1
+[APIC] STARTUP sent
+[SB18] cpu=0x0000000000000001 tss_sel=0x0000000000000048 rsp0=0x000000000025b460 rsp_now=0x0000000002da9cd0
+[SB17] cpu=0x0000000000000001 gs_percpu=0x000000000033dce0
+[SB19] cpu=0x0000000000000001 lapic_id=0x0000000000000001 ver=0x0000000000000014
+[APIC] timer calibrated: tick_hz=0x3B9CCD9 ICR=0xF42C src=HPET
+[OK] SMP done
+[BOOT] step5 done (SMP)
+000000000033DCA0000000000021E950000000000033DCA0[BOOT] security cycles=0xA788132
+[BOOT] security
+[INIT] phase:  security encryption 
+[BOOT] fs cycles=0xC7B39C8
+[BOOT] fs
+[INIT] phase:  fs 
+[OK] ext2 filesystem mounted
+[CONFORM64] read_c32=MISSING
+[CONFORM64] verify_c64=FROM_64BIT
+[BOOT] step6 done (ext2)
+[EVENT] early save to /hepu_events.log
+[GFX64] boot mode table: 0x6 entries
+[GFX64] bochs dispi 0x400x0x300x32
+[GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+[GFX64] Initializing graphics subsystem...
+[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+[OK] Graphics initialized
+[BOOT] net cycles=0x158668DC
+[BOOT] net
+[INIT] phase:  net proto 
+[OK] Ethernet driver initialized
+[OK] Network stack initialized (ETH/ARP/IP/IPv6/ICMP/ICMPv6/UDP/TCP)
+[BOOT] sys_service cycles=0x15E0570A
+[BOOT] sys_service
+[INIT] phase:  system service 
+[SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+[UART] COM1 initialized at 115200 baud
+[OK] All drivers registered to unified framework
+[BOOT] app_framework cycles=0x18A45994
+[BOOT] app_framework
+[INIT] phase:  app framework 
+[DESKTOP64] Desktop initialized: 1024x768
+[INIT] Desktop environment ready
+[LUA64] selftest start
+hepu lua Lua 5.4
+sum(1..100)=5050
+sqrt2=1.414213
+table=1,4,9,16,25
+acc=66666.6666
+[LUA64] selftest result: ok
+[HPET] tick对账 kernel_tick=0xFF hpet_tick=0x9
+[EVENT] saved to /hepu_events.log
+[RSA] sig verify init 
+[RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+[ECDHE] ECDHE init 
+[ECDHE] supports: secp256r1, secp384r1, secp521r1, X25519
+[X509] cert verify init 
+[X509] supports RSA/ECDSA, SHA1/SHA256/SHA384/SHA512
+[TLS] TLS/SSL encryption transport init 
+[TLS] supports TLS 1.2/1.3, AES-128/256-GCM
+[TLS-CRYPTO] initialized
+[TLS-HS] TLS handshake module init 
+[TLS-HS] integrated: ECDHE+RSA+HKDF+X.509
+[TLS-CLIENT] initialized (TLS 1.2)
+[TLS-REC] TLS 1.3 record layer initialized
+[OK] Crypto full + TLS ready
+[REG] user programs registered, starting autorun set...
+[REG] exec /bin/hello.elf[USER64] exec: /bin/hello.elf
+[USER64] exec: read 9752 bytes
+[USER64] exec: entry=0x0000000040000BB0
+[ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xEE3, memsz=0xEE3
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x3B0, memsz=0x3B0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/hello.elf (PID=100, entry=0x0000000040000BB0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/hello.elf (CR3=0x0000000002FE0000)
+========================================
+
+  HepuOS 64-bit User Mode Application
+
+  Hello World from ELF64 user space!
+
+========================================
+
+
+
+This program runs in ring 3 (user mode).
+
+It uses syscall instruction to request
+
+kernel services.
+
+
+
+PID: 100
+
+System time: 1798417641
+
+
+
+System calls tested:
+
+  - write (fd=1, stdout)
+
+  - getpid
+
+  - time
+
+  - exit (code=0)
+
+
+
+User mode application completed.
+
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/hello.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+[USER64] exec: read 9552 bytes
+[USER64] exec: entry=0x0000000040000BB0
+[ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xC83, memsz=0xC83
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x2E0, memsz=0x2E0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000BB0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/sec_test.elf (CR3=0x0000000002FE0000)
+SEC-OK valid user write
+
+valid    write ret=24 (expect 24)
+
+[SECURITY] copy_from_user: invalid user address 0x...
+kernel   write ret=-1 (expect -1)
+
+[SECURITY] copy_from_user: invalid user address 0x...
+unmapped write ret=-1 (expect -1, no crash)
+
+SEC-TEST DONE
+
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/clone_test.elf rc=-2
+ -> not found
+[REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+[USER64] exec: read 9088 bytes
+[USER64] exec: entry=0x00000000400000F0
+[ELF64] Loading ELF64: entry=0x400000F0, phdr=0x4
+[ELF64] Total memory needed: 0x3000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x43A, memsz=0x43A
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x79, memsz=0x79
+[ELF64] Segment 0x2: vaddr=0x40002000, filesz=0x0, memsz=0x2E0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 3 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002FE0000)
+PID PPID STATE PRI PAGES NAME
+
+0 0 RUN 0 0 idle
+
+901 0 RUN 0 0 idle1
+
+1 0 READY 0 4 kbeat
+
+2 0 READY 2 4 khouse
+
+3 0 READY 3 4 kstat
+
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 8912 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x4
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x3A2, memsz=0x3A2
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x5C, memsz=0x5C
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x40000120 phnum=0x4 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x2FE3C78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002FE0000)
+pid=100 uid=0 euid=0 gid=0 egid=0
+
+clock_gettime ret=0 sec=1798417641 nsec=0
+
+OK
+
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=00000300 bytes=00300000 old_pages=00000000 w=00000400 h=00000300
+[GFXDB] backend equivalence PASS bpp=0x20 lfb=0x52F49DC5 exp=0x52F49DC5 mirror=0x52F49DC5
+[USB64] UHCI at I/O 0xC000
+[USB64] Port 0x0: device connected (0x85)
+[USB64] Controller running
+[USB64] sts=0x0 cmd=0x81 frbase=0xD55000 fr0=0xD56002 pool=0xD55000
+[USB64] Device port=0x0 VID=0x627 PID=0x1 cfgs=0x1
+[USB64] cfg total_len=0x22 if0_class=0x1 if0_prot=0xA0
+[USB64] HID device port=0x0 ifaces=0x1
+[USB64] USB tablet/abs-HID ready (absolute pointer)
+[DESKTOP64] USB HID subsystem ready (pre-desktop)
+[SERVICES] gui active healthy
+[SERVICES] start late boot service ...
+[SERVICES] start: residentd
+[PROC64] Created process: residentd (pid=4, prio=2)
+[RESIDENT] spawn pid=0x4 cpu=0x1
+[RESIDENT] launching user ELF on AP
+[USER64] exec: /bin/resident.elf
+[USER64] exec: read 13936 bytes
+[USER64] exec: entry=0x0000000040001230
+[ELF64] Loading ELF64: entry=0x40001230, phdr=0x4
+[ELF64] Total memory needed: 0x4000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1621, memsz=0x1621
+[ELF64] Segment 0x1: vaddr=0x40002000, filesz=0x217, memsz=0x217
+[ELF64] Segment 0x2: vaddr=0x40003000, filesz=0x0, memsz=0x11C
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 4 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/resident.elf (PID=100, entry=0x0000000040001230)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/resident.elf (CR3=0x0000000002FE0000)
+[SERVICES] started: residentd (healthy)
+[SERVICES] late boot services started: 1
+[RESIDENT] start
+
+[DESKTOP64] Starting final userspace desktop (udesk)
+[USER64] exec: /bin/udesk64.elf
+[USER64] exec: read 387248 bytes
+[USER64] exec: entry=0x000000004001FF90
+[ELF64] Loading ELF64: entry=0x4001FF90, phdr=0x4
+[ELF64] Total memory needed: 0xC0F000 bytes (code_start=0x40000000, map_at=0x40000000)
+[RESIDENT] data link ready
+
+[RESIDENT] ipc mailbox ready pid=100
+
+[DHCP64] Sending Discover...
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x3B243, memsz=0x3B243
+[ELF64] Segment 0x1: vaddr=0x4003C000, filesz=0x1A568, memsz=0x1A568
+[ELF64] Segment 0x2: vaddr=0x40057000, filesz=0xCC, memsz=0xBB7371
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 3087 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/udesk64.elf (PID=101, entry=0x000000004001FF90)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/udesk64.elf (CR3=0x00000000030FD000)
+[UDESK] start: 64-bit user desktop
+
+[DESK-SHELL] K2.1 multi-window userspace desktop pid=101
+
+[DESK-SHELL] window rules=3 defaults: TERMINAL=tile FILES=tile SETTINGS=floating
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x0 pcpu=0x33DCA0 retrip=0x40038B2C ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x30FD000 cr3=0x30FD000
+[ASPACE] fork: user aspace copied pml4=0x4432000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=5, prio=2)
+[USER64] fork child user slot pid=0x5 slot=0x2 proc64=0x6
+[SYSCALL] fork() created child pid: 5
+[FORKTRAMP] cpu=0x1 idx=0x6 pid=0x5
+[DESK-SHELL] launcher pid=5
+
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[DESK-SHELL] font=TTF path=/fonts/DejaVuSans-Subset.ttf
+
+[DESK-SHELL] cursor=xcur 24x24 hot=(1,0)
+
+[UDESK] fb_desc ok physical=1024x768 logical=1024x768 scale=100%
+
+[UDESK] fb_acquire ok, owner=this pid
+
+[DESK-SHELL] display backend switch=1 modes=6 cur=1024x768 scale=100%
+
+[DESK-SHELL] window surface ceiling=1600x1200 bytes=7680000
+
+[DESK-SHELL] wallpaper cache px=1920000 bytes=7680000
+
+[DESK-SHELL] resolution none persisted
+
+[DESK-SHELL] ui_scale=100% (default/active)
+
+[DESK-SHELL] ui_scale geometry 1024x768 logical=1024x768
+
+[DESK-SHELL] registry apps=1
+
+[DESK-SHELL] ext[0] id=org.hepu.winmulti name=MultiWinTest native64/none
+
+[DESK-SHELL] panels sidebar=1 weather=1 clock=1 widgets=1 taskbar=1 wsdots=1 (persist=1)
+
+[DESK-SHELL] dock prefs width=400 height=64 icon=44 idx=212 (persist=1)
+
+[DESK-SHELL] auth status=none user=- role=0
+
+[OOBE] skipped by /etc/hepushell/config.hsqml (skip_oobe=1)
+
+[LOCK] state: desktop -> lock (paper)
+
+[LOCK] booting to lock screen
+
+[BAT] aml: no acpi tables
+[DESK-SHELL] status battery=1 pct=-1 chg=0 ac=-1 audio=0 vol=0 mute=0 netdev=0 link=-1 bright=0
+
+[IME] init mode=en candidates=9 freq=on
+
+[DESK-SHELL] display cfg shadow=1 cursor=0 screensaver=0 source=startup
+
+[DESK-SHELL] wallpaper=SANTORINI(2) layout=FILL(0)
+
+[IPV6] DAD valid fe80:0:0:0:21a:36ff:fe5d:a7c9 (link-local)
+[IPV6] MLDv2 report groups=2
+[WP-JPEG] decoded file=/usr/share/wallpapers/wallpaper-2.jpg 1600x900 arena=7803KB
+
+[DESK-SHELL] wallpaper JPEG style=SANTORINI path=/usr/share/wallpapers/wallpaper-2.jpg ok 1600x900
+
+[DESK-SHELL] glass+soft-shadow enabled glass_radius=10 shadow_passes=3
+
+[DESK-SHELL] soft shadow slot=21 mask=248x240 blur_r=10 passes=3
+
+[DESK-SHELL] glass slot=5 blur=176x168 r=10 tint_a=206 (wallpaper blur)
+
+[SWAP] swap file created
+[SWAP] ready (2MB, 512 slots)
+[DESK-SHELL] soft shadow slot=20 mask=224x178 blur_r=10 passes=3
+
+[DESK-SHELL] glass slot=4 blur=152x106 r=10 tint_a=206 (wallpaper blur)
+
+[DESK-SHELL] topbar=FULL(0)
+
+[DESK-SHELL] soft shadow slot=16 mask=1064x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=0 blur=1004x32 r=10 tint_a=210 (wallpaper blur)
+
+[DESK-SHELL] glass slot=1 blur=120x28 r=10 tint_a=216 (wallpaper blur)
+
+[UDESK] scene submitted to LFB
+
+[UDESK] main loop alive, input active
+
+[MEMPRESS] level=0x0 free=0x3A2BB000
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[USB64] Hotplug: port 0x0 connected
+[RESIDENT] tick 2
+
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[LOCK] state: lock -> unlocking (no password, key)
+
+[DESK-SHELL] lock buffer alloc cap=1600x1200 px=1920000
+
+[LOCK] state: lock -> unlocking (fade)
+
+[LOCK] fade mid (desktop 52% visible)
+
+[LOCK] state: lock -> desktop (unlock fade done)
+
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[RESIDENT] tick 4
+
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[DESK-SHELL] launcher open apps=10
+
+[DESK-SHELL] soft shadow slot=24 mask=626x476 blur_r=19 passes=3
+
+[DESK-SHELL] glass slot=8 blur=500x350 r=10 tint_a=206 (wallpaper blur)
+
+[DHCP64] Discover timeout, retry
+[DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+[DESK-SHELL] launcher enter launch idx=9 name=MultiWinTest
+
+[DESK-SHELL] external app clicked id=org.hepu.winmulti
+
+[DESK-SHELL] launch request /bin/hepu-runapp.elf org.hepu.winmulti
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x4003B1B6 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x26000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x4432000 cr3=0x4432000
+[ASPACE] fork: user aspace copied pml4=0x6259000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=6, prio=2)
+[USER64] fork child user slot pid=0x6 slot=0x3 proc64=0x7
+[SYSCALL] fork() created child pid: 6
+[DESK-SHELL] launch pid=6 target=/bin/hepu-runapp.elf arg=org.hepu.winmulti
+
+[FORKTRAMP] cpu=0x1 idx=0x7 pid=0x6
+[EXECVE] enter path=/bin/hepu-runapp.elf pidx=7 ppid=6 slot=3
+[SYSCALL] execve() -> hepu_exec: /bin/hepu-runapp.elf envc=0
+[USER64] exec: /bin/hepu-runapp.elf
+[USER64] exec: read 57584 bytes
+[USER64] exec: entry=0x0000000040002035
+[ELF64] Loading ELF64: entry=0x40002035, phdr=0x7
+[ELF64] Total memory needed: 0xF000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1E8, memsz=0x1E8
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x7F5D, memsz=0x7F5D
+[ELF64] Segment 0x2: vaddr=0x40009000, filesz=0x13B4, memsz=0x13B4
+[ELF64] Segment 0x3: vaddr=0x4000BFD0, filesz=0x160, memsz=0x2BF8
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 15 pages @ 0x0000000040000000
+[EXECDBG] phdr_va=0x40000040 ok=0x1 ph0=0xC3050F0000000BB8 ph1=0x841F0F interp=0x0 ent=0x40002035 phnum=0x7 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x6FA7C78
+[UPROC] stack argc=0x2
+[UPROC] argv[0x0]=/bin/hepu-runapp.elf
+[UPROC] argv[0x1]=org.hepu.winmulti
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/hepu-runapp.elf (PID=104, entry=0x0000000040002035)
+[USER64] exec: process created (PID=104)
+[UPROC] pid=104 slot=4 active=1
+[USER64] Switching to user process /bin/hepu-runapp.elf (CR3=0x0000000006FA5000)
+HEPU-RUNAPP: launch app=org.hepu.winmulti runtime=native64 session=none entry=/data/apps/org.hepu.winmulti/bin/winmulti.elf
+
+[EXECVE] enter path=/data/apps/org.hepu.winmulti/bin/winmulti.elf pidx=7 ppid=6 slot=4
+[SYSCALL] execve() -> hepu_exec: /data/apps/org.hepu.winmulti/bin/winmulti.elf envc=2
+[USER64] exec: /data/apps/org.hepu.winmulti/bin/winmulti.elf
+[USER64] exec: read 87368 bytes
+[USER64] exec: entry=0x0000000040000BB0
+[ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x4
+[ELF64] Total memory needed: 0x133000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x9627, memsz=0x9627
+[ELF64] Segment 0x1: vaddr=0x4000A000, filesz=0x8B9C, memsz=0x8B9C
+[ELF64] Segment 0x2: vaddr=0x40013000, filesz=0x6C, memsz=0x11F700
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 307 pages @ 0x0000000040000000
+[USER64] Created ELF user process /data/apps/org.hepu.winmulti/bi (PID=103, entry=0x0000000040000BB0)
+[USER64] exec: process created (PID=103)
+[UPROC] pid=103 slot=3 active=1
+[USER64] Switching to user process /data/apps/org.hepu.winmulti/bi (CR3=0x00000000070C0000)
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x72FB000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=7, prio=2)
+[USER64] fork child user slot pid=0x7 slot=0x5 proc64=0x8
+[SYSCALL] fork() created child pid: 7
+[FORKTRAMP] cpu=0x1 idx=0x8 pid=0x7
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x7555000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=8, prio=2)
+[USER64] fork child user slot pid=0x8 slot=0x6 proc64=0x9
+[SYSCALL] fork() created child pid: 8
+[FORKTRAMP] cpu=0x1 idx=0x9 pid=0x8
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[SHM64] attach id=0x1 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=7 win=1 shm=1 size=240x150 alloc=1600x1200 at=302,76 count=1 ws=0 layout=FLOATING
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x1 pid=0x7 pages=0x753
+[HEPUUI] CONNECTED pid=7 win=1 shm=1 surface=240x150
+
+[WINMULTI] child=0 READY win=1 pid=7
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x7F0B000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=9, prio=2)
+[USER64] fork child user slot pid=0x9 slot=0x7 proc64=0xA
+[SYSCALL] fork() created child pid: 9
+[FORKTRAMP] cpu=0x1 idx=0xA pid=0x9
+[DESK-SHELL] soft shadow slot=0 mask=312x250 blur_r=10 passes=3
+
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] soft shadow slot=22 mask=216x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=156x32 r=10 tint_a=206 (wallpaper blur)
+
+[SHM64] attach id=0x2 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=8 win=2 shm=2 size=240x150 alloc=1600x1200 at=372,120 count=2 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=7 win=1
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x2 pid=0x8 pages=0x753
+[HEPUUI] CONNECTED pid=8 win=2 shm=2 surface=240x150
+
+[WINMULTI] child=1 READY win=2 pid=8
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x88DE000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=10, prio=2)
+[USER64] fork child user slot pid=0xA slot=0x8 proc64=0xB
+[SYSCALL] fork() created child pid: 10
+[FORKTRAMP] cpu=0x1 idx=0xB pid=0xA
+[DESK-SHELL] soft shadow slot=1 mask=312x250 blur_r=10 passes=3
+
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] soft shadow slot=22 mask=360x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=300x32 r=10 tint_a=206 (wallpaper blur)
+
+[SHM64] attach id=0x3 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=9 win=3 shm=3 size=240x150 alloc=1600x1200 at=442,164 count=3 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=8 win=2
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x3 pid=0x9 pages=0x753
+[HEPUUI] CONNECTED pid=9 win=3 shm=3 surface=240x150
+
+[WINMULTI] child=2 READY win=3 pid=9
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x92BA000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=11, prio=2)
+[USER64] fork child user slot pid=0xB slot=0x9 proc64=0xC
+[SYSCALL] fork() created child pid: 11
+[FORKTRAMP] cpu=0x1 idx=0xC pid=0xB
+[DESK-SHELL] soft shadow slot=2 mask=312x250 blur_r=10 passes=3
+
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] soft shadow slot=22 mask=504x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=444x32 r=10 tint_a=206 (wallpaper blur)
+
+[SHM64] attach id=0x4 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=10 win=4 shm=4 size=240x150 alloc=1600x1200 at=302,76 count=4 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=9 win=3
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x4 pid=0xA pages=0x753
+[HEPUUI] CONNECTED pid=10 win=4 shm=4 surface=240x150
+
+[WINMULTI] child=3 READY win=4 pid=10
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x9C9D000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=12, prio=2)
+[USER64] fork child user slot pid=0xC slot=0xA proc64=0xD
+[SYSCALL] fork() created child pid: 12
+[FORKTRAMP] cpu=0x1 idx=0xD pid=0xC
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] soft shadow slot=3 mask=312x250 blur_r=10 passes=3
+
+[DESK-SHELL] soft shadow slot=22 mask=648x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=588x32 r=10 tint_a=206 (wallpaper blur)
+
+[SHM64] attach id=0x5 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=11 win=5 shm=5 size=240x150 alloc=1600x1200 at=372,120 count=5 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=10 win=4
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x5 pid=0xB pages=0x753
+[HEPUUI] CONNECTED pid=11 win=5 shm=5 surface=240x150
+
+[WINMULTI] child=4 READY win=5 pid=11
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0xA687000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=13, prio=2)
+[USER64] fork child user slot pid=0xD slot=0xB proc64=0xE
+[SYSCALL] fork() created child pid: 13
+[FORKTRAMP] cpu=0x1 idx=0xE pid=0xD
+[DESK-SHELL] soft shadow slot=4 mask=312x250 blur_r=10 passes=3
+
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] soft shadow slot=22 mask=722x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=662x32 r=10 tint_a=206 (wallpaper blur)
+
+[SHM64] attach id=0x6 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=12 win=6 shm=6 size=240x150 alloc=1600x1200 at=442,164 count=6 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=11 win=5
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x6 pid=0xC pages=0x753
+[HEPUUI] CONNECTED pid=12 win=6 shm=6 surface=240x150
+
+[WINMULTI] child=5 READY win=6 pid=12
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0xB076000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=14, prio=2)
+[USER64] fork child user slot pid=0xE slot=0xC proc64=0xF
+[SYSCALL] fork() created child pid: 14
+[FORKTRAMP] cpu=0x1 idx=0xF pid=0xE
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] soft shadow slot=5 mask=312x250 blur_r=10 passes=3
+
+[DESK-SHELL] soft shadow slot=22 mask=720x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=660x32 r=10 tint_a=206 (wallpaper blur)
+
+[SHM64] attach id=0x7 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=13 win=7 shm=7 size=240x150 alloc=1600x1200 at=302,76 count=7 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=12 win=6
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x7 pid=0xD pages=0x753
+[HEPUUI] CONNECTED pid=13 win=7 shm=7 surface=240x150
+
+[WINMULTI] child=6 READY win=7 pid=13
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0xBA3F000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=15, prio=2)
+[USER64] fork child user slot pid=0xF slot=0xD proc64=0x10
+[SYSCALL] fork() created child pid: 15
+[FORKTRAMP] cpu=0x1 idx=0x10 pid=0xF
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] soft shadow slot=6 mask=312x250 blur_r=10 passes=3
+
+[DESK-SHELL] soft shadow slot=22 mask=723x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=663x32 r=10 tint_a=206 (wallpaper blur)
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0xBCD3000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=16, prio=2)
+[USER64] fork child user slot pid=0x10 slot=0xE proc64=0x11
+[SYSCALL] fork() created child pid: 16
+[SHM64] attach id=0x8 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=14 win=8 shm=8 size=240x150 alloc=1600x1200 at=372,120 count=8 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=13 win=7
+
+[SHM64] attach id=0x9 pid=0x65 pages=0x753
+[SHM64] attach id=0x8 pid=0xE pages=0x753
+[HEPUUI] CONNECTED pid=14 win=8 shm=8 surface=240x150
+
+[DESK-SHELL] CONNECT app_pid=15 win=9 shm=9 size=240x150 alloc=1600x1200 at=442,164 count=9 ws=0 layout=FLOATING
+
+[WINMULTI] child=7 READY win=8 pid=14
+
+[FORKTRAMP] cpu=0x1 idx=0x11 pid=0x10
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x9 pid=0xF pages=0x753
+[HEPUUI] CONNECTED pid=15 win=9 shm=9 surface=240x150
+
+[DESK-SHELL] soft shadow slot=7 mask=312x250 blur_r=10 passes=3
+
+[WINMULTI] child=8 READY win=9 pid=15
+
+[DESK-SHELL] soft shadow slot=8 mask=312x250 blur_r=10 passes=3
+
+[DESK-SHELL] soft shadow slot=22 mask=720x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=660x32 r=10 tint_a=206 (wallpaper blur)
+
+[DESK-SHELL] COMMIT first frame app_pid=14 win=8
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[SHM64] attach id=0xA pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=16 win=10 shm=10 size=240x150 alloc=1600x1200 at=302,76 count=10 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=15 win=9
+
+[ASPACE] fork: user aspace copied pml4=0xD561000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=17, prio=2)
+[USER64] fork child user slot pid=0x11 slot=0xF proc64=0x12
+[SYSCALL] fork() created child pid: 17
+[FORKTRAMP] cpu=0x1 idx=0x12 pid=0x11
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0xA pid=0x10 pages=0x753
+[DESK-SHELL] soft shadow slot=9 mask=312x250 blur_r=10 passes=3
+
+[HEPUUI] CONNECTED pid=16 win=10 shm=10 surface=240x150
+
+[DESK-SHELL] soft shadow slot=22 mask=722x92 blur_r=8 passes=3
+
+[WINMULTI] child=9 READY win=10 pid=16
+
+[DESK-SHELL] glass slot=6 blur=662x32 r=10 tint_a=206 (wallpaper blur)
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0xD7D3000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=18, prio=2)
+[USER64] fork child user slot pid=0x12 slot=0x10 proc64=0x13
+[SYSCALL] fork() created child pid: 18
+[FORKTRAMP] cpu=0x1 idx=0x13 pid=0x12
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[SHM64] attach id=0xB pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=17 win=11 shm=11 size=240x150 alloc=1600x1200 at=372,120 count=11 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=16 win=10
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0xE184000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=19, prio=2)
+[USER64] fork child user slot pid=0x13 slot=0x11 proc64=0x14
+[SYSCALL] fork() created child pid: 19
+[FORKTRAMP] cpu=0x1 idx=0x14 pid=0x13
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] soft shadow slot=10 mask=312x250 blur_r=10 passes=3
+
+[DESK-SHELL] soft shadow slot=22 mask=721x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=661x32 r=10 tint_a=206 (wallpaper blur)
+
+[SHM64] attach id=0xC pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=18 win=12 shm=12 size=240x150 alloc=1600x1200 at=442,164 count=12 ws=0 layout=FLOATING
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0xC pid=0x12 pages=0x753
+[HEPUUI] CONNECTED pid=18 win=12 shm=12 surface=240x150
+
+[WINMULTI] child=11 READY win=12 pid=18
+
+[SHM64] attach id=0xB pid=0x11 pages=0x753
+[HEPUUI] CONNECTED pid=17 win=11 shm=11 surface=240x150
+
+[WINMULTI] child=10 READY win=11 pid=17
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0xEB50000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=20, prio=2)
+[USER64] fork child user slot pid=0x14 slot=0x12 proc64=0x15
+[SYSCALL] fork() created child pid: 20
+[DESK-SHELL] soft shadow slot=11 mask=312x250 blur_r=10 passes=3
+
+[FORKTRAMP] cpu=0x1 idx=0x15 pid=0x14
+[DESK-SHELL] soft shadow slot=22 mask=720x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=660x32 r=10 tint_a=206 (wallpaper blur)
+
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[SHM64] attach id=0xD pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=19 win=13 shm=13 size=240x150 alloc=1600x1200 at=302,76 count=13 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=18 win=12
+
+[DESK-SHELL] COMMIT first frame app_pid=17 win=11
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0xD pid=0x13 pages=0x753
+[HEPUUI] CONNECTED pid=19 win=13 shm=13 surface=240x150
+
+[WINMULTI] child=12 READY win=13 pid=19
+
+[DESK-SHELL] soft shadow slot=12 mask=312x250 blur_r=10 passes=3
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[DESK-SHELL] soft shadow slot=22 mask=722x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=662x32 r=10 tint_a=206 (wallpaper blur)
+
+[ASPACE] fork: user aspace copied pml4=0xF52D000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=21, prio=2)
+[USER64] fork child user slot pid=0x15 slot=0x13 proc64=0x16
+[SYSCALL] fork() created child pid: 21
+[FORKTRAMP] cpu=0x1 idx=0x16 pid=0x15
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[SHM64] attach id=0xE pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=20 win=14 shm=14 size=240x150 alloc=1600x1200 at=372,120 count=14 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=19 win=13
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0xFEDE000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=22, prio=2)
+[USER64] fork child user slot pid=0x16 slot=0x14 proc64=0x17
+[SYSCALL] fork() created child pid: 22
+[FORKTRAMP] cpu=0x1 idx=0x17 pid=0x16
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] soft shadow slot=13 mask=312x250 blur_r=10 passes=3
+
+[DESK-SHELL] soft shadow slot=22 mask=716x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=656x32 r=10 tint_a=206 (wallpaper blur)
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0xF pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=21 win=15 shm=15 size=240x150 alloc=1600x1200 at=442,164 count=15 ws=0 layout=FLOATING
+
+[SHM64] attach id=0xF pid=0x15 pages=0x753
+[HEPUUI] CONNECTED pid=21 win=15 shm=15 surface=240x150
+
+[SHM64] attach id=0x10 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=22 win=16 shm=16 size=240x150 alloc=1600x1200 at=302,76 count=16 ws=0 layout=FLOATING
+
+[WINMULTI] child=14 READY win=15 pid=21
+
+[SHM64] attach id=0x10 pid=0x16 pages=0x753
+[HEPUUI] CONNECTED pid=22 win=16 shm=16 surface=240x150
+
+[WINMULTI] child=15 READY win=16 pid=22
+
+[SHM64] attach id=0xE pid=0x14 pages=0x753
+[HEPUUI] CONNECTED pid=20 win=14 shm=14 surface=240x150
+
+[DESK-SHELL] soft shadow slot=14 mask=312x250 blur_r=10 passes=3
+
+[WINMULTI] child=13 READY win=14 pid=20
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[DESK-SHELL] soft shadow slot=15 mask=312x250 blur_r=10 passes=3
+
+[ASPACE] fork: user aspace copied pml4=0x11019000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=23, prio=2)
+[USER64] fork child user slot pid=0x17 slot=0x15 proc64=0x18
+[DESK-SHELL] soft shadow slot=22 mask=712x92 blur_r=8 passes=3
+
+[SYSCALL] fork() created child pid: 23
+[DESK-SHELL] glass slot=6 blur=652x32 r=10 tint_a=206 (wallpaper blur)
+
+[FORKTRAMP] cpu=0x1 idx=0x18 pid=0x17
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] COMMIT first frame app_pid=21 win=15
+
+[DESK-SHELL] COMMIT first frame app_pid=22 win=16
+
+[DESK-SHELL] COMMIT first frame app_pid=20 win=14
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x11287000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=24, prio=2)
+[USER64] fork child user slot pid=0x18 slot=0x16 proc64=0x19
+[SYSCALL] fork() created child pid: 24
+[FORKTRAMP] cpu=0x1 idx=0x19 pid=0x18
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x11 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=23 win=17 shm=17 size=240x150 alloc=1600x1200 at=372,120 count=17 ws=0 layout=FLOATING
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[SHM64] attach id=0x12 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=24 win=18 shm=18 size=240x150 alloc=1600x1200 at=442,164 count=18 ws=0 layout=FLOATING
+
+[ASPACE] fork: user aspace copied pml4=0x1238E000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=25, prio=2)
+[USER64] fork child user slot pid=0x19 slot=0x17 proc64=0x1A
+[SYSCALL] fork() created child pid: 25
+[SHM64] attach id=0x12 pid=0x18 pages=0x753
+[HEPUUI] CONNECTED pid=24 win=18 shm=18 surface=240x150
+
+[WINMULTI] child=17 READY win=18 pid=24
+
+[SHM64] attach id=0x11 pid=0x17 pages=0x753
+[HEPUUI] CONNECTED pid=23 win=17 shm=17 surface=240x150
+
+[WINMULTI] child=16 READY win=17 pid=23
+
+[FORKTRAMP] cpu=0x1 idx=0x1A pid=0x19
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[DESK-SHELL] soft shadow slot=22 mask=720x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=660x32 r=10 tint_a=206 (wallpaper blur)
+
+[DESK-SHELL] COMMIT first frame app_pid=24 win=18
+
+[DESK-SHELL] COMMIT first frame app_pid=23 win=17
+
+[SHM64] attach id=0x13 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=25 win=19 shm=19 size=240x150 alloc=1600x1200 at=302,76 count=19 ws=0 layout=FLOATING
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x12D47000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=26, prio=2)
+[USER64] fork child user slot pid=0x1A slot=0x18 proc64=0x1B
+[SYSCALL] fork() created child pid: 26
+[DESK-SHELL] soft shadow slot=22 mask=718x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=658x32 r=10 tint_a=206 (wallpaper blur)
+
+[SHM64] attach id=0x13 pid=0x19 pages=0x753
+[HEPUUI] CONNECTED pid=25 win=19 shm=19 surface=240x150
+
+[WINMULTI] child=18 READY win=19 pid=25
+
+[DESK-SHELL] COMMIT first frame app_pid=25 win=19
+
+[FORKTRAMP] cpu=0x1 idx=0x1B pid=0x1A
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x12FA5000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=27, prio=2)
+[USER64] fork child user slot pid=0x1B slot=0x19 proc64=0x1C
+[SYSCALL] fork() created child pid: 27
+[FORKTRAMP] cpu=0x1 idx=0x1C pid=0x1B
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[SHM64] attach id=0x14 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=26 win=20 shm=20 size=240x150 alloc=1600x1200 at=372,120 count=20 ws=0 layout=FLOATING
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x14 pid=0x1A pages=0x753
+[HEPUUI] CONNECTED pid=26 win=20 shm=20 surface=240x150
+
+[WINMULTI] child=19 READY win=20 pid=26
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x1395A000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=28, prio=2)
+[USER64] fork child user slot pid=0x1C slot=0x1A proc64=0x1D
+[SYSCALL] fork() created child pid: 28
+[FORKTRAMP] cpu=0x1 idx=0x1D pid=0x1C
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] soft shadow slot=22 mask=712x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=652x32 r=10 tint_a=206 (wallpaper blur)
+
+[SHM64] attach id=0x15 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=27 win=21 shm=21 size=240x150 alloc=1600x1200 at=442,164 count=21 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=26 win=20
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x15 pid=0x1B pages=0x753
+[HEPUUI] CONNECTED pid=27 win=21 shm=21 surface=240x150
+
+[WINMULTI] child=20 READY win=21 pid=27
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x1430E000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=29, prio=2)
+[USER64] fork child user slot pid=0x1D slot=0x1B proc64=0x1E
+[SYSCALL] fork() created child pid: 29
+[FORKTRAMP] cpu=0x1 idx=0x1E pid=0x1D
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] soft shadow slot=22 mask=744x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=684x32 r=10 tint_a=206 (wallpaper blur)
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x16 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=28 win=22 shm=22 size=240x150 alloc=1600x1200 at=302,76 count=22 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=27 win=21
+
+[SHM64] attach id=0x16 pid=0x1C pages=0x753
+[HEPUUI] CONNECTED pid=28 win=22 shm=22 surface=240x150
+
+[WINMULTI] child=21 READY win=22 pid=28
+
+[DESK-SHELL] soft shadow slot=22 mask=776x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=716x32 r=10 tint_a=206 (wallpaper blur)
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x14D14000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=30, prio=2)
+[USER64] fork child user slot pid=0x1E slot=0x1C proc64=0x1F
+[SYSCALL] fork() created child pid: 30
+[SHM64] attach id=0x17 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=29 win=23 shm=23 size=240x150 alloc=1600x1200 at=372,120 count=23 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=28 win=22
+
+[FORKTRAMP] cpu=0x1 idx=0x1F pid=0x1E
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x17 pid=0x1D pages=0x753
+[HEPUUI] CONNECTED pid=29 win=23 shm=23 surface=240x150
+
+[WINMULTI] child=22 READY win=23 pid=29
+
+[DESK-SHELL] soft shadow slot=22 mask=808x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=748x32 r=10 tint_a=206 (wallpaper blur)
+
+[SHM64] attach id=0x18 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=30 win=24 shm=24 size=240x150 alloc=1600x1200 at=442,164 count=24 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=29 win=23
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x15E4A000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=31, prio=2)
+[USER64] fork child user slot pid=0x1F slot=0x1D proc64=0x20
+[SYSCALL] fork() created child pid: 31
+[SHM64] attach id=0x18 pid=0x1E pages=0x753
+[HEPUUI] CONNECTED pid=30 win=24 shm=24 surface=240x150
+
+[WINMULTI] child=23 READY win=24 pid=30
+
+[FORKTRAMP] cpu=0x1 idx=0x20 pid=0x1F
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] soft shadow slot=22 mask=840x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=780x32 r=10 tint_a=206 (wallpaper blur)
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[DESK-SHELL] COMMIT first frame app_pid=30 win=24
+
+[SHM64] attach id=0x19 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=31 win=25 shm=25 size=240x150 alloc=1600x1200 at=302,76 count=25 ws=0 layout=FLOATING
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x1682B000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=32, prio=2)
+[USER64] fork child user slot pid=0x20 slot=0x1E proc64=0x21
+[SYSCALL] fork() created child pid: 32
+[FORKTRAMP] cpu=0x1 idx=0x21 pid=0x20
+[DESK-SHELL] soft shadow slot=22 mask=872x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=812x32 r=10 tint_a=206 (wallpaper blur)
+
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x1A pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=32 win=26 shm=26 size=240x150 alloc=1600x1200 at=372,120 count=26 ws=0 layout=FLOATING
+
+[SHM64] attach id=0x19 pid=0x1F pages=0x753
+[HEPUUI] CONNECTED pid=31 win=25 shm=25 surface=240x150
+
+[WINMULTI] child=24 READY win=25 pid=31
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x1720E000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=33, prio=2)
+[USER64] fork child user slot pid=0x21 slot=0x1F proc64=0x22
+[SYSCALL] fork() created child pid: 33
+[FORKTRAMP] cpu=0x1 idx=0x22 pid=0x21
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] soft shadow slot=22 mask=904x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=844x32 r=10 tint_a=206 (wallpaper blur)
+
+[DESK-SHELL] COMMIT first frame app_pid=31 win=25
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x1A pid=0x20 pages=0x753
+[HEPUUI] CONNECTED pid=32 win=26 shm=26 surface=240x150
+
+[WINMULTI] child=25 READY win=26 pid=32
+
+[SHM64] attach id=0x1B pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=33 win=27 shm=27 size=240x150 alloc=1600x1200 at=442,164 count=27 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=32 win=26
+
+[DESK-SHELL] soft shadow slot=22 mask=936x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=876x32 r=10 tint_a=206 (wallpaper blur)
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x17C24000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=34, prio=2)
+[USER64] fork child user slot pid=0x22 slot=0x20 proc64=0x23
+[SYSCALL] fork() created child pid: 34
+[FORKTRAMP] cpu=0x1 idx=0x23 pid=0x22
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x1C pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=34 win=28 shm=28 size=240x150 alloc=1600x1200 at=302,76 count=28 ws=0 layout=FLOATING
+
+[SHM64] attach id=0x1B pid=0x21 pages=0x753
+[HEPUUI] CONNECTED pid=33 win=27 shm=27 surface=240x150
+
+[WINMULTI] child=26 READY win=27 pid=33
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x185D9000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=35, prio=2)
+[USER64] fork child user slot pid=0x23 slot=0x21 proc64=0x24
+[SYSCALL] fork() created child pid: 35
+[FORKTRAMP] cpu=0x1 idx=0x24 pid=0x23
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[DESK-SHELL] soft shadow slot=22 mask=968x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=908x32 r=10 tint_a=206 (wallpaper blur)
+
+[DESK-SHELL] COMMIT first frame app_pid=33 win=27
+
+[SHM64] attach id=0x1D pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=35 win=29 shm=29 size=240x150 alloc=1600x1200 at=372,120 count=29 ws=0 layout=FLOATING
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x18FBD000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=36, prio=2)
+[USER64] fork child user slot pid=0x24 slot=0x22 proc64=0x25
+[SYSCALL] fork() created child pid: 36
+[FORKTRAMP] cpu=0x1 idx=0x25 pid=0x24
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[DESK-SHELL] soft shadow slot=22 mask=1000x92 blur_r=8 passes=3
+
+[SHM64] attach id=0x1C pid=0x22 pages=0x753
+[HEPUUI] CONNECTED pid=34 win=28 shm=28 surface=240x150
+
+[DESK-SHELL] glass slot=6 blur=940x32 r=10 tint_a=206 (wallpaper blur)
+
+[WINMULTI] child=27 READY win=28 pid=34
+
+[SHM64] attach id=0x1D pid=0x23 pages=0x753
+[HEPUUI] CONNECTED pid=35 win=29 shm=29 surface=240x150
+
+[WINMULTI] child=28 READY win=29 pid=35
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[SHM64] attach id=0x1E pid=0x65 pages=0x753
+[ASPACE] fork: user aspace copied pml4=0x19756000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[DESK-SHELL] CONNECT app_pid=36 win=30 shm=30 size=240x150 alloc=1600x1200 at=442,164 count=30 ws=0 layout=FLOATING
+
+[PROC64] Created process: fork_child (pid=37, prio=2)
+[DESK-SHELL] COMMIT first frame app_pid=34 win=28
+
+[USER64] fork child user slot pid=0x25 slot=0x23 proc64=0x26
+[DESK-SHELL] COMMIT first frame app_pid=35 win=29
+
+[SYSCALL] fork() created child pid: 37
+[FORKTRAMP] cpu=0x1 idx=0x26 pid=0x25
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x19C04000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=38, prio=2)
+[USER64] fork child user slot pid=0x26 slot=0x24 proc64=0x27
+[SYSCALL] fork() created child pid: 38
+[DESK-SHELL] soft shadow slot=22 mask=1032x92 blur_r=8 passes=3
+
+[FORKTRAMP] cpu=0x1 idx=0x27 pid=0x26
+[DESK-SHELL] glass slot=6 blur=972x32 r=10 tint_a=206 (wallpaper blur)
+
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[SHM64] attach id=0x1F pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=37 win=31 shm=31 size=240x150 alloc=1600x1200 at=302,76 count=31 ws=0 layout=FLOATING
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x1E pid=0x24 pages=0x753
+[HEPUUI] CONNECTED pid=36 win=30 shm=30 surface=240x150
+
+[WINMULTI] child=29 READY win=30 pid=36
+
+[SHM64] attach id=0x1F pid=0x25 pages=0x753
+[HEPUUI] CONNECTED pid=37 win=31 shm=31 surface=240x150
+
+[WINMULTI] child=30 READY win=31 pid=37
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x400093C6 ursp=0x6FFFEF28 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0x0 w0x7=0x0
+[FORKDBG] proc_pml4=0x70C0000 cr3=0x70C0000
+[ASPACE] fork: user aspace copied pml4=0x1A5F4000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=39, prio=2)
+[USER64] fork child user slot pid=0x27 slot=0x25 proc64=0x28
+[SYSCALL] fork() created child pid: 39
+[FORKTRAMP] cpu=0x1 idx=0x28 pid=0x27
+[HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+
+[DESK-SHELL] soft shadow slot=22 mask=1064x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=1004x32 r=10 tint_a=206 (wallpaper blur)
+
+[HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+
+[SHM64] attach id=0x20 pid=0x65 pages=0x753
+[DESK-SHELL] CONNECT app_pid=38 win=32 shm=32 size=240x150 alloc=1600x1200 at=372,120 count=32 ws=0 layout=FLOATING
+
+[DESK-SHELL] COMMIT first frame app_pid=36 win=30
+
+[DESK-SHELL] COMMIT first frame app_pid=37 win=31
+
+[DESK-SHELL] reject CONNECT pid=39 reason=window-table-full max=32 n=32
+
+[WINMULTI] forked=33 done
+
+[SHM64] attach id=0x20 pid=0x26 pages=0x753
+[HEPUUI] CONNECTED pid=38 win=32 shm=32 surface=240x150
+
+[WINMULTI] child=31 READY win=32 pid=38
+
+[DESK-SHELL] soft shadow slot=22 mask=1096x92 blur_r=8 passes=3
+
+[DESK-SHELL] glass slot=6 blur=1036x32 r=10 tint_a=206 (wallpaper blur)
+
+[DESK-SHELL] COMMIT first frame app_pid=38 win=32
+
+[DESK-SHELL] launch request /bin/logd.elf
+
+[DESK-SHELL] logd worker requested tick=600
+
+[SYSCALL] fork() called
+[FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x4003B1B6 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
+[FORKDBG] proc_pml4=0x4432000 cr3=0x4432000
+[ASPACE] fork: user aspace copied pml4=0x1B01C000 pd1[128] parent=0x0 child=0x0
+[SYSCALL] fork: cloned user address space
+[PROC64] Created process: fork_child (pid=40, prio=2)
+[USER64] fork child user slot pid=0x28 slot=0x26 proc64=0x29
+[SYSCALL] fork() created child pid: 40
+[DESK-SHELL] launch pid=40 target=/bin/logd.elf
+
+[FORKTRAMP] cpu=0x1 idx=0x29 pid=0x28
+[EXECVE] enter path=/bin/logd.elf pidx=41 ppid=40 slot=38
+[SYSCALL] execve() -> hepu_exec: /bin/logd.elf envc=0
+[USER64] exec: /bin/logd.elf
+[USER64] exec: read 18544 bytes
+[USER64] exec: entry=0x0000000040000D60
+[ELF64] Loading ELF64: entry=0x40000D60, phdr=0x4
+[ELF64] Total memory needed: 0x15000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x2A17, memsz=0x2A17
+[ELF64] Segment 0x1: vaddr=0x40003000, filesz=0x1E0, memsz=0x1E0
+[ELF64] Segment 0x2: vaddr=0x40004000, filesz=0x0, memsz=0x10F80
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 21 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/logd.elf (PID=139, entry=0x0000000040000D60)
+[USER64] exec: process created (PID=139)
+[UPROC] pid=139 slot=39 active=1
+[USER64] Switching to user process /bin/logd.elf (CR3=0x000000001BD68000)
+[LOGD] consumed=16 wrote=/var/log/hepu/20261228.log bytes=1352 last_seq=16 read=0 recover=0 remote=0/0
+
+
+[SYSCALL64] fork-child exit pidx=41 code=0 curidx=41 retrip=1073745269

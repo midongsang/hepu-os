@@ -3470,6 +3470,39 @@ int main(void)
             }
             if (kind == HDESK_EV_MOUSE) {
                 g_last_mx = x; g_last_my = y;
+                /* P2-2: signed 滚轮增量放在 code（正=上滚）；目录树/列表/网格/查看器。 */
+                int wheel = code;
+                if (wheel != 0) {
+                    if (g_view_open) {
+                        int steps = wheel > 0 ? wheel : -wheel;
+                        if (steps > 3) steps = 3;
+                        for (int k = 0; k < steps; k++) viewer_scroll(wheel > 0 ? -3 : 3);
+                        printf("[FILES-GUI] wheel viewer delta=%d scroll=%d\n", wheel, g_view_scroll);
+                        g_need_draw = 1;
+                        continue;
+                    }
+                    if (g_prompt_open || g_confirm_del || g_props_open) continue;
+                    if (g_ctx_open) { g_need_draw = 1; continue; }
+                    if (g_tree_visible && x >= g_tree_x && x < g_tree_x + g_tree_w &&
+                        y >= g_tree_y && y < g_tree_y + g_tree_h) {
+                        int vis = g_tree_h / TREE_ROW_H; if (vis < 1) vis = 1;
+                        int old = g_tree_scroll;
+                        g_tree_scroll -= wheel;
+                        if (g_tree_scroll > g_tree_n - vis) g_tree_scroll = g_tree_n - vis;
+                        if (g_tree_scroll < 0) g_tree_scroll = 0;
+                        printf("[FILES-GUI] tree wheel delta=%d scroll=%d/%d\n",
+                               wheel, g_tree_scroll, g_tree_n - vis > 0 ? g_tree_n - vis : 0);
+                        if (old != g_tree_scroll) g_need_draw = 1;
+                        continue;
+                    }
+                    int steps = wheel > 0 ? wheel : -wheel;
+                    if (steps > 3) steps = 3;
+                    for (int k = 0; k < steps; k++)
+                        scroll_by(wheel > 0 ? -1 : 1);
+                    printf("[FILES-GUI] wheel delta=%d top=%d view=%s\n",
+                           wheel, g_scroll, g_grid_view ? "grid" : "list");
+                    continue;
+                }
                 int lbtn = (buttons & 1) != 0;
                 int rbtn = (buttons & 2) != 0;
                 int lp = lbtn && !(g_prev_buttons & 1);

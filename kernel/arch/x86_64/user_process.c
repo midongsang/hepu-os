@@ -237,8 +237,9 @@ typedef struct {
     int nested_exec_target;
 } user_process_t;
 
-/* V0.69.3 S2e: 桌面窗口上限 16, 每窗一个应用进程 + 桌面/日志/常驻服务留 8 槽 */
-#define MAX_USER_PROCS 24
+/* P2-2 S2e-2: 桌面窗口上限 32, 每窗一个应用进程 + 桌面/日志/常驻服务与
+ * 启动器 fork 临时槽共留 12 槽（32+12=44）；仍与 process64 64 槽留存余量。 */
+#define MAX_USER_PROCS 44
 user_process_t user_procs[MAX_USER_PROCS];
 static uint8_t g_proc_isolated[MAX_USER_PROCS];   /* 该槽位的页表是否为隔离模式（不改 user_process_t 布局） */
 

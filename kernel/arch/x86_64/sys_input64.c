@@ -4,6 +4,10 @@
  * keyboard64/USB 键盘缓冲与鼠标状态归一成同一个 20 字节事件。
  * 桌面 owner 存在时，64 位桌面主循环会跳过键盘消费（见 hsinput.c），
  * 因此这里的 keyboard64/USB 键盘读取不会被内核桌面抢走。
+ *
+ * P2-2 / OPEN-DESK-WHEEL-01：鼠标事件 code 字段携带 signed 滚轮增量
+ * （正=上滚/远离用户，负=下滚；每格通常为 ±1），布局仍固定 20 字节。
+ * 即使 x/y/buttons 未变，只要累计 wheel 非 0 也会上报一条鼠标事件。
  */
 
 #include <stdint.h>
@@ -33,6 +37,9 @@ extern void mouse64_update(int screen_width, int screen_height);
 extern void mouse64_get_pos(int *x, int *y);
 extern int  mouse64_get_left(void);
 extern int  mouse64_get_right(void);
+extern int  mouse64_get_wheel(void);
+extern int  usb64_mouse_get_wheel(void);
+extern int  usb64_tablet_get_wheel(void);
 
 static int      g_last_mouse_x = -100000;
 static int      g_last_mouse_y = -100000;
@@ -153,13 +160,21 @@ int64_t sys_input64_poll(int64_t user_buf, int64_t force,
         return 1;
     }
 
+    /* P2-2: 滚轮与坐标/按键同一优先级消费：tablet -> USB -> PS/2。
+     * 放在键盘分支之后，避免有按键事件时消费掉滚轮增量却未上报。 */
+    int wheel = 0;
+    if (usb64_tablet_available()) wheel = usb64_tablet_get_wheel();
+    else if (usb64_mouse_available()) wheel = usb64_mouse_get_wheel();
+    else if (!(xhci64_present() && xhci64_mouse_available()))
+        wheel = mouse64_get_wheel();
+
     if (force || x != g_last_mouse_x || y != g_last_mouse_y ||
-        buttons != g_last_buttons) {
+        buttons != g_last_buttons || wheel != 0) {
         g_last_mouse_x = x;
         g_last_mouse_y = y;
         g_last_buttons = buttons;
         ev.type = INPUT_UAPI_MOUSE;
-        ev.code = 0;
+        ev.code = (uint32_t)(int32_t)wheel;
         ev.x = x;
         ev.y = y;
         ev.buttons = buttons;

@@ -83,7 +83,7 @@ bash tools/demo.sh --img hepu64_uefi.img --shot 75
   `CENTER` 原尺寸居中），配置写入 `/data/k2_wallpaper`、`/data/k2_wallpaper_layout`（旧编号一次迁移）
   并在重启后保持，留边/底色随主题 1/2/3 联动；顶栏显示模式也可在 Settings 切换：`FULL`（默认 hpdesk
   全宽胶囊）/ `COMPACT`（三胶囊悬浮样式）/ `HIDDEN`（隐藏顶栏，窗口可上移），写 `/data/k2_topbar`
-  即时生效并重启保持，FULL/COMPACT 随主题 1/2/3 换色；顶栏左区 `APPS`（COMPACT 为 `HEPU` 胶囊）或空桌面空格可唤起 hpdesk 同源 500×350 独立程序启动器（搜索前缀过滤、6 列×3 行图标网格、方向键/回车/Esc/鼠标点选/滚动条），内置 6 应用与 16 个外部 HUG3 应用统一列出，外部应用沿用 `hepu-runapp`，缺库/启动失败时弹出模态 `LAUNCH FAILED` 对话框（`OK` 或 Enter/Esc 关闭）；鼠标滚轮滚动待输入 ABI 扩展（`OPEN-DESK-WHEEL-01`）；桌面失败/退出回退 80×25 帧缓冲文本控制台。
+  即时生效并重启保持，FULL/COMPACT 随主题 1/2/3 换色；顶栏左区 `APPS`（COMPACT 为 `HEPU` 胶囊）或空桌面空格可唤起 hpdesk 同源 500×350 独立程序启动器（搜索前缀过滤、6 列×3 行图标网格、方向键/回车/Esc/鼠标点选/滚动条），内置 6 应用与 16 个外部 HUG3 应用统一列出，外部应用沿用 `hepu-runapp`，缺库/启动失败时弹出模态 `LAUNCH FAILED` 对话框（`OK` 或 Enter/Esc 关闭）；鼠标滚轮已由 P2-2 扩展 64 位 `SYS_INPUT_POLL` 滚轮增量并接入侧栏/启动器/Files·Terminal·Tasks·Settings（`OPEN-DESK-WHEEL-01` 已关闭）；桌面失败/退出回退 80×25 帧缓冲文本控制台。
   `hpdesk` 保留为正统外观/能力基线，按
   [桌面外观迁入路线](docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md) 逐项迁入；
   控制中心、锁屏/口令登录、图形 OOBE 首启向导（S3b 切片1/2）、Settings Accounts 改密与登录账户切换（S3b 切片3）、CJK 字体回退与 English/中文实时切换（S3b 切片4）、ring3 拼音 IME 与 Settings Input 页/锁屏揭示解锁淡出（S3b 切片5）已迁入；实时天气等完整能力尚未迁入
@@ -169,7 +169,7 @@ M0 门禁稳定性），Legacy 10/10 + UEFI 3/3 与 `check_docs` 已过，待真
   摄像头、GPS、NVMe、Secure Boot 未对接；包管理/更新回滚/恢复、30 天不依赖宿主的长跑未做；
   安装器真机双盘、USB 写盘与高 LBA 真机、图标字体全量管线仍待收口。
 - **32 位**：默认 `udesk` 是最小 ring3 窗口合成器，不等于 64 位 `desk_shell` 桌面；
-- **64 位桌面边界**：文本回退控制台仅支持 ASCII 可见字符（中文无字形）；图形 OOBE 首启向导已接入 `desk_shell`（S3b 切片 2：无账户首启触发，`skip_oobe: 1` 保留兜底；切片 4 起支持选择语言即时预览中英文并中文化文案）；hpdesk 外观/壁纸/启动器/8 页设置中心/窗口管理与工作区/右键菜单/真实 resize-reflow/控制中心/通知/实时状态/电源菜单已迁入（S2/S3a），锁屏、口令登录、图形 OOBE（S3b 切片1/2）、Settings Accounts 改密与登录账户切换（S3b 切片3）、CJK 字体回退与 English/中文实时切换（S3b 切片4）已迁入，IME 模式/候选/词频、Settings Input 页三控件与锁屏揭示/解锁淡出已由 S3b 切片 5 迁入，但显示缩放与屏保、联网天气/桌面组件/系统工具套件（Device/Disk/Log）与 Notes/Terminal 深度仍未迁（OOBE 时区已落盘并由内核恢复，顶栏/Files 统一显示仍见 `OPEN-DESK-TZ-01`，Settings System 的日期时间/服务与启动/存储与更新仍待后端），CJK 已扩至 3813 字（新增界面中文仍需检查 cmap 覆盖）；S3d-1 已补 Tasks 结束任务、Files 文件动作/查看器、Editor、About，S3a 亮度/媒体/托盘/WiFi 软开关缺后端见 `OPEN-DESK-S3A-BACKEND-01`；单层右键菜单暂无多级子菜单故预测锥未启用，鼠标滚轮受 ring3 输入 ABI 限制待扩展（`OPEN-DESK-WHEEL-01`），极小车窗/拖拽实时重排边界见 `OPEN-DESK-TINY-REFLOW-01`，ext2 inode 属性跨调用 RMW 残留见 `OPEN-FS-INODE-ATTR-01`；
+- **64 位桌面边界**：文本回退控制台仅支持 ASCII 可见字符（中文无字形）；图形 OOBE 首启向导已接入 `desk_shell`（S3b 切片 2：无账户首启触发，`skip_oobe: 1` 保留兜底；切片 4 起支持选择语言即时预览中英文并中文化文案）；hpdesk 外观/壁纸/启动器/8 页设置中心/窗口管理与工作区/右键菜单/真实 resize-reflow/控制中心/通知/实时状态/电源菜单已迁入（S2/S3a），窗口管理高级版（32 窗/9 工作区/六布局与窗口规则/Columns 横向滚动/Win+D/Ctrl+W）与滚轮 ABI 已由 P2-2 迁入，锁屏、口令登录、图形 OOBE（S3b 切片1/2）、Settings Accounts 改密与登录账户切换（S3b 切片3）、CJK 字体回退与 English/中文实时切换（S3b 切片4）已迁入，IME 模式/候选/词频、Settings Input 页三控件与锁屏揭示/解锁淡出已由 S3b 切片 5 迁入，但显示缩放与屏保、联网天气/桌面组件/系统工具套件（Device/Disk/Log）与 Notes/Terminal 深度仍未迁（OOBE 时区已落盘并由内核恢复，顶栏/Files 统一显示仍见 `OPEN-DESK-TZ-01`，Settings System 的日期时间/服务与启动/存储与更新仍待后端），CJK 已扩至 3813 字（新增界面中文仍需检查 cmap 覆盖）；S3d-1 已补 Tasks 结束任务、Files 文件动作/查看器、Editor、About，S3a 亮度/媒体/托盘/WiFi 软开关缺后端见 `OPEN-DESK-S3A-BACKEND-01`；单层右键菜单暂无多级子菜单故预测锥未启用，鼠标滚轮已由 P2-2 接入侧栏/启动器/Columns/应用（`OPEN-DESK-WHEEL-01` 已关闭；Tasks 夹具未超行数只验证路由+夹紧，Settings System 浮层滚轮未单独截图），极小车窗/拖拽实时重排边界见 `OPEN-DESK-TINY-REFLOW-01`，ext2 inode 属性跨调用 RMW 残留见 `OPEN-FS-INODE-ATTR-01`；
   `/proc` 目前只有 4 个只读文件，复杂 Linux 程序长尾 syscall 仍需按真实程序补齐。
 - **工程与工具链**：CI 目前只覆盖构建 + QEMU 启动冒烟；完整 `gate64`/G1/G4 仍依赖本地
   构建缓存与脚本；原生 GUI SDK 与从零复现全工具链的门禁尚未完成。

@@ -421,9 +421,9 @@ static pipe_t g_pipes[MAX_PIPES];
 
 /* 安全修复：文件描述符表按用户进程槽位隔离。
  * 旧实现是全局单表，任意进程可对其他进程打开的 fd 做 read/write/close/lseek。
- * 下标 = 当前用户进程槽位（user_process.c 的 MAX_USER_PROCS=8），最后一张表给
+ * 下标 = 当前用户进程槽位（user_process.c 的 MAX_USER_PROCS=44），最后一张表给
  * "无当前用户进程"（内核上下文）。fork 子线程共享父进程的槽位，行为与之前一致。 */
-#define MAX_FD_TABLES 25 /* V0.69.3 S2e: 24 用户进程槽 + 1 个无槽回退表（与 MAX_USER_PROCS 对齐） */
+#define MAX_FD_TABLES 45 /* P2-2 S2e-2: 44 用户进程槽 + 1 个无槽回退表（与 MAX_USER_PROCS 对齐） */
 #define MAX_OPEN_DESCS (MAX_FD_TABLES * MAX_FILES)
 extern int user_process_get_current_slot(void);
 static sys_file_t sys_files_tbl[MAX_FD_TABLES][MAX_FILES];
@@ -3720,7 +3720,9 @@ typedef struct {
 } fork_snap_t;
 typedef char fork_snap_layout_check[(sizeof(fork_snap_t) == 224) ? 1 : -1];
 
-#define FORK_SNAP_SLOTS 32
+/* P2-2: 必须覆盖 PROCESS64_MAX_SLOTS(64)，32 槽会在第 33 个用户进程 fork 时
+ * 以 bad child slot 失败，导致 32 窗口上限永远无法达成。 */
+#define FORK_SNAP_SLOTS 64
 static fork_snap_t g_fork_snaps[FORK_SNAP_SLOTS];
 /* M2-07: fork 子进程的 FS_BASE（glibc TLS）。fork_trampoline 直接 sysret 进用户态，
  * 不经过 user_process_switch 的 wrmsr 恢复，于是子进程带着 AP 上的残留 FS_BASE

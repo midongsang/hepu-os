@@ -7,10 +7,14 @@
  *
  * 布局固定为 20 字节：type/code/x/y/buttons 各 4 字节。用户态头文件
  * user/libhepu/include/hepu/input.h 必须逐字段保持一致，不能单独加字段。
+ *
+ * P2-2: 64 位 SYS_INPUT_POLL 的鼠标事件把 signed 滚轮增量放在 code
+ * （正=上滚，负=下滚），不改变结构大小；32 位遗留 sys_input.c 恒为 0。
+ * buttons 低 8 位仍为鼠标按钮，高 4 位在键盘事件中携带修饰键。
  */
 typedef struct input_uapi_event {
     uint32_t type;      /* INPUT_UAPI_KEY / INPUT_UAPI_MOUSE */
-    uint32_t code;      /* 键盘：ASCII；鼠标：0 */
+    uint32_t code;      /* 键盘：ASCII；鼠标：signed 滚轮增量（0=无滚轮） */
     int32_t  x;         /* 鼠标绝对 X；键盘事件时为当前鼠标位置 */
     int32_t  y;
     uint32_t buttons;   /* 鼠标按钮位图；键盘事件时为当前按钮 */
