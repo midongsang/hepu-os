@@ -1,142 +1,258 @@
 /* ============================================================================
- * HepuOS K1 — calculator_gui：从内核 app 迁出的 64 位用户态计算器
- *
- * 独立 PID 进程，不调用 SYS_FB_xxx / SYS_INPUT_POLL；只依赖 libhepuui 的
- * 窗口协议。鼠标点击按钮、键盘数字/运算符/Enter/C/Backspace/ESC 均可操作。
+ * HepuOS P1-3 — calculator_gui：hpdesk Calculator 对齐
+ * 5×4 20 键（含 . < +-），内部以“分”为单位的定点整数运算（两位小数）。
+ * 鼠标点击或键盘数字/运算符/./Enter/C/Backspace/N(正负号)/ESC 操作。
  * ========================================================================== */
 #include "ulib.h"
 #include "hepu/desk.h"
 
 #define WIN_W 360
-#define WIN_H 400
+#define WIN_H 460
 #define PAD   12
 #define GAP   8
-#define GRID_Y 78
 #define FOOT_H 20
+#define ENTRY_MAX 12
+#define KEY_ROWS 5
+#define KEY_COLS 4
+#define KEY_N (KEY_ROWS * KEY_COLS)
 
-static int g_acc;
-static int g_left;
-static int g_cur;
-static int g_entering;
-static int g_has_op;
+static long long g_acc;
+static char g_entry[24] = "0";
+static char g_expr[64];
 static char g_op;
-static int g_err;
+static int g_new_entry = 1;
+static int g_err; /* 0=none 1=divide by zero 2=overflow */
 static int g_prev_buttons;
-static char g_expr[80];
 
-static const char *g_keys[16] = {
+static const char *g_keys[KEY_N] = {
     "7", "8", "9", "/",
     "4", "5", "6", "*",
     "1", "2", "3", "-",
-    "0", "C", "=", "+"
+    "0", ".", "=", "+",
+    "C", "<", "+-", ""
 };
 
-static void fmt_int(int v, char *out)
+static void copy_str(char *d, int cap, const char *s)
 {
-    char tmp[16];
-    int n = 0;
-    unsigned int u;
-    if (v < 0) { *out++ = '-'; u = (unsigned int)(-(v + 1)) + 1u; }
-    else u = (unsigned int)v;
-    if (u == 0) tmp[n++] = '0';
-    while (u > 0) { tmp[n++] = (char)('0' + (u % 10u)); u /= 10u; }
-    while (n > 0) *out++ = tmp[--n];
-    *out = 0;
+    int i = 0;
+    for (; s && s[i] && i < cap - 1; i++) d[i] = s[i];
+    d[i] = 0;
 }
 
-static int apply_op(int a, int b, char op, int *ok)
+static long long calc_parse_cents(const char *s)
 {
-    *ok = 1;
-    switch (op) {
-    case '+': return a + b;
-    case '-': return a - b;
-    case '*': return a * b;
-    case '/':
-        if (b == 0) { *ok = 0; return 0; }
-        return a / b;
-    default: return b;
+    int neg = 0, seen_dot = 0, frac = 0;
+    long long whole = 0, cents = 0;
+    if (!s || !s[0]) return 0;
+    if (*s == '-') { neg = 1; s++; }
+    while (*s) {
+        if (*s == '.') { seen_dot = 1; s++; continue; }
+        if (*s < '0' || *s > '9') { s++; continue; }
+        if (!seen_dot) whole = whole * 10 + (*s - '0');
+        else if (frac < 2) { cents = cents * 10 + (*s - '0'); frac++; }
+        s++;
     }
+    if (frac == 1) cents *= 10;
+    long long v = whole * 100 + cents;
+    return neg ? -v : v;
 }
 
-static int current_value(void)
+static void fmt_cents(long long v, char *out)
 {
-    return g_entering ? g_cur : g_acc;
+    char tmp[32];
+    int i = 0, j = 0, neg = 0;
+    if (v < 0) { neg = 1; v = -v; }
+    long long whole = v / 100, frac = v % 100;
+    if (whole == 0) tmp[i++] = '0';
+    while (whole > 0) { tmp[i++] = (char)('0' + whole % 10); whole /= 10; }
+    if (neg) out[j++] = '-';
+    while (i > 0) out[j++] = tmp[--i];
+    if (frac) {
+        out[j++] = '.';
+        out[j++] = (char)('0' + (frac / 10) % 10);
+        if (frac % 10) out[j++] = (char)('0' + frac % 10);
+    }
+    out[j] = 0;
 }
 
 static void reset_calc(void)
 {
-    g_acc = 0; g_left = 0; g_cur = 0;
-    g_entering = 0; g_has_op = 0; g_op = 0; g_err = 0;
+    g_acc = 0;
+    copy_str(g_entry, sizeof(g_entry), "0");
+    g_expr[0] = 0;
+    g_op = 0;
+    g_new_entry = 1;
+    g_err = 0;
 }
 
-static void display_str(char *out)
+static void set_result(long long v)
 {
-    if (g_err) { strcpy(out, "ERROR"); return; }
-    int v = g_entering ? g_cur : g_acc;
-    fmt_int(v, out);
+    fmt_cents(v, g_entry);
+    g_new_entry = 1;
+}
+
+static int apply_pending(void)
+{
+    long long b = calc_parse_cents(g_entry);
+    if (!g_op) { g_acc = b; return 0; }
+    long long r = g_acc;
+    switch (g_op) {
+    case '+':
+        r = g_acc + b;
+        if (r > 900000000000000000LL || r < -900000000000000000LL) {
+            g_err = 2;
+            copy_str(g_entry, sizeof(g_entry), "Error");
+            printf("[CALC-GUI] ERROR overflow op=+ acc=%lld b=%lld\n", g_acc, b);
+            return -1;
+        }
+        break;
+    case '-':
+        r = g_acc - b;
+        if (r > 900000000000000000LL || r < -900000000000000000LL) {
+            g_err = 2;
+            copy_str(g_entry, sizeof(g_entry), "Error");
+            printf("[CALC-GUI] ERROR overflow op=- acc=%lld b=%lld\n", g_acc, b);
+            return -1;
+        }
+        break;
+    case '*': {
+        /* 分定点乘法：(acc*b)/100，拆成 q*b + (rem*b)/100 避免 64 位溢出。 */
+        long long q = g_acc / 100, rem = g_acc % 100;
+        long long lim = 4000000000000000000LL;
+        unsigned long long aq = q < 0 ? (unsigned long long)(-q) : (unsigned long long)q;
+        unsigned long long ab = b < 0 ? (unsigned long long)(-b) : (unsigned long long)b;
+        int bad = 0;
+        if (aq != 0 && ab != 0 && aq > (unsigned long long)lim / ab) bad = 1;
+        if (bad) {
+            g_err = 2;
+            copy_str(g_entry, sizeof(g_entry), "Error");
+            printf("[CALC-GUI] ERROR overflow op=* acc=%lld b=%lld\n", g_acc, b);
+            return -1;
+        }
+        long long p = q * b + (rem * b) / 100;
+        if (p > 900000000000000000LL || p < -900000000000000000LL) {
+            g_err = 2;
+            copy_str(g_entry, sizeof(g_entry), "Error");
+            printf("[CALC-GUI] ERROR overflow op=* acc=%lld b=%lld\n", g_acc, b);
+            return -1;
+        }
+        r = p;
+        break;
+    }
+    case '/':
+        if (b == 0) {
+            g_err = 1;
+            copy_str(g_entry, sizeof(g_entry), "Error");
+            printf("[CALC-GUI] ERROR divide by zero\n");
+            return -1;
+        } else {
+            /* (acc*100)/b = (acc/b)*100 + ((acc%b)*100)/b，避免 acc*100 溢出。 */
+            long long q = g_acc / b, rem = g_acc % b;
+            if (q > 9000000000000000LL || q < -9000000000000000LL) {
+                g_err = 2;
+                copy_str(g_entry, sizeof(g_entry), "Error");
+                printf("[CALC-GUI] ERROR overflow op=/ acc=%lld b=%lld\n", g_acc, b);
+                return -1;
+            }
+            long long p = q * 100 + (rem * 100) / b;
+            if (p > 900000000000000000LL || p < -900000000000000000LL) {
+                g_err = 2;
+                copy_str(g_entry, sizeof(g_entry), "Error");
+                printf("[CALC-GUI] ERROR overflow op=/ acc=%lld b=%lld\n", g_acc, b);
+                return -1;
+            }
+            r = p;
+        }
+        break;
+    default: r = b; break;
+    }
+    g_acc = r;
+    set_result(r);
+    return 0;
 }
 
 static void press_digit(int digit)
 {
     if (g_err) reset_calc();
-    if (!g_entering) { g_cur = digit; g_entering = 1; }
-    else if (g_cur < 100000000 && g_cur > -100000000) {
-        g_cur = g_cur * 10 + digit;
+    if (g_new_entry) {
+        g_entry[0] = (char)('0' + digit);
+        g_entry[1] = 0;
+        g_new_entry = 0;
+    } else {
+        int n = (int)strlen(g_entry);
+        if (n < ENTRY_MAX) {
+            g_entry[n] = (char)('0' + digit);
+            g_entry[n + 1] = 0;
+        }
     }
-    printf("[CALC-GUI] INPUT digit=%d value=%d\n", digit, g_cur);
+    printf("[CALC-GUI] INPUT digit=%d entry=%s\n", digit, g_entry);
+}
+
+static void press_dot(void)
+{
+    if (g_err) reset_calc();
+    if (g_new_entry) {
+        copy_str(g_entry, sizeof(g_entry), "0.");
+        g_new_entry = 0;
+        printf("[CALC-GUI] INPUT dot entry=%s\n", g_entry);
+        return;
+    }
+    int has_dot = 0;
+    for (int i = 0; g_entry[i]; i++) if (g_entry[i] == '.') has_dot = 1;
+    int n = (int)strlen(g_entry);
+    if (!has_dot && n < ENTRY_MAX) {
+        g_entry[n] = '.';
+        g_entry[n + 1] = 0;
+    }
+    printf("[CALC-GUI] INPUT dot entry=%s\n", g_entry);
 }
 
 static void press_op(char op)
 {
     if (g_err) return;
-    if (g_has_op && g_entering) {
-        int ok = 0;
-        int res = apply_op(g_left, g_cur, g_op, &ok);
-        if (!ok) { g_err = 1; printf("[CALC-GUI] ERROR divide by zero\n"); return; }
-        g_left = res;
-        g_acc = res;
-    } else if (!g_has_op) {
-        g_left = current_value();
-        g_acc = g_left;
+    if (g_op && !g_new_entry) {
+        if (apply_pending() != 0) return;
+    } else if (!g_op) {
+        g_acc = calc_parse_cents(g_entry);
     }
     g_op = op;
-    g_has_op = 1;
-    g_entering = 0;
-    printf("[CALC-GUI] OP %c acc=%d\n", op, g_acc);
+    copy_str(g_expr, sizeof(g_expr), g_entry);
+    int n = (int)strlen(g_expr);
+    if (n < (int)sizeof(g_expr) - 2) {
+        g_expr[n] = op;
+        g_expr[n + 1] = 0;
+    }
+    g_new_entry = 1;
+    printf("[CALC-GUI] OP %c acc=%lld expr=%s\n", op, g_acc, g_expr);
 }
 
 static void press_equals(void)
 {
     if (g_err) return;
-    if (!g_has_op) {
-        g_acc = current_value();
-        g_entering = 0;
-        printf("[CALC-GUI] RESULT %d\n", g_acc);
+    if (!g_op) {
+        g_acc = calc_parse_cents(g_entry);
+        fmt_cents(g_acc, g_entry);
+        g_new_entry = 1;
+        g_expr[0] = 0;
+        printf("[CALC-GUI] RESULT %s\n", g_entry);
+        g_acc = calc_parse_cents(g_entry);
         return;
     }
-    int b = g_entering ? g_cur : g_left;
-    int ok = 0;
-    int res = apply_op(g_left, b, g_op, &ok);
-    if (!ok) {
-        g_err = 1;
-        printf("[CALC-GUI] ERROR divide by zero\n");
+    long long left = g_acc;
+    char op = g_op;
+    long long b = calc_parse_cents(g_entry);
+    if (apply_pending() != 0) {
+        g_expr[0] = 0;
+        g_op = 0;
         return;
     }
-    /* 拼一行人可读的表达式日志 */
-    char *p = g_expr;
-    const char *pre = "[CALC-GUI] EXPR ";
-    while (*pre) *p++ = *pre++;
-    fmt_int(g_left, p); while (*p) p++;
-    *p++ = ' '; *p++ = g_op; *p++ = ' ';
-    fmt_int(b, p); while (*p) p++;
-    *p++ = ' '; *p++ = '='; *p++ = ' ';
-    fmt_int(res, p); while (*p) p++;
-    *p = 0;
-    printf("%s\n", g_expr);
-    g_acc = res;
-    g_left = res;
-    g_has_op = 0;
-    g_entering = 0;
+    char lb[32], bb[32], rb[32];
+    fmt_cents(left, lb);
+    fmt_cents(b, bb);
+    fmt_cents(g_acc, rb);
+    printf("[CALC-GUI] EXPR %s %c %s = %s\n", lb, op, bb, rb);
+    g_op = 0;
+    g_expr[0] = 0;
 }
 
 static void press_clear(void)
@@ -147,34 +263,77 @@ static void press_clear(void)
 
 static void press_backspace(void)
 {
-    if (g_err) { reset_calc(); return; }
-    if (!g_entering) return;
-    g_cur /= 10;
-    if (g_cur == 0) { g_cur = 0; }
-    printf("[CALC-GUI] BACKSPACE value=%d\n", g_cur);
+    if (g_new_entry || g_err) {
+        reset_calc();
+        printf("[CALC-GUI] BACKSPACE reset entry=%s\n", g_entry);
+        return;
+    }
+    int n = (int)strlen(g_entry);
+    if (n <= 1) copy_str(g_entry, sizeof(g_entry), "0");
+    else g_entry[n - 1] = 0;
+    printf("[CALC-GUI] BACKSPACE entry=%s\n", g_entry);
+}
+
+static void press_sign(void)
+{
+    if (g_err) return;
+    int n = (int)strlen(g_entry);
+    if (n == 1 && g_entry[0] == '0') return;
+    if (g_entry[0] == '-') {
+        for (int i = 0; i < n; i++) g_entry[i] = g_entry[i + 1];
+    } else if (n < ENTRY_MAX) {
+        for (int i = n + 1; i > 0; i--) g_entry[i] = g_entry[i - 1];
+        g_entry[0] = '-';
+    }
+    printf("[CALC-GUI] SIGN entry=%s\n", g_entry);
 }
 
 static void press_key_label(int idx)
 {
-    if (idx < 0 || idx >= 16) return;
-    const char *k = g_keys[idx];
-    char c = k[0];
-    if (c >= '0' && c <= '9') press_digit(c - '0');
-    else if (c == '+' || c == '-' || c == '*' || c == '/') press_op(c);
-    else if (c == '=') press_equals();
-    else if (c == 'C') press_clear();
+    if (idx < 0 || idx >= KEY_N) return;
+    const char *label = g_keys[idx];
+    if (!label || !label[0]) return;
+    if (label[0] >= '0' && label[0] <= '9' && label[1] == 0) {
+        press_digit(label[0] - '0');
+    } else if (label[0] == '.' && label[1] == 0) {
+        press_dot();
+    } else if (label[0] == 'C' && label[1] == 0) {
+        press_clear();
+    } else if (label[0] == '<' && label[1] == 0) {
+        press_backspace();
+    } else if (label[0] == '+' && label[1] == '-' && label[2] == 0) {
+        press_sign();
+    } else if (label[1] == 0 &&
+               (label[0] == '+' || label[0] == '-' || label[0] == '*' || label[0] == '/')) {
+        press_op(label[0]);
+    } else if (label[0] == '=' && label[1] == 0) {
+        press_equals();
+    }
 }
 
-/* S2g：按键网格按当前表面尺寸原生重排（不再缩放整张位图）。
- * 矮窗口（如 6 窗平铺）同步压缩显示区高度，避免按键盖住底栏。 */
+static int op_is_accent(const char *k)
+{
+    if (!k || !k[0]) return 0;
+    if (k[1] == 0 && (k[0] == '=' || k[0] == '+' || k[0] == '-' || k[0] == '*' || k[0] == '/'))
+        return 1;
+    return 0;
+}
+
+static int op_is_soft(const char *k)
+{
+    if (!k || !k[0]) return 0;
+    return k[0] == 'C' || k[0] == '<' || (k[0] == '+' && k[1] == '-' && k[2] == 0);
+}
+
 static void calc_layout(hdesk_t *d, int *disp_y, int *disp_h, int *grid_y, int *grid_h)
 {
     int h = d->surf.h;
     int dy = 8;
-    int dh = h < 320 ? 30 : 60;
+    int dh = h < 340 ? 42 : 76;
     int gy = dy + dh + 8;
     int avail = h - gy - FOOT_H - 2;
-    if (avail < 52) avail = 52;
+    int minh = GAP * (KEY_ROWS - 1) + KEY_ROWS * 12;
+    if (avail < minh) avail = minh;
     if (disp_y) *disp_y = dy;
     if (disp_h) *disp_h = dh;
     if (grid_y) *grid_y = gy;
@@ -186,11 +345,11 @@ static void rect_for_button(hdesk_t *d, int idx, int *rx, int *ry, int *rw, int 
     int w = d->surf.w;
     int grid_y, grid_h;
     calc_layout(d, NULL, NULL, &grid_y, &grid_h);
-    int bw = (w - PAD * 2 - GAP * 3) / 4;
+    int bw = (w - PAD * 2 - GAP * (KEY_COLS - 1)) / KEY_COLS;
     if (bw < 20) bw = 20;
-    int bh = (grid_h - GAP * 3) / 4;
+    int bh = (grid_h - GAP * (KEY_ROWS - 1)) / KEY_ROWS;
     if (bh < 12) bh = 12;
-    int col = idx % 4, row = idx / 4;
+    int col = idx % KEY_COLS, row = idx / KEY_COLS;
     *rx = PAD + col * (bw + GAP);
     *ry = grid_y + row * (bh + GAP);
     *rw = bw;
@@ -202,64 +361,77 @@ static void draw_ui(hdesk_t *d)
     int ww = d->surf.w, wh = d->surf.h;
     hdesk_fill_rect(d, 0, 0, ww, wh, HUI_COLOR_WINDOW);
 
-    /* 显示区 */
     int disp_y, disp_h;
     calc_layout(d, &disp_y, &disp_h, NULL, NULL);
-    hdesk_fill_rect(d, PAD, disp_y, ww - PAD * 2, disp_h, HUI_COLOR_FIELD);
-    hdesk_draw_frame(d, PAD, disp_y, ww - PAD * 2, disp_h, 2, HUI_COLOR_BORDER);
+    int dx = PAD, dw = ww - PAD * 2;
+    hdesk_fill_rect(d, dx, disp_y, dw, disp_h, HUI_COLOR_FIELD);
+    hdesk_draw_frame(d, dx, disp_y, dw, disp_h, 2, HUI_COLOR_BORDER);
+
+    /* 顶部表达式行（hpdesk：小号 dim 文本）。 */
+    const char *ex = g_expr[0] ? g_expr : " ";
+    hdesk_draw_text(d, dx + 10, disp_y + (disp_h < 60 ? 4 : 8), ex, 1, HUI_COLOR_MUTED);
+
+    /* 结果右对齐；Error 用错误色。 */
     char disp[24];
-    display_str(disp);
-    int px = 24;
+    if (g_err) copy_str(disp, sizeof(disp), "Error");
+    else copy_str(disp, sizeof(disp), g_entry);
+    int px = disp_h < 60 ? 18 : 26;
     int tw = hui_text_width(disp, px);
-    if (tw > ww - PAD * 2 - 24) {
-        px = 16;
+    if (tw > dw - 20) {
+        px = 14;
         tw = hui_text_width(disp, px);
     }
-    int tx = ww - PAD - 12 - tw;
-    if (tx < PAD + 8) tx = PAD + 8;
-    hui_draw_text_px(&d->surf, tx, disp_y + (disp_h - px) / 2, disp, px,
+    int tx = dx + dw - 12 - tw;
+    if (tx < dx + 8) tx = dx + 8;
+    int ty = disp_y + disp_h - px - (disp_h < 60 ? 3 : 10);
+    if (ty < disp_y + (disp_h < 60 ? 12 : 24)) ty = disp_y + (disp_h < 60 ? 12 : 24);
+    hui_draw_text_px(&d->surf, tx, ty, disp, px,
                      g_err ? HUI_COLOR_ERR : HUI_COLOR_TEXT);
 
-    /* 运算符提示 */
-    if (g_has_op && !g_err) {
-        char sym[4];
-        sym[0] = g_op; sym[1] = 0;
-        hdesk_draw_text(d, PAD + 6, disp_y + 6, sym, 1, HUI_COLOR_ACCENT);
-    }
-
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < KEY_N; i++) {
+        const char *k = g_keys[i];
+        if (!k[0]) continue;
         int rx, ry, rw, rh;
         rect_for_button(d, i, &rx, &ry, &rw, &rh);
-        const char *k = g_keys[i];
-        uint32_t bg = HUI_COLOR_BTN;
-        if (k[0] == 'C') bg = HUI_COLOR_ERR;
-        else if (k[0] == '=') bg = HUI_COLOR_OK;
-        else if (k[0] == '+' || k[0] == '-' || k[0] == '*' || k[0] == '/')
+        uint32_t bg, fg;
+        if (op_is_accent(k)) {
             bg = HUI_COLOR_ACCENT;
-        hdesk_fill_rect(d, rx, ry, rw, rh, bg);
-        hdesk_draw_frame(d, rx, ry, rw, rh, 2, HUI_COLOR_BORDER);
-        uint32_t fg = HUI_COLOR_TEXT;
-        if (k[0] == '+' || k[0] == '-' || k[0] == '*' || k[0] == '/')
             fg = hui_color_on_accent(HUI_COLOR_ACCENT);
-        else if (k[0] == 'C' || k[0] == '=') fg = HUI_COLOR_WINDOW;
-        int ty = ry + (rh - 21) / 2;
-        hui_draw_text_center(&d->surf, rx, ty, rw, k, 3, fg);
+        } else if (op_is_soft(k)) {
+            bg = HUI_COLOR_BORDER;
+            fg = HUI_COLOR_TEXT;
+        } else {
+            bg = HUI_COLOR_BTN;
+            fg = HUI_COLOR_TEXT;
+        }
+        hdesk_fill_rect(d, rx, ry, rw, rh, bg);
+        hdesk_draw_frame(d, rx, ry, rw, rh, 2,
+                         op_is_accent(k) ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
+        int fs = rh < 34 ? 2 : 3;
+        int glyph_h = fs == 2 ? 14 : 21;
+        int gy = ry + (rh - glyph_h) / 2;
+        hui_draw_text_center(&d->surf, rx, gy, rw, k, fs, fg);
+        /* +/- 符号在 3 倍字号下宽度足够；< 退格标签保持原样。 */
     }
-    hdesk_draw_text(d, PAD, wh - 14, "MOUSE OR KEYBOARD    ESC TO EXIT", 1,
-                    HUI_COLOR_MUTED);
+    const char *foot = ww < 300 ? "N +/-  ESC EXIT" : "MOUSE OR KEYBOARD   N +/-   ESC TO EXIT";
+    hdesk_draw_text(d, PAD, wh - 14, foot, 1, HUI_COLOR_MUTED);
 }
 
 static int handle_key_code(int code, int *quit)
 {
     if (code == 27 || code == 'q' || code == 'Q') { *quit = 1; return 1; }
     if (code >= '0' && code <= '9') { press_digit(code - '0'); return 1; }
+    if (code == '.') { press_dot(); return 1; }
     if (code == '+' || code == '-' || code == '*' || code == '/') {
         press_op((char)code);
         return 1;
     }
-    if (code == '=' || code == '\r' || code == '\n') { press_equals(); return 1; }
+    if (code == '=' || code == '\r' || code == '\n' || code == 0x1C) {
+        press_equals(); return 1;
+    }
     if (code == 'c' || code == 'C') { press_clear(); return 1; }
-    if (code == 8 || code == 127) { press_backspace(); return 1; }
+    if (code == 8 || code == 127 || code == 0x98) { press_backspace(); return 1; }
+    if (code == 'n' || code == 'N') { press_sign(); return 1; }
     return 0;
 }
 
@@ -276,7 +448,8 @@ int main(void)
     hdesk_set_resizable(&d, 1);
     draw_ui(&d);
     if (hdesk_commit(&d) != 0) printf("[CALC-GUI] WARN commit failed\n");
-    printf("[CALC-GUI] READY pid=%d win=%d shm=%d\n", getpid(), d.win_id, d.shm_id);
+    printf("[CALC-GUI] READY pid=%d win=%d shm=%d keys=%d cents=fixed2\n",
+           getpid(), d.win_id, d.shm_id, KEY_N);
 
     int quit = 0;
     int ticks = 0;
@@ -293,7 +466,8 @@ int main(void)
                 int pressed = (buttons & 1) && !(g_prev_buttons & 1);
                 g_prev_buttons = buttons;
                 if (pressed) {
-                    for (int i = 0; i < 16; i++) {
+                    for (int i = 0; i < KEY_N; i++) {
+                        if (!g_keys[i][0]) continue;
                         int rx, ry, rw, rh;
                         rect_for_button(&d, i, &rx, &ry, &rw, &rh);
                         if (hdesk_hit(x, y, rx, ry, rw, rh)) {

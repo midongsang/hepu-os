@@ -1,12 +1,10 @@
 /* ============================================================================
- * HepuOS S3d-1 — files_gui：ring3 文件管理器窗口（hpdesk 能力对齐）
- * 列表：类型/名称/修改日期/大小；左键目录进入、文本文件交 Editor、其它交只读查看器。
- * 右键行菜单：OPEN / VIEW / OPEN IN EDITOR / COPY / PASTE / RENAME / DELETE /
- *              PROPERTIES；空白菜单：NEW FILE / NEW FOLDER / PASTE / REFRESH。
- * 浮层：重命名/新建输入框、删除二次确认、属性（类型/时间/打开方式/权限位）、
- *       只读查看器（文本折行滚动 + PNG 缩放显示）。
- * 文件操作走内核真实 syscall：SYS_RENAME/SYS_UNLINK/SYS_MKDIR/SYS_RMDIR/
- * SYS_READDIR/SYS_CHMOD；目录复制/删除有深度与条目上限并如实报告失败。
+ * HepuOS P1-3 — files_gui：ring3 文件管理器（Files 基础增强）
+ * 基础：ROOT/DATA/BIN、路径栏、修改日期/大小、右键菜单、重命名/新建/
+ *       删除二次确认/属性（类型/时间/打开方式/权限）/只读查看器（文本+PNG）。
+ * P1-3：名称/日期/大小排序升降序、名称过滤、多选 marks（勾选/全选/批量
+ *       复制/批量删除）、网格视图 + PNG 缩略图缓存、复制/删除进度浮层与取消。
+ *       列表/网格都支持 PgUp/PgDn/方向键滚动与窗口原生重排。
  * ========================================================================== */
 #include "ulib.h"
 #include "hepu/desk.h"
@@ -16,9 +14,15 @@
 #define INIT_H 460
 static int g_win_w = INIT_W;
 static int g_win_h = INIT_H;
-#define MAX_ENT 14
-#define ROW_Y0 96
+#define MAX_ENT 48
+#define MAX_CLIP MAX_ENT
+#define MAX_THUMB 12
+#define THUMB_W 48
+#define THUMB_H 36
 #define ROW_H 23
+#define GRID_CW 108
+#define GRID_CH 82
+#define GRID_GAP 8
 #define O_WRONLY 1
 #define O_CREAT  0x40
 #define EDITOR_REQ "/data/k2_editor_request"
@@ -28,7 +32,27 @@ static const nav_t g_nav[3] = {
     {"ROOT", "/"}, {"DATA", "/data"}, {"BIN", "/bin"}
 };
 
+/* ------------------------------ 动态布局 ------------------------------ */
+static int g_nav_x[3];
+static int g_nav_w, g_nav_y, g_nav_h;
+static int g_refresh_x, g_refresh_y, g_refresh_w, g_refresh_h;
+static int g_view_x, g_sort_x, g_dir_x, g_all_x, g_ctrl_y, g_ctrl_h;
+static int g_ctrl_view_w, g_ctrl_sort_w, g_ctrl_dir_w, g_ctrl_all_w;
+static int g_path_x, g_path_y, g_path_w, g_path_h;
+static int g_head_y, g_row_y0, g_tb_rows;
+
+/* ------------------------------ 数据 ------------------------------ */
 static char g_path[160] = "/";
+static char g_raw_names[MAX_ENT][64];
+static char g_raw_types[MAX_ENT];
+static uint32_t g_raw_sizes[MAX_ENT];
+static uint32_t g_raw_modes[MAX_ENT];
+static uint32_t g_raw_mtime[MAX_ENT];
+static uint32_t g_raw_ctime[MAX_ENT];
+static int g_raw_count;
+static int g_total;
+
+/* 当前视图（排序 + 过滤后的可见条目，容量 MAX_ENT）。 */
 static char g_names[MAX_ENT][64];
 static char g_types[MAX_ENT];
 static uint32_t g_sizes[MAX_ENT];
@@ -37,31 +61,41 @@ static uint32_t g_mtime[MAX_ENT];
 static uint32_t g_ctime[MAX_ENT];
 static int g_count;
 static int g_status;
-static int g_total;
 static char g_err[80];
 static int g_need_draw;
 static int g_ticks;
+static int g_scroll;
+static unsigned char g_marked[MAX_ENT];
+
+enum { SORT_NAME = 0, SORT_DATE = 1, SORT_SIZE = 2 };
+static int g_sort_mode = SORT_NAME;
+static int g_sort_desc = 0;
+static int g_grid_view = 0;
+static char g_filter[48];
+static int g_filter_len;
+static int g_filter_focus;
 
 /* 右键菜单（动态项） */
 enum {
     ACT_NONE = 0, ACT_OPEN, ACT_VIEW, ACT_EDITOR, ACT_COPY, ACT_PASTE,
     ACT_RENAME, ACT_DELETE, ACT_PROPS, ACT_NEWFILE, ACT_NEWFOLDER,
-    ACT_REFRESH, ACT_CANCEL
+    ACT_REFRESH, ACT_CANCEL, ACT_MARK, ACT_COPY_MARKED, ACT_DELETE_MARKED,
+    ACT_CLEAR_MARKS
 };
 static int g_ctx_open;
-static int g_ctx_row;       /* -1=空白处 */
+static int g_ctx_row;
 static int g_ctx_x, g_ctx_y;
 static int g_ctx_n;
-static int g_ctx_ids[10];
-static char g_ctx_labels[10][24];
-#define CTX_W 176
+static int g_ctx_ids[14];
+static char g_ctx_labels[14][28];
+#define CTX_W 184
 #define CTX_ITEM_H 26
 
-/* 剪贴板（单文件/目录，复制非剪切） */
-static int g_clip_valid;
-static char g_clip_path[220];
-static char g_clip_name[64];
-static int g_clip_isdir;
+/* 剪贴板：单文件或 marks 批量复制（复制非剪切） */
+static int g_clip_count;
+static char g_clip_path[MAX_CLIP][220];
+static char g_clip_name[MAX_CLIP][64];
+static int g_clip_isdir[MAX_CLIP];
 
 /* 输入提示浮层 */
 enum { PR_NONE = 0, PR_RENAME, PR_NEWFILE, PR_NEWFOLDER };
@@ -74,7 +108,9 @@ static int g_prompt_len;
 
 /* 删除确认浮层 */
 static int g_confirm_del;
+static int g_confirm_mode; /* 0=单行 1=marked 批量 */
 static int g_confirm_row;
+static int g_confirm_count;
 static char g_confirm_name[64];
 
 /* 属性浮层 */
@@ -106,6 +142,33 @@ static wp_png_image_t g_view_img;
 static char g_vlines[VIEW_LINES][VIEW_LINE_CH];
 static int g_vline_count;
 #define VIEW_TEXT_MAX 4096
+
+/* PNG 缩略图缓存（网格视图） */
+typedef struct {
+    int valid;
+    int ok;
+    char key[220];
+    uint32_t px[THUMB_W * THUMB_H];
+} thumb_t;
+static thumb_t g_thumbs[MAX_THUMB];
+static int g_thumb_next;
+/* P1-3：网格首帧只画占位，PNG 解码放到已提交首帧之后逐张补；避免打开/粘贴
+ * 新目录时在清屏与解码之间长时间只显示空白窗口（实测 1024x768 PNG 解码约 1s）。 */
+static int g_thumb_pending;
+static char g_thumb_pending_path[220];
+
+/* 进度浮层与取消 */
+static hdesk_t *g_desk;
+static int g_prev_buttons;
+static int g_prog_active;
+static int g_prog_cancel;
+static int g_prog_done;
+static int g_prog_total;
+static int g_prog_ticks;
+static int g_prog_last_draw;
+static int g_prog_anim;
+static char g_prog_title[40];
+static char g_prog_detail[128];
 
 static int streq(const char *a, const char *b) { return strcmp(a, b) == 0; }
 
@@ -192,16 +255,220 @@ static int path_exists(const char *p)
     return stat_raw(p, &m, 0, 0, 0, 0) == 0;
 }
 
+static void files_layout(void)
+{
+    if (g_win_w >= 660) {
+        g_tb_rows = 1;
+        g_nav_w = 78; g_nav_y = 8; g_nav_h = 28;
+        for (int i = 0; i < 3; i++) g_nav_x[i] = 10 + i * 82;
+        g_refresh_w = 94; g_refresh_x = g_win_w - 104; g_refresh_y = 8; g_refresh_h = 28;
+        g_ctrl_y = 8; g_ctrl_h = 28;
+        g_view_x = 258; g_ctrl_view_w = 58;
+        g_sort_x = 320; g_ctrl_sort_w = 100;
+        g_dir_x = 424; g_ctrl_dir_w = 52;
+        g_all_x = 480; g_ctrl_all_w = 72;
+        g_path_x = 10; g_path_y = 42; g_path_w = g_win_w - 20; g_path_h = 26;
+        g_head_y = 78;
+        g_row_y0 = 96;
+    } else {
+        g_tb_rows = 2;
+        g_nav_w = 54; g_nav_y = 8; g_nav_h = 26;
+        for (int i = 0; i < 3; i++) g_nav_x[i] = 8 + i * 60;
+        g_refresh_w = 80; g_refresh_x = g_win_w - 88; g_refresh_y = 8; g_refresh_h = 26;
+        g_ctrl_y = 38; g_ctrl_h = 24;
+        g_view_x = 8; g_ctrl_view_w = 52;
+        g_sort_x = 66; g_ctrl_sort_w = 96;
+        g_dir_x = 168; g_ctrl_dir_w = 44;
+        g_all_x = 218; g_ctrl_all_w = 64;
+        g_path_x = 8; g_path_y = 66; g_path_w = g_win_w - 16; g_path_h = 24;
+        g_head_y = 94;
+        g_row_y0 = 108;
+    }
+}
+
+static void filter_rect(int *fx, int *fy, int *fw, int *fh)
+{
+    int w = g_win_w >= 660 ? 220 : (g_win_w >= 480 ? 160 : 128);
+    *fw = w;
+    *fx = g_win_w - g_path_x - w;
+    *fy = g_path_y;
+    *fh = g_path_h;
+}
+
+static int list_visible_rows(void)
+{
+    int bottom = g_win_h - 24;
+    int rows = (bottom - g_row_y0) / ROW_H;
+    if (rows < 1) rows = 1;
+    return rows;
+}
+
+static void grid_geom(int *cols, int *rows, int *top)
+{
+    int t = g_tb_rows == 2 ? 96 : 74;
+    int bottom = g_win_h - 24;
+    int area = bottom - t;
+    if (area < GRID_CH) area = GRID_CH;
+    int c = (g_win_w - 24 + GRID_GAP) / (GRID_CW + GRID_GAP);
+    if (c < 1) c = 1;
+    if (c > MAX_ENT) c = MAX_ENT;
+    int r = (area + GRID_GAP) / (GRID_CH + GRID_GAP);
+    if (r < 1) r = 1;
+    *cols = c;
+    *rows = r;
+    if (top) *top = t;
+}
+
+static int grid_item_at(int x, int y)
+{
+    int cols, rows, top;
+    grid_geom(&cols, &rows, &top);
+    if (x < 12 || y < top) return -1;
+    int col = (x - 12) / (GRID_CW + GRID_GAP);
+    int row = (y - top) / (GRID_CH + GRID_GAP);
+    if (col < 0 || col >= cols || row < 0 || row >= rows) return -1;
+    int cx = 12 + col * (GRID_CW + GRID_GAP);
+    int cy = top + row * (GRID_CH + GRID_GAP);
+    if (x >= cx + GRID_CW || y >= cy + GRID_CH) return -1;
+    if (cy + GRID_CH > g_win_h - 24) return -1;
+    int idx = g_scroll + row * cols + col;
+    if (idx < 0 || idx >= g_count) return -1;
+    return idx;
+}
+
+static void grid_cell_rect(int item, int *cx, int *cy)
+{
+    int cols, rows, top;
+    grid_geom(&cols, &rows, &top);
+    int rel = item - g_scroll;
+    if (rel < 0) rel = 0;
+    int col = rel % cols, row = rel / cols;
+    *cx = 12 + col * (GRID_CW + GRID_GAP);
+    *cy = top + row * (GRID_CH + GRID_GAP);
+}
+
+static void note_msg(const char *s);
+
+static void clear_marks(void)
+{
+    for (int i = 0; i < MAX_ENT; i++) g_marked[i] = 0;
+}
+
+static int marked_count(void)
+{
+    int n = 0;
+    for (int i = 0; i < g_count && i < MAX_ENT; i++) if (g_marked[i]) n++;
+    return n;
+}
+
+static void toggle_mark(int row)
+{
+    if (row < 0 || row >= g_count) return;
+    if (streq(g_names[row], "..")) { note_msg("CANNOT MARK .."); return; }
+    g_marked[row] = g_marked[row] ? 0 : 1;
+    printf("[FILES-GUI] mark row=%d name=%s marked=%d total=%d\n",
+           row, g_names[row], g_marked[row], marked_count());
+}
+
+static int name_cmp(const char *a, const char *b)
+{
+    int i = 0;
+    while (a[i] && b[i]) {
+        unsigned char ca = (unsigned char)a[i], cb = (unsigned char)b[i];
+        if (ca >= 'a' && ca <= 'z') ca = (unsigned char)(ca - 32);
+        if (cb >= 'a' && cb <= 'z') cb = (unsigned char)(cb - 32);
+        if (ca != cb) return ca < cb ? -1 : 1;
+        i++;
+    }
+    if (a[i]) return 1;
+    if (b[i]) return -1;
+    return 0;
+}
+
+static int filter_matches(const char *name)
+{
+    if (g_filter_len <= 0 || !g_filter[0]) return 1;
+    int nl = (int)strlen(name);
+    if (g_filter_len > nl) return 0;
+    for (int i = 0; i + g_filter_len <= nl; i++) {
+        int ok = 1;
+        for (int k = 0; k < g_filter_len; k++) {
+            unsigned char a = (unsigned char)name[i + k];
+            unsigned char b = (unsigned char)g_filter[k];
+            if (a >= 'a' && a <= 'z') a = (unsigned char)(a - 32);
+            if (b >= 'a' && b <= 'z') b = (unsigned char)(b - 32);
+            if (a != b) { ok = 0; break; }
+        }
+        if (ok) return 1;
+    }
+    return 0;
+}
+
+static int sort_cmp_raw(int ia, int ib)
+{
+    int c = 0;
+    if (g_sort_mode == SORT_DATE) {
+        if (g_raw_mtime[ia] != g_raw_mtime[ib])
+            c = g_raw_mtime[ia] < g_raw_mtime[ib] ? -1 : 1;
+    } else if (g_sort_mode == SORT_SIZE) {
+        if (g_raw_sizes[ia] != g_raw_sizes[ib])
+            c = g_raw_sizes[ia] < g_raw_sizes[ib] ? -1 : 1;
+    } else {
+        c = name_cmp(g_raw_names[ia], g_raw_names[ib]);
+    }
+    if (c == 0) c = name_cmp(g_raw_names[ia], g_raw_names[ib]);
+    return g_sort_desc ? -c : c;
+}
+
+/* 从 raw 数组重建当前可见列表（应用名称过滤与排序）。 */
+static void rebuild_view(void)
+{
+    int order[MAX_ENT];
+    int n = 0;
+    for (int i = 0; i < g_raw_count && i < MAX_ENT; i++) {
+        if (filter_matches(g_raw_names[i])) order[n++] = i;
+    }
+    for (int i = 1; i < n; i++) {
+        int key = order[i];
+        int j = i - 1;
+        while (j >= 0 && sort_cmp_raw(order[j], key) > 0) {
+            order[j + 1] = order[j];
+            j--;
+        }
+        order[j + 1] = key;
+    }
+    g_count = n;
+    for (int k = 0; k < n; k++) {
+        int r = order[k];
+        copy_str(g_names[k], 64, g_raw_names[r]);
+        g_types[k] = g_raw_types[r];
+        g_sizes[k] = g_raw_sizes[r];
+        g_modes[k] = g_raw_modes[r];
+        g_mtime[k] = g_raw_mtime[r];
+        g_ctime[k] = g_raw_ctime[r];
+    }
+    clear_marks();
+    g_scroll = 0;
+    g_ctx_open = 0;
+}
+
 static void load_dir(const char *path)
 {
-    static char buf[4096];
+    static char buf[8192];
+    g_raw_count = 0;
     g_count = 0;
+    g_total = 0;
     g_status = 0;
     g_err[0] = 0;
     g_ctx_open = 0;
     g_props_open = 0;
     g_prompt_open = 0;
     g_confirm_del = 0;
+    g_view_open = 0;
+    g_scroll = 0;
+    clear_marks();
+    /* 缩略图缓存按完整路径复用（LRU 覆盖），不随刷新/切目录整批作废。 */
+    g_thumb_pending = 0;
     int n = (int)syscall3(SYS_READDIR, (uint64_t)(uintptr_t)path,
                           (uint64_t)(uintptr_t)buf, sizeof(buf));
     if (n < 0) {
@@ -209,7 +476,6 @@ static void load_dir(const char *path)
         g_status = 1;
         return;
     }
-    g_total = 0;
     int off = 0;
     while (off + 2 < n) {
         const char *name = buf + off;
@@ -220,22 +486,36 @@ static void load_dir(const char *path)
         off += nl + 3;
         if (nl == 0 || streq(name, ".")) continue;
         g_total++;
-        if (g_count < MAX_ENT) {
+        if (g_raw_count < MAX_ENT) {
+            int r = g_raw_count;
             int k = 0;
-            for (; k < nl && k < 63; k++) g_names[g_count][k] = name[k];
-            g_names[g_count][k] = 0;
-            g_types[g_count] = t;
-            g_sizes[g_count] = 0;
-            g_modes[g_count] = 0;
-            g_mtime[g_count] = 0;
-            g_ctime[g_count] = 0;
+            for (; k < nl && k < 63; k++) g_raw_names[r][k] = name[k];
+            g_raw_names[r][k] = 0;
+            g_raw_types[r] = t;
+            g_raw_sizes[r] = 0;
+            g_raw_modes[r] = 0;
+            g_raw_mtime[r] = 0;
+            g_raw_ctime[r] = 0;
             char full[220];
-            path_join(full, sizeof(full), path, g_names[g_count]);
-            (void)stat_raw(full, &g_modes[g_count], &g_sizes[g_count],
-                           &g_mtime[g_count], &g_ctime[g_count], 0);
-            g_count++;
+            path_join(full, sizeof(full), path, g_raw_names[r]);
+            (void)stat_raw(full, &g_raw_modes[r], &g_raw_sizes[r],
+                           &g_raw_mtime[r], &g_raw_ctime[r], 0);
+            g_raw_count++;
         }
     }
+    rebuild_view();
+}
+
+static void navigate_to(const char *path)
+{
+    copy_str(g_path, sizeof(g_path), path);
+    g_filter[0] = 0;
+    g_filter_len = 0;
+    g_filter_focus = 0;
+    g_scroll = 0;
+    printf("[FILES-GUI] cd %s\n", g_path);
+    load_dir(g_path);
+    g_need_draw = 1;
 }
 
 static void fmt_time(uint32_t ts, char *out, int cap)
@@ -355,7 +635,6 @@ static void note_msg(const char *s)
 static void files_cols(int *date_x, int *size_x, int *show_date)
 {
     *size_x = g_win_w - 78;
-    /* S3c-2c：200% 下窗口约 480 逻辑宽，仍保留修改日期列（压缩列距而非丢弃）。 */
     if (g_win_w >= 330) {
         *date_x = *size_x - 150;
         *show_date = 1;
@@ -367,9 +646,49 @@ static void files_cols(int *date_x, int *size_x, int *show_date)
 
 static int files_list_bottom(void)
 {
-    int lim = ROW_Y0 + g_count * ROW_H;
-    int vis = g_win_h - 26;
-    return lim < vis ? lim : vis;
+    return g_row_y0 + list_visible_rows() * ROW_H;
+}
+
+static void clamp_scroll(void)
+{
+    if (g_grid_view) {
+        int cols, rows, top;
+        grid_geom(&cols, &rows, &top);
+        int total_rows = (g_count + cols - 1) / cols;
+        int max_row = total_rows - rows;
+        if (max_row < 0) max_row = 0;
+        int row = g_scroll / cols;
+        if (row > max_row) row = max_row;
+        if (row < 0) row = 0;
+        g_scroll = row * cols;
+    } else {
+        int vis = list_visible_rows();
+        int maxs = g_count - vis;
+        if (maxs < 0) maxs = 0;
+        if (g_scroll > maxs) g_scroll = maxs;
+        if (g_scroll < 0) g_scroll = 0;
+    }
+}
+
+static void scroll_by(int delta)
+{
+    if (g_grid_view) {
+        int cols, rows, top;
+        grid_geom(&cols, &rows, &top);
+        if (delta == 1) delta = cols;
+        else if (delta == -1) delta = -cols;
+        else if (delta == 2) delta = rows * cols;
+        else if (delta == -2) delta = -rows * cols;
+        g_scroll += delta;
+    } else {
+        int vis = list_visible_rows();
+        if (delta == 2) delta = vis;
+        else if (delta == -2) delta = -vis;
+        g_scroll += delta;
+    }
+    clamp_scroll();
+    printf("[FILES-GUI] scroll top=%d view=%s\n", g_scroll, g_grid_view ? "grid" : "list");
+    g_need_draw = 1;
 }
 
 static void props_geom(int *dx, int *dy, int *dw, int *dh)
@@ -402,6 +721,20 @@ static void dialog_geom(int wantw, int wanth, int *dx, int *dy, int *dw, int *dh
     if (*dy < 0) *dy = 0;
 }
 
+static void progress_geom(int *dx, int *dy, int *dw, int *dh)
+{
+    int w = 420, h = 126;
+    if (w > g_win_w - 12) w = g_win_w - 12;
+    if (h > g_win_h - 12) h = g_win_h - 12;
+    if (w < 220) w = 220;
+    if (h < 100) h = 100;
+    *dw = w; *dh = h;
+    *dx = (g_win_w - w) / 2;
+    *dy = (g_win_h - h) / 2;
+    if (*dx < 0) *dx = 0;
+    if (*dy < 0) *dy = 0;
+}
+
 static void draw_button(hdesk_t *d, int x, int y, int w, int h, const char *label,
                         int primary)
 {
@@ -420,25 +753,32 @@ static void draw_clipped(hdesk_t *d, int x, int y, const char *s, int maxw,
     tmp[i] = 0;
     while (i > 1 && hui_text_width(tmp, px) > maxw) {
         tmp[--i] = 0;
-        /* S3b-4: 不截断 UTF-8 多字节序列中间。 */
         while (i > 0 && ((unsigned char)tmp[i - 1] & 0xC0) == 0x80) tmp[--i] = 0;
     }
     hui_draw_text_px(&d->surf, x, y, tmp, px, color);
 }
 
-/* S3b-4: 文件名/路径/用户输入/文件内容是不翻译的数据，使用 raw 接口。 */
 static void draw_clipped_raw(hdesk_t *d, int x, int y, const char *s, int maxw,
                              int px, uint32_t color)
 {
-    char tmp[128];
+    char tmp[220];
     int i = 0;
-    for (; s && s[i] && i < 120; i++) tmp[i] = s[i];
+    for (; s && s[i] && i < 210; i++) tmp[i] = s[i];
     tmp[i] = 0;
     while (i > 1 && hui_text_width_raw(tmp, px) > maxw) {
         tmp[--i] = 0;
         while (i > 0 && ((unsigned char)tmp[i - 1] & 0xC0) == 0x80) tmp[--i] = 0;
     }
     hui_draw_text_px_raw(&d->surf, x, y, tmp, px, color);
+}
+
+static void draw_mark_box(hdesk_t *d, int x, int y, int marked)
+{
+    hdesk_fill_rect(d, x, y, 14, 14, marked ? HUI_COLOR_ACCENT : HUI_COLOR_INPUT);
+    hdesk_draw_frame(d, x, y, 14, 14, 2, marked ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
+    if (marked)
+        hui_draw_text_center_px(&d->surf, x, y + 1, 14, "X", 11,
+                                hui_color_on_accent(HUI_COLOR_ACCENT));
 }
 
 /* ------------------------------ 文件动作 ------------------------------ */
@@ -573,8 +913,7 @@ static int open_default(int row)
     char full[220];
     path_join(full, sizeof(full), g_path, g_names[row]);
     if (g_types[row] == 'd' || streq(g_names[row], "..")) {
-        strcpy(g_path, full);
-        printf("[FILES-GUI] cd %s\n", g_path);
+        navigate_to(full);
         return 1;
     }
     if (is_text_name(g_names[row])) {
@@ -585,18 +924,109 @@ static int open_default(int row)
     return 0;
 }
 
-static int write_all_file(const char *dest, const char *data, int len)
+/* ------------------------------ 进度与复制/删除 ------------------------------ */
+static void draw_ui(hdesk_t *d);
+
+static int progress_pump(int force_draw)
 {
-    int fd = open(dest, O_WRONLY | O_CREAT);
-    if (fd < 0) return -1;
-    int off = 0;
-    while (off < len) {
-        int w = (int)write(fd, data + off, (size_t)(len - off));
-        if (w <= 0) break;
-        off += w;
+    if (!g_prog_active) return 0;
+    g_prog_ticks++;
+    /* 进度重绘会整窗重画（ring3 约几十毫秒/帧）；按 16 次 pump（约 64KB）
+     * 节流，3.5MB 复制从约 220 帧降到约 55 帧，仍保持进度平滑更新。 */
+    int draw = force_draw || g_prog_last_draw < 0 || (g_prog_ticks - g_prog_last_draw >= 16);
+    if (draw && g_desk) {
+        draw_ui(g_desk);
+        hdesk_commit(g_desk);
+        g_prog_last_draw = g_prog_ticks;
+        syscall1(SYS_SLEEP, 2);
     }
-    close(fd);
-    return off == len ? 0 : -1;
+    int kind, code, x, y, buttons;
+    while (g_desk && hdesk_poll_event(g_desk, &kind, &code, &x, &y, &buttons)) {
+        if (kind == HDESK_EV_KEY) {
+            if (code == 27 || code == HDESK_KEY_CLOSE || code == 0xA1) g_prog_cancel = 1;
+        } else if (kind == HDESK_EV_MOUSE) {
+            int lbtn = (buttons & 1) != 0;
+            int lp = lbtn && !(g_prev_buttons & 1);
+            g_prev_buttons = buttons;
+            if (lp) {
+                int dx, dy, dw, dh;
+                progress_geom(&dx, &dy, &dw, &dh);
+                if (hdesk_hit(x, y, dx + dw - 106, dy + dh - 40, 94, 28))
+                    g_prog_cancel = 1;
+            }
+        }
+    }
+    return g_prog_cancel;
+}
+
+static void progress_begin(const char *title, int total)
+{
+    copy_str(g_prog_title, sizeof(g_prog_title), title);
+    copy_str(g_prog_detail, sizeof(g_prog_detail), title);
+    g_prog_done = 0;
+    g_prog_total = total > 0 ? total : 1;
+    g_prog_cancel = 0;
+    g_prog_active = 1;
+    g_prog_ticks = 0;
+    g_prog_last_draw = -100;
+    g_prog_anim = 0;
+    g_prev_buttons = 0;
+    printf("[FILES-GUI] progress begin title=%s total=%d\n", g_prog_title, g_prog_total);
+    progress_pump(1);
+}
+
+static void progress_detail(const char *detail)
+{
+    copy_str(g_prog_detail, sizeof(g_prog_detail), detail);
+}
+
+static void progress_end(void)
+{
+    printf("[FILES-GUI] progress end title=%s done=%d total=%d canceled=%d\n",
+           g_prog_title, g_prog_done, g_prog_total, g_prog_cancel);
+    g_prog_active = 0;
+    g_prog_cancel = 0;
+    g_prev_buttons = 0;
+}
+
+static int delete_tree_raw_rec(const char *path, char type, int depth, int *count)
+{
+    if (depth > 8) return -2;
+    if (type != 'd') {
+        int rc = (int)syscall1(SYS_UNLINK, (uint64_t)(uintptr_t)path);
+        return rc == 0 ? 0 : -1;
+    }
+    char buf[4096];
+    int n = (int)syscall3(SYS_READDIR, (uint64_t)(uintptr_t)path,
+                          (uint64_t)(uintptr_t)buf, sizeof(buf));
+    if (n < 0) return -1;
+    int off = 0;
+    while (off + 2 < n) {
+        const char *name = buf + off;
+        int nl = 0;
+        while (off + nl < n && name[nl]) nl++;
+        if (off + nl + 1 >= n) break;
+        char t = buf[off + nl + 1];
+        off += nl + 3;
+        if (nl == 0 || streq(name, ".") || streq(name, "..")) continue;
+        if (++(*count) > 256) return -3;
+        char nm[64];
+        int k = 0;
+        for (; k < nl && k < 63; k++) nm[k] = name[k];
+        nm[k] = 0;
+        char full[220];
+        path_join(full, sizeof(full), path, nm);
+        int rc = delete_tree_raw_rec(full, t, depth + 1, count);
+        if (rc != 0) return rc;
+    }
+    int rc = (int)syscall1(SYS_RMDIR, (uint64_t)(uintptr_t)path);
+    return rc == 0 ? 0 : -1;
+}
+
+static int delete_tree_raw(const char *path, char type, int depth)
+{
+    int count = 0;
+    return delete_tree_raw_rec(path, type, depth, &count);
 }
 
 static int copy_one_file(const char *src, const char *dst, uint32_t mode)
@@ -609,8 +1039,9 @@ static int copy_one_file(const char *src, const char *dst, uint32_t mode)
     if (in < 0) return -1;
     int out = open(dst, O_WRONLY | O_CREAT);
     if (out < 0) { close(in); return -1; }
-    int total = 0, bad = 0;
+    int total = 0, bad = 0, canceled = 0;
     for (;;) {
+        if (progress_pump(0)) { canceled = 1; break; }
         int n = (int)read(in, buf, sizeof(buf));
         if (n < 0) { bad = 1; break; }
         if (n == 0) break;
@@ -622,12 +1053,15 @@ static int copy_one_file(const char *src, const char *dst, uint32_t mode)
         }
         if (bad) break;
         total += n;
+        g_prog_done += n;
+        if (g_prog_done > g_prog_total) g_prog_total = g_prog_done;
+        if (progress_pump(0)) { canceled = 1; break; }
     }
     close(in);
     close(out);
     if (bad || total != (int)sz) {
         syscall1(SYS_UNLINK, (uint64_t)(uintptr_t)dst);
-        return -1;
+        return canceled ? -5 : -1;
     }
     uint32_t m = mode & 0777u;
     if (m) syscall2(SYS_CHMOD, (uint64_t)(uintptr_t)dst, m);
@@ -638,11 +1072,12 @@ static int tree_count;
 static int copy_tree(const char *src, const char *dst, int depth)
 {
     if (depth > 4) return -3;
-    char buf[4096];   /* 每层递归独立缓冲，避免子目录覆盖父目录枚举结果 */
+    if (progress_pump(0)) return -5;
+    char buf[4096];
     if (syscall2(SYS_MKDIR, (uint64_t)(uintptr_t)dst, 0755) != 0) return -1;
     int n = (int)syscall3(SYS_READDIR, (uint64_t)(uintptr_t)src,
                           (uint64_t)(uintptr_t)buf, sizeof(buf));
-    if (n < 0) return -1;
+    if (n < 0) { delete_tree_raw(dst, 'd', 0); return -1; }
     int off = 0;
     while (off + 2 < n) {
         const char *name = buf + off;
@@ -652,7 +1087,7 @@ static int copy_tree(const char *src, const char *dst, int depth)
         char t = buf[off + nl + 1];
         off += nl + 3;
         if (nl == 0 || streq(name, ".") || streq(name, "..")) continue;
-        if (++tree_count > 128) return -4;
+        if (++tree_count > 128) { delete_tree_raw(dst, 'd', 0); return -4; }
         char nm[64];
         int k = 0;
         for (; k < nl && k < 63; k++) nm[k] = name[k];
@@ -660,12 +1095,23 @@ static int copy_tree(const char *src, const char *dst, int depth)
         char s2[220], d2[220];
         path_join(s2, sizeof(s2), src, nm);
         path_join(d2, sizeof(d2), dst, nm);
+        char det[128];
+        copy_str(det, sizeof(det), "COPY ");
+        append_str(det, sizeof(det), nm);
+        progress_detail(det);
+        if (progress_pump(1)) { delete_tree_raw(dst, 'd', 0); return -5; }
+        int rc;
         if (t == 'd') {
-            if (copy_tree(s2, d2, depth + 1) != 0) return -1;
+            rc = copy_tree(s2, d2, depth + 1);
         } else {
             uint32_t m = 0;
             stat_raw(s2, &m, 0, 0, 0, 0);
-            if (copy_one_file(s2, d2, m) != 0) return -1;
+            rc = copy_one_file(s2, d2, m);
+        }
+        if (rc != 0) {
+            if (rc != -5) delete_tree_raw(dst, 'd', 0);
+            else delete_tree_raw(dst, 'd', 0);
+            return rc;
         }
     }
     return 0;
@@ -692,7 +1138,7 @@ static void make_copy_name(const char *name, int isdir, char *out, int cap)
         if (bl > 50) bl = 50;
         for (int i = 0; i < bl; i++) base[i] = name[i];
         base[bl] = 0;
-        copy_str(ext, sizeof(ext), dot); /* includes leading '.' */
+        copy_str(ext, sizeof(ext), dot);
     } else {
         copy_str(base, sizeof(base), name);
         ext[0] = 0;
@@ -709,55 +1155,179 @@ static void make_copy_name(const char *name, int isdir, char *out, int cap)
     }
 }
 
+static int measure_tree(const char *path, char type, int depth, int *entries, uint64_t *bytes)
+{
+    if (depth > 8) return -2;
+    (*entries)++;
+    if (type != 'd') {
+        uint32_t sz = 0;
+        if (stat_raw(path, 0, &sz, 0, 0, 0) == 0) *bytes += sz;
+        return 0;
+    }
+    char buf[4096];
+    int n = (int)syscall3(SYS_READDIR, (uint64_t)(uintptr_t)path,
+                          (uint64_t)(uintptr_t)buf, sizeof(buf));
+    if (n < 0) return -1;
+    int off = 0;
+    while (off + 2 < n) {
+        const char *name = buf + off;
+        int nl = 0;
+        while (off + nl < n && name[nl]) nl++;
+        if (off + nl + 1 >= n) break;
+        char t = buf[off + nl + 1];
+        off += nl + 3;
+        if (nl == 0 || streq(name, ".") || streq(name, "..")) continue;
+        if (*entries > 300) return -4;
+        char nm[64];
+        int k = 0;
+        for (; k < nl && k < 63; k++) nm[k] = name[k];
+        nm[k] = 0;
+        char full[220];
+        path_join(full, sizeof(full), path, nm);
+        int rc = measure_tree(full, t, depth + 1, entries, bytes);
+        if (rc != 0) return rc;
+    }
+    return 0;
+}
+
+static void clip_set_row(int row)
+{
+    if (row < 0 || row >= g_count) return;
+    if (streq(g_names[row], "..")) { note_msg("CANNOT COPY .."); return; }
+    g_clip_count = 1;
+    path_join(g_clip_path[0], sizeof(g_clip_path[0]), g_path, g_names[row]);
+    copy_str(g_clip_name[0], sizeof(g_clip_name[0]), g_names[row]);
+    g_clip_isdir[0] = (g_types[row] == 'd');
+    printf("[FILES-GUI] copy-to-clipboard path=%s dir=%d count=1\n",
+           g_clip_path[0], g_clip_isdir[0]);
+    note_msg("COPIED - USE PASTE IN A FOLDER");
+}
+
+static void clip_set_marked(void)
+{
+    int n = 0;
+    for (int i = 0; i < g_count && i < MAX_ENT && n < MAX_CLIP; i++) {
+        if (!g_marked[i] || streq(g_names[i], "..")) continue;
+        path_join(g_clip_path[n], sizeof(g_clip_path[n]), g_path, g_names[i]);
+        copy_str(g_clip_name[n], sizeof(g_clip_name[n]), g_names[i]);
+        g_clip_isdir[n] = (g_types[i] == 'd');
+        n++;
+    }
+    if (n <= 0) { note_msg("NO MARKED ITEMS"); return; }
+    g_clip_count = n;
+    printf("[FILES-GUI] copy-marked-to-clipboard count=%d\n", n);
+    char msg[96];
+    copy_str(msg, sizeof(msg), "COPIED ");
+    append_int(msg, sizeof(msg), n);
+    append_str(msg, sizeof(msg), " MARKED ITEM(S)");
+    note_msg(msg);
+}
+
 static void paste_clipboard(const char *destdir)
 {
-    if (!g_clip_valid) { note_msg("CLIPBOARD EMPTY"); return; }
-    if (!path_exists(g_clip_path)) { g_clip_valid = 0; note_msg("CLIPBOARD SOURCE MISSING"); return; }
+    if (g_clip_count <= 0) { note_msg("CLIPBOARD EMPTY"); return; }
+    int valid[MAX_CLIP];
+    int vn = 0;
+    uint64_t total_bytes = 0;
+    for (int k = 0; k < g_clip_count; k++) {
+        if (!path_exists(g_clip_path[k])) {
+            printf("[FILES-GUI] paste skip missing src=%s\n", g_clip_path[k]);
+            continue;
+        }
+        int entries = 0;
+        uint64_t bytes = 0;
+        measure_tree(g_clip_path[k], g_clip_isdir[k] ? 'd' : 'f', 0, &entries, &bytes);
+        total_bytes += bytes;
+        valid[vn++] = k;
+    }
+    if (vn <= 0) {
+        g_clip_count = 0;
+        note_msg("CLIPBOARD SOURCE MISSING");
+        printf("[FILES-GUI] paste failed: all sources missing\n");
+        return;
+    }
     char save_path[160];
     copy_str(save_path, sizeof(save_path), g_path);
+    progress_begin("PASTE", total_bytes > 0 ? (int)total_bytes : 1);
     copy_str(g_path, sizeof(g_path), destdir);
-    char newname[96];
-    make_copy_name(g_clip_name, g_clip_isdir, newname, sizeof(newname));
-    char dst[220];
-    path_join(dst, sizeof(dst), destdir, newname);
-    int rc;
-    if (g_clip_isdir) {
-        tree_count = 0;
-        rc = copy_tree(g_clip_path, dst, 0);
-    } else {
-        uint32_t m = 0;
-        stat_raw(g_clip_path, &m, 0, 0, 0, 0);
-        rc = copy_one_file(g_clip_path, dst, m);
+    int ok = 0, canceled = 0, last_rc = 0, zero_files = 0;
+    for (int vi = 0; vi < vn; vi++) {
+        int k = valid[vi];
+        if (progress_pump(0)) { canceled = 1; break; }
+        char det[128];
+        copy_str(det, sizeof(det), "PASTE ");
+        append_int(det, sizeof(det), vi + 1);
+        append_str(det, sizeof(det), "/");
+        append_int(det, sizeof(det), vn);
+        append_str(det, sizeof(det), " ");
+        append_str(det, sizeof(det), g_clip_name[k]);
+        progress_detail(det);
+        if (progress_pump(1)) { canceled = 1; break; }
+        char newname[96];
+        make_copy_name(g_clip_name[k], g_clip_isdir[k], newname, sizeof(newname));
+        char dst[220];
+        path_join(dst, sizeof(dst), destdir, newname);
+        int rc;
+        if (g_clip_isdir[k]) {
+            tree_count = 0;
+            rc = copy_tree(g_clip_path[k], dst, 0);
+        } else {
+            uint32_t m = 0, sz = 0;
+            stat_raw(g_clip_path[k], &m, &sz, 0, 0, 0);
+            rc = copy_one_file(g_clip_path[k], dst, m);
+            if (rc == 0 && sz == 0) zero_files++; /* 非空文件的字节已由 copy_one_file 累计 */
+        }
+        if (rc == -5) { canceled = 1; last_rc = rc; break; }
+        if (rc == 0) {
+            ok++;
+            printf("[FILES-GUI] paste one src=%s dst=%s rc=0\n", g_clip_path[k], dst);
+        } else {
+            last_rc = rc;
+            printf("[FILES-GUI] paste one src=%s dst=%s rc=%d\n", g_clip_path[k], dst, rc);
+        }
     }
+    if (g_prog_done > g_prog_total) g_prog_total = g_prog_done;
+    if (!canceled && zero_files > 0 && g_prog_done == 0) g_prog_done = g_prog_total;
     copy_str(g_path, sizeof(g_path), save_path);
-    printf("[FILES-GUI] paste src=%s dst=%s rc=%d\n", g_clip_path, dst, rc);
-    if (rc == 0) {
+    printf("[FILES-GUI] paste count=%d ok=%d canceled=%d rc=%d dst=%s\n",
+           vn, ok, canceled, last_rc, destdir);
+    progress_end();
+    load_dir(g_path);
+    g_need_draw = 1;
+    if (canceled) {
+        note_msg("PASTE CANCELED");
+    } else if (ok == vn) {
         char msg[96];
-        copy_str(msg, sizeof(msg), hui_tr("PASTED AS "));
-        int p = (int)strlen(msg);
-        for (int i = 0; newname[i] && p < 90; i++) msg[p++] = newname[i];
-        msg[p] = 0;
+        copy_str(msg, sizeof(msg), hui_tr("PASTED "));
+        append_int(msg, sizeof(msg), ok);
+        append_str(msg, sizeof(msg), ok == 1 ? hui_tr(" ITEM") : hui_tr(" ITEMS"));
         note_msg(msg);
-    } else if (rc == -2) {
+    } else if (last_rc == -2) {
         note_msg("COPY FAILED: FILE TOO LARGE (4 MB MAX)");
-    } else if (rc == -3) {
+    } else if (last_rc == -3) {
         note_msg("COPY FAILED: FOLDER DEPTH > 4");
-    } else if (rc == -4) {
+    } else if (last_rc == -4) {
         note_msg("COPY FAILED: MORE THAN 128 ENTRIES");
     } else {
         note_msg("COPY FAILED");
     }
-    load_dir(g_path);
 }
 
-static int delete_tree(const char *path, char type, int depth)
+static int delete_tree_prog(const char *path, char type, int depth)
 {
     if (depth > 8) return -2;
+    if (progress_pump(0)) return -5;
     if (type != 'd') {
         int rc = (int)syscall1(SYS_UNLINK, (uint64_t)(uintptr_t)path);
-        return rc == 0 ? 0 : -1;
+        if (rc == 0) {
+            g_prog_done++;
+            if (g_prog_done > g_prog_total) g_prog_total = g_prog_done;
+            progress_pump(0);
+            return 0;
+        }
+        return -1;
     }
-    char buf[4096];   /* 每层递归独立缓冲 */
+    char buf[4096];
     int n = (int)syscall3(SYS_READDIR, (uint64_t)(uintptr_t)path,
                           (uint64_t)(uintptr_t)buf, sizeof(buf));
     if (n < 0) return -1;
@@ -777,10 +1347,22 @@ static int delete_tree(const char *path, char type, int depth)
         nm[k] = 0;
         char full[220];
         path_join(full, sizeof(full), path, nm);
-        if (delete_tree(full, t, depth + 1) != 0) return -1;
+        char det[128];
+        copy_str(det, sizeof(det), "DELETE ");
+        append_str(det, sizeof(det), nm);
+        progress_detail(det);
+        progress_pump(1);
+        int rc = delete_tree_prog(full, t, depth + 1);
+        if (rc != 0) return rc;
     }
     int rc = (int)syscall1(SYS_RMDIR, (uint64_t)(uintptr_t)path);
-    return rc == 0 ? 0 : -1;
+    if (rc == 0) {
+        g_prog_done++;
+        if (g_prog_done > g_prog_total) g_prog_total = g_prog_done;
+        progress_pump(0);
+        return 0;
+    }
+    return -1;
 }
 
 static void do_delete_row(int row)
@@ -788,15 +1370,79 @@ static void do_delete_row(int row)
     if (row < 0 || row >= g_count) return;
     char full[220];
     path_join(full, sizeof(full), g_path, g_names[row]);
+    char nm[64];
+    copy_str(nm, sizeof(nm), g_names[row]);
+    char ty = g_types[row];
+    int entries = 0;
+    uint64_t bytes = 0;
+    measure_tree(full, ty, 0, &entries, &bytes);
+    progress_begin("DELETE", entries > 0 ? entries : 1);
+    char det[128];
+    copy_str(det, sizeof(det), "DELETE ");
+    append_str(det, sizeof(det), nm);
+    progress_detail(det);
     tree_count = 0;
-    int rc = delete_tree(full, g_types[row], 0);
-    printf("[FILES-GUI] delete path=%s type=%c rc=%d count=%d\n",
-           full, g_types[row], rc, tree_count);
+    int rc = delete_tree_prog(full, ty, 0);
+    int canceled = (rc == -5);
+    printf("[FILES-GUI] delete path=%s type=%c rc=%d count=%d canceled=%d\n",
+           full, ty, rc, tree_count, canceled);
+    progress_end();
+    load_dir(g_path);
+    g_need_draw = 1;
     if (rc == 0) note_msg("DELETED");
+    else if (canceled) note_msg("DELETE CANCELED");
     else if (rc == -2) note_msg("DELETE FAILED: FOLDER TOO DEEP");
     else if (rc == -3) note_msg("DELETE FAILED: MORE THAN 256 ENTRIES");
     else note_msg("DELETE FAILED");
+}
+
+static void do_delete_marked(void)
+{
+    int n = 0;
+    char paths[MAX_ENT][220];
+    char names[MAX_ENT][64];
+    char types[MAX_ENT];
+    for (int i = 0; i < g_count && i < MAX_ENT; i++) {
+        if (!g_marked[i] || streq(g_names[i], "..")) continue;
+        path_join(paths[n], sizeof(paths[n]), g_path, g_names[i]);
+        copy_str(names[n], sizeof(names[n]), g_names[i]);
+        types[n] = g_types[i];
+        n++;
+    }
+    if (n <= 0) { note_msg("NO MARKED ITEMS"); return; }
+    int entries = 0;
+    uint64_t bytes = 0;
+    for (int i = 0; i < n; i++) measure_tree(paths[i], types[i], 0, &entries, &bytes);
+    progress_begin("DELETE MARKED", entries > 0 ? entries : 1);
+    int ok = 0, canceled = 0, last_rc = 0;
+    for (int i = 0; i < n; i++) {
+        if (progress_pump(0)) { canceled = 1; break; }
+        char det[128];
+        copy_str(det, sizeof(det), "DELETE ");
+        append_int(det, sizeof(det), i + 1);
+        append_str(det, sizeof(det), "/");
+        append_int(det, sizeof(det), n);
+        append_str(det, sizeof(det), " ");
+        append_str(det, sizeof(det), names[i]);
+        progress_detail(det);
+        progress_pump(1);
+        tree_count = 0;
+        int rc = delete_tree_prog(paths[i], types[i], 0);
+        printf("[FILES-GUI] delete one path=%s rc=%d\n", paths[i], rc);
+        if (rc == -5) { canceled = 1; last_rc = rc; break; }
+        if (rc == 0) ok++;
+        else last_rc = rc;
+    }
+    printf("[FILES-GUI] delete-marked n=%d ok=%d canceled=%d rc=%d\n",
+           n, ok, canceled, last_rc);
+    progress_end();
     load_dir(g_path);
+    g_need_draw = 1;
+    if (canceled) note_msg("DELETE MARKED CANCELED");
+    else if (ok == n) note_msg("MARKED ITEMS DELETED");
+    else if (last_rc == -3) note_msg("DELETE FAILED: MORE THAN 256 ENTRIES");
+    else if (last_rc == -2) note_msg("DELETE FAILED: FOLDER TOO DEEP");
+    else note_msg("DELETE FAILED");
 }
 
 static int name_valid(const char *s)
@@ -844,9 +1490,10 @@ static void prompt_commit(void)
             g_need_draw = 1;
             return;
         }
-        int rc = write_all_file(dst, "", 0);
+        int rc = open(dst, O_WRONLY | O_CREAT);
+        if (rc >= 0) close(rc);
         printf("[FILES-GUI] new file path=%s rc=%d\n", dst, rc);
-        if (rc == 0) note_msg("FILE CREATED"); else note_msg("NEW FILE FAILED");
+        if (rc >= 0) note_msg("FILE CREATED"); else note_msg("NEW FILE FAILED");
     } else if (g_prompt_kind == PR_NEWFOLDER) {
         path_join(dst, sizeof(dst), g_path, newname);
         if (path_exists(dst)) {
@@ -861,6 +1508,7 @@ static void prompt_commit(void)
     }
     g_prompt_open = 0;
     load_dir(g_path);
+    g_need_draw = 1;
 }
 
 static void open_props(int row)
@@ -911,9 +1559,9 @@ static void prop_apply(void)
 
 static void ctx_add(int id, const char *label)
 {
-    if (g_ctx_n >= 10) return;
+    if (g_ctx_n >= 14) return;
     g_ctx_ids[g_ctx_n] = id;
-    copy_str(g_ctx_labels[g_ctx_n], 24, label);
+    copy_str(g_ctx_labels[g_ctx_n], 28, label);
     g_ctx_n++;
 }
 
@@ -921,29 +1569,59 @@ static void ctx_build(int row)
 {
     g_ctx_n = 0;
     g_ctx_row = row;
+    int mc = marked_count();
     if (row >= 0 && row < g_count) {
         int isdir = (g_types[row] == 'd');
+        int rowwise_marked = g_marked[row] && mc > 1;
         ctx_add(ACT_OPEN, isdir ? "OPEN FOLDER" : "OPEN");
         if (!isdir) {
             ctx_add(ACT_VIEW, "VIEW (READ-ONLY)");
             ctx_add(ACT_EDITOR, "OPEN IN EDITOR");
         }
-        ctx_add(ACT_COPY, "COPY");
-        if (g_clip_valid && (isdir || streq(g_names[row], "..")))
+        if (!streq(g_names[row], ".."))
+            ctx_add(ACT_MARK, g_marked[row] ? "UNMARK" : "MARK");
+        if (rowwise_marked) ctx_add(ACT_COPY_MARKED, "COPY MARKED");
+        else ctx_add(ACT_COPY, "COPY");
+        if (g_clip_count > 0 && (isdir || streq(g_names[row], "..")))
             ctx_add(ACT_PASTE, "PASTE HERE");
         if (!streq(g_names[row], "..")) {
             ctx_add(ACT_RENAME, "RENAME");
-            ctx_add(ACT_DELETE, "DELETE");
+            if (rowwise_marked) ctx_add(ACT_DELETE_MARKED, "DELETE MARKED");
+            else ctx_add(ACT_DELETE, "DELETE");
         }
         ctx_add(ACT_PROPS, "PROPERTIES");
         ctx_add(ACT_CANCEL, "CANCEL");
     } else {
         ctx_add(ACT_NEWFILE, "NEW FILE");
         ctx_add(ACT_NEWFOLDER, "NEW FOLDER");
-        if (g_clip_valid) ctx_add(ACT_PASTE, "PASTE");
+        if (g_clip_count > 0) ctx_add(ACT_PASTE, "PASTE");
+        if (mc > 0) {
+            char lb[28];
+            copy_str(lb, sizeof(lb), "COPY MARKED (");
+            append_int(lb, sizeof(lb), mc);
+            append_str(lb, sizeof(lb), ")");
+            ctx_add(ACT_COPY_MARKED, lb);
+            copy_str(lb, sizeof(lb), "DELETE MARKED (");
+            append_int(lb, sizeof(lb), mc);
+            append_str(lb, sizeof(lb), ")");
+            ctx_add(ACT_DELETE_MARKED, lb);
+            ctx_add(ACT_CLEAR_MARKS, "CLEAR MARKS");
+        }
         ctx_add(ACT_REFRESH, "REFRESH");
         ctx_add(ACT_CANCEL, "CANCEL");
     }
+}
+
+static void start_delete_marked_confirm(void)
+{
+    int mc = marked_count();
+    if (mc <= 0) { note_msg("NO MARKED ITEMS"); return; }
+    g_confirm_del = 1;
+    g_confirm_mode = 1;
+    g_confirm_row = -1;
+    g_confirm_count = mc;
+    copy_str(g_confirm_name, sizeof(g_confirm_name), "MARKED ITEMS");
+    printf("[FILES-GUI] confirm delete marked count=%d\n", mc);
 }
 
 static void ctx_action(int id)
@@ -973,10 +1651,18 @@ static void ctx_action(int id)
         }
         return;
     }
+    if (id == ACT_COPY_MARKED) { clip_set_marked(); return; }
+    if (id == ACT_DELETE_MARKED) { start_delete_marked_confirm(); return; }
+    if (id == ACT_CLEAR_MARKS) {
+        clear_marks();
+        printf("[FILES-GUI] marks cleared\n");
+        note_msg("MARKS CLEARED");
+        return;
+    }
     if (row < 0 || row >= g_count) return;
+    if (id == ACT_MARK) { toggle_mark(row); return; }
     if (id == ACT_OPEN) {
-        int cd = open_default(row);
-        if (cd) load_dir(g_path);
+        open_default(row);
         return;
     }
     if (id == ACT_VIEW) {
@@ -992,16 +1678,7 @@ static void ctx_action(int id)
         open_in_editor(full, g_names[row]);
         return;
     }
-    if (id == ACT_COPY) {
-        if (streq(g_names[row], "..")) { note_msg("CANNOT COPY .."); return; }
-        path_join(g_clip_path, sizeof(g_clip_path), g_path, g_names[row]);
-        copy_str(g_clip_name, sizeof(g_clip_name), g_names[row]);
-        g_clip_isdir = (g_types[row] == 'd');
-        g_clip_valid = 1;
-        printf("[FILES-GUI] copy-to-clipboard path=%s dir=%d\n", g_clip_path, g_clip_isdir);
-        note_msg("COPIED - USE PASTE IN A FOLDER");
-        return;
-    }
+    if (id == ACT_COPY) { clip_set_row(row); return; }
     if (id == ACT_RENAME) {
         if (streq(g_names[row], "..")) { note_msg("CANNOT RENAME .."); return; }
         g_prompt_open = 1;
@@ -1016,7 +1693,9 @@ static void ctx_action(int id)
     if (id == ACT_DELETE) {
         if (streq(g_names[row], "..")) { note_msg("CANNOT DELETE .."); return; }
         g_confirm_del = 1;
+        g_confirm_mode = 0;
         g_confirm_row = row;
+        g_confirm_count = 1;
         copy_str(g_confirm_name, sizeof(g_confirm_name), g_names[row]);
         printf("[FILES-GUI] confirm delete row=%d name=%s\n", row, g_confirm_name);
         return;
@@ -1025,6 +1704,152 @@ static void ctx_action(int id)
 }
 
 /* ------------------------------ 绘制 ------------------------------ */
+
+static thumb_t *thumb_lookup(const char *full)
+{
+    for (int i = 0; i < MAX_THUMB; i++) {
+        if (g_thumbs[i].valid && streq(g_thumbs[i].key, full)) return &g_thumbs[i];
+    }
+    return 0;
+}
+
+static thumb_t *thumb_get(const char *full)
+{
+    thumb_t *hit = thumb_lookup(full);
+    if (hit) return hit;
+    int idx = g_thumb_next % MAX_THUMB;
+    g_thumb_next++;
+    thumb_t *t = &g_thumbs[idx];
+    t->valid = 1;
+    t->ok = 0;
+    copy_str(t->key, sizeof(t->key), full);
+    for (int i = 0; i < THUMB_W * THUMB_H; i++) t->px[i] = 0xFFFFFFFFu;
+    wp_png_image_t img;
+    int rc = wp_png_decode_file(full, &img);
+    if (rc != 0 || img.width <= 0 || img.height <= 0) {
+        printf("[FILES-GUI] thumb fail path=%s rc=%d\n", full, rc);
+        return t;
+    }
+    int w = img.width, h = img.height;
+    int sw = w, sh = h;
+    if ((long)sw * THUMB_H > (long)sh * THUMB_W) {
+        sw = THUMB_W;
+        sh = (int)((long)h * THUMB_W / w);
+    } else {
+        sh = THUMB_H;
+        sw = (int)((long)w * THUMB_H / h);
+    }
+    if (sw < 1) sw = 1;
+    if (sh < 1) sh = 1;
+    if (sw > THUMB_W) sw = THUMB_W;
+    if (sh > THUMB_H) sh = THUMB_H;
+    int ox = (THUMB_W - sw) / 2, oy = (THUMB_H - sh) / 2;
+    for (int yy = 0; yy < sh; yy++) {
+        int sy = (int)((long)yy * h / sh);
+        if (sy >= h) sy = h - 1;
+        for (int xx = 0; xx < sw; xx++) {
+            int sx = (int)((long)xx * w / sw);
+            if (sx >= w) sx = w - 1;
+            t->px[(oy + yy) * THUMB_W + ox + xx] = wp_png_rgb_at(&img, sx, sy);
+        }
+    }
+    t->ok = 1;
+    printf("[FILES-GUI] thumb decode path=%s src=%dx%d\n", full, w, h);
+    return t;
+}
+
+static void draw_thumb_rect(hdesk_t *d, int x, int y, const thumb_t *t)
+{
+    if (!t || !t->ok) return;
+    int us = d->surf.ui_scale_pct > 0 ? d->surf.ui_scale_pct : hui_ui_scale_get();
+    int px0 = (int)((long long)x * us / 100);
+    int py0 = (int)((long long)y * us / 100);
+    int px1 = (int)(((long long)(x + THUMB_W) * us + 99) / 100);
+    int py1 = (int)(((long long)(y + THUMB_H) * us + 99) / 100);
+    if (px0 < 0) px0 = 0;
+    if (py0 < 0) py0 = 0;
+    if (px1 > d->surf.w) px1 = d->surf.w;
+    if (py1 > d->surf.h) py1 = d->surf.h;
+    if (px1 <= px0 || py1 <= py0) return;
+    for (int yy = py0; yy < py1; yy++) {
+        int sy = (int)((long)(yy - py0) * THUMB_H / (py1 - py0));
+        if (sy < 0) sy = 0;
+        if (sy >= THUMB_H) sy = THUMB_H - 1;
+        uint32_t *row = d->surf.px + yy * d->surf.stride;
+        for (int xx = px0; xx < px1; xx++) {
+            int sx = (int)((long)(xx - px0) * THUMB_W / (px1 - px0));
+            if (sx < 0) sx = 0;
+            if (sx >= THUMB_W) sx = THUMB_W - 1;
+            uint32_t v = t->px[sy * THUMB_W + sx];
+            row[xx] = (v == 0xFFFFFFFFu) ? HUI_COLOR_INPUT : v;
+        }
+    }
+}
+
+static void draw_grid(hdesk_t *d)
+{
+    int cols, rows, top;
+    grid_geom(&cols, &rows, &top);
+    if (g_count == 0) {
+        const char *msg = g_filter_len > 0 ? "(NO MATCHING FILES)" : "(EMPTY DIRECTORY)";
+        hui_draw_text_px(&d->surf, 20, top + 30, msg, 14, HUI_COLOR_MUTED);
+        return;
+    }
+    for (int i = g_scroll; i < g_count; i++) {
+        int cx, cy;
+        grid_cell_rect(i, &cx, &cy);
+        if (cy + GRID_CH > g_win_h - 24) break;
+        if (cx + GRID_CW > g_win_w - 8) break;
+        int isdir = (g_types[i] == 'd');
+        uint32_t bg = (i & 1) ? HUI_COLOR_ROW_ALT : HUI_COLOR_ROW;
+        hdesk_fill_rect(d, cx, cy, GRID_CW, GRID_CH, bg);
+        uint32_t fr = g_marked[i] ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER;
+        hdesk_draw_frame(d, cx, cy, GRID_CW, GRID_CH, g_marked[i] ? 2 : 1, fr);
+        draw_mark_box(d, cx + 6, cy + 6, g_marked[i]);
+
+        int tx = cx + (GRID_CW - THUMB_W) / 2;
+        int ty = cy + 5;
+        hdesk_fill_rect(d, tx, ty, THUMB_W, THUMB_H, HUI_COLOR_INPUT);
+        hdesk_draw_frame(d, tx, ty, THUMB_W, THUMB_H, 1, HUI_COLOR_BORDER);
+        if (isdir) {
+            hdesk_fill_rect(d, tx, ty, THUMB_W, THUMB_H, HUI_COLOR_BTN);
+            hdesk_draw_frame(d, tx, ty, THUMB_W, THUMB_H, 1, HUI_COLOR_BORDER);
+            hui_draw_text_center_px(&d->surf, tx, ty + 12, THUMB_W, "DIR", 12, HUI_COLOR_ACCENT);
+        } else if (ext_is(file_ext(g_names[i]), "png")) {
+            char full[220];
+            path_join(full, sizeof(full), g_path, g_names[i]);
+            thumb_t *t = thumb_lookup(full);
+            if (t && t->ok) {
+                draw_thumb_rect(d, tx, ty, t);
+            } else {
+                hui_draw_text_center_px(&d->surf, tx, ty + 12, THUMB_W, "PNG", 12, HUI_COLOR_MUTED);
+                if (!t && !g_thumb_pending) {
+                    g_thumb_pending = 1;
+                    copy_str(g_thumb_pending_path, sizeof(g_thumb_pending_path), full);
+                }
+            }
+        } else {
+            const char *e = file_ext(g_names[i]);
+            char ic[6];
+            int k = 0;
+            if (e[0]) {
+                for (; e[k] && k < 4; k++) {
+                    char c = e[k];
+                    if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+                    ic[k] = c;
+                }
+                ic[k] = 0;
+            } else {
+                copy_str(ic, sizeof(ic), "FILE");
+            }
+            hui_draw_text_center_px(&d->surf, tx, ty + 12, THUMB_W, ic, 12, HUI_COLOR_MUTED);
+        }
+        draw_clipped_raw(d, cx + 6, cy + 45, g_names[i], GRID_CW - 12, 12, HUI_COLOR_TEXT);
+        char meta[20];
+        fmt_size(g_sizes[i], isdir, meta, sizeof(meta));
+        hui_draw_text_px(&d->surf, cx + 6, cy + 62, meta, 10, HUI_COLOR_MUTED);
+    }
+}
 
 static void draw_ctx_menu(hdesk_t *d)
 {
@@ -1044,7 +1869,8 @@ static void draw_ctx_menu(hdesk_t *d)
         int iy = y + 4 + i * CTX_ITEM_H;
         if ((g_ctx_ids[i] == ACT_CANCEL || g_ctx_ids[i] == ACT_REFRESH) && i > 0)
             hdesk_fill_rect(d, x + 2, iy - 2, w - 4, 1, HUI_COLOR_BORDER);
-        uint32_t col = (g_ctx_ids[i] == ACT_DELETE) ? HUI_COLOR_ERR : HUI_COLOR_TEXT;
+        uint32_t col = (g_ctx_ids[i] == ACT_DELETE || g_ctx_ids[i] == ACT_DELETE_MARKED)
+                       ? HUI_COLOR_ERR : HUI_COLOR_TEXT;
         if (g_ctx_ids[i] == ACT_CANCEL) col = HUI_COLOR_MUTED;
         draw_clipped(d, x + 12, iy + 7, g_ctx_labels[i], w - 20, 13, col);
     }
@@ -1144,13 +1970,23 @@ static void draw_confirm_del(hdesk_t *d)
     hdesk_fill_rect(d, dx, dy, dw, dh, HUI_COLOR_WINDOW);
     hdesk_draw_frame(d, dx, dy, dw, dh, 2, HUI_COLOR_ERR);
     hui_draw_text_px(&d->surf, dx + 18, dy + 14, "DELETE?", 16, HUI_COLOR_ERR);
-    draw_clipped_raw(d, dx + 18, dy + 46, g_confirm_name, dw - 36, 15, HUI_COLOR_TEXT);
-    int isdir = (g_confirm_row >= 0 && g_confirm_row < g_count &&
-                 g_types[g_confirm_row] == 'd');
-    hui_draw_text_px(&d->surf, dx + 18, dy + 74,
-                     isdir ? "Folder and ALL contents will be deleted permanently."
-                           : "File will be deleted permanently.",
-                     12, HUI_COLOR_MUTED);
+    char ttl[80];
+    if (g_confirm_mode == 1) {
+        append_int(ttl, sizeof(ttl), 0);
+        copy_str(ttl, sizeof(ttl), "");
+        append_int(ttl, sizeof(ttl), g_confirm_count);
+        append_str(ttl, sizeof(ttl), " MARKED ITEMS");
+    } else {
+        copy_str(ttl, sizeof(ttl), g_confirm_name);
+    }
+    draw_clipped_raw(d, dx + 18, dy + 46, ttl, dw - 36, 15, HUI_COLOR_TEXT);
+    int isdir = g_confirm_mode == 0 && g_confirm_row >= 0 && g_confirm_row < g_count &&
+                g_types[g_confirm_row] == 'd';
+    const char *line = g_confirm_mode == 1
+        ? "All marked files/folders and their contents will be deleted permanently."
+        : (isdir ? "Folder and ALL contents will be deleted permanently."
+                 : "File will be deleted permanently.");
+    draw_clipped(d, dx + 18, dy + 74, line, dw - 36, 12, HUI_COLOR_MUTED);
     draw_button(d, dx + dw - 228, dy + dh - 42, 100, 28, "CANCEL", 0);
     draw_button(d, dx + dw - 118, dy + dh - 42, 100, 28, "DELETE", 1);
 }
@@ -1192,13 +2028,16 @@ static void draw_viewer(hdesk_t *d)
             if (sw < 1) sw = 1;
             if (sh < 1) sh = 1;
             int ox = bx + 4 + (aw - sw) / 2, oy = by + 4 + (ah - sh) / 2;
-            /* S3c-2c: PNG 预览直接写像素，按界面倍率放大物理矩形并最近邻采样。 */
             int us = d->surf.ui_scale_pct > 0 ? d->surf.ui_scale_pct
                                               : hui_ui_scale_get();
             int px0 = (int)((long long)ox * us / 100);
             int py0 = (int)((long long)oy * us / 100);
             int px1 = (int)(((long long)(ox + sw) * us + 99) / 100);
             int py1 = (int)(((long long)(oy + sh) * us + 99) / 100);
+            if (px0 < 0) px0 = 0;
+            if (py0 < 0) py0 = 0;
+            if (px1 > d->surf.w) px1 = d->surf.w;
+            if (py1 > d->surf.h) py1 = d->surf.h;
             if (px1 <= px0) px1 = px0 + 1;
             if (py1 <= py0) py1 = py0 + 1;
             for (int yy = py0; yy < py1; yy++) {
@@ -1242,72 +2081,195 @@ static void draw_viewer(hdesk_t *d)
     draw_button(d, dx + dw - 112, dy + dh - 40, 96, 28, "CLOSE", 1);
 }
 
+static void draw_progress(hdesk_t *d)
+{
+    if (!g_prog_active) return;
+    int dx, dy, dw, dh;
+    progress_geom(&dx, &dy, &dw, &dh);
+    hdesk_fill_rect(d, dx, dy, dw, dh, HUI_COLOR_WINDOW);
+    hdesk_draw_frame(d, dx, dy, dw, dh, 2, HUI_COLOR_ACCENT);
+    g_prog_anim++;
+    hui_draw_text_px(&d->surf, dx + 16, dy + 12, g_prog_title, 14, HUI_COLOR_ACCENT);
+    draw_clipped_raw(d, dx + 16, dy + 38, g_prog_detail, dw - 32, 12, HUI_COLOR_TEXT);
+    int bar_x = dx + 16, bar_y = dy + 64, bar_w = dw - 32, bar_h = 14;
+    hdesk_fill_rect(d, bar_x, bar_y, bar_w, bar_h, HUI_COLOR_INPUT);
+    hdesk_draw_frame(d, bar_x, bar_y, bar_w, bar_h, 2, HUI_COLOR_BORDER);
+    long long fw = 0;
+    if (g_prog_total > 0) {
+        fw = (long long)(bar_w - 4) * g_prog_done / g_prog_total;
+        if (fw < 0) fw = 0;
+        if (fw > bar_w - 4) fw = bar_w - 4;
+        if (g_prog_done > 0 && fw < 2) fw = 2;
+    }
+    if (fw > 0) hdesk_fill_rect(d, bar_x + 2, bar_y + 2, (int)fw, bar_h - 4, HUI_COLOR_ACCENT);
+    char pct[64];
+    copy_str(pct, sizeof(pct), "PROGRESS ");
+    if (g_prog_total > 0) {
+        int p = (int)((long long)g_prog_done * 100 / g_prog_total);
+        if (p < 0) p = 0;
+        if (p > 100) p = 100;
+        append_int(pct, sizeof(pct), p);
+        append_str(pct, sizeof(pct), "%  ");
+    }
+    append_int(pct, sizeof(pct), g_prog_done);
+    append_str(pct, sizeof(pct), " / ");
+    append_int(pct, sizeof(pct), g_prog_total);
+    hui_draw_text_px(&d->surf, dx + 16, dy + 84, pct, 11, HUI_COLOR_MUTED);
+    draw_button(d, dx + dw - 106, dy + dh - 40, 94, 28, "CANCEL", 0);
+}
+
 static void draw_ui(hdesk_t *d)
 {
     hdesk_fill_rect(d, 0, 0, g_win_w, g_win_h, HUI_COLOR_WINDOW);
+    files_layout();
+    clamp_scroll();
 
-    for (int i = 0; i < 3; i++) draw_button(d, 10 + i * 92, 8, 86, 28, g_nav[i].label, 0);
-    draw_button(d, g_win_w - 104, 8, 94, 28, "REFRESH", 0);
+    for (int i = 0; i < 3; i++)
+        draw_button(d, g_nav_x[i], g_nav_y, g_nav_w, g_nav_h, g_nav[i].label, 0);
+    draw_button(d, g_refresh_x, g_refresh_y, g_refresh_w, g_refresh_h, "REFRESH", 0);
+    draw_button(d, g_view_x, g_ctrl_y, g_ctrl_view_w, g_ctrl_h,
+                g_grid_view ? "LIST" : "GRID", 0);
+    char sl[24];
+    copy_str(sl, sizeof(sl), "SORT:");
+    append_str(sl, sizeof(sl), g_sort_mode == SORT_DATE ? "DATE" :
+               (g_sort_mode == SORT_SIZE ? "SIZE" : "NAME"));
+    draw_button(d, g_sort_x, g_ctrl_y, g_ctrl_sort_w, g_ctrl_h, sl, 0);
+    draw_button(d, g_dir_x, g_ctrl_y, g_ctrl_dir_w, g_ctrl_h,
+                g_sort_desc ? "DESC" : "ASC", 0);
+    int all_on = g_count > 0 && marked_count() == g_count;
+    draw_button(d, g_all_x, g_ctrl_y, g_ctrl_all_w, g_ctrl_h,
+                all_on ? "NONE" : "ALL", 0);
 
-    hdesk_fill_rect(d, 10, 42, g_win_w - 20, 26, HUI_COLOR_FIELD);
-    hdesk_draw_frame(d, 10, 42, g_win_w - 20, 26, 2, HUI_COLOR_BORDER);
-    draw_clipped_raw(d, 18, 48, g_path, g_win_w - 36, 13, HUI_COLOR_ACCENT);
-
-    int date_x, size_x, show_date;
-    files_cols(&date_x, &size_x, &show_date);
-    int name_max = (show_date ? date_x : size_x) - 52 - 8;
-    if (name_max < 24) name_max = 24;
-    hui_draw_text_px(&d->surf, 52, 78, "NAME", 12, HUI_COLOR_ACCENT);
-    if (show_date)
-        hui_draw_text_px(&d->surf, date_x, 78, "MODIFIED", 12, HUI_COLOR_ACCENT);
-    hui_draw_text_px(&d->surf, size_x, 78, "SIZE", 12, HUI_COLOR_ACCENT);
-
-    if (g_status) {
-        hui_draw_text_px(&d->surf, 20, ROW_Y0 + 14, g_err, 13, HUI_COLOR_ERR);
-    } else {
-        for (int i = 0; i < g_count; i++) {
-            int y = ROW_Y0 + i * ROW_H;
-            if (y + ROW_H - 2 > g_win_h - 24) break;
-            int isdir = (g_types[i] == 'd');
-            hdesk_fill_rect(d, 12, y, g_win_w - 24, ROW_H - 2,
-                            (i & 1) ? HUI_COLOR_ROW_ALT : HUI_COLOR_ROW);
-            if ((g_ctx_open && g_ctx_row == i) || (g_props_open && g_prop_row == i))
-                hdesk_draw_frame(d, 12, y, g_win_w - 24, ROW_H - 2, 2, HUI_COLOR_ACCENT);
-            hdesk_draw_text(d, 18, y + 4, isdir ? "[D]" : "[F]", 1,
-                            isdir ? HUI_COLOR_ACCENT : HUI_COLOR_MUTED);
-            draw_clipped_raw(d, 52, y + 4, g_names[i], name_max, 13, HUI_COLOR_TEXT);
-            char tb[32];
-            if (show_date) {
-                fmt_time(g_mtime[i], tb, sizeof(tb));
-                hui_draw_text_px(&d->surf, date_x, y + 4, tb, 12, HUI_COLOR_MUTED);
-            }
-            fmt_size(g_sizes[i], isdir, tb, sizeof(tb));
-            hui_draw_text_px(&d->surf, size_x, y + 4, tb, 12, HUI_COLOR_MUTED);
-        }
-        if (g_count == 0)
-            hui_draw_text_px(&d->surf, 20, ROW_Y0 + 14, "(EMPTY DIRECTORY)", 13,
-                             HUI_COLOR_MUTED);
+    /* 路径栏 + 过滤输入框（同一行，用竖线分隔）。 */
+    hdesk_fill_rect(d, g_path_x, g_path_y, g_path_w, g_path_h, HUI_COLOR_FIELD);
+    hdesk_draw_frame(d, g_path_x, g_path_y, g_path_w, g_path_h, 2, HUI_COLOR_BORDER);
+    int fx, fy, fw, fh;
+    filter_rect(&fx, &fy, &fw, &fh);
+    hdesk_fill_rect(d, fx - 1, fy + 2, 1, fh - 4, HUI_COLOR_BORDER);
+    int path_text_w = fx - (g_path_x + 8) - 6;
+    if (path_text_w < 20) path_text_w = 20;
+    draw_clipped_raw(d, g_path_x + 8, g_path_y + (g_path_h - 15) / 2, g_path,
+                     path_text_w, 13, HUI_COLOR_ACCENT);
+    char fbuf[80];
+    copy_str(fbuf, sizeof(fbuf), "FILTER:");
+    if (g_filter_len > 0) {
+        append_str(fbuf, sizeof(fbuf), " ");
+        append_str(fbuf, sizeof(fbuf), g_filter);
+    }
+    draw_clipped_raw(d, fx + 8, g_path_y + (g_path_h - 14) / 2, fbuf,
+                     fw - 16, 12, g_filter_len > 0 ? HUI_COLOR_TEXT : HUI_COLOR_MUTED);
+    if (g_filter_focus) {
+        hdesk_draw_frame(d, fx, g_path_y, fw, g_path_h, 2, HUI_COLOR_ACCENT);
+        int cw = hui_text_width_raw(fbuf, 12);
+        if (cw > fw - 20) cw = fw - 20;
+        hdesk_fill_rect(d, fx + 8 + cw + 2, g_path_y + 4, 2, g_path_h - 8,
+                        HUI_COLOR_ACCENT);
     }
 
-    char info[220];
-    copy_str(info, sizeof(info), hui_lang_is_zh() ? "共 " : "ENTRIES ");
-    append_int(info, sizeof(info), g_total);
-    if (hui_lang_is_zh()) append_str(info, sizeof(info), " 项");
-    if (g_clip_valid) append_str(info, sizeof(info), hui_tr("  CLIP: COPIED"));
+    if (!g_grid_view) {
+        int date_x, size_x, show_date;
+        files_cols(&date_x, &size_x, &show_date);
+        int name_max = (show_date ? date_x : size_x) - 66 - 8;
+        if (name_max < 24) name_max = 24;
+        hui_draw_text_px(&d->surf, 66, g_head_y, "NAME", 12, HUI_COLOR_ACCENT);
+        if (show_date)
+            hui_draw_text_px(&d->surf, date_x, g_head_y, "MODIFIED", 12, HUI_COLOR_ACCENT);
+        hui_draw_text_px(&d->surf, size_x, g_head_y, "SIZE", 12, HUI_COLOR_ACCENT);
+        if (g_status) {
+            hui_draw_text_px(&d->surf, 20, g_row_y0 + 14, g_err, 13, HUI_COLOR_ERR);
+        } else if (g_count == 0) {
+            const char *msg = g_filter_len > 0 ? "(NO MATCHING FILES)" : "(EMPTY DIRECTORY)";
+            hui_draw_text_px(&d->surf, 20, g_row_y0 + 14, msg, 13, HUI_COLOR_MUTED);
+        } else {
+            int vis = list_visible_rows();
+            for (int vi = 0; vi < vis; vi++) {
+                int i = g_scroll + vi;
+                if (i >= g_count) break;
+                int y = g_row_y0 + vi * ROW_H;
+                if (y + ROW_H - 2 > g_win_h - 24) break;
+                int isdir = (g_types[i] == 'd');
+                hdesk_fill_rect(d, 12, y, g_win_w - 24, ROW_H - 2,
+                                (i & 1) ? HUI_COLOR_ROW_ALT : HUI_COLOR_ROW);
+                if (g_marked[i])
+                    hdesk_draw_frame(d, 12, y, g_win_w - 24, ROW_H - 2, 2, HUI_COLOR_ACCENT);
+                if ((g_ctx_open && g_ctx_row == i) || (g_props_open && g_prop_row == i))
+                    hdesk_draw_frame(d, 12, y, g_win_w - 24, ROW_H - 2, 2, HUI_COLOR_ACCENT);
+                draw_mark_box(d, 16, y + 4, g_marked[i]);
+                hdesk_draw_text(d, 36, y + 4, isdir ? "[D]" : "[F]", 1,
+                                isdir ? HUI_COLOR_ACCENT : HUI_COLOR_MUTED);
+                draw_clipped_raw(d, 66, y + 4, g_names[i], name_max, 13, HUI_COLOR_TEXT);
+                char tb[32];
+                if (show_date) {
+                    fmt_time(g_mtime[i], tb, sizeof(tb));
+                    hui_draw_text_px(&d->surf, date_x, y + 4, tb, 12, HUI_COLOR_MUTED);
+                }
+                fmt_size(g_sizes[i], isdir, tb, sizeof(tb));
+                hui_draw_text_px(&d->surf, size_x, y + 4, tb, 12, HUI_COLOR_MUTED);
+            }
+        }
+    } else {
+        draw_grid(d);
+    }
+
+    char info[260];
+    info[0] = 0;
+    if (hui_lang_is_zh()) {
+        append_str(info, sizeof(info), "共 ");
+        append_int(info, sizeof(info), g_total);
+        append_str(info, sizeof(info), " 项");
+    } else {
+        append_str(info, sizeof(info), "ENTRIES ");
+        append_int(info, sizeof(info), g_total);
+    }
+    if (g_raw_count < g_total) {
+        append_str(info, sizeof(info), " SHOWING ");
+        append_int(info, sizeof(info), g_raw_count);
+    }
+    if (g_filter_len > 0) {
+        append_str(info, sizeof(info), "  FILTER(");
+        append_int(info, sizeof(info), g_count);
+        append_str(info, sizeof(info), ")");
+    }
+    if (g_grid_view) append_str(info, sizeof(info), "  GRID");
+    int mc = marked_count();
+    if (mc > 0) {
+        append_str(info, sizeof(info), "  MARKS ");
+        append_int(info, sizeof(info), mc);
+    }
+    if (g_clip_count > 0) {
+        append_str(info, sizeof(info), "  CLIP ");
+        append_int(info, sizeof(info), g_clip_count);
+    }
+    if (g_count > 0) {
+        int cols, rows, top;
+        grid_geom(&cols, &rows, &top);
+        int per = g_grid_view ? cols * rows : list_visible_rows();
+        if (g_count > per || g_scroll > 0) {
+            append_str(info, sizeof(info), "  ITEMS ");
+            append_int(info, sizeof(info), g_scroll + 1);
+            append_str(info, sizeof(info), "-");
+            int hi = g_scroll + per;
+            if (hi > g_count) hi = g_count;
+            append_int(info, sizeof(info), hi);
+            append_str(info, sizeof(info), "/");
+            append_int(info, sizeof(info), g_count);
+        }
+    }
     if (g_win_w < 640)
-        append_str(info, sizeof(info), hui_tr("  - LCLICK OPEN  RCLICK MENU"));
+        append_str(info, sizeof(info), hui_tr("  - RCLICK MENU  PGUP/DN"));
     else
-        append_str(info, sizeof(info), hui_tr("  - CLICK OPEN  RIGHT-CLICK MENU  R REFRESH  ESC EXIT"));
+        append_str(info, sizeof(info), hui_tr("  - CLICK OPEN  RCLICK MENU  R REFRESH  PGUP/DN SCROLL  ESC EXIT"));
     draw_clipped_raw(d, 14, g_win_h - 21, info, g_win_w - 28, 11, HUI_COLOR_MUTED);
 
     if (g_ticks - g_msg_ticks < 360 && g_msg[0]) {
-        int mw = 240;
+        int mw = 260;
         if (mw > g_win_w - 20) mw = g_win_w - 20;
         int mx = g_win_w - 10 - mw;
         if (mx < 10) mx = 10;
-        hdesk_fill_rect(d, mx, 42, mw, 26, HUI_COLOR_ROW);
-        hdesk_draw_frame(d, mx, 42, mw, 26, 2, HUI_COLOR_ACCENT);
-        draw_clipped(d, mx + 8, 48, g_msg, mw - 16, 12, HUI_COLOR_ACCENT);
+        int my = g_win_h - 48;
+        hdesk_fill_rect(d, mx, my, mw, 24, HUI_COLOR_ROW);
+        hdesk_draw_frame(d, mx, my, mw, 24, 2, HUI_COLOR_ACCENT);
+        draw_clipped(d, mx + 8, my + 5, g_msg, mw - 16, 12, HUI_COLOR_ACCENT);
     }
 
     draw_ctx_menu(d);
@@ -1315,6 +2277,7 @@ static void draw_ui(hdesk_t *d)
     draw_prompt(d);
     draw_confirm_del(d);
     draw_viewer(d);
+    draw_progress(d);
 }
 
 /* ------------------------------ 事件 ------------------------------ */
@@ -1342,6 +2305,142 @@ static void viewer_scroll(int d)
     g_need_draw = 1;
 }
 
+static void log_filter(const char *why)
+{
+    printf("[FILES-GUI] filter why=%s text=%s matches=%d raw=%d\n",
+           why, g_filter, g_count, g_raw_count);
+}
+
+static void toggle_grid_view(void)
+{
+    g_grid_view = !g_grid_view;
+    g_scroll = 0;
+    g_ctx_open = 0;
+    g_props_open = 0;
+    printf("[FILES-GUI] view mode=%s count=%d\n", g_grid_view ? "grid" : "list", g_count);
+    g_need_draw = 1;
+}
+
+static void cycle_sort(void)
+{
+    g_sort_mode = (g_sort_mode + 1) % 3;
+    rebuild_view();
+    printf("[FILES-GUI] sort mode=%s desc=%d count=%d\n",
+           g_sort_mode == SORT_DATE ? "date" : (g_sort_mode == SORT_SIZE ? "size" : "name"),
+           g_sort_desc, g_count);
+    g_need_draw = 1;
+}
+
+static void toggle_sort_dir(void)
+{
+    g_sort_desc = !g_sort_desc;
+    rebuild_view();
+    printf("[FILES-GUI] sort mode=%s desc=%d count=%d\n",
+           g_sort_mode == SORT_DATE ? "date" : (g_sort_mode == SORT_SIZE ? "size" : "name"),
+           g_sort_desc, g_count);
+    g_need_draw = 1;
+}
+
+static void toggle_mark_all(void)
+{
+    int all_on = g_count > 0 && marked_count() == g_count;
+    int n = 0;
+    for (int i = 0; i < g_count && i < MAX_ENT; i++) {
+        if (streq(g_names[i], "..")) { g_marked[i] = 0; continue; }
+        g_marked[i] = all_on ? 0 : 1;
+        if (g_marked[i]) n++;
+    }
+    printf("[FILES-GUI] mark-all marked=%d count=%d\n", n, g_count);
+    note_msg(all_on ? "MARKS CLEARED" : "ALL MARKED");
+    g_need_draw = 1;
+}
+
+static void filter_log_commit(const char *why)
+{
+    log_filter(why);
+}
+
+static void filter_rebuild_log(const char *why)
+{
+    rebuild_view();
+    log_filter(why);
+    g_need_draw = 1;
+}
+
+static void filter_key(int code)
+{
+    if (code == 27) {
+        if (g_filter_len > 0) {
+            g_filter[0] = 0;
+            g_filter_len = 0;
+            filter_rebuild_log("esc-clear");
+        }
+        g_filter_focus = 0;
+        g_need_draw = 1;
+        return;
+    }
+    if (code == '\r' || code == '\n' || code == 0x1C) {
+        g_filter_focus = 0;
+        filter_log_commit("commit");
+        g_need_draw = 1;
+        return;
+    }
+    if (code == 8 || code == 127 || code == 0x0E) {
+        if (g_filter_len > 0) {
+            int j = g_filter_len - 1;
+            while (j > 0 && ((unsigned char)g_filter[j] & 0xC0) == 0x80) j--;
+            g_filter_len = j;
+            g_filter[j] = 0;
+            filter_rebuild_log("backspace");
+        }
+        g_need_draw = 1;
+        return;
+    }
+    if (code >= 32 && code <= 126 && g_filter_len < (int)sizeof(g_filter) - 1) {
+        g_filter[g_filter_len++] = (char)code;
+        g_filter[g_filter_len] = 0;
+        filter_rebuild_log("type");
+    }
+}
+
+static void filter_append_text(const char *text)
+{
+    if (!text || !text[0]) return;
+    int n = (int)strlen(text);
+    if (g_filter_len + n > (int)sizeof(g_filter) - 1) {
+        n = (int)sizeof(g_filter) - 1 - g_filter_len;
+        while (n > 0 && ((unsigned char)text[n] & 0xC0) == 0x80) n--;
+    }
+    if (n <= 0) return;
+    for (int i = 0; i < n; i++) g_filter[g_filter_len + i] = text[i];
+    g_filter_len += n;
+    g_filter[g_filter_len] = 0;
+    filter_rebuild_log("ime");
+}
+
+static void normal_key(int code, int *quit)
+{
+    if (code == 27) { *quit = 1; return; }
+    if (code == 'r' || code == 'R') { load_dir(g_path); g_need_draw = 1; return; }
+    if (code == 'g' || code == 'G' || code == 'v' || code == 'V') { toggle_grid_view(); return; }
+    if (code == 's' || code == 'S') { cycle_sort(); return; }
+    if (code == 'o' || code == 'O') { toggle_sort_dir(); return; }
+    if (code == 'a' || code == 'A') { toggle_mark_all(); return; }
+    if (code == 'f' || code == 'F') {
+        g_filter_focus = 1;
+        g_ctx_open = 0;
+        printf("[FILES-GUI] filter focus\n");
+        g_need_draw = 1;
+        return;
+    }
+    if (code == 0x90 || code == 0x48) { scroll_by(-1); return; }
+    if (code == 0x91 || code == 0x50) { scroll_by(1); return; }
+    if (code == 0x94 || code == 0x99) { scroll_by(-2); return; }
+    if (code == 0x95 || code == 0x9A) { scroll_by(2); return; }
+    if (code == 0x96) { g_scroll = 0; clamp_scroll(); g_need_draw = 1; return; }
+    if (code == 0x97) { g_scroll = g_count; clamp_scroll(); g_need_draw = 1; return; }
+}
+
 int main(void)
 {
     printf("[FILES-GUI] start pid=%d\n", getpid());
@@ -1350,38 +2449,49 @@ int main(void)
         printf("[FILES-GUI] FAIL connect\n");
         return 1;
     }
-    /* S3c-2c: 高倍率/小窗口下连接时桌面可能已钳制初始表面，先同步逻辑尺寸再首绘。 */
+    g_desk = &d;
     g_win_w = d.surf.w;
     g_win_h = d.surf.h;
+    files_layout();
     hdesk_set_resizable(&d, 1);
     hui_theme_load();
     load_dir(g_path);
     draw_ui(&d);
     hdesk_commit(&d);
-    printf("[FILES-GUI] READY pid=%d count=%d\n", getpid(), g_count);
+    printf("[FILES-GUI] READY pid=%d raw=%d total=%d visible=%d view=list sort=name desc=0 filter=\n",
+           getpid(), g_raw_count, g_total, g_count);
 
-    int quit = 0, prev_buttons = 0;
+    int quit = 0;
+    g_prev_buttons = 0;
     while (!quit) {
         int kind, code, x, y, buttons;
-        while (hdesk_poll_event(&d, &kind, &code, &x, &y, &buttons)) {
+        char evtext[48];
+        while (hdesk_poll_event_ex(&d, &kind, &code, &x, &y, &buttons,
+                                   evtext, (int)sizeof(evtext))) {
+            if (kind == HDESK_EV_TEXT) {
+                if (g_filter_focus) filter_append_text(evtext);
+                continue;
+            }
             if (kind == HDESK_EV_RESIZE) {
                 g_win_w = d.surf.w;
                 g_win_h = d.surf.h;
+                files_layout();
                 g_ctx_open = 0;
-                printf("[FILES-GUI] resize %dx%d reflow\n", g_win_w, g_win_h);
+                g_scroll = 0;
+                printf("[FILES-GUI] resize %dx%d reflow rows=%d\n",
+                       g_win_w, g_win_h, list_visible_rows());
                 g_need_draw = 1;
-            } else if (kind == HDESK_EV_KEY) {
-                if (g_prompt_open) {
-                    prompt_key(code);
-                    continue;
-                }
+                continue;
+            }
+            if (kind == HDESK_EV_KEY) {
+                if (g_prompt_open) { prompt_key(code); continue; }
                 if (g_confirm_del) {
                     if (code == 27) {
                         g_confirm_del = 0; note_msg("DELETE CANCELLED"); g_need_draw = 1;
                     } else if (code == '\n' || code == '\r' || code == 0x1C) {
-                        int row = g_confirm_row;
+                        int mode = g_confirm_mode, row = g_confirm_row;
                         g_confirm_del = 0;
-                        do_delete_row(row);
+                        if (mode == 1) do_delete_marked(); else do_delete_row(row);
                     }
                     continue;
                 }
@@ -1400,21 +2510,20 @@ int main(void)
                     else if (code == '\n' || code == '\r' || code == 0x1C) prop_apply();
                     continue;
                 }
+                if (g_filter_focus) { filter_key(code); continue; }
                 if (g_ctx_open) {
                     if (code == 27) { g_ctx_open = 0; g_need_draw = 1; }
                     continue;
                 }
-                if (code == 27) quit = 1;
-                else if (code == 'r' || code == 'R') {
-                    load_dir(g_path);
-                    g_need_draw = 1;
-                }
-            } else if (kind == HDESK_EV_MOUSE) {
+                normal_key(code, &quit);
+                continue;
+            }
+            if (kind == HDESK_EV_MOUSE) {
                 int lbtn = (buttons & 1) != 0;
                 int rbtn = (buttons & 2) != 0;
-                int lp = lbtn && !(prev_buttons & 1);
-                int rp = rbtn && !(prev_buttons & 2);
-                prev_buttons = buttons;
+                int lp = lbtn && !(g_prev_buttons & 1);
+                int rp = rbtn && !(g_prev_buttons & 2);
+                g_prev_buttons = buttons;
                 if (!lp && !rp) continue;
 
                 if (g_prompt_open) {
@@ -1432,9 +2541,9 @@ int main(void)
                     int dx, dy, dw, dh;
                     dialog_geom(430, 156, &dx, &dy, &dw, &dh);
                     if (hdesk_hit(x, y, dx + dw - 118, dy + dh - 42, 100, 28)) {
-                        int row = g_confirm_row;
+                        int mode = g_confirm_mode, row = g_confirm_row;
                         g_confirm_del = 0;
-                        do_delete_row(row);
+                        if (mode == 1) do_delete_marked(); else do_delete_row(row);
                     } else if (hdesk_hit(x, y, dx + dw - 228, dy + dh - 42, 100, 28)) {
                         g_confirm_del = 0; note_msg("DELETE CANCELLED"); g_need_draw = 1;
                     }
@@ -1488,7 +2597,8 @@ int main(void)
                     if (lp && x >= mx && x < mx + mw && y >= my && y < my + mh) {
                         int item = (y - my - 4) / CTX_ITEM_H;
                         printf("[FILES-GUI] ctx click x=%d y=%d my=%d item=%d id=%d\n",
-                               x, y, my, item, (item >= 0 && item < g_ctx_n) ? g_ctx_ids[item] : -1);
+                               x, y, my, item,
+                               (item >= 0 && item < g_ctx_n) ? g_ctx_ids[item] : -1);
                         if (item >= 0 && item < g_ctx_n) ctx_action(g_ctx_ids[item]);
                         else { g_ctx_open = 0; g_need_draw = 1; }
                         continue;
@@ -1499,52 +2609,116 @@ int main(void)
                 }
 
                 if (rp) {
-                    if (x >= 12 && x < g_win_w - 12 && y >= ROW_Y0 &&
-                        y < files_list_bottom()) {
-                        int row = (y - ROW_Y0) / ROW_H;
-                        if (row >= 0 && row < g_count) {
+                    if (g_filter_focus) g_filter_focus = 0;
+                    if (g_grid_view) {
+                        int cols, rows, top;
+                        grid_geom(&cols, &rows, &top);
+                        int idx = grid_item_at(x, y);
+                        if (idx >= 0) {
+                            ctx_build(idx);
+                            g_ctx_x = x; g_ctx_y = y; g_ctx_open = 1;
+                            printf("[FILES-GUI] ctx open row=%d name=%s items=%d at=%d,%d\n",
+                                   idx, g_names[idx], g_ctx_n, x, y);
+                            g_need_draw = 1;
+                        } else if (x >= 12 && x < g_win_w - 12 &&
+                                   y >= top && y < g_win_h - 24) {
+                            ctx_build(-1);
+                            g_ctx_x = x; g_ctx_y = y; g_ctx_open = 1;
+                            printf("[FILES-GUI] ctx open blank items=%d at=%d,%d\n",
+                                   g_ctx_n, x, y);
+                            g_need_draw = 1;
+                        }
+                    } else if (x >= 12 && x < g_win_w - 12 &&
+                               y >= g_row_y0 && y < files_list_bottom()) {
+                        int vi = (y - g_row_y0) / ROW_H;
+                        int row = g_scroll + vi;
+                        if (row >= 0 && row < g_count && vi < list_visible_rows()) {
                             ctx_build(row);
-                            g_ctx_x = x; g_ctx_y = y;
-                            g_ctx_open = 1;
+                            g_ctx_x = x; g_ctx_y = y; g_ctx_open = 1;
                             printf("[FILES-GUI] ctx open row=%d name=%s items=%d at=%d,%d\n",
                                    row, g_names[row], g_ctx_n, x, y);
                             g_need_draw = 1;
+                        } else {
+                            ctx_build(-1);
+                            g_ctx_x = x; g_ctx_y = y; g_ctx_open = 1;
+                            printf("[FILES-GUI] ctx open blank items=%d at=%d,%d\n",
+                                   g_ctx_n, x, y);
+                            g_need_draw = 1;
                         }
-                    } else if (x >= 12 && x < g_win_w - 12 && y > 70 &&
-                               y < g_win_h - 24) {
-                        ctx_build(-1);
-                        g_ctx_x = x; g_ctx_y = y;
-                        g_ctx_open = 1;
-                        printf("[FILES-GUI] ctx open blank items=%d at=%d,%d\n",
-                               g_ctx_n, x, y);
-                        g_need_draw = 1;
                     }
                     continue;
                 }
 
-                int changed = 0;
-                if (hdesk_hit(x, y, g_win_w - 104, 8, 94, 28)) {
-                    load_dir(g_path);
-                    changed = 1;
+                /* 左键：先处理过滤框焦点与工具栏。 */
+                int fx, fy, fw, fh;
+                filter_rect(&fx, &fy, &fw, &fh);
+                if (hdesk_hit(x, y, fx, fy, fw, fh)) {
+                    g_filter_focus = 1;
+                    g_ctx_open = 0;
+                    printf("[FILES-GUI] filter focus\n");
+                    g_need_draw = 1;
+                    continue;
+                }
+                if (g_filter_focus) {
+                    g_filter_focus = 0;
+                    g_need_draw = 1;
+                }
+
+                int handled = 0;
+                if (hdesk_hit(x, y, g_refresh_x, g_refresh_y, g_refresh_w, g_refresh_h)) {
+                    load_dir(g_path); handled = 1;
+                    printf("[FILES-GUI] refresh dir=%s count=%d\n", g_path, g_count);
                 } else {
                     for (int i = 0; i < 3; i++) {
-                        if (hdesk_hit(x, y, 10 + i * 92, 8, 86, 28)) {
-                            strcpy(g_path, g_nav[i].path);
-                            load_dir(g_path);
-                            changed = 1;
+                        if (hdesk_hit(x, y, g_nav_x[i], g_nav_y, g_nav_w, g_nav_h)) {
+                            navigate_to(g_nav[i].path);
+                            handled = 1;
                             break;
                         }
                     }
                 }
-                if (!changed && x >= 12 && x < g_win_w - 12 && y >= ROW_Y0 &&
-                    y < files_list_bottom()) {
-                    int row = (y - ROW_Y0) / ROW_H;
-                    if (row >= 0 && row < g_count) {
-                        changed = open_default(row);
-                        if (changed) load_dir(g_path);
+                if (!handled && hdesk_hit(x, y, g_view_x, g_ctrl_y, g_ctrl_view_w, g_ctrl_h)) {
+                    toggle_grid_view(); handled = 1;
+                } else if (!handled && hdesk_hit(x, y, g_sort_x, g_ctrl_y, g_ctrl_sort_w, g_ctrl_h)) {
+                    cycle_sort(); handled = 1;
+                } else if (!handled && hdesk_hit(x, y, g_dir_x, g_ctrl_y, g_ctrl_dir_w, g_ctrl_h)) {
+                    toggle_sort_dir(); handled = 1;
+                } else if (!handled && hdesk_hit(x, y, g_all_x, g_ctrl_y, g_ctrl_all_w, g_ctrl_h)) {
+                    toggle_mark_all(); handled = 1;
+                }
+                if (handled) { g_need_draw = 1; continue; }
+
+                if (g_grid_view) {
+                    int idx = grid_item_at(x, y);
+                    if (idx >= 0) {
+                        int cx, cy;
+                        grid_cell_rect(idx, &cx, &cy);
+                        if (x >= cx + 4 && x < cx + 24 && y >= cy + 4 && y < cy + 24) {
+                            toggle_mark(idx);
+                        } else {
+                            open_default(idx);
+                        }
+                        g_need_draw = 1;
+                    } else if (x >= 12 && x < g_win_w - 12 &&
+                               y >= g_row_y0 && y < g_win_h - 24) {
+                        g_need_draw = 1;
+                    }
+                } else if (x >= 12 && x < g_win_w - 12 && y >= g_row_y0 &&
+                           y < files_list_bottom()) {
+                    int vi = (y - g_row_y0) / ROW_H;
+                    int row = g_scroll + vi;
+                    if (row >= 0 && row < g_count && vi < list_visible_rows()) {
+                        int ry = g_row_y0 + vi * ROW_H;
+                        if (ry + ROW_H - 2 > g_win_h - 24) {
+                            /* clipped row */
+                        } else if (x >= 14 && x < 36 && y >= ry + 2 && y < ry + 22) {
+                            toggle_mark(row);
+                        } else {
+                            open_default(row);
+                        }
+                        g_need_draw = 1;
                     }
                 }
-                if (changed || g_need_draw) g_need_draw = 1;
             }
         }
         if (g_need_draw) {
@@ -1552,13 +2726,13 @@ int main(void)
             hdesk_commit(&d);
             g_need_draw = 0;
         }
+        if (g_thumb_pending && !g_prog_active && !g_need_draw) {
+            g_thumb_pending = 0;
+            thumb_get(g_thumb_pending_path);
+            g_need_draw = 1;
+        }
         g_ticks++;
         if ((g_ticks % 32) == 0 && hui_theme_poll()) g_need_draw = 1;
-        if (g_ticks > 20 && g_status && g_err[0] && streq(g_err, "LOADING")) {
-            load_dir(g_path);
-            g_need_draw = 1;
-            g_status = 0;
-        }
         syscall1(SYS_SLEEP, 10);
     }
     hdesk_close(&d);

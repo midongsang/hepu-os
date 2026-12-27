@@ -924,9 +924,23 @@ static int hit_window(int x, int y)
     return -1;
 }
 
-/* 工作区可用区域：顶栏下方到任务栏上方，留 6px 间隙。 */
+/* 工作区可用区域：顶栏下方到任务栏上方，留 6px 间隙。
+ * P1-3：100% 等逻辑高屏的任务条会抬到 Dock 之上（见 taskbar_metrics），
+ * 工作区下界必须跟随抬高，否则层叠第三个窗口（如 Notes/Calculator）会被
+ * 悬浮任务条/Dock 盖住底部按钮与页脚。 */
+static void taskbar_metrics(int *sx, int *sy, int *sw, int *sh, int *chipw);
+static int dock_taskbar_lifted(void);
 static int work_top(void) { return topbar_inset() + 4; }
-static int work_bottom(void) { return (int)g_fh - TASKBAR_H - 20; }
+static int work_bottom(void)
+{
+    int b = (int)g_fh - TASKBAR_H - 20;
+    if (g_panel_taskbar && dock_taskbar_lifted()) {
+        int sx, sy, sw, sh;
+        taskbar_metrics(&sx, &sy, &sw, &sh, 0);
+        if (sy - 6 < b) b = sy - 6;
+    }
+    return b;
+}
 
 static void clamp_win(shell_win_t *w)
 {
@@ -2934,6 +2948,15 @@ static void handle_input(void)
             /* --- F2-F12（bare；hpdesk 面板开关 / 全屏 / 新建窗口） --- */
             if (plain && code >= 0xA1 && code <= 0xA6) {
                 int ti_f = top_visible_win();
+                /* Notes F2=清空 按 hpdesk 基线让给便签（其余窗口下 F2 仍切顶栏）。 */
+                if (code == 0xA1 && ti_f >= 0 &&
+                    win_title_is(&g_wins[ti_f], "NOTES")) {
+                    send_event_to_win(&g_wins[ti_f], HDESK_EV_KEY, code, 0, 0, 0);
+                    printf("[DESK-SHELL] hotkey F2 yield to NOTES win=%d\n",
+                           g_wins[ti_f].win_id);
+                    g_redraw = 1;
+                    continue;
+                }
                 /* Editor F5=保存 / F6=重载 优先让给编辑器（hpdesk 同源 Ctrl+S 落 Editor）。 */
                 if ((code == 0xA4 || code == 0xA5) && ti_f >= 0 &&
                     win_title_is(&g_wins[ti_f], "EDITOR")) {

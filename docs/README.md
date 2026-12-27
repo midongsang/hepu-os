@@ -205,6 +205,7 @@ source_of_truth: frontmatter of docs/*
 - [hpdesk 外观 S2c：ring3 独立程序启动器与侧栏扩容/滚动/持久化（2026-12-26）](status/HPDESK_LAUNCHER_S2C_RING3_2026-12-26.md)
 - [P1-1 全局快捷键与开机纸面锁屏（HOTKEYS-01 / BOOTLOCK-01）](status/HPDESK_P1_1_HOTKEYS_BOOTLOCK_2026-12-27.md)
 - [P1-2 Terminal 与 shell 对齐（含 exec 栈层/嵌套退出/CR3 内核修复）](status/HPDESK_P1_2_TERMINAL_SHELL_2026-12-27.md)
+- [P1-3 Files 基础增强、Notes 与 Calculator 对齐](status/HPDESK_P1_3_FILES_NOTES_CALC_2026-12-27.md)
 - [hpdesk 外观 S2b③b：PNG 图片壁纸、五种真实布局与 STRETCH（2026-12-26）](status/HPDESK_PNG_WALLPAPER_RING3_2026-12-26.md)
 - [S4 收口：Hepu Desktop（hpdesk）最终命名落地与 64 位内核态 hpdesk 退役](status/HPDESK_S4_CLOSURE_2026-12-27.md)
 - [hpdesk 外观 S2d：ring3 完整设置中心 8 页壳与 Appearance 真实后端（2026-12-26）](status/HPDESK_SETTINGS_S2D_RING3_2026-12-26.md)

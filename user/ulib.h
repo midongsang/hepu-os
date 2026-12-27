@@ -346,6 +346,28 @@ static inline void putchar(char c)
     write(STDOUT_FILENO, &c, 1);
 }
 
+/* 64 位无符号整数转字符串；ulib printf 的 %ld/%lld/%lu/%llu/%lx/%llx 用。 */
+static inline char *utoa64_ulib(unsigned long long value, char *str, int base)
+{
+    char *rc;
+    char *ptr;
+    char *low;
+    if (base < 2 || base > 36) { *str = '\0'; return str; }
+    rc = ptr = str;
+    low = ptr;
+    do {
+        *ptr++ = "0123456789abcdefghijklmnopqrstuvwxyz"[value % (unsigned)base];
+        value /= (unsigned)base;
+    } while (value);
+    *ptr-- = '\0';
+    while (low < ptr) {
+        char tmp = *low;
+        *low++ = *ptr;
+        *ptr-- = tmp;
+    }
+    return rc;
+}
+
 /* 简单的printf（支持%d, %u, %s, %c, %x, %o, %% 与 %0<width> 零填充） */
 /* V0.57.2: 必须 noinline。
  *
@@ -386,10 +408,28 @@ static __attribute__((noinline, unused)) void printf(const char *fmt, ...)
                 width = width * 10 + (*fmt - '0');
                 fmt++;
             }
+            /* x86_64：%ld/%lu/%lx 为 8 字节，%lld/%llu/%llx 同为 8 字节。
+             * 不识别修饰符会漏读 va_arg，让后续 %s 错位解引用并触发 #PF
+             * （P1-3 Calculator press_op 的 %lld 后接 %s 即此因）。 */
+            int lflag = 0;
+            if (*fmt == 'l') {
+                lflag = 1; fmt++;
+                if (*fmt == 'l') { lflag = 2; fmt++; }
+            }
             switch (*fmt) {
                 case 'd': {
-                    int val = va_arg(ap, int);
-                    itoa(val, buf, 10);
+                    if (lflag == 2) {
+                        long long v = va_arg(ap, long long);
+                        if (v < 0) { buf[0] = '-'; utoa64_ulib(0ULL - (unsigned long long)v, buf + 1, 10); }
+                        else utoa64_ulib((unsigned long long)v, buf, 10);
+                    } else if (lflag == 1) {
+                        long v = va_arg(ap, long);
+                        if (v < 0) { buf[0] = '-'; utoa64_ulib(0ULL - (unsigned long long)v, buf + 1, 10); }
+                        else utoa64_ulib((unsigned long long)v, buf, 10);
+                    } else {
+                        int val = va_arg(ap, int);
+                        itoa(val, buf, 10);
+                    }
                     int n = (int)strlen(buf);
                     if (zw && width > n) {
                         if (buf[0] == '-') {
@@ -406,8 +446,9 @@ static __attribute__((noinline, unused)) void printf(const char *fmt, ...)
                     break;
                 }
                 case 'u': {
-                    unsigned int val = va_arg(ap, unsigned int);
-                    itoa((int)val, buf, 10);
+                    if (lflag == 2) utoa64_ulib(va_arg(ap, unsigned long long), buf, 10);
+                    else if (lflag == 1) utoa64_ulib(va_arg(ap, unsigned long), buf, 10);
+                    else itoa((int)va_arg(ap, unsigned int), buf, 10);
                     int n = (int)strlen(buf);
                     if (zw && width > n)
                         for (int z = width - n; z > 0; z--) PF_APPEND("0", 1);
@@ -415,8 +456,9 @@ static __attribute__((noinline, unused)) void printf(const char *fmt, ...)
                     break;
                 }
                 case 'x': {
-                    unsigned int val = va_arg(ap, unsigned int);
-                    itoa((int)val, buf, 16);
+                    if (lflag == 2) utoa64_ulib(va_arg(ap, unsigned long long), buf, 16);
+                    else if (lflag == 1) utoa64_ulib(va_arg(ap, unsigned long), buf, 16);
+                    else itoa((int)va_arg(ap, unsigned int), buf, 16);
                     int n = (int)strlen(buf);
                     if (zw && width > n)
                         for (int z = width - n; z > 0; z--) PF_APPEND("0", 1);
@@ -424,8 +466,9 @@ static __attribute__((noinline, unused)) void printf(const char *fmt, ...)
                     break;
                 }
                 case 'o': {
-                    unsigned int val = va_arg(ap, unsigned int);
-                    itoa((int)val, buf, 8);
+                    if (lflag == 2) utoa64_ulib(va_arg(ap, unsigned long long), buf, 8);
+                    else if (lflag == 1) utoa64_ulib(va_arg(ap, unsigned long), buf, 8);
+                    else itoa((int)va_arg(ap, unsigned int), buf, 8);
                     int n = (int)strlen(buf);
                     if (zw && width > n)
                         for (int z = width - n; z > 0; z--) PF_APPEND("0", 1);
