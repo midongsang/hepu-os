@@ -24,6 +24,7 @@
 #include "wp_png.h"
 #include "oobe_ui.h"
 #include "hepu_status.h"
+#include "hepu/sysinfo.h"
 #include "../../../kernel/shared/desktop/hs_battery_glyph.h"
 
 typedef struct {
@@ -263,6 +264,19 @@ static char g_ext_err[128];
 static char g_ext_err_seen[128];
 static int g_sidebar_open;
 static int g_side_tab; /* 0=apps, 1=weather */
+/* S3e-1: Settings -> Panels 真实开关（/data/k2_panel_*，0/1 单字节，默认全开）。
+ * desk_shell 每 16 tick 轮询；关闭后对应组件不绘制且不参与命中。 */
+static int g_panel_sidebar = 1;
+static int g_panel_weather = 1;
+static int g_panel_clock = 1;
+static int g_panel_widgets = 1;
+static int g_panel_taskbar = 1;
+static int g_panel_wsdots = 1;
+static const char *const g_panel_paths[6] = {
+    "/data/k2_panel_sidebar", "/data/k2_panel_weather",
+    "/data/k2_panel_clock", "/data/k2_panel_widgets",
+    "/data/k2_panel_taskbar", "/data/k2_panel_wsdots"
+};
 static int g_side_scroll; /* Apps 网格可见行起点（0..rows-5） */
 static int g_launcher_open;
 static char g_launcher_query[LAUNCH_QUERY_MAX];
@@ -968,6 +982,7 @@ static void ws_dot_rect(int slot, int *rx, int *ry, int *rw, int *rh)
 
 static int hit_ws_dot(int x, int y)
 {
+    if (!g_panel_wsdots) return -1;
     for (int i = 0; i < NUM_WS; i++) {
         int dx, dy, dw, dh;
         ws_dot_rect(i, &dx, &dy, &dw, &dh);
@@ -1000,6 +1015,7 @@ static void taskbar_metrics(int *sx, int *sy, int *sw, int *sh, int *chipw)
 
 static int hit_taskbar(int x, int y)
 {
+    if (!g_panel_taskbar) return -1;
     if (count_ws_wins() <= 0) return -1;
     int sx, sy, sw, sh, cw;
     taskbar_metrics(&sx, &sy, &sw, &sh, &cw);
@@ -1015,7 +1031,39 @@ static int hit_taskbar(int x, int y)
 
 static int hit_weather_card(int x, int y)
 {
+    if (!g_panel_weather) return 0;
     return in_rect(x, y, (int)g_fw - 166, (int)g_fh - 126, 152, 106);
+}
+
+/* S3e-1: 桌面系统组件卡片（右上下方，100% 176x124）。工作区数字可点击切区。 */
+static void widget_card_geom(int *x, int *y, int *w, int *h)
+{
+    int cw = 176, ch = 124;
+    *w = cw; *h = ch;
+    *x = (int)g_fw - cw - 14;
+    if (*x < 8) *x = 8;
+    *y = topbar_inset() + 12;
+}
+
+static void widget_ws_rect(int slot, int *rx, int *ry, int *rw, int *rh)
+{
+    int wx, wy, ww, wh;
+    widget_card_geom(&wx, &wy, &ww, &wh);
+    int bw = 16, gap = 3;
+    int x0 = wx + ww - 10 - (4 * bw + 3 * gap);
+    int y0 = wy + 72;
+    *rx = x0 + slot * (bw + gap); *ry = y0; *rw = bw; *rh = bw;
+}
+
+static int hit_widget_ws(int x, int y)
+{
+    if (!g_panel_widgets) return -1;
+    for (int i = 0; i < NUM_WS; i++) {
+        int rx, ry, rw, rh;
+        widget_ws_rect(i, &rx, &ry, &rw, &rh);
+        if (in_rect(x, y, rx, ry, rw, rh)) return i;
+    }
+    return -1;
 }
 
 /* -------------------------------------------------------------------------
@@ -2660,7 +2708,8 @@ static void handle_input(void)
             if (down) {
                 /* hpdesk-style left sidebar overlay */
                 if (!g_sidebar_open) {
-                    if (in_rect(ev.x, ev.y, SIDE_X, SIDE_Y, 34, 78) &&
+                    if (g_panel_sidebar &&
+                        in_rect(ev.x, ev.y, SIDE_X, SIDE_Y, 34, 78) &&
                         hit_window(ev.x, ev.y) < 0) {
                         g_side_tab = 0;
                         g_side_scroll = 0;
@@ -2741,6 +2790,15 @@ static void handle_input(void)
                     switch_workspace(wd);
                     g_redraw = 1;
                     continue;
+                }
+                if (hit_window(ev.x, ev.y) < 0) {
+                    int ww = hit_widget_ws(ev.x, ev.y);
+                    if (ww >= 0) {
+                        printf("[DESK-SHELL] widget workspace clicked slot=%d\n", ww);
+                        switch_workspace(ww);
+                        g_redraw = 1;
+                        continue;
+                    }
                 }
 
                 if (hit_window(ev.x, ev.y) < 0 && hit_weather_card(ev.x, ev.y)) {
@@ -3529,6 +3587,48 @@ static void sidebar_set_open(int v)
     if (v) { g_side_tab = 0; }
     printf("[DESK-SHELL] sidebar %s (persist=%d)\n", v ? "open" : "close", v);
     g_redraw = 1;
+}
+
+/* S3e-1: Settings -> Panels 开关轮询。首次只建立基线；变化时应用并重绘。
+ * 侧栏单独处理：关闭时立即收起但不回写 k2_sidebar_open；重新开启时恢复上次展开状态。 */
+static int panel_prefs_same(int v[6])
+{
+    return v[0] == g_panel_sidebar && v[1] == g_panel_weather &&
+           v[2] == g_panel_clock && v[3] == g_panel_widgets &&
+           v[4] == g_panel_taskbar && v[5] == g_panel_wsdots;
+}
+
+static void load_panel_prefs(void)
+{
+    g_panel_sidebar = read_digit_file(g_panel_paths[0], 0, 1, 1);
+    g_panel_weather = read_digit_file(g_panel_paths[1], 0, 1, 1);
+    g_panel_clock   = read_digit_file(g_panel_paths[2], 0, 1, 1);
+    g_panel_widgets = read_digit_file(g_panel_paths[3], 0, 1, 1);
+    g_panel_taskbar = read_digit_file(g_panel_paths[4], 0, 1, 1);
+    g_panel_wsdots  = read_digit_file(g_panel_paths[5], 0, 1, 1);
+    if (!g_panel_sidebar) g_sidebar_open = 0;
+    printf("[DESK-SHELL] panels sidebar=%d weather=%d clock=%d widgets=%d taskbar=%d wsdots=%d (persist=1)\n",
+           g_panel_sidebar, g_panel_weather, g_panel_clock, g_panel_widgets,
+           g_panel_taskbar, g_panel_wsdots);
+}
+
+static int panel_prefs_poll(void)
+{
+    int v[6];
+    for (int i = 0; i < 6; i++) v[i] = read_digit_file(g_panel_paths[i], 0, 1, 1);
+    if (panel_prefs_same(v)) return 0;
+    int side_was = g_panel_sidebar;
+    g_panel_sidebar = v[0]; g_panel_weather = v[1]; g_panel_clock = v[2];
+    g_panel_widgets = v[3]; g_panel_taskbar = v[4]; g_panel_wsdots = v[5];
+    if (side_was != g_panel_sidebar) {
+        if (!g_panel_sidebar) g_sidebar_open = 0;
+        else g_sidebar_open = read_sidebar_open();
+    }
+    printf("[DESK-SHELL] panels sidebar=%d weather=%d clock=%d widgets=%d taskbar=%d wsdots=%d source=settings\n",
+           g_panel_sidebar, g_panel_weather, g_panel_clock, g_panel_widgets,
+           g_panel_taskbar, g_panel_wsdots);
+    g_redraw = 1;
+    return 1;
 }
 
 static int read_wallpaper(void)
@@ -5508,6 +5608,7 @@ static void draw_topbar(void)
 
 static void draw_desktop_clock(void)
 {
+    if (!g_panel_clock) return;
     char tb[8], date[64];
     clock_hhmm(tb);
     clock_date(date, sizeof(date));
@@ -5795,8 +5896,104 @@ static void draw_app_launcher(void)
     }
 }
 
+/* S3e-1: 桌面系统组件（hpdesk 小部件基线：CPU 核心 / 内存 / 工作区 / 电池）。
+ * 数据全部 live：/proc/cpuinfo、/proc/meminfo（hui_sysinfo_read）与 SYS_SYSTEM_STATUS。
+ * 文字走 raw 绘制 + 显式 hui_tr 片段，动态数字拼接也能随语言切换。 */
+static void widget_val_right(int right_x, int y, const char *s, int px, uint32_t col)
+{
+    if (!s || !s[0]) return;
+    int tw = hui_text_width_raw(s, px);
+    hui_draw_text_px_raw(&g_surf, right_x - tw, y, s, px, col);
+}
+
+static void draw_desktop_widgets(void)
+{
+    if (!g_panel_widgets) return;
+    int wx, wy, ww, wh;
+    widget_card_geom(&wx, &wy, &ww, &wh);
+    draw_card(wx, wy, ww, wh, 14, g_pal.side, g_pal.sideborder, 1);
+    hui_draw_text_px(&g_surf, wx + 12, wy + 9, "SYSTEM", 10, hp_accent());
+    const char *live = hui_tr("LIVE");
+    widget_val_right(wx + ww - 10, wy + 9, live, 9,
+                     g_sys_status_ok ? g_pal.ok : g_pal.sidemuted);
+    hui_fill_rect(&g_surf, wx + 12, wy + 24, ww - 24, 1, g_pal.sideborder);
+
+    hui_sysinfo_t si;
+    hui_sysinfo_read(&si);
+
+    /* CPU */
+    hui_draw_text_px(&g_surf, wx + 12, wy + 29, "CPU", 11, g_pal.sidemuted);
+    char cpu[32];
+    int cp = 0;
+    cpu[0] = 0;
+    if (si.cpu_cores > 0) {
+        itoa(si.cpu_cores, cpu, 10);
+        while (cpu[cp]) cp++;
+        append_str(cpu, &cp, (int)sizeof(cpu), hui_tr(" CORES"));
+    } else {
+        append_str(cpu, &cp, (int)sizeof(cpu), "N/A");
+    }
+    widget_val_right(wx + ww - 10, wy + 29, cpu, 11, g_pal.sidefg);
+
+    /* MEMORY: used / total MB */
+    hui_draw_text_px(&g_surf, wx + 12, wy + 51, "MEM", 11, g_pal.sidemuted);
+    char mem[40];
+    int mp = 0;
+    mem[0] = 0;
+    if (si.mem_total_kb > 0) {
+        uint64_t avail = si.mem_avail_kb > 0 ? si.mem_avail_kb : si.mem_free_kb;
+        uint64_t used = si.mem_total_kb > avail ? si.mem_total_kb - avail : 0;
+        int umb = (int)((used + 512) / 1024);
+        int tmb = (int)((si.mem_total_kb + 512) / 1024);
+        itoa(umb, mem, 10); while (mem[mp]) mp++;
+        append_str(mem, &mp, (int)sizeof(mem), " / ");
+        itoa(tmb, mem + mp, 10); while (mem[mp]) mp++;
+        append_str(mem, &mp, (int)sizeof(mem), " MB");
+    } else {
+        append_str(mem, &mp, (int)sizeof(mem), "N/A");
+    }
+    widget_val_right(wx + ww - 10, wy + 51, mem, 11, g_pal.sidefg);
+
+    /* WORKSPACES: 4 个数字方块，当前工作区用强调色，可点击切换 */
+    hui_draw_text_px(&g_surf, wx + 12, wy + 73, "WORKSPACE", 11, g_pal.sidemuted);
+    uint32_t acc = hp_accent();
+    for (int i = 0; i < NUM_WS; i++) {
+        int rx, ry, rw, rh;
+        widget_ws_rect(i, &rx, &ry, &rw, &rh);
+        int on = (i == g_ws);
+        int hot = in_rect(g_cursor_x, g_cursor_y, rx, ry, rw, rh);
+        uint32_t bg = on ? acc : (hot ? g_pal.btnhot : g_pal.btn);
+        fill_round_rect(&g_surf, rx, ry, rw, rh, 5, bg);
+        char nb[4];
+        nb[0] = (char)('1' + i); nb[1] = 0;
+        hui_draw_text_center_px_raw(&g_surf, rx, ry + 3, rw, nb, 10,
+                                    on ? hui_color_on_accent(acc) : g_pal.sidefg);
+    }
+
+    /* BATTERY: 仅展示真实 ACPI/SYS_SYSTEM_STATUS 状态，不伪造读数 */
+    hui_draw_text_px(&g_surf, wx + 12, wy + 97, "BATTERY", 11, g_pal.sidemuted);
+    const char *bat = "N/A";
+    char batbuf[32];
+    if (g_sys_status_ok) {
+        if (g_sys_status.battery_state == HEPU_BATTERY_VALID) {
+            int bp = 0;
+            itoa(g_sys_status.battery_percent, batbuf, 10);
+            while (batbuf[bp]) bp++;
+            append_str(batbuf, &bp, (int)sizeof(batbuf), "%");
+            if (g_sys_status.battery_charging)
+                append_str(batbuf, &bp, (int)sizeof(batbuf), hui_tr(" CHG"));
+            bat = batbuf;
+        } else if (g_sys_status.battery_state == HEPU_BATTERY_ABSENT) {
+            bat = (g_sys_status.ac_present && g_sys_status.ac_known && g_sys_status.ac_online)
+                  ? hui_tr("NO BATTERY (AC)") : hui_tr("NO BATTERY");
+        }
+    }
+    widget_val_right(wx + ww - 10, wy + 97, bat, 11, g_pal.sidefg);
+}
+
 static void draw_weather_card(void)
 {
+    if (!g_panel_weather) return;
     int x = (int)g_fw - 166, y = (int)g_fh - 126, w = 152, h = 106;
     int hot = in_rect(g_cursor_x, g_cursor_y, x, y, w, h);
     draw_card(x, y, w, h, 14, g_pal.side, g_pal.sideborder, 1);
@@ -5959,6 +6156,7 @@ static void draw_one_window(shell_win_t *w, int focused)
 
 static void draw_taskbar(void)
 {
+    if (!g_panel_taskbar) return;
     int n = count_ws_wins();
     if (n <= 0) return;
     int sx, sy, sw, sh, cw;
@@ -6234,6 +6432,7 @@ static void draw_switcher(void)
 
 static void draw_bottom_indicator(void)
 {
+    if (!g_panel_wsdots) return;
     /* S2e：4 工作区胶囊指示条，当前工作区加宽并使用强调色。 */
     for (int i = 0; i < NUM_WS; i++) {
         int x, y, w, h;
@@ -7003,11 +7202,12 @@ static void draw_frame(void)
     int full = (top >= 0 && g_wins[top].fullscreen);
     if (!full) {
         draw_desktop_clock();
+        draw_desktop_widgets();
         draw_weather_card();
     }
     /* 侧栏展开时是前景浮层（压在窗口上）；收起时只留左侧把手，
      * 画在窗口之前，贴左/最大化的窗口可以完整覆盖它。 */
-    if (!full && !g_sidebar_open) draw_sidebar();
+    if (!full && !g_sidebar_open && g_panel_sidebar) draw_sidebar();
     for (int i = 0; i < g_nwin; i++)
         if (win_on_cur_ws(&g_wins[i]))
             draw_one_window(&g_wins[i], i == top);
@@ -7102,6 +7302,7 @@ int main(void)
     if (g_sidebar_open) printf("[DESK-SHELL] sidebar restored open (persist=1)\n");
     ensure_wallpaper_schema();
     load_desktop_prefs();
+    load_panel_prefs();
     auth_refresh_status();
     printf("[DESK-SHELL] auth status=%s user=%s role=%d\n",
            g_auth_status_ok && g_auth_status.configured ? "configured" : "none",
@@ -7157,7 +7358,10 @@ int main(void)
             resolution_poll(0);
             /* S3c-2c: Settings 写 /data/k2_uiscale 后即时重排/重绘。 */
             ui_scale_poll(0);
+            panel_prefs_poll();
         }
+        if (ticks > 0 && (ticks % 300) == 0 && g_panel_widgets && !g_locked)
+            g_redraw = 1;
         if (ticks > 0 && (ticks % 32) == 0) {
             display_cfg_poll();
             ime_config_poll();
