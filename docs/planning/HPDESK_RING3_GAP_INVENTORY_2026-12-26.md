@@ -127,7 +127,7 @@ based_on: 5e71c4a
 | 屏保/阴影开关/光标主题 | Settings Display 项 | S3c-1：屏保关/1/5/10 分钟（60s 实测黑屏/唤醒不穿透）、窗口阴影关/开、Classic(18×24)/Modern(14×24) 同高光标均实时生效并冷启动持久化 | ✅ | S3c-1 完成（[状态](../status/HPDESK_SHELL_S3C1_DISPLAY_RING3_2026-12-27.md)）；UI 缩放随 S3c-2 |
 | 触摸手势/捏合缩放 | `kernel/arch/x86_64/hstouch.c`：tap/drag/long_press/pinch/swipe 状态机，`hsinput.c` 捏合调 `hpdesk_pinch_resize(±1)` 改 UI 缩放 | `input_uapi.h` 只有 KEY/MOUSE 事件，无 touch 类型；ring3 无手势/捏合 | ❌（硬件依赖） | P3（`OPEN-DESK-SHELL-02`） |
 | 每应用布局规格 | `HEPU_APP_LIST`（`hpdesk.h` 455–470）每应用 default/min 宽高、fullscreen 能力位（IMMERSIVE/CONTENT）、maximizable、launcher/dock rank；`hs_window_set_app_layout` 最小 320×200 | 各 app 自带 `WIN_W/H`；`clamp_geom_to_screen` 只钳屏幕上限；无 per-app 最小尺寸/全屏能力位矩阵；Dock 7 项为手选数组 | 🟡 | P3（`OPEN-DESK-SHELL-02`） |
-| 面板几何/字号配置驱动 | `config.hsqml` Theme/Panels 键：bar_height、sidebar_width/height/x/y、island/weather/clock 几何与字号、cc 宽高、dock_margin_bottom、font_small/normal/large、corner_radius 等 | 仅 Dock 宽/高/图标与顶栏三模式可配，其余硬编码 | 🟡 | P3（`OPEN-DESK-SHELL-02`） |
+| 面板几何/字号配置驱动 | `config.hsqml` Theme/Panels 键：bar_height、sidebar_width/height/x/y、island/weather/clock 几何与字号、cc 宽高、dock_margin_bottom、font_small/normal/large、corner_radius 等 | 2026-12-28：`desk_shell` 启动读取 `UI` 块 29 键驱动顶栏/时钟岛/托盘、侧栏、天气卡、桌面时钟、控制中心、Dock 边距与默认宽高图标、圆角/字号（`cc_margin_right`/`cc_y` 未接入，hpdesk 同按顶栏下沿对齐）；默认 100%、200% 与自定义 100% 共 18 图验证 | ✅ | P3 配置几何子项完成（[状态](../status/HPDESK_P3_UI_CONFIG_GEOMETRY_2026-12-28.md)）；`OPEN-DESK-SHELL-02` 其余 P3 仍开放 |
 | 高级窗口布局/规则 | 2.2 高级布局模式 + 窗口规则 `hs_window_rule_add` | ✅ P2-2 六布局 + 3 条默认规则（Files/Terminal=tile、Settings=floating），Settings 在 COLUMNS/TILE 保持浮动 | ✅ | P2-2 已完成 |
 
 ## 3. 迁移优先级与执行顺序
@@ -260,6 +260,6 @@ D2a 外部应用网格复测、S2c 程序启动器页、S2d 完整设置中心�
 
 **P3（外观/配置/硬件相关/清理）**
 
-- 面板几何/字号由 `config.hsqml` 键驱动；每应用 default/min 尺寸/全屏能力位/rank 矩阵；触摸手势/捏合缩放；联网驱动仓库检查通知；灵动岛展开态（长按/双击方案待定）；Settings 自造占位文案清理（Input 副标题与键盘/鼠标占位、System `SERVICES & STARTUP`、Battery 固定电源计划提示行）；Dock 运行指示点/最小化到 Dock（增强项，如产品需要）；启动器/控制中心玻璃单独截图；USB 真挂载与 ACPI VALID 真机验证；64 位内核旧桌面周边符号清理；终端字体/系统动态值中文。
+- ~~面板几何/字号由 `config.hsqml` 键驱动~~（2026-12-28 已完成，见 [P3 配置状态](../status/HPDESK_P3_UI_CONFIG_GEOMETRY_2026-12-28.md)）；每应用 default/min 尺寸/全屏能力位/rank 矩阵；触摸手势/捏合缩放；联网驱动仓库检查通知；灵动岛展开态（长按/双击方案待定）；Settings 自造占位文案清理（Input 副标题与键盘/鼠标占位、System `SERVICES & STARTUP`、Battery 固定电源计划提示行）；Dock 运行指示点/最小化到 Dock（增强项，如产品需要）；启动器/控制中心玻璃单独截图；USB 真挂载与 ACPI VALID 真机验证；64 位内核旧桌面周边符号清理；终端字体/系统动态值中文。
 
-**当前执行起点**：P1-1/P1-2/P1-3/P1-4/P2-1a/P2-1b/P2-2 已完成 → **P2-3（控制中心三页 / Panels 双开关 / EDID 自动缩放 + 系统托盘）已完成并留证（2026-12-28）** → **P3 Settings 占位文案清理 + Battery 固定电源计划行 + Terminal/Files 窄窗页脚已完成（2026-12-28，见 [P3 状态](../status/HPDESK_P3_CLEANUP_COMPACT_2026-12-28.md)）**；**下一执行起点：`OPEN-DESK-SHELL-02` 余下 P3（灵动岛展开态产品拍板/配置几何/每应用规格/触摸/驱动更新通知）**，并向既有 P2 子项延伸；每片按既有口径完成 QEMU 截图 + 串口 + `gate64 desktop/shell --smp 2` + 证据归档 + 状态/OPEN_BUGS/ROADMAP 同步再提交。
+**当前执行起点**：P1-1/P1-2/P1-3/P1-4/P2-1a/P2-1b/P2-2 已完成 → **P2-3（控制中心三页 / Panels 双开关 / EDID 自动缩放 + 系统托盘）已完成并留证（2026-12-28）** → **P3 Settings 占位文案清理 + Battery 固定电源计划行 + Terminal/Files 窄窗页脚已完成（2026-12-28，见 [P3 状态](../status/HPDESK_P3_CLEANUP_COMPACT_2026-12-28.md)）**；**P3 desk_shell 配置驱动面板几何/字号已完成并留证（2026-12-28，见 [P3 配置状态](../status/HPDESK_P3_UI_CONFIG_GEOMETRY_2026-12-28.md)）**；**下一执行起点：`OPEN-DESK-SHELL-02` 余下 P3（灵动岛展开态产品拍板/每应用规格/触摸/驱动更新通知/托盘滚动自动化）**，并向既有 P2 子项延伸；每片按既有口径完成 QEMU 截图 + 串口 + `gate64 desktop/shell --smp 2` + 证据归档 + 状态/OPEN_BUGS/ROADMAP 同步再提交。
