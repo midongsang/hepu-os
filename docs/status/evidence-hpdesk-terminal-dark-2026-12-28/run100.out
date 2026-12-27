@@ -1,7 +1,1 @@
-[USER64] exec ERROR: Cannot read file
-[USER64] exec ERROR: Cannot read file
-[TERM-GUI] start pid=104
-[DESK-SHELL] rule match app=TERMINAL win=1 ws=0 floating=0 layout=TILE
-[TERM-GUI] terminal.conf font-family=OpenMono Nerd face=OpenMono
-[TERM-GUI] READY pid=104 win=1
-[DESK-SHELL] rule match app=FILES win=2 ws=0 floating=0 layout=TILE
+OK floating

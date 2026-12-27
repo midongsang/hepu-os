@@ -1,8 +1,1 @@
-[DESK-SHELL] ui_scale=200% (default/active)
-[DESK-SHELL] ui_scale geometry 1024x768 logical=512x384
-[DESK-SHELL] wallpaper=DEFAULT(0) layout=FILL(0)
-[TERM-GUI] start pid=104
-[DESK-SHELL] rule match app=TERMINAL win=1 ws=0 floating=0 layout=TILE
-[DESK-SHELL] CONNECT app_pid=104 win=1 shm=1 size=488x258 alloc=1600x1200 at=4,48 count=1 ws=0 layout=FLOATING
-[TERM-GUI] terminal.conf font-family=OpenMono Nerd face=OpenMono
-[TERM-GUI] READY pid=104 win=1
+OK scale

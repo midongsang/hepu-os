@@ -21,7 +21,7 @@ JMP>
 [UART] COM1 initialized at 115200 baud
 === HepuOS 64-bit Kernel booting ===
 [OK] Long mode active
-[BOOT] cores cycles=0x3CD0C1C
+[BOOT] cores cycles=0x3C6562E
 [BOOT] cores
 [INIT] phase:  cores subsystem 
 [OK] Physical memory manager initialized
@@ -32,7 +32,7 @@ JMP>
 [OK] PIT timer initialized
 [OK] Switched to kernel page tables
 [BOOT] step3 done (paging)
-[BOOT] hw_driver cycles=0x4803D5A
+[BOOT] hw_driver cycles=0x494E3E2
 [BOOT] hw_driver
 [INIT] phase:  HW driver 
 [OK] Early IDT installed
@@ -42,7 +42,7 @@ JMP>
 [APIC] Switching to pure APIC mode...
 [APIC] Switched to pure APIC mode
 [OK] TSS loaded (0x38)
-[APIC] timer calibrated: tick_hz=0x3BA39C2 ICR=0xF448 src=HPET
+[APIC] timer calibrated: tick_hz=0x3BB9FC2 ICR=0xF4A3 src=HPET
 [APIC] send INIT to CPU 0x1
 [APIC] INIT sent
 [APIC] send STARTUP vector=0x8 to CPU 0x1
@@ -50,13 +50,13 @@ JMP>
 [SB18] cpu=0x0000000000000001 tss_sel=0x0000000000000048 rsp0=0x000000000025b460 rsp_now=0x0000000002da9cd0
 [SB17] cpu=0x0000000000000001 gs_percpu=0x000000000033dce0
 [SB19] cpu=0x0000000000000001 lapic_id=0x0000000000000001 ver=0x0000000000000014
-[APIC] timer calibrated: tick_hz=0x3BA39C2 ICR=0xF448 src=HPET
+[APIC] timer calibrated: tick_hz=0x3BB9FC2 ICR=0xF4A3 src=HPET
 [OK] SMP done
 [BOOT] step5 done (SMP)
-000000000033DCA0000000000021E950000000000033DCA0[BOOT] security cycles=0x910E3BC
+000000000033DCA0000000000021E950000000000033DCA0[BOOT] security cycles=0x97E5BAC
 [BOOT] security
 [INIT] phase:  security encryption 
-[BOOT] fs cycles=0xAAB278C
+[BOOT] fs cycles=0xB1FCF30
 [BOOT] fs
 [INIT] phase:  fs 
 [OK] ext2 filesystem mounted
@@ -71,18 +71,18 @@ JMP>
 [GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
 [GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
 [OK] Graphics initialized
-[BOOT] net cycles=0x12F68CF6
+[BOOT] net cycles=0x12206B84
 [BOOT] net
 [INIT] phase:  net proto 
 [OK] Ethernet driver initialized
 [OK] Network stack initialized (ETH/ARP/IP/IPv6/ICMP/ICMPv6/UDP/TCP)
-[BOOT] sys_service cycles=0x13347958
+[BOOT] sys_service cycles=0x1275BB50
 [BOOT] sys_service
 [INIT] phase:  system service 
 [SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
 [UART] COM1 initialized at 115200 baud
 [OK] All drivers registered to unified framework
-[BOOT] app_framework cycles=0x15974384
+[BOOT] app_framework cycles=0x14DCEA64
 [BOOT] app_framework
 [INIT] phase:  app framework 
 [DESKTOP64] Desktop initialized: 1024x768
@@ -94,7 +94,7 @@ sqrt2=1.414213
 table=1,4,9,16,25
 acc=66666.6666
 [LUA64] selftest result: ok
-[HPET] tick对账 kernel_tick=0xD2 hpet_tick=0x8
+[HPET] tick对账 kernel_tick=0xD6 hpet_tick=0x8
 [EVENT] saved to /hepu_events.log
 [RSA] sig verify init 
 [RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
@@ -144,7 +144,7 @@ kernel services.
 
 PID: 100
 
-System time: 1798393772
+System time: 1798396309
 
 
 
@@ -265,7 +265,7 @@ PID PPID STATE PRI PAGES NAME
 [USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002FE0000)
 pid=100 uid=0 euid=0 gid=0 egid=0
 
-clock_gettime ret=0 sec=1798393772 nsec=0
+clock_gettime ret=0 sec=1798396309 nsec=0
 
 OK
 
@@ -307,10 +307,10 @@ OK
 [UPROC] pid=100 slot=0 active=1
 [USER64] Switching to user process /bin/resident.elf (CR3=0x0000000002FE0000)
 [SERVICES] started: residentd (healthy)
-[SERVICES] late boot services started: 1
-[DESKTOP64] Starting final userspace desktop (udesk)
 [RESIDENT] start
 
+[SERVICES] late boot services started: 1
+[DESKTOP64] Starting final userspace desktop (udesk)
 [USER64] exec: /bin/udesk64.elf
 [USER64] exec: read 387336 bytes
 [USER64] exec: entry=0x0000000040020920
@@ -416,10 +416,10 @@ OK
 
 [UDESK] scene submitted to LFB
 
-[UDESK] main loop alive, input active
-
 [IPV6] DAD valid fe80:0:0:0:21a:36ff:fe5d:a7c9 (link-local)
 [IPV6] MLDv2 report groups=2
+[UDESK] main loop alive, input active
+
 [MEMPRESS] level=0x0 free=0x1AA5F000
 [USB64] Hotplug: port 0x0 connected
 [DHCP64] Discover timeout, retry
@@ -467,18 +467,28 @@ OK
 [USER64] exec: process created (PID=104)
 [UPROC] pid=104 slot=4 active=1
 [USER64] Switching to user process /bin/logd.elf (CR3=0x00000000062CD000)
-[LOGD] consumed=16 wrote=/var/log/hepu/20261227.log bytes=3219 last_seq=16 read=0 recover=0 remote=0/0
+[LOGD] consumed=16 wrote=/var/log/hepu/20261227.log bytes=5086 last_seq=16 read=0 recover=0 remote=0/0
 
 
 [SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1073745269
+[LOCK] state: lock -> unlocking (no password, click)
+
+[DESK-SHELL] lock buffer alloc cap=1600x1200 px=1920000
+
+[LOCK] state: lock -> unlocking (fade)
+
+[LOCK] fade mid (desktop 52% visible)
+
+[LOCK] state: lock -> desktop (unlock fade done)
+
 [DESK-SHELL] launch request /bin/logd.elf
 
+[SYSCALL] fork() called
 [DESK-SHELL] logd worker requested tick=1200
 
-[SYSCALL] fork() called
 [FORKDBG] cpu=0x1 pcpu=0x33DCE0 retrip=0x4003BB46 ursp=0x6FFFEE78 w0x0=0x0 w0x1=0x0 w0x2=0x0 w0x3=0x0 w0x4=0x0 w0x5=0x0 w0x6=0xD000000 w0x7=0x0
 [FORKDBG] proc_pml4=0x4432000 cr3=0x4432000
-[ASPACE] fork: user aspace copied pml4=0x5581000 pd1[128] parent=0x0 child=0x0
+[ASPACE] fork: user aspace copied pml4=0x5882000 pd1[128] parent=0x0 child=0x0
 [SYSCALL] fork: cloned user address space
 [PROC64] Created process: fork_child (pid=7, prio=2)
 [USER64] fork child user slot pid=0x7 slot=0x3 proc64=0x7
@@ -502,21 +512,11 @@ OK
 [USER64] deferred desktop aspace reclaimed
 [USER64] exec: process created (PID=104)
 [UPROC] pid=104 slot=4 active=1
-[USER64] Switching to user process /bin/logd.elf (CR3=0x00000000063FA000)
-[LOGD] consumed=6 wrote=/var/log/hepu/20261227.log bytes=3734 last_seq=22 read=16 recover=0 remote=0/0
+[USER64] Switching to user process /bin/logd.elf (CR3=0x00000000066FB000)
+[LOGD] consumed=6 wrote=/var/log/hepu/20261227.log bytes=4612 last_seq=22 read=16 recover=0 remote=0/0
 
 
 [SYSCALL64] fork-child exit pidx=7 code=0 curidx=7 retrip=1073745269
-[LOCK] state: lock -> unlocking (no password, click)
-
-[DESK-SHELL] lock buffer alloc cap=1600x1200 px=1920000
-
-[LOCK] state: lock -> unlocking (fade)
-
-[LOCK] fade mid (desktop 52% visible)
-
-[LOCK] state: lock -> desktop (unlock fade done)
-
 [DESK-SHELL] hotkey F11 open files
 
 [DESK-SHELL] launch request /bin/files_gui.elf
@@ -548,7 +548,7 @@ OK
 [USER64] deferred desktop aspace reclaimed
 [USER64] exec: process created (PID=104)
 [UPROC] pid=104 slot=4 active=1
-[USER64] Switching to user process /bin/files_gui.elf (CR3=0x000000000670B000)
+[USER64] Switching to user process /bin/files_gui.elf (CR3=0x00000000065DE000)
 [FILES-GUI] start pid=104
 
 [HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
@@ -563,7 +563,7 @@ OK
 [SHM64] attach id=0x1 pid=0x68 pages=0x753
 [HEPUUI] CONNECTED pid=104 win=1 shm=1 surface=720x460
 
-[FILES-GUI] READY pid=104 raw=18 total=18 visible=18 view=list sort=name desc=0 filter=
+[FILES-GUI] READY pid=104 raw=19 total=19 visible=19 view=list sort=name desc=0 filter=
 
 [DESK-SHELL] soft shadow slot=0 mask=894x662 blur_r=27 passes=3
 
@@ -708,9 +708,9 @@ OK
 
 [DESK-SHELL] layout=COLUMNS ws=0 n=2 scroll=220/228
 
-[TERM-GUI] resize 614x630 reflow
-
 [FILES-GUI] resize 614x630 reflow rows=19
+
+[TERM-GUI] resize 614x630 reflow
 
 [DESK-SHELL] soft shadow slot=0 mask=830x874 blur_r=34 passes=3
 
@@ -735,4 +735,3 @@ OK
 [DESK-SHELL] soft shadow slot=0 mask=902x886 blur_r=36 passes=3
 
 [DESK-SHELL] soft shadow slot=1 mask=458x778 blur_r=18 passes=3
-

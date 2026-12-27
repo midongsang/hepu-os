@@ -7956,7 +7956,8 @@ static void draw_weather_card(void)
     hui_draw_text_center_px(&g_surf, x + 14, y + 76, bw, "Change", 12, g_pal.tileglyph);
 }
 
-/* 终端专用：黑色半透明正文 + 暗黑标题栏。终端表面本身画纯黑底/绿字，
+/* 终端专用：黑色半透明正文 + 中性黑标题栏。只有终端正文文字是绿色；
+ * 标题栏文字/图标/按钮用中性灰白，窗口不画绿色描边。终端表面本身画纯黑底，
  * 合成时按 TERM_BODY_ALPHA 叠到下方（壁纸/下层窗口）上而不是整块盖掉。 */
 #define TERM_BODY_ALPHA  204
 #define TERM_TITLE_ALPHA 232
@@ -8163,13 +8164,13 @@ static void draw_one_window(shell_win_t *w, int focused)
         hui_fill_rect(&g_surf, ox + 1, oy + HDESK_TITLE_H - 1, ow - 2, 1,
                       focused ? g_pal.accent : g_pal.sideborder);
     } else {
-        /* 终端黑色半透明标题栏（顶角圆角一次合成），下缘细绿线；正文黑底
+        /* 终端黑色半透明标题栏（顶角圆角一次合成），中性深色分隔线；正文黑底
          * 半透明由 blit_window 叠到壁纸/下层窗口上。 */
-        uint32_t tbg = focused ? 0x000A0E0Cu : 0x000D1210u;
+        uint32_t tbg = focused ? 0x000C0C0Cu : 0x00121212u;
         fill_top_round_rect_blend(&g_surf, ox, oy, ow, HDESK_TITLE_H, 10, tbg,
                                   focused ? TERM_TITLE_ALPHA : 214);
         hui_fill_rect(&g_surf, ox + 1, oy + HDESK_TITLE_H - 1, ow - 2, 1,
-                      focused ? 0x0042C77Au : 0x002F7C50u);
+                      focused ? 0x00333333u : 0x00262626u);
     }
     {
         const char *title = w->title[0] ? w->title : "APP";
@@ -8184,7 +8185,7 @@ static void draw_one_window(shell_win_t *w, int focused)
         else if (!strcmp(title, "ABOUT")) wico = hs_ico_person;
         else if (!strcmp(title, "SYSTEM TOOLS")) wico = hs_ico_slider;
         else if (!strcmp(title, "BROWSER")) wico = hs_ico_search;
-        uint32_t tc = term ? (focused ? 0x00D9FFE4u : 0x008BE0B0u)
+        uint32_t tc = term ? (focused ? 0x00E8E8E8u : 0x00A0A0A0u)
                            : (focused ? g_pal.text : g_pal.muted);
         hui_icon_bmp(&g_surf, ox + 4, oy + 3, 18, tc, wico);
         hui_draw_text_px(&g_surf, ox + 26, oy + 6, title, 12, tc);
@@ -8193,9 +8194,9 @@ static void draw_one_window(shell_win_t *w, int focused)
     int rgt = ox + ow;
     int by = oy + 14;
     int hotx = g_cursor_x, hoty = g_cursor_y;
-    uint32_t btnbase = term ? 0x001C2420u : g_pal.window;
-    uint32_t btnfg = term ? 0x00BCEBD0u : g_pal.text;
-    uint32_t btnhot = term ? 0x0030463Bu : g_pal.btnhot;
+    uint32_t btnbase = term ? 0x001C1C1Cu : g_pal.window;
+    uint32_t btnfg = term ? 0x00B8B8B8u : g_pal.text;
+    uint32_t btnhot = term ? 0x00343434u : g_pal.btnhot;
     draw_title_button(rgt - 16, by, 0,
         hotx >= rgt - 26 && hotx < rgt - 6 && hoty >= by - 10 && hoty < by + 10,
         btnbase, btnfg, btnhot);
@@ -8207,9 +8208,6 @@ static void draw_one_window(shell_win_t *w, int focused)
         btnbase, btnfg, btnhot);
 
     blit_window(w);
-    if (term)
-        draw_round_outline(&g_surf, ox, oy, ow, oh, 10,
-                           focused ? 0x003D9E66u : 0x00275D3Du);
 }
 
 static void draw_taskbar(void)
