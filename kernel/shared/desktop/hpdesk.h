@@ -420,6 +420,10 @@ void hpdesk_render(void);
 
 /* P0: 标记内容层脏, 下一帧重绘(交互/动画/数据变化时调用) */
 void hpdesk_mark_dirty(void);
+
+/* EDID 摘要/DPI：S4 迁到 kernel/shared/desktop/hs_edid.c（32/64 共用）。 */
+int hs_edid_summary(int *wmm, int *hmm, int *pw, int *ph);
+int hs_edid_dpi(void);
 void hpdesk_handle_key(int key);
 void hpdesk_update_mouse(int x, int y);
 void hpdesk_handle_click(int x, int y);

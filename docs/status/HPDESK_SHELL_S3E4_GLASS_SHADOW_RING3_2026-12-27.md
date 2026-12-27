@@ -69,3 +69,7 @@ source_of_truth: docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md
 - Dock 仍无运行指示点/最小化到 Dock/外部 HUG3 图标；200% Dock 展开为瞬态遮盖；Services & Startup 仍 `PENDING BACKEND`；电池 VALID/ABSENT 分支待 ACPI 真机；USB 真 U 盘挂载未验。
 - 既有 P2 保持开放：`OPEN-DESK-SKIN-01`、`OPEN-DESK-PARITY-01`、`OPEN-DESK-PID-01`、`OPEN-DESK-TINY-REFLOW-01`、`OPEN-DESK-S3A-BACKEND-01`、`OPEN-DESK-FILETIME-01`、`OPEN-DESK-TZ-01`、`OPEN-DESK-WHEEL-01`、`OPEN-DESK-I18N-01`、`OPEN-D2-X11-01`、`OPEN-DEV-HUG3-01`、`OPEN-FS-INODE-ATTR-01`。
 - 下一步：S4 收口——请用户确认最终桌面命名与旧 `kernel/shared/desktop/hpdesk.c` 的处置（保留参考 / 归档），再同步收尾 `OPEN-DESK-SKIN-01` 与 `OPEN-DESK-PARITY-01` 状态。
+
+## 7. 后续：S4 已收口（2026-12-27）
+
+S3e-4 交付后用户授权自行拍板；S4 已落地：对外统一名 Hepu Desktop（hpdesk），64 位内核不再编译 `hpdesk.c`/`desk_hpdesk.c`/`hs_apps.c`/`hs_simple_apps.c`/`hs_ui.c`/`hsqml.c`，EDID/DPI 迁 `kernel/shared/desktop/hs_edid.c`，详见 [HPDESK_S4_CLOSURE_2026-12-27.md](HPDESK_S4_CLOSURE_2026-12-27.md)。

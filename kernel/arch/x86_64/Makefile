@@ -21,6 +21,10 @@ ARCH_DIR = $(KERNEL_DIR)/arch/x86_64
 BUILD_DIR = $(PROJECT_ROOT)/build_x86_64
 
 # 源文件（核心文件，避免依赖32位内核）
+# S4: 64 位内核只保留 ring3 udesk 一个桌面后端；内核态旧桌面 hpdesk.c 及配套
+#     desk_hpdesk.c / hs_apps.c / hs_simple_apps.c / hs_ui.c / hsqml.c 不再编入
+#     64 位（源码保留在 kernel/shared/desktop 供 32 位内核与基线参考）。
+#     EDID 摘要/DPI 已迁到共享 hs_edid.c（SYS_DISPLAY 与 desktop64 仍用）。
 C_SOURCES = \
     $(KERNEL_DIR)/kernel_main_64.c \
     $(KERNEL_DIR)/kunit/kunit.c \
@@ -130,10 +134,10 @@ C_SOURCES = \
     $(KERNEL_DIR)/shared/debug/debug_shared.c \
     $(KERNEL_DIR)/shared/desktop/desk_registry.c \
     $(KERNEL_DIR)/shared/desktop/desk_surface.c \
-    $(KERNEL_DIR)/shared/desktop/desk_hpdesk.c \
     $(KERNEL_DIR)/shared/desktop/desk_udesk.c \
     $(KERNEL_DIR)/shared/desktop/desk_runtime.c \
     $(KERNEL_DIR)/shared/desktop/desk_demo.c \
+    $(KERNEL_DIR)/shared/desktop/hs_edid.c \
     $(KERNEL_DIR)/shared/ime/ime.c \
     $(KERNEL_DIR)/shared/ime/ime_data.c \
     $(KERNEL_DIR)/shared/ime/ime_data_table.c \
@@ -196,9 +200,6 @@ C_SOURCES = \
     $(ARCH_DIR)/acpi_battery.c \
     $(ARCH_DIR)/uart64.c \
     $(ARCH_DIR)/ac9764.c \
-    $(KERNEL_DIR)/shared/desktop/hs_apps.c \
-    $(KERNEL_DIR)/shared/desktop/hs_simple_apps.c \
-    $(KERNEL_DIR)/shared/desktop/hpdesk.c \
     $(ARCH_DIR)/hs_systools64.c \
     $(KERNEL_DIR)/shared/log/event_log.c \
     $(KERNEL_DIR)/sched/services.c \
@@ -209,8 +210,6 @@ C_SOURCES = \
     $(ARCH_DIR)/ipc64.c \
     $(ARCH_DIR)/shm64.c \
     $(ARCH_DIR)/icons_win_data.c \
-    $(KERNEL_DIR)/shared/desktop/hsqml.c \
-    $(KERNEL_DIR)/shared/desktop/hs_ui.c \
     $(ARCH_DIR)/hsipc.c \
     $(ARCH_DIR)/hsservices.c \
     $(ARCH_DIR)/hsextras.c \
@@ -446,10 +445,6 @@ $(BUILD_DIR)/syscall64_full.o: $(SYSCALL_GUARD_STAMP)
 # 点阵字库是生成头文件；普通规则不跟踪头依赖，改字库后必须重编这个对象，
 # 否则镜像会继续使用旧点阵（候选生僻字仍空白）。
 $(BUILD_DIR)/cjk16_data.o: $(KERNEL_DIR)/include/font_cjk_big.h
-
-$(BUILD_DIR)/hs_simple_apps.o: $(KERNEL_DIR)/shared/desktop/hs_simple_apps.c | $(BUILD_DIR)
-	$(CC) $(CFLAGS) -Os -c $< -o $@
-	@echo "  [CC] $< (-Os: 64K boot slot)"
 
 # 编译shared目录的C文件
 $(BUILD_DIR)/driver_framework.o: $(KERNEL_DIR)/shared/drivers/driver_framework.c | $(BUILD_DIR)

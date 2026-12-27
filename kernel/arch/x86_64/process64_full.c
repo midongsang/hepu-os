@@ -728,7 +728,6 @@ static void sb08_log(uint32_t cpu, uint32_t ok, uint32_t fail, uint32_t bad, int
 
 void khouse_entry(void)
 {
-    extern void hpdesk_mark_dirty(void);
     extern uint64_t pit64_get_ms(void);
     extern int sb08_fpu_probe(void);
     extern uint32_t smp_get_current_cpu(void);
@@ -738,7 +737,8 @@ void khouse_entry(void)
         uint64_t now = pit64_get_ms();
         if (now - last >= 1000) {
             last = now;
-            hpdesk_mark_dirty();
+            /* S4：内核态 hpdesk 已从 64 位内核退役；ring3 桌面自带帧循环，
+             * 这里不再往旧桌面置脏。 */
             /* SB-08: AP 侧浮点负载。放在 khouse 而不是 kstat ——
              * kstat 优先级最低, 实测会被调度到 BSP 并占住桌面主循环(desk=0)。
              * 每拍 200 次, 与 desktop64 主循环里的 BSP 负载并发跑。 */

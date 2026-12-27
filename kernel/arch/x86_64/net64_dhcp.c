@@ -463,21 +463,9 @@ static int dhcp_handle_ack(const uint8_t *packet, int len)
     vga_puts("[DHCP64] lease: "); vga_put_hex(dhcp_lease_time);
     vga_puts("s T1: "); vga_put_hex(dhcp_t1); vga_puts("s\n");
 
-    /* V0.13.33: 网络连接通知 */
-    {
-        extern int hs_notification_send(const char *title, const char *body, int urgency, int timeout);
-        extern int l10n64_get_lang(void);
-        char nb[64];
-        if (l10n64_get_lang()) {
-            strcpy(nb, "IP: ");
-            strcpy(nb + strlen(nb), ipstr);
-            hs_notification_send("Network connected", nb, 0, 6000);
-        } else {
-            strcpy(nb, "IP: ");
-            strcpy(nb + strlen(nb), ipstr);
-            hs_notification_send("Network connected", nb, 0, 6000);
-        }
-    }
+    /* S4：原来这里给内核态 hpdesk 通知中心发 "Network connected"。
+     * 64 位内核不再链接 hpdesk.c；ring3 桌面通过 SYS_SYSTEM_STATUS 的
+     * NETWORK 行实时反映链路状态（S3e-4），不再需要内核侧通知。 */
 
     return 0;
 }

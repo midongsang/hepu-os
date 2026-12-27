@@ -2,6 +2,11 @@
  * 赫普OS - Hepu Desktop 桌面环境实现
  * 复现 Quickshell 核心功能
  * V0.10.160
+ *
+ * S4（2026-12-27）：本文件是内核态桌面原型 / 正统外观与能力基线，已冻结为
+ * 只读参考；64 位内核不再编译它（唯一默认桌面是 ring3 /bin/udesk64.elf，
+ * 产品名 Hepu Desktop，代号 hpdesk）。32 位内核仍以本文件作兜底桌面。
+ * 新的桌面功能只进 user/apps/desk_shell，不再在本文件加功能。
  * ========================================================================== */
 
 #include "hs_ui.h"
@@ -1246,33 +1251,8 @@ static void itoa_hs(int value, char *buf);
 /* 显示设置持久化: /display.conf (key=value, 与 config.hsqml 分开写, 互不覆盖) */
 #define HS_DISPLAY_CFG "/display.conf"
 /* M70-5: 引导器写在 0x6200 的 EDID 摘要（stage2 vbe_read_edid）：
- *   +0 "HEDD" +4 w_mm +6 h_mm +8 pref_w +10 pref_h +12 clk(10kHz) +16 flags */
-int hs_edid_summary(int *wmm, int *hmm, int *pw, int *ph)
-{
-    volatile uint32_t *e = (volatile uint32_t *)0x6200;
-    if (e[0] != 0x44444548u) return 0;
-    uint32_t a = e[1], b = e[2];
-    int W = (int)(a & 0xFFFFu), H = (int)((a >> 16) & 0xFFFFu);
-    int PW = (int)(b & 0xFFFFu), PH = (int)((b >> 16) & 0xFFFFu);
-    if (W < 30 || W > 2000 || H < 30 || H > 2000) return 0;
-    if (PW < 640 || PW > 4096 || PH < 480 || PH > 2304) return 0;
-    if (wmm) *wmm = W;
-    if (hmm) *hmm = H;
-    if (pw) *pw = PW;
-    if (ph) *ph = PH;
-    return 1;
-}
-
-int hs_edid_dpi(void)
-{
-    int wmm, hmm, pw, ph;
-    if (!hs_edid_summary(&wmm, &hmm, &pw, &ph)) return 0;
-    extern uint32_t math64_isqrt(uint32_t);
-    uint32_t px_diag = math64_isqrt((uint32_t)(pw * pw + ph * ph));
-    uint32_t mm_diag = math64_isqrt((uint32_t)(wmm * wmm + hmm * hmm));
-    if (!mm_diag) return 0;
-    return (int)((px_diag * 254u + mm_diag * 5u) / (mm_diag * 10u));
-}
+ *   hs_edid_summary / hs_edid_dpi 已在 S4 迁到 kernel/shared/desktop/hs_edid.c，
+ *   声明见 hpdesk.h —— 64 位内核不再编译 hpdesk.c 后，SYS_DISPLAY 等仍需要它们。 */
 
 /* 自动缩放口径（用户 2026-12-10 确认）：
  * 默认始终 100%，只有 EDID 给出物理尺寸且 DPI > 200 时才自动 150%。

@@ -26,6 +26,16 @@ extern desk_backend_t *desk_hpdesk_backend(void);
 extern int desk_register_udesk(void);
 extern desk_backend_t *desk_udesk_backend(void);
 
+#ifdef __x86_64__
+/* S4：64 位内核不再链接内核态 hpdesk.c（desk_scale_hint 原由它导出）。
+ * ring3 桌面 /bin/udesk64.elf 自己读 /data/k2_uiscale 缩放，内核 surface
+ * 只按 100% 建立；这里给出同签名实现，保持 desk_start(desk_scale_hint()) 不变。 */
+uint32_t desk_scale_hint(void)
+{
+    return 100;
+}
+#endif
+
 static desk_surface_t g_surf;
 static int            g_running = 0;
 static int            g_user_desktop_attempted = 0;

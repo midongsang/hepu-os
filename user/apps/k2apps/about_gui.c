@@ -155,7 +155,7 @@ static void draw_ui(hdesk_t *d)
     osver[p] = 0;
     row(d, 0, "OS VERSION", osver);
     row(d, 1, "KERNEL", hui_tr("64-BIT X86_64 SMP"));
-    row(d, 2, "DESKTOP", "/BIN/UDESK64.ELF (RING3)");
+    row(d, 2, "DESKTOP", "HPDESK RING3 - /BIN/UDESK64.ELF");
     row(d, 3, "CPU", cpu);
     row(d, 4, "CPU VENDOR", vendor);
     row(d, 5, "MEMORY", mem);

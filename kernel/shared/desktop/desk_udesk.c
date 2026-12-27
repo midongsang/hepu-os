@@ -9,6 +9,8 @@
  *   hepu_exec 同步切入用户态；用户桌面退出后才返回。
  *   K2 起无论 rc<0（加载失败）还是用户桌面退出，都返回 -1；
  *   desk_runtime 不再回退 hpdesk，由 kernel_main 落到文本模式。
+ * S4：这是 64 位唯一桌面后端（展示名 Hepu Desktop (hpdesk)）；注册名 "udesk"
+ * 与二进制 /bin/udesk64.elf 作为稳定技术标识不变。
  * ========================================================================== */
 
 #include "desk_api.h"
@@ -81,7 +83,7 @@ static void ud_fini(desk_surface_t *s)
 
 static desk_backend_t g_udesk_backend = {
     "udesk",
-    "Hepu User Desktop",
+    "Hepu Desktop (hpdesk)",
     ud_init,
     ud_frame,
     ud_event,

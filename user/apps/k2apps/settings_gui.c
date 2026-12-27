@@ -1957,7 +1957,7 @@ static void draw_page_content(hdesk_t *d)
         v[p] = 0;
         info_row(d, 0, "OS VERSION", "HEPUOS " HEPU_OS_VERSION);
         info_row(d, 1, "KERNEL", "64-BIT X86_64 SMP");
-        info_row(d, 2, "DESKTOP", "/BIN/UDESK64.ELF (RING3)");
+        info_row(d, 2, "DESKTOP", "HPDESK RING3 - /BIN/UDESK64.ELF");
         info_row(d, 3, "CPU (LIVE)", v);
         char mt[24], ma[24];
         hui_si_fmt_mem(si.mem_total_kb, mt, sizeof(mt));
