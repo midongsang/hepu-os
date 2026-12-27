@@ -10,7 +10,7 @@ source_of_truth: user/apps/k2apps/tasks_gui.c
 # P2-1a：Tasks P2 详情补齐（`OPEN-DESK-APPS-02`）
 
 > 范围：把 ring3 `tasks_gui` 对照 hpdesk `hs_apps.c` 4067–4800 的 P2 基线补齐：Processes/Devices 双标签、CPU/MEM/RX/TX 四条实时面积曲线（M_HIST 288）、OS/内核/核数/内存/磁盘/uptime/线程数规格行、输入 PID 结束任务、Devices 驱动状态页；同步补齐 `SYS_TASK_SAMPLE` ABI 2 的线程统计并修复系统 RX/TX 采样一直为 0 的根因。
-> 结论：**P2-1a 已实现、构建、双门禁与 QEMU 宽窗/200% 紧凑/联网流量验证完成**；P2-1b（Files 多标签/树/快捷目录/递归搜索/拖拽/JPEG 缩略图与 JPEG 壁纸）尚未开始，`OPEN-DESK-APPS-02` 保持开放。
+> 结论：**P2-1a 已实现、构建、双门禁与 QEMU 宽窗/200% 紧凑/联网流量验证完成**；P2-1b（Files 多标签/树/快捷目录/递归搜索/拖拽/JPEG 缩略图与 JPEG 壁纸）随后已完成并留证，见 [P2-1b 状态](HPDESK_P2_1B_FILES_ADVANCED_2026-12-27.md)；`OPEN-DESK-APPS-02` 已收口。
 
 ## 1. 改动文件
 
@@ -75,4 +75,4 @@ source_of_truth: user/apps/k2apps/tasks_gui.c
   - 200% compact 下 PROTECTED 提示未单独截图（同一代码路径的宽窗保护与 compact 其他三条提示已截图）；compact 未测拖拽/贴靠到 506 宽的同分支窗口（应为同一 `<620` 分支）。
   - RX/TX 65536 B/s 上限与曲线尖峰衰减按常量设计，只验证了 2801/374 B/s 量级；网络夹具只在 `-nic user,model=e1000` 下验证，RTL8139 路径未单独跑（`eth64_get_bytes` 为统一计数点，源码同一路径）。
   - `THREADS` 沿用 hpdesk `uthread_get_stats` 口径：无 clone 线程时 `total=0`、`active` 包含主线程槽（`0/4..7`），不是漏统计任务本体；若未来要求“线程总数=进程+clone 线程”需另改 ABI 口径并同步 hpdesk 对照。
-- **下一步（P2-1b）**：Files 多标签、树形侧栏、快捷目录钉选、递归搜索、拖拽移动、JPEG 缩略图；JPEG 壁纸解码（hpdesk `jpeg64.h`），随后再按差距清单推进 `OPEN-DESK-SHELL-02`/`OPEN-DESK-WHEEL-01` 等 P2/P3 项。`OPEN-DESK-APPS-02` 在 P2-1b 完成前保持开放。详见 [差距清单 §6.2](../planning/HPDESK_RING3_GAP_INVENTORY_2026-12-26.md)。
+- **下一步（P2-1b）**：Files 多标签、树形侧栏、快捷目录钉选、递归搜索、拖拽移动、JPEG 缩略图；JPEG 壁纸解码（hpdesk `jpeg64.h`），随后再按差距清单推进 `OPEN-DESK-SHELL-02`/`OPEN-DESK-WHEEL-01` 等 P2/P3 项。`OPEN-DESK-APPS-02` 在 P2-1b 完成前保持开放。（P2-1b 随后已完成，见 [P2-1b 状态](HPDESK_P2_1B_FILES_ADVANCED_2026-12-27.md)；`OPEN-DESK-APPS-02` 已收口，下一执行起点按 ROADMAP 转 P2-2 S2e-2 + `OPEN-DESK-WHEEL-01`。）详见 [差距清单 §6.2](../planning/HPDESK_RING3_GAP_INVENTORY_2026-12-26.md)。

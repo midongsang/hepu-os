@@ -344,6 +344,7 @@ $(BUILD_DIR)/udesk-demo64.elf: $(BUILD_DIR)/udesk64.o $(BUILD_DIR)/udesk_wm64.o 
 
 $(BUILD_DIR)/desk_shell.o: $(USER_DIR)apps/desk_shell/desk_shell.c \
                            $(USER_DIR)apps/desk_shell/wp_png.h \
+                           $(USER_DIR)apps/desk_shell/wp_jpeg.h \
                            $(USER_DIR)apps/desk_shell/oobe_ui.h \
                            $(USER_DIR)../kernel/include/hepu_auth.h \
                            $(USER_DIR)libhepuui/include/hepu/desk.h \
@@ -353,13 +354,19 @@ $(BUILD_DIR)/desk_shell.o: $(USER_DIR)apps/desk_shell/desk_shell.c \
 $(BUILD_DIR)/wp_png.o: $(USER_DIR)apps/desk_shell/wp_png.c $(USER_DIR)apps/desk_shell/wp_png.h $(USER_DIR)ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(BUILD_DIR)/wp_jpeg.o: $(USER_DIR)apps/desk_shell/wp_jpeg.c $(USER_DIR)apps/desk_shell/wp_jpeg.h $(USER_DIR)ulib.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/wp_jpeg_stb.o: $(USER_DIR)apps/desk_shell/wp_jpeg_stb.c $(USER_DIR)../third_party/stb/stb_image.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -Wno-unused-parameter -I$(USER_DIR).. -c $< -o $@
+
 $(BUILD_DIR)/oobe_ui.o: $(USER_DIR)apps/desk_shell/oobe_ui.c $(USER_DIR)apps/desk_shell/oobe_ui.h \
                         $(USER_DIR)../kernel/include/hepu_auth.h \
                         $(USER_DIR)libhepuui/include/hepu/desk.h $(USER_DIR)ulib.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/udesk64.elf: $(BUILD_DIR)/desk_shell.o $(BUILD_DIR)/wp_png.o $(BUILD_DIR)/oobe_ui.o $(BUILD_DIR)/libhepuui.a $(LDSCRIPT)
-	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $(BUILD_DIR)/desk_shell.o $(BUILD_DIR)/wp_png.o $(BUILD_DIR)/oobe_ui.o $(BUILD_DIR)/libhepuui.a
+$(BUILD_DIR)/udesk64.elf: $(BUILD_DIR)/desk_shell.o $(BUILD_DIR)/wp_png.o $(BUILD_DIR)/wp_jpeg.o $(BUILD_DIR)/wp_jpeg_stb.o $(BUILD_DIR)/oobe_ui.o $(BUILD_DIR)/libhepuui.a $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $(BUILD_DIR)/desk_shell.o $(BUILD_DIR)/wp_png.o $(BUILD_DIR)/wp_jpeg.o $(BUILD_DIR)/wp_jpeg_stb.o $(BUILD_DIR)/oobe_ui.o $(BUILD_DIR)/libhepuui.a
 	@echo "Built user ELF: $@"
 
 # pipe test
@@ -688,7 +695,7 @@ $(BUILD_DIR)/calculator_gui.elf: $(BUILD_DIR)/calculator_gui.o $(BUILD_DIR)/libh
 K2_GUI_APPS := terminal_gui files_gui tasks_gui settings_gui notes_gui editor_gui about_gui systools_gui
 TARGETS += $(addprefix $(BUILD_DIR)/,$(addsuffix .elf,$(K2_GUI_APPS)))
 # S3d-1: files_gui 查看器复用 desk_shell 的 ring3 PNG 解码器（wp_png.o）
-K2_EXTRA_files_gui := $(BUILD_DIR)/wp_png.o
+K2_EXTRA_files_gui := $(BUILD_DIR)/wp_png.o $(BUILD_DIR)/wp_jpeg.o $(BUILD_DIR)/wp_jpeg_stb.o
 define K2_GUI_RULE
 $(BUILD_DIR)/$(1).o: $(USER_DIR)apps/k2apps/$(1).c \
                     $(USER_DIR)../kernel/include/hepu_auth.h \

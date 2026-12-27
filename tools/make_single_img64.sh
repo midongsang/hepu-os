@@ -177,7 +177,7 @@ if [ -n "$LOOPDEV" ]; then
             cp ${PROJECT}/assets/samples/*.png /tmp/hepu_root_mnt/usr/share/samples/ 2>/dev/null
             # PNG 壁纸（S2b③b：hpdesk 0..2 三张）
             mkdir -p /tmp/hepu_root_mnt/usr/share/wallpapers
-            for wp in wallpaper.png wallpaper-1.png wallpaper-2.png; do
+            for wp in wallpaper.png wallpaper-1.png wallpaper-2.png wallpaper-2.jpg; do
                 [ -f "${PROJECT}/assets/samples/$wp" ] && \
                     cp "${PROJECT}/assets/samples/$wp" /tmp/hepu_root_mnt/usr/share/wallpapers/ 2>/dev/null
             done
@@ -382,12 +382,12 @@ else
             echo "  PNG 样本已写入 /usr/share/samples"
             # PNG 壁纸（S2b③b：hpdesk 0..2 三张）
             echo "mkdir /usr/share/wallpapers" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
-            for wp in wallpaper.png wallpaper-1.png wallpaper-2.png; do
+            for wp in wallpaper.png wallpaper-1.png wallpaper-2.png wallpaper-2.jpg; do
                 if [ -f "$PROJECT/assets/samples/$wp" ]; then
                     echo "write $PROJECT/assets/samples/$wp /usr/share/wallpapers/$wp" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
                 fi
             done
-            echo "  PNG 壁纸已写入 /usr/share/wallpapers (wallpaper.png/wallpaper-1.png/wallpaper-2.png)"
+            echo "  PNG/JPEG 壁纸已写入 /usr/share/wallpapers (wallpaper*.png + wallpaper-2.jpg)"
             echo "mkdir /data" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             printf '2' > "$TMPDIR/k2_wp_schema"
             echo "write $TMPDIR/k2_wp_schema /data/k2_wp_schema" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null

@@ -22,6 +22,7 @@
 #include "input_uapi.h"
 #include "ime.h"
 #include "wp_png.h"
+#include "wp_jpeg.h"
 #include "oobe_ui.h"
 #include "hepu_status.h"
 #include "hepu/sysinfo.h"
@@ -343,6 +344,12 @@ static const char *const g_wp_png_paths[3] = {
     "/usr/share/wallpapers/wallpaper.png",
     "/usr/share/wallpapers/wallpaper-1.png",
     "/usr/share/wallpapers/wallpaper-2.png"
+};
+/* P2-1b: JPEG 壁纸路径；同编号 .jpg 存在时优先于 PNG（当前 wallpaper-2.jpg 随镜像发布）。 */
+static const char *const g_wp_jpg_paths[3] = {
+    "/usr/share/wallpapers/wallpaper.jpg",
+    "/usr/share/wallpapers/wallpaper-1.jpg",
+    "/usr/share/wallpapers/wallpaper-2.jpg"
 };
 static const char *const g_wp_layout_names[5] = {
     "FILL", "FIT", "STRETCH", "TILE", "CENTER"
@@ -5274,8 +5281,10 @@ static void toast_geometry(int index, int *x, int *y, int *w, int *h)
 
 
 static wp_png_image_t g_wp_img;
+static wp_jpeg_image_t g_wp_jpeg_img;
 static int g_wp_img_style = -1;
 static int g_wp_img_ok;
+static int g_wp_img_kind;   /* 0 none / 1 PNG / 2 JPEG */
 
 static int ensure_png_source(int style)
 {
@@ -5283,15 +5292,36 @@ static int ensure_png_source(int style)
     if (g_wp_img_style != style) {
         g_wp_img_style = style;
         g_wp_img_ok = 0;
-        int rc = wp_png_decode_file(g_wp_png_paths[style], &g_wp_img);
-        if (rc == 0) {
+        g_wp_img_kind = 0;
+        int rcj = wp_jpeg_decode_file(g_wp_jpg_paths[style], &g_wp_jpeg_img);
+        if (rcj == 0) {
             g_wp_img_ok = 1;
-            printf("[DESK-SHELL] wallpaper PNG style=%s path=%s ok %dx%d ch=%d\n",
-                   g_wp_names[style], g_wp_png_paths[style],
-                   g_wp_img.width, g_wp_img.height, g_wp_img.channels);
+            g_wp_img_kind = 2;
+            printf("[DESK-SHELL] wallpaper JPEG style=%s path=%s ok %dx%d\n",
+                   g_wp_names[style], g_wp_jpg_paths[style],
+                   g_wp_jpeg_img.width, g_wp_jpeg_img.height);
         } else {
-            printf("[DESK-SHELL] wallpaper PNG style=%s path=%s rc=%d fallback=gradient\n",
-                   g_wp_names[style], g_wp_png_paths[style], rc);
+            int rc = wp_png_decode_file(g_wp_png_paths[style], &g_wp_img);
+            if (rc == 0) {
+                g_wp_img_ok = 1;
+                g_wp_img_kind = 1;
+                printf("[DESK-SHELL] wallpaper PNG style=%s path=%s ok %dx%d ch=%d\n",
+                       g_wp_names[style], g_wp_png_paths[style],
+                       g_wp_img.width, g_wp_img.height, g_wp_img.channels);
+            } else {
+                /* 扩展名仍是 .png 但内容实际是 JPEG：按魔数再尝试一次 JPEG。 */
+                int rc2 = wp_jpeg_decode_file(g_wp_png_paths[style], &g_wp_jpeg_img);
+                if (rc2 == 0) {
+                    g_wp_img_ok = 1;
+                    g_wp_img_kind = 2;
+                    printf("[DESK-SHELL] wallpaper JPEG(magic) style=%s path=%s ok %dx%d\n",
+                           g_wp_names[style], g_wp_png_paths[style],
+                           g_wp_jpeg_img.width, g_wp_jpeg_img.height);
+                } else {
+                    printf("[DESK-SHELL] wallpaper load fail style=%s png_rc=%d jpg_rc=%d fallback=gradient\n",
+                           g_wp_names[style], rc, rcj);
+                }
+            }
         }
     }
     return g_wp_img_ok;
@@ -5326,8 +5356,8 @@ static uint32_t wp_proc_rgb(int style, int theme, int u, int v)
 static void wp_source_dims(int style, int *sw, int *sh)
 {
     if (style >= 0 && style <= 2 && ensure_png_source(style)) {
-        *sw = g_wp_img.width;
-        *sh = g_wp_img.height;
+        *sw = g_wp_img_kind == 2 ? g_wp_jpeg_img.width : g_wp_img.width;
+        *sh = g_wp_img_kind == 2 ? g_wp_jpeg_img.height : g_wp_img.height;
     } else {
         /* 程序化预设与失败回退使用 512x288（16:9）虚拟源图。 */
         *sw = 512;
@@ -5343,8 +5373,10 @@ static uint32_t wp_rgb_at_source(int style, int theme, int sx, int sy, int sw, i
     if (sy < 0) sy = 0;
     if (sx >= sw) sx = sw - 1;
     if (sy >= sh) sy = sh - 1;
-    if (style >= 0 && style <= 2 && g_wp_img_ok && g_wp_img_style == style)
+    if (style >= 0 && style <= 2 && g_wp_img_ok && g_wp_img_style == style) {
+        if (g_wp_img_kind == 2) return wp_jpeg_rgb_at(&g_wp_jpeg_img, sx, sy);
         return wp_png_rgb_at(&g_wp_img, sx, sy);
+    }
     int u = sw > 1 ? sx * 1023 / (sw - 1) : 0;
     int v = sh > 1 ? sy * 1023 / (sh - 1) : 0;
     return wp_proc_rgb(style, theme, u, v);
@@ -5386,9 +5418,9 @@ static void build_bg_cache(int theme, int style, int layout, int w, int h)
         dx = (w - dw) / 2; dy = (h - dh) / 2;
     }
 
-    int png_ok = (style >= 0 && style <= 2 && ensure_png_source(style));
-    if (png_ok) {
-        /* PNG 图片：逐像素采样源图（最近邻）；缓存只建一次，不逐帧解码。 */
+    int img_ok = (style >= 0 && style <= 2 && ensure_png_source(style));
+    if (img_ok) {
+        /* PNG/JPEG 图片：逐像素采样源图（最近邻）；缓存只建一次，不逐帧解码。 */
         static int16_t xmap[4096];
         int cw = w <= 4096 ? w : 4096;
         for (int x = 0; x < cw; x++) {
@@ -5410,6 +5442,7 @@ static void build_bg_cache(int theme, int style, int layout, int w, int h)
                 if (x >= cw) { row[x] = g_pal.bg; continue; }
                 int sx = xmap[x];
                 if (!y_ok || sx < 0) row[x] = g_pal.bg;
+                else if (g_wp_img_kind == 2) row[x] = wp_jpeg_rgb_at(&g_wp_jpeg_img, sx, sy);
                 else row[x] = wp_png_rgb_at(&g_wp_img, sx, sy);
             }
         }
