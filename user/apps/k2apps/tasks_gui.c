@@ -172,6 +172,19 @@ static int tasks_compact(void)
 
 static int footer_y(void) { return g_win_h - (tasks_compact() ? 24 : 40); }
 
+/* P3 OPEN-DESK-TASKS-TINY-01：200% 三窗 TILE 的右列仅 167 逻辑 px。
+ * 宽度 <300 时进程表降级为 PID / NAME / STATE 三列（隐藏 CPU、MEM），
+ * 避免固定五列坐标在窄窗内互相叠字；高度 <150 时再收紧表头/行高以显示 2 行。 */
+static int tasks_tiny_cols(void)
+{
+    return tasks_compact() && g_win_w < 300;
+}
+
+static int tasks_short_tiny(void)
+{
+    return tasks_tiny_cols() && g_win_h < 150;
+}
+
 static void tabs_geom(int *x, int *y, int *totw, int *h, int *gap)
 {
     if (tasks_compact()) {
@@ -196,7 +209,10 @@ static void proc_geom(int *spec_y, int *curves_y, int *curve_h, int *curve_step,
                       int *threads_y, int *hdr_y, int *hdr_h,
                       int *rows_y, int *row_h)
 {
-    if (tasks_compact()) {
+    if (tasks_short_tiny()) {
+        *spec_y = -1; *curves_y = -1; *curve_h = 0; *curve_step = 0; *threads_y = -1;
+        *hdr_y = 26; *hdr_h = 18; *rows_y = 44; *row_h = 15;
+    } else if (tasks_compact()) {
         *spec_y = -1; *curves_y = -1; *curve_h = 0; *curve_step = 0; *threads_y = -1;
         *hdr_y = 28; *hdr_h = 22; *rows_y = 50; *row_h = 18;
     } else {
@@ -207,7 +223,10 @@ static void proc_geom(int *spec_y, int *curves_y, int *curve_h, int *curve_step,
 
 static void dev_geom(int *sum_y, int *hdr_y, int *rows_y, int *row_h)
 {
-    if (tasks_compact()) {
+    if (tasks_short_tiny()) {
+        /* hdr 37..55 + rows 55..83 可完整显示 2 行驱动（row_h=14）。 */
+        *sum_y = 26; *hdr_y = 37; *rows_y = 55; *row_h = 14;
+    } else if (tasks_compact()) {
         *sum_y = 30; *hdr_y = 46; *rows_y = 64; *row_h = 18;
     } else {
         *sum_y = 46; *hdr_y = 68; *rows_y = 88; *row_h = 24;
@@ -766,17 +785,29 @@ static void draw_specs_and_curves(hdesk_t *d)
 
 /* 列几何：compact 保留 PID/NAME/CPU/MEM/STATE；宽窗追加 PPID/PAGES/CORE。 */
 typedef struct {
-    int x_pid, x_ppid, x_name, x_cpu, x_mem, x_pages, x_core, x_state;
+    int x_pid, x_ppid, x_name, x_name_end, x_cpu, x_mem, x_pages, x_core, x_state;
 } tasks_cols_t;
 
 static void tasks_cols(tasks_cols_t *c, int cmp)
 {
-    if (cmp) {
+    if (tasks_tiny_cols()) {
+        /* 三列降级：PID / NAME / STATE；CPU、MEM 让位给进程名与状态。 */
+        c->x_pid = 8;
+        c->x_name = 30;
+        c->x_state = g_win_w - 36;
+        c->x_name_end = c->x_state - 6;
+        c->x_cpu = -1;
+        c->x_mem = -1;
+        c->x_ppid = 0;
+        c->x_pages = 0;
+        c->x_core = 0;
+    } else if (cmp) {
         c->x_pid = 8;
         c->x_name = 38;
         c->x_state = g_win_w - 78;
         c->x_mem = c->x_state - 66;
         c->x_cpu = c->x_mem - 56;
+        c->x_name_end = c->x_cpu - 6;
         c->x_ppid = 0;
         c->x_pages = 0;
         c->x_core = 0;
@@ -789,6 +820,7 @@ static void tasks_cols(tasks_cols_t *c, int cmp)
         c->x_pages = c->x_core - 58;
         c->x_mem = c->x_pages - 62;
         c->x_cpu = c->x_mem - 58;
+        c->x_name_end = c->x_cpu - 10;
     }
 }
 
@@ -822,8 +854,9 @@ static void draw_process_page(hdesk_t *d)
     int hw = g_win_w - 2 * hx;
     int sy, cy, ch, cs, ty, hy, hh, ry, rh;
     proc_geom(&sy, &cy, &ch, &cs, &ty, &hy, &hh, &ry, &rh);
-    int hdr = cmp ? 9 : 11;
-    int row_px = cmp ? 9 : 13;
+    int tiny_cols = tasks_tiny_cols();
+    int hdr = tiny_cols ? 8 : (cmp ? 9 : 11);
+    int row_px = tiny_cols ? 8 : (cmp ? 9 : 13);
     uint32_t hc = HUI_COLOR_ACCENT;
     tasks_cols_t c;
     tasks_cols(&c, cmp);
@@ -837,8 +870,10 @@ static void draw_process_page(hdesk_t *d)
     hui_draw_text_px(&d->surf, c.x_pid, hty, "PID", hdr, hc);
     if (!cmp) hui_draw_text_px(&d->surf, c.x_ppid, hty, "PPID", hdr, hc);
     hui_draw_text_px(&d->surf, c.x_name, hty, "NAME", hdr, hc);
-    hui_draw_text_px(&d->surf, c.x_cpu, hty, "CPU", hdr, hc);
-    hui_draw_text_px(&d->surf, c.x_mem, hty, "MEM", hdr, hc);
+    if (!tiny_cols) {
+        hui_draw_text_px(&d->surf, c.x_cpu, hty, "CPU", hdr, hc);
+        hui_draw_text_px(&d->surf, c.x_mem, hty, "MEM", hdr, hc);
+    }
     if (!cmp) {
         hui_draw_text_px(&d->surf, c.x_pages, hty, "PAGES", hdr, hc);
         hui_draw_text_px(&d->surf, c.x_core, hty, "CORE", hdr, hc);
@@ -872,21 +907,23 @@ static void draw_process_page(hdesk_t *d)
             itoa(g_e[i].ppid, nb, 10);
             hui_draw_text_px(&d->surf, c.x_ppid, ty2, nb, row_px, HUI_COLOR_MUTED);
         }
-        int name_max = c.x_cpu - c.x_name - (cmp ? 6 : 10);
-        if (name_max < 36) name_max = 36;
+        int name_max = c.x_name_end - c.x_name;
+        if (name_max < 12) name_max = 12;
         draw_clipped_raw(d, c.x_name, ty2, g_e[i].name, name_max, row_px,
                          sel ? HUI_COLOR_ACCENT : HUI_COLOR_TEXT);
-        itoa(g_cpu_pct[i], nb, 10);
-        int np = (int)strlen(nb);
-        nb[np++] = '%'; nb[np] = 0;
-        hui_draw_text_px(&d->surf, c.x_cpu, ty2, nb, row_px,
-                         sel ? HUI_COLOR_ACCENT : HUI_COLOR_TEXT);
-        unsigned int mk = g_e[i].mem_kb;
-        if (mk > 999999u) mk = 999999u;
-        itoa((int)mk, nb, 10);
-        np = (int)strlen(nb);
-        nb[np++] = 'K'; nb[np] = 0;
-        hui_draw_text_px(&d->surf, c.x_mem, ty2, nb, row_px, HUI_COLOR_MUTED);
+        if (!tiny_cols) {
+            itoa(g_cpu_pct[i], nb, 10);
+            int np = (int)strlen(nb);
+            nb[np++] = '%'; nb[np] = 0;
+            hui_draw_text_px(&d->surf, c.x_cpu, ty2, nb, row_px,
+                             sel ? HUI_COLOR_ACCENT : HUI_COLOR_TEXT);
+            unsigned int mk = g_e[i].mem_kb;
+            if (mk > 999999u) mk = 999999u;
+            itoa((int)mk, nb, 10);
+            np = (int)strlen(nb);
+            nb[np++] = 'K'; nb[np] = 0;
+            hui_draw_text_px(&d->surf, c.x_mem, ty2, nb, row_px, HUI_COLOR_MUTED);
+        }
         if (!cmp) {
             itoa(g_e[i].mem_pages, nb, 10);
             hui_draw_text_px(&d->surf, c.x_pages, ty2, nb, row_px, HUI_COLOR_MUTED);
@@ -924,10 +961,12 @@ static void draw_devices_page(hdesk_t *d)
     int x0 = cmp ? 8 : 16;
     int x1 = g_win_w - x0;
     int cw = x1 - x0;
+    int tiny_cols = tasks_tiny_cols();
     int sum_y, hy, ry, rh;
     dev_geom(&sum_y, &hy, &ry, &rh);
-    int hdr = cmp ? 9 : 11;
-    int row_px = cmp ? 9 : 13;
+    int hdr = tiny_cols ? 7 : (cmp ? 9 : 11);
+    int row_px = tiny_cols ? 7 : (cmp ? 9 : 13);
+    int sfnt = tiny_cols ? 8 : (cmp ? 10 : 11);
     uint32_t mc = HUI_COLOR_MUTED;
 
     if (!g_dev_ok) {
@@ -937,31 +976,60 @@ static void draw_devices_page(hdesk_t *d)
     }
     char s[160];
     s[0] = 0;
-    append_str(s, sizeof(s), "DRIVERS ");
-    append_int(s, sizeof(s), (int)g_dev.driver_count);
-    append_str(s, sizeof(s), "  ACTIVE ");
-    append_int(s, sizeof(s), (int)g_dev.driver_active);
-    append_str(s, sizeof(s), "  PCI ");
-    append_int(s, sizeof(s), (int)g_dev.pci_count);
-    append_str(s, sizeof(s), "  USB ");
-    append_int(s, sizeof(s), (int)g_dev.usb_devices);
-    append_str(s, sizeof(s), "  STORAGE ");
-    append_str(s, sizeof(s), g_dev.storage_backend == 1 ? "USB" :
-                 (g_dev.storage_initialized ? "ATA/IDE" : "N/A"));
-    append_str(s, sizeof(s), "  PROC ");
-    append_int(s, sizeof(s), g_n);
-    draw_clipped(d, x0, sum_y, s, cw, cmp ? 10 : 11, mc);
+    if (tiny_cols) {
+        /* 167px 窄窗：保留最关键的驱动/总线计数，PROC 仅在放得下时追加。 */
+        append_str(s, sizeof(s), "DRV ");
+        append_int(s, sizeof(s), (int)g_dev.driver_active);
+        append_str(s, sizeof(s), "/");
+        append_int(s, sizeof(s), (int)g_dev.driver_count);
+        append_str(s, sizeof(s), "  PCI ");
+        append_int(s, sizeof(s), (int)g_dev.pci_count);
+        append_str(s, sizeof(s), "  USB ");
+        append_int(s, sizeof(s), (int)g_dev.usb_devices);
+        int base_len = (int)strlen(s);
+        append_str(s, sizeof(s), "  PROC ");
+        append_int(s, sizeof(s), g_n);
+        if (hui_text_width_raw(s, sfnt) > cw) s[base_len] = 0;
+    } else {
+        append_str(s, sizeof(s), "DRIVERS ");
+        append_int(s, sizeof(s), (int)g_dev.driver_count);
+        append_str(s, sizeof(s), "  ACTIVE ");
+        append_int(s, sizeof(s), (int)g_dev.driver_active);
+        append_str(s, sizeof(s), "  PCI ");
+        append_int(s, sizeof(s), (int)g_dev.pci_count);
+        append_str(s, sizeof(s), "  USB ");
+        append_int(s, sizeof(s), (int)g_dev.usb_devices);
+        append_str(s, sizeof(s), "  STORAGE ");
+        append_str(s, sizeof(s), g_dev.storage_backend == 1 ? "USB" :
+                     (g_dev.storage_initialized ? "ATA/IDE" : "N/A"));
+        append_str(s, sizeof(s), "  PROC ");
+        append_int(s, sizeof(s), g_n);
+    }
+    draw_clipped(d, x0, sum_y, s, cw, sfnt, mc);
 
-    /* 表头 */
-    int cat_x = cmp ? 132 : 220;
-    int state_x = cmp ? 286 : 420;
+    /* 表头：compact 按可用宽度分配列，tiny 三列均落在窗内。 */
+    int cat_x, state_x;
+    if (tiny_cols) {
+        /* 167px 下 7px 字、2px 列距：DRIVER 66 + CATEGORY 49 + STATE 32
+         * （其余宽度 DRIVER 列自适应吃余量），PS/2 Keyboard/Mouse、
+         * CATEGORY、ACTIVE 均可完整显示。 */
+        state_x = g_win_w - 40;
+        cat_x = state_x - 49 - 2;
+    } else if (cmp) {
+        state_x = g_win_w - 47;
+        cat_x = state_x - 154;
+    } else {
+        cat_x = 220;
+        state_x = 420;
+    }
     hdesk_fill_rect(d, cmp ? 6 : 10, hy, g_win_w - (cmp ? 12 : 20),
                     cmp ? 18 : 20, HUI_COLOR_FIELD);
     hdesk_draw_frame(d, cmp ? 6 : 10, hy, g_win_w - (cmp ? 12 : 20),
                      cmp ? 18 : 20, 2, HUI_COLOR_BORDER);
-    int hty = hy + (cmp ? 4 : 4);
+    int hty = hy + ((cmp ? 18 : 20) - hdr) / 2;
+    int colgap = tiny_cols ? 2 : 6;
     hui_draw_text_px(&d->surf, x0, hty, "DRIVER", hdr, HUI_COLOR_ACCENT);
-    draw_clipped(d, cat_x, hty, "CATEGORY", state_x - cat_x - 6, hdr, HUI_COLOR_ACCENT);
+    draw_clipped(d, cat_x, hty, "CATEGORY", state_x - cat_x - colgap, hdr, HUI_COLOR_ACCENT);
     draw_clipped(d, state_x, hty, "STATE", cw - (state_x - x0), hdr, HUI_COLOR_ACCENT);
 
     int n = (int)g_dev.drivers_returned;
@@ -982,8 +1050,8 @@ static void draw_devices_page(hdesk_t *d)
         if (strcmp(dv->state, "ACTIVE") == 0) sc = HUI_COLOR_OK;
         else if (strcmp(dv->state, "ERROR") == 0) sc = HUI_COLOR_ERR;
         int ty = y + (rh - 2 - row_px) / 2 + 1;
-        draw_clipped_raw(d, x0, ty, dv->name, cat_x - x0 - 6, row_px, sc);
-        draw_clipped_raw(d, cat_x, ty, dv->category, state_x - cat_x - 6, row_px, HUI_COLOR_TEXT);
+        draw_clipped_raw(d, x0, ty, dv->name, cat_x - x0 - colgap, row_px, sc);
+        draw_clipped_raw(d, cat_x, ty, dv->category, state_x - cat_x - colgap, row_px, HUI_COLOR_TEXT);
         draw_clipped_raw(d, state_x, ty, dv->state, x1 - state_x, row_px, sc);
     }
     if (n > rows) {
@@ -1000,21 +1068,67 @@ static void draw_devices_page(hdesk_t *d)
     }
 }
 
+/* P3 OPEN-DESK-TASKS-TINY-01：167x111 等微小窗下确认框不再强制 240x150
+ * 撑出窗口，改为贴窗内边距的紧凑版；绘制与命中共用同一套几何。 */
+static int confirm_tiny(void)
+{
+    return g_win_w < 240 || g_win_h < 150;
+}
+
+static void confirm_geom(int *x, int *y, int *w, int *h)
+{
+    if (confirm_tiny()) {
+        int ww = g_win_w - 8;
+        int hh = g_win_h - 8;
+        if (ww < 40) ww = 40;
+        if (hh < 48) hh = 48;
+        *x = (g_win_w - ww) / 2;
+        *y = (g_win_h - hh) / 2;
+        if (*x < 0) *x = 0;
+        if (*y < 0) *y = 0;
+        *w = ww;
+        *h = hh;
+        return;
+    }
+    int ww = 420, hh = 176;
+    if (ww > g_win_w - 12) ww = g_win_w - 12;
+    if (hh > g_win_h - 12) hh = g_win_h - 12;
+    if (ww < 240) ww = 240;
+    if (hh < 150) hh = 150;
+    *x = (g_win_w - ww) / 2;
+    *y = (g_win_h - hh) / 2;
+    if (*x < 0) *x = 0;
+    if (*y < 0) *y = 0;
+    *w = ww;
+    *h = hh;
+}
+
+static void confirm_btn_geom(int x, int y, int w, int h,
+                             int *cxx, int *cyy, int *cww, int *chh,
+                             int *exx, int *eyy, int *eww, int *ehh)
+{
+    if (confirm_tiny()) {
+        int bw = (w - 20) / 2;
+        if (bw < 24) bw = 24;
+        int by = y + h - 24;
+        *cxx = x + 8; *cyy = by; *cww = bw; *chh = 20;
+        *exx = x + w - 8 - bw; *eyy = by; *eww = bw; *ehh = 20;
+    } else {
+        *cxx = x + w - 250; *cyy = y + h - 48; *cww = 112; *chh = 30;
+        *exx = x + w - 126; *eyy = y + h - 48; *eww = 112; *ehh = 30;
+    }
+}
+
 static void draw_confirm(hdesk_t *d)
 {
     if (!g_confirm) return;
-    int w = 420, h = 176;
-    if (w > g_win_w - 12) w = g_win_w - 12;
-    if (h > g_win_h - 12) h = g_win_h - 12;
-    if (w < 240) w = 240;
-    if (h < 150) h = 150;
-    int x = (g_win_w - w) / 2, y = (g_win_h - h) / 2;
-    if (x < 0) x = 0;
-    if (y < 0) y = 0;
+    int x, y, w, h;
+    confirm_geom(&x, &y, &w, &h);
+    int cxx, cyy, cww, chh, exx, eyy, eww, ehh;
+    confirm_btn_geom(x, y, w, h, &cxx, &cyy, &cww, &chh, &exx, &eyy, &eww, &ehh);
     hdesk_fill_rect(d, x, y, w, h, HUI_COLOR_WINDOW);
     hdesk_draw_frame(d, x, y, w, h, 2, HUI_COLOR_ERR);
-    hui_draw_text_px(&d->surf, x + 20, y + 16,
-                     g_confirm_mode ? "END PID?" : "END TASK?", 17, HUI_COLOR_ERR);
+    const char *title = g_confirm_mode ? "END PID?" : "END TASK?";
     char line[96];
     copy_name(line, sizeof(line), hui_tr("PID "));
     char nb[16];
@@ -1022,13 +1136,26 @@ static void draw_confirm(hdesk_t *d)
     int p = (int)strlen(line);
     for (int i = 0; nb[i] && p < 90; i++) line[p++] = nb[i];
     line[p] = 0;
+    if (confirm_tiny()) {
+        int px = 8;
+        hui_draw_text_px(&d->surf, x + 8, y + 6, title, 11, HUI_COLOR_ERR);
+        hui_draw_text_px(&d->surf, x + 8, y + 22, line, px, HUI_COLOR_TEXT);
+        draw_clipped_raw(d, x + 8, y + 32, g_confirm_name, w - 16, 9, HUI_COLOR_ACCENT);
+        draw_clipped(d, x + 8, y + 45, "UNSAVED DATA MAY BE LOST",
+                     w - 16, 7, HUI_COLOR_MUTED);
+        draw_button_px(d, cxx, cyy, cww, chh, "CANCEL", 0, px);
+        draw_button_px(d, exx, eyy, eww, ehh, "END TASK", 1, px);
+        return;
+    }
+    hui_draw_text_px(&d->surf, x + 20, y + 16, title, 17, HUI_COLOR_ERR);
     hui_draw_text_px(&d->surf, x + 20, y + 52, line, 14, HUI_COLOR_TEXT);
     draw_clipped_raw(d, x + 20, y + 76, g_confirm_name, w - 40, 15, HUI_COLOR_ACCENT);
-    draw_clipped(d, x + 20, y + 106,
-                 "Forces the process to stop. Unsaved data may be lost.",
-                 w - 40, 12, HUI_COLOR_MUTED);
-    draw_button_px(d, x + w - 250, y + h - 48, 112, 30, "CANCEL", 0, 13);
-    draw_button_px(d, x + w - 126, y + h - 48, 112, 30, "END TASK", 1, 13);
+    const char *warn = "Forces the process to stop. Unsaved data may be lost.";
+    if (hui_text_width_raw(warn, 12) > w - 40)
+        warn = "Process stops. Unsaved data may be lost.";
+    draw_clipped(d, x + 20, y + 106, warn, w - 40, 12, HUI_COLOR_MUTED);
+    draw_button_px(d, cxx, cyy, cww, chh, "CANCEL", 0, 13);
+    draw_button_px(d, exx, eyy, eww, ehh, "END TASK", 1, 13);
 }
 
 static void draw_footer(hdesk_t *d)
@@ -1051,6 +1178,32 @@ static void draw_footer(hdesk_t *d)
     if (fw < 0) fw = 0;
     int text_ok = fw >= 28;
 
+    if (tiny && g_pid_mode) {
+        /* 167px 窗页脚左侧只剩约 27px，PID 输入态改为整行提示并暂代按钮行，
+         * 否则输入数字完全不可见（盲输）。 */
+        char pb[48];
+        pb[0] = 0;
+        append_str(pb, sizeof(pb), "PID ");
+        append_str(pb, sizeof(pb), g_pid_buf);
+        append_str(pb, sizeof(pb), "_");
+        int px = 8;
+        int fullw = g_win_w - 2 * x0;
+        const char *tail = "  ENTER=END  ESC";
+        if (hui_text_width_raw(pb, px) + hui_text_width_raw(tail, px) <= fullw)
+            append_str(pb, sizeof(pb), tail);
+        else if (hui_text_width_raw(pb, px) + hui_text_width_raw("  ESC", px) <= fullw)
+            append_str(pb, sizeof(pb), "  ESC");
+        draw_clipped(d, x0, fy, pb, fullw, px, HUI_COLOR_ACCENT);
+        return;
+    }
+    /* tiny 窗状态提示改画到表格与按钮之间的空带，整行可读，不再被按钮挤成
+     * 半截（如 END CANCELLED 截成 END CANCEL）。 */
+    if (tiny && g_status[0] && g_ticks - g_status_ticks < 500) {
+        int sy = footer_y() - 15;
+        hdesk_fill_rect(d, 4, sy, g_win_w - 8, 14, HUI_COLOR_FIELD);
+        draw_clipped(d, 8, sy + 3, g_status, g_win_w - 16, 8,
+                     g_status_err ? HUI_COLOR_ERR : HUI_COLOR_ACCENT);
+    }
     if (g_pid_mode) {
         char pb[48];
         pb[0] = 0;
@@ -1070,7 +1223,7 @@ static void draw_footer(hdesk_t *d)
             append_str(pb, sizeof(pb), "_  ENTER=END ESC=CANCEL");
         }
         if (text_ok) draw_clipped(d, x0, fy, pb, fw, ft, HUI_COLOR_ACCENT);
-    } else if (g_status[0] && g_ticks - g_status_ticks < 500) {
+    } else if (!tiny && g_status[0] && g_ticks - g_status_ticks < 500) {
         if (text_ok) draw_clipped(d, x0, fy, g_status, fw, ft,
                                   g_status_err ? HUI_COLOR_ERR : HUI_COLOR_ACCENT);
     } else if (g_tab == 0) {
@@ -1415,17 +1568,15 @@ int main(void)
                 prev_buttons = buttons;
                 if (!lp) continue;
                 if (g_confirm) {
-                    int w = 420, h = 176;
-                    if (w > g_win_w - 12) w = g_win_w - 12;
-                    if (h > g_win_h - 12) h = g_win_h - 12;
-                    if (w < 240) w = 240;
-                    if (h < 150) h = 150;
-                    int cx = (g_win_w - w) / 2, cy = (g_win_h - h) / 2;
-                    if (cx < 0) cx = 0;
-                    if (cy < 0) cy = 0;
-                    if (hdesk_hit(x, y, cx + w - 126, cy + h - 48, 112, 30))
+                    int w, h, cx, cy;
+                    confirm_geom(&cx, &cy, &w, &h);
+                    int cxx, cyy, cww, chh, exx, eyy, eww, ehh;
+                    confirm_btn_geom(cx, cy, w, h,
+                                     &cxx, &cyy, &cww, &chh,
+                                     &exx, &eyy, &eww, &ehh);
+                    if (hdesk_hit(x, y, exx, eyy, eww, ehh))
                         do_end_confirmed();
-                    else if (hdesk_hit(x, y, cx + w - 250, cy + h - 48, 112, 30)) {
+                    else if (hdesk_hit(x, y, cxx, cyy, cww, chh)) {
                         g_confirm = 0;
                         g_confirm_mode = 0;
                         set_status("END CANCELLED", 0);
@@ -1440,6 +1591,9 @@ int main(void)
                         goto mouse_done;
                     }
                 }
+                /* tiny 窗 PID 输入态整行接管页脚，三按钮未绘制：忽略其旧命中区，
+                 * 仅允许键盘 ENTER/ESC 提交或取消（Tab 切换仍在上方生效）。 */
+                if (g_pid_mode && tasks_narrow_tiny()) continue;
                 if (g_tab == 0) {
                     int bx, by, bw, bh;
                     tasks_refresh_rect(&bx, &by, &bw, &bh);
