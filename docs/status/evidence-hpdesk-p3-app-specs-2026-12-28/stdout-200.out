@@ -1,0 +1,32 @@
+SHOT 01-200-idle
+SHOT 02-200-sidebar-order
+SHOT 03-200-launcher-order
+200 settings ('480', '254', '488', '258')
+SHOT 04-200-settings-compact
+SHOT 05-200-settings-f8-denied
+APP TERMINAL [DESK-SHELL] layout app=TERMINAL win=2 scope=builtin default=720x460 min=480x254 actual=488x258 fs_modes=0x1 maximizable=1 launcher_rank=1 dock_rank=1 req=720x460
+200 layout TERMINAL ('480', '254', '488', '258')
+SHOT 06-200-terminal
+SHOT 06b-200-terminal-fullscreen
+APP TASKS [DESK-SHELL] layout app=TASKS win=3 scope=builtin default=680x480 min=488x254 actual=488x258 fs_modes=0x0 maximizable=1 launcher_rank=8 dock_rank=0 req=680x480
+200 layout TASKS ('488', '254', '488', '258')
+SHOT 07-200-tasks
+APP EDITOR [DESK-SHELL] layout app=EDITOR win=4 scope=builtin default=820x560 min=488x254 actual=488x258 fs_modes=0x1 maximizable=1 launcher_rank=5 dock_rank=5 req=820x560
+200 layout EDITOR ('488', '254', '488', '258')
+SHOT 08-200-editor
+APP FILES [DESK-SHELL] layout app=FILES win=5 scope=builtin default=780x500 min=488x254 actual=488x258 fs_modes=0x1 maximizable=1 launcher_rank=2 dock_rank=2 req=780x500
+200 layout FILES ('488', '254', '488', '258')
+SHOT 09-200-files
+APP NOTES [DESK-SHELL] layout app=NOTES win=6 scope=builtin default=560x460 min=400x254 actual=488x258 fs_modes=0x1 maximizable=1 launcher_rank=7 dock_rank=7 req=560x460
+200 layout NOTES ('400', '254', '488', '258')
+SHOT 10-200-notes
+APP CALCULATOR [DESK-SHELL] layout app=CALCULATOR win=7 scope=builtin default=340x440 min=300x254 actual=340x258 fs_modes=0x0 maximizable=1 launcher_rank=6 dock_rank=6 req=340x440
+200 layout CALCULATOR ('300', '254', '340', '258')
+SHOT 11-200-calculator
+APP ABOUT [DESK-SHELL] layout app=ABOUT win=8 scope=builtin default=620x440 min=440x254 actual=488x258 fs_modes=0x0 maximizable=1 launcher_rank=10 dock_rank=8 req=620x440
+200 layout ABOUT ('440', '254', '488', '258')
+SHOT 12-200-about
+APP SYSTEM TOOLS [DESK-SHELL] layout app=SYSTEM TOOLS win=9 scope=builtin default=760x500 min=488x254 actual=488x258 fs_modes=0x1 maximizable=1 launcher_rank=11 dock_rank=0 req=760x500
+200 layout SYSTEM TOOLS ('488', '254', '488', '258')
+SHOT 13-200-systools
+OK 200

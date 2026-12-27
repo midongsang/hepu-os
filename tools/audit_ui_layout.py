@@ -447,6 +447,77 @@ def check_settings_display_scroll(errors):
             "Settings 滚轮没有在 hs_systools/hs_apps 之前消费", path)
 
 
+def parse_ring3_specs():
+    """P3 OPEN-DESK-SHELL-02: 解析 ring3 desk_shell 内置应用规格表。"""
+    path = ROOT / "user/apps/desk_shell/desk_shell.c"
+    src = read(path)
+    m = re.search(r"g_app_specs\[N_BUILTIN_APPS\]\s*=\s*\{(.*?)\n\};", src, re.S)
+    if not m:
+        return path, [], []
+    block = m.group(1)
+    item_re = re.compile(
+        r'\{\s*(\d+)\s*,\s*"([^"]+)"\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'
+        r'(\d+)\s*,\s*(\d+)\s*,\s*([^,]+?)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\}'
+    )
+    specs = []
+    for mm in item_re.finditer(block):
+        g = mm.groups()
+        specs.append({
+            "app_idx": int(g[0]), "title": g[1],
+            "default_w": int(g[2]), "default_h": int(g[3]),
+            "min_w": int(g[4]), "min_h": int(g[5]),
+            "fullscreen_expr": g[6].strip(),
+            "maximizable": int(g[7]),
+            "launcher_rank": int(g[8]), "dock_rank": int(g[9]),
+        })
+    lm = re.search(r"g_app_labels\[N_BUILTIN_APPS\]\s*=\s*\{(.*?)\n\};", src, re.S)
+    labels = re.findall(r'"([^"]+)"', lm.group(1)) if lm else []
+    return path, specs, labels
+
+
+def check_ring3_specs(errors):
+    path, specs, labels = parse_ring3_specs()
+    if len(specs) != 9 or len(labels) != 9:
+        add(errors, None, "ERROR", "ring3-spec-parse",
+            f"无法解析 ring3 应用规格/标签表 (specs={len(specs)} labels={len(labels)})", path)
+        return
+    lranks, dranks, titles = set(), set(), set()
+    valid_fs = {"0", "DESK_FS_BIT_IMMERSIVE", "DESK_FS_BIT_CONTENT",
+                "DESK_FS_BIT_IMMERSIVE | DESK_FS_BIT_CONTENT"}
+    for i, sp in enumerate(specs):
+        t = sp["title"]
+        if sp["app_idx"] != i:
+            add(errors, None, "ERROR", "ring3-spec-order",
+                f"{t} app_idx={sp['app_idx']} 与表槽位 {i} 不一致", path)
+        if i < len(labels) and labels[i].upper() != t.upper():
+            add(errors, None, "ERROR", "ring3-spec-label",
+                f"{t} 与 g_app_labels[{i}]={labels[i]!r} 不一致", path)
+        if t in titles:
+            add(errors, None, "ERROR", "ring3-spec-title", f"标题 {t} 重复", path)
+        titles.add(t)
+        if sp["default_w"] <= 0 or sp["default_h"] <= 0 or sp["min_w"] <= 0 or sp["min_h"] <= 0:
+            add(errors, None, "ERROR", "ring3-spec-size", f"{t} 默认/最小尺寸必须为正", path)
+        if sp["min_w"] > sp["default_w"] or sp["min_h"] > sp["default_h"]:
+            add(errors, None, "ERROR", "ring3-spec-size",
+                f"{t} 最小尺寸 {sp['min_w']}x{sp['min_h']} 大于默认 {sp['default_w']}x{sp['default_h']}", path)
+        if sp["fullscreen_expr"] not in valid_fs:
+            add(errors, None, "ERROR", "ring3-spec-fullscreen",
+                f"{t} 全屏位表达式不认识：{sp['fullscreen_expr']}", path)
+        if sp["maximizable"] not in (0, 1):
+            add(errors, None, "ERROR", "ring3-spec-flag", f"{t} maximizable 必须是 0/1", path)
+        if sp["launcher_rank"] <= 0 or sp["launcher_rank"] in lranks:
+            add(errors, None, "ERROR", "ring3-spec-rank",
+                f"{t} launcher_rank={sp['launcher_rank']} 必须为正且唯一", path)
+        lranks.add(sp["launcher_rank"])
+        if sp["dock_rank"] < 0 or (sp["dock_rank"] > 0 and sp["dock_rank"] in dranks):
+            add(errors, None, "ERROR", "ring3-spec-rank",
+                f"{t} dock_rank={sp['dock_rank']} 必须 >=0 且非零唯一", path)
+        if sp["dock_rank"] > 0:
+            dranks.add(sp["dock_rank"])
+    if len(lranks) != 9:
+        add(errors, None, "ERROR", "ring3-spec-rank", "内置应用 launcher_rank 未覆盖 9 个应用", path)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", action="store_true", help="输出 JSON")
@@ -460,6 +531,7 @@ def main() -> int:
     check_forbidden(errors)
     check_specs(errors, warnings, specs, app_ids)
     check_legacy_sizes(errors, warnings)
+    check_ring3_specs(errors)
     check_content_fullscreen(errors)
     check_caret(errors)
     check_files_pathbar(errors)

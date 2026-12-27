@@ -7,8 +7,8 @@
 #include "hepu/desk.h"
 #include "hepu/sysinfo.h"
 
-#define INIT_W 660
-#define INIT_H 452
+#define INIT_W 620
+#define INIT_H 440
 static int g_win_w = INIT_W;
 static int g_win_h = INIT_H;
 static hui_sysinfo_t g_si;

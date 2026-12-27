@@ -6,8 +6,8 @@
 #include "ulib.h"
 #include "hepu/desk.h"
 
-#define WIN_W 360
-#define WIN_H 460
+#define WIN_W 340
+#define WIN_H 440
 #define PAD   12
 #define GAP   8
 #define FOOT_H 20
@@ -413,7 +413,8 @@ static void draw_ui(hdesk_t *d)
         hui_draw_text_center(&d->surf, rx, gy, rw, k, fs, fg);
         /* +/- 符号在 3 倍字号下宽度足够；< 退格标签保持原样。 */
     }
-    const char *foot = ww < 300 ? "N +/-  ESC EXIT" : "MOUSE OR KEYBOARD   N +/-   ESC TO EXIT";
+    /* 300px 最小规格下长提示会裁掉右侧；340px 默认规格仍保留完整提示。 */
+    const char *foot = ww < 320 ? "N +/-  ESC EXIT" : "MOUSE OR KEYBOARD   N +/-   ESC TO EXIT";
     hdesk_draw_text(d, PAD, wh - 14, foot, 1, HUI_COLOR_MUTED);
 }
 

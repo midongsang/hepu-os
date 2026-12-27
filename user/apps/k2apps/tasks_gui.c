@@ -18,8 +18,8 @@
 #include "hepu_systools.h"
 #include "version.h"
 
-#define INIT_W 720
-#define INIT_H 540
+#define INIT_W 680
+#define INIT_H 480
 #define M_HIST 288
 
 static int g_win_w = INIT_W;

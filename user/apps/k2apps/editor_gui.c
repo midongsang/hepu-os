@@ -9,8 +9,8 @@
 #include "ulib.h"
 #include "hepu/desk.h"
 
-#define INIT_W 720
-#define INIT_H 480
+#define INIT_W 820
+#define INIT_H 560
 static int g_win_w = INIT_W;
 static int g_win_h = INIT_H;
 #define MAX_TEXT 8192

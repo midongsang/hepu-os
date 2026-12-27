@@ -11,8 +11,8 @@
 #include "../desk_shell/wp_png.h"
 #include "../desk_shell/wp_jpeg.h"
 
-#define INIT_W 720
-#define INIT_H 460
+#define INIT_W 780
+#define INIT_H 500
 static int g_win_w = INIT_W;
 static int g_win_h = INIT_H;
 #define MAX_ENT 96

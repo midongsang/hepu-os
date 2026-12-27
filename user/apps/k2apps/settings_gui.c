@@ -12,8 +12,8 @@
 #include "hepu_display.h"
 #include "hepu_systools.h"
 
-#define INIT_W 800
-#define INIT_H 540
+#define INIT_W 600
+#define INIT_H 560
 static int g_win_w = INIT_W;
 static int g_win_h = INIT_H;
 #define NAV_X 10
@@ -238,8 +238,9 @@ static int content_w(void)
 
 static int settings_compact(void)
 {
-    /* 800x600@100% 下窗口实际约 776x474：<480 即切紧凑+滚动，覆盖 OPEN-DESK-SMALLRES-01。 */
-    return g_win_w < 640 || g_win_h < 480;
+    /* P3 每应用规格：hpdesk Settings 默认 600x560 应走全量页壳（宽 600 不再误判
+     * compact）；<600 或高度 <480 才切紧凑+滚动，覆盖 200% 逻辑屏与 SMALLRES。 */
+    return g_win_w < 600 || g_win_h < 480;
 }
 
 /* S2g/S3c-2a：Appearance 页随内容宽度原生重排（窄窗 3 列换行、强调色/背景色板自动换行，不缩放整张位图）。 */
@@ -295,12 +296,17 @@ static void appearance_layout(app_lay_t *L)
     /* 强调色：8 个色块 + AUTO（壁纸取色）/ THEME（主题默认）。 */
     L->ac_title_y = y + 6;
     L->ac_y = L->ac_title_y + 18;
-    L->ac_dot = 26;
-    L->ac_gap = 10;
+    /* 600x560 全量页壳 cw=400：收紧色点间距与按钮宽度，让 8 色点 +
+     * AUTO/THEME 保持同一行，避免默认窗口下 Appearance 底部被裁切。 */
+    if (L->cw >= 442) {
+        L->ac_dot = 26; L->ac_gap = 10;
+        L->ac_auto_w = 66; L->ac_theme_w = 76;
+    } else {
+        L->ac_dot = 24; L->ac_gap = 7;
+        L->ac_auto_w = 58; L->ac_theme_w = 66;
+    }
     L->ac_cols = L->cw >= 286 ? 8 : 4;
     L->ac_rows = (8 + L->ac_cols - 1) / L->ac_cols;
-    L->ac_auto_w = 66;
-    L->ac_theme_w = 76;
     L->ac_pill_h = 26;
     int dots_w = L->ac_cols * (L->ac_dot + L->ac_gap) - L->ac_gap;
     int pills_w = L->ac_auto_w + 8 + L->ac_theme_w;
@@ -322,13 +328,22 @@ static void appearance_layout(app_lay_t *L)
     L->bg_title_y = L->ac_end_y + 6;
     L->bg_y = L->bg_title_y + 18;
     L->bg_sw = 26;
-    L->bg_gap = 10;
-    L->bg_cols = L->cw >= 410 ? 9 : (L->cw >= 190 ? 5 : 4);
+    if (L->cw >= 410) {
+        L->bg_gap = 10;
+        L->bg_cols = 9;
+    } else if (L->cw >= 386) {
+        /* 600px 默认窗 cw=400：9x26 色板间距 8 可在 400px 内与 THEME 按钮同行。 */
+        L->bg_gap = 8;
+        L->bg_cols = 9;
+    } else {
+        L->bg_gap = 10;
+        L->bg_cols = L->cw >= 190 ? 5 : 4;
+    }
     L->bg_rows = (9 + L->bg_cols - 1) / L->bg_cols;
     L->bg_theme_w = 76;
     L->bg_theme_h = 26;
     int bg_w = L->bg_cols * (L->bg_sw + L->bg_gap) - L->bg_gap;
-    if (L->cw >= 410) {
+    if (L->bg_cols == 9 && L->cw >= bg_w + 12 + L->bg_theme_w) {
         L->bg_theme_x = CONT_X + bg_w + 12;
         L->bg_theme_y = L->bg_y;
         L->bg_end_y = L->bg_y + 26;
@@ -2214,7 +2229,9 @@ static void draw_page(hdesk_t *d)
         itoa(g_color_cfg.bg + 1, foot + p, 10); while (foot[p]) p++;
     }
     foot[p] = 0;
-    hui_draw_text_px(&d->surf, CONT_X, h - 26, foot, 10, HUI_COLOR_MUTED);
+    /* 600px 默认规格 cw=400：底部状态串缩到 8px 避免越过右边界被裁切。 */
+    hui_draw_text_px(&d->surf, CONT_X, h - 24, foot,
+                     content_w() < 460 ? 8 : 10, HUI_COLOR_MUTED);
 }
 
 static void select_page(int pg)

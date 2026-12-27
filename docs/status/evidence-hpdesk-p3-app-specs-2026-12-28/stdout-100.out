@@ -1,0 +1,29 @@
+SHOT 01-100-idle
+SHOT 02-100-sidebar-order
+SHOT 03-100-launcher-order
+SHOT 04-100-settings-600x560
+SHOT 05-100-settings-f8-denied
+CHECK settings actual ('1', '600', '560')
+SHOT 06-100-tasks-680x480
+SHOT 07-100-tasks-maximized
+APP CALCULATOR [DESK-SHELL] layout app=CALCULATOR win=3 scope=builtin default=340x440 min=300x380 actual=340x440 fs_modes=0x0 maximizable=1 launcher_rank=6 dock_rank=6 req=340x440
+SHOT 08-100-calculator-340x440
+RESIZE calc 252 76 300 380
+SHOT 09-100-calculator-min-300x380
+APP TERMINAL [DESK-SHELL] layout app=TERMINAL win=4 scope=builtin default=720x460 min=480x300 actual=720x460 fs_modes=0x1 maximizable=1 launcher_rank=1 dock_rank=1 req=720x460
+SHOT 10-100-terminal-720x460
+SHOT 11-100-terminal-fullscreen
+RESIZE term 62 76 480 300
+SHOT 12-100-terminal-min-480x300
+APP EDITOR [DESK-SHELL] layout app=EDITOR win=5 scope=builtin default=820x560 min=600x400 actual=820x560 fs_modes=0x1 maximizable=1 launcher_rank=5 dock_rank=5 req=820x560
+SHOT 13-100-editor-820x560
+APP FILES [DESK-SHELL] layout app=FILES win=6 scope=builtin default=780x500 min=560x360 actual=780x500 fs_modes=0x1 maximizable=1 launcher_rank=2 dock_rank=2 req=780x500
+SHOT 14-100-files-780x500
+APP NOTES [DESK-SHELL] layout app=NOTES win=7 scope=builtin default=560x460 min=400x320 actual=560x460 fs_modes=0x1 maximizable=1 launcher_rank=7 dock_rank=7 req=560x460
+SHOT 15-100-notes-560x460
+APP ABOUT [DESK-SHELL] layout app=ABOUT win=8 scope=builtin default=620x440 min=440x320 actual=620x440 fs_modes=0x0 maximizable=1 launcher_rank=10 dock_rank=8 req=620x440
+SHOT 16-100-about-620x440
+APP SYSTEM TOOLS [DESK-SHELL] layout app=SYSTEM TOOLS win=9 scope=builtin default=760x500 min=600x400 actual=760x500 fs_modes=0x1 maximizable=1 launcher_rank=11 dock_rank=0 req=760x500
+SHOT 17-100-systools-760x500
+SHOT 18-100-dock-order
+OK 100

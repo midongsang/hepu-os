@@ -11,7 +11,7 @@
 #include "ulib.h"
 #include "hepu/desk.h"
 
-#define WIN_W 760
+#define WIN_W 720
 #define WIN_H 460
 #define MAX_COLS 120
 #define LINE_BYTES 240

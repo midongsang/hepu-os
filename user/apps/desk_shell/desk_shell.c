@@ -89,7 +89,11 @@ typedef struct {
  * hpdesk qml（400x64、底边距 12、图标 44），宽高/图标由 Settings Panels 持久化。 */
 #define DOCK_HOVER_ZONE 60
 #define DOCK_MARGIN_BOTTOM 12
-#define DOCK_APP_COUNT 7
+#define DOCK_APP_MAX N_BUILTIN_APPS
+#define DESK_FS_BIT_IMMERSIVE 1u
+#define DESK_FS_BIT_CONTENT   2u
+#define DESK_GENERIC_MIN_W 320
+#define DESK_GENERIC_MIN_H 200
 #define DOCK_HANDLE_W 120
 #define DOCK_HANDLE_H 6
 
@@ -261,6 +265,17 @@ typedef struct {
     int floating;       /* 1=在 TILE/BSP/COLUMNS 中保持浮动，不参与平铺/列排布 */
 } desk_win_rule_t;
 
+typedef struct desk_app_spec {
+    int app_idx;                    /* g_app_labels / g_app_paths 索引 */
+    const char *title;              /* hdesk_connect 上报的大写标题 */
+    int default_w, default_h;
+    int min_w, min_h;
+    unsigned fullscreen_modes;      /* DESK_FS_BIT_*（hpdesk 同值） */
+    int maximizable;
+    int launcher_rank;
+    int dock_rank;                  /* 0=不进 Dock */
+} desk_app_spec_t;
+
 typedef struct {
     int used;
     int win_id;
@@ -268,6 +283,8 @@ typedef struct {
     int w, h, x, y;
     int surf_w, surf_h;   /* 当前可见表面尺寸；cap_resize=1 时随窗口内容重排 */
     int surf_stride;      /* 连接时分配的整屏上限缓冲行跨度（不随 resize 变化） */
+    const desk_app_spec_t *app_spec; /* NULL=通用/外部应用兜底 */
+    int min_w, min_h;     /* 当前逻辑屏下的有效缩放下限（屏幕自适应钳制） */
     int cap_resize;       /* 客户端通过 HDESK_MSG_CAPS 声明支持 HDESK_EV_RESIZE */
     int minimized;
     int maximized;
@@ -445,6 +462,28 @@ typedef enum {
 static int overlays_handle_mouse(int x, int y, int lbtn, int down, int up, int right_down, int wheel);
 static int overlays_handle_key(int code);
 static int topbar_handle_down(int x, int y);
+/* P3 OPEN-DESK-SHELL-02：ring3 内置应用的单一窗口布局规格表。
+ * 对齐 hpdesk HEPU_APP_LIST（kernel/shared/desktop/hpdesk.h:455）：
+ * 默认/最小尺寸、全屏能力位、最大化能力、启动器与 Dock 排序。
+ * System Tools 是 ring3 合并应用（hpdesk DevMgr/DiskMgr/LogViewer），
+ * 规格沿用 S3d-2 基线 760x500、min 600x400，并保留 LogViewer 的沉浸全屏位。
+ * 全屏能力仅接受带 IMMERSIVE 位的内置应用；CONTENT 位保留同源语义，
+ * 当前 ring3 内置项没有仅 CONTENT 的应用。 */
+static const desk_app_spec_t g_app_specs[N_BUILTIN_APPS] = {
+    /* app_idx, title,          default     min        fs_modes                    max, launcher, dock */
+    { 0, "TERMINAL",           720, 460,   480, 300,  DESK_FS_BIT_IMMERSIVE,      1, 1, 1 },
+    { 1, "FILES",              780, 500,   560, 360,  DESK_FS_BIT_IMMERSIVE,      1, 2, 2 },
+    { 2, "TASKS",              680, 480,   560, 360,  0,                         1, 8, 0 },
+    { 3, "SETTINGS",           600, 560,   480, 440,  0,                         1, 4, 4 },
+    { 4, "NOTES",              560, 460,   400, 320,  DESK_FS_BIT_IMMERSIVE,      1, 7, 7 },
+    { 5, "CALCULATOR",         340, 440,   300, 380,  0,                         1, 6, 6 },
+    { 6, "EDITOR",             820, 560,   600, 400,  DESK_FS_BIT_IMMERSIVE,      1, 5, 5 },
+    { 7, "ABOUT",              620, 440,   440, 320,  0,                         1, 10, 8 },
+    { 8, "SYSTEM TOOLS",       760, 500,   600, 400,  DESK_FS_BIT_IMMERSIVE,      1, 11, 0 },
+};
+static int g_launch_order[N_BUILTIN_APPS];
+static int g_dock_order[DOCK_APP_MAX];
+static int g_dock_count;
 static const char *const g_app_labels[N_BUILTIN_APPS] = {
     "Terminal", "Files", "Tasks", "Settings", "Notes", "Calculator",
     "Editor", "About", "System Tools"
@@ -460,6 +499,65 @@ static const char *const g_app_paths[N_BUILTIN_APPS] = {
     "/bin/settings_gui.elf", "/bin/notes_gui.elf", "/bin/calculator_gui.elf",
     "/bin/editor_gui.elf", "/bin/about_gui.elf", "/bin/systools_gui.elf"
 };
+
+static const desk_app_spec_t *app_spec_by_idx(int idx)
+{
+    for (int i = 0; i < N_BUILTIN_APPS; i++)
+        if (g_app_specs[i].app_idx == idx) return &g_app_specs[i];
+    return 0;
+}
+
+static const desk_app_spec_t *app_spec_by_title(const char *title)
+{
+    if (!title) return 0;
+    for (int i = 0; i < N_BUILTIN_APPS; i++)
+        if (strcmp(title, g_app_specs[i].title) == 0) return &g_app_specs[i];
+    return 0;
+}
+
+static int app_ordinal_at(int ord)
+{
+    if (ord >= 0 && ord < N_BUILTIN_APPS) return g_launch_order[ord];
+    return ord;   /* 外部应用在有序表尾部按注册顺序追加 */
+}
+
+static void app_spec_init(void)
+{
+    for (int i = 0; i < N_BUILTIN_APPS; i++)
+        g_launch_order[i] = g_app_specs[i].app_idx;
+    for (int i = 1; i < N_BUILTIN_APPS; i++) {
+        int v = g_launch_order[i];
+        const desk_app_spec_t *sv = app_spec_by_idx(v);
+        int j = i - 1;
+        while (j >= 0) {
+            const desk_app_spec_t *sj = app_spec_by_idx(g_launch_order[j]);
+            if (sj->launcher_rank <= sv->launcher_rank) break;
+            g_launch_order[j + 1] = g_launch_order[j];
+            j--;
+        }
+        g_launch_order[j + 1] = v;
+    }
+    g_dock_count = 0;
+    for (int i = 0; i < N_BUILTIN_APPS; i++) {
+        const desk_app_spec_t *sp = &g_app_specs[i];
+        if (sp->dock_rank <= 0) continue;
+        int j = g_dock_count++;
+        while (j > 0) {
+            const desk_app_spec_t *pj = app_spec_by_idx(g_dock_order[j - 1]);
+            if (pj->dock_rank <= sp->dock_rank) break;
+            g_dock_order[j] = g_dock_order[j - 1];
+            j--;
+        }
+        g_dock_order[j] = sp->app_idx;
+    }
+    printf("[DESK-SHELL] app specs n=%d launcher_order=", N_BUILTIN_APPS);
+    for (int i = 0; i < N_BUILTIN_APPS; i++)
+        printf("%s%d", i ? "," : "", g_launch_order[i]);
+    printf(" dock_order=");
+    for (int i = 0; i < g_dock_count; i++)
+        printf("%s%d", i ? "," : "", g_dock_order[i]);
+    printf(" dock_count=%d\n", g_dock_count);
+}
 static ext_app_t g_ext[MAX_EXT_APPS];
 static int g_ext_count;
 static char g_ext_err[128];
@@ -489,8 +587,6 @@ static const char *const g_dock_cfg_paths[3] = {
 static const int g_dock_w_opts[5] = {320, 360, 400, 440, 480};
 static const int g_dock_h_opts[4] = {56, 64, 72, 80};
 static const int g_dock_i_opts[4] = {36, 40, 44, 48};
-/* hpdesk HEPU_APP_LIST dock_rank 1..8 中 ring3 已内置的应用（Browser 未内置跳过）。 */
-static const int g_dock_apps[DOCK_APP_COUNT] = {0, 1, 3, 6, 5, 4, 7};
 static const char *const g_panel_paths[6] = {
     "/data/k2_panel_sidebar", "/data/k2_panel_weather",
     "/data/k2_panel_clock", "/data/k2_panel_widgets",
@@ -714,12 +810,8 @@ static const char *builtin_title_for_path(const char *path)
     if (!path) return 0;
     for (int i = 0; i < N_BUILTIN_APPS; i++) {
         if (strcmp(path, g_app_paths[i]) == 0) {
-            /* 标题是 app 自己 hdesk_connect 传的 ASCII 名（见 k2apps）。 */
-            static const char *const titles[N_BUILTIN_APPS] = {
-                "TERMINAL", "FILES", "TASKS", "SETTINGS", "NOTES", "CALCULATOR",
-                "EDITOR", "ABOUT", "SYSTEM TOOLS"
-            };
-            return titles[i];
+            const desk_app_spec_t *sp = app_spec_by_idx(i);
+            return sp ? sp->title : 0;
         }
     }
     return 0;
@@ -727,14 +819,7 @@ static const char *builtin_title_for_path(const char *path)
 
 static int title_is_builtin(const char *title)
 {
-    for (int i = 0; i < N_BUILTIN_APPS; i++) {
-        static const char *const titles[N_BUILTIN_APPS] = {
-            "TERMINAL", "FILES", "TASKS", "SETTINGS", "NOTES", "CALCULATOR",
-            "EDITOR", "ABOUT", "SYSTEM TOOLS"
-        };
-        if (strcmp(title, titles[i]) == 0) return 1;
-    }
-    return 0;
+    return app_spec_by_title(title) != 0;
 }
 
 static void switch_workspace(int ws);
@@ -970,11 +1055,12 @@ static int sidebar_tile_at(int x, int y)
     int n = tile_count();
     int slots = APP_COLS * sidebar_vis_rows();
     for (int slot = 0; slot < slots; slot++) {
-        int idx = g_side_scroll * APP_COLS + slot;
-        if (idx >= n) break;
+        int pos = g_side_scroll * APP_COLS + slot;
+        if (pos >= n) break;
         int cx, cy, cw, ch;
         sidebar_slot_rect(slot, &cx, &cy, &cw, &ch);
-        if (x >= cx && x < cx + cw && y >= cy && y < cy + ch) return idx;
+        if (x >= cx && x < cx + cw && y >= cy && y < cy + ch)
+            return app_ordinal_at(pos);
     }
     return -1;
 }
@@ -1342,8 +1428,9 @@ static int dock_visible_now(void)
 
 static int dock_effective_icon(void)
 {
+    int n = g_dock_count > 0 ? g_dock_count : 1;
     int base = g_dock_icon;
-    int fit = (g_dock_w - (DOCK_APP_COUNT + 1) * 2) / DOCK_APP_COUNT;
+    int fit = (g_dock_w - (n + 1) * 2) / n;
     if (fit < 16) fit = 16;
     if (base > fit) base = fit;
     if (base < 16) base = 16;
@@ -1368,7 +1455,7 @@ static int dock_calc_extra(int cx, int base)
 static int dock_max_extra(int base, int spacing)
 {
     int m = 0;
-    for (int i = 0; i < DOCK_APP_COUNT; i++) {
+    for (int i = 0; i < g_dock_count; i++) {
         int cx;
         dock_slot_cx(i, base, spacing, &cx);
         int e = dock_calc_extra(cx, base);
@@ -1380,9 +1467,9 @@ static int dock_max_extra(int base, int spacing)
 /* 返回 g_app_paths 索引；-1 非 Dock 区域。Dock 可见时先于任务栏/窗口命中和绘制。 */
 static int hit_dock(int x, int y)
 {
-    if (!dock_visible_now()) return -1;
+    if (!dock_visible_now() || g_dock_count <= 0) return -1;
     int base = dock_effective_icon();
-    int spacing = (g_dock_w - DOCK_APP_COUNT * base) / (DOCK_APP_COUNT + 1);
+    int spacing = (g_dock_w - g_dock_count * base) / (g_dock_count + 1);
     if (spacing < 0) spacing = 0;
     int max_extra = dock_max_extra(base, spacing);
     int dock_h = g_dock_h + max_extra;
@@ -1392,7 +1479,7 @@ static int hit_dock(int x, int y)
     if (y < dock_y || y > (int)g_fh - dock_margin_bottom())
         return -1;
     int best = -1, best_dist = 0x7FFFFFFF;
-    for (int i = 0; i < DOCK_APP_COUNT; i++) {
+    for (int i = 0; i < g_dock_count; i++) {
         int cx;
         dock_slot_cx(i, base, spacing, &cx);
         int d = x - cx;
@@ -1400,7 +1487,7 @@ static int hit_dock(int x, int y)
         int sz = base + dock_calc_extra(cx, base);
         if (d <= sz / 2 && d < best_dist) { best = i; best_dist = d; }
     }
-    return best >= 0 ? g_dock_apps[best] : -2;
+    return best >= 0 ? g_dock_order[best] : -2;
 }
 
 /* Taskbar appears only while current workspace has windows (hpdesk style).
@@ -1833,6 +1920,61 @@ static int k2_mode_available(int w, int h)
     return 0;
 }
 
+/* P3 OPEN-DESK-SHELL-02：窗口默认/最小尺寸与能力位。
+ * 默认尺寸只对内置应用查规格表覆盖；外部/未知应用保留其请求尺寸。
+ * 最小尺寸必须随当前逻辑屏钳制：200% 逻辑屏 512x384 小于 per-app min 时，
+ * 窗口仍不得超过屏幕可用工作区。 */
+static void win_connect_max(int *maxw, int *maxh)
+{
+    int mw = (int)g_fw - 24;
+    int mh = (int)g_fh - topbar_inset() - TASKBAR_H - 48;
+    if (mw < 80) mw = 80;
+    if (mh < 60) mh = 60;
+    *maxw = mw;
+    *maxh = mh;
+}
+
+static void win_screen_max(int *maxw, int *maxh)
+{
+    int mw = (int)g_fw - 8;
+    if (mw < 80) mw = 80;
+    int top = work_top();
+    int mh = work_bottom() - top - HDESK_TITLE_H;
+    if (mh < 60) mh = 60;
+    *maxw = mw;
+    *maxh = mh;
+}
+
+static void win_effective_min(const desk_app_spec_t *spec, int *minw, int *minh)
+{
+    int mw = spec ? spec->min_w : DESK_GENERIC_MIN_W;
+    int mh = spec ? spec->min_h : DESK_GENERIC_MIN_H;
+    int sw, sh;
+    win_screen_max(&sw, &sh);
+    if (mw > sw) mw = sw;
+    if (mh > sh) mh = sh;
+    if (mw < 80) mw = 80;
+    if (mh < 60) mh = 60;
+    *minw = mw;
+    *minh = mh;
+}
+
+static int win_fullscreen_allowed(const shell_win_t *w)
+{
+    /* 无规格（通用/外部）按 hpdesk Generic 兜底允许全屏。 */
+    return !w || !w->app_spec || (w->app_spec->fullscreen_modes != 0);
+}
+
+static int win_maximize_allowed(const shell_win_t *w)
+{
+    return !w || !w->app_spec || w->app_spec->maximizable;
+}
+
+static const char *win_app_name(const shell_win_t *w)
+{
+    return (w && w->app_spec) ? w->app_spec->title : "GENERIC";
+}
+
 static void clamp_geom_to_screen(int *x, int *y, int *w, int *h)
 {
     int maxw = (int)g_fw - 8;
@@ -1861,6 +2003,7 @@ static void apply_screen_size_to_windows(void)
     for (int i = 0; i < g_nwin; i++) {
         shell_win_t *w = &g_wins[i];
         if (!w->used) continue;
+        win_effective_min(w->app_spec, &w->min_w, &w->min_h);
         int ow = w->w, oh = w->h, ox = w->x, oy = w->y;
         if (w->fullscreen) {
             w->x = 0; w->y = 0; w->w = (int)g_fw; w->h = (int)g_fh;
@@ -2036,15 +2179,22 @@ static void handle_connect(int sender, const hdesk_wire_t *req)
             }
         }
     }
-    int w = (int)req->width, h = (int)req->height;
+    int req_w = (int)req->width, req_h = (int)req->height;
+    const desk_app_spec_t *spec = app_spec_by_title(req->title);
+    int w = spec ? spec->default_w : req_w;
+    int h = spec ? spec->default_h : req_h;
     if (w < 80) w = 80;
     if (h < 60) h = 60;
-    int max_w = (int)g_fw - 24;
-    int max_h = (int)g_fh - topbar_inset() - TASKBAR_H - 48;
-    if (max_w > 800) max_w = 800;
-    if (max_h > 600) max_h = 600;
+    int max_w, max_h;
+    win_connect_max(&max_w, &max_h);
+    int min_w, min_h;
+    win_effective_min(spec, &min_w, &min_h);
+    if (min_w > max_w) min_w = max_w;
+    if (min_h > max_h) min_h = max_h;
     if (w > max_w) w = max_w;
     if (h > max_h) h = max_h;
+    if (w < min_w) w = min_w;
+    if (h < min_h) h = min_h;
     /* S3c-2b: 连接时按运行时模式表里最大模式分配表面缓冲（1600x1200x4 =
      * 7.68 MB <= 8 MB SHM 段上限），之后任意切换分辨率/贴靠/最大化/全屏
      * 只改可见 w/h 并通知应用原生重排，stride 保持分配时的 ceiling。 */
@@ -2076,6 +2226,9 @@ static void handle_connect(int sender, const hdesk_wire_t *req)
     win->win_id = g_next_win_id++;
     if (g_next_win_id <= 0) g_next_win_id = 1;
     win->app_pid = sender;
+    win->app_spec = spec;
+    win->min_w = min_w;
+    win->min_h = min_h;
     win->w = w;
     win->h = h;
     win->surf_w = w;
@@ -2128,6 +2281,14 @@ static void handle_connect(int sender, const hdesk_wire_t *req)
                    (mode == LAYOUT_TILE || mode == LAYOUT_BSP || mode == LAYOUT_COLUMNS);
         if (!skip && mode != LAYOUT_FLOATING) layout_apply_ws(win->ws);
     }
+    printf("[DESK-SHELL] layout app=%s win=%d scope=%s default=%dx%d min=%dx%d actual=%dx%d fs_modes=0x%x maximizable=%d launcher_rank=%d dock_rank=%d req=%dx%d\n",
+           req->title, win->win_id, spec ? "builtin" : "generic",
+           spec ? spec->default_w : 0, spec ? spec->default_h : 0,
+           win->min_w, win->min_h, w, h,
+           spec ? spec->fullscreen_modes : (DESK_FS_BIT_IMMERSIVE | DESK_FS_BIT_CONTENT),
+           spec ? spec->maximizable : 1,
+           spec ? spec->launcher_rank : 0, spec ? spec->dock_rank : 0,
+           req_w, req_h);
     printf("[DESK-SHELL] CONNECT app_pid=%d win=%d shm=%d size=%dx%d alloc=%dx%d at=%d,%d count=%d ws=%d layout=%s\n",
            sender, win->win_id, shm_id, w, h, alloc_w, alloc_h, win->x, win->y, g_nwin,
            win->ws, layout_mode_name(g_ws_layout[win->ws]));
@@ -2195,6 +2356,11 @@ static void save_restore_geom(shell_win_t *w)
 static void snap_apply(shell_win_t *w, int mode)
 {
     if (!w) return;
+    if (mode == 3 && !win_maximize_allowed(w)) {
+        printf("[DESK-SHELL] maximize denied win=%d app=%s reason=not-maximizable\n",
+               w->win_id, win_app_name(w));
+        return;
+    }
     if (!w->maximized && !w->snapped && !w->fullscreen) save_restore_geom(w);
     w->maximized = 0;
     w->snapped = 0;
@@ -2236,6 +2402,11 @@ static void toggle_maximize(shell_win_t *w)
                w->win_id, w->x, w->y, w->w, w->h);
         g_redraw = 1;
     } else {
+        if (!win_maximize_allowed(w)) {
+            printf("[DESK-SHELL] maximize denied win=%d app=%s reason=not-maximizable\n",
+                   w->win_id, win_app_name(w));
+            return;
+        }
         snap_apply(w, 3);
         printf("[DESK-SHELL] maximize win=%d on=1 x=%d y=%d w=%d h=%d\n",
                w->win_id, w->x, w->y, w->w, w->h);
@@ -2245,6 +2416,11 @@ static void toggle_maximize(shell_win_t *w)
 void toggle_fullscreen_win(shell_win_t *w)
 {
     if (!w) return;
+    if (!w->fullscreen && !win_fullscreen_allowed(w)) {
+        printf("[DESK-SHELL] fullscreen denied win=%d app=%s reason=no-fullscreen-cap\n",
+               w->win_id, win_app_name(w));
+        return;
+    }
     if (!w->fullscreen) {
         w->pre_fs_x = w->x; w->pre_fs_y = w->y;
         w->pre_fs_w = w->w; w->pre_fs_h = w->h;
@@ -2722,11 +2898,12 @@ static int launcher_filter(int *out)
 {
     int nm = 0;
     int total = N_BUILTIN_APPS + g_ext_count;
-    for (int i = 0; i < total && nm < MAX_APPS_TOTAL; i++) {
-        const char *nm_en = app_name_at(i);
+    for (int ord = 0; ord < total && nm < MAX_APPS_TOTAL; ord++) {
+        int gi = app_ordinal_at(ord);
+        const char *nm_en = app_name_at(gi);
         if (app_query_match(nm_en, g_launcher_query) ||
             app_query_match(hui_tr(nm_en), g_launcher_query))
-            out[nm++] = i;
+            out[nm++] = gi;
     }
     return nm;
 }
@@ -3445,9 +3622,15 @@ static void hktop_fullscreen(void)
         printf("[DESK-SHELL] hotkey F8 fullscreen none\n");
         return;
     }
+    shell_win_t *w = &g_wins[ti];
+    if (!w->fullscreen && !win_fullscreen_allowed(w)) {
+        printf("[DESK-SHELL] fullscreen denied win=%d app=%s reason=no-fullscreen-cap src=F8\n",
+               w->win_id, win_app_name(w));
+        return;
+    }
     printf("[DESK-SHELL] hotkey F8 fullscreen win=%d on=%d\n",
-           g_wins[ti].win_id, !g_wins[ti].fullscreen);
-    toggle_fullscreen_win(&g_wins[ti]);
+           w->win_id, !w->fullscreen);
+    toggle_fullscreen_win(w);
 }
 
 static void hktop_panel_toggle(int code)
@@ -4027,7 +4210,8 @@ static void handle_input(void)
                     int dy = ev.y - g_resize_sy;
                     int nx = g_resize_x, ny = g_resize_y;
                     int nw = g_resize_w, nh = g_resize_h;
-                    const int minw = 180, minh = 120;
+                    const int minw = w->min_w > 0 ? w->min_w : DESK_GENERIC_MIN_W;
+                    const int minh = w->min_h > 0 ? w->min_h : DESK_GENERIC_MIN_H;
                     if (g_resize_edges & 1) {
                         nx = g_resize_x + dx;
                         nw = g_resize_w - dx;
@@ -4274,8 +4458,9 @@ static void handle_input(void)
                         g_resize_x = w->x; g_resize_y = w->y;
                         g_resize_w = w->w; g_resize_h = w->h;
                         g_drag_id = 0;
-                        printf("[DESK-SHELL] resize start win=%d edges=%d x=%d y=%d w=%d h=%d\n",
-                               w->win_id, ef, w->x, w->y, w->w, w->h);
+                        printf("[DESK-SHELL] resize start win=%d app=%s edges=%d x=%d y=%d w=%d h=%d min=%dx%d\n",
+                               w->win_id, win_app_name(w), ef, w->x, w->y, w->w, w->h,
+                               w->min_w, w->min_h);
                     }
                     g_redraw = 1;
                     continue;
@@ -8792,8 +8977,9 @@ static void draw_sidebar(void)
         int slots = APP_COLS * vis_rows;
         int isz = sidebar_icon_sz();
         for (int slot = 0; slot < slots; slot++) {
-            int i = g_side_scroll * APP_COLS + slot;
-            if (i >= n) break;
+            int pos = g_side_scroll * APP_COLS + slot;
+            if (pos >= n) break;
+            int i = app_ordinal_at(pos);
             int cx, cy, cw, ch;
             sidebar_slot_rect(slot, &cx, &cy, &cw, &ch);
             const char *name = (i < N_BUILTIN_APPS) ? g_app_labels[i]
@@ -9536,7 +9722,7 @@ static void draw_taskbar(void)
  * 指针水平距离放大并底边对齐；背景使用阴影 + 半透明暖色 + 顶部高光。 */
 static void draw_dock(void)
 {
-    if (!g_panel_taskbar) return;
+    if (!g_panel_taskbar || g_dock_count <= 0) return;
     int fw = (int)g_fw, fh = (int)g_fh;
     /* 紧凑屏展开侧栏横向盖住底部把手时，不画被遮住一半的把手/ Dock。 */
     if (g_sidebar_open && sidebar_x() + sidebar_w() > (fw - DOCK_HANDLE_W) / 2) return;
@@ -9561,7 +9747,7 @@ static void draw_dock(void)
     }
 
     int base = dock_effective_icon();
-    int spacing = (g_dock_w - DOCK_APP_COUNT * base) / (DOCK_APP_COUNT + 1);
+    int spacing = (g_dock_w - g_dock_count * base) / (g_dock_count + 1);
     if (spacing < 0) spacing = 0;
     int max_extra = dock_max_extra(base, spacing);
     int dock_h = g_dock_h + max_extra;
@@ -9573,7 +9759,7 @@ static void draw_dock(void)
                 g_pal.window, 214, g_pal.border, 1);
 
     int baseline = fh - dock_margin_bottom() - 8;
-    for (int i = 0; i < DOCK_APP_COUNT; i++) {
+    for (int i = 0; i < g_dock_count; i++) {
         int cx;
         dock_slot_cx(i, base, spacing, &cx);
         int sz = base + dock_calc_extra(cx, base);
@@ -9583,7 +9769,7 @@ static void draw_dock(void)
         draw_round_outline(&g_surf, ix, iy, sz, sz, 10, g_pal.tileglyph);
         int isz = sz * 3 / 4;
         hui_icon_bmp(&g_surf, ix + (sz - isz) / 2, iy + (sz - isz) / 2,
-                     isz, g_pal.tileglyph, g_app_icons[g_dock_apps[i]]);
+                     isz, g_pal.tileglyph, g_app_icons[g_dock_order[i]]);
     }
 }
 
@@ -10693,6 +10879,7 @@ int main(void)
     printf("[DESK-SHELL] K2.1 multi-window userspace desktop pid=%d\n", getpid());
     init_window_rules();
     load_ui_cfg();
+    app_spec_init();
 
     if ((int)syscall0(SYS_IPC_QUEUE_CREATE) < 0) {
         printf("[DESK-SHELL] FAIL ipc queue create\n");

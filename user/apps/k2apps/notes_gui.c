@@ -7,7 +7,7 @@
 #include "ulib.h"
 #include "hepu/desk.h"
 
-#define INIT_W 720
+#define INIT_W 560
 #define INIT_H 460
 static int g_win_w = INIT_W;
 static int g_win_h = INIT_H;
