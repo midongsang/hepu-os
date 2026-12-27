@@ -1,0 +1,13 @@
+[DESK-SHELL] rule match app=FILES win=1 ws=0 floating=0 layout=TILE
+[TERM-GUI] start pid=105
+[DESK-SHELL] rule match app=TERMINAL win=2 ws=0 floating=0 layout=TILE
+[TERM-GUI] terminal.conf font-family=OpenMono Nerd face=OpenMono
+[TERM-GUI] READY pid=105 win=2
+[DESK-SHELL] hotkey F9 layout toggle mode=COLUMNS
+[DESK-SHELL] layout set ws=0 mode=COLUMNS reason=F9
+[TERM-GUI] resize 614x630 reflow
+[DESK-SHELL] hotkey F9 layout toggle mode=TILE
+[DESK-SHELL] layout set ws=0 mode=TILE reason=F9
+[DESK-SHELL] layout=TILE win=1 slot=1/2 x=4 y=48 w=674 h=630
+[DESK-SHELL] layout=TILE win=2 slot=2/2 x=682 y=48 w=338 h=630
+[TERM-GUI] resize 338x630 reflow

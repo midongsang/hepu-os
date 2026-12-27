@@ -27,6 +27,14 @@
 #define HDESK_KEY_CLOSE 0x9F
 #endif
 
+/* 终端专用配色（2026-12-28 用户指定）：纯黑底（由 desk_shell 以 alpha 合成
+ * 成半透明黑）、绿色正文、暗绿细框。不随浅色/深色主题改为奶油底色。 */
+#define TERM_BG_COLOR     0x00000000u
+#define TERM_FG_COLOR     0x0047E27Au
+#define TERM_MUTED_COLOR  0x005FC98Fu
+#define TERM_FRAME_COLOR  0x00207046u
+#define TERM_ERR_COLOR    0x00FF9070u
+
 static char g_lines[MAX_LINES][LINE_BYTES];
 static int g_row_cells[MAX_LINES];
 static int g_nlines = 1;
@@ -855,14 +863,14 @@ static void draw_ui(hdesk_t *d)
 {
     int w = d->surf.w, h = d->surf.h;
     terminal_grid(d);
-    hdesk_fill_rect(d, 0, 0, w, h, HUI_COLOR_WINDOW);
-    hdesk_fill_rect(d, 8, 8, w - 16, h - 46, HUI_COLOR_INPUT);
-    hdesk_draw_frame(d, 8, 8, w - 16, h - 46, 2, HUI_COLOR_BORDER);
+    hdesk_fill_rect(d, 0, 0, w, h, TERM_BG_COLOR);
+    hdesk_fill_rect(d, 8, 8, w - 16, h - 46, TERM_BG_COLOR);
+    hdesk_draw_frame(d, 8, 8, w - 16, h - 46, 1, TERM_FRAME_COLOR);
 
     if (g_bootstrapping) {
-        hui_draw_text_mono_px(&d->surf, 16, 20, "Starting shell...", 14, 9, HUI_COLOR_MUTED);
+        hui_draw_text_mono_px(&d->surf, 16, 20, "Starting shell...", 14, 9, TERM_MUTED_COLOR);
         hdesk_set_text_caret(d, 0, 16, 20, 16);
-        hdesk_draw_text(d, 16, h - 32, "STARTING SHELL SESSION", 1, HUI_COLOR_MUTED);
+        hdesk_draw_text(d, 16, h - 32, "STARTING SHELL SESSION", 1, TERM_MUTED_COLOR);
         return;
     }
 
@@ -893,35 +901,35 @@ static void draw_ui(hdesk_t *d)
     int row = 0;
     for (int i = start; i < end && row < outrows; i++, row++) {
         hui_draw_text_mono_px(&d->surf, 16, 16 + row * 22, g_lines[i],
-                              14, 9, HUI_COLOR_TEXT);
+                              14, 9, TERM_FG_COLOR);
     }
     int iy = 16 + outrows * 22;
     for (int i = 0; i < in_nrows; i++) {
         int src = hidden + i;
         hui_draw_text_mono_px(&d->surf, 16, iy + i * 22,
                               src < MAX_IN_ROWS ? g_in_rows[src] : "",
-                              14, 9, HUI_COLOR_TEXT);
+                              14, 9, TERM_FG_COLOR);
     }
     int caret_x = 16 + caret_col * 9;
     int caret_y = iy + caret_row * 22;
     int caret_on = !g_waiting && !g_shell_done;
-    if (caret_on) hdesk_fill_rect(d, caret_x, caret_y + 1, 8, 15, HUI_COLOR_TEXT);
+    if (caret_on) hdesk_fill_rect(d, caret_x, caret_y + 1, 8, 15, TERM_FG_COLOR);
     hdesk_set_text_caret(d, caret_on ? 1 : 0, caret_x, caret_y, 16);
 
     if (g_shell_done) {
         hdesk_draw_text(d, 16, h - 32, "SHELL EXITED - CLOSE TITLE BAR TO LEAVE", 1,
-                        HUI_COLOR_ERR);
+                        TERM_ERR_COLOR);
     } else if (g_scroll > 0) {
         hdesk_draw_text(d, 16, h - 32,
                         "SCROLLBACK ACTIVE - PGDN TO BOTTOM  TAB=COMPLETE  UP/DN=HISTORY",
-                        1, HUI_COLOR_MUTED);
+                        1, TERM_MUTED_COLOR);
     } else if (g_waiting) {
         hdesk_draw_text(d, 16, h - 32, "RUNNING - ESC DOES NOT EXIT  PGUP/PGDN=SCROLL", 1,
-                        HUI_COLOR_MUTED);
+                        TERM_MUTED_COLOR);
     } else {
         hdesk_draw_text(d, 16, h - 32,
                         "TAB=COMPLETE  UP/DN=HISTORY  PGUP/PGDN=SCROLL  ESC=NO EXIT",
-                        1, HUI_COLOR_MUTED);
+                        1, TERM_MUTED_COLOR);
     }
 }
 

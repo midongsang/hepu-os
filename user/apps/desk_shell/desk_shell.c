@@ -4239,6 +4239,42 @@ static void fill_round_rect_blend(hui_surf_t *s, int x, int y, int w, int h,
     }
 }
 
+/* 仅顶部两角圆角的半透明圆角矩形（终端黑色半透明标题栏用；一次 blended，
+ * 避免圆角矩形+补条在重叠带二次变暗）。 */
+static void fill_top_round_rect_blend(hui_surf_t *s, int x, int y, int w, int h,
+                                      int r, uint32_t color, int alpha)
+{
+    if (!s || !s->px || w <= 0 || h <= 0) return;
+    int us = s->ui_scale_pct > 0 ? s->ui_scale_pct : g_ui_scale_pct;
+    int px0 = (int)((long long)x * us / 100);
+    int px1 = (int)(((long long)(x + w) * us + 99) / 100);
+    int py0 = (int)((long long)y * us / 100);
+    int py1 = (int)(((long long)(y + h) * us + 99) / 100);
+    x = px0; y = py0; w = px1 - px0; h = py1 - py0;
+    int pw = (int)((long long)s->w * us / 100);
+    int ph = (int)((long long)s->h * us / 100);
+    if (r > w / 2) r = w / 2;
+    if (r > h / 2) r = h / 2;
+    if (r < 0) r = 0;
+    for (int ry = 0; ry < h; ry++) {
+        int inset = 0;
+        if (r > 0 && ry < r) {
+            int d = r - 1 - ry;
+            inset = r - isqrt_i(r * r - d * d);
+        }
+        int x0 = x + inset;
+        int x1 = x + w - inset;
+        int yy = y + ry;
+        if (yy < 0 || yy >= ph) continue;
+        if (x0 < 0) x0 = 0;
+        if (x1 > pw) x1 = pw;
+        if (x0 >= x1) continue;
+        uint32_t *row = s->px + (uint32_t)yy * (uint32_t)s->stride;
+        for (int xx = x0; xx < x1; xx++)
+            row[xx] = blend_rgb(row[xx], color, alpha);
+    }
+}
+
 static void fill_round_rect(hui_surf_t *s, int x, int y, int w, int h,
                             int r, uint32_t color)
 {
@@ -7920,9 +7956,19 @@ static void draw_weather_card(void)
     hui_draw_text_center_px(&g_surf, x + 14, y + 76, bw, "Change", 12, g_pal.tileglyph);
 }
 
+/* 终端专用：黑色半透明正文 + 暗黑标题栏。终端表面本身画纯黑底/绿字，
+ * 合成时按 TERM_BODY_ALPHA 叠到下方（壁纸/下层窗口）上而不是整块盖掉。 */
+#define TERM_BODY_ALPHA  204
+#define TERM_TITLE_ALPHA 232
+static int win_is_terminal(const shell_win_t *w)
+{
+    return w && w->title[0] && strcmp(w->title, "TERMINAL") == 0;
+}
+
 static void blit_window(shell_win_t *w)
 {
     if (!w->px || win_hidden(w)) return;
+    int term = win_is_terminal(w);
     uint32_t *dst = g_surf.px;
     const uint32_t *src = w->px;
     /* S3c-2c: 窗口几何是逻辑坐标；应用表面按全局倍率矢量重绘为物理像素。 */
@@ -7941,16 +7987,27 @@ static void blit_window(shell_win_t *w)
     int src_h = (int)((long long)w->surf_h * sc / 100);
     if (src_w < 1) src_w = 1;
     if (src_h < 1) src_h = 1;
+    int corner_r = (term && !w->fullscreen) ? 10 * sc / 100 : 0;
+    if (corner_r < 1 && term && !w->fullscreen) corner_r = 1;
     for (int yy = 0; yy < ph; yy++) {
         int dy = sy + yy;
         if (dy < top_clip || dy >= g_ph) continue;
         uint32_t *drow = dst + (uint32_t)dy * (uint32_t)g_surf.stride;
+        /* 终端透明窗保留底部圆角：圆角外像素跳过，露出下方内容。 */
+        int edge_ins = 0;
+        if (corner_r > 0 && yy >= ph - corner_r) {
+            int from_b = ph - 1 - yy;
+            int d = corner_r - 1 - from_b;
+            edge_ins = corner_r - isqrt_i(corner_r * corner_r - d * d);
+        }
         if (fast) {
             const uint32_t *srow = src + (uint32_t)yy * (uint32_t)w->surf_stride;
             for (int xx = 0; xx < pw; xx++) {
+                if (xx < edge_ins || xx >= pw - edge_ins) continue;
                 int dx = sx + xx;
                 if (dx < 0 || dx >= g_pw) continue;
-                drow[dx] = srow[xx];
+                drow[dx] = term ? blend_rgb(drow[dx], srow[xx], TERM_BODY_ALPHA)
+                                : srow[xx];
             }
             continue;
         }
@@ -7961,6 +8018,7 @@ static void blit_window(shell_win_t *w)
         if (y0 < 0) y0 = 0;
         if (y1 > src_h) y1 = src_h;
         for (int xx = 0; xx < pw; xx++) {
+            if (xx < edge_ins || xx >= pw - edge_ins) continue;
             int dx = sx + xx;
             if (dx < 0 || dx >= g_pw) continue;
             int x0 = xx * src_w / dw;
@@ -7970,7 +8028,8 @@ static void blit_window(shell_win_t *w)
             if (x1 > src_w) x1 = src_w;
             int n = (y1 - y0) * (x1 - x0);
             if (n <= 1) {
-                drow[dx] = src[(uint32_t)y0 * (uint32_t)w->surf_stride + (uint32_t)x0];
+                uint32_t p = src[(uint32_t)y0 * (uint32_t)w->surf_stride + (uint32_t)x0];
+                drow[dx] = term ? blend_rgb(drow[dx], p, TERM_BODY_ALPHA) : p;
                 continue;
             }
             uint32_t ar = 0, ag = 0, ab = 0;
@@ -7983,19 +8042,21 @@ static void blit_window(shell_win_t *w)
                     ab += p & 0xFFu;
                 }
             }
-            drow[dx] = ((ar / (uint32_t)n) << 16) |
-                       ((ag / (uint32_t)n) << 8) |
-                       (ab / (uint32_t)n);
+            uint32_t p = ((ar / (uint32_t)n) << 16) |
+                         ((ag / (uint32_t)n) << 8) |
+                         (ab / (uint32_t)n);
+            drow[dx] = term ? blend_rgb(drow[dx], p, TERM_BODY_ALPHA) : p;
         }
     }
 }
 
-static void draw_title_button(int cx, int cy, int kind, int hot, uint32_t base)
+static void draw_title_button(int cx, int cy, int kind, int hot, uint32_t base,
+                              uint32_t fgbase, uint32_t hotbase)
 {
     uint32_t bg = base;
-    uint32_t fg = g_pal.text;
+    uint32_t fg = fgbase;
     if (kind == 0 && hot) { bg = g_pal.err; fg = 0x00FFFFFFu; }
-    else if (hot) bg = g_pal.btnhot;
+    else if (hot) bg = hotbase;
     fill_circle(&g_surf, cx, cy, 9, bg);
     if (kind == 0) {
         hui_draw_text_center_px(&g_surf, cx - 10, cy - 6, 20, "X", 12, fg);
@@ -8082,21 +8143,34 @@ static void draw_one_window(shell_win_t *w, int focused)
     int poh = (int)(((long long)(oy + oh) * sc_win + 99) / 100) - poy;
     int sh_slot = (int)(w - g_wins);
     if (sh_slot < 0 || sh_slot >= 16) sh_slot = 0;
+    int term = win_is_terminal(w);
     if (g_disp_cfg.shadow) {
         soft_shadow_phys(sh_slot, pox, poy, pow_, poh, 10 * sc_win / 100,
                          focused ? 132 : 88);
     }
-    fill_round_rect(&g_surf, ox - 1, oy - 1, ow + 2, oh + 2, 11,
-                    focused ? g_pal.border : g_pal.sideborder);
+    if (!term) {
+        fill_round_rect(&g_surf, ox - 1, oy - 1, ow + 2, oh + 2, 11,
+                        focused ? g_pal.border : g_pal.sideborder);
+    }
     if (g_disp_cfg.shadow)
         stroke_round_blend_phys(pox - 2, poy - 2, pow_ + 4, poh + 4,
                                 12 * sc_win / 100, 0x00FFFFFFu, 20);
-    fill_round_rect(&g_surf, ox, oy, ow, oh, 10, g_pal.window);
-    uint32_t title = focused ? g_pal.title : g_pal.titleunf;
-    fill_round_rect(&g_surf, ox, oy, ow, HDESK_TITLE_H + 12, 10, title);
-    hui_fill_rect(&g_surf, ox, oy + HDESK_TITLE_H - 1, ow, 11, title);
-    hui_fill_rect(&g_surf, ox + 1, oy + HDESK_TITLE_H - 1, ow - 2, 1,
-                  focused ? g_pal.accent : g_pal.sideborder);
+    if (!term) {
+        fill_round_rect(&g_surf, ox, oy, ow, oh, 10, g_pal.window);
+        uint32_t title = focused ? g_pal.title : g_pal.titleunf;
+        fill_round_rect(&g_surf, ox, oy, ow, HDESK_TITLE_H + 12, 10, title);
+        hui_fill_rect(&g_surf, ox, oy + HDESK_TITLE_H - 1, ow, 11, title);
+        hui_fill_rect(&g_surf, ox + 1, oy + HDESK_TITLE_H - 1, ow - 2, 1,
+                      focused ? g_pal.accent : g_pal.sideborder);
+    } else {
+        /* 终端黑色半透明标题栏（顶角圆角一次合成），下缘细绿线；正文黑底
+         * 半透明由 blit_window 叠到壁纸/下层窗口上。 */
+        uint32_t tbg = focused ? 0x000A0E0Cu : 0x000D1210u;
+        fill_top_round_rect_blend(&g_surf, ox, oy, ow, HDESK_TITLE_H, 10, tbg,
+                                  focused ? TERM_TITLE_ALPHA : 214);
+        hui_fill_rect(&g_surf, ox + 1, oy + HDESK_TITLE_H - 1, ow - 2, 1,
+                      focused ? 0x0042C77Au : 0x002F7C50u);
+    }
     {
         const char *title = w->title[0] ? w->title : "APP";
         const uint32_t *wico = hs_ico_menu;
@@ -8110,7 +8184,8 @@ static void draw_one_window(shell_win_t *w, int focused)
         else if (!strcmp(title, "ABOUT")) wico = hs_ico_person;
         else if (!strcmp(title, "SYSTEM TOOLS")) wico = hs_ico_slider;
         else if (!strcmp(title, "BROWSER")) wico = hs_ico_search;
-        uint32_t tc = focused ? g_pal.text : g_pal.muted;
+        uint32_t tc = term ? (focused ? 0x00D9FFE4u : 0x008BE0B0u)
+                           : (focused ? g_pal.text : g_pal.muted);
         hui_icon_bmp(&g_surf, ox + 4, oy + 3, 18, tc, wico);
         hui_draw_text_px(&g_surf, ox + 26, oy + 6, title, 12, tc);
     }
@@ -8118,17 +8193,23 @@ static void draw_one_window(shell_win_t *w, int focused)
     int rgt = ox + ow;
     int by = oy + 14;
     int hotx = g_cursor_x, hoty = g_cursor_y;
+    uint32_t btnbase = term ? 0x001C2420u : g_pal.window;
+    uint32_t btnfg = term ? 0x00BCEBD0u : g_pal.text;
+    uint32_t btnhot = term ? 0x0030463Bu : g_pal.btnhot;
     draw_title_button(rgt - 16, by, 0,
         hotx >= rgt - 26 && hotx < rgt - 6 && hoty >= by - 10 && hoty < by + 10,
-        g_pal.window);
+        btnbase, btnfg, btnhot);
     draw_title_button(rgt - 40, by, 1,
         hotx >= rgt - 50 && hotx < rgt - 30 && hoty >= by - 10 && hoty < by + 10,
-        g_pal.window);
+        btnbase, btnfg, btnhot);
     draw_title_button(rgt - 64, by, 2,
         hotx >= rgt - 74 && hotx < rgt - 54 && hoty >= by - 10 && hoty < by + 10,
-        g_pal.window);
+        btnbase, btnfg, btnhot);
 
     blit_window(w);
+    if (term)
+        draw_round_outline(&g_surf, ox, oy, ow, oh, 10,
+                           focused ? 0x003D9E66u : 0x00275D3Du);
 }
 
 static void draw_taskbar(void)
