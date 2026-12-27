@@ -374,6 +374,16 @@ static int g_notif_center_open;
 static int g_notif_scroll;
 static int g_battery_panel_open;
 static int g_dnd;
+/* P3 OPEN-DESK-SHELL-02: 灵动岛展开态（hpdesk g_island_t 0..100 ease-out cubic）。
+ * 点击顶栏中央时钟岛展开，再点岛/点外部/ESC 收起；通知中心仍可从控制中心
+ * Notifications 按钮与桌面 toast 打开。 */
+static int g_island_expanded;
+static int g_island_t;           /* 动画进度 0=收起 100=展开 */
+static int g_island_target;
+static int g_island_cpu_pct, g_island_mem_pct;
+static int g_island_cpu_valid, g_island_mem_valid;
+static hepu_task_sample_t g_island_stat_prev;
+static int g_island_stat_prev_ok;
 static desk_notif_t g_notifs[NOTIF_MAX];
 static int g_notif_count;
 static int g_next_notif_id = 1;
@@ -4414,9 +4424,11 @@ static void draw_round_outline(hui_surf_t *s, int x, int y, int w, int h,
 /* hpdesk 顶栏与时钟岛是两张独立 alpha=224/255 的合成层。
  * ring3 没有 compositor 层 API，这里用两块静态像素表面按同序合成：
  * hpdesk: 顶栏层 224 over 壁纸，时钟岛层 224 over 顶栏结果。 */
-/* S3c-2c: 顶栏/时钟岛层按逻辑尺寸绘制后随 UI 倍率放大，缓冲按最大物理像素预留。 */
+/* S3c-2c: 顶栏/时钟岛层按逻辑尺寸绘制后随 UI 倍率放大，缓冲按最大物理像素预留。
+ * P3 灵动岛展开态逻辑尺寸最大 360x120（hpdesk hs_island_rect），200% 下
+ * 物理 720x240；768x256 预留余量并让一次合成不越界。 */
 static uint32_t g_tb_layer_px[1600 * 128];
-static uint32_t g_island_layer_px[320 * 96];
+static uint32_t g_island_layer_px[768 * 256];
 
 static void composite_layer_a(hui_surf_t *dst, const hui_surf_t *layer,
                               int ox, int oy, int alpha)
@@ -6086,6 +6098,112 @@ static void topbar_geometry(topbar_geom_t *g)
         }
         g->clock_x = (fw - g->clock_w) / 2;
     }
+}
+
+/* P3 灵动岛（hpdesk hs_island_rect / hs_ease_out_cubic / hs_island_tick 同源）：
+ * 收起 = 顶栏时钟槽；展开 = 居中悬浮 360x120 面板，顶部固定在顶栏上沿向下扩展。
+ * 绘制、hover 命中、展开态点击/外部关闭全部共用这一套矩形。 */
+static int island_ease_out_cubic(int p)
+{
+    if (p <= 0) return 0;
+    if (p >= 100) return 100;
+    int m = 100 - p;
+    return 100 - (m * m * m) / 10000;
+}
+
+static void island_geometry(int *ox, int *oy, int *ow, int *oh)
+{
+    topbar_geom_t g;
+    topbar_geometry(&g);
+    int fw = (int)g_fw, fh = (int)g_fh;
+    int bar_top = 8, bar_h = ui_bar_h();
+    int sw = g.clock_w;
+    int sh = ui_clamp(g_ui_cfg.island_height, 20, bar_h);
+    int tw = 360, th = 120;
+    if (tw > fw - 16) tw = fw - 16;
+    if (tw < sw) tw = sw;
+    int max_h = fh - bar_top - 8;
+    if (max_h < sh) max_h = sh;
+    if (th > max_h) th = max_h;
+    int e = island_ease_out_cubic(g_island_t);
+    int w = sw + (tw - sw) * e / 100;
+    int h = sh + (th - sh) * e / 100;
+    int x = (fw - w) / 2;
+    int y = bar_top + (bar_h - h) / 2;
+    if (y < bar_top) y = bar_top;
+    *ox = x; *oy = y; *ow = w; *oh = h;
+}
+
+static void island_set_expanded(int on, const char *source)
+{
+    on = on ? 1 : 0;
+    g_island_expanded = on;
+    g_island_target = on ? 100 : 0;
+    g_redraw = 1;
+    printf("[DESK-SHELL] island expanded=%d target=%d source=%s\n",
+           g_island_expanded, g_island_target, source ? source : "-");
+}
+
+static void island_anim_tick(void)
+{
+    if (g_island_t == g_island_target) return;
+    int step = 8;   /* hpdesk hs_island_tick: 约 120ms @60fps；本循环 10ms/tick */
+    if (g_island_t < g_island_target) {
+        g_island_t += step;
+        if (g_island_t > g_island_target) g_island_t = g_island_target;
+    } else {
+        g_island_t -= step;
+        if (g_island_t < g_island_target) g_island_t = g_island_target;
+    }
+    printf("[DESK-SHELL] island t=%d target=%d\n", g_island_t, g_island_target);
+    g_redraw = 1;
+}
+
+/* 灵动岛展开态 CPU%/MEM%：与 tasks_gui 同源 SYS_TASK_SAMPLE 两次采样差分，
+ * 不写死 hpdesk 演示里的 35%/60%。首拍只建基线，CPU 显示 -- 直到第二拍。 */
+static void island_stats_poll(void)
+{
+    hepu_task_sample_t s;
+    memset(&s, 0, sizeof(s));
+    int rc = (int)syscall1(SYS_TASK_SAMPLE, (uint64_t)(uintptr_t)&s);
+    if (rc != 0 || s.abi != HEPU_TASK_SAMPLE_ABI ||
+        s.size != (uint32_t)sizeof(s)) {
+        g_island_stat_prev_ok = 0;
+        g_island_cpu_valid = 0;
+        g_island_mem_valid = 0;
+        return;
+    }
+    int changed = 0;
+    if (s.mem_total_bytes > 0) {
+        uint64_t mp = (s.mem_used_bytes * 100ULL) / s.mem_total_bytes;
+        if (mp > 100ULL) mp = 100ULL;
+        if (!g_island_mem_valid || (int)mp != g_island_mem_pct) changed = 1;
+        g_island_mem_pct = (int)mp;
+        g_island_mem_valid = 1;
+    }
+    if (!g_island_stat_prev_ok) {
+        g_island_stat_prev = s;
+        g_island_stat_prev_ok = 1;
+        g_island_cpu_valid = 0;
+    } else if (s.uptime_ms > g_island_stat_prev.uptime_ms) {
+        uint64_t dt = s.uptime_ms - g_island_stat_prev.uptime_ms;
+        if (dt >= 200ULL) {
+            uint64_t dbusy = s.busy_ticks > g_island_stat_prev.busy_ticks ?
+                             s.busy_ticks - g_island_stat_prev.busy_ticks : 0;
+            uint32_t ncpu = s.ncpu ? s.ncpu : 1;
+            uint64_t cap = dt * (uint64_t)ncpu;
+            uint64_t pct = cap ? (dbusy * 100ULL + cap / 2ULL) / cap : 0;
+            if (pct > 100ULL) pct = 100ULL;
+            if (!g_island_cpu_valid || (int)pct != g_island_cpu_pct) changed = 1;
+            g_island_cpu_pct = (int)pct;
+            g_island_cpu_valid = 1;
+            g_island_stat_prev = s;
+        }
+    } else if (s.uptime_ms < g_island_stat_prev.uptime_ms) {
+        g_island_stat_prev = s;
+        g_island_cpu_valid = 0;
+    }
+    if (changed && (g_island_expanded || g_island_t > 0)) g_redraw = 1;
 }
 
 /* P2-3: 顶栏系统托盘胶囊几何（绘制与命中共用）。位于时钟岛与右侧状态
@@ -7862,12 +7980,13 @@ static int topbar_handle_down(int x, int y)
         if (!was) g_battery_panel_open = 1;
         printf("[DESK-SHELL] topbar click=battery panel=%d\n", g_battery_panel_open);
     } else if (ic == TB_ICON_CLOCK) {
-        int was = g_notif_center_open;
+        /* P3: 点击灵动岛 = 打开 hpdesk 风格展开态（不再直接打开通知中心）。
+         * 通知中心仍走控制中心 Notifications 按钮与桌面 toast。 */
+        int was = g_island_expanded;
         close_all_popovers();
-        g_notif_center_open = was ? 0 : 1;
-        g_notif_scroll = 0;
-        printf("[DESK-SHELL] topbar click=clock notif_center=%d count=%d\n",
-               g_notif_center_open, g_notif_count);
+        island_set_expanded(!was, "topbar-clock");
+        printf("[DESK-SHELL] topbar click=clock island=%d target=%d\n",
+               g_island_expanded, g_island_target);
     }
     g_redraw = 1;
     return 1;
@@ -7875,11 +7994,13 @@ static int topbar_handle_down(int x, int y)
 
 static int overlays_handle_key(int code)
 {
+    int island_on = g_island_expanded || g_island_target || g_island_t > 0;
     if (!(g_cc_open || g_power_menu_open || g_notif_center_open ||
-          g_battery_panel_open || g_tray_open))
+          g_battery_panel_open || g_tray_open || island_on))
         return 0;
     if (code == 27) {
         close_all_popovers();
+        if (island_on) island_set_expanded(0, "esc");
         printf("[DESK-SHELL] overlay close key=ESC\n");
         g_redraw = 1;
         return 1;
@@ -7951,6 +8072,23 @@ static int toast_handle_down(int x, int y)
 
 static int overlays_handle_mouse(int x, int y, int lbtn, int down, int up, int right_down, int wheel)
 {
+    /* P3 灵动岛展开态：点岛收起，点外部/右键先收起并吞掉这次点击（弹层模态），
+     * 避免穿透到下方窗口或顶栏其它图标。收起动画进行中不拦截输入。 */
+    if (g_island_expanded) {
+        if (down) {
+            int ix, iy, iw, ih;
+            island_geometry(&ix, &iy, &iw, &ih);
+            int inside = pt_in_rect(x, y, (rect_t){ ix, iy, iw, ih });
+            island_set_expanded(0, inside ? "island-click" : "outside-click");
+            g_redraw = 1;
+        } else if (right_down) {
+            island_set_expanded(0, "outside-right");
+            g_redraw = 1;
+        } else if (up) {
+            g_redraw = 1;
+        }
+        return 1;
+    }
     if (g_power_menu_open) {
         if (down) {
             int mx, my, mw, mh; power_menu_geometry(&mx, &my, &mw, &mh);
@@ -8281,11 +8419,88 @@ static void draw_status_icon_layer(hui_surf_t *s, const topbar_geom_t *g,
     hui_icon_bmp64(s, lx, ly, sz, ic, ibg, bits);
 }
 
+/* P3 中央时钟岛 / 展开态灵动岛的统一绘制（顶栏 compact/full 共用）。
+ * 收起：原顶栏时钟槽样式（右上有通知数圆点）；展开：hpdesk 同源
+ * 大号时间 + 日期 + 实时天气 + CPU/MEM/WiFi 状态条，岛内上下居中。 */
+static void draw_clock_island(void)
+{
+    if (!g_panel_island) return;
+    int mode = read_topbar_mode();
+    char tb[8];
+    clock_hhmm(tb);
+    int ix, iy, iw, ih;
+    island_geometry(&ix, &iy, &iw, &ih);
+    if (iw <= 4 || ih <= 4) return;
+    uint32_t accent = hp_accent();
+    int hot = g_cursor_x >= ix && g_cursor_x < ix + iw &&
+              g_cursor_y >= iy && g_cursor_y < iy + ih;
+    int active = g_island_expanded || g_island_target || g_island_t > 0;
+    int rad = mode == 1 ? 16 : 15;
+    glass_panel(1, ix, iy, iw, ih, rad, g_pal.topbar, mode == 1 ? 214 : 216,
+                (active || hot) ? accent : g_pal.sideborder, 0);
+    hui_surf_t isl;
+    layer_surface(&isl, g_island_layer_px, iw, ih);
+    if (g_island_t < 50) {
+        /* 收起/展开前半程：居中时间，保留通知数提示点（hpdesk g_island_t<50）。 */
+        int ifs = ui_clamp(g_ui_cfg.island_font_size, 10, 30);
+        hui_draw_text_center_px(&isl, 0, (ih - ifs) / 2, iw, tb, ifs, g_pal.topfg);
+        if (g_notif_count > 0)
+            fill_circle(&isl, iw - (mode == 1 ? 11 : 9), ih > 24 ? 7 : 4, 3, accent);
+    } else {
+        /* 展开态：时间 28 / 日期+天气 14 / 状态 12，块高 66，岛内垂直居中。 */
+        int f_time = 28, f_date = 14, f_stat = 12;
+        int gap1 = 6, gap2 = 6;
+        int blk = f_time + gap1 + f_date + gap2 + f_stat;
+        int pad_y = 12;
+        int top = (ih - blk) / 2;
+        if (top < pad_y) top = pad_y;
+        if (top + blk > ih - pad_y) top = ih - pad_y - blk;
+        if (top < 4) top = 4;
+        int cy = top;
+        hui_draw_text_px(&isl, 20, cy, tb, f_time, g_pal.topfg);
+        cy += f_time + gap1;
+        char dlab[64];
+        clock_date(dlab, (int)sizeof(dlab));
+        int avail = iw - 40;
+        if (avail < 40) avail = 40;
+        int date_w = avail * 55 / 100;
+        if (date_w < 60) date_w = 60;
+        draw_text_fit(&isl, 20, cy, date_w, dlab, f_date, g_pal.muted);
+        char wtext[96];
+        if (g_weather.valid) {
+            weather_make_main(wtext, (int)sizeof(wtext));
+        } else if (!weather_online()) {
+            copy_bounded(wtext, sizeof(wtext), "No network");
+        } else {
+            copy_bounded(wtext, sizeof(wtext), "Weather N/A");
+        }
+        int wmax = avail - date_w - 10;
+        if (wmax < 50) wmax = 50;
+        draw_text_right_shrink(&isl, iw - 20, cy, wmax, wtext, f_date, 10, g_pal.muted);
+        cy += f_date + gap2;
+        char sbuf[96];
+        int sp = 0;
+        append_str(sbuf, &sp, (int)sizeof(sbuf), "CPU ");
+        if (g_island_cpu_valid) append_int(sbuf, &sp, (int)sizeof(sbuf), g_island_cpu_pct);
+        else append_str(sbuf, &sp, (int)sizeof(sbuf), "-");
+        append_str(sbuf, &sp, (int)sizeof(sbuf), "%  MEM ");
+        if (g_island_mem_valid) append_int(sbuf, &sp, (int)sizeof(sbuf), g_island_mem_pct);
+        else append_str(sbuf, &sp, (int)sizeof(sbuf), "-");
+        append_str(sbuf, &sp, (int)sizeof(sbuf), "%  ");
+        const char *wifi = "WiFi N/A";
+        if (g_sys_status_ok) {
+            if (g_sys_status.net_link == 1) wifi = "WiFi On";
+            else if (g_sys_status.net_devices > 0) wifi = "WiFi Off";
+        }
+        append_str(sbuf, &sp, (int)sizeof(sbuf), wifi);
+        draw_text_shrink(&isl, 20, cy, iw - 40, sbuf, f_stat, 9, g_pal.muted);
+    }
+    composite_layer_a(&g_surf, &isl, ix, iy, 255);
+}
+
 static void draw_topbar_compact(void)
 {
     int fw = (int)g_fw;
-    char tb[8];
-    clock_hhmm(tb);
     int margin = 10, bar_top = 8, bar_h = ui_bar_h();
     topbar_geom_t g; topbar_geometry(&g);
     uint32_t accent = hp_accent();
@@ -8309,25 +8524,6 @@ static void draw_topbar_compact(void)
                                 g_pal.topfg);
     }
     composite_layer_a(&g_surf, &left, margin, bar_top, 255);
-
-    /* 中胶囊：独立时钟岛；点击打开通知中心，顶部圆点提示有通知。
-     * P1-1: F3（hpdesk dynamic_island 面板开关）可隐藏此岛。 */
-    if (g_panel_island) {
-        int cw = g.clock_w;
-        int cx = g.clock_x;
-        int ih = ui_clamp(g_ui_cfg.island_height, 20, bar_h);
-        int iy = bar_top + (bar_h - ih) / 2;
-        int ifs = ui_clamp(g_ui_cfg.island_font_size, 10, 30);
-        int clock_hot = g_cursor_x >= g.clock_x && g_cursor_x < g.clock_x + g.clock_w &&
-                        g_cursor_y >= bar_top && g_cursor_y < bar_top + bar_h;
-        glass_panel(1, cx, iy, cw, ih, 16, g_pal.topbar, 214,
-                    (g_notif_center_open || clock_hot) ? accent : g_pal.sideborder, 0);
-        hui_surf_t isl;
-        layer_surface(&isl, g_island_layer_px, cw, ih);
-        hui_draw_text_center_px(&isl, 0, (ih - ifs) / 2, cw, tb, ifs, g_pal.topfg);
-        if (g_notif_count > 0) fill_circle(&isl, cw - 11, ih > 24 ? 7 : 4, 3, accent);
-        composite_layer_a(&g_surf, &isl, cx, iy, 255);
-    }
 
     /* 右胶囊：wifi / speaker / battery(可选) / gear / power，24px hpdesk 位图。 */
     int rw = topbar_compact_rw(fw, g.has_battery);
@@ -8387,6 +8583,7 @@ static void draw_topbar_compact(void)
                            hot_power, g_power_menu_open, hs_ico64_power64);
     composite_layer_a(&g_surf, &right, rx, bar_top, 255);
     draw_tray_pill();
+    draw_clock_island();
 }
 
 static void draw_topbar(void)
@@ -8400,8 +8597,6 @@ static void draw_topbar(void)
     if (top_mode == 2) return;
     if (top_mode == 1) { draw_topbar_compact(); return; }
     int fw = (int)g_fw;
-    char tb[8];
-    clock_hhmm(tb);
     topbar_geom_t g; topbar_geometry(&g);
     uint32_t accent = hp_accent();
 
@@ -8481,25 +8676,10 @@ static void draw_topbar(void)
                            hot_power, g_power_menu_open, hs_ico64_power64);
     composite_layer_a(&g_surf, &layer, margin, bar_top, 255);
 
-    /* 中央时钟岛：独立毛玻璃槽位（模糊壁纸透出 + 面板底色），文字/圆点不压暗。
-     * P1-1: F3（hpdesk dynamic_island 面板开关）可隐藏此岛。 */
-    if (g_panel_island) {
-        int iw = g.clock_w;
-        int ih = ui_clamp(g_ui_cfg.island_height, 20, bar_h);
-        int ifs = ui_clamp(g_ui_cfg.island_font_size, 10, 30);
-        int ix = g.clock_x;
-        int iy = bar_top + (bar_h - ih) / 2;
-        int clock_hot = g_cursor_x >= g.clock_x && g_cursor_x < g.clock_x + g.clock_w &&
-                        g_cursor_y >= bar_top && g_cursor_y < bar_top + bar_h;
-        glass_panel(1, ix, iy, iw, ih, 15, g_pal.topbar, 216,
-                    (g_notif_center_open || clock_hot) ? accent : g_pal.sideborder, 0);
-        hui_surf_t isl;
-        layer_surface(&isl, g_island_layer_px, iw, ih);
-        hui_draw_text_center_px(&isl, 0, (ih - ifs) / 2, iw, tb, ifs, g_pal.topfg);
-        if (g_notif_count > 0) fill_circle(&isl, iw - 9, 7, 3, accent);
-        composite_layer_a(&g_surf, &isl, ix, iy, 255);
-    }
+    /* 中央时钟岛/展开态灵动岛统一绘制；P1-1: F3（hpdesk dynamic_island
+     * 面板开关）可隐藏此岛。展开态在右侧胶囊之后绘制，保证浮层压在上方。 */
     draw_tray_pill();
+    draw_clock_island();
 }
 
 static void draw_desktop_clock(void)
@@ -10158,6 +10338,10 @@ static void lock_submit(void)
 static void lock_enter(void)
 {
     if (g_locked) return;
+    /* 锁屏盖住桌面时立刻复位灵动岛，解锁后不带着展开态残留。 */
+    g_island_expanded = 0;
+    g_island_t = 0;
+    g_island_target = 0;
     lock_reset_anim();
     g_locked = 1;
     g_login_pw_len = 0;
@@ -10598,6 +10782,7 @@ int main(void)
         printf("[LOCK] boot lock deferred: OOBE active\n");
     }
     sys_status_poll(0);
+    island_stats_poll();
     update_clock();
     ime_config_init();
     display_cfg_init();
@@ -10616,7 +10801,9 @@ int main(void)
         ctx_tick();
         notif_tick();
         lock_anim_tick();
+        island_anim_tick();
         if (g_locked && update_clock()) g_redraw = 1;
+        if (ticks > 0 && (ticks % 25) == 0) island_stats_poll();
         if (ticks > 0 && (ticks % 100) == 0) {
             reload_ext_apps();
             if (update_clock()) g_redraw = 1;
