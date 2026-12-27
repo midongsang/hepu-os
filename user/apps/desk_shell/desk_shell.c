@@ -1226,6 +1226,16 @@ static void send_event_to_win(shell_win_t *w, int kind, int code,
     }
 }
 
+/* P1-2: 关闭动作统一入口。Terminal 收到 HDESK_KEY_CLOSE 才退出，ESC 留给终端
+ * 自己处理（不再直接退出）；其余应用保持旧 ESC=27 关闭路径。 */
+static void send_close_to_win(shell_win_t *w)
+{
+    if (!w || !w->used) return;
+    int code = 27;
+    if (w->title[0] && strcmp(w->title, "TERMINAL") == 0) code = HDESK_KEY_CLOSE;
+    send_event_to_win(w, HDESK_EV_KEY, code, 0, 0, 0);
+}
+
 static void send_text_to_win(shell_win_t *w, const char *utf8)
 {
     if (!w || !w->used || w->app_pid <= 0 || !utf8 || !utf8[0]) return;
@@ -2325,7 +2335,7 @@ static void ctx_execute(int idx)
                target, wi >= 0);
         ctx_close(3, 1);
         if (wi >= 0)
-            send_event_to_win(&g_wins[wi], HDESK_EV_KEY, 27, 0, 0, 0);
+            send_close_to_win(&g_wins[wi]);
     } else {
         printf("[DESK-SHELL] ctx action kind=window action=cancel win=%d\n", target);
         ctx_close(3, 1);
@@ -2573,7 +2583,7 @@ static void hktop_close_focused(void)
     }
     int wid = g_wins[ti].win_id;
     const char *title = g_wins[ti].title;
-    send_event_to_win(&g_wins[ti], HDESK_EV_KEY, 27, 0, 0, 0);
+    send_close_to_win(&g_wins[ti]);
     printf("[DESK-SHELL] hotkey Ctrl+W close win=%d title=%s\n", wid, title);
     g_redraw = 1;
 }
@@ -3382,7 +3392,7 @@ static void handle_input(void)
                         if (ev.y >= w->y + 4 && ev.y < w->y + 24) {
                             if (ev.x >= rgt - 26 && ev.x < rgt - 6) {
                                 printf("[DESK-SHELL] title close clicked win=%d\n", w->win_id);
-                                send_event_to_win(w, HDESK_EV_KEY, 27, 0, 0, 0);
+                                send_close_to_win(w);
                                 g_redraw = 1;
                                 continue;
                             }
@@ -8755,7 +8765,7 @@ int main(void)
 
     /* 退出前通知所有窗口走正常关闭路径，并释放 FB 前台 */
     for (int i = g_nwin - 1; i >= 0; i--)
-        send_event_to_win(&g_wins[i], HDESK_EV_KEY, 27, 0, 0, 0);
+        send_close_to_win(&g_wins[i]);
     if (g_nwin > 0) msleep(60);
     syscall0(SYS_FB_RELEASE);
     syscall1(SYS_UNLINK, (uint64_t)(uintptr_t)HDESK_PATH_PID);

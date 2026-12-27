@@ -3804,6 +3804,10 @@ uint64_t g_fork_parent_gprs[15];
 static int sys_fork_child_exit_now(int code)
 {
     extern int process64_current_index(void);
+    extern int user_process_current_is_nested_exec(void);
+    /* 嵌套同步 exec 目标（如 GUI 终端 shell 的 run hello）退出时必须返回
+     * 调用者；外层 fork 快照只属于 shell 自己，不能被它误消费。 */
+    if (user_process_current_is_nested_exec()) return 0;
     int _fci = process64_current_index();
     fork_snap_t *_fsn = (_fci >= 0 && _fci < FORK_SNAP_SLOTS)
                         ? &g_fork_snaps[_fci] : (fork_snap_t *)0;

@@ -42,6 +42,10 @@ enum {
     HDESK_EV_TEXT   = 4   /* S3b-5: IME 提交文本（UTF-8 在 wire.title，用 poll_event_ex 读取） */
 };
 
+/* P1-2: 合成器窗口关闭动作（标题栏 X / Ctrl+W / 右键关闭）。
+ * 与 ESC(27) 区分：Terminal 等应用可让 ESC 只作普通按键而不退出。 */
+#define HDESK_KEY_CLOSE 0x9F
+
 #define HDESK_CAP_RESIZE 1u
 
 /* 客户端支持原生重排 resize（hdesk_set_resizable）时合成器发送 HDESK_EV_RESIZE。 */

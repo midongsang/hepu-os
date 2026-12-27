@@ -20,6 +20,7 @@
 
 extern void vga_putchar(char c);
 int user_process_current_slot(void);
+static void uproc64_put_dec(int v);
 
 /* P3-1：周期短命 worker（logd）的安静 exec 计数；>0 时只抑制成功路径的
  * 逐行加载/退出诊断，不抑制错误与用户 stdout。 */
@@ -226,6 +227,13 @@ typedef struct {
      * 不会返回该调用帧，需要在销毁该槽时显式归还这一层。 */
     int exec_level_active;
     int exec_level_cpu;
+    int exec_stack_layer;      /* 本槽 exec 私有内核栈层（-1=无） */
+    int exec_stack_cpu;
+    /* SYS_EXECVE 同步调用链中的“内层 exec 目标”：调用者不是 fork 子进程
+     * （如 GUI 终端里已 exec 过的 shell 再 run 外部程序）。目标退出必须走
+     * 普通 user_exit_to_kernel 返回调用者，不能被外层残留的 fork 快照误判
+     * 成 fork 子进程退出。 */
+    int nested_exec_target;
 } user_process_t;
 
 /* V0.69.3 S2e: 桌面窗口上限 16, 每窗一个应用进程 + 桌面/日志/常驻服务留 8 槽 */
@@ -260,7 +268,6 @@ static int g_active_proc64[16];   /* 每 CPU 当前 process64 槽；-1 = 非 for
  * 独立槽，但 current_user_proc 仍是父进程的槽；调度器切到子进程时，
  * 按 process64 槽查这张表，getpid/信号/brk 才能落到子进程自己的状态。 */
 #define MAX_PROC64_SLOTS 64
-static int uproc_exec_depth[16];
 static int g_proc64_user_slot[MAX_PROC64_SLOTS];
 
 /* OPEN-06: 用户态返回现场从全局单例拆成每 CPU 槽。
@@ -364,6 +371,14 @@ int user_process_current_slot(void)
 
 /* OPEN-06: 按 pid 查用户进程槽是否仍 active。服务 stop 必须等槽位真正
  * 释放，不能只看名字消失；否则紧接着 start 会拿到下一个槽位。 */
+/* 当前执行流是否是 SYS_EXECVE 同步调用的内层目标。 */
+int user_process_current_is_nested_exec(void)
+{
+    int s = user_process_current_slot();
+    return (s >= 0 && s < MAX_USER_PROCS && user_procs[s].active &&
+            user_procs[s].nested_exec_target) ? 1 : 0;
+}
+
 int user_process_pid_active(int pid)
 {
     if (pid <= 0) return 0;
@@ -511,6 +526,9 @@ static void user_process_signal_reset(int idx)
     user_procs[idx].in_user_mode = 0;
     user_procs[idx].exec_level_active = 0;
     user_procs[idx].exec_level_cpu = -1;
+    user_procs[idx].exec_stack_layer = -1;
+    user_procs[idx].exec_stack_cpu = -1;
+    user_procs[idx].nested_exec_target = 0;
 }
 
 static user_process_t *user_process_find(int pid)
@@ -1594,6 +1612,9 @@ void user_process_fork_release(int pid)
             user_procs[i].in_user_mode = 0;
             user_procs[i].exec_level_active = 0;
             user_procs[i].exec_level_cpu = -1;
+            user_procs[i].exec_stack_layer = -1;
+            user_procs[i].exec_stack_cpu = -1;
+            user_procs[i].nested_exec_target = 0;
             g_proc_isolated[i] = 0;
             found = i;
             break;
@@ -1616,20 +1637,28 @@ void user_process_fork_release(int pid)
 /* fork 子进程 exec 后，process64 调度槽与用户槽的 pid 不再相同
  * （process64 pid=4，用户槽 pid=102）。按 proc64 槽位释放当前绑定的用户槽，
  * 并归还该子进程 exec 时占用、但因 fork-child 直退而永远不会返回的 exec 栈层。 */
+static void uproc_exec_stack_free(int cpu, int layer);
 void user_process_release_proc64_slot(int proc64_slot)
 {
     if (!user_proc_initialized) return;
     if (proc64_slot < 0 || proc64_slot >= MAX_PROC64_SLOTS) return;
-    int released = -1, dec_cpu = -1;
+    int released = -1, layer = -1, layer_cpu = -1;
     uint64_t flags = spinlock_lock_irqsave(&g_proc_table_lock);
     int i = g_proc64_user_slot[proc64_slot];
     if (i >= 0 && i < MAX_USER_PROCS && user_procs[i].active &&
         user_procs[i].proc64_slot == proc64_slot) {
         released = i;
-        if (user_procs[i].exec_level_active)
-            dec_cpu = user_procs[i].exec_level_cpu;
+        /* 嵌套同步 exec 目标退出后会回到 uproc_exec_impl，由其在
+         * user_process_switch() 返回后释放栈层；这里只处理不会再返回的
+         * fork-child 直退路径，避免同一层被释放两次。 */
+        if (!user_procs[i].nested_exec_target) {
+            layer = user_procs[i].exec_stack_layer;
+            layer_cpu = user_procs[i].exec_stack_cpu;
+        }
         g_proc64_user_slot[proc64_slot] = -1;
         user_procs[i].proc64_slot = -1;
+        user_procs[i].exec_stack_layer = -1;
+        user_procs[i].exec_stack_cpu = -1;
     }
     spinlock_unlock_irqrestore(&g_proc_table_lock, flags);
     if (released >= 0) {
@@ -1637,8 +1666,7 @@ void user_process_release_proc64_slot(int proc64_slot)
          * fd 表/VA 账本。旧实现只清元数据，连续 exec 几次就把 ext2 打开
          * 文件状态和地址空间耗光（10 连退出第 3 轮起 swrast/libX11 打开失败）。 */
         user_process_release(released);
-        if (dec_cpu >= 0 && dec_cpu < 16 && uproc_exec_depth[dec_cpu] > 0)
-            uproc_exec_depth[dec_cpu]--;
+        if (layer >= 0) uproc_exec_stack_free(layer_cpu, layer);
     }
 }
 
@@ -3483,6 +3511,18 @@ int user_process_exec_slot_restore(int old_slot, int pidx)
     if (pidx >= 0 && pidx < MAX_PROC64_SLOTS) {
         g_proc64_user_slot[pidx] = old_slot;
         user_procs[old_slot].proc64_slot = pidx;
+        /* 嵌套同步 exec（GUI 终端 shell -> 外部程序）切换时，switch_impl
+         * 把本 process64 槽的 context.cr3 改成了内层程序页表；内层退出后
+         * 必须把调度器保存的 CR3 也还原成调用者页表，否则调用者下一次
+         * 阻塞/调度再被切回时会用已释放的内层页表运行，取指 #PF。 */
+        extern int process64_get_current_pid(void);
+        extern int process64_set_context_cr3(int, uint64_t);
+        extern int process64_set_page_table(int, uint64_t);
+        int _p64 = process64_get_current_pid();
+        if (_p64 >= 0) {
+            process64_set_context_cr3(_p64, user_procs[old_slot].page_table);
+            process64_set_page_table(_p64, user_procs[old_slot].page_table);
+        }
     }
     g_current_user_proc[user_cpu_index()] = old_slot;
     return 1;
@@ -3629,19 +3669,51 @@ static int s_uproc_last_pid[16];
 /* hepu_exec 的私有内核栈副本：每个 CPU 一份、支持嵌套 exec（内核 shell
  * 启动的探针再 fork+exec 时，内层不能覆盖外层正在等待返回的栈副本）。
  * 旧实现每核只有一份，嵌套 exec 会踩坏外层返回帧，最终 rip=canary。 */
-#define UPROC_EXEC_STACK_DEPTH 4
-/* 每层 64KB 栈副本（总 4MB，保持 __kernel_end 在 stage2 的 50MB 映射内）。
- * 旧实现只给 16KB：hepu_exec 返回后内核调用链继续留在私有副本上，
- * 一旦内核 shell 跑 `service status gui` 这类大栈帧命令（service_t 列表
- * ~15KB），16KB 副本溢出到相邻 BSS（实测 RSP=0x8DAA28 落在 history 数组里，
- * 返回地址被踩成 0x10B -> PANIC-06 Invalid Opcode）。副本必须提供与
- * 原内核栈同级的 64KB 余量；仍只拷贝原栈顶 16KB 活动窗口，放到副本顶部。
- * 旧实现直接读 %gs:0x00 取栈顶并在越界时静默跳过：内核普通态 GS_BASE=0
- * 时 %gs:0x00 读到线性地址 0 的垃圾，late boot 服务调 hepu_exec 实际没有
- * 切栈，用户 syscall 复用同一内核栈踩掉调用者返回地址（实测
- * rip=canary 0xDEADBEEFCAFEBABE PANIC-0D）。现在改走可信栈顶探测。 */
+/* 每个活跃 user_process 槽至多占用一层 exec 私有内核栈；按需从 kheap
+ * 分配 64KB 并位图管理，避免固定 4 层在高嵌套/常驻桌面进程下撞槽。
+ * 旧的每核递增 depth 在 fork-child 常驻 exec 不返回时会永久占层，第 5 层
+ * 起被 clamp 到同一缓冲区，嵌套 shell/编辑器退出时踩掉彼此的 sys_execve
+ * 返回帧（实测编辑器中恰逢 logd 启动后 shell 被误判退出）。 */
+#define UPROC_EXEC_STACK_DEPTH MAX_USER_PROCS
 #define UPROC_EXEC_STACK_SIZE 65536
-static uint8_t uproc_exec_stack[16][UPROC_EXEC_STACK_DEPTH][UPROC_EXEC_STACK_SIZE] __attribute__((aligned(16)));
+static uint8_t *uproc_exec_stack[16][UPROC_EXEC_STACK_DEPTH];
+static uint32_t uproc_exec_stack_mask[16];
+static spinlock_t g_uproc_exec_stack_lock;
+extern void *kmalloc(uint32_t size);
+
+static int uproc_exec_stack_alloc(uint32_t cpu, int *out_layer)
+{
+    if (cpu >= 16 || !out_layer) return -1;
+    uint64_t f = spinlock_lock_irqsave(&g_uproc_exec_stack_lock);
+    int layer = -1;
+    for (int i = 0; i < UPROC_EXEC_STACK_DEPTH; i++) {
+        if (!(uproc_exec_stack_mask[cpu] & (1u << i))) { layer = i; break; }
+    }
+    if (layer < 0) {
+        spinlock_unlock_irqrestore(&g_uproc_exec_stack_lock, f);
+        return -1;
+    }
+    if (!uproc_exec_stack[cpu][layer]) {
+        uint8_t *p = (uint8_t *)kmalloc(UPROC_EXEC_STACK_SIZE);
+        if (!p) {
+            spinlock_unlock_irqrestore(&g_uproc_exec_stack_lock, f);
+            return -1;
+        }
+        uproc_exec_stack[cpu][layer] = p;
+    }
+    uproc_exec_stack_mask[cpu] |= (1u << layer);
+    spinlock_unlock_irqrestore(&g_uproc_exec_stack_lock, f);
+    *out_layer = layer;
+    return 0;
+}
+
+static void uproc_exec_stack_free(int cpu, int layer)
+{
+    if (cpu < 0 || cpu >= 16 || layer < 0 || layer >= UPROC_EXEC_STACK_DEPTH) return;
+    uint64_t f = spinlock_lock_irqsave(&g_uproc_exec_stack_lock);
+    uproc_exec_stack_mask[cpu] &= ~(1u << layer);
+    spinlock_unlock_irqrestore(&g_uproc_exec_stack_lock, f);
+}
 static void uproc64_put_dec(int v);
 
 /* 从ext2加载ELF用户程序并执行。
@@ -3743,6 +3815,7 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
     }
 
     /* M2-07: 新镜像继承调用者的 fd 表（popen 的管道 / stdio 重定向）。 */
+    int exec_layer = -1;
     {
         extern int user_process_current_slot(void);
         extern void syscall_fd_table_copy(int, int);
@@ -3751,8 +3824,16 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
         for (int si = 0; si < MAX_USER_PROCS; si++)
             if (user_procs[si].pid == pid && user_procs[si].active) { new_slot = si; break; }
         if (new_slot >= 0) {
-            user_procs[new_slot].exec_level_active = 1;
-            user_procs[new_slot].exec_level_cpu = (int)cpu;
+            if (uproc_exec_stack_alloc(cpu, &exec_layer) != 0) {
+                vga_puts("[UPROC] exec: no free exec stack layer\n");
+                user_process_release(new_slot);
+                return -1;
+            }
+            user_procs[new_slot].exec_stack_layer = exec_layer;
+            user_procs[new_slot].exec_stack_cpu = (int)cpu;
+            user_procs[new_slot].nested_exec_target =
+                (old_slot >= 0 && old_slot < MAX_USER_PROCS &&
+                 user_procs[old_slot].active && !user_procs[old_slot].fork_child) ? 1 : 0;
         }
         if (old_slot >= 0 && new_slot >= 0 && old_slot != new_slot)
             syscall_fd_table_copy(old_slot, new_slot);
@@ -3803,7 +3884,9 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
              * exec 副本里时，该副本本身就是可信栈；若正好是即将复用的
              * 本层槽则不复制（同槽），否则整块复制。 */
             for (int d = 0; d < UPROC_EXEC_STACK_DEPTH; d++) {
-                uint64_t base = (uint64_t)uproc_exec_stack[cpu][d];
+                uint8_t *t = uproc_exec_stack[cpu][d];
+                if (!t) continue;
+                uint64_t base = (uint64_t)t;
                 if (cur_rsp >= base && cur_rsp < base + UPROC_EXEC_STACK_SIZE) {
                     kstack_base = base;
                     kstack_top = base + UPROC_EXEC_STACK_SIZE;
@@ -3811,11 +3894,7 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
                 }
             }
         }
-        int depth = uproc_exec_depth[cpu];
-        if (depth < 0) depth = 0;
-        if (depth >= UPROC_EXEC_STACK_DEPTH) depth = UPROC_EXEC_STACK_DEPTH - 1;
-        uint8_t *exec_stack = uproc_exec_stack[cpu][depth];
-        uproc_exec_depth[cpu] = depth + 1;
+        uint8_t *exec_stack = (exec_layer >= 0) ? uproc_exec_stack[cpu][exec_layer] : (uint8_t *)0;
         if (kstack_top) {
             /* 整块 64KB 复制到私有副本（原 16KB 窗口会在 late-boot 调用链
              * 较深时漏检/截断栈，导致私有栈恢复后踩坏桌面/内核 shell 返回帧）。
@@ -3842,10 +3921,10 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
     }
     /* 切换到用户态 */
     user_process_switch(pid);
-    {
+    if (exec_layer >= 0) {
         int c2 = (int)smp_get_current_cpu();
         if (c2 < 0 || c2 >= 16) c2 = 0;
-        if (uproc_exec_depth[c2] > 0) uproc_exec_depth[c2]--;
+        uproc_exec_stack_free(c2, exec_layer);
     }
 
     return pid;
