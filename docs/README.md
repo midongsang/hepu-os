@@ -220,6 +220,7 @@ source_of_truth: frontmatter of docs/*
 - [hpdesk 能力迁入 S3e-1：Panels 真实开关 + 桌面系统组件](status/HPDESK_SHELL_S3E1_PANELS_WIDGETS_RING3_2026-12-27.md)
 - [hpdesk 能力迁入 S3e-2：受控联网天气后端 + 桌面天气卡/侧栏预报](status/HPDESK_SHELL_S3E2_WEATHER_RING3_2026-12-27.md)
 - [hpdesk 能力迁入 S3e-3：悬停展开式图标 Dock、宽高/图标配置与高缩放布局修正](status/HPDESK_SHELL_S3E3_DOCK_RING3_2026-12-27.md)
+- [hpdesk 能力迁入 S3e-4：面板真毛玻璃模糊、窗口/面板软阴影与外高光、组件 VOLUME/NETWORK 收口](status/HPDESK_SHELL_S3E4_GLASS_SHADOW_RING3_2026-12-27.md)
 - [hpdesk 外观迁入 ring3 桌面首版（2026-12-26）](status/HPDESK_SKIN_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2b③a：字体/图标/光标与桌面几何收口（2026-12-26）](status/HPDESK_SKIN_S2B3_FONT_ICON_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2b：壁纸/布局持久化与主题联动（2026-12-26）](status/HPDESK_SKIN_S2B_RING3_2026-12-26.md)

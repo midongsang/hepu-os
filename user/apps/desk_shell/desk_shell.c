@@ -1155,7 +1155,7 @@ static int hit_weather_card(int x, int y)
 /* S3e-1: 桌面系统组件卡片（右上下方，100% 176x124）。工作区数字可点击切区。 */
 static void widget_card_geom(int *x, int *y, int *w, int *h)
 {
-    int cw = 176, ch = 124;
+    int cw = 176, ch = 168; /* S3e-4: 新增真实 VOLUME/NETWORK 两行 */
     *w = cw; *h = ch;
     *x = (int)g_fw - cw - 14;
     if (*x < 8) *x = 8;
@@ -3081,6 +3081,7 @@ static void draw_round_outline(hui_surf_t *s, int x, int y, int w, int h,
     int py0 = (int)((long long)y * us / 100);
     int py1 = (int)(((long long)(y + h) * us + 99) / 100);
     x = px0; y = py0; w = px1 - px0; h = py1 - py0;
+    r = (r * us) / 100;
     int pw = (int)((long long)s->w * us / 100);
     int ph = (int)((long long)s->h * us / 100);
     if (r > w / 2) r = w / 2;
@@ -3609,6 +3610,365 @@ static void draw_ime_bar(void)
         pg[p] = 0;
         hui_draw_text_px_raw(&g_surf, right + 6, by + 23, pg, 11, muted);
     }
+}
+
+/* ============================================================================
+ * S3e-4: hpdesk 同源面板毛玻璃与软阴影
+ *  - 毛玻璃：从纯壁纸缓存 g_bg_cache（不含窗口/组件）采样，分离两趟滑窗模糊
+ *    （radius=10 逻辑像素，O(像素)），与面板底色按 tint_alpha 混合后缓存到固定槽位。
+ *    壁纸/分辨率/主题/缩放/尺寸变化才重算，每帧 blit 只做圆角内行拷贝。
+ *  - 软阴影：移植 hpdesk sh_build 的圆角掩膜 + 3 遍盒式模糊（水平+垂直滑窗 O(像素)），
+ *    每窗口固定槽位缓存 alpha 数组；阴影开启时贴环带，关闭时完全不画。
+ * ========================================================================== */
+#define GLASS_SLOTS 12
+#define SHADOW_SLOTS 28   /* 0..15 窗口槽位，16..27 面板槽位 */
+
+typedef struct {
+    uint32_t *px;        /* 已模糊并混入底色的物理像素缓存 */
+    uint32_t cap_px;
+    int px0, py0, mw, mh, mr, sc;
+    int tint_a, blur_r, bg_ver, valid;
+    uint32_t tint;
+} glass_slot_t;
+
+typedef struct {
+    uint8_t *mask;       /* 缓存的阴影 alpha（0..255） */
+    uint32_t cap_px;
+    int mw, mh, ww, hh, prc, br, pad;
+} shadow_slot_t;
+
+static glass_slot_t g_glass[GLASS_SLOTS];
+static shadow_slot_t g_shadow[SHADOW_SLOTS];
+static uint32_t *g_glass_scratch;
+static uint32_t g_glass_scratch_cap;
+static uint8_t *g_sh_work_a, *g_sh_work_b;
+static uint32_t g_sh_work_cap;
+static int g_bg_ver = 1;
+
+/* 用 SYS_BRK 扩展进程堆分配（与壁纸缓存同一机制），永不 free，按容量单调增长。 */
+static void *heap_scratch_grow(uint32_t *cap_p, uint32_t need_px, uint32_t elem_bytes)
+{
+    if (*cap_p >= need_px) return (void *)0; /* 调用方用原指针 */
+    uint64_t bytes = (uint64_t)need_px * elem_bytes + 64ULL;
+    uint64_t cur = (uint64_t)syscall1(SYS_BRK, 0);
+    uint64_t base = (cur + 4095ULL) & ~4095ULL;
+    uint64_t end = base + ((bytes + 4095ULL) & ~4095ULL);
+    uint64_t nb = (uint64_t)syscall1(SYS_BRK, end);
+    if ((int64_t)nb < 0 || nb < end) return (void *)-1;
+    *cap_p = (uint32_t)(need_px + 16);
+    return (void *)(uintptr_t)base;
+}
+
+static int sh_pt_in_rounded(int px, int py, int x0, int y0, int x1, int y1, int rc)
+{
+    if (px < x0 || px > x1 || py < y0 || py > y1) return 0;
+    int cx = px, cy = py;
+    if (px < x0 + rc) cx = x0 + rc; else if (px > x1 - rc) cx = x1 - rc;
+    if (py < y0 + rc) cy = y0 + rc; else if (py > y1 - rc) cy = y1 - rc;
+    int dx = px - cx, dy = py - cy;
+    return (dx * dx + dy * dy) <= rc * rc;
+}
+
+static void sh_u8_box_h(const uint8_t *src, uint8_t *dst, int w, int h, int r)
+{
+    for (int y = 0; y < h; y++) {
+        const uint8_t *sr = src + (size_t)y * w;
+        uint8_t *dr = dst + (size_t)y * w;
+        long sum = 0, n = 0;
+        for (int i = 0; i <= r && i < w; i++) { sum += sr[i]; n++; }
+        for (int x = 0; x < w; x++) {
+            dr[x] = (uint8_t)(sum / n);
+            int add = x + r + 1, sub = x - r;
+            if (add < w) { sum += sr[add]; n++; }
+            if (sub >= 0) { sum -= sr[sub]; n--; }
+        }
+    }
+}
+
+static void sh_u8_box_v(const uint8_t *src, uint8_t *dst, int w, int h, int r)
+{
+    for (int x = 0; x < w; x++) {
+        long sum = 0, n = 0;
+        for (int i = 0; i <= r && i < h; i++) { sum += src[(size_t)i * w + x]; n++; }
+        for (int y = 0; y < h; y++) {
+            dst[(size_t)y * w + x] = (uint8_t)(sum / n);
+            int add = y + r + 1, sub = y - r;
+            if (add < h) { sum += src[(size_t)add * w + x]; n++; }
+            if (sub >= 0) { sum -= src[(size_t)sub * w + x]; n--; }
+        }
+    }
+}
+
+/* 在 g_surf 上贴柔和黑色阴影；ox/oy/ow/oh 为物理像素窗口本体（阴影外圈环带混合）。 */
+static void soft_shadow_phys(int slot, int ox, int oy, int ow, int oh, int prc, int gain)
+{
+    if (slot < 0 || slot >= SHADOW_SLOTS || ow <= 4 || oh <= 4 || gain <= 0) return;
+    int mn = ow < oh ? ow : oh;
+    int br = mn / 18;
+    if (br < 10) br = 10;
+    if (br > 40) br = 40;
+    if (br > mn / 4) br = mn / 4;
+    if (br < 2) br = 2;
+    int pad = 3 * br + 6;
+    if (prc < 4) prc = 4;
+    if (prc > mn / 8) prc = mn / 8;
+    if (prc < 2) prc = 2;
+    int mw = ow + 2 * pad, mh = oh + 2 * pad;
+    if (mw <= 0 || mh <= 0 || (uint64_t)mw * (uint64_t)mh > 4194304ULL) return;
+
+    shadow_slot_t *s = &g_shadow[slot];
+    int key_change = (s->mw != mw || s->mh != mh || s->prc != prc || s->br != br);
+    if (key_change || !s->mask) {
+        uint32_t need = (uint32_t)mw * (uint32_t)mh;
+        if (s->cap_px < need) {
+            uint32_t newcap = 0;
+            void *np = heap_scratch_grow(&newcap, need, 1);
+            if (!np || np == (void *)-1) {
+                return; /* 内存不足时回退为无边框阴影，窗口本体照常绘制 */
+            }
+            s->mask = (uint8_t *)np;
+            s->cap_px = newcap;
+        }
+        if (g_sh_work_cap < need) {
+            uint32_t newcap = 0;
+            void *wa = heap_scratch_grow(&newcap, need, 1);
+            if (!wa || wa == (void *)-1) return;
+            uint32_t newcap_b = 0;
+            void *wb = heap_scratch_grow(&newcap_b, need, 1);
+            if (!wb || wb == (void *)-1) return;
+            g_sh_work_a = (uint8_t *)wa;
+            g_sh_work_b = (uint8_t *)wb;
+            g_sh_work_cap = newcap;
+        }
+        for (int y = 0; y < mh; y++) {
+            uint8_t *row = g_sh_work_a + (size_t)y * mw;
+            for (int x = 0; x < mw; x++)
+                row[x] = sh_pt_in_rounded(x, y, pad, pad, pad + ow - 1, pad + oh - 1, prc) ? 255 : 0;
+        }
+        for (int pass = 0; pass < 3; pass++) {
+            sh_u8_box_h(g_sh_work_a, g_sh_work_b, mw, mh, br);
+            sh_u8_box_v(g_sh_work_b, g_sh_work_a, mw, mh, br);
+        }
+        memcpy(s->mask, g_sh_work_a, (size_t)need);
+        s->mw = mw; s->mh = mh; s->ww = ow; s->hh = oh;
+        s->prc = prc; s->br = br; s->pad = pad;
+        static uint32_t s_shadow_log[SHADOW_SLOTS];
+        if (s_shadow_log[slot] != need) {
+            s_shadow_log[slot] = (int)need;
+            printf("[DESK-SHELL] soft shadow slot=%d mask=%dx%d blur_r=%d passes=3\n",
+                   slot, mw, mh, br);
+        }
+    }
+
+    int mx0 = ox - s->pad, my0 = oy - s->pad;
+    int clip_x0 = mx0 < 0 ? 0 : mx0, clip_y0 = my0 < 0 ? 0 : my0;
+    int clip_x1 = mx0 + s->mw > g_pw ? g_pw : mx0 + s->mw;
+    int clip_y1 = my0 + s->mh > g_ph ? g_ph : my0 + s->mh;
+    /* 窗口本体矩形在物理屏上的范围（本体由后续不透明窗口绘制覆盖） */
+    int bx0 = ox < 0 ? 0 : ox, bx1 = ox + ow > g_pw ? g_pw : ox + ow;
+    int by0 = oy < 0 ? 0 : oy, by1 = oy + oh > g_ph ? g_ph : oy + oh;
+    uint32_t stride = (uint32_t)g_surf.stride;
+    for (int y = clip_y0; y < clip_y1; y++) {
+        int sy = y - my0;
+        const uint8_t *mrow = s->mask + (size_t)sy * s->mw;
+        uint32_t *drow = g_surf.px + (size_t)y * stride;
+        int in_body_row = (y >= by0 && y < by1);
+        for (int x = clip_x0; x < clip_x1; x++) {
+            if (in_body_row && x >= bx0 && x < bx1) continue;
+            int a = mrow[x - mx0];
+            if (!a) continue;
+            a = (int)(((long)a * gain) >> 8);
+            if (a <= 0) continue;
+            if (a > 255) a = 255;
+            drow[x] = blend_rgb(drow[x], 0x000000u, a);
+        }
+    }
+}
+
+/* 外沿 1px 低透明度高光（hpdesk hs_window_outer_highlight 的 blend 版本）。 */
+static void stroke_round_blend_phys(int ox, int oy, int ow, int oh, int r,
+                                    uint32_t color, int alpha)
+{
+    if (ow <= 2 || oh <= 2 || alpha <= 0) return;
+    if (r > ow / 2) r = ow / 2;
+    if (r > oh / 2) r = oh / 2;
+    uint32_t stride = (uint32_t)g_surf.stride;
+    for (int ry = 0; ry < oh; ry++) {
+        int ins = 0;
+        if (ry < r) { int d = r - 1 - ry; ins = r - isqrt_i(r * r - d * d); }
+        else if (oh - 1 - ry < r) { int d = r - 1 - (oh - 1 - ry); ins = r - isqrt_i(r * r - d * d); }
+        int x0 = ox + ins, x1 = ox + ow - 1 - ins, yy = oy + ry;
+        if (yy < 0 || yy >= g_ph || x0 >= x1) continue;
+        uint32_t *row = g_surf.px + (size_t)yy * stride;
+        if (x0 >= 0 && x0 < g_pw) row[x0] = blend_rgb(row[x0], color, alpha);
+        if (x1 >= 0 && x1 < g_pw) row[x1] = blend_rgb(row[x1], color, alpha);
+        if (ry == 0 || ry == oh - 1) {
+            for (int xx = ox + r; xx <= ox + ow - 1 - r; xx++) {
+                if (xx >= 0 && xx < g_pw) row[xx] = blend_rgb(row[xx], color, alpha);
+            }
+        }
+    }
+}
+
+/* 面板毛玻璃：采样纯壁纸 g_bg_cache 做分离两趟模糊，混 tint 后圆角贴上 + 描边 + 顶部高光。
+ * slot 0..11 固定给各面板；shadow 非 0 且阴影开关开时先画柔和阴影。 */
+static void glass_panel(int slot, int x, int y, int w, int h, int r,
+                        uint32_t tint, int tint_a, uint32_t border, int shadow)
+{
+    if (w <= 4 || h <= 4) return;
+    static int g_glass_ready_logged = 0;
+    if (!g_glass_ready_logged) {
+        g_glass_ready_logged = 1;
+        printf("[DESK-SHELL] glass+soft-shadow enabled glass_radius=10 shadow_passes=3\n");
+    }
+    if (shadow && g_disp_cfg.shadow) {
+        int sc = g_ui_scale_pct;
+        int px0 = (int)((long long)x * sc / 100);
+        int py0 = (int)((long long)y * sc / 100);
+        int pw = (int)(((long long)(x + w) * sc + 99) / 100) - px0;
+        int ph = (int)(((long long)(y + h) * sc + 99) / 100) - py0;
+        int pr = (r * sc) / 100;
+        int gain = 80;
+        soft_shadow_phys(16 + (slot % 12), px0, py0, pw, ph, pr, gain);
+    }
+    int sc = g_ui_scale_pct;
+    int px0 = (int)((long long)x * sc / 100);
+    int py0 = (int)((long long)y * sc / 100);
+    int pw = (int)(((long long)(x + w) * sc + 99) / 100) - px0;
+    int ph = (int)(((long long)(y + h) * sc + 99) / 100) - py0;
+    int pr = (r * sc) / 100;
+    if (pr > pw / 2) pr = pw / 2;
+    if (pr > ph / 2) pr = ph / 2;
+    if (pr < 0) pr = 0;
+    if (pw <= 0 || ph <= 0) return;
+
+    glass_slot_t *gs = (slot >= 0 && slot < GLASS_SLOTS) ? &g_glass[slot] : 0;
+    int bg_ok = (g_bg_cache && g_bg_cache_w == g_pw && g_bg_cache_h == g_ph);
+    int built = 0;
+    if (gs && bg_ok) {
+        int br = (10 * sc) / 100;
+        if (br < 3) br = 3;
+        if (br > 32) br = 32;
+        int hit = (gs->valid && gs->mw == pw && gs->mh == ph && gs->px0 == px0 &&
+                   gs->py0 == py0 && gs->mr == pr && gs->sc == sc &&
+                   gs->tint == tint && gs->tint_a == tint_a &&
+                   gs->blur_r == br && gs->bg_ver == g_bg_ver);
+        if (!hit) {
+            uint32_t need = (uint32_t)pw * (uint32_t)ph;
+            int ok = 0;
+            if (gs->cap_px < need) {
+                uint32_t newcap = 0;
+                void *np = heap_scratch_grow(&newcap, need, 4);
+                if (np && np != (void *)-1) {
+                    gs->px = (uint32_t *)np;
+                    gs->cap_px = newcap;
+                }
+            }
+            if (g_glass_scratch_cap < need) {
+                uint32_t newcap = 0;
+                void *sp = heap_scratch_grow(&newcap, need, 4);
+                if (sp && sp != (void *)-1) {
+                    g_glass_scratch = (uint32_t *)sp;
+                    g_glass_scratch_cap = newcap;
+                }
+            }
+            if (gs->px && gs->cap_px >= need && g_glass_scratch && g_glass_scratch_cap >= need) {
+                uint32_t *tmp = g_glass_scratch;
+                int n = 2 * br + 1;
+                /* Pass H: g_bg_cache -> tmp（直接读壁纸源，避免就地覆盖拖影） */
+                for (int ry = 0; ry < ph; ry++) {
+                    int sy = py0 + ry;
+                    if (sy < 0) sy = 0; else if (sy >= g_ph) sy = g_ph - 1;
+                    const uint32_t *srow = g_bg_cache + (size_t)sy * (size_t)g_pw;
+                    uint32_t *drow = tmp + (size_t)ry * (size_t)pw;
+                    long sr = 0, sg = 0, sb = 0;
+                    for (int k = -br; k <= br; k++) {
+                        int xx = px0 + k;
+                        if (xx < 0) xx = 0; else if (xx >= g_pw) xx = g_pw - 1;
+                        uint32_t c = srow[xx];
+                        sr += (c >> 16) & 0xFF; sg += (c >> 8) & 0xFF; sb += c & 0xFF;
+                    }
+                    for (int px = 0; px < pw; px++) {
+                        int xabs = px0 + px;
+                        drow[px] = (uint32_t)(((sr / n) << 16) | ((sg / n) << 8) | (sb / n));
+                        int xo = xabs - br, xi = xabs + br + 1;
+                        if (xo < 0) xo = 0; else if (xo >= g_pw) xo = g_pw - 1;
+                        if (xi < 0) xi = 0; else if (xi >= g_pw) xi = g_pw - 1;
+                        uint32_t co = srow[xo], ci = srow[xi];
+                        sr += (long)((ci >> 16) & 0xFF) - (long)((co >> 16) & 0xFF);
+                        sg += (long)((ci >> 8) & 0xFF) - (long)((co >> 8) & 0xFF);
+                        sb += (long)(ci & 0xFF) - (long)(co & 0xFF);
+                    }
+                }
+                /* Pass V + 底色 tint 混合 -> gs->px（与源 tmp 分离，就地 tint 安全） */
+                for (int px = 0; px < pw; px++) {
+                    long sr = 0, sg = 0, sb = 0;
+                    for (int k = -br; k <= br; k++) {
+                        int ry = k < 0 ? 0 : (k >= ph ? ph - 1 : k);
+                        uint32_t c = tmp[(size_t)ry * (size_t)pw + px];
+                        sr += (c >> 16) & 0xFF; sg += (c >> 8) & 0xFF; sb += c & 0xFF;
+                    }
+                    for (int py = 0; py < ph; py++) {
+                        uint32_t bv = (uint32_t)((uint32_t)(sr / n) << 16 |
+                                                (uint32_t)(sg / n) << 8 |
+                                                (uint32_t)(sb / n));
+                        gs->px[(size_t)py * (size_t)pw + px] = blend_rgb(bv, tint, tint_a);
+                        int yo = py - br, yi = py + br + 1;
+                        if (yo < 0) yo = 0; else if (yo >= ph) yo = ph - 1;
+                        if (yi < 0) yi = 0; else if (yi >= ph) yi = ph - 1;
+                        uint32_t co = tmp[(size_t)yo * (size_t)pw + px];
+                        uint32_t ci = tmp[(size_t)yi * (size_t)pw + px];
+                        sr += (long)((ci >> 16) & 0xFF) - (long)((co >> 16) & 0xFF);
+                        sg += (long)((ci >> 8) & 0xFF) - (long)((co >> 8) & 0xFF);
+                        sb += (long)(ci & 0xFF) - (long)(co & 0xFF);
+                    }
+                }
+                gs->px0 = px0; gs->py0 = py0; gs->mw = pw; gs->mh = ph;
+                gs->mr = pr; gs->sc = sc; gs->tint = tint; gs->tint_a = tint_a;
+                gs->blur_r = br; gs->bg_ver = g_bg_ver; gs->valid = 1;
+                ok = 1;
+                static int s_glass_log_key[GLASS_SLOTS];
+                int lkey = (pw * 31 + ph * 7 + sc + g_bg_ver * 131) & 0xFFFF;
+                if (s_glass_log_key[slot] != lkey) {
+                    s_glass_log_key[slot] = lkey;
+                    printf("[DESK-SHELL] glass slot=%d blur=%dx%d r=%d tint_a=%d (wallpaper blur)\n",
+                           slot, pw, ph, br, tint_a);
+                }
+            }
+            built = ok;
+        } else {
+            built = 1;
+        }
+    }
+
+    if (built) {
+        int clip_x0 = px0 < 0 ? 0 : px0, clip_x1 = px0 + pw > g_pw ? g_pw : px0 + pw;
+        int clip_y0 = py0 < 0 ? 0 : py0, clip_y1 = py0 + ph > g_ph ? g_ph : py0 + ph;
+        uint32_t stride = (uint32_t)g_surf.stride;
+        for (int ry = 0; ry < ph; ry++) {
+            int yy = py0 + ry;
+            if (yy < clip_y0 || yy >= clip_y1) continue;
+            int ins = round_rect_inset(ry, ph, pr);
+            int x0 = px0 + ins, x1 = px0 + pw - ins;
+            if (x0 < clip_x0) x0 = clip_x0;
+            if (x1 > clip_x1) x1 = clip_x1;
+            if (x0 >= x1) continue;
+            const uint32_t *srow = gs->px + (size_t)ry * (size_t)pw + (size_t)(x0 - px0);
+            uint32_t *drow = g_surf.px + (size_t)yy * stride + (size_t)x0;
+            for (int xx = x0; xx < x1; xx++) drow[xx - x0] = srow[xx - x0];
+        }
+    } else {
+        fill_round_rect(&g_surf, x, y, w, h, r, tint);
+    }
+    if (border)
+        draw_round_outline(&g_surf, x, y, w, h, r, border);
+}
+
+/* 毛玻璃卡片（替代 draw_card 的大面板背景）：统一走玻璃模糊 + 描边。 */
+static void glass_card(int slot, int x, int y, int w, int h, int r,
+                       uint32_t fill, uint32_t border, int shadow)
+{
+    glass_panel(slot, x, y, w, h, r, fill, 206, border, shadow);
 }
 
 static void draw_card(int x, int y, int w, int h, int r,
@@ -4757,6 +5117,7 @@ static void draw_wallpaper(int theme)
             wp_fade_capture(w, h);
             g_auto_logged = 0;
             build_bg_cache(theme, style, layout, w, h);
+            g_bg_ver++;
         }
         for (int y = 0; y < h; y++) {
             uint32_t *drow = g_fb_surf.px + (uint32_t)y * (uint32_t)g_fb_surf.stride;
@@ -5049,7 +5410,7 @@ static void draw_control_center(void)
     if (!g_cc_open) return;
     int x, y, w, h;
     cc_geometry(&x, &y, &w, &h);
-    draw_card(x, y, w, h, 18, g_pal.window, g_pal.border, 1);
+    glass_card(9, x, y, w, h, 18, g_pal.window, g_pal.border, 1);
     uint32_t accent = hp_accent();
 
     hui_draw_text_px(&g_surf, x + 16, y + 14, "CONTROL CENTER", 14, g_pal.text);
@@ -5776,12 +6137,9 @@ static void draw_topbar_compact(void)
     /* 左胶囊：三圆点 + HEPU（S1/S2b 三胶囊风格，主题同步）。
      * 密集模式只保留三圆点，给时钟岛与右侧图标让出宽度。 */
     int lw = dense ? 60 : 132;
-    fill_round_rect_blend(&g_surf, margin + 2, bar_top + 3, lw, bar_h, 16,
-                          0x000000, 36);
+    glass_panel(0, margin, bar_top, lw, bar_h, 16, g_pal.topbar, 210, g_pal.sideborder, 1);
     hui_surf_t left;
     layer_surface(&left, g_tb_layer_px, lw, bar_h);
-    fill_round_rect(&left, 0, 0, lw, bar_h, 16, g_pal.topbar);
-    draw_round_outline(&left, 0, 0, lw, bar_h, 16, g_pal.sideborder);
     if (dense) {
         fill_circle(&left, 15, 16, 4, accent);
         fill_circle(&left, 30, 16, 4, g_pal.sideborder);
@@ -5793,33 +6151,27 @@ static void draw_topbar_compact(void)
         hui_draw_text_center_px(&left, 64, (bar_h - 12) / 2, 58, "HEPU", 12,
                                 g_pal.topfg);
     }
-    composite_layer_a(&g_surf, &left, margin, bar_top, 224);
+    composite_layer_a(&g_surf, &left, margin, bar_top, 255);
 
     /* 中胶囊：独立时钟岛；点击打开通知中心，顶部圆点提示有通知。 */
     int cw = g.clock_w;
     int cx = g.clock_x;
-    fill_round_rect_blend(&g_surf, cx + 2, bar_top + 3, cw, bar_h, 16,
-                          0x000000, 36);
-    hui_surf_t isl;
-    layer_surface(&isl, g_island_layer_px, cw, bar_h);
-    fill_round_rect(&isl, 0, 0, cw, bar_h, 16, g_pal.topbar);
     int clock_hot = g_cursor_x >= g.clock_x && g_cursor_x < g.clock_x + g.clock_w &&
                     g_cursor_y >= bar_top && g_cursor_y < bar_top + bar_h;
-    draw_round_outline(&isl, 0, 0, cw, bar_h, 16,
-                       (g_notif_center_open || clock_hot) ? accent : g_pal.sideborder);
+    glass_panel(1, cx, bar_top, cw, bar_h, 16, g_pal.topbar, 214,
+                (g_notif_center_open || clock_hot) ? accent : g_pal.sideborder, 0);
+    hui_surf_t isl;
+    layer_surface(&isl, g_island_layer_px, cw, bar_h);
     hui_draw_text_center_px(&isl, 0, (bar_h - 20) / 2, cw, tb, 20, g_pal.topfg);
     if (g_notif_count > 0) fill_circle(&isl, cw - 11, 7, 3, accent);
-    composite_layer_a(&g_surf, &isl, cx, bar_top, 224);
+    composite_layer_a(&g_surf, &isl, cx, bar_top, 255);
 
     /* 右胶囊：wifi / speaker / battery(可选) / gear / power，24px hpdesk 位图。 */
     int rw = topbar_compact_rw(fw, g.has_battery);
     int rx = fw - margin - rw;
-    fill_round_rect_blend(&g_surf, rx + 2, bar_top + 3, rw, bar_h, 16,
-                          0x000000, 36);
+    glass_panel(2, rx, bar_top, rw, bar_h, 16, g_pal.topbar, 210, g_pal.sideborder, 1);
     hui_surf_t right;
     layer_surface(&right, g_tb_layer_px, rw, bar_h);
-    fill_round_rect(&right, 0, 0, rw, bar_h, 16, g_pal.topbar);
-    draw_round_outline(&right, 0, 0, rw, bar_h, 16, g_pal.sideborder);
 
     int hot_power = g_cursor_x >= g.power_x - 2 && g_cursor_x < g.power_x + 26 &&
                     g_cursor_y >= 8 && g_cursor_y <= 40;
@@ -5869,7 +6221,7 @@ static void draw_topbar_compact(void)
     draw_status_icon_layer(&right, &g, rx, bar_top, g.power_x,
                            g_power_menu_open ? hp_accent() : g_pal.topfg, topbg, hotbg,
                            hot_power, g_power_menu_open, hs_ico64_power64);
-    composite_layer_a(&g_surf, &right, rx, bar_top, 224);
+    composite_layer_a(&g_surf, &right, rx, bar_top, 255);
 }
 
 static void draw_topbar(void)
@@ -5892,9 +6244,9 @@ static void draw_topbar(void)
      * 以 224/255 不透明度合成到壁纸上；内容（工作区指示/状态图标）
      * 也画在同一层里再合成，所以金色强调会像 hpdesk 一样被压暗。 */
     int margin = 10, bar_top = 8, bar_w = fw - 2 * margin, bar_h = 32;
+    glass_panel(0, margin, bar_top, bar_w, bar_h, 18, g_pal.topbar, 210, 0, 1);
     hui_surf_t layer;
     layer_surface(&layer, g_tb_layer_px, bar_w, bar_h);
-    fill_round_rect(&layer, 0, 0, bar_w, bar_h, 18, g_pal.topbar);
     draw_round_outline(&layer, 0, 0, bar_w, bar_h, 18, g_pal.sideborder);
 
     int ws_x = 16;
@@ -5961,24 +6313,21 @@ static void draw_topbar(void)
     draw_status_icon_layer(&layer, &g, margin, bar_top, g.power_x,
                            g_power_menu_open ? accent : g_pal.topfg, topbg, hotbg,
                            hot_power, g_power_menu_open, hs_ico64_power64);
-    composite_layer_a(&g_surf, &layer, margin, bar_top, 224);
+    composite_layer_a(&g_surf, &layer, margin, bar_top, 255);
 
-    /* 中央时钟岛：默认 120x28，高倍率密集布局收窄到 100；独立 224/255 层更亮。 */
+    /* 中央时钟岛：独立毛玻璃槽位（模糊壁纸透出 + 面板底色），文字/圆点不压暗。 */
     int iw = g.clock_w, ih = 28;
     int ix = g.clock_x;
     int iy = bar_top + (bar_h - ih) / 2;
-    if (g_disp_cfg.shadow)
-        fill_round_rect_blend(&g_surf, ix + 2, iy + 3, iw, ih, 15, 0x000000, 36);
-    hui_surf_t isl;
-    layer_surface(&isl, g_island_layer_px, iw, ih);
-    fill_round_rect(&isl, 0, 0, iw, ih, 15, g_pal.topbar);
     int clock_hot = g_cursor_x >= g.clock_x && g_cursor_x < g.clock_x + g.clock_w &&
                     g_cursor_y >= bar_top && g_cursor_y < bar_top + bar_h;
-    draw_round_outline(&isl, 0, 0, iw, ih, 15,
-                       (g_notif_center_open || clock_hot) ? accent : g_pal.sideborder);
+    glass_panel(1, ix, iy, iw, ih, 15, g_pal.topbar, 216,
+                (g_notif_center_open || clock_hot) ? accent : g_pal.sideborder, 0);
+    hui_surf_t isl;
+    layer_surface(&isl, g_island_layer_px, iw, ih);
     hui_draw_text_center_px(&isl, 0, (ih - 20) / 2, iw, tb, 20, g_pal.topfg);
     if (g_notif_count > 0) fill_circle(&isl, iw - 9, 7, 3, accent);
-    composite_layer_a(&g_surf, &isl, ix, iy, 224);
+    composite_layer_a(&g_surf, &isl, ix, iy, 255);
 }
 
 static void draw_desktop_clock(void)
@@ -6045,7 +6394,7 @@ static void draw_sidebar(void)
 
     int compact = sidebar_compact();
     int sh = sidebar_h();
-    draw_card(hx, hy, SIDE_W, sh, 16, g_pal.side, g_pal.sideborder, 1);
+    glass_card(3, hx, hy, SIDE_W, sh, 16, g_pal.side, g_pal.sideborder, 1);
 
     /* hpdesk tab 几何: x=sx+12 + i*tab_w; 紧凑模式压缩高度与字号。 */
     int tab_y = hy + (compact ? 8 : 12);
@@ -6252,7 +6601,7 @@ static void draw_app_launcher(void)
     launcher_geom(&L);
     int x = L.x, y = L.y, w = L.w, h = L.h, list_y = L.list_y, pad = L.pad;
     int cols = L.cols, vis_rows = L.rows, cw = L.cw, ch = L.ch;
-    draw_card(x, y, w, h, 16, g_pal.window, g_pal.border, 1);
+    glass_card(8, x, y, w, h, 16, g_pal.window, g_pal.border, 1);
 
     int hx = L.search_x, hy = L.search_y, hw = L.search_w, hh = L.search_h;
     draw_card(hx, hy, hw, hh, 8, g_pal.side, g_pal.accent, 0);
@@ -6349,7 +6698,7 @@ static void draw_desktop_widgets(void)
     if (!g_panel_widgets) return;
     int wx, wy, ww, wh;
     widget_card_geom(&wx, &wy, &ww, &wh);
-    draw_card(wx, wy, ww, wh, 14, g_pal.side, g_pal.sideborder, 1);
+    glass_card(5, wx, wy, ww, wh, 14, g_pal.side, g_pal.sideborder, 1);
     hui_draw_text_px(&g_surf, wx + 12, wy + 9, "SYSTEM", 10, hp_accent());
     const char *live = hui_tr("LIVE");
     widget_val_right(wx + ww - 10, wy + 9, live, 9,
@@ -6427,6 +6776,32 @@ static void draw_desktop_widgets(void)
         }
     }
     widget_val_right(wx + ww - 10, wy + 97, bat, 11, g_pal.sidefg);
+
+    /* VOLUME: 真实 AC97/SYS_SYSTEM_STATUS 音量与静音态，未就绪如实 N/A */
+    hui_draw_text_px(&g_surf, wx + 12, wy + 119, hui_tr("VOLUME"), 11, g_pal.sidemuted);
+    char vbuf[24];
+    if (!g_sys_status_ok || !g_sys_status.audio_ready) {
+        widget_val_right(wx + ww - 10, wy + 119, "N/A", 11, g_pal.sidefg);
+    } else if (g_sys_status.audio_muted) {
+        widget_val_right(wx + ww - 10, wy + 119, hui_tr("MUTED"), 11, g_pal.sidefg);
+    } else {
+        int vp = 0;
+        itoa(g_sys_status.audio_volume, vbuf, 10);
+        while (vbuf[vp]) vp++;
+        append_str(vbuf, &vp, (int)sizeof(vbuf), "%");
+        widget_val_right(wx + ww - 10, wy + 119, vbuf, 11, g_pal.sidefg);
+    }
+
+    /* NETWORK: 真实网卡/链路状态（link=-1 表示驱动无链路查询后端，如实 N/A） */
+    hui_draw_text_px(&g_surf, wx + 12, wy + 141, hui_tr("NETWORK"), 11, g_pal.sidemuted);
+    const char *netv = "N/A";
+    if (g_sys_status_ok && g_sys_status.net_devices > 0) {
+        if (g_sys_status.net_link == 1) netv = hui_tr("LINK UP");
+        else if (g_sys_status.net_link == 0) netv = hui_tr("LINK DOWN");
+    }
+    widget_val_right(wx + ww - 10, wy + 141, netv, 11,
+                     (g_sys_status_ok && g_sys_status.net_devices > 0 &&
+                      g_sys_status.net_link == 1) ? g_pal.ok : g_pal.sidefg);
 }
 
 static void draw_weather_card(void)
@@ -6434,7 +6809,7 @@ static void draw_weather_card(void)
     if (!g_panel_weather) return;
     int x = (int)g_fw - 166, y = (int)g_fh - 126, w = 152, h = 106;
     int hot = in_rect(g_cursor_x, g_cursor_y, x, y, w, h);
-    draw_card(x, y, w, h, 14, g_pal.side, g_pal.sideborder, 1);
+    glass_card(4, x, y, w, h, 14, g_pal.side, g_pal.sideborder, 1);
     hui_draw_text_px(&g_surf, x + 14, y + 10, "Weather", 12, hp_accent());
     int wlink = weather_online();
     int wfresh = wlink && g_weather.valid &&
@@ -6570,11 +6945,22 @@ static void draw_one_window(shell_win_t *w, int focused)
     }
     int ox = w->x, oy = w->y;
     int ow = w->w, oh = w->h + HDESK_TITLE_H;
-    if (g_disp_cfg.shadow)
-        fill_round_rect_blend(&g_surf, ox + 5, oy + 8, ow, oh, 12, 0x000000,
-                              focused ? 55 : 32);
-    fill_round_rect(&g_surf, ox - 2, oy - 2, ow + 4, oh + 4, 12,
+    int sc_win = g_ui_scale_pct > 0 ? g_ui_scale_pct : 100;
+    int pox = (int)((long long)ox * sc_win / 100);
+    int poy = (int)((long long)oy * sc_win / 100);
+    int pow_ = (int)(((long long)(ox + ow) * sc_win + 99) / 100) - pox;
+    int poh = (int)(((long long)(oy + oh) * sc_win + 99) / 100) - poy;
+    int sh_slot = (int)(w - g_wins);
+    if (sh_slot < 0 || sh_slot >= 16) sh_slot = 0;
+    if (g_disp_cfg.shadow) {
+        soft_shadow_phys(sh_slot, pox, poy, pow_, poh, 10 * sc_win / 100,
+                         focused ? 132 : 88);
+    }
+    fill_round_rect(&g_surf, ox - 1, oy - 1, ow + 2, oh + 2, 11,
                     focused ? g_pal.border : g_pal.sideborder);
+    if (g_disp_cfg.shadow)
+        stroke_round_blend_phys(pox - 2, poy - 2, pow_ + 4, poh + 4,
+                                12 * sc_win / 100, 0x00FFFFFFu, 20);
     fill_round_rect(&g_surf, ox, oy, ow, oh, 10, g_pal.window);
     uint32_t title = focused ? g_pal.title : g_pal.titleunf;
     fill_round_rect(&g_surf, ox, oy, ow, HDESK_TITLE_H + 12, 10, title);
@@ -6622,7 +7008,7 @@ static void draw_taskbar(void)
     if (n <= 0) return;
     int sx, sy, sw, sh, cw;
     taskbar_metrics(&sx, &sy, &sw, &sh, &cw);
-    draw_card(sx, sy, sw, sh, 16, g_pal.side, g_pal.sideborder, 1);
+    glass_card(6, sx, sy, sw, sh, 16, g_pal.side, g_pal.sideborder, 1);
     int top_idx = top_visible_win();
     for (int i = 0; i < n; i++) {
         int wi = ws_chip_to_idx(i);
@@ -6681,15 +7067,8 @@ static void draw_dock(void)
     int dock_x = (fw - g_dock_w) / 2;
     int radius = 18;
 
-    if (g_disp_cfg.shadow)
-        fill_round_rect_blend(&g_surf, dock_x + 3, dock_y + 5, g_dock_w, dock_h,
-                              radius, 0x000000, 56);
-    fill_round_rect_blend(&g_surf, dock_x, dock_y, g_dock_w, dock_h,
-                          radius, g_pal.window, 232);
-    draw_round_outline(&g_surf, dock_x, dock_y, g_dock_w, dock_h,
-                       radius, g_pal.border);
-    fill_round_rect_blend(&g_surf, dock_x + 18, dock_y + 1, g_dock_w - 36, 1,
-                          0, 0x00FFFFFFu, 64);
+    glass_panel(7, dock_x, dock_y, g_dock_w, dock_h, radius,
+                g_pal.window, 214, g_pal.border, 1);
 
     int baseline = fh - DOCK_MARGIN_BOTTOM - 8;
     for (int i = 0; i < DOCK_APP_COUNT; i++) {
