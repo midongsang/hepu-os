@@ -2,7 +2,7 @@
 title: 当前未关闭问题清单
 status: active
 sys_version: 0.69.1
-updated: 2026-12-27
+updated: 2026-12-28
 owner: status
 source_of_truth: kernel/arch/x86_64/
 ---
@@ -16,6 +16,11 @@ source_of_truth: kernel/arch/x86_64/
 > [`DEVELOPMENT_LEDGER_0_65_TO_0_68.md`](DEVELOPMENT_LEDGER_0_65_TO_0_68.md)；普通修复不 bump 版本。
 >
 > **2026-12-26 桌面口径纠偏**：用户确认 `hpdesk` 是正统桌面外观与能力基线；下方历史已关闭条目中“`hpdesk` 待退役/源码退役”的旧口径已撤销。`hpdesk.c` 继续保留为基线/参考，ring3 统一桌面逐项迁入其外观/能力；当前路线见 [DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md](../planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md)。外观首版 S1、S2a（单标题栏/主题同步）、S2b 第⑤项（壁纸/布局持久化）、S2b③a（字体/图标/光标/桌面几何）、S2b③a+（顶栏显示模式 FULL/COMPACT/HIDDEN）与 S2b③b（PNG 图片壁纸/五布局）已完成并留证，残留登记为 `OPEN-DESK-SKIN-01`；S3b 切片 5（ring3 拼音 IME、Settings Input 后端、锁屏揭示/解锁淡出、CJK 3813 字、ext2 SMP 并发修复）已完成并留证，见 [S3b5 状态](HPDESK_SHELL_S3B5_IME_LOCK_2026-12-27.md)。
+
+## 2026-12-28 修复与开放项（P2-2 后续：任务栏贴底/Dock 让位/Tasks 窄宽页脚）
+
+- **2026-12-28 P2-2 后续修复（已完成并留证；`OPEN-DESK-TASKS-TINY-01` 新登记 P3；下一执行起点仍为 P2-3 `OPEN-DESK-SHELL-02`）**：针对用户圈注的 P2-2 TILE 三窗截图修复三项：① `desk_shell.c` 删除常驻 `dock_taskbar_lifted()`，新增 `taskbar_base_metrics()` 让 100% 收起态任务栏贴底 `sy=fh-56`（768 下 y=712..744）且 `work_bottom=sy-6=706`（原 624，消除下方 106px 空带与 TILE 工作区上移；紧凑 `fh<700` 保持 `sy=fh-48`/工作区 330）；`dock_visible_now()` 用 `g_dock_open_state` 锁存：收起态排除底部任务栏矩形，底部悬停带展开后任务栏临时上移到 `630..662` 让位、Dock 在 `670..756`，光标移入图标区不闪退，移入抬起的任务栏矩形时任务栏保持上移可点，离开底部/工作区点/天气卡/开侧栏即收起；隐藏把手 `handle_y=fh-20`（748..754）与工作区点（757..763）留 3px 间隔。② `tasks_gui.c` 新增 `tasks_narrow()`（compact `w<420`）按 `hui_text_width_raw()` 实测按钮文字宽度重排三按钮（9px 字/16 内边距/4 间距/6 右边距），338px TILE 右列页脚 `TASKS 7` 完整、`END PID` 点击进入 `pid-input start`、`END TASK` 显示 `PROTECTED TASK` 或弹出完整确认框；页脚文案按实际宽度省略后缀/跳过，不再中途裁剪。③ 顺手修 200% TILE 三窗 Tasks 167px 逻辑宽：`tasks_narrow_tiny()`（`w<200`，7px 字/6 内边距/2 间距/4 右边距）让三按钮全部落在窗内，无文字空间时隐藏页脚文本。验证：最终 `make -C user clean && make -C user -j4` rc=0（0 error/3 既有 warning）、内核未改（bin sha256 同 P2-2）、`make_single_img64.sh` rc=0（`/tmp/hepu64_single.img` sha256 `cbd4f731...`）；QEMU 1024×768 SMP2 最终夹具：100% Dock 展开/移入保持/收起、TILE 338×299 页脚与按钮命中、确认框；200% Dock 展开/保持、TILE 167×111 三按钮全显；三份串口 0 `PANIC/EXCEPTION/STACK SMASH`（各 2 条 P2-2 既有 `[USER64] exec ERROR: Cannot read file`）；`gate64 shell/desktop --smp 2` 双 PASS、`gen_syscall_doc --check` PASS、`check_docs.py` warns=0 errors=0。证据：`docs/status/evidence-hpdesk-p2-2-fix-2026-12-28/`（13 图+3 串口+构建/门禁/文档/哈希+README）、[修复状态](HPDESK_TASKBAR_DOCK_FOOTER_FIX_2026-12-28.md)。边界：只回归本次相关交互，未重跑 P2-2 全量 10 组交互。
+- **`OPEN-DESK-TASKS-TINY-01`（P3，2026-12-28 登记，未修）**：200% UI 缩放（逻辑 512×384）+ TILE 三窗时 Tasks 被排为 167×111 逻辑 px；页脚三按钮已在本轮修至全部可见可点，但内容区 compact 5 列表（`PID/NAME/CPU/MEM/STATE`）列宽不足，表头与行文本互相挤压重叠（证据截图 `evidence-hpdesk-p2-2-fix-2026-12-28/12-scale200-tile-tiny-buttons.png`，串口 `layout=TILE win=3 ... 167x111`、`[TASKS-GUI] resize 167x111 reflow`）。根因：`tasks_gui.c` compact 仅按单一 `<620||<380` 分支固定 5 列比例，未随宽度继续降级列/字号。影响范围：仅高缩放 + 三窗 TILE/BSP 极小 Tasks 窗，100% 与普通浮窗不受影响。下一步：按宽度阈值（如 `<240`）隐藏 `CPU/MEM` 或改两列（PID/NAME/STATE）并压缩行高，补 200% TILE 截图回归。
 
 ## 2026-12-27 开放（桌面外观 S1/S2/S3a/S3d-1/S3b 切片1–5/S3c-2c/S3d-2 与 S3e-1–S3e-4 完成（S3e 收口）；S4 收口完成（命名与旧 hpdesk.c 处置）；S2b④ 通知视觉等既有 P2、S3d-2 余项与 i18n 见下）
 

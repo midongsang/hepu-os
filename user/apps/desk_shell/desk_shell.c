@@ -211,6 +211,9 @@ static int g_sw_idx[MAX_WINS];
 static ctx_menu_t g_ctx;
 static int g_last_title_click_win, g_last_title_click_tick;
 static int g_cursor_x = -1, g_cursor_y = -1;
+/* 2026-12-28: Dock 展开态锁存：展开后光标进入图标区（会落在收起任务栏的
+ * 旧矩形内）仍保持展开；移出底部悬停带/到工作区点/天气卡再收起。 */
+static int g_dock_open_state = 0;
 static uint32_t g_prev_buttons;
 static int g_redraw;
 static int g_quit;
@@ -997,19 +1000,17 @@ static int hit_window(int x, int y)
     return -1;
 }
 
-/* 工作区可用区域：顶栏下方到任务栏上方，留 6px 间隙。
- * P1-3：100% 等逻辑高屏的任务条会抬到 Dock 之上（见 taskbar_metrics），
- * 工作区下界必须跟随抬高，否则层叠第三个窗口（如 Notes/Calculator）会被
- * 悬浮任务条/Dock 盖住底部按钮与页脚。 */
-static void taskbar_metrics(int *sx, int *sy, int *sw, int *sh, int *chipw);
-static int dock_taskbar_lifted(void);
+/* 工作区可用区域：顶栏下方到（收起态）任务栏上方，留 6px 间隙。
+ * 2026-12-28：任务栏收起态贴底（100% 下 sy=fh-56），不再常驻预留给
+ * Dock 展开的 106px 空带；Dock 悬停展开时任务栏再临时上移让位。 */
+static void taskbar_base_metrics(int *sx, int *sy, int *sw, int *sh, int *chipw);
 static int work_top(void) { return topbar_inset() + 4; }
 static int work_bottom(void)
 {
     int b = (int)g_fh - TASKBAR_H - 20;
-    if (g_panel_taskbar && dock_taskbar_lifted()) {
+    if (g_panel_taskbar) {
         int sx, sy, sw, sh;
-        taskbar_metrics(&sx, &sy, &sw, &sh, 0);
+        taskbar_base_metrics(&sx, &sy, &sw, &sh, 0);
         if (sy - 6 < b) b = sy - 6;
     }
     return b;
@@ -1103,33 +1104,41 @@ static int hit_ws_dot(int x, int y)
     return -1;
 }
 
-static void taskbar_metrics(int *sx, int *sy, int *sw, int *sh, int *chipw);
 static int hit_weather_card(int x, int y);
 
-/* S3e-3: 1024x768@100% 等足够高的逻辑屏把任务条抬到 Dock 最大高度之上；
- * 高缩放/小屏（逻辑高 <700）保持底部任务条，否则会盖住设置窗口主体。 */
-static int dock_taskbar_lifted(void)
-{
-    return (int)g_fh >= 700;
-}
-
-/* S3e-3 Dock 几何：隐藏态只画底部 120x6 把手；鼠标进入底部 60px 悬停区展开。
- * 图标底边对齐、鼠标水平距离 110px 内线性放大最多 base/2（hpdesk 同源）。
- * 高缩放紧凑布局下任务条/工作区点在悬停区内时抑制展开，保证可点击。 */
+/* 2026-12-28 Dock 悬停展开：
+ * - 收起时任务栏贴底，底部 60px 悬停带但排除收起态任务栏矩形（防误触/保证可点）；
+ * - 一旦展开用 g_dock_open_state 锁存，光标进入 Dock 图标区（与收起任务栏矩形
+ *   重叠）不会闪退；离开悬停带、移到工作区点/天气卡或侧栏打开时收起；
+ * - 任务栏展开态上移让位由 taskbar_metrics() 按 dock_visible_now() 决定。 */
 static int dock_visible_now(void)
 {
-    if (!g_panel_taskbar || g_sidebar_open) return 0;
-    if (g_cursor_y <= (int)g_fh - DOCK_HOVER_ZONE) return 0;
-    if (hit_ws_dot(g_cursor_x, g_cursor_y) >= 0) return 0;
+    if (!g_panel_taskbar || g_sidebar_open) {
+        g_dock_open_state = 0;
+        return 0;
+    }
+    if (g_cursor_y <= (int)g_fh - DOCK_HOVER_ZONE) {
+        g_dock_open_state = 0;
+        return 0;
+    }
+    if (hit_ws_dot(g_cursor_x, g_cursor_y) >= 0) {
+        g_dock_open_state = 0;
+        return 0;
+    }
     /* 200% 紧凑逻辑屏上 Dock 会与右下天气卡横向重叠；鼠标在天气卡上时不展开，
      * 移入卡片即收起 Dock，保证“更换”等控件鼠标可点。 */
-    if (hit_weather_card(g_cursor_x, g_cursor_y)) return 0;
-    if (count_ws_wins() > 0) {
-        int sx, sy, sw, sh;
-        taskbar_metrics(&sx, &sy, &sw, &sh, 0);
-        if (in_rect(g_cursor_x, g_cursor_y, sx - 2, sy - 2, sw + 4, sh + 4))
-            return 0;
+    if (hit_weather_card(g_cursor_x, g_cursor_y)) {
+        g_dock_open_state = 0;
+        return 0;
     }
+    if (!g_dock_open_state && count_ws_wins() > 0) {
+        int sx, sy, sw, sh;
+        taskbar_base_metrics(&sx, &sy, &sw, &sh, 0);
+        if (in_rect(g_cursor_x, g_cursor_y, sx - 2, sy - 2, sw + 4, sh + 4)) {
+            return 0;
+        }
+    }
+    g_dock_open_state = 1;
     return 1;
 }
 
@@ -1198,8 +1207,9 @@ static int hit_dock(int x, int y)
 
 /* Taskbar appears only while current workspace has windows (hpdesk style).
  * 16 窗口时自动压缩 chip 宽度，不挤出屏幕。
- * S3e-3：Dock 启用时任务条固定在 Dock 最大放大高度之上，悬停展开不互相遮挡。 */
-static void taskbar_metrics(int *sx, int *sy, int *sw, int *sh, int *chipw)
+ * 2026-12-28：收起态贴底（100% sy=fh-56，给 Dock 把手/工作区点留 24px 带；
+ * 紧凑态 sy=fh-48 保持旧布局）；Dock 悬停展开时再临时上移到 Dock 之上。 */
+static void taskbar_base_metrics(int *sx, int *sy, int *sw, int *sh, int *chipw)
 {
     int n = count_ws_wins();
     int pad = 8, gap = 4;
@@ -1213,12 +1223,28 @@ static void taskbar_metrics(int *sx, int *sy, int *sw, int *sh, int *chipw)
     }
     int total = pad * 2 + (n > 0 ? n * cw + (n - 1) * gap : 0);
     if (sx) *sx = ((int)g_fw - total) / 2;
-    if (sy) *sy = (int)g_fh - 48;
-    if (sy && g_panel_taskbar && dock_taskbar_lifted())
-        *sy = (int)g_fh - DOCK_MARGIN_BOTTOM - g_dock_h - g_dock_icon / 2 - 40;
+    if (sy) *sy = (int)g_fh - ((int)g_fh >= 700 ? 56 : 48);
     if (sw) *sw = total;
     if (sh) *sh = 32;
     if (chipw) *chipw = cw;
+}
+
+static void taskbar_metrics(int *sx, int *sy, int *sw, int *sh, int *chipw)
+{
+    int bx, by, bw, bh, bcw;
+    taskbar_base_metrics(&bx, &by, &bw, &bh, &bcw);
+    int ly = (int)g_fh - DOCK_MARGIN_BOTTOM - g_dock_h - g_dock_icon / 2 - 40;
+    /* Dock 展开时任务栏临时上移；光标从 Dock 移到抬起的任务栏上时 Dock 收起，
+     * 但任务栏保持在原位可点（否则会在光标下跳回底部导致点空），离开后回落。 */
+    int lifted = g_panel_taskbar &&
+                 (dock_visible_now() ||
+                  (count_ws_wins() > 0 &&
+                   in_rect(g_cursor_x, g_cursor_y, bx - 2, ly - 2, bw + 4, bh + 4)));
+    if (sx) *sx = bx;
+    if (sy) *sy = lifted ? ly : by;
+    if (sw) *sw = bw;
+    if (sh) *sh = bh;
+    if (chipw) *chipw = bcw;
 }
 
 static int hit_taskbar(int x, int y)
@@ -8145,10 +8171,13 @@ static void draw_dock(void)
     int fw = (int)g_fw, fh = (int)g_fh;
     /* 紧凑屏展开侧栏横向盖住底部把手时，不画被遮住一半的把手/ Dock。 */
     if (g_sidebar_open && SIDE_X + SIDE_W > (fw - DOCK_HANDLE_W) / 2) return;
-    int handle_y = fh - DOCK_MARGIN_BOTTOM - DOCK_HANDLE_H;
+    /* 2026-12-28：把手上移 2px（fh-20..fh-15），与 fh-11 起的工作区点留 3px 间隔，
+     * 避免收起的白把手和 9 枚指示点贴成一排“齿状”。 */
+    int handle_y = fh - 20;
     if (!dock_visible_now()) {
-        /* 紧凑布局下位于任务条同一纵向带时由任务条代表底部入口，避免叠画。 */
-        if (!dock_taskbar_lifted() && count_ws_wins() > 0) return;
+        /* 紧凑高缩放（<700）任务条与把手带重叠时由任务条代表底部入口，避免叠画；
+         * 100% 下任务条贴底到 fh-25，把手/工作区点在下方独立可辨。 */
+        if ((int)g_fh < 700 && count_ws_wins() > 0) return;
         int hx = (fw - DOCK_HANDLE_W) / 2;
         if (g_disp_cfg.shadow)
             fill_round_rect_blend(&g_surf, hx + 2, handle_y + 3, DOCK_HANDLE_W,

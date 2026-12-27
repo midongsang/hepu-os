@@ -1,0 +1,14 @@
+boot
+dock hover
+to TILE
+END_PID_CLICK_HIT True
+END_TASK_CLICK_CONFIRM_SHOT
+ERRCOUNT 0
+[DESK-SHELL] rule match app=FILES win=1 ws=0 floating=0 layout=TILE
+[DESK-SHELL] rule match app=TERMINAL win=2 ws=0 floating=0 layout=TILE
+[DESK-SHELL] layout set ws=0 mode=COLUMNS reason=F9
+[DESK-SHELL] layout set ws=0 mode=TILE reason=F9
+[DESK-SHELL] layout=TILE win=1 slot=1/3 x=4 y=48 w=674 h=630
+[DESK-SHELL] layout=TILE win=2 slot=2/3 x=682 y=48 w=338 h=299
+[DESK-SHELL] layout=TILE win=3 slot=3/3 x=682 y=379 w=338 h=299
+[TASKS-GUI] pid-input start

@@ -2,7 +2,7 @@
 title: "桌面外观迁入与 hpdesk 正统基线路线（2026-12-26）"
 status: active
 sys_version: 0.69.1
-updated: 2026-12-27
+updated: 2026-12-28
 owner: planning
 based_on: bd42609
 supersedes: null
@@ -10,6 +10,7 @@ supersedes: null
 # 桌面外观迁入与 hpdesk 正统基线路线（2026-12-26）
 
 > 依据：用户 2026-12-26 确认 **hpdesk 是正统桌面**（外观与能力基线），并要求“先迁外观”；[桌面外观首版状态](../status/HPDESK_SKIN_RING3_2026-12-26.md)（S1 已完成）。总优先级仍以 [ROADMAP.md](ROADMAP.md) 为唯一来源；本文只规定桌面外观/能力迁入顺序与口径。
+> 2026-12-28：P2-2 后续修复完成（100% 任务栏贴底、Dock 悬停时任务栏临时上移让位、隐藏把手与工作区点间隔、Tasks 338px 窄宽页脚完整与 200% TILE 167px 三按钮全显），见 [修复状态](../status/HPDESK_TASKBAR_DOCK_FOOTER_FIX_2026-12-28.md) 与 `docs/status/evidence-hpdesk-p2-2-fix-2026-12-28/`；新增 `OPEN-DESK-TASKS-TINY-01`（P3，200%+TILE 三窗 Tasks 内容区列宽挤压）；下一执行起点仍为 P2-3 `OPEN-DESK-SHELL-02`。
 
 ## 1. 原则与口径纠偏
 

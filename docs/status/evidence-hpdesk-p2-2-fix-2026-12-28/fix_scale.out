@@ -1,0 +1,15 @@
+boot
+dock hover
+tile?
+[DESK-SHELL] rule match app=FILES win=1 ws=0 floating=0 layout=TILE
+[DESK-SHELL] rule match app=TERMINAL win=2 ws=0 floating=0 layout=TILE
+[DESK-SHELL] layout set ws=0 mode=COLUMNS reason=F9
+[TASKS-GUI] resize 320x254 reflow
+[DESK-SHELL] layout set ws=0 mode=TILE reason=F9
+[DESK-SHELL] layout=TILE win=1 slot=1/3 x=4 y=48 w=333 h=254
+[DESK-SHELL] layout=TILE win=2 slot=2/3 x=341 y=48 w=167 h=111
+[DESK-SHELL] layout=TILE win=3 slot=3/3 x=341 y=191 w=167 h=111
+[TASKS-GUI] resize 167x111 reflow
+--- errors ---
+[USER64] exec ERROR: Cannot read file
+[USER64] exec ERROR: Cannot read file

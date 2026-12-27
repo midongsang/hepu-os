@@ -232,9 +232,62 @@ static int dev_visible_rows(void)
     return n < 1 ? 1 : n;
 }
 
+/* P2-2 后续：TILE 右列 338px 时旧 compact 按钮占 306px，页脚只剩 18px
+ * （被下限 40px 强行撑开后 `TASKS 7` 仍被截成 `TASK`）。窄宽下按按钮
+ * 实际文字宽度收紧右对齐按钮并缩到 9px 字，给页脚留出约 130px。 */
+static int tasks_narrow(void)
+{
+    return tasks_compact() && g_win_w < 420;
+}
+
+/* 200% 缩放下 512x384 TILE 三窗时右列仅 167 逻辑 px：再降一档到 7px 字/6px
+ * 内边距，三按钮总计约 128px，避免 END PID 被挤出窗口左边界。 */
+static int tasks_narrow_tiny(void)
+{
+    return tasks_narrow() && g_win_w < 200;
+}
+
+static int tasks_narrow_px(void)
+{
+    return tasks_narrow_tiny() ? 7 : 9;
+}
+
+static int tasks_narrow_btn_w(const char *label)
+{
+    int w = hui_text_width_raw(label, tasks_narrow_px()) +
+            (tasks_narrow_tiny() ? 6 : 16);
+    int minw = tasks_narrow_tiny() ? 30 : 44;
+    if (w < minw) w = minw;
+    return w;
+}
+
+static void tasks_narrow_geom(int *pid_x, int *pid_w,
+                              int *ref_x, int *ref_w,
+                              int *end_x, int *end_w)
+{
+    int pw = tasks_narrow_btn_w("END PID");
+    int rw = tasks_narrow_btn_w("REFRESH");
+    int ew = tasks_narrow_btn_w("END TASK");
+    int gap = tasks_narrow_tiny() ? 2 : 4;
+    int rm = tasks_narrow_tiny() ? 4 : 6;
+    int ex = g_win_w - rm - ew;
+    int rx = ex - gap - rw;
+    int px = rx - gap - pw;
+    if (pid_x) *pid_x = px;
+    if (pid_w) *pid_w = pw;
+    if (ref_x) *ref_x = rx;
+    if (ref_w) *ref_w = rw;
+    if (end_x) *end_x = ex;
+    if (end_w) *end_w = ew;
+}
+
 static void tasks_refresh_rect(int *x, int *y, int *w, int *h)
 {
-    if (tasks_compact()) {
+    if (tasks_narrow()) {
+        int rx, rw;
+        tasks_narrow_geom(0, 0, &rx, &rw, 0, 0);
+        *x = rx; *y = g_win_h - 24; *w = rw; *h = 20;
+    } else if (tasks_compact()) {
         *x = g_win_w - 224; *y = g_win_h - 24; *w = 104; *h = 20;
     } else {
         *x = g_win_w - 280; *y = g_win_h - 40; *w = 126; *h = 30;
@@ -243,7 +296,11 @@ static void tasks_refresh_rect(int *x, int *y, int *w, int *h)
 
 static void tasks_end_rect(int *x, int *y, int *w, int *h)
 {
-    if (tasks_compact()) {
+    if (tasks_narrow()) {
+        int ex, ew;
+        tasks_narrow_geom(0, 0, 0, 0, &ex, &ew);
+        *x = ex; *y = g_win_h - 24; *w = ew; *h = 20;
+    } else if (tasks_compact()) {
         *x = g_win_w - 114; *y = g_win_h - 24; *w = 106; *h = 20;
     } else {
         *x = g_win_w - 144; *y = g_win_h - 40; *w = 130; *h = 30;
@@ -252,7 +309,11 @@ static void tasks_end_rect(int *x, int *y, int *w, int *h)
 
 static void tasks_pid_rect(int *x, int *y, int *w, int *h)
 {
-    if (tasks_compact()) {
+    if (tasks_narrow()) {
+        int px, pw;
+        tasks_narrow_geom(&px, &pw, 0, 0, 0, 0);
+        *x = px; *y = g_win_h - 24; *w = pw; *h = 20;
+    } else if (tasks_compact()) {
         *x = g_win_w - 306; *y = g_win_h - 24; *w = 76; *h = 20;
     } else {
         *x = g_win_w - 386; *y = g_win_h - 40; *w = 100; *h = 30;
@@ -980,12 +1041,15 @@ static void draw_footer(hdesk_t *d)
         tasks_end_rect(&ebx, &eby, &ebw, &ebh);
         tasks_pid_rect(&pbx, &pby, &pbw, &pbh);
     }
-    int x0 = cmp ? 8 : 14;
+    int tiny = tasks_narrow_tiny();
+    int x0 = tiny ? 4 : (cmp ? 8 : 14);
     int ft = cmp ? 9 : 12;
+    int bpx = tasks_narrow() ? tasks_narrow_px() : (cmp ? 10 : 13);
     int fy = footer_y() + (cmp ? 5 : 7);
-    int right = (g_tab == 0 ? pbx : rbx) - 6;
+    int right = (g_tab == 0 ? pbx : rbx) - (tiny ? 2 : 6);
     int fw = right - x0;
-    if (fw < 40) fw = 40;
+    if (fw < 0) fw = 0;
+    int text_ok = fw >= 28;
 
     if (g_pid_mode) {
         char pb[48];
@@ -993,37 +1057,51 @@ static void draw_footer(hdesk_t *d)
         if (cmp) {
             append_str(pb, sizeof(pb), "PID ");
             append_str(pb, sizeof(pb), g_pid_buf);
-            append_str(pb, sizeof(pb), "_  ENTER=END  ESC");
+            char tail[32];
+            tail[0] = 0;
+            append_str(tail, sizeof(tail), "_  ENTER=END  ESC");
+            if (hui_text_width_raw(pb, ft) + hui_text_width_raw(tail, ft) <= fw)
+                append_str(pb, sizeof(pb), tail);
+            else
+                append_str(pb, sizeof(pb), "_");
         } else {
             append_str(pb, sizeof(pb), "END PID: ");
             append_str(pb, sizeof(pb), g_pid_buf);
             append_str(pb, sizeof(pb), "_  ENTER=END ESC=CANCEL");
         }
-        draw_clipped(d, x0, fy, pb, fw, ft, HUI_COLOR_ACCENT);
+        if (text_ok) draw_clipped(d, x0, fy, pb, fw, ft, HUI_COLOR_ACCENT);
     } else if (g_status[0] && g_ticks - g_status_ticks < 500) {
-        draw_clipped(d, x0, fy, g_status, fw, ft,
-                     g_status_err ? HUI_COLOR_ERR : HUI_COLOR_ACCENT);
+        if (text_ok) draw_clipped(d, x0, fy, g_status, fw, ft,
+                                  g_status_err ? HUI_COLOR_ERR : HUI_COLOR_ACCENT);
     } else if (g_tab == 0) {
         char foot[96];
         foot[0] = 0;
         append_str(foot, sizeof(foot), hui_lang_is_zh() ? "任务 " : "TASKS ");
         append_int(foot, sizeof(foot), g_n);
-        if (!cmp) append_str(foot, sizeof(foot), "   CPU DESC   P=END PID");
-        draw_clipped_raw(d, x0, fy, foot, fw, ft, HUI_COLOR_MUTED);
+        if (!cmp && hui_text_width_raw(foot, ft) +
+                         hui_text_width_raw("   CPU DESC   P=END PID", ft) <= fw)
+            append_str(foot, sizeof(foot), "   CPU DESC   P=END PID");
+        if (text_ok && hui_text_width_raw(foot, ft) <= fw)
+            draw_clipped_raw(d, x0, fy, foot, fw, ft, HUI_COLOR_MUTED);
     } else {
         char foot[96];
         foot[0] = 0;
         append_str(foot, sizeof(foot), "DRIVERS ");
         append_int(foot, sizeof(foot), g_dev_ok ? (int)g_dev.drivers_returned : 0);
-        append_str(foot, sizeof(foot), "   UP/DOWN SCROLL");
-        draw_clipped_raw(d, x0, fy, foot, fw, ft, HUI_COLOR_MUTED);
+        int basew = hui_text_width_raw(foot, ft);
+        if (basew + hui_text_width_raw("   UP/DOWN SCROLL", ft) <= fw)
+            append_str(foot, sizeof(foot), "   UP/DOWN SCROLL");
+        else if (basew + hui_text_width_raw("  UP/DOWN", ft) <= fw)
+            append_str(foot, sizeof(foot), "  UP/DOWN");
+        if (text_ok && hui_text_width_raw(foot, ft) <= fw)
+            draw_clipped_raw(d, x0, fy, foot, fw, ft, HUI_COLOR_MUTED);
     }
 
-    draw_button_px(d, rbx, rby, rbw, rbh, "REFRESH", 0, cmp ? 10 : 13);
+    draw_button_px(d, rbx, rby, rbw, rbh, "REFRESH", 0, bpx);
     if (g_tab == 0) {
         int can_end = (g_sel >= 0 && g_sel < g_n);
-        draw_button_px(d, ebx, eby, ebw, ebh, "END TASK", can_end ? 1 : 0, cmp ? 10 : 13);
-        draw_button_px(d, pbx, pby, pbw, pbh, "END PID", g_pid_mode ? 1 : 0, cmp ? 10 : 13);
+        draw_button_px(d, ebx, eby, ebw, ebh, "END TASK", can_end ? 1 : 0, bpx);
+        draw_button_px(d, pbx, pby, pbw, pbh, "END PID", g_pid_mode ? 1 : 0, bpx);
     }
 }
 
