@@ -206,6 +206,10 @@ int main(void)
                 if (code == 27) {
                     save_notes();
                     quit = 1;
+                } else if (code == 0xA4) { /* P1-1: F5 (宿主 Ctrl+S 合成键) 保存 */
+                    save_notes();
+                    printf("[NOTES-GUI] F5 save total=%d\n", g_len);
+                    g_need_draw = 1;
                 } else {
                     key_edit(code);
                 }

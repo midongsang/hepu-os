@@ -1,0 +1,32 @@
+# P1-1 boot lock configuration variants (1024x768 SMP2)
+
+## A. default fixture (skip_oobe=1, no /system.conf, MBR cmdline empty) -> paper lock
+[OOBE] skipped by /etc/hepushell/config.hsqml (skip_oobe=1)
+[LOCK] state: desktop -> lock (paper)
+[LOCK] booting to lock screen
+[UDESK] scene submitted to LFB
+[LOCK] state: lock -> unlocking (no password, key)
+[LOCK] state: lock -> unlocking (fade)
+[LOCK] fade mid (desktop 52% visible)
+[LOCK] state: lock -> desktop (unlock fade done)
+[LOCK] state: desktop -> lock (paper)
+[LOCK] state: lock -> unlocking (no password, key)
+[LOCK] state: lock -> unlocking (fade)
+[LOCK] fade mid (desktop 52% visible)
+
+## B. /system.conf lock=0 -> direct desktop
+[OOBE] skipped by /etc/hepushell/config.hsqml (skip_oobe=1)
+[LOCK] boot lock disabled by /system.conf (lock=0)
+[LOCK] boot lock disabled; entering desktop directly
+[UDESK] scene submitted to LFB
+
+## C. /proc/cmdline hepu.lock=0 (test-only stage2 variant embedding cmdline in multiboot_info; product source untouched) -> direct desktop
+[OOBE] skipped by /etc/hepushell/config.hsqml (skip_oobe=1)
+[LOCK] boot lock disabled by /proc/cmdline (hepu.lock=0)
+[LOCK] boot lock disabled; entering desktop directly
+[UDESK] scene submitted to LFB
+
+## D. default image skip_oobe=0 (no accounts) -> OOBE active, boot lock deferred (not preempted)
+[OOBE] start: first boot wizard
+[LOCK] boot lock deferred: OOBE active
+[UDESK] scene submitted to LFB

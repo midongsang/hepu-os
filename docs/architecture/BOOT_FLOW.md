@@ -145,9 +145,21 @@ supersedes: null
 
 ## 五、锁屏与登录流程
 
-### 5.1 开机置锁
+### 5.1 开机置锁（当前：ring3 默认桌面 `/bin/udesk64.elf`，P1-1）
 
-`desktop64_run()` 主循环前先清空 PS/2 与 USB 键盘队列（`desktop64.c:230-237`），
+64 位默认桌面为 ring3 `desk_shell`（`user/apps/desk_shell/desk_shell.c`），启动在 OOBE 判定后处理开机锁：
+
+- `oobe_ui_active()` 为真 → 日志 `[LOCK] boot lock deferred: OOBE active`，首设向导接管，不被锁屏抢占；
+- 否则 `lock_boot_cfg_disabled()`：先读 `/proc/cmdline` 找 `hepu.lock=0`（`[LOCK] boot lock disabled by /proc/cmdline (hepu.lock=0)`），再读 `/system.conf` 找 `lock=0`（`boot lock disabled by /system.conf (lock=0)`）；任一为真则 `[LOCK] boot lock disabled; entering desktop directly` 直进桌面；
+- 两者皆无 → 默认 `lock_enter()` 进纸面 `#DADAD2` 锁屏并日志 `[LOCK] booting to lock screen`；点击/Enter 揭示登录页，无账户时 Enter 走淡出解锁（320ms）回桌面；
+- 启动通知仅在非 OOBE 且非锁屏状态推送，避免锁屏前多通知点。
+- 内核 `/proc/cmdline` 为第 8 个 `/proc` 伪文件（`proc64.c`），读取 `bootopts_cmdline()`。产品 MBR stage2 的 direct long-mode 路径不传 `multiboot_info`，故单镜像 `/proc/cmdline` 为空；UEFI 引导器经 `build_multiboot_info()` 传 cmdline 可用。`hepu.lock=0` 在 QEMU 由仅测试用临时 stage2 变体验证过，UEFI/OVMF 真测未做。
+- 手动锁屏：电源菜单 `LOCK SCREEN`、`Ctrl+L`、`Win+L`、`Ctrl+Alt+Delete`、空桌面裸键 `L` 均进入同一纸面锁屏。
+- 详见 [P1-1 状态](../status/HPDESK_P1_1_HOTKEYS_BOOTLOCK_2026-12-27.md)。
+
+### 5.2 旧内核态 hpdesk 基线（已冻结参考，非当前默认桌面）
+
+旧 64 位内核路径 `desktop64_run()` 主循环前先清空 PS/2 与 USB 键盘队列（`desktop64.c:230-237`），
 再判 OOBE：`!auth64_is_configured() && !hpdesk_skip_oobe()` 时先弹图形首设向导
 `hs_oobe_begin()`（`desktop64.c:241-247`）。
 
@@ -160,7 +172,7 @@ supersedes: null
 - OOBE 未走完时不在这里强制锁——首设向导自己接管画面；
 - 32 位兜底锁屏关闭，保持既有旧桌面行为（`hpdesk.c:4580`）。
 
-### 5.2 状态机
+### 5.3 状态机（旧 hpdesk 基线）
 
 `g_locked` 三态（`hpdesk.c:4554`）：
 
@@ -170,7 +182,7 @@ supersedes: null
 | 1 | 锁屏 | 深色半透明底 + 大时钟 + 日期 + 底部提示（`hs_lock_screen_render()` `:4561-4595`） |
 | 2 | 登录 | 头像 + 用户名 `hepu` + 密码框 + Unlock 按钮（`hs_login_screen_render()` `:4598-`） |
 
-### 5.3 状态流转（键盘 `hpdesk_handle_key()`；鼠标 `hpdesk_handle_click()`）
+### 5.4 状态流转（旧 hpdesk 基线：键盘 `hpdesk_handle_key()`；鼠标 `hpdesk_handle_click()`）
 
 ```
 锁屏(1) ──任意键──▶ 登录(2)            键盘 :7240-7244
@@ -186,7 +198,7 @@ supersedes: null
 输入合流在 `kernel/arch/x86_64/hsinput.c:206-236`：USB HID 优先、PS/2 兜底，
 0xE0 扩展键前缀归一化后再下发 `hpdesk_handle_key()`。
 
-### 5.4 认证现状（如实记录，`9e8f2a3` 三分支）
+### 5.5 认证现状（如实记录，`9e8f2a3` 三分支）
 
 - **64 位登录提交走 `hs_login_submit()`（`hpdesk.c:4598-4618`）三分支**：
   ① `auth64_is_configured()` 为假（未配 `/account.conf` 账户 hash）→ 放行进桌面；

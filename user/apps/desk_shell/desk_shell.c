@@ -280,6 +280,10 @@ static int g_panel_clock = 1;
 static int g_panel_widgets = 1;
 static int g_panel_taskbar = 1;
 static int g_panel_wsdots = 1;
+/* P1-1: F3 对齐 hpdesk dynamic_island 面板开关（仅隐藏顶栏中央时钟岛；
+ * Settings Panels 的独立开关待 SHELL-02，配置先落 /data/k2_panel_island）。 */
+static int g_panel_island = 1;
+#define PANEL_ISLAND_PATH "/data/k2_panel_island"
 /* S3e-3: Dock 尺寸索引（0..N-1）与像素值；/data/k2_dock_width|height|icon 单字节索引。 */
 static int g_dock_cfg_idx[3] = {2, 1, 2};
 static int g_dock_w = 400, g_dock_h = 64, g_dock_icon = 44;
@@ -1831,7 +1835,8 @@ static void workspace_delta(int d)
     switch_workspace(ws);
 }
 
-static void move_focused_to_next_ws(void)
+/* 旧 F8 移窗跟随；P1-1 起 F8 按 hpdesk 改为全屏，保留 helper 供后续快捷键复用。 */
+static __attribute__((unused)) void move_focused_to_next_ws(void)
 {
     int ti = top_visible_win();
     if (ti < 0) {
@@ -1890,7 +1895,8 @@ static void tile_workspace(void)
     g_redraw = 1;
 }
 
-static void snap_focused_toggle(void)
+/* 旧 F10 左右贴靠切换；P1-1 起 F10 让位 hpdesk Columns next（待 S2e-2），保留 helper。 */
+static __attribute__((unused)) void snap_focused_toggle(void)
 {
     int ti = top_visible_win();
     if (ti < 0) {
@@ -2414,6 +2420,25 @@ static void switcher_next(void)
     g_redraw = 1;
 }
 
+static void switcher_prev(void)
+{
+    if (!g_sw_open) {
+        switcher_build();
+        if (g_sw_n <= 0) {
+            printf("[DESK-SHELL] switcher none ws=%d\n", g_ws);
+            return;
+        }
+        g_sw_open = 1;
+        g_sw_sel = g_sw_n - 1;
+    } else {
+        if (g_sw_n <= 0) { g_sw_open = 0; return; }
+        g_sw_sel = (g_sw_sel + g_sw_n - 1) % g_sw_n;
+    }
+    printf("[DESK-SHELL] switcher select=%d n=%d win=%d\n",
+           g_sw_sel, g_sw_n, g_wins[g_sw_idx[g_sw_sel]].win_id);
+    g_redraw = 1;
+}
+
 static void switcher_commit(void)
 {
     if (!g_sw_open) return;
@@ -2468,6 +2493,234 @@ static void switcher_mouse_down(int x, int y)
         }
     }
     switcher_cancel();
+}
+
+/* -------------------------------------------------------------------------
+ * P1-1: hpdesk 全局快捷键（对齐 kernel/arch/x86_64/hsinput.c hs_handle_shortcut
+ * 与 hpdesk.c hpdesk_handle_key 的桌面键表）。
+ * 修饰键来自 INPUT_UAPI_KEY 事件 buttons 高位（Ctrl/Shift/Alt/Win）；
+ * F1-F12 事件码为 0xA0-0xAB，方向键 0x90-0x93，Delete=0x7F(USB)/0x98(PS2)。
+ * 修饰键组合先于聚焦窗口消费；裸字母 L/T/C/W/Tab/数字/空格只在空桌面生效，
+ * 避免应用文本输入被宿主抢键（ring3 应用在独立进程，宿主无消费回执）。
+ * ----------------------------------------------------------------------- */
+static int read_theme(void);
+static int read_wallpaper(void);
+static int read_sidebar_open(void);
+static int color_reload(void);
+static void launcher_toggle(void);
+
+static int win_title_is(const shell_win_t *w, const char *title)
+{
+    return w && w->title[0] && strcmp(w->title, title) == 0;
+}
+
+/* Alt+Tab / Alt+Shift+Tab：按 win_id 稳定顺序循环当前工作区窗口（含最小化，选中即恢复）。
+ * hpdesk 用切换器卡片选当前焦点并可循环；ring3 无按键抬起事件，直接改焦点更符合 Alt+Tab 预期。 */
+static void hktop_cycle_focus(int dir)
+{
+    int ids[MAX_WINS], n = 0;
+    for (int i = 0; i < g_nwin; i++)
+        if (win_on_cur_ws(&g_wins[i])) ids[n++] = i;
+    if (n <= 0) {
+        printf("[DESK-SHELL] hotkey Alt+%sTab focus none\n", dir < 0 ? "Shift+" : "");
+        return;
+    }
+    for (int i = 1; i < n; i++) {
+        int v = ids[i];
+        int j = i - 1;
+        while (j >= 0 && g_wins[ids[j]].win_id > g_wins[v].win_id) {
+            ids[j + 1] = ids[j];
+            j--;
+        }
+        ids[j + 1] = v;
+    }
+    int cur = top_visible_win();
+    int cur_id = cur >= 0 ? g_wins[cur].win_id : -1;
+    int pos = -1;
+    for (int i = 0; i < n; i++)
+        if (g_wins[ids[i]].win_id == cur_id) { pos = i; break; }
+    int np = (pos < 0) ? (dir < 0 ? n - 1 : 0)
+                       : (pos + (dir < 0 ? n - 1 : 1)) % n;
+    shell_win_t *w = &g_wins[ids[np]];
+    int wid = w->win_id;
+    w->minimized = 0;
+    raise_win(ids[np]);
+    g_redraw = 1;
+    printf("[DESK-SHELL] hotkey Alt+%sTab focus win=%d from=%d n=%d\n",
+           dir < 0 ? "Shift+" : "", wid, cur_id, n);
+}
+
+static void hktop_show_desktop(void)
+{
+    int hidden = 0;
+    for (int i = 0; i < g_nwin; i++) {
+        if (!win_on_cur_ws(&g_wins[i]) || g_wins[i].minimized) continue;
+        g_wins[i].minimized = 1;
+        hidden++;
+    }
+    g_sw_open = 0;
+    ctx_close(0, 0);
+    g_redraw = 1;
+    printf("[DESK-SHELL] hotkey Win+D show-desktop hidden=%d ws=%d\n", hidden, g_ws);
+}
+
+static void hktop_close_focused(void)
+{
+    int ti = top_visible_win();
+    if (ti < 0) {
+        printf("[DESK-SHELL] hotkey Ctrl+W close none\n");
+        return;
+    }
+    int wid = g_wins[ti].win_id;
+    const char *title = g_wins[ti].title;
+    send_event_to_win(&g_wins[ti], HDESK_EV_KEY, 27, 0, 0, 0);
+    printf("[DESK-SHELL] hotkey Ctrl+W close win=%d title=%s\n", wid, title);
+    g_redraw = 1;
+}
+
+/* Ctrl+S 只对 Editor/Notes 转发保存（合成 F5，两应用都走保存动作）；其它焦点返回 0 走原键路。 */
+static int hktop_save_focused(void)
+{
+    int ti = top_visible_win();
+    if (ti < 0) return 0;
+    if (!win_title_is(&g_wins[ti], "EDITOR") && !win_title_is(&g_wins[ti], "NOTES"))
+        return 0;
+    int wid = g_wins[ti].win_id;
+    send_event_to_win(&g_wins[ti], HDESK_EV_KEY, 0xA4, 0, 0, 0);
+    printf("[DESK-SHELL] hotkey Ctrl+S save win=%d title=%s key=F5\n",
+           wid, g_wins[ti].title);
+    g_redraw = 1;
+    return 1;
+}
+
+static void hktop_snap_focused(int dir)
+{
+    const char *side = dir < 0 ? "Left" : "Right";
+    int ti = top_visible_win();
+    if (ti < 0) {
+        printf("[DESK-SHELL] hotkey Win+%s snap none\n", side);
+        return;
+    }
+    shell_win_t *w = &g_wins[ti];
+    if (w->fullscreen) {
+        printf("[DESK-SHELL] hotkey Win+%s snap ignored win=%d reason=fullscreen\n",
+               side, w->win_id);
+        return;
+    }
+    int mode = dir < 0 ? 1 : 2;
+    if (w->snapped == mode) {
+        int wid = w->win_id;
+        restore_from_snap(w);
+        printf("[DESK-SHELL] hotkey Win+%s snap restore win=%d\n", side, wid);
+        g_redraw = 1;
+        return;
+    }
+    printf("[DESK-SHELL] hotkey Win+%s snap win=%d\n", side, w->win_id);
+    snap_apply(w, mode);
+}
+
+static void hktop_fullscreen(void)
+{
+    int ti = top_visible_win();
+    if (ti < 0) {
+        printf("[DESK-SHELL] hotkey F8 fullscreen none\n");
+        return;
+    }
+    printf("[DESK-SHELL] hotkey F8 fullscreen win=%d on=%d\n",
+           g_wins[ti].win_id, !g_wins[ti].fullscreen);
+    toggle_fullscreen_win(&g_wins[ti]);
+}
+
+static void hktop_panel_toggle(int code)
+{
+    if (code == 0xA1) {                         /* F2 top_bar */
+        int cur = read_topbar_mode();
+        int nw = (cur == 0) ? 2 : 0;
+        write_digit_file("/data/k2_topbar", nw);
+        printf("[DESK-SHELL] hotkey F2 panel=top_bar mode=%d(%s)\n",
+               nw, g_topbar_names[nw]);
+    } else if (code == 0xA2) {                  /* F3 dynamic_island */
+        g_panel_island = !g_panel_island;
+        write_digit_file(PANEL_ISLAND_PATH, g_panel_island);
+        printf("[DESK-SHELL] hotkey F3 panel=dynamic_island enabled=%d\n",
+               g_panel_island);
+    } else if (code == 0xA3) {                  /* F4 dock(taskbar/dock) */
+        g_panel_taskbar = !g_panel_taskbar;
+        write_digit_file(g_panel_paths[4], g_panel_taskbar);
+        printf("[DESK-SHELL] hotkey F4 panel=dock enabled=%d\n", g_panel_taskbar);
+    } else if (code == 0xA4) {                  /* F5 desktop_clock */
+        g_panel_clock = !g_panel_clock;
+        write_digit_file(g_panel_paths[2], g_panel_clock);
+        printf("[DESK-SHELL] hotkey F5 panel=desktop_clock enabled=%d\n", g_panel_clock);
+    } else if (code == 0xA5) {                  /* F6 weather */
+        g_panel_weather = !g_panel_weather;
+        write_digit_file(g_panel_paths[1], g_panel_weather);
+        printf("[DESK-SHELL] hotkey F6 panel=weather enabled=%d\n", g_panel_weather);
+    } else if (code == 0xA6) {                  /* F7 sidebar */
+        g_panel_sidebar = !g_panel_sidebar;
+        write_digit_file(g_panel_paths[0], g_panel_sidebar);
+        if (!g_panel_sidebar) g_sidebar_open = 0;
+        else g_sidebar_open = read_sidebar_open();
+        printf("[DESK-SHELL] hotkey F7 panel=sidebar enabled=%d\n", g_panel_sidebar);
+    }
+    g_redraw = 1;
+}
+
+/* Ctrl+T: 主题循环（hpdesk hpdesk_toggle_theme 1→2→3→1）。 */
+static void hktop_theme_cycle(void)
+{
+    int cur = read_theme();
+    int next = cur >= 3 ? 1 : cur + 1;
+    write_digit_file("/data/k2_theme", next);
+    color_reload();
+    printf("[DESK-SHELL] hotkey Ctrl+T theme=%d\n", next);
+    g_redraw = 1;
+}
+
+/* 空桌面 T: 浅/深切换（hpdesk 单键 T；WARM AMBER 归到浅色侧再切深色）。 */
+static void hktop_theme_toggle_light_dark(void)
+{
+    int cur = read_theme();
+    int next = (cur == 2) ? 1 : 2;
+    write_digit_file("/data/k2_theme", next);
+    color_reload();
+    printf("[DESK-SHELL] hotkey T theme=%d\n", next);
+    g_redraw = 1;
+}
+
+/* 空桌面 C: 循环强调色源（0..7 预设 → 8 AUTO → 9 THEME → 0），落
+ * /data/k2_colors.conf 后即时 color_reload，Settings Appearance 同步显示。 */
+static void hktop_accent_cycle(void)
+{
+    hui_color_cfg_t c;
+    hui_color_cfg_load(&c);
+    int cur = c.accent;
+    if (cur < 0 || cur > 9) cur = 9;
+    c.accent = (cur >= 9) ? 0 : cur + 1;
+    hui_color_cfg_save(&c);
+    color_reload();
+    printf("[DESK-SHELL] hotkey C accent=%d\n", c.accent);
+    g_redraw = 1;
+}
+
+/* 空桌面 W: 循环壁纸 0..5（PNG×3 / DUSK / OCEAN / SOLID）。 */
+static void hktop_wallpaper_cycle(void)
+{
+    int cur = read_wallpaper();
+    int next = (cur + 1) % 6;
+    write_digit_file("/data/k2_wallpaper", next);
+    color_reload();
+    printf("[DESK-SHELL] hotkey W wallpaper=%d\n", next);
+    g_redraw = 1;
+}
+
+/* 空桌面 Tab: 切侧栏 Apps/Weather 标签。 */
+static void hktop_sidebar_tab_cycle(void)
+{
+    g_side_tab = (g_side_tab + 1) % 2;
+    g_side_scroll = 0;
+    printf("[DESK-SHELL] hotkey Tab sidebar_tab=%d\n", g_side_tab);
+    g_redraw = 1;
 }
 
 static void handle_input(void)
@@ -2544,8 +2797,10 @@ static void handle_input(void)
             }
             if (g_sw_open) {
                 if (ev.code == 27) switcher_cancel();
-                else if (ev.code == 0x3B || ev.code == '\t') switcher_next();
-                else if (ev.code == '\n' || ev.code == '\r') switcher_commit();
+                else if (ev.code == 0xA0 || ev.code == '\t' || ev.code == 0x0F) {
+                    if (ev.buttons & INPUT_UAPI_MOD_SHIFT) switcher_prev();
+                    else switcher_next();
+                } else if (ev.code == '\n' || ev.code == '\r') switcher_commit();
                 g_redraw = 1;
                 continue;
             }
@@ -2563,20 +2818,153 @@ static void handle_input(void)
                 g_redraw = 1;
                 continue;
             }
-            /* S2e 桌面级快捷键（先于聚焦窗口，不再下发给应用）。 */
-            if (ev.code == 0x3B) { switcher_next(); continue; }        /* F1 切换器 */
-            if (ev.code == 0xA5) { workspace_delta(-1); continue; }    /* F6 上一工作区 */
-            if (ev.code == 0xA6) { workspace_delta(1); continue; }     /* F7 下一工作区 */
-            if (ev.code == 0xA7) { move_focused_to_next_ws(); continue; } /* F8 移窗跟随 */
-            if (ev.code == 0xA8) { tile_workspace(); continue; }       /* F9 平铺工作区 */
-            if (ev.code == 0xA9) { snap_focused_toggle(); continue; }  /* F10 左右贴靠 */
-            if (ev.code == 0x57) {                                     /* F11 全屏 */
-                int fi = top_visible_win();
-                if (fi >= 0) toggle_fullscreen_win(&g_wins[fi]);
-                else printf("[DESK-SHELL] fullscreen none\n");
+            /* P1-1: 桌面快捷键对齐 hpdesk（修饰键组合 + F 键 + 空桌面裸键）。 */
+            int code = (int)ev.code;
+            unsigned mods = (unsigned)ev.buttons & INPUT_UAPI_MOD_MASK;
+            int ctrl = (mods & INPUT_UAPI_MOD_CTRL) != 0;
+            int shift = (mods & INPUT_UAPI_MOD_SHIFT) != 0;
+            int alt = (mods & INPUT_UAPI_MOD_ALT) != 0;
+            int winm = (mods & INPUT_UAPI_MOD_WIN) != 0;
+            int plain = (mods & ~(unsigned)INPUT_UAPI_MOD_SHIFT) == 0;
+
+            if (plain && code == 0xA0) { switcher_next(); continue; } /* F1 切换器 */
+
+            /* --- 修饰键组合（先于聚焦窗口） --- */
+            if (alt && !ctrl && (code == '\t' || code == 0x0F)) {
+                hktop_cycle_focus(shift ? -1 : 1);
+                continue;
+            }
+            if (ctrl && alt && (code == 0x7F || code == 0x98)) { /* Delete */
+                lock_enter();
+                printf("[DESK-SHELL] hotkey Ctrl+Alt+Delete lock\n");
                 g_redraw = 1;
                 continue;
             }
+            if (ctrl && alt && (code == 0x90 || code == 0xE3 ||
+                                code == 0x91 || code == 0xE2)) {
+                int dir = (code == 0x90 || code == 0xE3) ? 1 : -1;
+                printf("[DESK-SHELL] hotkey Ctrl+Alt+%s workspace_delta=%d\n",
+                       dir > 0 ? "Up" : "Down", dir);
+                workspace_delta(dir);
+                continue;
+            }
+            if (ctrl && !alt && (code == '\t' || code == 0x0F)) {
+                printf("[DESK-SHELL] hotkey Ctrl+%sTab workspace_delta=%d\n",
+                       shift ? "Shift+" : "", shift ? -1 : 1);
+                workspace_delta(shift ? -1 : 1);
+                continue;
+            }
+            if (ctrl && !alt && (code == 'w' || code == 'W')) {
+                hktop_close_focused();
+                continue;
+            }
+            if (ctrl && !alt && (code == 's' || code == 'S')) {
+                if (hktop_save_focused()) continue;
+                /* 非 Editor/Notes：保持原键路下发给聚焦应用。 */
+            }
+            if (ctrl && !alt && (code == 'l' || code == 'L')) {
+                lock_enter();
+                printf("[DESK-SHELL] hotkey Ctrl+L lock\n");
+                g_redraw = 1;
+                continue;
+            }
+            if (ctrl && !alt && (code == 't' || code == 'T')) {
+                hktop_theme_cycle();
+                continue;
+            }
+            if (ctrl && !alt && (code == 'e' || code == 'E')) {
+                printf("[DESK-SHELL] hotkey Ctrl+E open editor\n");
+                launch_app(g_app_paths[6]);
+                continue;
+            }
+            if (ctrl && !alt && code >= '1' && code <= '9') {
+                int want = code - '1';
+                if (want < NUM_WS) switch_workspace(want);
+                printf("[DESK-SHELL] hotkey Ctrl+%c workspace=%d%s\n",
+                       code, want, want < NUM_WS ? "" : " ignored");
+                continue;
+            }
+            if (winm && !ctrl && !alt) {
+                if (code == 'e' || code == 'E') {
+                    printf("[DESK-SHELL] hotkey Win+E open files\n");
+                    launch_app(g_app_paths[1]);
+                    continue;
+                }
+                if (code == 't' || code == 'T') {
+                    printf("[DESK-SHELL] hotkey Win+T open terminal\n");
+                    launch_app(g_app_paths[0]);
+                    continue;
+                }
+                if (code == 'c' || code == 'C') {
+                    printf("[DESK-SHELL] hotkey Win+C open editor\n");
+                    launch_app(g_app_paths[6]);
+                    continue;
+                }
+                if (code == 'm' || code == 'M') {
+                    printf("[DESK-SHELL] hotkey Win+M open tasks\n");
+                    launch_app(g_app_paths[2]);
+                    continue;
+                }
+                if (code == 'd' || code == 'D') { hktop_show_desktop(); continue; }
+                if (code == 'l' || code == 'L') {
+                    lock_enter();
+                    printf("[DESK-SHELL] hotkey Win+L lock\n");
+                    g_redraw = 1;
+                    continue;
+                }
+                if (code == 'r' || code == 'R') {
+                    printf("[DESK-SHELL] hotkey Win+R launcher\n");
+                    launcher_toggle();
+                    continue;
+                }
+                if (code == 0x92 || code == 0xE2) { hktop_snap_focused(-1); continue; }
+                if (code == 0x93 || code == 0xE3) { hktop_snap_focused(1); continue; }
+            }
+
+            /* --- F2-F12（bare；hpdesk 面板开关 / 全屏 / 新建窗口） --- */
+            if (plain && code >= 0xA1 && code <= 0xA6) {
+                int ti_f = top_visible_win();
+                /* Editor F5=保存 / F6=重载 优先让给编辑器（hpdesk 同源 Ctrl+S 落 Editor）。 */
+                if ((code == 0xA4 || code == 0xA5) && ti_f >= 0 &&
+                    win_title_is(&g_wins[ti_f], "EDITOR")) {
+                    send_event_to_win(&g_wins[ti_f], HDESK_EV_KEY, code, 0, 0, 0);
+                    printf("[DESK-SHELL] hotkey F%d yield to EDITOR win=%d\n",
+                           code - 0xA0, g_wins[ti_f].win_id);
+                    g_redraw = 1;
+                    continue;
+                }
+                hktop_panel_toggle(code);
+                continue;
+            }
+            if (plain && code == 0xA7) { hktop_fullscreen(); continue; } /* F8 */
+            if (plain && code == 0xA8) {                                /* F9 */
+                int ti_f = top_visible_win();
+                if (ti_f >= 0 && win_title_is(&g_wins[ti_f], "FILES")) {
+                    send_event_to_win(&g_wins[ti_f], HDESK_EV_KEY, code, 0, 0, 0);
+                    printf("[DESK-SHELL] hotkey F9 yield to FILES win=%d\n",
+                           g_wins[ti_f].win_id);
+                    g_redraw = 1;
+                } else {
+                    printf("[DESK-SHELL] hotkey F9 tile (columns-pending)\n");
+                    tile_workspace();
+                }
+                continue;
+            }
+            if (plain && code == 0xA9) {                                /* F10 */
+                printf("[DESK-SHELL] hotkey F10 ignored reason=columns-layout-pending\n");
+                continue;
+            }
+            if (plain && code == 0xAA) {                                /* F11 */
+                printf("[DESK-SHELL] hotkey F11 open files\n");
+                launch_app(g_app_paths[1]);
+                continue;
+            }
+            if (plain && code == 0xAB) {                                /* F12 */
+                printf("[DESK-SHELL] hotkey F12 open terminal\n");
+                launch_app(g_app_paths[0]);
+                continue;
+            }
+
             int ti = top_visible_win();
             if (ti >= 0) {
                 send_event_to_win(&g_wins[ti], HDESK_EV_KEY,
@@ -2585,14 +2973,28 @@ static void handle_input(void)
             } else if (ev.code == 27 && g_sidebar_open) {
                 sidebar_set_open(0);
                 g_redraw = 1;
-            } else if (ev.code >= '1' && ev.code <= '0' + NUM_WS) {
+            } else if (plain && ev.code >= '1' && ev.code <= '0' + NUM_WS) {
                 /* 空桌面数字键切换工作区（hpdesk 同源语义）。 */
+                printf("[DESK-SHELL] hotkey %c workspace=%d\n",
+                       (char)ev.code, (int)ev.code - '1');
                 switch_workspace((int)ev.code - '1');
                 g_redraw = 1;
-            } else if (ev.code == 32) {
+            } else if (plain && ev.code == 32) {
                 /* 空桌面空格：hpdesk 同源启动器入口。 */
                 launcher_toggle();
-            } else if (g_sidebar_open && sidebar_key_scroll((int)ev.code)) {
+            } else if (plain && (ev.code == 'l' || ev.code == 'L')) {
+                lock_enter();
+                printf("[DESK-SHELL] hotkey L lock\n");
+                g_redraw = 1;
+            } else if (plain && (ev.code == 't' || ev.code == 'T')) {
+                hktop_theme_toggle_light_dark();
+            } else if (plain && (ev.code == 'c' || ev.code == 'C')) {
+                hktop_accent_cycle();
+            } else if (plain && (ev.code == 'w' || ev.code == 'W')) {
+                hktop_wallpaper_cycle();
+            } else if (plain && (ev.code == '\t' || ev.code == 0x0F)) {
+                hktop_sidebar_tab_cycle();
+            } else if (plain && g_sidebar_open && sidebar_key_scroll((int)ev.code)) {
                 g_redraw = 1;
             }
             /* 空桌面 ESC 不再退出桌面（最终桌面不允许误触退出）。 */
@@ -4133,6 +4535,7 @@ static void load_panel_prefs(void)
     g_panel_widgets = read_digit_file(g_panel_paths[3], 0, 1, 1);
     g_panel_taskbar = read_digit_file(g_panel_paths[4], 0, 1, 1);
     g_panel_wsdots  = read_digit_file(g_panel_paths[5], 0, 1, 1);
+    g_panel_island  = read_digit_file(PANEL_ISLAND_PATH, 0, 1, 1);
     if (!g_panel_sidebar) g_sidebar_open = 0;
     printf("[DESK-SHELL] panels sidebar=%d weather=%d clock=%d widgets=%d taskbar=%d wsdots=%d (persist=1)\n",
            g_panel_sidebar, g_panel_weather, g_panel_clock, g_panel_widgets,
@@ -4734,7 +5137,8 @@ static topbar_icon_t topbar_icon_at(int x, int y)
         if (slots[i].name == TB_ICON_BATTERY && !g.has_battery) continue;
         if (x >= slots[i].icon - 2 && x < slots[i].icon + 26) return slots[i].name;
     }
-    if (y >= 8 && y <= 40 && x >= g.clock_x && x < g.clock_x + g.clock_w)
+    if (y >= 8 && y <= 40 && g_panel_island &&
+        x >= g.clock_x && x < g.clock_x + g.clock_w)
         return TB_ICON_CLOCK;
     return TB_ICON_NONE;
 }
@@ -6153,18 +6557,21 @@ static void draw_topbar_compact(void)
     }
     composite_layer_a(&g_surf, &left, margin, bar_top, 255);
 
-    /* 中胶囊：独立时钟岛；点击打开通知中心，顶部圆点提示有通知。 */
-    int cw = g.clock_w;
-    int cx = g.clock_x;
-    int clock_hot = g_cursor_x >= g.clock_x && g_cursor_x < g.clock_x + g.clock_w &&
-                    g_cursor_y >= bar_top && g_cursor_y < bar_top + bar_h;
-    glass_panel(1, cx, bar_top, cw, bar_h, 16, g_pal.topbar, 214,
-                (g_notif_center_open || clock_hot) ? accent : g_pal.sideborder, 0);
-    hui_surf_t isl;
-    layer_surface(&isl, g_island_layer_px, cw, bar_h);
-    hui_draw_text_center_px(&isl, 0, (bar_h - 20) / 2, cw, tb, 20, g_pal.topfg);
-    if (g_notif_count > 0) fill_circle(&isl, cw - 11, 7, 3, accent);
-    composite_layer_a(&g_surf, &isl, cx, bar_top, 255);
+    /* 中胶囊：独立时钟岛；点击打开通知中心，顶部圆点提示有通知。
+     * P1-1: F3（hpdesk dynamic_island 面板开关）可隐藏此岛。 */
+    if (g_panel_island) {
+        int cw = g.clock_w;
+        int cx = g.clock_x;
+        int clock_hot = g_cursor_x >= g.clock_x && g_cursor_x < g.clock_x + g.clock_w &&
+                        g_cursor_y >= bar_top && g_cursor_y < bar_top + bar_h;
+        glass_panel(1, cx, bar_top, cw, bar_h, 16, g_pal.topbar, 214,
+                    (g_notif_center_open || clock_hot) ? accent : g_pal.sideborder, 0);
+        hui_surf_t isl;
+        layer_surface(&isl, g_island_layer_px, cw, bar_h);
+        hui_draw_text_center_px(&isl, 0, (bar_h - 20) / 2, cw, tb, 20, g_pal.topfg);
+        if (g_notif_count > 0) fill_circle(&isl, cw - 11, 7, 3, accent);
+        composite_layer_a(&g_surf, &isl, cx, bar_top, 255);
+    }
 
     /* 右胶囊：wifi / speaker / battery(可选) / gear / power，24px hpdesk 位图。 */
     int rw = topbar_compact_rw(fw, g.has_battery);
@@ -6315,19 +6722,22 @@ static void draw_topbar(void)
                            hot_power, g_power_menu_open, hs_ico64_power64);
     composite_layer_a(&g_surf, &layer, margin, bar_top, 255);
 
-    /* 中央时钟岛：独立毛玻璃槽位（模糊壁纸透出 + 面板底色），文字/圆点不压暗。 */
-    int iw = g.clock_w, ih = 28;
-    int ix = g.clock_x;
-    int iy = bar_top + (bar_h - ih) / 2;
-    int clock_hot = g_cursor_x >= g.clock_x && g_cursor_x < g.clock_x + g.clock_w &&
-                    g_cursor_y >= bar_top && g_cursor_y < bar_top + bar_h;
-    glass_panel(1, ix, iy, iw, ih, 15, g_pal.topbar, 216,
-                (g_notif_center_open || clock_hot) ? accent : g_pal.sideborder, 0);
-    hui_surf_t isl;
-    layer_surface(&isl, g_island_layer_px, iw, ih);
-    hui_draw_text_center_px(&isl, 0, (ih - 20) / 2, iw, tb, 20, g_pal.topfg);
-    if (g_notif_count > 0) fill_circle(&isl, iw - 9, 7, 3, accent);
-    composite_layer_a(&g_surf, &isl, ix, iy, 255);
+    /* 中央时钟岛：独立毛玻璃槽位（模糊壁纸透出 + 面板底色），文字/圆点不压暗。
+     * P1-1: F3（hpdesk dynamic_island 面板开关）可隐藏此岛。 */
+    if (g_panel_island) {
+        int iw = g.clock_w, ih = 28;
+        int ix = g.clock_x;
+        int iy = bar_top + (bar_h - ih) / 2;
+        int clock_hot = g_cursor_x >= g.clock_x && g_cursor_x < g.clock_x + g.clock_w &&
+                        g_cursor_y >= bar_top && g_cursor_y < bar_top + bar_h;
+        glass_panel(1, ix, iy, iw, ih, 15, g_pal.topbar, 216,
+                    (g_notif_center_open || clock_hot) ? accent : g_pal.sideborder, 0);
+        hui_surf_t isl;
+        layer_surface(&isl, g_island_layer_px, iw, ih);
+        hui_draw_text_center_px(&isl, 0, (ih - 20) / 2, iw, tb, 20, g_pal.topfg);
+        if (g_notif_count > 0) fill_circle(&isl, iw - 9, 7, 3, accent);
+        composite_layer_a(&g_surf, &isl, ix, iy, 255);
+    }
 }
 
 static void draw_desktop_clock(void)
@@ -7464,6 +7874,47 @@ static int oobe_config_skip(void)
     return 0;
 }
 
+/* P1-1: 冷启锁屏开关（hpdesk lock_cfg_disabled 同源）：
+ * 1) /proc/cmdline 含 hepu.lock=0（内核 bootopts_lock_disabled 同规则）
+ * 2) /system.conf 含 lock=0（任意位置子串，与 hpdesk 一致）
+ * 仅决定默认进桌面后的开机锁屏；OOBE 首启向导优先，不抢占。 */
+static int lock_buf_has(const char *s, int n, const char *needle)
+{
+    int k = 0;
+    while (needle[k]) k++;
+    if (k <= 0 || n < k) return 0;
+    for (int i = 0; i + k <= n; i++) {
+        int j = 0;
+        while (j < k && s[i + j] == needle[j]) j++;
+        if (j == k) return 1;
+    }
+    return 0;
+}
+
+static int lock_boot_cfg_disabled(void)
+{
+    char buf[512];
+    int fd = open("/proc/cmdline", 0);
+    if (fd >= 0) {
+        int n = read(fd, buf, (size_t)(sizeof(buf) - 1));
+        close(fd);
+        if (n > 0 && lock_buf_has(buf, n, "hepu.lock=0")) {
+            printf("[LOCK] boot lock disabled by /proc/cmdline (hepu.lock=0)\n");
+            return 1;
+        }
+    }
+    fd = open("/system.conf", 0);
+    if (fd >= 0) {
+        int n = read(fd, buf, (size_t)(sizeof(buf) - 1));
+        close(fd);
+        if (n > 0 && lock_buf_has(buf, n, "lock=0")) {
+            printf("[LOCK] boot lock disabled by /system.conf (lock=0)\n");
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void oobe_poll_completed(void)
 {
     if (!oobe_ui_take_completed()) return;
@@ -8218,13 +8669,24 @@ int main(void)
             oobe_ui_start((int)g_fw, (int)g_fh);
         }
     }
+    if (!oobe_ui_active()) {
+        /* P1-1: 冷启默认纸面锁屏；hepu.lock=0 或 /system.conf lock=0 关闭。 */
+        if (lock_boot_cfg_disabled()) {
+            printf("[LOCK] boot lock disabled; entering desktop directly\n");
+        } else {
+            lock_enter();
+            printf("[LOCK] booting to lock screen\n");
+        }
+    } else {
+        printf("[LOCK] boot lock deferred: OOBE active\n");
+    }
     sys_status_poll(0);
     update_clock();
     ime_config_init();
     display_cfg_init();
     int ticks = 0;
     g_loop_ticks = 0;
-    if (!oobe_ui_active())
+    if (!oobe_ui_active() && !g_locked)
         notif_push("Hepu OS", "Desktop ready - live status connected", 0);
     draw_frame();
     printf("[UDESK] scene submitted to LFB\n");

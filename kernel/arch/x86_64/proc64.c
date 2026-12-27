@@ -9,6 +9,7 @@
  *   /proc/self/cmdline   当前进程命令行
  *   /proc/meminfo        内核内存统计（pmm/kheap/页缓存/swap）
  *   /proc/self/status    Name/Pid/PPid/Uid/Gid/VmSize/VmRSS/Umask
+ *   /proc/cmdline        内核启动命令行（bootopts64 解析的同一份 cmdline）
  *
  * 不做进程表、不做 /proc/<pid>/、不做目录枚举；open 由 fs_do_open 分流，
  * read 由 sys_read 分流（见 fs_open_sys.c / syscall64_full.c 的 proc64_id 调用）。
@@ -68,11 +69,12 @@ static int p_streq(const char *a, const char *b)
 int proc64_id(const char *path)
 {
     if (!path) return 0;
-    static const char *names[7] = {
+    static const char *names[8] = {
         "/proc/cpuinfo", "/proc/self/maps", "/proc/self/stat", "/proc/uptime",
-        "/proc/self/cmdline", "/proc/meminfo", "/proc/self/status"
+        "/proc/self/cmdline", "/proc/meminfo", "/proc/self/status",
+        "/proc/cmdline"
     };
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < 8; i++)
         if (p_streq(path, names[i])) return i + 1;
     return 0;
 }
@@ -298,6 +300,15 @@ int proc64_read(const char *path, int offset, char *ubuf, int count)
     case 5: len = build_cmdline(); break;
     case 6: len = build_meminfo(); break;
     case 7: len = build_status(); break;
+    case 8: {
+        extern const char *bootopts_cmdline(void);
+        const char *cl = bootopts_cmdline();
+        if (cl && cl[0]) {
+            len = p_append(0, cl);
+            if (len < PROC_BUF - 2) { g_proc_buf[len++] = '\n'; g_proc_buf[len] = 0; }
+        }
+        break;
+    }
     default: return -1;
     }
     if (offset < 0) offset = 0;
