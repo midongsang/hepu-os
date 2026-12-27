@@ -3051,11 +3051,29 @@ static void draw_ui(hdesk_t *d)
             append_int(info, sizeof(info), g_count);
         }
     }
-    if (g_win_w < 640)
-        append_str(info, sizeof(info), hui_tr("  - RCLICK MENU  / SEARCH"));
-    else
-        append_str(info, sizeof(info), hui_tr("  - T NEW  X CLOSE  / SEARCH  DRAG MOVE  ESC EXIT"));
-    draw_clipped_raw(d, 14, g_win_h - 21, info, g_win_w - 28, 11, HUI_COLOR_MUTED);
+    /* OPEN-DESK-FILES-COMPACT-01: 宽窗单行显示状态+完整提示；窄窗（<640）
+     * 拆成两行，按可用宽度选择能完整显示的最长提示，避免 200% compact 被裁。 */
+    if (g_win_w >= 640) {
+        append_str(info, sizeof(info),
+                   hui_tr("  - T NEW  X CLOSE  / SEARCH  DRAG MOVE  ESC EXIT"));
+        draw_clipped_raw(d, 14, g_win_h - 21, info, g_win_w - 28, 11, HUI_COLOR_MUTED);
+    } else {
+        int maxw = g_win_w - 28;
+        if (maxw < 40) maxw = 40;
+        draw_clipped_raw(d, 14, g_win_h - 23, info, maxw, 11, HUI_COLOR_MUTED);
+        static const char *const hints[] = {
+            "T NEW  X CLOSE  / SEARCH  DRAG MOVE  ESC EXIT",
+            "T NEW X CLOSE /SEARCH ESC EXIT",
+            "/ SEARCH  ESC EXIT",
+            "/ SEARCH"
+        };
+        const char *hint = hints[3];
+        for (int hi = 0; hi < 4; hi++) {
+            const char *tr = hui_tr(hints[hi]);
+            if (hui_text_width_raw(tr, 11) <= maxw) { hint = tr; break; }
+        }
+        draw_clipped_raw(d, 14, g_win_h - 11, hint, maxw, 11, HUI_COLOR_MUTED);
+    }
 
     if (g_ticks - g_msg_ticks < 360 && g_msg[0]) {
         int mw = 260;

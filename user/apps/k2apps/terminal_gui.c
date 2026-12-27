@@ -859,6 +859,24 @@ static void spawn_shell(void)
 }
 
 /* ------------------------------- 绘制 ---------------------------------- */
+/* OPEN-DESK-TERM-COMPACT-01: 页脚按窗口可用宽度选最长可完整显示的提示，
+ * 避免 TILE/高缩放窄终端把长提示裁到窗口外。 */
+static void draw_term_footer(hdesk_t *d, const char *full, const char *short1,
+                             const char *short2, const char *tiny, uint32_t color)
+{
+    int maxw = d->surf.w - 32;
+    if (maxw < 1) maxw = 1;
+    const char *cands[4] = { full, short1, short2, tiny };
+    const char *pick = tiny;
+    for (int i = 0; i < 4; i++) {
+        if (cands[i] && hui_text_width_raw(hui_tr(cands[i]), 12) <= maxw) {
+            pick = cands[i];
+            break;
+        }
+    }
+    hdesk_draw_text(d, 16, d->surf.h - 32, pick, 1, color);
+}
+
 static void draw_ui(hdesk_t *d)
 {
     int w = d->surf.w, h = d->surf.h;
@@ -870,7 +888,8 @@ static void draw_ui(hdesk_t *d)
     if (g_bootstrapping) {
         hui_draw_text_mono_px(&d->surf, 16, 20, "Starting shell...", 14, 9, TERM_MUTED_COLOR);
         hdesk_set_text_caret(d, 0, 16, 20, 16);
-        hdesk_draw_text(d, 16, h - 32, "STARTING SHELL SESSION", 1, TERM_MUTED_COLOR);
+        draw_term_footer(d, "STARTING SHELL SESSION", "STARTING SESSION",
+                         "STARTING SHELL", "STARTING", TERM_MUTED_COLOR);
         return;
     }
 
@@ -917,19 +936,27 @@ static void draw_ui(hdesk_t *d)
     hdesk_set_text_caret(d, caret_on ? 1 : 0, caret_x, caret_y, 16);
 
     if (g_shell_done) {
-        hdesk_draw_text(d, 16, h - 32, "SHELL EXITED - CLOSE TITLE BAR TO LEAVE", 1,
-                        TERM_ERR_COLOR);
+        draw_term_footer(d, "SHELL EXITED - CLOSE TITLE BAR TO LEAVE",
+                         "SHELL EXITED - CLOSE WINDOW", "SHELL EXITED", "EXITED",
+                         TERM_ERR_COLOR);
     } else if (g_scroll > 0) {
-        hdesk_draw_text(d, 16, h - 32,
-                        "SCROLLBACK ACTIVE - PGDN TO BOTTOM  TAB=COMPLETE  UP/DN=HISTORY",
-                        1, TERM_MUTED_COLOR);
+        draw_term_footer(d,
+                         "SCROLLBACK ACTIVE - PGDN TO BOTTOM  TAB=COMPLETE  UP/DN=HISTORY",
+                         "SCROLLBACK - PGDN TO BOTTOM  TAB=COMPL  UP/DN=HIST",
+                         "SCROLLBACK - PGDN TO BOTTOM",
+                         "SCROLLBACK  PGDN", TERM_MUTED_COLOR);
     } else if (g_waiting) {
-        hdesk_draw_text(d, 16, h - 32, "RUNNING - ESC DOES NOT EXIT  PGUP/PGDN=SCROLL", 1,
-                        TERM_MUTED_COLOR);
+        draw_term_footer(d,
+                         "RUNNING - ESC DOES NOT EXIT  PGUP/PGDN=SCROLL",
+                         "RUNNING - ESC NO EXIT  PGUP/PGDN",
+                         "RUNNING - PGUP/PGDN SCROLL",
+                         "RUNNING  PGUP/PGDN", TERM_MUTED_COLOR);
     } else {
-        hdesk_draw_text(d, 16, h - 32,
-                        "TAB=COMPLETE  UP/DN=HISTORY  PGUP/PGDN=SCROLL  ESC=NO EXIT",
-                        1, TERM_MUTED_COLOR);
+        draw_term_footer(d,
+                         "TAB=COMPLETE  UP/DN=HISTORY  PGUP/PGDN=SCROLL  ESC=NO EXIT",
+                         "TAB COMPL  UP/DN HIST  PGUP/PGDN  ESC NO EXIT",
+                         "TAB COMPL  PGUP/PGDN  ESC NO EXIT",
+                         "TAB  PGUP/PGDN  ESC", TERM_MUTED_COLOR);
     }
 }
 

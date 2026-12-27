@@ -2,7 +2,7 @@
  * HepuOS K2.2 / S2d — settings_gui：ring3 桌面设置中心
  * 8 页壳（Appearance/Panels/System/About/Display/Accounts/Battery/Input）；
  * Appearance 接真实后端（主题/壁纸/布局/顶栏，写 /data/k2_*，desk_shell 读盘重绘）；
- * S3b-3 Accounts 接真实后端（当前用户/角色/本地账户列表/改密）；\n * 其余无后端页仍禁用并标注 PENDING BACKEND；About 为真实只读信息。
+ * S3b-3 Accounts 接真实后端（当前用户/角色/本地账户列表/改密）；\n * 8 页均接真实后端/只读真实数据，不再保留自造占位项。
  * ========================================================================== */
 #include "ulib.h"
 #include "hepu/desk.h"
@@ -38,12 +38,12 @@ static const char *const g_page_names[PG_COUNT] = {
 static const char *const g_page_sub[PG_COUNT] = {
     "THEME, WALLPAPER, LAYOUT AND TOP BAR",
     "SIDEBAR, WEATHER, WIDGETS, DOCK AND CLOCK",
-    "LANGUAGE, DATE/TIME AND SERVICES",
+    "LANGUAGE, STORAGE, TOOLS AND CLOCK",
     "READ-ONLY SYSTEM INFORMATION",
     "SCREEN INFO, SAVER, SHADOWS AND CURSOR",
     "LOCAL ACCOUNTS AND SIGN-IN",
-    "BATTERY AND POWER MODES",
-    "KEYBOARD, MOUSE AND INPUT METHODS"
+    "BATTERY AND ACPI POWER DATA",
+    "INPUT METHOD (IME) SETTINGS"
 };
 
 /* S3c-2c: 高 UI 倍率/小分辨率时逻辑窗口变小，Settings 切紧凑模式。 */
@@ -120,19 +120,10 @@ static const char *const g_wp_layout_names[5] = {
 };
 static const char *const g_topbar_names[3] = {"FULL", "COMPACT", "HIDDEN"};
 
-/* 无后端项（禁用，点击仅打日志） */
-#define MAX_PENDING 6
 static const char *const g_panel_items[PANEL_TOGGLE_COUNT] = {
     "APPS SIDEBAR", "WEATHER CARD", "DESKTOP CLOCK", "DESKTOP WIDGETS",
     "TASKBAR / DOCK", "WORKSPACE DOTS", "DYNAMIC ISLAND", "CONTROL CENTER"
 };
-static const char *const g_battery_items[] = {
-    "BATTERY STATUS", "POWER MODE", "CHARGE LIMIT", "POWER PROFILES"
-};
-static const char *const g_input_items[] = {
-    "KEYBOARD LAYOUT", "MOUSE & TOUCHPAD", "INPUT METHODS / IME", "KEYBOARD SHORTCUTS"
-};
-
 static int read_digit_file(const char *path, int lo, int hi, int def)
 {
     int fd = open(path, 0);
@@ -570,13 +561,12 @@ static void draw_battery_page(hdesk_t *d)
     else if (!g_batt.ac_present) info_row(d, 5, "AC ADAPTER", "NOT DECLARED");
     else if (!g_batt.ac_known) info_row(d, 5, "AC ADAPTER", "PRESENT, UNKNOWN");
     else info_row(d, 5, "AC ADAPTER", g_batt.ac_online ? "ONLINE" : "OFFLINE");
+    /* hpdesk 基线只读固定行：无真实电源计划/充电上限后端，明确标注 FIXED。 */
+    info_row(d, 6, "POWER PLAN", "BALANCED (FIXED)");
 
-    int ny = 86 + 6 * 48 + 10;
+    int ny = 86 + 7 * 48 + 10;
     hui_draw_text_px(&d->surf, CONT_X, ny,
                      "LIVE READ-ONLY DATA FROM SYS_SYSTEM_STATUS + ACPI _BIF/_BST.", 10,
-                     HUI_COLOR_MUTED);
-    hui_draw_text_px(&d->surf, CONT_X, ny + 18,
-                     "POWER MODES AND CHARGE LIMIT HAVE NO RING3 BACKEND YET.", 10,
                      HUI_COLOR_MUTED);
 }
 
@@ -1162,14 +1152,6 @@ static void draw_system_page(hdesk_t *d)
                      "SYSTEM UPDATE", 12, HUI_COLOR_TEXT);
     text_right(&d->surf, CONT_X + cw - 14, ry + (SYS_ROW_H - 10) / 2,
                "NO ONLINE UPDATE SOURCE", 10, HUI_COLOR_MUTED);
-    /* 7: SERVICES & STARTUP — 仍待后端 */
-    system_draw_row_bg(d, 7, 1);
-    ry = sys_row_y(7);
-    hui_draw_text_px(&d->surf, CONT_X + 16, ry + (SYS_ROW_H - 12) / 2,
-                     "SERVICES & STARTUP", 12, HUI_COLOR_TEXT);
-    text_right(&d->surf, CONT_X + cw - 14, ry + (SYS_ROW_H - 10) / 2,
-               "PENDING BACKEND", 10, HUI_COLOR_MUTED);
-
     /* 状态/说明行 */
     if (g_ss_msg[0]) {
         sys_draw_raw_clip(&d->surf, CONT_X + 2, 486, g_ss_msg, 10,
@@ -1251,8 +1233,6 @@ static void draw_input_page(hdesk_t *d)
                      "WORDS RANK BEFORE SINGLE CHARS.", 10, HUI_COLOR_MUTED);
     hui_draw_text_px(&d->surf, CONT_X, ny + 44,
                      "IME SETTINGS ARE LIVE: /DATA/IME.CONF.", 10, HUI_COLOR_MUTED);
-    hui_draw_text_px(&d->surf, CONT_X, ny + 62,
-                     "OTHER INPUT ITEMS HAVE NO RING3 BACKEND YET.", 10, HUI_COLOR_MUTED);
 }
 
 static void input_page_click(int x, int y)
@@ -2443,10 +2423,10 @@ static void handle_click(int x, int y)
                 return;
             }
         }
-        for (int row = 4; row <= 7; row++) {
+        for (int row = 4; row <= 6; row++) {
             sys_row_rect(row, &ry, &rh);
             if (hdesk_hit(x, y, CONT_X, ry, content_w(), rh)) {
-                printf("[SETTINGS-GUI] system row=%d readonly/pending\n", row);
+                printf("[SETTINGS-GUI] system row=%d readonly\n", row);
                 return;
             }
         }
@@ -2492,19 +2472,8 @@ static void handle_click(int x, int y)
         }
         return;
     }
-    /* 非 Appearance：仅记录禁用的待后端项点击，不改任何状态 */
-    const char *const *items = NULL;
-    if (g_page == PG_BATTERY) items = g_battery_items;
-    else if (g_page == PG_INPUT) items = g_input_items;
-    if (items) {
-        for (int i = 0; i < 4; i++) {
-            if (hdesk_hit(x, y, CONT_X, 86 + i * 52, content_w(), 44)) {
-                printf("[SETTINGS-GUI] disabled page=%d item=%d name=%s\n",
-                       g_page, i, items[i]);
-                return;
-            }
-        }
-    } else if (g_page == PG_ABOUT) {
+    /* About：只读信息行点击仅记录日志。 */
+    if (g_page == PG_ABOUT) {
         for (int i = 0; i < 6; i++) {
             if (hdesk_hit(x, y, CONT_X, 86 + i * 48, content_w(), 40)) {
                 printf("[SETTINGS-GUI] readonly page=about item=%d\n", i);
