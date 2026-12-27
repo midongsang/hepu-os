@@ -1,0 +1,29 @@
+SWITCH ctrl-2 0 -> 1 attempt 1
+LAUNCH M traym wins=('1', '1', '1')
+LAUNCH N trayn wins=('2', '2', '1')
+SWITCH ctrl-1 1 -> 0 attempt 1
+LAUNCH A traya wins=('3', '3', '0')
+LAUNCH B trayb wins=('4', '4', '0')
+LAUNCH C trayc wins=('5', '5', '0')
+LAUNCH D trayd wins=('6', '6', '0')
+LAUNCH E traye wins=('7', '7', '0')
+LAUNCH F trayf wins=('8', '8', '0')
+LAUNCH G trayg wins=('9', '9', '0')
+LAUNCH H trayh wins=('10', '10', '0')
+LAUNCH I trayi wins=('11', '11', '0')
+LAUNCH J trayj wins=('12', '12', '0')
+LAUNCH K trayk wins=('13', '13', '0')
+LAUNCH L trayl wins=('14', '14', '0')
+CONNECTS total=14
+SHOT 01-desktop-14-windows
+SHOT 02-tray-top-1-12-of-14
+SHOT 03-tray-wheel-scroll-1
+SHOT 04-tray-wheel-scroll-2-of-14
+CROSS_WS_FOCUS win=1 ws=1 ok
+SHOT 05-tray-focus-cross-ws1-raised
+SWITCH ctrl-1 1 -> 0 attempt 2
+SHOT 06-tray-reopen-reset-top
+SHOT 07-tray-key-scroll-2
+SHOT 08-tray-esc-closed
+ERR_COUNT 0
+OK TRAY

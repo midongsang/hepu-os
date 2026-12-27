@@ -1,0 +1,15 @@
+# tray fixture external apps (14)
+traya	TrayA	app	native64	display	/data/apps/traya/hello-gui.elf		tray-demo	
+trayb	TrayB	app	native64	display	/data/apps/trayb/hello-gui.elf		tray-demo	
+trayc	TrayC	app	native64	display	/data/apps/trayc/hello-gui.elf		tray-demo	
+trayd	TrayD	app	native64	display	/data/apps/trayd/hello-gui.elf		tray-demo	
+traye	TrayE	app	native64	display	/data/apps/traye/hello-gui.elf		tray-demo	
+trayf	TrayF	app	native64	display	/data/apps/trayf/hello-gui.elf		tray-demo	
+trayg	TrayG	app	native64	display	/data/apps/trayg/hello-gui.elf		tray-demo	
+trayh	TrayH	app	native64	display	/data/apps/trayh/hello-gui.elf		tray-demo	
+trayi	TrayI	app	native64	display	/data/apps/trayi/hello-gui.elf		tray-demo	
+trayj	TrayJ	app	native64	display	/data/apps/trayj/hello-gui.elf		tray-demo	
+trayk	TrayK	app	native64	display	/data/apps/trayk/hello-gui.elf		tray-demo	
+trayl	TrayL	app	native64	display	/data/apps/trayl/hello-gui.elf		tray-demo	
+traym	TrayM	app	native64	display	/data/apps/traym/hello-gui.elf		tray-demo	
+trayn	TrayN	app	native64	display	/data/apps/trayn/hello-gui.elf		tray-demo	

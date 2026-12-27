@@ -1,0 +1,5 @@
+64fd5b9cc892e14324e602134139368b7af43979d1f3bb204ed3198aef4c6557  docs/status/evidence-hpdesk-p3-tray-scroll-2026-12-28/run_tray.py
+d102be4b48045883a894588831d26249d1eeca81b547b5f32cc981697c6cf6ed  docs/status/evidence-hpdesk-p3-tray-scroll-2026-12-28/mkfix_tray.sh
+6e264b786f43e6e71478841ad91a9d7958085084862c7a365213b7fa9dd0d159  docs/status/evidence-hpdesk-p3-tray-scroll-2026-12-28/registry.tsv
+7adb63ca1fb6d674f9df1492049e61fbc1669d8781e89eafb260e147f178dc99  docs/status/evidence-hpdesk-p3-tray-scroll-2026-12-28/serial.log
+d8ac4a97eaff688e2b68001d53d9d7743de46f8440de4ffffe47d1e096b794bf  docs/status/evidence-hpdesk-p3-tray-scroll-2026-12-28/stdout.out
