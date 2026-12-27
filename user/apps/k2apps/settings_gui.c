@@ -67,6 +67,24 @@ static const char *const g_panel_paths[6] = {
     "/data/k2_panel_clock", "/data/k2_panel_widgets",
     "/data/k2_panel_taskbar", "/data/k2_panel_wsdots"
 };
+/* S3e-3: Dock 宽/高/图标（单字节选项索引，写盘后 desk_shell 16 tick 热更新）。 */
+static int g_dock_idx[3] = {2, 1, 2};
+static const char *const g_dock_items[3] = {
+    "DOCK WIDTH", "DOCK HEIGHT", "DOCK ICON SIZE"
+};
+static const char *const g_dock_paths[3] = {
+    "/data/k2_dock_width", "/data/k2_dock_height", "/data/k2_dock_icon"
+};
+static const int g_dock_w_opts[5] = {320, 360, 400, 440, 480};
+static const int g_dock_h_opts[4] = {56, 64, 72, 80};
+static const int g_dock_i_opts[4] = {36, 40, 44, 48};
+static int dock_opt_count(int i) { return i == 0 ? 5 : 4; }
+static int dock_opt_val(int i, int idx)
+{
+    if (i == 0) return g_dock_w_opts[idx % 5];
+    if (i == 1) return g_dock_h_opts[idx % 4];
+    return g_dock_i_opts[idx % 4];
+}
 /* S3b-3: Accounts 真实后端（状态/本地账户列表/改密表单）。 */
 static hepu_auth_status_t g_acct_st;
 static hepu_auth_list_t g_acct_list;
@@ -156,6 +174,13 @@ static void write_panel_flag(int i, int v)
     b[0] = v ? '1' : '0'; b[1] = 0;
     int fd = open(g_panel_paths[i], O_WRONLY | O_CREAT);
     if (fd >= 0) { write(fd, b, 1); close(fd); }
+}
+
+static void dock_load_cfg(void)
+{
+    g_dock_idx[0] = read_digit_file(g_dock_paths[0], 0, 4, 2);
+    g_dock_idx[1] = read_digit_file(g_dock_paths[1], 0, 3, 1);
+    g_dock_idx[2] = read_digit_file(g_dock_paths[2], 0, 3, 2);
 }
 
 static int fetch_system_status(hepu_system_status_t *out)
@@ -552,52 +577,75 @@ static void draw_battery_page(hdesk_t *d)
                      HUI_COLOR_MUTED);
 }
 
+/* S3e-3: 10 行（6 开关 + NOTIFICATIONS + Dock WIDTH/HEIGHT/ICON）统一紧凑行高，
+ * 100% 非紧凑窗口也完整显示；200% 紧凑模式由 compact_scroll_max 滚动。 */
 static void panel_row_geom(int i, int *x, int *y, int *w, int *h)
 {
-    int cmp = settings_compact();
     *x = CONT_X;
-    *y = cmp ? 70 + i * 40 : 86 + i * 48;
+    *y = 70 + i * 40;
     *w = content_w();
-    *h = cmp ? 34 : 40;
+    *h = 34;
 }
 
 static void draw_panels_page(hdesk_t *d)
 {
     int cmp = settings_compact();
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 7; i++) {
         int x, y, w, h;
         panel_row_geom(i, &x, &y, &w, &h);
         hdesk_fill_rect(d, x, y, w, h, HUI_COLOR_ROW);
         hdesk_draw_frame(d, x, y, w, h, 1, HUI_COLOR_BORDER);
-        hui_draw_text_px(&d->surf, x + 12, y + (cmp ? 10 : 13),
-                         g_panel_items[i], cmp ? 10 : 12, HUI_COLOR_TEXT);
-        int pw = 54, ph = 22;
-        int px = x + w - 12 - pw, py = y + (h - ph) / 2;
-        int on = g_panel_on[i];
-        hdesk_fill_rect(d, px, py, pw, ph, on ? HUI_COLOR_ACCENT : HUI_COLOR_BTN);
-        hdesk_draw_frame(d, px, py, pw, ph, 1, on ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
-        hui_draw_text_center_px(&d->surf, px, py + 6, pw, on ? "ON" : "OFF", 10,
-                                on ? hui_color_on_accent(HUI_COLOR_ACCENT)
-                                   : HUI_COLOR_MUTED);
+        int lf = cmp ? 10 : 11;
+        int lh = cmp ? 8 : 9;
+        if (i < 6) {
+            hui_draw_text_px(&d->surf, x + 12, y + 10, g_panel_items[i],
+                             lf, HUI_COLOR_TEXT);
+            int pw = 54, ph = 22;
+            int px = x + w - 12 - pw, py = y + (h - ph) / 2;
+            int on = g_panel_on[i];
+            hdesk_fill_rect(d, px, py, pw, ph, on ? HUI_COLOR_ACCENT : HUI_COLOR_BTN);
+            hdesk_draw_frame(d, px, py, pw, ph, 1, on ? HUI_COLOR_ACCENT : HUI_COLOR_BORDER);
+            hui_draw_text_center_px(&d->surf, px, py + 6, pw, on ? "ON" : "OFF", 10,
+                                    on ? hui_color_on_accent(HUI_COLOR_ACCENT)
+                                       : HUI_COLOR_MUTED);
+        } else {
+            hui_draw_text_px(&d->surf, x + 12, y + 4, g_panel_items[6],
+                             lf, HUI_COLOR_TEXT);
+            hui_draw_text_px(&d->surf, x + 12, y + 18,
+                             "TOAST CORNER - CLICK TO CYCLE", lh,
+                             HUI_COLOR_ACCENT);
+            text_right(&d->surf, x + w - 12, y + 11,
+                       g_notif_pos_names[g_notif_pos % 4], lf, HUI_COLOR_TEXT);
+        }
     }
-    int x, y, w, h;
-    panel_row_geom(6, &x, &y, &w, &h);
-    hdesk_fill_rect(d, x, y, w, h, HUI_COLOR_ROW);
-    hdesk_draw_frame(d, x, y, w, h, 1, HUI_COLOR_BORDER);
-    hui_draw_text_px(&d->surf, x + 12, y + (cmp ? 5 : 8), g_panel_items[6],
-                     cmp ? 10 : 12, HUI_COLOR_TEXT);
-    hui_draw_text_px(&d->surf, x + 12, y + (cmp ? 18 : 23),
-                     "TOAST CORNER - CLICK TO CYCLE", cmp ? 8 : 9,
-                     HUI_COLOR_ACCENT);
-    text_right(&d->surf, x + w - 12, y + (cmp ? 10 : 14),
-               g_notif_pos_names[g_notif_pos % 4], cmp ? 10 : 12, HUI_COLOR_TEXT);
-    int ny = cmp ? 70 + 7 * 40 + 4 : 86 + 7 * 48 + 8;
+    /* S3e-3: Dock 三个尺寸行，点击整行循环下一个预设；值写盘后桌面即时刷新。 */
+    for (int k = 0; k < 3; k++) {
+        int x, y, w, h;
+        panel_row_geom(7 + k, &x, &y, &w, &h);
+        hdesk_fill_rect(d, x, y, w, h, HUI_COLOR_ROW);
+        hdesk_draw_frame(d, x, y, w, h, 1, HUI_COLOR_BORDER);
+        hui_draw_text_px(&d->surf, x + 12, y + 4, g_dock_items[k],
+                         cmp ? 10 : 11, HUI_COLOR_TEXT);
+        hui_draw_text_px(&d->surf, x + 12, y + 18,
+                         "CLICK TO CYCLE - LIVE", cmp ? 8 : 9, HUI_COLOR_ACCENT);
+        char val[24];
+        int p = 0;
+        itoa(dock_opt_val(k, g_dock_idx[k]), val, 10);
+        while (val[p]) p++;
+        append_txt(val, &p, (int)sizeof(val), " PX");
+        text_right(&d->surf, x + w - 12, y + 11, val,
+                   cmp ? 10 : 11, HUI_COLOR_TEXT);
+    }
+    int ny = 70 + 10 * 40 + 4;
     hui_draw_text_px(&d->surf, CONT_X, ny,
                      "PANEL SWITCHES ARE LIVE: /DATA/K2_PANEL_* (DESKTOP APPLIES WITHIN 1 S).",
-                     cmp ? 8 : 10, HUI_COLOR_MUTED);
-    hui_draw_text_px(&d->surf, CONT_X, ny + (cmp ? 14 : 18),
+                     cmp ? 8 : 9, HUI_COLOR_MUTED);
+    hui_draw_text_px(&d->surf, CONT_X, ny + (cmp ? 13 : 15),
+                     "DOCK WIDTH / HEIGHT / ICON: CLICK ROW TO CYCLE - LIVE VIA /DATA/K2_DOCK_*.",
+                     cmp ? 8 : 9, HUI_COLOR_MUTED);
+    hui_draw_text_px(&d->surf, CONT_X, ny + (cmp ? 26 : 30),
                      "WORKSPACE DOTS AND WIDGET WORKSPACE BOXES BOTH SWITCH DESKTOPS.",
-                     cmp ? 8 : 10, HUI_COLOR_MUTED);
+                     cmp ? 8 : 9, HUI_COLOR_MUTED);
 }
 
 /* ===================== S3b-4 / S3d-2: System 页真实后端 ===================== */
@@ -1982,7 +2030,7 @@ static int settings_content_bottom(void)
     case PG_APPEARANCE:
         return 540;
     case PG_PANELS:
-        return settings_compact() ? 70 + 7 * 40 + 36 : 470;
+        return 70 + 10 * 40 + 48;
     default:
         return 500;
     }
@@ -2360,22 +2408,30 @@ static void handle_click(int x, int y)
         return;
     }
     if (g_page == PG_PANELS) {
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < 10; i++) {
             int rx, ry, rw, rh;
             panel_row_geom(i, &rx, &ry, &rw, &rh);
             if (hdesk_hit(x, y, rx, ry, rw, rh)) {
-                if (i == 6) {
+                if (i < 6) {
+                    g_panel_on[i] = g_panel_on[i] ? 0 : 1;
+                    write_panel_flag(i, g_panel_on[i]);
+                    g_need_draw = 1;
+                    printf("[SETTINGS-GUI] panel=%d name=%s value=%d path=%s\n",
+                           i, g_panel_items[i], g_panel_on[i], g_panel_paths[i]);
+                } else if (i == 6) {
                     g_notif_pos = (g_notif_pos + 1) % 4;
                     write_notif_pos(g_notif_pos);
                     g_need_draw = 1;
                     printf("[SETTINGS-GUI] notif_pos=%d name=%s\n",
                            g_notif_pos, g_notif_pos_names[g_notif_pos]);
                 } else {
-                    g_panel_on[i] = g_panel_on[i] ? 0 : 1;
-                    write_panel_flag(i, g_panel_on[i]);
+                    int k = i - 7;
+                    g_dock_idx[k] = (g_dock_idx[k] + 1) % dock_opt_count(k);
+                    write_digit_file(g_dock_paths[k], g_dock_idx[k]);
                     g_need_draw = 1;
-                    printf("[SETTINGS-GUI] panel=%d name=%s value=%d path=%s\n",
-                           i, g_panel_items[i], g_panel_on[i], g_panel_paths[i]);
+                    printf("[SETTINGS-GUI] dock=%s idx=%d px=%d path=%s\n",
+                           g_dock_items[k], g_dock_idx[k],
+                           dock_opt_val(k, g_dock_idx[k]), g_dock_paths[k]);
                 }
                 return;
             }
@@ -2432,16 +2488,18 @@ int main(void)
     g_topbar = read_topbar();
     g_notif_pos = read_notif_pos();
     for (int i = 0; i < 6; i++) g_panel_on[i] = read_panel_flag(i);
+    dock_load_cfg();
     poll_battery_status(0);
     accounts_refresh();
     hui_display_cfg_load(&g_disp_cfg);
     hui_theme_apply(g_theme);
     draw_page(&d);
     hdesk_commit(&d);
-    printf("[SETTINGS-GUI] READY pid=%d page=%d pages=%d theme=%d wallpaper=%d layout=%d topbar=%d panels=%d%d%d%d%d%d\n",
+    printf("[SETTINGS-GUI] READY pid=%d page=%d pages=%d theme=%d wallpaper=%d layout=%d topbar=%d panels=%d%d%d%d%d%d dock=%d%d%d\n",
            getpid(), g_page, PG_COUNT, g_theme, g_wallpaper, g_layout, g_topbar,
            g_panel_on[0], g_panel_on[1], g_panel_on[2], g_panel_on[3],
-           g_panel_on[4], g_panel_on[5]);
+           g_panel_on[4], g_panel_on[5],
+           g_dock_idx[0], g_dock_idx[1], g_dock_idx[2]);
 
     int quit = 0, ticks = 0, prev_buttons = 0;
     while (!quit) {

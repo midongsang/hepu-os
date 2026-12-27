@@ -1,0 +1,18 @@
+set -e
+cd /tmp/s3e3
+/usr/sbin/debugfs -R "dump /etc/hepushell/config.hsqml /tmp/s3e3/config.hsqml" build/rootfs.ext2 >/dev/null 2>&1
+sed -i 's/skip_oobe: 0/skip_oobe: 1/' config.hsqml
+cp build/rootfs.ext2 rootfs_base.ext2
+/usr/sbin/debugfs -w -R "rm /etc/hepushell/config.hsqml" rootfs_base.ext2 >/dev/null 2>&1
+/usr/sbin/debugfs -w -R "write /tmp/s3e3/config.hsqml /etc/hepushell/config.hsqml" rootfs_base.ext2 >/dev/null 2>&1
+cp rootfs_base.ext2 rootfs_persist.ext2
+printf '3' > fw; printf '2' > fh; printf '3' > fi
+for pair in "fw:/data/k2_dock_width" "fh:/data/k2_dock_height" "fi:/data/k2_dock_icon"; do f=${pair%%:*}; dst=${pair#*:}; /usr/sbin/debugfs -w -R "write /tmp/s3e3/$f $dst" rootfs_persist.ext2 >/dev/null 2>&1; done
+cp rootfs_base.ext2 rootfs_200zh.ext2
+printf '200' > fscale; printf 'zh\n' > flang
+/usr/sbin/debugfs -w -R "write /tmp/s3e3/fscale /data/k2_uiscale" rootfs_200zh.ext2 >/dev/null 2>&1
+/usr/sbin/debugfs -w -R "write /tmp/s3e3/flang /lang.conf" rootfs_200zh.ext2 >/dev/null 2>&1
+cp hepu.img test_default.img; dd if=rootfs_base.ext2 of=test_default.img bs=512 seek=13000 conv=notrunc status=none
+cp hepu.img test_persist.img; dd if=rootfs_persist.ext2 of=test_persist.img bs=512 seek=13000 conv=notrunc status=none
+cp hepu.img test_200zh.img; dd if=rootfs_200zh.ext2 of=test_200zh.img bs=512 seek=13000 conv=notrunc status=none
+echo FIXTURES_OK

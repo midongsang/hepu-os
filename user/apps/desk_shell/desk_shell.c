@@ -81,6 +81,14 @@ typedef struct {
 #define CC_W 400
 #define CC_H 520
 #define POWER_MENU_W 200
+/* S3e-3: hpdesk hs_dock_render 同源悬停展开图标 Dock。
+ * 面板开关 TASKBAR / DOCK 同时控制窗口任务条与图标 Dock；默认几何来自
+ * hpdesk qml（400x64、底边距 12、图标 44），宽高/图标由 Settings Panels 持久化。 */
+#define DOCK_HOVER_ZONE 60
+#define DOCK_MARGIN_BOTTOM 12
+#define DOCK_APP_COUNT 7
+#define DOCK_HANDLE_W 120
+#define DOCK_HANDLE_H 6
 
 typedef struct {
     int used;
@@ -272,6 +280,17 @@ static int g_panel_clock = 1;
 static int g_panel_widgets = 1;
 static int g_panel_taskbar = 1;
 static int g_panel_wsdots = 1;
+/* S3e-3: Dock 尺寸索引（0..N-1）与像素值；/data/k2_dock_width|height|icon 单字节索引。 */
+static int g_dock_cfg_idx[3] = {2, 1, 2};
+static int g_dock_w = 400, g_dock_h = 64, g_dock_icon = 44;
+static const char *const g_dock_cfg_paths[3] = {
+    "/data/k2_dock_width", "/data/k2_dock_height", "/data/k2_dock_icon"
+};
+static const int g_dock_w_opts[5] = {320, 360, 400, 440, 480};
+static const int g_dock_h_opts[4] = {56, 64, 72, 80};
+static const int g_dock_i_opts[4] = {36, 40, 44, 48};
+/* hpdesk HEPU_APP_LIST dock_rank 1..8 中 ring3 已内置的应用（Browser 未内置跳过）。 */
+static const int g_dock_apps[DOCK_APP_COUNT] = {0, 1, 3, 6, 5, 4, 7};
 static const char *const g_panel_paths[6] = {
     "/data/k2_panel_sidebar", "/data/k2_panel_weather",
     "/data/k2_panel_clock", "/data/k2_panel_widgets",
@@ -971,7 +990,9 @@ static void snap_rect(int mode, int *rx, int *ry, int *rw, int *rh)
     if (*rh < 80) *rh = 80;
 }
 
-/* 底部工作区指示条：4 枚胶囊，当前工作区加宽（hpdesk 语义）。 */
+/* 底部工作区指示条：4 枚胶囊，当前工作区加宽（hpdesk 语义）。
+ * S3e-3: 保持在屏幕底边上方 5px（Dock 容器底边距 12px），展开时不会被
+ * Dock 覆盖；点击命中区在 dock_visible_now 中排除，避免误触展开。 */
 static void ws_dot_rect(int slot, int *rx, int *ry, int *rw, int *rh)
 {
     int y = (int)g_fh - 11;
@@ -991,8 +1012,102 @@ static int hit_ws_dot(int x, int y)
     return -1;
 }
 
+static void taskbar_metrics(int *sx, int *sy, int *sw, int *sh, int *chipw);
+static int hit_weather_card(int x, int y);
+
+/* S3e-3: 1024x768@100% 等足够高的逻辑屏把任务条抬到 Dock 最大高度之上；
+ * 高缩放/小屏（逻辑高 <700）保持底部任务条，否则会盖住设置窗口主体。 */
+static int dock_taskbar_lifted(void)
+{
+    return (int)g_fh >= 700;
+}
+
+/* S3e-3 Dock 几何：隐藏态只画底部 120x6 把手；鼠标进入底部 60px 悬停区展开。
+ * 图标底边对齐、鼠标水平距离 110px 内线性放大最多 base/2（hpdesk 同源）。
+ * 高缩放紧凑布局下任务条/工作区点在悬停区内时抑制展开，保证可点击。 */
+static int dock_visible_now(void)
+{
+    if (!g_panel_taskbar || g_sidebar_open) return 0;
+    if (g_cursor_y <= (int)g_fh - DOCK_HOVER_ZONE) return 0;
+    if (hit_ws_dot(g_cursor_x, g_cursor_y) >= 0) return 0;
+    /* 200% 紧凑逻辑屏上 Dock 会与右下天气卡横向重叠；鼠标在天气卡上时不展开，
+     * 移入卡片即收起 Dock，保证“更换”等控件鼠标可点。 */
+    if (hit_weather_card(g_cursor_x, g_cursor_y)) return 0;
+    if (count_ws_wins() > 0) {
+        int sx, sy, sw, sh;
+        taskbar_metrics(&sx, &sy, &sw, &sh, 0);
+        if (in_rect(g_cursor_x, g_cursor_y, sx - 2, sy - 2, sw + 4, sh + 4))
+            return 0;
+    }
+    return 1;
+}
+
+static int dock_effective_icon(void)
+{
+    int base = g_dock_icon;
+    int fit = (g_dock_w - (DOCK_APP_COUNT + 1) * 2) / DOCK_APP_COUNT;
+    if (fit < 16) fit = 16;
+    if (base > fit) base = fit;
+    if (base < 16) base = 16;
+    return base;
+}
+
+static void dock_slot_cx(int i, int base, int spacing, int *cx)
+{
+    int dock_x = ((int)g_fw - g_dock_w) / 2;
+    *cx = dock_x + spacing + i * (base + spacing) + base / 2;
+}
+
+static int dock_calc_extra(int cx, int base)
+{
+    int range = 110;
+    int d = g_cursor_x - cx;
+    if (d < 0) d = -d;
+    if (d >= range) return 0;
+    return (range - d) * (base / 2) / range;
+}
+
+static int dock_max_extra(int base, int spacing)
+{
+    int m = 0;
+    for (int i = 0; i < DOCK_APP_COUNT; i++) {
+        int cx;
+        dock_slot_cx(i, base, spacing, &cx);
+        int e = dock_calc_extra(cx, base);
+        if (e > m) m = e;
+    }
+    return m;
+}
+
+/* 返回 g_app_paths 索引；-1 非 Dock 区域。Dock 可见时先于任务栏/窗口命中和绘制。 */
+static int hit_dock(int x, int y)
+{
+    if (!dock_visible_now()) return -1;
+    int base = dock_effective_icon();
+    int spacing = (g_dock_w - DOCK_APP_COUNT * base) / (DOCK_APP_COUNT + 1);
+    if (spacing < 0) spacing = 0;
+    int max_extra = dock_max_extra(base, spacing);
+    int dock_h = g_dock_h + max_extra;
+    int dock_y = (int)g_fh - dock_h - DOCK_MARGIN_BOTTOM;
+    if (x < ((int)g_fw - g_dock_w) / 2 || x >= ((int)g_fw - g_dock_w) / 2 + g_dock_w)
+        return -1;
+    if (y < dock_y || y > (int)g_fh - DOCK_MARGIN_BOTTOM)
+        return -1;
+    int best = -1, best_dist = 0x7FFFFFFF;
+    for (int i = 0; i < DOCK_APP_COUNT; i++) {
+        int cx;
+        dock_slot_cx(i, base, spacing, &cx);
+        int d = x - cx;
+        if (d < 0) d = -d;
+        int sz = base + dock_calc_extra(cx, base);
+        if (d <= sz / 2 && d < best_dist) { best = i; best_dist = d; }
+    }
+    return best >= 0 ? g_dock_apps[best] : -2;
+}
+
 /* Taskbar appears only while current workspace has windows (hpdesk style).
- * 16 窗口时自动压缩 chip 宽度，不挤出屏幕。 */
+ * 16 窗口时自动压缩 chip 宽度，不挤出屏幕。
+ * S3e-3：Dock 启用时任务条固定在 Dock 最大放大高度之上，悬停展开不互相遮挡。 */
 static void taskbar_metrics(int *sx, int *sy, int *sw, int *sh, int *chipw)
 {
     int n = count_ws_wins();
@@ -1008,6 +1123,8 @@ static void taskbar_metrics(int *sx, int *sy, int *sw, int *sh, int *chipw)
     int total = pad * 2 + (n > 0 ? n * cw + (n - 1) * gap : 0);
     if (sx) *sx = ((int)g_fw - total) / 2;
     if (sy) *sy = (int)g_fh - 48;
+    if (sy && g_panel_taskbar && dock_taskbar_lifted())
+        *sy = (int)g_fh - DOCK_MARGIN_BOTTOM - g_dock_h - g_dock_icon / 2 - 40;
     if (sw) *sw = total;
     if (sh) *sh = 32;
     if (chipw) *chipw = cw;
@@ -2542,6 +2659,8 @@ static void handle_input(void)
             /* 右键：窗口内容区转发给应用（文件管理器属性菜单等）；标题栏、
              * 窗口边缘/桌面空白才打开合成器上下文菜单（单层，贴边翻转）。 */
             if (right_down) {
+                /* S3e-3: Dock 可见时右键不穿透到桌面上下文菜单。 */
+                if (hit_dock(ev.x, ev.y) != -1) { g_redraw = 1; continue; }
                 printf("[DESK-SHELL] right click at=%d,%d ctx_open=%d\n",
                        ev.x, ev.y, g_ctx.open);
                 if (g_ctx.open) {
@@ -2767,6 +2886,19 @@ static void handle_input(void)
                 }
 
                 if (topbar_handle_down(ev.x, ev.y)) {
+                    g_redraw = 1;
+                    continue;
+                }
+
+                /* S3e-3: Dock 在悬停可见时优先于任务栏/窗口；背景点击一并吞掉。 */
+                int dk = hit_dock(ev.x, ev.y);
+                if (dk != -1) {
+                    if (dk >= 0) {
+                        printf("[DESK-SHELL] dock icon clicked app_idx=%d app=%s\n",
+                               dk, g_app_paths[dk]);
+                        launch_app(g_app_paths[dk]);
+                    }
+                    g_drag_id = 0;
                     g_redraw = 1;
                     continue;
                 }
@@ -3570,6 +3702,41 @@ static int read_digit_file(const char *path, int lo, int hi, int def)
     close(fd);
     if (n == 1 && c >= '0' + lo && c <= '0' + hi) return c - '0';
     return def;
+}
+
+/* S3e-3: Dock 宽/高/图标配置（Settings Panels 写单字节选项索引）。 */
+static void dock_apply_cfg(void)
+{
+    g_dock_w = g_dock_w_opts[g_dock_cfg_idx[0]];
+    g_dock_h = g_dock_h_opts[g_dock_cfg_idx[1]];
+    g_dock_icon = g_dock_i_opts[g_dock_cfg_idx[2]];
+}
+
+static void dock_prefs_load(void)
+{
+    g_dock_cfg_idx[0] = read_digit_file(g_dock_cfg_paths[0], 0, 4, 2);
+    g_dock_cfg_idx[1] = read_digit_file(g_dock_cfg_paths[1], 0, 3, 1);
+    g_dock_cfg_idx[2] = read_digit_file(g_dock_cfg_paths[2], 0, 3, 2);
+    dock_apply_cfg();
+    printf("[DESK-SHELL] dock prefs width=%d height=%d icon=%d idx=%d%d%d (persist=1)\n",
+           g_dock_w, g_dock_h, g_dock_icon,
+           g_dock_cfg_idx[0], g_dock_cfg_idx[1], g_dock_cfg_idx[2]);
+}
+
+static int dock_prefs_poll(void)
+{
+    int v[3];
+    v[0] = read_digit_file(g_dock_cfg_paths[0], 0, 4, 2);
+    v[1] = read_digit_file(g_dock_cfg_paths[1], 0, 3, 1);
+    v[2] = read_digit_file(g_dock_cfg_paths[2], 0, 3, 2);
+    if (v[0] == g_dock_cfg_idx[0] && v[1] == g_dock_cfg_idx[1] &&
+        v[2] == g_dock_cfg_idx[2]) return 0;
+    g_dock_cfg_idx[0] = v[0]; g_dock_cfg_idx[1] = v[1]; g_dock_cfg_idx[2] = v[2];
+    dock_apply_cfg();
+    printf("[DESK-SHELL] dock prefs width=%d height=%d icon=%d idx=%d%d%d source=settings\n",
+           g_dock_w, g_dock_h, g_dock_icon, v[0], v[1], v[2]);
+    g_redraw = 1;
+    return 1;
 }
 
 /* hpdesk sidebar_collapsed 同义持久化：/data/k2_sidebar_open 0(收起)/1(展开)。 */
@@ -6479,6 +6646,66 @@ static void draw_taskbar(void)
     }
 }
 
+/* S3e-3: hpdesk hs_dock_render 同源图标 Dock。
+ * 隐藏态底部居中 120x6 把手；鼠标进入底部 60 逻辑像素后展开，图标随
+ * 指针水平距离放大并底边对齐；背景使用阴影 + 半透明暖色 + 顶部高光。 */
+static void draw_dock(void)
+{
+    if (!g_panel_taskbar) return;
+    int fw = (int)g_fw, fh = (int)g_fh;
+    /* 紧凑屏展开侧栏横向盖住底部把手时，不画被遮住一半的把手/ Dock。 */
+    if (g_sidebar_open && SIDE_X + SIDE_W > (fw - DOCK_HANDLE_W) / 2) return;
+    int handle_y = fh - DOCK_MARGIN_BOTTOM - DOCK_HANDLE_H;
+    if (!dock_visible_now()) {
+        /* 紧凑布局下位于任务条同一纵向带时由任务条代表底部入口，避免叠画。 */
+        if (!dock_taskbar_lifted() && count_ws_wins() > 0) return;
+        int hx = (fw - DOCK_HANDLE_W) / 2;
+        if (g_disp_cfg.shadow)
+            fill_round_rect_blend(&g_surf, hx + 2, handle_y + 3, DOCK_HANDLE_W,
+                                  DOCK_HANDLE_H, 3, 0x000000, 40);
+        fill_round_rect_blend(&g_surf, hx, handle_y, DOCK_HANDLE_W, DOCK_HANDLE_H,
+                              3, g_pal.window, 224);
+        draw_round_outline(&g_surf, hx, handle_y, DOCK_HANDLE_W, DOCK_HANDLE_H,
+                           3, g_pal.border);
+        fill_round_rect(&g_surf, hx + (DOCK_HANDLE_W - 40) / 2, handle_y + 1,
+                        40, DOCK_HANDLE_H - 2, 2, g_pal.accent);
+        return;
+    }
+
+    int base = dock_effective_icon();
+    int spacing = (g_dock_w - DOCK_APP_COUNT * base) / (DOCK_APP_COUNT + 1);
+    if (spacing < 0) spacing = 0;
+    int max_extra = dock_max_extra(base, spacing);
+    int dock_h = g_dock_h + max_extra;
+    int dock_y = fh - dock_h - DOCK_MARGIN_BOTTOM;
+    int dock_x = (fw - g_dock_w) / 2;
+    int radius = 18;
+
+    if (g_disp_cfg.shadow)
+        fill_round_rect_blend(&g_surf, dock_x + 3, dock_y + 5, g_dock_w, dock_h,
+                              radius, 0x000000, 56);
+    fill_round_rect_blend(&g_surf, dock_x, dock_y, g_dock_w, dock_h,
+                          radius, g_pal.window, 232);
+    draw_round_outline(&g_surf, dock_x, dock_y, g_dock_w, dock_h,
+                       radius, g_pal.border);
+    fill_round_rect_blend(&g_surf, dock_x + 18, dock_y + 1, g_dock_w - 36, 1,
+                          0, 0x00FFFFFFu, 64);
+
+    int baseline = fh - DOCK_MARGIN_BOTTOM - 8;
+    for (int i = 0; i < DOCK_APP_COUNT; i++) {
+        int cx;
+        dock_slot_cx(i, base, spacing, &cx);
+        int sz = base + dock_calc_extra(cx, base);
+        int ix = cx - sz / 2;
+        int iy = baseline - sz;
+        fill_round_rect(&g_surf, ix, iy, sz, sz, 10, g_pal.accent);
+        draw_round_outline(&g_surf, ix, iy, sz, sz, 10, g_pal.tileglyph);
+        int isz = sz * 3 / 4;
+        hui_icon_bmp(&g_surf, ix + (sz - isz) / 2, iy + (sz - isz) / 2,
+                     isz, g_pal.tileglyph, g_app_icons[g_dock_apps[i]]);
+    }
+}
+
 static int runapp_wrap_lines(char lines[4][128], int maxw)
 {
     const char *p = g_ext_err;
@@ -7509,6 +7736,7 @@ static void draw_frame(void)
     if (!full) {
         draw_taskbar();
         draw_bottom_indicator();
+        draw_dock();
         draw_topbar();
         if (g_sidebar_open) draw_sidebar();
     }
@@ -7597,6 +7825,7 @@ int main(void)
     ensure_wallpaper_schema();
     load_desktop_prefs();
     load_panel_prefs();
+    dock_prefs_load();
     weather_poll();
     auth_refresh_status();
     printf("[DESK-SHELL] auth status=%s user=%s role=%d\n",
@@ -7654,6 +7883,7 @@ int main(void)
             /* S3c-2c: Settings 写 /data/k2_uiscale 后即时重排/重绘。 */
             ui_scale_poll(0);
             panel_prefs_poll();
+            dock_prefs_poll();
             weather_poll();
         }
         if (ticks > 0 && (ticks % 300) == 0 && g_panel_widgets && !g_locked)
