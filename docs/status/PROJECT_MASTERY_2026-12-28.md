@@ -135,7 +135,7 @@ source_of_truth: kernel/arch/x86_64/Makefile
 ## 7. 文档与工作流规则（修之前必须遵守）
 
 - `tools/check_docs.py`：带 frontmatter 文档 `sys_version` 必须等于 `VERSIONING.md` 的 `0.69.1`（规则 1）；相对 `.md` 链接必须可解析（historical 豁免规则 1/3 但规则 2 不豁免，除 archive/history）；`status=active` 正文不得自称 `V\d+\.\d+` 为当前版本（DOC-06 只能以 0.69.3 候选表述）；active 含未实现类标记会告警；`planning/`、`status/` 顶层必须有 frontmatter；新增/改 frontmatter 后跑 `python3 tools/gen_docs_index.py`（`--check` 必须 PASS）。
-- 文档边界：`architecture/OVERVIEW.md`、`KERNEL.md` 为现状权威；`ARCHITECTURE_LAYERS`/`DESKTOP_SHELL`/`GRAPHICS`/`GUIS`/`KERNEL_SCOPE`/`UNIFIED_SOURCE_TREE`/`DYNAMIC_LINKING`/`INSTALL` 等已归档 `historical`；`DESIGN.md` 是设计叙述不是现状清单（本轮已对 §12/§14.1/§15.1 加注）；`ANTI_BURDEN`/`SHELL_DESIGN`/`GRAPHICS_BOUNDARY`/`BOOTLOADER_DECISION_LIMINE` 等已加 2026-12-28 时点注记。
+- 文档边界：`architecture/OVERVIEW.md`、`KERNEL.md` 为现状权威；`ARCHITECTURE_LAYERS`/`DESKTOP_SHELL`/`GRAPHICS`/`GUIS`/`KERNEL_SCOPE`/`UNIFIED_SOURCE_TREE`/`DYNAMIC_LINKING`/`INSTALL` 等已归档 `historical`；`DESIGN.md` 已于 2026-12-28 全文补读（2402 行），它是设计原则/目标叙述不是现状清单——§12/§14.1/§15.1 已加注，但 §20/§21/§22.3/§23.3 仍残留“无 VFS/直连 ext2”“p_flags W/NX 未实现”等过期现状句，引用前必须按源码纠正（详见 §13 与 `evidence-mastery-2026-12-28/batch5-system-design-full-read.md`）；`ANTI_BURDEN`/`SHELL_DESIGN`/`GRAPHICS_BOUNDARY`/`BOOTLOADER_DECISION_LIMINE` 等已加 2026-12-28 时点注记。
 - 用户偏好（memory `mem://preference/p1_AQBCT9ImDUg`）：HepuOS 开发/修 bug 遇问题顺手定位并解决；本轮修不完或不能可靠定位必须登记 `docs/status/OPEN_BUGS.md`（现象/根因判断/影响范围/复现证据/下一步），影响主次同步排入 `docs/planning/ROADMAP.md`；提交前同步状态文档与证据，不把未完成写成已完成。
 - 安全红线（旧会话封控教训，经验 `hepuos-drvupd-test-no-host-tunnel.md`）：drvupd 验证禁止起 `0.0.0.0` 监听服务、禁止探测本机端口、禁止 QEMU `guestfwd -cmd` 隧道；QEMU 只用 unix socket monitor + serial 文件。
 - 其他既定口径：`hpdesk` 外观/能力正统基线，ring3 统一桌面逐项迁入（`DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md`、`ROUTE_AND_PRIORITIES_2026-12-25.md`）；S4 起 64 位内核不再链接 `hpdesk.c`/`hs_apps.c`/`hs_ui.c`/`hsqml.c`；UDESK 注册名 `udesk`、展示名 `Hepu Desktop (hpdesk)`、二进制 `/bin/udesk64.elf` 是稳定标识。
@@ -215,3 +215,16 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **已核实行为**：`sys_pipe_ex` 起始 fd=3、pipe2 的 O_NONBLOCK 落 `status_flags`/O_CLOEXEC 落 `fd_flags`、copy_to_user 失败清管道/双 fd 槽回滚；`fs_fd_alloc` 持 `g_fd_lock` 且夹 nofile、`fd_dup_to` 共享 open file description/offset 并清 CLOEXEC；`sys_fcntl` 覆盖 F_GETFD/F_SETFD/F_GETFL/F_SETFL/F_DUPFD；`sys_openat` 已处理真实 dirfd；`sys_sigprocmask` 对 Linux 位图左移一位、屏蔽 KILL/STOP 并在 sigreturn 恢复；`sys_system_status` get 经 `copy_to_user`、SET_VOLUME/MUTE 仅桌面；`SYS_DISPLAY_SET_MODE` 仅桌面+FB owner+模式表且 remap 失败回滚；`SYS_POWER_ACTION` 仅桌面；`SYS_TASK_KILL` 仅 tasks_gui；`SYS_AUTH` verify/create/login 仅 udesk64、chpw 限桌面/设置中心；`SYS_SYSTOOLS` mount/umount/fsck 限 systools_gui/settings_gui、LOG_CLEAR 仅 systools_gui；`SYS_WEATHER_FETCH` 仅 weatherd 且固定 URL；设备/日志/注册表/关联表快照用 kmalloc 后 kfree。
 - **已记录但不另立开放项的简化桩/边界**：`sys_getppid()` `:4613-4619` 固定 0；`sys_lnx64_prctl()` `:4950-4969` PR_GET_NAME 恒写 `"xorg"`、PR_SET_NAME/SET_PDEATHSIG 等 no-op；`sys_newuname` 固定 Linux/localhost/6.0.0/1/x86_64/*。这些是代码注释可见的最小兼容实现，后续按真实使用场景补齐。
 - **边界**：仍未逐行核对 socket 选项/epoll/rseq/waitpid 等辅助分支，以及 `gfx64.c` 渲染/字体/模糊算法、`net64` 其余协议、`desk_shell.c` 11k 行界面细节、32 位内核/旧 hpdesk 栈与真机/发布流水线；本轮未重跑 QEMU/OVMF、未重建镜像、未动 WIP。
+
+## 13. 系统设计文档 `docs/architecture/DESIGN.md` 全文补读（2026-12-28）
+
+此前只读了目录、frontmatter 与 §12/§14.1/§15.1 等关键段；本轮已补读全文 2402 行并对照源码核验，证据见 `docs/status/evidence-mastery-2026-12-28/batch5-system-design-full-read.md`。**它定义原则/目标/约束，不是现状清单；现状仍以 `OVERVIEW.md`/`KERNEL.md` 与源码为准。**
+
+- **三条最高优先级约束**：① 兼容层（Windows EXE/Linux ELF/macOS 等外部格式加载与 ABI 翻译）必须用户态化，禁止入内核主干，禁止 `.ko`/Linux 内部结构进主干；② 统一沙盒，外部程序权限默认降级不升级；③ 兼容预期管理，不承诺 100% 兼容，性能只按固定清单实测、不做固定百分比承诺。
+- **设计本原/七公理**：内核只做资源隔离管理器；服务与域在用户态；能力唯一授权、零拷贝、每应用独立域、安全底座在内核/业务权限在用户态、兼容层可嵌套但经同一能力 IPC 组合；跨模块/跨域只传句柄/ID/能力令牌，禁止裸指针。
+- **通用原语与明确不做**：能力令牌 + 每域句柄表、跨域共享页、同步会合、死亡事件**尚未提供**（§0.8/§0.11.6）；不做核内 uid/gid/cap 业务权限、字符串令牌/按名字授权、ABI 自签硬件能力、透传底层句柄。
+- **设计 vs 现状核验**：
+  - 单体内核而非微内核；64 位主线仍把部分 Linux/32 位兼容放进内核，违反约束一，属已登记架构债（`OPEN-32-MAPPHYS-01` 等）；后续不新增核内 Linux 业务权限、不扩大内核兼容语义。
+  - 高危操作（`sys_mkfs`/`sys_disk_read`/`sys_disk_write`/`sys_reboot`）已走 `syscall_priv_allowed(cap)`（HEAD `syscall64_full.c:128-141`：pid0 / `user_process_cred_has_cap(cap)` / installer 兼容兜底），有进程级 capability 位而非纯进程身份；但仍不是通用能力令牌/每域句柄/可撤销模型。电源/显示/认证/systools/weather 仍是 exe 路径业务门禁（§0.11.6 已承认的过渡差距），不能宣称能力模型已完整落地。
+  - `DESIGN.md` 有过期现状句不能当现状引用：§20/§21/§23.3 称“无 VFS、直接 ext2”，实际已有 `vfs64.c/vfs64_dev.c/vfs64_ext2.c`；§22.3 称“p_flags W/NX 未实现、代码页统一 RW”，实际 `elf64.c:63-135` + `user_process.c:60,1005,1113,1767-1794` + `vmm64.c:529-552` 已落 H3 NX/W^X（.text RX、.rodata R、data/stack RW NX、内核写 RX 页拒绝）。文档顶部总注已声明现状以 OVERVIEW/KERNEL 为准，但 §20/§21/§22.3/§23.3 正文仍待后续加注纠正。
+- **对后续修复的约束**：P1/P2 内存安全/并发/隔离缺陷优先；兼容类 P3 只做局部正确性，不在内核新增通用 Linux/业务权限模型；设计文档只作原则/目标依据，判断现状先查源码与 OVERVIEW/KERNEL。本次全文补读未发现需新登记的独立源码 bug；已存在的架构差距已在 DESIGN §0.11.6 与本档案记录，不重复挂新 ID。
