@@ -136,3 +136,11 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **`OPEN-HYG-DEBUG-01`（P3，源码确认，未修）**：`syscall64_full.c:4152-4172,4180-4182` 每次 `fork()` 无条件打印 `[SYSCALL] fork()`、`[FORKDBG]`，并读取/打印用户栈前 8 个 qword、CR3/pcpu/retrip；属调试残留与用户栈内容泄漏到串口，同时拖慢 fork。下一步：用启动参数/编译开关门控或移除，仅保留错误/摘要日志。
 - **其他已核实事实（不改）**：`user_access64.c` 严格窗口 `[0x40000000,0x80000000)`、逐页 PTE 校验、写路径 COW 破页；`HEPU_USER_ISOLATION` 默认 1；`MAX_USER_PROCS=44`/`MAX_FD_TABLES=45`/`MAX_FILES=256`/`MAX_UTHREADS=64`；`socket64` 每 socket RX 512KB 按需 `kmalloc`；`auth64_sha256` 仅支持 `<=55` 字节且入口拒绝超长密码。
 - **边界**：本轮未重跑 QEMU/OVMF；当前 HEAD 与实跑基线 `43faa927` 的运行时源码仅 `kernel/arch/x86_64/Makefile` 1 行路径修正，故沿用既有实跑证据并明确未新验证。
+
+## 7. 续查（同日第四轮“继续掌握”第三批补读，2026-12-28）
+
+用户指令“继续”。本轮只读补读 64 位主线 `net64_tcp.c`/`net64_http.c`/`kernel/net/tls12_client.c`、`gfx64.c` 后台缓冲与模式切换、HEAD 版 `syscall64_full.c` 分派与边界（未改产品源码、未动 drvupd WIP、未重建/未跑 QEMU）。新增登记 1 项，证据见 `docs/status/evidence-mastery-2026-12-28/batch3-network-gfx-syscall.md`：
+
+- **`OPEN-GFX-BB-01`（P3，源码确认，未修）**：`gfx64.c:2137-2164 gfx64_fb_mode_set()` 在 `gfx64_set_mode()` 后调用 `gfx64_back_buffer_reserve(ow, oh)`（`:2161`）不检查返回值仍返回 0；`gfx64_fb_mode_restore()`（`:2166-2184`）在 `:2181` 同样忽略并把 `g_fb_mode_saved.valid` 清 0。`back_buf_reserve_locked()`（`:265-326`）失败时保留旧 `back_buffer/back_buf_pages`，而同文件 `gfx64_switch_runtime_mode()`（`:2009`）对 reserve 失败返回 `-5`。模式已切大但缓冲仍小，后续 32bpp 绘制按新 `gfx_width*4`/`gfx_height` 写入旧缓冲会越界写内核物理页；入口 `SYS_IOCTL(FBIOPUT_VSCREENINFO)`（`syscall64_full.c:2577-2608`，需 FB owner），需 PMM 分配失败（内存紧张或大模式）。下一步：检查并传播 reserve 失败，回滚模式/归还 owner，restore 失败保留 `valid=1`，补最大模式/失败夹具。
+- **已核实行为（不改代码）**：TCP 64 连接、每连接约 294 KiB 动态缓冲、32 槽 TX 队列与锁外 drain、状态机/OOO/延迟 ACK/重传/4s TIME_WAIT；HTTP 仅 HTTPS GET、重定向最多 4、`cap=max_response-1`、15s 默认超时；TLS1.2 仅 RSA AES128-GCM、证书链/主机名/信任锚校验、单静态会话槽、write <=1500；gfx 后台缓冲 4 槽/1000 tick 退休回收、switch 模式先 reserve 再 dispi 并验 BAR；syscall 每 CPU handled、per-process compat 翻译、seccomp 原始号检查、未映射号 ENOSYS、prlimit 仅 NOFILE 可写、FB owner 闸门。
+- **边界**：本轮未重跑 QEMU/OVMF，未改 WIP；仍剩 150+ 轻量 syscall wrapper 逐条语义、gfx 渲染/字体/模糊算法、net64 其余协议细节、desk_shell 11k 行、32 位与真机/发布流水线未逐行精读。

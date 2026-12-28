@@ -40,3 +40,5 @@ read block 268 -> single-indirect inode[12][256]=0 -> 共享读路径按未映�
 - 未重跑 QEMU / OVMF 与镜像重建；运行时一致性仅由源码 diff 结论支撑，不等于本轮重新实跑。
 - 未逐行读完 `syscall64_full.c` 剩余 150+ 个轻量 wrapper、`net64_tcp.c`/HTTP/TLS 状态机、`gfx64.c` 渲染主体、32 位内核/旧 hpdesk 栈。
 - 未修改产品代码；新发现问题已按用户规则登记到 `docs/status/OPEN_BUGS.md` 并同步 `docs/planning/ROADMAP.md`。
+
+> 第三批（同日“继续”：TCP/HTTP/TLS1.2/gfx64/syscall 分派）的独立取证见 [batch3-network-gfx-syscall.md](batch3-network-gfx-syscall.md)，其中登记 `OPEN-GFX-BB-01`。

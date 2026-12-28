@@ -157,13 +157,13 @@ source_of_truth: kernel/arch/x86_64/Makefile
 | `kernel/kernel_main_64.c`（1787 行） | 分段读全文（273-1787） | 初始化顺序、图形/桌面/OOBE/锁屏/shell 回退均按源码 |
 | `kernel/arch/x86_64/Makefile`、`user/Makefile`、`user/user.ld` | 主要段落精读 | 编译清单/选项/产物/链接脚本 |
 | `entry_64.S`、`multiboot_entry.S`、`hepboot_uefi.c` | 入口/版本/模式/失败计数/加载点精读，其余未逐行 | 关键常量与跳转地址有行号 |
-| `syscall64_full.c`（约 7k 行） | 表结构、FB/DRVUPD/入口/分派段精读；第二轮补读用户指针入口、fork/execve 全段、mmap/munmap/mprotect 包装、clone/clone3、fd 表、sys_write/read 接线 | 其余 150+ 轻量 wrapper 仍按编号查 |
+| `syscall64_full.c`（约 7k 行） | 表结构、FB/DRVUPD/入口/分派段精读；第二轮补读用户指针入口、fork/execve 全段、mmap/munmap/mprotect 包装、clone/clone3、fd 表、sys_write/read 接线；第三批补读分派/per-CPU handled、seccomp 原号检查、compat 未映射号、prlimit/ioctl/mremap/FB 包装 | 其余 150+ 轻量 wrapper 仍按编号查 |
 | `user_access64.c`（285 行） | 全文精读（第二轮） | 严格用户窗口 `[0x40000000,0x80000000)`、逐页 PTE 检查、自动补页、COW 破页、SMAP 开关、字符串边界 |
 | `user_process.c`、`uthread64.c`、`process64_full.c` | 结构体/上限/关键 API 与 exec/PT_INTERP 路径定位；第二轮补读隔离开关默认值、页表创建、`sys_fork` CR3 克隆与子进程挂起快照、exec 参数上限、线程槽（`MAX_UTHREADS=64`） | 未逐行读 4k 行正文 |
 | `pmm64.c`/`vmm64.c`/`kheap64.c`/`user_aspace64.c`/`swap64.c`/`blk_cache64.c` | 头注释、常量、API 与关键点抽查；第二轮补读 VMM 缺页/COW 与 `sys_fork` 页表复制、`mm64` 懒分配路径 | 分配器内部算法未逐行 |
 | `vfs64.c`/`vfs64_ext2.c`/`ext2_64.c`/`storage_hal64.c` | 接口/路径/设备优先级精读；第二轮补读 8 挂载点、未修改区路径解析/挂载表、共享 ext2 算法 `ppb` 索引、offset 写路径与全量写路径差异，并确认 `OPEN-FS-WRITE-01` | ext2 其余主体/32 位 vfs 未逐行 |
-| `net64*.c`/`socket64.c`/`tls12_client.c` | 文件清单、主状态机入口、socket 结构体/类型位精读；第二轮补读 socket 512KB RX 缓冲按需分配、DHCP bound 后固定 TCP 探测与 3 秒忙等（`OPEN-NET-PROBE-01`） | 协议状态机未逐行 |
-| `gfx64.c`/`desktop64.c`/`desk_runtime.c`/`desk_udesk.c`/`hs_edid.c` | 初始化/所有权/FB 契约精读 | 渲染/EDID 算法抽样 |
+| `net64*.c`/`socket64.c`/`tls12_client.c` | 文件清单、主状态机入口、socket 结构体/类型位精读；第二轮补读 socket 512KB RX 缓冲按需分配、DHCP bound 后固定 TCP 探测与 3 秒忙等（`OPEN-NET-PROBE-01`）；第三批精读 `net64_tcp.c` 连接/缓冲/状态机、`net64_http.c` 解析/重定向/chunked/HTTPS 限制与 `kernel/net/tls12_client.c` 证书链/套件/会话槽 | 其余 IPv6/ARP/DHCP 细节未逐行 |
+| `gfx64.c`/`desktop64.c`/`desk_runtime.c`/`desk_udesk.c`/`hs_edid.c` | 初始化/所有权/FB 契约精读；第三批补读后台缓冲池/退休回收、`gfx64_switch_runtime_mode()`、`gfx64_fb_mode_set/restore()` 与启动模式表（确认 `OPEN-GFX-BB-01`） | 渲染/字体/模糊算法未逐行 |
 | `desk_shell.c`（约 11.2k 行）+ 9 应用 + `libhepuui` | 结构体/全局状态/主入口/`g_app_specs`/主题色板/协议前 120 行精读；其余 11k 行按函数名定位 | 具体界面绘制与 WIP 改动未逐行 |
 | 驱动：`drv_register64.c`/`driver_framework.h`/`ahci64.c`/`usb64.c`/`xhci64.c`/`pci64.c`/`e1000.c`/`rtl8139.c`/`aml64.c` | 文件头/注册表/接口/常量抽查 | 控制器寄存器级实现未逐行 |
 | 安全：`auth64.c`/`seccomp64.c`/`capability64.c` | 结构/常量/入口精读；第二轮补读 `auth64_sha256` 55 字节上限与登录/注册拒绝点、seccomp 强制点、能力域/文件权限闸门 | 策略执行细节需查源码 |
@@ -187,4 +187,16 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **认证与调试痕迹**：`auth64_sha256` 单缓冲仅支持 `len<=55`，超长输入清零哈希（`auth64.c:81-90`），登录/注册入口也有 `>55` 拒绝（`:356,369,388`）；`sys_fork` 每次无条件向 VGA/串口打印 `[SYSCALL] fork()`、`[FORKDBG]`（含用户栈前 8 个 qword、CR3、pcpu/retrip），既泄漏用户栈内容又增加日志噪声，已登记 **`OPEN-HYG-DEBUG-01`（P3）**（`syscall64_full.c:4152-4172,4180-4182`）。
 - **新增开放项汇总**：`OPEN-FS-WRITE-01`（P2）、`OPEN-NET-PROBE-01`（P3）、`OPEN-HYG-DEBUG-01`（P3），已同步 `docs/status/OPEN_BUGS.md`、`docs/planning/ROADMAP.md` 与 `docs/status/CODE_HYGIENE_AUDIT_2026-12-28.md` §6；`OPEN-FS-RENAME-01`（P1）与 `OPEN-SVC-DESC-01`（P2）仍按上次口径“静态确认、未修”，未在未掌握完成前动产品代码。
 - **运行时基线核对**：当前 HEAD 与实跑基线 `43faa927` 相比，`kernel/`、`user/`、`rootfs/`、`tools/gnu-efi`、`tools/hepboot` 仅 `kernel/arch/x86_64/Makefile` 1 行路径修正（`boot_guard.c` 真实路径），其余运行时源码一致；`docs/status/evidence-verify-head-2026-12-28/` 仍对应此运行时代码，但本轮未重跑 QEMU/OVMF、未重建镜像，不把既有证据称作新实跑。
-- **仍未完全掌握**：`syscall64_full.c` 其余 150+ 轻量 wrapper 的逐条语义、`net64_tcp.c`/HTTP/TLS 状态机、`gfx64.c` 渲染主体、`desk_shell.c` 11k 行界面细节、32 位内核/旧 hpdesk 栈与真机/发布流水线。涉及这些区域的修改前仍需补读或补跑，不把本档案当作“完全掌握”的证明。
+- **仍未完全掌握**：`syscall64_full.c` 其余 150+ 轻量 wrapper 的逐条语义、`gfx64.c` 渲染/字体/模糊算法、`desk_shell.c` 11k 行界面细节、32 位内核/旧 hpdesk 栈与真机/发布流水线。涉及这些区域的修改前仍需补读或补跑，不把本档案当作“完全掌握”的证明；TCP/HTTP/TLS1.2 与 gfx 模式/后台缓冲已在第三批补读（见 §11）。
+
+## 11. 第三批「继续掌握」补读：TCP/HTTP/TLS1.2、gfx64 与 syscall 分派（2026-12-28 续）
+
+用户再次指令“继续”后，本轮只读补读 64 位主线源码（**未改产品源码、未动 drvupd WIP、未重跑 QEMU**；基线 HEAD `b30afa1e`，`syscall64_full.c` 以 `git show HEAD:` 隔离 WIP 核对）。完整行号与复核记录见 `docs/status/evidence-mastery-2026-12-28/batch3-network-gfx-syscall.md`。
+
+- **TCP（`net64_tcp.c`，1701 行）**：`TCP_MAX_CONNECTIONS=64`、每连接 `tcp_mem_t` 内嵌 RX 256KB + TX 32KB + 4 个 OOO 槽（约 294 KiB/连接，`kmalloc` 按连接分配，64 连接满配约 18.4 MiB/32 MiB kheap）；状态机覆盖 LISTEN/SYN_SENT/SYN_RCVD/ESTABLISHED/FIN_WAIT1/2/CLOSE_WAIT/LAST_ACK/TIME_WAIT/CLOSING；出站段走 32 槽 `g_tcp_txq`，公共入口在 `g_tcp_lock` 外 `tcp64_tx_drain()`，避免 `ip64_send`/ARP 等待嵌套 `net64_poll()` 重入；入站校验长度/data_offset/校验和并解析 MSS/WS，listener SYN 分配子槽、支持 OOO、延迟 ACK 40ms、重传、TIME_WAIT 4s、FIN_WAIT2 60s、零窗口探针；timer 在 `net64_tcp_timer` 处理。
+- **HTTP（`net64_http.c`，543 行）**：GET/POST/HEAD；`HTTP_HDR_MAX=1024`、`HTTP_URL_MAX=640`、重定向最多 4 次（301/302/303/307/308）；Host 端口、Content-Length、chunked 解码；拒绝 IPv6 字面量；明文 connect 超时 5s、`http64_get` 默认传输超时 15s，响应写入上限由调用方传入（`cap=max_response-1` 并保 NUL）；HTTPS 仅支持 GET 且无 body，POST/HEAD 明确不支持，走 `tls12_client_run`。
+- **TLS1.2（`kernel/net/tls12_client.c`，1017 行）**：仅 TLS1.2 + RSA 密钥交换套件 `TLS_RSA_WITH_AES_128_GCM_SHA256 (0x009C)`；校验证书链日期、SAN 优先/CN 兜底主机名、编译期信任锚或运行时 `/cfg/tls-ca.der`（<=4096 B）链验签、transcript 哈希与双向 Finished；单静态会话槽 `g_tls_conns[1]` 不支持并发；`tls12_client_write` 单次上限 1500 字节；不支持 TLS1.3/ECDHE/ECDSA/ChaCha/PSK/会话恢复/压缩/ALPN。源码位于 `kernel/net/` 而非 `arch/x86_64/`。
+- **GFX（`gfx64.c`，3529 行）**：后台缓冲按当前模式向 PMM 申请 `w*h*4` 页并清零；旧缓冲进入 4 槽退休表，至少过 `GFX_BB_GRACE_TICKS=1000` ticks 且有后续 present 才释放；`gfx64_switch_runtime_mode()` 要求 bochs dispi 且先 reserve（失败返回 -5）再切换，检查 BAR 一致否则回滚，并补映射新 LFB 页；启动模式表从物理 `0x6100` 读取，最多 16 项，过滤 320..4096×200..2304 后去重排序。**发现 `gfx64_fb_mode_set/restore` 忽略 `gfx64_back_buffer_reserve()` 返回值（`:2161,2181`），已登记 `OPEN-GFX-BB-01`（P3）**：OOM/大模式时模式已变大而旧后台缓冲仍为小尺寸，后续绘制按新 pitch/height 写旧缓冲可致内核物理页越界写；`restore` 失败还清 saved 标记。
+- **syscall 分派与边界（HEAD `syscall64_full.c`）**：269 个 `static int64_t (wrap_|sys_)` 函数（含内部函数，不等于注册数；注册仍 154 项=113 语义+39 外部+2 ENOSYS）。`syscall64_dispatch()` 用每 CPU `g_syscall64_handled[16]` 与返回值分离“处理过/ENOSYS”；Linux 号表按进程 env_type 由 `compat_gate_translate_nr` 翻译，未映射 Linux 号直接 ENOSYS（防止号碰撞）；seccomp 检查翻译前原始号；未知/空表项去重日志后返回 -38。补读 `select/poll/ppoll`、`mlock/madvise`、`sysinfo`、`ioctl`（dsp/input/tty/fbdev/FIONBIO/TIOCGWINSZ/FIONREAD）、`mremap` 委派 `mm64_mremap`、`prlimit64`（仅 RLIMIT_NOFILE 可写，其余只读/EPERM）、`fb_desc/acquire/flip/release`（owner 唯一、异 pid -16、映射失败清理、reserve 最大运行时模式 VA）。
+- **新增开放项**：`OPEN-GFX-BB-01`（P3）已同步 `docs/status/OPEN_BUGS.md`、`docs/planning/ROADMAP.md`、`docs/status/CODE_HYGIENE_AUDIT_2026-12-28.md` §7 与本档案 §11；未修产品代码。
+- **边界**：仍未逐条读完 150+ 轻量 syscall wrapper、`gfx64.c` 渲染/字体/模糊算法、`net64` 其余协议（IPv6/ARP/DHCP 细节）、`desk_shell.c` 11k 行界面细节、32 位内核/旧 hpdesk 栈与真机/发布流水线；本轮未重跑 QEMU/OVMF、未重建镜像、未动 WIP。
