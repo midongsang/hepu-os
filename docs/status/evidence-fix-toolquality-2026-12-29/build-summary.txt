@@ -1,0 +1,21 @@
+Baseline: de7eaea8 (main, clean git archive HEAD baseline for tool fix; only tools/code_quality.py changed)
+Date: 2026-12-29 (UTC+8)
+Scope: developer tool only; no kernel/user/UEFI source change, so clean kernel build/QEMU are not applicable.
+
+Tool syntax/runtime:
+  python3 tools/code_quality.py -> rc=0
+  python3 tools/code_quality.py -v -> rc=0, 222 lines
+  run from /tmp with absolute script path -> rc=0, stdout identical to repo-root run
+
+Real repo scan (188 C sources parsed from kernel/arch/x86_64/Makefile C_SOURCES with vpath):
+  before: magic 2739, buffer-risk 459, TODO/FIXME 18, total 3216, hard gate N/A
+  after:  hard rules 0, magic trend 151, unsafe string trend 28, TODO trend 1, trend total 180
+  source list: 188 unique C files, 0 missing
+  hard-rule output details: no gets/sprintf/vsprintf call hits in 64-bit compiled sources
+
+Synthetic isolated test tree /tmp/cq-test (2 C files, $(ARCH_DIR)/a.c + vpath-resolved b.c):
+  comment/string/const/declaration/power-of-two filtered; vpath resolved; magic 1, strcpy 1, TODO 1; rc=0
+  replacing b.c with gets() call -> hard 1, rc=1 (gate blocks)
+
+Hashes:
+  tools/code_quality.py size=11359 md5=3e1363692bd5d3dea2c2aeab51df86d5 sha256=53bf34f76a10d58053da2413ff6d33b24d33934b7ba9ab7022d39ed193bb8cfe

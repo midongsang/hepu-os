@@ -1,0 +1,222 @@
+============================================================
+赫普OS 代码质量检查（64 位编入源码）
+============================================================
+源清单: kernel/arch/x86_64/Makefile C_SOURCES = 188 个 C 文件（含 vpath 解析）
+
+硬规则告警（可阻断）: 0 处
+
+禁止的无条件不安全函数调用（gets/sprintf/vsprintf）: 0 处
+
+趋势参考（不阻断）:
+
+魔法数字候选（逻辑表达式中非掩码/非二次幂十六进制）: 151 处
+    39  kernel/arch/x86_64/gfx64.c
+    27  kernel/arch/x86_64/syscall64_full.c
+    21  kernel/shared/desktop/hs_text_utf8.c
+    11  kernel/arch/x86_64/ext2_64.c
+     6  kernel/arch/x86_64/fs_rw_sys.c
+     6  kernel/arch/x86_64/usb64.c
+     4  kernel/arch/x86_64/hs_fat32.c
+     3  kernel/arch/x86_64/e1000_64.c
+
+危险字符串族调用（strcpy/strcat 等 legacy 调用）: 28 处
+    12  kernel/sched/services.c
+     5  kernel/kunit/kunit_fs.c
+     4  kernel/arch/x86_64/ext2_64.c
+     2  kernel/arch/x86_64/shell_cmd_admin64.c
+     2  kernel/arch/x86_64/taskmgr64.c
+     2  kernel/arch/x86_64/vfs64.c
+     1  kernel/kunit/kunit_tests.c
+
+TODO/FIXME/XXX 注释标记: 1 处
+     1  kernel/arch/x86_64/hsservices.c
+
+=== 硬规则详情 ===
+
+=== 危险字符串族调用详情 ===
+  kernel/kunit/kunit_tests.c:21: strcpy :: {
+  kernel/kunit/kunit_fs.c:14: strcpy :: {
+  kernel/kunit/kunit_fs.c:15: strcpy :: const char *last_slash = strrchr(path, '/');
+  kernel/kunit/kunit_fs.c:19: strcpy :: return;
+  kernel/kunit/kunit_fs.c:20: strcpy :: }
+  kernel/kunit/kunit_fs.c:25: strcpy :: u32 len = (u32)(last_slash - path);
+  kernel/arch/x86_64/ext2_64.c:1251: strcpy :: memcpy(new_entry->name, name, name_len);
+  kernel/arch/x86_64/ext2_64.c:3458: strcpy :: return dst;
+  kernel/arch/x86_64/ext2_64.c:3461: strcpy :: if (path[0] == '/' && path[1] == 'd' && path[2] == 'a' && path[3] == 't' &&
+  kernel/arch/x86_64/ext2_64.c:3468: strcpy :: if (i == 0) { dst[0] = '/'; dst[1] = '\0'; }   /* 无子路径 -> 根目录 */
+  kernel/arch/x86_64/vfs64.c:151: strcpy :: }
+  kernel/arch/x86_64/vfs64.c:160: strcpy :: * 0 成功，-1 参数/缓冲不足。 */
+  kernel/arch/x86_64/shell_cmd_admin64.c:110: strcpy :: uint32_t v = 0;
+  kernel/arch/x86_64/shell_cmd_admin64.c:118: strcpy :: }
+  kernel/arch/x86_64/taskmgr64.c:207: strcpy :: ipb[i2++] = '0' + (ip & 0xFF) / 100 % 10; ipb[i2++] = '0' + (ip & 0xFF) / 10 % 10; ipb[i2++] = '0' +
+  kernel/arch/x86_64/taskmgr64.c:208: strcpy :: int ok = dhcp64_is_bound();
+  kernel/sched/services.c:945: strcpy :: static int svc_probe_stop(void) { return 0; }
+  kernel/sched/services.c:1058: strcpy :: if (upid > 0 && user_process_owner_cpu(upid) >= 0) break;
+  kernel/sched/services.c:1120: strcpy :: }
+  kernel/sched/services.c:1132: strcpy :: {
+  kernel/sched/services.c:1144: strcpy :: /* 同 boot 重启已打通；用户 ELF 退出/崩溃后由 services_monitor 按
+  kernel/sched/services.c:1152: strcpy :: {
+  kernel/sched/services.c:1158: strcpy :: 
+  kernel/sched/services.c:1166: strcpy :: char missing[SERVICE_NAME_LEN];
+  kernel/sched/services.c:1172: strcpy :: services[i].def.name, missing);
+  kernel/sched/services.c:1180: strcpy :: int i = (k == 0) ? cycle_a : cycle_b;
+  kernel/sched/services.c:1181: strcpy :: if (i >= 0 && services[i].used) {
+  kernel/sched/services.c:1192: strcpy :: {
+
+=== TODO/FIXME/XXX 详情 ===
+  kernel/arch/x86_64/hsservices.c:449: TODO :: /* TODO: 检查文件mtime变化 */
+
+=== 魔法数字候选详情 ===
+  kernel/kernel_main_64.c:598: 0xEF53 :: uint32_t part_size[4] = {0, 0, 0, 0};
+  kernel/kunit/kunit_syscall.c:50: 0x12345678 :: (void)arg3;
+  kernel/kunit/kunit_syscall.c:90: 0xFFFF0000 :: /* 模拟带错误检查的系统调用 */
+  kernel/arch/x86/boot_guard.c:63: 0x0F00 :: return;
+  kernel/arch/x86_64/syscall64_full.c:626: 0x7FFFFFFF :: const uint8_t *s = (const uint8_t*)src;
+  kernel/arch/x86_64/syscall64_full.c:2143: 0x7fffffff :: /* SEC-02: 返回 RIP 必须取本核 per-CPU 槽。全局 g_syscall_ret_rip
+  kernel/arch/x86_64/syscall64_full.c:2143: 0x7fffffff :: /* SEC-02: 返回 RIP 必须取本核 per-CPU 槽。全局 g_syscall_ret_rip
+  kernel/arch/x86_64/syscall64_full.c:2241: 0x4B44 :: switch (r) {
+  kernel/arch/x86_64/syscall64_full.c:2241: 0x4B62 :: switch (r) {
+  kernel/arch/x86_64/syscall64_full.c:2246: 0x4B46 :: case -38: return HEPU_ENOSYS;
+  kernel/arch/x86_64/syscall64_full.c:2246: 0x4B47 :: case -38: return HEPU_ENOSYS;
+  kernel/arch/x86_64/syscall64_full.c:2253: 0x4B46 :: if (copy_user_path(kpath, sizeof(kpath), path) < 0) return HEPU_EFAULT;
+  kernel/arch/x86_64/syscall64_full.c:2264: 0x4B3B :: if (copy_user_path(kpath, sizeof(kpath), path) < 0) return HEPU_EFAULT;
+  kernel/arch/x86_64/syscall64_full.c:2269: 0x5603 :: /* 当前没有进程组表；单进程自成一组，返回自身 pid 是唯一诚实的值。 */
+  kernel/arch/x86_64/syscall64_full.c:2279: 0x4605 :: /* setuid/setgid：root 可切换任意用户；非 root 只能切换到当前 uid/gid */
+  kernel/arch/x86_64/syscall64_full.c:2280: 0x460A :: static int64_t sys_setuid(int uid) {
+  kernel/arch/x86_64/syscall64_full.c:2280: 0x4611 :: static int64_t sys_setuid(int uid) {
+  kernel/arch/x86_64/syscall64_full.c:2281: 0x4606 :: return user_process_cred_setuid(uid);
+  kernel/arch/x86_64/syscall64_full.c:2282: 0x460A :: }
+  kernel/arch/x86_64/syscall64_full.c:2285: 0x4600 :: }
+  kernel/arch/x86_64/syscall64_full.c:2285: 0x4602 :: }
+  kernel/arch/x86_64/syscall64_full.c:2292: 0x4600 :: 
+  kernel/arch/x86_64/syscall64_full.c:2350: 0x4601 :: return HEPU_EINVAL;
+  kernel/arch/x86_64/syscall64_full.c:2376: 0x4606 :: return poll64_impl(fds, nfds, timeout_ms);
+  kernel/arch/x86_64/syscall64_full.c:2421: 0x7777 :: return HEPU_EINVAL;
+  kernel/arch/x86_64/syscall64_full.c:2427: 0x1002 :: if (rc == -14) return HEPU_EFAULT;
+  kernel/arch/x86_64/syscall64_full.c:2445: 0x1003 :: pmm64_get_stats(&total, &used, &freeb);
+  kernel/arch/x86_64/syscall64_full.c:2451: 0x3001 :: mem_pressure_slot_full_count(),
+  kernel/arch/x86_64/syscall64_full.c:2452: 0x3002 :: mem_pressure_skipped_count(),
+  kernel/arch/x86_64/syscall64_full.c:4269: 0x7FFFFFFF :: * 完整实现需要：复制页表、复制文件描述符、设置返回值等
+  kernel/arch/x86_64/syscall64_full.c:4315: 0x7FFFFFFF :: }
+  kernel/arch/x86_64/fs_dir_sys.c:39: 0x7FFFFFFF :: if (node.type != VFS_DIR) return FS_ENOTDIR;
+  kernel/arch/x86_64/fs_perm64.c:58: 0xF000 :: 
+  kernel/arch/x86_64/fs_perm64.c:72: 0xF000 :: pref[n] = 0;
+  kernel/arch/x86_64/fs_perm64.c:136: 0xF000 :: struct perm_attr pa;
+  kernel/arch/x86_64/fs_rw_sys.c:31: 0x7FFFFFFF :: /* ---- 内核侧依赖（与 syscall64_full.c 现有实现同一份，不另起一套） ---- */
+  kernel/arch/x86_64/fs_rw_sys.c:41: 0x7FFFFFFF :: extern void vga_printf(const char *fmt, ...);
+  kernel/arch/x86_64/fs_rw_sys.c:112: 0x7FFFFFFF :: }
+  kernel/arch/x86_64/fs_rw_sys.c:122: 0x7FFFFFFF :: extern int ext2_64_truncate_file(const char *path, uint64_t new_size);
+  kernel/arch/x86_64/fs_rw_sys.c:160: 0x7FFFFFFF :: if (!kbuf) { if (total > 0) break; return -1; }
+  kernel/arch/x86_64/fs_rw_sys.c:170: 0x7FFFFFFF :: got = len;
+  kernel/arch/x86_64/ext2_64.c:460: 0xF000 :: if (path[0] != '/') return -1;
+  kernel/arch/x86_64/ext2_64.c:1233: 0xF000 :: ext2_dir_entry_t *entry = (ext2_dir_entry_t *)(dir_buf + offset);
+  kernel/arch/x86_64/ext2_64.c:1257: 0xF000 :: dir_inode.i_size += needed;
+  kernel/arch/x86_64/ext2_64.c:1297: 0xF000 :: else {
+  kernel/arch/x86_64/ext2_64.c:1297: 0xA000 :: else {
+  kernel/arch/x86_64/ext2_64.c:1386: 0xF000 :: }
+  kernel/arch/x86_64/ext2_64.c:2196: 0xF000 :: int name_match = 1;
+  kernel/arch/x86_64/ext2_64.c:2434: 0xF000 :: uint32_t blocks = (inode.i_size + ext2_block_size - 1) / ext2_block_size;
+  kernel/arch/x86_64/ext2_64.c:2605: 0xF000 :: {
+  kernel/arch/x86_64/ext2_64.c:2832: 0xF000 :: if (!(bitmap[i / 8] & (1u << (i % 8))))
+  kernel/arch/x86_64/ext2_64.c:3055: 0xEF53 :: if (ext2_read_block(gdt_block, block_buf) != 0) return -8;
+  kernel/arch/x86_64/hs_fat32.c:120: 0x0FFFFFFF :: }
+  kernel/arch/x86_64/hs_fat32.c:132: 0x0FFFFFF8 :: uint32_t lba = g_f32.fat_lba + off / 512;
+  kernel/arch/x86_64/hs_fat32.c:170: 0x0FFFFFF8 :: clus = f32_next(clus);
+  kernel/arch/x86_64/hs_fat32.c:193: 0x0FFFFFF8 :: }
+  kernel/arch/x86_64/pci64.c:385: 0xFFFFFFFC :: * 向后兼容旧接口 (语义不变, 仅供老驱动使用)
+  kernel/arch/x86_64/e1000_64.c:125: 0x8086 :: /* 查找 e1000 (82540EM: 0x8086/0x100E; 也接受 82545EM 0x100F 等) */
+  kernel/arch/x86_64/e1000_64.c:125: 0x100E :: /* 查找 e1000 (82540EM: 0x8086/0x100E; 也接受 82545EM 0x100F 等) */
+  kernel/arch/x86_64/e1000_64.c:125: 0x100F :: /* 查找 e1000 (82540EM: 0x8086/0x100E; 也接受 82545EM 0x100F 等) */
+  kernel/arch/x86_64/gfx64.c:1200: 0xE000 :: } ttf_cache_entry_t;
+  kernel/arch/x86_64/gfx64.c:1200: 0xF8FF :: } ttf_cache_entry_t;
+  kernel/arch/x86_64/gfx64.c:1222: 0xDEADBEEF :: uint64_t tf = spinlock_lock_irqsave(&g_ttf_lock);
+  kernel/arch/x86_64/gfx64.c:1367: 0xF07B :: alpha = (uint8_t)((int)alpha * gfx_text_alpha / 255);
+  kernel/arch/x86_64/gfx64.c:1367: 0xF07E :: alpha = (uint8_t)((int)alpha * gfx_text_alpha / 255);
+  kernel/arch/x86_64/gfx64.c:1367: 0x00E8B45C :: alpha = (uint8_t)((int)alpha * gfx_text_alpha / 255);
+  kernel/arch/x86_64/gfx64.c:1368: 0xF115 :: if (alpha > 0) {
+  kernel/arch/x86_64/gfx64.c:1368: 0x00E8B45C :: if (alpha > 0) {
+  kernel/arch/x86_64/gfx64.c:1369: 0xF15B :: int px = x + bx + col;
+  kernel/arch/x86_64/gfx64.c:1369: 0xF15C :: int px = x + bx + col;
+  kernel/arch/x86_64/gfx64.c:1369: 0xF0F6 :: int px = x + bx + col;
+  kernel/arch/x86_64/gfx64.c:1369: 0x0079B8FF :: int px = x + bx + col;
+  kernel/arch/x86_64/gfx64.c:1370: 0xF121 :: int py = baseline_y - by + row;
+  kernel/arch/x86_64/gfx64.c:1370: 0xF126 :: int py = baseline_y - by + row;
+  kernel/arch/x86_64/gfx64.c:1370: 0x0066D9EF :: int py = baseline_y - by + row;
+  kernel/arch/x86_64/gfx64.c:1371: 0xE0A0 :: if (px >= 0 && py >= 0 && (uint32_t)px < gfx_width && (uint32_t)py < gfx_height) {
+  kernel/arch/x86_64/gfx64.c:1371: 0xE0A1 :: if (px >= 0 && py >= 0 && (uint32_t)px < gfx_width && (uint32_t)py < gfx_height) {
+  kernel/arch/x86_64/gfx64.c:1371: 0xE0A2 :: if (px >= 0 && py >= 0 && (uint32_t)px < gfx_width && (uint32_t)py < gfx_height) {
+  kernel/arch/x86_64/gfx64.c:1371: 0x00D98CFF :: if (px >= 0 && py >= 0 && (uint32_t)px < gfx_width && (uint32_t)py < gfx_height) {
+  kernel/arch/x86_64/gfx64.c:1372: 0xF00C :: if (alpha >= 240) {
+  kernel/arch/x86_64/gfx64.c:1372: 0xF14A :: if (alpha >= 240) {
+  kernel/arch/x86_64/gfx64.c:1372: 0xF058 :: if (alpha >= 240) {
+  kernel/arch/x86_64/gfx64.c:1372: 0x007EE787 :: if (alpha >= 240) {
+  kernel/arch/x86_64/gfx64.c:1373: 0xF00D :: gfx64_put_pixel(px, py, color);
+  kernel/arch/x86_64/gfx64.c:1373: 0xF057 :: gfx64_put_pixel(px, py, color);
+  kernel/arch/x86_64/gfx64.c:1373: 0xF071 :: gfx64_put_pixel(px, py, color);
+  kernel/arch/x86_64/gfx64.c:1373: 0x00FF7B72 :: gfx64_put_pixel(px, py, color);
+  kernel/arch/x86_64/gfx64.c:1374: 0xE0B0 :: } else {
+  kernel/arch/x86_64/gfx64.c:1374: 0xE0B7 :: } else {
+  kernel/arch/x86_64/gfx64.c:1374: 0x005FD7C6 :: } else {
+  kernel/arch/x86_64/gfx64.c:1375: 0xE000 :: uint32_t bg = gfx64_get_pixel(px, py);
+  kernel/arch/x86_64/gfx64.c:1375: 0xF8FF :: uint32_t bg = gfx64_get_pixel(px, py);
+  kernel/arch/x86_64/gfx64.c:1375: 0x009CDCFE :: uint32_t bg = gfx64_get_pixel(px, py);
+  kernel/arch/x86_64/gfx64.c:1706: 0x6000 :: if (d2 > r2o) continue;
+  kernel/arch/x86_64/gfx64.c:1888: 0xB0C0 :: 
+  kernel/arch/x86_64/gfx64.c:1888: 0xB0C5 :: 
+  kernel/arch/x86_64/gfx64.c:1996: 0xB0C0 :: found = 1;
+  kernel/arch/x86_64/gfx64.c:1996: 0xB0C5 :: found = 1;
+  kernel/arch/x86_64/gfx64.c:2630: 0x7FFF0000 :: prev_x = nx; prev_y = ny;
+  kernel/arch/x86_64/net64_ipv6.c:1166: 0xFFF8 :: if (next == IP6_NEXTHDR_FRAG) {
+  kernel/arch/x86_64/net64_dns.c:308: 0x7800 :: int *qend_out, uint16_t *flags_out)
+  kernel/arch/x86_64/net64_dns.c:688: 0x000F :: }
+  kernel/arch/x86_64/net64_dns.c:744: 0x000F :: } dns_answer_view_t;
+  kernel/arch/x86_64/shell_cmd_admin64.c:387: 0xF000 :: return -1;
+  kernel/arch/x86_64/drv_register64.c:209: 0x8086 :: 
+  kernel/arch/x86_64/drv_register64.c:211: 0x10EC :: * 槽位顺序保持在 PCI 与 AHCI 之间（原网络驱动 ID=6），有网卡时编号不漂移；
+  kernel/arch/x86_64/kmod64.c:201: 0xFFF1 :: const char *h = "0123456789abcdef";
+  kernel/arch/x86_64/kmod64.c:409: 0xFFF1 :: *(uint32_t *)paddr = (uint32_t)(int64_t)(slot - P);  /* GOTPCRELX 是 lea: 无 -4 */
+  kernel/arch/x86_64/kmod64.c:412: 0xFFF1 :: default:
+  kernel/shared/fs/ext2_algo.c:709: 0xF000 :: if (group >= ctx->group_count) return -1;
+  kernel/net/tls.c:359: 0x0303 :: hs_len[0] = (uint8_t)(hs_len_val >> 16);
+  kernel/net/tls_handshake.c:65: 0x0033 :: while (off + 4 <= ext_end && off + 4 <= len) {
+  kernel/arch/x86_64/usb64.c:338: 0x8086 :: {
+  kernel/arch/x86_64/usb64.c:338: 0x7112 :: {
+  kernel/arch/x86_64/usb64.c:517: 0x3FFF :: }
+  kernel/arch/x86_64/usb64.c:1102: 0x3FFF :: td->buffer = (uint32_t)(uintptr_t)usb_virt_to_phys(data + off);
+  kernel/arch/x86_64/usb64.c:1540: 0x0409 :: if (usb_control_transfer(hub_addr, 0xA3, 0x00, 0x0000, p, 4, st, 1) != 0) continue;
+  kernel/arch/x86_64/usb64.c:1540: 0x55aa :: if (usb_control_transfer(hub_addr, 0xA3, 0x00, 0x0000, p, 4, st, 1) != 0) continue;
+  kernel/shared/desktop/hs_text_utf8.c:53: 0x1100 :: {
+  kernel/shared/desktop/hs_text_utf8.c:53: 0x115F :: {
+  kernel/shared/desktop/hs_text_utf8.c:54: 0x2E80 :: if (pos < 0) pos = 0;
+  kernel/shared/desktop/hs_text_utf8.c:54: 0xA4CF :: if (pos < 0) pos = 0;
+  kernel/shared/desktop/hs_text_utf8.c:55: 0xAC00 :: if (pos >= len) return len;
+  kernel/shared/desktop/hs_text_utf8.c:55: 0xD7A3 :: if (pos >= len) return len;
+  kernel/shared/desktop/hs_text_utf8.c:56: 0xF900 :: int n = hs_utf8_len_at(s + pos, len - pos);
+  kernel/shared/desktop/hs_text_utf8.c:56: 0xFAFF :: int n = hs_utf8_len_at(s + pos, len - pos);
+  kernel/shared/desktop/hs_text_utf8.c:57: 0xFE10 :: return pos + (n > 0 ? n : 1);
+  kernel/shared/desktop/hs_text_utf8.c:57: 0xFE19 :: return pos + (n > 0 ? n : 1);
+  kernel/shared/desktop/hs_text_utf8.c:58: 0xFE30 :: }
+  kernel/shared/desktop/hs_text_utf8.c:58: 0xFE6F :: }
+  kernel/shared/desktop/hs_text_utf8.c:59: 0xFF00 :: 
+  kernel/shared/desktop/hs_text_utf8.c:59: 0xFF60 :: 
+  kernel/shared/desktop/hs_text_utf8.c:60: 0xFFE0 :: int hs_utf8_is_wide(uint32_t cp)
+  kernel/shared/desktop/hs_text_utf8.c:60: 0xFFE6 :: int hs_utf8_is_wide(uint32_t cp)
+  kernel/shared/desktop/hs_text_utf8.c:61: 0x1F300 :: {
+  kernel/shared/desktop/hs_text_utf8.c:61: 0x1FAFF :: {
+  kernel/shared/desktop/hs_text_utf8.c:62: 0x3FFFD :: if (cp >= 0x1100 && cp <= 0x115F) return 1;
+  kernel/shared/desktop/hs_text_utf8.c:90: 0x0300 :: 
+  kernel/shared/desktop/hs_text_utf8.c:90: 0x036F :: 
+  kernel/arch/x86_64/ahci64.c:366: 0x00000101 :: ahci_ports[port_num].port_num = port_num;
+  kernel/arch/x86_64/ahci64.c:367: 0xEB140101 :: ahci_ports[port_num].regs = port;
+  kernel/arch/x86_64/ttf64.c:308: 0x74727565 :: g_font.data_size = size;
+  kernel/arch/x86_64/ttf64.c:387: 0x74727565 :: g_cjk_font.data = data;
+  kernel/arch/x86_64/ttf64.c:451: 0x74727565 :: 
+  kernel/arch/x86_64/partition64.c:51: 0xEF53 :: uint8_t sb[2048];
+  kernel/arch/x86_64/x86_64.c:24: 0x80000001 :: : "memory"
+  kernel/arch/x86_64/acpi.c:92: 0xE0000 :: rsdp->signature[2] == 'D' && rsdp->signature[3] == ' ' &&
+  kernel/arch/x86_64/ac9764.c:376: 0xBB80 :: * C3: OSS /dev/dsp 流式播放所需的 AC97 总线主控接口
+  kernel/arch/x86_64/math64.c:202: 0x7FFFFFFF :: if (dx < 0  && dy < 0)  return 180 + deg;        /* 第三 */
+  kernel/arch/x86_64/math64.c:213: 0x7FFFFFFF :: {
+  kernel/arch/x86_64/math64.c:213: 0x7FFFFFFF :: {
+
+趋势项合计: 180 个（硬规则 0 个）

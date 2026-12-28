@@ -366,3 +366,13 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **验证**：干净 `git archive HEAD` 副本修复版 64 位内核 rc=0、26 warnings/0 errors、1,065,656 B（md5 `b1c017bd5f9d65e4a70dde24406dc4af`），用户态 3 warnings/0 errors、gnu-efi/hepboot UEFI rc=0、`audit_ui_layout` PASS；未修对照 1,065,912 B（md5 `d68bcc94a37f80e7ba7a9a8881abb876`）。QEMU/OVMF 128MB SMP2 `-nic none` 低内存夹具（fork 3 子进程各触 61MB、等待空闲页<=1900 页）：未修对照 free=1802 页时 PUT 1920×1091 r=0、GET 1920×1091、`RESULT: FAIL`；修复版 free=1784 页时 PUT r=-22、GET 1920×1080、`RESULT: PASS`；均无 fault。修复版常规 1920×1200 / 1600×900 / 1920×1080 切换与退出恢复 `RESULT: PASS`（`serial-fix-mode.txt`）。
 - **边界**：`restore` 分配失败分支通过源码路径核对（prepare 失败返回 -1 且不清 `valid`）与常规恢复回归覆盖，未单独构造切模式后压低内存触发退出恢复失败的运行夹具；未跑 32 位/真机/未 push；主工作区 drvupd WIP 保持未提交。
 - **状态**：`OPEN-GFX-BB-01` 已从 `OPEN_BUGS.md` 移出；2026-12-28 分区实际余 0 个 P1/P2 + 4 个 P3（含 1 个 drvupd WIP 旁路项 `OPEN-HYG-STATIC-DRVUPD-01`）；`ROADMAP.md` 顶部已记录。
+
+## 29. 代码修复记录：`OPEN-TOOL-QUALITY-01` 关闭（2026-12-29）
+
+处理 `tools/code_quality.py` 全盘粗扫噪声过高、不能直接作门禁项，证据见 `docs/status/evidence-fix-toolquality-2026-12-29/README.md`。
+
+- **根因与源码事实**：旧脚本 `os.walk("kernel")` 扫描全部 `kernel/**/*.c`（含 32 位历史/未编入文件），仅逐行子串匹配，注释/字符串/声明定义/宏/数组大小/常量表/结构体初值全部误报；旧版输出魔法数字 2739、缓冲区风险 459、TODO/FIXME 18、总计 3216。
+- **修改**：改为解析 64 位 `kernel/arch/x86_64/Makefile` 的 `C_SOURCES`（变量展开 + `vpath %.c`，188 个唯一 C 文件、0 缺失）；新增词法级 `split_code_comments()` 区分代码/注释/字符串并保留行号；拆分可阻断硬规则（`gets`/`sprintf`/`vsprintf` 无条件调用，排除声明定义；当前 0 命中，发现返回 1）与趋势参考（逻辑表达式内非掩码/非二次幂十六进制候选 151、`strcpy`/`strcat` legacy 调用 28、TODO 注释 1，合计 180）；`-v` 输出逐条明细，未知参数返回 2，任意 cwd 可运行。
+- **验证**：真实仓库旧版 3216 项 -> 新版硬规则 0/趋势 180 项、rc=0；`-v` 222 行、从 `/tmp` 运行输出一致。合成隔离树 `/tmp/cq-test`（2 个 C 文件，其中一个经 vpath 以 basename 解析）验证注释/字符串/`const`/声明/二次幂掩码过滤、vpath 解析、`strcpy` 趋势 1、TODO 1、`rc=0`；把 `b.c` 改为真实 `gets(buf)` 调用时声明不误报、硬规则 1、`rc=1`。纯开发工具不进入内核/用户态/UEFI 构建，未重建镜像/QEMU。
+- **边界**：硬规则当前仅含 `gets/sprintf/vsprintf`；`strcpy`/`strcat` 28 处仍为趋势项（未确认越界，不伪装成已修），魔法数字 151 处为趋势项；后续若要升级 `strcpy`/`strcat` 为硬规则需先清理或显式 allowlist。未跑 32 位/真机/未 push。
+- **状态**：`OPEN-TOOL-QUALITY-01` 已从 `OPEN_BUGS.md` 移出；2026-12-28 分区实际余 0 个 P1/P2 + 3 个 P3（含 1 个 drvupd WIP 旁路项 `OPEN-HYG-STATIC-DRVUPD-01`）；`ROADMAP.md` 顶部已记录。

@@ -1,0 +1,21 @@
+============================================================
+赫普OS 代码质量检查
+============================================================
+
+魔法数字: 2739 处
+缓冲区溢出风险: 459 处
+TODO/FIXME: 18 处
+
+=== 缓冲区溢出风险 (高危) ===
+  kernel/arch/x86/file_manager_enhanced.c:93: strcpy风险
+  kernel/arch/x86/file_manager_enhanced.c:94: strcpy风险
+  kernel/arch/x86/file_manager_enhanced.c:130: strcpy风险
+  kernel/arch/x86/file_manager_enhanced.c:131: strcpy风险
+  kernel/arch/x86/file_manager_enhanced.c:256: strcpy风险
+  kernel/arch/x86/gdbstub.c:168: strcpy风险
+  kernel/arch/x86/gdbstub.c:172: strcpy风险
+  kernel/arch/x86/gdbstub.c:192: strcpy风险
+  kernel/arch/x86/gdbstub.c:212: strcpy风险
+  kernel/arch/x86/gdbstub.c:214: strcpy风险
+
+总计: 3216 个待改进项

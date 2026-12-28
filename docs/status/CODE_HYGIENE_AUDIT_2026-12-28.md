@@ -31,7 +31,7 @@ source_of_truth: kernel/arch/x86_64/Makefile
 | 64 位内核增量构建 | `make -C kernel/arch/x86_64 -j2` | 已是最新，0 error / 0 warning；`__bss_start=0x00205000`、`__bss_end=0x02f97d80`、`kheap_memory=0x00da1000`（32 MB，结束 0x02da1000） |
 | 用户态增量构建 | `make -C user -j2` | 已是最新，0 error / 0 warning；`user/build/udesk64.elf`、`user/build/drvupd.elf`（WIP）存在 |
 | 布局审计 | `python3 tools/audit_layout.py --no-write` | 修正脚本后 errors=0（见 §2.2/§2.3） |
-| 代码质量粗扫 | `python3 tools/code_quality.py` | 全 `kernel/**/*.c` 粗正则共 3231 项（魔法数字 2740、缓冲区风险 473、TODO/FIXME 18），噪声高，**不可直接当门禁**（见 §3.2） |
+| 代码质量粗扫 | `python3 tools/code_quality.py` | 旧版全 `kernel/**/*.c` 粗正则共 3231 项（噪声高，**不可直接当门禁**，见 §3.2）；2026-12-29 已修复关闭：限定 64 位 188 C 文件、硬规则 0 + 趋势 180，证据 `docs/status/evidence-fix-toolquality-2026-12-29/` |
 | 64 位编入源码专项扫描 | 按 `kernel/arch/x86_64/Makefile` 解析出的 188 个 C 源（`boot_guard.c` 按 vpath 取 `kernel/arch/x86`） | 仅 1 处 TODO；危险字符串族调用 45 处静态命中（见 §3.3） |
 
 ## 2. 本轮直接修复（3 项）
@@ -72,7 +72,7 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - 与 `docs/status/VM_INSTANCES.md` 的硬规则冲突：禁止全局 pkill、应按本次启动的 pid 精确回收；并发或宿主另有 QEMU 时会误杀/串文件。
 - 下一步：WIP 收口后统一改为记录子进程 pid 并按 pid 终止、`mktemp -d` 独立目录；改完做并发两路实跑验证。
 
-### 3.2 `OPEN-TOOL-QUALITY-01`：`tools/code_quality.py` 噪声过高，不能作为门禁
+### 3.2 `OPEN-TOOL-QUALITY-01`：`tools/code_quality.py` 噪声过高，不能作为门禁（已于 2026-12-29 修复关闭，证据 `docs/status/evidence-fix-toolquality-2026-12-29/README.md`）
 
 - 当前扫描全部 `kernel/**/*.c`（含 32 位历史源码与旧路径），且使用粗正则：本轮输出魔法数字 2740、缓冲区风险 473、TODO/FIXME 18、总计 3231 项。
 - 大量命中为数组大小/常量/结构体字段赋值等正常写法，不具备可操作性。
