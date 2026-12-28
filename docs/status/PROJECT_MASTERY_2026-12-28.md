@@ -1,0 +1,175 @@
+---
+title: 项目源码掌握档案（2026-12-28）
+status: active
+sys_version: 0.69.1
+updated: 2026-12-28
+owner: status
+source_of_truth: kernel/arch/x86_64/Makefile
+---
+
+# 项目源码掌握档案（2026-12-28）
+
+> 目的：用户要求「完全掌握项目」后再继续修复。本档案记录我按源码（而非仅文档）建立的项目全景、关键不变量、当前工作边界，以及哪些区域只做了抽样、哪些尚未实跑。基线为本地 `main`（含本轮文档提交，领先 `origin/main` 4 个提交），不包含工作区未提交 WIP 的语义。
+> 读法：先看 §1 一页提纲，修任何模块前查 §3 对应小节与 §6 雷区，再按 §7 的覆盖表确认该区域是否已精读。
+
+## 1. 一页提纲（这个项目是什么）
+
+- **形态**：自研 x86_64 单体内核 HepuOS（C11 + 少量汇编，188 个 C 源 + 4 个 `.S` 编入 64 位内核），不是微内核；`DESIGN.md` 的「微内核」是早期定位叙述。
+- **两条启动线**：UEFI 主线 `BOOTX64.EFI`（HepuBoot UEFI v0.08）→ `KERNEL64.BIN`；Legacy BIOS 线另有一套 stage2/单镜像脚本；另有 `KERNEL32.BIN` 32 位回退与保护模式兜底。
+- **运行时主线**：64 位内核完成初始化后不用内核态 hpdesk 画桌面，而是 `desktop64_init()` → `desk_start(100)` → `desk_udesk` 执行 `/bin/udesk64.elf`（即 `user/apps/desk_shell`，ring3 合成器/窗口管理器）；桌面退出或加载失败时落回内核文本 shell64。**hpdesk 是外观与能力正统基线（2026-12-26 纠偏），ring3 是现役唯一桌面入口**。
+- **用户态**：`user/` 头部单头文件 `ulib.h`（无独立 ulib.c）提供 syscall 封装与最小 libc；`libhepuui` 通过 IPC + 共享内存与 `desk_shell` 通信并绘制各自窗口；9 个内置应用 = terminal/files/tasks/settings/notes/calculator/editor/about/systools。
+- **内核子系统齐备度**：PMM/VMM/32MB 内核堆、进程/线程/信号/futex、ELF64（含 PT_INTERP 解释器加载）、VFS64+ext2+块缓存+swap、IPv4/IPv6 TCP/UDP/DHCP/DNS/HTTP/TLS1.2 socket、帧缓冲/EDID/字体/中文输入、PCI/AHCI/IDE/USB(UHCI/XHCI)/PS2/E1000/RTL8139/AC97/ACPI 电池、认证/OOBE/锁屏、seccomp/能力域/只读系统工具 syscall、内核内嵌 Lua 5.4（`lua64.c`）。
+- **版本双口径**：文档/门禁固定 `0.69.1`（`VERSIONING.md` frontmatter 与 `check_docs.py` 强校验），运行时代码 `HEPU_OS_VERSION "0.69.3"`（菜单/OOBE/About 显示 0.69.3）；`OPEN_BUGS` 记为 `DOC-06`（P3），不要改 `VERSIONING.md` frontmatter。
+- **当前执行起点**：`OPEN-DESK-SHELL-02` 余下 P3（触控/捏合、联网驱动仓库检查通知、EDID>200 真机）与既有 P2；其中「驱动仓库检查通知」对应工作区未提交的 `drvupd` WIP。
+
+## 2. 仓库结构与"哪些真被编译"
+
+- 顶层：`kernel/`、`user/`、`tools/`、`rootfs/`、`docs/`、`hug-sdk/`、`Makefile`（32 位）、`README.md`。
+- **重要**：仓库里存在大量 32 位/历史源码（`kernel/sched/*`、`kernel/gfx/*`、`kernel/arch/x86/*` 等），它们**不在 64 位构建里**。64 位编译清单的唯一事实源是 `kernel/arch/x86_64/Makefile:31-225`（`C_SOURCES` 188 项 + `ASM_SOURCES` 4 项）。
+- 图形边界守卫：Makefile 在 `GFX32_IN_64` 命中 `kernel/gfx/%`、`vga_gfx.c`、`vga_cjk.c`、`desktop_render.c` 等时直接 `$(error)`；64 位图形代码只允许 `gfx64.c` / `desktop64.c` / `shared/gfx/gfx_algo.c`。
+- 64 位内核编译选项（Makefile ~262 行起）：`-m64 -march=x86-64 -std=gnu11 -mcmodel=small -mno-red-zone -mno-mmx -mno-sse -fstack-protector-all -fno-pic -fno-pie -Os -fwrapv`；`-Os` 是给 Legacy stage2 低端内存 640KB 内核区留余量；固定 `gnu11` 避免 GCC 14 默认 gnu23 的 bool 冲突；`-march=x86-64` 避免 BMI2 指令在 QEMU `qemu64` 上重启循环。
+- 64 位内核产物：`kernel/arch/x86_64/build_x86_64/hepu-kernel64.elf` + `hepu-kernel64.bin`（干净 HEAD 实测 1,065,080 B）。
+- 用户态：`user/Makefile` 的 `TARGETS` 列表（`.DEFAULT_GOAL := all`）；编译 `-ffreestanding -fno-pic -fno-pie -nostdlib -O2`，`user/user.ld` 文本基址 `0x40000000`、按页拆 RX/R/RW 三段（H3 W^X）；动态/静态 `-nostdlib -static`；`user/libhepuui` 先归档为 `libhepuui.a` 再链接。
+
+## 3. 启动链路（已按源码走通）
+
+### 3.1 UEFI（主线）
+
+1. 固件加载 `EFI/BOOT/BOOTX64.EFI`（由 `tools/gnu-efi` + `tools/hepboot/uefi` 编译，版本串在 `hepboot_uefi.c:658` 为 `0.08`）。
+2. `hepboot_uefi.c`：读 NVRAM 变量 `HepuBootFailCount`（约 828-847 行）；`load_config()`（870 行）读 `\HEPBOOT.CFG` 的默认模式/超时等；三种模式 `MODE_64=0 / MODE_32=1 / MODE_PROTECT=2`（906-908 行）；失败计数达到阈值（实测 NVRAM 为 92 时菜单显示 `previous boot failures: 92 -> protection mode forced`）强制保护模式。
+3. 默认选择顺序：`avail[64] ? 64 : avail[32] ? 32 : protect`；键盘 `1/2/3` 切模式并 `save_default_mode`（1307-1309 行）。启动 64 位：`KERNEL64_PATH L"\\KERNEL64.BIN"`（663 行），`load_kernel_to_memory`（1751 行），失败则尝试另一内核或保护模式（1757 行）。
+4. 跳转前取得 GOP 帧缓冲信息，`jump_to_kernel_64(0x100000, ...)` 进入长模式内核。
+5. 内核入口 `kernel/arch/x86_64/entry_64.S:33 x86_64_entry`：设段/内核栈，调 `x86_64_set_boot_info(magic, mb_info)`，再调 `x86_64_kernel_main`。
+
+### 3.2 64 位内核初始化顺序（`kernel/kernel_main_64.c`，实测可启动）
+
+- `:371 pmm64_init` → `:416 kheap64_init(0x300000, 32MB)` → `:441 vmm64_init`（注意 `kheap64.c:191` 堆实为静态 32MB `kheap_memory`，`kheap64_init` 内部用 `KHEAP_SIZE` 而非入参，见 `:195-206`）。
+- GDT/IDT/中断/PIC/APIC/SMP 初始化；`:556 syscall64_full_init()` 注册 syscall 表；时钟/PIT/RTC/串口等。
+- `:702 storage_hal_init()` + `:707 ahci64_init()` → `:767 ext2_64_init()`（ext2 依赖块设备）。
+- `:953 gfx64_init_from_bootloader()`（失败则置 `hepu_nographics=1` 走文本控制台）；`:971 net64_init()`；`:987 process64_init()`；`:1049 user_process_init()`。
+- 之后驱动（`ac97_init` 等在 1344 行附近）、`:1465 auth64_init()`、`:1500 desktop64_init()`。
+- 桌面分支：`desktop64_init()` 成功且非无图形 → `oobe`、账户/锁屏判定后 `:1746 desktop64_run()`；`desk_udesk` 通过 `hepu_exec("/bin/udesk64.elf")` **同步**切入用户态（`desk_udesk.c:29 ud_init`）。桌面进程退出/崩溃返回内核 → `desktop64_run` 返回，落回文本 shell；若 `desktop64_init` 失败或 `nographics` 则直接 `:1673/:1779 shell64_run()`。
+- 文本 shell 命令入口保留在 `kernel/arch/x86_64/shell64.c`（回退/维护用，不等于 ring3 terminal 应用）。
+
+### 3.3 镜像与发布
+
+- `tools/build_uefi_dual.py`：`PROJECT` 为脚本相对路径；总镜像 256MB GPT，默认 `ESP 128MB FAT32`（`HEPU_ESP_MB` 可覆盖）+ `ext2 root 120MB`（`HEPU_DATA_MB`）；ESP 根放 `KERNEL64.BIN`（存在则放）、可选 `KERNEL32.BIN`、`BOOTX64.EFI`、`HEPBOOT.CFG`；rootfs 写 `rootfs/` 树并把 `user/build/*.elf` 扁平写进 `/bin`；默认输出 `/tmp/hepu_uefi_dual.img`（`HEPU_IMG` 覆盖）。
+- `tools/release_build.sh` 6 步：32 位内核 → 64 位内核 + 用户态 → `make_single_img64.sh` Legacy 单镜像 → `make_uefi_img.py` → `make_32bit_disk.sh` → SHA256/manifest，默认跑 `tools/release_gate.sh`；要求工作区干净（`HEPU_RELEASE_ALLOW_DIRTY=1` 可放宽）。**本轮未实跑**。
+- 根 `README.md` 构建块已含 `make -C user -j4`（第三轮补）。
+
+## 4. 内核子系统地图
+
+### 4.1 进程/线程/调度
+
+- `user_process.c`（约 4k 行）：`MAX_USER_PROCS 44`、slot 表 `MAX_PROC64_SLOTS 64`（`:242/:272`）；`user_process_t` 管 pid/父/状态/地址空间（pml4、用户代码基址、栈顶 0x70000000、brk、栈扩张、`va_regions[16]`、fd 表等）；fork 子进程继承结构、COW 页表；exec 路径含 ELF 加载、argv/envp、`PT_INTERP` 解释器加载（`img.has_interp`/`interp_loaded`，DYN-04 已关闭，见 `OVERVIEW.md` §3.1）；`user_process_current_pml4()`、`user_process_get_current_pid()` 是 syscall 层常用入口。
+- `uthread64.c`：`MAX_UTHREADS 64`、owner 表 32；支持 `clone` 线程、futex、TLS；`thread_exit` 用 per-CPU `GS:0x30` 标志（SMP2 修复点）。
+- `process64_full.c`：内核线程/调度器（`process64_init()`）；`smp.c` ACPI MADT + AP 启动；`apic64.c` 本地/IO APIC；`kernel_main` 在 556 附近初始化。
+- 信号/进程间：`SYS_KILL/TGKILL/SIGACTION/SIGPROCMASK` 封装、`ipc64.c`（队列 + `SYS_IPC_*`）、`shm64.c`（`SYS_SHM_*`）、`epoll64.c`、`futex`。
+
+### 4.2 内存与地址空间
+
+- `pmm64.c`：物理页分配（buddy/位图，启动期用 `real_mem`）；`vmm64.c`：内核页表、页映射；`kheap64.c`：32MB 静态堆、块头校验；`user_aspace64.c`：用户地址空间（PML4 克隆/释放、brk、栈）。
+- `swap64.c`：2MB 交换区、512 槽（启动日志 `[SWAP] ready (2MB, 512 slots)`）；`blk_cache64.c`：256 槽 × 512B 块缓存（`:14`），`storage_hal` 初始化；`memory_pressure.c` 做压力/回收；`fs_mm_sys.c` 的 `sys_mmap/brk` 等 VMA 管理。
+- 页权限：用户页默认 NX 位策略与 W^X（见 `user.ld` 注释、H3 记录）；`hepu_is_user_address()` 做用户指针边界检查（syscall wrapper 常用）。
+- 地址空间约定（`compat_gate.c`/`uproc_loader64.h`）：原生程序基址 `0x40000000`，兼容/Linux 程序 `0x50000000-0x60000000`，共享库区 `0x60000000-0x70000000`，用户栈顶 `0x70000000`。
+
+### 4.3 syscall 与兼容层
+
+- 入口 `entry_64.S syscall_entry_64`（swapgs、保存寄存器、per-CPU 栈、分发）。C 侧 `syscall64_full.c` 的 `syscall_table[SYSCALL_MAX]` 稀疏表（编号定义在 `kernel/include/syscall.h`；`SYS_MAX` 当前提交态 270，WIP 把 `SYS_DRIVER_REPO_FETCH` 代入为 270 并把 `SYS_MAX` 提到 271）。
+- 提交态 `gen_syscall_doc.py --check` 口径：registered=154 = 113 语义 + 39 外部 + 2 ENOSYS + 0 桩（`syscall_num_check.h` 与 `syscall.h` 需一致，由 `tools/check_syscall_unique.py` / `syscall_num_check.h` 约束）。
+- 兼容层：`compat_gate.c` 用 ELF `.note.ABI-tag` 判 Linux ABI（`elf64_is_linux_abi()`），`linux_map[460]` 把 Linux x86_64 syscall 号映射到内部语义；`SYS_LNX64_*` 直接映射外部语义。Linux 程序按需加载 ld.so（`user/ldso` 32 位/`/lib64` 64 位按系统配置）。
+- 安全过滤：`seccomp64.c` 支持 strict（仅少量放行）与 cBPF filter（≤512 指令、仅向前跳转）；`capability64.c` 能力/句柄域模型；`auth64.c` 认证。
+- 外部 syscall 分组：文件/进程/时间/socket/epoll/futex/共享内存/IPC/系统工具（`SYS_SYSTOOLS` 只读设备/磁盘/日志/注册表/时钟、`SYS_WEATHER_FETCH` 仅 weatherd、`SYS_DRIVER_REPO_FETCH` 仅 drvupd）。
+
+### 4.4 文件系统与存储
+
+- `vfs64.h/vfs64.c`：统一 VFS 接口（路径解析、fd 表、open/read/write/stat/readdir/unlink/rename/mkdir/fsync）；后端 `vfs64_ext2.c`（`ext2_64_*` 读写文件）、`devfs64.c`、`/proc` 类只读信息（具体以 `vfs64.c` 与 syscall 封装为准）。
+- ext2：`ext2_64.c` 负责超级块/块组/间接块/inode 分配、目录项；`blk_cache64.c` 在最底层缓存扇区；`storage_hal64.c` 设备选择 `sel 0=IDE 默认、1=USB Mass Storage`，`storage_hal_raw_read/write` 路径：USB(sel==1) → AHCI(存在且 `ahci64_disk_present`) → `drv_ops` → `ide64_*` 兜底；切换设备会 `blk_cache_flush()`。
+- 挂载/镜像：`build_uefi_dual.py` 的 ext2 数据分区写入 `rootfs/` 树与 `/bin/*.elf`；`/data` 为用户持久配置（主题/缩放/语言/状态文件）；账户配置在 `/account.conf`、`/system.conf`（不是 devrun 旧脚本写的 `/accounts.conf`，见 `DEV-DEVRUN-01`）。
+
+### 4.5 网络
+
+- 文件：`net64.c` + `net64_eth/arp/ip/icmp/udp/tcp/udp6/ipv6/dhcp/dns/http.c` + `tls12_client.c` + `socket64.c`；网卡驱动 e1000/rtl8139。
+- `net64_init()` → `net64_poll()` 驱动收包状态机；`net64_get_stats` 统计 RX/TX 字节给桌面/Tasks。
+- `socket64_t g_socks[SOCK64_MAX]`：支持 INET/INET6 的 STREAM/DGRAM，`SOCK_NONBLOCK`/`SOCK_CLOEXEC` 合进 `type`（glibc 习惯）；UDP/UDP6/TCP/TCP6 收发；`wrap_weather_fetch` 与 `wrap_driver_repo_fetch` 是内核内建受控 HTTP 拉取（后者仅允许 `/bin/drvupd.elf` 调用、固定 URL、超时 1-8s 钳制、返回 -1/-2/-3/-4/-5 语义）。
+- 已知边界见 `OPEN_BUGS` 2026-12-18 网络栈条目与 `NETWORK_PROTOCOLS_FULL_PLAN`；未做/部分：TLS 仅 1.2 客户端、部分高阶 socket 选项。
+
+### 4.6 图形、字体、输入、桌面内核侧
+
+- 图形唯一 64 位实现 `gfx64.c`：UEFI GOP/帧缓冲初始化、模式表、双缓冲后台缓冲（`gfx64_back_buffer()`）、`gfx64_present()`；`hs_edid.c` 解析 EDID 得物理尺寸/首选模式；`hs_text_utf8.c`、字体/光标数据。
+- 输入：PS/2 键鼠、USB HID（UHCI `usb64.c` / XHCI `xhci64.c`，QEMU 用 qemu-xhci + usb-kbd/usb-mouse）、`hsinput.c` 统一抽象、`hstouch.c` 多点触控/手势状态机；`SYS_INPUT_POLL` 同时消费 USB 队列（优先）和 PS/2；`hs_ime.c` 桌面输入法适配（`kernel/shared/ime/ime.c` 拼音逻辑、`ime-data` 表）。
+- FB 契约（`KERNEL_SCOPE §5-4`）：`SYS_FB_DESC` 返回 `fb_desc_t`（phys/width/height/pitch/bpp/flags）；`SYS_FB_ACQUIRE` 一次映射后台缓冲到用户 VA 并把前台 owner 交给调用 pid（同 pid 幂等，异 pid 返回 -16 不排队，映射失败不授权）；`SYS_FB_FLIP` 仅 owner 可调；`SYS_FB_RELEASE` 回收 owner；内核/32 位共有 `desk_fb_owner_acquire/release/pid` 状态在 `desk_runtime.c`。
+- 内核侧桌面运行：`desktop64.c:54 desktop64_init()`（检查 `hepu_nographics`、EDID、`gfx64_init_from_bootloader`，失败落 `[GFX-FALLBACK]` 文本）；`:155 desktop64_run()`；`desk_runtime.c` `desk_start(scale)` 注册 `udesk`（32 位失败回退 hpdesk，64 位不回退）；`desk_udesk.c` `ud_init` 固定 `/bin/udesk64.elf`；`desk_scale_hint()` 64 位恒 100（ring3 自己读 `/data/k2_uiscale`）。
+
+### 4.7 驱动与存储外设
+
+- `kernel/shared/drivers/driver_framework.h`：`drv_ops_t` 字段 `init/probe/remove/suspend/resume/ioctl/read/write/irq_handler`，`read/write(void *dev, uint64_t offset, void *buf, uint32_t size)` 字节语义；`drv_desc_t`（name/category/chipset/description/ops/private_data/state/id），`DRV_MAX_COUNT 64`；`drv_register64.c` 注册 10 项：IDE、RTC、PIT、PS/2 Keyboard、PS/2 Mouse、PCI、RTL8139、E1000、USB、AHCI（无 AC97）。
+- 驱动文件：`ide64.c`、`ahci64.c`、`usb64.c`（UHCI）、`xhci64.c`、`pci64.c`、`e1000.c`、`rtl8139.c`、`ac97.c`（`ac9764.c` 编入内核，供 `SYS_SYSTEM_STATUS`/AC97）；`acpi_battery.c` + `aml64.c` 极简 AML 解释器读电池；`storage_hal64.c` 统一块设备入口。
+
+### 4.8 认证、OOBE、锁屏与安全
+
+- `auth64.c`：`/account.conf`（`user=/role=1|2/hash/adminhash` SHA-256）、`/system.conf`（如 `lock=0`）；角色 0 未配置/1 普通/2 开发者；会话身份 `g_session_user/role` 不落盘；`auth64_init()` 在 `kernel_main:1465`。
+- 启动流程：`auth status=none` → `[OOBE] start: first boot wizard`，同时 `[LOCK] boot lock deferred: OOBE active`；配置后 `[LOCK] boot lock disabled by /system.conf (lock=0)` 或进入锁屏；`hs_oobe64.c` 管内核侧 OOBE 状态，`user/apps/desk_shell/oobe_ui.c` 是首启界面。
+- 锁屏在 ring3 `desk_shell.c`（`draw_lock_screen`/`lock_handle_key` 等，约 10k 行段），纸面底色 `0x00DADAD2`（`desk_shell.c:10368`）；账户列表来自 auth 接口。
+- 安全硬化（2026-12 路线 H0–H4）：H1 文件权限闸门、H2 `MAP_PHYS` 用户闸门、H3 用户态 NX/W^X 与 ELF 段权限、H4 RSA/TLS 严格化；H2b 32 位 `MAP_PHYS` 遗留 `OPEN-32-MAPPHYS-01`。
+
+## 5. ring3 桌面与内置应用（现役入口）
+
+- **desk_shell.c**（约 11,200 行）：`main()` 在 `:10982`；启动先加载 `g_ui_cfg`（`/etc/hepushell/config.hsqml` 的 UI 键，约 `:100-115`，默认 `bar=32 sidebar=10,50 280x500 island=120x28/20 weather=140,160 120x120/36/16 clock=380,200/48/20 cc=360x390 dock_margin=12 radius=12 fonts=12/14/18`）；`SYS_FB_ACQUIRE` 接管前台，主循环绘制帧并 `SYS_FB_FLIP`。
+- **应用规格**：`g_app_specs[9]` 在 `desk_shell.c:472`（字段 `app_idx,title,default_w,h,min_w,h,fs_modes,maximizable,launcher_rank,dock_rank`）：
+  TERMINAL 720×460/min480×300/IMMERSIVE/launcher1/dock1；FILES 780×500/560×360/1/1/dock2；TASKS 680×480/560×360/0/1/dock0；SETTINGS 600×560/480×440/0/1/dock4；NOTES 560×460/400×320/1/1/dock7；CALCULATOR 340×440/300×380/0/1/dock6；EDITOR 820×560/600×400/1/1/dock5；ABOUT 620×440/440×320/0/1/dock8；SYSTEM TOOLS 760×500/600×400/1/1/dock0。`DESK_FS_BIT_IMMERSIVE 1u`、`DESK_FS_BIT_CONTENT 2u`（保留未用）。
+- **窗口系统**：`shell_win_t g_wins[MAX_WINS]`；每工作区布局模式 `g_ws_layout[NUM_WS]`（TILE/FLOATING/TAB/SINGLE/BSP/COLUMNS）、`g_col_scroll`、`g_ws_show_desktop`；窗口规则 `g_rules[MAX_WIN_RULES]`；拖拽/缩放/吸附预览/上下文菜单/Alt-Tab（`g_sw_*`）；Dock 展开（`g_dock_open_state`，WIP 中加了 2026-12-28 展开态锁存注释）；灵动岛单击展开（遵守既有经验，不把单击占为通知中心，不改双击）；控制中心/通知中心/托盘/电源菜单/电池面板/勿扰；壁纸 PNG/JPEG 解码（`wp_png.c`/`wp_jpeg_stb.c`）与五布局；主题 1/2/3 与 `hui_theme_apply` 色板。
+- **应用与桌面协议**：`libhepuui`（`user/libhepuui/src/desk_client.c`）——客户端 `IPC_QUEUE_CREATE` → 读 `/desk.pid` → 发 `CONNECT(w,h,title)` → 等 `WELCOME(win_id,shm_id,尺寸)` → `SYS_SHM_ATTACH` 映射共享表面 → 本地绘制 → `COMMIT` → 轮询 `EVENT`（窗口本地键鼠坐标）；`hui_theme_poll()` 同步主题/语言/缩放变化。`desk.h` 定义 `hdesk_ipc_msg_t` 消息与 `hui_palette_t` 等。
+- **9 个应用**：`user/apps/k2apps/{terminal_gui,files_gui,tasks_gui,settings_gui,notes_gui,editor_gui,about_gui,systools_gui}.c` + `user/apps/calculator_gui/calculator_gui.c`；终端配色常量在 `terminal_gui.c:32-36`（`TERM_BG_COLOR 0x00000000`、`FG 0x0047E27A`、`MUTED 0x005FC98F`、`FRAME 0x00303030`、`ERR 0x00FF9070`）；终端只有内部文字绿色，标题栏/边框保持中性深色（既有用户偏好/经验）。
+- **主题与配置**：`load_pal()`（desk_shell.c ~5534）默认浅暖 topbar `#E8DFD0`/accent `#A87F42`/window `#FAF6EE`/bg `#1B3D46`；theme==2 DEEP TEAL（topbar `#211F26`/accent `#C9A96E`/bg `#161B20`）；theme==3 WARM AMBER（topbar `#F0E0C7`/accent `#A56830`/bg `#523A2A`）；ring3 不读 `config.hsqml` 的 `Theme` 块；主题存 `/data/k2_theme`、缩放在 `/data/k2_uiscale`（WIP 之前的 12-28 日志 `ui_scale auto boot target=100% active`）。
+- **状态文件**：`/data/k2_drvupd.state`（WIP drvupd 写）、`/data/k2_uiscale`、`/data/k2_theme`、`/lang.conf`、`/etc/hepushell/config.hsqml`、`/account.conf`、`/system.conf`。
+
+## 6. 工具链、构建与验收工具
+
+- **用户态**：`user/Makefile` 定义 `TARGETS`、K2 GUI targets（`k2apps/*_gui.elf`、calculator、terminal）、`udesk64.elf`（`desk_shell` + `oobe_ui` + 壁纸解码 + libhepuui 链接）；`user/ulib.h` 是 header-only libc/syscall；`user/ldso/` 为 32 位动态链接器（不在 64 位主线构建）。
+- **HUG 打包**：`tools/hug/hug.c` 版本 `0.3.0`（`info/verify/unpack/install/list/info-app/remove/doctor/pack`），支持 HUG3（`hug3_impl.inc`，96B 头、version=3）；`tools/hbuild/hbuild.c` 版本 `0.2.0`；`hug-sdk/examples/{hello-cli,hello-hepu}`、`tools/hbuild/tests/android-hello`。
+- **镜像**：`tools/build_uefi_dual.py`（当前 UEFI 双内核镜像）、`tools/make_single_img64.sh`（Legacy 单镜像）、`tools/make_uefi_img.py`、`tools/make_32bit_disk.sh`、`tools/build_combo.sh`（依赖缺失会 exit 2）；`tools/gnu-efi` 为随仓库源码，`make -C tools/gnu-efi` 后 `make -C tools/hepboot/uefi -B`（`hepboot_uefi.efi` 被 `.gitignore:52` 忽略）。
+- **门禁/验证**：`tools/gate.sh`（32 位构建、`verify_p1p3.sh` VFS、带盘 32 位冒烟 3 次、`gate64.sh` 64 位 shell UP/SMP2 + desktop SMP2）；`tools/gate64.sh`（构建 64 位内核/用户态/单镜像后跑 `regress/gate64.py`）；`tools/check_docs.py` + `gen_docs_index.py --check`（文档门禁）；`tools/gen_syscall_doc.py --check`（syscall 表口径，当前工作区 WIP 为 155/114）；`tools/check_syscall_unique.py`、`tools/check_gfx_boundary.sh`、`tools/audit_ui_layout.py`/`window_layout_matrix.py`（只针对旧 hpdesk）、`tools/regress/` 下大量专题探针。QEMU 6.2 位于仓库外 `../.toolchain/pkg/root2/usr/bin/qemu-system-x86_64`（TCG 无 KVM）。
+- **本轮验证环境**（外部，不在仓库）：`/home/user/Doubao/chats/38462344005044482/devrun/`（mkimg64/lib/boot64/shot64）、`.vm-assets/OVMF_VARS_4M.fd`、`docs/status/evidence-verify-head-2026-12-28/`。
+
+## 7. 文档与工作流规则（修之前必须遵守）
+
+- `tools/check_docs.py`：带 frontmatter 文档 `sys_version` 必须等于 `VERSIONING.md` 的 `0.69.1`（规则 1）；相对 `.md` 链接必须可解析（historical 豁免规则 1/3 但规则 2 不豁免，除 archive/history）；`status=active` 正文不得自称 `V\d+\.\d+` 为当前版本（DOC-06 只能以 0.69.3 候选表述）；active 含未实现类标记会告警；`planning/`、`status/` 顶层必须有 frontmatter；新增/改 frontmatter 后跑 `python3 tools/gen_docs_index.py`（`--check` 必须 PASS）。
+- 文档边界：`architecture/OVERVIEW.md`、`KERNEL.md` 为现状权威；`ARCHITECTURE_LAYERS`/`DESKTOP_SHELL`/`GRAPHICS`/`GUIS`/`KERNEL_SCOPE`/`UNIFIED_SOURCE_TREE`/`DYNAMIC_LINKING`/`INSTALL` 等已归档 `historical`；`DESIGN.md` 是设计叙述不是现状清单（本轮已对 §12/§14.1/§15.1 加注）；`ANTI_BURDEN`/`SHELL_DESIGN`/`GRAPHICS_BOUNDARY`/`BOOTLOADER_DECISION_LIMINE` 等已加 2026-12-28 时点注记。
+- 用户偏好（memory `mem://preference/p1_AQBCT9ImDUg`）：HepuOS 开发/修 bug 遇问题顺手定位并解决；本轮修不完或不能可靠定位必须登记 `docs/status/OPEN_BUGS.md`（现象/根因判断/影响范围/复现证据/下一步），影响主次同步排入 `docs/planning/ROADMAP.md`；提交前同步状态文档与证据，不把未完成写成已完成。
+- 安全红线（旧会话封控教训，经验 `hepuos-drvupd-test-no-host-tunnel.md`）：drvupd 验证禁止起 `0.0.0.0` 监听服务、禁止探测本机端口、禁止 QEMU `guestfwd -cmd` 隧道；QEMU 只用 unix socket monitor + serial 文件。
+- 其他既定口径：`hpdesk` 外观/能力正统基线，ring3 统一桌面逐项迁入（`DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md`、`ROUTE_AND_PRIORITIES_2026-12-25.md`）；S4 起 64 位内核不再链接 `hpdesk.c`/`hs_apps.c`/`hs_ui.c`/`hsqml.c`；UDESK 注册名 `udesk`、展示名 `Hepu Desktop (hpdesk)`、二进制 `/bin/udesk64.elf` 是稳定标识。
+
+## 8. 当前工作边界与未提交 WIP（读懂但未纳入提交）
+
+- 工作区有 18 个已修改文件 + 2 个未跟踪项（`kernel/include/hepu_drvupd.h`、`user/apps/drvupd/`），**全部未提交**，属于 P3「联网驱动仓库检查通知」WIP：
+  - `syscall.h` 新增 `SYS_DRIVER_REPO_FETCH 270`、`SYS_MAX 271`；`syscall64_full.c` 新增 `wrap_driver_repo_fetch`（仅 `/bin/drvupd.elf`、固定 `http://10.0.2.2:8081/drivers/index.txt`、1-8s 超时、-1/-2/-3/-4/-5 返回、statics 8KB 响应体）；`syscall_num_check.h` 同步计数。
+  - `user/apps/drvupd/drvupd.c`（188 行）非驻留 worker：fetch → 解析 `name|category|chipset|desc|size`（丢弃空行/#/不足 4 个 `|`，最多 32 条）→ 原子写 `/data/k2_drvupd.state`（tmp/old rename + fsync）→ 输出 `[DRVUPD] ...`；`user/Makefile` 已加入构建。
+  - `desk_shell.c` +109 行（解锁后启动满 1800 tick 且链路 up 时 fork+exec 拉起 drvupd，读取状态文件显示通知文案）；另有 `tools/*.sh`/`regress/*.py`/`vmshot/*.sh` 的路径/引号修补（未逐个核对）。
+  - 未提交前不要把这些改动混入 `git add`；是否完成/是否提交由用户指示。
+- 当前已记录开放项（`OPEN_BUGS` 顶部摘要）：P1 功能 `SYS-04b`、`OPEN-02` USB 写路径边界、`OPEN-05` 事件日志、`OPEN-06` 服务监督、`OPEN-07` 布局卫生、`OPEN-08` 系统管理命令、`SEC-02/SB-25` 跨核调度、`SEC-11` ext2 底层读失败、`GATE-FLAKE-01`、`N-1` 壁纸缓存；P1 图形 `SHTDWN-01`、`CURSOR-01`；P2 文档 `DOC-01/02/06`、`DEV-DEVRUN-01`；P3 远期 `P3-11`（蓝牙）。
+- 仍未实跑/未验证（保持诚实）：32 位内核、Legacy/MBR 单镜像与 combo 脚本、`release_build.sh` 发布流水线、真机 UEFI 硬件链路、KVM 基线（QEMU 只有 TCG）；WIP drvupd 未构建也未做 QEMU 端到端验证（受安全红线约束，只可 unix socket + 无监听方案）。
+
+## 9. 本轮源码阅读覆盖表（诚实边界）
+
+| 区域 | 阅读深度 | 说明 |
+|---|---|---|
+| `kernel/kernel_main_64.c`（1787 行） | 分段读全文（273-1787） | 初始化顺序、图形/桌面/OOBE/锁屏/shell 回退均按源码 |
+| `kernel/arch/x86_64/Makefile`、`user/Makefile`、`user/user.ld` | 主要段落精读 | 编译清单/选项/产物/链接脚本 |
+| `entry_64.S`、`multiboot_entry.S`、`hepboot_uefi.c` | 入口/版本/模式/失败计数/加载点精读，其余未逐行 | 关键常量与跳转地址有行号 |
+| `syscall64_full.c`（约 7k 行） | 表结构、FB/DRVUPD/入口/分派段精读；其余 150+ wrapper 抽样 | 具体 syscall 语义需按编号查 |
+| `user_process.c`、`uthread64.c`、`process64_full.c` | 结构体/上限/关键 API 与 exec/PT_INTERP 路径定位 | 未逐行读 4k 行正文 |
+| `pmm64.c`/`vmm64.c`/`kheap64.c`/`user_aspace64.c`/`swap64.c`/`blk_cache64.c` | 头注释、常量、API 与关键点抽查 | 分配器内部算法未逐行 |
+| `vfs64.c`/`vfs64_ext2.c`/`ext2_64.c`/`storage_hal64.c` | 接口/路径/设备优先级精读；ext2 主体未逐行 | 具体块映射需查源码 |
+| `net64*.c`/`socket64.c`/`tls12_client.c` | 文件清单、主状态机入口、socket 结构体/类型位精读 | 协议状态机未逐行 |
+| `gfx64.c`/`desktop64.c`/`desk_runtime.c`/`desk_udesk.c`/`hs_edid.c` | 初始化/所有权/FB 契约精读 | 渲染/EDID 算法抽样 |
+| `desk_shell.c`（约 11.2k 行）+ 9 应用 + `libhepuui` | 结构体/全局状态/主入口/`g_app_specs`/主题色板/协议前 120 行精读；其余 11k 行按函数名定位 | 具体界面绘制与 WIP 改动未逐行 |
+| 驱动：`drv_register64.c`/`driver_framework.h`/`ahci64.c`/`usb64.c`/`xhci64.c`/`pci64.c`/`e1000.c`/`rtl8139.c`/`aml64.c` | 文件头/注册表/接口/常量抽查 | 控制器寄存器级实现未逐行 |
+| 安全：`auth64.c`/`seccomp64.c`/`capability64.c` | 结构/常量/入口精读 | 策略执行细节需查源码 |
+| `user/apps/drvupd/` + `hepu_drvupd.h` + WIP diff | 全文读完 | 唯一完整读过的 WIP 新代码 |
+| `tools/hug/hug.c`/`hbuild.c`/`build_uefi_dual.py`/`release_build.sh`/`gate64.sh`/`gate.sh` | 命令表/入口/参数/流程段精读 | 数千行工具主体未逐行 |
+| 文档（`docs/` 全量） | 现行类逐份过目+校正；历史记录仅定性 | 见 `DOC_DRIFT_AUDIT_2026-12-28.md` 第 1–8 节 |
+| 32 位内核/旧桌面 `hpdesk.c`/历史 gfx 栈 | **未精读**（不在 64 位编译清单） | 修 32 位/HP 桌面前需重新按源码读 |
+| `kernel/sched/*` 等未编入 64 位的旧模块 | 未读 | 仅确认不参与 64 位构建 |
+
+> 结论：对「64 位主线现状 + 构建/启动/桌面协议/文档规则 + 当前 WIP 边界」已建立可追溯的源码级把握；对算法级细节、32 位路径、真机与发布流水线仍有明确未覆盖区，涉及这些区域的修改前会先补读/补跑，不会凭印象动手。
