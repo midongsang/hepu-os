@@ -2,7 +2,7 @@
 title: USB 与无线输入支持（V0.13.62）
 status: active
 sys_version: 0.69.1
-updated: 2026-11-11
+updated: 2026-12-28
 owner: kernel
 source_of_truth: kernel/arch/x86_64/usb64.c
 supersedes: null
@@ -10,7 +10,7 @@ supersedes: null
 
 # USB 与无线输入支持
 
-## 现状（0.62.1）
+## 现状（0.62.1 时快照；2026-12-28 补注见文末）
 
 - 主机控制器（64 位）：`usb64.c` 本身**就是 UHCI（USB 1.1）驱动**，另配 EHCI（USB 2.0）`ehci64.c` 与 XHCI（USB 3.0）`xhci64.c`。`usb64_init()` 的**第一尝试路径是 UHCI**：先按 PIIX3 `0x7020` / PIIX4 `0x7112` 找控制器（`usb64.c:344-346`），找不到才降级 EHCI，再不行才 XHCI。原因是 QEMU 默认的 `piix` 芯片组只提供 UHCI，因此 UHCI 是最常被命中的那条路径。
 - 32 位侧另有独立实现 `kernel/drivers/usb/uhci.c`（遗留树），与 64 位的 `usb64.c` 不是同一份代码。
@@ -55,3 +55,9 @@ supersedes: null
 QEMU：`-device piix3-usb-uhci -device usb-mouse -device usb-kbd -device usb-tablet`
 → 日志应出现三设备 ready；QMP `input-send-event`（abs/rel/btn）驱动指针移动
 → screendump 对比指针位置。
+
+## 2026-12-28 校对注记
+
+- 主机控制器枚举顺序（UHCI → EHCI → XHCI 回退）与 `usb64.c`/`ehci64.c`/`xhci64.c` 仍成立；本轮 QEMU 用 `-device qemu-xhci -device usb-kbd -device usb-mouse` 实跑，串口出现 `[XHCI] HID ready (slot 0x1) keyboard ep=0x1`、`slot 0x2 mouse`、`[DESKTOP64] USB HID subsystem ready (pre-desktop)`（证据 `docs/status/evidence-verify-head-2026-12-28/`）。
+- 文中「`hepushell_render` 每帧绘制指针」「`hsinput` 输入合流」是内核态 hpdesk 时代实现；S4 起 64 位桌面为 ring3 `desk_shell`（`/bin/udesk64.elf`），窗口、光标与输入路由由它经内核输入设备接口自取。`USB_MAX_KBDS` 单键盘槽位限制仍以 `usb64.c` 为准（本轮未改）。
+- 蓝牙输入条目在现行 `OPEN_BUGS.md` 中的编号是 `P3-11`（远期），不是旧 `P0-5`。

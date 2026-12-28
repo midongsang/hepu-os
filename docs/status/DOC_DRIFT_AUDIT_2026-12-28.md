@@ -98,3 +98,34 @@ python3 tools/gen_syscall_doc.py --check   # 提交态：154 项一致（工作�
 ```
 
 > 提交范围：只 `git add docs/`（含证据目录 4 张 PNG 与本 README）；drvupd WIP 与 `tools/` 下未提交改动不在本轮提交。远端 push 仍无凭据，未推送。
+
+## 6. 第三轮（同日续）：DOC-05 剩余 guides/specs 全部复核
+
+按相同口径（先读源码/脚本，再改文档；引用路径逐个 `[ -e ]` 核对）处理 DOC-05 点名的 10 份，并顺带修正根 README 构建步骤与 `DESIGN.md`/`USB.md` 的明显过期处。
+
+| 文档 | 核对发现 | 处置 |
+|---|---|---|
+| `guides/BUILD.md` | 全篇为 0.62.1 时代：`make` 一把梭、只有 `build_v250/hepu-kernel.bin`、内核 4.1 MB、HepuBoot v1.02、`tools/qemu/x`、`build/hepu-os-uefi-v0.08.img`、旧 syscall 步骤；与实际 64 位构建链完全不符 | **整篇重写**：宿主依赖、最短构建 6 步（含 `make -C user`）、`tools/release_build.sh` 发布流水线、QEMU/OVMF 参数、校验入口、代码约定；所有路径/命令对照 `README.md`、`tools/release_build.sh`、`build_uefi_dual.py`、`make_single_img64.sh`、`make_uefi_img.py` 及 2026-12-28 clean HEAD 实跑 |
+| `guides/DEVELOPER_QUICKSTART.md` | 12-26 内容新鲜；仅场景 B 路径需确认 | 核对 `user/libhepuui/{include,src}`、`hello_gui.c`、`k2apps` 均存在；updated→12-28，补路径抽查/未重跑 QEMU 的边界说明 |
+| `guides/ENVIRONMENT.md` | 旧路径（另一会话目录 `hepu_os_src`）、不存在的 `tools/bin`/`tools/firmware`/`build/hepu-os-v0.62.1.img`、`build_esp.py`、ELF“PT_INTERP 拒绝”旧口径 | 前半重写为当前环境事实/命令/排障（gnu-efi 必建、gitignored efi、OVMF VARS 失败计数、缺工具包名）；外部参考表 ELF/UEFI 两行修正 |
+| `guides/INSTALL.md` | 顶部已有“32 位历史”警告，但仍 `status: active`；指路指向 README 已不存在的「系统安装所需配置」；警告所述 5 个缺失文件仍缺 | 改 `status: historical`；警告补 2026-12-28 复核；指路改为 README「先看桌面 / 从源码构建」+ UEFI 真机未复测 |
+| `guides/NATIVE_SDK.md` | 12-26 内容正确；引用路径存在 | updated→12-28，补路径抽查（`tools/hug/hug.c` v0.3.0、`tools/hbuild/hbuild.c` v0.2.0、示例、probe 脚本、p14/d1 gate）；注明系统内工具沿用 12-26 证据 |
+| `guides/QEMU_GDBSTUB.md` | 符号 `kernel_main64` 不存在（实际 `x86_64_kernel_main`，`nm` 可证）；“静态 ELF 默认基址 0x50000000”与 `user/user.ld`（原生 `0x40000000`）不符；示例地址 `0x50003017` 无对应文件 | 修正符号与基址说明（原生 `[0x40000000,0x50000000)` / 兼容 `0x50000000`）、改通用 addr2line 用法；加 frontmatter + 核对注记 |
+| `specs/DRIVER_OPS.md` | 旧文 `read/write` 写成 lba/buffer/count*512、只列 3 类设备、缺 `ioctl/irq_handler`；设备选择含义错（实际 0=IDE/1=USB） | 按 `driver_framework.h`/`drv_register64.c`/`drv_mgr64.c`/`storage_hal64.c` 重写：ops 真实签名（offset/size 字节语义）、10 个已注册驱动、驱动管理器 API、storage HAL 四层读路径（USB→AHCI(root)→drv ops→IDE fallback）、blk_cache 写穿约束 |
+| `specs/DYNAMIC_LINKING.md` | 主体是 32 位 i386 设计稿；含待办 `[ ]` 项与 11-11 的 64 位状态注记 | 改 `status: historical`，顶部说明 64 位现役契约看 `NATIVE_ABI.md`（`compat_gate.c`/`uproc_loader64.c`/`user_process.c`），旧行号未重核；32 位 `user/ldso/` 保留 |
+| `specs/HUG_FORMAT.md` | 12-26 内容与源码一致（抽查） | updated→12-28，补 HUG3 header 96B / `HG3I` / `version=3` 与 `tools/hug/hug3_impl.inc`、`hug` v0.3.0、`hbuild` v0.2.0 一致性核对；未完成项维持原口径 |
+| `specs/NATIVE_ABI.md` | 12-16 内容与源码一致（抽查 `compat_gate.c` 常量、`linux_map[460]`、`user_stack64.c` 栈顶 0x70000000、auxv 定义） | updated→12-28，补源码复核注记；`user_process.c` 行号沿用快照未逐行重核 |
+| `README.md`（根） | 「从源码构建」漏了 `make -C user -j4`；新克隆仓库无 `user/build`，`build_uefi_dual.py` 会把空 `/bin` 打进镜像 | 在 64 位内核与 32 位内核两行之间补 `make -C user -j4` 并注明原因（BUILD.md §2 同步说明） |
+| `architecture/USB.md` | 0.62.1 快照标题；`hepushell_render`/`hsinput` 是 hpdesk 口径；蓝牙编号写旧 P0-5 | 加 2026-12-28 校对注记：UHCI→EHCI→XHCI 回退仍成立、QEMU `qemu-xhci` 实跑日志、桌面/光标/输入归 ring3 `desk_shell`、蓝牙编号 `P3-11` |
+| `architecture/DESIGN.md` | 版本说明写“当前版本 0.62.1”；“微内核”叙述与单体内核现状并列 | 版本说明改 0.69.1 正式基线 / 0.69.3 候选并指向 `OVERVIEW.md`/`KERNEL.md` 为实现现状；明确本轮未逐条重核 2395 行正文 |
+
+**未在本轮逐条核对（边界）**：其余 `architecture/`（`ANTI_BURDEN`/`BRAND_GUIDE`/`PHILOSOPHY`/`SHELL_DESIGN`/`GRAPHICS_BOUNDARY`）、`boot/`（5 份 11 月初设计稿）、`planning/` 计划文档、`status/` 历史证据目录属于设计/规划/取证材料，非“现状契约”；若其中出现与现状冲突的表述，以 `OVERVIEW.md`/`KERNEL.md` 与源码为准，留待后续按需校订（不新开开放项：按文档性质它们不承诺现状）。
+
+## 7. 第三轮校验证书
+
+```bash
+python3 tools/check_docs.py            # warns=0 errors=0
+python3 tools/gen_docs_index.py        # docs/README.md 重生成（INSTALL、DYNAMIC_LINKING 移入历史段）
+python3 tools/gen_docs_index.py --check
+python3 tools/gen_syscall_doc.py --check
+```

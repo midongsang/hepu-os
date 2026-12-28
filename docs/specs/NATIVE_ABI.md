@@ -2,7 +2,7 @@
 title: NATIVE_ABI
 status: active
 sys_version: 0.69.1
-updated: 2026-12-16
+updated: 2026-12-28
 owner: specs
 source_of_truth: kernel/arch/x86_64/compat_gate.c + kernel/arch/x86_64/uproc_loader64.h + kernel/arch/x86_64/user_process.c
 ---
@@ -88,3 +88,5 @@ head-room，避免短程序一进入就贴顶。Linux 兼容进程在栈页组�
 - 本文 `abi_version = 1`，对应 HUG2 头部 `abi_version` 字段。
 - 新增字段/调用只做增量扩展；已发布二进制依赖的地址区间、入口寄存器和调用号不得变更。
 - `ENV_NATIVE` 与 `ENV_LINUX_COMPAT` 判定是加载器唯一真源；工具链不得用文件名/路径猜测 ABI。
+
+> 2026-12-28 对照源码复核：`compat_gate.c` 的 `HEPU_NATIVE_PROG_BASE/END` = `0x40000000/0x50000000`、`linux_map[460]`；`uproc_loader64.h` 的 `VA_COMPAT_BASE/END`=`0x50000000/0x60000000`、`VA_LIB_BASE/END`=`0x60000000/0x70000000`；`user_stack64.c` 栈顶 `0x70000000` 与 auxv `AT_*` 定义一致。文中 `user_process.c` 行号沿用 12-16 快照，未逐行重核。

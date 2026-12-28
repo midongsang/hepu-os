@@ -2,131 +2,75 @@
 title: ENVIRONMENT
 status: active
 sys_version: 0.69.1
-updated: 2026-11-01
+updated: 2026-12-28
 owner: guides
-source_of_truth: null
+source_of_truth: README.md「从源码构建」、tools/release_build.sh、env_setup.sh、tools/build_uefi_dual.py
 supersedes: null
 ---
 
-> ⚠️ **版本说明**：sys_version 已对齐 0.62.1，但正文口径仍为 v0.13.x ~ v0.33.x 设计稿。源码事实请以 `kernel/arch/x86_64/Makefile` 实际编入为准。
-
-
 # HepuOS 开发环境维护指南
 
-## 环境问题诊断
+> 2026-12-28 按当前仓库校正：旧版正文写死的 `/home/user/Doubao/chats/.../hepu_os_src/hepu-os`、`tools/bin`、`tools/firmware`、`build/hepu-os-v0.62.1.img` 等路径在仓库中不存在；`env_setup.sh` 是早期的 apt 源/QEMU/gnu-efi 初始化脚本（它下载的是 `/tmp/gnu-efi-3.0.13`，**不是**本仓库 `tools/gnu-efi` 的必要前置）。
+> 宿主构建/运行步骤以 [BUILD.md](BUILD.md) 为准；本节只记环境事实与排障。
 
-### 问题1：QEMU频繁丢失
-**原因**：沙箱环境每次会话重置，apt安装的系统包丢失。
-**解决方案**：
-1. 每次会话开始时运行 `source env_setup.sh`
-2. 将QEMU二进制文件备份到 `tools/bin/` 目录
-3. 使用静态编译的QEMU（可选）
+## 环境事实（当前仓库）
 
-### 问题2：/tmp目录被清理
-**原因**：系统定期清理/tmp目录。
-**解决方案**：
-1. 重要文件放在项目目录下，不要放在/tmp
-2. gnu-efi等编译产物备份到 `tools/gnu-efi/`
-3. 临时文件使用 `/tmp/hepu_*` 前缀，便于识别
+- 仓库自带 `tools/gnu-efi` 源码，先 `make -C tools/gnu-efi` 生成库；`tools/hepboot/uefi/hepboot_uefi.efi` 被 `.gitignore` 忽略，每次干净检出后需 `make -C tools/hepboot/uefi -B`。
+- OVMF 使用发行版包（`/usr/share/OVMF/OVMF_CODE_4M.fd` 与一份可写的 `OVMF_VARS_4M.fd` 副本），仓库不存固件；QEMU 使用系统 `qemu-system-x86_64`。
+- 镜像工具缺一不可：`sgdisk`、`mkfs.ext2`/`debugfs`（e2fsprogs）、`mtools`（`mcopy`）、`mkfs.vfat`（dosfstools）；缺时 `tools/build_uefi_dual.py` 会打印 apt 包名并以非零退出。
+- 构建产物都在仓库内被忽略目录或 `/tmp`：内核在 `build_x86_64/`（64 位）与 `build_v250/`（32 位），用户态在 `user/build/`，临时镜像默认 `/tmp/hepu_uefi_dual.img`（`HEPU_IMG` 可改）。**重要产物/证据不要只放 `/tmp`**，需要长期保留的复制到项目目录（如 `docs/status/evidence-*/`）。
+- `env_setup.sh` 仅作旧环境参考：会改 apt 源并用 sudo 安装 `qemu-system-x86`/`ovmf`；已在正常环境里不必运行。
 
-### 问题3：apt源不稳定
-**原因**：默认archive.ubuntu.com连接不稳定。
-**解决方案**：
-1. 使用阿里云镜像源（已配置在env_setup.sh中）
-2. 备选：清华源、中科大源
-
-### 问题4：loop设备不可用
-**原因**：沙箱环境限制loop设备访问。
-**解决方案**：
-1. 使用mtools直接操作FAT32镜像（需安装mtools）
-2. 或使用Python脚本创建FAT32镜像
-3. 或在更新镜像时使用dd直接写入
-
-### 问题5：OVMF固件无法安装
-**原因**：apt源不稳定或包名变化。
-**解决方案**：
-1. 手动下载OVMF固件到 `tools/firmware/`
-2. 或使用EDK2编译的OVMF
-
-## 环境初始化流程
-
-每次新会话开始时：
+## 环境初始化（推荐命令）
 
 ```bash
-# 1. 进入项目目录
-cd /home/user/Doubao/chats/38442532206397698/hepu_os_src/hepu-os
-
-# 2. 运行环境初始化脚本
-source env_setup.sh
-
-# 3. 验证工具
-which qemu-system-i386
-ls tools/bin/
-
-# 4. 开始开发
+cd <hepu-os 仓库根目录>
+sudo apt install build-essential gcc-multilib binutils python3 \
+  gdisk dosfstools e2fsprogs mtools qemu-system-x86 ovmf
+make -C tools/gnu-efi
+make -C tools/hepboot/uefi -B
+make -C kernel/arch/x86_64 -j4
+make -C user -j4
+python3 tools/build_uefi_dual.py          # → /tmp/hepu_uefi_dual.img
 ```
-
-## 持久化工具清单
-
-| 工具 | 用途 | 持久化位置 |
-|------|------|-----------|
-| qemu-system-i386 | BIOS引导测试 | tools/bin/ |
-| qemu-system-x86_64 | UEFI引导测试 | tools/bin/ |
-| OVMF_CODE.fd | UEFI固件 | tools/firmware/ |
-| gnu-efi | UEFI引导器编译 | tools/gnu-efi/ |
-| mtools | FAT32镜像操作 | tools/bin/ |
 
 ## 常用命令
 
-### 编译内核
 ```bash
-cd /home/user/Doubao/chats/38442532206397698/hepu_os_src/hepu-os
-make
-```
+# 64 位内核 / 用户态
+make -C kernel/arch/x86_64 -j4
+make -C user -j4
 
-### 编译BIOS引导器
-```bash
-KERNEL=build_v250/hepu-kernel.bin
-HDD_SECTORS=$(( ($(stat -c%s "$KERNEL") + 511) / 512 ))
-gcc -m32 -DDEBUG_BOOT -DKERNEL_LBA=50 -DKERNEL_SECTORS=$HDD_SECTORS -DKERNEL_ENTRY=0x101000 -c tools/hepboot/hepboot.S -o /tmp/hepu_bios_boot/hepboot.o
-ld -T tools/hepboot/hepboot.ld -m elf_i386 /tmp/hepu_bios_boot/hepboot.o -o /tmp/hepu_bios_boot/hepboot.elf
-objcopy -O binary /tmp/hepu_bios_boot/hepboot.elf /tmp/hepu_bios_boot/hepboot_stage2.bin
-truncate -s 8192 /tmp/hepu_bios_boot/hepboot_stage2.bin
-```
+# 32 位内核（需 -m32 支持）
+make -j4
 
-### 编译UEFI引导器
-```bash
-cd tools/hepboot/uefi
-make
-```
+# UEFI 引导器
+make -C tools/gnu-efi && make -C tools/hepboot/uefi -B
 
-### 测试BIOS引导
-```bash
-qemu-system-i386 -drive if=ide,format=raw,file=build/hepu-os-v0.62.1.img -boot c -m 512M -serial file:/tmp/serial.log -vga std
-```
+# 一键产出发布三件镜像（Legacy 单镜像 / UEFI / 32 位 rootfs）
+JOBS=4 bash tools/release_build.sh
 
-### 测试UEFI引导
-```bash
-qemu-system-x86_64 -bios tools/firmware/OVMF_CODE.fd -drive if=ide,format=raw,file=build/hepu-os-v0.62.1.img -m 512M
+# QEMU/OVMF 启动 UEFI 双镜像（完整参数见 BUILD.md §4）
+qemu-system-x86_64 -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+  -drive if=pflash,format=raw,file=OVMF_VARS_4M.fd -drive format=raw,file=/tmp/hepu_uefi_dual.img \
+  -m 1024 -smp 2 -vga std -serial file:/tmp/hepu_serial.log
 ```
 
 ## 故障排查
 
-### QEMU启动后无输出
-1. 检查镜像是否正确：`ls -la build/*.img`
-2. 检查引导器是否更新：`dd if=build/hepu-os-v0.62.1.img bs=512 count=1 2>/dev/null | xxd | tail -3`
-3. 检查串口输出：`cat /tmp/serial.log`
+### QEMU 启动后无输出 / 直接进 Protection Mode
+1. 串口日志：`tr -d '\000' < /tmp/hepu_serial.log | grep -a "\[BOOT\]\|\[DESK\|\[USER64\]"`；日志混有二进制，记得去 NUL/`-a`。
+2. 是否用了被旧 OVMF VARS 污染出 `HepuBootFailCount≥3` 的 NVRAM（菜单显示 `previous boot failures: N -> protection mode forced`）：菜单按 `C` 清零或换干净 VARS 副本。
+3. 镜像是否包含 ESP 的 `KERNEL64.BIN` 与 `EFI/BOOT/BOOTX64.EFI`：`build_uefi_dual.py` 的输出日志会打印两段写入信息。
 
 ### 编译失败
-1. 检查依赖：`which gcc ld objcopy`
-2. 检查32位支持：`gcc -m32 -E - < /dev/null`
-3. 检查gnu-efi：`ls /tmp/gnu-efi-3.0.13/inc/efi.h`
+1. `make -C tools/gnu-efi` 是否先跑过（`tools/gnu-efi/x86_64/lib/libefi.a` 是否存在）。
+2. 32 位目标是否缺 `gcc -m32`（`gcc -m32 -E - < /dev/null`）。
+3. 新 worktree 是否缺 `tools/hepboot/uefi/hepboot_uefi.efi`（gitignored，`make -C tools/hepboot/uefi -B` 重建）。
 
-### 镜像更新后无法启动
-1. 检查MBR签名：最后两字节应为0x55AA
-2. 检查stage2位置：LBA34（偏移17408字节）
-3. 检查内核位置：LBA50（偏移25600字节）
-4. 检查内核大小：`ls -la build_v250/hepu-kernel.bin`
+### 镜像脚本失败
+1. `which sgdisk mkfs.ext2 debugfs mtools mcopy mkfs.vfat` 是否有缺。
+2. 重新 `make -C user -j4`：`build_uefi_dual.py` 打包 `user/build/*.elf` 到 `/bin/`，缺了会没有桌面/应用。
 
 ## 外部权威参考资源
 
@@ -153,10 +97,10 @@ qemu-system-x86_64 -bios tools/firmware/OVMF_CODE.fd -drive if=ide,format=raw,fi
 | VBE（VESA BIOS Extensions） | [Drawing In a Linear Framebuffer](https://wiki.osdev.org/Drawing_In_a_Linear_Framebuffer) · [VGA Hardware](https://wiki.osdev.org/VGA_Hardware) | `gfx64.c` + `vg64.c`（Stage2 设置模式 → 内核读 0x6000 处信息） |
 | AHCI SATA | [AHCI](https://wiki.osdev.org/AHCI) · [SATA](https://wiki.osdev.org/SATA) | `ahci64.c`（BAR5 高区 MMIO + storage_hal 接入） |
 | RTL8139 | [RTL8139](https://wiki.osdev.org/RTL8139) | `rtl8139_64.c` |
-| ELF 可执行格式 | [ELF](https://wiki.osdev.org/ELF) | `elf64.c`（ET_EXEC/ET_DYN PIE 装载 + PT_INTERP 拒绝） |
+| ELF 可执行格式 | [ELF](https://wiki.osdev.org/ELF) | `elf64.c` + `uproc_loader64.c`（ET_EXEC/ET_DYN PIE 装载、`PT_INTERP` 解释器加载；ABI 判定见 `compat_gate.c` 与 `docs/specs/NATIVE_ABI.md`） |
 | GDT 切换（32→64） | [Global Descriptor Table](https://wiki.osdev.org/Global_Descriptor_Table) | `gdt64.c` + `multiboot_entry.S` |
 | CMOS / PIT 定时器 | [Programmable Interval Timer](https://wiki.osdev.org/Programmable_Interval_Timer) · [CMOS](https://wiki.osdev.org/CMOS) | `pit64.c` + `rtc64.c` |
-| UEFI | [UEFI](https://wiki.osdev.org/UEFI) | Stage2 走 multiboot 协议而非 UEFI GOP；UEFI 引导路径单独 build_esp.py |
+| UEFI | [UEFI](https://wiki.osdev.org/UEFI) | 默认引导器 `tools/hepboot/uefi/hepboot_uefi.c`（`HepuBoot UEFI v0.08`，GOP 取帧缓冲，经 `build_uefi_dual.py`/`make_uefi_img.py` 生成 GPT/ESP 镜像）；Legacy Stage2 仍走 VBE + multiboot 0x6000 块 |
 | APIC timer | [APIC Timer](https://wiki.osdev.org/APIC_timer) | `apic64.c` |
 | ACPI（RSDT/MADT 定位） | [ACPI](https://wiki.osdev.org/ACPI) · [RSDP](https://wiki.osdev.org/RSDP) | `acpi.c`（高半区 phys_to_virt 访问 >=1GB ACPI 表） |
 | Floppy FDC | [Floppy Disk Controller](https://wiki.osdev.org/Floppy_Disk_Controller) | 不使用（直接 IDE/AHCI） |

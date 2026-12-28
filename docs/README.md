@@ -79,20 +79,26 @@ source_of_truth: frontmatter of docs/*
 
 - [API_REFERENCE](specs/API_REFERENCE.md)
 - [赫普OS 驱动操作接口（DRIVER_OPS）](specs/DRIVER_OPS.md)
-- [DYNAMIC_LINKING](specs/DYNAMIC_LINKING.md)
 - [HUG_FORMAT](specs/HUG_FORMAT.md)
 - [NATIVE_ABI](specs/NATIVE_ABI.md)
 - [赫普OS 系统调用 ABI（源码自动生成）](specs/SYSCALL_ABI.md)
+
+**历史 / 参考 / 冻结（1）**
+
+- [DYNAMIC_LINKING](specs/DYNAMIC_LINKING.md) `(historical)`
 
 ## guides
 
 - [BUILD](guides/BUILD.md)
 - [DEVELOPER_QUICKSTART](guides/DEVELOPER_QUICKSTART.md)
 - [ENVIRONMENT](guides/ENVIRONMENT.md)
-- [INSTALL](guides/INSTALL.md)
 - [NATIVE_SDK](guides/NATIVE_SDK.md)
 - [QEMU_GDBSTUB](guides/QEMU_GDBSTUB.md)
 - [REAL_HARDWARE_TEST](guides/REAL_HARDWARE_TEST.md)
+
+**历史 / 参考 / 冻结（1）**
+
+- [INSTALL](guides/INSTALL.md) `(historical)`
 
 ## planning
 

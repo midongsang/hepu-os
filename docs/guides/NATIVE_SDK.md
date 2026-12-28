@@ -2,7 +2,7 @@
 title: NATIVE_SDK
 status: active
 sys_version: 0.69.1
-updated: 2026-12-26
+updated: 2026-12-28
 owner: guides
 source_of_truth: docs/planning/NATIVE_TOOLCHAIN_ROADMAP_2026-12-16.md
 ---
@@ -144,3 +144,5 @@ Gate G3 的真实 QEMU 串口证据见：
 - `docs/status/evidence-native-toolchain/P1-4_GATE_G3_REPORT.md`
 - `docs/status/evidence-native-toolchain/serial_g3_hug_x261.txt`
 - 复现脚本：`tools/probes/p14_gate.sh`（在测试 rootfs 内先编译 `hug`/`hbuild`，再运行完整链路）
+
+> 2026-12-28 路径抽查：`tools/hug/hug.c`（v0.3.0）、`tools/hbuild/hbuild.c`（v0.2.0）、`hug-sdk/examples/hello-cli`、`tools/hbuild/tests/android-hello`、`tools/probes/p14_gate.sh`、`tools/probes/d1_hug3_gate.sh` 均在仓库；系统内 `/usr/bin/hepu-cc`、`hbuild`、`hug` 属镜像内工具，本轮未重新启动 QEMU 验证（沿用 2026-12-26 证据）。

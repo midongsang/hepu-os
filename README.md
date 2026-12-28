@@ -414,6 +414,7 @@ cd hepu-os
 make -C tools/gnu-efi
 make -C tools/hepboot/uefi -B
 make -C kernel/arch/x86_64 -j4     # 64 位内核
+make -C user -j4                   # 64 位用户态（udesk64.elf + *_gui.elf 等，镜像脚本打包到 /bin）
 make -j4                           # 32 位内核
 python3 tools/build_uefi_dual.py   # 输出 /tmp/hepu_uefi_dual.img
 ```

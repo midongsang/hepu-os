@@ -7,9 +7,9 @@ source_of_truth: kernel/arch/x86_64/
 iteration_history: ../history/DESIGN_ITERATIONS.md
 ---
 
-> 版本说明：frontmatter `sys_version` 是当前版本（0.62.1）；正文若干
-> “0.54.6 基线”章节是当时的设计快照，不是当前发布版本号，规格以 frontmatter
-> 与 `docs/status/VERSIONING.md` 为准。
+> 版本说明：frontmatter `sys_version` 为正式基线 **0.69.1**（`docs/status/VERSIONING.md`）；源码 `kernel/include/version.h` 与运行时显示 **0.69.3**（候选，见 `OPEN_BUGS.md` `DOC-06`）。正文若干
+> “0.54.6 基线”章节是当时的设计快照，不是当前发布版本号；**64 位实现现状以 `OVERVIEW.md`/`KERNEL.md` 为准**，本文偏产品/系统设计叙述。
+> 2026-12-28 校对注记：本轮未逐条重核本文 2395 行正文（仅修正此版本说明），文中“微内核”为定位叙述，现状是单体内核（见 `OVERVIEW.md`）。
 
 ## 开发规范（硬性约束，所有开发者必须遵守）
 

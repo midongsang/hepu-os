@@ -2,7 +2,7 @@
 title: DEVELOPER_QUICKSTART
 status: active
 sys_version: 0.69.1
-updated: 2026-12-26
+updated: 2026-12-28
 owner: guides
 source_of_truth: docs/planning/DEV_ENABLEMENT_ROUTE_2026-12-26.md
 ---
@@ -74,8 +74,9 @@ hug install build/hello.hug       # 输出 HUG3 INSTALL OK（HUG2 仍兼容）
 源码/库位置：
 
 - 公共头文件：`user/libhepuui/include/hepu/desk.h`
-- 客户端/绘制实现：`user/libhepuui/src/desk_client.c`、`ui_draw.c`
+- 客户端/绘制实现：`user/libhepuui/src/desk_client.c`、`ui_draw.c` 等（整目录 `user/libhepuui/src`）
 - 示例：`user/apps/hello_gui/hello_gui.c`、`user/apps/k2apps/*_gui.c`
+- 2026-12-28 路径抽查：以上文件与目录均在仓库中；本轮未重跑 D1/D2 的 QEMU 系统内门禁（沿用 2026-12-26 证据）。
 
 约束：GUI 应用不直接碰 framebuffer 和输入设备；通过 `hug` 安装到 `/data/apps/<app_id>`，由桌面合成器提供窗口/共享表面与事件。HUG3 下多文件工程可在 `manifest.json` 声明 `entry`、`icon`、`args` 等（见 §5）；独立 GUI 模板与 `hbuild init` 扩展在 D4 补齐，当前可用系统镜像内 `hello-gui` 作为参考实现。
 

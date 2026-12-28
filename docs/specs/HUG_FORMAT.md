@@ -2,7 +2,7 @@
 title: HUG_FORMAT
 status: active
 sys_version: 0.69.1
-updated: 2026-12-26
+updated: 2026-12-28
 owner: specs
 source_of_truth: null
 supersedes: null
@@ -558,3 +558,5 @@ Manifest 为**未压缩 UTF-8 JSON 对象**（无 BOM），最大 `1 MiB`；`man
 - `hbuild`：`pack` 支持把多文件构建产物与资源清单放入 HUG3；`release` 编排 build → pack → verify → 计算 sha256/size → 输出 `repo.json` schema 2 条目。当前已实现 **native** HUG3 目标（`assets`、`release`、`info --json` 联动）；`--target android-arm64` 暂时保持 HUG2，HUG3 与共用写出器属 D3 计划。
 - 应用源 `repo.json` schema 2 只做兼容性扩展（新增 `format`、`version_code`、`target_arch`、`category`、`requires`、`signature`/`keys` 等），schema 1 继续可读；安装包完整性哈希 `sha256`/`size` 由应用源索引给出（不放在会被自身哈希覆盖的 manifest 内）；`update.json` 仍属于安卓服务自身更新，不进入 HUG 格式规范。
 - 当前 HUG3 处于**部分实现**状态：宿主侧 `hug`/`hbuild`/`hepkg` 的 HUG3 主路径已实现并通过宿主烟雾/负向探针（证据见 `docs/status/DEV_D1_HUG3_TOOLCHAIN_2026-12-26.md`），但 QEMU 系统内自举与安装启动、HUG2 完整回归、HUG3 写入压缩、Ed25519 验签、D2 启动端（`session-x11`/`requires`/桌面入口）和安卓 D3 尚未完成，不把“两端完整支持 HUG3”写成已实现能力。
+
+> 2026-12-28 对照工具源码抽查：HUG3 文件头 96 字节、索引魔数 `HG3I`、`version=3` 与 `tools/hug/hug3_impl.inc`（`HG3I` 构造/校验）、`tools/hug/hug.c`（`HUG_VERSION_STR "0.3.0"`）、`tools/hbuild/hbuild.c`（`HB_VERSION "0.2.0"`）一致；§10.12 提及的系统内回归/未完成项（未压缩块写入、无 Ed25519 验签、HUG2 `info --json`、D3 安卓 HUG3）仍按“未完成”口径。

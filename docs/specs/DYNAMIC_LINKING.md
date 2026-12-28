@@ -1,14 +1,14 @@
 ---
 title: DYNAMIC_LINKING
-status: active
+status: historical
 sys_version: 0.69.1
-updated: 2026-11-12
+updated: 2026-12-28
 owner: specs
 source_of_truth: null
 supersedes: null
 ---
 
-> ⚠️ **版本说明**：sys_version 已对齐 0.62.1，但正文口径仍为 v0.13.x ~ v0.33.x 设计稿。源码事实请以 `kernel/arch/x86_64/Makefile` 实际编入为准。
+> ⚠️ **版本说明（2026-12-28 归档为 historical）**：正文主体是 32 位 i386 时代（v0.13.x ~ v0.33.x）动态链接设计稿；64 位现役 ABI 契约以 [NATIVE_ABI.md](NATIVE_ABI.md) 为准（内核 `compat_gate.c` 判定 ENV_NATIVE / ENV_LINUX_COMPAT，`uproc_loader64.c` + `user_process.c` 负责 `PT_INTERP`/ET_DYN/PIE 装载）。文末「当前状态」的 64 位实况是 2026-11-11 的快照（其中 `user_process.c` 行号本轮未重核）；32 位 ldso 源码仍在 `user/ldso/`，但不属于 64 位主线构建。
 
 
 > 注: 原文为 i386 重定位方案, 需按 x86_64 重写(PT_INTERP+ET_DYN+R_X86_64_*), 见 planning/ROADMAP.md P1-2。

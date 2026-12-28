@@ -1,14 +1,14 @@
 ---
 title: INSTALL
-status: active
+status: historical
 sys_version: 0.69.1
-updated: 2026-11-01
+updated: 2026-12-28
 owner: guides
 source_of_truth: null
 supersedes: null
 ---
 
-> ⚠️ **这份文档描述的是 32 位 MBR/stage2 的历史安装路径，当前构建不出来。**
+> ⚠️ **这份文档描述的是 32 位 MBR/stage2 的历史安装路径，当前构建不出来（status: historical，2026-12-28 复核：`tools/build_combo.sh` 存在但依赖的 `tools/mbr_stub.S` 等 5 个文件仍不在仓库，脚本仍会前置检查后 `exit 2`）。**
 >
 > 现状（2026-11-16 核实）：
 > - 本文的产物 `hepu-os-v1.02-combo.img` 由 `tools/build_combo.sh` 生成，而该脚本依赖的
@@ -20,9 +20,7 @@ supersedes: null
 > - 当前**唯一可构建**的产物是 `tools/build_uefi_dual.py` 生成的 256 MB UEFI 镜像，
 >   启动方式是 **UEFI**（LBA 0 是保护性 MBR，没有 BIOS 引导代码）。
 >
-> **装机的当前流程、硬件/软件配置要求，请看仓库根目录 `README.md` 的
-> 「系统安装所需配置」一节。** 本文保留作历史参考（引导日志标记 H1/G0-G3/P0-P2
-> 仍然对应那套 stage2，排查旧镜像时有用）。
+> **装机的当前流程请看仓库根目录 `README.md` 的「先看桌面」（下载发布镜像 + `tools/demo.sh`）与「从源码构建」；从源码产出的 UEFI 镜像（GPT/ESP，LBA 0 为保护性 MBR）可直接用 DD 模式写 U 盘并在 UEFI 固件下启动（真机未在 2026-12-28 复测）。** 本文保留作历史参考（引导日志标记 H1/G0-G3/P0-P2 仍然对应那套 stage2，排查旧镜像时有用）。
 
 
 # 赫普OS 安装与试用指南 (V3.82)
