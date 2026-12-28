@@ -1,0 +1,13 @@
+base HEAD: 3066bcb4 (main local; origin not pushed)
+product source change: kernel/arch/x86_64/syscall64_full.c only (event log pull/cap audit/weather kmalloc per-call buffers; syslog tcp src_seq atomic increment)
+test fixture (not committed to product): user/apps/static_race_probe.c in temporary verification tree /tmp/hepu-static-verify only
+clean 64-bit kernel build (HEAD+static fix): rc=0 warnings=26 errors=0 bin=1065720 md5=68ca7e800523339ef17bfbcdebf234aa
+userland build: rc=0 warnings=3 errors=0; gnu-efi build rc=0; hepboot/uefi build rc=0
+probe build: static_race_probe.elf 9472 B md5=64b7eb957faabaa00d1cbce4dae4d0a7
+prefix control kernel (HEAD syscall64_full.c restored on same temp tree): rc=0 warnings=26 errors=0 bin=1065464 md5=0d03a465fa8c26e598377bb327430e52
+QEMU fixed (tag static-fix-2026-12-29, 1024MB, SMP2, OVMF, -nic none):
+  [STATIC] event baseline n=20; event parent=0 child=0; cap_audit parent=0 child=0
+  [STATIC] RESULT: PASS; exit code 0; 0 fault
+QEMU prefix (tag static-prefix-2026-12-29, same probe):
+  [STATIC] event baseline n=20; child exit pidx=6 code=12; waitpid status=3072
+  [STATIC] event parent=0 child=3072; [STATIC] FAIL event concurrent; exit code 2; 0 fault

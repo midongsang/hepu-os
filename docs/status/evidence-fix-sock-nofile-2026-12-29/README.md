@@ -44,6 +44,6 @@ source_of_truth: kernel/arch/x86_64/socket64.c
 
 ## 5. 状态与边界
 
-- `OPEN-FS-NOFILE-SOCK-01` 已关闭（P3）；2026-12-28 分区余 0 个 P1/P2 + 12 个 P3。
+- `OPEN-FS-NOFILE-SOCK-01` 已关闭（P3）；2026-12-28 分区实际余 0 个 P1/P2 + 11 个 P3（当时“12”沿用了含已关闭 `OPEN-HYG-STR-01` 的旧计数；后续见 `evidence-fix-static-2026-12-29/README.md` 校正）。
 - 验证仅覆盖 64 位内核 QEMU/OVMF SMP2、`socket()`/`socketpair()` 失败与边界用例；未跑 32 位内核、未跑 accept/loopback 低限额回归、未上真机、未 push。边界：`socket64` 是全局 fd 号段（非每进程独立），`accept`/loopback 内部 `alloc_sock()` 在低限额下会因 `limit_hit` 以现有 `EAGAIN` 失败（不再突破限制，但错误码未统一为 `EMFILE`）。
 - 主工作区 `syscall64_full.c` 中用户未提交的 drvupd WIP 保持未暂存未提交。

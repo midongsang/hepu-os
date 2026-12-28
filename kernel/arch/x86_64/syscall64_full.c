@@ -6168,7 +6168,14 @@ static int64_t sys_event_log_pull(int64_t cmd, uint64_t after_seq,
     if (cmd != 0) return -1;
     if (!buf || max == 0 || max > EVENT_LOG_PULL_MAX) return -1;
 
-    static event_log_entry_t recs[EVENT_LOG_PULL_MAX];
+    /* OPEN-HYG-STATIC-01: 调用期私有缓冲，避免 SMP2 并发共用 static recs
+     * 导致快照在 copy_to_user 前被另一调用覆盖。64 条约 12KB，用 kmalloc
+     * 不占用内核栈。 */
+    extern void *kmalloc(uint32_t size);
+    extern void kfree(void *ptr);
+    event_log_entry_t *recs = (event_log_entry_t *)kmalloc(
+        (uint32_t)(EVENT_LOG_PULL_MAX * sizeof(event_log_entry_t)));
+    if (!recs) return -1;
     uint32_t last = 0, oldest = 0;
     uint32_t n = event_log_pull_after((uint32_t)after_seq, recs, (uint32_t)max,
                                       &last, &oldest);
@@ -6180,12 +6187,14 @@ static int64_t sys_event_log_pull(int64_t cmd, uint64_t after_seq,
     }
     if (base > 0 &&
         copy_to_user(buf, recs, (size_t)base * sizeof(event_log_entry_t)) != 0) {
+        kfree(recs);
         return -1;
     }
     if (out_last_seq) {
         uint32_t l = last;
         copy_to_user((void *)(uintptr_t)out_last_seq, &l, 4);
     }
+    kfree(recs);
     return (int64_t)base;
 }
 
@@ -6237,7 +6246,9 @@ static int64_t wrap_syslog_tcp_send(int64_t a1, int64_t a2, int64_t a3, int64_t 
     /* 短连接立即释放 fd，同四元组的迟到 FIN-ACK 可能命中下一条；
      * 源端口在 5514..5545 轮转，避免尾包污染。 */
     static uint32_t src_seq = 0;
-    uint16_t src_port = (uint16_t)(5514u + (src_seq++ % 32u));
+    /* OPEN-HYG-STATIC-01: 多核并发递增不能丢失/复用同一序号（CAS 原子加）。 */
+    uint32_t seq = __sync_fetch_and_add(&src_seq, 1u);
+    uint16_t src_port = (uint16_t)(5514u + (seq % 32u));
     int fd = tcp64_connect((uint32_t)a3, (uint16_t)a4, src_port);
     if (fd < 0) return -1;
     uint64_t start = pit64_get_ms();
@@ -6350,10 +6361,19 @@ static int64_t wrap_cap_audit(int64_t a1, int64_t a2, int64_t a3, int64_t a4, in
     extern int      cap_audit_read(cap_audit_rec_t *out, int max);
     extern int      copy_to_user(void *user_dst, const void *kernel_src, size_t size);
     if (a1 <= 0 || a2 <= 0 || a2 > 64) return -1;
-    static cap_audit_rec_t recs[64];
+    /* OPEN-HYG-STATIC-01: 每次调用私有缓冲，避免并发读取互相覆盖。 */
+    extern void *kmalloc(uint32_t size);
+    extern void kfree(void *ptr);
+    cap_audit_rec_t *recs = (cap_audit_rec_t *)kmalloc(
+        (uint32_t)(64u * sizeof(cap_audit_rec_t)));
+    if (!recs) return -1;
     int n = cap_audit_read(recs, (int)a2);
-    if (n <= 0) return n;
-    if (copy_to_user((void *)(uintptr_t)a1, recs, (size_t)n * sizeof(cap_audit_rec_t)) != 0) return -1;
+    if (n <= 0) { kfree(recs); return n; }
+    if (copy_to_user((void *)(uintptr_t)a1, recs, (size_t)n * sizeof(cap_audit_rec_t)) != 0) {
+        kfree(recs);
+        return -1;
+    }
+    kfree(recs);
     return n;
 }
 
@@ -6784,26 +6804,43 @@ static int64_t wrap_weather_fetch(int64_t a1, int64_t a2, int64_t a3,
     int timeout = (int)a3;
     if (timeout < 1) timeout = 1;
     if (timeout > 8) timeout = 8;
-    static uint8_t resp[HEPU_WEATHER_BODY_MAX + 1024];
-    static uint8_t body[HEPU_WEATHER_BODY_MAX];
-    int rlen = http64_get_timeout(HEPU_WEATHER_URL, resp, sizeof(resp), timeout);
+    /* OPEN-HYG-STATIC-01: HTTP 拉取跨阻塞等待，每次调用私有 kmalloc 缓冲，
+     * 防止并发 weather 请求互相覆盖正文。 */
+    extern void *kmalloc(uint32_t size);
+    extern void kfree(void *ptr);
+    uint8_t *resp = (uint8_t *)kmalloc(HEPU_WEATHER_BODY_MAX + 1024u);
+    uint8_t *body = (uint8_t *)kmalloc(HEPU_WEATHER_BODY_MAX);
+    if (!resp || !body) {
+        if (resp) kfree(resp);
+        if (body) kfree(body);
+        return -1;
+    }
+    int rlen = http64_get_timeout(HEPU_WEATHER_URL, resp,
+                                  (int)(HEPU_WEATHER_BODY_MAX + 1024u), timeout);
     if (rlen < 0) {
         vga_puts("[WEATHER] fetch failed: http rc<0\n");
+        kfree(body); kfree(resp);
         return -3;
     }
     int st = http64_get_status(resp);
     if (st < 200 || st >= 300) {
         vga_printf("[WEATHER] fetch failed: http status=%d\n", st);
+        kfree(body); kfree(resp);
         return -4;
     }
-    int blen = http64_get_body(resp, rlen, body, (int)sizeof(body));
+    int blen = http64_get_body(resp, rlen, body, (int)HEPU_WEATHER_BODY_MAX);
     if (blen <= 0) {
         vga_puts("[WEATHER] fetch failed: empty body\n");
+        kfree(body); kfree(resp);
         return -5;
     }
     if (blen > (int)a2) blen = (int)a2;
-    if (copy_to_user((void *)(uintptr_t)a1, body, (size_t)blen) != 0) return -1;
+    if (copy_to_user((void *)(uintptr_t)a1, body, (size_t)blen) != 0) {
+        kfree(body); kfree(resp);
+        return -1;
+    }
     vga_printf("[WEATHER] fetch ok: %d body bytes\n", blen);
+    kfree(body); kfree(resp);
     return (int64_t)blen;
 }
 
