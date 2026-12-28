@@ -29,6 +29,33 @@ static kunit_result_t test_service_table_consistency(void)
     return KUNIT_PASS;
 }
 
+/* OPEN-SVC-DESC-01：描述必须在 SERVICE_DESC_LEN 内以 NUL 终止，
+ * 且相邻 status_func 字段不能被覆盖（residentd 显式注册了状态回调）。 */
+static kunit_result_t test_service_desc_bounded(void)
+{
+    service_t list[SERVICE_MAX];
+    int n = services_list(list, SERVICE_MAX);
+    KUNIT_ASSERT(n >= 6, "built-in services incl. residentd registered");
+    for (int i = 0; i < n; i++) {
+        int terminated = 0;
+        for (int j = 0; j < SERVICE_DESC_LEN; j++) {
+            if (list[i].def.description[j] == '\0') {
+                terminated = 1;
+                break;
+            }
+        }
+        KUNIT_ASSERT(terminated, "description NUL-terminated within SERVICE_DESC_LEN");
+    }
+
+    service_t st;
+    KUNIT_ASSERT(services_status("residentd", &st) == 0, "residentd found");
+    KUNIT_ASSERT(st.def.description[0] != 0, "residentd description non-empty");
+    KUNIT_ASSERT(strlen(st.def.description) < SERVICE_DESC_LEN,
+                 "residentd description fits SERVICE_DESC_LEN");
+    KUNIT_ASSERT(st.def.status_func != 0, "residentd status_func preserved");
+    return KUNIT_PASS;
+}
+
 /* 内置五项均为空壳：状态机 ACTIVE 但健康必须是 STUB，不得算 healthy。 */
 static kunit_result_t test_stub_not_healthy(void)
 {
@@ -198,6 +225,7 @@ static kunit_result_t test_backoff_count_and_limit(void)
 
 static const kunit_test_t system_tests[] = {
     { "service_table_consistency", test_service_table_consistency, "system-manager" },
+    { "service_desc_bounded",      test_service_desc_bounded,      "system-manager" },
     { "stub_not_healthy",         test_stub_not_healthy,         "system-manager" },
     { "topo_order",                test_topo_order,              "system-manager" },
     { "cycle_detected",            test_cycle_detected,           "system-manager" },

@@ -244,3 +244,12 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **修改**：rename 先算 `dl/ndl` 与 `old_base_len/new_base_len`，空名/`>= sizeof(old_name)`/`>= sizeof(old_dir)`（新旧路径同规则）立即返回 `-1`，改用 `memcpy+NUL` 并统一 `sizeof`；创建文件同步补 `path` 非空、`dir_len < sizeof(dir_path)`、`name_len ∈ [1, sizeof(file_name))` 检查与 `memcpy`。保持 basename 上限 127（不在本次安全修复中扩到 ext2 255，避免改变语义面）。
 - **验证**：干净 `git archive HEAD` 副本仅替换修复版 `ext2_64.c`：64 位内核 rc=0、26 warnings/0 errors（`ext2_64.c` 无告警）、`hepu-kernel64.bin` 1,065,080 B；用户态 rc=0；gnu-efi/UEFI rc=0；`mkimg64.sh` 镜像内 `KERNEL64.BIN` 与构建字节一致。QEMU 6.2 TCG/OVMF 1024MB SMP2 `-nic none` 串口执行 `rename_probe.elf`：短名成功、127 字节成功、200 字节旧名拒绝且文件保留、200 字节新名拒绝且旧文件保留，输出 `[RENAME-PROBE] RESULT: PASS`；`hello.elf` 回归 OK；串口 0 次 `PANIC/STACK SMASH/EXCEPTION`。探针源码/串口/构建摘要/对照日志均已入库。
 - **状态**：`OPEN-FS-RENAME-01` 已从 `OPEN_BUGS.md` 移出（当轮新增项余 3 个 P1/P2 + 12 个 P3）；`ROADMAP.md` 顶部记录本轮修复。
+
+## 16. 代码修复记录：`OPEN-SVC-DESC-01` 关闭（2026-12-29）
+
+随后修复 P2 `OPEN-SVC-DESC-01`，证据见 `docs/status/evidence-fix-svc-desc-2026-12-29/README.md`。
+
+- **根因与运行时证据**：`services.c` 两处 `strcpy(def.description, ...)` 向 `description[64]` 写入 84B/93B，第二处覆盖 `service_def_t.status_func`（offset 120..127）低 5 字节且未重设。QEMU/OVMF `SVC_PROBE=1` 修复前对照在 `svc-probe` 第 4 次启动成功后出现 `EXCEPTION vector=0xE rip=0x65727574`（ASCII `"ture"`，来自旧描述 `fixture` 尾部）并 `PANIC-0E`，确认是真实控制流劫持。
+- **修改**：新增 `_Static_assert` 校验描述数组大小；新增 `svc_copy_description` 有界复制并替换所有服务描述写入（含 network/gui/audio/heartbeat/residentd/stubs/svc-probe）；residentd 描述缩为 52 字符、svc-probe 缩为 55 字符并显式 `status_func=0`；`services_register` 入库后强制补 name/description 末字节 NUL；`kunit_system_manager.c` 新增 `service_desc_bounded` 用例（检查全部描述 NUL 终止及 residentd status_func 未被覆盖）。
+- **验证**：干净 `91f2f15e` 副本仅替换 `services.c` 与 KUnit 文件：64 位常规/`SVC_PROBE=1` 内核均 rc=0、26 warnings/0 errors（`services.c` 无告警），用户态 rc=0，gnu-efi/hepboot UEFI rc=0；32 位内核 rc=0、99 warnings（基线）；QEMU/OVMF SMP2 `-nic none` 修复探针镜像 `svc-probe active healthy`、描述完整显示且之后 `deps=0` 未被覆盖、串口 0 fault；未修对照出现上述 `rip=0x65727574` 故障。
+- **状态**：`OPEN-SVC-DESC-01` 已从 `OPEN_BUGS.md` 移出（当轮新增项余 2 个 P1/P2 + 12 个 P3）；`ROADMAP.md` 顶部记录。

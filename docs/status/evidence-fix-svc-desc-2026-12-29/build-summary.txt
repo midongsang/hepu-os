@@ -1,0 +1,9 @@
+clean HEAD: 91f2f15e + patched kernel/sched/services.c + kernel/kunit/kunit_system_manager.c
+kernel64 normal: rc=0 warnings=26 errors=0 bin=1065080
+kernel64 SVC_PROBE=1: rc=0 warnings=26 errors=0 md5=3c58591c997bb7557bd8ae3f0cde3074
+kernel64 prefix (HEAD services.c, SVC_PROBE=1): rc=0 warnings=26 md5=20daf2eb96962e82a57da0b66eb73750
+user64: rc=0 warnings=3 errors=0
+gnu-efi rc=0 hepboot/uefi rc=0
+kernel32: rc=0 warnings=99 errors=0 (baseline 99; includes new kunit_system_manager test compile)
+QEMU fixed: SVC PROBE FIX PASS; svc-probe active healthy; desc exact; 0 fault markers
+QEMU prefix: EXCEPTION vector=0xE rip=0x65727574 ASCII 'ture' from old probe description tail -> PANIC-0E; negative control confirms real overflow

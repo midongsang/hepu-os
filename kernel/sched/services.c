@@ -50,6 +50,19 @@ static service_start_t service_default_policy[SERVICE_MAX];
 static int service_count = 0;
 static int services_initialized = 0;
 
+/* OPEN-SVC-DESC-01：服务描述写入必须受 SERVICE_DESC_LEN 约束，禁止无界 strcpy；
+ * 超长内容截断并始终保留 NUL，避免覆盖 service_def_t 相邻函数指针字段。 */
+_Static_assert(sizeof(((service_def_t *)0)->description) == SERVICE_DESC_LEN,
+               "service_def_t.description size mismatch");
+static void svc_copy_description(char *dst, size_t cap, const char *src)
+{
+    if (!dst || cap == 0) return;
+    size_t n = src ? strlen(src) : 0;
+    if (n >= cap) n = cap - 1;
+    if (n) memcpy(dst, src, n);
+    dst[n] = '\0';
+}
+
 /* 测试钩子：替换单调 tick 来源；0 表示用平台默认时钟。 */
 static uint64_t (*svc_clock_hook)(void) = 0;
 
@@ -114,6 +127,9 @@ int services_register(service_def_t *def)
             memset(&services[i], 0, sizeof(service_t));
             services[i].used = 1;
             memcpy(&services[i].def, def, sizeof(service_def_t));
+            /* 边界兜底：外部调用方若传入未终止字符串，入库前强制补 NUL。 */
+            services[i].def.name[SERVICE_NAME_LEN - 1] = '\0';
+            services[i].def.description[SERVICE_DESC_LEN - 1] = '\0';
             service_default_policy[i] = def->start_policy;
             services[i].state = SERVICE_INACTIVE;
             services[i].health = def->stub ? HEALTH_STUB : HEALTH_UNKNOWN;
@@ -787,8 +803,8 @@ int services_network_refresh(void)
     }
     svc->def.stub = 0;
     svc->def.status_func = svc_network_status;
-    strcpy(svc->def.description,
-           "E1000/RTL8139 network backend (kernel device, no daemon)");
+    svc_copy_description(svc->def.description, sizeof(svc->def.description),
+                         "E1000/RTL8139 network backend (kernel device, no daemon)");
     if (svc->state == SERVICE_ACTIVE) svc->health = HEALTH_HEALTHY;
     vga_puts("[SERVICES] network backend ready (NIC)\n");
     event_log_emit(EVENT_INFO, "service", SVC_EV_STARTED,
@@ -825,8 +841,8 @@ int services_gui_refresh(void)
     }
     svc->def.stub = 0;
     svc->def.status_func = svc_gui_status;
-    strcpy(svc->def.description,
-           "Hepu Desktop ring3 compositor (/bin/udesk64.elf)");
+    svc_copy_description(svc->def.description, sizeof(svc->def.description),
+                         "Hepu Desktop ring3 compositor (/bin/udesk64.elf)");
     if (svc->state == SERVICE_ACTIVE) {
         svc->health = HEALTH_HEALTHY;
         vga_puts("[SERVICES] gui active healthy\n");
@@ -882,7 +898,8 @@ int services_audio_refresh(void)
     }
     svc->def.stub = 0;
     svc->def.status_func = svc_audio_status;
-    strcpy(svc->def.description, "AC97 audio backend (kernel device, no daemon)");
+    svc_copy_description(svc->def.description, sizeof(svc->def.description),
+                         "AC97 audio backend (kernel device, no daemon)");
     if (svc->state == SERVICE_ACTIVE) svc->health = HEALTH_HEALTHY;
     vga_puts("[SERVICES] audio backend ready (AC97)\n");
     event_log_emit(EVENT_INFO, "service", SVC_EV_STARTED,
@@ -989,7 +1006,8 @@ int services_register_heartbeat(int pid)
     service_def_t def;
     memset(&def, 0, sizeof(def));
     strcpy(def.name, "heartbeat");
-    strcpy(def.description, " kernel kbeat thread (real thread, not stub)");
+    svc_copy_description(def.description, sizeof(def.description),
+                         " kernel kbeat thread (real thread, not stub)");
     def.type = SERVICE_TYPE_DAEMON;
     def.start_policy = SERVICE_START_MANUAL;
     def.start_func = svc_heartbeat_start;
@@ -1115,8 +1133,8 @@ int services_register_resident(void)
     service_def_t def;
     memset(&def, 0, sizeof(def));
     strcpy(def.name, "residentd");
-    strcpy(def.description,
-           " AP userland resident daemon: /data request->response, log, boot-late start/restart");
+    svc_copy_description(def.description, sizeof(def.description),
+                         " AP userland resident daemon (/data, log, boot-late)");
     def.type = SERVICE_TYPE_DAEMON;
     def.start_policy = SERVICE_START_BOOT_LATE;
     def.start_func = svc_resident_start;
@@ -1179,7 +1197,8 @@ int services_start_boot(void)
 
     memset(&def, 0, sizeof(def));
     strcpy(def.name, "network");
-    strcpy(def.description, " net mgr service (stub: 无真实 daemon/进程)");
+    svc_copy_description(def.description, sizeof(def.description),
+                         " net mgr service (stub: 无真实 daemon/进程)");
     def.type = SERVICE_TYPE_DAEMON;
     def.start_policy = SERVICE_START_BOOT;
     def.start_func = svc_network_start;
@@ -1190,7 +1209,8 @@ int services_start_boot(void)
 
     memset(&def, 0, sizeof(def));
     strcpy(def.name, "audio");
-    strcpy(def.description, " audio mgr service (stub: 无真实 daemon/进程)");
+    svc_copy_description(def.description, sizeof(def.description),
+                         " audio mgr service (stub: 无真实 daemon/进程)");
     def.type = SERVICE_TYPE_DAEMON;
     def.start_policy = SERVICE_START_BOOT;
     def.start_func = svc_audio_start;
@@ -1201,7 +1221,8 @@ int services_start_boot(void)
 
     memset(&def, 0, sizeof(def));
     strcpy(def.name, "wifi");
-    strcpy(def.description, "WiFi mgr service (stub: 无真实 daemon/进程)");
+    svc_copy_description(def.description, sizeof(def.description),
+                         "WiFi mgr service (stub: 无真实 daemon/进程)");
     def.type = SERVICE_TYPE_DAEMON;
     def.start_policy = SERVICE_START_BOOT;
     def.start_func = svc_wifi_start;
@@ -1214,7 +1235,8 @@ int services_start_boot(void)
 
     memset(&def, 0, sizeof(def));
     strcpy(def.name, "bluetooth");
-    strcpy(def.description, " BT mgr service (stub: 无真实 daemon/进程)");
+    svc_copy_description(def.description, sizeof(def.description),
+                         " BT mgr service (stub: 无真实 daemon/进程)");
     def.type = SERVICE_TYPE_DAEMON;
     def.start_policy = SERVICE_START_BOOT;
     def.start_func = svc_bluetooth_start;
@@ -1227,7 +1249,8 @@ int services_start_boot(void)
 
     memset(&def, 0, sizeof(def));
     strcpy(def.name, "gui");
-    strcpy(def.description, " graphics 界面 service (stub: 无真实 daemon/进程)");
+    svc_copy_description(def.description, sizeof(def.description),
+                         " graphics 界面 service (stub: 无真实 daemon/进程)");
     def.type = SERVICE_TYPE_DAEMON;
     def.start_policy = SERVICE_START_BOOT;
     def.start_func = svc_gui_start;
@@ -1247,12 +1270,13 @@ int services_start_boot(void)
     if (svc_probe_enabled()) {
         memset(&def, 0, sizeof(def));
         strcpy(def.name, "svc-probe");
-        strcpy(def.description,
-               " TEST PROBE (not a product service): first 3 starts fail, then healthy; switch-gated fixture");
+        svc_copy_description(def.description, sizeof(def.description),
+                             " TEST PROBE (switch-gated): 3 starts fail, then healthy");
         def.type = SERVICE_TYPE_DAEMON;
         def.start_policy = SERVICE_START_BOOT;
         def.start_func = svc_probe_start;
         def.stop_func = svc_probe_stop;
+        def.status_func = 0; /* 探针无状态检查函数，显式清零避免越界写污染 */
         def.enabled = 1;
         def.restart_on_failure = 1;
         def.max_retries = 3;
