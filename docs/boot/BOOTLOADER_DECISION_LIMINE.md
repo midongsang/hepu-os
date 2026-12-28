@@ -2,7 +2,7 @@
 title: BOOTLOADER_DECISION_LIMINE
 status: active
 sys_version: 0.69.1
-updated: 2026-11-12
+updated: 2026-12-28
 owner: boot
 source_of_truth: null
 supersedes: null
@@ -12,6 +12,8 @@ supersedes: null
 
 > 立场声明：本文不是"Limine 好不好"的评测，而是"**赫普OS 该不该换引导器**"的决策意见。
 > 所有结论都挂在本仓库可复核的文件与行号上；实测项标注了执行方式。
+>
+> **2026-12-28 校对注记（结论仍有效，§2 的部分时点事实已变）**：本文写于 2026-11-12。§2.3/§2.4 的“UEFI 线未接进 64 位主线、`build_uefi_dual.py` PROJECT 写死、`jump_to_kernel_64(0x10000c)` 跳 32 位壳”均已过时——现 `hepboot_uefi.c` 以 `KERNEL64_PATH=\KERNEL64.BIN` 优先加载 64 位内核并 `jump_to_kernel_64(0x100000,...)`，`build_uefi_dual.py` 的 `PROJECT` 改为相对脚本自身路径，2026-12-28 干净 HEAD 在 QEMU/OVMF 实跑进入 64 位 ring3 桌面（证据 `docs/status/evidence-verify-head-2026-12-28/`）；§2.1/§2.3 的行数与产物字节数为当时值（现内核源码 575k 行、64 位 C 约 106k 行、`hepboot_uefi.efi` 106,722 B）。保留 HepuBoot、Limine 仅作可选调试引导的结论不变。
 
 ## 一、结论
 

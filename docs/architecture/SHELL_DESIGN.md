@@ -2,7 +2,7 @@
 title: Hepu Shell 设计原则
 status: active
 sys_version: 0.69.1
-updated: 2026-10-29
+updated: 2026-12-28
 owner: architecture
 source_of_truth: null
 supersedes: null
@@ -98,6 +98,8 @@ Hepu Shell 为 Hepu 内核模型设计，语法、模型和 sh/bash 不兼容。
 ---
 
 ## 当前实现状态（0.62.1）
+
+> **2026-12-28 校对注记**：以下为 0.62.1 快照。当前正常启动入口是 ring3 桌面（`udesk64.elf` + `desk_shell`，见 `DESKTOP_INTERFACE.md`），内核文本 shell（`shell64.c`）是桌面起不来时的回退/维护入口；本节“70+ 命令”与 `hepu` 子命令清单未在本轮逐项重数，功能以源码为准。
 
 当前 shell 是内核内置的简易版（shell64.c），是过渡产品。
 

@@ -2,13 +2,15 @@
 title: ANTI_BURDEN
 status: active
 sys_version: 0.69.1
-updated: 2026-11-11
+updated: 2026-12-28
 owner: architecture
 source_of_truth: null
 supersedes: null
 ---
 
 # 赫普OS内核架构设计：规避历史包袱与系统拖沓
+
+> **2026-12-28 校对注记（原则有效，现状段落已过期）**：§十“当前状态”写于 0.10.5（BIOS 为现役引导、UEFI 仅原型、版本号 0.10.5）；当前 64 位主线经 HepuBoot UEFI（v0.08）→ 64 位内核 → ring3 桌面，版本见 `VERSIONING.md`/`DOC-06`。§一~§九的包袱/ABI/模块化原则仍有效；现状以 `OVERVIEW.md`/`KERNEL.md` 为准。
 
 > 核心总原则：**严格划分稳定契约边界，模块之间只依赖契约，不依赖对方内部实现；允许废弃模块，但禁止偷偷在核心路径加临时补丁。**
 

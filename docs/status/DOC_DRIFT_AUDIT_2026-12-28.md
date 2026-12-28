@@ -129,3 +129,30 @@ python3 tools/gen_docs_index.py        # docs/README.md 重生成（INSTALL、DY
 python3 tools/gen_docs_index.py --check
 python3 tools/gen_syscall_doc.py --check
 ```
+
+## 8. 第四轮（同日续）：剩余现行类文档全量过目（用户要求“全部”）
+
+用户明确要求先“全部”了解清楚再继续修复。本轮把第三轮留作边界的 `architecture/` 6 份、`boot/` 5 份全部过目（目录/关键结论/现状段；原则与 VI 类只确认性质），并逐份列出 `planning/` 51 份、`status/` 129 份、`design/` 30 份、`audit/` 6 份、`security/` 7 份确认性质（不逐行通读历史记录）；对仍自称“现状”的段落按源码校正，对设计稿/时点评估/计划/证据记录不改成现状。
+
+| 文档 | 核对发现 | 处置 |
+|---|---|---|
+| `architecture/DESIGN.md`（2395 行） | 过目目录与各章结论段、核对 §12/§14.1/§15.1：主体是原则/产品/评估/路线叙述，但 §12“已完成开发成果”、§14.1“现状基线（0.54.6）”、§15.1“现状基线（0.54.6）”仍以旧时点描述现状（无页缓存/swap/VFS、AC97/驱动枚举等与现役 64 位不符） | 顶部注记改为“已过目目录与现状段、本文为设计叙述非现状清单”；§12、§14.1、§15.1 就地加 2026-12-28 校对注记（vfs64/blk_cache/swap64 已存在、驱动注册表 10 项、exec 已支持 PT_INTERP 解释器加载见 OVERVIEW §3.1、无 GPU 驱动） |
+| `architecture/ANTI_BURDEN.md` | §十“当前状态”写于 0.10.5：称 UEFI 为规划/原型、BIOS 为当前引导 | 加顶部校对注记：原则仍有效，现状段已过期，现状看 `OVERVIEW.md`/`KERNEL.md`（现役 UEFI→64 位内核→ring3 桌面） |
+| `architecture/SHELL_DESIGN.md` | “当前实现状态（0.62.1）”把 shell 说成当前唯一/过渡入口 | 加校对注记：当前正常入口是 ring3 桌面/`desk_shell`，`shell64.c` 为回退/维护入口；“70+ 命令”未逐项重数 |
+| `architecture/GRAPHICS_BOUNDARY.md` | 无 frontmatter 的 32 位图形攻坚期边界文档，§五含 32 位状态表 | 加校对注记：规则/脚本现行（`tools/check_gfx_boundary.sh` 存在），本轮只实跑 64 位 UEFI/GOP，32 位表未重跑 |
+| `architecture/PHILOSOPHY.md`、`BRAND_GUIDE.md`、`ARM64_REALBOARD_EVAL.md` | 分别为哲学/原生契约、VI 手册、带 `draft-evaluation` 的静态评估（自述未上真板）；未发现与源码冲突的“现状”断言 | 不改正文（只读通览） |
+| `boot/BOOTLOADER_DECISION_LIMINE.md` | 11-12 决策意见；§2.3/2.4 说 UEFI 线“未接进 64 位主线/写死路径/跳 32 位壳”，已过时：`hepboot_uefi.c:663` `KERNEL64_PATH=\KERNEL64.BIN`、`:1751` 加载、`:2040` `jump_to_kernel_64(0x100000,...)`；`build_uefi_dual.py:15` 已改相对自身路径，12-28 QEMU/OVMF 实跑成功 | 加校对注记说明时点事实已变（另记源码规模/EFI 字节为当时值），保留 HepuBoot 的结论不变 |
+| `boot/BOOT_SPLASH_DESIGN.md` | 启动画面方案 A/B 设计稿（09-24），无“现状”自称 | 加注记：设计稿非实现清单，现实现见 `tools/hepboot/` 与验证证据 |
+| `boot/HEPBOOT_DESIGN.md`、`BOOTLOADER_DEFINITION_PLAN.md`、`UEFI_BOOT_DESIGN.md` | 已有“正文为 v0.13~0.33 设计稿、以 Makefile 实际编入为准”版本说明；通览确认属设计/规划稿 | 不改正文 |
+| `planning/`（51 份） | 均为带日期的计划/决策/评估稿（ROADMAP 由日常维护；其余含 M70、M5、XASH、hpdesk 迁移、RUST、SMP 等，多为 `active` 但正文是计划而非现状契约） | 仅通览标题/结论定位，不改历史计划正文；其中 2026-12-26 两条（`DESKTOP_APPEARANCE_MIGRATION`、`ROUTE_AND_PRIORITIES` 纠偏）明确 **hpdesk 是外观/能力正统基线、ring3 是现役入口**，后续修复不得再按“K2 新外观替代 hpdesk”理解 |
+| `status/`（129 份，含证据目录外 md）、`design/`（30）、`audit/`（6）、`security/`（7） | 除 `OPEN_BUGS`/`VERSIONING`/`SYSTEM_TOOLS`/`VM_INSTANCES`/两本 ledger 外均为带日期的状态快照、决策记录、审计/安全报告与证据；按记录性质不改写 | 不修改；`OPEN_BUGS`/`VERSIONING`（已含候选 0.69.3 注）/`SYSTEM_TOOLS`/`VM_INSTANCES` 抽查未见与 12-28 现状冲突的硬断言 |
+
+**本轮结论**：现行契约类文档（`architecture` 22、`boot` 5、`guides` 6、`specs` 5、根 `README`）已全部过目；仍有“现状”自称的旧基线已就地标注/校正，其余设计/规划/记录类按其性质保留原文。未新开开放项。仍未实跑：32 位内核、Legacy/MBR 单镜像、`tools/release_build.sh`、真机 UEFI。
+
+## 9. 第四轮校验证书
+
+```bash
+python3 tools/check_docs.py
+python3 tools/gen_docs_index.py
+python3 tools/gen_docs_index.py --check
+```

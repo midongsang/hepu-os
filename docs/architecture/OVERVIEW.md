@@ -132,7 +132,7 @@ supersedes: null
   - **SMAP**：`cr4.smap=1`（CPUID.7.0.EBX[20] 检测后开启）代码存在；当前 QEMU 串口明确 `SMAP not supported by CPU (not enabled)`，实际 `SMAP=off`，真机未验，OVERVIEW 状态已降为 ⚠️
   - **NX/W^X**：`EFER.NXE=1` 启动串口已确认；sys_brk 分页映射带 `PT_NX`，但用户 brk 的 NX 无独立运行断言，OVERVIEW 状态已降为 ⚠️
   - **fork COW**：页级复制 + 换出框架
-- **内核堆**：`kheap64` 8MB，动态分配（防 BSS 越界）
+- **内核堆**：`kheap64` 32MB（`kernel/arch/x86_64/kheap64.c:191` `KHEAP_SIZE (32 * 1024 * 1024)`；2026-12-28 复核更正，旧文 8MB 有误），动态分配（防 BSS 越界）
 - **块缓存**：`blk_cache64` 256 槽 × 512B = 128KB，LRU + 写穿
 - **内存压力管理**：`memory_pressure.c` 挂桌面主循环 tick，自动回收 ext2 缓存
 

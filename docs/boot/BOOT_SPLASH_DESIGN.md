@@ -2,13 +2,15 @@
 title: BOOT_SPLASH_DESIGN
 status: active
 sys_version: 0.69.1
-updated: 2026-11-01
+updated: 2026-12-28
 owner: boot
 source_of_truth: null
 supersedes: null
 ---
 
 # 赫普OS 启动画面系统设计文档
+
+> **2026-12-28 校对注记**：本文为启动画面方案 A/B 的设计稿（v1.0，2026-09-24），不是实现清单；当前引导器/内核的启动画面与菜单实现见 `tools/hepboot/` 与 `docs/status/evidence-verify-head-2026-12-28/`。
 
 ## 版本
 - v1.0 (2026-09-24): 初始设计，方案A（开发调试版）+ 方案B（成品简约版）

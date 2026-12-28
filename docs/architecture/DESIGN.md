@@ -2,14 +2,15 @@
 title: 赫普OS 系统设计（现行）
 status: active
 sys_version: 0.69.1
-updated: 2026-12-21
+updated: 2026-12-28
 source_of_truth: kernel/arch/x86_64/
 iteration_history: ../history/DESIGN_ITERATIONS.md
 ---
 
 > 版本说明：frontmatter `sys_version` 为正式基线 **0.69.1**（`docs/status/VERSIONING.md`）；源码 `kernel/include/version.h` 与运行时显示 **0.69.3**（候选，见 `OPEN_BUGS.md` `DOC-06`）。正文若干
 > “0.54.6 基线”章节是当时的设计快照，不是当前发布版本号；**64 位实现现状以 `OVERVIEW.md`/`KERNEL.md` 为准**，本文偏产品/系统设计叙述。
-> 2026-12-28 校对注记：本轮未逐条重核本文 2395 行正文（仅修正此版本说明），文中“微内核”为定位叙述，现状是单体内核（见 `OVERVIEW.md`）。
+> 2026-12-28 校对注记：已过目全部章节目录与结论段、并逐段核对 §12/§14.1/§15.1 的现状陈述；本文性质为产品/原则/评估/路线叙述，**不是实现现状清单**（文中“微内核”为定位叙述，现状是单体内核，见 `OVERVIEW.md`）。
+> 其中仍保留的 0.54.6 时点“现状基线”已就地加注：§14.1 的内存/VFS/页缓存、§15.1 的驱动枚举、§12 的“已完成成果”均已与 2026-12-28 代码不符，现状一律以 `OVERVIEW.md`/`KERNEL.md`/`kernel/arch/x86_64/Makefile` 为准。
 
 ## 开发规范（硬性约束，所有开发者必须遵守）
 
@@ -1705,6 +1706,8 @@ ARM64 先在开发板上验证（树莓派/Rockchip/全志），不要先啃手�
 
 ## 12. 已完成开发成果
 
+> **2026-12-28 校对注记**：本节为早期产品成果叙述，其中“微内核原型”“APK 隔离兼容沙盒原型”“AI 系统基座原型”等与当前 64 位主线实现不符（当前为单体内核，Android/Linux 兼容处于实验/局部实现）；以 `OVERVIEW.md` 为准。
+
 1. 自研微内核最小完整原型（进程调度、内存、中断、基础显示输出）
 2. `.hug`应用格式完整规范定型，独立沙盒权限管控机制
 3. 隐私数据金库底层原型
@@ -1736,6 +1739,8 @@ ARM64 先在开发板上验证（树莓派/Rockchip/全志），不要先啃手�
 > 铺路的项目；原则是「不加功能，只做收敛、消除未来翻译开销、降低 bug 基数」。
 
 ### 14.1 现状基线（以 64 位主线为准）
+
+> **2026-12-28 校对注记（该段为 0.54.6 时点快照，多处已过期）**：64 位现有 `vfs64.c`/`vfs64_ext2.c`/`devfs64.c`、块缓存 `blk_cache64.c`（256×512B）与 `swap64.c`（已就绪）；`user/rust` 仍为 i686 试点、未进内核；64 位 exec 已接入 `PT_INTERP` 解释器加载（`user_process.c` 的 `img.has_interp`/`interp_loaded` 路径，DYN-04 已关闭，见 `OVERVIEW.md` §3.1，旧注“拒绝 PT_INTERP”已过时）；图形仍为帧缓冲，无 GPU 驱动。调度/syscall/可观测性的“无”项未逐条重核，按设计目标理解即可。
 
 - **内存**：64 位只有 pmm64/vmm64 四级页表与用户窗口，无页缓存、LRU、swap；
   32 位树里的 `kernel/mm/vma.c` 是 32 位地址的链表实现，未编入 64 位构建。
@@ -1819,6 +1824,8 @@ io_uring、evdev/USB 输入对齐、Vulkan/DXVK、Win32、完整 Linuxulator、
 > 未具备前置条件的方案明确标注"暂不启动"，不写成已规划能力。
 
 ### 15.1 现状基线（0.54.6）
+
+> **2026-12-28 校对注记（时点快照，部分已过期）**：现役 64 位驱动注册表 `drv_register64.c` 共 10 项（IDE、RTC、PIT、PS/2 键鼠、PCI、RTL8139、E1000、USB、AHCI），存储 HAL 支持 USB/AHCI/IDE；AC97 不在 64 位注册表内。IOMMU/UIO/devfs 热插拔/NVMe 等“未具备”状态未在本轮逐项重核。
 
 - **已有**：PCI 枚举、ACPI（`acpi.c` 已编入 64 位）、IDE/AHCI、RTL8139/e1000、
   USB UHCI/EHCI/xHCI 代码、AC97、PS/2 键鼠、RTC、帧缓冲与桌面绘制；
