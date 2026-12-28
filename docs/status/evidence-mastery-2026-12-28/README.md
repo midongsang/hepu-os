@@ -46,3 +46,5 @@ read block 268 -> single-indirect inode[12][256]=0 -> 共享读路径按未映�
 > 第四批（同日“继续读和整理”：syscall 包装、fd/pipe/dup、信号、系统工具与权限闸门）的独立取证见 [batch4-syscall-fs-signal.md](batch4-syscall-fs-signal.md)，其中登记 `OPEN-FS-PIPE-RACE-01`（P2）、`OPEN-FS-NOFILE-01`、`OPEN-FS-AT-01`、`OPEN-SIG-FLAGS-01`、`OPEN-HYG-STATIC-01`、`OPEN-HYG-UNAME-01`。
 >
 > 第五批（系统设计文档 `docs/architecture/DESIGN.md` 全文 2402 行补读与设计—现状核验）见 [batch5-system-design-full-read.md](batch5-system-design-full-read.md)。
+>
+> 第六批（`docs/` 全量文件清点、583 个 Markdown 逐文件解析、文本/图片完整性校验与新登记 `OPEN-HYG-DOCIMG-01`）见 [batch6-docs-full-sweep.md](batch6-docs-full-sweep.md)。

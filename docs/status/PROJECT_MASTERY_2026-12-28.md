@@ -228,3 +228,10 @@ source_of_truth: kernel/arch/x86_64/Makefile
   - 高危操作（`sys_mkfs`/`sys_disk_read`/`sys_disk_write`/`sys_reboot`）已走 `syscall_priv_allowed(cap)`（HEAD `syscall64_full.c:128-141`：pid0 / `user_process_cred_has_cap(cap)` / installer 兼容兜底），有进程级 capability 位而非纯进程身份；但仍不是通用能力令牌/每域句柄/可撤销模型。电源/显示/认证/systools/weather 仍是 exe 路径业务门禁（§0.11.6 已承认的过渡差距），不能宣称能力模型已完整落地。
   - `DESIGN.md` 有过期现状句不能当现状引用：§20/§21/§23.3 称“无 VFS、直接 ext2”，实际已有 `vfs64.c/vfs64_dev.c/vfs64_ext2.c`；§22.3 称“p_flags W/NX 未实现、代码页统一 RW”，实际 `elf64.c:63-135` + `user_process.c:60,1005,1113,1767-1794` + `vmm64.c:529-552` 已落 H3 NX/W^X（.text RX、.rodata R、data/stack RW NX、内核写 RX 页拒绝）。文档顶部总注已声明现状以 OVERVIEW/KERNEL 为准，但 §20/§21/§22.3/§23.3 正文仍待后续加注纠正。
 - **对后续修复的约束**：P1/P2 内存安全/并发/隔离缺陷优先；兼容类 P3 只做局部正确性，不在内核新增通用 Linux/业务权限模型；设计文档只作原则/目标依据，判断现状先查源码与 OVERVIEW/KERNEL。本次全文补读未发现需新登记的独立源码 bug；已存在的架构差距已在 DESIGN §0.11.6 与本档案记录，不重复挂新 ID。
+
+## 14. `docs/` 全量文件清点与通读（2026-12-28）
+
+按用户“先读完文档里所有的文件”要求，本轮只读清点 `docs/` 全部 **5355 个文件（282.76 MB）**：Markdown 583 个（7.83 MB；active 178、frozen 80、historical 36、completed 10、verified/verified-qemu 12、archived 2、其他 5、无 frontmatter 260）、txt 1803、png 1618、log 876、json 123、jpg 82 等；其余为证据/截图/归档。逐文件生成路径/大小/SHA-256 临时清单，并对全部 583 个 Markdown 做 frontmatter、一二级标题与规则行解析（历史/取证文档按结论与标记核对，现行约束/设计/规划入口全文读过）；3565 个文本类文件（42.8 MB）程序化扫描空文件、UTF-8 异常与 `PANIC-/KUNIT-FAIL/RESULT: FAIL/GATE: FAIL` 标记（82 个历史/取证文件命中，未据此新增运行时缺陷）；1702 张图片校验文件头，1684 正常、18 个 `.png` 实为 WebP。
+
+- **新登记 `OPEN-HYG-DOCIMG-01`（P3）**：`docs/assets/cursors/c0.png`…`c16.png`（17 个，源图）与 `docs/status/evidence-hbuild-android-arm64-2026-12-25/real-device-helloandroid-success.png`（1 个）扩展名为 `.png` 但文件头是 `RIFF…WEBP`；`tools/gen_modern_cursor.py` 经 PIL 按内容嗅探可读，暂不影响生成，但严格 PNG 工具/归档可能异常。未改源资产，已同步 `OPEN_BUGS.md`/`ROADMAP.md`，证据 `docs/status/evidence-mastery-2026-12-28/batch6-docs-full-sweep.md`。
+- **覆盖边界（诚实）**：未逐张目视 1702 张截图、未逐行读 876 个历史原始 `.log`（已做扫描）；历史 `docs/history/` 与 `evidence-*` 旧失败记录不当作现行约束。现行权威链：`OVERVIEW.md`/`KERNEL.md` 是现状，`DESIGN.md` 是设计原则，`ROADMAP.md` 是优先级唯一来源，`VERSIONING.md` 是版本，`SYSCALL_ABI.md` 由源码生成，`BUILD.md` 是构建/回归流程。
