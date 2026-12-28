@@ -1,0 +1,13 @@
+base HEAD: e8843ecc (main local; origin not pushed)
+product source change: kernel/arch/x86_64/net64.c (TCP probe + 3s busy wait moved under #ifdef HEPU_NET_DEBUG_PROBE, default off; default keeps nonblocking ICMP echo gateway send); docs/status/SYSTEM_TOOLS.md synced
+test fixture (not committed to product): user/apps/netprobe_boot_probe.c in temporary verification tree only
+clean 64-bit kernel build fixed: rc=0 warnings=26 errors=0 bin=1065656 md5=a592d6cc3e45fe3c7c027d3531abd5dc
+clean 64-bit kernel build prefix HEAD: rc=0 warnings=26 errors=0 bin=1065912 md5=d68bcc94a37f80e7ba7a9a8881abb876
+clean 64-bit kernel build debug macro: rc=0 warnings=26 errors=0 bin=1065912 md5=2a3fa9c19cc01fe9047e2b12862445af
+userland build: rc=0 warnings=3 errors=0; gnu-efi rc=0; hepboot/uefi rc=0
+probe build: netprobe_boot_probe.elf 8768 B md5=87eb9f2dbde9d547158103cf510d4014
+QEMU fixed smoke (tag netprobe-fix-2026-12-29, 1024MB, SMP2, OVMF, -nic none):
+  boot to shell; exec /bin/netprobe_boot_probe.elf -> [NETPROBE-BOOT] RESULT: PASS; exit 0; 0 fault
+QEMU prefix smoke (tag netprobe-prefix-2026-12-29, same probe):
+  boot to shell; exec /bin/netprobe_boot_probe.elf -> [NETPROBE-BOOT] RESULT: PASS; exit 0; 0 fault
+  (DHCP-bound path not triggerable under -nic none safety policy; difference verified by binary strings/disassembly)

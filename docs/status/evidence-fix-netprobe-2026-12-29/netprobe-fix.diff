@@ -1,0 +1,100 @@
+--- a/kernel/arch/x86_64/net64.c
++++ b/kernel/arch/x86_64/net64.c
+@@ -59,8 +59,10 @@
+     out[pos] = 0;
+ }
+ 
+-/* 入网后一次性端到端探测：ICMP echo 网关 + 一次 TCP 握手尝试。
+- * 仅在 DHCP 拿到租约后跑一轮；结果走串口分段取证。 */
++/* 入网后一次性探测：默认只发送非阻塞 ICMP echo 网关（失败也不等待）。
++ * OPEN-NET-PROBE-01：原先固定连 QEMU slirp 宿主 10.0.2.2:8081 并忙等最多 3 秒
++ * 的 TCP 取证已移入显式开发编译开关 HEPU_NET_DEBUG_PROBE（默认未定义），
++ * 不再阻塞 DHCP BOUND 后的首次轮询路径。 */
+ void net64_postup_probe(void)
+ {
+     static int ran = 0;
+@@ -72,9 +74,6 @@
+ 
+     extern uint32_t eth64_get_gateway(void);
+     extern int icmp64_ping(uint32_t dst_ip);
+-    extern int tcp64_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port);
+-    extern int tcp64_get_state(int sock);
+-    extern uint64_t rtc64_get_timestamp(void);
+ 
+     char buf[16];
+     uint32_t gw = eth64_get_gateway();
+@@ -86,28 +85,34 @@
+         icmp64_ping(gw);
+     }
+ 
+-    /* TCP 握手探测：连 slirp 宿主 10.0.2.2:8081（宿主侧需有监听端口） */
+-    vga_puts("[NET64] Probe: TCP connect to 10.0.2.2:8081\n");
+-    int sock = tcp64_connect(0x0A000202u, 8081, 20000);
+-    vga_puts("[NET64] Probe: TCP connect sock=");
+-    vga_put_hex((uint64_t)sock);
+-    vga_puts("\n");
+-
+-    if (sock >= 0) {
+-        uint64_t t0 = rtc64_get_timestamp();
+-        while (rtc64_get_timestamp() - t0 < 3) {
+-            net64_poll();
+-            if (tcp64_get_state(sock) == 4 /* TCP_ESTABLISHED */) break;
+-            for (volatile int d = 0; d < 100000; d++);
+-        }
+-        int st = tcp64_get_state(sock);
+-        vga_puts("[NET64] Probe: TCP state=");
+-        vga_put_hex((uint64_t)st);
+-        vga_puts("\n");
+-        /* 取证结束即关闭，避免占用有限的 TCP 连接槽位 */
++#ifdef HEPU_NET_DEBUG_PROBE
++    /* 仅开发取证构建：连 slirp 宿主 10.0.2.2:8081 并忙等最多 3 秒。 */
++    {
++        extern int tcp64_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port);
++        extern int tcp64_get_state(int sock);
+         extern int tcp64_close(int sock);
+-        tcp64_close(sock);
++        extern uint64_t rtc64_get_timestamp(void);
++        vga_puts("[NET64] Probe: TCP connect to 10.0.2.2:8081\n");
++        int sock = tcp64_connect(0x0A000202u, 8081, 20000);
++        vga_puts("[NET64] Probe: TCP connect sock=");
++        vga_put_hex((uint64_t)sock);
++        vga_puts("\n");
++        if (sock >= 0) {
++            uint64_t t0 = rtc64_get_timestamp();
++            while (rtc64_get_timestamp() - t0 < 3) {
++                net64_poll();
++                if (tcp64_get_state(sock) == 4 /* TCP_ESTABLISHED */) break;
++                for (volatile int d = 0; d < 100000; d++);
++            }
++            int st = tcp64_get_state(sock);
++            vga_puts("[NET64] Probe: TCP state=");
++            vga_put_hex((uint64_t)st);
++            vga_puts("\n");
++            /* 取证结束即关闭，避免占用有限的 TCP 连接槽位 */
++            tcp64_close(sock);
++        }
+     }
++#endif
+ }
+ 
+ /* 初始化整个网络协议栈 */
+--- a/docs/status/SYSTEM_TOOLS.md
++++ b/docs/status/SYSTEM_TOOLS.md
+@@ -6,7 +6,7 @@
+ ---
+ # 系统工具台账（CLI）
+ 
+-> **2026-12-28 校对注记**：本文是 2026-12-09 的 CLI 台账快照。复核时按 64 位源码修正了三处过期表述：`swapon/swapoff` 只有命令缺失、64 位已有 swap 子系统（`kernel/arch/x86_64/swap64.c`，`free` 显示 `swapped_out`，见 `shell64.c:2730-2749`）；`ping` 缺的是 shell 命令，内核已有 `icmp64_ping()` 且入网后 `net64_postup_probe()` 会发 ICMP echo 探测网关（`net64.c:64-89`）；服务监督已在 OPEN-06 接入 `residentd`（启动/停止/重启/崩溃恢复/late boot/持久化配置，见 `OPEN_BUGS.md` OPEN-06 子条）。其余命令存在性未在 64 位 shell 逐条复跑，以 `kernel/arch/x86_64/shell64.c` 命令表和源码为准。
++> **2026-12-28 校对注记**：本文是 2026-12-09 的 CLI 台账快照。复核时按 64 位源码修正了三处过期表述：`swapon/swapoff` 只有命令缺失、64 位已有 swap 子系统（`kernel/arch/x86_64/swap64.c`，`free` 显示 `swapped_out`，见 `shell64.c:2730-2749`）；`ping` 缺的是 shell 命令，内核已有 `icmp64_ping()` 且入网后 `net64_postup_probe()` 只发非阻塞 ICMP echo 探测网关（`net64.c:66-82`；原固定 TCP `10.0.2.2:8081` 探测/3 秒忙等已移入显式开发开关 `HEPU_NET_DEBUG_PROBE`，默认关闭）；服务监督已在 OPEN-06 接入 `residentd`（启动/停止/重启/崩溃恢复/late boot/持久化配置，见 `OPEN_BUGS.md` OPEN-06 子条）。其余命令存在性未在 64 位 shell 逐条复跑，以 `kernel/arch/x86_64/shell64.c` 命令表和源码为准。
+ 
+ 对应「基础系统信息 / 进程资源 / 存储 / 用户权限 / 网络 / 硬件 / 日志调试 / 包管理 / 服务 / 图形面板 / 高级」十一组清单的落地现状。
+ 判定口径：**shell 里有真实实现并通过内核接口取数**才算「有」，只有名字没有数据的算「缺」。
+@@ -69,7 +69,7 @@
+ | ifconfig | 有 | 地址/掩码/网关 |
+ | ip | 缺 | 未做 `ip addr/route` 子命令解析 |
+ | netstat / ss | netstat 有，ss 为别名 | 套接字列表 |
+-| ping | 缺（仅命令） | 内核已有 ICMP echo 发送：`icmp64_ping()`（`net64_icmp.c`），DHCP 入网后 `net64_postup_probe()` 会探测网关（`net64.c:64-89`）；缺 shell `ping` 命令 |
++| ping | 缺（仅命令） | 内核已有 ICMP echo 发送：`icmp64_ping()`（`net64_icmp.c`），DHCP 入网后 `net64_postup_probe()` 只发非阻塞 ICMP echo 探测网关（`net64.c:66-82`；`HEPU_NET_DEBUG_PROBE` 开发开关默认关闭，不再固定 TCP `10.0.2.2:8081`/忙等 3 秒）；缺 shell `ping` 命令 |
+ | route | 缺 | 路由表由 DHCP 写入，无查询命令（可并入 `ip route`） |
+ | dhclient | 部分 | DHCP 客户端在启动流程里，非独立命令 |
+ | tcpdump | 缺 | 无抓包钩子 |

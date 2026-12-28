@@ -1,0 +1,82 @@
+00000000001309e0 <net64_postup_probe>:
+  1309e0:	55                   	push   %rbp
+  1309e1:	53                   	push   %rbx
+  1309e2:	48 83 ec 28          	sub    $0x28,%rsp
+  1309e6:	8b 1d a8 c7 a6 00    	mov    0xa6c7a8(%rip),%ebx        # b9d194 <ran.3>
+  1309ec:	48 8b 05 dd 36 0d 00 	mov    0xd36dd(%rip),%rax        # 2040d0 <__stack_chk_guard>
+  1309f3:	48 89 44 24 18       	mov    %rax,0x18(%rsp)
+  1309f8:	31 c0                	xor    %eax,%eax
+  1309fa:	85 db                	test   %ebx,%ebx
+  1309fc:	0f 85 d2 00 00 00    	jne    130ad4 <net64_postup_probe+0xf4>
+  130a02:	e8 dc ba 00 00       	call   13c4e3 <dhcp64_is_bound>
+  130a07:	85 c0                	test   %eax,%eax
+  130a09:	0f 84 c5 00 00 00    	je     130ad4 <net64_postup_probe+0xf4>
+  130a0f:	c7 05 7b c7 a6 00 01 	movl   $0x1,0xa6c77b(%rip)        # b9d194 <ran.3>
+  130a16:	00 00 00 
+  130a19:	e8 28 08 00 00       	call   131246 <eth64_get_gateway>
+  130a1e:	89 c5                	mov    %eax,%ebp
+  130a20:	85 c0                	test   %eax,%eax
+  130a22:	0f 84 ac 00 00 00    	je     130ad4 <net64_postup_probe+0xf4>
+  130a28:	0f c8                	bswap  %eax
+  130a2a:	89 44 24 04          	mov    %eax,0x4(%rsp)
+  130a2e:	31 f6                	xor    %esi,%esi
+  130a30:	b1 0a                	mov    $0xa,%cl
+  130a32:	41 b0 64             	mov    $0x64,%r8b
+  130a35:	0f b6 54 34 04       	movzbl 0x4(%rsp,%rsi,1),%edx
+  130a3a:	89 d0                	mov    %edx,%eax
+  130a3c:	80 fa 63             	cmp    $0x63,%dl
+  130a3f:	76 11                	jbe    130a52 <net64_postup_probe+0x72>
+  130a41:	41 f6 f0             	div    %r8b
+  130a44:	48 63 fb             	movslq %ebx,%rdi
+  130a47:	ff c3                	inc    %ebx
+  130a49:	83 c0 30             	add    $0x30,%eax
+  130a4c:	88 44 3c 08          	mov    %al,0x8(%rsp,%rdi,1)
+  130a50:	eb 07                	jmp    130a59 <net64_postup_probe+0x79>
+  130a52:	89 df                	mov    %ebx,%edi
+  130a54:	80 fa 09             	cmp    $0x9,%dl
+  130a57:	76 19                	jbe    130a72 <net64_postup_probe+0x92>
+  130a59:	89 d0                	mov    %edx,%eax
+  130a5b:	8d 7b 01             	lea    0x1(%rbx),%edi
+  130a5e:	48 63 db             	movslq %ebx,%rbx
+  130a61:	f6 f1                	div    %cl
+  130a63:	0f b6 c0             	movzbl %al,%eax
+  130a66:	f6 f1                	div    %cl
+  130a68:	0f b6 c4             	movzbl %ah,%eax
+  130a6b:	83 c0 30             	add    $0x30,%eax
+  130a6e:	88 44 1c 08          	mov    %al,0x8(%rsp,%rbx,1)
+  130a72:	89 d0                	mov    %edx,%eax
+  130a74:	8d 5f 01             	lea    0x1(%rdi),%ebx
+  130a77:	48 8d 54 24 08       	lea    0x8(%rsp),%rdx
+  130a7c:	4c 63 cf             	movslq %edi,%r9
+  130a7f:	f6 f1                	div    %cl
+  130a81:	0f b6 c4             	movzbl %ah,%eax
+  130a84:	83 c0 30             	add    $0x30,%eax
+  130a87:	42 88 44 0c 08       	mov    %al,0x8(%rsp,%r9,1)
+  130a8c:	48 63 c3             	movslq %ebx,%rax
+  130a8f:	48 01 d0             	add    %rdx,%rax
+  130a92:	48 83 fe 03          	cmp    $0x3,%rsi
+  130a96:	74 06                	je     130a9e <net64_postup_probe+0xbe>
+  130a98:	c6 00 2e             	movb   $0x2e,(%rax)
+  130a9b:	8d 5f 02             	lea    0x2(%rdi),%ebx
+  130a9e:	48 ff c6             	inc    %rsi
+  130aa1:	48 83 fe 04          	cmp    $0x4,%rsi
+  130aa5:	75 8e                	jne    130a35 <net64_postup_probe+0x55>
+  130aa7:	bf 28 8a 1c 00       	mov    $0x1c8a28,%edi
+  130aac:	48 63 db             	movslq %ebx,%rbx
+  130aaf:	c6 44 1c 08 00       	movb   $0x0,0x8(%rsp,%rbx,1)
+  130ab4:	e8 4e 69 fd ff       	call   107407 <vga_puts>
+  130ab9:	48 8d 7c 24 08       	lea    0x8(%rsp),%rdi
+  130abe:	e8 44 69 fd ff       	call   107407 <vga_puts>
+  130ac3:	bf 25 24 1c 00       	mov    $0x1c2425,%edi
+  130ac8:	e8 3a 69 fd ff       	call   107407 <vga_puts>
+  130acd:	89 ef                	mov    %ebp,%edi
+  130acf:	e8 74 1b 00 00       	call   132648 <icmp64_ping>
+  130ad4:	48 8b 44 24 18       	mov    0x18(%rsp),%rax
+  130ad9:	48 2b 05 f0 35 0d 00 	sub    0xd35f0(%rip),%rax        # 2040d0 <__stack_chk_guard>
+  130ae0:	74 05                	je     130ae7 <net64_postup_probe+0x107>
+  130ae2:	e8 02 51 06 00       	call   195be9 <__stack_chk_fail>
+  130ae7:	48 83 c4 28          	add    $0x28,%rsp
+  130aeb:	5b                   	pop    %rbx
+  130aec:	5d                   	pop    %rbp
+  130aed:	c3                   	ret    
+

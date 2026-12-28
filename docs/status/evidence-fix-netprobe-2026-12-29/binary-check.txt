@@ -1,0 +1,6 @@
+kernel string counts (grep -ao ... | wc -l):
+fixed default (macro off):  "[NET64] Probe: TCP connect" = 0, "[NET64] Probe: ICMP echo" = 1
+prefix HEAD:               "[NET64] Probe: TCP connect" = 2, "[NET64] Probe: ICMP echo" = 1
+debug (-DHEPU_NET_DEBUG_PROBE): "[NET64] Probe: TCP connect" = 2, "[NET64] Probe: ICMP echo" = 1
+disasm net64_postup_probe call counts: fixed = 7 (dhcp64_is_bound, eth64_get_gateway, 3x vga_puts, icmp64_ping, __stack_chk_fail); prefix = 21 (+ tcp64_connect, rtc64_get_timestamp x2, net64_poll, tcp64_get_state x2, tcp64_close, additional vga_puts/vga_put_hex)
+debug macro build: added "CFLAGS += -DHEPU_NET_DEBUG_PROBE" in temp copy only; rc=0, 26 warnings/0 errors

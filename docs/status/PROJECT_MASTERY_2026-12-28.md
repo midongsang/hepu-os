@@ -346,3 +346,13 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **修改**：18 个文件重编码为真 PNG（光标 17 个 RGBA 128×128、截图 RGB 1080×2400），逐文件解码像素等价；`tools/check_docs.py` 新增规则 8，遍历 `docs/**/*.png` 校验前 8 字节 `89504e470d0a1a0a`，否则 `[PNG-MAGIC]` 阻断。
 - **验证**：修复后 `check_docs.py` `warns=0 errors=0`、`gen_docs_index.py --check` rc=0；全量 1,618 个 docs `.png` `bad=0`；未改文件名/引用，未触碰 WIP `tools/gen_modern_cursor.py`。文档/门禁资产修复未重建镜像/QEMU。
 - **状态**：`OPEN-HYG-DOCIMG-01` 已从 `OPEN_BUGS.md` 移出；2026-12-28 分区实际余 0 个 P1/P2 + 6 个 P3（含 1 个 drvupd WIP 旁路项 `OPEN-HYG-STATIC-DRVUPD-01`）；`ROADMAP.md` 顶部已记录；未 push。
+
+## 27. 代码修复记录：`OPEN-NET-PROBE-01` 关闭（2026-12-29）
+
+处理 2026-12-28 分区 DHCP 绑定后固定 TCP 探测/3 秒忙等项，证据见 `docs/status/evidence-fix-netprobe-2026-12-29/README.md`。
+
+- **根因与源码事实**：`net64_postup_probe()` 在 DHCP `BOUND` 首次调用时除非阻塞 ICMP echo 网关外，固定对 QEMU slirp `10.0.2.2:8081` 发起 `tcp64_connect()`，并循环 `net64_poll()` + volatile 空转最多 3 秒；`SYSTEM_TOOLS.md` 只描述 ICMP 探测。真实网络 10.0.2.2 不可达时会阻塞绑定后首次轮询最多 3 秒。
+- **修改**：`net64.c` 默认路径只保留一次性非阻塞 `icmp64_ping(gw)`；TCP 探测、日志、`rtc64_get_timestamp()` 3 秒忙等、`tcp64_close()` 整段移入 `#ifdef HEPU_NET_DEBUG_PROBE`（默认未定义，不参与编译）；`SYSTEM_TOOLS.md` 两处描述同步为默认仅非阻塞 ICMP、开发开关默认关闭。未改 DHCP/TCP 状态机。
+- **验证**：干净 `git archive HEAD` 副本默认构建 64 位内核 rc=0、26 warnings/0 errors、1,065,656 B（md5 `a592d6cc3e45fe3c7c027d3531abd5dc`），用户态 3 warnings/0 errors、gnu-efi/hepboot UEFI rc=0；未修对照 1,065,912 B（md5 `d68bcc94a37f80e7ba7a9a8881abb876`）；显式 `-DHEPU_NET_DEBUG_PROBE` 临时副本可编译（26 warnings/0 errors，md5 `2a3fa9c19cc01fe9047e2b12862445af`）。二进制 `[NET64] Probe: TCP connect` 出现次数 fixed 0 / prefix 2 / debug 2，`[NET64] Probe: ICMP echo` 三版均 1；`net64_postup_probe` 反汇编 call 数 fixed 7（仅 dhcp/gateway/vga/icmp/stack check）vs prefix 21（含 tcp64_connect/rtc/net64_poll/tcp64_get_state/tcp64_close）。QEMU/OVMF 1024MB SMP2 `-nic none` fixed/prefix 均启动到 shell 并执行临时冒烟探针 PASS、0 fault（见 `serial-fixed.txt`/`serial-prefix.txt`）。
+- **边界**：按 QEMU 安全红线 `-nic none`，无法运行时触发 DHCP BOUND 做绑定后耗时对照；本项通过默认构建字符串消失与函数调用图裁剪证明忙等已移出产品，并验证开发宏分支可编译。未跑 32 位/真机/未 push；主工作区 drvupd WIP 保持未提交。
+- **状态**：`OPEN-NET-PROBE-01` 已从 `OPEN_BUGS.md` 移出；2026-12-28 分区实际余 0 个 P1/P2 + 5 个 P3（含 1 个 drvupd WIP 旁路项 `OPEN-HYG-STATIC-DRVUPD-01`）；`ROADMAP.md` 顶部已记录。

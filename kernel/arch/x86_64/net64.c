@@ -59,8 +59,10 @@ static void net_format_ip(uint32_t ip, char *out)
     out[pos] = 0;
 }
 
-/* 入网后一次性端到端探测：ICMP echo 网关 + 一次 TCP 握手尝试。
- * 仅在 DHCP 拿到租约后跑一轮；结果走串口分段取证。 */
+/* 入网后一次性探测：默认只发送非阻塞 ICMP echo 网关（失败也不等待）。
+ * OPEN-NET-PROBE-01：原先固定连 QEMU slirp 宿主 10.0.2.2:8081 并忙等最多 3 秒
+ * 的 TCP 取证已移入显式开发编译开关 HEPU_NET_DEBUG_PROBE（默认未定义），
+ * 不再阻塞 DHCP BOUND 后的首次轮询路径。 */
 void net64_postup_probe(void)
 {
     static int ran = 0;
@@ -72,9 +74,6 @@ void net64_postup_probe(void)
 
     extern uint32_t eth64_get_gateway(void);
     extern int icmp64_ping(uint32_t dst_ip);
-    extern int tcp64_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port);
-    extern int tcp64_get_state(int sock);
-    extern uint64_t rtc64_get_timestamp(void);
 
     char buf[16];
     uint32_t gw = eth64_get_gateway();
@@ -86,28 +85,34 @@ void net64_postup_probe(void)
         icmp64_ping(gw);
     }
 
-    /* TCP 握手探测：连 slirp 宿主 10.0.2.2:8081（宿主侧需有监听端口） */
-    vga_puts("[NET64] Probe: TCP connect to 10.0.2.2:8081\n");
-    int sock = tcp64_connect(0x0A000202u, 8081, 20000);
-    vga_puts("[NET64] Probe: TCP connect sock=");
-    vga_put_hex((uint64_t)sock);
-    vga_puts("\n");
-
-    if (sock >= 0) {
-        uint64_t t0 = rtc64_get_timestamp();
-        while (rtc64_get_timestamp() - t0 < 3) {
-            net64_poll();
-            if (tcp64_get_state(sock) == 4 /* TCP_ESTABLISHED */) break;
-            for (volatile int d = 0; d < 100000; d++);
-        }
-        int st = tcp64_get_state(sock);
-        vga_puts("[NET64] Probe: TCP state=");
-        vga_put_hex((uint64_t)st);
-        vga_puts("\n");
-        /* 取证结束即关闭，避免占用有限的 TCP 连接槽位 */
+#ifdef HEPU_NET_DEBUG_PROBE
+    /* 仅开发取证构建：连 slirp 宿主 10.0.2.2:8081 并忙等最多 3 秒。 */
+    {
+        extern int tcp64_connect(uint32_t remote_ip, uint16_t remote_port, uint16_t local_port);
+        extern int tcp64_get_state(int sock);
         extern int tcp64_close(int sock);
-        tcp64_close(sock);
+        extern uint64_t rtc64_get_timestamp(void);
+        vga_puts("[NET64] Probe: TCP connect to 10.0.2.2:8081\n");
+        int sock = tcp64_connect(0x0A000202u, 8081, 20000);
+        vga_puts("[NET64] Probe: TCP connect sock=");
+        vga_put_hex((uint64_t)sock);
+        vga_puts("\n");
+        if (sock >= 0) {
+            uint64_t t0 = rtc64_get_timestamp();
+            while (rtc64_get_timestamp() - t0 < 3) {
+                net64_poll();
+                if (tcp64_get_state(sock) == 4 /* TCP_ESTABLISHED */) break;
+                for (volatile int d = 0; d < 100000; d++);
+            }
+            int st = tcp64_get_state(sock);
+            vga_puts("[NET64] Probe: TCP state=");
+            vga_put_hex((uint64_t)st);
+            vga_puts("\n");
+            /* 取证结束即关闭，避免占用有限的 TCP 连接槽位 */
+            tcp64_close(sock);
+        }
     }
+#endif
 }
 
 /* 初始化整个网络协议栈 */

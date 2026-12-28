@@ -6,7 +6,7 @@ owner: status
 ---
 # 系统工具台账（CLI）
 
-> **2026-12-28 校对注记**：本文是 2026-12-09 的 CLI 台账快照。复核时按 64 位源码修正了三处过期表述：`swapon/swapoff` 只有命令缺失、64 位已有 swap 子系统（`kernel/arch/x86_64/swap64.c`，`free` 显示 `swapped_out`，见 `shell64.c:2730-2749`）；`ping` 缺的是 shell 命令，内核已有 `icmp64_ping()` 且入网后 `net64_postup_probe()` 会发 ICMP echo 探测网关（`net64.c:64-89`）；服务监督已在 OPEN-06 接入 `residentd`（启动/停止/重启/崩溃恢复/late boot/持久化配置，见 `OPEN_BUGS.md` OPEN-06 子条）。其余命令存在性未在 64 位 shell 逐条复跑，以 `kernel/arch/x86_64/shell64.c` 命令表和源码为准。
+> **2026-12-28 校对注记**：本文是 2026-12-09 的 CLI 台账快照。复核时按 64 位源码修正了三处过期表述：`swapon/swapoff` 只有命令缺失、64 位已有 swap 子系统（`kernel/arch/x86_64/swap64.c`，`free` 显示 `swapped_out`，见 `shell64.c:2730-2749`）；`ping` 缺的是 shell 命令，内核已有 `icmp64_ping()` 且入网后 `net64_postup_probe()` 只发非阻塞 ICMP echo 探测网关（`net64.c:66-82`；原固定 TCP `10.0.2.2:8081` 探测/3 秒忙等已移入显式开发开关 `HEPU_NET_DEBUG_PROBE`，默认关闭）；服务监督已在 OPEN-06 接入 `residentd`（启动/停止/重启/崩溃恢复/late boot/持久化配置，见 `OPEN_BUGS.md` OPEN-06 子条）。其余命令存在性未在 64 位 shell 逐条复跑，以 `kernel/arch/x86_64/shell64.c` 命令表和源码为准。
 
 对应「基础系统信息 / 进程资源 / 存储 / 用户权限 / 网络 / 硬件 / 日志调试 / 包管理 / 服务 / 图形面板 / 高级」十一组清单的落地现状。
 判定口径：**shell 里有真实实现并通过内核接口取数**才算「有」，只有名字没有数据的算「缺」。
@@ -69,7 +69,7 @@ owner: status
 | ifconfig | 有 | 地址/掩码/网关 |
 | ip | 缺 | 未做 `ip addr/route` 子命令解析 |
 | netstat / ss | netstat 有，ss 为别名 | 套接字列表 |
-| ping | 缺（仅命令） | 内核已有 ICMP echo 发送：`icmp64_ping()`（`net64_icmp.c`），DHCP 入网后 `net64_postup_probe()` 会探测网关（`net64.c:64-89`）；缺 shell `ping` 命令 |
+| ping | 缺（仅命令） | 内核已有 ICMP echo 发送：`icmp64_ping()`（`net64_icmp.c`），DHCP 入网后 `net64_postup_probe()` 只发非阻塞 ICMP echo 探测网关（`net64.c:66-82`；`HEPU_NET_DEBUG_PROBE` 开发开关默认关闭，不再固定 TCP `10.0.2.2:8081`/忙等 3 秒）；缺 shell `ping` 命令 |
 | route | 缺 | 路由表由 DHCP 写入，无查询命令（可并入 `ip route`） |
 | dhclient | 部分 | DHCP 客户端在启动流程里，非独立命令 |
 | tcpdump | 缺 | 无抓包钩子 |
