@@ -1,0 +1,13 @@
+base HEAD: 299bbd14 (main local; origin not pushed)
+product source change: kernel/arch/x86_64/socket64.c only (sock64_nofile_limit + alloc_sock_ex + socket/socketpair EMFILE mapping)
+test fixture (not committed to product): user/apps/sock_nofile_probe.c in temporary verification tree /tmp/hepu-socknofile-verify only
+clean 64-bit kernel build (HEAD+socket nofile fix): rc=0 warnings=26 errors=0 bin=1065528 md5=cf28a3ef9328c9a8048436784d293dbd
+userland build: rc=0 warnings=3 errors=0; gnu-efi build rc=0; hepboot/uefi build rc=0
+prefix control kernel (HEAD socket64.c restored on same temp tree): rc=0 bin md5=6ebf2e518fa471459085001a6be8fe5b
+QEMU fixed (tag socknofile-fix-2026-12-29, 1024MB, SMP2, OVMF, -nic none):
+  [SNOFILE] RESULT: PASS (13 checks; 0 fault)
+  default socket fd in 256..1023; cur=4 socket/socketpair EMFILE(-24);
+  cur=257 first fd=256 then second EMFILE; cur=300 44 sockets in 256..299 then 45th EMFILE
+QEMU prefix (tag socknofile-prefix-2026-12-29, same probe):
+  [SNOFILE] RESULT: FAIL count=6; cur=4 socket returned 257, socketpair succeeded; cur=257 returned fds 260/261;
+  cur=300 loop saw fd>=300 and 45th returned 301; exited code 1; 0 fault

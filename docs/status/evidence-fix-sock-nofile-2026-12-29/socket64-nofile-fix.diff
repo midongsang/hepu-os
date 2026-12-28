@@ -1,0 +1,107 @@
+--- /tmp/head-orig-sock.c	2026-12-29 01:09:13.741916845 +0800
++++ kernel/arch/x86_64/socket64.c	2026-12-29 01:09:13.687971000 +0800
+@@ -19,6 +19,7 @@
+ extern void *memcpy(void *dst, const void *src, size_t n);
+ extern void *memset(void *dst, int c, size_t n);
+ extern int user_process_get_current_pid(void);
++extern uint64_t user_process_nofile_cur(void);
+ 
+ /* 真实网卡协议栈（net64）桥接入口。AF_INET 客户端 socket 走这里；
+  * AF_UNIX 与本地监听端口仍走本文件的 loopback 实现。 */
+@@ -88,6 +89,7 @@
+ #define SOCK64_EBADF    (-9)
+ #define SOCK64_EFAULT   (-14)
+ #define SOCK64_EINVAL   (-22)
++#define SOCK64_EMFILE   (-24)
+ #define SOCK64_ENOTCONN (-107)
+ #define SOCK64_EAGAIN   (-11)
+ #define SOCK64_ECONNREFUSED (-111)
+@@ -191,22 +193,42 @@
+ }
+ 
+ 
+-static socket64_t *alloc_sock(int domain, int type, int protocol)
++/* OPEN-FS-NOFILE-SOCK-01: socket fd 高号段（256..1023）同样受
++ * 当前进程 RLIMIT_NOFILE 软限制约束；上限夹到 1024（FD_SETSIZE）。 */
++static int sock64_nofile_limit(void)
++{
++    uint64_t nl = user_process_nofile_cur();
++    if (nl > 1024) nl = 1024;
++    return (int)nl;
++}
++
++static socket64_t *alloc_sock_ex(int domain, int type, int protocol, int *limit_hit)
+ {
+     ensure_init();
++    if (limit_hit) *limit_hit = 0;
+     /* fd 号在 256..1023 之间找空号复用；必须低于 glibc FD_SETSIZE=1024，
+      * 否则 Fl::add_fd 等 select/FD_SET 客户端会触发 __fdelt_chk abort
+      * （Dillo/FLTK 实测 X 连接 fd=1027 直接 buffer overflow detected）。
+-     * 用循环取模而不是掩码，确保范围严格落在 256..1023。 */
++     * 用循环取模而不是掩码，确保范围严格落在 256..1023。
++     * OPEN-FS-NOFILE-SOCK-01: 扫描上限再夹到当前进程 RLIMIT_NOFILE。 */
++    int limit = sock64_nofile_limit();
++    int range = limit - 256;
++    if (range <= 0) {
++        if (limit_hit) *limit_hit = 1;
++        return NULL;
++    }
+     int newfd = -1;
+-    for (int try = 0; try < 768; try++) {
+-        int cand = 256 + ((g_next_fd - 256 + try) % 768);
++    for (int try = 0; try < range; try++) {
++        int cand = 256 + ((g_next_fd - 256 + try) % range);
+         int used = 0;
+         for (int j = 0; j < SOCK64_MAX; j++)
+             if (g_socks[j].used && g_socks[j].fd == cand) { used = 1; break; }
+         if (!used) { newfd = cand; g_next_fd = cand + 1; break; }
+     }
+-    if (newfd < 0) return NULL;
++    if (newfd < 0) {
++        if (limit_hit) *limit_hit = 1;
++        return NULL;
++    }
+     for (int i = 0; i < SOCK64_MAX; i++) {
+         if (g_socks[i].used) continue;
+         memset(&g_socks[i], 0, sizeof(g_socks[i]));
+@@ -230,6 +252,11 @@
+     return NULL;
+ }
+ 
++static socket64_t *alloc_sock(int domain, int type, int protocol)
++{
++    return alloc_sock_ex(domain, type, protocol, NULL);
++}
++
+ static void free_sock(socket64_t *s)
+ {
+     if (!s) return;
+@@ -705,8 +732,9 @@
+     int sflags = type & ~0xF;
+     if (sflags & ~(0x800 | 0x80000)) return SOCK64_EINVAL;
+     type = base_type;
+-    socket64_t *s = alloc_sock(domain, type, protocol);
+-    if (!s) return SOCK64_EAGAIN;
++    int limit_hit = 0;
++    socket64_t *s = alloc_sock_ex(domain, type, protocol, &limit_hit);
++    if (!s) return limit_hit ? SOCK64_EMFILE : SOCK64_EAGAIN;
+     if (sflags & 0x800) s->nonblock = 1;
+     if (sflags & 0x80000) s->cloexec = 1;
+     return s->fd;
+@@ -1278,12 +1306,13 @@
+     if (type != SOCK_STREAM_ && type != SOCK_DGRAM_) return SOCK64_EINVAL;
+     if (!fds) return SOCK64_EFAULT;
+ 
+-    socket64_t *a = alloc_sock(domain, type, protocol);
+-    socket64_t *b = alloc_sock(domain, type, protocol);
++    int limit_hit_a = 0, limit_hit_b = 0;
++    socket64_t *a = alloc_sock_ex(domain, type, protocol, &limit_hit_a);
++    socket64_t *b = a ? alloc_sock_ex(domain, type, protocol, &limit_hit_b) : NULL;
+     if (!a || !b) {
+         if (a) free_sock(a);
+         if (b) free_sock(b);
+-        return SOCK64_EAGAIN;
++        return (limit_hit_a || limit_hit_b) ? SOCK64_EMFILE : SOCK64_EAGAIN;
+     }
+     a->state = 4;
+     b->state = 4;

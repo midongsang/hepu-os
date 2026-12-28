@@ -279,3 +279,12 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **修改**：仅改 `kernel/arch/x86_64/syscall64_full.c`：新增 `fd_nofile_limit()`；`sys_pipe_ex` fd 扫描受 `cur` 约束；`fd_dup_to(oldfd,arg,mode)` 分 `FD_DUP_LOWEST`（dup，无空号 EMFILE）、`FD_DUP_FROM`（F_DUPFD，arg<0 或 >=cur 返回 EINVAL，从 max(arg,3) 找最小空号不覆写，无空号 EMFILE）、`FD_DUP_EXACT`（dup2/dup3，目标 >=cur 返回 EBADF，oldfd==newfd 保持 no-op/dup3 EINVAL）。按 Linux man-pages 核对 dup2/dup3 与 F_DUPFD 错误码。未触碰工作区 drvupd WIP。
 - **验证**：`5206e022` 干净副本应用补丁后 64 位内核 rc=0、26 warnings/0 errors、`hepu-kernel64.bin` 1,065,400 B（md5 `641c9fb921d281df224573ff761577d8`）；用户态 rc=0/3 warnings，gnu-efi/hepboot UEFI rc=0。临时探针 `nofile_probe.c`（未入产品）QEMU/OVMF 1024MB SMP2 `-nic none` 36 项检查 `[NOFILE] RESULT: PASS`、退出码 0、0 fault（cur=4/5/6/7 下 pipe/pipe2/open/dup/F_DUPFD/dup2/dup3 全边界）；未修对照 14 项 FAIL（pipe/dup 越限成功、F_DUPFD 越限/覆写 fd 4、dup2/dup3 目标 6 成功）。
 - **新发现**：`socket64.c` 的 `alloc_sock()` 固定扫 256..1023 且不查 `user_process_nofile_cur()`，`prlimit(cur=4)` 后 `socket()/socketpair()/accept` 仍可取得高号段 fd（失败返回 EAGAIN 而非 EMFILE）；不在本次范围，已登记 `OPEN-FS-NOFILE-SOCK-01`（P3）并记入 `ROADMAP.md`（2026-12-28 分区余 0 P1/P2 + 13 P3）。
+
+## 20. 代码修复记录：`OPEN-FS-NOFILE-SOCK-01` 关闭（2026-12-29）
+
+随后关闭上一项修复时发现的 socket 高号段 NOFILE 旁路，证据见 `docs/status/evidence-fix-sock-nofile-2026-12-29/README.md`。
+
+- **根因**：`socket64.c` 的 `alloc_sock()` 固定从 256..1023 扫描，不查 `user_process_nofile_cur()`；`socket()/socketpair()/accept/loopback connect` 均经该路径，`prlimit(cur=4)` 后 socket 仍返回 fd 256+，失败返回 `EAGAIN` 而非 `EMFILE`。
+- **修改**：仅改 `kernel/arch/x86_64/socket64.c`：`sock64_nofile_limit()` 夹到 1024；`alloc_sock_ex(...,limit_hit)` 扫描 `range=limit-256` 并按 range 取模，受限置 `limit_hit`；`alloc_sock()` 保留为 `limit_hit=NULL` 包装；`socket64_socket()`/`socket64_socketpair()` 在限制/范围内号耗尽时返回 `SOCK64_EMFILE(-24)`，仅内部 `g_socks` 表满返回 `EAGAIN(-11)`；`socketpair` 任一端受限时释放已分配端点。默认 `cur=2048`（完整 256..1023）行为不变；未触碰 drvupd WIP。
+- **验证**：`299bbd14` 干净副本应用补丁后 64 位内核 rc=0、26 warnings/0 errors、`hepu-kernel64.bin` 1,065,528 B（md5 `cf28a3ef9328c9a8048436784d293dbd`）；用户态 rc=0/3 warnings，gnu-efi/hepboot UEFI rc=0。临时探针 `sock_nofile_probe.c`（未入产品）QEMU/OVMF SMP2 `-nic none` 13 项检查 `[SNOFILE] RESULT: PASS`、退出码 0、0 fault：默认 fd 256..1023；`cur=4` socket/socketpair EMFILE；`cur=257` 仅 fd 256 可用后第二个 EMFILE；`cur=300` 44 个 fd 256..299 后第 45 个 EMFILE。未修对照 6 项 FAIL（cur=4 socket 返回 257、socketpair 成功、cur=257 返回 260/261、cur=300 出现 301）。
+- **边界**：`socket64` 是全局 fd 号段（非每进程独立），`accept`/loopback 内部 `alloc_sock()` 低限额下会以现有 `EAGAIN` 失败（不再越限但错误码未统一 EMFILE）；未跑 32 位/真机/accept 低限额回归。2026-12-28 分区余 0 P1/P2 + 12 P3。
