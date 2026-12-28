@@ -396,7 +396,7 @@ def check_settings_display_live_mode(errors):
         "gfx64_dispi_apply((uint16_t)old_w, (uint16_t)old_h)": "切模式失败没有恢复旧模式",
         "gfx64_clear_all(": "缺少切换后的整屏清缓冲",
         "static int back_buf_reserve_locked(": "缺少后台缓冲按需扩容",
-        "if (gfx64_back_buffer_reserve(w, h) != 0) return -5;": "切模式前没有按新模式扩容后台缓冲",
+        "if (back_buf_plan_prepare(w, h, &plan) != 0) return -5;": "切模式前没有按新模式准备后台缓冲",
     }.items():
         if needle not in gfx:
             add(errors, None, "ERROR", "settings-display-live-mode", msg,

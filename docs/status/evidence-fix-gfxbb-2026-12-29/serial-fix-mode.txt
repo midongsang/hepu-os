@@ -1,0 +1,360 @@
+?[2J?[01;01H?[=3h?[2J?[01;01HBdsDxe: failed to load Boot0001 "UEFI QEMU DVD-ROM QM00003 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Secondary,Master,0x0): Not Found
+BdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+HepuBoot UEFI v00?euotUF odd.?ieu?eal?aercvr?mln?xetdccrslto?enlac?hp.rpis0Hp S 2btHp S 4btLaig3-i enliaeLaig6-i enliaehp.rhi8?euac=8_4HpBo EIlae..Satn pN otbekre nEPVrfigkre mg?rhaigkre ae?rprn ohn f?trigHpO?13579BDF
+o_e=x
+upn okre..?DDif >060:?m?Bif >060:?pth?f=Kre rh 8_4(4bt
+Kre nr:0100
+Kre rh 36(2bt
+ERR eundfo enl
+AP SP- x00 gahcldstptria ny ogahc?euO 4btHp S3-i?rtcinMd starting...
+ImageHandle=0x6A6B498 SystemTable=0x79ED018
+?[2J?[01;01H?[1m?[36m?[40m
+  ========================================
+  |                                      |
+  |     HepuBoot UEFI v0.08              |
+  |     Hepu OS UEFI Bootloader          |
+  |                                      |
+  ========================================
+
+?[0m?[37m?[40m  UEFI Firmware: EDK II
+  Firmware Version: 0000000000010000
+  Secure Boot: Disabled
+
+    [CFG] resolution=0000000000000780x0000000000000438
+    [OK] Mn????} (timeout=5?s)
+    [GOP] ?> 000000000000001E *!?, ?s: 0000000000000780x0000000000000438 @ 0000000000000020bpp 000000000000003CHz
+    [GOP] !??b??
+    [GOP] ???: 0000000000000780x0000000000000438 bpp=0000000000000020 pitch=0000000000001E00 fb=0x0000000080000000
+?[0m?[32m?[40m  [BOOT] Mode: 64-bit x86_64
+?[0m?[37m?[40m?[0m?[32m?[40m?[0m?[37m?[40m?[1m?[33m?[40m?[0m?[37m?[40m?[0m?[32m?[40m?[0m?[37m?[40m?[1m?[33m?[40m?[0m?[37m?[40m[UART] COM1 initialized at 115200 baud
+=== HepuOS 64-bit Kernel booting ===
+[OK] Long mode active
+[BOOT] cores cycles=0x40BDB96
+[BOOT] cores
+[INIT] phase:  cores subsystem 
+[OK] Physical memory manager initialized
+[BOOT] step1 done
+[BOOT] step2 done (drv_init)
+[OK] Kernel heap initialized
+[OK] Crypto core initialized
+[OK] PIT timer initialized
+[OK] Switched to kernel page tables
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x4A5A9F2
+[BOOT] hw_driver
+[INIT] phase:  HW driver 
+[OK] Early IDT installed
+[GFX64] bootloader holds the boot screen, kernel text goes to serial only
+[OK] APIC initialized
+[BOOT] step4 done (APIC)
+[APIC] Switching to pure APIC mode...
+[APIC] Switched to pure APIC mode
+[OK] TSS loaded (0x38)
+[APIC] timer calibrated: tick_hz=0x3BA72BC ICR=0xF456 src=HPET
+[APIC] send INIT to CPU 0x1
+[APIC] INIT sent
+[APIC] send STARTUP vector=0x8 to CPU 0x1
+[APIC] STARTUP sent
+[SB18] cpu=0x0000000000000001 tss_sel=0x0000000000000048 rsp0=0x000000000025b460 rsp_now=0x0000000002da3cd0
+[SB17] cpu=0x0000000000000001 gs_percpu=0x000000000033dce0
+[SB19] cpu=0x0000000000000001 lapic_id=0x0000000000000001 ver=0x0000000000000014
+[APIC] timer calibrated: tick_hz=0x3BA72BC ICR=0xF456 src=HPET
+[OK] SMP done
+[BOOT] step5 done (SMP)
+000000000033DCA0000000000021E950000000000033DCA0[BOOT] security cycles=0x93B8508
+[BOOT] security
+[INIT] phase:  security encryption 
+[BOOT] fs cycles=0xAD88260
+[BOOT] fs
+[INIT] phase:  fs 
+[OK] ext2 filesystem mounted
+[CONFORM64] read_c32=MISSING
+[CONFORM64] verify_c64=FROM_64BIT
+[BOOT] step6 done (ext2)
+[EVENT] early save to /hepu_events.log
+[GFX64] boot mode table: 0x10 entries
+[GFX64] preserving bootloader mode 0x780x0x438 (no mode set, loading screen stays)
+[GFX64] Mode set: 0x780x0x438x0x20 pitch=0x1E00 fb=0x80000000
+[GFX64] Initializing graphics subsystem...
+[GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+[GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+[GFX64] holding bootloader screen (preserved)
+[OK] Graphics initialized
+[BOOT] net cycles=0x14326722
+[BOOT] net
+[INIT] phase:  net proto 
+[OK] Ethernet driver initialized
+[OK] Network stack initialized (ETH/ARP/IP/IPv6/ICMP/ICMPv6/UDP/TCP)
+[BOOT] sys_service cycles=0x1495BC5A
+[BOOT] sys_service
+[INIT] phase:  system service 
+[SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+[UART] COM1 initialized at 115200 baud
+[OK] All drivers registered to unified framework
+[BOOT] app_framework cycles=0x1773858A
+[BOOT] app_framework
+[INIT] phase:  app framework 
+[DESKTOP64] Desktop initialized: 1920x1080
+[INIT] Desktop environment ready
+[LUA64] selftest start
+hepu lua Lua 5.4
+sum(1..100)=5050
+sqrt2=1.414213
+table=1,4,9,16,25
+acc=66666.6666
+[LUA64] selftest result: ok
+[HPET] tick?????? kernel_tick=0x10F hpet_tick=0xA
+[EVENT] saved to /hepu_events.log
+[RSA] sig verify init 
+[RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+[ECDHE] ECDHE init 
+[ECDHE] supports: secp256r1, secp384r1, secp521r1, X25519
+[X509] cert verify init 
+[X509] supports RSA/ECDSA, SHA1/SHA256/SHA384/SHA512
+[TLS] TLS/SSL encryption transport init 
+[TLS] supports TLS 1.2/1.3, AES-128/256-GCM
+[TLS-CRYPTO] initialized
+[TLS-HS] TLS handshake module init 
+[TLS-HS] integrated: ECDHE+RSA+HKDF+X.509
+[TLS-CLIENT] initialized (TLS 1.2)
+[TLS-REC] TLS 1.3 record layer initialized
+[OK] Crypto full + TLS ready
+[REG] user programs registered, starting autorun set...
+[REG] exec /bin/hello.elf[USER64] exec: /bin/hello.elf
+[USER64] exec: read 9752 bytes
+[USER64] exec: entry=0x0000000040000BB0
+[ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xEE3, memsz=0xEE3
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x3B0, memsz=0x3B0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/hello.elf (PID=100, entry=0x0000000040000BB0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/hello.elf (CR3=0x0000000002FDD000)
+========================================
+  HepuOS 64-bit User Mode Application
+  Hello World from ELF64 user space!
+========================================
+
+This program runs in ring 3 (user mode).
+It uses syscall instruction to request
+kernel services.
+
+PID: 100
+System time: 1798510614
+
+System calls tested:
+  - write (fd=1, stdout)
+  - getpid
+  - time
+  - exit (code=0)
+
+User mode application completed.
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/hello.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+[USER64] exec: read 9552 bytes
+[USER64] exec: entry=0x0000000040000BB0
+[ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xC83, memsz=0xC83
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x2E0, memsz=0x2E0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000BB0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/sec_test.elf (CR3=0x0000000002FDD000)
+SEC-OK valid user write
+valid    write ret=24 (expect 24)
+[SECURITY] copy_from_user: invalid user address 0x...
+kernel   write ret=-1 (expect -1)
+[SECURITY] copy_from_user: invalid user address 0x...
+unmapped write ret=-1 (expect -1, no crash)
+SEC-TEST DONE
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/sec_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+[USER64] exec: read 9152 bytes
+[USER64] exec: entry=0x0000000040000000
+[ELF64] Loading ELF64: entry=0x40000000, phdr=0x4
+[ELF64] Total memory needed: 0x3000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x242, memsz=0x242
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x94, memsz=0x94
+[ELF64] Segment 0x2: vaddr=0x40002000, filesz=0x0, memsz=0x20
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 3 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/clone_test.elf (PID=100, entry=0x0000000040000000)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/clone_test.elf (CR3=0x0000000002FDD000)
+[UTHREAD] created tid=0x3E8 owner=0x0
+[PROC64] Created process: uthread_runner (pid=4, prio=4)
+[PROC64] Created process: uthread_runner (pid=5, prio=4)
+[UTREMOTE] init runners=0x2 pid0=0x4 pid1=0x5
+[CLONE] thread registered, pt_ref=0x1
+[CLONE] thread tid=0x3E8 (shared pml4, entry=0x0x40000044, stack=0x0x6FF80000)
+[UTREMOTE] offer tid=0x3E8 owner=0x0 cpu=0x1
+parent: clone returned tid
+[UTREMOTE] runner online cpu=0x1
+
+[UTREMOTE] dispatch tid=0x3E8 owner=0x0 cpu=0x1 rip=0x40000044 fs=0x0 msrfs=0x0
+[UT] exit ticks2=0x0 switches=0x0
+PASS: child ran in shared address space, both counters advanced
+[UTREMOTE] exit tid=0x3E8 cpu=0x1
+
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/clone_test.elf rc=100
+ -> exited (pid=0x64)
+[REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+[USER64] exec: read 9088 bytes
+[USER64] exec: entry=0x00000000400000F0
+[ELF64] Loading ELF64: entry=0x400000F0, phdr=0x4
+[ELF64] Total memory needed: 0x3000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x43A, memsz=0x43A
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x79, memsz=0x79
+[ELF64] Segment 0x2: vaddr=0x40002000, filesz=0x0, memsz=0x2E0
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 3 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002FDD000)
+PID PPID STATE PRI PAGES NAME
+0 0 RUN 0 0 idle
+901 0 READY 0 0 idle1
+1 0 READY 0 4 kbeat
+2 0 READY 2 4 khouse
+3 0 READY 3 4 kstat
+4 0 READY 4 4 uthread_runner
+5 0 RUN 4 4 uthread_runner
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/ps.elf rc=100
+ -> exited (pid=0x64)
+[REG] autorun done
+[REG] uproc noent probe /bin/no_such_uproc.elf
+[USER64] exec: /bin/no_such_uproc.elf
+[USER64] exec ERROR: Cannot read file
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+[USER64] exec: /bin/comptest.elf
+[USER64] exec: read 8912 bytes
+[USER64] exec: entry=0x0000000040000120
+[ELF64] Loading ELF64: entry=0x40000120, phdr=0x4
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x3A2, memsz=0x3A2
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x5C, memsz=0x5C
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[SECURITY] copy_from_user: invalid user address 0x...
+[SECURITY] copy_from_user: invalid user address 0x...
+[EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x40000120 phnum=0x4 phent=0x38 rawm=0x7F
+[UPROC] stack readback q=0x2FDFC78
+[UPROC] stack argc=0x3
+[UPROC] argv[0x0]=/bin/comptest.elf
+[UPROC] argv[0x1]=uproc1
+[UPROC] argv[0x2]=uproc2
+[USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+[USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002FDD000)
+pid=100 uid=0 euid=0 gid=0 egid=0
+clock_gettime ret=0 sec=1798510614 nsec=0
+OK
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/comptest.elf rc=100
+[SB08] bsp probe PASS
+[GFX-BB] pages=000007E9 bytes=007E9000 old_pages=00000000 w=00000780 h=00000438
+[GFXDB] backend equivalence PASS bpp=0x20 lfb=0xEB919DC5 exp=0xEB919DC5 mirror=0xEB919DC5
+[INIT] serial shell (pre-desktop) entered
+
+HepuOS 64-bit Shell v1.0
+Type 'help' for commands.
+[DBG] kbd_irq=0x3
+[SERVICES] start late boot service ...
+[SERVICES] start: residentd
+[PROC64] Created process: residentd (pid=6, prio=2)
+[RESIDENT] spawn pid=0x6 cpu=0x1
+[RESIDENT] launching user ELF on AP
+[USER64] exec: /bin/resident.elf
+[USER64] exec: read 13936 bytes
+[USER64] exec: entry=0x0000000040001230
+[ELF64] Loading ELF64: entry=0x40001230, phdr=0x4
+[ELF64] Total memory needed: 0x4000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1621, memsz=0x1621
+[ELF64] Segment 0x1: vaddr=0x40002000, filesz=0x217, memsz=0x217
+[ELF64] Segment 0x2: vaddr=0x40003000, filesz=0x0, memsz=0x11C
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 4 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/resident.elf (PID=100, entry=0x0000000040001230)
+[USER64] exec: process created (PID=100)
+[UPROC] pid=100 slot=0 active=1
+[USER64] Switching to user process /bin/resident.elf (CR3=0x0000000002FED000)
+[SERVICES] started: residentd (healthy)
+[RESIDENT] start
+[SERVICES] late boot services started: 1
+hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ [RESIDENT] data link ready
+[RESIDENT] ipc mailbox ready pid=100
+[IPV6] DAD valid fe80:0:0:0:21a:36ff:fe5d:a7c9 (link-local)
+[IPV6] MLDv2 report groups=2
+[MEMPRESS] level=0x0 free=0xBEFD000
+ exec /bin/gfxbb_probe.elf[EXEC] Loading /bin/gfxbb_probe.elf
+[USER64] exec: /bin/gfxbb_probe.elf
+[USER64] exec: read 9032 bytes
+[USER64] exec: entry=0x0000000040000330
+[ELF64] Loading ELF64: entry=0x40000330, phdr=0x3
+[ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+[ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x514, memsz=0x514
+[ELF64] Segment 0x1: vaddr=0x40001000, filesz=0xC6, memsz=0xC6
+[ELF64] ELF loaded successfully
+[USER64] Mapped code: 2 pages @ 0x0000000040000000
+[USER64] Created ELF user process /bin/gfxbb_probe.elf (PID=101, entry=0x0000000040000330)
+[USER64] exec: process created (PID=101)
+[UPROC] pid=101 slot=1 active=1
+[USER64] Switching to user process /bin/gfxbb_probe.elf (CR3=0x0000000004103000)
+[GFXBB] fd=3
+[GFXBB] get0 r=0 1920x1080 bpp=32
+[GFX-BB] pages=000008CA bytes=008CA000 old_pages=000007E9 w=00000780 h=000004B0
+[GFX64] Mode set: 0x780x0x4B0x0x20 pitch=0x1E00 fb=0x80000000
+[GFXBB] put1920x1200 put_r=0
+[GFXBB] get1920x1200 r=0 1920x1200 bpp=32
+[GFX64] Mode set: 0x640x0x384x0x20 pitch=0x1900 fb=0x80000000
+[GFX-BB] pages=0000057F bytes=0057F000 old_pages=000008CA w=00000640 h=00000384
+[GFXBB] put1600x900 put_r=0
+[GFXBB] get1600x900 r=0 1600x900 bpp=32
+[GFX-BB] pages=000007E9 bytes=007E9000 old_pages=0000057F w=00000780 h=00000438
+[GFX64] Mode set: 0x780x0x438x0x20 pitch=0x1E00 fb=0x80000000
+[GFXBB] put1920x1080 put_r=0
+[GFXBB] get1920x1080 r=0 1920x1080 bpp=32
+[GFXBB] checks_fail=0
+[GFXBB] RESULT: PASS
+[GFX64] Mode set: 0x780x0x438x0x20 pitch=0x1E00 fb=0x80000000
+[FB] mode restored on exit
+[FB] owner released on exit
+
+[SYSCALL64] Process exited with code 0
+[USER64] User process exiting, returning to kernel...
+[USER64] Returned to kernel from user mode
+[UPROC] exec path=/bin/gfxbb_probe.elf rc=101
+hepu@os:~$ [RESIDENT] tick 2

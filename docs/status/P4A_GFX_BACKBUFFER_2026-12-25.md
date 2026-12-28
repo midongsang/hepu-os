@@ -62,7 +62,7 @@ owner: status
 ## 3. 边界与后续
 
 - 本次不引入 DRM/KMS/GEM 用户态 ABI，不新增 ioctl；外部接口保持 `/dev/fb0` + `FBIOPUT_VSCREENINFO`。
-- `gfx64_fb_mode_set()` 在 `gfx64_back_buffer_reserve()` 返回失败（例如 4K 模式 pmm 连续页不足）时仍沿用既有行为，不自动回滚模式；这是 P4-A 之前就存在的边界，记录在此，待 P4-B 之前处理（或登记 `OPEN_BUGS.md`）。
+- `gfx64_fb_mode_set()` 在 `gfx64_back_buffer_reserve()` 返回失败（例如 4K 模式 pmm 连续页不足）时仍沿用既有行为，不自动回滚模式；这是 P4-A 之前就存在的边界，记录在此，待 P4-B 之前处理（或登记 `OPEN_BUGS.md`）。（2026-12-29 已按 `OPEN-GFX-BB-01` 修复关闭：改为事务式 prepare/commit/discard，失败回滚且不移动几何；证据见 `docs/status/evidence-fix-gfxbb-2026-12-29/README.md`。）
 - 退休表上限 4 个缓冲；极端连续扩容（1 s 内 5 次以上）会走 `retire-full` 保留路径，不保证即时回收；正常 UI 模式切换远低于此频率。
 - P4-B（64 位 2D virtio-gpu）与 P4-C（virgl 3D）仍按 P4 评估结论保持条件触发，不在本轮。
 - 同日的 P3-2 补测尝试因宿主 CPU 竞争未得到可比较结果，详见 `P3_2_RENDER_AB_2026-12-22.md` 的 2026-12-25 记录。

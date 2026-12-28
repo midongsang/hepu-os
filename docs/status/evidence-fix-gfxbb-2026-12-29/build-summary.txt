@@ -1,0 +1,33 @@
+Baseline: b415bf9a (main, clean git archive HEAD copies)
+Date: 2026-12-29 (UTC+8)
+
+Clean verification tree: /tmp/hepu-gfxbb-verify (git archive HEAD + gfx64.c + tools/audit_ui_layout.py patch)
+Clean prefix tree:      /tmp/hepu-netprobe-prefix (HEAD, rebuilt for gfxbb low-memory probe)
+
+Fixed kernel:
+  make -C kernel/arch/x86_64 -j2 -> rc=0, 26 warnings, 0 errors
+  build_x86_64/hepu-kernel64.bin: 1065656 bytes, md5 b1c017bd5f9d65e4a70dde24406dc4af
+Fixed userland:
+  make -C user -j2 -> rc=0, 3 warnings, 0 errors
+Fixed UEFI:
+  make -C tools/gnu-efi -> rc=0
+  make -C tools/hepboot/uefi -> rc=0 (hepboot_uefi.efi)
+UI layout audit:
+  python3 tools/audit_ui_layout.py -> PASS (0 error, 0 warning)
+
+Unfixed prefix kernel:
+  build_x86_64/hepu-kernel64.bin: 1065912 bytes, md5 d68bcc94a37f80e7ba7a9a8881abb876
+
+Images (hepu.img, 268435456 bytes):
+  prefix low-memory: devrun/logs/gfxbb-mem-prefix4/hepu.img md5 f0c0eb5c8315fe2e98dd1f2798466a38
+  fixed low-memory:  devrun/logs/gfxbb-fix-2026-12-29/hepu.img md5 b09c64c6b26eadfa0a186bdd9ab12cbf
+  fixed mode-switch: devrun/logs/gfxbb-normal-2026-12-29/hepu.img md5 976104f57b63b6f8bd18d3a1658b67df
+
+Probe ELF (same binary used by prefix/fixed low-memory images):
+  gfxbb_lowmem_probe.c -> user/build/gfxbb_probe.elf: 9128 bytes, md5 0cc7e90de4b6d135a3070644677283c8
+  gfxbb_mode_probe.c   -> user/build/gfxbb_probe.elf: 9032 bytes, md5 40bf6dbf8b5997a565b37f391ef4e132
+
+QEMU/OVMF runs (Linux QEMU 6.2, TCG, OVMF_CODE_4M + fresh OVMF_VARS, -m 128 -smp 2 -vga std -display none -nic none, unix monitor/serial, snapshot=on):
+  prefix low-memory: lowmem_reached=1 free_pg=1802; PUT 1920x1091 put_r=0; GET 1920x1091; checks_fail=1; RESULT: FAIL; no fault markers.
+  fixed low-memory:  lowmem_reached=1 free_pg=1784; PUT 1920x1091 put_r=-22; GET 1920x1080; checks_fail=0; RESULT: PASS; no fault markers.
+  fixed mode-switch: PUT 1920x1200 r=0 GET 1920x1200; PUT 1600x900 r=0 GET 1600x900; PUT 1920x1080 r=0 GET 1920x1080; RESULT: PASS; [FB] mode restored on exit; no fault markers.

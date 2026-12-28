@@ -1,0 +1,350 @@
+diff --git a/kernel/arch/x86_64/gfx64.c b/kernel/arch/x86_64/gfx64.c
+index cba66e02..90afc8ae 100644
+--- a/kernel/arch/x86_64/gfx64.c
++++ b/kernel/arch/x86_64/gfx64.c
+@@ -262,39 +262,66 @@ static void back_buf_reap_locked(void)
+     }
+ }
+ 
+-static int back_buf_reserve_locked(int w, int h)
++typedef struct {
++    uint8_t *phys;      /* 目标后台缓冲（复用当前缓冲时等于 back_buffer） */
++    uint64_t pages;
++    int      owned;     /* 1 = 本次新分配，失败时需释放；0 = 复用当前同尺寸缓冲 */
++} back_buf_plan_t;
++
++/* 锁内调用：只准备目标尺寸的连续页并清零，不改当前 back_buffer/几何。
++ * 这样模式切换失败时可以安全丢弃，不会出现新模式配旧尺寸缓冲的越界写。 */
++static int back_buf_plan_prepare_locked(int w, int h, back_buf_plan_t *plan)
+ {
+     back_buf_reap_locked();
++    plan->phys = 0;
++    plan->pages = 0;
++    plan->owned = 0;
+     if (w <= 0) w = (int)gfx_width;
+     if (h <= 0) h = (int)gfx_height;
+     uint64_t need = (uint64_t)w * (uint64_t)h * 4ULL;
+     if (need < 4096) need = 4096;
+     uint64_t pages = (need + 4095) / 4096;
+-    if (back_buffer && pages == back_buf_pages) return 0;
++    if (back_buffer && pages == back_buf_pages) {
++        plan->phys = back_buffer;
++        plan->pages = pages;
++        return 0;
++    }
+     uint64_t phys = pmm64_alloc_pages(pages);
+     if (!phys) return -1;
++    uint8_t *buf = (uint8_t *)(uintptr_t)phys;
++    /* pmm 给的是"可用的物理页", 不清零；首帧会整块推屏，必须自己清。 */
++    uint64_t n = pages * 4096 / 8;
++    uint64_t *q = (uint64_t *)buf;
++    for (uint64_t k = 0; k < n; k++) q[k] = 0;
++    plan->phys = buf;
++    plan->pages = pages;
++    plan->owned = 1;
++    return 0;
++}
++
++/* 锁内调用：事务式提交已准备好的后台缓冲，旧缓冲进入退休表。 */
++static void back_buf_plan_commit_locked(back_buf_plan_t *plan, int w, int h)
++{
++    if (!plan || !plan->phys) return;
++    if (!plan->owned) {
++        if (!gfx_target) gfx_target = back_buffer;
++        return;
++    }
+     uint8_t *old_back = back_buffer;
+     uint64_t old_pages = back_buf_pages;
+-    back_buffer = (uint8_t *)(uintptr_t)phys;
++    back_buffer = plan->phys;
+     /* 切换时旧的 back_buffer 可能正是当前渲染目标；不跟着改就会把新模式的
+      * 坐标写进旧缓冲，页故障在 CR2=旧缓冲+偏移。 */
+     if (!gfx_target || gfx_target == old_back) gfx_target = back_buffer;
+-    back_buf_bytes = pages * 4096;
+-    back_buf_pages = pages;
+-    /* pmm 给的是"可用的物理页", 不清零；首帧会整块推屏，必须自己清。 */
+-    {
+-        uint64_t n = pages * 4096 / 8;
+-        uint64_t *q = (uint64_t *)back_buffer;
+-        uint64_t k;
+-        for (k = 0; k < n; k++) q[k] = 0;
+-    }
++    back_buf_bytes = plan->pages * 4096;
++    back_buf_pages = plan->pages;
+     {
+         extern void serial_puts(uint16_t, const char *);
+         extern void serial_puthex(uint16_t, uint32_t);
+         serial_puts(0x3F8, "[GFX-BB] pages=");
+-        serial_puthex(0x3F8, (uint32_t)pages);
++        serial_puthex(0x3F8, (uint32_t)plan->pages);
+         serial_puts(0x3F8, " bytes=");
+-        serial_puthex(0x3F8, (uint32_t)(pages * 4096));
++        serial_puthex(0x3F8, (uint32_t)(plan->pages * 4096));
+         serial_puts(0x3F8, " old_pages=");
+         serial_puthex(0x3F8, (uint32_t)old_pages);
+         serial_puts(0x3F8, " w=");
+@@ -322,9 +349,50 @@ static int back_buf_reserve_locked(int w, int h)
+             serial_puts(0x3F8, "\n");
+         }
+     }
++    plan->owned = 0;
++}
++
++static void back_buf_plan_discard_locked(back_buf_plan_t *plan)
++{
++    if (!plan) return;
++    if (plan->owned && plan->phys)
++        pmm64_free_pages((uint64_t)(uintptr_t)plan->phys, (size_t)plan->pages);
++    plan->phys = 0;
++    plan->pages = 0;
++    plan->owned = 0;
++}
++
++/* 兼容旧调用：一次性 reserve（准备并立即提交）。 */
++static int back_buf_reserve_locked(int w, int h)
++{
++    back_buf_plan_t plan;
++    if (back_buf_plan_prepare_locked(w, h, &plan) != 0) return -1;
++    back_buf_plan_commit_locked(&plan, w, h);
+     return 0;
+ }
+ 
++static int back_buf_plan_prepare(int w, int h, back_buf_plan_t *plan)
++{
++    uint64_t gfx_f = spinlock_lock_irqsave(&g_gfx_lock);
++    int rc = back_buf_plan_prepare_locked(w, h, plan);
++    spinlock_unlock_irqrestore(&g_gfx_lock, gfx_f);
++    return rc;
++}
++
++static void back_buf_plan_commit(back_buf_plan_t *plan, int w, int h)
++{
++    uint64_t gfx_f = spinlock_lock_irqsave(&g_gfx_lock);
++    back_buf_plan_commit_locked(plan, w, h);
++    spinlock_unlock_irqrestore(&g_gfx_lock, gfx_f);
++}
++
++static void back_buf_plan_discard(back_buf_plan_t *plan)
++{
++    uint64_t gfx_f = spinlock_lock_irqsave(&g_gfx_lock);
++    back_buf_plan_discard_locked(plan);
++    spinlock_unlock_irqrestore(&g_gfx_lock, gfx_f);
++}
++
+ int gfx64_back_buffer_reserve(int w, int h)
+ {
+     uint64_t gfx_f = spinlock_lock_irqsave(&g_gfx_lock);
+@@ -1986,6 +2054,8 @@ static int gfx64_dispi_apply(uint16_t w, uint16_t h)
+             (gfx64_dispi_read(GFX64_DISPI_ENABLE) & 1)) ? 0 : -1;
+ }
+ 
++static int gfx64_lfb_map_cover(uint64_t phys, uint64_t bytes);
++
+ /* 运行时切换：只在 dispi 可用、目标模式在表内、LFB BAR 不变时执行。
+  * 成功后原地更新 gfx_fb_info，桌面层再通过 hpdesk_apply_screen_size()
+  * 调整逻辑屏幕与窗口；失败必须恢复到切换前的模式。 */
+@@ -2005,37 +2075,30 @@ int gfx64_switch_runtime_mode(int w, int h)
+     int old_pitch = (int)gfx_pitch;
+     uint64_t old_fb = g_fb_phys;
+ 
+-    /* 先扩容绘制缓冲，失败就不切，避免新模式下写越界 */
+-    if (gfx64_back_buffer_reserve(w, h) != 0) return -5;
++    /* 事务式准备后台缓冲：先分配目标尺寸连续页但不换当前缓冲；硬件切换
++     * 失败时直接丢弃，避免回滚到旧模式却留下新尺寸（可能更小）的缓冲。 */
++    back_buf_plan_t plan;
++    if (back_buf_plan_prepare(w, h, &plan) != 0) return -5;
+     if (gfx64_dispi_apply((uint16_t)w, (uint16_t)h) != 0) {
+         gfx64_dispi_apply((uint16_t)old_w, (uint16_t)old_h);
++        back_buf_plan_discard(&plan);
+         return -3;
+     }
+     uint32_t bar0 = gfx64_dispi_pci_bar0();
+     if (!bar0 || bar0 == 0xFFFFFFF0u || (uint64_t)bar0 != old_fb) {
+         gfx64_dispi_apply((uint16_t)old_w, (uint16_t)old_h);
++        back_buf_plan_discard(&plan);
+         return -4;
+     }
+-
+-    g_fb_phys = (uint64_t)bar0;
+-    gfx64_set_mode(w, h, w * 4, 32, (uint8_t *)(uintptr_t)bar0);
+     /* LFB 的页表映射在 init 时按当时的 h*pitch 建的；运行中切到更大的
+      * 模式（1080p→4K）必须把新增的显存页补进内核页表，否则写 LFB
+      * 偏移 8.3MB 之后就是 PTE=0 的页故障。 */
+     {
+-        extern int vmm64_map_page(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags);
+         uint64_t fb_size = (uint64_t)w * (uint64_t)h * 4ULL;
+-        uint64_t pml4_addr;
+-        asm volatile("mov %%cr3, %0" : "=r"(pml4_addr));
+-        int mapped = 0, failed = 0;
+         uint64_t old_size = (uint64_t)old_h * (uint64_t)old_pitch;
+         uint64_t map_from = old_size & ~0xFFFULL;
+-        for (uint64_t off = map_from; off < fb_size; off += 4096) {
+-            if (vmm64_map_page(pml4_addr, (uint64_t)bar0 + off, (uint64_t)bar0 + off, 0x1 | 0x2) == 0)
+-                mapped++;
+-            else
+-                failed++;
+-        }
++        uint64_t mapped = fb_size > map_from ? (fb_size - map_from + 4095) / 4096 : 0;
++        int failed = gfx64_lfb_map_cover((uint64_t)bar0, fb_size) != 0;
+         {
+             extern void serial_puts(uint16_t, const char *);
+             extern void serial_puthex(uint16_t, uint32_t);
+@@ -2045,6 +2108,21 @@ int gfx64_switch_runtime_mode(int w, int h)
+             serial_puthex(0x3F8, (uint32_t)failed);
+             serial_puts(0x3F8, "\n");
+         }
++        if (failed) {
++            gfx64_dispi_apply((uint16_t)old_w, (uint16_t)old_h);
++            back_buf_plan_discard(&plan);
++            return -6;
++        }
++    }
++    g_fb_phys = (uint64_t)bar0;
++    /* 扩容时先提交新缓冲再更新几何；缩小时先更新几何（旧大缓冲仍够用）
++     * 再提交新缓冲。两种方向都不会出现“新几何配过小缓冲”的窗口。 */
++    if (plan.owned && plan.pages > back_buf_pages) {
++        back_buf_plan_commit(&plan, w, h);
++        gfx64_set_mode(w, h, w * 4, 32, (uint8_t *)(uintptr_t)bar0);
++    } else {
++        gfx64_set_mode(w, h, w * 4, 32, (uint8_t *)(uintptr_t)bar0);
++        back_buf_plan_commit(&plan, w, h);
+     }
+     vga_puts("[GFX64] runtime mode ");
+     vga_put_hex((uint64_t)w); vga_puts("x"); vga_put_hex((uint64_t)h);
+@@ -2090,16 +2168,20 @@ static int gfx64_dispi_try_mode(uint16_t w, uint16_t h,
+  */
+ /* 把 [phys, phys+bytes) 补进内核页表（identity，可写）。已经映射过的不重做，
+  * 只追加 g_lfb_map_bytes 之后的部分。缩小模式不需要动页表。 */
+-static void gfx64_lfb_map_cover(uint64_t phys, uint64_t bytes)
++static int gfx64_lfb_map_cover(uint64_t phys, uint64_t bytes)
+ {
+     extern int vmm64_map_page(uint64_t pml4_addr, uint64_t virt, uint64_t phys, uint64_t flags);
+     uint64_t need = (bytes + 0xFFFULL) & ~0xFFFULL;
+-    if (need <= g_lfb_map_bytes) return;
++    if (need <= g_lfb_map_bytes) return 0;
+     uint64_t pml4_addr;
+     asm volatile("mov %%cr3, %0" : "=r"(pml4_addr));
+-    for (uint64_t off = g_lfb_map_bytes; off < need; off += 4096)
+-        vmm64_map_page(pml4_addr, phys + off, phys + off, 0x1 | 0x2);
+-    g_lfb_map_bytes = need;
++    for (uint64_t off = g_lfb_map_bytes; off < need; off += 4096) {
++        if (vmm64_map_page(pml4_addr, phys + off, phys + off, 0x1 | 0x2) != 0)
++            return -1;
++        /* 只推进已确认映射成功的前缀：失败回滚后旧模式仍落在已映射范围内。 */
++        g_lfb_map_bytes = off + 4096;
++    }
++    return 0;
+ }
+ 
+ static struct {
+@@ -2133,32 +2215,50 @@ void gfx64_fb_clear(uint32_t color)
+     }
+ }
+ 
+-/* 返回值：0 = 已经是目标模式或切换成功；-1 = 该后端不支持（调用方回 EINVAL）。 */
++/* 返回值：0 = 已经是目标模式或切换成功；-1 = 该后端不支持或资源不足（调用方回 EINVAL）。 */
+ int gfx64_fb_mode_set(uint32_t w, uint32_t h, uint32_t bpp)
+ {
+     if (bpp != 32 || gfx_bpp != 32) return -1;
+     if (w < 320 || w > 4096 || h < 200 || h > 2304) return -1;
+     if (w == gfx_width && h == gfx_height) return 0;
+ 
++    uint32_t old_w = gfx_width, old_h = gfx_height;
++    back_buf_plan_t plan;
++    /* 先准备目标尺寸后台缓冲，分配失败时硬件模式完全未动。 */
++    if (back_buf_plan_prepare((int)w, (int)h, &plan) != 0) return -1;
++
+     uint16_t ow = 0, oh = 0;
+     uint8_t  obpp = 0;
+     uint64_t ofb = 0;
+-    if (gfx64_dispi_try_mode((uint16_t)w, (uint16_t)h, &ow, &oh, &obpp, &ofb) != 0)
++    if (gfx64_dispi_try_mode((uint16_t)w, (uint16_t)h, &ow, &oh, &obpp, &ofb) != 0) {
++        uint16_t rw = 0, rh = 0; uint8_t rb = 0; uint64_t rf = 0;
++        (void)gfx64_dispi_try_mode((uint16_t)old_w, (uint16_t)old_h, &rw, &rh, &rb, &rf);
++        back_buf_plan_discard(&plan);
++        return -1;
++    }
++    if (gfx64_lfb_map_cover(ofb, (uint64_t)ow * oh * 4ULL) != 0) {
++        uint16_t rw = 0, rh = 0; uint8_t rb = 0; uint64_t rf = 0;
++        (void)gfx64_dispi_try_mode((uint16_t)old_w, (uint16_t)old_h, &rw, &rh, &rb, &rf);
++        back_buf_plan_discard(&plan);
+         return -1;
++    }
+ 
+     if (!g_fb_mode_saved.valid) {
+-        g_fb_mode_saved.w     = gfx_width;
+-        g_fb_mode_saved.h     = gfx_height;
++        g_fb_mode_saved.w     = old_w;
++        g_fb_mode_saved.h     = old_h;
+         g_fb_mode_saved.pitch = gfx_pitch;
+         g_fb_mode_saved.bpp   = gfx_bpp;
+         g_fb_mode_saved.phys  = g_fb_phys;
+         g_fb_mode_saved.valid = 1;
+     }
+     g_fb_phys = ofb;
+-    gfx64_lfb_map_cover(ofb, (uint64_t)ow * oh * 4ULL);
+-    gfx64_set_mode(ow, oh, (int)ow * 4, 32, (uint8_t *)(uintptr_t)ofb);
+-    /* 新几何可能比原来的后备缓冲大；不重新 reserve 就会越界写。 */
+-    gfx64_back_buffer_reserve(ow, oh);
++    if (plan.owned && plan.pages > back_buf_pages) {
++        back_buf_plan_commit(&plan, (int)ow, (int)oh);
++        gfx64_set_mode(ow, oh, (int)ow * 4, 32, (uint8_t *)(uintptr_t)ofb);
++    } else {
++        gfx64_set_mode(ow, oh, (int)ow * 4, 32, (uint8_t *)(uintptr_t)ofb);
++        back_buf_plan_commit(&plan, (int)ow, (int)oh);
++    }
+     gfx64_fb_clear(0);
+     return 0;
+ }
+@@ -2167,18 +2267,35 @@ int gfx64_fb_mode_restore(void)
+ {
+     if (!g_fb_mode_saved.valid) return 0;
+ 
++    uint32_t cur_w = gfx_width, cur_h = gfx_height;
++    back_buf_plan_t plan;
++    /* 恢复前同样先准备原模式所需后台缓冲；失败保持 valid=1 供下次退出重试。 */
++    if (back_buf_plan_prepare((int)g_fb_mode_saved.w, (int)g_fb_mode_saved.h, &plan) != 0)
++        return -1;
++
+     uint16_t ow = 0, oh = 0;
+     uint8_t  obpp = 0;
+     uint64_t ofb = 0;
+     if (gfx64_dispi_try_mode((uint16_t)g_fb_mode_saved.w, (uint16_t)g_fb_mode_saved.h,
+                              &ow, &oh, &obpp, &ofb) != 0) {
++        back_buf_plan_discard(&plan);
+         /* 切不回去就保持 valid：下一次 owner 退出还会再试，别把原模式弄丢。 */
+         return -1;
+     }
++    if (gfx64_lfb_map_cover(ofb, (uint64_t)ow * oh * 4ULL) != 0) {
++        uint16_t rw = 0, rh = 0; uint8_t rb = 0; uint64_t rf = 0;
++        (void)gfx64_dispi_try_mode((uint16_t)cur_w, (uint16_t)cur_h, &rw, &rh, &rb, &rf);
++        back_buf_plan_discard(&plan);
++        return -1;
++    }
+     g_fb_phys = ofb;
+-    gfx64_lfb_map_cover(ofb, (uint64_t)ow * oh * 4ULL);
+-    gfx64_set_mode(ow, oh, (int)ow * 4, 32, (uint8_t *)(uintptr_t)ofb);
+-    gfx64_back_buffer_reserve(ow, oh);
++    if (plan.owned && plan.pages > back_buf_pages) {
++        back_buf_plan_commit(&plan, (int)ow, (int)oh);
++        gfx64_set_mode(ow, oh, (int)ow * 4, 32, (uint8_t *)(uintptr_t)ofb);
++    } else {
++        gfx64_set_mode(ow, oh, (int)ow * 4, 32, (uint8_t *)(uintptr_t)ofb);
++        back_buf_plan_commit(&plan, (int)ow, (int)oh);
++    }
+     gfx64_fb_clear(0);
+     g_fb_mode_saved.valid = 0;
+     return 0;
+diff --git a/tools/audit_ui_layout.py b/tools/audit_ui_layout.py
+index 030ab001..2dfb931a 100644
+--- a/tools/audit_ui_layout.py
++++ b/tools/audit_ui_layout.py
+@@ -396,7 +396,7 @@ def check_settings_display_live_mode(errors):
+         "gfx64_dispi_apply((uint16_t)old_w, (uint16_t)old_h)": "切模式失败没有恢复旧模式",
+         "gfx64_clear_all(": "缺少切换后的整屏清缓冲",
+         "static int back_buf_reserve_locked(": "缺少后台缓冲按需扩容",
+-        "if (gfx64_back_buffer_reserve(w, h) != 0) return -5;": "切模式前没有按新模式扩容后台缓冲",
++        "if (back_buf_plan_prepare(w, h, &plan) != 0) return -5;": "切模式前没有按新模式准备后台缓冲",
+     }.items():
+         if needle not in gfx:
+             add(errors, None, "ERROR", "settings-display-live-mode", msg,
