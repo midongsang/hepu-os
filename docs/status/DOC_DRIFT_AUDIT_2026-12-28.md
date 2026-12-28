@@ -156,3 +156,22 @@ python3 tools/check_docs.py
 python3 tools/gen_docs_index.py
 python3 tools/gen_docs_index.py --check
 ```
+
+## 10. 第五轮（同日续）：常青 status / 根项目文档 / design 契约记录
+
+用户要求继续校对。本轮转向此前按“记录类”未逐份改写的常青文档、根目录社区文档与 design 目录中仍有“生效/状态”自称的文档，逐条对源码核实。
+
+| 文档 | 核对发现 | 处置 |
+|---|---|---|
+| `docs/status/SYSTEM_TOOLS.md` | 2026-12-09 台账快照。三处与现状不符：①`swapon/swapoff` 写“无 swap 子系统”，实际 64 位 `swap64.c` 已就绪（`[SWAP] ready (2MB, 512 slots)`，`shell64.c:2730-2749` `free` 读 `swap64_get_stats`）；②`ping` 写“无 ICMP 发送路径”，实际 `net64_icmp.c` 有 `icmp64_ping()`、`net64.c:64-89` 入网后探测网关，缺的只是 shell 命令；③服务段写“daemon/存活探测/崩溃恢复未实现”，实际 OPEN-06 已接 `residentd`（`process64_full.c:813`、`services.c:1117-1128 restart_on_failure=1`、`services_monitor_poll` 在 shell/desktop 空闲轮询） | 顶部加 2026-12-28 校对注记；就地修正 swap/ping/服务监督三行；其余命令存在性未逐条复跑，注记中明确以 `shell64.c` 为准 |
+| `docs/status/VM_INSTANCES.md` | 脚本路径写成旧 `shots/.shot.sh|.bootmenu.sh|.record.sh`（仓库实际为 `tools/vmshot/{shot,shot_w,bootmenu,record}.sh`，`shots/` 目录不存在）；`hepboot_uefi.c` 行号注 `:1655-1658` 已漂移，现 `load_config():1698`、`init_gop():1703` | 顶部加注记并同步三处脚本路径、行号说明；并发/快照/网络取证等规则未改 |
+| `SUPPORT.md` | 快速开始只 `make clean && make`（仅 32 位内核）再 `make_single_img64.sh`，缺 `make -C tools/gnu-efi`、`make -C tools/hepboot/uefi -B`、`make -C kernel/arch/x86_64`、`make -C user` 与 UEFI 镜像脚本；QEMU 512M/无 OVMF；依赖表缺 `gcc-multilib`/`gdisk`/`dosfstools`/`ovmf`；回归节仍列旧 `gui_test.py` 7 场景 | 快速开始、构建依赖、回归测试三节按 `docs/guides/BUILD.md`/根 `README.md` 与现有脚本重写；沟通渠道/版本策略保留 |
+| `CONTRIBUTING.md` | 开发节写 `make` + `make test`；根 `Makefile` 只有 `clean/all`，并无 `test` 目标，且 `make` 只编 32 位内核 | 改为 32/64 构建 + 文档校验 + `gate64.sh`/`gate.sh` 入口，保持原有问题处理原则 |
+| `docs/design/FS_CONTRACT.md` | 状态“生效”，但 §1 称“64 位直调 `ext2_64_*`，没有 VFS”，与现行 VFS64（`vfs64.c`/`vfs64_ext2.c`/`vfs64_dev.c` 编入 Makefile）不符 | 顶部加注记：§1 过时，§2 盘上不变式/§4 边界/`fs_conform.sh` 回归要求仍有效（本轮未重跑） |
+| `docs/design/VFS64.md` | 484 行 v1 设计落地记录，“哪些 syscall 已走 VFS”为当时快照 | 顶部加注记限定为 v1 记录，现状以 `vfs64.c`/`API_REFERENCE`/`SYSCALL_ABI` 为准 |
+| `docs/design/K0_USER_DESKTOP_PROTOCOL.md` | 2026-12-19 K0 初始协议；此后已增 `HDESK_MSG_CAPS`/`HDESK_CAP_RESIZE`/`HDESK_EV_RESIZE`/`HDESK_MSG_TEXT_CARET=9`/`HDESK_EV_TEXT=4`（`desk.h:34-51`） | 顶部加注记，协议常量以 `desk.h` 为准 |
+| `docs/design/ARCH_REUSE_DECISION_2026-12-01.md`、`SYSTEM_LAYOUT_AND_NAMESPACES_2026-11-26.md` | 均 `status: active` 的时点决策/基线：文内“32/64 共用 hpdesk、下一步用户态桌面”“当前 64 位 156 个 C、shared/desktop 含 hpdesk/hs_apps/hs_ui/hsqml”“seccomp64.h 待归位”等已随 S4/后续整理变化 | 顶部加 2026-12-28 校对注记（决策/红线仍有效；64 位现编 188 C+4 ASM，`shared/desktop` 只编 7 文件，`seccomp64.h` 已归位） |
+| `docs/security/*`（4 份审计报告 + 2 份规范 + OPEN_SOURCE_POLICY）、`docs/audit/*`（6 份，2026-11-17 只读审计）、`docs/design/` 其余 26 份无状态/无日期记录 | 均为带日期审计/决策记录或政策规范；规范类（`BUG_FIX_GUIDELINES`、`OPEN_SOURCE_POLICY`）为流程约束非现状清单；本轮未发现需就地修正的“当前能力”硬断言 | 不改正文；历史缺陷的当前状态以 `OPEN_BUGS.md` 为准（security 审计中多项已修复并移到 history） |
+| 其他根文档（`README.md`、`SECURITY.md`、`TRADEMARK.md`、`CODE_OF_CONDUCT.md`、`CONTRIBUTORS.md`） | `README.md` 构建/QEMU 块第三轮已核对（含 `make -C user -j4`）；其余为政策/社区文本 | 未改 |
+
+**本轮结论**：除 `docs/status/` 下 119+ 份带日期报告与 `docs/history/`、`docs/design/` 历史记录外，现行契约/台账/根文档中残留的现状冲突已清完；本轮未新增开放项。

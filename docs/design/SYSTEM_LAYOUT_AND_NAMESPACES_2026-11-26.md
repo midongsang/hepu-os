@@ -10,6 +10,8 @@ supersedes: null
 
 # 系统层级 / 命名空间梳理（2026-11-26）
 
+> **2026-12-28 校对注记（时点基线）**：文中的目录计数、源文件数、头文件数、`HP_DESK_DEPS` 白名单与审计结果均为 2026-11-26 快照。现状补充：64 位编入 188 个 C（`kernel/arch/x86_64/Makefile:31-220`）+ 4 个 ASM；`kernel/shared/desktop` 中 64 位只编 `desk_registry/desk_surface/desk_udesk/desk_runtime/desk_demo/hs_edid/hs_text_utf8`，`hpdesk.c`/`hs_apps.c`/`hs_ui.c`/`hsqml.c` 已不在 64 位主线；`seccomp64.h` 已在 `kernel/arch/x86_64/include/`（R4 历史例外已消）；目录红线 R1–R6 仍现行，改动前以 `tools/audit_layout.py` 重跑为准。
+
 ## 1. 背景、范围与原则
 
 - 基线：主仓合并提交 `9c942dc`（事件日志第一阶段已合入）；本路工作区分支 `feat/system-layout-2026-11-26`。

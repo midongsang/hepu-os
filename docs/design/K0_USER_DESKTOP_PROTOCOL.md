@@ -1,5 +1,7 @@
 # K0：64 位用户态桌面协议与共享窗口表面
 
+> **2026-12-28 校对注记**：本文是 2026-12-19 K0 初始协议记录；协议此后已扩展 `HDESK_MSG_CAPS`/`HDESK_CAP_RESIZE`/`HDESK_EV_RESIZE`、`HDESK_MSG_TEXT_CARET=9`/`HDESK_EV_TEXT=4`/`hdesk_poll_event_ex` 等（见 `user/libhepuui/include/hepu/desk.h`、`src/desk_client.c` 与 `docs/architecture/DESKTOP_INTERFACE.md`），当前消息/事件常量以源码为准。
+
 状态：K0 实现完成，QEMU 实测通过（2026-12-19）。
 日期：2026-12-19
 关联：K1 / T4 Gate G4（`docs/status/K0_K1_USER_DESKTOP_2026-12-19.md`）

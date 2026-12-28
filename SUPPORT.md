@@ -2,23 +2,27 @@
 
 ## 快速开始
 
+完整构建说明见 [docs/guides/BUILD.md](docs/guides/BUILD.md)，最短路径：
+
 ```bash
 git clone https://github.com/midongsang/hepu-os.git
 cd hepu-os
 
-# 构建 + 打包镜像
-make clean && make -j$(nproc)
-bash tools/make_single_img64.sh
+make -C tools/gnu-efi               # 内置 gnu-efi 库
+make -C tools/hepboot/uefi -B       # HepuBoot UEFI v0.08（被 gitignore，必须重建）
+make -C kernel/arch/x86_64 -j4      # 64 位内核
+make -C user -j4                    # 64 位用户态（udesk64.elf + *_gui.elf）
+python3 tools/build_uefi_dual.py    # 256MB UEFI+GPT 镜像 → /tmp/hepu_uefi_dual.img
 
-# QEMU 启动（本地安装了 QEMU 时）
-qemu-system-x86_64 -m 512M -smp 4 -vga std \
-  -drive format=raw,file=/tmp/hepu64_single.img
-
-# 或用 GUI 自动化跑回归
-QEMU_DATADIR=/usr/share/qemu \
-python3 tools/gui_test.py --qemu /usr/bin/qemu-system-x86_64 \
-  --image /tmp/hepu64_single.img --scenario all
+# UEFI/OVMF 启动（推荐）
+qemu-system-x86_64 \
+  -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+  -drive if=pflash,format=raw,file=OVMF_VARS_4M.fd \
+  -drive format=raw,file=/tmp/hepu_uefi_dual.img \
+  -m 1024 -smp 2 -vga std -serial file:/tmp/hepu_serial.log
 ```
+
+需要 Legacy/MBR 单镜像时再执行 `make -j4`（32 位内核）与 `bash tools/make_single_img64.sh`；完整门禁入口是 `bash tools/gate64.sh`（64 位）或 `bash tools/gate.sh`（32+64 联合），见各脚本头部说明。串口日志混有二进制字节，`grep` 需带 `-a`。
 
 ## 沟通渠道
 
@@ -39,13 +43,15 @@ python3 tools/gui_test.py --qemu /usr/bin/qemu-system-x86_64 \
 
 ## 构建依赖
 
-| 类别 | apt 包 |
-|---|---|
-| 编译器 | `build-essential gcc make binutils nasm` |
-| 引导器 | `nasm`（32-bit MBR/stage2 汇编） |
-| 打包 | `e2fsprogs mtools unzip`（debugfs / losetup / dd） |
-| QEMU | `qemu-system-x86 qemu-utils` |
-| GUI 测试 | `python3 python3-pip python3-xattr python3-pillow` |
+```bash
+sudo apt install build-essential gcc-multilib binutils python3 \
+  gdisk dosfstools e2fsprogs mtools qemu-system-x86 ovmf
+```
+
+- 编译器：`gcc`（64 位 `-m64`，32 位内核与 stage2 需 `-m32`，即 `gcc-multilib`）、`binutils`、`make`、`python3`。
+- 引导器：`tools/gnu-efi` 随仓库提供源码，先 `make -C tools/gnu-efi`；`tools/hepboot/uefi` 需 `make -B` 生成 `hepboot_uefi.efi`。
+- 镜像：`sgdisk`（gdisk）、`mkfs.ext2`/`debugfs`（e2fsprogs）、`mtools`、`mkfs.vfat`（dosfstools）。
+- 虚拟机：`qemu-system-x86_64` 与 OVMF（`/usr/share/OVMF/OVMF_CODE_4M.fd`、`OVMF_VARS_4M.fd`）；无 KVM 时走 TCG。
 
 ### Fresh clone 缺少外部二进制怎么办？
 
@@ -66,19 +72,10 @@ cp /lib/x86_64-linux-gnu/ld-linux-x86-64.so.2  user/apps/dynhello/
 
 ## 回归测试
 
-QEMU headless 下跑 7 个场景：
-
-```
-[PASS] 桌面启动
-[PASS] disk fsck
-[PASS] 文件管理器
-[PASS] 主题取色
-[PASS] F10 新建文件
-[PASS] F4 重启 (optional)
-[PASS] 动态链接 hello → Hello, World!
-```
-
-CI 里 push 每次跑 smoke boot；tag push 跑全量 GUI 回归。本地也可以直接 `python3 tools/gui_test.py --scenario all`。
+- 文档门禁：`python3 tools/check_docs.py`（0 错 0 警）、`python3 tools/gen_docs_index.py --check`。
+- 64 位运行时门禁：`bash tools/gate64.sh`（内核/用户态/单镜像构建 + `tools/regress/gate64.py` 的 shell UP/SMP2 与 desktop SMP2）。
+- 32+64 联合门禁：`bash tools/gate.sh`（32 位构建、VFS 跨启动、带盘冒烟、`gate64.sh`）。
+- 专项回归脚本在 `tools/regress/`，QEMU/OVMF 依赖与无 KVM 限制见 `docs/status/VM_INSTANCES.md`。
 
 ## 贡献
 

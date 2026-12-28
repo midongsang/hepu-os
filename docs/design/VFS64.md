@@ -1,5 +1,7 @@
 # VFS64 抽象层（P3-6）设计与落地记录
 
+> **2026-12-28 校对注记**：本文是 VFS64 v1 落地时的设计记录（契约/ops 签名/不变量仍有效）；“哪些 syscall 已走 VFS、哪些仍直调”是当时快照，之后已有更多 syscall 与 VFS64 接线，现状以 `kernel/arch/x86_64/vfs64.c`、`vfs64_ext2.c` 与 `docs/specs/API_REFERENCE.md`/`SYSCALL_ABI.md` 为准。
+
 > 范围：赫普OS **64 位**树（`kernel/arch/x86_64/`）。32 位遗留 `kernel/fs/vfs.c`
 > 不复用、不改动。本文记录 v1 已落地什么、哪些 syscall 已走 VFS、哪些仍直调、
 > 验收证据、已知问题与后续拆解。状态口径见文末「进度结论」。

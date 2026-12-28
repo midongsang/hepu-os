@@ -22,6 +22,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 ## 2026-12-22 当前执行入口
 
 
+- **2026-12-28 文档时效体检第五轮（常青 status/根文档/design 契约）**：修正 `SYSTEM_TOOLS.md`（swap/ping/服务监督三处）、`VM_INSTANCES.md`（vmshot 路径/hepboot 行号）、`SUPPORT.md`（快速开始/依赖/回归）、`CONTRIBUTING.md`（去不存在的 `make test`）；给 `FS_CONTRACT`/`VFS64`/`K0_USER_DESKTOP_PROTOCOL`/`ARCH_REUSE_DECISION`/`SYSTEM_LAYOUT_AND_NAMESPACES` 加时点注记；审计第 10 节。
 - **2026-12-28 源码掌握档案（PROJECT_MASTERY_2026-12-28）**：按源码重建项目全景、启动/初始化顺序、内核与 ring3 桌面边界、WIP 边界与阅读覆盖表；当前 64 位主线（启动/桌面协议/构建/文档规则）已建立源码级把握，32 位路径、Legacy 单镜像、发布流水线与算法级细节仍未覆盖，修改前补读补跑。
 - **2026-12-28 文档时效体检第四轮：剩余现行类文档全量过目**：`architecture` 剩余 6 份、`boot` 5 份全部通读，对 DESIGN/ANTI_BURDEN/SHELL_DESIGN/GRAPHICS_BOUNDARY/LIMINE 决策稿加时点注记；`planning`/`status`/`design`/`audit`/`security` 共 200+ 份确认为计划或记录性质、不改正文；未改代码，未新开开放项。审计第 8–9 节。
 - **2026-12-28 文档时效体检第三轮：DOC-05 关闭（下一执行起点仍为 P2-3 `OPEN-DESK-SHELL-02` 其余 P3 / 既有 P2）**：guides/specs 剩余 10 份按源码/脚本复核——`BUILD` 整篇重写（当前 6 步构建 + `release_build.sh` + QEMU/OVMF）、`ENVIRONMENT` 重写环境事实与排障、`QEMU_GDBSTUB` 修 `x86_64_kernel_main`/用户地址、`DRIVER_OPS` 按 `driver_framework.h`/`storage_hal64.c` 重写、`INSTALL`/`DYNAMIC_LINKING` 归档 historical；另修根 `README.md` 漏掉的 `make -C user -j4`。`DOC-06`（版本双口径）与 `DEV-DEVRUN-01`（仓外 devrun 脚本）仍为 P3 开放。审计 `docs/status/DOC_DRIFT_AUDIT_2026-12-28.md` 第 6–7 节。

@@ -6,6 +6,8 @@ owner: status
 ---
 # QEMU 实例隔离与并发规范
 
+> **2026-12-28 校对注记**：脚本已从旧 `shots/` 目录移到 `tools/vmshot/`（`shot.sh`、`shot_w.sh`、`bootmenu.sh`、`record.sh`；下文路径已同步）；`hepboot_uefi.c` 行号因后续改动已漂移，`load_config()` 现为 `:1698`、`init_gop()` 为 `:1703`（2026-12-28 源码核对）；其余 QEMU 实例隔离规则未改。
+
 > 2026-11-17 引入。起因：多个 agent 同时验证时，全部抢同一把 `device.lock`，
 > 一次排队十几分钟；而排队本身不是 QEMU 的限制，是**共用可变文件**的结果。
 
@@ -15,10 +17,10 @@ owner: status
 
 ```bash
 # 64 位桌面截图（等 'hs_window|frame=' 出现后再截）
-bash shots/.shot.sh <TAG> [OUT.png]
+bash tools/vmshot/shot.sh <TAG> [OUT.png]
 
 # 引导菜单截图（只按固定秒数等待，因为此时内核还没起来）
-bash shots/.bootmenu.sh <TAG> [WAIT_SEC] [OUT.png]
+bash tools/vmshot/bootmenu.sh <TAG> [WAIT_SEC] [OUT.png]
 ```
 
 `TAG` 是这次任务的短名字，例如 `d64test`、`menu`、`kern-protect`。**同一个 TAG 重复跑会清理自己上一次的实例，不会碰别人的。**
@@ -52,7 +54,7 @@ bash shots/.bootmenu.sh <TAG> [WAIT_SEC] [OUT.png]
 ## 录屏
 
 ```bash
-bash shots/.record.sh <TAG> [DUR_SEC] [FPS] [OUT.mp4]
+bash tools/vmshot/record.sh <TAG> [DUR_SEC] [FPS] [OUT.mp4]
 ```
 
 QEMU 没有内建录屏，这台机也没有 X 装 vnc2mpg 一类工具。走 QMP 循环 `screendump`
@@ -80,7 +82,7 @@ QEMU 没有内建录屏，这台机也没有 X 装 vnc2mpg 一类工具。走 QM
 - **回归引入**：`65483b4`（引导菜单搬到 GOP 图形模式）把 `init_gop()` 提前到
   `load_config()` 之前。
 - **修复**：`5d890c4`（系统加载屏）把两者换回 `load_config()` → `init_gop()`，并在代码
-  注释写明顺序关键（`hepboot_uefi.c:1655-1658`；现行调用点 `:1658`、`:1663`）。
+  注释写明顺序关键（`hepboot_uefi.c` 约 1698/1703 行（2026-12-28 复核；旧注 `:1655-1658`/`:1658`/`:1663` 已漂移））。
 - **修复后实测**：`-display none` 实例 `nodisp4`（2026-11-17 21:19）串口记录
   `[FBDESC] phys=0x80000000 w=1920 h=1080 pitch=7680 bpp=32`、
   `[DESKTOP64] Desktop initialized: 1920x1080`；`screendump` 原始 PPM 头

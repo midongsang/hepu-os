@@ -6,6 +6,8 @@ owner: status
 ---
 # 系统工具台账（CLI）
 
+> **2026-12-28 校对注记**：本文是 2026-12-09 的 CLI 台账快照。复核时按 64 位源码修正了三处过期表述：`swapon/swapoff` 只有命令缺失、64 位已有 swap 子系统（`kernel/arch/x86_64/swap64.c`，`free` 显示 `swapped_out`，见 `shell64.c:2730-2749`）；`ping` 缺的是 shell 命令，内核已有 `icmp64_ping()` 且入网后 `net64_postup_probe()` 会发 ICMP echo 探测网关（`net64.c:64-89`）；服务监督已在 OPEN-06 接入 `residentd`（启动/停止/重启/崩溃恢复/late boot/持久化配置，见 `OPEN_BUGS.md` OPEN-06 子条）。其余命令存在性未在 64 位 shell 逐条复跑，以 `kernel/arch/x86_64/shell64.c` 命令表和源码为准。
+
 对应「基础系统信息 / 进程资源 / 存储 / 用户权限 / 网络 / 硬件 / 日志调试 / 包管理 / 服务 / 图形面板 / 高级」十一组清单的落地现状。
 判定口径：**shell 里有真实实现并通过内核接口取数**才算「有」，只有名字没有数据的算「缺」。
 
@@ -47,7 +49,7 @@ owner: status
 | fdisk / parted | 缺 | 无分区编辑器；只读扫描 |
 | mkfs | 缺（命令显式拒绝） | 内核内无 ext2 格式化能力；活动文件系统不可原地重建。真实格式化需在主机用 mke2fs 造盘再挂 IDE。成本：需实现超级块/GDT/块位图/inode 位图/inode 表/根目录初始化，并处理挂载中磁盘的卸载与重建，本轮延期 |
 | fsck | 有（2026-11-26 接 shell 命令） | 复用既有 ext2 一致性检查：超级块魔数/块组计数/位图与空闲计数/目录 inode 引用；默认只读 `--check-only`，`--fix/-f` 在 32 位接既有修复路径，64 位修复路径预留。结论行可 grep：`[FSCK] RESULT: CLEAN|ISSUES|ERROR` |
-| swapon / swapoff | 缺 | 无 swap 子系统 |
+| swapon / swapoff | 缺（仅命令） | 64 位内核已有 swap 子系统（`swap64.c`，启动日志 `[SWAP] ready (2MB, 512 slots)`；`free` 显示 `swapped_out`，`shell64.c:2730-2749`）；缺的是 CLI 开关命令 |
 
 ## 四、用户与权限
 
@@ -67,7 +69,7 @@ owner: status
 | ifconfig | 有 | 地址/掩码/网关 |
 | ip | 缺 | 未做 `ip addr/route` 子命令解析 |
 | netstat / ss | netstat 有，ss 为别名 | 套接字列表 |
-| ping | 缺 | 无 ICMP 发送路径 |
+| ping | 缺（仅命令） | 内核已有 ICMP echo 发送：`icmp64_ping()`（`net64_icmp.c`），DHCP 入网后 `net64_postup_probe()` 会探测网关（`net64.c:64-89`）；缺 shell `ping` 命令 |
 | route | 缺 | 路由表由 DHCP 写入，无查询命令（可并入 `ip route`） |
 | dhclient | 部分 | DHCP 客户端在启动流程里，非独立命令 |
 | tcpdump | 缺 | 无抓包钩子 |
@@ -95,7 +97,7 @@ owner: status
 ## 八~十一
 
 - 包管理：只有 App Store（GUI），无 CLI 包管理器；`sha256sum <path>` 已落地（auth64 流式 init/update/final，4KB 分块读取）
-- 服务管理（部分）：32/64 共用 `kernel/sched/services.c` 统一服务表，`service list|status|start|stop|restart|enable|disable` 已接；第二阶段已落地依赖拓扑顺序启动、缺依赖/循环依赖检出、健康状态（UNKNOWN/STUB/HEALTHY/FAILED）标注与失败指数退避（上限放弃）；内置 network/audio/wifi/bluetooth/gui 仍为空壳并标 STUB，真实 daemon/进程拉起、存活探测与崩溃恢复未实现；平行集合盘点见 `evidence-service-supervisor-2026-11-26/service-registry-mapping.md`
+- 服务管理（部分）：32/64 共用 `kernel/sched/services.c` 统一服务表，`service list|status|start|stop|restart|enable|disable` 已接；第二阶段已落地依赖拓扑顺序启动、缺依赖/循环依赖检出、健康状态（UNKNOWN/STUB/HEALTHY/FAILED）标注与失败指数退避（上限放弃）；2026-12-06 起 `residentd` 已作为真实用户态 daemon 接入（`SERVICE_TYPE_DAEMON`、`SERVICE_START_BOOT_LATE`、`restart_on_failure=1`；`service start/stop/status`、AP 线程 + `hepu_exec("/bin/resident.elf")`、崩溃恢复、`/cfg/services.conf` 持久化已按 OPEN-06 子条验证）；network/audio/wifi/bluetooth 仍为 STUB，通用跨核终止/更多 daemon 未做；平行集合盘点见 `evidence-service-supervisor-2026-11-26/service-registry-mapping.md`
 - 统一事件日志：`kernel/shared/log/event_log.c` + `kernel/include/event_log.h`，`klog`/`klog64` 作为文本适配器写入；详见 `docs/design/EVENT_LOG_AND_SERVICE_LAYER.md`
 - 图形面板：任务管理器、磁盘管理器、设备管理器、日志查看器、设置（显示/外观）均已有，后端就是上面这些 CLI 的同一批数据源
 

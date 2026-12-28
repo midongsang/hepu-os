@@ -1,5 +1,7 @@
 # FS 契约（32/64 位共享 ext2）
 
+> **2026-12-28 校对注记**：§1“64 位 `ext2_64.c` 直调、没有 VFS”写于 2026-11-23，现已过时——64 位已有 VFS64（`kernel/arch/x86_64/vfs64.c`、`vfs64_ext2.c`、`vfs64_dev.c`），syscall 经 VFS64 进入 ext2；§2 的盘上不变式、§4 的未覆盖边界与 `tools/fs_conform.sh` 回归要求仍有效（本轮未重跑 `fs_conform.sh`）。
+
 > 版本：2026-11-23。状态：生效。
 > 配套测试：`tools/fs_conform.sh`（同一张盘，32 位写→64 位读→64 位写→32 位读）。
 

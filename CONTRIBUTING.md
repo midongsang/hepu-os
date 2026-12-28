@@ -98,12 +98,18 @@ git checkout -b feature/your-feature-name
 ### 3. 开发
 
 ```bash
-# 编写代码
-# 确保编译通过
-make
+# 编写代码后至少确保编译通过
+make                                  # 32 位内核（根 Makefile）
+make -C kernel/arch/x86_64 -j4        # 64 位内核
+make -C user -j4                      # 64 位用户态
 
-# 运行测试（如有）
-make test
+# 文档改动后
+python3 tools/check_docs.py
+python3 tools/gen_docs_index.py --check
+
+# 运行时门禁（需要 QEMU/OVMF，见 docs/guides/BUILD.md）
+bash tools/gate64.sh                  # 64 位运行时门禁
+bash tools/gate.sh                    # 32+64 联合门禁（较重）
 ```
 
 开发与修 Bug 时遵循以下问题处理原则：
