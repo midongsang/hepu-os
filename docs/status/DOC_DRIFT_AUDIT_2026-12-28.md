@@ -175,3 +175,7 @@ python3 tools/gen_docs_index.py --check
 | 其他根文档（`README.md`、`SECURITY.md`、`TRADEMARK.md`、`CODE_OF_CONDUCT.md`、`CONTRIBUTORS.md`） | `README.md` 构建/QEMU 块第三轮已核对（含 `make -C user -j4`）；其余为政策/社区文本 | 未改 |
 
 **本轮结论**：除 `docs/status/` 下 119+ 份带日期报告与 `docs/history/`、`docs/design/` 历史记录外，现行契约/台账/根文档中残留的现状冲突已清完；本轮未新增开放项。
+
+## 11. 第六轮（同日续）：代码卫生与静态门禁复核
+
+用户要求“继续校对，随便检查项目的代码卫生”。本轮对 64 位编入源码、工具脚本与构建门禁做静态检查（不改产品源码、不动 drvupd WIP），并顺手修复 3 处工具/构建脚本问题：`tools/check_stage2_bss.py` 的 `PT_BASE/PD_ENTRIES` 仍停在 S2e 前的 `0x2F00000/24`（实际 `stage2_64.S` 已是 `0x3100000/25`，导致当前内核被误报规则 2 FAIL；已同步并加运行时交叉校验，6/6 PASS）；`kernel/arch/x86_64/Makefile` 的 `$(KERNEL_DIR)/../arch/x86/boot_guard.c` 假路径改为真实路径；`tools/audit_layout.py` 将 S4 后按设计仅 32 位的 6 个 `shared/desktop` 文件登记为 `S4_32_ONLY_SHARED` 说明项，配合路径修复后 `errors=0`。检查记录与剩余 P3（`OPEN-TOOL-CONCURRENCY-01` 脚本全局 pkill/固定 `/tmp`、`OPEN-TOOL-QUALITY-01` `code_quality.py` 高噪声、`OPEN-HYG-STR-01` 64 位源码 1 处 TODO 与 45 处危险字符串族静态命中待核对）见 [CODE_HYGIENE_AUDIT_2026-12-28.md](CODE_HYGIENE_AUDIT_2026-12-28.md)。本轮未跑 QEMU、未重新 clean 构建，32 位/Legacy/发布脚本/真机仍未复核。

@@ -151,6 +151,18 @@ def shared_files(src_set):
     return sorted(p for p in src_set if p.startswith(SHARED_ROOT + "/"))
 
 
+# S4（c15113ab）：64 位停编内核态 hpdesk 及其配套 UI 文件；这 6 个文件
+# 保留在 shared/desktop 供 32 位内核与外观基线参考，不是两侧共用模块。
+S4_32_ONLY_SHARED = {
+    "kernel/shared/desktop/desk_hpdesk.c",
+    "kernel/shared/desktop/hpdesk.c",
+    "kernel/shared/desktop/hs_apps.c",
+    "kernel/shared/desktop/hs_simple_apps.c",
+    "kernel/shared/desktop/hs_ui.c",
+    "kernel/shared/desktop/hsqml.c",
+}
+
+
 def check_shared_asymmetry(s32, s64):
     """1/2. shared 共用模块单边编译。"""
     sh32, sh64 = set(shared_files(s32)), set(shared_files(s64))
@@ -260,6 +272,10 @@ def render_report(baseline, counts, only32_shared, only64_shared, mismatch_error
     else:
         lines.append("无。")
     lines.append("")
+    lines.append("> 注：S4 起以下 `shared/desktop` 文件按设计仅 32 位内核编入（64 位停编 hpdesk 及其配套 UI，保留作 32 位与外观基线）：")
+    for p in sorted(S4_32_ONLY_SHARED):
+        lines.append(f"> - `{p}`")
+    lines.append("")
     lines.append("## 2. 只在 64 位编入的 shared 共用模块")
     lines.append("")
     if only64_shared:
@@ -342,7 +358,9 @@ def main():
     s32, deps, _ = parse_root_makefile()
     s64, vpath_dirs, inc64 = parse_arch64_makefile()
 
-    only32_shared, only64_shared = check_shared_asymmetry(s32, s64)
+    only32_shared_all, only64_shared = check_shared_asymmetry(s32, s64)
+    s4_32_only = [p for p in only32_shared_all if p in S4_32_ONLY_SHARED]
+    only32_shared = [p for p in only32_shared_all if p not in S4_32_ONLY_SHARED]
     mismatch_errors, mismatch_infos = check_path_mismatch(s32, s64)
     vpath_missing = check_vpath_coverage(vpath_dirs)
     reverse_deps = check_reverse_dependency(inc64)
@@ -379,7 +397,8 @@ def main():
     print("=== 布局审计（audit_layout）===")
     print(f"32 位源文件: {counts['s32']}  64 位源文件: {counts['s64']}  "
           f"shared: {counts['sh32']}/{counts['sh64']}")
-    print(f"shared 仅 32 位: {len(only32_shared)}  仅 64 位: {len(only64_shared)}")
+    print(f"shared 仅 32 位: {len(only32_shared)}  仅 64 位: {len(only64_shared)}  "
+          f"(S4 停编 64 的 32 位专属: {len(s4_32_only)})")
     print(f"归属错位: {len(mismatch_errors)}  平行实现 INFO: {len(mismatch_infos)}")
     print(f"vpath 缺口: {len(vpath_missing)}  反向依赖: {len(reverse_deps)}")
     print(f"磁盘缺失: {len(missing_on_disk)}  32 位泄漏 x86_64: {len(leaked)}")

@@ -37,7 +37,7 @@ C_SOURCES = \
     $(KERNEL_DIR)/kunit/kunit_time.c \
     $(ARCH_DIR)/kunit_net64.c \
     $(ARCH_DIR)/lib64.c \
-    $(KERNEL_DIR)/../arch/x86/boot_guard.c \
+    $(KERNEL_DIR)/arch/x86/boot_guard.c \
     $(ARCH_DIR)/kernel_contracts.c \
     $(ARCH_DIR)/pmm64.c \
     $(ARCH_DIR)/vmm64.c \

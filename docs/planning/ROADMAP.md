@@ -21,6 +21,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 ## 2026-12-22 当前执行入口
 
+- **2026-12-28 代码卫生检查（第六轮校对）**：静态检查 64 位编入 188 C + 130 shell + 106 Python，语法/门禁均过；修复 `check_stage2_bss.py` 过期常量（`0x2F00000/24`→`0x3100000/25`，加 `stage2_64.S`/`boot_layout.env` 交叉校验）、64 位 Makefile `boot_guard.c` 假路径、`audit_layout.py` S4 后 6 个 32 位专属 shared 文件误报；登记 `OPEN-TOOL-CONCURRENCY-01`（脚本全局 pkill/固定 `/tmp`）、`OPEN-TOOL-QUALITY-01`（`code_quality.py` 噪声不可作门禁）、`OPEN-HYG-STR-01`（64 位源码 1 TODO + 45 处危险字符串静态命中待核对）均 P3；详见 `docs/status/CODE_HYGIENE_AUDIT_2026-12-28.md`。未动 WIP、未跑 QEMU。
 
 - **2026-12-28 文档时效体检第五轮（常青 status/根文档/design 契约）**：修正 `SYSTEM_TOOLS.md`（swap/ping/服务监督三处）、`VM_INSTANCES.md`（vmshot 路径/hepboot 行号）、`SUPPORT.md`（快速开始/依赖/回归）、`CONTRIBUTING.md`（去不存在的 `make test`）；给 `FS_CONTRACT`/`VFS64`/`K0_USER_DESKTOP_PROTOCOL`/`ARCH_REUSE_DECISION`/`SYSTEM_LAYOUT_AND_NAMESPACES` 加时点注记；审计第 10 节。
 - **2026-12-28 源码掌握档案（PROJECT_MASTERY_2026-12-28）**：按源码重建项目全景、启动/初始化顺序、内核与 ring3 桌面边界、WIP 边界与阅读覆盖表；当前 64 位主线（启动/桌面协议/构建/文档规则）已建立源码级把握，32 位路径、Legacy 单镜像、发布流水线与算法级细节仍未覆盖，修改前补读补跑。

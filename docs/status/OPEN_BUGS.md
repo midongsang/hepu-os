@@ -17,6 +17,13 @@ source_of_truth: kernel/arch/x86_64/
 >
 > **2026-12-26 桌面口径纠偏**：用户确认 `hpdesk` 是正统桌面外观与能力基线；下方历史已关闭条目中“`hpdesk` 待退役/源码退役”的旧口径已撤销。`hpdesk.c` 继续保留为基线/参考，ring3 统一桌面逐项迁入其外观/能力；当前路线见 [DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md](../planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md)。外观首版 S1、S2a（单标题栏/主题同步）、S2b 第⑤项（壁纸/布局持久化）、S2b③a（字体/图标/光标/桌面几何）、S2b③a+（顶栏显示模式 FULL/COMPACT/HIDDEN）与 S2b③b（PNG 图片壁纸/五布局）已完成并留证，残留登记为 `OPEN-DESK-SKIN-01`；S3b 切片 5（ring3 拼音 IME、Settings Input 后端、锁屏揭示/解锁淡出、CJK 3813 字、ext2 SMP 并发修复）已完成并留证，见 [S3b5 状态](HPDESK_SHELL_S3B5_IME_LOCK_2026-12-27.md)。
 
+## 2026-12-28 代码卫生检查（第六轮校对，新增 3 项 P3）
+
+- 本轮直接修复 3 处工具/脚本问题（`check_stage2_bss.py` 同步 S2e 的 `PT_BASE=0x3100000`/25×2MB 并交叉校验、64 位 Makefile `boot_guard.c` 真实路径、`audit_layout.py` S4 后 6 个 32 位专属 shared 文件改 INFO），记录见 [CODE_HYGIENE_AUDIT_2026-12-28.md](CODE_HYGIENE_AUDIT_2026-12-28.md)。以下为未关闭项，均 P3。
+- `OPEN-TOOL-CONCURRENCY-01` **部分测试脚本仍用全局 `pkill` 与固定 `/tmp` 路径（P3，未修）**：现象：`tools/check32.sh:9,34`、`tools/regress32.sh:34` 使用 `pkill -9 -x qemu-system-i386`，`tools/regress_linux.sh:39,54` 使用 `pkill -9 -x qemu-system-x86`；`tools/check32.sh` 还固定 `/tmp/c32.qmp`、`/tmp/c32.ser`。根因判断：旧脚本按单实例假设编写，未按 `VM_INSTANCES.md` 的“按自身 pid 精确回收、每次运行独立路径”改造；`check32.sh` 当前处于未提交 WIP，本轮不触碰。影响范围：并发运行或宿主另有 QEMU 时可能误杀其他实例/互相覆盖串口与 QMP 文件，且违反仓库并发硬规则。复现证据：`grep -n "pkill\|/tmp/c32" tools/check32.sh tools/regress32.sh tools/regress_linux.sh`。下一步：WIP 收口后统一改为记录子进程 pid 并按 pid 回收、`mktemp -d` 每次运行目录，并做两路并发实跑验证。
+- `OPEN-TOOL-QUALITY-01` **`tools/code_quality.py` 噪声过高，不能直接作门禁（P3，未修）**：现象：扫描全部 `kernel/**/*.c`（含 32 位历史源码与旧路径）用粗正则报魔法数字 2740、缓冲区风险 473、TODO/FIXME 18、总 3231 项，大量命中为数组大小/常量/结构体字段赋值。根因判断：未限定 64 位实际编入清单，也未区分注释/宏/static 常量。影响范围：仅作趋势参考，不能阻断或指导修复。复现证据：`python3 tools/code_quality.py` 输出汇总。下一步：改为只扫描 64 位 Makefile 源清单（含 vpath 解析），拆硬规则与趋势报表，消除误报后再决定是否接入门禁。
+- `OPEN-HYG-STR-01` **64 位编入源码 1 处 TODO 与 45 处危险字符串族静态命中待核对（P3，未修）**：现象：188 个编入 C 源中仅 `kernel/arch/x86_64/hsservices.c:449` 有 `TODO: 检查文件mtime变化`；`strcpy/sprintf/gets/strcat` 静态命中 45 处（`sched/services.c` 23、`ext2_64.c` 7、`kunit_fs.c` 5、`vfs64.c` 2、`shell_cmd_admin64.c` 2、`taskmgr64.c` 2、`kunit_tests.c` 1、`lib64.c` 1、`drv_mgr64.c` 1、`hs_systools64.c` 1）。根因判断：多数为向定长结构字段写字符串字面量（`services.c`）或路径片段复制（`ext2_64.c` `strcpy(new_name, slash+1)`），静态命中不等于已确认溢出。影响范围：若存在未校验长度的外部输入路径，可能造成越界写；当前无崩溃/越界证据。复现证据：静态扫描 64 位 Makefile 清单（不含 WIP 新文件）及 `CODE_HYGIENE_AUDIT_2026-12-28.md` §3.3。下一步：用 `-D_FORTIFY_SOURCE`/`-Wstringop-overflow` 或 ASan 夹具筛真实越界，再逐项核对缓冲上限；未确认前不改逻辑。
+
 ## 2026-12-28 修复与开放项（P2-2 后续与终端配色）
 
 ## 2026-12-28 文档时效体检与校正（第三轮：DOC-05 收口）

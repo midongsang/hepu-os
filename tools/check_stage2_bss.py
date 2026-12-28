@@ -31,16 +31,41 @@ import os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# ====== 硬编码的 Stage2 页表配置（唯一事实源，必须与 stage2_64.S 同步）======
-# 任何扩大 kheap / 扩大 BSS 的改动，必须同步修改这里
-PT_BASE        = 0x2F00000   # 页表基址 (物理)
-PD_ENTRIES     = 24          # PD 低地址 2MB 大页数 = 24 → 48MB 覆盖
-PT_COVERAGE    = PD_ENTRIES * 2 * 1024 * 1024   # 0x3000000
+# ====== Stage2 页表配置（与 stage2_64.S / tools/boot_layout.env 同步）======
+# 2026-12-28：S2e 已把 PT_BASE 上移到 0x3100000、低/高映射扩到 25×2MB=50MB；
+# 本脚本此前仍写 0x2F00000/24，导致新内核被误报规则 2 FAIL。下面在运行时
+# 交叉校验 stage2_64.S 的 .equ PT_BASE 与 boot_layout.env 的 STAGE2_PT_BASE。
+PT_BASE        = 0x3100000   # 页表基址 (物理)
+PD_ENTRIES     = 25          # PD 低地址 2MB 大页数 = 25 → 50MB 覆盖
+PT_COVERAGE    = PD_ENTRIES * 2 * 1024 * 1024   # 0x3200000
 KERNEL_ENTRY   = 0x100000    # 内核加载地址
+
+def _cross_check_stage2_layout():
+    """返回错误列表：脚本常量必须与 stage2_64.S / boot_layout.env 一致。"""
+    errs = []
+    stage2 = os.path.join(ROOT, 'tools', 'hepboot', 'x86_64', 'stage2_64.S')
+    if os.path.exists(stage2):
+        txt = open(stage2, encoding='utf-8', errors='ignore').read()
+        m = re.search(r'\.equ\s+PT_BASE\s*,\s*(0x[0-9A-Fa-f]+|\d+)', txt)
+        if m:
+            v = int(m.group(1), 0)
+            if v != PT_BASE:
+                errs.append(f'脚本 PT_BASE=0x{PT_BASE:x} 与 stage2_64.S .equ PT_BASE=0x{v:x} 不一致')
+        else:
+            errs.append('未能从 stage2_64.S 解析 .equ PT_BASE')
+    env = os.path.join(ROOT, 'tools', 'boot_layout.env')
+    if os.path.exists(env):
+        for line in open(env, encoding='utf-8', errors='ignore'):
+            if line.startswith('STAGE2_PT_BASE='):
+                v = int(line.split('=', 1)[1].strip(), 0)
+                if v != PT_BASE:
+                    errs.append(f'脚本 PT_BASE=0x{PT_BASE:x} 与 boot_layout.env STAGE2_PT_BASE=0x{v:x} 不一致')
+    return errs
 
 # ====== 检查入口 ======
 errors = []
 warns  = []
+errors.extend(_cross_check_stage2_layout())
 
 # 定位内核 ELF
 if len(sys.argv) >= 2:
@@ -252,8 +277,8 @@ if errors:
         print(f'  [x] {e}')
     print('')
     print('修复参考:')
-    print(f'  - 若 BSS/heap 超出 PT 覆盖: 改 stage2_64.S 中 movl $24, %ecx 为更大值')
-    print(f'  - 若 PT_BASE 落入 BSS:      改 .equ PT_BASE, 0x2F00000 为更高地址')
+    print(f'  - 若 BSS/heap 超出 PT 覆盖: 改 stage2_64.S 中 movl ${PD_ENTRIES}, %ecx 为更大值')
+    print(f'  - 若 PT_BASE 落入 BSS:      改 .equ PT_BASE, 0x{PT_BASE:X} 为更高地址')
     print(f'  - 若早期栈越界:             改 entry_64.S 的 hepu_kstack_top 切换点，禁止回到 0x8F000-0x90000')
     print(f'  - 改完 Stage2 后, 同步更新本脚本顶部的 PT_BASE / PD_ENTRIES')
     sys.exit(1)
