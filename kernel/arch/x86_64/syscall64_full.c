@@ -2923,17 +2923,21 @@ static int64_t sys_clock_gettime(int clockid, uint64_t ts) {
     return 0;
 }
 static int64_t sys_newuname(uint64_t buf) {
-    vga_puts("[UNAME buf=0x");
-    print_syscall_number(buf);
-    vga_puts("]\n");
-    if (buf < 0x40000000ULL || buf >= 0x80000000ULL) return -1;
+    /* OPEN-HYG-UNAME-01: 去掉每次调用的调试串口噪声，整块校验/复制 390 字节
+     * utsname 并传播 EFAULT；不再忽略 copy_to_user 返回值。 */
     const char *names[6] = {"Linux", "localhost", "6.0.0", "1", "x86_64", "*"};
+    char uts[6 * 65];
+    if (!hepu_is_user_address((uintptr_t)buf, sizeof(uts))) return HEPU_EFAULT;
+    memset(uts, 0, sizeof(uts));
     for (int i = 0; i < 6; i++) {
-        char field[65];
-        for (int j = 0; j < 65; j++) field[j] = 0;
-        int k = 0; while (names[i][k] && k < 64) { field[k] = names[i][k]; k++; }
-        copy_to_user((void*)(buf + i*65), field, 65);
+        int k = 0;
+        while (names[i][k] && k < 64) {
+            uts[i * 65 + k] = names[i][k];
+            k++;
+        }
     }
+    if (copy_to_user((void *)(uintptr_t)buf, uts, sizeof(uts)) != 0)
+        return HEPU_EFAULT;
     return 0;
 }
 

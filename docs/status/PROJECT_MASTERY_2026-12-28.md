@@ -299,3 +299,13 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **验证**：`3066bcb4` 干净副本应用补丁后 64 位内核 rc=0、26 warnings/0 errors、`hepu-kernel64.bin` 1,065,720 B（md5 `68ca7e800523339ef17bfbcdebf234aa`）；用户态 rc=0/3 warnings，gnu-efi/hepboot UEFI rc=0。临时探针 `static_race_probe.c`（未入产品）在 QEMU/OVMF 1024MB SMP2 `-nic none`：父进程 CPU0 与 fork 子进程 CPU1 屏障同步，事件日志各 5000 次拉取校验基线前缀/递增/`last_seq`，`event parent=0 child=0`；先 300 次 `MAP_PHYS` 拒绝填满 256 条能力审计环，再父子各 2000 次并发触发拒绝并读 64 条校验 `ts/reason/rights/handle_idx`，`cap_audit parent=0 child=0`；最终 `[STATIC] RESULT: PASS`、退出码 0、0 fault。未修对照内核（md5 `0d03a465fa8c26e598377bb327430e52`）同一探针事件日志子进程退出码 12、`FAIL event concurrent`、退出码 2、0 fault。
 - **新发现/边界**：未提交 drvupd WIP 的 `wrap_driver_repo_fetch()` 也有同构 `static resp/body`，按用户红线未改动，已登记 `OPEN-HYG-STATIC-DRVUPD-01`（P3，待 WIP 收口时迁移/回归）。`wrap_weather_fetch` 因 `-nic none`/exe 门禁未做运行时 HTTP 拉取，`wrap_syslog_tcp_send` 因无网络仅源码核对；未跑 32 位/真机/未 push。
 - **状态**：`OPEN-HYG-STATIC-01` 已从 `OPEN_BUGS.md` 移出；2026-12-28 分区实际余 0 个 P1/P2 + 11 个 P3（含 1 个 drvupd WIP 旁路项 `OPEN-HYG-STATIC-DRVUPD-01`；此前“12 P3”沿用了含已关闭 `OPEN-HYG-STR-01` 的旧计数，已校正）；`ROADMAP.md` 顶部记录。提交仅暂存 `HEAD+静态修复` 的 `syscall64_full.c` 内容，工作区 drvupd WIP 保留未提交。
+
+
+## 22. 代码修复记录：`OPEN-HYG-UNAME-01` 关闭（2026-12-29）
+
+继续处理 2026-12-28 分区 `newuname` 项，证据见 `docs/status/evidence-fix-uname-2026-12-29/README.md`。
+
+- **根因与运行时证据**：`syscall64_full.c` 的 `sys_newuname()` 每次调用 `vga_puts("[UNAME buf=0x...")` 打调试日志，逐字段 `copy_to_user` 但完全不检查返回值且最后固定返回 0。修复前对照 QEMU/OVMF SMP2 探针中，有效字段正确，但 `buf=0x1000` 返回 -1 而非 -14，`buf=0x7FFFFFF0`（跨窗口上界）与 `buf=0x7F000000`（窗口内未映射页）均返回 0，`[UNAME-PROBE] RESULT: FAIL count=3`、退出码 1。
+- **修改**：仅改 `kernel/arch/x86_64/syscall64_full.c`：删除 `[UNAME buf=...]` 打印；栈上构造 6×65 字节 `utsname`（`memset` 清零后按原字段 `Linux`/`localhost`/`6.0.0`/`1`/`x86_64`/`*` 填充，字段仍 ≤64 字节并保持 NUL 填充）；先 `hepu_is_user_address(buf, 390)` 再单次 `copy_to_user` 并检查返回值，失败返回 `HEPU_EFAULT(-14)`。未触碰工作区 drvupd WIP。
+- **验证**：`abfed0fd` 干净 `git archive HEAD` 副本应用补丁后 64 位内核 rc=0、26 warnings/0 errors、`hepu-kernel64.bin` 1,065,784 B（md5 `17d847d916fe036a74afa1d483e73655`）；用户态 rc=0/3 warnings，gnu-efi/hepboot UEFI rc=0。临时探针 `uname_probe.c`（未入产品）在 QEMU/OVMF 1024MB SMP2 `-nic none`：有效缓冲字段与 NUL 填充精确匹配；`0x1000`、`0x7FFFFFF0`、`0x7F000000` 均返回 -14；串口无 `[UNAME buf=]`；`[UNAME-PROBE] RESULT: PASS`、退出码 0、0 fault。未修对照干净重建内核（md5 `7ac2a73807e1acf24653232ff63b3f2c`）输出 `FAIL count=3`、退出码 1、0 fault。
+- **状态**：`OPEN-HYG-UNAME-01` 已从 `OPEN_BUGS.md` 移出；2026-12-28 分区实际余 0 个 P1/P2 + 10 个 P3（含 1 个 drvupd WIP 旁路项 `OPEN-HYG-STATIC-DRVUPD-01`）；`ROADMAP.md` 顶部已记录。未跑 32 位/真机/未 push；主工作区 drvupd WIP 保持未提交。
