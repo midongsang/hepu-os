@@ -206,6 +206,7 @@ typedef struct {
     uint64_t signal_handlers[32];
     uint64_t signal_restorers[32];
     uint64_t signal_sa_masks[32]; /* SYS-04b: 每个 handler 的 sa_mask，bit n = 信号 n */
+    uint64_t signal_flags[32];    /* OPEN-SIG-FLAGS-01: SA_RESTART/SA_NODEFER */
     int pending_signals;
     uint64_t signal_mask;        /* SYS-04b: 进程级屏蔽字，bit n = 信号 n（bit0 不用） */
     int sigreturn_valid;
@@ -531,6 +532,7 @@ static void user_process_signal_reset(int idx)
         user_procs[idx].signal_handlers[s] = 0;
         user_procs[idx].signal_restorers[s] = 0;
         user_procs[idx].signal_sa_masks[s] = 0;
+        user_procs[idx].signal_flags[s] = 0;
     }
     user_procs[idx].pending_signals = 0;
     user_procs[idx].sigreturn_valid = 0;
@@ -598,6 +600,21 @@ uint64_t user_process_get_signal_sa_mask(int pid, int signum)
     if (signum < 1 || signum >= 32) return 0;
     user_process_t *p = user_process_find(pid);
     return p ? p->signal_sa_masks[signum] : 0;
+}
+
+/* OPEN-SIG-FLAGS-01: 每信号保存 SA_RESTART/SA_NODEFER；exec 清零，fork 继承。 */
+void user_process_set_signal_flags(int pid, int signum, uint64_t flags)
+{
+    if (signum < 1 || signum >= 32) return;
+    user_process_t *p = user_process_find(pid);
+    if (p) p->signal_flags[signum] = flags & (HEPU_SA_RESTART | HEPU_SA_NODEFER);
+}
+
+uint64_t user_process_get_signal_flags(int pid, int signum)
+{
+    if (signum < 1 || signum >= 32) return 0;
+    user_process_t *p = user_process_find(pid);
+    return p ? p->signal_flags[signum] : 0;
 }
 
 void user_process_send_signal(int pid, int signum)
@@ -825,7 +842,11 @@ int user_process_deliver_signals(uint64_t *kstack)
         /* SYS-04b: handler 期间屏蔽 sa_mask + 当前信号，旧屏蔽字存进帧，
          * rt_sigreturn 时恢复。SIGKILL/SIGSTOP 始终不可屏蔽。 */
         uint64_t old_mask = p->signal_mask;
-        p->signal_mask |= p->signal_sa_masks[sig] | (1ULL << sig);
+        uint64_t sig_block = p->signal_sa_masks[sig];
+        /* OPEN-SIG-FLAGS-01: SA_NODEFER 时 handler 期间不额外屏蔽当前信号；
+         * 未设置时保持原语义（当前信号 + sa_mask 都屏蔽）。 */
+        if (!(p->signal_flags[sig] & HEPU_SA_NODEFER)) sig_block |= (1ULL << sig);
+        p->signal_mask |= sig_block;
         p->signal_mask &= ~((1ULL << 9) | (1ULL << 19));
         f.sigmask[0] = old_mask;
 
@@ -1568,6 +1589,7 @@ int user_process_fork_clone(int parent_slot, int child_pid, uint64_t child_pml4)
         proc->signal_handlers[s] = parent->signal_handlers[s];
         proc->signal_restorers[s] = parent->signal_restorers[s];
         proc->signal_sa_masks[s] = parent->signal_sa_masks[s];
+        proc->signal_flags[s] = parent->signal_flags[s];
     }
     proc->pending_signals = 0;
     proc->signal_mask = parent->signal_mask;   /* POSIX: fork 继承信号屏蔽字 */

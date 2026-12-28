@@ -1,0 +1,15 @@
+base HEAD: b9ac1f70 (main local; origin not pushed)
+product source change: kernel/arch/x86_64/include/hepu_sig64.h, kernel/arch/x86_64/user_process.c, kernel/arch/x86_64/syscall64_full.c (sa_flags storage/validation/readback, SA_NODEFER masking, fork inheritance)
+test fixture (not committed to product): user/apps/sigflags_probe.c in temporary verification tree /tmp/hepu-sigflags-verify only
+clean 64-bit kernel build (HEAD+sigflags fix): rc=0 warnings=26 errors=0 bin=1065912 md5=a8f141cdb17588d4cb8cc2fb5e7a9b38
+userland build: rc=0 warnings=3 errors=0; gnu-efi build rc=0; hepboot/uefi build rc=0
+probe build: sigflags_probe.elf 13368 B md5=d1cc4e74d94c5820b61a01474cc0f4c0
+prefix control kernel (clean build with HEAD sources restored): rc=0 warnings=26 errors=0 bin=1065656 md5=4a8190d6deca377f452790b66b067f5c
+QEMU fixed (tag sigflags-fix-2026-12-29, 1024MB, SMP2, OVMF, -nic none):
+  readback SA_RESTART|SA_NODEFER|SA_RESTORER and sa_mask; reject SA_SIGINFO/SA_ONSTACK/unknown -22 without mutation;
+  SA_NODEFER self bit clear + sa_mask applied; default self bit blocked; fork child inherits flags/restorer/mask; reset clears
+  [SIGFLAGS] RESULT: PASS; exit code 0; 0 fault
+QEMU prefix (tag sigflags-prefix-2026-12-29, same probe):
+  readback flags became 0x4000000 only; SA_SIGINFO/SA_ONSTACK/unknown accepted (0); SA_NODEFER ignored;
+  fork child saw inherited flags truncated -> exit 24
+  [SIGFLAGS] RESULT: FAIL count=10; exit code 1; 0 fault

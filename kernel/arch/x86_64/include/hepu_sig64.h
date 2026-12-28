@@ -10,6 +10,16 @@
 #ifndef HEPU_SIG64_H
 #define HEPU_SIG64_H
 
+/* Linux rt_sigaction sa_flags 子集（OPEN-SIG-FLAGS-01）。
+ * 当前内核支持 SA_RESTORER/SA_RESTART/SA_NODEFER 的保存与回读；
+ * SA_SIGINFO/SA_ONSTACK/SA_RESETHAND 等尚未实现的标志在 sigaction 入口
+ * 明确返回 EINVAL，不静默丢弃。 */
+#define HEPU_SA_SIGINFO  0x00000004ULL
+#define HEPU_SA_RESTORER 0x04000000ULL
+#define HEPU_SA_RESTART  0x10000000ULL
+#define HEPU_SA_NODEFER  0x40000000ULL
+#define HEPU_SA_SUPPORTED (HEPU_SA_RESTORER | HEPU_SA_RESTART | HEPU_SA_NODEFER)
+
 #include <stdint.h>
 
 typedef struct {

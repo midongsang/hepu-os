@@ -3095,7 +3095,7 @@ static int64_t sys_dup2(int oldfd, int newfd) {
  * 第 4 个参数 sigsetsize=8。此前按 glibc 用户结构解析 152B，把未初始化的
  * sa_restorer 当成用户指针，或把 flags/restorer 混进 mask，导致 Xorg 的
  * sigaction 全部失败（errno 残留 EPERM）且信号语义错误。 */
-#define KSA_SA_RESTORER 0x04000000ULL
+#define KSA_SA_RESTORER HEPU_SA_RESTORER
 struct k_sigaction {
     void (*sa_handler)(int);       /* 0 */
     uint64_t sa_flags;             /* 8 */
@@ -3110,12 +3110,18 @@ static int64_t sys_sigaction(int signum, const void *act, void *oldact) {
     extern uint64_t user_process_get_signal_restorer(int pid, int signum);
     extern void user_process_set_signal_sa_mask(int pid, int signum, uint64_t mask);
     extern uint64_t user_process_get_signal_sa_mask(int pid, int signum);
+    extern void user_process_set_signal_flags(int pid, int signum, uint64_t flags);
+    extern uint64_t user_process_get_signal_flags(int pid, int signum);
     int pid = user_process_get_current_pid();
     if (signum < 1 || signum >= 32) return HEPU_EINVAL;
 
     if (act) {
         struct k_sigaction kact;
         if (copy_from_user(&kact, act, sizeof(kact)) != 0) return HEPU_EFAULT;
+        /* OPEN-SIG-FLAGS-01: 只接受当前真正实现/保存的 flags；未知位以及
+         * SA_SIGINFO/SA_ONSTACK/SA_RESETHAND 等未支持语义明确 EINVAL，
+         * 不能静默忽略后让用户态以为处理器语义已经生效。 */
+        if ((kact.sa_flags & ~HEPU_SA_SUPPORTED) != 0) return HEPU_EINVAL;
         uint64_t handler = (uint64_t)kact.sa_handler;
         /* 0=SIG_DFL、1=SIG_IGN 为合法特殊值；其余必须落在用户窗口 */
         if (handler > 1 && !hepu_is_user_address(handler, 1)) return HEPU_EFAULT;
@@ -3123,6 +3129,8 @@ static int64_t sys_sigaction(int signum, const void *act, void *oldact) {
             return HEPU_EFAULT;
         user_process_set_signal_handler(pid, signum, handler);
         user_process_set_signal_restorer(pid, signum, (uint64_t)kact.sa_restorer);
+        user_process_set_signal_flags(pid, signum,
+                                      kact.sa_flags & (HEPU_SA_RESTART | HEPU_SA_NODEFER));
         /* Linux sigset 位 n 对应信号 n+1；内核内部位图 bit n = 信号 n。 */
         user_process_set_signal_sa_mask(pid, signum,
                                         (kact.sa_mask << 1) & 0xFFFFFFFEULL);
@@ -3131,7 +3139,8 @@ static int64_t sys_sigaction(int signum, const void *act, void *oldact) {
         struct k_sigaction kold;
         kold.sa_handler = (void (*)(int))user_process_get_signal_handler(pid, signum);
         kold.sa_restorer = (void (*)(void))user_process_get_signal_restorer(pid, signum);
-        kold.sa_flags = kold.sa_restorer ? KSA_SA_RESTORER : 0;
+        kold.sa_flags = user_process_get_signal_flags(pid, signum);
+        if (kold.sa_restorer) kold.sa_flags |= KSA_SA_RESTORER;
         kold.sa_mask = user_process_get_signal_sa_mask(pid, signum) >> 1;
         if (copy_to_user(oldact, &kold, sizeof(kold)) != 0) return HEPU_EFAULT;
     }

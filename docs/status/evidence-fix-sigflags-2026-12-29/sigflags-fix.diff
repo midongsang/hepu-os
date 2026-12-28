@@ -1,0 +1,129 @@
+--- a/kernel/arch/x86_64/include/hepu_sig64.h
++++ b/kernel/arch/x86_64/include/hepu_sig64.h
+@@ -10,6 +10,16 @@
+ #ifndef HEPU_SIG64_H
+ #define HEPU_SIG64_H
+ 
++/* Linux rt_sigaction sa_flags 子集（OPEN-SIG-FLAGS-01）。
++ * 当前内核支持 SA_RESTORER/SA_RESTART/SA_NODEFER 的保存与回读；
++ * SA_SIGINFO/SA_ONSTACK/SA_RESETHAND 等尚未实现的标志在 sigaction 入口
++ * 明确返回 EINVAL，不静默丢弃。 */
++#define HEPU_SA_SIGINFO  0x00000004ULL
++#define HEPU_SA_RESTORER 0x04000000ULL
++#define HEPU_SA_RESTART  0x10000000ULL
++#define HEPU_SA_NODEFER  0x40000000ULL
++#define HEPU_SA_SUPPORTED (HEPU_SA_RESTORER | HEPU_SA_RESTART | HEPU_SA_NODEFER)
++
+ #include <stdint.h>
+ 
+ typedef struct {
+--- a/kernel/arch/x86_64/user_process.c
++++ b/kernel/arch/x86_64/user_process.c
+@@ -206,6 +206,7 @@
+     uint64_t signal_handlers[32];
+     uint64_t signal_restorers[32];
+     uint64_t signal_sa_masks[32]; /* SYS-04b: 每个 handler 的 sa_mask，bit n = 信号 n */
++    uint64_t signal_flags[32];    /* OPEN-SIG-FLAGS-01: SA_RESTART/SA_NODEFER */
+     int pending_signals;
+     uint64_t signal_mask;        /* SYS-04b: 进程级屏蔽字，bit n = 信号 n（bit0 不用） */
+     int sigreturn_valid;
+@@ -531,6 +532,7 @@
+         user_procs[idx].signal_handlers[s] = 0;
+         user_procs[idx].signal_restorers[s] = 0;
+         user_procs[idx].signal_sa_masks[s] = 0;
++        user_procs[idx].signal_flags[s] = 0;
+     }
+     user_procs[idx].pending_signals = 0;
+     user_procs[idx].sigreturn_valid = 0;
+@@ -600,6 +602,21 @@
+     return p ? p->signal_sa_masks[signum] : 0;
+ }
+ 
++/* OPEN-SIG-FLAGS-01: 每信号保存 SA_RESTART/SA_NODEFER；exec 清零，fork 继承。 */
++void user_process_set_signal_flags(int pid, int signum, uint64_t flags)
++{
++    if (signum < 1 || signum >= 32) return;
++    user_process_t *p = user_process_find(pid);
++    if (p) p->signal_flags[signum] = flags & (HEPU_SA_RESTART | HEPU_SA_NODEFER);
++}
++
++uint64_t user_process_get_signal_flags(int pid, int signum)
++{
++    if (signum < 1 || signum >= 32) return 0;
++    user_process_t *p = user_process_find(pid);
++    return p ? p->signal_flags[signum] : 0;
++}
++
+ void user_process_send_signal(int pid, int signum)
+ {
+     if (signum < 1 || signum >= 32) return;
+@@ -825,7 +842,11 @@
+         /* SYS-04b: handler 期间屏蔽 sa_mask + 当前信号，旧屏蔽字存进帧，
+          * rt_sigreturn 时恢复。SIGKILL/SIGSTOP 始终不可屏蔽。 */
+         uint64_t old_mask = p->signal_mask;
+-        p->signal_mask |= p->signal_sa_masks[sig] | (1ULL << sig);
++        uint64_t sig_block = p->signal_sa_masks[sig];
++        /* OPEN-SIG-FLAGS-01: SA_NODEFER 时 handler 期间不额外屏蔽当前信号；
++         * 未设置时保持原语义（当前信号 + sa_mask 都屏蔽）。 */
++        if (!(p->signal_flags[sig] & HEPU_SA_NODEFER)) sig_block |= (1ULL << sig);
++        p->signal_mask |= sig_block;
+         p->signal_mask &= ~((1ULL << 9) | (1ULL << 19));
+         f.sigmask[0] = old_mask;
+ 
+@@ -1568,6 +1589,7 @@
+         proc->signal_handlers[s] = parent->signal_handlers[s];
+         proc->signal_restorers[s] = parent->signal_restorers[s];
+         proc->signal_sa_masks[s] = parent->signal_sa_masks[s];
++        proc->signal_flags[s] = parent->signal_flags[s];
+     }
+     proc->pending_signals = 0;
+     proc->signal_mask = parent->signal_mask;   /* POSIX: fork 继承信号屏蔽字 */
+--- a/kernel/arch/x86_64/syscall64_full.c
++++ b/kernel/arch/x86_64/syscall64_full.c
+@@ -3095,7 +3095,7 @@
+  * 第 4 个参数 sigsetsize=8。此前按 glibc 用户结构解析 152B，把未初始化的
+  * sa_restorer 当成用户指针，或把 flags/restorer 混进 mask，导致 Xorg 的
+  * sigaction 全部失败（errno 残留 EPERM）且信号语义错误。 */
+-#define KSA_SA_RESTORER 0x04000000ULL
++#define KSA_SA_RESTORER HEPU_SA_RESTORER
+ struct k_sigaction {
+     void (*sa_handler)(int);       /* 0 */
+     uint64_t sa_flags;             /* 8 */
+@@ -3110,12 +3110,18 @@
+     extern uint64_t user_process_get_signal_restorer(int pid, int signum);
+     extern void user_process_set_signal_sa_mask(int pid, int signum, uint64_t mask);
+     extern uint64_t user_process_get_signal_sa_mask(int pid, int signum);
++    extern void user_process_set_signal_flags(int pid, int signum, uint64_t flags);
++    extern uint64_t user_process_get_signal_flags(int pid, int signum);
+     int pid = user_process_get_current_pid();
+     if (signum < 1 || signum >= 32) return HEPU_EINVAL;
+ 
+     if (act) {
+         struct k_sigaction kact;
+         if (copy_from_user(&kact, act, sizeof(kact)) != 0) return HEPU_EFAULT;
++        /* OPEN-SIG-FLAGS-01: 只接受当前真正实现/保存的 flags；未知位以及
++         * SA_SIGINFO/SA_ONSTACK/SA_RESETHAND 等未支持语义明确 EINVAL，
++         * 不能静默忽略后让用户态以为处理器语义已经生效。 */
++        if ((kact.sa_flags & ~HEPU_SA_SUPPORTED) != 0) return HEPU_EINVAL;
+         uint64_t handler = (uint64_t)kact.sa_handler;
+         /* 0=SIG_DFL、1=SIG_IGN 为合法特殊值；其余必须落在用户窗口 */
+         if (handler > 1 && !hepu_is_user_address(handler, 1)) return HEPU_EFAULT;
+@@ -3123,6 +3129,8 @@
+             return HEPU_EFAULT;
+         user_process_set_signal_handler(pid, signum, handler);
+         user_process_set_signal_restorer(pid, signum, (uint64_t)kact.sa_restorer);
++        user_process_set_signal_flags(pid, signum,
++                                      kact.sa_flags & (HEPU_SA_RESTART | HEPU_SA_NODEFER));
+         /* Linux sigset 位 n 对应信号 n+1；内核内部位图 bit n = 信号 n。 */
+         user_process_set_signal_sa_mask(pid, signum,
+                                         (kact.sa_mask << 1) & 0xFFFFFFFEULL);
+@@ -3131,7 +3139,8 @@
+         struct k_sigaction kold;
+         kold.sa_handler = (void (*)(int))user_process_get_signal_handler(pid, signum);
+         kold.sa_restorer = (void (*)(void))user_process_get_signal_restorer(pid, signum);
+-        kold.sa_flags = kold.sa_restorer ? KSA_SA_RESTORER : 0;
++        kold.sa_flags = user_process_get_signal_flags(pid, signum);
++        if (kold.sa_restorer) kold.sa_flags |= KSA_SA_RESTORER;
+         kold.sa_mask = user_process_get_signal_sa_mask(pid, signum) >> 1;
+         if (copy_to_user(oldact, &kold, sizeof(kold)) != 0) return HEPU_EFAULT;
+     }
