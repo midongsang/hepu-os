@@ -1,6 +1,6 @@
 # P3 托盘 >12 行滚动与跨工作区聚焦验证证据（2026-12-28）
 
-对应状态文档：[HPDESK_P3_TRAY_SCROLL_2026-12-28.md](../../HPDESK_P3_TRAY_SCROLL_2026-12-28.md)
+对应状态文档：[HPDESK_P3_TRAY_SCROLL_2026-12-28.md](../HPDESK_P3_TRAY_SCROLL_2026-12-28.md)
 
 ## 环境与夹具
 

@@ -2,8 +2,8 @@
 
 本目录记录窗口布局子路线 **L5：Image/Viewer + Device/Disk/Log 系统工具迁移** 的代码改动、运行时截图和门禁结果。
 
-规范：[`docs/architecture/WINDOW_LAYOUT_SYSTEM.md`](../../../architecture/WINDOW_LAYOUT_SYSTEM.md)  
-路线：[`docs/planning/WINDOW_LAYOUT_ROADMAP_2026-12-03.md`](../../../planning/WINDOW_LAYOUT_ROADMAP_2026-12-03.md)
+规范：[`docs/architecture/WINDOW_LAYOUT_SYSTEM.md`](../../architecture/WINDOW_LAYOUT_SYSTEM.md)  
+路线：[`docs/planning/WINDOW_LAYOUT_ROADMAP_2026-12-03.md`](../../planning/WINDOW_LAYOUT_ROADMAP_2026-12-03.md)
 
 ## 结论
 

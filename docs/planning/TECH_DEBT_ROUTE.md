@@ -693,11 +693,11 @@ desk_select("mine");       /* 切过去 */
 **D-3 探针自检通过**（64 位 UEFI/OVMF，1920×1080，NONBLACK=2073597；
 3 个纯黑像素是光标箭头核心像素，不是黑屏回退区域）：
 
-![D-3 探针自检](docs/assets/d3-probe-selftest-0.60.7.jpg)
+![D-3 探针自检](../assets/d3-probe-selftest-0.60.7.jpg)
 
 **64 位三条真 bug 修复后的桌面**（同一份二进制，1920×1080）：
 
-![warn64 真 bug 修复](docs/assets/warn64-realbugs-0.60.7.jpg)
+![warn64 真 bug 修复](../assets/warn64-realbugs-0.60.7.jpg)
 
 ## 本轮闭环批次（2026-11-17，分支 `docs/sync-2026-11-17`）
 

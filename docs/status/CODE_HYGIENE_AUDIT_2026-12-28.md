@@ -92,3 +92,37 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **未重新从 clean 构建**：`make -C kernel/arch/x86_64` 与 `make -C user` 均为“nothing to be done”的增量状态，不能替代 clean build；改动仅涉及 64 位 Makefile 中一个已有源文件路径，编译目标仍为已存在的 `boot_guard.o`。
 - **未验证**：32 位内核与 `check32.sh` 路径、Legacy/MBR 单镜像、`tools/release_build.sh`、真机 UEFI、drvupd WIP 的提交资格。
 - 本轮未新增产品功能、未修改内核/用户态 C 代码；所有未决项均已按用户规则登记到 `docs/status/OPEN_BUGS.md` 并同步 `docs/planning/ROADMAP.md`。
+
+## 5. 续查（同日第二轮，2026-12-28）
+
+用户要求“继续检查”。本轮在 `git archive 454d8c1e` 的干净临时副本做从零构建（不含 drvupd WIP），并继续做静态扫描；
+**仍未改产品源码、未跑 QEMU**。
+
+### 5.1 干净构建与告警实况（修正上一节的增量印象）
+
+| 目标 | 结果 | 产物 |
+|---|---|---|
+| 64 位内核 `make -C kernel/arch/x86_64 -j2` | rc=0，0 error / **26 warning** | `hepu-kernel64.bin` 1,064,952 B，sha256 `0a3db8b5…2cb2e` |
+| 用户态 `make -C user -j4` | rc=0，0 error / **3 warning** | `user/build/udesk64.elf` 等 |
+| 32 位内核 `make -j2`（仓库根） | rc=0，0 error / **99 warning** | `build_v250/hepu-kernel.bin` 1,950,516 B，sha256 `8cfc5cd6…5bdc3` |
+
+- 上一节 §1 的“0 error / 0 warning”是工作区增量构建（没有文件重编）；从零构建有上述告警，已登记 `OPEN-BUILD-WARN-01`（P3）。32 位内核本轮首次确认可编译，但未跑 QEMU。告警清单与门禁原始输出见 `docs/status/evidence-hygiene-2026-12-28/`。
+- 干净副本上 `check_stage2_bss.py` 6/6 PASS（`__bss_end=0x02f92d80`、`kheap_end=0x02d9c000`）、`check_boot_layout.py` OK、`audit_layout.py --no-write` errors=0（2 条 INFO 平行实现）。
+
+### 5.2 危险字符串静态命中逐项复核：确认 2 类真实越界（未改产品代码）
+
+上一节 §3.3 的 45 处 `strcpy/sprintf/gets/strcat` 命中已逐项核对，不再是“待核对”：
+
+| 新登记 | 位置 | 结论 |
+|---|---|---|
+| `OPEN-FS-RENAME-01`（P1） | `kernel/arch/x86_64/ext2_64.c:2638,2652` | `ext2_64_rename_inner` 把 basename 用无长度检查的 `strcpy` 写入 `old_name[128]`/`new_name[128]`；`SYS_RENAME` 路径上限 256（最多 254 字节），ext2 名字可达 255；同文件 `:1304` 的创建路径有 `nl >= sizeof(new_name)` 检查而 rename 漏掉。128–254 字节 basename 可造成内核栈溢出最多约 127 字节；`old_dir[256]`/`new_dir[256]` 的 `memcpy` 也缺显式检查（syscall 路径当前被 256B 上限间接限制）。 |
+| `OPEN-SVC-DESC-01`（P2） | `kernel/sched/services.c:1118,1250` | `SERVICE_DESC_LEN=64`，`strcpy(def.description, ...)` 写入 83/92 字符 + NUL（84/93 字节），按宿主 gcc 偏移（`desc=32, type=96, policy=100, start=104, stop=112, status=120, sizeof=408`）覆盖到相邻字段。residentd 路径随后重设了这些字段（当前不一定崩，但为确定越界写/UB）；`svc-probe` 路径覆盖 `status_func` 低 5 字节且未重设，开启 `hepu.svcprobe=1` 后 `services_monitor_poll` 可能调用垃圾指针。 |
+
+其余 41 处命中为：`ext2_64.c` 已做长度/`<510` 检查的 5 处、`services.c` 安全短字面量 21 处、`vfs64.c` 2、`shell_cmd_admin64.c` 2、`taskmgr64.c` 2（IP 串最长 15 + `" DOWN"` 5 < 24 字节）、`kunit_fs.c`/`kunit_tests.c` 短路径测试 6 处、函数声明/实现 3 处。`OPEN-HYG-STR-01` 关闭并拆成上述两条；`hsservices.c:449` 的 TODO 作为普通清理项保留。
+
+### 5.3 其他卫生补充
+
+- **脚本全局进程匹配扩查**：除上一节 3 个脚本外，又发现 `ext2_meta_guard.sh`、`hepu_qemu_boot.sh`、`mount_full_test.sh`、`quick_run.sh`、`regression.sh`、`run_hepu.sh`、`stress_long.sh`，共 10 个脚本含 `pkill`/`pgrep`（含 bracketed 形式），已扩充 `OPEN-TOOL-CONCURRENCY-01`。未改任何脚本。
+- **文档相对链接**：全仓相对 Markdown 链接检查发现 11 处断链；已修 7 个现行文件共 9 处（`docs/planning/TECH_DEBT_ROUTE.md` 两张图片路径、5 个 `docs/status/evidence-hpdesk-*/README.md` 的状态文档路径、`docs/status/evidence-window-layout-l5-2026-12-04/README.md` 两条规范/路线路径）。剩 2 处位于 `docs/history/archive/DEVELOPER_GUIDE.md`（历史归档，未改）。
+- **其他观察（不改）**：仓库跟踪 7132 个文件，主要体积为字体/证据图片/2 个证据目录内 `KERNEL*.BIN`（历史取证）；`user/apps/dynhello/hello_dyn.elf` 为动态链接夹具；`kernel/arch/x86/font_data32.c` 与 `kernel/arch/x86_64/font_data.c` 内容完全相同（平行数据文件，可按需合并但非缺陷）；10 个 `tools/probes/*.sh` 为写入 guest 的 init 片段、无 shebang 属预期。
+- **未做**：未验证 32 位内核 QEMU 启动、未跑 64 位 QEMU/门禁全量（本轮仅静态/编译），未改 WIP。

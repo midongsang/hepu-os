@@ -21,6 +21,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 ## 2026-12-22 当前执行入口
 
+- **2026-12-28 代码卫生续查（第七轮校对）**：在 `git archive 454d8c1e` 干净副本从零构建复核：64 位内核 0 error / 26 warning、用户态 0 error / 3 warning、32 位内核首次编译 0 error / 99 warning（均未跑 QEMU）；45 处危险字符串命中逐项核对，确认并登记 `OPEN-FS-RENAME-01`（P1，ext2 rename 128B 栈缓冲溢出）、`OPEN-SVC-DESC-01`（P2，services 64B 描述字段被 83/92B 字面量溢出）与 `OPEN-BUILD-WARN-01`（P3 clean 告警基线），关闭 `OPEN-HYG-STR-01`；全局 pkill/pgrep 扩查至 10 个脚本、修复 7 个文档 9 处断链；证据 `docs/status/evidence-hygiene-2026-12-28/`。产品源码未改、未动 WIP。
 - **2026-12-28 代码卫生检查（第六轮校对）**：静态检查 64 位编入 188 C + 130 shell + 106 Python，语法/门禁均过；修复 `check_stage2_bss.py` 过期常量（`0x2F00000/24`→`0x3100000/25`，加 `stage2_64.S`/`boot_layout.env` 交叉校验）、64 位 Makefile `boot_guard.c` 假路径、`audit_layout.py` S4 后 6 个 32 位专属 shared 文件误报；登记 `OPEN-TOOL-CONCURRENCY-01`（脚本全局 pkill/固定 `/tmp`）、`OPEN-TOOL-QUALITY-01`（`code_quality.py` 噪声不可作门禁）、`OPEN-HYG-STR-01`（64 位源码 1 TODO + 45 处危险字符串静态命中待核对）均 P3；详见 `docs/status/CODE_HYGIENE_AUDIT_2026-12-28.md`。未动 WIP、未跑 QEMU。
 
 - **2026-12-28 文档时效体检第五轮（常青 status/根文档/design 契约）**：修正 `SYSTEM_TOOLS.md`（swap/ping/服务监督三处）、`VM_INSTANCES.md`（vmshot 路径/hepboot 行号）、`SUPPORT.md`（快速开始/依赖/回归）、`CONTRIBUTING.md`（去不存在的 `make test`）；给 `FS_CONTRACT`/`VFS64`/`K0_USER_DESKTOP_PROTOCOL`/`ARCH_REUSE_DECISION`/`SYSTEM_LAYOUT_AND_NAMESPACES` 加时点注记；审计第 10 节。

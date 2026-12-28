@@ -1,0 +1,3 @@
+user/apps/statprobe.c:65:13: warning: ‘shex’ defined but not used [-Wunused-function]
+user/apps/statprobe.c:61:13: warning: ‘scat’ defined but not used [-Wunused-function]
+user/apps/legacy/libtest.c:26:5: warning: ignoring return value of ‘write’ declared with attribute ‘warn_unused_result’ [-Wunused-result]

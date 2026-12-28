@@ -1,6 +1,6 @@
 # P2-3 系统托盘 / 控制中心三页 / Panels 双开关 / EDID 自动缩放证据（2026-12-28）
 
-对应状态文档：[HPDESK_SHELL02_TRAY_CONTROL_CENTER_2026-12-28.md](../../HPDESK_SHELL02_TRAY_CONTROL_CENTER_2026-12-28.md)
+对应状态文档：[HPDESK_SHELL02_TRAY_CONTROL_CENTER_2026-12-28.md](../HPDESK_SHELL02_TRAY_CONTROL_CENTER_2026-12-28.md)
 
 镜像：`/tmp/hepu64_single.img` sha256 `42ff0c7e817e1f67466c44fc359d021f731ecf85897c5f0cd663154e36b090ec`（最终 clean 构建，见 `image-sha256.txt`）。
 测试夹具：由该镜像注入 `skip_oobe: 1`；200% 夹具另写 `/data/k2_uiscale=200` 与 `/data/k2_uiscale_auto=0`。QEMU 1024×768 SMP2，`-usb -device usb-tablet`。三份串口 `PANIC/EXCEPTION/STACK SMASH` 计数均为 0，各有 2 条既有 `[USER64] exec ERROR: Cannot read file`。

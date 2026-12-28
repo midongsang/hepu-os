@@ -1,0 +1,33 @@
+clean copy: git archive 454d8c1e
+--- build rc ---
+k64 rc=0 warnings=26 errors=0
+user rc=0 warnings=3 errors=0
+k32 rc=0 warnings=99 errors=0
+--- artifacts ---
+-rwxr-xr-x 1 user user 1950516 Dec 28 16:34 build_v250/hepu-kernel.bin
+-rwxr-xr-x 1 user user 1064952 Dec 28 16:33 build_x86_64/hepu-kernel64.bin
+-rwxr-xr-x 1 user user 1259960 Dec 28 16:33 build_x86_64/hepu-kernel64.elf
+0a3db8b50f102c0e19b574a5bbed9ec440329cb93958c81ce54e5ff30402cb2e  build_x86_64/hepu-kernel64.bin
+7bf9494dbf2840dacb8f7b556e9e3065405c00d28ba122ab7f92348c10aca3c9  build_x86_64/hepu-kernel64.elf
+8cfc5cd6e0164ad02da09db868790907a9d3db8a123972b9e47da98783d5bdc3  build_v250/hepu-kernel.bin
+--- stage2 bss ---
+
+[✔] 规则 1 PASS: __bss_end 0x02f92d80 (47.6MB) < PT 覆盖 0x3200000
+[✔] 规则 2 PASS: PT_BASE 0x3100000 >= BSS end 0x02f92d80 (47.6MB)
+[✔] 规则 3 PASS: kheap_end 0x02d9c000 < PT 覆盖 0x3200000
+[✔] 规则 4 PASS: PT 自身 (0x3100000 - 0x3108000) 落在映射范围内
+[✔] 规则 5 PASS: 内核栈 0x204000-0x214000 与引导器栈 0x8f000-0x90000 不重叠
+[✔] 规则 6 PASS: 入口首指令为 0x2BADB002 魔数，BSS 清零后切 hepu_kstack_top，切栈前无 call
+
+[PASS] 全部安全检查通过 (6 条规则)
+--- boot layout ---
+[BOOT-LAYOUT] OK: constants consistent
+--- audit layout ---
+32 位源文件: 517  64 位源文件: 188  shared: 24/18
+shared 仅 32 位: 0  仅 64 位: 0  (S4 停编 64 的 32 位专属: 6)
+归属错位: 0  平行实现 INFO: 2
+vpath 缺口: 0  反向依赖: 0
+磁盘缺失: 0  32 位泄漏 x86_64: 0
+  INFO  平行: kernel/boot/acpi.c <> kernel/arch/x86_64/acpi.c
+  INFO  平行: kernel/sched/smp.c <> kernel/arch/x86_64/smp.c
+errors=0
