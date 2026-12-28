@@ -37,8 +37,11 @@ static int ext2_is_metadata_block(uint32_t block)
     uint32_t gdt_blocks = (groups * sizeof(ext2_group_desc_t) + block_size - 1) / block_size;
     if (gdt_blocks == 0) gdt_blocks = 1;
     uint32_t group_first = first + g * bpg;
-    /* 组首的超级块（含 backup）与紧随其后的 GDT（含 backup） */
-    if (block < group_first + 1 + gdt_blocks) return 1;
+    /* 组首的超级块（含 backup）、紧随其后的 GDT（含 backup）以及
+     * s_reserved_gdt_blocks 个预留 GDT 块（mke2fs 默认会给扩展留 3 块，
+     * 即便位图位被清零，也绝不能当数据块分出去）。 */
+    uint32_t reserved_gdt = ext2_sb->s_reserved_gdt_blocks;
+    if (block < group_first + 1 + gdt_blocks + reserved_gdt) return 1;
 
     if (block == ext2_gdt[g].bg_block_bitmap ||
         block == ext2_gdt[g].bg_inode_bitmap) return 1;

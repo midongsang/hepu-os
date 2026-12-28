@@ -1,0 +1,6 @@
+# 非稀疏 64MB 盘 (dd if=/dev/zero bs=1M count=64) 启动 IDE/EXT2 自测
+# 该盘未格式化 ext2，EXT2 selftest mount FAIL 属预期；只验证 IDE flush 不再超时。
+[IDE] selftest: read LBA0 OK, first bytes: 00 00 00 00 00 00 00 00 
+[IDE] selftest: no MBR signature
+[IDE] selftest: write+readback last-sector PASS
+[EXT2] selftest: mount FAIL

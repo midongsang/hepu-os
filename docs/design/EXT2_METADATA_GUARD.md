@@ -16,8 +16,8 @@ inode 位图或 inode 表当成空闲数据块分出去，随后整块清零，�
 `ext2_alloc_block()` 选中候选块之后、置位/清零之前判断，命中则 `continue`：
 
 - block 0 与 `s_first_data_block` 之前的引导区；
-- 每组组首的超级块（含 backup）与紧随其后的 GDT（含 backup），
-  `gdt_blocks = ceil(groups*32/block_size)`；
+- 每组组首的超级块（含 backup）、紧随其后的 GDT（含 backup，
+  `gdt_blocks = ceil(groups*32/block_size)`）以及 `s_reserved_gdt_blocks` 个预留 GDT 块；
 - 当前组的 `bg_block_bitmap`、`bg_inode_bitmap`；
 - 当前组 `bg_inode_table` 起 `ceil(s_inodes_per_group * inode_size / block_size)` 个块。
 
@@ -28,11 +28,12 @@ inode 位图或 inode 表当成空闲数据块分出去，随后整块清零，�
 `tools/ext2_meta_guard.sh`：
 
 1. `rm -f` 旧镜像后新建干净 64 MB ext2 盘，避免历史文件残留；
-2. 解析 GDT，用 `debugfs freeb` 故意清零组 0/1 共 32 个元数据块位
+2. 先 `debugfs write /vfs_selftest='w'` 注入写阶段标记（必须在 freeb 之前：否则 debugfs 会把已清空的 GDT/位图块当数据块分给标记文件，直接写坏元数据）；
+3. 解析 GDT，用 `debugfs freeb` 故意清零组 0/1 共 32 个元数据块位
    （保留 block 1 的 bit0，避免触发旧防线）；
-3. 启动一次 VFS 写阶段，分配器眼里的“空闲块”已包含 GDT、块位图、
+4. 启动一次 VFS 写阶段，分配器眼里的“空闲块”已包含 GDT、预留 GDT、块位图、
    inode 位图、inode 表；
-4. `e2fsck -fn` 检查结构，并确认根 inode 仍是目录。
+5. `e2fsck -fn` 检查结构，并确认根 inode 仍是目录。
 
 实测输出：
 
@@ -44,8 +45,17 @@ META-GUARD: PASS
 
 日志与镜像：每次运行用 `mktemp -d` 建独立目录（失败/`HEPU_KEEP_RUN=1` 时输出末行“保留运行目录”），不再写固定 `/tmp/meta_guard*`。
 
+2026-12-29 复跑（修正 freeb/注入顺序/预留 GDT 保护/IDE FLUSH 超时后）：
 
-> **2026-12-29 现状注记**：本机 e2fsprogs 1.46.5 没有 `debugfs clrb` 命令（旧脚本错误被 `>/dev/null 2>&1` 吞掉，位图从未清零，单跑停在 e2fsck“没有看到预期的位图差异”）；已改为 `debugfs freeb`。修正后单跑 `build_v250/kernel.elf` 出现 `[IDE] write: flush FAIL st=0x000000C0`、`[EXT2] selftest: mount FAIL`、`META-GUARD: FAIL`，登记 `OPEN-TOOL-METAGUARD-01`（P3，未修）；上方 2026-11-23 的 PASS 输出仅为历史记录，不代表修正注入后的当前结果。详见 `docs/status/evidence-fix-toolconc-2026-12-29/README.md`。
+```text
+[VFS-TEST] RESULT: PASS
+e2fsck: 只报故意制造的 Block bitmap differences / Free blocks count wrong（无 multiply-claimed）
+✓ VFS 写阶段 PASS，元数据块未被数据分配覆盖，根目录完整
+META-GUARD: PASS
+```
+
+
+> **2026-12-29 收口注记**：本机 e2fsprogs 1.46.5 没有 `debugfs clrb`，已改 `debugfs freeb`；同时修正了脚本“先 freeb 后注入”导致 debugfs 把 GDT 块 2 分给 `/vfs_selftest` 的顺序错误、`s_reserved_gdt_blocks` 字段误名/32 位元数据保护漏掉预留 GDT 块、以及 32 位 IDE FLUSH 等待次数在已分配盘上不足的问题。现 `tools/ext2_meta_guard.sh` 输出 `META-GUARD: PASS`，证据 `docs/status/evidence-fix-metaguard-2026-12-29/README.md`；`OPEN-TOOL-METAGUARD-01` 关闭。64 位 `/ shared ext2_algo` 分配路径尚无元数据保护，另登记 `OPEN-EXT2-META64-01`（P1，未修）。
 
 ## 4. 同轮修掉的目录一致性问题
 
@@ -83,7 +93,5 @@ record 全 0（mode 0、i_blocks 0），说明 inode 表块 239 的那次写入�
 
 ## 6. 边界
 
-- 元数据保护只覆盖当前组位图和 inode 表；`s_reserved_gdt_blocks` 尚未读取，
-  预留 GDT 块目前只按组首 `1 + gdt_blocks` 保护。
-- 64 位只验证构建，未做镜像级对抗测试。
+- 32 位元数据保护现覆盖每组超级块/GDT（含 backup 按组首保护）、`s_reserved_gdt_blocks` 预留 GDT、当前组位图和 inode 表；64 位 `ext2_64.c` 与共享 `ext2_algo.c` 的分配路径尚未接入该保护（见 `OPEN-EXT2-META64-01`），未做 64 位镜像级对抗测试。
 - 掉电 5 次 `fsck` 用例尚未在本轮执行。

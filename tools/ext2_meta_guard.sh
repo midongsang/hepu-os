@@ -69,6 +69,17 @@ with open(part,"rb") as src, open(disk,"r+b") as dst:
     dst.seek(start*512); dst.write(src.read())
 PY
 
+# 1.5 先注入 /vfs_selftest='w'：必须在 freeb 之前完成，否则 debugfs 会把
+# 已清成“空闲”的 GDT/位图块当数据块分给标记文件并写坏元数据。
+echo "[1.5/5] 注入 /vfs_selftest='w'"
+printf 'w' > "$WORK/mark_w"
+debugfs -w -R "write $WORK/mark_w /vfs_selftest" "$PART" >/dev/null 2>&1
+if ! debugfs -R "stat /vfs_selftest" "$PART" 2>/dev/null | grep -q "Type: regular"; then
+    echo "  /vfs_selftest 注入失败"
+    echo "META-GUARD: FAIL"
+    exit 1
+fi
+
 # 2. 解析元数据块并清零位图位（保留 block1 的 bit0，避免触发旧的整页清零防线）
 echo "[2/5] 故意清零元数据块位图位"
 META=$(python3 - <<PY
@@ -107,10 +118,8 @@ for b in $META; do
 done
 echo "  已清零: $(echo "$META" | wc -w) 个元数据块位"
 
-# 3. 写标记 + 启动写阶段
-echo "[3/5] 注入 /vfs_selftest='w' 并启动"
-printf 'w' > "$WORK/mark_w"
-debugfs -w -R "write $WORK/mark_w /vfs_selftest" "$PART" >/dev/null 2>&1
+# 3. 启动写阶段
+echo "[3/5] 启动写阶段"
 dd if="$PART" of="$DISK" bs=512 seek=2048 conv=notrunc status=none
 rm -f "$LOG"
 QEMU_BIN=${HEPU_QEMU_I386:-}

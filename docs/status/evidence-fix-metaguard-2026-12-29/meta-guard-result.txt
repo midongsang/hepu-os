@@ -1,0 +1,31 @@
+[1/5] 造 64MB ext2 盘
+Creating regular file /tmp/hepu-meta-guard.mXwjjo/meta_guard_part.img
+[1.5/5] 注入 /vfs_selftest='w'
+[2/5] 故意清零元数据块位图位
+  已清零: 32 个元数据块位
+[3/5] 启动写阶段
+[4/5] 判定
+  [VFS-TEST] RESULT: PASS
+[5/5] e2fsck 结构检查
+  e2fsck 1.46.5 (30-Dec-2021)
+  Pass 1: Checking inodes, blocks, and sizes
+  Pass 2: Checking directory structure
+  Pass 3: Checking directory connectivity
+  Pass 4: Checking reference counts
+  Pass 5: Checking group summary information
+  Block bitmap differences:  +(2--5) +(230--232) +(8194--8197) +(8422--8424) +(16385--16387) +(24806--24808) +(32769--32771) +(41190--41192) +(49153--49155) +(57574--57576)
+  Fix? no
+  
+  Free blocks count wrong for group #0 (6850, counted=6857).
+  Fix? no
+  
+  Free blocks count wrong for group #1 (7505, counted=7512).
+  Fix? no
+  
+  Free blocks count wrong for group #2 (7734, counted=7737).
+  Fix? no
+  
+  Free blocks count wrong for group #3 (7505, counted=7508).
+  Fix? no
+  ✓ VFS 写阶段 PASS，元数据块未被数据分配覆盖，根目录完整
+META-GUARD: PASS

@@ -381,7 +381,7 @@ int ide_write_sectors(uint32_t lba, const uint8_t *buffer, uint32_t count)
 
     /* 刷新缓存：FLUSH 后只需等待 !BUSY（QEMU 对 FLUSH 的 DRDY 置位时序宽松，强制等 DRDY 会超时） */
     outb(io_base + IDE_REG_COMMAND, IDE_CMD_FLUSH);
-    if (ide_wait_not_busy(io_base, 100000) != 0) {
+    if (ide_wait_not_busy(io_base, 5000000) != 0) {
         serial_puts(0x3F8, "[IDE] write: flush FAIL st=");
         serial_puthex(0x3F8, inb(io_base + IDE_REG_STATUS));
         serial_puts(0x3F8, "\n");

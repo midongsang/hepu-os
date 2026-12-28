@@ -89,7 +89,7 @@ typedef struct {
     uint32_t s_algo_bitmap;
     uint8_t  s_prealloc_blocks;
     uint8_t  s_prealloc_dir_blocks;
-    uint16_t s_padding1;
+    uint16_t s_reserved_gdt_blocks; /* 0xCE: 预留 GDT 块数（原误名 s_padding1） */
     uint8_t  s_journal_uuid[16];
     uint32_t s_journal_inum;
     uint32_t s_journal_dev;
