@@ -7,6 +7,7 @@
 5. 开源政策中的仓库路径/地址/LICENSE 必须与仓库一致
 6. planning 与 status 顶层 md 必须有 frontmatter（title/status）
 7. docs 下禁止原始 .ppm；非归档单文件不得超过 5 MB
+8. docs 下所有 .png 必须是真 PNG 文件头（%PDF/WebP 改扩展名等假 PNG 直接报错）
 """
 import os, re, sys
 
@@ -97,6 +98,14 @@ for dirpath, _, files in os.walk(DOCS):
             continue
         if fn.lower().endswith('.ppm'):
             errors.append(f'[MEDIA] {rel}: docs 下禁止原始 .ppm（转 PNG 或放临时盘）')
+        if fn.lower().endswith('.png'):
+            try:
+                with open(p, 'rb') as _png:
+                    sig = _png.read(8)
+            except OSError:
+                sig = b''
+            if sig != b'\x89PNG\r\n\x1a\n':
+                errors.append(f'[PNG-MAGIC] {rel}: .png 扩展名但文件头不是 PNG 签名')
         if os.path.isfile(p) and os.path.getsize(p) > 5 * 1024 * 1024:
             errors.append(f'[SIZE] {rel}: {os.path.getsize(p)} 字节超过 5 MB 上限')
 

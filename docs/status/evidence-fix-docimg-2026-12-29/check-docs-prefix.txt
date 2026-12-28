@@ -1,0 +1,21 @@
+=== docs CI 检查 ===
+当前版本: 0.69.1
+ERROR: [PNG-MAGIC] status/evidence-hbuild-android-arm64-2026-12-25/real-device-helloandroid-success.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c14.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c6.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c9.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c12.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c15.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c0.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c3.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c4.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c2.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c5.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c13.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c7.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c10.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c16.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c11.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c1.png: .png 扩展名但文件头不是 PNG 签名
+ERROR: [PNG-MAGIC] assets/cursors/c8.png: .png 扩展名但文件头不是 PNG 签名
+warns=0 errors=18

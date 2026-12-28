@@ -337,3 +337,12 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **修改**：`hepu_sig64.h` 新增 `HEPU_SA_*` 常量与支持掩码；`user_process_t` 新增 `signal_flags[32]`（重置清零、fork 继承），新增 setter/getter；`sys_sigaction()` 在修改状态前校验 `sa_flags & ~(RESTORER|RESTART|NODEFER)`，未支持标志返回 `EINVAL(-22)`，保存 `SA_RESTART`/`SA_NODEFER`，回读真实 flags 并按 restorer 补 `SA_RESTORER`；`user_process_deliver_signals()` 在 `SA_NODEFER` 下不额外屏蔽当前信号，`sa_mask` 仍生效。`SA_RESTART` 仅保存/回读（当前阻塞 syscall 无 EINTR 路径）；`SA_SIGINFO` 三参帧/`SA_ONSTACK`/`SA_RESETHAND` 等未实现语义明确拒绝，不再静默忽略。
 - **验证**：`b9ac1f70` 干净 `git archive HEAD` 副本应用补丁后 64 位内核 rc=0、26 warnings/0 errors、`hepu-kernel64.bin` 1,065,912 B（md5 `a8f141cdb17588d4cb8cc2fb5e7a9b38`）；用户态 3 warnings/0 errors、gnu-efi/hepboot UEFI rc=0。临时探针 `sigflags_probe.c`（未入产品）在 QEMU/OVMF 1024MB SMP2 `-nic none`：flags/mask 回读全匹配、三个未支持标志返回 -22 且不改写原动作、`SA_NODEFER` 屏蔽语义与默认屏蔽对照、fork 继承全匹配、SIG_DFL 重置清零，`[SIGFLAGS] RESULT: PASS`、退出码 0、0 fault。未修对照干净重建内核（md5 `4a8190d6deca377f452790b66b067f5c`）`FAIL count=10`、退出码 1、0 fault。
 - **状态**：`OPEN-SIG-FLAGS-01` 已从 `OPEN_BUGS.md` 移出；2026-12-28 分区实际余 0 个 P1/P2 + 7 个 P3（含 1 个 drvupd WIP 旁路项 `OPEN-HYG-STATIC-DRVUPD-01`）；`ROADMAP.md` 顶部已记录。未跑 32 位/真机/未 push；主工作区 drvupd WIP 保持未提交。
+
+## 26. 文档资产修复记录：`OPEN-HYG-DOCIMG-01` 关闭（2026-12-29）
+
+处理 2026-12-28 分区 18 个 `.png` 实为 WebP 项，证据见 `docs/status/evidence-fix-docimg-2026-12-29/README.md`。
+
+- **根因与对照**：历史光标源图/真实设备截图以 WebP 容器保存但沿用 `.png`；PIL 按内容嗅探使 `gen_modern_cursor.py` 未报错，门禁也未校验 PNG 魔数。干净 `git archive HEAD` 副本上复制新门禁运行得到 18 条 `[PNG-MAGIC]`（`warns=0 errors=18`），其余 1,600 个 `.png` 正常。
+- **修改**：18 个文件重编码为真 PNG（光标 17 个 RGBA 128×128、截图 RGB 1080×2400），逐文件解码像素等价；`tools/check_docs.py` 新增规则 8，遍历 `docs/**/*.png` 校验前 8 字节 `89504e470d0a1a0a`，否则 `[PNG-MAGIC]` 阻断。
+- **验证**：修复后 `check_docs.py` `warns=0 errors=0`、`gen_docs_index.py --check` rc=0；全量 1,618 个 docs `.png` `bad=0`；未改文件名/引用，未触碰 WIP `tools/gen_modern_cursor.py`。文档/门禁资产修复未重建镜像/QEMU。
+- **状态**：`OPEN-HYG-DOCIMG-01` 已从 `OPEN_BUGS.md` 移出；2026-12-28 分区实际余 0 个 P1/P2 + 6 个 P3（含 1 个 drvupd WIP 旁路项 `OPEN-HYG-STATIC-DRVUPD-01`）；`ROADMAP.md` 顶部已记录；未 push。

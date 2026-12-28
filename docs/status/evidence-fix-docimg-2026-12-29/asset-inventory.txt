@@ -1,0 +1,22 @@
+fixed tree docs png total=1618 bad=0
+bad_list=[]
+
+converted files:
+docs/assets/cursors/c0.png size=6290 sig=89504e470d0a1a0a md5=021258590905369ba940c644665872ca
+docs/assets/cursors/c1.png size=12748 sig=89504e470d0a1a0a md5=215380df7ef7c99935e99a26c16c69e1
+docs/assets/cursors/c10.png size=6368 sig=89504e470d0a1a0a md5=1b80f81a70d5a341d49e763c04a18535
+docs/assets/cursors/c11.png size=6475 sig=89504e470d0a1a0a md5=585101107d33969d0996af3e3936de21
+docs/assets/cursors/c12.png size=11647 sig=89504e470d0a1a0a md5=b4daffafa0b6ae85054f363dbc76baef
+docs/assets/cursors/c13.png size=3722 sig=89504e470d0a1a0a md5=741a99444248f145a6168fd1660d3662
+docs/assets/cursors/c14.png size=8390 sig=89504e470d0a1a0a md5=cbb80eabf44074261664aec65e3042df
+docs/assets/cursors/c15.png size=6290 sig=89504e470d0a1a0a md5=021258590905369ba940c644665872ca
+docs/assets/cursors/c16.png size=6290 sig=89504e470d0a1a0a md5=021258590905369ba940c644665872ca
+docs/assets/cursors/c2.png size=9402 sig=89504e470d0a1a0a md5=abb2649aab7ce3ffa74276ed4751e7fc
+docs/assets/cursors/c3.png size=10452 sig=89504e470d0a1a0a md5=2c89b78efea176326f9e54a7e6eab399
+docs/assets/cursors/c4.png size=3623 sig=89504e470d0a1a0a md5=90f2710bee8fb50ba55c78800dafebeb
+docs/assets/cursors/c5.png size=3439 sig=89504e470d0a1a0a md5=eba5484bbd9460fee2dc8479c97266cf
+docs/assets/cursors/c6.png size=8242 sig=89504e470d0a1a0a md5=0d9417a5f8ecddd57df2ec0797e3c0e7
+docs/assets/cursors/c7.png size=10517 sig=89504e470d0a1a0a md5=2df52527aa0eeb1aa9a4fec843092226
+docs/assets/cursors/c8.png size=5859 sig=89504e470d0a1a0a md5=ccf42746313a591c2c7b975242847daa
+docs/assets/cursors/c9.png size=5820 sig=89504e470d0a1a0a md5=9140363ddd8bb7321a908673136d6197
+docs/status/evidence-hbuild-android-arm64-2026-12-25/real-device-helloandroid-success.png size=390852 sig=89504e470d0a1a0a md5=63bcd2cb2fa0470991b775ceac8dd879
