@@ -1,0 +1,7 @@
+base HEAD: 14bff57d; only product source change: kernel/arch/x86_64/ext2_64.c
+clean 64-bit kernel build (patched only, no probe instrumentation): rc=0 warnings=26 errors=0 bin=1065272 md5=f0ff605eee92ea37a05f6c51eb4a81ad
+functional probe kernel (patched ext2_64.c + temp shell wprobe, not committed product code): rc=0 warnings=19 errors=0 md5=39772f7d827e3bd95c152b955bd453dc
+prefix control kernel (HEAD ext2_64.c + temp shell wprobe): rc=0 md5=5ec936ed6c3b17f9914613af2de53098
+QEMU fixed: bs=4096 blocks=267/268/269/1036/1037 all write/read exact, first=-1, del=0; RESULT PASS fails=0; 0 fault
+QEMU prefix: blocks=267/268 pass; blocks=269/1036/1037 return size but first mismatch offset=1097728 for all (block 268 start); RESULT FAIL fails=3
+note: 1097728 = (12+256)*4096; old write path misindexed block 268 as double indirect while shared reader expects single indirect ppb=1024

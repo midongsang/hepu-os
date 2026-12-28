@@ -1565,9 +1565,14 @@ int ext2_64_write_file_inner(const char *path, const uint8_t *data, uint32_t siz
         if (ext2_read_inode(ino, &inode) != 0) return -1;
     }
 
-    uint32_t blocks_needed = (size + ext2_block_size - 1) / ext2_block_size;
+    uint32_t bs = ext2_block_size;
+    uint32_t blocks_needed = (size + bs - 1) / bs;
     uint32_t blocks_written = 0;
-    uint32_t max_blocks = 12 + 256 + 65536 + 16777216;  /* 直接+一级+二级+三级间接块 */
+    /* OPEN-FS-WRITE-01：与 ext2_64_write_file_offset_inner / 共享读路径一致，
+     * 间接索引单位按真实块大小推导（4K 块 ppb=1024，而不是硬编码 256）。 */
+    uint32_t ppb = bs / 4;
+    uint64_t max_blocks = 12ULL + ppb + (uint64_t)ppb * ppb +
+                          (uint64_t)ppb * ppb * ppb;  /* 直接+一级+二级+三级间接块 */
 
     static uint8_t indirect_buf[EXT2_MAX_BLOCK_SIZE];
     static uint8_t dbl_indirect_buf[EXT2_MAX_BLOCK_SIZE];
@@ -1578,7 +1583,7 @@ int ext2_64_write_file_inner(const char *path, const uint8_t *data, uint32_t siz
     uint32_t current_dbl_idx = 0xFFFFFFFF;
     uint32_t current_tri_idx = 0xFFFFFFFF;
 
-    for (uint32_t b = 0; b < blocks_needed && b < max_blocks; b++) {
+    for (uint32_t b = 0; b < blocks_needed && (uint64_t)b < max_blocks; b++) {
         uint32_t block_num = 0;
 
         if (b < 12) {
@@ -1588,7 +1593,7 @@ int ext2_64_write_file_inner(const char *path, const uint8_t *data, uint32_t siz
                 if (inode.i_block[b] == 0) break;
             }
             block_num = inode.i_block[b];
-        } else if (b < 12 + 256) {
+        } else if (b < 12 + ppb) {
             /* 一级间接块 */
             uint32_t idx = b - 12;
             if (inode.i_block[12] == 0) {
@@ -1609,11 +1614,11 @@ int ext2_64_write_file_inner(const char *path, const uint8_t *data, uint32_t siz
                 ext2_write_block(inode.i_block[12], indirect_buf);
             }
             block_num = entries[idx];
-        } else if (b < 12 + 256 + 65536) {
+        } else if (b < 12 + ppb + ppb * ppb) {
             /* 二级间接块 */
-            uint32_t idx = b - (12 + 256);
-            uint32_t dbl_idx = idx / 256;
-            uint32_t sing_idx = idx % 256;
+            uint32_t idx = b - (12 + ppb);
+            uint32_t dbl_idx = idx / ppb;
+            uint32_t sing_idx = idx % ppb;
 
             /* 分配二级间接块 */
             if (inode.i_block[13] == 0) {
@@ -1652,10 +1657,10 @@ int ext2_64_write_file_inner(const char *path, const uint8_t *data, uint32_t siz
             block_num = sing_entries[sing_idx];
         } else {
             /* 三级间接块 */
-            uint32_t idx = b - (12 + 256 + 65536);
-            uint32_t tri_idx = idx / 65536;
-            uint32_t dbl_idx = (idx % 65536) / 256;
-            uint32_t sing_idx = idx % 256;
+            uint32_t idx = b - (12 + ppb + ppb * ppb);
+            uint32_t tri_idx = idx / (ppb * ppb);
+            uint32_t dbl_idx = (idx % (ppb * ppb)) / ppb;
+            uint32_t sing_idx = idx % ppb;
 
             /* 分配三级间接块 */
             if (inode.i_block[14] == 0) {
@@ -1712,14 +1717,14 @@ int ext2_64_write_file_inner(const char *path, const uint8_t *data, uint32_t siz
 
         if (block_num == 0) break;
 
-        uint32_t offset = b * ext2_block_size;
-        uint32_t write_size = ext2_block_size;
+        uint32_t offset = b * bs;
+        uint32_t write_size = bs;
         if (b == blocks_needed - 1) {
             write_size = size - offset;
         }
 
         uint8_t block_buf[EXT2_MAX_BLOCK_SIZE];
-        memset(block_buf, 0, ext2_block_size);
+        memset(block_buf, 0, bs);
         memcpy(block_buf, data + offset, write_size);
         ext2_write_block(block_num, block_buf);
         blocks_written++;

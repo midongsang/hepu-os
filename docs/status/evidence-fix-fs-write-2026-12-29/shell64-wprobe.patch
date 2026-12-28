@@ -1,0 +1,60 @@
+--- kernel/arch/x86_64/shell64.c	2026-12-25 18:45:38.147303000 +0800
++++ /tmp/hepu-write-verify/kernel/arch/x86_64/shell64.c	2026-12-29 00:13:23.275590717 +0800
+@@ -2921,6 +2921,49 @@
+ 
+ /* ktest: 64 位 KUnit 入口（P1-5）。首次调用注册 64 位套件；
+  * syscall/fs/time 复用 shared 用例，socket 走 socket64 内核对象生命周期。 */
++static void shell_cmd_wprobe(int argc, char **argv)
++{
++    (void)argc; (void)argv;
++    extern int ext2_64_write_file(const char *path, const uint8_t *data, uint32_t size);
++    extern int ext2_64_read_file(const char *path, uint8_t *buf, uint32_t max);
++    extern int ext2_64_delete_file(const char *path);
++    extern void *kmalloc(uint32_t size);
++    extern void kfree(void *ptr);
++    extern uint32_t ext2_block_size;
++    uint32_t bs = ext2_block_size;
++    uint32_t blocks_list[] = { 267, 268, 269, 1036, 1037 };
++    uint32_t max_sz = 1037u * bs;
++    uint8_t *w = (uint8_t *)kmalloc(max_sz);
++    uint8_t *r = (uint8_t *)kmalloc(max_sz);
++    if (!w || !r) {
++        vga_puts("[WPROBE] kmalloc failed\n");
++        if (w) kfree(w);
++        if (r) kfree(r);
++        return;
++    }
++    int fails = 0;
++    for (unsigned k = 0; k < sizeof(blocks_list) / sizeof(blocks_list[0]); k++) {
++        uint32_t blocks = blocks_list[k];
++        uint32_t sz = blocks * bs;
++        for (uint32_t i = 0; i < sz; i++)
++            w[i] = (uint8_t)((i * 73u + (i >> 12) * 29u + 19u) & 0xFFu);
++        for (uint32_t i = 0; i < sz; i++) r[i] = 0;
++        int wr = ext2_64_write_file("/wprobe.bin", w, sz);
++        int rd = ext2_64_read_file("/wprobe.bin", r, sz);
++        int32_t first = -1;
++        for (uint32_t i = 0; i < sz; i++) {
++            if (r[i] != w[i]) { first = (int32_t)i; break; }
++        }
++        int del = ext2_64_delete_file("/wprobe.bin");
++        vga_printf("[WPROBE] bs=%u blocks=%u sz=%u wr=%d rd=%d first=%d del=%d\n",
++                   bs, blocks, sz, wr, rd, (int)first, del);
++        if (bs != 4096u || wr != (int)sz || rd != (int)sz || first != -1 || del != 0)
++            fails++;
++    }
++    kfree(w); kfree(r);
++    vga_printf("[WPROBE] RESULT: %s fails=%d\n", fails ? "FAIL" : "PASS", fails);
++}
++
+ static void shell_cmd_ktest(int argc, char **argv)
+ {
+     (void)argc; (void)argv;
+@@ -4290,6 +4333,7 @@
+     {"log", shell_cmd_journal},
+     {"service", shell_cmd_service},
+     {"resident", shell_cmd_resident},
++    {"wprobe", shell_cmd_wprobe},
+     {"ktest", shell_cmd_ktest},
+     {"sync", shell_cmd_sync},
+     {"vmstat", shell_cmd_vmstat},

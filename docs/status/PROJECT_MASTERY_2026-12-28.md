@@ -253,3 +253,12 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **修改**：新增 `_Static_assert` 校验描述数组大小；新增 `svc_copy_description` 有界复制并替换所有服务描述写入（含 network/gui/audio/heartbeat/residentd/stubs/svc-probe）；residentd 描述缩为 52 字符、svc-probe 缩为 55 字符并显式 `status_func=0`；`services_register` 入库后强制补 name/description 末字节 NUL；`kunit_system_manager.c` 新增 `service_desc_bounded` 用例（检查全部描述 NUL 终止及 residentd status_func 未被覆盖）。
 - **验证**：干净 `91f2f15e` 副本仅替换 `services.c` 与 KUnit 文件：64 位常规/`SVC_PROBE=1` 内核均 rc=0、26 warnings/0 errors（`services.c` 无告警），用户态 rc=0，gnu-efi/hepboot UEFI rc=0；32 位内核 rc=0、99 warnings（基线）；QEMU/OVMF SMP2 `-nic none` 修复探针镜像 `svc-probe active healthy`、描述完整显示且之后 `deps=0` 未被覆盖、串口 0 fault；未修对照出现上述 `rip=0x65727574` 故障。
 - **状态**：`OPEN-SVC-DESC-01` 已从 `OPEN_BUGS.md` 移出（当轮新增项余 2 个 P1/P2 + 12 个 P3）；`ROADMAP.md` 顶部记录。
+
+## 17. 代码修复记录：`OPEN-FS-WRITE-01` 关闭（2026-12-29）
+
+随后修复 P2 `OPEN-FS-WRITE-01`，证据见 `docs/status/evidence-fix-fs-write-2026-12-29/README.md`。
+
+- **根因与运行时证据**：`ext2_64_write_file_inner` 硬编码 256 指针/块，4K 块下 block 268 被写入路径放入 `i_block[13]` 双重间接，共享读与 offset 写却按 `ppb=1024` 走一级间接，导致 1,097,728 B 后读回零但仍返回原 size；旧内核 QEMU 临时 `wprobe` 在 269/1036/1037 块测试均在偏移 1,097,728 首次不一致（FAIL 3 项）。
+- **修改**：`bs=ext2_block_size`、`ppb=bs/4`，`max_blocks` 用 uint64，一级/二级界限与二/三级索引全部按 `ppb` 推导；块偏移/写长/清零用 `bs`。与 `ext2_64_write_file_offset_inner`/共享读路径统一；未改 offset 路径与用户态 `SYS_WRITE`。
+- **验证**：`14bff57d` 干净副本仅替换 `ext2_64.c` 后 64 位内核 rc=0、26 warnings/0 errors、`hepu-kernel64.bin` 1,065,272 B（md5 `f0ff605eee92ea37a05f6c51eb4a81ad`）；功能验证用 `/tmp` 临时 `wprobe` shell 命令（补丁存档未入产品源码）在 QEMU/OVMF 4K 块镜像实测 267/268/269/1036/1037 块边界写读逐字节一致、`PASS fails=0`、0 fault；未修对照 `FAIL fails=3`、首错偏移 1,097,728。
+- **状态**：`OPEN-FS-WRITE-01` 已从 `OPEN_BUGS.md` 移出（当轮新增项余 1 个 P1/P2 + 12 个 P3）；`ROADMAP.md` 顶部记录。
