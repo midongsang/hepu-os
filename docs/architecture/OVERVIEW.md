@@ -2,7 +2,7 @@
 title: OVERVIEW
 status: active
 sys_version: 0.69.1
-updated: 2026-12-03
+updated: 2026-12-28
 owner: architecture
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: null
@@ -22,14 +22,14 @@ supersedes: null
 
 | 项目 | 值 |
 |------|-----|
-| 当前版本 | **0.64.0**（以 `docs/status/VERSIONING.md` frontmatter 为准；正文中 0.54.6 等为历史里程碑） |
+| 当前版本 | **0.69.1**（以 `docs/status/VERSIONING.md` frontmatter 为准；正文中 0.54.6 / 0.64.0 等为历史里程碑） |
 | 内核架构 | x86_64 长模式 |
 | 编译约束 | -m64 -mcmodel=small -mno-red-zone -ffreestanding -fno-pie |
 | 工具链 | gcc / binutils (x86_64 宿主) |
 | 内核地址 | 高半区直接映射 KERNEL_DIRECT_BASE = 0xFFFF800000000000 |
 | 用户窗口 | [0x40000000, 0x80000000) 隔离私有 PML4 |
 | 内存上限 | 2GB 以上支持（stage2 E801 探测，内核 pmm64_init 读 0x90100） |
-| 默认图形 | VBE framebuffer（gfx64.c）；回退文本终端（shell64 + term64） |
+| 默认图形 | VBE framebuffer（gfx64.c）→ ring3 Hepu Desktop（`/bin/udesk64.elf`，源码 `user/apps/desk_shell`）；启动失败/退出回退 80×25 帧缓冲文本控制台 + shell64 |
 
 > **证据口径（2026-12-02，DOC-03）**：本文每个 ✅ 已逐条对照到可点开的运行证据，矩阵见
 > [`docs/status/DOC03_OVERVIEW_EVIDENCE_2026-12-02.md`](../status/DOC03_OVERVIEW_EVIDENCE_2026-12-02.md)。
@@ -49,9 +49,9 @@ supersedes: null
 ```
 ┌──────────────────────────────────────────────────────────┐
 │                    用户态应用层（ELF64）                    │
-│  ┌──────────┐┌────────┐  ┌──────────┐  ┌────────────┐   │
-│  │desktop64 ││shell64 │ │install64 │ │hello/sec_test│   │
-│  │ + hpdesk ││        │ │          │ │              │   │
+│  ┌──────────────┐┌────────┐  ┌──────────┐  ┌────────────┐   │
+│  │desk_shell    ││shell64 │  │install64 │  │k2apps 等    │   │
+│  │(/bin/udesk64)││        │  │          │  │ELF64 应用   │   │
 │  入口：entry_64.S sysretq  trampoline / fork_trampoline_64│
 ├──────────────────────────────────────────────────────────┤
 │                    系统调用层（syscall_handler_64）          │
@@ -159,15 +159,15 @@ supersedes: null
 | 链路 | ARP | ✅ | `net64_arp.c` |
 | 网络 | IPv4 | ✅ | `net64_ip.c` |
 | 网络 | ICMP | ✅ | `net64_icmp.c` |
-| 网络 | IPv6 | ❌ | 源码不存在 |
+| 网络 | IPv6 / ICMPv6 / NDP | ✅ 基本 | `net64_ipv6.c` + `net64_udp6.c`：0x86DD 收发、NS/NA/RS/RA、SLAAC/DAD、MLDv2、Redirect、64KB 分片重组、RA 生命周期/RDNSS；边界见 `docs/status/NET64_STACK_2026-12-18.md`、`docs/status/IPV6_FULL_P1_1_2026-12-19.md` |
 | 传输 | TCP | ✅ | `net64_tcp.c`（重传定时器已接线） |
 | 传输 | UDP | ✅ | `net64_udp.c` |
 | 应用 | DHCP | ✅ | `net64_dhcp.c`（自动 client，桌面主循环 poll） |
-| 应用 | DNS | ✅ | `net64_dns.c` |
-| 应用 | HTTP/1.0（明文） | ✅ | `net64_http.c` |
+| 应用 | DNS | ✅ | `net64_dns.c`：A/AAAA/CNAME/PTR/TXT/MX/NS/SRV + 抗投毒基线（随机事务 ID/源端口、严格校验、清洗缓存） |
+| 应用 | HTTP/1.1（明文） | ✅ | `net64_http.c`：GET/POST/HEAD、302 重定向、chunked 解码 |
 | 应用 | TLS/HTTPS | ⚠️ TLS1.2 + HTTPS GET 已打通；公共信任锚未内置 | `kernel/net/tls12_client.c` 实现真实 ClientHello/证书链/SAN/信任锚/RSA-GCM 记录层；`net64_http.c` 已解析 `https://`（默认 443）并调用 TLS 客户端。2026-12-02 在 QEMU e1000 + slirp 中对 `openssl s_server` 完成完整握手，再经 HTTP 路由解出 `[HTTP-E2E] status=200 bytes=1690`；shell `https` 命令返回 `HTTP 200, 1644 bytes`（[`evidence-p1-https-2026-12-02`](../status/evidence-p1-https-2026-12-02/README.md)）。边界：默认空编译期锚，可用 `/cfg/tls-ca.der` 单张 DER CA 运行期补齐；仅 `TLS_RSA_WITH_AES_128_GCM_SHA256`、HTTPS POST 未支持，TLS1.3/ECDSA/ALPN 未做 |
 | 应用 | WebSocket/FTP/SMTP/POP3 | ❌ 不在 64 位构建 | WebSocket 源码仅存于 32 位遗留树 `kernel/net/websocket.c`；FTP/SMTP/POP3 仅用户态样例 `user/apps/{ftp,smtp,pop3}_client/`，均未编入 64 位内核或用户态构建 |
-| Socket API | BSD 兼容 | ⚠️ 本机 loopback 已接；网卡 TCP 未接 | 64 位 syscall 组已接 `socket64.c`：socketpair、`bind/listen/getsockname`、`connect/accept`、`sendto/recvfrom` 在 `-smp 1/2` 均 `SYS-01: PASS`（[`evidence-sys01-socket64-2026-12-02`](../status/evidence-sys01-socket64-2026-12-02/README.md)）。仍是 32 槽本机 loopback，不是 e1000/TCP 栈；`shutdown/setsockopt/getsockopt` 仅接线未独立验收。见 `docs/specs/SYSCALL_ABI.md` |
+| Socket API | BSD 兼容 | ✅ 双栈 | 64 位 syscall 组接 `socket64.c`：AF_INET/AF_INET6、UDP/TCP，loopback 与真实 e1000 路径均已验收（`docs/status/NET64_STACK_2026-12-18.md`）；`shutdown/setsockopt/getsockopt` 等边界见 `docs/specs/SYSCALL_ABI.md` |
 | 可观测 | 链路检测 + 真实速率 | ✅ | 任务管理器 DHCP 绑定状态 + `net_hal_get_stats` DL/UL KB/s |
 
 ### 3.5 图形子系统 ⚠️（主体可用，影子路径已标注）
@@ -177,9 +177,9 @@ supersedes: null
 | 字体 | TrueType 解析 | ✅ `ttf64.c` + `font64.c` + `font_data.c` |
 | CJK 中文 | GB2312 全汉字集 | ✅ `cjk_font_data.c` |
 | 抗锯齿渲染 | AALine/AAFill | ⚠️ 实际在 `gfx64.c`/`vg64.c` | `shared/gfx/gfx_algo.c` 编入但 0 调用方，是影子实现；圆角/圆/光标 AA 在 `gfx64.c`（SDF 圆角、覆盖率混合），扫描线覆盖率 AA 在 `vg64.c`。证据：`grep -R gfx_algo_ kernel/arch/x86_64` 仅返回定义文件 |
-| 窗口管理 | 创建/移动/缩放/Z轴 | ⚠️ `window64.c` 仅初始化 | `window64_init` 在启动路径被调用；`window64_create/draw_all` 无调用方。64 位窗口实际走 `hs_ui.c` + `shared/desktop/hpdesk.c` |
-| 桌面环境 | Hepu Desktop（hpdesk） | ✅ | `desktop64.c` + `kernel/shared/desktop/hpdesk.c` + `hs_apps.c`；`hepushell.c` 不存在，历史文档中的该路径作废 |
-| 桌面应用 | 终端/文件管理器/任务管理器/设置/编辑器 | ✅ 部分 | `term64.c`/`filemgr64.c`/`taskmgr64.c`/`syssettings64.c`/`hs_apps.c`；证据见 DOC-03 矩阵。计算器/浏览器/笔记仍占位，不计入本行 |
+| 窗口管理 | 创建/移动/缩放/贴靠/工作区 | ✅ | ring3 `user/apps/desk_shell/desk_shell.c` 自管窗口（32 窗、9 工作区、六种布局）；内核 `window64.c` 仅 `window64_init`、无调用方 |
+| 桌面环境 | Hepu Desktop（hpdesk，ring3） | ✅ | `user/apps/desk_shell`（`/bin/udesk64.elf`）+ 内核 `desk_udesk.c`/`desk_runtime.c`/`desk_surface.c`/`desktop64.c`；`desktop64.c` 只做初始化并调 `desk_start()`，失败落文本控制台；内核态旧 `hpdesk.c` 已退出 64 位构建（仅 32 位兜底，`docs/status/HPDESK_S4_CLOSURE_2026-12-27.md`） |
+| 桌面应用 | 9 个 ring3 内置应用 | ✅ | Terminal/Files/Tasks/Settings/Notes/Calculator/Editor/About/System Tools（`user/apps/k2apps/*_gui.c` + `libhepuui`，由 `desk_shell` 拉起 `/bin/*_gui.elf`）；旧内核态 `term64.c` 等仍在构建但不再是 64 位默认桌面路径；浏览器未实现（Dillo 仅规划） |
 | virtio-gpu 虚拟化 | ❌ 不在构建 | 源码不存在 |
 | GOP UEFI 协议 | ❌ 不在构建 | 内核不依赖 UEFI GOP，Stage2 用 VBE 设置 framebuffer |
 
@@ -266,21 +266,26 @@ supersedes: null
 | forktest | `/bin/` | ✅ fork 隔离验证 |
 | sec_test | 可选 `/bin/` | ✅ 安全回归（`make BOOT_SELFTEST=1` 编译开关） |
 | shell64（文本终端） | 内核内置 | ✅ F12 打开 |
-| Hepu Desktop（hpdesk/desktop64） | 内核内置 | ✅ 默认图形 |
+| Hepu Desktop（ring3 `desk_shell`） | `user/apps/desk_shell` → `/bin/udesk64.elf` | ✅ 默认图形；启动失败/退出回落文本控制台 |
 | install64（安装向导） | 镜像 `/bin/` | ✅ MBR+mkfs+引导区+内核拷贝闭环 |
 | mbrtool | `/bin/` | ⚠️ 有历史产物，本轮无 64 位执行日志 |
 
-### 5.2 桌面内置应用（desktop64/hpdesk 内嵌）
-| 应用 | 状态 | 备注 |
-|------|------|------|
-| 文件管理器 | ✅ 可用 | 列表/网格两视图、右键菜单、USB 挂载 |
-| 任务管理器 | ✅ 可用 | 真实进程列表/CPU/MEM/KHEAP/块缓存/网络速率曲线 |
-| 系统设置 | ⚠️ 部分可用 | Settings 窗口/Appearance/Panels 有截图（`desktop-batch4-2026-11-28/07-three-windows.png`）；语言/驱动/文件关联未逐项取证 |
-| 终端 | ✅ 可用 | 命令补全、历史、内核命令集（drv/usb/reg/ps/ifconfig） |
-| 计算器 | ⚠️ 占位 | Dock 渲染但未实现 |
-| 编辑器 | ✅ 可用 | 轻量代码编辑器：16KB 平铺缓冲区/行号/光标/方向键/Ctrl+S 保存（`hs_apps.c` 的 `hs_editor_create()` / `hs_editor_open_file()`；旧文档曾写 `hs_apps.c:2050/2242/2280` 与 `hepushell.c` 第 4792 行，该文件已不存在、行号亦全部漂移，故改记符号名） |
-| 浏览器 | ❌ 占位 | 提示 "App content rebuilding" |
-| 笔记 | ❌ 占位 | 提示 "App content rebuilding" |
+### 5.2 桌面内置应用（ring3 Hepu Desktop）
+`desk_shell` 内置 9 个应用（规格表 `g_app_specs[N_BUILTIN_APPS]`，二进制在 `user/apps/k2apps/`，统一用 `libhepuui` 自绘；支持多语言/全局 100–200% UI 缩放）：
+
+| 应用 | 二进制 | 备注 |
+|------|--------|------|
+| Terminal | `/bin/terminal_gui.elf` | 本地行编辑器、历史、Tab 补全、终端专用黑底绿字配色 |
+| Files | `/bin/files_gui.elf` | 列表/网格双视图、排序/过滤、多选、PNG 缩略图、属性浮层 |
+| Tasks | `/bin/tasks_gui.elf` | 进程/系统采样（`SYS_TASK_SAMPLE`）、Devices、结束任务（`SYS_TASK_KILL`） |
+| Settings | `/bin/settings_gui.elf` | 8 页设置中心（Appearance/Panels/System/About/Display/Accounts/Battery/Input） |
+| Notes | `/bin/notes_gui.elf` | 笔记编辑与本地存储 |
+| Calculator | `/bin/calculator_gui.elf` | 计算器 |
+| Editor | `/bin/editor_gui.elf` | 文本编辑器 |
+| About | `/bin/about_gui.elf` | 关于本机（DESKTOP 行 `HPDESK RING3 - /BIN/UDESK64.ELF`） |
+| System Tools | `/bin/systools_gui.elf` | 设备/磁盘/日志/注册表/时钟（`SYS_SYSTOOLS`） |
+
++ 外部 HUG3 应用由启动器按安装注册表拉起（最多 16 个）；浏览器未实现（Dillo 仅规划）。
 
 ### 5.3 Rust 用户态 ❌ 未接入构建
 - `user/rust/` 目录下有 15+ crate（app-store、file-server、net-server 等）
@@ -291,14 +296,15 @@ supersedes: null
 | 功能 | 状态 | 备注 |
 |------|------|------|
 | DHCP 自动联网 | ✅ | 桌面主循环 `dhcp64_poll` |
-| HTTP 客户端（明文） | ✅ | `net64_http.c` |
-| DNS 解析 | ✅ | `net64_dns.c`，IP 字面量直返 |
+| HTTP/1.1 客户端（明文） | ✅ | `net64_http.c`：GET/POST/HEAD、302、chunked |
+| DNS 解析 | ✅ | `net64_dns.c`（A/AAAA/CNAME/PTR/TXT/MX/NS/SRV、抗投毒基线），IP 字面量直返 |
 | TLS/HTTPS | ⚠️ TLS1.2 + HTTPS GET 已打通；编译期锚为空，可运行期补 CA | 同 3.4：`tls12_client.c` 真实实现，2026-12-02 QEMU e1000 + slirp 对 `openssl s_server` 完成 TLS1.2 握手，并经 `net64_http` HTTPS 路由解出 `[HTTP-E2E] status=200 bytes=1690`；证据 [`evidence-p1-https-2026-12-02`](../status/evidence-p1-https-2026-12-02/README.md)。`net64_http` 支持 `https://`/默认 443 与 GET；编译期空锚、RSA-GCM-only、HTTPS POST 未支持；`/cfg/tls-ca.der` 运行期锚见 2026-12-08 证据。2026-12-09 64 位 `logd` 另接 `SYS_SYSLOG_TLS_SEND(242)`，配置第三段 `tls`，每条报文一条 TLS1.2 短会话；32 位仍无 TLS |
 | FTP/SMTP/POP3/WebSocket | ❌ 不在 64 位构建 | WebSocket 仅 32 位遗留树 `kernel/net/websocket.c`；FTP/SMTP/POP3 仅用户态样例 `user/apps/{ftp,smtp,pop3}_client/`，未编入构建 |
 
 ### 5.5 第三方库 ❌ 未接入
 - **zlib / libpng / libjpeg**：源码在 `user/third_party/{zlib,libpng,libjpeg}/`，但 `user/Makefile` 未编入、用户态 ELF 不链接任何第三方库
 - 用户态链接脚本 `user/user.ld` 只有内置 syscall stub
+- 另：壁纸/图标解码不靠这些库——内核自带 `png64.c`/`jpeg64.c`，ring3 桌面自带 `wp_png.c` 与 `wp_jpeg.c`（`third_party/stb/stb_image.h`，只编 JPEG 部分）
 
 ---
 
@@ -340,11 +346,11 @@ bash tools/make_single_img64.sh
 
 | 参数 | 值 | 来源 |
 |------|-----|------|
-| 内核大小 | 约 4-6 MB | `ls -lh build_x86_64/hepu-kernel64.bin` |
-| 代码规模 | 100+ C 文件 + 3 ASM | Makefile C_SOURCES/ASM_SOURCES |
+| 内核大小 | 约 1.0–1.3 MB（2026-12-28 构建 1,065,528 B） | `ls -l build_x86_64/hepu-kernel64.bin` |
+| 代码规模 | 188 个 C 文件 + 4 个 ASM | Makefile C_SOURCES/ASM_SOURCES |
 | 最大物理内存 | 依赖 stage2 E801 探测（实测 2GB 正常） | `pmm64_init` |
 | 进程表上限 | 固定槽位 | `process64_full.c` |
-| 默认分辨率 | 800×600 或 1024×768 | VBE 模式 |
+| 默认分辨率 | 800×600 起，1024×768 / 1080p / 4K 等由 M70 模式表与 EDID 决定，可运行时切换 | VBE 模式 / SYS_DISPLAY SET_MODE |
 | 块缓存 | 256 槽 × 512B | `blk_cache64.c` |
 | swap 槽 | 512 × 4KB = 2MB | `swap64.c` |
 | socket 池 | 固定数组 | `socket64.c` |
@@ -379,11 +385,11 @@ bash tools/make_single_img64.sh
 1. **NVMe**、**UHCI（USB 1.1）** — 仅 32 位遗留树有源码（`kernel/drivers/nvme.c`、`kernel/drivers/usb/uhci.c`），未编入 64 位 Makefile；**virtio-gpu** 仓库内无源码
 2. **VFS 抽象层** — 64 位常规路径已接入 `vfs64*.c`；ioctl/mmap、多文件系统后端、getdents 的 fd→路径映射仍属 P3-6 后续（`docs/design/VFS64.md`）
 3. **fscrypt / 加密文件系统** — 仅 32 位遗留树 `kernel/fs/fscrypt.c`，未编入 64 位构建
-4. **IPv6** — 只有 IPv4，仓库内无 IPv6 源码
+4. **IPv6 边界** — IPv6/ICMPv6/NDP 主体已落地（`net64_ipv6.c`/`net64_udp6.c`）；未做 DHCPv6、出站 IPv6 分片、IPsec ESP，RDNSS 未接入 DNS 解析器（`docs/status/IPV6_FULL_P1_1_2026-12-19.md`）
 5. **HTTPS 公共信任与 TLS1.3** — TLS1.2 RSA-GCM 的 `https://` GET 路由已打通（`docs/status/evidence-p1-https-2026-12-02/`）；生产默认 `tls12_trusted_ca.h` 仍为空锚，但可在 `/cfg/tls-ca.der` 放一张 DER CA 作为运行期信任锚（2026-12-08 已验证）。公共站点若不链到该单张根 CA 仍会失败；TLS1.3/ECDHE/ECDSA/ALPN、HTTPS POST 未做。crypto 套件（AES/SHA/RSA/X509）已编入，见 3.6
 6. **WebSocket / FTP / SMTP / POP3** — WebSocket 仅 32 位遗留树；FTP/SMTP/POP3 仅用户态样例，均未编入 64 位构建
 7. **蓝牙 HCI/L2CAP/HID-over-GATT** — 仅 32 位遗留树 `kernel/net/{bluetooth,bt2,bt_gatt,hci,l2cap,rfcomm}.c`，64 位无 `usb64_bt.c`，未接入
-8. **IPC 信号量/共享内存/消息队列/互斥锁** — 64 位未实现（`kernel/ipc/ipc_sem.c`/`ipc_mutex.c`/`ipc_fifo.c` 仅 32 位遗留）；64 位仅有命名通道服务 `hsipc.c`，非 POSIX IPC
+8. **IPC** — 64 位已有最小 SysV 共享内存（`sysv_shm.c`，XShm 路径）与 SysV 信号量（`sysv_sem.c`，steamcmd 路径）；消息队列与完整 POSIX IPC 未做
 9. **Secure Boot 签名验证** — 仓库内无源码，引导器不传签名校验
 10. **Rust 用户态打包** — `user/rust/` 有 crate，但 `user/Makefile` 未接 cargo、镜像脚本不打包 Rust 产物
 11. **第三方库（zlib/libpng/libjpeg）** — 源码在 `user/third_party/`，未编入用户态构建

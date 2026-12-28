@@ -2,7 +2,7 @@
 title: 赫普OS 文档索引
 status: active
 sys_version: 0.69.1
-updated: 2026-12-27
+updated: 2026-12-28
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
 ---
@@ -17,12 +17,10 @@ source_of_truth: frontmatter of docs/*
 ## architecture
 
 - [ANTI_BURDEN](architecture/ANTI_BURDEN.md)
-- [ARCHITECTURE_LAYERS](architecture/ARCHITECTURE_LAYERS.md)
 - [BOOT_FLOW](architecture/BOOT_FLOW.md)
 - [BRAND_GUIDE](architecture/BRAND_GUIDE.md)
 - [赫普OS 系统设计（现行）](architecture/DESIGN.md)
 - [DESKTOP_INTERFACE](architecture/DESKTOP_INTERFACE.md)
-- [DESKTOP_SHELL](architecture/DESKTOP_SHELL.md)
 - [GRAPHICS](architecture/GRAPHICS.md)
 - [GRAPHICS_BOUNDARY](architecture/GRAPHICS_BOUNDARY.md)
 - [GRAPHICS_STACK](architecture/GRAPHICS_STACK.md)
@@ -38,9 +36,11 @@ source_of_truth: frontmatter of docs/*
 - [VISUAL_SPEC](architecture/VISUAL_SPEC.md)
 - [WINDOW_LAYOUT_SYSTEM](architecture/WINDOW_LAYOUT_SYSTEM.md)
 
-**历史 / 参考 / 冻结（1）**
+**历史 / 参考 / 冻结（3）**
 
+- [ARCHITECTURE_LAYERS](architecture/ARCHITECTURE_LAYERS.md) `(historical)`
 - [ARM64_REALBOARD_EVAL](architecture/ARM64_REALBOARD_EVAL.md) `(draft-evaluation)`
+- [DESKTOP_SHELL](architecture/DESKTOP_SHELL.md) `(historical)`
 
 ## design
 
@@ -191,6 +191,7 @@ source_of_truth: frontmatter of docs/*
 - [HUG3 工具链 D1 进度（2026-12-26）](status/DEV_D1_HUG3_TOOLCHAIN_2026-12-26.md)
 - [D2a 外部 HUG3 应用新侧栏网格复测（2026-12-26）](status/DEV_D2A_GRID_RETEST_2026-12-26.md)
 - [HUG3 安装/启动端 D2 进度（2026-12-26）](status/DEV_D2_RUNAPP_DESKTOP_2026-12-26.md)
+- [文档时效体检与校正（2026-12-28）](status/DOC_DRIFT_AUDIT_2026-12-28.md)
 - [F0 状态：干净 G2 基线镜像修复与 SMP2 两连跑验证（2026-12-22）](status/F0_CLEAN_BASELINE_2026-12-22.md)
 - [G0 / I1 状态：Xash 会话脚本与真 hepkg（2026-12-21）](status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md)
 - [G1 / I2 部分状态：桌面启动器进入 CS 1.6 并恢复桌面（2026-12-21）](status/G1_XASH_DESKTOP_LAUNCH_2026-12-21.md)
@@ -208,10 +209,19 @@ source_of_truth: frontmatter of docs/*
 - [P1-3 Files 基础增强、Notes 与 Calculator 对齐](status/HPDESK_P1_3_FILES_NOTES_CALC_2026-12-27.md)
 - [P1-4 Tasks 内核 CPU/MEM 采样与列表排序](status/HPDESK_P1_4_TASKS_SAMPLE_2026-12-27.md)
 - [P2-1a Tasks P2 详情（双标签/四曲线/规格行/Devices/PID 结束）](status/HPDESK_P2_1A_TASKS_DETAIL_2026-12-27.md)
-- [P2-1b Files 高级（多标签/目录树/快捷目录/递归搜索/拖拽）与 JPEG 解码/壁纸](status/HPDESK_P2_1B_FILES_ADVANCED_2026-12-27.md)
+- [P2-1b Files 高级能力（多标签/目录树/快捷目录/递归搜索/拖拽）与 JPEG 解码/壁纸](status/HPDESK_P2_1B_FILES_ADVANCED_2026-12-27.md)
+- [P2-2 窗口管理高级版（32 窗口/9 工作区/六布局与规则）与滚轮输入 ABI](status/HPDESK_P2_2_WINDOW_MANAGER_ADVANCED_2026-12-27.md)
+- [P3 desk_shell 每应用布局规格与能力闸门（规格表 / 默认最小尺寸 / 全屏能力位 / 启动器与 Dock rank）](status/HPDESK_P3_APP_LAYOUT_SPECS_2026-12-28.md)
+- [P3 控制中心 100%/200% 三页复验与 Audio 卡片裁切修复](status/HPDESK_P3_CC_200_READABILITY_2026-12-28.md)
+- [P3 Settings 占位文案清理、Battery 固定电源计划行与窄窗页脚可读性](status/HPDESK_P3_CLEANUP_COMPACT_2026-12-28.md)
+- [P3 desk_shell 灵动岛展开态（点击打开 / 360×120 缓动 / 时间·日期·天气·CPU·MEM·WiFi）](status/HPDESK_P3_DYNAMIC_ISLAND_EXPANDED_2026-12-28.md)
+- [P3 Tasks 200% TILE 极小窗布局与 Devices/PID 可用性](status/HPDESK_P3_TASKS_TINY_2026-12-28.md)
+- [P3 系统托盘 >12 行滚动与跨工作区聚焦自动化（验证收口）](status/HPDESK_P3_TRAY_SCROLL_2026-12-28.md)
+- [P3 desk_shell 配置驱动面板几何/字号（/etc/hepushell/config.hsqml UI 键）](status/HPDESK_P3_UI_CONFIG_GEOMETRY_2026-12-28.md)
 - [hpdesk 外观 S2b③b：PNG 图片壁纸、五种真实布局与 STRETCH（2026-12-26）](status/HPDESK_PNG_WALLPAPER_RING3_2026-12-26.md)
 - [S4 收口：Hepu Desktop（hpdesk）最终命名落地与 64 位内核态 hpdesk 退役](status/HPDESK_S4_CLOSURE_2026-12-27.md)
 - [hpdesk 外观 S2d：ring3 完整设置中心 8 页壳与 Appearance 真实后端（2026-12-26）](status/HPDESK_SETTINGS_S2D_RING3_2026-12-26.md)
+- [P2-3 系统托盘、控制中心三页、Panels 双开关与 EDID 自动缩放](status/HPDESK_SHELL02_TRAY_CONTROL_CENTER_2026-12-28.md)
 - [hpdesk 能力迁入 S3a：ring3 顶栏实时状态、控制中心、通知中心与电源菜单](status/HPDESK_SHELL_S3A_RING3_2026-12-26.md)
 - [hpdesk 能力迁入 S3b（切片 2）：ring3 图形 OOBE 首启向导 + SYS_AUTH ABI 2](status/HPDESK_SHELL_S3B2_OOBE_RING3_2026-12-27.md)
 - [hpdesk 能力迁入 S3b（切片 3）：Settings Accounts 真实后端 + 登录账户切换 + SYS_AUTH ABI 3](status/HPDESK_SHELL_S3B3_ACCOUNTS_RING3_2026-12-27.md)
@@ -232,6 +242,8 @@ source_of_truth: frontmatter of docs/*
 - [hpdesk 外观迁入 S2b③a：字体/图标/光标与桌面几何收口（2026-12-26）](status/HPDESK_SKIN_S2B3_FONT_ICON_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2b：壁纸/布局持久化与主题联动（2026-12-26）](status/HPDESK_SKIN_S2B_RING3_2026-12-26.md)
 - [hpdesk 外观迁入 S2a：统一标题栏与主题同步（2026-12-26）](status/HPDESK_SKIN_S2_RING3_2026-12-26.md)
+- [P2-2 后续修复：任务栏贴底/Dock 让位、Tasks 窄宽页脚与 200% 三窗按钮](status/HPDESK_TASKBAR_DOCK_FOOTER_FIX_2026-12-28.md)
+- [终端黑色半透明配色与中性黑标题栏（hpdesk / ring3）](status/HPDESK_TERMINAL_DARK_SCHEME_2026-12-28.md)
 - [hpdesk 能力迁入 S2g：内置应用真实 resize/reflow，平铺/贴靠/最大化/全屏不再拉伸](status/HPDESK_TILE_REFLOW_S2G_RING3_2026-12-26.md)
 - [hpdesk 外观 S2b③a+：顶栏显示模式 FULL/COMPACT/HIDDEN 可切换与持久化（2026-12-26）](status/HPDESK_TOPBAR_DISPLAY_MODES_RING3_2026-12-26.md)
 - [hpdesk 窗口管理与工作区 S2e：ring3 桌面 16 窗口/贴靠平铺/切换器/全屏/4 工作区/右键菜单（2026-12-26）](status/HPDESK_WINDOW_MANAGER_S2E_RING3_2026-12-26.md)

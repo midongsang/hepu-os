@@ -1,14 +1,17 @@
 ---
 title: DESKTOP_SHELL
-status: active
+status: historical
 sys_version: 0.69.1
-updated: 2026-12-03
+updated: 2026-12-28
 owner: architecture
 source_of_truth: null
 supersedes: null
+superseded_by: ["../status/HPDESK_S4_CLOSURE_2026-12-27.md", "../planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md"]
 ---
 
 # Hepu OS 桌面外壳开发指南（参考 Clavis Shell 实现）
+
+> ⚠️ **已归档（2026-12-28 校对，原文未改）**：本文是 2026-10-22 为内核态 hpdesk 写的开发指南（正文引用的 `hpdesk.c`/`hs_ui.c`/`hs_apps.c` 后来描述的是已退役的 64 位内核态桌面）。S4（2026-12-27）起 64 位默认桌面是 ring3 `desk_shell`（Hepu Desktop，`/bin/udesk64.elf`），外观/能力迁入记录见 `docs/planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md` 与 `docs/status/HPDESK_S4_CLOSURE_2026-12-27.md`；现状见 `OVERVIEW.md`。
 
 > 分层职责（gfx64 / hpdesk / hsqml / hs_apps 各管什么、终端在哪一层）见 [ARCHITECTURE_LAYERS.md](ARCHITECTURE_LAYERS.md)。
 

@@ -2,7 +2,7 @@
 title: KERNEL
 status: active
 sys_version: 0.69.1
-updated: 2026-12-03
+updated: 2026-12-28
 owner: architecture
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: null
@@ -17,7 +17,7 @@ supersedes: null
 > 一族被 `storage_hal64.c` 真正统一接入；`cpu_ops` / `irq_ops` / `input_ops` 多为薄封装或直调函数。
 > 另两处与"分层"相关的现状偏差，请先读 `DESIGN.md` 约束一注记与 `planning/MODULARITY.md`：
 > ① 兼容层（`services/compat/*`、`linux_map[350]`；`f3b3c78` 由 `kernel/compat/` 迁出）**编在内核里**，不是独立上层服务；
-> ② 桌面（`gfx64`→`hpdesk`/`desktop64`→`hs_apps`）也在内核里，ring3 没有窗口/输入契约。
+> ② 64 位桌面自 S4（2026-12-27）起已迁到 ring3：`user/apps/desk_shell`（`/bin/udesk64.elf`，对外名 Hepu Desktop）；内核只保留 `desk_udesk.c`/`desk_runtime.c`/`desk_surface.c`/`desktop64.c`（初始化与启动）及窗口/输入 syscall，内核态旧 `hpdesk.c` 已退出 64 位构建（仅 32 位兜底）。
 
 ## 一、64位内核分层架构
 
@@ -78,12 +78,12 @@ supersedes: null
 | 内核上层 | 地址空间隔离 | `aspace_ops` | `user_aspace64.c`（每进程私有 PML4/PDPT，默认开启 `HEPU_USER_ISOLATION=1`） |
 | 内核上层 | 进程管理 | `process_ops` | `process64_full.c`（fork/waitpid/wait4；execve 走 spawn 语义）；clone 单核线程已启用，跨核边界见 SEC-02 |
 | 内核上层 | 系统调用（入口壳） | - | `syscall64_simple.c`（MSR_STAR/LSTAR/SFMASK 初始化 + `syscall_handler_64` 入口壳 → **调 full.c 的 dispatch**） |
-| 内核上层 | 系统调用（完整表） | `syscall_ops` | `syscall64_full.c`（`syscall_table[SYSCALL_MAX]` 100+ wrap 函数 + `linux_map[350]` 兼容翻译表，按进程 `env_type` 判定） |
+| 内核上层 | 系统调用（完整表） | `syscall_ops` | `syscall64_full.c`（`syscall_table[SYSCALL_MAX]`，SYS_MAX=270；154 项已注册 + `linux_map[350]` 兼容翻译表，按进程 `env_type` 判定；统计以 `specs/SYSCALL_ABI.md` 为准） |
 | 内核上层 | ELF64 装载 | - | `elf64.c`（边界检查 + 规范入口 + 栈 16 对齐 + PIE/ET_DYN）；PT_INTERP 解释器由 `user_process.c:1938-2128` 加载入库区并切换入口 |
 | 内核上层 | 文件系统 | `fs_ops` | `ext2_64.c` + `ext2_algo.c`（多挂载 slot + 自动 mkfs + 根分区自动扩展） |
-| 内核上层 | 网络协议栈 | `net_ops` | `net64_*.c`（ARP/IP/ICMP/UDP/TCP/DHCP/DNS/HTTP 明文 + socket64） |
+| 内核上层 | 网络协议栈 | `net_ops` | `net64_*.c`（Ethernet/ARP/IPv4/ICMP/UDP/TCP/IPv6/ICMPv6/UDPv6/DHCP/DNS/HTTP1.1 + socket64 + TLS1.2 客户端） |
 | 内核上层 | 图形子系统 | `gfx_ops` | `gfx64.c` + `font64.c` + `ttf64.c` + `cjk_font_data.c`；`gfx_algo.c` 编入但 0 调用方，不作为当前实现 |
-| 内核上层 | 桌面环境 | - | `desktop64.c` + `kernel/shared/desktop/hpdesk.c` + `hs_ui.c`（Dock/面板/控制中心/启动器/窗口管理）；`hepushell.c` 不存在 |
+| 内核上层 | 桌面环境 | - | ring3 `user/apps/desk_shell`（9 个内置应用在 `user/apps/k2apps`，`libhepuui` 绘制）；内核侧 `desk_udesk.c` + `desk_runtime.c` + `desk_surface.c` + `desktop64.c`；旧 `hpdesk.c`/`hs_ui.c`/`hs_apps.c` 不再编入 64 位 |
 | 基础库 | libc | 标准函数 | `lib64.c` + `lib_shared.c` |
 
 ## 三、接口版本化规则
@@ -127,14 +127,14 @@ struct scheduler_ops scheduler_v2_ops = { ... };
 - 一旦标记稳定，不能随意增删字段、调整对齐
 - 破坏性修改需要版本大升级
 
-### 4.3 当前 64 位系统调用表（0.64.0）
+### 4.3 当前 64 位系统调用表
 
 系统调用分两路处理：
 - **原生 Hepu ABI**：`syscall64_full.c` 中 `syscall_table[SYSCALL_MAX]`，按进程 `env_type == ENV_NATIVE` 时直接命中
 - **Linux x86_64 兼容**：`linux_map[350]` 翻译表（`number` 经 `linux_map[number]` 映射后查 `syscall_table`），按进程 `env_type == ENV_LINUX_COMPAT` 时触发
 
 > **完整 syscall 清单**见 `specs/SYSCALL_ABI.md`（由 `tools/gen_syscall_doc.py` 从 `syscall64_full.c` 函数体自动生成）。
-> 当前 **111 个注册表项 = 65 项语义实现 + 36 项外部实现 + 10 项明确 ENOSYS + 0 个纯桩**。注册不等于可用；下表只列关键类别。
+> 当前 **154 个注册表项 = 113 项语义实现 + 39 项外部实现 + 2 项明确 ENOSYS + 0 个纯桩**（0.69.1 提交态；`SYS_MAX=270`）。注册不等于可用；下表只列关键类别。
 
 | 类别 | 覆盖的 syscall | 源码落点 | 备注 |
 |------|---------------|---------|------|
@@ -146,7 +146,7 @@ struct scheduler_ops scheduler_v2_ops = { ... };
 | 信号 | kill / tgkill / sigaction / rt_sigreturn / sigprocmask | `sigaction` 保存 handler 与 `sa_restorer`；投递在用户栈构造 `hepu_sigframe64_t`，restorer 发 `rt_sigreturn` 后恢复完整现场；`sigprocmask` 已由 SYS-04b 接进程屏蔽字与 fork 继承；`sa_mask` 已在 handler 期间叠加、`rt_sigreturn` 恢复旧屏蔽字 |
 | 内存 | mmap / munmap / mprotect / brk / mremap / mlock / madvise | `fs_mm_sys.c` / `syscall64_full.c` | `mlock` 逐页校验映射并置 `PAGE_LOCKED` 锁定位，P1-4 换出扫描跳过锁定页；`madvise` 支持 NORMAL/RANDOM/SEQUENTIAL/WILLNEED 与 `MADV_PAGEOUT`，DONTNEED 明确 EINVAL；`mremap` 已接：原地收缩，增长需 `MREMAP_MAYMOVE` 并复制旧页，`MREMAP_FIXED` 目标须未映射；mmap 起始 0x50000000，writable+NX |
 | 时间 | time / sleep / gettimeofday / clock_gettime / clock_getres / clock_nanosleep | | REALTIME=RTC Unix epoch，MONOTONIC=PIT uptime；nanosleep 支持相对与 TIMER_ABSTIME |
-| 网络 | socket / connect / bind / listen / accept / sendto / recvfrom / shutdown / setsockopt / getsockopt / getsockname / getpeername / socketpair / select / pselect6 | | socket 组已由 SYS-01 接 `socket64` 本机 loopback；select 已接 pselect 核心 |
+| 网络 | socket / connect / bind / listen / accept / sendto / recvfrom / shutdown / setsockopt / getsockopt / getsockname / getpeername / socketpair / select / pselect6 | `socket64.c` | 双栈 AF_INET/AF_INET6、UDP/TCP，loopback 与 e1000 路径已验收（`docs/status/NET64_STACK_2026-12-18.md`）；select 已接 pselect 核心 |
 | POSIX 杂项 | sched_yield / ioctl / umask / arch_prctl / newuname / sysinfo / getrusage / getrandom | | ioctl 支持 TIOCGWINSZ、管道/stdin FIONREAD，其余 ENOSYS |
 | 兼容层 | exit_group / set_tid_address / set_robust_list / rseq | | set_tid_address 返回 pid，clear_child_tid 未实现；set_robust_list/rseq 明确 ENOSYS |
 | 内核私有 | ps / net_stats / reboot / disk_read / disk_write / mkfs | ps=200；disk_read/write 需 PID=0；mkfs 需 0x4D4B4653 魔数 |
@@ -193,7 +193,7 @@ struct storage_ops {
 - 不允许为某一块板子在核心代码加 `#ifdef BOARD_XXX`
 - 废弃驱动放在 `drivers/legacy/` 目录，默认不编译
 
-### 5.3 当前64位驱动状态（0.64.0）
+### 5.3 当前64位驱动状态
 - ✅ IDE/PATA驱动：`ide64.c`，PIO 模式
 - ✅ AHCI SATA驱动：`ahci64.c`，BAR5 高区 MMIO + storage_hal 接入
 - ✅ 键盘驱动：`keyboard64.c`，PS/2 8042 IRQ1（读-改-写配置字节 bit0 + 0xF4 开扫描）

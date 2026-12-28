@@ -1,14 +1,17 @@
 ---
 title: ARCHITECTURE_LAYERS
-status: active
+status: historical
 sys_version: 0.69.1
-updated: 2026-11-11
+updated: 2026-12-28
 owner: architecture
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: null
+superseded_by: ["../status/HPDESK_S4_CLOSURE_2026-12-27.md"]
 ---
 
 # 图形与桌面分层架构
+
+> ⚠️ **已归档（2026-12-28 校对，原文未改）**：本文描述的是 64 位**内核态旧 hpdesk** 桌面栈（`hpdesk.c`/`hs_apps.c`/`hs_ui.c`/`hsqml.c`/`desktop64.c` 主循环）。S4（2026-12-27）起 64 位内核态 hpdesk 已退役，默认桌面是 ring3 `desk_shell`（Hepu Desktop，`/bin/udesk64.elf`），源码 `user/apps/desk_shell` + `user/libhepuui` + `user/apps/k2apps`。现状见 `docs/status/HPDESK_S4_CLOSURE_2026-12-27.md` 与 `docs/architecture/OVERVIEW.md`。
 
 > 本文回答一个常见混淆：**谁在画像素，谁在摆界面，终端到底在哪一层。**
 > 命名变更：`hepushell` 已重命名为 `hpdesk`（2026-11-11），详见文末。
