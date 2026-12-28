@@ -1,0 +1,177 @@
+--- /tmp/head-orig.c	2026-12-29 00:21:01.956872122 +0800
++++ /tmp/pipe-fix-head-only.c	2026-12-29 00:20:38.947158600 +0800
+@@ -413,11 +413,13 @@
+ #define PIPE_BUF_SIZE 4096
+ typedef struct {
+     int used;
++    uint32_t gen;              /* 槽位每次分配递增，回滚时识别槽位是否被复用 */
+     uint8_t data[PIPE_BUF_SIZE];
+     int head, tail;
+     int readers, writers;
+ } pipe_t;
+ static pipe_t g_pipes[MAX_PIPES];
++static uint32_t g_pipe_gen;
+ 
+ /* 安全修复：文件描述符表按用户进程槽位隔离。
+  * 旧实现是全局单表，任意进程可对其他进程打开的 fd 做 read/write/close/lseek。
+@@ -3527,70 +3529,112 @@
+     return sys_stat(path, (void *)(uintptr_t)statbuf);
+ }
+ 
++/* OPEN-FS-PIPE-RACE-01：copy_to_user 失败后的回滚。
++ * 只释放仍属于本管道（fd 表项匹配 pslot 且管道 generation 一致）的槽位；
++ * 锁序与 close/dup/fork 一致（g_fd_lock -> g_pipe_lock，经 fd_release_desc_locked
++ * 内部取管道锁），避免并发 close/槽位重置后误清已复用的新 fd/管道。 */
++static void pipe_rollback_pair(int ti, int rfd, int wfd, int pslot, uint32_t gen)
++{
++    if (pslot < 0 || pslot >= MAX_PIPES) return;
++    uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
++    g_fd_lock_holder = ti;
++    if (g_pipes[pslot].used && g_pipes[pslot].gen == gen) {
++        int fds[2] = { rfd, wfd };
++        for (int k = 0; k < 2; k++) {
++            int fd = fds[k];
++            if (sys_files_tbl[ti][fd].used &&
++                sys_files_tbl[ti][fd].is_pipe &&
++                sys_files_tbl[ti][fd].pipe_buf == pslot) {
++                fd_release_desc_locked(ti, fd);
++                sys_files_tbl[ti][fd].used = 0;
++                sys_files_tbl[ti][fd].is_pipe = 0;
++                sys_files_tbl[ti][fd].pipe_buf = -1;
++                sys_files_tbl[ti][fd].fd_flags = 0;
++                sys_files_tbl[ti][fd].status_flags = 0;
++            }
++        }
++    }
++    g_fd_lock_holder = -1;
++    spinlock_unlock_irqrestore(&g_fd_lock, f);
++}
++
+ /* sys_pipe: 创建管道, fds[0]=读端 fds[1]=写端 */
+ static int64_t sys_pipe_ex(int *fds, int flags) {
+     /* Linux pipe2(2) 的 O_NONBLOCK/O_CLOEXEC 必须落到 fd 状态：
+      * Xorg 用 pipe2(O_NONBLOCK|O_CLOEXEC) 建信号自管道后立刻 read 排空；
+      * 旧 wrapper 忽略 flags，空管道 read 阻塞在 hlt，Xorg 启动即卡死。 */
+     if (flags & ~(00004000 | 02000000)) return HEPU_EINVAL;
+-    /* 安全修复：fds 是用户指针，旧实现仅查地址范围就内核态直写，
+-     * SMAP 开启或页未映射时 ring0 写用户地址 → #PF → 整机 hlt。
+-     * 一律走 copy_to_user（含范围+逐页映射校验+STAC）。 */
+-    int pid = -1;
++
++    int ti = fd_table_index();
++    int pslot = -1, rfd = -1, wfd = -1;
++    uint32_t gen = 0;
++
++    /* OPEN-FS-PIPE-RACE-01: 管道槽表与 fd 表必须在同一临界区分配/初始化，
++     * 锁序 g_fd_lock -> g_pipe_lock（与 close/dup/fork 的 pipe_ref_locked 一致）。
++     * copy_to_user 留在锁外，失败时由 pipe_rollback_pair 二次加锁安全回滚。 */
++    uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
++    g_fd_lock_holder = ti;
++    uint64_t pf = spinlock_lock_irqsave(&g_pipe_lock);
++
+     for (int i = 0; i < MAX_PIPES; i++) {
+-        if (!g_pipes[i].used) { pid = i; break; }
++        if (!g_pipes[i].used) { pslot = i; break; }
++    }
++    if (pslot >= 0) {
++        /* 必须从 FS_FD_STDIO_RESERVED(3) 开始: 0/1/2 是 stdio 保留槽位。
++         * 旧实现从 0 开始，管道读端拿到 fd 0 会被 sys_read 当 stdin 阻塞，
++         * 写端拿到 fd 1 会把内容镜像到串口（rwprobe 暴露过 [0,1]）。 */
++        for (int i = FS_FD_STDIO_RESERVED; i < MAX_FILES; i++) {
++            if (!sys_files_tbl[ti][i].used) {
++                if (rfd < 0) rfd = i;
++                else { wfd = i; break; }
++            }
++        }
++    }
++    if (pslot < 0 || rfd < 0 || wfd < 0) {
++        spinlock_unlock_irqrestore(&g_pipe_lock, pf);
++        g_fd_lock_holder = -1;
++        spinlock_unlock_irqrestore(&g_fd_lock, f);
++        return -1;
+     }
+-    if (pid < 0) return -1;
+ 
+-    /* 找两个空闲fd。
+-     *
+-     * 必须从 3 开始: 0/1/2 是 stdio 保留槽位(FS_FD_STDIO_RESERVED, 见 fs_sys.h)。
+-     * 旧实现从 0 开始, 管道读端拿到 fd 0 -> sys_read 的 `if (fd == 0)` 分支
+-     * 把它当 stdin 处理, 阻塞在 hlt 等键盘 -> 进程永久挂死; 写端拿到 fd 1 ->
+-     * write 直接把内容镜像到串口, 管道从未被使用。这条缺陷是 rwprobe 用例
+-     * 暴露出来的(pipe fds = [0, 1]), 与第 3 批 open 踩的坑是同一个。 */
+-    int rfd = -1, wfd = -1;
+-    for (int i = 3; i < MAX_FILES; i++) {
+-        if (!sys_files[i].used) {
+-            if (rfd < 0) rfd = i;
+-            else { wfd = i; break; }
+-        }
+-    }
+-    if (rfd < 0 || wfd < 0) return -1;
+-
+-    g_pipes[pid].used = 1;
+-    g_pipes[pid].head = g_pipes[pid].tail = 0;
+-    g_pipes[pid].readers = 1;
+-    g_pipes[pid].writers = 1;
+-
+-    sys_files[rfd].used = 1;
+-    sys_files[rfd].is_pipe = 1;
+-    sys_files[rfd].pipe_buf = pid;
+-    sys_files[rfd].mode = 0;
+-    sys_files[rfd].desc = -1;
+-    sys_files[rfd].offset = 0;
+-    sys_files[rfd].fd_flags = (flags & 02000000) ? 1 : 0;
+-    sys_files[rfd].status_flags = (flags & 00004000) ? 00004000 : 0;
++    gen = ++g_pipe_gen;
++    if (gen == 0) gen = ++g_pipe_gen;
++    g_pipes[pslot].used = 1;
++    g_pipes[pslot].gen = gen;
++    g_pipes[pslot].head = g_pipes[pslot].tail = 0;
++    g_pipes[pslot].readers = 1;
++    g_pipes[pslot].writers = 1;
++
++    sys_files_tbl[ti][rfd].used = 1;
++    sys_files_tbl[ti][rfd].is_pipe = 1;
++    sys_files_tbl[ti][rfd].pipe_buf = pslot;
++    sys_files_tbl[ti][rfd].mode = 0;
++    sys_files_tbl[ti][rfd].desc = -1;
++    sys_files_tbl[ti][rfd].offset = 0;
++    sys_files_tbl[ti][rfd].fd_flags = (flags & 02000000) ? 1 : 0;
++    sys_files_tbl[ti][rfd].status_flags = (flags & 00004000) ? 00004000 : 0;
+     /* 复用 fd 槽位必须清空旧 path：sys_read 在管道分支之前先按 path 分流
+      * /proc、/dev/tty、/dev/input 等特殊文件。若该槽位此前 open 过
+      * /proc/cpuinfo 等路径，残留 path 会把 pipe read 劫持到旧伪文件。 */
+-    sys_files[rfd].path[0] = 0;
+-    sys_files[wfd].used = 1;
+-    sys_files[wfd].is_pipe = 1;
+-    sys_files[wfd].pipe_buf = pid;
+-    sys_files[wfd].mode = 1;
+-    sys_files[wfd].desc = -1;
+-    sys_files[wfd].offset = 0;
+-    sys_files[wfd].fd_flags = (flags & 02000000) ? 1 : 0;
+-    sys_files[wfd].status_flags = (flags & 00004000) ? 00004000 : 0;
+-    sys_files[wfd].path[0] = 0;
++    sys_files_tbl[ti][rfd].path[0] = 0;
++    sys_files_tbl[ti][wfd].used = 1;
++    sys_files_tbl[ti][wfd].is_pipe = 1;
++    sys_files_tbl[ti][wfd].pipe_buf = pslot;
++    sys_files_tbl[ti][wfd].mode = 1;
++    sys_files_tbl[ti][wfd].desc = -1;
++    sys_files_tbl[ti][wfd].offset = 0;
++    sys_files_tbl[ti][wfd].fd_flags = (flags & 02000000) ? 1 : 0;
++    sys_files_tbl[ti][wfd].status_flags = (flags & 00004000) ? 00004000 : 0;
++    sys_files_tbl[ti][wfd].path[0] = 0;
++
++    spinlock_unlock_irqrestore(&g_pipe_lock, pf);
++    g_fd_lock_holder = -1;
++    spinlock_unlock_irqrestore(&g_fd_lock, f);
+ 
+     /* 写回用户空间；失败则回滚已分配的管道与 fd，避免泄漏 */
+     if (copy_to_user(&fds[0], &rfd, sizeof(int)) != 0 ||
+         copy_to_user(&fds[1], &wfd, sizeof(int)) != 0) {
+-        g_pipes[pid].used = 0;
+-        sys_files[rfd].used = 0;
+-        sys_files[wfd].used = 0;
++        pipe_rollback_pair(ti, rfd, wfd, pslot, gen);
+         return -1;
+     }
+     return 0;

@@ -262,3 +262,11 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **修改**：`bs=ext2_block_size`、`ppb=bs/4`，`max_blocks` 用 uint64，一级/二级界限与二/三级索引全部按 `ppb` 推导；块偏移/写长/清零用 `bs`。与 `ext2_64_write_file_offset_inner`/共享读路径统一；未改 offset 路径与用户态 `SYS_WRITE`。
 - **验证**：`14bff57d` 干净副本仅替换 `ext2_64.c` 后 64 位内核 rc=0、26 warnings/0 errors、`hepu-kernel64.bin` 1,065,272 B（md5 `f0ff605eee92ea37a05f6c51eb4a81ad`）；功能验证用 `/tmp` 临时 `wprobe` shell 命令（补丁存档未入产品源码）在 QEMU/OVMF 4K 块镜像实测 267/268/269/1036/1037 块边界写读逐字节一致、`PASS fails=0`、0 fault；未修对照 `FAIL fails=3`、首错偏移 1,097,728。
 - **状态**：`OPEN-FS-WRITE-01` 已从 `OPEN_BUGS.md` 移出（当轮新增项余 1 个 P1/P2 + 12 个 P3）；`ROADMAP.md` 顶部记录。
+## 18. 代码修复记录：`OPEN-FS-PIPE-RACE-01` 关闭（2026-12-29）
+
+随后修复 2026-12-28 分区最后一个 P2 `OPEN-FS-PIPE-RACE-01`，证据见 `docs/status/evidence-fix-pipe-race-2026-12-29/README.md`。
+
+- **根因与运行时证据**：`sys_pipe_ex()` 无锁扫描/写入全局 `g_pipes[MAX_PIPES]` 与进程 fd 表，而其他管道路径持 `g_pipe_lock`、fd 分配/dup/close/fork 持 `g_fd_lock`；SMP2 两核并发 `pipe/pipe2` 可撞同一管道槽或同一对 fd。未修 `HEAD` 对照内核在 QEMU/OVMF SMP2 压力探针下子进程 `pid=5/pidx=7` 以退出码 3（写入/读回字节不一致）失败，父进程输出 `[PIPE-RACE] FAIL child stress`。
+- **修改**：仅改 `kernel/arch/x86_64/syscall64_full.c`：`pipe_t` 加 `gen` 与 `g_pipe_gen`；`sys_pipe_ex` 在 `g_fd_lock -> g_pipe_lock` 同一临界区分配/初始化管道槽与两个 `FS_FD_STDIO_RESERVED..MAX_FILES` 空 fd（含 path 清零），锁外 `copy_to_user`；失败时 `pipe_rollback_pair` 二次加锁按 `gen` 与 fd 表项匹配回滚，避免误清并发 close/复用后的新对象。未触碰工作区 drvupd WIP。
+- **验证**：`03188a2b` 干净副本应用管道补丁后 64 位内核 rc=0、26 warnings/0 errors、`hepu-kernel64.bin` 1,065,144 B（md5 `00b6864c1fe28bca721660409f88253f`）；用户态 rc=0/3 warnings，gnu-efi/hepboot UEFI rc=0。临时用户态探针 `pipe_race_probe.c`（未入产品）在 QEMU/OVMF 1024MB SMP2 `-nic none`：16 次非法指针 `SYS_PIPE` 返回 -1 后正常 `pipe2` 可用（回滚无泄漏）；2 子进程+父进程各 2500 次并发 `pipe2(O_NONBLOCK|O_CLOEXEC)` 唯一序列写读比对全部通过，`[PIPE-RACE] RESULT: PASS`、两子退出码 0、串口 0 fault（`[FORKDBG] cpu=0x0`/`[FORKTRAMP] cpu=0x1` 证两核）；未修对照子进程退出码 3、父进程 `FAIL child stress`。
+- **状态**：`OPEN-FS-PIPE-RACE-01` 已从 `OPEN_BUGS.md` 移出（2026-12-28 分区余 0 个 P1/P2 + 12 个 P3）；`ROADMAP.md` 顶部记录。提交仅暂存 `HEAD+管道修复` 的 `syscall64_full.c` 内容，工作区 drvupd WIP 保留未提交。

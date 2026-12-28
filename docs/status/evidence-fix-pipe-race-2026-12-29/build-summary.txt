@@ -1,0 +1,13 @@
+base HEAD: 03188a2b (main local; origin not pushed)
+product source change: kernel/arch/x86_64/syscall64_full.c only (pipe_t gen + pipe_rollback_pair + locked sys_pipe_ex)
+test fixture (not committed to product): user/apps/pipe_race_probe.c in temporary verification tree /tmp/hepu-pipe-verify only
+clean 64-bit kernel build (HEAD+pipe fix, /tmp/hepu-pipe-verify): rc=0 warnings=26 errors=0 bin=1065144 md5=00b6864c1fe28bca721660409f88253f
+userland build: rc=0 warnings=3 errors=0; gnu-efi build rc=0; hepboot/uefi build rc=0
+prefix control kernel (HEAD syscall64_full.c restored on same temp tree): rc=0 bin md5=c4d841b0265bf0cbe416b690a1982651
+QEMU fixed (tag pipe-fix-2026-12-29, 1024MB, SMP2, OVMF, -nic none):
+  16x invalid pointer pipe() rejected (-1) then normal pipe+io succeeds (rollback no leak)
+  2 children + parent concurrent pipe2(O_NONBLOCK|O_CLOEXEC) 2500 iters each (7500 total): PASS
+  serial shows fork on cpu=0x0, fork children trampoline on cpu=0x1; both children exit code=0; 0 fault
+QEMU prefix (tag pipe-prefix-2026-12-29, same probe):
+  child pid=5/pidx=7 exits code=3 (written/read byte mismatch); parent prints FAIL child stress, exits code=7; 0 fault
+note: fixed run confirms SMP2 concurrency; prefix run reproduced shared g_pipes slot/fd-table race failure in child stress
