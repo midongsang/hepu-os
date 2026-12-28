@@ -2,13 +2,13 @@
 title: API_REFERENCE
 status: active
 sys_version: 0.69.1
-updated: 2026-12-08
+updated: 2026-12-28
 owner: specs
 source_of_truth: null
 supersedes: null
 ---
 
-> ⚠️ **版本说明**：sys_version 已对齐 0.65.0，但正文口径仍为 v0.13.x ~ v0.33.x 设计稿。源码事实请以 `kernel/arch/x86_64/Makefile` 实际编入为准；系统调用状态以源码生成的 `SYSCALL_ABI.md` 为准。
+> ⚠️ **版本说明（2026-12-28 校正）**：frontmatter `sys_version` 对齐正式基线 **0.69.1**（`docs/status/VERSIONING.md`）；`kernel/include/version.h` 与运行时自称 **0.69.3**（候选口径，版本双口径见 VERSIONING.md）。正文其余章节仍是 v0.13.x ~ v0.33.x 时期的设计稿，**不是现状**；源码事实请以 `kernel/arch/x86_64/Makefile` 实际编入为准；系统调用状态以源码生成的 [SYSCALL_ABI.md](SYSCALL_ABI.md)（当前 154 项）为准。
 
 
 # 赫普OS API参考文档
@@ -25,8 +25,8 @@ supersedes: null
 
 本文档记录赫普OS的系统调用和标准库函数，供应用开发者参考。
 
-- 内核版本：0.65.0
-- 系统调用注册表项：114 项（不等于 114 个可用；语义状态详见 [SYSCALL_ABI.md](SYSCALL_ABI.md)）
+- 内核版本：0.69.3（候选；正式发布基线 0.69.1，见 `../status/VERSIONING.md`）
+- 系统调用注册表项（2026-12-28 校对）：**154 项**（✅ 语义实现 113、⚠️ 外部实现已接线 39、⛔ ENOSYS 2、纯桩 0；口径与明细以 [SYSCALL_ABI.md](SYSCALL_ABI.md) 为准。工作区若带未提交的 drvupd WIP 会多 1 项为 155，不属于 HEAD 口径）
 - 标准库：libhepu（stdio/string/stdlib/unistd）
 
 ---

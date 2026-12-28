@@ -1,8 +1,8 @@
 ---
 title: GUI
-status: active
+status: historical
 sys_version: 0.69.1
-updated: 2026-11-12
+updated: 2026-12-28
 owner: architecture
 source_of_truth: null
 supersedes: null
@@ -10,19 +10,12 @@ supersedes: null
 
 # 赫普OS 图形化界面（GUI）设计文档 V2.35
 
-> ⚠️ **代际归属（2026-11-12 补注）**：本文描述的是 **32 位遗留树的 GUI 框架**
+> ⚠️ **代际归属（2026-11-12 补注；2026-12-28 按 S4 现状更新）**：本文描述的是 **32 位遗留树的 GUI 框架**
 > （`theme.c` / `widgets.c` / `mobile.c` / `appreg.c`，V2.35–V2.53 阶段）。该树**不在**
-> `kernel/arch/x86_64/Makefile` 中，因此**不是现役实现**。
+> `kernel/arch/x86_64/Makefile` 中，因此**不是现役实现**，也不覆盖 64 位 S4 前的内核态 hpdesk。
 >
-> 现役 64 位桌面请读：[ARCHITECTURE_LAYERS](ARCHITECTURE_LAYERS.md)（gfx64 / hpdesk / hsqml /
-> hs_apps 分层职责）、[DESKTOP_SHELL](DESKTOP_SHELL.md)（桌面外壳落地路径）、
-> `architecture/OVERVIEW.md` 3.5 节。
->
-> 本文保留的价值：其中"桌面模式 / 手机模式双形态"的产品方向与控件/主题设计经验，
-> 对 64 位桌面的后续规划仍有参考意义；但**任何"按本文找代码"的动作都会落到另一棵树**。
-
-> 状态：历史设计稿 · 原适用系统版本 0.54.6（正文未随之更新） · 双模式架构总纲
-> 项目定位：**手机操作系统**。本文档为 GUI 设计的统一纲领，明确「桌面模式=开发验证平台」「手机模式=产品目标形态」两条腿并行的架构。
+> 现役 64 位桌面（S4，2026-12-27 起）是 ring3 Hepu Desktop：`user/apps/desk_shell`（`desk_shell.c`、`/bin/udesk64.elf`）、`user/libhepuui`（窗口内控件/绘图）、`user/apps/k2apps/*_gui.c`（9 个内置应用）。总览读 [OVERVIEW](OVERVIEW.md) 3.5 / 5.1 / 5.2 节；视觉数值读 [VISUAL_SPEC](VISUAL_SPEC.md)；窗口规格读 [WINDOW_LAYOUT_SYSTEM](WINDOW_LAYOUT_SYSTEM.md)。
+> 旧的内核态 hpdesk 分层（gfx64 / hpdesk / hsqml / hs_apps）见仍可查阅但已归档的 [ARCHITECTURE_LAYERS](ARCHITECTURE_LAYERS.md)、[DESKTOP_SHELL](DESKTOP_SHELL.md) 与 `docs/status/HPDESK_S4_CLOSURE_2026-12-27.md`。
 
 ---
 

@@ -1,3 +1,23 @@
+---
+title: KERNEL_SCOPE
+status: historical
+sys_version: 0.69.1
+updated: 2026-12-28
+owner: architecture
+source_of_truth: kernel/arch/x86_64/Makefile
+supersedes: null
+superseded_by: ["OVERVIEW.md", "KERNEL.md"]
+---
+
+> ⚠️ **已归档（2026-12-28 校对，正文未改）**：本文是 2026-11 中旬基于当时 64 位构建清单（136 个 C 文件、89.6k 行）做的“内核边界”分析，
+> 其现状数字与“桌面 18k 在 ring0（最贵越界）”等判断已被后续工作改变：
+>
+> - 现役 64 位构建清单以 `kernel/arch/x86_64/Makefile` 为准：**188 个 C 文件 + 4 个 ASM**，干净 HEAD 构建 `hepu-kernel64.bin` 1,065,080 B（2026-12-28，见 `docs/status/evidence-verify-head-2026-12-28/`）；
+> - **越界①（桌面在 ring0）已按本文方向解决**：S4（2026-12-27）起默认桌面是 ring3 `desk_shell`（`/bin/udesk64.elf`），64 位内核不再编译 `hpdesk.c`/`hs_apps.c`/`hs_ui.c`/`hsqml.c`（保留在 `kernel/shared/desktop` 供 32 位兜底）；`hpdesk_claim_owner()`/`hpdesk_owner_guard()` 等 §5-2、§6 描述的守卫属于已退役的 64 位内核态 hpdesk；
+> - §5-3（兼容层）与 §5-5（fs 切分）等条目是否完成，请看 `docs/planning/ROADMAP.md` / `docs/status/OPEN_BUGS.md`，本文不再作为进度真源。
+>
+> 仍可参考的部分：§3“什么必须留在 ring0”的三条判据。现役事实读 `docs/architecture/OVERVIEW.md`、`KERNEL.md`。
+
 # 内核边界与分层（KERNEL_SCOPE）
 
 > 目的：在继续往 SMP、下沉、模块化上走之前，先把"哪些代码真的在内核里、它们本来该属于哪一层"定下来。

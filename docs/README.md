@@ -21,26 +21,26 @@ source_of_truth: frontmatter of docs/*
 - [BRAND_GUIDE](architecture/BRAND_GUIDE.md)
 - [赫普OS 系统设计（现行）](architecture/DESIGN.md)
 - [DESKTOP_INTERFACE](architecture/DESKTOP_INTERFACE.md)
-- [GRAPHICS](architecture/GRAPHICS.md)
 - [GRAPHICS_BOUNDARY](architecture/GRAPHICS_BOUNDARY.md)
-- [GRAPHICS_STACK](architecture/GRAPHICS_STACK.md)
-- [GUI](architecture/GUI.md)
 - [KERNEL](architecture/KERNEL.md)
-- [KERNEL_SCOPE](architecture/KERNEL_SCOPE.md)
 - [MEMORY_STORAGE](architecture/MEMORY_STORAGE.md)
 - [OVERVIEW](architecture/OVERVIEW.md)
 - [Hepu OS 核心哲学与原生契约](architecture/PHILOSOPHY.md)
 - [Hepu Shell 设计原则](architecture/SHELL_DESIGN.md)
-- [UNIFIED_SOURCE_TREE](architecture/UNIFIED_SOURCE_TREE.md)
 - [USB 与无线输入支持（V0.13.62）](architecture/USB.md)
 - [VISUAL_SPEC](architecture/VISUAL_SPEC.md)
 - [WINDOW_LAYOUT_SYSTEM](architecture/WINDOW_LAYOUT_SYSTEM.md)
 
-**历史 / 参考 / 冻结（3）**
+**历史 / 参考 / 冻结（8）**
 
 - [ARCHITECTURE_LAYERS](architecture/ARCHITECTURE_LAYERS.md) `(historical)`
 - [ARM64_REALBOARD_EVAL](architecture/ARM64_REALBOARD_EVAL.md) `(draft-evaluation)`
 - [DESKTOP_SHELL](architecture/DESKTOP_SHELL.md) `(historical)`
+- [GRAPHICS](architecture/GRAPHICS.md) `(historical)`
+- [GRAPHICS_STACK](architecture/GRAPHICS_STACK.md) `(historical)`
+- [GUI](architecture/GUI.md) `(historical)`
+- [KERNEL_SCOPE](architecture/KERNEL_SCOPE.md) `(historical)`
+- [UNIFIED_SOURCE_TREE](architecture/UNIFIED_SOURCE_TREE.md) `(historical)`
 
 ## design
 

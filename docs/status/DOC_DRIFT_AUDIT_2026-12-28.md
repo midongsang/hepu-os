@@ -42,3 +42,59 @@ python3 tools/gen_docs_index.py        # 重生成 docs/README.md（ARCHITECTURE
 python3 tools/gen_docs_index.py --check
 python3 tools/gen_syscall_doc.py --check   # SYSCALL_ABI: PASS（注：--check 只查桩/缺失，不等于文档已重生成）
 ```
+## 4. 第二轮（同日续）：干净 HEAD 实跑 + DOC-04 剩余 12 份校正
+
+**做法**：新增临时 worktree `.hepu-verify`（detached HEAD `43faa927`，不含工作区 drvupd WIP），从零 `make -C kernel/arch/x86_64`、`make -C user`、`make -C tools/gnu-efi`、`make -C tools/hepboot/uefi`、`tools/build_uefi_dual.py`，再用 QEMU 6.2（TCG，OVMF）启动并截图/收串口日志；所有修改都先对源码或实跑日志确认。证据目录：[`evidence-verify-head-2026-12-28/`](evidence-verify-head-2026-12-28/README.md)。
+
+### 4.1 构建/运行实跑摘要
+
+| 项 | 结果 |
+|---|---|
+| 内核（HEAD `43faa927`，干净） | `hepu-kernel64.bin` **1,065,080 B**（工作区带 drvupd WIP 的旧产物 1,065,528 B，差 448 B）；`C_SOURCES` 188 C + 4 ASM |
+| 用户态 | `udesk64.elf` 421,584 B；9 个 `*_gui.elf`（terminal 104,960 / files 210,312 / tasks 123,216 / settings 157,296 / notes 96,248 / calculator 96,344 / editor 96,400 / about 95,880 / systools 109,592 B）；`user/libhepuui` 编成 `libhepuui.a` |
+| 引导器 | 需先 `make -C tools/gnu-efi` 生成库；`hepboot_uefi.efi` 106,722 B，`HepuBoot UEFI v0.08`，页脚 `Hepu OS 0.69.3`；`hepboot_uefi.efi` 在 `.gitignore:52` 中被忽略，新 worktree 必须重建 |
+| 镜像/启动 | `build_uefi_dual.py` 产 UEFI+GPT 双镜像（256 MB）；`.vm-assets/OVMF_VARS_4M.fd` 的 NVRAM 带 `HepuBootFailCount=92` → 菜单 `previous boot failures: 92 -> protection mode forced`；经 QEMU 监控口发 `c`+`1` 后进 `[BOOT] Mode: 64-bit x86_64` |
+| 首启 | `auth status=none` → `[OOBE] start: first boot wizard` → `[LOCK] boot lock deferred: OOBE active`；OOBE 显示“创建你的账户 步骤 4/4”，页脚“赫普 OS 0.69.3”（截图 `boot_menu.png`/`final_desktop.png` 等） |
+| 配 `/account.conf` + `/system.conf(lock=0)` 后 | `auth status=configured user=dev role=2` → `[LOCK] boot lock disabled by /system.conf (lock=0)` → `[LOCK] boot lock disabled; entering desktop directly`；`[USER64] exec: /bin/udesk64.elf` → `[DESK-SHELL] K2.1 multi-window userspace desktop pid=101` |
+| 桌面实测 | `[DESK-SHELL] ui cfg loaded ... bar=32 sidebar=10,50 280x500 island=120x28/20 weather=140,160 120x120/36/16 clock=380,200/48/20 cc=360x390 dock_margin=12 radius=12 fonts=12/14/18`；`app specs n=9 launcher_order=0,1,3,6,5,4,2,7,8 dock_order=0,1,3,6,5,4,7 dock_count=7`；`ui_scale auto boot target=100% active`、`display backend switch=1 modes=16 cur=1920x1080 scale=100%`；`glass+soft-shadow enabled glass_radius=10 shadow_passes=3`；点侧栏手柄 `sidebar open (persist=1)` 列出 9 应用；点 About → `layout app=ABOUT win=1 scope=builtin default=620x440 min=440x320 actual=620x440 fs_modes=0x0 maximizable=1 launcher_rank=10 dock_rank=8`、`COMMIT first frame app_pid=104 win=1`；About 窗口显示 `HEPUOS 0.69.3 · X86_64 · RING3 DESKTOP`、`CPU 2 CORES`、`MEMORY 979 MB TOTAL / 860 MB AVAILABLE`、`DISPLAY 1920 X 1080 32 BPP`、`FALLBACK 80x25 TEXT CONSOLE + SHELL` |
+
+### 4.2 12 份文档逐条处置
+
+| 文档 | 核对发现 | 处置 |
+|---|---|---|
+| `architecture/OVERVIEW.md` | 当前版本单写 0.69.1，与 `version.h` 0.69.3 并存；内核大小写的是工作区 WIP 产物 | 版本改双口径（正式基线 0.69.1 / 运行时 0.69.3 候选）；内核大小改干净 HEAD 1,065,080 B 并注明 WIP 值 |
+| `architecture/KERNEL_SCOPE.md` | 原 active，内容为旧内核/旧边界（含已解决的越界①、hpdesk owner） | 加 frontmatter `historical` + `superseded_by: [OVERVIEW.md, KERNEL.md]` + 顶部归档横幅（188 C+4 ASM、1,065,080 B、现状引用） |
+| `architecture/UNIFIED_SOURCE_TREE.md` | 同上，且 `shared/` 清单按旧 Makefile 口径 | 改 `historical` + `superseded_by: [OVERVIEW.md]` + 横幅列出 64 位实编 18 个 shared .c；DOC-01 措辞“本轮未重核” |
+| `architecture/GRAPHICS_STACK.md` | 无 frontmatter，讲 S4 前 hpdesk 栈 | 加 `historical` + `superseded_by` + 归档横幅（现役 ring3 `desk_shell` + `libhepuui` + `k2apps`；`gfx64.c` + `display_backend.h`/lfb+mirror；无 virtio-gpu 源码） |
+| `architecture/GRAPHICS.md` | frontmatter 标 active；`graphics.h` 体系仅 32 位引用、virtio-gpu 无源码 | 改 `historical` + 标题后归档横幅；旧 32 位图形子系统受 `GFX32_IN_64` 守卫 |
+| `architecture/VISUAL_SPEC.md` | 7 处仍是 hpdesk 令牌/旧深色主题/旧终端配色 `#121814/#8FD6B0`；`Theme` 块 ring3 不读 | 重写为现役 ring3 口径：`desk_ui_cfg_t` 默认值/`config.hsqml` UI 键与实跑日志一致；`load_pal()` 三套色板（默认浅暖/DEEP TEAL/WARM AMBER）；终端新配色 `#000000/#47E27A/#5FC98F/#303030/#FF9070`；壁纸 `512×288` PNG、`glass_radius=10 shadow_passes=3`；旧 hpdesk 数值收进 §6 历史基线 |
+| `architecture/WINDOW_LAYOUT_SYSTEM.md` | 策略表 12 行（含 Image/Viewer/Device/Disk/Log），无 Notes/About/System Tools；§7 API 是已退役 `hs_ui.h`；门禁脚本只测 hpdesk | frontmatter source_of_truth 改 `desk_shell.c` `g_app_specs`；加“现状落地”横幅；§6 改为真实 9 应用（default/min/fs_modes/maximizable/ranks，其中 5 个沉浸位=0x1、Tasks/System Tools 不进 Dock）；注明 `COMPACT/REGULAR/WIDE` 仅少量窄窗分支、`audit_ui_layout.py`/`window_layout_matrix.py` 仅覆盖 hpdesk |
+| `architecture/DESKTOP_INTERFACE.md` | 原无 frontmatter；§五/§7 写“64 位经注册表进 hpdesk”“`desk_scale_hint` 由 hpdesk 导出”“fb owner 已有 owner 即 -1”等 | 加 frontmatter；§五 更新为 64 位唯一后端 ring3 `udesk`（`/bin/udesk64.elf`）、`display_name` 保留、失败 -3 落文本模式、legacy bootopt 忽略；§7.1/7.4/7.5/7.7/7.8 按 `desk_runtime.c`/`desk_udesk.c`/`x86_64/Makefile` 校正（`desk_scale_hint` 64 位恒 100；同 pid acquire 幂等；`desktop64_run()` 不再逐帧循环）；加 §7.10 校对记录 |
+| `architecture/GUI.md` | 原 active，仅 11-12 代际注记且指向现已 historical 的 ARCHITECTURE_LAYERS/DESKTOP_SHELL | 改 `historical`；代际注记改指 `OVERVIEW.md` 3.5/5.1/5.2 + ring3 源码（`user/apps/desk_shell`、`user/libhepuui`、`user/apps/k2apps`），旧文档注明已归档 |
+| `architecture/MEMORY_STORAGE.md` | 顶部注记写“8MB 内核堆（kheap64.c）”，实际 `kheap64.c:191` `KHEAP_SIZE (32*1024*1024)`；图形桌面全直链内核态已不准确 | 改 32MB 内核堆并注行号；注明 S4 起桌面在 ring3；块缓存 256×512B、swap 2MB/512 slots 源码复核一致 |
+| `architecture/BOOT_FLOW.md` | 11-17 行号已漂移；§4.1 仍写 hpdesk 收尾；缺 OOBE/锁屏实际日志与失败计数实跑 | 基线改 `43faa927` 并注明行号漂移以符号为准；顶部加 QEMU 实跑条目（菜单 v0.08/0.69.3、fail 92→强制保护、`c`+`1` 进 64 位、OOBE/lock 日志）；§4.1 步骤 5、§5.1 按源码/实测更新（`oobe_ui_start`/`oobe_ui_active` `oobe_ui.c:438/456`，调用点 `desk_shell.c:11064/11067`）；§5.3 锁屏实现注明 ring3 纸面 |
+| `specs/API_REFERENCE.md` | 版本说明写 sys_version 对齐 0.65.0；正文“内核版本 0.65.0”“系统调用 114 项” | 改 0.69.1（正式基线）/0.69.3（候选）；调用数改 154 项（113 语义 + 39 外部 + 2 ENOSYS + 0 桩，注明 WIP 多 1 项为 155） |
+| `guides/REAL_HARDWARE_TEST.md` | 10/11 Legacy 清单；§2.2 写 `build_uefi_dual.py` 硬编码他处、UEFI 不可上机；P5 预期串口为已不存在的 hpdesk 串 | 顶部加状态校正横幅；划掉过期两句并说明 UEFI 构建链已产出 QEMU/OVMF 可启动镜像（真机未复测，HW-02 真机侧未关）；P5 改现役 `[USER64] exec: /bin/udesk64.elf` + `[DESK-SHELL] K2.1 ...`；注明全文未真机复测、仅源码侧核对 |
+
+### 4.3 实跑/校对中发现的不一致（已登记 `OPEN_BUGS.md`）
+
+1. **版本双口径**：`docs/status/VERSIONING.md` 正式基线 0.69.1 vs `kernel/include/version.h` `HEPU_OS_VERSION "0.69.3"`（引导器/OOBE/About 全显示 0.69.3）→ 已登记 `DOC-06`（P3，只记录不改动，因 `check_docs.py` 规则 1 强制所有 frontmatter==0.69.1）。
+2. **仓外镜像脚本与内核账户路径不一致**：`devrun/mkimg64.sh` 写 `/accounts.conf`、`/system.conf(oobe_done=1, lock=0)` 与 `/display.conf(scale=150)`；内核 `auth64.c` 读 `/account.conf`（`ACC_PATH`），ring3 `desk_shell` 缩放读 `/data/k2_uiscale`（日志 `ui_scale ... 100%`），故即便镜像写死 `oobe_done=1`，首启仍进 OOBE；`display.conf scale=150` 未影响 ring3 缩放 → 已登记 `DEV-DEVRUN-01`（P3，工具侧/仓外）。
+3. **构建预备依赖**：新 worktree 缺 `tools/gnu-efi` 生成的库与 gitignored 的 `hepboot_uefi.efi`；需先 `make -C tools/gnu-efi`、`make -C tools/hepboot/uefi`（已在证据 README 与 `REAL_HARDWARE_TEST` 横幅记录）。
+4. **OVMF_VARS 夹具带失败计数**：`.vm-assets/OVMF_VARS_4M.fd` NVRAM 存 `HepuBootFailCount=92`，导致默认进保护模式；本轮通过 QEMU monitor `sendkey c`+`1` 进入 64 位（`C` 清计数是否正确写 NVRAM 未单独验证）。
+5. **QEMU 输入链路限制**：HMP `sendkey` 走 PS/2，ring3 桌面键盘走 XHCI USB HID，打字不可靠（OOBE 步骤 4/4 未能用键盘完成）；鼠标经 PS/2 相对移动与点击可用；本轮桌面交互取证以鼠标点击为主。
+
+### 4.4 仍未覆盖（新登记 `DOC-05`）
+
+`docs/guides/BUILD.md`、`DEVELOPER_QUICKSTART.md`、`ENVIRONMENT.md`、`INSTALL.md`、`NATIVE_SDK.md`、`QEMU_GDBSTUB.md` 及 `docs/specs/DRIVER_OPS.md`、`DYNAMIC_LINKING.md`、`HUG_FORMAT.md`、`NATIVE_ABI.md` 等**未在第二轮逐条复核**；其中可能仍含旧构建命令/旧版本/旧路径。`OLD` 计划与 `historical` 文档按规则不改正文。
+
+## 5. 第二轮校验证书
+
+```bash
+python3 tools/check_docs.py            # warns=0 errors=0
+python3 tools/gen_docs_index.py        # 更新 docs/README.md（GUI 移入历史段）
+python3 tools/gen_docs_index.py --check
+python3 tools/gen_syscall_doc.py --check   # 提交态：154 项一致（工作区 WIP 为 155）
+```
+
+> 提交范围：只 `git add docs/`（含证据目录 4 张 PNG 与本 README）；drvupd WIP 与 `tools/` 下未提交改动不在本轮提交。远端 push 仍无凭据，未推送。

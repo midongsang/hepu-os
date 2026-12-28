@@ -1,3 +1,21 @@
+---
+title: GRAPHICS_STACK
+status: historical
+sys_version: 0.69.1
+updated: 2026-12-28
+owner: architecture
+source_of_truth: null
+supersedes: null
+superseded_by: ["OVERVIEW.md", "../status/HPDESK_S4_CLOSURE_2026-12-27.md"]
+---
+
+> ⚠️ **已归档（2026-12-28 校对，正文未改）**：本文“第一部分 · 现状快照”描述的是 **S4 之前**的 64 位内核态 hpdesk 图形栈
+> （`hpdesk.c` + `hs_apps.c` + `gfx64.c` 单进程一体化，窗口合成在 ring0）。S4（2026-12-27）起 64 位不再编译 `hpdesk.c`/`hs_apps.c`/`hs_ui.c`/`hsqml.c`：
+>
+> - 现役桌面是 ring3 `desk_shell`（`/bin/udesk64.elf`，源码 `user/apps/desk_shell` + `user/libhepuui` + `user/apps/k2apps`），窗口由用户态进程自管（SHM 窗口 surface + `SYS_WIN_CONNECT`/`COMMIT`；实跑串口见 `docs/status/evidence-verify-head-2026-12-28/README.md` 的 `COMMIT first frame app_pid=104 win=1`）；
+> - 64 位内核仍保留图形输出层 `gfx64.c`（原语/前后缓冲/裁剪/渲染目标）、`display_backend.h` 的 lfb/mirror 后端、以及桌面桥接 `desk_udesk.c`/`desk_runtime.c`/`desk_surface.c`/`desktop64.c`；`hs_edid.c`、`hs_text_utf8.c` 仍在构建；
+> - 因此本文的性能数字（V0.59.x 拖动帧、面板段开销等）与“hpdesk.c 现役”判断都已不是现状，只作历史资料保留。现役图形/桌面口径见 `docs/architecture/OVERVIEW.md`（3.5 节、5.1/5.2 节）。
+
 # Hepu 图形栈：现状与演进
 
 > 这份文档分成四段，用途不同，读的时候不要混：

@@ -2,13 +2,22 @@
 title: REAL_HARDWARE_TEST
 status: active
 sys_version: 0.69.1
-updated: 2026-11-11
+updated: 2026-12-28
 owner: guides
 source_of_truth: null
 supersedes: null
 ---
 
 # 赫普OS 真机上机 Checklist（人站在机器前也能照做）
+
+> **2026-12-28 状态校正（按源码与 QEMU/OVMF 实跑）**
+>
+> 本文写于 2026-10/11，描述的是 **Legacy BIOS + MBR 单镜像**（`tools/make_single_img64.sh`）时代的清单；
+> 其中"预期串口输出"引用的行号与部分日志字符串已过期，**全文尚未在真机复测，仅做过源码侧核对与 QEMU/OVMF 模拟**。
+> - **UEFI 不再是"不可直接上机的缺口"**：`tools/hepboot/uefi` 现可 `make -C tools/gnu-efi && make -C tools/hepboot/uefi` 构建（`hepboot_uefi.efi` 106,722 B，`HepuBoot UEFI v0.08`）；`tools/build_uefi_dual.py` 的 `PROJECT` 已是相对脚本自身路径（不再硬编码他处），本轮用于产 GPT/ESP+ext2 镜像并在 QEMU/OVMF 实跑进入 ring3 桌面，证据 `docs/status/evidence-verify-head-2026-12-28/`。
+> - 因此 §2.2「UEFI 路径不是可直接上机的产物 / HW-02」与「`build_uefi_dual.py` 硬编码另一会话目录」两句**已过期**；UEFI 的**真机**启动仍无本轮证据（QEMU/OVMF 通过不等于真机通过）。
+> - §3 的 P5「串口出现 `[DESKTOP64] HepuShell started as default desktop`」是**旧内核态 hpdesk**口径，源码已无此字符串；现役 ring3 桌面启动串口见 `[USER64] exec: /bin/udesk64.elf`、`[DESK-SHELL] K2.1 multi-window userspace desktop pid=101`。
+> - 另：`.vm-assets/OVMF_VARS_4M.fd` 的 NVRAM 里带有 `HepuBootFailCount=92`，会让 HepuBoot 强制保护模式；真机清 NVRAM / `C` 清计数后菜单才可选 64 位（见 `BOOT_FLOW.md`）。
 
 本文档面向**没有 gdb、没有 QEMU monitor** 的真机现场。每一步都写成：目的 → 操作（具体按键/命令/插拔）→ 预期现象（屏幕 + 串口末尾真实字符串）→ 通过判据 → 失败判据 → 取证动作。所有"预期串口输出"均引用源码里真实存在的打印字符串（`文件:行` 可查），不编造。
 
@@ -137,10 +146,10 @@ sync
 仓库里存在 UEFI 引导器源码 `tools/hepboot/uefi/hepboot_uefi.c`，能通过 `BS->LocateProtocol` 拿 GOP（`hepboot_uefi.c:315`），有 `ExitBootServices` 重试循环（`hepboot_uefi.c:1403`），`build_uefi_image.sh:34` 会把引导器放到 `/EFI/BOOT/BOOTX64.EFI`（UEFI 默认路径）。但：
 
 - `tools/hepboot/uefi/build_uefi_image.sh:11` 拷贝的是 **32 位内核** `build_v250/hepu-kernel.bin`，**不是 64 位内核**。
-- `tools/make_single_img64.sh` 不调用任何 UEFI 构建脚本。
-- `tools/build_uefi_dual.py:14` 的 PROJECT 路径硬编码指向另一个会话目录（已失效）。
+- ~~`tools/make_single_img64.sh` 不调用任何 UEFI 构建脚本。~~（2026-12-28：MBR 单镜像脚本仍是 Legacy 路径；UEFI 镜像改由 `tools/build_uefi_dual.py` 产出，见顶部校正。）
+- ~~`tools/build_uefi_dual.py:14` 的 PROJECT 路径硬编码指向另一个会话目录（已失效）。~~（2026-12-28：现 `PROJECT = dirname(dirname(abspath(__file__)))`，与所在目录无关。）
 
-因此 UEFI 路径当前**不是一个可直接上机的产物**，属缺口 HW-02。如果一定要试 UEFI：需手工 `make -C tools/hepboot/uefi` 出 `hepboot_uefi.efi`，放进 FAT32 ESP 的 `\EFI\BOOT\BOOTX64.EFI`，并自行解决 64 位内核加载问题。
+~~因此 UEFI 路径当前**不是一个可直接上机的产物**，属缺口 HW-02。~~ 2026-12-28 校正：UEFI 构建链路（`make -C tools/gnu-efi` → `make -C tools/hepboot/uefi` → `tools/build_uefi_dual.py`）已产出 QEMU/OVMF 可启动并进入 ring3 桌面的镜像（证据 `docs/status/evidence-verify-head-2026-12-28/`）；**真机 UEFI 未复测**，`HW-02` 真机侧仍未关闭。
 
 ---
 
@@ -154,7 +163,7 @@ sync
 | P3 内核早期 | 确认内核入口、PMM、分页 | 串口出现 `=== HepuOS 64-bit Kernel booting ===` → `[OK] Long mode active` | 高 |
 | P3.5 APIC 定时器 | 确认 LAPIC 定时器校准通过（**真机最常见的"看起来像黑屏其实是挂死"**） | 串口在 `[INIT] Initializing APIC (step 1: Local APIC only)...` 之后出现 `[APIC] timer calibrated: tick_hz=... ICR=...`（或回退行 `[APIC] WARN: timer calibration failed, fallback ICR=6250`），并继续到 `[OK] APIC initialized` | **硬阻塞**（见 HW-01a） |
 | P4 存储 | 确认能读 rootfs | 串口出现 `[BOOT] step6 done (ext2)` | **硬阻塞（SATA 路径死，见 HW-03）** |
-| P5 桌面 | 确认 VBE/TTF/Shell | 串口出现 `[DESKTOP64] HepuShell started as default desktop` | 中 |
+| P5 桌面 | 确认 VBE/TTF/Shell | 旧口径：串口 `[DESKTOP64] HepuShell started as default desktop`（源码已无此串，仅 hpdesk 时代）；现役 ring3：`[USER64] exec: /bin/udesk64.elf` + `[DESK-SHELL] K2.1 multi-window userspace desktop pid=101`，证据 `docs/status/evidence-verify-head-2026-12-28/` | 中 |
 
 > **P3.5 特别提示**：真机上若屏幕已出现内核早期输出（`[OK] Long mode active` 等）但整屏静止、无 `[APIC] timer calibrated` 也无 `[OK] APIC initialized`，不是"显示坏了"，而是 APIC 校准时在 PIT tick 自旋里永久挂死（HW-01a）。QEMU 下不暴露此缺陷。
 

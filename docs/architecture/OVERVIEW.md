@@ -22,7 +22,7 @@ supersedes: null
 
 | 项目 | 值 |
 |------|-----|
-| 当前版本 | **0.69.1**（以 `docs/status/VERSIONING.md` frontmatter 为准；正文中 0.54.6 / 0.64.0 等为历史里程碑） |
+| 当前版本 | 正式发布基线 **0.69.1**（`docs/status/VERSIONING.md` frontmatter）；源码 `kernel/include/version.h` 与运行时（引导器页脚 / OOBE / About 窗口）的版本串是 **0.69.3**（候选，尚未打 tag，见 VERSIONING 2026-12-13 说明）；正文中 0.54.6 / 0.64.0 等为历史里程碑 |
 | 内核架构 | x86_64 长模式 |
 | 编译约束 | -m64 -mcmodel=small -mno-red-zone -ffreestanding -fno-pie |
 | 工具链 | gcc / binutils (x86_64 宿主) |
@@ -346,7 +346,7 @@ bash tools/make_single_img64.sh
 
 | 参数 | 值 | 来源 |
 |------|-----|------|
-| 内核大小 | 约 1.0–1.3 MB（2026-12-28 构建 1,065,528 B） | `ls -l build_x86_64/hepu-kernel64.bin` |
+| 内核大小 | 约 1.0–1.3 MB（2026-12-28 干净 HEAD `43faa927` 重建 **1,065,080 B**；带未提交 drvupd WIP 时 1,065,528 B） | `ls -l build_x86_64/hepu-kernel64.bin`；证据 `docs/status/evidence-verify-head-2026-12-28/` |
 | 代码规模 | 188 个 C 文件 + 4 个 ASM | Makefile C_SOURCES/ASM_SOURCES |
 | 最大物理内存 | 依赖 stage2 E801 探测（实测 2GB 正常） | `pmm64_init` |
 | 进程表上限 | 固定槽位 | `process64_full.c` |

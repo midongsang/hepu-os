@@ -1,15 +1,20 @@
 ---
 title: UNIFIED_SOURCE_TREE
-status: active
+status: historical
 sys_version: 0.69.1
-updated: 2026-11-11
+updated: 2026-12-28
 owner: docs
-source_of_truth: null
+source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: null
+superseded_by: ["OVERVIEW.md"]
 ---
 
-> ⚠️ **版本说明**：sys_version 已对齐 0.62.1，但正文口径仍为 v0.13.x ~ v0.33.x 设计稿。源码事实请以 `kernel/arch/x86_64/Makefile` 实际编入为准。
-
+> ⚠️ **已归档（2026-12-28 校对，正文未改）**：本文正文是 v0.10.134（2026-10-14）时期的“32/64 共享代码”进度记录，
+> 其中的模块清单/进度已过期，不再作为现状真源。当前 64 位构建清单（`kernel/arch/x86_64/Makefile`）实际显式编入
+> 18 个 `kernel/shared/` 下的 `.c`：`drivers/driver_framework.c`、`gfx/gfx_algo.c`、`fs/{ext2_algo,ext2_dir_algo,fs_path}.c`、
+> `lib/lib_shared.c`、`debug/debug_shared.c`、`desktop/{desk_registry,desk_surface,desk_udesk,desk_runtime,desk_demo,hs_edid,hs_text_utf8}.c`、
+> `ime/{ime,ime_data,ime_data_table}.c`、`log/event_log.c`；32 位顶层 `Makefile` 仍用 `find kernel -name "*.c"` 收编 `shared/`。
+> `gfx_algo.c`/`lib_shared.c`/`debug_shared.c` 是否仍有调用方见 `OPEN_BUGS.md` `DOC-01`（本轮未重核）。现状读 `docs/architecture/OVERVIEW.md`。
 
 # 赫普OS 统一源码树进度
 

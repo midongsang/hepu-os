@@ -1,14 +1,24 @@
 ---
 title: GRAPHICS
-status: active
+status: historical
 sys_version: 0.69.1
-updated: 2026-11-01
+updated: 2026-12-28
 owner: architecture
 source_of_truth: null
 supersedes: null
 ---
 
 # HepuOS 可插拔图形子系统（融合VGA/VBE/virtio\-gpu优点，全新自研设计）
+
+> ⚠️ **已归档（2026-12-28 校对，正文为 2026-11-01 设计稿）**：本文是“可插拔图形子系统（VGA/VBE/virtio-gpu 后端 + 统一 `graphics.h` API）”的设计方案，
+> 不是 64 位现役实现说明。核对源码：
+>
+> - `kernel/include/graphics.h` 的 `gfx_backend`/统一 API 只被 32 位遗留代码引用（`kernel/arch/x86/kernel_init.c`、`kernel/apps/task_manager_gui.c`、`kernel/arch/x86/*`），`kernel/arch/x86_64/Makefile` 没有编入该后端体系；
+> - **virtio-gpu 后端在仓库里没有实现源码**（`OVERVIEW.md` 3.5 已记 ❌）；
+> - 64 位现役显示路径是 `kernel/arch/x86_64/gfx64.c` + `display_backend.h`（现役仅 `lfb` 与 `mirror` 自检后端），桌面绘制在 ring3 `desk_shell` + `libhepuui`（`user/`），引导期帧缓冲由 UEFI GOP / VBE 提供（`0x6000` 交接块，`BOOT_FLOW.md`）。
+>
+> 本文保留作为后续图形后端设计参考；现役口径读 `docs/architecture/OVERVIEW.md` 3.5 节与 `GRAPHICS_BOUNDARY.md`。
+
 
 ## 设计总纲
 

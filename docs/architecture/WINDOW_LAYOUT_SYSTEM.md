@@ -2,13 +2,20 @@
 title: WINDOW_LAYOUT_SYSTEM
 status: active
 sys_version: 0.69.1
-updated: 2026-12-04
+updated: 2026-12-28
 owner: architecture
-source_of_truth: 本文（布局策略）+ VISUAL_SPEC.md（视觉数值）+ kernel/shared/desktop/hs_ui.h（现状实现）
+source_of_truth: 本文（布局策略）+ VISUAL_SPEC.md（视觉数值）+ user/apps/desk_shell/desk_shell.c 的 g_app_specs（64 位 ring3 现状）
 supersedes: null
 ---
 
 # Hepu OS 窗口布局与全屏规范
+
+> **现状落地（2026-12-28 按源码校对）**
+>
+> - S4（2026-12-27）起 64 位桌面与窗口管理在 ring3 `desk_shell`（`user/apps/desk_shell/desk_shell.c`），应用内容在 `user/apps/k2apps/*_gui.c`（`libhepuui` 提供窗口内控件）；内核态 `kernel/shared/desktop/hs_ui.h` / `hpdesk.c` 的 box/约束引擎**已不在 64 位构建**（仅 32 位兜底），本文 §7/§8 的 `hs_ui_*` API 名与 §9 的 612 格门禁是那套旧实现的接口，ring3 尚未按同一 API 重写。
+> - ring3 已把**策略表**落到 `desk_shell.c` 的 `g_app_specs`（9 个内置应用，实测串口 `[DESK-SHELL] app specs n=9 launcher_order=0,1,3,6,5,4,2,7,8 dock_order=0,1,3,6,5,4,7 dock_count=7`，About 窗口 `layout app=ABOUT ... default=620x440 min=440x320 fs_modes=0x0 maximizable=1`）。§6 矩阵改为按 ring3 现状（9 个内置应用，字段与 `desk_app_spec_t` 一致）。
+> - ring3 窗口规格含 `maximizable` 位（9 个内置应用均为 1）与 `fs_modes` 全屏位（只有 `DESK_FS_BIT_IMMERSIVE=0x1` 被 5 个内置应用使用，其余为 0）。`COMPACT` 尺寸分级在 k2apps 里只落了少量窄窗分支（如 `files_gui.c` 状态栏 `<640`、`terminal_gui.c` 页脚按宽度截断 `OPEN-DESK-TERM-COMPACT-01`），**不是本文 §4 的完整三档矩阵**；这属于未完成项，见 `OPEN_BUGS.md`。
+> - 数值核对以 `docs/status/evidence-verify-head-2026-12-28/` 的实跑为准；策略数值以 `desk_shell.c` 的 `g_app_specs` 为准（若与本文不一致，本文需改）。
 
 > 本文回答三个问题：**窗口变大时什么该变、什么不该变；不同窗口尺寸怎么分级；全屏和最大化到底是不是一回事。**
 >
@@ -343,20 +350,19 @@ typedef enum {
 
 这张表是应用窗口的**唯一策略登记处**。新增应用或改变行为，先改这里，再改代码。
 
-| 应用 | 角色 | 默认(DIP) | 最小(DIP) | 固定区 | 弹性区 | 溢出策略 | 尺寸分级行为 | 全屏 |
-|---|---|---:|---:|---|---|---|---|---|
-| Settings | UTILITY | 600×560 | 480×440 | 左导航 120 | 内容 | 纵向滚动 | COMPACT 导航折叠；REGULAR 左栏+内容；WIDE 内容卡片双列（后续） | 无 |
-| Files | DOCUMENT | 780×500 | 560×360 | 树 140、工具栏 | 列表 | 列表滚动 + 水平滚动 | COMPACT 树折叠为下拉；REGULAR 树+列表；WIDE 多列 | 沉浸 |
-| Terminal | TERMINAL | 720×460 | 480×300 | 无 | 字符网格 | 网格滚动 | 字号固定；列数=客户宽/字符宽，行数=客户高/行高 | 沉浸 |
-| Editor | DOCUMENT | 820×560 | 600×400 | gutter、行号、工具栏 | 正文 | 正文滚动/换行 | COMPACT 工具栏换行；WIDE 可开辅助栏 | 沉浸 |
-| Task Manager | UTILITY | 680×480 | 560×360 | 表头、标签栏 | 表格 | 纵向滚动 + 水平滚动 | COMPACT 隐藏低优先级列；WIDE 增列 | 沉浸(可选) |
-| Image | MEDIA | 680×520 | 400×300 | 工具栏 | 画布 | FIT + 平移 | 画布随客户区缩放，工具栏 DIP 固定 | 内容 |
-| Viewer（文本） | DOCUMENT | 600×480 | 420×320 | 工具栏 | 正文 | 换行/滚动 | COMPACT 工具栏换行 | 沉浸 |
-| Device Manager | UTILITY | 720×520 | 600×400 | 页签、表头 | 列表 | 纵向滚动 | COMPACT 页签压缩 | 无 |
-| Disk Manager | UTILITY | 720×540 | 600×400 | 表头 | 表格 | 纵向+水平滚动 | COMPACT 隐藏低优先级列 | 无 |
-| Log Viewer | UTILITY | 780×540 | 600×400 | 行号列、工具栏 | 日志正文 | 纵向滚动 | COMPACT 行号可隐藏；WIDE 增加时间列 | 沉浸 |
-| Dialog | DIALOG | 内容 | 同默认 | 标题、按钮区 | 正文 | 正文滚动 | 不参与分级；最大 480 宽 | 无 |
-| Popup | POPUP | 锚点 | 内容 | 锚点 | 内容 | 超出屏幕翻转 | 不参与分级 | 无 |
+| 应用（ring3 二进制） | 默认(DIP) | 最小(DIP) | fs_modes 全屏位 | maximizable | launcher_rank / dock_rank | 备注 |
+|---|---|---:|---:|---|---|---|---|
+| Terminal（terminal_gui.elf） | 720×460 | 480×300 | 0x1 沉浸 | 1 | 1 / 1 | 字符网格；页脚按宽度截断（OPEN-DESK-TERM-COMPACT-01） |
+| Files（files_gui.elf） | 780×500 | 560×360 | 0x1 沉浸 | 1 | 2 / 2 | 状态栏 <640 走窄窗单行（OPEN-DESK-FILES-COMPACT-01） |
+| Tasks（tasks_gui.elf） | 680×480 | 560×360 | 0 无 | 1 | 8 / 0 | 表格滚动；不进 Dock |
+| Settings（settings_gui.elf） | 600×560 | 480×440 | 0 无 | 1 | 4 / 4 | 左导航内容；顶栏名 FULL/COMPACT/HIDDEN 是布局选项，与窗口宽度分级无关 |
+| Notes（notes_gui.elf） | 560×460 | 400×320 | 0x1 沉浸 | 1 | 7 / 7 | 旧矩阵没有的笔记应用 |
+| Calculator（calculator_gui.elf） | 340×440 | 300×380 | 0 无 | 1 | 6 / 6 | 固定小窗 |
+| Editor（editor_gui.elf） | 820×560 | 600×400 | 0x1 沉浸 | 1 | 5 / 5 | 正文滚动/换行 |
+| About（about_gui.elf） | 620×440 | 440×320 | 0 无 | 1 | 10 / 8 | 版本/系统信息 |
+| System Tools（systools_gui.elf） | 760×500 | 600×400 | 0x1 沉浸 | 1 | 11 / 0 | 合并旧 Device Manager/Disk Manager/Log Viewer，保留 LogViewer 沉浸全屏位；不进 Dock |
+
+> 与旧矩阵的对应：旧 10 个应用（另 Dialog/Popup 两类非独立应用）中，Image / Viewer 未作为独立 ring3 内置应用存在；Device Manager / Disk Manager / Log Viewer 收进 System Tools；新增 Notes。全屏位只剩 `DESK_FS_BIT_IMMERSIVE`（1）；`DESK_FS_BIT_CONTENT`（2）仍保留语义但当前内置项没有仅 CONTENT 的应用。`dock_rank=0` 表示不进 Dock（Tasks、System Tools）；`launcher_rank` 是启动器排序；`N_BUILTIN_APPS=9`。路径 `g_app_paths` 对应 `/bin/<name>_gui.elf`。默认/最小尺寸与原 §6 一致；「尺寸分级行为」在 ring3 只落了少量窄窗分支，COMPACT/REGULAR/WIDE 完整细则仍是设计目标（见顶部说明与 OPEN_BUGS）。
 
 **通用规则**
 

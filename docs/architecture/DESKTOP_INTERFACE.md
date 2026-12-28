@@ -1,3 +1,13 @@
+---
+title: DESKTOP_INTERFACE
+status: active
+sys_version: 0.69.1
+updated: 2026-12-28
+owner: architecture
+source_of_truth: kernel/shared/desktop/desk_api.h + desk_registry.c + desk_runtime.c + desk_udesk.c（64 位 ring3 后端）；§7 的 2026-11-17 实测保留并对齐
+supersedes: null
+---
+
 # 桌面接口契约（DESKTOP_INTERFACE）
 
 > 起因：32 位桌面原本是内核内一套 4522 行的 `desktop_render.c`，64 位是
@@ -88,17 +98,19 @@ desk_select("mine");          /* 切过去 */
 
 不需要改内核、不需要碰寄存器、不需要知道帧缓冲在哪。
 
-## 五、当前状态
+## 五、当前状态（2026-12-28 按源码更新）
 
 | 项 | 状态 |
 |---|---|
 | `desk_api.h` + `desk_registry.c` | ✅ 已建（纯逻辑，32/64 都能编） |
 | 32 位内核内旧桌面（`elastic_desktop_main_loop`） | ⛔ **已下线**，不再被调用 |
 | 32 位经注册表起桌面 | ✅ **已接通**：`init_sequence.c` 在 32 位上调 `desk_start(100)` → 打 `[EDESKTOP] desk_start on 32-bit`，再 `desk_tick()` 量首帧周期 |
-| 64 位经注册表起桌面 | ✅ **已接通**：`desktop64_init` 走同一条 `desk_start` 路径，最终进 `hpdesk_init` |
-| 32 位与 64 位共用同一份桌面源码 | ✅ `kernel/shared/desktop/hpdesk.c` 同一份文件同时编进两个架构，视觉以 64 位为准 |
-| 32 位用户态桌面（搬出 ring0） | 🚧 未做：依赖 `SYS_FB_DESC` + `SYS_MMAP` 真映射，另见 `KERNEL_SCOPE.md` §5-4 |
-| 默认桌面 `desk_shell` | ⏳ 未做（当前注册表里是 `hpdesk`） |
+| 64 位经注册表起桌面 | ✅ 已接通：`desktop64_run()` → `desk_start(desk_scale_hint())`；空表补注册 **udesk** 并 `desk_select("udesk")`；启动失败/桌面退出返回 -3 → `kernel_main` 落 80×25 文本控制台（不再回退 hpdesk） |
+| 64 位默认桌面 | ✅ **ring3 `udesk`**（注册名 `udesk`，`display_name="Hepu Desktop (hpdesk)"`，`ud_init` 调 `hepu_exec("/bin/udesk64.elf", 1, argv)`；实跑串口 `[USER64] exec: /bin/udesk64.elf`、`[DESK-SHELL] K2.1 multi-window userspace desktop pid=101`） |
+| 64 位内核态 hpdesk | ⛔ **已退役**（S4，2026-12-27）：64 位 Makefile 不再编 `desk_hpdesk.c`/`hpdesk.c`/`hs_apps.c`/`hs_ui.c`/`hsqml.c`，`desk_register_hpdesk` 在 64 位不链接（`desk_backend_t *desk_hpdesk_backend` 等仅 32 位用） |
+| 32 位与 64 位共用桌面 | ⚠️ 仅 32 位继续编 `hpdesk.c`（32 位兜底）；32 位仍是 udesk 优先、hpdesk 兜底旧路径。64 位与 32 位的桌面代码已分叉（ring3 desk_shell vs 内核 hpdesk） |
+| 32 位用户态桌面 | 🚧 32 位有 `udesk.elf` 路径但未系统验证（64 位已验证，见证据目录 `evidence-verify-head-2026-12-28/`） |
+| 默认桌面 `desk_shell` | ✅ 已落地为 64 位默认/唯一后端（S4） |
 
 ## 六、与其它文档的关系
 
@@ -121,13 +133,13 @@ desk_select("mine");          /* 切过去 */
 |---|---|---|
 | 注册表 | `kernel/shared/desktop/desk_registry.c` | 注册 / 选择 / 遍历；声明在 `desk_api.h` |
 | 运行时 | `kernel/shared/desktop/desk_runtime.c` | 启动、取帧、事件分发、节流、前台所有权 |
-| 内置后端包装 | `desk_hpdesk.c`、`desk_demo.c` | hpdesk 正式后端；demo 仅验证"可切换" |
+| 内置后端包装 | `desk_udesk.c`（64 位唯一内置后端）、`desk_hpdesk.c`（仅 32 位）、`desk_demo.c` | `desk_udesk.c`：注册名 `udesk`，只把控制权交给 ring3 `/bin/udesk64.elf`（不画像素）；`desk_hpdesk.c` 仅 32 位编入；demo 仅在 `HEPU_DESK_DEMO` 下注册且 32 位才生效 |
 
 - 运行时入口（`desk_start` / `desk_tick` / `desk_tick_if_due` / `desk_dispatch` /
   `desk_active_surface` / `desk_is_running` / `desk_fb_owner_*`）**没有写进
   `desk_api.h`**，调用方各自在本地 `extern` 声明。
 - 两侧都编入：32 位根 Makefile 用 `find kernel -name "*.c"` 全量收编 `shared/`；
-  64 位 `kernel/arch/x86_64/Makefile` 显式列出五份 desktop 源文件。
+  64 位 `kernel/arch/x86_64/Makefile` 显式列出 desktop 下 `desk_registry.c desk_surface.c desk_udesk.c desk_runtime.c desk_demo.c hs_edid.c hs_text_utf8.c`（7 份，不含 `desk_hpdesk.c`/`hpdesk.c`）。
 
 ### 7.2 注册表状态与结构体字段（实测）
 
@@ -187,9 +199,7 @@ desk_select("mine");          /* 切过去 */
 4. **先置运行态再调 `init`**：后端在 init 里取表面画第一帧时，
    `desk_active_surface()` 已非空；init 失败再回滚运行态。
 
-`scale_pct` 写入 `surface.scale_pct`。对当前唯一后端 hpdesk 它只是提示：hpdesk 另有
-自己的 `g_ui_scale_pct`，64 位经 `desk_scale_hint()` 读回传给 `desk_start`；32 位
-调用点传字面量 `100`。
+`scale_pct` 写入 `surface.scale_pct`。64 位下 `desk_scale_hint()` 定义在 `desk_runtime.c`（`#ifdef __x86_64__`）并**恒返回 100**——内核 surface 按 100% 建立，ring3 `desk_shell` 自己读 `/data/k2_uiscale` 缩放（实跑 `ui_scale auto boot target=100% active`）；32 位 `desk_scale_hint()` 仍来自 `hpdesk.c`（读 `g_ui_scale_pct`），32 位 `init_sequence.c` 调用点传字面量 `100`。
 
 ### 7.5 `desk_tick()`：表面所有权与调用时机（实测）
 
@@ -202,7 +212,7 @@ desk_select("mine");          /* 切过去 */
 
 | 侧 | 调用点 | 时机 / 节流 |
 |---|---|---|
-| 64 位 | `desktop64_run()` 主循环 | 约 16ms 节流；取帧前先 `hpdesk_deskstate_drain()` 消费跨核标脏请求 |
+| 64 位 | `desktop64_run()` | 2026-12-28 校对：不再有逐帧循环——`desktop64_run()` 只做初始化并调 `desk_start(desk_scale_hint())` 进入 `ud_init` → `hepu_exec` 同步运行 `/bin/udesk64.elf`；返回 -3 时由 `kernel_main` 落文本控制台。`ud_frame` 为空、`ud_event` 恒返回 1；ring3 桌面通过 `SYS_FB_DESC`/`SYS_FB_ACQUIRE` + SHM 窗口 surface 自绘 |
 | 32 位 | `init_sequence.c` 启动期 | 只调一次 `desk_tick()` 量首帧周期，不持续驱动 |
 | 32 位 | `kernel/sched/shell.c` 主循环 | 经 `desk_tick_if_due()` 驱动，主路径 |
 | 32 位 | `keyboard.c` 等待循环 + 读线循环 | 经 `desk_tick_if_due()` 驱动，补充路径 |
@@ -214,8 +224,7 @@ desk_select("mine");          /* 切过去 */
   循环）。代码中没有并发占用表面的防护；**推断**表面所有权属于"当前主循环上下文"，
   中断处理程序与并行核不应直接调 `desk_tick()`，跨核只能经标脏请求由主循环在下一帧
   消费。
-- `desk_dispatch(ev)` 与 `desk_is_running()` 已实现但当前**无外部调用方**（实测 grep
-  为 0）；`desk_active_surface()` 仅 hpdesk 包装层懒加载取表面时使用。
+- `desk_dispatch(ev)` 与 `desk_is_running()` 已实现；2026-12-28 在 64 位内核目录 grep 仍未发现外部调用方；`desk_active_surface()` 仅 hpdesk 包装层懒加载取表面时使用（32 位）。
 
 ### 7.6 桌面切换时注册表如何表现（实测）
 
@@ -228,15 +237,14 @@ desk_select("mine");          /* 切过去 */
   `target_begin` 里时，下一家的矩形会被夹进旧缓冲坐标系（源码注释记录了实测的半屏
   黑屏现象）。
 
-### 7.7 前台所有权：两套不同的 owner，不要混（实测）
+### 7.7 前台所有权：两套不同的 owner，不要混（实测；其中 (b) 仅 32 位 hpdesk 遗留）
 
 仓库里有两个名字相近、维度不同的 owner：
 
 **(a) 帧缓冲前台 owner（pid 维度，runtime 层）** — `desk_runtime.c`
 
-- `g_fb_owner_pid`，`-1` 表示前台在内核手里（常态）。
-- `desk_fb_owner_acquire(pid)`：`pid < 0` → -1；已有 owner → -1（冲突**不排队**）；
-  否则登记返回 0。
+- `g_fb_owner_pid`，`-1` 表示前台在内核手里（常态；64 位 ring3 桌面启动后由 `/bin/udesk64.elf` 经 `SYS_FB_ACQUIRE` 持有）。
+- `desk_fb_owner_acquire(pid)`（2026-12-28 源码）：`pid < 0` → -1；**同一 pid 重复申请返回 0**（M2-03 幂等）；已有其他 owner → -1（冲突**不排队**）；否则登记返回 0。
 - `desk_fb_owner_release(pid)`：`pid < 0` 或 pid 等于当前 owner 才回收；他人 release
   不生效。
 - 32 位经 syscall `sys_fb_acquire` / `sys_fb_release`（`sys_fb.c`）接入：先
@@ -245,30 +253,25 @@ desk_select("mine");          /* 切过去 */
 - hpdesk 的两条提交路径（`hs_present` / `hs_present_region`）见到 owner ≥ 0 直接
   返回，内核不再提交像素，避免两个写者。
 
-**(b) hpdesk 桌面状态 owner（slot 维度，64 位 hpdesk 内部）** — `hpdesk.c`
+**(b) hpdesk 桌面状态 owner（slot 维度，内核态 hpdesk 内部）** — `hpdesk.c`（S4 后 64 位不编入，仅 32 位兜底路径仍可能走到；不再是 64 位准入机制）
 
 - `hpdesk_claim_owner()` 在 `desktop64_run()` 进主循环前调用，把当前进程槽位钉为
   owner；`hpdesk_is_owner()` / `hpdesk_owner_guard()` 据此放行或拒绝 z-order /
   焦点 / 脏标记类改动；启动期认领之前放行。
-- 这套是 hpdesk 在 64 位多核下的**准入守卫**，与 (a) 的前台提交权无关，也不在 shared
-  注册表契约内。
+- 这套是 hpdesk 历史准入守卫（S4 前 64 位多核在用；现 64 位不链接 hpdesk.c）与 (a) 的前台提交权无关，也不在 shared 注册表契约内。
 
 ### 7.8 当前只是 hpdesk 单实现的假设，不能当通用契约（实测标注）
 
 以下条目来自当前唯一内置后端 hpdesk 的实况，换成别的后端即可能不成立：
 
-1. **输入自取**：hpdesk 在 `frame` 内自己轮询鼠标 / 键盘；包装层 `event` 恒返回 1
-   （不消费事件）。通用契约要求 `event` 真正处理事件并返回 0 表示已消费——这条目前
-   没有第二个样例验证。
+1. **输入自取**：现行 `desk_udesk` 包装层 `event` 恒返回 1、`frame` 为空（不消费事件），输入由 ring3 桌面经内核输入设备/XHCI HID 子系统自取（实跑 `[XHCI] HID ready ... keyboard ep=0x1`；旧 hpdesk 同样在 `frame` 内轮询）。通用契约要求 `event` 真正处理事件并返回 0 表示已消费——这条仍没有第二个样例验证。
 2. **无拆解路径**：hpdesk `fini` 为空，桌面在系统生命周期内常驻；注册表也不提供
    反注册。
 3. **gfx64_* 同形同签名假设**：表面层 `desk_surface.c` 直接接 `gfx64_*` /
    `font64_*`，32 位靠 `gfx64_compat*.c` 凑同名实现。换后端或换图元集时，这层假设
    需要重新核对。
-4. **`desk_scale_hint()` 由 hpdesk 导出**（`hpdesk.c`，读私有全局
-   `g_ui_scale_pct`），不是 runtime 提供的接口；runtime 头文件里没有该声明。
-5. **默认后端是 hpdesk**：空表时 `desk_start` 自动补注册 hpdesk；demo 后端只在
-   `HEPU_DESK_DEMO` 编译宏下注册并被选中，默认构建不启用。
+4. **`desk_scale_hint()`**：64 位由 `desk_runtime.c` 提供（恒返回 100）；32 位仍由 `hpdesk.c` 导出（读私有全局 `g_ui_scale_pct`）。不是 runtime 公共头声明。
+5. **默认后端（64 位）是 `udesk`**：空表时 `desk_start` 调 `desk_register_udesk()` 并 `desk_select("udesk")`（`HEPU_DESK_DEFAULT "udesk"`）；64 位忽略开机参数旧 desk 选项并打印 `[DESK] legacy desk option ignored, using udesk`；`ud_init` 失败/退出返回 -3，不回退 hpdesk。32 位默认仍是 udesk 优先、hpdesk 兜底；demo 后端只在 `HEPU_DESK_DEMO` 下、且仅 32 位注册并被选中，默认构建不启用。
 6. **事件 / 节流时机绑定现有主循环**：32 位计数节流、64 位 16ms 节流都是各自调用方
    的时间源，runtime 层不做节流；新接入点要自己决定何时调 `desk_tick()`。
 
@@ -280,3 +283,9 @@ desk_select("mine");          /* 切过去 */
   它；实际链路是 shell64 → `desktop64_init()` → `desktop64_run()` → `desk_start`。
 - §三规则 3"切换只改索引，不动任何硬件状态"与代码一致；需补充：运行中切换目前没有
   fini / init 序列（见 7.6）。
+
+### 7.10 2026-12-28 校对记录
+
+- 本节正文已按 HEAD `43faa927` 的 `desk_runtime.c` / `desk_udesk.c` / `x86_64/Makefile` 更新（见上文各条）。
+- 实跑佐证：`docs/status/evidence-verify-head-2026-12-28/README.md`（`[USER64] exec: /bin/udesk64.elf`、`[DESK-SHELL] K2.1 multi-window userspace desktop pid=101`、About 窗口 `layout app=ABOUT ...`、`COMMIT first frame app_pid=104 win=1`）。
+- 现行桌面实现文档：`OVERVIEW.md`、`DESKTOP_SHELL.md`（historical, superseded_by `OVERVIEW.md`）。

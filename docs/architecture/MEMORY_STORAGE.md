@@ -2,7 +2,7 @@
 title: MEMORY_STORAGE
 status: active
 sys_version: 0.69.1
-updated: 2026-11-12
+updated: 2026-12-28
 owner: architecture
 source_of_truth: null
 supersedes: null
@@ -12,9 +12,9 @@ supersedes: null
 
 > ⚠️ **形态与代际补注（2026-11-12）**：本文正文多处称"微内核架构"、"驱动在用户态"，
 > 与 64 位现役实现不符——**当前是单体内核**（`OVERVIEW.md` 一节明示），驱动、文件系统、
-> 图形桌面全部直链在内核态，没有用户态驱动与 IPC 微内核。本文应读作"资源管理设计探讨 +
+> 图形栈除 S4 起移到 ring3 的桌面（`/bin/udesk64.elf` + `user/apps/desk_shell`）外直链在内核态，没有用户态驱动与 IPC 微内核。本文应读作"资源管理设计探讨 +
 > 远期微内核形态的设想"，具体实现以 `kernel/arch/x86_64/Makefile` 编入源码为准。
-> 现役内存事实：PMM/VMM + 每进程私有 PML4（`user_aspace64.c`）、8MB 内核堆（`kheap64.c`）、
+> 现役内存事实：PMM/VMM + 每进程私有 PML4（`user_aspace64.c`）、**32MB 内核堆**（`kheap64.c:191` `KHEAP_SIZE (32 * 1024 * 1024)`；2026-12-28 按源码更正，旧文写 8MB 有误）、
 > 块缓存 256×512B（`blk_cache64.c`）、swap 原语与内存压力触发路径已接通（`swap64.c` + `memory_pressure.c`；P1-4）。
 > **2026-12-21 更新**：64 位内核已加入每进程匿名 VMA 表与按需零页分页（`fs_mm_sys.c`，8 槽 × 128 项）：
 > 匿名 `mmap`/`brk`/glibc 8MB TLS 预留区仅登记 VMA，首次访问在 #PF 或内核 uaccess 中按 4KB 分配清零页；

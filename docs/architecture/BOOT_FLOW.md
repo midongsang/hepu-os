@@ -2,7 +2,7 @@
 title: BOOT_FLOW
 status: active
 sys_version: 0.69.1
-updated: 2026-11-17
+updated: 2026-12-28
 owner: architecture
 source_of_truth: tools/hepboot/uefi/hepboot_uefi.c, kernel/kernel_main_64.c
 supersedes: null
@@ -14,8 +14,23 @@ supersedes: null
 > 引导器三种模式语义、加载屏各阶段对应的实际工作、交接内存约定、锁屏与登录流程。
 > 每条结论标注源码位置；代码未实现的部分如实标注，不假设 32/64 对称。
 >
-> 适用基线：`3d0bd23`（2026-11-17）。legacy BIOS 引导链不在当前交付路径上，
-> 见文末「边界与未验证项」。
+> 适用基线：`43faa927`（2026-12-28 校对）。原文 2026-11-17 基于 `3d0bd23` 写的**行号已漂移**
+> （`hepboot_uefi.c` 现约 1700+ 行，`MODE_PROTECT` 约在 908 行、`show_boot_menu()` 约在 1252 行起、
+> 失败计数阈值判断约在 1268 行、`HEPBOOT_UEFI_VERSION "0.08"` 在 658 行），引用时请以**符号名**为准。
+> legacy BIOS 引导链不在当前交付路径上，见文末「边界与未验证项」。
+>
+> **2026-12-28 QEMU/OVMF 实跑校对**（干净 HEAD 构建；证据 `docs/status/evidence-verify-head-2026-12-28/`）：
+> - 启动菜单页脚 `Hepu OS 0.69.3   HepuBoot UEFI v0.08`，三模式列出、倒计时 4s；使用
+>   `.vm-assets/OVMF_VARS_4M.fd` 副本启动时 NVRAM 中 `HepuBootFailCount=92`，菜单明确显示
+>   `[!] previous boot failures: 92 -> protection mode forced`（≥3 强制保护模式，与 §一 一致）；实跑经 QEMU 监控口发 `c`+`1` 后启动进入 `[BOOT] Mode: 64-bit x86_64` 并进桌面。
+>   （`C` 清计数本身是否正确写入 NVRAM、以及真实 PS/2 键盘下按键时序，本轮未单独验证，留待真机复核。）
+> - 保护模式启动串口：`[BOOT] Mode: 64-bit x86_64`（选 64 位后）无 protection 标记；64 位路径最终
+>   `[USER64] exec: /bin/udesk64.elf` → `[DESK-SHELL] K2.1 multi-window userspace desktop pid=101`。
+> - 首次（镜像无 `/account.conf`）：`[DESK-SHELL] auth status=none ...` → `[OOBE] start: first boot wizard` →
+>   `[LOCK] boot lock deferred: OOBE active`，画面为“创建你的账户 步骤 4/4”，页脚“赫普 OS 0.69.3”；
+>   写入 `/account.conf` 与 `/system.conf`（含 `lock=0`）后：`auth status=configured user=dev role=2` →
+>   `[LOCK] boot lock disabled by /system.conf (lock=0)` → `[LOCK] boot lock disabled; entering desktop directly`
+>   → 直接进桌面（无锁屏/OOBE）。
 
 ## 一、三种引导模式（菜单里的代码命名）
 
@@ -128,7 +143,10 @@ supersedes: null
    正常模式初始化 VBE/GOP 图形后端并加载 TrueType 字体。M2-10d 起两行启动自检标题用 8×16 位图快速路径，
    字体文件优先走 `ext2_64_read_contig()` 批量连续读（失败回退逐块读）。
 5. **收尾分支**（`kernel_main_64.c:1383-1406`）：
-   - 正常模式：显示后端等价性自检后 `desktop64_run()` 进图形桌面；
+   - 正常模式：显示后端等价性自检后 `desktop64_run()` 进图形桌面——S4 起 `desktop64_run()` 只初始化并
+     `desk_start(desk_scale_hint())` 进入 ring3 `/bin/udesk64.elf`（`ud_init` → `hepu_exec`），失败/桌面退出返回 -3
+     则 `kernel_main` 落 80×25 文本控制台（不再回退内核 hpdesk）；图形 OOBE/锁屏由 ring3 `desk_shell`
+     接管（`oobe_ui_start()` `user/apps/desk_shell/oobe_ui.c:438`、`oobe_ui_active()` `:456`，调用点 `desk_shell.c:11064/11067`）；
    - 保护/文本兜底：独立 `usb64_init()` 枚举 USB HID 键盘（桌面路径里的 `usb64_init()`
      在此分支不执行，故需单独枚举，`kernel_main_64.c:1389-1398`）；跳过图形化 OOBE；
      非强制文本模式才走 `oobe64_run()` 文本首设向导；最后 `shell64_run()` 进文本 shell。
@@ -149,8 +167,8 @@ supersedes: null
 
 64 位默认桌面为 ring3 `desk_shell`（`user/apps/desk_shell/desk_shell.c`），启动在 OOBE 判定后处理开机锁：
 
-- `oobe_ui_active()` 为真 → 日志 `[LOCK] boot lock deferred: OOBE active`，首设向导接管，不被锁屏抢占；
-- 否则 `lock_boot_cfg_disabled()`：先读 `/proc/cmdline` 找 `hepu.lock=0`（`[LOCK] boot lock disabled by /proc/cmdline (hepu.lock=0)`），再读 `/system.conf` 找 `lock=0`（`boot lock disabled by /system.conf (lock=0)`）；任一为真则 `[LOCK] boot lock disabled; entering desktop directly` 直进桌面；
+- `oobe_ui_active()` 为真 → 日志 `[LOCK] boot lock deferred: OOBE active`，首设向导接管，不被锁屏抢占（2026-12-28 QEMU 实测：`auth status=none` → `[OOBE] start: first boot wizard` → 该行）；
+- 否则 `lock_boot_cfg_disabled()`（`desk_shell.c:10278` 起）：先读 `/proc/cmdline` 找 `hepu.lock=0`（`[LOCK] boot lock disabled by /proc/cmdline (hepu.lock=0)`），再读 `/system.conf` 找 `lock=0`（`[LOCK] boot lock disabled by /system.conf (lock=0)`）；任一为真则 `[LOCK] boot lock disabled; entering desktop directly` 直进桌面（QEMU 实测 `/system.conf` 含 `lock=0` 走通此分支）；
 - 两者皆无 → 默认 `lock_enter()` 进纸面 `#DADAD2` 锁屏并日志 `[LOCK] booting to lock screen`；点击/Enter 揭示登录页，无账户时 Enter 走淡出解锁（320ms）回桌面；
 - 启动通知仅在非 OOBE 且非锁屏状态推送，避免锁屏前多通知点。
 - 内核 `/proc/cmdline` 为第 8 个 `/proc` 伪文件（`proc64.c`），读取 `bootopts_cmdline()`。产品 MBR stage2 的 direct long-mode 路径不传 `multiboot_info`，故单镜像 `/proc/cmdline` 为空；UEFI 引导器经 `build_multiboot_info()` 传 cmdline 可用。`hepu.lock=0` 在 QEMU 由仅测试用临时 stage2 变体验证过，UEFI/OVMF 真测未做。
@@ -179,7 +197,7 @@ supersedes: null
 | 值 | 状态 | 画面 |
 |---|---|---|
 | 0 | 桌面 | 正常桌面 |
-| 1 | 锁屏 | 深色半透明底 + 大时钟 + 日期 + 底部提示（`hs_lock_screen_render()` `:4561-4595`） |
+| 1 | 锁屏 | 深色半透明底 + 大时钟 + 日期 + 底部提示（旧 hpdesk `hs_lock_screen_render()`；ring3 现为 `#DADAD2` 纸面锁屏，见 §5.1） |
 | 2 | 登录 | 头像 + 用户名 `hepu` + 密码框 + Unlock 按钮（`hs_login_screen_render()` `:4598-`） |
 
 ### 5.4 状态流转（旧 hpdesk 基线：键盘 `hpdesk_handle_key()`；鼠标 `hpdesk_handle_click()`）
