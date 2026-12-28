@@ -9,8 +9,8 @@ source_of_truth: kernel/arch/x86_64/Makefile
 
 # 项目源码掌握档案（2026-12-28）
 
-> 目的：用户要求「完全掌握项目」后再继续修复。本档案记录我按源码（而非仅文档）建立的项目全景、关键不变量、当前工作边界，以及哪些区域只做了抽样、哪些尚未实跑。基线为本地 `main`（含本轮文档提交，领先 `origin/main` 4 个提交），不包含工作区未提交 WIP 的语义。
-> 读法：先看 §1 一页提纲，修任何模块前查 §3 对应小节与 §6 雷区，再按 §7 的覆盖表确认该区域是否已精读。
+> 目的：用户要求「完全掌握项目」后再继续修复。本档案记录我按源码（而非仅文档）建立的项目全景、关键不变量、当前工作边界，以及哪些区域只做了抽样、哪些尚未实跑。基线为本地 `main`（含本轮文档提交，领先 `origin/main` 8 个提交），不包含工作区未提交 WIP 的语义。
+> 读法：先看 §1 一页提纲，修任何模块前查 §4 对应小节与 §6 雷区，再按 §9 的覆盖表确认该区域是否已精读；§10 记录 2026-12-28 第二轮「继续掌握」的补读与新增开放项。
 
 ## 1. 一页提纲（这个项目是什么）
 
@@ -157,15 +157,16 @@ source_of_truth: kernel/arch/x86_64/Makefile
 | `kernel/kernel_main_64.c`（1787 行） | 分段读全文（273-1787） | 初始化顺序、图形/桌面/OOBE/锁屏/shell 回退均按源码 |
 | `kernel/arch/x86_64/Makefile`、`user/Makefile`、`user/user.ld` | 主要段落精读 | 编译清单/选项/产物/链接脚本 |
 | `entry_64.S`、`multiboot_entry.S`、`hepboot_uefi.c` | 入口/版本/模式/失败计数/加载点精读，其余未逐行 | 关键常量与跳转地址有行号 |
-| `syscall64_full.c`（约 7k 行） | 表结构、FB/DRVUPD/入口/分派段精读；其余 150+ wrapper 抽样 | 具体 syscall 语义需按编号查 |
-| `user_process.c`、`uthread64.c`、`process64_full.c` | 结构体/上限/关键 API 与 exec/PT_INTERP 路径定位 | 未逐行读 4k 行正文 |
-| `pmm64.c`/`vmm64.c`/`kheap64.c`/`user_aspace64.c`/`swap64.c`/`blk_cache64.c` | 头注释、常量、API 与关键点抽查 | 分配器内部算法未逐行 |
-| `vfs64.c`/`vfs64_ext2.c`/`ext2_64.c`/`storage_hal64.c` | 接口/路径/设备优先级精读；ext2 主体未逐行 | 具体块映射需查源码 |
-| `net64*.c`/`socket64.c`/`tls12_client.c` | 文件清单、主状态机入口、socket 结构体/类型位精读 | 协议状态机未逐行 |
+| `syscall64_full.c`（约 7k 行） | 表结构、FB/DRVUPD/入口/分派段精读；第二轮补读用户指针入口、fork/execve 全段、mmap/munmap/mprotect 包装、clone/clone3、fd 表、sys_write/read 接线 | 其余 150+ 轻量 wrapper 仍按编号查 |
+| `user_access64.c`（285 行） | 全文精读（第二轮） | 严格用户窗口 `[0x40000000,0x80000000)`、逐页 PTE 检查、自动补页、COW 破页、SMAP 开关、字符串边界 |
+| `user_process.c`、`uthread64.c`、`process64_full.c` | 结构体/上限/关键 API 与 exec/PT_INTERP 路径定位；第二轮补读隔离开关默认值、页表创建、`sys_fork` CR3 克隆与子进程挂起快照、exec 参数上限、线程槽（`MAX_UTHREADS=64`） | 未逐行读 4k 行正文 |
+| `pmm64.c`/`vmm64.c`/`kheap64.c`/`user_aspace64.c`/`swap64.c`/`blk_cache64.c` | 头注释、常量、API 与关键点抽查；第二轮补读 VMM 缺页/COW 与 `sys_fork` 页表复制、`mm64` 懒分配路径 | 分配器内部算法未逐行 |
+| `vfs64.c`/`vfs64_ext2.c`/`ext2_64.c`/`storage_hal64.c` | 接口/路径/设备优先级精读；第二轮补读 8 挂载点、未修改区路径解析/挂载表、共享 ext2 算法 `ppb` 索引、offset 写路径与全量写路径差异，并确认 `OPEN-FS-WRITE-01` | ext2 其余主体/32 位 vfs 未逐行 |
+| `net64*.c`/`socket64.c`/`tls12_client.c` | 文件清单、主状态机入口、socket 结构体/类型位精读；第二轮补读 socket 512KB RX 缓冲按需分配、DHCP bound 后固定 TCP 探测与 3 秒忙等（`OPEN-NET-PROBE-01`） | 协议状态机未逐行 |
 | `gfx64.c`/`desktop64.c`/`desk_runtime.c`/`desk_udesk.c`/`hs_edid.c` | 初始化/所有权/FB 契约精读 | 渲染/EDID 算法抽样 |
 | `desk_shell.c`（约 11.2k 行）+ 9 应用 + `libhepuui` | 结构体/全局状态/主入口/`g_app_specs`/主题色板/协议前 120 行精读；其余 11k 行按函数名定位 | 具体界面绘制与 WIP 改动未逐行 |
 | 驱动：`drv_register64.c`/`driver_framework.h`/`ahci64.c`/`usb64.c`/`xhci64.c`/`pci64.c`/`e1000.c`/`rtl8139.c`/`aml64.c` | 文件头/注册表/接口/常量抽查 | 控制器寄存器级实现未逐行 |
-| 安全：`auth64.c`/`seccomp64.c`/`capability64.c` | 结构/常量/入口精读 | 策略执行细节需查源码 |
+| 安全：`auth64.c`/`seccomp64.c`/`capability64.c` | 结构/常量/入口精读；第二轮补读 `auth64_sha256` 55 字节上限与登录/注册拒绝点、seccomp 强制点、能力域/文件权限闸门 | 策略执行细节需查源码 |
 | `user/apps/drvupd/` + `hepu_drvupd.h` + WIP diff | 全文读完 | 唯一完整读过的 WIP 新代码 |
 | `tools/hug/hug.c`/`hbuild.c`/`build_uefi_dual.py`/`release_build.sh`/`gate64.sh`/`gate.sh` | 命令表/入口/参数/流程段精读 | 数千行工具主体未逐行 |
 | 文档（`docs/` 全量） | 现行类逐份过目+校正；历史记录仅定性 | 见 `DOC_DRIFT_AUDIT_2026-12-28.md` 第 1–8 节 |
@@ -173,3 +174,17 @@ source_of_truth: kernel/arch/x86_64/Makefile
 | `kernel/sched/*` 等未编入 64 位的旧模块 | 未读 | 仅确认不参与 64 位构建 |
 
 > 结论：对「64 位主线现状 + 构建/启动/桌面协议/文档规则 + 当前 WIP 边界」已建立可追溯的源码级把握；对算法级细节、32 位路径、真机与发布流水线仍有明确未覆盖区，涉及这些区域的修改前会先补读/补跑，不会凭印象动手。
+
+## 10. 第二轮「继续掌握」补读（2026-12-28 续）
+
+用户要求“继续掌握”后，本轮继续只读精读 64 位主线源码并核对关键不变量；**未改产品源码、未动 drvupd WIP、未重跑 QEMU**。证据与复核输出见 `docs/status/evidence-mastery-2026-12-28/README.md`。
+
+- **用户指针安全底层**（`user_access64.c` 全文 285 行）：严格用户窗口固定 `[0x40000000, 0x80000000)`（`HEPU_STRICT_USER_RANGE=1`），`copy_from_user`/`copy_to_user` 逐页走当前 CR3 四级页表并检查 P/U 位，写路径要求 W=1；`ua_page_ok` 先通过 VMA 调 `mm64_ensure_user_page` 补页；`copy_to_user` 写预检失败时仅对用户窗口内页尝试 `vmm64_cow_break` 再重检（不放行普通只读代码页）；访问用户页统一用 `hepu_user_access_enter/exit` 处理 SMAP AC；`copy_from_user`/`copy_to_user` 对 `size==0` 返回 -1，非法指针写 VGA 日志后返回 -1。`copy_str_from_user` 每跨页检查映射并在 `max_size-1` 处截断；`hepu_is_user_address(END, 0)` 在零长度边界会返回真（当前调用方不影响）。
+- **进程与线程边界**：`HEPU_USER_ISOLATION` 默认 1（`user_process.c:134-138`，`-DHEPU_USER_ISOLATION=1`），ELF 进程按隔离页表创建；`MAX_USER_PROCS=44`、`MAX_PROC64_SLOTS=64`、`MAX_UTHREADS=64`；每进程 fd 表 45 槽（44 用户进程 + 1 回退）× `MAX_FILES=256` = 11,520 fd，`cwd` 每槽 256B。`sys_fork`（`syscall64_full.c:4146`）对已用用户页表的进程按**当前 CR3** 调 `uaspace_fork_copy` 克隆地址空间（32 位 ELF 进程的 proc->page_table 可能是模板而非活动 CR3，代码显式取 CR3），复制 fd/凭据并先挂起子进程再快照；`sys_execve_common` 静态上限 `HEPU_EXEC_MAX_ARGC=16`、每参数 256B（`syscall64_full.c:4362-4365`）。
+- **内存映射与写时复制**：补读 VMM 缺页/COW 与 `fs_mm_sys.c` 的匿名 VMA 懒分配/换入路径、`sys_mmap/munmap/mprotect` 包装及 `uaspace_fork_copy` 复制；用户页必须在用户窗口内且 PTE 可访问，COW 只读页写入由 `vmm64_cow_break` 解除。
+- **VFS/ext2 文件边界**：VFS64 最多 8 个挂载点（`vfs64.c:29-57`）；`SYS_WRITE`/`SYS_PWRITE` 经 `fs_rw_sys.c` 按 64KB 分块并走 `ext2_64_write_file_offset`（偏移上限 0x7FFFFFFF），该 offset 写路径已在 `b062f287` 改为真实 `ppb=block_size/4`。但**整文件写 `ext2_64_write_file_inner` 仍硬编码 256 指针/块**（`ext2_64.c:1567,1588,1609,1612-1613,1652-1655`）：4K 块下从 block 268（1,097,728 B）起写入双重间接，而共享读算法（`ext2_algo.c:173-235`）按 `ppb=1024` 查一级间接，越界内容按未映射块零填充且 `write_file_inner` 仍返回成功。已登记 **`OPEN-FS-WRITE-01`（P2）**：当前用户 `SYS_WRITE` 主路径不受影响，直接调用 `ext2_64_write_file` 的 auth/accounts/notes/klog/registry/IME/shell64/hepu_fs64 等当前缓冲区均远小于阈值，属潜在 API 数据损坏。
+- **网络**：`socket64.c:81` 每 socket RX 缓冲 512KB 按需 `kmalloc`（`peer->rx`，不是静态数组）；补读 socket 表/type 位/loopback 队列与 TCP 状态。`net64_postup_probe()`（`net64.c:62-111`，由 `net64_dhcp.c:584-589` 的 BOUND 状态调用一次）除 ICMP 探测网关外，还固定对 QEMU slirp 宿主 `10.0.2.2:8081` 发起 TCP connect，并忙等 `net64_poll` 最多 3 秒；真实网络下 10.0.2.2 不可达时可能同步卡住首次 DHCP 绑定后的调用路径，且现行 `SYSTEM_TOOLS.md` 只写 ICMP 探测。已登记 **`OPEN-NET-PROBE-01`（P3）**。
+- **认证与调试痕迹**：`auth64_sha256` 单缓冲仅支持 `len<=55`，超长输入清零哈希（`auth64.c:81-90`），登录/注册入口也有 `>55` 拒绝（`:356,369,388`）；`sys_fork` 每次无条件向 VGA/串口打印 `[SYSCALL] fork()`、`[FORKDBG]`（含用户栈前 8 个 qword、CR3、pcpu/retrip），既泄漏用户栈内容又增加日志噪声，已登记 **`OPEN-HYG-DEBUG-01`（P3）**（`syscall64_full.c:4152-4172,4180-4182`）。
+- **新增开放项汇总**：`OPEN-FS-WRITE-01`（P2）、`OPEN-NET-PROBE-01`（P3）、`OPEN-HYG-DEBUG-01`（P3），已同步 `docs/status/OPEN_BUGS.md`、`docs/planning/ROADMAP.md` 与 `docs/status/CODE_HYGIENE_AUDIT_2026-12-28.md` §6；`OPEN-FS-RENAME-01`（P1）与 `OPEN-SVC-DESC-01`（P2）仍按上次口径“静态确认、未修”，未在未掌握完成前动产品代码。
+- **运行时基线核对**：当前 HEAD 与实跑基线 `43faa927` 相比，`kernel/`、`user/`、`rootfs/`、`tools/gnu-efi`、`tools/hepboot` 仅 `kernel/arch/x86_64/Makefile` 1 行路径修正（`boot_guard.c` 真实路径），其余运行时源码一致；`docs/status/evidence-verify-head-2026-12-28/` 仍对应此运行时代码，但本轮未重跑 QEMU/OVMF、未重建镜像，不把既有证据称作新实跑。
+- **仍未完全掌握**：`syscall64_full.c` 其余 150+ 轻量 wrapper 的逐条语义、`net64_tcp.c`/HTTP/TLS 状态机、`gfx64.c` 渲染主体、`desk_shell.c` 11k 行界面细节、32 位内核/旧 hpdesk 栈与真机/发布流水线。涉及这些区域的修改前仍需补读或补跑，不把本档案当作“完全掌握”的证明。

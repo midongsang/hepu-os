@@ -126,3 +126,13 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **文档相对链接**：全仓相对 Markdown 链接检查发现 11 处断链；已修 7 个现行文件共 9 处（`docs/planning/TECH_DEBT_ROUTE.md` 两张图片路径、5 个 `docs/status/evidence-hpdesk-*/README.md` 的状态文档路径、`docs/status/evidence-window-layout-l5-2026-12-04/README.md` 两条规范/路线路径）。剩 2 处位于 `docs/history/archive/DEVELOPER_GUIDE.md`（历史归档，未改）。
 - **其他观察（不改）**：仓库跟踪 7132 个文件，主要体积为字体/证据图片/2 个证据目录内 `KERNEL*.BIN`（历史取证）；`user/apps/dynhello/hello_dyn.elf` 为动态链接夹具；`kernel/arch/x86/font_data32.c` 与 `kernel/arch/x86_64/font_data.c` 内容完全相同（平行数据文件，可按需合并但非缺陷）；10 个 `tools/probes/*.sh` 为写入 guest 的 init 片段、无 shebang 属预期。
 - **未做**：未验证 32 位内核 QEMU 启动、未跑 64 位 QEMU/门禁全量（本轮仅静态/编译），未改 WIP。
+
+## 6. 续查（同日第三轮“继续掌握”源码精读，2026-12-28）
+
+用户要求“继续掌握”。本轮继续只读精读 64 位主线源码（未改产品源码、未动 drvupd WIP、未重建/未跑 QEMU），补读用户指针/进程线程/VFS-ext2/网络/认证/调试路径，并新增登记 3 项（证据见 `docs/status/evidence-mastery-2026-12-28/README.md`）：
+
+- **`OPEN-FS-WRITE-01`（P2，静态确认，未修）**：`ext2_64.c:1529-1732` 的整文件写 `ext2_64_write_file_inner` 仍把间接索引按 256 指针/块硬编码（`max_blocks = 12+256+65536+16777216`，一级/二级/三级均 256），而共享读算法 `kernel/shared/fs/ext2_algo.c:173-235` 按真实 `ppb=block_size/4` 查询。4K 块下写 block 268 起落到双重间接，读却查一级间接 `inode[12][256]=0` 并零填充且返回成功；阈值 `(12+256)*4096=1,097,728 B`。同文件 offset 写路径已在 `b062f287` 修为 `ppb`（`ext2_64.c:1782-1787`），用户 `SYS_WRITE` 走该 offset/VFS 路径**不在此 bug 路径**；直接调 `ext2_64_write_file` 的 auth/accounts/notes/klog/registry/IME/shell64/hepu_fs64 当前缓冲区均远小于阈值，属潜在 API 数据损坏。下一步：把 `write_file_inner` 的 `max_blocks`/边界/除法取模统一改为 `ppb=bs/4`，补 1MB/268 块边界单测与 QEMU 回归。
+- **`OPEN-NET-PROBE-01`（P3，源码确认，未修）**：`net64.c:62-111 net64_postup_probe()` 由 `net64_dhcp.c:584-589` 在 `DHCP_STATE_BOUND` 首次调用：除 ICMP 网关外固定 `tcp64_connect(10.0.2.2, 8081, 20000)` 并忙等 `net64_poll` 最多 3 秒；真实网络 10.0.2.2 不可达时可能阻塞绑定后首次轮询路径，且 `SYSTEM_TOOLS.md` 只记载 ICMP 探测。下一步：移到启动参数/开发开关后或删除 TCP 探测，并同步文档。
+- **`OPEN-HYG-DEBUG-01`（P3，源码确认，未修）**：`syscall64_full.c:4152-4172,4180-4182` 每次 `fork()` 无条件打印 `[SYSCALL] fork()`、`[FORKDBG]`，并读取/打印用户栈前 8 个 qword、CR3/pcpu/retrip；属调试残留与用户栈内容泄漏到串口，同时拖慢 fork。下一步：用启动参数/编译开关门控或移除，仅保留错误/摘要日志。
+- **其他已核实事实（不改）**：`user_access64.c` 严格窗口 `[0x40000000,0x80000000)`、逐页 PTE 校验、写路径 COW 破页；`HEPU_USER_ISOLATION` 默认 1；`MAX_USER_PROCS=44`/`MAX_FD_TABLES=45`/`MAX_FILES=256`/`MAX_UTHREADS=64`；`socket64` 每 socket RX 512KB 按需 `kmalloc`；`auth64_sha256` 仅支持 `<=55` 字节且入口拒绝超长密码。
+- **边界**：本轮未重跑 QEMU/OVMF；当前 HEAD 与实跑基线 `43faa927` 的运行时源码仅 `kernel/arch/x86_64/Makefile` 1 行路径修正，故沿用既有实跑证据并明确未新验证。
