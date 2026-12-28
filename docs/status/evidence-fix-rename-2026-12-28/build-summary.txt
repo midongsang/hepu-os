@@ -1,0 +1,8 @@
+build64: kernel make rc=0, warnings=26, errors=0
+kernel bin: 1065080 bytes md5=d72d17e72ec86e46b8d20d4dba785235
+prefix kernel bin: 1064952 bytes md5=e76727c54fec21491f1aebf0935428af
+user build: rc=0, warnings=3, errors=0
+uefi build: gnuefi_rc=0 uefi_rc=0
+image: devrun/logs/rename-fix-2026-12-28/hepu.img (contains patched kernel; verified KERNEL64.BIN bytes match build)
+probe: /bin/rename_probe.elf 9232 bytes, PASS on fixed image, hello.elf regression OK, 0 PANIC/STACK SMASH/EXCEPTION
+prefix negative control: 200-byte old basename returned ext2 -3 through temporary raw error passthrough (normal sys_rename maps non-zero to -1); serial-prefix-dbg.txt

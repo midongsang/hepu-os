@@ -235,3 +235,12 @@ source_of_truth: kernel/arch/x86_64/Makefile
 
 - **新登记 `OPEN-HYG-DOCIMG-01`（P3）**：`docs/assets/cursors/c0.png`…`c16.png`（17 个，源图）与 `docs/status/evidence-hbuild-android-arm64-2026-12-25/real-device-helloandroid-success.png`（1 个）扩展名为 `.png` 但文件头是 `RIFF…WEBP`；`tools/gen_modern_cursor.py` 经 PIL 按内容嗅探可读，暂不影响生成，但严格 PNG 工具/归档可能异常。未改源资产，已同步 `OPEN_BUGS.md`/`ROADMAP.md`，证据 `docs/status/evidence-mastery-2026-12-28/batch6-docs-full-sweep.md`。
 - **覆盖边界（诚实）**：未逐张目视 1702 张截图、未逐行读 876 个历史原始 `.log`（已做扫描）；历史 `docs/history/` 与 `evidence-*` 旧失败记录不当作现行约束。现行权威链：`OVERVIEW.md`/`KERNEL.md` 是现状，`DESIGN.md` 是设计原则，`ROADMAP.md` 是优先级唯一来源，`VERSIONING.md` 是版本，`SYSCALL_ABI.md` 由源码生成，`BUILD.md` 是构建/回归流程。
+
+## 15. 代码修复记录：`OPEN-FS-RENAME-01` 关闭（2026-12-28）
+
+用户指示“现在开始修代码吧”后，首先修复 P1 `OPEN-FS-RENAME-01`，遵循 `BUG_FIX_GUIDELINES` 的证据优先/最小修改/验证闭环；只改 `kernel/arch/x86_64/ext2_64.c`，未触碰 drvupd WIP，证据见 `docs/status/evidence-fix-rename-2026-12-28/README.md`。
+
+- **根因与运行时证据**：`ext2_64_rename_inner()` 两个 `strcpy` 写入 128B 栈缓冲无长度校验；200 字节 basename 经 254B 用户路径可达，反汇编栈布局 `old_name@0x198`、`new_name@0x218`，200 字节名向 old_name 多写 73 字节覆盖 new_name 且丢失 NUL 终止；未修内核临时透传原始错误码测得 `rc=-3`（旧条目未找到），正式接口映射成 `-1` 掩盖了越界；`ext2_create_file_owner()` 的 256B 路径缓冲也缺显式内部入参校验。
+- **修改**：rename 先算 `dl/ndl` 与 `old_base_len/new_base_len`，空名/`>= sizeof(old_name)`/`>= sizeof(old_dir)`（新旧路径同规则）立即返回 `-1`，改用 `memcpy+NUL` 并统一 `sizeof`；创建文件同步补 `path` 非空、`dir_len < sizeof(dir_path)`、`name_len ∈ [1, sizeof(file_name))` 检查与 `memcpy`。保持 basename 上限 127（不在本次安全修复中扩到 ext2 255，避免改变语义面）。
+- **验证**：干净 `git archive HEAD` 副本仅替换修复版 `ext2_64.c`：64 位内核 rc=0、26 warnings/0 errors（`ext2_64.c` 无告警）、`hepu-kernel64.bin` 1,065,080 B；用户态 rc=0；gnu-efi/UEFI rc=0；`mkimg64.sh` 镜像内 `KERNEL64.BIN` 与构建字节一致。QEMU 6.2 TCG/OVMF 1024MB SMP2 `-nic none` 串口执行 `rename_probe.elf`：短名成功、127 字节成功、200 字节旧名拒绝且文件保留、200 字节新名拒绝且旧文件保留，输出 `[RENAME-PROBE] RESULT: PASS`；`hello.elf` 回归 OK；串口 0 次 `PANIC/STACK SMASH/EXCEPTION`。探针源码/串口/构建摘要/对照日志均已入库。
+- **状态**：`OPEN-FS-RENAME-01` 已从 `OPEN_BUGS.md` 移出（当轮新增项余 3 个 P1/P2 + 12 个 P3）；`ROADMAP.md` 顶部记录本轮修复。

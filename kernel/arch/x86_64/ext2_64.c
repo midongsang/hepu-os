@@ -1391,17 +1391,20 @@ static void ext2_update_used_dirs(uint32_t ino, int delta)
 static int ext2_create_file_owner(const char *path, uint16_t mode,
                                   uint16_t uid, uint16_t gid)
 {
-    /* 分离目录路径和文件名 */
+    if (!path) return -1;
+    /* 分离目录路径和文件名；调用方不再保证路径长度时也必须先做边界检查。 */
     const char *slash = strrchr(path, '/');
     if (!slash) return -1;
 
     char dir_path[256];
     char file_name[256];
-    int dir_len = slash - path;
+    size_t dir_len = (size_t)(slash - path);
     if (dir_len == 0) dir_len = 1;
+    size_t name_len = strlen(slash + 1);
+    if (dir_len >= sizeof(dir_path) || name_len == 0 || name_len >= sizeof(file_name)) return -1;
     memcpy(dir_path, path, dir_len);
     dir_path[dir_len] = '\0';
-    strcpy(file_name, slash + 1);
+    memcpy(file_name, slash + 1, name_len + 1);
 
     /* 查找目录inode */
     uint32_t dir_ino;
@@ -2632,10 +2635,18 @@ int ext2_64_rename_inner(const char *oldpath, const char *newpath)
     const char *slash = strrchr(rp_old, '/');
     if (!slash) return -1;
     char old_dir[256], old_name[128];
-    int dl = slash - rp_old;
+    size_t dl = (size_t)(slash - rp_old);
+    size_t old_base_len = strlen(slash + 1);
+    /* OPEN-FS-RENAME-01: 旧名/新名均来自最长 254B 的用户路径，必须先按
+     * 栈缓冲容量截断拒绝，不能 strcpy 溢出内核栈。 */
+    if (old_base_len == 0 || old_base_len >= sizeof(old_name)) return -1;
     if (dl == 0) { old_dir[0] = '/'; old_dir[1] = 0; }
-    else { memcpy(old_dir, rp_old, dl); old_dir[dl] = 0; }
-    strcpy(old_name, slash + 1);
+    else {
+        if (dl >= sizeof(old_dir)) return -1;
+        memcpy(old_dir, rp_old, dl);
+        old_dir[dl] = 0;
+    }
+    memcpy(old_name, slash + 1, old_base_len + 1);
 
     uint32_t ino;
     if (ext2_lookup(rp_old, &ino) != 0) return -1;
@@ -2646,10 +2657,16 @@ int ext2_64_rename_inner(const char *oldpath, const char *newpath)
     const char *nslash = strrchr(rp_new, '/');
     if (!nslash) return -1;
     char new_dir[256], new_name[128];
-    int ndl = nslash - rp_new;
+    size_t ndl = (size_t)(nslash - rp_new);
+    size_t new_base_len = strlen(nslash + 1);
+    if (new_base_len == 0 || new_base_len >= sizeof(new_name)) return -1;
     if (ndl == 0) { new_dir[0] = '/'; new_dir[1] = 0; }
-    else { memcpy(new_dir, rp_new, ndl); new_dir[ndl] = 0; }
-    strcpy(new_name, nslash + 1);
+    else {
+        if (ndl >= sizeof(new_dir)) return -1;
+        memcpy(new_dir, rp_new, ndl);
+        new_dir[ndl] = 0;
+    }
+    memcpy(new_name, nslash + 1, new_base_len + 1);
 
     uint32_t new_dir_ino;
     if (ext2_lookup(new_dir, &new_dir_ino) != 0) return -1;
