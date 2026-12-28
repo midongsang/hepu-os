@@ -1,0 +1,13 @@
+bash -n OK tools/ext2_meta_guard.sh
+bash -n OK tools/hepu_qemu_boot.sh
+bash -n OK tools/mount_full_test.sh
+bash -n OK tools/quick_run.sh
+bash -n OK tools/regression.sh
+bash -n OK tools/regress32.sh
+bash -n OK tools/regress_linux.sh
+bash -n OK tools/run_hepu.sh
+bash -n OK tools/stress_long.sh
+bash -n OK tools/start_qemu.sh
+py_compile OK tools/mini_nat_proxy.py
+py_compile OK tools/vgaread.py
+bash -n OK run_concurrency.sh

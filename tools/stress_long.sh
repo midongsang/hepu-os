@@ -30,22 +30,41 @@ export PATH=$TC/sbin:$TC/usr/bin:$PATH
 export LD_LIBRARY_PATH=$TC/usr/lib/x86_64-linux-gnu:$TC/lib/x86_64-linux-gnu
 export QEMU_MODULE_DIR=$TC/usr/lib/x86_64-linux-gnu/qemu
 
-DISK=/tmp/p2long32disk.img
-PART=/tmp/p2long32part.img
-LOG=/tmp/p2_long_stress.log
+RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/hepu-stress-long.XXXXXX") || { echo "无法创建临时目录"; exit 1; }
+DISK=$RUN_DIR/p2long32disk.img
+PART=$RUN_DIR/p2long32part.img
+LOG=$RUN_DIR/p2_long_stress.log
+BUILD_LOG=$RUN_DIR/p2_long_build.log
+REBUILD_LOG=$RUN_DIR/p2_long_rebuild.log
 ELF=build_v250/kernel.elf
 START_TS=$(date +%s)
-
+QEMU_PID=""
+CLEANED=0
 cleanup() {
-    pkill -9 -f "qemu-system-i386.*$DISK" 2>/dev/null
+    [ "$CLEANED" = 1 ] && return
+    CLEANED=1
+    if [ -n "${QEMU_PID:-}" ]; then
+        kill -TERM "$QEMU_PID" 2>/dev/null || true
+        for _ in 1 2 3 4 5; do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 0.1; done
+        kill -KILL "$QEMU_PID" 2>/dev/null || true
+        wait "$QEMU_PID" 2>/dev/null || true
+        QEMU_PID=""
+    fi
+    if [ "${HEPU_KEEP_RUN:-0}" = 1 ]; then
+        echo "  保留运行目录: $RUN_DIR"
+    else
+        rm -rf "$RUN_DIR"
+    fi
 }
 trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 echo "[1/5] 构建 32 位长稳内核（P2_LONG_STRESS=$SECS）"
 make clean >/dev/null 2>&1 || true
-if ! make -j2 P2_LONG_STRESS=$SECS > /tmp/p2_long_build.log 2>&1; then
-    echo "  构建失败，日志 /tmp/p2_long_build.log"
-    tail -20 /tmp/p2_long_build.log
+if ! make -j2 P2_LONG_STRESS=$SECS > "$BUILD_LOG" 2>&1; then
+    echo "  构建失败，日志 $BUILD_LOG"
+    tail -20 "$BUILD_LOG"
     exit 1
 fi
 [ -f "$ELF" ] || { echo "  缺少 $ELF"; exit 1; }
@@ -70,12 +89,27 @@ PY
 
 echo "[3/5] QEMU 启动（最长 $((SECS + 180)) 秒）"
 rm -f "$LOG"
-timeout $((SECS + 180)) qemu-system-i386 -L "$DD" -kernel "$ELF" -m 256 \
+QEMU_BIN=${HEPU_QEMU_I386:-}
+[ -n "$QEMU_BIN" ] || QEMU_BIN=$(command -v qemu-system-i386 2>/dev/null || true)
+[ -n "$QEMU_BIN" ] && [ -x "$QEMU_BIN" ] || { echo "  缺少 qemu-system-i386"; exit 1; }
+"$QEMU_BIN" -L "$DD" -kernel "$ELF" -m 256 \
     -display none -no-reboot \
     -drive file="$DISK",format=raw,if=ide \
-    -serial file:"$LOG" >/dev/null 2>&1
-QEMU_RC=$?
-cleanup
+    -serial file:"$LOG" >/dev/null 2>&1 &
+QEMU_PID=$!
+DEADLINE=$(( $(date +%s) + SECS + 180 ))
+while kill -0 "$QEMU_PID" 2>/dev/null && [ "$(date +%s)" -lt "$DEADLINE" ]; do sleep 0.5; done
+QEMU_RC=0
+if kill -0 "$QEMU_PID" 2>/dev/null; then
+    QEMU_RC=124
+    kill -TERM "$QEMU_PID" 2>/dev/null || true
+    for _ in 1 2 3 4 5; do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 0.1; done
+    kill -KILL "$QEMU_PID" 2>/dev/null || true
+fi
+wait "$QEMU_PID" 2>/dev/null
+WAIT_RC=$?
+[ "$QEMU_RC" -eq 124 ] || QEMU_RC=$WAIT_RC
+QEMU_PID=""
 
 echo "[4/5] 串口断言"
 if [ ! -f "$LOG" ]; then
@@ -129,6 +163,8 @@ fi
 # 恢复默认构建，避免后续门禁误用长稳内核。
 echo "[cleanup] 恢复默认 32 位内核"
 make clean >/dev/null 2>&1 || true
-make -j2 > /tmp/p2_long_rebuild.log 2>&1 || echo "  默认重建失败，见 /tmp/p2_long_rebuild.log"
+if ! make -j2 > "$REBUILD_LOG" 2>&1; then
+    echo "  默认重建失败，见 $REBUILD_LOG"
+fi
 
 exit $RESULT

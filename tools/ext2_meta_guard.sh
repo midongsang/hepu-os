@@ -22,14 +22,33 @@ export LD_LIBRARY_PATH=$TC/usr/lib/x86_64-linux-gnu:$TC/lib/x86_64-linux-gnu
 export QEMU_MODULE_DIR=$TC/usr/lib/x86_64-linux-gnu/qemu
 
 ELF=build_v250/kernel.elf
-DISK=/tmp/meta_guard_disk.img
-PART=/tmp/meta_guard_part.img
-LOG=/tmp/meta_guard.log
-WORK=/tmp/meta_guard_work
-rm -rf "$WORK"; mkdir -p "$WORK"
-
-cleanup() { pkill -9 -f "qemu-system-i386.*$DISK" 2>/dev/null; }
+RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/hepu-meta-guard.XXXXXX") || { echo "无法创建临时目录"; echo "META-GUARD: FAIL"; exit 1; }
+DISK=$RUN_DIR/meta_guard_disk.img
+PART=$RUN_DIR/meta_guard_part.img
+LOG=$RUN_DIR/meta_guard.log
+WORK=$RUN_DIR/meta_guard_work
+mkdir -p "$WORK"
+QEMU_PID=""
+CLEANED=0
+cleanup() {
+    [ "$CLEANED" = 1 ] && return
+    CLEANED=1
+    if [ -n "${QEMU_PID:-}" ]; then
+        kill -TERM "$QEMU_PID" 2>/dev/null || true
+        for _ in 1 2 3 4 5; do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 0.1; done
+        kill -KILL "$QEMU_PID" 2>/dev/null || true
+        wait "$QEMU_PID" 2>/dev/null || true
+        QEMU_PID=""
+    fi
+    if [ "${HEPU_KEEP_RUN:-0}" = 1 ]; then
+        echo "  保留运行目录: $RUN_DIR"
+    else
+        rm -rf "$RUN_DIR"
+    fi
+}
 trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 [ -f "$ELF" ] || { echo "缺少 $ELF，先 make"; echo "META-GUARD: FAIL"; exit 1; }
 
@@ -82,9 +101,9 @@ print(" ".join(str(x) for x in sorted(set(meta))))
 PY
 )
 for b in $META; do
-    # bit0（超级块）保留，其余元数据位清零
+    # bit0（超级块）保留，其余元数据位清零（debugfs 命令为 freeb，clrb 在 e2fsprogs 1.46 不存在）
     [ "$b" -eq 1 ] && continue
-    debugfs -w -R "clrb $b" "$PART" >/dev/null 2>&1
+    debugfs -w -R "freeb $b" "$PART" >/dev/null 2>&1
 done
 echo "  已清零: $(echo "$META" | wc -w) 个元数据块位"
 
@@ -94,9 +113,21 @@ printf 'w' > "$WORK/mark_w"
 debugfs -w -R "write $WORK/mark_w /vfs_selftest" "$PART" >/dev/null 2>&1
 dd if="$PART" of="$DISK" bs=512 seek=2048 conv=notrunc status=none
 rm -f "$LOG"
-pkill -9 -f qemu-system-i386 2>/dev/null; sleep 1
-timeout 70 qemu-system-i386 -L "$DD" -kernel "$ELF" -m 256 -display none \
-    -drive file="$DISK",format=raw,if=ide -serial file:"$LOG" >/dev/null 2>&1
+QEMU_BIN=${HEPU_QEMU_I386:-}
+[ -n "$QEMU_BIN" ] || QEMU_BIN=$(command -v qemu-system-i386 2>/dev/null || true)
+[ -n "$QEMU_BIN" ] || { echo "缺少 qemu-system-i386"; echo "META-GUARD: FAIL"; exit 1; }
+"$QEMU_BIN" -L "$DD" -kernel "$ELF" -m 256 -display none \
+    -drive file="$DISK",format=raw,if=ide -serial file:"$LOG" >/dev/null 2>&1 &
+QEMU_PID=$!
+DEADLINE=$(( $(date +%s) + 70 ))
+while kill -0 "$QEMU_PID" 2>/dev/null && [ "$(date +%s)" -lt "$DEADLINE" ]; do sleep 0.2; done
+if kill -0 "$QEMU_PID" 2>/dev/null; then
+    kill -TERM "$QEMU_PID" 2>/dev/null || true
+    sleep 0.3
+    kill -KILL "$QEMU_PID" 2>/dev/null || true
+fi
+wait "$QEMU_PID" 2>/dev/null || true
+QEMU_PID=""
 
 # 4. 判定 VFS 写阶段
 echo "[4/5] 判定"

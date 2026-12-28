@@ -6,6 +6,8 @@ owner: status
 ---
 # QEMU 实例隔离与并发规范
 
+> **2026-12-29 工具迁移注记**：除未提交 WIP `tools/check32.sh` 外，旧 helper（`ext2_meta_guard.sh`、`hepu_qemu_boot.sh`、`mount_full_test.sh`、`quick_run.sh`、`regression.sh`、`regress32.sh`、`regress_linux.sh`、`run_hepu.sh`、`stress_long.sh`、`start_qemu.sh`）已改为 `mktemp -d` 独立运行目录、按自身 `$!`/pidfile 精确回收、无全局 `pkill`/`pgrep`；`mini_nat_proxy.py` 支持 `HEPU_NAT_PORT`/`HEPU_NAT_LOG`，`vgaread.py` 支持 monitor 路径参数。证据见 `docs/status/evidence-fix-toolconc-2026-12-29/README.md`；残留 WIP `check32.sh` 登记 `OPEN-TOOL-CONCURRENCY-CHECK32-01`。
+>
 > **2026-12-28 校对注记**：脚本已从旧 `shots/` 目录移到 `tools/vmshot/`（`shot.sh`、`shot_w.sh`、`bootmenu.sh`、`record.sh`；下文路径已同步）；`hepboot_uefi.c` 行号因后续改动已漂移，`load_config()` 现为 `:1698`、`init_gop()` 为 `:1703`（2026-12-28 源码核对）；其余 QEMU 实例隔离规则未改。
 
 > 2026-11-17 引入。起因：多个 agent 同时验证时，全部抢同一把 `device.lock`，

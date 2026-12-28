@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """QEMU monitor 读 VGA 文本(0xb8000) → 可读文本。用法: python3 vgaread.py <monitor_cmd>"""
-import socket, sys, time
+import os, socket, sys, time
 
 def mon(cmd, sock):
     sock.sendall((cmd + '\n').encode())
@@ -17,8 +17,9 @@ def mon(cmd, sock):
     return data.decode(errors='replace')
 
 def main():
+    mon_path = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('HEPU_MON_SOCK', '/tmp/hmon.sock')
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    sock.connect('/tmp/hmon.sock')
+    sock.connect(mon_path)
     mon('', sock)  # flush
     raw = mon('x/4000bx 0xb8000', sock)
     # 解析 hex 字节

@@ -13,12 +13,11 @@ set -u
 cd "$(dirname "$0")/.."
 
 SEC=25
-IMAGE=/tmp/hepu64_single.img
-LOG=/tmp/hepu_serial.log
+IMAGE="${HEPU_IMG:-}"
+LOG=""
 KEYS=""
 CMD=""
 CPU=""
-MON=/tmp/hepu_mon.sock
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -31,6 +30,37 @@ while [ $# -gt 0 ]; do
         *) echo "unknown arg: $1"; exit 2 ;;
     esac
 done
+
+RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/hepu-qemu-boot.XXXXXX") || { echo "[BOOT] 无法创建临时目录"; exit 1; }
+[ -n "$IMAGE" ] || IMAGE="${TMPDIR:-/tmp}/hepu64_single.img"
+[ -n "$LOG" ] || LOG="$RUN_DIR/hepu_serial.log"
+MON="${HEPU_MON_SOCK:-$RUN_DIR/hepu_mon.sock}"
+QEMU_OUT="$RUN_DIR/hepu_qemu_out.log"
+QEMU_PID=""
+CLEANED=0
+cleanup() {
+    [ "$CLEANED" = 1 ] && return
+    CLEANED=1
+    if [ -n "${QEMU_PID:-}" ]; then
+        if [ "${HEPU_KEEP_QEMU:-0}" = 1 ] && kill -0 "$QEMU_PID" 2>/dev/null; then
+            echo "[BOOT] 保留 QEMU 运行 pid=$QEMU_PID (运行目录 $RUN_DIR)"
+        else
+            kill -TERM "$QEMU_PID" 2>/dev/null || true
+            for _ in 1 2 3 4 5; do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 0.1; done
+            kill -KILL "$QEMU_PID" 2>/dev/null || true
+        fi
+        wait "$QEMU_PID" 2>/dev/null || true
+        QEMU_PID=""
+    fi
+    if [ "${HEPU_KEEP_QEMU:-0}" = 1 ] || [ "${HEPU_KEEP_RUN:-0}" = 1 ]; then
+        echo "[BOOT] 保留运行目录: $RUN_DIR"
+    else
+        rm -rf "$RUN_DIR"
+    fi
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 # QEMU 查找：优先系统安装的，其次项目内打包的。
 # V0.33: 沙箱环境会周期性重置，apt 装的 qemu 与项目内 tools/qemu/ 打包副本
@@ -52,28 +82,35 @@ FW=tools/firmware/bios-256k.bin
 BIOS_ARG=""
 [ -f "$FW" ] && BIOS_ARG="-bios $FW"
 
-pkill -f "[q]emu-system-x86_64" 2>/dev/null
-sleep 1
+[ -f "$IMAGE" ] || { echo "[BOOT] 镜像不存在: $IMAGE"; exit 1; }
 rm -f "$LOG" "$MON"
 
 CPU_ARG=""
 [ -n "$CPU" ] && CPU_ARG="-cpu $CPU"
+QEMU_L_ARGS=()
+[ -n "${HEPU_QEMU_DATADIR:-}" ] && QEMU_L_ARGS=(-L "$HEPU_QEMU_DATADIR")
 
-setsid "$QEMU" \
+"$QEMU" "${QEMU_L_ARGS[@]}" \
     -m 512M \
     $CPU_ARG \
     $BIOS_ARG \
-    -drive format=raw,file="$IMAGE" \
+    -drive format=raw,file="$IMAGE",snapshot=on \
     -vga std -display none \
     -net none \
     -monitor unix:"$MON",server,nowait \
     -serial file:"$LOG" \
-    >/tmp/hepu_qemu_out.log 2>&1 </dev/null &
+    >"$QEMU_OUT" 2>&1 </dev/null &
+QEMU_PID=$!
 
 sleep 1
-QEMU_PID=$(pgrep -f "[q]emu-system-x86_64" | head -1)
-[ -z "$QEMU_PID" ] && { echo "[BOOT] QEMU 启动失败"; cat /tmp/hepu_qemu_out.log; exit 1; }
-echo "[BOOT] qemu pid=$QEMU_PID, 等待 ${SEC}s${CPU:+ (cpu=$CPU)}"
+if ! kill -0 "$QEMU_PID" 2>/dev/null; then
+    echo "[BOOT] QEMU 启动失败 (pid=$QEMU_PID)"
+    cat "$QEMU_OUT" 2>/dev/null
+    wait "$QEMU_PID" 2>/dev/null || true
+    QEMU_PID=""
+    exit 1
+fi
+echo "[BOOT] qemu pid=$QEMU_PID, 等待 ${SEC}s${CPU:+ (cpu=$CPU)}, run_dir=$RUN_DIR"
 
 # 按键 / 命令注入（等 stage2 菜单过去、桌面起来之后再打）
 if [ -n "$KEYS" ] || [ -n "$CMD" ]; then
@@ -105,7 +142,7 @@ fi
 
 sleep "$SEC"
 
-if ! pgrep -f "[q]emu-system-x86_64" >/dev/null; then
+if ! kill -0 "$QEMU_PID" 2>/dev/null; then
     echo "[BOOT] QEMU 已退出（异常）"
     tail -40 "$LOG" 2>/dev/null
     exit 1

@@ -28,7 +28,7 @@ inode 位图或 inode 表当成空闲数据块分出去，随后整块清零，�
 `tools/ext2_meta_guard.sh`：
 
 1. `rm -f` 旧镜像后新建干净 64 MB ext2 盘，避免历史文件残留；
-2. 解析 GDT，用 `debugfs clrb` 故意清零组 0/1 共 32 个元数据块位
+2. 解析 GDT，用 `debugfs freeb` 故意清零组 0/1 共 32 个元数据块位
    （保留 block 1 的 bit0，避免触发旧防线）；
 3. 启动一次 VFS 写阶段，分配器眼里的“空闲块”已包含 GDT、块位图、
    inode 位图、inode 表；
@@ -42,8 +42,10 @@ e2fsck: 只报故意制造的位图差异
 META-GUARD: PASS
 ```
 
-日志：`/tmp/meta_guard.log`；镜像：`/tmp/meta_guard_disk.img`、
-`/tmp/meta_guard_part.img`。
+日志与镜像：每次运行用 `mktemp -d` 建独立目录（失败/`HEPU_KEEP_RUN=1` 时输出末行“保留运行目录”），不再写固定 `/tmp/meta_guard*`。
+
+
+> **2026-12-29 现状注记**：本机 e2fsprogs 1.46.5 没有 `debugfs clrb` 命令（旧脚本错误被 `>/dev/null 2>&1` 吞掉，位图从未清零，单跑停在 e2fsck“没有看到预期的位图差异”）；已改为 `debugfs freeb`。修正后单跑 `build_v250/kernel.elf` 出现 `[IDE] write: flush FAIL st=0x000000C0`、`[EXT2] selftest: mount FAIL`、`META-GUARD: FAIL`，登记 `OPEN-TOOL-METAGUARD-01`（P3，未修）；上方 2026-11-23 的 PASS 输出仅为历史记录，不代表修正注入后的当前结果。详见 `docs/status/evidence-fix-toolconc-2026-12-29/README.md`。
 
 ## 4. 同轮修掉的目录一致性问题
 

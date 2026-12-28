@@ -1,0 +1,62 @@
+tools/ext2_meta_guard.sh:25:DISK=/tmp/meta_guard_disk.img
+tools/ext2_meta_guard.sh:26:PART=/tmp/meta_guard_part.img
+tools/ext2_meta_guard.sh:27:LOG=/tmp/meta_guard.log
+tools/ext2_meta_guard.sh:28:WORK=/tmp/meta_guard_work
+tools/ext2_meta_guard.sh:31:cleanup() { pkill -9 -f "qemu-system-i386.*$DISK" 2>/dev/null; }
+tools/ext2_meta_guard.sh:97:pkill -9 -f qemu-system-i386 2>/dev/null; sleep 1
+tools/hepu_qemu_boot.sh:16:IMAGE=/tmp/hepu64_single.img
+tools/hepu_qemu_boot.sh:17:LOG=/tmp/hepu_serial.log
+tools/hepu_qemu_boot.sh:21:MON=/tmp/hepu_mon.sock
+tools/hepu_qemu_boot.sh:55:pkill -f "[q]emu-system-x86_64" 2>/dev/null
+tools/hepu_qemu_boot.sh:71:    >/tmp/hepu_qemu_out.log 2>&1 </dev/null &
+tools/hepu_qemu_boot.sh:74:QEMU_PID=$(pgrep -f "[q]emu-system-x86_64" | head -1)
+tools/hepu_qemu_boot.sh:75:[ -z "$QEMU_PID" ] && { echo "[BOOT] QEMU 启动失败"; cat /tmp/hepu_qemu_out.log; exit 1; }
+tools/hepu_qemu_boot.sh:108:if ! pgrep -f "[q]emu-system-x86_64" >/dev/null; then
+tools/mount_full_test.sh:14:DISK=/tmp/mountfull.img
+tools/mount_full_test.sh:15:PART=/tmp/mountfull_part.img
+tools/mount_full_test.sh:16:LOG=/tmp/mountfull.log
+tools/mount_full_test.sh:35:printf 'f' > /tmp/mountfull_marker
+tools/mount_full_test.sh:36:debugfs -w -R "write /tmp/mountfull_marker /mountfull_test" "$PART" >/dev/null 2>&1
+tools/mount_full_test.sh:38:pkill -9 -f qemu-system-i386 2>/dev/null; sleep 1
+tools/quick_run.sh:13:cp /tmp/hepu64_single.img "$RUN/hepu64_run.img"
+tools/quick_run.sh:22:pkill -f mini_nat_proxy >/dev/null 2>&1
+tools/quick_run.sh:29:pkill -f "[q]emu-syste[m]" >/dev/null 2>&1
+tools/regression.sh:19:pkill -f "[q]emu-system" 2>/dev/null; sleep 1
+tools/regression.sh:20:rm -f /tmp/hmon.sock /tmp/hserial.log
+tools/regression.sh:27:  -monitor unix:/tmp/hmon.sock,server,nowait -serial file:/tmp/hserial.log \
+tools/regression.sh:28:  >/tmp/qemu_out.log 2>&1 < /dev/null &
+tools/regression.sh:31:if ! pgrep -f "[q]emu-system" >/dev/null; then fail "QEMU died before shell"; exit 1; fi
+tools/regression.sh:38:s.connect('/tmp/hmon.sock')
+tools/regression.sh:61:pkill -f "[q]emu-system" 2>/dev/null
+tools/regress32.sh:34:pkill -9 -x qemu-system-i386 2>/dev/null; sleep 1
+tools/regress_linux.sh:39:pkill -9 -x qemu-system-x86 2>/dev/null; sleep 1
+tools/regress_linux.sh:54:pkill -9 -x qemu-system-x86 2>/dev/null
+tools/run_hepu.sh:10:cp /tmp/hepu64_single.img /tmp/hepu64_run.img 2>/dev/null || { echo "打包失败"; exit 1; }
+tools/run_hepu.sh:13:mkdir -p /tmp/hepu_qemu_dd
+tools/run_hepu.sh:14:cp "$ROOT/tools/firmware/"* "$ROOT/tools/fwroms/"* /tmp/hepu_qemu_dd/ 2>/dev/null
+tools/run_hepu.sh:17:pkill -f "[m]ini_nat_proxy" 2>/dev/null; sleep 1
+tools/run_hepu.sh:18:nohup python3 "$ROOT/tools/mini_nat_proxy.py" >/tmp/nat_console.log 2>&1 &
+tools/run_hepu.sh:20:pgrep -f "[m]ini_nat" >/dev/null && echo "    代理 OK" || echo "    代理 FAIL"
+tools/run_hepu.sh:23:pkill -f "[q]emu-syste[m]" 2>/dev/null; sleep 1
+tools/run_hepu.sh:24:rm -f /tmp/qemu_wx9.log /tmp/hmon.sock
+tools/run_hepu.sh:26:nohup "$ROOT/tools/bin/qemu-system-x86_64" -L /tmp/hepu_qemu_dd -m 256 \
+tools/run_hepu.sh:27:  -drive file=/tmp/hepu64_run.img,format=raw -display none -vga std \
+tools/run_hepu.sh:28:  -monitor unix:/tmp/hmon.sock,server,nowait \
+tools/run_hepu.sh:29:  -serial file:/tmp/qemu_wx9.log \
+tools/run_hepu.sh:31:  -cpu max >/tmp/qemu_wx9.out 2>&1 &
+tools/run_hepu.sh:36:echo "screendump /tmp/s0.ppm" | nc -U /tmp/hmon.sock
+tools/run_hepu.sh:38:convert /tmp/s0.ppm /tmp/s0.png 2>/dev/null && echo "截图 OK: /tmp/s0.png" || echo "截图失败(monitor 未就绪?)"
+tools/run_hepu.sh:39:grep -a "WX\|DESKTOP64\|EXCEPTION" /tmp/qemu_wx9.log | tail -5
+tools/stress_long.sh:33:DISK=/tmp/p2long32disk.img
+tools/stress_long.sh:34:PART=/tmp/p2long32part.img
+tools/stress_long.sh:35:LOG=/tmp/p2_long_stress.log
+tools/stress_long.sh:40:    pkill -9 -f "qemu-system-i386.*$DISK" 2>/dev/null
+tools/stress_long.sh:46:if ! make -j2 P2_LONG_STRESS=$SECS > /tmp/p2_long_build.log 2>&1; then
+tools/stress_long.sh:47:    echo "  构建失败，日志 /tmp/p2_long_build.log"
+tools/stress_long.sh:48:    tail -20 /tmp/p2_long_build.log
+tools/stress_long.sh:132:make -j2 > /tmp/p2_long_rebuild.log 2>&1 || echo "  默认重建失败，见 /tmp/p2_long_rebuild.log"
+tools/start_qemu.sh:5:rm -f /tmp/hmon.sock /tmp/hserial.log /tmp/qemu_out.log
+tools/start_qemu.sh:10:  -monitor unix:/tmp/hmon.sock,server,nowait \
+tools/start_qemu.sh:11:  -serial file:/tmp/hserial.log >/tmp/qemu_out.log 2>&1 < /dev/null &
+tools/start_qemu.sh:12:echo $! > /tmp/qemu.pid
+tools/start_qemu.sh:14:pgrep -c qemu-system

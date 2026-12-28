@@ -20,33 +20,69 @@
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CHAT=$(dirname "$ROOT")
-B=$CHAT/.toolchain; T=$B/pkg/root2; RUN=$B/run
+B=$CHAT/.toolchain; T=$B/pkg/root2; DD=$B/pkg/datadir
+RUN=$(mktemp -d "${TMPDIR:-/tmp}/hepu-regress32.XXXXXX") || { echo "== FAIL: mktemp"; exit 1; }
+SER="$RUN/ser32.log"
+SER_TXT="$RUN/ser32.txt"
+QEMU_PID=""
+CLEANED=0
+cleanup() {
+    [ "$CLEANED" = 1 ] && return
+    CLEANED=1
+    if [ -n "${QEMU_PID:-}" ]; then
+        kill -TERM "$QEMU_PID" 2>/dev/null || true
+        for _ in 1 2 3 4 5; do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 0.1; done
+        kill -KILL "$QEMU_PID" 2>/dev/null || true
+        wait "$QEMU_PID" 2>/dev/null || true
+        QEMU_PID=""
+    fi
+    if [ "${HEPU_KEEP_RUN:-0}" = 1 ]; then
+        echo "== 保留运行目录: $RUN"
+    else
+        rm -rf "$RUN"
+    fi
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 export PATH=$T/sbin:$T/usr/bin:$PATH
 export LD_LIBRARY_PATH=$T/usr/lib/x86_64-linux-gnu:$T/lib/x86_64-linux-gnu
 export QEMU_MODULE_DIR=$T/usr/lib/x86_64-linux-gnu/qemu
+cd "$ROOT" || { echo "== FAIL: 无法进入仓库根目录"; exit 1; }
 
 echo "== 构建 32 位内核"
 make -C "$ROOT" -j4 >/dev/null 2>&1
 ELF="$ROOT/build_v250/kernel.elf"
 [ -f "$ELF" ] || { echo "== FAIL: 32 位内核没编出来"; exit 1; }
 
-echo "== 起 QEMU（i386, multiboot, 串口 $RUN/ser32.log）"
-pkill -9 -x qemu-system-i386 2>/dev/null; sleep 1
-rm -f "$RUN/ser32.log"
-timeout 70 qemu-system-i386 -L $B/pkg/datadir \
+echo "== 起 QEMU（i386, multiboot, 串口 $SER）"
+QEMU_BIN=${HEPU_QEMU_I386:-}
+[ -n "$QEMU_BIN" ] || QEMU_BIN=$(command -v qemu-system-i386 2>/dev/null || true)
+[ -n "$QEMU_BIN" ] && [ -x "$QEMU_BIN" ] || { echo "== FAIL: 找不到 qemu-system-i386"; exit 1; }
+"$QEMU_BIN" -L "$DD" \
   -kernel "$ELF" -m 256 -display none \
-  -serial file:"$RUN/ser32.log" -no-reboot >/dev/null 2>&1
-strings "$RUN/ser32.log" > "$RUN/ser32.txt" 2>/dev/null
+  -serial file:"$SER" -no-reboot >/dev/null 2>&1 &
+QEMU_PID=$!
+DEADLINE=$(( $(date +%s) + 70 ))
+while kill -0 "$QEMU_PID" 2>/dev/null && [ "$(date +%s)" -lt "$DEADLINE" ]; do sleep 0.3; done
+if kill -0 "$QEMU_PID" 2>/dev/null; then
+    kill -TERM "$QEMU_PID" 2>/dev/null || true
+    sleep 0.3
+    kill -KILL "$QEMU_PID" 2>/dev/null || true
+fi
+wait "$QEMU_PID" 2>/dev/null || true
+QEMU_PID=""
+strings "$SER" > "$SER_TXT" 2>/dev/null
 
 have_serial=0; have_initrd=0; have_fault=0; have_net=0; have_desk=0
-grep -qF '[SERIAL] COM1 16550 UART ready' "$RUN/ser32.txt" && have_serial=1
-grep -qF 'head=0x55504548' "$RUN/ser32.txt" && have_initrd=1
-grep -qE 'PANIC|#GP|#PF|fatal error' "$RUN/ser32.txt" && have_fault=1
+grep -qF '[SERIAL] COM1 16550 UART ready' "$SER_TXT" && have_serial=1
+grep -qF 'head=0x55504548' "$SER_TXT" && have_initrd=1
+grep -qE 'PANIC|#GP|#PF|fatal error' "$SER_TXT" && have_fault=1
 # ④ 网络自检走完（曾因 32 位全程 IF=0、pit tick 恒 0 而死在 DHCP 等待循环里）
-grep -qF '[NET-TEST] === Self-Test Complete ===' "$RUN/ser32.txt" && have_net=1
+grep -qF '[NET-TEST] === Self-Test Complete ===' "$SER_TXT" && have_net=1
 # ⑤ 桌面初始化返回（说明跑道已经延伸到 app framework 之后）
-grep -qF '[DESKTOP] elastic free desktop init done' "$RUN/ser32.txt" && have_desk=1
-lines=$(wc -l < "$RUN/ser32.txt")
+grep -qF '[DESKTOP] elastic free desktop init done' "$SER_TXT" && have_desk=1
+lines=$(wc -l < "$SER_TXT")
 # 判据 6: 图形栈边界 —— 32 位图形实现不得混进 64 位构建, 反之亦然
 # （见 docs/architecture/GRAPHICS_BOUNDARY.md）
 if ./tools/check_gfx_boundary.sh >/dev/null 2>&1; then

@@ -64,13 +64,14 @@ source_of_truth: kernel/arch/x86_64/Makefile
 
 ## 3. 已登记待办（未在服务代码上改动，全部为 P3）
 
-### 3.1 `OPEN-TOOL-CONCURRENCY-01`：测试脚本残留全局 `pkill` 与固定 `/tmp` 路径
+### 3.1 `OPEN-TOOL-CONCURRENCY-01`：测试脚本残留全局 `pkill` 与固定 `/tmp` 路径（非 WIP 部分已于 2026-12-29 修复关闭，证据 `docs/status/evidence-fix-toolconc-2026-12-29/README.md`）
 
 - `tools/check32.sh:9,34`（该文件本身处于未提交 WIP，本轮不碰）、`tools/regress32.sh:34` 使用
   `pkill -9 -x qemu-system-i386`；`tools/regress_linux.sh:39,54` 使用 `pkill -9 -x qemu-system-x86`。
 - `tools/check32.sh` 还固定 `/tmp/c32.qmp`、`/tmp/c32.ser`（无每次运行的唯一命名/清理）。
 - 与 `docs/status/VM_INSTANCES.md` 的硬规则冲突：禁止全局 pkill、应按本次启动的 pid 精确回收；并发或宿主另有 QEMU 时会误杀/串文件。
 - 下一步：WIP 收口后统一改为记录子进程 pid 并按 pid 终止、`mktemp -d` 独立目录；改完做并发两路实跑验证。
+- **2026-12-29 收口**：9 个非 WIP 脚本 + 同模式新发现 `tools/start_qemu.sh` 已全部改为 `mktemp -d` 独立目录、删除全局 `pkill`/`pgrep`/`killall`、按自身 `$!`/pidfile 精确回收；`mini_nat_proxy.py` 支持动态端口/独立日志，`vgaread.py` 支持 monitor 参数；`run_hepu.sh` 截图改 Python socket 不再挂起；`ext2_meta_guard.sh` 修正 `debugfs clrb`→`freeb`。10 脚本静态扫描 0 命中、两路并发实跑 4 组全 PASS + 同名 QEMU 哨兵存活（证据目录见上）。WIP `tools/check32.sh` 按红线未触碰，残留另立 `OPEN-TOOL-CONCURRENCY-CHECK32-01`；修正注入后暴露的 32 位 `ext2_meta_guard` 失败另立 `OPEN-TOOL-METAGUARD-01`（均 P3）。
 
 ### 3.2 `OPEN-TOOL-QUALITY-01`：`tools/code_quality.py` 噪声过高，不能作为门禁（已于 2026-12-29 修复关闭，证据 `docs/status/evidence-fix-toolquality-2026-12-29/README.md`）
 

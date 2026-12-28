@@ -8,7 +8,8 @@ QEMU 侧: -netdev socket,id=n0,connect=127.0.0.1:4000 -device rtl8139,netdev=n0
 import socket
 import os, select, struct, time
 
-LISTEN_PORT = 4000
+LISTEN_PORT = int(os.environ.get("HEPU_NAT_PORT", "4000"))
+LOG_PATH = os.environ.get("HEPU_NAT_LOG", "")
 GUEST_IP = "10.0.2.15"
 GATEWAY_IP = "10.0.2.2"
 GUEST_MAC = bytes.fromhex("525400123456")
@@ -18,11 +19,12 @@ LOG = True
 def log(msg):
     if LOG:
         print("[NAT] %s" % msg, flush=True)
-        try:
-            with open("/tmp/nat.log", "a") as f:
-                f.write("[NAT] %s\n" % msg)
-        except Exception:
-            pass
+        if LOG_PATH:
+            try:
+                with open(LOG_PATH, "a") as f:
+                    f.write("[NAT] %s\n" % msg)
+            except Exception:
+                pass
 
 def parse_eth(frame):
     if len(frame) < 14:

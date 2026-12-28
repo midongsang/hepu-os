@@ -1,0 +1,9 @@
+[1/5] 造 64MB ext2 盘
+Creating regular file /tmp/hepu-meta-guard.8eae30/meta_guard_part.img
+[2/5] 故意清零元数据块位图位
+  已清零: 32 个元数据块位
+[3/5] 注入 /vfs_selftest='w' 并启动
+[4/5] 判定
+META-GUARD: FAIL
+  保留运行目录: /tmp/hepu-meta-guard.8eae30
+rc=1

@@ -1,0 +1,16 @@
+PASS static-scan: 10 scripts 0 matches
+before-scan lines: 62
+PASS mount_full_test x2: rc=0/0 both MOUNT-FULL: PASS
+  mount run_dirs: /tmp/hepu-mountfull.BU8eun | /tmp/hepu-mountfull.OwR9jb
+PASS hepu_qemu_boot x2: rc=0/0 both QEMU 存活
+  boot pids: 39993 | 39991 ; run_dirs: /tmp/hepu-qemu-boot.FFylS7 | /tmp/hepu-qemu-boot.tVUddw
+  boot pid 39993 cleaned
+  boot pid 39991 cleaned
+PASS run_hepu x2: rc=0/0 both 截图 OK
+  runhepu nat/port: 40047 39257 | 40049 48671 ; qemu pids: 40052 | 40055 ; dirs: /tmp/hepu-run.6qNLA1 | /tmp/hepu-run.m3pTFz
+  screenshot A: 5602 bytes
+  screenshot B: 5602 bytes
+PASS quick_run x2: rc=0/0 both QEMU 已启动
+  quick proxy/port: 35841 40126 | 46329 40128 ; qemu: 40131 /tmp/hepu-quick-run.B4IqIL | 40134 /tmp/hepu-quick-run.BkU2YD
+PASS sentinel: unrelated qemu-system-i386/38441 and qemu-system-x86_64/38442 survived
+RESULT: PASS

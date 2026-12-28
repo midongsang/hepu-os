@@ -1,0 +1,352 @@
+tools/build_bootloader.sh:9:BLD=/tmp/hepu_boot
+tools/build_combo.sh:20:BLD=/tmp/hepu_boot
+tools/build_frame_probe.sh:6:OUT=${1:-/tmp/xash-frame-probe.so}
+tools/build_hepu_images.sh:18:BLD=/tmp/hepu_boot
+tools/build_hepu_images.sh:29:# 只删可再生的产物(build/*.bin/*.elf/*.iso/*.img/*.o 与 /tmp/hepu_boot),
+tools/build_hepu_images.sh:33:    rm -rf /tmp/hepu_boot
+tools/build_hepu_images.sh:35:    echo "已清理: build/ 下 bin/elf/iso/img/o + /tmp/hepu_boot"
+tools/build_hybrid_iso.py:25:OUTPUT = "/tmp/hepu64.iso"
+tools/build_hybrid_iso.py:26:TMP_ISO = "/tmp/hepu64_tmp.iso"
+tools/build_iso.py:22:OUTPUT = "/tmp/hepu64.iso"
+tools/build_m1_suite.sh:37:if gcc -m32 -nostdlib -fno-pic -c "$SRC/raw32.S" -o /tmp/raw32_m1.o 2>/dev/null && \
+tools/build_m1_suite.sh:38:   ld -m elf_i386 -pie --no-dynamic-linker -e _start -o "$OUT/raw32.elf" /tmp/raw32_m1.o 2>/dev/null; then
+tools/build_m1_suite.sh:60:       "$SRC/fb32_sys.S" "$SRC/sdl_start.S" "$GCCLIB2" 2>/tmp/hepu_inputtest_build.log; then
+tools/build_m1_suite.sh:63:        echo "  skip inputtest.elf (link failed: /tmp/hepu_inputtest_build.log)"
+tools/build_m1_suite.sh:82:       "$SRC/sdl_start.S" "${HEPU_SDL_STATIC}" "$GCCLIB" 2>/tmp/hepu_sdlfb_build.log; then
+tools/build_m1_suite.sh:100:           "$SRC/sdl_start.S" "${HEPU_SDL_STATIC}" "$GCCLIB" 2>/tmp/hepu_sdlinput_build.log \
+tools/build_m1_suite.sh:102:           || echo "  skip sdlinput.elf (link failed: /tmp/hepu_sdlinput_build.log)"
+tools/build_m1_suite.sh:104:        echo "  skip sdlfb.elf (link failed: /tmp/hepu_sdlfb_build.log)"
+tools/build_sdl12_fbcon.sh:15:SYSROOT=${HEPU_I386_SYSROOT:-/tmp/i386sys}
+tools/build_sdl12_fbcon.sh:16:BUILD=${HEPU_SDL_BUILD:-/tmp/SDL-1.2.15}
+tools/build_sdl12_fbcon.sh:28:    curl -fsSL "$SRC_URL" -o /tmp/sdl12.tar.gz
+tools/build_sdl12_fbcon.sh:29:    tar -xzf /tmp/sdl12.tar.gz -C "$BUILD" --strip-components=1
+tools/build_sdl12_fbcon.sh:138:make -C "$BUILD" -j"${HEPU_SDL_JOBS:-4}" >/tmp/hepu_sdl_build.log 2>&1 || {
+tools/build_sdl12_fbcon.sh:139:    echo "SDL 构建失败，日志：/tmp/hepu_sdl_build.log" >&2
+tools/build_sdl12_fbcon.sh:140:    tail -30 /tmp/hepu_sdl_build.log >&2
+tools/build_sdl12_shared.sh:18:#   HEPU_PIC_OUT       PIC 对象输出目录（默认 /tmp/hepu-pic）
+tools/build_sdl12_shared.sh:25:OUT=${HEPU_PIC_OUT:-/tmp/hepu-pic}
+tools/build_uefi_dual.py:40:IMG_PATH = os.environ.get("HEPU_IMG", "/tmp/hepu_uefi_dual.img")
+tools/build_uefi_dual.py:219:    ext2_tmp = "/tmp/ext2_partition.img"
+tools/build_uefi_dual.py:392:    esp_tmp = "/tmp/hepu_esp_build.img"
+tools/build_uefi_dual.py:413:        tmp = '/tmp/' + name.replace('/', '_')
+tools/build_uefi_dual.py:507:    # 还原到 /tmp/pkg/root3(sgdisk 1.0.8 / mtools 4.0.43 / dosfstools 4.2),
+tools/check32.sh:9:pkill -9 -x qemu-system-i386 2>/dev/null; sleep 1
+tools/check32.sh:10:rm -f /tmp/c32.qmp /tmp/c32.ser
+tools/check32.sh:15:  -vnc :$PORT -qmp unix:/tmp/c32.qmp,server,nowait \
+tools/check32.sh:16:  -serial file:/tmp/c32.ser -no-reboot >/dev/null 2>&1 &
+tools/check32.sh:23:s.connect("/tmp/c32.qmp"); time.sleep(0.5)
+tools/check32.sh:34:pkill -9 -x qemu-system-i386 2>/dev/null
+tools/dev/debug-kernel.sh:33:    monitor screendump /tmp/g.ppm    仍可在 gdb 里截图
+tools/dev/pointer.py:23:MON = os.environ.get("MON", "/tmp/hepu_mon.sock")
+tools/dev/pointer.py:24:QMP = os.environ.get("QMP", "/tmp/hepu_qmp.sock")
+tools/dev/pointer.py:40:def screenshot(path: str = "/tmp/_cursor.ppm") -> str:
+tools/dev/pointer.py:45:def locate(ppm: str = "/tmp/_cursor.ppm", retry: int = 1):
+tools/dev/qemu-common.sh:13:IMG=${IMG:-/tmp/hepu64_single.img}
+tools/dev/qemu-common.sh:14:SERIAL=${SERIAL:-/tmp/hepu_serial.log}
+tools/dev/qemu-common.sh:15:MON=${MON:-/tmp/hepu_mon.sock}
+tools/dev/qemu-common.sh:16:QMP=${QMP:-/tmp/hepu_qmp.sock}
+tools/dev/qemu-common.sh:17:PID=${PID:-/tmp/qemu.pid}
+tools/dev/shot.py:8:    tools/dev/shot.py                     # -> /tmp/shot.ppm 与 /tmp/shot.png
+tools/dev/shot.py:17:MON = os.environ.get("MON", "/tmp/hepu_mon.sock")
+tools/dev/shot.py:38:    ap.add_argument("-o", "--out", default="/tmp/shot.png", help="输出 PNG 路径")
+tools/dev/smoke-test.sh:42:    SHOT=/tmp/smoke.png
+tools/dev_skip_oobe.sh:4:IMG=${1:-/tmp/hepu64_single.img}
+tools/dev_skip_oobe.sh:5:PART=/tmp/_part_dev.ext2
+tools/dev_skip_oobe.sh:7:printf 'oobe_done=1\nlang=zh\nutc_offset_min=480\n' > /tmp/_system.conf
+tools/dev_skip_oobe.sh:8:echo "write /tmp/_system.conf /system.conf" | debugfs -w $PART 2>/dev/null
+tools/dev_skip_oobe.sh:9:printf 'zh\n' > /tmp/_lang.conf
+tools/dev_skip_oobe.sh:10:echo "write /tmp/_lang.conf /lang.conf" | debugfs -w $PART 2>/dev/null
+tools/dev_skip_oobe.sh:15:echo "write /tmp/_account.conf /account.conf" | debugfs -w $PART 2>/dev/null
+tools/fat32_generator.py:342:    with open('/tmp/test_fat32.img', 'wb') as f:
+tools/fetch_i386_runtime.sh:6:DEST=${1:-/tmp/i386root}
+tools/fetch_i386_runtime.sh:7:DEB=/tmp/libc6_2.35-0ubuntu3_i386.deb
+tools/fetch_i386_sysroot.sh:4:#   bash tools/fetch_i386_sysroot.sh [/tmp/i386sys]
+tools/fetch_i386_sysroot.sh:8:DEST=${1:-/tmp/i386sys}
+tools/fetch_i386_sysroot.sh:10:LIBGCC11=$(ls /tmp/libgcc-11-dev_*_i386.deb 2>/dev/null | head -1 || true)
+tools/fetch_i386_sysroot.sh:13:mkdir -p "$DEST" /tmp/i386debs
+tools/fetch_i386_sysroot.sh:16:    [ -f "/tmp/i386debs/$1" ] || curl -fSL -o "/tmp/i386debs/$1" "$2"
+tools/fetch_i386_sysroot.sh:17:    dpkg-deb -x "/tmp/i386debs/$1" "$DEST"
+tools/fix_qemu_env.sh:31:        wget -q "$url" -O /tmp/lib.deb 2>/dev/null
+tools/fix_qemu_env.sh:32:        if [ -s /tmp/lib.deb ]; then
+tools/fix_qemu_env.sh:33:            dpkg-deb -x /tmp/lib.deb "$QEMU_LIBS/" 2>/dev/null
+tools/fix_qemu_env.sh:56:        echo "void __stub(void) {}" > /tmp/stub.c
+tools/fix_qemu_env.sh:57:        gcc -shared -fPIC -o "$QEMU_LIBS/usr/lib/x86_64-linux-gnu/$soname" /tmp/stub.c 2>/dev/null
+tools/fs_conform.sh:8:# 序列（同一张 /tmp/hepu64_single.img，ext2 分区 @ LBA 13000）：
+tools/fs_conform.sh:27:IMG=/tmp/hepu64_single.img
+tools/fs_conform.sh:28:PART=/tmp/conform_part.img
+tools/fs_conform.sh:32:LOG32A=/tmp/conform32_a.log
+tools/fs_conform.sh:33:LOG64=/tmp/conform64.log
+tools/fs_conform.sh:34:LOG32D=/tmp/conform32_d.log
+tools/fs_conform.sh:53:flock /tmp/hepu-build.lock -c 'make -j2' > /tmp/conform_build32.log 2>&1 || finish "FAIL (32 位构建)" 1
+tools/fs_conform.sh:54:flock /tmp/hepu-build.lock -c 'make -C kernel/arch/x86_64 -j2' > /tmp/conform_build64.log 2>&1 || finish "FAIL (64 位构建)" 1
+tools/fs_conform.sh:55:grep -Eqi "error" /tmp/conform_build32.log /tmp/conform_build64.log && finish "FAIL (构建有 error)" 1
+tools/fs_conform.sh:58:bash tools/make_single_img64.sh > /tmp/conform_img.log 2>&1 || finish "FAIL (镜像制作)" 1
+tools/fs_conform.sh:64:printf 'c' > /tmp/conform_marker_c
+tools/fs_conform.sh:65:debugfs -w -R "write /tmp/conform_marker_c /conform32_a" "$PART" >/dev/null 2>&1
+tools/fs_conform.sh:88:printf 'd' > /tmp/conform_marker_d
+tools/fs_conform.sh:89:debugfs -w -R "write /tmp/conform_marker_d /conform32_b" "$PART" >/dev/null 2>&1
+tools/gate.sh:15:#   - 整段门禁在 /tmp/hepu-qemu.lock 外层串行化（本脚本开头自举 flock），
+tools/gate.sh:17:#   - 每个 QEMU 实例只按自己的 pidfile 精确回收，不做全局 pkill。
+tools/gate.sh:28:# ---- 外层 QEMU 串行化：整段门禁包进 /tmp/hepu-qemu.lock，内层不再取锁 ----
+tools/gate.sh:31:  exec flock /tmp/hepu-qemu.lock bash "$SELF" "$@"
+tools/gate.sh:41:DISK=/tmp/gate32disk.img
+tools/gate.sh:42:PIDFILE=/tmp/gate32-qemu.pid
+tools/gate.sh:43:GATE_LOG_DIR=/tmp/hepu_gate
+tools/gate.sh:62:flock /tmp/hepu-build.lock -c 'make -j2' >"$GATE_LOG_DIR/build32.log" 2>&1
+tools/gate.sh:71:flock /tmp/hepu-build.lock -c 'make -C kernel/arch/x86_64 -j2' >"$GATE_LOG_DIR/build64.log" 2>&1
+tools/gate64.sh:12:IMG=${HEPU_GATE_IMG:-/tmp/hepu64_gate.img}
+tools/gate64.sh:13:BUILD=${HEPU_GATE_BUILD:-/tmp/hepu64_gate_build}
+tools/gate64.sh:14:RUNDIR=${HEPU_GATE_RUNDIR:-/tmp/hepu64_gate_run}
+tools/gate_xash_desktop.py:541:    ap.add_argument("--workdir", default=os.environ.get("HEPU_XASH_GATE_RUNDIR", "/tmp/hepu_xash_gate_run"))
+tools/gate_xash_desktop.sh:6:#   bash tools/gate_xash_desktop.sh --img /path/to/hepu-g2.img --workdir /tmp/g2_gate_run
+tools/gui_test.py:8:  python3 tools/gui_test.py --image /tmp/hepu64_single.img --out /tmp/gui_out
+tools/gui_test.py:408:    ap.add_argument("--image", default="/tmp/hepu64_single.img")
+tools/gui_test.py:409:    ap.add_argument("--out", default="/tmp/gui_out")
+tools/h0_security_gate.sh:27:IMG=${HEPU_H0_IMG:-/tmp/hepu64_h0.img}
+tools/h0_security_gate.sh:28:BUILD=${HEPU_H0_BUILD:-/tmp/hepu64_h0_build}
+tools/h0_security_gate.sh:29:RUNDIR=${HEPU_H0_RUNDIR:-/tmp/hepu64_h0_run}
+tools/hbuild/tests/release_smoke.sh:12:TMP=$(mktemp -d /tmp/hbuild_release_smoke.XXXXXX)
+tools/hepboot/uefi/build_uefi_image.sh:37:ESP_TMP="/tmp/hepu_esp_$$"
+tools/hepboot/uefi/build_uefi_image.sh:67:dd if="$IMG_NAME" of=/tmp/hepu_esp_$$.img bs=512 skip=2048 count=$((99*1024*2)) 2>/dev/null
+tools/hepboot/uefi/build_uefi_image.sh:68:mkdir -p /tmp/hepu_iso_$$/boot
+tools/hepboot/uefi/build_uefi_image.sh:69:cp /tmp/hepu_esp_$$.img /tmp/hepu_iso_$$/boot/efi.img
+tools/hepboot/uefi/build_uefi_image.sh:72:    -o "$ISO_NAME" /tmp/hepu_iso_$$ 2>&1 | tail -1
+tools/hepboot/uefi/build_uefi_image.sh:84:rm -rf "$ESP_TMP" /tmp/hepu_esp_$$.img /tmp/hepu_iso_$$
+tools/hepu_autotest.sh:13:IMG="/tmp/hepu64_single.img"
+tools/hepu_autotest.sh:14:MON_SOCK="/tmp/qemu_mon_$$.sock"
+tools/hepu_autotest.sh:15:SERIAL_LOG="/tmp/qemu_boot_$$.log"
+tools/hepu_autotest.sh:16:SCREENSHOT="/tmp/${TEST_NAME}.ppm"
+tools/hepu_autotest.sh:17:SCREENSHOT2="/tmp/${TEST_NAME}_b.ppm"
+tools/hepu_autotest.sh:18:SCREENSHOT_PNG="/tmp/${TEST_NAME}.png"
+tools/hepu_mousetest.sh:13:HMP_SOCK="/tmp/hmp_mouse_$$.sock"
+tools/hepu_mousetest.sh:14:QMP_SOCK="/tmp/qmp_mouse_$$.sock"
+tools/hepu_mousetest.sh:15:SERIAL_LOG="/tmp/qemu_mouse_$$.log"
+tools/hepu_mousetest.sh:25:    -drive format=raw,file=/tmp/hepu64_single.img -vga std -display none \
+tools/hug/tests/hug3_smoke.sh:11:TMP=$(mktemp -d /tmp/hug3_smoke.XXXXXX)
+tools/logd_tls_e2e.sh:6:# 默认 workdir=/tmp/hepu_logd_tls_e2e。产出：
+tools/logd_tls_e2e.sh:23:WORK=${1:-/tmp/hepu_logd_tls_e2e}
+tools/make_32bit_disk.sh:26:BLD="${HEPU_32BUILD_DIR:-/tmp/hepu_32disk_build}"
+tools/make_hybrid_img.sh:8:IMG=/tmp/hepu64_hybrid.img
+tools/make_hybrid_img.sh:9:TMPDIR=/tmp/hepu64_hybrid_build
+tools/make_rootfs32.sh:11:#   HEPU_ROOTFS32_MB=16 tools/make_rootfs32.sh /tmp/rootfs32.ext2
+tools/make_single_img64.sh:11:IMG=${HEPU_IMG:-/tmp/hepu64_single.img}
+tools/make_single_img64.sh:12:TMPDIR=${HEPU_BUILD_DIR:-/tmp/hepu64_build}
+tools/make_single_img64.sh:25:    "$PROJECT/tools/build_hepkg.sh" >/tmp/hepu_hepkg_build.log 2>&1 || true
+tools/make_single_img64.sh:29:    "$PROJECT/tools/build_rm.sh" >/tmp/hepu_rm_build.log 2>&1 || true
+tools/make_single_img64.sh:35:    bash "$PROJECT/tools/build_m1_suite.sh" >/tmp/hepu_m1_build.log 2>&1 || true
+tools/make_single_img64.sh:40:    "$PROJECT/tools/build_runapp.sh" >/tmp/hepu_runapp_build.log 2>&1 || true
+tools/make_single_img64.sh:131:if ! make -C "$PROJECT/tools/hepboot/x86_64" >/tmp/hepu_stage2_build.log 2>&1; then
+tools/make_single_img64.sh:133:    cat /tmp/hepu_stage2_build.log
+tools/make_single_img64.sh:163:    mkdir -p /tmp/hepu_root_mnt
+tools/make_single_img64.sh:164:    mount $LOOPDEV /tmp/hepu_root_mnt 2>/dev/null
+tools/make_single_img64.sh:165:    if [ -d /tmp/hepu_root_mnt ]; then
+tools/make_single_img64.sh:166:        mkdir -p /tmp/hepu_root_mnt/fonts
+tools/make_single_img64.sh:167:        mkdir -p /tmp/hepu_root_mnt/boot
+tools/make_single_img64.sh:168:        mkdir -p /tmp/hepu_root_mnt/etc/hepushell
+tools/make_single_img64.sh:171:            mkdir -p /tmp/hepu_root_mnt/usr/share/cursors
+tools/make_single_img64.sh:172:            cp ${PROJECT}/assets/cursors/*.xcur /tmp/hepu_root_mnt/usr/share/cursors/ 2>/dev/null
+tools/make_single_img64.sh:176:            mkdir -p /tmp/hepu_root_mnt/usr/share/samples
+tools/make_single_img64.sh:177:            cp ${PROJECT}/assets/samples/*.png /tmp/hepu_root_mnt/usr/share/samples/ 2>/dev/null
+tools/make_single_img64.sh:179:            mkdir -p /tmp/hepu_root_mnt/usr/share/wallpapers
+tools/make_single_img64.sh:182:                    cp "${PROJECT}/assets/samples/$wp" /tmp/hepu_root_mnt/usr/share/wallpapers/ 2>/dev/null
+tools/make_single_img64.sh:185:            mkdir -p /tmp/hepu_root_mnt/data
+tools/make_single_img64.sh:186:            printf '2' > /tmp/hepu_root_mnt/data/k2_wp_schema
+tools/make_single_img64.sh:188:        cp ${PROJECT}/kernel/fonts/DejaVuSans.ttf /tmp/hepu_root_mnt/fonts/ 2>/dev/null
+tools/make_single_img64.sh:189:        cp ${PROJECT}/kernel/fonts/OpenMonoNerd-Regular.ttf /tmp/hepu_root_mnt/fonts/ 2>/dev/null
+tools/make_single_img64.sh:190:        cp ${PROJECT}/kernel/fonts/OpenMonoNerd-ASCII.ttf /tmp/hepu_root_mnt/fonts/ 2>/dev/null
+tools/make_single_img64.sh:191:        cp ${PROJECT}/kernel/fonts/OpenMonoNerd-OFL.txt /tmp/hepu_root_mnt/fonts/ 2>/dev/null
+tools/make_single_img64.sh:193:        mkdir -p /tmp/hepu_root_mnt/etc
+tools/make_single_img64.sh:194:        cp ${PROJECT}/rootfs/etc/terminal.conf /tmp/hepu_root_mnt/etc/terminal.conf 2>/dev/null
+tools/make_single_img64.sh:196:        mkdir -p /tmp/hepu_root_mnt/usr/bin /tmp/hepu_root_mnt/usr/src/hug \
+tools/make_single_img64.sh:197:                 /tmp/hepu_root_mnt/data/apps /tmp/hepu_root_mnt/data/Packages \
+tools/make_single_img64.sh:198:                 /tmp/hepu_root_mnt/cfg /tmp/hepu_root_mnt/tmp
+tools/make_single_img64.sh:199:        chmod 1777 /tmp/hepu_root_mnt/tmp 2>/dev/null || true
+tools/make_single_img64.sh:201:            cp "$XASH_SESSION_SH" /tmp/hepu_root_mnt/usr/bin/xash-session.sh
+tools/make_single_img64.sh:202:            chmod 755 /tmp/hepu_root_mnt/usr/bin/xash-session.sh
+tools/make_single_img64.sh:205:            cp "$HEPKG_BIN" /tmp/hepu_root_mnt/usr/bin/hug
+tools/make_single_img64.sh:206:            cp "$HEPKG_BIN" /tmp/hepu_root_mnt/usr/bin/hepkg
+tools/make_single_img64.sh:207:            chmod 755 /tmp/hepu_root_mnt/usr/bin/hug /tmp/hepu_root_mnt/usr/bin/hepkg
+tools/make_single_img64.sh:213:            cp "$RM_BIN" /tmp/hepu_root_mnt/usr/bin/hepu-rm
+tools/make_single_img64.sh:214:            chmod 755 /tmp/hepu_root_mnt/usr/bin/hepu-rm
+tools/make_single_img64.sh:220:            cp "$RUNAPP_BIN" /tmp/hepu_root_mnt/bin/hepu-runapp.elf
+tools/make_single_img64.sh:221:            chmod 755 /tmp/hepu_root_mnt/bin/hepu-runapp.elf
+tools/make_single_img64.sh:226:        cp "$PROJECT/tools/hug/hug.c" /tmp/hepu_root_mnt/usr/src/hug/hug.c 2>/dev/null
+tools/make_single_img64.sh:227:        cp "$PROJECT/tools/hug/hug3_impl.inc" /tmp/hepu_root_mnt/usr/src/hug/hug3_impl.inc 2>/dev/null
+tools/make_single_img64.sh:229:        mkdir -p /tmp/hepu_root_mnt/bin
+tools/make_single_img64.sh:230:        mkdir -p /tmp/hepu_root_mnt/mnt
+tools/make_single_img64.sh:232:            cp ${PROJECT}/user/build/vfs_test64.elf /tmp/hepu_root_mnt/bin/vfs_test64.elf 2>/dev/null
+tools/make_single_img64.sh:236:            cp ${PROJECT}/user/build/p15_mount_test.elf /tmp/hepu_root_mnt/bin/p15_mount_test.elf 2>/dev/null
+tools/make_single_img64.sh:240:            cp ${PROJECT}/user/build/sys04b_test.elf /tmp/hepu_root_mnt/bin/sys04b_test.elf 2>/dev/null
+tools/make_single_img64.sh:244:            cp ${PROJECT}/user/build/swap_test.elf /tmp/hepu_root_mnt/bin/swap_test.elf 2>/dev/null
+tools/make_single_img64.sh:248:            cp ${PROJECT}/user/build/memstress.elf /tmp/hepu_root_mnt/bin/memstress.elf 2>/dev/null
+tools/make_single_img64.sh:252:            cp ${PROJECT}/user/build/s4getdents.elf /tmp/hepu_root_mnt/bin/s4getdents.elf 2>/dev/null
+tools/make_single_img64.sh:256:            cp ${PROJECT}/user/build/credtest.elf /tmp/hepu_root_mnt/bin/credtest.elf 2>/dev/null
+tools/make_single_img64.sh:261:                cp ${PROJECT}/user/build/$h0.elf /tmp/hepu_root_mnt/bin/$h0.elf 2>/dev/null
+tools/make_single_img64.sh:266:            cp ${PROJECT}/user/build/resident.elf /tmp/hepu_root_mnt/bin/resident.elf 2>/dev/null
+tools/make_single_img64.sh:270:            cp ${PROJECT}/user/build/logd.elf /tmp/hepu_root_mnt/bin/logd.elf 2>/dev/null
+tools/make_single_img64.sh:274:            cp ${PROJECT}/user/build/weatherd.elf /tmp/hepu_root_mnt/bin/weatherd.elf 2>/dev/null
+tools/make_single_img64.sh:278:            cp ${PROJECT}/user/build/drvupd.elf /tmp/hepu_root_mnt/bin/drvupd.elf 2>/dev/null
+tools/make_single_img64.sh:283:            mkdir -p /tmp/hepu_root_mnt/bin
+tools/make_single_img64.sh:284:            cp ${PROJECT}/build_v250/user/udesk.elf /tmp/hepu_root_mnt/bin/udesk.elf 2>/dev/null
+tools/make_single_img64.sh:289:            mkdir -p /tmp/hepu_root_mnt/bin
+tools/make_single_img64.sh:290:            cp ${PROJECT}/user/build/udesk64.elf /tmp/hepu_root_mnt/bin/udesk64.elf 2>/dev/null
+tools/make_single_img64.sh:296:                cp ${PROJECT}/user/build/${app}.elf /tmp/hepu_root_mnt/bin/${app}.elf 2>/dev/null
+tools/make_single_img64.sh:302:            cp ${PROJECT}/rootfs/etc/hepushell/config.hsqml /tmp/hepu_root_mnt/etc/hepushell/ 2>/dev/null
+tools/make_single_img64.sh:306:            cp ${PROJECT}/build_v250/hepu-kernel.bin /tmp/hepu_root_mnt/boot/kernel32.bin 2>/dev/null
+tools/make_single_img64.sh:319:            mkdir -p /tmp/hepu_root_mnt/lib64 /tmp/hepu_root_mnt/lib/x86_64-linux-gnu /tmp/hepu_root_mnt/bin
+tools/make_single_img64.sh:320:            cp "$LD_SRC"   /tmp/hepu_root_mnt/lib64/ld-linux-x86-64.so.2            2>/dev/null && echo "  ld-linux-x86-64.so.2  ($LD_SRC)"
+tools/make_single_img64.sh:321:            cp "$LIBC_SRC" /tmp/hepu_root_mnt/lib/x86_64-linux-gnu/libc.so.6       2>/dev/null && echo "  libc.so.6            ($LIBC_SRC)"
+tools/make_single_img64.sh:322:            cp "$DYN/hello_dyn.elf" /tmp/hepu_root_mnt/bin/glibchello.elf          2>/dev/null
+tools/make_single_img64.sh:328:            mkdir -p /tmp/hepu_root_mnt/lib
+tools/make_single_img64.sh:329:            cp "$M1DIR/libm1probe.so" /tmp/hepu_root_mnt/lib/libm1probe.so 2>/dev/null
+tools/make_single_img64.sh:331:                [ -f "$M1DIR/$m1.elf" ] && cp "$M1DIR/$m1.elf" /tmp/hepu_root_mnt/bin/m1_$m1.elf 2>/dev/null
+tools/make_single_img64.sh:335:                mkdir -p /tmp/hepu_root_mnt/lib/i386-linux-gnu
+tools/make_single_img64.sh:336:                cp "$I386_LD" /tmp/hepu_root_mnt/lib/ld-linux.so.2 2>/dev/null
+tools/make_single_img64.sh:337:                cp "$I386_LIBC" /tmp/hepu_root_mnt/lib/i386-linux-gnu/libc.so.6 2>/dev/null
+tools/make_single_img64.sh:338:                [ -n "$I386_SDL" ] && [ -f "$I386_SDL" ] && cp "$I386_SDL" /tmp/hepu_root_mnt/lib/i386-linux-gnu/libSDL-1.2.so.0 2>/dev/null
+tools/make_single_img64.sh:340:                    [ -f "$(dirname "$I386_LIBC")/$lib" ] && cp "$(dirname "$I386_LIBC")/$lib" /tmp/hepu_root_mnt/lib/i386-linux-gnu/$lib 2>/dev/null
+tools/make_single_img64.sh:346:        umount /tmp/hepu_root_mnt 2>/dev/null
+tools/make_uefi_dual_img.sh:14:IMG_NAME="/tmp/hepu_uefi_dual.img"
+tools/make_uefi_dual_img.sh:15:ESP_TMP="/tmp/hepu_esp_$$"
+tools/make_uefi_dual_img.sh:71:    mkdir -p /tmp/ext2_mnt
+tools/make_uefi_img.py:5:输入: tools/make_single_img64.sh 产出的 /tmp/hepu64_single.img
+tools/make_uefi_img.py:6:输出: /tmp/hepu64_uefi.img
+tools/make_uefi_img.py:31:BASE_IMG = os.environ.get("HEPU_BASE_IMG", "/tmp/hepu64_single.img")
+tools/make_uefi_img.py:32:OUT_IMG = os.environ.get("HEPU_UEFI_IMG", "/tmp/hepu64_uefi.img")
+tools/net_sim.py:214:            with open('/tmp/net_sim_syslog_tcp.log', 'a', encoding='utf-8') as f:
+tools/net_sim.py:342:            with open('/tmp/net_sim_syslog.log', 'a', encoding='utf-8') as f:
+tools/obs_install_test.sh:8:OBS_ROOT=${1:-/tmp/obs_test/obs_root}
+tools/obs_install_test.sh:9:IMG=${2:-/tmp/hepu64_obs.img}
+tools/obs_install_test.sh:11:FS=/tmp/hepu_obs_fs.ext2
+tools/obs_install_test.sh:34:CMDF=/tmp/hepu_obs_cmds.txt
+tools/perf_smp_probe.py:6:      --workdir /tmp/hepu_perf_smp2 --out /tmp/hepu_perf_smp2/probe.json
+tools/powerloss_5x.sh:9:OUT=/tmp/hepu_powerloss_5x
+tools/powerloss_5x.sh:16:    cp /tmp/pl_fsck_ro.txt "$OUT/fsck_ro_$i.txt" 2>/dev/null || true
+tools/powerloss_5x.sh:17:    cp /tmp/pl_fsck_fix.txt "$OUT/fsck_fix_$i.txt" 2>/dev/null || true
+tools/powerloss_test.sh:12:IMG=/tmp/pl_test.img
+tools/powerloss_test.sh:13:PART=/tmp/pl_part.img
+tools/powerloss_test.sh:14:PARTFIX=/tmp/pl_part_fix.img
+tools/powerloss_test.sh:15:LOG=/tmp/pl_serial.log
+tools/powerloss_test.sh:32:flock /tmp/hepu-build.lock -c "cd '$PROJECT' && make -j2" > /tmp/pl_build32.log 2>&1 || {
+tools/powerloss_test.sh:33:    say "BUILD FAIL"; tail -5 /tmp/pl_build32.log; exit 1;
+tools/powerloss_test.sh:38:bash "$PROJECT/tools/make_single_img64.sh" > /tmp/pl_img.log 2>&1 || {
+tools/powerloss_test.sh:39:    say "IMAGE FAIL"; tail -5 /tmp/pl_img.log; exit 1;
+tools/powerloss_test.sh:41:cp --sparse=always /tmp/hepu64_single.img "$IMG"
+tools/powerloss_test.sh:43:printf 'p' > /tmp/pl_marker
+tools/powerloss_test.sh:44:debugfs -w -R "write /tmp/pl_marker /powerloss_test" "$PART" >/dev/null 2>&1
+tools/powerloss_test.sh:78:e2fsck -f -n "$PART" > /tmp/pl_fsck_ro.txt 2>&1
+tools/powerloss_test.sh:81:grep -aE "^(Pass|Free blocks|Free inodes|Block bitmap|Inode bitmap|Directory inode|Inode table|.*difference)" /tmp/pl_fsck_ro.txt | tail -12
+tools/powerloss_test.sh:84:e2fsck -f -y "$PARTFIX" > /tmp/pl_fsck_fix.txt 2>&1
+tools/powerloss_test.sh:89:grep -aE "Fix|cleared|reconnect|Multiply|Salvage|Free blocks|Inode|Directory" /tmp/pl_fsck_fix.txt | head -20
+tools/powerloss_test.sh:94:say "RESULT: SAMPLE_CAPTURED（损伤详情见 /tmp/pl_fsck_ro.txt 与 /tmp/pl_fsck_fix.txt）"
+tools/probe_at_phdr_highbase.py:20:#   python3 tools/probe_at_phdr_highbase.py --out-dir /tmp/atphdr
+tools/probes/d1_hug3_gate.sh:24:/usr/bin/hug unpack build/h3demo.hug /tmp/h3unpack
+tools/probes/d1_hug3_gate.sh:26:if [ -f /tmp/h3unpack/res/msg.txt ]; then echo D1_UNPACK_ASSET_OK; fi
+tools/probes/d1_hug3_gate.sh:27:if [ -f /tmp/h3unpack/extra/data.txt ]; then echo D1_UNPACK_EXTRA_OK; fi
+tools/probes/d1_hug3_gate.sh:28:if [ -f /tmp/h3unpack/res/sub/bin.dat ]; then echo D1_UNPACK_BIN_OK; fi
+tools/probes/d1_hug3_gate.sh:29:/tmp/h3unpack/bin/h3demo
+tools/probes/h0_security_gate.py:5:  python3 tools/probes/h0_security_gate.py --img /tmp/hepu64_h0.img \
+tools/probes/h0_security_gate.py:6:      --workdir /tmp/hepu64_h0_run --rsa build_x86_64/h0_rsa_probe \
+tools/probes/p14_gate.sh:25:/usr/bin/hug unpack build/hello.hug /tmp/hello_unpack
+tools/probes/p14_gate.sh:27:/tmp/hello_unpack/bin/hello
+tools/probes/p14_gate.sh:38:/usr/bin/hug unpack /usr/share/hugtests/legacy_hug1.hug /tmp/legacy1_unpack
+tools/probes/p14_gate.sh:40:if [ -f /tmp/legacy1_unpack/manifest.json ]; then echo HUG1-MANIFEST-OK; fi
+tools/probes/p14_gate.sh:41:if [ -f /tmp/legacy1_unpack/bin/hello.c ]; then echo HUG1-PAYLOAD-OK; fi
+tools/probes/p14_gate.sh:43:/usr/bin/hug pack /usr/share/hugtests/resapp /tmp/resdemo.hug
+tools/probes/p14_gate.sh:45:/usr/bin/hug verify /tmp/resdemo.hug
+tools/probes/p14_gate.sh:47:/usr/bin/hug info /tmp/resdemo.hug
+tools/probes/p14_gate.sh:49:/usr/bin/hug unpack /tmp/resdemo.hug /tmp/res_unpack
+tools/probes/p14_gate.sh:51:if [ -f /tmp/res_unpack/res/msg.txt ]; then echo RES-UNPACK-OK; fi
+tools/probes/p14_gate.sh:52:/usr/bin/hug install /tmp/resdemo.hug
+tools/probes/p31_gate.sh:3:/usr/bin/hepu-cc -I/usr/src/tcc -o /tmp/tcc.stage2 tcc.c
+tools/probes/p31_gate.sh:5:/tmp/tcc.stage2 -v
+tools/probes/p31_gate.sh:7:/tmp/tcc.stage2 /usr/src/tcc/stage2_hello.c -o /tmp/stage2_hello
+tools/probes/p31_gate.sh:9:/tmp/stage2_hello
+tools/probes/p32_gate.sh:3:/usr/bin/hepu-cc -I/usr/src/tcc -o /tmp/tcc.stage2 tcc.c
+tools/probes/p32_gate.sh:5:/tmp/tcc.stage2 -v
+tools/probes/p32_gate.sh:7:/tmp/tcc.stage2 /usr/src/hug/hug.c -o /usr/bin/hug
+tools/probes/p32_gate.sh:11:/tmp/tcc.stage2 /usr/src/hbuild/hbuild.c -o /usr/bin/hbuild
+tools/regress/ac97_audio_status.py:6:      --device ac97 --workdir /tmp/hepu_ac97_probe
+tools/regress/boot32_ps2.sh:19:# 纪律：只 kill 自己 pidfile 的进程；QEMU 全程 flock /tmp/hepu-qemu.lock；
+tools/regress/build_all.sh:4:# 全程在 /tmp/hepu-build.lock 内串行（2 核、无 KVM，编译也不并行抢核）。
+tools/regress/desktop_batch4.sh:5:OUT="${1:-/tmp/desktop-batch4}"
+tools/regress/env.sh:7:#   - 构建串行：flock /tmp/hepu-build.lock
+tools/regress/env.sh:8:#   - QEMU 全机串行：flock /tmp/hepu-qemu.lock；实例目录 inst/regress，VNC 5902，
+tools/regress/env.sh:9:#     只按自己 pidfile 精确 kill，禁止 pkill 全局。
+tools/regress/env.sh:41:BUILD_LOCK=/tmp/hepu-build.lock
+tools/regress/env.sh:42:QEMU_LOCK=/tmp/hepu-qemu.lock
+tools/regress/game_run.py:68:                mconn.sendall(b"screendump /tmp/game.ppm\n")
+tools/regress/game_run.py:72:                mconn.sendall(b"screendump /tmp/game2.ppm\n")
+tools/regress/gate64.py:172:    path = "/tmp/hepu64-%s-%d.sock" % (tag, os.getpid())
+tools/regress/key_quit_run.py:10:输出: /tmp/kq1.ppm /tmp/kq2.ppm，串口落 <log>.serial.txt
+tools/regress/key_quit_run.py:78:            mconn.sendall(b"screendump /tmp/kq1.ppm\n")
+tools/regress/key_quit_run.py:83:            mconn.sendall(b"screendump /tmp/kq2.ppm\n")
+tools/regress/make_report.py:326:lines.append("- 运行环境：2 核 / 无 /dev/kvm / 全 TCG；QEMU 全机串行（/tmp/hepu-qemu.lock），编译串行（/tmp/hepu-build.lock）")
+tools/regress/make_smoke32_disk.sh:8:# 口径（与 tools/verify_p1p3.sh 的造盘逻辑保持一致，仅去掉其全局 pkill）：
+tools/regress/make_smoke32_disk.sh:13:#   - 本脚本只造镜像、不起 QEMU，不做任何 pkill；实例起停由调用方按 pidfile 管理。
+tools/regress/make_smoke32_disk.sh:16:#   HEPU_SMOKE32_DISK  整盘镜像路径（默认 /tmp/hepu-smoke32-test.img）
+tools/regress/make_smoke32_disk.sh:27:DISK="${HEPU_SMOKE32_DISK:-/tmp/hepu-smoke32-test.img}"
+tools/regress/marker_shot.py:8:输出: /tmp/shot1.ppm（见到标记后立刻）、/tmp/shot2.ppm（再加 1.5 秒）
+tools/regress/marker_shot.py:72:            mconn.sendall(b"screendump /tmp/shot1.ppm\n")
+tools/regress/marker_shot.py:75:            mconn.sendall(b"screendump /tmp/shot2.ppm\n")
+tools/regress/nic_network_status.py:6:      --nic e1000 --workdir /tmp/hepu_nic_probe
+tools/regress/prepare_aml_corpus.py:15:  CLONES_DIR  默认 /tmp/hepu-aml-corpus/work/cl
+tools/regress/prepare_aml_corpus.py:16:  OUT_DIR      默认 /tmp/hepu-aml-corpus/dl
+tools/regress/probe_shot.py:9:  - 到每个时间点抓一张 /tmp/probe_<秒>.ppm
+tools/regress/probe_shot.py:69:        out = "/tmp/probe_%d.ppm" % int(s)
+tools/regress/run_all.sh:15:# 每个 QEMU 实例完整生命周期都在 /tmp/hepu-qemu.lock 内；编译在 /tmp/hepu-build.lock 内。
+tools/regress/run_native_toolchain_gate.sh:28:rm -f /tmp/hepu64-*.sock
+tools/regress/smoke32.sh:17:# 只起自己的 i386 实例、按 pidfile 退出；不做全局 pkill。
+tools/regress/smoke32.sh:35:DISK="${HEPU_SMOKE32_DISK:-/tmp/hepu-smoke32-test.img}"
+tools/regress/smoke32.sh:39:SER="/tmp/hepu-smoke32-ser.log"
+tools/regress/smoke32.sh:55:# 若调用方已在外层持有 /tmp/hepu-qemu.lock（如 tools/gate.sh 整段门禁串行化），
+tools/regress/smoke32.sh:68:# qemu 子进程关闭锁 fd：避免脚本被异常终止后孤儿 qemu 继续持有 /tmp/hepu-qemu.lock。
+tools/regress/swap_stress64.py:7:      --img /tmp/hepu64.img --runs 30 --workdir /tmp/swap_stress
+tools/regress/testtimer_run.py:64:        mconn.sendall(b"screendump /tmp/testtimer.ppm\n")
+tools/regress64.sh:22:IMG_SRC=/tmp/hepu64_single.img
+tools/regress64.sh:23:IMG_RUN=/tmp/hepu64_regress.img
+tools/regress64.sh:24:LOG=/tmp/hepu64_regress.log
+tools/regress64.sh:25:QEMU_OUT=/tmp/hepu64_regress_qemu.out
+tools/regress64.sh:64:bash "$ROOT/tools/make_single_img64.sh" > /tmp/hepu64_regress_img.log 2>&1 \
+tools/regress64.sh:65:    || { say "FAIL (镜像制作)"; tail -30 /tmp/hepu64_regress_img.log; exit 1; }
+tools/regression.py:15:SOCK = "/tmp/hmon.sock"
+tools/regression.py:16:SERLOG = "/tmp/hserial.log"
+tools/regression.py:17:MON_SOCK = "/tmp/hmon.sock"
+tools/regression.py:100:    # 使用外部 QEMU(调用方已启动, monitor 在 SOCK)。不 pkill/自启,
+tools/release_gate.sh:21:OUT=${HEPU_RELEASE_GATE_OUT:-/tmp/hepu-release-gate-$(date +%Y%m%d-%H%M%S)}
+tools/run_qemu_test.sh:5:rm -f /tmp/hmon.sock
+tools/run_qemu_test.sh:6:exec ./tools/qemu/x/usr/bin/qemu-system-x86_64 -L ./tools/qemu/x/usr/share/qemu -m 256M -kernel build/hepu-kernel.elf -nic none -vga std -display none -monitor unix:/tmp/hmon.sock,server,nowait -serial file:/tmp/hserial.log "$@"
+tools/runapp/tests/runapp_smoke.sh:7:TMP=$(mktemp -d /tmp/runapp_smoke.XXXXXX)
+tools/test_net32.sh:9:SER=/tmp/hepu_net32_ser.log
+tools/test_net32.sh:10:MON=/tmp/hepu_net32_mon.sock
+tools/test_net32.sh:11:QPID=/tmp/hepu_net32_qemu.pid
+tools/test_net32.sh:12:HOSTLOG=/tmp/hepu_net32_host.log
+tools/tls12_e2e.sh:6:# 默认 workdir=/tmp/hepu_tls12_e2e。产出：
+tools/tls12_e2e.sh:21:WORK=${1:-/tmp/hepu_tls12_e2e}
+tools/tls_e2e/build_image.sh:14:#   - /tmp/hepu64_single.img 与 /tmp/hepu64_build 是全机固定路径，用
+tools/tls_e2e/build_image.sh:15:#     flock /tmp/hepu-img64.lock 包住整个“构建 + 出图”段；
+tools/tls_e2e/build_image.sh:23:RUNTIME="${HEPU_TLS_RUNTIME:-/tmp/hepu-tls-e2e}"
+tools/tls_e2e/build_image.sh:38:exec 9>/tmp/hepu-img64.lock
+tools/tls_e2e/build_image.sh:57:cp /tmp/hepu64_single.img "$IMG"
+tools/tls_e2e/gen_certs.sh:5:# 产物固定放在 /tmp/hepu-tls-e2e/certs/：
+tools/tls_e2e/gen_certs.sh:19:CERT_DIR="${HEPU_TLS_CERT_DIR:-/tmp/hepu-tls-e2e/certs}"
+tools/tls_e2e/inject_trusted_ca.sh:17:RUNTIME="${HEPU_TLS_RUNTIME:-/tmp/hepu-tls-e2e}"
+tools/tls_e2e/run_qemu_guest.sh:24:#   - 镜像副本放在运行时目录（默认 /tmp/hepu-tls-e2e），不直接写
+tools/tls_e2e/run_qemu_guest.sh:25:#     /tmp/hepu64_single.img，避免和并行构建冲突；
+tools/tls_e2e/run_qemu_guest.sh:36:RUNTIME="${HEPU_TLS_RUNTIME:-/tmp/hepu-tls-e2e}"
+tools/tls_e2e/run_tls_e2e.sh:23:# 清理纪律：4433 会话包在 flock /tmp/hepu-tls4433.lock；退出按 pidfile 只杀
+tools/tls_e2e/run_tls_e2e.sh:29:RUNTIME="${HEPU_TLS_RUNTIME:-/tmp/hepu-tls-e2e}"
+tools/tls_e2e/run_tls_e2e.sh:60:exec 8>/tmp/hepu-tls4433.lock
+tools/tls_e2e/run_tls_e2e.sh:62:log "已获取 4433 联调锁 /tmp/hepu-tls4433.lock"
+tools/tls_e2e/start_s_server.sh:13:#   - -msg 打开握手细节输出，日志落 /tmp/hepu-tls-e2e/s_server.log。
+tools/tls_e2e/start_s_server.sh:19:RUNTIME="${HEPU_TLS_RUNTIME:-/tmp/hepu-tls-e2e}"
+tools/verify_p1p3.sh:35:DISK=/tmp/vp32disk.img
+tools/verify_p1p3.sh:36:PART=/tmp/vp32part.img
+tools/verify_p1p3.sh:37:MWORK=/tmp/vpwork
+tools/verify_p1p3.sh:38:LOGW=/tmp/vp_write.log
+tools/verify_p1p3.sh:39:LOGR=/tmp/vp_read.log
+tools/verify_p1p3.sh:40:PIDFILE=/tmp/vp32-qemu.pid
+tools/verify_p1p3.sh:43:# 并行安全：只按自己的 pidfile 精确回收本脚本启动的 QEMU，禁止全局 pkill
+tools/vgaread.py:20:    mon_path = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('HEPU_MON_SOCK', '/tmp/hmon.sock')
+tools/vmshot/shot.sh:58:# 只清自己这个 tag 上一次留下的实例，绝不 pkill -x 全局（那会杀掉别的 agent）
+tools/vmshot/shot_w.sh:58:# 只清自己这个 tag 上一次留下的实例，绝不 pkill -x 全局（那会杀掉别的 agent）

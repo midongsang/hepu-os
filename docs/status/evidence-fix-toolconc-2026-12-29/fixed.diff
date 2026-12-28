@@ -1,0 +1,1009 @@
+diff --git a/tools/ext2_meta_guard.sh b/tools/ext2_meta_guard.sh
+index 2da74537..7a33645c 100755
+--- a/tools/ext2_meta_guard.sh
++++ b/tools/ext2_meta_guard.sh
+@@ -22,14 +22,33 @@ export LD_LIBRARY_PATH=$TC/usr/lib/x86_64-linux-gnu:$TC/lib/x86_64-linux-gnu
+ export QEMU_MODULE_DIR=$TC/usr/lib/x86_64-linux-gnu/qemu
+ 
+ ELF=build_v250/kernel.elf
+-DISK=/tmp/meta_guard_disk.img
+-PART=/tmp/meta_guard_part.img
+-LOG=/tmp/meta_guard.log
+-WORK=/tmp/meta_guard_work
+-rm -rf "$WORK"; mkdir -p "$WORK"
+-
+-cleanup() { pkill -9 -f "qemu-system-i386.*$DISK" 2>/dev/null; }
++RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/hepu-meta-guard.XXXXXX") || { echo "无法创建临时目录"; echo "META-GUARD: FAIL"; exit 1; }
++DISK=$RUN_DIR/meta_guard_disk.img
++PART=$RUN_DIR/meta_guard_part.img
++LOG=$RUN_DIR/meta_guard.log
++WORK=$RUN_DIR/meta_guard_work
++mkdir -p "$WORK"
++QEMU_PID=""
++CLEANED=0
++cleanup() {
++    [ "$CLEANED" = 1 ] && return
++    CLEANED=1
++    if [ -n "${QEMU_PID:-}" ]; then
++        kill -TERM "$QEMU_PID" 2>/dev/null || true
++        for _ in 1 2 3 4 5; do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 0.1; done
++        kill -KILL "$QEMU_PID" 2>/dev/null || true
++        wait "$QEMU_PID" 2>/dev/null || true
++        QEMU_PID=""
++    fi
++    if [ "${HEPU_KEEP_RUN:-0}" = 1 ]; then
++        echo "  保留运行目录: $RUN_DIR"
++    else
++        rm -rf "$RUN_DIR"
++    fi
++}
+ trap cleanup EXIT
++trap 'cleanup; exit 130' INT
++trap 'cleanup; exit 143' TERM
+ 
+ [ -f "$ELF" ] || { echo "缺少 $ELF，先 make"; echo "META-GUARD: FAIL"; exit 1; }
+ 
+@@ -82,9 +101,9 @@ print(" ".join(str(x) for x in sorted(set(meta))))
+ PY
+ )
+ for b in $META; do
+-    # bit0（超级块）保留，其余元数据位清零
++    # bit0（超级块）保留，其余元数据位清零（debugfs 命令为 freeb，clrb 在 e2fsprogs 1.46 不存在）
+     [ "$b" -eq 1 ] && continue
+-    debugfs -w -R "clrb $b" "$PART" >/dev/null 2>&1
++    debugfs -w -R "freeb $b" "$PART" >/dev/null 2>&1
+ done
+ echo "  已清零: $(echo "$META" | wc -w) 个元数据块位"
+ 
+@@ -94,9 +113,21 @@ printf 'w' > "$WORK/mark_w"
+ debugfs -w -R "write $WORK/mark_w /vfs_selftest" "$PART" >/dev/null 2>&1
+ dd if="$PART" of="$DISK" bs=512 seek=2048 conv=notrunc status=none
+ rm -f "$LOG"
+-pkill -9 -f qemu-system-i386 2>/dev/null; sleep 1
+-timeout 70 qemu-system-i386 -L "$DD" -kernel "$ELF" -m 256 -display none \
+-    -drive file="$DISK",format=raw,if=ide -serial file:"$LOG" >/dev/null 2>&1
++QEMU_BIN=${HEPU_QEMU_I386:-}
++[ -n "$QEMU_BIN" ] || QEMU_BIN=$(command -v qemu-system-i386 2>/dev/null || true)
++[ -n "$QEMU_BIN" ] || { echo "缺少 qemu-system-i386"; echo "META-GUARD: FAIL"; exit 1; }
++"$QEMU_BIN" -L "$DD" -kernel "$ELF" -m 256 -display none \
++    -drive file="$DISK",format=raw,if=ide -serial file:"$LOG" >/dev/null 2>&1 &
++QEMU_PID=$!
++DEADLINE=$(( $(date +%s) + 70 ))
++while kill -0 "$QEMU_PID" 2>/dev/null && [ "$(date +%s)" -lt "$DEADLINE" ]; do sleep 0.2; done
++if kill -0 "$QEMU_PID" 2>/dev/null; then
++    kill -TERM "$QEMU_PID" 2>/dev/null || true
++    sleep 0.3
++    kill -KILL "$QEMU_PID" 2>/dev/null || true
++fi
++wait "$QEMU_PID" 2>/dev/null || true
++QEMU_PID=""
+ 
+ # 4. 判定 VFS 写阶段
+ echo "[4/5] 判定"
+diff --git a/tools/hepu_qemu_boot.sh b/tools/hepu_qemu_boot.sh
+index 10d586fe..7037e656 100644
+--- a/tools/hepu_qemu_boot.sh
++++ b/tools/hepu_qemu_boot.sh
+@@ -13,12 +13,11 @@ set -u
+ cd "$(dirname "$0")/.."
+ 
+ SEC=25
+-IMAGE=/tmp/hepu64_single.img
+-LOG=/tmp/hepu_serial.log
++IMAGE="${HEPU_IMG:-}"
++LOG=""
+ KEYS=""
+ CMD=""
+ CPU=""
+-MON=/tmp/hepu_mon.sock
+ 
+ while [ $# -gt 0 ]; do
+     case "$1" in
+@@ -32,6 +31,37 @@ while [ $# -gt 0 ]; do
+     esac
+ done
+ 
++RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/hepu-qemu-boot.XXXXXX") || { echo "[BOOT] 无法创建临时目录"; exit 1; }
++[ -n "$IMAGE" ] || IMAGE="${TMPDIR:-/tmp}/hepu64_single.img"
++[ -n "$LOG" ] || LOG="$RUN_DIR/hepu_serial.log"
++MON="${HEPU_MON_SOCK:-$RUN_DIR/hepu_mon.sock}"
++QEMU_OUT="$RUN_DIR/hepu_qemu_out.log"
++QEMU_PID=""
++CLEANED=0
++cleanup() {
++    [ "$CLEANED" = 1 ] && return
++    CLEANED=1
++    if [ -n "${QEMU_PID:-}" ]; then
++        if [ "${HEPU_KEEP_QEMU:-0}" = 1 ] && kill -0 "$QEMU_PID" 2>/dev/null; then
++            echo "[BOOT] 保留 QEMU 运行 pid=$QEMU_PID (运行目录 $RUN_DIR)"
++        else
++            kill -TERM "$QEMU_PID" 2>/dev/null || true
++            for _ in 1 2 3 4 5; do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 0.1; done
++            kill -KILL "$QEMU_PID" 2>/dev/null || true
++        fi
++        wait "$QEMU_PID" 2>/dev/null || true
++        QEMU_PID=""
++    fi
++    if [ "${HEPU_KEEP_QEMU:-0}" = 1 ] || [ "${HEPU_KEEP_RUN:-0}" = 1 ]; then
++        echo "[BOOT] 保留运行目录: $RUN_DIR"
++    else
++        rm -rf "$RUN_DIR"
++    fi
++}
++trap cleanup EXIT
++trap 'cleanup; exit 130' INT
++trap 'cleanup; exit 143' TERM
++
+ # QEMU 查找：优先系统安装的，其次项目内打包的。
+ # V0.33: 沙箱环境会周期性重置，apt 装的 qemu 与项目内 tools/qemu/ 打包副本
+ #        都可能被抹掉，所以这里逐个探测，并在都不可用时给出明确的恢复指引。
+@@ -52,28 +82,35 @@ FW=tools/firmware/bios-256k.bin
+ BIOS_ARG=""
+ [ -f "$FW" ] && BIOS_ARG="-bios $FW"
+ 
+-pkill -f "[q]emu-system-x86_64" 2>/dev/null
+-sleep 1
++[ -f "$IMAGE" ] || { echo "[BOOT] 镜像不存在: $IMAGE"; exit 1; }
+ rm -f "$LOG" "$MON"
+ 
+ CPU_ARG=""
+ [ -n "$CPU" ] && CPU_ARG="-cpu $CPU"
++QEMU_L_ARGS=()
++[ -n "${HEPU_QEMU_DATADIR:-}" ] && QEMU_L_ARGS=(-L "$HEPU_QEMU_DATADIR")
+ 
+-setsid "$QEMU" \
++"$QEMU" "${QEMU_L_ARGS[@]}" \
+     -m 512M \
+     $CPU_ARG \
+     $BIOS_ARG \
+-    -drive format=raw,file="$IMAGE" \
++    -drive format=raw,file="$IMAGE",snapshot=on \
+     -vga std -display none \
+     -net none \
+     -monitor unix:"$MON",server,nowait \
+     -serial file:"$LOG" \
+-    >/tmp/hepu_qemu_out.log 2>&1 </dev/null &
++    >"$QEMU_OUT" 2>&1 </dev/null &
++QEMU_PID=$!
+ 
+ sleep 1
+-QEMU_PID=$(pgrep -f "[q]emu-system-x86_64" | head -1)
+-[ -z "$QEMU_PID" ] && { echo "[BOOT] QEMU 启动失败"; cat /tmp/hepu_qemu_out.log; exit 1; }
+-echo "[BOOT] qemu pid=$QEMU_PID, 等待 ${SEC}s${CPU:+ (cpu=$CPU)}"
++if ! kill -0 "$QEMU_PID" 2>/dev/null; then
++    echo "[BOOT] QEMU 启动失败 (pid=$QEMU_PID)"
++    cat "$QEMU_OUT" 2>/dev/null
++    wait "$QEMU_PID" 2>/dev/null || true
++    QEMU_PID=""
++    exit 1
++fi
++echo "[BOOT] qemu pid=$QEMU_PID, 等待 ${SEC}s${CPU:+ (cpu=$CPU)}, run_dir=$RUN_DIR"
+ 
+ # 按键 / 命令注入（等 stage2 菜单过去、桌面起来之后再打）
+ if [ -n "$KEYS" ] || [ -n "$CMD" ]; then
+@@ -105,7 +142,7 @@ fi
+ 
+ sleep "$SEC"
+ 
+-if ! pgrep -f "[q]emu-system-x86_64" >/dev/null; then
++if ! kill -0 "$QEMU_PID" 2>/dev/null; then
+     echo "[BOOT] QEMU 已退出（异常）"
+     tail -40 "$LOG" 2>/dev/null
+     exit 1
+diff --git a/tools/mini_nat_proxy.py b/tools/mini_nat_proxy.py
+index 9bb511db..fa9bb919 100644
+--- a/tools/mini_nat_proxy.py
++++ b/tools/mini_nat_proxy.py
+@@ -8,7 +8,8 @@ QEMU 侧: -netdev socket,id=n0,connect=127.0.0.1:4000 -device rtl8139,netdev=n0
+ import socket
+ import os, select, struct, time
+ 
+-LISTEN_PORT = 4000
++LISTEN_PORT = int(os.environ.get("HEPU_NAT_PORT", "4000"))
++LOG_PATH = os.environ.get("HEPU_NAT_LOG", "")
+ GUEST_IP = "10.0.2.15"
+ GATEWAY_IP = "10.0.2.2"
+ GUEST_MAC = bytes.fromhex("525400123456")
+@@ -18,11 +19,12 @@ LOG = True
+ def log(msg):
+     if LOG:
+         print("[NAT] %s" % msg, flush=True)
+-        try:
+-            with open("/tmp/nat.log", "a") as f:
+-                f.write("[NAT] %s\n" % msg)
+-        except Exception:
+-            pass
++        if LOG_PATH:
++            try:
++                with open(LOG_PATH, "a") as f:
++                    f.write("[NAT] %s\n" % msg)
++            except Exception:
++                pass
+ 
+ def parse_eth(frame):
+     if len(frame) < 14:
+diff --git a/tools/mount_full_test.sh b/tools/mount_full_test.sh
+index d7b2bb78..1233c944 100644
+--- a/tools/mount_full_test.sh
++++ b/tools/mount_full_test.sh
+@@ -11,9 +11,32 @@ export LD_LIBRARY_PATH=$TC/usr/lib/x86_64-linux-gnu:$TC/lib/x86_64-linux-gnu
+ export QEMU_MODULE_DIR=$TC/usr/lib/x86_64-linux-gnu/qemu
+ 
+ ELF=build_v250/kernel.elf
+-DISK=/tmp/mountfull.img
+-PART=/tmp/mountfull_part.img
+-LOG=/tmp/mountfull.log
++RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/hepu-mountfull.XXXXXX") || { echo "无法创建临时目录"; echo "MOUNT-FULL: FAIL"; exit 1; }
++DISK=$RUN_DIR/mountfull.img
++PART=$RUN_DIR/mountfull_part.img
++LOG=$RUN_DIR/mountfull.log
++MARKER=$RUN_DIR/mountfull_marker
++QEMU_PID=""
++CLEANED=0
++cleanup() {
++    [ "$CLEANED" = 1 ] && return
++    CLEANED=1
++    if [ -n "${QEMU_PID:-}" ]; then
++        kill -TERM "$QEMU_PID" 2>/dev/null || true
++        for _ in 1 2 3 4 5; do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 0.1; done
++        kill -KILL "$QEMU_PID" 2>/dev/null || true
++        wait "$QEMU_PID" 2>/dev/null || true
++        QEMU_PID=""
++    fi
++    if [ "${HEPU_KEEP_RUN:-0}" = 1 ]; then
++        echo "  保留运行目录: $RUN_DIR"
++    else
++        rm -rf "$RUN_DIR"
++    fi
++}
++trap cleanup EXIT
++trap 'cleanup; exit 130' INT
++trap 'cleanup; exit 143' TERM
+ [ -f "$ELF" ] || { echo "缺少 $ELF，先 make"; echo "MOUNT-FULL: FAIL"; exit 1; }
+ 
+ echo "[1/3] 造干净 ext2 盘"
+@@ -32,12 +55,24 @@ with open(part,"rb") as s, open(disk,"r+b") as d:
+ PY
+ 
+ echo "[2/3] 注入 /mountfull_test='f' 并启动"
+-printf 'f' > /tmp/mountfull_marker
+-debugfs -w -R "write /tmp/mountfull_marker /mountfull_test" "$PART" >/dev/null 2>&1
++printf 'f' > "$MARKER"
++debugfs -w -R "write $MARKER /mountfull_test" "$PART" >/dev/null 2>&1
+ dd if="$PART" of="$DISK" bs=512 seek=2048 conv=notrunc status=none
+-pkill -9 -f qemu-system-i386 2>/dev/null; sleep 1
+-timeout 90 qemu-system-i386 -L "$DD" -kernel "$ELF" -m 256 -display none \
+-    -drive file="$DISK",format=raw,if=ide -serial file:"$LOG" >/dev/null 2>&1
++QEMU_BIN=${HEPU_QEMU_I386:-}
++[ -n "$QEMU_BIN" ] || QEMU_BIN=$(command -v qemu-system-i386 2>/dev/null || true)
++[ -n "$QEMU_BIN" ] || { echo "缺少 qemu-system-i386"; echo "MOUNT-FULL: FAIL"; exit 1; }
++"$QEMU_BIN" -L "$DD" -kernel "$ELF" -m 256 -display none \
++    -drive file="$DISK",format=raw,if=ide -serial file:"$LOG" >/dev/null 2>&1 &
++QEMU_PID=$!
++DEADLINE=$(( $(date +%s) + 90 ))
++while kill -0 "$QEMU_PID" 2>/dev/null && [ "$(date +%s)" -lt "$DEADLINE" ]; do sleep 0.2; done
++if kill -0 "$QEMU_PID" 2>/dev/null; then
++    kill -TERM "$QEMU_PID" 2>/dev/null || true
++    sleep 0.3
++    kill -KILL "$QEMU_PID" 2>/dev/null || true
++fi
++wait "$QEMU_PID" 2>/dev/null || true
++QEMU_PID=""
+ 
+ echo "[3/3] 判定"
+ grep -a "MOUNTFULL" "$LOG" | sed 's/^/  /'
+diff --git a/tools/quick_run.sh b/tools/quick_run.sh
+index 324be1f5..2c06fc38 100755
+--- a/tools/quick_run.sh
++++ b/tools/quick_run.sh
+@@ -1,40 +1,98 @@
+ #!/bin/bash
+ # 快速重建并启动 Hepu OS 测试环境
+-# 运行时文件放在项目 .run/ 目录(避免 /tmp 被环境清理)
++# 每次运行使用独立临时目录与本进程子 PID（按 PID 精确回收，使用 mktemp 目录）。
+ # 用法: bash tools/quick_run.sh [wait_sec]
+ set -u
+ cd "$(dirname "$0")/.."
+ ROOT="$PWD"
+-RUN="$ROOT/.run"
+-mkdir -p "$RUN"
++RUN=$(mktemp -d "${TMPDIR:-/tmp}/hepu-quick-run.XXXXXX") || { echo "无法创建临时目录"; exit 1; }
++IMG="$RUN/hepu64_single.img"
++NAT_PID=""
++QEMU_PID=""
++CLEANED=0
++
++stop_own() {
++    [ "$CLEANED" = 1 ] && return
++    CLEANED=1
++    for pid in "${QEMU_PID:-}" "${NAT_PID:-}"; do
++        [ -n "$pid" ] || continue
++        kill -TERM "$pid" 2>/dev/null || true
++        for _ in 1 2 3 4 5; do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
++        kill -KILL "$pid" 2>/dev/null || true
++        wait "$pid" 2>/dev/null || true
++    done
++    QEMU_PID=""; NAT_PID=""
++}
++trap 'stop_own; exit 130' INT
++trap 'stop_own; exit 143' TERM
+ 
+ echo "[1/4] 构建镜像..."
+-bash tools/make_single_img64.sh >/dev/null 2>&1
+-cp /tmp/hepu64_single.img "$RUN/hepu64_run.img"
+-echo "  镜像 OK"
++if [ -n "${HEPU_IMG:-}" ] && [ -f "${HEPU_IMG:-}" ]; then
++    # 已有镜像直接只读挂 snapshot=on，避免并发复制/覆盖。
++    IMG="$HEPU_IMG"
++else
++    if ! HEPU_IMG="$IMG" HEPU_BUILD_DIR="$RUN/hepu64_build" bash tools/make_single_img64.sh >/dev/null 2>&1; then
++        echo "  镜像构建失败"; exit 1
++    fi
++fi
++[ -f "$IMG" ] || { echo "  镜像不存在: $IMG"; exit 1; }
++echo "  镜像 OK: $IMG"
+ 
+ echo "[2/4] 重建 datadir..."
+-rm -rf "$RUN/datadir" && mkdir -p "$RUN/datadir"
+-cp tools/firmware/* tools/fwroms/* "$RUN/datadir/" 2>/dev/null
++mkdir -p "$RUN/datadir"
++cp tools/firmware/* tools/fwroms/* "$RUN/datadir/" 2>/dev/null || true
+ echo "  datadir OK"
+ 
+ echo "[3/4] 启动 NAT 代理..."
+-pkill -f mini_nat_proxy >/dev/null 2>&1
+-sleep 1
+-(nohup python3 tools/mini_nat_proxy.py >"$RUN/proxy.log" 2>&1 &)
++NAT_PORT=$(python3 - <<'PY'
++import socket
++s = socket.socket()
++s.bind(("127.0.0.1", 0))
++print(s.getsockname()[1])
++s.close()
++PY
++)
++[ -n "$NAT_PORT" ] || { echo "  无法分配本机端口"; exit 1; }
++HEPU_NAT_PORT="$NAT_PORT" HEPU_NAT_LOG="$RUN/nat.log" \
++    nohup python3 tools/mini_nat_proxy.py >"$RUN/proxy.log" 2>&1 &
++NAT_PID=$!
++printf '%s\n' "$NAT_PID" > "$RUN/nat.pid"
+ sleep 1
+-echo "  proxy OK (port 4000)"
++if kill -0 "$NAT_PID" 2>/dev/null; then
++    echo "  proxy OK (port $NAT_PORT, pid=$NAT_PID)"
++else
++    echo "  proxy FAIL"; tail -20 "$RUN/proxy.log" 2>/dev/null
++fi
+ 
+ echo "[4/4] 启动 QEMU..."
+-pkill -f "[q]emu-syste[m]" >/dev/null 2>&1
+-sleep 2
+-export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}:$ROOT/tools/qemu_libs/usr/lib/x86_64-linux-gnu"
+-rm -f "$RUN/qemu_wx9.log" "$RUN/hmon.sock"
+-nohup $ROOT/tools/bin/qemu-system-x86_64 -L "$RUN/datadir" -m 256 \
+-  -drive file="$RUN/hepu64_run.img",format=raw,snapshot=on -display none -vga std \
++QEMU_BIN="${HEPU_QEMU_BIN:-}"
++if [ -z "$QEMU_BIN" ] && [ -x "$ROOT/tools/bin/qemu-system-x86_64" ]; then
++    QEMU_BIN="$ROOT/tools/bin/qemu-system-x86_64"
++fi
++[ -n "$QEMU_BIN" ] || QEMU_BIN=$(command -v qemu-system-x86_64 2>/dev/null || true)
++[ -n "$QEMU_BIN" ] && [ -x "$QEMU_BIN" ] || { echo "  找不到 qemu-system-x86_64"; stop_own; exit 1; }
++if [ -d "$ROOT/tools/qemu_libs/usr/lib/x86_64-linux-gnu" ]; then
++    export LD_LIBRARY_PATH="$ROOT/tools/qemu_libs/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
++fi
++QEMU_L_ARGS=(-L "$RUN/datadir")
++if [ ! -f "$RUN/datadir/bios-256k.bin" ] && [ -n "${HEPU_QEMU_DATADIR:-}" ]; then
++    QEMU_L_ARGS=(-L "$HEPU_QEMU_DATADIR")
++fi
++nohup "$QEMU_BIN" "${QEMU_L_ARGS[@]}" -m 256 \
++  -drive file="$IMG",format=raw,snapshot=on -display none -vga std \
+   -monitor unix:"$RUN/hmon.sock",server,nowait \
+   -serial file:"$RUN/qemu_wx9.log" \
+-  -netdev socket,id=n1,connect=127.0.0.1:4000 -device e1000,netdev=n1 \
++  -netdev socket,id=n1,connect=127.0.0.1:"$NAT_PORT" -device e1000,netdev=n1 \
+   -cpu max >"$RUN/qemu_wx9.out" 2>&1 &
+-echo "  QEMU 已启动 (等待 ${1:-100}s 进入桌面)"
+-echo "完成: printf 'screendump \$RUN/x.ppm\\n' | timeout 8 nc -U \$RUN/hmon.sock"
++QEMU_PID=$!
++printf '%s\n' "$QEMU_PID" > "$RUN/qemu.pid"
++echo "  QEMU 已启动 (pid=$QEMU_PID, 运行目录 $RUN)"
++echo "  等待 ${1:-100}s 进入桌面后可用: printf 'screendump $RUN/x.ppm\\n' | timeout 8 nc -U $RUN/hmon.sock"
++echo "  回收本次进程: kill \$(cat $RUN/qemu.pid) \$(cat $RUN/nat.pid)"
++if [ "${HEPU_CLEANUP:-0}" = 1 ]; then
++    sleep "${HEPU_CLEANUP_WAIT:-1}"
++    stop_own
++    if [ "${HEPU_KEEP_RUN:-0}" != 1 ]; then rm -rf "$RUN"; fi
++else
++    CLEANED=1  # 正常退出保留本次后台实例，交由用户按 pid 文件回收
++fi
+diff --git a/tools/regress32.sh b/tools/regress32.sh
+index 58571c3d..eb7981d7 100755
+--- a/tools/regress32.sh
++++ b/tools/regress32.sh
+@@ -20,33 +20,69 @@
+ set -u
+ ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ CHAT=$(dirname "$ROOT")
+-B=$CHAT/.toolchain; T=$B/pkg/root2; RUN=$B/run
++B=$CHAT/.toolchain; T=$B/pkg/root2; DD=$B/pkg/datadir
++RUN=$(mktemp -d "${TMPDIR:-/tmp}/hepu-regress32.XXXXXX") || { echo "== FAIL: mktemp"; exit 1; }
++SER="$RUN/ser32.log"
++SER_TXT="$RUN/ser32.txt"
++QEMU_PID=""
++CLEANED=0
++cleanup() {
++    [ "$CLEANED" = 1 ] && return
++    CLEANED=1
++    if [ -n "${QEMU_PID:-}" ]; then
++        kill -TERM "$QEMU_PID" 2>/dev/null || true
++        for _ in 1 2 3 4 5; do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 0.1; done
++        kill -KILL "$QEMU_PID" 2>/dev/null || true
++        wait "$QEMU_PID" 2>/dev/null || true
++        QEMU_PID=""
++    fi
++    if [ "${HEPU_KEEP_RUN:-0}" = 1 ]; then
++        echo "== 保留运行目录: $RUN"
++    else
++        rm -rf "$RUN"
++    fi
++}
++trap cleanup EXIT
++trap 'cleanup; exit 130' INT
++trap 'cleanup; exit 143' TERM
+ export PATH=$T/sbin:$T/usr/bin:$PATH
+ export LD_LIBRARY_PATH=$T/usr/lib/x86_64-linux-gnu:$T/lib/x86_64-linux-gnu
+ export QEMU_MODULE_DIR=$T/usr/lib/x86_64-linux-gnu/qemu
++cd "$ROOT" || { echo "== FAIL: 无法进入仓库根目录"; exit 1; }
+ 
+ echo "== 构建 32 位内核"
+ make -C "$ROOT" -j4 >/dev/null 2>&1
+ ELF="$ROOT/build_v250/kernel.elf"
+ [ -f "$ELF" ] || { echo "== FAIL: 32 位内核没编出来"; exit 1; }
+ 
+-echo "== 起 QEMU（i386, multiboot, 串口 $RUN/ser32.log）"
+-pkill -9 -x qemu-system-i386 2>/dev/null; sleep 1
+-rm -f "$RUN/ser32.log"
+-timeout 70 qemu-system-i386 -L $B/pkg/datadir \
++echo "== 起 QEMU（i386, multiboot, 串口 $SER）"
++QEMU_BIN=${HEPU_QEMU_I386:-}
++[ -n "$QEMU_BIN" ] || QEMU_BIN=$(command -v qemu-system-i386 2>/dev/null || true)
++[ -n "$QEMU_BIN" ] && [ -x "$QEMU_BIN" ] || { echo "== FAIL: 找不到 qemu-system-i386"; exit 1; }
++"$QEMU_BIN" -L "$DD" \
+   -kernel "$ELF" -m 256 -display none \
+-  -serial file:"$RUN/ser32.log" -no-reboot >/dev/null 2>&1
+-strings "$RUN/ser32.log" > "$RUN/ser32.txt" 2>/dev/null
++  -serial file:"$SER" -no-reboot >/dev/null 2>&1 &
++QEMU_PID=$!
++DEADLINE=$(( $(date +%s) + 70 ))
++while kill -0 "$QEMU_PID" 2>/dev/null && [ "$(date +%s)" -lt "$DEADLINE" ]; do sleep 0.3; done
++if kill -0 "$QEMU_PID" 2>/dev/null; then
++    kill -TERM "$QEMU_PID" 2>/dev/null || true
++    sleep 0.3
++    kill -KILL "$QEMU_PID" 2>/dev/null || true
++fi
++wait "$QEMU_PID" 2>/dev/null || true
++QEMU_PID=""
++strings "$SER" > "$SER_TXT" 2>/dev/null
+ 
+ have_serial=0; have_initrd=0; have_fault=0; have_net=0; have_desk=0
+-grep -qF '[SERIAL] COM1 16550 UART ready' "$RUN/ser32.txt" && have_serial=1
+-grep -qF 'head=0x55504548' "$RUN/ser32.txt" && have_initrd=1
+-grep -qE 'PANIC|#GP|#PF|fatal error' "$RUN/ser32.txt" && have_fault=1
++grep -qF '[SERIAL] COM1 16550 UART ready' "$SER_TXT" && have_serial=1
++grep -qF 'head=0x55504548' "$SER_TXT" && have_initrd=1
++grep -qE 'PANIC|#GP|#PF|fatal error' "$SER_TXT" && have_fault=1
+ # ④ 网络自检走完（曾因 32 位全程 IF=0、pit tick 恒 0 而死在 DHCP 等待循环里）
+-grep -qF '[NET-TEST] === Self-Test Complete ===' "$RUN/ser32.txt" && have_net=1
++grep -qF '[NET-TEST] === Self-Test Complete ===' "$SER_TXT" && have_net=1
+ # ⑤ 桌面初始化返回（说明跑道已经延伸到 app framework 之后）
+-grep -qF '[DESKTOP] elastic free desktop init done' "$RUN/ser32.txt" && have_desk=1
+-lines=$(wc -l < "$RUN/ser32.txt")
++grep -qF '[DESKTOP] elastic free desktop init done' "$SER_TXT" && have_desk=1
++lines=$(wc -l < "$SER_TXT")
+ # 判据 6: 图形栈边界 —— 32 位图形实现不得混进 64 位构建, 反之亦然
+ # （见 docs/architecture/GRAPHICS_BOUNDARY.md）
+ if ./tools/check_gfx_boundary.sh >/dev/null 2>&1; then
+diff --git a/tools/regress_linux.sh b/tools/regress_linux.sh
+index e7e03823..c9f8e6b3 100755
+--- a/tools/regress_linux.sh
++++ b/tools/regress_linux.sh
+@@ -21,7 +21,34 @@ set -u
+ # 路径按脚本自身位置推导: <CHAT>/hepu-os/tools/regress_linux.sh
+ ROOT=$(cd "$(dirname "$0")/.." && pwd)      # <CHAT>/hepu-os
+ CHAT=$(dirname "$ROOT")                      # <CHAT>
+-B=$CHAT/.toolchain; T=$B/pkg/root2; RUN=$B/run; V=$CHAT/.vm-assets
++B=$CHAT/.toolchain; T=$B/pkg/root2; IMG_RUN=$B/run; V=$CHAT/.vm-assets
++RUN=$(mktemp -d "${TMPDIR:-/tmp}/hepu-regress-linux.XXXXXX") || { echo "== FAIL: mktemp"; exit 1; }
++SER="$RUN/ser_linux.log"
++SER_TXT="$RUN/ser_linux.txt"
++QEMU_PID=""
++CLEANED=0
++stop_qemu() {
++    if [ -n "${QEMU_PID:-}" ]; then
++        kill -TERM "$QEMU_PID" 2>/dev/null || true
++        for _ in 1 2 3 4 5; do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 0.1; done
++        kill -KILL "$QEMU_PID" 2>/dev/null || true
++        wait "$QEMU_PID" 2>/dev/null || true
++        QEMU_PID=""
++    fi
++}
++cleanup() {
++    [ "$CLEANED" = 1 ] && return
++    CLEANED=1
++    stop_qemu
++    if [ "${HEPU_KEEP_RUN:-0}" = 1 ]; then
++        echo "== 保留运行目录: $RUN"
++    else
++        rm -rf "$RUN"
++    fi
++}
++trap cleanup EXIT
++trap 'cleanup; exit 130' INT
++trap 'cleanup; exit 143' TERM
+ export PATH=$T/sbin:$T/usr/bin:$PATH
+ export LD_LIBRARY_PATH=$T/usr/lib/x86_64-linux-gnu:$T/lib/x86_64-linux-gnu
+ export QEMU_MODULE_DIR=$T/usr/lib/x86_64-linux-gnu/qemu
+@@ -35,40 +62,47 @@ BIN="$ROOT/build_x86_64/hepu-kernel64.bin"
+ echo "== 重建镜像"
+ bash "$CHAT/shots/.mkimg.sh" >/dev/null 2>&1
+ 
+-echo "== 起 QEMU（串口 $RUN/ser_linux.log）"
+-pkill -9 -x qemu-system-x86 2>/dev/null; sleep 1
+-cp -f $V/OVMF_VARS_4M.fd $RUN/V_linux.fd
+-rm -f $RUN/ser_linux.log
+-qemu-system-x86_64 -L $B/pkg/datadir \
+-  -drive if=pflash,format=raw,readonly=on,file=$V/OVMF_CODE_4M.fd \
+-  -drive if=pflash,format=raw,file=$RUN/V_linux.fd \
+-  -drive format=raw,file=$RUN/shot.img,file.locking=off \
+-  -m 1024 -smp 2 -display none -serial file:$RUN/ser_linux.log \
+-  -nic user,model=e1000 -daemonize -pidfile $RUN/qemu_linux.pid 2>&1 | head -2
++echo "== 起 QEMU（串口 $SER）"
++QEMU_BIN=${HEPU_QEMU_BIN:-}
++[ -n "$QEMU_BIN" ] || QEMU_BIN=$(command -v qemu-system-x86_64 2>/dev/null || true)
++[ -n "$QEMU_BIN" ] && [ -x "$QEMU_BIN" ] || { echo "== FAIL: 找不到 qemu-system-x86_64"; exit 1; }
++cp -f "$V/OVMF_VARS_4M.fd" "$RUN/V_linux.fd" || { echo "== FAIL: 复制 OVMF_VARS 失败"; exit 1; }
++rm -f "$SER" "$RUN/qemu_linux.pid"
++"$QEMU_BIN" -L "$B/pkg/datadir" \
++  -drive if=pflash,format=raw,readonly=on,file="$V/OVMF_CODE_4M.fd" \
++  -drive if=pflash,format=raw,file="$RUN/V_linux.fd" \
++  -drive format=raw,file="$IMG_RUN/shot.img",file.locking=off,snapshot=on \
++  -m 1024 -smp 2 -display none -serial file:"$SER" \
++  -nic user,model=e1000 -daemonize -pidfile "$RUN/qemu_linux.pid" 2>&1 | head -2
++if [ -f "$RUN/qemu_linux.pid" ]; then
++    QEMU_PID=$(cat "$RUN/qemu_linux.pid" 2>/dev/null || true)
++fi
++[ -n "$QEMU_PID" ] || { echo "== FAIL: QEMU 未启动"; exit 1; }
+ 
+ for i in $(seq 1 60); do
+   sleep 1
+-  grep -aq '[LINUX] returned' $RUN/ser_linux.log 2>/dev/null && break
++  grep -aq '[LINUX] returned' "$SER" 2>/dev/null && break
++  kill -0 "$QEMU_PID" 2>/dev/null || break
+ done
+ sleep 2
+-pkill -9 -x qemu-system-x86 2>/dev/null
++stop_qemu
+ 
+ # ---- 判据 ----
+ # 串口文件是二进制的，且多核下日志行会被别的核插进来撕开（实测
+ # "[LINUX] Running /bin/hello_linux.elf..." 在 strings 里完整，直接 grep 却匹配不上）。
+ # 所以先 strings 转成纯文本再判；且必须用 grep -F，
+ # 否则 "[LINUX]" 会被当成字符类，一辈子匹配不上。
+-L=$RUN/ser_linux.log
+-strings $L > $RUN/ser_linux.txt 2>/dev/null
++L="$SER"
++strings "$L" > "$SER_TXT" 2>/dev/null
+ have_exec=0; have_hello=0; have_ret=0; have_exc=0
+-grep -qF '[LINUX] Running /bin/hello_linux.elf' $RUN/ser_linux.txt && have_exec=1
+-grep -qF 'Hello Linux!' $RUN/ser_linux.txt && have_hello=1
+-grep -qF '[LINUX] returned' $RUN/ser_linux.txt && have_ret=1
++grep -qF '[LINUX] Running /bin/hello_linux.elf' "$SER_TXT" && have_exec=1
++grep -qF 'Hello Linux!' "$SER_TXT" && have_hello=1
++grep -qF '[LINUX] returned' "$SER_TXT" && have_ret=1
+ # 注意：BOOT_SELFTEST 电池里本来就有"故意的坏地址测试"(crash_jump)，
+ # 出现 EXCEPTION 不代表失败 —— 只统计"未被用户态异常处理接住"的那种。
+-grep -qF 'EXCEPTION' $RUN/ser_linux.txt && have_exc=1
+-unhandled=$(grep -c 'EXCEPTION' $RUN/ser_linux.txt 2>/dev/null || echo 0)
+-handled=$(grep -c 'user-mode fault handled' $RUN/ser_linux.txt 2>/dev/null || echo 0)
++grep -qF 'EXCEPTION' "$SER_TXT" && have_exc=1
++unhandled=$(grep -c 'EXCEPTION' "$SER_TXT" 2>/dev/null || echo 0)
++handled=$(grep -c 'user-mode fault handled' "$SER_TXT" 2>/dev/null || echo 0)
+ echo "exec=$have_exec hello=$have_hello returned=$have_ret exc=$have_exc(handled=$handled)"
+ if [ $have_exec -eq 1 ] && [ $have_hello -eq 1 ] && [ $have_ret -eq 1 ]; then
+   echo "== Linux 兼容端到端 PASS"
+diff --git a/tools/regression.sh b/tools/regression.sh
+index d477069e..3d139b10 100755
+--- a/tools/regression.sh
++++ b/tools/regression.sh
+@@ -15,27 +15,62 @@ log() { echo "[REGR] $*"; }
+ fail() { log "FAIL: $*"; FAIL=$((FAIL+1)); }
+ ok()   { log "ok: $*"; PASS=$((PASS+1)); }
+ 
+-# 0) 清场
+-pkill -f "[q]emu-system" 2>/dev/null; sleep 1
+-rm -f /tmp/hmon.sock /tmp/hserial.log
++RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/hepu-regression.XXXXXX") || { log "FAIL: mktemp"; exit 1; }
++MON="$RUN_DIR/hmon.sock"
++LOG="$RUN_DIR/hserial.log"
++QEMU_OUT="$RUN_DIR/qemu_out.log"
++QEMU_PID=""
++CLEANED=0
++cleanup() {
++    [ "$CLEANED" = 1 ] && return
++    CLEANED=1
++    if [ -n "${QEMU_PID:-}" ]; then
++        kill -TERM "$QEMU_PID" 2>/dev/null || true
++        for _ in 1 2 3 4 5; do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 0.1; done
++        kill -KILL "$QEMU_PID" 2>/dev/null || true
++        wait "$QEMU_PID" 2>/dev/null || true
++        QEMU_PID=""
++    fi
++    if [ "${HEPU_KEEP_RUN:-0}" = 1 ]; then
++        log "保留运行目录: $RUN_DIR"
++    else
++        rm -rf "$RUN_DIR"
++    fi
++}
++trap cleanup EXIT
++trap 'cleanup; exit 130' INT
++trap 'cleanup; exit 143' TERM
+ 
+-# 1) 启动 QEMU
+-export LD_LIBRARY_PATH=$PWD/tools/qemu/x/usr/lib/x86_64-linux-gnu:$PWD/tools/qemu/x/usr/lib:$PWD/tools/qemu/x/lib/x86_64-linux-gnu
+-setsid $PWD/tools/qemu/x/usr/bin/qemu-system-x86_64 \
+-  -L $PWD/tools/qemu/x/usr/share/qemu -m 256M -nic none -vga std \
++# 1) 启动 QEMU（只回收本次子进程，不复用固定 /tmp 路径）
++QEMU_BIN="${HEPU_QEMU_BIN:-}"
++[ -n "$QEMU_BIN" ] || QEMU_BIN="$PWD/tools/qemu/x/usr/bin/qemu-system-x86_64"
++if [ ! -x "$QEMU_BIN" ]; then
++    QEMU_BIN=$(command -v qemu-system-x86_64 2>/dev/null || true)
++fi
++[ -n "$QEMU_BIN" ] && [ -x "$QEMU_BIN" ] || { fail "找不到 qemu-system-x86_64"; exit 1; }
++for oldlib in "$PWD/tools/qemu/x/usr/lib/x86_64-linux-gnu" "$PWD/tools/qemu/x/usr/lib" "$PWD/tools/qemu/x/lib/x86_64-linux-gnu"; do
++    [ -d "$oldlib" ] && LD_LIBRARY_PATH="$oldlib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
++done
++export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
++QEMU_DATADIR="${HEPU_QEMU_DATADIR:-}"
++[ -n "$QEMU_DATADIR" ] || QEMU_DATADIR="$PWD/tools/qemu/x/usr/share/qemu"
++QEMU_L_ARGS=()
++[ -d "$QEMU_DATADIR" ] && QEMU_L_ARGS=(-L "$QEMU_DATADIR")
++"$QEMU_BIN" "${QEMU_L_ARGS[@]}" -m 256M -nic none -vga std \
+   -display none -kernel build_v250/kernel.elf -hda build/ext2disk.img \
+-  -monitor unix:/tmp/hmon.sock,server,nowait -serial file:/tmp/hserial.log \
+-  >/tmp/qemu_out.log 2>&1 < /dev/null &
+-log "QEMU started, waiting ${BOOT_SECONDS}s for shell..."
++  -monitor unix:"$MON",server,nowait -serial file:"$LOG" \
++  >"$QEMU_OUT" 2>&1 < /dev/null &
++QEMU_PID=$!
++log "QEMU started pid=$QEMU_PID, waiting ${BOOT_SECONDS}s for shell (run_dir=$RUN_DIR)..."
+ sleep "$BOOT_SECONDS"
+-if ! pgrep -f "[q]emu-system" >/dev/null; then fail "QEMU died before shell"; exit 1; fi
++if ! kill -0 "$QEMU_PID" 2>/dev/null; then fail "QEMU died before shell"; exit 1; fi
+ ok "QEMU alive after boot"
+ 
+ # 2) 交互 helper (python)
+-python3 - <<'PYEOF'
+-import socket, time
++python3 - "$MON" <<'PYEOF'
++import socket, sys, time
+ s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+-s.connect('/tmp/hmon.sock')
++s.connect(sys.argv[1])
+ def sk(k, d=0.09):
+     s.sendall(f'sendkey {k}\n'.encode()); time.sleep(d)
+ def line(txt):
+@@ -50,7 +85,7 @@ s.close()
+ PYEOF
+ 
+ # 3) 屏幕断言
+-SCR=$(python3 tools/vgaread.py 2>/dev/null)
++SCR=$(python3 tools/vgaread.py "$MON" 2>/dev/null)
+ echo "$SCR" | grep -q "ISR 6" && fail "ISR 6 (invalid opcode) during regression" || ok "no ISR 6"
+ echo "$SCR" | grep -q "halted" && fail "kernel halted" || ok "no halt"
+ echo "$SCR" | grep -q "ALL PASS" && ok "ktest all pass" || fail "ktest did not report ALL PASS"
+@@ -58,6 +93,6 @@ echo "$SCR" | grep -q "1 ok, 0 overflow" && ok "canary ok" || fail "canary not o
+ echo "$SCR" | grep -q "kmalloc_stress" && ok "stress suite ran" || fail "stress suite not shown"
+ 
+ # 4) 收尾
+-pkill -f "[q]emu-system" 2>/dev/null
++cleanup
+ log "=========== REGRESSION RESULT: PASS=$PASS FAIL=$FAIL ==========="
+ [ "$FAIL" -eq 0 ] && exit 0 || exit 1
+diff --git a/tools/run_hepu.sh b/tools/run_hepu.sh
+index 73b2de8d..70f0ada0 100644
+--- a/tools/run_hepu.sh
++++ b/tools/run_hepu.sh
+@@ -1,40 +1,109 @@
+ #!/bin/bash
+ # Hepu OS 快速启动验证脚本 — 打包 + 代理 + QEMU + 截图 一键完成
++# 每次运行使用独立临时目录、动态 NAT 端口与自身子进程 PID（按 PID 精确回收）。
+ # 用法: bash tools/run_hepu.sh [wait_seconds]
+ set -u
+ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ WAIT="${1:-110}"
++RUN=$(mktemp -d "${TMPDIR:-/tmp}/hepu-run.XXXXXX") || { echo "无法创建临时目录"; exit 1; }
++IMG="$RUN/hepu64_single.img"
++NAT_PID=""
++QEMU_PID=""
++CLEANED=0
++
++stop_own() {
++    [ "$CLEANED" = 1 ] && return
++    CLEANED=1
++    for pid in "${QEMU_PID:-}" "${NAT_PID:-}"; do
++        [ -n "$pid" ] || continue
++        kill -TERM "$pid" 2>/dev/null || true
++        for _ in 1 2 3 4 5; do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
++        kill -KILL "$pid" 2>/dev/null || true
++        wait "$pid" 2>/dev/null || true
++    done
++    QEMU_PID=""; NAT_PID=""
++}
++cleanup() {
++    if [ "${HEPU_KEEP_RUNNING:-0}" = 1 ]; then
++        CLEANED=1
++        echo "保留 QEMU pid=$QEMU_PID, NAT pid=$NAT_PID, 运行目录 $RUN"
++    else
++        stop_own
++        echo "运行目录: $RUN"
++    fi
++}
++trap cleanup EXIT
++trap 'stop_own; exit 130' INT
++trap 'stop_own; exit 143' TERM
+ 
+ echo "[1/5] 打包镜像..."
+-bash "$ROOT/tools/make_single_img64.sh" >/dev/null 2>&1
+-cp /tmp/hepu64_single.img /tmp/hepu64_run.img 2>/dev/null || { echo "打包失败"; exit 1; }
++if [ -n "${HEPU_IMG:-}" ] && [ -f "${HEPU_IMG:-}" ]; then
++    IMG="$HEPU_IMG"
++else
++    if ! HEPU_IMG="$IMG" HEPU_BUILD_DIR="$RUN/hepu64_build" bash "$ROOT/tools/make_single_img64.sh" >/dev/null 2>&1; then
++        echo "打包失败"; exit 1
++    fi
++fi
++[ -f "$IMG" ] || { echo "打包失败"; exit 1; }
++echo "    镜像 OK: $IMG"
+ 
+ echo "[2/5] 重建 datadir..."
+-mkdir -p /tmp/hepu_qemu_dd
+-cp "$ROOT/tools/firmware/"* "$ROOT/tools/fwroms/"* /tmp/hepu_qemu_dd/ 2>/dev/null
++mkdir -p "$RUN/hepu_qemu_dd"
++cp "$ROOT/tools/firmware/"* "$ROOT/tools/fwroms/"* "$RUN/hepu_qemu_dd/" 2>/dev/null || true
+ 
+ echo "[3/5] 启动 NAT 代理..."
+-pkill -f "[m]ini_nat_proxy" 2>/dev/null; sleep 1
+-nohup python3 "$ROOT/tools/mini_nat_proxy.py" >/tmp/nat_console.log 2>&1 &
++NAT_PORT=$(python3 - <<'PY'
++import socket
++s = socket.socket()
++s.bind(("127.0.0.1", 0))
++print(s.getsockname()[1])
++s.close()
++PY
++)
++[ -n "$NAT_PORT" ] || { echo "    无法分配本机端口"; exit 1; }
++HEPU_NAT_PORT="$NAT_PORT" HEPU_NAT_LOG="$RUN/nat.log" \
++    nohup python3 "$ROOT/tools/mini_nat_proxy.py" >"$RUN/nat_console.log" 2>&1 &
++NAT_PID=$!
++printf '%s\n' "$NAT_PID" > "$RUN/nat.pid"
+ sleep 2
+-pgrep -f "[m]ini_nat" >/dev/null && echo "    代理 OK" || echo "    代理 FAIL"
++if kill -0 "$NAT_PID" 2>/dev/null; then
++    echo "    代理 OK (pid=$NAT_PID, port=$NAT_PORT)"
++else
++    echo "    代理 FAIL"; tail -20 "$RUN/nat_console.log" 2>/dev/null
++fi
+ 
+ echo "[4/5] 启动 QEMU..."
+-pkill -f "[q]emu-syste[m]" 2>/dev/null; sleep 1
+-rm -f /tmp/qemu_wx9.log /tmp/hmon.sock
+-export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}:$ROOT/tools/qemu_libs/usr/lib/x86_64-linux-gnu"
+-nohup "$ROOT/tools/bin/qemu-system-x86_64" -L /tmp/hepu_qemu_dd -m 256 \
+-  -drive file=/tmp/hepu64_run.img,format=raw -display none -vga std \
+-  -monitor unix:/tmp/hmon.sock,server,nowait \
+-  -serial file:/tmp/qemu_wx9.log \
+-  -netdev socket,id=n1,connect=127.0.0.1:4000 -device e1000,netdev=n1 \
+-  -cpu max >/tmp/qemu_wx9.out 2>&1 &
+-echo "    QEMU bg pid=$!"
++QEMU_BIN="${HEPU_QEMU_BIN:-}"
++if [ -z "$QEMU_BIN" ] && [ -x "$ROOT/tools/bin/qemu-system-x86_64" ]; then
++    QEMU_BIN="$ROOT/tools/bin/qemu-system-x86_64"
++fi
++[ -n "$QEMU_BIN" ] || QEMU_BIN=$(command -v qemu-system-x86_64 2>/dev/null || true)
++[ -n "$QEMU_BIN" ] && [ -x "$QEMU_BIN" ] || { echo "    找不到 qemu-system-x86_64"; exit 1; }
++if [ -d "$ROOT/tools/qemu_libs/usr/lib/x86_64-linux-gnu" ]; then
++    export LD_LIBRARY_PATH="$ROOT/tools/qemu_libs/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
++fi
++QEMU_L_ARGS=(-L "$RUN/hepu_qemu_dd")
++if [ ! -f "$RUN/hepu_qemu_dd/bios-256k.bin" ] && [ -n "${HEPU_QEMU_DATADIR:-}" ]; then
++    QEMU_L_ARGS=(-L "$HEPU_QEMU_DATADIR")
++fi
++nohup "$QEMU_BIN" "${QEMU_L_ARGS[@]}" -m 256 \
++  -drive file="$IMG",format=raw,snapshot=on -display none -vga std \
++  -monitor unix:"$RUN/hmon.sock",server,nowait \
++  -serial file:"$RUN/qemu_wx9.log" \
++  -netdev socket,id=n1,connect=127.0.0.1:"$NAT_PORT" -device e1000,netdev=n1 \
++  -cpu max >"$RUN/qemu_wx9.out" 2>&1 &
++QEMU_PID=$!
++printf '%s\n' "$QEMU_PID" > "$RUN/qemu.pid"
++echo "    QEMU bg pid=$QEMU_PID"
+ 
+ echo "[5/5] 等待 $WAIT 秒后截图..."
+ sleep "$WAIT"
+-echo "screendump /tmp/s0.ppm" | nc -U /tmp/hmon.sock
++python3 -c 'import socket,sys,time; s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.connect(sys.argv[1]); s.sendall(("screendump "+sys.argv[2]+"\n").encode()); time.sleep(0.5); s.close()' "$RUN/hmon.sock" "$RUN/s0.ppm" || echo "截图命令失败"
+ sleep 2
+-convert /tmp/s0.ppm /tmp/s0.png 2>/dev/null && echo "截图 OK: /tmp/s0.png" || echo "截图失败(monitor 未就绪?)"
+-grep -a "WX\|DESKTOP64\|EXCEPTION" /tmp/qemu_wx9.log | tail -5
+-echo "完成。"
++if convert "$RUN/s0.ppm" "$RUN/s0.png" 2>/dev/null; then
++    echo "截图 OK: $RUN/s0.png"
++else
++    echo "截图失败(monitor 未就绪?)"
++fi
++grep -a "WX\|DESKTOP64\|EXCEPTION" "$RUN/qemu_wx9.log" 2>/dev/null | tail -5
++echo "完成。运行目录: $RUN"
+diff --git a/tools/start_qemu.sh b/tools/start_qemu.sh
+index b482208a..b879e572 100644
+--- a/tools/start_qemu.sh
++++ b/tools/start_qemu.sh
+@@ -1,14 +1,30 @@
+ #!/bin/bash
+-# HEPU QEMU 稳定启动脚本
++# HEPU QEMU 稳定启动脚本（旧交互 helper）
++# 每次运行使用独立 mktemp 目录与自身子进程 PID，不写固定 /tmp 路径。
+ ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ cd "$ROOT" || exit 1
+-rm -f /tmp/hmon.sock /tmp/hserial.log /tmp/qemu_out.log
+-export LD_LIBRARY_PATH=$PWD/tools/qemu/x/usr/lib/x86_64-linux-gnu:$PWD/tools/qemu/x/usr/lib:$PWD/tools/qemu/x/lib/x86_64-linux-gnu
+-setsid $PWD/tools/qemu/x/usr/bin/qemu-system-x86_64 \
+-  -L $PWD/tools/qemu/x/usr/share/qemu -m 256M -nic none -vga std -display none \
++RUN=$(mktemp -d "${TMPDIR:-/tmp}/hepu-start-qemu.XXXXXX") || { echo "无法创建临时目录"; exit 1; }
++QEMU_BIN="${HEPU_QEMU_BIN:-}"
++if [ -z "$QEMU_BIN" ] && [ -x "$PWD/tools/qemu/x/usr/bin/qemu-system-x86_64" ]; then
++    QEMU_BIN="$PWD/tools/qemu/x/usr/bin/qemu-system-x86_64"
++fi
++[ -n "$QEMU_BIN" ] || QEMU_BIN=$(command -v qemu-system-x86_64 2>/dev/null || true)
++[ -n "$QEMU_BIN" ] && [ -x "$QEMU_BIN" ] || { echo "找不到 qemu-system-x86_64"; exit 1; }
++if [ -d "$PWD/tools/qemu/x/usr/lib/x86_64-linux-gnu" ]; then
++    export LD_LIBRARY_PATH="$PWD/tools/qemu/x/usr/lib/x86_64-linux-gnu:$PWD/tools/qemu/x/usr/lib:$PWD/tools/qemu/x/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
++fi
++QEMU_L_ARGS=()
++[ -d "$PWD/tools/qemu/x/usr/share/qemu" ] && QEMU_L_ARGS=(-L "$PWD/tools/qemu/x/usr/share/qemu")
++[ -n "${HEPU_QEMU_DATADIR:-}" ] && QEMU_L_ARGS=(-L "$HEPU_QEMU_DATADIR")
++nohup "$QEMU_BIN" "${QEMU_L_ARGS[@]}" -m 256M -nic none -vga std -display none \
+   -kernel build_v250/kernel.elf -hda build/ext2disk.img \
+-  -monitor unix:/tmp/hmon.sock,server,nowait \
+-  -serial file:/tmp/hserial.log >/tmp/qemu_out.log 2>&1 < /dev/null &
+-echo $! > /tmp/qemu.pid
++  -monitor unix:"$RUN/hmon.sock",server,nowait \
++  -serial file:"$RUN/hserial.log" >"$RUN/qemu_out.log" 2>&1 < /dev/null &
++QEMU_PID=$!
++printf '%s\n' "$QEMU_PID" > "$RUN/qemu.pid"
+ sleep 3
+-pgrep -c qemu-system
++if kill -0 "$QEMU_PID" 2>/dev/null; then
++    echo "QEMU alive pid=$QEMU_PID run_dir=$RUN"
++else
++    echo "QEMU exited (pid=$QEMU_PID, see $RUN/qemu_out.log)"
++fi
+diff --git a/tools/stress_long.sh b/tools/stress_long.sh
+index 67318550..b80aef50 100755
+--- a/tools/stress_long.sh
++++ b/tools/stress_long.sh
+@@ -30,22 +30,41 @@ export PATH=$TC/sbin:$TC/usr/bin:$PATH
+ export LD_LIBRARY_PATH=$TC/usr/lib/x86_64-linux-gnu:$TC/lib/x86_64-linux-gnu
+ export QEMU_MODULE_DIR=$TC/usr/lib/x86_64-linux-gnu/qemu
+ 
+-DISK=/tmp/p2long32disk.img
+-PART=/tmp/p2long32part.img
+-LOG=/tmp/p2_long_stress.log
++RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/hepu-stress-long.XXXXXX") || { echo "无法创建临时目录"; exit 1; }
++DISK=$RUN_DIR/p2long32disk.img
++PART=$RUN_DIR/p2long32part.img
++LOG=$RUN_DIR/p2_long_stress.log
++BUILD_LOG=$RUN_DIR/p2_long_build.log
++REBUILD_LOG=$RUN_DIR/p2_long_rebuild.log
+ ELF=build_v250/kernel.elf
+ START_TS=$(date +%s)
+-
++QEMU_PID=""
++CLEANED=0
+ cleanup() {
+-    pkill -9 -f "qemu-system-i386.*$DISK" 2>/dev/null
++    [ "$CLEANED" = 1 ] && return
++    CLEANED=1
++    if [ -n "${QEMU_PID:-}" ]; then
++        kill -TERM "$QEMU_PID" 2>/dev/null || true
++        for _ in 1 2 3 4 5; do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 0.1; done
++        kill -KILL "$QEMU_PID" 2>/dev/null || true
++        wait "$QEMU_PID" 2>/dev/null || true
++        QEMU_PID=""
++    fi
++    if [ "${HEPU_KEEP_RUN:-0}" = 1 ]; then
++        echo "  保留运行目录: $RUN_DIR"
++    else
++        rm -rf "$RUN_DIR"
++    fi
+ }
+ trap cleanup EXIT
++trap 'cleanup; exit 130' INT
++trap 'cleanup; exit 143' TERM
+ 
+ echo "[1/5] 构建 32 位长稳内核（P2_LONG_STRESS=$SECS）"
+ make clean >/dev/null 2>&1 || true
+-if ! make -j2 P2_LONG_STRESS=$SECS > /tmp/p2_long_build.log 2>&1; then
+-    echo "  构建失败，日志 /tmp/p2_long_build.log"
+-    tail -20 /tmp/p2_long_build.log
++if ! make -j2 P2_LONG_STRESS=$SECS > "$BUILD_LOG" 2>&1; then
++    echo "  构建失败，日志 $BUILD_LOG"
++    tail -20 "$BUILD_LOG"
+     exit 1
+ fi
+ [ -f "$ELF" ] || { echo "  缺少 $ELF"; exit 1; }
+@@ -70,12 +89,27 @@ PY
+ 
+ echo "[3/5] QEMU 启动（最长 $((SECS + 180)) 秒）"
+ rm -f "$LOG"
+-timeout $((SECS + 180)) qemu-system-i386 -L "$DD" -kernel "$ELF" -m 256 \
++QEMU_BIN=${HEPU_QEMU_I386:-}
++[ -n "$QEMU_BIN" ] || QEMU_BIN=$(command -v qemu-system-i386 2>/dev/null || true)
++[ -n "$QEMU_BIN" ] && [ -x "$QEMU_BIN" ] || { echo "  缺少 qemu-system-i386"; exit 1; }
++"$QEMU_BIN" -L "$DD" -kernel "$ELF" -m 256 \
+     -display none -no-reboot \
+     -drive file="$DISK",format=raw,if=ide \
+-    -serial file:"$LOG" >/dev/null 2>&1
+-QEMU_RC=$?
+-cleanup
++    -serial file:"$LOG" >/dev/null 2>&1 &
++QEMU_PID=$!
++DEADLINE=$(( $(date +%s) + SECS + 180 ))
++while kill -0 "$QEMU_PID" 2>/dev/null && [ "$(date +%s)" -lt "$DEADLINE" ]; do sleep 0.5; done
++QEMU_RC=0
++if kill -0 "$QEMU_PID" 2>/dev/null; then
++    QEMU_RC=124
++    kill -TERM "$QEMU_PID" 2>/dev/null || true
++    for _ in 1 2 3 4 5; do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 0.1; done
++    kill -KILL "$QEMU_PID" 2>/dev/null || true
++fi
++wait "$QEMU_PID" 2>/dev/null
++WAIT_RC=$?
++[ "$QEMU_RC" -eq 124 ] || QEMU_RC=$WAIT_RC
++QEMU_PID=""
+ 
+ echo "[4/5] 串口断言"
+ if [ ! -f "$LOG" ]; then
+@@ -129,6 +163,8 @@ fi
+ # 恢复默认构建，避免后续门禁误用长稳内核。
+ echo "[cleanup] 恢复默认 32 位内核"
+ make clean >/dev/null 2>&1 || true
+-make -j2 > /tmp/p2_long_rebuild.log 2>&1 || echo "  默认重建失败，见 /tmp/p2_long_rebuild.log"
++if ! make -j2 > "$REBUILD_LOG" 2>&1; then
++    echo "  默认重建失败，见 $REBUILD_LOG"
++fi
+ 
+ exit $RESULT
+diff --git a/tools/vgaread.py b/tools/vgaread.py
+index 8a8fcdec..8f30d0b1 100644
+--- a/tools/vgaread.py
++++ b/tools/vgaread.py
+@@ -1,6 +1,6 @@
+ #!/usr/bin/env python3
+ """QEMU monitor 读 VGA 文本(0xb8000) → 可读文本。用法: python3 vgaread.py <monitor_cmd>"""
+-import socket, sys, time
++import os, socket, sys, time
+ 
+ def mon(cmd, sock):
+     sock.sendall((cmd + '\n').encode())
+@@ -17,8 +17,9 @@ def mon(cmd, sock):
+     return data.decode(errors='replace')
+ 
+ def main():
++    mon_path = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('HEPU_MON_SOCK', '/tmp/hmon.sock')
+     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+-    sock.connect('/tmp/hmon.sock')
++    sock.connect(mon_path)
+     mon('', sock)  # flush
+     raw = mon('x/4000bx 0xb8000', sock)
+     # 解析 hex 字节

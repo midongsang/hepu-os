@@ -11,9 +11,32 @@ export LD_LIBRARY_PATH=$TC/usr/lib/x86_64-linux-gnu:$TC/lib/x86_64-linux-gnu
 export QEMU_MODULE_DIR=$TC/usr/lib/x86_64-linux-gnu/qemu
 
 ELF=build_v250/kernel.elf
-DISK=/tmp/mountfull.img
-PART=/tmp/mountfull_part.img
-LOG=/tmp/mountfull.log
+RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/hepu-mountfull.XXXXXX") || { echo "无法创建临时目录"; echo "MOUNT-FULL: FAIL"; exit 1; }
+DISK=$RUN_DIR/mountfull.img
+PART=$RUN_DIR/mountfull_part.img
+LOG=$RUN_DIR/mountfull.log
+MARKER=$RUN_DIR/mountfull_marker
+QEMU_PID=""
+CLEANED=0
+cleanup() {
+    [ "$CLEANED" = 1 ] && return
+    CLEANED=1
+    if [ -n "${QEMU_PID:-}" ]; then
+        kill -TERM "$QEMU_PID" 2>/dev/null || true
+        for _ in 1 2 3 4 5; do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 0.1; done
+        kill -KILL "$QEMU_PID" 2>/dev/null || true
+        wait "$QEMU_PID" 2>/dev/null || true
+        QEMU_PID=""
+    fi
+    if [ "${HEPU_KEEP_RUN:-0}" = 1 ]; then
+        echo "  保留运行目录: $RUN_DIR"
+    else
+        rm -rf "$RUN_DIR"
+    fi
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 [ -f "$ELF" ] || { echo "缺少 $ELF，先 make"; echo "MOUNT-FULL: FAIL"; exit 1; }
 
 echo "[1/3] 造干净 ext2 盘"
@@ -32,12 +55,24 @@ with open(part,"rb") as s, open(disk,"r+b") as d:
 PY
 
 echo "[2/3] 注入 /mountfull_test='f' 并启动"
-printf 'f' > /tmp/mountfull_marker
-debugfs -w -R "write /tmp/mountfull_marker /mountfull_test" "$PART" >/dev/null 2>&1
+printf 'f' > "$MARKER"
+debugfs -w -R "write $MARKER /mountfull_test" "$PART" >/dev/null 2>&1
 dd if="$PART" of="$DISK" bs=512 seek=2048 conv=notrunc status=none
-pkill -9 -f qemu-system-i386 2>/dev/null; sleep 1
-timeout 90 qemu-system-i386 -L "$DD" -kernel "$ELF" -m 256 -display none \
-    -drive file="$DISK",format=raw,if=ide -serial file:"$LOG" >/dev/null 2>&1
+QEMU_BIN=${HEPU_QEMU_I386:-}
+[ -n "$QEMU_BIN" ] || QEMU_BIN=$(command -v qemu-system-i386 2>/dev/null || true)
+[ -n "$QEMU_BIN" ] || { echo "缺少 qemu-system-i386"; echo "MOUNT-FULL: FAIL"; exit 1; }
+"$QEMU_BIN" -L "$DD" -kernel "$ELF" -m 256 -display none \
+    -drive file="$DISK",format=raw,if=ide -serial file:"$LOG" >/dev/null 2>&1 &
+QEMU_PID=$!
+DEADLINE=$(( $(date +%s) + 90 ))
+while kill -0 "$QEMU_PID" 2>/dev/null && [ "$(date +%s)" -lt "$DEADLINE" ]; do sleep 0.2; done
+if kill -0 "$QEMU_PID" 2>/dev/null; then
+    kill -TERM "$QEMU_PID" 2>/dev/null || true
+    sleep 0.3
+    kill -KILL "$QEMU_PID" 2>/dev/null || true
+fi
+wait "$QEMU_PID" 2>/dev/null || true
+QEMU_PID=""
 
 echo "[3/3] 判定"
 grep -a "MOUNTFULL" "$LOG" | sed 's/^/  /'
