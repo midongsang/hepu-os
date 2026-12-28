@@ -1,0 +1,58 @@
+--- a/kernel/arch/x86_64/syscall64_full.c
++++ b/kernel/arch/x86_64/syscall64_full.c
+@@ -4259,6 +4259,9 @@
+      * 完整实现需要：复制页表、复制文件描述符、设置返回值等
+      * 当前版本：创建新进程，父进程返回子PID，子进程返回0
+      */
++#ifdef HEPU_DEBUG_FORK
++    /* OPEN-HYG-DEBUG-01: 调试转储仅在显式 -DHEPU_DEBUG_FORK 构建时编入，
++     * 默认关闭，避免每次 fork 泄漏用户栈/内核地址并拖慢 fork。 */
+     vga_puts("[SYSCALL] fork() called\n");
+     {
+         extern uint64_t syscall64_pcpu_ret_rip(void);
+@@ -4280,6 +4283,7 @@
+         }
+         vga_puts("\n");
+     }
++#endif
+ 
+     /* 若当前是隔离模式 ELF 进程，克隆其用户地址空间作为子进程页表 */
+     extern uint64_t uaspace_fork_copy(uint64_t parent_pml4);
+@@ -4287,9 +4291,11 @@
+     uint64_t child_pml4_v = 0;
+     uint64_t cur_pml4 = user_process_current_pml4();
+     { uint64_t cr3now; __asm__ volatile("mov %%cr3, %0" : "=r"(cr3now));
++#ifdef HEPU_DEBUG_FORK
+       vga_puts("[FORKDBG] proc_pml4="); vga_put_hex(cur_pml4);
+       vga_puts(" cr3="); vga_put_hex(cr3now & 0xFFFFFFFFF000ULL);
+       vga_puts("\n");
++#endif
+       /* 32 位 ELF 进程真正在用的 CR3 可能不是 proc->page_table（exec 建的
+        * 模板），克隆必须按当前 CR3，否则子进程拿到一张没映射代码的页表。 */
+       if ((cr3now & 0xFFFFFFFFF000ULL) &&
+@@ -4301,7 +4307,9 @@
+         uint64_t child_pml4 = uaspace_fork_copy(cur_pml4);
+         if (child_pml4) {
+             child_pml4_v = child_pml4;
++#ifdef HEPU_DEBUG_FORK
+             vga_puts("[SYSCALL] fork: cloned user address space\n");
++#endif
+         }
+     }
+ 
+@@ -4415,6 +4423,7 @@
+         process64_set_page_table(child_pid, child_pml4_v);
+     }
+ 
++#ifdef HEPU_DEBUG_FORK
+     vga_puts("[SYSCALL] fork() created child pid: ");
+     char buf[8];
+     int n = child_pid, i = 0;
+@@ -4425,6 +4434,7 @@
+     buf[j] = 0;
+     vga_puts(buf);
+     vga_puts("\n");
++#endif
+ 
+     /* 快照完整后，才允许子进程上目标核。 */
+     {

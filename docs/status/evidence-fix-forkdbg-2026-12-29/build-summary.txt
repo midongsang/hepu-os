@@ -1,0 +1,14 @@
+base HEAD: 280a6a0b (main local; origin not pushed)
+product source change: kernel/arch/x86_64/syscall64_full.c (sys_fork debug output gated by HEPU_DEBUG_FORK, default off)
+test fixture (not committed to product): user/apps/forkdbg_probe.c in temporary verification tree /tmp/hepu-forkdbg-verify only
+clean 64-bit kernel build (HEAD+forkdbg gate): rc=0 warnings=26 errors=0 bin=1065656 md5=df874c969ef513e6cc78702846063c70
+userland build: rc=0 (incremental 7 warnings/0 errors; probe compiled into user/build/forkdbg_probe.elf 9048 B md5=35c4c16447e99067f9ecf529cd21a13b)
+gnu-efi build rc=0; hepboot/uefi build rc=0
+prefix control kernel (clean build with HEAD sources restored): rc=0 warnings=26 errors=0 bin=1066232 md5=df3ee472a75570421d18f2118ab425e5
+QEMU fixed (tag forkdbg-fix-2026-12-29, 1024MB, SMP2, OVMF, -nic none):
+  pipe+fork child writes 0x5A and exits 7; parent read/waitpid status check ok
+  [FORK-PROBE] RESULT: PASS; exit code 0; 0 fault; debug_noise=[]
+  generic logs still present: [ASPACE]/[PROC64]/[USER64]/[FORKTRAMP]
+QEMU prefix (tag forkdbg-prefix-2026-12-29, same probe):
+  probe PASS but debug_noise=[FORKDBG, SYSCALL fork() called, SYSCALL fork: cloned, SYSCALL fork() created child pid]
+  0 fault
