@@ -42,3 +42,5 @@ read block 268 -> single-indirect inode[12][256]=0 -> 共享读路径按未映�
 - 未修改产品代码；新发现问题已按用户规则登记到 `docs/status/OPEN_BUGS.md` 并同步 `docs/planning/ROADMAP.md`。
 
 > 第三批（同日“继续”：TCP/HTTP/TLS1.2/gfx64/syscall 分派）的独立取证见 [batch3-network-gfx-syscall.md](batch3-network-gfx-syscall.md)，其中登记 `OPEN-GFX-BB-01`。
+>
+> 第四批（同日“继续读和整理”：syscall 包装、fd/pipe/dup、信号、系统工具与权限闸门）的独立取证见 [batch4-syscall-fs-signal.md](batch4-syscall-fs-signal.md)，其中登记 `OPEN-FS-PIPE-RACE-01`（P2）、`OPEN-FS-NOFILE-01`、`OPEN-FS-AT-01`、`OPEN-SIG-FLAGS-01`、`OPEN-HYG-STATIC-01`、`OPEN-HYG-UNAME-01`。

@@ -157,9 +157,9 @@ source_of_truth: kernel/arch/x86_64/Makefile
 | `kernel/kernel_main_64.c`（1787 行） | 分段读全文（273-1787） | 初始化顺序、图形/桌面/OOBE/锁屏/shell 回退均按源码 |
 | `kernel/arch/x86_64/Makefile`、`user/Makefile`、`user/user.ld` | 主要段落精读 | 编译清单/选项/产物/链接脚本 |
 | `entry_64.S`、`multiboot_entry.S`、`hepboot_uefi.c` | 入口/版本/模式/失败计数/加载点精读，其余未逐行 | 关键常量与跳转地址有行号 |
-| `syscall64_full.c`（约 7k 行） | 表结构、FB/DRVUPD/入口/分派段精读；第二轮补读用户指针入口、fork/execve 全段、mmap/munmap/mprotect 包装、clone/clone3、fd 表、sys_write/read 接线；第三批补读分派/per-CPU handled、seccomp 原号检查、compat 未映射号、prlimit/ioctl/mremap/FB 包装 | 其余 150+ 轻量 wrapper 仍按编号查 |
+| `syscall64_full.c`（约 7k 行） | 表结构、FB/DRVUPD/入口/分派段精读；第二轮补读用户指针入口、fork/execve 全段、mmap/munmap/mprotect 包装、clone/clone3、fd 表、sys_write/read 接线；第三批补读分派/per-CPU handled、seccomp 原号检查、compat 未映射号、prlimit/ioctl/mremap/FB 包装；第四批补读 fd 分配/dup/pipe2、newfstatat、sigaction/sigprocmask、newuname/prctl/getppid、系统状态/显示/电源/任务/认证/systools/weather 闸门，确认 1 个 P2 + 5 个 P3 | socket 选项/epoll/rseq/waitpid 等辅助分支未逐行 |
 | `user_access64.c`（285 行） | 全文精读（第二轮） | 严格用户窗口 `[0x40000000,0x80000000)`、逐页 PTE 检查、自动补页、COW 破页、SMAP 开关、字符串边界 |
-| `user_process.c`、`uthread64.c`、`process64_full.c` | 结构体/上限/关键 API 与 exec/PT_INTERP 路径定位；第二轮补读隔离开关默认值、页表创建、`sys_fork` CR3 克隆与子进程挂起快照、exec 参数上限、线程槽（`MAX_UTHREADS=64`） | 未逐行读 4k 行正文 |
+| `user_process.c`、`uthread64.c`、`process64_full.c` | 结构体/上限/关键 API 与 exec/PT_INTERP 路径定位；第二轮补读隔离开关默认值、页表创建、`sys_fork` CR3 克隆与子进程挂起快照、exec 参数上限、线程槽（`MAX_UTHREADS=64`）；第四批补读信号 handlers/restorers/sa_masks/投递、RLIMIT_NOFILE 读写 | 未逐行读 4k 行正文 |
 | `pmm64.c`/`vmm64.c`/`kheap64.c`/`user_aspace64.c`/`swap64.c`/`blk_cache64.c` | 头注释、常量、API 与关键点抽查；第二轮补读 VMM 缺页/COW 与 `sys_fork` 页表复制、`mm64` 懒分配路径 | 分配器内部算法未逐行 |
 | `vfs64.c`/`vfs64_ext2.c`/`ext2_64.c`/`storage_hal64.c` | 接口/路径/设备优先级精读；第二轮补读 8 挂载点、未修改区路径解析/挂载表、共享 ext2 算法 `ppb` 索引、offset 写路径与全量写路径差异，并确认 `OPEN-FS-WRITE-01` | ext2 其余主体/32 位 vfs 未逐行 |
 | `net64*.c`/`socket64.c`/`tls12_client.c` | 文件清单、主状态机入口、socket 结构体/类型位精读；第二轮补读 socket 512KB RX 缓冲按需分配、DHCP bound 后固定 TCP 探测与 3 秒忙等（`OPEN-NET-PROBE-01`）；第三批精读 `net64_tcp.c` 连接/缓冲/状态机、`net64_http.c` 解析/重定向/chunked/HTTPS 限制与 `kernel/net/tls12_client.c` 证书链/套件/会话槽 | 其余 IPv6/ARP/DHCP 细节未逐行 |
@@ -200,3 +200,18 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **syscall 分派与边界（HEAD `syscall64_full.c`）**：269 个 `static int64_t (wrap_|sys_)` 函数（含内部函数，不等于注册数；注册仍 154 项=113 语义+39 外部+2 ENOSYS）。`syscall64_dispatch()` 用每 CPU `g_syscall64_handled[16]` 与返回值分离“处理过/ENOSYS”；Linux 号表按进程 env_type 由 `compat_gate_translate_nr` 翻译，未映射 Linux 号直接 ENOSYS（防止号碰撞）；seccomp 检查翻译前原始号；未知/空表项去重日志后返回 -38。补读 `select/poll/ppoll`、`mlock/madvise`、`sysinfo`、`ioctl`（dsp/input/tty/fbdev/FIONBIO/TIOCGWINSZ/FIONREAD）、`mremap` 委派 `mm64_mremap`、`prlimit64`（仅 RLIMIT_NOFILE 可写，其余只读/EPERM）、`fb_desc/acquire/flip/release`（owner 唯一、异 pid -16、映射失败清理、reserve 最大运行时模式 VA）。
 - **新增开放项**：`OPEN-GFX-BB-01`（P3）已同步 `docs/status/OPEN_BUGS.md`、`docs/planning/ROADMAP.md`、`docs/status/CODE_HYGIENE_AUDIT_2026-12-28.md` §7 与本档案 §11；未修产品代码。
 - **边界**：仍未逐条读完 150+ 轻量 syscall wrapper、`gfx64.c` 渲染/字体/模糊算法、`net64` 其余协议（IPv6/ARP/DHCP 细节）、`desk_shell.c` 11k 行界面细节、32 位内核/旧 hpdesk 栈与真机/发布流水线；本轮未重跑 QEMU/OVMF、未重建镜像、未动 WIP。
+
+## 12. 第四批「继续读和整理」补读：syscall 包装、fd/pipe/dup、信号与权限闸门（2026-12-28 续）
+
+用户指令“继续读和整理”后，本轮只读补读 HEAD `syscall64_full.c` 的剩余主要包装与系统工具/权限闸门、`user_process.c` 的信号与 RLIMIT_NOFILE 段（**未改产品源码、未动 drvupd WIP、未重建/未跑 QEMU**；基线 `HEAD=10da9555`，相对上一轮只多 docs 提交）。完整行号和取证见 `docs/status/evidence-mastery-2026-12-28/batch4-syscall-fs-signal.md`。
+
+- **新增开放项（已同步 `OPEN_BUGS.md` 顶部、`ROADMAP.md`、`CODE_HYGIENE_AUDIT_2026-12-28.md` §8 与本档案 §12）**：
+  - `OPEN-FS-PIPE-RACE-01`（**P2**）：`sys_pipe_ex()` `:3531-3598` 扫描/占用全局 `g_pipes[]` 与 `sys_files[]` 全程未持 `g_pipe_lock`/`g_fd_lock`，而其他 pipe 路径和 `fs_fd_alloc` 都持锁；SMP2 并发 `pipe/pipe2` 可同槽/同 fd 相撞，造成管道串流/跨进程泄漏、refcount 失配提前回收或 fd 覆盖。未做 SMP2 实跑触发。
+  - `OPEN-FS-NOFILE-01`（P3）：`RLIMIT_NOFILE` 只在 `fs_fd_alloc()` `:1250-1258` 夹紧；`sys_pipe_ex()` `:3552-3558` 扫到 256、`fd_dup_to()` `:1313-1349` 只限制 `<MAX_FILES`，`dup/dup2/dup3/fcntl(F_DUPFD)` 可绕过 `prlimit(NOFILE)`；不突破 MAX_FILES 硬上限。
+  - `OPEN-FS-AT-01`（P3）：`sys_newfstatat()` `:3516-3527` 只对 `AT_EMPTY_PATH` 用 `dirfd`；其余相对路径直接 `sys_stat(path)` 按 cwd 解析，忽略真实 `dirfd` 和 `AT_SYMLINK_NOFOLLOW` 等 flags。
+  - `OPEN-SIG-FLAGS-01`（P3）：`sys_sigaction()` `:3063-3097` 不保存 `sa_flags`，回读仅合成 `SA_RESTORER`；`user_process.c:206-210,775-845` 只存 handler/restorer/sa_mask 且单参投递 handler，SA_RESTART/SA_SIGINFO 等不生效。
+  - `OPEN-HYG-STATIC-01`（P3）：syscall 内仍有多处未加锁 static 共享态——`sys_event_log_pull` `static recs[64]` `:6089`、`wrap_cap_audit` `static recs[64]` `:6271`、`wrap_weather_fetch` `static resp/body` `:6705-6706`、`wrap_syslog_tcp_send` `static src_seq` `:6157`；SMP2 并发可串数据/重复源端口。
+  - `OPEN-HYG-UNAME-01`（P3）：`sys_newuname()` `:2887-2899` 每次打印 `[UNAME]`，6 次 `copy_to_user` 返回值全忽略且固定返回 0，非法/跨页缓冲可能部分写入却成功。
+- **已核实行为**：`sys_pipe_ex` 起始 fd=3、pipe2 的 O_NONBLOCK 落 `status_flags`/O_CLOEXEC 落 `fd_flags`、copy_to_user 失败清管道/双 fd 槽回滚；`fs_fd_alloc` 持 `g_fd_lock` 且夹 nofile、`fd_dup_to` 共享 open file description/offset 并清 CLOEXEC；`sys_fcntl` 覆盖 F_GETFD/F_SETFD/F_GETFL/F_SETFL/F_DUPFD；`sys_openat` 已处理真实 dirfd；`sys_sigprocmask` 对 Linux 位图左移一位、屏蔽 KILL/STOP 并在 sigreturn 恢复；`sys_system_status` get 经 `copy_to_user`、SET_VOLUME/MUTE 仅桌面；`SYS_DISPLAY_SET_MODE` 仅桌面+FB owner+模式表且 remap 失败回滚；`SYS_POWER_ACTION` 仅桌面；`SYS_TASK_KILL` 仅 tasks_gui；`SYS_AUTH` verify/create/login 仅 udesk64、chpw 限桌面/设置中心；`SYS_SYSTOOLS` mount/umount/fsck 限 systools_gui/settings_gui、LOG_CLEAR 仅 systools_gui；`SYS_WEATHER_FETCH` 仅 weatherd 且固定 URL；设备/日志/注册表/关联表快照用 kmalloc 后 kfree。
+- **已记录但不另立开放项的简化桩/边界**：`sys_getppid()` `:4613-4619` 固定 0；`sys_lnx64_prctl()` `:4950-4969` PR_GET_NAME 恒写 `"xorg"`、PR_SET_NAME/SET_PDEATHSIG 等 no-op；`sys_newuname` 固定 Linux/localhost/6.0.0/1/x86_64/*。这些是代码注释可见的最小兼容实现，后续按真实使用场景补齐。
+- **边界**：仍未逐行核对 socket 选项/epoll/rseq/waitpid 等辅助分支，以及 `gfx64.c` 渲染/字体/模糊算法、`net64` 其余协议、`desk_shell.c` 11k 行界面细节、32 位内核/旧 hpdesk 栈与真机/发布流水线；本轮未重跑 QEMU/OVMF、未重建镜像、未动 WIP。

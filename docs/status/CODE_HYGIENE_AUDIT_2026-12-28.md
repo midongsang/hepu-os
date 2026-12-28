@@ -144,3 +144,15 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **`OPEN-GFX-BB-01`（P3，源码确认，未修）**：`gfx64.c:2137-2164 gfx64_fb_mode_set()` 在 `gfx64_set_mode()` 后调用 `gfx64_back_buffer_reserve(ow, oh)`（`:2161`）不检查返回值仍返回 0；`gfx64_fb_mode_restore()`（`:2166-2184`）在 `:2181` 同样忽略并把 `g_fb_mode_saved.valid` 清 0。`back_buf_reserve_locked()`（`:265-326`）失败时保留旧 `back_buffer/back_buf_pages`，而同文件 `gfx64_switch_runtime_mode()`（`:2009`）对 reserve 失败返回 `-5`。模式已切大但缓冲仍小，后续 32bpp 绘制按新 `gfx_width*4`/`gfx_height` 写入旧缓冲会越界写内核物理页；入口 `SYS_IOCTL(FBIOPUT_VSCREENINFO)`（`syscall64_full.c:2577-2608`，需 FB owner），需 PMM 分配失败（内存紧张或大模式）。下一步：检查并传播 reserve 失败，回滚模式/归还 owner，restore 失败保留 `valid=1`，补最大模式/失败夹具。
 - **已核实行为（不改代码）**：TCP 64 连接、每连接约 294 KiB 动态缓冲、32 槽 TX 队列与锁外 drain、状态机/OOO/延迟 ACK/重传/4s TIME_WAIT；HTTP 仅 HTTPS GET、重定向最多 4、`cap=max_response-1`、15s 默认超时；TLS1.2 仅 RSA AES128-GCM、证书链/主机名/信任锚校验、单静态会话槽、write <=1500；gfx 后台缓冲 4 槽/1000 tick 退休回收、switch 模式先 reserve 再 dispi 并验 BAR；syscall 每 CPU handled、per-process compat 翻译、seccomp 原始号检查、未映射号 ENOSYS、prlimit 仅 NOFILE 可写、FB owner 闸门。
 - **边界**：本轮未重跑 QEMU/OVMF，未改 WIP；仍剩 150+ 轻量 syscall wrapper 逐条语义、gfx 渲染/字体/模糊算法、net64 其余协议细节、desk_shell 11k 行、32 位与真机/发布流水线未逐行精读。
+
+## 8. 续查（同日第五轮“继续读和整理”只读补读，2026-12-28）
+
+用户指令“继续读和整理”。本轮只读补读 HEAD `syscall64_full.c` 的 fd/pipe/dup/newfstatat/sigaction/newuname/prctl/系统工具/权限闸门段与 `user_process.c` 信号/NOFILE 段（未改产品源码、未动 WIP、未重建/未跑 QEMU；基线 `HEAD=10da9555`，`syscall64_full.c` 用 `git show HEAD:` 隔离 WIP）。新增登记 1 个 P2 + 5 个 P3，证据 `docs/status/evidence-mastery-2026-12-28/batch4-syscall-fs-signal.md`：
+
+- **`OPEN-FS-PIPE-RACE-01`（P2，未修）**：`sys_pipe_ex()` `:3531-3598` 分配全局 `g_pipes[]` 槽与当前进程 fd 槽无锁（未持 `g_pipe_lock`/`g_fd_lock`），而同文件 pipe 读写/引用及 `fs_fd_alloc` 都持对应锁；SMP2 并发 `pipe/pipe2` 可撞同一管道槽或同进程同 fd 槽，导致串流/泄漏/提前回收/fd 覆盖。
+- **`OPEN-FS-NOFILE-01`（P3，未修）**：RLIMIT_NOFILE 仅 `fs_fd_alloc()` `:1250-1258` 夹紧；`sys_pipe_ex()` `:3552-3558` 扫到 256、`fd_dup_to()` `:1313-1349` 只查 `<MAX_FILES`，dup/dup2/dup3/F_DUPFD 可绕过。
+- **`OPEN-FS-AT-01`（P3，未修）**：`sys_newfstatat()` `:3516-3527` 除 AT_EMPTY_PATH 外直接 `sys_stat(path)`，忽略 dirfd 相对解析及 AT_SYMLINK_NOFOLLOW 等 flags。
+- **`OPEN-SIG-FLAGS-01`（P3，未修）**：`sys_sigaction()` `:3063-3097` 丢弃 `sa_flags`，回读只合成 SA_RESTORER；`user_process.c:206-210,775-845` 单参投递 handler，SA_RESTART/SA_SIGINFO 不生效。
+- **`OPEN-HYG-STATIC-01`（P3，未修）**：syscall 路径遗留未加锁 static 共享态：event_log recs `:6089`、cap_audit recs `:6271`、weather resp/body `:6705-6706`、syslog src_seq `:6157`；SMP2 并发可串数据/重复源端口。
+- **`OPEN-HYG-UNAME-01`（P3，未修）**：`sys_newuname()` `:2887-2899` 每次打印 `[UNAME]` 且忽略 6 次 copy_to_user 失败仍返回 0。
+- **已核实边界（不改代码）**：pipe2 flags/起始 fd=3/copy 失败回滚、dup 共享描述并清 CLOEXEC、openat dirfd、系统状态/显示切模式/电源/任务结束/认证/系统工具/天气的 exe/owner 权限闸门；getppid 恒 0、prctl PR_GET_NAME 恒 "xorg"、newuname 固定字段为已注明的简化兼容桩。未重跑 QEMU；仍未逐行 socket/epoll/rseq/waitpid 辅助分支、gfx 渲染、net64 其余协议、desk_shell 11k 行、32 位与真机/发布流水线。
