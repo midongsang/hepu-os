@@ -309,3 +309,13 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **修改**：仅改 `kernel/arch/x86_64/syscall64_full.c`：删除 `[UNAME buf=...]` 打印；栈上构造 6×65 字节 `utsname`（`memset` 清零后按原字段 `Linux`/`localhost`/`6.0.0`/`1`/`x86_64`/`*` 填充，字段仍 ≤64 字节并保持 NUL 填充）；先 `hepu_is_user_address(buf, 390)` 再单次 `copy_to_user` 并检查返回值，失败返回 `HEPU_EFAULT(-14)`。未触碰工作区 drvupd WIP。
 - **验证**：`abfed0fd` 干净 `git archive HEAD` 副本应用补丁后 64 位内核 rc=0、26 warnings/0 errors、`hepu-kernel64.bin` 1,065,784 B（md5 `17d847d916fe036a74afa1d483e73655`）；用户态 rc=0/3 warnings，gnu-efi/hepboot UEFI rc=0。临时探针 `uname_probe.c`（未入产品）在 QEMU/OVMF 1024MB SMP2 `-nic none`：有效缓冲字段与 NUL 填充精确匹配；`0x1000`、`0x7FFFFFF0`、`0x7F000000` 均返回 -14；串口无 `[UNAME buf=]`；`[UNAME-PROBE] RESULT: PASS`、退出码 0、0 fault。未修对照干净重建内核（md5 `7ac2a73807e1acf24653232ff63b3f2c`）输出 `FAIL count=3`、退出码 1、0 fault。
 - **状态**：`OPEN-HYG-UNAME-01` 已从 `OPEN_BUGS.md` 移出；2026-12-28 分区实际余 0 个 P1/P2 + 10 个 P3（含 1 个 drvupd WIP 旁路项 `OPEN-HYG-STATIC-DRVUPD-01`）；`ROADMAP.md` 顶部已记录。未跑 32 位/真机/未 push；主工作区 drvupd WIP 保持未提交。
+
+
+## 23. 代码修复记录：`OPEN-FS-AT-01` 关闭（2026-12-29）
+
+处理 2026-12-28 分区 `fstatat` dirfd/flags 项，证据见 `docs/status/evidence-fix-at-2026-12-29/README.md`。
+
+- **根因与运行时证据**：`sys_newfstatat()` 只把 `flags & 0x1000` 分流为 `sys_fstat(dirfd)`，其余一律 `sys_stat(path)`：非空相对路径忽略真实 dirfd 而查 cwd，`AT_EMPTY_PATH` 与非空路径组合误走 `fstat(dirfd)`，未识别 flags 静默接受，无效 dirfd 也按 cwd 成功。未修对照探针（dirfd `/data/atprobe_a`、cwd `/data/atprobe_b` 同名 `rel` 123B vs 456B）得到 dirfd 查询 456B，`EMPTY_PATH`+非空路径返回目录，未知 flags/bad dirfd 返回 0，`FAIL count=8`。
+- **修改**：`fs_stat_sys.c`/`fs_sys.h` 新增 `sys_stat_kernel_path()`，`sys_stat()` 复用；`syscall64_full.c` 的 `sys_newfstatat()` 校验 flags（只允许 0x100/0x800/0x1000，未知 `EINVAL`），先 `copy_str_from_user` 分流空路径（仅 `AT_EMPTY_PATH` 走 `sys_fstat(dirfd)`，否则 `ENOENT`），绝对路径/`AT_FDCWD` 走原 `sys_stat`，真实 dirfd 相对路径用 `sys_fd_path_copy` + 拼接 + `fs_resolve_user_path` 后走 `sys_stat_kernel_path`，坏 dirfd `EBADF`、坏路径 `EFAULT`。当前 VFS/ext2 stat 不跟随最终符号链接，`AT_SYMLINK_NOFOLLOW` 接受且与现状一致；未新增跟随能力。
+- **验证**：`cb08f3c0` 干净 `git archive HEAD` 副本应用补丁后 64 位内核 rc=0、26 warnings/0 errors、`hepu-kernel64.bin` 1,066,168 B（md5 `c5a5ee4c37b4015468517377cf4cadd7`）；用户态 rc=0/3 warnings，gnu-efi/hepboot UEFI rc=0。临时探针 `at_probe.c`（未入产品）在 QEMU/OVMF 1024MB SMP2 `-nic none` 跑 22 项检查全过：AT_FDCWD/绝对路径/dirfd 相对、三个合法 flags、空路径、未知 flags、坏 dirfd、`..` 归一化、坏路径，`[AT-PROBE] RESULT: PASS`、退出码 0、0 fault。未修对照干净重建内核（md5 `6662567625b3b21420c8fb329a3ef4e1`）`FAIL count=8`、退出码 1、0 fault。
+- **状态**：`OPEN-FS-AT-01` 已从 `OPEN_BUGS.md` 移出；2026-12-28 分区实际余 0 个 P1/P2 + 9 个 P3（含 1 个 drvupd WIP 旁路项 `OPEN-HYG-STATIC-DRVUPD-01`）；`ROADMAP.md` 顶部已记录。未跑 32 位/真机/未 push；主工作区 drvupd WIP 保持未提交。

@@ -1,0 +1,14 @@
+base HEAD: cb08f3c0 (main local; origin not pushed)
+product source change: kernel/arch/x86_64/syscall64_full.c, kernel/arch/x86_64/fs_stat_sys.c, kernel/arch/x86_64/fs_sys.h (fstatat dirfd/flags; sys_stat_kernel_path helper)
+test fixture (not committed to product): user/apps/at_probe.c in temporary verification tree /tmp/hepu-at-verify only
+clean 64-bit kernel build (HEAD+at fix): rc=0 warnings=26 errors=0 bin=1066168 md5=c5a5ee4c37b4015468517377cf4cadd7
+userland build: rc=0 warnings=3 errors=0; gnu-efi build rc=0; hepboot/uefi build rc=0
+probe build: at_probe.elf 9736 B md5=ab6005192fd3926fb304a9cafa128dfc
+prefix control kernel (clean build with HEAD sources restored): rc=0 warnings=26 errors=0 bin=1065720 md5=6662567625b3b21420c8fb329a3ef4e1
+QEMU fixed (tag at-fix-2026-12-29, 1024MB, SMP2, OVMF, -nic none):
+  AT_FDCWD/absolute/dirfd rel sizes; SYMLINK_NOFOLLOW/NO_AUTOMOUNT/EMPTY_PATH flags; ENOENT/EINVAL/EBADF/EFAULT
+  [AT-PROBE] RESULT: PASS; exit code 0; 0 fault
+QEMU prefix (tag at-prefix-2026-12-29, same probe):
+  dirfd rel size returned cwd file (456) instead of dirfd file (123); EMPTY_PATH nonempty returned dir stat;
+  unknown flags accepted; bad dirfd resolved cwd; bad path -1; ENOENT path -1
+  [AT-PROBE] RESULT: FAIL count=8; exit code 1; 0 fault

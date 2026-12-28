@@ -129,11 +129,9 @@ static int resolve_stat(const char *kp, uint32_t *sz, uint32_t *mode,
                                    atime, ctime, mtime);
 }
 
-int64_t sys_stat(const char *path, void *statbuf)
+int64_t sys_stat_kernel_path(const char *kp, void *statbuf)
 {
-    if (!path) return -1;
-    char kp[256];
-    if (copy_user_path(kp, sizeof(kp), path) < 0) return -1;
+    if (!kp || !kp[0]) return -1;
 
     uint32_t sz = 0, mode = 0, uid = 0, gid = 0, ino = 0;
     uint32_t at = 0, ct = 0, mt = 0;
@@ -143,6 +141,14 @@ int64_t sys_stat(const char *path, void *statbuf)
     fill_stat(sb, sz, mode, uid, gid, ino, at, ct, mt);
     if (statbuf && copy_to_user(statbuf, sb, STAT_BYTES) != 0) return FS_EFAULT;
     return 0;
+}
+
+int64_t sys_stat(const char *path, void *statbuf)
+{
+    if (!path) return -1;
+    char kp[256];
+    if (copy_user_path(kp, sizeof(kp), path) < 0) return -1;
+    return sys_stat_kernel_path(kp, statbuf);
 }
 
 int64_t sys_fstat(int fd, void *statbuf)

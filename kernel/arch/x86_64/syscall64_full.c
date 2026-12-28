@@ -3558,15 +3558,40 @@ static int64_t sys_clock_nanosleep(int clockid, int flags, uint64_t rqtp, uint64
 static int64_t sys_newfstatat(int dirfd, const char *path, uint64_t statbuf, int flags) {
     extern int64_t sys_stat(const char *path, void *statbuf);
     extern int64_t sys_fstat(int fd, void *statbuf);
+    /* OPEN-FS-AT-01: 按 Linux fstatat(2) 处理 dirfd/flags：
+     *   - 拒绝未识别 flags（只允许 SYMLINK_NOFOLLOW/NO_AUTOMOUNT/EMPTY_PATH）；
+     *   - 空路径仅 AT_EMPTY_PATH 走 fstat(dirfd)，否则 ENOENT；
+     *   - 非空相对路径以真实 dirfd 为基准拼绝对路径，再走内核路径 stat；
+     *   - AT_FDCWD 或绝对路径沿用 sys_stat 的 cwd/绝对路径归一化。
+     * 注意 copy_user_path 对空串返回失败，这里先 copy_str 再分流，避免
+     * glibc 的 fstatat(fd, "", &st, AT_EMPTY_PATH) 被误报 EFAULT。 */
     if (statbuf < 0x40000000ULL || statbuf >= 0x80000000ULL) return HEPU_EFAULT;
-    /* AT_EMPTY_PATH(0x1000)：glibc 的 fstat 走 fstatat(fd, "", &st, AT_EMPTY_PATH)，
-     * 此时 path 是空串。copy_user_path 对空串返回失败（不是路径），
-     * 必须在拷路径**之前**分流，否则 ld.so 拿到的 errno 是 EFAULT(14)，
-     * 报 "cannot stat shared object: Error 14"。 */
-    if (flags & 0x1000) return sys_fstat(dirfd, (void *)(uintptr_t)statbuf);
-    /* H1: 统一走 sys_stat，返回真实 inode mode/uid/gid，避免旧简化填充
-     * 恒报 0644 root 文件、破坏用户态权限判断。 */
-    return sys_stat(path, (void *)(uintptr_t)statbuf);
+    if (flags & ~(0x100 | 0x800 | 0x1000)) return HEPU_EINVAL;
+    if (!path) return HEPU_EFAULT;
+    char raw[256];
+    int n = copy_str_from_user(raw, path, sizeof(raw));
+    if (n < 0 || n >= (int)sizeof(raw) - 1) return HEPU_EFAULT;
+    if (n == 0) {
+        if (flags & 0x1000) return sys_fstat(dirfd, (void *)(uintptr_t)statbuf);
+        return HEPU_ENOENT;
+    }
+    if (raw[0] == '/' || dirfd == -100)
+        return sys_stat(path, (void *)(uintptr_t)statbuf);
+
+    char base[256], joined[512], kp[256];
+    if (sys_fd_path_copy(dirfd, base, sizeof(base)) != 0) return HEPU_EBADF;
+    if (base[0] != '/') return HEPU_EBADF;
+    int oi = 0, bl = 0;
+    while (base[bl] && bl < 250) bl++;
+    for (int i = 0; i < bl && oi < (int)sizeof(joined) - 2; i++) joined[oi++] = base[i];
+    if (oi == 0 || joined[oi - 1] != '/') {
+        if (oi >= (int)sizeof(joined) - 2) return HEPU_EFAULT;
+        joined[oi++] = '/';
+    }
+    for (int i = 0; i < n && oi < (int)sizeof(joined) - 1; i++) joined[oi++] = raw[i];
+    joined[oi] = 0;
+    if (fs_resolve_user_path(kp, sizeof(kp), joined) < 0) return HEPU_EFAULT;
+    return sys_stat_kernel_path(kp, (void *)(uintptr_t)statbuf);
 }
 
 /* OPEN-FS-PIPE-RACE-01：copy_to_user 失败后的回滚。

@@ -103,6 +103,10 @@ int64_t sys_rmdir(const char *path);
  * fd → 路径由 fs_fd_get_path 取快照，枚举走 vfs64_iterate，因而支持任意目录，
  * 不再固定根目录。fs_do_getdents_kernel 供内核自检直接写内核缓冲；
  * fs_do_getdents 负责用户指针边界与 copy_to_user。 */
+/* OPEN-FS-AT-01: stat 内核路径入口（路径已由调用方按 cwd/dirfd 归一化）。
+ * 返回与 sys_stat 相同：0 成功，-1 路径不存在/解析失败，-14 写用户缓冲失败。 */
+int64_t sys_stat_kernel_path(const char *kp, void *statbuf);
+
 int64_t fs_do_getdents(int fd, uint64_t dirp, int count);
 int fs_do_getdents_kernel(int fd, uint8_t *kbuf, int count);
 
