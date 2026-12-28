@@ -1247,16 +1247,23 @@ extern int64_t fs_do_close(int fd);
  * "打开文件再读它"会永久阻塞在 hlt。 */
 #define FS_FD_ALLOC_START FS_FD_STDIO_RESERVED
 
+/* OPEN-FS-NOFILE-01: 当前进程 RLIMIT_NOFILE 软限制，夹到 fd 表硬上限。
+ * 所有文件/管道/dup 的 fd 分配与显式目标校验共用此上限。 */
+static int fd_nofile_limit(void)
+{
+    extern uint64_t user_process_nofile_cur(void);
+    uint64_t nl = user_process_nofile_cur();
+    if (nl > (uint64_t)MAX_FILES) nl = (uint64_t)MAX_FILES;
+    return (int)nl;
+}
+
 int fs_fd_alloc(const char *kpath, int mode)
 {
     int fd_out = -1;
     uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
     int ti = fd_table_index();
     g_fd_lock_holder = ti;
-    int max_i = MAX_FILES;
-    { extern uint64_t user_process_nofile_cur(void);
-      uint64_t nl = user_process_nofile_cur();
-      if (nl < (uint64_t)max_i) max_i = (int)nl; }
+    int max_i = fd_nofile_limit();
     for (int i = FS_FD_ALLOC_START; i < max_i; i++) {
         if (!sys_files_tbl[ti][i].used) {
             int desc = open_desc_alloc_locked();
@@ -1309,13 +1316,17 @@ int fs_fd_release(int fd)
 /* dup/dup2/dup3/fcntl(F_DUPFD) 共用：在锁内复制一条 fd 表项。
  * SYS-04a: 复制的是 fd 表项 + 对同一个 open file description 加引用；
  * offset 留在 desc 里，因此 dup 出来的两个 fd 共享读位置，close 一个不会
- * 把另一个的 offset 清零。newfd 被覆盖时先释放它原来的 desc。
- * newfd < 0 表示找最小空闲号（从 FS_FD_STDIO_RESERVED 开始）；否则覆盖 newfd。
- */
-static int fd_dup_to(int oldfd, int newfd)
+ * 把另一个的 offset 清零。newfd 指向被覆盖的槽位时先释放它原来的 desc。
+ * OPEN-FS-NOFILE-01: 统一受当前进程 RLIMIT_NOFILE 软限制约束：
+ *   FD_DUP_LOWEST: 从 arg/FS_FD_STDIO_RESERVED 起找最小空闲号，无空号 -> EMFILE；
+ *   FD_DUP_FROM  : F_DUPFD，arg 为下限，arg<0 或 arg>=cur -> EINVAL，无空号 -> EMFILE；
+ *   FD_DUP_EXACT : dup2/dup3，newfd>=cur 或越界 -> EBADF；oldfd==newfd 为 no-op。
+ * 新 fd 清 FD_CLOEXEC（POSIX: dup 生成的新 fd 不带 close-on-exec）。 */
+enum fd_dup_mode { FD_DUP_LOWEST, FD_DUP_FROM, FD_DUP_EXACT };
+
+static int fd_dup_to(int oldfd, int64_t arg, int mode)
 {
     if (oldfd < 0 || oldfd >= MAX_FILES) return HEPU_EBADF;
-    if (newfd >= MAX_FILES) return HEPU_EBADF;
 
     uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
     int ti = fd_table_index();
@@ -1323,26 +1334,51 @@ static int fd_dup_to(int oldfd, int newfd)
     int out = HEPU_EBADF;
 
     if (sys_files_tbl[ti][oldfd].used) {
-        if (newfd < 0) {
-            for (int i = FS_FD_STDIO_RESERVED; i < MAX_FILES; i++) {
-                if (!sys_files_tbl[ti][i].used) { newfd = i; break; }
+        int limit = fd_nofile_limit();
+        if (mode == FD_DUP_EXACT) {
+            if (arg >= 0 && arg < MAX_FILES) {
+                int newfd = (int)arg;
+                if (newfd == oldfd) {
+                    out = oldfd;   /* dup2(oldfd, oldfd): no-op */
+                } else if (newfd < limit) {
+                    fd_release_desc_locked(ti, newfd);
+                    sys_files_tbl[ti][newfd] = sys_files_tbl[ti][oldfd];
+                    sys_files_tbl[ti][newfd].used = 1;
+                    if (sys_files_tbl[ti][newfd].is_pipe)
+                        pipe_ref_locked(sys_files_tbl[ti][newfd].pipe_buf,
+                                        sys_files_tbl[ti][newfd].mode, +1);
+                    else
+                        open_desc_get_locked(sys_files_tbl[ti][newfd].desc);
+                    sys_files_tbl[ti][newfd].fd_flags = 0;
+                    out = newfd;
+                } else {
+                    out = HEPU_EBADF;
+                }
             }
-        }
-        if (newfd >= 0) {
-            if (newfd != oldfd) {
-                fd_release_desc_locked(ti, newfd);
-                sys_files_tbl[ti][newfd] = sys_files_tbl[ti][oldfd];
-                sys_files_tbl[ti][newfd].used = 1;
-                if (sys_files_tbl[ti][newfd].is_pipe)
-                    pipe_ref_locked(sys_files_tbl[ti][newfd].pipe_buf, sys_files_tbl[ti][newfd].mode, +1);
-                else
-                    open_desc_get_locked(sys_files_tbl[ti][newfd].desc);
-                /* POSIX: dup/dup2/F_DUPFD 生成的新 fd 清 FD_CLOEXEC。 */
-                sys_files_tbl[ti][newfd].fd_flags = 0;
-            }
-            out = newfd;
         } else {
-            out = HEPU_EMFILE;
+            if (mode == FD_DUP_FROM && (arg < 0 || arg >= (int64_t)limit)) {
+                out = HEPU_EINVAL;
+            } else {
+                int start = (arg < (int64_t)FS_FD_STDIO_RESERVED)
+                            ? FS_FD_STDIO_RESERVED : (int)arg;
+                int newfd = -1;
+                for (int i = start; i < limit; i++) {
+                    if (!sys_files_tbl[ti][i].used) { newfd = i; break; }
+                }
+                if (newfd < 0) {
+                    out = HEPU_EMFILE;
+                } else {
+                    sys_files_tbl[ti][newfd] = sys_files_tbl[ti][oldfd];
+                    sys_files_tbl[ti][newfd].used = 1;
+                    if (sys_files_tbl[ti][newfd].is_pipe)
+                        pipe_ref_locked(sys_files_tbl[ti][newfd].pipe_buf,
+                                        sys_files_tbl[ti][newfd].mode, +1);
+                    else
+                        open_desc_get_locked(sys_files_tbl[ti][newfd].desc);
+                    sys_files_tbl[ti][newfd].fd_flags = 0;
+                    out = newfd;
+                }
+            }
         }
     }
 
@@ -1597,7 +1633,7 @@ static int64_t sys_umount(const char *dir, int flags)
 }
 
 /* sys_dup: 复制 fd 表项，返回最小空闲 fd（从 stdio 保留槽位 3 起）。 */
-static int64_t sys_dup(int fd) { return fd_dup_to(fd, -1); }
+static int64_t sys_dup(int fd) { return fd_dup_to(fd, FS_FD_STDIO_RESERVED, FD_DUP_LOWEST); }
 
 /* sys_umask: 保存并返回旧的 umask */
 static int64_t sys_umask(int mask) {
@@ -2322,7 +2358,7 @@ static int64_t sys_dup3(int oldfd, int newfd, int flags) {
      * fd_flags（dup 本身清位，所以复制后再显式置位）。 */
     if (flags != 0 && flags != 02000000) return HEPU_EINVAL;
     if (oldfd == newfd) return HEPU_EINVAL;
-    int64_t rc = fd_dup_to(oldfd, newfd);
+    int64_t rc = fd_dup_to(oldfd, newfd, FD_DUP_EXACT);
     if (rc >= 0 && flags == 02000000) {
         uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
         int ti = fd_table_index();
@@ -3046,7 +3082,7 @@ static int64_t sys_getrandom(uint64_t buf, int64_t len, uint64_t flags) {
 static int64_t sys_dup2(int oldfd, int newfd) {
     if (oldfd < 0 || oldfd >= MAX_FILES || newfd < 0 || newfd >= MAX_FILES)
         return HEPU_EBADF;
-    return fd_dup_to(oldfd, newfd);
+    return fd_dup_to(oldfd, newfd, FD_DUP_EXACT);
 }
 
 /* V0.54.12(R4 SC-05)：x86_64 rt_sigaction 系统调用 ABI。
@@ -3407,8 +3443,8 @@ static int64_t sys_fcntl(int fd, int cmd, int64_t arg) {
     fs_fd_info_t fi;
 
     switch (cmd) {
-    case 0: /* F_DUPFD */
-        return fd_dup_to(fd, arg < FS_FD_STDIO_RESERVED ? -1 : (int)arg);
+    case 0: /* F_DUPFD: 从 arg 起找最小空闲号，不覆盖已有 fd */
+        return fd_dup_to(fd, arg, FD_DUP_FROM);
     case 1: /* F_GETFD */
         {
             uint64_t f = spinlock_lock_irqsave(&g_fd_lock);
@@ -3582,8 +3618,10 @@ static int64_t sys_pipe_ex(int *fds, int flags) {
     if (pslot >= 0) {
         /* 必须从 FS_FD_STDIO_RESERVED(3) 开始: 0/1/2 是 stdio 保留槽位。
          * 旧实现从 0 开始，管道读端拿到 fd 0 会被 sys_read 当 stdin 阻塞，
-         * 写端拿到 fd 1 会把内容镜像到串口（rwprobe 暴露过 [0,1]）。 */
-        for (int i = FS_FD_STDIO_RESERVED; i < MAX_FILES; i++) {
+         * 写端拿到 fd 1 会把内容镜像到串口（rwprobe 暴露过 [0,1]）。
+         * OPEN-FS-NOFILE-01: 扫描上限同样受当前进程 RLIMIT_NOFILE 软限制约束。 */
+        int max_i = fd_nofile_limit();
+        for (int i = FS_FD_STDIO_RESERVED; i < max_i; i++) {
             if (!sys_files_tbl[ti][i].used) {
                 if (rfd < 0) rfd = i;
                 else { wfd = i; break; }

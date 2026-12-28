@@ -1,0 +1,18 @@
+base HEAD: 5206e022 (main local; origin not pushed)
+product source change: kernel/arch/x86_64/syscall64_full.c only (fd_nofile_limit + fd_dup_to modes + pipe scan cap)
+test fixture (not committed to product): user/apps/nofile_probe.c in temporary verification tree /tmp/hepu-nofile-verify only
+clean 64-bit kernel build (HEAD+nofile fix, /tmp/hepu-nofile-verify): rc=0 warnings=26 errors=0 bin=1065400 md5=641c9fb921d281df224573ff761577d8
+userland build: rc=0 warnings=3 errors=0; gnu-efi build rc=0; hepboot/uefi build rc=0
+prefix control kernel (HEAD syscall64_full.c restored on same temp tree): rc=0 bin md5=0b146430e2a23cc1d7719445832bf578
+QEMU fixed (tag nofile-fix-2026-12-29, 1024MB, SMP2, OVMF, -nic none):
+  [NOFILE] RESULT: PASS (all 36 checks; 0 fault)
+  covers cur=5 pipe fds 3,4; second pipe fails; cur=4 pipe fails, open=3, second open fails;
+  cur=6 dup=5, next dup EMFILE(-24), F_DUPFD exhausted EMFILE, F_DUPFD arg>=cur/negative EINVAL(-22);
+  cur=7 F_DUPFD occupied arg=4 picks fd 6 without clobbering fd 4;
+  cur=6 dup2/dup3 target 6 EBADF(-9), dup2 target 5 succeeds, dup2(fd,fd) no-op, dup3(fd,fd) EINVAL;
+  cur=5 pipe2(O_NONBLOCK|O_CLOEXEC) fds<5 flags intact
+QEMU prefix (tag nofile-prefix-2026-12-29, same probe):
+  [NOFILE] RESULT: FAIL count=14; pipe beyond cur=5/4 succeeded (fds 5,6 etc.),
+  dup returned 9, F_DUPFD returned 6/11/12, F_DUPFD occupied arg=4 clobbered/returned 4,
+  dup2/dup3 target 6 succeeded, pipe2 wfd>=5; exited code 1; 0 fault
+follow-up discovered but not fixed in this item: socket64 alloc_sock() fd 256..1023 ignores RLIMIT_NOFILE -> registered OPEN-FS-NOFILE-SOCK-01

@@ -270,3 +270,12 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **修改**：仅改 `kernel/arch/x86_64/syscall64_full.c`：`pipe_t` 加 `gen` 与 `g_pipe_gen`；`sys_pipe_ex` 在 `g_fd_lock -> g_pipe_lock` 同一临界区分配/初始化管道槽与两个 `FS_FD_STDIO_RESERVED..MAX_FILES` 空 fd（含 path 清零），锁外 `copy_to_user`；失败时 `pipe_rollback_pair` 二次加锁按 `gen` 与 fd 表项匹配回滚，避免误清并发 close/复用后的新对象。未触碰工作区 drvupd WIP。
 - **验证**：`03188a2b` 干净副本应用管道补丁后 64 位内核 rc=0、26 warnings/0 errors、`hepu-kernel64.bin` 1,065,144 B（md5 `00b6864c1fe28bca721660409f88253f`）；用户态 rc=0/3 warnings，gnu-efi/hepboot UEFI rc=0。临时用户态探针 `pipe_race_probe.c`（未入产品）在 QEMU/OVMF 1024MB SMP2 `-nic none`：16 次非法指针 `SYS_PIPE` 返回 -1 后正常 `pipe2` 可用（回滚无泄漏）；2 子进程+父进程各 2500 次并发 `pipe2(O_NONBLOCK|O_CLOEXEC)` 唯一序列写读比对全部通过，`[PIPE-RACE] RESULT: PASS`、两子退出码 0、串口 0 fault（`[FORKDBG] cpu=0x0`/`[FORKTRAMP] cpu=0x1` 证两核）；未修对照子进程退出码 3、父进程 `FAIL child stress`。
 - **状态**：`OPEN-FS-PIPE-RACE-01` 已从 `OPEN_BUGS.md` 移出（2026-12-28 分区余 0 个 P1/P2 + 12 个 P3）；`ROADMAP.md` 顶部记录。提交仅暂存 `HEAD+管道修复` 的 `syscall64_full.c` 内容，工作区 drvupd WIP 保留未提交。
+
+## 19. 代码修复记录：`OPEN-FS-NOFILE-01` 关闭与 socket NOFILE 新项（2026-12-29）
+
+随后处理 2026-12-28 分区首个 P3 `OPEN-FS-NOFILE-01`，证据见 `docs/status/evidence-fix-nofile-2026-12-29/README.md`。
+
+- **根因**：`fs_fd_alloc()` 用 `user_process_nofile_cur()` 夹 open 的扫描上限，但 `sys_pipe_ex()` 固定扫到 `MAX_FILES=256`，`fd_dup_to()` 的空号查找/显式目标校验只看 `<MAX_FILES`，`F_DUPFD` 复用该函数还按“覆盖指定 fd”语义覆写占用槽。
+- **修改**：仅改 `kernel/arch/x86_64/syscall64_full.c`：新增 `fd_nofile_limit()`；`sys_pipe_ex` fd 扫描受 `cur` 约束；`fd_dup_to(oldfd,arg,mode)` 分 `FD_DUP_LOWEST`（dup，无空号 EMFILE）、`FD_DUP_FROM`（F_DUPFD，arg<0 或 >=cur 返回 EINVAL，从 max(arg,3) 找最小空号不覆写，无空号 EMFILE）、`FD_DUP_EXACT`（dup2/dup3，目标 >=cur 返回 EBADF，oldfd==newfd 保持 no-op/dup3 EINVAL）。按 Linux man-pages 核对 dup2/dup3 与 F_DUPFD 错误码。未触碰工作区 drvupd WIP。
+- **验证**：`5206e022` 干净副本应用补丁后 64 位内核 rc=0、26 warnings/0 errors、`hepu-kernel64.bin` 1,065,400 B（md5 `641c9fb921d281df224573ff761577d8`）；用户态 rc=0/3 warnings，gnu-efi/hepboot UEFI rc=0。临时探针 `nofile_probe.c`（未入产品）QEMU/OVMF 1024MB SMP2 `-nic none` 36 项检查 `[NOFILE] RESULT: PASS`、退出码 0、0 fault（cur=4/5/6/7 下 pipe/pipe2/open/dup/F_DUPFD/dup2/dup3 全边界）；未修对照 14 项 FAIL（pipe/dup 越限成功、F_DUPFD 越限/覆写 fd 4、dup2/dup3 目标 6 成功）。
+- **新发现**：`socket64.c` 的 `alloc_sock()` 固定扫 256..1023 且不查 `user_process_nofile_cur()`，`prlimit(cur=4)` 后 `socket()/socketpair()/accept` 仍可取得高号段 fd（失败返回 EAGAIN 而非 EMFILE）；不在本次范围，已登记 `OPEN-FS-NOFILE-SOCK-01`（P3）并记入 `ROADMAP.md`（2026-12-28 分区余 0 P1/P2 + 13 P3）。
