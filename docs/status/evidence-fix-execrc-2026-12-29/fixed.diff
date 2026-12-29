@@ -1,0 +1,29 @@
+diff --git a/kernel/arch/x86_64/user_process.c b/kernel/arch/x86_64/user_process.c
+index ce61edb0..08424526 100644
+--- a/kernel/arch/x86_64/user_process.c
++++ b/kernel/arch/x86_64/user_process.c
+@@ -3788,11 +3788,6 @@ extern void user_program_syscall_test(void);
+ /* ELF64 读取/校验/偏置加载等纯加载逻辑已下沉到 uproc_loader64.c（P3-6 §5-3）；
+  * 本文件只保留建槽、页表、初始栈、切态与 pid 回传。 */
+ 
+-/* 最近一次成功建槽的真实 pid（BSS 静态槽，不随用户态上下文切换被覆盖）。
+- * user_process_switch 经全局 trampoline 恢复栈帧，impl 局部变量在该返回路径下
+- * 不可靠（历史上成功建槽后外部 rc 被踩成 10/0/0x40000067）。故在建槽成功、
+- * 进入用户态之前把 pid 落到本槽，hepu_exec 返回时按槽回传。 */
+-static int s_uproc_last_pid[16];
+ /* hepu_exec 的私有内核栈副本：每个 CPU 一份、支持嵌套 exec（内核 shell
+  * 启动的探针再 fork+exec 时，内层不能覆盖外层正在等待返回的栈副本）。
+  * 旧实现每核只有一份，嵌套 exec 会踩坏外层返回帧，最终 rip=canary。 */
+@@ -3935,12 +3930,6 @@ static int uproc_exec_impl(const char *path, int argc, const char *const argv[],
+         }
+     }
+ 
+-    /* 真实 pid 按嵌套深度落到本核静态槽（早于进入用户态），返回时按槽回传。
+-     * 嵌套 exec 会更新更深一层的槽，不再覆盖外层的返回值。 */
+-    {
+-        s_uproc_last_pid[cpu] = pid;
+-    }
+-
+     /* M2-07: 新镜像继承调用者的 fd 表（popen 的管道 / stdio 重定向）。 */
+     int exec_layer = -1;
+     {

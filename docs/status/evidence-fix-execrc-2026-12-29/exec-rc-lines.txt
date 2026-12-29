@@ -1,0 +1,65 @@
+[USER64] exec: process created (PID=100)
+[UPROC] exec path=/bin/hello.elf rc=100
+[USER64] exec: process created (PID=100)
+[UPROC] exec path=/bin/sec_test.elf rc=100
+[UPROC] exec path=/bin/clone_test.elf rc=-2
+[USER64] exec: process created (PID=100)
+[UPROC] exec path=/bin/ps.elf rc=100
+[UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+[USER64] exec: process created (PID=100)
+[UPROC] exec path=/bin/comptest.elf rc=100
+[USER64] exec: process created (PID=100)
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/forktest.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/dup_test.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/sys04b_test.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/swap_test.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/vfs_test64.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/select_test.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/time_test.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/sig_test.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/fork_sig_test.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/clone_stress.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/m1_futex_stress.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/ipc_client.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/m1_smp_spin.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/m1_generic_spin.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/m1_smp_spin_wait.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/m1_smp_spin_multi.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/m1_smp_spin_orphan.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/m1_smp_spin_sleep_cancel.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/m1_smp_spin_block_cancel.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/m1_smp_spin_tlb.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/m1_smp_spin_fork_ap.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/wait4_test.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/netpoll_test64.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/sockopt_test64.elf rc=101
+[USER64] exec: process created (PID=101)
+[UPROC] exec path=/bin/errno_test64.elf rc=101
+[USER64] exec: process created (PID=101)
+[USER64] exec: process created (PID=102)
+[UPROC] exec path=/bin/hello.elf rc=102
+[UPROC] exec path=/bin/shell.elf rc=101

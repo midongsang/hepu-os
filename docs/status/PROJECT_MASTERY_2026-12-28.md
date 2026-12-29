@@ -401,3 +401,10 @@ source_of_truth: kernel/arch/x86_64/Makefile
 - **修改**：`ext2_shared.h` 新增共享 `ext2_metadata_block_p()`/`ext2_block_is_metadata()`，覆盖每组组首超级块/GDT/`s_reserved_gdt_blocks` 预留 GDT/块位图/inode 位图/inode 表；`ext2_algo.h`/`ext2_algo.c` 组缓存记录 inode bitmap/inode table 块数，候选块先过共享守卫，组 0 位图首字节为 0 时清缓存返回失败；`ext2_64.c` fallback 分配器补组 0 `bitmap[0]==0` 失败返回并在置位前跳过元数据块。
 - **验证**：干净 `git archive HEAD` 副本 + 4 个修复文件构建 64 位内核 rc=0，`hepu-kernel64.bin` 1,067,064 B，sha256 `44ec7b06114e1fd41e96475c95186d29896abf27398348cb14239b102bb1f5a2`。224MB ext2 根分区先注入 `/c32.txt` 再清零 13 个元数据位图位：旧 64 位内核 `/c64.txt` 分到 block 3，e2fsck 报 `/s4dir` 目录损坏、inode 103 refcount 错误、大范围 Block bitmap differences 与 free count 错误（`META64-GUARD: FAIL`）；修复版 `/c64.txt` 分到普通块 4604，e2fsck 仅报故意制造的 `Block bitmap differences: +(2--4) +(15--17) +(32769--32772) +(32783--32785)` 与 `Free blocks count wrong`，无 multiply-claimed/illegal block/结构损坏（`META64-GUARD: PASS`）。证据 `docs/status/evidence-fix-meta64-2026-12-29/README.md`。
 - **边界与状态**：默认盘验证覆盖 `ext2_algo.c` 分配路径；`ext2_64.c` fallback 分支同样接入守卫与组 0 bit0 防线，但未单独构造触发；未覆盖任意元数据位组合与掉电时序。`OPEN-EXT2-META64-01` 已关闭，`OPEN_BUGS.md`/`ROADMAP.md`/`EXT2_METADATA_GUARD.md` 已同步；未触碰用户未提交的 drvupd/check32 WIP。
+
+## 33. 关闭 `OPEN-EXEC-RC-01`（64 位 exec 返回码按调用帧回传，2026-12-29）
+
+- **核对**：`OPEN-EXEC-RC-01` 原登记为 `s_uproc_last_pid[cpu]` 每核静态槽被同核嵌套 exec 覆盖；当前源码在 `7d7f5273` 已让 `uproc_exec_impl()` 直接 `return pid;`、`hepu_exec_env()` 直接使用局部返回码，静态槽只写不读，遗留旧注释。
+- **修改**：删除 `kernel/arch/x86_64/user_process.c` 残留 `s_uproc_last_pid[16]`、写入语句与过时注释，行为不变；同步 `OPEN_BUGS.md`/`ROADMAP.md`/`HPDESK_P1_2_TERMINAL_SHELL_2026-12-27.md`。
+- **验证**：干净 `git archive HEAD` 副本 + 新 `user_process.c` 构建 64 位内核 rc=0（sha256 `66aedf6926b06eb9f10098f130c77e80aba6cb7cea5da3c7b101d4b7e11bf35c`）；全新 256MB 镜像 QEMU/OVMF `gate64.py --mode shell --smp 2` PASS、0 fault；嵌套同步 exec 内层 `hello.elf` PID=102 返回 `rc=102`，外层 `shell.elf` 返回 `rc=101`（PID=101），全部 65 条 exec/created 记录无错配。证据 `docs/status/evidence-fix-execrc-2026-12-29/README.md`。
+- **边界**：未单独复刻桌面终端 `edit`+`logd` 并发时序，但代码已无跨 exec 共享返回槽；未触碰 WIP `syscall64_full.c`。`OPEN-EXEC-RC-01` 关闭。

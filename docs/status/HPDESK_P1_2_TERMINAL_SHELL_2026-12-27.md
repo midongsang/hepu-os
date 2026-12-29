@@ -89,7 +89,7 @@ source_of_truth: user/apps/k2apps/terminal_gui.c
 - **`edit` 交接**：同步阻塞式打开独立 Editor，不是 hpdesk 终端内逐行编辑器；已实现保存/返回与日志。
 - **`reg set`**：只读提示，无注册表写入口。
 - **Ctrl+U 清行**：HMP 测试下未确认，不作通过条件。
-- **`hepu_exec_env` 返回码口径**：`s_uproc_last_pid[cpu]` 会被同核其他嵌套 exec 覆盖，日志 `[UPROC] exec path=... rc=` 可能显示别的进程 pid（例如 logd 打印 rc=103）；`sys_execve_common` 只判断 rc>0，非栈碰撞时不影响流程。已登记为 `OPEN-EXEC-RC-01`（P2）待后续用按层槽位回传修复。
+- **`hepu_exec_env` 返回码口径（已关闭，2026-12-29）**：原 `s_uproc_last_pid[cpu]` 静态槽会被同核其他嵌套 exec 覆盖（例如 logd 打印 rc=103）；后续 `7d7f5273` 已改为返回本次调用帧局部 `pid`，本轮删除残留静态槽/过时注释并完成 SMP2 嵌套 exec 门禁验证，见 `docs/status/evidence-fix-execrc-2026-12-29/README.md`；`OPEN-EXEC-RC-01` 关闭。
 - **终端字体**：只有精确 `OpenMono Nerd`/`OpenMonoNerd`/`OpenMono` 加载 Nerd ASCII 等宽字体，其余配置回退 UI 字体（比例字体，字符对齐不如等宽，属明确回退行为）。
 
 ## 8. 下一步
