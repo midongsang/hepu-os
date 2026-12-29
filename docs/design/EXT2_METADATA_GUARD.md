@@ -57,6 +57,8 @@ META-GUARD: PASS
 
 > **2026-12-29 收口注记**：本机 e2fsprogs 1.46.5 没有 `debugfs clrb`，已改 `debugfs freeb`；同时修正了脚本“先 freeb 后注入”导致 debugfs 把 GDT 块 2 分给 `/vfs_selftest` 的顺序错误、`s_reserved_gdt_blocks` 字段误名/32 位元数据保护漏掉预留 GDT 块、以及 32 位 IDE FLUSH 等待次数在已分配盘上不足的问题。现 `tools/ext2_meta_guard.sh` 输出 `META-GUARD: PASS`，证据 `docs/status/evidence-fix-metaguard-2026-12-29/README.md`；`OPEN-TOOL-METAGUARD-01` 关闭。64 位 `/ shared ext2_algo` 分配路径尚无元数据保护，另登记 `OPEN-EXT2-META64-01`（P1，未修）。
 
+> **2026-12-29 64 位补齐**：64 位 `kernel/arch/x86_64/ext2_64.c` 与共享 `kernel/shared/fs/ext2_algo.c` 分配路径已接入同一套元数据块守卫：`ext2_shared.h` 提供 `ext2_metadata_block_p()`/`ext2_block_is_metadata()`（每组组首超级块/GDT/`s_reserved_gdt_blocks`/块位图/inode 位图/inode 表），组缓存记录 inode bitmap/inode table，`algo_alloc_one_cached()` 与 64 位 fallback 分配器在分配前跳过元数据块；组 0 位图首字节为 0 时直接失败（32 位 `ext2_alloc.c` 与 64 位两条路径均有 bit0 防线）。64 位 QEMU 对抗：清零 13 个元数据位图位后旧内核 `/c64.txt` 落到 block 3 并触发目录/inode 损坏，修复版落到普通块 4604、e2fsck 无结构损坏，`META64-GUARD: PASS`；证据 `docs/status/evidence-fix-meta64-2026-12-29/README.md`，`OPEN-EXT2-META64-01` 关闭。
+
 ## 4. 同轮修掉的目录一致性问题
 
 对抗测试把 `e2fsck` 的结构检查跑了出来，顺带修了四类真实缺陷：
@@ -93,5 +95,5 @@ record 全 0（mode 0、i_blocks 0），说明 inode 表块 239 的那次写入�
 
 ## 6. 边界
 
-- 32 位元数据保护现覆盖每组超级块/GDT（含 backup 按组首保护）、`s_reserved_gdt_blocks` 预留 GDT、当前组位图和 inode 表；64 位 `ext2_64.c` 与共享 `ext2_algo.c` 的分配路径尚未接入该保护（见 `OPEN-EXT2-META64-01`），未做 64 位镜像级对抗测试。
+- 元数据保护现覆盖 32 位（`kernel/fs/ext2_alloc.c`）与 64 位（`kernel/arch/x86_64/ext2_64.c` + 共享 `kernel/shared/fs/ext2_algo.c`）：每组超级块/GDT（含 backup 按组首保护）、`s_reserved_gdt_blocks` 预留 GDT、当前组位图和 inode 表；64 位镜像级对抗已留证（`docs/status/evidence-fix-meta64-2026-12-29/`），默认盘命中 `ext2_algo` 路径，fallback 分支未单独构造触发。
 - 掉电 5 次 `fsck` 用例尚未在本轮执行。

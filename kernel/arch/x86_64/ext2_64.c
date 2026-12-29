@@ -1086,16 +1086,19 @@ static uint32_t ext2_alloc_block(void)
 
         uint8_t bitmap[EXT2_MAX_BLOCK_SIZE];
         if (ext2_read_block(ext2_gdt[g].bg_block_bitmap, bitmap) != 0) continue;
+        if (g == 0 && bitmap[0] == 0) return 0;
 
         for (uint32_t b = 0; b < ext2_sb.s_blocks_per_group; b++) {
             if (!(bitmap[b / 8] & (1 << (b % 8)))) {
+                uint32_t block_num = g * ext2_sb.s_blocks_per_group + b +
+                                     ext2_sb.s_first_data_block;
+                /* P1 防线（与 32 位一致）：位图位被清零时也不分配元数据块。 */
+                if (ext2_block_is_metadata(&ext2_sb, &ext2_gdt[g], ext2_block_size, block_num))
+                    continue;
                 bitmap[b / 8] |= (1 << (b % 8));
                 ext2_write_block(ext2_gdt[g].bg_block_bitmap, bitmap);
                 ext2_gdt[g].bg_free_blocks_count--;
                 ext2_sb.s_free_blocks_count--;
-
-                uint32_t block_num = g * ext2_sb.s_blocks_per_group + b +
-                                     ext2_sb.s_first_data_block;
 
                 static uint8_t zero_blk[EXT2_MAX_BLOCK_SIZE];
                 memset(zero_blk, 0, ext2_block_size);

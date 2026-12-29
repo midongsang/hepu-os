@@ -39,6 +39,9 @@ typedef struct {
     uint32_t alloc_cache_gd_block;
     uint32_t alloc_cache_gd_off;
     uint32_t alloc_cache_bbm;
+    uint32_t alloc_cache_ibm;
+    uint32_t alloc_cache_it;
+    uint32_t alloc_cache_it_blocks;
     uint32_t alloc_cache_free;
     uint8_t alloc_cache_bitmap[4096];
 } ext2_context_t;

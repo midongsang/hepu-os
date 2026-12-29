@@ -1,0 +1,34 @@
+[meta64] cleared blocked bitmap bits: 13
+[EXT2_64] Write /test_write.txt (0x21 bytes)
+[CONFORM64] read_c32=w
+[CONFORM64] verify_c64=FROM_64BIT
+[meta64] e2fsck tail:
+
+Entry '.' in /s4dir (103) has an incorrect filetype (was 2, should be 0).
+Fix? no
+
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Inode 103 ref count is 2, should be 1.  Fix? no
+
+Pass 5: Checking group summary information
+Block bitmap differences:  +11 +(13--33) +(36--47) +(49--56) +(58--64) +68 +(70--96) +(98--129) +(132--144) +(146--152) +(154--160) +164 +(166--168) +172 +(174--194) +196 +(199--226) +228 +(236--239) +(244--247) +(249--259) +(263--265) +267 +(270--271) +273 +276 +(278--279) +(283--284) +287 +289 +(291--292) +(295--297) +299 +(303--305) +(307--308) +311 +313 +(315--316) +(319--320) +324 +(327--329) +331 +335 +(338--339) +(343--344) +348 +(350--353) +355 +(359--362) +(367--369) +371 +(375--4603) +(32769--32772) +(32783--32785)
+Fix? no
+
+Free blocks count wrong for group #0 (28153, counted=32659).
+Fix? no
+
+Free blocks count wrong for group #1 (22767, counted=22774).
+Fix? no
+
+Free blocks count wrong (50920, counted=55433).
+Fix? no
+
+
+HEPU_ROOT: ********** WARNING: Filesystem still has errors **********
+
+HEPU_ROOT: 110/57344 files (0.0% non-contiguous), 6424/57344 blocks
+[meta64] /c64.txt stat:
+Inode: 101   Type: regular    Mode:  0644   Flags: 0x0
+(0):3
+META64-GUARD: FAIL

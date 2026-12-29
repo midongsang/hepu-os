@@ -565,10 +565,21 @@ static int algo_alloc_one_cached(ext2_context_t *ctx, uint32_t *out)
                 if (gd->bg_free_blocks_count == 0) continue;
                 uint32_t bbm = gd->bg_block_bitmap;
                 if (algo_read_checked(ctx, bbm, ctx->alloc_cache_bitmap) != 0) continue;
+                /* 组 0 位图第 0 位必须为已用（对应超级块）；整字节为 0 视为位图页被踩坏，
+                 * 宁可分配失败也不在坏位图上继续写。 */
+                if (g == 0 && ctx->alloc_cache_bitmap[0] == 0) {
+                    ctx->alloc_cache_valid = 0;
+                    return -1;
+                }
+                uint32_t isz = ctx->sb.s_inode_size ? ctx->sb.s_inode_size : 128;
                 ctx->alloc_cache_group = g;
                 ctx->alloc_cache_gd_block = gd_block;
                 ctx->alloc_cache_gd_off = gd_off;
                 ctx->alloc_cache_bbm = bbm;
+                ctx->alloc_cache_ibm = gd->bg_inode_bitmap;
+                ctx->alloc_cache_it = gd->bg_inode_table;
+                ctx->alloc_cache_it_blocks =
+                    (ctx->sb.s_inodes_per_group * isz + ctx->block_size - 1) / ctx->block_size;
                 ctx->alloc_cache_free = gd->bg_free_blocks_count;
                 ctx->alloc_cache_valid = 1;
                 ctx->alloc_cache_dirty = 0;
@@ -582,6 +593,11 @@ static int algo_alloc_one_cached(ext2_context_t *ctx, uint32_t *out)
                 if ((ctx->alloc_cache_bitmap[byte_idx] & mask) != 0) continue;
                 uint64_t cand = (uint64_t)g * bpg + bit + ctx->sb.s_first_data_block;
                 if (cand >= ctx->sb.s_blocks_count) break; /* 最后一组位图尾部未置位 */
+                if (ext2_metadata_block_p(&ctx->sb, ctx->alloc_cache_bbm,
+                                          ctx->alloc_cache_ibm, ctx->alloc_cache_it,
+                                          ctx->alloc_cache_it_blocks,
+                                          ctx->block_size, (uint32_t)cand))
+                    continue;
                 ctx->alloc_cache_bitmap[byte_idx] |= mask;
                 if (ctx->alloc_cache_free > 0) ctx->alloc_cache_free--;
                 if (ctx->sb.s_free_blocks_count > 0) ctx->sb.s_free_blocks_count--;

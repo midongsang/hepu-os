@@ -145,6 +145,45 @@ typedef struct {
     char     name[];
 } __attribute__((packed)) ext2_dir_entry_t;
 
+/* 共享元数据块判定（32/64 位共用）：超级块/GDT/预留 GDT/块位图/inode 位图/inode 表。
+ * 位图位被清零时也绝不能被数据块分配器选中。返回 1 表示元数据/保留块。 */
+static inline int ext2_metadata_block_p(const ext2_superblock_t *sb,
+                                        uint32_t block_bitmap,
+                                        uint32_t inode_bitmap,
+                                        uint32_t inode_table,
+                                        uint32_t inode_table_blocks,
+                                        uint32_t block_size,
+                                        uint32_t block)
+{
+    if (!sb || block_size == 0) return 1;
+    uint32_t bpg = sb->s_blocks_per_group;
+    uint32_t first = sb->s_first_data_block;
+    if (bpg == 0 || block < first) return 1;
+    uint32_t groups = (sb->s_blocks_count + bpg - 1) / bpg;
+    uint32_t g = (block - first) / bpg;
+    if (g >= groups) return 1;
+    uint32_t gdt_blocks = (groups * (uint32_t)sizeof(ext2_group_desc_t) + block_size - 1) / block_size;
+    if (gdt_blocks == 0) gdt_blocks = 1;
+    uint32_t group_first = first + g * bpg;
+    uint32_t reserved = sb->s_reserved_gdt_blocks;
+    if (block < group_first + 1 + gdt_blocks + reserved) return 1;
+    if (block == block_bitmap || block == inode_bitmap) return 1;
+    if (inode_table && block >= inode_table && block < inode_table + inode_table_blocks) return 1;
+    return 0;
+}
+
+static inline int ext2_block_is_metadata(const ext2_superblock_t *sb,
+                                         const ext2_group_desc_t *gd,
+                                         uint32_t block_size,
+                                         uint32_t block)
+{
+    if (!sb || !gd) return 1;
+    uint32_t inode_size = sb->s_inode_size ? sb->s_inode_size : 128;
+    uint32_t it_blocks = (sb->s_inodes_per_group * inode_size + block_size - 1) / block_size;
+    return ext2_metadata_block_p(sb, gd->bg_block_bitmap, gd->bg_inode_bitmap,
+                                 gd->bg_inode_table, it_blocks, block_size, block);
+}
+
 /* 间接块索引 */
 #define EXT2_NDIR_BLOCKS  12
 #define EXT2_IND_BLOCK    12

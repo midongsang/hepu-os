@@ -1,0 +1,130 @@
+diff --git a/kernel/arch/x86_64/ext2_64.c b/kernel/arch/x86_64/ext2_64.c
+index b931e00f..1d8b385d 100644
+--- a/kernel/arch/x86_64/ext2_64.c
++++ b/kernel/arch/x86_64/ext2_64.c
+@@ -1086,17 +1086,20 @@ static uint32_t ext2_alloc_block(void)
+ 
+         uint8_t bitmap[EXT2_MAX_BLOCK_SIZE];
+         if (ext2_read_block(ext2_gdt[g].bg_block_bitmap, bitmap) != 0) continue;
++        if (g == 0 && bitmap[0] == 0) return 0;
+ 
+         for (uint32_t b = 0; b < ext2_sb.s_blocks_per_group; b++) {
+             if (!(bitmap[b / 8] & (1 << (b % 8)))) {
++                uint32_t block_num = g * ext2_sb.s_blocks_per_group + b +
++                                     ext2_sb.s_first_data_block;
++                /* P1 防线（与 32 位一致）：位图位被清零时也不分配元数据块。 */
++                if (ext2_block_is_metadata(&ext2_sb, &ext2_gdt[g], ext2_block_size, block_num))
++                    continue;
+                 bitmap[b / 8] |= (1 << (b % 8));
+                 ext2_write_block(ext2_gdt[g].bg_block_bitmap, bitmap);
+                 ext2_gdt[g].bg_free_blocks_count--;
+                 ext2_sb.s_free_blocks_count--;
+ 
+-                uint32_t block_num = g * ext2_sb.s_blocks_per_group + b +
+-                                     ext2_sb.s_first_data_block;
+-
+                 static uint8_t zero_blk[EXT2_MAX_BLOCK_SIZE];
+                 memset(zero_blk, 0, ext2_block_size);
+                 ext2_write_block(block_num, zero_blk);
+diff --git a/kernel/shared/fs/ext2_algo.c b/kernel/shared/fs/ext2_algo.c
+index cfb9b6ba..95abd6bc 100644
+--- a/kernel/shared/fs/ext2_algo.c
++++ b/kernel/shared/fs/ext2_algo.c
+@@ -565,10 +565,21 @@ static int algo_alloc_one_cached(ext2_context_t *ctx, uint32_t *out)
+                 if (gd->bg_free_blocks_count == 0) continue;
+                 uint32_t bbm = gd->bg_block_bitmap;
+                 if (algo_read_checked(ctx, bbm, ctx->alloc_cache_bitmap) != 0) continue;
++                /* 组 0 位图第 0 位必须为已用（对应超级块）；整字节为 0 视为位图页被踩坏，
++                 * 宁可分配失败也不在坏位图上继续写。 */
++                if (g == 0 && ctx->alloc_cache_bitmap[0] == 0) {
++                    ctx->alloc_cache_valid = 0;
++                    return -1;
++                }
++                uint32_t isz = ctx->sb.s_inode_size ? ctx->sb.s_inode_size : 128;
+                 ctx->alloc_cache_group = g;
+                 ctx->alloc_cache_gd_block = gd_block;
+                 ctx->alloc_cache_gd_off = gd_off;
+                 ctx->alloc_cache_bbm = bbm;
++                ctx->alloc_cache_ibm = gd->bg_inode_bitmap;
++                ctx->alloc_cache_it = gd->bg_inode_table;
++                ctx->alloc_cache_it_blocks =
++                    (ctx->sb.s_inodes_per_group * isz + ctx->block_size - 1) / ctx->block_size;
+                 ctx->alloc_cache_free = gd->bg_free_blocks_count;
+                 ctx->alloc_cache_valid = 1;
+                 ctx->alloc_cache_dirty = 0;
+@@ -582,6 +593,11 @@ static int algo_alloc_one_cached(ext2_context_t *ctx, uint32_t *out)
+                 if ((ctx->alloc_cache_bitmap[byte_idx] & mask) != 0) continue;
+                 uint64_t cand = (uint64_t)g * bpg + bit + ctx->sb.s_first_data_block;
+                 if (cand >= ctx->sb.s_blocks_count) break; /* 最后一组位图尾部未置位 */
++                if (ext2_metadata_block_p(&ctx->sb, ctx->alloc_cache_bbm,
++                                          ctx->alloc_cache_ibm, ctx->alloc_cache_it,
++                                          ctx->alloc_cache_it_blocks,
++                                          ctx->block_size, (uint32_t)cand))
++                    continue;
+                 ctx->alloc_cache_bitmap[byte_idx] |= mask;
+                 if (ctx->alloc_cache_free > 0) ctx->alloc_cache_free--;
+                 if (ctx->sb.s_free_blocks_count > 0) ctx->sb.s_free_blocks_count--;
+diff --git a/kernel/shared/fs/ext2_algo.h b/kernel/shared/fs/ext2_algo.h
+index 797595e8..968d5a00 100644
+--- a/kernel/shared/fs/ext2_algo.h
++++ b/kernel/shared/fs/ext2_algo.h
+@@ -39,6 +39,9 @@ typedef struct {
+     uint32_t alloc_cache_gd_block;
+     uint32_t alloc_cache_gd_off;
+     uint32_t alloc_cache_bbm;
++    uint32_t alloc_cache_ibm;
++    uint32_t alloc_cache_it;
++    uint32_t alloc_cache_it_blocks;
+     uint32_t alloc_cache_free;
+     uint8_t alloc_cache_bitmap[4096];
+ } ext2_context_t;
+diff --git a/kernel/shared/fs/ext2_shared.h b/kernel/shared/fs/ext2_shared.h
+index 746f3083..c73ab8b8 100644
+--- a/kernel/shared/fs/ext2_shared.h
++++ b/kernel/shared/fs/ext2_shared.h
+@@ -145,6 +145,45 @@ typedef struct {
+     char     name[];
+ } __attribute__((packed)) ext2_dir_entry_t;
+ 
++/* 共享元数据块判定（32/64 位共用）：超级块/GDT/预留 GDT/块位图/inode 位图/inode 表。
++ * 位图位被清零时也绝不能被数据块分配器选中。返回 1 表示元数据/保留块。 */
++static inline int ext2_metadata_block_p(const ext2_superblock_t *sb,
++                                        uint32_t block_bitmap,
++                                        uint32_t inode_bitmap,
++                                        uint32_t inode_table,
++                                        uint32_t inode_table_blocks,
++                                        uint32_t block_size,
++                                        uint32_t block)
++{
++    if (!sb || block_size == 0) return 1;
++    uint32_t bpg = sb->s_blocks_per_group;
++    uint32_t first = sb->s_first_data_block;
++    if (bpg == 0 || block < first) return 1;
++    uint32_t groups = (sb->s_blocks_count + bpg - 1) / bpg;
++    uint32_t g = (block - first) / bpg;
++    if (g >= groups) return 1;
++    uint32_t gdt_blocks = (groups * (uint32_t)sizeof(ext2_group_desc_t) + block_size - 1) / block_size;
++    if (gdt_blocks == 0) gdt_blocks = 1;
++    uint32_t group_first = first + g * bpg;
++    uint32_t reserved = sb->s_reserved_gdt_blocks;
++    if (block < group_first + 1 + gdt_blocks + reserved) return 1;
++    if (block == block_bitmap || block == inode_bitmap) return 1;
++    if (inode_table && block >= inode_table && block < inode_table + inode_table_blocks) return 1;
++    return 0;
++}
++
++static inline int ext2_block_is_metadata(const ext2_superblock_t *sb,
++                                         const ext2_group_desc_t *gd,
++                                         uint32_t block_size,
++                                         uint32_t block)
++{
++    if (!sb || !gd) return 1;
++    uint32_t inode_size = sb->s_inode_size ? sb->s_inode_size : 128;
++    uint32_t it_blocks = (sb->s_inodes_per_group * inode_size + block_size - 1) / block_size;
++    return ext2_metadata_block_p(sb, gd->bg_block_bitmap, gd->bg_inode_bitmap,
++                                 gd->bg_inode_table, it_blocks, block_size, block);
++}
++
+ /* 间接块索引 */
+ #define EXT2_NDIR_BLOCKS  12
+ #define EXT2_IND_BLOCK    12

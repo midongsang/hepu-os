@@ -1,0 +1,30 @@
+[meta64] cleared blocked bitmap bits: 13
+[CONFORM64] read_c32=w
+[CONFORM64] verify_c64=FROM_64BIT
+[meta64] e2fsck tail:
+e2fsck 1.46.5 (30-Dec-2021)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+Block bitmap differences:  +(2--4) +(15--17) +(32769--32772) +(32783--32785)
+Fix? no
+
+Free blocks count wrong for group #0 (28157, counted=28163).
+Fix? no
+
+Free blocks count wrong for group #1 (22767, counted=22774).
+Fix? no
+
+Free blocks count wrong (50924, counted=50937).
+Fix? no
+
+
+HEPU_ROOT: ********** WARNING: Filesystem still has errors **********
+
+HEPU_ROOT: 106/57344 files (0.0% non-contiguous), 6420/57344 blocks
+[meta64] /c64.txt stat:
+Inode: 100   Type: regular    Mode:  0644   Flags: 0x0
+(0):4604
+META64-GUARD: PASS

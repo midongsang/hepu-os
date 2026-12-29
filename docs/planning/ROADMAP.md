@@ -2,7 +2,7 @@
 title: 赫普OS 开发路线图（唯一优先级来源）
 status: active
 sys_version: 0.69.1
-updated: 2026-12-28
+updated: 2026-12-29
 owner: planning
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN.md
@@ -22,6 +22,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 ## 2026-12-22 当前执行入口
 
+- **2026-12-29 修复并关闭 `OPEN-EXT2-META64-01`（P1，64 位 ext2 元数据块保护）**：`ext2_shared.h` 新增共享 `ext2_metadata_block_p()`/`ext2_block_is_metadata()`（组首超级块/GDT/`s_reserved_gdt_blocks`/块位图/inode 位图/inode 表），接入 `ext2_algo.c` 组缓存分配与 `ext2_64.c` fallback 分配器，并补组 0 位图首字节为 0 的失败防线；`ext2_algo.h` 缓存记录 inode bitmap/inode table。干净 `git archive HEAD` 副本 + 4 个修复文件构建 64 位内核 rc=0（sha256 `44ec7b06…f5a2`）；224MB 根分区清零 13 个元数据位图位后，旧内核对照片 `/c64.txt` 分到 block 3 且 e2fsck 报目录/inode 损坏（`META64-GUARD: FAIL`），修复版分到普通块 4604、仅剩故意制造的位图计数差异且无结构损坏（`META64-GUARD: PASS`）；证据 `docs/status/evidence-fix-meta64-2026-12-29/`。默认盘覆盖 `ext2_algo` 路径，fallback 分支未单独构造触发；已关闭。
 - **2026-12-29 修复 `OPEN-TOOL-METAGUARD-01` / `OPEN-IDE-FLUSH-TIMEOUT-01`（P3/P2）并登记 `OPEN-EXT2-META64-01`（P1）**：① `ext2_meta_guard.sh` 改为先注入 `/vfs_selftest` 再 `freeb`，避免 debugfs 把清空位图后的 GDT 块分给标记文件；② `ext2_shared.h` 偏移 0xCE 字段正名 `s_reserved_gdt_blocks`，`kernel/fs/ext2_alloc.c` 元数据保护纳入预留 GDT 块（32 位对抗中文件曾分配到 block 3–5 覆盖 inode 7）；③ `kernel/drivers/ide.c` FLUSH 等待 100000→5,000,000 次，修复已分配盘宿主 fsync 慢时 `flush FAIL st=0xC0`。验证：`tools/ext2_meta_guard.sh` `[VFS-TEST] RESULT: PASS` + e2fsck 仅报预期位图差异 + `META-GUARD: PASS`；非稀疏 64MB 盘 IDE 写读回 PASS；`mount_full_test.sh` PASS；证据 `docs/status/evidence-fix-metaguard-2026-12-29/`。新发现 64 位 `ext2_64.c`/共享 `ext2_algo.c` 分配路径无元数据保护，登记 `OPEN-EXT2-META64-01`（P1，未修）。
 - **2026-12-29 修复 `OPEN-TOOL-CONCURRENCY-01` 非 WIP 部分（P3）**：9 个旧 helper（`ext2_meta_guard.sh`、`hepu_qemu_boot.sh`、`mount_full_test.sh`、`quick_run.sh`、`regression.sh`、`regress32.sh`、`regress_linux.sh`、`run_hepu.sh`、`stress_long.sh`）及同模式新发现的 `start_qemu.sh` 全部改为 `mktemp -d` 独立目录、删除全局 `pkill`/`pgrep`/`killall`、按自身 `$!`/pidfile 精确回收 QEMU 与代理；`mini_nat_proxy.py` 支持 `HEPU_NAT_PORT`/`HEPU_NAT_LOG`，`vgaread.py` 支持 monitor 参数，`run_hepu.sh` 截图改 Python socket 不再挂起；`ext2_meta_guard.sh` 把无效 `debugfs clrb` 改为 `freeb`。验证：修复前 HEAD 10 脚本静态扫描 62 行命中→修复后 0；两路并发实跑 `mount_full_test` 双 PASS、`hepu_qemu_boot` 双存活且 PID 回收、`run_hepu` 双截图 OK/动态 NAT 端口不同、`quick_run` 双启动并回收自身进程；同名 `qemu-system-*` 哨兵存活；语法全过；证据 `docs/status/evidence-fix-toolconc-2026-12-29/`。剩余 `tools/check32.sh` 为未提交 WIP 另立 `OPEN-TOOL-CONCURRENCY-CHECK32-01`；修正 `freeb` 后暴露 32 位 `ext2_meta_guard` 对抗失败另立 `OPEN-TOOL-METAGUARD-01`（均 P3）；未触碰 drvupd WIP/check32.sh。
 - **2026-12-29 修复 `OPEN-TOOL-QUALITY-01`（P3）**：`tools/code_quality.py` 改为解析 `kernel/arch/x86_64/Makefile` 的 `C_SOURCES`（支持变量与 `vpath %.c`，188 个唯一 C 文件、0 缺失），不再扫 32 位/历史源码；新增 C 注释/字符串剥离，拆分为可阻断硬规则（`gets`/`sprintf`/`vsprintf` 调用，当前 0 命中，发现返回 1）与不阻断趋势（逻辑表达式中的十六进制魔法候选 151、`strcpy`/`strcat` legacy 调用 28、TODO 注释 1，合计 180；旧版全盘粗扫 2739/459/18=3216）；过滤宏/const 声明/数组下标/全 F 与二次幂掩码/注释与字符串误报，支持 `-v` 明细和任意 cwd。合成隔离树验证 vpath 解析、声明不误报、`gets` 真实调用 rc=1；纯开发工具不进入产品构建，未重建镜像/QEMU；证据 `docs/status/evidence-fix-toolquality-2026-12-29/`；已从 OPEN_BUGS 移出该项（余 0 个 P1/P2 + 3 个 P3，含 1 个 drvupd WIP 旁路项）；未触碰工作区 drvupd WIP。
