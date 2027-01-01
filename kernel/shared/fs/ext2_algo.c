@@ -75,6 +75,7 @@ static int algo_read_checked(ext2_context_t *ctx, uint32_t block, uint8_t *buf)
 /* 初始化ext2上下文，读取超级块 */
 int ext2_algo_init(ext2_context_t *ctx, ext2_read_block_fn read_fn, ext2_write_block_fn write_fn, uint8_t *buf) {
     ctx->read_block = read_fn;
+    ctx->read_blocks = 0;
     ctx->write_block = write_fn;
     ctx->block_buf = buf;
 
@@ -974,27 +975,8 @@ int ext2_algo_add_dir_entry(ext2_context_t *ctx, uint32_t dir_ino, const char *n
 
 /* 读取文件 */
 int ext2_algo_read_file(ext2_context_t *ctx, const char *path, uint8_t *buffer, uint32_t max_size) {
-    uint32_t ino;
-    if (ext2_algo_lookup(ctx, path, &ino) != 0) return -1;
-
-    ext2_inode_t inode;
-    if (ext2_algo_read_inode(ctx, ino, &inode) != 0) return -2;
-
-    uint32_t file_size = inode.i_size;
-    if (file_size > max_size) file_size = max_size;
-
-    uint32_t blocks = (file_size + ctx->block_size - 1) / ctx->block_size;
-    uint8_t *block_buf = ctx->block_buf;
-
-    for (uint32_t i = 0; i < blocks; i++) {
-        if (ext2_algo_read_data_block(ctx, &inode, i, block_buf) != 0) return -3;
-        uint32_t copy_size = ctx->block_size;
-        if (i == blocks - 1 && file_size % ctx->block_size != 0)
-            copy_size = file_size % ctx->block_size;
-        memcpy(buffer + i * ctx->block_size, block_buf, copy_size);
-    }
-
-    return file_size;
+    /* 2027-01-01 性能：统一走带物理连续块批量读的 offset 路径（offset=0）。 */
+    return ext2_algo_read_file_offset(ctx, path, buffer, max_size, 0);
 }
 
 /* 从偏移读取文件 */
@@ -1010,19 +992,62 @@ int ext2_algo_read_file_offset(ext2_context_t *ctx, const char *path, uint8_t *b
     uint32_t remaining = inode.i_size - offset;
     if (remaining > max_size) remaining = max_size;
 
-    uint32_t start_block = offset / ctx->block_size;
-    uint32_t start_off = offset % ctx->block_size;
+    uint32_t cur_block = offset / ctx->block_size;
+    uint32_t cur_off = offset % ctx->block_size;
     uint32_t bytes_read = 0;
     uint8_t *block_buf = ctx->block_buf;
+    uint32_t bs = ctx->block_size;
 
     while (bytes_read < remaining) {
-        if (ext2_algo_read_data_block(ctx, &inode, start_block, block_buf) != 0) return -3;
-        uint32_t src_off = (start_block == offset / ctx->block_size) ? start_off : 0;
-        uint32_t copy_size = ctx->block_size - src_off;
-        if (copy_size > remaining - bytes_read) copy_size = remaining - bytes_read;
-        memcpy(buffer + bytes_read, block_buf + src_off, copy_size);
+        uint32_t left = remaining - bytes_read;
+        /* 性能：顺序文件（ELF/字体/大资源）按物理连续块批量读，最多 31 块
+         * (4KB 块=124KB，受 uint8 扇区计数 255 限制)。只有块号连续且无洞时
+         * 才走批量回调；稀疏/跨洞/非连续退回逐块 ext2_algo_read_data_block，
+         * 语义不变。 */
+        if (ctx->read_blocks && buffer != block_buf && cur_off == 0 && left >= bs * 2) {
+            uint32_t max_run = left / bs;
+            if (max_run > 31) max_run = 31;
+            uint32_t phys[32];
+            uint32_t run = 0;
+            uint32_t ppb = bs / 4;
+            int ind_loaded = 0, ind_ok = 1;
+            while (run < max_run) {
+                uint32_t idx = cur_block + run;
+                uint32_t pb = 0;
+                if (idx < 12) {
+                    pb = inode.i_block[idx];
+                } else if (idx - 12 < ppb) {
+                    /* 单级间接区顺序读：整段只读一次间接块，避免每块都
+                     * 复制 4KB 间接块到 ctx->block_buf（之前占映射开销大头）。 */
+                    uint32_t ind = inode.i_block[12];
+                    if (!ind) break;
+                    if (!ind_loaded) {
+                        ind_loaded = 1;
+                        if (algo_read_checked(ctx, ind, ctx->block_buf) != 0) ind_ok = 0;
+                    }
+                    if (!ind_ok) break;
+                    pb = ((uint32_t *)ctx->block_buf)[idx - 12];
+                } else {
+                    pb = algo_map_block(ctx, &inode, idx, 0);
+                }
+                if (pb == 0 || pb >= ctx->sb.s_blocks_count) break;
+                if (run > 0 && pb != phys[run - 1] + 1) break;
+                phys[run++] = pb;
+            }
+            if (run >= 2) {
+                if (ctx->read_blocks(phys[0], run, buffer + bytes_read) != 0) return -3;
+                bytes_read += run * bs;
+                cur_block += run;
+                continue;
+            }
+        }
+        if (ext2_algo_read_data_block(ctx, &inode, cur_block, block_buf) != 0) return -3;
+        uint32_t copy_size = bs - cur_off;
+        if (copy_size > left) copy_size = left;
+        memcpy(buffer + bytes_read, block_buf + cur_off, copy_size);
         bytes_read += copy_size;
-        start_block++;
+        cur_block++;
+        cur_off = 0;
     }
 
     return bytes_read;

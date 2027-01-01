@@ -13,6 +13,9 @@
 /* 块读写回调（架构相关） */
 typedef int (*ext2_read_block_fn)(uint32_t block, uint8_t *buffer);
 typedef int (*ext2_write_block_fn)(uint32_t block, const uint8_t *buffer);
+/* 可选批量读回调：从物理块 block 起连续读 count 个块到 buffer。NULL 时
+ * 逐块走 read_block（32 位/宿主测试不受影响）。 */
+typedef int (*ext2_read_blocks_fn)(uint32_t block, uint32_t count, uint8_t *buffer);
 
 /* ext2上下文（包含超级块和回调） */
 typedef struct {
@@ -20,6 +23,7 @@ typedef struct {
     uint32_t block_size;
     uint32_t group_count;
     ext2_read_block_fn read_block;
+    ext2_read_blocks_fn read_blocks;  /* 可选，NULL=逐块回退 */
     ext2_write_block_fn write_block;
     uint8_t *block_buf;  /* 临时块缓冲区（至少block_size字节） */
     /* 分配策略回调（可选）。设置后共享算法不再直接改位图/GDT，而是把

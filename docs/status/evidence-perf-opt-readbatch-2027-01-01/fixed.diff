@@ -1,0 +1,301 @@
+diff --git a/kernel/arch/x86_64/blk_cache64.c b/kernel/arch/x86_64/blk_cache64.c
+index 0a0d42e0..d22e20b2 100644
+--- a/kernel/arch/x86_64/blk_cache64.c
++++ b/kernel/arch/x86_64/blk_cache64.c
+@@ -118,24 +118,35 @@ int blk_cache_read(uint32_t lba, uint8_t count, uint8_t *buffer)
+         return -1;
+     }
+ 
+-    for (uint32_t s = 0; s < count; s++) {
++    uint32_t s = 0;
++    while (s < count) {
+         uint32_t cur = lba + s;
+         blk_cache_slot_t *slot = blk_cache_find(cur);
+         if (slot) {
+             memcpy(buffer + s * BLK_CACHE_SECTOR, slot->data, BLK_CACHE_SECTOR);
+             g_hits++;
+-        } else {
+-            /* 未命中: 底层原始读单扇区 */
+-            if (storage_hal_raw_read(cur, 1, buffer + s * BLK_CACHE_SECTOR) != 0) {
+-                spinlock_unlock_irqrestore(&g_cache_lock, flags);
+-                return -1;
+-            }
++            s++;
++            continue;
++        }
++        /* 未命中：把连续的缺失扇区合并成一次底层读（2027-01-01 性能）。
++         * >8 扇区时 ide64/ahci 走多扇区 PIO；<=8 仍由驱动内部拆单扇区，
++         * 与旧路径语义一致。 */
++        uint32_t run = 1;
++        while (s + run < count && !blk_cache_find(lba + s + run)) run++;
++        if (storage_hal_raw_read(lba + s, (uint8_t)run,
++                                 buffer + s * BLK_CACHE_SECTOR) != 0) {
++            spinlock_unlock_irqrestore(&g_cache_lock, flags);
++            return -1;
++        }
++        for (uint32_t k = 0; k < run; k++) {
++            uint32_t clba = lba + s + k;
+             slot = blk_cache_victim();
+-            slot->lba = cur;
++            slot->lba = clba;
+             slot->lru = ++g_lru_counter;
+-            memcpy(slot->data, buffer + s * BLK_CACHE_SECTOR, BLK_CACHE_SECTOR);
++            memcpy(slot->data, buffer + (s + k) * BLK_CACHE_SECTOR, BLK_CACHE_SECTOR);
+             g_misses++;
+         }
++        s += run;
+     }
+     spinlock_unlock_irqrestore(&g_cache_lock, flags);
+     return 0;
+diff --git a/kernel/arch/x86_64/ext2_64.c b/kernel/arch/x86_64/ext2_64.c
+index 753b2f72..bfcf048a 100644
+--- a/kernel/arch/x86_64/ext2_64.c
++++ b/kernel/arch/x86_64/ext2_64.c
+@@ -252,6 +252,96 @@ static int ext2_read_block(uint32_t block, uint8_t *buffer)
+     return r;
+ }
+ 
++/* 批量读物理连续块（2027-01-01 性能）：一次底层多扇区读最多 16×4KB=64KB，
++ * 填 ext2 块缓存后返回。仍逐块检查/填充 ext2 缓存、保持写后失效语义；
++ * 连续块由共享算法在确认 bmap 物理块号连续后传入，越界/元数据由上层保证。 */
++static int ext2_read_blocks_inner(uint32_t block, uint32_t count, uint8_t *buffer)
++{
++    if (count == 0) return 0;
++    if (!buffer || ext2_block_size < 512 || ext2_block_size > EXT2_MAX_BLOCK_SIZE) return -1;
++    if (block >= ext2_sb.s_blocks_count || count > ext2_sb.s_blocks_count - block) return -1;
++    uint32_t bps = ext2_block_size / EXT2_SECTOR_SIZE;
++    if (bps == 0 || (uint64_t)count * bps > 255) return -1;
++
++    uint32_t i = 0;
++    while (i < count) {
++        uint32_t cur = block + i;
++        uint32_t lba = cur * bps + ext2_partition_offset;
++        int hit = -1;
++        for (int j = 0; j < EXT2_CACHE_SLOTS; j++) {
++            if (ext2_cache[j].block == cur && ext2_cache[j].lba == lba &&
++                ext2_cache[j].data != NULL) { hit = j; break; }
++        }
++        if (hit >= 0) {
++            ext2_cache_hits++;
++            ext2_cache[hit].lru = ++ext2_cache_seq;
++            memcpy(buffer + i * ext2_block_size, ext2_cache[hit].data, ext2_block_size);
++            i++;
++            continue;
++        }
++
++        uint32_t run = 1;
++        while (i + run < count && (run + 1) * bps <= 255) {
++            uint32_t cb = block + i + run;
++            uint32_t clba = cb * bps + ext2_partition_offset;
++            int found = 0;
++            for (int j = 0; j < EXT2_CACHE_SLOTS; j++) {
++                if (ext2_cache[j].block == cb && ext2_cache[j].lba == clba &&
++                    ext2_cache[j].data != NULL) { found = 1; break; }
++            }
++            if (found) break;
++            run++;
++        }
++
++        uint8_t secs = (uint8_t)(run * bps);
++        int ret = -1;
++        for (int attempt = 0; attempt < 3; attempt++) {
++            /* 批量路径直接走底层多扇区读（最多 31×4KB=124KB/255 扇区），
++             * 绕过 blk_cache 的 512B 分槽逐扇区查找/拷贝；结果随后完整
++             * 填入 ext2 块缓存，后续访问仍走 ext2 缓存。 */
++            ret = storage_hal_raw_read(lba, secs, buffer + i * ext2_block_size);
++            if (ret == 0) break;
++            for (volatile int d = 0; d < 1000; d++) { }
++        }
++        if (ret != 0) {
++            vga_put_hex(cur);
++            vga_puts(" batch_lba=");
++            vga_put_hex(lba);
++            vga_puts(" ret=");
++            vga_put_hex(ret);
++            vga_puts("\n");
++            return ret;
++        }
++        ext2_cache_misses += run;
++        for (uint32_t k = 0; k < run; k++) {
++            uint32_t cb = block + i + k;
++            uint32_t clba = cb * bps + ext2_partition_offset;
++            int victim = -1;
++            uint32_t oldest = 0xFFFFFFFF;
++            for (int j = 0; j < EXT2_CACHE_SLOTS; j++) {
++                if (ext2_cache[j].block == 0xFFFFFFFF) { victim = j; break; }
++                if (ext2_cache[j].lru < oldest) { oldest = ext2_cache[j].lru; victim = j; }
++            }
++            if (victim >= 0 && ext2_cache[victim].data != NULL) {
++                ext2_cache[victim].block = cb;
++                ext2_cache[victim].lba = clba;
++                ext2_cache[victim].lru = ++ext2_cache_seq;
++                memcpy(ext2_cache[victim].data, buffer + (i + k) * ext2_block_size, ext2_block_size);
++            }
++        }
++        i += run;
++    }
++    return 0;
++}
++
++static int ext2_read_blocks(uint32_t block, uint32_t count, uint8_t *buffer)
++{
++    uint64_t fs_f = fs_lock_enter();
++    int r = ext2_read_blocks_inner(block, count, buffer);
++    fs_lock_exit(fs_f);
++    return r;
++}
++
+ /* 读取inode。
+  * 共享算法用 ctx->block_buf 做 inode 表块读-改-写；外部路径（chmod/chown
+  * 等）会直接调用 read_inode/write_inode，因此这里必须各自持 fs 事务锁
+@@ -549,6 +639,7 @@ int ext2_64_mount(int (*block_read)(uint32_t, uint8_t, uint8_t *), uint32_t part
+ 
+     ext2_mounted = 1;
+     ext2_algo_init(&ext2_ctx, ext2_read_block, ext2_write_block, ext2_algo_block_buf);
++    ext2_ctx.read_blocks = ext2_read_blocks;
+     ext2_ctx.sb = ext2_sb;
+     ext2_ctx.block_size = ext2_block_size;
+     ext2_ctx.group_count = ext2_groups_count;
+@@ -721,6 +812,7 @@ int ext2_64_init(void)
+      * 必须放在任何写操作自检之前: 旧本地实现只更新内存中的 GDT/超级块计数,
+      * 不回写磁盘, 会产生 e2fsck 告警 (free blocks/inodes 计数不一致) */
+     ext2_algo_init(&ext2_ctx, ext2_read_block, ext2_write_block, ext2_algo_block_buf);
++    ext2_ctx.read_blocks = ext2_read_blocks;
+     ext2_ctx.sb = ext2_sb;
+     ext2_ctx.block_size = ext2_block_size;
+     ext2_ctx.group_count = ext2_groups_count;
+diff --git a/kernel/shared/fs/ext2_algo.c b/kernel/shared/fs/ext2_algo.c
+index 95abd6bc..a0913678 100644
+--- a/kernel/shared/fs/ext2_algo.c
++++ b/kernel/shared/fs/ext2_algo.c
+@@ -75,6 +75,7 @@ static int algo_read_checked(ext2_context_t *ctx, uint32_t block, uint8_t *buf)
+ /* 初始化ext2上下文，读取超级块 */
+ int ext2_algo_init(ext2_context_t *ctx, ext2_read_block_fn read_fn, ext2_write_block_fn write_fn, uint8_t *buf) {
+     ctx->read_block = read_fn;
++    ctx->read_blocks = 0;
+     ctx->write_block = write_fn;
+     ctx->block_buf = buf;
+ 
+@@ -974,27 +975,8 @@ int ext2_algo_add_dir_entry(ext2_context_t *ctx, uint32_t dir_ino, const char *n
+ 
+ /* 读取文件 */
+ int ext2_algo_read_file(ext2_context_t *ctx, const char *path, uint8_t *buffer, uint32_t max_size) {
+-    uint32_t ino;
+-    if (ext2_algo_lookup(ctx, path, &ino) != 0) return -1;
+-
+-    ext2_inode_t inode;
+-    if (ext2_algo_read_inode(ctx, ino, &inode) != 0) return -2;
+-
+-    uint32_t file_size = inode.i_size;
+-    if (file_size > max_size) file_size = max_size;
+-
+-    uint32_t blocks = (file_size + ctx->block_size - 1) / ctx->block_size;
+-    uint8_t *block_buf = ctx->block_buf;
+-
+-    for (uint32_t i = 0; i < blocks; i++) {
+-        if (ext2_algo_read_data_block(ctx, &inode, i, block_buf) != 0) return -3;
+-        uint32_t copy_size = ctx->block_size;
+-        if (i == blocks - 1 && file_size % ctx->block_size != 0)
+-            copy_size = file_size % ctx->block_size;
+-        memcpy(buffer + i * ctx->block_size, block_buf, copy_size);
+-    }
+-
+-    return file_size;
++    /* 2027-01-01 性能：统一走带物理连续块批量读的 offset 路径（offset=0）。 */
++    return ext2_algo_read_file_offset(ctx, path, buffer, max_size, 0);
+ }
+ 
+ /* 从偏移读取文件 */
+@@ -1010,19 +992,62 @@ int ext2_algo_read_file_offset(ext2_context_t *ctx, const char *path, uint8_t *b
+     uint32_t remaining = inode.i_size - offset;
+     if (remaining > max_size) remaining = max_size;
+ 
+-    uint32_t start_block = offset / ctx->block_size;
+-    uint32_t start_off = offset % ctx->block_size;
++    uint32_t cur_block = offset / ctx->block_size;
++    uint32_t cur_off = offset % ctx->block_size;
+     uint32_t bytes_read = 0;
+     uint8_t *block_buf = ctx->block_buf;
++    uint32_t bs = ctx->block_size;
+ 
+     while (bytes_read < remaining) {
+-        if (ext2_algo_read_data_block(ctx, &inode, start_block, block_buf) != 0) return -3;
+-        uint32_t src_off = (start_block == offset / ctx->block_size) ? start_off : 0;
+-        uint32_t copy_size = ctx->block_size - src_off;
+-        if (copy_size > remaining - bytes_read) copy_size = remaining - bytes_read;
+-        memcpy(buffer + bytes_read, block_buf + src_off, copy_size);
++        uint32_t left = remaining - bytes_read;
++        /* 性能：顺序文件（ELF/字体/大资源）按物理连续块批量读，最多 31 块
++         * (4KB 块=124KB，受 uint8 扇区计数 255 限制)。只有块号连续且无洞时
++         * 才走批量回调；稀疏/跨洞/非连续退回逐块 ext2_algo_read_data_block，
++         * 语义不变。 */
++        if (ctx->read_blocks && buffer != block_buf && cur_off == 0 && left >= bs * 2) {
++            uint32_t max_run = left / bs;
++            if (max_run > 31) max_run = 31;
++            uint32_t phys[32];
++            uint32_t run = 0;
++            uint32_t ppb = bs / 4;
++            int ind_loaded = 0, ind_ok = 1;
++            while (run < max_run) {
++                uint32_t idx = cur_block + run;
++                uint32_t pb = 0;
++                if (idx < 12) {
++                    pb = inode.i_block[idx];
++                } else if (idx - 12 < ppb) {
++                    /* 单级间接区顺序读：整段只读一次间接块，避免每块都
++                     * 复制 4KB 间接块到 ctx->block_buf（之前占映射开销大头）。 */
++                    uint32_t ind = inode.i_block[12];
++                    if (!ind) break;
++                    if (!ind_loaded) {
++                        ind_loaded = 1;
++                        if (algo_read_checked(ctx, ind, ctx->block_buf) != 0) ind_ok = 0;
++                    }
++                    if (!ind_ok) break;
++                    pb = ((uint32_t *)ctx->block_buf)[idx - 12];
++                } else {
++                    pb = algo_map_block(ctx, &inode, idx, 0);
++                }
++                if (pb == 0 || pb >= ctx->sb.s_blocks_count) break;
++                if (run > 0 && pb != phys[run - 1] + 1) break;
++                phys[run++] = pb;
++            }
++            if (run >= 2) {
++                if (ctx->read_blocks(phys[0], run, buffer + bytes_read) != 0) return -3;
++                bytes_read += run * bs;
++                cur_block += run;
++                continue;
++            }
++        }
++        if (ext2_algo_read_data_block(ctx, &inode, cur_block, block_buf) != 0) return -3;
++        uint32_t copy_size = bs - cur_off;
++        if (copy_size > left) copy_size = left;
++        memcpy(buffer + bytes_read, block_buf + cur_off, copy_size);
+         bytes_read += copy_size;
+-        start_block++;
++        cur_block++;
++        cur_off = 0;
+     }
+ 
+     return bytes_read;
+diff --git a/kernel/shared/fs/ext2_algo.h b/kernel/shared/fs/ext2_algo.h
+index 968d5a00..35628dd3 100644
+--- a/kernel/shared/fs/ext2_algo.h
++++ b/kernel/shared/fs/ext2_algo.h
+@@ -13,6 +13,9 @@
+ /* 块读写回调（架构相关） */
+ typedef int (*ext2_read_block_fn)(uint32_t block, uint8_t *buffer);
+ typedef int (*ext2_write_block_fn)(uint32_t block, const uint8_t *buffer);
++/* 可选批量读回调：从物理块 block 起连续读 count 个块到 buffer。NULL 时
++ * 逐块走 read_block（32 位/宿主测试不受影响）。 */
++typedef int (*ext2_read_blocks_fn)(uint32_t block, uint32_t count, uint8_t *buffer);
+ 
+ /* ext2上下文（包含超级块和回调） */
+ typedef struct {
+@@ -20,6 +23,7 @@ typedef struct {
+     uint32_t block_size;
+     uint32_t group_count;
+     ext2_read_block_fn read_block;
++    ext2_read_blocks_fn read_blocks;  /* 可选，NULL=逐块回退 */
+     ext2_write_block_fn write_block;
+     uint8_t *block_buf;  /* 临时块缓冲区（至少block_size字节） */
+     /* 分配策略回调（可选）。设置后共享算法不再直接改位图/GDT，而是把

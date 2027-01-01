@@ -252,6 +252,96 @@ static int ext2_read_block(uint32_t block, uint8_t *buffer)
     return r;
 }
 
+/* 批量读物理连续块（2027-01-01 性能）：一次底层多扇区读最多 16×4KB=64KB，
+ * 填 ext2 块缓存后返回。仍逐块检查/填充 ext2 缓存、保持写后失效语义；
+ * 连续块由共享算法在确认 bmap 物理块号连续后传入，越界/元数据由上层保证。 */
+static int ext2_read_blocks_inner(uint32_t block, uint32_t count, uint8_t *buffer)
+{
+    if (count == 0) return 0;
+    if (!buffer || ext2_block_size < 512 || ext2_block_size > EXT2_MAX_BLOCK_SIZE) return -1;
+    if (block >= ext2_sb.s_blocks_count || count > ext2_sb.s_blocks_count - block) return -1;
+    uint32_t bps = ext2_block_size / EXT2_SECTOR_SIZE;
+    if (bps == 0 || (uint64_t)count * bps > 255) return -1;
+
+    uint32_t i = 0;
+    while (i < count) {
+        uint32_t cur = block + i;
+        uint32_t lba = cur * bps + ext2_partition_offset;
+        int hit = -1;
+        for (int j = 0; j < EXT2_CACHE_SLOTS; j++) {
+            if (ext2_cache[j].block == cur && ext2_cache[j].lba == lba &&
+                ext2_cache[j].data != NULL) { hit = j; break; }
+        }
+        if (hit >= 0) {
+            ext2_cache_hits++;
+            ext2_cache[hit].lru = ++ext2_cache_seq;
+            memcpy(buffer + i * ext2_block_size, ext2_cache[hit].data, ext2_block_size);
+            i++;
+            continue;
+        }
+
+        uint32_t run = 1;
+        while (i + run < count && (run + 1) * bps <= 255) {
+            uint32_t cb = block + i + run;
+            uint32_t clba = cb * bps + ext2_partition_offset;
+            int found = 0;
+            for (int j = 0; j < EXT2_CACHE_SLOTS; j++) {
+                if (ext2_cache[j].block == cb && ext2_cache[j].lba == clba &&
+                    ext2_cache[j].data != NULL) { found = 1; break; }
+            }
+            if (found) break;
+            run++;
+        }
+
+        uint8_t secs = (uint8_t)(run * bps);
+        int ret = -1;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            /* 批量路径直接走底层多扇区读（最多 31×4KB=124KB/255 扇区），
+             * 绕过 blk_cache 的 512B 分槽逐扇区查找/拷贝；结果随后完整
+             * 填入 ext2 块缓存，后续访问仍走 ext2 缓存。 */
+            ret = storage_hal_raw_read(lba, secs, buffer + i * ext2_block_size);
+            if (ret == 0) break;
+            for (volatile int d = 0; d < 1000; d++) { }
+        }
+        if (ret != 0) {
+            vga_put_hex(cur);
+            vga_puts(" batch_lba=");
+            vga_put_hex(lba);
+            vga_puts(" ret=");
+            vga_put_hex(ret);
+            vga_puts("\n");
+            return ret;
+        }
+        ext2_cache_misses += run;
+        for (uint32_t k = 0; k < run; k++) {
+            uint32_t cb = block + i + k;
+            uint32_t clba = cb * bps + ext2_partition_offset;
+            int victim = -1;
+            uint32_t oldest = 0xFFFFFFFF;
+            for (int j = 0; j < EXT2_CACHE_SLOTS; j++) {
+                if (ext2_cache[j].block == 0xFFFFFFFF) { victim = j; break; }
+                if (ext2_cache[j].lru < oldest) { oldest = ext2_cache[j].lru; victim = j; }
+            }
+            if (victim >= 0 && ext2_cache[victim].data != NULL) {
+                ext2_cache[victim].block = cb;
+                ext2_cache[victim].lba = clba;
+                ext2_cache[victim].lru = ++ext2_cache_seq;
+                memcpy(ext2_cache[victim].data, buffer + (i + k) * ext2_block_size, ext2_block_size);
+            }
+        }
+        i += run;
+    }
+    return 0;
+}
+
+static int ext2_read_blocks(uint32_t block, uint32_t count, uint8_t *buffer)
+{
+    uint64_t fs_f = fs_lock_enter();
+    int r = ext2_read_blocks_inner(block, count, buffer);
+    fs_lock_exit(fs_f);
+    return r;
+}
+
 /* 读取inode。
  * 共享算法用 ctx->block_buf 做 inode 表块读-改-写；外部路径（chmod/chown
  * 等）会直接调用 read_inode/write_inode，因此这里必须各自持 fs 事务锁
@@ -549,6 +639,7 @@ int ext2_64_mount(int (*block_read)(uint32_t, uint8_t, uint8_t *), uint32_t part
 
     ext2_mounted = 1;
     ext2_algo_init(&ext2_ctx, ext2_read_block, ext2_write_block, ext2_algo_block_buf);
+    ext2_ctx.read_blocks = ext2_read_blocks;
     ext2_ctx.sb = ext2_sb;
     ext2_ctx.block_size = ext2_block_size;
     ext2_ctx.group_count = ext2_groups_count;
@@ -721,6 +812,7 @@ int ext2_64_init(void)
      * 必须放在任何写操作自检之前: 旧本地实现只更新内存中的 GDT/超级块计数,
      * 不回写磁盘, 会产生 e2fsck 告警 (free blocks/inodes 计数不一致) */
     ext2_algo_init(&ext2_ctx, ext2_read_block, ext2_write_block, ext2_algo_block_buf);
+    ext2_ctx.read_blocks = ext2_read_blocks;
     ext2_ctx.sb = ext2_sb;
     ext2_ctx.block_size = ext2_block_size;
     ext2_ctx.group_count = ext2_groups_count;

@@ -118,24 +118,35 @@ int blk_cache_read(uint32_t lba, uint8_t count, uint8_t *buffer)
         return -1;
     }
 
-    for (uint32_t s = 0; s < count; s++) {
+    uint32_t s = 0;
+    while (s < count) {
         uint32_t cur = lba + s;
         blk_cache_slot_t *slot = blk_cache_find(cur);
         if (slot) {
             memcpy(buffer + s * BLK_CACHE_SECTOR, slot->data, BLK_CACHE_SECTOR);
             g_hits++;
-        } else {
-            /* 未命中: 底层原始读单扇区 */
-            if (storage_hal_raw_read(cur, 1, buffer + s * BLK_CACHE_SECTOR) != 0) {
-                spinlock_unlock_irqrestore(&g_cache_lock, flags);
-                return -1;
-            }
+            s++;
+            continue;
+        }
+        /* 未命中：把连续的缺失扇区合并成一次底层读（2027-01-01 性能）。
+         * >8 扇区时 ide64/ahci 走多扇区 PIO；<=8 仍由驱动内部拆单扇区，
+         * 与旧路径语义一致。 */
+        uint32_t run = 1;
+        while (s + run < count && !blk_cache_find(lba + s + run)) run++;
+        if (storage_hal_raw_read(lba + s, (uint8_t)run,
+                                 buffer + s * BLK_CACHE_SECTOR) != 0) {
+            spinlock_unlock_irqrestore(&g_cache_lock, flags);
+            return -1;
+        }
+        for (uint32_t k = 0; k < run; k++) {
+            uint32_t clba = lba + s + k;
             slot = blk_cache_victim();
-            slot->lba = cur;
+            slot->lba = clba;
             slot->lru = ++g_lru_counter;
-            memcpy(slot->data, buffer + s * BLK_CACHE_SECTOR, BLK_CACHE_SECTOR);
+            memcpy(slot->data, buffer + (s + k) * BLK_CACHE_SECTOR, BLK_CACHE_SECTOR);
             g_misses++;
         }
+        s += run;
     }
     spinlock_unlock_irqrestore(&g_cache_lock, flags);
     return 0;

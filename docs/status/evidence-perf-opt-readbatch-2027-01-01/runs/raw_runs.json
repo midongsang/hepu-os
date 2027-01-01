@@ -1,0 +1,1127 @@
+[
+  {
+    "run": 1,
+    "desktop": {
+      "ok": true,
+      "boot_to_desktop_ms": 2412.0,
+      "boot_phases": [
+        {
+          "phase": "cores",
+          "cumulative": 70353168,
+          "delta": 70353168,
+          "delta_m": 70.35
+        },
+        {
+          "phase": "hw_driver",
+          "cumulative": 90478030,
+          "delta": 20124862,
+          "delta_m": 20.12
+        },
+        {
+          "phase": "security",
+          "cumulative": 198107342,
+          "delta": 107629312,
+          "delta_m": 107.63
+        },
+        {
+          "phase": "fs",
+          "cumulative": 234496872,
+          "delta": 36389530,
+          "delta_m": 36.39
+        },
+        {
+          "phase": "net",
+          "cumulative": 541730550,
+          "delta": 307233678,
+          "delta_m": 307.23
+        },
+        {
+          "phase": "sys_service",
+          "cumulative": 549456942,
+          "delta": 7726392,
+          "delta_m": 7.73
+        },
+        {
+          "phase": "app_framework",
+          "cumulative": 619258526,
+          "delta": 69801584,
+          "delta_m": 69.8
+        }
+      ],
+      "apps": [
+        {
+          "app": "Terminal",
+          "ok": true,
+          "launch_pid": 6,
+          "app_pid": 104,
+          "target": "/bin/terminal_gui.elf",
+          "hmp_to_launch_ms": 105.7,
+          "launch_to_first_frame_ms": 626.0,
+          "total_ms": 731.6,
+          "attempts": 1
+        },
+        {
+          "app": "Files",
+          "ok": true,
+          "launch_pid": 8,
+          "app_pid": 106,
+          "target": "/bin/files_gui.elf",
+          "hmp_to_launch_ms": 95.1,
+          "launch_to_first_frame_ms": 963.1,
+          "total_ms": 1058.1,
+          "attempts": 1
+        },
+        {
+          "app": "Editor",
+          "ok": true,
+          "launch_pid": 9,
+          "app_pid": 107,
+          "target": "/bin/editor_gui.elf",
+          "hmp_to_launch_ms": 121.9,
+          "launch_to_first_frame_ms": 816.6,
+          "total_ms": 938.4,
+          "attempts": 1
+        }
+      ]
+    },
+    "io": {
+      "ok": true,
+      "cases": {
+        "4k": [
+          {
+            "case": "4k",
+            "iter": 0,
+            "open_us": 10000,
+            "write_us": 12000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 2000,
+            "read_us": 4000
+          },
+          {
+            "case": "4k",
+            "iter": 1,
+            "open_us": 6000,
+            "write_us": 6000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 2000,
+            "read_us": 3000
+          },
+          {
+            "case": "4k",
+            "iter": 2,
+            "open_us": 7000,
+            "write_us": 6000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 2000,
+            "read_us": 3000
+          },
+          {
+            "case": "4k",
+            "iter": 3,
+            "open_us": 7000,
+            "write_us": 7000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 3000,
+            "read_us": 2000
+          },
+          {
+            "case": "4k",
+            "iter": 4,
+            "open_us": 7000,
+            "write_us": 5000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 3000,
+            "read_us": 2000
+          }
+        ],
+        "1m": [
+          {
+            "case": "1m",
+            "iter": 0,
+            "open_us": 6000,
+            "write_us": 455000,
+            "fsync_us": 0,
+            "reopen_us": 3000,
+            "read_us": 309000
+          },
+          {
+            "case": "1m",
+            "iter": 1,
+            "open_us": 6000,
+            "write_us": 459000,
+            "fsync_us": 0,
+            "reopen_us": 2000,
+            "read_us": 199000
+          },
+          {
+            "case": "1m",
+            "iter": 2,
+            "open_us": 12000,
+            "write_us": 427000,
+            "fsync_us": 0,
+            "reopen_us": 2000,
+            "read_us": 179000
+          }
+        ],
+        "files100": [
+          {
+            "create_write_close_us": 1978000,
+            "unlink_us": 657000,
+            "case": "files100"
+          }
+        ],
+        "getpid": [
+          {
+            "n": 1000,
+            "total_us": 8000,
+            "case": "getpid"
+          }
+        ],
+        "openreadclose": [
+          {
+            "n": 200,
+            "total_us": 883000,
+            "sink": 0,
+            "case": "openreadclose"
+          }
+        ],
+        "forkwait": [
+          {
+            "n": 20,
+            "total_us": 574000,
+            "case": "forkwait"
+          }
+        ],
+        "exec_hello": [
+          {
+            "n": 8,
+            "total_us": 512000,
+            "case": "exec_hello"
+          }
+        ]
+      },
+      "perfio_lines": [
+        "[PERFIO] start",
+        "[PERFIO] case=4k iter=0 open_us=10000 write_us=12000 fsync_us=0 close_us=0 reopen_us=2000 read_us=4000",
+        "[PERFIO] case=4k iter=1 open_us=6000 write_us=6000 fsync_us=0 close_us=0 reopen_us=2000 read_us=3000",
+        "[PERFIO] case=4k iter=2 open_us=7000 write_us=6000 fsync_us=0 close_us=0 reopen_us=2000 read_us=3000",
+        "[PERFIO] case=4k iter=3 open_us=7000 write_us=7000 fsync_us=0 close_us=0 reopen_us=3000 read_us=2000",
+        "[PERFIO] case=4k iter=4 open_us=7000 write_us=5000 fsync_us=0 close_us=0 reopen_us=3000 read_us=2000",
+        "[PERFIO] case=1m iter=0 open_us=6000 write_us=455000 fsync_us=0 reopen_us=3000 read_us=309000",
+        "[PERFIO] case=1m iter=1 open_us=6000 write_us=459000 fsync_us=0 reopen_us=2000 read_us=199000",
+        "[PERFIO] case=1m iter=2 open_us=12000 write_us=427000 fsync_us=0 reopen_us=2000 read_us=179000",
+        "[PERFIO] case=files100 create_write_close_us=1978000 unlink_us=657000",
+        "[PERFIO] case=getpid n=1000 total_us=8000",
+        "[PERFIO] case=openreadclose n=200 total_us=883000 sink=0",
+        "[PERFIO] case=forkwait n=20 total_us=574000",
+        "[PERFIO] case=exec_hello n=8 total_us=512000",
+        "[PERFIO] done"
+      ]
+    }
+  },
+  {
+    "run": 2,
+    "desktop": {
+      "ok": true,
+      "boot_to_desktop_ms": 2422.3,
+      "boot_phases": [
+        {
+          "phase": "cores",
+          "cumulative": 79489656,
+          "delta": 79489656,
+          "delta_m": 79.49
+        },
+        {
+          "phase": "hw_driver",
+          "cumulative": 103081942,
+          "delta": 23592286,
+          "delta_m": 23.59
+        },
+        {
+          "phase": "security",
+          "cumulative": 215326102,
+          "delta": 112244160,
+          "delta_m": 112.24
+        },
+        {
+          "phase": "fs",
+          "cumulative": 250803656,
+          "delta": 35477554,
+          "delta_m": 35.48
+        },
+        {
+          "phase": "net",
+          "cumulative": 551871448,
+          "delta": 301067792,
+          "delta_m": 301.07
+        },
+        {
+          "phase": "sys_service",
+          "cumulative": 560290298,
+          "delta": 8418850,
+          "delta_m": 8.42
+        },
+        {
+          "phase": "app_framework",
+          "cumulative": 630402578,
+          "delta": 70112280,
+          "delta_m": 70.11
+        }
+      ],
+      "apps": [
+        {
+          "app": "Terminal",
+          "ok": true,
+          "launch_pid": 6,
+          "app_pid": 104,
+          "target": "/bin/terminal_gui.elf",
+          "hmp_to_launch_ms": 101.4,
+          "launch_to_first_frame_ms": 698.2,
+          "total_ms": 799.5,
+          "attempts": 1
+        },
+        {
+          "app": "Files",
+          "ok": true,
+          "launch_pid": 8,
+          "app_pid": 106,
+          "target": "/bin/files_gui.elf",
+          "hmp_to_launch_ms": 98.9,
+          "launch_to_first_frame_ms": 909.9,
+          "total_ms": 1008.8,
+          "attempts": 1
+        },
+        {
+          "app": "Editor",
+          "ok": true,
+          "launch_pid": 9,
+          "app_pid": 107,
+          "target": "/bin/editor_gui.elf",
+          "hmp_to_launch_ms": 102.6,
+          "launch_to_first_frame_ms": 883.3,
+          "total_ms": 985.9,
+          "attempts": 1
+        }
+      ]
+    },
+    "io": {
+      "ok": true,
+      "cases": {
+        "4k": [
+          {
+            "case": "4k",
+            "iter": 0,
+            "open_us": 15000,
+            "write_us": 10000,
+            "fsync_us": 1000,
+            "close_us": 0,
+            "reopen_us": 2000,
+            "read_us": 5000
+          },
+          {
+            "case": "4k",
+            "iter": 1,
+            "open_us": 7000,
+            "write_us": 5000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 3000,
+            "read_us": 3000
+          },
+          {
+            "case": "4k",
+            "iter": 2,
+            "open_us": 6000,
+            "write_us": 7000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 2000,
+            "read_us": 3000
+          },
+          {
+            "case": "4k",
+            "iter": 3,
+            "open_us": 8000,
+            "write_us": 5000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 3000,
+            "read_us": 2000
+          },
+          {
+            "case": "4k",
+            "iter": 4,
+            "open_us": 6000,
+            "write_us": 6000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 3000,
+            "read_us": 4000
+          }
+        ],
+        "1m": [
+          {
+            "case": "1m",
+            "iter": 0,
+            "open_us": 7000,
+            "write_us": 576000,
+            "fsync_us": 0,
+            "reopen_us": 3000,
+            "read_us": 206000
+          },
+          {
+            "case": "1m",
+            "iter": 1,
+            "open_us": 7000,
+            "write_us": 524000,
+            "fsync_us": 0,
+            "reopen_us": 2000,
+            "read_us": 172000
+          },
+          {
+            "case": "1m",
+            "iter": 2,
+            "open_us": 6000,
+            "write_us": 403000,
+            "fsync_us": 0,
+            "reopen_us": 2000,
+            "read_us": 341000
+          }
+        ],
+        "files100": [
+          {
+            "create_write_close_us": 2002000,
+            "unlink_us": 529000,
+            "case": "files100"
+          }
+        ],
+        "getpid": [
+          {
+            "n": 1000,
+            "total_us": 7000,
+            "case": "getpid"
+          }
+        ],
+        "openreadclose": [
+          {
+            "n": 200,
+            "total_us": 845000,
+            "sink": 0,
+            "case": "openreadclose"
+          }
+        ],
+        "forkwait": [
+          {
+            "n": 20,
+            "total_us": 532000,
+            "case": "forkwait"
+          }
+        ],
+        "exec_hello": [
+          {
+            "n": 8,
+            "total_us": 477000,
+            "case": "exec_hello"
+          }
+        ]
+      },
+      "perfio_lines": [
+        "[PERFIO] start",
+        "[PERFIO] case=4k iter=0 open_us=15000 write_us=10000 fsync_us=1000 close_us=0 reopen_us=2000 read_us=5000",
+        "[PERFIO] case=4k iter=1 open_us=7000 write_us=5000 fsync_us=0 close_us=0 reopen_us=3000 read_us=3000",
+        "[PERFIO] case=4k iter=2 open_us=6000 write_us=7000 fsync_us=0 close_us=0 reopen_us=2000 read_us=3000",
+        "[PERFIO] case=4k iter=3 open_us=8000 write_us=5000 fsync_us=0 close_us=0 reopen_us=3000 read_us=2000",
+        "[PERFIO] case=4k iter=4 open_us=6000 write_us=6000 fsync_us=0 close_us=0 reopen_us=3000 read_us=4000",
+        "[PERFIO] case=1m iter=0 open_us=7000 write_us=576000 fsync_us=0 reopen_us=3000 read_us=206000",
+        "[PERFIO] case=1m iter=1 open_us=7000 write_us=524000 fsync_us=0 reopen_us=2000 read_us=172000",
+        "[PERFIO] case=1m iter=2 open_us=6000 write_us=403000 fsync_us=0 reopen_us=2000 read_us=341000",
+        "[PERFIO] case=files100 create_write_close_us=2002000 unlink_us=529000",
+        "[PERFIO] case=getpid n=1000 total_us=7000",
+        "[PERFIO] case=openreadclose n=200 total_us=845000 sink=0",
+        "[PERFIO] case=forkwait n=20 total_us=532000",
+        "[PERFIO] case=exec_hello n=8 total_us=477000",
+        "[PERFIO] done"
+      ]
+    }
+  },
+  {
+    "run": 3,
+    "desktop": {
+      "ok": true,
+      "boot_to_desktop_ms": 2192.5,
+      "boot_phases": [
+        {
+          "phase": "cores",
+          "cumulative": 68728412,
+          "delta": 68728412,
+          "delta_m": 68.73
+        },
+        {
+          "phase": "hw_driver",
+          "cumulative": 89984332,
+          "delta": 21255920,
+          "delta_m": 21.26
+        },
+        {
+          "phase": "security",
+          "cumulative": 191293402,
+          "delta": 101309070,
+          "delta_m": 101.31
+        },
+        {
+          "phase": "fs",
+          "cumulative": 226613876,
+          "delta": 35320474,
+          "delta_m": 35.32
+        },
+        {
+          "phase": "net",
+          "cumulative": 501158818,
+          "delta": 274544942,
+          "delta_m": 274.54
+        },
+        {
+          "phase": "sys_service",
+          "cumulative": 510622454,
+          "delta": 9463636,
+          "delta_m": 9.46
+        },
+        {
+          "phase": "app_framework",
+          "cumulative": 579935266,
+          "delta": 69312812,
+          "delta_m": 69.31
+        }
+      ],
+      "apps": [
+        {
+          "app": "Terminal",
+          "ok": true,
+          "launch_pid": 6,
+          "app_pid": 104,
+          "target": "/bin/terminal_gui.elf",
+          "hmp_to_launch_ms": 96.3,
+          "launch_to_first_frame_ms": 581.5,
+          "total_ms": 677.9,
+          "attempts": 1
+        },
+        {
+          "app": "Files",
+          "ok": true,
+          "launch_pid": 8,
+          "app_pid": 106,
+          "target": "/bin/files_gui.elf",
+          "hmp_to_launch_ms": 90.4,
+          "launch_to_first_frame_ms": 939.0,
+          "total_ms": 1029.4,
+          "attempts": 1
+        },
+        {
+          "app": "Editor",
+          "ok": true,
+          "launch_pid": 9,
+          "app_pid": 107,
+          "target": "/bin/editor_gui.elf",
+          "hmp_to_launch_ms": 126.3,
+          "launch_to_first_frame_ms": 804.7,
+          "total_ms": 931.0,
+          "attempts": 1
+        }
+      ]
+    },
+    "io": {
+      "ok": true,
+      "cases": {
+        "4k": [
+          {
+            "case": "4k",
+            "iter": 0,
+            "open_us": 8000,
+            "write_us": 7000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 4000,
+            "read_us": 4000
+          },
+          {
+            "case": "4k",
+            "iter": 1,
+            "open_us": 7000,
+            "write_us": 5000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 2000,
+            "read_us": 3000
+          },
+          {
+            "case": "4k",
+            "iter": 2,
+            "open_us": 6000,
+            "write_us": 5000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 2000,
+            "read_us": 3000
+          },
+          {
+            "case": "4k",
+            "iter": 3,
+            "open_us": 6000,
+            "write_us": 5000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 2000,
+            "read_us": 3000
+          },
+          {
+            "case": "4k",
+            "iter": 4,
+            "open_us": 7000,
+            "write_us": 5000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 2000,
+            "read_us": 3000
+          }
+        ],
+        "1m": [
+          {
+            "case": "1m",
+            "iter": 0,
+            "open_us": 6000,
+            "write_us": 427000,
+            "fsync_us": 0,
+            "reopen_us": 2000,
+            "read_us": 176000
+          },
+          {
+            "case": "1m",
+            "iter": 1,
+            "open_us": 6000,
+            "write_us": 479000,
+            "fsync_us": 0,
+            "reopen_us": 3000,
+            "read_us": 168000
+          },
+          {
+            "case": "1m",
+            "iter": 2,
+            "open_us": 9000,
+            "write_us": 459000,
+            "fsync_us": 0,
+            "reopen_us": 2000,
+            "read_us": 172000
+          }
+        ],
+        "files100": [
+          {
+            "create_write_close_us": 1981000,
+            "unlink_us": 572000,
+            "case": "files100"
+          }
+        ],
+        "getpid": [
+          {
+            "n": 1000,
+            "total_us": 8000,
+            "case": "getpid"
+          }
+        ],
+        "openreadclose": [
+          {
+            "n": 200,
+            "total_us": 812000,
+            "sink": 0,
+            "case": "openreadclose"
+          }
+        ],
+        "forkwait": [
+          {
+            "n": 20,
+            "total_us": 583000,
+            "case": "forkwait"
+          }
+        ],
+        "exec_hello": [
+          {
+            "n": 8,
+            "total_us": 477000,
+            "case": "exec_hello"
+          }
+        ]
+      },
+      "perfio_lines": [
+        "[PERFIO] start",
+        "[PERFIO] case=4k iter=0 open_us=8000 write_us=7000 fsync_us=0 close_us=0 reopen_us=4000 read_us=4000",
+        "[PERFIO] case=4k iter=1 open_us=7000 write_us=5000 fsync_us=0 close_us=0 reopen_us=2000 read_us=3000",
+        "[PERFIO] case=4k iter=2 open_us=6000 write_us=5000 fsync_us=0 close_us=0 reopen_us=2000 read_us=3000",
+        "[PERFIO] case=4k iter=3 open_us=6000 write_us=5000 fsync_us=0 close_us=0 reopen_us=2000 read_us=3000",
+        "[PERFIO] case=4k iter=4 open_us=7000 write_us=5000 fsync_us=0 close_us=0 reopen_us=2000 read_us=3000",
+        "[PERFIO] case=1m iter=0 open_us=6000 write_us=427000 fsync_us=0 reopen_us=2000 read_us=176000",
+        "[PERFIO] case=1m iter=1 open_us=6000 write_us=479000 fsync_us=0 reopen_us=3000 read_us=168000",
+        "[PERFIO] case=1m iter=2 open_us=9000 write_us=459000 fsync_us=0 reopen_us=2000 read_us=172000",
+        "[PERFIO] case=files100 create_write_close_us=1981000 unlink_us=572000",
+        "[PERFIO] case=getpid n=1000 total_us=8000",
+        "[PERFIO] case=openreadclose n=200 total_us=812000 sink=0",
+        "[PERFIO] case=forkwait n=20 total_us=583000",
+        "[PERFIO] case=exec_hello n=8 total_us=477000",
+        "[PERFIO] done"
+      ]
+    }
+  },
+  {
+    "run": 4,
+    "desktop": {
+      "ok": true,
+      "boot_to_desktop_ms": 2352.0,
+      "boot_phases": [
+        {
+          "phase": "cores",
+          "cumulative": 68819440,
+          "delta": 68819440,
+          "delta_m": 68.82
+        },
+        {
+          "phase": "hw_driver",
+          "cumulative": 88942328,
+          "delta": 20122888,
+          "delta_m": 20.12
+        },
+        {
+          "phase": "security",
+          "cumulative": 185730140,
+          "delta": 96787812,
+          "delta_m": 96.79
+        },
+        {
+          "phase": "fs",
+          "cumulative": 221133036,
+          "delta": 35402896,
+          "delta_m": 35.4
+        },
+        {
+          "phase": "net",
+          "cumulative": 488103674,
+          "delta": 266970638,
+          "delta_m": 266.97
+        },
+        {
+          "phase": "sys_service",
+          "cumulative": 496032912,
+          "delta": 7929238,
+          "delta_m": 7.93
+        },
+        {
+          "phase": "app_framework",
+          "cumulative": 560458182,
+          "delta": 64425270,
+          "delta_m": 64.43
+        }
+      ],
+      "apps": [
+        {
+          "app": "Terminal",
+          "ok": true,
+          "launch_pid": 6,
+          "app_pid": 104,
+          "target": "/bin/terminal_gui.elf",
+          "hmp_to_launch_ms": 89.4,
+          "launch_to_first_frame_ms": 635.3,
+          "total_ms": 724.7,
+          "attempts": 1
+        },
+        {
+          "app": "Files",
+          "ok": true,
+          "launch_pid": 8,
+          "app_pid": 106,
+          "target": "/bin/files_gui.elf",
+          "hmp_to_launch_ms": 92.6,
+          "launch_to_first_frame_ms": 870.2,
+          "total_ms": 962.9,
+          "attempts": 1
+        },
+        {
+          "app": "Editor",
+          "ok": true,
+          "launch_pid": 9,
+          "app_pid": 107,
+          "target": "/bin/editor_gui.elf",
+          "hmp_to_launch_ms": 95.0,
+          "launch_to_first_frame_ms": 765.7,
+          "total_ms": 860.7,
+          "attempts": 1
+        }
+      ]
+    },
+    "io": {
+      "ok": true,
+      "cases": {
+        "4k": [
+          {
+            "case": "4k",
+            "iter": 0,
+            "open_us": 13000,
+            "write_us": 8000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 3000,
+            "read_us": 4000
+          },
+          {
+            "case": "4k",
+            "iter": 1,
+            "open_us": 8000,
+            "write_us": 7000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 2000,
+            "read_us": 3000
+          },
+          {
+            "case": "4k",
+            "iter": 2,
+            "open_us": 9000,
+            "write_us": 9000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 3000,
+            "read_us": 2000
+          },
+          {
+            "case": "4k",
+            "iter": 3,
+            "open_us": 8000,
+            "write_us": 7000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 4000,
+            "read_us": 3000
+          },
+          {
+            "case": "4k",
+            "iter": 4,
+            "open_us": 8000,
+            "write_us": 7000,
+            "fsync_us": 1000,
+            "close_us": 0,
+            "reopen_us": 3000,
+            "read_us": 3000
+          }
+        ],
+        "1m": [
+          {
+            "case": "1m",
+            "iter": 0,
+            "open_us": 8000,
+            "write_us": 627000,
+            "fsync_us": 0,
+            "reopen_us": 2000,
+            "read_us": 187000
+          },
+          {
+            "case": "1m",
+            "iter": 1,
+            "open_us": 6000,
+            "write_us": 430000,
+            "fsync_us": 0,
+            "reopen_us": 3000,
+            "read_us": 179000
+          },
+          {
+            "case": "1m",
+            "iter": 2,
+            "open_us": 9000,
+            "write_us": 375000,
+            "fsync_us": 0,
+            "reopen_us": 3000,
+            "read_us": 171000
+          }
+        ],
+        "files100": [
+          {
+            "create_write_close_us": 1979000,
+            "unlink_us": 549000,
+            "case": "files100"
+          }
+        ],
+        "getpid": [
+          {
+            "n": 1000,
+            "total_us": 8000,
+            "case": "getpid"
+          }
+        ],
+        "openreadclose": [
+          {
+            "n": 200,
+            "total_us": 835000,
+            "sink": 0,
+            "case": "openreadclose"
+          }
+        ],
+        "forkwait": [
+          {
+            "n": 20,
+            "total_us": 571000,
+            "case": "forkwait"
+          }
+        ],
+        "exec_hello": [
+          {
+            "n": 8,
+            "total_us": 509000,
+            "case": "exec_hello"
+          }
+        ]
+      },
+      "perfio_lines": [
+        "[PERFIO] start",
+        "[PERFIO] case=4k iter=0 open_us=13000 write_us=8000 fsync_us=0 close_us=0 reopen_us=3000 read_us=4000",
+        "[PERFIO] case=4k iter=1 open_us=8000 write_us=7000 fsync_us=0 close_us=0 reopen_us=2000 read_us=3000",
+        "[PERFIO] case=4k iter=2 open_us=9000 write_us=9000 fsync_us=0 close_us=0 reopen_us=3000 read_us=2000",
+        "[PERFIO] case=4k iter=3 open_us=8000 write_us=7000 fsync_us=0 close_us=0 reopen_us=4000 read_us=3000",
+        "[PERFIO] case=4k iter=4 open_us=8000 write_us=7000 fsync_us=1000 close_us=0 reopen_us=3000 read_us=3000",
+        "[PERFIO] case=1m iter=0 open_us=8000 write_us=627000 fsync_us=0 reopen_us=2000 read_us=187000",
+        "[PERFIO] case=1m iter=1 open_us=6000 write_us=430000 fsync_us=0 reopen_us=3000 read_us=179000",
+        "[PERFIO] case=1m iter=2 open_us=9000 write_us=375000 fsync_us=0 reopen_us=3000 read_us=171000",
+        "[PERFIO] case=files100 create_write_close_us=1979000 unlink_us=549000",
+        "[PERFIO] case=getpid n=1000 total_us=8000",
+        "[PERFIO] case=openreadclose n=200 total_us=835000 sink=0",
+        "[PERFIO] case=forkwait n=20 total_us=571000",
+        "[PERFIO] case=exec_hello n=8 total_us=509000",
+        "[PERFIO] done"
+      ]
+    }
+  },
+  {
+    "run": 5,
+    "desktop": {
+      "ok": true,
+      "boot_to_desktop_ms": 2388.3,
+      "boot_phases": [
+        {
+          "phase": "cores",
+          "cumulative": 71262224,
+          "delta": 71262224,
+          "delta_m": 71.26
+        },
+        {
+          "phase": "hw_driver",
+          "cumulative": 90727122,
+          "delta": 19464898,
+          "delta_m": 19.46
+        },
+        {
+          "phase": "security",
+          "cumulative": 192695722,
+          "delta": 101968600,
+          "delta_m": 101.97
+        },
+        {
+          "phase": "fs",
+          "cumulative": 228563642,
+          "delta": 35867920,
+          "delta_m": 35.87
+        },
+        {
+          "phase": "net",
+          "cumulative": 512130906,
+          "delta": 283567264,
+          "delta_m": 283.57
+        },
+        {
+          "phase": "sys_service",
+          "cumulative": 518986782,
+          "delta": 6855876,
+          "delta_m": 6.86
+        },
+        {
+          "phase": "app_framework",
+          "cumulative": 568409420,
+          "delta": 49422638,
+          "delta_m": 49.42
+        }
+      ],
+      "apps": [
+        {
+          "app": "Terminal",
+          "ok": true,
+          "launch_pid": 6,
+          "app_pid": 104,
+          "target": "/bin/terminal_gui.elf",
+          "hmp_to_launch_ms": 89.8,
+          "launch_to_first_frame_ms": 574.9,
+          "total_ms": 664.7,
+          "attempts": 1
+        },
+        {
+          "app": "Files",
+          "ok": true,
+          "launch_pid": 8,
+          "app_pid": 106,
+          "target": "/bin/files_gui.elf",
+          "hmp_to_launch_ms": 94.4,
+          "launch_to_first_frame_ms": 852.9,
+          "total_ms": 947.4,
+          "attempts": 1
+        },
+        {
+          "app": "Editor",
+          "ok": true,
+          "launch_pid": 9,
+          "app_pid": 107,
+          "target": "/bin/editor_gui.elf",
+          "hmp_to_launch_ms": 104.6,
+          "launch_to_first_frame_ms": 861.9,
+          "total_ms": 966.5,
+          "attempts": 1
+        }
+      ]
+    },
+    "io": {
+      "ok": true,
+      "cases": {
+        "4k": [
+          {
+            "case": "4k",
+            "iter": 0,
+            "open_us": 7000,
+            "write_us": 7000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 3000,
+            "read_us": 3000
+          },
+          {
+            "case": "4k",
+            "iter": 1,
+            "open_us": 6000,
+            "write_us": 7000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 2000,
+            "read_us": 3000
+          },
+          {
+            "case": "4k",
+            "iter": 2,
+            "open_us": 6000,
+            "write_us": 6000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 2000,
+            "read_us": 2000
+          },
+          {
+            "case": "4k",
+            "iter": 3,
+            "open_us": 6000,
+            "write_us": 6000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 2000,
+            "read_us": 2000
+          },
+          {
+            "case": "4k",
+            "iter": 4,
+            "open_us": 6000,
+            "write_us": 6000,
+            "fsync_us": 0,
+            "close_us": 0,
+            "reopen_us": 2000,
+            "read_us": 3000
+          }
+        ],
+        "1m": [
+          {
+            "case": "1m",
+            "iter": 0,
+            "open_us": 7000,
+            "write_us": 408000,
+            "fsync_us": 0,
+            "reopen_us": 3000,
+            "read_us": 176000
+          },
+          {
+            "case": "1m",
+            "iter": 1,
+            "open_us": 6000,
+            "write_us": 419000,
+            "fsync_us": 0,
+            "reopen_us": 2000,
+            "read_us": 401000
+          },
+          {
+            "case": "1m",
+            "iter": 2,
+            "open_us": 7000,
+            "write_us": 382000,
+            "fsync_us": 0,
+            "reopen_us": 3000,
+            "read_us": 175000
+          }
+        ],
+        "files100": [
+          {
+            "create_write_close_us": 2032000,
+            "unlink_us": 561000,
+            "case": "files100"
+          }
+        ],
+        "getpid": [
+          {
+            "n": 1000,
+            "total_us": 7000,
+            "case": "getpid"
+          }
+        ],
+        "openreadclose": [
+          {
+            "n": 200,
+            "total_us": 833000,
+            "sink": 0,
+            "case": "openreadclose"
+          }
+        ],
+        "forkwait": [
+          {
+            "n": 20,
+            "total_us": 556000,
+            "case": "forkwait"
+          }
+        ],
+        "exec_hello": [
+          {
+            "n": 8,
+            "total_us": 513000,
+            "case": "exec_hello"
+          }
+        ]
+      },
+      "perfio_lines": [
+        "[PERFIO] start",
+        "[PERFIO] case=4k iter=0 open_us=7000 write_us=7000 fsync_us=0 close_us=0 reopen_us=3000 read_us=3000",
+        "[PERFIO] case=4k iter=1 open_us=6000 write_us=7000 fsync_us=0 close_us=0 reopen_us=2000 read_us=3000",
+        "[PERFIO] case=4k iter=2 open_us=6000 write_us=6000 fsync_us=0 close_us=0 reopen_us=2000 read_us=2000",
+        "[PERFIO] case=4k iter=3 open_us=6000 write_us=6000 fsync_us=0 close_us=0 reopen_us=2000 read_us=2000",
+        "[PERFIO] case=4k iter=4 open_us=6000 write_us=6000 fsync_us=0 close_us=0 reopen_us=2000 read_us=3000",
+        "[PERFIO] case=1m iter=0 open_us=7000 write_us=408000 fsync_us=0 reopen_us=3000 read_us=176000",
+        "[PERFIO] case=1m iter=1 open_us=6000 write_us=419000 fsync_us=0 reopen_us=2000 read_us=401000",
+        "[PERFIO] case=1m iter=2 open_us=7000 write_us=382000 fsync_us=0 reopen_us=3000 read_us=175000",
+        "[PERFIO] case=files100 create_write_close_us=2032000 unlink_us=561000",
+        "[PERFIO] case=getpid n=1000 total_us=7000",
+        "[PERFIO] case=openreadclose n=200 total_us=833000 sink=0",
+        "[PERFIO] case=forkwait n=20 total_us=556000",
+        "[PERFIO] case=exec_hello n=8 total_us=513000",
+        "[PERFIO] done"
+      ]
+    }
+  }
+]

@@ -1,0 +1,11 @@
+[VERIFY] chunk=65536 rc=0 len=1048576 hash=b3d03e42c4ef0383 expect=b3d03e42c4ef0383 OK
+[VERIFY] chunk=4096 rc=0 len=1048576 hash=b3d03e42c4ef0383 expect=b3d03e42c4ef0383 OK
+[VERIFY] chunk=8192 rc=0 len=1048576 hash=b3d03e42c4ef0383 expect=b3d03e42c4ef0383 OK
+[VERIFY] chunk=12345 rc=0 len=1048576 hash=b3d03e42c4ef0383 expect=b3d03e42c4ef0383 OK
+[VERIFY] udesk rc=0 len=421584 hash=88fa20c1c0c3aa1c
+[VERIFY] cjk rc=0 len=678624 hash=08c31241d452ba06
+[VERIFY] file=/bin/files_gui.elf rc=0 len=210312 hash=42f577c589872e2e
+[VERIFY] file=/bin/terminal_gui.elf rc=0 len=104960 hash=61be2ff786968464
+[VERIFY] file=/bin/editor_gui.elf rc=0 len=96400 hash=2934202deef60692
+[VERIFY] file=/bin/hello.elf rc=0 len=9752 hash=35b63b3cbf948abd
+[VERIFY] file=/usr/share/wallpapers/wallpaper.png rc=0 len=29667 hash=85d065d3c1654e15
