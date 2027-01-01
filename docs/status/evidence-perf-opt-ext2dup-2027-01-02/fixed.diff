@@ -1,0 +1,45 @@
+diff --git a/kernel/arch/x86_64/ext2_64.c b/kernel/arch/x86_64/ext2_64.c
+index 30a2dc2f..b0e12543 100644
+--- a/kernel/arch/x86_64/ext2_64.c
++++ b/kernel/arch/x86_64/ext2_64.c
+@@ -130,7 +130,10 @@ static void ext2_cache_init(void)
+     for (int ci = 0; ci < EXT2_CACHE_SLOTS; ci++) {
+         ext2_cache[ci].block = 0xFFFFFFFF;
+         ext2_cache[ci].lru = 0;
+-        ext2_cache[ci].data = (uint8_t *)kmalloc(EXT2_MAX_BLOCK_SIZE);
++        /* P1-2: init/mount 可能先后各调一次；只重置状态，数据页只分配
++         * 一次，避免重复 512 次 kmalloc 与 2MB 堆泄漏。 */
++        if (!ext2_cache[ci].data)
++            ext2_cache[ci].data = (uint8_t *)kmalloc(EXT2_MAX_BLOCK_SIZE);
+     }
+     ext2_cache_hits = 0;
+     ext2_cache_misses = 0;
+@@ -690,16 +693,6 @@ int ext2_64_init(void)
+         vga_puts(" drive\n");
+     }
+ 
+-    /* V0.13.49 修复: init 路径未初始化块缓存(V0.13.48 的缓存初始化只在 mount, 导致 data=NULL) */
+-    {
+-        extern void *kmalloc(uint64_t size);
+-        for (int ci = 0; ci < EXT2_CACHE_SLOTS; ci++) {
+-            ext2_cache[ci].block = 0xFFFFFFFF;
+-            ext2_cache[ci].lru = 0;
+-            ext2_cache[ci].data = (uint8_t *)kmalloc(EXT2_MAX_BLOCK_SIZE);
+-        }
+-    }
+-
+     if (!found) {
+         vga_puts("[EXT2_64] ERROR: No ext2 filesystem found\n");
+         return -1;
+@@ -711,7 +704,10 @@ int ext2_64_init(void)
+         return -1;
+     }
+ 
+-    /* V0.13.49: 缓存初始化（此前 init 路径缺失导致缓存 data=NULL, 命中返回全0） */
++    /* P1-2: 只在这里初始化一次块缓存。旧代码先在 init 开头手写 512 次
++     * kmalloc，随后这里又调 ext2_cache_init() 再分配 512 次并覆盖指针，
++     * 每次启动白做 512 次分配且泄漏 2MB 堆；ext2_cache_init() 现在只给
++     * 未分配槽位分配数据页，并清理块号/统计状态。 */
+     ext2_cache_init();
+ 
+     ext2_block_size = 1024 << ext2_sb.s_log_block_size;

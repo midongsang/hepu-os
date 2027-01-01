@@ -1,0 +1,11 @@
+# 启动 net 阶段子区间（5cc58195 + 临时串口 [BOOTSUB] 标记，仅诊断构建，不进入产品代码）
+# 来源：/tmp/hepu-bootsub 的 /tmp/bootsub-out/run1/serial-desk.ts.log
+net_begin->ext2_init: 29.0 ms
+ext2_init->event_save: 2.0 ms
+event_save->expand: 0.0 ms
+expand->part_mount: 1.0 ms
+part_mount->mempress: 0.0 ms
+mempress->rtl8139: 1.0 ms
+rtl8139->gfx_ttf: 9.0 ms
+gfx_ttf->csprng: 0.0 ms
+# 关键：ext2_64_init 约 29ms，占 net 阶段约 2/3；后续修复见 fixed.diff

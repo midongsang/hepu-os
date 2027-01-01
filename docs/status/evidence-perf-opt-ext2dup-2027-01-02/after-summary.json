@@ -1,0 +1,94 @@
+{
+  "image": "/tmp/ext2dup-perf.img",
+  "image_sha256": "d3c5d938dea91979f36a73e92cfceab85a87bf77501ba41f0fb3fdaea9d9e91d",
+  "smp": 2,
+  "qemu": "/home/user/Doubao/chats/38462344005044482/.toolchain/pkg/root2/usr/bin/qemu-system-x86_64",
+  "runs": 5,
+  "summary": {
+    "runs_ok": 5,
+    "runs_total": 5,
+    "boot_to_desktop_ms": {
+      "values": [
+        1126.1,
+        1009.3,
+        1076.0,
+        1033.5,
+        1062.3
+      ],
+      "median": 1062.3
+    },
+    "boot_phase_delta_median_m": {
+      "cores": 66.49,
+      "hw_driver": 15.94,
+      "security": 83.97,
+      "fs": 31.57,
+      "net": 73.88,
+      "sys_service": 5.96,
+      "app_framework": 43.48
+    },
+    "app_launch_to_first_frame_ms": {
+      "Terminal": {
+        "values": [
+          186.4,
+          183.4,
+          200.2,
+          193.8,
+          210.2
+        ],
+        "median": 193.8
+      },
+      "Files": {
+        "values": [
+          225.0,
+          227.0,
+          223.4,
+          226.0,
+          235.3
+        ],
+        "median": 226.0
+      },
+      "Editor": {
+        "values": [
+          222.7,
+          247.5,
+          232.6,
+          214.5,
+          258.2
+        ],
+        "median": 232.6
+      }
+    },
+    "io_median": {
+      "4k": {
+        "open_us": 1000,
+        "write_us": 1000,
+        "fsync_us": 0,
+        "reopen_us": 0,
+        "read_us": 1000
+      },
+      "1m": {
+        "open_us": 1000,
+        "write_us": 30000,
+        "fsync_us": 0,
+        "reopen_us": 1000,
+        "read_us": 10000
+      },
+      "files100": {
+        "create_write_close_us": 256000,
+        "unlink_us": 50000
+      },
+      "getpid": {
+        "total_us": 3000
+      },
+      "openreadclose": {
+        "total_us": 160000
+      },
+      "forkwait": {
+        "total_us": 432000
+      },
+      "exec_hello": {
+        "total_us": 376000
+      }
+    }
+  }
+}

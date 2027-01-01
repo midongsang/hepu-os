@@ -1,0 +1,10 @@
+before kernel sha256: 390845358f9d7a057c4c9fbc27d2a820e4a9339a4f63ddb6dcebb35da8e31822
+after kernel sha256: 280443ce9cb7cda2ee58d5aeec9e94647cc232ed68174bfa386895accb752c60
+before kernel size: 1072248
+after kernel size: 1072184
+before single img sha256: 18ce3a85ce6a83be2b52c6185f8a046e28ca5a016907d4ae8df36f2fa0ffc577
+after single img sha256: c7a676d540bd41703f6df8890dcd12bd17fd12a812a6636ab53c1753c9525f96
+before perf img sha256: 944a6bb6dd370be35a62f0aa558e58db98b6fb0d61bbb93d0d6828519a9c7b84
+after perf img sha256: d3c5d938dea91979f36a73e92cfceab85a87bf77501ba41f0fb3fdaea9d9e91d
+warnings before kernel/user: 26/3
+warnings after kernel/user: 26/3

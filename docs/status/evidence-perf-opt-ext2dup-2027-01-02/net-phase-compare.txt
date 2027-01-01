@@ -1,0 +1,6 @@
+before(5cc58195)
+  fs->net wall_ms: [42.0, 41.0, 42.0, 40.0, 56.0] median 42.0
+  net cycles_M: [107.6, 106.5, 108.7, 103.2, 144.2] median 107.6
+after(ext2dup)
+  fs->net wall_ms: [28.0, 28.0, 29.0, 28.0, 30.0] median 28.0
+  net cycles_M: [73.9, 73.1, 77.8, 72.9, 78.5] median 73.9
