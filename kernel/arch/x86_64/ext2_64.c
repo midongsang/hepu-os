@@ -1168,6 +1168,17 @@ static int ext2_write_block(uint32_t block, const uint8_t *buffer)
     return r;
 }
 
+/* 2027-01-01 性能：写路径延迟刷新的间接块（dirty block）统一落盘。
+ * 旧实现对每个新分配的数据块都重写一遍间接块（1MB 写放大成 ~4000 个
+ * 扇区写），现在一个 write 只刷一次。 */
+static int ext2_flush_meta_block(uint32_t block, const uint8_t *buf, int *dirty)
+{
+    if (!*dirty) return 0;
+    if (ext2_write_block(block, buf) != 0) return -1;
+    *dirty = 0;
+    return 0;
+}
+
 /* 分配一个空闲块 */
 static uint32_t ext2_alloc_block(void)
 {
@@ -1898,6 +1909,8 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
     int indirect_loaded = 0;
     int dbl_indirect_loaded = 0;
     int tri_indirect_loaded = 0;
+    int indirect_dirty = 0, dbl_dirty = 0, tri_dirty = 0;
+    uint32_t indirect_dirty_blk = 0, dbl_dirty_blk = 0, tri_dirty_blk = 0;
     uint32_t current_dbl_idx = 0xFFFFFFFF;
     uint32_t current_tri_idx = 0xFFFFFFFF;
 
@@ -1917,18 +1930,22 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
                 inode.i_block[12] = ext2_alloc_block();
                 if (inode.i_block[12] == 0) break;
                 memset(indirect_buf, 0, bs);
-                ext2_write_block(inode.i_block[12], indirect_buf);
                 indirect_loaded = 1;
+                indirect_dirty_blk = inode.i_block[12];
+                indirect_dirty = 1;
             }
             if (!indirect_loaded) {
                 if (ext2_read_block(inode.i_block[12], indirect_buf) != 0) break;
                 indirect_loaded = 1;
+                indirect_dirty_blk = inode.i_block[12];
+                indirect_dirty = 0;
             }
             uint32_t *entries = (uint32_t *)indirect_buf;
             if (entries[idx] == 0) {
                 entries[idx] = ext2_alloc_block();
                 if (entries[idx] == 0) break;
-                ext2_write_block(inode.i_block[12], indirect_buf);
+                indirect_dirty_blk = inode.i_block[12];
+                indirect_dirty = 1;
             }
             block_num = entries[idx];
         } else if (b < 12 + ppb + ppb * ppb) {
@@ -1940,30 +1957,40 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
                 inode.i_block[13] = ext2_alloc_block();
                 if (inode.i_block[13] == 0) break;
                 memset(dbl_indirect_buf, 0, bs);
-                ext2_write_block(inode.i_block[13], dbl_indirect_buf);
                 dbl_indirect_loaded = 1;
+                dbl_dirty_blk = inode.i_block[13];
+                dbl_dirty = 1;
             }
             if (!dbl_indirect_loaded) {
                 if (ext2_read_block(inode.i_block[13], dbl_indirect_buf) != 0) break;
                 dbl_indirect_loaded = 1;
+                dbl_dirty_blk = inode.i_block[13];
+                dbl_dirty = 0;
             }
             uint32_t *dbl_entries = (uint32_t *)dbl_indirect_buf;
             if (dbl_entries[dbl_idx] == 0) {
+                if (ext2_flush_meta_block(indirect_dirty_blk, indirect_buf, &indirect_dirty) != 0) return -1;
                 dbl_entries[dbl_idx] = ext2_alloc_block();
                 if (dbl_entries[dbl_idx] == 0) break;
-                ext2_write_block(inode.i_block[13], dbl_indirect_buf);
+                dbl_dirty_blk = inode.i_block[13];
+                dbl_dirty = 1;
                 memset(indirect_buf, 0, bs);
-                ext2_write_block(dbl_entries[dbl_idx], indirect_buf);
+                indirect_dirty_blk = dbl_entries[dbl_idx];
+                indirect_dirty = 1;
                 current_dbl_idx = dbl_idx;
             } else if (current_dbl_idx != dbl_idx) {
+                if (ext2_flush_meta_block(indirect_dirty_blk, indirect_buf, &indirect_dirty) != 0) return -1;
                 if (ext2_read_block(dbl_entries[dbl_idx], indirect_buf) != 0) break;
+                indirect_dirty_blk = dbl_entries[dbl_idx];
+                indirect_dirty = 0;
                 current_dbl_idx = dbl_idx;
             }
             uint32_t *sing_entries = (uint32_t *)indirect_buf;
             if (sing_entries[sing_idx] == 0) {
                 sing_entries[sing_idx] = ext2_alloc_block();
                 if (sing_entries[sing_idx] == 0) break;
-                ext2_write_block(dbl_entries[dbl_idx], indirect_buf);
+                indirect_dirty_blk = dbl_entries[dbl_idx];
+                indirect_dirty = 1;
             }
             block_num = sing_entries[sing_idx];
         } else {
@@ -1976,44 +2003,62 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
                 inode.i_block[14] = ext2_alloc_block();
                 if (inode.i_block[14] == 0) break;
                 memset(tri_indirect_buf, 0, bs);
-                ext2_write_block(inode.i_block[14], tri_indirect_buf);
                 tri_indirect_loaded = 1;
+                tri_dirty_blk = inode.i_block[14];
+                tri_dirty = 1;
             }
             if (!tri_indirect_loaded) {
                 if (ext2_read_block(inode.i_block[14], tri_indirect_buf) != 0) break;
                 tri_indirect_loaded = 1;
+                tri_dirty_blk = inode.i_block[14];
+                tri_dirty = 0;
             }
             uint32_t *tri_entries = (uint32_t *)tri_indirect_buf;
             if (tri_entries[tri_idx] == 0) {
+                if (ext2_flush_meta_block(dbl_dirty_blk, dbl_indirect_buf, &dbl_dirty) != 0) return -1;
+                if (ext2_flush_meta_block(indirect_dirty_blk, indirect_buf, &indirect_dirty) != 0) return -1;
                 tri_entries[tri_idx] = ext2_alloc_block();
                 if (tri_entries[tri_idx] == 0) break;
-                ext2_write_block(inode.i_block[14], tri_indirect_buf);
+                tri_dirty_blk = inode.i_block[14];
+                tri_dirty = 1;
                 memset(dbl_indirect_buf, 0, bs);
-                ext2_write_block(tri_entries[tri_idx], dbl_indirect_buf);
+                dbl_dirty_blk = tri_entries[tri_idx];
+                dbl_dirty = 1;
                 current_tri_idx = tri_idx;
                 current_dbl_idx = 0xFFFFFFFF;
             } else if (current_tri_idx != tri_idx) {
+                if (ext2_flush_meta_block(dbl_dirty_blk, dbl_indirect_buf, &dbl_dirty) != 0) return -1;
+                if (ext2_flush_meta_block(indirect_dirty_blk, indirect_buf, &indirect_dirty) != 0) return -1;
                 if (ext2_read_block(tri_entries[tri_idx], dbl_indirect_buf) != 0) break;
+                dbl_dirty_blk = tri_entries[tri_idx];
+                dbl_dirty = 0;
                 current_tri_idx = tri_idx;
                 current_dbl_idx = 0xFFFFFFFF;
             }
             uint32_t *dbl_entries = (uint32_t *)dbl_indirect_buf;
             if (dbl_entries[dbl_idx] == 0) {
+                if (ext2_flush_meta_block(indirect_dirty_blk, indirect_buf, &indirect_dirty) != 0) return -1;
                 dbl_entries[dbl_idx] = ext2_alloc_block();
                 if (dbl_entries[dbl_idx] == 0) break;
-                ext2_write_block(tri_entries[tri_idx], dbl_indirect_buf);
+                dbl_dirty_blk = tri_entries[tri_idx];
+                dbl_dirty = 1;
                 memset(indirect_buf, 0, bs);
-                ext2_write_block(dbl_entries[dbl_idx], indirect_buf);
+                indirect_dirty_blk = dbl_entries[dbl_idx];
+                indirect_dirty = 1;
                 current_dbl_idx = dbl_idx;
             } else if (current_dbl_idx != dbl_idx) {
+                if (ext2_flush_meta_block(indirect_dirty_blk, indirect_buf, &indirect_dirty) != 0) return -1;
                 if (ext2_read_block(dbl_entries[dbl_idx], indirect_buf) != 0) break;
+                indirect_dirty_blk = dbl_entries[dbl_idx];
+                indirect_dirty = 0;
                 current_dbl_idx = dbl_idx;
             }
             uint32_t *sing_entries = (uint32_t *)indirect_buf;
             if (sing_entries[sing_idx] == 0) {
                 sing_entries[sing_idx] = ext2_alloc_block();
                 if (sing_entries[sing_idx] == 0) break;
-                ext2_write_block(dbl_entries[dbl_idx], indirect_buf);
+                indirect_dirty_blk = dbl_entries[dbl_idx];
+                indirect_dirty = 1;
             }
             block_num = sing_entries[sing_idx];
         }
@@ -2040,10 +2085,28 @@ static int ext2_64_write_file_offset_inner(const char *path, const uint8_t *data
         if (ext2_write_block(block_num, block_buf) != 0) {
             /* 块没落盘：不能把这次写当成成功，否则调用方（swap）会释放
              * 仍只存在于内存的页。保留 inode 大小不变，交由调用方重试。 */
+            (void)ext2_flush_meta_block(indirect_dirty_blk, indirect_buf, &indirect_dirty);
+            (void)ext2_flush_meta_block(dbl_dirty_blk, dbl_indirect_buf, &dbl_dirty);
+            (void)ext2_flush_meta_block(tri_dirty_blk, tri_indirect_buf, &tri_dirty);
             if (alloc_batched) ext2_algo_alloc_end(&ext2_ctx);
             return -1;
         }
         blocks_written++;
+    }
+
+    /* 数据块写完后，按「低层间接表 → 高层间接表 → 位图/GDT → inode」顺序
+     * 落盘；每张间接表本次 write 只写一次（消除新块逐块重写间接表的放大）。 */
+    if (ext2_flush_meta_block(indirect_dirty_blk, indirect_buf, &indirect_dirty) != 0) {
+        if (alloc_batched) ext2_algo_alloc_end(&ext2_ctx);
+        return -1;
+    }
+    if (ext2_flush_meta_block(dbl_dirty_blk, dbl_indirect_buf, &dbl_dirty) != 0) {
+        if (alloc_batched) ext2_algo_alloc_end(&ext2_ctx);
+        return -1;
+    }
+    if (ext2_flush_meta_block(tri_dirty_blk, tri_indirect_buf, &tri_dirty) != 0) {
+        if (alloc_batched) ext2_algo_alloc_end(&ext2_ctx);
+        return -1;
     }
 
     if (alloc_batched) {

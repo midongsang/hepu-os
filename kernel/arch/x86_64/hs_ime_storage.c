@@ -79,6 +79,8 @@ int ide_ext2_mkdir(const char *path)
 
 int ide_ext2_sync(void)
 {
-    /* ext2_64_write_file 已在内部提交；这里保持旧 API 的幂等语义。 */
-    return 0;
+    /* ext2_64_write_file 已写入块设备；这里补发 IDE FLUSH CACHE，
+     * 把 <=8 扇区批量路径尚未刷新的设备写缓存落盘（SYS_FSYNC 语义）。 */
+    extern int ide64_flush_cache(void);
+    return ide64_flush_cache();
 }

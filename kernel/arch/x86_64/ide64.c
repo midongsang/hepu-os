@@ -473,6 +473,17 @@ int ide64_write_sectors(uint32_t lba, uint8_t count, const uint8_t *buffer)
     return r;
 }
 
+/* 显式落盘：wrap_fsync 走 ide_ext2_sync() 到这里，保证 <=8 扇区写入
+ * 在 256 块批量 FLUSH 阈值之前也能被 fsync 强制刷出设备写缓存。 */
+int ide64_flush_cache(void)
+{
+    uint64_t f = spinlock_lock_irqsave(&g_ide_bus_lock);
+    outb(IDE_PRIMARY_COMMAND, 0xE7);
+    int r = ide_wait_not_busy();
+    spinlock_unlock_irqrestore(&g_ide_bus_lock, f);
+    return r == 0 ? 0 : -1;
+}
+
 /* 测试IDE */
 void ide64_test(void)
 {
