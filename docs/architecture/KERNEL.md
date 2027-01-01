@@ -194,7 +194,7 @@ struct storage_ops {
 - 废弃驱动放在 `drivers/legacy/` 目录，默认不编译
 
 ### 5.3 当前64位驱动状态
-- ✅ IDE/PATA驱动：`ide64.c`，PIO 模式
+- ✅ IDE/PATA驱动：`ide64.c`，PIO 模式 + PCI Bus-Master DMA（PIIX3/PIIX4 兼容控制器，`count>=2` 读写走 BMDMA，检测/翻译/DMA 失败回退 PIO）
 - ✅ AHCI SATA驱动：`ahci64.c`，BAR5 高区 MMIO + storage_hal 接入
 - ✅ 键盘驱动：`keyboard64.c`，PS/2 8042 IRQ1（读-改-写配置字节 bit0 + 0xF4 开扫描）
 - ✅ RTC驱动：`rtc64.c`

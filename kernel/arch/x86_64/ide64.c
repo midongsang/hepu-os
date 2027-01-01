@@ -85,6 +85,25 @@ static inline void outw(uint16_t port, uint16_t val)
     __asm__ volatile("outw %0, %1" : : "a"(val), "Nd"(port) : "memory");
 }
 
+static inline uint32_t inl(uint16_t port)
+{
+    uint32_t val;
+    __asm__ volatile("inl %1, %0" : "=a"(val) : "Nd"(port) : "memory");
+    return val;
+}
+
+static inline void outl(uint16_t port, uint32_t val)
+{
+    __asm__ volatile("outl %0, %1" : : "a"(val), "Nd"(port) : "memory");
+}
+
+/* PCI 配置空间访问（pci64.c 导出）；IDE BM-DMA 初始化在驱动 init 内完成，
+ * 不依赖 pci64_init 的调用顺序。 */
+extern uint32_t pci_config_read32(uint8_t bus, uint8_t dev, uint8_t func, uint8_t offset);
+extern uint8_t  pci_config_read8(uint8_t bus, uint8_t dev, uint8_t func, uint8_t offset);
+extern void     pci_config_write32(uint8_t bus, uint8_t dev, uint8_t func, uint8_t offset, uint32_t val);
+extern uint64_t vmm64_virt_to_phys(uint64_t pml4_addr, uint64_t virt);
+
 /* BUG-13 修复（v0.59.1）：ATA PIO 等待逻辑整体重写。
  *
  * 原实现的三个硬伤：
@@ -180,6 +199,8 @@ static int ide_wait_data_complete(void)
     return -1;
 }
 
+static void ide64_bm_probe(void);
+
 /* 初始化IDE */
 void ide64_init(void)
 {
@@ -195,6 +216,7 @@ void ide64_init(void)
         vga_puts("[IDE64] Drive ready\n");
     }
 
+    ide64_bm_probe();
     vga_puts("[IDE64] IDE controller initialized\n");
 }
 
@@ -331,6 +353,199 @@ static inline void ide_pio_outsw(uint16_t port, const void *buf, uint32_t words)
     __asm__ volatile("rep outsw" : "+S"(buf), "+c"(words) : "d"(port) : "memory");
 }
 
+/* --------------------------------------------------------------------------
+ * PCI Bus-Master IDE DMA（2027-01-01 性能）
+ *
+ * 4KB ext2 块 = 8 扇区。此前所有 <=8 扇区读写都被拆成单扇区 PIO 命令：
+ * 每块 8 次命令/DRQ 往返 + 2048 次 rep insw/outsw 端口退出，TCG 下块读写
+ * 成为文件创建/启动的主要瓶颈。这里对多扇区块启用 BMDMA：PRDT 逐页映射
+ * 调用方缓冲区（内核栈/kmalloc 物理页可能不连续，不假设连续），一次
+ * ATA READ/WRITE DMA 命令完成整块传输，不再逐扇区走端口。
+ *
+ * 安全边界：
+ *   - 仅识别到 PIIX3/PIIX4 兼容的 Intel IDE 控制器且 BAR4 为 I/O、总线
+ *     主控可置位时启用；否则保持原 PIO 路径。
+ *   - 缓冲区任意一页虚拟→物理翻译失败/物理地址 >=4GB/长度奇数时回退 PIO。
+ *   - 任何一次 DMA 命令失败：清开始位/状态、置 g_bm_ok=0，公共入口软复位
+ *     后用 PIO 重试；不会在未知状态下继续 DMA。
+ *   - 写完仍沿用现有多扇区写语义（由公共写路径/每 256 块 FLUSH 控制），
+ *     元数据块的写后读校验仍由 ext2_algo 保留。
+ * -------------------------------------------------------------------------- */
+#define IDE_CMD_READ_DMA    0xC8
+#define IDE_CMD_WRITE_DMA   0xCA
+#define IDE_BM_PRDT_MAX     64
+
+typedef struct __attribute__((packed)) {
+    uint32_t addr;
+    uint16_t count;
+    uint16_t flags;
+} ide_bm_prd_t;
+
+static ide_bm_prd_t g_bm_prdt[IDE_BM_PRDT_MAX] __attribute__((aligned(16)));
+static uint16_t g_bm_base = 0;     /* BMIDE I/O 基址（主通道在 +0..+7） */
+static int g_bm_ok = 0;            /* 1=检测成功且尚未失败 */
+static int g_bm_probed = 0;
+static uint32_t g_bm_flush_blocks = 0;
+
+static inline uint8_t ide_bm_inb(uint16_t off)  { return inb((uint16_t)(g_bm_base + off)); }
+static inline void    ide_bm_outb(uint16_t off, uint8_t v) { outb((uint16_t)(g_bm_base + off), v); }
+static inline void    ide_bm_outl(uint16_t off, uint32_t v) { outl((uint16_t)(g_bm_base + off), v); }
+
+/* 物理地址翻译：失败返回 0（调用方回退 PIO），不做“等于虚拟地址”的猜测。 */
+static uint64_t ide64_virt_to_phys(const void *p)
+{
+    uint64_t cr3;
+    __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
+    return vmm64_virt_to_phys(cr3, (uint64_t)(uintptr_t)p);
+}
+
+static void ide64_bm_probe(void)
+{
+    if (g_bm_probed) return;
+    g_bm_probed = 1;
+    g_bm_ok = 0;
+    g_bm_base = 0;
+
+    /* 扫描 bus0 上 ATA IDE（class 0x01 / subclass 0x01）控制器。QEMU pc 默认
+     * 为 00:01.1 PIIX3 IDE（8086:7010）；只接受 Intel PIIX3/PIIX4 兼容 ID，
+     * 其他控制器宁可走 PIO 也不冒险用错误寄存器布局。 */
+    for (uint8_t dev = 0; dev < 32; dev++) {
+        for (uint8_t fn = 0; fn < 2; fn++) {
+            uint32_t id = pci_config_read32(0, dev, fn, 0x00);
+            uint16_t vendor = (uint16_t)(id & 0xFFFF);
+            uint16_t device = (uint16_t)(id >> 16);
+            if (vendor != 0x8086) continue;
+            if (device != 0x7010 && device != 0x7111) continue;
+            uint32_t classrev = pci_config_read32(0, dev, fn, 0x08);
+            uint8_t base_class = (uint8_t)(classrev >> 24);
+            uint8_t sub_class  = (uint8_t)(classrev >> 16);
+            if (base_class != 0x01 || sub_class != 0x01) continue;
+
+            uint32_t bar4 = pci_config_read32(0, dev, fn, 0x20);
+            if (!(bar4 & 1u)) continue;
+            uint16_t base = (uint16_t)(bar4 & ~3u);
+            if (base == 0) continue;
+
+            /* 置 PCI Command 的 I/O Space + Bus Master Enable 位。 */
+            uint32_t cmdstat = pci_config_read32(0, dev, fn, 0x04);
+            /* 只改低 16 位 Command（I/O + Bus Master），不要回写高 16 位
+             * Status 的粘滞错误位。 */
+            pci_config_write32(0, dev, fn, 0x04, (cmdstat & 0xFFFFu) | 0x05u);
+
+            g_bm_base = base;
+            /* 读一次状态寄存器确认端口可访问；写 0x06 清中断/错误位。 */
+            (void)ide_bm_inb(2);
+            ide_bm_outb(2, 0x06);
+            ide_bm_outb(0, 0x00);
+            g_bm_ok = 1;
+            vga_puts("[IDE64] bus-master DMA enabled base=");
+            vga_put_hex((uint64_t)g_bm_base);
+            vga_puts("\n");
+            return;
+        }
+    }
+    vga_puts("[IDE64] bus-master DMA unavailable, using PIO\n");
+}
+
+/* 用调用方缓冲区构造 PRDT；成功返回总传输字节数（>0），失败返回 0。 */
+static uint32_t ide64_bm_build_prdt(const void *buffer, uint32_t bytes)
+{
+    if (!buffer || bytes == 0 || (bytes & 1u)) return 0;
+    if ((uintptr_t)buffer & 1u) return 0;
+
+    uintptr_t va = (uintptr_t)buffer;
+    uint32_t left = bytes;
+    uint32_t n = 0;
+    while (left > 0) {
+        if (n >= IDE_BM_PRDT_MAX) return 0;
+        uint32_t page_off = (uint32_t)(va & 0xFFFu);
+        uint32_t chunk = 4096u - page_off;
+        if (chunk > left) chunk = left;
+        if (chunk == 0 || (chunk & 1u)) return 0;
+        uint64_t pa = ide64_virt_to_phys((const void *)va);
+        if (pa == 0 || pa >= 0x100000000ULL) return 0;
+        if ((uint32_t)pa & 1u) return 0;
+        /* ATA PRD 单条不得跨 64KB 物理边界；按页切分（4KB）天然满足。 */
+        g_bm_prdt[n].addr = (uint32_t)pa;
+        g_bm_prdt[n].count = (uint16_t)chunk;
+        g_bm_prdt[n].flags = (left == chunk) ? 0x8000u : 0u;
+        n++;
+        va += chunk;
+        left -= chunk;
+    }
+    /* 写 PRDT 后加编译器屏障，确保在 outl 启动 DMA 前内存已落地。 */
+    __asm__ volatile("" ::: "memory");
+    return bytes;
+}
+
+/* 尝试 DMA 传输；返回 0=成功，-2=不适用（调用方走 PIO），-1=DMA 已尝试但失败。 */
+static int ide64_bm_transfer_locked(uint32_t lba, uint8_t count,
+                                    void *buffer, int to_disk)
+{
+    if (!g_bm_ok || count < 2) return -2;
+    /* 现有 LBA28 寄存器路径上限；越过则回退 PIO 原有处理（同样 LBA28）。 */
+    if (count == 0 || lba >= 0x10000000u || (uint64_t)lba + count > 0x10000000u)
+        return -2;
+    uint32_t bytes = (uint32_t)count * 512u;
+    if (!ide64_bm_build_prdt(buffer, bytes)) return -2;
+    uint64_t prdt_pa = ide64_virt_to_phys(g_bm_prdt);
+    if (prdt_pa == 0 || prdt_pa >= 0x100000000ULL || (prdt_pa & 3u)) return -2;
+
+    /* 与多扇区 PIO 相同的发命令前状态检查：先排干净残留 DRQ/BSY。 */
+    outb(IDE_PRIMARY_DRIVE, (ide64_drive ? 0xF0 : 0xE0) | ((lba >> 24) & 0x0F));
+    ide_delay_400ns();
+    if (ide_wait_idle() != 0) return -2;
+
+    outb(IDE_PRIMARY_SECTOR, count);
+    outb(IDE_PRIMARY_LBA0, (uint8_t)(lba & 0xFF));
+    outb(IDE_PRIMARY_LBA1, (uint8_t)((lba >> 8) & 0xFF));
+    outb(IDE_PRIMARY_LBA2, (uint8_t)((lba >> 16) & 0xFF));
+    outb(IDE_PRIMARY_DRIVE, (ide64_drive ? 0xF0 : 0xE0) | ((lba >> 24) & 0x0F));
+    ide_delay_400ns();
+    if (ide_wait_idle() != 0) return -2;
+
+    /* BMIDE 命令：bit3=1 表示设备写系统内存（磁盘读），0=内存读（磁盘写）。 */
+    uint8_t dir_bit = to_disk ? 0x00 : 0x08;
+    ide_bm_outb(0, (uint8_t)dir_bit);          /* 先设方向，清除之前的启动位 */
+    ide_bm_outb(2, 0x06);                      /* 写 1 清中断/错误状态 */
+    ide_bm_outl(4, (uint32_t)prdt_pa);         /* PRDT 物理地址 */
+
+    outb(IDE_PRIMARY_COMMAND, to_disk ? IDE_CMD_WRITE_DMA : IDE_CMD_READ_DMA);
+    ide_delay_400ns();
+    ide_bm_outb(0, (uint8_t)(dir_bit | 0x01)); /* Start */
+
+    int done = 0;
+    for (int i = 0; i < 2000000; i++) {
+        uint8_t st = ide_bm_inb(2);
+        if (!(st & 0x01)) { done = 1; break; }
+        __asm__ volatile("pause" ::: "memory");
+    }
+
+    uint8_t bmst = ide_bm_inb(2);
+    /* 清 Start，写 1 清中断/错误位；无论成败都让控制器回到停止态。 */
+    ide_bm_outb(0, (uint8_t)dir_bit);
+    ide_bm_outb(2, 0x06);
+
+    if (!done || (bmst & 0x02)) {
+        g_bm_ok = 0;
+        return -1;
+    }
+    if (ide_wait_data_complete() != 0) {
+        g_bm_ok = 0;
+        return -1;
+    }
+    /* 写方向沿用 PIO 4KB 块的每 256 块一次 FLUSH 策略；显式
+     * ide64_flush_cache()/ext2 sync 仍可随时强制刷。 */
+    if (to_disk) {
+        if (++g_bm_flush_blocks >= 256) {
+            g_bm_flush_blocks = 0;
+            outb(IDE_PRIMARY_COMMAND, 0xE7);
+            if (ide_wait_not_busy() != 0) return -1;
+        }
+    }
+    return 0;
+}
+
 /* 读取多个扇区
  * BUG-13 附带优化：PIO 支持一条命令读多个扇区（SECTOR COUNT = 0x1F2）。
  * 原来逐扇区发 READ 命令，ext2 读一个文件要发几十上百条命令，每次还要
@@ -340,6 +555,11 @@ static int ide64_read_sectors_locked(uint32_t lba, uint8_t count, uint8_t *buffe
 {
     if (count == 0) return 0;
     if (count == 1) return ide64_read_sector_locked(lba, buffer);
+    {
+        int dr = ide64_bm_transfer_locked(lba, count, buffer, 0);
+        if (dr == 0) return 0;
+        if (dr == -1) return -1;
+    }
     /* SWAP-01 读侧对称修复：ext2 块现在是 4KB=8 扇区，多扇区 PIO 仍会
      * 偶发丢/串某个扇区。4KB 及以下全部拆成单扇区命令，用单扇区路径的
      * 完整 DRQ/完成等待兜住；安装器的大批量拷贝仍走多扇区快路径。 */
@@ -380,6 +600,11 @@ static int ide64_read_sectors_locked(uint32_t lba, uint8_t count, uint8_t *buffe
 static int ide64_write_sectors_locked(uint32_t lba, uint8_t count, const uint8_t *buffer)
 {
     if (count == 0) return 0;
+    {
+        int dw = ide64_bm_transfer_locked(lba, count, (void *)buffer, 1);
+        if (dw == 0) return 0;
+        if (dw == -1) return -1;
+    }
     /* SWAP-01: ext2 4KB 块(8 扇区)的多扇区 PIO 偶发丢/串扇区。
      * 4KB 及以下仍逐扇区写，但只在整块写完后做一次 FLUSH CACHE。
      * 旧实现每个 512B 扇区都 FLUSH，ext2 每个 4KB 块触发 8 次宿主

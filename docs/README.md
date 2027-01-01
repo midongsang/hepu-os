@@ -2,7 +2,7 @@
 title: 赫普OS 文档索引
 status: active
 sys_version: 0.69.1
-updated: 2027-01-01
+updated: 2027-01-02
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
 ---
@@ -282,7 +282,7 @@ source_of_truth: frontmatter of docs/*
 - [VERSIONING](status/VERSIONING.md)
 - [QEMU 实例隔离与并发规范](status/VM_INSTANCES.md)
 
-**历史 / 参考 / 冻结（36）**
+**历史 / 参考 / 冻结（37）**
 
 - [Android Limbo 可用性修复记录（0.69.2 / 0.69.3）](status/ANDROID_LIMBO_0_69_3_2026-12-13.md) `(frozen)`
 - [C3 音频 OSS（/dev/dsp + AC97 流式播放 + SDL dsp 后端）状态](status/C3_AUDIO_OSS_2026-12-24.md) `(completed)`
@@ -315,6 +315,7 @@ source_of_truth: frontmatter of docs/*
 - [M2-10c 启动日志分级 + S4 自检门控（2026-12-17）：累计 657M → 472.5M（-28.1%）](status/PERF_M2_10C_2026-12-17.md) `(frozen)`
 - [M2-10d 拆点后低风险优化（2026-12-17）：472.5M → 310.9M 中位（-34.2%）](status/PERF_M2_10D_2026-12-17.md) `(frozen)`
 - [M2-10 启动阶段慢路径（2026-12-17）：fs 段 2.49G → 1.11G，累计 -32%](status/PERF_M2_10_2026-12-17.md) `(frozen)`
+- [性能优化：IDE PCI Bus-Master DMA 块传输](status/PERF_OPT_IDE_DMA_2027-01-02.md) `(completed)`
 - [《赫普OS-报告总览》核验（2026-12-25）](status/REPORT_OVERVIEW_VERIFY_2026-12-25.md) `(completed)`
 - [本轮收尾状态（P1 存储 / P3 门禁 / OPEN-02 边界 / SB-25 方案）](status/ROUND_2026-11-26_P1_P3_OPEN02.md) `(frozen)`
 - [P0-2 BSD socket API 补全状态（2026-12-19）](status/SOCKOPT_API_FIX_2026-12-19.md) `(frozen)`

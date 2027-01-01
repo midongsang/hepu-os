@@ -1,0 +1,9 @@
+== baseline HEAD 19a736ec ==
+38e0840c66ed63d7e1fd55ea7792ec85074653838ed21a38f65d291c2846ee57  /tmp/hepu-dma-base/build_x86_64/hepu-kernel64.bin
+6a56cfce4f50cd8846ce87f0befda6af5b1ceb205dd171cfc85fb99397801092  /tmp/hepu-dma-base.img
+97072c80841a8b3ba3ca32e95787d223bfbbe6df04968178a6c002bd6c701e19  /tmp/hepu-dma-perf.img
+== after ide64 DMA ==
+8d8be6f11392df6721dbbe4773715285608892a24db48afaf0bd3ae99abc6c13  /tmp/hepu-dma-after/build_x86_64/hepu-kernel64.bin
+4556b554cd753a925fef8670658968a9caa51760a8f0f2ac1ba9fa189827f534  /tmp/hepu-dma-after.img
+6807b46a6d3683832646340f5d8b6827f86c60f62f9c0bf68b0b5e47b3714fdf  /tmp/hepu-dma-after-perf.img
+== clean build warnings: kernel 26 / user 3 ==
