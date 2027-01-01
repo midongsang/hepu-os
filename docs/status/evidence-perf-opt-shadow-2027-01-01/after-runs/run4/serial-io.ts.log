@@ -1,0 +1,1120 @@
+   0.165  [Stage2_64] Starting...
+   0.165  [Stage2_64] DBG: LM capable=YES
+   0.165  [Stage2_64] DBG: cfg sector absent
+   0.165  
+   0.166  [Stage2_64] Boot menu starting...
+   0.166  
+   0.167  [Stage2_64] Waiting for selection...
+   0.167  
+   0.171  [Stage2_64] Selected: 64-bit
+   0.171  
+   0.172  [Stage2_64] DBG: cfg sector written
+   0.172  
+   0.173  [Stage2_64] Setting VBE mode 1024x768x32...
+   0.173  [M70] edid=0400x0300 mm=0104x00C3
+   0.176  [M70] vbe candidates=0036
+   0.176  
+   0.179  [M70] edid picked=0400x0300x0018
+   0.179  
+   0.179  [Stage2_64] VBE mode set OK
+   0.179  
+   0.180  [Stage2_64] Loading kernel...
+   0.180  
+   0.320  [Stage2_64] Kernel loaded OK
+   0.320  [Stage2_64] Entering protected mode...
+   0.320  [Stage2_64] Protected mode OK
+   0.320  [Stage2_64] Kernel copied to 0x100000
+   0.320  [Stage2_64] CPU supports long mode
+   0.320  [Stage2_64] Page tables built, enabling paging...
+   0.320  LM>
+   0.320  JMP>
+   0.320  �-
+   0.350  [UART] COM1 initialized at 115200 baud
+   0.350  === HepuOS 64-bit Kernel booting ===
+   0.373  [OK] Long mode active
+   0.374  [BOOT] cores cycles=0x3C7853E
+   0.374  [BOOT] cores
+   0.374  [INIT] phase:  cores subsystem 
+   0.376  [OK] Physical memory manager initialized
+   0.376  [BOOT] step1 done
+   0.377  [BOOT] step2 done (drv_init)
+   0.377  [OK] Kernel heap initialized
+   0.377  [OK] Crypto core initialized
+   0.377  [OK] PIT timer initialized
+   0.379  [OK] Switched to kernel page tables
+   0.379  
+   0.379  [BOOT] step3 done (paging)
+   0.379  [BOOT] hw_driver cycles=0x4A820A6
+   0.379  [BOOT] hw_driver
+   0.379  [INIT] phase:  HW driver 
+   0.380  [OK] Early IDT installed
+   0.380  
+   0.381  
+   0.381  
+   0.381  
+   0.382  [GFX64] early fb text mirror active: 0x400x0x300
+   0.382  [OK] APIC initialized
+   0.382  [BOOT] step4 done (APIC)
+   0.383  [APIC] Switching to pure APIC mode...
+   0.383  [APIC] Switched to pure APIC mode
+   0.383  [OK] TSS loaded (0x38)
+   0.400  [APIC] timer calibrated: tick_hz=0x3BC2599 ICR=0xF4C6 src=HPET
+   0.401  [APIC] send INIT to CPU 0x1
+   0.401  
+   0.401  [APIC] INIT sent
+   0.407  [APIC] send STARTUP vector=0x8 to CPU 0x1
+   0.407  
+   0.407  [APIC] STARTUP sent
+   0.408  [SB18] cpu=0x0000000000000001 tss_sel=0x0000000000000048 rsp0=0x000000000025c460 rsp_now=0x0000000002da7cd0
+   0.408  [SB17] cpu=0x0000000000000001 gs_percpu=0x000000000033ece0
+   0.409  [SB19] cpu=0x0000000000000001 lapic_id=0x0000000000000001 ver=0x0000000000000014
+   0.409  
+   0.409  [APIC] timer calibrated: tick_hz=0x3BC2599 ICR=0xF4C6 src=HPET
+   0.410  [OK] SMP done
+   0.410  [BOOT] step5 done (SMP)
+   0.412  000000000033ECA0000000000021F950000000000033ECA0[BOOT] security cycles=0x9A1918C
+   0.412  [BOOT] security
+   0.412  [INIT] phase:  security encryption 
+   0.423  [BOOT] fs cycles=0xB585534
+   0.423  [BOOT] fs
+   0.423  [INIT] phase:  fs 
+   0.423  
+   0.452  [OK] ext2 filesystem mounted
+   0.454  [CONFORM64] read_c32=MISSING
+   0.466  [CONFORM64] verify_c64=FROM_64BIT
+   0.466  [BOOT] step6 done (ext2)
+   0.473  [EVENT] early save to /hepu_events.log
+   0.478  [GFX64] boot mode table: 0x6 entries
+   0.479  [GFX64] bochs dispi 0x400x0x300x32
+   0.480  [GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+   0.480  [GFX64] Initializing graphics subsystem...
+   0.487  [GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+   0.487  
+   0.501  [GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+   0.503  
+   0.504  [OK] Graphics initialized
+   0.504  [BOOT] net cycles=0x17F2F1CA
+   0.504  [BOOT] net
+   0.504  [INIT] phase:  net proto 
+   0.504  [OK] Ethernet driver initialized
+   0.506  [OK] Network stack initialized (ETH/ARP/IP/IPv6/ICMP/ICMPv6/UDP/TCP)
+   0.506  [BOOT] sys_service cycles=0x1836F07C
+   0.506  [BOOT] sys_service
+   0.506  [INIT] phase:  system service 
+   0.510  [SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+   0.516  [UART] COM1 initialized at 115200 baud
+   0.519  [OK] All drivers registered to unified framework
+   0.524  [TZ] utc_offset_min=480 source=/system.conf
+   0.525  [BOOT] app_framework cycles=0x1B1FE954
+   0.525  [BOOT] app_framework
+   0.525  [INIT] phase:  app framework 
+   0.526  [DESKTOP64] Desktop initialized: 1024x768
+   0.526  [INIT] Desktop environment ready
+   0.535  [LUA64] selftest start
+   0.555  hepu lua Lua 5.4
+   0.555  sum(1..100)=5050
+   0.556  sqrt2=1.414213
+   0.558  table=1,4,9,16,25
+   0.573  acc=66666.6666
+   0.573  [LUA64] selftest result: ok
+   0.575  [HPET] tick对账 kernel_tick=0x12B hpet_tick=0xB
+   0.578  [EVENT] saved to /hepu_events.log
+   0.578  [RSA] sig verify init 
+   0.579  [RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+   0.579  [ECDHE] ECDHE init 
+   0.579  [ECDHE] supports: secp256r1, secp384r1, secp521r1, X25519
+   0.579  [X509] cert verify init 
+   0.580  [X509] supports RSA/ECDSA, SHA1/SHA256/SHA384/SHA512
+   0.580  [TLS] TLS/SSL encryption transport init 
+   0.581  [TLS] supports TLS 1.2/1.3, AES-128/256-GCM
+   0.581  [TLS-CRYPTO] initialized
+   0.581  [TLS-HS] TLS handshake module init 
+   0.582  [TLS-HS] integrated: ECDHE+RSA+HKDF+X.509
+   0.582  
+   0.582  [TLS-CLIENT] initialized (TLS 1.2)
+   0.582  [TLS-REC] TLS 1.3 record layer initialized
+   0.582  
+   0.582  [OK] Crypto full + TLS ready
+   0.583  [REG] user programs registered, starting autorun set...
+   0.583  [REG] exec /bin/hello.elf
+   0.583  [USER64] exec: /bin/hello.elf
+   0.587  [USER64] exec: read 9752 bytes
+   0.587  
+   0.587  [USER64] exec: entry=0x0000000040000BB0
+   0.588  [ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+   0.589  [ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+   0.589  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xEE3, memsz=0xEE3
+   0.590  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x3B0, memsz=0x3B0
+   0.590  
+   0.590  [ELF64] ELF loaded successfully
+   0.593  [USER64] Mapped code: 2 pages @ 0x0000000040000000
+   0.594  [USER64] Created ELF user process /bin/hello.elf (PID=100, entry=0x0000000040000BB0)
+   0.594  [USER64] exec: process created (PID=100)
+   0.594  [UPROC] pid=100 slot=0 active=1
+   0.595  [USER64] Switching to user process /bin/hello.elf (CR3=0x0000000002FDE000)
+   0.599  ========================================
+   0.599  
+   0.600    HepuOS 64-bit User Mode Application
+   0.600  
+   0.600    Hello World from ELF64 user space!
+   0.600  
+   0.601  ========================================
+   0.601  
+   0.601  
+   0.601  
+   0.602  This program runs in ring 3 (user mode).
+   0.602  
+   0.602  It uses syscall instruction to request
+   0.602  
+   0.603  kernel services.
+   0.603  
+   0.603  
+   0.603  
+   0.604  PID: 100
+   0.604  
+   0.604  System time: 1798846256
+   0.604  
+   0.605  
+   0.605  
+   0.605  System calls tested:
+   0.605  
+   0.605    - write (fd=1, stdout)
+   0.605  
+   0.606    - getpid
+   0.606  
+   0.606    - time
+   0.606  
+   0.607    - exit (code=0)
+   0.607  
+   0.607  
+   0.607  
+   0.608  User mode application completed.
+   0.608  
+   0.608  
+   0.609  [SYSCALL64] Process exited with code 0
+   0.609  [USER64] User process exiting, returning to kernel...
+   0.620  [USER64] Returned to kernel from user mode
+   0.620  [UPROC] exec path=/bin/hello.elf rc=100
+   0.621   -> exited (pid=0x64)
+   0.621  [REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+   0.628  [USER64] exec: read 9552 bytes
+   0.628  
+   0.629  [USER64] exec: entry=0x0000000040000BB0
+   0.629  [ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+   0.630  [ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+   0.631  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xC83, memsz=0xC83
+   0.631  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x2E0, memsz=0x2E0
+   0.631  [ELF64] ELF loaded successfully
+   0.637  [USER64] Mapped code: 2 pages @ 0x0000000040000000
+   0.638  [USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000BB0)
+   0.638  [USER64] exec: process created (PID=100)
+   0.638  [UPROC] pid=100 slot=0 active=1
+   0.639  [USER64] Switching to user process /bin/sec_test.elf (CR3=0x0000000002FDE000)
+   0.640  SEC-OK valid user write
+   0.640  
+   0.641  valid    write ret=24 (expect 24)
+   0.641  
+   0.641  [SECURITY] copy_from_user: invalid user address 0x...
+   0.642  kernel   write ret=-1 (expect -1)
+   0.642  
+   0.642  [SECURITY] copy_from_user: invalid user address 0x...
+   0.643  unmapped write ret=-1 (expect -1, no crash)
+   0.643  
+   0.643  SEC-TEST DONE
+   0.643  
+   0.643  
+   0.643  [SYSCALL64] Process exited with code 0
+   0.644  [USER64] User process exiting, returning to kernel...
+   0.652  [USER64] Returned to kernel from user mode
+   0.653  [UPROC] exec path=/bin/sec_test.elf rc=100
+   0.653  
+   0.653   -> exited (pid=0x64)
+   0.653  [REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+   0.655  [USER64] exec ERROR: Cannot read file
+   0.655  [UPROC] exec path=/bin/clone_test.elf rc=-2
+   0.655   -> not found
+   0.656  [REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+   0.656  
+   0.659  [USER64] exec: read 9088 bytes
+   0.660  [USER64] exec: entry=0x00000000400000F0
+   0.660  [ELF64] Loading ELF64: entry=0x400000F0, phdr=0x4
+   0.661  [ELF64] Total memory needed: 0x3000 bytes (code_start=0x40000000, map_at=0x40000000)
+   0.661  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x43A, memsz=0x43A
+   0.662  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x79, memsz=0x79
+   0.662  [ELF64] Segment 0x2: vaddr=0x40002000, filesz=0x0, memsz=0x2E0
+   0.662  [ELF64] ELF loaded successfully
+   0.664  [USER64] Mapped code: 3 pages @ 0x0000000040000000
+   0.664  [USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+   0.665  [USER64] exec: process created (PID=100)
+   0.665  
+   0.665  [UPROC] pid=100 slot=0 active=1
+   0.665  
+   0.665  [USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002FDE000)
+   0.666  
+   0.667  PID PPID STATE PRI PAGES NAME
+   0.667  
+   0.668  0 0 RUN 0 0 idle
+   0.668  
+   0.668  901 0 RUN 0 0 idle1
+   0.668  
+   0.669  1 0 READY 0 4 kbeat
+   0.669  
+   0.669  2 0 READY 2 4 khouse
+   0.669  
+   0.669  3 0 READY 3 4 kstat
+   0.669  
+   0.670  
+   0.670  [SYSCALL64] Process exited with code 0
+   0.670  [USER64] User process exiting, returning to kernel...
+   0.679  [USER64] Returned to kernel from user mode
+   0.679  [UPROC] exec path=/bin/ps.elf rc=100
+   0.679   -> exited (pid=0x64)
+   0.680  [REG] autorun done
+   0.680  
+   0.680  [REG] uproc noent probe /bin/no_such_uproc.elf
+   0.680  [USER64] exec: /bin/no_such_uproc.elf
+   0.682  [USER64] exec ERROR: Cannot read file
+   0.683  [UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+   0.683  [REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+   0.683  [USER64] exec: /bin/comptest.elf
+   0.687  [USER64] exec: read 8912 bytes
+   0.688  [USER64] exec: entry=0x0000000040000120
+   0.688  [ELF64] Loading ELF64: entry=0x40000120, phdr=0x4
+   0.688  [ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+   0.689  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x3A2, memsz=0x3A2
+   0.689  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x5C, memsz=0x5C
+   0.689  [ELF64] ELF loaded successfully
+   0.691  [USER64] Mapped code: 2 pages @ 0x0000000040000000
+   0.691  [SECURITY] copy_from_user: invalid user address 0x...
+   0.691  [SECURITY] copy_from_user: invalid user address 0x...
+   0.692  [EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x40000120 phnum=0x4 phent=0x38 rawm=0x7F
+   0.693  [UPROC] stack readback q=0x2FE1C78
+   0.693  [UPROC] stack argc=0x3
+   0.693  [UPROC] argv[0x0]=/bin/comptest.elf
+   0.694  [UPROC] argv[0x1]=uproc1
+   0.694  [UPROC] argv[0x2]=uproc2
+   0.695  [USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+   0.695  [USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+   0.696  [USER64] exec: process created (PID=100)
+   0.696  [UPROC] pid=100 slot=0 active=1
+   0.697  [USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002FDE000)
+   0.699  pid=100 uid=0 euid=0 gid=0 egid=0
+   0.699  
+   0.700  clock_gettime ret=0 sec=1798846256 nsec=0
+   0.700  
+   0.700  OK
+   0.700  
+   0.700  
+   0.700  [SYSCALL64] Process exited with code 0
+   0.701  [USER64] User process exiting, returning to kernel...
+   0.709  [USER64] Returned to kernel from user mode
+   0.709  [UPROC] exec path=/bin/comptest.elf rc=100
+   0.710  [SB08] bsp probe PASS
+   0.713  [GFX-BB] pages=00000300 bytes=00300000 old_pages=00000000 w=00000400 h=00000300
+   0.757  [GFXDB] backend equivalence PASS bpp=0x20 lfb=0x52F49DC5 exp=0x52F49DC5 mirror=0x52F49DC5
+   0.758  
+   0.758  [INIT] serial shell (pre-desktop) entered
+   0.759  
+   0.759  HepuOS 64-bit Shell v1.0
+   0.759  Type 'help' for commands.
+   0.759  [DBG] kbd_irq=0x3
+   0.760  [SERVICES] start late boot service ...
+   0.760  [SERVICES] start: residentd
+   0.761  [PROC64] Created process: residentd (pid=4, prio=2)
+   0.762  [RESIDENT] spawn pid=0x4 cpu=0x1
+   0.763  [RESIDENT] launching user ELF on AP
+   0.764  [USER64] exec: /bin/resident.elf
+   0.764  
+   0.770  [USER64] exec: read 13936 bytes
+   0.770  
+   0.771  [USER64] exec: entry=0x0000000040001230
+   0.771  
+   0.772  [ELF64] Loading ELF64: entry=0x40001230, phdr=0x4
+   0.775  [ELF64] Total memory needed: 0x4000 bytes (code_start=0x40000000, map_at=0x40000000)
+   0.775  
+   0.776  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1621, memsz=0x1621
+   0.777  [ELF64] Segment 0x1: vaddr=0x40002000, filesz=0x217, memsz=0x217
+   0.778  [ELF64] Segment 0x2: vaddr=0x40003000, filesz=0x0, memsz=0x11C
+   0.780  [ELF64] ELF loaded successfully
+   0.781  [USER64] Mapped code: 4 pages @ 0x0000000040000000
+   0.783  [USER64] Created ELF user process /bin/resident.elf (PID=100, entry=0x0000000040001230)
+   0.783  
+   0.784  [USER64] exec: process created (PID=100)
+   0.784  [UPROC] pid=100 slot=0 active=1
+   0.786  [USER64] Switching to user process /bin/resident.elf (CR3=0x0000000002FDE000)
+   0.786  [SERVICES] started: residentd (healthy)
+   0.787  [RESIDENT] start
+   0.787  
+   0.787  [SERVICES] late boot services started: 1
+   0.814  hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ hepu@os:~$ [RESIDENT] data link ready
+   0.814  
+   0.850  [RESIDENT] ipc mailbox ready pid=100
+   0.850  
+   0.850  
+   1.374   exec /bin/perf_probe.elf
+   1.375  [EXEC] Loading /bin/perf_probe.elf
+   1.375  [USER64] exec: /bin/perf_probe.elf
+   1.382  [USER64] exec: read 9408 bytes
+   1.383  [USER64] exec: entry=0x0000000040000280
+   1.383  [ELF64] Loading ELF64: entry=0x40000280, phdr=0x4
+   1.383  [ELF64] Total memory needed: 0x13000 bytes (code_start=0x40000000, map_at=0x40000000)
+   1.384  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xFC3, memsz=0xFC3
+   1.385  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x197, memsz=0x197
+   1.385  [ELF64] Segment 0x2: vaddr=0x40002000, filesz=0x0, memsz=0x10040
+   1.385  [ELF64] ELF loaded successfully
+   1.387  [USER64] Mapped code: 19 pages @ 0x0000000040000000
+   1.388  [USER64] Created ELF user process /bin/perf_probe.elf (PID=101, entry=0x0000000040000280)
+   1.388  [USER64] exec: process created (PID=101)
+   1.388  [UPROC] pid=101 slot=1 active=1
+   1.388  
+   1.389  [USER64] Switching to user process /bin/perf_probe.elf (CR3=0x00000000030FB000)
+   1.389  
+   1.390  [PERFIO] start
+   1.390  
+   1.417  [PERFIO] case=4k iter=0 open_us=5000 write_us=5000 fsync_us=0 close_us=1000 reopen_us=2000 read_us=3000
+   1.417  
+   1.439  [PERFIO] case=4k iter=1 open_us=6000 write_us=4000 fsync_us=0 close_us=0 reopen_us=2000 read_us=2000
+   1.439  
+   1.462  [PERFIO] case=4k iter=2 open_us=5000 write_us=5000 fsync_us=0 close_us=0 reopen_us=2000 read_us=3000
+   1.462  
+   1.486  [PERFIO] case=4k iter=3 open_us=5000 write_us=5000 fsync_us=0 close_us=0 reopen_us=2000 read_us=2000
+   1.486  
+   1.509  [PERFIO] case=4k iter=4 open_us=5000 write_us=4000 fsync_us=0 close_us=0 reopen_us=3000 read_us=2000
+   1.509  
+   1.851  [MEMPRESS] level=0x0 free=0x3C7B2000
+   1.851  
+   2.207  [PERFIO] case=1m iter=0 open_us=5000 write_us=196000 fsync_us=0 reopen_us=3000 read_us=141000
+   2.207  
+   2.875  [RESIDENT] tick 2
+   2.875  
+   2.889  [PERFIO] case=1m iter=1 open_us=5000 write_us=188000 fsync_us=0 reopen_us=2000 read_us=132000
+   2.889  
+   3.592  [PERFIO] case=1m iter=2 open_us=5000 write_us=189000 fsync_us=0 reopen_us=2000 read_us=138000
+   3.592  
+   3.669  [IPV6] DAD valid fe80:0:0:0:21a:36ff:fe5d:a7c9 (link-local)
+   3.670  [IPV6] MLDv2 report groups=2
+   4.891  [RESIDENT] tick 4
+   4.891  
+   5.567  [PERFIO] case=files100 create_write_close_us=1555000 unlink_us=417000
+   5.567  
+   5.572  [PERFIO] case=getpid n=1000 total_us=4000
+   5.572  
+   6.253  [PERFIO] case=openreadclose n=200 total_us=679000 sink=0
+   6.253  
+   6.265  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.265  [PROC64] Created process: fork_child (pid=5, prio=2)
+   6.266  [USER64] fork child user slot pid=0x5 slot=0x2 proc64=0x6
+   6.267  [WAIT] pid=5 opt=0
+   6.269  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x5
+   6.269  
+   6.270  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.270  
+   6.280  [WAIT] ret=5
+   6.293  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.293  [PROC64] Created process: fork_child (pid=6, prio=2)
+   6.293  [USER64] fork child user slot pid=0x6 slot=0x2 proc64=0x6
+   6.295  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x6
+   6.295  
+   6.295  
+   6.296  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.296  [WAIT] pid=6 opt=0
+   6.304  [WAIT] ret=6
+   6.315  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.315  [PROC64] Created process: fork_child (pid=7, prio=2)
+   6.316  [USER64] fork child user slot pid=0x7 slot=0x2 proc64=0x6
+   6.316  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x7
+   6.317  [WAIT] pid=7 opt=0
+   6.317  
+   6.318  
+   6.319  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.326  [WAIT] ret=7
+   6.337  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.337  [PROC64] Created process: fork_child (pid=8, prio=2)
+   6.338  [USER64] fork child user slot pid=0x8 slot=0x2 proc64=0x6
+   6.338  [WAIT] pid=8 opt=0
+   6.339  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x8
+   6.339  
+   6.339  
+   6.340  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.347  [WAIT] ret=8
+   6.359  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.359  [PROC64] Created process: fork_child (pid=9, prio=2)
+   6.360  [USER64] fork child user slot pid=0x9 slot=0x2 proc64=0x6
+   6.360  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x9
+   6.361  
+   6.361  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.361  [WAIT] pid=9 opt=0
+   6.371  [WAIT] ret=9
+   6.383  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.383  [PROC64] Created process: fork_child (pid=10, prio=2)
+   6.384  [USER64] fork child user slot pid=0xA slot=0x2 proc64=0x6
+   6.384  [WAIT] pid=10 opt=0
+   6.385  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0xA
+   6.385  
+   6.385  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.385  
+   6.394  [WAIT] ret=10
+   6.405  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.405  [PROC64] Created process: fork_child (pid=11, prio=2)
+   6.406  [USER64] fork child user slot pid=0xB slot=0x2 proc64=0x6
+   6.406  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0xB
+   6.407  [WAIT] pid=11 opt=0
+   6.407  
+   6.407  
+   6.409  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.416  [WAIT] ret=11
+   6.428  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.428  [PROC64] Created process: fork_child (pid=12, prio=2)
+   6.429  [USER64] fork child user slot pid=0xC slot=0x2 proc64=0x6
+   6.429  
+   6.430  [WAIT] pid=12 opt=0
+   6.430  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0xC
+   6.430  
+   6.430  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.439  [WAIT] ret=12
+   6.450  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.450  [PROC64] Created process: fork_child (pid=13, prio=2)
+   6.451  [USER64] fork child user slot pid=0xD slot=0x2 proc64=0x6
+   6.451  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0xD
+   6.452  [WAIT] pid=13 opt=0
+   6.452  
+   6.453  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.465  [WAIT] ret=13
+   6.476  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.476  [PROC64] Created process: fork_child (pid=14, prio=2)
+   6.476  [USER64] fork child user slot pid=0xE slot=0x2 proc64=0x6
+   6.477  [WAIT] pid=14 opt=0
+   6.478  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0xE
+   6.478  
+   6.478  
+   6.480  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.489  [WAIT] ret=14
+   6.500  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.500  
+   6.501  [PROC64] Created process: fork_child (pid=15, prio=2)
+   6.501  [USER64] fork child user slot pid=0xF slot=0x2 proc64=0x6
+   6.502  [WAIT] pid=15 opt=0
+   6.502  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0xF
+   6.502  
+   6.503  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.511  [WAIT] ret=15
+   6.511  
+   6.522  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.523  [PROC64] Created process: fork_child (pid=16, prio=2)
+   6.523  
+   6.523  [USER64] fork child user slot pid=0x10 slot=0x2 proc64=0x6
+   6.524  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x10
+   6.525  [WAIT] pid=16 opt=0
+   6.525  
+   6.526  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.526  
+   6.534  [WAIT] ret=16
+   6.545  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.545  [PROC64] Created process: fork_child (pid=17, prio=2)
+   6.546  [USER64] fork child user slot pid=0x11 slot=0x2 proc64=0x6
+   6.546  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x11
+   6.547  [WAIT] pid=17 opt=0
+   6.548  
+   6.549  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.556  [WAIT] ret=17
+   6.568  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.569  [PROC64] Created process: fork_child (pid=18, prio=2)
+   6.569  [USER64] fork child user slot pid=0x12 slot=0x2 proc64=0x6
+   6.569  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x12
+   6.569  
+   6.570  [WAIT] pid=18 opt=0
+   6.570  
+   6.571  
+   6.571  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.571  
+   6.581  [WAIT] ret=18
+   6.592  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.593  [PROC64] Created process: fork_child (pid=19, prio=2)
+   6.593  
+   6.593  [USER64] fork child user slot pid=0x13 slot=0x2 proc64=0x6
+   6.594  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x13
+   6.595  [WAIT] pid=19 opt=0
+   6.595  
+   6.596  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.604  [WAIT] ret=19
+   6.615  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.615  [PROC64] Created process: fork_child (pid=20, prio=2)
+   6.616  [USER64] fork child user slot pid=0x14 slot=0x2 proc64=0x6
+   6.616  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x14
+   6.617  [WAIT] pid=20 opt=0
+   6.617  
+   6.617  
+   6.619  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.627  [WAIT] ret=20
+   6.637  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.637  
+   6.638  [PROC64] Created process: fork_child (pid=21, prio=2)
+   6.638  [USER64] fork child user slot pid=0x15 slot=0x2 proc64=0x6
+   6.639  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x15
+   6.639  [WAIT] pid=21 opt=0
+   6.640  
+   6.640  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.649  [WAIT] ret=21
+   6.660  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.660  [PROC64] Created process: fork_child (pid=22, prio=2)
+   6.661  [USER64] fork child user slot pid=0x16 slot=0x2 proc64=0x6
+   6.661  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x16
+   6.662  [WAIT] pid=22 opt=0
+   6.662  
+   6.663  
+   6.663  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.672  [WAIT] ret=22
+   6.683  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.684  [PROC64] Created process: fork_child (pid=23, prio=2)
+   6.684  [USER64] fork child user slot pid=0x17 slot=0x2 proc64=0x6
+   6.684  
+   6.685  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x17
+   6.685  [WAIT] pid=23 opt=0
+   6.686  
+   6.686  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.694  [WAIT] ret=23
+   6.706  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.706  [PROC64] Created process: fork_child (pid=24, prio=2)
+   6.706  [USER64] fork child user slot pid=0x18 slot=0x2 proc64=0x6
+   6.707  [WAIT] pid=24 opt=0
+   6.707  
+   6.709  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x18
+   6.709  
+   6.710  
+   6.710  
+   6.710  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745455
+   6.718  [WAIT] ret=24
+   6.720  [PERFIO] case=forkwait n=20 total_us=465000
+   6.720  
+   6.732  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.732  [PROC64] Created process: fork_child (pid=25, prio=2)
+   6.732  [USER64] fork child user slot pid=0x19 slot=0x2 proc64=0x6
+   6.733  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x19
+   6.734  [WAIT] pid=25 opt=0
+   6.737  [EXECVE] enter path=/bin/hello.elf pidx=6 ppid=25 slot=2
+   6.738  [SYSCALL] execve() -> hepu_exec: /bin/hello.elf envc=0
+   6.738  [USER64] exec: /bin/hello.elf
+   6.741  [USER64] exec: read 9752 bytes
+   6.741  [USER64] exec: entry=0x0000000040000BB0
+   6.741  [ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+   6.741  
+   6.744  [ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+   6.744  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xEE3, memsz=0xEE3
+   6.744  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x3B0, memsz=0x3B0
+   6.744  [ELF64] ELF loaded successfully
+   6.744  [USER64] Mapped code: 2 pages @ 0x0000000040000000
+   6.744  
+   6.746  [USER64] Created ELF user process /bin/hello.elf (PID=103, entry=0x0000000040000BB0)
+   6.746  
+   6.746  [USER64] exec: process created (PID=103)
+   6.746  
+   6.747  [UPROC] pid=103 slot=3 active=1
+   6.747  
+   6.749  [USER64] Switching to user process /bin/hello.elf (CR3=0x0000000003AB8000)
+   6.749  
+   6.750  ========================================
+   6.750  
+   6.750  
+   6.751    HepuOS 64-bit User Mode Application
+   6.751  
+   6.751  
+   6.752    Hello World from ELF64 user space!
+   6.752  
+   6.752  
+   6.753  ========================================
+   6.753  
+   6.753  
+   6.754  
+   6.754  
+   6.754  
+   6.755  This program runs in ring 3 (user mode).
+   6.755  
+   6.755  
+   6.756  It uses syscall instruction to request
+   6.756  
+   6.756  
+   6.756  kernel services.
+   6.757  
+   6.757  
+   6.757  
+   6.757  
+   6.757  
+   6.758  PID: 103
+   6.758  
+   6.758  
+   6.759  System time: 1798846262
+   6.759  
+   6.759  
+   6.759  
+   6.760  
+   6.760  System calls tested:
+   6.760  
+   6.760  
+   6.761    - write (fd=1, stdout)
+   6.761  
+   6.761  
+   6.762    - getpid
+   6.762  
+   6.762  
+   6.763    - time
+   6.763  
+   6.763  
+   6.764    - exit (code=0)
+   6.764  
+   6.764  
+   6.764  
+   6.764  
+   6.764  
+   6.765  User mode application completed.
+   6.765  
+   6.765  
+   6.765  
+   6.765  
+   6.766  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745630
+   6.782  [WAIT] ret=25
+   6.795  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.796  [PROC64] Created process: fork_child (pid=26, prio=2)
+   6.796  [USER64] fork child user slot pid=0x1A slot=0x2 proc64=0x6
+   6.797  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x1A
+   6.799  [EXECVE] enter path=/bin/hello.elf pidx=6 ppid=26 slot=2
+   6.799  [SYSCALL] execve() -> hepu_exec: /bin/hello.elf envc=0
+   6.799  [USER64] exec: /bin/hello.elf
+   6.800  [WAIT] pid=26 opt=0
+   6.801  [USER64] exec: read 9752 bytes
+   6.802  [USER64] exec: entry=0x0000000040000BB0
+   6.802  [ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+   6.803  [ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+   6.803  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xEE3, memsz=0xEE3
+   6.803  
+   6.803  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x3B0, memsz=0x3B0
+   6.804  [ELF64] ELF loaded successfully
+   6.804  [USER64] Mapped code: 2 pages @ 0x0000000040000000
+   6.805  [USER64] Created ELF user process /bin/hello.elf (PID=103, entry=0x0000000040000BB0)
+   6.805  [USER64] exec: process created (PID=103)
+   6.805  [UPROC] pid=103 slot=3 active=1
+   6.806  [USER64] Switching to user process /bin/hello.elf (CR3=0x0000000003AC8000)
+   6.808  ========================================
+   6.808  
+   6.808    HepuOS 64-bit User Mode Application
+   6.808  
+   6.808    Hello World from ELF64 user space!
+   6.808  
+   6.809  ========================================
+   6.809  
+   6.809  
+   6.809  
+   6.810  This program runs in ring 3 (user mode).
+   6.810  
+   6.810  It uses syscall instruction to request
+   6.810  
+   6.811  kernel services.
+   6.811  
+   6.811  
+   6.811  
+   6.811  PID: 103
+   6.811  
+   6.812  System time: 1798846262
+   6.812  
+   6.812  
+   6.812  
+   6.813  System calls tested:
+   6.813  
+   6.813    - write (fd=1, stdout)
+   6.813  
+   6.813    - getpid
+   6.813  
+   6.814    - time
+   6.814  
+   6.814    - exit (code=0)
+   6.814  
+   6.814  
+   6.814  
+   6.815  User mode application completed.
+   6.815  
+   6.815  
+   6.815  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745630
+   6.830  [WAIT] ret=26
+   6.830  
+   6.842  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.843  [PROC64] Created process: fork_child (pid=27, prio=2)
+   6.843  [USER64] fork child user slot pid=0x1B slot=0x2 proc64=0x6
+   6.844  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x1B
+   6.845  [WAIT] pid=27 opt=0
+   6.847  [EXECVE] enter path=/bin/hello.elf pidx=6 ppid=27 slot=2
+   6.848  [SYSCALL] execve() -> hepu_exec: /bin/hello.elf envc=0
+   6.848  [USER64] exec: /bin/hello.elf
+   6.850  [USER64] exec: read 9752 bytes
+   6.850  [USER64] exec: entry=0x0000000040000BB0
+   6.850  [ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+   6.851  [ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+   6.851  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xEE3, memsz=0xEE3
+   6.852  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x3B0, memsz=0x3B0
+   6.852  [ELF64] ELF loaded successfully
+   6.853  [USER64] Mapped code: 2 pages @ 0x0000000040000000
+   6.853  [USER64] Created ELF user process /bin/hello.elf (PID=103, entry=0x0000000040000BB0)
+   6.853  [USER64] exec: process created (PID=103)
+   6.854  [UPROC] pid=103 slot=3 active=1
+   6.854  [USER64] Switching to user process /bin/hello.elf (CR3=0x0000000003AD8000)
+   6.855  ========================================
+   6.855  
+   6.856    HepuOS 64-bit User Mode Application
+   6.856  
+   6.856    Hello World from ELF64 user space!
+   6.856  
+   6.857  ========================================
+   6.857  
+   6.857  
+   6.857  
+   6.858  This program runs in ring 3 (user mode).
+   6.858  
+   6.858  It uses syscall instruction to request
+   6.858  
+   6.858  kernel services.
+   6.858  
+   6.859  
+   6.859  
+   6.859  PID: 103
+   6.859  
+   6.860  System time: 1798846262
+   6.860  
+   6.860  
+   6.860  
+   6.860  System calls tested:
+   6.860  
+   6.861    - write (fd=1, stdout)
+   6.861  
+   6.861    - getpid
+   6.861  
+   6.862    - time
+   6.862  
+   6.862    - exit (code=0)
+   6.862  
+   6.862  
+   6.862  
+   6.863  User mode application completed.
+   6.863  
+   6.863  
+   6.863  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745630
+   6.879  [WAIT] ret=27
+   6.890  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.891  [PROC64] Created process: fork_child (pid=28, prio=2)
+   6.891  [USER64] fork child user slot pid=0x1C slot=0x2 proc64=0x6
+   6.892  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x1C
+   6.893  [WAIT] pid=28 opt=0
+   6.894  [EXECVE] enter path=/bin/hello.elf pidx=6 ppid=28 slot=2
+   6.895  [SYSCALL] execve() -> hepu_exec: /bin/hello.elf envc=0
+   6.895  [USER64] exec: /bin/hello.elf
+   6.896  [USER64] exec: read 9752 bytes
+   6.897  [USER64] exec: entry=0x0000000040000BB0
+   6.897  [ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+   6.898  [ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+   6.898  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xEE3, memsz=0xEE3
+   6.898  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x3B0, memsz=0x3B0
+   6.899  [ELF64] ELF loaded successfully
+   6.899  [USER64] Mapped code: 2 pages @ 0x0000000040000000
+   6.900  [USER64] Created ELF user process /bin/hello.elf (PID=103, entry=0x0000000040000BB0)
+   6.900  [USER64] exec: process created (PID=103)
+   6.901  [UPROC] pid=103 slot=3 active=1
+   6.901  [USER64] Switching to user process /bin/hello.elf (CR3=0x0000000003AE8000)
+   6.902  ========================================
+   6.902  
+   6.903    HepuOS 64-bit User Mode Application
+   6.903  
+   6.903    Hello World from ELF64 user space!
+   6.903  
+   6.904  ========================================
+   6.904  
+   6.904  
+   6.904  
+   6.904  This program runs in ring 3 (user mode).
+   6.904  
+   6.905  It uses syscall instruction to request
+   6.905  
+   6.905  kernel services.
+   6.905  
+   6.905  
+   6.905  
+   6.906  PID: 103
+   6.906  
+   6.906  System time: 1798846262
+   6.906  
+   6.907  
+   6.907  
+   6.907  System calls tested:
+   6.907  
+   6.907    - write (fd=1, stdout)
+   6.907  
+   6.908    - getpid
+   6.908  
+   6.908    - time
+   6.908  
+   6.909    - exit (code=0)
+   6.909  
+   6.909  
+   6.909  
+   6.909  User mode application completed.
+   6.909  
+   6.909  
+   6.910  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745630
+   6.925  [WAIT] ret=28
+   6.937  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.937  
+   6.938  [PROC64] Created process: fork_child (pid=29, prio=2)
+   6.938  [USER64] fork child user slot pid=0x1D slot=0x2 proc64=0x6
+   6.938  
+   6.939  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x1D
+   6.939  [WAIT] pid=29 opt=0
+   6.941  [EXECVE] enter path=/bin/hello.elf pidx=6 ppid=29 slot=2
+   6.941  [SYSCALL] execve() -> hepu_exec: /bin/hello.elf envc=0
+   6.941  [USER64] exec: /bin/hello.elf
+   6.943  [USER64] exec: read 9752 bytes
+   6.943  [USER64] exec: entry=0x0000000040000BB0
+   6.943  [ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+   6.944  [ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+   6.944  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xEE3, memsz=0xEE3
+   6.945  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x3B0, memsz=0x3B0
+   6.945  [ELF64] ELF loaded successfully
+   6.946  [USER64] Mapped code: 2 pages @ 0x0000000040000000
+   6.946  [USER64] Created ELF user process /bin/hello.elf (PID=103, entry=0x0000000040000BB0)
+   6.947  [USER64] exec: process created (PID=103)
+   6.947  [UPROC] pid=103 slot=3 active=1
+   6.947  
+   6.948  [USER64] Switching to user process /bin/hello.elf (CR3=0x0000000003AF8000)
+   6.949  ========================================
+   6.949  
+   6.950    HepuOS 64-bit User Mode Application
+   6.950  
+   6.950    Hello World from ELF64 user space!
+   6.950  
+   6.950  ========================================
+   6.950  
+   6.951  
+   6.951  
+   6.951  This program runs in ring 3 (user mode).
+   6.951  
+   6.952  It uses syscall instruction to request
+   6.952  
+   6.952  kernel services.
+   6.952  
+   6.952  
+   6.952  
+   6.953  PID: 103
+   6.953  
+   6.953  System time: 1798846262
+   6.953  
+   6.953  
+   6.953  
+   6.954  System calls tested:
+   6.954  
+   6.954    - write (fd=1, stdout)
+   6.954  
+   6.955    - getpid
+   6.955  
+   6.955    - time
+   6.955  
+   6.955    - exit (code=0)
+   6.955  
+   6.956  
+   6.956  
+   6.956  User mode application completed.
+   6.956  
+   6.956  
+   6.957  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745630
+   6.974  [WAIT] ret=29
+   6.985  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   6.985  [PROC64] Created process: fork_child (pid=30, prio=2)
+   6.985  [USER64] fork child user slot pid=0x1E slot=0x2 proc64=0x6
+   6.986  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x1E
+   6.986  
+   6.987  [WAIT] pid=30 opt=0
+   6.989  [EXECVE] enter path=/bin/hello.elf pidx=6 ppid=30 slot=2
+   6.989  [SYSCALL] execve() -> hepu_exec: /bin/hello.elf envc=0
+   6.989  [USER64] exec: /bin/hello.elf
+   6.991  [USER64] exec: read 9752 bytes
+   6.991  [USER64] exec: entry=0x0000000040000BB0
+   6.992  [ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+   6.992  [ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+   6.993  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xEE3, memsz=0xEE3
+   6.993  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x3B0, memsz=0x3B0
+   6.993  [ELF64] ELF loaded successfully
+   6.994  [USER64] Mapped code: 2 pages @ 0x0000000040000000
+   6.994  [USER64] Created ELF user process /bin/hello.elf (PID=103, entry=0x0000000040000BB0)
+   6.995  [USER64] exec: process created (PID=103)
+   6.995  [UPROC] pid=103 slot=3 active=1
+   6.996  [USER64] Switching to user process /bin/hello.elf (CR3=0x0000000003B08000)
+   6.997  ========================================
+   6.997  
+   6.997    HepuOS 64-bit User Mode Application
+   6.997  
+   6.998    Hello World from ELF64 user space!
+   6.998  
+   6.998  ========================================
+   6.998  
+   6.998  
+   6.998  
+   6.999  This program runs in ring 3 (user mode).
+   6.999  
+   6.999  It uses syscall instruction to request
+   6.999  
+   7.000  kernel services.
+   7.000  
+   7.000  
+   7.000  
+   7.000  PID: 103
+   7.000  
+   7.001  System time: 1798846262
+   7.001  
+   7.001  
+   7.001  
+   7.002  System calls tested:
+   7.002  
+   7.002    - write (fd=1, stdout)
+   7.002  
+   7.003    - getpid
+   7.003  
+   7.003    - time
+   7.003  
+   7.003    - exit (code=0)
+   7.003  
+   7.004  
+   7.004  
+   7.004  User mode application completed.
+   7.004  
+   7.004  
+   7.004  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745630
+   7.020  [WAIT] ret=30
+   7.031  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   7.031  [PROC64] Created process: fork_child (pid=31, prio=2)
+   7.032  [USER64] fork child user slot pid=0x1F slot=0x2 proc64=0x6
+   7.032  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x1F
+   7.033  [WAIT] pid=31 opt=0
+   7.035  [EXECVE] enter path=/bin/hello.elf pidx=6 ppid=31 slot=2
+   7.036  [SYSCALL] execve() -> hepu_exec: /bin/hello.elf envc=0
+   7.036  [USER64] exec: /bin/hello.elf
+   7.038  [USER64] exec: read 9752 bytes
+   7.038  [USER64] exec: entry=0x0000000040000BB0
+   7.038  [ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+   7.040  [ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+   7.040  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xEE3, memsz=0xEE3
+   7.041  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x3B0, memsz=0x3B0
+   7.042  [ELF64] ELF loaded successfully
+   7.042  [USER64] Mapped code: 2 pages @ 0x0000000040000000
+   7.042  [USER64] Created ELF user process /bin/hello.elf (PID=103, entry=0x0000000040000BB0)
+   7.043  [USER64] exec: process created (PID=103)
+   7.043  [UPROC] pid=103 slot=3 active=1
+   7.044  [USER64] Switching to user process /bin/hello.elf (CR3=0x0000000003B18000)
+   7.045  ========================================
+   7.045  
+   7.045    HepuOS 64-bit User Mode Application
+   7.045  
+   7.045    Hello World from ELF64 user space!
+   7.045  
+   7.046  ========================================
+   7.046  
+   7.046  
+   7.046  
+   7.047  This program runs in ring 3 (user mode).
+   7.047  
+   7.047  It uses syscall instruction to request
+   7.047  
+   7.047  kernel services.
+   7.047  
+   7.048  
+   7.048  
+   7.048  PID: 103
+   7.048  
+   7.049  System time: 1798846262
+   7.049  
+   7.049  
+   7.049  
+   7.049  System calls tested:
+   7.049  
+   7.050    - write (fd=1, stdout)
+   7.050  
+   7.050    - getpid
+   7.050  
+   7.050    - time
+   7.050  
+   7.051    - exit (code=0)
+   7.051  
+   7.051  
+   7.051  
+   7.051  User mode application completed.
+   7.051  
+   7.052  
+   7.052  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745630
+   7.068  [WAIT] ret=31
+   7.078  [ASPACE] fork: user aspace copied pml4=0x382E000 pd1[128] parent=0x0 child=0x0
+   7.079  [PROC64] Created process: fork_child (pid=32, prio=2)
+   7.079  [USER64] fork child user slot pid=0x20 slot=0x2 proc64=0x6
+   7.080  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x20
+   7.081  [WAIT] pid=32 opt=0
+   7.083  [EXECVE] enter path=/bin/hello.elf pidx=6 ppid=32 slot=2
+   7.083  [SYSCALL] execve() -> hepu_exec: /bin/hello.elf envc=0
+   7.084  [USER64] exec: /bin/hello.elf
+   7.084  
+   7.086  [USER64] exec: read 9752 bytes
+   7.086  [USER64] exec: entry=0x0000000040000BB0
+   7.086  [ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+   7.086  [ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000)
+   7.087  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xEE3, memsz=0xEE3
+   7.087  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x3B0, memsz=0x3B0
+   7.087  [ELF64] ELF loaded successfully
+   7.088  [USER64] Mapped code: 2 pages @ 0x0000000040000000
+   7.089  [USER64] Created ELF user process /bin/hello.elf (PID=103, entry=0x0000000040000BB0)
+   7.089  [USER64] exec: process created (PID=103)
+   7.089  [UPROC] pid=103 slot=3 active=1
+   7.090  [USER64] Switching to user process /bin/hello.elf (CR3=0x0000000003B28000)
+   7.090  
+   7.091  ========================================
+   7.091  
+   7.091    HepuOS 64-bit User Mode Application
+   7.091  
+   7.092    Hello World from ELF64 user space!
+   7.092  
+   7.092  ========================================
+   7.092  
+   7.093  
+   7.093  
+   7.093  This program runs in ring 3 (user mode).
+   7.093  
+   7.094  It uses syscall instruction to request
+   7.094  
+   7.094  kernel services.
+   7.094  
+   7.094  
+   7.094  
+   7.095  PID: 103
+   7.095  
+   7.095  System time: 1798846262
+   7.095  
+   7.095  
+   7.095  
+   7.096  System calls tested:
+   7.096  
+   7.096    - write (fd=1, stdout)
+   7.096  
+   7.097    - getpid
+   7.097  
+   7.097    - time
+   7.097  
+   7.097    - exit (code=0)
+   7.097  
+   7.098  
+   7.098  
+   7.098  User mode application completed.
+   7.098  
+   7.098  
+   7.098  [SYSCALL64] fork-child exit pidx=6 code=0 curidx=6 retrip=1073745630
+   7.114  [WAIT] ret=32
+   7.115  [PERFIO] case=exec_hello n=8 total_us=393000
+   7.115  
+   7.116  [PERFIO] done
+   7.116  
+   7.116  
+   7.116  [SYSCALL64] Process exited with code 0
+   7.116  [USER64] User process exiting, returning to kernel...
+   7.124  [USER64] Returned to kernel from user mode
+   7.124  [UPROC] exec path=/bin/perf_probe.elf rc=101
+   7.125  [DHCP64] Sending Discover...
+   7.126  [DHCP64] discover rc=0xFFFFFFFFFFFFFFFF

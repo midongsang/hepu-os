@@ -1,0 +1,140 @@
+diff --git a/user/apps/desk_shell/desk_shell.c b/user/apps/desk_shell/desk_shell.c
+index 0828eb36..0e8faf3b 100644
+--- a/user/apps/desk_shell/desk_shell.c
++++ b/user/apps/desk_shell/desk_shell.c
+@@ -5182,6 +5182,8 @@ static uint32_t *g_glass_scratch;
+ static uint32_t g_glass_scratch_cap;
+ static uint8_t *g_sh_work_a, *g_sh_work_b;
+ static uint32_t g_sh_work_cap;
++static uint32_t *g_sh_colsum;
++static uint32_t g_sh_colsum_cap;
+ static int g_bg_ver = 1;
+ 
+ /* 用 SYS_BRK 扩展进程堆分配（与壁纸缓存同一机制），永不 free，按容量单调增长。 */
+@@ -5208,15 +5210,37 @@ static int sh_pt_in_rounded(int px, int py, int x0, int y0, int x1, int y1, int
+     return (dx * dx + dy * dy) <= rc * rc;
+ }
+ 
++static uint32_t g_sh_recip[128];
++
++/* 盒式模糊除数 n（1..81）用 Q32 倒数精确替换 64 位除法：sum<=255*n 时逐值等价。
++ * 同时把垂直滑窗改为按行累加列和，消除按列跨 1024B 步长的缓存不友好访问。 */
++static void sh_box_recip_init(void)
++{
++    if (g_sh_recip[1]) return;
++    for (int n = 1; n < 128; n++)
++        g_sh_recip[n] = (uint32_t)((((uint64_t)1 << 32) + (uint64_t)n - 1) / (uint64_t)n);
++}
++
++static inline uint32_t sh_div_rcp(uint32_t sum, int n)
++{
++    return (uint32_t)(((uint64_t)sum * g_sh_recip[n]) >> 32);
++}
++
++static inline uint32_t sh_div255(uint32_t v)
++{
++    return (v + 1u + (v >> 8)) >> 8;
++}
++
+ static void sh_u8_box_h(const uint8_t *src, uint8_t *dst, int w, int h, int r)
+ {
+     for (int y = 0; y < h; y++) {
+         const uint8_t *sr = src + (size_t)y * w;
+         uint8_t *dr = dst + (size_t)y * w;
+-        long sum = 0, n = 0;
++        uint32_t sum = 0;
++        int n = 0;
+         for (int i = 0; i <= r && i < w; i++) { sum += sr[i]; n++; }
+         for (int x = 0; x < w; x++) {
+-            dr[x] = (uint8_t)(sum / n);
++            dr[x] = (uint8_t)sh_div_rcp(sum, n);
+             int add = x + r + 1, sub = x - r;
+             if (add < w) { sum += sr[add]; n++; }
+             if (sub >= 0) { sum -= sr[sub]; n--; }
+@@ -5224,16 +5248,33 @@ static void sh_u8_box_h(const uint8_t *src, uint8_t *dst, int w, int h, int r)
+     }
+ }
+ 
+-static void sh_u8_box_v(const uint8_t *src, uint8_t *dst, int w, int h, int r)
++static void sh_u8_box_v(const uint8_t *src, uint8_t *dst, int w, int h, int r,
++                        uint32_t *colsum)
+ {
+-    for (int x = 0; x < w; x++) {
+-        long sum = 0, n = 0;
+-        for (int i = 0; i <= r && i < h; i++) { sum += src[(size_t)i * w + x]; n++; }
+-        for (int y = 0; y < h; y++) {
+-            dst[(size_t)y * w + x] = (uint8_t)(sum / n);
+-            int add = y + r + 1, sub = y - r;
+-            if (add < h) { sum += src[(size_t)add * w + x]; n++; }
+-            if (sub >= 0) { sum -= src[(size_t)sub * w + x]; n--; }
++    int top = r < h ? r : h - 1;
++    for (int x = 0; x < w; x++) colsum[x] = 0;
++    for (int y = 0; y <= top; y++) {
++        const uint8_t *sr = src + (size_t)y * w;
++        for (int x = 0; x < w; x++) colsum[x] += sr[x];
++    }
++    for (int y = 0; y < h; y++) {
++        int y0 = y - r;
++        if (y0 < 0) y0 = 0;
++        int y1 = y + r;
++        if (y1 >= h) y1 = h - 1;
++        int n = y1 - y0 + 1;
++        uint32_t inv = g_sh_recip[n];
++        uint8_t *dr = dst + (size_t)y * w;
++        for (int x = 0; x < w; x++)
++            dr[x] = (uint8_t)(((uint64_t)colsum[x] * inv) >> 32);
++        int add = y + r + 1, sub = y - r;
++        if (add < h) {
++            const uint8_t *ar = src + (size_t)add * w;
++            for (int x = 0; x < w; x++) colsum[x] += ar[x];
++        }
++        if (sub >= 0) {
++            const uint8_t *sr = src + (size_t)sub * w;
++            for (int x = 0; x < w; x++) colsum[x] -= sr[x];
+         }
+     }
+ }
+@@ -5279,6 +5320,14 @@ static void soft_shadow_phys(int slot, int ox, int oy, int ow, int oh, int prc,
+             g_sh_work_b = (uint8_t *)wb;
+             g_sh_work_cap = newcap;
+         }
++        if (g_sh_colsum_cap < (uint32_t)mw) {
++            uint32_t newcap_c = 0;
++            void *cs = heap_scratch_grow(&newcap_c, (uint32_t)mw, 4);
++            if (!cs || cs == (void *)-1) return;
++            g_sh_colsum = (uint32_t *)cs;
++            g_sh_colsum_cap = newcap_c;
++        }
++        sh_box_recip_init();
+         for (int y = 0; y < mh; y++) {
+             uint8_t *row = g_sh_work_a + (size_t)y * mw;
+             for (int x = 0; x < mw; x++)
+@@ -5286,7 +5335,7 @@ static void soft_shadow_phys(int slot, int ox, int oy, int ow, int oh, int prc,
+         }
+         for (int pass = 0; pass < 3; pass++) {
+             sh_u8_box_h(g_sh_work_a, g_sh_work_b, mw, mh, br);
+-            sh_u8_box_v(g_sh_work_b, g_sh_work_a, mw, mh, br);
++            sh_u8_box_v(g_sh_work_b, g_sh_work_a, mw, mh, br, g_sh_colsum);
+         }
+         memcpy(s->mask, g_sh_work_a, (size_t)need);
+         s->mw = mw; s->mh = mh; s->ww = ow; s->hh = oh;
+@@ -5314,12 +5363,15 @@ static void soft_shadow_phys(int slot, int ox, int oy, int ow, int oh, int prc,
+         int in_body_row = (y >= by0 && y < by1);
+         for (int x = clip_x0; x < clip_x1; x++) {
+             if (in_body_row && x >= bx0 && x < bx1) continue;
+-            int a = mrow[x - mx0];
+-            if (!a) continue;
+-            a = (int)(((long)a * gain) >> 8);
++            int a = (int)(((long)mrow[x - mx0] * gain) >> 8);
+             if (a <= 0) continue;
+             if (a > 255) a = 255;
+-            drow[x] = blend_rgb(drow[x], 0x000000u, a);
++            uint32_t c = drow[x];
++            uint32_t ia = (uint32_t)(255 - a);
++            uint32_t rr = sh_div255(((c >> 16) & 0xFFu) * ia);
++            uint32_t gg = sh_div255(((c >> 8) & 0xFFu) * ia);
++            uint32_t bb = sh_div255((c & 0xFFu) * ia);
++            drow[x] = (rr << 16) | (gg << 8) | bb;
+         }
+     }
+ }

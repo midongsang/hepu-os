@@ -273,6 +273,7 @@ source_of_truth: frontmatter of docs/*
 - [P0 性能基线：开机、桌面应用冷启动与文件 I/O（2027-01-01）](status/PERF_BASELINE_2027-01-01.md)
 - [性能优化记录：ext2 块缓存扩容消除应用重复读字体（2027-01-01）](status/PERF_OPT_EXT2CACHE_2027-01-01.md)
 - [性能优化记录：顺序文件物理连续块批量读（2027-01-01）](status/PERF_OPT_READBATCH_2027-01-01.md)
+- [性能优化记录：桌面首帧软阴影模糊热路径（2027-01-01）](status/PERF_OPT_SHADOW_2027-01-01.md)
 - [性能优化记录：ext2 写路径间接表延迟落盘与 fsync 真实刷盘（2027-01-01）](status/PERF_OPT_WRITEMETA_2027-01-01.md)
 - [项目源码掌握档案（2026-12-28）](status/PROJECT_MASTERY_2026-12-28.md)
 - [仓库分支归档与快照标签索引（2026-12-23）](status/REPO_ARCHIVE_SNAPSHOTS_2026-12-23.md)

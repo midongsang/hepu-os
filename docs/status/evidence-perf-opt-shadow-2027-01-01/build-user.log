@@ -1,0 +1,5 @@
+make: Entering directory '/tmp/hepu-p1-1-base/user'
+gcc -m64 -march=x86-64 -mtune=generic -ffreestanding -fcf-protection=none -fno-pic -fno-pie -fno-stack-protector -fno-builtin -nostdlib -nodefaultlibs -O2 -Wall -Wextra -MMD -MP -I/tmp/hepu-p1-1-base/user/../kernel/include -I/tmp/hepu-p1-1-base/user/ -I/tmp/hepu-p1-1-base/user/libhepuui/include -c /tmp/hepu-p1-1-base/user/apps/desk_shell/desk_shell.c -o /tmp/hepu-p1-1-base/user/build/desk_shell.o
+ld -m elf_x86_64 -nostdlib -static -T /tmp/hepu-p1-1-base/user/user.ld -o /tmp/hepu-p1-1-base/user/build/udesk64.elf /tmp/hepu-p1-1-base/user/build/desk_shell.o /tmp/hepu-p1-1-base/user/build/wp_png.o /tmp/hepu-p1-1-base/user/build/wp_jpeg.o /tmp/hepu-p1-1-base/user/build/wp_jpeg_stb.o /tmp/hepu-p1-1-base/user/build/oobe_ui.o /tmp/hepu-p1-1-base/user/build/libhepuui.a
+Built user ELF: /tmp/hepu-p1-1-base/user/build/udesk64.elf
+make: Leaving directory '/tmp/hepu-p1-1-base/user'
