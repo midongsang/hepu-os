@@ -1,0 +1,43 @@
+
+/tmp/gh-sec_test.elf:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000040000e90 <_start>:
+    40000e90:	53                   	push   %rbx
+    40000e91:	ba 18 00 00 00       	mov    $0x18,%edx
+    40000e96:	b8 0a 00 00 00       	mov    $0xa,%eax
+    40000e9b:	bf 01 00 00 00       	mov    $0x1,%edi
+    40000ea0:	48 83 ec 20          	sub    $0x20,%rsp
+    40000ea4:	66 0f 6f 05 24 04 00 	movdqa 0x424(%rip),%xmm0        # 400012d0 <_start+0x440>
+    40000eab:	00 
+    40000eac:	48 89 e6             	mov    %rsp,%rsi
+    40000eaf:	0f 29 04 24          	movaps %xmm0,(%rsp)
+====
+
+/tmp/gh-ps.elf:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000040000240 <main+0xc0>:
+    40000240:	f3 0f 6f 45 18       	movdqu 0x18(%rbp),%xmm0
+    40000245:	f3 0f 6f 4d 28       	movdqu 0x28(%rbp),%xmm1
+    4000024a:	c6 44 24 20 00       	movb   $0x0,0x20(%rsp)
+    4000024f:	8b 7d 00             	mov    0x0(%rbp),%edi
+    40000252:	0f 29 04 24          	movaps %xmm0,(%rsp)
+    40000256:	0f 29 4c 24 10       	movaps %xmm1,0x10(%rsp)
+====
+
+/tmp/gh-udesk64.elf:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+000000004003a1c0 <hui_tt_parse_into+0x50>:
+    4003a1c0:	0f 29 00             	movaps %xmm0,(%rax)
+    4003a1c3:	48 8d 9c 24 68 01 00 	lea    0x168(%rsp),%rbx
+    4003a1ca:	00 
+    4003a1cb:	48 83 c0 20          	add    $0x20,%rax
+    4003a1cf:	0f                   	.byte 0xf

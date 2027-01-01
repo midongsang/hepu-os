@@ -1,0 +1,5 @@
+294:[UDESK] start: 64-bit user desktop
+311:[UDESK] fb_desc ok physical=1024x768 logical=1024x768 scale=100%
+312:[UDESK] fb_acquire ok, owner=this pid
+342:[UDESK] scene submitted to LFB
+343:[UDESK] main loop alive, input active
