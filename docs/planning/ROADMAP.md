@@ -2,7 +2,7 @@
 title: 赫普OS 开发路线图（唯一优先级来源）
 status: active
 sys_version: 0.69.1
-updated: 2026-12-29
+updated: 2027-01-01
 owner: planning
 source_of_truth: kernel/arch/x86_64/Makefile
 supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN.md
@@ -22,6 +22,7 @@ supersedes: DEVELOPMENT_ROADMAP.md, PRIORITY_ROADMAP.md, X86_64_DEVELOPMENT_PLAN
 
 ## 2026-12-22 当前执行入口
 
+- **2027-01-01 性能专项规划（未启动，待 P0 基线）**：新增 [PERF_SPRINT_PLAN_2027-01-01.md](PERF_SPRINT_PLAN_2027-01-01.md)，将“快一百倍”拆为可测指标与分阶段路线：**P0** 建六项基线（开机、桌面交互、应用冷启动、文件 I/O、exec/syscall、开发构建；TCG 与 KVM/真机分表，当前无 `/dev/kvm`，未测前不承诺 100x）→ **P1** 按基线实际热点优先做桌面渲染快路径、应用冷启动/exec、文件 I/O/ext2、启动/日志/调度热路径（每项前后对照 ≥ 对应阈值并过 `gate64`/fsck）→ **P2** 内存/VMA/页缓存/合成器结构优化 → **P3** 软件渲染/存储深度优化与开发门禁提速。不改变 2026-12-29 主力系统冻结；不触碰用户 WIP；每项先测后改、未完成登记 `OPEN_BUGS.md`。下一步：先做 `PERF-BOOT-01`/`PERF-DESK-01`/`PERF-APP-01`/`PERF-FS-01`/`PERF-EXEC-01` 基准脚本与 TCG 基线报告。
 - **2026-12-29 修复并关闭 `OPEN-EXEC-RC-01`（P2，64 位 exec 返回码按调用帧回传）**：源码在 `7d7f5273` 已改为 `uproc_exec_impl()` 直接 `return pid`、`hepu_exec_env()` 直接使用调用返回值，本轮删除残留无读取的 `s_uproc_last_pid[16]`/写入/过时注释；干净 `git archive HEAD` + 新 `user_process.c` 构建 64 位内核 rc=0（sha256 `66aedf69…bf35c`）；全新 256MB 镜像 `gate64.py --mode shell --smp 2` PASS，嵌套同步 exec 内层 `hello.elf` PID=102 → `rc=102`，回到外层 `shell.elf` 仍 `rc=101`（PID=101），65 条记录无错配、0 fault；证据 `docs/status/evidence-fix-execrc-2026-12-29/`。未触碰 WIP `syscall64_full.c`。
 - **2026-12-29 修复并关闭 `OPEN-EXT2-META64-01`（P1，64 位 ext2 元数据块保护）**：`ext2_shared.h` 新增共享 `ext2_metadata_block_p()`/`ext2_block_is_metadata()`（组首超级块/GDT/`s_reserved_gdt_blocks`/块位图/inode 位图/inode 表），接入 `ext2_algo.c` 组缓存分配与 `ext2_64.c` fallback 分配器，并补组 0 位图首字节为 0 的失败防线；`ext2_algo.h` 缓存记录 inode bitmap/inode table。干净 `git archive HEAD` 副本 + 4 个修复文件构建 64 位内核 rc=0（sha256 `44ec7b06…f5a2`）；224MB 根分区清零 13 个元数据位图位后，旧内核对照片 `/c64.txt` 分到 block 3 且 e2fsck 报目录/inode 损坏（`META64-GUARD: FAIL`），修复版分到普通块 4604、仅剩故意制造的位图计数差异且无结构损坏（`META64-GUARD: PASS`）；证据 `docs/status/evidence-fix-meta64-2026-12-29/`。默认盘覆盖 `ext2_algo` 路径，fallback 分支未单独构造触发；已关闭。
 - **2026-12-29 修复 `OPEN-TOOL-METAGUARD-01` / `OPEN-IDE-FLUSH-TIMEOUT-01`（P3/P2）并登记 `OPEN-EXT2-META64-01`（P1）**：① `ext2_meta_guard.sh` 改为先注入 `/vfs_selftest` 再 `freeb`，避免 debugfs 把清空位图后的 GDT 块分给标记文件；② `ext2_shared.h` 偏移 0xCE 字段正名 `s_reserved_gdt_blocks`，`kernel/fs/ext2_alloc.c` 元数据保护纳入预留 GDT 块（32 位对抗中文件曾分配到 block 3–5 覆盖 inode 7）；③ `kernel/drivers/ide.c` FLUSH 等待 100000→5,000,000 次，修复已分配盘宿主 fsync 慢时 `flush FAIL st=0xC0`。验证：`tools/ext2_meta_guard.sh` `[VFS-TEST] RESULT: PASS` + e2fsck 仅报预期位图差异 + `META-GUARD: PASS`；非稀疏 64MB 盘 IDE 写读回 PASS；`mount_full_test.sh` PASS；证据 `docs/status/evidence-fix-metaguard-2026-12-29/`。新发现 64 位 `ext2_64.c`/共享 `ext2_algo.c` 分配路径无元数据保护，登记 `OPEN-EXT2-META64-01`（P1，未修）。
