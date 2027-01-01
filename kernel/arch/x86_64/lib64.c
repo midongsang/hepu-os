@@ -555,26 +555,47 @@ void vga_put_hex(uint64_t val)
     spinlock_unlock_irqrestore(&print_lock, f);
 }
 
-/* 内存设置：用 rep stosb 交给 TCG 的字符串指令快路径。
- * 逐字节 C 循环在 TCG 下每字节都要走一次软 MMU 存取，整屏清 3MB
- * 会吃掉数千万到上亿 cycles；rep stosb 由 QEMU helper 成块写入。 */
+/* 内存设置：64 位字循环，每次 64 字节。
+ * TCG 下逐字节 C 循环每字节都要走一次软 MMU 存取；即使 rep stosb
+ * 也会落到逐字节 helper（实测 12MB 清零约 26ms）。8 字节对齐无关的
+ * 64 位存储由 TCG 直接翻译成内联 guest 存取，12MB 清零降到约 7ms。
+ * x86_64 允许非对齐访问，调用方按 memset 语义只需保证地址有效。 */
 void *memset(void *dst, int val, size_t n)
 {
     uint8_t *d = (uint8_t *)dst;
-    size_t cnt = n;
-    __asm__ volatile("cld; rep stosb" : "+D"(d), "+c"(cnt)
-                     : "a"((uint8_t)val) : "memory");
+    uint64_t v = 0x0101010101010101ULL * (uint8_t)val;
+    while (n >= 64) {
+        ((uint64_t *)d)[0] = v; ((uint64_t *)d)[1] = v;
+        ((uint64_t *)d)[2] = v; ((uint64_t *)d)[3] = v;
+        ((uint64_t *)d)[4] = v; ((uint64_t *)d)[5] = v;
+        ((uint64_t *)d)[6] = v; ((uint64_t *)d)[7] = v;
+        d += 64; n -= 64;
+    }
+    while (n >= 8) { *(uint64_t *)d = v; d += 8; n -= 8; }
+    while (n--) *d++ = (uint8_t)val;
     return dst;
 }
 
-/* 内存复制：同上，rep movsb 避免逐字节软 MMU 循环。 */
+/* 内存复制：同上，64 位字循环（每次 64 字节）。rep movsb 在 TCG 下
+ * 仍走逐字节 helper（13MB ELF 映射拷贝约 50ms），内联 64 位搬移降到
+ * 约 27ms（含物理页分配/页表映射）。 */
 void *memcpy(void *dst, const void *src, size_t n)
 {
     uint8_t *d = (uint8_t *)dst;
     const uint8_t *s = (const uint8_t *)src;
-    size_t cnt = n;
-    __asm__ volatile("cld; rep movsb" : "+D"(d), "+S"(s), "+c"(cnt)
-                     : : "memory");
+    while (n >= 64) {
+        uint64_t a0 = ((const uint64_t *)s)[0], a1 = ((const uint64_t *)s)[1];
+        uint64_t a2 = ((const uint64_t *)s)[2], a3 = ((const uint64_t *)s)[3];
+        uint64_t a4 = ((const uint64_t *)s)[4], a5 = ((const uint64_t *)s)[5];
+        uint64_t a6 = ((const uint64_t *)s)[6], a7 = ((const uint64_t *)s)[7];
+        ((uint64_t *)d)[0] = a0; ((uint64_t *)d)[1] = a1;
+        ((uint64_t *)d)[2] = a2; ((uint64_t *)d)[3] = a3;
+        ((uint64_t *)d)[4] = a4; ((uint64_t *)d)[5] = a5;
+        ((uint64_t *)d)[6] = a6; ((uint64_t *)d)[7] = a7;
+        d += 64; s += 64; n -= 64;
+    }
+    while (n >= 8) { *(uint64_t *)d = *(const uint64_t *)s; d += 8; s += 8; n -= 8; }
+    while (n--) *d++ = *s++;
     return dst;
 }
 

@@ -282,7 +282,7 @@ uint64_t uaspace_fork_copy(uint64_t parent_pml4_phys)
                 if (!dstp2) { failed = 1; break; }
                 uint8_t *ssrc = (uint8_t *)vmm64_phys_to_virt(base2m + (uint64_t)m * 4096);
                 uint8_t *sdst = (uint8_t *)vmm64_phys_to_virt(dstp2);
-                for (int b = 0; b < 4096; b++) sdst[b] = ssrc[b];
+                memcpy(sdst, ssrc, 4096);
                 cpt_ps[m] = dstp2 | (pd_entry & 0x8000000000000FFFULL) | UA_P | UA_W | UA_U;
             }
             if (failed) break;
@@ -309,7 +309,7 @@ uint64_t uaspace_fork_copy(uint64_t parent_pml4_phys)
             {
                 uint8_t *ssrc = (uint8_t *)vmm64_phys_to_virt(src);
                 uint8_t *sdst = (uint8_t *)vmm64_phys_to_virt(dstp);
-                for (int b = 0; b < 4096; b++) sdst[b] = ssrc[b];
+                memcpy(sdst, ssrc, 4096);
             }
             cpt[m] = (pte & ~UA_ADDR & ~UA_COW) | dstp;   /* 子进程：私有页，保留 W */
             /* 父进程 PTE 不动 */

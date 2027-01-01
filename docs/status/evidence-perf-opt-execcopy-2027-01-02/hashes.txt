@@ -1,0 +1,14 @@
+== warnings ==
+before kernel: 26 user: 3
+after  kernel: 26 user: 3
+== sizes (bytes) ==
+before kernel: 1266496
+after  kernel: 1266816
+== sha256 ==
+33bac1d4f2dca5f744ae70bc496985b7ef32250a581b11dd1017e5ae73a71262  /tmp/hepu-exec-base/build_x86_64/hepu-kernel64.elf
+6a7924e87f32b9ecb3e610d8385e888c9edcb391cddb7f8145644f93a4ecd523  /tmp/hepu-exec-after/build_x86_64/hepu-kernel64.elf
+83538bbc6b01238e4b5e2007c04fa3cdb2d88794fb2e0c74e329a03c2829183a  /tmp/hepu-exec-base.img
+d167e8dce6e3b729e83190227dcd2cb3df8a005a84c20810a501d9eb13ac3ab3  /tmp/hepu-exec-final.img
+84525a51207a3791acc2fcbb9487cdbf571c6a0506bded63699dc31cf83f1ccd  /tmp/hepu-exec-perf.img
+596881e50bf80d0a1eebf08f70ac6fc9612ff65cfb31f0e35af025fa72d7f243  /tmp/hepu-exec-final-perf.img
+== perf image base name: before=/tmp/hepu-exec-perf.img after=/tmp/hepu-exec-final-perf.img

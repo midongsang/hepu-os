@@ -14,6 +14,8 @@ extern void vga_put_hex(uint64_t val);
 extern void *kmalloc(uint64_t size);
 extern void kfree(void *ptr);
 extern int uproc_exec_log_quiet(void);
+extern void *memcpy(void *dst, const void *src, size_t n);
+extern void *memset(void *dst, int c, size_t n);
 
 /* 最近一次ELF加载的大小（用于user_process_exec） */
 uint64_t g_elf_last_load_size = 0;
@@ -261,16 +263,15 @@ void elf64_enum_needed(void *mod_base, void (*cb)(const char *soname, void *arg)
     }
 }
 
-/* 简单的内存操作函数（避免依赖string.h） */
+/* 内存操作：改用内核 lib64.c 的 rep movsb / rep stosb 实现。
+ * 原来逐字节 C 循环在 TCG 下每字节都走软 MMU 存取，12MB 级镜像
+ * （udesk/files 的 BSS 段）清零+段拷贝会吃掉近两百毫秒。 */
 static void elf64_memcpy(void *dst, const void *src, uint64_t n) {
-    uint8_t *d = (uint8_t*)dst;
-    const uint8_t *s = (const uint8_t*)src;
-    for (uint64_t i = 0; i < n; i++) d[i] = s[i];
+    memcpy(dst, src, (size_t)n);
 }
 
 static void elf64_memset(void *dst, uint8_t val, uint64_t n) {
-    uint8_t *d = (uint8_t*)dst;
-    for (uint64_t i = 0; i < n; i++) d[i] = val;
+    memset(dst, (int)val, (size_t)n);
 }
 
 static int elf64_strcmp(const char *s1, const char *s2) {

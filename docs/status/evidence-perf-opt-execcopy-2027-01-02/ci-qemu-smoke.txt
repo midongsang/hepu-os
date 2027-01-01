@@ -1,0 +1,2 @@
+SMOKE PASS: marker seen: [UDESK] main loop alive, input active
+smoke_rc=0

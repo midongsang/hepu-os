@@ -1,0 +1,2 @@
+GATE64-SHELL smp=2: PASS
+shell_rc=0

@@ -19,6 +19,8 @@
 #include "hepu_task.h"    /* S3d-1: ring3 Tasks 快照/受控结束 ABI */
 
 extern void vga_putchar(char c);
+extern void *memcpy(void *dst, const void *src, size_t n);
+extern void *memset(void *dst, int c, size_t n);
 int user_process_current_slot(void);
 static void uproc64_put_dec(int v);
 
@@ -1109,11 +1111,11 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
                         uint64_t phys = pmm64_alloc_page();
                         if (!phys) { ua_fail(user_pml4_phys, isolated); return 0; }
                         uint8_t *dst = (uint8_t *)vmm64_phys_to_virt(phys);
-                        for (int z = 0; z < 4096; z++) dst[z] = 0;
+                        memset(dst, 0, 4096);
                         uint64_t lo = (va < vstart) ? (vstart - va) : 0;
                         uint64_t hi = (vend - va < 4096) ? (vend - va) : 4096;
-                        for (uint64_t z = lo; z < hi; z++)
-                            dst[z] = eh0[poff + (va + z - vstart)];
+                        if (hi > lo)
+                            memcpy(dst + lo, eh0 + poff + (va + lo - vstart), hi - lo);
                         uint8_t pp = elf_page_prot(raw_elf, raw_elf_size,
                                                    image_origin, code_vaddr, va);
                         if (upc_map_page_new_aspace(user_pml4_phys, va, phys,
@@ -1135,7 +1137,7 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
             uint8_t *dst = (uint8_t *)vmm64_phys_to_virt(phys);
             uint64_t copy_len = 4096;
             if (i * 4096 + 4096 > code_size) copy_len = code_size - i * 4096;
-            for (uint64_t j = 0; j < copy_len; j++) dst[j] = src[i * 4096 + j];
+            memcpy(dst, src + i * 4096, copy_len);
             /* H3 W^X：按 ELF PT_LOAD 的 p_flags 映射（.text RX、.rodata R、
              * .data/.bss RW NX），空洞页退化为只读 NX。 */
             uint8_t pp = elf_page_prot(raw_elf, raw_elf_size,
@@ -1174,7 +1176,7 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
         uint64_t vdso_phys = pmm64_alloc_page();
         if (vdso_phys) {
             uint8_t *vdso = (uint8_t *)vdso_phys;
-            for (int i = 0; i < 4096; i++) vdso[i] = 0;
+            memset(vdso, 0, 4096);
             /* vDSO 数据布局: offset 0 = jiffies (ms) */
             uint64_t ticks = pit64_get_ticks();
             vdso[0] = ticks & 0xFF; vdso[1] = (ticks>>8)&0xFF;
@@ -2325,7 +2327,7 @@ int user_process_map_extra(int pid, void *data, uint64_t size, uint64_t vaddr)
                     if (!phys) return -1;
                     uint8_t *dst = (uint8_t *)vmm64_phys_to_virt(phys);
                     /* zero page first */
-                    for (int z = 0; z < 4096; z++) dst[z] = 0;
+                    memset(dst, 0, 4096);
                     /* copy file bytes for this page */
                     /* V0.55.1: 旧代码用 uint64 做 "<0" 判断(恒假), copy_lo 从未生效;
                      * 页内偏移实际由下面的 copy_start/copy_end 正确裁剪, 故删除。 */
@@ -2337,8 +2339,7 @@ int user_process_map_extra(int pid, void *data, uint64_t size, uint64_t vaddr)
                         uint64_t off_in_file = p_offset + (copy_start - p_vaddr);
                         uint64_t off_in_page = copy_start - pg;
                         uint64_t n = copy_end - copy_start;
-                        for (uint64_t j = 0; j < n; j++)
-                            dst[off_in_page + j] = elf[off_in_file + j];
+                        memcpy(dst + off_in_page, elf + off_in_file, n);
                     }
                     upc_map_page_checked(pml4, pg, phys, seg_pte_flags);
                 }
@@ -2791,10 +2792,10 @@ static int module_map_pages(uint64_t pml4, uint64_t vaddr, const void *data,
         uint64_t phys = pmm64_alloc_page();
         if (!phys) return -1;
         uint8_t *dst = (uint8_t *)vmm64_phys_to_virt(phys);
-        for (int z = 0; z < 4096; z++) dst[z] = 0;
+        memset(dst, 0, 4096);
         uint64_t copy_len = 4096;
         if (pg * 4096 + 4096 > size) copy_len = size - pg * 4096;
-        for (uint64_t j = 0; j < copy_len; j++) dst[j] = src[pg * 4096 + j];
+        memcpy(dst, src + pg * 4096, copy_len);
         uint8_t pp = page_prot ? page_prot[pg] : ELF_PROT_READ;
         if (!pp) pp = ELF_PROT_READ;
         upc_map_page_checked(pml4, vaddr + pg * 4096, phys, prot_to_pte_flags(pp));
@@ -2904,7 +2905,7 @@ uint64_t hepu_module_load(int pid, const char *path)
             uint64_t phys = pmm64_alloc_page();
             if (!phys) goto module_map_fail;
             uint8_t *dst = (uint8_t *)vmm64_phys_to_virt(phys);
-            for (int z = 0; z < 4096; z++) dst[z] = 0;
+            memset(dst, 0, 4096);
             uint64_t seg_start = p_vaddr;
             uint64_t seg_end = p_vaddr + p_filesz;
             uint64_t copy_start = (pg > seg_start) ? pg : seg_start;
@@ -2913,8 +2914,7 @@ uint64_t hepu_module_load(int pid, const char *path)
                 uint64_t off_in_file = p_offset + (copy_start - p_vaddr);
                 uint64_t off_in_page = copy_start - pg;
                 uint64_t n = copy_end - copy_start;
-                for (uint64_t j = 0; j < n; j++)
-                    dst[off_in_page + j] = buf[off_in_file + j];
+                memcpy(dst + off_in_page, buf + off_in_file, n);
             }
             if (vmm64_map_page(pml4, base + (pg - map_start), phys,
                                seg_pte_flags) != 0) {
