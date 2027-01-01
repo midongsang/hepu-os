@@ -1,0 +1,5 @@
+make: Entering directory '/tmp/hepu-perf-clean.yFCWPD/user'
+gcc -m64 -march=x86-64 -mtune=generic -ffreestanding -fcf-protection=none -fno-pic -fno-pie -fno-stack-protector -fno-builtin -nostdlib -nodefaultlibs -O2 -Wall -Wextra -MMD -MP -I/tmp/hepu-perf-clean.yFCWPD/user/../kernel/include -I/tmp/hepu-perf-clean.yFCWPD/user/ -I/tmp/hepu-perf-clean.yFCWPD/user/libhepuui/include -c /tmp/hepu-perf-clean.yFCWPD/user/apps/desk_shell/desk_shell.c -o /tmp/hepu-perf-clean.yFCWPD/user/build/desk_shell.o
+ld -m elf_x86_64 -nostdlib -static -T /tmp/hepu-perf-clean.yFCWPD/user/user.ld -o /tmp/hepu-perf-clean.yFCWPD/user/build/udesk64.elf /tmp/hepu-perf-clean.yFCWPD/user/build/desk_shell.o /tmp/hepu-perf-clean.yFCWPD/user/build/wp_png.o /tmp/hepu-perf-clean.yFCWPD/user/build/wp_jpeg.o /tmp/hepu-perf-clean.yFCWPD/user/build/wp_jpeg_stb.o /tmp/hepu-perf-clean.yFCWPD/user/build/oobe_ui.o /tmp/hepu-perf-clean.yFCWPD/user/build/libhepuui.a
+Built user ELF: /tmp/hepu-perf-clean.yFCWPD/user/build/udesk64.elf
+make: Leaving directory '/tmp/hepu-perf-clean.yFCWPD/user'

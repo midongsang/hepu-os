@@ -1,0 +1,115 @@
+--- /dev/fd/63	2027-01-01 21:48:54.585056369 +0800
++++ /tmp/desk_shell_head_fixed.c	2027-01-01 21:47:30.629841747 +0800
+@@ -18,6 +18,7 @@
+ #include "hepu_task.h"
+ #include "hepu_auth.h"
+ #include "hepu_display.h"
++#include "hepu_systools.h"
+ #include "hepu/hpdesk_icons_data.h"
+ #include "input_uapi.h"
+ #include "ime.h"
+@@ -6994,6 +6995,87 @@
+     *yy = y; *mm = (int)m; *dd = (int)d;
+ }
+ 
++static int64_t days_from_civil(int y, int m, int d)
++{
++    y -= m <= 2;
++    int era = (y >= 0 ? y : y - 399) / 400;
++    unsigned yoe = (unsigned)(y - era * 400);
++    unsigned doy = (153u * (unsigned)(m + (m > 2 ? -3 : 9)) + 2u) / 5u + (unsigned)d - 1u;
++    unsigned doe = yoe * 365u + yoe / 4u - yoe / 100u + doy;
++    return (int64_t)era * 146097 + (int64_t)doe - 719468;
++}
++
++static int clock_snapshot(hepu_sys_clock_t *c)
++{
++    for (unsigned i = 0; i < sizeof(*c); i++) ((uint8_t *)c)[i] = 0;
++    if (syscall2(SYS_SYSTOOLS, HEPU_SYS_CMD_CLOCK_SNAPSHOT,
++                 (uint64_t)(uintptr_t)c) != 0) return 0;
++    if (c->abi != HEPU_SYSTOOLS_ABI) return 0;
++    if (c->year < 2000 || c->month < 1 || c->month > 12 ||
++        c->day < 1 || c->day > 31) return 0;
++    if (c->hour < 0 || c->hour > 23 || c->minute < 0 || c->minute > 59 ||
++        c->second < 0 || c->second > 59) return 0;
++    return 1;
++}
++
++static uint64_t clock_local_sec(const hepu_sys_clock_t *c)
++{
++    int64_t days = days_from_civil(c->year, c->month, c->day);
++    return (uint64_t)days * 86400ULL + (uint64_t)c->hour * 3600ULL +
++           (uint64_t)c->minute * 60ULL + (uint64_t)c->second;
++}
++
++static void append_pad_int(char *dst, int *pos, int max, int v, int width)
++{
++    char b[16];
++    int n = 0;
++    if (v < 0) v = 0;
++    do { b[n++] = (char)('0' + (v % 10)); v /= 10; } while (v > 0 && n < (int)sizeof(b));
++    while (n < width && n < (int)sizeof(b)) b[n++] = '0';
++    while (n > 0 && *pos < max - 1) dst[(*pos)++] = b[--n];
++    dst[*pos] = 0;
++}
++
++static void append_stamp(char *dst, int cap, uint64_t sec)
++{
++    int pos = 0;
++    if (cap <= 0) return;
++    int64_t days = (int64_t)(sec / 86400ULL);
++    int sod = (int)(sec % 86400ULL);
++    int y, m, d;
++    civil_from_days(days, &y, &m, &d);
++    append_pad_int(dst, &pos, cap, y, 4);
++    append_str(dst, &pos, cap, "-");
++    append_pad_int(dst, &pos, cap, m, 2);
++    append_str(dst, &pos, cap, "-");
++    append_pad_int(dst, &pos, cap, d, 2);
++    append_str(dst, &pos, cap, " ");
++    append_pad_int(dst, &pos, cap, sod / 3600, 2);
++    append_str(dst, &pos, cap, ":");
++    append_pad_int(dst, &pos, cap, (sod % 3600) / 60, 2);
++    append_str(dst, &pos, cap, ":");
++    append_pad_int(dst, &pos, cap, sod % 60, 2);
++}
++
++static void lock_log_clock(void)
++{
++    hepu_sys_clock_t c;
++    if (!clock_snapshot(&c)) return;
++    uint64_t lsec = clock_local_sec(&c);
++    int64_t usec = (int64_t)lsec - (int64_t)c.utc_offset_min * 60;
++    if (usec < 0) usec = 0;
++    char ub[32], lb[32];
++    append_stamp(ub, (int)sizeof(ub), (uint64_t)usec);
++    append_stamp(lb, (int)sizeof(lb), lsec);
++    int64_t ldays = (int64_t)(lsec / 86400ULL);
++    int w = (int)((ldays + 4) % 7);
++    if (w < 0) w += 7;
++    const char *hint = (g_auth_status_ok && g_auth_status.configured) ?
++                       "signin" : "enter-desktop";
++    printf("[TZ] lock clock utc=%s local=%s wd=%d offset=%d hint=%s\n",
++           ub, lb, w + 1, (int)c.utc_offset_min, hint);
++}
++
+ static int clock_valid(void) { return g_now_sec >= 946684800ULL; }
+ 
+ static void clock_hhmm(char *out)
+@@ -7053,6 +7135,8 @@
+ static int update_clock(void)
+ {
+     uint64_t now = time();
++    hepu_sys_clock_t c;
++    if (clock_snapshot(&c)) now = clock_local_sec(&c);
+     g_now_sec = now;
+     int minute = clock_valid() ? (int)((now % 86400ULL) / 60ULL) : -1;
+     if (minute != g_clock_minute) {
+@@ -10538,6 +10622,7 @@
+     ime_reset_all();
+     if (!g_auth_status_ok) auth_refresh_status();
+     printf("[LOCK] state: desktop -> lock (paper)\n");
++    lock_log_clock();
+ }
+ 
+ static int lock_handle_key(int code)

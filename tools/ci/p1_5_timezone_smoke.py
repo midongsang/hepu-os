@@ -8,11 +8,10 @@
   QEMU_DATADIR 传给 qemu -L 的 BIOS 数据目录（可省略）
 
 断言（串口 + QMP 点击）：
-  1. /system.conf utc_offset_min=480 生效（内核加载 [TZ] 日志）；
-  2. 无账户（无密码）时进入锁屏，单击锁屏直接解锁到桌面（不等同于 OOBE）；
-  3. 已配置账户时进入锁屏，单击只进入登录页，不会直接解锁。
-  注：旧内核 hpdesk 的 [TZ] lock clock 串口行在桌面迁到 ring3 udesk 后不再输出；
-  时区换算本身由同 workflow 的 P1-5 localtime conversion selftest 覆盖。
+  1. /system.conf utc_offset_min=480 生效，ring3 锁屏日志的 local == utc + 480
+     （日期/星期/时分秒同快照换算）；
+  2. 无账户（无密码）时锁屏 hint=enter-desktop，单击锁屏直接解锁到桌面；
+  3. 已配置账户时锁屏 hint=signin，单击只进入登录页，不会直接解锁。
 """
 import argparse
 import datetime as dt
@@ -197,19 +196,41 @@ def read_text(path: str) -> str:
         return ""
 
 
-def check_lock_state(text: str, want_configured: bool) -> None:
+def parse_clock(text: str):
+    m = re.search(r"\[TZ\] lock clock utc=([0-9-]+ [0-9:]+) local=([0-9-]+ [0-9:]+) "
+                  r"wd=(\d+) offset=(-?\d+) hint=(\S+)", text)
+    if not m:
+        return None
+    utc = dt.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")
+    local = dt.datetime.strptime(m.group(2), "%Y-%m-%d %H:%M:%S")
+    return {"utc": utc, "local": local, "wd": int(m.group(3)),
+            "offset": int(m.group(4)), "hint": m.group(5)}
+
+
+def check_clock(text: str, want_hint: str) -> dict:
     assert "[TZ] utc_offset_min=480 source=/system.conf" in text, \
         "utc_offset_min=480 not loaded from system.conf"
     assert "[LOCK] booting to lock screen" in text, "lock screen did not start"
     assert "[LOCK] boot lock deferred: OOBE active" not in text, \
         "unexpected OOBE: test fixture should set skip_oobe=1"
-    if want_configured:
-        assert "auth status=configured" in text, "configured account not detected"
-    else:
+    if want_hint == "enter-desktop":
         assert "[OOBE] skipped by /etc/hepushell/config.hsqml (skip_oobe=1)" in text, \
             "skip_oobe fixture not applied"
         assert "auth status=none" in text, "expected no configured account"
-    print("[P1-5] lock state ok (configured=%s)" % want_configured, flush=True)
+    else:
+        assert "auth status=configured" in text, "configured account not detected"
+    c = wait_for(lambda: parse_clock(text), 0.01, "clock parse")
+    want_wd = c["local"].isoweekday() % 7 + 1
+    assert c["offset"] == 480, c
+    assert c["local"] == c["utc"] + dt.timedelta(minutes=c["offset"]), c
+    assert c["local"].date() == dt.date(2026, 12, 21), c
+    assert (c["local"].hour, c["local"].minute) == (11, 45), c
+    assert c["local"].second == c["utc"].second, c
+    assert c["wd"] == want_wd, c
+    assert c["hint"] == want_hint, c
+    print("[P1-5] clock utc=%s local=%s wd=%d offset=%d hint=%s" % (
+        c["utc"], c["local"], c["wd"], c["offset"], c["hint"]), flush=True)
+    return c
 
 
 def boot(qemu: str, datadir: str, image: str, work: str, tag: str):
@@ -242,7 +263,7 @@ def boot(qemu: str, datadir: str, image: str, work: str, tag: str):
         t = read_text(log)
         if "PANIC-" in t:
             raise AssertionError("kernel PANIC on serial")
-        if "[LOCK] booting to lock screen" in t:
+        if "[LOCK] booting to lock screen" in t and parse_clock(t):
             return t
         return None
     try:
@@ -272,7 +293,7 @@ def scenario_no_password(qemu, datadir, image, work):
     inject_config(image, work)
     proc, q, log = boot(qemu, datadir, image, work, "no-pass")
     try:
-        check_lock_state(read_text(log), False)
+        check_clock(read_text(log), "enter-desktop")
         q.click(512, 384)
         def done():
             t = read_text(log)
@@ -292,7 +313,7 @@ def scenario_with_password(qemu, datadir, image, work):
     set_account(image, work)
     proc, q, log = boot(qemu, datadir, image, work, "with-pass")
     try:
-        check_lock_state(read_text(log), True)
+        check_clock(read_text(log), "signin")
         q.click(512, 384)
         text = wait_for(lambda: read_text(log) if "state: lock -> login (click)" in read_text(log) else None,
                         15, "configured-account click -> login")
