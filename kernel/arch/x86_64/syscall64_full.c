@@ -36,6 +36,7 @@
 #include "hepu_display.h" /* S3c: 64 位显示信息 ABI */
 #include "hepu_systools.h" /* S3d-2: ring3 设备/磁盘/日志/注册表/时钟 ABI */
 #include "hepu_weather.h"  /* S3e-2: ring3 受控联网天气拉取 ABI */
+#include "hepu_drvupd.h"   /* P3: ring3 受控驱动仓库索引拉取 ABI */
 #include "rtc64_api.h" /* S3d-2: 本地时间快照 */
 #include "../../shared/drivers/driver_framework.h" /* S3d-2: 驱动列表只读快照 */
 #include "acpi_battery.h" /* S3a: 电池/AC 真实读数 */
@@ -6892,6 +6893,67 @@ static int64_t wrap_weather_fetch(int64_t a1, int64_t a2, int64_t a3,
     return (int64_t)blen;
 }
 
+/* P3: 驱动仓库索引受控拉取。仅 /bin/drvupd.elf 放行；固定仓库 URL，
+ * 无 IPv4 lease/-2、传输失败/-3、非 2xx/-4、空 body/-5，成功返回正文长度。 */
+static int64_t wrap_driver_repo_fetch(int64_t a1, int64_t a2, int64_t a3,
+                                      int64_t a4, int64_t a5, int64_t a6)
+{
+    extern int http64_get_timeout(const char *url, uint8_t *response, int max_response, int timeout_s);
+    extern int http64_get_status(const uint8_t *response);
+    extern int http64_get_body(const uint8_t *response, int response_len,
+                               uint8_t *body, int max_body);
+    extern uint32_t eth64_get_ip(void);
+    (void)a4; (void)a5; (void)a6;
+    if (!s3d2_current_exe_is("/bin/drvupd.elf")) return -1;
+    if (a2 <= 0 || a2 > (int64_t)HEPU_DRVUPD_BODY_MAX || !a1) return -1;
+    if (!hepu_is_user_address((uintptr_t)a1, (size_t)a2)) return -1;
+    if (eth64_get_ip() == 0) {
+        vga_puts("[DRVUPD] fetch skipped: no IPv4 lease\n");
+        return -2;
+    }
+    int timeout = (int)a3;
+    if (timeout < 1) timeout = 1;
+    if (timeout > 8) timeout = 8;
+    /* OPEN-HYG-STATIC-DRVUPD-01: HTTP 拉取跨阻塞等待，每次调用私有 kmalloc
+     * 缓冲，防止并发驱动仓库请求互相覆盖正文（与 wrap_weather_fetch 同构）。 */
+    extern void *kmalloc(uint32_t size);
+    extern void kfree(void *ptr);
+    uint8_t *resp = (uint8_t *)kmalloc(HEPU_DRVUPD_BODY_MAX + 1024u);
+    uint8_t *body = (uint8_t *)kmalloc(HEPU_DRVUPD_BODY_MAX);
+    if (!resp || !body) {
+        if (resp) kfree(resp);
+        if (body) kfree(body);
+        return -1;
+    }
+    int rlen = http64_get_timeout(HEPU_DRVUPD_URL, resp,
+                                  (int)(HEPU_DRVUPD_BODY_MAX + 1024u), timeout);
+    if (rlen < 0) {
+        vga_puts("[DRVUPD] fetch failed: http rc<0\n");
+        kfree(body); kfree(resp);
+        return -3;
+    }
+    int st = http64_get_status(resp);
+    if (st < 200 || st >= 300) {
+        vga_printf("[DRVUPD] fetch failed: http status=%d\n", st);
+        kfree(body); kfree(resp);
+        return -4;
+    }
+    int blen = http64_get_body(resp, rlen, body, (int)HEPU_DRVUPD_BODY_MAX);
+    if (blen <= 0) {
+        vga_puts("[DRVUPD] fetch failed: empty body\n");
+        kfree(body); kfree(resp);
+        return -5;
+    }
+    if (blen > (int)a2) blen = (int)a2;
+    if (copy_to_user((void *)(uintptr_t)a1, body, (size_t)blen) != 0) {
+        kfree(body); kfree(resp);
+        return -1;
+    }
+    vga_printf("[DRVUPD] fetch ok: %d body bytes\n", blen);
+    kfree(body); kfree(resp);
+    return (int64_t)blen;
+}
+
 static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYSCALL_WRITE]  = wrap_write,
     [SYSCALL_READ]   = wrap_read,
@@ -7047,6 +7109,7 @@ static syscall_fn_t syscall_table[SYSCALL_MAX] = {
     [SYS_DISPLAY] = wrap_display,
     [SYS_SYSTOOLS] = wrap_systools,
     [SYS_WEATHER_FETCH] = wrap_weather_fetch,
+    [SYS_DRIVER_REPO_FETCH] = wrap_driver_repo_fetch,
 };
 
 /* 安全修复：旧实现用 char tmp[8]/buf[8] 打印调用号，用户传入 rax=2147483647

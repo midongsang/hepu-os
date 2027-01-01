@@ -2,7 +2,7 @@
 title: 赫普OS 文档索引
 status: active
 sys_version: 0.69.1
-updated: 2026-12-28
+updated: 2027-01-01
 generator: tools/gen_docs_index.py
 source_of_truth: frontmatter of docs/*
 ---
@@ -118,6 +118,7 @@ source_of_truth: frontmatter of docs/*
 - [赫普OS 原生工具链开发路线与优先级（TinyCC 路线）](planning/NATIVE_TOOLCHAIN_ROADMAP_2026-12-16.md)
 - [HepuOS 网络协议补全路线与优先级（2026-12-18）](planning/NETWORK_PROTOCOLS_FULL_PLAN_2026-12-18.md)
 - [P3 性能基线与系统小步优化计划（2026-12-22）](planning/P3_PERF_BASELINE_PLAN_2026-12-22.md)
+- [赫普OS 性能专项规划与优先级（2027-01-01）](planning/PERF_SPRINT_PLAN_2027-01-01.md)
 - [赫普OS 开发路线图（唯一优先级来源）](planning/ROADMAP.md)
 - [赫普OS 路线与优先级（2026-12-25，K2 桌面迁移优先）](planning/ROUTE_AND_PRIORITIES_2026-12-25.md)
 - [RUST](planning/RUST.md)
@@ -193,13 +194,16 @@ source_of_truth: frontmatter of docs/*
 - [C2 进展：共享 PML4 并发映射压测与 TLB 超时兜底（2026-12-23）](status/C2_TLB_STRESS_2026-12-23.md)
 - [C2 多核用户线程架构梳理与 OPEN-C2-06 边界（2026-12-24）](status/C2_UTHREAD_ARCHITECTURE_2026-12-24.md)
 - [C2 进展：uthread 跨核状态锁与远程 futex 阻塞/唤醒探针（2026-12-23）](status/C2_UTHREAD_LOCKS_2026-12-23.md)
+- [CI 修复记录：QEMU smoke marker 与原生 ELF 入口栈对齐（2027-01-01）](status/CI_SMOKE_FIX_2027-01-01.md)
 - [代码卫生检查与静态门禁复核（2026-12-28）](status/CODE_HYGIENE_AUDIT_2026-12-28.md)
 - [桌面应用启动失败提示改为模态弹窗（2026-12-26）](status/DESK_ERROR_DIALOG_2026-12-26.md)
 - [HUG3 工具链 D1 进度（2026-12-26）](status/DEV_D1_HUG3_TOOLCHAIN_2026-12-26.md)
 - [D2a 外部 HUG3 应用新侧栏网格复测（2026-12-26）](status/DEV_D2A_GRID_RETEST_2026-12-26.md)
 - [HUG3 安装/启动端 D2 进度（2026-12-26）](status/DEV_D2_RUNAPP_DESKTOP_2026-12-26.md)
 - [文档时效体检与校正（2026-12-28）](status/DOC_DRIFT_AUDIT_2026-12-28.md)
+- [功能收口：P3 联网驱动仓库检查与通知（drvupd，2027-01-01）](status/DRVUPD_P3_2027-01-01.md)
 - [F0 状态：干净 G2 基线镜像修复与 SMP2 两连跑验证（2026-12-22）](status/F0_CLEAN_BASELINE_2026-12-22.md)
+- [修复记录：ring3 桌面本地时钟与锁屏时区校验（2027-01-01）](status/FIX_TZ_RING3_2027-01-01.md)
 - [G0 / I1 状态：Xash 会话脚本与真 hepkg（2026-12-21）](status/G0_I1_XASH_SESSION_HEPKG_2026-12-21.md)
 - [G1 / I2 部分状态：桌面启动器进入 CS 1.6 并恢复桌面（2026-12-21）](status/G1_XASH_DESKTOP_LAUNCH_2026-12-21.md)
 - [G2 状态：CS 1.6 桌面会话可玩主路径与正常退出恢复（2026-12-22）](status/G2_XASH_PLAYABLE_QUIT_2026-12-22.md)
@@ -266,6 +270,10 @@ source_of_truth: frontmatter of docs/*
 - [P3-1 状态：可观测噪声清理（2026-12-22）](status/P3_1_NOISE_CLEANUP_2026-12-22.md)
 - [P3-2 状态：渲染路径 A/B（2026-12-22）](status/P3_2_RENDER_AB_2026-12-22.md)
 - [性能基线：Xash3D 帧间隔、Swap 耗时与阶段耗时（2026-12-22，P3-0）](status/PERF_BASELINE_2026-12-22.md)
+- [P0 性能基线：开机、桌面应用冷启动与文件 I/O（2027-01-01）](status/PERF_BASELINE_2027-01-01.md)
+- [性能优化记录：ext2 块缓存扩容消除应用重复读字体（2027-01-01）](status/PERF_OPT_EXT2CACHE_2027-01-01.md)
+- [性能优化记录：顺序文件物理连续块批量读（2027-01-01）](status/PERF_OPT_READBATCH_2027-01-01.md)
+- [性能优化记录：ext2 写路径间接表延迟落盘与 fsync 真实刷盘（2027-01-01）](status/PERF_OPT_WRITEMETA_2027-01-01.md)
 - [项目源码掌握档案（2026-12-28）](status/PROJECT_MASTERY_2026-12-28.md)
 - [仓库分支归档与快照标签索引（2026-12-23）](status/REPO_ARCHIVE_SNAPSHOTS_2026-12-23.md)
 - [S1-1 第一阶段：匿名 VMA 表与按需分页（2026-12-21）](status/S1_1_ANON_VMA_LAZY_PAGING_2026-12-21.md)

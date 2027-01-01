@@ -1,0 +1,11 @@
+[DESK-SHELL] drvupd worker requested tick=1800
+[HTTP64] GET http://10.0.2.2:44665/drivers/index.txt
+[DRVUPD] fetch ok: 243 body bytes
+[DRVUPD] fetch rc=243
+[DRVUPD] entry ac97
+[DRVUPD] entry e1000
+[DRVUPD] entry rtl8139
+[DRVUPD] entry usbhid
+[DRVUPD] ok count=4
+[DESK-SHELL] drvupd state ok=1 count=4 reason=ok attempt=1797824725
+[DESK-SHELL] notify id=1 urgency=1 title=System Update body=Found 4 driver updates dnd=0

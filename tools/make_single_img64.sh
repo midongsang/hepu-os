@@ -274,6 +274,10 @@ if [ -n "$LOOPDEV" ]; then
             cp ${PROJECT}/user/build/weatherd.elf /tmp/hepu_root_mnt/bin/weatherd.elf 2>/dev/null
             echo "  S3e-2 联网天气 worker 已复制到 ext2 (/bin/weatherd.elf)"
         fi
+        if [ -f ${PROJECT}/user/build/drvupd.elf ]; then
+            cp ${PROJECT}/user/build/drvupd.elf /tmp/hepu_root_mnt/bin/drvupd.elf 2>/dev/null
+            echo "  P3 驱动仓库检查 worker 已复制到 ext2 (/bin/drvupd.elf)"
+        fi
         # P3: 32 位用户桌面（build_v250 产物，供 32 位回归/双内核镜像）
         if [ -f ${PROJECT}/build_v250/user/udesk.elf ]; then
             mkdir -p /tmp/hepu_root_mnt/bin
@@ -444,6 +448,9 @@ else
             fi
             if [ -f "$PROJECT/user/build/weatherd.elf" ]; then
                 echo "write $PROJECT/user/build/weatherd.elf /bin/weatherd.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
+            fi
+            if [ -f "$PROJECT/user/build/drvupd.elf" ]; then
+                echo "write $PROJECT/user/build/drvupd.elf /bin/drvupd.elf" | debugfs -w $TMPDIR/rootfs.ext2 2>/dev/null
             fi
             # P3: 32 位用户桌面（build_v250 产物，供 32 位回归/双内核镜像）
             if [ -f "$PROJECT/build_v250/user/udesk.elf" ]; then

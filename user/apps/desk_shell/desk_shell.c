@@ -5934,6 +5934,111 @@ static void weather_poll_worker(int ticks)
     launch_app("/bin/weatherd.elf");
 }
 
+/* -------------------------------------------------------------------------
+ * P3: 联网驱动仓库检查（对齐 hpdesk hs_check_driver_update_once 11581-11603）。
+ * 解锁桌面、启动满 1800 tick 且链路 up 后只拉起一次非驻留 drvupd worker；
+ * worker 写 /data/k2_drvupd.state（ok/count/reason），这里读盘后发一次通知：
+ *   - ok=1 count>0 -> "System Update" / "Found N driver updates"（urgency=1）
+ *   - 失败/空索引 -> "Driver store unreachable (network required)"（urgency=0）
+ *   - 无 IPv4 lease (no_ip) -> 不误报不可达，600 tick 后重试（对应旧版等待 DHCP）
+ * 启动只读旧 state 建基线、不弹旧通知；每次拉起前清掉旧 state，避免串结果。
+ * ----------------------------------------------------------------------- */
+#define DRVUPD_PATH_STATE "/data/k2_drvupd.state"
+#define DRVUPD_FIRST_TICK 1800
+#define DRVUPD_RETRY_TICKS 600
+#define DRVUPD_TIMEOUT_TICKS 1200
+
+typedef struct {
+    int known;
+    int ok;
+    uint32_t attempt;
+    uint32_t count;
+    char reason[24];
+} drvupd_state_t;
+
+static drvupd_state_t g_drvupd;
+static int g_drvupd_started;
+static int g_drvupd_pending;
+static int g_drvupd_last_launch = -1000000;
+
+static void drvupd_parse_state(drvupd_state_t *s)
+{
+    memset(s, 0, sizeof(*s));
+    char endv[8], okv[8];
+    if (weather_file_read(DRVUPD_PATH_STATE) <= 0) return;
+    if (!weather_kv("end", endv, (int)sizeof(endv)) || strcmp(endv, "1") != 0) return;
+    if (!weather_kv("ok", okv, (int)sizeof(okv))) return;
+    if (strcmp(okv, "1") != 0 && strcmp(okv, "0") != 0) return;
+    char ver[8];
+    if (weather_kv("ver", ver, (int)sizeof(ver)) && strcmp(ver, "1") != 0) return;
+    s->known = 1;
+    s->ok = (okv[0] == '1');
+    s->attempt = weather_kv_u32("attempt", 0);
+    s->count = weather_kv_u32("count", 0);
+    weather_kv("reason", s->reason, (int)sizeof(s->reason));
+}
+
+static int drvupd_state_equal(const drvupd_state_t *a, const drvupd_state_t *b)
+{
+    if (a->known != b->known || a->ok != b->ok || a->attempt != b->attempt ||
+        a->count != b->count) return 0;
+    return strcmp(a->reason, b->reason) == 0;
+}
+
+static int drvupd_poll(void)
+{
+    drvupd_state_t ns;
+    drvupd_parse_state(&ns);
+    if (drvupd_state_equal(&ns, &g_drvupd)) return 0;
+    g_drvupd = ns;
+    if (!g_drvupd.known) return 1;
+    printf("[DESK-SHELL] drvupd state ok=%d count=%u reason=%s attempt=%u\n",
+           g_drvupd.ok, (unsigned)g_drvupd.count,
+           g_drvupd.reason[0] ? g_drvupd.reason : "-",
+           (unsigned)g_drvupd.attempt);
+    if (g_drvupd_pending) {
+        g_drvupd_pending = 0;
+        if (g_drvupd.ok && g_drvupd.count > 0) {
+            char nb[64];
+            int p = 0;
+            nb[0] = 0;
+            append_str(nb, &p, (int)sizeof(nb), "Found ");
+            append_int(nb, &p, (int)sizeof(nb), (int)g_drvupd.count);
+            append_str(nb, &p, (int)sizeof(nb), " driver updates");
+            notif_push("System Update", nb, 1);
+        } else if (!g_drvupd.ok && strcmp(g_drvupd.reason, "no_ip") == 0) {
+            printf("[DESK-SHELL] drvupd waiting for IPv4 lease\n");
+            g_drvupd_started = 0;
+        } else {
+            notif_push("System Update", "Driver store unreachable (network required)", 0);
+        }
+    }
+    return 1;
+}
+
+static void drvupd_poll_worker(int ticks)
+{
+    if (g_locked || oobe_ui_active()) return;
+    if (g_drvupd_started) {
+        if (g_drvupd_pending && ticks - g_drvupd_last_launch >= DRVUPD_TIMEOUT_TICKS) {
+            g_drvupd_pending = 0;
+            printf("[DESK-SHELL] drvupd worker timeout tick=%d\n", ticks);
+            notif_push("System Update", "Driver store unreachable (network required)", 0);
+        }
+        return;
+    }
+    if (ticks < DRVUPD_FIRST_TICK) return;
+    if (!weather_online()) return;
+    if (g_drvupd_last_launch >= 0 && ticks - g_drvupd_last_launch < DRVUPD_RETRY_TICKS) return;
+    g_drvupd_last_launch = ticks;
+    g_drvupd_started = 1;
+    g_drvupd_pending = 1;
+    memset(&g_drvupd, 0, sizeof(g_drvupd));
+    syscall1(SYS_UNLINK, (uint64_t)(uintptr_t)DRVUPD_PATH_STATE);
+    printf("[DESK-SHELL] drvupd worker requested tick=%d\n", ticks);
+    launch_app("/bin/drvupd.elf");
+}
+
 static int read_wallpaper(void)
 {
     return read_digit_file("/data/k2_wallpaper", 0, 5, 0);
@@ -11031,6 +11136,7 @@ int main(void)
     load_panel_prefs();
     dock_prefs_load();
     weather_poll();
+    drvupd_poll();
     auth_refresh_status();
     printf("[DESK-SHELL] auth status=%s user=%s role=%d\n",
            g_auth_status_ok && g_auth_status.configured ? "configured" : "none",
@@ -11103,6 +11209,7 @@ int main(void)
             panel_prefs_poll();
             dock_prefs_poll();
             weather_poll();
+            drvupd_poll();
         }
         if (ticks > 0 && (ticks % 300) == 0 && g_panel_widgets && !g_locked)
             g_redraw = 1;
@@ -11127,6 +11234,8 @@ int main(void)
         }
         /* S3e-2: 联网天气 worker（非驻留，链路 up 才拉起；成功 10min / 失败 60s） */
         weather_poll_worker(ticks);
+        /* P3: 联网驱动仓库检查 worker（解锁桌面 1800 tick 后单次拉起，对齐旧 hpdesk） */
+        drvupd_poll_worker(ticks);
         msleep(10);
     }
 

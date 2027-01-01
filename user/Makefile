@@ -76,6 +76,7 @@ TARGETS := $(BUILD_DIR)/hello.elf $(BUILD_DIR)/shell.elf $(BUILD_DIR)/forktest.e
            $(BUILD_DIR)/p15_mount_test.elf \
            $(BUILD_DIR)/logd.elf \
            $(BUILD_DIR)/weatherd.elf \
+           $(BUILD_DIR)/drvupd.elf \
            $(BUILD_DIR)/resident.elf \
            $(BUILD_DIR)/net6_test64.elf \
            $(BUILD_DIR)/net6_wire_srv64.elf \
@@ -204,6 +205,15 @@ $(BUILD_DIR)/weatherd.o: $(USER_DIR)apps/weatherd/weatherd.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/weatherd.elf: $(BUILD_DIR)/weatherd.o $(LDSCRIPT)
+	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
+	@echo "Built user ELF: $@"
+	@ls -lh $@
+
+# drvupd: P3 非驻留驱动仓库检查 worker（desk_shell 单次拉起，拉取后退出）
+$(BUILD_DIR)/drvupd.o: $(USER_DIR)apps/drvupd/drvupd.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/drvupd.elf: $(BUILD_DIR)/drvupd.o $(LDSCRIPT)
 	$(LD) $(LDFLAGS) -T $(LDSCRIPT) -o $@ $<
 	@echo "Built user ELF: $@"
 	@ls -lh $@

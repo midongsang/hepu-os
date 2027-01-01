@@ -217,7 +217,8 @@
 #define SYS_SYSTOOLS       267   /* S3d-2: 64 位 ring3 系统工具（设备/磁盘/日志/注册表/时钟） */
 #define SYS_WEATHER_FETCH  268   /* S3e-2: 64 位 ring3 受控联网天气拉取（仅 weatherd） */
 #define SYS_TASK_SAMPLE    269   /* P1-4: Tasks 系统 CPU/MEM/RX/TX 原始采样（只读） */
-#define SYS_MAX            270
+#define SYS_DRIVER_REPO_FETCH 270 /* P3: 64 位 ring3 受控驱动仓库索引拉取（仅 drvupd） */
+#define SYS_MAX            271
 #endif
 
 /* 不受上面 ifndef 分支影响：保证号表两端一致 */

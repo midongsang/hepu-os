@@ -78,7 +78,7 @@ supersedes: null
 | 内核上层 | 地址空间隔离 | `aspace_ops` | `user_aspace64.c`（每进程私有 PML4/PDPT，默认开启 `HEPU_USER_ISOLATION=1`） |
 | 内核上层 | 进程管理 | `process_ops` | `process64_full.c`（fork/waitpid/wait4；execve 走 spawn 语义）；clone 单核线程已启用，跨核边界见 SEC-02 |
 | 内核上层 | 系统调用（入口壳） | - | `syscall64_simple.c`（MSR_STAR/LSTAR/SFMASK 初始化 + `syscall_handler_64` 入口壳 → **调 full.c 的 dispatch**） |
-| 内核上层 | 系统调用（完整表） | `syscall_ops` | `syscall64_full.c`（`syscall_table[SYSCALL_MAX]`，SYS_MAX=270；154 项已注册 + `linux_map[350]` 兼容翻译表，按进程 `env_type` 判定；统计以 `specs/SYSCALL_ABI.md` 为准） |
+| 内核上层 | 系统调用（完整表） | `syscall_ops` | `syscall64_full.c`（`syscall_table[SYSCALL_MAX]`，SYS_MAX=271；155 项已注册 + `linux_map[350]` 兼容翻译表，按进程 `env_type` 判定；统计以 `specs/SYSCALL_ABI.md` 为准） |
 | 内核上层 | ELF64 装载 | - | `elf64.c`（边界检查 + 规范入口 + 栈 16 对齐 + PIE/ET_DYN）；PT_INTERP 解释器由 `user_process.c:1938-2128` 加载入库区并切换入口 |
 | 内核上层 | 文件系统 | `fs_ops` | `ext2_64.c` + `ext2_algo.c`（多挂载 slot + 自动 mkfs + 根分区自动扩展） |
 | 内核上层 | 网络协议栈 | `net_ops` | `net64_*.c`（Ethernet/ARP/IPv4/ICMP/UDP/TCP/IPv6/ICMPv6/UDPv6/DHCP/DNS/HTTP1.1 + socket64 + TLS1.2 客户端） |
@@ -134,7 +134,7 @@ struct scheduler_ops scheduler_v2_ops = { ... };
 - **Linux x86_64 兼容**：`linux_map[350]` 翻译表（`number` 经 `linux_map[number]` 映射后查 `syscall_table`），按进程 `env_type == ENV_LINUX_COMPAT` 时触发
 
 > **完整 syscall 清单**见 `specs/SYSCALL_ABI.md`（由 `tools/gen_syscall_doc.py` 从 `syscall64_full.c` 函数体自动生成）。
-> 当前 **154 个注册表项 = 113 项语义实现 + 39 项外部实现 + 2 项明确 ENOSYS + 0 个纯桩**（0.69.1 提交态；`SYS_MAX=270`）。注册不等于可用；下表只列关键类别。
+> 当前 **155 个注册表项 = 114 项语义实现 + 39 项外部实现 + 2 项明确 ENOSYS + 0 个纯桩**（2027-01-01 drvupd 收口；`SYS_MAX=271`）。注册不等于可用；下表只列关键类别。
 
 | 类别 | 覆盖的 syscall | 源码落点 | 备注 |
 |------|---------------|---------|------|

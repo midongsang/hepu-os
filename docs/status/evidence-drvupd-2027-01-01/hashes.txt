@@ -1,0 +1,4 @@
+d8c683ccb8c391175fd6f3cd3d7cb232af75865d1574adac8f235f275edf7fb3  build_x86_64/hepu-kernel64.bin
+dd170c467a5a26287167ec8f2cff44332e6aa2e5e2981abecc1f12c847a8a488  user/build/drvupd.elf
+ecca9b767d4f7da15ba2f9b48e593abd316144aa4b9ce2977606caccbda8846d  user/build/udesk64.elf
+d4531a9af24e262a44be69f76cb5a1d705b31ebd0e2aed3eeb31adf9bc0d6bb4  /tmp/hepu-wip-release.img

@@ -1,0 +1,7 @@
+[DESK-SHELL] drvupd worker requested tick=1800
+[HTTP64] GET http://10.0.2.2:44665/drivers/index.txt
+[DRVUPD] fetch failed: http rc<0
+[DRVUPD] fetch rc=-3
+[DRVUPD] failed reason=http_failed
+[DESK-SHELL] drvupd state ok=0 count=0 reason=http_failed attempt=1797824725
+[DESK-SHELL] notify id=1 urgency=0 title=System Update body=Driver store unreachable (network required) dnd=0

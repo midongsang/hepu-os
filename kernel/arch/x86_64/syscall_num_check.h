@@ -322,6 +322,7 @@ static const unsigned char hepu_sys_alias_unique_check[SYSCALL_MAX] __attribute_
     [SYS_SYSTOOLS] = 1,
     [SYS_WEATHER_FETCH] = 1,
     [SYS_TASK_SAMPLE] = 1,
+    [SYS_DRIVER_REPO_FETCH] = 1,
 };
 
 #endif /* HEPU_SYSCALL_NUM_CHECK_H */
