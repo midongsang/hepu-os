@@ -4,7 +4,7 @@ status: active
 sys_version: 0.69.1
 updated: 2027-01-01
 owner: planning
-based_on: 940762d6
+based_on: 2620ae56
 ---
 # 赫普OS 性能专项规划与优先级（2027-01-01）
 
@@ -33,8 +33,8 @@ based_on: 940762d6
 | `PERF-EXEC-01` | fork/wait、exec、syscall ping-pong、进程退出 | SMP2 串口探针 |
 | `PERF-DEV-01` | 干净 64 位内核/用户态构建与 `gate64` 耗时 | 开发效率单列，不混入用户体感 |
 
-- **P0 交付**：扩展 `tools/perf_fit.py` / `tools/perf_smp_probe.py` 或新增统一基准脚本；输出 `docs/status/PERF_BASELINE_2027-01-01.md` 与 `docs/status/evidence-perf-baseline-2027-01-01/`（基线报告尚未生成，未完成前本专项保持“规划/未启动”）。
-- **基线门禁**：同一环境 3 次波动 ≤10% 才作为有效基线；TCG 与 KVM/真机分表，禁止混算。
+- **P0 交付（初版已完成）**：新增 `tools/perf_probe.c`、`tools/build_perf_probe.sh`、`tools/build_perf_image.sh`、`tools/perf_baseline.py`；输出 `docs/status/PERF_BASELINE_2027-01-01.md` 与 `docs/status/evidence-perf-baseline-2027-01-01/`（5 轮原始日志 + `summary.json`，初版基线见第 6 节；因 TCG 墙钟波动 12–29%，未全部满足 ≤10% 门禁，仅作初版基线，不作为“有效基线”宣称）。
+- **基线门禁**：同一环境 3 次波动 ≤10% 才作为有效基线；TCG 与 KVM/真机分表，禁止混算。初版基线未过全项门禁，后续优化验收需同脚本 5 轮复测中位并与本报告对照。
 
 ## 3. 路线与优先级
 
@@ -43,7 +43,7 @@ based_on: 940762d6
 | **P0-0** | 环境确认（条件触发） | 争取 KVM/真机跑同一基准；当前无 `/dev/kvm`，不强做 | 执行环境可能是最大倍率来源，但必须与代码优化分开记账 | 有 KVM/真机时补第二张基线与前后表；没有则明确只报 TCG | S |
 | **P0-1** | 基线工具与报告 | 建 `PERF-*` 六项基准，跑 TCG 基线 3 次，写瓶颈排名 | 没有基线就会把时间花在“看起来慢”的地方 | 报告 + 原始证据 + 可复现命令；至少识别 top 3 热点 | S/M |
 | **P1-1** | 桌面渲染快路径 | 先做基线确认的渲染热点：壁纸按分辨率/布局/主题预缩放缓存；拖动/缩放脏区边带；避免逐帧全屏拷贝/逐像素缩放；保持静止 1% 跳帧优势 | 桌面交互是用户最直接体感，且 R0/R4 已有明确尾项 | 拖动/缩放 p95 帧耗时下降 ≥30%；静止 CPU 不回退；`gate64 desktop` PASS | M |
-| **P1-2** | 应用冷启动与 exec | 拆解冷启动路径：ELF 读取/映射、日志、IPC/WELCOME、首帧前同步工作；只砍实测热点；exec 64KB 私有栈整块拷贝仅在证实为热点后优化，必须保留嵌套 exec 安全门禁 | 开应用“点下去等多久”是第二大体感；不能靠砍安全检查换速度 | Terminal/Files/Settings/Tasks 冷启动中位数下降 ≥25%；`gate64 shell/desktop` PASS | M |
+| **P1-2** | 应用冷启动与 exec（**当前 P1 首位**） | 初版基线实测 `HepuCJK.ttf` 每个应用进程重新解析，占 Terminal 冷启动中位 439/1062 ms（约 41%）；先做字体解析单次/共享或内置预解析缓存，再拆 READY→COMMIT 约 354 ms；exec 64KB 私有栈整块拷贝仅在证实为热点后优化，必须保留嵌套 exec 安全门禁 | 开应用“点下去等多久”是最大体感，且字体解析是当前最大单点；不能靠砍安全检查换速度 | Terminal/Files/Editor 冷启动中位数下降 ≥25%；`gate64 shell/desktop` PASS | M |
 | **P1-3** | 文件 I/O 与 ext2 | 多扇区 PIO/批量传输、写回与 flush 批量化、目录/块缓存热点、减少同步等待；保留 fsck/元数据守卫/掉电边界 | 开机、应用启动、保存文件都吃 I/O；Ata PIO 与同步 flush 是已知慢路径候选 | 4KB/1MB 写读与 100 文件遍历中位数提升 ≥30%；`e2fsck` 与元数据守卫 PASS | M/L |
 | **P1-4** | 启动/日志/调度热路径 | 默认 quiet 日志审计、串口批量输出、去掉热路径同步打印；确认 idle hlt、输入轮询、timer tick 无忙等 | 低风险高收益，QEMU 下串口输出尤其贵，但必须由基线定位 | 开机周期/时间下降 ≥15%；桌面响应不回退；`gate64 shell/desktop` PASS | S/M |
 | **P2-1** | 内存/VMA/页缓存结构优化 | 按基线决定是否推进：按需分页/文件页缓存/mmap COW、减少 fork/exec 页复制、减少进程表线性扫描与锁竞争 | P1 榨干后再动结构，避免大改掩盖真实收益 | 目标场景内存拷贝/页故障/锁等待明显下降；长跑与门禁无回归 | L |
@@ -68,5 +68,8 @@ based_on: 940762d6
 
 ## 6. 当前状态
 
-- 2027-01-01：规划完成，**未启动**；下一步为 P0-1 基线工具与 TCG 基线报告。
+- 2027-01-01：规划完成并启动 P0。已完成初版 5 轮 TCG 基线，报告 `docs/status/PERF_BASELINE_2027-01-01.md`，证据 `docs/status/evidence-perf-baseline-2027-01-01/`。
+- 初版基线中位：开机 2527.8 ms（`net` 区间 239M cycles 占 44%，需细分）；Terminal/Files/Editor 冷启动 1061.8/1202.5/1039.0 ms；其中 `HepuCJK.ttf` 解析 439 ms 为最大单点；100 文件创建写关闭 2179 ms、1MB 写 463 ms。
+- 5 轮墙钟波动 12–29%，未全部满足 ≤10% 门禁；本报告定位为初版基线（TCG 噪声偏大），同环境对照以 5 轮中位为准。
+- 下一步：按实测热点把 P1-2（CJK 字体解析/共享缓存）提前到 P1 首位；随后 P1-1（READY→COMMIT 首帧合成）、P1-4（`net` 区间细分与启动热路径）、P1-3（文件 I/O）。每项决策与验收数值见基线报告第 4 节。
 - 已有关联基础：`M2-09` 桌面静止跳帧 97%→1%、`M2-10` 启动累计 4.57G→0.31G（-93%）、`perf_fit.py`/`perf_smp_probe.py` 现有探针（详见 [ROADMAP.md](ROADMAP.md) 与 `docs/status/PERF_M2_09_2026-12-17.md`、`PERF_M2_10_2026-12-17.md` 系列）。
