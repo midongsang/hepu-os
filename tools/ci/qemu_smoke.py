@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-DEFAULT_MARKER = "[DESKTOP64] Hepu Desktop started via desk_registry"
+DEFAULT_MARKER = "[UDESK] main loop alive, input active"
 BAD_MARKERS = ("PANIC-", "System halted (kernel fault")
 
 
