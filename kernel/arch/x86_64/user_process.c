@@ -1009,7 +1009,7 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
     if (isolated_out) *isolated_out = isolated;
 
     /* 隔离模式下代码必须落在用户窗口内：窗口外的虚拟地址会写进与内核共享的页表 */
-    if (isolated && code_data && code_size > 0) {
+    if (isolated && (code_data || raw_elf) && code_size > 0) {
         uint64_t pages = (code_size + 4095) / 4096;
         if (code_vaddr < UWIN_START || pages > (UWIN_END - UWIN_START) / 4096 ||
             code_vaddr + pages * 4096 > UWIN_END) {
@@ -1076,8 +1076,11 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
         }
     }
 
-    /* 映射用户代码段（按4KB页对齐） */
-    if (code_data && code_size > 0) {
+    /* 映射用户代码段（按4KB页对齐）。
+     * P1-2: code_data==NULL 且 raw_elf!=NULL 表示 loader 走了直映路径：
+     * 不再有扁平化的 kernel load_base，直接按 PT_LOAD 从 raw_elf 取文件字节、
+     * BSS/空洞页只清零一次。code_data!=NULL 的旧路径保持逐字节等价。 */
+    if ((code_data || raw_elf) && code_size > 0) {
         /* V0.20.93: 如果code_vaddr不是页对齐到0x40000000, 补一页放ELF头 */
         if (code_vaddr > 0x40000000ULL && raw_elf) {
             /* 镜像原点以下的 PT_LOAD 段（典型是 PIE 的 ELF 头 + .rodata/.dynstr
@@ -1128,6 +1131,30 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
         }
         uint64_t code_pages = (code_size + 4095) / 4096;
         uint8_t *src = (uint8_t *)code_data;
+        const uint8_t *raw = (const uint8_t *)raw_elf;
+        int direct_map = (code_data == NULL);
+        int raw_is64 = 0;
+        uint64_t raw_phoff = 0, raw_phent = 0, raw_phnum = 0;
+        if (direct_map) {
+            /* loader 只会在已校验的 ELF64 上置 loaded=NULL；这里仍做防御性
+             * 头解析，坏头直接失败而不是映射垃圾。 */
+            if (!raw || raw_elf_size < 64 || raw[0] != 0x7F || raw[1] != 'E' ||
+                raw[2] != 'L' || raw[3] != 'F' || raw[4] != 2) {
+                ua_fail(user_pml4_phys, isolated);
+                return 0;
+            }
+            raw_is64 = 1;
+            raw_phoff = *(const uint64_t *)(raw + 0x20);
+            raw_phent = *(const uint16_t *)(raw + 0x36);
+            raw_phnum = *(const uint16_t *)(raw + 0x38);
+            if (raw_phent != sizeof(elf64_phdr_t) || raw_phnum == 0 ||
+                raw_phnum > ELF64_MAX_PHNUM || raw_phoff > raw_elf_size ||
+                raw_phnum * sizeof(elf64_phdr_t) > raw_elf_size - raw_phoff) {
+                ua_fail(user_pml4_phys, isolated);
+                return 0;
+            }
+        }
+        (void)raw_is64;
         for (uint64_t i = 0; i < code_pages; i++) {
             uint64_t phys = pmm64_alloc_page();
             if (!phys) { ua_fail(user_pml4_phys, isolated); return 0; }
@@ -1137,7 +1164,30 @@ static uint64_t create_user_page_table_ex(void *code_data, uint64_t code_size, u
             uint8_t *dst = (uint8_t *)vmm64_phys_to_virt(phys);
             uint64_t copy_len = 4096;
             if (i * 4096 + 4096 > code_size) copy_len = code_size - i * 4096;
-            memcpy(dst, src + i * 4096, copy_len);
+            if (direct_map) {
+                /* BSS 页/页尾空洞清零一次；再把落在本页的 PT_LOAD 文件字节
+                 * 直接拷进来（偏移以 image_origin/code_vaddr 反算，和旧
+                 * load_base 里的布局逐字节一致）。 */
+                memset(dst, 0, 4096);
+                const elf64_phdr_t *ph = (const elf64_phdr_t *)(raw + raw_phoff);
+                for (uint64_t pi = 0; pi < raw_phnum; pi++) {
+                    if (ph[pi].p_type != PT_LOAD) continue;
+                    if (ph[pi].p_vaddr < image_origin) continue;
+                    if (ph[pi].p_filesz == 0) continue;
+                    uint64_t seg_va = code_vaddr + (ph[pi].p_vaddr - image_origin);
+                    uint64_t seg_end = seg_va + ph[pi].p_filesz;
+                    uint64_t page_end = virt + 4096;
+                    uint64_t lo = (seg_va > virt) ? seg_va : virt;
+                    uint64_t hi = (seg_end < page_end) ? seg_end : page_end;
+                    if (hi <= lo) continue;
+                    uint64_t n = hi - lo;
+                    if (lo < virt || n > 4096 || (lo - virt) + n > 4096) continue;
+                    memcpy(dst + (lo - virt),
+                           raw + ph[pi].p_offset + (lo - seg_va), n);
+                }
+            } else {
+                memcpy(dst, src + i * 4096, copy_len);
+            }
             /* H3 W^X：按 ELF PT_LOAD 的 p_flags 映射（.text RX、.rodata R、
              * .data/.bss RW NX），空洞页退化为只读 NX。 */
             uint8_t pp = elf_page_prot(raw_elf, raw_elf_size,

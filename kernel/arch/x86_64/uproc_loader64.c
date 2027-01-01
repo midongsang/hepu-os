@@ -206,13 +206,18 @@ int uproc64_load_image(const char *path, int argc, const char *const argv[],
         }
     }
 
-    /* 加载ELF到内核内存（带偏置） */
-    void *loaded = elf64_load_biased(elf_buffer, file_size, map_base);
-    if (!loaded) {
-        vga_puts("[USER64] exec ERROR: ELF load failed\n");
-        if (map_base) uproc_va_free_pending(map_base);
-        kfree(elf_buffer);
-        return HEPU_E_LOAD;
+    /* 加载ELF到内核内存（带偏置）。
+     * P1-2: 简单原生 ET_EXEC 走直映预检：不分配/清零整块内核镜像，
+     * loaded 留 NULL，由 user_process.c 从 elf_buffer 的 PT_LOAD 直接建页。 */
+    void *loaded = NULL;
+    if (!elf64_prepare_direct(elf_buffer, file_size)) {
+        loaded = elf64_load_biased(elf_buffer, file_size, map_base);
+        if (!loaded) {
+            vga_puts("[USER64] exec ERROR: ELF load failed\n");
+            if (map_base) uproc_va_free_pending(map_base);
+            kfree(elf_buffer);
+            return HEPU_E_LOAD;
+        }
     }
     /* V0.20.80: elf_buffer保留到重定位完成后再free */
 

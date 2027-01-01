@@ -353,7 +353,6 @@ uint64_t elf64_get_entry(void *elf_data)
 }
 
 /* 加载限制（安全修复） */
-#define ELF64_MAX_PHNUM    128
 #define ELF64_MAX_LOADSZ   (16ULL * 1024 * 1024)
 #define ELF64_USER_CANON   0x0000800000000000ULL   /* 规范地址下半部上限 */
 
@@ -639,6 +638,95 @@ void *elf64_load_biased(void *elf_data, uint64_t size, uint64_t map_base)
     g_elf_last_entry = map_at + (ehdr->e_entry - code_start);          /* 修正后的入口点 */
     (void)bias;
     return load_base;
+}
+
+/* P1-2: 简单原生 ET_EXEC 的零内核镜像缓冲预检。
+ *
+ * 旧路径 elf64_load_biased() 先把 code_start..max_end（含 UDESK/Files 约
+ * 11-13MB 的 BSS 尾部）kmalloc+memset 成一整块内核镜像，再由
+ * user_process.c 逐页 memcpy 到用户物理页；等于对清零区做了两遍内存写入。
+ * 这里只校验布局并更新 g_elf_last_*，调用方把 loaded 置 NULL，后续直接
+ * 从 raw_elf 的 PT_LOAD 页建用户页（BSS 页只清零一次）。
+ *
+ * 只接受 ET_EXEC 且无 PT_INTERP / PT_DYNAMIC 的镜像：需要加载偏置的 PIE
+ * 与需要内核代跑 RELATIVE/解释器的动态镜像仍走 elf64_load_biased()，
+ * 重定位、错误码和日志口径保持原样。返回 1=直接映射，0=回退原路径。 */
+int elf64_prepare_direct(void *elf_data, uint64_t size)
+{
+    if (!elf64_initialized) elf64_init();
+    if (!elf_data || size < sizeof(elf64_header_t)) return 0;
+
+    elf64_header_t *ehdr = (elf64_header_t *)elf_data;
+    if (ehdr->e_magic != ELF_MAGIC || ehdr->e_class != ELFCLASS64 ||
+        ehdr->e_data != ELFDATA2LSB || ehdr->e_machine != EM_X86_64)
+        return 0;
+    if (ehdr->e_type != ET_EXEC) return 0;
+    if (ehdr->e_phentsize != sizeof(elf64_phdr_t) ||
+        ehdr->e_phnum == 0 || ehdr->e_phnum > ELF64_MAX_PHNUM)
+        return 0;
+    if (ehdr->e_phoff > size ||
+        (uint64_t)ehdr->e_phnum * sizeof(elf64_phdr_t) > size - ehdr->e_phoff)
+        return 0;
+    if (ehdr->e_entry >= ELF64_USER_CANON) return 0;
+
+    elf64_phdr_t *phdr = (elf64_phdr_t *)((uint8_t *)elf_data + ehdr->e_phoff);
+    for (int i = 0; i < ehdr->e_phnum; i++) {
+        if (phdr[i].p_type == PT_INTERP || phdr[i].p_type == PT_DYNAMIC)
+            return 0;
+    }
+
+    uint64_t code_start = 0, total_size = 0;
+    if (elf64_scan_segments(elf_data, size, &code_start, &total_size) != 0)
+        return 0;
+
+    /* 与 load_biased 的拷贝边界逐项对齐：越界/畸形镜像一律回退原路径，
+     * 让原路径按既有口径报错，不在这里改变错误语义。 */
+    for (int i = 0; i < ehdr->e_phnum; i++) {
+        if (phdr[i].p_type != PT_LOAD) continue;
+        if (phdr[i].p_vaddr < code_start) continue;
+        uint64_t rel = phdr[i].p_vaddr - code_start;
+        if (rel > total_size || phdr[i].p_memsz > total_size - rel) return 0;
+        if (phdr[i].p_filesz > size || phdr[i].p_offset > size - phdr[i].p_filesz)
+            return 0;
+    }
+
+    uint64_t map_at = code_start;
+    if (!uproc_exec_log_quiet()) {
+        vga_puts("[ELF64] Loading ELF64: entry=");
+        vga_put_hex(ehdr->e_entry);
+        vga_puts(", phdr=");
+        vga_put_hex(ehdr->e_phnum);
+        vga_puts("\n");
+        vga_puts("[ELF64] Total memory needed: ");
+        vga_put_hex(total_size);
+        vga_puts(" bytes (code_start=");
+        vga_put_hex(code_start);
+        vga_puts(", map_at=");
+        vga_put_hex(map_at);
+        vga_puts(", direct)\n");
+        for (int i = 0; i < ehdr->e_phnum; i++) {
+            if (phdr[i].p_type != PT_LOAD) continue;
+            if (phdr[i].p_vaddr < code_start) continue;
+            vga_puts("[ELF64] Segment ");
+            vga_put_hex(i);
+            vga_puts(": vaddr=");
+            vga_put_hex(phdr[i].p_vaddr);
+            vga_puts(", filesz=");
+            vga_put_hex(phdr[i].p_filesz);
+            vga_puts(", memsz=");
+            vga_put_hex(phdr[i].p_memsz);
+            vga_puts("\n");
+        }
+        vga_puts("[ELF64] ELF loaded successfully\n");
+    }
+
+    /* 直接映射没有内核镜像缓冲，不登记 loaded_modules（该项只保存内核
+     * 缓冲基址/符号表，base=NULL 时对任何查找都没有意义）。 */
+    g_elf_last_load_size = total_size;
+    g_elf_last_code_start = map_at;
+    g_elf_last_origin = code_start;
+    g_elf_last_entry = map_at + (ehdr->e_entry - code_start);
+    return 1;
 }
 
 /* 无偏置加载（保持旧接口语义） */

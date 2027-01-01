@@ -1,0 +1,11 @@
+base kernel sha256: dc02417510dcc513704eb8f9b22fa61ea5e7fc3217a6c20139e1320ce2e5915f
+after kernel sha256: 390845358f9d7a057c4c9fbc27d2a820e4a9339a4f63ddb6dcebb35da8e31822
+base kernel size: 1071032
+after kernel size: 1072248
+base single img sha256: f8492f8ec123b9a2a3a045022329a1ef7105e7a9cb6ef9d14df36aada2aaf764
+after single img sha256: 18ce3a85ce6a83be2b52c6185f8a046e28ca5a016907d4ae8df36f2fa0ffc577
+base perf img sha256: f7625cc404bb92c96b5b6ef4071b72faf7fecca65c7a7c8aece9bd2559509d57
+after perf img sha256: 944a6bb6dd370be35a62f0aa558e58db98b6fb0d61bbb93d0d6828519a9c7b84
+after udesk64.elf sha256: 4367d91a7014293499979c20002b4e6b2c04c22da728c79d0b72817d08112e96
+warnings base kernel/user: 26/3
+warnings after kernel/user: 26/3

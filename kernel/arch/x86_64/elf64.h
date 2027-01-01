@@ -193,6 +193,7 @@ typedef struct {
 } elf64_loaded_t;
 
 #define ELF64_MAX_LOADED 8
+#define ELF64_MAX_PHNUM  128
 
 /* 函数声明 */
 void elf64_init(void);
@@ -211,6 +212,11 @@ void *elf64_load(void *elf_data, uint64_t size);
 void *elf64_load_biased(void *elf_data, uint64_t size, uint64_t map_base);
 /* 镜像大小（加载前就能知道要占多大 VA；失败返回 0） */
 uint64_t elf64_image_size(void *elf_data, uint64_t size);
+/* P1-2: 简单原生 ET_EXEC（无 PT_INTERP/PT_DYNAMIC）直接映射预检。
+ * 返回 1 = 已校验并填好 g_elf_last_*，调用方无需 elf64_load_biased，
+ *         由 user_process.c 从原始 ELF 缓冲直接建页；
+ * 返回 0 = 不适用或非法，调用方回退到 elf64_load_biased（错误口径不变）。 */
+int elf64_prepare_direct(void *elf_data, uint64_t size);
 extern uint64_t g_elf_last_code_start;   /* 映射基址 */
 extern uint64_t g_elf_last_entry;        /* 修正后的入口点 */
 extern uint64_t g_elf_last_load_size;    /* 镜像总大小 */
