@@ -14,7 +14,7 @@
 #   所以默认额度 1（等价于原来的串行，但不再需要全局锁）；多核机器自动放宽到最多 3。
 #   额度用 flock 的 slot 文件实现，等不到就阻塞排队，不会互相拖慢到不可用。
 set -u
-CHAT=/home/user/Doubao/chats/38452875115179010
+CHAT=/home/user/Doubao/chats/38462344005044482
 B=$CHAT/.toolchain; T=$B/pkg/root2; RUN=$B/run; V=$CHAT/.vm-assets
 
 TAG=${1:-d64}

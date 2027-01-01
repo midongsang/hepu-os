@@ -18,8 +18,8 @@ set -u
 cd "$(dirname "$0")/.."
 
 # 工具链（与其它验证脚本一致，均可用环境变量覆盖）
-T=${T:-/home/user/Doubao/chats/38452875115179010/.toolchain/pkg/root2}
-DD=${DD:-/home/user/Doubao/chats/38452875115179010/.toolchain/pkg/datadir}
+T=${T:-/home/user/Doubao/chats/38462344005044482/.toolchain/pkg/root2}
+DD=${DD:-/home/user/Doubao/chats/38462344005044482/.toolchain/pkg/datadir}
 export PATH=$T/sbin:$T/usr/bin:$PATH
 export LD_LIBRARY_PATH=$T/usr/lib/x86_64-linux-gnu:$T/lib/x86_64-linux-gnu
 export QEMU_MODULE_DIR=$T/usr/lib/x86_64-linux-gnu/qemu

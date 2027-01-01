@@ -9,7 +9,7 @@
 #   截图常常抓不到菜单就进内核了。脚本会在启动前检查 timeout，小于 15 就提示，
 #   但不会擅自改镜像（改镜像要用 mcopy，那属于构建的事，不归截图脚本管）。
 set -u
-CHAT=/home/user/Doubao/chats/38452875115179010
+CHAT=/home/user/Doubao/chats/38462344005044482
 B=$CHAT/.toolchain; T=$B/pkg/root2; RUN=$B/run; V=$CHAT/.vm-assets
 
 TAG=${1:-menu}

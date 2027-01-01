@@ -10,7 +10,7 @@ HOT = {0:(0,0), 1:(0,0), 2:(0,0), 15:(0,0), 16:(0,0),
 
 TARGET = int(os.environ.get("MODERN_CURSOR_TARGET", "48"))
 SRC_DIR = os.environ.get("MODERN_CURSOR_SRC", os.getcwd())
-OUT_PATH = os.environ.get("MODERN_CURSOR_OUT", "/home/user/Doubao/chats/38452875115179010/hepu-os/kernel/arch/x86_64/cursor_modern_data.c")
+OUT_PATH = os.environ.get("MODERN_CURSOR_OUT", "/home/user/Doubao/chats/38462344005044482/hepu-os/kernel/arch/x86_64/cursor_modern_data.c")
 def process(idx):
     im = Image.open(os.path.join(SRC_DIR, f"c{idx}.png")).convert("RGBA")
     a = im.split()[3]

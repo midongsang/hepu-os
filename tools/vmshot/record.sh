@@ -37,7 +37,7 @@
 # screendump 是唯一不依赖外部显示的抓帧通道，启动过程帧率要求低，够用。
 # 关键点是按**真实时间戳**合成(concat + duration)，避免 TCG 下抓帧不稳导致视频快放。
 set -u
-CHAT=/home/user/Doubao/chats/38452875115179010
+CHAT=/home/user/Doubao/chats/38462344005044482
 B=$CHAT/.toolchain; T=$B/pkg/root2; RUN=$B/run; V=$CHAT/.vm-assets
 
 TAG=${1:-rec}

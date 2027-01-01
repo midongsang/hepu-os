@@ -3,8 +3,8 @@
 # 依赖 build_v250/kernel.elf 已构建；QEMU user-net 的 10.0.2.2 指向宿主机。
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-TC="${HEPU_TOOLCHAIN:-/home/user/Doubao/chats/38452875115179010/.toolchain/pkg/root2}"
-DD="${HEPU_DATADIR:-/home/user/Doubao/chats/38452875115179010/.toolchain/pkg/datadir}"
+TC="${HEPU_TOOLCHAIN:-/home/user/Doubao/chats/38462344005044482/.toolchain/pkg/root2}"
+DD="${HEPU_DATADIR:-/home/user/Doubao/chats/38462344005044482/.toolchain/pkg/datadir}"
 PORT="${1:-19091}"
 SER=/tmp/hepu_net32_ser.log
 MON=/tmp/hepu_net32_mon.sock

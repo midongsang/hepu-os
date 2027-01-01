@@ -3,8 +3,8 @@
 # 这不是回归门禁，是“测量脚本”：输出人可读的损伤报告，永远退出 0（除非环境坏了）。
 set -u
 PROJECT=$(cd "$(dirname "$0")/.." && pwd)
-T=/home/user/Doubao/chats/38452875115179010/.toolchain/pkg/root2
-DD=/home/user/Doubao/chats/38452875115179010/.toolchain/pkg/datadir
+T=/home/user/Doubao/chats/38462344005044482/.toolchain/pkg/root2
+DD=/home/user/Doubao/chats/38462344005044482/.toolchain/pkg/datadir
 export PATH=$T/sbin:$T/usr/bin:/usr/sbin:$PATH
 export LD_LIBRARY_PATH=$T/usr/lib/x86_64-linux-gnu:$T/lib/x86_64-linux-gnu
 export QEMU_MODULE_DIR=$T/usr/lib/x86_64-linux-gnu/qemu

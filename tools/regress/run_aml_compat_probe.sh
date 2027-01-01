@@ -25,9 +25,9 @@ HEAD_SHA="$(git rev-parse HEAD)"
 echo "[compat-probe] HEAD=$HEAD_SHA"
 
 EVIDENCE_DIR="${EVIDENCE_DIR:-$WT/docs/status/evidence-aml-compat-2026-11-27}"
-CORPUS_DIR="${CORPUS_DIR:-/home/user/.doubao/agent_mode/workspace/.sessions/38452875115179010/agents/s_000K1zmR5nS/scratch/dl}"
+CORPUS_DIR="${CORPUS_DIR:-/home/user/Doubao/chats/38462344005044482/.legacy-scratch/aml-corpus-2026-11-27/dl}"
 FIXTURE_DIR="${FIXTURE_DIR:-$EVIDENCE_DIR/fixtures}"
-WORK="${WORK:-/home/user/.doubao/agent_mode/workspace/.sessions/38452875115179010/agents/s_000K1zmReNJ/scratch/compat-probe-work}"
+WORK="${WORK:-/home/user/Doubao/chats/38462344005044482/.legacy-scratch/aml-compat-probe-work/compat-probe-work}"
 
 mkdir -p "$WORK" "$EVIDENCE_DIR/logs" "$FIXTURE_DIR"
 

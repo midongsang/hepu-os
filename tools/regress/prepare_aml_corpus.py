@@ -27,12 +27,10 @@ from urllib.parse import quote
 
 DEFAULT_CLONES = os.environ.get(
     "HEPU_CORPUS_CLONES",
-    "/home/user/.doubao/agent_mode/workspace/.sessions/38452875115179010/"
-    "agents/s_000K1zmR5nS/scratch/cl")
+    "/home/user/Doubao/chats/38462344005044482/.legacy-scratch/aml-corpus-2026-11-27/cl")
 DEFAULT_OUT = os.environ.get(
     "HEPU_CORPUS_OUT",
-    "/home/user/.doubao/agent_mode/workspace/.sessions/38452875115179010/"
-    "agents/s_000K1zmR5nS/scratch/dl")
+    "/home/user/Doubao/chats/38462344005044482/.legacy-scratch/aml-corpus-2026-11-27/dl")
 DEFAULT_EVIDENCE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
     "..", "..", "docs", "status", "evidence-aml-corpus-2026-11-27")
@@ -121,11 +119,11 @@ DIR_ALIAS = {
 }
 
 FIRMWARE_SCAN = [
-    ("/home/user/Doubao/chats/38452875115179010/.vm-assets/OVMF_CODE_4M.fd",
+    ("/home/user/Doubao/chats/38462344005044482/.vm-assets/OVMF_CODE_4M.fd",
      "OVMF_CODE_4M.fd"),
-    ("/home/user/Doubao/chats/38452875115179010/.vm-assets/OVMF_VARS_4M.fd",
+    ("/home/user/Doubao/chats/38462344005044482/.vm-assets/OVMF_VARS_4M.fd",
      "OVMF_VARS_4M.fd"),
-    ("/home/user/Doubao/chats/38452875115179010/.toolchain/pkg/datadir/bios.bin",
+    ("/home/user/Doubao/chats/38462344005044482/.toolchain/pkg/datadir/bios.bin",
      "SeaBIOS-bios.bin"),
 ]
 
