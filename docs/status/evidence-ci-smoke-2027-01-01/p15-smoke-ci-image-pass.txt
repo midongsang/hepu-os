@@ -1,0 +1,5 @@
+[P1-5] lock state ok (configured=False)
+[P1-5] no-password: click -> desktop PASS
+[P1-5] lock state ok (configured=True)
+[P1-5] account: click -> login (no bypass) PASS
+P1-5 TIMEZONE SMOKE: PASS

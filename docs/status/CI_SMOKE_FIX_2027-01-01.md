@@ -27,3 +27,12 @@ based_on: a870bd9b
 - 用 CI artifact 镜像（含 CI 构建的 `sec_test/ps/udesk64` 等用户态 ELF）替换本地重编内核后跑 `qemu_smoke.py`：`SMOKE PASS: marker seen: [UDESK] main loop alive, input active`，串口不再出现 `vector=0xD`，udesk 正常进入主循环。
 - `gate64.py --mode shell --smp 2` PASS；`gate64.py --mode desktop --smp 2` PASS。
 - 范围：仅调整原生进程初始用户栈偏移；不改 Linux 兼容初始栈布局、不触碰未提交 WIP。
+
+## 4. 第三层：CI 继续执行 P1-5 锁屏 smoke
+
+- 修复入口栈后 CI 的 QEMU smoke 已通过，但后续 `P1-5 timezone and lock-screen smoke` 失败：`timeout waiting for lock clock marker (no-pass)`。
+- 原因一：`tools/ci/p1_5_timezone_smoke.py` 仍断言旧 kernel `hpdesk` 的串口行 `[TZ] lock clock utc=... local=... wd=... offset=... hint=...`；桌面迁到 ring3 `udesk` 后该行已不再输出。
+- 原因二：S3b-2+ 的 OOBE 会在无账户首启时抢占锁屏；测试注入 `/system.conf` 后未设置官方 `skip_oobe=1` 开关，启动日志为 `[LOCK] boot lock deferred: OOBE active`。
+- 处理：测试夹具 `inject_config` 在根分区 `/etc/hepushell/config.hsqml` 写入 `skip_oobe: 1`；`boot()`/断言改为等待并校验 ring3 的 `[LOCK] booting to lock screen`、`auth status=none/configured`、`[TZ] utc_offset_min=480 source=/system.conf`；无密码单击断言 `state: lock -> unlocking (no password, click)` → `state: lock -> desktop (unlock fade done)`；有账户单击断言 `state: lock -> login (click)` 且不会解锁。时区换算本身由同 workflow 的 `P1-5 localtime conversion selftest` 覆盖。
+- 本地用 CI artifact 镜像 + 修复内核复跑：`P1-5 TIMEZONE SMOKE: PASS`（证据 `p15-smoke-ci-image-pass.txt`、`p15-fix.diff`）。
+- 顺带发现真实回归并登记 `OPEN-DESK-TZ-RING3-01`（P2，`OPEN_BUGS.md`）：ring3 `desk_shell` 的 `update_clock()` 直接使用 `time()`（`SYS_TIME` 返回 RTC 原始 UTC），锁屏/顶栏未应用 `utc_offset_min`；因修复点在用户未提交 WIP `desk_shell.c`，按红线本轮未触碰，待 WIP 收口后修复并在 CI smoke 恢复 `local==utc+480` 断言。

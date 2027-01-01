@@ -2,7 +2,7 @@
 title: 当前未关闭问题清单
 status: active
 sys_version: 0.69.1
-updated: 2026-12-29
+updated: 2027-01-01
 owner: status
 source_of_truth: kernel/arch/x86_64/
 ---
@@ -16,6 +16,10 @@ source_of_truth: kernel/arch/x86_64/
 > [`DEVELOPMENT_LEDGER_0_65_TO_0_68.md`](DEVELOPMENT_LEDGER_0_65_TO_0_68.md)；普通修复不 bump 版本。
 >
 > **2026-12-26 桌面口径纠偏**：用户确认 `hpdesk` 是正统桌面外观与能力基线；下方历史已关闭条目中“`hpdesk` 待退役/源码退役”的旧口径已撤销。`hpdesk.c` 继续保留为基线/参考，ring3 统一桌面逐项迁入其外观/能力；当前路线见 [DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md](../planning/DESKTOP_APPEARANCE_MIGRATION_2026-12-26.md)。外观首版 S1、S2a（单标题栏/主题同步）、S2b 第⑤项（壁纸/布局持久化）、S2b③a（字体/图标/光标/桌面几何）、S2b③a+（顶栏显示模式 FULL/COMPACT/HIDDEN）与 S2b③b（PNG 图片壁纸/五布局）已完成并留证，残留登记为 `OPEN-DESK-SKIN-01`；S3b 切片 5（ring3 拼音 IME、Settings Input 后端、锁屏揭示/解锁淡出、CJK 3813 字、ext2 SMP 并发修复）已完成并留证，见 [S3b5 状态](HPDESK_SHELL_S3B5_IME_LOCK_2026-12-27.md)。
+
+## 2027-01-01 ring3 桌面时间显示（新增开放项）
+
+- `OPEN-DESK-TZ-RING3-01` **ring3 `desk_shell` 锁屏/顶栏时钟未应用 `utc_offset_min`（P2，2027-01-01 发现，未修，阻断于用户 WIP）**：现象：CI P1-5 时区/锁屏 smoke 在 QEMU `-rtc base=2026-12-21T03:45:00` + `/system.conf utc_offset_min=480` 下等待旧 kernel hpdesk 的 `[TZ] lock clock utc=... local=...+480` 行超时；根因：桌面迁到 ring3 `udesk` 后，`user/apps/desk_shell/desk_shell.c:7053 update_clock()` 直接调 `time()`（`user/ulib.h` 的 `SYS_TIME(21)`），`clock_hhmm()`/`clock_date()` 把返回值当时刻直接分解显示；内核 `sys_time()` 返回 `rtc64_get_timestamp()`（RTC 原始 UTC 墙钟），`rtc64_local_*()` 只在旧 kernel hpdesk 使用，ring3 没有读 `SYS_SYSTOOLS CLOCK_SNAPSHOT` 或加 `utc_offset_min`，所以锁屏/顶栏显示 03:45 而非 11:45。影响范围：ring3 桌面的锁屏、顶栏、时钟岛、通知日期等所有基于 `g_now_sec` 的本地时间显示；文件时间戳/日志仍按内核 UTC 口径不受影响。复现证据：本地用 CI artifact 用户态 ELF + 修复后内核跑 P1-5 smoke，串口有 `[TZ] utc_offset_min=480 source=/system.conf`、`[LOCK] booting to lock screen`，但无 `[TZ] lock clock`；`desk_shell.c:7053–7063` 与 `user/ulib.h:153–157`/`kernel/arch/x86_64/syscall64_full.c:4136–4139` 代码路径；证据归档 `docs/status/evidence-ci-smoke-2027-01-01/`。下一步：用户 WIP `desk_shell.c` 收口后，把 `update_clock/clock_hhmm/clock_date` 改为使用 `SYS_SYSTOOLS CLOCK_SNAPSHOT` 的本地年月日时分秒（或用户态 localtime helper），并在锁屏/顶栏渲染处打印可断言的本地时钟诊断；恢复 CI P1-5 smoke 的 local==utc+480 断言。本轮按红线未触碰 WIP，CI smoke 暂以锁屏状态/TZ 配置/点击分流断言通过。
 
 ## 2026-12-29 64 位元数据保护缺口（已关闭）
 
