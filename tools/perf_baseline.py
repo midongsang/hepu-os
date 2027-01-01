@@ -255,13 +255,23 @@ def run_desktop(img, smp, outdir):
         ]
         app_results = []
         for name, key, target in apps:
-            start_idx = len(serial.snapshot_lines())
-            t_key = time.monotonic() - t0
-            hmp.key(key)
-            lh = serial.wait_line(r"\[DESK-SHELL\] launch pid=(\d+) target=%s(?:\s|$)" % re.escape(target),
-                                  start=start_idx, timeout=20, regex=True)
+            # QEMU HMP sendkey 偶发丢键（Editor 的 ctrl-e 在 5 轮里出现过一次）：
+            # 首次等 3 秒仍无 launch 就补发一次，计时从真正触发的那次起算。
+            lh = None
+            attempts = 0
+            for attempt in range(2):
+                attempts = attempt + 1
+                start_idx = len(serial.snapshot_lines())
+                t_key = time.monotonic() - t0
+                hmp.key(key)
+                lh = serial.wait_line(r"\[DESK-SHELL\] launch pid=(\d+) target=%s(?:\s|$)" % re.escape(target),
+                                      start=start_idx, timeout=3 if attempt == 0 else 17,
+                                      regex=True)
+                if lh:
+                    break
             if not lh:
-                app_results.append({"app": name, "ok": False, "error": "launch marker not seen"})
+                app_results.append({"app": name, "ok": False, "error": "launch marker not seen",
+                                    "attempts": attempts})
                 continue
             lidx, lts, ltext, lm = lh
             pid = lm.group(1)
@@ -271,7 +281,7 @@ def run_desktop(img, smp, outdir):
             if not ch:
                 app_results.append({"app": name, "ok": False, "pid": int(pid),
                                     "error": "COMMIT first frame not seen",
-                                    "target": got_target})
+                                    "target": got_target, "attempts": attempts})
                 continue
             cidx, cts, ctext, cm = ch
             app_results.append({
@@ -280,6 +290,7 @@ def run_desktop(img, smp, outdir):
                 "hmp_to_launch_ms": round((lts - t_key) * 1000.0, 1),
                 "launch_to_first_frame_ms": round((cts - lts) * 1000.0, 1),
                 "total_ms": round((cts - t_key) * 1000.0, 1),
+                "attempts": attempts,
             })
             # 不关闭窗口：三个应用互不相同，单实例不会干扰后续冷启动；
             # Ctrl+W 在 QEMU HMP 下未观察到桌面修饰键事件，基线不依赖它。

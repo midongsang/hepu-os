@@ -71,5 +71,6 @@ based_on: 2620ae56
 - 2027-01-01：规划完成并启动 P0。已完成初版 5 轮 TCG 基线，报告 `docs/status/PERF_BASELINE_2027-01-01.md`，证据 `docs/status/evidence-perf-baseline-2027-01-01/`。
 - 初版基线中位：开机 2527.8 ms（`net` 区间 239M cycles 占 44%，需细分）；Terminal/Files/Editor 冷启动 1061.8/1202.5/1039.0 ms；其中 `HepuCJK.ttf` 解析 439 ms 为最大单点；100 文件创建写关闭 2179 ms、1MB 写 463 ms。
 - 5 轮墙钟波动 12–29%，未全部满足 ≤10% 门禁；本报告定位为初版基线（TCG 噪声偏大），同环境对照以 5 轮中位为准。
-- 下一步：按实测热点把 P1-2（CJK 字体解析/共享缓存）提前到 P1 首位；随后 P1-1（READY→COMMIT 首帧合成）、P1-4（`net` 区间细分与启动热路径）、P1-3（文件 I/O）。每项决策与验收数值见基线报告第 4 节。
+- 2027-01-01 后续：P1-2 首项已实施并验收——`ext2_64.c` 块缓存 64→512 槽（2MB 堆）让 678KB `HepuCJK.ttf` 常驻，5 轮中位 Terminal 1061.8→641.2ms（-39.6%）、Files 1202.5→873.4ms（-27.4%）、Editor 1039.0→862.4ms（-17.0%，受第三窗口阴影约 460–500ms 拖累）；`gate64 shell/desktop smp2` PASS；记录 `docs/status/PERF_OPT_EXT2CACHE_2027-01-01.md` 与 `docs/status/evidence-perf-opt-ext2cache-2027-01-01/`。
+- 下一步（按实测）：Editor/桌面首帧的阴影计算位于用户未提交 WIP `desk_shell.c`，按红线暂不触碰，待 WIP 提交后做 P1-1（阴影 mask 复用/消除盒式模糊除法）；同时把 P1-2 剩余（Settings/Tasks 冷启动自动化、ELF 冷读）、P1-3（100 文件/1MB 写读、fsync 语义、blk_cache 扩容评估）与 P1-4（`net` 区间细分、ext2 缓存哈希索引）继续推进。每项 5 轮同脚本对照并过 `gate64`/fsck，失败回退登记 `OPEN_BUGS.md`。
 - 已有关联基础：`M2-09` 桌面静止跳帧 97%→1%、`M2-10` 启动累计 4.57G→0.31G（-93%）、`perf_fit.py`/`perf_smp_probe.py` 现有探针（详见 [ROADMAP.md](ROADMAP.md) 与 `docs/status/PERF_M2_09_2026-12-17.md`、`PERF_M2_10_2026-12-17.md` 系列）。

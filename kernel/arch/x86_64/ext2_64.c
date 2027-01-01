@@ -107,8 +107,11 @@ static inline void fs_lock_exit(uint64_t flags)
  * V0.13.48: ext2 块缓存（LRU, 64槽）
  * 大文件连续读时块命中缓存，避免每块都走磁盘裸读（P0 存储验收项）
  * 只缓存读；写路径失效对应槽
+ * 2027-01-01 性能基线：HepuCJK.ttf 678KB≈170 块，64 槽只有 256KB，导致
+ * 每个 UI 应用冷启动都把整个字体从磁盘重读（Terminal 冷启动 439ms）。
+ * 扩到 512 槽（2MB 堆）可常驻整套 CJK+DejaVu 字体及常用块。
  * ========================================================================== */
-#define EXT2_CACHE_SLOTS 64
+#define EXT2_CACHE_SLOTS 512
 typedef struct {
     uint32_t block;            /* ext2 块号, 0xFFFFFFFF=空槽 */
     uint32_t lba;              /* 对应物理 LBA（分区偏移变化时防误命中） */
