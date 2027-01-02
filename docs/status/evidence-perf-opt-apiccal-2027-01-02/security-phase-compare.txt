@@ -1,0 +1,14 @@
+# 同宿主同会话 5 对交替顺序（奇数 base->opt，偶数 opt->base）QEMU 6.2 TCG SMP2
+# 说明：base-2/base-4 首跑因 IO 阶段启动停在 TSS loaded 后串口 socket 超时失败，已重跑成功；下表均为 runs_ok=1 的有效轮次
+# 串口 hw_driver->security 墙钟与 [BOOT] 阶段周期增量（M cycles）
+pair  order       kind  to_desktop_ms  hw_to_sec_wall_ms  security_cycles_M  total_phases_M  tick_hz       ICR
+1     base->opt   base        1003.4               30.0              83.66         229.27  0x03b92842  0xf402
+1     base->opt   opt         1013.9               22.0              62.02         210.48  0x03b266cb  0xf247
+2     opt->base   base         967.6               31.0              86.50         217.33  0x03b93657  0xf405
+2     opt->base   opt          956.6               22.0              62.15         205.76  0x03b75806  0xf38b
+3     base->opt   base         910.6               30.0              85.06         220.85  0x03b8ab7e  0xf3e2
+3     base->opt   opt          883.2               21.0              58.28         194.80  0x03b602c3  0xf333
+4     opt->base   base         984.8               31.0              87.29         236.31  0x03b93989  0xf406
+4     opt->base   opt          945.0               24.0              67.02         210.21  0x03b7b970  0xf3a4
+5     base->opt   base        1015.6               31.0              85.48         227.64  0x03b8f917  0xf3f6
+5     base->opt   opt          967.2               22.0              60.29         185.41  0x03b5ea28  0xf32d

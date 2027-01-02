@@ -1,0 +1,22 @@
+diff --git a/kernel/arch/x86_64/apic64.c b/kernel/arch/x86_64/apic64.c
+index fbc9da8e..e347758a 100644
+--- a/kernel/arch/x86_64/apic64.c
++++ b/kernel/arch/x86_64/apic64.c
+@@ -954,10 +954,13 @@ static int apic64_calibrate_timer_inner(void)
+        偏差超过 20% 说明轮询/读数不可信，宁可退回下一级也不拿错频率配置调度 tick。 */
+     {
+         uint64_t hz_a = 0, hz_b = 0;
+-        /* M2-10d: 两个窗口从 10/30ms 缩到 5/10ms：40ms 忙等约 106M cycles，
+-         * 缩短后仍保留双窗口交叉校验与 20% 一致性门限。 */
+-        if (apic64_calibrate_via_hpet(5ULL, &hz_a) == 0 &&
+-            apic64_calibrate_via_hpet(10ULL, &hz_b) == 0) {
++        /* 2027-01-02: 两个窗口从 5/10ms 缩到 2/4ms：基线 [BOOTSUB] 实测
++         * smp_timer（apic64_init_timer）约 45.04M cycles / 15ms 忙等。
++         * 2/4ms 仍保留双窗口交叉校验与 20% 一致性门限；62.5MHz 的 LAPIC
++         * 在 2ms 窗口内约 12.5 万计数，量化误差远小于门限。HPET 不可用时
++         * 的 PIT ch2 5/20ms 后备路径不变。 */
++        if (apic64_calibrate_via_hpet(2ULL, &hz_a) == 0 &&
++            apic64_calibrate_via_hpet(4ULL, &hz_b) == 0) {
+             uint64_t lo = hz_a < hz_b ? hz_a : hz_b;
+             uint64_t hi = hz_a < hz_b ? hz_b : hz_a;
+             if (hi * 10ULL <= lo * 12ULL) {      /* 两次相差不超过 20% */

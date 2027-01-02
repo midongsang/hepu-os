@@ -1,0 +1,69 @@
+[BOOT] cores cycles=0x1910250
+[BOOT] cores
+[BOOT] step1 done
+[BOOT] step2 done (drv_init)
+[BOOT] step3 done (paging)
+[BOOT] hw_driver cycles=0x2A587F2
+[BOOT] hw_driver
+[BOOTSUB] hw_begin cycles=0x0000000000000000
+[BOOTSUB] irq_init cycles=0x00000000001C536C
+[BOOTSUB] early_fb cycles=0x00000000005C2B9A
+[BOOTSUB] apic_init cycles=0x000000000010F84E
+[BOOT] step4 done (APIC)
+[BOOTSUB] apic_switch cycles=0x00000000004274C4
+[BOOTSUB] tss_init cycles=0x000000000012FDFC
+[BOOTSUB] smp_begin cycles=0x0000000000092476
+[BOOTSUB] smp_acpi cycles=0x0000000000227F34
+[BOOTSUB] smp_tramp cycles=0x00000000001564D8
+[BOOTSUB] smp_timer cycles=0x0000000002AF14EA
+0x0000000000000001 tss_sel=0x0000000000000048 rsp0=[BOOTSUB] smp_sync cycles=0x000000000017EC94
+[BOOTSUB] smp_ipi cycles=0x00000000005B6B9E
+[BOOTSUB] smp_init cycles=0x00000000000B72A2
+[BOOT] step5 done (SMP)
+000000000033FCA00000000000220960000000000033FCA0[BOOTSUB] syscall_init cycles=0x0000000000210CE8
+[BOOTSUB] compat_gate cycles=0x00000000000D0466
+[BOOTSUB] syscall_full cycles=0x0000000000392858
+[BOOTSUB] syscall_test cycles=0x0000000000241078
+[BOOT] security cycles=0x8A40154
+[BOOT] security
+[BOOTSUB] ahci cycles=0x00000000006EB89A
+[BOOT] fs cycles=0x914A0E6
+[BOOT] fs
+[BOOT] step6 done (ext2)
+[BOOT] net cycles=0xD612630
+[BOOT] net
+[BOOT] sys_service cycles=0xDD2E494
+[BOOT] sys_service
+[BOOTSUB] proc_begin cycles=0x0000000004D6C1E2
+[BOOTSUB] process_init2 cycles=0x000000000052B5F8
+[BOOTSUB] process_init cycles=0x0000000000077B5C
+[BOOTSUB] userproc cycles=0x0000000000710450
+[BOOTSUB] keyboard cycles=0x00000000002D4122
+[BOOTSUB] mouse_begin cycles=0x000000000009DD1C
+[BOOTSUB] mouse_flush cycles=0x00000000000AF38C
+[BOOTSUB] m_cfg_cmd cycles=0x000000000012A466
+[BOOTSUB] m_cfg_waitout cycles=0x0000000000B91298
+[BOOTSUB] mouse_cfg cycles=0x000000000007EB5E
+[BOOTSUB] mouse_reset cycles=0x00000000000C2290
+[BOOTSUB] mouse_wheelprobe cycles=0x00000000000F3E64
+[BOOTSUB] mouse_enable cycles=0x00000000000815BE
+[BOOTSUB] mouse cycles=0x00000000000A0BBC
+[BOOTSUB] uart cycles=0x000000000010F35E
+[BOOTSUB] ac97 cycles=0x0000000000104F3A
+[BOOTSUB] hsipc cycles=0x0000000000101298
+[BOOTSUB] hs_services cycles=0x00000000001878D8
+[BOOTSUB] hs_extras cycles=0x000000000015FB92
+[BOOTSUB] drv_reg cycles=0x000000000040E0BC
+[BOOTSUB] nic cycles=0x00000000002D1170
+[BOOTSUB] net_socket cycles=0x0000000000234BF2
+[BOOTSUB] font_mgr cycles=0x00000000000A93F2
+[BOOTSUB] window cycles=0x000000000009FCDC
+[BOOTSUB] fm cycles=0x00000000000C4806
+[BOOTSUB] syssettings cycles=0x00000000001D362A
+[BOOTSUB] notes cycles=0x00000000000DCBBE
+[BOOTSUB] term cycles=0x0000000000126198
+[BOOTSUB] appstore cycles=0x0000000000157EBA
+[BOOTSUB] rtc_auth cycles=0x00000000001A6EB4
+[BOOTSUB] tail_console cycles=0x00000000000AAD64
+[BOOT] app_framework cycles=0x11869404
+[BOOT] app_framework
