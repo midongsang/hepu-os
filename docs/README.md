@@ -282,7 +282,7 @@ source_of_truth: frontmatter of docs/*
 - [VERSIONING](status/VERSIONING.md)
 - [QEMU 实例隔离与并发规范](status/VM_INSTANCES.md)
 
-**历史 / 参考 / 冻结（42）**
+**历史 / 参考 / 冻结（43）**
 
 - [Android Limbo 可用性修复记录（0.69.2 / 0.69.3）](status/ANDROID_LIMBO_0_69_3_2026-12-13.md) `(frozen)`
 - [C3 音频 OSS（/dev/dsp + AC97 流式播放 + SDL dsp 后端）状态](status/C3_AUDIO_OSS_2026-12-24.md) `(completed)`
@@ -315,6 +315,7 @@ source_of_truth: frontmatter of docs/*
 - [M2-10c 启动日志分级 + S4 自检门控（2026-12-17）：累计 657M → 472.5M（-28.1%）](status/PERF_M2_10C_2026-12-17.md) `(frozen)`
 - [M2-10d 拆点后低风险优化（2026-12-17）：472.5M → 310.9M 中位（-34.2%）](status/PERF_M2_10D_2026-12-17.md) `(frozen)`
 - [M2-10 启动阶段慢路径（2026-12-17）：fs 段 2.49G → 1.11G，累计 -32%](status/PERF_M2_10_2026-12-17.md) `(frozen)`
+- [性能优化：ext2/blk 缓存槽批量池化（net 启动阶段 -25.3%）](status/PERF_OPT_CACHEPOOL_2027-01-02.md) `(completed)`
 - [性能优化：ELF 装载零内核镜像缓冲直映（消除双缓冲）](status/PERF_OPT_ELFDIRECT_2027-01-02.md) `(completed)`
 - [性能优化：ELF 页映射、fork 地址空间复制与内核拷贝原语](status/PERF_OPT_EXECCOPY_2027-01-02.md) `(completed)`
 - [性能优化：启动子区间细分与 ext2 块缓存重复初始化修复](status/PERF_OPT_EXT2DUP_2027-01-02.md) `(completed)`

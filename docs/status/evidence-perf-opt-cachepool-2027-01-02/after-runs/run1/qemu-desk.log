@@ -1,0 +1,2 @@
+qemu-system-x86_64: -serial unix:/tmp/hepu-perf-ser-desk-29057.sock,server=on,wait=on: info: QEMU waiting for connection on: disconnected:unix:/tmp/hepu-perf-ser-desk-29057.sock,server=on
+qemu-system-x86_64: terminating on signal 15 from pid 29057 (python3)

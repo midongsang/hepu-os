@@ -1,0 +1,76 @@
+diff --git a/kernel/arch/x86_64/blk_cache64.c b/kernel/arch/x86_64/blk_cache64.c
+index d22e20b2..58b44796 100644
+--- a/kernel/arch/x86_64/blk_cache64.c
++++ b/kernel/arch/x86_64/blk_cache64.c
+@@ -46,17 +46,18 @@ static int blk_cache_alloc_slots(void)
+     g_slots = (blk_cache_slot_t *)kmalloc(sizeof(blk_cache_slot_t) * BLK_CACHE_SLOTS);
+     if (!g_slots) return -1;
+ 
++    /* 2027-01-02 性能：256 个 512B 数据槽改为一次 128KB 连续池 + 切片，
++     * 避免 first-fit 堆对 256 次小分配各自线性扫描（启动时约 14M cycles）。 */
++    uint8_t *pool = (uint8_t *)kmalloc(BLK_CACHE_SLOTS * BLK_CACHE_SECTOR);
++    if (!pool) {
++        kfree(g_slots);
++        g_slots = 0;
++        return -1;
++    }
+     for (int i = 0; i < BLK_CACHE_SLOTS; i++) {
+         g_slots[i].lba = BLK_CACHE_INVALID;
+         g_slots[i].lru = 0;
+-        g_slots[i].data = (uint8_t *)kmalloc(BLK_CACHE_SECTOR);
+-        if (!g_slots[i].data) {
+-            /* 释放已分配的槽 */
+-            for (int j = 0; j < i; j++) kfree(g_slots[j].data);
+-            kfree(g_slots);
+-            g_slots = 0;
+-            return -1;
+-        }
++        g_slots[i].data = pool + (uint32_t)i * BLK_CACHE_SECTOR;
+     }
+     g_slots_alloc = 1;
+     return 0;
+diff --git a/kernel/arch/x86_64/ext2_64.c b/kernel/arch/x86_64/ext2_64.c
+index b0e12543..d4f618a0 100644
+--- a/kernel/arch/x86_64/ext2_64.c
++++ b/kernel/arch/x86_64/ext2_64.c
+@@ -124,9 +124,24 @@ static uint32_t ext2_cache_misses = 0;
+ static uint32_t ext2_cache_seq = 0;
+ 
+ /* V0.13.49: 缓存初始化（mount/init 共用; data 动态分配避免 BSS 越界） */
++static uint8_t *ext2_cache_pool = 0;
+ static void ext2_cache_init(void)
+ {
+     extern void *kmalloc(uint64_t size);
++    /* 2027-01-02 性能：512 次独立 kmalloc 在 first-fit 堆上每次都要从堆头
++     * 走过前面所有已分配块（O(N^2)），启动时实测约 12M cycles。改为一次
++     * 申请 2MB 连续池并按 4KB 切片；分配失败时保留逐槽 kmalloc 后备。 */
++    if (!ext2_cache_pool) {
++        uint64_t pool_bytes = (uint64_t)EXT2_CACHE_SLOTS * EXT2_MAX_BLOCK_SIZE;
++        uint8_t *pool = (uint8_t *)kmalloc(pool_bytes);
++        if (pool) {
++            ext2_cache_pool = pool;
++            for (int ci = 0; ci < EXT2_CACHE_SLOTS; ci++) {
++                if (!ext2_cache[ci].data)
++                    ext2_cache[ci].data = pool + (uint64_t)ci * EXT2_MAX_BLOCK_SIZE;
++            }
++        }
++    }
+     for (int ci = 0; ci < EXT2_CACHE_SLOTS; ci++) {
+         ext2_cache[ci].block = 0xFFFFFFFF;
+         ext2_cache[ci].lru = 0;
+diff --git a/tools/fs_conform.sh b/tools/fs_conform.sh
+index d0d5a2e6..1a2eadae 100755
+--- a/tools/fs_conform.sh
++++ b/tools/fs_conform.sh
+@@ -52,7 +52,10 @@ finish() {
+ echo "[CONFORM] 1/5 构建 32/64 位"
+ flock /tmp/hepu-build.lock -c 'make -j2' > /tmp/conform_build32.log 2>&1 || finish "FAIL (32 位构建)" 1
+ flock /tmp/hepu-build.lock -c 'make -C kernel/arch/x86_64 -j2' > /tmp/conform_build64.log 2>&1 || finish "FAIL (64 位构建)" 1
+-grep -Eqi "error" /tmp/conform_build32.log /tmp/conform_build64.log && finish "FAIL (构建有 error)" 1
++# 只匹配真正的编译器/链接器错误，避免 clean 构建日志里的源文件名（如 kunit_error_boundary.c）误报
++if grep -Eqi "error:|error [0-9]" /tmp/conform_build32.log /tmp/conform_build64.log; then
++    finish "FAIL (构建有 error)" 1
++fi
+ 
+ echo "[CONFORM] 2/5 制作共享镜像"
+ bash tools/make_single_img64.sh > /tmp/conform_img.log 2>&1 || finish "FAIL (镜像制作)" 1

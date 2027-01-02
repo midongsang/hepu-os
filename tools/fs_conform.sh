@@ -52,7 +52,10 @@ finish() {
 echo "[CONFORM] 1/5 构建 32/64 位"
 flock /tmp/hepu-build.lock -c 'make -j2' > /tmp/conform_build32.log 2>&1 || finish "FAIL (32 位构建)" 1
 flock /tmp/hepu-build.lock -c 'make -C kernel/arch/x86_64 -j2' > /tmp/conform_build64.log 2>&1 || finish "FAIL (64 位构建)" 1
-grep -Eqi "error" /tmp/conform_build32.log /tmp/conform_build64.log && finish "FAIL (构建有 error)" 1
+# 只匹配真正的编译器/链接器错误，避免 clean 构建日志里的源文件名（如 kunit_error_boundary.c）误报
+if grep -Eqi "error:|error [0-9]" /tmp/conform_build32.log /tmp/conform_build64.log; then
+    finish "FAIL (构建有 error)" 1
+fi
 
 echo "[CONFORM] 2/5 制作共享镜像"
 bash tools/make_single_img64.sh > /tmp/conform_img.log 2>&1 || finish "FAIL (镜像制作)" 1

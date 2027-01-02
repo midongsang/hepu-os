@@ -124,9 +124,24 @@ static uint32_t ext2_cache_misses = 0;
 static uint32_t ext2_cache_seq = 0;
 
 /* V0.13.49: 缓存初始化（mount/init 共用; data 动态分配避免 BSS 越界） */
+static uint8_t *ext2_cache_pool = 0;
 static void ext2_cache_init(void)
 {
     extern void *kmalloc(uint64_t size);
+    /* 2027-01-02 性能：512 次独立 kmalloc 在 first-fit 堆上每次都要从堆头
+     * 走过前面所有已分配块（O(N^2)），启动时实测约 12M cycles。改为一次
+     * 申请 2MB 连续池并按 4KB 切片；分配失败时保留逐槽 kmalloc 后备。 */
+    if (!ext2_cache_pool) {
+        uint64_t pool_bytes = (uint64_t)EXT2_CACHE_SLOTS * EXT2_MAX_BLOCK_SIZE;
+        uint8_t *pool = (uint8_t *)kmalloc(pool_bytes);
+        if (pool) {
+            ext2_cache_pool = pool;
+            for (int ci = 0; ci < EXT2_CACHE_SLOTS; ci++) {
+                if (!ext2_cache[ci].data)
+                    ext2_cache[ci].data = pool + (uint64_t)ci * EXT2_MAX_BLOCK_SIZE;
+            }
+        }
+    }
     for (int ci = 0; ci < EXT2_CACHE_SLOTS; ci++) {
         ext2_cache[ci].block = 0xFFFFFFFF;
         ext2_cache[ci].lru = 0;

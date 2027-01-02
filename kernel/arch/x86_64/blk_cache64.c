@@ -46,17 +46,18 @@ static int blk_cache_alloc_slots(void)
     g_slots = (blk_cache_slot_t *)kmalloc(sizeof(blk_cache_slot_t) * BLK_CACHE_SLOTS);
     if (!g_slots) return -1;
 
+    /* 2027-01-02 性能：256 个 512B 数据槽改为一次 128KB 连续池 + 切片，
+     * 避免 first-fit 堆对 256 次小分配各自线性扫描（启动时约 14M cycles）。 */
+    uint8_t *pool = (uint8_t *)kmalloc(BLK_CACHE_SLOTS * BLK_CACHE_SECTOR);
+    if (!pool) {
+        kfree(g_slots);
+        g_slots = 0;
+        return -1;
+    }
     for (int i = 0; i < BLK_CACHE_SLOTS; i++) {
         g_slots[i].lba = BLK_CACHE_INVALID;
         g_slots[i].lru = 0;
-        g_slots[i].data = (uint8_t *)kmalloc(BLK_CACHE_SECTOR);
-        if (!g_slots[i].data) {
-            /* 释放已分配的槽 */
-            for (int j = 0; j < i; j++) kfree(g_slots[j].data);
-            kfree(g_slots);
-            g_slots = 0;
-            return -1;
-        }
+        g_slots[i].data = pool + (uint32_t)i * BLK_CACHE_SECTOR;
     }
     g_slots_alloc = 1;
     return 0;

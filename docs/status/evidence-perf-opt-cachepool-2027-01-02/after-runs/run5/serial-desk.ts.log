@@ -1,0 +1,723 @@
+   0.315  [Stage2_64] Starting...
+   0.315  [Stage2_64] DBG: LM capable=YES
+   0.316  [Stage2_64] DBG: cfg sector absent
+   0.316  [Stage2_64] Boot menu starting...
+   0.318  [Stage2_64] Waiting for selection...
+   0.318  
+   0.323  [Stage2_64] Selected: 64-bit
+   0.325  [Stage2_64] DBG: cfg sector written
+   0.325  [Stage2_64] Setting VBE mode 1024x768x32...
+   0.326  [M70] edid=0400x0300 mm=0104x00C3
+   0.329  [M70] vbe candidates=0036
+   0.338  [M70] edid picked=0400x0300x0018
+   0.338  [Stage2_64] VBE mode set OK
+   0.338  
+   0.338  [Stage2_64] Loading kernel...
+   0.516  [Stage2_64] Kernel loaded OK
+   0.516  [Stage2_64] Entering protected mode...
+   0.516  [Stage2_64] Protected mode OK
+   0.516  [Stage2_64] Kernel copied to 0x100000
+   0.517  [Stage2_64] CPU supports long mode
+   0.517  
+   0.517  [Stage2_64] Page tables built, enabling paging...
+   0.517  
+   0.517  LM>
+   0.517  
+   0.517  JMP>
+   0.517  
+   0.517  �-
+   0.601  [UART] COM1 initialized at 115200 baud
+   0.601  === HepuOS 64-bit Kernel booting ===
+   0.610  [OK] Long mode active
+   0.610  [BOOT] cores cycles=0x1880E62
+   0.611  [BOOT] cores
+   0.611  [INIT] phase:  cores subsystem 
+   0.611  
+   0.614  [OK] Physical memory manager initialized
+   0.614  
+   0.614  [BOOT] step1 done
+   0.615  [BOOT] step2 done (drv_init)
+   0.615  [OK] Kernel heap initialized
+   0.616  [OK] Crypto core initialized
+   0.616  [OK] PIT timer initialized
+   0.618  [OK] Switched to kernel page tables
+   0.618  [BOOT] step3 done (paging)
+   0.618  [BOOT] hw_driver cycles=0x2B5D680
+   0.618  
+   0.618  [BOOT] hw_driver
+   0.618  [INIT] phase:  HW driver 
+   0.619  [OK] Early IDT installed
+   0.621  [GFX64] early fb text mirror active: 0x400x0x300
+   0.622  [OK] APIC initialized
+   0.622  
+   0.622  [BOOT] step4 done (APIC)
+   0.622  [APIC] Switching to pure APIC mode...
+   0.623  [APIC] Switched to pure APIC mode
+   0.623  
+   0.623  [OK] TSS loaded (0x38)
+   0.640  [APIC] timer calibrated: tick_hz=0x3B4F6E5 ICR=0xF2EF src=HPET
+   0.641  [APIC] send INIT to CPU 0x1
+   0.641  
+   0.641  [APIC] INIT sent
+   0.641  
+   0.646  [APIC] send STARTUP vector=0x8 to CPU 0x1
+   0.648  [APIC] STARTUP sent
+   0.649  [SB18] cpu=0x0000000000000001 tss_sel=0x0000000000000048 rsp0=0x000000000025c460 rsp_now=0x0000000002da7cd0
+   0.649  
+   0.651  [SB17] cpu=0x0000000000000001 gs_percpu=0x000000000033ece0
+   0.652  [SB19] cpu=0x0000000000000001 lapic_id=0x0000000000000001 ver=0x0000000000000014
+   0.653  [APIC] timer calibrated: tick_hz=0x3B4F6E5 ICR=0xF2EF src=HPET
+   0.653  [OK] SMP done
+   0.653  [BOOT] step5 done (SMP)
+   0.656  000000000033ECA0000000000021F950000000000033ECA0[BOOT] security cycles=0x8985186
+   0.656  
+   0.656  [BOOT] security
+   0.656  [INIT] phase:  security encryption 
+   0.660  [BOOT] fs cycles=0x92B247C
+   0.660  
+   0.660  [BOOT] fs
+   0.660  [INIT] phase:  fs 
+   0.673  [OK] ext2 filesystem mounted
+   0.673  
+   0.681  [CONFORM64] read_c32=MISSING
+   0.681  
+   0.706  [CONFORM64] verify_c64=FROM_64BIT
+   0.706  [BOOT] step6 done (ext2)
+   0.706  
+   0.709  [EVENT] early save to /hepu_events.log
+   0.714  [GFX64] boot mode table: 0x6 entries
+   0.718  [GFX64] bochs dispi 0x400x0x300x32
+   0.719  [GFX64] Mode set: 0x400x0x300x0x20 pitch=0x1000 fb=0xFD000000
+   0.719  [GFX64] Initializing graphics subsystem...
+   0.719  
+   0.721  [GFX64] TrueType font loaded from /fonts/DejaVuSans-Subset.ttf
+   0.722  [GFX64] CJK font loaded from /fonts/DroidSansFallback-Subset.ttf
+   0.726  [OK] Graphics initialized
+   0.726  
+   0.726  [BOOT] net cycles=0x1379637C
+   0.726  
+   0.726  [BOOT] net
+   0.726  [INIT] phase:  net proto 
+   0.727  [OK] Ethernet driver initialized
+   0.729  [OK] Network stack initialized (ETH/ARP/IP/IPv6/ICMP/ICMPv6/UDP/TCP)
+   0.729  [BOOT] sys_service cycles=0x13EFCF9E
+   0.729  [BOOT] sys_service
+   0.729  [INIT] phase:  system service 
+   0.736  [SELFTEST] boot self-test battery disabled (build with BOOT_SELFTEST=1 to enable)
+   0.742  [UART] COM1 initialized at 115200 baud
+   0.746  [OK] All drivers registered to unified framework
+   0.751  [TZ] utc_offset_min=480 source=/system.conf
+   0.752  [BOOT] app_framework cycles=0x17665324
+   0.752  [BOOT] app_framework
+   0.752  [INIT] phase:  app framework 
+   0.752  
+   0.753  [DESKTOP64] Desktop initialized: 1024x768
+   0.754  [INIT] Desktop environment ready
+   0.760  [LUA64] selftest start
+   0.777  hepu lua Lua 5.4
+   0.778  sum(1..100)=5050
+   0.779  sqrt2=1.414213
+   0.780  table=1,4,9,16,25
+   0.796  acc=66666.6666
+   0.796  [LUA64] selftest result: ok
+   0.797  [HPET] tick���账 kernel_tick=0xF6 hpet_tick=0xA
+   0.797  
+   0.799  [EVENT] saved to /hepu_events.log
+   0.799  [RSA] sig verify init 
+   0.799  [RSA] supports: PKCS#1 v1.5, SHA1/SHA256/SHA384/SHA512
+   0.799  
+   0.799  [ECDHE] ECDHE init 
+   0.800  [ECDHE] supports: secp256r1, secp384r1, secp521r1, X25519
+   0.800  [X509] cert verify init 
+   0.801  [X509] supports RSA/ECDSA, SHA1/SHA256/SHA384/SHA512
+   0.801  
+   0.801  [TLS] TLS/SSL encryption transport init 
+   0.802  [TLS] supports TLS 1.2/1.3, AES-128/256-GCM
+   0.802  [TLS-CRYPTO] initialized
+   0.802  [TLS-HS] TLS handshake module init 
+   0.803  [TLS-HS] integrated: ECDHE+RSA+HKDF+X.509
+   0.803  [TLS-CLIENT] initialized (TLS 1.2)
+   0.803  [TLS-REC] TLS 1.3 record layer initialized
+   0.803  
+   0.804  [OK] Crypto full + TLS ready
+   0.804  
+   0.804  [REG] user programs registered, starting autorun set...
+   0.805  [REG] exec /bin/hello.elf[USER64] exec: /bin/hello.elf
+   0.807  [USER64] exec: read 9752 bytes
+   0.808  [USER64] exec: entry=0x0000000040000BB0
+   0.808  
+   0.809  [ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+   0.810  [ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000, direct)
+   0.810  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xEE3, memsz=0xEE3
+   0.810  
+   0.811  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x3B0, memsz=0x3B0
+   0.811  [ELF64] ELF loaded successfully
+   0.815  [USER64] Mapped code: 2 pages @ 0x0000000040000000
+   0.816  [USER64] Created ELF user process /bin/hello.elf (PID=100, entry=0x0000000040000BB0)
+   0.817  [USER64] exec: process created (PID=100)
+   0.817  [UPROC] pid=100 slot=0 active=1
+   0.819  [USER64] Switching to user process /bin/hello.elf (CR3=0x0000000002FDE000)
+   0.824  ========================================
+   0.824  
+   0.824    HepuOS 64-bit User Mode Application
+   0.824  
+   0.825    Hello World from ELF64 user space!
+   0.825  
+   0.825  ========================================
+   0.825  
+   0.826  
+   0.826  
+   0.826  This program runs in ring 3 (user mode).
+   0.826  
+   0.827  It uses syscall instruction to request
+   0.827  
+   0.827  kernel services.
+   0.827  
+   0.827  
+   0.827  
+   0.828  PID: 100
+   0.828  
+   0.829  System time: 1798893646
+   0.829  
+   0.829  
+   0.829  
+   0.830  System calls tested:
+   0.830  
+   0.830    - write (fd=1, stdout)
+   0.830  
+   0.831    - getpid
+   0.831  
+   0.831    - time
+   0.831  
+   0.831    - exit (code=0)
+   0.831  
+   0.832  
+   0.832  
+   0.832  User mode application completed.
+   0.832  
+   0.833  
+   0.833  [SYSCALL64] Process exited with code 0
+   0.834  [USER64] User process exiting, returning to kernel...
+   0.844  [USER64] Returned to kernel from user mode
+   0.844  
+   0.845  [UPROC] exec path=/bin/hello.elf rc=100
+   0.845   -> exited (pid=0x64)
+   0.846  [REG] exec /bin/sec_test.elf[USER64] exec: /bin/sec_test.elf
+   0.852  [USER64] exec: read 9552 bytes
+   0.852  
+   0.852  [USER64] exec: entry=0x0000000040000BB0
+   0.852  
+   0.854  [ELF64] Loading ELF64: entry=0x40000BB0, phdr=0x3
+   0.854  [ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000, direct)
+   0.855  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xC83, memsz=0xC83
+   0.855  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x2E0, memsz=0x2E0
+   0.856  [ELF64] ELF loaded successfully
+   0.860  [USER64] Mapped code: 2 pages @ 0x0000000040000000
+   0.861  [USER64] Created ELF user process /bin/sec_test.elf (PID=100, entry=0x0000000040000BB0)
+   0.861  [USER64] exec: process created (PID=100)
+   0.862  [UPROC] pid=100 slot=0 active=1
+   0.863  [USER64] Switching to user process /bin/sec_test.elf (CR3=0x0000000002FDE000)
+   0.864  SEC-OK valid user write
+   0.864  
+   0.865  valid    write ret=24 (expect 24)
+   0.865  
+   0.865  [SECURITY] copy_from_user: invalid user address 0x...
+   0.866  kernel   write ret=-1 (expect -1)
+   0.866  
+   0.866  [SECURITY] copy_from_user: invalid user address 0x...
+   0.866  
+   0.867  unmapped write ret=-1 (expect -1, no crash)
+   0.867  
+   0.867  SEC-TEST DONE
+   0.867  
+   0.867  
+   0.867  [SYSCALL64] Process exited with code 0
+   0.868  [USER64] User process exiting, returning to kernel...
+   0.868  
+   0.876  [USER64] Returned to kernel from user mode
+   0.876  
+   0.876  [UPROC] exec path=/bin/sec_test.elf rc=100
+   0.877   -> exited (pid=0x64)
+   0.877  [REG] exec /bin/clone_test.elf[USER64] exec: /bin/clone_test.elf
+   0.878  [USER64] exec ERROR: Cannot read file
+   0.878  
+   0.878  [UPROC] exec path=/bin/clone_test.elf rc=-2
+   0.878   -> not found
+   0.879  [REG] exec /bin/ps.elf[USER64] exec: /bin/ps.elf
+   0.880  [USER64] exec: read 9088 bytes
+   0.880  [USER64] exec: entry=0x00000000400000F0
+   0.880  
+   0.881  [ELF64] Loading ELF64: entry=0x400000F0, phdr=0x4
+   0.881  [ELF64] Total memory needed: 0x3000 bytes (code_start=0x40000000, map_at=0x40000000, direct)
+   0.881  
+   0.882  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x43A, memsz=0x43A
+   0.882  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x79, memsz=0x79
+   0.882  
+   0.883  [ELF64] Segment 0x2: vaddr=0x40002000, filesz=0x0, memsz=0x2E0
+   0.883  [ELF64] ELF loaded successfully
+   0.884  [USER64] Mapped code: 3 pages @ 0x0000000040000000
+   0.885  [USER64] Created ELF user process /bin/ps.elf (PID=100, entry=0x00000000400000F0)
+   0.885  [USER64] exec: process created (PID=100)
+   0.885  [UPROC] pid=100 slot=0 active=1
+   0.886  [USER64] Switching to user process /bin/ps.elf (CR3=0x0000000002FDE000)
+   0.887  PID PPID STATE PRI PAGES NAME
+   0.887  
+   0.888  0 0 RUN 0 0 idle
+   0.888  
+   0.888  901 0 RUN 0 0 idle1
+   0.888  
+   0.889  1 0 READY 0 4 kbeat
+   0.889  
+   0.889  2 0 READY 2 4 khouse
+   0.889  
+   0.889  3 0 READY 3 4 kstat
+   0.889  
+   0.889  
+   0.890  [SYSCALL64] Process exited with code 0
+   0.890  [USER64] User process exiting, returning to kernel...
+   0.898  [USER64] Returned to kernel from user mode
+   0.898  
+   0.899  [UPROC] exec path=/bin/ps.elf rc=100
+   0.899   -> exited (pid=0x64)
+   0.899  
+   0.899  [REG] autorun done
+   0.900  [REG] uproc noent probe /bin/no_such_uproc.elf
+   0.900  [USER64] exec: /bin/no_such_uproc.elf
+   0.901  [USER64] exec ERROR: Cannot read file
+   0.901  
+   0.901  [UPROC] exec path=/bin/no_such_uproc.elf rc=-2
+   0.901  [REG] uproc argv probe /bin/comptest.elf uproc1 uproc2
+   0.902  [USER64] exec: /bin/comptest.elf
+   0.902  
+   0.903  [USER64] exec: read 8912 bytes
+   0.903  [USER64] exec: entry=0x0000000040000120
+   0.903  
+   0.904  [ELF64] Loading ELF64: entry=0x40000120, phdr=0x4
+   0.904  
+   0.904  [ELF64] Total memory needed: 0x2000 bytes (code_start=0x40000000, map_at=0x40000000, direct)
+   0.905  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x3A2, memsz=0x3A2
+   0.905  
+   0.905  [ELF64] Segment 0x1: vaddr=0x40001000, filesz=0x5C, memsz=0x5C
+   0.906  [ELF64] ELF loaded successfully
+   0.906  
+   0.906  [USER64] Mapped code: 2 pages @ 0x0000000040000000
+   0.907  [SECURITY] copy_from_user: invalid user address 0x...
+   0.907  [SECURITY] copy_from_user: invalid user address 0x...
+   0.908  [EXECDBG] phdr_va=0x40000040 ok=0x0 ph0=0x0 ph1=0x0 interp=0x0 ent=0x40000120 phnum=0x4 phent=0x38 rawm=0x7F
+   0.909  [UPROC] stack readback q=0x2FE1C78
+   0.910  [UPROC] stack argc=0x3
+   0.910  [UPROC] argv[0x0]=/bin/comptest.elf
+   0.911  [UPROC] argv[0x1]=uproc1
+   0.911  [UPROC] argv[0x2]=uproc2
+   0.911  
+   0.912  [USER64] initial stack: rsp=0x6FFFFC78 argc/argv/envp/auxv ready
+   0.912  
+   0.913  [USER64] Created ELF user process /bin/comptest.elf (PID=100, entry=0x0000000040000120)
+   0.913  [USER64] exec: process created (PID=100)
+   0.914  [UPROC] pid=100 slot=0 active=1
+   0.914  
+   0.914  [USER64] Switching to user process /bin/comptest.elf (CR3=0x0000000002FDE000)
+   0.916  pid=100 uid=0 euid=0 gid=0 egid=0
+   0.916  
+   0.917  clock_gettime ret=0 sec=1798893646 nsec=0
+   0.917  
+   0.917  OK
+   0.917  
+   0.917  
+   0.918  [SYSCALL64] Process exited with code 0
+   0.918  [USER64] User process exiting, returning to kernel...
+   0.918  
+   0.926  [USER64] Returned to kernel from user mode
+   0.927  [UPROC] exec path=/bin/comptest.elf rc=100
+   0.927  [SB08] bsp probe PASS
+   0.936  [GFX-BB] pages=00000300 bytes=00300000 old_pages=00000000 w=00000400 h=00000300
+   0.976  [GFXDB] backend equivalence PASS bpp=0x20 lfb=0x52F49DC5 exp=0x52F49DC5 mirror=0x52F49DC5
+   0.978  [USB64] No UHCI controller found
+   0.978  
+   0.978  [EHCI64] No EHCI controller found
+   0.978  
+   0.979  [XHCI] Controller not found
+   0.979  
+   0.980  [SERVICES] gui active healthy
+   0.980  
+   0.981  [SERVICES] start late boot service ...
+   0.981  
+   0.982  [SERVICES] start: residentd
+   0.982  
+   0.983  [PROC64] Created process: residentd (pid=4, prio=2)
+   0.983  
+   0.985  [RESIDENT] spawn pid=0x4 cpu=0x1
+   0.987  [RESIDENT] launching user ELF on AP
+   0.987  [USER64] exec: /bin/resident.elf
+   0.992  [USER64] exec: read 13936 bytes
+   0.992  [USER64] exec: entry=0x0000000040001230
+   0.993  [ELF64] Loading ELF64: entry=0x40001230, phdr=0x4
+   0.996  [ELF64] Total memory needed: 0x4000 bytes (code_start=0x40000000, map_at=0x40000000, direct)
+   0.996  
+   0.997  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x1621, memsz=0x1621
+   0.998  [ELF64] Segment 0x1: vaddr=0x40002000, filesz=0x217, memsz=0x217
+   0.999  [ELF64] Segment 0x2: vaddr=0x40003000, filesz=0x0, memsz=0x11C
+   1.001  [ELF64] ELF loaded successfully
+   1.002  [USER64] Mapped code: 4 pages @ 0x0000000040000000
+   1.003  [USER64] Created ELF user process /bin/resident.elf (PID=100, entry=0x0000000040001230)
+   1.003  
+   1.005  [USER64] exec: process created (PID=100)
+   1.006  [UPROC] pid=100 slot=0 active=1
+   1.008  [USER64] Switching to user process /bin/resident.elf (CR3=0x0000000002FDE000)
+   1.009  [SERVICES] started: residentd (healthy)
+   1.010  [SERVICES] late boot services started: 1
+   1.011  [RESIDENT] start
+   1.011  
+   1.011  [DESKTOP64] Starting final userspace desktop (udesk)
+   1.012  [USER64] exec: /bin/udesk64.elf
+   1.016  [USER64] exec: read 426224 bytes
+   1.017  [USER64] exec: entry=0x0000000040027A20
+   1.017  [ELF64] Loading ELF64: entry=0x40027A20, phdr=0x4
+   1.018  [ELF64] Total memory needed: 0xCBA000 bytes (code_start=0x40000000, map_at=0x40000000, direct)
+   1.019  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x43387, memsz=0x43387
+   1.020  [ELF64] Segment 0x1: vaddr=0x40044000, filesz=0x1B330, memsz=0x1B330
+   1.021  [ELF64] Segment 0x2: vaddr=0x40060000, filesz=0xDC, memsz=0xC59611
+   1.023  [ELF64] ELF loaded successfully
+   1.040  [RESIDENT] data link ready
+   1.040  
+   1.040  
+   1.061  [RESIDENT] ipc mailbox ready pid=100
+   1.061  
+   1.061  
+   1.064  [DHCP64] Sending Discover...
+   1.064  
+   1.066  [DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+   1.073  [USER64] Mapped code: 3258 pages @ 0x0000000040000000
+   1.074  [USER64] Created ELF user process /bin/udesk64.elf (PID=101, entry=0x0000000040027A20)
+   1.074  [USER64] exec: process created (PID=101)
+   1.074  
+   1.074  [UPROC] pid=101 slot=1 active=1
+   1.075  [USER64] Switching to user process /bin/udesk64.elf (CR3=0x00000000030FB000)
+   1.075  
+   1.076  [UDESK] start: 64-bit user desktop
+   1.076  
+   1.077  [DESK-SHELL] K2.1 multi-window userspace desktop pid=101
+   1.077  
+   1.078  [DESK-SHELL] window rules=3 defaults: TERMINAL=tile FILES=tile SETTINGS=floating
+   1.078  
+   1.086  [DESK-SHELL] ui cfg loaded path=/etc/hepushell/config.hsqml bar=32 sidebar=10,50 280x500 island=120x28/20 weather=140,160 120x120/36/16 clock=380,200/48/20 cc=360x390 dock_margin=12 radius=12 fonts=12/14/18
+   1.086  
+   1.088  [DESK-SHELL] app specs n=9 launcher_order=0,1,3,6,5,4,2,7,8 dock_order=0,1,3,6,5,4,7 dock_count=7
+   1.088  
+   1.140  [ASPACE] fork: user aspace copied pml4=0x44DB000 pd1[128] parent=0x0 child=0x0
+   1.140  [PROC64] Created process: fork_child (pid=5, prio=2)
+   1.142  [USER64] fork child user slot pid=0x5 slot=0x2 proc64=0x6
+   1.144  [FORKTRAMP] cpu=0x1 idx=0x6 pid=0x5
+   1.146  [DESK-SHELL] launcher pid=5
+   1.146  
+   1.152  [HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+   1.152  
+   1.162  [HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+   1.162  
+   1.163  [DESK-SHELL] font=TTF path=/fonts/DejaVuSans-Subset.ttf
+   1.163  
+   1.166  [DESK-SHELL] cursor=xcur 24x24 hot=(1,0)
+   1.166  
+   1.168  [DESK-SHELL] ui_scale auto boot target=100% active
+   1.168  
+   1.169  [UDESK] fb_desc ok physical=1024x768 logical=1024x768 scale=100%
+   1.169  
+   1.171  [UDESK] fb_acquire ok, owner=this pid
+   1.171  
+   1.172  [DESK-SHELL] display backend switch=1 modes=6 cur=1024x768 scale=100%
+   1.172  
+   1.173  [DESK-SHELL] window surface ceiling=1600x1200 bytes=7680000
+   1.173  
+   1.174  [DESK-SHELL] wallpaper cache px=1920000 bytes=7680000
+   1.174  
+   1.174  
+   1.174  [DESK-SHELL] resolution none persisted
+   1.174  
+   1.175  [DESK-SHELL] ui_scale=100% (default/active)
+   1.175  
+   1.176  [DESK-SHELL] ui_scale geometry 1024x768 logical=1024x768
+   1.176  
+   1.180  [DESK-SHELL] panels sidebar=1 weather=1 clock=1 widgets=1 taskbar=1 wsdots=1 island=1 control_center=1 (persist=1)
+   1.180  
+   1.181  [DESK-SHELL] dock prefs width=400 height=64 icon=44 idx=212 (persist=1 source=config)
+   1.181  
+   1.183  [DESK-SHELL] auth status=configured user=hepu role=2
+   1.183  
+   1.186  [LOCK] boot lock disabled by /system.conf (lock=0)
+   1.186  
+   1.186  [LOCK] boot lock disabled; entering desktop directly
+   1.186  
+   1.187  [BAT] aml: no acpi tables
+   1.188  [DESK-SHELL] status battery=1 pct=-1 chg=0 ac=-1 audio=0 vol=0 mute=0 netdev=0 link=-1 bright=0
+   1.188  
+   1.191  [IME] init mode=en candidates=9 freq=on
+   1.191  
+   1.192  [DESK-SHELL] display cfg shadow=1 cursor=0 screensaver=0 source=startup
+   1.192  
+   1.193  [DESK-SHELL] notify id=1 urgency=0 title=Hepu OS body=Desktop ready - live status connected dnd=0
+   1.193  
+   1.196  [DESK-SHELL] wallpaper=DEFAULT(0) layout=FILL(0)
+   1.196  
+   1.220  [DESK-SHELL] wallpaper PNG style=DEFAULT path=/usr/share/wallpapers/wallpaper.png ok 512x288 ch=3
+   1.220  
+   1.298  [DESK-SHELL] glass+soft-shadow enabled glass_radius=10 shadow_passes=3
+   1.298  
+   1.306  [DESK-SHELL] soft shadow slot=21 mask=248x240 blur_r=10 passes=3
+   1.306  
+   1.313  [DESK-SHELL] glass slot=5 blur=176x168 r=10 tint_a=206 (wallpaper blur)
+   1.313  
+   1.319  [SWAP] swap file created
+   1.319  [SWAP] ready (2MB, 512 slots)
+   1.342  [DESK-SHELL] soft shadow slot=20 mask=192x192 blur_r=10 passes=3
+   1.342  
+   1.345  [DESK-SHELL] glass slot=4 blur=120x120 r=10 tint_a=206 (wallpaper blur)
+   1.345  
+   1.359  [DESK-SHELL] topbar=FULL(0)
+   1.359  
+   1.368  [DESK-SHELL] soft shadow slot=16 mask=1064x92 blur_r=8 passes=3
+   1.368  
+   1.374  [DESK-SHELL] glass slot=0 blur=1004x32 r=10 tint_a=210 (wallpaper blur)
+   1.374  
+   1.380  [DESK-SHELL] glass slot=8 blur=116x24 r=10 tint_a=218 (wallpaper blur)
+   1.380  
+   1.383  [DESK-SHELL] glass slot=1 blur=120x28 r=10 tint_a=216 (wallpaper blur)
+   1.383  
+   1.399  [UDESK] scene submitted to LFB
+   1.399  
+   1.474  [UDESK] main loop alive, input active
+   1.474  
+   1.783  [IPV6] DAD valid fe80:0:0:0:21a:36ff:fe5d:a7c9 (link-local)
+   1.784  [IPV6] MLDv2 report groups=2
+   2.064  [MEMPRESS] level=0x0 free=0x3A907000
+   2.084  [DHCP64] Discover timeout, retry
+   2.085  [DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+   2.280  [DESK-SHELL] hotkey F12 open terminal
+   2.280  
+   2.280  
+   2.282  [DESK-SHELL] launch request /bin/terminal_gui.elf
+   2.282  
+   2.335  [ASPACE] fork: user aspace copied pml4=0x56D9000 pd1[128] parent=0x0 child=0x0
+   2.335  [PROC64] Created process: fork_child (pid=6, prio=2)
+   2.336  [USER64] fork child user slot pid=0x6 slot=0x3 proc64=0x7
+   2.338  [DESK-SHELL] launch pid=6 target=/bin/terminal_gui.elf
+   2.338  
+   2.339  [FORKTRAMP] cpu=0x1 idx=0x7 pid=0x6
+   2.341  [EXECVE] enter path=/bin/terminal_gui.elf pidx=7 ppid=6 slot=3
+   2.341  [SYSCALL] execve() -> hepu_exec: /bin/terminal_gui.elf envc=0
+   2.342  [USER64] exec: /bin/terminal_gui.elf
+   2.342  
+   2.343  [USER64] exec: read 104960 bytes
+   2.343  
+   2.343  [USER64] exec: entry=0x00000000400023D0
+   2.344  [ELF64] Loading ELF64: entry=0x400023D0, phdr=0x4
+   2.344  
+   2.345  [ELF64] Total memory needed: 0x15A000 bytes (code_start=0x40000000, map_at=0x40000000, direct)
+   2.345  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xCA9C, memsz=0xCA9C
+   2.346  [ELF64] Segment 0x1: vaddr=0x4000D000, filesz=0x9074, memsz=0x9074
+   2.346  [ELF64] Segment 0x2: vaddr=0x40017000, filesz=0x8C, memsz=0x142700
+   2.346  
+   2.347  [ELF64] ELF loaded successfully
+   2.351  [USER64] Mapped code: 346 pages @ 0x0000000040000000
+   2.351  
+   2.352  [USER64] Created ELF user process /bin/terminal_gui.elf (PID=104, entry=0x00000000400023D0)
+   2.353  [USER64] exec: process created (PID=104)
+   2.353  [UPROC] pid=104 slot=4 active=1
+   2.355  [USER64] Switching to user process /bin/terminal_gui.elf (CR3=0x00000000064D0000)
+   2.356  [TERM-GUI] start pid=104
+   2.356  
+   2.360  [HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+   2.360  
+   2.366  [HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+   2.366  
+   2.406  [SHM64] attach id=0x1 pid=0x65 pages=0x753
+   2.408  [DESK-SHELL] rule match app=TERMINAL win=1 ws=0 floating=0 layout=TILE
+   2.408  
+   2.408  
+   2.411  [DESK-SHELL] layout app=TERMINAL win=1 scope=builtin default=720x460 min=480x300 actual=720x460 fs_modes=0x1 maximizable=1 launcher_rank=1 dock_rank=1 req=720x460
+   2.411  
+   2.411  
+   2.413  [DESK-SHELL] CONNECT app_pid=104 win=1 shm=1 size=720x460 alloc=1600x1200 at=62,76 count=1 ws=0 layout=FLOATING
+   2.413  
+   2.413  
+   2.416  [SHM64] attach id=0x1 pid=0x68 pages=0x753
+   2.418  [HEPUUI] CONNECTED pid=104 win=1 shm=1 surface=720x460
+   2.418  
+   2.426  [HEPUUI] font TTF /fonts/OpenMonoNerd-ASCII.ttf glyphs=96 upm=1000
+   2.426  
+   2.427  [TERM-GUI] terminal.conf font-family=OpenMono Nerd face=OpenMono
+   2.427  
+   2.444  [ASPACE] fork: user aspace copied pml4=0x6E8E000 pd1[128] parent=0x0 child=0x0
+   2.444  [PROC64] Created process: fork_child (pid=7, prio=2)
+   2.445  [USER64] fork child user slot pid=0x7 slot=0x3 proc64=0x8
+   2.445  
+   2.464  [TERM-GUI] READY pid=104 win=1
+   2.464  
+   2.477  [FORKTRAMP] cpu=0x1 idx=0x8 pid=0x7
+   2.479  [EXECVE] enter path=/bin/shell.elf pidx=8 ppid=7 slot=3
+   2.480  [SYSCALL] execve() -> hepu_exec: /bin/shell.elf envc=0
+   2.480  [USER64] exec: /bin/shell.elf
+   2.480  
+   2.482  [USER64] exec: read 30512 bytes
+   2.482  [USER64] exec: entry=0x00000000400041C0
+   2.482  
+   2.483  [ELF64] Loading ELF64: entry=0x400041C0, phdr=0x4
+   2.484  [ELF64] Total memory needed: 0xC000 bytes (code_start=0x40000000, map_at=0x40000000, direct)
+   2.484  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x4447, memsz=0x4447
+   2.485  [ELF64] Segment 0x1: vaddr=0x40005000, filesz=0x11DE, memsz=0x11DE
+   2.485  [ELF64] Segment 0x2: vaddr=0x40007000, filesz=0x0, memsz=0x4DC0
+   2.486  [ELF64] ELF loaded successfully
+   2.487  [USER64] Mapped code: 12 pages @ 0x0000000040000000
+   2.490  [USER64] Created ELF user process /bin/shell.elf (PID=105, entry=0x00000000400041C0)
+   2.490  [USER64] exec: process created (PID=105)
+   2.490  [UPROC] pid=105 slot=5 active=1
+   2.490  [USER64] Switching to user process /bin/shell.elf (CR3=0x0000000007236000)
+   2.517  [DESK-SHELL] soft shadow slot=0 mask=894x662 blur_r=27 passes=3
+   2.517  
+   2.517  
+   2.544  [DESK-SHELL] soft shadow slot=22 mask=216x92 blur_r=8 passes=3
+   2.544  
+   2.544  
+   2.546  [DESK-SHELL] glass slot=6 blur=156x32 r=10 tint_a=206 (wallpaper blur)
+   2.546  
+   2.546  
+   2.575  [DESK-SHELL] caps win=1 resize=1
+   2.575  
+   2.576  [DESK-SHELL] COMMIT first frame app_pid=104 win=1
+   2.576  
+   3.068  [RESIDENT] tick 2
+   3.068  
+   3.089  [DESK-SHELL] hotkey F11 open files
+   3.089  
+   3.089  
+   3.090  [DESK-SHELL] launch request /bin/files_gui.elf
+   3.090  
+   3.090  
+   3.141  [ASPACE] fork: user aspace copied pml4=0x73E5000 pd1[128] parent=0x0 child=0x0
+   3.141  
+   3.143  [PROC64] Created process: fork_child (pid=8, prio=2)
+   3.144  [USER64] fork child user slot pid=0x8 slot=0x3 proc64=0x9
+   3.145  [DESK-SHELL] launch pid=8 target=/bin/files_gui.elf
+   3.145  
+   3.146  
+   3.147  [FORKTRAMP] cpu=0x1 idx=0x9 pid=0x8
+   3.150  [EXECVE] enter path=/bin/files_gui.elf pidx=9 ppid=8 slot=3
+   3.151  [SYSCALL] execve() -> hepu_exec: /bin/files_gui.elf envc=0
+   3.151  
+   3.152  [USER64] exec: /bin/files_gui.elf
+   3.154  [USER64] exec: read 210312 bytes
+   3.155  [USER64] exec: entry=0x000000004000F400
+   3.155  
+   3.156  [ELF64] Loading ELF64: entry=0x4000F400, phdr=0x4
+   3.157  [ELF64] Total memory needed: 0xB04000 bytes (code_start=0x40000000, map_at=0x40000000, direct)
+   3.157  
+   3.159  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0x22A77, memsz=0x22A77
+   3.160  [ELF64] Segment 0x1: vaddr=0x40023000, filesz=0xA90E, memsz=0xA90E
+   3.161  [ELF64] Segment 0x2: vaddr=0x4002E000, filesz=0x14C, memsz=0xAD5700
+   3.161  [ELF64] ELF loaded successfully
+   3.195  [DHCP64] Discover timeout, retry
+   3.195  [DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+   3.196  [USER64] Mapped code: 2820 pages @ 0x0000000040000000
+   3.199  [USER64] Created ELF user process /bin/files_gui.elf (PID=106, entry=0x000000004000F400)
+   3.199  
+   3.200  [USER64] exec: process created (PID=106)
+   3.200  
+   3.201  [UPROC] pid=106 slot=6 active=1
+   3.204  [USER64] Switching to user process /bin/files_gui.elf (CR3=0x00000000081CC000)
+   3.207  [FILES-GUI] start pid=106
+   3.207  
+   3.208  
+   3.215  [HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+   3.215  
+   3.215  
+   3.227  [HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+   3.227  
+   3.227  
+   3.275  [SHM64] attach id=0x2 pid=0x65 pages=0x753
+   3.276  [DESK-SHELL] rule match app=FILES win=2 ws=0 floating=0 layout=TILE
+   3.276  
+   3.278  [DESK-SHELL] layout app=FILES win=2 scope=builtin default=780x500 min=560x360 actual=780x500 fs_modes=0x1 maximizable=1 launcher_rank=2 dock_rank=2 req=780x500
+   3.278  
+   3.279  [DESK-SHELL] CONNECT app_pid=106 win=2 shm=2 size=780x500 alloc=1600x1200 at=102,120 count=2 ws=0 layout=FLOATING
+   3.279  
+   3.289  [SHM64] attach id=0x2 pid=0x6A pages=0x753
+   3.289  [HEPUUI] CONNECTED pid=106 win=2 shm=2 surface=780x500
+   3.289  
+   3.379  [FILES-GUI] READY pid=106 raw=20 total=20 visible=20 view=list sort=name desc=0 filter=
+   3.379  
+   3.379  
+   3.410  [DESK-SHELL] soft shadow slot=1 mask=966x714 blur_r=29 passes=3
+   3.410  
+   3.429  [DESK-SHELL] soft shadow slot=22 mask=360x92 blur_r=8 passes=3
+   3.429  
+   3.431  [DESK-SHELL] glass slot=6 blur=300x32 r=10 tint_a=206 (wallpaper blur)
+   3.431  
+   3.457  [DESK-SHELL] caps win=2 resize=1
+   3.457  
+   3.458  [DESK-SHELL] COMMIT first frame app_pid=106 win=2
+   3.458  
+   3.990  [DESK-SHELL] hotkey Ctrl+E open editor
+   3.990  
+   3.991  [DESK-SHELL] launch request /bin/editor_gui.elf
+   3.991  
+   4.043  [ASPACE] fork: user aspace copied pml4=0x9746000 pd1[128] parent=0x0 child=0x0
+   4.043  
+   4.044  [PROC64] Created process: fork_child (pid=9, prio=2)
+   4.045  [USER64] fork child user slot pid=0x9 slot=0x3 proc64=0xA
+   4.046  [DESK-SHELL] launch pid=9 target=/bin/editor_gui.elf
+   4.046  
+   4.048  [FORKTRAMP] cpu=0x1 idx=0xA pid=0x9
+   4.051  [EXECVE] enter path=/bin/editor_gui.elf pidx=10 ppid=9 slot=3
+   4.051  [SYSCALL] execve() -> hepu_exec: /bin/editor_gui.elf envc=0
+   4.051  
+   4.052  [USER64] exec: /bin/editor_gui.elf
+   4.052  
+   4.053  [USER64] exec: read 96400 bytes
+   4.053  [USER64] exec: entry=0x0000000040002550
+   4.054  [ELF64] Loading ELF64: entry=0x40002550, phdr=0x4
+   4.054  
+   4.055  [ELF64] Total memory needed: 0x138000 bytes (code_start=0x40000000, map_at=0x40000000, direct)
+   4.055  [ELF64] Segment 0x0: vaddr=0x40000000, filesz=0xB735, memsz=0xB735
+   4.056  [ELF64] Segment 0x1: vaddr=0x4000C000, filesz=0x8C3C, memsz=0x8C3C
+   4.056  [ELF64] Segment 0x2: vaddr=0x40015000, filesz=0x8C, memsz=0x122700
+   4.056  [ELF64] ELF loaded successfully
+   4.063  [USER64] Mapped code: 312 pages @ 0x0000000040000000
+   4.063  [USER64] Created ELF user process /bin/editor_gui.elf (PID=107, entry=0x0000000040002550)
+   4.064  [USER64] exec: process created (PID=107)
+   4.064  [UPROC] pid=107 slot=7 active=1
+   4.065  [USER64] Switching to user process /bin/editor_gui.elf (CR3=0x000000000A52D000)
+   4.067  [EDITOR-GUI] start pid=107
+   4.067  
+   4.071  [HEPUUI] font TTF /fonts/DejaVuSans-Subset.ttf glyphs=137 upm=2048
+   4.071  
+   4.077  [HEPUUI] font TTF /fonts/HepuCJK.ttf glyphs=3814 upm=256
+   4.077  
+   4.117  [SHM64] attach id=0x3 pid=0x65 pages=0x753
+   4.119  [DESK-SHELL] layout app=EDITOR win=3 scope=builtin default=820x560 min=600x400 actual=820x560 fs_modes=0x1 maximizable=1 launcher_rank=5 dock_rank=5 req=820x560
+   4.119  
+   4.120  
+   4.121  [DESK-SHELL] CONNECT app_pid=107 win=3 shm=3 size=820x560 alloc=1600x1200 at=152,118 count=3 ws=0 layout=FLOATING
+   4.121  
+   4.121  
+   4.123  [SHM64] attach id=0x3 pid=0x6B pages=0x753
+   4.126  [HEPUUI] CONNECTED pid=107 win=3 shm=3 surface=820x560
+   4.126  
+   4.128  [EDITOR-GUI] new path=/data/untitled.txt
+   4.128  
+   4.162  [EDITOR-GUI] READY pid=107 path=/data/untitled.txt bytes=0
+   4.162  
+   4.273  [DHCP64] Discover timeout, retry
+   4.274  [DHCP64] discover rc=0xFFFFFFFFFFFFFFFF
+   4.276  [DESK-SHELL] soft shadow slot=2 mask=1024x792 blur_r=32 passes=3
+   4.276  
+   4.276  
+   4.298  [DESK-SHELL] soft shadow slot=22 mask=504x92 blur_r=8 passes=3
+   4.298  
+   4.298  
+   4.301  [DESK-SHELL] glass slot=6 blur=444x32 r=10 tint_a=206 (wallpaper blur)
+   4.301  
+   4.301  
+   4.329  [DESK-SHELL] caps win=3 resize=1
+   4.329  
+   4.329  
+   4.331  [DESK-SHELL] COMMIT first frame app_pid=107 win=3
+   4.331  

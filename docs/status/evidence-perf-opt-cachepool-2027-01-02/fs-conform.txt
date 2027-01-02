@@ -1,0 +1,8 @@
+[CONFORM] 1/5 构建 32/64 位
+[CONFORM] 2/5 制作共享镜像
+[CONFORM] 3/5 32 位写 /c32.txt
+[CONFORM] 4/5 64 位读 c32 / 写 c64
+[CONFORM] 5/5 32 位回读 /c64.txt
+[CONFORM] 32->64: PASS (c32 被 64 位读出)
+[CONFORM] 64->32: PASS (c64 被 32 位读出)
+[CONFORM] RESULT: PASS

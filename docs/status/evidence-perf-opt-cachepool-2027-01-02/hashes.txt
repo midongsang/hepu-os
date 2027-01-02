@@ -1,0 +1,11 @@
+baseline HEAD 0ad75a7d097f00345936baa82c0499661a4061a2
+before kernel bin size=1072056 sha256=d906a75b371c456d38069de3d0a76d564c7dccb84420a896f4adcffd37d708fc
+before single image size=268435456 sha256=a5bede1bd31082465f65686e12591a91503efe969d58a7d12bf4c14e0ba46b81
+before perf image size=268435456 sha256=35a79f796eb25f359853cc8b0d2dc166f78f5443366bb621184480046da81066
+before build warnings kernel=26 user=3
+after kernel bin size=1072056 sha256=97564e1ab3c5f408445df50b0a32dc1b0980136ecac7574f5f1a42b681eed7a2
+after single image size=268435456 sha256=8bff3324bf42d3ffe73bba8a8215ce8000a19cedfd582d68eb209c18e35094e1
+after perf image size=268435456 sha256=56c7c2ebbd6202541106dfcfb67611e8ac8ca124944d67f074c2d5fbab6a3e6d
+after verify image size=268435456 sha256=e2917e12436d501660231b40662194e34fe913f25b18714e81eab55b69cee9e2
+after build warnings kernel=26 user=3 (0 errors)
+after boot layout [BOOT-LAYOUT] OK: kernel=1072056/1441792 bytes (74.36%), margin=369736
