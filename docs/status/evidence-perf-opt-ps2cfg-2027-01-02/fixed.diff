@@ -1,0 +1,58 @@
+diff --git a/kernel/arch/x86_64/keyboard64.c b/kernel/arch/x86_64/keyboard64.c
+index da16d785..f6905ec5 100644
+--- a/kernel/arch/x86_64/keyboard64.c
++++ b/kernel/arch/x86_64/keyboard64.c
+@@ -172,6 +172,20 @@ void keyboard64_interrupt(void)
+     spinlock_unlock_irqrestore(&g_kbd_lock, flags);
+ }
+ 
++/* PS/2 控制器配置字节读改写与键盘中断/轮询共用 g_kbd_lock：
++ * 8042 对 READ_CONFIG 的响应 bit5=0（非 aux 数据），如果等待期间 IRQ1
++ * 或定时器 keyboard64_poll() 抢先把输出缓冲读走，会被当成扫描码送进
++ * 键盘缓冲，调用方则因 OBF 被清空而空转超时。锁内同时关本核中断。 */
++uint64_t keyboard64_ps2_lock(void)
++{
++    return spinlock_lock_irqsave(&g_kbd_lock);
++}
++
++void keyboard64_ps2_unlock(uint64_t flags)
++{
++    spinlock_unlock_irqrestore(&g_kbd_lock, flags);
++}
++
+ /* P3.6：IRQ1 可能被 8042 配置/PIC 路由吞掉（实测 owner 用户桌面期间
+  * 完全收不到 [K64]）。syscall 里直接轮询 8042 输出缓冲，复用同一套
+  * 解码状态机；IRQ 正常时两者互不冲突（谁先读走 0x60 谁处理）。 */
+diff --git a/kernel/arch/x86_64/ps2mouse64.c b/kernel/arch/x86_64/ps2mouse64.c
+index 08a9c262..380af35e 100644
+--- a/kernel/arch/x86_64/ps2mouse64.c
++++ b/kernel/arch/x86_64/ps2mouse64.c
+@@ -34,6 +34,8 @@ typedef struct {
+ } ps2_mouse_event_t;
+ 
+ extern void vga_puts(const char *s);
++extern uint64_t keyboard64_ps2_lock(void);
++extern void keyboard64_ps2_unlock(uint64_t flags);
+ 
+ /* V0.13.9: IntelliMouse 4字节滚轮模式 (采样率 200→100→80 探测) */
+ static int ps2_wheel_mode = 0;
+@@ -95,7 +97,10 @@ int ps2mouse_init(void)
+     if (!ps2_wait_input()) { vga_puts("[MOUSE64] step1b wait_input failed\n"); return -1; }
+ 
+     /* 2. 读命令字节, 置位辅助设备IRQ使能(bit1), 清时钟禁用(bit5)
+-     * 读取超时容错：轮询模式不依赖aux IRQ，直接用QEMU默认配置继续 */
++     * 读取超时容错：轮询模式不依赖aux IRQ，直接用QEMU默认配置继续。
++     * 与键盘驱动共用 8042 锁：READ_CONFIG 响应 bit5=0，IRQ1/定时器键盘
++     * 轮询会把它当扫描码消费掉，导致 ps2_wait_output() 白等 100000 次。 */
++    uint64_t cfg_flags = keyboard64_ps2_lock();
+     outb(PS2_CMD_PORT, PS2_CMD_READ_CONFIG);
+     if (ps2_wait_output()) {
+         uint8_t cfg = inb(PS2_DATA_PORT);
+@@ -108,6 +113,7 @@ int ps2mouse_init(void)
+     } else {
+         vga_puts("[MOUSE64] read_config timeout, using raw polling mode\n");
+     }
++    keyboard64_ps2_unlock(cfg_flags);
+ 
+     /* 3. 复位鼠标 (0xFF): ACK + 自检0xAA + 设备ID */
+     if (ps2mouse_command(MOUSE_CMD_RESET) == 0) {

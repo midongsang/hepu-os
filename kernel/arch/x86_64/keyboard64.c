@@ -172,6 +172,20 @@ void keyboard64_interrupt(void)
     spinlock_unlock_irqrestore(&g_kbd_lock, flags);
 }
 
+/* PS/2 控制器配置字节读改写与键盘中断/轮询共用 g_kbd_lock：
+ * 8042 对 READ_CONFIG 的响应 bit5=0（非 aux 数据），如果等待期间 IRQ1
+ * 或定时器 keyboard64_poll() 抢先把输出缓冲读走，会被当成扫描码送进
+ * 键盘缓冲，调用方则因 OBF 被清空而空转超时。锁内同时关本核中断。 */
+uint64_t keyboard64_ps2_lock(void)
+{
+    return spinlock_lock_irqsave(&g_kbd_lock);
+}
+
+void keyboard64_ps2_unlock(uint64_t flags)
+{
+    spinlock_unlock_irqrestore(&g_kbd_lock, flags);
+}
+
 /* P3.6：IRQ1 可能被 8042 配置/PIC 路由吞掉（实测 owner 用户桌面期间
  * 完全收不到 [K64]）。syscall 里直接轮询 8042 输出缓冲，复用同一套
  * 解码状态机；IRQ 正常时两者互不冲突（谁先读走 0x60 谁处理）。 */

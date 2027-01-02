@@ -1,0 +1,13 @@
+baseline HEAD c5c98569 (APIC HPET 校准窗口 2/4ms 已合入)
+before kernel bin size=1072056 sha256=b4f8f028b17baddfb01bae61275713f6a53efdca1a961bedf7883c42a17115e3
+before single image size=268435456 sha256=af3a2d1772feab7b0ba59d151aaf3516cb546180ec4191deff04a473e63e45d2
+before perf image size=268435456 sha256=ebb789e3e66a7400207dce5d3bbc1709f30c712d5740bf2d1d9d1ca440bd7ec8
+after kernel bin size=1072184 sha256=6f067e4b49a5c2f9857e6496150961da205417f2d43a41d7f8c789b32c478fa9
+after single image size=268435456 sha256=50ce2fcaa9b6ef15b3919b7c30126b12e016b9523d2613040bea86aeb895b9df
+after perf image size=268435456 sha256=da83d137af1c4ede169b35c54f861df30f80b8cd3e5842a3b2fd9b5ff34a229c
+after verify image size=268435456 sha256=472c687d6f6d9501ead7f637d866f2b72c3a0ebd676f6aabaa3ad93da80f083a
+after verify root ext2 size=261779456 sha256=cc0230ca7e9eb57a90746759a1c5fbd83316905f365a1750e89de2851bc4c108
+before build warnings kernel=26 error=0 user=3 error=0
+after build warnings kernel=26 error=0 user=3 error=0
+after boot layout [BOOT-LAYOUT] OK: kernel=1072184/1441792 bytes (74.36%), margin=369608
+after kernel size delta +128 B vs before 1072056 B

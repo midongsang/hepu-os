@@ -1,0 +1,5 @@
+# 基线 c5c98569 + 临时 PS2DIAG 调试打印（未提交，只在 ps2_wait_output 超时分支输出
+# g_kbd_irq_count 增量与最终 8042 状态码；日志来自 /tmp/ps2-diag.serial，/tmp/ps2-opt-diag.img）
+81:[BOOT] sys_service cycles=0x93433EA
+85:[BOOT] PS2DIAG cfg timeout irq_delta=0x1 status=0x0x1C
+88:[BOOT] app_framework cycles=0xB8F2FF2

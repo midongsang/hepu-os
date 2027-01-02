@@ -1,0 +1,104 @@
+{
+ "image": "/tmp/ps2-opt-perf.img",
+ "image_sha256": "da83d137af1c4ede169b35c54f861df30f80b8cd3e5842a3b2fd9b5ff34a229c",
+ "smp": 2,
+ "qemu": "/home/user/Doubao/chats/38462344005044482/.toolchain/pkg/root2/usr/bin/qemu-system-x86_64",
+ "runs": 5,
+ "summary": {
+  "runs_ok": 5,
+  "runs_total": 5,
+  "boot_to_desktop_ms": {
+   "values": [
+    942.7,
+    943.5,
+    941.5,
+    976.7,
+    956.2
+   ],
+   "median": 943.5
+  },
+  "boot_phase_delta_median_m": {
+   "cores": 10.27,
+   "hw_driver": 14.74,
+   "security": 54.0,
+   "fs": 5.67,
+   "net": 47.42,
+   "sys_service": 5.44,
+   "app_framework": 27.1
+  },
+  "app_launch_to_first_frame_ms": {
+   "Terminal": {
+    "values": [
+     165.0,
+     173.8,
+     168.4,
+     187.3,
+     178.5
+    ],
+    "median": 173.8
+   },
+   "Files": {
+    "values": [
+     211.6,
+     195.3,
+     191.5,
+     214.7,
+     198.8
+    ],
+    "median": 198.8
+   },
+   "Editor": {
+    "values": [
+     212.0,
+     199.3,
+     204.9,
+     203.6,
+     232.0
+    ],
+    "median": 204.9
+   }
+  },
+  "io_median": {
+   "4k": {
+    "open_us": 1000,
+    "write_us": 1000,
+    "fsync_us": 0,
+    "reopen_us": 0,
+    "read_us": 1000
+   },
+   "1m": {
+    "open_us": 0,
+    "write_us": 21000,
+    "fsync_us": 0,
+    "reopen_us": 0,
+    "read_us": 7000
+   },
+   "files100": {
+    "create_write_close_us": 196000,
+    "unlink_us": 36000
+   },
+   "getpid": {
+    "total_us": 3000
+   },
+   "openreadclose": {
+    "total_us": 115000
+   },
+   "forkwait": {
+    "total_us": 391000
+   },
+   "exec_hello": {
+    "total_us": 347000
+   }
+  },
+  "boot_phase_total_m": {
+   "values": [
+    165.71,
+    157.94,
+    162.87,
+    166.17,
+    179.07
+   ],
+   "median": 165.71
+  }
+ }
+}

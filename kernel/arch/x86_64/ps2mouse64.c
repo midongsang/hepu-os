@@ -34,6 +34,8 @@ typedef struct {
 } ps2_mouse_event_t;
 
 extern void vga_puts(const char *s);
+extern uint64_t keyboard64_ps2_lock(void);
+extern void keyboard64_ps2_unlock(uint64_t flags);
 
 /* V0.13.9: IntelliMouse 4字节滚轮模式 (采样率 200→100→80 探测) */
 static int ps2_wheel_mode = 0;
@@ -95,7 +97,10 @@ int ps2mouse_init(void)
     if (!ps2_wait_input()) { vga_puts("[MOUSE64] step1b wait_input failed\n"); return -1; }
 
     /* 2. 读命令字节, 置位辅助设备IRQ使能(bit1), 清时钟禁用(bit5)
-     * 读取超时容错：轮询模式不依赖aux IRQ，直接用QEMU默认配置继续 */
+     * 读取超时容错：轮询模式不依赖aux IRQ，直接用QEMU默认配置继续。
+     * 与键盘驱动共用 8042 锁：READ_CONFIG 响应 bit5=0，IRQ1/定时器键盘
+     * 轮询会把它当扫描码消费掉，导致 ps2_wait_output() 白等 100000 次。 */
+    uint64_t cfg_flags = keyboard64_ps2_lock();
     outb(PS2_CMD_PORT, PS2_CMD_READ_CONFIG);
     if (ps2_wait_output()) {
         uint8_t cfg = inb(PS2_DATA_PORT);
@@ -108,6 +113,7 @@ int ps2mouse_init(void)
     } else {
         vga_puts("[MOUSE64] read_config timeout, using raw polling mode\n");
     }
+    keyboard64_ps2_unlock(cfg_flags);
 
     /* 3. 复位鼠标 (0xFF): ACK + 自检0xAA + 设备ID */
     if (ps2mouse_command(MOUSE_CMD_RESET) == 0) {
