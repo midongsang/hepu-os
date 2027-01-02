@@ -1,0 +1,94 @@
+{
+  "image": "/tmp/opt4-perf.img",
+  "image_sha256": "d14fea29b4c26fa8a915e415378141dfe59eb52b1271e1ca1b2ed30b3a65ee10",
+  "smp": 2,
+  "qemu": "6.2 TCG",
+  "runs": 5,
+  "summary": {
+    "runs_ok": 5,
+    "runs_total": 5,
+    "boot_to_desktop_ms": {
+      "values": [
+        1599.0,
+        1568.6,
+        1589.3,
+        1612.1,
+        1633.3
+      ],
+      "median": 1599.0
+    },
+    "boot_phase_delta_median_m": {
+      "cores": 20.78,
+      "hw_driver": 22.69,
+      "security": 102.55,
+      "fs": 42.04,
+      "net": 117.99,
+      "sys_service": 10.41,
+      "app_framework": 61.19
+    },
+    "app_launch_to_first_frame_ms": {
+      "Terminal": {
+        "values": [
+          275.2,
+          265.4,
+          272.0,
+          267.5,
+          281.2
+        ],
+        "median": 272.0
+      },
+      "Files": {
+        "values": [
+          321.5,
+          320.0,
+          343.3,
+          321.4,
+          315.4
+        ],
+        "median": 321.4
+      },
+      "Editor": {
+        "values": [
+          317.4,
+          293.5,
+          295.6,
+          310.1,
+          437.0
+        ],
+        "median": 310.1
+      }
+    },
+    "io_median": {
+      "4k": {
+        "fsync_us": 0,
+        "open_us": 1000,
+        "read_us": 1000,
+        "reopen_us": 0,
+        "write_us": 1000
+      },
+      "1m": {
+        "fsync_us": 0,
+        "open_us": 1000,
+        "read_us": 15000,
+        "reopen_us": 1000,
+        "write_us": 49000
+      },
+      "files100": {
+        "create_write_close_us": 397000,
+        "unlink_us": 94000
+      },
+      "getpid": {
+        "total_us": 8000
+      },
+      "openreadclose": {
+        "total_us": 260000
+      },
+      "forkwait": {
+        "total_us": 483000
+      },
+      "exec_hello": {
+        "total_us": 444000
+      }
+    }
+  }
+}

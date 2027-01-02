@@ -1,0 +1,13 @@
+# 同宿主同会话 5 对交替顺序（奇数 base->opt，偶数 opt->base）QEMU 6.2 TCG SMP2
+# 串口时间戳墙钟与 [BOOT] 阶段周期增量（M cycles）
+pair  order       kind  to_desktop_ms  security->fs_wall_ms  fs_cycles_M  total_phases_M
+1     base->opt  base    1599.0            16.0       41.47      363.13
+1     base->opt  opt     1572.2             3.0       10.06      332.06
+2     opt->base  base    1568.6            17.0       42.04      375.95
+2     opt->base  opt     1559.3             3.0       10.10      333.88
+3     base->opt  base    1589.3            16.0       42.47      379.36
+3     base->opt  opt     1449.7             4.0        8.93      318.09
+4     opt->base  base    1612.1            16.0       42.73      376.04
+4     opt->base  opt     1453.3             4.0       10.29      319.14
+5     base->opt  base    1633.3            16.0       40.62      370.85
+5     base->opt  opt     1546.2             4.0       10.42      315.96

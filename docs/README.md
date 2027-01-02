@@ -282,7 +282,7 @@ source_of_truth: frontmatter of docs/*
 - [VERSIONING](status/VERSIONING.md)
 - [QEMU 实例隔离与并发规范](status/VM_INSTANCES.md)
 
-**历史 / 参考 / 冻结（41）**
+**历史 / 参考 / 冻结（42）**
 
 - [Android Limbo 可用性修复记录（0.69.2 / 0.69.3）](status/ANDROID_LIMBO_0_69_3_2026-12-13.md) `(frozen)`
 - [C3 音频 OSS（/dev/dsp + AC97 流式播放 + SDL dsp 后端）状态](status/C3_AUDIO_OSS_2026-12-24.md) `(completed)`
@@ -319,6 +319,7 @@ source_of_truth: frontmatter of docs/*
 - [性能优化：ELF 页映射、fork 地址空间复制与内核拷贝原语](status/PERF_OPT_EXECCOPY_2027-01-02.md) `(completed)`
 - [性能优化：启动子区间细分与 ext2 块缓存重复初始化修复](status/PERF_OPT_EXT2DUP_2027-01-02.md) `(completed)`
 - [性能优化：IDE PCI Bus-Master DMA 块传输](status/PERF_OPT_IDE_DMA_2027-01-02.md) `(completed)`
+- [性能优化：IDE 从盘空槽探测快速失败（fs 启动阶段 -76.0%）](status/PERF_OPT_IDE_FASTFAIL_2027-01-02.md) `(completed)`
 - [性能优化：启动早期时钟/事件日志解除 20ms 惰性 TSC 标定](status/PERF_OPT_TSCCALIB_2027-01-02.md) `(completed)`
 - [《赫普OS-报告总览》核验（2026-12-25）](status/REPORT_OVERVIEW_VERIFY_2026-12-25.md) `(completed)`
 - [本轮收尾状态（P1 存储 / P3 门禁 / OPEN-02 边界 / SB-25 方案）](status/ROUND_2026-11-26_P1_P3_OPEN02.md) `(frozen)`

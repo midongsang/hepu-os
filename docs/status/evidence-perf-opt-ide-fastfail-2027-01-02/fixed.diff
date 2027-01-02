@@ -1,0 +1,22 @@
+diff --git a/kernel/arch/x86_64/ide64.c b/kernel/arch/x86_64/ide64.c
+index 3aea9032..efcda7e7 100644
+--- a/kernel/arch/x86_64/ide64.c
++++ b/kernel/arch/x86_64/ide64.c
+@@ -815,6 +815,17 @@ static int ide64_identify(int drive, uint16_t *identify_data)
+     /* 发送IDENTIFY命令 */
+     outb(IDE_PRIMARY_COMMAND, IDE_CMD_IDENTIFY);
+ 
++    /* ATA 规定命令写入后设备须在 400ns 内响应（BSY 或状态位）。
++     * 空槽/未接从盘在 QEMU 和多数控制器上固定读回 0x00 或 0xFF（浮空总线）；
++     * 旧循环会在这里空转 100000 次 inb 直到超时，TCG 下纯端口读就要 ~10ms。
++     * 用 4 次状态读满足 400ns 建立时间后先判一次无设备签名，命中即退出；
++     * 真实设备此时状态不会为 0x00/0xFF（至少有 DRDY/BSY/ERR 之一）。 */
++    ide_delay_400ns();
++    {
++        uint8_t probe = inb(IDE_PRIMARY_STATUS);
++        if (probe == 0x00 || probe == 0xFF) return -1;
++    }
++
+     /* 等待数据就绪 */
+     for (int i = 0; i < 100000; i++) {
+         uint8_t status = inb(IDE_PRIMARY_STATUS);
