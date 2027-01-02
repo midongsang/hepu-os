@@ -119,6 +119,7 @@ source_of_truth: frontmatter of docs/*
 - [HepuOS 网络协议补全路线与优先级（2026-12-18）](planning/NETWORK_PROTOCOLS_FULL_PLAN_2026-12-18.md)
 - [P3 性能基线与系统小步优化计划（2026-12-22）](planning/P3_PERF_BASELINE_PLAN_2026-12-22.md)
 - [赫普OS 性能专项规划与优先级（2027-01-01）](planning/PERF_SPRINT_PLAN_2027-01-01.md)
+- [仓库卫生清理路线与优先级（2027-01-02）](planning/REPO_HYGIENE_ROUTE_2027-01-02.md)
 - [赫普OS 开发路线图（唯一优先级来源）](planning/ROADMAP.md)
 - [赫普OS 路线与优先级（2026-12-25，K2 桌面迁移优先）](planning/ROUTE_AND_PRIORITIES_2026-12-25.md)
 - [RUST](planning/RUST.md)
