@@ -1,0 +1,10 @@
+before run1: entry->cores=27.0ms cores_cycles=72.29M cores->hw_driver=7.0ms
+before run2: entry->cores=26.0ms cores_cycles=68.83M cores->hw_driver=8.0ms
+before run3: entry->cores=25.0ms cores_cycles=68.33M cores->hw_driver=9.0ms
+before run4: entry->cores=26.0ms cores_cycles=68.04M cores->hw_driver=8.0ms
+before run5: entry->cores=27.0ms cores_cycles=76.05M cores->hw_driver=10.0ms
+after run1: entry->cores=6.0ms cores_cycles=16.82M cores->hw_driver=9.0ms
+after run2: entry->cores=5.0ms cores_cycles=16.60M cores->hw_driver=8.0ms
+after run3: entry->cores=5.0ms cores_cycles=15.43M cores->hw_driver=8.0ms
+after run4: entry->cores=7.0ms cores_cycles=21.35M cores->hw_driver=8.0ms
+after run5: entry->cores=6.0ms cores_cycles=15.79M cores->hw_driver=7.0ms

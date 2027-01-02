@@ -721,60 +721,30 @@ static inline uint64_t rdtsc64(void)
     return ((uint64_t)hi << 32) | lo;
 }
 
-/* TSC 时间源：启动时用 HPET 窗口标定 g_tsc_per_ms，之后纯 rdtsc 换算。
- * 调用方（pit64_get_ticks）原本依赖中断计数，TCG 下会丢 tick；TSC 不会。 */
-/* PIT ch2 是无中断依赖的门控基准：HPET 校准不可用时用 20ms 窗口标定 TSC，
- * 保证 pit64_get_ms() 在纯 APIC + 无 HPET/中断不投递的 QEMU 配置下仍有单调时钟。 */
-static uint16_t pit2_read_count(void);
-static void tsc64_calibrate_via_pit2_once(void)
-{
-    const uint64_t window_ms = 20ULL;
-    uint64_t count = (PIT_BASE_HZ * window_ms) / 1000ULL;
-    if (count > 65535ULL) count = 65535ULL;
-    if (count < 4ULL) count = 4ULL;
-    uint8_t p61;
-    __asm__ volatile("inb $0x61, %0" : "=a"(p61));
-    __asm__ volatile("outb %0, $0x61" :: "a"((uint8_t)((p61 & (uint8_t)~0x02) | 0x01)));
-    __asm__ volatile("outb %0, $0x43" :: "a"((uint8_t)0xB0));
-    __asm__ volatile("outb %0, $0x42" :: "a"((uint8_t)(count & 0xFFULL)));
-    __asm__ volatile("outb %0, $0x42" :: "a"((uint8_t)((count >> 8) & 0xFFULL)));
-    for (int i = 0; i < 8; i++) { uint8_t d; __asm__ volatile("inb $0x61, %0" : "=a"(d)); }
-    uint64_t t0 = rdtsc64();
-    uint16_t prev = pit2_read_count();
-    uint64_t spin = 0;
-    for (;;) {
-        uint16_t cur = pit2_read_count();
-        if (cur == 0 || cur > prev) break;
-        prev = cur;
-        if (++spin > 4000000ULL) { __asm__ volatile("outb %0, $0x61" :: "a"(p61)); return; }
-        __asm__ volatile("pause" ::: "memory");
-    }
-    uint64_t t1 = rdtsc64();
-    __asm__ volatile("outb %0, $0x61" :: "a"(p61));
-    if (t1 > t0) {
-        uint64_t per_ms = (t1 - t0) / window_ms;
-        if (per_ms > 1000ULL && per_ms < 1000000000ULL) g_tsc_per_ms = per_ms;
-    }
-}
-
+/* TSC 时间源：由 APIC 定时器校准顺带用 HPET/PIT2 窗口标定 g_tsc_per_ms，
+ * 之后纯 rdtsc 换算。调用方（pit64_get_ticks）原本依赖中断计数，TCG 下会
+ * 丢 tick；TSC 不会。
+ *
+ * 注意：这里不能在未标定时自行启动 PIT ch2 20ms 标定窗口。启动最早期
+ * （services_start_boot 的 start_time、第一版事件日志等）会调用
+ * pit64_get_ticks()，那会在关键路径上白等 20ms；而真正的 APIC 定时器校准
+ * （窗口本身已经存在）会设置 g_tsc_per_ms。未标定时返回 0，让调用方走
+ * 其他时间源/占位。 */
 uint64_t tsc64_get_ms(void)
 {
-    if (!g_tsc_per_ms) {
-        static volatile int tried = 0;
-        if (!tried) {
-            tried = 1;
-            tsc64_calibrate_via_pit2_once();
-        }
-        if (!g_tsc_per_ms) return 0;
-    }
+    if (!g_tsc_per_ms) return 0;
     return rdtsc64() / g_tsc_per_ms;
 }
 
 uint64_t hpet64_get_ms(void)
 {
-    static int ready = -1;
-    if (ready < 0) ready = (hpet_calib_init() == 0) ? 1 : 0;
-    if (!ready) return 0;
+    /* 早期（vmm 尚未建立时）调用会失败，不能把失败永久锁存：
+     * 等页表可用后还要能重试映射 HPET。 */
+    static int ready = 0;
+    if (!ready) {
+        if (hpet_calib_init() != 0) return 0;
+        ready = 1;
+    }
     uint64_t c = hpet_read_counter();
     uint64_t fs = c * g_hpet_period_fs;      /* 飞秒 */
     return fs / 1000000000000ULL;            /* -> 毫秒 */
@@ -919,6 +889,7 @@ static int apic64_calibrate_via_pit2(uint64_t window_ms, uint64_t *hz_out)
     uint32_t ccr_start = apic_read(APIC_TIMER_CCR);
 
     uint16_t prev = pit2_read_count();
+    uint64_t tsc0 = rdtsc64();
     uint64_t spin = 0;
     uint16_t cur;
     for (;;) {
@@ -936,7 +907,13 @@ static int apic64_calibrate_via_pit2(uint64_t window_ms, uint64_t *hz_out)
         }
         __asm__ volatile("pause" ::: "memory");
     }
+    uint64_t tsc1 = rdtsc64();
     __asm__ volatile("outb %0, $0x61" :: "a"(p61));
+    /* 与 HPET 路径一致：每个窗口都重标一次 TSC，后面的长窗口覆盖短窗口。 */
+    if (tsc1 > tsc0 && window_ms) {
+        uint64_t per_ms = (tsc1 - tsc0) / window_ms;
+        if (per_ms > 1000ULL && per_ms < 1000000000ULL) g_tsc_per_ms = per_ms;
+    }
 
     uint32_t ccr_end = apic_read(APIC_TIMER_CCR);
     uint32_t ticks = ccr_start - ccr_end;
@@ -1036,6 +1013,7 @@ static int apic64_calibrate_timer_inner(void)
         __asm__ volatile("pause" ::: "memory");
     }
     uint64_t start_tick = pit64_get_ticks();
+    uint64_t tsc0 = rdtsc64();
     uint32_t ccr_start = apic_read(APIC_TIMER_CCR);
 
     /* 3. 等窗口结束（CAL_WINDOW_MS 个 1ms tick）, 同样有界 */
@@ -1046,6 +1024,7 @@ static int apic64_calibrate_timer_inner(void)
         __asm__ volatile("pause" ::: "memory");
     }
     uint32_t ccr_end = apic_read(APIC_TIMER_CCR);
+    uint64_t tsc1 = rdtsc64();
     uint64_t end_tick = pit64_get_ticks();
 
     /* 4. 用真实窗口长度计算（64 位），CCR 递减量即窗口内计数 */
@@ -1053,6 +1032,10 @@ static int apic64_calibrate_timer_inner(void)
     if (ticks == 0) return -1;
     uint64_t actual_ms = end_tick - start_tick;
     if (actual_ms == 0) return -1;
+    if (tsc1 > tsc0) {
+        uint64_t per_ms = (tsc1 - tsc0) / actual_ms;
+        if (per_ms > 1000ULL && per_ms < 1000000000ULL) g_tsc_per_ms = per_ms;
+    }
     uint64_t hz = (uint64_t)ticks * 1000 / actual_ms;
     /* 合理区间：16 分频下 0.5MHz（8MHz 总线）~ 100MHz（1.6GHz 总线） */
     if (hz < 500000ULL || hz > 100000000ULL) return -1;

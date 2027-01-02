@@ -82,11 +82,16 @@ uint32_t klog64_used(void)
     return klog_len;
 }
 
-/* 统一事件日志的 64 位平台适配。 */
+/* 统一事件日志的 64 位平台适配。
+ *
+ * 事件日志 tick 只是诊断时间戳（header 约定默认 TSC，不承诺单位），这里直接
+ * 读 TSC，不调用 pit64_get_ticks()，避免最早启动路径上的事件日志把时间子系统
+ * 的标定/初始化提前拽进来。 */
 static uint64_t event_log_clock64(void)
 {
-    extern uint64_t pit64_get_ticks(void);
-    return pit64_get_ticks();
+    uint32_t lo, hi;
+    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
+    return ((uint64_t)hi << 32) | lo;
 }
 
 static uint32_t event_log_pid64(void)
